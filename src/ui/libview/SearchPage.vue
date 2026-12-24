@@ -17,10 +17,18 @@ import Checkbox from '../kit/Checkbox.vue'
 import GroupCheck from '../kit/GroupCheck.vue'
 import Icon from '../kit/Icon.vue'
 import { openEntry, openMapDetail, openReader } from './open'
+import PickBox from '../kit/PickBox.vue'
+import PickTable from './PickTable.vue'
+import { hitLook, hitPick, lookKey, mapLook, mapPick, rowKeys, type LookAt } from './pick-library'
+import { usePickStore, type Picked } from '../../stores/pick'
+import type { ListCells } from '../../library/runtime/frame/sort-commands'
 import { useCategoryNames } from './useCategoryNames'
-import { isRegisteredCategory } from './registry'
-import { hitCategories, hitCategoryKey, hitName, hitSource, loadAllHits, searchScopeGroups, withoutUnchecked, type ScopeRow } from './search-data'
+import { BOOK_KEY, bookHits, hitBadge, hitCategories, hitCategoryKey, hitName, hitSource, loadAllHits, searchScopeGroups, withoutUnchecked, type ScopeRow } from './search-data'
 
+/** picking = 正在挑东西（稿 §5.5.3）：每行多一个框，点名字是看卡；at = 右边正看着哪一条。平时不给，和原来一样。 */
+const props = defineProps<{ picking?: boolean; at?: string }>()
+const emit = defineEmits<{ look: [l: LookAt]; finish: [] }>()
+const pick = usePickStore()
 /** 全库数据搜索（U2b）：和包弹窗同一种弹窗，多一个可折叠的"书目范围"。默认折叠、折叠状态记住；默认全勾已开启的书，取消勾选只对这次搜索有效。 */
 const ai = useAiStore()
 const app = useAppStore()
@@ -32,7 +40,11 @@ const q = ref('')
 const hits = shallowRef<ScopedSearchHit[]>([])
 const searching = ref(false)
 const failed = ref<string | null>(null)
-const cat = ref('all')
+/** 挑的时候停在上次挑的那个类别（本机记着）。 */
+const CAT_KEY = 'trpg:pick-cat'
+const lastCat = (): string => { try { return localStorage.getItem(CAT_KEY) ?? 'all' } catch { return 'all' } }
+const cat = ref(props.picking ? lastCat() : 'all')
+watch(cat, (c) => { if (props.picking) try { localStorage.setItem(CAT_KEY, c) } catch (e) { console.warn('[trpg-assistant] 上次挑的类别没记住', e) } })
 const scrollEl = ref<HTMLElement | null>(null)
 const unchecked = ref<Set<string>>(new Set())
 // 地图（设计 D16-A2，2B）：搜的是全部已装资料里的地图。后端按本记目录（版本缓存），已算过的秒回；第一次整理期间药丸显 …、提示行说明。
@@ -111,12 +123,13 @@ watch(q, () => { clearTimeout(timer); cat.value = 'all'; toTop(); timer = setTim
 onMounted(() => { void run(); void loadMaps() })
 onBeforeUnmount(() => clearTimeout(timer))
 
-const visibleHits = computed(() => withoutUnchecked(hits.value, unchecked.value))
+// 不打字时，书架上开着的书也列（打了字的由搜索自己给）
+const visibleHits = computed(() => withoutUnchecked(q.value.trim() ? hits.value : [...hits.value, ...bookHits(allRows.value.map((r) => r.row))], unchecked.value))
 const pills = computed(() => hitCategories(visibleHits.value, categoryLabel))
 const list = computed(() => (cat.value === 'all' ? visibleHits.value : cat.value === MAPCAT ? [] : visibleHits.value.filter((h) => hitCategoryKey(h) === cat.value)))
 const { range, toTop } = useVirtual(scrollEl, computed(() => list.value.length))
 const windowed = computed(() => list.value.slice(range.value.start, range.value.end))
-const blocked = computed(() => hits.value.length - visibleHits.value.length)
+const blocked = computed(() => hits.value.length - withoutUnchecked(hits.value, unchecked.value).length)
 // 地图行：只留已开启并勾选的书 / 冒险的来源（和条目搜索同一份范围）
 const mapAllowed = computed(() => new Set(sourcesOf(allRows.value).filter((x) => !unchecked.value.has(x))))
 const mapMatched = computed(() => matchRows((mapListing.value?.rows ?? []).filter((r) => mapAllowed.value.has(r.source)), q.value))
@@ -128,6 +141,22 @@ function open(h: ScopedSearchHit): void {
   else if (h.target.kind === 'corpus') openReader({ set: h.target.set ?? h.ref.set, prop: h.target.prop, id: h.target.id, name: hitName(h) })
   else if (h.target.kind === 'document') openReader({ set: h.ref.set, prop: 'document', id: h.target.id, name: hitName(h) })
 }
+// ───── 挑的时候 ─────
+/** 选了一个类别：列出作者那几列；作者没给列的照原来的一行一条。 */
+const cells = shallowRef<ListCells | null>(null)
+let cellSeq = 0
+watch([cat, () => lib.campaignLib?.codeSet], async ([c, set]) => {
+  const mine = ++cellSeq
+  cells.value = null
+  if (!props.picking || !set || c === 'all' || c === 'other' || c === MAPCAT || c === BOOK_KEY) return
+  try { const got = await app.svc().backend.library.sorting.cells(set, c); if (mine === cellSeq) cells.value = got } catch (e) { console.error('[trpg-assistant] 读取列表列失败', e) }
+}, { immediate: true })
+// 记着的那个类别这次没有：回到全部
+watch([searching, pills], () => { if (props.picking && !searching.value && hits.value.length && cat.value !== 'all' && cat.value !== MAPCAT && !pills.value.some((p) => p.key === cat.value)) cat.value = 'all' })
+const acts = (p: Picked, l: LookAt): Parameters<typeof rowKeys>[1] => ({ toggle: () => pick.toggle(p), look: () => emit('look', l), finish: () => emit('finish') })
+const only = (p: Picked): void => { if (pick.only(p)) emit('finish') }
+/** 从搜索框按 ↓ 走进列表。 */
+function intoList(e: KeyboardEvent): void { if (!props.picking || e.isComposing) return; const root = (e.currentTarget as HTMLElement).closest('[data-testid="search-page"]'); if (e.key === 'ArrowDown') { e.preventDefault(); root?.querySelector<HTMLElement>('[data-pick-row]')?.focus() } else if (e.key === 'Enter' && pick.ready) { e.preventDefault(); emit('finish') } }
 /** 这一条已设为给 AI（行尾眼睛常亮）；没设的只在鼠标停在这行时淡入（执行文档 §6.4）。 */
 const aiOn = (h: { ref: { set: string; prop: string; hash: string } }): boolean => {
   const n = ai.look(entryNodeId(h.ref))
@@ -138,7 +167,7 @@ const aiOn = (h: { ref: { set: string; prop: string; hash: string } }): boolean 
 <template>
   <div class="lib-mbody" data-testid="search-page">
     <div class="lib-filter">
-      <input v-model="q" class="trpg-input" type="search" placeholder="输入名字，如 火球术（不输入时列出全部）" aria-label="搜索全部已开启的书" data-autofocus />
+      <input v-model="q" class="trpg-input" type="search" placeholder="输入名字，如 火球术（不输入时列出全部）" aria-label="搜索全部已开启的书" data-autofocus @keydown="intoList" />
     </div>
     <details class="lib-fold lib-fold--bar" :open="expanded" data-testid="search-books" @toggle="setExpanded(($event.target as HTMLDetailsElement).open)">
       <summary><span>书目范围</span><small>已勾选 {{ checkedCount }} / {{ total }}</small><span class="lib-end"><Icon :name="expanded ? 'caret-down' : 'caret-right'" :size="14" /></span></summary>
@@ -161,7 +190,8 @@ const aiOn = (h: { ref: { set: string; prop: string; hash: string } }): boolean 
     <div v-if="mapLoading && (cat === MAPCAT || cat === 'all')" class="lib-banner" style="margin: 0 var(--sp-4) var(--sp-2)" data-testid="map-organizing"><Icon name="info" :size="16" /><span>正在整理地图目录…（第一次整理后永久秒出）</span></div>
     <ErrorBanner v-if="mapError" :text="`地图目录没读出来：${mapError}`" what="读取地图目录" :actions="[{ label: '重试', run: loadMaps }]" />
     <ErrorBanner v-else-if="mapListing?.problems.length && (cat === MAPCAT || cat === 'all')" :text="`有 ${mapListing.problems.length} 本资料的地图目录未能读取（${mapListing.problems.map((p) => p.name).join('、')}）`" what="读取地图目录" :actions="[{ label: '重试', run: loadMaps }]" />
-    <div ref="scrollEl" class="lib-mscroll">
+    <PickTable v-if="picking && cells && !failed && list.length" :key="cat" :hits="list" :cells="cells" :code-set="lib.campaignLib!.codeSet" :prop="cat" :at="at ?? ''" @look="emit('look', $event)" @finish="emit('finish')" />
+    <div v-else ref="scrollEl" class="lib-mscroll" :data-pick-rows="picking || undefined">
       <template v-if="failed">
         <ErrorBanner :text="`搜索没有成功：${failed}`" what="搜索" :actions="[{ label: '重试', run }]" />
         <div class="lib-state"><h3>这次没搜出来</h3><p class="lib-muted">点顶部提示里的【重试】再搜一次；上次的结果还在。</p></div>
@@ -170,15 +200,25 @@ const aiOn = (h: { ref: { set: string; prop: string; hash: string } }): boolean 
       <div v-else-if="!list.length && !shownMaps.length" class="lib-state"><h3>{{ q.trim() ? `没找到「${q.trim()}」` : '还没有可显示的条目' }}</h3><button v-if="q.trim()" class="trpg-btn" type="button" @click="q = ''">清空</button></div>
       <div v-else class="lib-list" role="list" data-testid="search-results" :style="{ paddingTop: `${range.padTop}px`, paddingBottom: `${range.padBottom}px` }">
         <div v-for="(h, i) in windowed" :key="`${h.ref.set}:${h.ref.prop}:${h.ref.hash}:${h.variant?.altId ?? ''}:${range.start + i}`" class="lib-list__row lib-list__row--ai" role="listitem" :data-ai-on="aiOn(h) ? 'true' : undefined">
-          <button class="lib-list__open" type="button" @click="open(h)">
+          <PickBox v-if="picking" :pick="hitPick(h)" />
+          <button class="lib-list__open" type="button" :data-pick-row="picking || undefined" :data-picked="(picking && at === lookKey(hitLook(h))) || undefined" @click="picking ? emit('look', hitLook(h)) : open(h)" @dblclick="picking && only(hitPick(h))" @keydown="picking && rowKeys($event, acts(hitPick(h), hitLook(h)))">
             <span class="lib-name">{{ hitName(h) }}</span>
-            <span class="trpg-badge">{{ isRegisteredCategory(h.prop) ? categoryLabel(h.prop) : '其他' }}</span>
+            <small v-if="picking && pick.why(hitPick(h).key)" class="pk-why">{{ pick.why(hitPick(h).key) }}</small>
+            <span class="trpg-badge">{{ hitBadge(h, categoryLabel) }}</span>
             <span v-if="h.variant" class="trpg-badge" data-tone="primary">同名</span>
             <span class="lib-src lib-end">{{ h.variant?.pack ?? hitSource(h) ?? '' }}</span>
           </button>
-          <span class="lib-list__ai"><AiEye :target="entryNodeId(h.ref)" :name="hitName(h)" /></span>
+          <span v-if="!picking" class="lib-list__ai"><AiEye :target="entryNodeId(h.ref)" :name="hitName(h)" /></span>
         </div>
-        <button v-for="r in shownMaps" :key="`map:${r.key}`" class="lib-list__row" type="button" role="listitem" data-testid="map-list-row" @click="openMapDetail({ ...r.map.ref, name: r.name })">
+        <template v-if="picking">
+          <div v-for="r in shownMaps" :key="`map:${r.key}`" class="lib-list__row lib-list__row--ai" role="listitem" data-testid="map-list-row">
+            <PickBox :pick="mapPick(r)" />
+            <button class="lib-list__open" type="button" data-pick-row :data-picked="at === lookKey(mapLook(r)) || undefined" @click="emit('look', mapLook(r))" @dblclick="only(mapPick(r))" @keydown="rowKeys($event, acts(mapPick(r), mapLook(r)))">
+              <span class="lib-name">{{ r.name }}</span><small v-if="pick.why(mapPick(r).key)" class="pk-why">{{ pick.why(mapPick(r).key) }}</small><span class="trpg-badge">地图</span><span class="lib-src lib-end">{{ r.source }}</span>
+            </button>
+          </div>
+        </template>
+        <button v-for="r in picking ? [] : shownMaps" :key="`map:${r.key}`" class="lib-list__row" type="button" role="listitem" data-testid="map-list-row" @click="openMapDetail({ ...r.map.ref, name: r.name })">
           <span class="lib-name">{{ r.name }}</span><span class="trpg-badge">地图</span><span class="lib-src lib-end">{{ r.source }}</span>
         </button>
       </div>

@@ -24,7 +24,7 @@ import { tileRows } from '../feature-model'
 import { useCampaignSpace } from '../manage-space'
 import { useNotesUi } from '../notes/use-notes'
 import { mapModel } from '../tree-model'
-import { byAdded, byName, relFilter, relFolds, relRows, tallyOf, type RelNode, type RelSort } from './rel-tree'
+import { byAdded, byName, everyRel, relFilter, relFolds, relRows, tallyOf, type RelNode, type RelSort } from './rel-tree'
 import { cellLine, entryNodes, isMapPart, type EntryFact } from './rows-entry'
 import { mapNodes, type MapLink } from './rows-map'
 import { otherNodes, type OtherFact } from './rows-other'
@@ -206,8 +206,16 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
   const state = computed(() => foldsOf(`${refKey(holder())}|${block.value}`)), foldRef = computed({ get: () => state.value.value, set: (v: Folds) => { state.value.value = v } })
   const folds = useFolds(foldRef, { query, first: () => true, all: () => relFolds(found.value[block.value]), stay: () => [] })
   const rows = computed(() => relRows(found.value[block.value], { open: (k) => folds.isOpen(k, true), query: query.value }))
+  /** 这一条在哪一块；没有 = null。 */
+  const blockOf = (key: string): BlockId | null => BLOCKS.find((b) => everyRel(trees.value[b.id]).some((x) => x.key === key && x.item))?.id ?? null
+  /** 把这几条的上级都展开。 */
+  function unfold(b: BlockId, keys: readonly string[]): void {
+    const want = new Set(keys), ups: string[] = [], walk = (l: readonly RelNode[], up: readonly string[]): void => { for (const x of l) { if (want.has(x.key)) ups.push(...up); walk(x.kids, [...up, x.key]) } }
+    walk(trees.value[b], [])
+    const f = foldsOf(`${refKey(holder())}|${b}`); f.value = { ...f.value, own: new Map([...f.value.own, ...ups.map((k) => [k, true] as const)]) }
+  }
   function setSort(mode: RelSort): void { sorts[block.value] = mode; keep('sort', sorts); if (block.value === 'entry') { for (const k of Object.keys(colSorts)) delete colSorts[k]; keep('cols', colSorts) } }
   function retry(key: string): void { const i = parseKey(key); if (i?.kind === 'actor' || i?.kind === 'item') { void roster.load(); return } if (i?.kind !== 'entry') return; if (isBook(i.prop)) lib.retry(i.set, i.prop, i.hash, i.part); else ui.retryEntry(i.set, i.prop, i.hash) }
-  return { items, trees, count, counts, block, go, query, lit, rows, folds, sort: computed(() => sortOf(block.value)), setSort, colsOf, sortCat, retry, waiting: computed(() => mapped.value.waiting.length), noRoster, needPeople, noteName: (id: string) => map.visibleById.get(id)?.name ?? '笔记' }
+  return { items, trees, count, counts, block, go, query, lit, rows, folds, sort: computed(() => sortOf(block.value)), setSort, blockOf, unfold, colsOf, sortCat, retry, waiting: computed(() => mapped.value.waiting.length), noRoster, needPeople, noteName: (id: string) => map.visibleById.get(id)?.name ?? '笔记' }
 }
 export type Links = ReturnType<typeof useLinks>

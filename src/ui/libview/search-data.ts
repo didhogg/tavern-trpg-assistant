@@ -18,12 +18,27 @@ export function withoutUnchecked<T extends Pick<ScopedSearchHit, 'doc'>>(hits: T
 }
 
 /** 命中里出现过的类别（带条数）；没登记的类别归"其他"。 */
-export function hitCategories(hits: Array<Pick<ScopedSearchHit, 'prop'>>, labelOf: (prop: string) => string): Array<{ key: string; label: string; n: number }> {
+export function hitCategories(hits: Array<Parameters<typeof hitCategoryKey>[0]>, labelOf: (prop: string) => string): Array<{ key: string; label: string; n: number }> {
   const count = new Map<string, number>()
   for (const h of hits) { const key = hitCategoryKey(h); count.set(key, (count.get(key) ?? 0) + 1) }
-  return [...count].map(([key, n]) => ({ key, label: key === 'other' ? '其他' : labelOf(key), n })).sort((a, b) => b.n - a.n)
+  return [...count].map(([key, n]) => ({ key, label: key === 'other' ? '其他' : key === BOOK_KEY ? '书' : labelOf(key), n })).sort((a, b) => b.n - a.n)
 }
-export const hitCategoryKey = (h: Pick<ScopedSearchHit, 'prop'>): string => (isRegisteredCategory(h.prop) ? h.prop : 'other')
+/** 整本的（书、冒险、规则速查）归在“书”。 */
+export const BOOK_KEY = 'book'
+export const hitCategoryKey = (h: Pick<ScopedSearchHit, 'prop'> & { target?: ScopedSearchHit['target'] }): string => (h.target && h.target.kind !== 'entry' ? BOOK_KEY : isRegisteredCategory(h.prop) ? h.prop : 'other')
+const BOOK_NAMES: Record<string, string> = { adventure: '冒险', book: '书', document: '规则' }
+/** 行里那个小标写什么。 */
+export const hitBadge = (h: ScopedSearchHit, labelOf: (prop: string) => string): string => (h.target.kind === 'corpus' ? BOOK_NAMES[h.target.prop] ?? '书' : h.target.kind === 'document' ? BOOK_NAMES.document! : isRegisteredCategory(h.prop) ? labelOf(h.prop) : '其他')
+/** 书架上开着的书、冒险 → 命中的样子：不打字时也翻得到。 */
+export function bookHits(rows: readonly CatalogRow[]): ScopedSearchHit[] {
+  const seen = new Set<string>()
+  return rows.flatMap((r) => (r.corpora?.length ? r.corpora : r.id ? [{ prop: r.kind, id: r.id, name: r.name }] : []).flatMap((c): ScopedSearchHit[] => {
+    const key = `${r.set}|${c.prop}|${c.id}`
+    if (seen.has(key)) return []
+    seen.add(key)
+    return [{ score: 0, prop: c.prop, doc: { n: c.name, s: r.source } as ScopedSearchHit['doc'], ref: { set: r.set, prop: c.prop, hash: c.id }, reason: r.view.reason, target: { kind: 'corpus', prop: c.prop, id: c.id, source: r.source, set: r.set } }]
+  }))
+}
 
 /**
  * 没输入关键字时显示本战役看得见的全部条目（和包弹窗同一种取法：每类一次作者查询，分批并行，边取边给界面）。
@@ -57,7 +72,7 @@ async function listAllHits(s: Services, c: CampaignLibrary, onPart: (hits: Scope
 }
 
 /** 「书目范围」里的一行：一本书 / 冒险 / 一个包（包可能有多个来源，取消勾选时一起屏蔽）。 */
-export interface ScopeRow { key: string; name: string; sources: string[] }
+export interface ScopeRow { key: string; name: string; sources: string[]; row: CatalogRow }
 export interface ScopeGroup { key: string; name: string; rows: ScopeRow[] }
 
 /**
@@ -66,7 +81,7 @@ export interface ScopeGroup { key: string; name: string; rows: ScopeRow[] }
  */
 export function searchScopeGroups(groups: readonly ShelfGroup[], mineIds: ReadonlySet<string>, isOn: (r: CatalogRow) => boolean): ScopeGroup[] {
   const usable = (r: CatalogRow): boolean => (r.downloaded || (r.kind === 'adventure' && r.count > 0)) && isOn(r)
-  const row = (r: CatalogRow): ScopeRow => ({ key: r.pack ? `pack:${r.pack.docIdLocal}` : `${r.set}:${r.source}:${r.id ?? ''}`, name: r.name, sources: r.pack?.sources.length ? [...r.pack.sources] : [r.source] })
+  const row = (r: CatalogRow): ScopeRow => ({ key: r.pack ? `pack:${r.pack.docIdLocal}` : `${r.set}:${r.source}:${r.id ?? ''}`, name: r.name, sources: r.pack?.sources.length ? [...r.pack.sources] : [r.source], row: r })
   const all = groups.flatMap((g) => [...g.books, ...g.adventures])
   const isMine = (r: CatalogRow): boolean => !!r.pack && mineIds.has(r.pack.docIdLocal)
   const out: ScopeGroup[] = groups

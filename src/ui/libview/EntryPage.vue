@@ -271,7 +271,7 @@ async function setEnabled(next: boolean): Promise<void> {
       <TabsRoot v-model="tab" class="lib-entrytabs">
         <TabsList v-if="!bodyOnly" class="lib-pills lib-entrytabs__list" aria-label="条目内容">
           <TabsTrigger v-for="[value, label] in tabs" :key="value" :value="value" class="trpg-pill">{{ label }}<template v-if="value === 'related' && campaign.owner && links.count.value"> {{ links.count.value }}</template></TabsTrigger>
-          <span v-if="tab === 'related' && campaign.owner && !map.readOnly" class="lib-entrytabs__add"><AddRelated :holder="holder" :block="links.block.value" /></span>
+          <span v-if="tab === 'related' && campaign.owner && !map.readOnly" class="lib-entrytabs__add"><AddRelated :holder="holder" :block="links.block.value" :title="state.kind === 'ok' ? itemName(state.d.item) : undefined" /></span>
         </TabsList>
         <TabsContent value="body" class="lib-mscroll">
           <div class="lib-dbody">

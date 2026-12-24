@@ -1,0 +1,40 @@
+/* 挑东西时多出来的几样（稿 §5.5）：底下那一条、每行前面的框、右边的目录。两栏本身用现成的 .tp。 */
+.pk { grid-template-rows: minmax(0, 1fr) auto; }
+.pk > .tp-list { min-width: 0; }
+.pk > .tp-list > .lib-mbody { flex: 1; }
+.pk-card { min-width: 0; padding-bottom: var(--sp-3); }
+.pk-hint { padding: var(--sp-4); margin: 0; }
+.pk-back { margin: var(--sp-2) var(--sp-3) 0; }
+.pk-bar { grid-column: 1 / -1; display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); background: var(--bg-side); border-top: var(--border) solid var(--line); }
+.pk-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.pk-title { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }
+.pk-n { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 6px; border: 0; background: transparent; color: var(--primary-text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.pk-n0 { padding: 0 6px; color: var(--text2); font-size: var(--fs-sm); }
+.pk-gap { flex: 1; }
+.pk-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 96px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.pk-list li { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px 0 8px; border: var(--border) solid var(--line); border-radius: var(--r-pill); font-size: var(--fs-sm); }
+.pk-bad { margin: 0; color: var(--danger-text, var(--primary-text)); font-size: var(--fs-sm); }
+.pk-note { margin: 0; color: var(--text2); font-size: var(--fs-sm); }
+.pk-box { flex: none; display: inline-flex; align-items: center; }
+.pk-box .trpg-check__text { display: none; }
+.pk-why { flex: none; color: var(--text2); font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-regular); white-space: nowrap; }
+.pk .lib-list__row--ai { gap: var(--sp-2); }
+.pk [data-picked] { background: var(--primary-tint); }
+.pk-table tr[data-picked] td { background: var(--primary-tint); }
+.pk-cell { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.pk-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; border: 0; padding: 4px 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pk-booktitle { margin: 0; padding: var(--sp-3) var(--sp-3) var(--sp-2); font-weight: var(--fw-semibold); }
+.pk-toc { display: flex; align-items: center; gap: 4px; min-height: 34px; padding-right: var(--sp-3); }
+.pk-toc .pk-name { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.pk-toc:hover { background: var(--bg-hover); }
+.pk-caret { flex: none; width: 18px; height: 28px; display: inline-grid; place-items: center; border: 0; padding: 0; background: transparent; color: var(--text2); cursor: pointer; }
+span.pk-caret { cursor: default; }
+.pk-actors { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.pk-actors > :not(.pk-bar) { flex: 1; min-height: 0; }
+.trpg-dmulti__list-box.is-pick { grid-template-rows: auto auto minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-top: 0; }
+.trpg-dmulti__list-box.is-pick .trpg-dmulti__list { max-height: none; align-content: start; }
+.trpg-dmulti__list-box.is-pick .trpg-dmulti__item { min-height: 48px; }
+.trpg-dmulti__list-box.is-pick .trpg-dmulti__item[data-off] { cursor: default; color: var(--text2); }
+.trpg-dmulti__list-box.is-pick .pp-avatar { flex: none; width: 36px; height: 42px; }
+.trpg-window[data-layout='narrow'] .pk-title { display: none; }
+.trpg-window[data-layout='narrow'] .pk-toc { min-height: 44px; }

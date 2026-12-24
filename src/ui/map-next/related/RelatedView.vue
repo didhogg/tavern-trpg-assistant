@@ -20,7 +20,7 @@ import FeatureMark from '../FeatureMark.vue'
 import { openNote } from '../notes/open'
 import { openLink } from '../notes/open-target'
 import { READ_ONLY_TIP } from '../texts'
-import { ADD_LABEL, OTHER_ADD, useAddRelated } from './add-related'
+import { ADD_LABEL, OTHER_ADD, landed, useAddRelated } from './add-related'
 import SayEdit from './SayEdit.vue'
 import { isNoteLink, relMenu, toOf } from './rel-menu'
 import type { RelRow } from './rel-tree'
@@ -99,7 +99,17 @@ const keep = { save: () => tree.value?.scroll.get() ?? 0, back: (v: unknown) => 
 watch(block, () => { quotes.value = new Set() })
 watch(l.noRoster, () => l.needPeople(), { immediate: true })
 
-const add = useAddRelated(() => props.holder)
+const add = useAddRelated(() => props.holder, () => props.title)
+// 刚加上的：换到它在的那一块，露出来亮一下；只加一条的，光标放进说明里
+watch(landed, (x) => {
+  if (!x || x.holder !== refKey(props.holder)) return
+  landed.value = null
+  const b = l.blockOf(x.keys[0]!)
+  if (!b) return
+  query.value = ''; l.go(b); l.unfold(b, x.keys)
+  if (x.keys.length === 1) editing.value = x.keys[0]!
+  void nextTick(() => tree.value?.reveal(x.keys[0]!))
+}, { immediate: true })
 const hitBlocks = computed(() => BLOCKS.filter((b) => lit.value.has(b.id)))
 const EMPTY: Record<BlockId, string> = { entry: '把这里会用到的怪物、物品、法术、表格放在手边，跑到这里点一下就能看。', person: '把会在这里碰到的人放过来。', map: '把从这里能去的地方、用得上的地图放在这。', other: '网址、图片和文件放在这。别的笔记引用这里的，会自动列进来。' }
 </script>
@@ -123,7 +133,7 @@ const scrolls = new Map<string, number>()
         <p>{{ EMPTY[block] }}</p>
         <template v-if="writable">
           <div v-if="block === 'other'" class="rl-btns"><button v-for="a in OTHER_ADD" :key="a.key" class="trpg-btn trpg-btn--small" type="button" @click="add.other(a.key)">加{{ a.label }}</button></div>
-          <button v-else class="trpg-btn trpg-btn--small" type="button" data-testid="rel-empty-add" @click="add.pick">{{ ADD_LABEL[block] }}…</button>
+          <button v-else class="trpg-btn trpg-btn--small" type="button" data-testid="rel-empty-add" @click="add.go(block)">{{ ADD_LABEL[block] }}…</button>
         </template>
         <p v-else class="rl-soft">{{ READ_ONLY_TIP }}</p>
         <p v-if="block === 'person' && writable">还没建的人物，先在【资料】里关联怪物资料也行。</p>

@@ -45,7 +45,7 @@ export function useRelLibrary() {
   /** 书里的一处（sec:作者编号、map:编号、href:路径）；null = 这本书里没有它。 */
   const placeOf = (set: string, prop: string, id: string, part: string): Got<PlaceFact | null> => once(places, `${set}|${prop}|${id}|${part}`, '书里的一处', async () => {
     if (part.startsWith('sec:')) {
-      const got = await library().service.corpus(set, prop, id) as Record<string, { data?: unknown[]; contents?: Parameters<typeof readerChapters>[1] } | undefined>, data = got[`${prop}Data`]?.data
+      const got = (prop === 'document' ? { documentData: await library().documents.get(getSource(set), id) } : await library().service.corpus(set, prop, id)) as Record<string, { data?: unknown[]; contents?: Parameters<typeof readerChapters>[1] } | undefined>, data = got[`${prop}Data`]?.data
       if (!Array.isArray(data)) throw new Error('这本书没有正文')
       const hit = findPart(readerChapters(data, got[prop]?.contents), part.slice(4))
       return hit ? { name: hit.name, ...(hit.within ? { chapter: hit.within } : {}) } : null

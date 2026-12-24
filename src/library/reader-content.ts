@@ -41,6 +41,17 @@ export function readerChapters(data: unknown[], contents?: ChapterMeta[]) {
   })
 }
 
+/** 这一章里第 n 个标题下面的那一块；次序和目录（bodyHeaders）同一种走法。正文里没有带名字的小节 = null。 */
+export function headingBlock(chapter: unknown, n: number): unknown {
+  let left = n
+  const walk = (x: unknown): unknown => {
+    if (Array.isArray(x)) { for (const c of x) { const hit = walk(c); if (hit) return hit } return null }
+    if (!x || typeof x !== 'object') return null
+    if (isSection(x as NamedBlock) && left-- === 0) return x
+    return walk((x as NamedBlock).entries)
+  }
+  return walk((chapter as NamedBlock | null)?.entries)
+}
 /** 按作者编号找一章、一节：heading = 这一章里的第几个标题；null = 就是这一章。找不到 = null。 */
 export function findPart(chapters: ReturnType<typeof readerChapters>, id: string): { chapter: number; heading: number | null; name: string; within: string } | null {
   for (const [chapter, c] of chapters.entries()) {

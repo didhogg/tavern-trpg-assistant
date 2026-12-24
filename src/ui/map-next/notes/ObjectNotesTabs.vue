@@ -30,7 +30,7 @@ function onKey(e: KeyboardEvent): void {
     <div class="nt-tabs__bar" role="tablist" aria-label="笔记和关联" @keydown="onKey">
       <button class="nt-tabs__tab" :class="{ 'is-on': tab === 'notes' }" type="button" role="tab" :aria-selected="tab === 'notes'" :tabindex="tab === 'notes' ? 0 : -1" data-testid="tab-notes" @click="pick('notes')">笔记<em v-if="noteCount">{{ noteCount }}</em></button>
       <button class="nt-tabs__tab" :class="{ 'is-on': tab === 'related' }" type="button" role="tab" :aria-selected="tab === 'related'" :tabindex="tab === 'related' ? 0 : -1" data-testid="tab-related" @click="pick('related')">关联<em v-if="links.count.value">{{ links.count.value }}</em></button>
-      <span v-if="tab === 'related' && !readonly && !map.readOnly" class="nt-tabs__add"><AddRelated :holder="holder" :block="links.block.value" /></span>
+      <span v-if="tab === 'related' && !readonly && !map.readOnly" class="nt-tabs__add"><AddRelated :holder="holder" :block="links.block.value" :title="title" /></span>
     </div>
     <div class="nt-tabs__panel" role="tabpanel">
       <NotesSection v-if="tab === 'notes'" :holder="holder" :title="title" :readonly="readonly" bare />

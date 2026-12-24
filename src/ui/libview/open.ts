@@ -1,4 +1,5 @@
 // 打开库页弹窗：包 / 书（栈底）、条目详情（弹窗内前进一页）。弹窗是 sheet 变体：宽屏居中、窄屏底部抽屉；同一时间只有一个弹窗，详情是入栈。
+import { pane } from './pick-library'
 import { useModalStore } from '../../stores/modal'
 import { entryPageKey } from '../../stores/entrylang'
 import type { EntryRef, EntrySelection } from '../../library/scopes'
@@ -34,6 +35,7 @@ export function openPack(p: PackProps): void {
 }
 
 export function openEntry(ref: EntryRef, title = '', selection?: EntrySelection): void {
+  if (pane.value?.({ kind: 'entry', ref, name: title, ...(selection ? { selection } : {}) })) return // 正在挑：右边换成它
   const modal = useModalStore()
   const key = `${entryPageKey(ref, selection)}:page:${modal.depth}`
   modal.push({ key, title, component: EntryPage, header: EntryLangSwitch, props: { entryRef: ref, selection, pageKey: key }, variant: 'sheet' })

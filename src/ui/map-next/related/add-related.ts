@@ -1,23 +1,45 @@
-// 【关联】的 ＋ 做什么。去各自的界面里挑是下一步的事，现在资料、人物、地图先用原来的挑选页。
-import type { HolderRef } from '../../../core/map/refs'
-import type { RelTo } from '../../../core/map/rel-edit'
+// 【关联】的 ＋ 做什么（稿 §5.5.2、§5.9.6）：停在哪一块就去哪挑。挑好一次写进去、一步撤销；回来新的亮一下，只加一条的光标在说明里。
+//   地图那一块下一步换成在地图页上挑，现在先开原来的挑选页。
+import { shallowRef } from 'vue'
+import { wholeKey } from '../../../core/map/links-of'
+import { refKey, type HolderRef } from '../../../core/map/refs'
+import { relToKey, type RelTo } from '../../../core/map/rel-edit'
 import { useMapStore } from '../../../stores/map'
+import type { PickJob } from '../../../stores/pick'
 import { useToastStore } from '../../../stores/toast'
 import type { MenuItem } from '../../kit/MoreMenu.vue'
+import { pickActors, pickLibrary } from '../../kit/open-pick'
 import { askWebLink, pickAsset, srcOf } from '../notes/asset-pick'
 import { openLinkPicker } from '../notes/open'
+import { useNotesUi } from '../notes/use-notes'
 import type { BlockId } from './use-links'
 
 export const OTHER_ADD: MenuItem[] = [{ key: 'url', label: '网址…' }, { key: 'image', label: '图片…' }, { key: 'file', label: '文件…' }]
 export const ADD_LABEL: Record<Exclude<BlockId, 'other'>, string> = { entry: '从资料库里挑', person: '从战役人物里挑', map: '到地图上挑' }
+/** 刚加上的：给谁加的、哪几条。【关联】看到是自己的就亮一下，用完清掉。 */
+export const landed = shallowRef<{ holder: string; keys: string[] } | null>(null)
 
-export function useAddRelated(holder: () => HolderRef) {
-  const map = useMapStore(), toast = useToastStore()
-  function put(to: RelTo): void { try { toast.undoable('已关联', map.addRels(holder(), [to])) } catch (e) { toast.error(`没能关联：${e instanceof Error ? e.message : String(e)}`) } }
+export function useAddRelated(holder: () => HolderRef, title: () => string | undefined) {
+  const map = useMapStore(), toast = useToastStore(), ui = useNotesUi()
+  const have = (h: HolderRef): Set<string> => new Set(map.relsOf(h).map((r) => relToKey(r.other)))
+  function add(h: HolderRef, l: readonly RelTo[]): void {
+    const was = have(h), keys = l.map(relToKey).filter((k) => !was.has(k)), undo = map.addRels(h, l)
+    if (!keys.length) { toast.info('已经在这里了'); return }
+    toast.push('undo', keys.length > 1 ? `已加上 ${keys.length} 条关联` : '已关联', { undo: () => { try { undo() } catch (e) { toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`) } } })
+    // 等挑的那一页关好、焦点还回来，再去亮那一条：早了光标会被抢走
+    setTimeout(() => { landed.value = { holder: refKey(h), keys } }, 80)
+  }
+  function job(): PickJob {
+    const h = holder(), me = refKey(h), name = title() || ui.viewKey(me)?.name || '这里'
+    return { title: `给「${name}」加关联`, done: '加上', many: true, state: (k) => (wholeKey(k) === me ? 'self' : have(h).has(k) ? 'here' : null), finish: (l) => add(h, l.map((p) => p.to)),
+      lost: () => (h.kind !== 'entry' && ui.viewKey(me)?.state === 'gone' ? `「${name}」已经不在了` : null), has: (k) => ui.viewKey(k)?.state !== 'gone' }
+  }
+  const put = (to: RelTo): void => { try { add(holder(), [to]) } catch (e) { toast.error(`没能关联：${e instanceof Error ? e.message : String(e)}`) } }
   async function other(k: string): Promise<void> {
     if (k === 'url') { const w = await askWebLink(); if (w) put({ kind: 'url', url: w.url.trim(), ...(w.title.trim() ? { title: w.title.trim() } : {}) }); return }
     const use = k === 'image' ? 'reference' as const : 'attachment' as const
     pickAsset(use, (p) => put({ kind: 'asset', src: srcOf(p), use, ...(p.name ? { name: p.name } : {}), ...(p.mime ? { mime: p.mime } : {}) }))
   }
-  return { other, pick: (): void => openLinkPicker('relate', holder()) }
+  const go = (b: Exclude<BlockId, 'other'>): void => { if (b === 'entry') pickLibrary(job()); else if (b === 'person') pickActors(job()); else openLinkPicker('relate', holder()) }
+  return { other, go }
 }
