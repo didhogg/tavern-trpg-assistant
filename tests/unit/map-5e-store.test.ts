@@ -113,6 +113,13 @@ describe('FVTT 日志：改一页保留其余页', () => {
   })
 })
 
+describe('单篇导出', () => {
+  it('好几页的日志里的一篇：一条日志，只带这一页，名字用页名；不给页 = 整本', () => {
+    const f = fake({ scenes: [], layers: [], journal: [{ _id: 'B', name: '名册', pages: [{ _id: 'a', name: '白班' }, { _id: 'b', name: '夜班' }] }] }), api = useMapNotes({ ...f.deps, sight: () => 'full' } as never)
+    const shape = (t: string): unknown => ([JSON.parse(t)].flat() as Row[]).map((n) => [n.name, (n.pages as Row[]).map((p) => p._id)]); expect(shape(api.exportNoteText('B', 'b'))).toEqual([['夜班', ['b']]]); expect(shape(api.exportNoteText('B'))).toEqual([['名册', ['a', 'b']]]); expect(() => api.exportNoteText('B', '没有')).toThrow('这一篇已经不在了')
+  })
+})
+
 describe('删笔记可恢复（只放回这一次摘掉的）', () => {
   it('删完没动过别的：撤销逐字回去，它在每个东西上的先后也回去', () => {
     const f = fake({ scenes: [{ _id: 'S', name: '图', journal: 'N', notes: [] }], layers: [], journal: [{ _id: 'N', name: '先', pages: [{ _id: 'p' }] }, { _id: 'M', name: '后', pages: [{ _id: 'm' }] }], noteLinks: [{ holder: actor, note: 'N' }, { holder: actor, note: 'M' }] })

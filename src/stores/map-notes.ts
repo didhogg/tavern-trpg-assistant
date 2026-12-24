@@ -301,11 +301,14 @@ export function useMapNotes(d: MapNotesDeps) {
   }
   const deletePin = (sceneId: string, id: string): Promise<() => Promise<void>> => deletePins(sceneId, [id])
   /** 把一篇笔记的原样 JournalEntry 导出成 FVTT 日志文件的文字（和「导入笔记文件」同一格式，多页、插件的标记、秘密都原样；限知下不给，免得导出过滤后的残缺副本）。 */
-  function exportNoteText(id: string): string {
+  /** page = 只导出好几页的日志里的这一篇：一条日志，只带这一页，名字用页名。 */
+  function exportNoteText(id: string, page: string | null = null): string {
     if (d.sight?.() !== 'full') throw new Error('请切到全知后再导出（限知下看到的是过滤后的内容，不能当完整备份）')
     const raw = (Array.isArray(rawJournal.value) ? rawJournal.value : []).find((j) => isObject(j) && j._id === id)
     if (!raw) throw new Error('笔记不存在')
-    return JSON.stringify(journalForFoundry([raw as Row]), null, 1)
+    const one = page === null ? raw as Row : { ...raw as Row, pages: ((raw as Row).pages as Row[]).filter((p) => p._id === page) }
+    if (page !== null) { const p = (one.pages as Row[])[0]; if (!p) throw new Error('这一篇已经不在了'); one.name = String(p.name ?? '') || (raw as Row).name }
+    return JSON.stringify(journalForFoundry([one]), null, 1)
   }
   /**
    * 删笔记，并交回「恢复」：只把这一次摘掉的东西放回去（笔记原文、各处挂接的范围、地图主槽 / 图钉的指向），别处同时发生的改动原样保留；

@@ -21,10 +21,11 @@ import { born, openDraft, openNote, opened } from './open'
 import { goPlace, openTarget } from './open-target'
 import { useMapTools } from '../tools'
 import { hoverRow } from '../party-hover'
+import type { BoxRef } from '../../../core/map/note-order'
 import { refKey } from '../../../core/map/refs'
 import { holderOf, rowKey, useNoteOps } from './note-ops'
 import { placesOf, type Place } from './places-of'
-import { fold, foldBase, firstMap, order, resetFor, selected } from './tree-state'
+import { fold, foldBase, firstMap, order, resetFor, selected, wantRow } from './tree-state'
 import { useNotePlaces } from './use-places'
 
 type Row = NoteTreeRow & TreeRow
@@ -108,22 +109,21 @@ function menuOf(r: NoteTreeRow): MenuItem[] {
       { key: 'delete', label: '删除笔记', keys: 'Delete', danger: true, sep: true, ...off(true) },
     ]
   }
-  if (n.kind === 'folder') return [
+  if (isBox(n)) return [
     { key: 'write', label: '在这里写一篇', ...off() }, { key: 'folder', label: '在这里建文件夹', ...off() }, { key: 'rename', label: '改名', keys: 'F2', ...off() },
-    { ...arrange(n), sep: true }, { key: 'import', label: '导入到这里…', ...off() }, { key: 'export', label: '导出…', ...no }, { key: 'delete', label: '删除文件夹', keys: 'Delete', danger: true, sep: true, ...off(true) },
+    { ...arrange(n), sep: true }, { key: 'import', label: '导入到这里…', ...off() }, ...(n.kind === 'book' ? [{ key: 'secret', label: n.secret ? '取消秘密' : '设为秘密', ...off() }] : []), { key: 'export', label: '导出…', ...no }, { key: 'delete', label: '删除文件夹', keys: 'Delete', danger: true, sep: true, ...off(true) },
   ]
-  if (n.kind === 'book') return [{ key: 'rename', label: '改名', keys: 'F2', ...off() }, { ...arrange(n), sep: true }, { key: 'export', label: '导出…', ...no }, { key: 'delete', label: '删除文件夹', keys: 'Delete', danger: true, sep: true, ...off(true) }]
   if (r.key === MINE) return [{ key: 'write', label: '在这里写一篇', ...off() }, { key: 'folder', label: '在这里建文件夹', ...off() }, { key: 'import', label: '导入到这里…', sep: true, ...off() }, { key: 'export', label: '导出…', ...no }]
   return [{ key: 'write', label: '在这里写一篇', ...off() }, { key: 'export', label: '导出这里的笔记…', sep: true, ...no }]
 }
 function act(key: string, r: Row | null): void { if (!r) page(key); else void run(key, r.node, r).catch((e: unknown) => fail('没能完成', e)) }
 async function run(key: string, n: NoteNode, r: Row): Promise<void> {
   const u = n.unit
-  if (key === 'write') { const h = holderOf(isHolder(n) ? n.at : null); openDraft(h ? { holder: h } : n.kind === 'folder' ? { folder: n.at! } : { folder: null, top: true }) }
+  if (key === 'write') { const h = holderOf(isHolder(n) ? n.at : null); openDraft(h ? { holder: h } : isBox(n) ? { ...(n.kind === 'book' ? { book: n.at! } : { folder: n.at! }) } : { folder: null, top: true }) }
   else if (key === 'folder') newFolder(n)
-  else if (key === 'import') bringTo(n.kind === 'folder' ? n.at! : null, n.kind === 'folder' ? n.name : '最外层')
+  else if (key === 'import') bringTo(boxOf(n), isBox(n) ? n.name : '最外层')
   else if (key === 'export') save(n, r.name)
-  else if (key === 'secret' && u) { if (u.page === null) map.setNoteSecret(u.note, !n.secret); else map.setPageSecret(u.note, u.page, !n.secret) }
+  else if (key === 'secret') await ops.setSecret(u ?? { note: n.at!, page: null }, !n.secret)
   else if (key === 'copy' && u) { const id = await ops.copy(u); show(rowKey({ note: id, page: null }, n.via ? MINE : n.key.slice(n.key.indexOf('@') + 1))) }
   else if (key === 'delete') { if (u) await ops.removeNote(u); else await ops.removeBox(n) }
   else if (key.startsWith('at:')) goPlace(placesIn(n)[Number(key.slice(3))]!)
@@ -154,7 +154,7 @@ function show(key: string, tries = 3): void {
 }
 const file64 = (text: string, name: string): void => downloadBytes(new TextEncoder().encode(text), `${name}.json`)
 const idsIn = (n: NoteNode): Set<string> => { const out = new Set<string>(), walk = (x: NoteNode): void => { if (x.unit) out.add(x.unit.note); x.kids.forEach(walk) }; walk(n); return out }
-function save(n: NoteNode, name: string): void { file64(n.kind === 'folder' ? map.exportFolderText(n.at!).text : n.kind === 'book' ? map.exportNoteText(n.at!) : n.unit ? map.exportNoteText(n.unit.note) : map.exportNotesText(idsIn(n)), name) }
+function save(n: NoteNode, name: string): void { file64(n.kind === 'folder' ? map.exportFolderText(n.at!).text : n.kind === 'book' ? map.exportNoteText(n.at!) : n.unit ? map.exportNoteText(n.unit.note, n.unit.page) : map.exportNotesText(idsIn(n)), name) }
 
 // ───── 拖 ─────
 function drop(src: DragSrc, over: TreeRow, zone: Zone): Drop {
@@ -177,8 +177,8 @@ function outside(e: PointerEvent, src: DragSrc): Drop | null {
 function dragging(on: boolean): void { if (!on) { hoverRow.key = null; emit('away', false) } }
 
 // ───── 新建文件夹：树上多出一行空格子 ─────
-const making = ref<{ parent: string | null; under: string } | null>(null)
-function newFolder(under: NoteNode): void { query.value = ''; setOpen(under.key, true); void nextTick(() => { making.value = { parent: under.kind === 'folder' ? under.at! : null, under: under.key } }) }
+const making = ref<{ parent: BoxRef | null; under: string } | null>(null)
+function newFolder(under: NoteNode): void { query.value = ''; setOpen(under.key, true); void nextTick(() => { making.value = { parent: boxOf(under), under: under.key } }) }
 /** 空格子就在它会在的地方：这一层文件夹的最后一个后面。 */
 const draft = computed(() => {
   const m = making.value, i = m ? rows.value.findIndex((r) => r.key === m.under) : -1
@@ -187,7 +187,7 @@ const draft = computed(() => {
   for (let j = i + 1; j < rows.value.length && rows.value[j]!.depth > up.depth; j++) { const r = rows.value[j]!; if (r.depth === up.depth + 1 && !isBox(r.node)) break; k = j }
   return { after: rows.value[k]!.key, depth: up.depth + 1, icon: 'folder-simple', hint: '新文件夹的名字…' }
 })
-async function create(name: string | null): Promise<void> { const m = making.value; making.value = null; if (!name || !m) return; try { const id = await map.createNoteFolder(name, m.parent); selected.value = `f:${id}`; show(`f:${id}`) } catch (e) { fail('没能新建文件夹', e) } }
+async function create(name: string | null): Promise<void> { const m = making.value; making.value = null; if (!name || !m) return; try { const id = await map.createNoteFolder(name, m.parent ? await ops.folderOf(m.parent) : null); selected.value = `f:${id}`; show(`f:${id}`) } catch (e) { fail('没能新建文件夹', e) } }
 function rename(r: Row, name: string): void {
   void (async () => {
     try {
@@ -207,31 +207,34 @@ function named(r: Row | null, name: string): string | null {
 
 // ───── 页签那一行的 ＋ 和 ⋯（整页的事） ─────
 /** 新的放进哪：选中的文件夹，或选中那一篇所在的文件夹；别的都是最外层。 */
-const into = computed((): { id: string | null; name: string } => {
-  const hit = selected.value ? chainTo(model.value.roots, (n) => n.key === selected.value) : null, box = hit ? [...hit.above, hit.node].reverse().find((n) => n.kind === 'folder') : null
-  return box && hit?.above[0]?.key === 'g:mine' ? { id: box.at!, name: box.name } : { id: null, name: '最外层' }
+const into = computed((): { box: BoxRef | null; name: string } => {
+  const hit = selected.value ? chainTo(model.value.roots, (n) => n.key === selected.value) : null, box = hit ? [...hit.above, hit.node].reverse().find(isBox) : null
+  return box && hit?.above[0]?.key === 'g:mine' ? { box: boxOf(box), name: box.name } : { box: null, name: '最外层' }
 })
 const plus = computed((): MenuItem[] => [{ key: 'new', label: '新笔记', ...off() }, { key: 'new-folder', label: '新文件夹', ...off() }, { key: 'where', label: `会放进「${into.value.name}」`, plain: true, sep: true }])
 const more = computed((): MenuItem[] => [{ key: 'import', label: '导入笔记…', ...off() }, { key: 'export-all', label: '导出全部笔记…', ...(ui.full.value ? {} : { disabled: true, reason: FULL }) }])
 const file = ref<HTMLInputElement | null>(null)
 function page(key: string): void {
-  if (key === 'new') openDraft(into.value.id ? { folder: into.value.id } : { folder: null, top: true })
-  else if (key === 'new-folder') newFolder(chainTo(model.value.roots, (n) => (into.value.id ? n.kind === 'folder' && n.at === into.value.id : n.key === MINE))!.node)
-  else if (key === 'import') bringTo(into.value.id, into.value.name)
+  if (key === 'new') openDraft(!into.value.box ? { folder: null, top: true } : into.value.box.kind === 'book' ? { book: into.value.box.id } : { folder: into.value.box.id })
+  else if (key === 'new-folder') newFolder(chainTo(model.value.roots, (n) => (into.value.box ? n.kind === into.value.box.kind && n.at === into.value.box.id : n.key === MINE))!.node)
+  else if (key === 'import') bringTo(into.value.box, into.value.name)
   else if (key === 'export-all') try { file64(map.exportAllNotesText(), '全部笔记') } catch (e) { fail('没能导出', e) }
 }
-let bringing: { id: string | null; name: string } = { id: null, name: '最外层' }
-function bringTo(id: string | null, name: string): void { bringing = { id, name }; file.value?.click() }
+let bringing: { box: BoxRef | null; name: string } = { box: null, name: '最外层' }
+function bringTo(box: BoxRef | null, name: string): void { bringing = { box, name }; file.value?.click() }
 async function bring(e: Event): Promise<void> {
   const el = e.target as HTMLInputElement, f = el.files?.[0], to = bringing; el.value = ''
   if (!f) return
   try {
-    const r = await map.importJournal(await f.text(), undefined, { at: to.id }), first = Object.values(r.ids)[0]
+    const text = await f.text(); JSON.parse(text) // 读不懂的文件：先报出来，别把日志白拆了
+    const at = to.box ? await ops.folderOf(to.box) : null, r = await map.importJournal(text, undefined, { at }), first = Object.values(r.ids)[0]
     toast.push('success', `导入了 ${r.count} 条，放进「${to.name}」`, { ms: 4000 })
-    if (first) show(books.value.has(first) ? `b:${first}` : rowKey({ note: first, page: null }, to.id ? `f:${to.id}` : MINE))
+    if (first) show(books.value.has(first) ? `b:${first}` : rowKey({ note: first, page: null }, at ? `f:${at}` : MINE))
   } catch (x) { fail('没能导入', x) }
 }
 watch(wanted, (now, old) => { for (const w of now) if (!old?.some((o) => o.s === w.s && o.keys === w.keys && o.regions === w.regions)) void map.askAreas(w.s, w.keys) }, { immediate: true })
+// 笔记窗口里点「整本 N 篇」：露出那个文件夹，打开它
+watch(wantRow, (k) => { if (!k) return; wantRow.value = null; query.value = ''; selected.value = k; setOpen(k, true); show(k) }, { immediate: true })
 // 「看笔记」：删了地点以后，把留下的那几篇露出来
 watch(() => map.spotlight?.n, () => { const id = map.spotlight?.ids[0]; if (!id) return; query.value = ''; const hit = chainTo(model.value.roots, (n) => n.unit?.note === id || n.at === id); if (hit) { selected.value = hit.node.key; show(hit.node.key) } }, { immediate: true })
 // 新写的一篇：窗口关掉以后，左栏露出那一行，闪一下

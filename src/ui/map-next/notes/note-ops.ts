@@ -1,7 +1,7 @@
 // 笔记的整理动作（左栏的菜单和拖动、笔记窗口的「文件夹」同一份）：算什么在 core/map/note-moves.ts，写进存档在 stores/map-notes.ts，这里只把两头接起来，给提示条和撤销。
 //   好几页的日志，第一次往里放、往外拿、删一篇的时候，先拆成一个普通文件夹（tidyBook），合成一步撤销。
-import { deleteNoteFolderIn, deleteNoteIn, foldersInside } from '../../../core/map/journal'
-import { placeBox, placeNote } from '../../../core/map/note-order'
+import { deleteNoteFolderIn, deleteNoteIn, foldersInside, setNoteSecretIn } from '../../../core/map/journal'
+import { placeBox, placeNote, type BoxRef } from '../../../core/map/note-order'
 import type { NoteMove } from '../../../core/map/note-moves'
 import { unitKey } from '../../../core/map/note-places'
 import type { NoteNode, Unit } from '../../../core/map/note-rows'
@@ -10,6 +10,7 @@ import { useToastStore } from '../../../stores/toast'
 import { askConfirm } from '../../kit/confirm'
 import { askDeleteGroup } from '../../kit/tree/ask'
 import { placesOf, type Place } from './places-of'
+import { carryFold } from './tree-state'
 import type { useNotesUi } from './use-notes'
 
 const MINE = 'g:mine'
@@ -26,6 +27,18 @@ export function useNoteOps(ui: ReturnType<typeof useNotesUi>) {
   function undoToast(message: string, undo: () => void | Promise<void>): void { toast.push('undo', message, { undo: () => { void (async () => undo())().catch((e: unknown) => fail('没能撤销', e)) } }) }
   const ready = async (...l: Array<HolderRef | null>): Promise<void> => { for (const h of l) if (h?.kind === 'feature') { const k = `${h.layer}/${h.feature}`; if (!map.featureAnywhere(k)) await map.ensureFeature(k) } }
 
+  /** 先拆成普通文件夹再做 then；左栏里展开着的还展开着。只有一页的不拆。 */
+  const tidy = async (id: string, then?: Parameters<typeof map.tidyBook>[1]): ReturnType<typeof map.tidyBook> => { const book = map.noteById.get(id), many = !!book && book.pages.length > 1, r = await map.tidyBook(id, then); if (many && r.folder) carryFold(`b:${id}`, `f:${r.folder}`); return r }
+  /** 往一本里放新的（写、建文件夹、导入）之前：换成文件夹，交回它的编号。 */
+  const folderOf = async (box: BoxRef): Promise<string> => (box.kind === 'folder' ? box.id : (await tidy(box.id)).folder!)
+
+  /** 设秘密、取消秘密。整本是秘密时只公开其中一篇：先拆开，别的几篇还是秘密。 */
+  async function setSecret(u: Unit, on: boolean): Promise<void> {
+    if (u.page === null) { map.setNoteSecret(u.note, on); return }
+    if (on || !map.noteById.get(u.note)?.secret) { map.setPageSecret(u.note, u.page, on); return }
+    undoToast('已取消秘密，这本日志变成了普通文件夹', (await tidy(u.note, (raw, at) => ({ ...raw, journal: setNoteSecretIn(raw.journal, at.noteOf(u.page!), false) }))).undo)
+  }
+
   async function move(m: NoteMove): Promise<Done> {
     switch (m.do) {
       case 'order': { const h = holderOf(m.at)!; await ready(h); return { undo: map.orderHeldAt(h, m.units) } }
@@ -33,7 +46,7 @@ export function useNoteOps(ui: ReturnType<typeof useNotesUi>) {
       case 'box': {
         const key = `${m.box.kind === 'book' ? 'b' : 'f'}:${m.box.id}`
         if (m.into?.kind !== 'book') return { undo: map.placeBoxAt(m.box, { parent: m.into?.id ?? null, before: m.before }), row: key }
-        return { undo: (await map.tidyBook(m.into.id, (raw, at) => placeBox(raw, m.box, { parent: at.folder, before: null }))).undo, row: key }
+        return { undo: (await tidy(m.into.id, (raw, at) => placeBox(raw, m.box, { parent: at.folder, before: null }))).undo, row: key }
       }
       case 'file': return file(m.unit, m.into, m.before)
     }
@@ -43,11 +56,11 @@ export function useNoteOps(ui: ReturnType<typeof useNotesUi>) {
     if (into?.kind === 'book' && into.id === u.note) return { undo: map.placePageAt(u.note, u.page!, before?.page ?? null), row: rowKey(u, `b:${into.id}`) }
     let id = u.note, first: (() => void) | null = null
     if (into?.kind === 'book') {
-      if (u.page !== null) { const a = await map.tidyBook(u.note); id = a.noteOf(u.page); first = a.undo }
-      const b = await map.tidyBook(into.id, (raw, at) => placeNote(raw, id, { folder: at.folder, before: before ? (before.page === null ? before.note : at.noteOf(before.page)) : null }))
+      if (u.page !== null) { const a = await tidy(u.note); id = a.noteOf(u.page); first = a.undo }
+      const b = await tidy(into.id, (raw, at) => placeNote(raw, id, { folder: at.folder, before: before ? (before.page === null ? before.note : at.noteOf(before.page)) : null }))
       return { undo: () => { b.undo(); first?.() }, row: rowKey({ note: id, page: null }, `f:${b.folder}`) }
     }
-    const a = await map.tidyBook(u.note, (raw, at) => placeNote(raw, at.noteOf(u.page!), { folder: into?.id ?? null, before: before?.note ?? null }))
+    const a = await tidy(u.note, (raw, at) => placeNote(raw, at.noteOf(u.page!), { folder: into?.id ?? null, before: before?.note ?? null }))
     return { undo: a.undo, row: rowKey({ note: a.noteOf(u.page!), page: null }, into ? `f:${into.id}` : MINE) }
   }
 
@@ -67,7 +80,7 @@ export function useNoteOps(ui: ReturnType<typeof useNotesUi>) {
       const message = at.length ? `它还出现在下面 ${at.length} 处${links ? `，另有 ${links} 篇笔记提到它` : ''}。` : `有 ${links} 篇笔记提到它，删了以后那里写着“找不到了”。`
       if (!(await askConfirm({ title: `删除《${name}》？`, message, ...(at.length ? { details: at.map((x) => x.name) } : {}), confirmLabel: '删除笔记', danger: true }))) return false
     }
-    const undo = u.page === null ? map.deleteNoteUndoable(u.note) : (await map.tidyBook(u.note, (raw, t) => deleteNoteIn(raw, t.noteOf(u.page!)))).undo
+    const undo = u.page === null ? map.deleteNoteUndoable(u.note) : (await tidy(u.note, (raw, t) => deleteNoteIn(raw, t.noteOf(u.page!)))).undo
     before?.()
     undoToast(`已删除「${name}」`, undo)
     return true
@@ -85,16 +98,16 @@ export function useNoteOps(ui: ReturnType<typeof useNotesUi>) {
       })
     }
     if (!how) return false
-    const undo = !book ? map.removeFolder(id, how === 'all') : how === 'all' ? map.deleteNoteUndoable(id) : (await map.tidyBook(id, (raw, at) => deleteNoteFolderIn(raw, at.folder!))).undo
+    const undo = !book ? map.removeFolder(id, how === 'all') : how === 'all' ? map.deleteNoteUndoable(id) : (await tidy(id, (raw, at) => deleteNoteFolderIn(raw, at.folder!))).undo
     undoToast(`已删除文件夹「${n.name}」`, undo)
     return true
   }
   /** 复制一份，放在原来那篇旁边。日志里的一页也一样：先拆开。 */
-  async function copy(u: Unit): Promise<string> {
-    if (u.page === null) { const r = map.duplicateNote(u.note); undoToast('已复制一份', r.undo); return r.note }
-    const a = await map.tidyBook(u.note), r = map.duplicateNote(a.noteOf(u.page))
-    undoToast('已复制一份', () => { r.undo(); a.undo() })
-    return r.note
+  async function copy(u: Unit, open?: (id: string) => void): Promise<string> {
+    const told = (id: string, undo: () => void): string => { toast.push('undo', '已复制一份', { undo: () => { try { undo() } catch (e) { fail('没能撤销', e) } }, ...(open ? { actions: [{ label: '打开', run: () => open(id) }] } : {}) }); return id }
+    if (u.page === null) { const r = map.duplicateNote(u.note); return told(r.note, r.undo) }
+    const a = await tidy(u.note), r = map.duplicateNote(a.noteOf(u.page))
+    return told(r.note, () => { r.undo(); a.undo() })
   }
-  return { move, takeOff, removeNote, removeBox, copy, undoToast, fail, ready }
+  return { move, folderOf, setSecret, takeOff, removeNote, removeBox, copy, undoToast, fail, ready }
 }

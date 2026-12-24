@@ -11,6 +11,7 @@ import MapSash from './MapSash.vue'
 import MapStage from './MapStage.vue'
 import MapTopBar from './MapTopBar.vue'
 import { useMapNav } from './nav'
+import { wantRow } from './notes/tree-state'
 import ToolBench from './ToolBench.vue'
 import { useMapTools } from './tools'
 import { useModalStore } from '../../stores/modal'
@@ -69,6 +70,7 @@ function toggleRight(): void { if (local.value) local.value.right = !sides.value
 
 // 中窄 / 极窄左栏覆盖抽屉（临时，不进记忆）
 const drawer = ref(false)
+watch(wantRow, (k) => { if (!k) return; if (tier.value !== 'wide') drawer.value = true; else if (local.value) local.value.left = true }, { flush: 'sync' })
 /** 正从抽屉里往画布上拖：抽屉让开，放好或取消以后回来。 */
 const away = ref(false)
 watch(tier, (t) => { if (t === 'wide') drawer.value = false })
