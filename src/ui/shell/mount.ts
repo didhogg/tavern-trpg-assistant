@@ -27,6 +27,7 @@ import ol from 'ol/ol.css?inline'
 import mapNext from '../styles/map-next.css?inline'
 import assets from '../styles/assets.css?inline'
 import notes from '../styles/notes.css?inline'
+import tree from '../styles/tree.css?inline'
 
 const HOST_ID = 'trpg-assistant-root'
 
@@ -37,7 +38,7 @@ export function mountApp(ctx: StContext): Pinia | null {
   host.id = HOST_ID
   const shadow = host.attachShadow({ mode: 'open' })
   const style = document.createElement('style')
-  style.textContent = [tokens, palette, base, shell, kit, pages, library, roster, person, personHead, personForm, personTable, personDoc, personAsk, personAbility, edit, author, dice, diceFree, workflow, ai, ol, mapNext, assets, notes].join('\n')
+  style.textContent = [tokens, palette, base, shell, kit, pages, library, roster, person, personHead, personForm, personTable, personDoc, personAsk, personAbility, edit, author, dice, diceFree, workflow, ai, ol, mapNext, assets, tree, notes].join('\n')
   const portal = document.createElement('div')
   portal.className = 'trpg-portal'
   const container = document.createElement('div')

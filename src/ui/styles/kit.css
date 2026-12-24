@@ -101,6 +101,8 @@ textarea.trpg-input { min-height: 72px; padding: var(--sp-2) var(--sp-3); resize
 .trpg-select-item[data-state='checked'] { font-weight: var(--fw-semibold); color: var(--primary-text); background: var(--primary-tint); }
 .trpg-select-check { flex: none; display: inline-flex; align-items: center; color: var(--primary-text); }
 .trpg-dropdown__item--danger { color: var(--danger-text); }
+.trpg-dropdown__keys { font: inherit; font-size: var(--fs-xs); color: var(--text3); }
+.trpg-dropdown__plain { margin: 0; padding: 6px var(--sp-3); font-size: var(--fs-xs); color: var(--text2); }
 .trpg-dropdown__item[data-disabled] { opacity: 0.5; cursor: not-allowed; }
 .trpg-dropdown__reason { font-size: var(--fs-xs); color: var(--text2); }
 /* 灰禁项把原因写在名字下面一行（不靠悬停提示，触屏也看得到） */

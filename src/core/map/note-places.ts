@@ -39,6 +39,9 @@ export function folderPathOf(view: MapView, folder: string | null | undefined): 
   return out
 }
 
+/** 一篇的钥匙：好几页的日志，一页是一篇。 */
+export const unitKey = (n: { note: string; page: string | null }): string => `${n.note}|${n.page ?? ''}`
+
 interface Draft extends Omit<PlaceNode, 'kids' | 'count'> { rank: number; kids: Map<string, Draft> }
 const draft = (kind: PlaceKind, key: string, t: Thing): Draft => ({ kind, key, name: t.name, rank: t.rank, ...(t.hint ? { hint: t.hint } : {}), notes: [], kids: new Map() })
 const child = (at: Draft, kind: PlaceKind, key: string, t: Thing): Draft => { let k = at.kids.get(key); if (!k) at.kids.set(key, k = draft(kind, key, t)); return k }
@@ -47,9 +50,10 @@ const LATE: Partial<Record<PlaceKind, number>> = { spot: 1, scene: 2 }
 function finish(d: Draft): { node: PlaceNode; all: Set<string> } | null {
   const kids = [...d.kids.values()].sort((a, b) => (LATE[a.kind] ?? 0) - (LATE[b.kind] ?? 0) || a.rank - b.rank).map(finish).filter((x): x is NonNullable<typeof x> => !!x)
   if (!d.notes.length && !kids.length) return null
-  const all = new Set(d.notes.map((n) => n.note))
+  // 同一处钉了好几个图钉的同一篇：只列一行
+  const mine = new Map(d.notes.map((n) => [unitKey(n), n] as const).reverse()), notes = d.notes.filter((n) => mine.get(unitKey(n)) === n), all = new Set(mine.keys())
   for (const k of kids) for (const n of k.all) all.add(n)
-  return { node: { kind: d.kind, key: d.key, name: d.name, notes: d.notes, kids: kids.map((k) => k.node), count: all.size, ...(d.hint ? { hint: d.hint } : {}), ...(d.pending ? { pending: true } : {}) }, all }
+  return { node: { kind: d.kind, key: d.key, name: d.name, notes, kids: kids.map((k) => k.node), count: all.size, ...(d.hint ? { hint: d.hint } : {}), ...(d.pending ? { pending: true } : {}) }, all }
 }
 const done = (l: Iterable<Draft>): PlaceNode[] => [...l].sort((a, b) => a.rank - b.rank).flatMap((d) => { const x = finish(d); return x ? [x.node] : [] })
 

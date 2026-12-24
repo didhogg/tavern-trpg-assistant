@@ -460,6 +460,11 @@ export function useMapNotes(d: MapNotesDeps) {
   const deleteFolderUndoable = (id: string): (() => void) => { guard(); return undoable(() => deleteNoteFolder(id)) }
   const deletePageUndoable = (id: string, page: string): (() => void) => { guard(); return undoable(() => deleteNotePage(id, page)) }
   /** 一个文件夹（含下级）里全部笔记的原样文字（和「导入笔记文件」同一格式）；限知下不给。 */
+  /** 全部笔记的原样文字；限知下不给。 */
+  function exportAllNotesText(): string {
+    if (limitedNow()) throw new Error('请切到全知后操作')
+    return JSON.stringify(journalForFoundry((Array.isArray(rawJournal.value) ? rawJournal.value : []).filter(isObject) as Row[]), null, 1)
+  }
   function exportFolderText(folderId: string): { text: string; count: number } {
     if (limitedNow()) throw new Error('请切到全知后操作')
     const ids = new Set<string>([folderId])
@@ -640,7 +645,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
 
   return {
-    notes, tidyBook, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, deleteFolderUndoable, deletePageUndoable, exportFolderText, placeNoteAt, placeFolderAt, placePageAt, movePageUndoable, splitPage, mergeCheck, mergeInto, duplicateNote, duplicatePage, deleteNotePage, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
+    notes, exportAllNotesText, tidyBook, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, deleteFolderUndoable, deletePageUndoable, exportFolderText, placeNoteAt, placeFolderAt, placePageAt, movePageUndoable, splitPage, mergeCheck, mergeInto, duplicateNote, duplicatePage, deleteNotePage, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
     createNoteFolder, editNoteFolder, deleteNoteFolder, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, storeImage,
     featureImages, sceneImages, setFeatureImages, setSceneImages, removeFeatureImage, ownAssets, addOwnAsset, removeOwnAsset, assetSummary,
   }

@@ -1,10 +1,12 @@
-// 左栏【笔记】自动那几组要的东西（单元 2 指令 §2.1）：谁放在哪、叫什么、排第几，交给 core/map/note-places.ts 排；区域向 stores/map-places.ts 要。
+// 左栏【笔记】要的东西（单元 2 指令 §2.1）：谁放在哪、叫什么、排第几，交给 core/map/note-places.ts 排；区域向 stores/map-places.ts 要。
 //   限知下看不见的地点、人物、笔记在这里就拿不到名字，整行不出，也不算数。
-import { computed } from 'vue'
-import { refKey, parseKey, type HolderRef } from '../../../core/map/refs'
+//   别的地图上的地点可能还没从来源里读出来：先去读，读到以前排在那张地图下面，读完真没有才算没了（没了 = 那篇笔记回到「我的文件夹」）。
+import { computed, shallowRef, watchEffect } from 'vue'
+import { sourceLayerScene } from '../../../core/map/content/views'
 import { noteKey } from '../../../core/map/note-index'
 import type { MapLayer } from '../../../core/map/layers'
-import { featureHolder, pinKey, placeNotes, type PlaceGroups, type PlaceInput, type Thing } from '../../../core/map/note-places'
+import { pinKey, placeNotes, type PlaceGroups, type PlaceInput, type Thing } from '../../../core/map/note-places'
+import { parseKey, refKey, type HolderRef } from '../../../core/map/refs'
 import { useRosterStore } from '../../../stores/roster'
 import { useCategoryNames } from '../../libview/useCategoryNames'
 import { useNotesUi } from './use-notes'
@@ -12,19 +14,63 @@ import { useNotesUi } from './use-notes'
 /** 一个图层里每个要素排第几。 */
 const orders = new WeakMap<MapLayer, Map<string, number>>()
 const orderOf = (l: MapLayer): Map<string, number> => { let m = orders.get(l); if (!m) { m = new Map(l.features.map((f, i) => [f.id, i])); orders.set(l, m) } return m }
+/** 去来源里找过、真没有的地点（这次打开期间记着）。 */
+const lost = shallowRef<ReadonlySet<string>>(new Set()), asked = new Set<string>()
+type Unit = { note: string; page: string | null }
 
 export function useNotePlaces() {
   const ui = useNotesUi(), map = ui.map, roster = useRosterStore(), catName = useCategoryNames()
-  /** 放着笔记的东西，各自放着哪几篇（照它自己的先后），只含现在看得见的。 */
-  const held = computed((): PlaceInput['held'] => {
+  const rawPages = computed(() => new Map((Array.isArray(map.rawJournal) ? map.rawJournal as Array<{ _id?: unknown; pages?: unknown }> : []).map((j) => [String(j?._id ?? ''), Array.isArray(j?.pages) ? j.pages.length : 0])))
+  /** 好几页的日志：按存档里实际有几页，限知下只看得见一页的也是。 */
+  const books = computed((): ReadonlySet<string> => new Set([...rawPages.value].filter(([, n]) => n > 1).map(([id]) => id)))
+  /** 一处放着的 → 一篇一篇：整本放着的列出每一篇；只有一页的不写页。 */
+  const units = (note: string, page: string | null): Unit[] => {
+    const n = map.visibleById.get(note)
+    if (!n) return []
+    if (!books.value.has(note)) return [{ note, page: null }]
+    return n.pages.filter((p) => page === null || p.id === page).map((p) => ({ note, page: p.id }))
+  }
+  const layerScene = computed(() => new Map(map.allLayers.map((l) => [l.id, l.scene])))
+  const sceneOf = (layer: string): string | null => layerScene.value.get(layer) ?? sourceLayerScene(map.mapSources, layer)
+  /** 这个东西现在：在、还在读、看不见、没了。 */
+  function stateOf(h: HolderRef): 'ok' | 'wait' | 'hidden' | 'gone' {
+    switch (h.kind) {
+      case 'scene': return map.scenes.some((s) => s._id === h.scene) ? 'ok' : 'gone'
+      case 'feature': {
+        const key = `${h.layer}/${h.feature}`
+        if (map.featureAnywhere(key)) return 'ok'
+        if (!layerScene.value.has(h.layer) && sceneOf(h.layer) === null) return 'gone'
+        if (sourceLayerScene(map.mapSources, h.layer) !== null && !lost.value.has(key)) return 'wait'
+        return ui.full.value ? 'gone' : 'hidden'
+      }
+      case 'embedded': case 'actor': case 'item': return ui.view(h).state === 'gone' ? 'gone' : 'ok'
+      case 'entry': return 'ok'
+    }
+  }
+  const attached = computed(() => {
     const at = new Map<string, HolderRef>()
     for (const n of map.visibleNotes) for (const k of [noteKey(n.id), ...n.pages.map((p) => noteKey(n.id, p.id))]) for (const c of map.noteIndex.incoming(k)) if (c.reason === 'attach' && !at.has(c.source)) { const h = parseKey(c.source); if (h && h.kind !== 'note' && h.kind !== 'page' && h.kind !== 'ext') at.set(c.source, h) }
-    return [...at.values()].flatMap((holder) => {
-      const notes = map.heldOf(holder).flatMap((x): Array<{ note: string; page: string | null }> => { const n = map.visibleById.get(x.note); return !n ? [] : x.scope === 'whole' ? [{ note: n.id, page: null }] : x.scope.filter((p) => n.pages.some((q) => q.id === p)).map((page) => ({ note: n.id, page })) })
-      return notes.length ? [{ holder, notes }] : []
-    })
+    return [...at.values()].map((holder) => ({ holder, state: stateOf(holder), notes: map.heldRowsOf(holder).flatMap((r) => units(r.note, r.page)) }))
   })
-  const pins = computed((): PlaceInput['pins'] => map.scenes.flatMap((s) => map.pinsOf(s._id).flatMap((p) => (p.note && map.visibleById.has(p.note) ? [{ scene: s._id, pin: p.id, note: p.note, page: p.page }] : []))))
+  // 还没读出来的地点：按编号去取。一个只问一次
+  watchEffect(() => {
+    for (const a of attached.value) if (a.state === 'wait' && a.holder.kind === 'feature') {
+      const key = `${a.holder.layer}/${a.holder.feature}`
+      if (asked.has(key)) continue
+      asked.add(key)
+      void map.ensureFeature(key).catch(() => undefined).then(() => { if (!map.featureAnywhere(key)) lost.value = new Set([...lost.value, key]) })
+    }
+  })
+  const held = computed((): PlaceInput['held'] => attached.value.filter((a) => a.notes.length && (a.state === 'ok' || a.state === 'wait')).map(({ holder, notes }) => ({ holder, notes })))
+  const pins = computed((): PlaceInput['pins'] => map.scenes.flatMap((s) => map.pinsOf(s._id).flatMap((p) => {
+    if (!p.note || !map.visibleById.has(p.note)) return []
+    // 只指着整本的：算第一篇
+    const l = units(p.note, p.page), first = p.page === null ? l.slice(0, 1) : l
+    return first.map((u) => ({ scene: s._id, pin: p.id, ...u }))
+  })))
+  /** 放在哪个东西上了的（东西还在，不管现在看不看得见）。 */
+  const placed = computed((): ReadonlySet<string> => new Set([...attached.value.filter((a) => a.state !== 'gone').flatMap((a) => a.notes.map((n) => n.note)), ...pins.value.map((p) => p.note)]))
+
   const layerRank = computed(() => new Map(map.allLayers.map((l, i) => [l.id, i])))
   const featureThing = (key: string): Thing | null => {
     const hit = map.featureAnywhere(key), name = hit ? map.featureLabel(key) : null
@@ -33,27 +79,25 @@ export function useNotePlaces() {
   const thing = (key: string): Thing | null => {
     const info = parseKey(key)
     if (!info || info.kind === 'note' || info.kind === 'page' || info.kind === 'ext') return null
-    if (info.kind === 'feature') { const t = featureThing(`${info.layer}/${info.feature}`); return t ? { ...t, name: t.name || '没有名字的地点' } : null }
+    if (info.kind === 'feature') { const t = featureThing(`${info.layer}/${info.feature}`); return t ? { ...t, name: t.name || '没有名字的地点' } : stateOf(info) === 'wait' ? { name: '正在读…', rank: Number.MAX_SAFE_INTEGER } : null }
     const v = ui.view(info)
-    if (v.state === 'gone' || !v.name) return null
+    if (v.state === 'gone') return null
+    const rank = 'actor' in info ? roster.rows.findIndex((r) => r.id === info.actor) : 0
     switch (info.kind) {
-      case 'actor': return { name: v.name, rank: roster.rows.findIndex((r) => r.id === info.actor) }
-      case 'item': { const i = v.name.lastIndexOf(' · '); return { name: i > 0 ? v.name.slice(0, i) : v.name, rank: roster.rows.findIndex((r) => r.id === info.actor), ...(i > 0 ? { hint: v.name.slice(i + 3) } : {}) } }
-      case 'entry': return { name: v.name, rank: 0, hint: catName(info.prop) }
-      default: return { name: v.name, rank: 0 }
+      case 'item': { const i = v.name.lastIndexOf(' · '); return { name: (i > 0 ? v.name.slice(0, i) : v.name) || '没有名字的物品', rank, ...(i > 0 ? { hint: v.name.slice(i + 3) } : {}) } }
+      case 'entry': return { name: v.state === 'pending' ? '正在读…' : v.state === 'uninstalled' ? '现在读不到的资料' : v.name, rank: 0, hint: catName(info.prop) }
+      default: return { name: v.name || '没有名字', rank }
     }
   }
-  const input = computed((): PlaceInput => ({
-    view: map.mapView, order: map.campaignOrder, held: held.value, pins: pins.value, sceneOf: (layer) => map.allLayers.find((l) => l.id === layer)?.scene ?? null,
-    thing, area: (k) => { const t = featureThing(k); return t?.name ? t : null }, areas: map.areaPath,
+  const groups = computed((): PlaceGroups => placeNotes({
+    view: map.mapView, order: map.campaignOrder, held: held.value, pins: pins.value, sceneOf, thing, area: (k) => { const t = featureThing(k); return t?.name ? t : null }, areas: map.areaPath,
   }))
-  const groups = computed((): PlaceGroups => placeNotes(input.value))
-  /** 这张图上要算区域的东西：放着笔记的地点、图块，和图钉。 */
-  const keysOn = (scene: string): string[] => [
-    ...held.value.flatMap((h) => (h.holder.kind === 'feature' || h.holder.kind === 'embedded') && map.holderScene(h.holder) === scene ? [refKey(h.holder)] : []),
-    ...pins.value.filter((p) => p.scene === scene).map((p) => pinKey(p.scene, p.pin)),
-  ]
-  /** 展开到哪张图才算哪张。 */
-  const openScene = (scene: string): ReturnType<typeof map.askAreas> => map.askAreas(scene, keysOn(scene))
-  return { groups, held, pins, keysOn, openScene, featureHolder }
+  /** 每张图上要算区域的东西：放着笔记的地点、图块，和图钉。 */
+  const byScene = computed(() => {
+    const m = new Map<string, string[]>(), add = (s: string | null, k: string): void => { if (!s) return; const a = m.get(s); if (a) a.push(k); else m.set(s, [k]) }
+    for (const { holder: h } of held.value) if (h.kind === 'feature') add(sceneOf(h.layer), refKey(h)); else if (h.kind === 'embedded') add(h.scene, refKey(h))
+    for (const p of pins.value) add(p.scene, pinKey(p.scene, p.pin))
+    return m
+  })
+  return { ui, map, books, groups, placed, byScene, thing }
 }

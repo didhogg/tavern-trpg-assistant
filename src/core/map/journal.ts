@@ -33,16 +33,20 @@ export interface NotePage {
   src: string | null
   /** 这一页现在读到的内容和存档里的原文完全一样（限知过滤没去掉任何东西 = 可以安全地单独改这一页；有去掉的就不能拿过滤后的内容覆盖原文）。 */
   exact: boolean
-  /** 这一页被标了「秘密」（插件标记；限知下根本不会读到它）。 */
+  /** 限知看不到这一页（自己标了秘密、作者没给看，或者整篇都看不到）。 */
   secret: boolean
   /** 读得懂：有我们的正文 / 导入的 HTML / 图片文件；都没有 = 整页没读懂，原样保留（树里标 [!]）。 */
   readable: boolean
 }
 export interface Note {
   id: string; name: string; folder: string | null; sort: number
+  /** 用户自己放在最外层的：放到地点上以后，在「我的文件夹」里也还在。 */
+  top: boolean
   tags: string[]; pinned: boolean; group: string | null
-  /** 整篇标了秘密（插件标记；限知看不到）。 */
+  /** 限知看不到这一篇：用户标了秘密，或者作者没给玩家看、来历不明。 */
   secret: boolean
+  /** 看不到不是因为用户标了秘密，是作者没给玩家看（或来历不明）：去掉秘密标记也公开不了。 */
+  sealed: boolean
   /** 来源角标（UNIT 3 导入时写的出处）。 */
   source: string
   /** 来源笔记从哪个要素来（UNIT 3 的 origin：JSON [图层, 要素]；手写 = null）。 */
@@ -78,12 +82,12 @@ export function entriesText(v: unknown): string {
   return out
 }
 
-function pageOf(p: unknown, i: number, env: BodyEnv): NotePage | null {
+function pageOf(j: Row, p: unknown, i: number, env: BodyEnv): NotePage | null {
   if (!object(p)) return null
   const entries = pageEntries(p, env), text = object(p.text) ? p.text : null
   // 图片页、文件页的 text 是空的说明：不当正文
   const body = entries && (isImportedPage(p) || Array.isArray(flagsOf(p).entries) || (str(p.type) || 'text') === 'text') ? entries : null
-  return { id: str(p._id) || `#${i}`, name: str(p.name), type: str(p.type) || 'text', entries: body, imported: isImportedPage(p), src: str(p.src) || null, exact: true, secret: flagsOf(p).secret === true, readable: !!(body || str(p.src) || (text && typeof text.content === 'string')) }
+  return { id: str(p._id) || `#${i}`, name: str(p.name), type: str(p.type) || 'text', entries: body, imported: isImportedPage(p), src: str(p.src) || null, exact: true, secret: pageAccess(j, p) !== 'public', readable: !!(body || str(p.src) || (text && typeof text.content === 'string')) }
 }
 
 /**
@@ -119,7 +123,7 @@ export function readNotes(journal: unknown, opts: { sight?: Sight; env?: BodyEnv
     const rawPages = list(j.pages)
     const ordered = rawPages.map((p, i) => ({ p, i, sort: Number((p as Row | undefined)?.sort) || 0 })).sort((a, b) => a.sort - b.sort || a.i - b.i)
       .filter((x) => !limited || (object(x.p) && pageAccess(j, x.p) === 'public'))
-    const pages = ordered.map((x) => pageOf(x.p, x.i, env)).filter((p): p is NotePage => !!p)
+    const pages = ordered.map((x) => pageOf(j, x.p, x.i, env)).filter((p): p is NotePage => !!p)
       .map((p) => {
         if (!limited) return p
         const entries = p.entries ? dropLinks(visibleEntries(p.entries) as unknown[], (t) => (t.kind === 'note' || t.kind === 'heading') && hidden(t.note, t.page)) : null
@@ -131,9 +135,9 @@ export function readNotes(journal: unknown, opts: { sight?: Sight; env?: BodyEnv
     const name = str(j.name)
     const text = [name, ...pages.map((p) => (p.entries ? entriesText(p.entries) : ''))].filter(Boolean).join('\n')
     out.push({
-      id: j._id, name, folder: str(j.folder) || null, sort: Number(j.sort) || 0,
+      id: j._id, name, folder: str(j.folder) || null, sort: Number(j.sort) || 0, top: f.top === true,
       tags: list(f.tags).filter((t): t is string => typeof t === 'string' && !!t.trim()),
-      pinned: f.pinned === true, secret: f.secret === true, group: str(f.group) || null, source: str(f.source),
+      pinned: f.pinned === true, secret: entryAccess(j) !== 'public', sealed: f.secret !== true && entryAccess(j) !== 'public', group: str(f.group) || null, source: str(f.source),
       origin: str(f.origin) || null, filed: f.filed === true, images: readRefImages(f.images),
       pages, links: [...links].map(([url, l]) => ({ url, ...l })), text,
     })
@@ -326,6 +330,11 @@ export function noteHolders(layers: readonly MapLayer[], scenes: readonly { _id:
   return out
 }
 
+/** 这几个字在一段字里的每一处。 */
+export function hitRanges(text: string, query: string): Array<[number, number]> {
+  const q = query.trim()
+  return q ? [...text.matchAll(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu'))].map((m) => [m.index, m.index + m[0].length]) : []
+}
 /** 正文里命中的那一句：前后各留十来个字，换行当空格；没有 = null。 */
 export interface TextHit { before: string; hit: string; after: string; /** 在这段字里的位置。 */ index: number }
 export function textHit(text: string, query: string, around = 12): TextHit | null {

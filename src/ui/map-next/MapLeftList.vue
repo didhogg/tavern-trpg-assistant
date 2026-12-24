@@ -7,7 +7,8 @@ import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import type { SceneData } from '../../core/map/data'
 import MapFeatureList from './MapFeatureList.vue'
-import NotesPanel from './notes/NotesPanel.vue'
+import MoreMenu from '../kit/MoreMenu.vue'
+import NotesTree from './notes/NotesTree.vue'
 import MapTree from './MapTree.vue'
 import SortMenu from './SortMenu.vue'
 import MissingMapRows from './MissingMapRows.vue'
@@ -16,7 +17,7 @@ import { NO_MAPS, READ_ONLY_TIP } from './texts'
 
 const emit = defineEmits<{ picked: [] }>()
 const map = useMapStore()
-const query = ref('')
+const query = ref(''), notes = ref<InstanceType<typeof NotesTree> | null>(null)
 /** 左栏两个标签：地图（树）/ 要素（勾选列表）；记在本机界面态里。 */
 watch(() => map.spotlight?.n, () => { if (map.spotlight && map.local) map.local.ui.leftTab = 'notes' }) // 「看笔记」：切到笔记页签
 const tab = computed<'maps' | 'features' | 'notes'>({ get: () => (map.local?.ui.leftTab === 'features' ? 'features' : map.local?.ui.leftTab === 'notes' ? 'notes' : 'maps'), set: (v) => { if (map.local) map.local.ui.leftTab = v } })
@@ -39,10 +40,12 @@ function toggleAll(): void {
         <button class="mn-left__tab" type="button" role="tab" :aria-selected="tab === 'features'" :aria-current="tab === 'features' ? 'true' : undefined" data-testid="map-left-tab-features" @click="tab = 'features'">要素</button>
         <button class="mn-left__tab" type="button" role="tab" :aria-selected="tab === 'notes'" :aria-current="tab === 'notes' ? 'true' : undefined" data-testid="map-left-tab-notes" @click="tab = 'notes'">笔记</button>
       </div>
-      <button class="mn-iconbtn" type="button" aria-label="添加地图" :title="map.readOnly ? READ_ONLY_TIP : '添加地图'" :disabled="map.readOnly" data-testid="map-left-new" @click="openAddMap({ atlas: map.atlasId })"><Icon name="plus" :size="16" /></button>
+      <!-- 笔记页签：＋ 是写笔记，⋯ 是整页的导入导出；别的页签 ＋ 还是添加地图 -->
+      <span v-if="tab === 'notes' && notes" class="mn-left__acts"><MoreMenu label="新建" icon="plus" :items="notes.plus" testid="notes-new" @select="notes.page($event)" /><MoreMenu label="笔记" :items="notes.more" testid="notes-more" @select="notes.page($event)" /></span>
+      <button v-else class="mn-iconbtn" type="button" aria-label="添加地图" :title="map.readOnly ? READ_ONLY_TIP : '添加地图'" :disabled="map.readOnly" data-testid="map-left-new" @click="openAddMap({ atlas: map.atlasId })"><Icon name="plus" :size="16" /></button>
     </div>
     <MapFeatureList v-if="tab === 'features'" />
-    <NotesPanel v-else-if="tab === 'notes'" />
+    <NotesTree v-else-if="tab === 'notes'" ref="notes" @picked="emit('picked')" />
     <template v-else>
     <div v-if="hasAnything" class="mn-left__find">
       <label class="mn-search mn-search--tree"><Icon name="magnifying-glass" :size="14" /><input v-model="query" type="text" placeholder="搜地图名…" aria-label="搜地图名" data-testid="map-tree-search" autocomplete="off" /><button v-if="query" class="mn-iconbtn" type="button" aria-label="清除搜索" data-testid="map-tree-search-x" @click="query = ''"><Icon name="x" :size="12" /></button></label>

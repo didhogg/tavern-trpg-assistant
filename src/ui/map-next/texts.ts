@@ -61,3 +61,5 @@ export const NAME_ORDER_TIP = '按名称排列中，先切到手动顺序'
 export const ONE_LEVEL_TIP = '这张图只有这一层：整张并进别的图用「并入…」，挪位置用改上级或移至其他集'
 /** 多层的图不能整张并入（P8-4 A5）。 */
 export const MANY_LEVELS_TIP = '只有一层的图才能并成别的图的一层，可以先把其他层拆出去'
+/** 导入的日志，作者没给玩家看：现在还不能在这里公开。 */
+export const SEALED = '作者没有给玩家看这一篇，现在还不能在这里公开'

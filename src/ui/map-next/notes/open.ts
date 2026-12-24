@@ -1,5 +1,5 @@
 // 打开笔记弹窗 / 链接选择（P8-5E）：弹窗里再打开另一篇 = 在同一个弹窗里前进一页（返回回到原来那篇），不叠第二个弹窗。
-import { markRaw } from 'vue'
+import { markRaw, ref } from 'vue'
 import type { HolderRef } from '../../../core/map/refs'
 import { useModalStore, type ModalPage } from '../../../stores/modal'
 import NoteWindow from './NoteWindow.vue'
@@ -8,7 +8,9 @@ import PickLinkPage from './PickLinkPage.vue'
 import AssetViewPage from '../../assets/AssetViewPage.vue'
 import { askChoice } from '../../kit/choice'
 
-export interface OpenNote { note: string; /** 停在哪一页（页编号）；不给 = 第一页。 */ page?: string; /** 直接进编辑态。 */ edit?: boolean; /** 打开后滚到这一段药丸（目标在原文里的写法）。 */ focus?: string; /** 从哪个东西上打开的：编辑时能「只改这一处」。 */ holder?: HolderRef }
+export interface OpenNote { note: string; /** 停在哪一页（页编号）；不给 = 第一页。 */ page?: string; /** 直接进编辑态。 */ edit?: boolean; /** 打开后滚到这一段药丸（目标在原文里的写法）。 */ focus?: string; /** 打开后停在写着这几个字的第一处。 */ find?: string; /** 从哪个东西上打开的：编辑时能「只改这一处」。 */ holder?: HolderRef }
+/** 正打开的是哪一篇（unitKey）；没有 = null。 */
+export const opened = ref<string | null>(null)
 /** 笔记弹窗要不要拦着不让走（这页还有没保存上的修改）：每个弹窗页按自己的 key 挂上去，卸载时摘掉；返回 false = 还有没处理完的。 */
 export const noteLeave = new Map<string, () => boolean>()
 export const noteKeyOf = (o: { note: string; page?: string }): string => `note:${o.note}:${o.page ?? ''}`
@@ -21,7 +23,7 @@ const shape = (key: string): Omit<ModalPage, 'component' | 'props'> => ({ key, t
 export function openNote(o: OpenNote): void {
   rememberRecent(o.note)
   const key = noteKeyOf(o)
-  useModalStore().open({ ...shape(key), component: markRaw(NoteWindow), props: { winKey: key, openId: o.note, ...(o.page ? { openPage: o.page } : {}), ...(o.edit ? { edit: true } : {}), ...(o.focus ? { focus: o.focus } : {}), ...(o.holder ? { holder: o.holder } : {}) } })
+  useModalStore().open({ ...shape(key), component: markRaw(NoteWindow), props: { winKey: key, openId: o.note, ...(o.page ? { openPage: o.page } : {}), ...(o.edit ? { edit: true } : {}), ...(o.focus ? { focus: o.focus } : {}), ...(o.find ? { find: o.find } : {}), ...(o.holder ? { holder: o.holder } : {}) } })
 }
 
 /** 选一篇笔记（搬页的目标）：在弹窗里前进一页选，选好返回 id；取消 / 返回 = null。 */
@@ -42,9 +44,9 @@ export function openLinkPicker(mode: 'attach' | 'relate', holder: HolderRef): vo
 }
 
 /** 新写一篇：打开就是编辑，光标在标题；真写了字才有这一篇（并放到 holder 上），什么都没写就关不留下。 */
-export function openDraft(o: { holder?: HolderRef; folder?: string | null; name?: string; entries?: unknown[] }): void {
+export function openDraft(o: { holder?: HolderRef; folder?: string | null; /** 从 ＋ 建在最外层的。 */ top?: boolean; name?: string; entries?: unknown[] }): void {
   const key = `note-draft:${Date.now()}`
-  useModalStore().open({ ...shape(key), component: markRaw(NoteWindow), props: { winKey: key, draft: { ...(o.holder ? { holder: o.holder } : {}), folder: o.folder ?? null, name: o.name ?? '', ...(o.entries ? { entries: o.entries } : {}) } } })
+  useModalStore().open({ ...shape(key), component: markRaw(NoteWindow), props: { winKey: key, draft: { ...(o.holder ? { holder: o.holder } : {}), folder: o.folder ?? null, ...(o.top ? { top: true } : {}), name: o.name ?? '', ...(o.entries ? { entries: o.entries } : {}) } } })
 }
 
 /** 「挂到…」：把一篇笔记（或其中一页）挂到一个对象上（人物、物品、地点、资料条目）。 */

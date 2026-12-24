@@ -36,7 +36,6 @@ export function embeddedPoint(scene: SceneData | undefined, field: string, id: s
 export function useMapPlaces(d: MapPlacesDeps) {
   /** 东西 → 在哪几层里。from = 照什么算的：那张图的区域、它自己。哪样变了就重算。 */
   const paths = shallowRef(new Map<string, { regions: MapLayer[]; from: unknown; x: number; y: number; path: string[] }>())
-  const sceneOf = (h: HolderRef): string | null => (h.kind === 'embedded' ? h.scene : h.kind === 'feature' ? d.featureAt(`${h.layer}/${h.feature}`)?.layer.scene ?? null : null)
   /** 照什么算：区域那组图层、它自己这一条、位置。 */
   function basis(key: string): { regions: MapLayer[]; from: unknown; at: { x: number; y: number } | null; self?: string } | null {
     const h = parseKey(key) as HolderRef | null
@@ -82,5 +81,5 @@ export function useMapPlaces(d: MapPlacesDeps) {
   }
   /** 换了战役、换了存档：没算完的都不要了。 */
   function dropAreas(): void { turn++; loaded.clear(); paths.value = new Map() }
-  return { areaPath, askAreas, dropAreas, holderScene: sceneOf }
+  return { areaPath, askAreas, dropAreas }
 }

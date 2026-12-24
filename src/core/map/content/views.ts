@@ -208,6 +208,11 @@ export function layerNameOf(s: SourceDoc, item: CatalogItem, fixed: readonly str
   if (chains) return { name: own ?? chains[0]![commonDepth(chains) - 1] ?? s.name, fixedName }
   return { name: own ?? (fixedName ? s.name : typeof item.detail.display === 'string' ? item.detail.display : item.name), fixedName }
 }
+/** 来源里的一个图层挂在哪张图上；不是来源图层、来源没了 = null。图层读没读进来都答得出。 */
+export function sourceLayerScene(sources: readonly SourceDoc[], layerId: string): string | null {
+  const p = parseSourceLayerId(layerId), s = p ? sources.find((x) => x.id === p.source) : undefined
+  return s ? (s.uses.find((u) => sourceLayerId(s.id, useKeyOf(u), p!.item) === layerId) ?? s.uses[0])?.scene ?? null : null
+}
 export const editIdsOf = (s: SourceDoc, item: string): string[] => Object.keys(s.edits ?? {}).map(parseEditKey).filter((k): k is { item: string; id: string } => !!k && k.item === item).map((k) => k.id)
 
 /**

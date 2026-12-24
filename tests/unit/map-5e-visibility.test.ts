@@ -122,3 +122,20 @@ describe('标秘密', () => {
     expect(readNotes(j, { sight: 'limited' })[0]!.pages).toHaveLength(2)
   })
 })
+
+describe('自己那格 ownership.default（读法，次序写死）', () => {
+  const j = (own: number | undefined, flags: Row, pages: Row[] = [page('p', '字')]): Row => ({ _id: 'N', name: 'N', ...(own === undefined ? {} : { ownership: { default: own } }), pages, flags: { [F]: flags } })
+  const seen = (e: Row): boolean => readNotes([e], { sight: 'limited' }).length === 1, raw = (entry: number | null, pages: Row = {}): Row => ({ source: 'FVTT 日志', ownershipRaw: { entry, pages } })
+  it('秘密标记最先；然后 2 以上算公开；再照原来的：作者写 0、没写、-1 的都看不见', () => {
+    expect([0, null, -1].map((x) => seen(j(0, raw(x))))).toEqual([false, false, false]); expect([0, null, -1].map((x) => seen(j(2, raw(x))))).toEqual([true, true, true])
+    expect(seen(j(3, { ...raw(0), secret: true }))).toBe(false); expect(seen(j(0, { manual: true }))).toBe(true); expect(seen(j(1, raw(null)))).toBe(false)
+  })
+  it('页也一样：作者写 0 的页，自己那格写了 2 就看得见；页标了秘密照旧看不见', () => {
+    const pages = (own: number, mine: Row = {}): Row[] => [page('p', '看得见'), { ...page('q', '页二'), ownership: { default: own }, flags: { [F]: { entries: ['页二'], ...mine } } }], n = (e: Row): number => readNotes([e], { sight: 'limited' })[0]!.pages.length
+    expect(n(j(2, raw(2, { p: null, q: 0 }), pages(0)))).toBe(1); expect(n(j(2, raw(2, { p: null, q: 0 }), pages(2)))).toBe(2); expect(n(j(2, raw(2, { p: null, q: 0 }), pages(2, { secret: true })))).toBe(1)
+  })
+  it('锁：限知下看不见的都有锁；是作者没给看的另外说明', () => {
+    const at = (e: Row) => { const n = readNotes([e])[0]!; return [n.secret, n.sealed] }
+    expect([at(j(0, raw(0))), at(j(0, {})), at(j(0, { manual: true })), at(j(0, { manual: true, secret: true })), at(j(2, raw(0)))]).toEqual([[true, true], [true, true], [false, false], [true, false], [false, false]])
+  })
+})

@@ -1,7 +1,11 @@
 <script setup lang="ts">
 // 笔记窗口（稿 §5.4）：标题、[查看] [编辑]、出现在、文件夹、工具条、正文。自己写的和导入的日志都是它。
 //   查看和编辑是同一个正文组件，切换时看着的那一行停在原来的高度；停手 2 秒、切换、关窗自动存；没存上才问。
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { unitKey } from '../../../core/map/note-places'
+import { findKey } from './find'
+import { deleteNoteAsk, placesOf, type Place } from './places-of'
+import { SEALED } from '../texts'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
 import { askConfirm } from '../../kit/confirm'
@@ -17,8 +21,7 @@ import { bodyEnvOf, htmlToEntries } from '../../../core/map/note-body'
 import { imageEntry } from '../../../core/map/ref-images'
 import { docId } from '../../../core/map/ids'
 import { linkTag } from '../../../core/map/note-tags'
-import { noteKey } from '../../../core/map/note-index'
-import { refKey, type HolderRef, type KeyInfo } from '../../../core/map/refs'
+import { refKey, type HolderRef } from '../../../core/map/refs'
 import NoteBody from './NoteBody.vue'
 import PhoneBar from './PhoneBar.vue'
 import EditTools from './EditTools.vue'
@@ -28,14 +31,14 @@ import FindBar from './FindBar.vue'
 import { insertItems, itemsFor, type InsertHooks } from './insert-items'
 import { closeTop, isMac, keyText } from './layers'
 import { fileOf, pickAsset, saveToMine, srcOf } from './asset-pick'
-import { noteLeave, openNote, viewImage } from './open'
+import { noteLeave, openNote, viewImage, opened } from './open'
 import { infoOfPill, openTarget } from './open-target'
 import { putBlock } from './commands'
 import { usePills } from './use-pills'
 import type { PillHit } from './views'
 
-export interface Draft { holder?: HolderRef; folder?: string | null; name?: string; entries?: unknown[] }
-const props = defineProps<{ winKey: string; /** 哪一篇；新写的不给。 */ openId?: string; /** 停在哪一页。 */ openPage?: string; edit?: boolean; /** 打开后停在写着这个去处的那一处。 */ focus?: string; /** 从哪个东西上打开的（只改这一处）。 */ holder?: HolderRef; draft?: Draft }>()
+export interface Draft { holder?: HolderRef; folder?: string | null; /** 从 ＋ 建在最外层的。 */ top?: boolean; name?: string; entries?: unknown[] }
+const props = defineProps<{ winKey: string; /** 哪一篇；新写的不给。 */ openId?: string; /** 停在哪一页。 */ openPage?: string; edit?: boolean; /** 打开后停在写着这个去处的那一处。 */ focus?: string; /** 打开后停在写着这几个字的第一处，标出来。 */ find?: string; /** 从哪个东西上打开的（只改这一处）。 */ holder?: HolderRef; draft?: Draft }>()
 const app = useAppStore(), campaign = useCampaignStore(), modal = useModalStore(), toast = useToastStore(), shell = useUiStore()
 const phone = computed(() => shell.layout === 'narrow')
 /** 键盘盖住窗口下边多高：正文让出这一截，工具条就贴在键盘上面。 */
@@ -104,7 +107,7 @@ function onState(s: 'saved' | 'busy' | 'failed', reason: string): void { state.v
 let creating: Promise<void> | null = null, made = false
 /** 编号先定好：页面要关时当场建的，和还在路上的那次是同一篇，不会建出两篇。 */
 const bornId = docId()
-const born = (l: unknown[]): Parameters<typeof map.createNote>[0] => ({ id: bornId, name: typed.value.trim() || autoName(l) || '没有名字的笔记', folder: props.draft?.folder ?? null, entries: l, ...(props.draft?.holder ? { holder: props.draft.holder } : {}) })
+const born = (l: unknown[]): Parameters<typeof map.createNote>[0] => ({ id: bornId, name: typed.value.trim() || autoName(l) || '没有名字的笔记', folder: props.draft?.folder ?? null, ...(props.draft?.top ? { top: true } : {}), entries: l, ...(props.draft?.holder ? { holder: props.draft.holder } : {}) })
 function createNow(l: unknown[]): undefined { noteId.value = map.createNoteNow(born(l)!); made = true; pageId.value = ''; return undefined }
 /** 第一次真写了才有这一篇（并放到打开它的那个东西上）。 */
 async function create(l: unknown[]): Promise<void> {
@@ -153,6 +156,7 @@ async function setMode(on: boolean, at?: { x: number; y: number }): Promise<void
   const b = body.value, box = scroll.value?.getBoundingClientRect(), keep = b && box ? b.anchor(box) : null, top = !scroll.value?.scrollTop
   if (!on) await settle()
   editing.value = on
+  if (on && props.find && !finding.value) mark('')
   await nextTick()
   // WebKit 拿焦点时会自己滚一下，所以拿完焦点、画完一帧各再对一次
   //   本来就在最顶上：留在最顶上，正文整个让出工具条，第一行不被盖住
@@ -188,33 +192,19 @@ function escape(e: KeyboardEvent): void {
   if (editing.value && !(b?.blank && !typed.value.trim() && !noteId.value)) { void setMode(false); return }
   modal.escape()
 }
+// 左栏里正打开的那一篇是选中的样子
+watch([noteId, () => page.value?.id, many], () => { opened.value = noteId.value ? unitKey({ note: noteId.value, page: many.value ? page.value?.id ?? null : null }) : null }, { immediate: true })
+onBeforeUnmount(() => { opened.value = null })
 onMounted(async () => {
   await nextTick()
   if (props.focus) setTimeout(() => body.value?.reveal(props.focus!), 80)
+  if (props.find) setTimeout(() => mark(props.find!), 80)
   if (!editing.value) { root.value?.focus({ preventScroll: true }); return }
   if (!props.openId || blankPage.value) titleEl.value?.focus(); else body.value?.focusStart()
 })
 
 // ───── 出现在、文件夹 ─────
-interface Place { key: string; name: string; info: KeyInfo | null; holder: HolderRef | null; pins?: { scene: string; ids: string[] } }
-const places = computed<Place[]>(() => {
-  const n = note.value, out: Place[] = []
-  if (!n) return props.draft?.holder ? [{ key: refKey(props.draft.holder), name: ui.view(props.draft.holder).name, info: props.draft.holder, holder: null }] : []
-  const seen = new Set<string>()
-  for (const k of [noteKey(n.id), ...n.pages.map((p) => noteKey(n.id, p.id))]) for (const c of map.noteIndex.incoming(k)) {
-    if (c.reason !== 'attach' || seen.has(c.source)) continue
-    seen.add(c.source)
-    const v = ui.viewKey(c.source), info = v?.info
-    if (!v || v.state === 'gone' || !info) continue
-    out.push({ key: c.source, name: v.name, info, holder: info.kind === 'note' || info.kind === 'page' || info.kind === 'ext' ? null : info })
-  }
-  // 同一张图上的许多图钉合成一个
-  for (const s of map.scenes as Array<{ _id: string; name: string; notes?: Array<{ _id?: string; entryId?: string; pageId?: string | null }> }>) {
-    const ids = (s.notes ?? []).filter((x) => x.entryId === n.id && (!many.value || !x.pageId || x.pageId === page.value?.id)).map((x) => String(x._id ?? '')).filter(Boolean)
-    if (ids.length) out.push({ key: `pins:${s._id}`, name: ids.length > 1 ? `${s.name} · ${ids.length} 个图钉` : `${s.name} · 图钉`, info: { kind: 'scene', scene: s._id }, holder: null, pins: { scene: s._id, ids } })
-  }
-  return out
-})
+const places = computed<Place[]>(() => (note.value ? placesOf(ui, note.value.id, many.value ? page.value?.id : undefined) : props.draft?.holder ? [{ key: refKey(props.draft.holder), name: ui.view(props.draft.holder).name, info: props.draft.holder, holder: null }] : []))
 const folder = computed(() => { const list = map.noteFolders; const names: string[] = []; let id = noteId.value ? note.value?.folder ?? null : props.draft?.folder ?? null; for (let i = 0; id && i < 20; i++) { const f = list.find((x) => x.id === id); if (!f) break; names.unshift(f.name || '没有名字的文件夹'); id = f.parent } return names.join(' › ') })
 async function goPlace(p: Place): Promise<void> {
   if (!p.info || !(await settle())) return
@@ -296,6 +286,8 @@ const starts = computed(() => (editing.value && body.value?.blank ? itemsFor(bod
 
 // ───── ⋯ ─────
 const finding = ref(false)
+/** 从左栏搜到、点开的：停在那一句，字标着；点进去改或再找别的就去掉。 */
+function mark(q: string): void { const v = body.value?.editor.view; if (!v) return; v.dispatch(v.state.tr.setMeta(findKey, { q, at: 0 }).setMeta('addToHistory', false)); void nextTick(() => v.dom.querySelector('.nw-hit.is-now')?.scrollIntoView({ block: 'center' })) }
 function stopFind(): void { finding.value = false; if (editing.value) body.value?.editor.view.focus(); else root.value?.focus({ preventScroll: true }) }
 /** 以前写好的字一次认完。 */
 async function recognize(): Promise<void> {
@@ -312,7 +304,7 @@ const menu = computed<MenuItem[]>(() => {
   return [
     ...(!full.value && covers.value.all ? [{ key: 'cover', label: covers.value.shown < covers.value.all ? '显示这篇的全部秘密' : '全部盖上' }] : []),
     { key: 'find', label: '在这篇里找' }, { key: 'pills', label: '认出正文里的骰式和检定', ...(whyNot.value ? { disabled: true, reason: whyNot.value } : {}) },
-    { key: 'copy', label: '复制一份', sep: true, ...off }, { key: 'secret', label: secretNote.value ? '不再是秘密' : '设为秘密', ...off },
+    { key: 'copy', label: '复制一份', sep: true, ...off }, { key: 'secret', label: secretNote.value ? '取消秘密' : '设为秘密', ...(note.value?.sealed ? { disabled: true, reason: SEALED } : off) },
     { key: 'export', label: '导出…', ...(full.value ? {} : { disabled: true, reason: '先切到全知' }) },
     { key: 'delete', label: '删除笔记', danger: true, sep: true, ...need },
   ]
@@ -328,9 +320,7 @@ async function onMenu(k: string): Promise<void> {
     else if (k === 'secret') map.setNoteSecret(n.id, !n.secret)
     else if (k === 'export') downloadBytes(new TextEncoder().encode(map.exportNoteText(n.id)), `${n.name || '笔记'}.json`)
     else if (k === 'delete') {
-      const undo = map.deleteNoteUndoable(n.id)
-      skip = true; modal.pop(); skip = false
-      toast.push('undo', `已删除「${n.name}」`, { undo: () => { try { undo() } catch (e) { say('没能放回来', e) } } })
+      await deleteNoteAsk(ui, n.id, () => { skip = true; modal.pop(); skip = false })
     }
   } catch (e) { say('没做成', e) }
 }
