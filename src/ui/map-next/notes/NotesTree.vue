@@ -52,9 +52,6 @@ const rows = computed((): Row[] => flatRows(model.value.roots, { open: isOpen, q
   .map((r) => { const has = hasMenu(r); return { ...r, ...(renames(r) ? { rename: true } : {}), ...(!map.readOnly && (r.node.unit || isBox(r.node)) ? { drag: true } : {}), ...(!r.node.unit && (isHolder(r.node) || isBox(r.node) || r.key === MINE) ? { into: true } : {}), ...(has ? { menu: () => menuOf(r) } : {}) } }))
 const keep = { save: () => ({ top: tree.value?.scroll.get() ?? 0 }), back: (v: unknown) => void nextTick(() => tree.value?.scroll.set((v as { top: number }).top)) } // 没搜到时树不在，等它回来再滚
 
-// ───── 区域：展开哪张图算哪张；搜索时把有笔记的几张都算完 ─────
-watchAreas(map, byScene, () => (searching.value ? byScene.value.keys() : rows.value.flatMap((r) => (r.kind === 'scene' && r.open ? [String((parseKey(r.node.at!) as { scene: string }).scene)] : []))))
-
 // ───── 点名字 ─────
 function open(r: Row): void {
   selected.value = r.key
@@ -231,6 +228,9 @@ watch(opened, (now) => { const id = born.value; if (now || !id) return; born.val
 watch(rows, (now, old) => { const k = selected.value; if (!k || !old || now.some((r) => r.key === k) || chainTo(model.value.roots, (n) => n.key === k)) return; const i = old.findIndex((r) => r.key === k); if (i >= 0) selected.value = now[Math.min(i, now.length - 1)]?.key ?? null })
 defineExpose({ plus, more, page })
 const markOf = (r: Row): string | null => (r.kind === 'area' || r.kind === 'spot' ? place(r) : null)
+
+// ───── 区域：展开哪张图算哪张；搜索时把有笔记的几张都算完。一上来就跑，要放在最后：它用得到上面全部的函数 ─────
+watchAreas(map, byScene, () => (searching.value ? byScene.value.keys() : rows.value.flatMap((r) => (r.kind === 'scene' && r.open ? [String((parseKey(r.node.at!) as { scene: string }).scene)] : []))))
 </script>
 
 <template>
