@@ -44,7 +44,7 @@ const title = computed(() => {
   // 标题行写明作用范围（设计 §3.2）：接下来画 / 正在调整某某 / 已选 N 个，三者互不串写
   if (tools.dMode === 'select' && map.multi.length >= 2) return `已选 ${map.multi.length} 个 · ${countsText(map.plan.counts)}`
   if (tools.dMode === 'select' && tt.selTile) return `正在调整 · 图块 ${tt.labelOf(tt.selTile)}`
-  if (tools.dMode === 'select') { const i = tools.selInfo; return i ? `正在调整 · ${i.name}${i.typeName ? `（${i.typeName}）` : ''}` : '选择与调整' }
+  if (tools.dMode === 'select') { const i = tools.selInfo; return i ? `正在调整 · ${i.name}` : '选择与调整' }
   return `${kindText.value} · 接下来画`
 })
 const icon = computed(() => (tools.active === 'draw' && tools.dMode === 'select' ? 'cursor' : tools.active === 'draw' && tools.dMode === 'tile' ? 'image' : def.value.icon))

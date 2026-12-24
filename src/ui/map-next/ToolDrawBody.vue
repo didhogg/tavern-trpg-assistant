@@ -4,7 +4,6 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { BORDER_STYLES, FILL_OPACITIES, STROKE_STYLES, STROKE_WIDTHS, type FeatureStyle } from '../../core/map/layers'
 import Icon from '../kit/Icon.vue'
-import SelectField from '../kit/SelectField.vue'
 import ToolSnap from './ToolSnap.vue'
 import ToolColors from './ToolColors.vue'
 import PointSize from './ToolPointSize.vue'
@@ -56,26 +55,19 @@ const lookIcon = (): void => { if (!tools.usePenIcon()) pickPen() }
 const pickPen = (): void => iconActions.choosePen((ic) => tools.setPenIcon(ic))
 const kind = computed(() => tools.benchKind)
 const sel = computed(() => (tools.dMode === 'select' ? tools.selInfo : null))
-const scope = computed<'draw' | 'select'>(() => (sel.value ? 'select' : 'draw'))
-const names = computed(() => (sel.value ? tools.selTypeNames : kind.value ? tools.typeNames(kind.value) : []))
-const typeName = computed(() => (sel.value ? sel.value.typeName : kind.value ? tools.dType[kind.value] : ''))
+const names = computed(() => (kind.value ? tools.typeNames(kind.value) : []))
+const typeName = computed(() => (kind.value ? tools.dType[kind.value] : ''))
 const style = computed<FeatureStyle>(() => (sel.value ? sel.value.style : kind.value ? tools.dStyle[kind.value] : {}))
 /** 当前生效的颜色：选中的导入要素没写外观时就是它所在图层的颜色。 */
 const color = computed(() => (style.value.color ?? (sel.value ? sel.value.follow.color : '') ?? '').toLowerCase())
 const palette = computed(() => (kind.value ? swatches(kind.value) : []))
-const open = computed(() => tools.customOpen === scope.value)
+const open = computed(() => tools.customOpen && !sel.value)
 const draft = ref('')
 const input = ref<HTMLInputElement | null>(null)
 watch(open, async (o) => { if (!o) return; draft.value = ''; await nextTick(); input.value?.focus() })
-const CUSTOM = '__custom__'
-const options = computed(() => [...names.value.map((n) => ({ value: n, label: n })), { value: CUSTOM, label: '＋ 自定义…' }])
-const dropdown = computed({
-  get: () => typeName.value,
-  set: (v: string) => { if (v === CUSTOM) tools.openCustom('select'); else tools.setSelType(v) },
-})
-const pickType = (n: string): void => { if (sel.value) tools.setSelType(n); else if (kind.value) tools.setType(kind.value, n) }
-const pick = (patch: { [K in keyof FeatureStyle]?: FeatureStyle[K] | undefined }): void => { if (sel.value) tools.setSelStyle(patch); else if (kind.value) tools.setStyle(kind.value, patch) }
-function commit(): void { const t = draft.value; if (sel.value) tools.addSelType(t); else tools.addDrawType(t); if (tools.customOpen) draft.value = t } // 不合格（空）= 输入框留着
+const pickType = (n: string): void => { if (kind.value) tools.setType(kind.value, n) }
+const pick = (patch: { [K in keyof FeatureStyle]?: FeatureStyle[K] | undefined }, owner?: string): void => { const k = owner ?? sel.value?.key; if (k) tools.setSelStyle(k, patch); else if (kind.value) tools.setStyle(kind.value, patch) }
+function commit(): void { const t = draft.value; tools.addDrawType(t); if (tools.customOpen) draft.value = t } // 不合格（空）= 输入框留着
 const FILL_L = (v: number): string => (v === 0 ? '无' : `${Math.round(v * 100)}%`)
 const STYLE_L = { solid: '实线', dashed: '虚线' } as const
 const BORDER_L = { solid: '实线', dashed: '虚线', none: '无边线' } as const
@@ -154,7 +146,7 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
   <template v-else-if="!sel">
     <div v-if="kind" class="mn-bench__row" data-testid="map-bench-typerow">
       <b>要素类型</b>
-      <span class="mn-seg mn-seg--wrap" role="group" aria-label="要素类型" data-testid="map-bench-types"><button v-for="n in names" :key="n" class="mn-seg__b" :class="{ 'is-on': typeName === n }" type="button" :aria-pressed="typeName === n" :data-testid="`map-bench-type-${n}`" @click="pickType(n)">{{ n }}</button><button v-if="!open" class="mn-seg__b mn-seg__b--add" type="button" data-testid="map-bench-custom-open" @click="tools.openCustom('draw')">＋ 自定义…</button></span>
+      <span class="mn-seg mn-seg--wrap" role="group" aria-label="要素类型" data-testid="map-bench-types"><button v-for="n in names" :key="n" class="mn-seg__b" :class="{ 'is-on': typeName === n }" type="button" :aria-pressed="typeName === n" :data-testid="`map-bench-type-${n}`" @click="pickType(n)">{{ n }}</button><button v-if="!open" class="mn-seg__b mn-seg__b--add" type="button" data-testid="map-bench-custom-open" @click="tools.openCustom()">＋ 自定义…</button></span>
       <span v-if="open" class="mn-bench__custom" data-testid="map-bench-custom">
         <input ref="input" v-model="draft" class="trpg-input mn-bench__custom-in" type="text" :maxlength="TYPE_NAME_MAX" placeholder="类型名（最多 16 字）" aria-label="自定义要素类型名" data-testid="map-bench-custom-input" autocomplete="off" @keydown.enter.prevent.stop="commit()" @keydown.esc.prevent.stop="tools.closeCustom()" />
         <button class="mn-iconbtn" type="button" aria-label="确定" title="确定 (Enter)" data-testid="map-bench-custom-ok" @click="commit()"><Icon name="check" :size="14" /></button>
@@ -201,20 +193,11 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
       </div>
     </template>
   </template>
-  <!-- 选择态选中对象：第 1 行 类型下拉 + 颜色，第 2 行 这种几何的外观 + 吸附 + [恢复原位*] [删除] -->
+  <!-- 选择态选中对象：只有外观，名字和类型在右栏改。第 1 行 颜色，第 2 行 这种几何的外观 + 吸附 + [恢复原位*] [删除] -->
   <template v-else>
-    <div class="mn-bench__row" data-testid="map-bench-typerow-sel">
-      <template v-if="sel.typeEditable">
-        <b>要素类型</b>
-        <SelectField v-model="dropdown" class="mn-bench__sel" label="要素类型" :options="options" data-testid="map-bench-typesel" />
-        <span v-if="open" class="mn-bench__custom" data-testid="map-bench-custom">
-          <input ref="input" v-model="draft" class="trpg-input mn-bench__custom-in" type="text" :maxlength="TYPE_NAME_MAX" placeholder="类型名（最多 16 字）" aria-label="自定义要素类型名" data-testid="map-bench-custom-input" autocomplete="off" @keydown.enter.prevent.stop="commit()" @keydown.esc.prevent.stop="tools.closeCustom()" />
-          <button class="mn-iconbtn" type="button" aria-label="确定" title="确定 (Enter)" data-testid="map-bench-custom-ok" @click="commit()"><Icon name="check" :size="14" /></button>
-          <button class="mn-iconbtn" type="button" aria-label="取消" title="取消 (Esc)" data-testid="map-bench-custom-cancel" @click="tools.closeCustom()"><Icon name="x" :size="14" /></button>
-        </span>
-      </template>
-      <b :class="{ 'mn-bench__sub': sel.typeEditable }">颜色</b>
-      <ToolColors :follow="{ ...sel.follow, on: !sel.style.color }" :palette="palette" :color="color" @pick="pick" />
+    <div class="mn-bench__row" data-testid="map-bench-colorrow">
+      <b>颜色</b>
+      <ToolColors :owner="sel.key" :follow="{ ...sel.follow, on: !sel.style.color }" :palette="palette" :color="color" @pick="pick" />
     </div>
     <div class="mn-bench__row" data-testid="map-bench-look">
       <template v-if="kind === 'point'"><b>大小</b><PointSize :value="effective('pointSize', 'sm')" @pick="pick" /></template>

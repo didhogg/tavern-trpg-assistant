@@ -5,6 +5,7 @@ import { useMapStore } from '../../stores/map'
 import { usePickStore } from '../../stores/pick'
 import BatchPage from './BatchPage.vue'
 import CopyToMapPage from './CopyToMapPage.vue'
+import MapNotesLine from './MapNotesLine.vue'
 import NearbyPanel from './NearbyPanel.vue'
 import AnyPane from './object/AnyPane.vue'
 import PartyCard from './PartyCard.vue'
@@ -26,11 +27,11 @@ const what = computed(() => { const one = (kind: 'feature' | 'tile' | 'pin' | 's
 
 <template>
   <div class="mn-right" data-testid="map-right" :inert="pick.onMap">
-    <PartyCard :mode="mode" />
+    <PartyCard :mode="mode" :brief="!!what || map.multi.length >= 2 || !!map.copyFlow || pick.onMap" />
     <PickSubject v-if="pick.onMap && pick.job?.who" :holder="pick.job.who.holder" :name="pick.job.who.name" />
     <CopyToMapPage v-else-if="map.copyFlow" />
     <BatchPage v-else-if="map.multi.length >= 2" />
     <AnyPane v-else-if="what" :key="`${what.kind}:${what.id}`" :kind="what.kind" :id="what.id" />
-    <NearbyPanel v-else :mode="mode" />
+    <template v-else><MapNotesLine /><NearbyPanel :mode="mode" /></template>
   </div>
 </template>

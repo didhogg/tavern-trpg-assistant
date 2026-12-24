@@ -124,6 +124,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
   }
 
   /** 选择：拖顶点 / 拖边的中点（拖起来才加一个顶点）/ 拖整条；拖的过程只预览，松手写一次。交回这一下有没有东西可拖。 */
+  let tapped: { id: string; t: number } | null = null
   function gripFeature(e: PointerEvent): boolean {
     const p = stage.fromScreen(stage.rel(e)), k = scale(), touch = isTouch(e)
     let key = tools.sel, vertex: Ref | null = null, mid: Mid | null = null
@@ -150,7 +151,11 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
       end(_q, _e, commit) {
         const done = view.drag.value
         tools.hover = null
-        if (done) { quiet(); if (commit) tools.commitReshape(done.key, done.geometry) } else if (commit && id === tools.sel) tools.selVertex = vertex ? vertex.join() : null // 点一下顶点 = 选中它，可以删
+        if (done) { quiet(); if (commit) tools.commitReshape(done.key, done.geometry) } else if (commit && id === tools.sel) {
+          tools.selVertex = vertex ? vertex.join() : null // 点一下顶点 = 选中它，可以删
+          // 按下就被拖动接走了，画布收不到双击：没拖起来的连着两下在这里认，光标进右栏的名字格
+          const now = Date.now(); if (tapped?.id === id && now - tapped.t < 450) { tools.born = id; tapped = null } else tapped = { id, t: now }
+        }
       },
     })
     return true

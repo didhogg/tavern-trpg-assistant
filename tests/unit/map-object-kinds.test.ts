@@ -28,7 +28,7 @@ function start() {
     folders: [], journal: [note('N1', '门口的血迹'), note('B', '一层', [page('b1', '白班'), page('b2', '夜班'), page('b3', '换岗')]), note('N3', '暗号')], relLinks: [], positions: [], groups: [], sources: [],
     noteLinks: [{ holder: { kind: 'embedded', scene: 'S1', field: 'notes', id: 'P1' }, note: 'N3' }],
     scenes: [{ _id: 'S1', name: '白石镇', width: 400, height: 300, padding: 0, levels: [{ _id: 'L1', name: '一层', background: { src: 'a.webp' } }], flags: {}, notes: [pin('P1', 'N1', null), pin('P2', 'B', null), pin('P3', '删了', null), pin('P4', 'B', 'b2', { text: '后门' })], tiles: [{ _id: 'T1', x: 40, y: 30, width: 20, height: 10, rotation: 0, alpha: 1, texture: { src: 'art/door.webp' } }, { _id: 'T2', x: 200, y: 150, width: 30, height: 30, rotation: 10, alpha: 1, texture: { src: 'art/bed.webp' } }] }],
-    layers: [{ id: 'areas', scene: 'S1', name: '区域', kind: 'region', space: 'px', fields: { name: 'name' }, style: {}, data: { type: 'FeatureCollection', features: [{ type: 'Feature', id: 'big', geometry: { type: 'Polygon', coordinates: [[[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]]] }, properties: { name: '北境公国' } }] } }],
+    layers: [{ id: 'areas', scene: 'S1', name: '区域', kind: 'region', space: 'px', fields: { name: 'name' }, style: {}, data: { type: 'FeatureCollection', features: [{ type: 'Feature', id: 'big', geometry: { type: 'Polygon', coordinates: [[[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]]] }, properties: { name: '北境公国' } }, { type: 'Feature', id: 'small', geometry: { type: 'Polygon', coordinates: [[[300, 200], [340, 200], [340, 240], [300, 240], [300, 200]]] }, properties: { name: '孤岛' } }] } }],
   } } } as never
   const map = useMapStore(); map.open('S1'); map.setSight('full'); return map
 }
@@ -81,4 +81,11 @@ describe('底图里的图形', () => {
 
 it('移到这里：图块、图钉、图形都是队伍站到它的中心', () => {
   const map = start(), at = (): unknown => (map.partyMarker as { x: number; y: number } | null) && [map.partyMarker!.x, map.partyMarker!.y]; use(() => useTileModel('T1')).value!.move(); const a = at(); use(() => usePinModel('P1')).value!.move(); expect(at()).toEqual([100, 80]); expect(a).not.toEqual(at())
+})
+
+describe('在图上编辑：工作台的颜色认编号', () => {
+  it('取色器开着时点了别的：颜色给原来那一个', async () => {
+    const { useMapTools } = await import('../../src/ui/map-next/tools'), map = start(), tools = useMapTools(), color = (k: string): unknown => (map.featureAt(k)!.feature.properties._style as { color?: string } | undefined)?.color
+    map.select('region', 'areas/small'); tools.setSelStyle('areas/big', { color: '#123456' }); expect([color('areas/big'), color('areas/small')]).toEqual(['#123456', undefined])
+  })
 })

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // 名字显示在哪就在哪改（稿 §5.1.3）：点一下变格子、全选；回车或离开就存，Esc 不要，空着等于没改；选字中的回车不算；拖选文字不算点。
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useToastStore } from '../../../stores/toast'
 import { hush } from '../../kit/hush-keys'
 
 const props = defineProps<{ name: string; save?: (s: string) => void | Promise<void>; /** 能清空。 */ blankOk?: boolean; /** 不能改的原因。 */ why?: string; /** 在图上编辑：一直是格子。 */ always?: boolean; /** 刚画完：光标直接进来。 */ fresh?: boolean }>()
 const emit = defineEmits<{ took: [] }>()
 const open = ref(false), draft = ref(props.name), bad = ref(''), field = ref<HTMLTextAreaElement | null>(null), word = ref<HTMLElement | null>(null)
+const toast = useToastStore()
 let down = { x: 0, y: 0 }, dropped = false
 const fit = (): void => { const el = field.value; if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px` } }
 function start(): void {
@@ -29,6 +31,8 @@ function key(e: KeyboardEvent): void {
 watch(() => props.name, (n, was) => { if (!open.value || draft.value === was) { draft.value = n; void nextTick(fit) } })
 watch(() => props.always, () => void nextTick(fit), { immediate: true })
 watch(() => props.fresh, (f) => { if (f) { start(); emit('took') } }, { immediate: true })
+/** 填到一半点了别的：先存上再换过去；没存上弹出来说。 */
+onBeforeUnmount(() => { if (open.value && !dropped) void commit().then(() => { if (bad.value) toast.push('error', bad.value) }) })
 defineExpose({ start })
 </script>
 

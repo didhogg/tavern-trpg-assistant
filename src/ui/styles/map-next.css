@@ -440,7 +440,6 @@ button.mn-card:disabled span { color: inherit; }
 .mn-snapgrp { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }
 .mn-snapgrp > b { font-weight: var(--fw-semibold); color: var(--text2); }
 .mn-bench__snap { margin-left: auto; }
-.mn-bench__sel { flex: none; width: 124px; }
 
 
 /* ───────── M4：左栏 [地图] [要素] 标签与要素勾选列表（设计 D17） ───────── */
@@ -459,7 +458,11 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 
 /* ───────── M4：右栏队伍卡 / 附近 / 对象详情（设计 D20） ───────── */
 .mn-party { display: grid; gap: var(--sp-2); }
-.mn-party.is-paused { opacity: 0.45; pointer-events: none; }
+.mn-party__body { display: grid; gap: var(--sp-2); }
+.mn-party__line { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--text2); font: inherit; text-align: left; cursor: pointer; } .mn-party__line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mn-party__line:hover { color: var(--text); }
+.mn-mapnotes { margin-top: 0; }
+@media (pointer: coarse) { .mn-party__line, .mn-mapnotes { min-height: 44px; } }
+.mn-party__body.is-paused { opacity: 0.45; pointer-events: none; }
 .mn-chip { flex: none; padding: 2px 8px; border: var(--border) solid var(--line); border-radius: var(--r-pill); background: var(--bg-sunk); color: var(--text2); font-size: 11px; white-space: nowrap; }
 .mn-near { display: flex; flex-direction: column; gap: var(--sp-2); border-top: var(--border) solid var(--line); padding-top: var(--sp-2); }
 .mn-near__ctl { flex: none; display: grid; gap: var(--sp-2); }

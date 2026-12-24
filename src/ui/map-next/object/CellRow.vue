@@ -2,6 +2,7 @@
 // 【详情】的一行（稿 §5.1.7）：点一下就地变成格子，回车或离开就存，Esc 不要；填错了写红字，不拦人走，走了还是原来的值。拖选文字不算点。
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { hush } from '../../kit/hush-keys'
+import { useToastStore } from '../../../stores/toast'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu from '../../kit/MoreMenu.vue'
 import FieldName from '../FieldName.vue'
@@ -10,7 +11,8 @@ import type { DetailRow } from './object-model'
 const props = defineProps<{ row: DetailRow }>()
 const emit = defineEmits<{ into: [page: 'icon']; edited: [] }>()
 const open = ref(false), draft = ref(''), bad = ref(''), field = ref<HTMLTextAreaElement | null>(null), cell = ref<HTMLElement | null>(null)
-let down = { x: 0, y: 0 }, dropped = false, busy = false
+const toast = useToastStore()
+let down = { x: 0, y: 0 }, dropped = false, busy = false, gone = false
 const fit = (): void => { const el = field.value; if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px` } }
 function start(): void {
   if (!props.row.save) return
@@ -27,6 +29,7 @@ async function commit(stay: boolean): Promise<void> {
   const same = draft.value === (props.row.start ?? ''); busy = true
   const why = same ? undefined : await props.row.save?.(draft.value); busy = false
   bad.value = why ?? ''
+  if (why && gone) toast.push('error', `「${props.row.label}」没存上：${why}`) // 格子已经关掉，红字没地方写
   if (why && stay) return
   open.value = false
   if (!same && !why) emit('edited')
@@ -40,7 +43,7 @@ function key(e: KeyboardEvent): void {
 }
 function reset(): void { bad.value = ''; props.row.reset?.(); emit('edited') }
 watch(() => props.row.value, () => { bad.value = '' })
-onBeforeUnmount(() => { if (open.value) void commit(false) }) // 填到一半点了别的东西：先存上再换
+onBeforeUnmount(() => { gone = true; if (open.value) void commit(false) }) // 填到一半点了别的东西：先存上再换
 </script>
 
 <template>

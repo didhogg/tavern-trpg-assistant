@@ -38,7 +38,7 @@ export function useTileModel(id: string): ComputedRef<ObjectModel | null> {
     const g = tt.live ?? t, [x, y] = centerOf(g), size = `${u.fmt(g.width)} × ${u.fmt(g.height)}`, ro = map.readOnly, same = ta.sameOnes(t.src).length, raw = map.tileOf(id), changed = original.value && raw ? changedTileParts(original.value, raw) : []
     const edit = (start: string, save: NonNullable<DetailRow['save']>): Partial<DetailRow> => (ro ? { locked: RO_EDIT } : { start, save })
     return [
-      { key: 'src', label: '贴图', value: tt.labelOf(t), ...(readable.value ? {} : { note: '贴图读不到' }), menu: { label: '换贴图', items: [
+      { key: 'src', label: '贴图', value: tt.labelOf(t), ...(readable.value ? {} : { note: isOriginalPath(t.src) || !t.src ? '贴图读不到' : '贴图读不到。这件图块的原贴图来源记录不全，只能换成别的图' }), menu: { label: '换贴图', items: [
         { key: 'one', label: '只换这一件…', ...off() }, { key: 'all', label: `换掉这张图的全部 ${same} 件…`, ...(same < 2 ? { disabled: true, reason: '这张地图里只有这一件用它' } : off()) },
         ...(!readable.value && isOriginalPath(t.src) ? [{ key: 'recover', label: '找回原贴图…', sep: true, ...off() }] : []),
       ], run: (k) => { if (k === 'one') ta.replaceOne(id); else if (k === 'all') ta.replaceAll(id); else ta.recover(id) } } },
