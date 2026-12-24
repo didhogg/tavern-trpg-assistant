@@ -119,7 +119,7 @@ const markBorn = (): void => { if (props.draft?.holder || pin) undoBorn ??= map.
 function wrote(id: string): void { made = true; noteId.value = id; bornNote.value = id; if (pin && map.current?._id === pin.scene) map.select('pin', pin.id) }
 /** 还没写出来的这一篇要放进哪个文件夹；顶上「文件夹 ▾」能先改。 */
 const putIn = ref<{ folder: string | null; top: boolean; book: string | null }>({ folder: props.draft?.folder ?? null, top: !!props.draft?.top, book: props.draft?.book ?? null })
-const born = (l: unknown[]): Parameters<typeof map.createNote>[0] => ({ id: bornId, name: typed.value.trim() || autoName(l) || '没有名字的笔记', folder: putIn.value.folder, ...(putIn.value.top ? { top: true } : {}), entries: l, ...(props.draft?.holder ? { holder: props.draft.holder } : {}) })
+const born = (l: unknown[]): Parameters<typeof map.createNote>[0] => ({ id: bornId, name: typed.value.trim() || autoName(l) || '没有名字的笔记', folder: putIn.value.folder, ...(putIn.value.top ? { top: true } : {}), entries: l, ...(props.draft?.holder ? { holder: props.draft.holder } : {}), ...(pin ? { pin } : {}) })
 function createNow(l: unknown[]): undefined { markBorn(); wrote(map.createNoteNow(born(l)!)); pageId.value = ''; return undefined }
 /** 第一次真写了才有这一篇（并放到打开它的那个东西上）。 */
 async function create(l: unknown[]): Promise<void> {
