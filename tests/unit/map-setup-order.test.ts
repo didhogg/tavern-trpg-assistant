@@ -1,7 +1,7 @@
 // 装得起来：组件一上来就要跑的（立刻执行的监视、算第一屏），不能用到写在后面的东西。类型检查和别的单测都看不出这种错，界面上是整块打不开。
 //   不开浏览器：用 Vue 自带的服务端渲染把组件真装一遍，战役是空的。
 import { createPinia, setActivePinia } from 'pinia'
-import { createSSRApp, defineComponent, h, type Component } from 'vue'
+import { createSSRApp, defineComponent, h, type Component, type VNode } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import MapFeatureList from '../../src/ui/map-next/MapFeatureList.vue'
@@ -15,6 +15,8 @@ import PickSubject from '../../src/ui/map-next/PickSubject.vue'
 import AnyPane from '../../src/ui/map-next/object/AnyPane.vue'
 import FeatureDetail from '../../src/ui/map-next/object/FeatureDetail.vue'
 import CardPage from '../../src/ui/map-next/notes/CardPage.vue'
+import SearchPage from '../../src/ui/libview/SearchPage.vue'
+import { useLibViewStore } from '../../src/stores/libview'
 import EntryPage from '../../src/ui/libview/EntryPage.vue'
 import ItemCard from '../../src/ui/person/ItemCard.vue'
 import { usePersonStore } from '../../src/stores/person'
@@ -81,5 +83,14 @@ describe('装得起来', () => {
     const notes = await mount(NotesPane, { holder: SPOT, title: '白石村' }, seed); expect(notes).toContain('敲门暗号'); expect(notes).toContain('搜标题和正文')
     expect(await mount(NotesPane, { holder: { ...SPOT, feature: '别处' }, title: '别处' }, seed)).toContain('还没有笔记')
     expect(await mount(PickSubject, { holder: SPOT, name: '白石村' }, seed)).toContain('关联'); expect(await mount(PickNotesPage, { pageKey: 'x' }, seed)).toContain('地图上的笔记')
+  }, 60_000)
+  it('资料卡的页签：没开战役时没有【笔记】（有角色、没战役也算没开）', async () => {
+    const tabs = async (more?: () => void): Promise<string[]> => { let n: VNode | null = null; await mount(defineComponent(() => () => (n = h(EntryPage, { entryRef: { set: 'cn', prop: 'item', hash: 'x_dmg' } }))), {}, () => { seed(); more?.() }); return ((n as unknown as { component: { setupState: { tabs: Array<{ label: string }> } } }).component.setupState.tabs).map((x) => x.label) }
+    expect(await tabs()).toEqual(['正文', '背景', '图片', '笔记', '关联', '版本']); expect(await tabs(() => { useCampaignStore().workspace = null as never })).toEqual(['正文', '背景', '图片', '关联', '版本'])
+  }, 60_000)
+  it('没去过【库】就来搜资料：自己让资料库读进来，读完以前写正在读，不写没找到', async () => {
+    const load = vi.fn(async () => undefined); let n: VNode | null = null
+    const html = await mount(defineComponent(() => () => (n = h(SearchPage, { picking: true }))), {}, () => { seed(); useLibViewStore().load = load as never }); (n as unknown as { component: { setupState: { needLib: () => void } } }).component.setupState.needLib(); expect(load).toHaveBeenCalledOnce()
+    expect(html).toContain('aria-busy'); expect(html).not.toContain('没找到'); expect(html).not.toContain('还没有可显示的条目')
   }, 60_000)
 })

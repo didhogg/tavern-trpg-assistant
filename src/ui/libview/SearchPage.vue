@@ -13,6 +13,7 @@ import { matchRows, type MapListing } from '../../library/map-view'
 import { useMapStore } from '../../stores/map'
 import { loadSetListing } from './map-actions'
 import { useAppStore } from '../../stores/app'
+import { useCampaignStore } from '../../stores/campaign'
 import { useLibViewStore } from '../../stores/libview'
 import Checkbox from '../kit/Checkbox.vue'
 import GroupCheck from '../kit/GroupCheck.vue'
@@ -34,6 +35,7 @@ const pick = usePickStore()
 const ai = useAiStore()
 const app = useAppStore()
 const lib = useLibViewStore()
+const campaign = useCampaignStore()
 const categoryLabel = useCategoryNames()
 const OPEN_KEY = 'search:books:open'
 
@@ -121,7 +123,13 @@ async function run(): Promise<void> {
   }
 }
 watch(q, () => { clearTimeout(timer); cat.value = 'all'; toTop(); timer = setTimeout(() => void run(), 100) })
-onMounted(() => { void run(); void loadMaps() })
+/** 资料库要有人问才读进来。没去过【库】就从笔记、关联里来挑的，这里来问；读好了再搜，读完以前写正在读，不写没找到。 */
+function needLib(): void { if (!lib.campaignLib && !lib.loading) void lib.load(app.svc(), campaign.owner?.ownerKey ?? null) }
+const waiting = computed(() => !lib.campaignLib && !lib.error)
+watch(() => lib.campaignLib, (c, old) => { if (c && !old) { failed.value = null; void run(); void loadMaps() } })
+watch(() => lib.error, (e) => { if (e && !lib.campaignLib) failed.value = e }, { immediate: true })
+const retry = (): void => { if (lib.campaignLib) void run(); else { failed.value = null; needLib() } }
+onMounted(() => { needLib(); void run(); void loadMaps() })
 onBeforeUnmount(() => clearTimeout(timer))
 
 // 不打字时，书架上开着的书也列（打了字的由搜索自己给）
@@ -197,10 +205,10 @@ const aiOn = (h: ScopedSearchHit): boolean => {
     <PickTable v-if="picking && cells && !failed && list.length" :key="cat" :hits="list" :cells="cells" :code-set="lib.campaignLib!.codeSet" :prop="cat" :at="at ?? ''" @look="emit('look', $event)" @finish="emit('finish')" />
     <div v-else ref="scrollEl" class="lib-mscroll" :data-pick-rows="picking || undefined">
       <template v-if="failed">
-        <ErrorBanner :text="`搜索没有成功：${failed}`" what="搜索" :actions="[{ label: '重试', run }]" />
+        <ErrorBanner :text="`搜索没有成功：${failed}`" what="搜索" :actions="[{ label: '重试', run: retry }]" />
         <div class="lib-state"><h3>这次没搜出来</h3><p class="lib-muted">点顶部提示里的【重试】再搜一次；上次的结果还在。</p></div>
       </template>
- <div v-else-if="searching && !hits.length" class="lib-skel" aria-busy="true"><i /><i style="width:80%" /></div>
+ <div v-else-if="(searching || waiting) && !hits.length" class="lib-skel" aria-busy="true"><i /><i style="width:80%" /></div>
       <div v-else-if="!list.length && !shownMaps.length" class="lib-state"><h3>{{ q.trim() ? `没找到「${q.trim()}」` : '还没有可显示的条目' }}</h3><button v-if="q.trim()" class="trpg-btn" type="button" @click="q = ''">清空</button></div>
       <div v-else class="lib-list" role="list" data-testid="search-results" :style="{ paddingTop: `${range.padTop}px`, paddingBottom: `${range.padBottom}px` }">
         <div v-for="(h, i) in windowed" :key="`${h.ref.set}:${h.ref.prop}:${h.ref.hash}:${h.variant?.altId ?? ''}:${range.start + i}`" class="lib-list__row lib-list__row--ai" role="listitem" :data-ai-on="aiOn(h) ? 'true' : undefined">
