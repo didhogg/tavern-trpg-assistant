@@ -90,6 +90,24 @@ it('换成别的：说明和秘密跟过去；新的那条本来就有就并成�
   expect(rows(p.map).filter((r) => r.includes('老板'))).toEqual(['人k5 — 地点：老板']); expect(JSON.stringify(undoRel(p.map, p))).toBe(was)
   const key = relsIn(m, env, here).find((r) => r.secret)!.other, two = addRelsTo(m, env, here, [to]).map, q = swapRelTo(two, relEnvOf(() => two), here, key, to); expect(rows(q.map).filter((r) => r.startsWith('人k5 — 地点'))).toEqual(['人k5 — 地点（秘密）']); expect(JSON.stringify(undoRel(q.map, q))).toBe(JSON.stringify(two))
 })
+describe('换成别的：只换那一头', () => {
+  const inn = { kind: 'scene' as const, scene: S }, up = { kind: 'scene', scene: S, level: UP }, gone = { kind: 'ext' as const, ext: `ext:${encodeURIComponent(JSON.stringify(['A', ['a1'], 'actor', 'k5', '杜南']))}` }, k7 = { kind: 'actor' as const, actor: 'k7' }
+  const go = (relLinks: Doc[], more: Doc = {}): { rows: Doc[]; map: Doc } => { const m: Doc = { ...block(), ...more, relLinks }, was = JSON.stringify(m), p = swapRelTo(m, relEnvOf(() => m), inn, gone, k7); expect(JSON.stringify(undoRel(p.map, p))).toBe(was); return { rows: (p.map.relLinks ?? []) as Doc[], map: p.map } }
+  it('指着二层的还指着二层', () => { expect(go([{ holder: gone, type: 'entity', to: up, say: '常在二层' }]).rows).toEqual([{ holder: k7, type: 'entity', to: up, say: '常在二层' }]) })
+  it('两行还是两行，各自的说明、秘密都在', () => {
+    expect(go([{ holder: inn, type: 'entity', to: gone, say: '老板' }, { holder: spot, type: 'entity', to: book }, { holder: gone, type: 'entity', to: up, say: '常在二层', secret: true }]).rows)
+      .toEqual([{ holder: inn, type: 'entity', to: k7, say: '老板' }, { holder: spot, type: 'entity', to: book }, { holder: k7, type: 'entity', to: up, say: '常在二层', secret: true }])
+  })
+  it('和已有的成了同一条：并起来，两边的说明都在，有一份是秘密就是秘密；一样的字不写两遍', () => {
+    expect(go([{ holder: k7, type: 'entity', to: inn, say: '新老板' }, { holder: inn, type: 'entity', to: gone, say: '老板', secret: true }]).rows).toEqual([{ holder: k7, type: 'entity', to: inn, say: '新老板；老板', secret: true }])
+    expect(go([{ holder: k7, type: 'entity', to: inn, say: '老板' }, { holder: inn, type: 'entity', to: gone, say: '老板' }]).rows).toEqual([{ holder: k7, type: 'entity', to: inn, say: '老板' }])
+  })
+  it('在地图自己格子里的搬到 relLinks，格子里别的不动', () => {
+    const b = block(), scenes = (b.scenes as Doc[]).map((x) => (x._id === S ? { ...x, flags: { [F]: { relatedPlaces: [gone.ext, `scene:${S2}`] } } } : x)), r = go([], { scenes })
+    expect(r.rows).toEqual([{ holder: inn, type: 'entity', to: k7 }]); expect((((r.map.scenes as Doc[])[0]!.flags as Doc)[F] as Doc).relatedPlaces).toEqual([`scene:${S2}`])
+  })
+  it('一行记不下两头的楼层：说一句，什么都不动', () => { const m: Doc = { ...block(), relLinks: [{ holder: gone, type: 'entity', to: up }] }; expect(() => swapRelTo(m, relEnvOf(() => m), inn, gone, { kind: 'scene', scene: S2, level: id('level2') })).toThrow('整张地图') })
+})
 it('从别的战役复制，再存到地图库，带回那个战役：接上', () => {
   const got = readSourceMaps({ id: 'a1', ownerKey: 'c', ownerLabel: '', ruleId: 'r', name: '甲', note: '', kind: 'manual', createdAt: 1, updatedAt: 1, snapshot: { map: block(), kernel: people() } } as never, '甲'); if (got.state !== 'ok') throw new Error(got.state)
   const kb = people('莉娜', '短弓'), one = got.source.items.find((i) => i.id === S)!, b = campaign(B, kb); b.land({ docs: peopleOut(one.docs, A, peopleNames(people())), from: got.source.block })

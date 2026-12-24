@@ -174,17 +174,34 @@ export function setRelTo(map: Row, env: RelEnv, h: HolderRef, to: RelTo, change:
   }
   return apply(map, env, drop, touched ? rows.filter((_, i) => !cut.has(i)) : null)
 }
-/** 换成别的：说明、秘密跟过去；新的那条本来就有，并成一条（说明缺的补上，有一份是秘密就是秘密）。一次写入。 */
+/**
+ * 换成别的：在原来那几行上，只把等于 from 的那一头换掉，别的格子（指着哪一层楼、说明、秘密）不动，几行还是几行。
+ * 换完和已有的是同一条了才并：有一份是秘密就是秘密，说明不一样的用“；”接起来，一个字不丢。原来在地点、地图自己格子里的搬到 relLinks。一次写入。
+ */
 export function swapRelTo(map: Row, env: RelEnv, h: HolderRef, from: RelTo, to: RelTo): RelPatch {
-  const hits = against(map, env, h, from)
+  const all = hitsOf(map, env, h), hits = all.filter((x) => relToKey(x.rel.other) === relToKey(from))
   if (!hits.length) throw new Error('这一条关联已经不在了')
   if (relToKey(from) === relToKey(to)) return { map, rel: null, cells: [] }
-  const said = { say: hits.find((x) => x.row.say)?.row.say ?? '', secret: hits.some((x) => x.row.secret) }
-  const cut = dropRelTo(map, env, h, from), inCut = relEnvOf(() => cut.map), had = against(cut.map, inCut, h, to), added = addRelsTo(cut.map, inCut, h, [to])
-  const has = { say: had.find((x) => x.row.say)?.row.say ?? '', secret: had.some((x) => x.row.secret) }
-  const out = said.say || said.secret ? setRelTo(added.map, relEnvOf(() => added.map), h, to, { say: has.say || said.say, secret: has.secret || said.secret }) : added
-  // 三步合成一次：行按最前最后算，格子各记各的
-  return { map: out.map, rel: map.relLinks === out.map.relLinks ? null : { before: map.relLinks, after: out.map.relLinks }, cells: [...out.cells, ...cut.cells] } // 撤销先还后动的
+  if (to.kind === 'url' || to.kind === 'asset' || to.kind === 'ext') throw new Error('不能换成这个')
+  if (refKey(wholeOf(to)) === refKey(h)) throw new Error('不能关联自己')
+  const rows = [...list(map.relLinks)], cut = new Set<number>(), drop: Hit[] = [], stay = (x: Hit): Row => ('index' in x.where ? rows[x.where.index] : x.row) as Row
+  const put = (x: Hit): Row => {
+    if (x.row.type !== 'entity') throw new Error('不能换成这个')
+    if (refKey(x.row.holder) === refKey(h)) return { ...stay(x), to }
+    if (!spotOf(to)) return { ...stay(x), holder: to }
+    if (spotOf(x.row.to)) throw new Error('这一条指着这里的某一层楼，对方就只能是整张地图，换一个再试') // 一行只记得下一头的楼层
+    return { ...stay(x), holder: h, to }
+  }
+  const made = hits.map((x) => { const row = put(x); return { x, row, pair: pairOf(row.holder as HolderRef, row.to as TargetRef) } })
+  for (const pair of new Set(made.map((m) => m.pair))) {
+    const same = [...all.filter((x) => x.pair === pair && !hits.includes(x)).map((x) => ({ x, row: stay(x) })), ...made.filter((m) => m.pair === pair)]
+    const keep = same.find((m) => 'index' in m.x.where) ?? same[0]!, say = [...new Set(same.map((m) => m.x.row.say ?? '').filter(Boolean))].join('；')
+    const row = { ...keep.row, ...(say ? { say } : {}), ...(same.some((m) => m.x.row.secret) ? { secret: true } : {}) } as Row
+    for (const m of same) for (const [k, v] of Object.entries(m.row)) if (!(k in row)) row[k] = v
+    if ('index' in keep.x.where) rows[keep.x.where.index] = row; else rows.push(row)
+    for (const m of same) if (m !== keep || !('index' in m.x.where)) { if ('index' in m.x.where) cut.add(m.x.where.index); else drop.push(m.x) }
+  }
+  return apply(map, env, drop, rows.filter((_, k) => !cut.has(k)))
 }
 /** 去掉：存在哪头、存了几份都一起去掉。tags = 以前绑在 h 上、指着同一条资料的标签，一起删。 */
 export function dropRelTo(map: Row, env: RelEnv, h: HolderRef, to: RelTo, tags: readonly string[] = []): RelPatch {

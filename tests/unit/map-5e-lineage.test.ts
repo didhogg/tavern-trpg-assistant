@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useMapOverlay } from '../../src/stores/map-overlay'
 import { sliceForExport } from '../../src/core/map/library/export'
 import { docsOfMap } from '../../src/core/map/library/docs'
-import { compatible, extReason, localIndex, parseExt, type Lineage } from '../../src/core/map/lineage'
+import { compatible, extWhy, localIndex, parseExt, type Lineage } from '../../src/core/map/lineage'
 import { readLineage } from '../../src/core/saves/lineage-read'
 import type { Doc } from '../../src/core/map/overlay'
 
@@ -68,7 +68,7 @@ describe('A→B：先导入 A，后导入 B', () => {
     // 挂在 A 要素上的 NB 随 A 带过来，是 A 自己的（包里有）；已经不存在的 NGONE 保留成失联
     expect(y.get().journal.map((n) => n._id)).toContain((p.note as string[])[0])
     expect(parseExt(String((p.note as string[])[1]))).toMatchObject({ kind: 'note', key: 'NGONE' })
-    expect(extReason(parseExt(String((p.relatedPlaces as string[])[0])), localIndex(y.get() as Doc, lin('camp-Y', 'Y1')))).toBe('missing')
+    expect(extWhy(String((p.relatedPlaces as string[])[0]), localIndex(y.get() as Doc, lin('camp-Y', 'Y1')), lin('camp-Y', 'Y1'))).toBe('那张地图还没导入')
     y.take(exportPack(x, 'SB', X), 'SB')
     const q = featureOf(y, '点A')
     expect(q.relatedPlaces).toEqual([`${layerId(y, '点B')}/fB`, `scene:${sceneIdOf(y, '图B')}`])
@@ -99,7 +99,7 @@ describe('重复导入：同一来源出现两份', () => {
     const p = featureOf(y, '点A')
     const e = parseExt(String((p.relatedPlaces as string[])[0]))
     expect(e).toMatchObject({ kind: 'feature', key: 'LB/fB' })
-    expect(extReason(e, localIndex(y.get() as Doc, lin('camp-Y', 'Y1')))).toBe('ambiguous')
+    expect(extWhy(String((p.relatedPlaces as string[])[0]), localIndex(y.get() as Doc, lin('camp-Y', 'Y1')), lin('camp-Y', 'Y1'))).toBe('有好几份，不知道是哪一份')
   })
 })
 
@@ -112,7 +112,7 @@ describe('异源同号同名：另一个战役 Z 里恰好有同号同名的 B',
     y.take(exportPack(x, 'SA', X), 'SA')
     const p = featureOf(y, '点A')
     expect(parseExt(String((p.relatedPlaces as string[])[0]))).toMatchObject({ campaign: 'camp-X' })
-    expect(extReason(parseExt(String((p.relatedPlaces as string[])[0])), localIndex(y.get() as Doc, lin('camp-Y', 'Y1')))).toBe('missing')
+    expect(extWhy(String((p.relatedPlaces as string[])[0]), localIndex(y.get() as Doc, lin('camp-Y', 'Y1')), lin('camp-Y', 'Y1'))).toBe('那张地图还没导入')
   })
 })
 

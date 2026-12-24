@@ -264,13 +264,6 @@ export function restoreExt(block: Doc, here: Lineage | null, nameOf?: NameOf): D
     return r && r !== 'many' ? r : undefined
   })
 }
-/** ext 的失联原因（界面「失联」行的说明，不猜）：来源不明 / 目标所在的包还没导入或不兼容 / 不止一个候选。 */
-export function extReason(e: Ext | null, find: (e: Ext) => string | null | 'many'): 'unknown-source' | 'missing' | 'ambiguous' | 'ok' {
-  if (!e || !e.campaign) return 'unknown-source'
-  const r = find(e)
-  return r === 'many' ? 'ambiguous' : r === null ? 'missing' : 'ok'
-}
-
 /** 为什么连不上（稿 §5.9.14“对方不在这个战役”那张表）：关联、正文、提示条都写这一句。 */
 export function extWhy(ext: string, find: (e: Ext) => string | null | 'many', here: Lineage | null): string {
   const e = parseExt(ext)
