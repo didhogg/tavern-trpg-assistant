@@ -1,6 +1,6 @@
 // 【关联】的 ＋ 做什么（稿 §5.5.2、§5.9.6）：停在哪一块就去哪挑。挑好一次写进去、一步撤销；回来新的亮一下，只加一条的光标在说明里。
 //   地图那一块下一步换成在地图页上挑，现在先开原来的挑选页。
-import { shallowRef } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { wholeKey } from '../../../core/map/links-of'
 import { refKey, type HolderRef } from '../../../core/map/refs'
 import { relToKey, type RelTo } from '../../../core/map/rel-edit'
@@ -30,8 +30,8 @@ export function useAddRelated(holder: () => HolderRef, title: () => string | und
     setTimeout(() => { landed.value = { holder: refKey(h), keys } }, 80)
   }
   function job(): PickJob {
-    const h = holder(), me = refKey(h), name = title() || ui.viewKey(me)?.name || '这里'
-    return { title: `给「${name}」加关联`, done: '加上', many: true, state: (k) => (wholeKey(k) === me ? 'self' : have(h).has(k) ? 'here' : null), finish: (l) => add(h, l.map((p) => p.to)),
+    const h = holder(), me = refKey(h), here = computed(() => have(h)), name = title() || ui.viewKey(me)?.name || '这里'
+    return { title: `给「${name}」加关联`, done: '加上', many: true, state: (k) => (wholeKey(k) === me ? 'self' : here.value.has(k) ? 'here' : null), finish: (l) => add(h, l.map((p) => p.to)),
       lost: () => (h.kind !== 'entry' && ui.viewKey(me)?.state === 'gone' ? `「${name}」已经不在了` : null), has: (k) => ui.viewKey(k)?.state !== 'gone' }
   }
   const put = (to: RelTo): void => { try { add(holder(), [to]) } catch (e) { toast.error(`没能关联：${e instanceof Error ? e.message : String(e)}`) } }

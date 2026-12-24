@@ -26,9 +26,9 @@ const filtered = computed(() => {
 })
 const badgeOf = (r: RosterRow): string => (r.cr !== null ? `CR ${r.cr}` : r.level ? `${r.level}级` : '')
 const whyOf = (id: string): string => props.why?.(id) ?? ''
-/** 挑的时候：↑ ↓ 走，回车收尾（空格勾是框自己的）。 */
+/** 挑的时候：↑ ↓ 走，回车收尾（空格勾是框自己的）。只在搜索框、勾选框上算：那排分类按钮上的回车是切分类。选字时的回车归输入法。 */
 function keys(e: KeyboardEvent): void {
-  if (!props.faces) return
+  if (!props.faces || e.isComposing || e.keyCode === 229 || !(e.target instanceof HTMLInputElement)) return
   if (e.key === 'Enter') { e.preventDefault(); emit('finish'); return }
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
   const all = [...((e.currentTarget as HTMLElement).querySelectorAll<HTMLInputElement>('input[type="checkbox"]:not(:disabled)'))], i = all.indexOf(e.target as HTMLInputElement)

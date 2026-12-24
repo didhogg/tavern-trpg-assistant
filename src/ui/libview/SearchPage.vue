@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AiEye from '../ai/AiEye.vue'
+import { bookNodeId } from '../../ai/books'
 import { entryNodeId } from '../../ai/pool'
 import { useAiStore } from '../../stores/ai'
 import ErrorBanner from './ErrorBanner.vue'
@@ -156,10 +157,12 @@ watch([searching, pills], () => { if (props.picking && !searching.value && hits.
 const acts = (p: Picked, l: LookAt): Parameters<typeof rowKeys>[1] => ({ toggle: () => pick.toggle(p), look: () => emit('look', l), finish: () => emit('finish') })
 const only = (p: Picked): void => { if (pick.only(p)) emit('finish') }
 /** 从搜索框按 ↓ 走进列表。 */
-function intoList(e: KeyboardEvent): void { if (!props.picking || e.isComposing) return; const root = (e.currentTarget as HTMLElement).closest('[data-testid="search-page"]'); if (e.key === 'ArrowDown') { e.preventDefault(); root?.querySelector<HTMLElement>('[data-pick-row]')?.focus() } else if (e.key === 'Enter' && pick.ready) { e.preventDefault(); emit('finish') } }
+function intoList(e: KeyboardEvent): void { if (!props.picking || e.isComposing || e.keyCode === 229) return; const root = (e.currentTarget as HTMLElement).closest('[data-testid="search-page"]'); if (e.key === 'ArrowDown') { e.preventDefault(); root?.querySelector<HTMLElement>('[data-pick-row]')?.focus() } else if (e.key === 'Enter' && pick.ready) { e.preventDefault(); emit('finish') } }
+/** 给 AI 的那个编号：整本的和阅读器、书籍管理用同一个。 */
+const aiNode = (h: ScopedSearchHit): string => { const l = hitLook(h); return l.kind === 'book' ? bookNodeId(l) : entryNodeId(h.ref) }
 /** 这一条已设为给 AI（行尾眼睛常亮）；没设的只在鼠标停在这行时淡入（执行文档 §6.4）。 */
-const aiOn = (h: { ref: { set: string; prop: string; hash: string } }): boolean => {
-  const n = ai.look(entryNodeId(h.ref))
+const aiOn = (h: ScopedSearchHit): boolean => {
+  const n = ai.look(aiNode(h))
   return !!n && n.mode !== 'off'
 }
 </script>
@@ -208,7 +211,7 @@ const aiOn = (h: { ref: { set: string; prop: string; hash: string } }): boolean 
             <span v-if="h.variant" class="trpg-badge" data-tone="primary">同名</span>
             <span class="lib-src lib-end">{{ h.variant?.pack ?? hitSource(h) ?? '' }}</span>
           </button>
-          <span v-if="!picking" class="lib-list__ai"><AiEye :target="entryNodeId(h.ref)" :name="hitName(h)" /></span>
+          <span v-if="!picking" class="lib-list__ai"><AiEye :target="aiNode(h)" :name="hitName(h)" /></span>
         </div>
         <template v-if="picking">
           <div v-for="r in shownMaps" :key="`map:${r.key}`" class="lib-list__row lib-list__row--ai" role="listitem" data-testid="map-list-row">
