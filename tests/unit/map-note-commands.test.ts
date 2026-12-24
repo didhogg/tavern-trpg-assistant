@@ -180,3 +180,12 @@ describe('乱按两千次', () => {
     for (const op of [0, 2, 4, 5, 6, 8, 11]) expect(done[op] ?? 0).toBeGreaterThan(5)
   })
 })
+
+describe('选中着一整块时打字', () => {
+  it('在下面另起一行，那一块还在；下面本来就有空行就用它；选中的是字就不管', () => {
+    const pick = (l: unknown[]): EditorState => { const s = open(l); return s.apply(s.tr.setSelection(NodeSelection.create(s.doc, 0))) }, hr = { type: 'hr' }
+    const a = run(pick([hr, '后']), (s, d) => C.writeBelow(s, d)); expect(a.doc.childCount).toBe(3); expect(a.doc.child(0).type.name).toBe('horizontalRule'); expect(a.selection.$from.parent.content.size).toBe(0)
+    const b = run(pick([hr, '', '后']), (s, d) => C.writeBelow(s, d)); expect(b.doc.childCount).toBe(3)
+    expect(C.writeBelow(open(['字'], '字'), undefined)).toBe(false)
+  })
+})

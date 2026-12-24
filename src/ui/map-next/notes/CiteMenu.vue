@@ -8,12 +8,13 @@ import { linkTag } from '../../../core/map/note-tags'
 import { useCategoryNames } from '../../libview/useCategoryNames'
 import { hitName, hitSource } from '../../libview/search-data'
 import Icon from '../../kit/Icon.vue'
+import { moved } from './layers'
 import { pillIcon } from './open-target'
 import { useNotesUi } from './use-notes'
 
 const props = defineProps<{ /** 正文里 @ 后面打的字；不给 = 自己带搜索框。 */ query?: string }>()
 const emit = defineEmits<{ pick: [raw: string, name: string]; create: [name: string] }>()
-const { candidates } = useNotesUi(), app = useAppStore(), lib = useLibViewStore(), catName = useCategoryNames()
+const { candidates, needLib } = useNotesUi(), app = useAppStore(), lib = useLibViewStore(), catName = useCategoryNames()
 const mine = ref(''), input = ref<HTMLInputElement | null>(null)
 const q = computed(() => (props.query ?? mine.value).trim())
 interface Row { key: string; label: string; hint: string; raw: string }
@@ -21,11 +22,12 @@ interface Row { key: string; label: string; hint: string; raw: string }
 const local = computed<Row[]>(() => { const s = q.value.toLowerCase(), l = candidates(q.value); return s ? [...l].sort((a, b) => Number(b.label.toLowerCase().startsWith(s)) - Number(a.label.toLowerCase().startsWith(s))) : l })
 const found = ref<Row[]>([]), busy = ref(false), bad = ref('')
 let timer: ReturnType<typeof setTimeout> | undefined, seq = 0
-watch(q, (s) => {
+needLib()
+watch([q, () => lib.campaignLib], ([s]) => {
   clearTimeout(timer)
   const me = ++seq, c = lib.campaignLib
   bad.value = ''
-  if (!s || !c) { found.value = []; busy.value = false; return }
+  if (!s || !c) { found.value = []; busy.value = !!s && lib.loading; return }
   busy.value = true
   timer = setTimeout(async () => {
     try {
@@ -54,21 +56,23 @@ function key(e: KeyboardEvent): boolean {
   return false
 }
 defineExpose({ key })
+/** 只剩「新建」时，它在第 1 行（第 0 行是谁也没停）。 */
+function hover(e: MouseEvent, i: number): void { if (moved(e)) at.value = rows.value.length ? i : i + 1 }
 function typed(e: KeyboardEvent): void { if (!e.isComposing && e.keyCode !== 229 && key(e)) { e.preventDefault(); e.stopPropagation() } }
 </script>
 
 <template>
-  <div class="nw-cite" data-testid="note-cite-menu">
+  <div class="nw-cite nw-one" data-testid="note-cite-menu">
     <input v-if="query === undefined" ref="input" v-model="mine" class="nw-field nw-cite__q" type="text" placeholder="找人物、地点、笔记、资料" aria-label="找名字" autocomplete="off" data-testid="note-cite-q" @keydown="typed">
     <div ref="list" class="nw-cite__list">
       <template v-if="local.length"><h5 class="nw-menu__head">本战役</h5>
-        <button v-for="(r, i) in local" :key="r.key" class="nw-menu__item" :class="{ 'is-on': on === i }" type="button" role="menuitem" @click="choose(i)"><i class="nw-cite__ic"><Icon :name="pillIcon(r.raw)" :size="14" /></i><span>{{ r.label }}</span><kbd>{{ r.hint }}</kbd></button></template>
+        <button v-for="(r, i) in local" :key="r.key" class="nw-menu__item" :class="{ 'is-on': on === i }" type="button" role="menuitem" @mousemove="hover($event, i)" @click="choose(i)"><i class="nw-cite__ic"><Icon :name="pillIcon(r.raw)" :size="14" /></i><span>{{ r.label }}</span><kbd>{{ r.hint }}</kbd></button></template>
       <template v-if="found.length"><h5 class="nw-menu__head" :class="{ 'nw-menu__head--sep': local.length }">资料库</h5>
-        <button v-for="(r, i) in found" :key="r.key" class="nw-menu__item" :class="{ 'is-on': on === local.length + i }" type="button" role="menuitem" @click="choose(local.length + i)"><i class="nw-cite__ic"><Icon name="book-open" :size="14" /></i><span>{{ r.label }}</span><kbd>{{ r.hint }}</kbd></button></template>
+        <button v-for="(r, i) in found" :key="r.key" class="nw-menu__item" :class="{ 'is-on': on === local.length + i }" type="button" role="menuitem" @mousemove="hover($event, local.length + i)" @click="choose(local.length + i)"><i class="nw-cite__ic"><Icon name="book-open" :size="14" /></i><span>{{ r.label }}</span><kbd>{{ r.hint }}</kbd></button></template>
       <p v-if="busy && !found.length" class="nw-menu__note">在资料库里找…</p>
       <p v-else-if="bad" class="nw-menu__note">{{ bad }}</p>
       <p v-else-if="!rows.length" class="nw-menu__note">{{ q ? '没有叫这个的' : '接着打名字' }}</p>
     </div>
-    <button v-if="q" class="nw-menu__item nw-menu__item--sep" :class="{ 'is-on': on === rows.length }" type="button" role="menuitem" data-testid="note-cite-new" @click="emit('create', q)"><i class="nw-cite__ic"><Icon name="plus" :size="14" /></i><span>新建笔记《{{ q }}》</span></button>
+    <button v-if="q" class="nw-menu__item nw-menu__item--sep" :class="{ 'is-on': on === rows.length }" type="button" role="menuitem" data-testid="note-cite-new" @mousemove="hover($event, rows.length)" @click="emit('create', q)"><i class="nw-cite__ic"><Icon name="plus" :size="14" /></i><span>新建笔记《{{ q }}》</span></button>
   </div>
 </template>

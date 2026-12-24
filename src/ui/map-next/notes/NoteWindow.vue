@@ -242,7 +242,7 @@ async function goPage(id: string): Promise<void> { list.value = false; if (id ==
 const image = async (src: string): Promise<string | null> => (/^https?:|^data:image\//.test(src) ? src : src.startsWith('trpg-asset/') ? app.svc().assets.url(src).catch(() => null) : null)
 /** 查看时点了就做；编辑时出小窗，按住 Ctrl（苹果电脑 ⌘）点等于查看时点。 */
 function onPill(h: PillHit): void { if (editing.value && !h.event.ctrlKey && !h.event.metaKey) tools.value?.openPill(h.pos); else void go(h.raw, h.text, h.event, h.pos) }
-async function go(raw: string, text: string | null, e: MouseEvent | KeyboardEvent, pos: number): Promise<void> { const near = body.value?.nearOf(pos); if (await settle()) void act(raw, text, e, near) }
+async function go(raw: string, text: string | null, e: MouseEvent | KeyboardEvent | undefined, pos: number): Promise<void> { const near = pos ? body.value?.nearOf(pos) : undefined; if (await settle()) void act(raw, text, e, near) }
 /** 小窗标题上写的：这个名字指着谁、是什么、出了什么毛病。 */
 function about(raw: string, text: string | null): { name: string; kind: string; icon: string; why?: string } | null {
   const info = infoOfPill(raw), l = look.value(raw, text), why = l.state ? { why: l.title ?? '' } : {}
@@ -360,8 +360,8 @@ async function onMenu(k: string): Promise<void> {
       <p v-if="editing && elsewhere" class="nw-also" data-testid="note-also">这篇还出现在另外 {{ elsewhere }} 处，改了都会变。<button class="nw-name" type="button" @click="onlyHere">只改{{ hereName }}这一处</button></p>
       <FindBar v-if="finding && body" :editor="body.editor" @close="stopFind" />
       <div ref="scroll" class="nw-scroll" @dragover="(e) => { if (!editing && e.dataTransfer?.types.includes('Files')) e.preventDefault() }" @drop="(e) => { if (!editing && body?.dropAt(e)) e.preventDefault() }">
-        <NoteBody v-if="noteId ? page?.entries : true" ref="body" :key="gen" :entries="entries" :editable="editing" :write="write" :ask-key="(e) => tools?.key(e) ?? false" checkable :look="look" :image="image" :spec="spec" :html="fromWeb" @state="onState" @pill="onPill" @form="(p) => tools?.openPill(p)" @image="onImage" @files="dropFiles" @dblclick="dbl">
-          <EditTools v-if="editing && body?.root" ref="tools" :editor="body.editor" :snap="body.snap" :root="body.root" :ask="body.ask" :hooks="inserts" :touch="phone" :spec="spec" :about="about" :new-note="newNote" @go="go" />
+        <NoteBody v-if="noteId ? page?.entries : true" ref="body" :key="gen" :entries="entries" :editable="editing" :write="write" :ask-key="(e) => tools?.key(e) ?? false" checkable :look="look" :image="image" :spec="spec" :html="fromWeb" @state="onState" @pill="onPill" @form="(p) => tools?.openPill(p)" @card="(raw) => go(raw, null, undefined, 0)" @image="onImage" @files="dropFiles" @dblclick="dbl">
+          <EditTools v-if="editing && body?.root" ref="tools" :editor="body.editor" :snap="body.snap" :root="body.root" :ask="body.ask" :hooks="inserts" :touch="phone" :spec="spec" :about="about" :new-note="newNote" @go="go" @card="(raw) => go(raw, null, undefined, 0)" @fail="(w) => toast.push('error', w)" />
           <p v-if="starts.length" class="nw-starts" data-testid="note-starts">从架子开始：<button v-for="i in starts" :key="i.id" class="nw-name" type="button" :title="i.hint" @click="tools?.run(i)">{{ i.label }}</button></p>
         </NoteBody>
         <img v-else-if="page?.src" class="nw-pic" :src="page.src" alt="">

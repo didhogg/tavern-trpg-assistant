@@ -31,14 +31,19 @@ export function useNotesUi() {
   const full = computed(() => sight.value === 'full')
   const noteName = (id: string): string | null => map.noteById.get(id)?.name ?? null
 
+  /** 资料库要有人问才读进来（开【库】、人物页时）：笔记里有资料、要搜资料时这里来问。读完以前一律当「还在读」，不说没装。 */
+  function needLib(): void {
+    if (lib.campaignLib || lib.loading || lib.error) return
+    queueMicrotask(() => { if (!lib.campaignLib && !lib.loading) void lib.load(app.svc(), campaign.owner?.ownerKey ?? null) })
+  }
   function entryView(set: string, prop: string, hash: string): EntryView {
+    const c = lib.campaignLib
+    if (!c) { needLib(); return 'pending' }
     // 资料库装 / 卸 / 换了（代数变了）：之前「未安装」「读取中」的结论作废，重装后药丸按原身份自动恢复，不按同名认领
     const key = `${app.svc().backend.library.service.generation}|${set}|${prop}|${hash}`
     const hit = entryCache.get(key)
     if (hit) return hit
     entryCache.set(key, 'pending')
-    const c = lib.campaignLib
-    if (!c) { entryCache.set(key, 'uninstalled'); return 'uninstalled' }
     void app.svc().backend.library.scoped.detail(c, { set, prop, hash }, { browse: true }).then((d) => {
       const item = d && 'item' in d ? (d.item as { name?: unknown } | null) : null
       const name = item && typeof item.name === 'string' ? item.name : ''
@@ -117,5 +122,5 @@ export function useNotesUi() {
     return out
   }
   const holderKey = refKey
-  return { map, sight, full, noteName, describe, describeKey, view, viewKey, entryView, relCtx, candidates, holderKey, noteKey, env }
+  return { map, sight, full, noteName, describe, describeKey, needLib, view, viewKey, entryView, relCtx, candidates, holderKey, noteKey, env }
 }

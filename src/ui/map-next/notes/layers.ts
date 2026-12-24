@@ -4,6 +4,8 @@ export function pushLayer(close: () => void): () => void {
   open.push(close)
   return () => { const i = open.lastIndexOf(close); if (i >= 0) open.splice(i, 1) }
 }
+/** 单子里只亮一行：键盘停在哪行就亮哪行，鼠标真的动了才换成鼠标底下那行（单子刚弹出来时鼠标正好压着的不算）。 */
+export const moved = (e: MouseEvent): boolean => !!(e.movementX || e.movementY)
 /** 退一层；没有开着的 = false。 */
 export function closeTop(): boolean { const f = open.at(-1); f?.(); return !!f }
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)

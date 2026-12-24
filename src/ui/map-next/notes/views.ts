@@ -17,6 +17,8 @@ export interface BodyHooks {
   watch: (repaint: () => void) => () => void
   image: (src: string) => Promise<string | null>
   imageClick: (hit: { pos: number; el: HTMLElement; src: string; title: string }) => void
+  /** 一张卡片画在 el 里（由外面的组件画）；交回换数据、收掉。 */
+  card: (el: HTMLElement, data: Record<string, unknown>) => { update: (data: Record<string, unknown>) => void; remove: () => void }
   /** 只读时勾清单：交回能不能勾。 */
   check: (node: PMNode, checked: boolean) => boolean
 }
@@ -103,6 +105,12 @@ const image = (h: BodyHooks): Maker => ({ node, getPos }) => {
   paint()
   return { dom, update(n) { if (n.type !== cur.type) return false; cur = n; paint(); return true }, ignoreMutation: () => true, destroy() { live = false } }
 }
+/** 卡片、整张：里面由 NoteCard.vue 画，这里只给一个放的地方。里面的按钮、骰子照常能点，点别处才是选中整张。 */
+const card = (h: BodyHooks): Maker => ({ node }) => {
+  const dom = el('div', 'nw-card'), slot = h.card(dom, node.attrs.data as Record<string, unknown>)
+  dom.contentEditable = 'false'
+  return { dom, update(n) { if (n.type !== node.type) return false; slot.update(n.attrs.data as Record<string, unknown>); return true }, stopEvent: (e) => e.type !== 'dragstart' && !!(e.target as HTMLElement).closest?.('button, a, input, [role="button"], [data-roll], .lib-term'), ignoreMutation: () => true, destroy: () => slot.remove() }
+}
 /** 认不出的一段：灰框，只显示里面的字，能挪能删，存的时候原样带着。 */
 const raw: Maker = ({ node }) => {
   const dom = el('div', 'nw-raw'), d = node.attrs.data as Record<string, unknown> | null
@@ -113,7 +121,7 @@ const raw: Maker = ({ node }) => {
 
 /** 编辑器用的全套节点：schema.ts 的规矩 + 这里的画法。 */
 export function noteViews(h: BodyHooks, more: Record<string, Maker> = {}): AnyExtension[] {
-  const views: Record<string, Maker> = { pill: pill(h), callout: boxed('callout'), quote: boxed('quote'), secretBlock: secret, secretInner: secret, image: image(h), raw, ...more }
+  const views: Record<string, Maker> = { pill: pill(h), callout: boxed('callout'), quote: boxed('quote'), secretBlock: secret, secretInner: secret, image: image(h), card: card(h), raw, ...more }
   return noteSchema().map((e) => {
     const x = e as AnyExtension & { extend: (c: object) => AnyExtension; configure: (o: object) => AnyExtension }
     if (views[e.name]) return x.extend({ addNodeView: () => views[e.name] })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 一篇笔记的正文（稿 §5.4）：查看和编辑是同一个编辑器，只开关能不能改，所以切换时画面不动、撤销不断。窗口、右栏、图钉都放它。
 //   存：停手 2 秒、切换、离开、关窗时写一次；没改过不写、也不说「保存中」；写之前把要存的自己读回来和屏幕上对一遍，对不上就不写（稿 §5.4.12）。
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { Editor, EditorContent } from '@tiptap/vue-3'
 import { EditorState, NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { Node as PMNode } from '@tiptap/pm/model'
@@ -13,6 +13,7 @@ import { NoteFind } from './find'
 import { NoteKeys } from './keys'
 import type { SystemNotesSpec } from '../../../rules/system-modules'
 import { NoteAsk, type Ask } from './suggest'
+import NoteCard from './NoteCard.vue'
 import { noteViews, type BodyHooks, type PillHit, type PillLook } from './views'
 
 export interface Snap { kind: Kind; bold: boolean; italic: boolean; underline: boolean; strike: boolean; secret: boolean; undo: boolean; redo: boolean; empty: boolean; picked: boolean }
@@ -33,7 +34,7 @@ const props = withDefaults(defineProps<{
   /** 单子开着时，方向键和回车先问它收不收。 */
   askKey?: (e: KeyboardEvent) => boolean
 }>(), { editable: false, checkable: false, spec: null })
-const emit = defineEmits<{ state: [state: 'saved' | 'busy' | 'failed', why: string]; pill: [hit: PillHit]; /** 打开这一颗的小窗。 */ form: [pos: number]; image: [hit: { pos: number; el: HTMLElement; src: string; title: string }]; dblclick: [e: MouseEvent]; /** 粘进来、拖进来的图片。 */ files: [files: File[], pos: number] }>()
+const emit = defineEmits<{ state: [state: 'saved' | 'busy' | 'failed', why: string]; pill: [hit: PillHit]; /** 打开这一颗的小窗。 */ form: [pos: number]; image: [hit: { pos: number; el: HTMLElement; src: string; title: string }]; dblclick: [e: MouseEvent]; /** 点了卡片上的名字。 */ card: [raw: string]; /** 粘进来、拖进来的图片。 */ files: [files: File[], pos: number] }>()
 
 const root = ref<HTMLElement | null>(null)
 const snap = shallowRef<Snap>({ kind: 'p', bold: false, italic: false, underline: false, strike: false, secret: false, undo: false, redo: false, empty: true, picked: false })
@@ -41,11 +42,15 @@ const blank = computed(() => snap.value.empty)
 /** 正在打 / 或 @ 叫单子。 */
 const ask = shallowRef<Ask | null>(null)
 
+/** 正文里的卡片：放的地方归编辑器，里面归 NoteCard。 */
+const cards = shallowReactive(new Map<number, { el: HTMLElement; data: Record<string, unknown> }>())
+let cardSeq = 0
 const paints = new Set<() => void>()
 watch(() => props.look, () => paints.forEach((f) => f()))
 const hooks: BodyHooks = {
   look: (raw, text) => props.look(raw, text), pill: (h) => emit('pill', h), watch: (f) => { paints.add(f); return () => paints.delete(f) },
   image: (src) => props.image(src), imageClick: (h) => emit('image', h),
+  card(el, data) { const id = ++cardSeq; cards.set(id, { el, data }); return { update: (d) => { cards.set(id, { el, data: d }) }, remove: () => { cards.delete(id) } } },
   check(node, checked) {
     if (!props.checkable || !props.write) return false
     let at = -1
@@ -217,6 +222,7 @@ defineExpose({ nearOf, recognize, dropAt, editor, snap, blank, ask, root, flush,
 <template>
   <div ref="root" class="nw-body" :data-mode="editable ? 'edit' : 'view'" data-testid="note-body" @dblclick="emit('dblclick', $event)">
     <EditorContent :editor="editor" />
+    <Teleport v-for="[id, c] in cards" :key="id" :to="c.el"><NoteCard :data="c.data" :spec="spec" :look="look" :image="image" @open="(raw) => emit('card', raw)" /></Teleport>
     <slot />
   </div>
 </template>

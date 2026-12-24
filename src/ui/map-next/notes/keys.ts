@@ -1,8 +1,8 @@
 // 笔记正文的按键和「打几个符号自动变」（稿 §5.4.5、§5.4.9）。收下的键都 preventDefault，窗口那一层看到就不再管（ModalHost.onKeydown）。
 import { Extension, InputRule } from '@tiptap/core'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
-import { TextSelection } from '@tiptap/pm/state'
-import { depthOf, backspaceAtStart, enterOut, inCell, indent, jumpOut, leaveSecret, moveUnit, toggleSecret, turnInto, walkOut, type Dispatch, type Kind } from './commands'
+import { NodeSelection, Plugin, Selection, TextSelection } from '@tiptap/pm/state'
+import { depthOf, backspaceAtStart, enterOut, inCell, indent, jumpOut, leaveSecret, moveUnit, toggleSecret, turnInto, walkOut, writeBelow, type Dispatch, type Kind } from './commands'
 import { LISTS } from '../../../core/map/note-doc'
 
 type Command = (state: EditorState, dispatch: Dispatch) => boolean
@@ -15,7 +15,10 @@ export const NoteKeys = Extension.create({
     /** 真的到了这一块最上（最下）面那一行。 */
     const edge = (up: boolean) => (): boolean => { const { state, view } = this.editor; return (!state.selection.empty || view.endOfTextblock(up ? 'up' : 'down')) && walkOut(state, (tr) => view.dispatch(tr), up) }
     const list = (by: 1 | -1) => run((s, d) => !inCell(s) && depthOf(s.selection.$from, (n) => LISTS.has(n.type.name)) >= 0 && indent(s, d, by))
+    /** 选中着一整块时，去开头、去末尾浏览器自己走不动。 */
+    const jump = (end: boolean) => run((s, d) => s.selection instanceof NodeSelection && (d?.(s.tr.setSelection(end ? Selection.atEnd(s.doc) : Selection.atStart(s.doc)).scrollIntoView()), true))
     return {
+      'Mod-End': jump(true), 'Mod-ArrowDown': jump(true), 'Mod-Home': jump(false), 'Mod-ArrowUp': jump(false),
       'Mod-Alt-0': kind('p'), 'Mod-Alt-1': kind('h1'), 'Mod-Alt-2': kind('h2'),
       'Mod-Shift-8': kind('ul'), 'Mod-Shift-7': kind('ol'), 'Mod-Shift-9': kind('task'), 'Mod-Shift-b': kind('quote'), 'Mod-Shift-B': kind('quote'),
       'Mod-Shift-h': run(toggleSecret), 'Mod-Shift-H': run(toggleSecret),
@@ -26,6 +29,10 @@ export const NoteKeys = Extension.create({
       Tab: list(1), 'Shift-Tab': list(-1),
       ArrowRight: run(leaveSecret), ArrowUp: edge(true), ArrowDown: edge(false),
     }
+  },
+  addProseMirrorPlugins() {
+    const below = (view: Parameters<NonNullable<Plugin['props']['handleTextInput']>>[0]): boolean => writeBelow(view.state, (tr) => view.dispatch(tr))
+    return [new Plugin({ props: { handleTextInput: (view, _f, _t, text) => { if (!below(view)) return false; view.dispatch(view.state.tr.insertText(text)); return true }, handleDOMEvents: { compositionstart: (view) => { below(view); return false } } } })]
   },
   addInputRules() {
     const { schema } = this.editor

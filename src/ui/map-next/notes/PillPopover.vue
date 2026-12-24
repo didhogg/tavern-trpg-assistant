@@ -6,6 +6,7 @@ import { addDie, builderRange, builderText, EMPTY_BUILDER, parseFreeFormula } fr
 import { checkGroups, readPill, systemKindOf, writePill, type PillModel, type PillOut } from '../../../core/map/note-pill-edit'
 import type { SystemNotesSpec } from '../../../rules/system-modules'
 import Icon from '../../kit/Icon.vue'
+import CardBar from './CardBar.vue'
 import PickField from './PickField.vue'
 
 const props = defineProps<{
@@ -14,8 +15,10 @@ const props = defineProps<{
   blank?: PillModel | null
   /** 名字一类：现在叫什么、是什么（人物、地点…）、还在不在。 */
   about?: { name: string; kind: string; icon: string; why?: string } | null
+  /** 能换成卡片、整张。 */
+  looks?: boolean
 }>()
-const emit = defineEmits<{ change: [out: PillOut]; go: [e: MouseEvent]; drop: []; done: [] }>()
+const emit = defineEmits<{ change: [out: PillOut]; go: [e: MouseEvent]; drop: []; done: []; look: [l: 'card' | 'full'] }>()
 
 const model = ref<PillModel | null>(props.blank ?? readPill(props.raw, props.text))
 const m = computed(() => model.value as PillModel)
@@ -83,6 +86,7 @@ onMounted(() => void nextTick(() => { const i = root.value?.querySelector<HTMLIn
       <template v-else-if="m.kind === 'link'">
         <label v-if="web || blank" class="nw-form__row"><span>地址</span><input data-first class="nw-field" type="url" autocomplete="off" spellcheck="false" placeholder="https://" :value="m.to" data-testid="pill-url" @input="set({ to: val($event).trim() })"></label>
         <label class="nw-form__row"><span>显示成</span><input class="nw-field" type="text" autocomplete="off" :placeholder="about?.name ?? '显示的字'" :value="m.text" data-testid="pill-text" @input="set({ text: val($event) })"></label>
+        <div v-if="looks && !about?.why" class="nw-form__row"><span>样子</span><CardBar look="name" bare @look="(l) => l !== 'name' && emit('look', l)" /></div>
         <p v-if="about?.why" class="nw-form__why">{{ about.why }}</p>
       </template>
       <p v-if="why" class="nw-form__why" role="alert" data-testid="pill-why">{{ why }}</p>

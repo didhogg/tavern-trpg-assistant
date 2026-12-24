@@ -406,3 +406,13 @@ export function backspaceAtStart(state: EditorState, dispatch: Dispatch): boolea
   dispatch?.(tr.setSelection(TextSelection.create(tr.doc, end.head)).scrollIntoView())
   return true
 }
+
+/** 选中着一整块（图片、卡片、分隔线）时要打字：在它下面另起一行，不把它顶掉。 */
+export function writeBelow(state: EditorState, dispatch: Dispatch): boolean {
+  const s = state.selection
+  if (!(s instanceof NodeSelection) || !s.node.isBlock || !s.node.isAtom) return false
+  const next = state.doc.resolve(s.to).nodeAfter, tr = state.tr
+  if (!(next?.type.name === 'paragraph' && !next.content.size)) tr.insert(s.to, state.schema.nodes.paragraph!.create())
+  dispatch?.(tr.setSelection(TextSelection.create(tr.doc, s.to + 1)).scrollIntoView())
+  return true
+}

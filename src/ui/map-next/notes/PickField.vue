@@ -2,6 +2,7 @@
 // 小窗里能搜的下拉（查什么、伤害类型）：点一下或按 ↓ 列出全部，打字就筛，↑ ↓ 回车选。就在小窗里展开，不再叠一层。
 import { computed, nextTick, ref } from 'vue'
 import Icon from '../../kit/Icon.vue'
+import { moved } from './layers'
 
 export interface PickGroup { id: string; label: string; options: ReadonlyArray<{ value: string; label: string }> }
 const props = defineProps<{ modelValue: string | null; groups: readonly PickGroup[]; label: string; placeholder?: string; testid?: string }>()
@@ -30,10 +31,10 @@ defineExpose({ focus: () => { input.value?.focus() } })
       <input ref="input" class="nw-field" type="text" role="combobox" autocomplete="off" :aria-label="label" :aria-expanded="open" :placeholder="open ? current || placeholder : placeholder" :value="open ? q : current" :data-testid="testid" @click="show" @input="open = true; q = ($event.target as HTMLInputElement).value; at = 0" @keydown="key" @blur="open = false">
       <Icon name="caret-down" :size="12" />
     </div>
-    <div v-if="open" ref="list" class="nw-pick__list" role="listbox" :aria-label="label" @mousedown.prevent>
+    <div v-if="open" ref="list" class="nw-pick__list nw-one" role="listbox" :aria-label="label" @mousedown.prevent>
       <template v-for="g in shown" :key="g.id">
         <h6 v-if="groups.length > 1" class="nw-menu__head">{{ g.label }}</h6>
-        <button v-for="o in g.options" :key="o.value" class="nw-menu__item" :class="{ 'is-on': flat[at]?.value === o.value }" type="button" role="option" :aria-selected="o.value === modelValue" tabindex="-1" @click="pick(o.value)">{{ o.label }}</button>
+        <button v-for="o in g.options" :key="o.value" class="nw-menu__item" :class="{ 'is-on': flat[at]?.value === o.value }" type="button" role="option" :aria-selected="o.value === modelValue" tabindex="-1" @mousemove="moved($event) && (at = flat.findIndex((x) => x.value === o.value))" @click="pick(o.value)">{{ o.label }}</button>
       </template>
       <p v-if="!flat.length" class="nw-menu__note">没有叫这个的</p>
     </div>
