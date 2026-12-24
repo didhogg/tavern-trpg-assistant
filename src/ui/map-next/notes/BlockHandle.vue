@@ -11,8 +11,9 @@ import Pop from './Pop.vue'
 import { copyUnit, dropUnit, moveUnit, openLine, toggleSecret, type Unit } from './commands'
 import type { Snap } from './NoteBody.vue'
 import { keyText } from './layers'
+import { closeHistory } from '@tiptap/pm/history'
 import { LISTS } from '../../../core/map/note-doc'
-import { makeRoll, setHead, setWidths, hasHead, tableInfo } from './table/ops'
+import { makeRoll, nodeOn, setHead, setWidths, hasHead, tableInfo } from './table/ops'
 
 const props = defineProps<{ editor: Editor; snap: Snap; root: HTMLElement }>()
 const emit = defineEmits<{ add: [at: () => DOMRect | null] }>()
@@ -53,8 +54,9 @@ function settle(u: Unit, watch = true): void {
 function leave(): void { if (!menu.value && !dragging) unit.value = null }
 onMounted(() => { props.root.addEventListener('pointermove', move); props.root.addEventListener('pointerleave', leave) })
 onBeforeUnmount(() => { ro.disconnect(); cancelAnimationFrame(seen); props.root.removeEventListener('pointermove', move); props.root.removeEventListener('pointerleave', leave) })
-const live = (): Unit | null => { const u = unit.value; if (!u) return null; const n = props.editor.state.doc.nodeAt(u.pos); return n ? { pos: u.pos, node: n } : null }
-const dispatch = (tr: import('@tiptap/pm/state').Transaction): void => props.editor.view.dispatch(tr)
+const live = (): Unit | null => { const u = unit.value; if (!u) return null; const n = nodeOn(props.editor.state.doc, u.pos); return n ? { pos: u.pos, node: n } : null }
+/** 菜单里的每一下单独算一步撤销。 */
+const dispatch = (tr: import('@tiptap/pm/state').Transaction): void => props.editor.view.dispatch(tr.docChanged ? closeHistory(tr) : tr)
 
 function add(e: MouseEvent): void {
   const u = live()

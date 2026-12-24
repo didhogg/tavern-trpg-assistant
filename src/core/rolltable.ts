@@ -12,7 +12,10 @@ type Row = Record<string, unknown>
 const object = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
 
 /** 表头第一格写的骰式；不是 = null。 */
-export function headFormula(cell: unknown): string | null {
+/** 整格标成秘密的（本插件自己的记号），号和骰式照样认：限知下也按完整的表掷。 */
+const bare = (cell: unknown): unknown => (typeof cell === 'string' ? cell.trim().replace(/^\{@trpgSecret ([\s\S]*)\}$/, '$1') : cell)
+export function headFormula(own: unknown): string | null {
+  const cell = bare(own)
   if (typeof cell !== 'string') return null
   const s = cell.trim(), m = /^\{@dice ([^}|]+)([^}]+)?\}$/.exec(s), f = (m ? m[1]! : s).split(';')[0]!.trim()
   if (!f || (!m && splitInline(s).some((x) => x.kind !== 'text'))) return null
@@ -20,7 +23,8 @@ export function headFormula(cell: unknown): string | null {
   return r.ok && r.diceCount > 0 ? f : null
 }
 const DASHED = /^\d+([-\u2012-\u2014\u2212]\d+)?/
-export function isRollableCell(cell: unknown): boolean {
+export function isRollableCell(own: unknown): boolean {
+  const cell = bare(own)
   if (cell === null || cell === undefined) return false
   if (object(cell) && cell.roll) return true
   if (typeof cell === 'number') return Number.isInteger(cell)
@@ -28,7 +32,8 @@ export function isRollableCell(cell: unknown): boolean {
 }
 const hundred = (s: string): number => (s === '00' ? 100 : Number(s))
 /** 一行的第一格是哪几号；读不懂 = null（作者那边会抛错，这里当没有号）。 */
-export function rollCellOf(cell: unknown): RollCell | null {
+export function rollCellOf(own: unknown): RollCell | null {
+  const cell = bare(own)
   if (object(cell)) { const r = cell.roll as RollCell | undefined; return cell.type === 'cell' && r && (r.exact != null || (r.min != null && r.max != null)) ? r : null }
   const s = String(cell ?? '').trim(), low = /^(\d+) or (lower|higher)$/i.exec(s)
   if (low) return low[2]!.toLowerCase() === 'lower' ? { min: -Infinity, max: Number(low[1]) } : { min: Number(low[1]), max: Infinity }

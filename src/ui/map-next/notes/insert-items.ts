@@ -25,7 +25,7 @@ function make(e: Editor, kind: Kind): void {
 const block = (kind: Kind, label: string, hint: string, also = ''): InsertItem => ({ id: kind, group: 'block', label, hint, also, fits: (s) => fits(s, LIST[kind]!), run: (e) => make(e, kind) })
 const table = (dice: string | null) => (e: Editor): void => {
   const N = e.schema.nodes, cell = (t: 'tableHeader' | 'tableCell') => N[t]!.create(null, N.paragraph!.create()), row = (t: 'tableHeader' | 'tableCell') => N.tableRow!.create(null, [cell(t), cell(t)])
-  const head = dice ? N.tableRow!.create(null, [N.tableHeader!.create({ colStyle: 'col-2-5' }, N.paragraph!.create(null, N.pill!.create({ raw: `{@dice ${dice}}`, text: null }))), N.tableHeader!.create({ colStyle: 'col-9-5' }, N.paragraph!.create())]) : row('tableHeader')
+  const head = dice ? N.tableRow!.create(null, [N.tableHeader!.create({ colStyle: 'col-3' }, N.paragraph!.create(null, N.pill!.create({ raw: `{@dice ${dice}}`, text: null }))), N.tableHeader!.create({ colStyle: 'col-9' }, N.paragraph!.create())]) : row('tableHeader')
   putBlock(e.state, (tr) => e.view.dispatch(tr), N.table!.create(null, dice ? [head, row('tableCell'), row('tableCell'), row('tableCell')] : [head, row('tableCell'), row('tableCell')]))
 }
 /** 架子：放成普通的字和块，和手写的没区别。空笔记整个换掉，写过的接在下面。 */

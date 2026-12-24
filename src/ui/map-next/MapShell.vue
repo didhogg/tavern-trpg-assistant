@@ -32,7 +32,7 @@ onMounted(() => {
 })
 // 导航历史快捷键：Alt+← / Alt+→；焦点在输入框里一律让位给输入编辑；弹窗开着不响应
 function onHistoryKey(e: KeyboardEvent): void {
-  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.code === 'KeyV') && map.local && map.current && !modal.isOpen && root.value?.isConnected) {
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.code === 'KeyV') && map.local && !modal.isOpen && root.value?.isConnected) {
     const t = (e.composedPath()[0] ?? e.target) as HTMLElement | null
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
     e.preventDefault(); map.setSight(map.local.sight === 'limited' ? 'full' : 'limited') // 全知 ↔ 限知（顶栏同一个键）

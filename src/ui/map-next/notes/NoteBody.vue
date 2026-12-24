@@ -4,9 +4,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { Editor, EditorContent } from '@tiptap/vue-3'
 import { EditorState, NodeSelection, TextSelection } from '@tiptap/pm/state'
+import { getTextBetween, getTextSerializersFromSchema } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { Placeholder } from '@tiptap/extensions'
-import { docToEntries, entriesToDoc, readsBack, type NoteDoc } from '../../../core/map/note-doc'
+import { docToEntries, entriesToDoc, readsBack, type DocNode, type NoteDoc } from '../../../core/map/note-doc'
 import { kindAt, secretAt, type Kind } from './commands'
 import { NoteCaret } from './caret'
 import { findAll, NotePills, type PillHooks } from './autopill'
@@ -14,6 +15,8 @@ import { NoteFind } from './find'
 import { NoteKeys } from './keys'
 import type { SystemNotesSpec } from '../../../rules/system-modules'
 import { NoteAsk, type Ask } from './suggest'
+import { coverDoc, hasHole, uncoverDoc, type Unit } from '../../../core/map/note-cover'
+import { hide, holesIn, NoteHoles, openIn, reveal as revealTr } from './cover'
 import NoteCard from './NoteCard.vue'
 import { NoteTableKeys } from './table/keys'
 import { tableInfo } from './table/ops'
@@ -27,6 +30,8 @@ export interface Snap { kind: Kind; bold: boolean; italic: boolean; underline: b
 const props = withDefaults(defineProps<{
   entries: readonly unknown[]
   editable?: boolean
+  /** 限知：秘密盖着，点一下才露出来。entries 照样给完整的，没露出来的字不进页面。 */
+  covered?: boolean
   /** 写进存档；写不进去抛错。不给 = 只能看。 */
   write?: (entries: unknown[], /** 页面要关了，不能等。 */ now?: boolean) => void | Promise<void>
   /** 查看时也能勾清单（有地方写才行）。 */
@@ -40,7 +45,7 @@ const props = withDefaults(defineProps<{
   html?: (html: string) => unknown[]
   /** 单子开着时，方向键和回车先问它收不收。 */
   askKey?: (e: KeyboardEvent) => boolean
-}>(), { editable: false, checkable: false, spec: null })
+}>(), { editable: false, covered: false, checkable: false, spec: null })
 const emit = defineEmits<{ state: [state: 'saved' | 'busy' | 'failed', why: string]; pill: [hit: PillHit]; /** 打开这一颗的小窗。 */ form: [pos: number]; image: [hit: { pos: number; el: HTMLElement; src: string; title: string }]; dblclick: [e: MouseEvent]; /** 点了卡片上的名字。 */ card: [raw: string]; fail: [why: string]; /** 粘进来、拖进来的图片。 */ files: [files: File[], pos: number] }>()
 
 const root = ref<HTMLElement | null>(null)
@@ -55,13 +60,21 @@ let cardSeq = 0
 /** 掷出来的结果：写在各自那张表的上沿。 */
 const tables = shallowReactive(new Map<number, { dom: HTMLElement; slot: HTMLElement; name: string; list: ReadonlyArray<Rolled & { from: string }> }>())
 let tableSeq = 0
+const wholes = new WeakMap<PMNode, PMNode>(), EVERY: ReadonlySet<number> = { has: () => true } as unknown as ReadonlySet<number>
+/** 这张表把盖着的换回来是什么样（只用来算点数和号，不画出来）。 */
+function whole(t: PMNode): PMNode {
+  if (!units.length) return t
+  let w = wholes.get(t)
+  if (!w) { const j = t.toJSON() as DocNode; w = hasHole(j) ? t.type.schema.nodeFromJSON(uncoverDoc(j, units, EVERY)) : t; wholes.set(t, w) }
+  return w
+}
 async function rollOne(dom: HTMLElement, on = false): Promise<void> {
   const id = [...tables].find(([, x]) => x.dom === dom)?.[0], pos = posOfTable(dom), node = pos === null ? null : editor.state.doc.nodeAt(pos), t = id === undefined ? null : tables.get(id)!
   if (id === undefined || !t || pos === null || !node) return
-  const more = on ? t.list.at(-1)?.next : null, info = tableInfo(node)
+  const more = on ? t.list.at(-1)?.next : null, info = tableInfo(whole(node))
   if (on ? !more : !info.roll) return
   let got: Rolled
-  try { got = more ? await rollTable(more.table) : await rollTable(info.table, info.roll!) } catch (e) { emit('fail', e instanceof Error ? e.message : String(e)); return }
+  try { got = more ? await rollTable({ table: more.table }) : await rollTable({ table: info.table, roll: info.roll!, shown: node.toJSON() as DocNode, units }) } catch (e) { emit('fail', e instanceof Error ? e.message : String(e)); return }
   tables.set(id, { ...t, name: String(info.table.caption ?? ''), list: more ? [...t.list, { ...got, from: more.name }] : [{ ...got, from: '' }] })
   if (!more) { const at = posOfTable(dom); if (at !== null) editor.view.dispatch(editor.state.tr.setMeta(hitKey, { pos: at, row: got.row }).setMeta('addToHistory', false)) }
 }
@@ -71,6 +84,7 @@ watch(() => props.look, () => paints.forEach((f) => f()))
 const hooks: BodyHooks = {
   look: (raw, text) => props.look(raw, text), pill: (h) => emit('pill', h), watch: (f) => { paints.add(f); return () => paints.delete(f) },
   image: (src) => props.image(src), imageClick: (h) => emit('image', h),
+  reveal: (n) => showUnit(n),
   card(el, data) { const id = ++cardSeq; cards.set(id, { el, data }); return { update: (d) => { cards.set(id, { el, data: d }) }, remove: () => { cards.delete(id) } } },
   table(slot, dom) { const id = ++tableSeq; tables.set(id, { dom, slot, name: '', list: [] }); return () => { tables.delete(id) } },
   check(node, checked) {
@@ -90,17 +104,29 @@ let stored = JSON.stringify(props.entries)
 let dirty = false, timer: ReturnType<typeof setTimeout> | undefined, saving: Promise<boolean> | null = null, frame = 0
 
 const pills: PillHooks = { spec: () => props.spec, html: (h) => props.html?.(h) ?? [], open: (pos) => emit('form', pos) }
-const docOf = (entries: readonly unknown[]): object => entriesToDoc(entries as unknown[])
+/** 盖着的几块原来是什么，和现在露着哪几块。只在内存里；关窗、换一篇、切全知限知都重新盖上。 */
+let units: Unit[] = []
+const shown = new Set<number>(), covers = ref({ all: 0, shown: 0 })
+function docOf(entries: readonly unknown[]): object {
+  const d = entriesToDoc(entries as unknown[])
+  units = []; shown.clear()
+  if (!props.covered) { covers.value = { all: 0, shown: 0 }; return d }
+  const c = coverDoc(d)
+  units = c.units; covers.value = { all: units.length, shown: 0 }
+  return c.doc
+}
 const editor = new Editor({
   editable: props.editable, injectCSS: false, content: docOf(opened) as never, extensions: [
-    ...noteViews(hooks), NoteCaret, NoteKeys, NotePills(pills), NoteTableKeys, NoteTableRoll({ roll: (dom) => void rollOne(dom) }), NoteFind, NoteAsk({ show: (a) => { ask.value = a }, key: (e) => props.askKey?.(e) ?? false }),
+    ...noteViews(hooks), NoteCaret, NoteKeys, NotePills(pills), NoteTableKeys, NoteTableRoll({ roll: (dom) => void rollOne(dom), whole }), NoteHoles, NoteFind, NoteAsk({ show: (a) => { ask.value = a }, key: (e) => props.askKey?.(e) ?? false }),
     Placeholder.configure({ showOnlyCurrent: true, includeChildren: false, placeholder: ({ editor: e, node }) => (node.type.name !== 'paragraph' ? '' : e.state.doc.childCount === 1 ? props.hint ?? '写点什么，打 / 加东西，打 @ 连人物、地点、资料' : '打 / 加东西，打 @ 连人物、地点、资料') }),
   ],
-  editorProps: { attributes: { class: 'nw-pm', role: 'textbox', 'aria-multiline': 'true', 'aria-label': '正文', spellcheck: 'false' }, handleDOMEvents: { mousedown: edgeClick },
+  // 复制成纯文字：一块一行，不留一串空行（盖着的本来就没有字）
+  editorProps: { clipboardTextSerializer: (l): string => getTextBetween(editor.schema.topNodeType.create(null, l.content), { from: 0, to: l.content.size }, { blockSeparator: '\n', textSerializers: getTextSerializersFromSchema(editor.schema) }).replace(/\n{2,}/g, '\n').trim(),
+    attributes: { class: 'nw-pm', role: 'textbox', 'aria-multiline': 'true', 'aria-label': '正文', spellcheck: 'false' }, handleDOMEvents: { mousedown: edgeClick },
     handlePaste: (view, e) => pics(e.clipboardData, view.state.selection.from, !!e.clipboardData?.types.includes('text/html')),
     handleDrop: (view, e, _slice, moved) => !moved && pics(e.dataTransfer, view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? view.state.selection.from, false),
   },
-  onUpdate: () => { dirty = true; schedule() },
+  onUpdate: () => { dirty = true; if (units.length) { for (const h of holesIn(editor.state.doc)) shown.delete(h.n); for (const n of openIn(editor.state.doc)) shown.add(n); count() } schedule() }, // 撤销、重做会把一块换成盖着的或露着的，跟着正文记
   onTransaction: () => { if (!frame) frame = requestAnimationFrame(refresh) },
   onContentError: ({ error }) => { console.error('正文读不出来', error) },
 })
@@ -127,7 +153,7 @@ function schedule(): void { clearTimeout(timer); timer = setTimeout(() => void f
 /** 要存的正文；没改过 = null；自己读回来对不上 = 抛错。 */
 function pending(): unknown[] | null {
   if (!dirty) return null
-  const doc = editor.getJSON() as unknown as NoteDoc, next = docToEntries(doc, opened as unknown[])
+  const now = editor.getJSON() as unknown as NoteDoc, doc = units.length ? uncoverDoc(now, units, shown) : now, next = docToEntries(doc, opened as unknown[])
   if (JSON.stringify(next) === stored) { dirty = false; return null }
   if (!readsBack(doc, next, opened as unknown[])) throw new Error('存之前自己读回来，和屏幕上对不上')
   return next
@@ -223,6 +249,32 @@ function reveal(needle: string): boolean {
   hit.scrollIntoView({ block: 'center' }); hit.classList.add('is-flash'); setTimeout(() => hit.classList.remove('is-flash'), 1800)
   return true
 }
+// ───── 盖着、露出 ─────
+function count(): void { const open = openIn(editor.state.doc).size; covers.value = { all: open + holesIn(editor.state.doc).length, shown: open } }
+/** 点掉的那块带着焦点一起没了：先把焦点放回正文或外面那一层，Esc、快捷键照样管用。 */
+function keepFocus(): void { if (props.editable) editor.view.focus(); else (editor.view.dom.closest('[tabindex="-1"]') as HTMLElement | null)?.focus({ preventScroll: true }) }
+function showUnit(n: number): void {
+  const tr = units[n] && revealTr(editor.state, n, units[n]!)
+  if (!tr) return
+  shown.add(n); keepFocus(); editor.view.dispatch(tr); count()
+}
+function hideUnit(n: number): void {
+  const r = hide(editor.state, n, units.length)
+  if (!r) return
+  const next = [...units]
+  for (const x of r.units) next[x.n] = x.unit
+  units = next; shown.delete(n); keepFocus(); editor.view.dispatch(r.tr); count()
+}
+const showAll = (): void => { for (const h of holesIn(editor.state.doc)) showUnit(h.n) }
+const hideAll = (): void => { for (const n of [...shown]) hideUnit(n) }
+/** 查看时再点一下露着的，盖回去；点里面的药丸、名字、按钮，拖着选字，都不算。 */
+function clicked(e: MouseEvent): void {
+  const t = e.target as HTMLElement, c = t.closest<HTMLElement>('[data-cover]')
+  if (props.editable || !c || t.closest('.nw-pill, .nw-card, button, a, input') || !editor.state.selection.empty) return
+  hideUnit(Number(c.dataset.cover))
+}
+watch(() => props.covered, async () => { await flush(); for (const [id, t] of [...tables]) if (t.list.length) tables.set(id, { ...t, list: [] }); replace(props.entries) })
+
 /** 同一段里，这颗前面、后面的药丸（近的在前）。 */
 function nearOf(pos: number): { before: string[]; after: string[] } {
   const $p = editor.state.doc.resolve(pos), before: string[] = [], after: string[] = []
@@ -239,11 +291,11 @@ onBeforeUnmount(() => {
   clearTimeout(timer); if (frame) cancelAnimationFrame(frame)
   flushNow(); editor.destroy()
 })
-defineExpose({ nearOf, recognize, dropAt, editor, snap, blank, ask, root, flush, flushNow, replace, anchor, topOf, focusAt, focusStart, reveal, pickedNode, isDirty: () => dirty })
+defineExpose({ covers, showAll, hideAll, nearOf, recognize, dropAt, editor, snap, blank, ask, root, flush, flushNow, replace, anchor, topOf, focusAt, focusStart, reveal, pickedNode, isDirty: () => dirty })
 </script>
 
 <template>
-  <div ref="root" class="nw-body" :data-mode="editable ? 'edit' : 'view'" data-testid="note-body" @dblclick="emit('dblclick', $event)">
+  <div ref="root" class="nw-body" :data-mode="editable ? 'edit' : 'view'" data-testid="note-body" @click="clicked" @dblclick="emit('dblclick', $event)">
     <EditorContent :editor="editor" />
     <Teleport v-for="[id, c] in cards" :key="id" :to="c.el"><NoteCard :data="c.data" :spec="spec" :look="look" :image="image" @open="(raw) => emit('card', raw)" /></Teleport>
     <template v-for="[id, t] in tables" :key="`t${id}`"><Teleport v-if="t.list.length" :to="t.slot"><TableResult :name="t.name" :list="t.list" @again="rollOne(t.dom)" @next="rollOne(t.dom, true)" @close="hushTable(id)" /></Teleport></template>

@@ -14,6 +14,7 @@ import {
   readNoteFolders, readNotes, renameNote, setNoteFlags, setPageEntries, sourceFolderPlan, type SourceFolderRule,
 } from '../core/map/journal'
 import { bodyEnvOf } from '../core/map/note-body'
+import { holds } from '../core/map/note-cover'
 import { rawOwnership } from '../core/map/note-visibility'
 import { mergeRefImages, readRefImages, removeRefImage, type RefImage } from '../core/map/ref-images'
 import { assetsOfNote, mergeAssets, type AssetCell } from '../core/map/note-assets'
@@ -454,9 +455,11 @@ export function useMapNotes(d: MapNotesDeps) {
   function setNoteSecret(id: string, secret: boolean): void { writeJournal((j) => setNoteFlags(j, id, { secret })) }
   function setPageSecret(id: string, pageId: string, secret: boolean): void { writeJournal((j) => setPageSecretIn(j, id, pageId, secret)) }
   function setNoteGroup(id: string, group: string | null): void { writeJournal((j) => setNoteFlags(j, id, { group })) }
-  function setNotePage(id: string, pageId: string, entries: unknown[]): void {
-    // 限知：只有「读到的和原文一模一样」的页才能改，不拿被过滤掉一部分的内容覆盖原文
-    if (limitedNow() && !visibleById.value.get(id)?.pages.find((p) => p.id === pageId)?.exact) throw new Error('这一页里有限知看不到的内容，请切到全知后再改')
+  /** whole = 给的是完整的正文（笔记窗口、右栏都是：限知下盖着的在存以前已经换回来了）。 */
+  function setNotePage(id: string, pageId: string, entries: unknown[], whole = false): void {
+    if (holds(entries)) throw new Error('正文里还有盖着的占位，没有存')
+    // 限知：给的不是完整的，就只有「读到的和原文一模一样」的页才能改，不拿被过滤掉一部分的内容覆盖原文
+    if (!whole && limitedNow() && !visibleById.value.get(id)?.pages.find((p) => p.id === pageId)?.exact) throw new Error('这一页里有限知看不到的内容，请切到全知后再改')
     writeJournal((j) => setPageEntries(j, id, pageId, entries))
   }
   /** 加一页空白可写页，交回新页编号。 */

@@ -67,8 +67,9 @@ const rows = computed(() => {
   if (p) return [...(p.level ? [{ label: '等级', value: String(p.level) }] : p.cr !== null && p.cr !== undefined ? [{ label: '挑战', value: String(p.cr) }] : []), ...(p.hp && p.hp.max !== null ? [{ label: '生命', value: `${p.hp.value ?? '—'} / ${p.hp.effectiveMax ?? p.hp.max}` }] : []), ...(full.value && p.ac !== null ? [{ label: '护甲', value: String(p.ac) }] : []), ...(full.value && p.race ? [{ label: '种族', value: p.race }] : []), ...(full.value && p.classes.length ? [{ label: '职业', value: p.classes.map((c) => `${c.name}${c.levels ? ` ${c.levels}` : ''}`).join(' / ') }] : [])]
   return full.value && feature.value ? paramRows(feature.value.feature.properties) : []
 })
-const entriesShown = computed((): unknown[] => { const l: readonly unknown[] = note.value?.entries ?? []; return ui.full.value ? [...l] : visibleEntries(l) as unknown[] })
-const lines = computed(() => (note.value ? entriesText(entriesShown.value).split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 2) : []))
+/** 完整的正文；限知下整张里由正文组件盖着，卡片上那两行只写看得见的字。 */
+const whole = computed((): unknown[] => { const t = target.value, p = note.value; return (t && 'note' in t && p ? ui.map.noteById.get(t.note)?.pages.find((x) => x.id === p.id)?.entries : null) ?? [] })
+const lines = computed(() => (note.value ? entriesText(ui.full.value ? whole.value : visibleEntries(whole.value) as unknown[]).split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 2) : []))
 
 // ───── 多大 ─────
 const root = ref<HTMLElement | null>(null), width = ref(999)
@@ -93,7 +94,7 @@ const full = computed(() => lookOfCard(props.data) === 'full' && depth === 0 && 
     <template v-else>
       <dl v-if="rows.length && !(full && got)" class="nw-card__rows"><div v-for="r in rows" :key="r.label"><dt>{{ r.label }}</dt><dd>{{ r.value }}</dd></div></dl>
       <template v-if="note && !full"><p v-for="(l, i) in lines" :key="i" class="nw-card__line">{{ l }}</p></template>
-      <NoteBody v-if="note && full" :entries="entriesShown" :look="look" :image="image" :spec="spec" @pill="(h) => emit('open', h.raw)" />
+      <NoteBody v-if="note && full" :entries="whole" :covered="!ui.full.value" :look="look" :image="image" :spec="spec" @pill="(h) => emit('open', h.raw)" />
       <EmbeddedEntity v-if="full && got && lib.campaignLib" class="nw-card__full lib-dbody" :prop="got.ref.prop" :item="got.item" :code-set="lib.campaignLib.codeSet" />
       <button v-if="tight && lookOfCard(data) === 'full'" class="nw-name" type="button" @click="emit('open', raw)">看整张</button>
     </template>

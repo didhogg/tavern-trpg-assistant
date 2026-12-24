@@ -46,7 +46,7 @@ defineExpose({ closeSearch, isSearching: () => searching.value })
       <div class="mn-top__tools">
         <MapSearchBox v-if="tier === 'wide'" ref="box" :tier="tier" />
         <button v-else class="mn-iconbtn" type="button" aria-label="搜索" title="搜索" data-testid="map-search-open" @click="openSearch"><Icon name="magnifying-glass" :size="16" /></button>
-        <button class="mn-ghost" type="button" :disabled="!map.local || !map.current" :title="`${sightLabel}（点一下切到${limited ? '全知' : '限知'}，Alt+V）`" :aria-label="`视野：${sightLabel}，点一下切到${limited ? '全知' : '限知'}`" data-testid="map-eye" :data-sight="limited ? 'limited' : 'full'" @click="toggleSight"><Icon :name="limited ? 'eye-slash' : 'eye'" :size="16" /><span v-if="tier !== 'narrow'">{{ sightLabel }}</span></button>
+        <button class="mn-ghost" type="button" :disabled="!map.local" :title="`${sightLabel}（点一下切到${limited ? '全知' : '限知'}，Alt+V）`" :aria-label="`视野：${sightLabel}，点一下切到${limited ? '全知' : '限知'}`" data-testid="map-eye" :data-sight="limited ? 'limited' : 'full'" @click="toggleSight"><Icon :name="limited ? 'eye-slash' : 'eye'" :size="16" /><span v-if="tier !== 'narrow'">{{ sightLabel }}</span></button>
         <PopoverRoot v-if="limited" v-model:open="infoOpen">
           <PopoverTrigger as-child><button class="mn-iconbtn" type="button" aria-label="限知说明" title="限知说明" data-testid="map-eye-info"><Icon name="info" :size="16" /></button></PopoverTrigger>
           <PopoverPortal :to="portalTarget" :disabled="!portalTarget">

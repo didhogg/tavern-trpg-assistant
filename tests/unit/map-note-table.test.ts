@@ -59,7 +59,7 @@ describe('随机表的号', () => {
     expect(out(run(s, put(s, 1, 1, '毒药'))).rows.map((r) => r[0])).toEqual(['1-2', '3-4', '5-6']); const cleared = run(s, T.clearCells(s, { pos: 0, col: 0 })); expect(out(cleared).rows.map((r) => r[0])).toEqual(['', '', '']); expect(out(run(cleared, T.addRows(cleared, 0, 4))).rows.map((r) => r[0])).toEqual(['1-2', '3-4', '5', '6'])
   })
   it('变成随机表：左边多一列号，原来的字都在；没有表头的补一行', () => {
-    const s = open(base), a = out(run(s, T.makeRoll(s, 0, 'd6'))); expect(a.colLabels).toEqual(['{@dice d6}', '床位', '藏着什么']); expect(a.rows[0]).toEqual(['1-2', '靠门', '治疗药水']); expect(T.widthOf(a.colStyles![0])).toBeCloseTo(2.5)
+    const s = open(base), a = out(run(s, T.makeRoll(s, 0, 'd6'))); expect(a.colLabels).toEqual(['{@dice d6}', '床位', '藏着什么']); expect(a.rows[0]).toEqual(['1-2', '靠门', '治疗药水']); expect(T.widthOf(a.colStyles![0])).toBeCloseTo(3)
     const b = open({ rows: [['药水'], ['信']] }); expect(out(run(b, T.makeRoll(b, 0, 'd4')))).toMatchObject({ colLabels: ['{@dice d4}', ''], rows: [['1-2', '药水'], ['3-4', '信']] })
   })
 })

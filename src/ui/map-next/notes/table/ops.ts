@@ -43,6 +43,9 @@ function putStyles(tr: Transaction, pos: number, styles: readonly (string | null
 export const setWidths = (s: EditorState, pos: number, widths: readonly number[] | null): Transaction => putStyles(s.tr, pos, stylesOf(tableAt(s.doc, pos)!).map((x, i) => styleWith(x, { width: widths ? widths[i]! : null })))
 export const setAlign = (s: EditorState, at: Spot, align: Align): Transaction => putStyles(s.tr, at.pos, stylesOf(tableAt(s.doc, at.pos)!).map((x, i) => (i === at.col ? styleWith(x, { align }) : x)))
 
+/** 这个位置上是什么；正文变短、位置已经不在了 = null。 */
+export const nodeOn = (doc: PMNode, pos: number): PMNode | null => (pos >= 0 && pos <= doc.content.size ? doc.nodeAt(pos) : null)
+
 // ───── 光标 ─────
 /** 光标停在这一格的字后面（不把整格选中，接着打字不会盖掉原来的）。 */
 export function caretIn(tr: Transaction, at: Spot): Transaction { const p = cellPos(tr.doc, at), c = tr.doc.nodeAt(p)!; return tr.setSelection(TextSelection.near(tr.doc.resolve(p + c.nodeSize - 2), -1)).scrollIntoView() }
@@ -159,7 +162,10 @@ const formulaOf = (t: PMNode): string | null => (hasHead(t) && sizeOf(t).cols > 
 const firstCells = (t: PMNode): string[] => { const out: string[] = []; t.forEach((r, _o, i) => { if (i || !hasHead(t)) out.push(r.firstChild!.textContent || (r.firstChild!.firstChild!.childCount ? '\uFFFC' : '')) }); return out }
 const restOf = (t: PMNode): string => { const l: unknown[] = []; t.forEach((r, _o, i) => { if (i) l.push(r.content.content.slice(1).map((c) => c.toJSON() as unknown)) }); return JSON.stringify(l) }
 const same = (a: readonly string[], b: readonly string[] | null): boolean => !!b && a.length === b.length && a.every((x, i) => x === b[i])
+/** 号那一列只写几个数字，收成 col-3，剩下的平分；自己拖过列宽的、超过四列的不动。 */
+const rollStyles = (t: PMNode): Array<string | null> | null => { const l = stylesOf(t); return l.length < 2 || l.length > 4 || l.some((x) => widthOf(x) !== null) ? null : l.map((x, i) => styleWith(x, { width: i ? 9 / (l.length - 1) : 3 })) }
 /**
+ * 第一次变成随机表，号那一列收窄。
  * 左上角是骰式、第一列空着，就按行数平均分号；号还是自动分的那一套时，加行删行、换次序、换骰子跟着重分。自己改过号以后不再动。
  * 交回要补的一步；不用补 = null。
  */
@@ -169,6 +175,8 @@ export function renumber(before: EditorState, after: EditorState): Transaction |
   now.forEach((x, i) => {
     const f = formulaOf(x.node), old = olds.length === now.length ? olds[i]!.node : null
     if (!f || old === x.node) return
+    const narrow = old && formulaOf(old) ? null : rollStyles(x.node)
+    if (narrow) putStyles(tr, x.pos, narrow) // 只改格子上的记号，后面算的位置不变
     const cells = firstCells(x.node), want = evenNumbers(f, cells.length)
     if (!want || same(cells, want)) return
     const oldF = old && formulaOf(old), oldCells = old ? firstCells(old) : [], moved = !old || oldF !== f || oldCells.length !== cells.length || restOf(old) !== restOf(x.node)
@@ -192,7 +200,7 @@ export function makeRoll(s: EditorState, pos: number, formula: string): Transact
     (st) => (hasHead(here(st)) ? null : addRows(st, pos, 0)),
     (st) => (hasHead(here(st)) ? null : setHead(st, pos, true)),
     (st) => { const t = here(st); return already || (sizeOf(t).cols > 1 && !t.firstChild!.firstChild!.firstChild!.childCount && firstCells(t).every((c) => !c)) ? null : addCols(st, pos, 0) },
-    (st) => { const l = stylesOf(here(st)); return already || l.some((x) => widthOf(x) !== null) ? null : setWidths(st, pos, fitWidths(l.map((_, i) => (i ? 9.5 / (l.length - 1) : 2.5)))) },
+    (st) => { const l = already ? null : rollStyles(here(st)); return l && putStyles(st.tr, pos, l) },
     (st) => { const p = cellPos(st.doc, { pos, row: 0, col: 0 }), c = st.doc.nodeAt(p)!; return st.tr.replaceWith(p + 2, p + c.nodeSize - 2, st.schema.nodes.pill!.create({ raw: `{@dice ${formula}}`, text: null })) },
   )
 }

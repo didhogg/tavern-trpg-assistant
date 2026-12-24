@@ -25,9 +25,12 @@ export const Pill = Node.create({
   renderHTML: ({ node, HTMLAttributes }) => ['span', mergeAttributes(HTMLAttributes, { 'data-note-pill': '' }), pillText(String(node.attrs.raw), node.attrs.text as string | null)],
   renderText: ({ node }) => pillText(String(node.attrs.raw), node.attrs.text as string | null),
 })
+/** 限知下点开露着的那一块是第几块（盖回去要用）；不进存档，也不带出去。 */
+const cover = { default: null, rendered: false }
 /** 几个字的秘密。 */
 export const Secret = Mark.create({
   name: 'secret', inclusive: true, priority: 2000,
+  addAttributes: () => ({ cover: { default: null, parseHTML: () => null, renderHTML: (a) => (a.cover === null ? {} : { 'data-cover': String(a.cover) }) } }),
   parseHTML: () => [{ tag: 'span[data-secret]' }],
   renderHTML: ({ HTMLAttributes }) => ['span', mergeAttributes(HTMLAttributes, { 'data-secret': '', class: 'nw-secret' }), 0],
 })
@@ -46,12 +49,12 @@ export const HiddenBlock = Node.create({
 })
 /** 整段秘密：正文里的，和框里的（框里放不下标题和框，所以分两种；存下来是同一种）。 */
 export const SecretBlock = Node.create({
-  name: 'secretBlock', group: 'block', content: 'plain+', defining: true,
+  name: 'secretBlock', group: 'block', content: 'plain+', defining: true, addAttributes: () => ({ cover }),
   parseHTML: () => [{ tag: 'div[data-secret-block]' }],
   renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-secret-block': '', class: 'nw-secretblock' }), 0],
 })
 export const SecretInner = Node.create({
-  name: 'secretInner', group: 'boxed', content: 'calm+', defining: true,
+  name: 'secretInner', group: 'boxed', content: 'calm+', defining: true, addAttributes: () => ({ cover }),
   parseHTML: () => [{ tag: 'div[data-secret-inner]' }],
   renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-secret-inner': '', class: 'nw-secretblock' }), 0],
 })
@@ -70,7 +73,7 @@ export const Callout = Node.create({
 /** 整块带着数据的：图片、卡片和整张、认不出的一段。里面不能打字，能选中、能拖、能删。 */
 const whole = (name: string, group: string, tag: string) => Node.create({
   name, group, atom: true, selectable: true, draggable: true,
-  addAttributes: () => ({ data: json('data') }),
+  addAttributes: () => ({ data: json('data'), cover }),
   parseHTML: () => [{ tag: `div[${tag}]`, getAttrs: (el) => (el.getAttribute('data-data') ? null : false) }],
   renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { [tag]: '' })],
 })

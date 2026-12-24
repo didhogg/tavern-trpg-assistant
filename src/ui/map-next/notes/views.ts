@@ -18,6 +18,8 @@ export interface BodyHooks extends TableHooks {
   watch: (repaint: () => void) => () => void
   image: (src: string) => Promise<string | null>
   imageClick: (hit: { pos: number; el: HTMLElement; src: string; title: string }) => void
+  /** 点了一块盖着的。 */
+  reveal: (n: number) => void
   /** 一张卡片画在 el 里（由外面的组件画）；交回换数据、收掉。 */
   card: (el: HTMLElement, data: Record<string, unknown>) => { update: (data: Record<string, unknown>) => void; remove: () => void }
   /** 只读时勾清单：交回能不能勾。 */
@@ -34,7 +36,7 @@ const pill = (h: BodyHooks): Maker => ({ node, editor, getPos }) => {
   const raw = (): string => String(cur.attrs.raw), own = (): string | null => cur.attrs.text as string | null
   const paint = (): void => {
     const l = h.look(raw(), own())
-    dom.dataset.raw = raw(); dom.dataset.role = l.role; dom.dataset.state = l.state ?? ''
+    dom.dataset.raw = l.role === 'plain' ? '' : raw(); dom.dataset.role = l.role; dom.dataset.state = l.state ?? ''
     icon.innerHTML = l.icon ? iconSvg(l.icon, 13) : ''; dom.title = l.title ?? ''
     // WebKit 里字变长了，摆在尾巴上的 × 不会自己跟过去：放回去一次让它重排
     if (text.textContent !== l.text) { text.textContent = l.text; dom.append(x) }
@@ -45,7 +47,7 @@ const pill = (h: BodyHooks): Maker => ({ node, editor, getPos }) => {
   dom.addEventListener('click', (e) => {
     e.preventDefault()
     if (x.contains(e.target as globalThis.Node)) { const at = getPos(); if (at !== undefined && editor.isEditable) editor.chain().focus().deleteRange({ from: at, to: at + cur.nodeSize }).run(); return }
-    hit(e)
+    if (dom.dataset.role !== 'plain' || editor.isEditable) hit(e)
   })
   dom.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !editor.isEditable) { e.preventDefault(); hit(e) } })
   const off = h.watch(paint)
@@ -80,10 +82,21 @@ const boxed = (kind: 'callout' | 'quote'): Maker => ({ node, editor, getPos }) =
     stopEvent: (e) => cap.box.contains(e.target as globalThis.Node), ignoreMutation: (m) => m.type !== 'selection' && cap.box.contains(m.target),
   }
 }
+/** 盖着的秘密：页面里没有那些字，只有差不多长短的一排空格子（几个字的），或者一条（整段、表格、图片、卡片）。 */
+const hole = (h: BodyHooks): Maker => ({ node }) => {
+  const block = node.type.name === 'hiddenBlock', dom = el(block ? 'div' : 'span', block ? 'nw-cover' : 'nw-hole')
+  dom.contentEditable = 'false'; dom.dataset.hidden = ''; dom.tabIndex = 0; dom.setAttribute('role', 'button'); dom.setAttribute('aria-label', '秘密，按回车显示'); dom.title = '秘密，点一下显示'
+  if (block) dom.append(el('i', 'nw-cover__ic', { innerHTML: iconSvg('lock', 14) }), el('span', '', { textContent: '秘密 · 点一下显示' }))
+  else for (let i = Math.min(400, Math.max(1, Number(node.attrs.len))); i > 0; i--) dom.append(document.createElement('i'))
+  const show = (e: Event): void => { e.preventDefault(); e.stopPropagation(); h.reveal(Number(node.attrs.n)) }
+  dom.addEventListener('click', show); dom.addEventListener('keydown', (e) => { const k = (e as KeyboardEvent).key; if (k === 'Enter' || k === ' ') show(e) })
+  return { dom, stopEvent: () => true, ignoreMutation: () => true }
+}
 const secret: Maker = ({ node }) => {
   const dom = el('div', 'nw-secretblock'), lock = el('i', 'nw-lock', { innerHTML: iconSvg('lock', 12), title: '秘密：限知下盖着' }), inner = el('div', 'nw-in')
   lock.contentEditable = 'false'; dom.append(lock, inner)
-  return { dom, contentDOM: inner, update: (n) => n.type === node.type, ignoreMutation: (m) => m.type !== 'selection' && lock.contains(m.target) }
+  if (node.attrs.cover !== null) dom.dataset.cover = String(node.attrs.cover)
+  return { dom, contentDOM: inner, update: (n) => n.type === node.type && n.attrs.cover === node.attrs.cover, ignoreMutation: (m) => m.type !== 'selection' && lock.contains(m.target) }
 }
 
 const image = (h: BodyHooks): Maker => ({ node, getPos }) => {
@@ -115,6 +128,7 @@ const card = (h: BodyHooks): Maker => ({ node }) => {
 /** 认不出的一段：灰框，只显示里面的字，能挪能删，存的时候原样带着。 */
 const raw: Maker = ({ node }) => {
   const dom = el('div', 'nw-raw'), d = node.attrs.data as Record<string, unknown> | null
+  if (node.attrs.cover !== null) dom.dataset.cover = String(node.attrs.cover)
   const say = d?.type === 'trpgHtml' ? String(d.html).replace(/<[^>]*>/g, ' ') : JSON.stringify(d, (k, v: unknown) => (['type', 'source', 'page', 'id'].includes(k) ? undefined : v)).replace(/[{}"[\],]|\w+:/g, ' ')
   dom.append(el('b', '', { textContent: '认不出的一段，原样留着' }), el('span', '', { textContent: say.replace(/\s+/g, ' ').trim().slice(0, 400) || '（里面没有字）' }))
   return { dom, ignoreMutation: () => true }
@@ -122,7 +136,7 @@ const raw: Maker = ({ node }) => {
 
 /** 编辑器用的全套节点：schema.ts 的规矩 + 这里的画法。 */
 export function noteViews(h: BodyHooks, more: Record<string, Maker> = {}): AnyExtension[] {
-  const views: Record<string, Maker> = { pill: pill(h), callout: boxed('callout'), quote: boxed('quote'), secretBlock: secret, secretInner: secret, image: image(h), card: card(h), table: tableView(h), raw, ...more }
+  const views: Record<string, Maker> = { pill: pill(h), callout: boxed('callout'), quote: boxed('quote'), hiddenText: hole(h), hiddenBlock: hole(h), secretBlock: secret, secretInner: secret, image: image(h), card: card(h), table: tableView(h), raw, ...more }
   return noteSchema().map((e) => {
     const x = e as AnyExtension & { extend: (c: object) => AnyExtension; configure: (o: object) => AnyExtension }
     if (views[e.name]) return x.extend({ addNodeView: () => views[e.name] })

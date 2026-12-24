@@ -18,7 +18,8 @@ const chip = (roll: (table: HTMLElement) => void) => (): HTMLElement => {
 }
 const warn = (gaps: string) => (): HTMLElement => { const s = document.createElement('span'); s.className = 'nw-roll__gap'; s.contentEditable = 'false'; s.textContent = `没写到 ${gaps}`; return s }
 
-export const NoteTableRoll = (h: { roll: (table: HTMLElement) => void }) => Extension.create({
+/** whole：盖着的换回来以后的那张表（能不能掷、漏了哪几号按它算，不按盖着的样子）。 */
+export const NoteTableRoll = (h: { roll: (table: HTMLElement) => void; whole: (t: PMNode) => PMNode }) => Extension.create({
   name: 'noteTableRoll',
   addProseMirrorPlugins: () => [new Plugin<ReadonlyMap<number, number>>({
     key: hitKey,
@@ -35,7 +36,7 @@ export const NoteTableRoll = (h: { roll: (table: HTMLElement) => void }) => Exte
       },
     },
     appendTransaction(trs, before, after) {
-      if (!trs.some((t) => t.docChanged) || trs.some((t) => t.getMeta('history$') || t.getMeta('noRenumber'))) return null
+      if (!trs.some((t) => t.docChanged) || trs.some((t) => t.getMeta('history$') || t.getMeta('cover'))) return null
       return renumber(before, after)
     },
     props: {
@@ -43,7 +44,7 @@ export const NoteTableRoll = (h: { roll: (table: HTMLElement) => void }) => Exte
         const out: Decoration[] = [], hits = hitKey.getState(state)!
         state.doc.descendants((n: PMNode, pos) => {
           if (n.type.name !== 'table') return n.isBlock && !n.isTextblock
-          const { roll } = tableInfo(n)
+          const { roll } = tableInfo(h.whole(n))
           if (!roll) return false
           const end = pos + 2 + n.firstChild!.firstChild!.nodeSize - 2
           out.push(Decoration.widget(end, chip(h.roll), { side: 1, key: 'roll', ignoreSelection: true }))

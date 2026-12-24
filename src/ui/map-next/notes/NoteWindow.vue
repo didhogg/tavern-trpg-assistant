@@ -54,7 +54,9 @@ const lost = computed(() => !!noteId.value && (!note.value || !page.value))
 const many = computed(() => pages.value.length > 1)
 const savedTitle = computed(() => (!noteId.value ? '' : many.value ? page.value?.name ?? '' : note.value?.name ?? ''))
 const EMPTY: unknown[] = ['']
-const entries = computed<unknown[]>(() => (noteId.value ? page.value?.entries ?? EMPTY : props.draft?.entries ?? EMPTY))
+/** 正文给完整的，限知下由正文组件盖着（没露出来的字不进页面）。 */
+const whole = computed(() => (page.value ? map.noteById.get(noteId.value)?.pages.find((p) => p.id === page.value!.id)?.entries ?? null : null))
+const entries = computed<unknown[]>(() => (noteId.value ? whole.value ?? EMPTY : props.draft?.entries ?? EMPTY))
 const blankPage = computed(() => !entriesText(entries.value).trim() && entries.value.every((e) => e === ''))
 
 // ───── 标题 ─────
@@ -102,7 +104,7 @@ const born = (l: unknown[]): Parameters<typeof map.createNote>[0] => ({ id: born
 function createNow(l: unknown[]): undefined { noteId.value = map.createNoteNow(born(l)!); made = true; pageId.value = ''; return undefined }
 /** 第一次真写了才有这一篇（并放到打开它的那个东西上）。 */
 async function create(l: unknown[]): Promise<void> {
-  if (creating) { await creating; if (noteId.value && l !== entries.value) map.setNotePage(noteId.value, page.value!.id, l); return }
+  if (creating) { await creating; if (noteId.value && l !== entries.value) map.setNotePage(noteId.value, page.value!.id, l, true); return }
   creating = (async () => { const id = await map.createNote(born(l)); made = true; noteId.value = id; pageId.value = '' })()
   try { await creating } finally { creating = null }
 }
@@ -112,7 +114,7 @@ const write = computed(() => {
   const id = noteId.value, pid = page.value?.id ?? ''
   if (!id) return (l: unknown[], now?: boolean): Promise<void> | undefined => (l.every((x) => x === '') && !typed.value.trim() ? undefined : now ? createNow(l) : create(l))
   return (l: unknown[]): undefined => {
-    map.setNotePage(id, pid, l)
+    map.setNotePage(id, pid, l, true)
     if (!named.value && !many.value && !titleOn.value) rename(autoName(l) || '没有名字的笔记')
     return undefined
   }
@@ -138,7 +140,7 @@ noteLeave.set(props.winKey, leave)
 onBeforeUnmount(() => noteLeave.delete(props.winKey))
 
 // ───── 查看、编辑 ─────
-const whyNot = computed(() => (map.readOnly ? '这个窗口只能看' : noteId.value && !ui.full.value && page.value && !page.value.exact ? '这一篇里有盖着的秘密，现在要切到全知才能改' : ''))
+const whyNot = computed(() => (map.readOnly ? '这个窗口只能看' : ''))
 const editing = ref(!whyNot.value && (props.edit || !props.openId || blankPage.value))
 const scroll = ref<HTMLElement | null>(null)
 /** 切过去、切回来，看着的那一行停在原来的高度。 */
@@ -156,7 +158,11 @@ async function setMode(on: boolean, at?: { x: number; y: number }): Promise<void
 }
 /** 双击正文里任何一个字就进编辑，光标落在那里；手机上只认按钮。 */
 let touch = false
-const pressed = (e: PointerEvent): void => { touch = e.pointerType === 'touch' }
+function pressed(e: PointerEvent): void {
+  touch = e.pointerType === 'touch'
+  // 查看时点正文：编辑器会把别处的焦点拿掉又不接着，焦点先收到窗口上，Ctrl+F、Esc 才管用
+  if (!editing.value && (e.target as HTMLElement).closest('.nw-pm')) root.value?.focus({ preventScroll: true })
+}
 function dbl(e: MouseEvent): void { if (!editing.value && !touch && !(e.target as HTMLElement).closest('.nw-pill, input, button, [data-hidden]')) void setMode(true, { x: e.clientX, y: e.clientY }) }
 const root = ref<HTMLElement | null>(null)
 function key(e: KeyboardEvent): void {
@@ -296,9 +302,11 @@ async function recognize(): Promise<void> {
 }
 const secretNote = computed(() => !!note.value?.secret)
 const full = computed(() => ui.full.value)
+const covers = computed(() => body.value?.covers ?? { all: 0, shown: 0 })
 const menu = computed<MenuItem[]>(() => {
   const off = map.readOnly ? { disabled: true, reason: '这个窗口只能看' } : {}, need = full.value ? off : { disabled: true, reason: '先切到全知' }
   return [
+    ...(!full.value && covers.value.all ? [{ key: 'cover', label: covers.value.shown < covers.value.all ? '显示这篇的全部秘密' : '全部盖上' }] : []),
     { key: 'find', label: '在这篇里找' }, { key: 'pills', label: '认出正文里的骰式和检定', ...(whyNot.value ? { disabled: true, reason: whyNot.value } : {}) },
     { key: 'copy', label: '复制一份', sep: true, ...off }, { key: 'secret', label: secretNote.value ? '不再是秘密' : '设为秘密', ...off },
     { key: 'export', label: '导出…', ...(full.value ? {} : { disabled: true, reason: '先切到全知' }) },
@@ -308,6 +316,7 @@ const menu = computed<MenuItem[]>(() => {
 async function onMenu(k: string): Promise<void> {
   const n = note.value
   if (k === 'find') { finding.value = true; return }
+  if (k === 'cover') { if (covers.value.shown < covers.value.all) body.value?.showAll(); else body.value?.hideAll(); return }
   if (!n || !(await settle())) return
   if (k === 'pills') { await recognize(); return }
   try {
@@ -360,7 +369,7 @@ async function onMenu(k: string): Promise<void> {
       <p v-if="editing && elsewhere" class="nw-also" data-testid="note-also">这篇还出现在另外 {{ elsewhere }} 处，改了都会变。<button class="nw-name" type="button" @click="onlyHere">只改{{ hereName }}这一处</button></p>
       <FindBar v-if="finding && body" :editor="body.editor" @close="stopFind" />
       <div ref="scroll" class="nw-scroll" @dragover="(e) => { if (!editing && e.dataTransfer?.types.includes('Files')) e.preventDefault() }" @drop="(e) => { if (!editing && body?.dropAt(e)) e.preventDefault() }">
-        <NoteBody v-if="noteId ? page?.entries : true" ref="body" :key="gen" :entries="entries" :editable="editing" :write="write" :ask-key="(e) => tools?.key(e) ?? false" checkable :look="look" :image="image" :spec="spec" :html="fromWeb" @state="onState" @pill="onPill" @form="(p) => tools?.openPill(p)" @fail="(w) => toast.push('error', w)" @card="(raw) => go(raw, null, undefined, 0)" @image="onImage" @files="dropFiles" @dblclick="dbl">
+        <NoteBody v-if="noteId ? whole : true" ref="body" :key="gen" :entries="entries" :editable="editing" :covered="!full" :write="write" :ask-key="(e) => tools?.key(e) ?? false" checkable :look="look" :image="image" :spec="spec" :html="fromWeb" @state="onState" @pill="onPill" @form="(p) => tools?.openPill(p)" @fail="(w) => toast.push('error', w)" @card="(raw) => go(raw, null, undefined, 0)" @image="onImage" @files="dropFiles" @dblclick="dbl">
           <EditTools v-if="editing && body?.root" ref="tools" :editor="body.editor" :snap="body.snap" :root="body.root" :ask="body.ask" :hooks="inserts" :touch="phone" :front="modal.top?.key === winKey" :spec="spec" :about="about" :new-note="newNote" @go="go" @card="(raw) => go(raw, null, undefined, 0)" @fail="(w) => toast.push('error', w)" />
           <p v-if="starts.length" class="nw-starts" data-testid="note-starts">从架子开始：<button v-for="i in starts" :key="i.id" class="nw-name" type="button" :title="i.hint" @click="tools?.run(i)">{{ i.label }}</button></p>
         </NoteBody>

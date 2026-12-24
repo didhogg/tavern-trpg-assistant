@@ -12,7 +12,7 @@ const has = (o: Row, keys: readonly string[]): boolean => Object.keys(o).every((
 const rest = (o: Row, keys: readonly string[]): Row | null => { const r = Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k))); return Object.keys(r).length ? r : null }
 
 export type MarkName = 'secret' | 'bold' | 'italic' | 'underline' | 'strike'
-export interface DocNode { type: string; attrs?: Row; content?: DocNode[]; text?: string; marks?: Array<{ type: string }> }
+export interface DocNode { type: string; attrs?: Row; content?: DocNode[]; text?: string; marks?: Array<{ type: string; attrs?: Row }> }
 export interface NoteDoc { type: 'doc'; content: DocNode[] }
 
 /** 从外到里的次序：秘密包在最外面。 */

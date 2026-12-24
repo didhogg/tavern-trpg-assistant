@@ -3,6 +3,7 @@
 //   画在正文左边、右边和表格上下留的空里，出来时正文不动。拖动的算法在 drag.ts（搬自 Milkdown），改表在 ops.ts。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Editor } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
 import type { Transaction } from '@tiptap/pm/state'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import Icon from '../../../kit/Icon.vue'
@@ -10,7 +11,7 @@ import Pop from '../Pop.vue'
 import { entriesText } from '../../../../core/map/journal'
 import { docToEntries } from '../../../../core/map/note-doc'
 import { dragOver, renderPreview, type Axis, type Box } from './drag'
-import { addCols, addRows, alignOf, caretIn, clearCells, copyCol, copyRow, dropCol, dropRow, emptyTail, fitWidths, hasHead, moveCol, moveRow, resize, secretCells, setAlign, setWidths, sizeOf, sortRows, stylesOf, widthOf, type Align, type Spot } from './ops'
+import { addCols, addRows, alignOf, caretIn, clearCells, copyCol, copyRow, dropCol, dropRow, emptyTail, fitWidths, hasHead, moveCol, moveRow, nodeOn, resize, secretCells, setAlign, setWidths, sizeOf, sortRows, stylesOf, widthOf, type Align, type Spot } from './ops'
 import { posOfTable } from './view'
 
 const props = defineProps<{ editor: Editor; root: HTMLElement }>()
@@ -18,7 +19,7 @@ interface Hover { el: HTMLElement; table: HTMLTableElement; pos: number; row: nu
 const hover = shallowRef<Hover | null>(null)
 const menu = shallowRef<{ kind: 'col' | 'row' | 'both'; at: () => DOMRect | null } | null>(null)
 const busy = ref(false)
-const nodeAt = (pos: number): PMNode | null => { const n = props.editor.state.doc.nodeAt(pos); return n?.type.name === 'table' ? n : null }
+const nodeAt = (pos: number): PMNode | null => { const n = nodeOn(props.editor.state.doc, pos); return n?.type.name === 'table' ? n : null }
 
 // ───── 鼠标在哪张表的哪一格 ─────
 const PAD = { left: 24, top: 22, right: 20, bottom: 20 }
@@ -47,10 +48,10 @@ const leave = (): void => { if (!busy.value && !menu.value) hover.value = null }
 const spots = shallowRef<{ col: Box; row: Box; addCol: Box; addRow: Box; edge: Box | null } | null>(null)
 function layout(): void {
   const h = hover.value
-  if (!h || !h.table.isConnected) { spots.value = null; return }
+  if (!h || !h.table.isConnected || !h.table.rows[h.row] || !h.table.rows[0]!.cells[h.col]) { hover.value = null; spots.value = null; return } // 停着的那行、那列被撤销掉了
   const o = props.root.getBoundingClientRect(), t = h.table.getBoundingClientRect(), s = h.table.parentElement!.getBoundingClientRect(), left = Math.max(t.left, s.left), right = Math.min(t.right, s.right)
   const c = h.table.rows[0]!.cells[h.col]!.getBoundingClientRect(), r = h.table.rows[h.row]!.getBoundingClientRect(), mid = Math.min(Math.max((c.left + c.right) / 2, left + 14), right - 14)
-  const e = h.edge === null ? null : h.table.rows[0]!.cells[h.edge]!.getBoundingClientRect().right
+  const e = h.edge === null ? null : h.table.rows[0]!.cells[h.edge]?.getBoundingClientRect().right ?? null
   spots.value = {
     col: { left: mid - 14 - o.left, top: t.top - 19 - o.top, width: 28, height: 18 }, row: { left: left - 21 - o.left, top: r.top + r.height / 2 - 14 - o.top, width: 18, height: 28 },
     addCol: { left: right + 3 - o.left, top: t.top - o.top, width: 14, height: t.height }, addRow: { left: left - o.left, top: t.bottom + 3 - o.top, width: right - left, height: 14 },
@@ -58,7 +59,8 @@ function layout(): void {
   }
 }
 const css = (b: Box): Record<string, string> => ({ left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` })
-const go = (tr: Transaction | null): void => { if (tr) props.editor.view.dispatch(tr) }
+/** 每一下单独算一步撤销，挨得再近也不并在一起。 */
+const go = (tr: Transaction | null): void => { if (tr) props.editor.view.dispatch(tr.docChanged ? closeHistory(tr) : tr) }
 const after = (): void => { void nextTick(() => { props.editor.view.focus(); requestAnimationFrame(() => { if (last) { hover.value = find(last.clientX, last.clientY); layout() } }) }) }
 
 /** 按住一样东西拖到松手；拖的时候按 Esc 不算。 */
