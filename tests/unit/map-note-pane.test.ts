@@ -1,6 +1,6 @@
 // 【笔记】那一页里有哪几篇（稿 §5.1.5）：整本摊开、没了的还列着能拿掉、看不见的一字不提；搜索、换先后。
 import { describe, expect, it } from 'vitest'
-import { isBlankPage, paneHits, paneMove, paneNotes } from '../../src/core/map/note-pane'
+import { isBlankPage, paneHits, paneMove, paneNotes, pinsAt } from '../../src/core/map/note-pane'
 
 const page = (id: string, name: string, ...entries: unknown[]) => ({ id, name, entries })
 const all = new Map([
@@ -29,4 +29,8 @@ describe('搜、换先后', () => {
     expect(paneMove(l, k(3), 0)).toEqual([{ note: 'B', page: 'b3' }, { note: 'A', page: null }, { note: 'B', page: 'b1' }, { note: 'B', page: 'b2' }]); expect(paneMove(l, k(0), 99)!.at(-1)).toEqual({ note: 'A', page: null }); expect(paneMove(l, k(1), 1)).toBeNull(); expect(paneMove(l, '没有', 0)).toBeNull()
   })
   it('空着的一篇', () => { expect([isBlankPage([]), isBlankPage(['', ' ']), isBlankPage(['字']), isBlankPage([{ type: 'hr' }])]).toEqual([true, true, false, false]) })
+})
+it('底图图形插过的图钉：只列还插在它中心的，坐标取整后相等；拖走的、笔记没了的不列', () => {
+  const p = (id: string, x: number, y: number, gone = false) => ({ id, x, y, gone })
+  expect(pinsAt([p('在', 100, 50), p('差一点', 100.4, 49.6), p('拖走了', 101, 50), p('没了', 100, 50, true)], { x: 100.2, y: 50.1 }).map((x) => x.id)).toEqual(['在', '差一点'])
 })

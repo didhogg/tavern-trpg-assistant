@@ -31,6 +31,8 @@ export function pinnedNote(p: { note: string | null; page: string | null }, all:
   const l = paneNotes([{ note: p.note, page: p.page }], all, seen), n = seen.get(p.note)
   return { own: l[0] ?? none, whole: p.page === null && n && n.pages.length > 1 ? n.pages.length : 0 }
 }
+/** 底图里的图形没有自己的编号：从它这里插的图钉，就是还插在它中心的那几个（坐标取整后相等）；拖走了不算。 */
+export const pinsAt = <P extends { x: number; y: number; gone: boolean }>(pins: readonly P[], at: { x: number; y: number }): P[] => pins.filter((p) => !p.gone && Math.round(p.x) === Math.round(at.x) && Math.round(p.y) === Math.round(at.y))
 /** 搜标题和正文，不分大小写；空 = 全部。 */
 export function paneHits(l: readonly PaneNote[], q: string): PaneNote[] {
   const k = q.trim().toLowerCase()

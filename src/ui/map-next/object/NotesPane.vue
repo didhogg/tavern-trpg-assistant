@@ -2,7 +2,7 @@
 // 【笔记】（稿 §5.1.5）：放在这个东西上的，一篇一块，全文直接显示。地图右栏、人物页、物品卡、资料卡、地图设置同一个。
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { hitRanges } from '../../../core/map/journal'
-import { paneHits, paneMove, paneNotes, pinnedNote, type PaneNote } from '../../../core/map/note-pane'
+import { paneHits, paneMove, paneNotes, pinnedNote, pinsAt, type PaneNote } from '../../../core/map/note-pane'
 import { refKey, type HolderRef } from '../../../core/map/refs'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
@@ -30,6 +30,9 @@ const held = computed(() => (props.holder ? paneNotes(map.heldRowsOf(props.holde
 /** 图钉插着的那一篇排在最上面；以前的版本能在图钉上再挂别的，照样列在下面。 */
 const own = computed(() => (props.pin ? pinnedNote(props.pin, map.noteById, map.visibleById) : null)), isOwn = (n: PaneNote): boolean => n === own.value?.own
 const all = computed(() => (own.value ? [own.value.own, ...held.value.filter((n) => n.key !== own.value!.own.key)] : held.value)), many = computed(() => all.value.length > 1)
+
+/** 底图里的图形：从它这里插过的图钉。限知下看不到的，pinsOf 本来就不给。 */
+const stuck = computed(() => (!props.holder && props.spot ? pinsAt(map.pinsOf(props.spot.scene), props.spot) : []))
 
 // ───── 记在本机的：收着哪几篇、怎么排 ─────
 const read = <T>(k: string, or: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') as T ?? or } catch { return or } }
@@ -139,9 +142,10 @@ defineExpose({ find })
       :hits="q ? (total ? `${at + 1}/${total}` : '没找到') : ''" :closable="finding" @sort="setOrder" @all="toggleAll" @enter="step" @close="stop"
     />
     <div v-if="!all.length" class="np-empty" data-testid="notes-empty">
-      <p>还没有笔记。</p>
+      <template v-if="stuck.length"><button v-for="p in stuck" :key="p.id" class="np-book" type="button" data-testid="np-stuck" @click="map.select('pin', p.id, 'pane')"><Icon name="push-pin-fill" :size="14" /><span>{{ p.name }}</span><Icon name="caret-right" :size="14" /></button></template>
+      <p v-else>还没有笔记。</p>
       <template v-if="writable">
-        <p class="np-soft">{{ holder ? '写下跑到这里时要看的东西，下次点它就直接看到。' : '会在这里插一个图钉。' }}</p>
+        <p class="np-soft">{{ holder ? '写下跑到这里时要看的东西，下次点它就直接看到。' : stuck.length ? '再写一篇，会再插一个图钉。' : '会在这里插一个图钉。' }}</p>
         <div class="np-btns"><button v-for="a in ADD_NOTE" :key="a.key" class="trpg-btn trpg-btn--small" type="button" :data-testid="`notes-empty-${a.key}`" @click="add(a.key)">{{ a.label }}</button></div>
       </template>
     </div>

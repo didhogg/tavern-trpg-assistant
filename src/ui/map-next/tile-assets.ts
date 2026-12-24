@@ -70,7 +70,7 @@ export function useTileAssets() {
     const [a, b] = await Promise.all([natOf(o.oldSrc), natOf(o.newSrc)])
     const raw = t as Record<string, unknown> | null
     const from = a ?? (raw ? { w: Number(raw.width), h: Number(raw.height) } : null)
-    modal.open({ key: 'tile-replace', title: o.kind === 'all' ? '换掉这张图的全部' : o.kind === 'recover' ? '找回原贴图' : '换贴图', component: markRaw(TileReplacePage), variant: 'dialog', width: 520, props: {
+    modal.open({ key: 'tile-replace', title: o.kind === 'all' ? '换掉这张图的全部' : o.kind === 'recover' ? '找回原贴图' : '换贴图', component: markRaw(TileReplacePage), variant: 'dialog', width: 520, fit: true, props: {
       kind: o.kind, count: o.ids.length, oldSrc: o.oldSrc, oldName: labelOfTile(o.oldSrc), newSrc: o.newSrc, newName: o.newName, ...(o.byLevel?.length ? { byLevel: o.byLevel } : {}),
       ...(o.nameOnly ? { nameOnly: true } : {}), stretch: !!from && !!b && aspectChanged(from, b), ...(from && b ? { ratio: { from, to: b } } : {}),
       onConfirm: async () => { const mark = map.undoMark(); await applyRetexture(o.ids, o.newSrc); map.undoToast(o.kind === 'one' ? '已换贴图' : `已换 ${o.ids.length} 件的贴图`, mark) },

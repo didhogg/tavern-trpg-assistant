@@ -108,9 +108,7 @@ const tab = ref<'body' | 'background' | 'images' | 'notes' | 'related' | 'versio
 /** 这一条在本战役里的笔记和关联都挂在它身上。 */
 const holder = computed(() => ({ kind: 'entry' as const, set: props.entryRef.set, prop: props.entryRef.prop, hash: props.entryRef.hash }))
 /** 点开过【关联】才算（要认全部笔记里的标签），点开以后页签上才有数。 */
-const relatedOn = ref(false)
-watch(tab, (t) => { if (t === 'related') relatedOn.value = true })
-const held = useHeld(() => holder.value, () => (detail.value ? itemName(detail.value.item) : ''), () => relatedOn.value && campaign.hasCampaign)
+const held = useHeld(() => holder.value, () => (detail.value ? itemName(detail.value.item) : ''), () => campaign.hasCampaign)
 /** 没开战役：没有【笔记】，【关联】只剩原书里的。 */
 const tabs = computed(() => { const [notes, related] = held.tabs.value; return [{ id: 'body' as const, label: '正文' }, { id: 'background' as const, label: '背景' }, { id: 'images' as const, label: '图片' }, ...(campaign.hasCampaign ? [notes!, related!] : [{ id: 'related' as const, label: '关联' }]), { id: 'versions' as const, label: '版本' }] })
 watch(() => campaign.hasCampaign, (on) => { if (!on && tab.value === 'notes') tab.value = 'body' })

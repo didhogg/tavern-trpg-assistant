@@ -80,7 +80,8 @@ const zoomBtns = computed(() => [
       </template>
     </div>
     <MapCanvas v-if="canvasOn && map.current && map.level" :key="map.current._id" ref="canvas" :scene="map.current" :level="map.level" @zoom="zoom = $event" @phase="phase = $event" />
-    <MapToolPill :collapsed="toolCollapsed" :narrow="tier === 'narrow'" @toggle="$emit('toggleTools')" />
+    <!-- 正在图上挑：顶上是挑选条，工具都用不了，整个收起；挑完、取消照原来开着或收着 -->
+    <MapToolPill v-if="!pick.onMap" :collapsed="toolCollapsed" :narrow="tier === 'narrow'" @toggle="$emit('toggleTools')" />
     <MapNotices v-if="canvasOn" />
     <AlignGuideBar />
     <PickMapBar v-if="pick.onMap" />

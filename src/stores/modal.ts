@@ -19,6 +19,8 @@ export interface ModalPage {
   width?: number
   /** 居中弹窗的高度上限（px），不写用默认 800；内容少的弹窗写小一点，别留大片空白。 */
   height?: number
+  /** 小窗：内容多高就多高（不超过主窗口），不留空。 */
+  fit?: boolean
   /** 页面自带完整外壳（例如人物卡）时不显示宿主标题栏。 */
   bare?: boolean
   /** 用户用 ✕、遮罩或 Esc 关闭栈底页之前调用；返回 false 表示拦截（页面自行显示确认页）。 */

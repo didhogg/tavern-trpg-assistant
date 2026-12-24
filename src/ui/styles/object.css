@@ -123,4 +123,4 @@
 .mn-sheet__body .mn-right > .ob { flex: none; height: 100cqh; min-height: 0; }
 /* 右上角是收起的 ⌄：名字、队伍那一行给它让开 */
 .mn-sheet { --fold: 28px; } .mn-sheet__body .ob-head { padding-top: 4px; } .mn-sheet__body .ob-text > :first-child { margin-right: var(--fold); } .mn-sheet__body .mn-party__line, .mn-sheet__body .mn-party .mn-right__head { padding-right: var(--fold); }
-@media (pointer: coarse) { .ob-back.mn-iconbtn { width: 32px; height: 44px; min-height: 44px; } .ob-head { grid-template-columns: 32px auto minmax(0, 1fr); } .ob-acts .trpg-btn, .ob-name.is-edit, .dp-edit .trpg-btn { min-height: 44px; } .ob-name.is-edit { display: flex; align-items: center; } }
+@media (pointer: coarse) { .ob-back.mn-iconbtn { width: 32px; height: 44px; min-height: 44px; } .ob-head { grid-template-columns: 32px auto minmax(0, 1fr); } .ob-acts .trpg-btn, .ob-name.is-edit, .dp-edit .trpg-btn { min-height: 44px; } .ob-text > .ob-name { min-height: 44px; display: flex; align-items: center; } .ob-head > .ob-icon { margin-top: 10px; } }

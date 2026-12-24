@@ -615,7 +615,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-set__head > .tabr { flex: 1 1 0; margin: 0; border-bottom: 0; }
 .mn-set__head > .trpg-btn { margin-bottom: var(--sp-1); flex: none; }
 .mn-set__body { min-height: 0; overflow-y: auto; }
-.mn-set__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }
+.mn-set__foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }
 .mn-set__note { color: var(--text3); font-size: var(--fs-xs); }
 .mn-setb { gap: var(--sp-3); }
 .mn-setb__pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
