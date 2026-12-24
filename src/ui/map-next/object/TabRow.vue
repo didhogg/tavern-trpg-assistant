@@ -24,10 +24,10 @@ watch(() => [model.value, props.tabs.length], () => void nextTick(show), { immed
 </script>
 
 <template>
-  <div class="tr" data-testid="tab-row">
-    <div ref="strip" class="tr-tabs" role="tablist" :aria-label="label" @keydown="onKey">
-      <button v-for="t in tabs" :key="t.id" class="tr-tab" type="button" role="tab" :aria-selected="model === t.id" :tabindex="model === t.id ? 0 : -1" :data-testid="`tab-${t.id}`" @click="model = t.id">{{ t.label }}<em v-if="t.count">{{ t.count }}</em></button>
+  <div class="tabr" data-testid="tab-row">
+    <div ref="strip" class="tabr-tabs" role="tablist" :aria-label="label" @keydown="onKey">
+      <button v-for="t in tabs" :key="t.id" class="tabr-tab" type="button" role="tab" :aria-selected="model === t.id" :tabindex="model === t.id ? 0 : -1" :data-testid="`tab-${t.id}`" @click="model = t.id">{{ t.label }}<em v-if="t.count">{{ t.count }}</em></button>
     </div>
-    <span class="tr-end"><slot name="end" /></span>
+    <span class="tabr-end"><slot name="end" /></span>
   </div>
 </template>

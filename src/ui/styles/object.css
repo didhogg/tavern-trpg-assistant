@@ -37,23 +37,23 @@
 .ob-add { flex: none; margin-top: 4px; padding-top: 4px; border-top: var(--border) solid var(--line); }
 .ob-none { margin: 0; padding: 6px; color: var(--text2); }
 
-.tr { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 34px; margin-top: 4px; border-bottom: 1px solid var(--line); }
-.tr-tabs { flex: 1 1 auto; min-width: 0; display: flex; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
-.tr-tabs::-webkit-scrollbar { display: none; }
-.tr-tab { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 8px; border: 0; box-shadow: inset 0 -2px 0 transparent; background: transparent; color: var(--text2); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
-.tr-tab:hover { color: var(--text); }
+.tabr { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 34px; margin-top: 4px; border-bottom: 1px solid var(--line); }
+.tabr-tabs { flex: 1 1 auto; min-width: 0; display: flex; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+.tabr-tabs::-webkit-scrollbar { display: none; }
+.tabr-tab { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 8px; border: 0; box-shadow: inset 0 -2px 0 transparent; background: transparent; color: var(--text2); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+.tabr-tab:hover { color: var(--text); }
 /* 窄的时候左右各收几像素：两个页签都是两位数，＋ 也放得下 */
-.tr { container-type: inline-size; }
-@container (max-width: 240px) { .tr-tab { padding: 0 4px; gap: 3px; } }
-.tr-tab em { font-style: normal; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--text2); }
-.tr-tab[aria-selected='true'] { box-shadow: inset 0 -2px 0 var(--primary); color: var(--primary-text); font-weight: var(--fw-semibold); }
-.tr-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--r-xs); }
-.tr-end { flex: none; display: inline-flex; align-items: center; }
-.tr-end .trpg-icon-btn { width: 28px; height: 28px; min-width: 28px; min-height: 28px; }
+.tabr { container-type: inline-size; }
+@container (max-width: 240px) { .tabr-tab { padding: 0 4px; gap: 3px; } }
+.tabr-tab em { font-style: normal; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--text2); }
+.tabr-tab[aria-selected='true'] { box-shadow: inset 0 -2px 0 var(--primary); color: var(--primary-text); font-weight: var(--fw-semibold); }
+.tabr-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--r-xs); }
+.tabr-end { flex: none; display: inline-flex; align-items: center; }
+.tabr-end .trpg-icon-btn { width: 28px; height: 28px; min-width: 28px; min-height: 28px; }
 .sr { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 28px; padding: 0 4px; border-bottom: 1px solid var(--line); background: var(--bg-sunk); color: var(--text2); font-size: var(--fs-xs); }
 @media (pointer: coarse) {
-  .tr-tab { min-height: 44px; padding: 0 12px; }
-  .tr-end .trpg-icon-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  .tabr-tab { min-height: 44px; padding: 0 12px; }
+  .tabr-end .trpg-icon-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
   .ob-in { font-size: 16px; }
   .ob-opt { min-height: 44px; }
 }
