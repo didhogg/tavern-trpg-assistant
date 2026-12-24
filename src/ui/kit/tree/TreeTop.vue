@@ -35,6 +35,7 @@ defineExpose({ clear })
         </DropdownMenuContent>
       </DropdownMenuPortal>
     </DropdownMenuRoot>
+    <slot />
     <button class="mn-iconbtn" type="button" :aria-label="allOpen ? '全部收起' : '全部展开'" :title="allOpen ? '全部收起' : '全部展开'" :data-testid="`${testid}-all`" @click="emit('all')"><Icon name="arrows-down-up" :size="16" /></button>
   </div>
 </template>

@@ -42,7 +42,8 @@ export interface FeatureLayer {
 }
 
 /** onPoints：停手后重新聚合了一次（标签要跟着重排）。 */
-export function featureLayer(stage: Stage, icons: IconImages, onPoints: () => void): FeatureLayer {
+/** pickable：勾了只看的画着，但指着它没反应。 */
+export function featureLayer(stage: Stage, icons: IconImages, onPoints: () => void, pickable: (key: string) => boolean = () => true): FeatureLayer {
   const shapes = new VectorSource(), dots = new VectorSource()
   const cache = new Map<string, Style | Style[]>()
   const memo = <T extends Style | Style[]>(key: string, make: () => T): T => { let s = cache.get(key) as T | undefined; if (!s) { s = make(); cache.set(key, s) } return s }
@@ -79,7 +80,7 @@ export function featureLayer(stage: Stage, icons: IconImages, onPoints: () => vo
   /** 指着哪条线、哪个面：和点下去会选中的是同一个（先用 OpenLayers 的空间索引挑出附近的，再按点选的次序排）。 */
   function shapeAt(p: Pt): Feature | undefined {
     const k = 2 ** stage.zoom(), r = 8 / k, [x, y] = toMap(p) as [number, number], by = new Map<string, Feature>(), near: DrawItems = { regions: [], streets: [], markers: [] }
-    for (const f of shapes.getFeaturesInExtent([x - r, y - r, x + r, y + r])) { const i = f.get('item') as { region?: DrawItems['regions'][number]; street?: DrawItems['streets'][number] }; if (i.region) near.regions.push(i.region); else if (i.street) near.streets.push(i.street); by.set((i.region ?? i.street)!.key, f) }
+    for (const f of shapes.getFeaturesInExtent([x - r, y - r, x + r, y + r])) { const i = f.get('item') as { region?: DrawItems['regions'][number]; street?: DrawItems['streets'][number] }; if (!pickable((i.region ?? i.street)?.key ?? '')) continue; if (i.region) near.regions.push(i.region); else if (i.street) near.streets.push(i.street); by.set((i.region ?? i.street)!.key, f) }
     const key = hitFeature(near, p, k)
     return key ? by.get(key) : undefined
   }
@@ -137,7 +138,7 @@ export function featureLayer(stage: Stage, icons: IconImages, onPoints: () => vo
     points: () => single,
     bubbles: () => groups,
     at(px) {
-      const dot = stage.map.forEachFeatureAtPixel([px.x, px.y], (f) => f as Feature, { hitTolerance: 6, layerFilter: (l) => l === dotLayer })
+      const dot = stage.map.forEachFeatureAtPixel([px.x, px.y], (f) => { const m = (f as Feature).get('marker') as Marker | undefined; return !m || pickable(m.key) ? f as Feature : undefined }, { hitTolerance: 6, layerFilter: (l) => l === dotLayer })
       const got = dot ?? shapeAt(stage.fromScreen(px))
       if (!got) return null
       const c = got.get('cluster') as { count: number; key: number; rep: string } | undefined

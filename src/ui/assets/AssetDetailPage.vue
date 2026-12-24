@@ -119,7 +119,7 @@ const addable = computed(() => (builtin.value ? [] : activeUses().filter((u) => 
 const addUse = (id: string): Promise<void> => editUses([...(card.value?.uses ?? []), { use: id, category: null, settings: defaultSettings(id as UseId) }], '已加用途')
 const removeUse = (use: string): Promise<void> => editUses((card.value?.uses ?? []).filter((u) => u.use !== use), '已去掉用途')
 function openCreate(use: string): void {
-  modal.push({ key: `asset-cat-new:${use}`, title: '新建分类', component: markRaw(CategoryFormPage), variant: 'dialog', width: 460, height: 420, props: { mode: 'new', uses: [use], use, onDone: async (r: { id: string }) => { await load(); await setCategory(use, r.id) } } })
+  modal.push({ key: `asset-cat-new:${use}`, title: '新建分类', component: markRaw(CategoryFormPage), variant: 'dialog', width: 460, height: 420, props: { uses: [use], use, onDone: async (r: { id: string }) => { await load(); await setCategory(use, r.id) } } })
 }
 function adjust(u: AssetUse): void {
   const d = useDef(u.use)!

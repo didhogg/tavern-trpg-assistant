@@ -86,6 +86,8 @@ export interface MapUiState {
   detailTab: Record<string, string>
   /** 要素标签（UNIT 3）：每张图藏起来的图层 / 分类（键 = 图层编号，或「图层编号|分类」）。 */
   hidden: Record<string, string[]>
+  /** 只看：每张图里画出来当背景、点不中的图层 / 分类 / 图块那一组（键同 hidden）；没有记录 = 全都点得中。 */
+  behind: Record<string, string[]>
   /** 每张图存下的镜片（一组开关的快照）；lens = 每张图当前选的镜片名（显示用）。 */
   lenses: Record<string, Array<{ name: string; hidden: string[] }>>
   lens: Record<string, string>
@@ -98,7 +100,7 @@ export interface NearbyView { radius?: number; off?: string[]; fold?: string[] }
 
 const STORAGE_KEY = 'trpg-assistant:map-view-v1'
 
-const blankUi = (): MapUiState => ({ leftTab: null, queries: {}, collapsed: [], peek: false, scroll: {}, tool: null, workbench: null, folded: false, picking: false, selected: null, detailTab: {}, hidden: {}, lenses: {}, lens: {}, batch: {}, nearby: {} })
+const blankUi = (): MapUiState => ({ leftTab: null, queries: {}, collapsed: [], peek: false, scroll: {}, tool: null, workbench: null, folded: false, picking: false, selected: null, detailTab: {}, hidden: {}, behind: {}, lenses: {}, lens: {}, batch: {}, nearby: {} })
 const blank = (): MapViewState => ({ focus: 'party', snapPlaces: true, ringWhileAdjusting: true, posHistory: [], scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, video: {}, sight: 'full', left: null, right: null, bottom: null, leftWidth: null, rightWidth: null, benchHeight: null, toolCollapsedWide: null, toolCollapsedNarrow: null, sheetState: null, sheetRatio: null, ui: blankUi(), space: 'campaign', skipNewer: {}, skipMigrate: false })
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
@@ -125,6 +127,7 @@ export function sanitizeUi(raw: unknown): MapUiState {
   out.detailTab = strings(raw.detailTab, (x): x is string => typeof x === 'string' && !!x)
   const keys = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
   out.hidden = strings(raw.hidden, keys)
+  out.behind = strings(raw.behind, keys)
   if (isObject(raw.lenses)) for (const [k, v] of Object.entries(raw.lenses)) if (Array.isArray(v)) out.lenses[k] = v.filter((x): x is { name: string; hidden: string[] } => isObject(x) && !!str(x.name) && keys(x.hidden)).map((x) => ({ name: x.name, hidden: [...x.hidden] }))
   out.lens = strings(raw.lens, (x): x is string => typeof x === 'string' && !!x)
   out.batch = strings(raw.batch, (x): x is string => typeof x === 'string' && !!x)

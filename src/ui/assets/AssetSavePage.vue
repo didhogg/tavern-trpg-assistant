@@ -99,7 +99,7 @@ const mainLabel = computed(() => (props.useAfter ? '导入并使用' : `存入 $
 function addUse(id: string): void { const u = id as UseId; uses.value = [...uses.value, u]; catMode.value[u] = 'auto'; catPick.value[u] = null }
 function removeUse(u: UseId): void { uses.value = uses.value.filter((x) => x !== u) }
 function openCreate(use: UseId, onCreated: (id: string) => void): void {
-  modal.push({ key: `asset-cat-new:${use}`, title: '新建分类', component: markRaw(CategoryFormPage), variant: 'dialog', width: 460, height: 420, props: { mode: 'new', uses: [use], use, onDone: async (r: { id: string }) => { await loadNodes(); onCreated(r.id) } } })
+  modal.push({ key: `asset-cat-new:${use}`, title: '新建分类', component: markRaw(CategoryFormPage), variant: 'dialog', width: 460, height: 420, props: { uses: [use], use, onDone: async (r: { id: string }) => { await loadNodes(); onCreated(r.id) } } })
 }
 function setRowUse(id: string, use: UseId, category: string | null): void {
   const cur = rowUses.value[id] ?? uses.value.map((u) => ({ use: u, category: undefined as string | null | undefined }))

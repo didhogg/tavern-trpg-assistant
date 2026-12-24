@@ -5,11 +5,12 @@ import { computed, reactive, ref, shallowRef, watch, type Ref } from 'vue'
 import type { CampaignUse, OwnUse, CatalogItem, CatalogNode, QuickCounts, SortKey, ViewId } from '../../../core/assets/catalog'
 import { activeUses, useDef, type UseId } from '../../../core/assets/registry/uses'
 import { useAppStore } from '../../../stores/app'
+import { plainRows, type PlainRow } from '../../kit/tree/plain'
 
 export type UseTab = 'all' | UseId
 /** 当前选中：左栏上段的固定视图，或下段树里的一个节点（唯一）。 */
 export type Sel = { kind: 'view'; view: ViewId } | { kind: 'node'; id: string }
-export interface TreeRowModel { node: CatalogNode; depth: number; open: boolean; kids: boolean; hit: boolean; deep: boolean }
+export type NodeRow = PlainRow<CatalogNode>
 export type TreeSort = 'manual' | 'name'
 export type ViewMode = 'grid' | 'list'
 
@@ -33,7 +34,6 @@ export interface BrowseOptions {
   picker?: boolean
 }
 
-const INDENT_CAP = 4
 export function useBrowse(o: BrowseOptions) {
   const svc = useAppStore().svc()
   const catalog = svc.assetCatalog
@@ -77,36 +77,14 @@ export function useBrowse(o: BrowseOptions) {
 
   // ───────── 树 ─────────
   const byId = computed(() => new Map(nodes.value.map((n) => [n.id, n])))
-  const kidsOf = computed(() => { const m = new Map<string | null, CatalogNode[]>(); for (const n of nodes.value) { const k = n.parent && byId.value.has(n.parent) ? n.parent : null; m.set(k, [...(m.get(k) ?? []), n]) } return m })
-  const filterText = computed(() => treeFilter.value.normalize('NFKC').trim().toLowerCase())
-  /** 筛选时：命中的分类 + 它们的祖先。 */
-  const keep = computed<Set<string> | null>(() => {
-    const f = filterText.value
-    if (!f) return null
-    const k = new Set<string>()
-    for (const n of nodes.value) if (n.label.toLowerCase().includes(f)) { let c: CatalogNode | undefined = n; while (c && !k.has(c.id)) { k.add(c.id); c = c.parent ? byId.value.get(c.parent) : undefined } }
-    return k
-  })
-  const rows = computed<TreeRowModel[]>(() => {
-    const out: TreeRowModel[] = []
-    const walk = (parent: string | null, depth: number): void => {
-      let list = kidsOf.value.get(parent) ?? []
-      if (treeSort.value === 'name') {
-        // 未分类 / 未定用途永远最后
-        const tail = list.filter((n) => n.kind === 'uncategorized' || n.kind === 'unset')
-        list = [...list.filter((n) => !tail.includes(n)).sort((a, b) => a.label.localeCompare(b.label, 'zh')), ...tail]
-      }
-      for (const n of list) {
-        if (keep.value && !keep.value.has(n.id)) continue
-        const kids = (kidsOf.value.get(n.id)?.length ?? 0) > 0
-        const isOpen = keep.value ? true : open.has(n.id)
-        out.push({ node: n, depth, open: isOpen, kids, hit: !!filterText.value && n.label.toLowerCase().includes(filterText.value), deep: depth > INDENT_CAP })
-        if (kids && isOpen) walk(n.id, depth + 1)
-      }
-    }
-    walk(null, 0)
-    return out
-  })
+  const found = ref(new Map<string, boolean>())
+  watch(treeFilter, () => { found.value = new Map() })
+  /** 按名称：未分类、未定用途永远最后。 */
+  const last = (n: CatalogNode): boolean => n.kind === 'uncategorized' || n.kind === 'unset'
+  const rows = computed((): NodeRow[] => plainRows(nodes.value, {
+    id: (n) => n.id, parent: (n) => n.parent, name: (n) => n.label, kind: (n) => n.kind, query: treeFilter.value, open: (id, fallback) => found.value.get(id) ?? fallback ?? open.has(id),
+    ...(treeSort.value === 'name' ? { sort: (l: readonly CatalogNode[]) => [...l].sort((a, b) => Number(last(a)) - Number(last(b)) || a.label.localeCompare(b.label, 'zh')) } : {}),
+  }))
   /** 第一层：全部页签 = 各用途分组（带文件夹）；具体页签 = 这个用途自己的分类。 */
   const selNode = computed(() => (sel.value.kind === 'node' ? byId.value.get(sel.value.id) ?? null : null))
   const crumbs = computed<Array<{ label: string; sel: Sel }>>(() => {
@@ -179,7 +157,9 @@ export function useBrowse(o: BrowseOptions) {
   function selectView(view: ViewId): void { sel.value = { kind: 'view', view }; checked.clear(); remember(); void reload() }
   function selectNode(id: string): void { sel.value = { kind: 'node', id }; checked.clear(); remember(); void reload() }
   function selectSel(s: Sel): void { if (s.kind === 'view') selectView(s.view); else selectNode(s.id) }
-  function toggle(id: string): void { if (open.has(id)) open.delete(id); else open.add(id); remember() }
+  /** 开、收一行；搜索时另记一份，清空就回到搜之前。 */
+  function toggle(id: string, on = !open.has(id)): void { if (treeFilter.value.trim()) { found.value = new Map(found.value).set(id, on); return } if (on) open.add(id); else open.delete(id); remember() }
+  const openNode = (id: string): void => { open.add(id); remember() }
   /** 选中被别处改变（导入完、移动完、点面包屑）：展开到目标。 */
   function reveal(id: string): void { let c = byId.value.get(id); while (c?.parent) { open.add(c.parent); c = byId.value.get(c.parent) } remember() }
   const allOpen = computed(() => nodes.value.filter((n) => n.expandable).every((n) => open.has(n.id)))
@@ -205,7 +185,7 @@ export function useBrowse(o: BrowseOptions) {
   return {
     tab: o.tab, nodes, quick, rows, crumbs, selNode, sel, open, treeFilter, treeSort, treeLoading, treeError, allOpen, toggleAll,
     q, source, format, sort, viewMode, items, total, done, loading, loadingMore, error, note, checked, picked, formats, activeTabs, useLabel,
-    start, reload, more, refresh, reloadTree, selectView, selectNode, selectSel, toggle, reveal, byId,
+    start, reload, more, refresh, reloadTree, selectView, selectNode, selectSel, toggle, openNode, reveal, byId,
   }
 }
 export type Browse = ReturnType<typeof useBrowse>

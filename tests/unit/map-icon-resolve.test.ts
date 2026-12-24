@@ -158,7 +158,7 @@ describe('GeoJSON 随批图标：只认「已随附」的文件，不扫描属�
 
 // ───────── 左栏：图层 → 分类 → 要素、连续滚动、分类勾选、列设置 ─────────
 import { UNCATEGORIZED, hiddenKey, isFeatureHidden } from '../../src/core/map/layer-draw'
-import { ROW_PX, catHiddenKey, flatRows } from '../../src/ui/map-next/feature-model'
+import { catHiddenKey, flatRows } from '../../src/ui/map-next/feature-model'
 import { triOfLayer } from '../../src/core/map/visibility'
 import { fieldCandidates, fieldStat } from '../../src/core/map/layer-fields'
 import { setLayerSpatial } from '../../src/core/map/content/write'
@@ -181,7 +181,6 @@ describe('左栏摊平：分类一级、搜索、全量不截断', () => {
     const l = mk(12000)
     const rows = flatRows([l], ctx({ open: new Set(['P', catHiddenKey('P', 'tavern')]) }))
     expect(rows.filter((r) => r.kind === 'item').length).toBe(4000)
-    expect(ROW_PX).toBe(30)
   })
   it('没有分类列的层保持两级', () => {
     const l = layer({ id: 'Q', fields: { name: 'name' }, features: [pt('1', { name: 'a' }), pt('2', { name: 'b' })] })

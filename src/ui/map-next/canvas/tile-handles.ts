@@ -141,7 +141,7 @@ export function tileHandles(stage: Stage, layer: () => SceneTilesLayer | null): 
       stage.panning(false); listen(true); tt.clearPlaced()
       return true
     },
-    pick: (p) => tilesAt(map.sceneTiles, p.x, p.y, { level: map.level?._id, limited: map.local?.sight === 'limited' })[0]?.id ?? null,
+    pick: (p) => tilesAt(map.sceneTiles, p.x, p.y, { level: map.level?._id, limited: map.local?.sight === 'limited' }).find((t) => !map.tilesOff || t.id === tt.selTile?.id)?.id ?? null,
     suppressed: () => Date.now() < quietUntil,
     destroy() { scope.stop(); end(false); offClick(); offMove(); stage.map.un('pointermove', onMove); stage.host.removeEventListener('pointerleave', onLeave); root.remove() },
   }

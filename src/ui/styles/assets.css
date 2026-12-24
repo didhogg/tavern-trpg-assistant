@@ -227,8 +227,6 @@
 .as-catpick__row:hover { background: var(--bg-hover); }
 .as-catpick__row.is-on { background: var(--primary-tint); font-weight: var(--fw-semibold); }
 .as-catpick__tog { flex: none; width: 20px; height: 24px; display: inline-grid; place-items: center; border: 0; background: transparent; color: var(--text2); }
-.as-catpick__name { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 32px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.as-catpick__name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .as-catpick__none { margin: 0; padding: var(--sp-3); color: var(--text2); font-size: var(--fs-sm); }
 .as-catpick__new { flex: none; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 var(--sp-3); border: 0; border-top: var(--border) solid var(--line); background: transparent; color: var(--primary-text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .as-catpick__new:hover { background: var(--bg-hover); }
@@ -248,20 +246,13 @@
 .as-browser__scrim { display: none; }
 .as-rail { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .as-rail__quick { flex: none; padding: 2px 0; border-bottom: var(--border) solid var(--line); }
-.as-rail__view .mn-tree__main { min-height: 34px; }
 .as-rail__ico { flex: none; width: 15px; }
 .as-rail__head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: var(--sp-2) var(--sp-2) 2px var(--sp-3); font-size: var(--fs-sm); }
 .as-rail__acts { display: inline-flex; gap: 2px; }
-.as-rail__tools { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 var(--sp-2) var(--sp-1); }
-.as-rail__filter { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 var(--sp-2); border: var(--border) solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--surface); color: var(--text2); }
-.as-rail__filter input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); outline: none; }
+.as-rail__quick .tv { padding-bottom: 0; min-height: 0; }
 .as-rail__tree { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .as-rail__note { margin: 0; padding: var(--sp-2) var(--sp-3); color: var(--text2); font-size: var(--fs-xs); }
-.as-rail__hint { position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); z-index: 6; margin: 0; padding: 4px var(--sp-3); border-radius: var(--r-pill); background: var(--primary); color: var(--on-primary); font-size: var(--fs-xs); text-align: center; pointer-events: none; }
-.as-rail__hint.is-bad { background: var(--danger-bg); color: var(--danger-text); border: var(--border) solid var(--danger-line); }
 .as-rail { position: relative; }
-.mn-tree__row.is-up > .mn-tree__main .mn-tree__name { font-weight: var(--fw-semibold); }
-.mn-tree__row.is-legacy .mn-tree__name { color: var(--text2); }
 
 /* 结果区 */
 .as-res { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-2); padding-left: var(--sp-3); }
@@ -312,8 +303,6 @@
 .as-imp__tip { flex: none; margin: 0; padding: 4px var(--sp-3); border-radius: var(--r-sm); background: var(--primary-tint); font-size: var(--fs-xs); }
 .as-imp__main { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--sp-3); }
 .as-imp__tree { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-1); border-right: var(--border) solid var(--line); padding-right: var(--sp-1); }
-.as-imp__tree .as-rail__filter { flex: none; }
-.as-imp__tree .mn-tree { flex: none; }
 .as-imp__pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .as-imp__bad { flex: none; color: var(--danger-text); display: inline-grid; place-items: center; }
 .as-imp__foot .as-imp__count { margin-right: auto; color: var(--text2); font-size: var(--fs-sm); }
@@ -342,7 +331,6 @@
   .as-browser__rail { width: 100%; }
   .as-res__grid, .as-res__grid.is-compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .as-lib2 .trpg-btn, .as-res .trpg-icon-btn, .as-res__search { min-height: var(--hit-touch, 44px); }
-  .as-mn-tree .mn-tree__row, .as-rail .mn-tree__row { min-height: 44px; }
 }
 
 /* 设置 › 关于 › 第三方资源与许可（views/ThirdPartyLicenses.vue） */

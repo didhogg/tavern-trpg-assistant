@@ -5,7 +5,8 @@ import { sourceViews, type LoadedSource } from '../../src/core/map/content/views
 import { drawItems, featureKey, isFeatureHidden } from '../../src/core/map/layer-draw'
 import { featureName, type MapLayer } from '../../src/core/map/layers'
 import { defaultHidden, hideNode, onlyNode, showNode, triOfLayer } from '../../src/core/map/visibility'
-import { catHiddenKey, flatRows, type FlatRow } from '../../src/ui/map-next/feature-model'
+import { behindOf, catHiddenKey, flatRows, type FlatRow } from '../../src/ui/map-next/feature-model'
+import { sanitizeUi } from '../../src/stores/map-view'
 import type { SourceDoc } from '../../src/core/map/sources/records'
 import { svgPlaces } from '../../src/core/map/sources/builders/svg-places'
 import type { CatalogItem } from '../../src/core/map/sources/types'
@@ -187,3 +188,21 @@ describe('SVG 里标出的地点：层名、名字写没写过', () => {
     expect([r.label, r.drawn]).toEqual([['ice 0', '城'], [true, false]])
   })
 })
+
+describe('只看：画出来当背景，点不中', () => {
+  const l = view(town()), t = foldersOf(l), px = (x: number, y: number): [number, number] => [x, y], houses = t.all.find((f) => f.children.length > 0)!, one = houses.children[0]!
+  it('自己勾了、上一层勾了、没勾', () => {
+    expect(behindOf(l, null, new Set())).toBeNull(); expect(behindOf(l, null, new Set([l.id]))).toBe('own'); expect(behindOf(l, houses, new Set([l.id]))).toBe('above')
+    const k = new Set([catHiddenKey(l.id, houses.id)]); expect(behindOf(l, houses, k)).toBe('own'); expect(behindOf(l, one, k)).toBe('above'); expect(behindOf(l, null, k)).toBeNull()
+  })
+  it('点得中的 = 画着的去掉只看的；画的一个不少', () => {
+    const drawn = drawItems([{ layer: l, toPx: px }], new Set()), pick = drawItems([{ layer: l, toPx: px }], new Set([catHiddenKey(l.id, houses.id)])), n = (d: typeof drawn): number => d.regions.length + d.streets.length + d.markers.length
+    expect(n(drawn) - n(pick)).toBe(8)
+  })
+  it('只在本机记：读回来还在，写坏的不要', () => { expect(sanitizeUi({ behind: { s1: ['a', 'b|c'], s2: '坏' } }).behind).toEqual({ s1: ['a', 'b|c'] }); expect(sanitizeUi({}).behind).toEqual({}) })
+})
+describe('搜索时也能收、能开', () => {
+  const l = view(town()), base = { kind: 'none' } as never, rows = (found: Array<[string, boolean]>, q = '屋1') => flatRows([l], { q, open: new Set(), hidden: new Set(), colors: new Map(), base, found: new Map(found) })
+  it('搜到的自动展开；收了那一层，下面的不列，行还在', () => { expect(rows([]).at(-1)).toMatchObject({ kind: 'item' }); const r = rows([[l.id, false]]); expect(r).toHaveLength(1); expect(r[0]).toMatchObject({ kind: 'layer', open: false }) })
+})
+

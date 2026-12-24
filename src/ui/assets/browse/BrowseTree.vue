@@ -1,149 +1,118 @@
 <script setup lang="ts">
-// 素材左栏（设计 §R3–§R5，和地图左栏同一套样式 mn-tree__*）：上段固定视图 + 下段分类树（任意层可展开 / 收起，选中唯一，展开和选中分开）。
-//   管理页多出 分类 [＋][⋯]、行尾 [⋯]、拖动整理；选择器只有浏览（同一棵树、同一套点法），没有改动类入口。
-import { computed, ref } from 'vue'
+// 素材左栏（设计 §R3–§R5、稿 §5.8）：上面几行固定的看法，下面是分类树。画、点、键盘、右键、拖、原地打字都在 kit/tree/TreeView.vue。
+//   管理页多出 分类 [＋][⋯]、行尾菜单、拖动整理、改名和新建；选择器只有看。
+import { computed, nextTick, ref } from 'vue'
 import type { CatalogNode, ViewId } from '../../../core/assets/catalog'
-import { parseNode } from '../../../core/assets/catalog/path'
+import { activeUses } from '../../../core/assets/registry/uses'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
-import { beginDrag, dragState, endDrag } from './drag-state'
-import type { Browse, TreeRowModel } from './use-browse'
+import TreeTop from '../../kit/tree/TreeTop.vue'
+import TreeView from '../../kit/tree/TreeView.vue'
+import type { Drop, TreeApi, TreeRow, Zone } from '../../kit/tree/types'
+import type { DragSrc } from '../../kit/tree/use-drag'
+import { holdsCards, planCards, planCategory } from './drop-plan'
+import type { Browse, NodeRow } from './use-browse'
 
 const props = defineProps<{
   b: Browse
-  /** 管理页：有 [＋] [⋯]、行尾菜单、拖动整理。 */
+  /** 管理页：能改能拖。 */
   manage?: boolean
-  /** 本战役在用这一行要不要有（调用方给了战役在用才有）。 */
+  /** 「本战役在用」这一行要不要有（调用方给了战役在用才有）。 */
   campaign?: boolean
-  /** 本图自带这一行要不要有（调用方给了本图自带、并且有图标才有）。 */
+  /** 「本图自带」这一行要不要有（调用方给了本图自带、并且有图标才有）。 */
   own?: boolean
   readOnly?: boolean
   menuOf?: (n: CatalogNode) => MenuItem[]
   headMenu?: MenuItem[]
 }>()
 const emit = defineEmits<{
-  newCategory: []; menu: [key: string, node: CatalogNode]; headMenu: [key: string]
-  dropCategory: [src: string, target: string, zone: 'before' | 'into' | 'after']
-  dropCards: [keys: string[], target: string]
+  menu: [key: string, node: CatalogNode]; headMenu: [key: string]
+  /** 改名；新建（under = 放在哪个用途、哪个分类下面）。 */
+  rename: [node: CatalogNode, name: string]; create: [under: string, name: string]
+  dropCategory: [src: string, target: string, zone: Zone]; dropCards: [keys: string[], target: string]
   picked: []
 }>()
-const b = props.b
-const INDENT_CAP = 4
-const rowStyle = (depth: number) => ({ paddingLeft: `calc(var(--mn-gut, 14px) + ${4 + Math.min(depth, INDENT_CAP) * 12}px)`, '--mn-line-x': `calc(var(--mn-gut, 14px) + ${4 + Math.min(depth, INDENT_CAP) * 12 + 16}px)` })
+type Row = NodeRow & TreeRow
+const b = props.b, tree = ref<TreeApi | null>(null), writes = computed(() => !!props.manage && !props.readOnly)
+
+// ───── 上面几行 ─────
 const views = computed(() => [
-  { id: 'all' as ViewId, label: '全部', icon: null as string | null, count: b.quick.value.all, show: true },
-  { id: 'recent' as ViewId, label: '最近用过', icon: 'clock' as string | null, count: b.quick.value.recent, show: true },
-  { id: 'campaign' as ViewId, label: '本战役在用', icon: 'bookmark' as string | null, count: b.quick.value.campaign, show: !!props.campaign },
-  { id: 'own' as ViewId, label: '本图自带', icon: 'map-trifold' as string | null, count: b.quick.value.own, show: !!props.own && b.quick.value.own > 0 },
-  { id: 'unreachable' as ViewId, label: '读不到的在线素材', icon: 'warning' as string | null, count: b.quick.value.unreachable, show: b.quick.value.unreachable > 0 },
+  { id: 'all' as ViewId, label: '全部', icon: '', count: b.quick.value.all, show: true },
+  { id: 'recent' as ViewId, label: '最近用过', icon: 'timer', count: b.quick.value.recent, show: true },
+  { id: 'campaign' as ViewId, label: '本战役在用', icon: 'bookmark', count: b.quick.value.campaign, show: !!props.campaign },
+  { id: 'own' as ViewId, label: '本图自带', icon: 'map-trifold', count: b.quick.value.own, show: !!props.own && b.quick.value.own > 0 },
+  { id: 'unreachable' as ViewId, label: '读不到的在线素材', icon: 'warning', count: b.quick.value.unreachable, show: b.quick.value.unreachable > 0 },
 ].filter((v) => v.show))
-const isViewSel = (v: ViewId): boolean => b.sel.value.kind === 'view' && b.sel.value.view === v
-/** 当前选中节点的上级链（名字加粗，不加小圆点；完整路径在右边面包屑里）。 */
-const upIds = computed(() => { const s = new Set<string>(); let c = b.selNode.value; while (c?.parent) { s.add(c.parent); c = b.byId.value.get(c.parent) ?? null } return s })
-const isSel = (r: TreeRowModel): boolean => b.sel.value.kind === 'node' && b.sel.value.id === r.node.id
-const pathTip = (r: TreeRowModel): string => { const out: string[] = []; let c: CatalogNode | undefined = r.node; while (c) { out.unshift(c.label); c = c.parent ? b.byId.value.get(c.parent) : undefined } return out.join(' › ') }
-const draggable = (r: TreeRowModel): boolean => !!props.manage && !props.readOnly && r.node.kind === 'category' && !b.treeFilter.value.trim()
+const viewRows = computed((): TreeRow[] => views.value.map((v) => ({ key: v.id, kind: 'view', depth: 0, name: v.label, path: v.label, icon: v.icon, count: v.count, countTip: `${v.count} 个素材`, ...(b.sel.value.kind === 'view' && b.sel.value.view === v.id ? { current: true } : {}) })))
+function pickView(v: string): void { b.selectView(v as ViewId); emit('picked') }
 
-// ───────── 拖动 ─────────
-const hint = ref<{ id: string; zone: 'before' | 'into' | 'after'; ok: boolean; text: string } | null>(null)
-const useOf = (id: string): string => parseNode(id).use ?? ''
-function zoneOf(e: DragEvent, el: HTMLElement): 'before' | 'into' | 'after' {
-  const r = el.getBoundingClientRect(); const y = (e.clientY - r.top) / Math.max(1, r.height)
-  return y < 0.25 ? 'before' : y > 0.75 ? 'after' : 'into'
-}
-function onDragStart(e: DragEvent, r: TreeRowModel): void {
-  if (!draggable(r) || !e.dataTransfer) { e.preventDefault(); return }
-  e.dataTransfer.setData('text/plain', r.node.label); e.dataTransfer.effectAllowed = 'move'
-  beginDrag('category', [r.node.id], useOf(r.node.id))
-}
-function onDragOver(e: DragEvent, r: TreeRowModel): void {
-  if (dragState.kind === 'none' || props.readOnly) return
-  const el = e.currentTarget as HTMLElement
-  const target = r.node
-  if (dragState.kind === 'cards') {
-    const ok = target.kind === 'category' || target.kind === 'uncategorized' || target.kind === 'use'
-    hint.value = { id: target.id, zone: 'into', ok, text: ok ? `放进「${target.label}」` : '这里不能放素材' }
-    if (ok) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'move' }
-    return
-  }
-  // 拖分类
-  const src = dragState.ids[0]!
-  let ok = target.kind === 'category' && target.id !== src
-  let text = ''
-  const z = zoneOf(e, el)
-  if (target.kind !== 'category') { ok = false; text = target.kind === 'use' || target.kind === 'unset' || target.kind === 'uncategorized' ? '这里不能放分类' : '这里不能放分类' }
-  else if (useOf(target.id) !== dragState.use) { ok = false; text = '分类不能换用途' }
-  else if (b.treeFilter.value.trim() && z !== 'into') { ok = false; text = '筛选时不能调整顺序，清空后再拖' }
-  else if (b.treeSort.value === 'name' && z !== 'into') { ok = false; text = '按名称排列中，只能放进分类里' }
-  else {
-    // 不能放进自己或自己的后代里
-    let c: CatalogNode | undefined = target
-    while (c) { if (c.id === src) { ok = false; text = '不能放进自己里面'; break } c = c.parent ? b.byId.value.get(c.parent) : undefined }
-    if (ok) text = z === 'into' ? `放进「${target.label}」里面` : z === 'before' ? `放在「${target.label}」之前` : `放在「${target.label}」之后`
-  }
-  hint.value = { id: target.id, zone: z, ok, text }
-  if (ok) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'move' }
-}
-function onDrop(e: DragEvent, r: TreeRowModel): void {
-  const h = hint.value
-  hint.value = null
-  if (!h?.ok) { endDrag(); return }
-  e.preventDefault()
-  if (dragState.kind === 'cards') emit('dropCards', [...dragState.ids], r.node.id)
-  else if (dragState.kind === 'category') emit('dropCategory', dragState.ids[0]!, r.node.id, h.zone)
-  endDrag()
-}
-const onDragEnd = (): void => { hint.value = null; endDrag() }
-const dropClass = (r: TreeRowModel): string => (hint.value?.id === r.node.id && hint.value.ok ? `is-drop-${hint.value.zone}` : '')
+// ───── 分类 ─────
+const rows = computed((): Row[] => b.rows.value.map((r) => {
+  const n = r.node, cat = n.kind === 'category', menu = props.manage && props.menuOf ? props.menuOf : null
+  return { ...r, ...(n.kind === 'use' ? { icon: 'folder-simple' } : {}), ...(n.count !== null ? { count: n.count, countTip: `${n.count} 个素材` } : {}), ...(b.sel.value.kind === 'node' && b.sel.value.id === n.id ? { current: true } : {}), ...(writes.value && cat ? { drag: true, rename: true } : {}), ...(menu && (cat || n.kind === 'use') ? { menu: () => menu(n) } : {}) }
+}))
+function pick(r: Row): void { b.selectNode(r.node.id); emit('picked') }
+const searching = computed(() => !!b.treeFilter.value.trim()), keep = { save: () => tree.value?.scroll.get() ?? 0, back: (v: unknown) => void nextTick(() => tree.value?.scroll.set(v as number)) }
+const first = (): void => { const r = rows.value.find((x) => x.hits); if (r) pick(r) }
 
-function pick(r: TreeRowModel): void {
-  b.selectNode(r.node.id)
-  emit('picked')
+// ───── 拖：一个分类，或右边的几张素材 ─────
+const cardsOf = (s: DragSrc): string[] | null => (s.data as { cards?: string[] } | undefined)?.cards ?? null
+const takes = (s: DragSrc, over: Row): boolean => (cardsOf(s) ? holdsCards(over.node) : over.node.kind === 'category' || over.node.kind === 'use')
+const drop = computed(() => (writes.value ? (s: DragSrc, over: TreeRow, zone: Zone): Drop => {
+  const to = (over as Row).node, cards = cardsOf(s), from = (s.row as Row | undefined)?.node
+  const p = cards ? planCards(to) : planCategory({ byName: b.treeSort.value === 'name', searching: searching.value, byId: b.byId.value }, from!, to, zone)
+  return p.ok ? { ...p, run: () => (cards ? emit('dropCards', cards, to.id) : emit('dropCategory', from!.id, to.id, p.into ? 'into' : zone)) } : p
+} : undefined))
+
+// ───── 新建：树上多出一行空格子；不知道放在哪个用途，先让人点一个 ─────
+const making = ref<string | null>(null)
+const draft = computed(() => {
+  const u = making.value
+  if (u === null) return null
+  const l = rows.value, i = l.findIndex((r) => r.key === u), depth = i < 0 ? 0 : l[i]!.depth + 1
+  let k = i
+  // 它会在的地方：这一层最后一个分类后面，「未分类」前面
+  for (let j = i + 1; j < l.length && l[j]!.depth >= depth; j++) { if (l[j]!.depth === depth && l[j]!.node.kind !== 'category') break; k = j }
+  return { after: k < 0 ? '' : l[k]!.key, depth, icon: 'folder-simple', hint: '新分类的名字…' }
+})
+function startNew(under: string): void { b.treeFilter.value = ''; b.reveal(under); b.openNode(under); void nextTick(() => { making.value = under }) }
+/** 放在哪：选中的分类下面、选中的用途下面；在一个用途的页签里没选中 = 它的最外层。 */
+function add(x: number, y: number): void {
+  const n = b.selNode.value, tab = b.tab.value
+  if (n && (n.kind === 'category' || n.kind === 'use')) startNew(n.id); else if (tab !== 'all') startNew(`u:${tab}`)
+  else { const uses = b.nodes.value.filter((x) => x.kind === 'use'); tree.value?.openMenu(x, y, [{ key: 'ask', label: '建在哪个用途里', plain: true }, ...activeUses().filter((u) => uses.some((x) => x.id === `u:${u.id}`)).map((u) => ({ key: `in:u:${u.id}`, label: u.label }))]) }
 }
-function pickView(v: ViewId): void { b.selectView(v); emit('picked') }
-function onTog(r: TreeRowModel): void { if (!b.treeFilter.value.trim()) b.toggle(r.node.id) }
+function plus(e: MouseEvent): void { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); add(r.left, r.bottom + 2) }
+function menu(k: string, r: Row | null): void { if (r) { if (k === 'newcat' || k === 'newsub') startNew(r.node.id); else emit('menu', k, r.node) } else if (k === 'new') add(at.x, at.y); else if (k.startsWith('in:')) startNew(k.slice(3)) }
+let at = { x: 0, y: 0 }
+function blank(x: number, y: number): void { if (!props.manage) return; at = { x, y }; tree.value?.openMenu(x, y, [{ key: 'new', label: '新建分类', ...(props.readOnly ? { disabled: true, reason: '只读窗口不能改' } : {}) }]) }
+function create(name: string | null): void { const u = making.value; making.value = null; if (name && u !== null) emit('create', u, name) }
+/** 同一层不能重名。 */
+function named(r: Row | null, name: string): string | null {
+  const up = r ? r.node.parent : b.byId.value.has(making.value ?? '') ? making.value : null, s = name.trim().toLowerCase()
+  return b.nodes.value.some((n) => n.kind === 'category' && n.id !== r?.node.id && (n.parent ?? null) === up && n.label.trim().toLowerCase() === s) ? `这一层已经有「${name.trim()}」了` : null
+}
+defineExpose({ grab: (e: PointerEvent, s: DragSrc, box: DOMRect): void => { if (writes.value) tree.value?.grab(e, s, box) }, wasDrag: (): boolean => tree.value?.wasDrag() ?? false, reveal: (id: string): void => { b.reveal(id); tree.value?.reveal(id) } })
 </script>
 
 <template>
-  <div class="as-rail" data-testid="asset-rail" @dragend="onDragEnd" @keydown.esc="onDragEnd">
-    <div class="as-rail__quick" role="tree" aria-label="看全与快捷" data-testid="asset-quick">
-      <div v-for="v in views" :key="v.id" class="mn-tree__row as-rail__view" :class="{ 'is-cur': isViewSel(v.id) }" role="treeitem" :aria-selected="isViewSel(v.id)" :data-testid="`asset-view-${v.id}`" :style="{ paddingLeft: 'calc(var(--mn-gut, 14px) + 4px)' }">
-        <button class="mn-tree__main" type="button" :aria-current="isViewSel(v.id) ? 'true' : undefined" @click="pickView(v.id)">
-          <Icon v-if="v.icon" :name="v.icon" :size="15" /><span v-else class="as-rail__ico" aria-hidden="true" /><span class="mn-tree__name">{{ v.label }}</span><em class="mn-tree__meta" :aria-label="`${v.count} 个素材`">{{ v.count }}</em>
-        </button>
-      </div>
-    </div>
+  <div class="as-rail" data-testid="asset-rail">
+    <div class="as-rail__quick" data-testid="asset-quick"><TreeView :rows="viewRows" label="看全与快捷" testid="asset-views" @open="(r) => pickView(r.key)"><template #icon="{ row }"><Icon v-if="row.icon" :name="row.icon" :size="15" class="tv-icon" /><span v-else class="as-rail__ico" aria-hidden="true" /></template></TreeView></div>
     <div class="as-rail__head">
       <strong>分类</strong>
       <span v-if="manage" class="as-rail__acts">
-        <button class="trpg-icon-btn" type="button" aria-label="新建分类" title="新建分类" :disabled="readOnly" data-testid="asset-cat-new" @click="emit('newCategory')"><Icon name="plus" :size="15" /></button>
+        <button class="trpg-icon-btn" type="button" aria-label="新建分类" title="新建分类" :disabled="readOnly" data-testid="asset-cat-new" @click="plus"><Icon name="plus" :size="15" /></button>
         <MoreMenu v-if="headMenu" label="素材库管理" :items="headMenu" testid="asset-head-menu" @select="(k: string) => emit('headMenu', k)" />
       </span>
     </div>
-    <div class="as-rail__tools">
-      <label class="as-rail__filter"><Icon name="magnifying-glass" :size="14" /><input v-model="b.treeFilter.value" type="search" placeholder="筛选分类名…" aria-label="筛选分类名" data-testid="asset-tree-filter"></label>
-      <MoreMenu label="分类排序" :items="[{ key: 'manual', label: `${b.treeSort.value === 'manual' ? '✓ ' : ''}手动顺序` }, { key: 'name', label: `${b.treeSort.value === 'name' ? '✓ ' : ''}按名称` }]" icon="sort-ascending" testid="asset-tree-sort" @select="(k: string) => (b.treeSort.value = k as 'manual' | 'name')" />
-      <button class="trpg-icon-btn" type="button" :aria-label="b.allOpen.value ? '全部收起' : '全部展开'" :title="b.allOpen.value ? '全部收起' : '全部展开'" data-testid="asset-tree-toggle-all" @click="b.toggleAll()"><Icon :name="b.allOpen.value ? 'arrows-in-line-vertical' : 'arrows-out-line-vertical'" :size="15" /></button>
-    </div>
-    <div class="mn-tree as-rail__tree" :class="{ 'is-dragging': dragState.kind !== 'none' }" role="tree" aria-label="分类" data-testid="asset-tree">
-      <p v-if="b.treeLoading.value && !b.rows.value.length" class="as-rail__note" role="status">读取中…</p>
+    <TreeTop v-model:query="b.treeFilter.value" placeholder="搜分类名…" :sort="b.treeSort.value" :all-open="b.allOpen.value" testid="asset-tree" :keep="keep" @sort="b.treeSort.value = $event" @all="b.toggleAll()" @down="tree?.focus(true)" @enter="first" />
+    <div class="as-rail__tree">
+      <p v-if="b.treeLoading.value && !rows.length" class="as-rail__note" role="status">读取中…</p>
       <div v-else-if="b.treeError.value" class="as-rail__note" role="alert">分类没读出来：{{ b.treeError.value }} <button class="trpg-btn trpg-btn--small" type="button" @click="b.refresh()">重试</button></div>
-      <div v-else-if="b.treeFilter.value.trim() && !b.rows.value.length" class="mn-tree__none" data-testid="asset-tree-none"><p>没有找到匹配的分类</p><button class="trpg-btn trpg-btn--small" type="button" @click="b.treeFilter.value = ''">清除筛选</button></div>
-      <div
-v-for="r in b.rows.value" :key="r.node.id" class="mn-tree__row" :class="[dropClass(r), { 'is-cur': isSel(r), 'is-up': upIds.has(r.node.id), 'is-deep': r.deep, 'is-legacy': r.node.legacy }]" role="treeitem"
-        :aria-expanded="r.kids ? r.open : undefined" :aria-selected="isSel(r)" :aria-level="r.depth + 1" :data-testid="`asset-node-${r.node.id}`" :data-node="r.node.id" :draggable="draggable(r)" :style="rowStyle(r.depth)"
-        @dragstart="onDragStart($event, r)" @dragover="onDragOver($event, r)" @dragleave="hint = null" @drop="onDrop($event, r)">
-        <span v-if="draggable(r)" class="mn-tree__grip" aria-hidden="true"><Icon name="dots-six-vertical" :size="14" /></span>
-        <button v-if="r.kids" class="mn-tree__tog" type="button" :aria-label="r.open ? `收起「${r.node.label}」` : `展开「${r.node.label}」`" :data-testid="`asset-tog-${r.node.id}`" @click.stop="onTog(r)"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button><span v-else class="mn-tree__tog is-blank" />
-        <button class="mn-tree__main" type="button" :title="pathTip(r)" :aria-current="isSel(r) ? 'true' : undefined" @click="pick(r)">
-          <Icon v-if="r.node.kind === 'use'" name="folder-simple" :size="16" />
-          <span class="mn-tree__name" :class="{ 'is-hit': r.hit }">{{ r.node.label }}</span>
-          <em v-if="r.node.legacy" class="mn-left__tag" title="以前版本的默认分类，可以改名、移动或删除">旧版分类</em>
-          <em v-if="r.node.count !== null" class="mn-tree__meta" :aria-label="`${r.node.count} 个素材`">{{ r.node.count }}</em>
-        </button>
-        <MoreMenu v-if="manage && menuOf && menuOf(r.node).length" :label="r.node.label" :items="menuOf(r.node)" :testid="`asset-node-menu-${r.node.id}`" @select="(k: string) => emit('menu', k, r.node)" />
-      </div>
+      <div v-else-if="searching && !rows.length" class="tv-none" data-testid="asset-tree-none"><p>没有找到「{{ b.treeFilter.value.trim() }}」</p><button class="trpg-btn trpg-btn--small" type="button" @click="b.treeFilter.value = ''">清空搜索</button></div>
+      <TreeView v-else ref="tree" :rows="rows" label="分类" testid="asset-tree" :named="named" :drop="drop" :takes="takes" :draft="draft" @open="pick" @toggle="(r) => b.toggle(r.node.id, !r.open)" @menu="menu" @rename="(r, name) => emit('rename', r.node, name)" @create="create" @blank="blank">
+        <template #mark="{ row }"><em v-if="row.node.legacy" class="mn-left__tag" title="以前版本的默认分类，可以改名、移动或删除">旧版分类</em></template>
+      </TreeView>
     </div>
-    <p v-if="hint && dragState.kind !== 'none'" class="as-rail__hint" :class="{ 'is-bad': !hint.ok }" role="status" data-testid="asset-drop-hint">{{ hint.text }}</p>
   </div>
 </template>

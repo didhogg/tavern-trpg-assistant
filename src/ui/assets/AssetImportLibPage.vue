@@ -15,6 +15,10 @@ import Icon from '../kit/Icon.vue'
 import Segmented from '../kit/Segmented.vue'
 import AssetSavePage from './AssetSavePage.vue'
 import AssetTile from './AssetTile.vue'
+import { plainRows } from '../kit/tree/plain'
+import TreeTop from '../kit/tree/TreeTop.vue'
+import TreeView from '../kit/tree/TreeView.vue'
+import type { TreeApi, TreeRow } from '../kit/tree/types'
 import { useAutoMore } from './browse/use-auto-more'
 
 const props = defineProps<{
@@ -118,20 +122,22 @@ const closed = reactive(new Set<string>(props.closedBooks ?? []))
 const isClosed = (n: CatalogNode): boolean => n.kind === 'book' && closed.has((/\|(.+)$/.exec(n.id)?.[1] ?? '').toLowerCase())
 const itemClosed = (it: CatalogItem): boolean => props.inPicker && it.input.kind === 'library' && closed.has((it.book ?? '').toLowerCase())
 
-// ── 树
-const kidsOf = (id: string | null): CatalogNode[] => nodes.value.filter((n) => (n.parent ?? null) === id)
-const f = computed(() => treeFilter.value.normalize('NFKC').trim().toLowerCase())
-const rows = computed(() => {
-  const out: Array<{ n: CatalogNode; depth: number }> = []
-  for (const p of kidsOf(null)) {
-    const books = kidsOf(p.id)
-    const hit = !f.value || p.label.toLowerCase().includes(f.value) || books.some((b) => b.label.toLowerCase().includes(f.value))
-    if (!hit) continue
-    out.push({ n: p, depth: 0 })
-    if (open.has(p.id) || (f.value && books.length)) for (const b of books) if (!f.value || p.label.toLowerCase().includes(f.value) || b.label.toLowerCase().includes(f.value)) out.push({ n: b, depth: 1 })
-  }
-  return out
-})
+// ── 树：全部图片 + 类别 › 书（书点开类别才去读）
+const ALL = 'all', found = ref(new Map<string, boolean>()), tree = ref<TreeApi | null>(null)
+watch(treeFilter, () => { found.value = new Map() })
+type Row = TreeRow & { node: CatalogNode | null }
+const rows = computed((): Row[] => [
+  ...(treeFilter.value.trim() ? [] : [{ key: ALL, kind: 'all', depth: 0, name: '全部图片', path: '全部图片', node: null, ...(sel.value === null ? { current: true } : {}) }]),
+  ...plainRows(nodes.value, { id: (n) => n.id, parent: (n) => n.parent, name: (n) => n.label, kind: (n) => n.kind, query: treeFilter.value, open: (id, fallback) => found.value.get(id) ?? fallback ?? open.has(id), more: (n) => n.kind === 'prop' })
+    .map((r) => ({ ...r, ...(r.node.kind === 'prop' ? { icon: 'folder-simple' } : { icon: 'book' }), ...(sel.value === r.key ? { current: true } : {}) })),
+])
+function fold(r: Row): void {
+  if (!r.node) return
+  if (treeFilter.value.trim()) { found.value = new Map(found.value).set(r.key, !r.open); if (!r.open && !open.has(r.key)) void expand(r.node) } else void expand(r.node)
+}
+const kinds = computed(() => nodes.value.filter((n) => n.kind === 'prop')), allOpen = computed(() => kinds.value.length > 0 && kinds.value.every((n) => open.has(n.id)))
+async function toggleAll(): Promise<void> { if (allOpen.value) open.clear(); else for (const n of kinds.value) if (!open.has(n.id)) await expand(n) }
+const first = (): void => { const r = rows.value.find((x) => x.hits); if (r?.node) pick(r.node) }
 function pick(n: CatalogNode | null): void { sel.value = n?.id ?? null; void reload() }
 const crumb = computed(() => { const n = nodes.value.find((x) => x.id === sel.value); const up = n?.parent ? nodes.value.find((x) => x.id === n.parent) : null; return ['资料库图片', ...(up ? [up.label] : []), ...(n ? [n.label] : [])].join(' › ') })
 const roleOptions = computed(() => [{ value: 'all', label: '全部' }, { value: 'token', label: '棋子图' }, ...(portraitDeclared.value ? [{ value: 'portrait', label: '肖像' }] : []), { value: 'art', label: '插图' }])
@@ -151,18 +157,15 @@ function goDownload(): void { modal.close(); ui.libraryTabRequest = 'download' }
     <p v-if="entry.note && role === 'all'" class="as-imp__tip" role="status" data-testid="asset-import-tip">{{ entry.note }}</p>
     <div class="as-imp__main">
       <aside class="as-imp__tree" aria-label="资料库的类别和书">
-        <label class="as-rail__filter"><Icon name="magnifying-glass" :size="14" /><input v-model="treeFilter" type="search" placeholder="筛选类别或书…" aria-label="筛选类别或书" data-testid="asset-import-treefilter"></label>
-        <div class="mn-tree" role="tree">
-          <div class="mn-tree__row" :class="{ 'is-cur': sel === null }" role="treeitem" :aria-selected="sel === null" style="padding-left: calc(var(--mn-gut, 14px) + 4px)"><span class="mn-tree__tog is-blank" /><button class="mn-tree__main" type="button" data-testid="asset-import-all" @click="pick(null)"><span class="mn-tree__name">全部图片</span></button></div>
-          <p v-if="loadingTree" class="as-rail__note" role="status">读取中…</p>
-          <div v-else-if="treeErr" class="as-rail__note" role="alert">没读出来：{{ treeErr }} <button class="trpg-btn trpg-btn--small" type="button" @click="loadTree()">重试</button></div>
-          <div v-else-if="noLib" class="as-rail__note" data-testid="asset-import-nolib"><p>{{ treeNote || '还没有装资料' }}</p><button class="trpg-btn trpg-btn--small" type="button" @click="goDownload">去下载</button></div>
-          <div v-for="r in rows" :key="r.n.id" class="mn-tree__row" :class="{ 'is-cur': sel === r.n.id }" role="treeitem" :aria-selected="sel === r.n.id" :aria-expanded="r.n.kind === 'prop' ? open.has(r.n.id) : undefined" :aria-level="r.depth + 1" :data-testid="`asset-import-node-${r.n.id}`" :style="{ paddingLeft: `calc(var(--mn-gut, 14px) + ${4 + r.depth * 12}px)` }">
-            <button v-if="r.n.kind === 'prop'" class="mn-tree__tog" type="button" :aria-label="open.has(r.n.id) ? '收起' : '展开'" @click.stop="expand(r.n)"><Icon :name="open.has(r.n.id) ? 'caret-down' : 'caret-right'" :size="12" /></button><span v-else class="mn-tree__tog is-blank" />
-            <button class="mn-tree__main" type="button" :title="r.n.label" @click="pick(r.n)"><span class="mn-tree__name">{{ r.n.label }}</span><em v-if="isClosed(r.n)" class="mn-left__tag" title="这个战役没开这本书">本战役未启用</em></button>
-            <span v-if="badBooks.has(r.n.id)" class="as-imp__bad" :title="badBooks.get(r.n.id)"><Icon name="warning" :size="14" /></span>
-          </div>
-        </div>
+        <TreeTop v-model:query="treeFilter" placeholder="搜类别或书…" :all-open="allOpen" testid="asset-import-tree" @all="toggleAll" @down="tree?.focus(true)" @enter="first" />
+        <p v-if="loadingTree" class="as-rail__note" role="status">读取中…</p>
+        <div v-else-if="treeErr" class="as-rail__note" role="alert">没读出来：{{ treeErr }} <button class="trpg-btn trpg-btn--small" type="button" @click="loadTree()">重试</button></div>
+        <div v-else-if="noLib" class="as-rail__note" data-testid="asset-import-nolib"><p>{{ treeNote || '还没有装资料' }}</p><button class="trpg-btn trpg-btn--small" type="button" @click="goDownload">去下载</button></div>
+        <div v-else-if="treeFilter.trim() && !rows.length" class="tv-none"><p>没有找到「{{ treeFilter.trim() }}」</p><button class="trpg-btn trpg-btn--small" type="button" @click="treeFilter = ''">清空搜索</button></div>
+        <TreeView v-else ref="tree" :rows="rows" label="资料库的类别和书" testid="asset-import-nodes" @open="(r) => pick(r.node)" @toggle="fold">
+          <template #mark="{ row }"><em v-if="row.node && isClosed(row.node)" class="mn-left__tag" title="这个战役没开这本书">本战役未启用</em></template>
+          <template #after="{ row }"><span v-if="badBooks.has(row.key)" class="as-imp__bad" :title="badBooks.get(row.key)"><Icon name="warning" :size="14" /></span></template>
+        </TreeView>
         <p class="as-rail__note">地图请在地图模块导入</p>
       </aside>
       <section class="as-imp__pane">

@@ -65,7 +65,6 @@ export type FlatRow =
   | { kind: 'pins'; key: string; open: boolean; count: number; ind: number }
   | { kind: 'pin'; key: string; id: string; name: string; gone: boolean; ind: number }
   | { kind: 'empty'; key: string; text: string }
-export const ROW_PX = 30
 /** 文件夹的隐藏键，也是它展开没展开的键：「图层编号|文件夹编号」；未分类用一个固定的内部名，不会和真实分类撞。 */
 export const catHiddenKey = (layerId: string, cat: string | null): string => hiddenKey(layerId, cat ?? UNCATEGORIZED)
 
@@ -73,7 +72,7 @@ export const catHiddenKey = (layerId: string, cat: string | null): string => hid
 export interface TilesCtx { hiddenKey: string; rows: ReadonlyArray<{ id: string; name: string }>; missing: number }
 /** 场景物件里的笔记图钉（官方 Scene.notes 里插件放的那一类）：每张图一类「笔记图钉」，不是图层；名字 = 指向的页名（可改）。限知看不到的调用方已筛掉。 */
 export interface PinsCtx { hiddenKey: string; rows: ReadonlyArray<{ id: string; name: string; gone: boolean }> }
-export interface FlatCtx { q: string; open: ReadonlySet<string>; hidden: ReadonlySet<string>; colors: ReadonlyMap<string, string>; base: MapBase; /** 收起着的分组（分组默认展开；键 = 'grp:' + 路径）。 */ closedGroups?: ReadonlySet<string>; tiles?: TilesCtx; pins?: PinsCtx }
+export interface FlatCtx { q: string; open: ReadonlySet<string>; hidden: ReadonlySet<string>; colors: ReadonlyMap<string, string>; base: MapBase; /** 收起着的分组（分组默认展开；键 = 'grp:' + 路径）。 */ closedGroups?: ReadonlySet<string>; /** 搜索时用户自己开过、收过的（清空就不算了）。 */ found?: ReadonlyMap<string, boolean>; tiles?: TilesCtx; pins?: PinsCtx }
 export const SCENE_GROUP = '场景物件', DATA_GROUP = '数据图层'
 export const groupKeyOf = (path: readonly string[]): string => `grp:${path.join('\u0000')}`
 /**
@@ -82,7 +81,7 @@ export const groupKeyOf = (path: readonly string[]): string => `grp:${path.join(
  */
 export function flatRows(all: readonly MapLayer[], ctx: FlatCtx): FlatRow[] {
   const layers = all.filter(inFeatureList)
-  const searching = !!norm(ctx.q)
+  const searching = !!norm(ctx.q), wants = (k: string): boolean => ctx.found?.get(k) ?? ctx.open.has(k), shut = (k: string): boolean => ctx.found?.get(k) === false
   const byId = new Map(layers.map((l) => [l.id, l]))
   const tris = new Map<MapLayer, ReturnType<typeof triOfLayer>>()
   const triOf = (l: MapLayer): ReturnType<typeof triOfLayer> => { let t = tris.get(l); if (!t) { t = triOfLayer(l, ctx.hidden); tris.set(l, t) } return t }
@@ -92,19 +91,20 @@ export function flatRows(all: readonly MapLayer[], ctx: FlatCtx): FlatRow[] {
     const items = (list: readonly MapFeature[], every: boolean, at: number): FlatRow[] => list.filter((f) => every || nameHit(nameOf(l, f), q)).map((f) => { const item = itemOf(l, f); return { kind: 'item', key: item.key, layerId: l.id, item, ind: at, ...itemShown(l, f, ctx.hidden) } })
     /** every = 上级的名字已经命中，下面整个留着。 */
     const folder = (f: Folder, every: boolean, at: number): FlatRow[] => {
-      const key = catHiddenKey(l.id, f.id), hit = every || nameHit(f.name, q), manual = ctx.open.has(key)
+      const key = catHiddenKey(l.id, f.id), hit = every || nameHit(f.name, q), manual = wants(key)
       const body = manual || (search && !hit) ? [...f.children.flatMap((c) => folder(c, hit, at + 1)), ...items(f.own, hit, at + 1)] : []
       if (search && !hit && !body.length) return []
       const open = manual || body.length > 0
       if (open && !body.length) body.push({ kind: 'empty', key: `empty:${key}`, text: '这一类没有要素' })
+      if (shut(key)) return [{ kind: 'cat', key: `cat:${key}`, layerId: l.id, cat: catRowOf(l, f), open: false, tri: tri.of(f), color: f.color ?? ctx.colors.get(l.id) ?? '', ind: at }]
       return [{ kind: 'cat', key: `cat:${key}`, layerId: l.id, cat: catRowOf(l, f), open, tri: tri.of(f), color: f.color ?? ctx.colors.get(l.id) ?? '', ind: at }, ...body]
     }
-    const hit = nameHit(row.name, q), manual = ctx.open.has(l.id)
+    const hit = nameHit(row.name, q), manual = wants(l.id)
     const body = manual || (search && !hit) ? [...tree.top.flatMap((f) => folder(f, hit, ind + 1)), ...items(tree.loose, hit, ind + 1)] : []
     if (search && !hit && !body.length) return []
     if (manual && !body.length) body.push({ kind: 'empty', key: `empty:${l.id}`, text: '这一层没有要素' })
     // 层名命中的层只在手动展开时列内容；要素 / 文件夹名命中的层自动展开
-    return [{ kind: 'layer', key: `layer:${l.id}`, row, open: manual || (search && !hit), tri: tri.layer, hasCats: tree.top.length > 0, ind, exclusive: !!l.meta?.exclusive }, ...body]
+    return [{ kind: 'layer', key: `layer:${l.id}`, row, open: !shut(l.id) && (manual || (search && !hit)), tri: tri.layer, hasCats: tree.top.length > 0, ind, exclusive: !!l.meta?.exclusive }, ...(shut(l.id) ? [] : body)]
   }
   const triOfLayers = (ids: readonly string[]): Tri => {
     const t = ids.map((id) => triOf(byId.get(id)!).layer)
@@ -126,7 +126,7 @@ export function flatRows(all: readonly MapLayer[], ctx: FlatCtx): FlatRow[] {
     const nameOk = (n: string) => nameHit(n, ctx.q)
     const hits = t.rows.filter((r) => !searching || nameOk(r.name) || nameOk('图块'))
     if (searching && !hits.length) return []
-    const open = ctx.open.has(tk) || (searching && !nameOk('图块') && hits.length > 0)
+    const open = !shut(tk) && (wants(tk) || (searching && !nameOk('图块') && hits.length > 0))
     const rows: FlatRow[] = [{ kind: 'tiles', key: `tiles:${tk}`, open, on: !ctx.hidden.has(tk), count: t.rows.length, missing: t.missing, ind }]
     if (open) for (const r of hits) rows.push({ kind: 'tile', key: `tile:${r.id}`, id: r.id, name: r.name, ind: ind + 1 })
     return rows
@@ -137,7 +137,7 @@ export function flatRows(all: readonly MapLayer[], ctx: FlatCtx): FlatRow[] {
     const nameOk = (n: string) => nameHit(n, ctx.q)
     const hits = p.rows.filter((r) => !searching || nameOk(r.name) || nameOk('笔记图钉'))
     if (searching && !hits.length) return []
-    const open = ctx.open.has(p.hiddenKey) || (searching && !nameOk('笔记图钉') && hits.length > 0)
+    const open = !shut(p.hiddenKey) && (wants(p.hiddenKey) || (searching && !nameOk('笔记图钉') && hits.length > 0))
     const rows: FlatRow[] = [{ kind: 'pins', key: `pins:${p.hiddenKey}`, open, count: p.rows.length, ind }]
     if (open) for (const r of hits) rows.push({ kind: 'pin', key: `pin:${r.id}`, id: r.id, name: r.name, gone: r.gone, ind: ind + 1 })
     return rows
@@ -153,7 +153,7 @@ export function flatRows(all: readonly MapLayer[], ctx: FlatCtx): FlatRow[] {
     const tileRows = sceneNode === n && sceneObjects ? [...(ctx.tiles && ctx.tiles.rows.length ? tilesRows(ind + 1) : []), ...pinRows(ind + 1)] : []
     if (searching && !gHit && !mine.length && !kids.length && !tileRows.length) return
     const key = groupKeyOf(n.path)
-    const open = !ctx.closedGroups?.has(key) || (searching && !gHit)
+    const open = !shut(key) && (!ctx.closedGroups?.has(key) || searching)
     const exclusive = n.layers.some((id) => byId.get(id)?.meta?.exclusive)
     out.push({ kind: 'group', key, name: n.name, path: n.path, ind, open, tri: triOfLayers(ids), layerIds: ids, exclusive, scene: sceneNode === n })
     if (open) out.push(...mine, ...kids, ...tileRows)
@@ -161,4 +161,11 @@ export function flatRows(all: readonly MapLayer[], ctx: FlatCtx): FlatRow[] {
   for (const g of topGroups) emit(g, 0)
   for (const id of rootIds) out.push(...block(byId.get(id)!, ctx.q, 0))
   return out
+}
+
+/** 只看：这一行自己勾了 = 'own'，上一层勾了 = 'above'（这一行就不用再勾）。 */
+export function behindOf(l: MapLayer, f: Folder | null, behind: ReadonlySet<string>): 'own' | 'above' | null {
+  if (!behind.size) return null
+  if (f) { if (behind.has(l.id)) return 'above'; for (let x = f.parent; x; x = x.parent) if (behind.has(catHiddenKey(l.id, x.id))) return 'above' }
+  return behind.has(f ? catHiddenKey(l.id, f.id) : l.id) ? 'own' : null
 }

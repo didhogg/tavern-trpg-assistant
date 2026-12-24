@@ -50,6 +50,16 @@ describe('最外层的一篇第一次放到别处：文件夹里也还在', () =
   })
 })
 
+describe('改名能撤销', () => {
+  const start = () => fake({ scenes: [], layers: [], folders: [{ _id: 'F', name: '夹', type: 'JournalEntry', folder: null }], journal: [{ _id: 'N', name: '旧名', pages: [{ _id: 'p', name: '旧名' }] }, { _id: 'M', name: '另一篇', pages: [{ _id: 'q', flags: { 'trpg-assistant': { entries: ['见 {@link 旧名|trpg:note/N}'] } } }] }] })
+  it('正文里提到它的字自动跟着换了，也撤得回，逐字一样；之后用户又改了就不撤', () => {
+    const f = start(), api = useMapNotes(f.deps as never), was = JSON.stringify(f.get()), follow = (from: string, to: string): void => api.renameMentions((_k, t) => (t === from ? to : undefined))
+    const undo = api.renameNoteAt('N', '新名'); follow('旧名', '新名'); expect(JSON.stringify(f.get())).toContain('{@link 新名|'); undo(); expect(JSON.stringify(f.get())).toBe(was)
+    const again = api.renameNoteAt('N', '新名'); follow('旧名', '新名'); api.renameNoteAt('M', '用户改的'); expect(again).toThrow('又有别的改动')
+  })
+  it('文件夹改名', async () => { const f = start(), api = useMapNotes({ ...f.deps, kernelFolder: async (op: { data: Row }) => op.data } as never), was = JSON.stringify(f.get()), undo = await api.renameNoteFolder('F', '新夹'); expect((f.get().folders as Row[])[0]!.name).toBe('新夹'); undo(); expect(JSON.stringify(f.get())).toBe(was) })
+})
+
 describe('没有原生槽的持有者：手动关联进 map.relLinks', () => {
   const rd = (f: ReturnType<typeof fake>) => useMapRelations({ ...f.deps, notes: computed(() => []), holders: computed(() => new Map()), regionLayers: computed(() => []), featurePoint: () => null } as never)
   it('人物关联物品 / 网址；重复不重复；不能关联自己；移除只拿掉这一条', async () => {

@@ -9,9 +9,9 @@ import { hitStack, type HitStack } from '../tool-select'
 /** holder = 它自己的编号，笔记能写在它身上；没有（底图里画着的一个图形）= 只能在原地插图钉（稿 §3.2.1）。 */
 export interface Hit { kind: 'feature' | 'svg' | 'tile'; id: string; holder?: HolderRef }
 export function hitsAt(map: ReturnType<typeof useMapStore>, p: Pt, scale: number, touch = false): { stack: HitStack; order: Hit[] } {
-  // 图里哪些点得到：只有标出的地点，并且在左栏勾着（左栏里没有这一层的老图不管勾）。散字（标题、比例尺、一个个字母）、只分层用的组不算东西，点到等于点空地
-  const listed = map.sceneLayers.some((l) => l.meta?.paintedByBase), ok = (x: SvgEntity): boolean => !!x.place && (!listed || map.svgObjectOf(x.id) !== null)
-  const stack = hitStack(map.featureItems, p, scale, touch), svgHit = map.svgIndex?.hit(p.x, p.y, ok), mine = svgHit ? map.svgObjectOf(svgHit.id) : null
+  // 图里哪些点得到：只有标出的地点，并且在左栏勾着、不是只看（左栏里没有这一层的老图不管勾）。散字（标题、比例尺、一个个字母）、只分层用的组不算东西，点到等于点空地
+  const listed = map.sceneLayers.some((l) => l.meta?.paintedByBase), ok = (x: SvgEntity): boolean => { if (!x.place) return false; const mine = map.svgObjectOf(x.id); return mine === null ? !listed : !map.isBehind(mine) }
+  const stack = hitStack(map.pickItems, p, scale, touch), svgHit = map.svgIndex?.hit(p.x, p.y, ok), mine = svgHit ? map.svgObjectOf(svgHit.id) : null
   // 这个图形是左栏里的一个地点（或它的港口、名字标签）：当那个对象选；不是才当普通图形
   if (mine && !stack.markers.includes(mine) && !stack.lines.includes(mine) && !stack.regions.includes(mine)) { stack.markers.push(mine); stack.order.unshift(mine) }
   const svg = mine ? null : svgHit

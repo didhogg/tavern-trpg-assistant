@@ -9,7 +9,6 @@ import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
 import Segmented from '../../kit/Segmented.vue'
 import AssetRow from '../AssetRow.vue'
 import AssetTile from '../AssetTile.vue'
-import { beginDrag, endDrag } from './drag-state'
 import { useAutoMore } from './use-auto-more'
 import type { Browse } from './use-browse'
 
@@ -23,11 +22,13 @@ const props = defineProps<{
   /** 选择器：当前选中的一格。 */
   pickedKey?: string | null
   menuOf?: (it: CatalogItem) => MenuItem[]
+  /** 刚才那一下是拖：松手后跟着来的点击不算。 */
+  wasDrag?: () => boolean
   /** 本机找不到文件的卡（灰显）。 */
   missing?: ReadonlySet<string>
   sourceOf: (it: CatalogItem) => string
 }>()
-const emit = defineEmits<{ open: [it: CatalogItem]; use: [it: CatalogItem]; menu: [key: string, it: CatalogItem]; openRail: []; add: [] }>()
+const emit = defineEmits<{ open: [it: CatalogItem]; use: [it: CatalogItem]; menu: [key: string, it: CatalogItem]; openRail: []; add: []; /** 抓着一张（或勾着的几张）要拖。 */ grab: [e: PointerEvent, keys: string[], name: string, box: DOMRect] }>()
 const b = props.b
 const scroller = ref<HTMLElement | null>(null)
 const sentinel = ref<HTMLElement | null>(null)
@@ -44,6 +45,7 @@ const tintOf = (it: CatalogItem): boolean => !!it.svg
 const toggle = (it: CatalogItem): void => { if (b.checked.has(it.key)) b.checked.delete(it.key); else b.checked.add(it.key) }
 let lastKey: string | null = null
 function onSelect(it: CatalogItem, ev?: MouseEvent): void {
+  if (props.wasDrag?.()) return
   if (props.manage || props.multi) {
     if (ev?.shiftKey && lastKey) {
       const keys = b.items.value.map((i) => i.key); const a = keys.indexOf(lastKey); const c = keys.indexOf(it.key)
@@ -55,11 +57,11 @@ function onSelect(it: CatalogItem, ev?: MouseEvent): void {
   emit('open', it)
 }
 function onToggle(it: CatalogItem): void { toggle(it); lastKey = it.key }
-function onDragStart(it: CatalogItem, ev: DragEvent): void {
-  if (!props.manage || props.readOnly || !ev.dataTransfer) return
-  const keys = b.checked.has(it.key) ? [...b.checked] : [it.key]
-  ev.dataTransfer.setData('text/plain', it.name); ev.dataTransfer.effectAllowed = 'move'
-  beginDrag('cards', keys)
+/** 整张卡片都能抓；勾、菜单按钮除外。抓的是勾着的其中一张 = 一起拖。 */
+function grab(e: PointerEvent): void {
+  const t = e.target as HTMLElement, el = t.closest<HTMLElement>('[data-key]'), it = el ? b.items.value.find((i) => i.key === el.dataset.key) : undefined
+  if (!props.manage || props.readOnly || !el || !it || t.closest('label, input, .trpg-more, [aria-haspopup]')) return
+  emit('grab', e, b.checked.has(it.key) ? [...b.checked] : [it.key], it.name, el.getBoundingClientRect())
 }
 
 // ── 滚到底自动续读（use-auto-more.ts）
@@ -99,7 +101,7 @@ const crumbText = computed(() => b.crumbs.value.map((c) => c.label).join(' › '
       <Segmented v-model="b.viewMode.value" label="显示方式" :options="[{ value: 'grid', label: '网格' }, { value: 'list', label: '列表' }]" data-testid="asset-viewmode" />
       <slot name="tools" />
     </div>
-    <div ref="scroller" class="as-res__scroll" data-testid="asset-scroll">
+    <div ref="scroller" class="as-res__scroll" @pointerdown="grab" @dragstart.prevent data-testid="asset-scroll">
       <ul v-if="b.viewMode.value === 'list' && b.items.value.length" class="as-res__list" data-testid="asset-list">
         <li class="as-row as-row--head" aria-hidden="true"><span class="as-row__btn as-row__btn--head"><span /><span>名字</span><span>位置</span><span>格式</span><span>来源</span><span>大小</span><span>加入时间</span></span></li>
         <AssetRow v-for="it in b.items.value" :key="it.key" :item="it" :source="sourceOf(it)" :missing="!!it.card && missing?.has(it.card.id)" :checked="b.checked.has(it.key)" :selected="pickedKey === it.key" :selectable="manage || multi" :tint="tintOf(it)" @open="(ev?: MouseEvent) => onSelect(it, ev)" @toggle="onToggle(it)">
@@ -108,8 +110,8 @@ const crumbText = computed(() => b.crumbs.value.map((c) => c.label).join(' › '
       </ul>
       <div v-else-if="b.items.value.length" class="as-res__grid" :class="{ 'is-compact': compact }" data-testid="asset-grid">
         <AssetTile
-v-for="it in b.items.value" :key="it.key" :tile="it" :use="useOfItem(it)" :selected="pickedKey === it.key" :tint="tintOf(it)" :selectable="manage || multi" :checked="b.checked.has(it.key)" :draggable="manage && !readOnly"
-          @select="(ev?: MouseEvent) => onSelect(it, ev)" @use="emit('use', it)" @toggle="onToggle(it)" @dragstart="onDragStart(it, $event)" @dragend="endDrag">
+v-for="it in b.items.value" :key="it.key" :tile="it" :use="useOfItem(it)" :selected="pickedKey === it.key" :tint="tintOf(it)" :selectable="manage || multi" :checked="b.checked.has(it.key)"
+          @select="(ev?: MouseEvent) => onSelect(it, ev)" @use="emit('use', it)" @toggle="onToggle(it)">
           <template #menu><MoreMenu v-if="menuOf" :label="it.name" :items="menuOf(it)" testid="asset-tile-menu" @select="(k: string) => emit('menu', k, it)" /></template>
         </AssetTile>
       </div>

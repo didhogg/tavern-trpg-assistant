@@ -5,7 +5,8 @@
 import { computed, markRaw, onMounted, ref, watch } from 'vue'
 import { previewAssetImport, readAssetBundle } from '../../core/assets/bundle'
 import { parseNode, type CatalogItem, type CatalogNode } from '../../core/assets/catalog'
-import type { CategoryNode } from '../../core/assets/registry/categories'
+import type { Undo } from '../../core/assets/manage'
+import { descendantsOf, type CategoryNode } from '../../core/assets/registry/categories'
 import { activeUses, useDef, type UseId } from '../../core/assets/registry/uses'
 import type { AddContext } from '../../core/assets/target'
 import { useAppStore } from '../../stores/app'
@@ -13,7 +14,7 @@ import { useCampaignStore } from '../../stores/campaign'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
 import { askChoice } from '../kit/choice'
-import { askConfirm } from '../kit/confirm'
+import { askDeleteGroup, askMoveTo } from '../kit/tree/ask'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import { useIconActions } from '../map-next/icon-actions'
 import { useTileAssets } from '../map-next/tile-assets'
@@ -26,8 +27,6 @@ import AssetMovePage from './AssetMovePage.vue'
 import AssetNamePage from './AssetNamePage.vue'
 import AssetUsagePage from './AssetUsagePage.vue'
 import AssetViewPage from './AssetViewPage.vue'
-import CategoryFormPage from './CategoryFormPage.vue'
-import CategoryPlacePage from './CategoryPlacePage.vue'
 import RestorePage from './RestorePage.vue'
 import AssetBrowser from './browse/AssetBrowser.vue'
 import { useBrowse, type UseTab } from './browse/use-browse'
@@ -150,20 +149,38 @@ const sibs = (n: CatalogNode): CatalogNode[] => b.nodes.value.filter((x) => x.pa
 function nodeMenu(n: CatalogNode): MenuItem[] {
   const off = ro.value ? { disabled: true, reason: RO } : {}
   const addTo: MenuItem = { key: 'add', label: '添加到这里', children: [{ key: 'add-file', label: '从电脑选文件…', ...off }, { key: 'add-url', label: '从网址…', ...off }, { key: 'add-lib', label: '从资料库导入…', ...off }] }
-  if (n.kind === 'use') return [{ key: 'newcat', label: '新建分类…', ...off }, addTo, { key: 'export-use', label: '导出这个用途…' }]
+  if (n.kind === 'use') return [{ key: 'newcat', label: '新建分类', ...off }, addTo, { key: 'export-use', label: '导出这个用途…' }]
   if (n.kind !== 'category') return []
   const list = sibs(n); const i = list.findIndex((x) => x.id === n.id)
   const byName = b.treeSort.value === 'name'
   const why = (dis: boolean): Partial<MenuItem> => (byName ? { disabled: true, reason: '按名称排列中，先切到手动顺序' } : dis ? { disabled: true } : off)
   return [
-    { key: 'rename', label: '改名…', ...off }, { key: 'newsub', label: '新建子分类…', ...off }, addTo,
-    { key: 'order', label: '整理位置', ...off, children: [
+    { key: 'rename', label: '改名', keys: 'F2', ...off }, ...(renamed.value.has(n.id) ? [{ key: 'restore', label: '恢复原名', ...off }] : []), { key: 'newsub', label: '新建子分类', ...off }, addTo,
+    { key: 'order', label: '整理位置', sep: true, ...off, children: [
       { key: 'up', label: '上移', ...why(i <= 0) }, { key: 'down', label: '下移', ...why(i >= list.length - 1) },
       { key: 'first', label: '移到最前', ...why(i <= 0) }, { key: 'last', label: '移到最后', ...why(i >= list.length - 1) },
-      { key: 'pos', label: '移到指定位置…', ...(byName ? why(false) : off) }, { key: 'parent', label: '改上级…', ...off },
+      { key: 'pos', label: '移到指定位置…', ...why(list.length < 2) }, { key: 'parent', label: '移到…', sep: true, ...off },
     ] },
-    { key: 'export-cat', label: '导出这个分类…' }, { key: 'del', label: '删除分类…', danger: true, sep: true, ...off },
+    { key: 'export-cat', label: '导出这个分类…' }, { key: 'delete', label: '删除分类…', keys: 'Delete', danger: true, sep: true, ...off },
   ]
+}
+const nodeIdOf = (use: string, category: string | null): string => (category ? `u:${use}/c:${category}` : `u:${use}`)
+/** 默认分类里改过名的（菜单里多一项「恢复原名」）。 */
+const renamed = ref<ReadonlySet<string>>(new Set())
+watch(() => b.nodes.value, async (list) => {
+  const uses = [...new Set(list.map((n) => parseNode(n.id).use).filter((u): u is string => !!u))], out = new Set<string>()
+  for (const u of uses) for (const c of await nodesFor(u)) if (c.def && c.def.name !== c.name) out.add(nodeIdOf(u, c.id))
+  renamed.value = out
+}, { immediate: true })
+const browser = ref<InstanceType<typeof AssetBrowser> | null>(null)
+/** 做一件整理分类的事：做完重读、露出那一行、给撤销。没有变化就不出提示。 */
+async function tidy(what: string, said: string, fn: () => Promise<Undo | null>, show?: string): Promise<void> {
+  try {
+    const undo = await fn()
+    await b.refresh()
+    if (show) browser.value?.reveal(show)
+    if (undo) toast.undoable(said, async () => { await svc.assetManager.undo(undo); void b.refresh() })
+  } catch (e) { toast.error(`${what}：${e instanceof Error ? e.message : String(e)}`) }
 }
 async function nodesFor(use: string): Promise<CategoryNode[]> { return svc.assetCatalog.categoryNodes(use) }
 async function onNodeMenu(k: string, n: CatalogNode): Promise<void> {
@@ -171,66 +188,67 @@ async function onNodeMenu(k: string, n: CatalogNode): Promise<void> {
   if (!use) return
   const c: AddContext = { scope: 'mine', use, nodeId: n.id }
   if (k.startsWith('add-')) { runAdd(k.slice(4) === 'lib' ? 'lib' : k.slice(4), c); return }
-  if (k === 'newcat' || k === 'newsub') { newCategory(use, k === 'newsub' ? catIdOf(n) : null); return }
   const all = await nodesFor(use)
   const node = all.find((x) => x.id === catIdOf(n))
   if (k === 'export-use') { modal.push({ key: 'asset-export', title: '导出素材', component: markRaw(AssetExportPage), variant: 'dialog', width: 520, props: { initial: 'use', use, useLabel: useDef(use)?.label ?? use } }); return }
   if (!node) return
   if (k === 'export-cat') { modal.push({ key: 'asset-export', title: '导出素材', component: markRaw(AssetExportPage), variant: 'dialog', width: 520, props: { initial: 'category', use, useLabel: useDef(use)?.label ?? use, category: node.id, categoryLabel: node.name } }); return }
-  if (k === 'rename') { modal.push({ key: `asset-cat-rename:${node.id}`, title: '改名', component: markRaw(CategoryFormPage), variant: 'dialog', width: 460, height: 360, props: { mode: 'rename', uses: [use], use, node, onDone: () => void b.refresh() } }); return }
-  if (k === 'pos' || k === 'parent') { modal.push({ key: `asset-cat-place:${node.id}`, title: k === 'pos' ? '移到指定位置' : '改上级', component: markRaw(CategoryPlacePage), variant: 'dialog', width: 460, height: 520, props: { mode: k === 'pos' ? 'position' : 'parent', use, node, nodes: all, onDone: () => void b.refresh() } }); return }
-  if (k === 'del') { await deleteCategory(use, node, all, n); return }
-  const list = all.filter((x) => x.parent === node.parent && !x.hidden).sort((x, y) => x.order - y.order)
-  const i = list.findIndex((x) => x.id === node.id)
-  try {
-    let undo = null
-    if (k === 'up' || k === 'down') undo = await svc.assetManager.moveCategory(use, node, k === 'up' ? -1 : 1, all)
-    else if (k === 'first') undo = await svc.assetManager.placeCategory(use, node, { parent: node.parent, before: list[0]?.id ?? null }, all)
-    else if (k === 'last') undo = await svc.assetManager.placeCategory(use, node, { parent: node.parent, before: null }, all)
-    if (undo) toast.undoable(`已移动「${node.name}」`, async () => { await svc.assetManager.undo(undo!); void b.refresh() })
-    void i
-    void b.refresh()
-  } catch (e) { toast.error(`没移动成功：${e instanceof Error ? e.message : String(e)}`) }
+  const list = all.filter((x) => x.parent === node.parent && !x.hidden).sort((x, y) => x.order - y.order), rest = list.filter((x) => x.id !== node.id), place = (to: { parent: string | null; before?: string | null }): Promise<void> => tidy('没移动成功', `已移动「${node.name}」`, () => svc.assetManager.placeCategory(use, node, to, all), n.id)
+  if (k === 'restore') await tidy('没有恢复成功', '已恢复原名', () => svc.assetManager.restoreName(use, node, all), n.id)
+  else if (k === 'delete') await deleteCategory(use, node, all, n)
+  else if (k === 'up' || k === 'down') await tidy('没移动成功', `已移动「${node.name}」`, () => svc.assetManager.moveCategory(use, node, k === 'up' ? -1 : 1, all), n.id)
+  else if (k === 'first') await place({ parent: node.parent, before: rest[0]?.id ?? null })
+  else if (k === 'last') await place({ parent: node.parent, before: null })
+  else if (k === 'pos') {
+    const at = list.findIndex((x) => x.id === node.id), got = await askMoveTo({ title: '移到指定位置', lead: `把「${node.name}」放到哪里`, choices: [{ key: '0', label: '放在最前', ...(at === 0 ? { here: true } : {}) }, ...rest.map((x, i) => ({ key: String(i + 1), label: `放在「${x.name}」之后`, ...(at === i + 1 ? { here: true } : {}) }))] })
+    if (got) await place({ parent: node.parent, before: rest[Number(got.key)]?.id ?? null })
+  } else if (k === 'parent') {
+    // 只列同一个用途的分类；自己和下面的不能选
+    const mine = new Set([node.id, ...descendantsOf(all, node.id)]), TOP = '', out: Array<{ key: string; label: string; depth: number; icon?: string; here?: boolean; why?: string }> = [{ key: TOP, label: '最外层', depth: 0, ...(node.parent === null ? { here: true } : {}) }]
+    const walk = (p: string | null, depth: number): void => { for (const x of all.filter((y) => y.parent === p && !y.hidden).sort((a, c) => a.order - c.order)) { out.push({ key: x.id, label: x.name, depth, icon: 'folder-simple', ...(x.id === node.parent ? { here: true } : mine.has(x.id) ? { why: '不能放进自己里面' } : {}) }); walk(x.id, depth + 1) } }
+    walk(null, 0)
+    const got = await askMoveTo({ title: '移到…', lead: `把「${node.name}」移到`, choices: out })
+    if (got) await place({ parent: got.key || null })
+  }
 }
-function newCategory(use?: UseId, parent?: string | null): void {
-  const sel = b.selNode.value
-  const selUse = sel ? useOfNode(sel) : null
-  const u = use ?? selUse ?? (tab.value !== 'all' ? tab.value : activeUses()[0]!.id)
-  const par = parent !== undefined ? parent : sel && sel.kind === 'category' && selUse === u ? parseNode(sel.id).category ?? null : null
-  const choices = tab.value === 'all' && !use && !selUse ? activeUses().map((x) => x.id) : [u]
-  modal.push({ key: 'asset-cat-new', title: '新建分类', component: markRaw(CategoryFormPage), variant: 'dialog', width: 460, height: 440, props: { mode: 'new', uses: choices, use: u, parent: par, onDone: async (r: { id: string }) => { await b.refresh(); const id = `u:${u}/c:${r.id}`; b.reveal(id); b.selectNode(id) } } })
+async function renameCategory(n: CatalogNode, name: string): Promise<void> {
+  const use = useOfNode(n), all = use ? await nodesFor(use) : [], node = all.find((x) => x.id === catIdOf(n))
+  if (use && node) await tidy('没改成', '已改名', () => svc.assetManager.renameCategory(use, node, name, all), n.id)
+}
+async function createCategory(under: string, name: string): Promise<void> {
+  const p = parseNode(under)
+  if (!p.use) return
+  try {
+    const r = await svc.assetManager.createCategory(p.use, p.category ?? null, name, await nodesFor(p.use)), id = nodeIdOf(p.use, r.id)
+    await b.refresh(); b.selectNode(id); browser.value?.reveal(id)
+    toast.undoable(`已新建「${name}」`, async () => { await svc.assetManager.undo(r.undo); void b.refresh() })
+  } catch (e) { toast.error(`没能新建分类：${e instanceof Error ? e.message : String(e)}`) }
+}
+/** 一个分类连它下面的，直接能看到的内置图标（它们不在素材表里，删的时候只记差别）。 */
+async function builtinIn(use: UseId, nodeId: string): Promise<string[]> {
+  const out: string[] = []
+  let cursor: string | null = null
+  do { const r = await svc.assetCatalog.query({ scope: 'mine', use, source: 'builtin' }, nodeId, { limit: 500, ...(cursor ? { cursor } : {}) }); out.push(...r.items.map((i) => i.card?.id).filter((x): x is string => !!x)); cursor = r.done ? null : r.cursor } while (cursor)
+  return out
 }
 async function deleteCategory(use: UseId, node: CategoryNode, all: CategoryNode[], n: CatalogNode): Promise<void> {
-  const up = node.parent ? all.find((x) => x.id === node.parent)?.name : null
-  const kids = all.filter((x) => x.parent === node.id && !x.hidden).length
-  const ok = await askConfirm({
-    title: `删除分类「${node.name}」`, message: '会发生什么', confirmLabel: '删除分类', danger: true,
-    details: [`直接放在里面的素材移到「${up ?? '未分类'}」`, ...(kids ? [`${kids} 个子分类上移一级${up ? `，挂到「${up}」下面` : '，变成顶层'}`] : []), '素材本身不会被删除', ...(node.fromDefault ? ['这是默认分类：可以用左栏 [⋯] 里的「恢复默认分类」找回'] : [])],
+  const up = node.parent ? all.find((x) => x.id === node.parent)?.name : null, kids = all.filter((x) => x.parent === node.id && !x.hidden).length, cards = n.count ?? 0
+  const how = !kids && !cards ? 'keep' : await askDeleteGroup({
+    title: `删除分类「${node.name}」？`, lead: `里面有 ${[cards ? `${cards} 张素材` : '', kids ? `${kids} 个子分类` : ''].filter(Boolean).join('、')}，怎么办？`, keep: up ? `留着，移到「${up}」` : kids && cards ? '留着，素材移到「未分类」，子分类放到最外层' : kids ? '留着，放到最外层' : '留着，移到「未分类」',
+    notes: ['已经用在人物、地图上的图不受影响。', ...(node.fromDefault ? ['这是默认分类，可以用「恢复默认分类」找回。'] : [])], go: '删除分类',
   })
-  if (!ok) return
-  try {
-    const r = await svc.assetManager.deleteCategory(use, node, all)
-    const sel = b.sel.value
-    b.selectView('all'); if (sel.kind === 'node' && sel.id !== n.id) b.selectNode(sel.id)
-    await b.refresh()
-    toast.undoable(`已删除分类「${node.name}」`, async () => { await svc.assetManager.undo(r.undo); void b.refresh() })
-  } catch (e) { toast.error(`没有删除成功：${e instanceof Error ? e.message : String(e)}`) }
+  if (!how) return
+  const sel = b.sel.value
+  if (sel.kind === 'node' && (sel.id === n.id || descendantsOf(all, node.id).some((x) => nodeIdOf(use, x) === sel.id))) b.selectView('all')
+  await tidy('没有删除成功', `已删除分类「${node.name}」`, async () => (await svc.assetManager.deleteCategory(use, node, all, how === 'all' ? { withContents: true, builtin: await builtinIn(use, n.id) } : {})).undo)
 }
 async function onDropCategory(src: string, target: string, zone: 'before' | 'into' | 'after'): Promise<void> {
-  const use = parseNode(src).use
-  const sId = parseNode(src).category; const tId = parseNode(target).category
-  if (!use || !sId || !tId) return
-  const all = await nodesFor(use)
-  const s = all.find((x) => x.id === sId); const t = all.find((x) => x.id === tId)
-  if (!s || !t) return
-  try {
-    const sibsOf = all.filter((x) => x.parent === t.parent && !x.hidden && x.id !== s.id).sort((x, y) => x.order - y.order)
-    const place = zone === 'into' ? { parent: t.id } : zone === 'before' ? { parent: t.parent, before: t.id } : { parent: t.parent, before: sibsOf[sibsOf.findIndex((x) => x.id === t.id) + 1]?.id ?? null }
-    const undo = await svc.assetManager.placeCategory(use, s, place, all)
-    if (zone === 'into') b.open.add(`u:${use}/c:${t.id}`)
-    await b.refresh()
-    if (undo) toast.undoable(`已移动「${s.name}」`, async () => { await svc.assetManager.undo(undo); void b.refresh() })
-  } catch (e) { toast.error(`没移动成功：${e instanceof Error ? e.message : String(e)}`) }
+  const use = parseNode(src).use, all = use ? await nodesFor(use) : [], s = all.find((x) => x.id === parseNode(src).category), t = all.find((x) => x.id === parseNode(target).category)
+  if (!use || !s) return
+  const sibs = t ? all.filter((x) => x.parent === t.parent && !x.hidden && x.id !== s.id).sort((x, y) => x.order - y.order) : []
+  const to = !t ? { parent: null } : zone === 'into' ? { parent: t.id } : { parent: t.parent, before: zone === 'before' ? t.id : sibs[sibs.findIndex((x) => x.id === t.id) + 1]?.id ?? null }
+  if (zone === 'into') b.openNode(target)
+  await tidy('没移动成功', `已移动「${s.name}」`, () => svc.assetManager.placeCategory(use, s, to, all), src)
 }
 async function onDropCards(keys: string[], target: string): Promise<void> {
   const p = parseNode(target)
@@ -298,8 +316,8 @@ const tabs = computed(() => [{ id: 'all' as UseTab, label: '全部' }, ...active
       <button v-for="t in tabs" :key="t.id" class="as-lib2__tab" :class="{ 'is-on': tab === t.id }" role="tab" type="button" :aria-selected="tab === t.id" :data-testid="`asset-use-${t.id}`" @click="tab = t.id">{{ t.label }}</button>
     </div>
     <AssetBrowser
-:b="b" manage :read-only="ro" :campaign="campaign.hasCampaign" :missing="missing" :source-of="sourceOf" :menu-of="itemMenu" :node-menu-of="nodeMenu" :head-menu="headMenu"
-      @open="openDetail" @use="openDetail" @menu="onItemMenu" @node-menu="onNodeMenu" @head-menu="onHeadMenu" @new-category="newCategory()" @add="runAdd('file')" @drop-category="onDropCategory" @drop-cards="onDropCards">
+ref="browser" :b="b" manage :read-only="ro" :campaign="campaign.hasCampaign" :missing="missing" :source-of="sourceOf" :menu-of="itemMenu" :node-menu-of="nodeMenu" :head-menu="headMenu"
+      @open="openDetail" @use="openDetail" @menu="onItemMenu" @node-menu="onNodeMenu" @head-menu="onHeadMenu" @rename-category="renameCategory" @create-category="createCategory" @add="runAdd('file')" @drop-category="onDropCategory" @drop-cards="onDropCards">
       <template #tools><MoreMenu label="添加" text="＋ 添加" primary :items="addMenu" testid="asset-add" @select="(k: string) => runAdd(k)" /></template>
       <template #multibar>
         <div v-if="selCount" class="as-multibar" role="toolbar" aria-label="已选素材的操作" data-testid="asset-multibar">

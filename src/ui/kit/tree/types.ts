@@ -1,5 +1,6 @@
 // 全插件同一种树（稿 §5.8，单元 2 指令 §3）：每棵树只交出「有哪些行、哪行能做什么」，画、点、键盘、右键、拖、原地打字都在 TreeView。
 import type { MenuItem } from '../MoreMenu.vue'
+import type { DragSrc } from './use-drag'
 
 export interface TreeRow {
   key: string; kind: string; depth: number; name: string
@@ -94,4 +95,7 @@ export interface TreeApi {
   /** 指针还在不在这棵树的左右范围里。 */
   has: (e: { clientX: number }) => boolean
   scroll: { get: () => number; set: (v: number) => void }
+  /** 从树外面抓着东西拖进来（素材卡片）；wasDrag = 刚才那一下是拖，跟着来的点击不算。 */
+  grab: (e: PointerEvent, src: DragSrc, box: DOMRect) => void
+  wasDrag: () => boolean
 }

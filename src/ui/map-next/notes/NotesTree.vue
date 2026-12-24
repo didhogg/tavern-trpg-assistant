@@ -12,6 +12,7 @@ import Icon from '../../kit/Icon.vue'
 import type { MenuItem } from '../../kit/MoreMenu.vue'
 import TreeTop from '../../kit/tree/TreeTop.vue'
 import TreeView from '../../kit/tree/TreeView.vue'
+import { useFolds } from '../../kit/tree/folds'
 import { askMoveTo } from '../../kit/tree/ask'
 import type { Drop, TreeApi, TreeRow, Zone } from '../../kit/tree/types'
 import type { DragSrc } from '../../kit/tree/use-drag'
@@ -25,7 +26,7 @@ import type { BoxRef } from '../../../core/map/note-order'
 import { refKey } from '../../../core/map/refs'
 import { holderOf, rowKey, useNoteOps } from './note-ops'
 import { placesOf, type Place } from './places-of'
-import { fold, foldBase, firstMap, order, resetFor, selected, wantRow } from './tree-state'
+import { firstMap, noteFolds, order, resetFor, selected, wantRow } from './tree-state'
 import { useNotePlaces } from './use-places'
 
 type Row = NoteTreeRow & TreeRow
@@ -44,20 +45,10 @@ const firstOpen = computed(() => {
   if (hit) { for (const n of [...hit.above, hit.node]) out.add(n.key); const inside = (n: typeof hit.node): void => n.kids.forEach((k) => { if (k.kind === 'area' || k.kind === 'spot') { out.add(k.key); inside(k) } }); inside(hit.node) }
   return out
 })
-const searching = computed(() => !!query.value.trim()), found = ref(new Map<string, boolean>())
-watch(query, () => { found.value = new Map() })
-const isOpen = (n: { key: string }): boolean => (searching.value ? found.value.get(n.key) ?? true : fold.value.get(n.key) ?? (foldBase.value === 'first' ? firstOpen.value.has(n.key) : foldBase.value === 'all'))
+const state = useFolds(noteFolds, { query, first: (k) => firstOpen.value.has(k), all: () => folds(model.value.roots).map((n) => n.key), stay: () => chainTo(model.value.roots, (n) => n.key === selected.value)?.above.map((n) => n.key) ?? [] }), { searching, setOpen, allOpen, toggleAll } = state
+const isOpen = (n: { key: string }): boolean => state.isOpen(n.key)
 const rows = computed((): Row[] => flatRows(model.value.roots, { open: isOpen, query: query.value, selected: selected.value, unit: opened.value, notes: map.visibleById })
   .map((r) => { const has = hasMenu(r); return { ...r, ...(renames(r) ? { rename: true } : {}), ...(!map.readOnly && (r.node.unit || isBox(r.node)) ? { drag: true } : {}), ...(!r.node.unit && (isHolder(r.node) || isBox(r.node) || r.key === MINE) ? { into: true } : {}), ...(has ? { menu: () => menuOf(r) } : {}) } }))
-const allOpen = computed(() => folds(model.value.roots).every(isOpen))
-function setOpen(key: string, on: boolean): void { const m = new Map(searching.value ? found.value : fold.value).set(key, on); if (searching.value) found.value = m; else fold.value = m }
-function toggleAll(): void {
-  const on = !allOpen.value
-  if (searching.value) { found.value = new Map(folds(model.value.roots).map((n) => [n.key, on])); return }
-  // 收起时，选中那一行的各级上级留着
-  const keep = on ? null : chainTo(model.value.roots, (n) => n.key === selected.value)
-  foldBase.value = on ? 'all' : 'none'; fold.value = new Map((keep?.above ?? []).map((n) => [n.key, true]))
-}
 const keep = { save: () => ({ top: tree.value?.scroll.get() ?? 0 }), back: (v: unknown) => void nextTick(() => tree.value?.scroll.set((v as { top: number }).top)) } // 没搜到时树不在，等它回来再滚
 
 // ───── 区域：展开哪张图算哪张；搜索时把有笔记的几张都算完 ─────
@@ -148,7 +139,7 @@ function show(key: string, tries = 3): void {
   void nextTick(() => {
     const hit = chainTo(model.value.roots, (n) => n.key === key)
     if (!hit) { if (tries) setTimeout(() => show(key, tries - 1), 120); return }
-    const m = new Map(searching.value ? found.value : fold.value); for (const n of hit.above) m.set(n.key, true); if (searching.value) found.value = m; else fold.value = m
+    state.openAll(hit.above.map((n) => n.key))
     tree.value?.reveal(key)
   })
 }
@@ -191,9 +182,8 @@ async function create(name: string | null): Promise<void> { const m = making.val
 function rename(r: Row, name: string): void {
   void (async () => {
     try {
-      const u = r.node.unit
-      if (u) { if (u.page === null) map.renameNoteAt(u.note, name); else map.renameNotePage(u.note, u.page, name) }
-      else if (r.kind === 'book') map.renameNoteAt(r.node.at!, name); else await map.editNoteFolder(r.node.at!, { name })
+      const u = r.node.unit, id = r.node.at!
+      ops.undoToast('已改名', u ? (u.page === null ? map.renameNoteAt(u.note, name) : map.renameNotePage(u.note, u.page, name)) : r.kind === 'book' ? map.renameNoteAt(id, name) : await map.renameNoteFolder(id, name))
       show(r.key)
     } catch (e) { fail('没能改名', e) }
   })()

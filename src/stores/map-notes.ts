@@ -376,8 +376,15 @@ export function useMapNotes(d: MapNotesDeps) {
       putBack(before)
     }
   }
+  /** 改了名，正文里提到它的字会自己跟着换。那一下不是用户改的，不能因为它就不让撤销：比之前先扣掉。 */
+  const echoes: Array<{ from: string; to: string }> = []
+  function beforeEcho(journal: unknown): unknown {
+    let text = JSON.stringify(journal), hit = false
+    for (const e of [...echoes].reverse()) if (e.to === text) { text = e.from; hit = true }
+    return hit ? JSON.parse(text) as unknown : journal
+  }
   /** 引用相同最快；组合层重算过（内容没变、引用换了）就按内容比：只有这几项真的又被改过才算变了。 */
-  function unchangedSince(after: Row): boolean { const now = pickTouched(); return !TOUCHED.some((k) => now[k] !== after[k] && JSON.stringify(now[k]) !== JSON.stringify(after[k])) }
+  function unchangedSince(after: Row): boolean { const now = pickTouched(); return !TOUCHED.some((k) => now[k] !== after[k] && JSON.stringify(now[k]) !== JSON.stringify(after[k]) && !(k === 'journal' && JSON.stringify(beforeEcho(now[k])) === JSON.stringify(after[k]))) }
   function putBack(before: Row): void { d.write((map) => { const b = blockForWrite(map); const next: Row = { ...b }; for (const k of TOUCHED) if (before[k] === undefined) delete next[k]; else next[k] = before[k]; return next }) }
   const placeNoteAt = (id: string, to: { folder: string | null; before: string | null }): (() => void) => { guard(); noteOrThrow(id); return undoable(() => d.write((map) => placeNote(blockForWrite(map), id, to))) }
   /** 文件夹（好几页的日志也算）换位置、换上级。 */
@@ -455,7 +462,8 @@ export function useMapNotes(d: MapNotesDeps) {
     if (!rows.length) throw new Error('这个文件夹里还没有笔记')
     return { text: JSON.stringify(journalForFoundry(rows as Row[]), null, 1), count: rows.length }
   }
-  function renameNoteAt(id: string, name: string): void { writeJournal((j) => renameNote(j, id, name)) }
+  /** 改名，交回撤销。 */
+  const renameNoteAt = (id: string, name: string): (() => void) => undoable(() => writeJournal((j) => renameNote(j, id, name)))
   /** 删文件夹：里面的移到上一级，或连子文件夹和笔记一起删；一步撤销。 */
   const removeFolder = (id: string, withContents: boolean): (() => void) => { guard(); if (withContents) needFull(); return undoable(() => d.write((map) => deleteNoteFolderIn(blockForWrite(map), id, withContents))) }
   function setNoteTags(id: string, tags: string[]): void { writeJournal((j) => setNoteFlags(j, id, { tags })) }
@@ -491,9 +499,13 @@ export function useMapNotes(d: MapNotesDeps) {
       })
       return hit ? { ...j, pages } : j
     })
-    if (next.some((j, i) => j !== rows[i])) writeJournal(() => next)
+    if (!next.some((j, i) => j !== rows[i])) return
+    const from = rawJournal.value
+    writeJournal(() => next)
+    echoes.push({ from: JSON.stringify(from), to: JSON.stringify(rawJournal.value) }); if (echoes.length > 8) echoes.shift()
   }
-  function renameNotePage(id: string, pageId: string, name: string): void { writeJournal((j) => renamePageIn(j, id, pageId, name)) }
+  const renameNotePage = (id: string, pageId: string, name: string): (() => void) => undoable(() => writeJournal((j) => renamePageIn(j, id, pageId, name)))
+  const renameNoteFolder = (id: string, name: string): Promise<() => void> => undoableLater(() => editNoteFolder(id, { name }))
   /** 彻底删除：同时从所有要素和地图上摘掉（参考图不动）。 */
   function deleteNote(id: string): void { guard(); needFull(); noteOrThrow(id); d.write((map) => deleteNoteIn(map as Row, id)) }
 
@@ -616,7 +628,7 @@ export function useMapNotes(d: MapNotesDeps) {
 
   return {
     notes, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
-    createNoteFolder, editNoteFolder, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, storeImage,
+    createNoteFolder, editNoteFolder, renameNoteFolder, beforeEcho, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, storeImage,
     featureImages, sceneImages, setFeatureImages, setSceneImages, removeFeatureImage, ownAssets, addOwnAsset, removeOwnAsset, assetSummary,
   }
 }

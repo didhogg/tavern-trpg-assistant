@@ -7,7 +7,7 @@ import type { Pt } from '../../../core/map/grid'
 import { handlePoints } from '../../../core/map/tile-edit'
 import { useMapStore } from '../../../stores/map'
 import { resizeByHandle, resizeByRail, type Calib } from '../tool-calibrate'
-import { hitFeature, hitMarker, midList, nearestMid, nearestVertex, shifted, vertexList, withInserted, withVertex, type Mid, type Ref } from '../tool-select'
+import { hitFeature, hitMarker, hitStack, midList, nearestMid, nearestVertex, shifted, vertexList, withInserted, withVertex, type Mid, type Ref } from '../tool-select'
 import { useMapTools } from '../tools'
 import type { IconImages } from './icon-images'
 import type { SceneTilesLayer } from './scene-layer'
@@ -58,19 +58,21 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
   // ───────── 单击、双击、悬停 ─────────
   let quietUntil = 0
   const quiet = (ms = 80): void => { quietUntil = Date.now() + ms }
+  /** 点中谁。已经选中的那一个勾了只看，也还点得到它，不然改到一半就拖不动了。 */
+  const hitAt = (p: Pt, touch: boolean): string | null => hitFeature(map.pickItems, p, scale(), touch) ?? (tools.sel && map.isBehind(tools.sel) && hitStack(map.featureItems, p, scale(), touch).order.includes(tools.sel) ? tools.sel : null)
   function onClick(e: Pointer, second: boolean): void {
     const at = stage.pointOf(e), p = inScene(at), oe = e.originalEvent, t = tools.active
     if (map.guide?.pick) { map.guide.pick(map.copyFlow ? tools.snapped(p, oe.altKey) : p); return } // 引导条正在等一个点：只交给它
     if (!t || t === 'grid' || tools.spaceDown || Date.now() < quietUntil) return
     if (selecting()) { // 点中哪条选哪条（要素在图块之上）；都没点中 = 取消选中
       if (tile.suppressed()) return
-      const hit = hitFeature(map.featureItems, at, scale(), isTouch(oe)), tid = hit ? null : tile.pick(at)
+      const hit = hitAt(at, isTouch(oe)), tid = hit ? null : tile.pick(at)
       if (tid) tools.selectTile(tid); else tools.selectFeature(hit)
       return
     }
     if (second || (t === 'draw' && tools.dMode === 'tile')) return // 双击的第二下由双击收尾；放图块归手柄那一层
     if (t === 'measure') { tools.measureClick(p); return }
-    const over = tools.dKind === 'point' ? hitMarker(map.featureItems, at, scale(), isTouch(oe)) : null
+    const over = tools.dKind === 'point' ? hitMarker(map.pickItems, at, scale(), isTouch(oe)) : null
     if (over) { tools.pickExistingPoint(over.key); return } // 点中已有的点 = 选中它，不叠新点
     const first = tools.dPts[0]
     tools.drawClick(p, { alt: oe.altKey, touch: isTouch(oe) || matchMedia('(pointer: coarse)').matches, toFirst: first && tools.dKind === 'area' ? dist(stage.toScreen(first), { x: e.pixel[0]!, y: e.pixel[1]! }) : null })
@@ -88,7 +90,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     if (t === 'measure') { tools.measureHover(p); return }
     if (t === 'grid') { const h = hitRuler(stage.toScreen(at), false); view.hot.value = h; root.dataset.cursor = !h ? '' : h === 'anchor' ? 'move' : h === 'hx' || h === 'rx' ? 'ew' : 'ns'; return }
     if (t !== 'draw' || tools.dMode === 'select' || tools.dMode === 'tile') return
-    const over = tools.dKind === 'point' ? hitMarker(map.featureItems, p, scale()) : null
+    const over = tools.dKind === 'point' ? hitMarker(map.pickItems, p, scale()) : null
     tools.hoverPointKey = over?.key ?? null
     root.dataset.cursor = over ? 'pointer' : ''
     if (over) { tools.hover = null; tools.snapHit = false } else tools.hover = tools.snapped(p, alt)
@@ -128,7 +130,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     if (cur) { vertex = nearestVertex(vertexList(cur.geometry, cur.toPx), p, k, touch)?.ref ?? null; if (!vertex && cur.fromPx) mid = nearestMid(midList(cur.geometry, cur.toPx), p, k, touch) }
     const onHandle = !!vertex || !!mid
     if (!onHandle) {
-      key = hitFeature(map.featureItems, p, k, touch)
+      key = hitAt(p, touch)
       if (!key) return false
       if (key !== tools.sel) tools.selectFeature(key)
     }
@@ -160,14 +162,14 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
       move: (q) => { view.box.value = [start, q] },
       end(q, _e, commit) {
         if (!commit) return
-        if (view.box.value) { const r = normRect(start, q); map.addMulti([...boxHits(map.featureItems, r).map((id) => ({ kind: 'feature' as const, id })), ...tilesIn(r)]); return }
-        const key = add ? hitFeature(map.featureItems, start, scale(), touch) : null, tid = add && !key ? tile.pick(start) : null
+        if (view.box.value) { const r = normRect(start, q); map.addMulti([...boxHits(map.pickItems, r).map((id) => ({ kind: 'feature' as const, id })), ...tilesIn(r)]); return }
+        const key = add ? hitAt(start, touch) : null, tid = add && !key ? tile.pick(start) : null
         if (key) map.toggleMulti({ kind: 'feature', id: key }); else if (tid) map.toggleMulti({ kind: 'tile', id: tid })
       },
     })
   }
   function tilesIn(r: Rect): MultiItem[] {
-    if (map.hiddenKeys.has(`tiles:${map.current?._id ?? ''}`)) return []
+    if (map.tilesOff) return []
     return map.sceneTiles.filter((t) => { const c = Object.values(handlePoints(t, 0).scale), xs = c.map((q) => q[0]), ys = c.map((q) => q[1]); return Math.max(...xs) >= r.x0 && Math.min(...xs) <= r.x1 && Math.max(...ys) >= r.y0 && Math.min(...ys) <= r.y1 }).map((t) => ({ kind: 'tile' as const, id: t.id }))
   }
 
@@ -209,7 +211,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
   const onDown = (e: PointerEvent): void => {
     if (tools.spaceDown || e.button > 0 || grip) return
     if (!map.guide && (!tools.active || selecting()) && (e.shiftKey || tools.boxMode || tools.addMode)) { gripBox(e); return }
-    if (selecting()) { if (!tile.onDown(e, (p) => !!hitFeature(map.featureItems, p, scale(), isTouch(e)))) gripFeature(e); return }
+    if (selecting()) { if (!tile.onDown(e, (p) => !!hitAt(p, isTouch(e)))) gripFeature(e); return }
     if (tools.active === 'grid') { gripRuler(e); return }
     // 测距：还没开始 / 已定格时按住拖，松手直接定格成一段；没拖起来就是普通单击
     if (tools.active === 'measure' && !isTouch(e) && (!tools.mPts.length || tools.mDone)) {

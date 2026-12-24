@@ -46,11 +46,11 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   const place = (): Pt | null => (map.partyMarker && !tools.active ? map.partyMarker : null)
   /** 被吸中的点走统一的「临时聚焦」；右栏「在：…」实时回显。at 空 = 取消。 */
   function showSnap(at?: string): void {
-    const on = !!at && map.featureItems.markers.some((x) => x.key === at)
+    const on = !!at && map.pickItems.markers.some((x) => x.key === at)
     hoverRow.snap = on ? at : null
     pin?.el.classList.toggle('is-snapped', on)
   }
-  const candidate = (p: Pt, free: boolean) => snapPlace(map.featureItems.markers, p, scale(), free)
+  const candidate = (p: Pt, free: boolean) => snapPlace(map.pickItems.markers, p, scale(), free)
   const settle = (p: Pt, at: string | undefined, what: string): void => { try { map.placeParty(p, at) } catch (e) { toast.push('error', `没能${what}：${said(e)}`) } }
   function syncPin(): void {
     const p = place()
@@ -109,7 +109,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   }
   function onDouble(e: Pointer): void {
     if (tools.active === 'measure' || tools.active === 'draw' || map.local?.ui.picking) return
-    const p = stage.pointOf(e), key = tools.active ? null : hitFeature(map.featureItems, p, scale(), touch(e)), h = key ? map.featureAt(key) : null
+    const p = stage.pointOf(e), key = tools.active ? null : hitFeature(map.pickItems, p, scale(), touch(e)), h = key ? map.featureAt(key) : null
     if (h) {
       const targets = featureTo(h.feature).filter((id) => map.scenes.some((s) => s._id === id))
       if (targets.length === 1) { nav.go({ scene: targets[0]! }, 'pin'); return }
@@ -123,7 +123,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     const e = e0 as Pointer
     if (e.dragging || dragging) return
     const p = stage.pointOf(e), picking = map.local?.ui.picking && !map.pickRequest && !tools.active
-    point(!tools.active && !map.local?.ui.picking ? hitMarker(map.featureItems, p, scale(), touch(e))?.key ?? null : null)
+    point(!tools.active && !map.local?.ui.picking ? hitMarker(map.pickItems, p, scale(), touch(e))?.key ?? null : null)
     showSnap(picking ? candidate(p, e.originalEvent.altKey).at : undefined)
   }
   const onLeave = (): void => { if (!dragging) showSnap(); point(null) }

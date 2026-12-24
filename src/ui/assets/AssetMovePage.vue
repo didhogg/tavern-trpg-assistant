@@ -23,7 +23,7 @@ const load = async (): Promise<void> => { nodes.value = await svc.assetCatalog.c
 onMounted(load)
 watch(use, async () => { cat.value = null; await load() })
 function create(): void {
-  modal.push({ key: `asset-cat-new:${use.value}`, title: '新建分类', component: markRaw(CategoryFormPage), variant: 'dialog', width: 460, height: 420, props: { mode: 'new', uses: [use.value], use: use.value, onDone: async (r: { id: string }) => { await load(); cat.value = r.id } } })
+  modal.push({ key: `asset-cat-new:${use.value}`, title: '新建分类', component: markRaw(CategoryFormPage), variant: 'dialog', width: 460, height: 420, props: { uses: [use.value], use: use.value, onDone: async (r: { id: string }) => { await load(); cat.value = r.id } } })
 }
 async function submit(): Promise<void> {
   if (busy.value) return

@@ -149,7 +149,7 @@ function onHover(e0: unknown): void {
 onMounted(() => {
   if (!host.value || !rootEl.value) return
   const s = stage = createStage(host.value, () => !tools.active), root = rootEl.value
-  const f = feats = featureLayer(s, icons, () => labels?.refresh())
+  const f = feats = featureLayer(s, icons, () => labels?.refresh(), (key) => !map.isBehind(key))
   s.onClick((e) => { if (tools.active || map.local?.ui.picking) return false; const [x, y] = e.pixel as [number, number], c = f.at({ x, y }); if (c?.cluster === undefined) return false; f.expand(c.cluster, s.pointOf(e)); return true }) // 数字圆：点一下放大拆开；正在放队伍、测距、画图时不拦，这一下是给它们的
   const l = labels = labelLayer(s, { mode: () => labelMode.value, items: () => map.featureItems, points: f.points, blocked, hover: focusKey, selected: () => (map.selected && map.selected.kind !== 'party' ? map.selected.id : null),
     onDraw: (p) => { root.dataset.labels = JSON.stringify(p.map((x) => [x.kind, x.text, Math.round(x.x), Math.round(x.y), ...(x.px ? [x.px, x.color ?? ''] : [])])) } })

@@ -9,8 +9,8 @@ import AssetPic from './AssetPic.vue'
 import { useAssetDisplay } from './display'
 import { svgUrl, type Tile } from './tiles'
 
-const props = defineProps<{ tile: Tile; use: UseDef; selected?: boolean; tint?: boolean; /** 素材页多选：显示勾选框（悬停或已有选中时），勾选状态由调用方管。 */ selectable?: boolean; checked?: boolean; draggable?: boolean }>()
-const emit = defineEmits<{ select: [ev?: MouseEvent]; use: []; preview: []; toggle: [ev?: MouseEvent]; dragstart: [ev: DragEvent] }>()
+const props = defineProps<{ tile: Tile; use: UseDef; selected?: boolean; tint?: boolean; /** 素材页多选：显示勾选框（悬停或已有选中时），勾选状态由调用方管。 */ selectable?: boolean; checked?: boolean }>()
+const emit = defineEmits<{ select: [ev?: MouseEvent]; use: []; preview: []; toggle: [ev?: MouseEvent] }>()
 const root = ref<HTMLElement | null>(null)
 const visible = ref(false)
 let io: IntersectionObserver | null = null
@@ -36,7 +36,7 @@ const tip = computed(() => [props.tile.name, props.tile.badge ? SRC[props.tile.b
 </script>
 
 <template>
-  <div ref="root" class="as-tile" :class="[`as-tile--${shape}`, { 'as-tile--sel': selected || checked, 'as-tile--off': !!tile.disabled, 'as-tile--multi': selectable }]" :title="tip" :data-source="tile.badge || undefined" :data-testid="`asset-tile`" :data-key="tile.key" :draggable="draggable ? 'true' : undefined" @dragstart="draggable && emit('dragstart', $event)">
+  <div ref="root" class="as-tile" :class="[`as-tile--${shape}`, { 'as-tile--sel': selected || checked, 'as-tile--off': !!tile.disabled, 'as-tile--multi': selectable }]" :title="tip" :data-source="tile.badge || undefined" :data-testid="`asset-tile`" :data-key="tile.key">
     <button class="as-tile__btn" type="button" :aria-pressed="selected ? 'true' : 'false'" :aria-label="`${tile.name}${tile.sub ? `，${tile.sub}` : ''}${tile.disabled ? `（不能用：${tile.disabled}）` : ''}`" @click="emit('select', $event)" @dblclick="!tile.disabled && emit('use')">
       <span class="as-tile__img">
         <AssetPic v-if="url" :url="url" :shape="shape" :tint="tint && !!tile.svg" :alt="tile.name" />

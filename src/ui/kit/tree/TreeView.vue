@@ -29,7 +29,7 @@ const props = defineProps<{
   /** 行高不定、会折行：先按估的高度排，画出来再换成量到的。 */
   measure?: boolean
 }>()
-const emit = defineEmits<{ open: [row: R]; toggle: [row: R]; menu: [key: string, row: R | null]; blank: [x: number, y: number]; rename: [row: R, name: string]; create: [name: string | null]; drag: [on: boolean] }>()
+const emit = defineEmits<{ /** e = 鼠标点的那一下（看有没有按着 Ctrl / ⌘）。 */ open: [row: R, e?: MouseEvent]; hover: [row: R | null]; toggle: [row: R]; menu: [key: string, row: R | null]; blank: [x: number, y: number]; rename: [row: R, name: string]; create: [name: string | null]; drag: [on: boolean] }>()
 defineSlots<{ before?(p: { row: R }): unknown; icon?(p: { row: R }): unknown; mark?(p: { row: R }): unknown; after?(p: { row: R }): unknown; body?(p: { row: R }): unknown }>()
 
 const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined), toast = useToastStore()
@@ -116,7 +116,7 @@ function down(e: PointerEvent, r: R): void {
 }
 function moved(e: PointerEvent): void { if (pressAt && Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) > 8) lift() }
 function lift(): void { clearTimeout(press); pressAt = null }
-function click(e: MouseEvent, r: R): void { if (wasDrag() || eaten || edit.value?.key === r.key || !free(e.target)) return; walk.value = r.key; emit('open', r) }
+function click(e: MouseEvent, r: R): void { if (wasDrag() || eaten || edit.value?.key === r.key || !free(e.target)) return; walk.value = r.key; emit('open', r, e) }
 
 // ───── 菜单：整棵树一份 ─────
 const menuAt = ref<{ x: number; y: number }>({ x: 0, y: 0 }), menuOpen = ref(false), menuItems = shallowRef<MenuItem[]>([]), menuRow = shallowRef<R | null>(null), menuFor = ref('')
@@ -177,7 +177,7 @@ const hint = computed(() => { const p = drag.value?.plan; return p ? (p.ok ? p.h
 const lit = ref(''); let flashing: ReturnType<typeof setTimeout> | undefined
 /** 露出这一行；flash = 闪一下。 */
 function reveal(key: string, flash = true): void { void nextTick(() => { const i = at.value.get(key) ?? -1; if (i < 0) return; show(i); walk.value = key; if (flash) { lit.value = key; clearTimeout(flashing); flashing = setTimeout(() => { lit.value = '' }, 900) } }) }
-defineExpose({ reveal, rename: startRename, openMenu: (x: number, y: number, items: MenuItem[]) => openMenu(x, y, null, items), focus: (first = false) => { if (first) step(0); root.value?.focus({ preventScroll: true }) }, has: (e: { clientX: number }) => { const b = (box ?? root.value)?.getBoundingClientRect(); return !!b && e.clientX >= b.left && e.clientX <= b.right }, scroll: { get: () => box?.scrollTop ?? 0, set: (v: number) => void nextTick(() => { if (box) { box.scrollTop = v; look() } }) } })
+defineExpose({ grab: (e: PointerEvent, s: DragSrc, b: DOMRect): void => { pressed(); if (props.drop) begin(e, s, b) }, wasDrag, reveal, rename: startRename, openMenu: (x: number, y: number, items: MenuItem[]) => openMenu(x, y, null, items), focus: (first = false) => { if (first) step(0); root.value?.focus({ preventScroll: true }) }, has: (e: { clientX: number }) => { const b = (box ?? root.value)?.getBoundingClientRect(); return !!b && e.clientX >= b.left && e.clientX <= b.right }, scroll: { get: () => box?.scrollTop ?? 0, set: (v: number) => void nextTick(() => { if (box) { box.scrollTop = v; look() } }) } })
 const pad = (r: TreeRow): string => `calc(var(--tv-gut) + ${4 + indentOf(r) * STEP}px)`
 </script>
 
@@ -190,7 +190,7 @@ const pad = (r: TreeRow): string => `calc(var(--tv-gut) + ${4 + indentOf(r) * ST
         :id="`${uid}-${win.start + n}`" :ref="(el) => sized(el, r.key)" class="tv-row" role="treeitem" :aria-level="r.depth + 1" :aria-expanded="r.open" :aria-selected="!!r.current" :data-tv="r.key" :data-kind="r.kind" :title="r.hint ? `${r.path}\n${r.hint}` : r.path"
         :class="{ 'is-top': r.depth === 0, 'is-cur': r.current, 'is-up': aboves.has(r.key), 'is-dim': r.dim, 'is-deep': isDeep(r), 'is-walk': (focused && walk === r.key) || (menuOpen && menuFor === r.key), 'is-src': drag?.live && drag.src.key === r.key, 'is-lit': lit === r.key, 'is-two': !!r.line, 'is-free': measure, [`is-drop-${zoneOn(r.key)}`]: !!zoneOn(r.key) }"
         :style="{ paddingLeft: pad(r), '--tv-x': `calc(var(--tv-gut) + ${20 + indentOf(r) * STEP}px)`, ...(measure ? {} : { minHeight: `${heightOf(r, touch)}px` }) }"
-        @pointerdown="down($event, r)" @pointermove="moved" @pointerup="lift" @pointercancel="lift" @click="click($event, r)"
+        @pointerenter="emit('hover', r)" @pointerleave="emit('hover', null)" @pointerdown="down($event, r)" @pointermove="moved" @pointerup="lift" @pointercancel="lift" @click="click($event, r)"
       >
         <span v-if="drop && r.drag" class="tv-grip" aria-hidden="true"><Icon name="dots-six-vertical" :size="12" /></span>
         <button v-if="r.open !== undefined" class="tv-tog" type="button" tabindex="-1" :aria-label="r.open ? '收起' : '展开'" @click.stop="emit('toggle', r)"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button><span v-else class="tv-tog" />

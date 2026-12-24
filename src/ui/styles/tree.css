@@ -1,4 +1,4 @@
-/* 全插件同一种树（稿 §5.8.2）：尺寸在 kit/tree/types.ts，这里只管样子。从 map-next.css 的 mn-tree 搬来，五棵树都换完以后旧的那份删掉。 */
+/* 全插件同一种树（稿 §5.8.2）：尺寸在 kit/tree/types.ts，这里只管样子。 */
 /* 浏览器自己的「稳住滚动」关掉：行高变了由 TreeView 补，两份会叠在一起 */
 .tv { --tv-gut: 14px; overflow-anchor: none; position: relative; min-height: 100%; padding-bottom: var(--sp-3); outline: none; }
 .tv.is-touch { --tv-gut: 0px; }
@@ -29,6 +29,10 @@ button.tv-tog:hover { background: var(--bg-hover); }
 .tv-count { flex: none; min-width: 1em; text-align: right; font-size: 11px; font-weight: normal; color: var(--text2); }
 .tv-more { flex: none; width: 24px; height: 24px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text2); cursor: pointer; opacity: 0; }
 .tv-row:hover > .tv-more, .tv-row.is-cur > .tv-more, .tv-row.is-walk > .tv-more, .tv.is-touch .tv-more { opacity: 1; }
+/* 行首的勾：不撑高这一行（行高定死，滚动位置靠它算） */
+.tv-row > .trpg-check { flex: none; gap: 0; min-height: 0; height: 24px; }
+.tv-row > .trpg-check .trpg-check__box { width: 16px; height: 16px; }
+.tv.is-touch .tv-row > .trpg-check { width: 32px; height: 40px; justify-content: center; }
 /* 没有菜单的行也留着位，数字一条线对齐 */
 .tv-more--none { visibility: hidden; pointer-events: none; }
 .tv-more:hover { background: var(--bg-hover); color: var(--text); }

@@ -41,7 +41,7 @@ import { searchItemsOf } from '../core/map/search-registry'
 import type { ImageImport } from '../core/map/image-file'
 import { buildNearby, nearbyIndex, nearbyRadiusFraction, landing } from '../core/map/nearby'
 import { clampRadius, maxRadius, radiusOf } from '../core/map/nearby-radius'
-import { defaultHidden, effectiveHidden } from '../core/map/visibility'
+import { defaultHidden, effectiveHidden, withShown } from '../core/map/visibility'
 import { positionChain } from '../core/map/position-chain'
 import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTORY, merge, movement, split, subjectsOf, type Destination, type Member, type Point, type PositionChange } from '../core/map/positions'
 import { useToastStore, type ToastAction } from './toast'
@@ -275,13 +275,14 @@ export const useMapStore = defineStore('map', () => {
   const overlapCard = shallowRef<{ at: { x: number; y: number }; keys: string[] } | null>(null)
   const closeOverlap = (): void => { overlapCard.value = null }
   /** 这个位置命中的全部场景图块，上面的在前（图块很大：不参与叠选卡，只给 Alt 点击往下选用）。 */
+  /** 左栏「图块」整类没勾，或勾了只看：点不中。 */
+  const tilesOff = computed(() => { const k = `tiles:${current.value?._id ?? ''}`; return hiddenKeys.value.has(k) || behindKeys.value.has(k) })
   function sceneTilesAtPoint(p: { x: number; y: number }): string[] {
-    if (hiddenKeys.value.has(`tiles:${current.value?._id ?? ''}`)) return []
+    if (tilesOff.value) return []
     return tilesAt(sceneTiles.value, p.x, p.y).map((t) => t.id)
   }
   function pickSceneTile(p: { x: number; y: number }, below = false): { id: string } | null {
-    const off = hiddenKeys.value.has(`tiles:${current.value?._id ?? ''}`) // 左栏「图块」整类取消勾选：不画也不选
-    const list = off ? [] : tilesAt(sceneTiles.value, p.x, p.y)
+    const list = tilesOff.value ? [] : tilesAt(sceneTiles.value, p.x, p.y)
     if (!list.length) return null
     const cur = selected.value?.kind === 'tile' ? list.findIndex((t) => t.id === selected.value!.id) : -1
     return list[below && cur >= 0 ? Math.min(list.length - 1, cur + 1) : 0]!
@@ -540,7 +541,8 @@ export const useMapStore = defineStore('map', () => {
     return () => {
       if (readOnly.value) throw new Error('只读，不能改')
       if (writeContext() !== at) throw new Error('已经换了战役或存档分支，不能撤销')
-      if (JSON.stringify(raw.value) !== done) throw new Error('这之后又有别的改动，不能整体撤销了')
+      const now = raw.value as Record<string, unknown>
+      if (JSON.stringify(now) !== done && JSON.stringify({ ...now, journal: noteApi.beforeEcho(now.journal) }) !== done) throw new Error('这之后又有别的改动，不能整体撤销了')
       back()
     }
   }
@@ -917,6 +919,15 @@ export const useMapStore = defineStore('map', () => {
     if (!s) return new Set<string>()
     return effectiveHidden(ui.value?.hidden[s._id], () => defaultsOf(s))
   })
+  /** 只看（稿 §3.2.1）：画出来当背景，在地图上点不中，也不进附近。用户自己勾的，不看是哪一种东西。 */
+  const behindKeys = computed((): ReadonlySet<string> => new Set(current.value ? ui.value?.behind[current.value._id] ?? [] : []))
+  function setBehind(key: string, on: boolean): void {
+    const u = ui.value, s = current.value
+    if (!u || !s) return
+    const next = withShown(u.behind[s._id] ?? [], [key], !on)
+    if (next.length) u.behind[s._id] = next; else delete u.behind[s._id]
+  }
+  const isBehind = (key: string): boolean => { if (!behindKeys.value.size) return false; const h = featureAt(key); return !!h && isFeatureHidden(behindKeys.value, h.layer, h.feature) }
   const defaultsOf = (s: SceneData): Set<string> => {
     const has = new Map(levelsOf(s).map((lv) => [lv._id, fileApi.basesOn(s._id, lv._id).length > 0 || ['image', 'tiles', 'unknown'].includes(baseOf(lv).kind)]))
     const here = s._id === current.value?._id ? level.value?._id : levelsOf(s)[0]?._id
@@ -957,7 +968,7 @@ export const useMapStore = defineStore('map', () => {
   /** 回到数据原样的勾选（清掉这张图的本机记录）。 */
   function resetHidden(): void {
     const u = ui.value, s = current.value
-    if (u && s) { delete u.hidden[s._id]; unjudged.delete(s._id) }
+    if (u && s) { delete u.hidden[s._id]; delete u.behind[s._id]; unjudged.delete(s._id) }
   }
   /** 导入时照作者工程设一张图的开局显示（P8-F B4：QGIS 没勾的层藏着、互斥组 = 镜片）；镜片同名的换成新的。本机界面态，不进存档。 */
   function setSceneView(sceneId: string, hidden: string[], lenses: Array<{ name: string; hidden: string[] }>): void {
@@ -981,7 +992,10 @@ export const useMapStore = defineStore('map', () => {
   const svgObjectOf = (id: string): string | null => svgObjects.value.get(id) ?? null
   /** 关掉了的 SVG 地点（图形编号）：画面上也要藏。 */
   const svgHidden = computed(() => drawable.value.flatMap(({ layer: l }) => (l.meta?.paintedByBase ? l.features.filter((f) => isFeatureHidden(hiddenKeys.value, l, f)).flatMap((f) => (Array.isArray(f.properties._parts) ? f.properties._parts as string[] : [f.id])) : [])))
+  /** 画的和名字标签用这个。 */
   const featureItems = computed(() => drawItems(drawable.value, hiddenKeys.value))
+  /** 点得中的：画着的里面去掉只看的。点选、悬停、框选、双击、吸附、附近都问这个。 */
+  const pickItems = computed(() => (behindKeys.value.size ? drawItems(drawable.value, new Set([...hiddenKeys.value, ...behindKeys.value])) : featureItems.value))
   /** 这张图上的区块层，统一换成场景像素（经纬度的层也算所在 / 附近；P8-F）。 */
   const regionLayersPx = computed(() => (current.value ? regionsOn(current.value._id, level.value?._id ?? null) : []))
   /** 一张图的底图：当前这张照正开着的楼层，别的照它开局那一层。 */
@@ -1346,8 +1360,8 @@ export const useMapStore = defineStore('map', () => {
   // 附近只看「参与附近」，不看显示开关（显示、附近、位置链各管各的：藏着但参与附近的照样算）
   const index = computed(() => nearbyIndex(drawItems(drawable.value.filter((d) => d.layer.spatial?.nearby !== false), new Set())))
   const nearby = computed(() => partyMarker.value ? buildNearby(index.value, partyMarker.value, current.value!.width ?? 0, radiusSaved.value, current.value!.name) : [])
-  /** 现在画在画布上的对象（键）。 */
-  const drawnKeys = computed(() => new Set([...featureItems.value.regions, ...featureItems.value.streets, ...featureItems.value.markers].map((x) => x.key)))
+  /** 现在画着、又点得中的对象（键）。 */
+  const drawnKeys = computed(() => new Set([...pickItems.value.regions, ...pickItems.value.streets, ...pickItems.value.markers].map((x) => x.key)))
   /** 右栏附近实际列出的行：左栏没勾的（整层、文件夹、单个对象）不列，和画布同一个结果（12-17、12-23 驾驶员定；后端 nearby 原样保留，供以后送 AI）。每一行都叫得出名字：没名字的写它的分类。 */
   const nearbyVisible = computed(() => nearby.value.filter((r) => drawnKeys.value.has(r.key)).map((r) => { const h = r.name.trim() ? null : featureAt(r.key); return h ? { ...r, name: featureName(h.layer, h.feature) } : r }))
   function chainFor(p?: PositionData) {
@@ -2216,6 +2230,6 @@ export const useMapStore = defineStore('map', () => {
     ...noteApi, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
     attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, sourceItems: (id: string) => src.loadedSources.value.get(id)?.items ?? null, rasterBandInfo: src.rasterBandInfo, rasterRenderTile: src.rasterRenderTile, rasterRefOf: src.rasterRefOf, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
-    dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
+    dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, behindKeys, setBehind, isBehind, pickItems, tilesOff, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }
 })
