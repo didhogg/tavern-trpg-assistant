@@ -5,8 +5,8 @@ import { markRaw } from 'vue'
 import type { Picked } from '../../core/assets/center'
 import type { IncomingFile } from '../../core/assets/card-store'
 import type { AssetSource } from '../../core/assets/records'
-import { folderOf } from '../../core/map/folders'
 import { featureName, readFeatureStyle, FEATURE_STYLE_KEY } from '../../core/map/layers'
+import { shownColor } from '../../core/map/layer-draw'
 import { effectiveIcon, iconDependencies, layerRuleIcons, ownIcons } from '../../core/map/icon-resolve'
 import type { IconView, PointIcon } from '../../core/map/point-icon'
 import { useAppStore } from '../../stores/app'
@@ -18,7 +18,7 @@ import AssetSavePage from '../assets/AssetSavePage.vue'
 import AssetPickerPage from '../assets/AssetPickerPage.vue'
 import AssetViewPage from '../assets/AssetViewPage.vue'
 import type { CampaignUse, OwnUse } from '../../core/assets/catalog'
-import { colorMap } from './vector'
+import { PALETTE, colorMap } from './vector'
 
 const isDefaultView = (v: IconView | undefined): boolean => !v || (v.scale === 1 && v.x === 0 && v.y === 0)
 
@@ -37,7 +37,7 @@ export function useIconActions() {
   const hit = (key: string) => map.featureAt(key)
   const iconAt = (key: string): PointIcon | null => { const h = hit(key); return h ? readFeatureStyle(h.feature.properties[FEATURE_STYLE_KEY])?.icon ?? null : null }
   /** 这个点的颜色（跟随配色用）：自己的 → 所在文件夹的 → 图层的。 */
-  const colorAt = (key: string): string => { const h = hit(key); return readFeatureStyle(h?.feature.properties[FEATURE_STYLE_KEY])?.color ?? (h ? folderOf(h.layer, h.feature)?.color : undefined) ?? colorMap(map.sceneLayers).get(h?.layer.id ?? '') ?? '#8A3529' }
+  const colorAt = (key: string): string => { const h = hit(key), c = (h && colorMap(map.sceneLayers).get(h.layer.id)) || PALETTE[0]!; return h ? shownColor(h.layer, h.feature, c) : c }
 
   /** 这个点现在显示的图标 + 来自哪一级（统一有效图标；右栏、左栏、画布同一个结果）。 */
   const effectiveAt = (key: string) => { const h = hit(key); return h ? effectiveIcon(h.layer, h.feature) : null }
@@ -90,9 +90,14 @@ export function useIconActions() {
     const ic = iconAt(key)
     if (ic) modal.push({ key: 'asset-view', title: ic.origin?.label || '图标', component: markRaw(AssetViewPage), variant: 'dialog', width: 560, props: { source: { src: ic.src, ...(ic.copy ? { copy: ic.copy } : {}) }, name: ic.origin?.label || '图标' } })
   }
+  /** 清除，哪来的都能清：自己设的，去掉就退回分类或地图自带的；本来就是分类、地图自带的，这个点改成只画圆点，同类的别的点不变。 */
   function clear(key: string): void {
-    if (map.readOnly || !iconAt(key)) return
-    try { set(key, null, '已清除自定义图标') } catch (e) { toast.error(`没能清除：${e instanceof Error ? e.message : String(e)}`) }
+    if (map.readOnly) return
+    try {
+      if (iconAt(key)) { set(key, null, '已清除图标'); return }
+      if (!effectiveAt(key)) return
+      const mark = map.undoMark(); map.editFeatureProps(key, { [FEATURE_STYLE_KEY]: { icon: { none: true } } }); map.undoToast('这个点改成只画圆点', mark)
+    } catch (e) { toast.error(`没能清除：${e instanceof Error ? e.message : String(e)}`) }
   }
 
   /** 存到我的素材…：按图标的来源还原成素材卡的来源；本地 / 内置要把文件字节带上（同一个事务写入）。 */

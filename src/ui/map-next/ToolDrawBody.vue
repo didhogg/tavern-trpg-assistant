@@ -61,7 +61,7 @@ const names = computed(() => (sel.value ? tools.selTypeNames : kind.value ? tool
 const typeName = computed(() => (sel.value ? sel.value.typeName : kind.value ? tools.dType[kind.value] : ''))
 const style = computed<FeatureStyle>(() => (sel.value ? sel.value.style : kind.value ? tools.dStyle[kind.value] : {}))
 /** 当前生效的颜色：选中的导入要素没写外观时就是它所在图层的颜色。 */
-const color = computed(() => (style.value.color ?? (sel.value ? sel.value.layerColor : '') ?? '').toLowerCase())
+const color = computed(() => (style.value.color ?? (sel.value ? sel.value.follow.color : '') ?? '').toLowerCase())
 const palette = computed(() => (kind.value ? swatches(kind.value) : []))
 const open = computed(() => tools.customOpen === scope.value)
 const draft = ref('')
@@ -74,7 +74,7 @@ const dropdown = computed({
   set: (v: string) => { if (v === CUSTOM) tools.openCustom('select'); else tools.setSelType(v) },
 })
 const pickType = (n: string): void => { if (sel.value) tools.setSelType(n); else if (kind.value) tools.setType(kind.value, n) }
-const pick = (patch: Partial<FeatureStyle>): void => { if (sel.value) tools.setSelStyle(patch); else if (kind.value) tools.setStyle(kind.value, patch) }
+const pick = (patch: { [K in keyof FeatureStyle]?: FeatureStyle[K] | undefined }): void => { if (sel.value) tools.setSelStyle(patch); else if (kind.value) tools.setStyle(kind.value, patch) }
 function commit(): void { const t = draft.value; if (sel.value) tools.addSelType(t); else tools.addDrawType(t); if (tools.customOpen) draft.value = t } // 不合格（空）= 输入框留着
 const FILL_L = (v: number): string => (v === 0 ? '无' : `${Math.round(v * 100)}%`)
 const STYLE_L = { solid: '实线', dashed: '虚线' } as const
@@ -214,7 +214,7 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
         </span>
       </template>
       <b :class="{ 'mn-bench__sub': sel.typeEditable }">颜色</b>
-      <ToolColors :palette="palette" :color="color" @pick="pick" />
+      <ToolColors :follow="{ ...sel.follow, on: !sel.style.color }" :palette="palette" :color="color" @pick="pick" />
     </div>
     <div class="mn-bench__row" data-testid="map-bench-look">
       <template v-if="kind === 'point'"><b>大小</b><PointSize :value="effective('pointSize', 'sm')" @pick="pick" /></template>

@@ -28,7 +28,7 @@ function move(): void { try { props.model.move() } catch (e) { toast.push('error
     <button class="mn-iconbtn ob-back" type="button" :aria-label="map.detailHistory.length ? '退回上一个' : '回到附近'" :title="map.detailHistory.length ? '退回上一个' : '回到附近'" data-testid="object-back" @click="map.previousDetail()"><Icon name="caret-left" :size="16" /></button>
     <AssetCell
       v-if="model.icon === 'point'" class="ob-icon" :value="eff?.icon ?? null" :inherited-label="from" use="icon" size="compact" :read-only="map.readOnly" :color="icons.colorAt(model.key)" :saved="!!eff?.icon?.origin?.card"
-      empty-icon="map-pin" choose-label="更换图标…" clear-label="清除图标" testid="map-point-icon"
+      empty-icon="map-pin" choose-label="更换图标…" clear-label="清除图标" adjust-label="调整图标…" testid="map-point-icon"
       @choose="icons.choose(model.key)" @adjust="emit('adjust')" @view="icons.view(model.key)" @save="icons.save(model.key)" @clear="icons.clear(model.key)"
     />
     <span v-else class="ob-icon ob-shape"><Icon :name="SHAPE[model.icon]" :size="16" /></span>

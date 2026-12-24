@@ -11,6 +11,7 @@ import { hitFeature, hitMarker, hitStack, midList, nearestMid, nearestVertex, sh
 import { useMapTools } from '../tools'
 import type { IconImages } from './icon-images'
 import type { SceneTilesLayer } from './scene-layer'
+import { storeToRefs } from 'pinia'
 import { hitsAt } from './hits'
 import { createSheet } from './sheet'
 import { Z, type Pointer, type Stage } from './stage'
@@ -25,7 +26,7 @@ interface Grip { id: number; from: Pt; start: Pt; moved: boolean; gate: number; 
 export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTilesLayer | null, icons: IconImages, iconTick: () => number): { destroy(): void } {
   const map = useMapStore(), tools = useMapTools(), scope = effectScope()
   const grid = gridLayer(stage), sheet = createSheet(stage, Z.tools), tile = tileHandles(stage, tiles)
-  const view: ToolView = { drag: shallowRef(null), hot: shallowRef(null), bubble: shallowRef(null), box: shallowRef(null) }
+  const view: ToolView = { drag: storeToRefs(tools).dragging, hot: shallowRef(null), bubble: shallowRef(null), box: shallowRef(null) }
   const scale = (): number => 2 ** stage.zoom()
   const sceneBox = (): { w: number; h: number } => ({ w: map.current?.width ?? 0, h: map.current?.height ?? 0 })
   const inScene = (p: Pt): Pt => { const { w, h } = sceneBox(); return w && h ? { x: Math.min(w, Math.max(0, p.x)), y: Math.min(h, Math.max(0, p.y)) } : p }

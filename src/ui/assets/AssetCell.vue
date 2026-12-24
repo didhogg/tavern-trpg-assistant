@@ -28,6 +28,8 @@ const props = withDefaults(defineProps<{
   /** 空格子里画什么小图标（默认 ＋；地图点用 map-pin，和原来右栏左上的样子一致）。 */
   emptyIcon?: string
   clearLabel?: string
+  /** 给了 = 有图就有“调整”这一项，写这几个字（地图点：去图标那一页，不管图标从哪来）。 */
+  adjustLabel?: string
   /** 这张图不是这个点自己的（来自分类 / 地图自带 / 图层默认）：只能看、能换，调整、存到素材、清除要等 5D 的正式操作。值 = 来自哪一级的说法。 */
   inheritedLabel?: string
   /** 读不到图、在画布上先画圆点时，格子里的说明（地图用）。 */
@@ -45,10 +47,10 @@ const canAdjust = computed(() => has.value && !props.readOnly && !props.inherite
 const canSave = computed(() => has.value && !props.readOnly && !props.inheritedLabel && !props.saved && !props.value?.origin?.card && (kind.value === 'local' || kind.value === 'online' || kind.value === 'library' || kind.value === 'builtin') && display.state.value !== 'file-missing')
 const items = computed(() => [
   ...(props.readOnly ? [] : [{ key: 'choose', label: props.chooseLabel }]),
-  ...(canAdjust.value ? [{ key: 'adjust', label: '调整显示…' }] : []),
+  ...(canAdjust.value || (props.adjustLabel && has.value && !props.readOnly) ? [{ key: 'adjust', label: props.adjustLabel ?? '调整显示…' }] : []),
   ...(has.value && display.state.value !== 'file-missing' && display.state.value !== 'unreadable' ? [{ key: 'view', label: '看大图' }] : []),
   ...(canSave.value ? [{ key: 'save', label: '存到我的素材…' }] : []),
-  ...(has.value && !props.readOnly && !props.inheritedLabel ? [{ key: 'clear', label: props.clearLabel, danger: true, sep: true }] : []),
+  ...(has.value && !props.readOnly ? [{ key: 'clear', label: props.clearLabel, danger: true, sep: true }] : []),
 ])
 const badge = computed(() => {
   if (!has.value) return ''

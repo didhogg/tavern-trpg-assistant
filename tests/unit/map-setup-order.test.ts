@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import MapFeatureList from '../../src/ui/map-next/MapFeatureList.vue'
 import MapRightPanel from '../../src/ui/map-next/MapRightPanel.vue'
 import MapShell from '../../src/ui/map-next/MapShell.vue'
+import ToolDrawBody from '../../src/ui/map-next/ToolDrawBody.vue'
 import NoteWindow from '../../src/ui/map-next/notes/NoteWindow.vue'
 import RelatedView from '../../src/ui/map-next/related/RelatedView.vue'
 import { useLinks } from '../../src/ui/map-next/related/use-links'
@@ -45,7 +46,7 @@ describe('装得起来', () => {
   beforeEach(() => { (globalThis as { window?: unknown }).window ??= globalThis })
   it('左栏笔记树', async () => { expect(await mount(NotesTree)).toContain('notes') }, 60_000)
   it('挑笔记那一页', async () => { expect(await mount(PickNotesPage, { pageKey: 'x' })).toContain('笔记') }, 60_000)
-  it('整个地图页、左栏要素、右栏', async () => { await mount(MapShell); await mount(MapFeatureList); expect(await mount(MapRightPanel, { mode: 'none' })).toContain('队伍') }, 60_000)
+  it('整个地图页、左栏要素、右栏', async () => { await mount(MapShell); await mount(MapFeatureList); await mount(ToolDrawBody); expect(await mount(MapRightPanel, { mode: 'none' })).toContain('队伍') }, 60_000)
   it('笔记窗口、关联', async () => {
     await mount(NoteWindow, { pageKey: 'x' })
     const holder = { kind: 'actor', actor: 'a' } as const

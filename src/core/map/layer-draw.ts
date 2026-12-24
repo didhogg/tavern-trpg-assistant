@@ -3,7 +3,7 @@ import { readPointIcon, type PointIcon } from './point-icon'
 import type { Geometry, MultiPolygon, Polygon, Position } from 'geojson'
 import { areaGeometry, mapArea } from './spatial'
 import { effectiveIcon, type IconLevel } from './icon-resolve'
-import { LOOSE, folderOf, type Folder } from './folders'
+import { LOOSE, folderLabel, folderOf, type Folder } from './folders'
 import { featureCategory, featureName, featureParent, nameValue, type MapFeature, type MapLayer } from './layers'
 export { UNCATEGORIZED } from './folders'
 export const featureKey = (layerId: string, featureId: string): string => `${layerId}/${featureId}`
@@ -75,6 +75,11 @@ export function mergeFeatureStyle(existing: unknown, patch: Record<string, unkno
   for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k]
   return Object.keys(merged).length ? merged : undefined
 }
+
+/** 没单独设过颜色时跟着谁：它所在的那一类，没有就是这一层。name = 跟着的那一类叫什么。 */
+export function followColor(l: MapLayer, f: MapFeature, layerColor: string): { color: string; name: string } { const c = folderOf(l, f); return { color: c?.color ?? layerColor, name: c?.color ? folderLabel(c) || l.name : l.name } }
+/** 现在显示的颜色：自己的 → 那一类的 → 这一层的。画布、左栏、右栏、工作台都问这里。 */
+export const shownColor = (l: MapLayer, f: MapFeature, layerColor: string): string => readFeatureStyle(f.properties[FEATURE_STYLE_KEY])?.color ?? followColor(l, f, layerColor).color
 
 export interface TextLook { size: number; color: string | null }
 export interface DrawItems {
