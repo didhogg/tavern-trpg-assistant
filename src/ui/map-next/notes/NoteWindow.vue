@@ -34,13 +34,13 @@ import FindBar from './FindBar.vue'
 import { insertItems, itemsFor, type InsertHooks } from './insert-items'
 import { closeTop, isMac, keyText } from './layers'
 import { fileOf, pickAsset, saveToMine, srcOf } from './asset-pick'
-import { born as bornNote, noteLeave, openNote, opened, viewImage } from './open'
+import { born as bornNote, noteLeave, openNote, opened, viewImage, type PinAt } from './open'
 import { goPlace, infoOfPill } from './open-target'
 import { putBlock } from './commands'
 import { usePills } from './use-pills'
 import type { PillHit } from './views'
 
-export interface Draft { holder?: HolderRef; folder?: string | null; /** 从 ＋ 建在最外层的。 */ top?: boolean; /** 写进一本好几页的日志里。 */ book?: string; name?: string; entries?: unknown[] }
+export interface Draft { holder?: HolderRef; /** 写在地图的这个位置：第一次写下去时一起放图钉。 */ pin?: PinAt; folder?: string | null; /** 从 ＋ 建在最外层的。 */ top?: boolean; /** 写进一本好几页的日志里。 */ book?: string; name?: string; entries?: unknown[] }
 const props = defineProps<{ winKey: string; /** 哪一篇；新写的不给。 */ openId?: string; /** 停在哪一页。 */ openPage?: string; edit?: boolean; /** 打开后停在写着这个去处的那一处。 */ focus?: string; /** 打开后停在写着这几个字的第一处，标出来。 */ find?: string; /** 从哪个东西上打开的（只改这一处）。 */ holder?: HolderRef; draft?: Draft }>()
 const app = useAppStore(), campaign = useCampaignStore(), modal = useModalStore(), toast = useToastStore(), shell = useUiStore()
 const phone = computed(() => shell.layout === 'narrow')
@@ -110,14 +110,19 @@ function onState(s: 'saved' | 'busy' | 'failed', reason: string): void { state.v
 let creating: Promise<void> | null = null, made = false
 /** 编号先定好：页面要关时当场建的，和还在路上的那次是同一篇，不会建出两篇。 */
 const bornId = docId()
+const pin = props.draft?.pin ? { ...props.draft.pin, id: docId() } : null
+/** 写在地点上、地图上的：关窗以后给一步撤销，回到还没写的时候。 */
+let undoBorn: (() => () => void) | null = null
+const markBorn = (): void => { if (props.draft?.holder || pin) undoBorn ??= map.markNotes() }
+function wrote(id: string): void { made = true; noteId.value = id; bornNote.value = id; if (pin && map.current?._id === pin.scene) map.select('pin', pin.id) }
 /** 还没写出来的这一篇要放进哪个文件夹；顶上「文件夹 ▾」能先改。 */
 const putIn = ref<{ folder: string | null; top: boolean; book: string | null }>({ folder: props.draft?.folder ?? null, top: !!props.draft?.top, book: props.draft?.book ?? null })
 const born = (l: unknown[]): Parameters<typeof map.createNote>[0] => ({ id: bornId, name: typed.value.trim() || autoName(l) || '没有名字的笔记', folder: putIn.value.folder, ...(putIn.value.top ? { top: true } : {}), entries: l, ...(props.draft?.holder ? { holder: props.draft.holder } : {}) })
-function createNow(l: unknown[]): undefined { noteId.value = map.createNoteNow(born(l)!); made = true; bornNote.value = noteId.value; pageId.value = ''; return undefined }
+function createNow(l: unknown[]): undefined { markBorn(); wrote(map.createNoteNow(born(l)!)); pageId.value = ''; return undefined }
 /** 第一次真写了才有这一篇（并放到打开它的那个东西上）。 */
 async function create(l: unknown[]): Promise<void> {
   if (creating) { await creating; if (noteId.value && l !== entries.value) map.setNotePage(noteId.value, page.value!.id, l, true); return }
-  creating = (async () => { if (putIn.value.book) putIn.value = { folder: await ops.folderOf({ kind: 'book', id: putIn.value.book }), top: false, book: null }; const id = await map.createNote(born(l)); made = true; noteId.value = id; bornNote.value = id; pageId.value = '' })()
+  creating = (async () => { if (putIn.value.book) putIn.value = { folder: await ops.folderOf({ kind: 'book', id: putIn.value.book }), top: false, book: null }; markBorn(); wrote(await map.createNote(born(l))); pageId.value = '' })()
   try { await creating } finally { creating = null }
 }
 /** 写到哪一篇哪一页，在交给正文的那一刻就定死：换了页，旧正文最后那一下也只写回它自己那一页。 */
@@ -147,7 +152,8 @@ function leave(): boolean {
 }
 let skip = false
 /** 新写的这一篇，标题和正文最后都空着：不留下空笔记。 */
-function tidy(): void { if (!made || named.value || !noteId.value || !body.value?.blank) return; const id = noteId.value; made = false; noteId.value = ''; try { map.deleteNote(id) } catch (e) { say('空笔记没能收掉', e) } }
+function tidy(): void { if (!made || named.value || !noteId.value || !body.value?.blank) return; const id = noteId.value; made = false; noteId.value = ''; undoBorn = null; try { map.dropBorn(id, pin ?? undefined) } catch (e) { say('空笔记没能收掉', e) } }
+onBeforeUnmount(() => { if (!made || !noteId.value || !undoBorn) return; const undo = undoBorn(); toast.push('undo', pin ? '已写在地图上' : `已写在「${ui.view(props.draft!.holder!).name || '这里'}」上`, { undo: () => { try { undo() } catch (e) { say('没能撤销', e) } } }) })
 noteLeave.set(props.winKey, leave)
 onBeforeUnmount(() => noteLeave.delete(props.winKey))
 

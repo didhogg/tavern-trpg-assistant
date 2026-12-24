@@ -14,7 +14,8 @@ import { hoverRow } from '../party-hover'
 import { snapPlace } from '../party-snap'
 import { hitFeature, hitMarker, overlapTier } from '../tool-select'
 import { usePickOnMap } from '../map-pick'
-import { hitsAt } from './hits'
+import { hitsAt, writeOn } from './hits'
+import { writeAsk, writePress } from '../map-write'
 import { useMapTools } from '../tools'
 import { createSheet } from './sheet'
 import { draggable, pinned, Z, type Pointer, type Stage } from './stage'
@@ -88,7 +89,17 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
 
   // ───────── 输入 ─────────
   const touch = (e: Pointer): boolean => e.originalEvent.pointerType === 'touch'
+  // 右键、长按：点到谁就给谁写，或者在这个位置写（稿 §3.2.1）。点到谁和单击问的是同一份
+  const press = writePress(stage.host, {
+    free: () => !!map.current && !tools.active && !tools.placing && !map.local?.ui.picking && !picks.on.value && !map.guide?.pick && !dragging,
+    ask: (e, finger) => {
+      const p = stage.fromScreen(stage.rel(e)), { stack, order } = hitsAt(map, p, scale(), finger)
+      map.closeOverlap()
+      writeAsk.value = { x: e.clientX, y: e.clientY, on: writeOn(order, overlapTier(stack)), at: { scene: map.current!._id, x: Math.round(p.x), y: Math.round(p.y) } }
+    },
+  })
   function onClick(e: Pointer): void {
+    if (press.eat()) return
     if (picks.on.value) { picks.click(stage.pointOf(e), scale(), touch(e), e.pixel); return }
     if (tools.active || map.guide?.pick) return // 工具和「点图放下」的引导自己接管
     const p = stage.pointOf(e), k = scale()
@@ -142,7 +153,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     watch(() => map.selected, (s) => { if (s && s.kind !== 'party') map.fadeRing = false })
   })
   return { destroy() {
-    scope.stop(); offs.forEach((f) => f()); stage.map.un('pointermove', onMove); stage.host.removeEventListener('pointerleave', onLeave)
+    press.off(); writeAsk.value = null; scope.stop(); offs.forEach((f) => f()); stage.map.un('pointermove', onMove); stage.host.removeEventListener('pointerleave', onLeave)
     pin?.remove(); pin = null; hoverRow.snap = null; hoverRow.cv = null; ring.destroy(); root.classList.remove('is-placing', 'is-placing-pick')
   } }
 }

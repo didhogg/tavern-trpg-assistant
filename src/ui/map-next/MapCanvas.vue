@@ -24,6 +24,7 @@ import { labelMode } from './label-mode'
 import { useMapNav } from './nav'
 import { openSettings } from './open-settings'
 import OverlapCard from './OverlapCard.vue'
+import MapWriteMenu from './MapWriteMenu.vue'
 import { focusKey } from './party-hover'
 import { useMapTools } from './tools'
 import { usePickOnMap } from './map-pick'
@@ -202,6 +203,7 @@ onBeforeUnmount(() => {
     <div v-if="tip" class="mn-tip" :style="{ left: `${tip.x}px`, top: `${tip.y - 8}px` }">{{ tip.text }}</div>
     <div v-if="attribution" class="mn-canvas__attr" data-testid="map-canvas-attribution" :title="attribution">{{ attribution }}</div>
     <OverlapCard />
+    <MapWriteMenu />
     <div v-if="blurHint" class="mn-canvas__hint" role="status" data-testid="map-blur-hint">{{ blurHint }}</div>
     <div v-if="notice" class="mn-canvas__note" role="status" data-testid="map-canvas-note"><Icon name="info" :size="14" /><span>{{ notice }}</span><button type="button" aria-label="关闭这条说明" data-testid="map-canvas-note-close" @click="notice = ''"><Icon name="x" :size="12" /></button></div>
     <div v-if="videoUi" class="mn-vctl" :class="{ 'is-open': videoUi.expanded }" role="group" aria-label="视频底图控制" data-testid="map-video-ctl">

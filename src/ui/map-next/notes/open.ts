@@ -7,6 +7,8 @@ import PickLinkPage from './PickLinkPage.vue'
 import AssetViewPage from '../../assets/AssetViewPage.vue'
 import { askChoice } from '../../kit/choice'
 
+/** 地图上的一个位置（画布坐标）。 */
+export interface PinAt { scene: string; x: number; y: number }
 export interface OpenNote { note: string; /** 停在哪一页（页编号）；不给 = 第一页。 */ page?: string; /** 直接进编辑态。 */ edit?: boolean; /** 打开后滚到这一段药丸（目标在原文里的写法）。 */ focus?: string; /** 打开后停在写着这几个字的第一处。 */ find?: string; /** 从哪个东西上打开的：编辑时能「只改这一处」。 */ holder?: HolderRef }
 /** 正打开的是哪一篇（unitKey）；没有 = null。 */
 export const opened = ref<string | null>(null)
@@ -32,9 +34,9 @@ export function openLinkPicker(mode: 'attach' | 'relate', holder: HolderRef): vo
 }
 
 /** 新写一篇：打开就是编辑，光标在标题；真写了字才有这一篇（并放到 holder 上），什么都没写就关不留下。 */
-export function openDraft(o: { holder?: HolderRef; folder?: string | null; /** 从 ＋ 建在最外层的。 */ top?: boolean; /** 写进一本好几页的日志里：真写了才把它变成文件夹。 */ book?: string; name?: string; entries?: unknown[] }): void {
+export function openDraft(o: { holder?: HolderRef; /** 写在地图的这个位置：第一个字写下去，笔记和图钉一起落。 */ pin?: PinAt; folder?: string | null; /** 从 ＋ 建在最外层的。 */ top?: boolean; /** 写进一本好几页的日志里：真写了才把它变成文件夹。 */ book?: string; name?: string; entries?: unknown[] }): void {
   const key = `note-draft:${Date.now()}`
-  useModalStore().open({ ...shape(key), component: markRaw(NoteWindow), props: { winKey: key, draft: { ...(o.holder ? { holder: o.holder } : {}), folder: o.folder ?? null, ...(o.top ? { top: true } : {}), ...(o.book ? { book: o.book } : {}), name: o.name ?? '', ...(o.entries ? { entries: o.entries } : {}) } } })
+  useModalStore().open({ ...shape(key), component: markRaw(NoteWindow), props: { winKey: key, draft: { ...(o.holder ? { holder: o.holder } : {}), ...(o.pin ? { pin: o.pin } : {}), folder: o.folder ?? null, ...(o.top ? { top: true } : {}), ...(o.book ? { book: o.book } : {}), name: o.name ?? '', ...(o.entries ? { entries: o.entries } : {}) } } })
 }
 
 /** 「挂到…」：把一篇笔记（或其中一页）挂到一个对象上（人物、物品、地点、资料条目）。 */
