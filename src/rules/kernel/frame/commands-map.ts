@@ -171,13 +171,5 @@ export function createMapCommands() {
       const JournalEntry = g.CONFIG.JournalEntry.documentClass
       return new JournalEntry(structuredClone(op.data)).toObject()
     },
-    /**
-     * FVTT 日志页正文显示（UNIT 7b ⑩）：先交官方 foundry.utils.cleanHTML 清掉脚本 / 事件属性 / javascript: 链接（探针：官方 JournalEntry 类洗不清这些），
-     * 再交官方 TextEditor.enrichHTML 认官方增强写法（@UUID → 链接、[[/r]] → 行内骰）；秘密段照官方默认不显示。体系的增强写法（例 dnd5e @Check）没装体系就原样。
-     */
-    mapEnrich: async (html: string): Promise<string> => {
-      const TE = g.foundry.applications.ux.TextEditor.implementation
-      return String(await TE.enrichHTML(g.foundry.utils.cleanHTML(String(html ?? '')), { secrets: false }))
-    },
   }
 }

@@ -51,6 +51,21 @@ describe('各种块写成网页文字', () => {
   it('读得出自己那份', () => { const n = readNotes([{ _id: 'a', name: 'x', pages: [pageFromFoundry({ _id: 'p', type: 'text', text: { content: '' }, flags: { [FLAG]: { entries: ['字'] } } })] }]); expect(n[0]!.pages[0]!.entries).toEqual(['字']) })
 })
 
+describe('没给显示字的 @UUID', () => {
+  const A = 'aaaaaaaaaaaaaaa1', B = 'bbbbbbbbbbbbbbb2', env = bodyEnvOf({ journal: [{ _id: 'jjjjjjjjjjjjjjj1', name: '本子', pages: [{ _id: A, name: '第一页' }, { _id: B, name: '第二页' }] }] })
+  it.each([
+    ['名字当编号', '@UUID[Compendium.某系统.conditions.Item.Unconscious]', 'Unconscious'], ['名字里有空格', '@UUID[Compendium.某系统.actions.Item.Treat Wounds]', 'Treat Wounds'], ['名字里有点', '@UUID[Compendium.a.b.Actor.Mr. X]', 'Mr. X'],
+    ['随机编号', '@UUID[Compendium.a.b.Item.CAxSzHWizrafT033]', 'Foundry 的物品'], ['随机编号带锚点', '@UUID[Compendium.a.b.JournalEntry.CAxSzHWizrafT033.JournalEntryPage.Bnn9Nzajixvow9xi#some-part]', 'Foundry 的日志页'], ['名字带锚点', '@UUID[Compendium.a.b.Item.Prone#x]', 'Prone'],
+    ['老写法，没有类别', '@UUID[Compendium.a.b.Fireball]', 'Fireball'], ['给了显示字', '@UUID[Compendium.a.b.Item.Prone]{趴下}', '趴下'],
+  ])('%s', (_n, code, want) => {
+    const e = htmlToEntries(`<p>前${code}后</p>`, env); expect(entriesText(e)).toBe(`前${want}后`); expect(entriesToHtml(e, new Map())).toBe(`<p>前${code}后</p>`)
+  })
+  it('点开头的是同一本里的页：写那一页的名字，指得到', () => {
+    const e = htmlToEntries(`<p>见@UUID[.${B}]和@UUID[.${A}#x]</p>`, env); expect(entriesText(e)).toBe('见第二页和第一页'); expect(J(e)).toContain(`trpg:note/jjjjjjjjjjjjjjj1/${B}`)
+    expect(entriesToHtml(e, new Map([['jjjjjjjjjjjjjjj1', new Set([A, B])]]))).toContain(`@UUID[JournalEntry.jjjjjjjjjjjjjjj1.JournalEntryPage.${B}]{第二页}`)
+  })
+})
+
 describe('改了名，没另写过字的跟着变', () => {
   const E: unknown[] = ['{@b 看{@link 杜兰|trpg:person/p}}和{@link 那个人|trpg:person/p}、{@link 杜兰|trpg:person/别人}、{@area 杜兰|层/#1}', { type: 'trpgCard', ref: 'trpg:person/p', name: '杜兰', view: 'card' }, { type: 'trpgText', runs: [{ t: '杜兰', to: 'trpg:person/p' }, { t: '杜兰' }] }]
   it('只换写的就是旧名字、指的就是它的那几处', () => {

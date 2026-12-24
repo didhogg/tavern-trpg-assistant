@@ -1,5 +1,5 @@
-// 点药丸（P8-5E 设计 E04.3）：所有链接同一种药丸，点了去目标——笔记 / 页、人物、物品、地点、【库】条目、附件、网页、作者标签（{@creature …}）、骰式。
-//   目标没了 / 看不到 / 资料没装：说明一句，不报错、不乱跳；阅读态和编辑态同一套。
+// 点名字去它指的地方：笔记、人物、物品、地点、资料库条目、附件、网页、作者标签（{@creature …}）。骰式、检定不走这里（use-pills.ts）。
+//   没了、看不到、没装：说一句，不报错、不乱跳。
 import { useAppStore } from '../../../stores/app'
 import { useLibViewStore } from '../../../stores/libview'
 import { useLibraryDiceStore } from '../../../stores/library-dice'
@@ -10,9 +10,10 @@ import { parseTarget } from '../../../core/map/note-tags'
 import { ASSET_PREFIX } from '../../../core/files/asset-ref'
 import { resolveTagOnce } from '../../libview/useTags'
 import { openEntry } from '../../libview/open'
-import { openTarget, parseAreaKey, type From } from './open-target'
+import { openNote } from './open'
+import { infoOfPill, openTarget, parseAreaKey, type From } from './open-target'
 
-export function usePillClick(from: () => From | undefined) {
+export function useOpenLink(from: () => From | undefined) {
   const toast = useToastStore()
   return async function onPill(raw: string): Promise<void> {
     const app = useAppStore(), map = useMapStore(), lib = useLibViewStore(), dice = useLibraryDiceStore()
@@ -25,7 +26,8 @@ export function usePillClick(from: () => From | undefined) {
       if (/^https?:\/\//i.test(target)) { window.open(target, '_blank', 'noopener,noreferrer'); return }
       const t = parseTarget(target)
       if (!t) { info('这个链接读不懂，原样保留着'); return }
-      if (t.kind === 'note') {
+      if (t.kind === 'heading' && map.visibleById.get(t.note)) { openNote({ note: t.note, page: t.page, focus: `#${t.heading}` }); return } // 没有这个标题了就停在这一页开头
+      if (t.kind === 'note' || t.kind === 'heading') {
         if (!map.visibleById.get(t.note)) { info('这篇笔记已经不在了，或者当前无法打开'); return }
         openTarget({ kind: 'note', note: t.note, ...(t.page ? { page: t.page } : {}) }, from()); return
       }
@@ -37,6 +39,8 @@ export function usePillClick(from: () => From | undefined) {
         if (url) window.open(url, '_blank', 'noopener,noreferrer'); else info('这个附件的文件读不到（可能没随包带来）')
         return
       }
+      const at = infoOfPill(raw)
+      if (at) { openTarget(at, from()); return }
     }
     if (seg.tag === 'area') {
       const k = parseAreaKey(seg.content.split('|')[1] ?? '')

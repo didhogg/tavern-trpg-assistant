@@ -243,8 +243,10 @@ function focusAt(x: number, y: number): void { focusStart((editor.view.posAtCoor
 /** 当场拿到焦点（编辑器自带的 focus 要等下一帧，这一下打的字会落在别处）。 */
 function focusStart(pos = 0): void { const s = TextSelection.near(editor.state.doc.resolve(Math.min(pos + 1, editor.state.doc.content.size))); editor.view.dispatch(editor.state.tr.setSelection(s)); editor.view.focus() }
 /** 停在写着这个去处的那一处，亮一下。 */
+/** needle：药丸原文里的一段；# 开头的是标题的字。 */
 function reveal(needle: string): boolean {
-  const hit = [...(root.value?.querySelectorAll<HTMLElement>('.nw-pill') ?? [])].find((x) => (x.dataset.raw ?? '').includes(needle))
+  const all = (q: string): HTMLElement[] => [...(root.value?.querySelectorAll<HTMLElement>(q) ?? [])]
+  const hit = needle.startsWith('#') ? all('h1, h2').find((x) => x.textContent!.trim() === needle.slice(1).trim()) : all('.nw-pill').find((x) => (x.dataset.raw ?? '').includes(needle))
   if (!hit) return false
   hit.scrollIntoView({ block: 'center' }); hit.classList.add('is-flash'); setTimeout(() => hit.classList.remove('is-flash'), 1800)
   return true

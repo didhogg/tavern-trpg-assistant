@@ -9,9 +9,10 @@ import { askConfirm } from '../../kit/confirm'
 import { useMapStore } from '../../../stores/map'
 import { useToastStore } from '../../../stores/toast'
 import { refKey, type HolderRef } from '../../../core/map/refs'
+import { entriesText } from '../../../core/map/journal'
 import { noteKey } from '../../../core/map/note-index'
 import { openDraft, openLinkPicker, openNote } from './open'
-import NotePagePreview from './NotePagePreview.vue'
+import NoteInline from './NoteInline.vue'
 import { useNotesUi } from './use-notes'
 
 const props = defineProps<{ holder: HolderRef; /** 对象的名字（新建笔记的默认名）。 */ title?: string; /** 只读窗口 / 预览位置：不出写操作。 */ readonly?: boolean; /** 放在页签里时不画自己的标题行。 */ bare?: boolean }>()
@@ -47,7 +48,7 @@ const cards = computed<Card[]>(() => {
     if (h.scope !== 'whole' && h.scope.every((p) => !rawIds.has(p))) { out.push({ id: n.id, name: n.name, pinned: n.pinned, scope: h.scope, pages: [], pageNames: '', state: 'page-gone', others: [], preview: '' }); continue }
     if (!shown.length) continue // 挂的页都被限知隐藏了
     const others = [...new Set([...ui.map.noteIndex.incoming(noteKey(n.id)), ...n.pages.flatMap((p) => ui.map.noteIndex.incoming(noteKey(n.id, p.id)))].filter((c) => c.reason === 'attach' && c.source !== refKey(props.holder)).map((c) => ui.describeKey(c.source)?.name ?? '').filter(Boolean))]
-    out.push({ id: n.id, name: n.name, pinned: n.pinned, scope: h.scope, pages: shown.map((p) => p.id), pageNames: h.scope === 'whole' ? '整篇' : shown.map((p) => p.name || '未命名页').join('、'), state: 'ok', others, preview: shown.map((p) => (p.entries ? p.entries.map((e) => (typeof e === 'string' ? e : '')).join(' ') : '')).join(' ').replace(/\{@\w+ ([^|}]*)[^}]*\}/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 80) })
+    out.push({ id: n.id, name: n.name, pinned: n.pinned, scope: h.scope, pages: shown.map((p) => p.id), pageNames: h.scope === 'whole' ? '整篇' : shown.map((p) => p.name || '未命名页').join('、'), state: 'ok', others, preview: shown.map((p) => entriesText(p.entries ?? [])).join(' ').replace(/\s+/g, ' ').trim().slice(0, 80) })
   }
   return out.sort((a, b) => Number(b.pinned) - Number(a.pinned))
 })
@@ -101,7 +102,7 @@ defineExpose({ count: computed(() => cards.value.length) })
           <p class="nt-card__sub nt-dlg__muted">{{ c.pageNames }}<template v-if="c.others.length"> · 也挂在：{{ c.others.slice(0, 3).join('、') }}<template v-if="c.others.length > 3">…等 {{ c.others.length }} 处</template></template></p>
           <p v-if="where === c.id" class="nt-card__sub" data-testid="notes-where">挂在：{{ [ui.describe({ kind: 'note', note: c.id })?.name && '这里', ...c.others].filter(Boolean).join('、') }}</p>
           <p v-if="!open.has(c.id)" class="nt-card__peek" data-testid="notes-peek">{{ c.preview || '（还没有内容）' }}</p>
-          <NotePagePreview v-else :note="c.id" :pages="c.pages" />
+          <NoteInline v-else :note="c.id" :pages="c.pages" :readonly="readonly" />
         </template>
         <p v-else-if="c.state === 'page-gone'" class="nt-card__sub"><button class="mn-link" type="button" data-testid="notes-see-whole" @click="openNote({ note: c.id })">看整篇</button><template v-if="writable"> · <button class="mn-link" type="button" data-testid="notes-whole" @click="seeWhole(c)">改挂整篇</button></template></p>
       </li>

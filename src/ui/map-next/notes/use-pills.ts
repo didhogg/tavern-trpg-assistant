@@ -16,14 +16,14 @@ import { useUiStore } from '../../../stores/ui'
 import { triggerCheck } from '../../dice/entry'
 import { infoOfPill, pillIcon, type From } from './open-target'
 import { useNotesUi } from './use-notes'
-import { usePillClick } from './pill-click'
+import { useOpenLink } from './open-link'
 import type { PillLook } from './views'
 
 const ROLL_ICON: Record<string, string> = { dice: 'dice-five', autodice: 'dice-five', damage: 'sword', hit: 'target', d20: 'dice-five', initiative: 'lightning', chance: 'percent', recharge: 'timer', dc: 'seal-check', skill: 'seal-check', actSave: 'shield' }
 export interface Near { /** 同一段里，这颗前面、后面的药丸（近的在前）。 */ before: string[]; after: string[] }
 
 export function usePills(from: () => From | undefined) {
-  const ui = useNotesUi(), campaign = useCampaignStore(), app = useAppStore(), toast = useToastStore(), openLink = usePillClick(from)
+  const ui = useNotesUi(), campaign = useCampaignStore(), app = useAppStore(), toast = useToastStore(), openLink = useOpenLink(from)
   /** 这个战役的规则体系给笔记登记了什么；没登记 = null。 */
   const spec = computed(() => (campaign.workspace ? systemNotes(app.svc().rules.get(campaign.workspace.ruleId)?.family) : null))
   /** 函数随目标现状换新的，正文据此重画。 */

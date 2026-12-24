@@ -5,6 +5,7 @@ import { useModalStore, type ModalPage } from '../../../stores/modal'
 import NoteWindow from './NoteWindow.vue'
 import AskNotePage from './AskNotePage.vue'
 import PickLinkPage from './PickLinkPage.vue'
+import AssetViewPage from '../../assets/AssetViewPage.vue'
 import { askChoice } from '../../kit/choice'
 
 export interface OpenNote { note: string; /** 停在哪一页（页编号）；不给 = 第一页。 */ page?: string; /** 直接进编辑态。 */ edit?: boolean; /** 打开后滚到这一段药丸（目标在原文里的写法）。 */ focus?: string; /** 从哪个东西上打开的：编辑时能「只改这一处」。 */ holder?: HolderRef }
@@ -50,3 +51,6 @@ export function openDraft(o: { holder?: HolderRef; folder?: string | null; name?
 export function openAttachTo(note: string, page?: string): void {
   useModalStore().open({ key: `attach-to:${note}:${page ?? ''}`, title: page ? '把这一页挂到…' : '把这篇挂到…', component: markRaw(PickLinkPage), props: { mode: 'holder', note, ...(page ? { page } : {}) }, variant: 'dialog', width: 760, height: 600 })
 }
+
+/** 点了正文里的图：放大看。 */
+export function viewImage(src: string, title: string): void { useModalStore().push({ key: `asset-view:${src}`, title: title || '图片', component: markRaw(AssetViewPage), variant: 'dialog', width: 720, height: 600, props: { source: { src }, name: title || '图片' } }) }

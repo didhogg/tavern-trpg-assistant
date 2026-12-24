@@ -99,8 +99,9 @@ class Reader {
   private link(uuid: string, label: string | null, source: string): DocNode {
     const t = this.env.resolve(uuid)
     if (t) return linkPill(label || this.env.nameOf?.(t) || '链接', targetString(t))
-    const kind = uuid.split('#')[0]!.split('.').filter((x) => KIND[x]).at(-1)
-    return linkPill(label || `Foundry 的${kind ? KIND[kind] : '内容'}`, fvttTarget(source))
+    // 有的系统拿名字当编号（…conditions.Item.Unconscious）：最后那一段不是随机编号，就是它的名字。存的是原写法，导出时照样没有显示字
+    const parts = uuid.split('#')[0]!.split('.').filter(Boolean), at = parts.map((x) => !!KIND[x]).lastIndexOf(true), own = parts.slice(at >= 0 ? at + 1 : parts[0] === 'Compendium' ? 3 : -1).join('.').trim()
+    return linkPill(label || (own && !/^[A-Za-z0-9]{16}$/.test(own) ? own : `Foundry 的${at >= 0 ? KIND[parts[at]!] : '内容'}`), fvttTarget(source))
   }
   private code(m: RegExpMatchArray): DocNode {
     const source = m[0]

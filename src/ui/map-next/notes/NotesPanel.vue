@@ -2,14 +2,13 @@
 // 左栏「笔记」页签（P8-5E 设计 E02）：全战役笔记的目录，没建地图也能用。和地图树同一套行语法和整理操作：文件夹 → 笔记 → 页，搜索、筛选、排序、全部展开、
 //   ⋮⋮ 拖动三分区（前 / 里 / 后）、⋯ 菜单（含「整理位置」，触屏用它代替拖动）；小动作松手即写，大动作（搬页、拆成独立笔记、并入）开确认窗；结构操作都有 6 秒 [撤销]。
 //   限知下只列看得见的笔记；只读窗口不拖、不调序、写入项灰禁并写原因。
-import { computed, markRaw, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
 import { askConfirm } from '../../kit/confirm'
 import { downloadBytes } from '../../download'
 import SortMenu from '../SortMenu.vue'
 import { useMapStore } from '../../../stores/map'
-import { useModalStore } from '../../../stores/modal'
 import { useToastStore } from '../../../stores/toast'
 import { noteKey } from '../../../core/map/note-index'
 import { noteRows, type NoteRow } from '../../../core/map/note-tree'
@@ -20,12 +19,10 @@ import type { DragSrc, DropCtx, DropPlan } from '../../../core/map/note-drop'
 import type { SortMode } from '../../../core/map/tree'
 import { askText } from './asset-pick'
 import { useNoteDrag } from './note-drag'
-import NewNotePage from './NewNotePage.vue'
 import { openAttachTo, openDraft, openNote, readRecent } from './open'
 import { useNotesUi } from './use-notes'
 
 const map = useMapStore()
-const modal = useModalStore()
 const toast = useToastStore()
 const ui = useNotesUi()
 const root = ref<HTMLElement | null>(null)
@@ -147,7 +144,8 @@ async function confirmMerge(from: string, to: string): Promise<void> {
 
 // ───── 新建 / 改名 / 菜单 ─────
 function newNote(folder: string | null = selFolder.value): void { openDraft({ folder }) }
-function newFromTemplate(folder: string | null): void { modal.open({ key: 'note-new', title: '从示例新建笔记', component: markRaw(NewNotePage), props: { folder }, variant: 'dialog', width: 460, height: 360 }) }
+/** 新窗口里空着的时候，正文上面就有「从架子开始」那一排。 */
+const newFromTemplate = (folder: string | null): void => openDraft({ folder })
 async function newFolder(parent: string | null = null): Promise<void> {
   try { const id = await map.createNoteFolder('新文件夹', parent); renaming.value = `f:${id}`; draft.value = '新文件夹'; if (parent) openFolder(parent) } catch (e) { fail('没能新建文件夹', e) }
 }

@@ -3,6 +3,7 @@
 //   画在弹窗外面那一层（不被窗口裁掉），所以按键在这里就拦住，不漏给酒馆；焦点默认留在正文里（按下时不抢），小窗里有框要填时由内容自己拿焦点。
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useUiStore } from '../../../stores/ui'
+import { hush } from '../../kit/hush-keys'
 import { pushLayer } from './layers'
 
 const props = withDefaults(defineProps<{ /** 贴着谁（屏幕上的位置）。每次重排都重新问。 */ at: () => DOMRect | null; side?: 'below' | 'above'; align?: 'start' | 'center'; label: string; role?: 'menu' | 'dialog' | 'toolbar'; /** 不当成一层（选字浮条：Esc 先取消选中，不先收它）。 */ loose?: boolean; /** 不出这一块（浮条不伸到窗口外面，也不盖住工具条）。 */ within?: () => DOMRect | null; /** 贴着的那一块自己会变大变小时（资料画好了、图读进来了），给它本身，好跟着重新摆。 */ follow?: () => HTMLElement | null }>(), { side: 'below', align: 'start', role: 'menu' })
@@ -55,12 +56,12 @@ onBeforeUnmount(() => {
 })
 /** 按着单子里的字不抢正文的焦点；要填的框照常能点。 */
 function keepFocus(e: PointerEvent | MouseEvent): void { if (!(e.target as HTMLElement).closest('input, textarea, select, [data-focus]')) e.preventDefault() }
-function key(e: KeyboardEvent): void { e.stopPropagation(); if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); emit('close') } }
+function key(e: KeyboardEvent): void { hush(e); e.stopPropagation(); if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); emit('close') } }
 </script>
 
 <template>
   <Teleport :to="portal" :disabled="!portal">
-    <div ref="el" class="nw-pop" :data-phone="phone" :role="role" :aria-label="label" :style="style" @mousedown="keepFocus" @keydown="key" @keyup.stop @keypress.stop>
+    <div ref="el" class="nw-pop" :data-phone="phone" :role="role" :aria-label="label" :style="style" @mousedown="keepFocus" data-hush @keydown="key" @keyup.stop @keypress.stop>
       <slot />
     </div>
   </Teleport>

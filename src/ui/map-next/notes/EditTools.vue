@@ -46,12 +46,16 @@ function open(at: () => DOMRect | null): void { opened.value = opened.value ? nu
 // ───── 药丸的小窗：改的几下合成一步撤销；从单子里加的，没填就关掉等于没加 ─────
 interface Editing { pos: number; /** 打开时是什么样；null = 刚加的。 */ before: { raw: string; text: string | null } | null; blank: PillModel | null; changed: boolean }
 const form = shallowRef<Editing | null>(null)
+/** 手机上点一颗，先只换工具条；点了工具条上的那几格才开小窗。 */
+const sheet = ref(false)
+const barRect = (): DOMRect | null => props.root.closest('.nw')?.querySelector('.nw-phonebar')?.getBoundingClientRect() ?? null
 const pillAt = (pos: number) => { const n = props.editor.state.doc.nodeAt(pos); return n?.type.name === 'pill' ? n : null }
 const quiet = (tr: typeof props.editor.state.tr): typeof tr => tr.setMeta('addToHistory', false)
 function openPill(pos: number, blank: PillModel | null = null): void {
   if (form.value) shut(false)
   const n = pillAt(pos)
   if (!n) return
+  sheet.value = !!blank
   form.value = { pos, before: blank ? null : { raw: String(n.attrs.raw), text: n.attrs.text as string | null }, blank, changed: false }
 }
 function change(out: PillOut): void {
@@ -150,6 +154,7 @@ function put(raw: string, a: Ask | null): void {
 async function putNew(name: string, a: Ask | null): Promise<void> { const raw = await props.newNote(name); if (raw) put(raw, a && props.editor.state.doc.textBetween(a.range.from, a.range.to) === `@${a.query}` ? a : null) }
 
 defineExpose({
+  pill: formOf, openForm: (): void => { sheet.value = true }, shut, drop, goPill: go,
   open, openPill, openCite, items, run: (i: InsertItem) => i.run(props.editor, tools), /** 打 / 或 @ 叫出来的单子正开着。 */ asking: (): boolean => !!slash.value || !!at.value,
   key: (e: KeyboardEvent): boolean => e.key !== 'Escape' && (slash.value ? !!menu.value?.key(e) : !!at.value && !!citeMenu.value?.key(e)),
 })
@@ -174,7 +179,7 @@ const nodeEl = (pos: number) => (): HTMLElement | null => props.editor.view.node
 /** 看得见的那一块正文。 */
 const shown = (): DOMRect | null => (props.root.closest('.nw-scroll') ?? props.root).getBoundingClientRect()
 const nodeRect = (pos: number) => (): DOMRect | null => (props.editor.view.nodeDOM(pos) as HTMLElement | null)?.getBoundingClientRect?.() ?? null
-const down = (): void => { held.value = true }, up = (): void => { held.value = false }
+const down = (e: PointerEvent): void => { held.value = true; if (props.touch && form.value && !(e.target as HTMLElement).closest('.nw-pill')) shut(false) }, up = (): void => { held.value = false }
 const onFocus = (): void => { focused.value = true }, onBlur = (): void => { focused.value = false }
 onMounted(() => { props.root.addEventListener('pointerdown', down); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true); props.root.addEventListener('keydown', keys, true); props.editor.on('focus', onFocus); props.editor.on('blur', onBlur) })
 onBeforeUnmount(() => { if (form.value) shut(false); props.root.removeEventListener('pointerdown', down); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true); props.root.removeEventListener('keydown', keys, true); props.editor.off('focus', onFocus); props.editor.off('blur', onBlur) })
@@ -190,6 +195,6 @@ onBeforeUnmount(() => { if (form.value) shut(false); props.root.removeEventListe
     <Pop v-if="bubble" label="选中的字" role="toolbar" side="above" align="center" loose :at="rect" :within="shown"><div class="nw-bubble" data-testid="note-bubble"><MarkBar :editor="editor" :snap="snap" short @cite="openCite" /></div></Pop>
     <Pop v-if="at" label="连到" :at="at.at"><CiteMenu ref="citeMenu" :query="at.query" @pick="(raw) => put(raw, at)" @create="(n) => putNew(n, at)" /></Pop>
     <Pop v-if="cite" label="连到" role="dialog" :at="caret" @close="cite = null"><CiteMenu @pick="(raw) => put(raw, null)" @create="(n) => putNew(n, null)" /></Pop>
-    <Pop v-if="form && formOf" :key="form.pos" label="这颗药丸" role="dialog" :at="nodeRect(form.pos)" :within="shown" @close="shut()"><PillPopover :raw="formOf.raw" :text="formOf.text" :blank="form.blank" :spec="spec" :about="about(formOf.raw, formOf.text)" :looks="cardable(formOf.raw)" @look="nameToCard" @change="change" @go="go" @drop="drop" @done="shut()" /></Pop>
+    <Pop v-if="form && formOf && (!touch || sheet)" :key="form.pos" label="这颗药丸" role="dialog" :at="touch ? barRect : nodeRect(form.pos)" :within="touch ? undefined : shown" @close="shut()"><PillPopover :raw="formOf.raw" :text="formOf.text" :blank="form.blank" :spec="spec" :about="about(formOf.raw, formOf.text)" :looks="cardable(formOf.raw)" @look="nameToCard" @change="change" @go="go" @drop="drop" @done="shut()" /></Pop>
   </template>
 </template>

@@ -43,7 +43,7 @@ export function checkGroups(spec: SystemNotesSpec | null): Array<{ id: CheckGrou
 }
 const optionOf = (what: string | null, spec: SystemNotesSpec | null) => { const [group, key] = splitWhat(what); return group ? checkGroups(spec).find((g) => g.id === group)?.options.find((o) => o.what.toLowerCase() === `${group}:${key}`.toLowerCase()) ?? null : null }
 /** 登记里的名字（属性检定不带「检定」两个字）。 */
-const checkLabel = (what: string | null, spec: SystemNotesSpec | null): string | null => { const o = optionOf(what, spec), [group] = splitWhat(what); return o ? (group === 'ability' ? o.label.slice(0, -2) : o.label) : null }
+export const checkLabel = (what: string | null, spec: SystemNotesSpec | null): string | null => { const o = optionOf(what, spec), [group] = splitWhat(what); return o ? (group === 'ability' ? o.label.slice(0, -2) : o.label) : null }
 /** 开骰盘检定页要的几样；只有难度、体系没登记 = null。 */
 export function checkOf(m: PillModel, spec: SystemNotesSpec | null): { kind: CheckGroup; key: string; label: string; dc?: number } | null {
   if (m.kind !== 'check') return null

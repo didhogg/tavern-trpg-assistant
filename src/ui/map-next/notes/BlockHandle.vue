@@ -13,13 +13,14 @@ import type { Snap } from './NoteBody.vue'
 import { keyText } from './layers'
 import { closeHistory } from '@tiptap/pm/history'
 import { LISTS } from '../../../core/map/note-doc'
-import { makeRoll, nodeOn, setHead, setWidths, hasHead, tableInfo } from './table/ops'
+import { nodeOn } from './table/ops'
+import TableWhole from './table/TableWhole.vue'
 
 const props = defineProps<{ editor: Editor; snap: Snap; root: HTMLElement }>()
 const emit = defineEmits<{ add: [at: () => DOMRect | null] }>()
 const unit = shallowRef<Unit | null>(null)
 const top = ref(0)
-const menu = ref<'main' | 'kind' | 'dice' | null>(null)
+const menu = ref<'main' | 'kind' | null>(null)
 const grip = ref<HTMLElement | null>(null)
 let dragging = false
 
@@ -77,13 +78,10 @@ function pick(): void {
   menu.value = 'main'
 }
 function act(f: (u: Unit) => void): void { const u = live(); menu.value = null; if (u) f(u); unit.value = null; props.editor.view.focus() }
+const done = (): void => { menu.value = null; unit.value = null; props.editor.view.focus() }
 function secret(): void { act((u) => { const s = props.editor.state; dispatch(s.tr.setSelection(NodeSelection.create(s.doc, u.pos))); toggleSecret(props.editor.state, dispatch) }) }
 
-// ───── 整张表 ─────
 const isTable = computed(() => { void menu.value; return unit.value?.node.type.name === 'table' })
-const info = computed(() => { void menu.value; const u = live(); return u && u.node.type.name === 'table' ? { head: hasHead(u.node), roll: !!tableInfo(u.node).roll } : null })
-const DICE = ['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100']
-function nameIt(): void { act((u) => { if (u.node.attrs.caption === null) dispatch(props.editor.state.tr.setNodeAttribute(u.pos, 'caption', '')); const el = domAt(u.pos); setTimeout(() => el?.querySelector<HTMLInputElement>('.nw-table__cap')?.focus(), 0) }) }
 
 function drag(e: DragEvent): void {
   const u = live(), view = props.editor.view
@@ -105,16 +103,7 @@ function dropped(): void { const { view } = props.editor; dragging = false; unit
     <button ref="grip" class="nw-handle__b nw-handle__grip" type="button" tabindex="-1" draggable="true" data-pop-owner title="按住拖是挪，点一下出菜单" aria-label="这一段的菜单" aria-haspopup="menu" :aria-expanded="!!menu" data-testid="note-handle-grip" @click="pick" @dragstart="drag" @dragend="dropped"><Icon name="dots-six-vertical" :size="14" /></button>
     <Pop v-if="menu" label="这一段" :at="() => grip?.getBoundingClientRect() ?? null" @close="menu = null">
       <FormatMenu v-if="menu === 'kind'" :editor="editor" :snap="snap" kind-only @done="menu = null" />
-      <div v-else-if="menu === 'dice'" class="nw-menu"><button v-for="d in DICE" :key="d" class="nw-menu__item" type="button" role="menuitem" :data-testid="`note-table-${d}`" @click="act((u) => dispatch(makeRoll(editor.state, u.pos, d)))">{{ d }}</button></div>
-      <div v-else-if="isTable && info" class="nw-menu" data-testid="note-table-main">
-        <button class="nw-menu__item" type="button" role="menuitem" aria-haspopup="menu" data-testid="note-table-toroll" @click="menu = 'dice'"><span>{{ info.roll ? '换一种骰子' : '变成随机表' }}</span><Icon name="caret-right" :size="12" /></button>
-        <button class="nw-menu__item" type="button" role="menuitem" data-testid="note-table-name" @click="nameIt"><span>表名</span></button>
-        <button class="nw-menu__item" type="button" role="menuitemcheckbox" :aria-checked="info.head" data-testid="note-table-head" @click="act((u) => dispatch(setHead(editor.state, u.pos, !info!.head)))"><span>第一行当表头</span><span class="nw-switch" :data-on="info.head" aria-hidden="true" /></button>
-        <button class="nw-menu__item" type="button" role="menuitem" @click="act((u) => dispatch(setWidths(editor.state, u.pos, null)))"><span>列宽平均</span></button>
-        <button class="nw-menu__item" type="button" role="menuitem" @click="act((u) => copyUnit(editor.state, dispatch, u))"><span>复制整张表</span></button>
-        <button class="nw-menu__item" type="button" role="menuitem" @click="secret"><span>秘密</span></button>
-        <button class="nw-menu__item nw-menu__item--danger nw-menu__item--sep" type="button" role="menuitem" data-testid="note-table-drop" @click="act((u) => dropUnit(editor.state, dispatch, u))"><span>删除整张表</span></button>
-      </div>
+      <TableWhole v-else-if="isTable && unit" :editor="editor" :pos="unit.pos" @done="done" />
       <div v-else class="nw-menu">
         <button class="nw-menu__item" type="button" role="menuitem" aria-haspopup="menu" data-testid="note-unit-kind" @click="menu = 'kind'"><span>变成</span><Icon name="caret-right" :size="12" /></button>
         <button class="nw-menu__item" type="button" role="menuitem" data-testid="note-unit-copy" @click="act((u) => copyUnit(editor.state, dispatch, u))"><span>复制一份</span></button>

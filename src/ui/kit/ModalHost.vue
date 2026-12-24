@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hush } from './hush-keys'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useModalStore } from '../../stores/modal'
 import Icon from './Icon.vue'
@@ -137,7 +138,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 <template>
   <div ref="rootEl" class="trpg-modal-root">
-    <div v-if="modal.isOpen" v-show="modal.visible" class="trpg-modal" :data-variant="modal.variant" @pointerdown.self="emit('drag', $event)" @keydown.stop="onKeydown">
+    <div v-if="modal.isOpen" v-show="modal.visible" class="trpg-modal" :data-variant="modal.variant" @pointerdown.self="emit('drag', $event)" data-hush @keydown.capture="hush" @keydown.stop="onKeydown" @keyup.stop @keypress.stop>
       <section
         ref="cardEl"
         class="trpg-modal__card"

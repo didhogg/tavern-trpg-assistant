@@ -2,12 +2,10 @@
 // 笔记窗口（稿 §5.4）：标题、[查看] [编辑]、出现在、文件夹、工具条、正文。自己写的和导入的日志都是它。
 //   查看和编辑是同一个正文组件，切换时看着的那一行停在原来的高度；停手 2 秒、切换、关窗自动存；没存上才问。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { markRaw } from 'vue'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
 import { askConfirm } from '../../kit/confirm'
 import { downloadBytes } from '../../download'
-import AssetViewPage from '../../assets/AssetViewPage.vue'
 import { useAppStore } from '../../../stores/app'
 import { useCampaignStore } from '../../../stores/campaign'
 import { useModalStore } from '../../../stores/modal'
@@ -22,6 +20,7 @@ import { linkTag } from '../../../core/map/note-tags'
 import { noteKey } from '../../../core/map/note-index'
 import { refKey, type HolderRef, type KeyInfo } from '../../../core/map/refs'
 import NoteBody from './NoteBody.vue'
+import PhoneBar from './PhoneBar.vue'
 import EditTools from './EditTools.vue'
 import MarkBar from './MarkBar.vue'
 import Pop from './Pop.vue'
@@ -29,7 +28,7 @@ import FindBar from './FindBar.vue'
 import { insertItems, itemsFor, type InsertHooks } from './insert-items'
 import { closeTop, isMac, keyText } from './layers'
 import { fileOf, pickAsset, saveToMine, srcOf } from './asset-pick'
-import { noteLeave, openNote } from './open'
+import { noteLeave, openNote, viewImage } from './open'
 import { infoOfPill, openTarget } from './open-target'
 import { putBlock } from './commands'
 import { usePills } from './use-pills'
@@ -39,6 +38,11 @@ export interface Draft { holder?: HolderRef; folder?: string | null; name?: stri
 const props = defineProps<{ winKey: string; /** 哪一篇；新写的不给。 */ openId?: string; /** 停在哪一页。 */ openPage?: string; edit?: boolean; /** 打开后停在写着这个去处的那一处。 */ focus?: string; /** 从哪个东西上打开的（只改这一处）。 */ holder?: HolderRef; draft?: Draft }>()
 const app = useAppStore(), campaign = useCampaignStore(), modal = useModalStore(), toast = useToastStore(), shell = useUiStore()
 const phone = computed(() => shell.layout === 'narrow')
+/** 键盘盖住窗口下边多高：正文让出这一截，工具条就贴在键盘上面。 */
+const covered = ref(0)
+function fitKeyboard(): void { const v = window.visualViewport, box = root.value?.getBoundingClientRect(); covered.value = v && box && phone.value ? Math.max(0, Math.round(box.bottom - v.offsetTop - v.height)) : 0 }
+onMounted(() => { window.visualViewport?.addEventListener('resize', fitKeyboard); window.visualViewport?.addEventListener('scroll', fitKeyboard); fitKeyboard() })
+onBeforeUnmount(() => { window.visualViewport?.removeEventListener('resize', fitKeyboard); window.visualViewport?.removeEventListener('scroll', fitKeyboard) })
 const say = (what: string, e: unknown): void => { toast.push('error', `${what}：${e instanceof Error ? e.message : String(e)}`) }
 
 // ───── 哪一篇、哪一页 ─────
@@ -258,7 +262,6 @@ function about(raw: string, text: string | null): { name: string; kind: string; 
 }
 const fromWeb = (h: string): unknown[] => htmlToEntries(h, bodyEnvOf({ journal: map.rawJournal, scenes: map.scenes }))
 async function newNote(name: string): Promise<string> { try { return linkTag(name, { kind: 'note', note: await map.createNote({ name, folder: note.value?.folder ?? props.draft?.folder ?? null }) }) } catch (e) { say('没能新建', e); return '' } }
-function viewImage(src: string, title: string): void { modal.push({ key: `asset-view:${src}`, title: title || '图片', component: markRaw(AssetViewPage), variant: 'dialog', width: 720, height: 600, props: { source: { src }, name: title || '图片' } }) }
 async function onImage(h: { src: string; title: string }): Promise<void> { if (!editing.value && (await settle())) viewImage(h.src, h.title) }
 const inserts: InsertHooks = {
   viewImage, keepImage: (src, name) => { void saveToMine({ src, name, kind: 'image' }).catch((e: unknown) => say('没能存', e)) },
@@ -333,7 +336,7 @@ async function onMenu(k: string): Promise<void> {
 </script>
 
 <template>
-  <section ref="root" class="nw" tabindex="-1" :data-mode="editing ? 'edit' : 'view'" :data-phone="phone" data-testid="note-window" @keydown.capture="escape" @keydown="key" @pointerdown="pressed">
+  <section ref="root" class="nw" tabindex="-1" :data-mode="editing ? 'edit' : 'view'" :data-phone="phone" :style="covered ? { paddingBottom: `${covered}px` } : undefined" data-testid="note-window" @keydown.capture="escape" @keydown="key" @pointerdown="pressed">
     <header class="nw-head">
       <button v-if="modal.depth > 1" class="nw-ic" type="button" aria-label="退回上一页" title="退回上一页" data-testid="note-back" @click="modal.pop()"><Icon name="caret-left" :size="16" /></button>
       <input v-if="editing" ref="titleEl" class="nw-title nw-title--in" :value="titleOn ? typed : title" placeholder="标题" aria-label="标题" maxlength="200" data-testid="note-title" @focus="titleFocus" @input="titleInput" @blur="titleDone" @keydown="titleKey">
@@ -358,7 +361,7 @@ async function onMenu(k: string): Promise<void> {
         </Pop>
       </div>
       <div v-if="state === 'failed'" class="nw-fail" role="alert" data-testid="note-fail"><span>没存上：{{ why }}。字都还在。</span><button class="nw-name" type="button" @click="retry">再试</button><button class="nw-name" type="button" @click="copyAll">复制全文</button></div>
-      <div v-if="editing && body" class="nw-tools" role="toolbar" aria-label="编辑工具" data-testid="note-tools">
+      <div v-if="editing && body && !phone" class="nw-tools" role="toolbar" aria-label="编辑工具" data-testid="note-tools">
         <button ref="addBtn" class="nw-tb nw-tb--text" type="button" data-pop-owner aria-haspopup="menu" data-testid="note-insert" @mousedown.prevent @click="tools?.open(() => addBtn?.getBoundingClientRect() ?? null)"><Icon name="plus" :size="14" /><span>插入</span><Icon name="caret-down" :size="12" /></button>
         <i class="nw-tools__sep" aria-hidden="true" />
         <MarkBar :editor="body.editor" :snap="body.snap" @cite="tools?.openCite()" />
@@ -376,6 +379,7 @@ async function onMenu(k: string): Promise<void> {
         <img v-else-if="page?.src" class="nw-pic" :src="page.src" alt="">
         <p v-else class="nw-gone">这一页读不出来，原样留着。</p>
       </div>
+      <PhoneBar v-if="editing && body && phone" :editor="body.editor" :snap="body.snap" :spec="spec" :pill="tools?.pill ?? null" @insert="(at) => tools?.open(at)" @cite="tools?.openCite()" @step="step" @form="tools?.openForm()" @go="(e) => tools?.goPill(e)" @drop="tools?.drop()" @back="tools?.shut()" />
     </template>
     <p v-else class="nw-gone" data-testid="note-gone">这篇笔记打不开：已经删了，或者现在的视角看不到。</p>
   </section>

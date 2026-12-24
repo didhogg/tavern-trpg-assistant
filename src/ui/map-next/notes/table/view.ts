@@ -2,7 +2,7 @@
 import type { Editor } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import type { NodeView } from '@tiptap/pm/view'
-import { sizeOf, stylesOf, tableInfo, widthOf } from './ops'
+import { stylesOf, tableInfo, widthOf } from './ops'
 
 const where = new WeakMap<HTMLElement, () => number | undefined>()
 /** 屏幕上这张表在正文里的位置。 */
@@ -18,12 +18,18 @@ export const tableView = (h: TableHooks) => ({ node, editor, getPos }: { node: P
   top.contentEditable = 'false'; top.append(slot, cap, name); table.append(cols, body); scroll.append(table)
   dom.append(scroll, top) // 正文排前、上沿排后（样式让它显示在上面），理由同提示框
   where.set(dom, getPos)
+  /** 列宽按作者写的几分之几；放得下 64 才不挤。随机表的号那一列还要放下骰式和 [掷]，窄的地方保住 84。 */
+  const fit = (widths = stylesOf(cur).map(widthOf)): void => {
+    const roll = !!tableInfo(cur).roll, all = scroll.clientWidth, least = widths.length * 64 + (roll ? 20 : 0), room = Math.max(all, least), share = widths[0] === null || widths[0] === undefined ? 1 / widths.length : widths[0] / 12
+    widths.forEach((w, i) => { const s = !i && roll && all && share * room < 84 ? '84px' : w === null ? '' : `${(w / 12) * 100}%`, c = cols.children[i] as HTMLElement | undefined; if (c && c.style.width !== s) c.style.width = s })
+    table.style.minWidth = `${least}px`
+  }
+  const ro = new ResizeObserver(() => fit())
   const paint = (): void => {
     const widths = stylesOf(cur).map(widthOf), c = typeof cur.attrs.caption === 'string' ? cur.attrs.caption : null
     while (cols.childElementCount > widths.length) cols.lastElementChild!.remove()
     while (cols.childElementCount < widths.length) cols.append(document.createElement('col'))
-    widths.forEach((w, i) => { (cols.children[i] as HTMLElement).style.width = w === null ? '' : `${(w / 12) * 100}%` })
-    table.style.minWidth = `${sizeOf(cur).cols * 64}px`
+    fit(widths)
     if (cap.value !== (c ?? '')) cap.value = c ?? ''
     name.textContent = c ?? ''; dom.dataset.named = c === null ? 'false' : c ? 'true' : 'blank'; dom.dataset.roll = String(!!tableInfo(cur).roll)
   }
@@ -31,12 +37,12 @@ export const tableView = (h: TableHooks) => ({ node, editor, getPos }: { node: P
   cap.addEventListener('input', (e) => { if (!(e as InputEvent).isComposing) save() }); cap.addEventListener('compositionend', save)
   cap.addEventListener('blur', () => { const at = getPos(); if (at !== undefined && !cap.value.trim() && cur.attrs.caption !== null) editor.view.dispatch(editor.state.tr.setNodeAttribute(at, 'caption', null)) })
   cap.addEventListener('keydown', (e) => { if (e.isComposing || (e.key !== 'Enter' && e.key !== 'ArrowDown')) return; e.preventDefault(); const at = getPos(); if (at !== undefined) editor.chain().focus(at + 4).run() })
-  paint()
+  paint(); ro.observe(scroll)
   const off = h.table(slot, dom)
   return {
     dom, contentDOM: body,
     update(n) { if (n.type !== cur.type) return false; cur = n; paint(); return true },
     stopEvent: (e) => top.contains(e.target as Node) || !!(e.target as HTMLElement).closest?.('.nw-roll'),
-    ignoreMutation: (m) => m.type !== 'selection' && !body.contains(m.target), destroy: off,
+    ignoreMutation: (m) => m.type !== 'selection' && !body.contains(m.target), destroy: () => { ro.disconnect(); off() },
   }
 }

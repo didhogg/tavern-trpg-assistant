@@ -4,6 +4,7 @@ import {
   DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from 'reka-ui'
 import Icon from './Icon.vue'
+import { hush } from './hush-keys'
 
 export interface MenuItem {
   key: string
@@ -29,13 +30,19 @@ defineEmits<{ select: [key: string] }>()
 const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
 const trigger = ref<{ $el?: HTMLElement } | null>(null)
 /** 选了菜单项后如果打开了新的一页（确认页等），触发按钮已被盖到下面（inert），焦点不能还给它，否则键盘焦点丢到页面外（Esc 就没用了）。 */
+const open = ref(false)
+/** 菜单画在弹窗外面：按键到这里为止，不往上漏给酒馆（它把 Ctrl+回车当重新生成）。Esc 只收这张菜单。 */
+function onKey(event: KeyboardEvent): void {
+  hush(event); event.stopPropagation()
+  if (event.key === 'Escape') { event.preventDefault(); open.value = false }
+}
 function onCloseAutoFocus(event: Event): void {
   if (trigger.value?.$el?.closest('[inert]')) event.preventDefault()
 }
 </script>
 
 <template>
-  <DropdownMenuRoot>
+  <DropdownMenuRoot v-model:open="open">
     <DropdownMenuTrigger v-if="text" ref="trigger" :data-testid="testid" class="trpg-btn trpg-btn--small" :class="primary ? 'trpg-btn--primary' : 'trpg-btn--quiet'" :aria-label="label">
       <span class="trpg-more__text">{{ text }}</span><Icon name="caret-down" :size="14" />
     </DropdownMenuTrigger>
@@ -43,7 +50,7 @@ function onCloseAutoFocus(event: Event): void {
       <Icon :name="icon ?? 'dots-three'" :size="icon ? 16 : 20" />
     </DropdownMenuTrigger>
     <DropdownMenuPortal :to="portalTarget">
-      <DropdownMenuContent class="trpg-dropdown" align="end" :side-offset="4" :collision-padding="8" @close-auto-focus="onCloseAutoFocus">
+      <DropdownMenuContent class="trpg-dropdown" align="end" :side-offset="4" :collision-padding="8" @close-auto-focus="onCloseAutoFocus" data-hush @keydown="onKey" @keyup.stop @keypress.stop>
         <template v-for="item in items" :key="item.key">
         <DropdownMenuSeparator v-if="item.sep" class="trpg-dropdown__sep" />
         <DropdownMenuSub v-if="item.children?.length">
@@ -52,7 +59,7 @@ function onCloseAutoFocus(event: Event): void {
             <Icon name="caret-right" :size="14" />
           </DropdownMenuSubTrigger>
           <!-- 子菜单内容不再单独包一层 Portal：多包一层时鼠标 / 触屏按下被当成「点在菜单外」，整个菜单先关了、选择事件发不出来（只有键盘能用） -->
-          <DropdownMenuSubContent class="trpg-dropdown" :side-offset="2" :collision-padding="8">
+          <DropdownMenuSubContent class="trpg-dropdown" :side-offset="2" :collision-padding="8" data-hush @keydown="onKey" @keyup.stop @keypress.stop>
             <template v-for="sub in item.children" :key="sub.key">
               <DropdownMenuSeparator v-if="sub.sep" class="trpg-dropdown__sep" />
               <DropdownMenuItem class="trpg-dropdown__item" :class="{ 'trpg-dropdown__item--danger': sub.danger, 'trpg-dropdown__item--stack': sub.disabled && sub.reason }" :disabled="sub.disabled" :data-testid="testid ? `${testid}-${sub.key}` : undefined" @select="$emit('select', sub.key)">

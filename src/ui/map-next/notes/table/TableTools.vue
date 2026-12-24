@@ -8,10 +8,9 @@ import type { Transaction } from '@tiptap/pm/state'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import Icon from '../../../kit/Icon.vue'
 import Pop from '../Pop.vue'
-import { entriesText } from '../../../../core/map/journal'
-import { docToEntries } from '../../../../core/map/note-doc'
 import { dragOver, renderPreview, type Axis, type Box } from './drag'
-import { addCols, addRows, alignOf, caretIn, clearCells, copyCol, copyRow, dropCol, dropRow, emptyTail, fitWidths, hasHead, moveCol, moveRow, nodeOn, resize, secretCells, setAlign, setWidths, sizeOf, sortRows, stylesOf, widthOf, type Align, type Spot } from './ops'
+import { caretIn, emptyTail, fitWidths, hasHead, moveCol, moveRow, nodeOn, resize, setWidths, sizeOf, stylesOf, widthOf, type Spot } from './ops'
+import TableMenu from './TableMenu.vue'
 import { posOfTable } from './view'
 
 const props = defineProps<{ editor: Editor; root: HTMLElement }>()
@@ -140,16 +139,7 @@ function widen(e: PointerEvent): void {
 
 // ───── 菜单 ─────
 const spot = computed((): Spot => ({ pos: hover.value?.pos ?? 0, row: hover.value?.row ?? 0, col: hover.value?.col ?? 0 }))
-const live = computed(() => { void menu.value; const t = hover.value && nodeAt(hover.value.pos); return t ? { ...sizeOf(t), head: hasHead(t), align: alignOf(stylesOf(t)[hover.value!.col]) } : null })
-function act(f: (s: typeof props.editor.state, at: Spot) => Transaction | null, caret?: (at: Spot) => Spot): void {
-  const at = spot.value
-  menu.value = null
-  go(f(props.editor.state, at))
-  if (caret && nodeAt(at.pos)) go(caretIn(props.editor.state.tr, caret(at)))
-  after()
-}
-const textOf = (c: PMNode): string => entriesText(docToEntries({ type: 'doc', content: [c.firstChild!.toJSON()] } as never))
-const ALIGNS: ReadonlyArray<{ id: Align; label: string }> = [{ id: 'left', label: '靠左' }, { id: 'center', label: '居中' }, { id: 'right', label: '靠右' }]
+const live = computed(() => { void menu.value; const t = hover.value && nodeAt(hover.value.pos); return t ? sizeOf(t) : null })
 function context(e: MouseEvent): void {
   if (!(e.target as HTMLElement).closest?.('.nw-table__scroll td, .nw-table__scroll th')) return
   const h = find(e.clientX, e.clientY)
@@ -179,32 +169,6 @@ onBeforeUnmount(() => { props.root.removeEventListener('pointermove', move); pro
   <table v-show="drag" ref="ghost" class="nw-ghost" aria-hidden="true" :style="drag ? { left: `${drag.ghost.left}px`, top: `${drag.ghost.top}px` } : {}" />
   <i v-if="drag" class="nw-dropline" aria-hidden="true" :style="css(drag.line)" />
   <Pop v-if="menu && live" :label="menu.kind === 'row' ? '这一行' : menu.kind === 'col' ? '这一列' : '这一格'" :at="menu.at" @close="menu = null; after()">
-    <div class="nw-menu nw-tmenu" :data-both="menu.kind === 'both'" data-testid="note-table-menu">
-      <div v-if="menu.kind !== 'row'" class="nw-tmenu__part">
-        <h5 v-if="menu.kind === 'both'" class="nw-menu__head">这一列</h5>
-        <button class="nw-menu__item" type="button" role="menuitem" @click="act((s, a) => addCols(s, a.pos, a.col), (a) => a)">左边加一列</button>
-        <button class="nw-menu__item" type="button" role="menuitem" @click="act((s, a) => addCols(s, a.pos, a.col + 1), (a) => ({ ...a, col: a.col + 1 }))">右边加一列</button>
-        <button class="nw-menu__item" type="button" role="menuitem" :disabled="spot.col === 0" @click="act((s, a) => moveCol(s, a.pos, a.col, a.col - 1))">往左挪</button>
-        <button class="nw-menu__item" type="button" role="menuitem" :disabled="spot.col === live.cols - 1" @click="act((s, a) => moveCol(s, a.pos, a.col, a.col + 1))">往右挪</button>
-        <div class="nw-tmenu__align"><div class="nw-mode" role="group" aria-label="对齐"><button v-for="x in ALIGNS" :key="x.id" type="button" :aria-pressed="live.align === x.id" @click="act((s, a) => setAlign(s, a, x.id))">{{ x.label }}</button></div></div>
-        <button class="nw-menu__item" type="button" role="menuitem" @click="act((s, a) => sortRows(s, a.pos, a.col, false, textOf))">从小到大排</button>
-        <button class="nw-menu__item" type="button" role="menuitem" @click="act((s, a) => sortRows(s, a.pos, a.col, true, textOf))">从大到小排</button>
-        <button class="nw-menu__item" type="button" role="menuitem" @click="act((s, a) => secretCells(s, { pos: a.pos, col: a.col }))">秘密</button>
-        <button class="nw-menu__item" type="button" role="menuitem" @click="act((s, a) => copyCol(s, a.pos, a.col))">复制这一列</button>
-        <button class="nw-menu__item" type="button" role="menuitem" @click="act((s, a) => clearCells(s, { pos: a.pos, col: a.col }))">清空这一列</button>
-        <button class="nw-menu__item nw-menu__item--danger nw-menu__item--sep" type="button" role="menuitem" @click="act((s, a) => dropCol(s, a.pos, a.col))">删除这一列</button>
-      </div>
-      <div v-if="menu.kind !== 'col'" class="nw-tmenu__part">
-        <h5 v-if="menu.kind === 'both'" class="nw-menu__head">这一行</h5>
-        <button class="nw-menu__item" type="button" role="menuitem" :disabled="live.head && spot.row === 0" title="" @click="act((s, a) => addRows(s, a.pos, a.row), (a) => a)">上面加一行</button>
-        <button class="nw-menu__item" type="button" role="menuitem" @click="act((s, a) => addRows(s, a.pos, a.row + 1), (a) => ({ ...a, row: a.row + 1 }))">下面加一行</button>
-        <button class="nw-menu__item" type="button" role="menuitem" :disabled="spot.row <= (live.head ? 1 : 0)" @click="act((s, a) => moveRow(s, a.pos, a.row, a.row - 1))">往上挪</button>
-        <button class="nw-menu__item" type="button" role="menuitem" :disabled="spot.row === live.rows - 1 || (live.head && spot.row === 0)" @click="act((s, a) => moveRow(s, a.pos, a.row, a.row + 1))">往下挪</button>
-        <button class="nw-menu__item" type="button" role="menuitem" @click="act((s, a) => secretCells(s, { pos: a.pos, row: a.row }))">秘密</button>
-        <button class="nw-menu__item" type="button" role="menuitem" @click="act((s, a) => copyRow(s, a.pos, a.row))">复制这一行</button>
-        <button class="nw-menu__item" type="button" role="menuitem" @click="act((s, a) => clearCells(s, { pos: a.pos, row: a.row }))">清空这一行</button>
-        <button class="nw-menu__item nw-menu__item--danger nw-menu__item--sep" type="button" role="menuitem" @click="act((s, a) => dropRow(s, a.pos, a.row))">删除这一行</button>
-      </div>
-    </div>
+    <TableMenu :editor="editor" :at="spot" :part="menu.kind" @done="menu = null; after()" />
   </Pop>
 </template>
