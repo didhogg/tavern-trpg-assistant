@@ -30,6 +30,7 @@ import { usePickOnMap } from './map-pick'
 import { GEOM_ICON, behindOf, catHiddenKey, flatRows, tileRows, type FeatureRow, type FlatRow, type Tri } from './feature-model'
 import { tileCorners } from '../../core/map/scene-frame'
 import LayerSettingsPage from './LayerSettingsPage.vue'
+import { wantLayer } from './want-layer'
 import FeatureDisplayPage from './FeatureDisplayPage.vue'
 import { hoverRow } from './party-hover'
 import { openDataTable } from './open-b2'
@@ -166,6 +167,7 @@ function rowIssues(r: FeatureRow) {
   return bad.some((b) => b.layer === r.id) ? [...issues.levelIssues(s._id, lv._id, lv.name)] : []
 }
 function openSettings(id: string, focus: 'name' | 'category' | 'icon' | null = null): void { settingsId.value = id; settingsFocus.value = focus }
+watch(wantLayer, (w) => { if (!w) return; wantLayer.value = null; openSettings(w.id, w.focus) }, { immediate: true })
 function openTable(l: MapLayer): void { openDataTable(l.id, l.name, !!l.pending, l.origin?.type === 'source' ? l.origin.source ?? null : null) }
 /** 点要素行：画布选中 + 平滑居中 + 右栏切详情（和右栏「附近」同一条路）。 */
 function pick(key: string, layerId: string, e?: MouseEvent): void {

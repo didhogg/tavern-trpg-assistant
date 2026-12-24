@@ -10,6 +10,8 @@ import SelectField from '../kit/SelectField.vue'
 import { useIconActions } from './icon-actions'
 import { RO_EDIT } from './texts'
 import { useMapTools } from './tools'
+import { DRAW_TYPES } from './tool-draw'
+import { typeList } from '../../core/map/layers'
 
 const map = useMapStore()
 const tools = useMapTools()
@@ -19,10 +21,11 @@ const plan = computed(() => map.plan)
 const total = computed(() => plan.value.total)
 const ro = computed(() => map.readOnly)
 const err = ref('')
-/** 类型下拉：选中的点 / 线 / 面各自的预设和自建类型并起来。 */
+/** 类型下拉：选中的东西所在各层的全部类别，加这几种几何画图常用的；同名的只列一次，写的时候各层换成自己的编号。 */
 const catOptions = computed(() => {
-  const kinds = (['point', 'line', 'area'] as const).filter((k) => plan.value.counts[k] > 0)
-  return [...new Set(kinds.flatMap((k) => tools.typeNames(k)))].map((n) => ({ value: n, label: n }))
+  const common = (['point', 'line', 'area'] as const).filter((k) => plan.value.counts[k] > 0).flatMap((k) => DRAW_TYPES[k].map((t) => t.name))
+  const layers = new Set(map.multi.flatMap((x) => map.featureAt(x.id)?.layer ?? []))
+  return [...new Set([...[...layers].flatMap((l) => typeList(l).map((t) => t.name)), ...common])].map((n) => ({ value: n, label: n }))
 })
 const moveOptions = computed(() => map.moveTargets.map((t) => ({ value: t.id, label: t.name })))
 const catDraft = ref<string | undefined>(undefined)

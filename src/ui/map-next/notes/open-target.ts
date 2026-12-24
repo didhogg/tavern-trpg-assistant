@@ -41,23 +41,23 @@ export function goToPerson(actor: string, from?: From): void {
   const a = backAction(from)
   if (a) useToastStore().push('info', '已打开人物页', { actions: a, ms: 8000 })
 }
-export function goToPlace(place: string, from?: From, level?: string): void {
+/** by = 'pane'：在右栏里点名字走过去的，‹ 能退回来。 */
+export function goToPlace(place: string, from?: From, level?: string, by?: 'pane'): void {
   const map = useMapStore()
   useModalStore().close(true)
   try {
-    if (place.startsWith('scene:')) { useUiStore().go('map'); map.open(place.slice(6)); if (level) map.openLevel(level) } else { useUiStore().go('map'); map.goToFeature(place) }
+    if (place.startsWith('scene:')) { useUiStore().go('map'); map.open(place.slice(6)); if (level) map.openLevel(level) } else { useUiStore().go('map'); map.goToFeature(place, by) }
     const a = backAction(from)
     if (a) useToastStore().push('info', '已在地图上定位', { actions: a, ms: 8000 })
   } catch (e) { useToastStore().push('error', `没能定位：${e instanceof Error ? e.message : String(e)}`) }
 }
 /** 图块、图钉：打开它那张图，选中它。 */
-export function goToObject(h: { scene: string; field: string; id: string }, from?: From): boolean {
+export function goToObject(h: { scene: string; field: string; id: string }, from?: From, by?: 'pane'): boolean {
   const map = useMapStore(), toast = useToastStore()
   if (!map.scenes.some((s) => s._id === h.scene)) { toast.push('info', '这件东西所在的地图已经不在了', { ms: 3000 }); return false }
   useModalStore().close(true)
   useUiStore().go('map')
-  if (map.current?._id !== h.scene) map.open(h.scene)
-  map.select(h.field === 'tiles' ? 'tile' : h.field === 'notes' ? 'pin' : 'embedded', h.id)
+  map.selectIn(h.scene, h.field === 'tiles' ? 'tile' : h.field === 'notes' ? 'pin' : 'embedded', h.id, by)
   const a = backAction(from)
   if (a) toast.push('info', '已在地图上定位', { actions: a, ms: 8000 })
   return true
@@ -93,8 +93,8 @@ export function openLink(item: LinkItem, name: string, from: From): void {
   if (info.kind === 'feature' || info.kind === 'embedded') {
     const inPanel = !useModalStore().isOpen && useUiStore().page === 'map'
     if (!inPanel) placeCard(info, from)
-    else if (info.kind === 'feature') goToPlace(`${info.layer}/${info.feature}`)
-    else goToObject(info)
+    else if (info.kind === 'feature') goToPlace(`${info.layer}/${info.feature}`, undefined, undefined, 'pane')
+    else goToObject(info, undefined, 'pane')
     return
   }
   openTarget(info, from, name)

@@ -1,0 +1,58 @@
+/* 右栏里的一个东西（稿 §5.1）：名字、页签停住，内容滚。页签那一行五处共用。 */
+.mn-right > .ob { flex: 1 1 260px; min-height: 260px; }
+.ob { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.ob-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; padding: var(--sp-2) 0 var(--sp-3); outline: none; }
+.ob-head { flex: none; display: grid; grid-template-columns: 20px auto minmax(0, 1fr); column-gap: 4px; align-items: start; }
+.ob-back.mn-iconbtn { width: 20px; height: 26px; min-width: 20px; min-height: 26px; margin-left: -4px; }
+.ob-icon { flex: none; margin-top: 1px; }
+.ob-shape { display: inline-grid; place-items: center; width: 24px; height: 24px; color: var(--primary); }
+.ob-text { min-width: 0; padding-left: 2px; }
+.ob-name { display: block; line-height: 1.35; font-size: var(--fs-md, 15px); padding: 2px 4px; border-radius: var(--r-xs); }
+.ob-name.is-edit, .ob-type.is-edit { cursor: text; }
+.ob-name.is-edit:hover, .ob-type.is-edit:hover { background: var(--bg-hover); }
+.ob-name:focus-visible, .ob-type:focus-visible, .ob-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+.ob-field { display: grid; gap: 2px; }
+.ob-in { display: block; width: 100%; box-sizing: border-box; min-height: 28px; padding: 3px 5px; resize: none; overflow: hidden; border: var(--border) solid var(--primary); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-md, 15px); font-weight: var(--fw-semibold); line-height: 1.3; }
+.ob-in:focus { outline: none; box-shadow: 0 0 0 1px var(--focus); }
+.ob-bad { font-size: var(--fs-xs); line-height: 1.3; color: var(--danger-text); }
+.ob-sub { color: var(--text2); font-size: var(--fs-xs); line-height: 1.5; }
+.ob-type { display: inline; padding: 1px 4px; border: 0; border-radius: var(--r-xs); background: transparent; color: inherit; font: inherit; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.ob-type.is-box { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; min-height: 26px; margin-top: 3px; border: var(--border) solid var(--line-ctrl); background: var(--surface); color: var(--text); }
+.ob-source { overflow-wrap: anywhere; }
+.ob-link { display: inline; padding: 0; border: 0; background: transparent; color: var(--primary-text); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; overflow-wrap: anywhere; }
+.ob-into { margin: 2px 0 0; padding: 0 4px; font-size: var(--fs-xs); color: var(--text2); }
+.ob-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.ob-why { flex: 1 1 100%; font-size: var(--fs-xs); color: var(--text2); }
+.ob-types { display: flex; flex-direction: column; width: 232px; max-height: min(var(--reka-popover-content-available-height, 420px), 420px); padding: var(--sp-1); font-size: var(--fs-sm); }
+.ob-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.ob-list > .mn-search { flex: none; width: auto; max-width: none; margin: 2px 2px 4px; }
+.ob-opts { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline: none; }
+.ob-group { margin: 6px 6px 2px; font-size: var(--fs-xs); color: var(--text2); }
+.ob-opt { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 30px; padding: 2px 8px 2px 4px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; outline: none; }
+.ob-opt[data-highlighted], button.ob-opt:hover, button.ob-opt:focus-visible { background: var(--bg-hover); }
+.ob-opt small { margin-left: auto; color: var(--text2); font-variant-numeric: tabular-nums; }
+.ob-optname { min-width: 0; overflow-wrap: anywhere; }
+.ob-tick { flex: none; display: inline-grid; place-items: center; width: 18px; color: var(--primary-text); }
+.ob-add { flex: none; margin-top: 4px; padding-top: 4px; border-top: var(--border) solid var(--line); }
+.ob-none { margin: 0; padding: 6px; color: var(--text2); }
+
+.tr { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 34px; margin-top: 4px; border-bottom: 1px solid var(--line); }
+.tr-tabs { flex: 1 1 auto; min-width: 0; display: flex; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+.tr-tabs::-webkit-scrollbar { display: none; }
+.tr-tab { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 8px; border: 0; box-shadow: inset 0 -2px 0 transparent; background: transparent; color: var(--text2); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+.tr-tab:hover { color: var(--text); }
+/* 窄的时候左右各收几像素：两个页签都是两位数，＋ 也放得下 */
+.tr { container-type: inline-size; }
+@container (max-width: 240px) { .tr-tab { padding: 0 4px; gap: 3px; } }
+.tr-tab em { font-style: normal; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--text2); }
+.tr-tab[aria-selected='true'] { box-shadow: inset 0 -2px 0 var(--primary); color: var(--primary-text); font-weight: var(--fw-semibold); }
+.tr-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--r-xs); }
+.tr-end { flex: none; display: inline-flex; align-items: center; }
+.tr-end .trpg-icon-btn { width: 28px; height: 28px; min-width: 28px; min-height: 28px; }
+.sr { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 28px; padding: 0 4px; border-bottom: 1px solid var(--line); background: var(--bg-sunk); color: var(--text2); font-size: var(--fs-xs); }
+@media (pointer: coarse) {
+  .tr-tab { min-height: 44px; padding: 0 12px; }
+  .tr-end .trpg-icon-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  .ob-in { font-size: 16px; }
+  .ob-opt { min-height: 44px; }
+}

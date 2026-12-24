@@ -6,7 +6,7 @@ import { usePickStore } from '../../stores/pick'
 import BatchPage from './BatchPage.vue'
 import CopyToMapPage from './CopyToMapPage.vue'
 import NearbyPanel from './NearbyPanel.vue'
-import ObjectDetail from './ObjectDetail.vue'
+import FeaturePane from './object/FeaturePane.vue'
 import PartyCard from './PartyCard.vue'
 import PickSubject from './PickSubject.vue'
 import PinDetail from './PinDetail.vue'
@@ -34,7 +34,7 @@ const svgId = computed(() => { const s = map.selected; return s && s.kind === 's
     <SvgEntityDetail v-else-if="svgId" :key="svgId" :entity-id="svgId" />
     <PinDetail v-else-if="pinId" :key="pinId" :pin-id="pinId" />
     <SceneTileDetail v-else-if="tileId" :key="tileId" :tile-id="tileId" />
-    <ObjectDetail v-else-if="detailKey" :key="detailKey" :feature-key="detailKey" />
+    <FeaturePane v-else-if="detailKey" :key="detailKey" :feature-key="detailKey" />
     <NearbyPanel v-else :mode="mode" />
   </div>
 </template>

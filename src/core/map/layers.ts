@@ -235,6 +235,22 @@ export function categoryName(l: MapLayer, id: string | null): string | null {
   if (!id) return null
   return l.style.categories?.find((c) => c.id === id)?.name ?? id
 }
+export interface TypeItem { /** 写进去的值：这一层用编号记类别的是编号，用名字记的是名字。 */ value: string; name: string; count: number; /** 画图常用的那几种（这一层还没有）。 */ common?: true }
+/** 类型单子（稿 §5.1.3）：先列这一层的全部类别和各有几个，再列画图常用的 common，名字重了的不再列。没有类别列 = 空。 */
+export function typeList(l: MapLayer, common: readonly string[] = []): TypeItem[] {
+  if (!l.fields.category) return []
+  const count = new Map<string, number>()
+  for (const c of [...(l.style.categories ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) count.set(c.id, 0)
+  for (const f of l.features) { const v = featureCategory(l, f); if (v) count.set(v, (count.get(v) ?? 0) + 1) }
+  const own: TypeItem[] = [...count].map(([value, n]) => ({ value, name: categoryName(l, value) ?? value, count: n })), known = new Set(own.flatMap((x) => [x.value, x.name]))
+  return [...own, ...common.filter((n) => !known.has(n)).map((n) => ({ value: n, name: n, count: 0, common: true as const }))]
+}
+/** 类型写进这一层的原样值：编号照写（数字的还是数字），给的是名字就换成那一类的编号；都不是 = 新类型，照字写。 */
+export function categoryRaw(l: MapLayer, v: string): unknown {
+  const field = l.fields.category, cats = l.style.categories ?? []
+  const id = cats.some((c) => c.id === v) ? v : (field && l.features.some((f) => featureCategory(l, f) === v)) ? v : cats.find((c) => c.name === v)?.id ?? v
+  return (field ? l.features.find((f) => featureCategory(l, f) === id)?.properties[field] : undefined) ?? id
+}
 // ───────── 几何小工具 ─────────
 /** 一个要素的代表点（点 = 自己；线 = 中间那个顶点；面 = 外框中心；区块有 labelX/labelY 用它）。 */
 export function anchorOf(f: MapFeature): { x: number; y: number } | null {

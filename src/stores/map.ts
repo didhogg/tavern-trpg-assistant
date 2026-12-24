@@ -12,12 +12,13 @@ import { sceneTilesOf, tileOnLevel } from '../core/map/scene-frame'
 import { tilesAt } from '../core/map/scene-hit'
 import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, pluginFlags, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
 import { addFeatures, carryZ, featureOrigin, FEATURE_STYLE_KEY, kindLabel, mergeFeatureStyle, nameColumnTaken, nameValue, selectKindOf, type LayerKind, asRegions } from '../core/map/layers'
-import { deleteLayer as dropLayerDoc } from '../core/map/layers'
+import { categoryRaw, deleteLayer as dropLayerDoc } from '../core/map/layers'
 import { anchorOf, drawItems, isFeatureHidden, featureName, findFeature, layerGeoJson, layersOn, placeChain, projectLayer, putLayers, regionParents, scaleSceneLayers, type LayerDraft, type LayerStyle, type MapLayer, type MapFeature } from '../core/map/layers'
 import { ATTACHED, deleteFeatures, deleteLayer, editedProps, patchLayer, putRawFeature, rawFeature, renameFeatureWrite, resetFeatureProp, restoreAllEdits, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, type SpatialChange } from '../core/map/content/write'
 import { useMapSources } from './map-sources'
 import { useMapBatch } from './map-batch'
 import { useMapTileOrigin } from './map-tile-origin'
+import { useTrail } from './map-trail'
 import { createBatch } from '../core/map/batch-run'
 import { legacyViews, parseSourceLayerId } from '../core/map/content/views'
 import { useMapImport } from './map-import'
@@ -246,22 +247,11 @@ export const useMapStore = defineStore('map', () => {
 
   // ───────── 界面态（UNIT 0；本机，切页面 / 关窗口再回来都在。工具、工作台按登记表开关，见 ui/map/shell.ts） ─────────
   const ui = computed(() => local.value?.ui ?? null)
-  /** 选中的东西（只认当前这张图上的）。 */
-  const selected = computed(() => { const sel = ui.value?.selected; return sel && sel.scene === current.value?._id ? sel : null })
-  const detailHistory = ref<NonNullable<typeof selected.value>[]>([])
   /** 选了别的 / 取消选择时，选一批的状态跟着清（map-batch 接上后才有值）。 */
   let multiHook: (() => void) | null = null
-  function select(kind: string, id: string): void {
-    const u = ui.value, s = current.value
-    if (!u || !s) return
-    multiHook?.()
-    const last = selected.value
-    if (last && last.kind !== 'party' && (last.kind !== kind || last.id !== id)) detailHistory.value.push({ ...last })
-    u.selected = { kind, id, scene: s._id }
-  }
-  function previousDetail() {
-    if (ui.value) ui.value.selected = detailHistory.value.pop() ?? null
-  }
+  const { selected, detailHistory, paneTop, select, selectIn, clearSelection, previousDetail, refix } = useTrail({
+    ui, scene: computed(() => current.value?._id ?? null), level: computed(() => level.value?._id ?? null), exists: (id) => byId.value.has(id), open, openLevel, gated, changed: () => multiHook?.(),
+  })
   // ───────── 场景图块的点选（P8-5B2，设计 §9.5）：命中范围 = 旋转后的实际矩形；同一位置先选上面的，Alt（Option）+ 点击 = 选当前选中的下面一个 ─────────
   /** 当前图当前层的场景图块（官方 Tile，坐标已减去场景留边）；限知下看不到秘密的。 */
   const sceneTiles = computed(() => {
@@ -289,11 +279,6 @@ export const useMapStore = defineStore('map', () => {
     if (!list.length) return null
     const cur = selected.value?.kind === 'tile' ? list.findIndex((t) => t.id === selected.value!.id) : -1
     return list[below && cur >= 0 ? Math.min(list.length - 1, cur + 1) : 0]!
-  }
-  function clearSelection(): void {
-    multiHook?.()
-    detailHistory.value = []
-    if (ui.value) ui.value.selected = null
   }
   /** 这一层存不存得下位置：有底图（楼层自己的，或来源记录里的瓦片、视频），或者没有底图但地图空间已经定了（作者写了图幅、数据有经纬度）。 */
   const holdsPlaces = (s: SceneData, l: LevelData): boolean => levelHasBase(l) || (!!s.width && !!s.height && effectiveBase(l, false).kind === 'canvas')
@@ -340,7 +325,7 @@ export const useMapStore = defineStore('map', () => {
     if (!u || oldScene === null) return
     if (scene !== oldScene || lv !== oldLv) stopPicking()
     // 换过去时已经选中了新图上的东西（跨图定位、后退、挑完回来）：留着它，只清掉旧图的
-    if (scene !== oldScene) { if (u.selected && u.selected.scene === scene) detailHistory.value = []; else clearSelection() }
+    if (scene !== oldScene && u.selected?.scene !== scene) clearSelection()
   })
 
   // ───────── 改（写存档） ─────────
@@ -1592,7 +1577,7 @@ export const useMapStore = defineStore('map', () => {
     if (!pairs.length || !ui.value) return
     const fix = <T extends { kind: string; id: string } | null>(v: T): T => (v ? { ...v, id: rekey(v.id, pairs) } : v)
     ui.value.selected = fix(ui.value.selected) as typeof ui.value.selected
-    detailHistory.value = detailHistory.value.map((x) => fix(x))
+    refix((id) => rekey(id, pairs))
   }
   /** 换文件以后对象键、图层编号变了：本机记的显隐、撤销记录、当前选中跟着换（都不进存档）。整串相等才换。 */
   function rekeyLocal(keys: ReadonlyArray<KeyPair>, layers: ReadonlyArray<KeyPair>): void {
@@ -1604,7 +1589,7 @@ export const useMapStore = defineStore('map', () => {
       for (const list of Object.values(u.lenses)) for (const l of list) l.hidden = l.hidden.map(fix)
       if (u.selected && 'id' in u.selected) u.selected = { ...u.selected, id: fix(u.selected.id) } as typeof u.selected
     }
-    detailHistory.value = detailHistory.value.map((x) => (x ? { ...x, id: fix(x.id) } : x))
+    refix(fix)
     const step = (s: DrawStep): DrawStep => {
       const t = s.target
       const target: DrawStep['target'] = t.type === 'feature' ? (() => { const n = fix(`${t.layer}/${t.id}`), i = n.indexOf('/'); return { ...t, layer: n.slice(0, i), id: n.slice(i + 1) } })()
@@ -1785,7 +1770,7 @@ export const useMapStore = defineStore('map', () => {
     if (category !== undefined) {
       const field = hit.layer.fields.category
       if (!field) throw new WriteError('invalid', '这个图层没有类型字段')
-      props[field] = category
+      props[field] = categoryRaw(hit.layer, String(category))
     }
     if (isObject(rest[FEATURE_STYLE_KEY])) props[FEATURE_STYLE_KEY] = mergeFeatureStyle(hit.feature.properties[FEATURE_STYLE_KEY], rest[FEATURE_STYLE_KEY])
     return commitObject(hit.layer.id, [hit.feature.id], (map, lid) => setFeatureProps(map, lid, [hit.feature.id], props))
@@ -2136,16 +2121,15 @@ export const useMapStore = defineStore('map', () => {
   const placeApi = useMapPlaces({ byId, featureAt: (k) => featureAt(k), pointOn, regionsOn, ensureSources })
   watch(ownerKey, () => placeApi.dropAreas())
   /** 跳到一个要素（笔记、关联、搜索结果）。新来源里还没读出的：先按编号取出来再跳（取不到用提示报，不静默）。 */
-  function goToFeature(key: string): void {
+  function goToFeature(key: string, from?: 'pane'): void {
     const h = noteApi.featureAnywhere(key)
     if (!h && parseSourceLayerId(key.slice(0, Math.max(0, key.indexOf('/'))))) { // 来源子层没读出的要素：先按编号取
-      void src.ensureFeature(key).then(() => { if (noteApi.featureAnywhere(key)) goToFeature(key); else useToastStore().push('error', '这个东西已经不在图上了') })
+      void src.ensureFeature(key).then(() => { if (noteApi.featureAnywhere(key)) goToFeature(key, from); else useToastStore().push('error', '这个东西已经不在图上了') })
         .catch((e: unknown) => useToastStore().push('error', `没能打开：${e instanceof Error ? e.message : String(e)}`))
       return
     }
     if (!h) throw new Error('这个东西已经不在图上了')
-    if (current.value?._id !== h.layer.scene) open(h.layer.scene)
-    select(selectKindOf(h.layer), key)
+    selectIn(h.layer.scene, selectKindOf(h.layer), key, from)
   }
 
   // 库里的地图（P8-2，给 P8-4 的资料包地图列表、阅读器、导入工作台共用；只查目录，不取图、不写存档）
@@ -2253,7 +2237,7 @@ export const useMapStore = defineStore('map', () => {
     atlasList, atlasListManual, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
     adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, discardFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
-    ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
+    ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, paneTop, selectIn, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     ...noteApi, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
     attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,

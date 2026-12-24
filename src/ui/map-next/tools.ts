@@ -7,7 +7,7 @@ import { fromScenePx, toScenePx } from '../../core/map/base'
 import { noteRefs } from '../../core/map/journal'
 import { readPointIcon, type PointIcon } from '../../core/map/point-icon'
 import type { WriteResult } from '../../core/map/write-result'
-import { FEATURE_STYLE_KEY, categoryName, featureCategory, featureName, readFeatureStyle, selectKindOf, type FeatureStyle, type LayerKind } from '../../core/map/layers'
+import { FEATURE_STYLE_KEY, categoryName, featureCategory, featureName, readFeatureStyle, selectKindOf, typeList, type FeatureStyle, type LayerKind } from '../../core/map/layers'
 import { parseGridFromFilename, snapToGrid, type FilenameGrid, type Pt } from '../../core/map/grid'
 import { sourcesOn } from '../../core/map/sources/records'
 import { useMapStore } from '../../stores/map'
@@ -140,6 +140,8 @@ export const useMapTools = defineStore('map-tools', () => {
   /** 最近一次选的几何（点 / 线 / 面）；[选择] 时保持不变，切回画笔时还是它。 */
   const dKind = ref<DrawKind>('area')
   /** 每种几何当前选的要素类型名（预设或自建；就是写进要素的真实中文类型名）。 */
+  /** 刚画完的那一个：右栏的光标直接进它的名字（手机不自动弹键盘）。 */
+  const born = ref<string | null>(null)
   const dType = reactive<Record<DrawKind, string>>({ point: DRAW_TYPES.point[0]!.name, line: DRAW_TYPES.line[0]!.name, area: DRAW_TYPES.area[0]!.name })
   /** 每种几何当前选的外观；落笔时整份写进要素的 _style，所见即所得。 */
   const dStyle = reactive<Record<DrawKind, FeatureStyle>>({ point: defaultStyle('point'), line: defaultStyle('line'), area: defaultStyle('area') })
@@ -263,6 +265,7 @@ export const useMapTools = defineStore('map-tools', () => {
     hover.value = null; snapHit.value = false; hoverPointKey.value = null
     setDrawMode('select')
     selectFeature(key)
+    if (!matchMedia('(pointer: coarse)').matches) born.value = key
   }
   /** [取消本笔] / 第 1 次 Esc：静默清掉未闭合的点，留在工具里。 */
   const cancelStroke = (): void => { dPts.value = []; dRedo.value = [] }
@@ -337,12 +340,12 @@ export const useMapTools = defineStore('map-tools', () => {
     const key = id && id.includes('/') && map.featureAt(id) ? id : null
     if (sel.value !== key) sel.value = key
   })
-  /** 选中的要素能选的类型名：该几何的预设 + 自建，当前的类型（导入的也算）排进去。 */
+  /** 选中的要素能选的类型名：这一层的全部类别，加画图常用的四种。 */
   const selTypeNames = computed<string[]>(() => {
     const i = selInfo.value
     if (!i || !i.kind) return []
-    const names = typeNames(i.kind)
-    return i.typeName && !names.includes(i.typeName) ? [i.typeName, ...names] : names
+    const h = map.featureAt(i.key)
+    return h ? typeList(h.layer, DRAW_TYPES[i.kind].map((t) => t.name)).map((t) => t.name) : []
   })
   function setSelType(name: string): void {
     const k = sel.value
@@ -701,7 +704,7 @@ export const useMapTools = defineStore('map-tools', () => {
   return {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
     mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mSegs, canMeasureUndo, canMeasureRedo, setMeasureSnap, clearMeasure, measureHover, measureClick, measureBegin, measureDragEnd, measureUndo, measureRedo, finishMeasure,
-    dMode, dKind, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, selTypeNames, setSelType, addSelType, setSelStyle, snapOn, snapAvail, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
+    dMode, dKind, born, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, selTypeNames, setSelType, addSelType, setSelStyle, snapOn, snapAvail, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
     sel, selVertex, boxMode, addMode, deleteMulti, editObject, editTile, duplicateFeatures, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing, lastOp,
     calib, calib0, calibText, calibErrors, calibTouched, canApply, preview, previewStyle, lineColorId, moreOpen, img, filenameGrid, gridShown, setGridShown, setCalibField, setCalib, dragAnchor, setLineColor, cycleLineColor, toggleMore, resetCalib, applyFilenameGrid, applyCalib,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,

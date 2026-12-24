@@ -10,7 +10,7 @@ import { alignColumns, boundsOf, copiedFeature, mapPx, plain, planCopy, relation
 import { toScenePx, type MapBase } from '../core/map/base'
 import { gridOf } from '../core/map/grid'
 import { addFeatures, FEATURE_STYLE_KEY, mergeFeatureStyle, putLayers, type LayerKind, type MapLayer } from '../core/map/layers'
-import { categoryName, featureCategory, featureName, layersOn, type FeatureStyle, type DrawItems } from '../core/map/layers'
+import { categoryName, categoryRaw, featureCategory, featureName, layersOn, type FeatureStyle, type DrawItems } from '../core/map/layers'
 import { levelsOf, type LevelData, type SceneData } from '../core/map/data'
 import { deleteFeatures, rawFeature, setFeatureProps } from '../core/map/content/write'
 import { rowsForCopies, type RelEnv } from '../core/map/rel-edit'
@@ -130,7 +130,7 @@ export function useMapBatch(d: Deps) {
   function batchCategory(name: string): WriteResult {
     gate()
     const items = facts.value.filter((f) => f.geom !== 'tile' && f.hasCategory)
-    const groups = [...byLayer(items)].map(([layerId, ids]) => { const field = d.allLayers.value.find((l) => l.id === layerId)!.fields.category!; return { layerId, ids, run: (m: unknown, lid: string) => setFeatureProps(m, lid, ids, { [field]: name }) } })
+    const groups = [...byLayer(items)].map(([layerId, ids]) => { const l = d.allLayers.value.find((x) => x.id === layerId)!, field = l.fields.category!; return { layerId, ids, run: (m: unknown, lid: string) => setFeatureProps(m, lid, ids, { [field]: categoryRaw(l, name) }) } })
     if (!groups.length) throw new WriteError('invalid', '选的东西里没有能改类型的')
     return d.commitMany(groups)
   }

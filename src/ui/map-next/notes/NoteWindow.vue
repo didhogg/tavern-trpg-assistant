@@ -7,6 +7,7 @@ import { placesOf, type Place } from './places-of'
 import { useNoteOps } from './note-ops'
 import { PUT, usePutNotes } from './pick-notes'
 import { wantRow } from './tree-state'
+import SightRow from '../object/SightRow.vue'
 import { noteModel } from '../../../core/map/note-rows'
 import { places as movePlaces } from '../../../core/map/note-moves'
 import { askMoveTo } from '../../kit/tree/ask'
@@ -373,6 +374,7 @@ async function onMenu(k: string): Promise<void> {
         <span class="nw-where__part"><span class="nw-where__k">文件夹</span><button class="nw-name nw-where__folder" type="button" :disabled="map.readOnly" :title="map.readOnly ? '这个窗口只能看' : '换一个文件夹'" data-testid="note-folder" @click="pickFolder">{{ many ? note?.name : putIn.book && !noteId ? map.noteById.get(putIn.book)?.name : folder || (outer ? '最外层' : '没放') }} ▾</button></span>
         <button v-if="many && !props.openPage" class="nw-name nw-where__book" type="button" title="在左栏里展开这一本" data-testid="note-pages" @click="toBook">整本 {{ pages.length }} 篇 ›</button>
       </div>
+      <SightRow />
       <div v-if="state === 'failed'" class="nw-fail" role="alert" data-testid="note-fail"><span>没存上：{{ why }}。字都还在。</span><button class="nw-name" type="button" @click="retry">再试</button><button class="nw-name" type="button" @click="copyAll">复制全文</button></div>
       <div v-if="editing && body && !phone" class="nw-tools" role="toolbar" aria-label="编辑工具" data-testid="note-tools">
         <button ref="addBtn" class="nw-tb nw-tb--text" type="button" data-pop-owner aria-haspopup="menu" data-testid="note-insert" @mousedown.prevent @click="tools?.open(() => addBtn?.getBoundingClientRect() ?? null)"><Icon name="plus" :size="14" /><span>插入</span><Icon name="caret-down" :size="12" /></button>
