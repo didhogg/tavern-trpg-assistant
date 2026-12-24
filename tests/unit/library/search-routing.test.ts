@@ -101,6 +101,13 @@ describe('DocumentStore：文档类数据原样读下载好的文件', () => {
     await expect(new DocumentStore(db).get(official, 'nope')).rejects.toThrow(/nope/)
   })
 
+  it('没指明版本：读当前这一版下面存的，不去旧位置找', async () => {
+    const kept = new Map<string, { fingerprint: string; value: unknown }>(), text = quickFile
+    const view = { id: 'rev-1', commitOf: async () => 'c1', filePaths: async () => ['data/generated/bookref-quick.json'], fileGet: async () => ({ text }), derivedGet: async (k: string) => kept.get(k), derivedPut: async (k: string, fingerprint: string, value: unknown) => { kept.set(k, { fingerprint, value }) } } as unknown as LibraryView
+    expect((await new DocumentStore(db, async () => view).get(official, 'bookref-quick')).head.name).toBe('Quick Reference')
+    await expect(new DocumentStore(db).get(official, 'bookref-quick')).rejects.toThrow(/没有这份文档/)
+  })
+
   it('clear 之后缓存清空', async () => {
     await seedFile('data/generated/bookref-quick.json', quickFile)
     const store = new DocumentStore(db)

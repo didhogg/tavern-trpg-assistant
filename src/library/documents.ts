@@ -53,10 +53,12 @@ export function documentsOfFile(file: string, text: string): DocumentBody[] {
 export class DocumentStore {
   private readonly building = new Map<string, Promise<DocumentHead[]>>()
 
-  constructor(private readonly db: LibraryDatabase) {}
+  /** current = 资料库当前这一版：没指明读哪一版的，就读它（新装的资料都存在版本下面，旧位置是空的）。不给 = 只读旧位置。 */
+  constructor(private readonly db: LibraryDatabase, private readonly current?: () => Promise<LibraryView>) {}
 
   /** 这套官方数据里的文档清单；没存过就从已下载的文件里读一次（不联网），所以旧安装不用重装。 */
-  list(source: SourceEntry, view?: LibraryView): Promise<DocumentHead[]> {
+  async list(source: SourceEntry, viewArg?: LibraryView): Promise<DocumentHead[]> {
+    const view = viewArg ?? await this.current?.()
     const key = `${view?.id ?? 'legacy'}:${source.id}`
     let p = this.building.get(key)
     if (!p) {
@@ -94,7 +96,8 @@ export class DocumentStore {
   }
 
   /** 一份文档的全文。没有就抛错（说明哪份、哪套）。 */
-  async get(source: SourceEntry, id: string, view?: LibraryView): Promise<DocumentBody> {
+  async get(source: SourceEntry, id: string, viewArg?: LibraryView): Promise<DocumentBody> {
+    const view = viewArg ?? await this.current?.()
     await this.list(source, view)
     const rec = view ? await view.derivedGet(documentKey(source.id, id)) : await this.db.derived.get(documentKey(source.id, id))
     if (!rec) throw new Error(`${source.id} 没有这份文档：${id}`)

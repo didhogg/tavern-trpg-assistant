@@ -258,7 +258,7 @@ export function createBackend(opts: BackendOptions): Backend {
       return startAuthorFrame({ codeSet, pluginRoot, container: container(), handlers: libraryHandlers({ codeSet, db, files, allowNetwork: () => true, kvScope, view: current, filterIndex: false, writeLegacy: !target, ...(target ? { commit: target.commit, persist: target.persist } : {}) }) })
     },
   })
-  const documents = new DocumentStore(db)
+  const documents = new DocumentStore(db, () => revisions.published())
   // 中文库里英文名写的链接经配对表找中文那一条（counterparts 下面才建，调用时已就绪）
   const links = new EntryLinks(service, documents, (ref) => counterparts.counterpart(ref))
   const scoped = new ScopedLibrary(service, db, directory, links)
