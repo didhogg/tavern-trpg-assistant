@@ -117,9 +117,10 @@
 .hp { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); align-content: start; }
 /* 正文、关联里点出来的卡片 */
 .cp { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); align-content: start; } .cp-go { justify-self: start; } .cp > p { margin: 0; }
-/* 手机抽屉（稿 §5.1.9）：打开第一眼是名字，和两个按钮一行；下拉才是队伍；页签停在上面，只有内容滚 */
+/* 手机抽屉（稿 §5.1.9）：打开第一眼是名字，头和电脑右栏同一个摆法；下拉才是队伍；页签停在上面，只有内容滚 */
 .mn-sheet > .mn-sheet__body { container-type: size; }
 .mn-sheet__body > .mn-right:has(> .ob) { height: auto; min-height: 100%; padding-bottom: 0; }
 .mn-sheet__body .mn-right > .ob { flex: none; height: 100cqh; min-height: 0; }
-.mn-sheet__body .ob-head { grid-template-columns: 20px auto minmax(0, 1fr) auto; padding-top: 4px; } .mn-sheet__body .ob-acts { grid-column: 4; grid-row: 1; max-width: 190px; justify-content: flex-end; margin: 0 28px 0 4px; }
-@media (pointer: coarse) { .ob-back.mn-iconbtn { width: 32px; height: 44px; min-height: 44px; } .ob-head { grid-template-columns: 32px auto minmax(0, 1fr); } .mn-sheet__body .ob-head { grid-template-columns: 32px auto minmax(0, 1fr) auto; } .ob-acts .trpg-btn, .ob-name.is-edit, .dp-edit .trpg-btn { min-height: 44px; } .ob-name.is-edit { display: flex; align-items: center; } }
+/* 右上角是收起的 ⌄：名字、队伍那一行给它让开 */
+.mn-sheet { --fold: 28px; } .mn-sheet__body .ob-head { padding-top: 4px; } .mn-sheet__body .ob-text > :first-child { margin-right: var(--fold); } .mn-sheet__body .mn-party__line, .mn-sheet__body .mn-party .mn-right__head { padding-right: var(--fold); }
+@media (pointer: coarse) { .ob-back.mn-iconbtn { width: 32px; height: 44px; min-height: 44px; } .ob-head { grid-template-columns: 32px auto minmax(0, 1fr); } .ob-acts .trpg-btn, .ob-name.is-edit, .dp-edit .trpg-btn { min-height: 44px; } .ob-name.is-edit { display: flex; align-items: center; } }

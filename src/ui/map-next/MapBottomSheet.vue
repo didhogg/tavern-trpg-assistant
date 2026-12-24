@@ -56,9 +56,9 @@ function up(e: PointerEvent): void { dragging = false; const el = e.currentTarge
   <section class="mn-sheet" :style="{ height: height + 'px' }" :data-state="state" data-testid="map-sheet">
     <div v-if="state === 'collapsed'" class="mn-sheet__bar" data-testid="map-sheet-bar">
       <button class="mn-iconbtn" type="button" aria-label="展开队伍与附近" data-testid="map-sheet-expand" @click="emit('state', 'half')"><Icon name="caret-up" :size="16" /></button>
-      <span v-if="locked" class="mn-sheet__sum" data-testid="map-sheet-sum"><Icon name="map-pin" :size="16" />{{ locked }}</span>
+      <span v-if="locked" class="mn-sheet__sum" data-testid="map-sheet-sum"><Icon name="map-pin" :size="16" /><span class="mn-sheet__name">{{ locked }}</span></span>
       <template v-else-if="picked">
-        <span class="mn-sheet__sum" data-testid="map-sheet-sum"><Icon name="map-pin" :size="16" />{{ picked.name }}{{ picked.dist ? ` · ${picked.dist}` : '' }}</span>
+        <span class="mn-sheet__sum" data-testid="map-sheet-sum"><Icon name="map-pin" :size="16" /><span class="mn-sheet__name">{{ picked.name }}{{ picked.dist ? ` · ${picked.dist}` : '' }}</span></span>
         <button class="mn-ghost mn-small" type="button" :disabled="!canMove" :title="map.readOnly ? RO_MOVE_HERE : '把队伍移到这里'" data-testid="map-sheet-move" @click="picked.move()">移到这里</button>
         <button class="mn-iconbtn" type="button" aria-label="取消选中" data-testid="map-sheet-unselect" @click="map.clearSelection()"><Icon name="x" :size="14" /></button>
       </template>

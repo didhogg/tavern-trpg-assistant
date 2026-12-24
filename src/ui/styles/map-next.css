@@ -178,7 +178,8 @@ button.mn-card:disabled span { color: inherit; }
 .mn-sheet__bar { height: 40px; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2); }
 .mn-sheet__at { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mn-sheet__near { flex: none; }
-.mn-sheet__sum { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.mn-sheet__sum { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; font-size: var(--fs-sm); }
+.mn-sheet__name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 
 /* D09 新建空白图 */
 .mn-form { display: grid; align-content: start; }
