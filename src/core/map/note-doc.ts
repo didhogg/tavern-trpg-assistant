@@ -4,7 +4,7 @@
 //   花括号、竖线会和作者的记号撞：写出来的先读回来对一遍，对不上的那一段换保底写法（trpgText：字和格式分开记，不靠记号）。
 //   没动过的那几块写回原来那几条，一个字节不变（docToEntries 的 base）；动过的才按规范写法重新生成。
 import { splitInline } from '../../library/inline-text'
-import { areaKey, areaTarget, parseTarget, targetString } from './note-tags'
+import { areaKey, areaTarget, parseTarget, targetString, safeLabel } from './note-tags'
 
 type Row = Record<string, unknown>
 const object = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -92,7 +92,6 @@ export function inlineText(nodes: readonly DocNode[] | undefined): string | null
 }
 
 // ───── 保底写法：字和格式分开记 ─────
-export const safeLabel = (s: string): string => s.replace(/\|/g, '｜').replace(/\{/g, '｛').replace(/\}/g, '｝')
 /** 链接药丸的原文 → 去处（地点、地图的 {@area} 也换成 trpg: 写法）。不是链接 = null。 */
 export function pillTarget(raw: string): string | null {
   const link = /^\{@link [^|]*\|([^|}]*)\}$/.exec(raw)

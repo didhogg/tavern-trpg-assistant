@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { entriesText, readNotes, setPageEntries, unsetPageEntries } from '../../src/core/map/journal'
 import { bodyEnvOf, htmlToEntries, pageEntries } from '../../src/core/map/note-body'
 import { entriesToHtml, followIds, journalForFoundry, pageFromFoundry } from '../../src/core/map/note-html'
-import { labelsIn, relabel } from '../../src/core/map/note-tags'
+import { linkPill } from '../../src/core/map/note-doc'
+import { isNameOf, labelsIn, linkTag, relabel } from '../../src/core/map/note-tags'
 import { systemNotes } from '../../src/rules/system-modules'
 
 type Row = Record<string, unknown>
@@ -72,6 +73,11 @@ describe('改了名，没另写过字的跟着变', () => {
     const key = labelsIn(E).find((k) => k.includes('person/p'))!, out = relabel(E, (k, t) => (k === key && t === '杜兰' ? '新|名' : undefined))
     expect(out).toEqual(['{@b 看{@link 新｜名|trpg:person/p}}和{@link 那个人|trpg:person/p}、{@link 杜兰|trpg:person/别人}、{@area 杜兰|层/#1}', { type: 'trpgCard', ref: 'trpg:person/p', name: '新|名', view: 'card' }, { type: 'trpgText', runs: [{ t: '新|名', to: 'trpg:person/p' }, { t: '杜兰' }] }])
     expect(relabel(E, () => undefined)).toBe(E)
+  })
+  it('名字里有 { } |：药丸上换成全角，改名照样跟着变；以前存成圆括号的也认；自己另写的字不变', () => {
+    const name = '甲{乙}|丙', at = { kind: 'note' as const, note: 'n' }, put = linkTag(name, at), old = '{@link 甲（乙）｜丙|trpg:note/n}', own = '{@link 我写的|trpg:note/n}', run = { type: 'trpgText', runs: [{ t: name, to: 'trpg:note/n' }] }
+    expect(put).toBe('{@link 甲｛乙｝｜丙|trpg:note/n}'); expect(linkPill(name, 'trpg:note/n').attrs!.raw).toBe(put)
+    expect(relabel([put, old, own, run], (_k, t) => (isNameOf(t, name) ? '丁{戊}' : undefined))).toEqual(['{@link 丁｛戊｝|trpg:note/n}', '{@link 丁｛戊｝|trpg:note/n}', own, { type: 'trpgText', runs: [{ t: '丁{戊}', to: 'trpg:note/n' }] }])
   })
 })
 

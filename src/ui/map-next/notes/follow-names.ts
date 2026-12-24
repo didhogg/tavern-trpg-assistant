@@ -1,7 +1,7 @@
 // 人物、物品、地点、地图、笔记改了名，正文里没另写过字的那几处跟着改（开发指令 §2.6）：存着的字和改以前的名字相同，才算没另写。
 //   在插件开着的时候一直看着被提到的东西叫什么，一变就把字改掉。存进去的字是新的，所以药丸、搜索、复制、导出、给 AI 的内容都一致。
 import { computed, watch } from 'vue'
-import { labelsIn } from '../../../core/map/note-tags'
+import { isNameOf, labelsIn } from '../../../core/map/note-tags'
 import { useCampaignStore } from '../../../stores/campaign'
 import { useMapStore } from '../../../stores/map'
 import { infoOfPill } from './open-target'
@@ -32,6 +32,6 @@ export function followNames(): () => void {
     if (campaign.owner?.ownerKey !== owner) { known.clear(); owner = campaign.owner?.ownerKey ?? null } // 换了战役、换了存档：从头记
     const changed = new Map<string, Array<[string, string]>>()
     for (const [k, l] of cur) { const old = known.get(k), diff = old?.length === l.length ? l.flatMap((x, i): Array<[string, string]> => (x && old[i] && old[i] !== x ? [[old[i]!, x]] : [])) : []; if (diff.length) changed.set(k, diff); known.set(k, l) }
-    if (changed.size && !campaign.readOnly) map.renameMentions((key, text) => changed.get(key)?.find(([from]) => from === text)?.[1])
+    if (changed.size && !campaign.readOnly) map.renameMentions((key, text) => changed.get(key)?.find(([from]) => isNameOf(text, from))?.[1])
   }, { immediate: true })
 }

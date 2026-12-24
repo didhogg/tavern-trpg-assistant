@@ -150,12 +150,13 @@ const scroll = ref<HTMLElement | null>(null)
 /** 切过去、切回来，看着的那一行停在原来的高度。 */
 async function setMode(on: boolean, at?: { x: number; y: number }): Promise<void> {
   if (on === editing.value || (on && whyNot.value)) return
-  const b = body.value, box = scroll.value?.getBoundingClientRect(), keep = b && box ? b.anchor(box) : null
+  const b = body.value, box = scroll.value?.getBoundingClientRect(), keep = b && box ? b.anchor(box) : null, top = !scroll.value?.scrollTop
   if (!on) await settle()
   editing.value = on
   await nextTick()
   // WebKit 拿焦点时会自己滚一下，所以拿完焦点、画完一帧各再对一次
-  const hold = (): void => { if (!keep || !b || !scroll.value) return; const now = b.topOf(keep.pos); if (now !== null && Math.abs(now - keep.top) > 0.5) scroll.value.scrollTop += now - keep.top }
+  //   本来就在最顶上：留在最顶上，正文整个让出工具条，第一行不被盖住
+  const hold = (): void => { if (!scroll.value) return; if (top) { scroll.value.scrollTop = 0; return } if (!keep || !b) return; const now = b.topOf(keep.pos); if (now !== null && Math.abs(now - keep.top) > 0.5) scroll.value.scrollTop += now - keep.top }
   hold()
   if (on && b) { if (at) b.focusAt(at.x, at.y); else b.focusStart(keep?.pos ?? 0) } else root.value?.focus({ preventScroll: true })
   hold(); requestAnimationFrame(hold)

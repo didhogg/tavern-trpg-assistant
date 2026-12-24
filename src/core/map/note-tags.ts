@@ -23,7 +23,10 @@ export type TrpgTarget =
   | { kind: 'feature'; layer: string; feature: string }
   | { kind: 'scene'; scene: string }
 const enc = encodeURIComponent
-const safeText = (s: string): string => s.replace(/\|/g, '｜').replace(/\{/g, '（').replace(/\}/g, '）')
+/** 名字写进标签前，把会撞记号的三个符号换成全角。只有这一份。 */
+export const safeLabel = (s: string): string => s.replace(/\|/g, '｜').replace(/\{/g, '｛').replace(/\}/g, '｝')
+/** 标签里写着的字是不是这个名字；以前花括号存成过圆括号，也认。 */
+export const isNameOf = (label: string, name: string): boolean => label === name || label === safeLabel(name) || label === name.replace(/\|/g, '｜').replace(/\{/g, '（').replace(/\}/g, '）')
 
 export function targetString(t: TrpgTarget): string {
   switch (t.kind) {
@@ -38,7 +41,7 @@ export function targetString(t: TrpgTarget): string {
     case 'scene': return `trpg:scene/${enc(t.scene)}`
   }
 }
-export const linkTag = (text: string, t: TrpgTarget): string => `{@link ${safeText(text)}|${targetString(t)}}`
+export const linkTag = (text: string, t: TrpgTarget): string => `{@link ${safeLabel(text)}|${targetString(t)}}`
 
 /** 读 trpg: 目标；不是 / 读不懂（空段、解码失败、段数不对）= null，调用方原样保留。 */
 export function parseTarget(target: string): TrpgTarget | null {
@@ -132,9 +135,8 @@ export function labelsIn(v: unknown, out: string[] = []): string[] {
 }
 /** 换掉写着的字：fn 收钥匙和现在写的字，交回新字就换。没有变化交回同一个对象。 */
 export function relabel<T>(entries: T, fn: (key: string, text: string) => string | undefined): T {
-  const safe = (s: string): string => s.replace(/\|/g, '｜').replace(/\{/g, '｛').replace(/\}/g, '｝')
   const walk = (v: unknown): unknown => {
-    if (typeof v === 'string') return v.includes('{@') ? v.replace(NAMED, (all, tag: string, text: string, to: string) => { const n = fn(keyOfName(tag, to), text); return n === undefined ? all : `{@${tag} ${safe(n)}|${to}}` }) : v
+    if (typeof v === 'string') return v.includes('{@') ? v.replace(NAMED, (all, tag: string, text: string, to: string) => { const n = fn(keyOfName(tag, to), text); return n === undefined ? all : `{@${tag} ${safeLabel(n)}|${to}}` }) : v
     if (Array.isArray(v)) { let out: unknown[] | null = null; v.forEach((x, i) => { const n = walk(x); if (n !== x) (out ??= [...v])[i] = n }); return out ?? v }
     if (!isObject(v)) return v
     let out: Row | null = null
