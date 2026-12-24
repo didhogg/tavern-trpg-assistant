@@ -7,7 +7,7 @@ import { useModalStore } from '../../src/stores/modal'
 import { useToastStore } from '../../src/stores/toast'
 import { useNameEdit } from '../../src/ui/map-next/object/name-edit'
 import { goToPlace } from '../../src/ui/map-next/notes/open-target'
-import { shelfRels } from '../../src/ui/map-next/related/shelf-rels'
+import { insideDocs, shelfRels } from '../../src/ui/map-next/related/shelf-rels'
 
 describe('地图库里带着的关联', () => {
   const S = { kind: 'scene', scene: 'S1' }, rows = [
@@ -17,6 +17,11 @@ describe('地图库里带着的关联', () => {
   ]
   const at = (full: boolean) => shelfRels(rows, 'S1', { full, scene: (id) => (id === 'S2' ? '矿洞' : null) }).map((r) => (r.say ? `${r.name}：${r.say}` : r.name))
   it('写名字和那句说明；别的东西身上的不算；限知时秘密的不列', () => { expect(at(true)).toEqual(['杜南：店主', '矿洞', '矿洞', '百科', '招牌', 'https://x.y']); expect(at(false)).toEqual(['杜南：店主', '矿洞', '矿洞', '百科', '招牌']) })
+  it('地点、图块、图钉从同一份底本里查名字；查不到写种类', () => {
+    const docs = { scene: { _id: 'S1', tiles: [{ _id: 't', texture: { src: 'a/双层床.webp' } }], notes: [{ _id: 'p', entryId: 'N1' }] }, layers: [{ id: 'l', fields: { name: '名' }, data: { features: [{ id: 7, properties: { 名: '白石村' } }] } }], notes: [{ _id: 'N1', name: '暗号' }], nfolders: [], sources: [] }
+    const to = [{ kind: 'feature', layer: 'l', feature: '7' }, { kind: 'feature', layer: 'src.x', feature: '1' }, { kind: 'embedded', scene: 'S1', field: 'tiles', id: 't' }, { kind: 'embedded', scene: 'S1', field: 'notes', id: 'p' }, { kind: 'embedded', scene: 'S1', field: 'tiles', id: '没了' }]
+    expect(shelfRels(to.map((x) => ({ holder: S, type: 'entity', to: x })), 'S1', { full: true, scene: () => null, inside: (t) => insideDocs(docs as never, t) }).map((r) => r.name)).toEqual(['白石村', '地点', expect.stringContaining('双层床'), expect.stringContaining('暗号'), '地图上的东西'])
+  })
 })
 
 describe('窗口里有没保存的', () => {

@@ -43,14 +43,14 @@ describe('同一张地图直接换，别的地图弹卡片', () => {
   it('同一张图：右栏换成它，‹ 退回；画布还是这张图', () => { const { map, modal } = start(); map.select('place', 'here/a'); openPlace(f('here', 'b'), FROM); expect([map.selected?.id, modal.isOpen]).toEqual(['here/b', false]); map.previousDetail(); expect(map.selected?.id).toBe('here/a') })
   it('同一张图另一层楼：先换到那一层，‹ 回原来那层', () => { const { map, modal } = start(); map.openLevel('S1一'); map.select('place', 'here/a'); openPlace(f('up', 'u'), FROM); expect([map.selected?.id, map.level?._id, modal.isOpen]).toEqual(['up/u', 'S1二', false]); map.previousDetail(); expect([map.selected?.id, map.level?._id]).toEqual(['here/a', 'S1一']) })
   it('另一张图的地点、图块，没读进来的、认不出是哪张图的：弹卡片，画布和右栏都不动', () => {
-    for (const h of [f('far', 't'), { kind: 'embedded' as const, scene: 'S2', field: 'tiles' as const, id: 'T2' }, f('src.X.data.k', '1'), f('谁也不认识', '1')]) { const { map, modal } = start(); map.select('place', 'here/a'); openPlace(h, FROM); expect(card(modal)?.props).toEqual({ place: h, from: FROM }); expect([map.current?._id, map.selected?.id]).toEqual(['S1', 'here/a']) }
+    for (const h of [f('far', 't'), { kind: 'embedded' as const, scene: 'S2', field: 'tiles' as const, id: 'T2' }, f('src.X.data.k', '1'), f('谁也不认识', '1')]) { const { map, modal } = start(); map.select('place', 'here/a'); openPlace(h, FROM); expect(card(modal)?.props).toEqual({ to: h, from: FROM }); expect([map.current?._id, map.selected?.id]).toEqual(['S1', 'here/a']) }
   })
   it('没读进来的图层也认得在哪张图上', () => { const { map } = start(), l = `${layerPrefix('X', { as: 'data', scene: 'S2', view: {} } as never)}k`; expect(map.allLayers.some((x) => x.id === l && x.features.length)).toBe(false); expect([map.sceneOfLayer(l), map.sceneOfLayer('far'), map.sceneOfLayer('谁也不认识')]).toEqual(['S2', 'S2', null]) })
   it('图块、图钉从弹窗里点也是卡片，不直接跳走', () => { const { map, modal } = start(); openTarget({ kind: 'embedded', scene: 'S2', field: 'tiles', id: 'T2' }); expect(modal.isOpen).toBe(true); expect(map.current?._id).toBe('S1') })
   it('所在从大到小，名字里带 · 的不拆', () => { const { map } = start(); expect(map.featureAreas('here/a').map((x) => x.name)).toEqual(['北境公国', '白石领 · 西', '白石村']); expect(map.featureAreas('regions/r3').map((x) => x.name)).toEqual(['北境公国', '白石领 · 西']) })
 })
 
-const show = (p: Record<string, unknown>) => effectScope().run(() => usePlaceCard(() => p.place as CardPlace, () => p.from as typeof FROM))!, tick = async (): Promise<void> => { await nextTick(); await nextTick() }
+const show = (p: Record<string, unknown>) => effectScope().run(() => usePlaceCard(() => (p.to ?? p.place) as CardPlace, () => p.from as typeof FROM))!, tick = async (): Promise<void> => { await nextTick(); await nextTick() }
 
 describe('写明只在哪几层的', () => {
   it('只在二层的，从一层点过去换到二层，‹ 回一层；两层都有的不换', () => {

@@ -1,5 +1,4 @@
 /* 战役笔记（P8-5E）：笔记弹窗、编辑器、药丸、左栏笔记树的补充样式，只用已有令牌，不另起一套主题。类名前缀 nt-。 */
-.nt-dlg__muted { margin: 0; color: var(--text2); font-size: var(--fs-xs); }
 .nt-dlg__fail { margin: 0; padding: 6px 8px; border: 1px solid var(--danger-line); background: var(--danger-bg); color: var(--danger-text); border-radius: var(--r-xs); font-size: var(--fs-xs); }
 /* 窄：按弹窗自己的宽度判断（插件窗口可以比浏览器窗口窄得多，不能看整个浏览器视口） */
 /* 编辑器 */
@@ -223,6 +222,5 @@
 .nw-inline .nw-table[data-wide='true'] tr > :first-child { position: sticky; z-index: 1; left: 0; background: var(--ob-bg, var(--bg-side)); } .nw-inline .nw-table[data-wide='true'] tr > th:first-child { background: var(--bg-sunk); } .nw-inline .nw-pm th, .nw-inline .nw-pm td { padding: 5px 7px; }
 .nw-inline .nw-pm ul:not(.nw-card__full *) { padding-left: 24px; } .nw-inline .nw-pm ol:not(.nw-card__full *) { padding-left: 28px; } .nw-inline .nw-pm li ul:not(.nw-card__full *) { padding-left: 16px; } .nw-inline .nw-pm li ol:not(.nw-card__full *) { padding-left: 22px; } .nw-inline .nw-pm li li li > ul:not(.nw-card__full *), .nw-inline .nw-pm li li li > ol:not(.nw-card__full *) { padding-left: 0; } .nw-inline .nw-pm ul[data-type='taskList'] { padding-left: 0; }
 .nw-inline .nw-pic { max-width: 100%; max-height: 240px; margin: var(--sp-2) 0; }
-.nw-inline__nav { display: flex; align-items: center; gap: 4px; margin: 0 0 4px; font-size: var(--fs-sm); } .nw-inline__nav > span { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nw-inline__nav > small { color: var(--text3); }
 .trpg-window[data-layout='narrow'] .trpg-modal[data-variant='dialog'] .trpg-modal__card[data-sized]:has(.trpg-modal__page:not(.is-under) > .nw) { width: 100%; height: 100%; }
 .nw:focus-visible, .nw-pm:focus-visible { outline: none; border-radius: 0; box-shadow: none; }

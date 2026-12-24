@@ -1,5 +1,5 @@
 // 地图工具中枢（设计 D02 / D03 / D03-M3）：当前工具、三个工具的内存状态、零弹窗退出与 2 秒轻提示、快捷键、可用性。
-// 只管状态与动作；画布上怎么画在 tool-canvas.ts，药丸 / 工作台是组件。队伍锁拖：工具激活 = map.local.ui.tool 非空，store 的 movePosition 直接拒绝。
+// 只管状态与动作；画布上怎么画在 canvas/，药丸 / 工作台是组件。队伍锁拖：工具激活 = map.local.ui.tool 非空，store 的 movePosition 直接拒绝。
 import type { Geometry } from 'geojson'
 import { defineStore } from 'pinia'
 import { computed, markRaw, reactive, ref, shallowRef, watch } from 'vue'

@@ -137,6 +137,8 @@ textarea.trpg-input { min-height: 72px; padding: var(--sp-2) var(--sp-3); resize
 .trpg-modal__title { flex: 1; min-width: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trpg-modal__back { display: inline-flex; align-items: center; gap: 2px; max-width: 40%; min-height: var(--hit); margin-left: calc(-1 * var(--sp-3)); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--primary-text); font-weight: var(--fw-semibold); white-space: nowrap; }
 .trpg-modal__back span { overflow: hidden; text-overflow: ellipsis; } .trpg-modal__back:hover { background: var(--bg-hover); }
+/* 窄的时候标题要紧：‹ 后面写的是哪一页收起来（读屏照样念） */
+.trpg-window[data-layout='narrow'] .trpg-modal__back { flex: none; min-width: var(--hit); } .trpg-window[data-layout='narrow'] .trpg-modal__back span { display: none; }
 .trpg-sheet-grip { display: none; width: 44px; height: 5px; margin: 8px auto 0; border-radius: 3px; background: var(--line-ctrl); opacity: 0.5; }
 .trpg-modal__pages { position: relative; flex: 1; min-height: 0; }
 .trpg-modal[data-variant='confirm'] .trpg-modal__pages { flex: 0 1 auto; display: flex; flex-direction: column; }

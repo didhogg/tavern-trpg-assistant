@@ -14,7 +14,7 @@ export const opened = ref<string | null>(null)
 export const born = ref<string | null>(null)
 /** 笔记弹窗要不要拦着不让走（这页还有没保存上的修改）：每个弹窗页按自己的 key 挂上去，卸载时摘掉；返回 false = 还有没处理完的。 */
 export const noteLeave = new Map<string, (again: () => void) => boolean>()
-export const noteKeyOf = (o: { note: string; page?: string }): string => `note:${o.note}:${o.page ?? ''}`
+const noteKeyOf = (o: { note: string; page?: string }): string => `note:${o.note}:${o.page ?? ''}`
 /** 窗口多大（稿 §5.4.1）：718 × 550，手机铺满；标题栏是窗口自己画的。 */
 const shape = (key: string): Omit<ModalPage, 'component' | 'props'> => ({ key, title: '笔记', bare: true, variant: 'dialog', width: 718, height: 550, canLeave: (again) => noteLeave.get(key)?.(again) ?? true })
 export function openNote(o: OpenNote): void {

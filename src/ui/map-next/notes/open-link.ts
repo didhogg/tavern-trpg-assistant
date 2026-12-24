@@ -42,7 +42,7 @@ export function useOpenLink(from: () => From | undefined) {
       if (t.kind === 'entry') { openEntry({ set: t.set, prop: t.prop, hash: t.hash }, seg.content.slice(0, Math.max(0, bar))); return }
       if (t.kind === 'file') {
         const url = await app.svc().assets.url(`${ASSET_PREFIX}${t.file}`).catch(() => null)
-        if (url) window.open(url, '_blank', 'noopener,noreferrer'); else info('这个附件的文件读不到（可能没随包带来）')
+        if (url) window.open(url, '_blank', 'noopener,noreferrer'); else info('这个文件读不到（可能没随包带来）')
         return
       }
       const at = infoOfPill(raw)
@@ -64,6 +64,6 @@ export function useOpenLink(from: () => From | undefined) {
         if (r.kind === 'link') { info(`库里找不到「${r.label}」：可能它所在的书或包还没装`); return }
       } catch (e) { console.warn('[trpg-assistant] 药丸解析失败', e) }
     }
-    info('这个标签暂时只能显示，不能在这里打开')
+    info('这个引用暂时只能显示，不能在这里打开')
   }
 }

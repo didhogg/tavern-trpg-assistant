@@ -39,7 +39,7 @@ export function useMapMoves(shelf: () => boolean, show: (key: string) => void = 
     const list = moveChoices(roots, me), n = kidsOf(me), NEW = 'new', start = from ? (from.parent ? `s:${from.parent}` : from.folder === from.atlas || !from.folder ? `a:${from.atlas}` : `c:${from.folder}`) : null
     const got = await askMoveTo({
       title: '移到…', lead: `把「${me.name}」移到`, choices: [...list.map(({ node: _n, ...c }) => c), { key: NEW, label: '＋ 新建地图集并移进去…', naming: { hint: '新地图集的名字…', check: (x) => atlasNameError(x, ops().atlases.value) || null } }], ...(start ? { start } : {}),
-      ...(n ? { also: { label: `连同 ${n} 张子地图一起移过去`, on: true, off: `不带走的留在「${nodeOf(roots, `a:${me.atlas}`)?.name ?? '原来的地方'}」，${me.up?.kind === 'scene' ? `挂到「${me.up.name}」下面` : '放在最外层'}`, when: (k) => k === NEW || list.find((c) => c.key === k)?.node.atlas !== me.atlas } } : {}),
+      ...(n ? { also: { label: `连同 ${n} 张子地图一起移过去`, on: true, off: `不带走的留在「${nodeOf(roots, `a:${me.atlas}`)?.name ?? '原来的地方'}」，${me.up?.kind === 'scene' ? `移到「${me.up.name}」下面` : '放在最外层'}`, when: (k) => k === NEW || list.find((c) => c.key === k)?.node.atlas !== me.atlas } } : {}),
     })
     if (!got) return
     const withKids = got.also || !n

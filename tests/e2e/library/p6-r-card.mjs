@@ -102,7 +102,7 @@ try {
   await shot('02-物品卡')
 
   // ---- C3 物品卡：头部条、开关、放在，保存一次写、一次撤销 ----
-  check('物品卡有头部条 数量 重量 价格，开关 已装备 已鉴定，放在，页签 说明 详情 活动 效果', (await page.getByTestId('ic-weight').count()) === 1 && (await page.getByTestId('ic-price').count()) === 1 && (await page.getByTestId('ic-equipped').count()) === 1 && (await page.getByTestId('ic-identified').count()) === 1 && (await page.getByTestId('ic-container').count()) === 1 && (await page.getByTestId('item-card').locator('.tabr-tab').allInnerTexts()).join('|').replace(/\s/g, '') === `说明|详情|活动(${newItem?.system?.activities ? Object.keys(newItem.system.activities).length : 0})|效果`)
+  check('物品卡有头部条 数量 重量 价格，开关 已装备 已鉴定，放在，页签 说明 详情 活动 效果 笔记 关联', (await page.getByTestId('ic-weight').count()) === 1 && (await page.getByTestId('ic-price').count()) === 1 && (await page.getByTestId('ic-equipped').count()) === 1 && (await page.getByTestId('ic-identified').count()) === 1 && (await page.getByTestId('ic-container').count()) === 1 && (await page.getByTestId('item-card').locator('.tabr-tab').allInnerTexts()).join('|').replace(/\s/g, '') === `说明|详情|活动${Object.keys(newItem?.system?.activities ?? {}).length || ''}|效果|笔记|关联`)
   await page.getByTestId('ic-weight').fill('4.5'); await page.getByTestId('ic-price').fill('7'); await page.getByTestId('ic-equipped').check()
   const sel = await page.getByTestId('ic-container').locator('option').allInnerTexts()
   check('「放在」里有不放进容器和背包', sel.includes('不放进容器') && sel.some((x) => /背包/.test(x)), JSON.stringify(sel))

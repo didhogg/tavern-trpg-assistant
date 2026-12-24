@@ -123,7 +123,7 @@ describe('确认窗文字（A5）：某类为 0 就不写', () => {
     expect(levelImpactText({ ...f, positions: 0, sources: 0, layers: 0 }, { levelName: '二层', renamed: null, warnings: [], moved: false }).infos).toEqual([])
   })
   it('并入：有子图写去向（上级名 / 集顶层）', () => {
-    expect(mergeImpactText({ fromName: '旧仓库', intoName: '深水城', kids: 2, newParent: '北地全图', atlasName: '剑湾北地', renamed: null, warnings: [] })[2]).toBe('「旧仓库」从地图树里消失；它的 2 张子地图改挂到「北地全图」下。')
+    expect(mergeImpactText({ fromName: '旧仓库', intoName: '深水城', kids: 2, newParent: '北地全图', atlasName: '剑湾北地', renamed: null, warnings: [] })[2]).toBe('「旧仓库」从地图树里消失；它的 2 张子地图移到「北地全图」下面。')
     expect(mergeImpactText({ fromName: '旧仓库', intoName: '深水城', kids: 1, newParent: null, atlasName: '剑湾北地', renamed: null, warnings: [] })[2]).toBe('「旧仓库」从地图树里消失；它的 1 张子地图留在「剑湾北地」顶层。')
     expect(mergeImpactText({ fromName: '旧仓库', intoName: '深水城', kids: 0, newParent: null, atlasName: 'x', renamed: { from: '旧仓库', to: '旧仓库（2）' }, warnings: [] })[0]).toContain('一层「旧仓库（2）」')
   })

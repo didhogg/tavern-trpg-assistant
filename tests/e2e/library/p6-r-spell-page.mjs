@@ -86,8 +86,8 @@ try {
 
   // ④ 法术卡
   await page.getByRole('menuitem', { name: /编辑这个法术/ }).click(); await page.getByTestId('item-card').waitFor(); await settle(page, 800)
-  const tabNames = await page.locator('[data-testid^="tab-"]').allInnerTexts()
-  check('④ 法术卡页签 = 说明 / 详情 / 活动 / 效果', J(tabNames.map((t) => t.replace(/\s*\(\d+\)/, ''))) === J(['说明', '详情', '活动', '效果']), J(tabNames))
+  const tabNames = await page.getByTestId('item-card').locator('.tabr-tab').allInnerTexts()
+  check('④ 法术卡页签 = 说明 / 详情 / 活动 / 效果 / 笔记 / 关联', J(tabNames.map((t) => t.replace(/\s*\d+$/, ''))) === J(['说明', '详情', '活动', '效果', '笔记', '关联']), J(tabNames))
   check('④ 法术卡没有数量 / 重量 / 价格头部条', await page.getByTestId('ic-head').count() === 0)
   const descText = await page.getByTestId('item-card').locator('section[role=tabpanel]').first().innerText()
   check('④ 说明页是中文（不是 You invoke the power…）', /[一-鿿]{6,}/.test(descText) && !/You invoke|Tendrils of dark/.test(descText), descText.slice(0, 120))

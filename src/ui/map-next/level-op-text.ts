@@ -45,6 +45,6 @@ export function mergeImpactText(o: { fromName: string; intoName: string; kids: n
     `指向「${o.fromName}」的笔记链接和关联，改指「${o.intoName}」。`,
     `「${o.fromName}」从地图树里消失。`,
   ]
-  if (o.kids > 0) lines[2] = `「${o.fromName}」从地图树里消失；它的 ${o.kids} 张子地图${o.newParent ? `改挂到「${o.newParent}」下` : `留在「${o.atlasName}」顶层`}。`
+  if (o.kids > 0) lines[2] = `「${o.fromName}」从地图树里消失；它的 ${o.kids} 张子地图${o.newParent ? `移到「${o.newParent}」下面` : `留在「${o.atlasName}」顶层`}。`
   return lines
 }

@@ -38,7 +38,7 @@ async function go(): Promise<void> {
     <p class="mn-form__lead">把「{{ nameOf(from) }}」合并到「{{ nameOf(into) }}」，作为它的一个版本</p>
     <ul class="mn-merge__list">
       <li>「{{ nameOf(from) }}」的底图和玩家版会成为「{{ nameOf(into) }}」的版本，可以在画布右下的版本胶囊里切换。</li>
-      <li>它名下的地点、手画、墙灯、位置、来源数据改挂到「{{ nameOf(into) }}」，从此各版本共用。</li>
+      <li>它名下的地点、手画、墙灯、位置、来源数据改归「{{ nameOf(into) }}」，从此各版本共用。</li>
       <li>「{{ nameOf(from) }}」这一层会从地图里消失；合并后几秒内可以撤销，一步回到合并前。</li>
       <li v-if="impact.fromOwn > 0 && impact.intoOwn > 0" class="mn-merge__warn" data-testid="map-merge-both">两层各有自己的数据（{{ nameOf(from) }} {{ impact.fromOwn }} 项、{{ nameOf(into) }} {{ impact.intoOwn }} 项），合并后叠在一起，不会自动去重。</li>
     </ul>

@@ -392,7 +392,7 @@ async function onMenu(k: string): Promise<void> {
           <p v-if="starts.length" class="nw-starts" data-testid="note-starts">从架子开始：<button v-for="i in starts" :key="i.id" class="nw-name" type="button" :title="i.hint" @click="tools?.run(i)">{{ i.label }}</button></p>
         </NoteBody>
         <img v-else-if="page?.src" class="nw-pic" :src="page.src" alt="">
-        <p v-else class="nw-gone">这一页读不出来，原样留着。</p>
+        <p v-else class="nw-gone">这一篇读不出来，原样留着。</p>
       </div>
       <PhoneBar v-if="editing && body && phone" :editor="body.editor" :snap="body.snap" :spec="spec" :pill="tools?.pill ?? null" @insert="(at) => tools?.open(at)" @cite="tools?.openCite()" @step="step" @form="tools?.openForm()" @go="(e) => tools?.goPill(e)" @drop="tools?.drop()" @back="tools?.shut()" />
     </template>

@@ -13,8 +13,7 @@ import type { LinkItem } from '../../../core/map/links-of'
 import { splitInline } from '../../../library/inline-text'
 import { areaKey, parseTarget } from '../../../core/map/note-tags'
 import { extOf } from '../../../core/map/note-mentions'
-import PersonSummaryPage from './PersonSummaryPage.vue'
-import PlaceSummaryPage from './PlaceSummaryPage.vue'
+import CardPage from './CardPage.vue'
 import { openNote, viewImage } from './open'
 import type { Place } from './places-of'
 import { lightPins } from '../lit-pins'
@@ -93,7 +92,7 @@ function openLibrary(e: EntryInfo, name: string): void {
 type PlaceInfo = Extract<HolderRef, { kind: 'scene' | 'feature' | 'embedded' }> & { level?: string }
 /** 弹窗里打开一处地方：它叫什么、在哪，和它自己的笔记、关联。 */
 function placeCard(h: PlaceInfo, from?: From): void {
-  useModalStore().push({ key: `place-sum:${refKey(h)}`, title: h.kind === 'scene' ? '地图' : '地点', component: markRaw(PlaceSummaryPage), props: { place: h, ...(from ? { from } : {}) }, variant: 'dialog', width: 460, height: 420 })
+  useModalStore().push({ key: `place-sum:${refKey(h)}`, title: h.kind === 'scene' ? '地图' : '地点', component: markRaw(CardPage), props: { to: h, ...(from ? { from } : {}) }, variant: 'dialog', width: 460, height: 420 })
 }
 /**
  * 点到地图上的东西（稿 §5.1.10），【关联】、正文、相同正文都走这里：在地图右栏里点的，眼前这张图上的右栏直接换成它，‹ 退回来；
@@ -120,7 +119,7 @@ export function openTarget(info: KeyInfo, from?: From, entryName = ''): boolean 
   const modal = useModalStore(), toast = useToastStore()
   switch (info.kind) {
     case 'note': case 'page': openNote({ note: info.note, ...('page' in info && info.page ? { page: info.page } : {}) }); return true
-    case 'actor': modal.push({ key: `person-sum:${info.actor}`, title: '人物', component: markRaw(PersonSummaryPage), props: { actor: info.actor, ...(from ? { from } : {}) }, variant: 'dialog', width: 460, height: 360 }); return true
+    case 'actor': modal.push({ key: `person-sum:${info.actor}`, title: '人物', component: markRaw(CardPage), props: { to: { kind: 'actor', actor: info.actor }, ...(from ? { from } : {}) }, variant: 'dialog', width: 460, height: 420 }); return true
     case 'scene': case 'feature': case 'embedded': placeCard(info, from); return true
     case 'item': void openItem(info.actor, info.item); return true
     case 'entry': openLibrary(info, entryName); return true
@@ -136,14 +135,6 @@ export function goPlace(p: Place, from?: From): void {
     if (map.current?._id !== scene) map.open(scene)
     if (ids.length === 1) map.select('pin', ids[0]!); else { map.clearSelection(); lightPins(scene, ids) }
   })
-}
-/** 正文里的药丸原文 → 目标（{@link 字|trpg:…}、{@area 字|键}）。认不出 = null。 */
-export function targetOfPill(raw: string, parse: (raw: string) => { tag: string; content: string } | null): KeyInfo | null {
-  const seg = parse(raw)
-  if (!seg) return null
-  const arg = seg.content.split('|')[1] ?? ''
-  if (seg.tag === 'area') return parseAreaKey(arg)
-  return null
 }
 export function parseAreaKey(key: string): KeyInfo | null {
   if (key.startsWith('scene:')) return { kind: 'scene', scene: key.slice(6) }
@@ -185,18 +176,4 @@ export function pillIcon(raw: string): string {
     return t ? { note: 'file-text', heading: 'file-text', person: 'user', item: 'flask', entry: 'book-open', file: 'file', embedded: 'cube', feature: 'map-pin', scene: 'map-trifold' }[t.kind] : ''
   }
   return 'book-open' // 作者标签（{@creature …} 等）
-}
-
-/** 「去原文」要滚到的那个药丸：目标在原文里写成什么（药丸的 title 就是原文，按这段认）。 */
-export function needleOf(info: KeyInfo): string {
-  const enc = encodeURIComponent
-  switch (info.kind) {
-    case 'note': case 'page': return `trpg:note/${enc(info.note)}${'page' in info && info.page ? `/${enc(info.page)}` : ''}`
-    case 'actor': return `trpg:person/${enc(info.actor)}`
-    case 'item': return `trpg:item/${enc(info.actor)}/${enc(info.item)}`
-    case 'entry': return `trpg:entry/${enc(info.set)}/${enc(info.prop)}/${enc(info.hash)}`
-    case 'scene': return `|scene:${info.scene}}`
-    case 'feature': return `|${info.layer}/${info.feature}}`
-    default: return ''
-  }
 }

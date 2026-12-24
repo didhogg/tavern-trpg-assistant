@@ -1,5 +1,5 @@
 // 选中的点（12-18 驾驶员定）：本体轻微放大（×1.15）+ 外围两层低不透明度的主题色光晕（没有硬边、不套同心环、里面不嵌别的点）。
-// 工具里的 [选择] 态（tool-canvas）和平时选中一个点（party-canvas 的选中环）共用这一份。线 / 面的选中画法不变。
+// 工具里的 [选择] 态（canvas/tools-draw.ts）和平时选中一个点（canvas/ 里的选中环）共用这一份。线 / 面的选中画法不变。
 import L from 'leaflet'
 import { POINT_EDGE, POINT_PX, pointScale } from './vector'
 

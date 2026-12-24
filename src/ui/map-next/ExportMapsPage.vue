@@ -98,7 +98,7 @@ const toSettings = (): void => { const s = ids.value[0]; if (s && props.scope ==
       <span class="trpg-field__label">检查结果</span>
       <p v-if="checking" class="lib-skel" data-testid="export-checking">正在检查…</p>
       <template v-else-if="report">
-        <p v-if="outside.actor + outside.item + outside.entry" class="trpg-field__hint mn-form__hint" data-testid="export-outside"><Icon name="info" :size="14" />带走的笔记还挂在{{ [outside.actor && `${outside.actor} 处人物`, outside.item && `${outside.item} 处物品`, outside.entry && `${outside.entry} 处资料条目`].filter(Boolean).join('、') }}上：这些挂接不随包带走，对方那边需要自己重新挂（不会按名字自动配对）。</p>
+        <p v-if="outside.actor + outside.item + outside.entry" class="trpg-field__hint mn-form__hint" data-testid="export-outside"><Icon name="info" :size="14" />带走的笔记还放在{{ [outside.actor && `${outside.actor} 处人物`, outside.item && `${outside.item} 处物品`, outside.entry && `${outside.entry} 处资料条目`].filter(Boolean).join('、') }}上：放在那里这件事不随包带走，对方那边要自己再放一次（不会按名字自动配对）。</p>
         <p v-if="people" class="trpg-field__hint mn-form__hint" data-testid="export-people"><Icon name="info" :size="14" />{{ people }} 处连着人物、物品：放进别的战役会连不上，带回来自动接上。</p>
         <p v-if="nLinks" class="trpg-field__hint mn-form__hint" data-testid="export-offline"><Icon name="info" :size="14" />{{ nLinks }} 处是在线链接 / 服务：离线打开时看不到，联网后自动加载。</p>
         <p v-else-if="ids.length && !report.iconLinks.length" class="trpg-field__hint mn-form__hint" data-testid="export-ok"><Icon name="check-circle" :size="14" />没有发现问题，离线也能完整打开。</p>

@@ -646,8 +646,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-setf__state { color: var(--text2); font-size: var(--fs-xs); }
 .mn-setf__state.is-bad { color: var(--danger-text); }
 .mn-setf__row > :last-child { margin-left: auto; }
-.mn-setn__card { display: grid; gap: var(--sp-2); justify-items: start; padding: var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); }
-.mn-setn__card p { margin: 0; color: var(--text2); font-size: var(--fs-sm); }
 @media (max-width: 520px) {
   .mn-setb__pair { grid-template-columns: 1fr; }
   .mn-lv__row { flex-wrap: wrap; }
