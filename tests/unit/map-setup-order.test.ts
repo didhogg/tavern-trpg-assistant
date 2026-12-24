@@ -84,6 +84,11 @@ describe('装得起来', () => {
     expect(await mount(NotesPane, { holder: { ...SPOT, feature: '别处' }, title: '别处' }, seed)).toContain('还没有笔记')
     expect(await mount(PickSubject, { holder: SPOT, name: '白石村' }, seed)).toContain('关联'); expect(await mount(PickNotesPage, { pageKey: 'x' }, seed)).toContain('地图上的笔记')
   }, 60_000)
+  it('在地图上挑的时候右栏只给看，不写“另一个窗口已打开”；真被别的窗口占着才写', async () => {
+    const at = { holder: SPOT, name: '白石村' }, picking = await mount(PickSubject, at, seed)
+    expect(picking).toContain('rl-'); expect(picking).not.toContain('另一个窗口')
+    expect(await mount(PickSubject, at, () => { seed(); useCampaignStore().readOnly = true })).toContain('另一个窗口')
+  }, 60_000)
   it('资料卡的页签：没开战役时没有【笔记】（有角色、没战役也算没开）', async () => {
     const tabs = async (more?: () => void): Promise<string[]> => { let n: VNode | null = null; await mount(defineComponent(() => () => (n = h(EntryPage, { entryRef: { set: 'cn', prop: 'item', hash: 'x_dmg' } }))), {}, () => { seed(); more?.() }); return ((n as unknown as { component: { setupState: { tabs: Array<{ label: string }> } } }).component.setupState.tabs).map((x) => x.label) }
     expect(await tabs()).toEqual(['正文', '背景', '图片', '笔记', '关联', '版本']); expect(await tabs(() => { useCampaignStore().workspace = null as never })).toEqual(['正文', '背景', '图片', '关联', '版本'])
