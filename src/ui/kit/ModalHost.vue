@@ -3,7 +3,7 @@ import { hush } from './hush-keys'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useModalStore, type ModalLayer } from '../../stores/modal'
 import Icon from './Icon.vue'
-import { FOCUSABLE, focusOf } from './modal-focus'
+import { backTo, FOCUSABLE, focusOf, strayed } from './modal-focus'
 
 const emit = defineEmits<{ drag: [event: PointerEvent] }>()
 const props = defineProps<{ layer: ModalLayer }>()
@@ -34,6 +34,7 @@ let lastPressed: HTMLElement | null = null
 function rememberPressed(event: Event): void {
   const origin = event.composedPath()[0]
   // 点中的可能是按钮里的图标（SVG 元素不是 HTMLElement），一律往上找所属控件
+  if (origin instanceof Node && !cardEl.value?.contains(origin)) left = true
   lastPressed = origin instanceof Element ? origin.closest<HTMLElement>('button, a[href], input, select, textarea, [tabindex]') : null
 }
 let listenRoot: Node | undefined
@@ -59,10 +60,23 @@ function topFocusables(): HTMLElement[] {
   return scopes.flatMap((scope) => (scope ? [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)] : [])).filter((el) => el.getClientRects().length > 0 && el.tabIndex >= 0 && el.getAttribute('aria-hidden') !== 'true')
 }
 
-function focusInto(): void {
-  const root = rootEl.value?.getRootNode()
-  focusOf(cardEl.value, root instanceof ShadowRoot ? root.activeElement : document.activeElement)?.focus({ preventScroll: true })
+/** 现在光标真在谁身上；哪儿都不在 = null。 */
+function activeNow(): Element | null {
+  const root = rootEl.value?.getRootNode(), a = root instanceof ShadowRoot ? root.activeElement : document.activeElement
+  return a === document.body ? null : a
 }
+function focusInto(): void { focusOf(cardEl.value, activeNow())?.focus({ preventScroll: true }) }
+
+// ───── 窗口看得见的时候，光标总在窗口里（或者在用户自己点去的地方） ─────
+/** 光标最后停在窗口里的哪一格；用户是不是自己点到窗口外面去了。 */
+let last: HTMLElement | null = null, left = false
+function focusedIn(e: FocusEvent): void { if (e.target instanceof HTMLElement) { last = e.target; left = false } }
+const shown = computed(() => modal.isOpen && modal.visible && !under.value)
+// 去了别的页又回来：光标还在左边的导航上。收在一边的那层回来有自己的还原（held），已经在里面的不动
+watch(shown, async (v) => { if (!v) return; await nextTick(); await nextTick(); if (shown.value) backTo(cardEl.value, last, activeNow())?.focus({ preventScroll: true }) })
+let gone: MutationObserver | null = null
+watch(cardEl, (el) => { gone?.disconnect(); if (!el) return; gone = new MutationObserver(() => { if (strayed({ shown: shown.value, left, last, active: activeNow() })) { last = null; cardEl.value?.focus({ preventScroll: true }) } }); gone.observe(el, { childList: true, subtree: true }) }, { flush: 'post' })
+onBeforeUnmount(() => gone?.disconnect())
 
 function pageElements(): HTMLElement[] {
   return cardEl.value ? [...cardEl.value.querySelectorAll<HTMLElement>('.trpg-modal__page')] : []
@@ -152,6 +166,7 @@ function onKeydown(event: KeyboardEvent): void {
       <section
         ref="cardEl"
         class="trpg-modal__card"
+        @focusin="focusedIn"
         role="dialog"
         aria-modal="true"
         :aria-labelledby="titleId"
