@@ -21,6 +21,8 @@ import { colorMap, PALETTE } from './vector'
 import { REVEAL_PAD, calibRevealBox, initialCalib, lineColor, moveAnchor, nextLineColor, nudge, previewSpec, sameCalib, textOf, toPatch, validate, withField, withFilenameGrid, type Calib, type CalibText, type Img, type LineColor, type View } from './tool-calibrate'
 import { measureText } from './tool-measure'
 import { allSets, setById, toolDef, type ToolDef, type ToolId } from './tool-sets'
+import type { Hit } from './canvas/hits'
+import { dimPins } from './lit-pins'
 import { useTileTools } from './tile-tools'
 
 export interface CanvasBridge {
@@ -30,6 +32,8 @@ export interface CanvasBridge {
   view(): View | null
   /** 场景像素 → 画布容器内的屏幕坐标。 */
   toScreen(p: Pt): { x: number; y: number } | null
+  /** 指针在画布上时，指着哪里、指着谁（和点下去会选中的是同一个）；不在画布上、被别的东西挡着 = null。 */
+  under(e: { clientX: number; clientY: number }): { at: Pt; hit: Hit | null } | null
   /** 让这个场景像素框完整落在「画布内缩 pad 屏幕像素」的安全区里：已在就不动；不在就平移，放大太多放不下才温和缩小（不会放大）。 */
   reveal(box: { x0: number; y0: number; x1: number; y1: number }, pad: { top: number; left: number; bottom: number; right: number }): void
 }
@@ -583,6 +587,7 @@ export const useMapTools = defineStore('map-tools', () => {
   function dailyKey(e: KeyboardEvent, k: string, mod: boolean): boolean {
     if (k === 'Escape') {
       if (map.local?.ui.picking) { map.stopPicking(); return true }
+      if (dimPins()) return true
       if (map.selected) { map.clearSelection(); return true }
       return false
     }

@@ -134,6 +134,7 @@ export function attachToolCanvas(lf: L.Map, host: HTMLElement, getTiles: () => S
   const inScene = (p: Pt): Pt => { const { w, h } = sceneBox(); return w && h ? { x: Math.min(w, Math.max(0, p.x)), y: Math.min(h, Math.max(0, p.y)) } : p }
 
   tools.registerBridge({
+    under: () => null,
     center: () => pt(lf.getCenter()),
     view: () => { const b = lf.getBounds(); return { x0: b.getWest(), y0: -b.getNorth(), x1: b.getEast(), y1: -b.getSouth() } },
     toScreen: (p) => { const c = scr(p); return { x: c.x, y: c.y } },

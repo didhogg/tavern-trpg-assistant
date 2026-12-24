@@ -143,8 +143,8 @@ function writeRows(block: Row, holder: HolderRef, rows: readonly HeldRow[]): Row
     next = { ...next, scenes: list(next.scenes).map((s) => (s._id === holder.scene ? { ...s, journal: rows[0]?.note ?? null, journalEntryPage: rows[0]?.page ?? null } : s)) }
     links = rows.slice(1)
   }
-  const hk = refKey(holder)
-  return { ...next, noteLinks: [...readNoteLinks(next.noteLinks).filter((l) => refKey(l.holder) !== hk), ...links.map((r) => ({ holder, note: r.note, ...(r.page ? { page: r.page } : {}) }))] }
+  const hk = refKey(holder), all = [...readNoteLinks(next.noteLinks).filter((l) => refKey(l.holder) !== hk), ...links.map((r) => ({ holder, note: r.note, ...(r.page ? { page: r.page } : {}) }))]
+  return all.length || Array.isArray(next.noteLinks) ? { ...next, noteLinks: all } : next
 }
 /**
  * 同一个东西上的几篇排先后。order = 看得见的那几篇的新先后；没写到的（限知下看不见的）留在原来的位置。
@@ -161,4 +161,30 @@ export function orderHeld(block: Row, holder: HolderRef, order: readonly HeldRow
     if (all.length && sameRows(rows.slice(i, i + all.length), all.map((page) => ({ note: r.note, page })))) { out.push({ note: r.note, page: null }); i += all.length - 1 } else out.push(r)
   }
   return sameRows(out, now) ? block : writeRows(block, holder, out)
+}
+
+/** 一本整本放着的，摊开成一篇篇；只有一页的不动。 */
+export function unitsOf(block: Row, rows: readonly HeldRow[]): HeldRow[] {
+  return rows.flatMap((r) => { const n = r.page === null ? list(block.journal).find((x) => x._id === r.note) : undefined, l = n ? pageOrderIn(n) : []; return l.length > 1 ? l.map((page) => ({ note: r.note, page })) : [r] })
+}
+/**
+ * 一篇（整篇 page = null，或好几页的日志里的一页）放到一个东西上（on），或从它上面拿下来；别的几篇和先后不动。
+ * 整本放着的只拿掉其中一篇：换成其余几页，日志本身不变（稿 §9.1）。放上去的排在最后；before = 排在哪一篇前面。
+ */
+export function withUnit(block: Row, holder: HolderRef, u: HeldRow, on: boolean, deps: AttachDeps, before: HeldRow | null = null): Row {
+  const note = list(block.journal).find((n) => n._id === u.note)
+  if (on && !note) throw new Error('笔记不存在')
+  if (on && holder.kind === 'scene' && !list(block.scenes).some((s) => s._id === holder.scene)) throw new Error('这张地图已经不在了')
+  let next = block, unit = u
+  if (u.page?.startsWith('#')) { const r = stabilizePages(block.journal, u.note, pageIdsOf(note), deps.newId); next = { ...block, journal: r.journal }; unit = { note: u.note, page: r.map[u.page] ?? u.page } }
+  if (on && unit.page !== null && !pageIdsOf(list(next.journal).find((n) => n._id === u.note)).includes(unit.page)) throw new Error('这一篇已经不在这本日志里了')
+  const same = (a: HeldRow, b: HeldRow): boolean => a.note === b.note && a.page === b.page
+  const now = rowsOf(next, holder, holder.kind === 'feature' ? nativeNow(next, holder, deps) : []), whole = now.some((r) => r.note === unit.note && r.page === null)
+  if (on ? whole || now.some((r) => same(r, unit)) : !whole && !now.some((r) => same(r, unit) || (unit.page === null && r.note === unit.note))) return next
+  let rows: HeldRow[]
+  if (on) {
+    rows = [...now.filter((r) => unit.page !== null || r.note !== unit.note), unit]
+    if (before) { const open = unitsOf(next, rows).filter((r) => !same(r, unit)), at = open.findIndex((r) => same(r, before)); if (at >= 0) rows = [...open.slice(0, at), unit, ...open.slice(at)] }
+  } else rows = now.flatMap((r) => (r.note !== unit.note ? [r] : unit.page === null ? [] : unitsOf(next, [r]).filter((x) => !same(x, unit))))
+  return writeRows(next, holder, rows)
 }

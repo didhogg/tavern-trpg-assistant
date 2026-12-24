@@ -70,6 +70,7 @@ button.mn-card:disabled span { color: inherit; }
 
 /* 中窄 / 极窄左栏覆盖抽屉（§4.4） */
 .mn-drawer-wrap { position: absolute; z-index: 20; left: 0; right: 0; bottom: 0; top: 40px; }
+.mn-drawer-wrap.is-away { opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }
 .mn-scrim { position: absolute; inset: 0; background: rgb(var(--shadow-rgb) / 22%); }
 .mn-drawer { position: absolute; left: 0; top: 0; bottom: 0; max-width: 100%; background: var(--bg-side); box-shadow: 6px 0 20px rgb(var(--shadow-rgb) / 12%); }
 .mn-drawer-enter-active, .mn-drawer-leave-active { transition: opacity 180ms ease-out; }
@@ -144,7 +145,7 @@ button.mn-card:disabled span { color: inherit; }
 /* 左栏平铺清单（Q1） */
 .mn-left { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .mn-left__tabs { flex: none; display: flex; align-items: center; justify-content: space-between; padding: var(--sp-2) var(--sp-2) 0 var(--sp-3); border-bottom: var(--border) solid var(--line); }
-.mn-left__tab { padding: 6px 2px; font-weight: var(--fw-semibold); border-bottom: 2px solid var(--primary); margin-bottom: -1px; }
+.mn-left__tab { white-space: nowrap; padding: 6px 2px; font-weight: var(--fw-semibold); border-bottom: 2px solid var(--primary); margin-bottom: -1px; }
 .mn-left__acts { flex: none; display: inline-flex; gap: 2px; }
 .mn-left__acts .trpg-icon-btn { width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0; }
 .mn-left__scroll { flex: 1; min-height: 0; overflow: auto; padding-bottom: var(--sp-3); }
@@ -482,7 +483,9 @@ button.mn-tree__tog:hover { background: var(--bg-hover); }
 
 
 /* ───────── M4：左栏 [地图] [要素] 标签与要素勾选列表（设计 D17） ───────── */
-.mn-left__tablist { display: flex; align-items: flex-end; gap: var(--sp-3); }
+.mn-left__tablist { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; justify-content: flex-start; }
+/* 窄的时候先收页签之间的空，字不折行；＋ 和 ⋯ 不动 */
+.mn-left__tablist > * + * { margin-left: min(var(--sp-3), 6%); }
 button.mn-left__tab { border: 0; background: transparent; color: var(--text2); border-bottom: 2px solid transparent; cursor: pointer; font-size: var(--fs-sm); }
 button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-color: var(--primary); }
 .mn-feat { display: flex; flex-direction: column; flex: 1; min-height: 0; }

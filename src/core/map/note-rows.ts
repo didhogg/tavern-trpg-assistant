@@ -10,8 +10,8 @@ export interface NoteNode {
   key: string; kind: NoteRowKind; name: string; icon?: string; hint?: string; pending?: boolean
   /** 自动那几组里是什么东西（refKey，或 folder:编号）；我的文件夹里是文件夹、日志的编号。 */
   at?: string
-  unit?: Unit; via?: PlacedNote['via']; secret?: boolean; bad?: boolean
-  kids: NoteNode[]; count: number; depth: number; path: string
+  unit?: Unit; via?: PlacedNote['via']; /** 同一处的别的几个图钉。 */ more?: string[]; secret?: boolean; bad?: boolean
+  kids: NoteNode[]; count: number; depth: number; path: string; up?: NoteNode
 }
 export interface NoteTreeRow {
   key: string; kind: NoteRowKind; depth: number; name: string; icon?: string; hint?: string; count?: number; countTip?: string; open?: boolean; current?: boolean; dim?: boolean; path: string
@@ -45,12 +45,13 @@ export function noteModel(i: NoteModelInput): NoteModel {
     const n = notes.get(u.note), at = u.page === null ? 0 : n?.pages.findIndex((p) => p.id === u.page) ?? -1, p = n?.pages[at]
     if (!n || (u.page !== null && !p)) return null
     const secret = n.secret || !!p?.secret
-    return node('note', `n:${unitKey(u)}@${under}`, (u.page === null ? n.name : p!.name) || (u.page === null ? '没有名字的笔记' : `第 ${at + 1} 页`), { icon: secret ? 'lock' : 'file-text', unit: u, secret, bad: u.page === null ? n.pages.some((x) => !x.readable) : !p!.readable, ...(via ? { via } : {}) })
+    return node('note', `n:${unitKey(u)}@${under}`, (u.page === null ? n.name : p!.name) || (u.page === null ? '没有名字的笔记' : `第 ${at + 1} 页`), { icon: secret ? 'lock' : 'file-text', unit: { note: u.note, page: u.page }, secret, bad: u.page === null ? n.pages.some((x) => !x.readable) : !p!.readable, ...(via ? { via } : {}) })
   }
   // ───── 自动的几组 ─────
   const place = (x: PlaceNode, group: string): NoteNode => {
     const me = node(x.kind, `p:${x.key}`, x.name, { at: x.key, ...(x.hint ? { hint: x.hint } : {}), ...(x.pending ? { pending: true } : {}) })
-    for (const r of x.notes) { const l = leaf(r, me.key, r.via); if (!l) continue; me.kids.push(l); const k = unitKey(r), a = where.get(k); if (a) a.push({ node: me, via: r.via }); else where.set(k, [{ node: me, via: r.via }]) }
+    for (const r of x.notes) { const l = leaf(r, me.key, r.via); if (!l) continue; if (r.more) l.more = r.more; me.kids.push(l); const k = unitKey(r), a = where.get(k); if (a) a.push({ node: me, via: r.via }); else where.set(k, [{ node: me, via: r.via }]) }
+    if (i.order === 'name') me.kids.sort(byName)
     me.kids.push(...x.kids.map((k) => place(k, group)))
     return me
   }
@@ -69,10 +70,11 @@ export function noteModel(i: NoteModelInput): NoteModel {
   }
   roots.push(node('group', MINE, '我的文件夹', { kids: inside(null) }))
   // ───── 数、深浅、路径、灰字 ─────
-  const finish = (x: NoteNode, depth: number, path: string): Set<string> => {
+  const finish = (x: NoteNode, depth: number, path: string, up?: NoteNode): Set<string> => {
+    if (up) x.up = up
     x.depth = depth; x.path = path ? `${path} › ${x.name}` : x.name
     const all = new Set<string>(x.unit ? [unitKey(x.unit)] : [])
-    x.kids = x.kids.filter((k) => { const s = finish(k, depth + 1, x.path); if (i.limited && !s.size && (k.kind === 'folder' || k.kind === 'book')) return false; for (const u of s) all.add(u); return true })
+    x.kids = x.kids.filter((k) => { const s = finish(k, depth + 1, x.path, x); if (i.limited && !s.size && (k.kind === 'folder' || k.kind === 'book')) return false; for (const u of s) all.add(u); return true })
     x.count = all.size
     if (x.unit) { const hint = hintOf(x, where.get(unitKey(x.unit)) ?? []); if (hint) x.hint = hint }
     return all

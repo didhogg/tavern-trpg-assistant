@@ -15,7 +15,7 @@ import { hitName } from '../../libview/search-data'
 import { useCategoryNames } from '../../libview/useCategoryNames'
 import type { ScopedSearchHit } from '../../../library/scoped-search'
 import { linkTag } from '../../../core/map/note-tags'
-import { noteRows } from '../../../core/map/note-tree'
+import { flatRows, noteModel } from '../../../core/map/note-rows'
 import { actorItems } from '../../../core/map/targets'
 import type { HolderRef, TargetRef } from '../../../core/map/refs'
 
@@ -88,11 +88,15 @@ watch([term, () => allowed.value.includes('entry')], () => {
 const hit = (s: string): boolean => !term.value || s.toLowerCase().includes(term.value.toLowerCase())
 const held = computed(() => new Map((props.holder ? map.heldOf(props.holder) : []).map((h) => [h.note, h.scope])))
 const noteSection = computed<Row[]>(() => {
-  const open = new Set(map.visibleNotes.filter((n) => n.pages.length > 1).map((n) => n.id))
-  const rows = noteRows(map.visibleNotes, map.noteFolders, { query: term.value, unattachedOnly: false, attached: new Map(), closedFolders: new Set(), openNotes: open })
-  return rows.map((r): Row => r.kind === 'folder' ? { key: `f:${r.id}`, kind: 'note', label: r.name, hint: '', indent: r.depth, header: true }
-    : r.kind === 'note' ? { key: `n:${r.id}`, kind: 'note', label: r.name, hint: r.pages > 1 ? `${r.pages} 页` : '', indent: r.depth, note: r.id, raw: linkTag(r.name, { kind: 'note', note: r.id }) }
-    : { key: `p:${r.note}/${r.id}`, kind: 'note', label: r.name, hint: '这一页', indent: r.depth, note: r.note, page: r.id, raw: linkTag(r.name, { kind: 'note', note: r.note, page: r.id }) })
+  const books = new Set(map.visibleNotes.filter((n) => n.pages.length > 1).map((n) => n.id)), none = { maps: [], people: [], items: [], entries: [] }
+  const mine = noteModel({ groups: none, notes: map.visibleNotes, folders: map.noteFolders, books, placed: new Set(), order: 'manual', limited: map.local?.sight === 'limited' }).roots.at(-1)!
+  return flatRows([mine], { open: () => true, query: term.value, notes: map.visibleById }).flatMap((r): Row[] => {
+    const at = { label: r.name, indent: r.depth - 1, kind: 'note' as const }, u = r.node.unit
+    if (r.kind === 'group') return []
+    if (r.kind === 'folder') return [{ ...at, key: `f:${r.node.at}`, hint: '', header: true }]
+    if (!u) return [{ ...at, key: `n:${r.node.at}`, hint: `${r.node.count} 篇`, note: r.node.at!, raw: linkTag(r.name, { kind: 'note', note: r.node.at! }) }]
+    return [{ ...at, key: u.page ? `p:${u.note}/${u.page}` : `n:${u.note}`, hint: '', note: u.note, ...(u.page ? { page: u.page } : {}), raw: linkTag(r.name, { kind: 'note', note: u.note, ...(u.page ? { page: u.page } : {}) }) }]
+  })
 })
 const actorSection = computed<Row[]>(() => roster.rows.filter((r) => hit(r.name)).map((r) => ({ key: `a:${r.id}`, kind: 'actor', label: r.name, hint: '本战役人物', indent: 0, raw: linkTag(r.name, { kind: 'person', person: r.id }), target: { kind: 'actor', actor: r.id } })))
 const itemSection = computed<Row[]>(() => actorItems(campaign.workspace?.data?.kernel).filter((i) => hit(i.name) || hit(i.actorName)).map((i) => ({ key: `i:${i.actor}/${i.item}`, kind: 'item', label: `${i.name} · ${i.actorName}`, hint: '物品', indent: 0, raw: linkTag(i.name, { kind: 'item', actor: i.actor, item: i.item }), target: { kind: 'item', actor: i.actor, item: i.item } })))

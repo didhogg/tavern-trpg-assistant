@@ -14,6 +14,8 @@ import { areaKey, parseTarget } from '../../../core/map/note-tags'
 import PersonSummaryPage from './PersonSummaryPage.vue'
 import PlaceSummaryPage from './PlaceSummaryPage.vue'
 import { openNote } from './open'
+import type { Place } from './places-of'
+import { lightPins } from '../lit-pins'
 
 export interface From { note: string; page?: string; name: string }
 
@@ -65,6 +67,14 @@ export function openTarget(info: KeyInfo, from?: From, entryName = ''): boolean 
     }
     case 'ext': toast.push('info', '这个对象来自另一个包，还没导入到这个战役', { ms: 3500 }); return false
   }
+}
+/** 去看「出现在」里的一处（笔记窗口顶上、左栏的菜单同一个）。一张图上有好几个图钉的：打开那张图，这几个一起亮着、画面放得下。 */
+export function goPlace(p: Place, from?: From): void {
+  if (!p.pins) { if (p.info) openTarget(p.info, from, p.name); return }
+  const map = useMapStore(), { scene, ids } = p.pins
+  useModalStore().close(true)
+  if (map.current?._id !== scene) map.open(scene)
+  if (ids.length === 1) map.select('pin', ids[0]!); else { map.clearSelection(); lightPins(scene, ids) }
 }
 /** 正文里的药丸原文 → 目标（{@link 字|trpg:…}、{@area 字|键}）。认不出 = null。 */
 export function targetOfPill(raw: string, parse: (raw: string) => { tag: string; content: string } | null): KeyInfo | null {

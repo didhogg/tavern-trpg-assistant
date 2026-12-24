@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 画布宿主（规划 §4.9）：把 canvas/ 里的各层装到一起，管镜头（适应窗口、恢复上次、居中）和对外接口。画什么、怎么画都在 canvas/ 各文件里。
 //   入参 scene、level；事件 zoom、phase；暴露 zoomIn、zoomOut、fit。
+import { dimPins, litPins } from './lit-pins'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { baseOf } from '../../core/map/base'
 import type { LevelData, SceneData } from '../../core/map/data'
@@ -70,7 +71,7 @@ function setHome(box: Extent, margin: number, keep: boolean, range?: (fit: numbe
     if (touched) stage.moveTo({ center: cam!, zoom: cam!.zoom }, false); else fit(false)
     viewSet = true
   }
-  report(); takeFocus()
+  report(); takeFocus(); takeLit()
 }
 /** 版面还在变（侧栏刚收放、弹窗刚关）时适应窗口会偏：没动过镜头的话，等一下再适应一次。 */
 const refitSoon = (): void => { refits.push(...[120, 600].map((ms) => setTimeout(() => { if (!touched) fit(false) }, ms))) }
@@ -104,7 +105,16 @@ function syncTiles(): void {
   mine.select(map.selected?.kind === 'tile' ? map.selected.id : null)
   missTimer = setTimeout(() => { const m = mine.missing(); if (tiles !== mine || !m.tiles) return; map.sceneMissing = m; notice.value = `这个场景有 ${m.tiles} 个图块的贴图读不到（${m.srcs.length} 种），画成虚线框，其余照常显示。` }, 1500)
 }
-function syncPins(): void { pins?.update(map.pinsOf(sceneId.value).map((p) => ({ id: p.id, x: p.x, y: p.y, name: p.name, gone: p.gone })), map.selected?.kind === 'pin' ? map.selected.id : null, !map.readOnly) }
+function syncPins(): void { pins?.update(map.pinsOf(sceneId.value).map((p) => ({ id: p.id, x: p.x, y: p.y, name: p.name, gone: p.gone })), map.selected?.kind === 'pin' ? map.selected.id : null, !map.readOnly, litPins.value?.scene === sceneId.value ? litPins.value.ids : undefined) }
+/** 从笔记来看它的几个图钉：画面挪到把它们都放得下，只挪一次。 */
+function takeLit(): void {
+  const l = litPins.value
+  if (!stage || !viewSet || !l || l.seen || l.scene !== sceneId.value) return
+  const at = map.pinsOf(l.scene).filter((p) => l.ids.has(p.id))
+  if (!at.length) return
+  l.seen = true; touched = true
+  tools.bridge?.reveal({ x0: Math.min(...at.map((p) => p.x)), y0: Math.min(...at.map((p) => p.y)), x1: Math.max(...at.map((p) => p.x)), y1: Math.max(...at.map((p) => p.y)) }, { top: 70, left: 60, bottom: 60, right: 60 })
+}
 /** 拖完松手：写新位置，提示条 [撤销] 搬回原位；写不成说明原因，图钉弹回。 */
 async function movePin(id: string, at: { x: number; y: number }): Promise<boolean> {
   const scene = sceneId.value, was = map.pinsOf(scene).find((p) => p.id === id), said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -171,6 +181,8 @@ watch(() => nav.cameraRequest?.n, () => { const r = nav.cameraRequest; if (stage
 watch(() => nav.retryN, () => { if (phase.value === 'net-failed') void load() })
 function takeFocus(): void { const f = nav.pendingFocus; if (!stage || !viewSet || !f || f.scene !== sceneId.value) return; nav.pendingFocus = null; touched = true; stage.moveTo({ center: f }) }
 watch(() => nav.pendingFocus, takeFocus)
+watch(litPins, () => { syncPins(); takeLit() })
+watch(() => [map.selected, sceneId.value], ([sel]) => { if (sel || (litPins.value && litPins.value.scene !== sceneId.value)) dimPins() }) // 选了别的、换了图：灭
 watch(() => map.focus?.n, () => { const f = map.focus; if (stage && f) { touched = true; stage.moveTo({ center: f }) } })
 onMounted(() => { nav.cameraGetter = camera })
 onBeforeUnmount(() => {

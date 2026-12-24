@@ -178,8 +178,6 @@ export const withTop = (j: Row): Row => (str(j.folder) ? (flagsOf(j).top === und
 const edited = (j: Row): Row => withFlags(j, { edited: true })
 
 export const renameNote = (journal: unknown, id: string, name: string): unknown[] => patchNote(journal, id, (j) => edited({ ...j, name }))
-/** folder = null：用户自己放在最外层，记一个记号，以后放到地点上也还在「我的文件夹」里；放进文件夹时去掉。 */
-export const moveNote = (journal: unknown, id: string, folder: string | null): unknown[] => patchNote(journal, id, (j) => withTop({ ...j, folder }))
 export const setNoteFlags = (journal: unknown, id: string, patch: { tags?: string[]; pinned?: boolean; group?: string | null; images?: RefImage[] }): unknown[] =>
   patchNote(journal, id, (j) => withFlags(j, {
     ...(patch.images !== undefined ? { images: patch.images.length ? patch.images : undefined } : {}),
@@ -273,17 +271,6 @@ export function deleteNoteIn(raw: Row, id: string): Row {
   if (Array.isArray(raw.noteLinks)) out.noteLinks = raw.noteLinks.filter((l) => !(object(l) && l.note === id))
   return out
 }
-/** 删一页：页从笔记里拿掉，指向这一页的指定页挂接、主笔记槽、笔记标记都摘掉（不跳到第一页，不自动扩大成整篇）；整篇挂接不受影响。最后一页不能删（交给「删笔记」）。 */
-export function deletePageIn(raw: Row, id: string, pageId: string): Row {
-  const note = list(raw.journal).find((j) => object(j) && j._id === id)
-  if (!object(note)) throw new Error('笔记不存在')
-  const pages = list(note.pages)
-  if (!pages.some((p) => object(p) && p._id === pageId)) throw new Error('这一页不存在')
-  if (pages.length <= 1) throw new Error('这是最后一页，要删就删整篇笔记')
-  const out: Row = { ...raw, journal: list(raw.journal).map((j) => (j === note ? { ...j, pages: pages.filter((p) => !(object(p) && p._id === pageId)) } : j)), scenes: dropFromScenes(raw.scenes, id, pageId) }
-  if (Array.isArray(raw.noteLinks)) out.noteLinks = raw.noteLinks.filter((l) => !(object(l) && l.note === id && l.page === pageId))
-  return out
-}
 
 /** 删文件夹：里面的笔记和子文件夹移到它的上一级（官方删文件夹不删内容的做法），挂接不断。 */
 /** 一个文件夹和它下面全部的文件夹（笔记文件夹）。 */
@@ -351,24 +338,6 @@ export function pageHit(n: Pick<Note, 'name' | 'tags'>, page: Pick<NotePage, 'na
   return text ? { by: 'text', text } : null
 }
 
-/** 搜笔记（标题 + 正文，不分大小写；空 = 全部）。 */
-export function matchNote(n: Note, query: string): boolean {
-  const q = query.trim().toLowerCase()
-  return !q || n.text.toLowerCase().includes(q)
-}
-/** 所有用过的标签（带次数，多的在前）。 */
-export function noteTags(notes: readonly Note[]): { tag: string; n: number }[] {
-  const c = new Map<string, number>()
-  for (const n of notes) for (const t of n.tags) c.set(t, (c.get(t) ?? 0) + 1)
-  return [...c].map(([tag, n]) => ({ tag, n })).sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag, 'zh'))
-}
-/** 实体详情里的排法：置顶在前，再按小分组（没分组的在最前），组内按名字。 */
-export function arrangeHeld(notes: readonly Note[]): { group: string | null; notes: Note[] }[] {
-  const sorted = [...notes].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.name.localeCompare(b.name, 'zh'))
-  const groups = new Map<string | null, Note[]>()
-  for (const n of sorted) { const g = groups.get(n.group); if (g) g.push(n); else groups.set(n.group, [n]) }
-  return [...groups].sort(([a], [b]) => (a === null ? -1 : b === null ? 1 : a.localeCompare(b, 'zh'))).map(([group, notes]) => ({ group, notes }))
-}
 
 // ───── 来源文件夹（驾驶员 12-13：地图包导入的来源笔记收进真文件夹，FVTT 官方 Folder；怎么分由登记的规则定，5etools 冒险由 5e 体系登记） ─────
 /** 一条来源笔记的出处（规则拿它算文件夹路径）。 */
@@ -453,14 +422,6 @@ export function stabilizePages(journal: unknown, noteId: string, expect: readonl
 }
 
 // ───── 页的增、改名（P8-5E E3 笔记弹窗用） ─────
-/** 加一页（空白可写页）：放在最后，真页编号。重名不拦（页编号才是身份）。 */
-export function addPageIn(journal: unknown, id: string, pageId: string, name: string, entries: unknown[] = ['']): unknown[] {
-  return patchNote(journal, id, (j) => {
-    const pages = list(j.pages)
-    const sort = Math.max(0, ...pages.map((p) => (object(p) ? Number(p.sort) || 0 : 0))) + 100
-    return edited({ ...j, pages: [...pages, { _id: pageId, name: name.trim() || '新页', type: 'text', sort, flags: { [MAP_FLAG]: { entries } } }] })
-  })
-}
 /** 页改名（按页编号；用到临时 #序号的页要先补号）。 */
 export const renamePageIn = (journal: unknown, id: string, pageId: string, name: string): unknown[] => patchPage(journal, id, pageId, (p) => ({ ...p, name }))
 

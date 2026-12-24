@@ -16,6 +16,8 @@ export interface DragCfg {
   /** 停在收着的行中间 0.6 秒。 */
   expand: (row: TreeRow) => void
   failed: (e: unknown) => void
+  /** 真拖起来了、放下或取消了。 */
+  live?: (on: boolean) => void
 }
 const MOVED = 4, HOLD = 600, EDGE = 24
 
@@ -29,7 +31,7 @@ export function useDrag(cfg: DragCfg) {
     const f = add ? 'addEventListener' : 'removeEventListener', w = (k: string, h: (e: never) => unknown): void => window[f](k, h as unknown as EventListener, true)
     w('pointermove', onMove); w('pointerup', onUp); w('pointercancel', reset); w('blur', reset); w('keydown', onKey); w('mousedown', onRight); w('contextmenu', onRight); document[f]('visibilitychange', reset)
   }
-  function reset(): void { clearTimeout(timer); held = ''; cancelAnimationFrame(raf); raf = 0; start = null; drag.value = null; on(false) }
+  function reset(): void { if (drag.value?.live) cfg.live?.(false); clearTimeout(timer); held = ''; cancelAnimationFrame(raf); raf = 0; start = null; drag.value = null; on(false) }
   const swallow = (e: Event): void => { e.preventDefault(); e.stopPropagation() }
   function onKey(e: KeyboardEvent): void { if (e.key === 'Escape' && drag.value?.live) { swallow(e); e.stopImmediatePropagation(); reset() } }
   /** 拖着的时候按右键 = 不拖了；那一下不再弹菜单。 */
@@ -51,7 +53,7 @@ export function useDrag(cfg: DragCfg) {
     if (!d || !start || e.pointerId !== start.id) return
     if (!(e.buttons & 1)) { reset(); return } // 在窗口外面松的手
     if (!d.live && Math.hypot(e.clientX - start.x, e.clientY - start.y) < MOVED) return
-    if (!d.live) { d.live = true; dragged = true; getSelection()?.removeAllRanges() }
+    if (!d.live) { d.live = true; dragged = true; cfg.live?.(true); getSelection()?.removeAllRanges() }
     d.x = e.clientX; d.y = e.clientY
     aim(e); triggerRef(drag)
     if (!raf) raf = requestAnimationFrame(roll)
@@ -85,6 +87,6 @@ export function useDrag(cfg: DragCfg) {
     drag, begin, reset,
     /** 刚才那一下是拖，不是点：松手后跟着来的 click 不算。 */
     wasDrag: (): boolean => { const d = dragged; dragged = false; return d },
-    zoneOn: (key: string): Zone | null => { const d = drag.value; return d?.live && d.over?.key === key && d.plan?.ok ? d.over.zone : null },
+    zoneOn: (key: string): Zone | null => { const d = drag.value; return d?.live && d.over?.key === key && d.plan?.ok ? (d.plan.into ? 'into' : d.over.zone) : null },
   }
 }

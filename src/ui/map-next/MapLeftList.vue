@@ -15,7 +15,7 @@ import MissingMapRows from './MissingMapRows.vue'
 import { openAddMap } from './add-map'
 import { NO_MAPS, READ_ONLY_TIP } from './texts'
 
-const emit = defineEmits<{ picked: [] }>()
+const emit = defineEmits<{ picked: []; away: [on: boolean] }>()
 const map = useMapStore()
 const query = ref(''), notes = ref<InstanceType<typeof NotesTree> | null>(null)
 /** 左栏两个标签：地图（树）/ 要素（勾选列表）；记在本机界面态里。 */
@@ -45,7 +45,7 @@ function toggleAll(): void {
       <button v-else class="mn-iconbtn" type="button" aria-label="添加地图" :title="map.readOnly ? READ_ONLY_TIP : '添加地图'" :disabled="map.readOnly" data-testid="map-left-new" @click="openAddMap({ atlas: map.atlasId })"><Icon name="plus" :size="16" /></button>
     </div>
     <MapFeatureList v-if="tab === 'features'" />
-    <NotesTree v-else-if="tab === 'notes'" ref="notes" @picked="emit('picked')" />
+    <NotesTree v-else-if="tab === 'notes'" ref="notes" @picked="emit('picked')" @away="emit('away', $event)" />
     <template v-else>
     <div v-if="hasAnything" class="mn-left__find">
       <label class="mn-search mn-search--tree"><Icon name="magnifying-glass" :size="14" /><input v-model="query" type="text" placeholder="搜地图名…" aria-label="搜地图名" data-testid="map-tree-search" autocomplete="off" /><button v-if="query" class="mn-iconbtn" type="button" aria-label="清除搜索" data-testid="map-tree-search-x" @click="query = ''"><Icon name="x" :size="12" /></button></label>

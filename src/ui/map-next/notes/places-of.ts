@@ -1,9 +1,7 @@
 // 一篇笔记出现在哪几处（笔记窗口顶上、左栏的菜单、删之前的提醒都从这里取）；同一张图上的许多图钉合成一处。
 import { noteKey } from '../../../core/map/note-index'
 import type { HolderRef, KeyInfo } from '../../../core/map/refs'
-import { askConfirm } from '../../kit/confirm'
-import { useToastStore } from '../../../stores/toast'
-import { useNotesUi } from './use-notes'
+import type { useNotesUi } from './use-notes'
 
 export interface Place { key: string; name: string; info: KeyInfo | null; holder: HolderRef | null; pins?: { scene: string; ids: string[] } }
 type Ui = ReturnType<typeof useNotesUi>
@@ -23,17 +21,4 @@ export function placesOf(ui: Ui, note: string, page?: string): Place[] {
     if (ids.length) out.push({ key: `pins:${s._id}`, name: ids.length > 1 ? `${s.name} · ${ids.length} 个图钉` : `${s.name} · 图钉`, info: { kind: 'scene', scene: s._id }, holder: null, pins: { scene: s._id, ids } })
   }
   return out
-}
-
-/** 删一篇：没放在别处、也没别的笔记提到它，直接删；不然先问一次，列出在哪几处。删完 6 秒内能撤销。交回删没删。 */
-export async function deleteNoteAsk(ui: Ui, id: string, before?: () => void): Promise<boolean> {
-  const map = ui.map, toast = useToastStore(), name = map.noteById.get(id)?.name || '没有名字的笔记', at = placesOf(ui, id), links = map.noteDeleteImpact(id).links
-  if (at.length || links) {
-    const message = [at.length ? `它还出现在下面 ${at.length} 处${links ? `，另有 ${links} 篇笔记提到它` : ''}。` : `有 ${links} 篇笔记提到它，删了以后那里写着"找不到了"。`].join('')
-    if (!(await askConfirm({ title: `删除《${name}》？`, message, ...(at.length ? { details: at.map((p) => p.name) } : {}), confirmLabel: '删除笔记', danger: true }))) return false
-  }
-  const undo = map.deleteNoteUndoable(id)
-  before?.()
-  toast.push('undo', `已删除「${name}」`, { undo: () => { try { undo() } catch (e) { toast.push('error', `没能放回来：${e instanceof Error ? e.message : String(e)}`) } } })
-  return true
 }

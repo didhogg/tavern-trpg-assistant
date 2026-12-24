@@ -1,6 +1,6 @@
-// P8-5E R2：笔记树整理——位置、页排序、拆成独立笔记、并入、复制；访问限制和挂接一路保留。
+// 左栏【笔记】的先后、页排序、复制；访问限制和挂接一路保留。文件夹那半在 map-note-moves。
 import { describe, expect, it } from 'vitest'
-import { duplicateNoteIn, duplicatePageIn, folderOrderIn, mergeImpact, mergeNotesIn, noteOrderIn, pageOrderIn, placeFolder, placeNote, placePage, splitPageIn } from '../../src/core/map/note-order'
+import { duplicateNoteIn, noteOrderIn, pageOrderIn, placeNote, placePage } from '../../src/core/map/note-order'
 import { readNotes } from '../../src/core/map/journal'
 import { linkTag } from '../../src/core/map/note-tags'
 
@@ -27,54 +27,11 @@ describe('位置调整（同一个动作：调序 / 换文件夹）', () => {
     expect(() => placeNote(raw(), 'A', { folder: 'F1', before: 'GONE' })).toThrow(/已经变了/)
     expect(() => placeNote(raw(), 'A', { folder: 'NOPE', before: null })).toThrow(/文件夹不存在/)
   })
-  it('文件夹：调序、挪到别的文件夹下；不能挪到自己或自己的下级里', () => {
-    expect(folderOrderIn(placeFolder(raw(), 'F2', { parent: null, before: 'F1' }), null)).toEqual(['F2', 'F1'])
-    expect(folderOrderIn(placeFolder(raw(), 'F2', { parent: 'F1', before: null }), 'F1')).toEqual(['F3', 'F2'])
-    expect(() => placeFolder(raw(), 'F1', { parent: 'F3', before: null })).toThrow(/自己/)
-  })
   it('页排序：页编号不变，只改 sort', () => {
     const r: Row = { journal: [note('A', [page('p1', '', {}, 100), page('p2', '', {}, 200), page('p3', '', {}, 300)])] }
     const got = placePage(r, 'A', 'p3', 'p1')
     expect(pageOrderIn((got.journal as Row[])[0]!)).toEqual(['p3', 'p1', 'p2'])
     expect(() => placePage(r, 'A', 'nope', null)).toThrow(/不存在/)
-  })
-})
-
-describe('拆成独立笔记', () => {
-  const raw = (): Row => ({
-    scenes: [{ _id: 'S', journal: 'A', journalEntryPage: 'p2' }], journal: [note('A', [page('p1', `见 ${linkTag('第二页', { kind: 'note', note: 'A', page: 'p2' })}`), page('p2', '第二页正文')], { folder: 'F1' })],
-    noteLinks: [{ holder: { kind: 'actor', actor: 'x' }, note: 'A', page: 'p2' }], folders: [folder('F1')],
-  })
-  it('页变成新笔记（同文件夹、用页名）；指向这一页的挂接 / 主槽 / 正文链接改指新笔记；原篇留着其余页', () => {
-    const r = splitPageIn(raw(), { note: 'A', page: 'p2', newNote: 'NEWN', newId })
-    const j = r.raw.journal as Row[]
-    expect(j.find((x) => x._id === 'NEWN')).toMatchObject({ name: 'p2', folder: 'F1' })
-    expect(((j.find((x) => x._id === 'A')!.pages) as Row[]).map((p) => p._id)).toEqual(['p1'])
-    expect((r.raw.scenes as Row[])[0]).toMatchObject({ journal: 'NEWN', journalEntryPage: 'p2' })
-    expect((r.raw.noteLinks as Row[])[0]).toMatchObject({ note: 'NEWN', page: 'p2' })
-    expect(JSON.stringify(j.find((x) => x._id === 'A'))).toContain('trpg:note/NEWN/p2')
-  })
-  it('只有一页的笔记不用拆', () => {
-    expect(() => splitPageIn({ journal: [note('A', [page('p1', '')])] }, { note: 'A', page: 'p1', newNote: 'N', newId })).toThrow(/只有一页/)
-  })
-})
-
-describe('并入其他笔记作为页', () => {
-  const raw = (): Row => ({
-    scenes: [{ _id: 'S', journal: 'A', journalEntryPage: 'a1' }, { _id: 'T', journal: 'B' }], layers: [{ id: 'L', data: { features: [{ id: 'f', properties: { note: ['B'] } }] } }],
-    journal: [note('A', [page('a1', '甲一'), page('a2', '甲二')]), note('B', [page('b1', '乙一')])],
-    noteLinks: [{ holder: { kind: 'actor', actor: 'x' }, note: 'A', page: 'a2' }],
-  })
-  it('影响：目标上有整篇挂接的地方，并入后会多看到这些页——列出来', () => {
-    expect(mergeImpact(raw(), 'A', 'B').expands.map((e) => e.kind).sort()).toEqual(['native', 'scene'])
-    expect(mergeImpact(raw(), 'B', 'A').expands).toEqual([]) // A 上只有指定页挂接，不扩大
-  })
-  it('并入：全部页进目标，指定页挂接 / 主槽跟着改号，来源笔记留一页空白（由调用方删除）', () => {
-    const r = mergeNotesIn(raw(), { from: 'A', to: 'B', newId })
-    expect(r.moved).toEqual(['a1', 'a2'])
-    expect(((r.raw.journal as Row[]).find((x) => x._id === 'B')!.pages as Row[]).map((p) => p._id)).toEqual(['b1', 'a1', 'a2'])
-    expect((r.raw.scenes as Row[])[0]).toMatchObject({ journal: 'B', journalEntryPage: 'a1' })
-    expect((r.raw.noteLinks as Row[])[0]).toMatchObject({ note: 'B', page: 'a2' })
   })
 })
 
@@ -92,13 +49,6 @@ describe('复制', () => {
     expect(lim.text).not.toContain('秘密正文')
     expect(readNotes(r.raw.journal).find((x) => x.id === 'COPY')!.text).toContain('秘密正文') // 全知不丢
   })
-  it('复制一页：放在本篇最后、新页编号、秘密页仍然是秘密页', () => {
-    const r = duplicatePageIn({ journal: [note('A', [page('p1', '正文', { secret: true })])] }, { note: 'A', page: 'p1', newId })
-    const pages = ((r.raw.journal as Row[])[0]!.pages as Row[])
-    expect(pages).toHaveLength(2)
-    expect(pages[1]!._id).toBe(r.page)
-    expect(readNotes(r.raw.journal, { sight: 'limited' })[0]!.pages).toHaveLength(0)
-  })
 })
 
 // ───── 店面：撤销、并入的挂接改挂、复制只改发起的那一处 ─────
@@ -113,22 +63,6 @@ describe('店面：整理动作的撤销和挂接', () => {
     return { api: useMapNotes(deps as never), b }
   }
   const base = (): Row => ({ scenes: [], layers: [], journal: [note('A', [page('a1', '甲一'), page('a2', '甲二')]), note('B', [page('b1', '乙一')])], noteLinks: [{ holder: actor, note: 'A' }] })
-  it('并入：整篇挂在被并入那篇上的持有者改挂目标的这几页，原笔记删掉；撤销全部回来', () => {
-    const { api, b } = mk(base())
-    const r = api.mergeInto('A', 'B')
-    expect((b.value.journal as Row[]).map((n) => n._id)).toEqual(['B'])
-    expect(api.heldOf(actor)).toEqual([{ note: 'B', scope: ['a1', 'a2'] }])
-    r.undo()
-    expect((b.value.journal as Row[]).map((n) => n._id).sort()).toEqual(['A', 'B'])
-    expect(api.heldOf(actor)).toEqual([{ note: 'A', scope: 'whole' }])
-  })
-  it('并入会让目标上整篇挂接多看到页：拒绝并说明，什么都不写', () => {
-    const start = base(); start.noteLinks = [{ holder: other, note: 'B' }]
-    const { api, b } = mk(start)
-    const before = b.value
-    expect(() => api.mergeInto('A', 'B')).toThrow(/整篇挂接/)
-    expect(b.value).toBe(before)
-  })
   it('撤销：之后又有别的改动就不整体撤销（不覆盖）', () => {
     const { api } = mk(base())
     const undo = api.placeNoteAt('A', { folder: null, before: null })

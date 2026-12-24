@@ -11,11 +11,13 @@ import { colorMap } from './vector'
 
 const props = defineProps<{ featureKey: string; layerId?: string }>()
 const map = useMapStore()
-const hit = computed(() => map.featureAt(props.featureKey))
+// 左栏【笔记】里会有别的地图上的地点：当前图上没有就到全部图层里找，颜色按它自己那张图配
+const hit = computed(() => map.featureAt(props.featureKey) ?? map.featureAnywhere(props.featureKey))
+const layers = computed(() => { const l = hit.value?.layer; return !l || map.sceneLayers.some((x) => x.id === l.id) ? map.sceneLayers : map.allLayers.filter((x) => x.scene === l.scene) })
 const icon = computed(() => (hit.value ? effectiveIcon(hit.value.layer, hit.value.feature)?.icon ?? null : null))
 const color = computed(() => {
   const own = hit.value ? readFeatureStyle(hit.value.feature.properties[FEATURE_STYLE_KEY])?.color : undefined
-  return own ?? (hit.value ? folderOf(hit.value.layer, hit.value.feature)?.color : undefined) ?? colorMap(map.sceneLayers).get(props.layerId ?? hit.value?.layer.id ?? '') ?? ''
+  return own ?? (hit.value ? folderOf(hit.value.layer, hit.value.feature)?.color : undefined) ?? colorMap(layers.value).get(props.layerId ?? hit.value?.layer.id ?? '') ?? ''
 })
 </script>
 

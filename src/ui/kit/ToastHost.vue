@@ -77,8 +77,9 @@ onBeforeUnmount(() => { window.removeEventListener('resize', measure); sizes.dis
       <Icon v-if="t.kind === 'error'" name="warning" :size="16" />
       <Icon v-else-if="t.kind === 'success'" name="check-circle" :size="16" />
       <span class="trpg-toast__text">{{ t.message }}</span>
-      <button v-if="t.undo" class="trpg-toast__btn" type="button" @click.stop="store.runUndo(t.id)">撤销</button>
-      <button v-for="(a, i) in t.actions ?? []" :key="i" class="trpg-toast__btn" type="button" @click.stop="store.runAction(t.id, a)">{{ a.label }}</button>
+      <!-- 鼠标点提示条不抢焦点：点完撤销，原来的窗口、树照样接着用键盘 -->
+      <button v-if="t.undo" class="trpg-toast__btn" type="button" @mousedown.prevent @click.stop="store.runUndo(t.id)">撤销</button>
+      <button v-for="(a, i) in t.actions ?? []" :key="i" class="trpg-toast__btn" type="button" @mousedown.prevent @click.stop="store.runAction(t.id, a)">{{ a.label }}</button>
       <small v-if="!t.undo && !t.actions?.length">点击关闭</small>
     </div>
   </TransitionGroup>

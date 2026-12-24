@@ -3,7 +3,6 @@ import { markRaw, ref } from 'vue'
 import type { HolderRef } from '../../../core/map/refs'
 import { useModalStore, type ModalPage } from '../../../stores/modal'
 import NoteWindow from './NoteWindow.vue'
-import AskNotePage from './AskNotePage.vue'
 import PickLinkPage from './PickLinkPage.vue'
 import AssetViewPage from '../../assets/AssetViewPage.vue'
 import { askChoice } from '../../kit/choice'
@@ -11,27 +10,16 @@ import { askChoice } from '../../kit/choice'
 export interface OpenNote { note: string; /** 停在哪一页（页编号）；不给 = 第一页。 */ page?: string; /** 直接进编辑态。 */ edit?: boolean; /** 打开后滚到这一段药丸（目标在原文里的写法）。 */ focus?: string; /** 打开后停在写着这几个字的第一处。 */ find?: string; /** 从哪个东西上打开的：编辑时能「只改这一处」。 */ holder?: HolderRef }
 /** 正打开的是哪一篇（unitKey）；没有 = null。 */
 export const opened = ref<string | null>(null)
+/** 刚在窗口里新写出来的那一篇（笔记编号）：窗口关掉以后左栏把它露出来，用完清掉。 */
+export const born = ref<string | null>(null)
 /** 笔记弹窗要不要拦着不让走（这页还有没保存上的修改）：每个弹窗页按自己的 key 挂上去，卸载时摘掉；返回 false = 还有没处理完的。 */
 export const noteLeave = new Map<string, () => boolean>()
 export const noteKeyOf = (o: { note: string; page?: string }): string => `note:${o.note}:${o.page ?? ''}`
-/** 最近打开的笔记（本机记忆，不进存档；笔记树的「最近打开」筛选读它）。 */
-export const RECENT_KEY = 'trpg:nt-recent'
-export function readRecent(): string[] { try { const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [] } catch { return [] } }
-function rememberRecent(id: string): void { try { localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...readRecent().filter((x) => x !== id)].slice(0, 20))) } catch { /* 记不住只影响「最近打开」 */ } }
 /** 窗口多大（稿 §5.4.1）：718 × 550，手机铺满；标题栏是窗口自己画的。 */
 const shape = (key: string): Omit<ModalPage, 'component' | 'props'> => ({ key, title: '笔记', bare: true, variant: 'dialog', width: 718, height: 550, canLeave: () => noteLeave.get(key)?.() ?? true })
 export function openNote(o: OpenNote): void {
-  rememberRecent(o.note)
   const key = noteKeyOf(o)
   useModalStore().open({ ...shape(key), component: markRaw(NoteWindow), props: { winKey: key, openId: o.note, ...(o.page ? { openPage: o.page } : {}), ...(o.edit ? { edit: true } : {}), ...(o.focus ? { focus: o.focus } : {}), ...(o.find ? { find: o.find } : {}), ...(o.holder ? { holder: o.holder } : {}) } })
-}
-
-/** 选一篇笔记（搬页的目标）：在弹窗里前进一页选，选好返回 id；取消 / 返回 = null。 */
-export function askNote(except: string): Promise<string | null> {
-  return askChoice<string | null>(
-    { key: `note-ask:${except}`, title: '搬到哪一篇', component: markRaw(AskNotePage), props: (answer) => ({ except, onAnswer: answer }) },
-    null,
-  )
 }
 
 /** 完整链接选择页：选好交回 {@link …} 原文；取消 = null。kinds / libProp 限定能选的种类（例如只选随机表）。 */

@@ -11,6 +11,7 @@ import { hitFeature, hitMarker, midList, nearestMid, nearestVertex, shifted, ver
 import { useMapTools } from '../tools'
 import type { IconImages } from './icon-images'
 import type { SceneTilesLayer } from './scene-layer'
+import { hitsAt } from './hits'
 import { createSheet } from './sheet'
 import { Z, type Pointer, type Stage } from './stage'
 import { tileHandles } from './tile-handles'
@@ -34,6 +35,12 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     center: stage.center,
     view: () => { const { w, h } = stage.size(), a = stage.fromScreen({ x: 0, y: 0 }), b = stage.fromScreen({ x: w, y: h }); return { x0: a.x, y0: a.y, x1: b.x, y1: b.y } },
     toScreen: stage.toScreen,
+    under(e) {
+      const top = (stage.host.getRootNode() as Document | ShadowRoot).elementFromPoint(e.clientX, e.clientY), b = stage.host.getBoundingClientRect()
+      if (!top || !stage.host.contains(top)) return null
+      const q = stage.fromScreen({ x: e.clientX - b.left, y: e.clientY - b.top }), at = { x: Math.round(q.x), y: Math.round(q.y) }, hit = hitsAt(map, q, scale()).order[0]
+      return { at, hit: hit ?? null }
+    },
     reveal(b, pad) {
       const { w, h } = stage.size(), W = w - pad.left - pad.right, H = h - pad.top - pad.bottom, tl = stage.toScreen({ x: b.x0, y: b.y0 }), br = stage.toScreen({ x: b.x1, y: b.y1 }), c = stage.center()
       if (br.x - tl.x > W || br.y - tl.y > H) { // 放不下：缩小到刚好露出来，不会放大

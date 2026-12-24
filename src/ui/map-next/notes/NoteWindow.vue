@@ -3,7 +3,11 @@
 //   查看和编辑是同一个正文组件，切换时看着的那一行停在原来的高度；停手 2 秒、切换、关窗自动存；没存上才问。
 import { unitKey } from '../../../core/map/note-places'
 import { findKey } from './find'
-import { deleteNoteAsk, placesOf, type Place } from './places-of'
+import { placesOf, type Place } from './places-of'
+import { useNoteOps } from './note-ops'
+import { noteModel } from '../../../core/map/note-rows'
+import { places as movePlaces } from '../../../core/map/note-moves'
+import { askMoveTo } from '../../kit/tree/ask'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
@@ -30,8 +34,8 @@ import FindBar from './FindBar.vue'
 import { insertItems, itemsFor, type InsertHooks } from './insert-items'
 import { closeTop, isMac, keyText } from './layers'
 import { fileOf, pickAsset, saveToMine, srcOf } from './asset-pick'
-import { noteLeave, openNote, viewImage, opened } from './open'
-import { infoOfPill, openTarget } from './open-target'
+import { born as bornNote, noteLeave, openNote, opened, viewImage } from './open'
+import { goPlace, infoOfPill } from './open-target'
 import { putBlock } from './commands'
 import { usePills } from './use-pills'
 import type { PillHit } from './views'
@@ -106,12 +110,14 @@ function onState(s: 'saved' | 'busy' | 'failed', reason: string): void { state.v
 let creating: Promise<void> | null = null, made = false
 /** 编号先定好：页面要关时当场建的，和还在路上的那次是同一篇，不会建出两篇。 */
 const bornId = docId()
-const born = (l: unknown[]): Parameters<typeof map.createNote>[0] => ({ id: bornId, name: typed.value.trim() || autoName(l) || '没有名字的笔记', folder: props.draft?.folder ?? null, ...(props.draft?.top ? { top: true } : {}), entries: l, ...(props.draft?.holder ? { holder: props.draft.holder } : {}) })
-function createNow(l: unknown[]): undefined { noteId.value = map.createNoteNow(born(l)!); made = true; pageId.value = ''; return undefined }
+/** 还没写出来的这一篇要放进哪个文件夹；顶上「文件夹 ▾」能先改。 */
+const putIn = ref({ folder: props.draft?.folder ?? null, top: !!props.draft?.top })
+const born = (l: unknown[]): Parameters<typeof map.createNote>[0] => ({ id: bornId, name: typed.value.trim() || autoName(l) || '没有名字的笔记', folder: putIn.value.folder, ...(putIn.value.top ? { top: true } : {}), entries: l, ...(props.draft?.holder ? { holder: props.draft.holder } : {}) })
+function createNow(l: unknown[]): undefined { noteId.value = map.createNoteNow(born(l)!); made = true; bornNote.value = noteId.value; pageId.value = ''; return undefined }
 /** 第一次真写了才有这一篇（并放到打开它的那个东西上）。 */
 async function create(l: unknown[]): Promise<void> {
   if (creating) { await creating; if (noteId.value && l !== entries.value) map.setNotePage(noteId.value, page.value!.id, l, true); return }
-  creating = (async () => { const id = await map.createNote(born(l)); made = true; noteId.value = id; pageId.value = '' })()
+  creating = (async () => { const id = await map.createNote(born(l)); made = true; noteId.value = id; bornNote.value = id; pageId.value = '' })()
   try { await creating } finally { creating = null }
 }
 /** 写到哪一篇哪一页，在交给正文的那一刻就定死：换了页，旧正文最后那一下也只写回它自己那一页。 */
@@ -203,23 +209,26 @@ onMounted(async () => {
 })
 
 // ───── 出现在、文件夹 ─────
+const ops = useNoteOps(ui)
 const places = computed<Place[]>(() => (note.value ? placesOf(ui, note.value.id, many.value ? page.value?.id : undefined) : props.draft?.holder ? [{ key: refKey(props.draft.holder), name: ui.view(props.draft.holder).name, info: props.draft.holder, holder: null }] : []))
-const folder = computed(() => { const list = map.noteFolders; const names: string[] = []; let id = noteId.value ? note.value?.folder ?? null : props.draft?.folder ?? null; for (let i = 0; id && i < 20; i++) { const f = list.find((x) => x.id === id); if (!f) break; names.unshift(f.name || '没有名字的文件夹'); id = f.parent } return names.join(' › ') })
-async function goPlace(p: Place): Promise<void> {
-  if (!p.info || !(await settle())) return
-  if (p.pins?.ids.length === 1) { modal.close(true); map.open(p.pins.scene); map.select('pin', p.pins.ids[0]!); return }
-  if (p.pins) { modal.close(true); map.open(p.pins.scene); return }
-  openTarget(p.info, note.value ? { note: note.value.id, ...(page.value ? { page: page.value.id } : {}), name: title.value } : undefined, p.name)
-}
-function takeOff(p: Place): void {
-  if (!note.value) return
-  const id = note.value.id
+const folder = computed(() => { const list = map.noteFolders; const names: string[] = []; let id = noteId.value ? note.value?.folder ?? null : putIn.value.folder; for (let i = 0; id && i < 20; i++) { const f = list.find((x) => x.id === id); if (!f) break; names.unshift(f.name || '没有名字的文件夹'); id = f.parent } return names.join(' › ') })
+const outer = computed(() => (noteId.value ? !!note.value && !note.value.folder && (note.value.top || !places.value.length) : putIn.value.top || !props.draft?.holder))
+/** 换文件夹：和左栏「移到…」同一个小窗、同一个动作。还没写出来的先记着放哪。 */
+async function pickFolder(): Promise<void> {
+  if (!(await settle())) return
+  const n = note.value, mine = noteModel({ groups: { maps: [], people: [], items: [], entries: [] }, notes: map.visibleNotes, folders: map.noteFolders, books: new Set(map.visibleNotes.filter((x) => x.pages.length > 1).map((x) => x.id)), placed: new Set(), order: 'manual', limited: !full.value }).roots.at(-1)!
+  const now = many.value ? { kind: 'book' as const, id: n!.id } : (n ? n.folder : putIn.value.folder) ? { kind: 'folder' as const, id: (n ? n.folder : putIn.value.folder)! } : outer.value ? null : undefined, list = movePlaces(mine, now, null)
+  const got = await askMoveTo({ title: '移到…', lead: `把「${title.value || '这一篇'}」移到`, choices: list.map((p) => ({ ...p, ...(p.key ? { icon: 'folder-simple' } : {}) })) })
+  if (!got) return
+  const to = list.find((p) => p.key === got.key)!
+  if (!n) { putIn.value = { folder: to.box?.kind === 'folder' ? to.box.id : null, top: !to.box }; return }
   try {
-    if (p.pins) return
-    const undo = p.holder ? map.detachUndoable(p.holder, id) : null
-    if (undo) toast.push('undo', `已经从「${p.name}」拿掉`, { undo: () => { try { undo() } catch (e) { say('没能放回去', e) } } })
-  } catch (e) { say('没能拿掉', e) }
+    const d = await ops.move({ do: 'file', unit: { note: n.id, page: many.value ? page.value!.id : null }, into: to.box, before: null })
+    ops.undoToast(to.box ? `已放进「${to.label}」` : '已放到最外层', d.undo)
+  } catch (e) { say('没能换文件夹', e) }
 }
+async function see(p: Place): Promise<void> { if (await settle()) goPlace(p, note.value ? { note: note.value.id, ...(page.value ? { page: page.value.id } : {}), name: title.value } : undefined) }
+async function takeOff(p: Place): Promise<void> { if (note.value) try { await ops.takeOff({ note: note.value.id, page: many.value ? page.value!.id : null }, p) } catch (e) { say('没能拿掉', e) } }
 /** 从某个东西打开、这篇又还放在别处：改了都会变，要的话只给这一处单独留一份。 */
 const elsewhere = computed(() => (props.holder && note.value ? places.value.filter((p) => p.key !== refKey(props.holder!)).length : 0))
 const hereName = computed(() => (props.holder ? ui.view(props.holder).name : ''))
@@ -251,7 +260,7 @@ function about(raw: string, text: string | null): { name: string; kind: string; 
   return { name: v.state === 'ok' ? v.name : l.text, kind: v.label, icon: l.icon, ...why }
 }
 const fromWeb = (h: string): unknown[] => htmlToEntries(h, bodyEnvOf({ journal: map.rawJournal, scenes: map.scenes }))
-async function newNote(name: string): Promise<string> { try { return linkTag(name, { kind: 'note', note: await map.createNote({ name, folder: note.value?.folder ?? props.draft?.folder ?? null }) }) } catch (e) { say('没能新建', e); return '' } }
+async function newNote(name: string): Promise<string> { try { return linkTag(name, { kind: 'note', note: await map.createNote({ name, folder: note.value?.folder ?? putIn.value.folder }) }) } catch (e) { say('没能新建', e); return '' } }
 async function onImage(h: { src: string; title: string }): Promise<void> { if (!editing.value && (await settle())) viewImage(h.src, h.title) }
 const inserts: InsertHooks = {
   viewImage, keepImage: (src, name) => { void saveToMine({ src, name, kind: 'image' }).catch((e: unknown) => say('没能存', e)) },
@@ -319,7 +328,7 @@ async function onMenu(k: string): Promise<void> {
     else if (k === 'secret') map.setNoteSecret(n.id, !n.secret)
     else if (k === 'export') downloadBytes(new TextEncoder().encode(map.exportNoteText(n.id)), `${n.name || '笔记'}.json`)
     else if (k === 'delete') {
-      await deleteNoteAsk(ui, n.id, () => { skip = true; modal.pop(); skip = false })
+      await ops.removeNote({ note: n.id, page: many.value ? page.value!.id : null }, () => { skip = true; modal.pop(); skip = false })
     }
   } catch (e) { say('没做成', e) }
 }
@@ -342,9 +351,9 @@ async function onMenu(k: string): Promise<void> {
     <template v-if="!lost">
       <div class="nw-where" data-testid="note-where">
         <span v-if="places.length" class="nw-where__part"><span class="nw-where__k">出现在</span>
-          <span v-for="p in places" :key="p.key" class="nw-where__chip"><button class="nw-name" type="button" @click="goPlace(p)">{{ p.name }}</button><button v-if="editing && p.holder" class="nw-where__x" type="button" :aria-label="`从「${p.name}」拿掉`" :title="`从「${p.name}」拿掉`" @click="takeOff(p)"><Icon name="x" :size="12" /></button></span>
+          <span v-for="p in places" :key="p.key" class="nw-where__chip"><button class="nw-name" type="button" @click="see(p)">{{ p.name }}</button><button v-if="editing && p.holder" class="nw-where__x" type="button" :aria-label="`从「${p.name}」拿掉`" :title="`从「${p.name}」拿掉`" @click="takeOff(p)"><Icon name="x" :size="12" /></button></span>
         </span>
-        <span class="nw-where__part"><span class="nw-where__k">文件夹</span><span>{{ folder || '没放' }}</span></span>
+        <span class="nw-where__part"><span class="nw-where__k">文件夹</span><button class="nw-name nw-where__folder" type="button" :disabled="map.readOnly" :title="map.readOnly ? '这个窗口只能看' : '换一个文件夹'" data-testid="note-folder" @click="pickFolder">{{ many ? note?.name : folder || (outer ? '最外层' : '没放') }} ▾</button></span>
         <button v-if="many && !props.openPage" ref="listBtn" class="nw-name nw-where__book" type="button" data-pop-owner aria-haspopup="menu" :aria-expanded="list" data-testid="note-pages" @click="list = !list">整本 {{ pages.length }} 篇 ›</button>
         <Pop v-if="list" label="这一本里的" :at="() => listBtn?.getBoundingClientRect() ?? null" @close="list = false">
           <div class="nw-menu nw-menu--pages"><button v-for="p in pages" :key="p.id" class="nw-menu__item" type="button" role="menuitemradio" :aria-checked="p.id === page?.id" @click="goPage(p.id)"><span class="nw-menu__tick"><Icon v-if="p.id === page?.id" name="check" :size="14" /></span><span>{{ p.name || '没有名字的一页' }}</span></button></div>

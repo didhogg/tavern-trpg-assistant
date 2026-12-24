@@ -1,6 +1,5 @@
 // 队伍标记和平时的点选（规划 §4.9；设计 M4 第 2、3 条，D26）：队伍图钉（可拖、磁吸）、附近半径参考圈、放置队伍、单击选中、双击进子图、点空白取消。
 //   工具激活时不显示队伍，输入全交给工具层。
-import type { SvgEntity } from '../../../core/map/svg-entities'
 import { effectScope, watch, watchEffect } from 'vue'
 import { gridOf, type Pt } from '../../../core/map/grid'
 import { featureTo, selectKindOf } from '../../../core/map/layers'
@@ -10,9 +9,11 @@ import { useToastStore } from '../../../stores/toast'
 import { ICONS } from '../../kit/icons'
 import { useMapNav } from '../nav'
 import { calibratedGrid, radiusUnit, unitValueText } from '../nearby-view'
+import { dimPins } from '../lit-pins'
 import { hoverRow } from '../party-hover'
 import { snapPlace } from '../party-snap'
-import { hitFeature, hitMarker, hitStack, overlapTier } from '../tool-select'
+import { hitFeature, hitMarker, overlapTier } from '../tool-select'
+import { hitsAt } from './hits'
 import { useMapTools } from '../tools'
 import { createSheet } from './sheet'
 import { draggable, pinned, Z, type Pointer, type Stage } from './stage'
@@ -86,8 +87,6 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
 
   // ───────── 输入 ─────────
   const touch = (e: Pointer): boolean => e.originalEvent.pointerType === 'touch'
-  /** 图里哪些点得到：只有标出的地点，并且在左栏勾着（左栏里没有这一层的老图不管勾）。散字（标题、比例尺、一个个字母）、只分层用的组不算东西，点到等于点空地。 */
-  function svgOk(): (x: SvgEntity) => boolean { const listed = map.sceneLayers.some((l) => l.meta?.paintedByBase); return (x) => !!x.place && (!listed || map.svgObjectOf(x.id) !== null) }
   function onClick(e: Pointer): void {
     if (tools.active || map.guide?.pick) return // 工具和「点图放下」的引导自己接管
     const p = stage.pointOf(e), k = scale()
@@ -97,14 +96,9 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       settle(s.point, s.at, '放置')
       return
     }
-    map.closeOverlap()
-    // 这个位置命中的全部东西，最该选的在前（tool-select.ts hitStack）> SVG 实体 > 图块。叠选卡只在点（或线）这一档有 ≥ 2 个时弹；Alt + 点击 = 选当前选中对象下面的那一个
-    const stack = hitStack(map.featureItems, p, k, touch(e)), svgHit = map.svgIndex?.hit(p.x, p.y, svgOk()), mine = svgHit ? map.svgObjectOf(svgHit.id) : null
-    // 这个图形是左栏里的一个地点（或它的港口、名字标签）：当那个对象选；不是才当普通图形
-    if (mine && !stack.markers.includes(mine) && !stack.lines.includes(mine) && !stack.regions.includes(mine)) { stack.markers.push(mine); stack.order.unshift(mine) }
-    const svg = mine ? null : svgHit
-    const order: Array<{ kind: 'feature' | 'svg' | 'tile'; id: string }> = [
-      ...stack.order.map((id) => ({ kind: 'feature' as const, id })), ...(svg ? [{ kind: 'svg' as const, id: svg.id }] : []), ...map.sceneTilesAtPoint(p).map((id) => ({ kind: 'tile' as const, id }))]
+    map.closeOverlap(); dimPins()
+    // 这个位置命中的全部东西，最该选的在前（hits.ts）。叠选卡只在点（或线）这一档有 ≥ 2 个时弹；Alt + 点击 = 选当前选中对象下面的那一个
+    const { stack, order } = hitsAt(map, p, k, touch(e))
     const tier = e.originalEvent.altKey ? null : overlapTier(stack)
     if (tier) { map.overlapCard = { at: { x: e.pixel[0]!, y: e.pixel[1]! }, keys: tier }; return }
     const cur = e.originalEvent.altKey && map.selected && map.selected.kind !== 'party' ? order.findIndex((o) => o.id === map.selected!.id) : -1

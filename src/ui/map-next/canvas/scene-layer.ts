@@ -59,7 +59,7 @@ export function sceneTilesLayer(stage: Stage, tiles: readonly SceneTile[], o: { 
 /** gone = 指向的笔记已经删了：灰色，只能看和删。 */
 export interface ScenePin { id: string; x: number; y: number; name: string; gone: boolean }
 /** 笔记图钉：点一下选中；选中且可写时能拖着搬位置（松手才写；没写成弹回原位）。 */
-export function scenePins(stage: Stage, o: { onSelect: (id: string) => void; onMove: (id: string, at: Pt) => Promise<boolean> }): { update(pins: readonly ScenePin[], selected: string | null, movable: boolean): void; destroy(): void } {
+export function scenePins(stage: Stage, o: { onSelect: (id: string) => void; onMove: (id: string, at: Pt) => Promise<boolean> }): { update(pins: readonly ScenePin[], selected: string | null, movable: boolean, lit?: ReadonlySet<string>): void; destroy(): void } {
   let rows: Array<{ remove(): void }> = [], sig = '', selected: string | null = null, movable = false, els = new Map<string, HTMLElement>()
   const clear = (): void => { for (const r of rows) r.remove(); rows = []; els = new Map() }
   function build(pins: readonly ScenePin[]): void {
@@ -80,11 +80,11 @@ export function scenePins(stage: Stage, o: { onSelect: (id: string) => void; onM
     }
   }
   return {
-    update(pins, id, canMove) {
+    update(pins, id, canMove, lit) {
       const next = JSON.stringify(pins)
       if (next !== sig) { sig = next; build(pins) }
       selected = id; movable = canMove
-      for (const [k, el] of els) el.classList.toggle('is-selected', k === id)
+      for (const [k, el] of els) el.classList.toggle('is-selected', k === id || !!lit?.has(k))
     },
     destroy: clear,
   }

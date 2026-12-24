@@ -34,12 +34,6 @@ describe('统一挂接入口', () => {
     await expect(useMapNotes(bad.deps as never).createNote({ name: 'x' })).rejects.toThrow(/损坏|写入/)
     expect(bad.get()).toBe('坏了')
   })
-  it('删一页走统一入口；扩展里指向这一页的挂接一起摘掉', () => {
-    const f = fake({ scenes: [], layers: [], journal: [{ _id: 'N', name: 'n', pages: [{ _id: 'a' }, { _id: 'b' }] }], noteLinks: [{ holder: actor, note: 'N', page: 'b' }] })
-    useMapNotes(f.deps as never).deleteNotePage('N', 'b')
-    expect(f.get().noteLinks).toEqual([])
-    expect(((f.get().journal as Row[])[0]!.pages as Row[]).map((p) => p._id)).toEqual(['a'])
-  })
 })
 
 describe('没有原生槽的持有者：手动关联进 map.relLinks', () => {
@@ -101,18 +95,12 @@ describe('FVTT 日志：改一页保留其余页', () => {
       { _id: 'h2', name: '尾声', type: 'text', text: { content: '<p>尾声</p>', format: 1 }, ownership: { default: 0 } },
     ],
   }]
-  it('导入原样收进来（多页、每一页的 ownership、别的 flags 都原样），不另记访问值；在其中一页旁加一页可写页，原来的页一个字节都不变', async () => {
+  it('导入原样收进来（多页、每一页的 ownership、别的 flags 都原样），不另记访问值', async () => {
     const f = fake({ journal: [] })
     const api = useMapNotes({ ...f.deps, sight: () => 'full' } as never)
     expect(await api.importFvttJournal(JSON.stringify(fvtt))).toBe(1)
-    const before = JSON.stringify(((f.get().journal as Row[])[0]!.pages as Row[]).map((p) => p))
     const imported = (f.get().journal as Row[])[0]!
     expect((imported.flags as Row)['trpg-assistant']).not.toHaveProperty('ownershipRaw'); expect([imported.ownership, ...(imported.pages as Row[]).map((p) => p.ownership)]).toEqual([{ default: 2 }, { default: -1 }, { default: -1 }, { default: 0 }])
-    const pid = api.addNotePage('J1', '我的补充')
-    api.setNotePage('J1', pid, ['新写的话'])
-    const after = (f.get().journal as Row[])[0]!.pages as Row[]
-    expect(JSON.stringify(after.slice(0, 3))).toBe(before)
-    expect(after).toHaveLength(4)
   })
   it('限知：每一页都看得见，不管 ownership 写几；HTML 里的原生秘密段去掉', async () => {
     const f = fake({ journal: [] })
@@ -126,6 +114,10 @@ describe('FVTT 日志：改一页保留其余页', () => {
 })
 
 describe('删笔记可恢复（只放回这一次摘掉的）', () => {
+  it('删完没动过别的：撤销逐字回去，它在每个东西上的先后也回去', () => {
+    const f = fake({ scenes: [{ _id: 'S', name: '图', journal: 'N', notes: [] }], layers: [], journal: [{ _id: 'N', name: '先', pages: [{ _id: 'p' }] }, { _id: 'M', name: '后', pages: [{ _id: 'm' }] }], noteLinks: [{ holder: actor, note: 'N' }, { holder: actor, note: 'M' }] })
+    const api = useMapNotes({ ...f.deps, scenes: computed(() => (f.get().scenes as never[])), sight: () => 'full' } as never), was = JSON.stringify(f.get()); api.deleteNoteUndoable('N')(); expect(JSON.stringify(f.get())).toBe(was)
+  })
   it('删掉再恢复：笔记原文、整篇 / 指定页挂接、地图主槽、图钉指向都回来；删除后别处同时发生的改动不被覆盖；已恢复过再恢复报失效', () => {
     const f = fake({
       scenes: [{ _id: 'S', name: '图', journal: 'N', journalEntryPage: 'p2', notes: [{ _id: 'pin', entryId: 'N', pageId: 'p2' }] }], layers: [],
@@ -199,7 +191,7 @@ describe('单元 2：整理一本、排先后、连里面一起删、导入日�
   it('自己放在最外层的记一个记号，放进文件夹时去掉；没说放哪的不记', async () => {
     const f = setup({ ...start(), folders: [{ _id: 'F', name: 'F', type: 'JournalEntry', folder: null, sort: 0 }] }), top = (id: string): unknown => ((((f.get().journal as Row[]).find((j) => j._id === id)!.flags as Row)['trpg-assistant']) as Row).top
     expect(top(await f.api.createNote({ name: 'a', top: true }))).toBe(true); expect(top(await f.api.createNote({ name: 'b' }))).toBeUndefined(); expect(top(await f.api.createNote({ name: 'c', top: true, folder: 'F' }))).toBeUndefined()
-    f.api.moveNoteTo('X', 'F'); expect(top('X')).toBeUndefined(); f.api.placeNoteAt('X', { folder: null, before: null }); expect(top('X')).toBe(true); f.api.placeNoteAt('X', { folder: 'F', before: null }); expect(top('X')).toBeUndefined()
+    f.api.placeNoteAt('X', { folder: 'F', before: null }); expect(top('X')).toBeUndefined(); f.api.placeNoteAt('X', { folder: null, before: null }); expect(top('X')).toBe(true); f.api.placeNoteAt('X', { folder: 'F', before: null }); expect(top('X')).toBeUndefined()
   })
   it('导入日志：收进和地图同名的文件夹，作者的文件夹照建在里面；再导一次还进同一个，不多建；一次写进去', async () => {
     const f = setup({ ...start(), journal: [] }), authored = [{ _id: 'c1', name: '第一章', type: 'JournalEntry', folder: null, sort: 200 }, { _id: 'c2', name: '小节', type: 'JournalEntry', folder: 'c1', sort: 100 }, { _id: 's1', name: '地图夹', type: 'Scene', folder: null }]

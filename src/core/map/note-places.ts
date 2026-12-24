@@ -6,7 +6,7 @@ import { refKey, type HolderRef } from './refs'
 import { buildTree, siblingCmp, type MapTreeNode, type SortMode } from './tree'
 
 export type PlaceKind = 'atlas' | 'chapter' | 'scene' | 'area' | 'spot' | 'person' | 'item' | 'entry'
-export interface PlacedNote { note: string; page: string | null; /** 放着它的东西；图钉给地图和图钉编号。 */ via: HolderRef | { kind: 'pin'; scene: string; pin: string } }
+export interface PlacedNote { note: string; page: string | null; /** 放着它的东西；图钉给地图和图钉编号。 */ via: HolderRef | { kind: 'pin'; scene: string; pin: string }; /** 同一处钉了好几个的：别的几个图钉。 */ more?: string[] }
 export interface PlaceNode { kind: PlaceKind; key: string; name: string; notes: PlacedNote[]; kids: PlaceNode[]; /** 不重复的篇数，含下面各层。 */ count: number; /** 灰字：物品写在谁身上，资料写类别。 */ hint?: string; /** 区域还没算完。 */ pending?: boolean }
 export interface PlaceGroups { maps: PlaceNode[]; people: PlaceNode[]; items: PlaceNode[]; entries: PlaceNode[] }
 /** 一个东西在哪几层区域里（区域的要素键），大的在外；没算过 = null。 */
@@ -51,7 +51,8 @@ function finish(d: Draft): { node: PlaceNode; all: Set<string> } | null {
   const kids = [...d.kids.values()].sort((a, b) => (LATE[a.kind] ?? 0) - (LATE[b.kind] ?? 0) || a.rank - b.rank).map(finish).filter((x): x is NonNullable<typeof x> => !!x)
   if (!d.notes.length && !kids.length) return null
   // 同一处钉了好几个图钉的同一篇：只列一行
-  const mine = new Map(d.notes.map((n) => [unitKey(n), n] as const).reverse()), notes = d.notes.filter((n) => mine.get(unitKey(n)) === n), all = new Set(mine.keys())
+  const mine = new Map(d.notes.map((n) => [unitKey(n), n] as const).reverse()), pinsOf = (k: string): string[] => d.notes.flatMap((n) => (n.via.kind === 'pin' && unitKey(n) === k ? [n.via.pin] : []))
+  const all = new Set(mine.keys()), notes = d.notes.filter((n) => mine.get(unitKey(n)) === n).map((n) => { const more = n.via.kind === 'pin' ? pinsOf(unitKey(n)).slice(1) : []; return more.length ? { ...n, more } : n })
   for (const k of kids) for (const n of k.all) all.add(n)
   return { node: { kind: d.kind, key: d.key, name: d.name, notes, kids: kids.map((k) => k.node), count: all.size, ...(d.hint ? { hint: d.hint } : {}), ...(d.pending ? { pending: true } : {}) }, all }
 }

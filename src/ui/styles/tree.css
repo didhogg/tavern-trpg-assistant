@@ -6,8 +6,8 @@
 .tv-row:hover { background: var(--bg-hover); }
 .tv-row.is-top { font-weight: var(--fw-medium); }
 .tv-row.is-cur { background: var(--primary-tint); }
-.tv-row.is-cur > .tv-text > .tv-name, .tv-row.is-up > .tv-text > .tv-name { font-weight: var(--fw-semibold); }
-.tv-row.is-dim > .tv-text > .tv-name { opacity: 0.62; }
+.tv-row.is-cur > .tv-text .tv-name, .tv-row.is-up > .tv-text .tv-name { font-weight: var(--fw-semibold); }
+.tv-row.is-dim > .tv-text .tv-name { opacity: 0.62; }
 .tv-row.is-deep { box-shadow: inset 2px 0 0 var(--line); }
 .tv-row.is-walk { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--r-xs); }
 .tv-row.is-lit { animation: tv-lit 0.9s ease-out; }
@@ -21,14 +21,16 @@ button.tv-tog { cursor: pointer; }
 button.tv-tog:hover { background: var(--bg-hover); }
 .tv-icon { flex: none; }
 .tv-text { flex: 1 1 0; min-width: 2.2em; display: grid; gap: 1px; }
-.tv-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-name { flex: 0 1 auto; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tv-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text2); }
 .tv-hit { color: inherit; background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 3px; }
-/* 灰字先缩：挤的时候名字留着 */
-.tv-hint { flex: 0 1000 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text2); }
+.tv-head { display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 6px; height: 1.4em; line-height: 1.4; overflow: hidden; }
+.tv-hint { flex: none; margin-left: auto; white-space: nowrap; font-size: 11px; line-height: calc(1.4em * 13 / 11); color: var(--text2); font-weight: normal; }
 .tv-count { flex: none; min-width: 1em; text-align: right; font-size: 11px; font-weight: normal; color: var(--text2); }
 .tv-more { flex: none; width: 24px; height: 24px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text2); cursor: pointer; opacity: 0; }
 .tv-row:hover > .tv-more, .tv-row.is-cur > .tv-more, .tv-row.is-walk > .tv-more, .tv.is-touch .tv-more { opacity: 1; }
+/* 没有菜单的行也留着位，数字一条线对齐 */
+.tv-more--none { visibility: hidden; pointer-events: none; }
 .tv-more:hover { background: var(--bg-hover); color: var(--text); }
 .tv-row.is-free { flex-wrap: wrap; min-height: 32px; }
 .tv-body { flex: 1 0 100%; min-width: 0; padding-left: 40px; }
@@ -58,3 +60,9 @@ button.tv-tog:hover { background: var(--bg-hover); }
 .tv-top .mn-search { flex: 1; width: auto; min-width: 0; }
 .tv-none { padding: var(--sp-4) var(--sp-3); display: grid; justify-items: start; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text2); }
 .tv-none p { margin: 0; }
+/* 删一组的二选一 */
+.tv-how { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-3); font-size: var(--fs-sm); }
+.tv-how label { display: flex; align-items: flex-start; gap: var(--sp-2); cursor: pointer; }
+.tv-how label.is-off { cursor: default; color: var(--text3); }
+.tv-how small { display: block; font-size: var(--fs-xs); color: var(--text2); }
+.tv-how__note { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); color: var(--text2); }

@@ -20,7 +20,7 @@ export interface TreeRow {
   leaf?: boolean
 }
 export type Zone = 'before' | 'into' | 'after'
-export type Drop = { ok: true; hint: string; run: () => void | Promise<void> } | { ok: false; why: string; soft?: boolean }
+export type Drop = { ok: true; hint: string; run: () => void | Promise<void>; /** 不管落在哪一段，都算放进这一行。 */ into?: true } | { ok: false; why: string; soft?: boolean }
 
 // ───── 尺寸（稿 §5.8.2）：样式里的数从这里来，只写一处 ─────
 export const STEP = 12, MAX_DEPTH = 4
@@ -91,5 +91,7 @@ export interface TreeApi {
   openMenu: (x: number, y: number, items: MenuItem[]) => void
   /** first = 走到第一行。 */
   focus: (first?: boolean) => void
+  /** 指针还在不在这棵树的左右范围里。 */
+  has: (e: { clientX: number }) => boolean
   scroll: { get: () => number; set: (v: number) => void }
 }

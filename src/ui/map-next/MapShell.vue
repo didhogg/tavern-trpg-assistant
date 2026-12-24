@@ -69,6 +69,8 @@ function toggleRight(): void { if (local.value) local.value.right = !sides.value
 
 // 中窄 / 极窄左栏覆盖抽屉（临时，不进记忆）
 const drawer = ref(false)
+/** 正从抽屉里往画布上拖：抽屉让开，放好或取消以后回来。 */
+const away = ref(false)
 watch(tier, (t) => { if (t === 'wide') drawer.value = false })
 function onKey(e: KeyboardEvent): void {
   if (e.key !== 'Escape') return
@@ -125,9 +127,9 @@ const rightStyle = computed(() => ({ width: sides.value.rightW + 'px' }))
       </div>
       <MapBottomSheet v-if="tier === 'narrow'" :state="sheetState" :height="sheetH" :total="size.h" :mode="mode" @state="setSheet" @ratio="setRatio" />
       <Transition name="mn-drawer">
-        <div v-if="drawer && tier !== 'wide'" class="mn-drawer-wrap" data-testid="map-drawer">
+        <div v-if="drawer && tier !== 'wide'" class="mn-drawer-wrap" :class="{ 'is-away': away }" data-testid="map-drawer">
           <div class="mn-scrim" data-testid="map-scrim" @click="drawer = false" />
-          <aside class="mn-drawer" :style="{ width: drawerWidth(size.w) + 'px' }"><MapLeftList @picked="drawer = false" /><button class="mn-ear mn-ear--drawer is-open" type="button" aria-label="收起地图清单" data-testid="map-drawer-close" @click="drawer = false"><Icon name="caret-left" :size="10" /></button></aside>
+          <aside class="mn-drawer" :style="{ width: drawerWidth(size.w) + 'px' }"><MapLeftList @picked="drawer = false" @away="away = $event" /><button class="mn-ear mn-ear--drawer is-open" type="button" aria-label="收起地图清单" data-testid="map-drawer-close" @click="drawer = false"><Icon name="caret-left" :size="10" /></button></aside>
         </div>
       </Transition>
     </template>

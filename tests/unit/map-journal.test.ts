@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { arrangeHeld, canMoveFolder, deleteNoteFolderIn, deleteNoteIn, entriesText, matchNote, newFolderData, newNoteData, noteHolders, noteTags, readNoteFolders, readNotes, renameNote, setNoteFlags, setPageEntries } from '../../src/core/map/journal'
+import { canMoveFolder, deleteNoteFolderIn, deleteNoteIn, entriesText, newFolderData, newNoteData, noteHolders, readNoteFolders, readNotes, renameNote, setNoteFlags, setPageEntries } from '../../src/core/map/journal'
 import { readLayers } from '../../src/core/map/layers'
 
 const F = 'trpg-assistant'
@@ -23,8 +23,6 @@ describe('笔记库（UNIT 7 core/map/journal）', () => {
     expect(b!.pages[0]!.imported).toBe(true)
     expect(a!.pages[0]!.imported).toBe(false)
     expect(b!.text).toContain('秘密门')
-    expect(matchNote(b!, '门')).toBe(true)
-    expect(noteTags(readNotes(withFlags)).map((t) => t.tag).sort()).toEqual(['NPC', '线索'])
   })
   it('改正文、改名标手改（重导不盖）；多页旧日志照读', () => {
     let j: unknown[] = [newNoteData('N1', 'P1', '甲')]
@@ -63,11 +61,6 @@ describe('笔记库（UNIT 7 core/map/journal）', () => {
     expect(readNoteFolders(next.folders).map((f) => f.id)).toEqual(['F1'])
     expect(readNotes(next.journal)[0]!.folder).toBe('F1')
     expect(next.folders[0]).toEqual(raw.folders[0])
-  })
-  it('实体详情排法：置顶在前、未分组组在最前', () => {
-    const j = setNoteFlags(setNoteFlags([newNoteData('N1', 'P', '乙'), newNoteData('N2', 'P', '甲'), newNoteData('N3', 'P', '丙')], 'N3', { group: '地下' }), 'N1', { pinned: true })
-    const g = arrangeHeld(readNotes(j))
-    expect(g.map((x) => [x.group, x.notes.map((n) => n.id)])).toEqual([[null, ['N1', 'N2']], ['地下', ['N3']]])
   })
   it('正文文字不收结构字段', () => {
     expect(entriesText([{ type: 'entries', name: '标题', entries: ['正文'], source: 'XGE' }])).toBe('标题\n正文')

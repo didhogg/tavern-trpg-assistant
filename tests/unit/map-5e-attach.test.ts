@@ -84,9 +84,9 @@ describe('页号', () => {
   })
 })
 
-import { deleteNoteIn, deletePageIn } from '../../src/core/map/journal'
+import { deleteNoteIn } from '../../src/core/map/journal'
 
-describe('删笔记 / 删页：摘掉可写挂接，不跳页、不扩大', () => {
+describe('删笔记：摘掉可写挂接，不跳页、不扩大', () => {
   const rich = (): Row => ({
     ...base(),
     scenes: [{ _id: 'S', name: '图', journal: 'N', journalEntryPage: 'p2', notes: [{ _id: 'pin', entryId: 'N', pageId: 'p2' }, { _id: 'pin2', entryId: 'M', pageId: null }] }],
@@ -100,15 +100,6 @@ describe('删笔记 / 删页：摘掉可写挂接，不跳页、不扩大', () =
     expect(((r.scenes as Row[])[0]!.notes as Row[])).toEqual([{ _id: 'pin', entryId: null, pageId: null }, { _id: 'pin2', entryId: 'M', pageId: null }])
     expect(((r.sources as Row[])[0]!.edits as Row)['a,1']).toEqual({ properties: { note: ['M'] } })
     expect(readNoteLinks(r.noteLinks)).toEqual([{ holder: feature, note: 'M' }])
-  })
-  it('删一页：只摘指向这一页的；指定页丢了主槽清空而不是跳到第一页或变整篇；整篇挂接不受影响', () => {
-    const r = deletePageIn(rich(), 'N', 'p2')
-    expect((r.scenes as Row[])[0]).toMatchObject({ journal: null, journalEntryPage: null })
-    expect(readNoteLinks(r.noteLinks)).toHaveLength(3)
-    const r1 = deletePageIn(rich(), 'N', 'p1')
-    expect(readNoteLinks(r1.noteLinks).map((l) => `${l.note}/${l.page ?? ''}`)).toEqual(['N/', 'M/'])
-    expect((r1.scenes as Row[])[0]).toMatchObject({ journal: 'N', journalEntryPage: 'p2' })
-    expect(() => deletePageIn(r1, 'M', 'm1')).toThrow(/最后一页/)
   })
 })
 
