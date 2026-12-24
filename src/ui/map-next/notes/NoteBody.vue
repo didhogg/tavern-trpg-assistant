@@ -24,6 +24,7 @@ import { hitKey, NoteTableRoll } from './table/roll'
 import TableResult from './table/TableResult.vue'
 import { rollTable, type Rolled } from './table/use-roll'
 import { posOfTable } from './table/view'
+import { NoteHeads, headsKey, type Heads } from './heads'
 import { noteViews, type BodyHooks, type PillHit, type PillLook } from './views'
 
 export interface Snap { kind: Kind; bold: boolean; italic: boolean; underline: boolean; strike: boolean; secret: boolean; undo: boolean; redo: boolean; empty: boolean; picked: boolean }
@@ -43,6 +44,8 @@ const props = withDefaults(defineProps<{
   spec?: SystemNotesSpec | null
   /** 别处粘来的网页文字 → 正文。 */
   html?: (html: string) => unknown[]
+  /** 挑笔记时标题前面的框；平时不给。 */
+  heads?: Heads
   /** 单子开着时，方向键和回车先问它收不收。 */
   askKey?: (e: KeyboardEvent) => boolean
 }>(), { editable: false, covered: false, checkable: false, spec: null })
@@ -80,6 +83,7 @@ async function rollOne(dom: HTMLElement, on = false): Promise<void> {
 }
 function hushTable(id: number): void { const t = tables.get(id); if (!t) return; tables.set(id, { ...t, list: [] }); const at = posOfTable(t.dom); if (at !== null) editor.view.dispatch(editor.state.tr.setMeta(hitKey, { pos: at, row: null }).setMeta('addToHistory', false)) }
 const paints = new Set<() => void>()
+watch(() => props.heads, () => editor.view.dispatch(editor.state.tr.setMeta(headsKey, true).setMeta('addToHistory', false)))
 watch(() => props.look, () => paints.forEach((f) => f()))
 const hooks: BodyHooks = {
   look: (raw, text) => props.look(raw, text), pill: (h) => emit('pill', h), watch: (f) => { paints.add(f); return () => paints.delete(f) },
@@ -117,7 +121,7 @@ function docOf(entries: readonly unknown[]): object {
 }
 const editor = new Editor({
   editable: props.editable, injectCSS: false, content: docOf(opened) as never, extensions: [
-    ...noteViews(hooks), NoteCaret, NoteKeys, NotePills(pills), NoteTableKeys, NoteTableRoll({ roll: (dom) => void rollOne(dom), whole }), NoteHoles, NoteFind, NoteAsk({ show: (a) => { ask.value = a }, key: (e) => props.askKey?.(e) ?? false }),
+    ...noteViews(hooks), NoteCaret, NoteKeys, NotePills(pills), NoteTableKeys, NoteTableRoll({ roll: (dom) => void rollOne(dom), whole }), NoteHoles, NoteHeads(() => props.heads), NoteFind, NoteAsk({ show: (a) => { ask.value = a }, key: (e) => props.askKey?.(e) ?? false }),
     Placeholder.configure({ showOnlyCurrent: true, includeChildren: false, placeholder: ({ editor: e, node }) => (node.type.name !== 'paragraph' ? '' : e.state.doc.childCount === 1 ? props.hint ?? '写点什么，打 / 加东西，打 @ 连人物、地点、资料' : '打 / 加东西，打 @ 连人物、地点、资料') }),
   ],
   // 复制成纯文字：一块一行，不留一串空行（盖着的本来就没有字）

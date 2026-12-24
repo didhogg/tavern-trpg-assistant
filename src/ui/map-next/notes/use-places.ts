@@ -1,7 +1,7 @@
 // 左栏【笔记】要的东西（单元 2 指令 §2.1）：谁放在哪、叫什么、排第几，交给 core/map/note-places.ts 排；区域向 stores/map-places.ts 要。
 //   限知下看不见的地点、人物、笔记在这里就拿不到名字，整行不出，也不算数。
 //   别的地图上的地点可能还没从来源里读出来：先去读，读到以前排在那张地图下面，读完真没有才算没了（没了 = 那篇笔记回到「我的文件夹」）。
-import { computed, shallowRef, watchEffect } from 'vue'
+import { computed, shallowRef, watch, watchEffect } from 'vue'
 import { sourceLayerScene } from '../../../core/map/content/views'
 import { noteKey } from '../../../core/map/note-index'
 import type { MapLayer } from '../../../core/map/layers'
@@ -18,6 +18,11 @@ const orderOf = (l: MapLayer): Map<string, number> => { let m = orders.get(l); i
 const lost = shallowRef<ReadonlySet<string>>(new Set()), asked = new Set<string>()
 type Unit = { note: string; page: string | null }
 
+/** 展开哪张图，就去算那张图的区域套区域（算完地点才排进区域里）；左栏和挑笔记那一页共用。 */
+export function watchAreas(map: ReturnType<typeof useNotesUi>['map'], byScene: { value: ReadonlyMap<string, readonly string[]> }, scenes: () => Iterable<string>): void {
+  const wanted = computed(() => [...scenes()].flatMap((s) => { const keys = byScene.value.get(s); return keys ? [{ s, keys, regions: map.regionsOn(s) }] : [] }))
+  watch(wanted, (now, old) => { for (const w of now) if (!old?.some((o) => o.s === w.s && o.keys === w.keys && o.regions === w.regions)) void map.askAreas(w.s, w.keys) }, { immediate: true })
+}
 export function useNotePlaces() {
   const ui = useNotesUi(), map = ui.map, roster = useRosterStore(), catName = useCategoryNames()
   const rawPages = computed(() => new Map((Array.isArray(map.rawJournal) ? map.rawJournal as Array<{ _id?: unknown; pages?: unknown }> : []).map((j) => [String(j?._id ?? ''), Array.isArray(j?.pages) ? j.pages.length : 0])))

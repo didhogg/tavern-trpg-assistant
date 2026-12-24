@@ -64,6 +64,7 @@ export function selectLayer(stage: Stage): { destroy(): void } {
     for (const { to } of pick.picked) {
       if (to.kind === 'feature') { const key = `${to.layer}/${to.feature}` as const, m = markerOf(key), p = map.featureAt(key) ? map.featurePoint(key) : null; if (!m) outline(chosen, key, ['mn-selring mn-selring--outer', 'mn-selring mn-selring--inner']); if (p) tick(p) }
       else if (to.kind === 'embedded' && to.scene === scene && to.field === 'tiles') { const t = map.sceneTiles.find((x) => x.id === to.id); if (t) { const c = tileCorners(t).map(([x, y]) => ({ x, y })); chosen.area([c], 'mn-selring mn-selring--inner'); tick({ x: (c[0]!.x + c[2]!.x) / 2, y: (c[0]!.y + c[2]!.y) / 2 }) } }
+      else if (to.kind === 'spot') { if (to.scene === scene) tick(to) }
       else if (to.kind === 'embedded' && to.scene === scene && to.field === 'notes') { const p = map.pinsOf(scene).find((x) => x.id === to.id); if (p) tick(p) }
     }
   }

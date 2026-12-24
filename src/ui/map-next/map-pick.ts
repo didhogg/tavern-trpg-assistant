@@ -50,6 +50,16 @@ export function usePickOnMap() {
   const pin = (id: string): void => flip(embedded('notes', id), (map.current ? map.pinsOf(map.current._id).find((p) => p.id === id)?.name : '') || '笔记图钉')
   const scene = (id: string): void => flip({ kind: 'scene', scene: id }, sceneName(id))
   const level = (id: string, lv: string, name: string): void => flip({ kind: 'scene', scene: id, level: lv }, `${sceneName(id)} › ${name}`)
+  /** 空白处、底图里画着的图形：选这个位置；再点一下它就不选。 */
+  function spot(p: Pt, scale: number): void {
+    const scene = map.current?._id
+    if (!scene) return
+    if (map.placeBlocker) { toast.info(map.placeBlocker); return }
+    const near = pick.picked.find((x) => x.to.kind === 'spot' && x.to.scene === scene && Math.hypot(x.to.x - p.x, x.to.y - p.y) * scale < 14)
+    if (near) { pick.drop(near.key); return }
+    const at = { kind: 'spot' as const, scene, x: Math.round(p.x), y: Math.round(p.y) }
+    pick.toggle({ key: `spot:${scene}:${at.x}:${at.y}`, name: `${sceneName(scene)} · 新图钉`, to: at })
+  }
   const has = (to: TargetRef): boolean => pick.keys.has(relToKey(to)), why = (to: TargetRef): string => pick.why(relToKey(to))
   /** 点在图上：和平时同一份命中，叠在一起的照旧先出叠选卡。 */
   function click(p: Pt, scale: number, touch: boolean, pixel: readonly number[]): void {
@@ -58,6 +68,7 @@ export function usePickOnMap() {
     if (tier) map.overlapCard = { at: { x: pixel[0]!, y: pixel[1]! }, keys: tier }
     else if (hit?.kind === 'feature') feature(hit.id)
     else if (hit?.kind === 'tile') tile(hit.id)
+    else if (pick.job?.spots) spot(p, scale)
     else if (hit) toast.info(BAKED)
   }
   return { on, feature, tile, pin, scene, level, has, why, click, embedded }

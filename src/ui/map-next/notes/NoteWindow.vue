@@ -5,6 +5,7 @@ import { unitKey } from '../../../core/map/note-places'
 import { findKey } from './find'
 import { placesOf, type Place } from './places-of'
 import { useNoteOps } from './note-ops'
+import { PUT, usePutNotes } from './pick-notes'
 import { wantRow } from './tree-state'
 import { noteModel } from '../../../core/map/note-rows'
 import { places as movePlaces } from '../../../core/map/note-moves'
@@ -215,7 +216,7 @@ onMounted(async () => {
 })
 
 // ───── 出现在、文件夹 ─────
-const ops = useNoteOps(ui)
+const ops = useNoteOps(ui), putting = usePutNotes(ui)
 const places = computed<Place[]>(() => (note.value ? placesOf(ui, note.value.id, many.value ? page.value?.id : undefined) : props.draft?.holder ? [{ key: refKey(props.draft.holder), name: ui.view(props.draft.holder).name, info: props.draft.holder, holder: null }] : []))
 const folder = computed(() => { const list = map.noteFolders; const names: string[] = []; let id = noteId.value ? note.value?.folder ?? null : putIn.value.folder; for (let i = 0; id && i < 20; i++) { const f = list.find((x) => x.id === id); if (!f) break; names.unshift(f.name || '没有名字的文件夹'); id = f.parent } return names.join(' › ') })
 const outer = computed(() => (noteId.value ? !!note.value && !note.value.folder && (note.value.top || !places.value.length) : putIn.value.top || !props.draft?.holder))
@@ -234,6 +235,8 @@ async function pickFolder(): Promise<void> {
   } catch (e) { say('没能换文件夹', e) }
 }
 async function see(p: Place): Promise<void> { if (await settle()) goPlace(p, note.value ? { note: note.value.id, ...(page.value ? { page: page.value.id } : {}), name: title.value } : undefined) }
+/** “出现在”旁边的 ＋：字先存好再去挑，回来还在原来的地方接着写。 */
+async function putTo(where: string): Promise<void> { if (await settle() && note.value) putting.to({ note: note.value.id, page: many.value ? page.value!.id : null }, title.value || '这一篇', where) }
 async function takeOff(p: Place): Promise<void> { if (note.value) try { await ops.takeOff({ note: note.value.id, page: many.value ? page.value!.id : null }, p) } catch (e) { say('没能拿掉', e) } }
 /** 从某个东西打开、这篇又还放在别处：改了都会变，要的话只给这一处单独留一份。 */
 const elsewhere = computed(() => (props.holder && note.value ? places.value.filter((p) => p.key !== refKey(props.holder!)).length : 0))
@@ -363,8 +366,9 @@ async function onMenu(k: string): Promise<void> {
     </header>
     <template v-if="!lost">
       <div class="nw-where" data-testid="note-where">
-        <span v-if="places.length" class="nw-where__part"><span class="nw-where__k">出现在</span>
+        <span v-if="places.length || (editing && note)" class="nw-where__part"><span class="nw-where__k">出现在</span>
           <span v-for="p in places" :key="p.key" class="nw-where__chip"><button class="nw-name" type="button" @click="see(p)">{{ p.name }}</button><button v-if="editing && p.holder" class="nw-where__x" type="button" :aria-label="`从「${p.name}」拿掉`" :title="`从「${p.name}」拿掉`" @click="takeOff(p)"><Icon name="x" :size="12" /></button></span>
+          <MoreMenu v-if="editing && note" class="nw-where__add" label="再放到一处" icon="plus" :items="PUT" testid="note-put" @select="putTo" />
         </span>
         <span class="nw-where__part"><span class="nw-where__k">文件夹</span><button class="nw-name nw-where__folder" type="button" :disabled="map.readOnly" :title="map.readOnly ? '这个窗口只能看' : '换一个文件夹'" data-testid="note-folder" @click="pickFolder">{{ many ? note?.name : putIn.book && !noteId ? map.noteById.get(putIn.book)?.name : folder || (outer ? '最外层' : '没放') }} ▾</button></span>
         <button v-if="many && !props.openPage" class="nw-name nw-where__book" type="button" title="在左栏里展开这一本" data-testid="note-pages" @click="toBook">整本 {{ pages.length }} 篇 ›</button>

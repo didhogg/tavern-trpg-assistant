@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // 对象详情（地图要素、图块、图钉、人物、物品、资料条目）里的「笔记」页签内容（P8-5E 设计 E06）：挂着的笔记做成卡片，可就地展开只读（药丸、骰式能点），改一律到弹窗；
-//   [＋ ▾]：新建笔记（挂在这里）/ 挂上已有笔记…；卡片 ⋯：打开 / 改挂整篇或其他页… / 复制成独立一份… / 看它挂在哪 / 解除挂接。
+//   [＋ ▾]：写一篇新的 / 放已有的…（去笔记那棵树里挑，稿 §5.5.7）；卡片 ⋯：打开 / 复制成独立一份… / 看它挂在哪 / 解除挂接。
 //   写操作只看只读窗口（限知照常：改的都是看得见的部分）；挂的页没了、笔记没了都有明确说法，不乱跳页。
-import { computed, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
 import { askConfirm } from '../../kit/confirm'
@@ -11,7 +11,8 @@ import { useToastStore } from '../../../stores/toast'
 import { refKey, type HolderRef } from '../../../core/map/refs'
 import { entriesText } from '../../../core/map/journal'
 import { noteKey } from '../../../core/map/note-index'
-import { openDraft, openLinkPicker, openNote } from './open'
+import { openDraft, openNote } from './open'
+import { landedNotes, usePutNotes } from './pick-notes'
 import NoteInline from './NoteInline.vue'
 import { useNotesUi } from './use-notes'
 
@@ -53,18 +54,26 @@ const cards = computed<Card[]>(() => {
   return out.sort((a, b) => Number(b.pinned) - Number(a.pinned))
 })
 const writable = computed(() => !props.readonly && !map.readOnly)
-const addMenu: MenuItem[] = [{ key: 'new', label: '新建笔记（挂在这里）' }, { key: 'pick', label: '挂上已有笔记…' }]
-function onAdd(k: string): void { if (k === 'new') openDraft({ holder: props.holder, name: props.title ?? '' }); else openLinkPicker('attach', props.holder) }
+const addMenu: MenuItem[] = [{ key: 'new', label: '写一篇新的' }, { key: 'pick', label: '放已有的…' }], put = usePutNotes(ui)
+function onAdd(k: string): void { if (k === 'new') openDraft({ holder: props.holder, name: props.title ?? '' }); else put.onto(props.holder, props.title ?? '') }
+/** 刚放上来的亮一下。 */
+const root = ref<HTMLElement | null>(null), lit = ref<ReadonlySet<string>>(new Set())
+let dim: ReturnType<typeof setTimeout> | undefined
+watch(landedNotes, (l) => {
+  if (l?.holder !== refKey(props.holder)) return
+  landedNotes.value = null; lit.value = new Set(l.notes); clearTimeout(dim); dim = setTimeout(() => { lit.value = new Set() }, 1200)
+  void nextTick(() => root.value?.querySelector('.nt-card.is-lit')?.scrollIntoView({ block: 'nearest' }))
+}, { immediate: true })
+onBeforeUnmount(() => clearTimeout(dim))
 function cardMenu(c: Card): MenuItem[] {
   if (c.state !== 'ok') return [{ key: 'detach', label: c.state === 'note-gone' ? '清除' : '解除挂接', ...(writable.value ? {} : { disabled: true, reason: '只读，不能改' }) }]
   const ro = writable.value ? {} : { disabled: true, reason: '只读，不能改' }
-  return [{ key: 'open', label: '打开' }, { key: 'rescope', label: '改挂整篇或其他页…', ...ro }, { key: 'dup', label: '复制成独立一份…', ...ro }, { key: 'where', label: '看它挂在哪' }, { key: 'detach', label: '解除挂接', sep: true, ...ro }]
+  return [{ key: 'open', label: '打开' }, { key: 'dup', label: '复制成独立一份…', ...ro }, { key: 'where', label: '看它挂在哪' }, { key: 'detach', label: '解除挂接', sep: true, ...ro }]
 }
 const where = ref<string | null>(null)
 async function onCard(c: Card, k: string): Promise<void> {
   try {
     if (k === 'open') openNote({ note: c.id, ...(c.pages[0] && c.scope !== 'whole' ? { page: c.pages[0] } : {}) })
-    else if (k === 'rescope') openLinkPicker('attach', props.holder)
     else if (k === 'where') where.value = where.value === c.id ? null : c.id
     else if (k === 'dup') {
       if (!(await askConfirm({ title: '复制成独立一份', message: `会复制出《${c.name}（副本）》，这里改挂副本，其他 ${c.others.length} 处仍挂原文。`, confirmLabel: '复制并改挂' }))) return
@@ -83,13 +92,13 @@ defineExpose({ count: computed(() => cards.value.length) })
 </script>
 
 <template>
-  <section class="nt-sec" data-testid="notes-section">
+  <section ref="root" class="nt-sec" data-testid="notes-section">
     <header class="nt-sec__head"><h4 v-if="!bare">笔记<span v-if="cards.length"> · {{ cards.length }}</span></h4><span v-else class="nt-dlg__muted">{{ cards.length ? `${cards.length} 篇` : '' }}</span>
       <MoreMenu v-if="writable" label="新建或挂上笔记" text="＋ 笔记" :items="addMenu" testid="notes-add" @select="onAdd" />
     </header>
     <p v-if="!cards.length" class="nt-dlg__muted" data-testid="notes-empty">还没有笔记</p>
     <ul v-else class="nt-sec__cards">
-      <li v-for="c in cards" :key="c.id" class="nt-card" :class="{ 'is-bad': c.state !== 'ok' }" :data-testid="`notes-row-${c.id}`">
+      <li v-for="c in cards" :key="c.id" class="nt-card" :class="{ 'is-bad': c.state !== 'ok', 'is-lit': lit.has(c.id) }" :data-testid="`notes-row-${c.id}`">
         <div class="nt-card__head">
           <template v-if="c.state === 'ok'">
             <button class="nt-card__title" type="button" :aria-expanded="open.has(c.id)" data-testid="notes-toggle" @click="toggle(c.id)"><Icon :name="open.has(c.id) ? 'caret-down' : 'caret-right'" :size="12" /><Icon name="file-text" :size="14" /><span>{{ c.name }}</span><Icon v-if="c.pinned" name="push-pin-fill" :size="12" /></button>

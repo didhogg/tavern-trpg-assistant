@@ -121,6 +121,7 @@
 .nw-where__k { color: var(--text3); }
 .nw-where__chip { display: inline-flex; align-items: center; max-width: 100%; }
 .nw-where__x { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text3); cursor: pointer; }
+.nw-where__add.trpg-icon-btn { width: 22px; height: 22px; min-width: 0; min-height: 0; color: var(--text3); }
 .nw-where__x:hover { background: var(--bg-hover); color: var(--text); }
 .nw-name { padding: 0; border: 0; background: none; color: var(--primary-text); cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; overflow-wrap: anywhere; text-align: left; }
 .nw-name:hover { text-decoration-color: currentColor; }

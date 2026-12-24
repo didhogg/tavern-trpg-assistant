@@ -4,11 +4,12 @@ import { computed, ref, watch } from 'vue'
 import { useAppStore } from '../../../stores/app'
 import { useToastStore } from '../../../stores/toast'
 import NoteBody from './NoteBody.vue'
+import type { Heads } from './heads'
 import { openNote, viewImage } from './open'
 import { usePills } from './use-pills'
 import type { PillHit } from './views'
 
-const props = defineProps<{ note: string; /** 这一处放的页（整篇 = 全部看得到的页）；按顺序翻。 */ pages: string[]; /** 打开时停在哪一页。 */ start?: string; readonly?: boolean }>()
+const props = defineProps<{ note: string; /** 这一处放的页（整篇 = 全部看得到的页）；按顺序翻。 */ pages: string[]; /** 打开时停在哪一页。 */ start?: string; readonly?: boolean; /** 挑笔记时标题前面的框。 */ heads?: Heads }>()
 const app = useAppStore(), toast = useToastStore()
 const { ui, look, act, spec } = usePills(() => (n.value ? { note: n.value.id, ...(cur.value ? { page: cur.value.id } : {}), name: n.value.name } : undefined))
 const n = computed(() => ui.map.visibleById.get(props.note) ?? null)
@@ -30,7 +31,7 @@ function dbl(e: MouseEvent): void { if (write.value && !(e.target as HTMLElement
 <template>
   <div v-if="n && cur" class="nw-inline" data-testid="note-inline">
     <p v-if="list.length > 1" class="nw-inline__nav" data-testid="note-inline-page"><button class="nw-tb" type="button" aria-label="上一页" :disabled="at === 0" @click="at--">‹</button><span>{{ cur.name || '没有名字的一页' }}</span><small>{{ at + 1 }} / {{ list.length }}</small><button class="nw-tb" type="button" aria-label="下一页" :disabled="at >= list.length - 1" @click="at++">›</button></p>
-    <NoteBody v-if="whole" ref="body" :key="`${n.id}:${cur.id}`" :entries="whole" :covered="!ui.full.value" :write="write" :checkable="!!write" :look="look" :image="image" :spec="spec" @state="state" @pill="pill" @card="(raw) => act(raw, null)" @image="(h) => viewImage(h.src, h.title)" @fail="(w) => toast.push('error', w)" @dblclick="dbl" />
+    <NoteBody v-if="whole" ref="body" :heads="heads" :key="`${n.id}:${cur.id}`" :entries="whole" :covered="!ui.full.value" :write="write" :checkable="!!write" :look="look" :image="image" :spec="spec" @state="state" @pill="pill" @card="(raw) => act(raw, null)" @image="(h) => viewImage(h.src, h.title)" @fail="(w) => toast.push('error', w)" @dblclick="dbl" />
     <img v-else-if="cur.src" class="nw-pic" :src="cur.src" alt="">
     <p v-else class="nw-gone">这一页读不出来，原样留着。</p>
   </div>

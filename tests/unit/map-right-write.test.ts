@@ -25,6 +25,10 @@ describe('右键和长按', () => {
     return { ask, can, press, fire }
   }
   it('鼠标右键就出，浏览器自己的菜单不出；工具开着、正在挑的时候不出', () => { const r = rig(); expect(r.fire('contextmenu').defaultPrevented).toBe(true); expect(r.ask).toHaveBeenCalledOnce(); r.can.free = false; r.fire('contextmenu'); expect(r.ask).toHaveBeenCalledOnce() })
+  it('苹果电脑按住 Ctrl 点一下也是右键：出一次，松手那一下单击不算；左键按着拖的时候不出', () => {
+    const r = rig(); r.fire('pointerdown', { pointerType: 'mouse', buttons: 1, ctrlKey: true }); r.fire('contextmenu', { buttons: 1, ctrlKey: true }); expect(r.ask).toHaveBeenCalledOnce(); expect(r.press.eat()).toBe(true); expect(r.press.eat()).toBe(false)
+    const d = rig(); d.fire('contextmenu', { buttons: 1 }); expect(d.ask).not.toHaveBeenCalled(); expect(d.press.eat()).toBe(false)
+  })
   it('按住半秒出一次；松手那一下单击不算，下一次单击算；系统自己再报一次右键也不重复', () => { const r = rig(); r.fire('pointerdown'); vi.advanceTimersByTime(HOLD); r.fire('contextmenu'); r.fire('pointerup'); expect(r.ask).toHaveBeenCalledOnce(); expect(r.press.eat()).toBe(true); expect(r.press.eat()).toBe(false) })
   it('拖地图、两根手指缩放、提前松手，都不出；手抖一点还算', () => {
     const a = rig(); a.fire('pointerdown'); a.fire('pointermove', { clientX: 30 }); vi.advanceTimersByTime(HOLD); expect(a.ask).not.toHaveBeenCalled()

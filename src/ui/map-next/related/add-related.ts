@@ -5,7 +5,7 @@ import { refKey, type HolderRef } from '../../../core/map/refs'
 import { relToKey, type RelTo } from '../../../core/map/rel-edit'
 import { useMapStore } from '../../../stores/map'
 import { isPeople, type ExtKind } from '../../../core/map/lineage'
-import { askOne, type PickJob } from '../../../stores/pick'
+import { askOne, relTo, type PickJob } from '../../../stores/pick'
 import { useToastStore } from '../../../stores/toast'
 import type { MenuItem } from '../../kit/MoreMenu.vue'
 import { pickActors, pickLibrary } from '../../kit/open-pick'
@@ -31,7 +31,7 @@ export function useAddRelated(holder: () => HolderRef, title: () => string | und
   }
   function job(): PickJob {
     const h = holder(), me = refKey(h), here = computed(() => have(h)), name = title() || ui.viewKey(me)?.name || '这里'
-    return { who: { holder: h, name }, title: `给「${name}」加关联`, done: '加上', many: true, state: (k) => (wholeKey(k) === me ? 'self' : here.value.has(k) ? 'here' : null), finish: (l) => add(h, l.map((p) => p.to)),
+    return { who: { holder: h, name }, title: `给「${name}」加关联`, done: '加上', many: true, state: (k) => (wholeKey(k) === me ? 'self' : here.value.has(k) ? 'here' : null), finish: (l) => add(h, l.map(relTo)),
       lost: () => (h.kind !== 'entry' && ui.viewKey(me)?.state === 'gone' ? `「${name}」已经不在了` : null), has: (k) => ui.viewKey(k)?.state !== 'gone' }
   }
   /** 不在这个战役的那一条换成别的：只挑一个，说明、秘密跟过去，一步撤销。 */
@@ -39,7 +39,7 @@ export function useAddRelated(holder: () => HolderRef, title: () => string | und
     const h = holder(), me = refKey(h), got = await askOne(isPeople(kind) ? pickActors : pickOnMap, { who: { holder: h, name: title() || ui.viewKey(me)?.name || '这里' }, title: `把「${was}」换成…`, done: '换成它', state: (k) => (wholeKey(k) === me ? 'self' : null), lost: () => null })
     if (!got) return
     try {
-      const undo = map.swapRel(h, from, got.to)
+      const undo = map.swapRel(h, from, relTo(got))
       toast.push('undo', `已换成「${got.name}」`, { undo: () => { try { undo() } catch (e) { toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`) } } })
       setTimeout(() => { landed.value = { holder: me, keys: [got.key], quiet: true } }, 80)
     } catch (e) { toast.error(`没换成：${e instanceof Error ? e.message : String(e)}`) }

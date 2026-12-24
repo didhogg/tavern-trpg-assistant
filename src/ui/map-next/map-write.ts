@@ -10,7 +10,7 @@ export const HOLD = 500, SLIP = 8
 
 /**
  * 画布上的右键和长按。free = 现在能不能出（工具开着、正在挑、正在放东西、正在拖都不出）；ask = 出。
- * 交回 eat：长按出了菜单以后，松手跟着来的那一下单击不算；off：不听了。
+ * 交回 eat：长按、Ctrl 点出了菜单以后，松手跟着来的那一下单击不算；off：不听了。
  */
 export function writePress(el: HTMLElement, o: { free: () => boolean; ask: (e: { clientX: number; clientY: number }, touch: boolean) => void }): { eat: () => boolean; off: () => void } {
   let timer: ReturnType<typeof setTimeout> | undefined, from: { x: number; y: number } | null = null, eaten = false
@@ -31,7 +31,10 @@ export function writePress(el: HTMLElement, o: { free: () => boolean; ask: (e: {
   const up = (e: PointerEvent): void => { fingers.delete(e.pointerId); stop() }
   const menu = (e: MouseEvent): void => {
     e.preventDefault()
-    if (fingers.size || eaten || e.buttons & 1 || !mine(e) || !o.free()) return // 安卓长按自己也会报一次右键
+    // 左键按着是在拖，不出；苹果电脑按住 Ctrl 点一下就是右键，这时报的也是左键按着
+    const ctrl = !!(e.buttons & 1) && e.ctrlKey
+    if (fingers.size || eaten || (e.buttons & 1 && !ctrl) || !mine(e) || !o.free()) return // 安卓长按自己也会报一次右键
+    if (ctrl) eaten = true // 松手跟着来的那一下单击不算
     o.ask(e, false)
   }
   const on = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up], ['contextmenu', menu]] as const

@@ -47,3 +47,12 @@ span.pk-caret { cursor: default; }
 .mn-tree__pick[aria-pressed='true'] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .mn-tree__pick:disabled { opacity: 0.5; cursor: default; }
 @media (pointer: coarse) { .mn-tree__pick { min-width: 44px; min-height: 36px; } }
+/* 挑笔记：搜不到时最上面的“新建”；右边标题前面的框 */
+.pk-fresh { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; margin: var(--sp-1) var(--sp-3); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--primary-text); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.pk-fresh:hover { background: var(--bg-hover); }
+.pk-note-view { padding: var(--sp-3) var(--sp-4); }
+.pk-note-view > h3 { margin: 0 0 var(--sp-2); overflow-wrap: anywhere; }
+.pk-head { display: inline-block; width: 16px; height: 16px; margin: 0 var(--sp-2) 0 0; padding: 0; vertical-align: -2px; border: 1.5px solid var(--text3); border-radius: 4px; background: var(--surface); cursor: pointer; }
+.pk-head[aria-checked='true'] { border-color: var(--primary); background: var(--primary); box-shadow: inset 0 0 0 3px var(--surface); }
+.nt-card.is-lit { animation: tv-lit 0.9s ease-out; }
+.trpg-window[data-layout='narrow'] .pk-head { width: 22px; height: 22px; }

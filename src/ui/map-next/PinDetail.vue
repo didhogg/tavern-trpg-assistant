@@ -8,10 +8,13 @@ import { useToastStore } from '../../stores/toast'
 import NoteInline from './notes/NoteInline.vue'
 import ObjectNotesTabs from './notes/ObjectNotesTabs.vue'
 import { openNote } from './notes/open'
+import { usePutNotes } from './notes/pick-notes'
+import { useNotesUi } from './notes/use-notes'
 
 const props = defineProps<{ pinId: string }>()
 const map = useMapStore()
 const toast = useToastStore()
+const put = usePutNotes(useNotesUi())
 const pin = computed(() => (map.current ? map.pinsOf(map.current._id).find((p) => p.id === props.pinId) ?? null : null))
 const name = ref('')
 watch(pin, (p) => { name.value = p?.name ?? '' }, { immediate: true })
@@ -55,6 +58,7 @@ const holder = computed(() => ({ kind: 'embedded' as const, scene: map.current?.
     <NoteInline v-if="pin.note" :note="pin.note" :pages="pin.page ? [pin.page] : (map.visibleById.get(pin.note)?.pages.map((p) => p.id) ?? [])" :start="pin.page ?? undefined" />
     <div class="mn-detail__acts">
       <button class="trpg-btn mn-small" type="button" data-testid="map-pin-center" @click="map.focusOn({ x: pin.x, y: pin.y })">居中</button>
+      <button v-if="writable && map.current" class="trpg-btn mn-small" type="button" data-testid="map-pin-swap" @click="put.pin(map.current._id, pin.id)">换成别的笔记…</button>
       <button v-if="writable" class="trpg-btn mn-small" type="button" data-testid="map-pin-delete" @click="remove">删除图钉</button>
     </div>
     <ObjectNotesTabs :holder="holder" title="笔记图钉" />

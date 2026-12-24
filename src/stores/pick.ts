@@ -7,7 +7,13 @@ import type { RelTo } from '../core/map/rel-edit'
 import { useCampaignStore } from './campaign'
 import { useUiStore } from './ui'
 
-export interface Picked { key: string; name: string; to: RelTo }
+/** 一篇笔记，或里面的一个标题；page = 好几页的日志里的哪一篇。 */
+export interface NoteTo { kind: 'note'; note: string; page: string | null; heading?: string }
+/** 地图上的一个位置：放笔记时点空白处，收尾时在那里放图钉。 */
+export interface SpotTo { kind: 'spot'; scene: string; x: number; y: number }
+export interface Picked { key: string; name: string; to: RelTo | NoteTo | SpotTo }
+/** 能关联的那几种；笔记、位置不能关联。 */
+export function relTo(p: Picked): RelTo { if (p.to.kind === 'note' || p.to.kind === 'spot') throw new Error(`「${p.name}」不能关联`); return p.to }
 export interface PickJob {
   /** 给谁挑：在地图页上挑时右栏停在它上面。 */
   who?: { holder: HolderRef; name: string }
@@ -25,6 +31,10 @@ export interface PickJob {
   lost: () => string | null
   /** 勾着的那个还在不在；不给 = 都在。 */
   has?: (key: string) => boolean
+  /** 在地图上挑时，点空白处算选这个位置（放笔记用）。 */
+  spots?: true
+  /** 笔记里搜不到时，直接新建这一篇放上去。 */
+  fresh?: (name: string) => Promise<void>
   /** 这次挑结束了（写成了、取消、关掉、作废都算）。 */
   ended?: () => void
 }

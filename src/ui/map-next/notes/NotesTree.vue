@@ -25,15 +25,16 @@ import { hoverRow } from '../party-hover'
 import type { BoxRef } from '../../../core/map/note-order'
 import { refKey } from '../../../core/map/refs'
 import { holderOf, rowKey, useNoteOps } from './note-ops'
+import { PUT, usePutNotes } from './pick-notes'
 import { placesOf, type Place } from './places-of'
 import { firstMap, noteFolds, order, resetFor, selected, wantRow } from './tree-state'
-import { useNotePlaces } from './use-places'
+import { useNotePlaces, watchAreas } from './use-places'
 
 type Row = NoteTreeRow & TreeRow
 const emit = defineEmits<{ picked: []; /** 正拖着往画布上去：抽屉先让开。 */ away: [on: boolean] }>()
 const { ui, map, books, groups, placed, byScene } = useNotePlaces()
 const campaign = useCampaignStore(), toast = useToastStore(), nav = useMapNav(), query = ref(''), tree = ref<TreeApi | null>(null)
-const tools = useMapTools(), ops = useNoteOps(ui), fail = ops.fail
+const tools = useMapTools(), ops = useNoteOps(ui), put = usePutNotes(ui), fail = ops.fail
 
 // ───── 有哪些行 ─────
 resetFor(campaign.owner?.ownerKey ?? '')
@@ -52,10 +53,7 @@ const rows = computed((): Row[] => flatRows(model.value.roots, { open: isOpen, q
 const keep = { save: () => ({ top: tree.value?.scroll.get() ?? 0 }), back: (v: unknown) => void nextTick(() => tree.value?.scroll.set((v as { top: number }).top)) } // 没搜到时树不在，等它回来再滚
 
 // ───── 区域：展开哪张图算哪张；搜索时把有笔记的几张都算完 ─────
-const wanted = computed(() => {
-  const scenes = searching.value ? [...byScene.value.keys()] : rows.value.flatMap((r) => (r.kind === 'scene' && r.open ? [String((parseKey(r.node.at!) as { scene: string }).scene)] : []))
-  return scenes.flatMap((s) => { const keys = byScene.value.get(s); return keys ? [{ s, keys, regions: map.regionsOn(s) }] : [] })
-})
+watchAreas(map, byScene, () => (searching.value ? byScene.value.keys() : rows.value.flatMap((r) => (r.kind === 'scene' && r.open ? [String((parseKey(r.node.at!) as { scene: string }).scene)] : []))))
 
 // ───── 点名字 ─────
 function open(r: Row): void {
@@ -95,7 +93,7 @@ function menuOf(r: NoteTreeRow): MenuItem[] {
     const at = placesIn(n)
     return [
       { key: 'rename', label: '改名', keys: 'F2', ...off() },
-      ...(at.length ? [{ key: 'at', label: '出现在', children: at.map((p, i) => ({ key: `at:${i}`, label: p.name })) }] : []), ...offItems(n, at),
+      ...(at.length ? [{ key: 'at', label: '出现在', children: at.map((p, i) => ({ key: `at:${i}`, label: p.name })) }] : []), { key: 'put', label: '放到', children: PUT, ...off() }, ...offItems(n, at),
       { ...arrange(n), sep: true }, { key: 'copy', label: '复制一份', ...off() }, { key: 'secret', label: n.secret ? '取消秘密' : '设为秘密', ...off() }, { key: 'export', label: '导出…', ...no },
       { key: 'delete', label: '删除笔记', keys: 'Delete', danger: true, sep: true, ...off(true) },
     ]
@@ -117,6 +115,7 @@ async function run(key: string, n: NoteNode, r: Row): Promise<void> {
   else if (key === 'secret') await ops.setSecret(u ?? { note: n.at!, page: null }, !n.secret)
   else if (key === 'copy' && u) { const id = await ops.copy(u); show(rowKey({ note: id, page: null }, n.via ? MINE : n.key.slice(n.key.indexOf('@') + 1))) }
   else if (key === 'delete') { if (u) await ops.removeNote(u); else await ops.removeBox(n) }
+  else if (key.startsWith('put:') && u) put.to(u, n.name, key)
   else if (key.startsWith('at:')) goPlace(placesIn(n)[Number(key.slice(3))]!)
   else if (key === 'off' && u) await ops.takeOff(u, n.via?.kind === 'pin' ? { name: n.up!.name, holder: null, pins: { scene: n.via.scene, ids: [n.via.pin, ...(n.more ?? [])] } } : { name: n.up!.name, holder: holderOf(n.up!.at) })
   else if (key.startsWith('off:') && u) await ops.takeOff(u, placesIn(n)[Number(key.slice(4))]!)
@@ -222,7 +221,6 @@ async function bring(e: Event): Promise<void> {
     if (first) show(books.value.has(first) ? `b:${first}` : rowKey({ note: first, page: null }, at ? `f:${at}` : MINE))
   } catch (x) { fail('没能导入', x) }
 }
-watch(wanted, (now, old) => { for (const w of now) if (!old?.some((o) => o.s === w.s && o.keys === w.keys && o.regions === w.regions)) void map.askAreas(w.s, w.keys) }, { immediate: true })
 // 笔记窗口里点「整本 N 篇」：露出那个文件夹，打开它
 watch(wantRow, (k) => { if (!k) return; wantRow.value = null; query.value = ''; selected.value = k; setOpen(k, true); show(k) }, { immediate: true })
 // 「看笔记」：删了地点以后，把留下的那几篇露出来

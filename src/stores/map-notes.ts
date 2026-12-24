@@ -182,7 +182,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
   /** 页面要关了，等不及官方那一遍整理：当场写进去（内容一样，少的只是官方补的默认格子）。 */
   function createNoteNow(input: NewNote): string { const made = newNote(input); return made.write(made.data) }
-  const withPin = (sc: Row, pin: NewPin, note: string): Row => withEmbedded(sc, 'notes', pin.id, { _id: pin.id, entryId: note, pageId: null, ...official(sc, pin), flags: { [MAP_FLAG]: { pin: true } } })
+  const withPin = (sc: Row, pin: NewPin, note: string, page: string | null = null): Row => withEmbedded(sc, 'notes', pin.id, { _id: pin.id, entryId: note, pageId: page, ...official(sc, pin), flags: { [MAP_FLAG]: { pin: true } } })
   function newNote(input: NewNote): { id: string; data: Record<string, unknown>; write: (entry: unknown) => string; put: (map: Row, entry: unknown) => Row } {
     guard()
     if (input.folder && !noteFolders.value.some((f) => f.id === input.folder)) throw new Error('文件夹不存在')
@@ -411,6 +411,34 @@ export function useMapNotes(d: MapNotesDeps) {
     for (const h of [o.from, o.to]) if (h?.kind === 'feature') featureOrThrow(`${h.layer}/${h.feature}`)
     const deps = { newId: docId, nativeNotes }, keep = o.to ? keepsTop(u.note) : (map: Row): Row => map
     return undoable(() => d.write((map) => { const b = blockForWrite(map), on = o.to ? keep(withUnit(b, o.to, u, true, deps, o.before ?? null)) : b; return o.from ? withUnit(on, o.from, u, false, deps) : on }))
+  }
+  /** 几篇一起放到一个东西上：一次写入，交回撤销。 */
+  function carryNotes(units: readonly HeldRow[], to: HolderRef): () => void {
+    guard()
+    if (to.kind === 'feature') featureOrThrow(`${to.layer}/${to.feature}`)
+    const keeps = units.map((u) => { noteOrThrow(u.note); return keepsTop(u.note) }), deps = { newId: docId, nativeNotes }
+    return undoable(() => d.write((map) => units.reduce((b, u, i) => keeps[i]!(withUnit(b, to, u, true, deps)), blockForWrite(map))))
+  }
+  /** 一篇放到几个东西上、地图的几个位置上（各放一个图钉）：合成一步撤销，中间出错就都不放。 */
+  async function putNote(u: HeldRow, o: { holders: readonly HolderRef[]; spots: ReadonlyArray<{ scene: string; x: number; y: number }> }): Promise<() => void> {
+    guard(); noteOrThrow(u.note)
+    for (const h of o.holders) if (h.kind === 'feature') featureOrThrow(`${h.layer}/${h.feature}`)
+    const at = d.context?.(), before = pickTouched(), keep = keepsTop(u.note), deps = { newId: docId, nativeNotes }, scenes = [...new Set(o.spots.map((s) => s.scene))]
+    const on = (map: Row): Row => keep(o.holders.reduce((b, h) => withUnit(b, h, u, true, deps), blockForWrite(map)))
+    let wrote = false
+    try {
+      return await undoableLater(async () => {
+        if (!scenes.length) { d.write((map) => on(map as Row)); return }
+        for (const s of scenes) { await d.edit(s, (sc) => o.spots.filter((x) => x.scene === s).reduce((b, p) => withPin(b, { ...p, id: docId() }, u.note, u.page), sc), () => { guard(); stillHere(at) }, wrote ? undefined : on); wrote = true }
+      })
+    } catch (e) { if (wrote && d.context?.() === at) putBack(before); throw e }
+  }
+  /** 图钉换成指着另一篇；位置、名字、说明都不动。 */
+  async function repointPin(sceneId: string, id: string, u: HeldRow): Promise<() => void> {
+    guard(); noteOrThrow(u.note)
+    const p = pinRaw(sceneId, id), at = d.context?.()
+    if (!p) throw new Error('这个图钉已经不在了')
+    return undoableLater(() => d.edit(sceneId, (sc) => withEmbedded(sc, 'notes', id, { ...p, entryId: u.note, pageId: u.page }), () => stillHere(at), keepsTop(u.note)))
   }
   const placePageAt = (note: string, page: string, before: string | null): (() => void) => { guard(); noteOrThrow(note); return undoable(() => d.write((map) => placePage(blockForWrite(map), note, page, before))) }
   /**
@@ -650,7 +678,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
 
   return {
-    notes, dropBorn, markNotes, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
+    notes, dropBorn, markNotes, carryNotes, putNote, repointPin, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
     createNoteFolder, editNoteFolder, renameNoteFolder, beforeEcho, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, lostName, storeImage,
     featureImages, sceneImages, setFeatureImages, setSceneImages, removeFeatureImage, ownAssets, addOwnAsset, removeOwnAsset, assetSummary,
   }

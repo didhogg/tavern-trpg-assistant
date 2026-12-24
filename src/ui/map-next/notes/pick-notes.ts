@@ -1,0 +1,69 @@
+// 放笔记（稿 §5.5.2）：从一个东西上挑几篇放过来；从一篇笔记出发，挑它要放到哪几处；图钉换一篇。挑完一次写进去、一步撤销。
+import { markRaw, shallowRef } from 'vue'
+import { parseKey, readHolder, refKey, spotOf, type HolderRef, type TargetRef } from '../../../core/map/refs'
+import type { Unit } from '../../../core/map/note-rows'
+import { askOne, type Picked, type PickJob } from '../../../stores/pick'
+import type { MenuItem } from '../../kit/MoreMenu.vue'
+import { openPick, pickActors, pickLibrary } from '../../kit/open-pick'
+import { pickOnMap } from '../map-pick'
+import { isBook } from '../related/rel-library'
+import { useNoteOps } from './note-ops'
+import PickNotesPage from './PickNotesPage.vue'
+import type { useNotesUi } from './use-notes'
+
+type Ui = ReturnType<typeof useNotesUi>
+/** 去笔记那棵树里挑；heads = 右边每个标题前面也能勾（正文里引用时）。 */
+export const pickNotes = (job: PickJob, heads = false): void => openPick(job, '笔记', markRaw(PickNotesPage), { width: 920, height: 680 }, { heads })
+export const PUT: MenuItem[] = [{ key: 'put:map', label: '地图、地点…' }, { key: 'put:person', label: '人物…' }, { key: 'put:entry', label: '资料…' }]
+/** 刚放上去的：放在谁身上、哪几篇。【笔记】看到是自己的就亮一下，用完清掉。 */
+export const landedNotes = shallowRef<{ holder: string; notes: string[] } | null>(null)
+
+const unitsOf = (l: readonly Picked[]): Unit[] => l.flatMap((p) => (p.to.kind === 'note' ? [{ note: p.to.note, page: p.to.page }] : []))
+/** 笔记为什么不能放到它上面；null = 能放。 */
+export function noPlace(to: TargetRef): string | null {
+  if (to.kind === 'ext') return '不在这个战役里'
+  if (to.kind === 'scene' && spotOf(to)) return '放到这张地图上'
+  return to.kind === 'entry' && (spotOf(to) || isBook(to.prop)) ? '笔记放不到书上' : null
+}
+
+export function usePutNotes(ui: Ui) {
+  const map = ui.map, ops = useNoteOps(ui)
+  const gone = (h: HolderRef, name: string): string | null => (h.kind !== 'entry' && ui.view(h).state === 'gone' ? `「${name}」已经不在了` : null)
+  const alive = (k: string): boolean => { const i = parseKey(k); return i?.kind !== 'note' || map.visibleById.has(i.note) }
+  function land(h: HolderRef, notes: string[]): void { setTimeout(() => { landedNotes.value = { holder: refKey(h), notes } }, 80) } // 等挑的那一页关好
+
+  /** 【笔记】的 ＋ → 放已有的…：挑几篇放到这个东西上。 */
+  function onto(h: HolderRef, title: string): void {
+    const name = title || ui.view(h).name || '这里'
+    const on = (k: string): boolean => { const i = parseKey(k); return i?.kind === 'note' && map.heldRowsOf(h).some((r) => r.note === i.note && (r.page === null || r.page === (i.page ?? null))) }
+    pickNotes({
+      who: { holder: h, name }, title: `放一篇到「${name}」`, done: '放到这里', many: true, state: (k) => (on(k) ? 'here' : null), lost: () => gone(h, name), has: alive,
+      finish: async (l) => { const units = unitsOf(l); await ops.ready(h); ops.undoToast(units.length > 1 ? `已放上 ${units.length} 篇笔记` : `已放到「${name}」`, map.carryNotes(units, h)); land(h, units.map((u) => u.note)) },
+      fresh: async (n) => { await ops.ready(h); const mark = map.markNotes(), id = await map.createNote({ name: n, holder: h }); ops.undoToast(`已新建《${n}》，放到「${name}」`, mark()); land(h, [id]) },
+    })
+  }
+  /** 放到 ▸、“出现在”旁边的 ＋：给这一篇挑几处。地图上点空白处，就在那里放一个图钉。 */
+  function to(u: Unit, name: string, where: string): void {
+    const held = (t: TargetRef): boolean => { const h = readHolder(t); return !!h && map.heldRowsOf(h).some((r) => r.note === u.note && (r.page === null || r.page === u.page)) }
+    const job: PickJob = {
+      title: `把《${name}》放到…`, done: '放上去', many: true, spots: true,
+      state: (k) => { const i = parseKey(k); if (!i || i.kind === 'note' || i.kind === 'page') return null; const no = noPlace(i); return no ? { no } : held(i) ? 'here' : null },
+      lost: () => (map.visibleById.has(u.note) ? null : `《${name}》已经不在了`),
+      finish: async (l) => {
+        const holders = l.flatMap((p) => { const h = p.to.kind === 'note' || p.to.kind === 'spot' ? null : readHolder(p.to); return h ? [h] : [] }), spots = l.flatMap((p) => (p.to.kind === 'spot' ? [p.to] : []))
+        await ops.ready(...holders)
+        ops.undoToast(l.length > 1 ? `已放到 ${l.length} 处` : `已放到「${l[0]!.name}」`, await map.putNote(u, { holders, spots }))
+      },
+    }
+    if (where === 'put:map') pickOnMap(job); else if (where === 'put:person') pickActors(job); else pickLibrary(job)
+  }
+  /** 图钉的 换成别的笔记…：只挑一篇，图钉还在原来的地方。 */
+  async function pin(scene: string, id: string): Promise<void> {
+    const now = (): { note: string | null; page: string | null } | undefined => map.pinsOf(scene).find((p) => p.id === id)
+    const got = await askOne((j) => pickNotes(j), { title: '把图钉换成…', done: '换成它', lost: () => (now() ? null : '这个图钉已经不在了'), has: alive,
+      state: (k) => { const i = parseKey(k), p = now(); return i?.kind === 'note' && p?.note === i.note && p.page === (i.page ?? null) ? 'here' : null } })
+    if (got?.to.kind !== 'note') return
+    try { ops.undoToast(`图钉换成了《${got.name}》`, await map.repointPin(scene, id, { note: got.to.note, page: got.to.page })) } catch (e) { ops.fail('没能换', e) }
+  }
+  return { onto, to, pin }
+}
