@@ -110,10 +110,10 @@ const holder = computed(() => ({ kind: 'entry' as const, set: props.entryRef.set
 /** 点开过【关联】才算（要认全部笔记里的标签），点开以后页签上才有数。 */
 const relatedOn = ref(false)
 watch(tab, (t) => { if (t === 'related') relatedOn.value = true })
-const held = useHeld(() => holder.value, () => (detail.value ? itemName(detail.value.item) : ''), () => relatedOn.value && !!campaign.owner)
+const held = useHeld(() => holder.value, () => (detail.value ? itemName(detail.value.item) : ''), () => relatedOn.value && campaign.hasCampaign)
 /** 没开战役：没有【笔记】，【关联】只剩原书里的。 */
-const tabs = computed(() => { const [notes, related] = held.tabs.value; return [{ id: 'body' as const, label: '正文' }, { id: 'background' as const, label: '背景' }, { id: 'images' as const, label: '图片' }, ...(campaign.owner ? [notes!, related!] : [{ id: 'related' as const, label: '关联' }]), { id: 'versions' as const, label: '版本' }] })
-watch(() => !!campaign.owner, (on) => { if (!on && tab.value === 'notes') tab.value = 'body' })
+const tabs = computed(() => { const [notes, related] = held.tabs.value; return [{ id: 'body' as const, label: '正文' }, { id: 'background' as const, label: '背景' }, { id: 'images' as const, label: '图片' }, ...(campaign.hasCampaign ? [notes!, related!] : [{ id: 'related' as const, label: '关联' }]), { id: 'versions' as const, label: '版本' }] })
+watch(() => campaign.hasCampaign, (on) => { if (!on && tab.value === 'notes') tab.value = 'body' })
 const enabled = ref(true)
 /** 中 / En 切换：只是同一个来源的另一种语言版本（作者的配对）；对不上就灰掉。 */
 const langs = useEntryLangStore()
@@ -267,7 +267,7 @@ async function setEnabled(next: boolean): Promise<void> {
         </span>
       </div>
       <div class="lib-entrytabs">
-        <TabRow v-if="!bodyOnly" v-model="tab" class="lib-entrytabs__list" :tabs="tabs" label="条目内容"><template #end><HeldEnd v-if="campaign.owner" :held="held" :page="tab" /></template></TabRow>
+        <TabRow v-if="!bodyOnly" v-model="tab" class="lib-entrytabs__list" :tabs="tabs" label="条目内容"><template #end><HeldEnd v-if="campaign.hasCampaign" :held="held" :page="tab" /></template></TabRow>
         <div v-if="tab === 'body'" role="tabpanel" class="lib-mscroll">
           <div class="lib-dbody">
             <div v-if="state.d.pending" class="lib-banner" data-testid="entry-pending"><span class="lib-pending"><Icon name="arrow-clockwise" :size="12" />更新中</span><span>刚改的内容还在后台整理，整理完这里自动换成新的。</span></div>
@@ -308,14 +308,14 @@ async function setEnabled(next: boolean): Promise<void> {
             <p v-else class="lib-muted">这份资料没有配图。</p>
           </div>
         </div>
-        <div v-if="tab === 'notes' && campaign.owner" role="tabpanel" class="lib-mscroll">
+        <div v-if="tab === 'notes' && campaign.hasCampaign" role="tabpanel" class="lib-mscroll">
           <div class="lib-dbody"><HeldPane :held="held" page="notes" /></div>
         </div>
         <div v-if="tab === 'related'" role="tabpanel" class="lib-mscroll">
           <div class="lib-dbody">
-            <HeldPane v-if="campaign.owner" :held="held" page="related" />
+            <HeldPane v-if="campaign.hasCampaign" :held="held" page="related" />
             <!-- 书里自己写的变体和表格：能点开，不能去掉，不算进数字 -->
-            <section :class="{ 'rl-book': !!campaign.owner }" data-testid="entry-book-related"><h4 v-if="campaign.owner">原书里的</h4><EntryAssociations :detail="state.d" :code-set="codeSet" /></section>
+            <section :class="{ 'rl-book': campaign.hasCampaign }" data-testid="entry-book-related"><h4 v-if="campaign.hasCampaign">原书里的</h4><EntryAssociations :detail="state.d" :code-set="codeSet" /></section>
           </div>
         </div>
         <div v-if="tab === 'versions'" role="tabpanel" class="lib-mscroll">
