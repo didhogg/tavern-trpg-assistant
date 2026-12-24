@@ -20,7 +20,8 @@ import { followIds, journalForFoundry, pageFromFoundry } from '../core/map/note-
 import { rawOwnership } from '../core/map/note-visibility'
 import { mergeRefImages, readRefImages, removeRefImage, type RefImage } from '../core/map/ref-images'
 import { assetsOfNote, mergeAssets, type AssetCell } from '../core/map/note-assets'
-import { heldBy, setHolderScope, type Scope } from '../core/map/note-attach'
+import { heldBy, heldRows, orderHeld, setHolderScope, type HeldRow, type Scope } from '../core/map/note-attach'
+import { isBook, openBookIn, planBook } from '../core/map/note-book'
 import { movePageIn, moveImpact } from '../core/map/note-move'
 import { duplicateNoteIn, duplicatePageIn, mergeImpact, mergeNotesIn, placeFolder, placeNote, placePage, splitPageIn } from '../core/map/note-order'
 import { parseKey, refKey } from '../core/map/refs'
@@ -167,7 +168,7 @@ export function useMapNotes(d: MapNotesDeps) {
    * 新建一条笔记，交回编号。attach = 同时挂到这个要素上（旧入口）；holder = 同时挂到这个持有者上（整篇，统一入口）；entries = 第一页的起稿内容。
    * 新建和挂接是同一次提交：失败不留下空笔记，也不留下孤立挂接。
    */
-  interface NewNote { name?: string; folder?: string | null; attach?: string; holder?: HolderRef; entries?: unknown[]; /** 自己先定好的编号（同一篇可能先后从两条路写进来，后到的不重复建）。 */ id?: string }
+  interface NewNote { name?: string; folder?: string | null; /** 从 ＋ 建在最外层的：记一个记号，以后放到地点上也还在「我的文件夹」里。 */ top?: boolean; attach?: string; holder?: HolderRef; entries?: unknown[]; /** 自己先定好的编号（同一篇可能先后从两条路写进来，后到的不重复建）。 */ id?: string }
   async function createNote(input: NewNote = {}): Promise<string> {
     const at = d.context?.(), made = newNote(input), entry = await d.kernelJournal(made.data)
     stillHere(at)
@@ -185,7 +186,7 @@ export function useMapNotes(d: MapNotesDeps) {
     const name = input.name?.trim() || (hit ? featureName(hit.layer, hit.feature) : '新笔记')
     // 新笔记排在同一个文件夹的最后（手动顺序 = 建的先后）
     const sort = Math.max(0, ...notes.value.filter((n) => (n.folder ?? null) === (input.folder ?? null)).map((n) => n.sort)) + 100
-    const data = newNoteData(id, docId(), name, { folder: input.folder ?? null, sort, ...(input.entries ? { entries: input.entries } : {}) }) as Record<string, unknown>
+    const data = newNoteData(id, docId(), name, { folder: input.folder ?? null, sort, ...(input.entries ? { entries: input.entries } : {}), ...(input.top && !input.folder ? { flags: { top: true } } : {}) }) as Record<string, unknown>
     const write = (entry: unknown): string => {
       guard()
       d.write((map) => {
@@ -381,6 +382,29 @@ export function useMapNotes(d: MapNotesDeps) {
     const undo = undoable(() => d.write((map) => splitPageIn(blockForWrite(map), { note, page, newNote: id, newId: docId }).raw))
     return { note: id, undo }
   }
+  /**
+   * 整理一本好几页的日志之前先拆成普通文件夹（稿 §9.1），再做 then；合成一步，交回撤销和拆出来的去处。只有一页的不拆，直接做 then。
+   * 文件夹和每一篇先各过一遍官方类，都好了才一次写进去；中间出错什么都不写。then 里 noteOf(页) = 那一页现在在哪一篇。
+   */
+  async function tidyBook(note: string, then?: (raw: Row, at: { folder: string | null; noteOf: (page: string) => string }) => Row): Promise<{ undo: () => void; folder: string | null; noteOf: (page: string) => string }> {
+    guard()
+    const raw = (Array.isArray(rawJournal.value) ? rawJournal.value : []).find((j) => isObject(j) && j._id === note) as Row | undefined
+    if (!raw) throw new Error('笔记不存在')
+    if (!isBook(raw)) {
+      const at = { folder: typeof raw.folder === 'string' && raw.folder ? raw.folder : null, noteOf: () => note }
+      return { undo: undoable(() => { if (then) d.write((map) => then(blockForWrite(map), at)) }), ...at }
+    }
+    const where = d.context?.(), plan = planBook(blockForWrite(rawMap()), note, docId)
+    const [folder, ...rows] = await Promise.all([d.kernelFolder({ kind: 'clean', type: NOTE_FOLDER_TYPE, data: plan.folder }), ...plan.entries.map((e) => d.kernelJournal(structuredClone(e.data)))])
+    guard(); stillHere(where)
+    const entries = new Map(plan.entries.map((e, i) => [e.page, rows[i]!])), at = { folder: String(folder!._id), noteOf: (page: string) => String(entries.get(page)?._id ?? note) }
+    const undo = undoable(() => d.write((map) => { const b = openBookIn(blockForWrite(map), plan, folder!, entries); return then ? then(b, at) : b }))
+    return { undo, ...at }
+  }
+  /** 一个东西上的几篇，照存着的先后，一行一篇（整篇的 page = null）。 */
+  const heldRowsOf = (holder: HolderRef): HeldRow[] => heldRows(rawMap(), holder, nativeNotes)
+  /** 同一个东西上的几篇排先后：给看得见的那几篇的新先后，看不见的留在原位。 */
+  const orderHeldAt = (holder: HolderRef, order: readonly HeldRow[]): (() => void) => { guard(); return undoable(() => d.write((map) => orderHeld(blockForWrite(map), holder, order, { newId: docId, nativeNotes }))) }
   /** 谁整篇挂着这篇笔记（持有者原样；来自索引，含限知看不到的）。 */
   const wholeHoldersOf = (id: string): HolderRef[] => {
     const out = new Map<string, HolderRef>()
@@ -447,6 +471,8 @@ export function useMapNotes(d: MapNotesDeps) {
   /** 删一页：摘掉指向这一页的挂接，不跳页、不扩大；最后一页不能删。 */
   function deleteNotePage(id: string, pageId: string): void { guard(); noteOrThrow(id); d.write((map) => deletePageIn(blockForWrite(map), id, pageId)) }
   function renameNoteAt(id: string, name: string): void { writeJournal((j) => renameNote(j, id, name)) }
+  /** 删文件夹：里面的移到上一级，或连子文件夹和笔记一起删；一步撤销。 */
+  const removeFolder = (id: string, withContents: boolean): (() => void) => { guard(); if (withContents) needFull(); return undoable(() => d.write((map) => deleteNoteFolderIn(blockForWrite(map), id, withContents))) }
   function moveNoteTo(id: string, folder: string | null): void {
     if (folder && !noteFolders.value.some((f) => f.id === folder)) throw new Error('文件夹不存在')
     writeJournal((j) => moveNote(j, id, folder))
@@ -551,12 +577,14 @@ export function useMapNotes(d: MapNotesDeps) {
   /**
    * 导入 FVTT 日志（.json，FVTT 日志右键「导出数据」的文件；7b ⑩，U7 决定 3）：一条或一组 JournalEntry 原样收进来（多页、页权限、秘密段原样存），
    * 交官方 JournalEntry 类洗；编号撞了换新编号，放最外层，来源记「FVTT 日志」。v9 老格式（正文在 content、没有 pages）原样收成一页。交回导入了几条。
+   * to：放进哪里——into 是从最外层起的文件夹名字（有同名的就用它，没有就建），at 是已有的文件夹编号；folders 是作者自己的日志文件夹，照样建在里面。文件夹和日志一次写进去。
    * from：从单一导入入口来时，日志原件所在的来源记录编号，记在插件扩展字段 sourceDoc 上（原件留在那条来源里，以后存进全局笔记库时一起带走）。
    */
   async function importFvttJournal(text: string, from?: string): Promise<number> { return (await importJournal(text, from)).count }
   /** 同上，交回「原编号 → 落地编号」（编号撞了换新编号时，场景里的 FVTT 地图笔记标记要跟着改指，见 stores/map-import.ts）。 */
-  async function importJournal(text: string, from?: string): Promise<{ count: number; ids: Record<string, string> }> {
+  async function importJournal(text: string, from?: string, to: { into?: readonly string[]; at?: string | null; folders?: readonly Row[] } = {}): Promise<{ count: number; ids: Record<string, string> }> {
     guard()
+    if (to.at && !noteFolders.value.some((f) => f.id === to.at)) throw new Error('文件夹不存在')
     let data: unknown
     try { data = JSON.parse(text) } catch { throw new Error('不是 JSON 文件') }
     const list = (Array.isArray(data) ? data : [data]).filter(isObject)
@@ -566,6 +594,26 @@ export function useMapNotes(d: MapNotesDeps) {
     const at = d.context?.()
     const out: Row[] = []
     const ids: Record<string, string> = {}
+    // ── 文件夹：先算好、洗好，最后和日志一起写 ──
+    const made: Row[] = [], used = new Set<string>(), docs = new Map((to.folders ?? []).filter((f) => f.type === NOTE_FOLDER_TYPE && typeof f._id === 'string').map((f) => [String(f._id), f])), landedIn = new Map<string, string | null>()
+    const folderIn = async (name: string, parent: string | null, sort?: number): Promise<string> => {
+      const old = noteFolders.value.find((f) => f.parent === parent && f.name === name && !used.has(f.id))
+      const id = old?.id ?? docId()
+      if (!old) made.push(await d.kernelFolder({ kind: 'clean', type: NOTE_FOLDER_TYPE, data: newFolderData(id, name, parent, sort ?? Math.max(0, ...noteFolders.value.filter((f) => f.parent === parent).map((f) => f.sort)) + 100) }))
+      return id
+    }
+    let root: string | null = to.at ?? null
+    for (const name of (to.into ?? []).map((x) => x.trim()).filter(Boolean)) root = await folderIn(name, root)
+    /** 作者写在哪个文件夹里 → 这里的哪个文件夹；作者没带文件夹清单的，直接放进要放的那个。 */
+    const placeIn = async (v: unknown, trail: readonly string[] = []): Promise<string | null> => {
+      const f = typeof v === 'string' ? docs.get(v) : undefined
+      if (!f || trail.includes(String(f._id))) return root
+      const k = String(f._id), hit = landedIn.get(k)
+      if (hit !== undefined) return hit
+      const id = await folderIn(String(f.name ?? '').trim() || '没有名字的文件夹', await placeIn(f.folder, [...trail, k]), Number(f.sort) || undefined)
+      used.add(id); landedIn.set(k, id)
+      return id
+    }
     for (const j of entries) {
       const pages = Array.isArray(j.pages) ? j.pages.map(pageFromFoundry) : [{ _id: docId(), name: j.name, type: 'text', text: { content: j.content, format: 1 } }]
       const id = typeof j._id === 'string' && j._id && !taken.has(j._id) ? j._id : docId()
@@ -573,13 +621,13 @@ export function useMapNotes(d: MapNotesDeps) {
       ids[typeof j._id === 'string' && j._id ? j._id : id] = id
       const flags = isObject(j.flags) ? j.flags : {}
       const mine = isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as Row : {}
-      const { content: _c, folder: _f, ...rest } = j
-      void _c; void _f
-      out.push(await d.kernelJournal({ ...rest, _id: id, folder: null, pages, flags: { ...flags, [MAP_FLAG]: { ...mine, source: 'FVTT 日志', ...(from ? { sourceDoc: from } : {}), ownershipRaw: rawOwnership({ ...j, pages: pages as unknown[] }) } } }))
+      const { content: _c, folder: from0, ...rest } = j
+      void _c
+      out.push(await d.kernelJournal({ ...rest, _id: id, folder: await placeIn(from0), pages, flags: { ...flags, [MAP_FLAG]: { ...mine, ...(to.at === null ? { top: true } : {}), source: 'FVTT 日志', ...(from ? { sourceDoc: from } : {}), ownershipRaw: rawOwnership({ ...j, pages: pages as unknown[] }) } } }))
     }
     stillHere(at)
     const moved = new Map(Object.entries(ids).filter(([a, b]) => a !== b))
-    writeJournal((jn) => [...jn, ...out.map((j) => followIds(j, moved))])
+    d.write((map) => { const b = blockForWrite(map); return { ...b, folders: [...(Array.isArray(b.folders) ? b.folders as unknown[] : []), ...made], journal: [...(Array.isArray(b.journal) ? b.journal as unknown[] : []), ...out.map((j) => followIds(j, moved))] } })
     return { count: out.length, ids }
   }
 
@@ -592,7 +640,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
 
   return {
-    notes, renameMentions, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, deleteFolderUndoable, deletePageUndoable, exportFolderText, placeNoteAt, placeFolderAt, placePageAt, movePageUndoable, splitPage, mergeCheck, mergeInto, duplicateNote, duplicatePage, deleteNotePage, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
+    notes, tidyBook, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, deleteFolderUndoable, deletePageUndoable, exportFolderText, placeNoteAt, placeFolderAt, placePageAt, movePageUndoable, splitPage, mergeCheck, mergeInto, duplicateNote, duplicatePage, deleteNotePage, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
     createNoteFolder, editNoteFolder, deleteNoteFolder, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, storeImage,
     featureImages, sceneImages, setFeatureImages, setSceneImages, removeFeatureImage, ownAssets, addOwnAsset, removeOwnAsset, assetSummary,
   }

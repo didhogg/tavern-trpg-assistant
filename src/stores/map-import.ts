@@ -3,7 +3,7 @@
 //   分配了才存（驾驶员 12-15）：计划里没分配到任何地图 / 层级 / 笔记库的来源不写存档，这一批新存的原件字节清掉。
 //   放到哪里沿用原来的归属规则：开着战役 = 只进当前战役；没开战役 = 地图库空间（进全局库要用户明确选，由外层入口决定 space）。
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
-import { mapBlockOf, backgroundOf, levelsOf, pluginFlags, type MapView, type SceneData } from '../core/map/data'
+import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, mapBlockOf, backgroundOf, levelsOf, pluginFlags, type MapView, type SceneData } from '../core/map/data'
 import { analyzeLocation, type LocationAccess } from '../core/map/content/locations'
 import { browserNet, fetchBytes } from '../core/map/content/net'
 import { sniffImageMime } from '../core/files/images'
@@ -12,7 +12,7 @@ import { analyzeImport, type ImportAnalysis, type ImportInput, type LibraryMapId
 import { imagesOf, sourceCan } from '../core/map/content/home'
 import { buildPlan } from '../core/map/content/build-tree'
 import { prepareInputs } from '../core/map/content/archive'
-import { fvttDrafts, fvttJournal, uvttDraft } from '../core/map/content/vtt'
+import { fvttDrafts, fvttJournal, fvttJournalFolders, uvttDraft } from '../core/map/content/vtt'
 import type { MapContentService } from '../core/map/content/service'
 import { boundsOf } from '../core/map/layers'
 import { readSources, putSources, releaseBaseUse, secretLinksIn, shownUrl, swapLinks, type SourceDoc } from '../core/map/sources/records'
@@ -55,7 +55,7 @@ interface Deps {
   renameLevel: (id: string, levelId: string, name: string) => Promise<void>
   importScenes: (drafts: readonly SceneDraft[], target: { atlas: string | null; folder?: string | null; parent: string | null; name: string; quiet?: boolean }) => Promise<string[]>
   /** 日志进笔记库；from = 日志来自哪条来源（笔记上记下）。交回「原编号 → 落地编号」。 */
-  importJournal: (text: string, from?: string) => Promise<{ count: number; ids: Record<string, string> }>
+  importJournal: (text: string, from?: string, to?: { into?: readonly string[]; folders?: readonly Record<string, unknown>[] }) => Promise<{ count: number; ids: Record<string, string> }>
   write: (fn: (map: unknown) => Record<string, unknown>) => void
   ensureSources: (sceneId: string) => Promise<void>
   /** 动过勾选的图加了新来源：里面默认不勾的，读完补记进这张图的勾选（stores/map.ts）。 */
@@ -247,8 +247,18 @@ export function useMapImport(d: Deps) {
     const fvtt = new Map<string, SceneDraft[]>()
     // 场景草稿：建成图的场景，和只当玩家版用的场景（单选玩家版时它的来源里没有别的场景建图）
     for (const id of new Set([...plan.maps.flatMap((m) => (m.fvtt ? [m.fvtt.source] : [])), ...plan.puts.flatMap((x) => (x.as === 'player' ? [x.source] : []))])) fvtt.set(id, await fvttDrafts(doc(id), await svc.withItem(a.loaded[id]!, 'scenes'), d.bytes))
-    const journal: Array<{ source: string; entries: Record<string, unknown>[] }> = []
-    for (const put of plan.puts) if (put.as === 'notes') journal.push({ source: put.source, entries: fvttJournal(await svc.withItem(a.loaded[put.source]!, 'journal')) })
+    const journal: Array<{ source: string; entries: Record<string, unknown>[]; folders: Record<string, unknown>[] }> = []
+    for (const put of plan.puts) if (put.as === 'notes') {
+      const l = await svc.withItem(a.loaded[put.source]!, 'journal')
+      journal.push({ source: put.source, entries: fvttJournal(l), folders: l.items.some((i) => i.key === 'folders') ? fvttJournalFolders(await svc.withItem(l, 'folders')) : [] })
+    }
+    /** 日志收进和地图同名的文件夹；这份来源一次带来好几张图的，用地图集的名字；放进默认地图集的（几份冒险都在那里，分不清是哪份的）、没带图的，用文件名。 */
+    const homeOf = (source: string): string => {
+      const own = plan.maps.filter((m) => m.fvtt?.source === source), mine = own.length ? own : plan.maps
+      if (mine.length === 1) return mine[0]!.name
+      const at = mine[0]?.atlas, home = !at ? undefined : isKey(at) ? plan.atlases.find((x) => x.key === at.key)?.name : at.id === DEFAULT_ATLAS_ID ? undefined : d.view.value.folders.find((f) => f._id === at.id)?.name
+      return (home === DEFAULT_ATLAS_NAME ? undefined : home) ?? doc(source).name.replace(/\.[^.]+$/, '')
+    }
     // 场景 / 日志里内嵌的带密钥地址（不分字段：底图、玩家版、图块、图钉图片、正文里的图）：导入时取一次存成本机原件，草稿里改指本机原件；
     //   取不到或不是图片 = 这次整批不落地（不写带密钥的地址，也不留半张图）。原件本身不改（导出时另有一道：原件里写着密钥 = 不许带出去）
     const stored: string[] = []
@@ -289,7 +299,7 @@ export function useMapImport(d: Deps) {
       // 日志先进笔记库：编号撞了会换新编号，后面建 FVTT 场景时把场景里的地图笔记标记（Note.entryId）改指到落地编号。
       // 对照表按来源各记一份：同批两份冒险内部编号相同时，各自的图钉只指回自己那份的日志（P8-2 第三步）。
       const noteIds = new Map<string, Record<string, string>>()
-      for (const { source, entries } of journal) if (entries.length) noteIds.set(source, (await d.importJournal(JSON.stringify(entries), source)).ids)
+      for (const { source, entries, folders: authored } of journal) if (entries.length) noteIds.set(source, (await d.importJournal(JSON.stringify(entries), source, { into: [homeOf(source)], folders: authored })).ids)
       /** 图钉指的日志落地编号：先找同一来源（FVTT 冒险 / 同一份文件）；没有再找本批别的来源，只在恰好一份有这个编号时用；几份都有 = 分不清，不乱指。 */
       const landed = (scene: string, entry: string): string | undefined => {
         const own = noteIds.get(scene)?.[entry]

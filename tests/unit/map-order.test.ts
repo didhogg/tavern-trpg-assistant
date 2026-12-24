@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { moveSceneToAtlas } from '../../src/core/map/atlas'
 import { readMap, type FolderData, type SceneData } from '../../src/core/map/data'
-import { atlasOrderWith, atlasPositionChoices, atlasStepOrder, placeScene, positionChoices, siblingsUnder, stepSlot } from '../../src/core/map/order'
+import { atlasOrderWith, atlasPositionChoices, atlasStepOrder, placeScene, placeSceneAcross, positionChoices, siblingsUnder, stepSlot } from '../../src/core/map/order'
 import { buildTree } from '../../src/core/map/tree'
 
 const sc = (id: string, name: string, parent?: string, sort = 0, folder = 'F'): Record<string, unknown> => ({ _id: id, name, folder, sort, flags: parent ? { 'trpg-assistant': { parent } } : {} })
@@ -126,5 +126,17 @@ describe('确认窗文字（A5）：某类为 0 就不写', () => {
     expect(mergeImpactText({ fromName: '旧仓库', intoName: '深水城', kids: 2, newParent: '北地全图', atlasName: '剑湾北地', renamed: null, warnings: [] })[2]).toBe('「旧仓库」从地图树里消失；它的 2 张子地图改挂到「北地全图」下。')
     expect(mergeImpactText({ fromName: '旧仓库', intoName: '深水城', kids: 1, newParent: null, atlasName: '剑湾北地', renamed: null, warnings: [] })[2]).toBe('「旧仓库」从地图树里消失；它的 1 张子地图留在「剑湾北地」顶层。')
     expect(mergeImpactText({ fromName: '旧仓库', intoName: '深水城', kids: 0, newParent: null, atlasName: 'x', renamed: { from: '旧仓库', to: '旧仓库（2）' }, warnings: [] })[0]).toContain('一层「旧仓库（2）」')
+  })
+})
+
+describe('放到别的集里某张图下面（一次算完）', () => {
+  it('连子地图一起过去，挂在那张图下面、排在指定位置；原来的集里没有它了', () => {
+    const m = { ...raw(), scenes: [...raw().scenes, sc('Q', '另集二', 'Z', 100, 'G')] }, r = placeSceneAcross(m, 'N', { atlas: 'G', parent: 'Z', before: 'Q', withKids: true }), inG = scenes(r.map).filter((s) => s.folder === 'G')
+    expect(names(inG, 'Z')).toEqual(['北地全图', '另集二']); expect(names(inG, 'N')).toEqual(['博德之门', '卡林港', '深水城']); expect(inF(r.map).map((s) => s.name)).toEqual(['旧仓库'])
+  })
+  it('只带自己：子地图留在原来的集里；同一个集里 = 普通的挪位置；不能挂到自己的子地图下、不在那个集里的图下', () => {
+    const r = placeSceneAcross(raw(), 'N', { atlas: 'G', parent: 'Z', before: null, withKids: false }); expect(names(inF(r.map), null).sort()).toEqual(['博德之门', '卡林港', '旧仓库', '深水城'].sort())
+    expect(placeSceneAcross(raw(), 'W', { atlas: 'F', parent: 'N', before: 'B', withKids: true })).toEqual(placeScene(raw(), 'W', { parent: 'N', before: 'B' }))
+    expect(() => placeSceneAcross(raw(), 'N', { atlas: 'F', parent: 'W', before: null, withKids: true })).toThrow(/自己的子地图/); expect(() => placeSceneAcross(raw(), 'N', { atlas: 'G', parent: 'O', before: null, withKids: true })).toThrow(/同一个地图集/)
   })
 })

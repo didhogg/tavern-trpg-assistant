@@ -170,11 +170,14 @@ export function patchNote(journal: unknown, id: string, fn: (entry: Row) => Row)
   if (!hit) throw new Error('笔记不存在')
   return next
 }
+/** 在最外层 = 记上 top；在文件夹里 = 去掉。 */
+export const withTop = (j: Row): Row => (str(j.folder) ? (flagsOf(j).top === undefined ? j : withFlags(j, { top: undefined })) : withFlags(j, { top: true }))
 /** 手改过的标记（UNIT 3 重导来源时不盖手改）。 */
 const edited = (j: Row): Row => withFlags(j, { edited: true })
 
 export const renameNote = (journal: unknown, id: string, name: string): unknown[] => patchNote(journal, id, (j) => edited({ ...j, name }))
-export const moveNote = (journal: unknown, id: string, folder: string | null): unknown[] => patchNote(journal, id, (j) => ({ ...j, folder }))
+/** folder = null：用户自己放在最外层，记一个记号，以后放到地点上也还在「我的文件夹」里；放进文件夹时去掉。 */
+export const moveNote = (journal: unknown, id: string, folder: string | null): unknown[] => patchNote(journal, id, (j) => withTop({ ...j, folder }))
 export const setNoteFlags = (journal: unknown, id: string, patch: { tags?: string[]; pinned?: boolean; group?: string | null; images?: RefImage[]; secret?: boolean }): unknown[] =>
   patchNote(journal, id, (j) => withFlags(j, {
     ...(patch.images !== undefined ? { images: patch.images.length ? patch.images : undefined } : {}),
@@ -282,10 +285,21 @@ export function deletePageIn(raw: Row, id: string, pageId: string): Row {
 }
 
 /** 删文件夹：里面的笔记和子文件夹移到它的上一级（官方删文件夹不删内容的做法），挂接不断。 */
-export function deleteNoteFolderIn(raw: Row, id: string): Row {
+/** 一个文件夹和它下面全部的文件夹（笔记文件夹）。 */
+export function foldersInside(folders: readonly NoteFolder[], id: string): Set<string> {
+  const out = new Set([id])
+  for (let grew = true; grew;) { grew = false; for (const f of folders) if (f.parent && out.has(f.parent) && !out.has(f.id)) { out.add(f.id); grew = true } }
+  return out
+}
+/** withContents = 子文件夹和里面的笔记一起删；不给 = 里面的移到上一级。 */
+export function deleteNoteFolderIn(raw: Row, id: string, withContents = false): Row {
   const folders = list(raw.folders)
   const me = folders.find((f) => object(f) && f._id === id && f.type === NOTE_FOLDER_TYPE) as Row | undefined
   if (!me) throw new Error('文件夹不存在')
+  if (withContents) {
+    const gone = foldersInside(readNoteFolders(folders), id), notes = list(raw.journal).flatMap((j) => (object(j) && gone.has(str(j.folder)) ? [str(j._id)] : []))
+    return notes.reduce(deleteNoteIn, { ...raw, folders: folders.filter((f) => !(object(f) && f.type === NOTE_FOLDER_TYPE && gone.has(str(f._id)))) })
+  }
   const up = str(me.folder) || null
   return {
     ...raw,
@@ -312,6 +326,25 @@ export function noteHolders(layers: readonly MapLayer[], scenes: readonly { _id:
   return out
 }
 
+/** 正文里命中的那一句：前后各留十来个字，换行当空格；没有 = null。 */
+export interface TextHit { before: string; hit: string; after: string; /** 在这段字里的位置。 */ index: number }
+export function textHit(text: string, query: string, around = 12): TextHit | null {
+  const q = query.trim(), m = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu').exec(text) : null
+  if (!m) return null
+  const index = m.index, hit = m[0]
+  const flat = (s: string): string => s.replace(/\s+/g, ' '), head = [...flat(text.slice(0, index)).trimStart()], tail = [...flat(text.slice(index + hit.length)).trimEnd()]
+  return { before: `${head.length > around ? '…' : ''}${head.slice(-around).join('')}`, hit, after: `${tail.slice(0, around).join('')}${tail.length > around ? '…' : ''}`, index }
+}
+/** 一页（整篇只有一页时就是这一篇）里：名字中了、以前打的标签中了，还是正文中了。 */
+export function pageHit(n: Pick<Note, 'name' | 'tags'>, page: Pick<NotePage, 'name' | 'entries'> | null, query: string, book = false): { by: 'name' | 'tag' | 'text'; text?: TextHit } | null {
+  const q = query.trim().toLowerCase()
+  if (!q) return null
+  if ((book ? page?.name ?? '' : n.name).toLowerCase().includes(q)) return { by: 'name' }
+  if (n.tags.some((t) => t.toLowerCase().includes(q))) return { by: 'tag' }
+  const text = page?.entries ? textHit(entriesText(page.entries), query) : null
+  return text ? { by: 'text', text } : null
+}
+
 /** 搜笔记（标题 + 正文，不分大小写；空 = 全部）。 */
 export function matchNote(n: Note, query: string): boolean {
   const q = query.trim().toLowerCase()
@@ -336,8 +369,8 @@ export function arrangeHeld(notes: readonly Note[]): { group: string | null; not
 export interface NoteOrigin { note: Note; layer: MapLayer | null; featureId: string | null; sceneName: string }
 /** 交回文件夹路径（从最外层起，一级一个名字）；不管 = null，交给下一条规则。 */
 export type SourceFolderRule = (o: NoteOrigin) => string[] | null
-/** 通用规则（FVTT / 地图包）：「来源 · 地图名」一层。 */
-export const defaultSourceFolder: SourceFolderRule = (o) => [`来源 · ${o.sceneName || o.note.source || '未知地图'}`]
+/** 通用规则（FVTT / 地图包）：和地图同名的一层。 */
+export const defaultSourceFolder: SourceFolderRule = (o) => [o.sceneName || o.note.source || '未知地图']
 
 /** 还没归档的来源笔记 → 各自该进的文件夹路径（只看：有 origin、没进过文件夹、没归过档）。 */
 export function sourceFolderPlan(notes: readonly Note[], layers: readonly MapLayer[], sceneName: (id: string) => string, rules: readonly SourceFolderRule[]): { id: string; path: string[] }[] {

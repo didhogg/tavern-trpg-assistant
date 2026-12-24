@@ -278,3 +278,17 @@ describe('在线素材恢复', () => {
     })
   })
 })
+
+describe('删分类，连里面的一起删（单元 2 §2.3）', () => {
+  it('子分类和素材一起没了；还用在别的用途里的只去掉这个用途；内置的只记差别；一次撤销全部放回，文件一直保着', async () => {
+    await withDb(async (db) => {
+      const c = new AssetCenter(db), gone: string[] = [], m = new AssetManager(db, Date.now, undefined, undefined, async (x) => { gone.push(x.id) }), nodes = async () => nodesOf('illustration', await db.assetCategories.where('use').equals('illustration').toArray())
+      const top = await m.createCategory('illustration', null, '城里', await nodes()), sub = await m.createCategory('illustration', top.id, '酒馆', await nodes())
+      const at = (id: string, category: string | null, more: object[] = []) => c.store.create({ ...mk(id), uses: [{ use: 'illustration', category, settings: {} }, ...more] } as never, { file: { bytes: png(id.length + 10 + Number(!!category) + more.length) } })
+      const a = await at('甲', top.id), b = await at('乙乙', sub.id, [{ use: 'token', category: null, settings: {} }]), other = await at('丙丙丙', null), was = JSON.stringify([await db.assetCards.toArray(), await db.assetCategories.toArray()])
+      const node = (await nodes()).find((n) => n.id === top.id)!, r = await m.deleteCategory('illustration', node, await nodes(), { withContents: true, builtin: ['builtin:phosphor:sword', '不是内置'] })
+      expect((await db.assetCards.toArray()).map((x) => [x.id, x.uses.map((u) => u.use)]).sort()).toEqual([[b.id, ['token']], [other.id, ['illustration']]].sort()); expect((await nodes()).filter((n) => [top.id, sub.id].includes(n.id) && !n.hidden)).toEqual([]); expect(gone).toEqual([a.id]); expect((await m.diffs.summary()).deleted).toBe(1)
+      await m.undo(r.undo); expect(JSON.stringify([await db.assetCards.toArray(), await db.assetCategories.toArray()])).toBe(was); expect((await m.diffs.summary()).deleted).toBe(0)
+    })
+  })
+})

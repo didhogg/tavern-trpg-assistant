@@ -46,10 +46,10 @@ describe('地图', () => {
     b = setHolderScope(b, { kind: 'scene', scene: 'S' }, 'M', 'whole', deps())
     expect((b.scenes as Row[])[0]).toMatchObject({ journal: 'N', journalEntryPage: 'p2' })
     expect(readNoteLinks(b.noteLinks)).toEqual([{ holder: { kind: 'scene', scene: 'S' }, note: 'M' }])
-    // 主笔记改成两页：从原生槽挪到扩展
+    // 主笔记改成两页：还排在最前面，所以第一页仍是主笔记，第二页跟在它后面、排在 M 前面（单元 2 指令 §2.3：主笔记永远是第一篇，先后不变）
     b = setHolderScope(b, { kind: 'scene', scene: 'S' }, 'N', ['p1', 'p2'], deps())
-    expect((b.scenes as Row[])[0]).toMatchObject({ journal: null, journalEntryPage: null })
-    expect(readNoteLinks(b.noteLinks).filter((l) => l.note === 'N').map((l) => l.page)).toEqual(['p1', 'p2'])
+    expect((b.scenes as Row[])[0]).toMatchObject({ journal: 'N', journalEntryPage: 'p1' })
+    expect(readNoteLinks(b.noteLinks).map((l) => [l.note, l.page ?? null])).toEqual([['N', 'p2'], ['M', null]])
     // 解除后原生槽仍空、旧关系不复活
     b = setHolderScope(b, { kind: 'scene', scene: 'S' }, 'N', null, deps())
     expect(heldBy(b, { kind: 'scene', scene: 'S' }, () => []).map((h) => h.note)).toEqual(['M'])

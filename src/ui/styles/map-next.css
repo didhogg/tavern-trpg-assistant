@@ -159,7 +159,7 @@ button.mn-card:disabled span { color: inherit; }
 .mn-right > .mn-near { flex: 1 1 auto; min-height: 0; }
 .mn-right__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
 .mn-right__title { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--fw-semibold); }
-.mn-right__where { margin: 0; color: var(--text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mn-right__where { margin: 0; color: var(--text2); overflow-wrap: anywhere; } /* 写全，放不下往下折：最里面那几个字最有用，不能截掉 */
 .mn-right__acts { display: flex; gap: var(--sp-2); }
 .mn-right__nearby h3 { margin: 0 0 4px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 .mn-right__nearby p { margin: 0; color: var(--text2); }
@@ -171,6 +171,8 @@ button.mn-card:disabled span { color: inherit; }
 .mn-sheet__fold { position: absolute; top: 0; right: 4px; }
 .mn-sheet__body { flex: 1; min-height: 0; overflow: auto; }
 .mn-sheet__bar { height: 40px; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2); }
+.mn-sheet__at { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mn-sheet__near { flex: none; }
 .mn-sheet__sum { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 
 /* D09 新建空白图 */

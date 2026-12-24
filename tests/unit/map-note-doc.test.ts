@@ -3,7 +3,7 @@ import { docToEntries, entriesToDoc, inlineText, readsBack, type DocNode, type N
 import { dropLinks, fvttTarget, linksIn, mapLinks, parseTarget, readFvtt, targetString, type TrpgTarget } from '../../src/core/map/note-tags'
 import { rekeyLayerRefs, rekeyRefs } from '../../src/core/map/feature-keys'
 import { imageEntry, imagesInEntries, mergeRefImages, readRefImages } from '../../src/core/map/ref-images'
-import { defaultSourceFolder, findFolderPath, newNoteData, readNotes, sourceFolderPlan, type SourceFolderRule } from '../../src/core/map/journal'
+import { defaultSourceFolder, findFolderPath, newNoteData, pageHit, readNotes, sourceFolderPlan, textHit, type SourceFolderRule } from '../../src/core/map/journal'
 import { readLayers } from '../../src/core/map/layers'
 
 const F_DOC = { type: 'doc' as const }
@@ -129,12 +129,12 @@ describe('来源文件夹', () => {
   const F = 'trpg-assistant'
   const layers = readLayers({ layers: [{ id: 'L1', scene: 'S1', name: '地点', kind: 'place', data: { type: 'FeatureCollection', features: [] } }] }).layers
   const src = (id: string, extra: Record<string, unknown> = {}) => ({ ...newNoteData(id, `${id}p`, id), flags: { [F]: { origin: JSON.stringify(['L1', 'a']), source: '包', ...extra } } })
-  it('没归过档的来源笔记 → 「来源 · 地图名」；手写、已在文件夹、归过的不动；体系规则在前', () => {
+  it('没归过档的来源笔记 → 和地图同名的文件夹；手写、已在文件夹、归过的不动；体系规则在前', () => {
     const notes = readNotes([src('A'), src('B', { filed: true }), { ...src('C'), folder: 'F1' }, newNoteData('M', 'Mp', '手写')])
-    expect(sourceFolderPlan(notes, layers, () => '深水城', [])).toEqual([{ id: 'A', path: ['来源 · 深水城'] }])
+    expect(sourceFolderPlan(notes, layers, () => '深水城', [])).toEqual([{ id: 'A', path: ['深水城'] }])
     const adventure: SourceFolderRule = (o) => (o.note.source === '包' ? ['失落矿坑', '第一章'] : null)
     expect(sourceFolderPlan(notes, layers, () => '深水城', [adventure])[0]!.path).toEqual(['失落矿坑', '第一章'])
-    expect(defaultSourceFolder({ note: notes[0]!, layer: null, featureId: null, sceneName: '' })).toEqual(['来源 · 包'])
+    expect(defaultSourceFolder({ note: notes[0]!, layer: null, featureId: null, sceneName: '' })).toEqual(['包'])
   })
   it('按名字一级级找已有文件夹', () => {
     const folders = [{ id: 'f1', name: '失落矿坑', parent: null, sort: 0 }]
@@ -157,5 +157,16 @@ describe('5E：表格、清单、秘密段往返无损', () => {
     const doc = entriesToDoc(e)
     expect(doc.content[0]!.type).toBe('secretBlock')
     expect(docToEntries(doc)).toEqual(e)
+  })
+})
+
+describe('搜索中在哪（单元 2 §2.3）', () => {
+  it('正文：前后各留 12 个字，换行当空格，不分大小写，位置对得上', () => {
+    const text = '一二三四五六七八九十甲乙丙丁\n戊Goblin己庚辛', h = textHit(text, 'goblin')!
+    expect(h).toEqual({ before: '…五六七八九十甲乙丙丁 戊', hit: 'Goblin', after: '己庚辛', index: text.indexOf('Goblin') }); expect(textHit('短', '短')).toEqual({ before: '', hit: '短', after: '', index: 0 }); expect(textHit('a', 'b')).toBeNull(); expect(textHit('x(1)*', '(1)*')!.hit).toBe('(1)*'); expect(textHit('字', ' ')).toBeNull()
+  })
+  it('名字、以前打的标签、正文，先中哪样说哪样；好几页的日志看的是页名', () => {
+    const n = { name: '守卫名册', tags: ['秘闻'] }, p = { name: '夜班', entries: ['老汤姆在这里'] }
+    expect(pageHit(n, p, '守卫')).toEqual({ by: 'name' }); expect(pageHit(n, p, '守卫', true)).toBeNull(); expect(pageHit(n, p, '夜', true)).toEqual({ by: 'name' }); expect(pageHit(n, p, '秘闻')).toEqual({ by: 'tag' }); expect(pageHit(n, p, '汤姆')!.text).toMatchObject({ before: '老', hit: '汤姆', after: '在这里' })
   })
 })

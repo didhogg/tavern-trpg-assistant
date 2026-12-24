@@ -83,4 +83,6 @@ export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, bytes: Byte
 }
 
 /** FVTT 日志来源（单独的日志导出 / 冒险里的日志）→ JournalEntry 原样（交笔记库导入）。loaded 要已读出 journal 这一项。 */
+/** 作者自己的日志文件夹（冒险里的 Folder，type = JournalEntry）；loaded 要已读出 folders 这一项。单独的日志导出没有。 */
+export const fvttJournalFolders = (loaded: LoadedSource): Record<string, unknown>[] => (loaded.objects.get('folders') ?? []).map((o) => o.value).filter((f): f is Record<string, unknown> => isObj(f) && f.type === 'JournalEntry')
 export const fvttJournal = (loaded: LoadedSource): Record<string, unknown>[] => (loaded.objects.get('journal') ?? []).map((o) => structuredClone(o.value) as Record<string, unknown>)

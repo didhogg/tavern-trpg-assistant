@@ -73,7 +73,7 @@ export function createServices(opts: {
   const assetCenter = new AssetCenter(db, { now, probe: probeImage })
   const assetRecovery = new AssetRecovery(assetCenter, db)
   const builtinDiffs = new BuiltinDiffStore(db)
-  const assetManager = new AssetManager(db, now, undefined, builtinDiffs)
+  const assetManager = new AssetManager(db, now, undefined, builtinDiffs, async (c) => { assetCenter.store.holdForUndo(c); await assetCenter.recent.forgetCard(c.id) })
   const libImages = backend.library.images
   const assetCatalog = new AssetCatalog({
     store: assetCenter.store,

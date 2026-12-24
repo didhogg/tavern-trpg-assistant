@@ -2,7 +2,7 @@
 //   纯函数：交回新 map 段 + 改了的图编号（调用方逐张交官方洗，再一次写入）。
 //   「手动 / 按名称」只是看的方式（tree.ts 的 SortMode）；这里的重排永远按手动顺序算（sort，相同再按名字），
 //   第一次调顺序（sort 全相同）时先按名字排好当起点，不打乱。
-import { atlasOfScene, mapScenes, scenesIn } from './atlas'
+import { atlasOfScene, mapScenes, moveSceneToAtlas, scenesIn } from './atlas'
 import { readMap, type FolderData, type SceneData } from './data'
 import { withSceneFlag } from './ops'
 import { canSetParent, effectiveParents, siblingCmp } from './tree'
@@ -72,6 +72,16 @@ export function placeScene(raw: unknown, id: string, slot: Slot): { map: Record<
     if (sid === id) return reparent || s.sort !== sort ? withSceneFlag({ ...s, sort }, 'parent', slot.parent ?? undefined) : null
     return s.sort === sort ? null : { ...s, sort }
   })
+}
+
+/** 放到任何一个集里、任何一张图下面的某个位置：换集、改上级、排先后一次算完。atlas 就是现在这个集 = 普通的挪位置。 */
+export function placeSceneAcross(raw: unknown, id: string, to: Slot & { atlas: string; withKids: boolean }): { map: Record<string, unknown>; changed: string[] } {
+  const view = readMap(raw).view, me = view.scenes.find((s) => s._id === id)
+  if (!me) throw new Error(`找不到地图：${id}`)
+  const slot = { parent: to.parent, before: to.before }
+  if (atlasOfScene(view, me) === to.atlas) return placeScene(raw, id, slot)
+  const a = moveSceneToAtlas(raw, id, to.atlas, to.withKids), b = placeScene(a.map, id, slot)
+  return { map: b.map, changed: [...new Set([...a.changed, ...b.changed])] }
 }
 
 // ───────── 地图集 ─────────

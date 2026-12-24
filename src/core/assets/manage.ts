@@ -20,7 +20,7 @@ export const isBuiltinCardId = (id: string): boolean => id.startsWith('builtin:'
 
 export class AssetManager {
   readonly diffs: BuiltinDiffStore
-  constructor(private readonly db: TrpgDatabase, private readonly now: () => number = Date.now, private readonly newId: () => string = () => crypto.randomUUID(), diffs?: BuiltinDiffStore) { this.diffs = diffs ?? new BuiltinDiffStore(db) }
+  constructor(private readonly db: TrpgDatabase, private readonly now: () => number = Date.now, private readonly newId: () => string = () => crypto.randomUUID(), diffs?: BuiltinDiffStore, /** 一张卡要整张删了：撤销时间里先保着它的文件、从最近用过里拿掉（和单张删除同一套）。 */ private readonly gone?: (card: AssetCard) => Promise<void>) { this.diffs = diffs ?? new BuiltinDiffStore(db) }
 
   /** 批量改用途：加上某用途（带分类）/ 去掉某些用途。不合格式的卡跳过并写原因。 */
   async changeUses(ids: readonly string[], change: { add?: { use: UseId; category: string | null }; remove?: readonly string[] }): Promise<BatchResult> {
@@ -172,7 +172,8 @@ export class AssetManager {
    * 删分类（默认分类也能删）：里面直接放着的素材移到上一级（顶层 → 未分类），子分类上移一级（接在它原来的位置上），素材本身不删。
    * 用户自建的删掉那一行；默认分类只记「已隐藏」（assetCategories.hidden），不动登记表，可用 restoreDefaults 找回。
    */
-  async deleteCategory(use: string, node: CategoryNode, nodes: readonly CategoryNode[]): Promise<{ moved: number; promoted: number; undo: Undo }> {
+  async deleteCategory(use: string, node: CategoryNode, nodes: readonly CategoryNode[], opts: { withContents?: true; /** 这个分类和下级里的内置图标（不在素材表里，由目录给）。 */ builtin?: readonly string[] } = {}): Promise<{ moved: number; promoted: number; undo: Undo }> {
+    if (opts.withContents) return this.deleteWithContents(use, node, nodes, opts.builtin ?? [])
     const kids = nodes.filter((x) => x.parent === node.id).sort((a, b) => a.order - b.order)
     const sibs = nodes.filter((x) => x.parent === node.parent && !x.hidden).sort((a, b) => a.order - b.order)
     const undo: Undo = { cards: [], categories: await this.snap([node.id, ...kids.map((x) => x.id), ...sibs.map((x) => x.id)]) }
@@ -189,6 +190,31 @@ export class AssetManager {
       else await this.db.assetCategories.delete(node.id)
     })
     return { moved: undo.cards.length, promoted: kids.length, undo }
+  }
+
+  /**
+   * 子分类和里面的素材一起删（稿 §5.8.8）：只在这个用途里删。素材还用在别的用途里的，只去掉这一个用途，不整张删掉。
+   * 内置的只记差别、默认分类只记「已隐藏」，都能找回；一次撤销全部放回。已经用在人物、地图上的图不受影响（文件不动）。
+   */
+  private async deleteWithContents(use: string, node: CategoryNode, nodes: readonly CategoryNode[], builtin: readonly string[]): Promise<{ moved: number; promoted: number; undo: Undo }> {
+    const all = new Map(nodes.map((x) => [x.id, x])), gone = new Set([node.id])
+    for (let grew = true; grew;) { grew = false; for (const x of nodes) if (x.parent && gone.has(x.parent) && !gone.has(x.id)) { gone.add(x.id); grew = true } }
+    const undo: Undo = { cards: [], categories: await this.snap([...gone]) }, inside = (c: string | null | undefined): boolean => !!c && gone.has(c)
+    const lost: AssetCard[] = (await this.db.assetCards.where('useKeys').equals(use).toArray()).filter((c) => c.uses.every((u) => u.use === use && inside(u.category)))
+    for (const c of lost) await this.gone?.(c)
+    await this.db.transaction('rw', [this.db.assetCards, this.db.assetCategories], async () => {
+      for (const c of await this.db.assetCards.where('useKeys').equals(use).toArray()) {
+        if (!c.uses.some((u) => u.use === use && inside(u.category))) continue
+        undo.cards.push(c)
+        const rest = c.uses.filter((u) => !(u.use === use && inside(u.category)))
+        if (rest.length) await this.db.assetCards.put(normalizeCard(plain({ ...c, uses: rest, updatedAt: this.now() })))
+        else await this.db.assetCards.delete(c.id)
+      }
+      for (const id of gone) { const x = all.get(id)!; if (x.fromDefault) await this.db.assetCategories.put(this.row(x, use, { hidden: true })); else await this.db.assetCategories.delete(id) }
+    })
+    const own = builtin.filter(isBuiltinCardId)
+    if (own.length) undo.builtin = await this.diffs.remove(own)
+    return { moved: undo.cards.length + own.length, promoted: 0, undo }
   }
 
   /** ⛔ 开发删除（设计 §R19.2）：旧界面「隐藏这个分类」用；新界面改成「删除分类」，前端重建时一并去掉。 */

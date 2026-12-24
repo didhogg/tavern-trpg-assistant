@@ -3,7 +3,7 @@
 //   搬页、拆分、并入、复制都保留实际有效的访问限制（篇、页、导入原文件里的无权 / 有限都折成明确的秘密标记，不因为换了位置变公开）。
 //   页搬走留下的指向（指定页挂接、主笔记槽、图钉、正文链接）一起改号，沿用 movePageIn；并入前先算影响，会让别处看到更多内容就不写。
 import { MAP_FLAG } from './data'
-import { canMoveFolder, NOTE_FOLDER_TYPE, readNoteFolders } from './journal'
+import { canMoveFolder, NOTE_FOLDER_TYPE, readNoteFolders, withTop } from './journal'
 import { movePageIn } from './note-move'
 import { mapLinks } from './note-tags'
 import { entryAccess, pageAccess } from './note-visibility'
@@ -46,7 +46,7 @@ export function placeNote(raw: Row, id: string, to: { folder: string | null; bef
   const at = to.before ? sibs.indexOf(to.before) : -1
   if (to.before && at < 0) throw new Error('目标位置已经变了，请重试')
   const order = at < 0 ? [...sibs, id] : [...sibs.slice(0, at), id, ...sibs.slice(at)]
-  const moved = journal.map((n) => (n._id === id ? { ...n, folder: to.folder } : n))
+  const moved = journal.map((n) => (n._id === id ? withTop({ ...n, folder: to.folder }) : n))
   return { ...raw, journal: renumber(moved, order, (n) => str(n._id)) }
 }
 /** 文件夹放到 parent 下、before 前面；不能挪到自己或自己的下级里。 */

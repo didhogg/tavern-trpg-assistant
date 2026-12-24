@@ -163,3 +163,50 @@ describe('写入保护：等官方洗数据期间切了战役 / 分支', () => {
     expect((f.get().journal as Row[]).length).toBe(1)
   })
 })
+
+describe('单元 2：整理一本、排先后、连里面一起删、导入日志放哪（一步写进去，撤销逐字回去）', () => {
+  const S = { kind: 'scene', scene: 'S' } as const
+  const setup = (block0: Row, clean: { folder?: (d: Row) => Row; journal?: (d: Row) => Row } = {}) => {
+    const block = shallowRef<Row>(block0); let writes = 0
+    const deps = {
+      raw: computed(() => block.value), readOnly: computed(() => false), allLayers: computed(() => []), scenes: computed(() => (block.value.scenes ?? []) as never[]),
+      write: (fn: (m: unknown) => Row) => { writes++; block.value = fn(block.value) }, edit: async () => undefined,
+      kernelFolder: async (op: { data: Row }) => (clean.folder ?? ((d) => d))(op.data), kernelJournal: async (d: Row) => (clean.journal ?? ((x) => x))(d), storeBytes: async () => null, sight: () => 'full' as const,
+    }
+    return { api: useMapNotes(deps as never), get: () => block.value, writes: () => writes }
+  }
+  const page = (id: string): Row => ({ _id: id, name: id, type: 'text', flags: { 'trpg-assistant': { entries: [id] } } })
+  const note = (id: string, pages: string[], more: Row = {}): Row => ({ _id: id, name: id, folder: null, sort: 0, pages: pages.map(page), flags: { 'trpg-assistant': { manual: true } }, ...more })
+  const start = (): Row => ({ folders: [], scenes: [{ _id: 'S', name: '图', journal: 'B', journalEntryPage: null }], layers: [], journal: [note('B', ['b1', 'b2', 'b3']), note('X', ['x1'])], noteLinks: [{ holder: S, note: 'X' }] })
+
+  it('拖出一页：先拆再挪，只写一次；撤销一次逐字回去', async () => {
+    const f = setup(start()), was = JSON.stringify(f.get()), r = await f.api.tidyBook('B', (raw, at) => ({ ...raw, journal: (raw.journal as Row[]).map((j) => (j._id === at.noteOf('b2') ? { ...j, folder: null } : j)) }))
+    expect(f.writes()).toBe(1); expect((f.get().folders as Row[]).map((x) => x.name)).toEqual(['B'])
+    expect((f.get().journal as Row[]).map((j) => [j.name, j.folder])).toEqual([['b1', r.folder], ['b2', null], ['b3', r.folder], ['X', null]]); expect(f.api.heldOf(S).map((h) => h.note)).toEqual([r.noteOf('b1'), r.noteOf('b2'), r.noteOf('b3'), 'X'])
+    r.undo(); expect(JSON.stringify(f.get())).toBe(was)
+  })
+  it('洗到一半出错：什么都没写；只有一页的不拆', async () => {
+    let n = 0; const f = setup(start(), { journal: (d) => { if (++n === 3) throw new Error('洗坏了'); return d } }), was = f.get()
+    await expect(f.api.tidyBook('B')).rejects.toThrow(/洗坏了/); expect(f.get()).toBe(was)
+    const g = setup(start()); await g.api.tidyBook('X', (raw, at) => { expect(at).toMatchObject({ folder: null }); expect(at.noteOf('x1')).toBe('X'); return raw }); expect((g.get().folders as Row[])).toEqual([])
+  })
+  it('同一张图上的几篇换先后，撤销回来', () => { const f = setup(start()), was = JSON.stringify(f.get()), undo = f.api.orderHeldAt(S, [{ note: 'X', page: null }, { note: 'B', page: null }]); expect(f.api.heldRowsOf(S).map((r) => r.note)).toEqual(['X', 'B']); undo(); expect(JSON.stringify(f.get())).toBe(was) })
+  it('删文件夹：留着里面的移到上一级；连里面一起删，子文件夹、笔记和放在哪都没了；撤销都回来', () => {
+    const fo = (id: string, up: string | null): Row => ({ _id: id, name: id, type: 'JournalEntry', folder: up, sort: 0 }), base = (): Row => ({ ...start(), folders: [fo('外', null), fo('中', '外'), fo('里', '中'), { _id: '图集', name: '集', type: 'Scene', folder: null }], journal: [note('B', ['b1'], { folder: '里' }), note('X', ['x1'], { folder: '外' })] })
+    const f = setup(base()), was = JSON.stringify(f.get()), keep = f.api.removeFolder('中', false); expect((f.get().folders as Row[]).map((x) => [x._id, x.folder])).toEqual([['外', null], ['里', '外'], ['图集', null]]); keep(); expect(JSON.stringify(f.get())).toBe(was)
+    const undo = f.api.removeFolder('中', true); expect((f.get().folders as Row[]).map((x) => x._id)).toEqual(['外', '图集']); expect((f.get().journal as Row[]).map((j) => j._id)).toEqual(['X']); expect((f.get().scenes as Row[])[0]!.journal).toBeNull(); undo(); expect(JSON.stringify(f.get())).toBe(was)
+  })
+  it('自己放在最外层的记一个记号，放进文件夹时去掉；没说放哪的不记', async () => {
+    const f = setup({ ...start(), folders: [{ _id: 'F', name: 'F', type: 'JournalEntry', folder: null, sort: 0 }] }), top = (id: string): unknown => ((((f.get().journal as Row[]).find((j) => j._id === id)!.flags as Row)['trpg-assistant']) as Row).top
+    expect(top(await f.api.createNote({ name: 'a', top: true }))).toBe(true); expect(top(await f.api.createNote({ name: 'b' }))).toBeUndefined(); expect(top(await f.api.createNote({ name: 'c', top: true, folder: 'F' }))).toBeUndefined()
+    f.api.moveNoteTo('X', 'F'); expect(top('X')).toBeUndefined(); f.api.placeNoteAt('X', { folder: null, before: null }); expect(top('X')).toBe(true); f.api.placeNoteAt('X', { folder: 'F', before: null }); expect(top('X')).toBeUndefined()
+  })
+  it('导入日志：收进和地图同名的文件夹，作者的文件夹照建在里面；再导一次还进同一个，不多建；一次写进去', async () => {
+    const f = setup({ ...start(), journal: [] }), authored = [{ _id: 'c1', name: '第一章', type: 'JournalEntry', folder: null, sort: 200 }, { _id: 'c2', name: '小节', type: 'JournalEntry', folder: 'c1', sort: 100 }, { _id: 's1', name: '地图夹', type: 'Scene', folder: null }]
+    const text = JSON.stringify([{ _id: 'j1', name: '甲', folder: 'c2', pages: [{ _id: 'p', name: '甲', type: 'text' }] }, { _id: 'j2', name: '乙', folder: null, pages: [{ _id: 'p', name: '乙', type: 'text' }] }, { _id: 'j3', name: '丙', folder: '没给清单的', pages: [{ _id: 'p', name: '丙', type: 'text' }] }])
+    const tree = (): string[] => { const l = f.get().folders as Row[], path = (id: unknown): string => { const x = l.find((q) => q._id === id); return x ? `${path(x.folder)}/${String(x.name)}` : '' }; return (f.get().journal as Row[]).map((j) => `${path(j.folder)}/${String(j.name)}`) }
+    await f.api.importJournal(text, 'src', { into: ['深水城'], folders: authored }); expect(f.writes()).toBe(1); expect(tree()).toEqual(['/深水城/第一章/小节/甲', '/深水城/乙', '/深水城/丙']); expect(f.get().folders).toHaveLength(3)
+    await f.api.importJournal(text, 'src', { into: ['深水城'], folders: authored }); expect(f.get().folders).toHaveLength(3); expect(tree().slice(3)).toEqual(['/深水城/第一章/小节/甲', '/深水城/乙', '/深水城/丙'])
+    const at = (f.get().folders as Row[]).find((x) => x.name === '小节')!._id as string; await f.api.importJournal(text, undefined, { at }); expect(tree().slice(6)).toEqual(['/深水城/第一章/小节/甲', '/深水城/第一章/小节/乙', '/深水城/第一章/小节/丙'])
+  })
+})

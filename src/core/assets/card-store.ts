@@ -80,7 +80,7 @@ export class AssetStore {
     for (const [h, until] of this.undoWindow) if (until <= t) this.undoWindow.delete(h)
     return new Set(this.undoWindow.keys())
   }
-  private holdForUndo(card: AssetCard): void {
+  holdForUndo(card: AssetCard): void {
     for (const r of [card.file, card.copy]) { const h = r && assetHashOf(r.src); if (h) this.undoWindow.set(h, this.now() + AssetStore.UNDO_HOLD_MS) }
   }
 
