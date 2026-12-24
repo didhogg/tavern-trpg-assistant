@@ -40,6 +40,9 @@ export function tidyHtml(html: string): string {
 // ───── 去处：UUID 按页编号在全部日志里找 ─────
 let last: { sign: string; more: Partial<BodyEnv>; env: BodyEnv } | null = null
 const NONE: Partial<BodyEnv> = {}
+/** 现在这个规则体系认哪些括号写法（开战役时由外面设好）。换了就全部重转。 */
+let codes: BodyEnv['system'] | null = null
+export function setSystemCodes(f: BodyEnv['system'] | null): void { if (codes === f) return; codes = f; last = null; cache.clear() }
 /** 由地图块算出来。日志、页、地图的编号和名字没变就是同一个（引用相等）：改正文不会让别的页重算。 */
 export function bodyEnvOf(block: { journal?: unknown; scenes?: unknown }, more: Partial<BodyEnv> = NONE): BodyEnv {
   const pages = new Map<string, { note: string; name: string }>(), notes = new Map<string, string>(), scenes = new Map<string, string>()
@@ -63,7 +66,7 @@ export function bodyEnvOf(block: { journal?: unknown; scenes?: unknown }, more: 
       return more.resolve?.(uuid) ?? null
     },
     nameOf: (t) => (t.kind === 'note' ? (t.page ? pages.get(t.page)?.name : notes.get(t.note)) ?? null : t.kind === 'scene' ? scenes.get(t.scene) ?? null : more.nameOf?.(t) ?? null),
-    ...(more.system ? { system: more.system } : {}),
+    ...(more.system ?? codes ? { system: (more.system ?? codes)! } : {}),
   }
   last = { sign, more, env }
   return env
@@ -111,7 +114,7 @@ class Reader {
       return own ? { type: 'pill', attrs: { raw: own, text: null } } : linkPill(label || target, fvttTarget(source))
     }
     const command = m[5]?.trim() ?? '', label = m[8]?.trim() || null, formula = `${m[6]!}${m[7] === ']]]' ? ']' : ''}`.trim()
-    if (!command || ROLL.test(command)) {
+    if (command ? ROLL.test(command) : !/^[a-z]+\s/i.test(formula)) { // [[lookup @name]]、[[language …]] 不是骰子
       const [dice, flavor] = formula.split('#').map((x) => x.trim()), text = label || flavor || null
       if (dice && !/[|{}]/.test(dice)) return { type: 'pill', attrs: { raw: `{@dice ${dice}${text ? `|${text.replace(/[|{}]/g, ' ')}` : ''}}`, text: null } }
     }
@@ -327,8 +330,14 @@ const flagsOf = (o: Row): Row => { const f = isObject(o.flags) ? o.flags[MAP_FLA
 export function pageEntries(page: Row, env: BodyEnv): unknown[] | null {
   const f = flagsOf(page)
   if (Array.isArray(f.entries)) return f.entries
-  const text = isObject(page.text) ? page.text : null
-  return text && typeof text.content === 'string' ? convert(text.content, env) : null
+  const html = pageHtml(page)
+  return html === null ? null : convert(html, env)
+}
+/** 一页的网页文字：平常在 text.content；官方 dnd5e 的职业页、子职页没有这一格，字在 system.description.value。没有 = null。 */
+export function pageHtml(page: Row): string | null {
+  if (isObject(page.text) && typeof page.text.content === 'string' && page.text.content) return page.text.content
+  const d = isObject(page.system) && isObject(page.system.description) ? page.system.description.value : null
+  return typeof d === 'string' && d ? d : isObject(page.text) && typeof page.text.content === 'string' ? '' : null
 }
 /** 这一页还是导入来的原样（正文没在这里改过）。 */
-export const isImportedPage = (page: Row): boolean => !Array.isArray(flagsOf(page).entries) && isObject(page.text) && typeof page.text.content === 'string' && page.text.content !== ''
+export const isImportedPage = (page: Row): boolean => !Array.isArray(flagsOf(page).entries) && !!pageHtml(page)

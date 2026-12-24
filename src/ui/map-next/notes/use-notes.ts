@@ -10,7 +10,7 @@ import { linkTag } from '../../../core/map/note-tags'
 import { refKey, parseKey, type KeyInfo } from '../../../core/map/refs'
 import { noteKey } from '../../../core/map/note-index'
 import type { RelCtx } from '../../../core/map/note-related'
-import { viewOfTarget, type TargetEnv, type TargetView } from '../../../core/map/targets'
+import { actorDocName, viewOfTarget, type TargetEnv, type TargetView } from '../../../core/map/targets'
 import { actorItems } from '../../../core/map/targets'
 import { linkPill } from '../../../core/map/note-doc'
 
@@ -56,7 +56,7 @@ export function useNotesUi() {
     scene: (id) => { const s = map.scenes.find((x) => x._id === id); return s ? { name: s.name } : null },
     scenes: () => map.scenes as never,
     feature: (layer, feature) => { const n = map.featureLabel(`${layer}/${feature}`); return n === null ? null : { name: n } },
-    actor: (id) => { const r = roster.rows.find((x) => x.id === id); return r ? { name: r.name } : null },
+    actor: (id) => { const r = roster.rows.find((x) => x.id === id), own = r ? actorDocName(campaign.workspace?.data?.kernel, id) : null; return r ? { name: own ?? r.name } : null },
     kernel: () => campaign.workspace?.data?.kernel,
     note: (id, page) => {
       const n = map.visibleById.get(id)

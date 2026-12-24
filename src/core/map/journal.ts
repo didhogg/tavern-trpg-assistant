@@ -195,6 +195,28 @@ function patchPage(journal: unknown, id: string, pageId: string, fn: (p: Row) =>
 /** 换一页的正文。导入的页第一次改也只写这一格，原来的网页文字（text.content）一个字不动，撤销就回到原样。 */
 export const setPageEntries = (journal: unknown, id: string, pageId: string, entries: unknown[]): unknown[] =>
   patchPage(journal, id, pageId, (p) => withFlags(p, { entries }))
+/** 导入的页改了又撤销到底：拿掉我们写的那一格，这一篇和改以前逐字相同。was = 改以前的样子；期间别的也动过（改名、别的页）就只拿掉这一格。 */
+export const unsetPageEntries = (journal: unknown, id: string, pageId: string, was: Row): unknown[] =>
+  patchNote(journal, id, (j) => {
+    const old = list(was.pages).find((p, i) => object(p) && (str(p._id) || `#${i}`) === pageId) as Row | undefined
+    const next = { ...j, pages: list(j.pages).map((p, i) => {
+      if (!object(p) || (str(p._id) || `#${i}`) !== pageId) return p
+      const { entries: _e, ...mine } = flagsOf(p), { [MAP_FLAG]: _m, ...others } = object(p.flags) ? p.flags : {}
+      void _e; void _m
+      const flags = Object.keys(mine).length ? { ...others, [MAP_FLAG]: mine } : others, page: Row = { ...p, flags }
+      if (!Object.keys(flags).length && old && !('flags' in old)) delete page.flags
+      return page
+    }) }
+    const { edited: _x, ...mine } = flagsOf(next as Row), bare = { ...next, flags: { ...(object((next as Row).flags) ? (next as Row).flags as Row : {}), [MAP_FLAG]: mine } }
+    void _x
+    return canonical(bare) === canonical(was) ? was : next
+  })
+/** 格子次序、空的 flags 不算数。 */
+const canonical = (v: unknown): string => JSON.stringify(v, (k, x: unknown) => {
+  if (!object(x)) return x
+  const l = Object.entries(x).filter(([n, y]) => k !== 'flags' || n !== MAP_FLAG || !object(y) || Object.keys(y).length).sort(([a], [b]) => (a < b ? -1 : 1))
+  return k === 'flags' && !l.length ? undefined : Object.fromEntries(l)
+})
 /** 来源记录里对原对象的修改（edits[…].properties.note）上摘掉这篇笔记（挂在来源对象上的整篇挂接记在这里）。 */
 function dropFromSourceEdits(sources: unknown, id: string): unknown {
   if (!Array.isArray(sources)) return sources

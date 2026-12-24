@@ -111,6 +111,7 @@ const image = (h: BodyHooks): Maker => ({ node, getPos }) => {
     dom.style.setProperty('--nw-img-w', w ? `${w}%` : '100%')
     const src = got?.src ?? ''
     if (img.dataset.src === src) return
+    dom.dataset.file = /^(data:|blob:|trpg-asset\/)/.test(src) ? '' : src.split(/[?#]/)[0]!.split('/').at(-1)! // 打不开时写出是哪张
     img.dataset.src = src; img.removeAttribute('src'); dom.dataset.state = 'loading'
     void h.image(src).then((u) => { if (!live || img.dataset.src !== src) return; if (u) { img.src = u; dom.dataset.state = '' } else { dom.dataset.state = 'gone' } }).catch((e: unknown) => { console.warn('图片读不出来', e); dom.dataset.state = 'gone' })
   }

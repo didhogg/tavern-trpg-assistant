@@ -17,6 +17,8 @@ import { useSavesStore } from '../../stores/saves'
 import { useToastStore } from '../../stores/toast'
 import { useWarmupStore } from '../../stores/warmup'
 import { shelfFirst } from '../../stores/library-first'
+import { setSystemCodes } from '../../core/map/note-body'
+import { followNames } from '../map-next/notes/follow-names'
 import { setPillNames } from '../../core/map/note-pill'
 import { pillNames } from '../../core/map/note-pill-edit'
 import { systemNotes } from '../../rules/system-modules'
@@ -137,7 +139,9 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     void warm.then(() => { if (seq === kernelSeq) void warmup.start(enabled ? ownerKey : null) })
   }
   // 药丸上的技能、属性写什么名字，跟着战役的规则体系走（搜索、复制、导出读到的字和屏幕上一样）
-  const stopNames = watch(() => campaign.workspace?.ruleId, (id) => setPillNames(pillNames(id ? systemNotes(app.svc().rules.get(id)?.family) : null)), { immediate: true })
+  // 导入的日志里这个体系自己的括号写法也一样；要赶在读正文以前设好，所以当场设
+  const stopNames = watch(() => campaign.workspace?.ruleId, (id) => { const notes = id ? systemNotes(app.svc().rules.get(id)?.family) : null; setPillNames(pillNames(notes)); setSystemCodes(notes?.foundry ?? null) }, { immediate: true, flush: 'sync' })
+  const stopFollow = followNames() // 人物、地点、笔记改了名，正文里跟着改
   const stopPrefetch = scheduleCatalogPrefetch(app.svc().backend.library.prefetch)
   const stopKernel = watch([() => campaign.contextVersion, () => !!campaign.workspace?.data?.kernel, () => campaign.readOnly], reconcileKernel, { immediate: true })
   const stop = watch(
@@ -152,7 +156,7 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     window.removeEventListener('pagehide', cancelPageDownloads)
     window.removeEventListener('offline', offline)
     cancelPageDownloads()
-    stopNames()
+    stopNames(); stopFollow()
     stop()
     stopSave()
     stopDownloads()

@@ -11,10 +11,12 @@ import { embeddedIndex, withEmbedded } from '../core/map/objects'
 import { docId } from '../core/map/ids'
 import {
   NOTE_FOLDER_TYPE, canMoveFolder, deleteNoteFolderIn, deleteNoteIn, deletePageIn, addPageIn, renamePageIn, setPageSecretIn, fileNote, findFolderPath, moveNote, newFolderData, newNoteData, noteHolders, noteRefs,
-  readNoteFolders, readNotes, renameNote, setNoteFlags, setPageEntries, sourceFolderPlan, type SourceFolderRule,
+  readNoteFolders, readNotes, renameNote, setNoteFlags, setPageEntries, unsetPageEntries, sourceFolderPlan, type SourceFolderRule,
 } from '../core/map/journal'
 import { bodyEnvOf } from '../core/map/note-body'
 import { holds } from '../core/map/note-cover'
+import { relabel } from '../core/map/note-tags'
+import { followIds, journalForFoundry, pageFromFoundry } from '../core/map/note-html'
 import { rawOwnership } from '../core/map/note-visibility'
 import { mergeRefImages, readRefImages, removeRefImage, type RefImage } from '../core/map/ref-images'
 import { assetsOfNote, mergeAssets, type AssetCell } from '../core/map/note-assets'
@@ -307,7 +309,7 @@ export function useMapNotes(d: MapNotesDeps) {
     if (d.sight?.() !== 'full') throw new Error('请切到全知后再导出（限知下看到的是过滤后的内容，不能当完整备份）')
     const raw = (Array.isArray(rawJournal.value) ? rawJournal.value : []).find((j) => isObject(j) && j._id === id)
     if (!raw) throw new Error('笔记不存在')
-    return JSON.stringify([raw], null, 1)
+    return JSON.stringify(journalForFoundry([raw as Row]), null, 1)
   }
   /** 搬页前的影响（确认窗用）。 */
   const pageMoveImpact = (from: string, page: string, to: string) => moveImpact(rawMap(), from, page, to)
@@ -440,7 +442,7 @@ export function useMapNotes(d: MapNotesDeps) {
     for (let grew = true; grew;) { grew = false; for (const f of noteFolders.value) if (f.parent && ids.has(f.parent) && !ids.has(f.id)) { ids.add(f.id); grew = true } }
     const rows = (Array.isArray(rawJournal.value) ? rawJournal.value : []).filter((j) => isObject(j) && typeof j.folder === 'string' && ids.has(j.folder))
     if (!rows.length) throw new Error('这个文件夹里还没有笔记')
-    return { text: JSON.stringify(rows, null, 1), count: rows.length }
+    return { text: JSON.stringify(journalForFoundry(rows as Row[]), null, 1), count: rows.length }
   }
   /** 删一页：摘掉指向这一页的挂接，不跳页、不扩大；最后一页不能删。 */
   function deleteNotePage(id: string, pageId: string): void { guard(); noteOrThrow(id); d.write((map) => deletePageIn(blockForWrite(map), id, pageId)) }
@@ -455,12 +457,36 @@ export function useMapNotes(d: MapNotesDeps) {
   function setNoteSecret(id: string, secret: boolean): void { writeJournal((j) => setNoteFlags(j, id, { secret })) }
   function setPageSecret(id: string, pageId: string, secret: boolean): void { writeJournal((j) => setPageSecretIn(j, id, pageId, secret)) }
   function setNoteGroup(id: string, group: string | null): void { writeJournal((j) => setNoteFlags(j, id, { group })) }
+  const firsts = new Map<string, { was: Row; text: string }>()
   /** whole = 给的是完整的正文（笔记窗口、右栏都是：限知下盖着的在存以前已经换回来了）。 */
   function setNotePage(id: string, pageId: string, entries: unknown[], whole = false): void {
     if (holds(entries)) throw new Error('正文里还有盖着的占位，没有存')
     // 限知：给的不是完整的，就只有「读到的和原文一模一样」的页才能改，不拿被过滤掉一部分的内容覆盖原文
     if (!whole && limitedNow() && !visibleById.value.get(id)?.pages.find((p) => p.id === pageId)?.exact) throw new Error('这一页里有限知看不到的内容，请切到全知后再改')
+    const key = `${id}|${pageId}`, now = JSON.stringify(entries), first = noteById.value.get(id)?.pages.find((p) => p.id === pageId)
+    // 导入的页第一次改：记住改以前的样子。撤销到底就整个还原，存档和没动过一样
+    if (first?.imported && first.entries) firsts.set(key, { was: (rawJournal.value as unknown[]).find((j) => isObject(j) && j._id === id) as Row, text: JSON.stringify(first.entries) })
+    const before = firsts.get(key)
+    if (before?.text === now) { if (!first?.imported) writeJournal((j) => unsetPageEntries(j, id, pageId, before.was)); return }
     writeJournal((j) => setPageEntries(j, id, pageId, entries))
+  }
+  /** 提到的东西改了名：没另写过字的地方换成新名字。导入来的、还没改过的页不动；一处都没有就不写。 */
+  function renameMentions(fn: (key: string, text: string) => string | undefined): void {
+    const rows = Array.isArray(rawJournal.value) ? rawJournal.value as unknown[] : []
+    const next = rows.map((j) => {
+      if (!isObject(j) || !Array.isArray(j.pages)) return j
+      let hit = false
+      const pages = j.pages.map((p: unknown) => {
+        const f = isObject(p) && isObject(p.flags) && isObject(p.flags[MAP_FLAG]) ? p.flags[MAP_FLAG] as Row : null
+        if (!f || !Array.isArray(f.entries)) return p
+        const entries = relabel(f.entries, fn)
+        if (entries === f.entries) return p
+        hit = true
+        return { ...(p as Row), flags: { ...((p as Row).flags as Row), [MAP_FLAG]: { ...f, entries } } }
+      })
+      return hit ? { ...j, pages } : j
+    })
+    if (next.some((j, i) => j !== rows[i])) writeJournal(() => next)
   }
   /** 加一页空白可写页，交回新页编号。 */
   function addNotePage(id: string, name = '新页'): string { noteOrThrow(id); const pid = docId(); writeJournal((j) => addPageIn(j, id, pid, name)); return pid }
@@ -541,7 +567,7 @@ export function useMapNotes(d: MapNotesDeps) {
     const out: Row[] = []
     const ids: Record<string, string> = {}
     for (const j of entries) {
-      const pages = Array.isArray(j.pages) ? j.pages : [{ _id: docId(), name: j.name, type: 'text', text: { content: j.content, format: 1 } }]
+      const pages = Array.isArray(j.pages) ? j.pages.map(pageFromFoundry) : [{ _id: docId(), name: j.name, type: 'text', text: { content: j.content, format: 1 } }]
       const id = typeof j._id === 'string' && j._id && !taken.has(j._id) ? j._id : docId()
       taken.add(id)
       ids[typeof j._id === 'string' && j._id ? j._id : id] = id
@@ -552,7 +578,8 @@ export function useMapNotes(d: MapNotesDeps) {
       out.push(await d.kernelJournal({ ...rest, _id: id, folder: null, pages, flags: { ...flags, [MAP_FLAG]: { ...mine, source: 'FVTT 日志', ...(from ? { sourceDoc: from } : {}), ownershipRaw: rawOwnership({ ...j, pages: pages as unknown[] }) } } }))
     }
     stillHere(at)
-    writeJournal((jn) => [...jn, ...out])
+    const moved = new Map(Object.entries(ids).filter(([a, b]) => a !== b))
+    writeJournal((jn) => [...jn, ...out.map((j) => followIds(j, moved))])
     return { count: out.length, ids }
   }
 
@@ -565,7 +592,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
 
   return {
-    notes, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, deleteFolderUndoable, deletePageUndoable, exportFolderText, placeNoteAt, placeFolderAt, placePageAt, movePageUndoable, splitPage, mergeCheck, mergeInto, duplicateNote, duplicatePage, deleteNotePage, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
+    notes, renameMentions, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, deleteFolderUndoable, deletePageUndoable, exportFolderText, placeNoteAt, placeFolderAt, placePageAt, movePageUndoable, splitPage, mergeCheck, mergeInto, duplicateNote, duplicatePage, deleteNotePage, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
     createNoteFolder, editNoteFolder, deleteNoteFolder, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, storeImage,
     featureImages, sceneImages, setFeatureImages, setSceneImages, removeFeatureImage, ownAssets, addOwnAsset, removeOwnAsset, assetSummary,
   }

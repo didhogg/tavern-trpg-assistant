@@ -1,6 +1,7 @@
 import type { AiPartMode, AiPool, AiSendMode } from '../ai/settings'
 import { dnd5eHolderLevel } from './dnd5e-ai'
 import type { SystemAssets } from '../core/assets/registry/categories'
+import { foundryCode } from './dnd5e-foundry'
 import { ABILITIES, DAMAGE_TYPES, SKILLS, TOOLS } from './dnd5e-notes.generated'
 
 /**
@@ -90,6 +91,8 @@ export interface SystemNotesSpec {
   damageTypes: readonly { tag: string; label: string }[]
   /** 卡片上写哪几项（类别 → 哪几格）。field = 条目里的路径，几种写法用 | 隔开，取第一个有值的。 */
   cardFields: Readonly<Record<string, readonly { label: string; field: string }[]>>
+  /** 导入的 Foundry 日志里，这个体系自己的括号写法（[[/check …]]、&Reference[…]）→ 作者标签；认不全 = null。 */
+  foundry?: (code: string) => string | null
 }
 
 export interface SystemModuleSpec {
@@ -197,7 +200,7 @@ const REGISTRY: Record<string, SystemModuleSpec> = {
     mapSources: [{ kind: 'library', formats: ['5etools'], dataReaders: ['5etools-maps'] }],
     people: { tabs: DND5E_TABS },
     assets: DND5E_ASSETS,
-    notes: DND5E_NOTES,
+    notes: { ...DND5E_NOTES, foundry: foundryCode(DND5E_NOTES) },
     ai: { sources: ['people'], people: DND5E_AI_PEOPLE, presets: DND5E_PRESETS, starter: 'balanced', partDefaults: { fluff: 'names', overLevel: 'names' }, holderLevel: dnd5eHolderLevel },
   },
 }

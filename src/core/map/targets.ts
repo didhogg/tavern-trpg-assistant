@@ -50,6 +50,15 @@ export function actorItemName(kernel: unknown, actorId: string, itemId: string):
   return object(it) ? { name: str(it.name) || '未命名物品' } : 'gone'
 }
 
+/** 人物现在叫什么：人物的完整数据里写的（改完马上就是新的；人物列表要回到列表页才刷新）。没有完整数据 = null。 */
+export function actorDocName(kernel: unknown, actorId: string): string | null {
+  if (!object(kernel) || !Array.isArray(kernel.actors)) return null
+  const actor = kernel.actors.find((a) => object(a) && a.id === actorId), bases = object(kernel.bases) ? kernel.bases : {}
+  if (!object(actor)) return null
+  const doc = object(actor.doc) ? actor.doc : object(bases[actorId]) ? bases[actorId] as Row : null
+  return doc && typeof doc.name === 'string' && doc.name ? doc.name : null
+}
+
 /** 药丸 / 相关行点开时给的「状态」：在、没了、读不出、还在查、没装。 */
 export type TargetState = 'ok' | 'gone' | 'unknown' | 'pending' | 'uninstalled'
 export interface TargetView { name: string; state: TargetState; kind: string; label: string; icon: string; /** 资料条目的类别（怪物、物品…，【库】登记的分类名）。 */ category?: string }

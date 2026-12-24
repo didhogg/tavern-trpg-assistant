@@ -264,7 +264,7 @@
 .nw-img { width: fit-content; max-width: min(100%, var(--nw-img-w, 100%)); border-radius: var(--r-xs); cursor: zoom-in; } .nw-body[data-mode='edit'] .nw-img { cursor: pointer; }
 .nw-img__pic { display: block; max-width: 100%; height: auto; border-radius: var(--r-xs); } .nw-img__cap { margin-top: 4px; font-size: var(--fs-xs); color: var(--text2); text-align: center; }
 .nw-img[data-state='gone'], .nw-img[data-state='loading'] { width: 100%; max-width: 320px; min-height: 64px; display: grid; place-items: center; background: var(--bg-sunk); color: var(--text2); } .nw-img[data-state='gone'] .nw-img__pic, .nw-img[data-state='loading'] .nw-img__pic { display: none; }
-.nw-img[data-state='gone']::before { content: '这张图读不到了'; font-size: var(--fs-xs); }
+.nw-img[data-state='gone']::before { content: '这张图读不到了\A' attr(data-file); padding: 8px 12px; font-size: var(--fs-xs); line-height: 1.6; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
 .nw-img.ProseMirror-selectednode, .nw-raw.ProseMirror-selectednode { box-shadow: 0 0 0 2px var(--focus); }
 .nw[data-phone='true'] .nw-img { max-width: 100%; }
 .nw-raw { display: grid; gap: 2px; padding: 8px 12px; border: var(--border) dashed var(--line-ctrl); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text2); font-size: var(--fs-sm); white-space: normal; } .nw-raw b { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text3); }

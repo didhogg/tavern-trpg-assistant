@@ -21,7 +21,13 @@ const tools = []
 for (const [, tag, id] of body.matchAll(/(\w+): \{\s*ability: "\w+",\s*id: "([^"]+)"/g)) { const name = await nameOf(id); tools.push({ tag, label: name && choose(candidates.get(name.toLowerCase()) ?? [])?.label }) }
 if (!tools.length) throw new Error('官方 dnd5e 里没找到工具名单（DND5E.tools）')
 for (const [what, l] of Object.entries({ skills, abilities, tools, damageTypes })) for (const x of l) for (const [k, v] of Object.entries(x)) if (typeof v !== 'string' || !v) throw new Error(`${what} 里有一项缺 ${k}：${JSON.stringify(x)}`)
+// 规则词条：Foundry 写 &Reference[prone]，作者写 {@condition 倒地}。英文名和中文名都从作者的中文资料里取；同名的 2014 版在前（和正文里直接写 {@condition …} 一样）。
+const DATA = process.env.TAVERN_CN_DATA || '/Users/xxx/tavern-trpg-data-next/_upstream/wikiparser/input/5e-cn/data', refs = new Map()
+for (const [file, prop, plain] of [['conditionsdiseases', 'condition', 'PHB'], ['conditionsdiseases', 'status', 'PHB'], ['senses', 'sense', 'PHB'], ['skills', 'skill', 'PHB'], ['variantrules', 'variantrule', 'DMG']]) {
+  const all = JSON.parse(await readFile(`${DATA}/${file}.json`, 'utf8'))[prop].filter((x) => x.source === 'PHB' || x.source === 'XPHB')
+  for (const x of all.sort((a, b) => (a.source === 'PHB' ? 0 : 1) - (b.source === 'PHB' ? 0 : 1))) { const tag = x.ENG_name.toLowerCase().replace(/[^a-z0-9]/g, ''); if (!refs.has(tag)) refs.set(tag, { tag, raw: `{@${prop} ${x.name}${x.source === plain ? '' : `|${x.source}`}}` }) }
+}
 const row = (x) => `  { ${Object.entries(x).map(([k, v]) => `${k}: '${v.replace(/'/g, "\\'")}'`).join(', ')} },`
-const out = `// 自动生成：npm run gen:dnd5e-notes（tools/build-dnd5e-notes.mjs）；不要手改。\n${Object.entries({ SKILLS: skills, ABILITIES: abilities, TOOLS: tools, DAMAGE_TYPES: damageTypes }).map(([n, l]) => `export const ${n} = [\n${l.map(row).join('\n')}\n] as const`).join('\n')}\n`
+const out = `// 自动生成：npm run gen:dnd5e-notes（tools/build-dnd5e-notes.mjs）；不要手改。\n${Object.entries({ SKILLS: skills, ABILITIES: abilities, TOOLS: tools, DAMAGE_TYPES: damageTypes, REFERENCES: [...refs.values()] }).map(([n, l]) => `export const ${n} = [\n${l.map(row).join('\n')}\n] as const`).join('\n')}\n`
 await writeFile(`${root}src/rules/dnd5e-notes.generated.ts`, out)
-console.log(`技能 ${skills.length}，属性 ${abilities.length}，工具 ${tools.length}，伤害类型 ${damageTypes.length}`)
+console.log(`技能 ${skills.length}，属性 ${abilities.length}，工具 ${tools.length}，伤害类型 ${damageTypes.length}，规则词条 ${refs.size}`)

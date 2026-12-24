@@ -119,6 +119,33 @@ export function mapLinks<T>(entries: T, fn: (t: TrpgTarget) => TrpgTarget | unde
   return walk(entries) as T
 }
 
+// ───── 名字：提到了谁、写的什么字 ─────
+const NAMED = /\{@(link|area) ([^|}]*)\|([^}]*)\}/g
+/** 不带字的写法当钥匙：同一样东西不管写了什么字，钥匙都一样。 */
+const keyOfName = (tag: string, to: string): string => `{@${tag} |${to}}`
+/** 正文里提到的东西（钥匙，有重复）。 */
+export function labelsIn(v: unknown, out: string[] = []): string[] {
+  if (typeof v === 'string') { if (v.includes('{@')) for (const m of v.matchAll(NAMED)) out.push(keyOfName(m[1]!, m[3]!)) }
+  else if (Array.isArray(v)) for (const x of v) labelsIn(x, out)
+  else if (isObject(v)) { const slot = slotOf(v); if (slot) out.push(keyOfName('link', String(v[slot]))); for (const x of Object.values(v)) labelsIn(x, out) }
+  return out
+}
+/** 换掉写着的字：fn 收钥匙和现在写的字，交回新字就换。没有变化交回同一个对象。 */
+export function relabel<T>(entries: T, fn: (key: string, text: string) => string | undefined): T {
+  const safe = (s: string): string => s.replace(/\|/g, '｜').replace(/\{/g, '｛').replace(/\}/g, '｝')
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return v.includes('{@') ? v.replace(NAMED, (all, tag: string, text: string, to: string) => { const n = fn(keyOfName(tag, to), text); return n === undefined ? all : `{@${tag} ${safe(n)}|${to}}` }) : v
+    if (Array.isArray(v)) { let out: unknown[] | null = null; v.forEach((x, i) => { const n = walk(x); if (n !== x) (out ??= [...v])[i] = n }); return out ?? v }
+    if (!isObject(v)) return v
+    let out: Row | null = null
+    const slot = slotOf(v), at = slot === 'ref' ? 'name' : 't', next = slot ? fn(keyOfName('link', String(v[slot])), String(v[at] ?? '')) : undefined
+    if (next !== undefined) out = { ...v, [at]: next }
+    for (const [k, x] of Object.entries(v)) { if (slot && k === at) continue; const n = walk(x); if (n !== x) (out ??= { ...v })[k] = n }
+    return out ?? v
+  }
+  return walk(entries) as T
+}
+
 // ───── 限知时把指向「看不见的笔记 / 页」的链接整个去掉（连显示字一起，不留名称、不留目标） ─────
 /** hide(目标) = true 的 {@link …|trpg:…} 整段去掉；其余原样；没有变化交回同一个对象。 */
 export function dropLinks<T>(entries: T, hide: (t: TrpgTarget) => boolean): T {
