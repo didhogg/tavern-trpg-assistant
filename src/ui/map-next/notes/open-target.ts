@@ -39,8 +39,10 @@ function goToHolder(h: HolderRef, name: string): void {
   else if (h.kind === 'embedded') goToObject(h)
   else goToPlace(h.kind === 'scene' ? `scene:${h.scene}` : `${h.layer}/${h.feature}`)
 }
+/** 离开这个窗口去别处：窗口里有没保存的，它自己先问，这次不走。 */
+const away = (): boolean => useModalStore().close()
 export function goToPerson(actor: string, from?: From): void {
-  useModalStore().close(true)
+  if (!away()) return
   useUiStore().go('people')
   usePersonStore().open(actor)
   const a = backAction(from)
@@ -49,7 +51,7 @@ export function goToPerson(actor: string, from?: From): void {
 /** by = 'pane'：在右栏里点名字走过去的，‹ 能退回来。 */
 export function goToPlace(place: string, from?: From, level?: string, by?: 'pane'): void {
   const map = useMapStore(), was = spotNow(from)
-  useModalStore().close(true)
+  if (!away()) return
   try {
     if (place.startsWith('scene:')) { useUiStore().go('map'); map.open(place.slice(6)); if (level) map.openLevel(level) } else { useUiStore().go('map'); map.goToFeature(place, by) }
     const a = backAction(from, was)
@@ -60,7 +62,7 @@ export function goToPlace(place: string, from?: From, level?: string, by?: 'pane
 export function goToObject(h: { scene: string; field: string; id: string }, from?: From, by?: 'pane'): boolean {
   const map = useMapStore(), toast = useToastStore(), s = map.scenes.find((x) => x._id === h.scene), was = spotNow(from)
   if (!s) { toast.push('info', '这件东西所在的地图已经不在了', { ms: 3000 }); return false }
-  useModalStore().close(true)
+  if (!away()) return false
   useUiStore().go('map')
   const list = (s as unknown as Record<string, unknown>)[h.field], levels = (Array.isArray(list) ? list as Array<{ _id?: string; levels?: unknown }> : []).find((x) => x._id === h.id)?.levels, on = Array.isArray(levels) ? levels.map(String) : []
   map.goTo(h.scene, h.field === 'tiles' ? 'tile' : h.field === 'notes' ? 'pin' : 'embedded', h.id, on, by)

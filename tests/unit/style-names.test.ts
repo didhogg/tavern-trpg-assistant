@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 
-const DIR = 'src/ui/styles', OURS = ['object.css', 'related.css', 'tree.css', 'pick.css']
+const DIR = 'src/ui/styles', OURS = ['notes.css', 'object.css', 'related.css', 'tree.css', 'pick.css']
 /** 单独一个样式名就生效的（不带上级），才会压到别人。 */
 const alone = (f: string): Set<string> => new Set([...readFileSync(join(DIR, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?:^|[},])\s*\.([\w-]+)(?=\s*[,{])/g)].map((m) => m[1]!))
 it('新加的样式名不和别的页面重名', () => {

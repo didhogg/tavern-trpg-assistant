@@ -67,7 +67,7 @@ try {
   const actRow = page.getByTestId('ps-actions').getByTestId('ps-row').filter({ has: page.locator('.dt-title', { hasText: '轻弩' }) }).first()
   await actRow.locator('[aria-haspopup=menu]').click(); await settle(page, 300)
   await page.getByRole('menuitem', { name: '调整动作' }).click(); await page.getByTestId('item-card').waitFor(); await settle(page, 800)
-  check('行动页行菜单「调整动作」：打开轻弩的物品卡，停在「活动」页签', (await page.getByTestId('ic-tab-acts').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('ic-name').inputValue()).length > 0)
+  check('行动页行菜单「调整动作」：打开轻弩的物品卡，停在「活动」页签', (await page.getByTestId('tab-acts').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('ic-name').inputValue()).length > 0)
   await page.getByTestId('item-card').getByRole('button', { name: '取消', exact: true }).click(); await settle(page, 400)
 
   // ---- 入口 2：背包展开里的「调整动作」----
@@ -76,7 +76,7 @@ try {
   const xbow = table.getByTestId('ps-row').filter({ hasText: '轻弩' }).first()
   await xbow.getByTestId('ps-row-expand').click(); await settle(page, 500)
   await xbow.getByTestId('ps-adjust-acts').click(); await page.getByTestId('item-card').waitFor(); await settle(page, 800)
-  check('背包展开里的「调整动作」：打开物品卡并停在「活动」页签', (await page.getByTestId('ic-tab-acts').getAttribute('aria-selected')) === 'true')
+  check('背包展开里的「调整动作」：打开物品卡并停在「活动」页签', (await page.getByTestId('tab-acts').getAttribute('aria-selected')) === 'true')
   const n0 = (await acts(/Light Crossbow/)).length
   check('活动页签列出轻弩的动作，行上有 编辑入口 · ★ · ⋯ 菜单', n0 >= 1 && (await page.getByTestId('ia-open').count()) === n0 && (await page.getByTestId('ia-fav').count()) === n0 && (await page.getByTestId('ia-menu').count()) === n0, `身上 ${n0}`)
   await shot('01-活动列表')

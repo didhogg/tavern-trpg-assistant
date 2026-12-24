@@ -3,7 +3,6 @@ import AiEye from '../ai/AiEye.vue'
 import { entryNodeId } from '../../ai/pool'
 import ErrorBanner from './ErrorBanner.vue'
 import { computed, onMounted, provide, ref, shallowRef, watch } from 'vue'
-import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { chooseEntry, type EntryRef, type EntrySelection } from '../../library/scopes'
 import type { ScopedDetail } from '../../library/scoped'
 import type { AuthorLine } from '../../library/runtime/frame/field-commands'
@@ -12,7 +11,6 @@ import { getSource } from '../../library/sources'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
 import { useLibViewStore } from '../../stores/libview'
-import { useMapStore } from '../../stores/map'
 import { DICE_SOURCE } from '../../stores/library-dice'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
@@ -30,10 +28,10 @@ import FeatureLevels from './FeatureLevels.vue'
 import { authorName, nameOf as itemName } from './pack-data'
 import { entryPageKey, useEntryLangStore } from '../../stores/entrylang'
 import EntryAssociations from './EntryAssociations.vue'
-import ObjectNotesStrip from '../map-next/notes/ObjectNotesStrip.vue'
-import AddRelated from '../map-next/related/AddRelated.vue'
-import RelatedView from '../map-next/related/RelatedView.vue'
-import { useLinks } from '../map-next/related/use-links'
+import HeldEnd from '../map-next/object/HeldEnd.vue'
+import HeldPane from '../map-next/object/HeldPane.vue'
+import TabRow from '../map-next/object/TabRow.vue'
+import { useHeld } from '../map-next/object/use-held'
 import LegendaryCreatures from './LegendaryCreatures.vue'
 import EntryImageRow from './EntryImageRow.vue'
 import { sourceKey, type AssetCard } from '../../core/assets/records'
@@ -52,7 +50,7 @@ import { useLibraryExport } from './export-menu'
 const props = defineProps<{ entryRef: EntryRef; selection?: EntrySelection; pageKey?: string; bodyOnly?: boolean }>()
 const app = useAppStore()
 const lib = useLibViewStore()
-const campaign = useCampaignStore(), map = useMapStore()
+const campaign = useCampaignStore()
 const modal = useModalStore()
 const toast = useToastStore()
 const { menu: exportItem, run: exportJson } = useLibraryExport('导出这个条目')
@@ -106,14 +104,16 @@ const state = shallowRef<State>({ kind: 'loading' })
 const detail = computed(() => state.value.kind === 'ok' ? state.value.d : null)
 // 页里的骰子点了交给骰盘时，说明写上这是哪一条（P7-12）
 provide(DICE_SOURCE, computed(() => (detail.value ? itemName(detail.value.item) : '')))
-const tab = ref('body')
+const tab = ref<'body' | 'background' | 'images' | 'notes' | 'related' | 'versions'>('body')
 /** 这一条在本战役里的笔记和关联都挂在它身上。 */
 const holder = computed(() => ({ kind: 'entry' as const, set: props.entryRef.set, prop: props.entryRef.prop, hash: props.entryRef.hash }))
 /** 点开过【关联】才算（要认全部笔记里的标签），点开以后页签上才有数。 */
 const relatedOn = ref(false)
 watch(tab, (t) => { if (t === 'related') relatedOn.value = true })
-const links = useLinks(() => holder.value, () => relatedOn.value && !!campaign.owner)
-const tabs = [['body', '正文'], ['background', '背景'], ['images', '图片'], ['related', '关联'], ['versions', '版本']] as const
+const held = useHeld(() => holder.value, () => (detail.value ? itemName(detail.value.item) : ''), () => relatedOn.value && !!campaign.owner)
+/** 没开战役：没有【笔记】，【关联】只剩原书里的。 */
+const tabs = computed(() => { const [notes, related] = held.tabs.value; return [{ id: 'body' as const, label: '正文' }, { id: 'background' as const, label: '背景' }, { id: 'images' as const, label: '图片' }, ...(campaign.owner ? [notes!, related!] : [{ id: 'related' as const, label: '关联' }]), { id: 'versions' as const, label: '版本' }] })
+watch(() => !!campaign.owner, (on) => { if (!on && tab.value === 'notes') tab.value = 'body' })
 const enabled = ref(true)
 /** 中 / En 切换：只是同一个来源的另一种语言版本（作者的配对）；对不上就灰掉。 */
 const langs = useEntryLangStore()
@@ -266,14 +266,9 @@ async function setEnabled(next: boolean): Promise<void> {
           <MoreMenu label="这一条" :items="[{ key: 'copy', label: '复制成我的' }, { key: 'manage', label: '版本管理' }, exportItem]" @select="onEntryMenu" />
         </span>
       </div>
-      <!-- 战役里对这一条资料的批注和关联（笔记在顶部一条，关联在下面的「关联」页签；只存在当前战役；缺书时按原身份保留，不按同名认领；原资料不改） -->
-      <ObjectNotesStrip v-if="!bodyOnly && state.kind === 'ok'" :holder="holder" :title="itemName(state.d.item)" />
-      <TabsRoot v-model="tab" class="lib-entrytabs">
-        <TabsList v-if="!bodyOnly" class="lib-pills lib-entrytabs__list" aria-label="条目内容">
-          <TabsTrigger v-for="[value, label] in tabs" :key="value" :value="value" class="trpg-pill">{{ label }}<template v-if="value === 'related' && campaign.owner && links.count.value"> {{ links.count.value }}</template></TabsTrigger>
-          <span v-if="tab === 'related' && campaign.owner && !map.readOnly" class="lib-entrytabs__add"><AddRelated :holder="holder" :block="links.block.value" :title="state.kind === 'ok' ? itemName(state.d.item) : undefined" /></span>
-        </TabsList>
-        <TabsContent value="body" class="lib-mscroll">
+      <div class="lib-entrytabs">
+        <TabRow v-if="!bodyOnly" v-model="tab" class="lib-entrytabs__list" :tabs="tabs" label="条目内容"><template #end><HeldEnd v-if="campaign.owner" :held="held" :page="tab" /></template></TabRow>
+        <div v-if="tab === 'body'" role="tabpanel" class="lib-mscroll">
           <div class="lib-dbody">
             <div v-if="state.d.pending" class="lib-banner" data-testid="entry-pending"><span class="lib-pending"><Icon name="arrow-clockwise" :size="12" />更新中</span><span>刚改的内容还在后台整理，整理完这里自动换成新的。</span></div>
             <div v-if="state.d.closed" class="lib-banner"><span>这本书在本战役里是关着的，内容照常可以看。</span></div>
@@ -292,15 +287,15 @@ async function setEnabled(next: boolean): Promise<void> {
               <div v-for="sr in subraces" :key="sr.ref.hash" class="lib-block" data-testid="subrace"><b>{{ sr.name }}</b><EntryBody :block="sr.entries" :code-set="codeSet" /></div>
             </template>
           </div>
-        </TabsContent>
-        <TabsContent value="background" class="lib-mscroll">
+        </div>
+        <div v-if="tab === 'background'" role="tabpanel" class="lib-mscroll">
           <div class="lib-dbody">
             <template v-if="state.d.fluffError"><ErrorBanner :text="`这次没能读取背景：${state.d.fluffError}`" what="读取背景" :actions="[{ label: '重试', run: load }]" /><p class="lib-muted">背景这次没读出来。</p></template>
             <EntryBody v-else-if="fluff?.entries?.length" :block="fluff.entries" :code-set="codeSet" />
             <p v-else class="lib-muted">这份资料没有单独的背景说明。</p>
           </div>
-        </TabsContent>
-        <TabsContent value="images" class="lib-mscroll">
+        </div>
+        <div v-if="tab === 'images'" role="tabpanel" class="lib-mscroll">
           <div class="lib-dbody">
             <p v-if="imageList?.token.state === 'failed'" class="lib-muted" data-testid="entry-token-failed">棋子图这次没读出来：{{ imageList.token.reason }}</p>
             <template v-if="hasImages">
@@ -312,21 +307,23 @@ async function setEnabled(next: boolean): Promise<void> {
             <template v-else-if="state.d.fluffError"><ErrorBanner :text="`这次没能读取配图：${state.d.fluffError}`" what="读取配图" :actions="[{ label: '重试', run: load }]" /><p class="lib-muted">配图这次没读出来。</p></template>
             <p v-else class="lib-muted">这份资料没有配图。</p>
           </div>
-        </TabsContent>
-        <TabsContent value="related" class="lib-mscroll">
+        </div>
+        <div v-if="tab === 'notes' && campaign.owner" role="tabpanel" class="lib-mscroll">
+          <div class="lib-dbody"><HeldPane :held="held" page="notes" /></div>
+        </div>
+        <div v-if="tab === 'related'" role="tabpanel" class="lib-mscroll">
           <div class="lib-dbody">
-            <template v-if="tab === 'related'">
-              <RelatedView v-if="campaign.owner" :holder="holder" :links="links" :title="itemName(state.d.item)" />
-              <section :class="{ 'rl-book': !!campaign.owner }" data-testid="entry-book-related"><h4 v-if="campaign.owner">原书里的</h4><EntryAssociations :detail="state.d" :code-set="codeSet" /></section>
-            </template>
+            <HeldPane v-if="campaign.owner" :held="held" page="related" />
+            <!-- 书里自己写的变体和表格：能点开，不能去掉，不算进数字 -->
+            <section :class="{ 'rl-book': !!campaign.owner }" data-testid="entry-book-related"><h4 v-if="campaign.owner">原书里的</h4><EntryAssociations :detail="state.d" :code-set="codeSet" /></section>
           </div>
-        </TabsContent>
-        <TabsContent value="versions" class="lib-mscroll">
+        </div>
+        <div v-if="tab === 'versions'" role="tabpanel" class="lib-mscroll">
           <div class="lib-dbody">
             <EntryVersions :key="`${entryRef.hash}-${state.d.version.altId}`" :detail="state.d" :entry-ref="state.d.ref" @changed="load" @manage="openVersionManage" />
           </div>
-        </TabsContent>
-      </TabsRoot>
+        </div>
+      </div>
     </template>
   </div>
 </template>

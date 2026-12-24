@@ -11,8 +11,10 @@ import { useLibViewStore } from '../../stores/libview'
 import { CATEGORIES, categoryOf, useRosterStore, type CategoryId } from '../../stores/roster'
 import Icon from '../kit/Icon.vue'
 import { openCurrentMissing } from '../saves/open-missing'
-import Segmented from '../kit/Segmented.vue'
-import ObjectNotesTabs from '../map-next/notes/ObjectNotesTabs.vue'
+import HeldEnd from '../map-next/object/HeldEnd.vue'
+import HeldPane from '../map-next/object/HeldPane.vue'
+import TabRow from '../map-next/object/TabRow.vue'
+import { useHeld } from '../map-next/object/use-held'
 import MoreMenu from '../kit/MoreMenu.vue'
 import PersonSwitcher from './PersonSwitcher.vue'
 import PersonHeader from './PersonHeader.vue'
@@ -130,7 +132,9 @@ function openActionsSettings(): void {
 }
 const toolRows = computed(() => (person.sheet ? tools(person.sheet) : []))
 // 侧栏照 Tidy5e（CharacterSheetQuadroneSidebarRuntime 默认 [收藏, 技能与特质]，先显示收藏）
-const sideTab = ref('favs')
+const sideTab = ref<'favs' | 'skills' | 'notes' | 'related'>('favs')
+const held = useHeld(() => ({ kind: 'actor', actor: person.id ?? '' }), () => name.value, () => !!person.id && sideOpen.value)
+const sideTabs = computed(() => [{ id: 'favs' as const, label: '收藏' }, { id: 'skills' as const, label: '技能' }, ...(person.id ? held.tabs.value : [])])
 const missing = computed(() => person.row?.missing ?? [])
 // 缺包（P7-7 ⑤）：点【去下载】弹出当前战役缺的包，勾选后在后台下载
 </script>
@@ -177,7 +181,7 @@ class="ps" data-testid="person-page" :data-party="party || undefined"
       </div>
       <div ref="bodyEl" class="ps-body" :data-side="sideOpen || undefined">
         <aside v-if="sideOpen" class="ps-side" data-testid="ps-side">
-          <Segmented v-model="sideTab" label="侧栏" :options="[{ value: 'favs', label: '收藏' }, { value: 'skills', label: '技能' }, { value: 'rel', label: '相关' }]" />
+          <TabRow v-model="sideTab" :tabs="sideTabs" label="侧栏"><template #end><HeldEnd :held="held" :page="sideTab" /></template></TabRow>
           <template v-if="sideTab === 'skills'">
             <SkillsCard compact testid="ps-side-skills-card" list-testid="ps-side-skills" />
             <section v-if="toolRows.length" class="sk" data-compact data-testid="ps-side-tools">
@@ -185,9 +189,7 @@ class="ps" data-testid="person-page" :data-party="party || undefined"
               <SkillList :rows="toolRows" :passive="false" kind="tools" />
             </section>
           </template>
-          <template v-else-if="sideTab === 'rel' && person.id">
-            <ObjectNotesTabs :holder="{ kind: 'actor', actor: person.id }" :title="name" />
-          </template>
+          <HeldPane v-else-if="(sideTab === 'notes' || sideTab === 'related') && person.id" :held="held" :page="sideTab" />
           <template v-else>
             <FavoritesList />
           </template>

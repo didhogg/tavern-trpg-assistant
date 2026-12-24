@@ -113,3 +113,4 @@
 .dp-more { margin-top: 4px; padding: 4px 0; border: 0; background: transparent; color: var(--text2); font: inherit; font-size: var(--fs-xs); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 @media (pointer: coarse) { .dp-tab { min-height: 36px; padding: 0 12px; } .cr { min-height: 44px; align-items: center; } .cr-val, .cr-into { padding: 12px 4px; } .cr-back.mn-iconbtn { width: 44px; height: 44px; } .ob-in.cr-in { font-size: 16px; } .dp-more { min-height: 44px; } }
 .np-book { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 30px; margin-top: 6px; padding: 4px 2px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--primary-text); font: inherit; cursor: pointer; } .np-book:hover { background: var(--bg-hover); }
+.hp { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); align-content: start; }

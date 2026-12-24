@@ -1,5 +1,5 @@
-// 笔记页的纯函数（搜索 · 排序 · 筛选 · 日期写法）。笔记存在人物的个人调整 adjustments.journal 里，每条 { id, title, date, text, updated?, pinned? }：
-// updated（最后修改时间）和 pinned（置顶）是 12-08 多出来的两个可选值，旧笔记没有就按创建时间算、不置顶，不用迁移。
+// 手记页的纯函数（搜索 · 排序 · 筛选 · 日期写法）。手记存在人物的个人调整 adjustments.journal 里，每条 { id, title, date, text, updated?, pinned? }：
+// updated（最后修改时间）和 pinned（置顶）是 12-08 多出来的两个可选值，旧手记没有就按创建时间算、不置顶，不用迁移。
 export interface Note { id: string; title: string; date: number; text: string; updated?: number; pinned?: boolean }
 
 /** 登记：排序方式 / 筛选项都从这里出，界面不写死。 */
@@ -22,7 +22,7 @@ export type NoteFilter = (typeof NOTE_FILTERS)[number]['key']
 export const DAY = 24 * 3600 * 1000
 export const touched = (n: Note): number => n.updated ?? n.date
 const sameDay = (a: number, b: number): boolean => new Date(a).toDateString() === new Date(b).toDateString()
-export const titleOf = (n: Note): string => n.title.trim() || '未命名笔记'
+export const titleOf = (n: Note): string => n.title.trim() || '未命名手记'
 
 /** 日期写法：今天 / 昨天 / 12月7日 / 去年的带年份。 */
 export function dateText(t: number, now = Date.now()): string {
@@ -48,7 +48,7 @@ export const matches = (n: Note, query: string): boolean => {
 
 /**
  * 排好的列表：先搜索 + 筛选，再按排序方式排，置顶的永远排在最前。
- * stamp = 「最近修改」排序时每条用的时间（给了就不用笔记自己的 updated）：打字时刚改的那条不会马上跳到最上面，离开输入框后再重排。
+ * stamp = 「最近修改」排序时每条用的时间（给了就不用手记自己的 updated）：打字时刚改的那条不会马上跳到最上面，离开输入框后再重排。
  */
 export function arrange(list: Note[], opt: { query: string; filter: NoteFilter; sort: NoteSort; stamp?: Record<string, number>; now?: number }): Note[] {
   const at = (n: Note): number => opt.stamp?.[n.id] ?? touched(n)

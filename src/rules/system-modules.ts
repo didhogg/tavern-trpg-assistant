@@ -25,7 +25,7 @@ export interface SystemPeopleSpec {
 /**
  * 人物给 AI 的一块（开关树上每个人下面的分区）。驾驶员 12-11 定：人物文字用作者整机 GG Sheet Export 的导出，
  * 按导出自己的「## 小标题」切块——sheet = 那个小标题的作者语言键（不认字）；head = 导出页头（名字、种族职业等级一行）并进这块；
- * bio = 背景页其余几栏补进这块；status = 当前状况（状况 / 效果 / 力竭）；note = 笔记（存档里的个人调整）。
+ * bio = 背景页其余几栏补进这块；status = 当前状况（状况 / 效果 / 力竭）；note = 手记（存档里的个人调整）。
  */
 export interface AiPeopleZone {
   id: string
@@ -136,7 +136,7 @@ const DND5E_TABS: readonly PersonTabSpec[] = [
   { id: 'action', label: '行动', parts: ['actions'] }, { id: 'attr', label: '属性', parts: ['features'] },
   { id: 'bag', label: '背包', parts: ['inventory'] }, { id: 'spell', label: '法术', parts: ['spells'] },
   { id: 'feat', label: '特性', parts: ['features'] }, { id: 'effect', label: '效果', parts: ['effects'] },
-  { id: 'bio', label: '背景', parts: ['biography'] }, { id: 'note', label: '笔记', parts: [] },
+  { id: 'bio', label: '背景', parts: ['biography'] }, { id: 'note', label: '手记', parts: [] },
 ]
 
 const DND5E_AI_PEOPLE: readonly AiPeopleZone[] = [
@@ -150,7 +150,7 @@ const DND5E_AI_PEOPLE: readonly AiPeopleZone[] = [
   { id: 'inventory', label: '物品', sheet: 'GGSE.Inventory', at: 'bag' },
   { id: 'bio', label: '背景', sheet: 'GGSE.Biography', bio: true, at: 'bio' },
   { id: 'status', label: '当前状况', status: true, at: 'effect' },
-  { id: 'note', label: '笔记', note: true, at: 'note' },
+  { id: 'note', label: '手记', note: true, at: 'note' },
 ]
 
 /** D4 四套预设（只用现有数据）。规则节点：people / people/<分组> / people/<分组>/<分区>（含 list = 名单）/ entry。 */
@@ -172,7 +172,7 @@ const DND5E_PRESETS: readonly AiPresetSpec[] = [
     pool: 'save+library', kinds: ['spell', 'monster'],
   },
   {
-    id: 'full', label: '人物详表全开', hint: '队伍除笔记外全部常驻，NPC 与敌人核心、攻击、特性、状况提到才送',
+    id: 'full', label: '人物详表全开', hint: '队伍除手记外全部常驻，NPC 与敌人核心、攻击、特性、状况提到才送',
     rules: {
       ...LISTS,
       'people/party': 'constant', 'people/party/note': 'off',

@@ -86,12 +86,12 @@ try {
 
   // ④ 法术卡
   await page.getByRole('menuitem', { name: /编辑这个法术/ }).click(); await page.getByTestId('item-card').waitFor(); await settle(page, 800)
-  const tabNames = await page.locator('[data-testid^="ic-tab-"]').allInnerTexts()
+  const tabNames = await page.locator('[data-testid^="tab-"]').allInnerTexts()
   check('④ 法术卡页签 = 说明 / 详情 / 活动 / 效果', J(tabNames.map((t) => t.replace(/\s*\(\d+\)/, ''))) === J(['说明', '详情', '活动', '效果']), J(tabNames))
   check('④ 法术卡没有数量 / 重量 / 价格头部条', await page.getByTestId('ic-head').count() === 0)
   const descText = await page.getByTestId('item-card').locator('section[role=tabpanel]').first().innerText()
   check('④ 说明页是中文（不是 You invoke the power…）', /[一-鿿]{6,}/.test(descText) && !/You invoke|Tendrils of dark/.test(descText), descText.slice(0, 120))
-  await page.getByTestId('ic-tab-detail').click(); await settle(page, 1200)
+  await page.getByTestId('tab-detail').click(); await settle(page, 1200)
   const detail = page.getByTestId('ic-detail')
   await detail.locator('.trpg-select-trigger').first().waitFor(); await settle(page, 500)
   const dText = await detail.innerText()
@@ -106,10 +106,10 @@ try {
   check('④ 详情里学派是中文下拉、来源物品选魔契师 / 准备状态是中文（不是 abj / class:warlock / prepared）', selected.some((t) => /防护系/.test(t)) && /来源物品[\s\S]*魔契师/.test(dText) && /未准备[\s\S]*已准备/.test(dText), J(selected))
   check('④ 详情里没有英文字段名（prepared / bonus / spent / max）也没有识别符露在外面', !/\b(prepared|bonus|spent|max)\b/i.test(dText) && !/arms-of-hadar|agathys|class:warlock/.test(dText), dText.replace(/\s+/g, ' ').slice(0, 900))
   check('④ 详情里有「施放」栏和「准备」栏', /施放/.test(dText) && /准备/.test(dText), dText.slice(0, 160))
-  await page.getByTestId('ic-tab-effects').click(); await settle(page, 400)
+  await page.getByTestId('tab-effects').click(); await settle(page, 400)
   check('④ 效果页有「这个法术没有附带效果」提示', /没有附带效果/.test(await page.getByTestId('ic-effects-empty').innerText().catch(() => '')))
   // 在卡里改一个下拉 / 单选并保存，真写进人物（契约法术默认「未准备」，点成「已准备」）
-  await page.getByTestId('ic-tab-detail').click(); await settle(page, 800)
+  await page.getByTestId('tab-detail').click(); await settle(page, 800)
   await detail.getByText('已准备', { exact: true }).click(); await settle(page, 300)
   await page.getByTestId('ic-save').click(); await settle(page, 1800)
   const pactPrepared = await S(`s.items.filter((i) => i.type === 'spell' && i.system.method === 'pact').map((i) => i.system.prepared)`)

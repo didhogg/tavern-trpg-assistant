@@ -1,5 +1,5 @@
-// P6-R 笔记页（驾驶员 12-08）：空白人物，逐项真点并读回个人调整里的 journal：
-// ① 分页叫「笔记」，空着有提示；② 新建 = 最上面多一条、已展开、光标在标题，标题留空显示「未命名笔记」；③ 展开后标题和正文一直是文字框，没有 ✎ / 保存 / 取消 / 复制；
+// P6-R 手记页（驾驶员 12-08）：空白人物，逐项真点并读回个人调整里的 journal：
+// ① 分页叫「手记」，空着有提示；② 新建 = 最上面多一条、已展开、光标在标题，标题留空显示「未命名手记」；③ 展开后标题和正文一直是文字框，没有 ✎ / 保存 / 取消 / 复制；
 // ④ 打字离开框自动存、不弹撤销提示条；⑤ 停手 2 秒自动存；⑥ 搜索（标题 + 正文）/ 排序 / 筛选 / 置顶 / 全部展开收起；⑦ 删除先弹确认窗（取消不删、确认才删），页头 ↺ 能撤回；⑧ 打字时不跳位、连着改不丢。
 import { mkdir } from 'node:fs/promises'
 import { startStatic } from './static.mjs'
@@ -44,17 +44,17 @@ try {
     const h = await import('/work/e2e-lib/harness.js')
     for (const id of ['cn-official', 'en-official']) { const a = await h.offlineAudit(id); if (a.set?.status !== 'installed' || a.ok !== a.planFiles) await h.install(id) }
     const ps = eval(P); const camp = ps._s.get('campaign')
-    await camp.startWith((s) => s.backend.starter.startCampaign({ ...camp.owner, ruleId: 'dnd5e2014', name: '笔记页', codeSet: 'cn' }))
+    await camp.startWith((s) => s.backend.starter.startCampaign({ ...camp.owner, ruleId: 'dnd5e2014', name: '手记页', codeSet: 'cn' }))
   }, pinia)
   await page.locator('.trpg-window nav').getByRole('button', { name: '人物', exact: true }).click(); await settle(page, 600)
   await page.getByRole('button', { name: '新建' }).click(); await settle(page, 250)
   await page.getByRole('menuitem', { name: '直接新建（空白人物卡）' }).click()
   await page.getByTestId('ps-head').waitFor(); await settle(page, 1000)
 
-  // ① 分页叫「笔记」，空着有提示
-  check('① 分页名是「笔记」', (await page.getByTestId('ps-tab-note').innerText()).trim() === '笔记')
+  // ① 分页叫「手记」，空着有提示
+  check('① 分页名是「手记」', (await page.getByTestId('ps-tab-note').innerText()).trim() === '手记')
   await page.getByTestId('ps-tab-note').click(); await notes().waitFor(); await settle(page, 500)
-  check('① 空着：有提示、没有笔记行', await page.getByTestId('ps-notes-empty').count() === 1 && await rows().count() === 0)
+  check('① 空着：有提示、没有手记行', await page.getByTestId('ps-notes-empty').count() === 1 && await rows().count() === 0)
   await page.screenshot({ path: `${shots}/1-empty.png` })
 
   // ② 新建：最上面多一条、已展开、光标在标题
@@ -62,7 +62,7 @@ try {
   await page.getByTestId('ps-notes-add').click(); await settle(page, 1200)
   check('② 新建后多了一条，已展开', await rows().count() === 1 && await rows().first().getAttribute('data-open') !== null)
   check('② 光标直接在标题框里', await page.evaluate(() => { const r = document.getElementById('trpg-assistant-root').shadowRoot; return r.activeElement?.getAttribute('data-testid') === 'ps-note-title-input' }))
-  check('② 标题没写：列表里显示「未命名笔记」', J(await titles()) === J(['未命名笔记']), J(await titles()))
+  check('② 标题没写：列表里显示「未命名手记」', J(await titles()) === J(['未命名手记']), J(await titles()))
   check('② 存了一条（日期、标题空、正文空）', (await journal()).length === 1 && (await journal())[0].title === '' && (await journal())[0].text === '')
 
   // ③ 展开后是文字框，没有编辑 / 保存 / 取消 / 复制 按钮
@@ -97,18 +97,18 @@ try {
   // ⑥ 再加两条，试搜索 / 排序 / 筛选 / 置顶 / 全部展开
   await addNote('与龙女的约定', '她要我们在月圆前带回银钥匙')
   await addNote('', '')
-  check('⑥ 现在三条，新建的在最上面（最近修改）：未命名 / 与龙女的约定 / 矿坑里的发现', J(await titles()) === J(['未命名笔记', '与龙女的约定', '矿坑里的发现']), J(await titles()))
+  check('⑥ 现在三条，新建的在最上面（最近修改）：未命名 / 与龙女的约定 / 矿坑里的发现', J(await titles()) === J(['未命名手记', '与龙女的约定', '矿坑里的发现']), J(await titles()))
   await page.getByTestId('ps-notes-search').fill('银钥匙'); await settle(page, 400)
   check('⑥ 搜正文里的字：只剩「与龙女的约定」', J(await titles()) === J(['与龙女的约定']), J(await titles()))
   await page.getByTestId('ps-notes-search').fill('矿坑'); await settle(page, 400)
   check('⑥ 搜标题里的字：只剩「矿坑里的发现」', J(await titles()) === J(['矿坑里的发现']), J(await titles()))
   await page.getByTestId('ps-notes-search').fill('没有这个词'); await settle(page, 400)
-  check('⑥ 搜不到：写「没有符合的笔记」，不是空白', await page.getByTestId('ps-notes-none').count() === 1)
+  check('⑥ 搜不到：写「没有符合的手记」，不是空白', await page.getByTestId('ps-notes-none').count() === 1)
   await page.getByTestId('ps-notes-clear').click(); await settle(page, 400)
   check('⑥ 点「清除搜索和筛选」：三条都回来', await rows().count() === 3)
   await page.getByTestId('ps-notes-filters').click(); await settle(page, 300)
   await page.getByTestId('ps-notes-filter-blank').click(); await settle(page, 400)
-  check('⑥ 筛选「空白」：只有没写正文的那条', J(await titles()) === J(['未命名笔记']), J(await titles()))
+  check('⑥ 筛选「空白」：只有没写正文的那条', J(await titles()) === J(['未命名手记']), J(await titles()))
   await page.getByTestId('ps-notes-filter-all').click(); await settle(page, 300)
   await page.getByTestId('ps-notes-sort').click(); await page.getByRole('menuitem', { name: '按标题' }).click(); await settle(page, 400)
   check('⑥ 按标题排序（拼音：未命名 / 与龙女 / 矿坑 里按拼音）', (await titles()).length === 3 && J(await titles()) === J([...(await titles())].sort((a, b) => a.localeCompare(b, 'zh-CN'))), J(await titles()))
@@ -124,7 +124,7 @@ try {
   await rows().first().getByTestId('ps-note-menu').click(); await page.getByRole('menuitem', { name: '取消置顶' }).click(); await settle(page, 1500)
   check('⑥ 取消置顶后数据里没有 pinned', (await journal()).filter((x) => x.pinned).length === 0)
   // 全部展开 / 收起
-  if (/全部收起/.test(await page.getByTestId('ps-notes-expand').innerText())) { await page.getByTestId('ps-notes-expand').click(); await settle(page, 300) } // 新建的笔记本来就是展开的，先收起
+  if (/全部收起/.test(await page.getByTestId('ps-notes-expand').innerText())) { await page.getByTestId('ps-notes-expand').click(); await settle(page, 300) } // 新建的手记本来就是展开的，先收起
   check('⑥ 先全部收起：按钮写「全部展开」', /全部展开/.test(await page.getByTestId('ps-notes-expand').innerText()))
   await page.getByTestId('ps-notes-expand').click(); await settle(page, 400)
   check('⑥ 全部展开：三条都有文字框', await page.getByTestId('ps-note-body-input').count() === 3)
@@ -152,7 +152,7 @@ try {
   await clearToasts(page)
   const before = (await journal()).length
   await rows().first().getByTestId('ps-note-menu').click(); await page.getByRole('menuitem', { name: '删除' }).click(); await settle(page, 600)
-  check('⑦ 点删除：弹出确认窗，笔记还在', await page.getByTestId('confirm-page').count() === 1 && (await journal()).length === before)
+  check('⑦ 点删除：弹出确认窗，手记还在', await page.getByTestId('confirm-page').count() === 1 && (await journal()).length === before)
   check('⑦ 确认窗写着是哪一条', /甲/.test(await page.getByTestId('confirm-page').innerText()), await page.getByTestId('confirm-page').innerText())
   await page.screenshot({ path: `${shots}/4-confirm.png` })
   await page.getByTestId('confirm-page').getByRole('button', { name: '取消' }).click(); await settle(page, 600)
@@ -161,7 +161,7 @@ try {
   await page.getByTestId('confirm-page').getByRole('button', { name: '删除' }).click(); await settle(page, 1500)
   check('⑦ 点删除：这一条没了，剩下的还在', (await journal()).length === before - 1 && !(await journal()).some((x) => x.title === '甲'))
   await page.getByTestId('ps-undo').click(); await settle(page, 1500)
-  check('⑦ 页头 ↺ 撤回：笔记回来了', (await journal()).length === before && (await journal()).some((x) => x.title === '甲'))
+  check('⑦ 页头 ↺ 撤回：手记回来了', (await journal()).length === before && (await journal()).some((x) => x.title === '甲'))
 
   check('没有页面报错', errors.filter((e) => !/gendata-nav-adventure-book-index/.test(e)).length === 0, J(errors))
 } finally {
@@ -169,4 +169,4 @@ try {
   await ctx.close(); server.close()
 }
 if (failures.length) { console.error(`\nFAILED ${failures.length}: ${failures.join('、')}`); process.exit(1) }
-console.log('PASS 笔记页改版')
+console.log('PASS 手记页改版')

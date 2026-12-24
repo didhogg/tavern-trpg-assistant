@@ -14,9 +14,12 @@ import { useLinks } from '../../src/ui/map-next/related/use-links'
 import PickSubject from '../../src/ui/map-next/PickSubject.vue'
 import AnyPane from '../../src/ui/map-next/object/AnyPane.vue'
 import FeatureDetail from '../../src/ui/map-next/object/FeatureDetail.vue'
-import ObjectNotesStrip from '../../src/ui/map-next/notes/ObjectNotesStrip.vue'
-import ObjectNotesTabs from '../../src/ui/map-next/notes/ObjectNotesTabs.vue'
 import PlaceSummaryPage from '../../src/ui/map-next/notes/PlaceSummaryPage.vue'
+import EntryPage from '../../src/ui/libview/EntryPage.vue'
+import ItemCard from '../../src/ui/person/ItemCard.vue'
+import { usePersonStore } from '../../src/stores/person'
+import MapSettingsPage from '../../src/ui/map-next/MapSettingsPage.vue'
+import ShelfMapPage from '../../src/ui/map-next/ShelfMapPage.vue'
 import OverlapCard from '../../src/ui/map-next/OverlapCard.vue'
 import NotesPane from '../../src/ui/map-next/object/NotesPane.vue'
 import { useAppStore } from '../../src/stores/app'
@@ -71,7 +74,10 @@ describe('装得起来', () => {
     expect((await mount(AnyPane, { kind: 'feature', id: 'spots/p1' }, () => { seed(); useMapStore().setSight('limited') }))).toMatch(/笔记<em>1/) // 秘密的那篇不算
     const detail = await mount(FeatureDetail, { featureKey: 'spots/p1' }, seed); expect(detail).toMatch(/属性.*<em>3/); expect(detail).toContain('268'); expect(detail).toContain('六点'); expect(detail).toContain('另有 1 项空着'); expect(detail).not.toContain('村镇')
     await mount(OverlapCard, {}, seed); expect(await mount(PlaceSummaryPage, { place: SPOT }, seed)).toContain('白石镇 › 地点'); expect(await mount(PlaceSummaryPage, { place: { ...SPOT, layer: 'src.x.y.z' } }, () => { seed(); vi.spyOn(useMapStore(), 'ensureFeature').mockImplementation(() => new Promise(() => undefined)) })).toContain('正在读')
-    await mount(ObjectNotesTabs, { holder: SPOT, title: '白石村' }, seed); await mount(ObjectNotesStrip, { holder: SPOT, title: '白石村' }, seed)
+    expect(await mount(MapSettingsPage, { scene: 'S1', tab: 'notes' }, seed)).toContain('还没有笔记'); expect(await mount(MapSettingsPage, { scene: 'S1', tab: 'related' }, () => { seed(); useMapStore().setSight('limited') })).toContain('限知中'); await mount(ShelfMapPage, { scene: 'x', tab: 'related' }, seed)
+    // 人物页、物品卡：给一个人物、一件武器；资料卡停在“正在读”
+    const person = (): void => { seed(); const p = usePersonStore(); p.id = 'a'; p.sheet = { name: '林语', items: [{ id: 'i', name: '银钥匙', type: 'loot', system: { quantity: 1 } }], view: { base: { itemContext: {} }, parts: {} } } as never }
+    const card = await mount(ItemCard, { itemId: 'i' }, person); expect([...card.matchAll(/role="tab"[^>]*>([^<]+)</g)].map((m) => m[1])).toEqual(['说明', '详情', '笔记', '关联']); expect(card).toContain('ic-save'); await mount(EntryPage, { entryRef: { set: 'cn', prop: 'item', hash: 'x_dmg' } }, seed)
     const notes = await mount(NotesPane, { holder: SPOT, title: '白石村' }, seed); expect(notes).toContain('敲门暗号'); expect(notes).toContain('搜标题和正文')
     expect(await mount(NotesPane, { holder: { ...SPOT, feature: '别处' }, title: '别处' }, seed)).toContain('还没有笔记')
     expect(await mount(PickSubject, { holder: SPOT, name: '白石村' }, seed)).toContain('关联'); expect(await mount(PickNotesPage, { pageKey: 'x' }, seed)).toContain('地图上的笔记')

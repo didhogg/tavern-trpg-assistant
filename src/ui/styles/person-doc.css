@@ -163,6 +163,7 @@
 .ic-switches label { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 44px; }
 .ic-place { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); }
 .ic-place label:first-child { flex-direction: row; gap: var(--sp-2); }
+.ic-tabrow { margin: var(--sp-3) 0 var(--sp-2); }
 .ic-tabs { display: flex; gap: var(--sp-1); margin: var(--sp-3) 0 var(--sp-2); border-bottom: var(--border) solid var(--line); }
 .ic-tab { min-height: 44px; padding: 0 var(--sp-3); background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text2); cursor: pointer; }
 .ic-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }

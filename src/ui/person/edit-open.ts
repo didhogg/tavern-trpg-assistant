@@ -13,6 +13,7 @@ import ItemPickPage from './ItemPickPage.vue'
 import CurrencyPage from './CurrencyPage.vue'
 import AttunePage from './AttunePage.vue'
 import ItemCard from './ItemCard.vue'
+import { itemLeave } from './item-leave'
 import NewItemPage from './table/NewItemPage.vue'
 import NewFeaturePage from './table/NewFeaturePage.vue'
 import { kindPhrase } from './item-card-spec'
@@ -109,7 +110,7 @@ export function openAttune(): void {
 /** 物品卡：战役里调整人物手里这一件（头部条、开关、放在、说明 / 详情 / 活动 / 效果）；不是库里的条目。 */
 export function openItemCard(itemId: string, startTab?: 'desc' | 'detail' | 'acts' | 'effects', replace = false): void {
   const type = String(usePersonStore().sheet?.items?.find((i: { id: string }) => i.id === itemId)?.type ?? '')
-  const page = { key: `person-item-card:${itemId}`, title: `调整${kindPhrase(type)}`, component: markRaw(ItemCard), props: { itemId, startTab }, variant: 'dialog' as const, width: 720, height: 780 }
+  const page = { key: `person-item-card:${itemId}`, title: `调整${kindPhrase(type)}`, component: markRaw(ItemCard), props: { itemId, startTab }, variant: 'dialog' as const, width: 720, height: 780, canLeave: () => itemLeave.get(itemId)?.() ?? true }
   if (replace) useModalStore().replace(page)
   else useModalStore().open(page)
 }

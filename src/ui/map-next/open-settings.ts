@@ -5,7 +5,7 @@ import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import MapSettingsPage from './MapSettingsPage.vue'
 
-export type SettingsTab = 'basic' | 'files' | 'notes'
+export type SettingsTab = 'basic' | 'files' | 'notes' | 'related'
 export interface SettingsIntent { scene: string; level?: string | null; tab?: SettingsTab }
 
 export function openSettings(intent: SettingsIntent): void {

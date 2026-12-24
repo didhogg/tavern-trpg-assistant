@@ -5,7 +5,7 @@
 // 「活动」页签（ItemActivities.vue）：这件物品自己的动作 —— 列表 · 添加 · 编辑 · 复制 · 收藏 · 删除；动作的改动经下面的 commit 和卡里暂存的改动一起写一次。
 // 详情里的字段清单见 item-card-spec.ts（照官方各类物品的详情模板）；字段名字与选项名由官方字段定义给。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方物品数据没有类型声明 */
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
 import type { SheetEdit } from '../../rules/kernel/frame/commands-sheet'
@@ -15,7 +15,12 @@ import FieldEditor from './FieldEditor.vue'
 import ItemActivities from './ItemActivities.vue'
 import ItemDescription from './ItemDescription.vue'
 import ItemEffects from './ItemEffects.vue'
-import ObjectNotesTabs from '../map-next/notes/ObjectNotesTabs.vue'
+import { askConfirm } from '../kit/confirm'
+import HeldEnd from '../map-next/object/HeldEnd.vue'
+import HeldPane from '../map-next/object/HeldPane.vue'
+import TabRow from '../map-next/object/TabRow.vue'
+import { useHeld, type HeldPage } from '../map-next/object/use-held'
+import { itemLeave } from './item-leave'
 import { HEAD_PATHS, KIND_COUNTER, KIND_NOUN, itemTabs, visibleSections, type HeadKey, type ItemTab } from './item-card-spec'
 
 const props = defineProps<{ itemId: string; startTab?: ItemTab }>()
@@ -45,7 +50,11 @@ const sections = computed(() => visibleSections(type.value, s.value, person.shee
 /** 这一类物品有哪几个页签（登记表 item-card-spec.ts ITEM_TABS）。 */
 const tabs = computed(() => itemTabs(type.value))
 const TAB_NAMES: Record<ItemTab, string> = { desc: '说明', detail: '详情', acts: '活动', effects: '效果' }
-const tab = ref<ItemTab>(props.startTab && itemTabs(String(item.value?.type ?? '')).includes(props.startTab) ? props.startTab : 'desc')
+const tab = ref<ItemTab | HeldPage>(props.startTab && itemTabs(String(item.value?.type ?? '')).includes(props.startTab) ? props.startTab : 'desc')
+/** 这一件的笔记和关联（持有人 + 物品实例双键：两件同类物品各写各的）；资料卡走【库】条目，不在这里。 */
+const held = useHeld(() => ({ kind: 'item', actor: person.id ?? '', item: props.itemId }), () => shown.value, () => !!person.id)
+const row = computed(() => [...tabs.value.map((t) => ({ id: t as ItemTab | HeldPage, label: TAB_NAMES[t], ...(t === 'acts' ? { count: acts.value.length } : {}) })), ...(person.id ? held.tabs.value : [])])
+const onHeld = computed(() => tab.value === 'notes' || tab.value === 'related')
 /** 人物页上这件物品的小字（官方副标题：类型 · 动作）。 */
 const subtitle = computed(() => String(person.sheet?.view?.base?.itemContext?.[props.itemId]?.subtitle ?? '').trim())
 /** 这一类物品叫什么（详情登记表第一栏的名字）：详情页开头用它说明为什么字段和别的物品不一样。 */
@@ -87,6 +96,17 @@ async function save(): Promise<void> {
   busy.value = true
   try { if (await commit([], `调整了${shown.value}`)) modal.done() } finally { busy.value = false }
 }
+/** 没保存就关：先问一句。按 [取消] 是明说不要了，不问。 */
+let skip = false
+/** 这张卡就在眼前 = 只离开它；它上面还压着别的（从关联里点出去的卡片）= 整个关掉。 */
+function drop(): void { skip = true; if (modal.top?.key === `person-item-card:${props.itemId}`) modal.done(); else modal.close(); skip = false }
+const leave = (): boolean => {
+  if (skip || !pending.value || busy.value) return true
+  void askConfirm({ title: '还没保存', message: `改了 ${pending.value} 处还没保存`, confirmLabel: '不要了，关掉', cancelLabel: '回去', danger: true }).then((ok) => { if (ok) drop() })
+  return false
+}
+itemLeave.set(props.itemId, leave)
+onBeforeUnmount(() => { if (itemLeave.get(props.itemId) === leave) itemLeave.delete(props.itemId) })
 </script>
 
 <template>
@@ -117,9 +137,7 @@ async function save(): Promise<void> {
           <label class="ic-check"><input v-model="d.actionList" type="checkbox" data-testid="ic-actionlist" :disabled="person.readOnly">出现在行动页</label>
           </span>
         </div>
-        <div class="ic-tabs" role="tablist" aria-label="物品内容">
-          <button v-for="t in tabs" :key="t" type="button" role="tab" class="ic-tab" :aria-selected="tab === t" :data-testid="`ic-tab-${t}`" @click="tab = t">{{ TAB_NAMES[t] }}{{ t === 'acts' ? ` (${acts.length})` : '' }}</button>
-        </div>
+        <TabRow v-model="tab" class="ic-tabrow" :tabs="row" label="物品内容"><template #end><HeldEnd :held="held" :page="tab" /></template></TabRow>
         <section v-show="tab === 'desc'" role="tabpanel">
           <ItemDescription ref="descEd" :item-id="itemId" />
         </section>
@@ -134,16 +152,13 @@ async function save(): Promise<void> {
         <section v-if="tabs.includes('effects')" v-show="tab === 'effects'" role="tabpanel">
           <ItemEffects :item-id="itemId" />
         </section>
-        <!-- 这一件的笔记和相关（持有人 + 物品实例双键：两件同类物品各挂各的）；资料卡走【库】条目，不在这里 -->
-        <div v-if="person.id" class="ic-notes" data-testid="ic-notes">
-          <ObjectNotesTabs :holder="{ kind: 'item', actor: person.id, item: itemId }" :title="shown" />
-        </div>
+        <HeldPane v-if="onHeld" :held="held" :page="tab as HeldPage" />
       </div>
     </div>
-    <div v-if="!actEditing" class="pf-foot">
-      <span class="pf-gap" />
+    <div v-if="!actEditing && (!onHeld || pending)" class="pf-foot">
       <small v-if="pending" class="pf-count">改了 {{ pending }} 处</small>
-      <button class="trpg-btn" type="button" @click="modal.done()">取消</button>
+      <span class="pf-gap" />
+      <button class="trpg-btn" type="button" @click="drop">取消</button>
       <button class="trpg-btn trpg-btn--primary" type="submit" :disabled="person.readOnly || busy || !pending" data-testid="ic-save">{{ busy ? '正在保存…' : '保存' }}</button>
     </div>
   </form>

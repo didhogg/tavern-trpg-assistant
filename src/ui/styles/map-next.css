@@ -611,7 +611,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 
 .mn-set { display: grid; grid-template-rows: auto auto 1fr auto; gap: var(--sp-3); min-height: 0; }
 .mn-set__head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-2); border-bottom: var(--border) solid var(--line); }
-.mn-set__head .mn-addmap__tabs { border-bottom: 0; }
+.mn-set__head > .tabr { flex: 1 1 0; margin: 0; border-bottom: 0; }
 .mn-set__head > .trpg-btn { margin-bottom: var(--sp-1); flex: none; }
 .mn-set__body { min-height: 0; overflow-y: auto; }
 .mn-set__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }

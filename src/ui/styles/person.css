@@ -149,8 +149,7 @@
 .ps-act-table .trpg-stepper__btn { min-width: 26px; min-height: 28px; padding: 0; }
 .ps-act-table .trpg-stepper__val { min-width: 2.6em; padding: 0 var(--sp-1); font-size: var(--fs-sm); }
 /* 侧栏：[技能 | 收藏]（线框 p6-6 ⑧） */
-.ps-side .trpg-seg { width: 100%; margin-bottom: var(--sp-3); }
-.ps-side .trpg-seg button { flex: 1; }
+.ps-side .tabr { margin: 0 0 var(--sp-3); }
 .ps-side-head { display: grid; grid-template-columns: minmax(0, 1fr) 3em 2.6em 28px; align-items: center; gap: var(--sp-1); padding-bottom: var(--sp-1); border-bottom: var(--border) solid var(--line); font-size: var(--fs-sm); }
 .ps-side-head small { color: var(--text2); font-size: var(--fs-xs); text-align: right; }
 .ps-favs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); }

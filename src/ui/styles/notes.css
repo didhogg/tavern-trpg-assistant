@@ -19,23 +19,9 @@
 /* 图片与附件组（E10） */
 
 /* 「笔记」「相关」页签：横排在一条线上，选中的下面一道粗线 */
-.nt-tabs { display: grid; gap: 6px; margin-top: 8px; }
-.nt-tabs__bar { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
-.nt-tabs__tab { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; color: var(--text2); cursor: pointer; font: inherit; }
-.nt-tabs__tab em { font-style: normal; font-size: var(--fs-xs); padding: 0 5px; border-radius: 999px; background: var(--bg-sunk); }
-.nt-tabs__tab.is-on { color: var(--primary-text); border-bottom-color: var(--primary, #4a8cff); font-weight: 600; }
-.nt-tabs__add { margin-left: auto; align-self: center; }
 /* 栏拉到最窄：页签名字不折行，＋ 还放得下 */
-.nt-tabs__tab { white-space: nowrap; }
-.nt-tabs { container-type: inline-size; }
-@container (max-width: 210px) { .nt-tabs__tab { padding: 0 6px; } }
-.nt-tabs__panel { min-width: 0; }
-.nt-tabs .nt-sec { border-top: 0; padding-top: 0; }
 
 /* 【库】条目弹窗顶部的「本战役笔记 · 相关」条 */
-.nt-strip { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); padding: 2px 8px 6px; margin: 6px 0; }
-.nt-strip__bar { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; border: 0; background: transparent; color: inherit; cursor: pointer; text-align: left; }
-.nt-strip__go { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; color: var(--primary-text); font-size: var(--fs-xs); }
 
 /* ═════ 笔记窗口和正文（稿 §5.4，开发指令 §3 的尺寸）。类名前缀 nw-；上面 nt- 开头的是旧窗口和右栏的，拆完就没了 ═════ */
 .trpg-modal__page:has(> .nw) { padding: 0; overflow: hidden; }

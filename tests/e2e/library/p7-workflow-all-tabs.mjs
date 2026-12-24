@@ -232,7 +232,7 @@ try {
   await bagCrossbowRow.locator('button[aria-haspopup="menu"]').last().click()
   await page.getByRole('menuitem', { name: /编辑|调整/ }).first().click()
   await page.getByTestId('item-card').waitFor()
-  await page.getByTestId('ic-tab-acts').click()
+  await page.getByTestId('tab-acts').click()
   await page.getByTestId('ia-use').first().waitFor()
   await page.getByTestId('ia-use').first().click()
   await page.getByTestId('wf-dialog').waitFor()
