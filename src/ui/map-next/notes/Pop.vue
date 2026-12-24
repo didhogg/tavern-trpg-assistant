@@ -22,7 +22,9 @@ function place(): void {
   const w = me.offsetWidth, h = me.scrollHeight + 2, below = (props.side === 'above' ? floor : Y + H) - r.bottom - GAP - EDGE, above = r.top - (props.side === 'above' ? roof : Y) - GAP - (props.side === 'above' ? 0 : EDGE)
   const up = props.side === 'above' ? above >= h || below < h : h > below && above > below
   const min = Math.max(X, box?.left ?? 0) + EDGE, max = Math.min(X + W, box?.right ?? Infinity) - w - EDGE
-  const left = Math.max(X + EDGE, Math.min(Math.max(min, props.align === 'center' ? r.left + r.width / 2 - w / 2 : r.left), max))
+  // 上下都放不下（贴着的那块比看得见的地方还高）：停在上沿，横着摆到正中间，左右两头的字都露得出来
+  const pinned = props.side === 'above' && above < h && below < h
+  const left = Math.max(X + EDGE, Math.min(Math.max(min, props.align === 'center' || pinned ? r.left + r.width / 2 - w / 2 : r.left), max))
   const room = Math.max(120, up ? above : below)
   // 贴着的那一块比看得见的地方还高：浮条停在看得见的上沿
   const top = props.side === 'above' ? Math.max(roof + GAP, up ? r.top - GAP - h : r.bottom + GAP) : up ? r.top - GAP - Math.min(h, room) : r.bottom + GAP

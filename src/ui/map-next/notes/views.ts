@@ -6,11 +6,12 @@ import type { NodeView } from '@tiptap/pm/view'
 import { imageOfEntry } from '../../../core/map/ref-images'
 import { iconSvg } from '../../kit/icon-svg'
 import { noteSchema } from './schema'
+import { tableView, type TableHooks } from './table/view'
 
 /** 一颗药丸现在怎么画：图标、字、有没有毛病（找不到了、没装、读取中）。 */
 export interface PillLook { icon: string; text: string; /** link = 看的（下划线字），roll = 掷的，plain = 点了没反应的。 */ role: 'link' | 'roll' | 'plain'; state?: 'gone' | 'uninstalled' | 'off'; title?: string }
 export interface PillHit { raw: string; text: string | null; pos: number; el: HTMLElement; event: MouseEvent | KeyboardEvent }
-export interface BodyHooks {
+export interface BodyHooks extends TableHooks {
   look: (raw: string, text: string | null) => PillLook
   pill: (hit: PillHit) => void
   /** 目标现状变了（改名、删了、资料库读完了）：登记一个重画，返回注销。 */
@@ -121,7 +122,7 @@ const raw: Maker = ({ node }) => {
 
 /** 编辑器用的全套节点：schema.ts 的规矩 + 这里的画法。 */
 export function noteViews(h: BodyHooks, more: Record<string, Maker> = {}): AnyExtension[] {
-  const views: Record<string, Maker> = { pill: pill(h), callout: boxed('callout'), quote: boxed('quote'), secretBlock: secret, secretInner: secret, image: image(h), card: card(h), raw, ...more }
+  const views: Record<string, Maker> = { pill: pill(h), callout: boxed('callout'), quote: boxed('quote'), secretBlock: secret, secretInner: secret, image: image(h), card: card(h), table: tableView(h), raw, ...more }
   return noteSchema().map((e) => {
     const x = e as AnyExtension & { extend: (c: object) => AnyExtension; configure: (o: object) => AnyExtension }
     if (views[e.name]) return x.extend({ addNodeView: () => views[e.name] })

@@ -11,6 +11,7 @@ import type { Snap } from './NoteBody.vue'
 import BlockHandle from './BlockHandle.vue'
 import CardBar from './CardBar.vue'
 import CiteMenu from './CiteMenu.vue'
+import TableTools from './table/TableTools.vue'
 import { cardable, toCard, toName } from './use-cards'
 import { lookOfCard, withLook } from '../../../core/map/note-card'
 import { pillText } from '../../../core/map/note-pill'
@@ -181,6 +182,7 @@ onBeforeUnmount(() => { if (form.value) shut(false); props.root.removeEventListe
 
 <template>
   <BlockHandle v-if="!touch" :editor="editor" :snap="snap" :root="root" @add="opened = $event" />
+  <TableTools v-if="!touch" :editor="editor" :root="root" />
   <template v-if="front">
     <Pop v-if="opened || slash" label="加东西" :at="opened ?? slash!.at" @close="opened = null"><InsertMenu ref="menu" :editor="editor" :items="items" :query="opened ? '' : slash!.query" @pick="pick" @none="none = slash?.query ?? null" /></Pop>
     <Pop v-if="image" :key="image.pos" label="这张图" role="toolbar" side="above" loose :at="nodeRect(image.pos)" :follow="nodeEl(image.pos)" :within="shown"><ImageBar :editor="editor" :pos="image.pos" :data="image.data" @view="hooks.viewImage" @keep="hooks.keepImage" @swap="(p) => hooks.pickImage(p)" /></Pop>

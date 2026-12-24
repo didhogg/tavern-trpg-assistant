@@ -96,7 +96,7 @@ const PATCH: Record<string, Record<string, unknown>> = {
 type Patchable = AnyExtension & { extend: (c: Record<string, unknown>) => AnyExtension }
 const Kit = StarterKit.extend({ addExtensions() { return ((this.parent?.() ?? []) as Patchable[]).map((e) => (PATCH[e.name] ? e.extend(PATCH[e.name]!) : e)) } })
 /** 列宽和对齐记在每一格上，写法就是作者的（col-3-5 text-right）。 */
-const cellAttrs = { colStyle: json('col') }
+const cellAttrs = { colStyle: { default: null, parseHTML: (el: HTMLElement): string | null => el.getAttribute('data-col'), renderHTML: (a: Record<string, unknown>): Record<string, string> => (typeof a.colStyle === 'string' && a.colStyle ? { 'data-col': a.colStyle } : {}) } }
 const NoteTable = Table.extend({ group: EVERYWHERE, addAttributes() { return { ...this.parent?.(), caption: json('caption'), meta: json('meta') } } })
 
 /** 编辑器和单元测试用同一份。界面那层拿 name 对上再补画法。 */

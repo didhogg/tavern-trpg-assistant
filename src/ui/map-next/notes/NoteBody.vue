@@ -15,6 +15,12 @@ import { NoteKeys } from './keys'
 import type { SystemNotesSpec } from '../../../rules/system-modules'
 import { NoteAsk, type Ask } from './suggest'
 import NoteCard from './NoteCard.vue'
+import { NoteTableKeys } from './table/keys'
+import { tableInfo } from './table/ops'
+import { hitKey, NoteTableRoll } from './table/roll'
+import TableResult from './table/TableResult.vue'
+import { rollTable, type Rolled } from './table/use-roll'
+import { posOfTable } from './table/view'
 import { noteViews, type BodyHooks, type PillHit, type PillLook } from './views'
 
 export interface Snap { kind: Kind; bold: boolean; italic: boolean; underline: boolean; strike: boolean; secret: boolean; undo: boolean; redo: boolean; empty: boolean; picked: boolean }
@@ -35,7 +41,7 @@ const props = withDefaults(defineProps<{
   /** 单子开着时，方向键和回车先问它收不收。 */
   askKey?: (e: KeyboardEvent) => boolean
 }>(), { editable: false, checkable: false, spec: null })
-const emit = defineEmits<{ state: [state: 'saved' | 'busy' | 'failed', why: string]; pill: [hit: PillHit]; /** 打开这一颗的小窗。 */ form: [pos: number]; image: [hit: { pos: number; el: HTMLElement; src: string; title: string }]; dblclick: [e: MouseEvent]; /** 点了卡片上的名字。 */ card: [raw: string]; /** 粘进来、拖进来的图片。 */ files: [files: File[], pos: number] }>()
+const emit = defineEmits<{ state: [state: 'saved' | 'busy' | 'failed', why: string]; pill: [hit: PillHit]; /** 打开这一颗的小窗。 */ form: [pos: number]; image: [hit: { pos: number; el: HTMLElement; src: string; title: string }]; dblclick: [e: MouseEvent]; /** 点了卡片上的名字。 */ card: [raw: string]; fail: [why: string]; /** 粘进来、拖进来的图片。 */ files: [files: File[], pos: number] }>()
 
 const root = ref<HTMLElement | null>(null)
 const snap = shallowRef<Snap>({ kind: 'p', bold: false, italic: false, underline: false, strike: false, secret: false, undo: false, redo: false, empty: true, picked: false })
@@ -46,12 +52,27 @@ const ask = shallowRef<Ask | null>(null)
 /** 正文里的卡片：放的地方归编辑器，里面归 NoteCard。 */
 const cards = shallowReactive(new Map<number, { el: HTMLElement; data: Record<string, unknown> }>())
 let cardSeq = 0
+/** 掷出来的结果：写在各自那张表的上沿。 */
+const tables = shallowReactive(new Map<number, { dom: HTMLElement; slot: HTMLElement; name: string; list: ReadonlyArray<Rolled & { from: string }> }>())
+let tableSeq = 0
+async function rollOne(dom: HTMLElement, on = false): Promise<void> {
+  const id = [...tables].find(([, x]) => x.dom === dom)?.[0], pos = posOfTable(dom), node = pos === null ? null : editor.state.doc.nodeAt(pos), t = id === undefined ? null : tables.get(id)!
+  if (id === undefined || !t || pos === null || !node) return
+  const more = on ? t.list.at(-1)?.next : null, info = tableInfo(node)
+  if (on ? !more : !info.roll) return
+  let got: Rolled
+  try { got = more ? await rollTable(more.table) : await rollTable(info.table, info.roll!) } catch (e) { emit('fail', e instanceof Error ? e.message : String(e)); return }
+  tables.set(id, { ...t, name: String(info.table.caption ?? ''), list: more ? [...t.list, { ...got, from: more.name }] : [{ ...got, from: '' }] })
+  if (!more) { const at = posOfTable(dom); if (at !== null) editor.view.dispatch(editor.state.tr.setMeta(hitKey, { pos: at, row: got.row }).setMeta('addToHistory', false)) }
+}
+function hushTable(id: number): void { const t = tables.get(id); if (!t) return; tables.set(id, { ...t, list: [] }); const at = posOfTable(t.dom); if (at !== null) editor.view.dispatch(editor.state.tr.setMeta(hitKey, { pos: at, row: null }).setMeta('addToHistory', false)) }
 const paints = new Set<() => void>()
 watch(() => props.look, () => paints.forEach((f) => f()))
 const hooks: BodyHooks = {
   look: (raw, text) => props.look(raw, text), pill: (h) => emit('pill', h), watch: (f) => { paints.add(f); return () => paints.delete(f) },
   image: (src) => props.image(src), imageClick: (h) => emit('image', h),
   card(el, data) { const id = ++cardSeq; cards.set(id, { el, data }); return { update: (d) => { cards.set(id, { el, data: d }) }, remove: () => { cards.delete(id) } } },
+  table(slot, dom) { const id = ++tableSeq; tables.set(id, { dom, slot, name: '', list: [] }); return () => { tables.delete(id) } },
   check(node, checked) {
     if (!props.checkable || !props.write) return false
     let at = -1
@@ -72,7 +93,7 @@ const pills: PillHooks = { spec: () => props.spec, html: (h) => props.html?.(h) 
 const docOf = (entries: readonly unknown[]): object => entriesToDoc(entries as unknown[])
 const editor = new Editor({
   editable: props.editable, injectCSS: false, content: docOf(opened) as never, extensions: [
-    ...noteViews(hooks), NoteCaret, NoteKeys, NotePills(pills), NoteFind, NoteAsk({ show: (a) => { ask.value = a }, key: (e) => props.askKey?.(e) ?? false }),
+    ...noteViews(hooks), NoteCaret, NoteKeys, NotePills(pills), NoteTableKeys, NoteTableRoll({ roll: (dom) => void rollOne(dom) }), NoteFind, NoteAsk({ show: (a) => { ask.value = a }, key: (e) => props.askKey?.(e) ?? false }),
     Placeholder.configure({ showOnlyCurrent: true, includeChildren: false, placeholder: ({ editor: e, node }) => (node.type.name !== 'paragraph' ? '' : e.state.doc.childCount === 1 ? props.hint ?? '写点什么，打 / 加东西，打 @ 连人物、地点、资料' : '打 / 加东西，打 @ 连人物、地点、资料') }),
   ],
   editorProps: { attributes: { class: 'nw-pm', role: 'textbox', 'aria-multiline': 'true', 'aria-label': '正文', spellcheck: 'false' }, handleDOMEvents: { mousedown: edgeClick },
@@ -225,6 +246,7 @@ defineExpose({ nearOf, recognize, dropAt, editor, snap, blank, ask, root, flush,
   <div ref="root" class="nw-body" :data-mode="editable ? 'edit' : 'view'" data-testid="note-body" @dblclick="emit('dblclick', $event)">
     <EditorContent :editor="editor" />
     <Teleport v-for="[id, c] in cards" :key="id" :to="c.el"><NoteCard :data="c.data" :spec="spec" :look="look" :image="image" @open="(raw) => emit('card', raw)" /></Teleport>
+    <template v-for="[id, t] in tables" :key="`t${id}`"><Teleport v-if="t.list.length" :to="t.slot"><TableResult :name="t.name" :list="t.list" @again="rollOne(t.dom)" @next="rollOne(t.dom, true)" @close="hushTable(id)" /></Teleport></template>
     <slot />
   </div>
 </template>

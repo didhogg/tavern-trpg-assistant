@@ -23,9 +23,10 @@ function make(e: Editor, kind: Kind): void {
   turnInto(e.state, (tr) => view.dispatch(tr), kind)
 }
 const block = (kind: Kind, label: string, hint: string, also = ''): InsertItem => ({ id: kind, group: 'block', label, hint, also, fits: (s) => fits(s, LIST[kind]!), run: (e) => make(e, kind) })
-const table = (e: Editor): void => {
+const table = (dice: string | null) => (e: Editor): void => {
   const N = e.schema.nodes, cell = (t: 'tableHeader' | 'tableCell') => N[t]!.create(null, N.paragraph!.create()), row = (t: 'tableHeader' | 'tableCell') => N.tableRow!.create(null, [cell(t), cell(t)])
-  putBlock(e.state, (tr) => e.view.dispatch(tr), N.table!.create(null, [row('tableHeader'), row('tableCell'), row('tableCell')]))
+  const head = dice ? N.tableRow!.create(null, [N.tableHeader!.create({ colStyle: 'col-2-5' }, N.paragraph!.create(null, N.pill!.create({ raw: `{@dice ${dice}}`, text: null }))), N.tableHeader!.create({ colStyle: 'col-9-5' }, N.paragraph!.create())]) : row('tableHeader')
+  putBlock(e.state, (tr) => e.view.dispatch(tr), N.table!.create(null, dice ? [head, row('tableCell'), row('tableCell'), row('tableCell')] : [head, row('tableCell'), row('tableCell')]))
 }
 /** 架子：放成普通的字和块，和手写的没区别。空笔记整个换掉，写过的接在下面。 */
 function start(e: Editor, entries: unknown[]): void {
@@ -40,14 +41,15 @@ const FIXED: readonly InsertItem[] = [
   { id: 'file', group: 'look', label: '文件…', also: '附件', fits: () => true, run: (_e, h) => h.pickFile() },
   { id: 'url', group: 'look', label: '网址…', also: '链接 网页', fits: (s) => s.selection.$to.parent.inlineContent, run: (_e, h) => h.addUrl() },
   block('h1', '大标题', '#'), block('h2', '小标题', '##'), block('ul', '圆点', '-', '列表'), block('ol', '编号', '1.', '列表 有序'), block('task', '清单', '[]', '勾选 待办'), block('quote', '引文', '>', '引用'), block('callout', '提示框', '', '框'),
-  { id: 'table', group: 'block', label: '表格', fits: (s) => fits(s, 'table'), run: table },
+  { id: 'table', group: 'block', label: '表格', fits: (s) => fits(s, 'table'), run: table(null) },
   { id: 'hr', group: 'block', label: '分隔线', hint: '---', fits: (s) => fits(s, 'horizontalRule'), run: (e) => void putBlock(e.state, (tr) => e.view.dispatch(tr), e.schema.nodes.horizontalRule!.create()) },
   ...NOTE_TEMPLATES.filter((t) => t.id !== 'gallery').map((t): InsertItem => ({ id: `start:${t.id}`, group: 'start', label: t.label, hint: t.hint, also: '架子 示例', fits: (s) => !inCell(s) && fits(s, 'heading'), run: (e) => start(e, t.entries()) })),
 ]
 /** 点了会掷的一列：骰式、几率一直有，其余由规则体系登记。灰字 = 直接打这几个字也会变。 */
 export const insertItems = (spec: SystemNotesSpec | null): readonly InsertItem[] => {
   const own = (spec?.pills ?? []).map((p) => pill(p.id, p.label, p.sample)), chance = pill('chance', '几率', '25% 几率', '概率'), at = own.findIndex((p) => p.id === 'pill-recharge')
-  return [pill('dice', '骰式', '2d6+3', '骰子'), ...(at < 0 ? [...own, chance] : [...own.slice(0, at), chance, ...own.slice(at)]), ...FIXED]
+  const rolls: InsertItem = { id: 'roll-table', group: 'roll', label: '随机表', hint: '左上角填 d6', also: '骰表 掷表', fits: (s) => fits(s, 'table'), run: table('d6') }
+  return [pill('dice', '骰式', '2d6+3', '骰子'), ...(at < 0 ? [...own, chance] : [...own.slice(0, at), chance, ...own.slice(at)]), rolls, ...FIXED]
 }
 export const GROUPS: ReadonlyArray<{ id: InsertItem['group']; label: string }> = [{ id: 'roll', label: '点了会掷' }, { id: 'look', label: '点了会看' }, { id: 'block', label: '版式' }]
 /** 在这里能加的；query = 接着打的字，按名字、灰字、别的叫法筛。 */

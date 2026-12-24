@@ -1,0 +1,42 @@
+// 表格在正文里怎么画：外面一层（上沿放表名和掷骰结果），里面自己左右滑；列宽照每列的作者写法（col-3-5 = 十二分之三点五）。抓手、加号条是盖在上面的一层（TableTools.vue），不在这里。
+import type { Editor } from '@tiptap/core'
+import type { Node as PMNode } from '@tiptap/pm/model'
+import type { NodeView } from '@tiptap/pm/view'
+import { sizeOf, stylesOf, tableInfo, widthOf } from './ops'
+
+const where = new WeakMap<HTMLElement, () => number | undefined>()
+/** 屏幕上这张表在正文里的位置。 */
+export const posOfTable = (el: HTMLElement): number | null => where.get(el)?.() ?? null
+export interface TableHooks { /** 上沿留给掷骰结果的地方。 */ table: (slot: HTMLElement, dom: HTMLElement) => () => void }
+
+export const tableView = (h: TableHooks) => ({ node, editor, getPos }: { node: PMNode; editor: Editor; getPos: () => number | undefined }): NodeView => {
+  let cur = node
+  const mk = (tag: string, cls: string): HTMLElement => { const e = document.createElement(tag); if (cls) e.className = cls; return e }
+  const dom = mk('div', 'nw-table'), scroll = mk('div', 'nw-table__scroll'), table = mk('table', ''), cols = mk('colgroup', ''), body = mk('tbody', ''), top = mk('div', 'nw-table__top'), slot = mk('div', 'nw-table__slot')
+  const cap = mk('input', 'nw-table__cap') as HTMLInputElement, name = mk('span', 'nw-table__name')
+  cap.type = 'text'; cap.placeholder = '表名'; cap.maxLength = 200; cap.setAttribute('aria-label', '表名'); cap.dataset.testid = 'note-table-caption'
+  top.contentEditable = 'false'; top.append(slot, cap, name); table.append(cols, body); scroll.append(table)
+  dom.append(scroll, top) // 正文排前、上沿排后（样式让它显示在上面），理由同提示框
+  where.set(dom, getPos)
+  const paint = (): void => {
+    const widths = stylesOf(cur).map(widthOf), c = typeof cur.attrs.caption === 'string' ? cur.attrs.caption : null
+    while (cols.childElementCount > widths.length) cols.lastElementChild!.remove()
+    while (cols.childElementCount < widths.length) cols.append(document.createElement('col'))
+    widths.forEach((w, i) => { (cols.children[i] as HTMLElement).style.width = w === null ? '' : `${(w / 12) * 100}%` })
+    table.style.minWidth = `${sizeOf(cur).cols * 64}px`
+    if (cap.value !== (c ?? '')) cap.value = c ?? ''
+    name.textContent = c ?? ''; dom.dataset.named = c === null ? 'false' : c ? 'true' : 'blank'; dom.dataset.roll = String(!!tableInfo(cur).roll)
+  }
+  const save = (): void => { const at = getPos(); if (at !== undefined && (cur.attrs.caption ?? '') !== cap.value) editor.view.dispatch(editor.state.tr.setNodeAttribute(at, 'caption', cap.value)) }
+  cap.addEventListener('input', (e) => { if (!(e as InputEvent).isComposing) save() }); cap.addEventListener('compositionend', save)
+  cap.addEventListener('blur', () => { const at = getPos(); if (at !== undefined && !cap.value.trim() && cur.attrs.caption !== null) editor.view.dispatch(editor.state.tr.setNodeAttribute(at, 'caption', null)) })
+  cap.addEventListener('keydown', (e) => { if (e.isComposing || (e.key !== 'Enter' && e.key !== 'ArrowDown')) return; e.preventDefault(); const at = getPos(); if (at !== undefined) editor.chain().focus(at + 4).run() })
+  paint()
+  const off = h.table(slot, dom)
+  return {
+    dom, contentDOM: body,
+    update(n) { if (n.type !== cur.type) return false; cur = n; paint(); return true },
+    stopEvent: (e) => top.contains(e.target as Node) || !!(e.target as HTMLElement).closest?.('.nw-roll'),
+    ignoreMutation: (m) => m.type !== 'selection' && !body.contains(m.target), destroy: off,
+  }
+}
