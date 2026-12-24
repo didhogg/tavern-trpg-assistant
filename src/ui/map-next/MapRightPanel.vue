@@ -6,12 +6,9 @@ import { usePickStore } from '../../stores/pick'
 import BatchPage from './BatchPage.vue'
 import CopyToMapPage from './CopyToMapPage.vue'
 import NearbyPanel from './NearbyPanel.vue'
-import FeaturePane from './object/FeaturePane.vue'
+import AnyPane from './object/AnyPane.vue'
 import PartyCard from './PartyCard.vue'
 import PickSubject from './PickSubject.vue'
-import PinDetail from './PinDetail.vue'
-import SceneTileDetail from './SceneTileDetail.vue'
-import SvgEntityDetail from './SvgEntityDetail.vue'
 
 defineProps<{ mode: 'none' | 'blank' | 'base' }>()
 const map = useMapStore(), pick = usePickStore()
@@ -23,6 +20,8 @@ const tileId = computed(() => { const s = map.selected; return s && s.kind === '
 const pinId = computed(() => { const s = map.selected; return s && s.kind === 'pin' && map.current && map.pinsOf(map.current._id).some((p) => p.id === s.id) ? s.id : null })
 /** 选中的是 SVG 底图里的实体且索引还在。 */
 const svgId = computed(() => { const s = map.selected; return s && s.kind === 'svg' && map.svgIndex?.entities.some((x) => x.id === s.id) ? s.id : null })
+/** 选中的是哪一种；四种最多一种有值。 */
+const what = computed(() => { const one = (kind: 'feature' | 'tile' | 'pin' | 'svg', id: string | null) => (id ? { kind, id } : null); return one('svg', svgId.value) ?? one('pin', pinId.value) ?? one('tile', tileId.value) ?? one('feature', detailKey.value) })
 </script>
 
 <template>
@@ -31,10 +30,7 @@ const svgId = computed(() => { const s = map.selected; return s && s.kind === 's
     <PickSubject v-if="pick.onMap && pick.job?.who" :holder="pick.job.who.holder" :name="pick.job.who.name" />
     <CopyToMapPage v-else-if="map.copyFlow" />
     <BatchPage v-else-if="map.multi.length >= 2" />
-    <SvgEntityDetail v-else-if="svgId" :key="svgId" :entity-id="svgId" />
-    <PinDetail v-else-if="pinId" :key="pinId" :pin-id="pinId" />
-    <SceneTileDetail v-else-if="tileId" :key="tileId" :tile-id="tileId" />
-    <FeaturePane v-else-if="detailKey" :key="detailKey" :feature-key="detailKey" />
+    <AnyPane v-else-if="what" :key="`${what.kind}:${what.id}`" :kind="what.kind" :id="what.id" />
     <NearbyPanel v-else :mode="mode" />
   </div>
 </template>

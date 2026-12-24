@@ -1023,8 +1023,11 @@ export const useMapStore = defineStore('map', () => {
   /** 一个东西在哪几块区域里，从大到小（和左栏【笔记】那棵树同一套）；自己就是区域的，只列它的上级。 */
   function featureAreas(key: string): Array<{ key: string; name: string }> {
     const hit = featureAt(key), at = featurePoint(key)
-    if (!hit || !at) return []
-    return areaPathOf(regionLayersPx.value, at, hit.layer.spatial?.chain ? key : undefined).flatMap((k) => { const r = k === key ? null : featureAt(k); return r ? [{ key: k, name: featureName(r.layer, r.feature) || '未命名' }] : [] })
+    return !hit || !at ? [] : areasAround(at, hit.layer.spatial?.chain ? key : undefined).filter((a) => a.key !== key)
+  }
+  /** 眼前这张图上的一个点在哪几块区域里，从大到小。 */
+  function areasAround(at: { x: number; y: number }, self?: string): Array<{ key: string; name: string }> {
+    return areaPathOf(regionLayersPx.value, at, self).flatMap((k) => { const r = featureAt(k); return r ? [{ key: k, name: featureName(r.layer, r.feature) || '未命名' }] : [] })
   }
   const layerOrThrow = (id: string): MapLayer => { const l = allLayers.value.find((x) => x.id === id); if (!l) throw new Error(`找不到图层：${id}`); return l }
   /** 加几层到一张图（level 给了 = 只在那层楼）。同一来源（source.key）在这张图上已有 = 整层换掉（再导一次同一个包 = 更新）。交回各层编号。 */
@@ -2247,7 +2250,7 @@ export const useMapStore = defineStore('map', () => {
     atlasList, atlasListManual, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
     adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, discardFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
-    ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, paneTop, goTo, sceneOfLayer, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
+    ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, paneTop, areasAround, goTo, sceneOfLayer, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     ...noteApi, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
     attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,

@@ -12,7 +12,7 @@ import NoteWindow from '../../src/ui/map-next/notes/NoteWindow.vue'
 import RelatedView from '../../src/ui/map-next/related/RelatedView.vue'
 import { useLinks } from '../../src/ui/map-next/related/use-links'
 import PickSubject from '../../src/ui/map-next/PickSubject.vue'
-import FeaturePane from '../../src/ui/map-next/object/FeaturePane.vue'
+import AnyPane from '../../src/ui/map-next/object/AnyPane.vue'
 import FeatureDetail from '../../src/ui/map-next/object/FeatureDetail.vue'
 import ObjectNotesStrip from '../../src/ui/map-next/notes/ObjectNotesStrip.vue'
 import ObjectNotesTabs from '../../src/ui/map-next/notes/ObjectNotesTabs.vue'
@@ -42,7 +42,7 @@ function seed(): void {
   c.owner = { ownerKey: 'test' } as never
   c.workspace = { ruleId: 'dnd5e2014', data: { kernel: { actors: [] }, map: {
     folders: [], journal: [note('N1', '仆人宿舍'), note('N2', '敲门暗号', { secret: true })], noteLinks: [], relLinks: [], positions: [], groups: [], sources: [],
-    scenes: [{ _id: 'S1', name: '白石镇', width: 400, height: 300, padding: 0, levels: [{ _id: 'L1', name: '一层' }], flags: {} }],
+    scenes: [{ _id: 'S1', name: '白石镇', width: 400, height: 300, padding: 0, levels: [{ _id: 'L1', name: '一层' }], flags: {}, notes: [{ _id: 'P1', entryId: 'N1', pageId: null, x: 9, y: 9, flags: { 'trpg-assistant': { pin: true } } }, { _id: 'P2', entryId: '删了', pageId: null, x: 9, y: 9, flags: { 'trpg-assistant': { pin: true } } }], tiles: [{ _id: 'T1', x: 5, y: 5, width: 9, height: 9, rotation: 0, texture: { src: 'art/door.webp' } }] }],
     layers: [{ id: 'spots', scene: 'S1', name: '地点', kind: 'place', space: 'px', fields: { name: 'name', category: 'kind' }, style: {}, data: { type: 'FeatureCollection', features: [{ type: 'Feature', id: 'p1', geometry: { type: 'Point', coordinates: [9, 9] }, properties: { name: '白石村', kind: '村镇', note: ['N1', 'N2'], 人口: 268, 特产: '', 开门: { 早: '六点' } } }] } }],
   } } } as never
   useMapStore().setSight('full')
@@ -58,8 +58,10 @@ describe('装得起来', () => {
     expect(await mount(defineComponent(() => { const links = useLinks(() => holder); return () => h(RelatedView, { holder, links }) }))).toContain('资料')
   }, 60_000)
   it('有内容的：一个地点的右栏、【笔记】、挑东西时的右栏、挑笔记页', async () => {
-    const pane = await mount(FeaturePane, { featureKey: 'spots/p1' }, seed); expect(pane).toContain('白石村'); expect(pane).toMatch(/笔记<em>2/); expect(pane).toContain('仆人宿舍')
-    expect((await mount(FeaturePane, { featureKey: 'spots/p1' }, () => { seed(); useMapStore().setSight('limited') }))).toMatch(/笔记<em>1/) // 秘密的那篇不算
+    const pane = await mount(AnyPane, { kind: 'feature', id: 'spots/p1' }, seed); expect(pane).toContain('白石村'); expect(pane).toMatch(/笔记<em>2/); expect(pane).toContain('仆人宿舍')
+    const kinds = async (kind: string, id: string): Promise<string> => await mount(AnyPane, { kind, id }, () => { seed(); useMapStore().open('S1'); useMapStore().svgIndex = { entities: [{ id: 'g7', tag: 'path', label: '石桥', group: [], box: { x: 1, y: 1, w: 2, h: 2 }, attrs: {} }] } as never })
+    expect(await kinds('pin', 'P1')).toContain('仆人宿舍'); expect(await kinds('pin', 'P2')).toContain('图钉'); expect(await kinds('tile', 'T1')).toContain('door'); expect(await kinds('svg', 'g7')).toContain('石桥'); expect(await kinds('svg', 'g7')).not.toContain('关联')
+    expect((await mount(AnyPane, { kind: 'feature', id: 'spots/p1' }, () => { seed(); useMapStore().setSight('limited') }))).toMatch(/笔记<em>1/) // 秘密的那篇不算
     const detail = await mount(FeatureDetail, { featureKey: 'spots/p1' }, seed); expect(detail).toMatch(/属性.*<em>3/); expect(detail).toContain('268'); expect(detail).toContain('六点'); expect(detail).toContain('另有 1 项空着'); expect(detail).not.toContain('村镇')
     await mount(OverlapCard, {}, seed); expect(await mount(PlaceSummaryPage, { place: SPOT }, seed)).toContain('白石镇 › 地点'); expect(await mount(PlaceSummaryPage, { place: { ...SPOT, layer: 'src.x.y.z' } }, () => { seed(); vi.spyOn(useMapStore(), 'ensureFeature').mockImplementation(() => new Promise(() => undefined)) })).toContain('正在读')
     await mount(ObjectNotesTabs, { holder: SPOT, title: '白石村' }, seed); await mount(ObjectNotesStrip, { holder: SPOT, title: '白石村' }, seed)

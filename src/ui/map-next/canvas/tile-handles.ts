@@ -43,6 +43,7 @@ export function tileHandles(stage: Stage, layer: () => SceneTilesLayer | null): 
 
   function refresh(): void {
     const g = live ?? (tt.adjusting ? tt.selTile : null)
+    if (tt.live !== live) tt.live = live
     root.classList.toggle('is-on', !!g)
     for (const el of [...handles.values(), rot, stem]) el.hidden = !g
     tag.hidden = !g || !drag?.moved

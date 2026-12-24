@@ -6,6 +6,7 @@
 .ob-back.mn-iconbtn { width: 20px; height: 26px; min-width: 20px; min-height: 26px; margin-left: -4px; }
 .ob-icon { flex: none; margin-top: 1px; }
 .ob-shape { display: inline-grid; place-items: center; width: 24px; height: 24px; color: var(--primary); }
+.ob-thumb { width: 24px; height: 24px; object-fit: contain; border-radius: var(--r-xs); }
 .ob-text { min-width: 0; padding-left: 2px; }
 .ob-name { display: block; line-height: 1.35; font-size: var(--fs-md, 15px); padding: 2px 4px; border-radius: var(--r-xs); }
 .ob-name.is-edit, .ob-type.is-edit { cursor: text; }
@@ -100,6 +101,8 @@
 .dp-rows { margin: 0; display: grid; }
 .cr { display: grid; grid-template-columns: minmax(40px, min(38%, 110px)) minmax(0, 1fr) auto; column-gap: 6px; align-items: start; min-height: 28px; padding: 2px 0; }
 .cr dt { min-width: 0; padding: 4px 0; color: var(--text2); font-size: var(--fs-xs); line-height: 18px; overflow-wrap: anywhere; } .cr dd { margin: 0; min-width: 0; line-height: 18px; overflow-wrap: anywhere; }
+/* 换贴图、恢复这种带小菜单的：放得下就在同一行，放不下菜单落到下一行，不挤文件名。 */
+.cr.has-menu dd { display: flex; flex-wrap: wrap; align-items: flex-start; } .cr.has-menu .cr-val { flex: 1 1 120px; min-width: 0; } .cr.has-menu .cr-note { flex-basis: 100%; }
 .cr-pen { margin-left: 3px; color: var(--primary); vertical-align: -1px; }
 .cr-val { display: block; min-height: 18px; padding: 4px; border-radius: var(--r-xs); white-space: pre-wrap; user-select: text; } .cr-val.is-edit { cursor: text; } .cr-val.is-edit:hover { background: var(--bg-hover); } .cr-val.is-edit:focus-visible, .cr-into:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
 .cr-val small { margin-left: 4px; } .cr-val small, .cr-note { color: var(--text2); font-size: var(--fs-xs); } .cr-note { padding: 0 4px; } .cr-act { padding: 0 4px; font-size: var(--fs-xs); }
@@ -109,3 +112,4 @@
 .cr-back.mn-iconbtn { width: 22px; height: 26px; min-width: 22px; min-height: 26px; }
 .dp-more { margin-top: 4px; padding: 4px 0; border: 0; background: transparent; color: var(--text2); font: inherit; font-size: var(--fs-xs); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 @media (pointer: coarse) { .dp-tab { min-height: 36px; padding: 0 12px; } .cr { min-height: 44px; align-items: center; } .cr-val, .cr-into { padding: 12px 4px; } .cr-back.mn-iconbtn { width: 44px; height: 44px; } .ob-in.cr-in { font-size: 16px; } .dp-more { min-height: 44px; } }
+.np-book { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 30px; margin-top: 6px; padding: 4px 2px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--primary-text); font: inherit; cursor: pointer; } .np-book:hover { background: var(--bg-hover); }

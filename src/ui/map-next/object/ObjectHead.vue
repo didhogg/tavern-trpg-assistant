@@ -15,7 +15,7 @@ import type { ObjectModel } from './object-model'
 const props = defineProps<{ model: ObjectModel; /** 正在图上编辑：名字、类型一直是格子。 */ editing?: boolean; fresh?: boolean }>()
 const emit = defineEmits<{ adjust: []; took: [] }>()
 const map = useMapStore(), tools = useMapTools(), toast = useToastStore(), icons = useIconActions()
-const SHAPE: Record<ObjectModel['icon'], string> = { point: 'map-pin', line: 'path', area: 'polygon', tile: 'square', pin: 'map-pin', drawn: 'polygon' }
+const SHAPE: Record<ObjectModel['icon'], string> = { point: 'map-pin', line: 'path', area: 'polygon', tile: 'image', pin: 'push-pin-fill', drawn: 'polygon' }
 const eff = computed(() => (props.model.icon === 'point' ? icons.effectiveAt(props.model.key) : null))
 const from = computed(() => (eff.value && eff.value.level !== 'point' ? { category: `来自「${eff.value.category ?? ''}」分类`, origin: '地图自带', layer: '图层默认' }[eff.value.level] : undefined))
 /** 移不了的原因；空 = 能移。 */
@@ -31,9 +31,10 @@ function move(): void { try { props.model.move() } catch (e) { toast.push('error
       empty-icon="map-pin" choose-label="更换图标…" clear-label="清除图标" adjust-label="调整图标…" testid="map-point-icon"
       @choose="icons.choose(model.key)" @adjust="emit('adjust')" @view="icons.view(model.key)" @save="icons.save(model.key)" @clear="icons.clear(model.key)"
     />
+    <img v-else-if="model.thumb" class="ob-icon ob-thumb" :src="model.thumb" alt="">
     <span v-else class="ob-icon ob-shape"><Icon :name="SHAPE[model.icon]" :size="16" /></span>
     <div class="ob-text">
-      <NameCell :name="model.name" :save="model.rename" :why="map.readOnly ? RO_EDIT : undefined" :always="editing" :fresh="fresh" @took="emit('took')" />
+      <NameCell :name="model.name" :save="model.rename" :blank-ok="model.blankOk" :why="map.readOnly ? RO_EDIT : undefined" :always="editing" :fresh="fresh" @took="emit('took')" />
       <div class="ob-sub">
         <TypeCell :type="model.type" :value="model.typeValue" :types="model.types" :set="model.setType" :settings="model.typeSettings" :why="map.readOnly ? RO_EDIT : undefined" :always="editing" />
         <span v-if="model.source" class="ob-source"> · <button v-if="model.source.open" class="ob-link" type="button" data-testid="object-source" @click="model.source.open()">{{ model.source.name }}</button><template v-else>{{ model.source.name }}</template><template v-if="model.source.why">（{{ model.source.why }}<template v-if="model.source.fix"> <button class="ob-link" type="button" data-testid="object-source-fix" @click="model.source.fix()">去下载</button></template>）</template></span>

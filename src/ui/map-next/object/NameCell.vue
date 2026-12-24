@@ -3,7 +3,7 @@
 import { nextTick, ref, watch } from 'vue'
 import { hush } from '../../kit/hush-keys'
 
-const props = defineProps<{ name: string; save?: (s: string) => void | Promise<void>; /** 不能改的原因。 */ why?: string; /** 在图上编辑：一直是格子。 */ always?: boolean; /** 刚画完：光标直接进来。 */ fresh?: boolean }>()
+const props = defineProps<{ name: string; save?: (s: string) => void | Promise<void>; /** 能清空。 */ blankOk?: boolean; /** 不能改的原因。 */ why?: string; /** 在图上编辑：一直是格子。 */ always?: boolean; /** 刚画完：光标直接进来。 */ fresh?: boolean }>()
 const emit = defineEmits<{ took: [] }>()
 const open = ref(false), draft = ref(props.name), bad = ref(''), field = ref<HTMLTextAreaElement | null>(null), word = ref<HTMLElement | null>(null)
 let down = { x: 0, y: 0 }, dropped = false
@@ -17,7 +17,7 @@ const tap = (e: MouseEvent): void => { if (Math.hypot(e.clientX - down.x, e.clie
 async function commit(): Promise<void> {
   if (dropped) { dropped = false; return }
   const s = draft.value.replace(/\s+/g, ' ').trim()
-  if (!s || s === props.name) { draft.value = props.name; bad.value = ''; open.value = false; return }
+  if ((!s && !props.blankOk) || s === props.name) { draft.value = props.name; bad.value = ''; open.value = false; return }
   try { await props.save?.(s); bad.value = ''; open.value = false } catch (e) { bad.value = `没存上：${e instanceof Error ? e.message : String(e)}` }
 }
 function key(e: KeyboardEvent): void {

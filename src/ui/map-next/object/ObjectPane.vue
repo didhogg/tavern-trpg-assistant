@@ -19,13 +19,13 @@ import type { ObjectModel } from './object-model'
 
 type Page = 'notes' | 'related' | 'detail'
 const props = defineProps<{ model: ObjectModel }>()
-const map = useMapStore(), tools = useMapTools(), holder = props.model.holder!
-const links = useLinks(() => holder), add = useAddNote(() => holder, () => props.model.name)
-const notes = computed(() => countNotes(map, holder))
-const tabs = computed(() => [{ id: 'notes' as const, label: '笔记', count: notes.value }, { id: 'related' as const, label: '关联', count: links.count.value }, { id: 'detail' as const, label: '详情' }])
+const map = useMapStore(), tools = useMapTools(), holder = props.model.holder, at = computed(() => (props.model.at && map.current ? { scene: map.current._id, ...props.model.at } : undefined))
+const links = useLinks(() => holder ?? { kind: 'scene', scene: '' }, () => !!holder), add = useAddNote(() => holder ?? at.value!, () => props.model.name)
+const notes = computed(() => countNotes(map, holder, props.model.pin))
+const tabs = computed(() => [{ id: 'notes' as const, label: '笔记', count: notes.value }, ...(holder ? [{ id: 'related' as const, label: '关联', count: links.count.value }] : []), { id: 'detail' as const, label: '详情' }])
 /** 停在上次用的那一页；那一页是空的，就换到有内容的：先笔记，再详情。自动换的不算“上次用的”。 */
 const was = (map.ui?.detailTab.page ?? 'notes') as Page
-const now = ref<Page>(was === 'related' && links.count.value ? 'related' : was === 'detail' || !notes.value ? 'detail' : 'notes')
+const now = ref<Page>(was === 'related' && holder && links.count.value ? 'related' : was === 'detail' || !notes.value ? 'detail' : 'notes')
 const page = computed<Page>({ get: () => now.value, set: (v) => { now.value = v; map.paneTop = 0; if (box.value) box.value.scrollTop = 0; if (map.ui) map.ui.detailTab.page = v } })
 const editing = computed(() => !map.readOnly && tools.active === 'draw' && tools.dMode === 'select')
 const box = ref<HTMLElement | null>(null), detail = ref<InstanceType<typeof DetailPane> | null>(null)
@@ -35,18 +35,18 @@ function adjust(): void { page.value = 'detail'; void nextTick(() => detail.valu
 </script>
 
 <template>
-  <section class="ob" data-testid="object-pane" :data-notes-drop="refKey(holder)" :data-editing="editing || undefined">
+  <section class="ob" data-testid="object-pane" :data-notes-drop="holder && !model.pin ? refKey(holder) : undefined" :data-editing="editing || undefined">
     <ObjectHead :model="model" :editing="editing" :fresh="tools.born === model.key" @took="tools.born = null" @adjust="adjust" />
-    <TabRow v-model="page" :tabs="tabs" label="笔记、关联、详情">
+    <TabRow v-model="page" :tabs="tabs" :label="tabs.map((x) => x.label).join('、')">
       <template #end>
-        <MoreMenu v-if="page === 'notes'" label="笔记" icon="plus" :items="ADD_NOTE.map((a) => (map.readOnly ? { ...a, disabled: true, reason: RO_EDIT } : a))" testid="notes-add" @select="add" />
-        <AddRelated v-else-if="page === 'related' && !map.readOnly" :holder="holder" :block="links.block.value" :title="model.name" />
-        <MoreMenu v-else-if="page === 'detail'" :label="model.name" :items="model.menu()" testid="map-detail-menu" @select="model.act" />
+        <MoreMenu v-if="page === 'notes' && !model.pin" label="笔记" icon="plus" :items="ADD_NOTE.map((a) => (map.readOnly ? { ...a, disabled: true, reason: RO_EDIT } : a))" testid="notes-add" @select="add" />
+        <AddRelated v-else-if="page === 'related' && holder && !map.readOnly" :holder="holder" :block="links.block.value" :title="model.name" />
+        <MoreMenu v-else-if="page === 'detail' && model.menu().length" :label="model.name" :items="model.menu()" testid="map-detail-menu" @select="model.act" />
       </template>
     </TabRow>
     <div ref="box" class="ob-body" role="tabpanel" tabindex="-1" @scroll.passive="map.paneTop = ($event.target as HTMLElement).scrollTop">
-      <NotesPane v-if="page === 'notes'" :holder="holder" :title="model.name" />
-      <RelatedView v-else-if="page === 'related'" :holder="holder" :links="links" :title="model.name" />
+      <NotesPane v-if="page === 'notes'" :holder="holder" :spot="at" :pin="model.pin" :title="model.name" />
+      <RelatedView v-else-if="page === 'related' && holder" :holder="holder" :links="links" :title="model.name" />
       <DetailPane v-else ref="detail" :model="model" :editing="editing" @done="tools.exit()" />
     </div>
   </section>

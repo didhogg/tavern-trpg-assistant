@@ -1,7 +1,7 @@
 // 图块工具的状态与动作（P8-5D 步骤 3，设计 §9）：准备放置（画笔贴图、大小、旋转、连续放置）、选中后的调整（几何、透明度、叠放、复制、删除、再用这张贴图）。
 //   只管状态与写入；画布上的手柄和手势在 tile-tool.ts，工作台 / 右栏是组件。写入全走 map.addTile / editTiles / deleteTiles（一次写入 = 一步撤销，失败抛 WriteError 如实提示）。
 import { defineStore } from 'pinia'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, shallowRef } from 'vue'
 import type { Pt } from '../../core/map/grid'
 import { docId } from '../../core/map/ids'
 import { sceneRectOf, type SceneTile } from '../../core/map/scene-frame'
@@ -39,6 +39,7 @@ export const useTileTools = defineStore('map-tile-tools', () => {
   function labelOf(t: { id: string; src: string }): string {
     const raw = map.tileOf(t.id), n = typeof raw?.name === 'string' ? raw.name.trim() : ''
     if (n) return n
+    if (/^(data|blob):/.test(t.src)) return '内嵌的图片'
     const f = t.src.split('/').pop() ?? ''
     // 存库后的文件名是哈希：先按来源原件表里的原文件名起名（按文件内容对），对不上才写通用名
     return !f ? '没有贴图' : /^[0-9a-f]{32,}(\.\w+)?$/i.test(f) ? map.assetNameOf(t.src) ?? '图库里的图' : f
@@ -130,6 +131,8 @@ export const useTileTools = defineStore('map-tile-tools', () => {
   }
 
   // ───────── 调整选中的图块 ─────────
+  /** 正在图上拖着的样子：右栏的位置、大小、旋转跟着变；松手清掉。 */
+  const live = shallowRef<TileGeom | null>(null)
   const rawOf = (id: string): Record<string, unknown> | null => map.tileOf(id)
   /** 把选中的图块改成新外框（拖动松手 / 数字框）：一次写入、一步撤销。 */
   async function commitGeom(id: string, g: TileGeom): Promise<boolean> {
@@ -213,5 +216,5 @@ export const useTileTools = defineStore('map-tile-tools', () => {
   /** 退出工具 / 换成别的模式时放掉没放下的预摆（画笔本身保留）。 */
   const clearPlaced = (): void => { justPlaced.value = null }
 
-  return { pen, alphaPreview, labelOf, penSize, penReady, placing, adjusting, selTile, cell, rect, justPlaced, setTexture, applyPicked, measure, place, commitGeom, setRot, setSizeOf, setCentre, nudge, setAlpha, stack, canStack, band, fgElev, setBand, copy, remove, reuse, clearPlaced, onKey }
+  return { pen, live, alphaPreview, labelOf, penSize, penReady, placing, adjusting, selTile, cell, rect, justPlaced, setTexture, applyPicked, measure, place, commitGeom, setRot, setSizeOf, setCentre, nudge, setAlpha, stack, canStack, band, fgElev, setBand, copy, remove, reuse, clearPlaced, onKey }
 })

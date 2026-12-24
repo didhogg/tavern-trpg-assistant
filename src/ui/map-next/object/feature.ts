@@ -7,25 +7,21 @@ import { categoryName, featureCategory, featureName, featureTo, featureType, typ
 import { attrBack, attrEdit, attrPatch, attrRows, attrStart, extraGroups } from '../../../core/map/object-rows'
 import { showNode } from '../../../core/map/visibility'
 import { featureLibRef } from '../../../library/map-view'
-import { useMapStore } from '../../../stores/map'
-import { useToastStore } from '../../../stores/toast'
 import { openEntry, openReader } from '../../libview/open'
 import { RO_DELETE, RO_EDIT } from '../texts'
 import { DRAW_TYPES, kindOfGeometry } from '../tool-draw'
 import { useMapNav } from '../nav'
-import { useMapTools } from '../tools'
 import { wantLayer } from '../want-layer'
 import { openPlace, type From } from '../notes/open-target'
 import { openDataTable } from '../open-b2'
 import { useIconActions } from '../icon-actions'
 import { usePosition } from './position'
+import { useShared, why } from './shared'
 import type { DetailGroup, DetailRow, ObjectModel } from './object-model'
 
-const why = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-
 export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
-  const map = useMapStore(), tools = useMapTools(), nav = useMapNav(), toast = useToastStore()
-  const hit = computed(() => map.featureAt(key))
+  const from = (): From => ({ holder: { kind: 'feature', layer: key.slice(0, key.indexOf('/')), feature: key.slice(key.indexOf('/') + 1) }, name: hit.value ? featureName(hit.value.layer, hit.value.feature) || '未命名' : '' })
+  const { map, tools, toast, said, change, tell, where } = useShared(from), nav = useMapNav(), hit = computed(() => map.featureAt(key))
 
   // 出处：从资料库带来的，指回书里那一节
   const libRef = computed(() => featureLibRef(hit.value?.feature.properties, (map.current?.flags?.['trpg-assistant'] as { libraryMap?: { set?: string } } | undefined)?.libraryMap?.set))
@@ -60,12 +56,6 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
   // ───── 【详情】 ─────
   const at = usePosition(key), icons = useIconActions(), member = ref(0)
   const members = computed(() => map.featureItems.markers.filter((m) => m.key === key))
-  /** 一次改动：成了给撤销，没成交回一句话。 */
-  function change(text: string, run: () => unknown): string | undefined {
-    try { const mark = map.undoMark(); run(); said(text, mark); return undefined } catch (e) { return `没存上：${why(e)}` }
-  }
-  const tell = (bad: string | undefined): void => { if (bad) toast.push('error', bad) }
-  const from = (): From => ({ holder: { kind: 'feature', layer: key.slice(0, key.indexOf('/')), feature: key.slice(key.indexOf('/') + 1) }, name: hit.value ? featureName(hit.value.layer, hit.value.feature) || '未命名' : '' })
   /** 同一段正文还有别的东西（图钉和区域各是一个，指着同一段）：列出来，点了过去。 */
   function sameText(layer: MapLayer): Array<{ text: string; go: () => void }> {
     const r = libRef.value
@@ -82,8 +72,7 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
     for (const r of drawingFacts(f.properties) ?? []) out.push({ key: `d:${r.key}`, label: r.label, value: r.text })
     const hidden = isFeatureHidden(map.hiddenKeys, layer, f)
     out.push({ key: 'layer', label: '图层', value: layer.name, ...(hidden ? { note: '（藏着）', act: { label: '显示', run: () => { const k = map.hiddenKeys; map.setHidden(showNode(layer, folderOf(layer, f), k).filter((x) => x !== `${layer.id}/${f.id}`)) } } } : {}) })
-    const scene = map.scenes.find((s) => s._id === layer.scene), places = [...(scene ? [{ text: scene.name, go: () => openPlace({ kind: 'scene', scene: scene._id }, from()) }] : []), ...map.featureAreas(key).map((a) => ({ text: a.name, go: () => openPlace({ kind: 'feature', layer: a.key.slice(0, a.key.indexOf('/')), feature: a.key.slice(a.key.indexOf('/') + 1) }, from()) }))]
-    out.push({ key: 'where', label: '所在', value: '', parts: places, sep: ' › ' })
+    out.push(where(layer.scene, map.featureAreas(key)))
     const same = sameText(layer); if (same.length) out.push({ key: 'same', label: '相同正文', value: '', parts: same })
     const parts = map.editedParts(key)
     if (parts.length) out.push({ key: 'edited', label: '改过', value: parts.map((p) => p.label).join('、'), menu: { label: '恢复', items: [...parts.map((p) => ({ key: p.id, label: `只恢复${p.label}`, ...(ro ? { disabled: true, reason: ro } : {}) })), ...(parts.length > 1 ? [{ key: 'all', label: '全部恢复', sep: true, ...(ro ? { disabled: true, reason: ro } : {}) }] : [])], run: (k) => tell(change('已恢复', () => { for (const n of map.restoreParts(key, k).notes) toast.push('info', n) })) } })
@@ -108,8 +97,6 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
       ...extraGroups(f).map((g, i) => ({ id: `x${i}`, label: g.label, count: g.rows.length, rows: g.rows.map((r) => ({ key: r.key, label: r.key, raw: true as const, value: r.text, locked: `这是「${g.file}」里写的，不能在这里改`, ...(/^https?:\/\/\S+$/i.test(r.text) ? { go: () => { window.open(r.text, '_blank', 'noopener,noreferrer') } } : {}), ...(r.differs ? { note: '和地图文件里写的不一样' } : {}) })) })),
     ]
   }
-  /** 画图时工具条上有 ↶，不弹提示条。 */
-  const said = (text: string, mark: ReturnType<typeof map.undoMark>): void => { if (tools.active !== 'draw') map.undoToast(text, mark) }
 
   return computed(() => {
     const h = hit.value

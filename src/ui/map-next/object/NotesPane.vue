@@ -2,7 +2,7 @@
 // 【笔记】（稿 §5.1.5）：放在这个东西上的，一篇一块，全文直接显示。地图右栏、人物页、物品卡、资料卡、地图设置同一个。
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { hitRanges } from '../../../core/map/journal'
-import { paneHits, paneMove, paneNotes, type PaneNote } from '../../../core/map/note-pane'
+import { paneHits, paneMove, paneNotes, pinnedNote, type PaneNote } from '../../../core/map/note-pane'
 import { refKey, type HolderRef } from '../../../core/map/refs'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
@@ -17,13 +17,19 @@ import { landedNotes } from '../notes/pick-notes'
 import { useNotesUi } from '../notes/use-notes'
 import { isMac, keyText } from '../notes/layers'
 import { RO_EDIT } from '../texts'
+import { showBook } from '../notes/tree-state'
 import { ADD_NOTE, useAddNote, writingOn } from './add-note'
+import { usePinOps } from './pin-ops'
+import type { ObjectModel } from './object-model'
 
-const props = defineProps<{ holder: HolderRef; /** 这个东西叫什么。 */ title: string; readonly?: boolean }>()
-const ui = useNotesUi(), map = ui.map, ops = useNoteOps(ui), add = useAddNote(() => props.holder, () => props.title)
-const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined), root = ref<HTMLElement | null>(null), me = computed(() => refKey(props.holder))
+const props = defineProps<{ /** null = 没有自己编号的（底图里的图形），写第一篇就在 spot 插图钉。 */ holder: HolderRef | null; spot?: { scene: string; x: number; y: number }; /** 它自己就是图钉。 */ pin?: ObjectModel['pin']; /** 这个东西叫什么。 */ title: string; readonly?: boolean }>()
+const ui = useNotesUi(), map = ui.map, ops = useNoteOps(ui), add = useAddNote(() => props.holder ?? props.spot!, () => props.title), pins = usePinOps()
+const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined), root = ref<HTMLElement | null>(null), me = computed(() => (props.holder ? refKey(props.holder) : ''))
 const writable = computed(() => !props.readonly && !map.readOnly), off = computed(() => (writable.value ? {} : { disabled: true, reason: RO_EDIT }))
-const all = computed(() => paneNotes(map.heldRowsOf(props.holder), map.noteById, map.visibleById)), many = computed(() => all.value.length > 1)
+const held = computed(() => (props.holder ? paneNotes(map.heldRowsOf(props.holder), map.noteById, map.visibleById) : []))
+/** 图钉插着的那一篇排在最上面；以前的版本能在图钉上再挂别的，照样列在下面。 */
+const own = computed(() => (props.pin ? pinnedNote(props.pin, map.noteById, map.visibleById) : null)), isOwn = (n: PaneNote): boolean => n === own.value?.own
+const all = computed(() => (own.value ? [own.value.own, ...held.value.filter((n) => n.key !== own.value!.own.key)] : held.value)), many = computed(() => all.value.length > 1)
 
 // ───── 记在本机的：收着哪几篇、怎么排 ─────
 const read = <T>(k: string, or: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') as T ?? or } catch { return or } }
@@ -71,8 +77,10 @@ function scroller(): HTMLElement | null { for (let e = root.value?.parentElement
 function key(e: KeyboardEvent): void { if (!e.isComposing && (isMac ? e.metaKey : e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && all.value.length) { e.preventDefault(); e.stopPropagation(); find() } }
 
 // ───── 每篇的 ⋯、换先后 ─────
-const alive = computed(() => all.value.filter((n) => !n.gone))
+const alive = computed(() => all.value.filter((n) => !n.gone && !isOwn(n)))
 function menu(n: PaneNote): MenuItem[] {
+  const swap = [{ key: 'swap', label: '换成别的笔记…', ...off.value }, { key: 'unpin', label: '从地图上拿掉', ...off.value }]
+  if (isOwn(n)) return n.gone ? swap : [{ key: 'edit', label: '编辑', ...off.value }, { key: 'find', label: '在这篇里找', keys: keyText('Ctrl+F') }, ...swap, { key: 'delete', label: '删除笔记', danger: true, sep: true, ...off.value }]
   if (n.gone) return [{ key: 'off', label: `从「${props.title}」拿掉`, ...off.value }]
   const i = alive.value.indexOf(n), end = alive.value.length - 1, why = order.value === 'name' ? { disabled: true, reason: '按名称排列中，先切到手动顺序' } : null
   const it = (k: string, label: string, stop: boolean): MenuItem => ({ key: k, label, ...(why ?? (stop ? { disabled: true } : {})) })
@@ -83,13 +91,15 @@ function menu(n: PaneNote): MenuItem[] {
   ]
 }
 const at_ = (n: PaneNote): { note: string; page?: string } => ({ note: n.unit.note, ...(n.unit.page ? { page: n.unit.page } : {}) })
-function move(n: PaneNote, to: number): void { const l = paneMove(all.value, n.key, to); if (l) ops.undoToast('已调整位置', map.orderHeldAt(props.holder, l)) }
+function move(n: PaneNote, to: number): void { const l = paneMove(alive.value, n.key, to); if (l) ops.undoToast('已调整位置', map.orderHeldAt(props.holder!, l)) }
 async function run(k: string, n: PaneNote): Promise<void> {
   const i = alive.value.indexOf(n)
   try {
     if (k === 'edit') openNote({ ...at_(n), edit: true })
     else if (k === 'find') find(n.key)
     else if (k === 'off') await ops.takeOff(n.unit, { name: props.title, holder: props.holder })
+    else if (k === 'swap') pins.swap(props.pin!.scene, props.pin!.id)
+    else if (k === 'unpin') await pins.takeOff(props.pin!.scene, props.pin!.id, map.scenes.find((s) => s._id === props.pin!.scene)?.name ?? props.title, n.unit)
     else if (k === 'delete') await ops.removeNote(n.unit)
     else if (k === 'm:at') {
       const rest = alive.value.filter((x) => x !== n), got = await askMoveTo({ title: '移到指定位置', lead: `把「${n.name}」放到哪里`, choices: [{ key: '0', label: '最前面', ...(i === 0 ? { here: true } : {}) }, ...rest.map((x, j) => ({ key: String(j + 1), label: `「${x.name}」后面`, ...(i === j + 1 ? { here: true } : {}) }))] })
@@ -97,13 +107,13 @@ async function run(k: string, n: PaneNote): Promise<void> {
     } else if (k.startsWith('m:')) move(n, { 'm:up': i - 1, 'm:down': i + 1, 'm:first': 0 }[k] ?? alive.value.length - 1)
   } catch (e) { ops.fail('没能完成', e) }
 }
-const rowOf = (k: string): TreeRow | undefined => { const n = all.value.find((x) => x.key === k); return n && !n.gone ? { key: n.key, name: n.name, kind: 'note', depth: 0, path: n.name } : undefined }
+const rowOf = (k: string): TreeRow | undefined => { const n = all.value.find((x) => x.key === k); return n && !n.gone && !isOwn(n) ? { key: n.key, name: n.name, kind: 'note', depth: 0, path: n.name } : undefined }
 function drop(s: { key: string }, over: TreeRow, z: Zone): Drop {
   const l = alive.value, from = l.findIndex((n) => n.key === s.key), i = l.findIndex((n) => n.key === over.key) + (z === 'after' ? 1 : 0), to = i > from ? i - 1 : i
   return to === from ? { ok: false, why: '已经在这里', soft: true } : { ok: true, hint: to === 0 ? '放到最前面' : `放到「${l.filter((n) => n.key !== s.key)[to - 1]!.name}」后面`, run: () => move(l[from]!, to) }
 }
 const { drag, pressed, begin, wasDrag, zoneOn } = useDrag({ root, scroller, rowOf, drop, expand: () => undefined, failed: (e) => ops.fail('没能调整', e) })
-function press(e: PointerEvent, n: PaneNote): void { pressed(); if (many.value && writable.value && order.value === 'manual' && !q.value && !n.gone) begin(e, { key: n.key, name: n.name, icon: 'file-text' }, (e.currentTarget as HTMLElement).getBoundingClientRect()) }
+function press(e: PointerEvent, n: PaneNote): void { pressed(); if (many.value && writable.value && order.value === 'manual' && !q.value && !n.gone && !isOwn(n)) begin(e, { key: n.key, name: n.name, icon: 'file-text' }, (e.currentTarget as HTMLElement).getBoundingClientRect()) }
 const hint = computed(() => { const p = drag.value?.live ? drag.value.plan : null; return p ? (p.ok ? p.hint : p.why) : '' })
 const see = (n: PaneNote): void => { if (!wasDrag()) openNote({ ...at_(n), ...(q.value && n.text.toLowerCase().includes(q.value.toLowerCase()) ? { find: q.value } : {}) }) }
 
@@ -131,7 +141,7 @@ defineExpose({ find })
     <div v-if="!all.length" class="np-empty" data-testid="notes-empty">
       <p>还没有笔记。</p>
       <template v-if="writable">
-        <p class="np-soft">写下跑到这里时要看的东西，下次点它就直接看到。</p>
+        <p class="np-soft">{{ holder ? '写下跑到这里时要看的东西，下次点它就直接看到。' : '会在这里插一个图钉。' }}</p>
         <div class="np-btns"><button v-for="a in ADD_NOTE" :key="a.key" class="trpg-btn trpg-btn--small" type="button" :data-testid="`notes-empty-${a.key}`" @click="add(a.key)">{{ a.label }}</button></div>
       </template>
     </div>
@@ -139,12 +149,14 @@ defineExpose({ find })
     <article v-for="n in list" :key="n.key" class="np-note" :class="{ 'is-lit': lit.has(n.key), 'is-before': zoneOn(n.key) === 'before', 'is-after': zoneOn(n.key) === 'after' }" :data-tv="n.key" :data-testid="`np-${n.unit.note}`">
       <header class="np-head">
         <button v-if="many && !n.gone" class="np-tog" type="button" :aria-expanded="isOpen(n)" :aria-label="isOpen(n) ? `收起「${n.name}」` : `展开「${n.name}」`" :disabled="!!q" @click="flip(n.key)"><Icon :name="isOpen(n) ? 'caret-down' : 'caret-right'" :size="12" /></button>
-        <span v-if="n.gone" class="np-lost">{{ n.name ? `《${n.name}》里的这一篇已经不在了` : '这篇笔记已经不在了' }}</span>
+        <span v-if="n.gone" class="np-lost">{{ isOwn(n) ? '这个图钉的笔记已经不在了' : n.name ? `《${n.name}》里的这一篇已经不在了` : '这篇笔记已经不在了' }}</span>
         <Icon v-if="n.secret" name="lock" :size="12" class="np-lock" aria-label="秘密" />
         <button v-if="!n.gone" class="np-name" type="button" data-testid="np-open" @pointerdown="press($event, n)" @click="see(n)"><template v-if="n.name === title && !q">打开这篇</template><template v-for="(p, i) in pieces(n.name, q ? hitRanges(n.name, q) : [])" v-else :key="i"><mark v-if="p.hit" class="tv-hit" :class="{ 'is-now': at === starts.get(n.key)! + pieces(n.name, hitRanges(n.name, q)).slice(0, i).filter((x) => x.hit).length }">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></button>
-        <MoreMenu :label="n.name || '这篇笔记'" :items="menu(n)" :testid="`np-menu-${n.unit.note}`" @select="run($event, n)" />
+        <MoreMenu v-if="!(n.gone && isOwn(n) && writable)" :label="n.name || '这篇笔记'" :items="menu(n)" :testid="`np-menu-${n.unit.note}`" @select="run($event, n)" />
       </header>
-      <NoteRead v-if="!n.gone && isOpen(n)" :ref="take(n.key)" :note="n.unit.note" :page="n.page" :readonly="readonly" :on="{ holder, name: title }" />
+      <NoteRead v-if="!n.gone && isOpen(n)" :ref="take(n.key)" :note="n.unit.note" :page="n.page" :readonly="readonly" :on="holder ? { holder, name: title } : undefined" />
+      <div v-if="n.gone && isOwn(n) && writable" class="np-btns"><button v-for="m in menu(n)" :key="m.key" class="trpg-btn trpg-btn--small" type="button" @click="run(m.key, n)">{{ m.label }}</button></div>
+      <button v-if="isOwn(n) && own!.whole" class="np-book" type="button" data-testid="np-book" @click="showBook(n.unit.note)"><span>整本 {{ own!.whole }} 篇</span><Icon name="caret-right" :size="14" /></button>
     </article>
     <Teleport :to="portalTarget" :disabled="!portalTarget">
       <div v-if="drag?.live" class="tv-ghost" :style="{ left: `${drag.x - drag.dx}px`, top: `${drag.y + 8}px`, width: `${drag.w}px`, height: `${drag.h}px` }">

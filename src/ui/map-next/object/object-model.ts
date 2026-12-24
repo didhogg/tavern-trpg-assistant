@@ -7,11 +7,17 @@ export interface ObjectModel {
   key: string
   /** null = 没有自己的编号，写笔记就在 at 插图钉。 */
   holder: HolderRef | null
+  /** 它自己就是图钉：插着的那一篇排在最上面，没有 ＋。 */
+  pin?: { scene: string; id: string; note: string | null; page: string | null }
   at: { x: number; y: number } | null
   icon: 'point' | 'line' | 'area' | 'tile' | 'pin' | 'drawn'
+  /** 名字左边的小图（图块的贴图）。 */
+  thumb?: string
   name: string
   /** 没有 = 名字不能改。存不上就抛出原因。 */
   rename?: (s: string) => void | Promise<void>
+  /** 名字能清空（图钉：清空就跟着笔记标题走）。 */
+  blankOk?: true
   type: string
   /** 类型单子；没有 = 类型不能改。交回空 = 这一层没有分类。 */
   types?: () => TypeItem[]
@@ -43,7 +49,7 @@ export interface DetailRow {
   /** 值后面的小字。 */
   unit?: string; note?: string
   /** 点一下变格子：start = 格子里开始的字，save 交回一句话 = 没存上的原因。 */
-  start?: string; save?: (s: string) => string | undefined
+  start?: string; save?: (s: string) => string | undefined | Promise<string | undefined>
   /** 不能改的原因。 */
   locked?: string
   /** 改过：前面有 ✎，后面 ↶ 回到原来的。 */

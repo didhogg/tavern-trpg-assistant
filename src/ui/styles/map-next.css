@@ -512,15 +512,9 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
   .mn-detail__bar .mn-small { height: 24px; min-height: 24px; padding-top: 0; padding-bottom: 0; }
   .mn-detail__bar .mn-iconbtn, .mn-detail__bar .trpg-icon-btn { width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
 }
-.mn-detail__head { display: flex; align-items: flex-start; gap: 6px; min-width: 0; margin-top: -3px; }
-.mn-detail__icon { flex: none; margin-top: 2px; color: var(--primary); }
-.mn-detail__name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; font-size: var(--fs-md, 15px); }
-.mn-detail__rows { margin: 0; display: grid; gap: 4px; }
 .mn-detail__row { display: grid; grid-template-columns: 56px 1fr; gap: var(--sp-2); align-items: baseline; }
 .mn-detail__row dt { min-width: 0; color: var(--text2); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .mn-detail__row dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.mn-detail__muted { color: var(--text3); font-size: var(--fs-xs); }
-.mn-detail__acts { flex-wrap: wrap; }
 .mn-detail__caret { display: inline-block; transition: transform .12s; }
 .mn-detail__caret[data-open='true'] { transform: rotate(90deg); }
 
@@ -1104,7 +1098,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-scenetile.is-selected::before { left: -4px; top: -4px; }
 .mn-scenetile.is-selected::after { right: -4px; bottom: -4px; }
 .mn-scenetile.is-selected > .mn-scenetile__img { outline: 0; }
-.mn-tiledetail__thumb { width: 32px; height: 32px; object-fit: cover; border-radius: 4px; }
 
 /* 左栏的缩进：作者的分类有几层就往里几级（--ind），每级 9px，每一级都比上一级靠右。要素行没有箭头，把箭头那 24px 空出来，勾和同一级文件夹的勾对齐。默认栏宽 264 下，四层深的名字也露得出 96px */
 .mn-feat__radio { flex: none; width: 16px; height: 16px; margin: 0 2px; accent-color: var(--primary); cursor: pointer; }
@@ -1120,13 +1113,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-overlap__layer { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text3); font-size: var(--fs-xs); }
 @media (max-width: 520px), (pointer: coarse) { .mn-overlap__row { min-height: 44px; } }
 
-/* 位置与尺寸单页（5D §7.2）：两个数字框并排 */
-.mn-pos__xy { display: flex; gap: 8px; flex-wrap: wrap; }
-.mn-pos__xy label { display: inline-flex; align-items: center; gap: 4px; }
-.mn-pos__in { width: 64px; }
-
-/* 右栏「本战役改过：…  [恢复原样 ▾]」：220 宽放不下标签列，整行铺开、放不下就折行 */
-
 /* ── 5D 步骤 3：图块的手柄、拖动标签、放置预览、工作台数字框 / 滑块（设计 §9） ── */
 .mn-tilehandles { position: absolute; inset: 0; pointer-events: none; z-index: 640; overflow: hidden; }
 .mn-tilehandles:not(.is-on) .mn-tilehandle, .mn-tilehandles:not(.is-on) .mn-tilehandle__stem { display: none; }
@@ -1139,7 +1125,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-tileghost.is-blank { background: rgba(138, 53, 41, .12); }
 .mn-bench .trpg-input.mn-bench__num { flex: none; width: 60px; min-width: 0; }
 .mn-bench__follow--tile { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mn-pos__in--sm { width: 46px; }
 .mn-bench__row > b.mn-bench__sub { min-width: 0; }
 .mn-bench__range { width: 140px; accent-color: var(--trpg-accent, #8a3529); }
 .mn-bench__pct { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }

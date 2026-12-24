@@ -6,7 +6,7 @@ import { findKey } from './find'
 import { placesOf, type Place } from './places-of'
 import { useNoteOps } from './note-ops'
 import { PUT, usePutNotes } from './pick-notes'
-import { wantRow } from './tree-state'
+import { showBook } from './tree-state'
 import SightRow from '../object/SightRow.vue'
 import { noteModel } from '../../../core/map/note-rows'
 import { places as movePlaces } from '../../../core/map/note-moves'
@@ -255,7 +255,7 @@ async function onlyHere(): Promise<void> {
 /** 换了一页才换一个正文组件；第一次建成笔记、单独留一份都还是原来那个，光标和撤销不断。 */
 const gen = ref(0)
 /** 「整本 N 篇」：去左栏，展开到这一本。 */
-async function toBook(): Promise<void> { const id = noteId.value; if (!(await settle())) return; modal.close(true); useUiStore().go('map'); if (map.local) map.local.ui.leftTab = 'notes'; wantRow.value = `b:${id}` }
+async function toBook(): Promise<void> { const id = noteId.value; if (!(await settle())) return; modal.close(true); showBook(id!) }
 /** 这一本被拆开、撤销又合回去：页编号不变，跟着正看的那一页走。 */
 let last = ''
 watch(() => [page.value?.id, map.visibleNotes] as const, ([id]) => {

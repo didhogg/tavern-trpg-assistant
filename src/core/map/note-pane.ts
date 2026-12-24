@@ -24,6 +24,13 @@ export function paneNotes(rows: readonly HeldRow[], all: ReadonlyMap<string, Not
   }
   return [...out.values()]
 }
+/** 图钉插着的那一篇；只写了哪一本、没写哪一篇的，是第一篇，whole = 那一本一共几篇。笔记没了 = gone。 */
+export function pinnedNote(p: { note: string | null; page: string | null }, all: ReadonlyMap<string, Note>, seen: ReadonlyMap<string, Note>): { own: PaneNote; whole: number } {
+  const none: PaneNote = { key: 'pin', unit: { note: p.note ?? '', page: p.page }, name: '', page: '', gone: true, text: '' }
+  if (!p.note) return { own: none, whole: 0 }
+  const l = paneNotes([{ note: p.note, page: p.page }], all, seen), n = seen.get(p.note)
+  return { own: l[0] ?? none, whole: p.page === null && n && n.pages.length > 1 ? n.pages.length : 0 }
+}
 /** 搜标题和正文，不分大小写；空 = 全部。 */
 export function paneHits(l: readonly PaneNote[], q: string): PaneNote[] {
   const k = q.trim().toLowerCase()
