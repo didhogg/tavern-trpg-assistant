@@ -81,7 +81,7 @@ void BENCH_MIN
       <template v-if="tools.active === 'draw'">
         <!-- 选择态：删除放在撤销 / 重做左边，中间一条极细竖线隔开（第 1 行统一管「对象与面板操作」：删除 | 撤销 重做 | 收起） -->
         <template v-if="tools.dMode === 'select'">
-          <button class="mn-bench__del" type="button" :disabled="!tools.sel && !tt.selTile" :title="tools.sel || tt.selTile ? '删除选中的对象 (Delete)' : '先选中一个对象'" aria-label="删除" data-testid="map-bench-delete" @click.stop="tt.selTile ? tt.remove() : tools.deleteSelected()"><Icon name="trash" :size="14" /><span v-if="!float">删除</span></button>
+          <button class="mn-bench__del" type="button" :disabled="!tools.sel && !tt.selTile" :title="tools.sel || tt.selTile ? '删除选中的对象 (Delete)' : '先选中一个对象'" aria-label="删除" data-testid="map-bench-delete" @click.stop="tt.selTile ? tt.remove(tt.selTile.id) : tools.deleteSelected()"><Icon name="trash" :size="14" /><span v-if="!float">删除</span></button>
           <i class="mn-bench__vsep" aria-hidden="true" />
         </template>
         <button class="mn-iconbtn" type="button" :disabled="!tools.canUndo" :title="tools.strokeN > 0 ? '撤销上一点 (Ctrl+Z)' : '撤销上一笔 (Ctrl+Z)'" aria-label="撤销" data-testid="map-bench-undo" @click.stop="tools.undoStep()"><Icon name="arrow-counter-clockwise" :size="14" /></button>

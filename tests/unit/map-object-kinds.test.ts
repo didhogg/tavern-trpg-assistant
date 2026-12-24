@@ -27,7 +27,7 @@ function start() {
   c.workspace = { ruleId: 'dnd5e2014', data: { kernel: { actors: [] }, map: {
     folders: [], journal: [note('N1', '门口的血迹'), note('B', '一层', [page('b1', '白班'), page('b2', '夜班'), page('b3', '换岗')]), note('N3', '暗号')], relLinks: [], positions: [], groups: [], sources: [],
     noteLinks: [{ holder: { kind: 'embedded', scene: 'S1', field: 'notes', id: 'P1' }, note: 'N3' }],
-    scenes: [{ _id: 'S1', name: '白石镇', width: 400, height: 300, padding: 0, levels: [{ _id: 'L1', name: '一层', background: { src: 'a.webp' } }], flags: {}, notes: [pin('P1', 'N1', null), pin('P2', 'B', null), pin('P3', '删了', null), pin('P4', 'B', 'b2', { text: '后门' })], tiles: [{ _id: 'T1', x: 40, y: 30, width: 20, height: 10, rotation: 0, alpha: 1, texture: { src: 'art/door.webp' } }] }],
+    scenes: [{ _id: 'S1', name: '白石镇', width: 400, height: 300, padding: 0, levels: [{ _id: 'L1', name: '一层', background: { src: 'a.webp' } }], flags: {}, notes: [pin('P1', 'N1', null), pin('P2', 'B', null), pin('P3', '删了', null), pin('P4', 'B', 'b2', { text: '后门' })], tiles: [{ _id: 'T1', x: 40, y: 30, width: 20, height: 10, rotation: 0, alpha: 1, texture: { src: 'art/door.webp' } }, { _id: 'T2', x: 200, y: 150, width: 30, height: 30, rotation: 10, alpha: 1, texture: { src: 'art/bed.webp' } }] }],
     layers: [{ id: 'areas', scene: 'S1', name: '区域', kind: 'region', space: 'px', fields: { name: 'name' }, style: {}, data: { type: 'FeatureCollection', features: [{ type: 'Feature', id: 'big', geometry: { type: 'Polygon', coordinates: [[[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]]] }, properties: { name: '北境公国' } }] } }],
   } } } as never
   const map = useMapStore(); map.open('S1'); map.setSight('full'); return map
@@ -61,6 +61,12 @@ describe('图块', () => {
     expect(await row(m, 'size').save!('40 × 20')).toBeUndefined(); expect(saved(map, 'tiles', 'T1')).toMatchObject({ width: 40, height: 20 }); expect(row(m, 'at').value).toBe(was)
     await row(m, 'rot').save!('90°'); await row(m, 'alpha').save!('50%'); expect(saved(map, 'tiles', 'T1')).toMatchObject({ rotation: 90, alpha: 0.5 })
     await row(m, 'at').save!('100, 100'); expect(row(m, 'at').value).toBe('100, 100'); expect([await row(m, 'size').save!('0 × 3'), await row(m, 'alpha').save!('200'), await row(m, 'rot').save!('斜')]).toEqual(['写宽和高两个大于 0 的数', '写 0 到 100 的数', '写一个数，单位是度'])
+  })
+  it('填到一半点了另一件：写进原来那一件，另一件一个字不动；⋯ 里的动作也认自己那件', async () => {
+    const map = start(); map.select('tile', 'T1'); const m = use(() => useTileModel('T1')), cells = ['size', 'rot', 'alpha', 'at'].map((k) => row(m, k)), other = JSON.stringify(saved(map, 'tiles', 'T2')); map.select('tile', 'T2')
+    for (const [i, v] of ['40 × 20', '90', '50', '120, 90'].entries()) expect(await cells[i]!.save!(v)).toBeUndefined()
+    expect(saved(map, 'tiles', 'T1')).toMatchObject({ width: 40, height: 20, rotation: 90, alpha: 0.5 }); expect(row(m, 'at').value).toBe('120, 90'); expect(JSON.stringify(saved(map, 'tiles', 'T2'))).toBe(other)
+    m.value!.act('delete'); await new Promise((r) => setTimeout(r, 0)); expect([!!saved(map, 'tiles', 'T1'), !!saved(map, 'tiles', 'T2'), map.selected?.id]).toEqual([false, true, 'T2']); expect(await cells[0]!.save!('9 × 9')).toContain('已经不在图上了')
   })
   it('设成秘密、取消秘密；⋯ 里原来的动作都在', async () => {
     const map = start(); map.select('tile', 'T1'); const m = use(() => useTileModel('T1')); expect(m.value!.menu().map((x) => x.key)).toEqual(['reuse', 'save', 'usage', 'copy', 'secret', 'delete']); m.value!.act('secret'); await new Promise((r) => setTimeout(r, 0)); expect(saved(map, 'tiles', 'T1')!.hidden).toBe(true); expect(row(m, 'hidden')).toBeTruthy()

@@ -76,16 +76,17 @@ export function useTileAssets() {
       onConfirm: async () => { const mark = map.undoMark(); await applyRetexture(o.ids, o.newSrc); map.undoToast(o.kind === 'one' ? '已换贴图' : `已换 ${o.ids.length} 件的贴图`, mark) },
     } })
   }
-  /** 只换选中的这一件。 */
-  function replaceOne(): void {
-    const t = tt.selTile
+  const tileOf = (id: string) => map.sceneTiles.find((t) => t.id === id) ?? null
+  /** 只换这一件。 */
+  function replaceOne(id: string): void {
+    const t = tileOf(id)
     if (!t) return
     void openPicker(`选择场景图块 · 只换「${tt.labelOf(t)}」`, (p) => void confirmReplace({ kind: 'one', ids: [t.id], oldSrc: t.src, newSrc: p.copy ?? p.src, newName: p.name }))
   }
-  /** 这张地图（场景）里和选中这件同一贴图的全部图块（限知下看不到秘密的，也不改它们）。 */
+  /** 这张地图（场景）里和这一件同一贴图的全部图块（限知下看不到秘密的，也不改它们）。 */
   const sameOnes = (src: string) => (map.current ? sameTextureTiles(map.current as never, src, { limited: limited() }) : [])
-  function replaceAll(): void {
-    const t = tt.selTile
+  function replaceAll(id: string): void {
+    const t = tileOf(id)
     if (!t) return
     const same = sameOnes(t.src)
     if (!same.length) return
@@ -93,8 +94,8 @@ export function useTileAssets() {
     void openPicker(`选择场景图块 · 换掉 ${same.length} 件`, (p) => void confirmReplace({ kind: 'all', ids: same.map((x) => x.id), oldSrc: t.src, newSrc: p.copy ?? p.src, newName: p.name, byLevel: impact.byLevel.map((l) => ({ levelName: l.levelName || '本层', count: l.count })) }))
   }
   /** 找回原贴图：选本机文件，按原路径的文件名配对；配不上或配到多个由用户选，不猜。这张地图里用这份原贴图的图块一起恢复。 */
-  function recover(): void {
-    const t = tt.selTile
+  function recover(id: string): void {
+    const t = tileOf(id)
     if (!t || map.readOnly || !isOriginalPath(t.src)) return
     const input = document.createElement('input')
     input.type = 'file'; input.multiple = true; input.accept = 'image/*,video/*,.svg'
@@ -114,8 +115,8 @@ export function useTileAssets() {
 
   // ───────── 存到我的素材 ─────────
   /** 单件：存入页里「默认大小」先填成这件当前的大小（有网格存「格」、没有存「像素」），用户可改可清除；不影响地图。 */
-  async function saveToMine(): Promise<void> {
-    const t = tt.selTile
+  async function saveToMine(id: string): Promise<void> {
+    const t = tileOf(id)
     if (!t || map.readOnly) return
     const hash = assetHashOf(t.src)
     let source: AssetSource, file: IncomingFile | undefined

@@ -141,9 +141,15 @@ export const useTileTools = defineStore('map-tile-tools', () => {
     try { await map.editTiles([{ id, patch: geomPatch(raw, rect.value, g) }]); return true } catch (e) { toast.push('error', `没改成：${ok(e)}`); return false }
   }
   const sel = (): SceneTile | null => selTile.value
-  const setRot = (deg: number): Promise<boolean> => { const t = sel(); return t ? commitGeom(t.id, setRotation(t, deg)) : Promise.resolve(false) }
-  const setSizeOf = (w: number, h: number): Promise<boolean> => { const t = sel(); return t ? commitGeom(t.id, setSize(t, w, h)) : Promise.resolve(false) }
-  const setCentre = (x: number, y: number): Promise<boolean> => { const t = sel(); return t ? commitGeom(t.id, setCenter(t, x, y)) : Promise.resolve(false) }
+  /** 改哪一件都认编号，不认“现在选中的”：填到一半点了别的，存的还是原来那一件。已经不在了 = 说没改成。 */
+  function tileBy(id: string): SceneTile | null {
+    const t = map.sceneTiles.find((x) => x.id === id) ?? null
+    if (!t) toast.push('error', '没改成：这个图块已经不在图上了')
+    return t
+  }
+  const setRot = async (id: string, deg: number): Promise<boolean> => { const t = tileBy(id); return !!t && await commitGeom(id, setRotation(t, deg)) }
+  const setSizeOf = async (id: string, w: number, h: number): Promise<boolean> => { const t = tileBy(id); return !!t && await commitGeom(id, setSize(t, w, h)) }
+  const setCentre = async (id: string, x: number, y: number): Promise<boolean> => { const t = tileBy(id); return !!t && await commitGeom(id, setCenter(t, x, y)) }
   /** 方向键：1 像素；Shift = 1 格（未校准 10 像素）。 */
   function nudge(dx: number, dy: number, big: boolean): void {
     const t = sel()
@@ -152,8 +158,8 @@ export const useTileTools = defineStore('map-tile-tools', () => {
     void commitGeom(t.id, { ...t, x: t.x + dx * k, y: t.y + dy * k, px: t.px + dx * k, py: t.py + dy * k })
   }
   /** 透明度 0–1：拖动中只预览（调用方先 preview），松手才写。 */
-  async function setAlpha(a: number): Promise<boolean> {
-    const t = sel()
+  async function setAlpha(id: string, a: number): Promise<boolean> {
+    const t = tileBy(id)
     if (!t) return false
     const v = Math.min(1, Math.max(0, Math.round(a * 100) / 100))
     try { await map.editTiles([{ id: t.id, patch: { alpha: v } }]); return true } catch (e) { toast.push('error', `没改成：${ok(e)}`); return false }
@@ -177,8 +183,8 @@ export const useTileTools = defineStore('map-tile-tools', () => {
     try { await map.editTiles(changes.map((c) => ({ id: c.id, patch: { sort: c.sort } }))); return true } catch (e) { toast.push('error', `没改成：${ok(e)}`); return false }
   }
   /** 复制：原地偏移一格（没校准 20 像素），叠放在原件上面，自动选中新的。 */
-  async function copy(): Promise<boolean> {
-    const t = sel(), raw = t ? rawOf(t.id) : null
+  async function copy(from: string): Promise<boolean> {
+    const t = tileBy(from), raw = t ? rawOf(t.id) : null
     if (!t || !raw) return false
     const id = docId()
     try {
@@ -187,14 +193,14 @@ export const useTileTools = defineStore('map-tile-tools', () => {
       return true
     } catch (e) { toast.push('error', `没复制成：${ok(e)}`); return false }
   }
-  async function remove(): Promise<boolean> {
-    const t = sel()
+  async function remove(id: string): Promise<boolean> {
+    const t = tileBy(id)
     if (!t) return false
-    try { await map.deleteTiles([t.id]); map.clearSelection(); return true } catch (e) { toast.push('error', `没删成：${ok(e)}`); return false }
+    try { await map.deleteTiles([t.id]); if (map.selected?.id === t.id) map.clearSelection(); return true } catch (e) { toast.push('error', `没删成：${ok(e)}`); return false }
   }
   /** 「再用这张贴图」：切到准备放置，贴图设成选中这件的；大小用原图大小，不带这一件的尺寸和旋转（设计 §9.3）。 */
-  async function reuse(): Promise<void> {
-    const t = sel()
+  async function reuse(id: string): Promise<void> {
+    const t = tileBy(id)
     if (!t?.src) return
     pen.sizeMode = 'orig'; pen.rotation = 0
     tools.setDrawMode('tile')
@@ -203,12 +209,13 @@ export const useTileTools = defineStore('map-tile-tools', () => {
   }
   /** 快捷键（工具激活、焦点不在输入框里时）：Delete 删、[ ] 叠放（Shift = 置底 / 置顶）、Ctrl/⌘+D 复制、方向键移动（Shift = 一格）。返回 true = 处理了。 */
   function onKey(e: KeyboardEvent): boolean {
-    if (map.readOnly || tools.dMode !== 'select' || !selTile.value) return false
+    const now = selTile.value
+    if (map.readOnly || tools.dMode !== 'select' || !now) return false
     const mod = e.ctrlKey || e.metaKey
-    if (!mod && (e.key === 'Delete' || e.key === 'Backspace')) { void remove(); return true }
+    if (!mod && (e.key === 'Delete' || e.key === 'Backspace')) { void remove(now.id); return true }
     if (!mod && e.code === 'BracketLeft') { void stack(e.shiftKey ? 'bottom' : 'down'); return true }
     if (!mod && e.code === 'BracketRight') { void stack(e.shiftKey ? 'top' : 'up'); return true }
-    if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); void copy(); return true }
+    if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); void copy(now.id); return true }
     const dir = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]
     if (!mod && dir) { e.preventDefault(); nudge(dir[0], dir[1], e.shiftKey); return true }
     return false

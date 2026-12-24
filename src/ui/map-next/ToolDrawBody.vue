@@ -47,7 +47,7 @@ watch(tileMode, (on) => { if (on && tt.pen.state === 'none') ta.choosePen() })
 const tileSel = computed(() => (tools.dMode === 'select' ? tt.selTile : null))
 const pct = computed(() => Math.round((tt.alphaPreview?.alpha ?? tileSel.value?.alpha ?? 1) * 100))
 const onAlpha = (e: Event): void => { const t = tileSel.value; if (t) tt.alphaPreview = { id: t.id, alpha: Number((e.target as HTMLInputElement).value) / 100 } }
-async function commitAlpha(e: Event): Promise<void> { await tt.setAlpha(Number((e.target as HTMLInputElement).value) / 100); tt.alphaPreview = null }
+async function commitAlpha(e: Event): Promise<void> { const id = tt.alphaPreview?.id ?? tileSel.value?.id; if (id) await tt.setAlpha(id, Number((e.target as HTMLInputElement).value) / 100); tt.alphaPreview = null }
 const BANDS = [{ id: 'lower', label: '下层', hint: '画在前景下面' }, { id: 'upper', label: '上层', hint: '盖在前景上面' }] as const
 const STACKS = [{ op: 'top', label: '置顶' }, { op: 'up', label: '上移' }, { op: 'down', label: '下移' }, { op: 'bottom', label: '置底' }] as const
 const iconActions = useIconActions()
@@ -139,7 +139,7 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
     <div class="mn-bench__row" data-testid="map-bench-tile-stackrow">
       <b>叠放</b>
       <span class="mn-seg" role="group" aria-label="叠放" data-testid="map-bench-tile-stack"><button v-for="o in STACKS" :key="o.op" class="mn-seg__b" type="button" :disabled="!tt.canStack(o.op)" :data-testid="`map-bench-tile-${o.op}`" @click="tt.stack(o.op)">{{ o.label }}</button></span>
-      <button class="mn-pod mn-pod--tool" type="button" title="复制这个图块 (Ctrl+D)" data-testid="map-bench-tile-copy" @click="tt.copy()">复制</button>
+      <button class="mn-pod mn-pod--tool" type="button" title="复制这个图块 (Ctrl+D)" data-testid="map-bench-tile-copy" @click="tt.copy(tileSel.id)">复制</button>
     </div>
     <div class="mn-bench__row" data-testid="map-bench-tile-bandrow">
       <b>层</b>

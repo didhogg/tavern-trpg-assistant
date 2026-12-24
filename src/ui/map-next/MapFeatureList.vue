@@ -218,8 +218,8 @@ function onTileMenu(id: string, k: string): void {
     if (k === 'multi') { map.toggleMulti({ kind: 'tile', id }); return }
     pickTile(id)
     if (k === 'edit') tools.editTile(id)
-    else if (k === 'reuse') { tools.editTile(id); tt.reuse() }
-    else if (k === 'delete') { tools.editTile(id); void tt.remove() }
+    else if (k === 'reuse') { tools.editTile(id); tt.reuse(id) }
+    else if (k === 'delete') { tools.editTile(id); void tt.remove(id) }
   } catch (e) { toast.push('error', e instanceof Error ? e.message : String(e)) }
 }
 /** 文件夹行 [⋯]（设计 §12）：这一类用图标… / 清除这一类的图标 / 选中这一类 / 只显示这一类（5A §8：一条规则管一类，不逐点摊写）。 */
