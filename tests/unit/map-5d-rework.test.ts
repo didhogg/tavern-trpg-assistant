@@ -36,7 +36,7 @@ function harness(raw0: Doc) {
   const api = useMapBatch({
     readOnly: ref(false), current: ref({ _id: 'S' } as never), level: ref(null), scenes: ref([{ _id: 'S', name: 'S' }] as never), base: ref(null), allLayers: allLayers as never,
     featureItems: computed(() => ({ markers: [], streets: [], regions: [] })) as never, raw: raw as never, featureAt: featureAt as never, tileOf: () => null, limited: () => false, undoMark: () => null,
-    deleteTiles: async () => written(), batchStep: async (f) => f(), write: (fn) => { raw.value = fn(raw.value) }, rememberStep: (s) => { if (s) { steps.push(s); history.value = pushStep(history.value, s) } },
+    deleteTiles: async () => written(), relEnv: { props: () => null, from: () => [] }, batchStep: async (f) => f(), write: (fn) => { raw.value = fn(raw.value) }, rememberStep: (s) => { if (s) { steps.push(s); history.value = pushStep(history.value, s) } },
     clearSelection: () => undefined, select: () => undefined, selected: computed(() => null), open: () => undefined, openLevel: () => undefined, guide: ref(null), setGuide: () => undefined, afterCopy: () => undefined,
     commitMany: (groups, opts) => {
       let m: unknown = raw.value

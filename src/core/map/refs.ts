@@ -14,7 +14,12 @@ export type HolderRef =
   | { kind: 'item'; actor: string; item: string }
   | { kind: 'entry'; set: string; prop: string; hash: string }
 /** 手动关联能指向的实体：持有者之外多一种「包外的目标」（跨包失联时保留的外部身份，见 lineage.ts）。 */
-export type TargetRef = HolderRef | { kind: 'ext'; ext: string }
+export type TargetRef =
+  | Exclude<HolderRef, { kind: 'scene' | 'entry' }>
+  /** level = 指着这张图的某一层楼；part = 指着书里的一处（sec:作者编号、map:作者编号、href:图片路径）。都可以不写，写了和没写算两个不同的东西。 */
+  | { kind: 'scene'; scene: string; level?: string }
+  | { kind: 'entry'; set: string; prop: string; hash: string; part?: string }
+  | { kind: 'ext'; ext: string }
 
 export const HOLDER_KINDS = ['scene', 'feature', 'embedded', 'actor', 'item', 'entry'] as const
 
@@ -22,10 +27,13 @@ const FIELDS: Record<string, readonly string[]> = {
   scene: ['scene'], feature: ['layer', 'feature'], embedded: ['scene', 'field', 'id'], actor: ['actor'], item: ['actor', 'item'], entry: ['set', 'prop', 'hash'], ext: ['ext'],
 }
 
+/** 可以不写的一格：只有「指向谁」能带，持有者不带。 */
+const OPTIONAL: Record<string, string> = { scene: 'level', entry: 'part' }
+
 /** 读一个持有者（缺字段 / 不认识的种类 = null）。只留约定的字段，多余的丢掉，保证同一对象只有一种写法。 */
 export function readHolder(v: unknown): HolderRef | null {
   const r = readTarget(v)
-  return r && r.kind !== 'ext' ? r : null
+  return r && r.kind !== 'ext' ? wholeOf(r) as HolderRef : null
 }
 export function readTarget(v: unknown): TargetRef | null {
   if (!isObject(v) || typeof v.kind !== 'string') return null
@@ -33,12 +41,24 @@ export function readTarget(v: unknown): TargetRef | null {
   if (!fields) return null
   const out: Row = { kind: v.kind }
   for (const f of fields) { const s = text(v[f]); if (!s) return null; out[f] = s }
+  const more = OPTIONAL[v.kind], extra = more ? text(v[more]) : ''
+  if (extra) out[more!] = extra
   return out as unknown as TargetRef
+}
+/** 多写的那一格：哪一层楼、书里的哪一处；没写 = null。 */
+export const spotOf = (r: TargetRef): string | null => text((r as unknown as Row)[OPTIONAL[r.kind] ?? '']) || null
+/** 去掉多写的那一格：整张图、整本书。没写就是同一个对象。 */
+export function wholeOf<T extends TargetRef>(r: T): T {
+  const more = OPTIONAL[r.kind]
+  if (!more || !(more in r)) return r
+  const { [more]: _drop, ...rest } = r as unknown as Row
+  return rest as unknown as T
 }
 
 /** 一个引用的规范键（去重、比较用；字段顺序固定）。 */
 export function refKey(r: TargetRef): string {
-  return JSON.stringify([r.kind, ...(FIELDS[r.kind] ?? []).map((f) => (r as unknown as Row)[f])])
+  const spot = spotOf(r)
+  return JSON.stringify([r.kind, ...(FIELDS[r.kind] ?? []).map((f) => (r as unknown as Row)[f]), ...(spot ? [spot] : [])])
 }
 export const sameRef = (a: TargetRef, b: TargetRef): boolean => refKey(a) === refKey(b)
 
@@ -80,6 +100,7 @@ export function parseKey(key: string): KeyInfo | null {
   if (kind === 'note' && typeof rest[0] === 'string') return { kind: 'note', note: rest[0], ...(typeof rest[1] === 'string' ? { page: rest[1] } : {}) }
   if (kind === 'page' && typeof rest[0] === 'string' && typeof rest[1] === 'string') return { kind: 'page', note: rest[0], page: rest[1] }
   const fields = FIELDS[kind]
-  if (!fields || fields.length !== rest.length || rest.some((x) => typeof x !== 'string')) return null
-  return Object.fromEntries([['kind', kind], ...fields.map((f, i) => [f, rest[i]])]) as unknown as TargetRef
+  const more = OPTIONAL[kind], names = fields && more && rest.length === fields.length + 1 ? [...fields, more] : fields
+  if (!names || names.length !== rest.length || rest.some((x) => typeof x !== 'string')) return null
+  return Object.fromEntries([['kind', kind], ...names.map((f, i) => [f, rest[i]])]) as unknown as TargetRef
 }

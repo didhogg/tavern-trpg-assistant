@@ -1,0 +1,131 @@
+{
+ "scenes": [
+  {
+   "_id": "CNyBtaPkOx7kn4pm",
+   "name": "图层里有地点",
+   "flags": {
+    "trpg-assistant": {
+     "source": "图层里有地点.svg",
+     "born": "campaign",
+     "relatedPlaces": [
+      "src.8e3fb99a-ace0-40e3-a005-7c95285a89e2.data%3ACNyBtaPkOx7kn4pm%3A.places/#rect-2"
+     ]
+    }
+   }
+  }
+ ],
+ "layers": [],
+ "sources": [
+  {
+   "id": "8e3fb99a-ace0-40e3-a005-7c95285a89e2",
+   "uses": [
+    {
+     "as": "base",
+     "scene": "CNyBtaPkOx7kn4pm",
+     "level": "defaultLevel0000"
+    },
+    {
+     "as": "data",
+     "scene": "CNyBtaPkOx7kn4pm"
+    }
+   ],
+   "edits": {
+    "[\"places\",\"#circle-0\"]": {
+     "properties": {
+      "note": [
+       "YI09MTI4kBDOq60Y"
+      ],
+      "relatedPlaces": [
+       "src.8e3fb99a-ace0-40e3-a005-7c95285a89e2.data%3ACNyBtaPkOx7kn4pm%3A.places/#circle-1"
+      ],
+      "images": [
+       {
+        "src": "trpg-asset/5bc3db8414dec86203de5488898dbcacbf3473ece1b6b6b41d54713fea4ed288.png",
+        "title": "参考图"
+       }
+      ],
+      "links": [
+       {
+        "id": "link:my0qvsau",
+        "kind": "custom",
+        "title": "白石村的来历",
+        "url": "https://example.com/baishi"
+       }
+      ],
+      "libRefs": [
+       "{@creature goblin|MM}"
+      ]
+     }
+    },
+    "[\"places\",\"#circle-1\"]": {
+     "properties": {
+      "note": [
+       "YI09MTI4kBDOq60Y"
+      ]
+     }
+    },
+    "[\"places\",\"#rect-2\"]": {
+     "properties": {
+      "note": [
+       "YI09MTI4kBDOq60Y"
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "noteLinks": [
+  {
+   "holder": {
+    "kind": "item",
+    "actor": "kernel0000000005",
+    "item": "kernel0000000008"
+   },
+   "note": "Clb7vUDmPQAHsMyU"
+  },
+  {
+   "holder": {
+    "kind": "actor",
+    "actor": "kernel0000000005"
+   },
+   "note": "CzbXQ7CspjXR672k"
+  },
+  {
+   "holder": {
+    "kind": "entry",
+    "set": "cn-official",
+    "prop": "spell",
+    "hash": "%e7%a9%ba%e6%b0%94%e6%b3%a1%e6%b3%a1_aag"
+   },
+   "note": "mSzANWBldPaTKCxb"
+  }
+ ],
+ "relLinks": [
+  {
+   "holder": {
+    "kind": "feature",
+    "layer": "src.8e3fb99a-ace0-40e3-a005-7c95285a89e2.data%3ACNyBtaPkOx7kn4pm%3A.places",
+    "feature": "#circle-0"
+   },
+   "type": "asset",
+   "src": "trpg-asset/794abaa4f6f06fc519895c22944a0ab43ad02b4fb32bdefa1952ce81613cb47b.pdf",
+   "use": "attachment",
+   "name": "守卫名单",
+   "mime": "application/pdf"
+  },
+  {
+   "holder": {
+    "kind": "actor",
+    "actor": "kernel0000000005"
+   },
+   "type": "entity",
+   "to": {
+    "kind": "entry",
+    "set": "cn-official",
+    "prop": "spell",
+    "hash": "%e7%a9%ba%e6%b0%94%e6%b3%a1%e6%b3%a1_aag"
+   }
+  }
+ ],
+ "journal": []
+}

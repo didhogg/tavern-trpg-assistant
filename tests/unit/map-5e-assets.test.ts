@@ -56,7 +56,9 @@ describe('对象自己的参考图 / 附件', () => {
     expect(api.ownAssets(actor).map((c) => [c.kind, c.name, c.store])).toEqual([['image', '立绘', 'rel'], ['attachment', '角色表.pdf', 'rel']])
     await api.removeOwnAsset(actor, png(H1), 'reference')
     expect(api.ownAssets(actor).map((c) => c.name)).toEqual(['角色表.pdf'])
-    expect(readRelLinks([{ holder: actor, type: 'asset', src: 'http://x/a.png', use: 'reference' }, { holder: actor, type: 'asset', src: png(H1), use: 'bogus' }])).toEqual([])
+    expect(readRelLinks([{ holder: actor, type: 'asset', src: 'http://x/a.pdf', use: 'attachment' }, { holder: actor, type: 'asset', src: png(H1), use: 'bogus' }])).toEqual([])
+    // 参考图可以是网上的图：地点、地图自己的格子里一直允许，写了说明搬过来也要认
+    expect(readRelLinks([{ holder: actor, type: 'asset', src: 'https://x/a.png', use: 'reference' }])).toHaveLength(1)
   })
 })
 

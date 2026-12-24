@@ -52,7 +52,10 @@ describe('人物物品身份', () => {
 describe('资料条目与笔记', () => {
   it('读取中 / 未安装 / 有名字和类别', () => {
     expect(view(k('entry', 'dnd5e', 'monster', 'h1')).state).toBe('pending')
-    expect(view(k('entry', 'dnd5e', 'monster', 'h1'), env({ entry: () => 'uninstalled' }))).toMatchObject({ name: '资料（未安装）', state: 'uninstalled' })
+    expect(view(k('entry', 'dnd5e', 'monster', 'h1'), env({ entry: () => 'uninstalled' }))).toMatchObject({ name: 'h1', state: 'uninstalled' })
+    // 没读完、没装、没读出来：名字都从作者编号里读得出，三种不混
+    const bubble = k('entry', 'cn-official', 'spell', '%e7%a9%ba%e6%b0%94%e6%b3%a1%e6%b3%a1_aag')
+    for (const s of ['pending', 'uninstalled', 'failed'] as const) expect(view(bubble, env({ entry: () => s }))).toMatchObject({ name: '空气泡泡', state: s })
     expect(view(k('entry', 'dnd5e', 'monster', 'h1'), env({ entry: () => ({ name: '夺心魔', category: '怪物' }) }))).toMatchObject({ name: '夺心魔', category: '怪物', state: 'ok' })
   })
   it('笔记：在 / 删了 / 限知隐藏（不返回名字）', () => {

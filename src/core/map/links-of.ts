@@ -1,0 +1,113 @@
+// 【关联】里一个东西一行（稿 §5.9.4，单元 3 §2.2）：你加的 + 笔记提到的，现算，不存。
+//   次序写死：先按全知、限知去掉看不到的原因，再把同一个东西并成一行；数、搜、排都在这之后（界面）。
+//   只追一层；自己不列自己；放在这里的笔记不列（它们在【笔记】里）。
+import { mentionKeys, noteKey, quotesIn } from './note-mentions'
+import type { NoteIndex } from './note-index'
+import { parseKey, refKey, spotOf, wholeOf, type HolderRef, type TargetRef } from './refs'
+import { relToKey, type Rel, type RelTo } from './rel-edit'
+
+export interface Mention { note: string; page: string; quote: string }
+export interface LinkItem {
+  /** refKey、noteKey、url:…、asset:…、ext:… */
+  key: string
+  /** 你加的那一份；网址的标题、文件名在 to 里。 */
+  added?: { to: RelTo; say?: string; secret?: true; at: number }
+  /** 以前版本绑在地点上的资料：只看，不能改。 */
+  bound?: true
+  mentions: Mention[]
+  /** 是一篇笔记，它的正文提到了这里（排在「提到这里的笔记」）。 */
+  back?: true
+  /** 对方指着这里的哪一层楼、哪一处；整个的不写。 */
+  here?: string[]
+  gone?: 'deleted' | 'moved' | 'book'
+}
+export interface LinksCtx {
+  /** 全知。限知时设成秘密的关联不算。 */
+  full: boolean
+  rels: (h: HolderRef) => readonly Rel[]
+  /** 以前绑的资料，作者标签原样（{@creature goblin|MM}）。 */
+  bound: (h: HolderRef) => readonly string[]
+  held: (h: HolderRef) => ReadonlyArray<{ note: string; page?: string }>
+  /** 这一篇现在看得见的页。 */
+  pages: (note: string) => readonly string[]
+  /** 这一页现在看得见的正文（限知：秘密的字已经去掉）；整页看不见 = null。 */
+  entries: (note: string, page: string) => unknown
+  /** 可能提到它的页（全量，会不会露出来由 entries 决定）。 */
+  mentioners: (h: HolderRef) => ReadonlyArray<{ note: string; page: string }>
+  /** 作者标签认成哪一条资料：键 = 认到了，null = 不是条目或认不出，undefined = 还没认。 */
+  entryOf: (tag: string) => string | null | undefined
+  /** 碰到还没认过的标签：交出去认。 */
+  ask?: (tag: string) => void
+  /** 对方现在看不看得见（限知下看不见的，连有这一条都不说）。 */
+  visible: (key: string) => boolean
+  gone?: (key: string) => LinkItem['gone'] | null
+}
+
+/** 键指着的整个东西：楼层 → 那张图，书里一处 → 那本书；别的原样。 */
+export function wholeKey(key: string): string {
+  const i = key.startsWith('[') ? parseKey(key) : null
+  return i && i.kind !== 'note' && i.kind !== 'page' && i.kind !== 'ext' && spotOf(i) ? refKey(wholeOf(i)) : key
+}
+
+export function linksOf(h: HolderRef, ctx: LinksCtx): LinkItem[] {
+  const me = refKey(h), out = new Map<string, LinkItem>()
+  const at = (key: string): LinkItem => { let i = out.get(key); if (!i) { i = { key, mentions: [] }; out.set(key, i) } return i }
+  const here = (i: LinkItem, spot: string | null): void => { if (spot && !i.here?.includes(spot)) (i.here ??= []).push(spot) }
+  const real = (k: string): string | null => { if (!k.startsWith('tag:')) return k; const e = ctx.entryOf(k.slice(4)); if (e === undefined) ctx.ask?.(k.slice(4)); return e ?? null }
+  const say = (i: LinkItem, note: string, page: string, quotes: readonly string[]): void => { for (const quote of quotes.length ? quotes : ['']) if (!i.mentions.some((m) => m.note === note && m.page === page && m.quote === quote)) i.mentions.push({ note, page, quote }) }
+  const noteAt = (note: string, page?: string): string => noteKey(note, ctx.pages(note).length > 1 ? page : undefined)
+
+  // 你加的
+  for (const r of ctx.rels(h)) {
+    const key = relToKey(r.other)
+    if ((r.secret && !ctx.full) || !ctx.visible(key)) continue
+    const i = at(key)
+    here(i, r.here)
+    if (!i.added) i.added = { to: r.other, at: r.at, ...(r.say ? { say: r.say } : {}), ...(r.secret ? { secret: true } : {}) }
+    else { if (!i.added.say && r.say) i.added.say = r.say; if (r.secret) i.added.secret = true }
+  }
+  // 以前绑的资料
+  for (const t of ctx.bound(h)) { const m = /^\{@(\S+) ([^]*)\}$/.exec(t), key = m ? real(`tag:${m[1]}|${m[2]}`) : null; if (key && key !== me && ctx.visible(key)) at(key).bound = true }
+  // 放在这里的笔记提到了谁
+  const held = ctx.held(h), mine = new Set(held.flatMap((x) => (x.page ? [noteAt(x.note, x.page)] : [noteKey(x.note), ...ctx.pages(x.note).map((p) => noteKey(x.note, p))])))
+  for (const x of held) for (const page of x.page ? [x.page] : ctx.pages(x.note)) {
+    const entries = ctx.entries(x.note, page)
+    if (!entries) continue
+    for (const raw of mentionKeys(entries)) {
+      const k = real(raw), info = k ? parseKey(k) : null
+      if (!k) continue
+      const key = info?.kind === 'note' ? noteAt(info.note, info.page) : k
+      if (wholeKey(key) === me || mine.has(key) || !ctx.visible(key)) continue
+      say(at(key), x.note, page, quotesIn(entries, raw))
+    }
+  }
+  // 别处的笔记提到了这里
+  for (const x of ctx.mentioners(h)) {
+    const key = noteAt(x.note, x.page), entries = mine.has(key) ? null : ctx.entries(x.note, x.page)
+    if (!entries || !ctx.visible(key)) continue
+    const is = (raw: string): boolean => { const k = real(raw); return !!k && wholeKey(k) === me }, hits = mentionKeys(entries).filter(is)
+    if (!hits.length) continue
+    const i = at(key)
+    i.back = true
+    for (const k of hits) { const info = parseKey(real(k)!); here(i, info ? spotOf(info as TargetRef) : null) }
+    say(i, x.note, x.page, quotesIn(entries, is))
+  }
+  if (ctx.gone) for (const i of out.values()) { const g = ctx.gone(i.key); if (g) i.gone = g }
+  return [...out.values()]
+}
+
+// ───── 谁提到了它：从笔记索引里查（指着某一层、某一处的也算） ─────
+const spots = new WeakMap<NoteIndex, Map<string, string[]>>()
+function byWhole(index: NoteIndex): Map<string, string[]> {
+  let m = spots.get(index)
+  if (!m) { m = new Map(); for (const k of index.backlinks.keys()) { const w = wholeKey(k); if (w !== k) { const l = m.get(w); if (l) l.push(k); else m.set(w, [k]) } } spots.set(index, m) }
+  return m
+}
+/** 索引里还没认过的作者标签（看资料卡之前全部认完）。 */
+export const tagsOf = (index: NoteIndex): string[] => [...index.backlinks.keys()].filter((k) => k.startsWith('tag:')).map((k) => k.slice(4))
+export function mentionersOf(index: NoteIndex, h: HolderRef, entryOf?: LinksCtx['entryOf']): Array<{ note: string; page: string }> {
+  const me = refKey(h), keys = [me, ...(byWhole(index).get(me) ?? []), ...(h.kind === 'entry' && entryOf ? tagsOf(index).filter((t) => { const e = entryOf(t); return !!e && wholeKey(e) === me }).map((t) => `tag:${t}`) : [])]
+  const out = new Map<string, { note: string; page: string }>()
+  for (const k of keys) for (const c of index.incoming(k)) if (c.reason === 'mention' && c.at) out.set(c.source, c.at)
+  return [...out.values()]
+}

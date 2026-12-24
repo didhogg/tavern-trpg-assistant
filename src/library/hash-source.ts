@@ -21,3 +21,13 @@ export function sourceFromHash(hash: string, knownSources: Map<string, string>):
   }
   return null
 }
+
+/**
+ * 没装、还没读完时，从作者编号里读出名字和书名缩写：编号大多是「编码后的名字_…_来源」，第一段是名字，最后一段是来源；
+ * 子职是「职业_来源,state:sub~简称~…」，取简称。中文资料解出来就是中文。只有一段的（整本书）名字就是它，没有来源。
+ */
+export function nameFromHash(hash: string): { name: string; source: string | null } {
+  const dec = (s: string): string => { try { return decodeURIComponent(s) } catch { return s } }
+  const [main = '', state = ''] = hash.split(','), parts = main.split('~')[0]!.split('_'), sub = /^state:sub~([^~=]+)/.exec(state)?.[1]
+  return { name: dec(sub ?? parts[0]!).replace(/\+/g, ' ').trim(), source: parts.length > 1 ? dec(parts[parts.length - 1]!).toUpperCase() : null }
+}

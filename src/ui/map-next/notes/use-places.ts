@@ -85,7 +85,7 @@ export function useNotePlaces() {
     const rank = 'actor' in info ? roster.rows.findIndex((r) => r.id === info.actor) : 0
     switch (info.kind) {
       case 'item': { const i = v.name.lastIndexOf(' · '); return { name: (i > 0 ? v.name.slice(0, i) : v.name) || '没有名字的物品', rank, ...(i > 0 ? { hint: v.name.slice(i + 3) } : {}) } }
-      case 'entry': return { name: v.state === 'pending' ? '正在读…' : v.state === 'uninstalled' ? '现在读不到的资料' : v.name, rank: 0, hint: catName(info.prop) }
+      case 'entry': return { name: v.name || '没有名字', rank: 0, hint: catName(info.prop) }
       default: return { name: v.name || '没有名字', rank }
     }
   }

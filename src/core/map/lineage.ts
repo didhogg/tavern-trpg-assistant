@@ -183,7 +183,7 @@ export function retarget(block: Doc, fn: Key): Doc {
     const n = place(k)
     if (n === k || typeof n !== 'string') return r
     if (isExt(n)) return { kind: 'ext', ext: n }
-    if (n.startsWith(SCENE_PREFIX)) return { kind: 'scene', scene: n.slice(SCENE_PREFIX.length) }
+    if (n.startsWith(SCENE_PREFIX)) return { ...r, kind: 'scene', scene: n.slice(SCENE_PREFIX.length) } as TargetRef // 指着哪一层楼的那一格留着
     const at = n.indexOf('/')
     return at > 0 ? { kind: 'feature', layer: n.slice(0, at), feature: n.slice(at + 1) } : r
   }

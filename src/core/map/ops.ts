@@ -2,11 +2,15 @@
 // 场景本身的字段由调用方先交结算小窗官方 Scene 类洗过（stores/map.ts）；这里只管放进去 / 拿出来 / 改插件 flags。
 // 只替换动到的那几个数组，map 段里其它键（包括读不懂的）原样留着。
 import { dropSceneSources } from './sources/records'
-import { MAP_FLAG, mapBlockOf, readMap, type MapGroup, type MapBlock, type SceneData } from './data'
+import { mapBlockOf, readMap, type MapGroup, type MapBlock, type SceneData } from './data'
 import { effectiveParents } from './tree'
 import { layerSceneResolver } from './layer-scene'
-import { readNoteLinks, readRelLinks } from './note-links'
-import { sceneOfHolder } from './refs'
+import { readNoteLinks } from './note-links'
+import { sceneOfHolder, type HolderRef, type TargetRef } from './refs'
+import { aliveIn, flipGone, placesOnScene, withRows } from './rel-edit'
+import { withSceneFlag } from './scene-flag'
+
+export { withSceneFlag }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const idOf = (v: unknown): string | null => (isObject(v) && typeof v._id === 'string' ? v._id : null)
@@ -14,15 +18,6 @@ const idOf = (v: unknown): string | null => (isObject(v) && typeof v._id === 'st
 /** 只把改动的键盖到原 map 段上。 */
 function patch(raw: unknown, changes: Partial<MapBlock>): Record<string, unknown> {
   return { ...(isObject(raw) ? raw : {}), ...changes }
-}
-
-/** 改场景插件 flags 的一项（value = undefined → 删掉这项）。交回新场景对象（未经官方洗；flags 官方原样收）。 */
-export function withSceneFlag<T extends Record<string, unknown>>(scene: T, key: string, value: unknown): T {
-  const flags = isObject(scene.flags) ? scene.flags : {}
-  const mine = { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as Record<string, unknown> : {}) }
-  if (value === undefined) delete mine[key]
-  else mine[key] = value
-  return { ...scene, flags: { ...flags, [MAP_FLAG]: mine } }
 }
 
 /** 加一张图（已洗过的场景）。编号已存在 = 报错，不覆盖。 */
@@ -66,10 +61,13 @@ export function deleteScene(raw: unknown, id: string): { map: Record<string, unk
   const gone = (h: Parameters<typeof sceneOfHolder>[0]) => sceneOfHolder(h, sceneOf) === id
   const links = {
     ...(Array.isArray(block.noteLinks) ? { noteLinks: readNoteLinks(block.noteLinks).filter((l) => !gone(l.holder)) } : {}),
-    ...(Array.isArray(block.relLinks) ? { relLinks: readRelLinks(block.relLinks).filter((l) => !gone(l.holder)) } : {}),
   }
+  // 手动关联：记在这张图上的翻过来，让还在的那头记着，那边才看得到「已经不在了」和说明；两头都没了的、图上东西自己的网址和文件去掉
+  const was = (isObject(raw) ? raw : {}) as Record<string, unknown>
+  const lost = (r: TargetRef): boolean => r.kind !== 'ext' && sceneOfHolder(r as HolderRef, sceneOf) === id
+  const rels = flipGone(was.relLinks, lost, aliveIn(was), placesOnScene(was, id), true)
   // 来源记录（F3）：只用在这张图上的一起删；还挂在别的图上的只去掉这张图的用途（原件在资产库，别处还在用的不受影响）
-  return { map: dropSceneSources(patch(raw, { scenes, positions, layers, ...links }), id), movedUp }
+  return { map: dropSceneSources(withRows(patch(raw, { scenes, positions, layers, ...links }), rels), id), movedUp }
 }
 
 /** 一张图名下所有下级（孙图也算），不含它自己。 */

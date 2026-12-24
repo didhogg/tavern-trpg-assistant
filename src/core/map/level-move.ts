@@ -10,6 +10,9 @@ import { REL_FIELDS } from './relations'
 import { descendantsOf, effectiveParents } from './tree'
 import { versionsOf } from './versions'
 import { docId } from './ids'
+import { rekeyRefs, rekeySpots } from './feature-keys'
+import { readRelLink } from './note-links'
+import { refKey, wholeOf } from './refs'
 import type { SourceDoc } from './sources/records'
 
 type Doc = Record<string, unknown>
@@ -99,6 +102,8 @@ export function moveLevel(raw: unknown, from: string, level: string, to: string,
   const top = Math.max(0, ...dstLevels.map((l) => (typeof l.sort === 'number' ? l.sort : 0)))
   const nextDst: Doc = { ...dst, levels: [...dstLevels, { ...lv, _id: nid, name: finalName, sort: top + 1 }] }
   const objects: LevelFacts['objects'] = []
+  /** 整个搬走的物件（几层都有的那种，原图上还留着一个，指着它的不动）。 */
+  const went = new Set<string>()
   let keptShared = 0, keptSplit = 0
   for (const k of embeddedKeys(src)) {
     const keep: Doc[] = [], move: Doc[] = []
@@ -114,6 +119,7 @@ export function moveLevel(raw: unknown, from: string, level: string, to: string,
     if (!move.length) continue
     const taken = new Set(((dst[k] as Doc[] | undefined) ?? []).map(idOf))
     if (move.some((o) => taken.has(idOf(o)))) throw new Error(`目标图里已经有同编号的${kindLabel(k)}，无法搬过去`)
+    for (const o of move) if (!keep.some((x) => idOf(x) === idOf(o))) went.add(JSON.stringify([k, idOf(o)]))
     nextSrc[k] = keep
     nextDst[k] = [...((dst[k] as Doc[] | undefined) ?? []), ...move]
     objects.push({ kind: k, label: kindLabel(k), n: move.length })
@@ -153,7 +159,9 @@ export function moveLevel(raw: unknown, from: string, level: string, to: string,
     georef: pluginFlags(lv as unknown as LevelData).georef != null,
     objects, layers: movedLayers.length, features, positions: block.positions.filter(onLevel).length, sources: sourceUses, keptShared, keptSplit,
   }
-  return { map: rewrite(next, pairs) as Doc, touched: [from, to], warnings, level: nid, renamed, facts }
+  // 指着这一层、指着搬走的物件的：笔记挂接、手动关联、正文里的引用一起换
+  const moved = rekeySpots(rewrite(next, pairs) as Doc, (scene, field, id) => (scene !== from ? undefined : field === 'levels' ? (id === level ? { scene: to, id: nid } : undefined) : went.has(JSON.stringify([field, id])) ? { scene: to, id } : undefined))
+  return { map: moved, touched: [from, to], warnings, level: nid, renamed, facts }
 }
 
 /** 搬层前的「只算不写」：能不能搬、会带走和留下什么（和真搬是同一个 moveLevel，原因文字也是它抛的）。 */
@@ -244,7 +252,10 @@ export function mergeMapPlan(raw: unknown, from: string, into: string): MapMerge
   const { block: b0 } = mapBlockOf(raw)
   const srcDoc = b0.scenes.find((s) => idOf(s) === from) as Doc
   const only = idOf((srcDoc.levels as Doc[])[0])!
-  const pinned = pinToOnlyLevel(raw, from, into)
+  const pinned0 = pinToOnlyLevel(raw, from, into)
+  // 指着这张图本身的手动关联、笔记挂接、正文链接改指目标图（指着它某一层、某件东西的，由 moveLevel 换）
+  const held = Object.fromEntries((['relLinks', 'noteLinks', 'journal'] as const).filter((k) => k in pinned0).map((k) => [k, pinned0[k]]))
+  const pinned = { ...pinned0, ...rekeyRefs(held, [[`scene:${from}`, `scene:${into}`]], true) }
   const r = moveLevel(pinned, from, only, into, true, srcScene.name)
   // 这张图自己身上的关联轻字段并进目标图（去重）；官方 Scene.journal 目标没有才带过去
   const mineOf = (s: unknown): Doc => { const f = isObject((s as Doc).flags) ? (s as Doc).flags as Doc : {}; return isObject(f[MAP_FLAG]) ? f[MAP_FLAG] as Doc : {} }
@@ -262,6 +273,10 @@ export function mergeMapPlan(raw: unknown, from: string, into: string): MapMerge
     const j = srcDoc.journal
     return j && !next.journal ? { ...next, journal: j } : next
   })
-  const del = deleteScene({ ...r.map, scenes }, from)
+  // 已经并过去的那几格从原图上拿掉，删图时不再翻一遍；两张图互相关联的，并成一张以后就没有这条了
+  const cleared = scenes.map((s) => (s._id === from ? withSceneFlag(s, REL_FIELDS.places, undefined) : s))
+  const self = (x: unknown): boolean => { const l = readRelLink(x); return l?.type === 'entity' && refKey(l.holder) === refKey(wholeOf(l.to)) }
+  const rows = Array.isArray(r.map.relLinks) ? { relLinks: (r.map.relLinks as unknown[]).filter((x) => !self(x)) } : {}
+  const del = deleteScene({ ...r.map, scenes: cleared, ...rows }, from)
   return { map: del.map, movedUp: del.movedUp, newParent: up ? { id: up._id, name: up.name } : null, level: r.level, warnings: r.warnings, renamed: r.renamed, facts: r.facts }
 }

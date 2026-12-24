@@ -8,6 +8,7 @@
 import type { HolderRef, TargetRef } from './refs'
 import { refKey } from './refs'
 import { linksIn } from './note-tags'
+import { mentionKeys, noteKey, pageKey, targetKey } from './note-mentions'
 import { areaMentions } from './relations'
 import { isExt } from './lineage'
 import { noteRefs } from './journal'
@@ -29,8 +30,7 @@ export interface Connection {
   at?: { note: string; page: string }
 }
 
-export const pageKey = (note: string, page: string): string => JSON.stringify(['page', note, page])
-export const noteKey = (note: string, page?: string): string => JSON.stringify(['note', note, page ?? null])
+export { noteKey, pageKey }
 
 export class NoteIndex {
   readonly links = new Map<string, Connection[]>()
@@ -94,24 +94,14 @@ export class NoteIndex {
 }
 
 // ───── 把存档里的东西变成来源的出边（每份来源单独算，换了才重算） ─────
-const noteTargetOfLink = (t: ReturnType<typeof linksIn>[number]['target']): string | null => {
-  switch (t.kind) {
-    case 'note': return noteKey(t.note, t.page)
-    case 'item': return refKey({ kind: 'item', actor: t.actor, item: t.item })
-    case 'person': return refKey({ kind: 'actor', actor: t.person })
-    case 'entry': return refKey({ kind: 'entry', set: t.set, prop: t.prop, hash: t.hash })
-    case 'heading': return noteKey(t.note, t.page)
-    case 'embedded': return refKey(t)
-    case 'file': return null // 附件不是「关联的对象」，在「图片与附件」组里显示
-    case 'feature': case 'scene': return null // 地点和地图由 areaMentions 一起数
-  }
-}
-
 /** 一页正文的出边：{@link … trpg:…} 链接和 {@area 字|要素键} 提及；ext（包外）的目标原样当失联目标连着。 */
 export function pageConnections(note: string, page: string, entries: unknown): Connection[] {
   const source = pageKey(note, page), at = { note, page }
   const out: Connection[] = []
-  for (const l of linksIn(entries)) { const target = noteTargetOfLink(l.target); if (target) out.push({ source, target, reason: 'mention', at }) }
+  // 地点和地图由下面的 areaMentions 一起数
+  for (const l of linksIn(entries)) { const target = l.target.kind === 'feature' || l.target.kind === 'scene' ? null : targetKey(l.target); if (target) out.push({ source, target, reason: 'mention', at }) }
+  // 网址、作者自己的标签（是不是条目，用的时候才认）
+  for (const target of mentionKeys(entries)) if (target.startsWith('url:') || target.startsWith('tag:')) out.push({ source, target, reason: 'mention', at })
   for (const key of areaMentions(entries)) {
     const i = key.indexOf('/')
     if (isExt(key)) out.push({ source, target: key, reason: 'mention', at })

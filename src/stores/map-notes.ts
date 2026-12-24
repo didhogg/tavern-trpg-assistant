@@ -24,7 +24,8 @@ import { isBook, openBookIn, planBook } from '../core/map/note-book'
 import { duplicateNoteIn, placeBox, placeNote, placePage, type BoxRef } from '../core/map/note-order'
 import { parseKey, refKey } from '../core/map/refs'
 import { noteKey } from '../core/map/note-index'
-import { mergeRelLinks, readNoteLinks, readRelLinks, type AssetUse, type RelLink } from '../core/map/note-links'
+import { readNoteLinks, readRelLink, readRelLinks, type AssetUse, type RelLink } from '../core/map/note-links'
+import { aliveIn, flipGone, putBackRows, withRows } from '../core/map/rel-edit'
 import { NoteIndexSync } from '../core/map/note-index'
 import type { Sight } from '../core/map/note-visibility'
 import type { HolderRef } from '../core/map/refs'
@@ -127,7 +128,7 @@ export function useMapNotes(d: MapNotesDeps) {
   const removeFeatureImage = (key: string, src: string) => setFeatureImages(key, removeRefImage(featureImages(key), src))
   // ───── 对象自己的参考图和附件，以及「图片与附件」汇总（设计 E10；不再把笔记里的图自动收进参考图，改为现算汇总并标来源） ─────
   const relRows = (): RelLink[] => readRelLinks(rawMap().relLinks)
-  const writeRelRows = (fn: (rows: RelLink[]) => RelLink[]): void => { guard(); d.write((map) => { const b = blockForWrite(map); return { ...b, relLinks: fn(readRelLinks(b.relLinks)) } }) }
+  const writeRelRows = (fn: (rows: unknown[]) => unknown[]): void => { guard(); d.write((map) => { const b = blockForWrite(map); return { ...b, relLinks: fn(Array.isArray(b.relLinks) ? b.relLinks : []) } }) }
   /** 自己的参考图 / 附件：要素、地图的参考图在原生槽，其余（人物、物品、资料条目、图块…的参考图，和所有附件）在 map.relLinks 的 asset 行。 */
   function ownAssets(h: HolderRef): AssetCell[] {
     const out: AssetCell[] = []
@@ -142,14 +143,15 @@ export function useMapNotes(d: MapNotesDeps) {
     guard()
     if (a.use === 'reference' && h.kind === 'feature') { featureOrThrow(`${h.layer}/${h.feature}`); addFeatureImages(`${h.layer}/${h.feature}`, [{ src: a.src, ...(a.name ? { title: a.name } : {}) }]); return }
     if (a.use === 'reference' && h.kind === 'scene') { await setSceneImages(h.scene, mergeRefImages(sceneImages(h.scene), [{ src: a.src, ...(a.name ? { title: a.name } : {}) }])); return }
-    writeRelRows((rows) => mergeRelLinks(rows, [{ holder: h, type: 'asset', src: a.src, use: a.use, ...(a.name ? { name: a.name } : {}), ...(a.mime ? { mime: a.mime } : {}) }]))
+    if (relRows().some((r) => r.type === 'asset' && refKey(r.holder) === refKey(h) && r.src === a.src && r.use === a.use)) return
+    writeRelRows((rows) => [...rows, { holder: h, type: 'asset', src: a.src, use: a.use, ...(a.name ? { name: a.name } : {}), ...(a.mime ? { mime: a.mime } : {}) }])
   }
   async function removeOwnAsset(h: HolderRef, src: string, use: AssetUse): Promise<void> {
     guard()
     if (use === 'reference' && h.kind === 'feature') { removeFeatureImage(`${h.layer}/${h.feature}`, src); return }
     if (use === 'reference' && h.kind === 'scene') { await setSceneImages(h.scene, removeRefImage(sceneImages(h.scene), src)); return }
     const hk = refKey(h)
-    writeRelRows((rows) => rows.filter((r) => !(r.type === 'asset' && refKey(r.holder) === hk && r.src === src && r.use === use)))
+    writeRelRows((rows) => rows.filter((x) => { const r = readRelLink(x); return !(r?.type === 'asset' && refKey(r.holder) === hk && r.src === src && r.use === use) }))
   }
   /** 汇总：自己的 + 挂着的笔记里可见页的（按挂接范围；限知只算看得见的页）+ 调用方给的资料主图（📖）。 */
   function assetSummary(h: HolderRef, fromEntries: readonly AssetCell[] = []): AssetCell[] {
@@ -306,11 +308,14 @@ export function useMapNotes(d: MapNotesDeps) {
     guard()
     const sc0 = d.scenes.value.find((s) => s._id === sceneId) as Row | undefined, was = ids.map((id) => { const p = pinRaw(sceneId, id); if (!p || !sc0) throw new Error('这个图钉已经不在了'); return { id, at: embeddedIndex(sc0, 'notes', id), keep: structuredClone(p) } }).sort((a, b) => a.at - b.at)
     const where = d.context?.()
-    await d.edit(sceneId, (sc) => was.reduce((x, p) => withEmbedded(x, 'notes', p.id, null), sc), () => stillHere(where))
+    // 关联记在图钉上的翻过来，让还在的那头记着（同一次写入）
+    let rels: { before: unknown; after: unknown } | null = null
+    const lost = new Set(ids.map((id) => refKey({ kind: 'embedded', scene: sceneId, field: 'notes', id })))
+    await d.edit(sceneId, (sc) => was.reduce((x, p) => withEmbedded(x, 'notes', p.id, null), sc), () => stillHere(where), (map) => { const after = flipGone(map.relLinks, (r) => lost.has(refKey(r)), aliveIn(map), []); if (after !== map.relLinks) rels = { before: map.relLinks, after }; return withRows(map, after) })
     return async () => {
       guard()
       if (was.some((p) => pinRaw(sceneId, p.id))) throw new Error('这个图钉已经回来了')
-      await d.edit(sceneId, (sc) => was.reduce((x, p) => withEmbedded(x, 'notes', p.id, p.keep, p.at), sc), () => stillHere(where))
+      await d.edit(sceneId, (sc) => was.reduce((x, p) => withEmbedded(x, 'notes', p.id, p.keep, p.at), sc), () => stillHere(where), (map) => (rels ? withRows(map, putBackRows(map.relLinks, rels.after, rels.before)) : map))
     }
   }
   const deletePin = (sceneId: string, id: string): Promise<() => Promise<void>> => deletePins(sceneId, [id])

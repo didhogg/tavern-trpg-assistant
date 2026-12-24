@@ -13,6 +13,7 @@ import { addFeatures, FEATURE_STYLE_KEY, mergeFeatureStyle, putLayers, type Laye
 import { categoryName, featureCategory, featureName, layersOn, type FeatureStyle, type DrawItems } from '../core/map/layers'
 import { levelsOf, type LevelData, type SceneData } from '../core/map/data'
 import { deleteFeatures, rawFeature, setFeatureProps } from '../core/map/content/write'
+import { rowsForCopies, type RelEnv } from '../core/map/rel-edit'
 import { parseSourceLayerId } from '../core/map/content/views'
 import { docId } from '../core/map/ids'
 import { uniqueIds, type KeyPair } from '../core/map/feature-keys'
@@ -37,6 +38,7 @@ interface Deps {
   /** 贴图的名字（图库里的哈希文件名对来源原件表）；没有 = 不给。 */
   assetNameOf?(src: string): string | null
   deleteTiles(ids: readonly string[]): Promise<WriteResult>
+  relEnv: RelEnv
   commitMany(groups: ReadonlyArray<{ layerId: string; ids: readonly string[]; run: (map: unknown, layer: string) => Record<string, unknown> }>, opts?: { rekey?: ReadonlyArray<KeyPair> }): WriteResult
   batchStep<T>(run: () => Promise<T> | T): Promise<T>
   write(fn: (map: unknown) => Record<string, unknown>): void
@@ -416,6 +418,9 @@ export function useMapBatch(d: Deps) {
           for (const f of features) parts.push({ target: { type: 'feature', layer: pick, id: String(f.id) }, before: null, after: rawFeature(map, pick, String(f.id)) })
         }
       }
+      // 手动关联里两头任一头是它们的，副本也各有一行（说明、秘密一起）
+      const copies = rowsForCopies((d.raw.value ?? {}) as Record<string, unknown>, d.relEnv, rel)
+      if (copies.length) { const was = (map as Record<string, unknown>).relLinks, rows = [...(Array.isArray(was) ? was : []), ...copies]; map = { ...(map as Record<string, unknown>), relLinks: rows }; parts.push({ target: { type: 'rels' }, before: { relLinks: was }, after: { relLinks: rows } }) }
       const next = map as Record<string, unknown>
       try { d.write(() => next) } catch (e) { throw new WriteError('failed', `没写进去，什么都没有复制：${failText(e)}`) }
       d.rememberStep(groupOf(parts))

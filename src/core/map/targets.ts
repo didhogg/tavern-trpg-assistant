@@ -1,6 +1,7 @@
 // 目标登记与解析（P8-5E R2，设计 E08.1）：【相关】分组、链接选择、药丸点开看到的东西，都从这里读「这是什么、叫什么、还在不在」。
 //   每种对象登记一次（名称、图标、顺序、能不能挂笔记、能不能被链接）；界面只读登记，不为某一种写分支。
 //   纯函数：现状由调用方的 env 给（地图块、人物内核数据、资料库查询结果），这里不读存档、不写存档。
+import { nameFromHash } from '../../library/hash-source'
 import type { KeyInfo } from './refs'
 
 type Row = Record<string, unknown>
@@ -60,7 +61,7 @@ export function actorDocName(kernel: unknown, actorId: string): string | null {
 }
 
 /** 药丸 / 相关行点开时给的「状态」：在、没了、读不出、还在查、没装。 */
-export type TargetState = 'ok' | 'gone' | 'unknown' | 'pending' | 'uninstalled'
+export type TargetState = 'ok' | 'gone' | 'unknown' | 'pending' | 'uninstalled' | 'failed'
 export interface TargetView { name: string; state: TargetState; kind: string; label: string; icon: string; /** 资料条目的类别（怪物、物品…，【库】登记的分类名）。 */ category?: string }
 
 export interface TargetEnv {
@@ -71,8 +72,8 @@ export interface TargetEnv {
   /** 人物内核数据（actors + bases）；读不到 = null。 */
   kernel: () => unknown
   note: (note: string, page?: string) => { name: string; hidden?: boolean } | 'gone' | 'hidden'
-  /** 资料条目的名字和类别（异步查库；还没查到 = 'pending'，库里没有 / 没装 = 'uninstalled'）。 */
-  entry: (set: string, prop: string, hash: string) => { name: string; category: string } | 'pending' | 'uninstalled'
+  /** 资料条目的名字和类别（异步查库；还没读完 = 'pending'，库里没有、没装 = 'uninstalled'，读的时候出错 = 'failed'，可以再试）。 */
+  entry: (set: string, prop: string, hash: string) => { name: string; category: string } | 'pending' | 'uninstalled' | 'failed'
   noteName: (id: string) => string | null
 }
 
@@ -93,7 +94,7 @@ export function viewOfTarget(info: KeyInfo, env: TargetEnv): TargetView {
       if (it === 'unknown' || it === null) return out(`${a.name}的一件物品`, 'unknown')
       return out(`${it.name} · ${a.name}`, 'ok')
     }
-    case 'entry': { const e = env.entry(info.set, info.prop, info.hash); return e === 'pending' ? out('资料（读取中…）', 'pending') : e === 'uninstalled' ? out('资料（未安装）', 'uninstalled') : out(e.name, 'ok', e.category) }
+    case 'entry': { const e = env.entry(info.set, info.prop, info.hash); if (typeof e !== 'string') return out(e.name, 'ok', e.category); return out(nameFromHash(info.hash).name || '资料', e, info.prop) }
     case 'note': case 'page': {
       const n = env.note(info.note, 'page' in info && info.page ? info.page : undefined)
       if (n === 'gone') return out('笔记', 'gone')

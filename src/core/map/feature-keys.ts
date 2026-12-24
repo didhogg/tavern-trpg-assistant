@@ -43,10 +43,13 @@ const SKIP = new Set(['coordinates', 'geometry'])
  *   键是「scene:<场景>」时还有要素的 properties.to（通往哪张图）和传送区的 destination / destinations。
  * 没有任何一处变化时原样交回同一个对象（调用方用 === 判断有没有动）。
  */
-export function rekeyRefs<T>(raw: T, pairs: ReadonlyArray<KeyPair>): T {
+export function rekeyRefs<T>(raw: T, pairs: ReadonlyArray<KeyPair>, whole = false): T {
   const map = new Map(pairs.filter(([a, b]) => a !== b))
-  return map.size ? rekeyBy(raw, (k) => map.get(k)) : raw
+  return map.size ? rekeyBy(raw, (k) => map.get(k), whole ? () => undefined : undefined) : raw
 }
+/** 图上的物件（图块、图钉、楼层）换了图、换了编号：笔记挂接、手动关联、正文里指着它们的一起换。fn 交回新的图和编号；undefined = 不动。 */
+export type SpotMove = (scene: string, field: string, id: string) => { scene: string; id: string } | undefined
+export const rekeySpots = <T>(raw: T, fn: SpotMove): T => rekeyBy(raw, () => undefined, fn)
 
 /**
  * 整个图层换了编号（导入地图包 / 从书架放进来 / 复制整张图：每个图层整份换新编号）：写着「旧图层编号/要素编号」的关联和笔记提及，
@@ -109,14 +112,16 @@ export function refCollector(raw: unknown): Array<{ key: string; where: 'note' |
   return out
 }
 /** 共用的遍历：fn(旧键) = 新键，不管的返回 undefined。 */
-function rekeyBy<T>(raw: T, fn: (key: string) => string | undefined): T {
+function rekeyBy<T>(raw: T, fn: (key: string) => string | undefined, spot?: SpotMove): T {
   const re = (k: string): string => fn(k) ?? k
   const area = (s: string): string => (s.includes('{@area ') ? s.replace(AREA_TAG, (all, text: string, key: string) => { const n = fn(key); return n === undefined ? all : `{@area ${text}|${n}}` }) : s)
   const scene = (id: string): string => { const n = fn(`scene:${id}`); return n?.startsWith('scene:') ? n.slice(6) : id }
   const str = (s: string): string => (s.includes('@UUID[') ? area(s).replace(DOC_LINK, (_all, kind: string, id: string) => `@UUID[${kind}.${kind === 'Scene' ? scene(id) : fn(`note:${id}`)?.replace(/^note:/, '') ?? id}`) : area(s))
+  /** 物件、楼层：给了 spot 就照它；没给 = 只跟着图换编号。 */
+  const place: SpotMove = spot ?? ((sc, _field, id) => { const n = scene(sc); return n === sc ? undefined : { scene: n, id } })
   /** 正文里新的那几种去处：地点、地图、图上的物件（卡片的 ref、保底块的 to 是整串，链接夹在字里）。 */
   const target = (t: TrpgTarget): TrpgTarget | undefined => {
-    if (t.kind === 'embedded') { const n = scene(t.scene); return n === t.scene ? undefined : { ...t, scene: n } }
+    if (t.kind === 'embedded') { const n = place(t.scene, t.field, t.id); return n ? { ...t, ...n } : undefined }
     const n = fn(areaKey(t) ?? '')
     return n === undefined ? undefined : areaTarget(n)
   }
@@ -140,6 +145,11 @@ function rekeyBy<T>(raw: T, fn: (key: string) => string | undefined): T {
     if (isObject(v) && v.kind === 'feature' && typeof v.layer === 'string' && typeof v.feature === 'string') {
       const n = fn(`${v.layer}/${v.feature}`), i = n?.indexOf('/') ?? -1
       return n && i > 0 ? { ...v, layer: n.slice(0, i), feature: n.slice(i + 1) } : v
+    }
+    if (isObject(v) && v.kind === 'embedded' && typeof v.scene === 'string' && typeof v.field === 'string' && typeof v.id === 'string') { const n = place(v.scene, v.field, v.id); return n ? { ...v, ...n } : v }
+    if (isObject(v) && v.kind === 'scene' && typeof v.scene === 'string') {
+      if (typeof v.level === 'string') { const n = place(v.scene, 'levels', v.level); return n ? { ...v, scene: n.scene, level: n.id } : v }
+      const n = scene(v.scene); return n === v.scene ? v : { ...v, scene: n }
     }
     if (isObject(v)) {
       let out: Row | null = null

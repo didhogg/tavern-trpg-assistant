@@ -44,6 +44,7 @@ export function usePills(from: () => From | undefined) {
       if (v.state === 'gone' && !v.name) return { icon: '', text, role: 'plain' } // 这个视角看不到的那篇：只留字，不说有没有
       if (v.state === 'gone') return { icon, text, role: 'link', state: 'gone', title: `「${text}」找不到了，可能已经删了` }
       if (v.state === 'uninstalled') return { icon, text, role: 'link', state: 'uninstalled', title: '没装这本书' }
+      if (v.state === 'failed') return { icon, text, role: 'link', title: '没读出来，点一下再试' }
       return { icon, text, role: 'link' }
     }
   })

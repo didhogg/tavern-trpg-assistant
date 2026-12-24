@@ -16,7 +16,7 @@ import { linkPill } from '../../../core/map/note-doc'
 
 /** 能连的一个名字：hint = 是什么、在哪。 */
 export interface LinkCandidate { key: string; label: string; hint: string; raw: string }
-type EntryView = { name: string; category: string } | 'pending' | 'uninstalled'
+type EntryView = { name: string; category: string } | 'pending' | 'uninstalled' | 'failed'
 /** 资料条目名字缓存（异步查库；本机内存，按 数据集|类别|编号）。没查到 = 未安装。 */
 const entryCache = shallowReactive(new Map<string, EntryView>())
 
@@ -48,9 +48,12 @@ export function useNotesUi() {
       const item = d && 'item' in d ? (d.item as { name?: unknown } | null) : null
       const name = item && typeof item.name === 'string' ? item.name : ''
       entryCache.set(key, name ? { name, category: prop } : 'uninstalled')
-    }).catch(() => entryCache.set(key, 'uninstalled'))
+    }).catch((e: unknown) => { console.warn('[trpg-assistant] 资料条目没读出来', prop, hash, e); entryCache.set(key, 'failed') })
     return 'pending'
   }
+
+  /** 没读出来的再试一次。 */
+  function retryEntry(set: string, prop: string, hash: string): void { entryCache.delete(`${app.svc().backend.library.service.generation}|${set}|${prop}|${hash}`); entryView(set, prop, hash) }
 
   const env = computed<TargetEnv>(() => ({
     scene: (id) => { const s = map.scenes.find((x) => x._id === id); return s ? { name: s.name } : null },
@@ -122,5 +125,5 @@ export function useNotesUi() {
     return out
   }
   const holderKey = refKey
-  return { map, sight, full, noteName, describe, describeKey, needLib, view, viewKey, entryView, relCtx, candidates, holderKey, noteKey, env }
+  return { map, sight, full, noteName, describe, describeKey, needLib, view, viewKey, entryView, retryEntry, relCtx, candidates, holderKey, noteKey, env }
 }

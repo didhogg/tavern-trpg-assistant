@@ -109,6 +109,18 @@ describe('导出再导回', () => {
     expect(note._id).not.toBe(id('note1'))
     expect(now).toBe(body.replace(B, String(named('地窖')._id)).replace(A, String(named('大厅')._id)).replace(id('note1'), note._id))
   })
+  it('手动关联：说明、秘密、书里哪一处、哪一层楼都跟着走，指着的编号换成新的；导进另一个战役也一样', () => {
+    const src = block(), f1 = { kind: 'feature', layer: id('layer1'), feature: 'f1' }, entry = { kind: 'entry', set: 'cn', prop: 'book', hash: 'dmg', part: 'sec:0a7' }
+    src.relLinks = [{ holder: f1, type: 'entity', to: entry, say: '看这一节' }, { holder: f1, type: 'entity', to: { kind: 'scene', scene: B, level: id('level1') }, secret: true }, { holder: { kind: 'scene', scene: A }, type: 'url', url: 'https://a.b', title: '百科', say: '来历', secret: true }, { holder: { kind: 'scene', scene: B }, type: 'entity', to: { kind: 'embedded', scene: A, field: 'tiles', id: id('tile1') } }]
+    const out = sliceForExport(src, [A, B, C].map(pick), () => undefined, LIN).block
+    for (const here of [LIN, null, { campaign: 'other', saves: ['x'] }] as Array<Lineage | null>) {
+      store = undefined; land(out, [A, B, C], {}, here)
+      const a = String(named('大厅')._id), b = String(named('地窖')._id), layer = String((store as { layers: Doc[] }).layers[0]!.id), g1 = { ...f1, layer }, rows = (store as { relLinks: Doc[] }).relLinks
+      expect([a, b]).not.toEqual([A, B])
+      const want = [{ holder: g1, type: 'entity', to: entry, say: '看这一节' }, { holder: g1, type: 'entity', to: { kind: 'scene', scene: b, level: id('level1') }, secret: true }, { holder: { kind: 'scene', scene: a }, type: 'url', url: 'https://a.b', title: '百科', say: '来历', secret: true }, { holder: { kind: 'scene', scene: b }, type: 'entity', to: { kind: 'embedded', scene: a, field: 'tiles', id: id('tile1') } }]
+      expect(rows).toHaveLength(4); for (const w of want) expect(rows).toContainEqual(w)
+    }
+  })
   it('同一张场景在两份文件里各有一份：各换各的编号，先放的那张自己的编号不动', () => {
     const placed = [{ source: 'one', was: A, now: A }, { source: 'all', was: A, now: C }, { source: 'all', was: B, now: B }]
     expect([...movedScenes(placed, 'one')]).toEqual([])

@@ -1,0 +1,279 @@
+// 关联的加、改、去掉，和东西被删、被复制时跟着走（单元 3 §2.1、§2.4）。纯函数：收地图块，交回新的地图块和「怎么还回去」。
+//   一条关联两头算同一条：钥匙是两头排好序拼起来，从哪头加、从哪头改都一样。
+//   存在三种地方：map.relLinks（新加的都在这）；地点、地图自己的 relatedPlaces / links / images（以前加的，没写说明就留在原处）。
+//   只动要动的那几行：别的行，连读不懂的，都是原来那个对象。
+import { MAP_FLAG } from './data'
+import { layerSceneResolver } from './layer-scene'
+import { putRawFeature, rawFeature, setFeatureProps } from './content/write'
+import { withSceneFlag } from './scene-flag'
+import { readRelLink, type AssetUse, type RelLink, type RelSaid } from './note-links'
+import { refKey, spotOf, wholeOf, type HolderRef, type TargetRef } from './refs'
+import { DELETED, parseEditKey, useKeyOf } from './sources/records'
+import { parseSourceLayerId, sourceLayerId } from './content/views'
+
+type Row = Record<string, unknown>
+const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+export type RelTo = TargetRef | { kind: 'url'; url: string; title?: string } | { kind: 'asset'; src: string; use?: AssetUse; name?: string; mime?: string }
+export interface Rel extends RelSaid {
+  /** 存着的样子：谁记的、记的是谁。 */
+  a: HolderRef; to: RelTo
+  /** 从问的这一头看过去，对方是谁。 */
+  other: RelTo
+  /** 对方指着这里的哪一层楼、哪一处；整个 = null。 */
+  here: string | null
+  /** 第几个加的。 */
+  at: number
+}
+export interface RelEnv {
+  /** 地点、地图自己的那几格（地点 = 改过以后的 properties，地图 = 插件自己的 flags）；没有 = null。 */
+  props: (h: HolderRef) => Row | null
+  /** 自己的 relatedPlaces 里写着这个东西的地点、地图。 */
+  from: (h: TargetRef) => HolderRef[]
+}
+
+/** 对方的键：东西 = refKey，网址 = url:…，图片和文件 = asset:…。 */
+export const relToKey = (t: RelTo): string => (t.kind === 'url' ? `url:${t.url}` : t.kind === 'asset' ? `asset:${t.src}` : t.kind === 'ext' ? t.ext : refKey(t))
+const pairOf = (a: HolderRef, to: RelTo): string => JSON.stringify([refKey(a), relToKey(to)].sort())
+
+// ───── relatedPlaces 里的写法（图层/要素、scene:地图、ext:…） ─────
+const placeRef = (k: string): TargetRef | null => { const i = k.indexOf('/'); return k.startsWith('scene:') ? { kind: 'scene', scene: k.slice(6) } : k.startsWith('ext:') ? { kind: 'ext', ext: k } : i > 0 ? { kind: 'feature', layer: k.slice(0, i), feature: k.slice(i + 1) } : null }
+const isNative = (h: TargetRef): boolean => h.kind === 'feature' || h.kind === 'scene'
+type Field = 'relatedPlaces' | 'links' | 'images'
+/** 原生格子里的一件 → 搬到 relLinks 时的那一行（多出来的格子原样带着）。 */
+function moved(holder: HolderRef, field: Field, v: unknown): RelLink | null {
+  if (field === 'relatedPlaces') { const to = typeof v === 'string' ? placeRef(v) : null; return to ? { holder, type: 'entity', to } : null }
+  if (!isObject(v)) return null
+  if (field === 'links') { const { url, title, id, ...more } = v; return readRelLink({ holder, type: 'url', url, title, id, ...more }) }
+  const { src, title } = v
+  return readRelLink({ holder, type: 'asset', src, use: 'reference', name: title })
+}
+const toOf = (l: RelLink): RelTo => (l.type === 'entity' ? l.to : l.type === 'url' ? { kind: 'url', url: l.url, ...(l.title ? { title: l.title } : {}) } : { kind: 'asset', src: l.src, use: l.use, ...(l.name ? { name: l.name } : {}), ...(l.mime ? { mime: l.mime } : {}) })
+
+interface Hit { rel: Rel; pair: string; row: RelLink; where: { native: HolderRef; field: Field; value: unknown } | { index: number } }
+/** 和这个东西有关的每一处，两头都查；次序 = 自己格子里的、别人格子里的、relLinks 的先后。 */
+function hitsOf(map: Row, env: RelEnv, h: HolderRef): Hit[] {
+  const me = refKey(h), out: Hit[] = []
+  const add = (row: RelLink, where: Hit['where']): void => {
+    const to = toOf(row), mine = refKey(row.holder) === me, back = !mine && row.type === 'entity' && refKey(wholeOf(row.to)) === me
+    if (!mine && !back) return
+    out.push({ row, where, pair: pairOf(row.holder, to), rel: { a: row.holder, to, other: mine ? to : row.holder, here: mine || row.type !== 'entity' ? null : spotOf(row.to), at: out.length, ...(row.say ? { say: row.say } : {}), ...(row.secret ? { secret: true } : {}) } })
+  }
+  const native = (o: HolderRef, fields: readonly Field[]): void => { const p = env.props(o); if (p) for (const field of fields) for (const value of list(p[field])) { const row = moved(o, field, value); if (row) add(row, { native: o, field, value }) } }
+  if (isNative(h)) native(h, ['relatedPlaces', 'links', 'images'])
+  for (const o of env.from(h)) if (refKey(o) !== me) native(o, ['relatedPlaces'])
+  list(map.relLinks).forEach((x, index) => { const row = readRelLink(x); if (row) add(row, { index }) })
+  return out
+}
+/** 一个东西的关联。同一条存了两份的合成一条：说明取有字的那条，都有字取先加的；有一份是秘密就是秘密。 */
+export function relsIn(map: Row, env: RelEnv, h: HolderRef): Rel[] {
+  const out = new Map<string, Rel>()
+  for (const { rel, pair } of hitsOf(map, env, h)) {
+    const was = out.get(pair)
+    if (!was) { out.set(pair, rel); continue }
+    if (!was.say && rel.say) was.say = rel.say
+    if (rel.secret) was.secret = true
+  }
+  return [...out.values()]
+}
+
+// ───── 改 ─────
+interface Slot { before: unknown; after: unknown }
+interface Cell { holder: HolderRef; raw: Slot; fields: Record<string, Slot> }
+/** 改完的地图块，和还回去要用的：动过的那几格原来什么样、改成了什么样。 */
+export interface RelPatch { map: Row; rel: Slot | null; cells: Cell[] }
+const sceneOf = (map: Row, id: string): Row | null => (list(map.scenes).find((s) => isObject(s) && s._id === id) as Row | undefined) ?? null
+const rawCell = (map: Row, h: HolderRef): unknown => (h.kind === 'feature' ? rawFeature(map, h.layer, h.feature) : h.kind === 'scene' ? sceneOf(map, h.scene)?.flags : null)
+const onScene = (map: Row, id: string, fn: (s: Row) => Row): Row => ({ ...map, scenes: list(map.scenes).map((s) => (isObject(s) && s._id === id ? fn(s) : s)) })
+const putField = (map: Row, h: HolderRef, field: string, v: unknown): Row => (h.kind === 'feature' ? setFeatureProps(map, h.layer, [h.feature], { [field]: v }) : h.kind === 'scene' ? onScene(map, h.scene, (s) => withSceneFlag(s, field, v)) : map)
+const putRaw = (map: Row, h: HolderRef, v: unknown): Row => (h.kind === 'feature' ? putRawFeature(map, h.layer, h.feature, v as Row | null) : h.kind === 'scene' ? onScene(map, h.scene, (s) => ({ ...s, flags: v })) : map)
+const putRows = (map: Row, rows: unknown): Row => { if (rows !== undefined) return { ...map, relLinks: rows }; const { relLinks: _none, ...rest } = map; return rest }
+
+function apply(map: Row, env: RelEnv, drop: readonly Hit[], next: unknown[] | null): RelPatch {
+  let out = map
+  const cells: Cell[] = [], by = new Map<string, Array<{ holder: HolderRef; field: Field; value: unknown }>>()
+  for (const { where: w } of drop) if ('native' in w) { const k = refKey(w.native), l = by.get(k) ?? []; l.push({ holder: w.native, field: w.field, value: w.value }); by.set(k, l) }
+  for (const l of by.values()) {
+    const holder = l[0]!.holder, p = env.props(holder) ?? {}, cell: Cell = { holder, raw: { before: rawCell(out, holder), after: null }, fields: {} }
+    for (const field of new Set(l.map((x) => x.field))) {
+      const gone = l.filter((x) => x.field === field), rest = list(p[field]).filter((v) => !gone.some((x) => x.value === v || same(x.value, v))), v = rest.length ? rest : undefined
+      cell.fields[field] = { before: p[field], after: v }
+      out = putField(out, holder, field, v)
+    }
+    cell.raw.after = rawCell(out, holder); cells.push(cell)
+  }
+  const rows = next && !(next === map.relLinks) ? { before: map.relLinks, after: next as unknown } : null
+  return { map: rows ? putRows(out, next!) : out, rel: rows, cells }
+}
+/** 这一头对着 to 的那几处。指着整个 h 的、指着 h 某一层的都算；to 写了哪一层就只认那一层。 */
+const against = (map: Row, env: RelEnv, h: HolderRef, to: RelTo): Hit[] => { const k = relToKey(to); return hitsOf(map, env, h).filter((x) => relToKey(x.rel.other) === k) }
+
+/** 加几条：一律写 relLinks；哪头已经有就跳过，不能关联自己。 */
+export function addRelsTo(map: Row, env: RelEnv, h: HolderRef, targets: readonly RelTo[]): RelPatch {
+  const have = new Set(hitsOf(map, env, h).map((x) => x.pair)), add: RelLink[] = []
+  for (const t of targets) {
+    const pair = pairOf(h, t), whole = t.kind === 'url' || t.kind === 'asset' ? null : wholeOf(t)
+    if (have.has(pair) || (whole && refKey(whole) === refKey(h))) continue
+    const row = readRelLink(t.kind === 'url' ? { holder: h, type: 'url', url: t.url, title: t.title } : t.kind === 'asset' ? { holder: h, type: 'asset', src: t.src, use: t.use ?? 'attachment', name: t.name, mime: t.mime } : { holder: h, type: 'entity', to: t })
+    if (!row) throw new Error(t.kind === 'url' ? '网址要以 http:// 或 https:// 开头' : '这个东西不能关联')
+    have.add(pair); add.push(row)
+  }
+  return apply(map, env, [], add.length ? [...list(map.relLinks), ...add] : null)
+}
+/** 改说明、设秘密（空字、false = 去掉）。没写到的那一格不动。存了两份的并成一份；原来在地点、地图自己格子里的搬到 relLinks。 */
+export function setRelTo(map: Row, env: RelEnv, h: HolderRef, to: RelTo, change: { say?: string; secret?: boolean }): RelPatch {
+  const hits = against(map, env, h, to)
+  if (!hits.length) throw new Error('这一条关联已经不在了')
+  const rows = [...list(map.relLinks)] as unknown[], cut = new Set<number>(), drop: Hit[] = []
+  let touched = false
+  for (const pair of new Set(hits.map((x) => x.pair))) {
+    const mine = hits.filter((x) => x.pair === pair), said = mine.find((x) => x.row.say)?.row.say ?? '', hidden = mine.some((x) => x.row.secret)
+    const say = (change.say === undefined ? said : change.say.trim()), secret = change.secret === undefined ? hidden : change.secret
+    if (say === said && secret === hidden) continue
+    touched = true
+    const keep = mine.find((x) => 'index' in x.where), base = (keep ?? mine[0]!)
+    const { say: _s, secret: _q, ...bare } = { ...(keep ? rows[(keep.where as { index: number }).index] : base.row) as Row }
+    for (const x of mine) for (const [k, v] of Object.entries(x.row)) if (!(k in bare) && k !== 'say' && k !== 'secret') bare[k] = v // 并掉的那一份多出来的格子（抄下来的网页正文）留着
+    const row = { ...bare, ...(say ? { say } : {}), ...(secret ? { secret: true } : {}) }
+    if (keep) rows[(keep.where as { index: number }).index] = row; else rows.push(row)
+    for (const x of mine) if (x !== keep) { if ('index' in x.where) cut.add(x.where.index); else drop.push(x) }
+  }
+  return apply(map, env, drop, touched ? rows.filter((_, i) => !cut.has(i)) : null)
+}
+/** 去掉：存在哪头、存了几份都一起去掉。 */
+export function dropRelTo(map: Row, env: RelEnv, h: HolderRef, to: RelTo): RelPatch {
+  const hits = against(map, env, h, to), cut = new Set(hits.flatMap((x) => ('index' in x.where ? [x.where.index] : [])))
+  return apply(map, env, hits, cut.size ? list(map.relLinks).filter((_, i) => !cut.has(i)) : null)
+}
+
+// ───── 还回去：只动这一次动过的那几行，期间别处的改动不受影响 ─────
+/** now 里去掉 to 没有的、补上 to 有而 from 没有的（放回原来的前一行后面）。没被别人动过就交回 to 本身。 */
+export function putBackRows(now: unknown, from: unknown, to: unknown): unknown {
+  if (same(now, from)) return to
+  const left = list(to).map((x) => JSON.stringify(x)), extra = list(from).map((x) => JSON.stringify(x)).filter((x) => !left.includes(x))
+  const had = new Set(list(from).map((x) => JSON.stringify(x))), out = list(now).filter((x) => !extra.includes(JSON.stringify(x)))
+  list(to).forEach((x, i) => {
+    const k = left[i]!
+    if (had.has(k) || out.some((y) => JSON.stringify(y) === k)) return
+    let at = 0
+    for (let j = i - 1; j >= 0; j--) { const p = out.findIndex((y) => JSON.stringify(y) === left[j]); if (p >= 0) { at = p + 1; break } }
+    out.splice(at, 0, x)
+  })
+  return out.length ? out : undefined
+}
+export function undoRel(map: Row, p: Pick<RelPatch, 'rel' | 'cells'>): Row {
+  let out = p.rel ? putRows(map, putBackRows(map.relLinks, p.rel.after, p.rel.before)) : map
+  for (const c of p.cells) {
+    const now = rawCell(out, c.holder)
+    if (now === undefined || (c.holder.kind === 'scene' && !sceneOf(out, c.holder.scene))) continue
+    if (same(now, c.raw.after)) { out = putRaw(out, c.holder, c.raw.before); continue }
+    const own = c.holder.kind === 'scene' ? (now as Row)[MAP_FLAG] : null
+    for (const [field, s] of Object.entries(c.fields)) {
+      const cur = c.holder.kind === 'scene' ? (isObject(own) ? own[field] : undefined) : featureField(now, field)
+      out = putField(out, c.holder, field, putBackRows(cur, s.after, s.before))
+    }
+  }
+  return out
+}
+/** 一条要素原样（手画的 = 整条；来源的 = 那条修改）里的一格。 */
+function featureField(raw: unknown, field: string): unknown {
+  if (!isObject(raw)) return undefined
+  if (isObject(raw.properties)) return raw.properties[field]
+  for (const v of Object.values(raw)) if (isObject(v) && isObject(v.properties)) return v.properties[field]
+  return undefined
+}
+
+// ───── 东西被删了 ─────
+/** 地图块里还有没有它。人物、物品、资料不归地图管，一律当在。 */
+export function aliveIn(map: Row): (r: TargetRef) => boolean {
+  const scene = layerSceneResolver(map)
+  return (r) => {
+    if (r.kind === 'scene') return !!sceneOf(map, r.scene)
+    if (r.kind === 'embedded') return list(sceneOf(map, r.scene)?.[r.field]).some((x) => isObject(x) && x._id === r.id)
+    if (r.kind !== 'feature') return r.kind !== 'ext'
+    if (!scene(r.layer)) return false
+    const src = parseSourceLayerId(r.layer)
+    if (!src) { const l = list(map.layers).find((x) => isObject(x) && x.id === r.layer) as Row | undefined, d = l?.data; return isObject(d) && list(d.features).some((f) => isObject(f) && String(f.id) === r.feature) }
+    const s = list(map.sources).find((x) => isObject(x) && x.id === src.source) as Row | undefined
+    return !Object.entries(isObject(s?.edits) ? s!.edits as Row : {}).some(([k, e]) => { const at = parseEditKey(k); return !!at && at.item === src.item && at.id === r.feature && isObject(e) && !!e[DELETED] })
+  }
+}
+/**
+ * 删掉几样东西以后的 relLinks：记在被删那头的翻过来，让还在的那头记着（对方那里才看得到「已经不在了」和说明）；两头都没了的行去掉。
+ * places = 被删的那几样自己格子里手动关联着谁（格子跟着它一起没了，所以翻成一行）。files = 被删的自己的网址、文件那几行也去掉。
+ */
+export function flipGone(rows: unknown, gone: (r: TargetRef) => boolean, alive: (r: TargetRef) => boolean, places: ReadonlyArray<{ holder: HolderRef; keys: readonly string[] }>, files = false): unknown {
+  const live = (r: TargetRef): boolean => !gone(r) && alive(r)
+  let hit = false
+  const have = new Set<string>()
+  const out = list(rows).flatMap((x) => {
+    const l = readRelLink(x)
+    if (!l) return [x]
+    const lost = gone(l.holder)
+    if (l.type !== 'entity') { if (lost && files) { hit = true; return [] } return [x] }
+    let row: unknown = x
+    if (lost && !live(l.to)) { hit = true; return [] }
+    if (!lost && gone(l.to) && !alive(l.holder)) { hit = true; return [] }
+    // 指着某一层楼、书里某一处的不翻：持有者记不下那一格，翻了就丢了
+    if (lost && l.to.kind !== 'ext' && !spotOf(l.to)) { hit = true; row = { ...(x as Row), holder: l.to, to: l.holder } }
+    have.add(pairOf(l.holder, l.to))
+    return [row]
+  })
+  for (const p of places) for (const k of p.keys) {
+    const to = placeRef(k), pair = to ? pairOf(p.holder, to) : ''
+    if (!to || to.kind === 'ext' || !live(to) || have.has(pair)) continue
+    have.add(pair); hit = true; out.push({ holder: to, type: 'entity', to: p.holder })
+  }
+  return hit ? out : rows
+}
+
+/** 一张图上每样东西自己的格子里手动关联着谁（删图时翻过来用）：图自己、手画的、来源里改过的。 */
+export function placesOnScene(map: Row, scene: string): Array<{ holder: HolderRef; keys: string[] }> {
+  const out: Array<{ holder: HolderRef; keys: string[] }> = []
+  const add = (holder: HolderRef, v: unknown): void => { const keys = list(v).filter((k): k is string => typeof k === 'string'); if (keys.length) out.push({ holder, keys }) }
+  const flags = sceneOf(map, scene)?.flags, own = isObject(flags) ? flags[MAP_FLAG] : null
+  if (isObject(own)) add({ kind: 'scene', scene }, own.relatedPlaces)
+  for (const l of list(map.layers)) if (isObject(l) && l.scene === scene && isObject(l.data)) for (const f of list(l.data.features)) if (isObject(f) && isObject(f.properties)) add({ kind: 'feature', layer: String(l.id), feature: String(f.id) }, f.properties.relatedPlaces)
+  for (const s of list(map.sources)) if (isObject(s)) for (const u of list(s.uses)) if (isObject(u) && u.as === 'data' && u.scene === scene) for (const [k, e] of Object.entries(isObject(s.edits) ? s.edits : {})) {
+    const at = parseEditKey(k)
+    if (at && isObject(e) && !e[DELETED] && isObject(e.properties)) add({ kind: 'feature', layer: sourceLayerId(String(s.id), useKeyOf(u as never), at.item), feature: at.id }, e.properties.relatedPlaces)
+  }
+  return out
+}
+/** relLinks 换成 rows（没有这一格 = undefined）。 */
+export const withRows = (map: Row, rows: unknown): Row => (rows === map.relLinks ? map : putRows(map, rows))
+
+/** 这一次写完，这几个地点里哪些没了（来源的 = 记了删除标记）。 */
+export function lostFeatures(before: unknown, next: unknown, layer: string, ids: readonly string[]): TargetRef[] {
+  if (!isObject(before) || !isObject(next)) return []
+  const maybe = ids.filter((id) => { const a = rawFeature(next, layer, id); return !a || JSON.stringify(a).includes(DELETED) })
+  if (!maybe.length) return []
+  const was = aliveIn(before), now = aliveIn(next)
+  return maybe.map((id): TargetRef => ({ kind: 'feature', layer, feature: id })).filter((r) => was(r) && !now(r))
+}
+/** 删掉这几样以后的地图块；rows = 关联那几行原来、现在的样子（撤销用），没动 = null。env 读的是删之前的格子。 */
+export function afterDelete(next: Row, lost: readonly TargetRef[], env: RelEnv): { map: Row; rows: { before: unknown; after: unknown } | null } {
+  if (!lost.length) return { map: next, rows: null }
+  const keys = new Set(lost.map(refKey)), places = lost.flatMap((r) => { const l = r.kind === 'feature' ? list(env.props(r)?.relatedPlaces).filter((k): k is string => typeof k === 'string') : []; return l.length ? [{ holder: r as HolderRef, keys: l }] : [] })
+  const after = flipGone(next.relLinks, (r) => keys.has(refKey(wholeOf(r))), aliveIn(next), places)
+  return after === next.relLinks ? { map: next, rows: null } : { map: putRows(next, after), rows: { before: next.relLinks, after } }
+}
+
+// ───── 复制了几样东西 ─────
+/** 副本也要有的那几行：两头任一头是它的都给副本加一行，说明和秘密一起；指着这次一起复制的，换成副本。pairs = 旧键 → 新键（图层/要素）。 */
+export function rowsForCopies(map: Row, env: RelEnv, pairs: ReadonlyMap<string, string>): RelLink[] {
+  const swap = <T extends TargetRef>(r: T): T | null => { if (r.kind !== 'feature') return null; const n = pairs.get(`${r.layer}/${r.feature}`), to = n ? placeRef(n) : null; return to as T | null }
+  const out: RelLink[] = [], have = new Set<string>()
+  const add = (l: RelLink): void => { const k = pairOf(l.holder, toOf(l)); if (!have.has(k)) { have.add(k); out.push(l) } }
+  for (const x of list(map.relLinks)) {
+    const l = readRelLink(x)
+    if (!l) continue
+    const a = swap(l.holder), b = l.type === 'entity' ? swap(l.to) : null
+    if (a || b) add({ ...l, holder: a ?? l.holder, ...(l.type === 'entity' ? { to: b ?? l.to } : {}) } as RelLink)
+  }
+  // 别人自己的格子里写着它：副本那边另加一行（那个人的格子不动）
+  for (const [old, now] of pairs) { const me = placeRef(old), copy = placeRef(now); if (me && copy) for (const o of env.from(me)) if (!swap(o)) add({ holder: copy as HolderRef, type: 'entity', to: o }) }
+  return out
+}

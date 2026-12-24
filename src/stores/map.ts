@@ -25,6 +25,8 @@ import { useMapFiles, type AlignPreview, type Guide } from './map-files'
 import { useMapCross } from './map-cross'
 import { libraryMapAccess } from './map-corpus-source'
 import { secretLinksIn, shownUrl } from '../core/map/sources/records'
+import { afterDelete, aliveIn, lostFeatures, putBackRows, withRows } from '../core/map/rel-edit'
+import type { TargetRef } from '../core/map/refs'
 import { libraryFlagHas } from '../library/map-identity'
 import type { LibraryMapId } from '../core/map/content/import'
 import { areasInCorpus, chapterMaps, corpusMaps, corpusRef, setMaps, type CorpusProp, type LibraryMap } from '../library/maps'
@@ -47,7 +49,7 @@ import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTO
 import { useToastStore, type ToastAction } from './toast'
 import { collectNotes, noteIndex } from '../core/map/feature-notes'
 import { useMapPlaces } from './map-places'
-import { useMapRelations } from './map-relations'
+import { relEnvOf, useMapRelations } from './map-relations'
 import { useMapNotes } from './map-notes'
 import { useMapLibraryStore } from './map-library'
 import { useMapTransfers } from './map-transfers'
@@ -1057,7 +1059,7 @@ export const useMapStore = defineStore('map', () => {
     return ids
   }
   function setFeatures(layerId: string, ids: readonly string[], props: Record<string, unknown>): void { layerOrThrow(layerId); write((map) => setFeatureProps(map, layerId, ids, props)) }
-  function removeFeatures(layerId: string, ids: readonly string[]): void { layerOrThrow(layerId); write((map) => deleteFeatures(map, layerId, ids)) }
+  function removeFeatures(layerId: string, ids: readonly string[]): void { layerOrThrow(layerId); write((map) => { const next = deleteFeatures(map, layerId, ids); return relsAfter(map, next, lostFeatures(map, next, layerId, ids)).map }) }
   function removeLayer(layerId: string): void { layerOrThrow(layerId); write((map) => deleteLayer(map, layerId)) }
   function editLayer(layerId: string, change: { name?: string; style?: LayerStyle }): void {
     layerOrThrow(layerId)
@@ -1616,6 +1618,11 @@ export const useMapStore = defineStore('map', () => {
    *   3. 在临时结果上算好（算不出 = invalid，什么都没写）→ 一次提交（提交失败 = failed，原样不动）→ 一步历史
    * ids 是同一图层里的几个对象（批量 = 一次提交、一步历史）。交回写完后第一个对象的键（落点分离后图层编号会换）。
    */
+  /** 东西被删了：手动关联跟着翻过来，和删除同一次写入、同一步撤销。 */
+  function relsAfter(before: unknown, next: Record<string, unknown>, lost: readonly TargetRef[]): { map: Record<string, unknown>; step: DrawStep | null } {
+    const r = isObject(before) ? afterDelete(next, lost, relEnv) : { map: next, rows: null }
+    return { map: r.map, step: r.rows && { target: { type: 'rels' }, before: { relLinks: r.rows.before }, after: { relLinks: r.rows.after } } }
+  }
   function commitObject(layerId: string, ids: readonly string[], run: (map: unknown, layer: string) => Record<string, unknown>, opts: { layerName?: (layer: string) => DrawStep['layerName'] } = {}): WriteResult {
     if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     const layer = allLayers.value.find((x) => x.id === layerId)
@@ -1637,8 +1644,9 @@ export const useMapStore = defineStore('map', () => {
         }
       }
       const before = ids.map((id) => rawFeature(map, target, id))
-      const next = run(map, target)
-      const after = ids.map((id) => rawFeature(next, target, id))
+      const done = run(map, target)
+      const after = ids.map((id) => rawFeature(done, target, id))
+      const { map: next, step: relStep } = relsAfter(map, done, lostFeatures(map, done, target, ids))
       const same = before.every((b, i) => JSON.stringify(b) === JSON.stringify(after[i])) && !splitPairs.length
       if (same) return unchanged(`${layerId}/${ids[0] ?? ''}`)
       try { write(() => next) } catch (e) {
@@ -1647,6 +1655,7 @@ export const useMapStore = defineStore('map', () => {
       }
       if (splitPairs.length) { drawHistory.value = rewriteHistory(drawHistory.value, splitPairs); rekeySelection(splitPairs) }
       ids.forEach((id, i) => parts.push({ target: { type: 'feature', layer: target, id }, before: before[i]!, after: after[i]!, ...(opts.layerName?.(target) ? { layerName: opts.layerName(target)! } : {}) }))
+      if (relStep) parts.push(relStep)
       rememberStep(groupOf(parts))
       return written(`${target}/${ids[0] ?? ''}`, notes)
     } catch (e) {
@@ -1666,6 +1675,7 @@ export const useMapStore = defineStore('map', () => {
     const pairs: Array<[string, string]> = []
     let firstKey = ''
     let changed = false
+    const lost: TargetRef[] = [], moving = new Set((opts.rekey ?? []).map(([a]) => a))
     try {
       for (const g of groups) {
         if (!g.ids.length) continue
@@ -1683,6 +1693,8 @@ export const useMapStore = defineStore('map', () => {
         const before = g.ids.map((id) => rawFeature(map, target, id))
         const next = g.run(map, target)
         const after = g.ids.map((id) => rawFeature(next, target, id))
+        // 换图层的不算删：下面整个换成新键
+        lost.push(...lostFeatures(map, next, target, g.ids.filter((id) => !moving.has(`${g.layerId}/${id}`))))
         map = next
         if (!firstKey) firstKey = `${target}/${g.ids[0]}`
         g.ids.forEach((id, i) => { if (JSON.stringify(before[i]) !== JSON.stringify(after[i])) changed = true; parts.push({ target: { type: 'feature', layer: target, id }, before: before[i]!, after: after[i]! }) })
@@ -1693,6 +1705,7 @@ export const useMapStore = defineStore('map', () => {
         const fixed = rekeyRefs(map, rk)
         if (fixed !== map) { map = fixed; parts.push({ target: { type: 'rekey', pairs: rk.map(([a, b]) => [a, b] as [string, string]) }, before: null, after: null }) }
       }
+      if (lost.length) { const r = relsAfter(raw.value, map as Record<string, unknown>, lost); map = r.map; if (r.step) parts.push(r.step) }
       if (!changed) return unchanged(firstKey)
       try { write(() => map as Record<string, unknown>) } catch (e) {
         if (e instanceof TrpgError && e.code === 'E_READ_ONLY') throw new WriteError('readOnly', failMessage(e))
@@ -1976,12 +1989,19 @@ export const useMapStore = defineStore('map', () => {
   async function commitScene(sceneId: string, fn: (scene: Record<string, unknown>) => Record<string, unknown>, items: ReadonlyArray<{ field: 'walls' | 'regions' | 'tiles'; type: 'wall' | 'template' | 'tile'; id: string }>): Promise<void> {
     const beforeScene = sceneOrThrow(sceneId)
     const before = items.map((it) => ({ it, item: embeddedOf(beforeScene, it.field, it.id), index: embeddedIndex(beforeScene, it.field, it.id) }))
-    try { await edit(sceneId, fn) } catch (e) {
+    let relStep: DrawStep | null = null
+    const also = (map: Record<string, unknown>): Record<string, unknown> => {
+      const alive = aliveIn(map), r = relsAfter(raw.value, map, before.flatMap(({ it, item }) => { const ref: TargetRef = { kind: 'embedded', scene: sceneId, field: it.field, id: it.id }; return item && !alive(ref) ? [ref] : [] }))
+      relStep = r.step
+      return r.map
+    }
+    try { await edit(sceneId, fn, undefined, also) } catch (e) {
       if (e instanceof WriteError) throw e
       throw new WriteError(e instanceof TrpgError && e.code === 'E_READ_ONLY' ? 'readOnly' : 'invalid', `没改成，原样没动：${failMessage(e)}`)
     }
     const afterScene = sceneOrThrow(sceneId)
     const parts = before.map(({ it, item, index }): DrawStep => ({ target: it.type === 'tile' ? { type: 'tile', scene: sceneId, id: it.id, ...(index >= 0 ? { index } : {}) } : { type: it.type, scene: sceneId, id: it.id }, before: item, after: embeddedOf(afterScene, it.field, it.id) }))
+    if (relStep) parts.push(relStep)
     rememberStep(groupOf(parts))
   }
   /** 把一步换回去（撤销用 before，重做用 after）。一组：撤销倒着换回、重做顺着换上；同步的件一次写入（要么全换要么都不动），图块一次一张图。 */
@@ -1989,12 +2009,13 @@ export const useMapStore = defineStore('map', () => {
     const flat = (st: DrawStep): DrawStep[] => (st.target.type === 'group' ? (st.parts ?? []).flatMap(flat) : [st])
     const all = flat(step)
     const ordered = which === 'before' ? [...all].reverse() : all
-    const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey')
+    const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey' || x.target.type === 'rels')
     const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'template' || x.target.type === 'tile')
     // 同步的件换一遍（which 的方向）：只动这一步里记着的那几件，别处的数据原样
     const swap = (map: unknown, parts: DrawStep[], dir: 'before' | 'after'): Record<string, unknown> => parts.reduce((acc, st) => {
       const value = st[dir], t = st.target
       if (t.type === 'split') return applySplit(acc, st, dir)
+      if (t.type === 'rels') return withRows(acc as Record<string, unknown>, putBackRows((acc as Record<string, unknown>).relLinks, st[dir === 'before' ? 'after' : 'before']?.relLinks, value?.relLinks))
       if (t.type === 'rekey') return rekeyRefs(acc as Record<string, unknown>, dir === 'before' ? inversePairs(t.pairs) : t.pairs)
       if (t.type === 'layer-style') return patchLayer(acc, t.layer, { style: (isObject(value) && isObject(value.style) ? value.style : {}) as LayerStyle }) as Record<string, unknown>
       if (t.type === 'layer-doc') return value ? putLayers(acc, [value as never]) : dropLayerDoc(acc, t.id)
@@ -2104,7 +2125,8 @@ export const useMapStore = defineStore('map', () => {
     raw, readOnly, write, addCopies: overlay.addCopies, createAtlas: (name) => createAtlas(name),
     corpusState: async (set, prop, corpus) => (await corpusMaps(app.svc().backend.library.service, set, prop, corpus)).state,
   })
-  const relApi = useMapRelations({ raw, readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit })
+  const relEnv = relEnvOf({ allLayers, scenes, index: noteApi.noteIndex })
+  const relApi = useMapRelations({ raw, readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit, env: relEnv, context: writeContext })
   const placeApi = useMapPlaces({ byId, featureAt: (k) => featureAt(k), pointOn, regionsOn, ensureSources })
   watch(ownerKey, () => placeApi.dropAreas())
   /** 跳到一个要素（笔记、关联、搜索结果）。新来源里还没读出的：先按编号取出来再跳（取不到用提示报，不静默）。 */
@@ -2200,7 +2222,7 @@ export const useMapStore = defineStore('map', () => {
 
   const tileOrigin = useMapTileOrigin({ sources, loaded: () => src.loadedSources.value, svc: () => app.svc().mapContent })
   const batchApi = useMapBatch({
-    readOnly, current, level, scenes, base, allLayers, featureItems, raw, featureAt, tileOf, deleteTiles, commitMany, batchStep, write, rememberStep, clearSelection, select, selected, open, openLevel, guide,
+    readOnly, current, level, scenes, base, allLayers, featureItems, raw, relEnv, featureAt, tileOf, deleteTiles, commitMany, batchStep, write, rememberStep, clearSelection, select, selected, open, openLevel, guide,
     limited: () => local.value?.sight === 'limited', undoMark, assetNameOf: tileOrigin.assetNameOf,
     setGuide: (g) => { guide.value = g },
     afterCopy: ({ keys, label, origin, count, mark: copyMark }) => {

@@ -1,6 +1,7 @@
 // 战役里的扩展挂接和手动关联（P8-5E E1，差额卡 2、3）：只存原生槽位表达不了的关系，一条关系只有一个写入位置。
 //   map.noteLinks[]  = { holder, note, page? }：整篇（没有 page）或指定页，同一持有者同一篇只允许整篇或一组指定页；
-//   map.relLinks[]   = { holder, type:'entity', to } | { holder, type:'url', url, title?, id? }：没有原生槽的持有者的手动关联。
+//   map.relLinks[]   = { holder, type:'entity', to } | { holder, type:'url', url, title?, id? } | { holder, type:'asset', src, use }，都能带 say?（说明）、secret?（秘密）。
+//   新加的关联一律写这里；地点和地图自己的格子里那几条，写了说明或设了秘密也搬到这里。
 //   原生槽原样保留（Scene.journal / journalEntryPage、要素 properties.note、来源 edits 里的 note、relatedPlaces / links / libRefs），不在这里重复登记。
 //   纯函数：只读数组、交回新数组；读不懂的行原样跳过；自动提及 / 反链永不落盘。
 import { readHolder, readTarget, refKey, remapRef, sceneOfHolder, type HolderRef, type IdMaps, type TargetRef } from './refs'
@@ -12,10 +13,13 @@ const text = (v: unknown): string => (typeof v === 'string' ? v : '')
 export interface NoteLink { holder: HolderRef; note: string; page?: string }
 /** 素材库里的文件（用途 reference / attachment）：src = trpg-asset/<哈希>.<扩展名>；没有原生参考图槽的持有者（人物、物品、资料条目、图块…）和所有附件都记在这里。 */
 export type AssetUse = 'reference' | 'attachment'
-export type RelLink =
+/** 用户写的一句说明、设成的秘密：都可以不写，三种行都能带。 */
+export interface RelSaid { say?: string; secret?: true }
+export type RelLink = RelSaid & (
   | { holder: HolderRef; type: 'entity'; to: TargetRef }
-  | { holder: HolderRef; type: 'url'; url: string; title?: string; id?: string }
-  | { holder: HolderRef; type: 'asset'; src: string; use: AssetUse; name?: string; mime?: string }
+  /** more = 从地点、地图自己的网址格子里搬过来时带着的（抄下来的正文、抓取时间…），原样留着。 */
+  | { holder: HolderRef; type: 'url'; url: string; title?: string; id?: string; kind?: string; text?: string; fetchedAt?: number; status?: string }
+  | { holder: HolderRef; type: 'asset'; src: string; use: AssetUse; name?: string; mime?: string })
 
 const noteKey = (l: NoteLink): string => JSON.stringify([refKey(l.holder), l.note, l.page ?? null])
 const relKey = (l: RelLink): string => JSON.stringify(l.type === 'entity' ? [refKey(l.holder), 'entity', refKey(l.to)] : l.type === 'asset' ? [refKey(l.holder), 'asset', l.use, l.src] : [refKey(l.holder), 'url', l.url])
@@ -35,22 +39,30 @@ export function readNoteLinks(v: unknown): NoteLink[] {
   }
   return out
 }
+const said = (x: Row): RelSaid => ({ ...(text(x.say) ? { say: text(x.say) } : {}), ...(x.secret === true ? { secret: true as const } : {}) })
+const copied = (x: Row): Pick<Extract<RelLink, { type: 'url' }>, 'kind' | 'text' | 'fetchedAt' | 'status'> => ({ ...(text(x.kind) ? { kind: text(x.kind) } : {}), ...(text(x.text) ? { text: text(x.text) } : {}), ...(typeof x.fetchedAt === 'number' ? { fetchedAt: x.fetchedAt } : {}), ...(text(x.status) ? { status: text(x.status) } : {}) })
+/** 一行；读不懂 = null（写的时候原样留着，不丢）。 */
+export function readRelLink(x: unknown): RelLink | null {
+  if (!isObject(x)) return null
+  const holder = readHolder(x.holder)
+  if (!holder) return null
+  let row: RelLink | null = null
+  if (x.type === 'entity') { const to = readTarget(x.to); if (to) row = { holder, type: 'entity', to, ...said(x) } }
+  else if (x.type === 'url') {
+    const url = text(x.url)
+    if (/^https?:\/\//i.test(url)) row = { holder, type: 'url', url, ...(text(x.title) ? { title: text(x.title) } : {}), ...(text(x.id) ? { id: text(x.id) } : {}), ...copied(x), ...said(x) }
+  }
+  else if (x.type === 'asset') {
+    const src = text(x.src)
+    // 参考图可以是网上的图（原生格子里一直允许）；附件只有存好的文件
+    if ((x.use === 'reference' || x.use === 'attachment') && (/^trpg-asset\/[0-9a-f]{64}\.[a-z0-9]+$/.test(src) || (x.use === 'reference' && /^https?:\/\//i.test(src)))) row = { holder, type: 'asset', src, use: x.use, ...(text(x.name) ? { name: text(x.name) } : {}), ...(text(x.mime) ? { mime: text(x.mime) } : {}), ...said(x) }
+  }
+  return row
+}
 export function readRelLinks(v: unknown): RelLink[] {
   const seen = new Set<string>(), out: RelLink[] = []
   for (const x of Array.isArray(v) ? v : []) {
-    if (!isObject(x)) continue
-    const holder = readHolder(x.holder)
-    if (!holder) continue
-    let row: RelLink | null = null
-    if (x.type === 'entity') { const to = readTarget(x.to); if (to) row = { holder, type: 'entity', to } }
-    else if (x.type === 'url') {
-      const url = text(x.url)
-      if (/^https?:\/\//i.test(url)) row = { holder, type: 'url', url, ...(text(x.title) ? { title: text(x.title) } : {}), ...(text(x.id) ? { id: text(x.id) } : {}) }
-    }
-    else if (x.type === 'asset') {
-      const src = text(x.src)
-      if (/^trpg-asset\/[0-9a-f]{64}\.[a-z0-9]+$/.test(src) && (x.use === 'reference' || x.use === 'attachment')) row = { holder, type: 'asset', src, use: x.use, ...(text(x.name) ? { name: text(x.name) } : {}), ...(text(x.mime) ? { mime: text(x.mime) } : {}) }
-    }
+    const row = readRelLink(x)
     if (!row) continue
     const k = relKey(row)
     if (!seen.has(k)) { seen.add(k); out.push(row) }
@@ -121,9 +133,14 @@ export function mergeNoteLinks(base: readonly NoteLink[], add: readonly NoteLink
   }
   return out
 }
+/** 撞上同一条：说明、秘密原来没有的用新来的补，有的不动。 */
 export function mergeRelLinks(base: readonly RelLink[], add: readonly RelLink[]): RelLink[] {
-  const seen = new Set(base.map(relKey))
-  const out = [...base]
-  for (const l of add) { const k = relKey(l); if (!seen.has(k)) { seen.add(k); out.push(l) } }
+  const out = [...base], at = new Map(base.map((l, i) => [relKey(l), i]))
+  for (const l of add) {
+    const k = relKey(l), i = at.get(k)
+    if (i === undefined) { at.set(k, out.length); out.push(l); continue }
+    const was = out[i]!
+    if ((!was.say && l.say) || (!was.secret && l.secret)) out[i] = { ...was, ...(was.say ? {} : l.say ? { say: l.say } : {}), ...(l.secret ? { secret: true as const } : {}) }
+  }
   return out
 }

@@ -7,8 +7,10 @@ import { setFeatureProps } from '../core/map/content/write'
 import { withSceneFlag } from '../core/map/ops'
 import type { Note, NoteHolder } from '../core/map/journal'
 import type { LayerLink } from '../core/map/layer-types'
-import { mergeRelLinks, readRelLinks, type RelLink } from '../core/map/note-links'
-import { refKey, type HolderRef, type TargetRef } from '../core/map/refs'
+import { readRelLink, readRelLinks, type RelLink } from '../core/map/note-links'
+import type { NoteIndex } from '../core/map/note-index'
+import { parseKey, refKey, type HolderRef, type TargetRef } from '../core/map/refs'
+import { addRelsTo, dropRelTo, relsIn, setRelTo, undoRel, type Rel, type RelEnv, type RelPatch, type RelTo } from '../core/map/rel-edit'
 import { emptyMapBlock } from '../core/map/data'
 import { REL_FIELDS, areaMentions, containingRegions, holderKey, readKeys, readLinks, relatedRows, type Holder, type RelRow } from '../core/map/relations'
 
@@ -28,6 +30,21 @@ export interface MapRelationsDeps {
   featurePoint: (key: string) => { x: number; y: number } | null
   write: (fn: (map: unknown) => Row) => void
   edit: (id: string, change: (scene: Row) => Row) => Promise<void>
+  env: RelEnv
+  /** 现在写到哪（战役、分支、空间）：撤销前核对没换。 */
+  context?: () => string
+}
+
+/** 关联要用到的两样：地点、地图自己的那几格；谁自己的格子里写着它（从笔记索引反查）。 */
+export function relEnvOf(d: { allLayers: ComputedRef<MapLayer[]>; scenes: ComputedRef<SceneData[]>; index: ComputedRef<NoteIndex> }): RelEnv {
+  return {
+    props: (h) => {
+      if (h.kind === 'feature') return findFeature(d.allLayers.value, `${h.layer}/${h.feature}`)?.feature.properties ?? null
+      const f = h.kind === 'scene' ? (d.scenes.value.find((s) => s._id === h.scene) as Row | undefined)?.flags : null
+      return isObject(f) && isObject(f[MAP_FLAG]) ? f[MAP_FLAG] as Row : null
+    },
+    from: (t) => d.index.value.incoming(t.kind === 'ext' ? t.ext : refKey(t)).flatMap((c) => { const h = c.reason === 'manual' ? parseKey(c.source) : null; return h && (h.kind === 'feature' || h.kind === 'scene') ? [h as HolderRef] : [] }),
+  }
 }
 
 export function useMapRelations(d: MapRelationsDeps) {
@@ -105,13 +122,16 @@ export function useMapRelations(d: MapRelationsDeps) {
   const nativeHolder = (h: HolderRef): boolean => h.kind === 'feature' || h.kind === 'scene'
   const keyOfTarget = (t: TargetRef): string | null => (t.kind === 'scene' ? `scene:${t.scene}` : t.kind === 'feature' ? `${t.layer}/${t.feature}` : t.kind === 'ext' ? t.ext : null)
   const nativeOf = (h: HolderRef): Holder => (h.kind === 'scene' ? { kind: 'scene', id: h.scene } : { kind: 'feature', key: `${(h as { layer: string }).layer}/${(h as { feature: string }).feature}` })
-  const writeRel = (fn: (rows: RelLink[]) => RelLink[]): void => {
+  /** 只动要动的行：别的行（连读不懂的）原样留着。 */
+  const writeRel = (fn: (rows: unknown[]) => unknown[]): void => {
     guard()
     d.write((map) => {
       const b = (isObject(map) ? map : emptyMapBlock()) as Row
-      return { ...b, relLinks: fn(readRelLinks(b.relLinks)) }
+      return { ...b, relLinks: fn(Array.isArray(b.relLinks) ? b.relLinks : []) }
     })
   }
+  const putRel = (row: RelLink): void => { if (!rel.value.some((r) => refKey(r.holder) === refKey(row.holder) && (r.type === 'entity' && row.type === 'entity' ? refKey(r.to) === refKey(row.to) : r.type === 'url' && row.type === 'url' && r.url === row.url))) writeRel((rows) => [...rows, row]) }
+  const cutRel = (is: (r: RelLink) => boolean): void => writeRel((rows) => rows.filter((x) => { const r = readRelLink(x); return !r || !is(r) }))
   /** 一个持有者的手动关联目标（实体）：原生槽的和 relLinks 的合并，去重。 */
   function entitiesOf(h: HolderRef): TargetRef[] {
     const seen = new Set<string>(), out: TargetRef[] = []
@@ -124,19 +144,38 @@ export function useMapRelations(d: MapRelationsDeps) {
   async function addEntity(h: HolderRef, to: TargetRef): Promise<void> {
     if (refKey(h) === refKey(to)) throw new Error('不能关联自己')
     if (nativeHolder(h)) { const k = keyOfTarget(to); if (k) { await addRelated(nativeOf(h), k); return } }
-    writeRel((rows) => mergeRelLinks(rows, [{ holder: h, type: 'entity', to }]))
+    putRel({ holder: h, type: 'entity', to })
   }
   async function removeEntity(h: HolderRef, to: TargetRef): Promise<void> {
     if (nativeHolder(h)) { const k = keyOfTarget(to); if (k) { await removeRelated(nativeOf(h), k); return } }
-    writeRel((rows) => rows.filter((r) => !(r.type === 'entity' && refKey(r.holder) === refKey(h) && refKey(r.to) === refKey(to))))
+    cutRel((r) => r.type === 'entity' && refKey(r.holder) === refKey(h) && refKey(r.to) === refKey(to))
   }
   /** 没有原生槽的持有者的网页链接。 */
   const urlsOf = (h: HolderRef): Array<{ id: string; url: string; title: string }> => rel.value.flatMap((r) => (r.type === 'url' && refKey(r.holder) === refKey(h) ? [{ id: r.id ?? r.url, url: r.url, title: r.title ?? r.url }] : []))
   function addUrl(h: HolderRef, link: { title: string; url: string }): void {
     const url = link.url.trim()
     if (!/^https?:\/\//i.test(url)) throw new Error('网址要以 http:// 或 https:// 开头')
-    writeRel((rows) => mergeRelLinks(rows, [{ holder: h, type: 'url', url, ...(link.title.trim() ? { title: link.title.trim() } : {}) }]))
+    putRel({ holder: h, type: 'url', url, ...(link.title.trim() ? { title: link.title.trim() } : {}) })
   }
-  const removeUrl = (h: HolderRef, url: string): void => writeRel((rows) => rows.filter((r) => !(r.type === 'url' && refKey(r.holder) === refKey(h) && r.url === url)))
-  return { entitiesOf, addEntity, removeEntity, urlsOf, addUrl, removeUrl, relatedOf, addRelated, removeRelated, placeInfo, linksOf, noteLinksOf, addLink, removeLink, setLinkText, libRefsOf, addLibRef, removeLibRef }
+  const removeUrl = (h: HolderRef, url: string): void => cutRel((r) => r.type === 'url' && refKey(r.holder) === refKey(h) && r.url === url)
+
+  // ───── 关联：两头算同一条，从哪头加、改、去掉都一样（单元 3 §2.1；上面旧的几个等界面换完就删） ─────
+  const block = (): Row => (isObject(d.raw.value) ? d.raw.value : {})
+  const relsOf = (h: HolderRef): Rel[] => relsIn(block(), d.env, h)
+  /** 一次写入，交回撤销：只还这一次动过的那几行，期间别处的改动不受影响；换了战役、分支就不写。没有变化 = 不写。 */
+  function change(make: (map: Row) => RelPatch): () => void {
+    guard()
+    const where = d.context?.(), p = make(block())
+    if (!p.rel && !p.cells.length) return () => {}
+    d.write((map) => ({ ...(isObject(map) ? {} : emptyMapBlock()), ...p.map }) as Row)
+    return () => {
+      guard()
+      if (d.context && d.context() !== where) throw new Error('这期间切换了战役或存档分支，这次没有写入')
+      d.write((map) => undoRel((isObject(map) ? map : {}) as Row, p))
+    }
+  }
+  const addRels = (h: HolderRef, targets: readonly RelTo[]): (() => void) => change((m) => addRelsTo(m, d.env, h, targets))
+  const setRel = (h: HolderRef, to: RelTo, said: { say?: string; secret?: boolean }): (() => void) => change((m) => setRelTo(m, d.env, h, to, said))
+  const dropRel = (h: HolderRef, to: RelTo): (() => void) => change((m) => dropRelTo(m, d.env, h, to))
+  return { relsOf, addRels, setRel, dropRel, entitiesOf, addEntity, removeEntity, urlsOf, addUrl, removeUrl, relatedOf, addRelated, removeRelated, placeInfo, linksOf, noteLinksOf, addLink, removeLink, setLinkText, libRefsOf, addLibRef, removeLibRef }
 }
