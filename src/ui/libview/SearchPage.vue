@@ -159,6 +159,7 @@ const only = (p: Picked): void => { if (pick.only(p)) emit('finish') }
 /** 从搜索框按 ↓ 走进列表。 */
 function intoList(e: KeyboardEvent): void { if (!props.picking || e.isComposing || e.keyCode === 229) return; const root = (e.currentTarget as HTMLElement).closest('[data-testid="search-page"]'); if (e.key === 'ArrowDown') { e.preventDefault(); root?.querySelector<HTMLElement>('[data-pick-row]')?.focus() } else if (e.key === 'Enter' && pick.ready) { e.preventDefault(); emit('finish') } }
 /** 给 AI 的那个编号：整本的和阅读器、书籍管理用同一个。 */
+const pickOf = (h: ScopedSearchHit): ReturnType<typeof hitPick> => hitPick(h, !!pick.job?.quick)
 const aiNode = (h: ScopedSearchHit): string => { const l = hitLook(h); return l.kind === 'book' ? bookNodeId(l) : entryNodeId(h.ref) }
 /** 这一条已设为给 AI（行尾眼睛常亮）；没设的只在鼠标停在这行时淡入（执行文档 §6.4）。 */
 const aiOn = (h: ScopedSearchHit): boolean => {
@@ -203,10 +204,10 @@ const aiOn = (h: ScopedSearchHit): boolean => {
       <div v-else-if="!list.length && !shownMaps.length" class="lib-state"><h3>{{ q.trim() ? `没找到「${q.trim()}」` : '还没有可显示的条目' }}</h3><button v-if="q.trim()" class="trpg-btn" type="button" @click="q = ''">清空</button></div>
       <div v-else class="lib-list" role="list" data-testid="search-results" :style="{ paddingTop: `${range.padTop}px`, paddingBottom: `${range.padBottom}px` }">
         <div v-for="(h, i) in windowed" :key="`${h.ref.set}:${h.ref.prop}:${h.ref.hash}:${h.variant?.altId ?? ''}:${range.start + i}`" class="lib-list__row lib-list__row--ai" role="listitem" :data-ai-on="aiOn(h) ? 'true' : undefined">
-          <PickBox v-if="picking" :pick="hitPick(h)" />
-          <button class="lib-list__open" type="button" :data-pick-row="picking || undefined" :data-picked="(picking && at === lookKey(hitLook(h))) || undefined" @click="picking ? emit('look', hitLook(h)) : open(h)" @dblclick="picking && only(hitPick(h))" @keydown="picking && rowKeys($event, acts(hitPick(h), hitLook(h)))">
+          <PickBox v-if="picking" :pick="pickOf(h)" />
+          <button class="lib-list__open" type="button" :data-pick-row="picking || undefined" :data-picked="(picking && at === lookKey(hitLook(h))) || undefined" @click="picking ? emit('look', hitLook(h)) : open(h)" @dblclick="picking && only(pickOf(h))" @keydown="picking && rowKeys($event, acts(pickOf(h), hitLook(h)))">
             <span class="lib-name">{{ hitName(h) }}</span>
-            <small v-if="picking && pick.why(hitPick(h).key)" class="pk-why">{{ pick.why(hitPick(h).key) }}</small>
+            <small v-if="picking && pick.why(pickOf(h).key)" class="pk-why">{{ pick.why(pickOf(h).key) }}</small>
             <span class="trpg-badge">{{ hitBadge(h, categoryLabel) }}</span>
             <span v-if="h.variant" class="trpg-badge" data-tone="primary">同名</span>
             <span class="lib-src lib-end">{{ h.variant?.pack ?? hitSource(h) ?? '' }}</span>

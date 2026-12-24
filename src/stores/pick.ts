@@ -11,9 +11,11 @@ import { useUiStore } from './ui'
 export interface NoteTo { kind: 'note'; note: string; page: string | null; heading?: string }
 /** 地图上的一个位置：放笔记时点空白处，收尾时在那里放图钉。 */
 export interface SpotTo { kind: 'spot'; scene: string; x: number; y: number }
-export interface Picked { key: string; name: string; to: RelTo | NoteTo | SpotTo }
+/** 规则速查里的一节：没有编号，只能写进正文，不能关联。chapter 从 0 数；index = 同名的第几个。 */
+export interface QuickTo { kind: 'quick'; chapter: number; section: string; index: number }
+export interface Picked { key: string; name: string; to: RelTo | NoteTo | SpotTo | QuickTo }
 /** 能关联的那几种；笔记、位置不能关联。 */
-export function relTo(p: Picked): RelTo { if (p.to.kind === 'note' || p.to.kind === 'spot') throw new Error(`「${p.name}」不能关联`); return p.to }
+export function relTo(p: Picked): RelTo { if (p.to.kind === 'note' || p.to.kind === 'spot' || p.to.kind === 'quick') throw new Error(`「${p.name}」不能关联`); return p.to }
 export type PickLook = 'name' | 'card' | 'full' | 'table'
 export interface PickJob {
   /** 给谁挑：在地图页上挑时右栏停在它上面。 */
@@ -34,6 +36,8 @@ export interface PickJob {
   has?: (key: string) => boolean
   /** 在地图上挑时，点空白处算选这个位置（放笔记用）。 */
   spots?: true
+  /** 规则速查里没有编号的一节也能勾（写进正文用）。 */
+  quick?: true
   /** 笔记里搜不到时，直接新建这一篇放上去。 */
   fresh?: (name: string) => Promise<void>
   /** 从正文来的：放成什么样子；no = 为什么不能放成这样（空 = 能）。 */

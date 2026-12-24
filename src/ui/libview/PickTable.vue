@@ -27,8 +27,9 @@ watch([() => props.hits, by, dir], async () => {
 }, { immediate: true })
 const list = computed(() => sorted.value ?? props.hits), { range, toTop } = useVirtual(scrollEl, computed(() => list.value.length)), shown = computed(() => list.value.slice(range.value.start, range.value.end))
 watch([() => props.prop, by, dir], toTop)
-const act = (h: ScopedSearchHit): Parameters<typeof rowKeys>[1] => ({ toggle: () => pick.toggle(hitPick(h)), look: () => emit('look', hitLook(h)), finish: () => emit('finish') })
-const only = (h: ScopedSearchHit): void => { if (pick.only(hitPick(h))) emit('finish') }
+const pickOf = (h: ScopedSearchHit): ReturnType<typeof hitPick> => hitPick(h, !!pick.job?.quick)
+const act = (h: ScopedSearchHit): Parameters<typeof rowKeys>[1] => ({ toggle: () => pick.toggle(pickOf(h)), look: () => emit('look', hitLook(h)), finish: () => emit('finish') })
+const only = (h: ScopedSearchHit): void => { if (pick.only(pickOf(h))) emit('finish') }
 const ariaSort = (k: string | null): 'ascending' | 'descending' | undefined => (k && by.value === k ? (dir.value === 'asc' ? 'ascending' : 'descending') : undefined)
 </script>
 
@@ -45,7 +46,7 @@ const ariaSort = (k: string | null): 'ascending' | 'descending' | undefined => (
       <tbody>
         <tr v-if="range.padTop" aria-hidden="true" class="lib-spacer" :style="{ height: `${range.padTop}px` }"><td :colspan="rest.length + 2" /></tr>
         <tr v-for="h in shown" :key="lookKey(hitLook(h))" :data-picked="lookKey(hitLook(h)) === at || undefined" @click="emit('look', hitLook(h))" @dblclick="only(h)">
-          <td class="lib-name"><span class="pk-cell"><PickBox :pick="hitPick(h)" /><button type="button" class="pk-name" data-pick-row @click.stop="emit('look', hitLook(h))" @keydown="rowKeys($event, act(h))">{{ hitName(h) }}</button><small v-if="pick.why(hitPick(h).key)" class="pk-why">{{ pick.why(hitPick(h).key) }}</small></span></td>
+          <td class="lib-name"><span class="pk-cell"><PickBox :pick="pickOf(h)" /><button type="button" class="pk-name" data-pick-row @click.stop="emit('look', hitLook(h))" @keydown="rowKeys($event, act(h))">{{ hitName(h) }}</button><small v-if="pick.why(pickOf(h).key)" class="pk-why">{{ pick.why(pickOf(h).key) }}</small></span></td>
           <td v-for="c in rest" :key="c.i">{{ cell(h, c) }}</td>
           <td class="lib-src">{{ h.variant?.pack ?? hitSource(h) ?? '' }}</td>
         </tr>

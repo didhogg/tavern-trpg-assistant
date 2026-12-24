@@ -34,8 +34,12 @@ export function splitInline(input: string): InlineSeg[] {
 /** 后面的段不是显示文字的标签（{@filter 文字|页面|筛选条件}）：只取第一段。 */
 const FIRST_ONLY = new Set(['filter', 'book', 'adventure'])
 
+/** 显示的字固定在第几格的：{@quickref 标题|书|章|同名第几个|显示的字}。 */
+const LABEL_AT: Readonly<Record<string, number>> = { quickref: 4 }
+
 export function tagLabel(content: string, tag = ''): string {
-  const parts = content.split('|')
+  const parts = content.split('|'), at = LABEL_AT[tag]
+  if (at !== undefined) return (parts[at]?.trim() || parts[0]!).trim()
   const custom = parts.length >= 3 && !FIRST_ONLY.has(tag) ? parts[parts.length - 1] : ''
   return (custom || parts[0]).trim()
 }

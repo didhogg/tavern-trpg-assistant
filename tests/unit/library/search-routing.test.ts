@@ -35,6 +35,11 @@ describe('routeHit：按命中种类分流', () => {
     const r = routeHit(hit(null, 'bookref-quick,4,%e8%b7%b3%e8%b7%83'), corpus, ['bookref-quick'])
     expect(r?.target).toEqual({ kind: 'document', id: 'bookref-quick', chapter: 4, header: '跳跃' })
   })
+  it('同名的第二节：第几个单独拆出来，不拼进节名；节名里自己的逗号还在', () => {
+    expect(parseDocumentHash('bookref-quick,2,%e8%ba%b2%e8%97%8f,1', ['bookref-quick'])).toEqual({ id: 'bookref-quick', chapter: 2, header: '躲藏', index: 1 })
+    expect(parseDocumentHash('bookref-quick,3,cover', ['bookref-quick'])).toEqual({ id: 'bookref-quick', chapter: 3, header: 'cover' })
+    expect(parseDocumentHash('bookref-quick,3,arms%2C%20armor', ['bookref-quick'])).toEqual({ id: 'bookref-quick', chapter: 3, header: 'arms, armor' })
+  })
   it('既不是文档也没有类别的命中（作者的页面类）不交给界面', () => {
     expect(routeHit(hit(null, 'pages-something'), corpus, ['bookref-quick'])).toBeNull()
   })

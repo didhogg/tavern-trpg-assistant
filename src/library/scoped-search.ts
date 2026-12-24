@@ -12,7 +12,7 @@ import type { VariantInfo } from './versions'
 export type SearchTarget =
   | { kind: 'entry' }
   | { kind: 'corpus'; prop: string; id: string; source: string | null; /** 书 / 冒险所在的数据集（自制的在自制数据集里，读全文用 service.corpus(set, prop, id)）。 */ set: string | null }
-  | { kind: 'document'; id: string; chapter: number | null; header: string | null }
+  | { kind: 'document'; id: string; chapter: number | null; header: string | null; /** 同名的第几个，第一个不写。 */ index?: number }
 
 export type ScopedSearchHit = SearchHit & { ref: EntryRef; reason: ViewReason; target: SearchTarget; /** 同编号拆行时才有（B-31）。 */ variant?: VariantInfo }
 

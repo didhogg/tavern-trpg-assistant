@@ -6,6 +6,9 @@ export interface ReaderHeading { name: string; index: number; depth: number; /**
 interface ChapterMeta { name?: string; headers?: Header[] }
 interface NamedBlock { id?: string; name?: string; type?: string; entries?: unknown[] }
 
+/** 作者的 {@quickref} 只指得到这一本（utils.js 的 URL_TO_HASH_BUILDER 写死的）；它的章和节都没有编号，靠标题、第几章、同名的第几个认。 */
+export const QUICKREF = 'bookref-quick'
+
 export const headingText = (title: string): string => splitInline(title).map((part) => part.kind === 'text' ? part.text : tagLabel(part.content, part.tag)).join('').trim()
 export const headingKey = (title: string): string => headingText(title).toLowerCase()
 

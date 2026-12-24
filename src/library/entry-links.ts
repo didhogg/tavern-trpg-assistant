@@ -38,17 +38,21 @@ export interface Located {
   providers?: CorpusProvider[]
 }
 
-/** 文档的作者编号形如 `bookref-quick,4,跳跃`（文档编号,章节序号,小节名）。 */
-export function parseDocumentHash(hash: string, documentIds: Iterable<string>): { id: string; chapter: number | null; header: string | null } | null {
+/** index = 同名的第几个；第一个不写。 */
+export interface DocumentSpot { id: string; chapter: number | null; header: string | null; index?: number }
+/** 文档的作者编号形如 `bookref-quick,4,跳跃`（文档编号,章节序号,小节名），同名的第二个起再多一格。 */
+export function parseDocumentHash(hash: string, documentIds: Iterable<string>): DocumentSpot | null {
   for (const id of documentIds) {
     if (hash !== id && !hash.startsWith(`${id},`)) continue
     const [, ch, ...rest] = hash.split(',')
     const chapter = ch !== undefined && ch !== '' && Number.isInteger(Number(ch)) ? Number(ch) : null
+    // 节名里自己的逗号作者会转码；多出来的一格是数字，就是同名的第几个（从 0 数）
+    const index = rest.length > 1 && /^\d+$/.test(rest.at(-1)!) ? Number(rest.pop()) : null
     let header: string | null = null
     if (rest.length) {
       try { header = decodeURIComponent(rest.join(',')) } catch { header = rest.join(',') }
     }
-    return { id, chapter, header }
+    return { id, chapter, header, ...(index ? { index } : {}) }
   }
   return null
 }
@@ -264,7 +268,7 @@ export class EntryLinks {
     }
     if (!located) located = await this.viaOtherLang(codeSet, meta, view)
     const document = located?.kind === 'document' ? parseDocumentHash(meta.hash, [located.id!]) : null
-    const part = meta.part ?? (document ? { chapter: document.chapter, section: document.header } : null)
+    const part = meta.part ?? (document ? { chapter: document.chapter, section: document.header, ...(document.index ? { ixNamedSection: document.index } : {}) } : null)
     return { tag: meta.tag, name: meta.name, displayText: meta.displayText, source: meta.source, page: meta.page, hash: meta.hash, ...(part ? { part } : {}), located }
   }
 }

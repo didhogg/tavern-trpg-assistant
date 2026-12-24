@@ -95,7 +95,7 @@ export function useInsert(o: { editor: () => Editor; spec: () => SystemNotesSpec
       d.steps.forEach((x) => tr.step(x))
       e.view.dispatch(closeHistory(tr).setSelection(TextSelection.near(tr.doc.resolve(d.selection.from))).scrollIntoView())
     }
-    go(where === 'table' ? 'library' : where, { title: word ? `把“${word.length > 12 ? `${word.slice(0, 12)}…` : word}”连到` : '引用', done: '插进正文', many: !word, state: (k) => { const w = noRef(k); return w ? { no: w } : null }, lost: alive(e), finish, ended: back(e), looks: { at: look, no } })
+    go(where === 'table' ? 'library' : where, { title: word ? `把“${word.length > 12 ? `${word.slice(0, 12)}…` : word}”连到` : '引用', done: '插进正文', many: !word, state: (k) => { const w = noRef(k); return w ? { no: w } : null }, lost: alive(e), finish, ended: back(e), looks: { at: look, no }, quick: true })
   }
 
   /** 名字小窗里的 换成别的…：自己写的显示字不变，写的就是它名字的跟着换。name = 它现在叫什么。 */
@@ -103,7 +103,7 @@ export function useInsert(o: { editor: () => Editor; spec: () => SystemNotesSpec
     const e = o.editor(), where = seekOf(was.raw)
     if (!where) return
     const own = name !== null && shown !== '' && !isNameOf(shown, name) ? shown : undefined
-    go(where, { title: `把「${shown || name || '它'}」换成…`, done: '换成它', many: false, state: (k) => { const w = noRef(k); return w ? { no: w } : null }, lost: alive(e), ended: back(e), finish: async (l) => {
+    go(where, { title: `把「${shown || name || '它'}」换成…`, done: '换成它', many: false, quick: true, state: (k) => { const w = noRef(k); return w ? { no: w } : null }, lost: alive(e), ended: back(e), finish: async (l) => {
       const next = await pill(l[0]!, own), n = e.isDestroyed ? null : e.state.doc.nodeAt(pos)
       if (n?.type.name !== 'pill' || n.attrs.raw !== was.raw) throw new Error('正文里那颗名字已经不在了')
       const tr = closeHistory(e.state.tr.setNodeMarkup(pos, null, { raw: next.raw, text: next.text }, n.marks))

@@ -7,7 +7,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { docToEntries, entriesToDoc } from '../../src/core/map/note-doc'
 import { refKey, type TargetRef } from '../../src/core/map/refs'
 import { systemNotes } from '../../src/rules/system-modules'
-import type { Picked, PickJob } from '../../src/stores/pick'
+import { pillText } from '../../src/core/map/note-pill'
+import { tagLabel } from '../../src/library/inline-text'
+import { relTo, type Picked, type PickJob } from '../../src/stores/pick'
+import { hitPick, quickPick } from '../../src/ui/libview/pick-library'
 import { noteSchema } from '../../src/ui/map-next/notes/schema'
 
 type Row = Record<string, unknown>
@@ -62,7 +65,16 @@ describe('放成名字', () => {
     const r = rig(['见'], '见'); r.api.insert('library'); await job.finish([pick('矿坑', { kind: 'entry', set: 'cn', prop: 'adventure', hash: 'LMoP' }), part('001', '黑龙巢'), part('003', '守卫'), part('004', '入口')])
     expect(r.out()).toEqual(['见{@adventure 矿坑|LMoP}、{@adventure 黑龙巢|LMoP|1}、{@adventure 守卫|LMoP|1|守卫}、{@adventure 入口|LMoP|1|入口|1}'])
   })
-  it('写不进正文的说得出为什么', () => { const k = (r: Row): string => refKey({ kind: 'entry', set: 'cn', prop: 'book', hash: 'X', ...r } as never); expect(noRef(k({ part: 'map:1' }))).toBe('正文里先连到它那一章'); expect(noRef(k({ prop: 'document' }))).toMatch('规则速查'); expect(noRef(k({ part: 'sec:1' }))).toBeNull(); expect(noRef(k({ prop: 'monster' }))).toBeNull() })
+  it('规则速查的一节用作者自己的写法：标题、第几章、同名第几个、显示的字', async () => {
+    const r = rig(['见'], '见'); r.api.insert('library'); expect(job.quick).toBe(true); await job.finish([quickPick(3, '困难地形', 0), quickPick(2, '躲藏', 1)]); expect(r.out()).toEqual(['见{@quickref 困难地形||3}、{@quickref 躲藏||2|1}'])
+    const w = rig(['全身掩护'], '全身掩护', '全身掩护'); w.api.insert('library'); await job.finish([quickPick(3, 'Cover', 0)]); expect(w.out()).toEqual(['{@quickref Cover||3||全身掩护}'])
+    expect(['{@quickref Cover||3||total cover}', '{@quickref 困难地形||3}', '{@quickref 躲藏||2|1}', '{@quickref Cover|PHB|3|1|掩护}'].map((x) => pillText(x))).toEqual(['total cover', '困难地形', '躲藏', '掩护']); expect(tagLabel('困难地形||3', 'quickref')).toBe('困难地形'); expect(seekOf('{@quickref 困难地形||3}')).toBe('library')
+  })
+  it('搜到速查里的一节：写正文时勾的就是那一节，关联时还是整本', () => {
+    const hit = { doc: { n: 'Cover', cn: '掩护' }, prop: null, ref: { set: 'cn', prop: 'document', hash: 'bookref-quick' }, target: { kind: 'document', id: 'bookref-quick', chapter: 3, header: '掩护' } } as never
+    expect(hitPick(hit, true).to).toEqual({ kind: 'quick', chapter: 3, section: '掩护', index: 0 }); expect(hitPick(hit).to).toMatchObject({ kind: 'entry', prop: 'document', hash: 'bookref-quick' }); expect(() => relTo(hitPick(hit, true))).toThrow('不能关联')
+  })
+  it('写不进正文的说得出为什么', () => { const k = (r: Row): string => refKey({ kind: 'entry', set: 'cn', prop: 'book', hash: 'X', ...r } as never); expect(noRef(k({ part: 'map:1' }))).toBe('正文里先连到它那一章'); expect(noRef(k({ prop: 'document', hash: 'bookref-quick' }))).toBe('勾右边目录里的一节'); expect(noRef(k({ prop: 'document', hash: 'bookref-dmscreen' }))).toBe('这一本没有能写进正文的写法'); expect(noRef(k({ part: 'sec:1' }))).toBeNull(); expect(noRef(k({ prop: 'monster' }))).toBeNull() })
 })
 
 describe('放成卡片、整张、一张表', () => {

@@ -7,6 +7,7 @@ import { tagsOf } from '../../../core/map/note-pill'
 import { linkTag, parseTarget, safeLabel, targetString, type TrpgTarget } from '../../../core/map/note-tags'
 import { parseExt } from '../../../core/map/lineage'
 import { parseKey } from '../../../core/map/refs'
+import { QUICKREF } from '../../../library/reader-content'
 import type { ListCells } from '../../../library/runtime/frame/sort-commands'
 import type { SystemNotesSpec } from '../../../rules/system-modules'
 import type { Picked } from '../../../stores/pick'
@@ -24,12 +25,12 @@ export function noRef(key: string): string | null {
   if (i.kind === 'ext') return '不在这个战役里'
   if (i.kind !== 'entry') return null
   if (i.part && !i.part.startsWith('sec:')) return '正文里先连到它那一章'
-  return i.prop === 'document' ? '规则速查没有能写进正文的写法' : null
+  return i.prop !== 'document' ? null : i.hash === QUICKREF ? '勾右边目录里的一节' : '这一本没有能写进正文的写法'
 }
 /** 整本书、一章、一节。 */
 export function isBookKey(key: string): boolean { const i = parseKey(key); return i?.kind === 'entry' && isBook(i.prop) }
 /** 放不放得成卡片、整张：书和章节、笔记里的一个标题不行。 */
-export const canCard = (p: Picked): boolean => (p.to.kind === 'note' ? !p.to.heading : p.to.kind === 'entry' ? !p.to.part && !isBook(p.to.prop) : !['spot', 'url', 'asset', 'ext'].includes(p.to.kind))
+export const canCard = (p: Picked): boolean => (p.to.kind === 'note' ? !p.to.heading : p.to.kind === 'entry' ? !p.to.part && !isBook(p.to.prop) : !['spot', 'quick', 'url', 'asset', 'ext'].includes(p.to.kind))
 /** 能不能列成表里的一行：只有资料条目。 */
 export const canRow = (p: Picked): boolean => p.to.kind === 'entry' && !p.to.part && !isBook(p.to.prop)
 
@@ -37,6 +38,13 @@ export const canRow = (p: Picked): boolean => p.to.kind === 'entry' && !p.to.par
 export interface BookSpot { chapter: number; section?: string; index?: number }
 export const bookTag = (prop: string, label: string, id: string, at: BookSpot | null): string =>
   `{@${prop} ${[label, id, ...(at ? [String(at.chapter), ...(at.section ? [at.section, ...(at.index ? [String(at.index)] : [])] : [])] : [])].map(safeLabel).join('|')}}`
+
+/** 规则速查的一节，作者的写法：标题|书（空着）|第几章|同名第几个|显示的字；后面用不着的格子不写。 */
+export function quickTag(section: string, chapter: number, index: number, label: string): string {
+  const cells = [section, '', String(chapter), index ? String(index) : '', label === section ? '' : label].map(safeLabel)
+  while (!cells.at(-1)) cells.pop()
+  return `{@quickref ${cells.join('|')}}`
+}
 
 function targetOf(to: Picked['to']): TrpgTarget {
   switch (to.kind) {
@@ -53,6 +61,7 @@ function targetOf(to: Picked['to']): TrpgTarget {
 /** 一颗名字。label = 显示的字，不给就写它的名字；at = 书里的哪一处（调用方先读好目录）。 */
 export function pillOf(p: Picked, label?: string, at: BookSpot | null = null): Pill {
   const t = p.to, shown = label ?? (t.kind === 'note' && t.heading ? t.heading : p.name)
+  if (t.kind === 'quick') return { raw: quickTag(t.section, t.chapter, t.index, shown), text: safeLabel(shown) === shown ? null : shown }
   if (t.kind === 'entry' && BOOKS.has(t.prop)) { const raw = bookTag(t.prop, shown, t.hash, at); return { raw, text: safeLabel(shown) === shown ? null : shown } }
   if (t.kind === 'entry') return { raw: linkTag(shown, targetOf(t)), text: safeLabel(shown) === shown ? null : shown }
   return linkPill(shown, targetString(targetOf(t))).attrs as unknown as Pill
@@ -62,7 +71,7 @@ export function pillOf(p: Picked, label?: string, at: BookSpot | null = null): P
 export type Seek = 'library' | 'actors' | 'map' | 'notes'
 export function seekOf(raw: string): Seek | null {
   const to = pillTarget(raw), t = to ? parseTarget(to) : null
-  if (!to) { const tag = tagsOf(raw)[0]?.tag; return tag && BOOKS.has(tag) ? 'library' : null }
+  if (!to) { const tag = tagsOf(raw)[0]?.tag; return tag && (BOOKS.has(tag) || tag === 'quickref') ? 'library' : null }
   if (!t) return null
   const away = extOf(t), kind = away ? parseExt(away)?.kind : t.kind
   switch (kind) {

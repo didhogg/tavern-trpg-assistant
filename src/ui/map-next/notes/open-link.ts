@@ -57,7 +57,7 @@ export function useOpenLink(from: () => From | undefined) {
         const r = await resolveTagOnce(app.svc(), codeSet, `@${seg.tag}`, seg.content)
         if (r.kind === 'dice') { dice.open(r.entry, codeSet, {}); return }
         if (r.kind === 'link' && r.target.located?.kind === 'entry') { openEntry({ set: r.target.located.set, prop: r.target.located.prop, hash: r.target.located.hash }, r.label); return }
-        if (r.kind === 'link' && r.target.located?.kind === 'corpus') { const at = r.target.located; openReader({ set: at.set, prop: at.prop, id: at.id ?? at.hash, name: r.label, ...(r.target.part ? { part: r.target.part } : {}) }); return } // 书、冒险：停在写着的那一章、那一节
+        if (r.kind === 'link' && (r.target.located?.kind === 'corpus' || r.target.located?.kind === 'document')) { const at = r.target.located; openReader({ set: at.set, prop: at.prop, id: at.id ?? at.hash, name: r.label, ...(r.target.part ? { part: r.target.part } : {}) }); return } // 书、冒险、规则速查：停在写着的那一章、那一节
         if (r.kind === 'link') { info(`库里找不到「${r.label}」：可能它所在的书或包还没装`); return }
       } catch (e) { console.warn('[trpg-assistant] 药丸解析失败', e) }
     }
