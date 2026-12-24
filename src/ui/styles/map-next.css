@@ -112,7 +112,9 @@ button.mn-card:disabled span { color: inherit; }
 .mn-canvas { position: absolute; inset: 0; z-index: 1; background: var(--bg-sunk); }
 .mn-canvas__host { position: absolute; inset: 0; background: var(--bg-sunk); outline: none; }
 .mn-canvas__loading { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: var(--sp-3); color: var(--text2); font-size: var(--fs-sm); pointer-events: none; }
-.mn-canvas__fail { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; padding: var(--sp-4); }
+/* 说明卡摆在画布中间，整层让鼠标穿过去：底图没了，地点、图块、图钉照样点得中，图照样拖 */
+.mn-canvas__fail { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; padding: var(--sp-4); pointer-events: none; }
+.mn-canvas__fail > * { pointer-events: auto; }
 .mn-canvas__fail .mn-card { max-width: 340px; }
 .mn-spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--primary); animation: mn-spin var(--dur-spin) linear infinite; }
 @keyframes mn-spin { to { transform: rotate(360deg); } }
