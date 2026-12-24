@@ -1,5 +1,5 @@
 import { n as e } from "./rolldown-runtime-QGRDbDUS.js";
-import { i as t } from "./registry-LWerci05.js";
+import { i as t } from "./registry-DosWLc5R.js";
 // src/core/map/content/drawing.ts
 var n = /* @__PURE__ */ new Set([
 	"image/png",

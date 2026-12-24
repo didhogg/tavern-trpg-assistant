@@ -10,8 +10,7 @@ var t = class extends Error {
 function n(e) {
 	return e?.name === "QuotaExceededError";
 }
-// src/core/assets/registry/foundry-file-formats.ts
-var r = {
+var r = "存储空间不足：可以清空最近删除的存档", i = {
 	IMAGE: {
 		apng: "image/apng",
 		avif: "image/avif",
@@ -67,27 +66,27 @@ var r = {
 		stl: "model/stl",
 		usdz: "model/vnd.usdz+zip"
 	}
-}, i = 1048576, a = [
+}, a = 1048576, o = [
 	{
 		id: "image",
 		label: "图片",
 		foundry: ["IMAGE"],
 		preview: "image",
-		autoPreviewLimit: 12 * i
+		autoPreviewLimit: 12 * a
 	},
 	{
 		id: "animated",
 		label: "动图",
 		foundry: [],
 		preview: "image",
-		autoPreviewLimit: 6 * i
+		autoPreviewLimit: 6 * a
 	},
 	{
 		id: "video",
 		label: "视频",
 		foundry: ["VIDEO"],
 		preview: "video",
-		autoPreviewLimit: 24 * i
+		autoPreviewLimit: 24 * a
 	},
 	{
 		id: "audio",
@@ -101,7 +100,7 @@ var r = {
 		label: "文档",
 		foundry: ["TEXT"],
 		preview: "text",
-		autoPreviewLimit: 1 * i
+		autoPreviewLimit: 1 * a
 	},
 	{
 		id: "model3d",
@@ -117,105 +116,105 @@ var r = {
 		preview: "icon",
 		autoPreviewLimit: 0
 	}
-], o = (e) => a.find((t) => t.id === e) ?? a[a.length - 1];
-function s(e) {
+], s = (e) => o.find((t) => t.id === e) ?? o[o.length - 1];
+function c(e) {
 	let t = e.toLowerCase().replace(/^\./, "");
-	for (let e of a) for (let n of e.foundry) {
-		let i = r[n][t];
-		if (i) return {
+	for (let e of o) for (let n of e.foundry) {
+		let r = i[n][t];
+		if (r) return {
 			format: e.id,
-			mime: i
+			mime: r
 		};
 	}
 	return null;
 }
-function c(e) {
+function l(e) {
 	let t = e.toLowerCase(), n = [];
-	for (let e of Object.keys(r)) for (let [i, a] of Object.entries(r[e])) a === t && !n.includes(i) && n.push(i);
+	for (let e of Object.keys(i)) for (let [r, a] of Object.entries(i[e])) a === t && !n.includes(r) && n.push(r);
 	return n.length ? n.includes("jpg") ? "jpg" : n.find((e) => e !== "m4v" && e !== "mid") ?? n[0] : null;
 }
 // src/core/assets/registry/sniff.ts
-var l = (e, t, n) => String.fromCharCode(...e.subarray(t, Math.min(n, e.length))), u = (e, t) => e[t] ?? -1, d = [
+var u = (e, t, n) => String.fromCharCode(...e.subarray(t, Math.min(n, e.length))), d = (e, t) => e[t] ?? -1, f = [
 	{
 		mime: "image/png",
-		test: (e) => u(e, 0) === 137 && l(e, 1, 4) === "PNG",
-		format: (e) => p(e, "acTL") ? "animated" : "image"
+		test: (e) => d(e, 0) === 137 && u(e, 1, 4) === "PNG",
+		format: (e) => m(e, "acTL") ? "animated" : "image"
 	},
 	{
 		mime: "image/jpeg",
-		test: (e) => u(e, 0) === 255 && u(e, 1) === 216 && u(e, 2) === 255
+		test: (e) => d(e, 0) === 255 && d(e, 1) === 216 && d(e, 2) === 255
 	},
 	{
 		mime: "image/gif",
-		test: (e) => /^GIF8[79]a$/.test(l(e, 0, 6)),
-		format: (e) => m(e) > 1 ? "animated" : "image"
+		test: (e) => /^GIF8[79]a$/.test(u(e, 0, 6)),
+		format: (e) => h(e) > 1 ? "animated" : "image"
 	},
 	{
 		mime: "image/webp",
-		test: (e) => l(e, 0, 4) === "RIFF" && l(e, 8, 12) === "WEBP",
-		format: (e) => l(e, 12, 16) === "VP8X" && u(e, 20) & 2 ? "animated" : "image"
+		test: (e) => u(e, 0, 4) === "RIFF" && u(e, 8, 12) === "WEBP",
+		format: (e) => u(e, 12, 16) === "VP8X" && d(e, 20) & 2 ? "animated" : "image"
 	},
 	{
 		mime: "image/avif",
-		test: (e) => l(e, 4, 8) === "ftyp" && /^avi[fs]/.test(l(e, 8, 12))
+		test: (e) => u(e, 4, 8) === "ftyp" && /^avi[fs]/.test(u(e, 8, 12))
 	},
 	{
 		mime: "image/bmp",
-		test: (e) => l(e, 0, 2) === "BM" && e.length > 14
+		test: (e) => u(e, 0, 2) === "BM" && e.length > 14
 	},
 	{
 		mime: "image/tiff",
-		test: (e) => ["II*\0", "MM\0*"].includes(l(e, 0, 4))
+		test: (e) => ["II*\0", "MM\0*"].includes(u(e, 0, 4))
 	},
 	{
 		mime: "video/mp4",
-		test: (e) => l(e, 4, 8) === "ftyp" && !/^avi[fs]/.test(l(e, 8, 12))
+		test: (e) => u(e, 4, 8) === "ftyp" && !/^avi[fs]/.test(u(e, 8, 12))
 	},
 	{
 		mime: "video/webm",
-		test: (e) => u(e, 0) === 26 && u(e, 1) === 69 && u(e, 2) === 223 && u(e, 3) === 163
+		test: (e) => d(e, 0) === 26 && d(e, 1) === 69 && d(e, 2) === 223 && d(e, 3) === 163
 	},
 	{
 		mime: "audio/ogg",
-		test: (e) => l(e, 0, 4) === "OggS"
+		test: (e) => u(e, 0, 4) === "OggS"
 	},
 	{
 		mime: "audio/flac",
-		test: (e) => l(e, 0, 4) === "fLaC"
+		test: (e) => u(e, 0, 4) === "fLaC"
 	},
 	{
 		mime: "audio/wav",
-		test: (e) => l(e, 0, 4) === "RIFF" && l(e, 8, 12) === "WAVE"
+		test: (e) => u(e, 0, 4) === "RIFF" && u(e, 8, 12) === "WAVE"
 	},
 	{
 		mime: "audio/mpeg",
-		test: (e) => l(e, 0, 3) === "ID3" || u(e, 0) === 255 && (u(e, 1) & 224) == 224
+		test: (e) => u(e, 0, 3) === "ID3" || d(e, 0) === 255 && (d(e, 1) & 224) == 224
 	},
 	{
 		mime: "application/pdf",
-		test: (e) => l(e, 0, 5) === "%PDF-"
+		test: (e) => u(e, 0, 5) === "%PDF-"
 	},
 	{
 		mime: "model/gltf-binary",
-		test: (e) => l(e, 0, 4) === "glTF"
+		test: (e) => u(e, 0, 4) === "glTF"
 	}
-], f = (e) => e.startsWith("image/") ? "image" : e.startsWith("video/") ? "video" : e.startsWith("audio/") ? "audio" : e === "application/pdf" ? "document" : e.startsWith("model/") ? "model3d" : "unknown";
-function p(e, t) {
+], p = (e) => e.startsWith("image/") ? "image" : e.startsWith("video/") ? "video" : e.startsWith("audio/") ? "audio" : e === "application/pdf" ? "document" : e.startsWith("model/") ? "model3d" : "unknown";
+function m(e, t) {
 	for (let n = 8; n + 8 <= e.length;) {
-		let r = (u(e, n) << 24 | u(e, n + 1) << 16 | u(e, n + 2) << 8 | u(e, n + 3)) >>> 0, i = l(e, n + 4, n + 8);
+		let r = (d(e, n) << 24 | d(e, n + 1) << 16 | d(e, n + 2) << 8 | d(e, n + 3)) >>> 0, i = u(e, n + 4, n + 8);
 		if (i === t) return !0;
 		if (i === "IDAT" || i === "IEND") return !1;
 		n += 12 + r;
 	}
 	return !1;
 }
-function m(e) {
+function h(e) {
 	let t = 0;
 	for (let n = 13; n + 1 < e.length; n++) if (e[n] === 33 && e[n + 1] === 249 && (t++, t > 1)) return t;
 	return t;
 }
-var h = /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i, g = (e) => new TextDecoder("utf-8", { fatal: !1 }).decode(e.subarray(0, Math.min(e.length, 262144)));
-function _(e) {
+var g = /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i, _ = (e) => new TextDecoder("utf-8", { fatal: !1 }).decode(e.subarray(0, Math.min(e.length, 262144)));
+function v(e) {
 	if (/<(?:style|script|image|foreignObject|linearGradient|radialGradient|pattern|filter|mask)\b|url\(/i.test(e)) return !1;
 	let t = /<svg\b([^>]*)>/i.exec(e)?.[1] ?? "", n = (e, t) => {
 		let n = RegExp(`(?:^|\\s)${t}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(e);
@@ -230,11 +229,11 @@ function _(e) {
 	}
 	return o.size === 1;
 }
-function v(e, t = {}) {
-	let n = /\.([a-z0-9]+)$/i.exec(t.name ?? "")?.[1]?.toLowerCase(), r = n ? s(n) : null, i = d.find((t) => t.test(e)), a, o, l = "content";
-	if (i) a = i.mime, t.mime?.startsWith("audio/") && (a === "video/webm" || a === "audio/ogg") && (a = t.mime), o = i.format ? i.format(e) : f(a);
-	else if (h.test(g(e))) a = "image/svg+xml", o = "image";
-	else if (r) a = r.mime, o = r.format, l = "extension";
+function y(e, t = {}) {
+	let n = /\.([a-z0-9]+)$/i.exec(t.name ?? "")?.[1]?.toLowerCase(), r = n ? c(n) : null, i = f.find((t) => t.test(e)), a, o, s = "content";
+	if (i) a = i.mime, t.mime?.startsWith("audio/") && (a === "video/webm" || a === "audio/ogg") && (a = t.mime), o = i.format ? i.format(e) : p(a);
+	else if (g.test(_(e))) a = "image/svg+xml", o = "image";
+	else if (r) a = r.mime, o = r.format, s = "extension";
 	else return {
 		format: "unknown",
 		mime: t.mime || "application/octet-stream",
@@ -242,17 +241,17 @@ function v(e, t = {}) {
 		trusted: "none",
 		mismatch: !1
 	};
-	let u = c(a) ?? n ?? "bin", p = r?.mime;
+	let u = l(a) ?? n ?? "bin", d = r?.mime;
 	return {
 		format: o,
 		mime: a,
 		ext: u,
-		trusted: l,
-		mismatch: l === "content" && !!p && p !== a && (p !== "video/webm" || a !== "audio/webm"),
-		...a === "image/svg+xml" ? { monochrome: _(g(e)) } : {}
+		trusted: s,
+		mismatch: s === "content" && !!d && d !== a && (d !== "video/webm" || a !== "audio/webm"),
+		...a === "image/svg+xml" ? { monochrome: v(_(e)) } : {}
 	};
 }
-var y = [
+var b = [
 	{
 		mime: "image/png",
 		test: (e) => e.length >= 8 && e[0] === 137 && e[1] === 80 && e[2] === 78 && e[3] === 71
@@ -270,22 +269,22 @@ var y = [
 		test: (e) => e.length >= 12 && String.fromCharCode(...e.slice(0, 4)) === "RIFF" && String.fromCharCode(...e.slice(8, 12)) === "WEBP"
 	}
 ];
-function b(e) {
-	return y.find((t) => t.test(e))?.mime;
+function x(e) {
+	return b.find((t) => t.test(e))?.mime;
 }
-function x(e, n) {
-	let r = b(n);
+function S(e, n) {
+	let r = x(n);
 	if (r) {
 		if (n.length > 10485760) throw new t("E_BAD_CONTENT", `文件内容损坏：图片「${e}」过大`);
 		return r;
 	}
-	let i = v(n);
+	let i = y(n);
 	if (i.trusted !== "content") throw new t("E_BAD_CONTENT", `文件内容损坏：图片「${e}」不合法`);
 	if (n.length > 67108864) throw new t("E_BAD_CONTENT", `文件内容损坏：素材「${e}」过大`);
 	return i.mime;
 }
-function S(e) {
-	let t = v(e);
+function C(e) {
+	let t = y(e);
 	return t.trusted === "content" ? t.mime : "application/octet-stream";
 }
 (/* @__PURE__ */ e(((e, t, n) => {
@@ -1281,7 +1280,7 @@ function S(e) {
 					}
 				],
 				remote_package_size: 11595145
-			}, (typeof window > "u" ? "undefined" : n(window)) === "object" ? window.encodeURIComponent(window.location.pathname.toString().substring(0, window.location.pathname.toString().lastIndexOf("/")) + "/") : typeof process > "u" && typeof location < "u" && encodeURIComponent(location.pathname.toString().substring(0, location.pathname.toString().lastIndexOf("/")) + "/"), C = "gdal3WebAssembly.data", typeof m.locateFilePackage != "function" || m.locateFile || (m.locateFile = m.locateFilePackage, ce("warning: you defined Module.locateFilePackage, that has been renamed to Module.locateFile (using your locateFilePackage for now)")), C = m.locateFile ? m.locateFile(C, "") : C, E = r.remote_package_size, l = null, (u = m.getPreloadedPackage ? m.getPreloadedPackage(C, E) : null) || (i = C, a = E, o = function(e) {
+			}, (typeof window > "u" ? "undefined" : n(window)) === "object" ? window.encodeURIComponent(window.location.pathname.toString().substring(0, window.location.pathname.toString().lastIndexOf("/")) + "/") : typeof process > "u" && typeof location < "u" && encodeURIComponent(location.pathname.toString().substring(0, location.pathname.toString().lastIndexOf("/")) + "/"), C = "gdal3WebAssembly.data", typeof m.locateFilePackage != "function" || m.locateFile || (m.locateFile = m.locateFilePackage, se("warning: you defined Module.locateFilePackage, that has been renamed to Module.locateFile (using your locateFilePackage for now)")), C = m.locateFile ? m.locateFile(C, "") : C, E = r.remote_package_size, l = null, (u = m.getPreloadedPackage ? m.getPreloadedPackage(C, E) : null) || (i = C, a = E, o = function(e) {
 				l ? (l(e), l = null) : u = e;
 			}, s = function(e) {
 				console.error("package error:", e);
@@ -1336,36 +1335,36 @@ function S(e) {
 					r.status == 200 || r.status == 0 && r.response ? t(r.response) : n();
 				}, r.onerror = n, r.send(null);
 			});
-			var D, re, O, k, ie, A, j, ae, oe, se = m.print || console.log.bind(console), ce = m.printErr || console.error.bind(console), le = (Object.assign(m, C), m.arguments && m.arguments, m.thisProgram && (ee = m.thisProgram), m.quit && (w = m.quit), m.wasmBinary && (D = m.wasmBinary), (typeof WebAssembly > "u" ? "undefined" : n(WebAssembly)) != "object" && F("no native wasm support detected"), !1);
-			function ue(e, t) {
-				e || F(t);
+			var D, O, k, A, re, j, M, ie, ae, oe = m.print || console.log.bind(console), se = m.printErr || console.error.bind(console), ce = (Object.assign(m, C), m.arguments && m.arguments, m.thisProgram && (ee = m.thisProgram), m.quit && (w = m.quit), m.wasmBinary && (D = m.wasmBinary), (typeof WebAssembly > "u" ? "undefined" : n(WebAssembly)) != "object" && _e("no native wasm support detected"), !1);
+			function le(e, t) {
+				e || _e(t);
 			}
-			function M() {
-				var e = re.buffer;
-				m.HEAP8 = O = new Int8Array(e), m.HEAP16 = ie = new Int16Array(e), m.HEAPU8 = k = new Uint8Array(e), m.HEAPU16 = new Uint16Array(e), m.HEAP32 = A = new Int32Array(e), m.HEAPU32 = j = new Uint32Array(e), m.HEAPF32 = ae = new Float32Array(e), m.HEAPF64 = oe = new Float64Array(e);
+			function N() {
+				var e = O.buffer;
+				m.HEAP8 = k = new Int8Array(e), m.HEAP16 = re = new Int16Array(e), m.HEAPU8 = A = new Uint8Array(e), m.HEAPU16 = new Uint16Array(e), m.HEAP32 = j = new Int32Array(e), m.HEAPU32 = M = new Uint32Array(e), m.HEAPF32 = ie = new Float32Array(e), m.HEAPF64 = ae = new Float64Array(e);
 			}
-			var de = [], fe = [], pe = [];
+			var ue = [], de = [], fe = [];
+			function pe() {
+				if (m.preRun) for (typeof m.preRun == "function" && (m.preRun = [m.preRun]); m.preRun.length;) e = m.preRun.shift(), ue.unshift(e);
+				var e;
+				we(ue);
+			}
 			function me() {
-				if (m.preRun) for (typeof m.preRun == "function" && (m.preRun = [m.preRun]); m.preRun.length;) e = m.preRun.shift(), de.unshift(e);
+				if (m.postRun) for (typeof m.postRun == "function" && (m.postRun = [m.postRun]); m.postRun.length;) e = m.postRun.shift(), fe.unshift(e);
 				var e;
-				we(de);
+				we(fe);
 			}
-			function he() {
-				if (m.postRun) for (typeof m.postRun == "function" && (m.postRun = [m.postRun]); m.postRun.length;) e = m.postRun.shift(), pe.unshift(e);
-				var e;
-				we(pe);
-			}
-			var N = 0, ge = null;
-			function P(e) {
+			var P = 0, he = null;
+			function F(e) {
 				var t;
-				N++, (t = m.monitorRunDependencies) != null && t.call(m, N);
+				P++, (t = m.monitorRunDependencies) != null && t.call(m, P);
+			}
+			function ge(e) {
+				var t;
+				P--, (t = m.monitorRunDependencies) != null && t.call(m, P), P == 0 && he && (t = he, he = null, t());
 			}
 			function _e(e) {
-				var t;
-				N--, (t = m.monitorRunDependencies) != null && t.call(m, N), N == 0 && ge && (t = ge, ge = null, t());
-			}
-			function F(e) {
-				(n = m.onAbort) != null && n.call(m, e), ce(e = "Aborted(" + e + ")"), le = !0, e += ". Build with -sASSERTIONS for more info.";
+				(n = m.onAbort) != null && n.call(m, e), se(e = "Aborted(" + e + ")"), ce = !0, e += ". Build with -sASSERTIONS for more info.";
 				var n = new WebAssembly.RuntimeError(e);
 				throw t(n), n;
 			}
@@ -1402,7 +1401,7 @@ function S(e) {
 				}).then(function(e) {
 					return e;
 				}).then(n, function(e) {
-					ce(`failed to asynchronously prepare wasm: ${e}`), F(e);
+					se(`failed to asynchronously prepare wasm: ${e}`), _e(e);
 				});
 			}
 			function Ce(e) {
@@ -1423,7 +1422,7 @@ function S(e) {
 				return a;
 			}
 			function R(e, t) {
-				return e ? Ee(k, e, t) : "";
+				return e ? Ee(A, e, t) : "";
 			}
 			function z(e) {
 				var t = ke[e];
@@ -1432,30 +1431,30 @@ function S(e) {
 			var De, Oe = typeof TextDecoder < "u" ? new TextDecoder("utf8") : void 0, ke = [], B = [], Ae = 0, je = 0;
 			function Me(e) {
 				this.excPtr = e, this.ptr = e - 24, this.set_type = function(e) {
-					j[this.ptr + 4 >> 2] = e;
+					M[this.ptr + 4 >> 2] = e;
 				}, this.get_type = function() {
-					return j[this.ptr + 4 >> 2];
+					return M[this.ptr + 4 >> 2];
 				}, this.set_destructor = function(e) {
-					j[this.ptr + 8 >> 2] = e;
+					M[this.ptr + 8 >> 2] = e;
 				}, this.get_destructor = function() {
-					return j[this.ptr + 8 >> 2];
+					return M[this.ptr + 8 >> 2];
 				}, this.set_caught = function(e) {
-					O[this.ptr + 12 | 0] = e = +!!e;
+					k[this.ptr + 12 | 0] = e = +!!e;
 				}, this.get_caught = function() {
-					return O[this.ptr + 12 | 0] != 0;
+					return k[this.ptr + 12 | 0] != 0;
 				}, this.set_rethrown = function(e) {
-					O[this.ptr + 13 | 0] = e = +!!e;
+					k[this.ptr + 13 | 0] = e = +!!e;
 				}, this.get_rethrown = function() {
-					return O[this.ptr + 13 | 0] != 0;
+					return k[this.ptr + 13 | 0] != 0;
 				}, this.init = function(e, t) {
 					this.set_adjusted_ptr(0), this.set_type(e), this.set_destructor(t);
 				}, this.set_adjusted_ptr = function(e) {
-					j[this.ptr + 16 >> 2] = e;
+					M[this.ptr + 16 >> 2] = e;
 				}, this.get_adjusted_ptr = function() {
-					return j[this.ptr + 16 >> 2];
+					return M[this.ptr + 16 >> 2];
 				}, this.get_exception_ptr = function() {
 					var e;
-					return Pt(this.get_type()) ? j[this.excPtr >> 2] : (e = this.get_adjusted_ptr()) === 0 ? this.excPtr : e;
+					return Pt(this.get_type()) ? M[this.excPtr >> 2] : (e = this.get_adjusted_ptr()) === 0 ? this.excPtr : e;
 				};
 			}
 			function Ne(e) {
@@ -1520,7 +1519,7 @@ function S(e) {
 						return t.set(e(t.byteLength)), t;
 					});
 				} catch {}
-				F("initRandomDevice");
+				_e("initRandomDevice");
 			}, Fe = function(e) {
 				return (Fe = Pe())(e);
 			}, Ie = {
@@ -1587,7 +1586,7 @@ function S(e) {
 			function Ve(e) {
 				n = e, t = 65536, e = Math.ceil(n / t) * t;
 				var t, n = Ot(65536, e);
-				return n ? (t = n, n = e, k.fill(0, t, t + n), t) : 0;
+				return n ? (t = n, n = e, A.fill(0, t, t + n), t) : 0;
 			}
 			function He(e, t) {
 				var n = 0;
@@ -1660,10 +1659,10 @@ function S(e) {
 						return Le.shift();
 					},
 					put_char: function(e, t) {
-						t === null || t === 10 ? (se(Ee(e.output, 0)), e.output = []) : t != 0 && e.output.push(t);
+						t === null || t === 10 ? (oe(Ee(e.output, 0)), e.output = []) : t != 0 && e.output.push(t);
 					},
 					fsync: function(e) {
-						e.output && 0 < e.output.length && (se(Ee(e.output, 0)), e.output = []);
+						e.output && 0 < e.output.length && (oe(Ee(e.output, 0)), e.output = []);
 					},
 					ioctl_tcgets: function(e) {
 						return {
@@ -1716,10 +1715,10 @@ function S(e) {
 				},
 				default_tty1_ops: {
 					put_char: function(e, t) {
-						t === null || t === 10 ? (ce(Ee(e.output, 0)), e.output = []) : t != 0 && e.output.push(t);
+						t === null || t === 10 ? (se(Ee(e.output, 0)), e.output = []) : t != 0 && e.output.push(t);
 					},
 					fsync: function(e) {
-						e.output && 0 < e.output.length && (ce(Ee(e.output, 0)), e.output = []);
+						e.output && 0 < e.output.length && (se(Ee(e.output, 0)), e.output = []);
 					}
 				}
 			}, H = {
@@ -1842,7 +1841,7 @@ function S(e) {
 						return o;
 					},
 					write: function(e, t, n, r, i, a) {
-						if (t.buffer === O.buffer && (a = !1), !r) return 0;
+						if (t.buffer === k.buffer && (a = !1), !r) return 0;
 						var o = e.node;
 						if (o.timestamp = Date.now(), t.subarray && (!o.contents || o.contents.subarray)) {
 							if (a) return o.contents = t.subarray(n, n + r), o.usedBytes = r;
@@ -1863,9 +1862,9 @@ function S(e) {
 					mmap: function(e, t, n, r, i) {
 						if (!q.isFile(e.node.mode)) throw new q.ErrnoError(43);
 						var a, o, e = e.node.contents;
-						if (2 & i || e.buffer !== O.buffer) {
+						if (2 & i || e.buffer !== k.buffer) {
 							if ((0 < n || n + t < e.length) && (e = e.subarray ? e.subarray(n, n + t) : Array.prototype.slice.call(e, n, n + t)), o = !0, !(a = Ve(t))) throw new q.ErrnoError(48);
-							O.set(e, a);
+							k.set(e, a);
 						} else o = !1, a = e.byteOffset;
 						return {
 							ptr: a,
@@ -2184,7 +2183,7 @@ function S(e) {
 					},
 					mmap: function(e, t, n, r, i) {
 						var a;
-						if (q.isFile(e.node.mode)) return a = Ve(t), G.stream_ops.read(e, O, a, t, n), {
+						if (q.isFile(e.node.mode)) return a = Ve(t), G.stream_ops.read(e, k, a, t, n), {
 							ptr: a,
 							allocated: !0
 						};
@@ -2199,7 +2198,7 @@ function S(e) {
 				FILE_MODE: 33279,
 				reader: null,
 				mount: function(e) {
-					ue(ne), K.reader ||= new FileReaderSync();
+					le(ne), K.reader ||= new FileReaderSync();
 					var t = K.createNode(null, "/", K.DIR_MODE, 0), n = {};
 					function r(e) {
 						for (var r = e.split("/"), i = t, a = 0; a < r.length - 1; a++) {
@@ -2224,7 +2223,7 @@ function S(e) {
 				},
 				createNode: function(e, t, n, r, i, a) {
 					var o = q.createNode(e, t, n);
-					return o.mode = n, o.node_ops = K.node_ops, o.stream_ops = K.stream_ops, o.timestamp = (a || /* @__PURE__ */ new Date()).getTime(), ue(K.FILE_MODE !== K.DIR_MODE), n === K.FILE_MODE ? (o.size = i.size, o.contents = i) : (o.size = 4096, o.contents = {}), e && (e.contents[t] = o), o;
+					return o.mode = n, o.node_ops = K.node_ops, o.stream_ops = K.stream_ops, o.timestamp = (a || /* @__PURE__ */ new Date()).getTime(), le(K.FILE_MODE !== K.DIR_MODE), n === K.FILE_MODE ? (o.size = i.size, o.contents = i) : (o.size = 4096, o.contents = {}), e && (e.contents[t] = o), o;
 				},
 				node_ops: {
 					getattr: function(e) {
@@ -2515,7 +2514,7 @@ function S(e) {
 					return t;
 				},
 				syncfs: function(e, t) {
-					typeof e == "function" && (t = e, e = !1), q.syncFSRequests++, 1 < q.syncFSRequests && ce(`warning: ${q.syncFSRequests} FS.syncfs operations in flight at once, probably just doing extra work`);
+					typeof e == "function" && (t = e, e = !1), q.syncFSRequests++, 1 < q.syncFSRequests && se(`warning: ${q.syncFSRequests} FS.syncfs operations in flight at once, probably just doing extra work`);
 					var n = q.getMounts(q.root.mount), r = 0;
 					function i(e) {
 						return q.syncFSRequests--, t(e);
@@ -3009,7 +3008,7 @@ function S(e) {
 								throw Error("Couldn't load " + n + ". Status: " + i.status);
 							}(t, i)), o.chunks[e] === void 0) throw Error("doXHR failed!");
 							return o.chunks[e];
-						}), !e && r || (a = r = 1, r = this.getter(0).length, a = r, se("LazyFiles on gzip forces download of the whole file when length is accessed")), this._length = r, this._chunkSize = a, this.lengthKnown = !0;
+						}), !e && r || (a = r = 1, r = this.getter(0).length, a = r, oe("LazyFiles on gzip forces download of the whole file when length is accessed")), this._length = r, this._chunkSize = a, this.lengthKnown = !0;
 					}, typeof XMLHttpRequest < "u") {
 						if (!ne) throw "Cannot do synchronous binary XHRs outside webworkers in modern browsers. Use --embed-file or --preload-file in emcc";
 						var o = new a(), o = (Object.defineProperties(o, {
@@ -3048,7 +3047,7 @@ function S(e) {
 					}, c.mmap = function(e, t, n, r, i) {
 						q.forceLoadFile(s);
 						var a = Ve(t);
-						if (a) return l(e, O, a, t, n), {
+						if (a) return l(e, k, a, t, n), {
 							ptr: a,
 							allocated: !0
 						};
@@ -3070,18 +3069,18 @@ function S(e) {
 						if (e && e.node && V.normalize(t) !== V.normalize(q.getPath(e.node))) return -54;
 						throw e;
 					}
-					A[n >> 2] = r.dev, A[n + 4 >> 2] = r.mode, j[n + 8 >> 2] = r.nlink, A[n + 12 >> 2] = r.uid, A[n + 16 >> 2] = r.gid, A[n + 20 >> 2] = r.rdev, L = [r.size >>> 0, (I = r.size, 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], A[n + 24 >> 2] = L[0], A[n + 28 >> 2] = L[1], A[n + 32 >> 2] = 4096, A[n + 36 >> 2] = r.blocks;
+					j[n >> 2] = r.dev, j[n + 4 >> 2] = r.mode, M[n + 8 >> 2] = r.nlink, j[n + 12 >> 2] = r.uid, j[n + 16 >> 2] = r.gid, j[n + 20 >> 2] = r.rdev, L = [r.size >>> 0, (I = r.size, 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], j[n + 24 >> 2] = L[0], j[n + 28 >> 2] = L[1], j[n + 32 >> 2] = 4096, j[n + 36 >> 2] = r.blocks;
 					var e = r.atime.getTime(), t = r.mtime.getTime(), i = r.ctime.getTime();
-					return L = [Math.floor(e / 1e3) >>> 0, (I = Math.floor(e / 1e3), 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], A[n + 40 >> 2] = L[0], A[n + 44 >> 2] = L[1], j[n + 48 >> 2] = e % 1e3 * 1e3, L = [Math.floor(t / 1e3) >>> 0, (I = Math.floor(t / 1e3), 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], A[n + 56 >> 2] = L[0], A[n + 60 >> 2] = L[1], j[n + 64 >> 2] = t % 1e3 * 1e3, L = [Math.floor(i / 1e3) >>> 0, (I = Math.floor(i / 1e3), 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], A[n + 72 >> 2] = L[0], A[n + 76 >> 2] = L[1], j[n + 80 >> 2] = i % 1e3 * 1e3, L = [r.ino >>> 0, (I = r.ino, 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], A[n + 88 >> 2] = L[0], A[n + 92 >> 2] = L[1], 0;
+					return L = [Math.floor(e / 1e3) >>> 0, (I = Math.floor(e / 1e3), 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], j[n + 40 >> 2] = L[0], j[n + 44 >> 2] = L[1], M[n + 48 >> 2] = e % 1e3 * 1e3, L = [Math.floor(t / 1e3) >>> 0, (I = Math.floor(t / 1e3), 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], j[n + 56 >> 2] = L[0], j[n + 60 >> 2] = L[1], M[n + 64 >> 2] = t % 1e3 * 1e3, L = [Math.floor(i / 1e3) >>> 0, (I = Math.floor(i / 1e3), 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], j[n + 72 >> 2] = L[0], j[n + 76 >> 2] = L[1], M[n + 80 >> 2] = i % 1e3 * 1e3, L = [r.ino >>> 0, (I = r.ino, 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], j[n + 88 >> 2] = L[0], j[n + 92 >> 2] = L[1], 0;
 				},
 				doMsync: function(e, t, n, r, i) {
 					if (!q.isFile(t.node.mode)) throw new q.ErrnoError(43);
 					if (2 & r) return 0;
-					e = k.slice(e, e + n), q.msync(t, e, i, n, r);
+					e = A.slice(e, e + n), q.msync(t, e, i, n, r);
 				},
 				varargs: void 0,
 				get: function() {
-					var e = A[J.varargs >> 2];
+					var e = j[J.varargs >> 2];
 					return J.varargs += 4, e;
 				},
 				getp: function() {
@@ -3098,10 +3097,10 @@ function S(e) {
 				return t + 2097152 >>> 0 < 4194305 - !!e ? (e >>> 0) + 4294967296 * t : NaN;
 			}
 			function Ge(e) {
-				A[Et() >> 2] = e;
+				j[Et() >> 2] = e;
 			}
 			var Ke = function(e, t, n) {
-				return ze(e, k, t, n);
+				return ze(e, A, t, n);
 			}, Y = {
 				BUCKET_BUFFER_SIZE: 8192,
 				mount: function(e) {
@@ -3175,7 +3174,7 @@ function S(e) {
 							buffer: new Uint8Array(Y.BUCKET_BUFFER_SIZE),
 							offset: 0,
 							roffset: 0
-						}, a.buckets.push(t)) : t = a.buckets[a.buckets.length - 1], ue(t.offset <= Y.BUCKET_BUFFER_SIZE), n = Y.BUCKET_BUFFER_SIZE - t.offset, e <= n) t.buffer.set(o, t.offset), t.offset += e;
+						}, a.buckets.push(t)) : t = a.buckets[a.buckets.length - 1], le(t.offset <= Y.BUCKET_BUFFER_SIZE), n = Y.BUCKET_BUFFER_SIZE - t.offset, e <= n) t.buffer.set(o, t.offset), t.offset += e;
 						else {
 							0 < n && (t.buffer.set(o.subarray(0, n), t.offset), t.offset += n, o = o.subarray(n, o.byteLength));
 							for (var s = o.byteLength / Y.BUCKET_BUFFER_SIZE | 0, r = o.byteLength % Y.BUCKET_BUFFER_SIZE, c = 0; c < s; c++) {
@@ -3203,7 +3202,7 @@ function S(e) {
 				}
 			};
 			function qe(e) {
-				return j[e >> 2] + 4294967296 * A[e + 4 >> 2];
+				return M[e >> 2] + 4294967296 * j[e + 4 >> 2];
 			}
 			function Je(e) {
 				return (Ye(e.getFullYear()) ? Xe : Ze)[e.getMonth()] + e.getDate() - 1;
@@ -3264,7 +3263,7 @@ function S(e) {
 			}
 			function tt(e) {
 				var t;
-				ct() || ((t = m.onExit) != null && t.call(m, e), le = !0), w(e, new Ce(e));
+				ct() || ((t = m.onExit) != null && t.call(m, e), ce = !0), w(e, new Ce(e));
 			}
 			function nt(e, t) {
 				tt(e);
@@ -3278,7 +3277,7 @@ function S(e) {
 			};
 			function lt(e, t, n, r) {
 				for (var i = 0, a = 0; a < n; a++) {
-					var o = j[t >> 2], s = j[t + 4 >> 2], o = (t += 8, q.read(e, O, o, s, r));
+					var o = M[t >> 2], s = M[t + 4 >> 2], o = (t += 8, q.read(e, k, o, s, r));
 					if (o < 0) return -1;
 					if (i += o, o < s) break;
 					r !== void 0 && (r += o);
@@ -3286,20 +3285,20 @@ function S(e) {
 				return i;
 			}
 			function ut(e, t) {
-				O.set(e, t);
+				k.set(e, t);
 			}
 			function dt(e, t, n, r) {
-				var i = j[r + 40 >> 2], a = {
-					tm_sec: A[r >> 2],
-					tm_min: A[r + 4 >> 2],
-					tm_hour: A[r + 8 >> 2],
-					tm_mday: A[r + 12 >> 2],
-					tm_mon: A[r + 16 >> 2],
-					tm_year: A[r + 20 >> 2],
-					tm_wday: A[r + 24 >> 2],
-					tm_yday: A[r + 28 >> 2],
-					tm_isdst: A[r + 32 >> 2],
-					tm_gmtoff: A[r + 36 >> 2],
+				var i = M[r + 40 >> 2], a = {
+					tm_sec: j[r >> 2],
+					tm_min: j[r + 4 >> 2],
+					tm_hour: j[r + 8 >> 2],
+					tm_mday: j[r + 12 >> 2],
+					tm_mon: j[r + 16 >> 2],
+					tm_year: j[r + 20 >> 2],
+					tm_wday: j[r + 24 >> 2],
+					tm_yday: j[r + 28 >> 2],
+					tm_isdst: j[r + 32 >> 2],
+					tm_gmtoff: j[r + 36 >> 2],
 					tm_zone: i ? R(i) : ""
 				}, o = R(n), s = {
 					"%c": "%a %b %d %H:%M:%S %Y",
@@ -3593,26 +3592,26 @@ function S(e) {
 				var u, d, f, p, m, h = t ? Ie.resolve(V.join2(e, t)) : e;
 				function g(n) {
 					function u(n) {
-						l?.(), s || q.createDataFile(e, t, n, r, i, c), a?.(), _e();
+						l?.(), s || q.createDataFile(e, t, n, r, i, c), a?.(), ge();
 					}
 					var d = n, f = h, p = u, m = function() {
-						o?.(), _e();
+						o?.(), ge();
 					}, g;
 					typeof Browser < "u" && Browser.init(), g = !1, U.forEach(function(e) {
 						g || e.canHandle(f) && (e.handle(d, f, p, m), g = !0);
 					}), g || u(n);
 				}
-				P(), typeof n == "string" ? (u = n, d = function(e) {
+				F(), typeof n == "string" ? (u = n, d = function(e) {
 					g(e);
 				}, f = o, m = p ? "" : `al ${u}`, S(u, function(e) {
-					ue(e, `Loading data file "${u}" failed (no arrayBuffer).`), d(new Uint8Array(e)), m && _e();
+					le(e, `Loading data file "${u}" failed (no arrayBuffer).`), d(new Uint8Array(e)), m && ge();
 				}, function(e) {
 					if (!f) throw `Loading data file "${u}" failed.`;
 					f();
-				}), m && P()) : g(n);
+				}), m && F()) : g(n);
 			}, q.staticInit(), m.FS_createPath = q.createPath, m.FS_createDataFile = q.createDataFile, m.FS_createPreloadedFile = q.createPreloadedFile, m.FS_unlink = q.unlink, m.FS_createLazyFile = q.createLazyFile, m.FS_createDevice = q.createDevice, T && G.staticInit(), {
 				y: function(e, t, n, r) {
-					F(`Assertion failed: ${R(e)}, at: ` + [
+					_e(`Assertion failed: ${R(e)}, at: ` + [
 						t ? R(t) : "unknown filename",
 						n,
 						r ? R(r) : "unknown function"
@@ -3639,7 +3638,7 @@ function S(e) {
 					return Ne([e, t]);
 				},
 				Ab: function() {
-					var e = B.pop(), t = (e || F("no exception to throw"), e.excPtr);
+					var e = B.pop(), t = (e || _e("no exception to throw"), e.excPtr);
 					throw e.get_rethrown() || (B.push(e), e.set_rethrown(!0), e.set_caught(!1), Ae++), je = t;
 				},
 				B: function(e, t, n) {
@@ -3717,7 +3716,7 @@ function S(e) {
 							case 4:
 								var i = J.get();
 								return r.flags |= i, 0;
-							case 5: return i = J.getp(), ie[i + 0 >> 1] = 2, 0;
+							case 5: return i = J.getp(), re[i + 0 >> 1] = 2, 0;
 							case 6:
 							case 7: return 0;
 							case 16:
@@ -3769,7 +3768,7 @@ function S(e) {
 					try {
 						for (var r = J.getStreamFromFD(e), i = (r.getdents ||= q.readdir(r.path), 0), a = q.llseek(r, 0, 1), o = Math.floor(a / 280); o < r.getdents.length && i + 280 <= n;) {
 							var s, c, l, u = r.getdents[o];
-							c = u === "." ? (s = r.node.id, 4) : u === ".." ? (s = q.lookupPath(r.path, { parent: !0 }).node.id, 4) : (s = (l = q.lookupNode(r.node, u)).id, q.isChrdev(l.mode) ? 2 : q.isDir(l.mode) ? 4 : q.isLink(l.mode) ? 10 : 8), L = [s >>> 0, (I = s, 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], A[t + i >> 2] = L[0], A[t + i + 4 >> 2] = L[1], L = [280 * (o + 1) >>> 0, (I = 280 * (o + 1), 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], A[t + i + 8 >> 2] = L[0], A[t + i + 12 >> 2] = L[1], ie[t + i + 16 >> 1] = 280, O[t + i + 18 | 0] = c, Ke(u, t + i + 19, 256), i += 280, o += 1;
+							c = u === "." ? (s = r.node.id, 4) : u === ".." ? (s = q.lookupPath(r.path, { parent: !0 }).node.id, 4) : (s = (l = q.lookupNode(r.node, u)).id, q.isChrdev(l.mode) ? 2 : q.isDir(l.mode) ? 4 : q.isLink(l.mode) ? 10 : 8), L = [s >>> 0, (I = s, 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], j[t + i >> 2] = L[0], j[t + i + 4 >> 2] = L[1], L = [280 * (o + 1) >>> 0, (I = 280 * (o + 1), 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], j[t + i + 8 >> 2] = L[0], j[t + i + 12 >> 2] = L[1], re[t + i + 16 >> 1] = 280, k[t + i + 18 | 0] = c, Ke(u, t + i + 19, 256), i += 280, o += 1;
 						}
 						return q.llseek(r, 280 * o, 0), i;
 					} catch (e) {
@@ -3787,8 +3786,8 @@ function S(e) {
 								if (!i.tty) return -59;
 								if (i.tty.ops.ioctl_tcgets) {
 									var a = i.tty.ops.ioctl_tcgets(i), o = J.getp();
-									A[o >> 2] = a.c_iflag || 0, A[o + 4 >> 2] = a.c_oflag || 0, A[o + 8 >> 2] = a.c_cflag || 0, A[o + 12 >> 2] = a.c_lflag || 0;
-									for (var s = 0; s < 32; s++) O[o + s + 17 | 0] = a.c_cc[s] || 0;
+									j[o >> 2] = a.c_iflag || 0, j[o + 4 >> 2] = a.c_oflag || 0, j[o + 8 >> 2] = a.c_cflag || 0, j[o + 12 >> 2] = a.c_lflag || 0;
+									for (var s = 0; s < 32; s++) k[o + s + 17 | 0] = a.c_cc[s] || 0;
 								}
 								return 0;
 							case 21510:
@@ -3799,7 +3798,7 @@ function S(e) {
 							case 21508:
 								if (!i.tty) return -59;
 								if (i.tty.ops.ioctl_tcsets) {
-									for (var o = J.getp(), c = A[o >> 2], l = A[o + 4 >> 2], u = A[o + 8 >> 2], d = A[o + 12 >> 2], f = [], s = 0; s < 32; s++) f.push(O[o + s + 17 | 0]);
+									for (var o = J.getp(), c = j[o >> 2], l = j[o + 4 >> 2], u = j[o + 8 >> 2], d = j[o + 12 >> 2], f = [], s = 0; s < 32; s++) f.push(k[o + s + 17 | 0]);
 									return i.tty.ops.ioctl_tcsets(i.tty, t, {
 										c_iflag: c,
 										c_oflag: l,
@@ -3809,10 +3808,10 @@ function S(e) {
 									});
 								}
 								return 0;
-							case 21519: return i.tty ? (o = J.getp(), A[o >> 2] = 0) : -59;
+							case 21519: return i.tty ? (o = J.getp(), j[o >> 2] = 0) : -59;
 							case 21520: return i.tty ? -28 : -59;
 							case 21531: return o = J.getp(), q.ioctl(i, t, o);
-							case 21523: return i.tty ? (i.tty.ops.ioctl_tiocgwinsz && (r = i.tty.ops.ioctl_tiocgwinsz(i.tty), o = J.getp(), ie[o >> 1] = r[0], ie[o + 2 >> 1] = r[1]), 0) : -59;
+							case 21523: return i.tty ? (i.tty.ops.ioctl_tiocgwinsz && (r = i.tty.ops.ioctl_tiocgwinsz(i.tty), o = J.getp(), re[o >> 1] = r[0], re[o + 2 >> 1] = r[1]), 0) : -59;
 							case 21524:
 							case 21515: return i.tty ? 0 : -59;
 							default: return -28;
@@ -3863,7 +3862,7 @@ function S(e) {
 					try {
 						if (e == 0) throw new q.ErrnoError(21);
 						var t = Y.createPipe();
-						return A[e >> 2] = t.readable_fd, A[e + 4 >> 2] = t.writable_fd, 0;
+						return j[e >> 2] = t.readable_fd, j[e + 4 >> 2] = t.writable_fd, 0;
 					} catch (e) {
 						if (q === void 0 || e.name !== "ErrnoError") throw e;
 						return -e.errno;
@@ -3872,7 +3871,7 @@ function S(e) {
 				gc: function(e, t, n, r) {
 					try {
 						var i, a, o;
-						return t = J.getStr(t), t = J.calculateAt(e, t), r <= 0 ? -28 : (i = q.readlink(t), a = Math.min(r, Re(i)), o = O[n + a], Ke(i, n, r + 1), O[n + a] = o, a);
+						return t = J.getStr(t), t = J.calculateAt(e, t), r <= 0 ? -28 : (i = q.readlink(t), a = Math.min(r, Re(i)), o = k[n + a], Ke(i, n, r + 1), k[n + a] = o, a);
 					} catch (e) {
 						if (q === void 0 || e.name !== "ErrnoError") throw e;
 						return -e.errno;
@@ -3904,7 +3903,7 @@ function S(e) {
 				},
 				rc: function(e, t, n) {
 					try {
-						return e = J.getStr(e), A[n + 4 >> 2] = 4096, A[n + 40 >> 2] = 4096, A[n + 8 >> 2] = 1e6, A[n + 12 >> 2] = 5e5, A[n + 16 >> 2] = 5e5, A[n + 20 >> 2] = q.nextInode, A[n + 24 >> 2] = 1e6, A[n + 28 >> 2] = 42, A[n + 44 >> 2] = 2, A[n + 36 >> 2] = 255, 0;
+						return e = J.getStr(e), j[n + 4 >> 2] = 4096, j[n + 40 >> 2] = 4096, j[n + 8 >> 2] = 1e6, j[n + 12 >> 2] = 5e5, j[n + 16 >> 2] = 5e5, j[n + 20 >> 2] = q.nextInode, j[n + 24 >> 2] = 1e6, j[n + 28 >> 2] = 42, j[n + 44 >> 2] = 2, j[n + 36 >> 2] = 255, 0;
 					} catch (e) {
 						if (q === void 0 || e.name !== "ErrnoError") throw e;
 						return -e.errno;
@@ -3912,7 +3911,7 @@ function S(e) {
 				},
 				wc: function(e, t, n) {
 					try {
-						return t = J.getStr(t), t = J.calculateAt(e, t), n === 0 ? q.unlink(t) : n === 512 ? q.rmdir(t) : F("Invalid flags passed to unlinkat"), 0;
+						return t = J.getStr(t), t = J.calculateAt(e, t), n === 0 ? q.unlink(t) : n === 512 ? q.rmdir(t) : _e("Invalid flags passed to unlinkat"), 0;
 					} catch (e) {
 						if (q === void 0 || e.name !== "ErrnoError") throw e;
 						return -e.errno;
@@ -3921,7 +3920,7 @@ function S(e) {
 				kc: function(e, t, n, r) {
 					try {
 						var i, a;
-						return t = J.getStr(t), t = J.calculateAt(e, t, !0), a = n ? (i = 1e3 * qe(n) + A[n + 8 >> 2] / 1e6, 1e3 * qe(n += 16) + A[n + 8 >> 2] / 1e6) : i = Date.now(), q.utime(t, i, a), 0;
+						return t = J.getStr(t), t = J.calculateAt(e, t, !0), a = n ? (i = 1e3 * qe(n) + j[n + 8 >> 2] / 1e6, 1e3 * qe(n += 16) + j[n + 8 >> 2] / 1e6) : i = Date.now(), q.utime(t, i, a), 0;
 					} catch (e) {
 						if (q === void 0 || e.name !== "ErrnoError") throw e;
 						return -e.errno;
@@ -3937,18 +3936,18 @@ function S(e) {
 					throw 1 / 0;
 				},
 				ge: function(e, t, n) {
-					var e = We(e, t), t = /* @__PURE__ */ new Date(1e3 * e), e = (A[n >> 2] = t.getSeconds(), A[n + 4 >> 2] = t.getMinutes(), A[n + 8 >> 2] = t.getHours(), A[n + 12 >> 2] = t.getDate(), A[n + 16 >> 2] = t.getMonth(), A[n + 20 >> 2] = t.getFullYear() - 1900, A[n + 24 >> 2] = t.getDay(), 0 | Je(t)), e = (A[n + 28 >> 2] = e, A[n + 36 >> 2] = -60 * t.getTimezoneOffset(), new Date(t.getFullYear(), 0, 1)), r = new Date(t.getFullYear(), 6, 1).getTimezoneOffset(), e = e.getTimezoneOffset(), t = 0 | (r != e && t.getTimezoneOffset() == Math.min(e, r));
-					A[n + 32 >> 2] = t;
+					var e = We(e, t), t = /* @__PURE__ */ new Date(1e3 * e), e = (j[n >> 2] = t.getSeconds(), j[n + 4 >> 2] = t.getMinutes(), j[n + 8 >> 2] = t.getHours(), j[n + 12 >> 2] = t.getDate(), j[n + 16 >> 2] = t.getMonth(), j[n + 20 >> 2] = t.getFullYear() - 1900, j[n + 24 >> 2] = t.getDay(), 0 | Je(t)), e = (j[n + 28 >> 2] = e, j[n + 36 >> 2] = -60 * t.getTimezoneOffset(), new Date(t.getFullYear(), 0, 1)), r = new Date(t.getFullYear(), 6, 1).getTimezoneOffset(), e = e.getTimezoneOffset(), t = 0 | (r != e && t.getTimezoneOffset() == Math.min(e, r));
+					j[n + 32 >> 2] = t;
 				},
 				he: function(e) {
-					t = new Date(A[e + 20 >> 2] + 1900, A[e + 16 >> 2], A[e + 12 >> 2], A[e + 8 >> 2], A[e + 4 >> 2], A[e >> 2], 0), n = A[e + 32 >> 2], r = t.getTimezoneOffset(), o = new Date(t.getFullYear(), 0, 1), i = new Date(t.getFullYear(), 6, 1).getTimezoneOffset(), o = o.getTimezoneOffset(), a = Math.min(o, i), n < 0 ? A[e + 32 >> 2] = Number(i != o && a == r) : 0 < n != (a == r) && (o = Math.max(o, i), i = 0 < n ? a : o, t.setTime(t.getTime() + 6e4 * (i - r))), A[e + 24 >> 2] = t.getDay(), n = 0 | Je(t), A[e + 28 >> 2] = n, A[e >> 2] = t.getSeconds(), A[e + 4 >> 2] = t.getMinutes(), A[e + 8 >> 2] = t.getHours(), A[e + 12 >> 2] = t.getDate(), A[e + 16 >> 2] = t.getMonth(), A[e + 20 >> 2] = t.getYear(), a = t.getTime();
+					t = new Date(j[e + 20 >> 2] + 1900, j[e + 16 >> 2], j[e + 12 >> 2], j[e + 8 >> 2], j[e + 4 >> 2], j[e >> 2], 0), n = j[e + 32 >> 2], r = t.getTimezoneOffset(), o = new Date(t.getFullYear(), 0, 1), i = new Date(t.getFullYear(), 6, 1).getTimezoneOffset(), o = o.getTimezoneOffset(), a = Math.min(o, i), n < 0 ? j[e + 32 >> 2] = Number(i != o && a == r) : 0 < n != (a == r) && (o = Math.max(o, i), i = 0 < n ? a : o, t.setTime(t.getTime() + 6e4 * (i - r))), j[e + 24 >> 2] = t.getDay(), n = 0 | Je(t), j[e + 28 >> 2] = n, j[e >> 2] = t.getSeconds(), j[e + 4 >> 2] = t.getMinutes(), j[e + 8 >> 2] = t.getHours(), j[e + 12 >> 2] = t.getDate(), j[e + 16 >> 2] = t.getMonth(), j[e + 20 >> 2] = t.getYear(), a = t.getTime();
 					var t, n, r, i, a, o = isNaN(a) ? (Ge(61), -1) : a / 1e3;
 					return kt((I = o, 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)), o >>> 0;
 				},
 				Od: function(e, t, n, r, i, a, o, s) {
 					var c, l, u, i = We(i, a);
 					try {
-						return isNaN(i) ? 61 : (c = J.getStreamFromFD(r), u = (l = q.mmap(c, e, i, t, n)).ptr, A[o >> 2] = l.allocated, j[s >> 2] = u, 0);
+						return isNaN(i) ? 61 : (c = J.getStreamFromFD(r), u = (l = q.mmap(c, e, i, t, n)).ptr, j[o >> 2] = l.allocated, M[s >> 2] = u, 0);
 					} catch (e) {
 						if (q === void 0 || e.name !== "ErrnoError") throw e;
 						return -e.errno;
@@ -3970,10 +3969,10 @@ function S(e) {
 					function c(e) {
 						return e = e.toTimeString().match(/\(([A-Za-z ]+)\)$/), e ? e[1] : "GMT";
 					}
-					j[e >> 2] = 60 * s, A[t >> 2] = Number(a != o), e = c(i), s = c(r), t = Qe(e), i = Qe(s), o < a ? (j[n >> 2] = t, j[n + 4 >> 2] = i) : (j[n >> 2] = i, j[n + 4 >> 2] = t);
+					M[e >> 2] = 60 * s, j[t >> 2] = Number(a != o), e = c(i), s = c(r), t = Qe(e), i = Qe(s), o < a ? (M[n >> 2] = t, M[n + 4 >> 2] = i) : (M[n >> 2] = i, M[n + 4 >> 2] = t);
 				},
 				_: function() {
-					F("");
+					_e("");
 				},
 				$a: function() {
 					return Date.now();
@@ -3981,16 +3980,16 @@ function S(e) {
 				Oe: rt,
 				ob: it,
 				De: function(e, t, n) {
-					return k.copyWithin(e, t, t + n);
+					return A.copyWithin(e, t, t + n);
 				},
 				ff: function(e) {
-					var t = k.length, n = (e >>>= 0, $e());
+					var t = A.length, n = (e >>>= 0, $e());
 					if (!(n < e)) for (var r, i = 1; i <= 4; i *= 2) {
 						var a = t * (1 + .2 / i), a = Math.min(a, e + 100663296);
 						if (function(e) {
-							e = (e - re.buffer.byteLength + 65535) / 65536;
+							e = (e - O.buffer.byteLength + 65535) / 65536;
 							try {
-								return re.grow(e), M(), 1;
+								return O.grow(e), N(), 1;
 							} catch {}
 						}(Math.min(n, (a = Math.max(e, a)) + ((r = 65536) - a % r) % r))) return !0;
 					}
@@ -3999,15 +3998,15 @@ function S(e) {
 				nc: function(e, t) {
 					var n = 0;
 					return et().forEach(function(r, i) {
-						for (var a = t + n, o = (j[e + 4 * i >> 2] = a, r), s = a, c = 0; c < o.length; ++c) O[s++ | 0] = o.charCodeAt(c);
-						O[s | 0] = 0, n += r.length + 1;
+						for (var a = t + n, o = (M[e + 4 * i >> 2] = a, r), s = a, c = 0; c < o.length; ++c) k[s++ | 0] = o.charCodeAt(c);
+						k[s | 0] = 0, n += r.length + 1;
 					}), 0;
 				},
 				oc: function(e, t) {
-					var n = et(), r = (j[e >> 2] = n.length, 0);
+					var n = et(), r = (M[e >> 2] = n.length, 0);
 					return n.forEach(function(e) {
 						return r += e.length + 1;
-					}), j[t >> 2] = r, 0;
+					}), M[t >> 2] = r, 0;
 				},
 				wa: nt,
 				Sa: function(e) {
@@ -4022,7 +4021,7 @@ function S(e) {
 				Yb: function(e, t) {
 					try {
 						var n = J.getStreamFromFD(e), r = n.tty ? 2 : q.isDir(n.mode) ? 3 : q.isLink(n.mode) ? 7 : 4;
-						return O[t | 0] = r, ie[t + 2 >> 1] = 0, L = [0, (I = 0, 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], A[t + 8 >> 2] = L[0], A[t + 12 >> 2] = L[1], L = [0, (I = 0, 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], A[t + 16 >> 2] = L[0], A[t + 20 >> 2] = L[1], 0;
+						return k[t | 0] = r, re[t + 2 >> 1] = 0, L = [0, (I = 0, 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], j[t + 8 >> 2] = L[0], j[t + 12 >> 2] = L[1], L = [0, (I = 0, 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], j[t + 16 >> 2] = L[0], j[t + 20 >> 2] = L[1], 0;
 					} catch (e) {
 						if (q === void 0 || e.name !== "ErrnoError") throw e;
 						return e.errno;
@@ -4031,7 +4030,7 @@ function S(e) {
 				ae: function(e, t, n, r, i, a) {
 					var o, s, r = We(r, i);
 					try {
-						return isNaN(r) ? 61 : (o = J.getStreamFromFD(e), s = lt(o, t, n, r), j[a >> 2] = s, 0);
+						return isNaN(r) ? 61 : (o = J.getStreamFromFD(e), s = lt(o, t, n, r), M[a >> 2] = s, 0);
 					} catch (e) {
 						if (q === void 0 || e.name !== "ErrnoError") throw e;
 						return e.errno;
@@ -4040,7 +4039,7 @@ function S(e) {
 				Gb: function(e, t, n, r) {
 					try {
 						var i = lt(J.getStreamFromFD(e), t, n);
-						return j[r >> 2] = i, 0;
+						return M[r >> 2] = i, 0;
 					} catch (e) {
 						if (q === void 0 || e.name !== "ErrnoError") throw e;
 						return e.errno;
@@ -4049,7 +4048,7 @@ function S(e) {
 				ie: function(e, t, n, r, i) {
 					var a, t = We(t, n);
 					try {
-						return isNaN(t) ? 61 : (a = J.getStreamFromFD(e), q.llseek(a, t, r), L = [a.position >>> 0, (I = a.position, 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], A[i >> 2] = L[0], A[i + 4 >> 2] = L[1], a.getdents && t === 0 && r === 0 && (a.getdents = null), 0);
+						return isNaN(t) ? 61 : (a = J.getStreamFromFD(e), q.llseek(a, t, r), L = [a.position >>> 0, (I = a.position, 1 <= +Math.abs(I) ? 0 < I ? Math.floor(I / 4294967296) >>> 0 : ~~+Math.ceil((I - (~~I >>> 0)) / 4294967296) >>> 0 : 0)], j[i >> 2] = L[0], j[i + 4 >> 2] = L[1], a.getdents && t === 0 && r === 0 && (a.getdents = null), 0);
 					} catch (e) {
 						if (q === void 0 || e.name !== "ErrnoError") throw e;
 						return e.errno;
@@ -4059,20 +4058,20 @@ function S(e) {
 					try {
 						var i = function(e, t, n, r) {
 							for (var i = 0, a = 0; a < n; a++) {
-								var o = j[t >> 2], s = j[t + 4 >> 2], o = (t += 8, q.write(e, O, o, s, r));
+								var o = M[t >> 2], s = M[t + 4 >> 2], o = (t += 8, q.write(e, k, o, s, r));
 								if (o < 0) return -1;
 								i += o, r !== void 0 && (r += o);
 							}
 							return i;
 						}(J.getStreamFromFD(e), t, n);
-						return j[r >> 2] = i, 0;
+						return M[r >> 2] = i, 0;
 					} catch (e) {
 						if (q === void 0 || e.name !== "ErrnoError") throw e;
 						return e.errno;
 					}
 				},
 				df: function(e, t) {
-					return Fe(k.subarray(e, e + t)), 0;
+					return Fe(A.subarray(e, e + t)), 0;
 				},
 				ac: function(e, t) {
 					var n = Q();
@@ -6479,18 +6478,18 @@ function S(e) {
 			}), X = function() {
 				var e, n, r, i = { a: Tt };
 				function a(e, t) {
-					return X = e.exports, re = X.gf, M(), De = X.hh, e = X.hf, fe.unshift(e), _e(), X;
+					return X = e.exports, O = X.gf, N(), De = X.hh, e = X.hf, de.unshift(e), ge(), X;
 				}
-				if (P(), m.instantiateWasm) try {
+				if (F(), m.instantiateWasm) try {
 					return m.instantiateWasm(i, a);
 				} catch (e) {
-					ce(`Module.instantiateWasm callback failed with error: ${e}`), t(e);
+					se(`Module.instantiateWasm callback failed with error: ${e}`), t(e);
 				}
 				return e = ve, n = i, r = function(e) {
 					a(e.instance);
 				}, (D || typeof WebAssembly.instantiateStreaming != "function" || ye(e) || be(e) || T || typeof fetch != "function" ? Se(e, n, r) : fetch(e, { credentials: "same-origin" }).then(function(t) {
 					return WebAssembly.instantiateStreaming(t, n).then(r, function(t) {
-						return ce(`wasm streaming compile failed: ${t}`), ce("falling back to ArrayBuffer instantiation"), Se(e, n, r);
+						return se(`wasm streaming compile failed: ${t}`), se("falling back to ArrayBuffer instantiation"), Se(e, n, r);
 					});
 				})).catch(t), {};
 			}(), Et = (m._CPLSetConfigOption = function(e, t) {
@@ -6870,15 +6869,15 @@ function S(e) {
 			};
 			function lr() {
 				function t() {
-					_t || (_t = !0, m.calledRun = !0, le) || (m.noFSInit || q.init.initialized || q.init(), q.ignorePermissions = !1, Y.root = q.mount(Y, {}, null), we(fe), e(m), m.onRuntimeInitialized && m.onRuntimeInitialized(), he());
+					_t || (_t = !0, m.calledRun = !0, ce) || (m.noFSInit || q.init.initialized || q.init(), q.ignorePermissions = !1, Y.root = q.mount(Y, {}, null), we(de), e(m), m.onRuntimeInitialized && m.onRuntimeInitialized(), me());
 				}
-				0 < N || (me(), 0 < N) || (m.setStatus ? (m.setStatus("Running..."), setTimeout(function() {
+				0 < P || (pe(), 0 < P) || (m.setStatus ? (m.setStatus("Running..."), setTimeout(function() {
 					setTimeout(function() {
 						m.setStatus("");
 					}, 1), t();
 				}, 1)) : t());
 			}
-			if (m.addRunDependency = P, m.removeRunDependency = _e, m.FS_createPath = q.createPath, m.FS_createLazyFile = q.createLazyFile, m.FS_createDevice = q.createDevice, m.ENV = at, m.ccall = pt, m.cwrap = function(e, t, n, r) {
+			if (m.addRunDependency = F, m.removeRunDependency = ge, m.FS_createPath = q.createPath, m.FS_createLazyFile = q.createLazyFile, m.FS_createDevice = q.createDevice, m.ENV = at, m.ccall = pt, m.cwrap = function(e, t, n, r) {
 				var i = !n || n.every(function(e) {
 					return e === "number" || e === "boolean";
 				});
@@ -6922,41 +6921,41 @@ function S(e) {
 				switch (n = n.endsWith("*") ? "*" : n) {
 					case "i1":
 					case "i8":
-						O[e | 0] = t;
+						k[e | 0] = t;
 						break;
 					case "i16":
-						ie[e >> 1] = t;
+						re[e >> 1] = t;
 						break;
 					case "i32":
-						A[e >> 2] = t;
-						break;
-					case "i64": F("to do setValue(i64) use WASM_BIGINT");
-					case "float":
-						ae[e >> 2] = t;
-						break;
-					case "double":
-						oe[e >> 3] = t;
-						break;
-					case "*":
 						j[e >> 2] = t;
 						break;
-					default: F(`invalid type for setValue: ${n}`);
+					case "i64": _e("to do setValue(i64) use WASM_BIGINT");
+					case "float":
+						ie[e >> 2] = t;
+						break;
+					case "double":
+						ae[e >> 3] = t;
+						break;
+					case "*":
+						M[e >> 2] = t;
+						break;
+					default: _e(`invalid type for setValue: ${n}`);
 				}
 			}, m.getValue = function(e) {
 				var t = 1 < arguments.length && arguments[1] !== void 0 ? arguments[1] : "i8";
 				switch (t = t.endsWith("*") ? "*" : t) {
 					case "i1":
-					case "i8": return O[e | 0];
-					case "i16": return ie[e >> 1];
-					case "i32": return A[e >> 2];
-					case "i64": F("to do getValue(i64) use WASM_BIGINT");
-					case "float": return ae[e >> 2];
-					case "double": return oe[e >> 3];
-					case "*": return j[e >> 2];
-					default: F(`invalid type for getValue: ${t}`);
+					case "i8": return k[e | 0];
+					case "i16": return re[e >> 1];
+					case "i32": return j[e >> 2];
+					case "i64": _e("to do getValue(i64) use WASM_BIGINT");
+					case "float": return ie[e >> 2];
+					case "double": return ae[e >> 3];
+					case "*": return M[e >> 2];
+					default: _e(`invalid type for getValue: ${t}`);
 				}
-			}, m.UTF8ToString = R, m.stringToUTF8 = Ke, m.lengthBytesUTF8 = Re, m.FS_createPreloadedFile = q.createPreloadedFile, m.FS = q, m.FS_createDataFile = q.createDataFile, m.FS_unlink = q.unlink, m.MEMFS = H, m.WORKERFS = K, m.NODEFS = G, ge = function e() {
-				_t || lr(), _t || (ge = e);
+			}, m.UTF8ToString = R, m.stringToUTF8 = Ke, m.lengthBytesUTF8 = Re, m.FS_createPreloadedFile = q.createPreloadedFile, m.FS = q, m.FS_createDataFile = q.createDataFile, m.FS_unlink = q.unlink, m.MEMFS = H, m.WORKERFS = K, m.NODEFS = G, he = function e() {
+				_t || lr(), _t || (he = e);
 			}, m.preInit) for (typeof m.preInit == "function" && (m.preInit = [m.preInit]); 0 < m.preInit.length;) m.preInit.pop()();
 			return lr(), p.ready;
 		}
@@ -6998,8 +6997,8 @@ function S(e) {
 			default: {}
 		})), T = _, E = (T.parser = function(e, t) {
 			return new D(e, t);
-		}, T.SAXParser = D, T.SAXStream = k, T.createStream = function(e, t) {
-			return new k(e, t);
+		}, T.SAXParser = D, T.SAXStream = A, T.createStream = function(e, t) {
+			return new A(e, t);
 		}, T.MAX_BUFFER_LENGTH = 65536, [
 			"comment",
 			"sgmlDecl",
@@ -7017,7 +7016,7 @@ function S(e) {
 		function D(e, t) {
 			if (!(this instanceof D)) return new D(e, t);
 			for (var n = this, r = n, i = 0, a = E.length; i < a; i++) r[E[i]] = "";
-			n.q = n.c = "", n.bufferCheckPosition = T.MAX_BUFFER_LENGTH, n.opt = t || {}, n.opt.lowercase = n.opt.lowercase || n.opt.lowercasetags, n.looseCase = n.opt.lowercase ? "toLowerCase" : "toUpperCase", n.tags = [], n.closed = n.closedRoot = n.sawRoot = !1, n.tag = n.error = null, n.strict = !!e, n.noscript = !(!e && !n.opt.noscript), n.state = N.BEGIN, n.strictEntities = n.opt.strictEntities, n.ENTITIES = n.strictEntities ? Object.create(T.XML_ENTITIES) : Object.create(T.ENTITIES), n.attribList = [], n.opt.xmlns && (n.ns = Object.create(oe)), n.trackPosition = !1 !== n.opt.position, n.trackPosition && (n.position = n.line = n.column = 0), ge(n, "onready");
+			n.q = n.c = "", n.bufferCheckPosition = T.MAX_BUFFER_LENGTH, n.opt = t || {}, n.opt.lowercase = n.opt.lowercase || n.opt.lowercasetags, n.looseCase = n.opt.lowercase ? "toLowerCase" : "toUpperCase", n.tags = [], n.closed = n.closedRoot = n.sawRoot = !1, n.tag = n.error = null, n.strict = !!e, n.noscript = !(!e && !n.opt.noscript), n.state = P.BEGIN, n.strictEntities = n.opt.strictEntities, n.ENTITIES = n.strictEntities ? Object.create(T.XML_ENTITIES) : Object.create(T.ENTITIES), n.attribList = [], n.opt.xmlns && (n.ns = Object.create(ae)), n.trackPosition = !1 !== n.opt.position, n.trackPosition && (n.position = n.line = n.column = 0), he(n, "onready");
 		}
 		T.EVENTS = [
 			"text",
@@ -7056,158 +7055,158 @@ function S(e) {
 				if (e === null) return I(t);
 				typeof e == "object" && (e = e.toString());
 				for (var n, r, i = 0, a = ""; a = Te(e, i++), t.c = a;) switch (t.trackPosition && (t.position++, a === "\n" ? (t.line++, t.column = 0) : t.column++), t.state) {
-					case N.BEGIN:
-						if (t.state = N.BEGIN_WHITESPACE, a === "﻿") continue;
+					case P.BEGIN:
+						if (t.state = P.BEGIN_WHITESPACE, a === "﻿") continue;
 						we(t, a);
 						continue;
-					case N.BEGIN_WHITESPACE:
+					case P.BEGIN_WHITESPACE:
 						we(t, a);
 						continue;
-					case N.TEXT:
+					case P.TEXT:
 						if (t.sawRoot && !t.closedRoot) {
 							for (var o = i - 1; a && a !== "<" && a !== "&";) (a = Te(e, i++)) && t.trackPosition && (t.position++, a === "\n" ? (t.line++, t.column = 0) : t.column++);
 							t.textNode += e.substring(o, i - 1);
 						}
-						a !== "<" || t.sawRoot && t.closedRoot && !t.strict ? (M(a) || t.sawRoot && !t.closedRoot || L(t, "Text data outside of root node."), a === "&" ? t.state = N.TEXT_ENTITY : t.textNode += a) : (t.state = N.OPEN_WAKA, t.startTagPosition = t.position);
+						a !== "<" || t.sawRoot && t.closedRoot && !t.strict ? (N(a) || t.sawRoot && !t.closedRoot || L(t, "Text data outside of root node."), a === "&" ? t.state = P.TEXT_ENTITY : t.textNode += a) : (t.state = P.OPEN_WAKA, t.startTagPosition = t.position);
 						continue;
-					case N.SCRIPT:
-						a === "<" ? t.state = N.SCRIPT_ENDING : t.script += a;
+					case P.SCRIPT:
+						a === "<" ? t.state = P.SCRIPT_ENDING : t.script += a;
 						continue;
-					case N.SCRIPT_ENDING:
-						a === "/" ? t.state = N.CLOSE_TAG : (t.script += "<" + a, t.state = N.SCRIPT);
+					case P.SCRIPT_ENDING:
+						a === "/" ? t.state = P.CLOSE_TAG : (t.script += "<" + a, t.state = P.SCRIPT);
 						continue;
-					case N.OPEN_WAKA:
-						a === "!" ? (t.state = N.SGML_DECL, t.sgmlDecl = "") : M(a) || (fe(se, a) ? (t.state = N.OPEN_TAG, t.tagName = a) : a === "/" ? (t.state = N.CLOSE_TAG, t.tagName = "") : a === "?" ? (t.state = N.PROC_INST, t.procInstName = t.procInstBody = "") : (L(t, "Unencoded <"), t.startTagPosition + 1 < t.position && (o = t.position - t.startTagPosition, a = Array(o).join(" ") + a), t.textNode += "<" + a, t.state = N.TEXT));
+					case P.OPEN_WAKA:
+						a === "!" ? (t.state = P.SGML_DECL, t.sgmlDecl = "") : N(a) || (de(oe, a) ? (t.state = P.OPEN_TAG, t.tagName = a) : a === "/" ? (t.state = P.CLOSE_TAG, t.tagName = "") : a === "?" ? (t.state = P.PROC_INST, t.procInstName = t.procInstBody = "") : (L(t, "Unencoded <"), t.startTagPosition + 1 < t.position && (o = t.position - t.startTagPosition, a = Array(o).join(" ") + a), t.textNode += "<" + a, t.state = P.TEXT));
 						continue;
-					case N.SGML_DECL:
-						(t.sgmlDecl + a).toUpperCase() === ie ? (P(t, "onopencdata"), t.state = N.CDATA, t.sgmlDecl = "", t.cdata = "") : t.sgmlDecl + a === "--" ? (t.state = N.COMMENT, t.comment = "", t.sgmlDecl = "") : (t.sgmlDecl + a).toUpperCase() === A ? (t.state = N.DOCTYPE, (t.doctype || t.sawRoot) && L(t, "Inappropriately located doctype declaration"), t.doctype = "", t.sgmlDecl = "") : a === ">" ? (P(t, "onsgmldeclaration", t.sgmlDecl), t.sgmlDecl = "", t.state = N.TEXT) : (de(a) && (t.state = N.SGML_DECL_QUOTED), t.sgmlDecl += a);
+					case P.SGML_DECL:
+						(t.sgmlDecl + a).toUpperCase() === re ? (F(t, "onopencdata"), t.state = P.CDATA, t.sgmlDecl = "", t.cdata = "") : t.sgmlDecl + a === "--" ? (t.state = P.COMMENT, t.comment = "", t.sgmlDecl = "") : (t.sgmlDecl + a).toUpperCase() === j ? (t.state = P.DOCTYPE, (t.doctype || t.sawRoot) && L(t, "Inappropriately located doctype declaration"), t.doctype = "", t.sgmlDecl = "") : a === ">" ? (F(t, "onsgmldeclaration", t.sgmlDecl), t.sgmlDecl = "", t.state = P.TEXT) : (ue(a) && (t.state = P.SGML_DECL_QUOTED), t.sgmlDecl += a);
 						continue;
-					case N.SGML_DECL_QUOTED:
-						a === t.q && (t.state = N.SGML_DECL, t.q = ""), t.sgmlDecl += a;
+					case P.SGML_DECL_QUOTED:
+						a === t.q && (t.state = P.SGML_DECL, t.q = ""), t.sgmlDecl += a;
 						continue;
-					case N.DOCTYPE:
-						a === ">" ? (t.state = N.TEXT, P(t, "ondoctype", t.doctype), t.doctype = !0) : (t.doctype += a, a === "[" ? t.state = N.DOCTYPE_DTD : de(a) && (t.state = N.DOCTYPE_QUOTED, t.q = a));
+					case P.DOCTYPE:
+						a === ">" ? (t.state = P.TEXT, F(t, "ondoctype", t.doctype), t.doctype = !0) : (t.doctype += a, a === "[" ? t.state = P.DOCTYPE_DTD : ue(a) && (t.state = P.DOCTYPE_QUOTED, t.q = a));
 						continue;
-					case N.DOCTYPE_QUOTED:
-						t.doctype += a, a === t.q && (t.q = "", t.state = N.DOCTYPE);
+					case P.DOCTYPE_QUOTED:
+						t.doctype += a, a === t.q && (t.q = "", t.state = P.DOCTYPE);
 						continue;
-					case N.DOCTYPE_DTD:
-						t.doctype += a, a === "]" ? t.state = N.DOCTYPE : de(a) && (t.state = N.DOCTYPE_DTD_QUOTED, t.q = a);
+					case P.DOCTYPE_DTD:
+						t.doctype += a, a === "]" ? t.state = P.DOCTYPE : ue(a) && (t.state = P.DOCTYPE_DTD_QUOTED, t.q = a);
 						continue;
-					case N.DOCTYPE_DTD_QUOTED:
-						t.doctype += a, a === t.q && (t.state = N.DOCTYPE_DTD, t.q = "");
+					case P.DOCTYPE_DTD_QUOTED:
+						t.doctype += a, a === t.q && (t.state = P.DOCTYPE_DTD, t.q = "");
 						continue;
-					case N.COMMENT:
-						a === "-" ? t.state = N.COMMENT_ENDING : t.comment += a;
+					case P.COMMENT:
+						a === "-" ? t.state = P.COMMENT_ENDING : t.comment += a;
 						continue;
-					case N.COMMENT_ENDING:
-						a === "-" ? (t.state = N.COMMENT_ENDED, t.comment = F(t.opt, t.comment), t.comment && P(t, "oncomment", t.comment), t.comment = "") : (t.comment += "-" + a, t.state = N.COMMENT);
+					case P.COMMENT_ENDING:
+						a === "-" ? (t.state = P.COMMENT_ENDED, t.comment = _e(t.opt, t.comment), t.comment && F(t, "oncomment", t.comment), t.comment = "") : (t.comment += "-" + a, t.state = P.COMMENT);
 						continue;
-					case N.COMMENT_ENDED:
-						a === ">" ? t.state = N.TEXT : (L(t, "Malformed comment"), t.comment += "--" + a, t.state = N.COMMENT);
+					case P.COMMENT_ENDED:
+						a === ">" ? t.state = P.TEXT : (L(t, "Malformed comment"), t.comment += "--" + a, t.state = P.COMMENT);
 						continue;
-					case N.CDATA:
-						a === "]" ? t.state = N.CDATA_ENDING : t.cdata += a;
+					case P.CDATA:
+						a === "]" ? t.state = P.CDATA_ENDING : t.cdata += a;
 						continue;
-					case N.CDATA_ENDING:
-						a === "]" ? t.state = N.CDATA_ENDING_2 : (t.cdata += "]" + a, t.state = N.CDATA);
+					case P.CDATA_ENDING:
+						a === "]" ? t.state = P.CDATA_ENDING_2 : (t.cdata += "]" + a, t.state = P.CDATA);
 						continue;
-					case N.CDATA_ENDING_2:
-						a === ">" ? (t.cdata && P(t, "oncdata", t.cdata), P(t, "onclosecdata"), t.cdata = "", t.state = N.TEXT) : a === "]" ? t.cdata += "]" : (t.cdata += "]]" + a, t.state = N.CDATA);
+					case P.CDATA_ENDING_2:
+						a === ">" ? (t.cdata && F(t, "oncdata", t.cdata), F(t, "onclosecdata"), t.cdata = "", t.state = P.TEXT) : a === "]" ? t.cdata += "]" : (t.cdata += "]]" + a, t.state = P.CDATA);
 						continue;
-					case N.PROC_INST:
-						a === "?" ? t.state = N.PROC_INST_ENDING : M(a) ? t.state = N.PROC_INST_BODY : t.procInstName += a;
+					case P.PROC_INST:
+						a === "?" ? t.state = P.PROC_INST_ENDING : N(a) ? t.state = P.PROC_INST_BODY : t.procInstName += a;
 						continue;
-					case N.PROC_INST_BODY:
-						if (!t.procInstBody && M(a)) continue;
-						a === "?" ? t.state = N.PROC_INST_ENDING : t.procInstBody += a;
+					case P.PROC_INST_BODY:
+						if (!t.procInstBody && N(a)) continue;
+						a === "?" ? t.state = P.PROC_INST_ENDING : t.procInstBody += a;
 						continue;
-					case N.PROC_INST_ENDING:
-						a === ">" ? (P(t, "onprocessinginstruction", {
+					case P.PROC_INST_ENDING:
+						a === ">" ? (F(t, "onprocessinginstruction", {
 							name: t.procInstName,
 							body: t.procInstBody
-						}), t.procInstName = t.procInstBody = "", t.state = N.TEXT) : (t.procInstBody += "?" + a, t.state = N.PROC_INST_BODY);
+						}), t.procInstName = t.procInstBody = "", t.state = P.TEXT) : (t.procInstBody += "?" + a, t.state = P.PROC_INST_BODY);
 						continue;
-					case N.OPEN_TAG:
-						fe(ce, a) ? t.tagName += a : (function(e) {
+					case P.OPEN_TAG:
+						de(se, a) ? t.tagName += a : (function(e) {
 							e.strict || (e.tagName = e.tagName[e.looseCase]());
 							var t = e.tags[e.tags.length - 1] || e, n = e.tag = {
 								name: e.tagName,
 								attributes: {}
 							};
-							e.opt.xmlns && (n.ns = t.ns), e.attribList.length = 0, P(e, "onopentagstart", n);
-						}(t), a === ">" ? xe(t) : a === "/" ? t.state = N.OPEN_TAG_SLASH : (M(a) || L(t, "Invalid character in tag name"), t.state = N.ATTRIB));
+							e.opt.xmlns && (n.ns = t.ns), e.attribList.length = 0, F(e, "onopentagstart", n);
+						}(t), a === ">" ? xe(t) : a === "/" ? t.state = P.OPEN_TAG_SLASH : (N(a) || L(t, "Invalid character in tag name"), t.state = P.ATTRIB));
 						continue;
-					case N.OPEN_TAG_SLASH:
-						a === ">" ? (xe(t, !0), Se(t)) : (L(t, "Forward-slash in opening tag not followed by >"), t.state = N.ATTRIB);
+					case P.OPEN_TAG_SLASH:
+						a === ">" ? (xe(t, !0), Se(t)) : (L(t, "Forward-slash in opening tag not followed by >"), t.state = P.ATTRIB);
 						continue;
-					case N.ATTRIB:
-						if (M(a)) continue;
-						a === ">" ? xe(t) : a === "/" ? t.state = N.OPEN_TAG_SLASH : fe(se, a) ? (t.attribName = a, t.attribValue = "", t.state = N.ATTRIB_NAME) : L(t, "Invalid attribute name");
+					case P.ATTRIB:
+						if (N(a)) continue;
+						a === ">" ? xe(t) : a === "/" ? t.state = P.OPEN_TAG_SLASH : de(oe, a) ? (t.attribName = a, t.attribValue = "", t.state = P.ATTRIB_NAME) : L(t, "Invalid attribute name");
 						continue;
-					case N.ATTRIB_NAME:
-						a === "=" ? t.state = N.ATTRIB_VALUE : a === ">" ? (L(t, "Attribute without value"), t.attribValue = t.attribName, be(t), xe(t)) : M(a) ? t.state = N.ATTRIB_NAME_SAW_WHITE : fe(ce, a) ? t.attribName += a : L(t, "Invalid attribute name");
+					case P.ATTRIB_NAME:
+						a === "=" ? t.state = P.ATTRIB_VALUE : a === ">" ? (L(t, "Attribute without value"), t.attribValue = t.attribName, be(t), xe(t)) : N(a) ? t.state = P.ATTRIB_NAME_SAW_WHITE : de(se, a) ? t.attribName += a : L(t, "Invalid attribute name");
 						continue;
-					case N.ATTRIB_NAME_SAW_WHITE:
-						if (a === "=") t.state = N.ATTRIB_VALUE;
+					case P.ATTRIB_NAME_SAW_WHITE:
+						if (a === "=") t.state = P.ATTRIB_VALUE;
 						else {
-							if (M(a)) continue;
-							L(t, "Attribute without value"), t.tag.attributes[t.attribName] = "", t.attribValue = "", P(t, "onattribute", {
+							if (N(a)) continue;
+							L(t, "Attribute without value"), t.tag.attributes[t.attribName] = "", t.attribValue = "", F(t, "onattribute", {
 								name: t.attribName,
 								value: ""
-							}), t.attribName = "", a === ">" ? xe(t) : fe(se, a) ? (t.attribName = a, t.state = N.ATTRIB_NAME) : (L(t, "Invalid attribute name"), t.state = N.ATTRIB);
+							}), t.attribName = "", a === ">" ? xe(t) : de(oe, a) ? (t.attribName = a, t.state = P.ATTRIB_NAME) : (L(t, "Invalid attribute name"), t.state = P.ATTRIB);
 						}
 						continue;
-					case N.ATTRIB_VALUE:
-						if (M(a)) continue;
-						de(a) ? (t.q = a, t.state = N.ATTRIB_VALUE_QUOTED) : (L(t, "Unquoted attribute value"), t.state = N.ATTRIB_VALUE_UNQUOTED, t.attribValue = a);
+					case P.ATTRIB_VALUE:
+						if (N(a)) continue;
+						ue(a) ? (t.q = a, t.state = P.ATTRIB_VALUE_QUOTED) : (L(t, "Unquoted attribute value"), t.state = P.ATTRIB_VALUE_UNQUOTED, t.attribValue = a);
 						continue;
-					case N.ATTRIB_VALUE_QUOTED:
+					case P.ATTRIB_VALUE_QUOTED:
 						if (a !== t.q) {
-							a === "&" ? t.state = N.ATTRIB_VALUE_ENTITY_Q : t.attribValue += a;
+							a === "&" ? t.state = P.ATTRIB_VALUE_ENTITY_Q : t.attribValue += a;
 							continue;
 						}
-						be(t), t.q = "", t.state = N.ATTRIB_VALUE_CLOSED;
+						be(t), t.q = "", t.state = P.ATTRIB_VALUE_CLOSED;
 						continue;
-					case N.ATTRIB_VALUE_CLOSED:
-						M(a) ? t.state = N.ATTRIB : a === ">" ? xe(t) : a === "/" ? t.state = N.OPEN_TAG_SLASH : fe(se, a) ? (L(t, "No whitespace between attributes"), t.attribName = a, t.attribValue = "", t.state = N.ATTRIB_NAME) : L(t, "Invalid attribute name");
+					case P.ATTRIB_VALUE_CLOSED:
+						N(a) ? t.state = P.ATTRIB : a === ">" ? xe(t) : a === "/" ? t.state = P.OPEN_TAG_SLASH : de(oe, a) ? (L(t, "No whitespace between attributes"), t.attribName = a, t.attribValue = "", t.state = P.ATTRIB_NAME) : L(t, "Invalid attribute name");
 						continue;
-					case N.ATTRIB_VALUE_UNQUOTED:
+					case P.ATTRIB_VALUE_UNQUOTED:
 						if (!function(e) {
-							return e === ">" || M(e);
+							return e === ">" || N(e);
 						}(a)) {
-							a === "&" ? t.state = N.ATTRIB_VALUE_ENTITY_U : t.attribValue += a;
+							a === "&" ? t.state = P.ATTRIB_VALUE_ENTITY_U : t.attribValue += a;
 							continue;
 						}
-						be(t), a === ">" ? xe(t) : t.state = N.ATTRIB;
+						be(t), a === ">" ? xe(t) : t.state = P.ATTRIB;
 						continue;
-					case N.CLOSE_TAG:
-						if (t.tagName) a === ">" ? Se(t) : fe(ce, a) ? t.tagName += a : t.script ? (t.script += "</" + t.tagName, t.tagName = "", t.state = N.SCRIPT) : (M(a) || L(t, "Invalid tagname in closing tag"), t.state = N.CLOSE_TAG_SAW_WHITE);
+					case P.CLOSE_TAG:
+						if (t.tagName) a === ">" ? Se(t) : de(se, a) ? t.tagName += a : t.script ? (t.script += "</" + t.tagName, t.tagName = "", t.state = P.SCRIPT) : (N(a) || L(t, "Invalid tagname in closing tag"), t.state = P.CLOSE_TAG_SAW_WHITE);
 						else {
-							if (M(a)) continue;
+							if (N(a)) continue;
 							(function(e, t) {
-								return !fe(e, t);
-							})(se, a) ? t.script ? (t.script += "</" + a, t.state = N.SCRIPT) : L(t, "Invalid tagname in closing tag.") : t.tagName = a;
+								return !de(e, t);
+							})(oe, a) ? t.script ? (t.script += "</" + a, t.state = P.SCRIPT) : L(t, "Invalid tagname in closing tag.") : t.tagName = a;
 						}
 						continue;
-					case N.CLOSE_TAG_SAW_WHITE:
-						if (M(a)) continue;
+					case P.CLOSE_TAG_SAW_WHITE:
+						if (N(a)) continue;
 						a === ">" ? Se(t) : L(t, "Invalid characters in closing tag");
 						continue;
-					case N.TEXT_ENTITY:
-					case N.ATTRIB_VALUE_ENTITY_Q:
-					case N.ATTRIB_VALUE_ENTITY_U:
+					case P.TEXT_ENTITY:
+					case P.ATTRIB_VALUE_ENTITY_Q:
+					case P.ATTRIB_VALUE_ENTITY_U:
 						switch (t.state) {
-							case N.TEXT_ENTITY:
-								n = N.TEXT, r = "textNode";
+							case P.TEXT_ENTITY:
+								n = P.TEXT, r = "textNode";
 								break;
-							case N.ATTRIB_VALUE_ENTITY_Q:
-								n = N.ATTRIB_VALUE_QUOTED, r = "attribValue";
+							case P.ATTRIB_VALUE_ENTITY_Q:
+								n = P.ATTRIB_VALUE_QUOTED, r = "attribValue";
 								break;
-							case N.ATTRIB_VALUE_ENTITY_U: n = N.ATTRIB_VALUE_UNQUOTED, r = "attribValue";
+							case P.ATTRIB_VALUE_ENTITY_U: n = P.ATTRIB_VALUE_UNQUOTED, r = "attribValue";
 						}
 						var s;
-						a === ";" ? t.opt.unparsedEntities ? (s = Ce(t), t.entity = "", t.state = n, t.write(s)) : (t[r] += Ce(t), t.entity = "", t.state = n) : fe(t.entity.length ? ue : le, a) ? t.entity += a : (L(t, "Invalid character in entity name"), t[r] += "&" + t.entity + a, t.entity = "", t.state = n);
+						a === ";" ? t.opt.unparsedEntities ? (s = Ce(t), t.entity = "", t.state = n, t.write(s)) : (t[r] += Ce(t), t.entity = "", t.state = n) : de(t.entity.length ? le : ce, a) ? t.entity += a : (L(t, "Invalid character in entity name"), t[r] += "&" + t.entity + a, t.entity = "", t.state = n);
 						continue;
 					default: throw Error(t, "Unknown state: " + t.state);
 				}
@@ -7216,13 +7215,13 @@ function S(e) {
 						var a = e[E[r]].length;
 						if (t < a) switch (E[r]) {
 							case "textNode":
-								_e(e);
+								ge(e);
 								break;
 							case "cdata":
-								P(e, "oncdata", e.cdata), e.cdata = "";
+								F(e, "oncdata", e.cdata), e.cdata = "";
 								break;
 							case "script":
-								P(e, "onscript", e.script), e.script = "";
+								F(e, "onscript", e.script), e.script = "";
 								break;
 							default: ve(e, "Max buffer length exceeded: " + E[r]);
 						}
@@ -7239,26 +7238,26 @@ function S(e) {
 			},
 			flush: function() {
 				var e;
-				_e(e = this), e.cdata !== "" && (P(e, "oncdata", e.cdata), e.cdata = ""), e.script !== "" && (P(e, "onscript", e.script), e.script = "");
+				ge(e = this), e.cdata !== "" && (F(e, "oncdata", e.cdata), e.cdata = ""), e.script !== "" && (F(e, "onscript", e.script), e.script = "");
 			}
 		};
 		try {
-			re = m.Stream;
+			O = m.Stream;
 		} catch {
-			re = function() {};
+			O = function() {};
 		}
-		var re = re || function() {}, O = T.EVENTS.filter(function(e) {
+		var O = O || function() {}, k = T.EVENTS.filter(function(e) {
 			return e !== "error" && e !== "end";
 		});
-		function k(e, t) {
-			if (!(this instanceof k)) return new k(e, t);
-			re.apply(this), this._parser = new D(e, t), this.writable = !0, this.readable = !0;
+		function A(e, t) {
+			if (!(this instanceof A)) return new A(e, t);
+			O.apply(this), this._parser = new D(e, t), this.writable = !0, this.readable = !0;
 			var n = this;
 			this._parser.onend = function() {
 				n.emit("end");
 			}, this._parser.onerror = function(e) {
 				n.emit("error", e), n._parser.error = null;
-			}, this._decoder = null, O.forEach(function(e) {
+			}, this._decoder = null, k.forEach(function(e) {
 				Object.defineProperty(n, "on" + e, {
 					get: function() {
 						return n._parser["on" + e];
@@ -7272,69 +7271,69 @@ function S(e) {
 				});
 			});
 		}
-		(k.prototype = Object.create(re.prototype, { constructor: { value: k } })).write = function(e) {
+		(A.prototype = Object.create(O.prototype, { constructor: { value: A } })).write = function(e) {
 			var t;
 			return typeof Buffer == "function" && typeof Buffer.isBuffer == "function" && Buffer.isBuffer(e) && (this._decoder ||= (t = ne.StringDecoder, new t("utf8")), e = this._decoder.write(e)), this._parser.write(e.toString()), this.emit("data", e), !0;
-		}, k.prototype.end = function(e) {
+		}, A.prototype.end = function(e) {
 			return e && e.length && this.write(e), this._parser.end(), !0;
-		}, k.prototype.on = function(e, t) {
+		}, A.prototype.on = function(e, t) {
 			var n = this;
-			return n._parser["on" + e] || O.indexOf(e) === -1 || (n._parser["on" + e] = function() {
+			return n._parser["on" + e] || k.indexOf(e) === -1 || (n._parser["on" + e] = function() {
 				var t = arguments.length === 1 ? [arguments[0]] : Array.apply(null, arguments);
 				t.splice(0, 0, e), n.emit.apply(n, t);
-			}), re.prototype.on.call(n, e, t);
+			}), O.prototype.on.call(n, e, t);
 		};
-		var ie = "[CDATA[", A = "DOCTYPE", j = "http://www.w3.org/XML/1998/namespace", ae = "http://www.w3.org/2000/xmlns/", oe = {
-			xml: j,
-			xmlns: ae
-		}, se = /[:_A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD]/, ce = /[:_A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u00B7\u0300-\u036F\u203F-\u2040.\d-]/, le = /[#:_A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD]/, ue = /[#:_A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u00B7\u0300-\u036F\u203F-\u2040.\d-]/;
-		function M(e) {
+		var re = "[CDATA[", j = "DOCTYPE", M = "http://www.w3.org/XML/1998/namespace", ie = "http://www.w3.org/2000/xmlns/", ae = {
+			xml: M,
+			xmlns: ie
+		}, oe = /[:_A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD]/, se = /[:_A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u00B7\u0300-\u036F\u203F-\u2040.\d-]/, ce = /[#:_A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD]/, le = /[#:_A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u00B7\u0300-\u036F\u203F-\u2040.\d-]/;
+		function N(e) {
 			return e === " " || e === "\n" || e === "\r" || e === "	";
 		}
-		function de(e) {
+		function ue(e) {
 			return e === "\"" || e === "'";
 		}
-		function fe(e, t) {
+		function de(e, t) {
 			return e.test(t);
 		}
-		var pe, me, he, N = 0;
-		for (pe in T.STATE = {
-			BEGIN: N++,
-			BEGIN_WHITESPACE: N++,
-			TEXT: N++,
-			TEXT_ENTITY: N++,
-			OPEN_WAKA: N++,
-			SGML_DECL: N++,
-			SGML_DECL_QUOTED: N++,
-			DOCTYPE: N++,
-			DOCTYPE_QUOTED: N++,
-			DOCTYPE_DTD: N++,
-			DOCTYPE_DTD_QUOTED: N++,
-			COMMENT_STARTING: N++,
-			COMMENT: N++,
-			COMMENT_ENDING: N++,
-			COMMENT_ENDED: N++,
-			CDATA: N++,
-			CDATA_ENDING: N++,
-			CDATA_ENDING_2: N++,
-			PROC_INST: N++,
-			PROC_INST_BODY: N++,
-			PROC_INST_ENDING: N++,
-			OPEN_TAG: N++,
-			OPEN_TAG_SLASH: N++,
-			ATTRIB: N++,
-			ATTRIB_NAME: N++,
-			ATTRIB_NAME_SAW_WHITE: N++,
-			ATTRIB_VALUE: N++,
-			ATTRIB_VALUE_QUOTED: N++,
-			ATTRIB_VALUE_CLOSED: N++,
-			ATTRIB_VALUE_UNQUOTED: N++,
-			ATTRIB_VALUE_ENTITY_Q: N++,
-			ATTRIB_VALUE_ENTITY_U: N++,
-			CLOSE_TAG: N++,
-			CLOSE_TAG_SAW_WHITE: N++,
-			SCRIPT: N++,
-			SCRIPT_ENDING: N++
+		var fe, pe, me, P = 0;
+		for (fe in T.STATE = {
+			BEGIN: P++,
+			BEGIN_WHITESPACE: P++,
+			TEXT: P++,
+			TEXT_ENTITY: P++,
+			OPEN_WAKA: P++,
+			SGML_DECL: P++,
+			SGML_DECL_QUOTED: P++,
+			DOCTYPE: P++,
+			DOCTYPE_QUOTED: P++,
+			DOCTYPE_DTD: P++,
+			DOCTYPE_DTD_QUOTED: P++,
+			COMMENT_STARTING: P++,
+			COMMENT: P++,
+			COMMENT_ENDING: P++,
+			COMMENT_ENDED: P++,
+			CDATA: P++,
+			CDATA_ENDING: P++,
+			CDATA_ENDING_2: P++,
+			PROC_INST: P++,
+			PROC_INST_BODY: P++,
+			PROC_INST_ENDING: P++,
+			OPEN_TAG: P++,
+			OPEN_TAG_SLASH: P++,
+			ATTRIB: P++,
+			ATTRIB_NAME: P++,
+			ATTRIB_NAME_SAW_WHITE: P++,
+			ATTRIB_VALUE: P++,
+			ATTRIB_VALUE_QUOTED: P++,
+			ATTRIB_VALUE_CLOSED: P++,
+			ATTRIB_VALUE_UNQUOTED: P++,
+			ATTRIB_VALUE_ENTITY_Q: P++,
+			ATTRIB_VALUE_ENTITY_U: P++,
+			CLOSE_TAG: P++,
+			CLOSE_TAG_SAW_WHITE: P++,
+			SCRIPT: P++,
+			SCRIPT_ENDING: P++
 		}, T.XML_ENTITIES = {
 			amp: "&",
 			gt: ">",
@@ -7598,24 +7597,24 @@ function S(e) {
 		}, Object.keys(T.ENTITIES).forEach(function(e) {
 			var t = T.ENTITIES[e], t = typeof t == "number" ? String.fromCharCode(t) : t;
 			T.ENTITIES[e] = t;
-		}), T.STATE) T.STATE[T.STATE[pe]] = pe;
-		function ge(e, t, n) {
+		}), T.STATE) T.STATE[T.STATE[fe]] = fe;
+		function he(e, t, n) {
 			e[t] && e[t](n);
 		}
-		function P(e, t, n) {
-			e.textNode && _e(e), ge(e, t, n);
+		function F(e, t, n) {
+			e.textNode && ge(e), he(e, t, n);
 		}
-		function _e(e) {
-			e.textNode = F(e.opt, e.textNode), e.textNode && ge(e, "ontext", e.textNode), e.textNode = "";
+		function ge(e) {
+			e.textNode = _e(e.opt, e.textNode), e.textNode && he(e, "ontext", e.textNode), e.textNode = "";
 		}
-		function F(e, t) {
+		function _e(e, t) {
 			return e.trim && (t = t.trim()), t = e.normalize ? t.replace(/\s+/g, " ") : t;
 		}
 		function ve(e, t) {
-			return _e(e), e.trackPosition && (t += "\nLine: " + e.line + "\nColumn: " + e.column + "\nChar: " + e.c), t = Error(t), e.error = t, ge(e, "onerror", t), e;
+			return ge(e), e.trackPosition && (t += "\nLine: " + e.line + "\nColumn: " + e.column + "\nChar: " + e.c), t = Error(t), e.error = t, he(e, "onerror", t), e;
 		}
 		function I(e) {
-			return e.sawRoot && !e.closedRoot && L(e, "Unclosed root tag"), e.state !== N.BEGIN && e.state !== N.BEGIN_WHITESPACE && e.state !== N.TEXT && ve(e, "Unexpected end"), _e(e), e.c = "", e.closed = !0, ge(e, "onend"), D.call(e, e.strict, e.opt), e;
+			return e.sawRoot && !e.closedRoot && L(e, "Unclosed root tag"), e.state !== P.BEGIN && e.state !== P.BEGIN_WHITESPACE && e.state !== P.TEXT && ve(e, "Unexpected end"), ge(e), e.c = "", e.closed = !0, he(e, "onend"), D.call(e, e.strict, e.opt), e;
 		}
 		function L(e, t) {
 			if (typeof e != "object" || !(e instanceof D)) throw Error("bad call to strictFail");
@@ -7630,7 +7629,7 @@ function S(e) {
 		}
 		function be(e) {
 			var t, n, r;
-			e.strict || (e.attribName = e.attribName[e.looseCase]()), e.attribList.indexOf(e.attribName) !== -1 || e.tag.attributes.hasOwnProperty(e.attribName) || (e.opt.xmlns ? (n = (t = ye(e.attribName, !0)).prefix, t = t.local, n === "xmlns" && (t === "xml" && e.attribValue !== j ? L(e, "xml: prefix must be bound to " + j + "\nActual: " + e.attribValue) : t === "xmlns" && e.attribValue !== ae ? L(e, "xmlns: prefix must be bound to " + ae + "\nActual: " + e.attribValue) : (n = e.tag, r = e.tags[e.tags.length - 1] || e, n.ns === r.ns && (n.ns = Object.create(r.ns)), n.ns[t] = e.attribValue)), e.attribList.push([e.attribName, e.attribValue])) : (e.tag.attributes[e.attribName] = e.attribValue, P(e, "onattribute", {
+			e.strict || (e.attribName = e.attribName[e.looseCase]()), e.attribList.indexOf(e.attribName) !== -1 || e.tag.attributes.hasOwnProperty(e.attribName) || (e.opt.xmlns ? (n = (t = ye(e.attribName, !0)).prefix, t = t.local, n === "xmlns" && (t === "xml" && e.attribValue !== M ? L(e, "xml: prefix must be bound to " + M + "\nActual: " + e.attribValue) : t === "xmlns" && e.attribValue !== ie ? L(e, "xmlns: prefix must be bound to " + ie + "\nActual: " + e.attribValue) : (n = e.tag, r = e.tags[e.tags.length - 1] || e, n.ns === r.ns && (n.ns = Object.create(r.ns)), n.ns[t] = e.attribValue)), e.attribList.push([e.attribName, e.attribValue])) : (e.tag.attributes[e.attribName] = e.attribValue, F(e, "onattribute", {
 				name: e.attribName,
 				value: e.attribValue
 			}))), e.attribName = e.attribValue = "";
@@ -7639,7 +7638,7 @@ function S(e) {
 			if (e.opt.xmlns) {
 				var n = e.tag, r = ye(e.tagName), r = (n.prefix = r.prefix, n.local = r.local, n.uri = n.ns[r.prefix] || "", n.prefix && !n.uri && (L(e, "Unbound namespace prefix: " + JSON.stringify(e.tagName)), n.uri = r.prefix), e.tags[e.tags.length - 1] || e);
 				n.ns && r.ns !== n.ns && Object.keys(n.ns).forEach(function(t) {
-					P(e, "onopennamespace", {
+					F(e, "onopennamespace", {
 						prefix: t,
 						uri: n.ns[t]
 					});
@@ -7652,17 +7651,17 @@ function S(e) {
 						local: c,
 						uri: u
 					};
-					l && l !== "xmlns" && !u && (L(e, "Unbound namespace prefix: " + JSON.stringify(l)), o.uri = l), e.tag.attributes[s] = o, P(e, "onattribute", o);
+					l && l !== "xmlns" && !u && (L(e, "Unbound namespace prefix: " + JSON.stringify(l)), o.uri = l), e.tag.attributes[s] = o, F(e, "onattribute", o);
 				}
 				e.attribList.length = 0;
 			}
-			e.tag.isSelfClosing = !!t, e.sawRoot = !0, e.tags.push(e.tag), P(e, "onopentag", e.tag), t || (e.state = e.noscript || e.tagName.toLowerCase() !== "script" ? N.TEXT : N.SCRIPT, e.tag = null, e.tagName = ""), e.attribName = e.attribValue = "", e.attribList.length = 0;
+			e.tag.isSelfClosing = !!t, e.sawRoot = !0, e.tags.push(e.tag), F(e, "onopentag", e.tag), t || (e.state = e.noscript || e.tagName.toLowerCase() !== "script" ? P.TEXT : P.SCRIPT, e.tag = null, e.tagName = ""), e.attribName = e.attribValue = "", e.attribList.length = 0;
 		}
 		function Se(e) {
 			if (e.tagName) {
 				if (e.script) {
-					if (e.tagName !== "script") return e.script += "</" + e.tagName + ">", e.tagName = "", void (e.state = N.SCRIPT);
-					P(e, "onscript", e.script), e.script = "";
+					if (e.tagName !== "script") return e.script += "</" + e.tagName + ">", e.tagName = "", void (e.state = P.SCRIPT);
+					F(e, "onscript", e.script), e.script = "";
 				}
 				for (var t = e.tags.length, n = e.tagName, r = n = e.strict ? n : n[e.looseCase](); t-- && e.tags[t].name !== r;) L(e, "Unexpected close tag");
 				if (t < 0) L(e, "Unmatched closing tag: " + e.tagName), e.textNode += "</" + e.tagName + ">";
@@ -7670,11 +7669,11 @@ function S(e) {
 					e.tagName = n;
 					for (var i = e.tags.length; i-- > t;) {
 						var a, o = e.tag = e.tags.pop();
-						for (a in e.tagName = e.tag.name, P(e, "onclosetag", e.tagName), o.ns) o.ns[a];
+						for (a in e.tagName = e.tag.name, F(e, "onclosetag", e.tagName), o.ns) o.ns[a];
 						var s = e.tags[e.tags.length - 1] || e;
 						e.opt.xmlns && o.ns !== s.ns && Object.keys(o.ns).forEach(function(t) {
 							var n = o.ns[t];
-							P(e, "onclosenamespace", {
+							F(e, "onclosenamespace", {
 								prefix: t,
 								uri: n
 							});
@@ -7683,14 +7682,14 @@ function S(e) {
 					t === 0 && (e.closedRoot = !0), e.tagName = e.attribValue = e.attribName = "", e.attribList.length = 0;
 				}
 			} else L(e, "Weird empty close tag."), e.textNode += "</>";
-			e.state = N.TEXT;
+			e.state = P.TEXT;
 		}
 		function Ce(e) {
 			var t, n = e.entity, r = n.toLowerCase(), i = "";
 			return e.ENTITIES[n] || e.ENTITIES[r] || ((n = r).charAt(0) === "#" && (i = n.charAt(1) === "x" ? (n = n.slice(2), (t = parseInt(n, 16)).toString(16)) : (n = n.slice(1), (t = parseInt(n, 10)).toString(10))), n = n.replace(/^0+/, ""), isNaN(t) || i.toLowerCase() !== n ? (L(e, "Invalid character entity"), "&" + e.entity + ";") : String.fromCodePoint(t));
 		}
 		function we(e, t) {
-			t === "<" ? (e.state = N.OPEN_WAKA, e.startTagPosition = e.position) : M(t) || (L(e, "Non-whitespace before first tag."), e.textNode = t, e.state = N.TEXT);
+			t === "<" ? (e.state = P.OPEN_WAKA, e.startTagPosition = e.position) : N(t) || (L(e, "Non-whitespace before first tag."), e.textNode = t, e.state = P.TEXT);
 		}
 		function Te(e, t) {
 			var n = "";
@@ -7701,12 +7700,12 @@ function S(e) {
 			if (!n) return "";
 			for (var r = ""; ++t < n;) {
 				var i = Number(arguments[t]);
-				if (!isFinite(i) || i < 0 || 1114111 < i || he(i) !== i) throw RangeError("Invalid code point: " + i);
-				i <= 65535 ? e.push(i) : e.push(55296 + ((i -= 65536) >> 10), i % 1024 + 56320), (t + 1 === n || 16384 < e.length) && (r += me.apply(null, e), e.length = 0);
+				if (!isFinite(i) || i < 0 || 1114111 < i || me(i) !== i) throw RangeError("Invalid code point: " + i);
+				i <= 65535 ? e.push(i) : e.push(55296 + ((i -= 65536) >> 10), i % 1024 + 56320), (t + 1 === n || 16384 < e.length) && (r += pe.apply(null, e), e.length = 0);
 			}
 			return r;
 		}
-		N = T.STATE, String.fromCodePoint || (me = String.fromCharCode, he = Math.floor, Object.defineProperty ? Object.defineProperty(String, "fromCodePoint", {
+		P = T.STATE, String.fromCodePoint || (pe = String.fromCharCode, me = Math.floor, Object.defineProperty ? Object.defineProperty(String, "fromCodePoint", {
 			value: Ee,
 			configurable: !0,
 			writable: !0
@@ -8475,11 +8474,11 @@ function S(e) {
 		return p && (global.location = { pathname: "./" }), typeof window < "u" && (window.initGdalJs = mt), typeof importScripts == "function" && ut(mt), mt;
 	});
 })))();
-var C = "gdal3.js", ee = "2.8.1", w = [
+var ee = "gdal3.js", w = "2.8.1", te = [
 	"dd2vtt",
 	"uvtt",
 	"df2vtt"
-], te = {
+], ne = {
 	fileBytes: 157286400,
 	wallSegments: 2e4,
 	lights: 2e3,
@@ -8489,7 +8488,7 @@ var C = "gdal3.js", ee = "2.8.1", w = [
 	imagePixels: 268435456,
 	floors: 32,
 	floorsBytes: 419430400
-}, ne = /* @__PURE__ */ new Set([
+}, T = /* @__PURE__ */ new Set([
 	"FeatureCollection",
 	"Feature",
 	"Point",
@@ -8500,37 +8499,37 @@ var C = "gdal3.js", ee = "2.8.1", w = [
 	"MultiPolygon",
 	"GeometryCollection"
 ]);
-function T(e) {
-	return !!e && typeof e == "object" && !Array.isArray(e) && ne.has(e.type);
+function E(e) {
+	return !!e && typeof e == "object" && !Array.isArray(e) && T.has(e.type);
 }
-var E = (e) => w.includes(e.split(".").pop()?.toLowerCase() ?? ""), D = (e) => !!e && typeof e == "object" && !Array.isArray(e), re = (e) => D(e) && typeof e._id == "string" && !!e._id && typeof e.name == "string" && (Array.isArray(e.levels) || Array.isArray(e.walls) || D(e.grid) && ("background" in e || "img" in e || "width" in e)), O = (e) => D(e) && typeof e.name == "string" && typeof e._id == "string" && Array.isArray(e.pages), k = (e) => {
-	if (!D(e) || typeof e.name != "string" || re(e)) return !1;
+var D = (e) => te.includes(e.split(".").pop()?.toLowerCase() ?? ""), O = (e) => !!e && typeof e == "object" && !Array.isArray(e), k = (e) => O(e) && typeof e._id == "string" && !!e._id && typeof e.name == "string" && (Array.isArray(e.levels) || Array.isArray(e.walls) || O(e.grid) && ("background" in e || "img" in e || "width" in e)), A = (e) => O(e) && typeof e.name == "string" && typeof e._id == "string" && Array.isArray(e.pages), re = (e) => {
+	if (!O(e) || typeof e.name != "string" || k(e)) return !1;
 	let t = e;
 	return Array.isArray(t.scenes) || Array.isArray(t.journal);
 };
-function ie(e) {
-	let t = Array.isArray(e) ? e : [e];
-	return t.length ? t.every(re) ? "Scene" : t.every(O) ? "JournalEntry" : !Array.isArray(e) && k(e) ? "Adventure" : null : null;
-}
-var A = ["map", "mapPlayer"];
 function j(e) {
-	if (!D(e)) return !1;
-	let t = Object.values(e);
-	return t.length ? t.every((e) => D(e) && typeof e.id == "string" && (e.prop === "adventure" || e.prop === "book") && Array.isArray(e.chapters) && e.chapters.length > 0 && e.chapters.every((e) => D(e) && Array.isArray(e.images) && e.images.length > 0 && e.images.every((e) => D(e) && e.type === "image" && A.includes(e.imageType)))) : !1;
+	let t = Array.isArray(e) ? e : [e];
+	return t.length ? t.every(k) ? "Scene" : t.every(A) ? "JournalEntry" : !Array.isArray(e) && re(e) ? "Adventure" : null : null;
 }
-var ae = (e) => Array.isArray(e) && e.length === 2 && e.every((e) => typeof e == "number" && Number.isFinite(e)), oe = (e) => D(e) && e.type === "umap" && Array.isArray(e.layers), se = (e) => D(e) && Array.isArray(e.mapBounds) && e.mapBounds.length === 2 && e.mapBounds.every(ae) && Array.isArray(e.markers) && Array.isArray(e.categories), ce = (e) => D(e) && typeof e.tilejson == "string" && Array.isArray(e.tiles) && e.tiles.some((e) => typeof e == "string");
+var M = ["map", "mapPlayer"];
+function ie(e) {
+	if (!O(e)) return !1;
+	let t = Object.values(e);
+	return t.length ? t.every((e) => O(e) && typeof e.id == "string" && (e.prop === "adventure" || e.prop === "book") && Array.isArray(e.chapters) && e.chapters.length > 0 && e.chapters.every((e) => O(e) && Array.isArray(e.images) && e.images.length > 0 && e.images.every((e) => O(e) && e.type === "image" && M.includes(e.imageType)))) : !1;
+}
+var ae = (e) => Array.isArray(e) && e.length === 2 && e.every((e) => typeof e == "number" && Number.isFinite(e)), oe = (e) => O(e) && e.type === "umap" && Array.isArray(e.layers), se = (e) => O(e) && Array.isArray(e.mapBounds) && e.mapBounds.length === 2 && e.mapBounds.every(ae) && Array.isArray(e.markers) && Array.isArray(e.categories), ce = (e) => O(e) && typeof e.tilejson == "string" && Array.isArray(e.tiles) && e.tiles.some((e) => typeof e == "string");
 function le(e) {
-	if (!D(e) || e.version !== 8 || !D(e.sources) || !Array.isArray(e.layers)) return [];
-	let t = e.sources, n = e.layers.filter(D).filter((e) => e.type === "raster" && typeof e.source == "string").map((e) => e.source);
+	if (!O(e) || e.version !== 8 || !O(e.sources) || !Array.isArray(e.layers)) return [];
+	let t = e.sources, n = e.layers.filter(O).filter((e) => e.type === "raster" && typeof e.source == "string").map((e) => e.source);
 	return [...new Set(n)].flatMap((e) => {
 		let n = t[e];
-		return D(n) && n.type === "raster" && Array.isArray(n.tiles) ? [{
+		return O(n) && n.type === "raster" && Array.isArray(n.tiles) ? [{
 			id: e,
 			source: n
 		}] : [];
 	});
 }
-var ue = (e) => /<(?:\w+:)?Capabilities\b[^>]*opengis\.net\/wmts\//.test(e), M = (e) => String.fromCharCode(...e.subarray(0, 15)) === "SQLite format 3", de = [...["pack", "cells"].map((e) => ({
+var N = (e) => /<(?:\w+:)?Capabilities\b[^>]*opengis\.net\/wmts\//.test(e), ue = (e) => String.fromCharCode(...e.subarray(0, 15)) === "SQLite format 3", de = [...["pack", "cells"].map((e) => ({
 	id: `world-${e}`,
 	frame: ["info.width", "info.height"],
 	title: "info.mapName",
@@ -8607,22 +8606,22 @@ var ue = (e) => /<(?:\w+:)?Capabilities\b[^>]*opengis\.net\/wmts\//.test(e), M =
 		name: ["firstName lastName"],
 		label: "人物"
 	}]
-}], fe = (e, t) => t.split(".").reduce((e, t) => D(e) ? e[t] : void 0, e);
+}], fe = (e, t) => t.split(".").reduce((e, t) => O(e) ? e[t] : void 0, e);
 function pe(e) {
-	return D(e) ? de.find((t) => {
+	return O(e) ? de.find((t) => {
 		if (t.frame && !t.frame.every((t) => Number(fe(e, t)) > 0)) return !1;
 		let n = t.lists[0], r = fe(e, n.path);
-		return Array.isArray(r) && r.filter(D).some((e) => e[n.id] !== void 0 && n.name.some((t) => t.split(" ").every((t) => typeof e[t] == "string")));
+		return Array.isArray(r) && r.filter(O).some((e) => e[n.id] !== void 0 && n.name.some((t) => t.split(" ").every((t) => typeof e[t] == "string")));
 	}) ?? null : null;
 }
-var me = 85.0511287798066, he = (e) => Math.max(-85.0511287798066, Math.min(me, e)), N = (e, t) => (e + 180) / 360 * 2 ** t, ge = (e, t) => {
-	let n = he(e) * Math.PI / 180;
+var me = 85.0511287798066, P = (e) => Math.max(-85.0511287798066, Math.min(me, e)), he = (e, t) => (e + 180) / 360 * 2 ** t, F = (e, t) => {
+	let n = P(e) * Math.PI / 180;
 	return (1 - Math.log(Math.tan(n) + 1 / Math.cos(n)) / Math.PI) / 2 * 2 ** t;
-}, P = (e, t) => Math.floor(N(e, t)), _e = (e, t) => Math.floor(ge(e, t)), F = (e) => {
+}, ge = (e, t) => Math.floor(he(e, t)), _e = (e, t) => Math.floor(F(e, t)), ve = (e) => {
 	let t = Math.round(e);
 	return Math.abs(e - t) < 1e-9 ? t - 1 : Math.floor(e);
 };
-function ve(e) {
+function I(e) {
 	let t = 2 ** e.z, n = (e) => e / t * 360 - 180, r = (e) => Math.atan(Math.sinh(Math.PI * (1 - 2 * e / t))) * 180 / Math.PI;
 	return {
 		west: n(e.x),
@@ -8631,7 +8630,7 @@ function ve(e) {
 		south: r(e.y + 1)
 	};
 }
-function I(e, t, n, r = 256) {
+function L(e, t, n, r = 256) {
 	if (!Number.isInteger(n) || n < e.minzoom || n > e.maxzoom) return {
 		tiles: [],
 		problems: [`缩放 ${n} 不在服务提供的 ${e.minzoom}–${e.maxzoom} 之内`]
@@ -8641,7 +8640,7 @@ function I(e, t, n, r = 256) {
 		tiles: [],
 		problems: ["要的范围不在服务范围之内"]
 	};
-	let f = 2 ** n - 1, p = Math.max(0, P(c, n)), m = Math.min(f, F(N(l, n))), h = Math.max(0, _e(d, n)), g = Math.min(f, F(ge(u, n))), _ = (m - p + 1) * (g - h + 1);
+	let f = 2 ** n - 1, p = Math.max(0, ge(c, n)), m = Math.min(f, ve(he(l, n))), h = Math.max(0, _e(d, n)), g = Math.min(f, ve(F(u, n))), _ = (m - p + 1) * (g - h + 1);
 	if (_ > r) throw Error(`这个范围在缩放 ${n} 要 ${_} 块瓦片，超过一次 ${r} 块的上限：请缩小范围或降低缩放`);
 	let v = [];
 	for (let e = h; e <= g; e++) for (let t = p; t <= m; t++) v.push({
@@ -8654,17 +8653,17 @@ function I(e, t, n, r = 256) {
 		problems: []
 	};
 }
-function L(e, t) {
+function ye(e, t) {
 	let n = e.matrix?.[t.z];
 	if (n) return e.tiles[(t.x + t.y) % e.tiles.length].replaceAll("{TileMatrix}", encodeURIComponent(n.id)).replaceAll("{TileCol}", String(t.x)).replaceAll("{TileRow}", String(t.y));
 	let r = e.tiles[(t.x + t.y) % e.tiles.length], i = 2 ** t.z - 1 - t.y, a = e.scheme === "tms" ? i : t.y;
 	return r.replaceAll("{z}", String(t.z)).replaceAll("{x}", String(t.x)).replaceAll("{-y}", String(i)).replaceAll("{y}", String(a));
 }
-var ye = (e) => `${e.z}/${e.x}/${e.y}`, be = /^(?:(.*)\/)?(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(png|jpe?g|webp)$/i;
-function xe(e) {
+var be = (e) => `${e.z}/${e.x}/${e.y}`, xe = /^(?:(.*)\/)?(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(png|jpe?g|webp)$/i;
+function Se(e) {
 	let t = /* @__PURE__ */ new Map();
 	for (let n of e) {
-		let e = be.exec(n);
+		let e = xe.exec(n);
 		if (!e) continue;
 		let [, r = "", i, a, o, s] = e, c = t.get(r) ?? [];
 		c.push({
@@ -8680,7 +8679,7 @@ function xe(e) {
 		tiles: t
 	}));
 }
-function Se(e, t, n) {
+function Ce(e, t, n) {
 	let r = e.split("/").pop().toLowerCase();
 	if (r === "tilemapresource.xml" || /\.xml$/i.test(r) && /<TileMap[\s>]/.test(t)) {
 		if (!/<TileMap[\s>]/.test(t)) return null;
@@ -8699,12 +8698,12 @@ function Se(e, t, n) {
 	}
 	return null;
 }
-var Ce = {
+var we = {
 	png: 2,
 	jpg: 3,
 	webp: 4
 };
-function we(e, t) {
+function Te(e, t) {
 	let n = Infinity, r = -Infinity, i = /* @__PURE__ */ new Map(), a = /* @__PURE__ */ new Map();
 	for (let o of e) {
 		n = Math.min(n, o.z), r = Math.max(r, o.z), a.set(o.ext, (a.get(o.ext) ?? 0) + 1);
@@ -8725,11 +8724,11 @@ function we(e, t) {
 	for (let [e, t] of i) {
 		let n = e === r ? 0 : 1;
 		if (t.x1 - t.x0 < 2 * n || t.y1 - t.y0 < 2 * n) continue;
-		let i = ve({
+		let i = I({
 			z: e,
 			x: t.x0 + n,
 			y: t.y0 + n
-		}), a = ve({
+		}), a = I({
 			z: e,
 			x: t.x1 - n,
 			y: t.y1 - n
@@ -8740,7 +8739,7 @@ function we(e, t) {
 	return {
 		minZoom: n,
 		maxZoom: r,
-		tileType: Ce[u] ?? 0,
+		tileType: we[u] ?? 0,
 		minLon: o,
 		minLat: s,
 		maxLon: c,
@@ -8748,7 +8747,7 @@ function we(e, t) {
 		numAddressedTiles: e.length
 	};
 }
-var Te = class {
+var Ee = class {
 	scheme;
 	load;
 	index = /* @__PURE__ */ new Map();
@@ -8762,15 +8761,15 @@ var Te = class {
 		let i = await this.load(r);
 		if (i) return { data: i.buffer.slice(i.byteOffset, i.byteOffset + i.byteLength) };
 	}
-}, Ee = (e, t, n) => String.fromCharCode(...e.slice(t, t + n)), R = (e, ...t) => t.includes(e.split(".").pop()?.toLowerCase() ?? ""), z = async (e) => {
+}, R = (e, t, n) => String.fromCharCode(...e.slice(t, t + n)), z = (e, ...t) => t.includes(e.split(".").pop()?.toLowerCase() ?? ""), De = async (e) => {
 	let t = await e.json();
 	return t && typeof t == "object" && !Array.isArray(t) ? t : null;
-}, De = (e) => !!e && !!e.asset?.version;
-function Oe(e) {
+}, Oe = (e) => !!e && !!e.asset?.version;
+function ke(e) {
 	let t = Object.keys(e).filter((e) => /\.kml$/i.test(e));
 	return t.find((e) => !e.includes("/")) ?? t[0] ?? null;
 }
-var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>]/i, B = (e) => Ae.find((t) => t.id === e)?.baseAs ?? (e === "gdal" ? "raster" : null), Ae = [
+var B = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>]/i, Ae = (e) => je.find((t) => t.id === e)?.baseAs ?? (e === "gdal" ? "raster" : null), je = [
 	{
 		id: "qgis",
 		lib: "fast-xml-parser（工程结构）+ GDAL（数据与筛选）",
@@ -8778,7 +8777,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		cacheVersion: 6,
 		label: "QGIS 工程",
 		relate: "project",
-		detect: { test: (e) => R(e.name, "qgs", "qgz") }
+		detect: { test: (e) => z(e.name, "qgs", "qgz") }
 	},
 	{
 		id: "fvtt",
@@ -8788,7 +8787,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		cacheVersion: 6,
 		label: "FVTT 场景 / 日志 / 冒险",
 		relate: "scenes",
-		detect: { test: async (e) => !E(e.name) && !!ie(await e.json()) }
+		detect: { test: async (e) => !D(e.name) && !!j(await e.json()) }
 	},
 	{
 		id: "5etools-maps",
@@ -8798,7 +8797,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		label: "5etools 地图数据",
 		system: "dnd5e",
 		relate: "entries",
-		detect: { test: async (e) => j(await e.json()) }
+		detect: { test: async (e) => ie(await e.json()) }
 	},
 	{
 		id: "uvtt",
@@ -8807,7 +8806,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		cacheVersion: 2,
 		label: "Universal VTT",
 		relate: "document",
-		detect: { test: (e) => E(e.name) }
+		detect: { test: (e) => D(e.name) }
 	},
 	{
 		id: "tiledir",
@@ -8819,7 +8818,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		nameFrom: "folder",
 		label: "瓦片目录",
 		fixedItems: ["tiles"],
-		detect: { test: async (e) => /\.xml$/i.test(e.name) ? !!Se(e.name, await e.text()) : /\.json$/i.test(e.name) ? !!Se(e.name, "", await e.json()) : !1 }
+		detect: { test: async (e) => /\.xml$/i.test(e.name) ? !!Ce(e.name, await e.text()) : /\.json$/i.test(e.name) ? !!Ce(e.name, "", await e.json()) : !1 }
 	},
 	{
 		id: "umap",
@@ -8852,9 +8851,9 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		frame: "earth",
 		fixedItems: ["placemarks"],
 		detect: { test: async (e) => {
-			if (R(e.name, "kml")) return /<kml[\s>]/.test(await e.text());
-			if (!R(e.name, "kmz")) return !1;
-			let t = await e.zip(), n = t ? Oe(t) : null;
+			if (z(e.name, "kml")) return /<kml[\s>]/.test(await e.text());
+			if (!z(e.name, "kmz")) return !1;
+			let t = await e.zip(), n = t ? ke(t) : null;
 			return !!t && !!n && /<kml[\s>]/.test(new TextDecoder().decode(t[n].slice(0, 2048)));
 		} }
 	},
@@ -8866,7 +8865,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		cacheVersion: 6,
 		label: "GeoJSON",
 		fixedItems: ["features", "geometry"],
-		detect: { test: async (e) => T(await e.json()) }
+		detect: { test: async (e) => E(await e.json()) }
 	},
 	{
 		id: "topojson",
@@ -8874,7 +8873,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		version: "1",
 		cacheVersion: 2,
 		label: "TopoJSON",
-		detect: { test: async (e) => (await z(e))?.type === "Topology" }
+		detect: { test: async (e) => (await De(e))?.type === "Topology" }
 	},
 	{
 		id: "cityjson",
@@ -8882,7 +8881,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		version: "1",
 		cacheVersion: 2,
 		label: "CityJSON",
-		detect: { test: async (e) => (await z(e))?.type === "CityJSON" }
+		detect: { test: async (e) => (await De(e))?.type === "CityJSON" }
 	},
 	{
 		id: "tileset3d",
@@ -8892,8 +8891,8 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		label: "3D Tiles",
 		fixedItems: ["tiles"],
 		detect: { test: async (e) => {
-			let t = await z(e);
-			return De(t) && !!t?.root;
+			let t = await De(e);
+			return Oe(t) && !!t?.root;
 		} }
 	},
 	{
@@ -8903,7 +8902,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		cacheVersion: 2,
 		label: "glTF / GLB",
 		fixedItems: ["meshes", "nodes"],
-		detect: { test: async (e) => Ee(e.head, 0, 4) === "glTF" || R(e.name, "gltf") && De(await z(e)) }
+		detect: { test: async (e) => R(e.head, 0, 4) === "glTF" || z(e.name, "gltf") && Oe(await De(e)) }
 	},
 	{
 		id: "pmtiles",
@@ -8914,7 +8913,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		frame: "earth",
 		label: "PMTiles",
 		fixedItems: ["tiles"],
-		detect: { test: (e) => Ee(e.head, 0, 7) === "PMTiles" }
+		detect: { test: (e) => R(e.head, 0, 7) === "PMTiles" }
 	},
 	{
 		id: "flatgeobuf",
@@ -8932,7 +8931,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		cacheVersion: 2,
 		label: "PDF",
 		fixedItems: ["pages", "layers"],
-		detect: { test: (e) => Ee(e.head, 0, 4) === "%PDF" }
+		detect: { test: (e) => R(e.head, 0, 4) === "%PDF" }
 	},
 	{
 		id: "video",
@@ -8942,7 +8941,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		baseAs: "video",
 		label: "视频",
 		fixedItems: ["video"],
-		detect: { test: (e) => e.head[0] === 26 && e.head[1] === 69 && e.head[2] === 223 && e.head[3] === 163 || Ee(e.head, 4, 4) === "ftyp" }
+		detect: { test: (e) => e.head[0] === 26 && e.head[1] === 69 && e.head[2] === 223 && e.head[3] === 163 || R(e.head, 4, 4) === "ftyp" }
 	},
 	{
 		id: "image",
@@ -8952,7 +8951,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		label: "图片",
 		fixedItems: ["image"],
 		detect: {
-			test: (e) => !!b(e.head),
+			test: (e) => !!x(e.head),
 			gdal: "sidecars"
 		}
 	},
@@ -8963,7 +8962,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		cacheVersion: 2,
 		label: "网格模型",
 		fixedItems: ["meshes"],
-		detect: { test: (e) => Ee(e.head, 0, 4) === "ply\n" || Ee(e.head, 0, 5) === "ply\r\n" || R(e.name, "stl", "obj") }
+		detect: { test: (e) => R(e.head, 0, 4) === "ply\n" || R(e.head, 0, 5) === "ply\r\n" || z(e.name, "stl", "obj") }
 	},
 	{
 		id: "svg",
@@ -8973,7 +8972,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		cacheVersion: 3,
 		label: "SVG",
 		fixedItems: ["svg"],
-		detect: { test: async (e) => ke.test(await e.text()) }
+		detect: { test: async (e) => B.test(await e.text()) }
 	},
 	{
 		id: "mbtiles",
@@ -8985,7 +8984,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		label: "MBTiles",
 		fixedItems: ["tiles"],
 		detect: { test: async (e) => {
-			if (!M(e.head)) return !1;
+			if (!ue(e.head)) return !1;
 			let t = await e.tables();
 			return t.has("tiles") && t.has("metadata");
 		} }
@@ -8998,7 +8997,7 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		baseAs: "tiles",
 		frame: "earth",
 		label: "WMTS 服务说明",
-		detect: { test: async (e) => ue(await e.text()) }
+		detect: { test: async (e) => N(await e.text()) }
 	},
 	{
 		id: "tiles",
@@ -9037,19 +9036,19 @@ var ke = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 	},
 	{
 		id: "gdal",
-		lib: C,
-		version: ee,
+		lib: ee,
+		version: w,
 		cacheVersion: 7,
 		label: "GDAL",
 		detect: { gdal: "open" }
 	}
-], je = (e) => {
-	let t = Ae.find((t) => t.id === e);
+], Me = (e) => {
+	let t = je.find((t) => t.id === e);
 	if (!t) throw Error(`没有登记的读取器：${e}`);
 	return t;
 };
-async function Me(e, t) {
-	let n = je(e.reader), r = new Map(t.map((e) => [e.path, e.hash])), i = (e) => [e, r.get(e) ?? ""], a = e.location?.kind === "service" ? [Ne({
+async function Ne(e, t) {
+	let n = Me(e.reader), r = new Map(t.map((e) => [e.path, e.hash])), i = (e) => [e, r.get(e) ?? ""], a = e.location?.kind === "service" ? [V({
 		protocol: e.location.protocol,
 		options: e.location.options ?? {}
 	})] : [], o = JSON.stringify([
@@ -9058,12 +9057,12 @@ async function Me(e, t) {
 		n.cacheVersion,
 		i(e.entry),
 		[...e.deps].sort().map(i),
-		Ne(e.open),
+		V(e.open),
 		...a
 	]), s = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(o));
 	return [...new Uint8Array(s)].map((e) => e.toString(16).padStart(2, "0")).join("");
 }
-function Ne(e) {
-	return Array.isArray(e) ? e.map(Ne) : e && typeof e == "object" ? Object.fromEntries(Object.keys(e).sort().map((t) => [t, Ne(e[t])])) : e;
+function V(e) {
+	return Array.isArray(e) ? e.map(V) : e && typeof e == "object" ? Object.fromEntries(Object.keys(e).sort().map((t) => [t, V(e[t])])) : e;
 }
-export { s as C, n as E, v as S, t as T, w as _, Te as a, S as b, xe as c, I as d, de as f, pe as g, D as h, je as i, ye as l, re as m, B as n, Se as o, fe as p, Me as r, we as s, Ae as t, L as u, te as v, o as w, b as x, x as y };
+export { c as C, n as D, t as E, y as S, r as T, te as _, Ee as a, C as b, Se as c, L as d, de as f, pe as g, O as h, Me as i, be as l, k as m, Ae as n, Ce as o, fe as p, Ne as r, Te as s, je as t, ye as u, ne as v, s as w, x, S as y };
