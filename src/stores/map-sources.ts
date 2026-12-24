@@ -308,16 +308,25 @@ export function useMapSources(d: Deps) {
     }
     return out.slice(0, limit)
   }
-  /** 确保一个要素在视图里（跨图跳转、搜索结果打开前）：没整层读的按编号取出来。 */
+  /** 确保一个要素在视图里（跨图跳转、搜索结果打开前）：没整层读的按编号取出来。来源打不开 = 抛出原因，不当成“没有这个东西”；正常返回以后还找不到，才是真的没有。 */
   async function ensureFeature(key: string): Promise<void> {
     const i = key.indexOf('/')
     const p = i > 0 ? parseSourceLayerId(key.slice(0, i)) : null
     const s = p ? sources.value.find((t) => t.id === p.source) : undefined
-    if (s && !loadedSources.value.has(s.id)) await ensurePins(s)
+    if (s && !s.parent && !loadedSources.value.has(s.id)) {
+      await ensurePins(s)
+      if (!loadedSources.value.has(s.id)) throw new Error(sourceErrors.value.get(s.id)?.message || '这份地图数据现在读不了')
+    }
     const x = i > 0 ? layerSource(key.slice(0, i)) : null
     if (!x) return
     const l = await svc()!.withObjects(x.l, x.item, [key.slice(i + 1)])
     if (l !== x.l) loadedSources.value = new Map(loadedSources.value).set(x.s.id, l)
+  }
+  /** 用户点 [再试]：读取缓存不在了的，先从原件重建，不然再读多少次都一样。 */
+  async function retryFeature(key: string): Promise<void> {
+    const id = parseSourceLayerId(key.slice(0, Math.max(0, key.indexOf('/'))))?.source
+    if (id && sourceErrors.value.get(id)?.needsBuild) await rebuildSource(id)
+    await ensureFeature(key)
   }
 
   /**
@@ -394,5 +403,5 @@ export function useMapSources(d: Deps) {
     return mapCatalog({ scene, scenes: [scene], layers: docs.layers, sources: readSources(docs).sources, loaded: (id) => versionLoaded.value.get(`${version}|${id}`), error: (id) => versionErrors.value.get(`${version}|${id}`), fixedOf })
   }
 
-  return { layerInfo, layerFiles, catalog, catalogs, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, rasterRefOf, serviceTiles, serviceTile, searchFeatures, ensureFeature, removedLayers, restoreLayer, purgeLayer }
+  return { layerInfo, layerFiles, catalog, catalogs, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, rasterRefOf, serviceTiles, serviceTile, searchFeatures, ensureFeature, retryFeature, removedLayers, restoreLayer, purgeLayer }
 }

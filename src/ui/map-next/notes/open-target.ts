@@ -63,8 +63,7 @@ export function goToObject(h: { scene: string; field: string; id: string }, from
   useModalStore().close(true)
   useUiStore().go('map')
   const list = (s as unknown as Record<string, unknown>)[h.field], levels = (Array.isArray(list) ? list as Array<{ _id?: string; levels?: unknown }> : []).find((x) => x._id === h.id)?.levels, on = Array.isArray(levels) ? levels.map(String) : []
-  const now = map.current?._id === h.scene ? map.level?._id ?? '' : ''
-  map.goTo(h.scene, h.field === 'tiles' ? 'tile' : h.field === 'notes' ? 'pin' : 'embedded', h.id, !on.length || on.includes(now) ? null : on[0]!, by) // 没写在哪层 = 每层都有
+  map.goTo(h.scene, h.field === 'tiles' ? 'tile' : h.field === 'notes' ? 'pin' : 'embedded', h.id, on, by)
   const a = backAction(from, was)
   if (a) toast.push('info', '已在地图上定位', { actions: a, ms: 8000 })
   return true

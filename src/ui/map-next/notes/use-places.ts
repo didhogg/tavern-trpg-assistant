@@ -2,7 +2,7 @@
 //   限知下看不见的地点、人物、笔记在这里就拿不到名字，整行不出，也不算数。
 //   别的地图上的地点可能还没从来源里读出来：先去读，读到以前排在那张地图下面，读完真没有才算没了（没了 = 那篇笔记回到「我的文件夹」）。
 import { computed, shallowRef, watch, watchEffect } from 'vue'
-import { sourceLayerScene } from '../../../core/map/content/views'
+import { parseSourceLayerId, sourceLayerScene } from '../../../core/map/content/views'
 import { noteKey } from '../../../core/map/note-index'
 import type { MapLayer } from '../../../core/map/layers'
 import { pinKey, placeNotes, type PlaceGroups, type PlaceInput, type Thing } from '../../../core/map/note-places'
@@ -15,6 +15,8 @@ import { useNotesUi } from './use-notes'
 const orders = new WeakMap<MapLayer, Map<string, number>>()
 const orderOf = (l: MapLayer): Map<string, number> => { let m = orders.get(l); if (!m) { m = new Map(l.features.map((f, i) => [f.id, i])); orders.set(l, m) } return m }
 /** 去来源里找过、真没有的地点（这次打开期间记着）。 */
+/** 没读出来的（来源打不开）：不算没了，笔记留在原来的地点底下。 */
+const broken = shallowRef<ReadonlySet<string>>(new Set())
 const lost = shallowRef<ReadonlySet<string>>(new Set()), asked = new Set<string>()
 type Unit = { note: string; page: string | null }
 
@@ -58,12 +60,17 @@ export function useNotePlaces() {
     return [...at.values()].map((holder) => ({ holder, state: stateOf(holder), notes: map.heldRowsOf(holder).flatMap((r) => units(r.note, r.page)) }))
   })
   // 还没读出来的地点：按编号去取。一个只问一次
+  function ask(key: string): void {
+    asked.add(key)
+    void map.ensureFeature(key).then(() => { if (!map.featureAnywhere(key)) lost.value = new Set([...lost.value, key]) }, (e: unknown) => { console.warn('[trpg-assistant] 放着笔记的地点没读出来', key, e); broken.value = new Set([...broken.value, key]) })
+  }
+  // 那份文件又打得开了：没读出来的重读一次
+  watch(() => map.sourceErrors, (now) => { const again = [...broken.value].filter((k) => !now.has(parseSourceLayerId(k.slice(0, k.indexOf('/')))?.source ?? '')); if (again.length) { broken.value = new Set([...broken.value].filter((k) => !again.includes(k))); again.forEach(ask) } })
   watchEffect(() => {
     for (const a of attached.value) if (a.state === 'wait' && a.holder.kind === 'feature') {
       const key = `${a.holder.layer}/${a.holder.feature}`
       if (asked.has(key)) continue
-      asked.add(key)
-      void map.ensureFeature(key).catch(() => undefined).then(() => { if (!map.featureAnywhere(key)) lost.value = new Set([...lost.value, key]) })
+      ask(key)
     }
   })
   const held = computed((): PlaceInput['held'] => attached.value.filter((a) => a.notes.length && (a.state === 'ok' || a.state === 'wait')).map(({ holder, notes }) => ({ holder, notes })))
@@ -84,7 +91,7 @@ export function useNotePlaces() {
   const thing = (key: string): Thing | null => {
     const info = parseKey(key)
     if (!info || info.kind === 'note' || info.kind === 'page' || info.kind === 'ext') return null
-    if (info.kind === 'feature') { const t = featureThing(`${info.layer}/${info.feature}`); return t ? { ...t, name: t.name || '没有名字的地点' } : stateOf(info) === 'wait' ? { name: '正在读…', rank: Number.MAX_SAFE_INTEGER } : null }
+    if (info.kind === 'feature') { const t = featureThing(`${info.layer}/${info.feature}`); return t ? { ...t, name: t.name || '没有名字的地点' } : stateOf(info) === 'wait' ? { name: broken.value.has(`${info.layer}/${info.feature}`) ? '没读出来的地点' : '正在读…', rank: Number.MAX_SAFE_INTEGER } : null }
     const v = ui.view(info)
     if (v.state === 'gone') return null
     const rank = 'actor' in info ? roster.rows.findIndex((r) => r.id === info.actor) : 0

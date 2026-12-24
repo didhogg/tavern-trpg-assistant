@@ -17,6 +17,8 @@ export interface MapRowsCtx {
   sceneOf: (layer: string) => string | null
   /** 这个地点去找过了没有：没找过的，先不说它没了。 */
   settled: (key: string) => boolean
+  /** 去读过、没读出来（来源打不开）：写没读出来，不说没了，也不算“还没查完”。 */
+  failed?: (key: string) => boolean
   /** 图块、图钉：名字和在哪几层；没有了 = null。 */
   object: (scene: string, field: string, id: string) => { name: string; levels: readonly string[] } | null
   levelName: (scene: string, level: string) => string
@@ -75,6 +77,7 @@ export function mapNodes(links: readonly MapLink[], c: MapRowsCtx): { nodes: Rel
       if (l.to.kind === 'feature') {
         const key = `${l.to.layer}/${l.to.feature}`, was = c.lostName(key)
         if (c.settled(key)) gone(l, was ?? '地点', was ? '换文件以后没找到它' : '它被删掉了')
+        else if (c.failed?.(key)) spot(undefined, key).rest.push({ key: l.item.key, name: was ?? '地点', kids: [], item: l.item, state: 'failed', leaf: true })
         else { waiting.add(scene); spot(undefined, key).rest.push({ key: l.item.key, name: was ?? '地点', kids: [], item: l.item, state: 'pending', leaf: true }) }
         continue
       }

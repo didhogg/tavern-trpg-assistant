@@ -46,7 +46,7 @@ const picked = ref<BlockId>(read<BlockId>('block', 'entry')), sorts = reactive<R
 const folded = new Map<string, Ref<Folds>>()
 const foldsOf = (key: string): Ref<Folds> => { let f = folded.get(key); if (!f) { f = ref(freshFolds()); folded.set(key, f) } return f }
 /** 去找过的地点：找不到的才说没了。文件、来源变了重新找。 */
-const settled = shallowReactive(new Set<string>()), asked = new Set<string>()
+const settled = shallowReactive(new Set<string>()), /** 没读出来的（来源打不开）。 */ broken = shallowReactive(new Set<string>()), asked = new Set<string>()
 
 /** on = 现在要不要算：资料卡没停在【关联】时不算（要把全部笔记里的标签认一遍）。不给 = 一直算。 */
 export function useLinks(holder: () => HolderRef, on: () => boolean = () => true) {
@@ -72,11 +72,13 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
   const sceneOf = (layer: string): string | null => { const at = layerAt.value.get(layer); if (at) return at; const p = parseSourceLayerId(layer), s = p ? map.mapSources.find((x) => x.id === p.source) : undefined; return s?.uses.find((u) => u.scene)?.scene ?? null }
 
   // 别的图上的地点，数据可能还没读进来：按编号去取那一个
-  watch(() => map.mapSources, () => { settled.clear(); asked.clear() })
-  function seek(key: string): void {
-    if (asked.has(key)) return
+  watch(() => map.mapSources, () => { settled.clear(); broken.clear(); asked.clear() })
+  // 那份文件又打得开了（在哪里点的再试都算）：没读出来的跟着重读
+  watch(() => map.sourceErrors, (now) => { for (const k of [...broken]) if (!now.has(parseSourceLayerId(k.slice(0, k.indexOf('/')))?.source ?? '')) seek(k, true) })
+  function seek(key: string, again = false): void {
+    if (asked.has(key) && !again) return
     asked.add(key)
-    queueMicrotask(() => void map.ensureFeature(key).then(() => settled.add(key), (e: unknown) => { console.warn('[trpg-assistant] 关联里的地点没取到', key, e) }))
+    queueMicrotask(() => { broken.delete(key); void map[again ? 'retryFeature' : 'ensureFeature'](key).then(() => settled.add(key), (e: unknown) => { console.warn('[trpg-assistant] 关联里的地点没读出来', key, e); broken.add(key) }) })
   }
   const visible = (key: string): boolean => {
     if (key.startsWith('url:') || key.startsWith('asset:')) return true
@@ -178,7 +180,7 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     const l = parted.value.map.map((x): MapLink => ({ item: x.item, to: x.info as MapLink['to'] }))
     if (!l.length) return { nodes: [] as RelNode[], waiting: [] as string[] }
     return mapNodes(l, {
-      roots: mapModel({ ...space.value, order: sortOf('map'), inside: 'floors' }), layers: (s) => layersOn(layersBy.value.get(s) ?? [], s, null), sceneOf, settled: (k) => settled.has(k),
+      roots: mapModel({ ...space.value, order: sortOf('map'), inside: 'floors' }), layers: (s) => layersOn(layersBy.value.get(s) ?? [], s, null), sceneOf, settled: (k) => settled.has(k), failed: (k) => broken.has(k),
       object: (s, f, id) => objects.value.get(`${s}|${f}|${id}`) ?? null, levelName: (s, id) => (byId.value.get(s) as { levels?: Array<{ _id: string; name: string }> } | undefined)?.levels?.find((x) => x._id === id)?.name ?? '楼层',
       mapLine: (s) => { const x = byId.value.get(s); return x ? sceneSecondary(x) : '' }, lostName: (k) => map.lostName(k),
     })
@@ -219,7 +221,7 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     const f = foldsOf(`${refKey(holder())}|${b}`); f.value = { ...f.value, own: new Map([...f.value.own, ...ups.map((k) => [k, true] as const)]) }
   }
   function setSort(mode: RelSort): void { sorts[block.value] = mode; keep('sort', sorts); if (block.value === 'entry') { for (const k of Object.keys(colSorts)) delete colSorts[k]; keep('cols', colSorts) } }
-  function retry(key: string): void { const i = parseKey(key); if (i?.kind === 'actor' || i?.kind === 'item') { void roster.load(); return } if (i?.kind !== 'entry') return; if (isBook(i.prop)) lib.retry(i.set, i.prop, i.hash, i.part); else ui.retryEntry(i.set, i.prop, i.hash) }
+  function retry(key: string): void { const i = parseKey(key); if (i?.kind === 'actor' || i?.kind === 'item') { void roster.load(); return } if (i?.kind === 'feature') { seek(`${i.layer}/${i.feature}`, true); return } if (i?.kind !== 'entry') return; if (isBook(i.prop)) lib.retry(i.set, i.prop, i.hash, i.part); else ui.retryEntry(i.set, i.prop, i.hash) }
   return { items, trees, count, counts, block, go, query, lit, rows, folds, sort: computed(() => sortOf(block.value)), setSort, blockOf, unfold, colsOf, sortCat, retry, waiting: computed(() => mapped.value.waiting.length), noRoster, needPeople, noteName: (id: string) => map.visibleById.get(id)?.name ?? '笔记' }
 }
 export type Links = ReturnType<typeof useLinks>

@@ -12,7 +12,7 @@ const { holder, info, state, why, load, go } = usePlaceCard(() => props.place, (
 <template>
   <div class="nt-sum" data-testid="place-summary">
     <p v-if="state === 'wait'" class="nt-dlg__muted rl-wait" data-testid="place-summary-wait">正在读…</p>
-    <p v-else-if="state === 'failed'" data-testid="place-summary-failed">没读出来：{{ why }} <button class="ob-link" type="button" data-testid="place-summary-retry" @click="load">再试</button></p>
+    <p v-else-if="state === 'failed'" data-testid="place-summary-failed">没读出来：{{ why }} <button class="ob-link" type="button" data-testid="place-summary-retry" @click="load(true)">再试</button></p>
     <p v-else-if="!info" class="nt-dlg__muted" data-testid="place-summary-gone">已经不在了。</p>
     <template v-else>
       <strong data-testid="place-summary-name">{{ info.name }}</strong>

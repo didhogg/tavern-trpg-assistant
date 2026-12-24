@@ -2123,19 +2123,20 @@ export const useMapStore = defineStore('map', () => {
   function goToFeature(key: string, from?: 'pane'): void {
     const h = noteApi.featureAnywhere(key)
     if (!h && parseSourceLayerId(key.slice(0, Math.max(0, key.indexOf('/'))))) { // 来源子层没读出的要素：先按编号取
-      void src.ensureFeature(key).then(() => { if (noteApi.featureAnywhere(key)) goToFeature(key, from); else useToastStore().push('error', '这个东西已经不在图上了') })
+      void src.ensureFeature(key).then(() => { if (noteApi.featureAnywhere(key)) goToFeature(key, from); else useToastStore().push('error', '这个东西已经不在图上了') }, (e: unknown) => useToastStore().push('error', `没能打开：${e instanceof Error ? e.message : String(e)}`))
         .catch((e: unknown) => useToastStore().push('error', `没能打开：${e instanceof Error ? e.message : String(e)}`))
       return
     }
     if (!h) throw new Error('这个东西已经不在图上了')
-    goTo(h.layer.scene, selectKindOf(h.layer), key, h.layer.level ?? null, from)
+    goTo(h.layer.scene, selectKindOf(h.layer), key, h.feature.levels?.length ? h.feature.levels : h.layer.level ? [h.layer.level] : [], from)
   }
-  /** 打开那张图（正在画的没收完就先问）、那一层，选中它。from = 在右栏里点过去的，只有同一张图才算。 */
-  function goTo(scene: string, kind: string, id: string, onLevel: string | null, from?: 'pane'): void {
+  /** 打开那张图（正在画的没收完就先问），选中它。only = 它写明只在哪几层楼：现在这层看得见就不换，看不见换到其中第一层；空 = 每层都有。from = 在右栏里点过去的，只有同一张图才算。 */
+  function goTo(scene: string, kind: string, id: string, only: readonly string[], from?: 'pane'): void {
     const there = current.value?._id === scene
-    if (!there) { if (!gated(() => goTo(scene, kind, id, onLevel, from), 'scene')) return; open(scene) }
+    if (!there) { if (!gated(() => goTo(scene, kind, id, only, from), 'scene')) return; open(scene) }
     if (current.value?._id !== scene) return
-    select(kind, id, there ? from : undefined, onLevel && levels.value.some((l) => l._id === onLevel) ? onLevel : null)
+    const on = only.filter((x) => levels.value.some((l) => l._id === x))
+    select(kind, id, there ? from : undefined, on.length && !on.includes(level.value?._id ?? '') ? on[0]! : null)
   }
   /** 一个图层在哪张图上：没读进来的也认得；认不出 = null。 */
   const layerScenes = computed(() => layerSceneResolver(raw.value as Record<string, unknown>))
@@ -2250,7 +2251,7 @@ export const useMapStore = defineStore('map', () => {
     createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     ...noteApi, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
     attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
-    setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, sourceItems: (id: string) => src.loadedSources.value.get(id)?.items ?? null, rasterBandInfo: src.rasterBandInfo, rasterRenderTile: src.rasterRenderTile, rasterRefOf: src.rasterRefOf, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
+    setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, sourceItems: (id: string) => src.loadedSources.value.get(id)?.items ?? null, rasterBandInfo: src.rasterBandInfo, rasterRenderTile: src.rasterRenderTile, rasterRefOf: src.rasterRefOf, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature, retryFeature: src.retryFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, behindKeys, setBehind, isBehind, pickItems, tilesOff, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureAreas, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }
 })

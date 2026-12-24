@@ -21,11 +21,11 @@ export function usePlaceCard(place: () => CardPlace, from: () => From | undefine
   /** 那张图没打开过，东西要现读：正在读、没读出来、真的没了分开写。读的时候换了别的卡片，晚到的不算。 */
   const state = ref<'wait' | 'ok' | 'failed'>('wait'), why = ref('')
   let turn = 0
-  async function load(): Promise<void> {
+  async function load(again = false): Promise<void> {
     const h = place(), me = ++turn
     if (h.kind !== 'feature' || map.featureAnywhere(`${h.layer}/${h.feature}`)) { state.value = 'ok'; return }
     state.value = 'wait'
-    try { await map.ensureFeature(`${h.layer}/${h.feature}`); if (me === turn) state.value = 'ok' } catch (e) { if (me === turn) { why.value = e instanceof Error ? e.message : String(e); state.value = 'failed' } }
+    try { await map[again ? 'retryFeature' : 'ensureFeature'](`${h.layer}/${h.feature}`); if (me === turn) state.value = 'ok' } catch (e) { if (me === turn) { why.value = e instanceof Error ? e.message : String(e); state.value = 'failed' } }
   }
   watch(() => refKey(holder.value), () => void load(), { immediate: true })
   onScopeDispose(() => { turn = -1 })
