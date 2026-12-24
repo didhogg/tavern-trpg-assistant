@@ -136,7 +136,7 @@ const scrolls = new Map<string, number>()
           <div v-if="block === 'other'" class="rl-btns"><button v-for="a in OTHER_ADD" :key="a.key" class="trpg-btn trpg-btn--small" type="button" @click="add.other(a.key)">加{{ a.label }}</button></div>
           <button v-else class="trpg-btn trpg-btn--small" type="button" data-testid="rel-empty-add" @click="add.go(block)">{{ ADD_LABEL[block] }}…</button>
         </template>
-        <p v-else class="rl-soft">{{ READ_ONLY_TIP }}</p>
+        <p v-else-if="map.readOnly" class="rl-soft">{{ READ_ONLY_TIP }}</p>
         <p v-if="block === 'person' && writable">还没建的人物，先在【资料】里关联怪物资料也行。</p>
       </div>
       <TreeView v-else :key="block" ref="tree" :rows="shown" :label="`关联的${now.label}`" testid="rel-tree" measure @open="open" @toggle="toggle" @menu="menu">
