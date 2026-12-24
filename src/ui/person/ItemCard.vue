@@ -96,13 +96,15 @@ async function save(): Promise<void> {
   busy.value = true
   try { if (await commit([], `调整了${shown.value}`)) modal.done() } finally { busy.value = false }
 }
-/** 没保存就关：先问一句。按 [取消] 是明说不要了，不问。 */
-let skip = false
-/** 这张卡就在眼前 = 只离开它；它上面还压着别的（从关联里点出去的卡片）= 整个关掉。 */
-function drop(): void { skip = true; if (modal.top?.key === `person-item-card:${props.itemId}`) modal.done(); else modal.close(); skip = false }
-const leave = (): boolean => {
+/** 没保存就离开：先问一句，选了“不要了”接着做刚才那件事。按 [取消] 是明说不要了，不问。 */
+let skip = false, asking = false
+function drop(): void { skip = true; modal.done(); skip = false }
+const leave = (again: () => void): boolean => {
   if (skip || !pending.value || busy.value) return true
-  void askConfirm({ title: '还没保存', message: `改了 ${pending.value} 处还没保存`, confirmLabel: '不要了，关掉', cancelLabel: '回去', danger: true }).then((ok) => { if (ok) drop() })
+  if (!asking) {
+    asking = true
+    void askConfirm({ title: '还没保存', message: `改了 ${pending.value} 处还没保存`, confirmLabel: '不要了，关掉', cancelLabel: '回去', danger: true }).then((ok) => { asking = false; if (ok) { skip = true; again(); skip = false } })
+  }
   return false
 }
 itemLeave.set(props.itemId, leave)

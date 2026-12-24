@@ -138,7 +138,7 @@ function onRow(key: string): void {
   const r = rows.value.find((x) => x.id === rest.join(':'))
   if (!r) return
   if (op === 'detail') void map.ensureFeature(`${props.layer}/${r.id}`).catch((e: unknown) => console.warn('[trpg-assistant] 详情取这一条没成功', e)).finally(() => { detail.value = r })
-  else if (op === 'locate') { try { map.goToFeature(`${props.layer}/${r.id}`); modal.close(true) } catch (e) { toast.error(e instanceof Error ? e.message : String(e)) } }
+  else if (op === 'locate') { try { modal.closeThen(() => map.goToFeature(`${props.layer}/${r.id}`), true) } catch (e) { toast.error(e instanceof Error ? e.message : String(e)) } }
   else if (op === 'delete') void del(r)
 }
 watch(rows, (list) => { if (detail.value) detail.value = list.find((x) => x.id === detail.value!.id) ?? null })

@@ -87,7 +87,7 @@ watch(() => modal.depth, async (d, was) => {
 
 function toChapter(ix: number): void { openReader({ set: props.set, prop: props.prop, id: props.corpus, name: corpusName.value, part: { chapter: ix, section: null } }) }
 function toArea(area: string): void { const a = areas.value[area]; if (a) openReader({ set: props.set, prop: props.prop, id: props.corpus, name: corpusName.value, part: { chapter: a.chapter, section: a.name } }) }
-function openUsed(scene: string | undefined): void { if (!scene) return; modal.close(true); ui.go('map'); void map.open(scene) }
+function openUsed(scene: string | undefined): void { if (!scene) return; modal.closeThen(() => { ui.go('map'); void map.open(scene) }, true) }
 </script>
 
 <template>

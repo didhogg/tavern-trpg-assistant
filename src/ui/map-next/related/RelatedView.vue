@@ -90,7 +90,7 @@ function open(r: RelRow): void { if (r.kind === 'link') openLink(r.node.item!, r
 const toggle = (r: RelRow): void => folds.setOpen(r.key, !r.open)
 const read = (note: string, page: string, quote: string): void => openNote({ note, page, ...(quote ? { find: quote } : {}) })
 const hereLine = (r: RelRow): string => (props.holder.kind !== 'scene' ? '' : (r.node.item?.here ?? []).map((id) => (map.scenes.find((s) => s._id === (props.holder as { scene: string }).scene) as { levels?: Array<{ _id: string; name: string }> } | undefined)?.levels?.find((x) => x._id === id)?.name ?? '').filter(Boolean).join('、'))
-function goDownload(): void { modal.close(true); ui.libraryTabRequest = 'download'; ui.go('library') }
+function goDownload(): void { modal.closeThen(() => { ui.libraryTabRequest = 'download'; ui.go('library') }, false) }
 
 // 点开看完再回来：滚到哪还在哪（开着哪些、停在哪块由 use-links 记着）
 const where = (): string => `${refKey(props.holder)}|${block.value}`

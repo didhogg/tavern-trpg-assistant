@@ -29,7 +29,7 @@ function spotNow(from?: From): NavEntry | null { return from && 'holder' in from
 function backAction(from?: From, at?: NavEntry | null): { label: string; run: () => void }[] | undefined {
   if (!from) return undefined
   if (!('holder' in from)) return [{ label: `回到《${from.name}》`, run: () => openNote({ note: from.note, ...(from.page ? { page: from.page } : {}) }) }]
-  return [{ label: `回到 ${from.name}`, run: () => { if (at) { useModalStore().close(true); useUiStore().go('map'); useMapNav().backTo(at) } else goToHolder(from.holder, from.name) } }]
+  return [{ label: `回到 ${from.name}`, run: () => { if (at) useModalStore().closeThen(() => { useUiStore().go('map'); useMapNav().backTo(at) }); else goToHolder(from.holder, from.name) } }]
 }
 /** 回到一个东西那里：人物、资料、物品开它自己的页，地图上的在地图上选中它。 */
 function goToHolder(h: HolderRef, name: string): void {
@@ -39,35 +39,39 @@ function goToHolder(h: HolderRef, name: string): void {
   else if (h.kind === 'embedded') goToObject(h)
   else goToPlace(h.kind === 'scene' ? `scene:${h.scene}` : `${h.layer}/${h.feature}`)
 }
-/** 离开这个窗口去别处：窗口里有没保存的，它自己先问，这次不走。 */
-const away = (): boolean => useModalStore().close()
+/** 离开这个窗口去别处：窗口里有没保存的先问；不要了就接着去，回去就作罢。 */
+/** 右栏里换个东西看（by = 'pane'）不是离开，藏在别的页上的窗口不去碰。 */
+const away = (then: () => void, by?: 'pane'): void => { if (by) then(); else useModalStore().closeThen(then) }
 export function goToPerson(actor: string, from?: From): void {
-  if (!away()) return
-  useUiStore().go('people')
-  usePersonStore().open(actor)
-  const a = backAction(from)
-  if (a) useToastStore().push('info', '已打开人物页', { actions: a, ms: 8000 })
+  away(() => {
+    useUiStore().go('people')
+    usePersonStore().open(actor)
+    const a = backAction(from)
+    if (a) useToastStore().push('info', '已打开人物页', { actions: a, ms: 8000 })
+  })
 }
 /** by = 'pane'：在右栏里点名字走过去的，‹ 能退回来。 */
 export function goToPlace(place: string, from?: From, level?: string, by?: 'pane'): void {
   const map = useMapStore(), was = spotNow(from)
-  if (!away()) return
-  try {
-    if (place.startsWith('scene:')) { useUiStore().go('map'); map.open(place.slice(6)); if (level) map.openLevel(level) } else { useUiStore().go('map'); map.goToFeature(place, by) }
-    const a = backAction(from, was)
-    if (a) useToastStore().push('info', '已在地图上定位', { actions: a, ms: 8000 })
-  } catch (e) { useToastStore().push('error', `没能定位：${e instanceof Error ? e.message : String(e)}`) }
+  away(() => {
+    try {
+      if (place.startsWith('scene:')) { useUiStore().go('map'); map.open(place.slice(6)); if (level) map.openLevel(level) } else { useUiStore().go('map'); map.goToFeature(place, by) }
+      const a = backAction(from, was)
+      if (a) useToastStore().push('info', '已在地图上定位', { actions: a, ms: 8000 })
+    } catch (e) { useToastStore().push('error', `没能定位：${e instanceof Error ? e.message : String(e)}`) }
+  }, by)
 }
 /** 图块、图钉：打开它那张图，选中它。 */
 export function goToObject(h: { scene: string; field: string; id: string }, from?: From, by?: 'pane'): boolean {
   const map = useMapStore(), toast = useToastStore(), s = map.scenes.find((x) => x._id === h.scene), was = spotNow(from)
   if (!s) { toast.push('info', '这件东西所在的地图已经不在了', { ms: 3000 }); return false }
-  if (!away()) return false
-  useUiStore().go('map')
-  const list = (s as unknown as Record<string, unknown>)[h.field], levels = (Array.isArray(list) ? list as Array<{ _id?: string; levels?: unknown }> : []).find((x) => x._id === h.id)?.levels, on = Array.isArray(levels) ? levels.map(String) : []
-  map.goTo(h.scene, h.field === 'tiles' ? 'tile' : h.field === 'notes' ? 'pin' : 'embedded', h.id, on, by)
-  const a = backAction(from, was)
-  if (a) toast.push('info', '已在地图上定位', { actions: a, ms: 8000 })
+  away(() => {
+    useUiStore().go('map')
+    const list = (s as unknown as Record<string, unknown>)[h.field], levels = (Array.isArray(list) ? list as Array<{ _id?: string; levels?: unknown }> : []).find((x) => x._id === h.id)?.levels, on = Array.isArray(levels) ? levels.map(String) : []
+    map.goTo(h.scene, h.field === 'tiles' ? 'tile' : h.field === 'notes' ? 'pin' : 'embedded', h.id, on, by)
+    const a = backAction(from, was)
+    if (a) toast.push('info', '已在地图上定位', { actions: a, ms: 8000 })
+  }, by)
   return true
 }
 /** 物品：先把它的主人打开（物品卡读的是当前打开的人物），再开物品卡。读不出 = 说明。 */
@@ -96,7 +100,7 @@ function placeCard(h: PlaceInfo, from?: From): void {
  * 别的图上的、认不出是哪张图的、弹窗和人物页里点的，弹它的卡片，画布不动。from = 从哪个东西上点的。
  */
 export function openPlace(h: PlaceInfo, from?: From): void {
-  const map = useMapStore(), inPane = !useModalStore().isOpen && useUiStore().page === 'map', scene = h.kind === 'feature' ? map.sceneOfLayer(h.layer) : h.scene
+  const map = useMapStore(), inPane = !useModalStore().visible && useUiStore().page === 'map', scene = h.kind === 'feature' ? map.sceneOfLayer(h.layer) : h.scene
   if (!inPane || h.kind === 'scene' || !scene || scene !== map.current?._id) { placeCard(h, from); return }
   if (h.kind === 'feature') goToPlace(`${h.layer}/${h.feature}`, undefined, undefined, 'pane'); else goToObject(h, undefined, 'pane')
 }
@@ -127,9 +131,11 @@ export function openTarget(info: KeyInfo, from?: From, entryName = ''): boolean 
 export function goPlace(p: Place, from?: From): void {
   if (!p.pins) { if (p.info) openTarget(p.info, from, p.name); return }
   const map = useMapStore(), { scene, ids } = p.pins
-  useModalStore().close(true)
-  if (map.current?._id !== scene) map.open(scene)
-  if (ids.length === 1) map.select('pin', ids[0]!); else { map.clearSelection(); lightPins(scene, ids) }
+  away(() => {
+    useUiStore().go('map')
+    if (map.current?._id !== scene) map.open(scene)
+    if (ids.length === 1) map.select('pin', ids[0]!); else { map.clearSelection(); lightPins(scene, ids) }
+  })
 }
 /** 正文里的药丸原文 → 目标（{@link 字|trpg:…}、{@area 字|键}）。认不出 = null。 */
 export function targetOfPill(raw: string, parse: (raw: string) => { tag: string; content: string } | null): KeyInfo | null {

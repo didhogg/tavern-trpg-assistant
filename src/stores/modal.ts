@@ -25,8 +25,12 @@ export interface ModalPage {
   guard?: () => boolean
   /** 页面离开栈（返回或关闭）时调用。 */
   onLeave?: () => void
-  /** 这一页要离开栈（‹ 返回、Esc、✕、遮罩、做完）之前问一下：返回 false = 还有没处理完的东西（例如这页没保存上），这次不离开。强制关闭（force）不问。 */
-  canLeave?: () => boolean
+  /**
+   * 这一页要离开之前问一下：返回 false = 还有没处理完的东西（例如没保存），这次不离开，由这一页自己去问用户。
+   * 不管怎么离开都问：‹ 返回、Esc、✕、遮罩、上面压着的页强行关窗、藏在别的页上时另开一个窗口。
+   * again = 接着做刚才要做的那件事；用户选了“不要了”，这一页先记下可以走了，再叫它。
+   */
+  canLeave?: (again: () => void) => boolean
 }
 
 /** 一层窗口。平时只有一层；去地图页上挑的时候，原来那层收在下面。 */
@@ -87,13 +91,33 @@ export const useModalStore = defineStore('modal', () => {
     start(page, ui.page)
   }
 
+  /** 这几页里有没有不肯走的；从上往下问，问到第一个为止。 */
+  const refuses = (pages: readonly ModalPage[], again: () => void): boolean => [...pages].reverse().some((p) => p.canLeave?.(again) === false)
+
   /** 整个助手共用的窗口（存档、开局向导）：总是另起，哪一页都显示。 */
   function openApp(page: ModalPage): void {
     start(page, null)
   }
 
+  /** 正在问“能不能走”时，那几页要弹的问话先放这里，等回到它们那一页再弹。 */
+  let parked: ModalPage[] | null = null
+  /** 有不肯走的 = true，由它去问。窗口藏在别的页上的，先回到它那一页，问话才看得见；用户选了“不要了”再回到这里接着做。 */
+  function blocked(pages: readonly ModalPage[], again: () => void): boolean {
+    if (visible.value) return refuses(pages, again)
+    const here = ui.page, home = owner.value, asks: ModalPage[] = parked = []
+    let stays: boolean
+    try { stays = refuses(pages, () => { if (ui.page !== here) ui.go(here); again() }) } finally { parked = null }
+    if (!stays) return false
+    if (home && ui.page !== home) ui.go(home)
+    for (const a of asks) if (visible.value) push(a); else leave(a)
+    return true
+  }
   function start(page: ModalPage, by: PageId | null): void {
-    if (stack.value.length) clear()
+    if (parked) { parked.push(page); return }
+    if (stack.value.length) {
+      if (blocked(stack.value, () => start(page, by))) return
+      clear()
+    }
     direction.value = 'forward'
     owner.value = by
     stack.value = [page]
@@ -101,6 +125,7 @@ export const useModalStore = defineStore('modal', () => {
 
   /** 在当前弹窗内前进一页；没有弹窗时等同于 open。 */
   function push(page: ModalPage): void {
+    if (parked) { parked.push(page); return }
     if (!visible.value) {
       start(page, ui.page)
       return
@@ -120,7 +145,7 @@ export const useModalStore = defineStore('modal', () => {
 
   /** 返回上一页；已在第一页时关闭弹窗。 */
   function pop(): void {
-    if (stack.value[stack.value.length - 1]?.canLeave?.() === false) return
+    if (refuses(stack.value.slice(-1), pop)) return
     if (stack.value.length <= 1) {
       clear()
       return
@@ -142,14 +167,16 @@ export const useModalStore = defineStore('modal', () => {
     else close()
   }
 
-  /** 关闭整个弹窗。force 为 true 时不经过栈底页的 guard。 */
-  function close(force = false): boolean {
+  /** 关闭整个弹窗。force = 最上面那一页自己做完了，不问它，也不经过栈底页的 guard；下面几页照样问。没关成 = false，后面的事别接着做（要接着做的用 closeThen）。 */
+  function close(force = false, again: () => void = () => void close(force)): boolean {
     if (!stack.value.length) return true
     if (!force && stack.value[0].guard && stack.value[0].guard() === false) return false
-    if (!force && stack.value.some((p) => p.canLeave?.() === false)) return false
+    if (blocked(force ? stack.value.slice(0, -1) : stack.value, again)) return false
     clear()
     return true
   }
+  /** 关掉窗口再去别处：有没保存的先问，用户选了“不要了”就接着去，选“回去”就作罢。 */
+  function closeThen(then: () => void, force = false): void { if (close(force, () => closeThen(then, force))) then() }
 
   /** ✕ 与遮罩：确认页上等同于取消（返回），其余页走栈底页的 guard 后关闭。 */
   function requestClose(): void {
@@ -176,5 +203,5 @@ export const useModalStore = defineStore('modal', () => {
     stack.value = [...stack.value.slice(0, -1), { ...page, height }]
   }
 
-  return { layers, kept, shelve, unshelve, stack, direction, isOpen, visible, top, depth, variant, open, openApp, push, replace, pop, popToRoot, done, close, requestClose, escape, setTitle, setTopHeight }
+  return { layers, kept, shelve, unshelve, stack, direction, isOpen, visible, top, depth, variant, open, openApp, push, replace, pop, popToRoot, done, close, closeThen, requestClose, escape, setTitle, setTopHeight }
 })

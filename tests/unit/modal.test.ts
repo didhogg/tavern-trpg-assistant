@@ -139,3 +139,31 @@ describe('收在一边（去地图页上挑，稿 §5.5.6、§5.5.8）', () => {
   })
   it('没收过就叫回来：什么都不动', async () => { const { modal } = await both(); modal.open(page('a')); modal.unshelve(); expect(modal.top?.key).toBe('a') })
 })
+
+describe('没保存就离开，不管从哪走都先问', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+  const setup = async () => {
+    const modal = useModalStore(), ui = (await import('../../src/stores/ui')).useUiStore(), { askConfirm } = await import('../../src/ui/kit/confirm'); ui.page = 'people'
+    let dirty = true; const left = vi.fn(), asks = vi.fn()
+    /** 一张改了没保存的卡：照物品卡那样问。 */
+    const canLeave = (again: () => void): boolean => { if (!dirty) return true; asks(); void askConfirm({ title: '还没保存', message: '', confirmLabel: '不要了' }).then((ok) => { if (ok) { dirty = false; again() } }); return false }
+    modal.open(page('card', { canLeave, onLeave: left }))
+    const answer = async (ok: boolean): Promise<void> => { const top = modal.top!; expect(top.key).toMatch(/^confirm:/); (top.props as { onAnswer: (v: boolean) => void }).onAnswer(ok); await Promise.resolve(); await Promise.resolve(); await Promise.resolve() }
+    return { modal, ui, left, asks, answer, clean: () => { dirty = false } }
+  }
+  const keys = (m: ReturnType<typeof useModalStore>): string[] => m.stack.map((p) => p.key)
+
+  it('上面压着的页强行关窗：下面那张先问；回去 = 作罢、两页都在；不要了 = 接着去', async () => {
+    const t = await setup(), then = vi.fn(); t.modal.push(page('note')); t.modal.closeThen(then, true); expect(then).not.toHaveBeenCalled(); await t.answer(false); expect(keys(t.modal)).toEqual(['card', 'note']); expect(then).not.toHaveBeenCalled(); expect(t.left).not.toHaveBeenCalled()
+    t.modal.closeThen(then, true); await t.answer(true); expect(then).toHaveBeenCalledOnce(); expect(t.modal.isOpen).toBe(false); expect(t.left).toHaveBeenCalledOnce()
+  })
+  it('直接 close(true)：没关成交回 false，选了不要了才真关', async () => { const t = await setup(); t.modal.push(page('note')); expect(t.modal.close(true)).toBe(false); await t.answer(true); expect(t.modal.isOpen).toBe(false) })
+  it('藏在别的页上时另开窗口：先回那一页去问，这次不开；回去 = 卡片还在；不要了 = 回到刚才那页开新的', async () => {
+    const t = await setup(); t.ui.page = 'map'; t.modal.open(page('new')); expect(t.ui.page).toBe('people'); await t.answer(false); expect([t.ui.page, ...keys(t.modal)]).toEqual(['people', 'card'])
+    t.ui.page = 'map'; t.modal.open(page('new')); await t.answer(true); expect([t.ui.page, ...keys(t.modal)]).toEqual(['map', 'new']); expect(t.modal.visible).toBe(true); expect(t.left).toHaveBeenCalledOnce()
+  })
+  it('‹ 返回也问，不要了只退这一页', async () => { const t = await setup(); t.modal.pop(); await t.answer(true); expect(t.modal.isOpen).toBe(false) })
+  it('没有没保存的：一次不问，走法和以前一样；最上面自己做完了不问它自己', async () => {
+    const t = await setup(); t.clean(); t.ui.page = 'map'; t.modal.open(page('new')); expect([t.ui.page, ...keys(t.modal)]).toEqual(['map', 'new']); const own = vi.fn(() => false); t.modal.push(page('done', { canLeave: own })); expect(t.modal.close(true)).toBe(true); expect([own, t.asks].map((f) => f.mock.calls.length)).toEqual([0, 0])
+  })
+})

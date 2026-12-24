@@ -13,14 +13,15 @@ const map = useMapStore()
 const modal = useModalStore()
 const ui = useUiStore()
 const usage = computed(() => tileUsages(map.scenes as never, { limited: map.local?.sight === 'limited' }).find((u) => u.src === props.src) ?? null)
-async function locate(p: { scene: string; level: string; firstId: string }): Promise<void> {
-  modal.close(true)
-  ui.go('map')
-  if (map.current?._id !== p.scene) await map.open(p.scene)
-  if (p.level) map.openLevel(p.level)
-  map.select('tile', p.firstId)
-  const t = map.sceneTiles.find((x) => x.id === p.firstId)
-  if (t) { const c = tileCorners(t); map.focusOn({ x: (c[0]![0] + c[2]![0]) / 2, y: (c[0]![1] + c[2]![1]) / 2 }) }
+function locate(p: { scene: string; level: string; firstId: string }): void {
+  modal.closeThen(async () => {
+    ui.go('map')
+    if (map.current?._id !== p.scene) await map.open(p.scene)
+    if (p.level) map.openLevel(p.level)
+    map.select('tile', p.firstId)
+    const t = map.sceneTiles.find((x) => x.id === p.firstId)
+    if (t) { const c = tileCorners(t); map.focusOn({ x: (c[0]![0] + c[2]![0]) / 2, y: (c[0]![1] + c[2]![1]) / 2 }) }
+  }, true)
 }
 </script>
 

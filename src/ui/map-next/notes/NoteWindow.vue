@@ -142,13 +142,13 @@ async function settle(): Promise<boolean> { await titleDone(); return (await bod
 async function retry(): Promise<void> { if (await settle()) why.value = '' }
 async function copyAll(): Promise<void> { try { await navigator.clipboard.writeText(body.value?.editor.getText({ blockSeparator: '\n' }) ?? ''); toast.push('success', '已复制全文') } catch (e) { say('没能复制', e) } }
 /** 关窗、换页前：还有没存上的字才问一句。 */
-function leave(): boolean {
+function leave(again: () => void): boolean {
   if (skip) return true
   if (noteId.value && (body.value?.flushNow() ?? true)) { void titleDone(); tidy(); return true }
   if (!noteId.value && !body.value?.isDirty() && (!titleOn.value || !typed.value.trim())) return true
   void settle().then(async (ok) => {
     if (!ok && !(await askConfirm({ title: '还有没存上的字', message: `${why.value || '没能写进存档'}。关掉的话，这些字就没了。`, confirmLabel: '不要了，关掉', cancelLabel: '回去', danger: true }))) return
-    skip = true; tidy(); if (modal.top?.key === props.winKey) modal.pop(); skip = false
+    skip = true; tidy(); again(); skip = false
   })
   return false
 }
@@ -255,7 +255,7 @@ async function onlyHere(): Promise<void> {
 /** 换了一页才换一个正文组件；第一次建成笔记、单独留一份都还是原来那个，光标和撤销不断。 */
 const gen = ref(0)
 /** 「整本 N 篇」：去左栏，展开到这一本。 */
-async function toBook(): Promise<void> { const id = noteId.value; if (!(await settle())) return; modal.close(true); showBook(id!) }
+async function toBook(): Promise<void> { const id = noteId.value; if (!(await settle())) return; modal.closeThen(() => showBook(id!), true) }
 /** 这一本被拆开、撤销又合回去：页编号不变，跟着正看的那一页走。 */
 let last = ''
 watch(() => [page.value?.id, map.visibleNotes] as const, ([id]) => {

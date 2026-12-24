@@ -95,7 +95,7 @@ onBeforeUnmount(() => ctl?.abort())
 const emptyView = computed(() => (listing.value ? emptyStateOf(listing.value, lib.officialMissing && !(pre.value && !expanded.value)) : null))
 const emptyText = computed(() => (emptyView.value ? stateText(emptyView.value.state, emptyView.value.message) : null))
 /** 「去下载 / 去重新安装」：回【库】的下载页（设计 D16-E：资料没装跳下载页；这本没下载 / 没整理完在这里没有具体的包可指，同样去下载页补装）。 */
-function goDownload(): void { modal.close(true); ui.libraryTabRequest = 'download'; ui.go('library') }
+function goDownload(): void { modal.closeThen(() => { ui.libraryTabRequest = 'download'; ui.go('library') }, true) }
 const allRows = computed(() => listing.value?.rows ?? [])
 const rowsOf = (pick: MapPick): MapRow[] => allRows.value.filter((r) => r.map.ref.prop === pick.prop && r.map.ref.corpus === pick.corpus && pick.maps.includes(r.map.ref.map))
 const corpusKey = (r: MapRow): string => `${r.map.ref.prop}:${r.map.ref.corpus}`

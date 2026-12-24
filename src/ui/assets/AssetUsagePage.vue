@@ -74,23 +74,25 @@ onMounted(run)
 const saveRows = computed(() => group('save').map((r) => ({ ...r, save: r.id ? saves.value[r.id] : undefined })))
 const whyNoOpen = (s: { ownerKey: string } | undefined): string => (!s ? '这份存档找不到了' : props.readOnly || campaign.readOnly ? '这个窗口只能查看，不能读档' : s.ownerKey !== mine.value ? '这是别的角色卡的存档，先切到那张角色卡' : '')
 const openSave = (s: NonNullable<(typeof saveRows.value)[number]['save']>): void => openLoadConfirm(s)
-async function locateTile(p: { scene: string; level: string; firstId: string }): Promise<void> {
-  modal.close(true)
-  ui.go('map')
-  if (map.current?._id !== p.scene) await map.open(p.scene)
-  if (p.level) map.openLevel(p.level)
-  map.select('tile', p.firstId)
-  const t = map.sceneTiles.find((x) => x.id === p.firstId)
-  if (t) { const c = tileCorners(t); map.focusOn({ x: (c[0]![0] + c[2]![0]) / 2, y: (c[0]![1] + c[2]![1]) / 2 }) }
+function locateTile(p: { scene: string; level: string; firstId: string }): void {
+  modal.closeThen(async () => {
+    ui.go('map')
+    if (map.current?._id !== p.scene) await map.open(p.scene)
+    if (p.level) map.openLevel(p.level)
+    map.select('tile', p.firstId)
+    const t = map.sceneTiles.find((x) => x.id === p.firstId)
+    if (t) { const c = tileCorners(t); map.focusOn({ x: (c[0]![0] + c[2]![0]) / 2, y: (c[0]![1] + c[2]![1]) / 2 }) }
+  }, true)
 }
-async function locate(o: { key: string; scene?: string }): Promise<void> {
-  modal.close(true)
-  ui.go('map')
-  if (o.scene && map.current?._id !== o.scene) await map.open(o.scene)
-  const h = map.featureAt(o.key)
-  const p = map.featurePoint(o.key)
-  if (h) map.select(selectKindOf(h.layer), o.key)
-  if (p) map.focusOn(p)
+function locate(o: { key: string; scene?: string }): void {
+  modal.closeThen(async () => {
+    ui.go('map')
+    if (o.scene && map.current?._id !== o.scene) await map.open(o.scene)
+    const h = map.featureAt(o.key)
+    const p = map.featurePoint(o.key)
+    if (h) map.select(selectKindOf(h.layer), o.key)
+    if (p) map.focusOn(p)
+  }, true)
 }
 function openCard(id: string): void { modal.push({ key: `asset-edit:${id}`, title: '素材', component: markRaw(AssetDetailPage), variant: 'dialog', width: 560, height: 640, props: { id, readOnly: props.readOnly } }) }
 const title = computed(() => (report.value?.hash ? `这份文件用在 ${total.value} 处` : `这张图用在 ${total.value} 处`))

@@ -17,7 +17,7 @@ const keyOf = (id: string): string => relToKey({ kind: 'actor', actor: id }), pi
 const selected = computed(() => pick.picked.flatMap((p) => (p.to.kind === 'actor' ? [p.to.actor] : [])))
 const finish = (): void => { void pick.finish() }
 function only(id: string): void { if (pick.only(pickOf(id))) finish() }
-function toPeople(): void { pick.cancel(); modal.close(true); ui.go('people') }
+function toPeople(): void { pick.cancel(); modal.closeThen(() => ui.go('people'), true) }
 </script>
 
 <template>
