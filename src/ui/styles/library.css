@@ -46,6 +46,7 @@
 .lib-entrytabs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .lib-entrytabs__list { flex: none; padding-block-start: var(--sp-2); }
 .lib-entrytabs__list [data-state='active'] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.lib-entrytabs__add { margin-left: auto; }
 .lib-entrytabs > [hidden] { display: none; }
 .lib-class-table tr > :first-child { position: sticky; left: 0; background: var(--bg-sunk); }
 .lib-class-table td { white-space: normal; }

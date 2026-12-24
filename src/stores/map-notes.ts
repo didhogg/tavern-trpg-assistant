@@ -100,12 +100,12 @@ export function useMapNotes(d: MapNotesDeps) {
   }
   const featureAnywhere = (key: string) => findFeature(d.allLayers.value, key)
   const featureOrThrow = (key: string) => { const h = featureAnywhere(key); if (!h) throw new Error('这个东西已经不在图上了'); return h }
-  const featureLabel = (key: string): string | null => { const h = featureAnywhere(key); return h ? featureName(h.layer, h.feature) : lostName(key) }
+  const featureLabel = (key: string): string | null => { const h = featureAnywhere(key); if (h) return featureName(h.layer, h.feature); const was = lostName(key); return was === null ? null : `${was}（新文件里没有）` }
   /** 换文件以后没接上的对象：图上没有它了，名字记在来源的 lost 表里（只看在不在表里，不看编号怎么写）。 */
   function lostName(key: string): string | null {
     const i = key.indexOf('/'), at = i > 0 ? parseSourceLayerId(key.slice(0, i)) : null
     const l = at ? readSources(rawMap()).sources.find((s) => s.id === at.source)?.lost?.[editKey(at.item, key.slice(i + 1))] : undefined
-    return l ? `${l.name}（新文件里没有）` : null
+    return l ? l.name : null
   }
 
   // ───── 参考图 ─────
@@ -633,7 +633,7 @@ export function useMapNotes(d: MapNotesDeps) {
 
   return {
     notes, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
-    createNoteFolder, editNoteFolder, renameNoteFolder, beforeEcho, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, storeImage,
+    createNoteFolder, editNoteFolder, renameNoteFolder, beforeEcho, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, lostName, storeImage,
     featureImages, sceneImages, setFeatureImages, setSceneImages, removeFeatureImage, ownAssets, addOwnAsset, removeOwnAsset, assetSummary,
   }
 }

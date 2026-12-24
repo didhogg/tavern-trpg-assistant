@@ -5,7 +5,7 @@ import type { DragSrc } from './use-drag'
 export interface TreeRow {
   key: string; kind: string; depth: number; name: string
   /** hint = 说明，放不下就不写；state = 用户自己设的状态（只看），一直写着，名字让位。 */
-  icon?: string; hint?: string; state?: string; count?: number; countTip?: string
+  icon?: string; hint?: string; state?: string; stateTip?: string; count?: number; countTip?: string
   /** 有下一层才给。 */
   open?: boolean
   /** 选中；搜索时只是上级。 */
@@ -20,6 +20,8 @@ export interface TreeRow {
   menu?: () => MenuItem[]
   /** 最里面的那种行（笔记、楼层）：永远比上一层多进一格，不受最多 4 层的限制。 */
   leaf?: boolean
+  /** 名字能换行：⋯ 只占第一行右边，第二行起写满；要和 measure 一起用。 */
+  wrap?: boolean
 }
 export type Zone = 'before' | 'into' | 'after'
 export type Drop = { ok: true; hint: string; run: () => void | Promise<void>; /** 不管落在哪一段，都算放进这一行。 */ into?: true } | { ok: false; why: string; soft?: boolean }

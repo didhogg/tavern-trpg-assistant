@@ -1,0 +1,134 @@
+<script setup lang="ts">
+// 【关联】整块（稿 §5.9.6～§5.9.17）：四个小页签、工具行、一棵树、空态、（资料卡）原书里的。七个地方放的是同一块。
+//   有哪些、分到哪、怎么排都在 use-links.ts；行怎么画、点、键盘在 kit/tree。这里只画一条里面的字，和点了去哪。
+import { computed, onBeforeUnmount, onMounted, nextTick, ref, watch } from 'vue'
+import { hitRanges } from '../../../core/map/journal'
+import { refKey, type HolderRef } from '../../../core/map/refs'
+import { useModalStore } from '../../../stores/modal'
+import { useMapStore } from '../../../stores/map'
+import { useRosterStore } from '../../../stores/roster'
+import { useUiStore } from '../../../stores/ui'
+import Icon from '../../kit/Icon.vue'
+import type { MenuItem } from '../../kit/MoreMenu.vue'
+import TreeTop from '../../kit/tree/TreeTop.vue'
+import TreeView from '../../kit/tree/TreeView.vue'
+import { pieces, type TreeApi } from '../../kit/tree/types'
+import PersonLine from '../../roster/PersonLine.vue'
+import FeatureMark from '../FeatureMark.vue'
+import { openNote } from '../notes/open'
+import { openLink } from '../notes/open-target'
+import { READ_ONLY_TIP } from '../texts'
+import { ADD_LABEL, OTHER_ADD, useAddRelated } from './add-related'
+import type { RelRow } from './rel-tree'
+import RelThumb from './RelThumb.vue'
+import { BLOCKS, type BlockId, type Links } from './use-links'
+
+const props = defineProps<{ holder: HolderRef; /** useLinks 给的那一份；页签上的数和 ＋ 也读它。 */ links: Links; title?: string; readonly?: boolean }>()
+const map = useMapStore(), roster = useRosterStore(), ui = useUiStore(), modal = useModalStore()
+const l = props.links, { count, counts, block, query, lit, rows, folds, waiting } = l
+const writable = computed(() => !props.readonly && !map.readOnly), now = computed(() => BLOCKS.find((b) => b.id === block.value)!), q = computed(() => query.value.trim())
+const people = computed(() => new Map(roster.rows.map((r) => [r.id, r])))
+
+// ───── 小页签 ─────
+const tabs = ref<HTMLElement | null>(null)
+function tabKey(e: KeyboardEvent): void {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+  e.preventDefault(); e.stopPropagation()
+  const i = BLOCKS.findIndex((b) => b.id === block.value), to = BLOCKS[(i + (e.key === 'ArrowRight' ? 1 : BLOCKS.length - 1)) % BLOCKS.length]!
+  l.go(to.id); void nextTick(() => tabs.value?.querySelector<HTMLElement>(`[data-block="${to.id}"]`)?.focus())
+}
+
+// ───── 树 ─────
+const tree = ref<TreeApi | null>(null), quotes = ref(new Set<string>())
+const flip = (key: string): void => { const s = new Set(quotes.value); if (!s.delete(key)) s.add(key); quotes.value = s }
+const notesOf = (r: RelRow): string[] => [...new Set(r.node.item?.mentions.map((m) => m.note) ?? [])]
+/** 其他里的笔记：它自己就是那一篇，原话直接写在下面。 */
+const isNote = (r: RelRow): boolean => r.key.startsWith('["note"') || r.key.startsWith('["page"')
+const quotesOf = (r: RelRow, note: string): Array<{ page: string; quote: string }> => r.node.item!.mentions.filter((m) => m.note === note)
+function menuOf(r: RelRow): MenuItem[] | null {
+  const n = r.node
+  if (n.prop) return l.colsOf(n.prop).map((c) => ({ key: `by:${c.key}`, label: c.label, ...(c.on ? { icon: 'check' } : {}) }))
+  if (n.item && !isNote(r) && !n.item.added && n.item.mentions.length) return [{ key: 'quotes', label: '看是哪几句' }]
+  return null
+}
+const shown = computed(() => rows.value.map((r) => { const m = menuOf(r); return m ? { ...r, menu: () => m } : r }))
+function menu(key: string, r: RelRow | null): void { if (!r) return; if (key.startsWith('by:')) l.sortCat(r.node.prop!, key.slice(3)); else if (key === 'quotes') flip(r.key) }
+/** 从哪儿点过去的：离开以后提示条里能回来。 */
+const from = computed(() => ({ name: props.title || '刚才那里', holder: props.holder }))
+function open(r: RelRow): void { if (r.kind === 'link') openLink(r.node.item!, r.name, from.value); else if (r.open !== undefined) toggle(r) }
+const toggle = (r: RelRow): void => folds.setOpen(r.key, !r.open)
+const read = (note: string, page: string, quote: string): void => openNote({ note, page, ...(quote ? { find: quote } : {}) })
+const hereLine = (r: RelRow): string => (props.holder.kind !== 'scene' ? '' : (r.node.item?.here ?? []).map((id) => (map.scenes.find((s) => s._id === (props.holder as { scene: string }).scene) as { levels?: Array<{ _id: string; name: string }> } | undefined)?.levels?.find((x) => x._id === id)?.name ?? '').filter(Boolean).join('、'))
+function goDownload(): void { modal.close(true); ui.libraryTabRequest = 'download'; ui.go('library') }
+
+// 点开看完再回来：滚到哪还在哪（开着哪些、停在哪块由 use-links 记着）
+const where = (): string => `${refKey(props.holder)}|${block.value}`
+onMounted(() => { const y = scrolls.get(where()); if (y) void nextTick(() => tree.value?.scroll.set(y)) })
+onBeforeUnmount(() => { const y = tree.value?.scroll.get(); if (y !== undefined) scrolls.set(where(), y) })
+const keep = { save: () => tree.value?.scroll.get() ?? 0, back: (v: unknown) => void nextTick(() => tree.value?.scroll.set(v as number)) }
+watch(block, () => { quotes.value = new Set() })
+
+const add = useAddRelated(() => props.holder)
+const hitBlocks = computed(() => BLOCKS.filter((b) => lit.value.has(b.id)))
+const EMPTY: Record<BlockId, string> = { entry: '把这里会用到的怪物、物品、法术、表格放在手边，跑到这里点一下就能看。', person: '把会在这里碰到的人放过来。', map: '把从这里能去的地方、用得上的地图放在这。', other: '网址、图片和文件放在这。别的笔记引用这里的，会自动列进来。' }
+</script>
+
+<script lang="ts">
+const scrolls = new Map<string, number>()
+</script>
+
+<template>
+  <div class="rl" data-testid="related">
+      <div ref="tabs" class="rl-tabs" role="tablist" aria-label="关联的四块" @keydown="tabKey">
+        <button v-for="b in BLOCKS" :key="b.id" class="rl-tab" :class="{ 'is-on': block === b.id, 'is-none': !lit.has(b.id) }" type="button" role="tab" :data-block="b.id" :aria-selected="block === b.id" :aria-label="lit.has(b.id) ? b.label : `${b.label}，空的`" :tabindex="block === b.id ? 0 : -1" :data-testid="`rel-tab-${b.id}`" @click="l.go(b.id)">{{ b.label }}</button>
+      </div>
+    <TreeTop v-if="count >= 2" v-model:query="query" placeholder="搜关联…" :sort="l.sort.value" :sort-names="now.sorts" :all-open="folds.allOpen.value" testid="rel" :keep="keep" @sort="l.setSort" @all="folds.toggleAll" @down="tree?.focus(true)" />
+    <div class="rl-body" role="tabpanel" :aria-label="now.label">
+      <div v-if="q && !rows.length" class="rl-none" data-testid="rel-no-hit">
+        <p>这一块没有「{{ q }}」。<template v-if="hitBlocks.length"><button v-for="b in hitBlocks" :key="b.id" class="rl-to" type="button" @click="l.go(b.id)">【{{ b.label }}】</button>里有。</template></p>
+        <button class="trpg-btn trpg-btn--small" type="button" data-testid="rel-clear" @click="query = ''">清空搜索</button>
+      </div>
+      <div v-else-if="!counts[block]" class="rl-none" data-testid="rel-empty">
+        <p>{{ EMPTY[block] }}</p>
+        <template v-if="writable">
+          <div v-if="block === 'other'" class="rl-btns"><button v-for="a in OTHER_ADD" :key="a.key" class="trpg-btn trpg-btn--small" type="button" @click="add.other(a.key)">加{{ a.label }}</button></div>
+          <button v-else class="trpg-btn trpg-btn--small" type="button" data-testid="rel-empty-add" @click="add.pick">{{ ADD_LABEL[block] }}…</button>
+        </template>
+        <p v-else class="rl-soft">{{ READ_ONLY_TIP }}</p>
+        <p v-if="block === 'person' && writable">还没建的人物，先在【资料】里关联怪物资料也行。</p>
+      </div>
+      <TreeView v-else :key="block" ref="tree" :rows="shown" :label="`关联的${now.label}`" testid="rel-tree" measure @open="open" @toggle="toggle" @menu="menu">
+        <template #before="{ row }"><Icon v-if="row.node.item?.added?.secret" name="lock" :size="12" class="rl-lock" aria-label="秘密" /></template>
+        <template #icon="{ row }">
+          <PersonLine v-if="row.node.actor && people.get(row.node.actor)" part="avatar" :row="people.get(row.node.actor)!" />
+          <RelThumb v-else-if="row.node.thumb" :src="row.node.thumb" />
+          <span v-else-if="row.node.mark" class="tv-icon rl-mark"><FeatureMark :feature-key="row.node.mark" /></span>
+          <Icon v-else-if="row.node.icon" :name="row.node.icon" :size="16" class="tv-icon" />
+        </template>
+        <template #mark="{ row }"><span v-if="row.node.actor && people.get(row.node.actor)" class="rl-tags"><PersonLine part="tags" :row="people.get(row.node.actor)!" /></span></template>
+        <template #body="{ row }">
+          <div v-if="row.node.actor && row.node.item && people.get(row.node.actor)" class="rl-hp"><PersonLine part="hp" :row="people.get(row.node.actor)!" /><PersonLine part="ac" :row="people.get(row.node.actor)!" /></div>
+          <p v-for="(t, i) in row.node.lines" :key="i" class="rl-line"><template v-for="(p, k) in pieces(t, q ? hitRanges(t, q) : [])" :key="k"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></p>
+          <p v-if="hereLine(row)" class="rl-line">指着{{ hereLine(row) }}</p>
+          <p v-if="row.node.item?.added?.say" class="rl-say" data-testid="rel-say"><template v-for="(p, k) in pieces(row.node.item.added.say, q ? hitRanges(row.node.item.added.say, q) : [])" :key="k"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></p>
+          <p v-if="row.node.state === 'pending'" class="rl-line rl-wait">正在读…</p>
+          <p v-else-if="row.node.state === 'failed'" class="rl-line">没读出来 <button class="rl-to" type="button" data-testid="rel-retry" @click.stop="l.retry(row.node.item!.key)">再试</button></p>
+          <p v-else-if="row.node.state === 'book'" class="rl-line">没装这本书 <button class="rl-to" type="button" data-testid="rel-download" @click.stop="goDownload">去下载</button></p>
+          <p v-if="row.node.gone" class="rl-line">{{ row.node.gone }}</p>
+          <template v-if="row.node.item?.mentions.length">
+            <template v-if="isNote(row)"><button v-for="(m, i) in row.node.item.mentions.filter((x) => x.quote)" :key="i" class="rl-quote" type="button" @click.stop="read(m.note, m.page, m.quote)">“{{ m.quote }}”</button></template>
+            <template v-else>
+              <button class="rl-by" type="button" :aria-expanded="quotes.has(row.key) || !!q" data-testid="rel-by" @click.stop="flip(row.key)">{{ notesOf(row).length === 1 ? `《${l.noteName(notesOf(row)[0]!)}》提到` : `${notesOf(row).length} 篇笔记提到` }}<Icon :name="quotes.has(row.key) ? 'caret-down' : 'caret-right'" :size="12" /></button>
+              <div v-for="n in quotes.has(row.key) ? notesOf(row) : []" :key="n" class="rl-from">
+                <button class="rl-note" type="button" @click.stop="read(n, quotesOf(row, n)[0]!.page, quotesOf(row, n)[0]!.quote)">{{ l.noteName(n) }}</button>
+                <button v-for="(m, i) in quotesOf(row, n).filter((x) => x.quote)" :key="i" class="rl-quote" type="button" @click.stop="read(n, m.page, m.quote)">“{{ m.quote }}”</button>
+              </div>
+            </template>
+          </template>
+        </template>
+      </TreeView>
+      <p v-if="block === 'map' && waiting && !q" class="rl-soft rl-more" data-testid="rel-waiting">还有 {{ waiting }} 张地图没查完</p>
+      <slot name="book" />
+    </div>
+  </div>
+</template>

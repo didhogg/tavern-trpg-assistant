@@ -49,7 +49,7 @@ export function openManage(p: PackProps): void {
 }
 
 /** 书 / 冒险阅读器：弹窗里前进一页。 */
-export interface ReaderPart { chapter: number | null; section: string | null; ixNamedSection?: number | null; headingIndex?: number | null; tocOpen?: boolean; scrollTop?: number }
+export interface ReaderPart { chapter: number | null; section: string | null; ixNamedSection?: number | null; headingIndex?: number | null; tocOpen?: boolean; scrollTop?: number; /** 作者给这一章、这一节的编号：给了就按它找。 */ id?: string }
 export interface ReaderTarget { set: string; prop: string; id: string; name: string; part?: ReaderPart }
 
 export function openReader(r: ReaderTarget): void {

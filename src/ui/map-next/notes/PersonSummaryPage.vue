@@ -3,9 +3,9 @@
 import { computed } from 'vue'
 import { useRosterStore } from '../../../stores/roster'
 import { CATEGORIES } from '../../../stores/roster'
-import { goToPerson } from './open-target'
+import { goToPerson, type From } from './open-target'
 
-const props = defineProps<{ actor: string; /** 从哪篇笔记来的（跳走后提示条给「回到…」）。 */ from?: { note: string; page?: string; name: string } }>()
+const props = defineProps<{ actor: string; /** 从哪篇笔记来的（跳走后提示条给「回到…」）。 */ from?: From }>()
 const roster = useRosterStore()
 const row = computed(() => roster.rows.find((r) => r.id === props.actor) ?? null)
 const cat = computed(() => CATEGORIES.find((c) => c.id === row.value?.category)?.label ?? '')

@@ -1,10 +1,10 @@
 // 书 / 冒险 / 文档的章节与小节解析（纯数据处理）：阅读器与 AI 可见性（P11-1 T2b 书的块）共用。原在 ui/libview，T2b 挪到【库】层。
 import { splitInline, tagLabel } from './inline-text'
 
-type Header = string | { header?: string; index?: number; depth?: number }
-export interface ReaderHeading { name: string; index: number; depth: number }
+type Header = string | { header?: string; index?: number; depth?: number; id?: string }
+export interface ReaderHeading { name: string; index: number; depth: number; /** 作者给这一节的编号。 */ id?: string }
 interface ChapterMeta { name?: string; headers?: Header[] }
-interface NamedBlock { name?: string; type?: string; entries?: unknown[] }
+interface NamedBlock { id?: string; name?: string; type?: string; entries?: unknown[] }
 
 export const headingText = (title: string): string => splitInline(title).map((part) => part.kind === 'text' ? part.text : tagLabel(part.content, part.tag)).join('').trim()
 export const headingKey = (title: string): string => headingText(title).toLowerCase()
@@ -19,7 +19,7 @@ function bodyHeaders(block: unknown, depth = 0): Header[] {
   const item = block as NamedBlock
   const own = isSection(item)
   const children = bodyHeaders(item.entries, own ? depth + 1 : depth)
-  return own ? [{ header: item.name, depth }, ...children] : children
+  return own ? [{ header: item.name, depth, ...(item.id ? { id: item.id } : {}) }, ...children] : children
 }
 
 export function readerChapters(data: unknown[], contents?: ChapterMeta[]) {
@@ -35,10 +35,20 @@ export function readerChapters(data: unknown[], contents?: ChapterMeta[]) {
       const key = headingKey(name)
       const index = counts.get(key) ?? 0
       counts.set(key, index + 1)
-      return [{ name, index: typeof header === 'string' ? index : header.index ?? index, depth: typeof header === 'string' ? 0 : header.depth ?? 0 }]
+      return [{ name, index: typeof header === 'string' ? index : header.index ?? index, depth: typeof header === 'string' ? 0 : header.depth ?? 0, ...(typeof header !== 'string' && header.id ? { id: header.id } : {}) }]
     })
-    return { name: block?.name ?? meta?.name ?? `第 ${i + 1} 章`, entry, headings }
+    return { name: block?.name ?? meta?.name ?? `第 ${i + 1} 章`, ...(block?.id ? { id: block.id } : {}), entry, headings }
   })
+}
+
+/** 按作者编号找一章、一节：heading = 这一章里的第几个标题；null = 就是这一章。找不到 = null。 */
+export function findPart(chapters: ReturnType<typeof readerChapters>, id: string): { chapter: number; heading: number | null; name: string; within: string } | null {
+  for (const [chapter, c] of chapters.entries()) {
+    if (c.id === id) return { chapter, heading: null, name: headingText(c.name), within: '' }
+    const heading = c.headings.findIndex((h) => h.id === id)
+    if (heading >= 0) return { chapter, heading, name: headingText(c.headings[heading]!.name), within: headingText(c.name) }
+  }
+  return null
 }
 
 export interface ReaderSection {

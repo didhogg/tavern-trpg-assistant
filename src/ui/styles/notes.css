@@ -81,6 +81,11 @@
 .nt-tabs__tab { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; color: var(--text2); cursor: pointer; font: inherit; }
 .nt-tabs__tab em { font-style: normal; font-size: var(--fs-xs); padding: 0 5px; border-radius: 999px; background: var(--bg-sunk); }
 .nt-tabs__tab.is-on { color: var(--primary-text); border-bottom-color: var(--primary, #4a8cff); font-weight: 600; }
+.nt-tabs__add { margin-left: auto; align-self: center; }
+/* 栏拉到最窄：页签名字不折行，＋ 还放得下 */
+.nt-tabs__tab { white-space: nowrap; }
+.nt-tabs { container-type: inline-size; }
+@container (max-width: 210px) { .nt-tabs__tab { padding: 0 6px; } }
 .nt-tabs__panel { min-width: 0; }
 .nt-tabs .nt-sec { border-top: 0; padding-top: 0; }
 

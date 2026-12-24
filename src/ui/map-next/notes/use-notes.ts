@@ -16,7 +16,7 @@ import { linkPill } from '../../../core/map/note-doc'
 
 /** 能连的一个名字：hint = 是什么、在哪。 */
 export interface LinkCandidate { key: string; label: string; hint: string; raw: string }
-type EntryView = { name: string; category: string } | 'pending' | 'uninstalled' | 'failed'
+export type EntryView = { name: string; category: string; source?: string; closed?: boolean } | 'pending' | 'uninstalled' | 'failed'
 /** 资料条目名字缓存（异步查库；本机内存，按 数据集|类别|编号）。没查到 = 未安装。 */
 const entryCache = shallowReactive(new Map<string, EntryView>())
 
@@ -47,7 +47,7 @@ export function useNotesUi() {
     void app.svc().backend.library.scoped.detail(c, { set, prop, hash }, { browse: true }).then((d) => {
       const item = d && 'item' in d ? (d.item as { name?: unknown } | null) : null
       const name = item && typeof item.name === 'string' ? item.name : ''
-      entryCache.set(key, name ? { name, category: prop } : 'uninstalled')
+      entryCache.set(key, name ? { name, category: prop, ...(d && 'item' in d ? { ...(d.source ? { source: d.source } : {}), ...(d.closed ? { closed: true } : {}) } : {}) } : 'uninstalled')
     }).catch((e: unknown) => { console.warn('[trpg-assistant] 资料条目没读出来', prop, hash, e); entryCache.set(key, 'failed') })
     return 'pending'
   }

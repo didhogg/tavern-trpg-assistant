@@ -14,7 +14,7 @@ import EntryBody from './EntryBody.vue'
 import ReinstallBlock from './ReinstallBlock.vue'
 import ReaderMaps from './ReaderMaps.vue'
 import { ownerByCorpus, ownerFromOpenPack } from './reinstall'
-import { headingKey, headingText, readerChapters, type ReaderHeading } from '../../library/reader-content'
+import { findPart, headingKey, headingText, readerChapters, type ReaderHeading } from '../../library/reader-content'
 import type { ReaderPart, ReaderTarget } from './open'
 import AiEye from '../ai/AiEye.vue'
 import AiReaderLayer from '../ai/AiReaderLayer.vue'
@@ -60,9 +60,11 @@ async function load(): Promise<void> {
     if (meta?.name && props.readerKey) modal.setTitle(props.readerKey, meta.name)
     state.value = { kind: 'ok', chapters: readerChapters(data, meta?.contents) }
     // 只有换语言 / 带章节链接时由 part 指定位置；普通重新打开仍从第一章开始（不把上次阅读位置当成本次入口）。
-    const start = props.part?.chapter != null ? props.part : undefined
+    const hit = props.part?.id ? findPart(state.value.chapters, props.part.id) : null
+    const start = hit ? { chapter: hit.chapter, section: null, headingIndex: hit.heading } as ReaderPart : props.part?.chapter != null ? props.part : undefined
     tocOpen.value = start?.tocOpen ?? false
     await go(start?.chapter ?? 0, start?.section ?? null, start?.ixNamedSection ?? null, { scrollTop: start?.scrollTop, headingIndex: start?.headingIndex, closeToc: false })
+    if (props.part?.id && !hit) unavailable.value = '这本书里找不到那一节了。'
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)
     // 读不出正文：能找到它属于书架上的哪本书 / 冒险 / 包，就给【下载 / 重新下载】（P5-5 §11.2），不显示错误 + 重试

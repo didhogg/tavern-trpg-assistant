@@ -25,7 +25,7 @@ import PointIconImg from '../assets/PointIconImg.vue'
 import IssuePopover from '../kit/IssuePopover.vue'
 import { hideNode, onlyNode, showNode, withShown } from '../../core/map/visibility'
 import { exclusiveSiblings } from '../../core/map/layer-groups'
-import { GEOM_ICON, behindOf, catHiddenKey, flatRows, type FeatureRow, type FlatRow, type Tri } from './feature-model'
+import { GEOM_ICON, behindOf, catHiddenKey, flatRows, tileRows, type FeatureRow, type FlatRow, type Tri } from './feature-model'
 import { tileCorners } from '../../core/map/scene-frame'
 import LayerSettingsPage from './LayerSettingsPage.vue'
 import FeatureDisplayPage from './FeatureDisplayPage.vue'
@@ -66,8 +66,7 @@ const tilesKey = computed(() => `tiles:${map.current?._id ?? ''}`)
 const tilesCtx = computed(() => {
   const list = map.sceneTiles
   if (!list.length) return undefined
-  const seen = new Map<string, number>()
-  const rows = list.map((t) => { const base = (t.src.split('/').pop() ?? '').trim() || '没有贴图'; const n = (seen.get(base) ?? 0) + 1; seen.set(base, n); return { id: t.id, name: n > 1 ? `${base} #${n}` : base } })
+  const rows = tileRows(list)
   return { hiddenKey: tilesKey.value, rows, missing: map.sceneMissing.srcs.length }
 })
 /** 场景物件里的笔记图钉：整类展开 / 收起记在本机；点一行 = 选中并居中。 */

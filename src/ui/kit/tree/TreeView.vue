@@ -178,39 +178,53 @@ const lit = ref(''); let flashing: ReturnType<typeof setTimeout> | undefined
 /** 露出这一行；flash = 闪一下。 */
 function reveal(key: string, flash = true): void { void nextTick(() => { const i = at.value.get(key) ?? -1; if (i < 0) return; show(i); walk.value = key; if (flash) { lit.value = key; clearTimeout(flashing); flashing = setTimeout(() => { lit.value = '' }, 900) } }) }
 defineExpose({ grab: (e: PointerEvent, s: DragSrc, b: DOMRect): void => { pressed(); if (props.drop) begin(e, s, b) }, wasDrag, reveal, rename: startRename, openMenu: (x: number, y: number, items: MenuItem[]) => openMenu(x, y, null, items), focus: (first = false) => { if (first) step(0); root.value?.focus({ preventScroll: true }) }, has: (e: { clientX: number }) => { const b = (box ?? root.value)?.getBoundingClientRect(); return !!b && e.clientX >= b.left && e.clientX <= b.right }, scroll: { get: () => box?.scrollTop ?? 0, set: (v: number) => void nextTick(() => { if (box) { box.scrollTop = v; look() } }) } })
+/** 名字能换行的树，整棵又没有一行能拖：左边不留点阵的位。 */
+const still = computed(() => props.rows.some((r) => r.wrap) && !props.rows.some((r) => r.drag))
 const pad = (r: TreeRow): string => `calc(var(--tv-gut) + ${4 + indentOf(r) * STEP}px)`
 </script>
 
 <template>
-  <div ref="root" class="tv" :class="{ 'is-dragging': drag?.live, 'is-bad': bad, 'is-touch': touch }" role="tree" tabindex="0" :aria-label="label" :aria-activedescendant="focused && walkAt >= 0 ? `${uid}-${walkAt}` : undefined" :data-testid="testid" @keydown="onKeys" @focus="onFocus" @blur="focused = false" @contextmenu="onContext">
+  <div ref="root" class="tv" :class="{ 'is-dragging': drag?.live, 'is-bad': bad, 'is-touch': touch, 'is-still': still }" role="tree" tabindex="0" :aria-label="label" :aria-activedescendant="focused && walkAt >= 0 ? `${uid}-${walkAt}` : undefined" :data-testid="testid" @keydown="onKeys" @focus="onFocus" @blur="focused = false" @contextmenu="onContext">
     <div v-if="above" aria-hidden="true" :style="{ height: `${above}px` }" />
     <template v-for="(r, n) in shown" :key="r.key">
       <div v-if="draftAt === win.start + n" class="tv-row tv-new" :style="{ paddingLeft: pad({ ...r, depth: draft!.depth, leaf: false }) }"><span class="tv-tog" /><Icon :name="draft!.icon" :size="16" /><span class="tv-typing"><input :ref="takeField" class="tv-in" :value="edit?.name ?? ''" :placeholder="draft!.hint" :aria-label="draft!.hint" data-testid="tv-new" @input="typed" @blur="commit(false)" @keydown="fieldKey" /><small v-if="edit?.why" class="tv-why" role="alert">{{ edit.why }}</small></span></div>
       <div
         :id="`${uid}-${win.start + n}`" :ref="(el) => sized(el, r.key)" class="tv-row" role="treeitem" :aria-level="r.depth + 1" :aria-expanded="r.open" :aria-selected="!!r.current" :data-tv="r.key" :data-kind="r.kind" :title="r.hint ? `${r.path}\n${r.hint}` : r.path"
-        :class="{ 'is-top': r.depth === 0, 'is-cur': r.current, 'is-up': aboves.has(r.key), 'is-dim': r.dim, 'is-deep': isDeep(r), 'is-walk': (focused && walk === r.key) || (menuOpen && menuFor === r.key), 'is-src': drag?.live && drag.src.key === r.key, 'is-lit': lit === r.key, 'is-two': !!r.line, 'is-free': measure, [`is-drop-${zoneOn(r.key)}`]: !!zoneOn(r.key) }"
-        :style="{ paddingLeft: pad(r), '--tv-x': `calc(var(--tv-gut) + ${20 + indentOf(r) * STEP}px)`, ...(measure ? {} : { minHeight: `${heightOf(r, touch)}px` }) }"
+        :class="{ 'is-top': r.depth === 0, 'is-cur': r.current, 'is-up': aboves.has(r.key), 'is-dim': r.dim, 'is-deep': isDeep(r), 'is-walk': (focused && walk === r.key) || (menuOpen && menuFor === r.key), 'is-src': drag?.live && drag.src.key === r.key, 'is-lit': lit === r.key, 'is-two': !!r.line, 'is-free': measure, 'is-wrap': r.wrap, [`is-drop-${zoneOn(r.key)}`]: !!zoneOn(r.key) }"
+        :style="{ paddingLeft: pad(r), '--tv-x': `calc(var(--tv-gut) + ${20 + indentOf(r) * STEP}px)`, '--tv-in': `calc(var(--tv-gut) + ${2 + indentOf(r) * STEP}px)`, ...(measure ? {} : { minHeight: `${heightOf(r, touch)}px` }) }"
         @pointerenter="emit('hover', r)" @pointerleave="emit('hover', null)" @pointerdown="down($event, r)" @pointermove="moved" @pointerup="lift" @pointercancel="lift" @click="click($event, r)"
       >
         <span v-if="drop && r.drag" class="tv-grip" aria-hidden="true"><Icon name="dots-six-vertical" :size="12" /></span>
         <button v-if="r.open !== undefined" class="tv-tog" type="button" tabindex="-1" :aria-label="r.open ? '收起' : '展开'" @click.stop="emit('toggle', r)"><Icon :name="r.open ? 'caret-down' : 'caret-right'" :size="12" /></button><span v-else class="tv-tog" />
         <slot name="before" :row="r" />
         <slot name="icon" :row="r"><Icon v-if="r.icon" :name="r.icon" :size="16" class="tv-icon" /></slot>
-        <span v-if="edit && edit.key === r.key" class="tv-typing"><input :ref="takeField" class="tv-in" :value="edit.name" aria-label="名字" data-testid="tv-rename" @input="typed" @blur="commit(false)" @keydown="fieldKey" /><small v-if="edit.why" class="tv-why" role="alert">{{ edit.why }}</small></span>
-        <span v-else class="tv-text">
-          <!-- 名字先，小标（mark）、灰字整个放得下才写：放不下的掉到看不见的第二行，不截半截；鼠标停住照样写全 -->
-          <span class="tv-head"><span class="tv-name"><template v-for="(p, k) in pieces(r.name, r.hits)" :key="k"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></span><slot name="mark" :row="r" /><span v-if="r.hint" class="tv-hint">{{ r.hint }}</span></span>
-          <span v-if="r.line" class="tv-line"><template v-for="(p, k) in pieces(r.line.text, r.line.hits)" :key="k"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></span>
-        </span>
-        <!-- 正在改名：后面的数字、⋯ 让开，格子用满这一行 -->
-        <template v-if="edit?.key !== r.key">
-          <span v-if="r.state" class="tv-state">{{ r.state }}</span>
+        <!-- 名字能换行：⋯、数字排在字前面、浮在第一行右边，第二行起写满 -->
+        <div v-if="r.wrap" class="tv-flow">
+          <button v-if="r.menu" class="tv-more" type="button" tabindex="-1" aria-haspopup="menu" :aria-label="`${r.name} 的更多操作`" @click.stop="onMore($event, r)"><Icon name="dots-three" :size="16" /></button>
+          <span v-else class="tv-more tv-more--none" aria-hidden="true" />
           <span v-if="r.count !== undefined" class="tv-count" :title="r.countTip">{{ r.count }}</span>
-          <slot name="after" :row="r" />
+          <span v-if="r.state" class="tv-state" :title="r.stateTip">{{ r.state }}</span>
+          <span class="tv-name"><template v-for="(p, k) in pieces(r.name, r.hits)" :key="k"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></span>
+          <slot name="mark" :row="r" />
+          <div v-if="$slots.body" class="tv-body"><slot name="body" :row="r" /></div>
+        </div>
+        <template v-else>
+          <span v-if="edit && edit.key === r.key" class="tv-typing"><input :ref="takeField" class="tv-in" :value="edit.name" aria-label="名字" data-testid="tv-rename" @input="typed" @blur="commit(false)" @keydown="fieldKey" /><small v-if="edit.why" class="tv-why" role="alert">{{ edit.why }}</small></span>
+          <span v-else class="tv-text">
+            <!-- 名字先，小标（mark）、灰字整个放得下才写：放不下的掉到看不见的第二行，不截半截；鼠标停住照样写全 -->
+            <span class="tv-head"><span class="tv-name"><template v-for="(p, k) in pieces(r.name, r.hits)" :key="k"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></span><slot name="mark" :row="r" /><span v-if="r.hint" class="tv-hint">{{ r.hint }}</span></span>
+            <span v-if="r.line" class="tv-line"><template v-for="(p, k) in pieces(r.line.text, r.line.hits)" :key="k"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></span>
+          </span>
+          <!-- 正在改名：后面的数字、⋯ 让开，格子用满这一行 -->
+          <template v-if="edit?.key !== r.key">
+            <span v-if="r.state" class="tv-state" :title="r.stateTip">{{ r.state }}</span>
+            <span v-if="r.count !== undefined" class="tv-count" :title="r.countTip">{{ r.count }}</span>
+            <slot name="after" :row="r" />
+          </template>
+          <button v-if="r.menu && edit?.key !== r.key" class="tv-more" type="button" tabindex="-1" aria-haspopup="menu" :aria-label="`${r.name} 的更多操作`" @click.stop="onMore($event, r)"><Icon name="dots-three" :size="16" /></button>
+          <span v-else-if="edit?.key !== r.key" class="tv-more tv-more--none" aria-hidden="true" />
+          <div v-if="$slots.body" class="tv-body"><slot name="body" :row="r" /></div>
         </template>
-        <button v-if="r.menu && edit?.key !== r.key" class="tv-more" type="button" tabindex="-1" aria-haspopup="menu" :aria-label="`${r.name} 的更多操作`" @click.stop="onMore($event, r)"><Icon name="dots-three" :size="16" /></button>
-        <span v-else-if="edit?.key !== r.key" class="tv-more tv-more--none" aria-hidden="true" />
-        <div v-if="$slots.body" class="tv-body"><slot name="body" :row="r" /></div>
       </div>
     </template>
     <div v-if="draftAt >= rows.length" class="tv-row tv-new" :style="{ paddingLeft: pad({ key: '', kind: '', name: '', path: '', depth: draft!.depth }) }"><span class="tv-tog" /><Icon :name="draft!.icon" :size="16" /><span class="tv-typing"><input :ref="takeField" class="tv-in" :value="edit?.name ?? ''" :placeholder="draft!.hint" :aria-label="draft!.hint" data-testid="tv-new" @input="typed" @blur="commit(false)" @keydown="fieldKey" /><small v-if="edit?.why" class="tv-why" role="alert">{{ edit.why }}</small></span></div>

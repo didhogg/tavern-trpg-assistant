@@ -2,6 +2,8 @@
 /* 浏览器自己的「稳住滚动」关掉：行高变了由 TreeView 补，两份会叠在一起 */
 .tv { --tv-gut: 14px; overflow-anchor: none; position: relative; min-height: 100%; padding-bottom: var(--sp-3); outline: none; }
 .tv.is-touch { --tv-gut: 0px; }
+/* 能换行、又没有能拖的行：不留点阵的位 */
+.tv.is-still { --tv-gut: 0px; }
 .tv-row { box-sizing: border-box; position: relative; display: flex; align-items: center; gap: 4px; padding-right: 2px; color: var(--text); font-size: var(--fs-sm); cursor: pointer; }
 .tv-row:hover { background: var(--bg-hover); }
 .tv-row.is-top { font-weight: var(--fw-medium); }
@@ -74,3 +76,18 @@ button.tv-tog:hover { background: var(--bg-hover); }
 .tv-how label.is-off { cursor: default; color: var(--text3); }
 .tv-how small, .mn-form__also small { display: block; font-size: var(--fs-xs); color: var(--text2); }
 .tv-how__note { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); color: var(--text2); }
+/* 名字能换行的行：箭头、图标在左边，字自成一栏；⋯、数字浮在第一行右边，第二行起写满到右边 */
+.tv-row.is-wrap { flex-wrap: nowrap; align-items: flex-start; min-height: 32px; padding-top: 6px; padding-bottom: 6px; line-height: 1.4; }
+.tv.is-touch .tv-row.is-wrap { min-height: 44px; padding-top: 12px; padding-bottom: 12px; }
+.tv-row.is-wrap > .tv-tog, .tv-row.is-wrap > .tv-icon { height: 1.4em; }
+.tv-flow { flex: 1 1 0; min-width: 0; }
+.tv-flow > .tv-more { float: right; height: 1.4em; }
+.tv.is-touch .tv-flow > .tv-more { width: 44px; height: 44px; margin: -12px -10px -12px 0; }
+.tv-flow > .tv-count, .tv-flow > .tv-state { float: right; margin-left: 4px; line-height: calc(1.4em * 13 / 11); }
+.tv-flow > .tv-name { display: inline; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.tv-flow > .tv-body { padding-left: 0; }
+.tv-row.is-dim > .tv-flow > .tv-name { opacity: 0.62; }
+.tv-row.is-cur > .tv-flow > .tv-name { font-weight: var(--fw-semibold); }
+.tv-row:hover > .tv-flow > .tv-more, .tv-row.is-cur > .tv-flow > .tv-more, .tv-row.is-walk > .tv-flow > .tv-more, .tv.is-touch .tv-flow > .tv-more { opacity: 1; }
+/* 缩进到头以后的浅竖线，画在这一层缩进的旁边 */
+.tv-row.is-wrap.is-deep { box-shadow: none; background-image: linear-gradient(var(--line), var(--line)); background-repeat: no-repeat; background-size: 2px 100%; background-position: var(--tv-in) 0; }

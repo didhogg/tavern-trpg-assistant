@@ -6,21 +6,32 @@ import { useModalStore } from '../../../stores/modal'
 import { usePersonStore } from '../../../stores/person'
 import { useToastStore } from '../../../stores/toast'
 import { useUiStore } from '../../../stores/ui'
-import { openEntry } from '../../libview/open'
+import { openEntry, openMapDetail, openReader } from '../../libview/open'
 import { openItemCard } from '../../person/edit-open'
-import { parseKey, type KeyInfo } from '../../../core/map/refs'
+import { parseKey, refKey, type HolderRef, type KeyInfo } from '../../../core/map/refs'
+import type { LinkItem } from '../../../core/map/links-of'
 import { splitInline } from '../../../library/inline-text'
 import { areaKey, parseTarget } from '../../../core/map/note-tags'
 import PersonSummaryPage from './PersonSummaryPage.vue'
 import PlaceSummaryPage from './PlaceSummaryPage.vue'
-import { openNote } from './open'
+import { openNote, viewImage } from './open'
 import type { Place } from './places-of'
 import { lightPins } from '../lit-pins'
 
-export interface From { note: string; page?: string; name: string }
+/** 从哪儿点过去的：一篇笔记，或者一个东西的【关联】。 */
+export type From = { note: string; page?: string; name: string } | { holder: HolderRef; name: string }
 
 function backAction(from?: From): { label: string; run: () => void }[] | undefined {
-  return from ? [{ label: `回到《${from.name}》`, run: () => openNote({ note: from.note, ...(from.page ? { page: from.page } : {}) }) }] : undefined
+  if (!from) return undefined
+  return 'holder' in from ? [{ label: `回到 ${from.name}`, run: () => goToHolder(from.holder, from.name) }] : [{ label: `回到《${from.name}》`, run: () => openNote({ note: from.note, ...(from.page ? { page: from.page } : {}) }) }]
+}
+/** 回到一个东西那里：人物、资料、物品开它自己的页，地图上的在地图上选中它。 */
+function goToHolder(h: HolderRef, name: string): void {
+  if (h.kind === 'actor') goToPerson(h.actor)
+  else if (h.kind === 'item') void openItem(h.actor, h.item)
+  else if (h.kind === 'entry') openEntry({ set: h.set, prop: h.prop, hash: h.hash }, name)
+  else if (h.kind === 'embedded') goToObject(h)
+  else goToPlace(h.kind === 'scene' ? `scene:${h.scene}` : `${h.layer}/${h.feature}`)
 }
 export function goToPerson(actor: string, from?: From): void {
   useModalStore().close(true)
@@ -29,14 +40,26 @@ export function goToPerson(actor: string, from?: From): void {
   const a = backAction(from)
   if (a) useToastStore().push('info', '已打开人物页', { actions: a, ms: 8000 })
 }
-export function goToPlace(place: string, from?: From): void {
+export function goToPlace(place: string, from?: From, level?: string): void {
   const map = useMapStore()
   useModalStore().close(true)
   try {
-    if (place.startsWith('scene:')) map.open(place.slice(6)); else map.goToFeature(place)
+    if (place.startsWith('scene:')) { useUiStore().go('map'); map.open(place.slice(6)); if (level) map.openLevel(level) } else { useUiStore().go('map'); map.goToFeature(place) }
     const a = backAction(from)
     if (a) useToastStore().push('info', '已在地图上定位', { actions: a, ms: 8000 })
   } catch (e) { useToastStore().push('error', `没能定位：${e instanceof Error ? e.message : String(e)}`) }
+}
+/** 图块、图钉：打开它那张图，选中它。 */
+export function goToObject(h: { scene: string; field: string; id: string }, from?: From): boolean {
+  const map = useMapStore(), toast = useToastStore()
+  if (!map.scenes.some((s) => s._id === h.scene)) { toast.push('info', '这件东西所在的地图已经不在了', { ms: 3000 }); return false }
+  useModalStore().close(true)
+  useUiStore().go('map')
+  if (map.current?._id !== h.scene) map.open(h.scene)
+  map.select(h.field === 'tiles' ? 'tile' : h.field === 'notes' ? 'pin' : 'embedded', h.id)
+  const a = backAction(from)
+  if (a) toast.push('info', '已在地图上定位', { actions: a, ms: 8000 })
+  return true
 }
 /** 物品：先把它的主人打开（物品卡读的是当前打开的人物），再开物品卡。读不出 = 说明。 */
 async function openItem(actor: string, item: string): Promise<void> {
@@ -47,24 +70,45 @@ async function openItem(actor: string, item: string): Promise<void> {
   openItemCard(item)
 }
 
+type EntryInfo = Extract<KeyInfo, { kind: 'entry' }>
+/** 资料：整本的（书、冒险、规则速查）进阅读器，写明哪一节的停在那一节；书里的地图进地图详情；别的开资料页。 */
+function openLibrary(e: EntryInfo, name: string): void {
+  if (e.prop !== 'adventure' && e.prop !== 'book' && e.prop !== 'document') { openEntry({ set: e.set, prop: e.prop, hash: e.hash }, name); return }
+  if (e.prop !== 'document' && e.part && !e.part.startsWith('sec:')) openMapDetail({ set: e.set, prop: e.prop, corpus: e.hash, map: e.part.startsWith('map:') ? e.part.slice(4) : e.part, name })
+  else openReader({ set: e.set, prop: e.prop, id: e.hash, name, ...(e.part ? { part: { chapter: null, section: null, id: e.part.slice(4) } } : {}) })
+}
+type PlaceInfo = Extract<HolderRef, { kind: 'scene' | 'feature' | 'embedded' }> & { level?: string }
+/** 弹窗里打开一处地方：它叫什么、在哪，和它自己的笔记、关联。 */
+function placeCard(h: PlaceInfo, from?: From): void {
+  useModalStore().push({ key: `place-sum:${refKey(h)}`, title: h.kind === 'scene' ? '地图' : '地点', component: markRaw(PlaceSummaryPage), props: { place: h, ...(from ? { from } : {}) }, variant: 'dialog', width: 460, height: 420 })
+}
+/** 点【关联】里的一条去哪（稿 §5.9.16）。地图右栏里点到地图上的东西，右栏换成它；在人物页、弹窗里，弹窗打开它。 */
+export function openLink(item: LinkItem, name: string, from: From): void {
+  const to = item.added?.to, info = item.key.startsWith('[') || item.key.startsWith('ext:') ? parseKey(item.key) : null
+  if (item.key.startsWith('url:')) { window.open(item.key.slice(4), '_blank', 'noopener'); return }
+  if (item.key.startsWith('asset:')) { viewImage(item.key.slice(6), to?.kind === 'asset' ? to.name ?? name : name); return }
+  if (!info) return
+  if (info.kind === 'note' || info.kind === 'page') { const m = item.mentions[0]; openNote({ note: info.note, ...(info.page ? { page: info.page } : {}), ...(item.back && m ? { page: m.page, ...(m.quote ? { find: m.quote } : {}) } : {}) }); return }
+  if (info.kind === 'feature' || info.kind === 'embedded') {
+    const inPanel = !useModalStore().isOpen && useUiStore().page === 'map'
+    if (!inPanel) placeCard(info, from)
+    else if (info.kind === 'feature') goToPlace(`${info.layer}/${info.feature}`)
+    else goToObject(info)
+    return
+  }
+  openTarget(info, from, name)
+}
+
 /** 去一个目标。from = 从哪篇笔记来的（跳走时的「回到」）。返回 false = 没能打开（已说明）。 */
 export function openTarget(info: KeyInfo, from?: From, entryName = ''): boolean {
-  const modal = useModalStore(), toast = useToastStore(), map = useMapStore()
+  const modal = useModalStore(), toast = useToastStore()
   switch (info.kind) {
     case 'note': case 'page': openNote({ note: info.note, ...('page' in info && info.page ? { page: info.page } : {}) }); return true
     case 'actor': modal.push({ key: `person-sum:${info.actor}`, title: '人物', component: markRaw(PersonSummaryPage), props: { actor: info.actor, ...(from ? { from } : {}) }, variant: 'dialog', width: 460, height: 360 }); return true
-    case 'scene': modal.push({ key: `place-sum:scene:${info.scene}`, title: '地点', component: markRaw(PlaceSummaryPage), props: { place: `scene:${info.scene}`, ...(from ? { from } : {}) }, variant: 'dialog', width: 460, height: 420 }); return true
-    case 'feature': modal.push({ key: `place-sum:${info.layer}/${info.feature}`, title: '地点', component: markRaw(PlaceSummaryPage), props: { place: `${info.layer}/${info.feature}`, ...(from ? { from } : {}) }, variant: 'dialog', width: 460, height: 420 }); return true
+    case 'scene': case 'feature': placeCard(info, from); return true
     case 'item': void openItem(info.actor, info.item); return true
-    case 'entry': openEntry({ set: info.set, prop: info.prop, hash: info.hash }, entryName); return true
-    case 'embedded': {
-      const sc = map.scenes.find((s) => s._id === info.scene)
-      if (!sc) { toast.push('info', '这件东西所在的地图已经不在了', { ms: 3000 }); return false }
-      modal.close(true)
-      if (map.current?._id !== info.scene) map.open(info.scene)
-      map.select(info.field === 'tiles' ? 'tile' : info.field === 'notes' ? 'pin' : 'embedded', info.id)
-      return true
-    }
+    case 'entry': openLibrary(info, entryName); return true
+    case 'embedded': return goToObject(info)
     case 'ext': toast.push('info', '这个对象来自另一个包，还没导入到这个战役', { ms: 3500 }); return false
   }
 }

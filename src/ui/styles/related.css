@@ -1,0 +1,44 @@
+/* 【关联】那一块（稿 §5.9.6～§5.9.17）：四个小页签连成一条，一棵树，一条里面的几行字。 */
+.rl { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.rl-tabs { flex: 1 1 auto; min-width: 0; display: flex; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+.rl-tab { flex: 1 1 0; min-width: 0; min-height: 30px; padding: 0 2px; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--text); font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+.rl-tab:first-child { border-left: 0; }
+.rl-tab.is-none { color: var(--text2); }
+.rl-tab.is-on { background: var(--bg-sunk); color: var(--primary-text); font-weight: var(--fw-semibold); }
+.rl-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.rl > .tv-top { padding: var(--sp-1) 0 0; }
+.rl-body { min-width: 0; }
+.rl-none { display: grid; justify-items: start; gap: var(--sp-2); padding: var(--sp-2) 4px; color: var(--text); }
+.rl-none p { margin: 0; }
+.rl-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.rl-soft { margin: 0; color: var(--text2); font-size: var(--fs-xs); }
+.rl-more { padding: 6px 4px; }
+.rl .tv-row[data-kind='link'] .tv-name { text-decoration: underline; text-decoration-color: var(--text2); text-underline-offset: 3px; }
+.rl .tv-row[data-kind='link']:hover .tv-name { text-decoration-color: currentColor; }
+.rl .tv-row[data-kind='dead'] .tv-name { color: var(--text2); }
+.rl .tv-row[data-kind='dead'] { cursor: default; }
+.rl .pp-avatar { flex: none; width: 36px; height: 42px; align-self: flex-start; }
+.rl-lock { flex: none; height: 1.4em; color: var(--text2); }
+.rl-mark { display: inline-grid; place-items: center; width: 16px; }
+.rl-thumb { flex: none; width: 36px; height: 36px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); }
+.rl-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.rl-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: 4px; vertical-align: bottom; }
+.rl-hp { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 2px; }
+.rl-hp .pp-hp { flex: 1 1 90px; flex-direction: row; align-items: center; gap: 6px; }
+.rl-hp .pp-bar { flex: 1 1 30px; min-width: 30px; }
+.rl-line, .rl-say { margin: 1px 0 0; overflow-wrap: anywhere; white-space: normal; }
+.rl-line { font-size: var(--fs-xs); color: var(--text2); }
+.rl-say { font-size: var(--fs-sm); color: var(--text); }
+/* 正在读：超过 0.3 秒才出 */
+.rl-wait { animation: rl-late 0s linear 0.3s both; }
+@keyframes rl-late { from { visibility: hidden; } to { visibility: visible; } }
+.rl-by, .rl-to, .rl-note, .rl-quote { border: 0; padding: 0; background: transparent; font: inherit; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.rl-by { display: inline-flex; align-items: center; gap: 2px; margin-top: 1px; font-size: var(--fs-xs); color: var(--text2); }
+.rl-to, .rl-note { color: var(--primary-text); text-decoration: underline; text-underline-offset: 3px; }
+.rl-from { margin: 2px 0 4px; padding-left: 8px; border-left: 2px solid var(--line); }
+.rl-note { display: block; font-size: var(--fs-xs); }
+.rl-quote { display: block; margin-top: 1px; font-size: var(--fs-xs); color: var(--text2); }
+.rl-quote:hover, .rl-by:hover { color: var(--text); }
+.rl .tv.is-touch .rl-by, .rl .tv.is-touch .rl-note, .rl .tv.is-touch .rl-quote { min-height: 36px; }
+.rl-book { margin-top: var(--sp-3); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
+.rl-book > h4 { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text2); font-weight: var(--fw-semibold); }

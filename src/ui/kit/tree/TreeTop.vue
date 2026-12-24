@@ -1,16 +1,16 @@
 <script setup lang="ts">
 // 树顶上那一行（稿 §5.8.9）：搜索框、排序、⇅。搜之前的展开和滚动由它记着，清空时还回去。
-import { inject, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import Icon from '../Icon.vue'
 import { hush } from '../hush-keys'
 
-const props = defineProps<{ query: string; placeholder: string; /** 不给 = 没有排序按钮。 */ sort?: 'manual' | 'name'; /** 现在是不是全展开着。 */ allOpen: boolean; testid: string
+const props = defineProps<{ query: string; placeholder: string; /** 不给 = 没有排序按钮。 */ sort?: 'manual' | 'name'; /** 两种排法各叫什么。 */ sortNames?: readonly [string, string]; /** 现在是不是全展开着。 */ allOpen: boolean; testid: string
   /** 记下、还回搜之前的样子（展开、滚动）。 */
   keep?: { save: () => unknown; back: (was: unknown) => void } }>()
 const emit = defineEmits<{ 'update:query': [q: string]; sort: [mode: 'manual' | 'name']; all: []; down: []; enter: [] }>()
 const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined), input = ref<HTMLInputElement | null>(null), sorting = ref(false)
-const SORTS = [{ mode: 'manual', label: '手动顺序' }, { mode: 'name', label: '按名称' }] as const
+const SORTS = computed(() => [{ mode: 'manual', label: props.sortNames?.[0] ?? '手动顺序' }, { mode: 'name', label: props.sortNames?.[1] ?? '按名称' }] as const)
 let was: { v: unknown } | null = null
 watch(() => !!props.query.trim(), (on) => { if (on) was = { v: props.keep?.save() }; else if (was) { props.keep?.back(was.v); was = null } }, { flush: 'sync' })
 function clear(): void { emit('update:query', ''); input.value?.focus() }

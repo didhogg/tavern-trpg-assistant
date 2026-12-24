@@ -12,6 +12,7 @@ import { getSource } from '../../library/sources'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
 import { useLibViewStore } from '../../stores/libview'
+import { useMapStore } from '../../stores/map'
 import { DICE_SOURCE } from '../../stores/library-dice'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
@@ -30,6 +31,9 @@ import { authorName, nameOf as itemName } from './pack-data'
 import { entryPageKey, useEntryLangStore } from '../../stores/entrylang'
 import EntryAssociations from './EntryAssociations.vue'
 import ObjectNotesStrip from '../map-next/notes/ObjectNotesStrip.vue'
+import AddRelated from '../map-next/related/AddRelated.vue'
+import RelatedView from '../map-next/related/RelatedView.vue'
+import { useLinks } from '../map-next/related/use-links'
 import LegendaryCreatures from './LegendaryCreatures.vue'
 import EntryImageRow from './EntryImageRow.vue'
 import { sourceKey, type AssetCard } from '../../core/assets/records'
@@ -48,7 +52,7 @@ import { useLibraryExport } from './export-menu'
 const props = defineProps<{ entryRef: EntryRef; selection?: EntrySelection; pageKey?: string; bodyOnly?: boolean }>()
 const app = useAppStore()
 const lib = useLibViewStore()
-const campaign = useCampaignStore()
+const campaign = useCampaignStore(), map = useMapStore()
 const modal = useModalStore()
 const toast = useToastStore()
 const { menu: exportItem, run: exportJson } = useLibraryExport('导出这个条目')
@@ -103,6 +107,9 @@ const detail = computed(() => state.value.kind === 'ok' ? state.value.d : null)
 // 页里的骰子点了交给骰盘时，说明写上这是哪一条（P7-12）
 provide(DICE_SOURCE, computed(() => (detail.value ? itemName(detail.value.item) : '')))
 const tab = ref('body')
+/** 这一条在本战役里的笔记和关联都挂在它身上。 */
+const holder = computed(() => ({ kind: 'entry' as const, set: props.entryRef.set, prop: props.entryRef.prop, hash: props.entryRef.hash }))
+const links = useLinks(() => holder.value)
 const tabs = [['body', '正文'], ['background', '背景'], ['images', '图片'], ['related', '关联'], ['versions', '版本']] as const
 const enabled = ref(true)
 /** 中 / En 切换：只是同一个来源的另一种语言版本（作者的配对）；对不上就灰掉。 */
@@ -256,11 +263,12 @@ async function setEnabled(next: boolean): Promise<void> {
           <MoreMenu label="这一条" :items="[{ key: 'copy', label: '复制成我的' }, { key: 'manage', label: '版本管理' }, exportItem]" @select="onEntryMenu" />
         </span>
       </div>
-      <!-- 战役里对这一条资料的批注和关联（顶部一条，展开即「笔记」「相关」；只存在当前战役；缺书时按原身份保留，不按同名认领；原资料不改） -->
-      <ObjectNotesStrip v-if="!bodyOnly && state.kind === 'ok'" :holder="{ kind: 'entry', set: entryRef.set, prop: entryRef.prop, hash: entryRef.hash }" :title="itemName(state.d.item)" />
+      <!-- 战役里对这一条资料的批注和关联（笔记在顶部一条，关联在下面的「关联」页签；只存在当前战役；缺书时按原身份保留，不按同名认领；原资料不改） -->
+      <ObjectNotesStrip v-if="!bodyOnly && state.kind === 'ok'" :holder="holder" :title="itemName(state.d.item)" />
       <TabsRoot v-model="tab" class="lib-entrytabs">
         <TabsList v-if="!bodyOnly" class="lib-pills lib-entrytabs__list" aria-label="条目内容">
-          <TabsTrigger v-for="[value, label] in tabs" :key="value" :value="value" class="trpg-pill">{{ label }}</TabsTrigger>
+          <TabsTrigger v-for="[value, label] in tabs" :key="value" :value="value" class="trpg-pill">{{ label }}<template v-if="value === 'related' && campaign.owner && links.count.value"> {{ links.count.value }}</template></TabsTrigger>
+          <span v-if="tab === 'related' && campaign.owner && !map.readOnly" class="lib-entrytabs__add"><AddRelated :holder="holder" :block="links.block.value" /></span>
         </TabsList>
         <TabsContent value="body" class="lib-mscroll">
           <div class="lib-dbody">
@@ -304,7 +312,10 @@ async function setEnabled(next: boolean): Promise<void> {
         </TabsContent>
         <TabsContent value="related" class="lib-mscroll">
           <div class="lib-dbody">
-            <EntryAssociations v-if="tab === 'related'" :detail="state.d" :code-set="codeSet" />
+            <template v-if="tab === 'related'">
+              <RelatedView v-if="campaign.owner" :holder="holder" :links="links" :title="itemName(state.d.item)" />
+              <section :class="{ 'rl-book': !!campaign.owner }" data-testid="entry-book-related"><h4 v-if="campaign.owner">原书里的</h4><EntryAssociations :detail="state.d" :code-set="codeSet" /></section>
+            </template>
           </div>
         </TabsContent>
         <TabsContent value="versions" class="lib-mscroll">

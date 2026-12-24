@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import AiEye from '../ai/AiEye.vue'
-import { useImageSrc } from '../kit/use-image'
-import { computed, ref } from 'vue'
+import PersonLine from './PersonLine.vue'
+import { usePersonLine } from './person-line'
+import { computed } from 'vue'
 import type { LoadedActor, RosterRow } from '../../rules/kernel/people'
 import { CATEGORIES, categoryOf, isPinned } from '../../stores/roster'
 import type { RosterDensity } from '../../stores/roster-view'
@@ -9,14 +10,12 @@ import Checkbox from '../kit/Checkbox.vue'
 import Icon from '../kit/Icon.vue'
 import { openCurrentMissing } from '../saves/open-missing'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
-import { crText } from '../person/view'
 
 const props = defineProps<{ row: RosterRow; info?: LoadedActor; selecting: boolean; selected: boolean; trash: boolean; readOnly: boolean; density: RosterDensity }>()
 const emit = defineEmits<{ toggle: []; menu: [key: string]; retry: []; open: [] }>()
 
 const MAX_PILLS = 4
-const usesCr = computed(() => props.row.type === 'npc' || ['npc', 'enemy'].includes(categoryOf(props.row)))
-const rank = computed(() => usesCr.value ? `CR ${crText(props.row.cr)}` : props.row.level ? `${props.row.level} 级` : '等级 —')
+const { usesCr, pills, hp, hpMax, pct, tempPct, isLow, isDown } = usePersonLine(() => props.row)
 const classes = computed(() => props.row.classes.map((c) => `${c.name}${c.levels ? ` ${c.levels} 级` : ''}${c.subclass ? `（${c.subclass}）` : ''}`).join('、'))
 const facts = computed(() => {
   if (usesCr.value) return [props.row.kind.join(' · '), props.row.cr !== null && props.row.xp !== null ? `经验 ${props.row.xp}` : '', classes.value].filter(Boolean)
@@ -24,15 +23,8 @@ const facts = computed(() => {
   if (props.density === 'detailed' && props.row.background) base.push(props.row.background)
   return base.filter(Boolean)
 })
-const pills = computed(() => [...props.row.conditions, ...props.row.effects])
 const shownPills = computed(() => props.density === 'detailed' ? pills.value : pills.value.slice(0, MAX_PILLS))
 const morePills = computed(() => props.density === 'detailed' ? [] : pills.value.slice(MAX_PILLS))
-const hp = computed(() => props.row.hp && props.row.hp.value !== null && (props.row.hp.effectiveMax || props.row.hp.max) ? props.row.hp : null)
-const hpMax = computed(() => hp.value ? Math.max(1, hp.value.effectiveMax ?? hp.value.max ?? 1) : 1)
-const pct = computed(() => hp.value ? Math.max(0, Math.min(100, Math.round(((hp.value.value ?? 0) / hpMax.value) * 100))) : 0)
-const tempPct = computed(() => hp.value?.temp ? Math.min(100 - pct.value, Math.round((hp.value.temp / hpMax.value) * 100)) : 0)
-const isLow = computed(() => !!hp.value && (hp.value.value ?? 0) > 0 && pct.value < 34)
-const isDown = computed(() => !!hp.value && (hp.value.value ?? 0) <= 0)
 const initText = computed(() => props.row.init === null ? null : `${props.row.init >= 0 ? '+' : ''}${props.row.init}`)
 const passives = computed(() => [
   props.row.passivePerception !== null ? `察 ${props.row.passivePerception}` : '',
@@ -41,9 +33,6 @@ const passives = computed(() => [
 ].filter(Boolean))
 const trouble = computed(() => props.info?.status === 'error' ? props.info.error ?? '读取失败' : props.info?.status === 'legacy' ? '旧格式人物，数值读不出来' : '')
 const missing = computed(() => props.row.missing)
-const broken = ref(false)
-const image = useImageSrc(() => props.row.img)
-const src = computed(() => (broken.value ? null : image.value))
 
 const items = computed<MenuItem[]>(() => {
   const off = props.readOnly ? { disabled: true, reason: '插件在另一个窗口里已打开，这个窗口只能查看' } : {}
@@ -71,21 +60,13 @@ function onRowClick(e: MouseEvent): void {
     data-testid="pp-row"
     @click="onRowClick"
   >
-    <span class="pp-avatar" :data-down="isDown || undefined" aria-hidden="true">
-      <img v-if="src" :src="src" alt="" @error="broken = true" />
-      <Icon v-else :name="row.type === 'character' || row.type === null ? 'user' : 'skull'" :size="density === 'detailed' ? 28 : density === 'normal' ? 24 : 20" />
-      <span v-if="isDown" class="pp-avatar__down">倒</span>
-    </span>
+    <PersonLine part="avatar" :row="row" :size="density === 'detailed' ? 28 : density === 'normal' ? 24 : 20" />
 
     <div class="pp-main">
       <div class="pp-name">
         <button v-if="!selecting && !trash" class="pp-name-open" type="button" @click.stop="emit('open')"><b>{{ row.name }}</b></button>
         <b v-else>{{ row.name }}</b>
-        <span class="pp-rank" data-testid="pp-rank" :aria-label="usesCr ? `挑战等级 ${crText(row.cr)}` : `总等级 ${row.level || '未设置'}`">{{ rank }}</span>
-        <span v-if="row.inspiration" class="pp-insp" title="拥有灵感"><Icon name="star-fill" :size="12" /></span>
-        <Icon v-if="isPinned(row)" name="push-pin-fill" :size="12" />
-        <span v-if="row.exhaustion > 0" class="pp-badge pp-badge--warn">力竭 {{ row.exhaustion }}</span>
-        <span v-if="density === 'compact' && pills.length" class="pp-pill pp-pill--more" :title="pills.join('、')">状态 {{ pills.length }}</span>
+        <PersonLine part="tags" :row="row" :states="density === 'compact'" />
       </div>
 
       <div v-if="density !== 'compact' && facts.length" class="pp-facts" data-testid="pp-facts"><span v-for="f in facts" :key="f">{{ f }}</span></div>
@@ -132,15 +113,8 @@ function onRowClick(e: MouseEvent): void {
     </template>
 
     <template v-else>
-      <div class="pp-hp">
-        <template v-if="hp">
-          <span class="pp-hp__num"><b>{{ hp.value }}</b> / {{ hpMax }}<em v-if="hp.temp"> +{{ hp.temp }}</em><span v-if="isDown" class="pp-badge pp-badge--danger">倒</span><span v-else-if="isLow" class="pp-badge pp-badge--danger">危</span></span>
-          <span class="pp-bar" role="img" :aria-label="`生命 ${hp.value} / ${hpMax}`"><i :style="{ width: `${pct}%` }" :data-low="isLow || undefined" /><u v-if="tempPct" :style="{ width: `${tempPct}%` }" /></span>
-          <span v-if="density === 'normal' && row.hd" class="pp-hp__hd">生命骰 {{ row.hd.value }}/{{ row.hd.max }}</span>
-        </template>
-        <span v-else class="pp-hp__none" aria-label="数值读不到">—</span>
-      </div>
-      <div class="pp-ac" data-testid="pp-ac"><span v-if="row.loaded && row.ac !== null" class="pp-ac__box"><small>AC</small><b>{{ row.ac }}</b></span></div>
+      <PersonLine part="hp" :row="row"><template v-if="density === 'normal' && row.hd" #hd><span class="pp-hp__hd">生命骰 {{ row.hd.value }}/{{ row.hd.max }}</span></template></PersonLine>
+      <PersonLine part="ac" :row="row" />
       <div class="pp-extra">
         <span v-if="row.speed !== null">{{ row.speed }} 尺</span>
         <span v-else class="pp-hp__none">—</span>
