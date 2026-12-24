@@ -106,6 +106,22 @@ describe('S1 战役直删', () => {
   })
 })
 
+describe('刚打开插件就看书架', () => {
+  it('读书架时连整理记录一起读：没有它，图都在也列不出来', async () => {
+    await withDb(async (db) => {
+      setActivePinia(createPinia())
+      const lib = new MapLibrary(db)
+      useAppStore().svc = (() => ({ mapLibrary: lib })) as never
+      await lib.createVersion('MAPM', shelfDocs())
+      const store = useMapLibraryStore()
+      const api = useMapShelfSave({ lineage: async () => null, raw: () => ({}), shelfScenes: () => [], shelfAtlasOf: () => null, shelfFolders: () => [], shelfAddFolders: async () => undefined, shelfDropFolders: async () => undefined, shelfAtlases: () => [], shelfCreateAtlas: async () => '', shelfRemoveAtlas: async () => undefined })
+      expect(store.work).toBeNull()
+      await api.loadShelf()
+      expect(store.work).not.toBeNull(); expect(store.shownBases.map((b) => b.map)).toEqual(['MAPM'])
+    })
+  })
+})
+
 describe('S2 书架移除', () => {
   it('没有旧档在读：这张图的书架记录删掉；战役里的独立副本和共用文件不动', async () => {
     await withDb(async (db) => {

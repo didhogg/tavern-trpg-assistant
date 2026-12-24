@@ -62,6 +62,8 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
   }
   /** 书架每张图最新一份读进内存（查重、更新要用场景名、来源身份）。 */
   async function loadShelf(): Promise<void> {
+    // 书架上的图要照整理记录摆：刚打开插件还没读过它，光读目录列出来是空的
+    if (!lib.work) await lib.loadWork()
     await lib.refreshBases()
     await lib.ensure(lib.shownBases.map((b) => b.versions.at(-1)!).filter(Boolean))
   }
