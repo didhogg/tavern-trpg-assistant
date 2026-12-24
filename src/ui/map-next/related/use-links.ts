@@ -46,7 +46,8 @@ const foldsOf = (key: string): Ref<Folds> => { let f = folded.get(key); if (!f) 
 /** 去找过的地点：找不到的才说没了。文件、来源变了重新找。 */
 const settled = shallowReactive(new Set<string>()), asked = new Set<string>()
 
-export function useLinks(holder: () => HolderRef) {
+/** on = 现在要不要算：资料卡没停在【关联】时不算（要把全部笔记里的标签认一遍）。不给 = 一直算。 */
+export function useLinks(holder: () => HolderRef, on: () => boolean = () => true) {
   const map = useMapStore(), campaign = useCampaignStore(), roster = useRosterStore(), ui = useNotesUi(), lib = useRelLibrary(), catName = useCategoryNames(), space = useCampaignSpace()
   const nativeOf = (h: HolderRef): Parameters<typeof map.libRefsOf>[0] | null => (h.kind === 'scene' ? { kind: 'scene', id: h.scene } : h.kind === 'feature' ? { kind: 'feature', key: `${h.layer}/${h.feature}` } : null)
 
@@ -99,6 +100,7 @@ export function useLinks(holder: () => HolderRef) {
     visible,
   }))
   const items = computed<LinkItem[]>(() => {
+    if (!on()) return []
     const h = holder()
     if (h.kind === 'entry') { ui.needLib(); for (const t of tagsOf(map.noteIndex)) lib.tagKey(t) }
     return linksOf(h, ctx.value)
@@ -152,9 +154,9 @@ export function useLinks(holder: () => HolderRef) {
   }
   function sortCat(cat: string, by: string): void { colSorts[cat] = by; keep('cols', colSorts) }
 
-  // 人物列表平时开【人物】页才读：这里关联着人，就去读一次
+  // 人物列表平时开【人物】页才读：这里关联着人，看到这一块时就去读一次（RelatedView 叫）
   const noRoster = computed(() => parted.value.person.length > 0 && !roster.rows.length)
-  watch(noRoster, (on) => { if (on && !roster.loading) void roster.load() }, { immediate: true })
+  function needPeople(): void { if (noRoster.value && !roster.loading) void roster.load() }
 
   // ───── 四块的树 ─────
   const entry = computed(() => entryNodes(facts.value, entryKinds, { sort: sortOf('entry'), ranks: catRanks.value }))
@@ -206,6 +208,6 @@ export function useLinks(holder: () => HolderRef) {
   const rows = computed(() => relRows(found.value[block.value], { open: (k) => folds.isOpen(k, true), query: query.value }))
   function setSort(mode: RelSort): void { sorts[block.value] = mode; keep('sort', sorts); if (block.value === 'entry') { for (const k of Object.keys(colSorts)) delete colSorts[k]; keep('cols', colSorts) } }
   function retry(key: string): void { const i = parseKey(key); if (i?.kind === 'actor' || i?.kind === 'item') { void roster.load(); return } if (i?.kind !== 'entry') return; if (isBook(i.prop)) lib.retry(i.set, i.prop, i.hash, i.part); else ui.retryEntry(i.set, i.prop, i.hash) }
-  return { items, trees, count, counts, block, go, query, lit, rows, folds, sort: computed(() => sortOf(block.value)), setSort, colsOf, sortCat, retry, waiting: computed(() => mapped.value.waiting.length), noteName: (id: string) => map.visibleById.get(id)?.name ?? '笔记' }
+  return { items, trees, count, counts, block, go, query, lit, rows, folds, sort: computed(() => sortOf(block.value)), setSort, colsOf, sortCat, retry, waiting: computed(() => mapped.value.waiting.length), noRoster, needPeople, noteName: (id: string) => map.visibleById.get(id)?.name ?? '笔记' }
 }
 export type Links = ReturnType<typeof useLinks>

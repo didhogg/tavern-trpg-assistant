@@ -2,7 +2,7 @@
 import AiEye from '../ai/AiEye.vue'
 import { entryNodeId } from '../../ai/pool'
 import ErrorBanner from './ErrorBanner.vue'
-import { computed, onMounted, provide, ref, shallowRef } from 'vue'
+import { computed, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { chooseEntry, type EntryRef, type EntrySelection } from '../../library/scopes'
 import type { ScopedDetail } from '../../library/scoped'
@@ -109,7 +109,10 @@ provide(DICE_SOURCE, computed(() => (detail.value ? itemName(detail.value.item) 
 const tab = ref('body')
 /** 这一条在本战役里的笔记和关联都挂在它身上。 */
 const holder = computed(() => ({ kind: 'entry' as const, set: props.entryRef.set, prop: props.entryRef.prop, hash: props.entryRef.hash }))
-const links = useLinks(() => holder.value)
+/** 点开过【关联】才算（要认全部笔记里的标签），点开以后页签上才有数。 */
+const relatedOn = ref(false)
+watch(tab, (t) => { if (t === 'related') relatedOn.value = true })
+const links = useLinks(() => holder.value, () => relatedOn.value && !!campaign.owner)
 const tabs = [['body', '正文'], ['background', '背景'], ['images', '图片'], ['related', '关联'], ['versions', '版本']] as const
 const enabled = ref(true)
 /** 中 / En 切换：只是同一个来源的另一种语言版本（作者的配对）；对不上就灰掉。 */

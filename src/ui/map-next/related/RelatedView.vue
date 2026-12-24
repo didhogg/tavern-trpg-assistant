@@ -97,6 +97,7 @@ onMounted(() => { const y = scrolls.get(where()); if (y) void nextTick(() => tre
 onBeforeUnmount(() => { const y = tree.value?.scroll.get(); if (y !== undefined) scrolls.set(where(), y) })
 const keep = { save: () => tree.value?.scroll.get() ?? 0, back: (v: unknown) => void nextTick(() => tree.value?.scroll.set(v as number)) }
 watch(block, () => { quotes.value = new Set() })
+watch(l.noRoster, () => l.needPeople(), { immediate: true })
 
 const add = useAddRelated(() => props.holder)
 const hitBlocks = computed(() => BLOCKS.filter((b) => lit.value.has(b.id)))
