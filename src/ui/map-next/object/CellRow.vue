@@ -18,6 +18,9 @@ function start(): void {
   void nextTick(() => { fit(); field.value?.focus({ preventScroll: true }); field.value?.select() })
 }
 const tap = (e: MouseEvent): void => { if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4) start() }
+/** 不能改的：点一下，下面写为什么；再点收起来。 */
+const told = ref(false)
+function tell(e?: MouseEvent): void { if (props.row.locked && (!e || Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4)) told.value = !told.value }
 /** stay = 按了回车：不行就留在格子里；离开：不行就算了，红字还在。 */
 function commit(stay: boolean): void {
   if (!open.value || dropped) return
@@ -49,9 +52,10 @@ onBeforeUnmount(() => { if (open.value) commit(false) }) // 填到一半点了�
       <span v-else-if="row.save" ref="cell" class="cr-val is-edit" role="button" tabindex="0" title="点一下改" data-testid="cell-value" @pointerdown="down = { x: $event.clientX, y: $event.clientY }" @click="tap" @keydown.enter.prevent.stop="start" @keydown.space.prevent.stop="start">
         <a v-if="row.go" class="ob-link" role="link" tabindex="0" @click.stop="row.go()" @keydown.enter.prevent.stop="row.go()">{{ row.value }}</a><template v-else>{{ row.value }}</template><small v-if="row.unit"> {{ row.unit }}</small>
       </span>
-      <span v-else class="cr-val" :title="row.locked"><button v-if="row.go" class="ob-link" type="button" @click="row.go()">{{ row.value }}</button><template v-for="(p, i) in row.parts ?? []" v-else-if="row.parts" :key="i"><template v-if="i">、</template><button v-if="p.go" class="ob-link" type="button" @click="p.go()">{{ p.text }}</button><template v-else>{{ p.text }}</template></template><template v-else>{{ row.value }}</template><small v-if="row.unit"> {{ row.unit }}</small></span>
+      <span v-else class="cr-val" v-bind="row.locked ? { role: 'button', tabindex: 0, title: row.locked, 'aria-expanded': told } : {}" data-testid="cell-value" @pointerdown="down = { x: $event.clientX, y: $event.clientY }" @click="tell" @keydown.enter.prevent.stop="tell()" @keydown.space.prevent.stop="tell()"><button v-if="row.go" class="ob-link" type="button" @click.stop="row.go()" @keydown.enter.stop @keydown.space.stop>{{ row.value }}</button><template v-for="(p, i) in row.parts ?? []" v-else-if="row.parts" :key="i"><template v-if="i">{{ row.sep ?? '、' }}</template><button v-if="p.go" class="ob-link" type="button" @click.stop="p.go()" @keydown.enter.stop @keydown.space.stop>{{ p.text }}</button><template v-else>{{ p.text }}</template></template><template v-else>{{ row.value }}</template><small v-if="row.unit"> {{ row.unit }}</small></span>
       <small v-if="row.note" class="cr-note">{{ row.note }}</small>
       <button v-if="row.act" class="ob-link cr-act" type="button" :data-testid="`cell-act-${row.key}`" @click="row.act.run()">{{ row.act.label }}</button>
+      <small v-if="told && row.locked" class="cr-note" role="status" data-testid="cell-why">{{ row.locked }}</small>
       <small v-if="bad" class="ob-bad" role="alert">{{ bad }}</small>
     </dd>
     <button v-if="row.reset" class="mn-iconbtn cr-back" type="button" title="回到原来的值" :aria-label="`「${row.label}」回到原来的值`" data-testid="cell-reset" @click="reset"><Icon name="arrow-counter-clockwise" :size="13" /></button>

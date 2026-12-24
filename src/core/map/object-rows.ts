@@ -29,26 +29,40 @@ export function attrEdit(old: unknown, text: string): CellEdit {
   return t === String(old) ? { kind: 'same' } : t === 'true' || t === 'false' ? { kind: 'set', value: t === 'true' } : { kind: 'bad', why: '这一项只能填 是 或 否' }
 }
 
-/** 名字、类型在上面改，这里不再列；edited = 改过的那几格。 */
-export function attrRows(layer: Pick<MapLayer, 'fields'>, f: Pick<MapFeature, 'properties' | 'authorNote'>, edited: readonly string[] = []): AttrRow[] {
+/** 值一样不一样：对象不管先后，数组管。 */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>, k = Object.keys(x)
+  return k.length === Object.keys(y).length && k.every((n) => Object.hasOwn(y, n) && same(x[n], y[n]))
+}
+/** 名字、类型在上面改，这里不再列。改没改过，一处一处和原件比：同一项里改了一处，别的几行不算。 */
+export function attrRows(layer: Pick<MapLayer, 'fields'>, f: Pick<MapFeature, 'properties' | 'authorNote' | 'was'>): AttrRow[] {
   const own = Object.fromEntries(Object.entries(f.properties).filter(([k]) => k !== layer.fields.name && k !== layer.fields.category && !k.startsWith('-=') && !INNER.test(k) && !isStructureKey(k)))
   const { fields, nested } = flattenFields([own])
   const rows = fields.map((key): AttrRow => {
     const path = nested.get(key) ?? [key], value = at(own, path), top = path[0]!, locked = cellLocked(top) ?? (isPlainCell(value) || value === undefined ? null : '这一项里是一组内容，不能在这里改')
-    return { key, path, value, text: attrText(value), blank: isBlank(value), edited: edited.includes(top), ...(locked ? { locked } : {}) }
+    return { key, path, value, text: attrText(value), blank: isBlank(value), edited: !!f.was && !same(at(f.was, path), value), ...(locked ? { locked } : {}) }
   })
   if (f.authorNote !== undefined) rows.push({ key: 'note', path: ['note'], value: f.authorNote, text: attrText(f.authorNote), blank: isBlank(f.authorNote), edited: false, locked: '这一格和笔记用的是同一格，不能在这里改' })
   return rows
 }
-/** 改一格写进去的那一份：嵌套的，把最外面那一格整个写回去，只有这一处不同。 */
-export function attrPatch(props: Record<string, unknown>, path: readonly string[], value: unknown): Record<string, unknown> {
-  const top = path[0]!
-  if (path.length === 1) return { [top]: value }
-  const next = JSON.parse(JSON.stringify(props[top] ?? {})) as Record<string, unknown>
-  const box = path.slice(1, -1).reduce<Record<string, unknown>>((x, k) => x[k] as Record<string, unknown>, next)
-  box[path.at(-1)!] = value
-  return { [top]: next }
+/**
+ * 一处写成 value（undefined = 去掉这一处）以后，最外面那一格该怎么存：嵌套的整格写回去，只有这一处不同。
+ * 写完和原件里那一格一模一样 = null，把这一格的改动整个去掉，存档里不留空壳。
+ */
+export function attrPatch(f: Pick<MapFeature, 'properties' | 'was'>, path: readonly string[], value: unknown): { prop: string; value: unknown } | null {
+  const top = path[0]!, was = f.was ?? f.properties
+  let next = value
+  if (path.length > 1) {
+    next = JSON.parse(JSON.stringify(f.properties[top] ?? {})) as Record<string, unknown>
+    const box = path.slice(1, -1).reduce<Record<string, unknown>>((x, k) => x[k] as Record<string, unknown>, next as Record<string, unknown>)
+    if (value === undefined) delete box[path.at(-1)!]; else box[path.at(-1)!] = value
+  }
+  return same(next, was[top]) ? null : { prop: top, value: next }
 }
+/** 一处回到原件里的值；同一项里改过的别处不动。 */
+export const attrBack = (f: Pick<MapFeature, 'properties' | 'was'>, path: readonly string[]): { prop: string; value: unknown } | null => attrPatch(f, path, at(f.was, path))
 /** 附属资料：一份一组，空着的不列。 */
 export function extraGroups(f: Pick<MapFeature, 'extra' | 'properties'>): ExtraGroup[] {
   const l = (f.extra ?? []).map((x) => {

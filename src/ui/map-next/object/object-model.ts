@@ -50,8 +50,8 @@ export interface DetailRow {
   edited?: boolean; reset?: () => void
   /** 点字是打开（网址、名字），点后面空白才是改。 */
   go?: () => void
-  /** 一格里几个名字，各去各的。 */
-  parts?: ReadonlyArray<{ text: string; go?: () => void }>
+  /** 一格里几个名字，各去各的；sep = 中间用什么隔开，不给就是顿号。 */
+  parts?: ReadonlyArray<{ text: string; go?: () => void }>; sep?: string
   /** 往里一层。 */
   into?: 'icon'
   /** ‹ 第 1 处，共 3 ›。 */

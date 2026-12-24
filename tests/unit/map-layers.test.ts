@@ -1,7 +1,8 @@
 // P8 UNIT 3 要素层（执行文档 P8-U3_要素层 §7）：图层读写清洗、底图 / 数据对不对得上、区块上级链。
+import { areaPathOf } from '../../src/core/map/relations'
 import { describe, expect, it } from 'vitest'
 import { foldersOf } from '../../src/core/map/folders'
-import { deleteFeatures, deleteLayer, featureName, featureTo, layersOn, placeChain, putLayers, readLayers, regionParents, setFeatureProps, type LayerInput } from '../../src/core/map/layers'
+import { deleteFeatures, deleteLayer, featureName, featureTo, layersOn, placeChain, putLayers, readLayers, setFeatureProps, type LayerInput } from '../../src/core/map/layers'
 import { baseOf, drawState } from '../../src/core/map/base'
 import { deleteScene } from '../../src/core/map/ops'
 import { MAP_FLAG, type LevelData } from '../../src/core/map/data'
@@ -67,7 +68,8 @@ describe('区块上级链', () => {
     expect(placeChain(regions, { x: 20, y: 20 })).toEqual(['码头区', '深水城'])
     expect(placeChain(regions, { x: 13, y: 13 })).toEqual(['酒馆街', '深水城'])
     expect(placeChain(regions, { x: 500, y: 500 })).toEqual([])
-    expect(regionParents(regions, 'dock', { x: 20, y: 20 })).toEqual(['深水城'])
+    expect(areaPathOf(regions, { x: 20, y: 20 }, 'r/dock')).toEqual(['r/city'])
+    expect(areaPathOf(regions, { x: 20, y: 20 })).toEqual(['r/city', 'r/dock'])
   })
 })
 

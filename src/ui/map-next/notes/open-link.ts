@@ -12,16 +12,10 @@ import { resolveTagOnce } from '../../libview/useTags'
 import { openEntry, openReader } from '../../libview/open'
 import { openNote } from './open'
 import { extOf } from '../../../core/map/note-mentions'
-import { goToObject, goToPlace, infoOfPill, openTarget as openAt, parseAreaKey, type From } from './open-target'
-import { useModalStore } from '../../../stores/modal'
-import { useUiStore } from '../../../stores/ui'
+import { infoOfPill, openPlace, openTarget as openAt, parseAreaKey, type From } from './open-target'
 import type { KeyInfo } from '../../../core/map/refs'
 
-/** 在地图右栏里点名字：地图上的东西右栏直接换成它，‹ 退回来；弹窗、人物页里点的开它的卡片。 */
-function openTarget(to: KeyInfo, from?: From): void {
-  if ((to.kind !== 'feature' && to.kind !== 'embedded') || useModalStore().isOpen || useUiStore().page !== 'map') { openAt(to, from); return }
-  if (to.kind === 'feature') goToPlace(`${to.layer}/${to.feature}`, undefined, undefined, 'pane'); else goToObject(to, undefined, 'pane')
-}
+const openTarget = (to: KeyInfo, from?: From): void => { if (to.kind === 'feature' || to.kind === 'embedded') openPlace(to, from); else openAt(to, from) }
 
 export function useOpenLink(from: () => From | undefined) {
   const toast = useToastStore()

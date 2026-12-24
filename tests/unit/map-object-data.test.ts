@@ -1,7 +1,9 @@
 // 右栏里的一个东西显示什么（稿 §5.1）：颜色跟着谁、参数怎么列怎么改、位置。预期照稿写，不照代码。
 import { reactive } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
-import { attrEdit, attrPatch, attrRows, attrStart, extraGroups } from '../../src/core/map/object-rows'
+import { resetFeatureProp, setFeatureProps } from '../../src/core/map/content/write'
+import { sourceViews } from '../../src/core/map/content/views'
+import { attrBack, attrEdit, attrPatch, attrRows, attrStart, extraGroups } from '../../src/core/map/object-rows'
 import { followColor, shownColor } from '../../src/core/map/layer-draw'
 import type { MapLayer } from '../../src/core/map/layers'
 
@@ -22,10 +24,22 @@ describe('颜色：自己的 → 那一类的 → 这一层的', () => {
 const plain = { fields: { name: 'name', category: 'kind' } }
 describe('【详情】的参数', () => {
   const props = { name: '白石村', kind: '村镇', 人口: 268, 城墙: true, 领主: '', 特产: ['羊毛', '蜂蜜'], id: 'X-1', 开门: { 早: '六点', 晚: { 冬: '四点', 夏: '八点' } }, 名单: [{ 名: '甲' }], _style: { color: '#000' }, note: ['N1'], _label: '白石村' }
-  const rows = attrRows(plain, { properties: props }, ['人口', '开门']), at = (k: string) => rows.find((r) => r.key === k)!
+  const was = { ...props, 人口: 200, 开门: { 晚: { 夏: '八点', 冬: '五点' }, 早: '六点' } }, f = { properties: props, was }, rows = attrRows(plain, f), at = (k: string) => rows.find((r) => r.key === k)!
   it('全部列出：名字、类型不再列，插件自己记的不列，嵌套的摊开成几行', () => { expect(rows.map((r) => r.key)).toEqual(['人口', '城墙', '领主', '特产', 'id', '开门_早', '开门_晚_冬', '开门_晚_夏', '名单']); expect([at('城墙').text, at('特产').text, at('开门_晚_冬').text]).toEqual(['是', '羊毛、蜂蜜', '四点']) })
-  it('空着的、改过的、不能改的各有记号', () => { expect(rows.filter((r) => r.blank).map((r) => r.key)).toEqual(['领主']); expect(rows.filter((r) => r.edited).map((r) => r.key)).toEqual(['人口', '开门_早', '开门_晚_冬', '开门_晚_夏']); expect(rows.filter((r) => r.locked).map((r) => r.key)).toEqual(['特产', 'id', '名单']) })
-  it('改嵌套的一处：别的一字不动，原件也不动', () => { const was = JSON.stringify(props), p = attrPatch(props, ['开门', '晚', '冬'], '三点'); expect(p).toEqual({ 开门: { 早: '六点', 晚: { 冬: '三点', 夏: '八点' } } }); expect(JSON.stringify(props)).toBe(was); expect(attrPatch(props, ['人口'], 9)).toEqual({ 人口: 9 }) })
+  it('空着的、改过的、不能改的各有记号', () => { expect(rows.filter((r) => r.blank).map((r) => r.key)).toEqual(['领主']); expect(rows.filter((r) => r.edited).map((r) => r.key)).toEqual(['人口', '开门_晚_冬']); expect(attrRows(plain, { properties: props }).some((r) => r.edited)).toBe(false); expect(rows.filter((r) => r.locked).map((r) => r.key)).toEqual(['特产', 'id', '名单']) })
+  it('改嵌套的一处：别的一字不动，原件也不动；改回和原件一样就不留', () => {
+    const now = JSON.stringify(props); expect(attrPatch(f, ['开门', '晚', '冬'], '三点')).toEqual({ prop: '开门', value: { 早: '六点', 晚: { 冬: '三点', 夏: '八点' } } }); expect(JSON.stringify(props)).toBe(now)
+    expect(attrPatch(f, ['人口'], 9)).toEqual({ prop: '人口', value: 9 }); expect(attrPatch(f, ['人口'], 200)).toBeNull(); expect(attrBack(f, ['开门', '晚', '冬'])).toBeNull()
+  })
+  it('真写进存档：改两处还一处，另一处还在；都还了，存档里不留这一格', () => {
+    const doc = { id: 'S', name: 'x.dat', batch: 'b', reader: 'geojson', entry: 'x.dat', deps: [], open: {}, view: {}, files: [], uses: [{ as: 'data', scene: 'sc', view: {} }] }, orig = { name: '白石村', 开门: { 早: '六点', 晚: '八点' }, 人口: 268 }
+    const loaded = { key: 'c', problems: [], items: [{ key: 'k', name: 'k', kind: 'FeatureCollection', what: 'thing', count: 1, detail: {} }], objects: new Map([['k', [{ item: 'k', id: '1', value: { type: 'Feature', geometry: { type: 'Point', coordinates: [1, 1] }, properties: orig } }]]]) }
+    let raw: { sources: unknown[] } = { sources: [doc] }; const layer = () => sourceViews(raw.sources[0] as never, loaded as never)[0]!, feat = () => layer().features[0]!, marks = () => attrRows(layer(), feat()).filter((r) => r.edited).map((r) => r.key)
+    const put = (p: ReturnType<typeof attrPatch>, top: string): void => { raw = (p ? setFeatureProps(raw, layer().id, ['1'], { [p.prop]: p.value }) : resetFeatureProp(raw, layer().id, '1', top)) as never }
+    put(attrPatch(feat(), ['开门', '晚'], '九点'), '开门'); expect(marks()).toEqual(['开门_晚']); put(attrPatch(feat(), ['开门', '早'], '五点'), '开门'); expect(marks()).toEqual(['开门_早', '开门_晚'])
+    put(attrBack(feat(), ['开门', '早']), '开门'); expect(feat().properties.开门).toEqual({ 早: '六点', 晚: '九点' }); expect(marks()).toEqual(['开门_晚'])
+    put(attrBack(feat(), ['开门', '晚']), '开门'); expect(feat().properties.开门).toEqual(orig.开门); expect(marks()).toEqual([]); expect(JSON.stringify(raw)).not.toContain('开门'); expect(orig.开门).toEqual({ 早: '六点', 晚: '八点' })
+  })
   it('填的字：数字只收数字，是 / 否认得，没动过不写，空着的不会变成空字', () => {
     expect([attrStart(true), attrStart(268), attrStart(null)]).toEqual(['是', '268', ''])
     expect([attrEdit(268, '300'), attrEdit(268, '很多').kind, attrEdit(true, '否'), attrEdit(true, '是'), attrEdit(true, '也许').kind, attrEdit(null, '')]).toEqual([{ kind: 'set', value: 300 }, 'bad', { kind: 'set', value: false }, { kind: 'same' }, 'bad', { kind: 'same' }])

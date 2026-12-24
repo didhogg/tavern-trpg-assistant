@@ -1,7 +1,7 @@
 // P8-1 架构 §3 第 10 条：附近、位置链、所属区域按要素原样几何算——多边形内环（洞）、多面、几何集合、多线不丢含义。
 //   预期按图形手算（下面每个坐标都是手写的），不拿算法自己的输出当答案。
 import { describe, expect, it } from 'vitest'
-import { asRegions, placeChain, regionParents, readLayers, drawItems, type MapLayer } from '../../src/core/map/layers'
+import { asRegions, placeChain, readLayers, drawItems, type MapLayer } from '../../src/core/map/layers'
 import { areaPathOf, containingRegions } from '../../src/core/map/relations'
 import { buildNearby, landing, nearbyIndex } from '../../src/core/map/nearby'
 import { areaIndex, areaNeighborhood, areasAt } from '../../src/core/map/spatial'
@@ -25,7 +25,7 @@ describe('洞、多面、几何集合', () => {
   })
   it('岛在洞里：岛上的点 = 湖心岛 → 大郡（不经过城区，城区没有盖住岛）', () => {
     expect(placeChain(layers, { x: 50, y: 50 })).toEqual(['湖心岛', '大郡'])
-    expect(regionParents(layers, '湖心岛', { x: 50, y: 50 })).toEqual(['大郡'])
+    expect(areaPathOf(layers, { x: 50, y: 50 }, 'region/湖心岛')).toEqual(['region/大郡'])
   })
   it('多面：两块都算；几何集合里的面也算', () => {
     expect(placeChain(layers, { x: 205, y: 5 })).toEqual(['双岛'])

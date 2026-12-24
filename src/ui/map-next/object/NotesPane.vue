@@ -144,7 +144,7 @@ defineExpose({ find })
         <button v-if="!n.gone" class="np-name" type="button" data-testid="np-open" @pointerdown="press($event, n)" @click="see(n)"><template v-if="n.name === title && !q">打开这篇</template><template v-for="(p, i) in pieces(n.name, q ? hitRanges(n.name, q) : [])" v-else :key="i"><mark v-if="p.hit" class="tv-hit" :class="{ 'is-now': at === starts.get(n.key)! + pieces(n.name, hitRanges(n.name, q)).slice(0, i).filter((x) => x.hit).length }">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></button>
         <MoreMenu :label="n.name || '这篇笔记'" :items="menu(n)" :testid="`np-menu-${n.unit.note}`" @select="run($event, n)" />
       </header>
-      <NoteRead v-if="!n.gone && isOpen(n)" :ref="take(n.key)" :note="n.unit.note" :page="n.page" :readonly="readonly" :self="holder" />
+      <NoteRead v-if="!n.gone && isOpen(n)" :ref="take(n.key)" :note="n.unit.note" :page="n.page" :readonly="readonly" :on="{ holder, name: title }" />
     </article>
     <Teleport :to="portalTarget" :disabled="!portalTarget">
       <div v-if="drag?.live" class="tv-ghost" :style="{ left: `${drag.x - drag.dx}px`, top: `${drag.y + 8}px`, width: `${drag.w}px`, height: `${drag.h}px` }">

@@ -18,13 +18,18 @@ import PlaceSummaryPage from './PlaceSummaryPage.vue'
 import { openNote, viewImage } from './open'
 import type { Place } from './places-of'
 import { lightPins } from '../lit-pins'
+import { useMapNav } from '../nav'
+import type { NavEntry } from '../nav-history'
 
 /** 从哪儿点过去的：一篇笔记，或者一个东西的【关联】。 */
 export type From = { note: string; page?: string; name: string } | { holder: HolderRef; name: string }
 
-function backAction(from?: From): { label: string; run: () => void }[] | undefined {
+/** 去之前在地图上哪儿：图、层、位置、选中。只有从地图上的东西出发的才记。 */
+function spotNow(from?: From): NavEntry | null { return from && 'holder' in from && ['feature', 'embedded', 'scene'].includes(from.holder.kind) && useUiStore().page === 'map' ? useMapNav().mark() : null }
+function backAction(from?: From, at?: NavEntry | null): { label: string; run: () => void }[] | undefined {
   if (!from) return undefined
-  return 'holder' in from ? [{ label: `回到 ${from.name}`, run: () => goToHolder(from.holder, from.name) }] : [{ label: `回到《${from.name}》`, run: () => openNote({ note: from.note, ...(from.page ? { page: from.page } : {}) }) }]
+  if (!('holder' in from)) return [{ label: `回到《${from.name}》`, run: () => openNote({ note: from.note, ...(from.page ? { page: from.page } : {}) }) }]
+  return [{ label: `回到 ${from.name}`, run: () => { if (at) { useModalStore().close(true); useUiStore().go('map'); useMapNav().backTo(at) } else goToHolder(from.holder, from.name) } }]
 }
 /** 回到一个东西那里：人物、资料、物品开它自己的页，地图上的在地图上选中它。 */
 function goToHolder(h: HolderRef, name: string): void {
@@ -43,22 +48,24 @@ export function goToPerson(actor: string, from?: From): void {
 }
 /** by = 'pane'：在右栏里点名字走过去的，‹ 能退回来。 */
 export function goToPlace(place: string, from?: From, level?: string, by?: 'pane'): void {
-  const map = useMapStore()
+  const map = useMapStore(), was = spotNow(from)
   useModalStore().close(true)
   try {
     if (place.startsWith('scene:')) { useUiStore().go('map'); map.open(place.slice(6)); if (level) map.openLevel(level) } else { useUiStore().go('map'); map.goToFeature(place, by) }
-    const a = backAction(from)
+    const a = backAction(from, was)
     if (a) useToastStore().push('info', '已在地图上定位', { actions: a, ms: 8000 })
   } catch (e) { useToastStore().push('error', `没能定位：${e instanceof Error ? e.message : String(e)}`) }
 }
 /** 图块、图钉：打开它那张图，选中它。 */
 export function goToObject(h: { scene: string; field: string; id: string }, from?: From, by?: 'pane'): boolean {
-  const map = useMapStore(), toast = useToastStore()
-  if (!map.scenes.some((s) => s._id === h.scene)) { toast.push('info', '这件东西所在的地图已经不在了', { ms: 3000 }); return false }
+  const map = useMapStore(), toast = useToastStore(), s = map.scenes.find((x) => x._id === h.scene), was = spotNow(from)
+  if (!s) { toast.push('info', '这件东西所在的地图已经不在了', { ms: 3000 }); return false }
   useModalStore().close(true)
   useUiStore().go('map')
-  map.selectIn(h.scene, h.field === 'tiles' ? 'tile' : h.field === 'notes' ? 'pin' : 'embedded', h.id, by)
-  const a = backAction(from)
+  const list = (s as unknown as Record<string, unknown>)[h.field], levels = (Array.isArray(list) ? list as Array<{ _id?: string; levels?: unknown }> : []).find((x) => x._id === h.id)?.levels, on = Array.isArray(levels) ? levels.map(String) : []
+  const now = map.current?._id === h.scene ? map.level?._id ?? '' : ''
+  map.goTo(h.scene, h.field === 'tiles' ? 'tile' : h.field === 'notes' ? 'pin' : 'embedded', h.id, !on.length || on.includes(now) ? null : on[0]!, by) // 没写在哪层 = 每层都有
+  const a = backAction(from, was)
   if (a) toast.push('info', '已在地图上定位', { actions: a, ms: 8000 })
   return true
 }
@@ -83,6 +90,15 @@ type PlaceInfo = Extract<HolderRef, { kind: 'scene' | 'feature' | 'embedded' }> 
 function placeCard(h: PlaceInfo, from?: From): void {
   useModalStore().push({ key: `place-sum:${refKey(h)}`, title: h.kind === 'scene' ? '地图' : '地点', component: markRaw(PlaceSummaryPage), props: { place: h, ...(from ? { from } : {}) }, variant: 'dialog', width: 460, height: 420 })
 }
+/**
+ * 点到地图上的东西（稿 §5.1.10），【关联】、正文、相同正文都走这里：在地图右栏里点的，眼前这张图上的右栏直接换成它，‹ 退回来；
+ * 别的图上的、认不出是哪张图的、弹窗和人物页里点的，弹它的卡片，画布不动。from = 从哪个东西上点的。
+ */
+export function openPlace(h: PlaceInfo, from?: From): void {
+  const map = useMapStore(), inPane = !useModalStore().isOpen && useUiStore().page === 'map', scene = h.kind === 'feature' ? map.sceneOfLayer(h.layer) : h.scene
+  if (!inPane || h.kind === 'scene' || !scene || scene !== map.current?._id) { placeCard(h, from); return }
+  if (h.kind === 'feature') goToPlace(`${h.layer}/${h.feature}`, undefined, undefined, 'pane'); else goToObject(h, undefined, 'pane')
+}
 /** 点【关联】里的一条去哪（稿 §5.9.16）。地图右栏里点到地图上的东西，右栏换成它；在人物页、弹窗里，弹窗打开它。 */
 export function openLink(item: LinkItem, name: string, from: From): void {
   const to = item.added?.to, info = item.key.startsWith('[') || item.key.startsWith('ext:') ? parseKey(item.key) : null
@@ -90,13 +106,7 @@ export function openLink(item: LinkItem, name: string, from: From): void {
   if (item.key.startsWith('asset:')) { viewImage(item.key.slice(6), to?.kind === 'asset' ? to.name ?? name : name); return }
   if (!info) return
   if (info.kind === 'note' || info.kind === 'page') { const m = item.mentions[0]; openNote({ note: info.note, ...(info.page ? { page: info.page } : {}), ...(item.back && m ? { page: m.page, ...(m.quote ? { find: m.quote } : {}) } : {}) }); return }
-  if (info.kind === 'feature' || info.kind === 'embedded') {
-    const inPanel = !useModalStore().isOpen && useUiStore().page === 'map'
-    if (!inPanel) placeCard(info, from)
-    else if (info.kind === 'feature') goToPlace(`${info.layer}/${info.feature}`, undefined, undefined, 'pane')
-    else goToObject(info, undefined, 'pane')
-    return
-  }
+  if (info.kind === 'feature' || info.kind === 'embedded') { openPlace(info, from); return }
   openTarget(info, from, name)
 }
 
@@ -106,10 +116,9 @@ export function openTarget(info: KeyInfo, from?: From, entryName = ''): boolean 
   switch (info.kind) {
     case 'note': case 'page': openNote({ note: info.note, ...('page' in info && info.page ? { page: info.page } : {}) }); return true
     case 'actor': modal.push({ key: `person-sum:${info.actor}`, title: '人物', component: markRaw(PersonSummaryPage), props: { actor: info.actor, ...(from ? { from } : {}) }, variant: 'dialog', width: 460, height: 360 }); return true
-    case 'scene': case 'feature': placeCard(info, from); return true
+    case 'scene': case 'feature': case 'embedded': placeCard(info, from); return true
     case 'item': void openItem(info.actor, info.item); return true
     case 'entry': openLibrary(info, entryName); return true
-    case 'embedded': return goToObject(info)
     case 'ext': toast.push('info', useMapStore().whyAway(info.ext), { ms: 3500 }); return false
   }
 }

@@ -285,7 +285,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         const lv = typeof item.detail.levelField === 'string' && isObject(o.value) && Array.isArray(o.value[item.detail.levelField]) ? (o.value[item.detail.levelField] as unknown[]).filter((x): x is string => typeof x === 'string') : []
         // 秘密 = 登记的那一格现在是不是真（改过的算改过以后的），不看原件
         const gm = secretField !== null && f.properties[secretField] === true
-        features.push({ id: o.id, geometry: f.geometry, ...(lv.length ? { levels: lv } : {}), ...(gm ? { gm: true as const } : {}), ...(bare ? { bare: true as const } : {}), ...(grouped ? { folder: groups![nth]! } : {}), properties: f.properties, ...(o.extra?.length ? { extra: o.extra } : {}), ...(authorNote !== undefined ? { authorNote } : {}), ...(e ? { edited: { geometry: 'geometry' in e } } : {}) })
+        features.push({ id: o.id, geometry: f.geometry, ...(lv.length ? { levels: lv } : {}), ...(gm ? { gm: true as const } : {}), ...(bare ? { bare: true as const } : {}), ...(grouped ? { folder: groups![nth]! } : {}), properties: f.properties, ...(o.extra?.length ? { extra: o.extra } : {}), ...(authorNote !== undefined ? { authorNote } : {}), ...(e ? { edited: { geometry: 'geometry' in e } } : {}), ...(e && isObject(e.properties) ? { was: own.at(-1)! } : {}) })
       }
       const declared = declaredGeometry(item)
       const geometry: LayerMeta['geometry'] = declared === true || geo ? 'yes' : declared === false || (full && !geo) ? 'no' : 'unknown'

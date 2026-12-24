@@ -19,7 +19,7 @@ import type { DragSrc } from '../../kit/tree/use-drag'
 import FeatureMark from '../FeatureMark.vue'
 import { useMapNav } from '../nav'
 import { born, openDraft, openNote, opened } from './open'
-import { goPlace, openTarget } from './open-target'
+import { goToObject, goPlace, openTarget } from './open-target'
 import { useMapTools } from '../tools'
 import { hoverRow } from '../party-hover'
 import type { BoxRef } from '../../../core/map/note-order'
@@ -60,6 +60,7 @@ function open(r: Row): void {
   try {
     if (r.kind === 'scene' && at?.kind === 'scene') { if (nav.go({ scene: at.scene }, 'tree')) emit('picked') }
     else if ((r.kind === 'area' || r.kind === 'spot') && at?.kind === 'feature') { map.goToFeature(`${at.layer}/${at.feature}`); emit('picked') }
+    else if (at?.kind === 'embedded') { if (goToObject(at)) emit('picked') }
     else if (at && (r.kind === 'spot' || r.kind === 'person' || r.kind === 'item' || r.kind === 'entry')) { openTarget(at, undefined, r.name); if (r.kind === 'spot') emit('picked') }
     else setOpen(r.key, !isOpen(r))
   } catch (e) { fail('没能打开', e) }

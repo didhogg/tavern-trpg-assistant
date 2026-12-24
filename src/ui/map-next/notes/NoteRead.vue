@@ -13,13 +13,13 @@ import { infoOfPill } from './open-target'
 import { usePills } from './use-pills'
 import type { PillHit, PillLook } from './views'
 
-const props = defineProps<{ note: string; page: string; readonly?: boolean; /** 挑笔记时标题前面的框。 */ heads?: Heads; /** 眼前这个东西：正文里点名的就是它，写成普通字。 */ self?: HolderRef }>()
+const props = defineProps<{ note: string; page: string; readonly?: boolean; /** 挑笔记时标题前面的框。 */ heads?: Heads; /** 放在哪个东西上看的：正文里点名的就是它，写成普通字；点了别的走开，[回到 …] 回它。 */ on?: { holder: HolderRef; name: string } }>()
 const app = useAppStore(), toast = useToastStore()
-const { ui, look, act, spec } = usePills(() => (n.value ? { note: n.value.id, page: props.page, name: n.value.name } : undefined))
+const { ui, look, act, spec } = usePills(() => props.on ?? (n.value ? { note: n.value.id, page: props.page, name: n.value.name } : undefined))
 const n = computed(() => ui.map.visibleById.get(props.note) ?? null), cur = computed(() => n.value?.pages.find((p) => p.id === props.page) ?? null)
 /** 给完整的，限知下由正文组件盖着。 */
 const whole = computed(() => (cur.value ? ui.map.noteById.get(props.note)?.pages.find((p) => p.id === props.page)?.entries ?? null : null))
-const body = ref<InstanceType<typeof NoteBody> | null>(null), me = computed(() => (props.self ? refKey(props.self) : ''))
+const body = ref<InstanceType<typeof NoteBody> | null>(null), me = computed(() => (props.on ? refKey(props.on.holder) : ''))
 const plain = computed(() => { const f = look.value; return (raw: string, own: string | null): PillLook => { const v = f(raw, own), i = me.value ? infoOfPill(raw) : null; return i && refKey(i as HolderRef) === me.value ? { icon: '', text: v.text, role: 'plain' } : v } })
 const image = async (src: string): Promise<string | null> => (/^https?:|^data:image\//.test(src) ? src : src.startsWith('trpg-asset/') ? app.svc().assets.url(src).catch(() => null) : null)
 const write = computed(() => (props.readonly || ui.map.readOnly || !cur.value ? undefined : (l: unknown[]): void => ui.map.setNotePage(props.note, props.page, l, true)))

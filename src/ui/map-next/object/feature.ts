@@ -4,7 +4,7 @@ import { drawingFacts } from '../../../core/map/content/doc-geometry'
 import { folderOf } from '../../../core/map/folders'
 import { isFeatureHidden } from '../../../core/map/layer-draw'
 import { categoryName, featureCategory, featureName, featureTo, featureType, typeList, type MapFeature, type MapLayer } from '../../../core/map/layers'
-import { attrEdit, attrPatch, attrRows, attrStart, extraGroups } from '../../../core/map/object-rows'
+import { attrBack, attrEdit, attrPatch, attrRows, attrStart, extraGroups } from '../../../core/map/object-rows'
 import { showNode } from '../../../core/map/visibility'
 import { featureLibRef } from '../../../library/map-view'
 import { useMapStore } from '../../../stores/map'
@@ -15,6 +15,7 @@ import { DRAW_TYPES, kindOfGeometry } from '../tool-draw'
 import { useMapNav } from '../nav'
 import { useMapTools } from '../tools'
 import { wantLayer } from '../want-layer'
+import { openPlace, type From } from '../notes/open-target'
 import { openDataTable } from '../open-b2'
 import { useIconActions } from '../icon-actions'
 import { usePosition } from './position'
@@ -64,12 +65,13 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
     try { const mark = map.undoMark(); run(); said(text, mark); return undefined } catch (e) { return `没存上：${why(e)}` }
   }
   const tell = (bad: string | undefined): void => { if (bad) toast.push('error', bad) }
+  const from = (): From => ({ holder: { kind: 'feature', layer: key.slice(0, key.indexOf('/')), feature: key.slice(key.indexOf('/') + 1) }, name: hit.value ? featureName(hit.value.layer, hit.value.feature) || '未命名' : '' })
   /** 同一段正文还有别的东西（图钉和区域各是一个，指着同一段）：列出来，点了过去。 */
   function sameText(layer: MapLayer): Array<{ text: string; go: () => void }> {
     const r = libRef.value
     return !r ? [] : map.allLayers.filter((l) => l.scene === layer.scene).flatMap((l) => l.features.flatMap((f) => {
       const k = `${l.id}/${f.id}`, o = k === key ? null : featureLibRef(f.properties, r.set)
-      return o && o.corpus === r.corpus && o.prop === r.prop && o.area === r.area ? [{ text: featureName(l, f) || '未命名', go: () => map.goToFeature(k, 'pane') }] : []
+      return o && o.corpus === r.corpus && o.prop === r.prop && o.area === r.area ? [{ text: featureName(l, f) || '未命名', go: () => openPlace({ kind: 'feature', layer: l.id, feature: String(f.id) }, from()) }] : []
     }))
   }
   function onMap(layer: MapLayer, f: MapFeature): DetailRow[] {
@@ -80,19 +82,21 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
     for (const r of drawingFacts(f.properties) ?? []) out.push({ key: `d:${r.key}`, label: r.label, value: r.text })
     const hidden = isFeatureHidden(map.hiddenKeys, layer, f)
     out.push({ key: 'layer', label: '图层', value: layer.name, ...(hidden ? { note: '（藏着）', act: { label: '显示', run: () => { const k = map.hiddenKeys; map.setHidden(showNode(layer, folderOf(layer, f), k).filter((x) => x !== `${layer.id}/${f.id}`)) } } } : {}) })
-    const where = map.featureWhere(key); out.push({ key: 'where', label: '所在', value: [map.current?.name ?? '', ...(where ? [where.split(' · ').join(' › ')] : [])].filter(Boolean).join(' › ') })
+    const scene = map.scenes.find((s) => s._id === layer.scene), places = [...(scene ? [{ text: scene.name, go: () => openPlace({ kind: 'scene', scene: scene._id }, from()) }] : []), ...map.featureAreas(key).map((a) => ({ text: a.name, go: () => openPlace({ kind: 'feature', layer: a.key.slice(0, a.key.indexOf('/')), feature: a.key.slice(a.key.indexOf('/') + 1) }, from()) }))]
+    out.push({ key: 'where', label: '所在', value: '', parts: places, sep: ' › ' })
     const same = sameText(layer); if (same.length) out.push({ key: 'same', label: '相同正文', value: '', parts: same })
     const parts = map.editedParts(key)
     if (parts.length) out.push({ key: 'edited', label: '改过', value: parts.map((p) => p.label).join('、'), menu: { label: '恢复', items: [...parts.map((p) => ({ key: p.id, label: `只恢复${p.label}`, ...(ro ? { disabled: true, reason: ro } : {}) })), ...(parts.length > 1 ? [{ key: 'all', label: '全部恢复', sep: true, ...(ro ? { disabled: true, reason: ro } : {}) }] : [])], run: (k) => tell(change('已恢复', () => { for (const n of map.restoreParts(key, k).notes) toast.push('info', n) })) } })
     return out
   }
   function attrs(layer: MapLayer, f: MapFeature): DetailRow[] {
-    return attrRows(layer, f, map.editedCells(layer.id, String(f.id))).map((r) => {
+    const id = String(f.id), store = (p: ReturnType<typeof attrPatch>, top: string): unknown => (p ? map.editCell(layer.id, id, { [p.prop]: p.value }) : map.resetCell(layer.id, id, top))
+    return attrRows(layer, f).map((r) => {
       const url = typeof r.value === 'string' && /^https?:\/\/\S+$/i.test(r.value.trim()) ? r.value.trim() : '', locked = r.locked ?? (map.readOnly ? RO_EDIT : '')
       return {
         key: r.key, label: r.key, raw: true as const, value: r.text, blank: r.blank, edited: r.edited, ...(url ? { go: () => { window.open(url, '_blank', 'noopener,noreferrer') } } : {}),
-        ...(locked ? { locked } : { start: attrStart(r.value), save: (s: string) => { const e = attrEdit(r.value, s); return e.kind === 'same' ? undefined : e.kind === 'bad' ? e.why : change(`已改「${r.key}」`, () => map.editCell(layer.id, String(f.id), attrPatch(f.properties, r.path, e.value))) } }),
-        ...(r.edited && !map.readOnly ? { reset: () => tell(change(`「${r.path[0]!}」回到原来的了`, () => map.resetCell(layer.id, String(f.id), r.path[0]!))) } : {}),
+        ...(locked ? { locked } : { start: attrStart(r.value), save: (s: string) => { const e = attrEdit(r.value, s); return e.kind === 'same' ? undefined : e.kind === 'bad' ? e.why : change(`已改「${r.key}」`, () => store(attrPatch(f, r.path, e.value), r.path[0]!)) } }),
+        ...(r.edited && !map.readOnly ? { reset: () => tell(change(`「${r.key}」回到原来的了`, () => store(attrBack(f, r.path), r.path[0]!))) } : {}),
       }
     })
   }

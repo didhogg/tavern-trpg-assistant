@@ -178,6 +178,8 @@ export interface MapFeature {
   gm?: true
   /** 新来源的要素被改过（edits 里有它）：geometry = 改过形状（[恢复原位] 用）。 */
   edited?: { geometry: boolean }
+  /** 改过参数的：原件里的那一份（只有改过的才带），一处一处比、一处一处退回用。 */
+  was?: Record<string, unknown>
 }
 /** 要写进存档的一层（新建 / 整层换）。 */
 export interface LayerInput {
@@ -354,13 +356,6 @@ export function areasOfLayers(regionLayers: readonly MapLayer[]): ReturnType<typ
 export function placeChain(regionLayers: readonly MapLayer[], point: { x: number; y: number }): string[] {
   const ix = areasOfLayers(regionLayers)
   return areaChain(ix, areasAt(ix, point.x, point.y)[0], point.x, point.y).map((r) => r.name)
-}
-/** 一个区块的上级链（不含自己，小 → 大）：写了上级列的按上级列，没写的按「大面包小面」（盖住这个点的更大的面）。 */
-export function regionParents(regionLayers: readonly MapLayer[], regionId: string, at: { x: number; y: number }): string[] {
-  const ix = areasOfLayers(regionLayers)
-  const self = ix.areas.find((a) => a.key.slice(a.key.indexOf('/') + 1) === regionId)
-  // 自己没有名字、没当地名用：照它所在的点写
-  return self ? areaChain(ix, self, at.x, at.y).slice(1).map((r) => r.name) : placeChain(regionLayers, at)
 }
 
 // ───────── 写（纯函数：交回新的 map 段） ─────────

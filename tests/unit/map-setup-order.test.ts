@@ -14,6 +14,9 @@ import { useLinks } from '../../src/ui/map-next/related/use-links'
 import PickSubject from '../../src/ui/map-next/PickSubject.vue'
 import FeaturePane from '../../src/ui/map-next/object/FeaturePane.vue'
 import FeatureDetail from '../../src/ui/map-next/object/FeatureDetail.vue'
+import ObjectNotesStrip from '../../src/ui/map-next/notes/ObjectNotesStrip.vue'
+import ObjectNotesTabs from '../../src/ui/map-next/notes/ObjectNotesTabs.vue'
+import PlaceSummaryPage from '../../src/ui/map-next/notes/PlaceSummaryPage.vue'
 import OverlapCard from '../../src/ui/map-next/OverlapCard.vue'
 import NotesPane from '../../src/ui/map-next/object/NotesPane.vue'
 import { useAppStore } from '../../src/stores/app'
@@ -58,7 +61,8 @@ describe('装得起来', () => {
     const pane = await mount(FeaturePane, { featureKey: 'spots/p1' }, seed); expect(pane).toContain('白石村'); expect(pane).toMatch(/笔记<em>2/); expect(pane).toContain('仆人宿舍')
     expect((await mount(FeaturePane, { featureKey: 'spots/p1' }, () => { seed(); useMapStore().setSight('limited') }))).toMatch(/笔记<em>1/) // 秘密的那篇不算
     const detail = await mount(FeatureDetail, { featureKey: 'spots/p1' }, seed); expect(detail).toMatch(/属性.*<em>3/); expect(detail).toContain('268'); expect(detail).toContain('六点'); expect(detail).toContain('另有 1 项空着'); expect(detail).not.toContain('村镇')
-    await mount(OverlapCard, {}, seed)
+    await mount(OverlapCard, {}, seed); expect(await mount(PlaceSummaryPage, { place: SPOT }, seed)).toContain('白石镇 › 地点'); expect(await mount(PlaceSummaryPage, { place: { ...SPOT, layer: 'src.x.y.z' } }, () => { seed(); vi.spyOn(useMapStore(), 'ensureFeature').mockImplementation(() => new Promise(() => undefined)) })).toContain('正在读')
+    await mount(ObjectNotesTabs, { holder: SPOT, title: '白石村' }, seed); await mount(ObjectNotesStrip, { holder: SPOT, title: '白石村' }, seed)
     const notes = await mount(NotesPane, { holder: SPOT, title: '白石村' }, seed); expect(notes).toContain('敲门暗号'); expect(notes).toContain('搜标题和正文')
     expect(await mount(NotesPane, { holder: { ...SPOT, feature: '别处' }, title: '别处' }, seed)).toContain('还没有笔记')
     expect(await mount(PickSubject, { holder: SPOT, name: '白石村' }, seed)).toContain('关联'); expect(await mount(PickNotesPage, { pageKey: 'x' }, seed)).toContain('地图上的笔记')
