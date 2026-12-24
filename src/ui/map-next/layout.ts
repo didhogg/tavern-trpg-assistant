@@ -33,9 +33,9 @@ export const SASH_KEY_STEP = 16
 export const DRAWER_MAX = 264
 export const DRAWER_RATIO = 0.78
 
-/** 极窄下栏三态：折起 40px 摘要条、默认半展 36%、最高 65%；上方画布保底 140px。§4.5 */
+/** 极窄下栏三态：折起 40px 摘要条、默认半展 45%、最高 65%；上方画布保底 140px。§4.5 */
 export const SHEET_COLLAPSED_H = 40
-export const SHEET_HALF_RATIO = 0.36
+export const SHEET_HALF_RATIO = 0.45
 export const SHEET_MAX_RATIO = 0.65
 export const SHEET_MIN_RATIO = 0.1
 export const SHEET_CANVAS_MIN = 140

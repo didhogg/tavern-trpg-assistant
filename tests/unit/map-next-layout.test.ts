@@ -42,9 +42,9 @@ describe('地图页三档', () => {
   })
 })
 describe('极窄下栏三态', () => {
-  it('折起 40；半展 36%；高展 65%；画布永远 ≥140', () => {
+  it('折起 40；半展 45%；高展 65%；画布永远 ≥140', () => {
     expect(sheetHeight('collapsed', 600, null)).toBe(40)
-    expect(sheetHeight('half', 600, null)).toBe(216)
+    expect(sheetHeight('half', 600, null)).toBe(270)
     expect(sheetHeight('expanded', 600, null)).toBe(390)
     for (const h of [360, 420, 520, 640]) expect(h - 40 - sheetHeight('expanded', h, null)).toBeGreaterThanOrEqual(SHEET_CANVAS_MIN)
   })
