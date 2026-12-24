@@ -13,6 +13,7 @@ import Icon from '../kit/Icon.vue'
 import LevelThumb from './LevelThumb.vue'
 import SettingsFiles from './SettingsFiles.vue'
 import TabRow from './object/TabRow.vue'
+import { relRowsOf } from '../../core/map/rel-edit'
 import { insideDocs, shelfRels } from './related/shelf-rels'
 import type { SettingsTab } from './open-settings'
 import { openAddMap } from './add-map'
@@ -49,7 +50,8 @@ async function rename(): Promise<void> {
 }
 const noteNames = computed(() => (docs.value?.notes ?? []).map((n) => String(n.name ?? '')).filter(Boolean))
 /** 这张图自己带着的关联：限知时设成秘密的不列。 */
-const rels = computed(() => shelfRels(docs.value?.links?.rels, props.scene, { full: map.local?.sight !== 'limited', scene: (id) => map.shelfView.scenes.find((s) => s._id === id)?.name ?? null, inside: (t) => insideDocs(docs.value, t) }))
+const relRows = computed(() => { const d = docs.value; return d ? relRowsOf({ scenes: [d.scene], layers: d.layers, sources: d.sources, relLinks: d.links?.rels ?? [] }, { kind: 'scene', scene: props.scene }) : [] })
+const rels = computed(() => shelfRels(relRows.value, props.scene, { full: map.local?.sight !== 'limited', scene: (id) => map.shelfView.scenes.find((s) => s._id === id)?.name ?? null, inside: (t) => insideDocs(docs.value, t) }))
 const tabs = computed(() => [{ id: 'basic' as const, label: '基本与层级' }, { id: 'files' as const, label: '文件与数据' }, { id: 'notes' as const, label: '笔记', count: noteNames.value.length }, { id: 'related' as const, label: '关联', count: rels.value.length }])
 const place = (): void => openAddMap({ tab: 'shelf', shelfPicks: [props.scene] })
 const canPlace = computed(() => map.inCampaign)

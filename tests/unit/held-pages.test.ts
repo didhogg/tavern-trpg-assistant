@@ -7,6 +7,7 @@ import { useModalStore } from '../../src/stores/modal'
 import { useToastStore } from '../../src/stores/toast'
 import { useNameEdit } from '../../src/ui/map-next/object/name-edit'
 import { goToPlace } from '../../src/ui/map-next/notes/open-target'
+import { relRowsOf } from '../../src/core/map/rel-edit'
 import { insideDocs, shelfRels } from '../../src/ui/map-next/related/shelf-rels'
 
 describe('地图库里带着的关联', () => {
@@ -17,6 +18,12 @@ describe('地图库里带着的关联', () => {
   ]
   const at = (full: boolean) => shelfRels(rows, 'S1', { full, scene: (id) => (id === 'S2' ? '矿洞' : null) }).map((r) => (r.say ? `${r.name}：${r.say}` : r.name))
   it('写名字和那句说明；别的东西身上的不算；限知时秘密的不列', () => { expect(at(true)).toEqual(['杜南：店主', '矿洞', '矿洞', '百科', '招牌', 'https://x.y']); expect(at(false)).toEqual(['杜南：店主', '矿洞', '矿洞', '百科', '招牌']) })
+  it('以前存在地图自己格子里的（地点、网址、参考图），和后来统一存的一起列；同一条存了两份的只列一次，说明和秘密都留着', () => {
+    const own = { relatedPlaces: ['l/1', 'scene:S2'], links: [{ url: 'https://a.b/c', title: '百科' }], images: [{ src: `trpg-asset/${'a'.repeat(64)}.png`, title: '参考图' }] }
+    const got = relRowsOf({ scenes: [{ _id: 'S1', flags: { 'trpg-assistant': own } }], layers: [], sources: [], relLinks: [{ holder: S, type: 'entity', to: { kind: 'scene', scene: 'S2' }, say: '楼下', secret: true }, { holder: S, type: 'url', url: 'https://x.y' }] }, { kind: 'scene', scene: 'S1' })
+    expect(shelfRels(got, 'S1', { full: true, scene: () => '矿洞', inside: () => '白石村' }).map((r) => [r.name, r.say ?? ''])).toEqual([['白石村', ''], ['矿洞', '楼下'], ['百科', ''], ['参考图', ''], ['https://x.y', '']])
+    expect(got.filter((r) => r.secret)).toHaveLength(1)
+  })
   it('地点、图块、图钉从同一份底本里查名字；查不到写种类', () => {
     const docs = { scene: { _id: 'S1', tiles: [{ _id: 't', texture: { src: 'a/双层床.webp' } }], notes: [{ _id: 'p', entryId: 'N1' }] }, layers: [{ id: 'l', fields: { name: '名' }, data: { features: [{ id: 7, properties: { 名: '白石村' } }] } }], notes: [{ _id: 'N1', name: '暗号' }], nfolders: [], sources: [] }
     const to = [{ kind: 'feature', layer: 'l', feature: '7' }, { kind: 'feature', layer: 'src.x', feature: '1' }, { kind: 'embedded', scene: 'S1', field: 'tiles', id: 't' }, { kind: 'embedded', scene: 'S1', field: 'notes', id: 'p' }, { kind: 'embedded', scene: 'S1', field: 'tiles', id: '没了' }]

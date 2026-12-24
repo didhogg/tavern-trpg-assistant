@@ -111,6 +111,16 @@ export function relEnvOf(map: () => unknown): RelEnv {
   return { props: (h) => now().byKey.get(refKey(h))?.props ?? null, from: (t) => now().back.get(wordOf(t)) ?? [] }
 }
 
+/** 一份底本里，一个东西的关联写成一行一行的：以前存在地点、地图自己格子里的，和后来统一存的，合在一起；同一条存了两份的只列一次。 */
+export function relRowsOf(map: Row, h: HolderRef): RelLink[] {
+  const out = new Map<string, RelLink>()
+  for (const { row, pair } of hitsOf(map, relEnvOf(() => map), h)) {
+    const was = out.get(pair), say = was?.say || row.say
+    out.set(pair, { ...(was ?? row), ...(say ? { say } : {}), ...(was?.secret || row.secret ? { secret: true } : {}) })
+  }
+  return [...out.values()]
+}
+
 // ───── 改 ─────
 interface Slot { before: unknown; after: unknown }
 interface Cell { holder: HolderRef; raw: Slot; fields: Record<string, Slot> }
