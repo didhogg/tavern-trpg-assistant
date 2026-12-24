@@ -93,6 +93,14 @@ describe('从其他战役复制：人物链接', () => {
   })
 })
 
+describe('从其他战役复制：手动关联', () => {
+  it('说明、秘密跟着走；指着那边人物、物品的不带，免得连到这边同编号的人', () => {
+    const f1 = { kind: 'feature', layer: 'draw', feature: 'f1' }, keep = [{ holder: f1, type: 'entity', to: { kind: 'entry', set: 'cn', prop: 'item', hash: 'x_dmg' }, say: '柜台下', secret: true }, { holder: f1, type: 'url', url: 'https://a.b', say: '来历' }]
+    const r = readSourceMaps(slot('s', { map: { ...mapBlock(), relLinks: [...keep, { holder: f1, type: 'entity', to: { kind: 'actor', actor: 'p1' }, say: '老板' }, { holder: f1, type: 'entity', to: { kind: 'item', actor: 'p1', item: 'i' } }] } }), 'x'); if (r.state !== 'ok') throw new Error('x')
+    expect(withoutPersonLinks(r.source.items[0]!.docs).links!.rels).toEqual(keep)
+  })
+})
+
 describe('从其他战役复制：复制出来是独立的一份', () => {
   it('同一张图复制两次，编号各自换新，改一份不影响另一份和来源', () => {
     const r = readSourceMaps(slot('s', { map: mapBlock() }), 'x'); if (r.state !== 'ok') throw new Error('x')

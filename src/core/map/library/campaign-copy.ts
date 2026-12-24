@@ -186,5 +186,8 @@ export function withoutPersonLinks(docs: BaseDocs): BaseDocs {
     if (isObject(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
     return v
   }
-  return walk(docs) as BaseDocs
+  const out = walk(docs) as BaseDocs
+  // 手动关联也一样：指着那边人物、物品的不带过来，免得连到这边同编号的另一个人
+  const rels = out.links?.rels.filter((r) => !(isObject(r.to) && (r.to.kind === 'actor' || r.to.kind === 'item')))
+  return out.links && rels!.length !== out.links.rels.length ? { ...out, links: { ...out.links, rels: rels! } } : out
 }
