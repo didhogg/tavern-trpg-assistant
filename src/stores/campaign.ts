@@ -34,6 +34,8 @@ export const useCampaignStore = defineStore('campaign', () => {
   const banners = useBannerStore()
   const diskBanner = banners.add()
   let retryTimer: ReturnType<typeof setTimeout> | undefined
+  /** 用户点 × 收起了红条：自己再试没成功不再弹，等他又改了东西（稿 §5.4.12）。 */
+  let bannerHidden = false
 
   const hasCampaign = computed(() => workspace.value !== null)
   const currentSave = shallowRef<SaveSlot | null>(null)
@@ -132,20 +134,23 @@ export const useCampaignStore = defineStore('campaign', () => {
   function onDisk(): void {
     clearTimeout(retryTimer)
     diskState.value = pendingData ? 'pending' : 'saved'
+    bannerHidden = false
     banners.remove(diskBanner)
   }
-  /** 没写进磁盘：红条一直留到写进去为止；内容还在内存里，隔一会儿自己再试，下一次改动也会再试。 */
+  /** 没写进磁盘：红条留到写进去为止，用户可以先收起；内容还在内存里，隔一会儿自己再试，下一次改动也会再试。 */
   function notOnDisk(error: unknown): void {
     console.error('[trpg-assistant] 写入工作副本失败', error)
     diskState.value = 'failed'
-    const why = isQuotaError(error) ? QUOTA_MESSAGE : (error as { name?: string } | null)?.name === 'DataCloneError' ? '有一处内容浏览器存不了' : '浏览器没让写'
-    banners.set({
-      id: diskBanner, testid: 'disk-error-banner', what: '战役没存进磁盘',
-      text: `没存进磁盘，改的还在，先别刷新或关掉页面。${why}：${String(error)}`,
-      actions: [{ label: '再试', testid: 'disk-error-retry', run: () => { void tryFlush() } }],
-    })
     clearTimeout(retryTimer)
     retryTimer = setTimeout(() => { void tryFlush() }, RETRY_DELAY)
+    if (bannerHidden) return
+    const why = isQuotaError(error) ? QUOTA_MESSAGE : (error as { name?: string } | null)?.name === 'DataCloneError' ? '有一处内容浏览器存不了' : '浏览器没让写'
+    banners.set({
+      id: diskBanner, testid: 'disk-error-banner', what: '战役没存进磁盘', first: true,
+      text: `没存进磁盘，改的还在，先别刷新或关掉页面。${why}：${String(error)}`,
+      actions: [{ label: '再试', testid: 'disk-error-retry', run: () => { void tryFlush() } }],
+      dismiss: () => { bannerHidden = true; banners.remove(diskBanner) },
+    })
   }
 
   /** 修改游戏数据：先更新内存状态，再延迟写入存储。界面改存档只有这一个口子，存进去的一律先洗成普通数据（plain-data.ts）。 */
@@ -155,6 +160,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     const now = workspace.value.data
     pendingData = { ...workspace.value, data: plainData(updater(now), now) }
     if (diskState.value === 'saved') diskState.value = 'pending'
+    bannerHidden = false
     adopt(pendingData)
     if (timer !== undefined) clearTimeout(timer)
     timer = setTimeout(() => void tryFlush(), PERSIST_DELAY)
@@ -225,6 +231,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     if (!owner.value) return Promise.reject(new TrpgError('E_NO_WORKSPACE', '请先在酒馆中打开一个聊天'))
     const key = owner.value.ownerKey
     const version = contextVersion.value
+    bannerHidden = false
     const run = writes.then(async () => {
       await flush()
       if (contextVersion.value !== version) throw new TrpgError('E_REVISION_CONFLICT', '战役已切换，请重试')

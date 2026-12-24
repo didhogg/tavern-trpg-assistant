@@ -1,6 +1,7 @@
 // 结算小窗里的“本地服务器”：官方客户端经 Socket.IO 发给服务器的请求在这里回答（蓝图 §2.3 的 ★ 处）。
 // 只替换发送出口，客户端自己的文档生命周期照常运行。写入不保存，记进变更计划（蓝图 §3.3）。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 请求体是官方客户端的原始结构。 */
+import { issuedId, lastIssued } from '../../../core/saves/issued-ids'
 
 export interface ChangeRecord { action: 'create' | 'update' | 'delete'; type: string; pack: string | null; parentUuid: string | null; data: any }
 
@@ -47,7 +48,7 @@ export async function settled(limitMs = 2_000): Promise<void> {
   }
 }
 
-export function createServer(socket: any, options: ServerOptions): { changes: ChangeRecord[]; calls: any[]; reserve(ids: Iterable<string>): void } {
+export function createServer(socket: any, options: ServerOptions): { changes: ChangeRecord[]; calls: any[]; reserve(last: number): void } {
   const g = globalThis as any
   const changes: ChangeRecord[] = []
   const calls: any[] = []
@@ -55,13 +56,8 @@ export function createServer(socket: any, options: ServerOptions): { changes: Ch
   const officialPacks = new Map<string, Promise<any[]>>()
   const world = new Map<string, any[]>()
   let sequence = 0
-  /** 这些编号已经有人用（读档装回的、存档记着的）：之后自动发号从它们后面开始。只认本服务自己发的 kernel+10 位数字。 */
-  const reserve = (ids: Iterable<string>): void => {
-    for (const id of ids) {
-      const used = /^kernel(\d{10})$/.exec(id)
-      if (used) sequence = Math.max(sequence, Number(used[1]))
-    }
-  }
+  /** 到这个号为止都有人用了（存档记着的、装回来的）：之后自动发号从它后面开始。 */
+  const reserve = (last: number): void => { sequence = Math.max(sequence, last) }
   const emit = socket.emit.bind(socket)
   const packDocuments = async (id: string): Promise<any[]> => {
     const mutable = temporary.get(id)
@@ -92,12 +88,13 @@ export function createServer(socket: any, options: ServerOptions): { changes: Ch
     if (pack && !temporary.has(pack)) throw Error(`Original pack is read-only: ${pack}`)
     const parentUuid = operation.parentUuid ?? null
     const store = pack ? temporary.get(pack)! : (world.get(request.type) ?? world.set(request.type, []).get(request.type)!)
+    // 送进来的东西带着的号（装回的人、他身上的物品和效果、模板里的）都算发过：只看最外层，新东西就会顶掉他身上原来的
+    reserve(lastIssued(operation.data ?? operation.updates))
     if (request.action === 'create') {
       const created = operation.data.map((source: any) => {
         const data = structuredClone(source)
         // 与服务器一致：未要求保留编号时一律发新编号。
-        if (!operation.keepId || !data._id) data._id = `kernel${String(++sequence).padStart(10, '0')}`
-        else reserve([data._id]) // 读档保留旧编号。后续自动发号不能再次分配这一号。
+        if (!operation.keepId || !data._id) data._id = issuedId(++sequence)
         return data
       })
       if (!parentUuid) store.push(...created)

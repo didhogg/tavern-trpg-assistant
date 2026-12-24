@@ -146,6 +146,8 @@ textarea.trpg-input { min-height: 72px; padding: var(--sp-2) var(--sp-3); resize
 .trpg-modal[data-variant='confirm'] .trpg-page-leave-active { position: absolute; inset: 0; }
 .trpg-window[data-layout='narrow'] .trpg-modal { padding: 0; align-items: stretch; background: var(--surface); }
 .trpg-window[data-layout='narrow'] .trpg-modal__card { width: 100%; height: 100%; border-radius: 0; }
+/* 手机上顶着红条时，弹窗往下让，标题和 ✕ 露出来点得到（--trpg-banner-bottom 见 kit/ToastHost.vue） */
+.trpg-window[data-layout='narrow'][data-fullscreen='true'] .trpg-modal { padding-top: max(0px, calc(var(--trpg-banner-bottom, 0px) - var(--head-h) - env(safe-area-inset-top))); }
 .trpg-window[data-layout='narrow'] .trpg-modal[data-variant='drawer'] { align-items: flex-end; background: color-mix(in srgb, var(--text) 46%, transparent); }
 .trpg-window[data-layout='narrow'] .trpg-modal[data-variant='drawer'] .trpg-modal__card { height: 88%; border-radius: 14px 14px 0 0; animation-name: trpg-sheet; }
 .trpg-window[data-layout='narrow'] .trpg-modal[data-variant='drawer'] .trpg-sheet-grip { display: block; }

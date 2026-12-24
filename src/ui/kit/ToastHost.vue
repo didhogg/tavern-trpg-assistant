@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useBannerStore, type HostBanner } from '../../stores/banners'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
@@ -10,12 +10,12 @@ import Icon from './Icon.vue'
 const store = useToastStore()
 /**
  * 错误横幅（页面里 ErrorBanner 登记的）和提示条在同一处、同一样式（错误红框）。横幅不自动消失：
- * 错误解决、页面关掉或点【×】才走。多于一条只露最新一条 +「还有 N 条提示」。
+ * 错误解决、页面关掉或点【×】才走。多于一条只露最前一条 +「还有 N 条提示」（先后见 stores/banners.ts）。
  */
 const bannerStore = useBannerStore()
 const modal = useModalStore()
 const open = ref(false)
-const banners = computed(() => [...bannerStore.banners].sort((a, b) => b.id - a.id))
+const banners = computed(() => bannerStore.ordered)
 const shown = computed(() => (open.value ? banners.value : banners.value.slice(0, 1)))
 let seq = 0
 function detail(b: HostBanner): void {
@@ -35,23 +35,27 @@ function measure(): void {
   }
   top.value = 48
 }
+/** 横幅有多高跟着字数、屏宽变：量出下沿给弹窗让位。 */
+const bannersEl = ref<HTMLElement | null>(null)
+const sizes = new ResizeObserver(() => { bannerStore.bottom = Math.ceil(bannersEl.value?.getBoundingClientRect().bottom ?? 0) })
+watch(bannersEl, (el, old) => { if (old) sizes.unobserve(old); if (el) sizes.observe(el); else bannerStore.bottom = 0 }, { flush: 'post' })
 onMounted(() => {
   measure()
   window.addEventListener('resize', measure)
 })
-onBeforeUnmount(() => window.removeEventListener('resize', measure))
+onBeforeUnmount(() => { window.removeEventListener('resize', measure); sizes.disconnect() })
 </script>
 
 <template>
   <div class="trpg-toasts" :style="{ '--trpg-host-top': `${top}px` }">
-  <div v-if="banners.length" class="trpg-toasts__banners" data-testid="download-banners">
+  <div v-if="banners.length" ref="bannersEl" class="trpg-toasts__banners" data-testid="download-banners">
     <TransitionGroup name="trpg-toast">
       <div v-for="b in shown" :key="b.id" class="trpg-toast trpg-toast--banner" data-kind="error" role="alert" :data-testid="b.testid ?? 'error-banner'">
         <Icon name="warning" :size="16" />
         <span class="trpg-toast__text" :title="b.text">{{ plainError(b.text) }}</span>
         <button v-if="hasDetail(b.text)" class="trpg-toast__btn" type="button" data-testid="error-detail-open" @click="detail(b)">详情</button>
         <button v-for="a in b.actions" :key="a.label" class="trpg-toast__btn" type="button" :data-testid="a.testid" @click="a.run()">{{ a.label }}</button>
-        <button v-if="b.dismiss" class="trpg-toast__btn" type="button" aria-label="关闭这条提示" @click="b.dismiss()"><Icon name="x" :size="14" /></button>
+        <button v-if="b.dismiss" class="trpg-toast__btn" type="button" aria-label="关闭这条提示" data-testid="banner-close" @click="b.dismiss()"><Icon name="x" :size="14" /></button>
       </div>
     </TransitionGroup>
     <button v-if="banners.length > 1" class="trpg-toast trpg-toast--more" data-kind="error" type="button" :aria-expanded="open" data-testid="banners-more" @click="open = !open">

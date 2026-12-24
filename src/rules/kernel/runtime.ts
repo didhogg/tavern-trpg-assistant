@@ -56,8 +56,8 @@ export interface KernelRuntimeDeps {
   /** 小窗挂在哪里（隐藏 iframe 的父元素）。 */
   container: () => HTMLElement
   /** 本战役的规则与选书（从存档的内核段读）。 */
-  /** usedActorIds：存档用过的人物编号（core/saves/kernel-roster.ts usedActorIds），开机后登记进小窗。 */
-  campaignOf: (ownerKey: string) => Promise<{ rule: string; library: CampaignLibrary; title: string; usedActorIds?: string[] }>
+  /** lastIssued：整份存档里小窗发过的最大的号（core/saves/issued-ids.ts），开机后登记进小窗。只在开机时算一次。 */
+  campaignOf: (ownerKey: string) => Promise<{ rule: string; library: CampaignLibrary; title: string; lastIssued?: () => Promise<number> }>
   fetchImpl?: typeof fetch
   timeoutMs?: number
   /** 换算缓存（S3）：本地可丢副本；不给就不缓存。 */
@@ -94,8 +94,9 @@ export class KernelRuntime {
       const bootStages = { 准备自制与输入: prepMs, ...stages, 合计: Math.round(performance.now() - started) }
       console.debug('[trpg-assistant] 结算内核开机用时', JSON.stringify(bootStages))
       performance.measure?.('trpg-kernel-boot', { start: started, detail: bootStages })
-      // 先登记存档用过的编号，再做任何建人：装回存档的人是另一路（load），可能还没做完或装不回（驾驶员 2026-11-23：刷新后第一次加人“存档里已经有这个人物”）
-      if (campaign.usedActorIds?.length) await session.call('reserveActorIds', campaign.usedActorIds)
+      // 先登记存档里发过的号，再做任何改动：装回存档的人是另一路（load），可能还没做完或装不回（驾驶员 2026-11-23：刷新后第一次加人“存档里已经有这个人物”）
+      const last = await campaign.lastIssued?.()
+      if (last) await session.call('reserveIds', last)
       const brewIssue: Open['brewIssue'] = (ref, altId, source) => excludedBrewReason(prepared.brews, report.excluded, ref, altId, source)
       const cache = this.deps.cache ? new KernelCache(this.deps.cache.db) : null
       const cacheBase = input.cacheKey ?? hashValue(input)

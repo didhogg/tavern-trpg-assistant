@@ -7,7 +7,7 @@ import { houseExisting, type HouseExisting } from './house-existing'
 import type { TrpgDatabase } from './db'
 import type { CampaignService } from './saves/campaign'
 import { KernelSaveService } from './saves/kernel'
-import { usedActorIds } from './saves/kernel-roster'
+import { lastIssued } from './saves/issued-ids'
 import { loadSettings } from './backup'
 import { LibraryDatabase } from '../library/db'
 import { LibraryOperations } from '../library/operations'
@@ -307,7 +307,7 @@ export function createBackend(opts: BackendOptions): Backend {
     if (!kernelSave) throw new TrpgError('E_NO_KERNEL', '这个战役还没有绑定结算内核')
     const { kernel: bound, library, title } = await kernelSave.campaignView(ownerKey)
     if (!bound || !library) throw new TrpgError('E_NO_KERNEL', '这个战役还没有绑定结算内核')
-    return { rule: bound.rule, library: library as CampaignLibrary, title, usedActorIds: usedActorIds(bound) }
+    return { rule: bound.rule, library: library as CampaignLibrary, title, lastIssued: async () => lastIssued((await opts.campaign.getWorkspace(ownerKey))?.data) }
   }
   const kernel = new KernelRuntime({ pluginRoot, files, scoped, service, revisions, container, cache: { db, dataVersion }, campaignOf, hasKernel: async (ownerKey) => ownerKey === MAP_LIBRARY_KEY || !!(kernelSave && await kernelSave.read(ownerKey)) })
   kernelSave = new KernelSaveService({

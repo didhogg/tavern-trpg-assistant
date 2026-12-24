@@ -99,7 +99,7 @@ export function createMonsterCommands(operate: Operate) {
       const base = created.toObject()
       await applyStateToActor(created, plan.state)
       return { status, id: created.id, ...actorSummary(created), data: created.toObject(), base }
-    }),
+    }, [], { steady: true }),
 
     /** 怪物导入结果（不建 Actor）：给换算缓存存。 */
     importMonsterData: (entry: any) => operate([], async () => {

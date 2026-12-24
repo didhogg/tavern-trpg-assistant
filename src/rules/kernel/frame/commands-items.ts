@@ -5,7 +5,7 @@ import type { DiceLanes, LaneDice } from './dice-lanes'
 
 const g = globalThis as any
 
-export type Operate = (points: number[], run: () => Promise<any>, actors?: string[], opts?: { ui?: boolean; lanes?: { points: DiceLanes; run: (dice: LaneDice) => Promise<unknown> } }) => Promise<any>
+export type Operate = (points: number[], run: () => Promise<any>, actors?: string[], opts?: { ui?: boolean; steady?: boolean; lanes?: { points: DiceLanes; run: (dice: LaneDice) => Promise<unknown> } }) => Promise<any>
 export type ActorGetter = (id: string) => any
 
 /** 只把官方 uses 字段的现状交回；max 为空表示这件物品没有次数。 */

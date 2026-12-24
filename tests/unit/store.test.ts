@@ -168,6 +168,60 @@ describe('存进磁盘', () => {
     await vi.waitFor(() => expect(store.diskState).toBe('saved'))
     expect(await onDisk()).toMatchObject({ good: '还在' })
   })
+
+  it('红条点 × 收起：它自己再试没成功不再弹；又改了东西还是存不进，才再出来；存上以后重新算', async () => {
+    const store = await begin(), banners = useBannerStore(), real = services.campaign.putWorkspace.bind(services.campaign)
+    const put = vi.spyOn(services.campaign, 'putWorkspace').mockRejectedValue(Object.assign(new Error('满了'), { name: 'QuotaExceededError' }))
+    vi.useFakeTimers()
+    store.updateData((d) => ({ ...d, n: 1 }))
+    await vi.advanceTimersByTimeAsync(600)
+    banners.banners[0]!.dismiss!()
+    expect(banners.banners).toEqual([])
+    const tries = put.mock.calls.length
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(put.mock.calls.length).toBeGreaterThan(tries + 3) // 收起的只是红条，它照样自己再试
+    expect(banners.banners).toEqual([])
+    expect(store.diskState).toBe('failed') // 笔记窗口标题旁边照样写“没存进磁盘”
+    store.updateData((d) => ({ ...d, m: 2 }))
+    expect(banners.banners).toEqual([]) // 还不知道存不存得进，先不弹
+    await vi.advanceTimersByTimeAsync(600)
+    expect(banners.banners).toHaveLength(1)
+    banners.banners[0]!.dismiss!()
+    put.mockImplementation(real)
+    await vi.advanceTimersByTimeAsync(30_000)
+    vi.useRealTimers()
+    await vi.waitFor(() => expect(store.diskState).toBe('saved'))
+    expect(await onDisk()).toMatchObject({ n: 1, m: 2 })
+    put.mockRejectedValue(new Error('又写不进'))
+    store.updateData((d) => ({ ...d, k: 3 }))
+    await expect(store.flush()).rejects.toThrow('又写不进')
+    expect(banners.banners).toHaveLength(1)
+    put.mockImplementation(real)
+    await store.flush()
+  })
+
+  it('收起以后去人物页改东西，前面的还存不进：红条也再出来', async () => {
+    const store = await begin(), banners = useBannerStore(), real = services.campaign.putWorkspace.bind(services.campaign)
+    const put = vi.spyOn(services.campaign, 'putWorkspace').mockRejectedValue(new Error('满了'))
+    store.updateData((d) => ({ ...d, n: 1 }))
+    await expect(store.flush()).rejects.toThrow('满了')
+    banners.banners[0]!.dismiss!()
+    await expect(store.backendWrite(async () => 1)).rejects.toThrow('满了')
+    expect(banners.banners).toHaveLength(1)
+    put.mockImplementation(real)
+    await store.flush()
+  })
+
+  it('好几条红条一起时，没存进磁盘那条排最前；别的照旧新的在前', async () => {
+    const store = await begin(), banners = useBannerStore()
+    vi.spyOn(services.campaign, 'putWorkspace').mockRejectedValue(new Error('满了'))
+    store.updateData((d) => ({ ...d, n: 1 }))
+    await expect(store.flush()).rejects.toThrow('满了')
+    for (const text of ['下载失败', '排序失败']) banners.set({ id: banners.add(), text, actions: [] })
+    expect(banners.ordered.map((b) => b.text.slice(0, 5))).toEqual(['没存进磁盘', '排序失败', '下载失败'].map((t) => t.slice(0, 5)))
+    vi.restoreAllMocks()
+    await store.flush()
+  })
 })
 
 describe('版本号', () => {

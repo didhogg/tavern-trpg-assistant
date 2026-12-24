@@ -7,7 +7,7 @@
 // 验证：tests/e2e/library/kernel-determinism.mjs（每类自动抽样，正序 / 倒序 / 缓存结果逐条相同）。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 作者条目和 dnd5e 文档没有类型声明。 */
 import { reseedKernel, entrySeed } from './seed'
-import { withSeed } from './random'
+import { keepMode, withSeed } from './random'
 import { traceTraitOrigins } from './trait-origins'
 
 const g = globalThis as any
@@ -42,7 +42,7 @@ let importTail: Promise<void> = Promise.resolve()
 
 export function importEntry(prop: string, entry: any): Promise<any> {
   // Imports share the author's caches, the deterministic seed and the temporary provenance hooks.
-  const task = importTail.then(() => convertEntry(prop, entry))
+  const task = importTail.then(() => keepMode(() => convertEntry(prop, entry)))
   importTail = task.then(() => undefined, () => undefined)
   return task
 }

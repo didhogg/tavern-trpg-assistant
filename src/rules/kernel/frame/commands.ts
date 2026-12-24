@@ -34,6 +34,7 @@ import { restCommands } from './commands-rest'
 import { restRandom } from './rest-rolls'
 import type { RestRandom, RestRolls } from '../rest'
 import { laneDice, type DiceLanes, type LaneDice } from './dice-lanes'
+import { freely } from './random'
 
 /**
  * 五种结果状态（上位设计 §3.5）：
@@ -147,9 +148,11 @@ function sourcesFor(changes: Change[]): Record<string, any[]> {
 // 这些命令会临时替换同一个小窗里的骰子、写入记录和渲染入口。后台装人和前台命令共享这条队列。
 let operations: Promise<unknown> = Promise.resolve()
 /** lanes = P7-11 行动整机：骰点按用途分道（dice-lanes.ts），缺点时交回哪一道。 */
-export interface OperateOpts { ui?: boolean; rest?: { points: RestRolls; fresh: boolean; run: (random: RestRandom) => Promise<unknown> }; lanes?: { points: DiceLanes; run: (dice: LaneDice) => Promise<unknown> } }
+/** steady = 按存档把人装回来：编号要和上次一样，走确定序列；其余命令是用户动手的改动，编号一律新的（random.ts freely）。 */
+export interface OperateOpts { ui?: boolean; steady?: boolean; rest?: { points: RestRolls; fresh: boolean; run: (random: RestRandom) => Promise<unknown> }; lanes?: { points: DiceLanes; run: (dice: LaneDice) => Promise<unknown> } }
 function operate(points: number[], run: () => Promise<any>, actors: string[] = [], opts: OperateOpts = {}): Promise<any> {
-  const next = operations.then(() => execute(points, run, actors, opts))
+  const go = (): Promise<any> => execute(points, run, actors, opts)
+  const next = operations.then(() => (opts.steady ? go() : freely(go)))
   operations = next.then(() => undefined, () => undefined)
   return next
 }

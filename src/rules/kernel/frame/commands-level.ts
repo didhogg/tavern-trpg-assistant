@@ -336,7 +336,7 @@ export function createLevelCommands(operate: Operate, actor: ActorGetter) {
         out.push({ id: created[i].id, ...actorLevel(created[i]), data: created[i].toObject(), base: rows[i].base, view: prepared.view, offChoices: prepared.choices })
       }
       return out
-    }),
+    }, [], { steady: true }),
 
     /** 用结算内核建一张新卡：调用方只交条目和选择；内核生成人物种子并交回，读档用它。 */
     buildCharacter: (plan: BuildPlan) => operate([], async () => {
@@ -392,6 +392,6 @@ export function createLevelCommands(operate: Operate, actor: ActorGetter) {
       const prepared = await prepareActor(built.actor, plan.off, plan.state)
       if (prepared.problems.length) { await built.actor.delete(); return { kernelStatus: 'error', problems: prepared.problems } }
       return { id: built.actor.id, seed, ...actorLevel(built.actor), data: built.actor.toObject(), base, view: prepared.view, offChoices: prepared.choices }
-    }),
+    }, [], { steady: true }),
   }
 }

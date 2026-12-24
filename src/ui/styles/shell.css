@@ -93,6 +93,13 @@
 .trpg-toasts__banners, .trpg-toasts__list { display: grid; justify-items: center; gap: var(--sp-2); }
 .trpg-toasts__banners { max-height: 60vh; overflow: auto; padding: var(--sp-1); }
 .trpg-toast--banner { cursor: default; width: min(92vw, 520px); }
+/* 手机：字占满一行宽，按钮排到下一行靠右（稿 §5.4.12） */
+@media (max-width: 480px) {
+  .trpg-toast--banner { flex-wrap: wrap; row-gap: 0; }
+  .trpg-toast--banner .trpg-toast__text { flex-basis: calc(100% - 16px - var(--sp-3)); }
+  .trpg-toast--banner .trpg-toast__text + .trpg-toast__btn { margin-inline-start: auto; }
+  .trpg-toast--banner .trpg-toast__btn { min-width: 40px; min-height: 40px; }
+}
 .trpg-toast--more { justify-self: center; gap: var(--sp-1); padding: 2px var(--sp-3); font: inherit; font-size: var(--fs-xs); border: 0; }
 .trpg-toast__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .trpg-toast small { color: var(--hero-ink2); white-space: nowrap; }
