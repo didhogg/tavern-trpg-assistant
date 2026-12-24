@@ -2,7 +2,7 @@
 // 加东西的单子（稿 §5.4.4）：三列（点了会掷、点了会看、版式），最下面一行从架子开始。＋插入、左边的 ＋、打 / 出来的是同一张。
 import { computed, ref, watch } from 'vue'
 import type { Editor } from '@tiptap/core'
-import { GROUPS, itemsFor, type InsertItem } from './insert-items'
+import { firstFor, GROUPS, itemsFor, type InsertItem } from './insert-items'
 import { inCell } from './commands'
 import { moved } from './layers'
 
@@ -12,8 +12,8 @@ const list = computed(() => itemsFor(props.editor.state, props.query ?? '', prop
 const columns = computed(() => GROUPS.map((g) => ({ ...g, items: list.value.filter((i) => i.group === g.id) })).filter((g) => g.items.length))
 const starts = computed(() => list.value.filter((i) => i.group === 'start'))
 const flat = computed(() => [...columns.value.flatMap((c) => c.items), ...starts.value])
-const at = ref(0)
-watch(() => props.query, () => { at.value = 0 })
+const at = ref(firstFor(flat.value, props.query ?? ''))
+watch(() => props.query, (q) => { at.value = firstFor(flat.value, q ?? '') })
 watch(flat, (l) => { if (!l.length) emit('none') }, { immediate: true })
 const cell = computed(() => inCell(props.editor.state))
 const isOn = (i: InsertItem): boolean => flat.value[at.value]?.id === i.id

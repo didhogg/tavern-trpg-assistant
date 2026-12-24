@@ -57,6 +57,13 @@ export const insertItems = (spec: SystemNotesSpec | null): readonly InsertItem[]
   return [pill('dice', '骰式', '2d6+3', '骰子'), ...(at < 0 ? [...own, chance] : [...own.slice(0, at), chance, ...own.slice(at)]), rolls, ...FIXED]
 }
 export const GROUPS: ReadonlyArray<{ id: InsertItem['group']; label: string }> = [{ id: 'roll', label: '点了会掷' }, { id: 'look', label: '点了会看' }, { id: 'block', label: '版式' }]
+/** 打了字以后先指着哪一条：名字正好是这几个字的，其次名字拿这几个字开头的，再不然第一条（别的叫法里带着的不抢在前面）。 */
+export function firstFor(l: readonly { label: string }[], query: string): number {
+  const q = query.trim().toLowerCase(), at = (ok: (s: string) => boolean): number => l.findIndex((i) => ok(i.label.toLowerCase()))
+  if (!q) return 0
+  const same = at((s) => s === q)
+  return Math.max(0, same >= 0 ? same : at((s) => s.startsWith(q)))
+}
 /** 在这里能加的；query = 接着打的字，按名字、灰字、别的叫法筛。 */
 export function itemsFor(s: EditorState, query: string, items: readonly InsertItem[]): InsertItem[] {
   const q = query.trim().toLowerCase()
