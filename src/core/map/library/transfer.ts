@@ -7,7 +7,7 @@ import { sha256Hex } from '../../hash'
 import { collectAssetHashes, collectOriginalHashes } from '../../files/assets'
 import { snapshotHash } from '../../snapshot-hash'
 import { FORMAT_VERSION } from '../../../schemas/common'
-import { composeMap, splitMap, refsOf, type BaseDocs, type Doc, type BaseLookup } from '../overlay'
+import { composeMap, splitMap, refsOf, type BaseDocs, type Doc, type DocLinks, type BaseLookup } from '../overlay'
 import { isObject } from '../../saves/state'
 import { docsOfMap } from './docs'
 import type { MapBundle } from './service'
@@ -129,6 +129,7 @@ export function unpackMaps(bytes: Uint8Array, allowSave = false, fallback?: Base
     notes: v.notes.map(get),
     nfolders: v.nfolders.map(get),
     sources: (v.sources ?? []).map(get),
+    ...(v.links ? { links: get(v.links) as unknown as DocLinks } : {}),
   })
   const versions = new Map<string, BaseDocs>()
   for (const v of bundle.versions.filter((x) => !x.layer)) versions.set(v.id, manifest(v))
@@ -140,7 +141,14 @@ export function unpackMaps(bytes: Uint8Array, allowSave = false, fallback?: Base
     if (!docs) throw Error('地图原始版本不完整')
     versions.set(v.id, docs)
   }
-  const result = composeMap(work.map, (v) => versions.get(v) ?? fallback?.(v))
+  const find: BaseLookup = (v) => versions.get(v) ?? fallback?.(v)
+  const result = composeMap(work.map, find)
+  // 地图库里的图，关联和笔记挂接跟着版本走，合成的地图块里没有：放回去，导进战役才带得上
+  for (const r of refsOf(work.map)) {
+    const l = find(r.version)?.links
+    if (l?.notes.length) result.block.noteLinks = mergeNoteLinks(readNoteLinks(result.block.noteLinks), readNoteLinks(l.notes))
+    if (l?.rels.length) result.block.relLinks = mergeRelLinks(readRelLinks(result.block.relLinks), readRelLinks(l.rels))
+  }
   if (result.missing.length) throw Error('缺少引用的地图原始版本')
   if (readMap(result.block).problems.length) throw Error('地图结构不完整，请检查文件')
   const images = new Map<string, Uint8Array>()

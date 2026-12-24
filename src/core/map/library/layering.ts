@@ -3,7 +3,7 @@
 //   原始版本可以被「覆盖」改写，各版本的覆盖层原样不动，以后读出来就盖在新的原始版本上。
 //   条目的键和战役修正层一样（merge.ts 的 entriesOf：scene / layer:编号 / feature:图层/要素 / note:编号 / nfolder:编号 / source:编号）。
 import { isObject, jsonDiff } from '../../saves/state'
-import type { BaseDocs, Doc } from '../overlay'
+import type { BaseDocs, Doc, DocLinks } from '../overlay'
 import { entriesOf, type Entry, type EntryKind } from './merge'
 
 /** 一个版本的覆盖层：set = [键, 条目内容摘要]（按顺序），drop = 原始版本里被删掉的键。 */
@@ -23,6 +23,7 @@ export function docsFromEntries(entries: Iterable<Entry>): BaseDocs {
   return { scene, layers, notes: list.filter((e) => e.kind === 'note').map((e) => e.doc), nfolders: list.filter((e) => e.kind === 'nfolder').map((e) => e.doc), sources: list.filter((e) => e.kind === 'source').map((e) => e.doc) }
 }
 
+export const LINKS = 'links'
 /** 这一版和原始版本差在哪：put 把条目存进条目表并交回内容摘要。 */
 export function layerOf(original: BaseDocs, docs: BaseDocs, put: (d: Doc) => string): VersionLayer {
   const o = entriesOf(original), d = entriesOf(docs)
@@ -31,6 +32,9 @@ export function layerOf(original: BaseDocs, docs: BaseDocs, put: (d: Doc) => str
     const was = o.get(key)
     if (!was || Object.keys(jsonDiff(was.doc, e.doc)).length) set.push([key, put(e.doc)])
   }
+  // 关联和笔记挂接不分条，整份一个键。这一版没有、原始版本有 = 明写成空的，读出来就知道是没了，不会和“以前的版本没有这一格”混成一样
+  const was = original.links as Doc | undefined, now = (docs.links ?? (original.links ? { notes: [], rels: [] } : undefined)) as Doc | undefined
+  if (now && (!was || Object.keys(jsonDiff(was, now)).length)) set.push([LINKS, put(now)])
   return { set, drop: [...o.keys()].filter((k) => !d.has(k)) }
 }
 
@@ -38,13 +42,15 @@ export function layerOf(original: BaseDocs, docs: BaseDocs, put: (d: Doc) => str
 export function applyLayer(original: BaseDocs, layer: VersionLayer, get: (hash: string) => Doc | undefined): BaseDocs | null {
   const m = entriesOf(original)
   for (const k of layer.drop) m.delete(k)
+  let links = original.links
   for (const [key, hash] of layer.set) {
     const doc = get(hash)
     if (!doc) return null
+    if (key === LINKS) { links = doc as unknown as DocLinks; continue }
     const was = m.get(key)
     if (was) m.set(key, { ...was, doc })
     else m.set(key, { key, kind: kindOf(key), doc, ...(layerOfKey(key) ? { layer: layerOfKey(key) } : {}) })
   }
   // 原始版本删掉了整层、覆盖层还留着它的要素：要素跟着丢（没有图层可挂）
-  return docsFromEntries(m.values())
+  return { ...docsFromEntries(m.values()), ...(links ? { links } : {}) }
 }

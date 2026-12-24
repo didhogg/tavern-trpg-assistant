@@ -4,7 +4,7 @@ import { isObject } from '../../saves/state'
 import { refsOf, type Doc } from '../overlay'
 import type { VersionLayer } from './layering'
 
-/** 一个条目（场景 / 图层头 / 要素 / 笔记 / 笔记文件夹），按内容摘要存一份，各版本共用（补充第 4 条）。 */
+/** 一个条目（场景 / 图层头 / 要素 / 笔记 / 笔记文件夹 / 来源记录 / 关联和挂接），按内容摘要存一份，各版本共用（补充第 4 条）。 */
 export interface MapObjectRecord { hash: string; data: Doc }
 /** 一个版本。第一个版本 = 原始版本：一张「由哪些条目组成」的完整清单；后面的版本只存覆盖层 layer（清单字段留空），读时盖到原始版本上（驾驶员 12-14）。
  *  id 建的时候定下来就不再变（原始版本 = 清单内容摘要；覆盖层版本 = 覆盖层内容摘要），之后被「覆盖」改写内容也不换 id，存档里的引用一直有效。seq 只是本机显示的「v 几」。 */
@@ -22,11 +22,15 @@ export interface MapVersionRecord {
   nfolders: string[]
   /** 来源记录（F3，第 14 版起；以前存的版本没有 = 空）。原件字节在资产库，记录里的 asset 地址让导出带上它们。 */
   sources?: string[]
+  /** 这张图随身带的关联和笔记挂接（驾驶员 2026-12-25 加）：一个条目的内容摘要，有才写；以前存的版本没有这一格。覆盖层版本记在 layer 里，键 links。 */
+  links?: string
   /** 覆盖层（不是原始版本时才有）。 */
   layer?: VersionLayer
   /** 最近一次被「覆盖」改写的时间（没改写过 = 没有）。 */
   editedAt?: number
 }
+/** 一个版本用到的全部条目（清理、打包、找回都从这里数，少数一样就会丢一样）。 */
+export const hashesOf = (v: MapVersionRecord): string[] => [...(v.layer ? [] : [v.scene]), ...v.layers.flatMap((l) => [l.head, ...l.features]), ...v.notes, ...v.nfolders, ...(v.sources ?? []), ...(v.links ? [v.links] : []), ...(v.layer?.set.map(([, h]) => h) ?? [])]
 /** 一张底本图。 */
 export interface MapBaseRecord {
   map: string

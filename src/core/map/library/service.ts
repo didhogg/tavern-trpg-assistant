@@ -5,8 +5,8 @@ import type { TrpgDatabase } from '../../db'
 import { TrpgError } from '../../errors'
 import { snapshotHash } from '../../snapshot-hash'
 import { isObject } from '../../saves/state'
-import { deepFreeze, type BaseDocs, type Doc } from '../overlay'
-import type { MapBaseRecord, MapObjectRecord, MapVersionRecord, MapWorkRecord } from './records'
+import { deepFreeze, type BaseDocs, type Doc, type DocLinks } from '../overlay'
+import { hashesOf, type MapBaseRecord, type MapObjectRecord, type MapVersionRecord, type MapWorkRecord } from './records'
 import { applyLayer, layerOf } from './layering'
 import { checkLocation } from '../sources/records'
 import type { SourceLocation } from '../sources/types'
@@ -69,7 +69,7 @@ export class MapLibrary {
     return frozen
   }
   private async manifest(v: MapVersionRecord): Promise<BaseDocs | null> {
-    const hashes = [v.scene, ...v.layers.flatMap((l) => [l.head, ...l.features]), ...v.notes, ...v.nfolders, ...(v.sources ?? [])]
+    const hashes = [v.scene, ...v.layers.flatMap((l) => [l.head, ...l.features]), ...v.notes, ...v.nfolders, ...(v.sources ?? []), ...(v.links ? [v.links] : [])]
     const got = await this.db.mapObjects.bulkGet([...new Set(hashes)])
     const by = new Map(got.filter((o): o is MapObjectRecord => !!o).map((o) => [o.hash, o.data]))
     if (hashes.some((h) => !by.has(h))) return null
@@ -79,6 +79,7 @@ export class MapLibrary {
       notes: v.notes.map((h) => by.get(h)!),
       nfolders: v.nfolders.map((h) => by.get(h)!),
       sources: (v.sources ?? []).map((h) => by.get(h)!),
+      ...(v.links ? { links: by.get(v.links)! as unknown as DocLinks } : {}),
     }
   }
 
@@ -111,6 +112,7 @@ export class MapLibrary {
       notes: docs.notes.map(put),
       nfolders: docs.nfolders.map(put),
       sources: docs.sources.map(put),
+      ...(docs.links ? { links: put(docs.links as unknown as Doc) } : {}),
     }
   }
 
@@ -176,6 +178,7 @@ export class MapLibrary {
     const body = isOriginal ? { ...this.manifestOf(docs, c.put), layer: undefined } : { layer: layerOf(original!, docs, c.put), scene: '', layers: [], notes: [], nfolders: [], sources: [] }
     const rec: MapVersionRecord = { ...v, ...body, editedAt: at, ...(opts.note !== undefined ? { note: opts.note } : {}) }
     if (!rec.layer) delete rec.layer
+    if (!('links' in body)) delete rec.links // 这次的内容没有关联：不留着上次那一格
     await this.db.transaction('rw', this.db.mapObjects, this.db.mapVersions, this.db.mapBases, async () => {
       await c.flush()
       await this.db.mapVersions.put(rec)
@@ -299,5 +302,4 @@ export class MapLibrary {
   }
 }
 
-const hashesOf = (v: MapVersionRecord): string[] => [...(v.layer ? [] : [v.scene]), ...v.layers.flatMap((l) => [l.head, ...l.features]), ...v.notes, ...v.nfolders, ...(v.sources ?? []), ...(v.layer?.set.map(([, h]) => h) ?? [])]
 export { idOf as docId }

@@ -2,6 +2,7 @@
 //   导出 / 导入的界面流程见 map-export.ts、map.ts readMapPackage / placeMapPackage（统一导出页与页签①）；旧的「合并进来 / 迁入书架 / 跨战役同步」整套已拆除。
 import { collectAssetHashes } from '../core/files/assets'
 import { blobMimeOf } from '../core/files/images'
+import { hashesOf } from '../core/map/library/records'
 import { unpackMaps } from '../core/map/library/transfer'
 import { refsOf, type Doc } from '../core/map/overlay'
 import { useAppStore } from './app'
@@ -42,7 +43,7 @@ export function useMapTransfers(d: Deps) {
     if (!input.bundle.versions.some((v) => wanted.some((r) => r.map === v.map && r.version === v.id))) throw Error('文件里没有本战役缺少的地图原始版本')
     // 缺的版本是覆盖层版本时，要连它那张图的原始版本一起收（不然盖不上去）：同一张图的版本全收，已有的会自动跳过
     const versions = input.bundle.versions.filter((v) => wanted.some((r) => r.map === v.map))
-    const hashes = new Set<string>(versions.flatMap((v) => [v.scene, ...v.layers.flatMap((l) => [l.head, ...l.features]), ...v.notes, ...v.nfolders, ...(v.layer?.set.map(([, h]) => h) ?? [])].filter(Boolean)))
+    const hashes = new Set<string>(versions.flatMap(hashesOf).filter(Boolean))
     const objects = input.bundle.objects.filter((o) => hashes.has(o.hash))
     const needed = collectAssetHashes(objects)
     if (d.readOnly.value || d.space.value !== 'campaign') throw Error('请先打开可编辑的战役')
