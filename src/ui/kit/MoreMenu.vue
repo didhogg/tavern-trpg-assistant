@@ -25,6 +25,8 @@ export interface MenuItem {
   checked?: boolean
   /** 这一项前面画一条分隔线（分组）。 */
   sep?: boolean
+  /** 选了以后接着打字：树的菜单关好、焦点放下以后才动手。 */
+  typing?: boolean
   /** 二级菜单（「整理层级位置 ▸」那种）：给了就是一组子项，选子项时交回子项的 key。 */
   children?: MenuItem[]
 }

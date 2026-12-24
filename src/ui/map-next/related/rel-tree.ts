@@ -28,7 +28,7 @@ export interface RelNode {
   /** 最里面的那种行：比上一层多进一格。 */
   leaf?: true
 }
-export interface RelRow extends TreeRow { node: RelNode; wrap: true; said?: Array<[number, number]> }
+export interface RelRow extends TreeRow { node: RelNode; wrap: true }
 
 /** 下面一共关联着几个（只当上级的不算）。 */
 export const tallyOf = (l: readonly RelNode[]): number => l.reduce((n, x) => n + (x.item ? 1 : 0) + tallyOf(x.kids), 0)

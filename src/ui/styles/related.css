@@ -28,7 +28,12 @@
 .rl-hp .pp-bar { flex: 1 1 30px; min-width: 30px; }
 .rl-line, .rl-say { margin: 1px 0 0; overflow-wrap: anywhere; white-space: normal; }
 .rl-line { font-size: var(--fs-xs); color: var(--text2); }
+button.rl-say { display: block; border: 0; padding: 0; background: transparent; font-family: inherit; line-height: inherit; text-align: left; cursor: text; }
 .rl-say { font-size: var(--fs-sm); color: var(--text); }
+button.rl-say:hover { background: var(--bg-sunk); }
+.rl-edit { display: block; width: 100%; box-sizing: border-box; min-height: 28px; margin: 2px 0; padding: 3px 6px; resize: none; overflow: hidden; border: 1px solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--surface, transparent); color: var(--text); font: inherit; font-size: var(--fs-sm); line-height: 1.4; }
+.rl-edit:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.tv.is-touch .rl-edit { font-size: 16px; }
 /* 正在读：超过 0.3 秒才出 */
 .rl-wait { animation: rl-late 0s linear 0.3s both; }
 @keyframes rl-late { from { visibility: hidden; } to { visibility: visible; } }

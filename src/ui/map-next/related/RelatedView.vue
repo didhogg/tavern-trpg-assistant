@@ -3,10 +3,12 @@
 //   有哪些、分到哪、怎么排都在 use-links.ts；行怎么画、点、键盘在 kit/tree。这里只画一条里面的字，和点了去哪。
 import { computed, onBeforeUnmount, onMounted, nextTick, ref, watch } from 'vue'
 import { hitRanges } from '../../../core/map/journal'
+import type { LinkItem } from '../../../core/map/links-of'
 import { refKey, type HolderRef } from '../../../core/map/refs'
 import { useModalStore } from '../../../stores/modal'
 import { useMapStore } from '../../../stores/map'
 import { useRosterStore } from '../../../stores/roster'
+import { useToastStore } from '../../../stores/toast'
 import { useUiStore } from '../../../stores/ui'
 import Icon from '../../kit/Icon.vue'
 import type { MenuItem } from '../../kit/MoreMenu.vue'
@@ -19,12 +21,14 @@ import { openNote } from '../notes/open'
 import { openLink } from '../notes/open-target'
 import { READ_ONLY_TIP } from '../texts'
 import { ADD_LABEL, OTHER_ADD, useAddRelated } from './add-related'
+import SayEdit from './SayEdit.vue'
+import { isNoteLink, relMenu, toOf } from './rel-menu'
 import type { RelRow } from './rel-tree'
 import RelThumb from './RelThumb.vue'
 import { BLOCKS, type BlockId, type Links } from './use-links'
 
 const props = defineProps<{ holder: HolderRef; /** useLinks 给的那一份；页签上的数和 ＋ 也读它。 */ links: Links; title?: string; readonly?: boolean }>()
-const map = useMapStore(), roster = useRosterStore(), ui = useUiStore(), modal = useModalStore()
+const map = useMapStore(), roster = useRosterStore(), ui = useUiStore(), modal = useModalStore(), toast = useToastStore()
 const l = props.links, { count, counts, block, query, lit, rows, folds, waiting } = l
 const writable = computed(() => !props.readonly && !map.readOnly), now = computed(() => BLOCKS.find((b) => b.id === block.value)!), q = computed(() => query.value.trim())
 const people = computed(() => new Map(roster.rows.map((r) => [r.id, r])))
@@ -43,16 +47,42 @@ const tree = ref<TreeApi | null>(null), quotes = ref(new Set<string>())
 const flip = (key: string): void => { const s = new Set(quotes.value); if (!s.delete(key)) s.add(key); quotes.value = s }
 const notesOf = (r: RelRow): string[] => [...new Set(r.node.item?.mentions.map((m) => m.note) ?? [])]
 /** 其他里的笔记：它自己就是那一篇，原话直接写在下面。 */
-const isNote = (r: RelRow): boolean => r.key.startsWith('["note"') || r.key.startsWith('["page"')
+const isNote = (r: RelRow): boolean => isNoteLink(r.node.item!)
 const quotesOf = (r: RelRow, note: string): Array<{ page: string; quote: string }> => r.node.item!.mentions.filter((m) => m.note === note)
 function menuOf(r: RelRow): MenuItem[] | null {
   const n = r.node
-  if (n.prop) return l.colsOf(n.prop).map((c) => ({ key: `by:${c.key}`, label: c.label, ...(c.on ? { icon: 'check' } : {}) }))
-  if (n.item && !isNote(r) && !n.item.added && n.item.mentions.length) return [{ key: 'quotes', label: '看是哪几句' }]
-  return null
+  if (n.prop) return l.colsOf(n.prop).map((c) => ({ key: `by:${c.key}`, label: c.label, checked: c.on }))
+  const m = n.item ? relMenu(n.item, writable.value ? '' : READ_ONLY_TIP) : []
+  return m.length ? m : null
 }
 const shown = computed(() => rows.value.map((r) => { const m = menuOf(r); return m ? { ...r, menu: () => m } : r }))
-function menu(key: string, r: RelRow | null): void { if (!r) return; if (key.startsWith('by:')) l.sortCat(r.node.prop!, key.slice(3)); else if (key === 'quotes') flip(r.key) }
+function menu(key: string, r: RelRow | null): void { if (!r) return; if (key.startsWith('by:')) l.sortCat(r.node.prop!, key.slice(3)); else if (key === 'quotes') flip(r.key); else if (r.node.item) run(key, r.node.item) }
+
+// ───── 改（两头是同一条，写一次两头都跟着；每一步都能撤销） ─────
+/** 正在改哪一条的说明。 */
+const editing = ref('')
+const errorOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+function write(done: string, go: () => () => void): boolean {
+  try {
+    const undo = go()
+    toast.push('undo', done, { undo: () => { try { undo() } catch (e) { toast.error(`没能撤销：${errorOf(e)}`) } } })
+    return true
+  } catch (e) { toast.push('error', `没存上：${errorOf(e)}`, { actions: [{ label: '再试', run: () => { write(done, go) } }] }); return false }
+}
+function run(key: string, i: LinkItem): void {
+  const h = props.holder, to = toOf(i)
+  if (!to || !writable.value) return
+  if (key === 'say') editing.value = i.key
+  else if (key === 'secret') { const on = !i.added?.secret; write(on ? '已设为秘密，限知下两头都看不到' : '已取消秘密', () => map.setRel(h, to, { secret: on })) }
+  else if (key === 'delete') write(i.mentions.length ? '已去掉；笔记还提到它，这一行还在' : '已去掉，对方那头也没有了', () => map.dropRel(h, to))
+  else if (key === 'keep' && write('已留在这里', () => map.addRels(h, [to]))) editing.value = i.key
+}
+function saved(i: LinkItem, say: string | null, enter: boolean): void {
+  if (editing.value === i.key) editing.value = ''
+  const to = toOf(i)
+  if (say !== null && to && say !== (i.added?.say ?? '')) write(say ? '说明已改，对方那头也是这句' : '说明已去掉', () => map.setRel(props.holder, to, { say }))
+  if (enter) void nextTick(() => tree.value?.focus())
+}
 /** 从哪儿点过去的：离开以后提示条里能回来。 */
 const from = computed(() => ({ name: props.title || '刚才那里', holder: props.holder }))
 function open(r: RelRow): void { if (r.kind === 'link') openLink(r.node.item!, r.name, from.value); else if (r.open !== undefined) toggle(r) }
@@ -110,11 +140,12 @@ const scrolls = new Map<string, number>()
           <div v-if="row.node.actor && row.node.item && people.get(row.node.actor)" class="rl-hp"><PersonLine part="hp" :row="people.get(row.node.actor)!" /><PersonLine part="ac" :row="people.get(row.node.actor)!" /></div>
           <p v-for="(t, i) in row.node.lines" :key="i" class="rl-line"><template v-for="(p, k) in pieces(t, q ? hitRanges(t, q) : [])" :key="k"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></p>
           <p v-if="hereLine(row)" class="rl-line">指着{{ hereLine(row) }}</p>
-          <p v-if="row.node.item?.added?.say" class="rl-say" data-testid="rel-say"><template v-for="(p, k) in pieces(row.node.item.added.say, q ? hitRanges(row.node.item.added.say, q) : [])" :key="k"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></p>
+          <SayEdit v-if="row.node.item && editing === row.key" :say="row.node.item.added?.say ?? ''" @done="(say, enter) => saved(row.node.item!, say, enter)" />
+          <component :is="writable ? 'button' : 'p'" v-else-if="row.node.item?.added?.say" class="rl-say" v-bind="writable ? { type: 'button', title: '改说明' } : {}" data-testid="rel-say" @click.stop="run('say', row.node.item)"><template v-for="(p, k) in pieces(row.node.item.added.say, q ? hitRanges(row.node.item.added.say, q) : [])" :key="k"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></component>
           <p v-if="row.node.state === 'pending'" class="rl-line rl-wait">正在读…</p>
           <p v-else-if="row.node.state === 'failed'" class="rl-line">没读出来 <button class="rl-to" type="button" data-testid="rel-retry" @click.stop="l.retry(row.node.item!.key)">再试</button></p>
           <p v-else-if="row.node.state === 'book'" class="rl-line">没装这本书 <button class="rl-to" type="button" data-testid="rel-download" @click.stop="goDownload">去下载</button></p>
-          <p v-if="row.node.gone" class="rl-line">{{ row.node.gone }}</p>
+          <p v-if="row.node.gone" class="rl-line">{{ row.node.gone }} <button v-if="row.node.item?.added && writable" class="rl-to" type="button" data-testid="rel-drop" @click.stop="run('delete', row.node.item)">去掉</button></p>
           <template v-if="row.node.item?.mentions.length">
             <template v-if="isNote(row)"><button v-for="(m, i) in row.node.item.mentions.filter((x) => x.quote)" :key="i" class="rl-quote" type="button" @click.stop="read(m.note, m.page, m.quote)">“{{ m.quote }}”</button></template>
             <template v-else>

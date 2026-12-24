@@ -93,14 +93,14 @@ function onFocus(): void { focused.value = true; if (walkAt.value < 0) { const i
 // 正走到的那一行没了（删了、收起来了）：走到原来那个位置上的那一行
 watch(() => props.rows, (now, old) => { if (!walk.value || at.value.has(walk.value) || !old) return; const i = old.findIndex((r) => r.key === walk.value); walk.value = now[Math.min(Math.max(0, i), now.length - 1)]?.key ?? '' })
 function onKeys(e: KeyboardEvent): void {
-  if (e.isComposing || e.keyCode === 229 || (e.target as HTMLElement).closest('input')) return
+  if (e.isComposing || e.keyCode === 229 || (e.target as HTMLElement).closest('input, textarea')) return
   const i = walkAt.value, r = props.rows[i], mod = e.ctrlKey || e.metaKey
   const done = (): void => { e.preventDefault(); e.stopPropagation() }
   if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') { done(); if (r) openAtRow(r) ; return }
   if (e.key === 'Delete' || (e.key === 'Backspace' && e.metaKey)) { const x = r?.menu?.().find((m) => m.key === 'delete'); if (r && x) { done(); if (!x.disabled) emit('menu', 'delete', r); else if (x.reason) toast.push('info', x.reason, { ms: 3000 }) } return }
   if (mod || e.altKey) return
   if (e.key === 'Enter') { done(); if (r) emit('open', r); return }
-  if (e.key === 'F2') { if (r?.rename) { done(); startRename(r.key) } return }
+  if (e.key === 'F2') { if (r?.rename) { done(); startRename(r.key); return } const x = r?.menu?.().find((m) => m.keys === 'F2'); if (r && x) { done(); if (!x.disabled) emit('menu', x.key, r); else if (x.reason) toast.push('info', x.reason, { ms: 3000 }) } return }
   const m = moveBy(e.key, props.rows, i)
   if (m) { done(); if ('to' in m) step(m.to); else emit('toggle', props.rows[m.toggle]!); return }
   if (e.key.length === 1 && e.key !== ' ') { const j = typeTo(props.rows, i, e.key); if (j >= 0) { done(); step(j) } }
@@ -108,7 +108,7 @@ function onKeys(e: KeyboardEvent): void {
 
 // ───── 点、右键、长按 ─────
 let press: ReturnType<typeof setTimeout> | undefined, pressAt: { x: number; y: number } | null = null, eaten = false
-const free = (t: EventTarget | null): boolean => !(t as HTMLElement | null)?.closest('button, input, a, label, [data-tv-own]')
+const free = (t: EventTarget | null): boolean => !(t as HTMLElement | null)?.closest('button, input, textarea, a, label, [data-tv-own]')
 function down(e: PointerEvent, r: R): void {
   eaten = false; pressed()
   if (e.pointerType === 'touch') { pressAt = { x: e.clientX, y: e.clientY }; clearTimeout(press); press = setTimeout(() => { eaten = true; openMenu(e.clientX, e.clientY, r) }, 500); return }
@@ -131,13 +131,13 @@ function openMenu(x: number, y: number, row: R | null, items: MenuItem[] = row?.
 function openAtRow(r: R): void { const i = at.value.get(r.key) ?? -1; show(i); void nextTick(() => { const b = root.value?.querySelector<HTMLElement>(`[data-tv="${CSS.escape(r.key)}"]`)?.getBoundingClientRect(); if (b) openMenu(b.right - 28, b.bottom - 4, r) }) }
 function onMore(e: MouseEvent, r: R): void { const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); openMenu(b.left, b.bottom + 2, r) }
 function onContext(e: MouseEvent): void {
-  if ((e.target as HTMLElement).closest('input')) return // 正在打字：留给系统的复制粘贴
+  if ((e.target as HTMLElement).closest('input, textarea')) return // 正在打字：留给系统的复制粘贴
   e.preventDefault(); e.stopPropagation(); lift()
   if (menuOpen.value && eaten) return // 长按已经开了
   const r = rowOf((e.target as HTMLElement).closest<HTMLElement>('[data-tv]')?.dataset.tv ?? '')
   if (r) openMenu(e.clientX, e.clientY, r); else emit('blank', e.clientX, e.clientY)
 }
-function choose(key: string): void { const r = menuRow.value; if (key === 'rename' && r?.rename) { after = () => startRename(r.key); return } emit('menu', key, r) }
+function choose(key: string): void { const r = menuRow.value; if (key === 'rename' && r?.rename) { after = () => startRename(r.key); return } if (menuItems.value.some((m) => m.key === key && m.typing)) { after = () => emit('menu', key, r); return } emit('menu', key, r) }
 function menuKey(e: KeyboardEvent): void { hush(e); e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); menuOpen.value = false } }
 function menuClosed(e: Event): void { e.preventDefault(); const f = after; after = null; if (f) f(); else if (!document.querySelector('.trpg-modal') && !root.value?.closest('[inert]')) root.value?.focus({ preventScroll: true }) }
 
