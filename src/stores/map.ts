@@ -338,7 +338,8 @@ export const useMapStore = defineStore('map', () => {
     const u = ui.value
     if (!u || oldScene === null) return
     if (scene !== oldScene || lv !== oldLv) stopPicking()
-    if (scene !== oldScene) clearSelection()
+    // 换过去时已经选中了新图上的东西（跨图定位、后退、挑完回来）：留着它，只清掉旧图的
+    if (scene !== oldScene) { if (u.selected && u.selected.scene === scene) detailHistory.value = []; else clearSelection() }
   })
 
   // ───────── 改（写存档） ─────────
