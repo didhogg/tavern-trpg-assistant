@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 左栏【笔记】（稿 §5.3）：地图、人物、物品、资料上的笔记自动排好，加上「我的文件夹」，一棵树。行在 core/map/note-rows.ts 算，画和点在 kit/tree/TreeView.vue，这里只接数据和动作。
 import { computed, nextTick, ref, watch } from 'vue'
-import { MINE, chainTo, flatRows, folds, noteModel, type NoteNode, type NoteTreeRow } from '../../../core/map/note-rows'
+import { MINE, chainTo, flatRows, folds, noteModel, type NoteNode, type NoteTreeRow, type Unit } from '../../../core/map/note-rows'
 import { isBox, isHolder, moveTo, places, planMove, positions, sibsOf, stepOf, boxOf, type NoteMove, type Step } from '../../../core/map/note-moves'
 import { unitKey } from '../../../core/map/note-places'
 import { parseKey } from '../../../core/map/refs'
@@ -23,7 +23,7 @@ import { goPlace, openTarget } from './open-target'
 import { useMapTools } from '../tools'
 import { hoverRow } from '../party-hover'
 import type { BoxRef } from '../../../core/map/note-order'
-import { refKey } from '../../../core/map/refs'
+import { refKey, type HolderRef } from '../../../core/map/refs'
 import { holderOf, rowKey, useNoteOps } from './note-ops'
 import { PUT, usePutNotes } from './pick-notes'
 import { placesOf, type Place } from './places-of'
@@ -151,12 +151,18 @@ function drop(src: DragSrc, over: TreeRow, zone: Zone): Drop {
 /** 拖到画布上：指着一个地点、图块就放到它上面，空白处放一个图钉。原来的地方都还在。 */
 function outside(e: PointerEvent, src: DragSrc): Drop | null {
   const n = (src.row as Row).node, at = tools.bridge?.under(e) ?? null
+  // 拖进右栏：放到右栏里的那个东西上
+  const pane = at ? null : e.composedPath().map((x) => (x as HTMLElement).dataset?.notesDrop).find(Boolean), onto = pane ? holderOf(pane) : null
+  if (onto) { emit('away', true); hoverRow.key = null; return n.unit ? putOn(n.unit, onto) : { ok: false, why: '文件夹不能放上去，一次拖一篇' } }
   emit('away', !!at || !tree.value?.has(e)); hoverRow.key = at?.hit?.kind === 'feature' ? at.hit.id : null
   if (!at) return null
   if (!n.unit) return { ok: false, why: '文件夹不能放到地图上，一次拖一篇' }
   if (map.placeBlocker) return { ok: false, why: map.placeBlocker }
   const scene = map.current!._id, u = n.unit, h = at.hit?.holder // 有自己编号的放在它身上，没有的（图里的一个图形、空白处）在原地插图钉
   if (!h) return { ok: true, hint: '在这里放一个图钉', run: async () => { const pin = await map.addNotePin(scene, u.note, u.page, at.at); map.select('pin', pin.id); ops.undoToast('已放图钉', pin.undo) } }
+  return putOn(u, h)
+}
+function putOn(u: Unit, h: HolderRef): Drop {
   const name = ui.view(h).name || '没有名字'
   if (map.heldRowsOf(h).some((x) => x.note === u.note && (x.page === null || x.page === u.page))) return { ok: false, why: `已经在「${name}」上了` }
   return { ok: true, hint: `放到「${name}」`, run: () => go({ do: 'put', unit: u, to: refKey(h), from: null, before: null }, `已放到「${name}」`) }

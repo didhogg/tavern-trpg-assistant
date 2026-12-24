@@ -7,7 +7,7 @@ import AssetViewPage from '../../assets/AssetViewPage.vue'
 
 /** 地图上的一个位置（画布坐标）。 */
 export interface PinAt { scene: string; x: number; y: number }
-export interface OpenNote { note: string; /** 停在哪一页（页编号）；不给 = 第一页。 */ page?: string; /** 直接进编辑态。 */ edit?: boolean; /** 打开后滚到这一段药丸（目标在原文里的写法）。 */ focus?: string; /** 打开后停在写着这几个字的第一处。 */ find?: string; /** 从哪个东西上打开的：编辑时能「只改这一处」。 */ holder?: HolderRef }
+export interface OpenNote { note: string; /** 停在哪一页（页编号）；不给 = 第一页。 */ page?: string; /** 直接进编辑态。 */ edit?: boolean; /** 停在正文的哪一处；编辑时光标落在那里。 */ at?: number; /** 打开后滚到这一段药丸（目标在原文里的写法）。 */ focus?: string; /** 打开后停在写着这几个字的第一处。 */ find?: string; /** 从哪个东西上打开的：编辑时能「只改这一处」。 */ holder?: HolderRef }
 /** 正打开的是哪一篇（unitKey）；没有 = null。 */
 export const opened = ref<string | null>(null)
 /** 刚在窗口里新写出来的那一篇（笔记编号）：窗口关掉以后左栏把它露出来，用完清掉。 */
@@ -19,7 +19,7 @@ export const noteKeyOf = (o: { note: string; page?: string }): string => `note:$
 const shape = (key: string): Omit<ModalPage, 'component' | 'props'> => ({ key, title: '笔记', bare: true, variant: 'dialog', width: 718, height: 550, canLeave: () => noteLeave.get(key)?.() ?? true })
 export function openNote(o: OpenNote): void {
   const key = noteKeyOf(o)
-  useModalStore().open({ ...shape(key), component: markRaw(NoteWindow), props: { winKey: key, openId: o.note, ...(o.page ? { openPage: o.page } : {}), ...(o.edit ? { edit: true } : {}), ...(o.focus ? { focus: o.focus } : {}), ...(o.find ? { find: o.find } : {}), ...(o.holder ? { holder: o.holder } : {}) } })
+  useModalStore().open({ ...shape(key), component: markRaw(NoteWindow), props: { winKey: key, openId: o.note, ...(o.page ? { openPage: o.page } : {}), ...(o.edit ? { edit: true } : {}), ...(o.at === undefined ? {} : { at: o.at }), ...(o.focus ? { focus: o.focus } : {}), ...(o.find ? { find: o.find } : {}), ...(o.holder ? { holder: o.holder } : {}) } })
 }
 
 /** 新写一篇：打开就是编辑，光标在标题；真写了字才有这一篇（并放到 holder 上），什么都没写就关不留下。 */

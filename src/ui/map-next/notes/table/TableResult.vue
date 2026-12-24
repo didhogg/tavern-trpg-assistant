@@ -8,7 +8,7 @@ import Icon from '../../../kit/Icon.vue'
 import type { Rolled } from './use-roll'
 
 const props = defineProps<{ name: string; list: ReadonlyArray<Rolled & { from: string }> }>()
-const emit = defineEmits<{ again: []; next: []; close: [] }>()
+const emit = defineEmits<{ again: []; next: []; close: []; /** 点结果：滚到中的那一行。 */ see: [] }>()
 const said = ref(''), open = ref<ReadonlySet<string>>(new Set())
 watch(() => props.list[0], () => { open.value = new Set(); said.value = '' })
 function flip(keys: string[]): void { const s = new Set(open.value); for (const k of keys) if (s.has(k)) s.delete(k); else s.add(k); open.value = s; said.value = '' }
@@ -26,14 +26,14 @@ function fill(): void { said.value = appendToInput(text()) ? '已填进输入框
 
 <template>
   <div class="nw-rolled" role="status" data-testid="note-table-result">
-    <div class="nw-rolled__say">
+    <div class="nw-rolled__say" title="点一下看是哪一行" @click="(e) => { if (!(e.target as HTMLElement).closest('button, a, .nw-pill')) emit('see') }">
       <p v-for="(r, i) in rows" :key="i"><small v-if="r.from">《{{ r.from }}》</small><b>{{ r.total }}</b>：<button v-if="r.shut" class="nw-rolled__shut" type="button" data-testid="note-table-shut" @click="flip(r.shut)">盖着，点开看</button><template v-else-if="r.cells.length"><template v-for="(c, j) in r.cells" :key="j"><template v-if="j">；</template><template v-for="p in c" :key="p.key"><span v-if="p.covered" class="nw-hole" role="button" tabindex="0" aria-label="秘密，按回车显示" title="秘密，点一下显示" data-testid="note-table-hole" @click="flip([p.key])" @keydown.enter.prevent="flip([p.key])" @keydown.space.prevent="flip([p.key])"><i v-for="n in p.len" :key="n" /></span><span v-else-if="p.hidden" class="nw-secret" title="点一下盖回去" @click="flip([p.key])">{{ p.text }}</span><template v-else>{{ p.text }}</template></template></template></template><template v-else>{{ r.text || '（空的）' }}</template></p>
     </div>
     <div class="nw-rolled__do">
       <button v-if="next" class="nw-btn" type="button" data-testid="note-table-next" @click="emit('next')">接着掷《{{ next.name }}》</button>
       <button class="nw-btn" type="button" data-testid="note-table-again" @click="emit('again')">再掷</button>
-      <button class="nw-btn" type="button" :disabled="!ready.length" data-testid="note-table-copy" @click="copy">复制文字</button>
-      <button class="nw-btn" type="button" :disabled="!ready.length" data-testid="note-table-fill" @click="fill">填入酒馆输入框</button>
+      <button class="nw-btn" type="button" :disabled="!ready.length" data-testid="note-table-copy" @click="copy">复制<span class="nw-long">文字</span></button>
+      <button class="nw-btn" type="button" :disabled="!ready.length" data-testid="note-table-fill" @click="fill">填入酒馆<span class="nw-long">输入框</span></button>
       <span v-if="said" class="nw-rolled__said">{{ said }}</span>
       <button class="nw-tb" type="button" aria-label="收起结果" title="收起" data-testid="note-table-result-close" @click="emit('close')"><Icon name="x" :size="14" /></button>
     </div>

@@ -43,7 +43,7 @@ import { usePills } from './use-pills'
 import type { PillHit } from './views'
 
 export interface Draft { holder?: HolderRef; /** 写在地图的这个位置：第一次写下去时一起放图钉。 */ pin?: PinAt; folder?: string | null; /** 从 ＋ 建在最外层的。 */ top?: boolean; /** 写进一本好几页的日志里。 */ book?: string; name?: string; entries?: unknown[] }
-const props = defineProps<{ winKey: string; /** 哪一篇；新写的不给。 */ openId?: string; /** 停在哪一页。 */ openPage?: string; edit?: boolean; /** 打开后停在写着这个去处的那一处。 */ focus?: string; /** 打开后停在写着这几个字的第一处，标出来。 */ find?: string; /** 从哪个东西上打开的（只改这一处）。 */ holder?: HolderRef; draft?: Draft }>()
+const props = defineProps<{ winKey: string; /** 哪一篇；新写的不给。 */ openId?: string; /** 停在哪一页。 */ openPage?: string; edit?: boolean; /** 停在正文的哪一处；编辑时光标落在那里。 */ at?: number; /** 打开后停在写着这个去处的那一处。 */ focus?: string; /** 打开后停在写着这几个字的第一处，标出来。 */ find?: string; /** 从哪个东西上打开的（只改这一处）。 */ holder?: HolderRef; draft?: Draft }>()
 const app = useAppStore(), campaign = useCampaignStore(), modal = useModalStore(), toast = useToastStore(), shell = useUiStore()
 const phone = computed(() => shell.layout === 'narrow')
 /** 键盘盖住窗口下边多高：正文让出这一截，工具条就贴在键盘上面。 */
@@ -212,8 +212,8 @@ onMounted(async () => {
   await nextTick()
   if (props.focus) setTimeout(() => body.value?.reveal(props.focus!), 80)
   if (props.find) setTimeout(() => mark(props.find!), 80)
-  if (!editing.value) { root.value?.focus({ preventScroll: true }); return }
-  if (!props.openId || blankPage.value) titleEl.value?.focus(); else body.value?.focusStart()
+  if (!editing.value) { root.value?.focus({ preventScroll: true }); if (props.at !== undefined) setTimeout(() => (body.value?.editor.view.nodeDOM(props.at!) as HTMLElement | null)?.scrollIntoView?.({ block: 'start' }), 80); return }
+  if (!props.openId || blankPage.value) titleEl.value?.focus(); else { body.value?.focusStart(props.at === undefined ? 0 : props.at - 1); if (props.at) body.value?.editor.commands.scrollIntoView() }
 })
 
 // ───── 出现在、文件夹 ─────

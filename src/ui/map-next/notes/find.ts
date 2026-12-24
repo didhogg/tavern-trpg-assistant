@@ -30,7 +30,7 @@ export const NoteFind = Extension.create({
         const m = tr.getMeta(findKey) as Partial<Pick<FindState, 'q' | 'at'>> | undefined, q = m?.q ?? s.q
         if (!q) return s.q ? { q: '', at: 0, hits: [] } : s
         const hits = q !== s.q || tr.docChanged ? search(state, q) : s.hits, n = hits.length, at = m?.at ?? (q !== s.q ? 0 : s.at)
-        return { q, hits, at: n ? ((at % n) + n) % n : 0 }
+        return { q, hits, at: at < 0 && m?.q !== undefined ? -1 : n ? ((at % n) + n) % n : 0 }
       },
     },
     props: {

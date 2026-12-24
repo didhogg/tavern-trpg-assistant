@@ -56,3 +56,34 @@
   .ob-in { font-size: 16px; }
   .ob-opt { min-height: 44px; }
 }
+
+/* 【笔记】：一篇一块，中间一条线；工具行、正看着那篇的标题停在上面 */
+.np { min-width: 0; outline: none; --np-top: 0px; }
+.np.has-top { --np-top: 38px; }
+.np-top.tv-top { position: sticky; z-index: 3; top: calc(var(--sp-2) * -1); box-sizing: border-box; height: 38px; margin-top: calc(var(--sp-2) * -1); padding: 4px 0; background: var(--ob-bg, var(--bg-side)); }
+/* 176 宽：正在搜的时候放大镜让位，字和“第几处”才都看得见 */
+.np-top .mn-search:has(.tv-hits) > .trpg-icon { display: none; }
+.np-top .mn-search:has(.tv-hits) { padding-left: 8px; padding-right: 0; gap: 2px; } .np-top .mn-search:has(.tv-hits) .mn-iconbtn { width: 20px; min-width: 20px; }
+.tv-hits { flex: none; padding: 0 2px; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--text2); white-space: nowrap; }
+.np-note { position: relative; padding-bottom: 10px; }
+.np-note + .np-note { border-top: 1px solid var(--line); }
+.np-note.is-lit { animation: tv-lit 1.2s ease-out; }
+.np-note.is-before::before, .np-note.is-after::after { content: ''; position: absolute; z-index: 4; left: 0; right: 0; height: 2px; background: var(--primary); }
+.np-note.is-before::before { top: -1px; } .np-note.is-after::after { bottom: -1px; }
+.np-head { position: sticky; z-index: 2; top: calc(var(--np-top) - var(--sp-2)); display: flex; align-items: flex-start; gap: 2px; min-height: 30px; background: var(--ob-bg, var(--bg-side)); }
+.np-tog { flex: none; width: 18px; height: 30px; margin-left: -3px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text2); cursor: pointer; }
+.np-tog:disabled { opacity: .4; cursor: default; }
+.np-lock { flex: none; margin-top: 9px; color: var(--text2); }
+.np-name { flex: 1 1 auto; min-width: 0; padding: 5px 2px; border: 0; background: transparent; color: var(--primary-text); font: inherit; font-weight: var(--fw-semibold); line-height: 20px; text-align: left; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; overflow-wrap: anywhere; cursor: pointer; }
+.np-name:hover { text-decoration-color: currentColor; }
+.np-name:focus-visible, .np-tog:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--r-xs); }
+.np-name .tv-hit.is-now { background: color-mix(in srgb, var(--accent) 62%, transparent); }
+.np-lost { flex: 1 1 auto; min-width: 0; padding: 5px 2px; line-height: 20px; color: var(--text2); }
+.np-head .trpg-icon-btn { flex: none; width: 28px; height: 30px; min-width: 28px; min-height: 30px; }
+.np-empty { display: grid; justify-items: start; gap: var(--sp-2); padding: var(--sp-2) 4px; } .np-empty p { margin: 0; } .np-soft { color: var(--text2); font-size: var(--fs-sm); }
+.np-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+/* 【关联】那两行跟着页签一起停住，只有树滚 */
+.ob-body .rl-tabs { position: sticky; z-index: 3; top: calc(var(--sp-2) * -1); background: var(--ob-bg, var(--bg-side)); }
+.ob-body .rl > .tv-top { position: sticky; z-index: 3; top: calc(32px - var(--sp-2)); background: var(--ob-bg, var(--bg-side)); }
+@media (pointer: coarse) { .np-head .trpg-icon-btn, .np-tog { width: 44px; height: 44px; min-width: 44px; min-height: 44px; } .np-head { min-height: 44px; } .np-name, .np-lost { padding: 12px 2px; } .np.has-top { --np-top: 52px; } .np-top.tv-top { height: 52px; } }
+@media (prefers-reduced-motion: reduce) { .np-note.is-lit { animation: none; background: color-mix(in srgb, var(--accent) 20%, transparent); } }

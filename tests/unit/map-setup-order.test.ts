@@ -3,20 +3,43 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { createSSRApp, defineComponent, h, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import MapFeatureList from '../../src/ui/map-next/MapFeatureList.vue'
 import MapRightPanel from '../../src/ui/map-next/MapRightPanel.vue'
 import MapShell from '../../src/ui/map-next/MapShell.vue'
 import NoteWindow from '../../src/ui/map-next/notes/NoteWindow.vue'
 import RelatedView from '../../src/ui/map-next/related/RelatedView.vue'
 import { useLinks } from '../../src/ui/map-next/related/use-links'
+import PickSubject from '../../src/ui/map-next/PickSubject.vue'
+import FeaturePane from '../../src/ui/map-next/object/FeaturePane.vue'
+import NotesPane from '../../src/ui/map-next/object/NotesPane.vue'
+import { useAppStore } from '../../src/stores/app'
+import { useMapStore } from '../../src/stores/map'
+import { useCampaignStore } from '../../src/stores/campaign'
 import NotesTree from '../../src/ui/map-next/notes/NotesTree.vue'
 import PickNotesPage from '../../src/ui/map-next/notes/PickNotesPage.vue'
 
-async function mount(c: Component, props: Record<string, unknown> = {}): Promise<string> {
-  const pinia = createPinia(); setActivePinia(pinia)
+vi.mock('../../src/ui/map-next/notes/NoteBody.vue', () => ({ default: { render: () => null } }))
+
+async function mount(c: Component, props: Record<string, unknown> = {}, seed?: () => void): Promise<string> {
+  const pinia = createPinia(); setActivePinia(pinia); seed?.()
   const app = createSSRApp(c, props), bad: unknown[] = []; app.use(pinia); app.config.errorHandler = (e) => { bad.push(e) }; app.config.warnHandler = () => undefined
   const html = await renderToString(app); if (bad.length) throw bad[0]; return html
+}
+/** 最少的一份：一张图、一个地点、放着两篇笔记（一篇是秘密）。正文组件要真页面，单测里只装到它外面。 */
+const SPOT = { kind: 'feature', layer: 'spots', feature: 'p1' } as const
+/** 后台服务：问什么都答“还没有”，异步的一直等着。 */
+const later = (): unknown => new Proxy(() => new Promise(() => undefined), { get: (_t, k) => (k === 'then' || typeof k === 'symbol' ? undefined : k === 'generation' ? 1 : later()) })
+function seed(): void {
+  vi.spyOn(useAppStore(), 'svc').mockReturnValue(new Proxy({}, { get: (_t, k) => (k === 'rules' ? { get: () => null } : later()) }) as never)
+  const c = useCampaignStore(), note = (id: string, name: string, more = {}) => ({ _id: id, name, pages: [{ _id: `${id}p`, name, type: 'text', flags: { 'trpg-assistant': { entries: [`${name}的正文`] } } }], flags: { 'trpg-assistant': { manual: true, ...more } } })
+  c.owner = { ownerKey: 'test' } as never
+  c.workspace = { ruleId: 'dnd5e2014', data: { kernel: { actors: [] }, map: {
+    folders: [], journal: [note('N1', '仆人宿舍'), note('N2', '敲门暗号', { secret: true })], noteLinks: [], relLinks: [], positions: [], groups: [], sources: [],
+    scenes: [{ _id: 'S1', name: '白石镇', width: 400, height: 300, padding: 0, levels: [{ _id: 'L1', name: '一层' }], flags: {} }],
+    layers: [{ id: 'spots', scene: 'S1', name: '地点', kind: 'place', space: 'px', fields: { name: 'name', category: 'kind' }, style: {}, data: { type: 'FeatureCollection', features: [{ type: 'Feature', id: 'p1', geometry: { type: 'Point', coordinates: [9, 9] }, properties: { name: '白石村', kind: '村镇', note: ['N1', 'N2'] } }] } }],
+  } } } as never
+  useMapStore().setSight('full')
 }
 describe('装得起来', () => {
   beforeEach(() => { (globalThis as { window?: unknown }).window ??= globalThis })
@@ -27,5 +50,12 @@ describe('装得起来', () => {
     await mount(NoteWindow, { pageKey: 'x' })
     const holder = { kind: 'actor', actor: 'a' } as const
     expect(await mount(defineComponent(() => { const links = useLinks(() => holder); return () => h(RelatedView, { holder, links }) }))).toContain('资料')
+  }, 60_000)
+  it('有内容的：一个地点的右栏、【笔记】、挑东西时的右栏、挑笔记页', async () => {
+    const pane = await mount(FeaturePane, { featureKey: 'spots/p1' }, seed); expect(pane).toContain('白石村'); expect(pane).toMatch(/笔记<em>2/); expect(pane).toContain('仆人宿舍')
+    expect((await mount(FeaturePane, { featureKey: 'spots/p1' }, () => { seed(); useMapStore().setSight('limited') }))).toMatch(/笔记<em>1/) // 秘密的那篇不算
+    const notes = await mount(NotesPane, { holder: SPOT, title: '白石村' }, seed); expect(notes).toContain('敲门暗号'); expect(notes).toContain('搜标题和正文')
+    expect(await mount(NotesPane, { holder: { ...SPOT, feature: '别处' }, title: '别处' }, seed)).toContain('还没有笔记')
+    expect(await mount(PickSubject, { holder: SPOT, name: '白石村' }, seed)).toContain('关联'); expect(await mount(PickNotesPage, { pageKey: 'x' }, seed)).toContain('地图上的笔记')
   }, 60_000)
 })

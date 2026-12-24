@@ -17,7 +17,7 @@ import TreeView from '../../kit/tree/TreeView.vue'
 import { freshFolds, useFolds } from '../../kit/tree/folds'
 import type { TreeRow } from '../../kit/tree/types'
 import FeatureMark from '../FeatureMark.vue'
-import NoteInline from './NoteInline.vue'
+import NoteRead from './NoteRead.vue'
 import { useNotePlaces, watchAreas } from './use-places'
 
 type Row = NoteTreeRow & TreeRow
@@ -82,7 +82,7 @@ const markOf = (r: Row): string | null => { const i = (r.kind === 'area' || r.ki
     <div v-if="wide || viewing" class="tp-card pk-card">
       <button v-if="!wide" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet pk-back" data-testid="pick-back" @click="viewing = false"><Icon name="caret-left" :size="14" />笔记</button>
       <p v-if="!live" class="lib-muted pk-hint">点前面的框是勾；点名字，右边就是那一篇。</p>
-      <div v-else :key="unitKey(live.unit)" class="pk-note-view"><h3>{{ live.name }}</h3><NoteInline :note="live.unit.note" :pages="live.pages" readonly :heads="heads" /></div>
+      <div v-else :key="unitKey(live.unit)" class="pk-note-view"><h3>{{ live.name }}</h3><NoteRead v-for="p in live.pages" :key="p" :note="live.unit.note" :page="p" readonly :heads="heads" /></div>
     </div>
     <PickBar @finish="finish" />
   </div>

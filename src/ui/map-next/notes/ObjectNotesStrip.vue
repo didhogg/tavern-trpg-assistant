@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import Icon from '../../kit/Icon.vue'
 import { useMapStore } from '../../../stores/map'
 import type { HolderRef } from '../../../core/map/refs'
-import NotesSection from './NotesSection.vue'
+import NotesPane from '../object/NotesPane.vue'
 
 const props = defineProps<{ holder: HolderRef; title?: string; readonly?: boolean }>()
 const map = useMapStore()
@@ -17,6 +17,6 @@ const notes = computed(() => map.heldOf(props.holder).filter((h) => map.visibleB
     <button class="nt-strip__bar" type="button" :aria-expanded="open" data-testid="notes-strip-toggle" @click="open = !open">
       <Icon name="file-text" :size="14" /><span>本战役笔记 {{ notes }}</span><span class="nt-strip__go">{{ open ? '收起' : '展开' }}<Icon :name="open ? 'caret-up' : 'caret-down'" :size="12" /></span>
     </button>
-    <NotesSection v-if="open" :holder="holder" :title="title" :readonly="readonly" />
+    <NotesPane v-if="open" :holder="holder" :title="title ?? ''" :readonly="readonly" />
   </div>
 </template>
