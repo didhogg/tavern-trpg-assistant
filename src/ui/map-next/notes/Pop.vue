@@ -44,7 +44,7 @@ onMounted(() => {
   root?.addEventListener('scroll', scrolled, true)
   window.addEventListener('resize', place)
   window.visualViewport?.addEventListener('resize', place)
-  if (el.value) { watcher = new ResizeObserver(place); watcher.observe(el.value); const f = props.follow?.(); if (f) watcher.observe(f) }
+  if (el.value) { watcher = new ResizeObserver(() => requestAnimationFrame(() => { if (el.value) place() })); watcher.observe(el.value); const f = props.follow?.(); if (f) watcher.observe(f) }
   void nextTick(place)
 })
 /** 点到插件外面（酒馆的页面上）。 */
