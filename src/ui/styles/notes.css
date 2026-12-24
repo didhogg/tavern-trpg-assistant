@@ -4,9 +4,6 @@
 /* 窄：按弹窗自己的宽度判断（插件窗口可以比浏览器窗口窄得多，不能看整个浏览器视口） */
 /* 编辑器 */
 /* 对象详情里的「笔记」「相关」节 */
-.nt-sec { display: grid; gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
-.nt-sec__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .nt-sec__head h4 { margin: 0; font-size: 1em; }
-.nt-sec h5 { margin: 6px 0 2px; color: var(--text2); font-size: var(--fs-xs); }
 /* 弹窗里的小页 */
 .nt-new { display: grid; gap: var(--sp-2); } .nt-new__row { display: grid; gap: 4px; } .nt-new__row input { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-xs); background: var(--surface); color: inherit; font: inherit; }
 .nt-new__acts { display: flex; justify-content: flex-end; gap: 8px; }
@@ -18,15 +15,6 @@
 /* 完整链接选择页（E04.2）：左分类、右列表；窄屏两层（先分类，再列表） */
 
 /* 「笔记」页签里的卡片（E06.1） */
-.nt-sec__cards { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-.nt-card { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 8px; display: grid; gap: 2px; background: var(--surface); }
-.nt-card.is-bad { border-style: dashed; }
-.nt-card__head { display: flex; align-items: center; gap: 4px; }
-.nt-card__title { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; border: 0; background: transparent; padding: 4px 0; min-height: 32px; text-align: left; cursor: pointer; color: var(--primary-text); overflow-wrap: anywhere; }
-.nt-card__title span { min-width: 0; overflow-wrap: anywhere; }
-.nt-card__open { border: 0; background: transparent; min-width: 32px; min-height: 32px; cursor: pointer; color: inherit; }
-.nt-card__sub, .nt-card__peek { margin: 0; font-size: var(--fs-xs); overflow-wrap: anywhere; }
-.nt-card__peek { color: var(--text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* 图片与附件组（E10） */
 

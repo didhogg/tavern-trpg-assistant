@@ -13,6 +13,8 @@ import RelatedView from '../../src/ui/map-next/related/RelatedView.vue'
 import { useLinks } from '../../src/ui/map-next/related/use-links'
 import PickSubject from '../../src/ui/map-next/PickSubject.vue'
 import FeaturePane from '../../src/ui/map-next/object/FeaturePane.vue'
+import FeatureDetail from '../../src/ui/map-next/object/FeatureDetail.vue'
+import OverlapCard from '../../src/ui/map-next/OverlapCard.vue'
 import NotesPane from '../../src/ui/map-next/object/NotesPane.vue'
 import { useAppStore } from '../../src/stores/app'
 import { useMapStore } from '../../src/stores/map'
@@ -38,7 +40,7 @@ function seed(): void {
   c.workspace = { ruleId: 'dnd5e2014', data: { kernel: { actors: [] }, map: {
     folders: [], journal: [note('N1', '仆人宿舍'), note('N2', '敲门暗号', { secret: true })], noteLinks: [], relLinks: [], positions: [], groups: [], sources: [],
     scenes: [{ _id: 'S1', name: '白石镇', width: 400, height: 300, padding: 0, levels: [{ _id: 'L1', name: '一层' }], flags: {} }],
-    layers: [{ id: 'spots', scene: 'S1', name: '地点', kind: 'place', space: 'px', fields: { name: 'name', category: 'kind' }, style: {}, data: { type: 'FeatureCollection', features: [{ type: 'Feature', id: 'p1', geometry: { type: 'Point', coordinates: [9, 9] }, properties: { name: '白石村', kind: '村镇', note: ['N1', 'N2'] } }] } }],
+    layers: [{ id: 'spots', scene: 'S1', name: '地点', kind: 'place', space: 'px', fields: { name: 'name', category: 'kind' }, style: {}, data: { type: 'FeatureCollection', features: [{ type: 'Feature', id: 'p1', geometry: { type: 'Point', coordinates: [9, 9] }, properties: { name: '白石村', kind: '村镇', note: ['N1', 'N2'], 人口: 268, 特产: '', 开门: { 早: '六点' } } }] } }],
   } } } as never
   useMapStore().setSight('full')
 }
@@ -55,6 +57,8 @@ describe('装得起来', () => {
   it('有内容的：一个地点的右栏、【笔记】、挑东西时的右栏、挑笔记页', async () => {
     const pane = await mount(FeaturePane, { featureKey: 'spots/p1' }, seed); expect(pane).toContain('白石村'); expect(pane).toMatch(/笔记<em>2/); expect(pane).toContain('仆人宿舍')
     expect((await mount(FeaturePane, { featureKey: 'spots/p1' }, () => { seed(); useMapStore().setSight('limited') }))).toMatch(/笔记<em>1/) // 秘密的那篇不算
+    const detail = await mount(FeatureDetail, { featureKey: 'spots/p1' }, seed); expect(detail).toMatch(/属性.*<em>3/); expect(detail).toContain('268'); expect(detail).toContain('六点'); expect(detail).toContain('另有 1 项空着'); expect(detail).not.toContain('村镇')
+    await mount(OverlapCard, {}, seed)
     const notes = await mount(NotesPane, { holder: SPOT, title: '白石村' }, seed); expect(notes).toContain('敲门暗号'); expect(notes).toContain('搜标题和正文')
     expect(await mount(NotesPane, { holder: { ...SPOT, feature: '别处' }, title: '别处' }, seed)).toContain('还没有笔记')
     expect(await mount(PickSubject, { holder: SPOT, name: '白石村' }, seed)).toContain('关联'); expect(await mount(PickNotesPage, { pageKey: 'x' }, seed)).toContain('地图上的笔记')

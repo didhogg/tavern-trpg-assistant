@@ -455,8 +455,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-feat__reset { flex: none; height: 26px; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text2); font-size: var(--fs-sm); cursor: pointer; }
 .mn-feat__reset:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
 .mn-feat__reset:disabled { color: var(--text3); cursor: default; }
-.mn-detail__extra { margin-top: var(--sp-2); }
-.mn-detail__extra-t { margin: 0 0 4px; color: var(--text-muted, var(--text)); font-size: var(--fs-sm, 12px); }
 .mn-feat__dot { flex: none; width: 6px; height: 6px; border-radius: 50%; }
 
 /* ───────── M4：右栏队伍卡 / 附近 / 对象详情（设计 D20） ───────── */
@@ -517,18 +515,12 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-detail__head { display: flex; align-items: flex-start; gap: 6px; min-width: 0; margin-top: -3px; }
 .mn-detail__icon { flex: none; margin-top: 2px; color: var(--primary); }
 .mn-detail__name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; font-size: var(--fs-md, 15px); }
-.mn-detail__name-input { flex: 1; min-width: 0; resize: none; overflow: hidden; display: block; box-sizing: border-box; padding: 0 var(--sp-2); border: 0; border-bottom: 1px solid transparent; border-radius: var(--r-sm); background: #fff; color: var(--text); font: inherit; font-size: var(--fs-md, 15px); line-height: 1.35; overflow-wrap: anywhere; outline: none; box-shadow: none; }
-.mn-detail__name-input:focus, .mn-detail__name-input:focus-visible { outline: none; box-shadow: none; border-bottom-color: var(--primary); }
 .mn-detail__rows { margin: 0; display: grid; gap: 4px; }
 .mn-detail__row { display: grid; grid-template-columns: 56px 1fr; gap: var(--sp-2); align-items: baseline; }
 .mn-detail__row dt { min-width: 0; color: var(--text2); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .mn-detail__row dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .mn-detail__muted { color: var(--text3); font-size: var(--fs-xs); }
-.mn-detail__sel { height: 28px; max-width: 100%; }
 .mn-detail__acts { flex-wrap: wrap; }
-.mn-detail__more { display: grid; gap: 4px; }
-.mn-detail__more-btn { justify-self: start; display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--text2); font-size: var(--fs-sm); cursor: pointer; }
-.mn-detail__more-btn:hover { color: var(--text); }
 .mn-detail__caret { display: inline-block; transition: transform .12s; }
 .mn-detail__caret[data-open='true'] { transform: rotate(90deg); }
 
@@ -1113,7 +1105,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-scenetile.is-selected::after { right: -4px; bottom: -4px; }
 .mn-scenetile.is-selected > .mn-scenetile__img { outline: 0; }
 .mn-tiledetail__thumb { width: 32px; height: 32px; object-fit: cover; border-radius: 4px; }
-.mn-detail__members { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0 8px; font-size: 13px; }
 
 /* 左栏的缩进：作者的分类有几层就往里几级（--ind），每级 9px，每一级都比上一级靠右。要素行没有箭头，把箭头那 24px 空出来，勾和同一级文件夹的勾对齐。默认栏宽 264 下，四层深的名字也露得出 96px */
 .mn-feat__radio { flex: none; width: 16px; height: 16px; margin: 0 2px; accent-color: var(--primary); cursor: pointer; }
@@ -1135,7 +1126,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-pos__in { width: 64px; }
 
 /* 右栏「本战役改过：…  [恢复原样 ▾]」：220 宽放不下标签列，整行铺开、放不下就折行 */
-.mn-detail__edited { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 0; font-size: 13px; }
 
 /* ── 5D 步骤 3：图块的手柄、拖动标签、放置预览、工作台数字框 / 滑块（设计 §9） ── */
 .mn-tilehandles { position: absolute; inset: 0; pointer-events: none; z-index: 640; overflow: hidden; }
@@ -1201,11 +1191,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-emptybox__card { pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 80%; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--r-md, 8px); background: var(--bg); box-shadow: var(--shadow-sm, 0 1px 4px rgba(0, 0, 0, .15)); font-size: var(--fs-sm); }
 
 /* 全部属性页：值一律折行放得下（WebKit 里按钮文字默认不折行，会盖到下一行上）；很长的值限高、内部滚动，不藏内容 */
-.mn-props__row { align-items: start; }
-.mn-props__row dd { display: block; min-width: 0; }
-.mn-props__cell { display: block; box-sizing: border-box; width: 100%; max-height: 9em; overflow: auto; padding: 2px 4px; border: 0; border-radius: 3px; background: transparent; color: inherit; font: inherit; text-align: left; white-space: normal; overflow-wrap: anywhere; word-break: break-word; cursor: text; }
-.mn-props__cell:hover { background: var(--bg-hover); }
-.mn-props__in { width: 100%; box-sizing: border-box; }
 
 /* 笔记图钉（P8-5E R2） */
 .mn-pin { background: none; border: 0; }

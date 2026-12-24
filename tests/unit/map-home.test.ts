@@ -9,7 +9,7 @@ import { readFvtt, readGeoJson, readUvttJson } from '../../src/core/map/sources/
 import { layerItem, planLayer, readProject } from '../../src/core/map/sources/readers/qgis'
 import type { SourceDoc } from '../../src/core/map/sources/records'
 import type { CatalogItem, What } from '../../src/core/map/sources/types'
-import { detailProps } from '../../src/ui/map-next/detail-props'
+import { attrRows } from '../../src/core/map/object-rows'
 import { inFeatureList } from '../../src/ui/map-next/feature-model'
 
 const homes = (items: readonly CatalogItem[]) => Object.fromEntries(items.map((i) => [i.key, homeOf(i)]))
@@ -51,7 +51,7 @@ describe('界面照这个家来', () => {
     const items = [{ ...it0('thing', { geometryFields: [{}] }), key: '点' }], objects = new Map([['点', [{ item: '点', id: '1', value: feat }]]])
     const plain = sourceViews(src(), load(items, objects))[0]!
     expect(noteRefs(plain.features[0]!.properties.note)).toEqual([])
-    expect(detailProps(plain, plain.features[0]!).map((x) => [x.key, x.text])).toEqual([['note', '井里有东西']])
+    expect(attrRows(plain, plain.features[0]!).map((x) => [x.key, x.text])).toEqual([['note', '井里有东西']])
     const id = sourceLayerId('S', plain.id.split('.')[2]!, '点')
     const raw = setFeatureProps({ sources: [src()] }, plain.id ?? id, ['1'], { note: ['N1'] }) as { sources: SourceDoc[] }
     const held = sourceViews(raw.sources[0]!, load(items, objects))[0]!.features[0]!

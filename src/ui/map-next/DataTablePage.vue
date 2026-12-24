@@ -10,7 +10,7 @@ import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
-import ObjectDetail from './ObjectDetail.vue'
+import FeatureDetail from './object/FeatureDetail.vue'
 
 const props = defineProps<{ layer: string; name: string; needsBuild?: boolean; sourceId?: string | null; shelf?: boolean }>()
 const map = useMapStore()
@@ -162,12 +162,13 @@ onBeforeUnmount(() => obs?.disconnect())
   <div ref="root" class="mn-table" data-testid="data-table">
     <template v-if="detail">
       <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="table-detail-back" @click="detail = null; void load()"><Icon name="caret-left" :size="14" />回到表</button>
-      <!-- 详情 = 右栏同一个属性块（规则 1：同一个对象到哪都长一个样）；改名称 / 类型和右栏同一组写函数，其他字段回表里单击格子改 -->
-      <ObjectDetail v-if="detailKey" :key="detailKey" :feature-key="detailKey" embedded data-testid="table-detail" @edited="onDetailEdited" />
+      <!-- 详情 = 右栏的【详情】同一块；名字、类型回表里点那一格改 -->
+      <strong>{{ nameOf(detail) }}</strong>
+      <FeatureDetail v-if="detailKey" :key="detailKey" :feature-key="detailKey" data-testid="table-detail" @edited="onDetailEdited" />
       <p v-else class="trpg-field__hint" data-testid="table-detail-missing">{{ nameOf(detail) }}：这一条现在不在画布上，先打开这张地图再看详情。</p>
       <p v-if="detail.geometry" class="mn-table__actions"><button class="trpg-btn trpg-btn--small" type="button" data-testid="table-detail-locate" @click="onRow(`locate:${detail.id}`)"><Icon name="crosshair" :size="14" />在地图上定位</button></p>
       <p v-else class="trpg-field__hint">这一条没有位置，只有属性。</p>
-      <p class="trpg-field__hint">其他字段回到表里单击格子修改。</p>
+      <p class="trpg-field__hint">名字、类型回到表里点那一格改。</p>
     </template>
 
     <template v-else>

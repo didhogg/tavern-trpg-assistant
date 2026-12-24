@@ -11,7 +11,6 @@ import { sanitizeUi } from '../../src/stores/map-view'
 import { categoryLabel, distanceOnly, distanceText, nearbyGroups, parseUnitValue, radiusUnit, unitValueText, type NearbyCtx } from '../../src/ui/map-next/nearby-view'
 import { geomOfLayer, itemOf, matchRows, nameHit } from '../../src/ui/map-next/feature-model'
 import { SNAP_PX, snapPlace, snapPx } from '../../src/ui/map-next/party-snap'
-import { detailProps } from '../../src/ui/map-next/detail-props'
 import type { NearbyRow } from '../../src/core/map/nearby'
 import type { GridSpec } from '../../src/core/map/grid'
 
@@ -216,23 +215,6 @@ describe('队伍落点磁吸', () => {
     expect(snapPlace(ms, { x: 130, y: 100 }, 0.5, false).at).toBe('L/b') // 缩小一半：16 屏幕像素 = 32 场景像素
   })
   it('按住 Alt = 自由放，不吸', () => { expect(snapPlace(ms, { x: 101, y: 100 }, 1, true)).toEqual({ point: { x: 101, y: 100 } }) })
-})
-
-describe('对象详情属性清单', () => {
-  const layer = { fields: { name: 'label', category: 'kind' } }
-  it('剔除保留键、手画外观、头栏已显示的名称 / 类型字段、空值和嵌套值；常见字段排前；最多 12 条', () => {
-    const props = { label: '旅店', kind: '酒馆', _style: { color: '#000' }, pop: 268, owner: '', note: ['N1'], nested: { a: 1 }, summary: '好住', tags: ['a', 'b'], 'x': 1 }
-    const rows = detailProps(layer, { properties: props })
-    expect(rows.map((r) => r.key)).toEqual(['summary', 'pop', 'tags', 'x'])
-    expect(rows.find((r) => r.key === 'tags')!.text).toBe('a、b')
-  })
-  it('超过 120 字省略可展开；参数全部列出，不封顶', () => {
-    const long = 'x'.repeat(130)
-    const r = detailProps(layer, { properties: { desc: long } })[0]!
-    expect(r.long).toBe(true); expect(r.short.length).toBe(121); expect(r.text).toBe(long)
-    const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`k${i}`, i + 1]))
-    expect(detailProps(layer, { properties: many }).length).toBe(20)
-  })
 })
 
 describe('半径最大值 = 整张图（12-17 修正）', () => {

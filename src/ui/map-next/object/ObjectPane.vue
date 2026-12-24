@@ -3,13 +3,13 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useMapStore } from '../../../stores/map'
 import MoreMenu from '../../kit/MoreMenu.vue'
-import ObjectDetail from '../ObjectDetail.vue'
 import { RO_EDIT } from '../texts'
 import { useMapTools } from '../tools'
 import AddRelated from '../related/AddRelated.vue'
 import RelatedView from '../related/RelatedView.vue'
 import { useLinks } from '../related/use-links'
 import ObjectHead from './ObjectHead.vue'
+import DetailPane from './DetailPane.vue'
 import NotesPane from './NotesPane.vue'
 import TabRow from './TabRow.vue'
 import { ADD_NOTE, useAddNote } from './add-note'
@@ -28,7 +28,7 @@ const was = (map.ui?.detailTab.page ?? 'notes') as Page
 const now = ref<Page>(was === 'related' && links.count.value ? 'related' : was === 'detail' || !notes.value ? 'detail' : 'notes')
 const page = computed<Page>({ get: () => now.value, set: (v) => { now.value = v; map.paneTop = 0; if (box.value) box.value.scrollTop = 0; if (map.ui) map.ui.detailTab.page = v } })
 const editing = computed(() => !map.readOnly && tools.active === 'draw' && tools.dMode === 'select')
-const box = ref<HTMLElement | null>(null), detail = ref<InstanceType<typeof ObjectDetail> | null>(null)
+const box = ref<HTMLElement | null>(null), detail = ref<InstanceType<typeof DetailPane> | null>(null)
 /** 从别处退回来的：停在走开时那一行。 */
 onMounted(() => { const top = map.paneTop; if (top) void nextTick(() => { if (box.value) box.value.scrollTop = top }) })
 function adjust(): void { page.value = 'detail'; void nextTick(() => detail.value?.toIcon()) }
@@ -47,7 +47,7 @@ function adjust(): void { page.value = 'detail'; void nextTick(() => detail.valu
     <div ref="box" class="ob-body" role="tabpanel" tabindex="-1" @scroll.passive="map.paneTop = ($event.target as HTMLElement).scrollTop">
       <NotesPane v-if="page === 'notes'" :holder="holder" :title="model.name" />
       <RelatedView v-else-if="page === 'related'" :holder="holder" :links="links" :title="model.name" />
-      <ObjectDetail v-else ref="detail" :feature-key="model.key" />
+      <DetailPane v-else ref="detail" :model="model" :editing="editing" @done="tools.exit()" />
     </div>
   </section>
 </template>

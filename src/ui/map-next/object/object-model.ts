@@ -29,4 +29,35 @@ export interface ObjectModel {
   /** 【详情】页签右边的 ⋯；空 = 没有。 */
   menu: () => MenuItem[]
   act: (key: string) => void
+  /** 在图上编辑：搬位置、改形状、改颜色大小；没有 = 改不了。 */
+  edit?: () => void
+  groups: () => DetailGroup[]
+}
+/** 【详情】里的一个小页签。 */
+export interface DetailGroup { id: string; label: string; count?: number; rows: DetailRow[]; /** 最上面放 [在图上编辑]。 */ edit?: true }
+export interface DetailRow {
+  key: string
+  /** 左边的字；raw = 作者的字段名，照原样写、在下划线处换行。 */
+  label: string; raw?: true
+  value: string
+  /** 值后面的小字。 */
+  unit?: string; note?: string
+  /** 点一下变格子：start = 格子里开始的字，save 交回一句话 = 没存上的原因。 */
+  start?: string; save?: (s: string) => string | undefined
+  /** 不能改的原因。 */
+  locked?: string
+  /** 改过：前面有 ✎，后面 ↶ 回到原来的。 */
+  edited?: boolean; reset?: () => void
+  /** 点字是打开（网址、名字），点后面空白才是改。 */
+  go?: () => void
+  /** 一格里几个名字，各去各的。 */
+  parts?: ReadonlyArray<{ text: string; go?: () => void }>
+  /** 往里一层。 */
+  into?: 'icon'
+  /** ‹ 第 1 处，共 3 ›。 */
+  step?: { text: string; move: (d: number) => void }
+  /** 后面跟着的小按钮、菜单。 */
+  act?: { label: string; run: () => void }; menu?: { label: string; items: MenuItem[]; run: (key: string) => void }
+  /** 空着的，平时收在最下面一行里。 */
+  blank?: boolean
 }

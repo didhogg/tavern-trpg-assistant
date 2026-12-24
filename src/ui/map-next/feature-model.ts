@@ -1,11 +1,11 @@
 // 左栏「要素」的纯计算（设计 D17 + M4 第 5 条判定口径）：分组按「对象从哪来」判定，不看文件格式。
 //   上组「VTT 战术要素」= 地图自带的场景对象（队伍位置、网格），没有 layer 记录；下组 = 本图当前层级的全部数据图层。
 import type { MapBase } from '../../core/map/base'
-import { FEATURE_STYLE_KEY, featureName, readFeatureStyle, type MapFeature, type MapLayer } from '../../core/map/layers'
+import { featureName, type MapFeature, type MapLayer } from '../../core/map/layers'
 import { readPointIcon, type PointIcon } from '../../core/map/point-icon'
 import { effectiveIcon, type IconLevel } from '../../core/map/icon-resolve'
-import { featureKey, hiddenKey } from '../../core/map/layer-draw'
-import { folderOf, foldersOf, isUncategorized, UNCATEGORIZED, type Folder } from '../../core/map/folders'
+import { shownColor, featureKey, hiddenKey } from '../../core/map/layer-draw'
+import { foldersOf, isUncategorized, UNCATEGORIZED, type Folder } from '../../core/map/folders'
 import { itemShown, triOfLayer, type Tri } from '../../core/map/visibility'
 import { groupTree, type GroupNode } from '../../core/map/layer-groups'
 export type { Tri } from '../../core/map/visibility'
@@ -42,7 +42,7 @@ const norm = (t: string): string => t.normalize('NFKC').trim().toLowerCase()
 const nameOf = (l: MapLayer, f: MapFeature): string => featureName(l, f) || '未命名'
 /** 一个要素行（键 = 图层编号/要素编号，和画布、右栏同一个）。图标一律走统一有效图标；颜色 = 自己的 → 所在文件夹的。 */
 export function itemOf(l: MapLayer, f: MapFeature): ItemRow {
-  const eff = effectiveIcon(l, f), color = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])?.color ?? folderOf(l, f)?.color
+  const eff = effectiveIcon(l, f), color = shownColor(l, f, '') // 空 = 跟着这一层，由左栏配
   return { key: featureKey(l.id, f.id), name: nameOf(l, f), ...(eff ? { icon: eff.icon, iconLevel: eff.level } : {}), ...(color ? { color } : {}) }
 }
 export const nameHit = (name: string, q: string): boolean => { const k = norm(q); return !k || norm(name).includes(k) }

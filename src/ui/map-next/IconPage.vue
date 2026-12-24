@@ -17,7 +17,6 @@ const map = useMapStore()
 const toast = useToastStore()
 const icons = useIconActions()
 const hit = computed(() => map.featureAt(props.featureKey))
-const name = computed(() => (hit.value ? String(hit.value.feature.properties[hit.value.layer.fields.name ?? 'name'] ?? '') || '未命名' : ''))
 const eff = computed(() => icons.effectiveAt(props.featureKey))
 const style = computed(() => readFeatureStyle(hit.value?.feature.properties[FEATURE_STYLE_KEY]) ?? {})
 const noIcon = computed(() => !!style.value.noIcon)
@@ -55,8 +54,7 @@ void POINT_SIZES
 <template>
   <section v-if="hit" class="mn-detail mn-iconpg" data-testid="map-icon-page">
     <div class="mn-detail__bar">
-      <button class="trpg-btn mn-small" type="button" data-testid="map-icon-back" @click="emit('back')">‹ 详情</button>
-      <strong class="mn-detail__name">图标 · {{ name }}</strong>
+      <button class="trpg-btn mn-small" type="button" data-testid="map-icon-back" @click="emit('back')">‹ 图标</button>
     </div>
     <div class="mn-iconpg__now" data-testid="map-icon-now"><PointIconImg v-if="icon && !noIcon" :icon="icon" :color="color" :size="28" /><i v-else class="mn-iconpg__dot" aria-hidden="true" /><span>现在显示：{{ nowText }}</span></div>
     <ol class="mn-iconpg__chain" data-testid="map-icon-chain">
