@@ -63,6 +63,9 @@ button.tv-tog:hover { background: var(--bg-hover); }
 /* 删一组的二选一 */
 .tv-how { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-3); font-size: var(--fs-sm); }
 .tv-how label { display: flex; align-items: flex-start; gap: var(--sp-2); cursor: pointer; }
+/* 圆点、勾用插件的主色，不用系统蓝 */
+.tv-how input, .mn-form__also input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--primary); }
+.mn-form__also { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-sm); cursor: pointer; }
 .tv-how label.is-off { cursor: default; color: var(--text3); }
-.tv-how small { display: block; font-size: var(--fs-xs); color: var(--text2); }
+.tv-how small, .mn-form__also small { display: block; font-size: var(--fs-xs); color: var(--text2); }
 .tv-how__note { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); color: var(--text2); }

@@ -2,13 +2,13 @@
 //   纯函数：交回新 map 段 + 改了的图编号（调用方逐张交官方洗，再一次写入）。
 //   「手动 / 按名称」只是看的方式（tree.ts 的 SortMode）；这里的重排永远按手动顺序算（sort，相同再按名字），
 //   第一次调顺序（sort 全相同）时先按名字排好当起点，不打乱。
-import { atlasOfScene, mapScenes, moveSceneToAtlas, scenesIn } from './atlas'
+import { atlasOfFolder, atlasOfScene, mapScenes, moveSceneToAtlas, scenesIn } from './atlas'
 import { readMap, type FolderData, type SceneData } from './data'
 import { withSceneFlag } from './ops'
 import { canSetParent, effectiveParents, siblingCmp } from './tree'
 
 /** 同一上级下的位置：放在 before 这张同级图之前；before = null = 放在末尾。 */
-export interface Slot { parent: string | null; before: string | null }
+export interface Slot { parent: string | null; before: string | null; /** 放在最外层时，放进哪个文件夹（地图集自己，或里面的一个章节）；不给 = 不动。 */ folder?: string }
 export type Step = 'up' | 'down' | 'first' | 'last'
 
 /** 手动顺序下，atlas 这批图里某个上级名下的全部同级图（含 id 自己），按显示顺序。 */
@@ -17,13 +17,19 @@ export function siblingsUnder(scenes: readonly SceneData[], parent: string | nul
   return scenes.filter((s) => (parents.get(s._id) ?? null) === parent).sort(siblingCmp('manual'))
 }
 
+/** 和它排在一起的：同一个上级下面的；都在最外层时，还要在同一个章节里。 */
+export function peersOf(scenes: readonly SceneData[], id: string): SceneData[] {
+  const me = scenes.find((s) => s._id === id), parent = currentParent(scenes, id), all = siblingsUnder(scenes, parent)
+  return parent === null ? all.filter((s) => (s.folder ?? null) === (me?.folder ?? null)) : all
+}
+
 /** 一张图现在的上级（孤儿、成环 = 顶层）。 */
 export const currentParent = (scenes: readonly SceneData[], id: string): string | null => effectiveParents(scenes).get(id) ?? null
 
 /** 上移 / 下移 / 最前 / 最后 要落到哪里；已经在头 / 尾（或只有一个）= null（没有动作）。 */
 export function stepSlot(scenes: readonly SceneData[], id: string, step: Step): Slot | null {
   const parent = currentParent(scenes, id)
-  const sibs = siblingsUnder(scenes, parent)
+  const sibs = peersOf(scenes, id)
   const at = sibs.findIndex((s) => s._id === id)
   if (at < 0 || sibs.length < 2) return null
   const rest = sibs.filter((s) => s._id !== id)
@@ -37,7 +43,7 @@ export function stepSlot(scenes: readonly SceneData[], id: string, step: Step): 
 export interface PositionChoice { label: string; slot: Slot; /** 已经是现在的位置 */ here: boolean }
 export function positionChoices(scenes: readonly SceneData[], id: string): PositionChoice[] {
   const parent = currentParent(scenes, id)
-  const sibs = siblingsUnder(scenes, parent)
+  const sibs = peersOf(scenes, id)
   const rest = sibs.filter((s) => s._id !== id)
   const at = sibs.findIndex((s) => s._id === id)
   const out: PositionChoice[] = [{ label: '放在最前', slot: { parent, before: rest[0]?._id ?? null }, here: at === 0 }]
@@ -54,6 +60,8 @@ export function placeScene(raw: unknown, id: string, slot: Slot): { map: Record<
   if (slot.parent !== null && !inAtlas.some((s) => s._id === slot.parent)) throw new Error('上级地图要在同一个地图集里')
   if (!canSetParent(inAtlas, id, slot.parent)) throw new Error('不能挂到自己的子地图下')
   if (slot.before === id) throw new Error('不能放在自己之前')
+  if (slot.folder && atlasOfFolder(view, slot.folder) !== atlasOfScene(view, me)) throw new Error('要放的章节不在这个地图集里')
+  const rebox = slot.parent === null && !!slot.folder && me.folder !== slot.folder
   const sibs = siblingsUnder(inAtlas, slot.parent).filter((s) => s._id !== id)
   let at = sibs.length
   if (slot.before !== null) {
@@ -64,12 +72,12 @@ export function placeScene(raw: unknown, id: string, slot: Slot): { map: Record<
   const oldParent = currentParent(inAtlas, id)
   const reparent = oldParent !== slot.parent
   // 原地放回去（上级和先后都没变）= 什么都不写，sort 全相同的起点也不被改动
-  if (!reparent && siblingsUnder(inAtlas, slot.parent).every((s, i) => s._id === list[i]!._id)) return { map: raw as Record<string, unknown>, changed: [] }
+  if (!reparent && !rebox && siblingsUnder(inAtlas, slot.parent).every((s, i) => s._id === list[i]!._id)) return { map: raw as Record<string, unknown>, changed: [] }
   const target = new Map(list.map((s, i) => [s._id, (i + 1) * 100]))
   return mapScenes(raw, (s, sid) => {
     const sort = target.get(sid)
     if (sort === undefined) return null
-    if (sid === id) return reparent || s.sort !== sort ? withSceneFlag({ ...s, sort }, 'parent', slot.parent ?? undefined) : null
+    if (sid === id) return reparent || rebox || s.sort !== sort ? withSceneFlag({ ...s, sort, ...(rebox ? { folder: slot.folder } : {}) }, 'parent', slot.parent ?? undefined) : null
     return s.sort === sort ? null : { ...s, sort }
   })
 }
@@ -78,7 +86,7 @@ export function placeScene(raw: unknown, id: string, slot: Slot): { map: Record<
 export function placeSceneAcross(raw: unknown, id: string, to: Slot & { atlas: string; withKids: boolean }): { map: Record<string, unknown>; changed: string[] } {
   const view = readMap(raw).view, me = view.scenes.find((s) => s._id === id)
   if (!me) throw new Error(`找不到地图：${id}`)
-  const slot = { parent: to.parent, before: to.before }
+  const slot: Slot = { parent: to.parent, before: to.before, ...(to.folder ? { folder: to.folder } : {}) }
   if (atlasOfScene(view, me) === to.atlas) return placeScene(raw, id, slot)
   const a = moveSceneToAtlas(raw, id, to.atlas, to.withKids), b = placeScene(a.map, id, slot)
   return { map: b.map, changed: [...new Set([...a.changed, ...b.changed])] }

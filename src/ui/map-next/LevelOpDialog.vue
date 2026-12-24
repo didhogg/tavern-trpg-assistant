@@ -16,7 +16,8 @@ import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 import { levelImpactText, mergeImpactText } from './level-op-text'
 import { NAME_MAX } from './new-blank'
-import { LOOSE_ID, indentOf } from './tree-model'
+import { indentOf } from '../kit/tree/types'
+import { LOOSE_ID } from './tree-model'
 
 const props = defineProps<{ mode: 'move' | 'split' | 'merge'; scene: string; level?: string; target?: string }>()
 const map = useMapStore()
@@ -63,7 +64,7 @@ onMounted(() => {
   atlasPick.value = atlasOf.value ?? map.atlasList[0]?._id ?? ''
 })
 const atlasOptions = computed(() => map.atlasList.map((a) => ({ value: a._id, label: a.name })))
-const parentOptions = computed(() => [{ value: TOP, label: '放在集顶层（无上级）' }, ...map.flatIn(atlasPick.value || null).map(({ scene, depth }) => ({ value: scene._id, label: `${'　'.repeat(indentOf(depth))}${scene.name}` }))])
+const parentOptions = computed(() => [{ value: TOP, label: '放在集顶层（无上级）' }, ...map.flatIn(atlasPick.value || null).map(({ scene, depth }) => ({ value: scene._id, label: `${'　'.repeat(indentOf({ depth: depth }))}${scene.name}` }))])
 watch(atlasPick, () => { if (!parentOptions.value.some((o) => o.value === parentPick.value)) parentPick.value = TOP })
 const labelOf = (v: string, opts: Array<{ value: string; label: string }>): string => opts.find((o) => o.value === v)?.label.trim() ?? ''
 const nameErr = computed(() => {
@@ -150,7 +151,7 @@ async function go(): Promise<void> {
       <div class="mn-pick mn-levelop__pick" role="radiogroup" :aria-label="mode === 'move' ? '选择目标地图' : '选择要并进的地图'" data-testid="map-levelop-list">
         <template v-for="g in groups" :key="g.id">
           <p class="mn-levelop__group">{{ g.name }}</p>
-          <button v-for="r in g.rows" :key="r.id" type="button" class="mn-pick__row" role="radio" :aria-checked="pick === r.id" :disabled="!!r.why || !!onlyLevelWhy" :style="{ paddingLeft: `${8 + indentOf(r.depth) * 14}px` }" :data-testid="`map-levelop-opt-${r.id}`" @click="pick = r.id">
+          <button v-for="r in g.rows" :key="r.id" type="button" class="mn-pick__row" role="radio" :aria-checked="pick === r.id" :disabled="!!r.why || !!onlyLevelWhy" :style="{ paddingLeft: `${8 + indentOf({ depth: r.depth }) * 14}px` }" :data-testid="`map-levelop-opt-${r.id}`" @click="pick = r.id">
             <i class="mn-pick__dot" aria-hidden="true" /><Icon name="map-trifold" :size="14" /><span class="mn-pick__name">{{ r.name }}</span><em v-if="r.why" class="mn-pick__why">{{ r.why }}</em><em v-else class="mn-pick__why">{{ r.levels }}层</em>
           </button>
         </template>

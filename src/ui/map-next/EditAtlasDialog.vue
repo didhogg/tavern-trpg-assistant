@@ -1,29 +1,26 @@
 <script setup lang="ts">
-// 「编辑地图集」小弹窗（设计 a5fe6510 M2-1）：名称必填 ≤60 字、首尾 trim、同战役不重名；简介选填 ≤300 字带计数。双键 [取消] [保存]。无改动 / 出错禁提交。
+// 「编辑简介…」小窗：选填 ≤300 字带计数。改名在树上原地打字。双键 [取消] [保存]，没改不能存。
 import { computed, ref } from 'vue'
+import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import Icon from '../kit/Icon.vue'
-import { NAME_MAX, atlasNameError } from './new-blank'
 import { useSpaceOps } from './space-ops'
 
 const DESC_MAX = 300
 const props = defineProps<{ atlas: string; shelf?: boolean }>()
 const ops = useSpaceOps(!!props.shelf)
-const modal = useModalStore()
+const modal = useModalStore(), map = useMapStore()
 const cur = computed(() => ops.atlases.value.find((a) => a._id === props.atlas) ?? null)
-const was = { name: cur.value?.name ?? '', desc: String((cur.value as unknown as { description?: string } | null)?.description ?? '') }
-const name = ref(was.name)
-const desc = ref(was.desc)
+const was = String((cur.value as unknown as { description?: string } | null)?.description ?? '')
+const desc = ref(was)
 const busy = ref(false)
 const failure = ref('')
-const nameErr = computed(() => atlasNameError(name.value, ops.atlases.value, props.atlas))
-const changed = computed(() => name.value.trim() !== was.name.trim() || desc.value !== was.desc)
-const canSave = computed(() => !nameErr.value && desc.value.length <= DESC_MAX && changed.value && !busy.value && !ops.readOnly.value)
+const canSave = computed(() => desc.value.length <= DESC_MAX && desc.value !== was && !busy.value && !map.readOnly)
 
 async function save(): Promise<void> {
   if (!canSave.value) return
   busy.value = true; failure.value = ''
-  try { await ops.editAtlas(props.atlas, { name: name.value.trim(), description: desc.value }); modal.done() } catch (e) { failure.value = e instanceof Error ? e.message : String(e) } finally { busy.value = false }
+  try { await ops.editAtlas(props.atlas, { description: desc.value }); modal.done() } catch (e) { failure.value = e instanceof Error ? e.message : String(e) } finally { busy.value = false }
 }
 </script>
 
@@ -31,13 +28,8 @@ async function save(): Promise<void> {
   <form class="mn-form" data-testid="map-edit-atlas" novalidate @submit.prevent="save">
     <p v-if="failure" class="trpg-field__err mn-form__fail" data-testid="map-edit-atlas-failure"><Icon name="warning" :size="14" />没有保存成功：{{ failure }}</p>
     <div class="trpg-field">
-      <label class="trpg-field__label" for="mn-atlas-name">地图集名称</label>
-      <input id="mn-atlas-name" v-model="name" class="trpg-input" type="text" :maxlength="NAME_MAX" data-autofocus data-testid="map-edit-atlas-name" :aria-invalid="nameErr && name !== was.name ? 'true' : undefined" autocomplete="off" />
-      <span v-if="nameErr && name !== was.name" class="trpg-field__err" data-testid="map-edit-atlas-name-err"><Icon name="warning" :size="14" />{{ nameErr }}</span>
-    </div>
-    <div class="trpg-field">
-      <label class="trpg-field__label" for="mn-atlas-desc">简介（选填）</label>
-      <textarea id="mn-atlas-desc" v-model="desc" class="trpg-input" rows="3" :maxlength="DESC_MAX" data-testid="map-edit-atlas-desc" />
+      <label class="trpg-field__label" for="mn-atlas-desc">「{{ cur?.name }}」的简介（选填）</label>
+      <textarea id="mn-atlas-desc" v-model="desc" class="trpg-input" rows="4" data-autofocus :maxlength="DESC_MAX" data-testid="map-edit-atlas-desc" />
       <span class="trpg-field__hint mn-form__count" data-testid="map-edit-atlas-count">{{ desc.length }} / {{ DESC_MAX }}</span>
     </div>
     <div class="mn-form__actions">

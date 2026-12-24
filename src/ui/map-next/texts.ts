@@ -2,8 +2,6 @@
 export const PHASE_1B = '下一阶段（1B）开放'
 export const NO_BASE_TIP = '添加底图或数据后可用'
 export const READ_ONLY_TIP = '插件在另一个窗口里已打开，这个窗口只能查看'
-/** 「改上级」一个能选的上级都没有时，菜单项灰禁并在名字下面写这句（不靠悬停，触屏看得到）。 */
-export const NO_PARENT_TIP = '本集无其他可选上级'
 /** R0：写入类方框下方的 1 行提示 */
 export const READ_ONLY_LINES = ['插件在另一个窗口里已打开，', '这个窗口只能查看，不能新建或修改。'] as const
 // C5 空白图（1A/1B 静默方框）
@@ -58,6 +56,6 @@ export const PARTY_PAUSED = (tool: string): string => `${tool}使用中 · 队�
 /** 手动顺序相关菜单项灰显的原因（P8-4 A3）。 */
 export const NAME_ORDER_TIP = '按名称排列中，先切到手动顺序'
 /** 只有一层的图不能搬层 / 拆出（P8-4 A5）。 */
-export const ONE_LEVEL_TIP = '这张图只有这一层：整张并进别的图用「并入…」，挪位置用改上级或移至其他集'
+export const ONE_LEVEL_TIP = '这张图只有这一层：整张并进别的图用「并入其他地图作为一层…」，挪位置用「移到…」'
 /** 多层的图不能整张并入（P8-4 A5）。 */
 export const MANY_LEVELS_TIP = '只有一层的图才能并成别的图的一层，可以先把其他层拆出去'

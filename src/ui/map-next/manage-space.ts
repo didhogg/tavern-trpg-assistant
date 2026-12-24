@@ -3,7 +3,7 @@
 import { computed, type ComputedRef } from 'vue'
 import { atlasOfScene } from '../../core/map/atlas'
 import type { MapCatalog } from '../../core/map/content/catalog'
-import type { SceneData } from '../../core/map/data'
+import type { FolderData, SceneData } from '../../core/map/data'
 import type { SortMode } from '../../core/map/tree'
 import { useMapLibraryStore } from '../../stores/map-library'
 import { useMapStore } from '../../stores/map'
@@ -15,6 +15,8 @@ export interface MapSpace {
   /** 地图集编号 → 里面的图（未归类 = LOOSE_ID）。 */
   scenes: ReadonlyMap<string, readonly SceneData[]>
   all: readonly SceneData[]
+  /** 场景文件夹：地图集里面的下级文件夹是章节。 */
+  folders?: readonly FolderData[]
   /** 同级和地图集怎么排（本战役一个、地图库一个；地图包导出树按名称）。 */
   order: SortMode
   catalogOf: (scene: string) => MapCatalog | null
@@ -27,7 +29,7 @@ export function useCampaignSpace(): ComputedRef<MapSpace> {
     const scenes = new Map<string, readonly SceneData[]>()
     for (const a of map.atlasList) scenes.set(a._id, map.scenesOf(a._id))
     scenes.set(LOOSE_ID, map.loose)
-    return { kind: 'campaign', atlases: map.atlasList.map((a) => ({ id: a._id, name: a.name })), scenes, all: map.scenes, order: map.sceneOrder, catalogOf: (id) => map.mapContent(id) }
+    return { kind: 'campaign', atlases: map.atlasList.map((a) => ({ id: a._id, name: a.name })), scenes, all: map.scenes, folders: map.mapView.folders, order: map.campaignOrder, catalogOf: (id) => map.mapContent(id) }
   })
 }
 
@@ -45,7 +47,7 @@ export function useShelfSpace(): ComputedRef<MapSpace> {
     const own = view.scenes.filter((s) => shown.has(s._id))
     for (const s of own) { const a = atlasOfScene(view, s) ?? LOOSE_ID; (scenes.get(a) ?? scenes.get(LOOSE_ID)!).push(s) }
     return {
-      kind: 'shelf', atlases: map.shelfAtlases.map((a) => ({ id: a._id, name: a.name })), scenes, all: own, order: map.libraryOrder,
+      kind: 'shelf', atlases: map.shelfAtlases.map((a) => ({ id: a._id, name: a.name })), scenes, all: own, folders: view.folders, order: map.libraryOrder,
       catalogOf: (id) => { const v = lib.baseOf(id)?.versions.at(-1); return v ? map.versionContent(v) : null },
     }
   })

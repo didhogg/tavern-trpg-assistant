@@ -36,6 +36,20 @@ describe('统一挂接入口', () => {
   })
 })
 
+describe('最外层的一篇第一次放到别处：文件夹里也还在', () => {
+  const start = () => fake({ scenes: [], layers: [], folders: [{ _id: 'F', name: '夹', type: 'JournalEntry' }], journal: [{ _id: 'N', name: '旧的', pages: [{ _id: 'p' }] }, { _id: 'I', name: '夹里的', folder: 'F', pages: [{ _id: 'q' }] }, { _id: 'B', name: '一本', pages: [{ _id: 'x' }, { _id: 'y' }] }] })
+  const tops = (f: ReturnType<typeof fake>): string[] => (f.get().journal as Row[]).filter((j) => ((j.flags as Row | undefined)?.['trpg-assistant'] as Row | undefined)?.top === true).map((j) => String(j._id))
+  const other = { kind: 'item', actor: 'kernel0000000001', item: 'i1' } as const
+  it('拖过去、放上去都记；撤销逐字回去；在文件夹里的、一本好几页的不记', () => {
+    const f = start(), api = useMapNotes(f.deps as never), was = JSON.stringify(f.get()), undo = api.carryNote({ note: 'N', page: null }, { to: actor })
+    expect(tops(f)).toEqual(['N']); undo(); expect(JSON.stringify(f.get())).toBe(was)
+    api.attachScope(actor, 'N', 'whole'); api.attachScope(actor, 'I', 'whole'); api.attachScope(actor, 'B', 'whole'); expect(tops(f)).toEqual(['N'])
+  })
+  it('直接写在东西上的不记；它再多放一处也不记', async () => {
+    const f = start(), api = useMapNotes(f.deps as never), id = await api.createNote({ name: '写在人身上', holder: actor }); expect(tops(f)).toEqual([]); api.carryNote({ note: id, page: null }, { to: other }); expect(tops(f)).toEqual([])
+  })
+})
+
 describe('没有原生槽的持有者：手动关联进 map.relLinks', () => {
   const rd = (f: ReturnType<typeof fake>) => useMapRelations({ ...f.deps, notes: computed(() => []), holders: computed(() => new Map()), regionLayers: computed(() => []), featurePoint: () => null } as never)
   it('人物关联物品 / 网址；重复不重复；不能关联自己；移除只拿掉这一条', async () => {
@@ -64,7 +78,7 @@ describe('笔记图钉、单篇导出', () => {
       kernelFolder: async (op: unknown) => op, kernelJournal: async (d: Row) => d, storeBytes: async () => null, sight: () => 'full' as const,
     }
     const api = useMapNotes(deps as never)
-    const id = await api.addNotePin('S', 'N', 'p1', { x: 10.4, y: 20.6 })
+    const { id } = await api.addNotePin('S', 'N', 'p1', { x: 10.4, y: 20.6 })
     const pin = ((block.value.scenes as Row[])[0]!.notes as Row[])[0]!
     expect(pin).toMatchObject({ _id: id, entryId: 'N', pageId: 'p1', x: 10, y: 21 })
     await expect(api.addNotePin('S', 'N', 'nope', { x: 1, y: 1 })).rejects.toThrow(/不在这篇笔记里/)

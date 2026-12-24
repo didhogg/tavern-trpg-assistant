@@ -13,7 +13,8 @@ import { buildTree, flattenTree } from '../../core/map/tree'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import Icon from '../kit/Icon.vue'
-import { LOOSE_ID, indentOf } from './tree-model'
+import { indentOf } from '../kit/tree/types'
+import { LOOSE_ID } from './tree-model'
 
 /** 选好的结果：放到哪张图（已有的 id / 本批新建的 key）的哪一层（null = 整图共用），当作什么。 */
 export interface PlaceChoice { map: PlanRef; level: PlanRef | null; as: PutAs }
@@ -138,15 +139,15 @@ async function go(): Promise<void> {
       <template v-for="g in shown" :key="g.id">
         <p class="mn-levelop__group" :data-testid="`place-group-${g.id}`">{{ g.name }}</p>
         <div v-for="m in g.maps" :key="refId(m.ref)" class="mn-place__map" :data-testid="`place-map-${refId(m.ref)}`">
-          <button type="button" class="mn-pick__row mn-place__maphead" :style="{ paddingLeft: `${8 + indentOf(m.depth) * 14}px` }" :aria-expanded="isOpen(m)" @click="toggle(m)">
+          <button type="button" class="mn-pick__row mn-place__maphead" :style="{ paddingLeft: `${8 + indentOf({ depth: m.depth }) * 14}px` }" :aria-expanded="isOpen(m)" @click="toggle(m)">
             <Icon :name="isOpen(m) ? 'caret-down' : 'caret-right'" :size="12" /><Icon name="map-trifold" :size="14" /><span class="mn-pick__name">{{ m.name }}</span>
             <em v-if="m.pending" class="mn-place__new">新建</em><em v-else class="mn-pick__why">{{ m.levels.length }}层</em>
           </button>
           <template v-if="isOpen(m)">
-            <button type="button" class="mn-pick__row mn-place__leaf" role="radio" :aria-checked="isPicked(m, null)" :style="{ paddingLeft: `${28 + indentOf(m.depth) * 14}px` }" :data-testid="`place-shared-${refId(m.ref)}`" @click="choose(m, null)">
+            <button type="button" class="mn-pick__row mn-place__leaf" role="radio" :aria-checked="isPicked(m, null)" :style="{ paddingLeft: `${28 + indentOf({ depth: m.depth }) * 14}px` }" :data-testid="`place-shared-${refId(m.ref)}`" @click="choose(m, null)">
               <i class="mn-pick__dot" aria-hidden="true" /><Icon name="file" :size="14" /><span class="mn-pick__name">整图共用</span>
             </button>
-            <button v-for="l in m.levels" :key="refId(l.ref)" type="button" class="mn-pick__row mn-place__leaf" role="radio" :aria-checked="isPicked(m, l)" :style="{ paddingLeft: `${28 + indentOf(m.depth) * 14}px` }" :data-testid="`place-level-${refId(l.ref)}`" @click="choose(m, l)">
+            <button v-for="l in m.levels" :key="refId(l.ref)" type="button" class="mn-pick__row mn-place__leaf" role="radio" :aria-checked="isPicked(m, l)" :style="{ paddingLeft: `${28 + indentOf({ depth: m.depth }) * 14}px` }" :data-testid="`place-level-${refId(l.ref)}`" @click="choose(m, l)">
               <i class="mn-pick__dot" aria-hidden="true" /><Icon name="stack" :size="14" /><span class="mn-pick__name">{{ l.name }}</span>
               <em v-if="l.pending" class="mn-place__new">新建</em><em v-else-if="l.hasBase && kind === 'image'" class="mn-pick__why" :title="l.baseName">已有底图{{ l.baseName ? ` ${l.baseName}` : '' }}</em>
             </button>

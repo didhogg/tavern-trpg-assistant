@@ -11,7 +11,7 @@ import { embeddedIndex, withEmbedded } from '../core/map/objects'
 import { docId } from '../core/map/ids'
 import {
   NOTE_FOLDER_TYPE, canMoveFolder, deleteNoteFolderIn, deleteNoteIn, renamePageIn, setPageSecretIn, fileNote, findFolderPath, newFolderData, newNoteData, noteHolders, noteRefs,
-  readNoteFolders, readNotes, renameNote, setNoteFlags, setNoteSecretIn, setPageEntries, unsetPageEntries, sourceFolderPlan, type SourceFolderRule,
+  readNoteFolders, readNotes, renameNote, setNoteFlags, setNoteSecretIn, setPageEntries, unsetPageEntries, sourceFolderPlan, withTop, type SourceFolderRule,
 } from '../core/map/journal'
 import { bodyEnvOf } from '../core/map/note-body'
 import { holds } from '../core/map/note-cover'
@@ -28,7 +28,7 @@ import { mergeRelLinks, readNoteLinks, readRelLinks, type AssetUse, type RelLink
 import { NoteIndexSync } from '../core/map/note-index'
 import type { Sight } from '../core/map/note-visibility'
 import type { HolderRef } from '../core/map/refs'
-import { parseSourceLayerId } from '../core/map/content/views'
+import { parseSourceLayerId, sourceLayerScene } from '../core/map/content/views'
 import { editKey, readSources } from '../core/map/sources/records'
 import type { MapFolderOp } from '../rules/kernel/frame/commands-map'
 
@@ -48,7 +48,8 @@ export interface MapNotesDeps {
   scenes: ComputedRef<SceneData[]>
   write: (fn: (map: unknown) => Row) => void
   /** 改一张图的原样对象（交官方 Scene 类洗）。 */
-  edit: (id: string, change: (scene: Row) => Row, ensure?: () => void) => Promise<void>
+  /** also = 同一次写入里顺带改的别的。 */
+  edit: (id: string, change: (scene: Row) => Row, ensure?: () => void, also?: (map: Row) => Row) => Promise<void>
   kernelFolder: (op: MapFolderOp) => Promise<Row>
   /** 交结算小窗官方 JournalEntry 类洗。 */
   kernelJournal: (data: Row) => Promise<Row>
@@ -205,11 +206,24 @@ export function useMapNotes(d: MapNotesDeps) {
   const nativeNotes = (h: { layer: string; feature: string }): string[] => noteRefs(featureAnywhere(`${h.layer}/${h.feature}`)?.feature.properties.note)
   /** 一个持有者现在挂着哪些笔记（原生槽 + 扩展合并读取）。 */
   const heldOf = (holder: HolderRef) => heldBy(rawMap(), holder, nativeNotes)
+  /**
+   * 在「我的文件夹」最外层、哪都没放的一篇，第一次放到别处：同一次写入里记上 top，文件夹里也还在（稿 §5.3.6）。
+   * 直接写在地点上的、好几页的日志不用记；东西已经没了的不算放着。
+   */
+  function keepsTop(id: string): (map: Row) => Row {
+    const n = noteById.value.get(id), raw = (Array.isArray(rawJournal.value) ? rawJournal.value : []).find((j): j is Row => isObject(j) && j._id === id)
+    if (!n || !raw || n.folder || n.top || (Array.isArray(raw.pages) && raw.pages.length > 1)) return (map) => map
+    const there = (source: string): boolean => { const h = parseKey(source); return !!h && (h.kind !== 'feature' || !!featureAnywhere(`${h.layer}/${h.feature}`) || (sourceLayerScene(readSources(rawMap()).sources, h.layer) !== null && lostName(`${h.layer}/${h.feature}`) === null)) }
+    const placed = [undefined, ...n.pages.map((p) => p.id)].some((p) => noteIndex.value.incoming(noteKey(id, p)).some((c) => c.reason === 'attach' && there(c.source)))
+      || d.scenes.value.some((s) => Array.isArray(s.notes) && (s.notes as unknown[]).some((p) => isObject(p) && p.entryId === id))
+    return placed ? (map) => map : (map) => ({ ...map, journal: (map.journal as unknown[]).map((j) => (isObject(j) && j._id === id ? withTop(j) : j)) })
+  }
   /** 挂上 / 换范围 / 解除（scope：'whole' 整篇；页编号数组 = 指定页；null = 解除）。一次提交；不复制正文，也不往对象上摊写图片。 */
   function attachScope(holder: HolderRef, note: string, scope: Scope, expectPages?: readonly string[]): void {
     guard()
     if (holder.kind === 'feature') featureOrThrow(`${holder.layer}/${holder.feature}`)
-    d.write((map) => setHolderScope(blockForWrite(map), holder, note, scope, { newId: docId, nativeNotes, ...(expectPages ? { expectPages } : {}) }))
+    const keep = scope === null ? (map: Row): Row => map : keepsTop(note)
+    d.write((map) => keep(setHolderScope(blockForWrite(map), holder, note, scope, { newId: docId, nativeNotes, ...(expectPages ? { expectPages } : {}) })))
   }
   /**
    * 解除一处挂接，并交回「恢复」（没挂过 = null）：恢复只在原战役 / 分支 / 空间里、且这里还没又挂上这篇时才写，
@@ -241,15 +255,15 @@ export function useMapNotes(d: MapNotesDeps) {
   const official = (sc: unknown, at: { x: number; y: number }): { x: number; y: number } => { const r = sceneRectOf(sc as never); return { x: Math.round(at.x + r.x), y: Math.round(at.y + r.y) } }
   /**
    * 在地图上放一枚笔记图钉（官方 Scene.notes：entryId / pageId + 位置）：位置归场景对象，指向归笔记；删图钉不删笔记。
-   * 写入走场景的官方校验（edit），失败不留半个图钉。交回图钉编号。
+   * 写入走场景的官方校验（edit），失败不留半个图钉。交回图钉编号和撤销。
    */
-  async function addNotePin(sceneId: string, note: string, page: string | null, at: { x: number; y: number }): Promise<string> {
+  async function addNotePin(sceneId: string, note: string, page: string | null, at: { x: number; y: number }): Promise<{ id: string; undo: () => void }> {
     guard(); noteOrThrow(note)
     if (page && !noteOrThrow(note).pages.some((p) => p.id === page)) throw new Error('这一页不在这篇笔记里了')
     const id = docId()
     const where = d.context?.()
-    await d.edit(sceneId, (sc) => withEmbedded(sc, 'notes', id, { _id: id, entryId: note, pageId: page, ...official(sc, at), flags: { [MAP_FLAG]: { pin: true } } }), () => stillHere(where))
-    return id
+    const undo = await undoableLater(() => d.edit(sceneId, (sc) => withEmbedded(sc, 'notes', id, { _id: id, entryId: note, pageId: page, ...official(sc, at), flags: { [MAP_FLAG]: { pin: true } } }), () => stillHere(where), keepsTop(note)))
+    return { id, undo }
   }
   /** 这张图上插件放的笔记图钉（按视角过滤：指向看不到的篇 / 页的不返回，名字也只从看得到的内容取；指向已删笔记的留着，标「已删」）。 */
   function pinsOf(sceneId: string): Array<{ id: string; note: string | null; page: string | null; x: number; y: number; name: string; gone: boolean }> {
@@ -345,9 +359,16 @@ export function useMapNotes(d: MapNotesDeps) {
   const pickTouched = (): Row => Object.fromEntries(TOUCHED.map((k) => [k, rawMap()[k]]))
   /** 做一件事，并交回它的撤销：撤销前核对落点没变、这些数据自从这件事之后没被改过，才写回做之前的样子。 */
   function undoable(fn: () => void): () => void {
-    const where = d.context?.()
-    const before = pickTouched()
+    const where = d.context?.(), before = pickTouched()
     fn()
+    return backTo(where, before)
+  }
+  async function undoableLater(fn: () => Promise<void>): Promise<() => void> {
+    const where = d.context?.(), before = pickTouched()
+    await fn()
+    return backTo(where, before)
+  }
+  function backTo(where: string | undefined, before: Row): () => void {
     const after = pickTouched()
     return () => {
       guard(); stillHere(where)
@@ -365,8 +386,8 @@ export function useMapNotes(d: MapNotesDeps) {
   function carryNote(u: HeldRow, o: { from?: HolderRef | null; to?: HolderRef | null; before?: HeldRow | null }): () => void {
     guard()
     for (const h of [o.from, o.to]) if (h?.kind === 'feature') featureOrThrow(`${h.layer}/${h.feature}`)
-    const deps = { newId: docId, nativeNotes }
-    return undoable(() => d.write((map) => { const b = blockForWrite(map), on = o.to ? withUnit(b, o.to, u, true, deps, o.before ?? null) : b; return o.from ? withUnit(on, o.from, u, false, deps) : on }))
+    const deps = { newId: docId, nativeNotes }, keep = o.to ? keepsTop(u.note) : (map: Row): Row => map
+    return undoable(() => d.write((map) => { const b = blockForWrite(map), on = o.to ? keep(withUnit(b, o.to, u, true, deps, o.before ?? null)) : b; return o.from ? withUnit(on, o.from, u, false, deps) : on }))
   }
   const placePageAt = (note: string, page: string, before: string | null): (() => void) => { guard(); noteOrThrow(note); return undoable(() => d.write((map) => placePage(blockForWrite(map), note, page, before))) }
   /**

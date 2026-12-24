@@ -140,3 +140,17 @@ describe('放到别的集里某张图下面（一次算完）', () => {
     expect(() => placeSceneAcross(raw(), 'N', { atlas: 'F', parent: 'W', before: null, withKids: true })).toThrow(/自己的子地图/); expect(() => placeSceneAcross(raw(), 'N', { atlas: 'G', parent: 'O', before: null, withKids: true })).toThrow(/同一个地图集/)
   })
 })
+
+describe('章节（地图集里的下级文件夹）', () => {
+  const sc = (id: string, folder: string, sort: number): Record<string, unknown> => ({ _id: id, name: id, folder, sort, levels: [], flags: {} })
+  const raw = { folders: [{ _id: 'A', name: '集', type: 'Scene', folder: null }, { _id: 'C1', name: '一', type: 'Scene', folder: 'A' }, { _id: 'C2', name: '二', type: 'Scene', folder: 'A' }, { _id: 'Z', name: '别的集', type: 'Scene', folder: null }], scenes: [sc('a', 'C1', 100), sc('b', 'C1', 200), sc('c', 'C2', 300), sc('z', 'Z', 100)] }
+  const list = raw.scenes.slice(0, 3) as never
+  it('上移下移、指定位置只在同一章里算', () => {
+    expect([stepSlot(list, 'b', 'down'), stepSlot(list, 'c', 'up'), stepSlot(list, 'a', 'down')]).toEqual([null, null, { parent: null, before: null }]); expect(positionChoices(list, 'a').map((c) => c.label)).toEqual(['放在最前', '放在「b」之后'])
+  })
+  it('放进另一章：只换它的文件夹；别的集里的章节不收', () => {
+    const r = placeScene(raw, 'a', { parent: null, before: 'c', folder: 'C2' }), s = r.map.scenes as Array<Record<string, unknown>>
+    expect(s.filter((x) => x._id !== 'z').sort((x, y) => Number(x.sort) - Number(y.sort)).map((x) => [x._id, x.folder])).toEqual([['b', 'C1'], ['a', 'C2'], ['c', 'C2']]); expect(() => placeScene(raw, 'a', { parent: null, before: null, folder: 'Z' })).toThrow('章节'); expect(placeScene(raw, 'a', { parent: null, before: 'b', folder: 'C1' }).changed).toEqual([])
+  })
+  it('换集时直接放进那边的章节', () => { const r = placeSceneAcross(raw, 'z', { atlas: 'A', parent: null, before: 'b', folder: 'C1', withKids: true }); expect((r.map.scenes as Array<Record<string, unknown>>).find((x) => x._id === 'z')!.folder).toBe('C1') })
+})

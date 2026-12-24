@@ -169,7 +169,7 @@ function outside(e: PointerEvent, src: DragSrc): Drop | null {
   if (!n.unit) return { ok: false, why: '文件夹不能放到地图上，一次拖一篇' }
   if (map.placeBlocker) return { ok: false, why: map.placeBlocker }
   const scene = map.current!._id, u = n.unit, h = at.hit?.holder // 有自己编号的放在它身上，没有的（图里的一个图形、空白处）在原地插图钉
-  if (!h) return { ok: true, hint: '在这里放一个图钉', run: async () => { const id = await map.addNotePin(scene, u.note, u.page, at.at); map.select('pin', id); ops.undoToast('已放图钉', () => map.deletePin(scene, id).then(() => undefined)) } }
+  if (!h) return { ok: true, hint: '在这里放一个图钉', run: async () => { const pin = await map.addNotePin(scene, u.note, u.page, at.at); map.select('pin', pin.id); ops.undoToast('已放图钉', pin.undo) } }
   const name = ui.view(h).name || '没有名字'
   if (map.heldRowsOf(h).some((x) => x.note === u.note && (x.page === null || x.page === u.page))) return { ok: false, why: `已经在「${name}」上了` }
   return { ok: true, hint: `放到「${name}」`, run: () => go({ do: 'put', unit: u, to: refKey(h), from: null, before: null }, `已放到「${name}」`) }

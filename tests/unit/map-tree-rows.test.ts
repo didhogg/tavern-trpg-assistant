@@ -1,7 +1,7 @@
 // P8-3 B1：地图树每一行的事实（core/map/tree-rows.ts）与批量内容目录（mapCatalogs）。预期按手写的存档样子写，不拿函数自己的输出当答案。
 import { describe, expect, it } from 'vitest'
 import { mapCatalog, mapCatalogs, type CatalogInput } from '../../src/core/map/content/catalog'
-import { missingPlaceOf, sceneRowFacts, siblingParentOf, treeMatches } from '../../src/core/map/tree-rows'
+import { missingPlaceOf, sceneRowFacts } from '../../src/core/map/tree-rows'
 import type { MapView, SceneData } from '../../src/core/map/data'
 import type { SourceDoc } from '../../src/core/map/sources/records'
 
@@ -50,20 +50,6 @@ describe('树行状态与份数', () => {
   })
 })
 
-describe('树里搜图名', () => {
-  const tree = [scene('T', '托瑞尔'), scene('S', '剑湾', { parent: 'T' }), scene('W', '深水城', { parent: 'S' }), scene('X', '无冬城', { parent: 'S' }), scene('Y', '下水道', { parent: 'W' })]
-  it('命中深层图：连同全部上级一起留下', () => {
-    const r = treeMatches(tree, '水')!
-    expect([...r.hits].sort()).toEqual(['W', 'Y'])
-    expect([...r.keep].sort()).toEqual(['S', 'T', 'W', 'Y'])
-  })
-  it('大小写不敏感；空字不过滤；搜不到 = 空集', () => {
-    expect(treeMatches([scene('E', 'Waterdeep')], 'WATER')!.hits.has('E')).toBe(true)
-    expect(treeMatches(tree, '  ')).toBeNull()
-    expect(treeMatches(tree, '博德之门')!.keep.size).toBe(0)
-  })
-})
-
 describe('缺少原版的图排在哪', () => {
   const view = { scenes: [], positions: [], folders: [{ _id: 'A1', name: '剑湾', type: 'Scene', folder: null }, { _id: 'A1-sub', name: '子文件夹', type: 'Scene', folder: 'A1' }] } as unknown as MapView
   it('本战役改过它的集和上级 = 放回改过的地方（子文件夹按它的顶层集算）', () => {
@@ -75,21 +61,5 @@ describe('缺少原版的图排在哪', () => {
   })
   it('明确改成未归类 = 未归类', () => {
     expect(missingPlaceOf(view, { folder: null }).atlas).toBeNull()
-  })
-})
-
-describe('拖到一行上方 / 下方 = 移到同一级', () => {
-  const tree = [scene('T', '托瑞尔'), scene('S', '剑湾', { parent: 'T' }), scene('W', '深水城', { parent: 'S' }), scene('Y', '下水道', { parent: 'W' }), scene('Q', '博德之门')]
-  it('交回目标的上级', () => {
-    expect(siblingParentOf(tree, 'Y', 'S')).toEqual({ parent: 'T' })
-    expect(siblingParentOf(tree, 'W', 'Q')).toEqual({ parent: null })
-  })
-  it('已经在这一级 / 自己 / 挂到自己的下级下面 = 不行', () => {
-    expect(siblingParentOf(tree, 'T', 'Q')).toEqual({ why: '已经在这一级' })
-    expect(siblingParentOf(tree, 'W', 'W')).toEqual({ why: '就是这张图自己' })
-    expect(siblingParentOf(tree, 'S', 'Y')).toEqual({ why: '不能挂到自己的下级下面' })
-  })
-  it('不在同一个地图集的图 = 不行', () => {
-    expect(siblingParentOf(tree, 'W', 'NOPE')).toEqual({ why: '不在同一个地图集' })
   })
 })

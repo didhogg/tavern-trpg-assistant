@@ -31,7 +31,7 @@ import { areasInCorpus, chapterMaps, corpusMaps, corpusRef, setMaps, type Corpus
 import { baseOf, drawState, effectiveBase, toScenePx } from '../core/map/base'
 import type { SceneDraft } from '../core/map/uvtt-scene'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, descendantsOf as treeDescendants, effectiveParents, flattenTree, searchMaps, subtreeOf, type SortMode } from '../core/map/tree'
-import { sceneRowFacts, siblingParentOf, treeMatches } from '../core/map/tree-rows'
+import { sceneRowFacts } from '../core/map/tree-rows'
 import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withSceneFlag } from '../core/map/ops'
 import { levelMoveImpact, mergeMapBlocker, mergeMapPlan, moveLevel, splitImpact } from '../core/map/level-move'
 import { atlasOrderWith, atlasStepOrder, endSort, placeScene as placeSceneOp, stepSlot, type Slot, type Step, placeSceneAcross } from '../core/map/order'
@@ -426,14 +426,14 @@ export const useMapStore = defineStore('map', () => {
   /** 当前写入落点（空间 + 战役 + 存档分支）：跨异步等待前后对一下，变了就不写。 */
   const writeContext = (): string => `${space.value}|${campaign.owner?.ownerKey ?? ''}|${campaign.workspace?.currentSaveId ?? ''}`
   /** 改一张图的原样对象 → 交官方洗 → 写回。 */
-  async function edit(id: string, change: (scene: Record<string, unknown>) => Record<string, unknown>, ensure?: () => void): Promise<void> {
+  async function edit(id: string, change: (scene: Record<string, unknown>) => Record<string, unknown>, ensure?: () => void, also?: (map: Record<string, unknown>) => Record<string, unknown>): Promise<void> {
     const before = sceneOrThrow(id) as Record<string, unknown>
     const at = writeContext()
     const scene = await kernel({ kind: 'clean', data: change(structuredClone(before)) })
     // 等官方洗数据期间换了战役 / 分支 / 空间：不写（草稿留在调用方），免得写进别的战役
     if (writeContext() !== at) throw new Error('这期间切换了战役或存档分支，这次没有写入')
     ensure?.()
-    write((map) => replaceScene(map, scene))
+    write((map) => { const next = replaceScene(map, scene); return also ? also(next) : next })
   }
 
   async function rename(id: string, name: string): Promise<void> {
@@ -501,19 +501,6 @@ export const useMapStore = defineStore('map', () => {
     for (const id of ids) { const s = after.find((x) => x._id === id); if (s) next = replaceScene(next, await kernel({ kind: 'clean', data: s as Record<string, unknown> })) }
     return next
   }
-  /** 挪到「新建的」地图集（弹窗里原地新建并移入）：先建集再挪；挪失败就把刚建的空集删掉，不留空集。 */
-  async function moveToNewAtlas(id: string, name: string, withChildren: boolean): Promise<string> {
-    const snapshot = structuredClone(raw.value) as Record<string, unknown>
-    const atlas = await createAtlas(name)
-    try { await moveToAtlas(id, atlas, withChildren, snapshot) } catch (e) {
-      const why = e instanceof Error ? e.message : String(e)
-      let undoWhy = ''
-      try { await removeAtlas(atlas, null) } catch (undoErr) { undoWhy = undoErr instanceof Error ? undoErr.message : String(undoErr) }
-      if (undoWhy) throw new Error(`${why}（刚新建的地图集「${name.trim()}」没能自动删除：${undoWhy}）`, { cause: e })
-      throw e
-    }
-    return atlas
-  }
   /** 挪到别的地图集：withChildren = 连子图一起（父子不变）；false = 只挪本张（子图留原集、上移一级）。 */
   async function moveToAtlas(id: string, target: string, withChildren: boolean, undoTo?: Record<string, unknown>): Promise<void> {
     const snapshot = undoTo ?? structuredClone(raw.value) as Record<string, unknown>
@@ -530,19 +517,31 @@ export const useMapStore = defineStore('map', () => {
     const stay = kids > 0 && !withChildren ? `，${kids} 张子地图留在原集` : ''
     useToastStore().undoable(`已将「${me.name}」${tail}移到「${to}」${stay}`, () => { if (readOnly.value) return; try { write(() => snapshot); if (local.value) local.value.atlas = before } catch (e) { useToastStore().error(`撤销没成功：${e instanceof Error ? e.message : String(e)}`) } })
   }
-  /** 拖到 / 移到别的集里某张图下面：换集、上级、先后一次写，交回撤销（整段快照，同 moveToAtlas）。没有变化 = null。 */
-  async function placeAcross(id: string, to: Parameters<typeof placeSceneAcross>[2]): Promise<(() => void) | null> {
+  /** 拖到 / 移到别的集里、或某张图下面、或某个章节里：换集、上级、先后一次写。没有变化 = 什么都不写。 */
+  async function placeAcross(id: string, to: Parameters<typeof placeSceneAcross>[2]): Promise<void> {
     if (readOnly.value) throw new Error('只读，不能改')
-    const snapshot = structuredClone(raw.value) as Record<string, unknown>, before = local.value?.atlas ?? null
     const { map, changed } = placeSceneAcross(raw.value, id, to)
-    if (!changed.length) return null
-    const next = await cleanScenes(map, changed), done = JSON.stringify(next)
+    if (!changed.length) return
+    const next = await cleanScenes(map, changed)
     write(() => next)
-    if (local.value?.scene === id) local.value.atlas = to.atlas
+    if (local.value?.scene && changed.includes(local.value.scene)) local.value.atlas = to.atlas
+  }
+  /**
+   * 做一件整理的事，交回一步撤销（整段快照）；什么都没变 = null。中途出错 = 退回原样再报。
+   * 这之后又有别的改动、换了战役或分支，就不撤，不盖掉它们。
+   */
+  async function tracked(fn: () => Promise<unknown>): Promise<(() => void) | null> {
+    if (readOnly.value) throw new Error('只读，不能改')
+    const at = writeContext(), snapshot = structuredClone(raw.value) as Record<string, unknown>, was = JSON.stringify(snapshot), st = local.value, seen = st ? { scene: st.scene, atlas: st.atlas, lastScene: { ...st.lastScene } } : null
+    const back = (): void => { write(() => snapshot); if (seen && local.value) Object.assign(local.value, { ...seen, lastScene: { ...seen.lastScene } }) }
+    try { await fn() } catch (e) { if (writeContext() === at && JSON.stringify(raw.value) !== was) back(); throw e }
+    const done = JSON.stringify(raw.value)
+    if (done === was) return null
     return () => {
       if (readOnly.value) throw new Error('只读，不能改')
+      if (writeContext() !== at) throw new Error('已经换了战役或存档分支，不能撤销')
       if (JSON.stringify(raw.value) !== done) throw new Error('这之后又有别的改动，不能整体撤销了')
-      write(() => snapshot); if (local.value) local.value.atlas = before
+      back()
     }
   }
   const atlasDeleteImpact = (id: string) => atlasDeleteImpactOf(view.value, id)
@@ -1500,20 +1499,6 @@ export const useMapStore = defineStore('map', () => {
   const scenesOf = (atlasId: string | null) => scenesIn(view.value, atlasId)
   /** 一张图的状态（有底图 / 仅数据 / 空白）与份数，和地图设置「文件与数据」同一个目录。 */
   const rowFacts = (sceneId: string) => { const s = byId.value.get(sceneId); return s ? sceneRowFacts(s, src.catalog(sceneId)) : null }
-  /** 树里搜图名（全部地图集，每个集各自按它自己的树找上级）：null = 没有搜索字。 */
-  const treeMatch = (text: string) => {
-    if (!text.trim()) return null
-    const hits = new Set<string>(), keep = new Set<string>()
-    for (const a of [...atlasList.value.map((x) => x._id), null]) { const r = treeMatches(scenesIn(view.value, a), text); if (r) { r.hits.forEach((x) => hits.add(x)); r.keep.forEach((x) => keep.add(x)) } }
-    return { hits, keep }
-  }
-  /** 拖到一行上方 / 下方 = 移到和它同一级：交回新上级，或不行的原因（只在同一个地图集里）。 */
-  const siblingParent = (id: string, target: string) => {
-    const s = byId.value.get(id), t = byId.value.get(target)
-    if (!s || !t) return { why: '找不到这张图' }
-    if (atlasOf(s) !== atlasOf(t)) return { why: '不在同一个地图集' }
-    return siblingParentOf(scenesIn(view.value, atlasOf(s)), id, target)
-  }
   /** 我的位置所在的地图集（显示「集 · 图 · 层」用）。 */
   const partyAtlas = computed(() => { const s = party.value ? byId.value.get(party.value.scene) : null; return s ? atlasList.value.find((a) => a._id === atlasOf(s)) ?? null : null })
   const partyScene = computed(() => (party.value ? byId.value.get(party.value.scene) ?? null : null))
@@ -2227,10 +2212,10 @@ export const useMapStore = defineStore('map', () => {
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
     adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, discardFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
-    createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
+    createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     ...noteApi, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
     attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, sourceItems: (id: string) => src.loadedSources.value.get(id)?.items ?? null, rasterBandInfo: src.rasterBandInfo, rasterRenderTile: src.rasterRenderTile, rasterRefOf: src.rasterRefOf, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
-    dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
+    dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }
 })

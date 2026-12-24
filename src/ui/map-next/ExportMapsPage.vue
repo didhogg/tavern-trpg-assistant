@@ -83,7 +83,7 @@ const toSettings = (): void => { const s = ids.value[0]; if (s && props.scope ==
     <div class="trpg-field">
       <span class="trpg-field__label">范围</span>
       <input v-model="q" class="trpg-input" type="search" placeholder="搜地图…" aria-label="搜地图" data-testid="export-search" autocomplete="off" />
-      <MapManageTree class="mn-exp__tree" :space="space" mode="select" scenes-only :query="q" :selected="selected" @update:selected="selected = $event" />
+      <MapManageTree class="mn-exp__tree" :space="space" mode="select" scenes-only v-model:query="q" :selected="selected" @update:selected="selected = $event" />
     </div>
     <div class="trpg-field">
       <span class="trpg-field__label">一起导出</span>

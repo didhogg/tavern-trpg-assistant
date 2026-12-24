@@ -104,7 +104,7 @@ const cancel = (): void => { if (modal.depth > 1) modal.pop(); else modal.close(
     <input v-model="q" class="trpg-input" type="search" placeholder="搜地图库…" aria-label="搜地图库" data-testid="shelf-pick-search" autocomplete="off" />
     <div v-if="loading" class="lib-skel" aria-busy="true"><i /><i style="width:80%" /><i style="width:60%" /></div>
     <div v-else-if="!space.all.length" class="lib-state" data-testid="shelf-pick-empty"><h3>地图库里还没有地图</h3><p class="lib-muted">在地图管理里把战役里的地图「存到地图库…」，或用「导入到地图库…」放进来，就能在这里选取。</p></div>
-    <MapManageTree v-else class="mn-shelfpick__tree" :space="space" mode="select" :query="q" :selected="selected" :tag-of="tagOf" @update:selected="selected = $event" />
+    <MapManageTree v-else class="mn-shelfpick__tree" :space="space" mode="select" v-model:query="q" :selected="selected" :tag-of="tagOf" @update:selected="selected = $event" />
     <div v-if="usedPicked.length" class="lib-banner" data-testid="shelf-pick-reuse"><Icon name="info" :size="16" /><span>当前战役中已放入过这张地图（{{ usedPicked.map((s) => s.name).join('、') }}），本次将作为新地图独立放入。</span></div>
     <p class="lib-muted" data-testid="shelf-pick-count">已选 {{ count }} 张（父子关系一起保留）</p>
     <div class="mn-importlib__target">

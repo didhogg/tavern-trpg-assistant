@@ -84,7 +84,7 @@ const space = computed<MapSpace>(() => {
   by.set(LOOSE_ID, [])
   for (const s of scenes.value) (by.get(atlasOfScene(fromView.value, s) ?? '') ?? by.get(LOOSE_ID)!).push(s)
   const sv = source.value
-  return { kind: 'package', atlases: folders.value.map((f) => ({ id: f._id, name: f.name })), scenes: by, all: scenes.value, order: 'name', catalogOf: (id) => { const it = sv?.items.find((x) => x.id === id); return it && sv ? map.docsContent(`xc:${sv.saveId}:${id}`, it.docs) : null } }
+  return { kind: 'package', atlases: folders.value.map((f) => ({ id: f._id, name: f.name })), scenes: by, all: scenes.value, folders: fromView.value.folders, order: 'name', catalogOf: (id) => { const it = sv?.items.find((x) => x.id === id); return it && sv ? map.docsContent(`xc:${sv.saveId}:${id}`, it.docs) : null } }
 })
 const count = computed(() => selected.value.size)
 const usedIds = computed(() => (source.value ? alreadyHere(source.value, [...selected.value], map.scenes) : []))
@@ -216,7 +216,7 @@ const cancel = (): void => { if (modal.depth > 1) modal.pop(); else modal.close(
       <template v-else>
         <div v-if="blocker" class="lib-banner" data-testid="cross-blocked"><Icon name="info" :size="16" /><span>{{ blocker }}</span></div>
         <input v-model="search" class="trpg-input" type="search" placeholder="搜地图…" aria-label="搜地图" autocomplete="off" data-testid="cross-map-search" />
-        <MapManageTree class="mn-shelfpick__tree" :space="space" mode="select" :query="search" :selected="selected" :tag-of="tagOf" @update:selected="selected = $event" />
+        <MapManageTree class="mn-shelfpick__tree" :space="space" mode="select" v-model:query="search" :selected="selected" :tag-of="tagOf" @update:selected="selected = $event" />
         <div v-if="usedIds.length" class="lib-banner" data-testid="cross-reuse"><Icon name="info" :size="16" /><span>当前战役里已有从这里复制的「{{ scenes.filter((s) => usedIds.includes(s._id)).map((s) => s.name).join('、') }}」，这次会作为新地图放入，名字自动加「（2）」。</span></div>
         <p class="lib-muted" data-testid="cross-count">已选 {{ count }} 张（父子关系一起保留）</p>
         <div class="mn-importlib__target">

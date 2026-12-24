@@ -18,6 +18,8 @@ const props = defineProps<{
   testid?: string
   /** 拖着 src 停在 over 的这一段上：能不能放、松手做什么。不给 = 不能拖。 */
   drop?: (src: DragSrc, over: R, zone: Zone) => Drop
+  /** 拖着 src 时，中间那一段算不算放进这一行（拖的东西不同答案不同）。不给 = 看 row.into。 */
+  takes?: (src: DragSrc, over: R) => boolean
   /** 拖到树外面（画布）。 */
   outside?: (e: PointerEvent, src: DragSrc) => Drop | null
   /** 这个名字为什么不行；null = 可以。 */
@@ -108,7 +110,7 @@ function onKeys(e: KeyboardEvent): void {
 let press: ReturnType<typeof setTimeout> | undefined, pressAt: { x: number; y: number } | null = null, eaten = false
 const free = (t: EventTarget | null): boolean => !(t as HTMLElement | null)?.closest('button, input, a, label, [data-tv-own]')
 function down(e: PointerEvent, r: R): void {
-  eaten = false
+  eaten = false; pressed()
   if (e.pointerType === 'touch') { pressAt = { x: e.clientX, y: e.clientY }; clearTimeout(press); press = setTimeout(() => { eaten = true; openMenu(e.clientX, e.clientY, r) }, 500); return }
   if (props.drop && r.drag && free(e.target)) begin(e, { key: r.key, name: r.name, icon: r.icon ?? '', row: r }, (e.currentTarget as HTMLElement).getBoundingClientRect())
 }
@@ -164,8 +166,8 @@ function fieldKey(e: KeyboardEvent): void {
 }
 
 // ───── 拖 ─────
-const { drag, begin, wasDrag, zoneOn } = useDrag({
-  root, scroller: () => box, rowOf, drop: (s, over, z) => props.drop!(s, over as R, z), ...(props.outside ? { outside: (e: PointerEvent, s: DragSrc) => props.outside!(e, s) } : {}),
+const { drag, pressed, begin, wasDrag, zoneOn } = useDrag({
+  root, scroller: () => box, rowOf, drop: (s, over, z) => props.drop!(s, over as R, z), ...(props.takes ? { takes: (s: DragSrc, r: TreeRow) => props.takes!(s, r as R) } : {}), ...(props.outside ? { outside: (e: PointerEvent, s: DragSrc) => props.outside!(e, s) } : {}),
   expand: (r) => emit('toggle', r as R), live: (on) => emit('drag', on), failed: (e) => toast.push('error', e instanceof Error ? e.message : String(e)),
 })
 const bad = computed(() => { const p = drag.value?.live ? drag.value.plan : null; return !!p && !p.ok && !p.soft })
@@ -196,13 +198,12 @@ const pad = (r: TreeRow): string => `calc(var(--tv-gut) + ${4 + indentOf(r) * ST
         <slot name="icon" :row="r"><Icon v-if="r.icon" :name="r.icon" :size="16" class="tv-icon" /></slot>
         <span v-if="edit && edit.key === r.key" class="tv-typing"><input :ref="takeField" class="tv-in" :value="edit.name" aria-label="名字" data-testid="tv-rename" @input="typed" @blur="commit(false)" @keydown="fieldKey" /><small v-if="edit.why" class="tv-why" role="alert">{{ edit.why }}</small></span>
         <span v-else class="tv-text">
-          <!-- 名字先，灰字整个放得下才写：放不下的掉到看不见的第二行，不截半截；鼠标停住照样写全 -->
-          <span class="tv-head"><span class="tv-name"><template v-for="(p, k) in pieces(r.name, r.hits)" :key="k"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></span><span v-if="r.hint" class="tv-hint">{{ r.hint }}</span></span>
+          <!-- 名字先，小标（mark）、灰字整个放得下才写：放不下的掉到看不见的第二行，不截半截；鼠标停住照样写全 -->
+          <span class="tv-head"><span class="tv-name"><template v-for="(p, k) in pieces(r.name, r.hits)" :key="k"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></span><slot name="mark" :row="r" /><span v-if="r.hint" class="tv-hint">{{ r.hint }}</span></span>
           <span v-if="r.line" class="tv-line"><template v-for="(p, k) in pieces(r.line.text, r.line.hits)" :key="k"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></span>
         </span>
         <!-- 正在改名：后面的数字、⋯ 让开，格子用满这一行 -->
         <template v-if="edit?.key !== r.key">
-          <slot name="mark" :row="r" />
           <span v-if="r.count !== undefined" class="tv-count" :title="r.countTip">{{ r.count }}</span>
           <slot name="after" :row="r" />
         </template>

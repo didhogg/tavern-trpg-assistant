@@ -14,7 +14,8 @@ import LevelThumb from './LevelThumb.vue'
 import SettingsFiles from './SettingsFiles.vue'
 import { openAddMap } from './add-map'
 import { openBasePreview } from './open-preview'
-import { openDelete, openMoveAtlas, openMoveParent } from './tree-dialogs'
+import { useMapMoves } from './space-moves'
+import { openDelete } from './tree-dialogs'
 import { READ_ONLY_TIP } from './texts'
 
 const props = defineProps<{ scene: string; tab?: 'basic' | 'files' | 'notes' }>()
@@ -27,6 +28,8 @@ const sc = computed<SceneData | null>(() => map.shelfView.scenes.find((s) => s._
 const version = computed(() => lib.baseOf(props.scene)?.versions.at(-1) ?? '')
 const docs = computed(() => (version.value ? lib.lookup(version.value) : undefined))
 const ro = computed(() => map.readOnly)
+const moves = useMapMoves(() => true)
+const moveTo = (): void => { moves.moveTo(props.scene).catch((e: unknown) => { failure.value = e instanceof Error ? e.message : String(e) }) }
 const name = ref('')
 const failure = ref('')
 watch(sc, (s) => { if (s && s.name !== name.value && document.activeElement?.tagName !== 'INPUT') name.value = s.name }, { immediate: true })
@@ -40,7 +43,7 @@ async function rename(): Promise<void> {
   failure.value = ''
   const n = name.value.trim()
   if (!sc.value || n === sc.value.name) return
-  try { await map.shelfEdit(props.scene, { name: n }) } catch (e) { failure.value = e instanceof Error ? e.message : String(e); name.value = sc.value.name }
+  try { await map.shelfRename(props.scene, n) } catch (e) { failure.value = e instanceof Error ? e.message : String(e); name.value = sc.value.name }
 }
 const noteNames = computed(() => (docs.value?.notes ?? []).map((n) => String(n.name ?? '')).filter(Boolean))
 const place = (): void => openAddMap({ tab: 'shelf', shelfPicks: [props.scene] })
@@ -64,11 +67,10 @@ const canPlace = computed(() => map.inCampaign)
         </div>
         <div class="trpg-field mn-shelf__place">
           <span class="trpg-field__label">所属集</span><span data-testid="shelf-atlas">{{ atlasName }}</span>
-          <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="shelf-move-atlas" @click="openMoveAtlas(scene, true)">移到其他集…</button>
         </div>
         <div class="trpg-field mn-shelf__place">
           <span class="trpg-field__label">上级</span><span data-testid="shelf-parent">{{ parentName || '放在集顶层（无上级）' }}</span>
-          <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="shelf-move-parent" @click="openMoveParent(scene, true)">改上级…</button>
+          <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="shelf-move" @click="moveTo">移到…</button>
         </div>
         <div class="trpg-field">
           <span class="trpg-field__label">楼层（要修改内容，请放入本战役，改完再存到地图库）</span>

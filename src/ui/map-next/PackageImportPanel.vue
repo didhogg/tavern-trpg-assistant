@@ -46,7 +46,7 @@ const space = computed<MapSpace>(() => {
   for (const f of folders.value) by.set(f._id, [])
   by.set(LOOSE_ID, [])
   for (const s of scenes.value) (by.get(atlasOfScene(pkgView.value, s) ?? '') ?? by.get(LOOSE_ID)!).push(s)
-  return { kind: 'package', atlases: folders.value.map((f) => ({ id: f._id, name: f.name })), scenes: by, all: scenes.value, order: 'name', catalogOf: (id) => { const it = props.pkg.items.find((x) => x.id === id); return it ? map.docsContent(id, it.docs) : null } }
+  return { kind: 'package', atlases: folders.value.map((f) => ({ id: f._id, name: f.name })), scenes: by, all: scenes.value, folders: pkgView.value.folders, order: 'name', catalogOf: (id) => { const it = props.pkg.items.find((x) => x.id === id); return it ? map.docsContent(id, it.docs) : null } }
 })
 const selected = ref<Set<string>>(new Set(props.recover ? [] : scenes.value.map((s) => s._id)))
 const count = computed(() => selected.value.size)
@@ -129,7 +129,7 @@ async function doRecover(): Promise<void> {
     <template v-else>
       <div v-if="!embedded" class="lib-banner" data-testid="pkg-intro"><Icon name="info" :size="16" /><span>「{{ file.name }}」是地图包，里面有 {{ pkg.items.length }} 张地图。勾选要导入的：</span></div>
       <input v-model="q" class="trpg-input" type="search" placeholder="搜地图…" aria-label="搜地图" autocomplete="off" />
-      <MapManageTree class="mn-shelfpick__tree" :space="space" mode="select" :query="q" :selected="selected" :tag-of="tagOf" @update:selected="selected = $event" />
+      <MapManageTree class="mn-shelfpick__tree" :space="space" mode="select" v-model:query="q" :selected="selected" :tag-of="tagOf" @update:selected="selected = $event" />
       <p class="lib-muted" data-testid="pkg-count">已选 {{ count }} 张（父子关系一起保留）</p>
       <div v-if="!toShelf" class="mn-importlib__target">
         <SelectField v-model="atlasChoice" label="放到地图集" :options="atlasOptions" :selected-label="labelOf(atlasChoice, atlasOptions)" data-testid="pkg-atlas" />
