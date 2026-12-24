@@ -6,7 +6,6 @@ import { MAP_FLAG, emptyMapBlock, type SceneData } from '../core/map/data'
 import { featureName, findFeature, type MapLayer } from '../core/map/layers'
 import { setFeatureProps } from '../core/map/content/write'
 import { addFolder, replaceFolder } from '../core/map/atlas'
-import { withSceneFlag } from '../core/map/ops'
 import { embeddedIndex, withEmbedded } from '../core/map/objects'
 import { docId } from '../core/map/ids'
 import {
@@ -17,14 +16,12 @@ import { bodyEnvOf } from '../core/map/note-body'
 import { holds } from '../core/map/note-cover'
 import { relabel } from '../core/map/note-tags'
 import { followIds, journalForFoundry, pageFromFoundry } from '../core/map/note-html'
-import { mergeRefImages, readRefImages, removeRefImage, type RefImage } from '../core/map/ref-images'
-import { assetsOfNote, mergeAssets, type AssetCell } from '../core/map/note-assets'
 import { heldBy, heldRows, orderHeld, setHolderScope, withUnit, type HeldRow, type Scope } from '../core/map/note-attach'
 import { isBook, openBookIn, planBook } from '../core/map/note-book'
 import { duplicateNoteIn, placeBox, placeNote, placePage, type BoxRef } from '../core/map/note-order'
 import { parseKey, refKey } from '../core/map/refs'
 import { noteKey } from '../core/map/note-index'
-import { readNoteLinks, readRelLink, readRelLinks, type AssetUse, type RelLink } from '../core/map/note-links'
+import { readNoteLinks } from '../core/map/note-links'
 import { aliveIn, flipGone, putBackRows, withRows } from '../core/map/rel-edit'
 import { NoteIndexSync } from '../core/map/note-index'
 import type { Sight } from '../core/map/note-visibility'
@@ -106,62 +103,6 @@ export function useMapNotes(d: MapNotesDeps) {
     const i = key.indexOf('/'), at = i > 0 ? parseSourceLayerId(key.slice(0, i)) : null
     const l = at ? readSources(rawMap()).sources.find((s) => s.id === at.source)?.lost?.[editKey(at.item, key.slice(i + 1))] : undefined
     return l ? l.name : null
-  }
-
-  // ───── 参考图 ─────
-  const featureImages = (key: string): RefImage[] => readRefImages(featureAnywhere(key)?.feature.properties.images)
-  const sceneImages = (id: string): RefImage[] => {
-    const s = d.scenes.value.find((x) => x._id === id) as Row | undefined
-    const f = s && isObject(s.flags) ? s.flags[MAP_FLAG] : null
-    return readRefImages(isObject(f) ? f.images : null)
-  }
-  function setFeatureImages(key: string, images: RefImage[]): void {
-    guard()
-    const h = featureOrThrow(key)
-    d.write((map) => setFeatureProps(map, h.layer.id, [h.feature.id], { images: images.length ? images : undefined }))
-  }
-  async function setSceneImages(id: string, images: RefImage[]): Promise<void> {
-    guard()
-    await d.edit(id, (sc) => withSceneFlag(sc, 'images', images.length ? images : undefined))
-  }
-  const addFeatureImages = (key: string, add: RefImage[]) => { const next = mergeRefImages(featureImages(key), add); if (next.length !== featureImages(key).length) setFeatureImages(key, next) }
-  const removeFeatureImage = (key: string, src: string) => setFeatureImages(key, removeRefImage(featureImages(key), src))
-  // ───── 对象自己的参考图和附件，以及「图片与附件」汇总（设计 E10；不再把笔记里的图自动收进参考图，改为现算汇总并标来源） ─────
-  const relRows = (): RelLink[] => readRelLinks(rawMap().relLinks)
-  const writeRelRows = (fn: (rows: unknown[]) => unknown[]): void => { guard(); d.write((map) => { const b = blockForWrite(map); return { ...b, relLinks: fn(Array.isArray(b.relLinks) ? b.relLinks : []) } }) }
-  /** 自己的参考图 / 附件：要素、地图的参考图在原生槽，其余（人物、物品、资料条目、图块…的参考图，和所有附件）在 map.relLinks 的 asset 行。 */
-  function ownAssets(h: HolderRef): AssetCell[] {
-    const out: AssetCell[] = []
-    const native = h.kind === 'feature' ? featureImages(`${h.layer}/${h.feature}`) : h.kind === 'scene' ? sceneImages(h.scene) : []
-    for (const i of native) out.push({ src: i.src, kind: 'image', name: i.title ?? '', origin: 'own', store: 'native' })
-    const hk = refKey(h)
-    for (const r of relRows()) if (r.type === 'asset' && refKey(r.holder) === hk) out.push({ src: r.src, kind: r.use === 'attachment' ? 'attachment' : 'image', name: r.name ?? '', ...(r.mime ? { mime: r.mime } : {}), origin: 'own', store: 'rel' })
-    return out
-  }
-  /** 加一条自己的参考图 / 附件（同一个文件不重复；文件按哈希共用，不复制）。 */
-  async function addOwnAsset(h: HolderRef, a: { src: string; use: AssetUse; name?: string; mime?: string }): Promise<void> {
-    guard()
-    if (a.use === 'reference' && h.kind === 'feature') { featureOrThrow(`${h.layer}/${h.feature}`); addFeatureImages(`${h.layer}/${h.feature}`, [{ src: a.src, ...(a.name ? { title: a.name } : {}) }]); return }
-    if (a.use === 'reference' && h.kind === 'scene') { await setSceneImages(h.scene, mergeRefImages(sceneImages(h.scene), [{ src: a.src, ...(a.name ? { title: a.name } : {}) }])); return }
-    if (relRows().some((r) => r.type === 'asset' && refKey(r.holder) === refKey(h) && r.src === a.src && r.use === a.use)) return
-    writeRelRows((rows) => [...rows, { holder: h, type: 'asset', src: a.src, use: a.use, ...(a.name ? { name: a.name } : {}), ...(a.mime ? { mime: a.mime } : {}) }])
-  }
-  async function removeOwnAsset(h: HolderRef, src: string, use: AssetUse): Promise<void> {
-    guard()
-    if (use === 'reference' && h.kind === 'feature') { removeFeatureImage(`${h.layer}/${h.feature}`, src); return }
-    if (use === 'reference' && h.kind === 'scene') { await setSceneImages(h.scene, removeRefImage(sceneImages(h.scene), src)); return }
-    const hk = refKey(h)
-    writeRelRows((rows) => rows.filter((x) => { const r = readRelLink(x); return !(r?.type === 'asset' && refKey(r.holder) === hk && r.src === src && r.use === use) }))
-  }
-  /** 汇总：自己的 + 挂着的笔记里可见页的（按挂接范围；限知只算看得见的页）+ 调用方给的资料主图（📖）。 */
-  function assetSummary(h: HolderRef, fromEntries: readonly AssetCell[] = []): AssetCell[] {
-    const groups: AssetCell[][] = [ownAssets(h)]
-    for (const held of heldOf(h)) {
-      const n = visibleById.value.get(held.note)
-      if (n) groups.push(assetsOfNote(n, held.scope))
-    }
-    groups.push([...fromEntries])
-    return mergeAssets(groups)
   }
 
   // ───── 笔记 ─────
@@ -680,6 +621,5 @@ export function useMapNotes(d: MapNotesDeps) {
   return {
     notes, dropBorn, markNotes, carryNotes, putNote, repointPin, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
     createNoteFolder, editNoteFolder, renameNoteFolder, beforeEcho, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, lostName, storeImage,
-    featureImages, sceneImages, setFeatureImages, setSceneImages, removeFeatureImage, ownAssets, addOwnAsset, removeOwnAsset, assetSummary,
   }
 }

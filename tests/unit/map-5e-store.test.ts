@@ -3,6 +3,7 @@ import { computed, shallowRef } from 'vue'
 import { describe, expect, it } from 'vitest'
 import { useMapNotes } from '../../src/stores/map-notes'
 import { useMapRelations } from '../../src/stores/map-relations'
+import { relEnvOf } from '../../src/core/map/rel-edit'
 import { readNotes } from '../../src/core/map/journal'
 
 type Row = Record<string, unknown>
@@ -60,21 +61,11 @@ describe('改名能撤销', () => {
   it('文件夹改名', async () => { const f = start(), api = useMapNotes({ ...f.deps, kernelFolder: async (op: { data: Row }) => op.data } as never), was = JSON.stringify(f.get()), undo = await api.renameNoteFolder('F', '新夹'); expect((f.get().folders as Row[])[0]!.name).toBe('新夹'); undo(); expect(JSON.stringify(f.get())).toBe(was) })
 })
 
-describe('没有原生槽的持有者：手动关联进 map.relLinks', () => {
-  const rd = (f: ReturnType<typeof fake>) => useMapRelations({ ...f.deps, notes: computed(() => []), holders: computed(() => new Map()), regionLayers: computed(() => []), featurePoint: () => null } as never)
-  it('人物关联物品 / 网址；重复不重复；不能关联自己；移除只拿掉这一条', async () => {
-    const f = fake(undefined)
-    const r = rd(f)
-    const item = { kind: 'item', actor: 'kernel0000000001', item: 'i1' } as const
-    await r.addEntity(actor, item); await r.addEntity(actor, item)
-    r.addUrl(actor, { title: '资料', url: 'https://example.org/a' })
-    expect(r.entitiesOf(actor)).toEqual([item])
-    expect(r.urlsOf(actor).map((u) => u.url)).toEqual(['https://example.org/a'])
-    await expect(r.addEntity(actor, actor)).rejects.toThrow(/自己/)
-    await r.removeEntity(actor, item)
-    expect(r.entitiesOf(actor)).toEqual([])
-    expect(r.urlsOf(actor)).toHaveLength(1)
-    expect(() => r.addUrl(actor, { title: '', url: 'ftp://x' })).toThrow(/http/)
+describe('还没有地图块的战役：关联进 map.relLinks', () => {
+  it('人物关联物品 / 网址；重复不重复；不会关联自己；去掉只拿掉这一条；网址要 http 开头', () => {
+    const f = fake(undefined), r = useMapRelations({ ...f.deps, env: relEnvOf(() => f.get()) } as never), item = { kind: 'item', actor: 'kernel0000000001', item: 'i1' } as const, url = { kind: 'url', url: 'https://example.org/a', title: '资料' } as const
+    r.addRels(actor, [item, url]); r.addRels(actor, [item, actor]); expect(r.relsOf(actor).map((x) => x.other)).toEqual([item, url])
+    r.dropRel(actor, item); expect(r.relsOf(actor).map((x) => x.other)).toEqual([url]); expect(() => r.addRels(actor, [{ kind: 'url', url: 'ftp://x' }])).toThrow(/http/)
   })
 })
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { docToEntries, entriesToDoc, inlineText, readsBack, type DocNode, type NoteDoc } from '../../src/core/map/note-doc'
 import { dropLinks, fvttTarget, linksIn, mapLinks, parseTarget, readFvtt, targetString, type TrpgTarget } from '../../src/core/map/note-tags'
 import { rekeyLayerRefs, rekeyRefs } from '../../src/core/map/feature-keys'
-import { imageEntry, imagesInEntries, mergeRefImages, readRefImages } from '../../src/core/map/ref-images'
+import { imageEntry, imagesInEntries, readRefImages } from '../../src/core/map/ref-images'
 import { defaultSourceFolder, findFolderPath, newNoteData, pageHit, readNotes, sourceFolderPlan, textHit, type SourceFolderRule } from '../../src/core/map/journal'
 import { readLayers } from '../../src/core/map/layers'
 
@@ -118,9 +118,8 @@ describe('链接的去处', () => {
 })
 
 describe('参考图', () => {
-  it('同一张图只留一份；正文里的图能找出来', () => {
-    const a = mergeRefImages(readRefImages([{ src: 'u1' }, { bad: 1 }]), [{ src: 'u1', title: '重复' }, { src: 'u2', title: '新' }])
-    expect(a).toEqual([{ src: 'u1' }, { src: 'u2', title: '新' }])
+  it('读不懂的那一项跳过；正文里的图能找出来', () => {
+    expect(readRefImages([{ src: 'u1' }, { bad: 1 }, { src: 'u2', title: '新' }])).toEqual([{ src: 'u1' }, { src: 'u2', title: '新' }])
     expect(imagesInEntries([{ type: 'entries', name: 'x', entries: [imageEntry({ src: 'trpg-asset/a' })] }])).toEqual([{ src: 'trpg-asset/a' }])
   })
 })

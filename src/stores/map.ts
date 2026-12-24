@@ -2132,7 +2132,7 @@ export const useMapStore = defineStore('map', () => {
     corpusState: async (set, prop, corpus) => (await corpusMaps(app.svc().backend.library.service, set, prop, corpus)).state,
   })
   const relEnv = relEnvOf(() => raw.value)
-  const relApi = useMapRelations({ raw, readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit, env: relEnv, context: writeContext })
+  const relApi = useMapRelations({ raw, readOnly, allLayers, scenes, write, env: relEnv, context: writeContext })
   const placeApi = useMapPlaces({ byId, featureAt: (k) => featureAt(k), pointOn, regionsOn, ensureSources })
   watch(ownerKey, () => placeApi.dropAreas())
   /** 跳到一个要素（笔记、关联、搜索结果）。新来源里还没读出的：先按编号取出来再跳（取不到用提示报，不静默）。 */

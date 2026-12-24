@@ -13,7 +13,7 @@ import { pillIcon } from './open-target'
 import { useNotesUi } from './use-notes'
 
 const props = defineProps<{ /** 正文里 @ 后面打的字；不给 = 自己带搜索框。 */ query?: string }>()
-const emit = defineEmits<{ pick: [raw: string, name: string]; create: [name: string] }>()
+const emit = defineEmits<{ pick: [raw: string, name: string]; create: [name: string]; /** 不知道名字：去它的界面里翻。 */ seek: [where: 'library' | 'map'] }>()
 const { candidates, needLib } = useNotesUi(), app = useAppStore(), lib = useLibViewStore(), catName = useCategoryNames()
 const mine = ref(''), input = ref<HTMLInputElement | null>(null)
 const q = computed(() => (props.query ?? mine.value).trim())
@@ -40,14 +40,15 @@ onBeforeUnmount(() => { clearTimeout(timer); seq++ })
 onMounted(() => { if (props.query === undefined) input.value?.focus({ preventScroll: true }) })
 
 const rows = computed(() => [...local.value, ...found.value])
-/** 停在哪一行；最后多一行「新建」。只剩「新建」时不替人停在上面，回车还是换行。 */
+/** 停在哪一行；最下面多「新建」和两行去翻的。一个名字都没对上时不替人停在上面，回车还是换行。 */
 const at = ref(0)
 watch(q, () => { at.value = 0 })
-const last = computed(() => rows.value.length + (q.value ? 1 : 0))
+const tail = computed(() => [...(q.value ? [{ id: 'new', icon: 'plus', label: `新建笔记《${q.value}》`, run: (): void => emit('create', q.value) }] : []), { id: 'library', icon: 'book-open', label: '去资料库里找…', run: (): void => emit('seek', 'library') }, { id: 'map', icon: 'map-trifold', label: '去地图上选…', run: (): void => emit('seek', 'map') }])
+const last = computed(() => rows.value.length + tail.value.length)
 const on = computed(() => (rows.value.length ? at.value : at.value - 1))
 const list = ref<HTMLElement | null>(null)
 watch(on, () => requestAnimationFrame(() => list.value?.querySelector('.is-on')?.scrollIntoView({ block: 'nearest' })))
-function choose(i: number): void { const r = rows.value[i]; if (r) emit('pick', r.raw, r.label); else if (q.value) emit('create', q.value) }
+function choose(i: number): void { const r = rows.value[i]; if (r) emit('pick', r.raw, r.label); else tail.value[i - rows.value.length]?.run() }
 function key(e: KeyboardEvent): boolean {
   const n = rows.value.length ? last.value : last.value + 1
   if (e.key === 'ArrowDown') { at.value = (at.value + 1) % Math.max(1, n); return true }
@@ -56,7 +57,7 @@ function key(e: KeyboardEvent): boolean {
   return false
 }
 defineExpose({ key })
-/** 只剩「新建」时，它在第 1 行（第 0 行是谁也没停）。 */
+/** 一个名字都没对上时，最下面那几行从第 1 行算起（第 0 行是谁也没停）。 */
 function hover(e: MouseEvent, i: number): void { if (moved(e)) at.value = rows.value.length ? i : i + 1 }
 function typed(e: KeyboardEvent): void { if (!e.isComposing && e.keyCode !== 229 && key(e)) { e.preventDefault(); e.stopPropagation() } }
 </script>
@@ -73,6 +74,6 @@ function typed(e: KeyboardEvent): void { if (!e.isComposing && e.keyCode !== 229
       <p v-else-if="bad" class="nw-menu__note">{{ bad }}</p>
       <p v-else-if="!rows.length" class="nw-menu__note">{{ q ? '没有叫这个的' : '接着打名字' }}</p>
     </div>
-    <button v-if="q" class="nw-menu__item nw-menu__item--sep" :class="{ 'is-on': on === rows.length }" type="button" role="menuitem" data-testid="note-cite-new" @mousemove="hover($event, rows.length)" @click="emit('create', q)"><i class="nw-cite__ic"><Icon name="plus" :size="14" /></i><span>新建笔记《{{ q }}》</span></button>
+    <button v-for="(t, i) in tail" :key="t.id" class="nw-menu__item" :class="{ 'nw-menu__item--sep': !i, 'is-on': on === rows.length + i }" type="button" role="menuitem" :data-testid="`note-cite-${t.id}`" @mousemove="hover($event, rows.length + i)" @click="t.run()"><i class="nw-cite__ic"><Icon :name="t.icon" :size="14" /></i><span>{{ t.label }}</span></button>
   </div>
 </template>

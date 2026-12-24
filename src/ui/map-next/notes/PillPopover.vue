@@ -17,8 +17,10 @@ const props = defineProps<{
   about?: { name: string; kind: string; icon: string; why?: string } | null
   /** 能换成卡片、整张。 */
   looks?: boolean
+  /** 能去它那种界面里换一个。 */
+  swap?: boolean
 }>()
-const emit = defineEmits<{ change: [out: PillOut]; go: [e: MouseEvent]; drop: []; done: []; look: [l: 'card' | 'full'] }>()
+const emit = defineEmits<{ change: [out: PillOut]; go: [e: MouseEvent]; drop: []; done: []; look: [l: 'card' | 'full']; swap: [] }>()
 
 const model = ref<PillModel | null>(props.blank ?? readPill(props.raw, props.text))
 const m = computed(() => model.value as PillModel)
@@ -93,6 +95,7 @@ onMounted(() => void nextTick(() => { const i = root.value?.querySelector<HTMLIn
     </template>
     <footer class="nw-form__foot">
       <button v-if="!off" class="nw-btn" type="button" :disabled="!!why" data-testid="pill-go" @click="emit('go', $event)">{{ model && model.kind !== 'link' ? '掷' : '打开' }}</button>
+      <button v-if="swap" class="nw-btn nw-btn--quiet" type="button" data-testid="pill-swap" @click="emit('swap')">换成别的…</button>
       <button class="nw-btn nw-btn--quiet" type="button" data-testid="pill-drop" @click="emit('drop')">删除</button>
     </footer>
   </div>

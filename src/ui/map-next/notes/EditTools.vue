@@ -21,7 +21,9 @@ import MarkBar from './MarkBar.vue'
 import PillPopover from './PillPopover.vue'
 import Pop from './Pop.vue'
 import { insertItems, type InsertHooks, type InsertItem, type PillId, type ToolHooks } from './insert-items'
+import { seekOf } from './ref-insert'
 import type { Ask } from './suggest'
+import { useInsert } from './use-insert'
 
 const props = defineProps<{ editor: Editor; snap: Snap; root: HTMLElement; ask: Ask | null; hooks: InsertHooks; touch?: boolean; /** 笔记窗口在最上面：上面又开了别的页时，浮着的几条都收起来。 */ front: boolean; spec: SystemNotesSpec | null; /** 一颗名字药丸指着什么。 */ about: (raw: string, text: string | null) => { name: string; kind: string; icon: string; why?: string } | null; /** 新建一篇叫这个名字的笔记，交回它的标签。 */ newNote: (name: string) => Promise<string> }>()
 const emit = defineEmits<{ /** 小窗里点 [掷]、[打开]：等于查看时点它。 */ go: [raw: string, text: string | null, e: MouseEvent, pos: number]; /** 点卡片上的 [打开]。 */ card: [raw: string]; fail: [why: string] }>()
@@ -88,7 +90,8 @@ function addBlank(raw: string, model: PillModel): void {
   view.dispatch(quiet(state.tr.insert(pos, state.schema.nodes.pill!.create({ raw, text: null }, null, state.storedMarks ?? $p.marks()))))
   openPill(pos, model)
 }
-const tools: ToolHooks = { ...props.hooks, addPill: (id: PillId) => { const b = blankPill(id); addBlank(b.raw, b.model) }, addUrl: () => addBlank('{@link 网址|https://}', { kind: 'link', text: '', to: '' }) }
+const refs = useInsert({ editor: () => props.editor, spec: () => props.spec })
+const tools: ToolHooks = { ...props.hooks, addPill: (id: PillId) => { const b = blankPill(id); addBlank(b.raw, b.model) }, addUrl: () => addBlank('{@link 网址|https://}', { kind: 'link', text: '', to: '' }), pickRef: (where) => refs.insert(where) }
 
 // ───── 引用的样子：名字 ⇄ 卡片、整张 ─────
 const bad = (e: unknown): void => emit('fail', e instanceof Error ? e.message : String(e))
@@ -151,6 +154,9 @@ function put(raw: string, a: Ask | null): void {
   view.dispatch(closeHistory(tr).setSelection(TextSelection.create(tr.doc, end)).scrollIntoView())
   view.focus()
 }
+/** 不知道名字，去界面里翻：@ 后面打的几个字，挑好了才换掉，取消了还在。 */
+function seek(where: 'library' | 'map', a: Ask | null): void { cite.value = null; refs.insert(where, a) }
+function swapForm(): void { const f = form.value, n = f && pillAt(f.pos); if (!f || !n) return; const was = { raw: String(n.attrs.raw), text: n.attrs.text as string | null }, pos = f.pos; shut(false); refs.swapPill(pos, was, pillText(was.raw, was.text), props.about(was.raw, was.text)?.name ?? null) }
 async function putNew(name: string, a: Ask | null): Promise<void> { const raw = await props.newNote(name); if (raw) put(raw, a && props.editor.state.doc.textBetween(a.range.from, a.range.to) === `@${a.query}` ? a : null) }
 
 defineExpose({
@@ -191,10 +197,10 @@ onBeforeUnmount(() => { if (form.value) shut(false); props.root.removeEventListe
   <template v-if="front">
     <Pop v-if="opened || slash" label="加东西" :at="opened ?? slash!.at" @close="opened = null"><InsertMenu ref="menu" :editor="editor" :items="items" :query="opened ? '' : slash!.query" @pick="pick" @none="none = slash?.query ?? null" /></Pop>
     <Pop v-if="image" :key="image.pos" label="这张图" role="toolbar" side="above" loose :at="nodeRect(image.pos)" :follow="nodeEl(image.pos)" :within="shown"><ImageBar :editor="editor" :pos="image.pos" :data="image.data" @view="hooks.viewImage" @keep="hooks.keepImage" @swap="(p) => hooks.pickImage(p)" /></Pop>
-    <Pop v-if="card" :key="`c${card.pos}`" label="这张卡片" role="toolbar" side="above" loose :at="nodeRect(card.pos)" :follow="nodeEl(card.pos)" :within="shown"><CardBar :look="lookOfCard(card.data)" data-testid="note-card-bar" @look="setLook" @open="openCard" @drop="dropCard" /></Pop>
+    <Pop v-if="card" :key="`c${card.pos}`" label="这张卡片" role="toolbar" side="above" loose :at="nodeRect(card.pos)" :follow="nodeEl(card.pos)" :within="shown"><CardBar :look="lookOfCard(card.data)" data-testid="note-card-bar" swap @look="setLook" @open="openCard" @swap="card && refs.swapCard(card.pos, card.data)" @drop="dropCard" /></Pop>
     <Pop v-if="bubble" label="选中的字" role="toolbar" side="above" align="center" loose :at="rect" :within="shown"><div class="nw-bubble" data-testid="note-bubble"><MarkBar :editor="editor" :snap="snap" short @cite="openCite" /></div></Pop>
-    <Pop v-if="at" label="连到" :at="at.at"><CiteMenu ref="citeMenu" :query="at.query" @pick="(raw) => put(raw, at)" @create="(n) => putNew(n, at)" /></Pop>
-    <Pop v-if="cite" label="连到" role="dialog" :at="caret" @close="cite = null"><CiteMenu @pick="(raw) => put(raw, null)" @create="(n) => putNew(n, null)" /></Pop>
-    <Pop v-if="form && formOf && (!touch || sheet)" :key="form.pos" label="这颗药丸" role="dialog" :at="touch ? barRect : nodeRect(form.pos)" :within="touch ? undefined : shown" @close="shut()"><PillPopover :raw="formOf.raw" :text="formOf.text" :blank="form.blank" :spec="spec" :about="about(formOf.raw, formOf.text)" :looks="cardable(formOf.raw)" @look="nameToCard" @change="change" @go="go" @drop="drop" @done="shut()" /></Pop>
+    <Pop v-if="at" label="连到" :at="at.at"><CiteMenu ref="citeMenu" :query="at.query" @pick="(raw) => put(raw, at)" @create="(n) => putNew(n, at)" @seek="(w) => seek(w, at)" /></Pop>
+    <Pop v-if="cite" label="连到" role="dialog" :at="caret" @close="cite = null"><CiteMenu @pick="(raw) => put(raw, null)" @create="(n) => putNew(n, null)" @seek="(w) => seek(w, null)" /></Pop>
+    <Pop v-if="form && formOf && (!touch || sheet)" :key="form.pos" label="这颗药丸" role="dialog" :at="touch ? barRect : nodeRect(form.pos)" :within="touch ? undefined : shown" @close="shut()"><PillPopover :raw="formOf.raw" :text="formOf.text" :blank="form.blank" :spec="spec" :about="about(formOf.raw, formOf.text)" :looks="cardable(formOf.raw)" :swap="!!seekOf(formOf.raw)" @swap="swapForm" @look="nameToCard" @change="change" @go="go" @drop="drop" @done="shut()" /></Pop>
   </template>
 </template>

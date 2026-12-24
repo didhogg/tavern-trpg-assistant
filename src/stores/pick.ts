@@ -14,6 +14,7 @@ export interface SpotTo { kind: 'spot'; scene: string; x: number; y: number }
 export interface Picked { key: string; name: string; to: RelTo | NoteTo | SpotTo }
 /** 能关联的那几种；笔记、位置不能关联。 */
 export function relTo(p: Picked): RelTo { if (p.to.kind === 'note' || p.to.kind === 'spot') throw new Error(`「${p.name}」不能关联`); return p.to }
+export type PickLook = 'name' | 'card' | 'full' | 'table'
 export interface PickJob {
   /** 给谁挑：在地图页上挑时右栏停在它上面。 */
   who?: { holder: HolderRef; name: string }
@@ -35,6 +36,8 @@ export interface PickJob {
   spots?: true
   /** 笔记里搜不到时，直接新建这一篇放上去。 */
   fresh?: (name: string) => Promise<void>
+  /** 从正文来的：放成什么样子；no = 为什么不能放成这样（空 = 能）。 */
+  looks?: { at: Ref<PickLook>; no: (look: PickLook, picked: readonly Picked[]) => string }
   /** 这次挑结束了（写成了、取消、关掉、作废都算）。 */
   ended?: () => void
 }

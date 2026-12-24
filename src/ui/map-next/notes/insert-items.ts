@@ -6,13 +6,14 @@ import { fits, inCell, putBlock, spanOf, turnInto, type Kind } from './commands'
 import { NOTE_TEMPLATES } from '../../../core/map/note-templates'
 import { entriesToDoc } from '../../../core/map/note-doc'
 import type { blankPill } from '../../../core/map/note-pill-edit'
+import type { Seek } from './ref-insert'
 import type { SystemNotesSpec } from '../../../rules/system-modules'
 
 /** 从单子里能加的药丸，一种一项。 */
 export type PillId = Parameters<typeof blankPill>[0]
 export interface InsertHooks { /** 去素材库选一张图、一个文件。 */ pickImage: (swap?: number) => void; pickFile: () => void; /** 看大图、存到我的素材。 */ viewImage: (src: string, title: string) => void; keepImage: (src: string, title: string) => void }
 /** 编辑工具自己多给的两样：放一颗空药丸并打开小窗、放一个网址。 */
-export interface ToolHooks extends InsertHooks { addPill: (id: PillId) => void; addUrl: () => void }
+export interface ToolHooks extends InsertHooks { addPill: (id: PillId) => void; addUrl: () => void; /** 去它自己的界面里挑，挑好插进来。 */ pickRef: (where: Seek | 'table') => void }
 export interface InsertItem { id: string; group: 'roll' | 'look' | 'block' | 'start'; label: string; hint?: string; /** 搜得到的别的叫法。 */ also?: string; fits: (s: EditorState) => boolean; run: (e: Editor, h: ToolHooks) => void }
 
 const LIST: Partial<Record<Kind, string>> = { ul: 'bulletList', ol: 'orderedList', task: 'taskList', quote: 'quote', callout: 'callout', h1: 'heading', h2: 'heading' }
@@ -36,10 +37,14 @@ function start(e: Editor, entries: unknown[]): void {
 }
 
 const pill = (id: PillId, label: string, hint: string, also = ''): InsertItem => ({ id: `pill-${id}`, group: 'roll', label, hint, also, fits: (s) => s.selection.$to.parent.inlineContent, run: (_e, h) => h.addPill(id) })
+const ref = (id: string, where: Seek | 'table', label: string, also: string): InsertItem => ({ id: `ref-${id}`, group: 'look', label, also, fits: (s) => (where === 'table' ? fits(s, 'table') : s.selection.$to.parent.inlineContent), run: (_e, h) => h.pickRef(where) })
 const FIXED: readonly InsertItem[] = [
+  ref('library', 'library', '资料库…', '条目 怪物 法术 物品 引用'), ref('actors', 'actors', '人物…', '引用'), ref('map', 'map', '地图、楼层、地点…', '引用'), ref('marks', 'map', '图块、图钉…', '引用'),
+  ref('notes', 'notes', '笔记、笔记里的标题…', '引用'), ref('book', 'library', '书和冒险的章节…', '引用'),
   { id: 'image', group: 'look', label: '图片…', also: '参考图 插图', fits: (s) => fits(s, 'image'), run: (_e, h) => h.pickImage() },
   { id: 'file', group: 'look', label: '文件…', also: '附件', fits: () => true, run: (_e, h) => h.pickFile() },
   { id: 'url', group: 'look', label: '网址…', also: '链接 网页', fits: (s) => s.selection.$to.parent.inlineContent, run: (_e, h) => h.addUrl() },
+  ref('table', 'table', '列成一张表…', '表格 资料库'),
   block('h1', '大标题', '#'), block('h2', '小标题', '##'), block('ul', '圆点', '-', '列表'), block('ol', '编号', '1.', '列表 有序'), block('task', '清单', '[]', '勾选 待办'), block('quote', '引文', '>', '引用'), block('callout', '提示框', '', '框'),
   { id: 'table', group: 'block', label: '表格', fits: (s) => fits(s, 'table'), run: table(null) },
   { id: 'hr', group: 'block', label: '分隔线', hint: '---', fits: (s) => fits(s, 'horizontalRule'), run: (e) => void putBlock(e.state, (tr) => e.view.dispatch(tr), e.schema.nodes.horizontalRule!.create()) },

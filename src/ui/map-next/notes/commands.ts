@@ -312,14 +312,16 @@ export function openLine(state: EditorState, dispatch: Dispatch, unit: Unit, abo
   return inside
 }
 /** 放得下这种块的地方：光标这一行是空的就换掉它，不是就放在这一块下面。放不下 = false。 */
-export function putBlock(state: EditorState, dispatch: Dispatch, block: PMNode): boolean {
-  const { $from } = state.selection, s = spanOf(state.selection)
-  if (inCell(state) || depthOf($from, (n) => LISTS.has(n.type.name)) >= 0) return false
+export const putBlock = (state: EditorState, dispatch: Dispatch, block: PMNode): boolean => putBlocks(state, dispatch, [block])
+/** 几块挨着放，合成一步。 */
+export function putBlocks(state: EditorState, dispatch: Dispatch, blocks: readonly PMNode[]): boolean {
+  const { $from } = state.selection, s = spanOf(state.selection), last = blocks.at(-1)
+  if (!last || inCell(state) || depthOf($from, (n) => LISTS.has(n.type.name)) >= 0) return false
   const blank = s.to - s.from === 1 && s.holder.child(s.from).type.name === 'paragraph' && !s.holder.child(s.from).content.size
-  if (!s.holder.canReplaceWith(blank ? s.from : s.to, s.to, block.type)) return false
-  const at = blank ? s.start : s.end, tr = blank ? state.tr.replaceWith(s.start, s.end, block) : state.tr.insert(at, block)
-  const after = at + block.nodeSize
-  if (block.isAtom) {
+  if (!s.holder.canReplace(blank ? s.from : s.to, s.to, Fragment.from([...blocks]))) return false
+  const at = blank ? s.start : s.end, tr = blank ? state.tr.replaceWith(s.start, s.end, [...blocks]) : state.tr.insert(at, [...blocks])
+  const after = at + blocks.reduce((n, b) => n + b.nodeSize, 0)
+  if (last.isAtom) {
     // 放完接着往下写：下面没有一行字就空出一行
     if (!tr.doc.resolve(after).nodeAfter?.isTextblock) tr.insert(after, state.schema.nodes.paragraph!.create())
     tr.setSelection(TextSelection.create(tr.doc, after + 1))

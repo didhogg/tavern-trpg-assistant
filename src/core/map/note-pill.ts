@@ -23,7 +23,7 @@ function partText({ tag, args }: TagPart, names: PillNames): string {
     case 'dc': return `DC ${b || a}`
     case 'skill': return c || names.skill?.(a) || a
     case 'actSave': return `${names.ability?.(a.toLowerCase()) ?? a.toUpperCase()}豁免`
-    case 'link': case 'area': case 'filter': case 'footnote': case 'homebrew': return a
+    case 'link': case 'area': case 'filter': case 'footnote': case 'homebrew': case 'book': case 'adventure': return a
     default: return c || a || tag
   }
 }

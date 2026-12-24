@@ -9,7 +9,6 @@ import { useRosterStore } from '../../../stores/roster'
 import { linkTag } from '../../../core/map/note-tags'
 import { refKey, parseKey, type KeyInfo } from '../../../core/map/refs'
 import { noteKey } from '../../../core/map/note-index'
-import type { RelCtx } from '../../../core/map/note-related'
 import { actorDocName, viewOfTarget, type TargetEnv, type TargetView } from '../../../core/map/targets'
 import { actorItems } from '../../../core/map/targets'
 import { linkPill } from '../../../core/map/note-doc'
@@ -85,21 +84,6 @@ export function useNotesUi() {
   }
   const describeKey = (key: string): { name: string; exists: boolean; info: KeyInfo } | null => { const info = parseKey(key); const d = info ? describe(info) : null; return info && d ? { ...d, info } : null }
 
-  /** 相关的上下文：来源页看不看得到、持有者看不看得到、目标是否可见，都按当前视角过滤（过滤在前，计数只数过滤后的）。 */
-  const relCtx = computed<RelCtx>(() => ({
-    index: map.noteIndex,
-    pageVisible: (note, page) => !!map.visibleById.get(note)?.pages.some((p) => p.id === page),
-    holderVisible: (key) => { const info = parseKey(key); return !!info && describe(info) !== null },
-    // 目标：看不见的笔记 / 页、包外（名字和来源没法核对可见性）限知下一律不出；已经没了的对象仍列出（灰色「找不到了」，可以移除）
-    targetVisible: (key) => {
-      const info = parseKey(key)
-      if (!info) return false
-      if (info.kind === 'ext') return full.value
-      if (info.kind === 'note' || info.kind === 'page') return !!view(info).name
-      return true
-    },
-  }))
-
   /** 打 @ 找名字的候选：人物、笔记（和它的页）、地图；打了字再加上地点、图块、图钉和人物手里的物品。都来自当前视角看得见的，全部列出，不截断。 */
   function candidates(query: string): LinkCandidate[] {
     const q = query.trim().toLowerCase()
@@ -125,5 +109,5 @@ export function useNotesUi() {
     return out
   }
   const holderKey = refKey
-  return { map, sight, full, noteName, describe, describeKey, needLib, view, viewKey, entryView, retryEntry, relCtx, candidates, holderKey, noteKey, env }
+  return { map, sight, full, noteName, describe, describeKey, needLib, view, viewKey, entryView, retryEntry, candidates, holderKey, noteKey, env }
 }

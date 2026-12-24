@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// D08 页签③「笔记与关联」（P8-5E 取代原来「选一条笔记当说明」的单选界面）：这张地图自己的「笔记」「相关」两节，和对象详情是同一块（NotesSection / RelatedSection）。
+// D08 页签③「笔记与关联」（P8-5E 取代原来「选一条笔记当说明」的单选界面）：这张地图自己的「笔记」「关联」两个页签，和对象详情是同一块（ObjectNotesTabs）。
 //   官方 Scene.journal 仍是主笔记槽；再挂的笔记走统一入口追加，不覆盖首篇。
 import { useMapStore } from '../../stores/map'
 import ObjectNotesTabs from './notes/ObjectNotesTabs.vue'

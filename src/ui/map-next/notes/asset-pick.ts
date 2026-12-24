@@ -10,7 +10,7 @@ import { useAppStore } from '../../../stores/app'
 import { useToastStore } from '../../../stores/toast'
 import { askChoice } from '../../kit/choice'
 import { markRaw as raw } from 'vue'
-import WebLinkPage from './WebLinkPage.vue'
+import UrlPage from './UrlPage.vue'
 
 export function pickAsset(use: 'reference' | 'attachment', onPick: (p: Picked) => void): void {
   useModalStore().open({ key: 'asset-picker', title: use === 'reference' ? '选择图片' : '选择附件', component: markRaw(AssetPickerPage), variant: 'dialog', width: 840, height: 600, props: { use, failPrefix: use === 'reference' ? '图片没用上' : '附件没用上', onPick } })
@@ -23,7 +23,7 @@ export function fileOf(p: Picked): string | null {
   return assetHashOf(s) ? s.slice('trpg-asset/'.length) : null
 }
 export const askText = (label: string, hint: string, initial = ''): Promise<string | null> => askChoice<string | null>({ key: `text-ask:${label}`, title: label, component: markRaw(AssetNamePage), props: (answer) => ({ label, initial, hint, maxlength: 120, confirmLabel: '插入', onAnswer: answer }) }, null)
-export const askWebLink = (title = ''): Promise<{ title: string; url: string } | null> => askChoice<{ title: string; url: string } | null>({ key: 'weblink-ask', title: '网页链接', component: raw(WebLinkPage), props: (answer) => ({ title, onAnswer: answer }) }, null)
+export const askWebLink = (title = ''): Promise<{ title: string; url: string } | null> => askChoice<{ title: string; url: string } | null>({ key: 'weblink-ask', title: '网页链接', component: raw(UrlPage), props: (answer) => ({ title, onAnswer: answer }) }, null)
 /** 把笔记里、对象上的一张图（一个文件）存到我的素材：只认本机有文件的。 */
 export async function saveToMine(c: { src: string; name: string; kind: 'image' | 'attachment' }, preview: string | null = null): Promise<void> {
   const hash = assetHashOf(c.src), rec = hash ? await useAppStore().svc().db.blobs.get(hash) : undefined

@@ -1,12 +1,15 @@
 <script setup lang="ts">
-// 挑东西时多出来的那一条（稿 §5.5.1）：给谁、已勾几个、[取消]、收尾按钮。弹窗里在最底下，地图上在画布顶上；more = 正文来的那一行“放成”；act = 地图上的 [选这张地图]。
-import { ref, watch } from 'vue'
-import { usePickStore } from '../../stores/pick'
+// 挑东西时多出来的那一条（稿 §5.5.1）：给谁、已勾几个、[取消]、收尾按钮。弹窗里在最底下，地图上在画布顶上；正文来的多一行“放成”（稿 §5.5.7）；act = 地图上的 [选这张地图]。
+import { computed, ref, watch } from 'vue'
+import { usePickStore, type PickLook } from '../../stores/pick'
 import Icon from './Icon.vue'
 
 withDefaults(defineProps<{ /** 弹窗里是勾，地图上是选。 */ word?: string }>(), { word: '已勾' })
 const emit = defineEmits<{ finish: [] }>()
 const pick = usePickStore(), open = ref(false)
+const LOOKS: ReadonlyArray<{ id: PickLook; label: string }> = [{ id: 'name', label: '名字' }, { id: 'card', label: '卡片' }, { id: 'full', label: '整张' }, { id: 'table', label: '列成一张表' }]
+/** 选的样子放不成（勾了一章书又选了卡片）：先当名字，写一句为什么。 */
+const looks = computed(() => { const j = pick.job?.looks; if (!j) return null; const no = (l: PickLook): string => j.no(l, pick.picked), why = no(j.at.value); return { no, why, now: why ? 'name' : j.at.value, set: (l: PickLook): void => { j.at.value = l } } })
 watch(() => pick.picked.length, (n) => { if (!n) open.value = false })
 </script>
 
@@ -15,7 +18,10 @@ watch(() => pick.picked.length, (n) => { if (!n) open.value = false })
     <ul v-if="open && pick.picked.length" class="pk-list" data-testid="pick-list">
       <li v-for="p in pick.picked" :key="p.key"><span>{{ p.name }}</span><button type="button" class="trpg-icon-btn" :aria-label="`去掉 ${p.name}`" @click="pick.drop(p.key)"><Icon name="x" :size="12" /></button></li>
     </ul>
-    <slot name="more" />
+    <div v-if="looks" class="pk-looks" role="group" aria-label="放成" data-testid="pick-looks"><span>放成</span>
+      <button v-for="l in LOOKS" :key="l.id" type="button" class="pk-look" :aria-pressed="looks.now === l.id" :disabled="!!looks.no(l.id)" :title="looks.no(l.id) || undefined" :data-testid="`pick-look-${l.id}`" @click="looks.set(l.id)">{{ l.label }}</button>
+      <small v-if="looks.why" class="pk-why">{{ looks.why }}</small>
+    </div>
     <p v-if="pick.lost" class="pk-bad" role="alert" data-testid="pick-lost">{{ pick.lost }}</p>
     <p v-else-if="pick.error" class="pk-bad" role="alert" data-testid="pick-error">{{ pick.error }}</p>
     <p v-else-if="pick.note" class="pk-note" role="status">{{ pick.note }}</p>

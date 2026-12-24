@@ -23,8 +23,12 @@ const unitsOf = (l: readonly Picked[]): Unit[] => l.flatMap((p) => (p.to.kind ==
 export function noPlace(to: TargetRef): string | null {
   if (to.kind === 'ext') return '不在这个战役里'
   if (to.kind === 'scene' && spotOf(to)) return '放到这张地图上'
+  if (to.kind === 'embedded' && to.field === 'notes') return '图钉只放一篇，点旁边的空白处另放一个'
   return to.kind === 'entry' && (spotOf(to) || isBook(to.prop)) ? '笔记放不到书上' : null
 }
+
+/** 同上，问的是挑东西时的钥匙；空白处（新图钉）能放。 */
+export function noPut(key: string): string | null { const i = parseKey(key); return !i || i.kind === 'note' || i.kind === 'page' ? null : noPlace(i) }
 
 export function usePutNotes(ui: Ui) {
   const map = ui.map, ops = useNoteOps(ui)
@@ -47,7 +51,7 @@ export function usePutNotes(ui: Ui) {
     const held = (t: TargetRef): boolean => { const h = readHolder(t); return !!h && map.heldRowsOf(h).some((r) => r.note === u.note && (r.page === null || r.page === u.page)) }
     const job: PickJob = {
       title: `把《${name}》放到…`, done: '放上去', many: true, spots: true,
-      state: (k) => { const i = parseKey(k); if (!i || i.kind === 'note' || i.kind === 'page') return null; const no = noPlace(i); return no ? { no } : held(i) ? 'here' : null },
+      state: (k) => { const no = noPut(k); if (no) return { no }; const i = parseKey(k); return i && i.kind !== 'note' && i.kind !== 'page' && held(i) ? 'here' : null },
       lost: () => (map.visibleById.has(u.note) ? null : `《${name}》已经不在了`),
       finish: async (l) => {
         const holders = l.flatMap((p) => { const h = p.to.kind === 'note' || p.to.kind === 'spot' ? null : readHolder(p.to); return h ? [h] : [] }), spots = l.flatMap((p) => (p.to.kind === 'spot' ? [p.to] : []))

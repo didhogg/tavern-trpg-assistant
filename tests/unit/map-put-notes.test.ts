@@ -4,6 +4,7 @@ import { getSchema } from '@tiptap/core'
 import { EditorState } from '@tiptap/pm/state'
 import type { DecorationSet } from '@tiptap/pm/view'
 import { describe, expect, it, vi } from 'vitest'
+import { refKey } from '../../src/core/map/refs'
 import { useMapNotes } from '../../src/stores/map-notes'
 import { entriesToDoc } from '../../src/core/map/note-doc'
 import { NoteHeads, type Heads } from '../../src/ui/map-next/notes/heads'
@@ -51,3 +52,8 @@ it('标题前面的框：每个有字的标题一个，勾着的和没勾的分�
   }
   expect(seen(heads)).toEqual(['前门:false', '后门:true']); expect(seen(undefined)).toBeNull(); expect(state.doc.eq(doc)).toBe(true)
 })
+it('放笔记时能不能选：图钉只放一篇，地点、图块、地图、空白处照旧；书、楼层说得出为什么', async () => {
+  const { noPut } = await import('../../src/ui/map-next/notes/pick-notes'), at = (field: string): string => refKey({ kind: 'embedded', scene: 'S', field, id: 'x' })
+  expect(noPut(at('notes'))).toBe('图钉只放一篇，点旁边的空白处另放一个'); expect([at('tiles'), refKey({ kind: 'feature', layer: 'L', feature: 'f' }), refKey({ kind: 'scene', scene: 'S' }), refKey(who), 'spot:S:1:2'].map(noPut)).toEqual([null, null, null, null, null])
+  expect(noPut(refKey({ kind: 'scene', scene: 'S', level: 'L2' }))).toBe('放到这张地图上'); expect(noPut(refKey({ kind: 'entry', set: 'cn', prop: 'book', hash: 'PHB' }))).toBe('笔记放不到书上')
+}, 30_000)

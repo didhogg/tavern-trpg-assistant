@@ -9,7 +9,7 @@ import { splitInline } from '../../../library/inline-text'
 import { parseTarget } from '../../../core/map/note-tags'
 import { ASSET_PREFIX } from '../../../core/files/asset-ref'
 import { resolveTagOnce } from '../../libview/useTags'
-import { openEntry } from '../../libview/open'
+import { openEntry, openReader } from '../../libview/open'
 import { openNote } from './open'
 import { extOf } from '../../../core/map/note-mentions'
 import { infoOfPill, openTarget, parseAreaKey, type From } from './open-target'
@@ -57,6 +57,7 @@ export function useOpenLink(from: () => From | undefined) {
         const r = await resolveTagOnce(app.svc(), codeSet, `@${seg.tag}`, seg.content)
         if (r.kind === 'dice') { dice.open(r.entry, codeSet, {}); return }
         if (r.kind === 'link' && r.target.located?.kind === 'entry') { openEntry({ set: r.target.located.set, prop: r.target.located.prop, hash: r.target.located.hash }, r.label); return }
+        if (r.kind === 'link' && r.target.located?.kind === 'corpus') { const at = r.target.located; openReader({ set: at.set, prop: at.prop, id: at.id ?? at.hash, name: r.label, ...(r.target.part ? { part: r.target.part } : {}) }); return } // 书、冒险：停在写着的那一章、那一节
         if (r.kind === 'link') { info(`库里找不到「${r.label}」：可能它所在的书或包还没装`); return }
       } catch (e) { console.warn('[trpg-assistant] 药丸解析失败', e) }
     }

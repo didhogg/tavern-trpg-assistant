@@ -105,7 +105,7 @@ describe('加、改、去掉', () => {
   it('撞上同一条：说明、秘密缺的补上，有的不动', () => { const a = { holder: WHO, type: 'entity', to: KEY } as const; expect(mergeRelLinks([a], [{ ...a, say: '新', secret: true }])).toEqual([{ ...a, say: '新', secret: true }]); expect(mergeRelLinks([{ ...a, say: '旧' }], [{ ...a, say: '新' }])).toEqual([{ ...a, say: '旧' }]) })
   it('store：一次写入一次撤销；只读不能改；换了战役、分支，撤销不写', () => {
     const raw = shallowRef<Row>(world()), lock = shallowRef(false), was = text(raw.value); let where = '甲', writes = 0
-    const api = useMapRelations({ raw: computed(() => raw.value), readOnly: computed(() => lock.value), allLayers: computed(() => []), scenes: computed(() => []), notes: computed(() => []), holders: computed(() => new Map()), regionLayers: computed(() => []), featurePoint: () => null, write: (fn) => { writes++; raw.value = fn(raw.value) }, edit: async () => {}, env: envOf(() => raw.value), context: () => where })
+    const api = useMapRelations({ raw: computed(() => raw.value), readOnly: computed(() => lock.value), allLayers: computed(() => []), scenes: computed(() => []), write: (fn) => { writes++; raw.value = fn(raw.value) }, env: envOf(() => raw.value), context: () => where })
     const undo = api.addRels(WHO, [KEY, BUBBLE]); expect(writes).toBe(1); expect(api.relsOf(KEY)).toHaveLength(1); where = '乙'; expect(undo).toThrow('切换了战役'); where = '甲'; undo(); expect(text(raw.value)).toBe(was); api.addRels(WHO, []); expect(writes).toBe(2); lock.value = true; expect(() => api.dropRel(TILE, BUBBLE)).toThrow('只读')
   })
 })

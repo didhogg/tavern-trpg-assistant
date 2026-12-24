@@ -56,3 +56,9 @@ span.pk-caret { cursor: default; }
 .pk-head[aria-checked='true'] { border-color: var(--primary); background: var(--primary); box-shadow: inset 0 0 0 3px var(--surface); }
 .nt-card.is-lit { animation: tv-lit 0.9s ease-out; }
 .trpg-window[data-layout='narrow'] .pk-head { width: 22px; height: 22px; }
+.pk-looks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-1); font-size: var(--fs-sm); color: var(--text2); }
+.pk-look { min-height: 28px; padding: 0 var(--sp-3); border: var(--border) solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.pk-look:hover:not(:disabled) { background: var(--bg-hover); }
+.pk-look[aria-pressed='true'] { border-color: var(--line); background: var(--surface); font-weight: var(--fw-semibold); }
+.pk-look:disabled { color: var(--text3); cursor: not-allowed; }
+.trpg-window[data-layout='narrow'] .pk-look { min-height: 40px; }

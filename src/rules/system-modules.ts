@@ -91,6 +91,8 @@ export interface SystemNotesSpec {
   damageTypes: readonly { tag: string; label: string }[]
   /** 卡片上写哪几项（类别 → 哪几格）。field = 条目里的路径，几种写法用 | 隔开，取第一个有值的。 */
   cardFields: Readonly<Record<string, readonly { label: string; field: string }[]>>
+  /** 列成一张表时要多一列“数量”的类别。 */
+  countFor: readonly string[]
   /** 导入的 Foundry 日志里，这个体系自己的括号写法（[[/check …]]、&Reference[…]）→ 作者标签；认不全 = null。 */
   foundry?: (code: string) => string | null
 }
@@ -190,6 +192,7 @@ const DND5E_NOTES: SystemNotesSpec = {
   // 官方规则书「典型难度」那张表
   dcs: [{ value: 5, label: '非常容易' }, { value: 10, label: '容易' }, { value: 15, label: '中等' }, { value: 20, label: '困难' }, { value: 25, label: '非常困难' }, { value: 30, label: '几乎不可能' }],
   skills: SKILLS, abilities: ABILITIES, tools: TOOLS, damageTypes: DAMAGE_TYPES,
+  countFor: ['monster'],
   cardFields: { monster: [{ label: '护甲', field: 'ac.0.ac|ac.0' }, { label: '生命', field: 'hp.average|hp.special' }, { label: '挑战', field: 'cr.cr|cr' }] },
 }
 
