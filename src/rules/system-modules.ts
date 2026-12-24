@@ -1,6 +1,7 @@
 import type { AiPartMode, AiPool, AiSendMode } from '../ai/settings'
 import { dnd5eHolderLevel } from './dnd5e-ai'
 import type { SystemAssets } from '../core/assets/registry/categories'
+import { ABILITIES, DAMAGE_TYPES, SKILLS, TOOLS } from './dnd5e-notes.generated'
 
 /**
  * 规则体系模块登记表（按 rule.family 归组）：
@@ -76,6 +77,21 @@ export interface SystemMapSource {
   dataReaders: readonly string[]
 }
 
+/** 笔记里这个体系多出来的写法（支线 1，稿 §5.4.3）：单子里列哪几种、打什么字会变、技能和伤害类型叫什么、卡片上写哪几项。骰式、几率、随机表、名字、网址是通用的，不在这里。 */
+export interface SystemNotesSpec {
+  pills: readonly { id: 'check' | 'save' | 'dc' | 'damage' | 'hit' | 'initiative' | 'recharge'; label: string; sample: string }[]
+  /** tag = 作者标签里写的英文名，check = 骰盘用的编号，label = 显示的字。 */
+  skills: readonly { tag: string; check: string; label: string }[]
+  abilities: readonly { tag: string; label: string }[]
+  /** 小窗里点一下就填上的几档难度。 */
+  dcs: readonly { value: number; label: string }[]
+  /** tag = 骰盘用的编号。 */
+  tools: readonly { tag: string; label: string }[]
+  damageTypes: readonly { tag: string; label: string }[]
+  /** 卡片上写哪几项（类别 → 哪几格）。field = 条目里的路径，几种写法用 | 隔开，取第一个有值的。 */
+  cardFields: Readonly<Record<string, readonly { label: string; field: string }[]>>
+}
+
 export interface SystemModuleSpec {
   family: string
   modules: ReadonlyArray<SystemModuleId>
@@ -83,6 +99,8 @@ export interface SystemModuleSpec {
   ai?: SystemAiSpec
   /** modules 含 map 时，这个体系能从哪些来源选地图导入。没登记 = 地图页只有文件 / 空白图这两种添加方式。 */
   mapSources?: ReadonlyArray<SystemMapSource>
+  /** 笔记里的药丸和卡片。没登记 = 笔记里只有通用的那几种。 */
+  notes?: SystemNotesSpec
   /** 素材库的默认分类与旧分类映射（返修 §0.3-3）：分类由体系登记，素材系统不再自己带「队伍 / NPC / 敌人」。 */
   assets?: SystemAssets
 }
@@ -161,6 +179,17 @@ const DND5E_PRESETS: readonly AiPresetSpec[] = [
   },
 ]
 
+const DND5E_NOTES: SystemNotesSpec = {
+  pills: [
+    { id: 'damage', label: '伤害', sample: '2d6 火焰伤害' }, { id: 'hit', label: '命中', sample: '命中 +5' }, { id: 'check', label: '检定', sample: 'DC 15 察觉' }, { id: 'save', label: '豁免', sample: 'DC 13 敏捷豁免' },
+    { id: 'initiative', label: '先攻', sample: '先攻 +2' }, { id: 'recharge', label: '充能', sample: '充能 5-6' }, { id: 'dc', label: '只写难度', sample: 'DC 15' },
+  ],
+  // 官方规则书「典型难度」那张表
+  dcs: [{ value: 5, label: '非常容易' }, { value: 10, label: '容易' }, { value: 15, label: '中等' }, { value: 20, label: '困难' }, { value: 25, label: '非常困难' }, { value: 30, label: '几乎不可能' }],
+  skills: SKILLS, abilities: ABILITIES, tools: TOOLS, damageTypes: DAMAGE_TYPES,
+  cardFields: { monster: [{ label: '护甲', field: 'ac.0.ac|ac.0' }, { label: '生命', field: 'hp.average|hp.special' }, { label: '挑战', field: 'cr.cr|cr' }] },
+}
+
 const REGISTRY: Record<string, SystemModuleSpec> = {
   dnd5e: {
     family: 'dnd5e',
@@ -168,6 +197,7 @@ const REGISTRY: Record<string, SystemModuleSpec> = {
     mapSources: [{ kind: 'library', formats: ['5etools'], dataReaders: ['5etools-maps'] }],
     people: { tabs: DND5E_TABS },
     assets: DND5E_ASSETS,
+    notes: DND5E_NOTES,
     ai: { sources: ['people'], people: DND5E_AI_PEOPLE, presets: DND5E_PRESETS, starter: 'balanced', partDefaults: { fluff: 'names', overLevel: 'names' }, holderLevel: dnd5eHolderLevel },
   },
 }
@@ -207,6 +237,9 @@ export function familyHasLibraryMaps(family: string | null | undefined): boolean
   const spec = family ? REGISTRY[family] : null
   return !!spec && spec.modules.includes('map') && !!spec.mapSources?.some((m) => m.kind === 'library')
 }
+
+/** 这个体系在笔记里登记的药丸和卡片；没登记 = null（笔记里只有通用的那几种）。 */
+export const systemNotes = (family: string | null | undefined): SystemNotesSpec | null => systemSpec(family)?.notes ?? null
 
 /** 一个体系登记了的全部地图数据读取器。 */
 export const systemMapReaders = (family: string): readonly string[] => REGISTRY[family]?.mapSources?.flatMap((m) => m.dataReaders) ?? []

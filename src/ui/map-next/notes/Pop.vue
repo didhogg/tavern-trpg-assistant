@@ -10,7 +10,8 @@ const emit = defineEmits<{ close: [] }>()
 const phone = computed(() => useUiStore().layout === 'narrow')
 const portal = inject<HTMLElement | undefined>('portalTarget', undefined)
 const el = ref<HTMLElement | null>(null)
-const style = ref<Record<string, string>>({ visibility: 'hidden' })
+/** 摆好位置以前先透明着（不能用 visibility：藏着的框拿不到焦点）。 */
+const style = ref<Record<string, string>>({ opacity: '0' })
 const GAP = 4, EDGE = 8
 
 function place(): void {

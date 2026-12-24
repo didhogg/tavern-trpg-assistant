@@ -2,12 +2,12 @@
 // 加东西的单子（稿 §5.4.4）：三列（点了会掷、点了会看、版式），最下面一行从架子开始。＋插入、左边的 ＋、打 / 出来的是同一张。
 import { computed, ref, watch } from 'vue'
 import type { Editor } from '@tiptap/core'
-import { GROUPS, INSERT_ITEMS, itemsFor, type InsertItem } from './insert-items'
+import { GROUPS, itemsFor, type InsertItem } from './insert-items'
 import { inCell } from './commands'
 
-const props = defineProps<{ editor: Editor; query?: string; items?: readonly InsertItem[] }>()
+const props = defineProps<{ editor: Editor; query?: string; items: readonly InsertItem[] }>()
 const emit = defineEmits<{ pick: [item: InsertItem]; none: [] }>()
-const list = computed(() => itemsFor(props.editor.state, props.query ?? '', props.items ?? INSERT_ITEMS))
+const list = computed(() => itemsFor(props.editor.state, props.query ?? '', props.items))
 const columns = computed(() => GROUPS.map((g) => ({ ...g, items: list.value.filter((i) => i.group === g.id) })).filter((g) => g.items.length))
 const starts = computed(() => list.value.filter((i) => i.group === 'start'))
 const flat = computed(() => [...columns.value.flatMap((c) => c.items), ...starts.value])

@@ -17,6 +17,9 @@ import { useSavesStore } from '../../stores/saves'
 import { useToastStore } from '../../stores/toast'
 import { useWarmupStore } from '../../stores/warmup'
 import { shelfFirst } from '../../stores/library-first'
+import { setPillNames } from '../../core/map/note-pill'
+import { pillNames } from '../../core/map/note-pill-edit'
+import { systemNotes } from '../../rules/system-modules'
 
 /** 图片挪进图片表（core/files/asset-migrate.ts）：有存档后台线程就在那里跑，主线程不卡；失败只记日志，旧数据照常能用。 */
 async function migrateImages(services: Services, scope: AssetScope): Promise<void> {
@@ -133,6 +136,8 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     // 内核开好后趁空闲预热（P7-6 stores/warmup.ts）；换战役 / 关掉时停
     void warm.then(() => { if (seq === kernelSeq) void warmup.start(enabled ? ownerKey : null) })
   }
+  // 药丸上的技能、属性写什么名字，跟着战役的规则体系走（搜索、复制、导出读到的字和屏幕上一样）
+  const stopNames = watch(() => campaign.workspace?.ruleId, (id) => setPillNames(pillNames(id ? systemNotes(app.svc().rules.get(id)?.family) : null)), { immediate: true })
   const stopPrefetch = scheduleCatalogPrefetch(app.svc().backend.library.prefetch)
   const stopKernel = watch([() => campaign.contextVersion, () => !!campaign.workspace?.data?.kernel, () => campaign.readOnly], reconcileKernel, { immediate: true })
   const stop = watch(
@@ -147,6 +152,7 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     window.removeEventListener('pagehide', cancelPageDownloads)
     window.removeEventListener('offline', offline)
     cancelPageDownloads()
+    stopNames()
     stop()
     stopSave()
     stopDownloads()

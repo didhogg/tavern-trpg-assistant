@@ -147,7 +147,10 @@ export const useCheckTrayStore = defineStore('check-tray', () => {
     target.kind = req.kind
     target.key = req.key ?? ''
     resetDraft(req.kind)
-    await loadOptions(actorId)
+    if (req.dc !== undefined) draft.dc = String(req.dc)
+    const got = await loadOptions(actorId)
+    // 点名要查的这一项，这个人物没有（多半是没这样工具的熟练）：空着并说明，不悄悄换成别的
+    if (got && req.key && target.key !== req.key) { target.key = ''; rollError.value = `${got.name}没有「${req.label ?? req.key}」这一项，换一项，或者改用属性检定` }
   }
 
   async function openEntry(req: CheckEntryRequest): Promise<void> {

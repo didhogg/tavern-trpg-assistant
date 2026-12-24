@@ -8,7 +8,10 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import { Placeholder } from '@tiptap/extensions'
 import { docToEntries, entriesToDoc, readsBack, type NoteDoc } from '../../../core/map/note-doc'
 import { kindAt, secretAt, type Kind } from './commands'
+import { findAll, NotePills, type PillHooks } from './autopill'
+import { NoteFind } from './find'
 import { NoteKeys } from './keys'
+import type { SystemNotesSpec } from '../../../rules/system-modules'
 import { NoteAsk, type Ask } from './suggest'
 import { noteViews, type BodyHooks, type PillHit, type PillLook } from './views'
 
@@ -23,10 +26,14 @@ const props = withDefaults(defineProps<{
   look: (raw: string, text: string | null) => PillLook
   image: (src: string) => Promise<string | null>
   hint?: string
+  /** 规则体系给笔记登记了什么（打什么字会变、药丸写什么名字）。 */
+  spec?: SystemNotesSpec | null
+  /** 别处粘来的网页文字 → 正文。 */
+  html?: (html: string) => unknown[]
   /** 单子开着时，方向键和回车先问它收不收。 */
   askKey?: (e: KeyboardEvent) => boolean
-}>(), { editable: false, checkable: false })
-const emit = defineEmits<{ state: [state: 'saved' | 'busy' | 'failed', why: string]; pill: [hit: PillHit]; image: [hit: { pos: number; el: HTMLElement; src: string; title: string }]; dblclick: [e: MouseEvent]; /** 粘进来、拖进来的图片。 */ files: [files: File[], pos: number] }>()
+}>(), { editable: false, checkable: false, spec: null })
+const emit = defineEmits<{ state: [state: 'saved' | 'busy' | 'failed', why: string]; pill: [hit: PillHit]; /** 打开这一颗的小窗。 */ form: [pos: number]; image: [hit: { pos: number; el: HTMLElement; src: string; title: string }]; dblclick: [e: MouseEvent]; /** 粘进来、拖进来的图片。 */ files: [files: File[], pos: number] }>()
 
 const root = ref<HTMLElement | null>(null)
 const snap = shallowRef<Snap>({ kind: 'p', bold: false, italic: false, underline: false, strike: false, secret: false, undo: false, redo: false, empty: true, picked: false })
@@ -55,10 +62,11 @@ let opened: readonly unknown[] = props.entries
 let stored = JSON.stringify(props.entries)
 let dirty = false, timer: ReturnType<typeof setTimeout> | undefined, saving: Promise<boolean> | null = null, frame = 0
 
+const pills: PillHooks = { spec: () => props.spec, html: (h) => props.html?.(h) ?? [], open: (pos) => emit('form', pos) }
 const docOf = (entries: readonly unknown[]): object => entriesToDoc(entries as unknown[])
 const editor = new Editor({
   editable: props.editable, injectCSS: false, content: docOf(opened) as never, extensions: [
-    ...noteViews(hooks), NoteKeys, NoteAsk({ show: (a) => { ask.value = a }, key: (e) => props.askKey?.(e) ?? false }),
+    ...noteViews(hooks), NoteKeys, NotePills(pills), NoteFind, NoteAsk({ show: (a) => { ask.value = a }, key: (e) => props.askKey?.(e) ?? false }),
     Placeholder.configure({ showOnlyCurrent: true, includeChildren: false, placeholder: ({ editor: e, node }) => (node.type.name !== 'paragraph' ? '' : e.state.doc.childCount === 1 ? props.hint ?? '写点什么，打 / 加东西，打 @ 连人物、地点、资料' : '打 / 加东西，打 @ 连人物、地点、资料') }),
   ],
   editorProps: { attributes: { class: 'nw-pm', role: 'textbox', 'aria-multiline': 'true', 'aria-label': '正文', spellcheck: 'false' }, handleDOMEvents: { mousedown: edgeClick },
@@ -187,6 +195,14 @@ function reveal(needle: string): boolean {
   hit.scrollIntoView({ block: 'center' }); hit.classList.add('is-flash'); setTimeout(() => hit.classList.remove('is-flash'), 1800)
   return true
 }
+/** 同一段里，这颗前面、后面的药丸（近的在前）。 */
+function nearOf(pos: number): { before: string[]; after: string[] } {
+  const $p = editor.state.doc.resolve(pos), before: string[] = [], after: string[] = []
+  $p.parent.forEach((n, off) => { if (n.type.name !== 'pill') return; const at = $p.start() + off; if (at < pos) before.unshift(String(n.attrs.raw)); else if (at > pos) after.push(String(n.attrs.raw)) })
+  return { before, after }
+}
+/** 整篇认一遍骰式和检定。交回认出几处。 */
+function recognize(): number { const r = findAll(editor.state, props.spec); if (r) editor.view.dispatch(r.tr); return r?.count ?? 0 }
 const pickedNode = (): { pos: number; node: PMNode } | null => { const s = editor.state.selection; return s instanceof NodeSelection ? { pos: s.from, node: s.node } : null }
 
 onMounted(() => { document.addEventListener('visibilitychange', hidden); window.addEventListener('pagehide', leaving) })
@@ -195,7 +211,7 @@ onBeforeUnmount(() => {
   clearTimeout(timer); if (frame) cancelAnimationFrame(frame)
   flushNow(); editor.destroy()
 })
-defineExpose({ dropAt, editor, snap, blank, ask, root, flush, flushNow, replace, anchor, topOf, focusAt, focusStart, reveal, pickedNode, isDirty: () => dirty })
+defineExpose({ nearOf, recognize, dropAt, editor, snap, blank, ask, root, flush, flushNow, replace, anchor, topOf, focusAt, focusStart, reveal, pickedNode, isDirty: () => dirty })
 </script>
 
 <template>

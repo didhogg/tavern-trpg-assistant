@@ -135,7 +135,7 @@ const rollBtnLabel = computed(() => {
   return '掷死亡豁免'
 })
 
-const canRoll = computed(() => !tray.rolling && !tray.confirming && !tray.pending && !tray.optionsLoading && !!opts.value && !summary.value.blocked)
+const canRoll = computed(() => !tray.rolling && !tray.confirming && !tray.pending && !tray.optionsLoading && !!opts.value && !summary.value.blocked && !(tray.target.kind === 'tool' && !tray.target.key))
 </script>
 
 <template>
@@ -194,7 +194,7 @@ const canRoll = computed(() => !tray.rolling && !tray.confirming && !tray.pendin
       <p v-else-if="tray.optionsError" class="trpg-field__error" role="alert">{{ tray.optionsError }}</p>
       <template v-else-if="opts">
         <div class="trpg-dcheck__meta">
-          <span>规则加值 <b data-testid="check-rule-bonus">{{ summary.bonus }}</b><small v-if="summary.note && spec.needsKey"> · {{ summary.note }}</small></span>
+          <span>规则加值 <b data-testid="check-rule-bonus">{{ summary.bonus }}</b><small v-if="summary.note && spec.needsKey"> · {{ summary.note }}</small><small v-if="tray.draft.dc && !optsOpen" data-testid="check-dc-shown"> · 难度 <b>{{ tray.draft.dc }}</b></small></span>
           <button
             type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet"
             :aria-expanded="optsOpen" data-testid="check-opts-toggle" @click="optsOpen = !optsOpen"

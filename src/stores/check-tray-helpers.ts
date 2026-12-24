@@ -11,6 +11,10 @@ export interface CheckEntryRequest {
   actorId?: string | null
   kind: CheckKind
   key?: string
+  /** 要查的那一项叫什么（这个人物没有它时拿来说明）。 */
+  label?: string
+  /** 难度，填进检定页那一格。 */
+  dc?: number
 }
 
 export interface PreviewLine {

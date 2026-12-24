@@ -15,6 +15,7 @@ import { useToastStore } from '../../../stores/toast'
 import { useUiStore } from '../../../stores/ui'
 import { entriesText } from '../../../core/map/journal'
 import { visibleEntries } from '../../../core/map/note-visibility'
+import { bodyEnvOf, htmlToEntries } from '../../../core/map/note-body'
 import { imageEntry } from '../../../core/map/ref-images'
 import { docId } from '../../../core/map/ids'
 import { linkTag } from '../../../core/map/note-tags'
@@ -24,11 +25,12 @@ import NoteBody from './NoteBody.vue'
 import EditTools from './EditTools.vue'
 import MarkBar from './MarkBar.vue'
 import Pop from './Pop.vue'
-import { INSERT_ITEMS, itemsFor, type InsertHooks } from './insert-items'
+import FindBar from './FindBar.vue'
+import { insertItems, itemsFor, type InsertHooks } from './insert-items'
 import { closeTop, isMac, keyText } from './layers'
 import { fileOf, pickAsset, saveToMine, srcOf } from './asset-pick'
 import { noteLeave, openNote } from './open'
-import { openTarget } from './open-target'
+import { infoOfPill, openTarget } from './open-target'
 import { putBlock } from './commands'
 import { usePills } from './use-pills'
 import type { PillHit } from './views'
@@ -41,7 +43,7 @@ const say = (what: string, e: unknown): void => { toast.push('error', `${what}�
 
 // ───── 哪一篇、哪一页 ─────
 const noteId = ref(props.openId ?? ''), pageId = ref(props.openPage ?? '')
-const { ui, look, act } = usePills(() => (note.value ? { note: note.value.id, ...(page.value ? { page: page.value.id } : {}), name: title.value } : undefined))
+const { ui, look, act, spec } = usePills(() => (note.value ? { note: note.value.id, ...(page.value ? { page: page.value.id } : {}), name: title.value } : undefined))
 const map = ui.map
 /** 这个视角看得到的这一篇；看不到、已经删了 = null。 */
 const note = computed(() => (noteId.value ? map.visibleById.get(noteId.value) ?? null : null))
@@ -163,6 +165,7 @@ function key(e: KeyboardEvent): void {
   const mod = isMac ? e.metaKey : e.ctrlKey, k = e.key.toLowerCase()
   if (mod && !e.shiftKey && !e.altKey && k === 'e') { e.preventDefault(); void setMode(!editing.value) }
   else if (mod && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); void settle() }
+  else if (mod && !e.shiftKey && !e.altKey && k === 'f') { e.preventDefault(); finding.value = true }
 }
 /** Esc 一层一层退：小窗、单子 → 选中 → 回到查看 → 这个窗口。编辑器底子会把 Esc 一律当成自己收了，所以在进门时就判断，不等它冒上来。 */
 function escape(e: KeyboardEvent): void {
@@ -237,7 +240,18 @@ async function goPage(id: string): Promise<void> { list.value = false; if (id ==
 
 // ───── 点了什么 ─────
 const image = async (src: string): Promise<string | null> => (/^https?:|^data:image\//.test(src) ? src : src.startsWith('trpg-asset/') ? app.svc().assets.url(src).catch(() => null) : null)
-async function onPill(h: PillHit): Promise<void> { if (await settle()) void act(h.raw) }
+/** 查看时点了就做；编辑时出小窗，按住 Ctrl（苹果电脑 ⌘）点等于查看时点。 */
+function onPill(h: PillHit): void { if (editing.value && !h.event.ctrlKey && !h.event.metaKey) tools.value?.openPill(h.pos); else void go(h.raw, h.text, h.event, h.pos) }
+async function go(raw: string, text: string | null, e: MouseEvent | KeyboardEvent, pos: number): Promise<void> { const near = body.value?.nearOf(pos); if (await settle()) void act(raw, text, e, near) }
+/** 小窗标题上写的：这个名字指着谁、是什么、出了什么毛病。 */
+function about(raw: string, text: string | null): { name: string; kind: string; icon: string; why?: string } | null {
+  const info = infoOfPill(raw), l = look.value(raw, text), why = l.state ? { why: l.title ?? '' } : {}
+  if (!info) return /^\{@link /.test(raw) && !/trpg:file/.test(raw) ? null : { name: l.text, kind: /^\{@link /.test(raw) ? '文件' : '资料', icon: l.icon, ...why }
+  const v = ui.view(info)
+  return { name: v.state === 'ok' ? v.name : l.text, kind: v.label, icon: l.icon, ...why }
+}
+const fromWeb = (h: string): unknown[] => htmlToEntries(h, bodyEnvOf({ journal: map.rawJournal, scenes: map.scenes }))
+async function newNote(name: string): Promise<string> { try { return linkTag(name, { kind: 'note', note: await map.createNote({ name, folder: note.value?.folder ?? props.draft?.folder ?? null }) }) } catch (e) { say('没能新建', e); return '' } }
 function viewImage(src: string, title: string): void { modal.push({ key: `asset-view:${src}`, title: title || '图片', component: markRaw(AssetViewPage), variant: 'dialog', width: 720, height: 600, props: { source: { src }, name: title || '图片' } }) }
 async function onImage(h: { src: string; title: string }): Promise<void> { if (!editing.value && (await settle())) viewImage(h.src, h.title) }
 const inserts: InsertHooks = {
@@ -268,22 +282,34 @@ async function dropFiles(files: File[], pos: number): Promise<void> {
 async function put(pos: number, f: (e: InstanceType<typeof NoteBody>['editor']) => void): Promise<void> { await nextTick(); const e = body.value?.editor; if (!e) return; e.view.focus(); e.commands.setTextSelection(Math.min(pos, e.state.doc.content.size)); f(e) }
 function step(k: 'undo' | 'redo'): void { const e = body.value!.editor; e.view.focus(); e.commands[k]() }
 const tools = ref<InstanceType<typeof EditTools> | null>(null), addBtn = ref<HTMLElement | null>(null)
-const starts = computed(() => (editing.value && body.value?.blank ? itemsFor(body.value.editor.state, '', INSERT_ITEMS).filter((i) => i.group === 'start') : []))
+const starts = computed(() => (editing.value && body.value?.blank ? itemsFor(body.value.editor.state, '', insertItems(spec.value)).filter((i) => i.group === 'start') : []))
 
 // ───── ⋯ ─────
+const finding = ref(false)
+function stopFind(): void { finding.value = false; if (editing.value) body.value?.editor.view.focus(); else root.value?.focus({ preventScroll: true }) }
+/** 以前写好的字一次认完。 */
+async function recognize(): Promise<void> {
+  const b = body.value, n = b?.recognize() ?? 0
+  if (!b || !n) { toast.push('info', '没有能认出来的骰式和检定', { ms: 2500 }); return }
+  await settle()
+  toast.push('undo', `认出 ${n} 处`, { undo: () => { b.editor.commands.undo(); void settle() } })
+}
 const secretNote = computed(() => !!note.value?.secret)
 const full = computed(() => ui.full.value)
 const menu = computed<MenuItem[]>(() => {
   const off = map.readOnly ? { disabled: true, reason: '这个窗口只能看' } : {}, need = full.value ? off : { disabled: true, reason: '先切到全知' }
   return [
-    { key: 'copy', label: '复制一份', ...off }, { key: 'secret', label: secretNote.value ? '不再是秘密' : '设为秘密', ...off },
+    { key: 'find', label: '在这篇里找' }, { key: 'pills', label: '认出正文里的骰式和检定', ...(whyNot.value ? { disabled: true, reason: whyNot.value } : {}) },
+    { key: 'copy', label: '复制一份', sep: true, ...off }, { key: 'secret', label: secretNote.value ? '不再是秘密' : '设为秘密', ...off },
     { key: 'export', label: '导出…', ...(full.value ? {} : { disabled: true, reason: '先切到全知' }) },
     { key: 'delete', label: '删除笔记', danger: true, sep: true, ...need },
   ]
 })
 async function onMenu(k: string): Promise<void> {
   const n = note.value
+  if (k === 'find') { finding.value = true; return }
   if (!n || !(await settle())) return
+  if (k === 'pills') { await recognize(); return }
   try {
     if (k === 'copy') { const r = map.duplicateNote(n.id); toast.push('undo', '已复制一份', { undo: () => { try { r.undo() } catch (e) { say('没能撤销', e) } }, actions: [{ label: '打开', run: () => openNote({ note: r.note }) }] }) }
     else if (k === 'secret') map.setNoteSecret(n.id, !n.secret)
@@ -326,16 +352,17 @@ async function onMenu(k: string): Promise<void> {
       <div v-if="editing && body" class="nw-tools" role="toolbar" aria-label="编辑工具" data-testid="note-tools">
         <button ref="addBtn" class="nw-tb nw-tb--text" type="button" data-pop-owner aria-haspopup="menu" data-testid="note-insert" @mousedown.prevent @click="tools?.open(() => addBtn?.getBoundingClientRect() ?? null)"><Icon name="plus" :size="14" /><span>插入</span><Icon name="caret-down" :size="12" /></button>
         <i class="nw-tools__sep" aria-hidden="true" />
-        <MarkBar :editor="body.editor" :snap="body.snap" />
+        <MarkBar :editor="body.editor" :snap="body.snap" @cite="tools?.openCite()" />
         <i class="nw-tools__sep" aria-hidden="true" />
         <button class="nw-tb" type="button" :disabled="!body.snap.undo" :title="`撤销  ${keyText('Ctrl+Z')}`" aria-label="撤销" data-testid="note-undo" @mousedown.prevent @click="step('undo')"><Icon name="arrow-u-up-left" :size="16" /></button>
         <button class="nw-tb" type="button" :disabled="!body.snap.redo" :title="`重做  ${keyText('Ctrl+Shift+Z')}`" aria-label="重做" data-testid="note-redo" @mousedown.prevent @click="step('redo')"><Icon name="arrow-u-up-right" :size="16" /></button>
       </div>
       <p v-if="editing && elsewhere" class="nw-also" data-testid="note-also">这篇还出现在另外 {{ elsewhere }} 处，改了都会变。<button class="nw-name" type="button" @click="onlyHere">只改{{ hereName }}这一处</button></p>
+      <FindBar v-if="finding && body" :editor="body.editor" @close="stopFind" />
       <div ref="scroll" class="nw-scroll" @dragover="(e) => { if (!editing && e.dataTransfer?.types.includes('Files')) e.preventDefault() }" @drop="(e) => { if (!editing && body?.dropAt(e)) e.preventDefault() }">
-        <NoteBody v-if="noteId ? page?.entries : true" ref="body" :key="gen" :entries="entries" :editable="editing" :write="write" :ask-key="(e) => tools?.key(e) ?? false" checkable :look="look" :image="image" @state="onState" @pill="onPill" @image="onImage" @files="dropFiles" @dblclick="dbl">
-          <EditTools v-if="editing && body?.root" ref="tools" :editor="body.editor" :snap="body.snap" :root="body.root" :ask="body.ask" :hooks="inserts" :touch="phone" />
-          <p v-if="starts.length" class="nw-starts" data-testid="note-starts">从架子开始：<button v-for="i in starts" :key="i.id" class="nw-name" type="button" :title="i.hint" @click="i.run(body!.editor, inserts)">{{ i.label }}</button></p>
+        <NoteBody v-if="noteId ? page?.entries : true" ref="body" :key="gen" :entries="entries" :editable="editing" :write="write" :ask-key="(e) => tools?.key(e) ?? false" checkable :look="look" :image="image" :spec="spec" :html="fromWeb" @state="onState" @pill="onPill" @form="(p) => tools?.openPill(p)" @image="onImage" @files="dropFiles" @dblclick="dbl">
+          <EditTools v-if="editing && body?.root" ref="tools" :editor="body.editor" :snap="body.snap" :root="body.root" :ask="body.ask" :hooks="inserts" :touch="phone" :spec="spec" :about="about" :new-note="newNote" @go="go" />
+          <p v-if="starts.length" class="nw-starts" data-testid="note-starts">从架子开始：<button v-for="i in starts" :key="i.id" class="nw-name" type="button" :title="i.hint" @click="tools?.run(i)">{{ i.label }}</button></p>
         </NoteBody>
         <img v-else-if="page?.src" class="nw-pic" :src="page.src" alt="">
         <p v-else class="nw-gone">这一页读不出来，原样留着。</p>

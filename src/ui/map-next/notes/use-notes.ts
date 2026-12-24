@@ -11,8 +11,11 @@ import { refKey, parseKey, type KeyInfo } from '../../../core/map/refs'
 import { noteKey } from '../../../core/map/note-index'
 import type { RelCtx } from '../../../core/map/note-related'
 import { viewOfTarget, type TargetEnv, type TargetView } from '../../../core/map/targets'
-import type { LinkCandidate } from './NoteEditor.vue'
+import { actorItems } from '../../../core/map/targets'
+import { linkPill } from '../../../core/map/note-doc'
 
+/** 能连的一个名字：hint = 是什么、在哪。 */
+export interface LinkCandidate { key: string; label: string; hint: string; raw: string }
 type EntryView = { name: string; category: string } | 'pending' | 'uninstalled'
 /** 资料条目名字缓存（异步查库；本机内存，按 数据集|类别|编号）。没查到 = 未安装。 */
 const entryCache = shallowReactive(new Map<string, EntryView>())
@@ -89,7 +92,7 @@ export function useNotesUi() {
     },
   }))
 
-  /** @ / 斜杠菜单里的链接候选：人物、笔记（和它的页）、地图和地点；都来自当前视角看得见的，全部列出，不截断。资料条目、物品在完整选择页里搜。 */
+  /** 打 @ 找名字的候选：人物、笔记（和它的页）、地图；打了字再加上地点、图块、图钉和人物手里的物品。都来自当前视角看得见的，全部列出，不截断。 */
   function candidates(query: string): LinkCandidate[] {
     const q = query.trim().toLowerCase()
     const hit = (s: string): boolean => !q || s.toLowerCase().includes(q)
@@ -103,6 +106,13 @@ export function useNotesUi() {
     if (q) for (const l of map.allLayers) for (const f of l.features) {
       const name = map.featureLabel(`${l.id}/${f.id}`) ?? ''
       if (name && hit(name)) out.push({ key: `f:${l.id}/${f.id}`, label: name, hint: `地点 · ${l.name}`, raw: `{@area ${name.replace(/[|{}]/g, '')}|${l.id}/${f.id}}` })
+    }
+    if (q) {
+      for (const s of map.scenes as Array<{ _id: string; name: string } & Record<string, unknown>>) for (const [field, what] of [['tiles', '图块'], ['notes', '图钉'], ['levels', '楼层']] as const) for (const x of Array.isArray(s[field]) ? s[field] as Array<{ _id?: string }> : []) {
+        const name = x._id ? view({ kind: 'embedded', scene: s._id, field, id: x._id }).name : ''
+        if (name && hit(name)) out.push({ key: `m:${s._id}/${field}/${x._id}`, label: name, hint: `${what} · ${s.name}`, raw: String(linkPill(name, `trpg:embedded/${encodeURIComponent(s._id)}/${field}/${encodeURIComponent(x._id!)}`).attrs!.raw) })
+      }
+      for (const i of actorItems(campaign.workspace?.data?.kernel)) if (hit(i.name)) out.push({ key: `i:${i.actor}/${i.item}`, label: i.name, hint: `物品 · ${i.actorName}`, raw: linkTag(i.name, { kind: 'item', actor: i.actor, item: i.item }) })
     }
     return out
   }

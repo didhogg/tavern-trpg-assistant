@@ -5,9 +5,15 @@ import { TextSelection } from '@tiptap/pm/state'
 import { fits, inCell, putBlock, spanOf, turnInto, type Kind } from './commands'
 import { NOTE_TEMPLATES } from '../../../core/map/note-templates'
 import { entriesToDoc } from '../../../core/map/note-doc'
+import type { blankPill } from '../../../core/map/note-pill-edit'
+import type { SystemNotesSpec } from '../../../rules/system-modules'
 
+/** 从单子里能加的药丸，一种一项。 */
+export type PillId = Parameters<typeof blankPill>[0]
 export interface InsertHooks { /** 去素材库选一张图、一个文件。 */ pickImage: (swap?: number) => void; pickFile: () => void; /** 看大图、存到我的素材。 */ viewImage: (src: string, title: string) => void; keepImage: (src: string, title: string) => void }
-export interface InsertItem { id: string; group: 'roll' | 'look' | 'block' | 'start'; label: string; hint?: string; /** 搜得到的别的叫法。 */ also?: string; fits: (s: EditorState) => boolean; run: (e: Editor, h: InsertHooks) => void }
+/** 编辑工具自己多给的两样：放一颗空药丸并打开小窗、放一个网址。 */
+export interface ToolHooks extends InsertHooks { addPill: (id: PillId) => void; addUrl: () => void }
+export interface InsertItem { id: string; group: 'roll' | 'look' | 'block' | 'start'; label: string; hint?: string; /** 搜得到的别的叫法。 */ also?: string; fits: (s: EditorState) => boolean; run: (e: Editor, h: ToolHooks) => void }
 
 const LIST: Partial<Record<Kind, string>> = { ul: 'bulletList', ol: 'orderedList', task: 'taskList', quote: 'quote', callout: 'callout', h1: 'heading', h2: 'heading' }
 /** 这一行是空的就把它变成这种；写着字的不动，在下面空出一行再变。 */
@@ -28,17 +34,24 @@ function start(e: Editor, entries: unknown[]): void {
   e.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(at + 1))).scrollIntoView())
 }
 
-export const INSERT_ITEMS: readonly InsertItem[] = [
+const pill = (id: PillId, label: string, hint: string, also = ''): InsertItem => ({ id: `pill-${id}`, group: 'roll', label, hint, also, fits: (s) => s.selection.$to.parent.inlineContent, run: (_e, h) => h.addPill(id) })
+const FIXED: readonly InsertItem[] = [
   { id: 'image', group: 'look', label: '图片…', also: '参考图 插图', fits: (s) => fits(s, 'image'), run: (_e, h) => h.pickImage() },
   { id: 'file', group: 'look', label: '文件…', also: '附件', fits: () => true, run: (_e, h) => h.pickFile() },
+  { id: 'url', group: 'look', label: '网址…', also: '链接 网页', fits: (s) => s.selection.$to.parent.inlineContent, run: (_e, h) => h.addUrl() },
   block('h1', '大标题', '#'), block('h2', '小标题', '##'), block('ul', '圆点', '-', '列表'), block('ol', '编号', '1.', '列表 有序'), block('task', '清单', '[]', '勾选 待办'), block('quote', '引文', '>', '引用'), block('callout', '提示框', '', '框'),
   { id: 'table', group: 'block', label: '表格', fits: (s) => fits(s, 'table'), run: table },
   { id: 'hr', group: 'block', label: '分隔线', hint: '---', fits: (s) => fits(s, 'horizontalRule'), run: (e) => void putBlock(e.state, (tr) => e.view.dispatch(tr), e.schema.nodes.horizontalRule!.create()) },
   ...NOTE_TEMPLATES.filter((t) => t.id !== 'gallery').map((t): InsertItem => ({ id: `start:${t.id}`, group: 'start', label: t.label, hint: t.hint, also: '架子 示例', fits: (s) => !inCell(s) && fits(s, 'heading'), run: (e) => start(e, t.entries()) })),
 ]
+/** 点了会掷的一列：骰式、几率一直有，其余由规则体系登记。灰字 = 直接打这几个字也会变。 */
+export const insertItems = (spec: SystemNotesSpec | null): readonly InsertItem[] => {
+  const own = (spec?.pills ?? []).map((p) => pill(p.id, p.label, p.sample)), chance = pill('chance', '几率', '25% 几率', '概率'), at = own.findIndex((p) => p.id === 'pill-recharge')
+  return [pill('dice', '骰式', '2d6+3', '骰子'), ...(at < 0 ? [...own, chance] : [...own.slice(0, at), chance, ...own.slice(at)]), ...FIXED]
+}
 export const GROUPS: ReadonlyArray<{ id: InsertItem['group']; label: string }> = [{ id: 'roll', label: '点了会掷' }, { id: 'look', label: '点了会看' }, { id: 'block', label: '版式' }]
 /** 在这里能加的；query = 接着打的字，按名字、灰字、别的叫法筛。 */
-export function itemsFor(s: EditorState, query = '', items: readonly InsertItem[] = INSERT_ITEMS): InsertItem[] {
+export function itemsFor(s: EditorState, query: string, items: readonly InsertItem[]): InsertItem[] {
   const q = query.trim().toLowerCase()
   return items.filter((i) => i.fits(s) && (!q || `${i.label} ${i.hint ?? ''} ${i.also ?? ''}`.toLowerCase().includes(q)))
 }

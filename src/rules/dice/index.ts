@@ -6,6 +6,7 @@ export {
   addFateDieInFormula,
   applyAdvancedModInFormula,
   applyKeepToFormula,
+  builderRange,
   builderText,
   countOf,
   diceTotal,

@@ -32,7 +32,9 @@ const pill = (h: BodyHooks): Maker => ({ node, editor, getPos }) => {
   const paint = (): void => {
     const l = h.look(raw(), own())
     dom.dataset.raw = raw(); dom.dataset.role = l.role; dom.dataset.state = l.state ?? ''
-    icon.innerHTML = l.icon ? iconSvg(l.icon, 13) : ''; text.textContent = l.text; dom.title = l.title ?? ''
+    icon.innerHTML = l.icon ? iconSvg(l.icon, 13) : ''; dom.title = l.title ?? ''
+    // WebKit 里字变长了，摆在尾巴上的 × 不会自己跟过去：放回去一次让它重排
+    if (text.textContent !== l.text) { text.textContent = l.text; dom.append(x) }
     if (l.role === 'plain') { dom.removeAttribute('role'); dom.removeAttribute('tabindex') } else { dom.setAttribute('role', l.role === 'link' ? 'link' : 'button'); dom.tabIndex = 0 }
   }
   paint()

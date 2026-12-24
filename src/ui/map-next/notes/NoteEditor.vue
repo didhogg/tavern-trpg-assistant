@@ -11,7 +11,7 @@ import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
 
 /** 一个能插进正文的链接候选（笔记、人物、物品、地点、【库】条目…）：raw = 写进正文的 {@link 显示字|trpg:…} 原样。 */
-export interface LinkCandidate { key: string; label: string; hint?: string; raw: string }
+import type { LinkCandidate } from './use-notes'
 const props = defineProps<{
   modelValue: readonly unknown[]
   editable: boolean

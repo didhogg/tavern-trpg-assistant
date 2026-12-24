@@ -27,5 +27,8 @@ function partText({ tag, args }: TagPart, names: PillNames): string {
     default: return c || a || tag
   }
 }
+/** 现在这个战役的规则体系给的名字：换战役时由外壳设一次，搜索、复制、导出读到的字才和屏幕上一样。 */
+let current: PillNames = {}
+export const setPillNames = (names: PillNames): void => { current = names }
 /** 药丸上的字。text = 显示字里有记号用的符号时另外记着的那一份。 */
-export const pillText = (raw: string, text: string | null = null, names: PillNames = {}): string => text ?? (tagsOf(raw).map((t) => partText(t, names)).join(' ') || raw)
+export const pillText = (raw: string, text: string | null = null, names: PillNames = current): string => text ?? (tagsOf(raw).map((t) => partText(t, names)).join(' ') || raw)

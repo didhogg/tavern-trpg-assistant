@@ -36,6 +36,12 @@ export function addDie(b: SimpleBuilder, sides: number): SimpleBuilder {
   return { ...b, dice }
 }
 
+/** 最少、平均、最多。 */
+export function builderRange(b: SimpleBuilder): { min: number; avg: number; max: number } {
+  const sum = (f: (d: DiceGroup) => number): number => b.dice.reduce((n, d) => n + d.sign * d.count * f(d), b.mod)
+  return { min: sum((d) => (d.sign > 0 ? 1 : d.sides)), avg: sum((d) => (d.sides + 1) / 2), max: sum((d) => (d.sign > 0 ? d.sides : 1)) }
+}
+
 export function removeDie(b: SimpleBuilder, sides: number): SimpleBuilder {
   return {
     ...b,
