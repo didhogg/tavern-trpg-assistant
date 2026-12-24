@@ -260,7 +260,7 @@ export const useMapStore = defineStore('map', () => {
     if (ui.value) ui.value.selected = detailHistory.value.pop() ?? null
   }
   // ───────── 场景图块的点选（P8-5B2，设计 §9.5）：命中范围 = 旋转后的实际矩形；同一位置先选上面的，Alt（Option）+ 点击 = 选当前选中的下面一个 ─────────
-  /** 当前图当前层的场景图块（官方 Tile，坐标已减去场景留边）；限知看不到作者隐藏的。 */
+  /** 当前图当前层的场景图块（官方 Tile，坐标已减去场景留边）；限知下看不到秘密的。 */
   const sceneTiles = computed(() => {
     const s = current.value
     if (!s) return []
@@ -871,7 +871,7 @@ export const useMapStore = defineStore('map', () => {
   const src = useMapSources({ app, raw, wanted, positions: computed(() => view.value.positions), scenes, write, readOnly, areas: (pack, prop, corpus, areas) => areasInCorpus(libSvc(), pack, prop as CorpusProp, corpus, areas) })
   const { sources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource } = src
   /** 全部图层（所有图；新来源只含已打开目录的；没整层读的子层只有按编号取出的几个要素，count 是真实总数）。 */
-  /** 限知（玩家视角）：作者标成隐藏的要素整个不出现（画布、搜索、附近、计数都读这一份）；没有隐藏要素的图层原样不复制。 */
+  /** 限知：设了秘密的要素整个不出现（画布、搜索、附近、计数都读这一份）；没有秘密的图层原样不复制。 */
   const allLayers = computed(() => {
     const all = [...layerRead.value.layers, ...sourceLayerViews.value]
     if (local.value?.sight !== 'limited') return all
@@ -1849,8 +1849,8 @@ export const useMapStore = defineStore('map', () => {
     return commitObject(hit.layer.id, [hit.feature.id], (map, lid) => restoreFeature(map, lid, hit.feature.id))
   }
   /**
-   * 一个导入对象「本战役改过」的哪几样（右栏 [恢复原样 ▾] 的菜单）：位置 / 形状、名称、类型、外观、其它属性。手画和旧导入没有原件，交空。
-   * id：geometry / name / category / style / other；label 是界面上的字。
+   * 一个导入对象「本战役改过」的哪几样（右栏 [恢复原样 ▾] 的菜单）：位置 / 形状、名称、类型、外观、秘密、其它属性。手画和旧导入没有原件，交空。
+   * id：geometry / name / category / style / secret / other；label 是界面上的字。
    */
   function editedParts(key: string): Array<{ id: string; label: string }> {
     const hit = featureAt(key)
@@ -1863,7 +1863,9 @@ export const useMapStore = defineStore('map', () => {
     if (f.name && props.includes(f.name)) out.push({ id: 'name', label: '名称' })
     if (f.category && props.includes(f.category)) out.push({ id: 'category', label: '类型' })
     if (props.includes(FEATURE_STYLE_KEY)) out.push({ id: 'style', label: '外观' })
-    if (props.some((p) => p !== f.name && p !== f.category && p !== FEATURE_STYLE_KEY && !ATTACHED.has(p))) out.push({ id: 'other', label: '其他属性' })
+    const sf = hit.layer.secretField
+    if (sf && props.includes(sf)) out.push({ id: 'secret', label: '秘密' })
+    if (props.some((p) => p !== f.name && p !== f.category && p !== FEATURE_STYLE_KEY && p !== sf && !ATTACHED.has(p))) out.push({ id: 'other', label: '其他属性' })
     return out
   }
   /** 只恢复其中一样（part 是 editedParts 的 id），或全部恢复（part = all）：每次都是一次写入、一步撤销；恢复位置只撤位置，名称、类型、外观不动。 */
@@ -1877,7 +1879,7 @@ export const useMapStore = defineStore('map', () => {
     const f = hit.layer.fields
     const propsOf = (): string[] => {
       const all = editedProps(raw.value, hit.layer.id, hit.feature.id)
-      return part === 'name' ? all.filter((p) => p === f.name) : part === 'category' ? all.filter((p) => p === f.category) : part === 'style' ? all.filter((p) => p === FEATURE_STYLE_KEY) : all.filter((p) => p !== f.name && p !== f.category && p !== FEATURE_STYLE_KEY && !ATTACHED.has(p))
+      return part === 'name' ? all.filter((p) => p === f.name) : part === 'category' ? all.filter((p) => p === f.category) : part === 'style' ? all.filter((p) => p === FEATURE_STYLE_KEY) : part === 'secret' ? all.filter((p) => p === hit.layer.secretField) : all.filter((p) => p !== f.name && p !== f.category && p !== hit.layer.secretField && p !== FEATURE_STYLE_KEY && !ATTACHED.has(p))
     }
     return commitObject(hit.layer.id, [hit.feature.id], (map, lid) => {
       if (part === 'all') return restoreAllEdits(map, lid, hit.feature.id)

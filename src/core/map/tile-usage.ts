@@ -19,7 +19,7 @@ export const isOriginalPath = (src: string): boolean => !!src && !/^(trpg-asset\
 
 /**
  * 各场景用到的贴图（按地址去重；空地址不算）；件数 = 摆了几件，places = 在哪些场景、楼层。
- * limited = 限知视角：作者隐藏的图块不算（和画布、选择同一个范围，不会通过素材页的件数、用在哪、定位查到藏起来的东西）。
+ * limited = 限知视角：秘密的图块不算（和画布、选择同一个范围，不会从素材页的件数、用在哪、定位查到秘密的东西）。
  * 文件回收、引用保护、完整备份不走这里（要看全部实际数据），别传 limited。
  */
 export function tileUsages(scenes: readonly TileScene[], opts: { limited?: boolean } = {}): TileUsage[] {
@@ -41,7 +41,7 @@ export function tileUsages(scenes: readonly TileScene[], opts: { limited?: boole
   return [...out.values()].sort((a, b) => b.count - a.count || a.src.localeCompare(b.src))
 }
 
-/** 一个场景里用某张贴图的全部图块（含各楼层）；`sight: 'limited'` 时看不到作者隐藏的图块，也不会被批量改到。 */
+/** 一个场景里用某张贴图的全部图块（含各楼层）；`sight: 'limited'` 时看不到秘密的图块，也不会被批量改到。 */
 export function sameTextureTiles(scene: TileScene, src: string, opts: { limited?: boolean } = {}): SceneTile[] {
   return tilesOnly(scene, opts.limited).filter((t) => t.src === src)
 }

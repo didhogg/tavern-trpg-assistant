@@ -11,7 +11,7 @@ export function tileContains(t: Pick<SceneTile, 'x' | 'y' | 'width' | 'height' |
 
 /**
  * 这个位置命中的图块，上面的在前（tiles 要是按叠放从下到上排好的，sceneTilesOf 的顺序）。
- * limited = 限知：作者隐藏的不参与（和画布一样完全不存在）。level 给了就只看属于这一层的（levels 空 = 每层都有）。
+ * limited = 限知：秘密的不参与（和画布一样完全不存在）。level 给了就只看属于这一层的（levels 空 = 每层都有）。
  */
 export function tilesAt(tiles: readonly SceneTile[], px: number, py: number, opts: { level?: string; limited?: boolean } = {}): SceneTile[] {
   return tiles.filter((t) => (!opts.limited || !t.hidden) && (!opts.level || !t.levels.length || t.levels.includes(opts.level)) && tileContains(t, px, py)).reverse()

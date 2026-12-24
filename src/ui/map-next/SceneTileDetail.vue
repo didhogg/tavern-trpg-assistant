@@ -9,7 +9,9 @@ import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import { isOriginalPath } from '../../core/map/tile-usage'
+import { SECRET_TEXT } from '../../core/map/content/doc-geometry'
 import { changedTileParts, restorePatch } from '../../core/map/tile-origin'
+import { RO_EDIT } from './texts'
 import { useToastStore } from '../../stores/toast'
 import { useTileAssets } from './tile-assets'
 import TilePositionPage from './TilePositionPage.vue'
@@ -88,6 +90,16 @@ async function restore(): Promise<void> {
     map.undoToast('已恢复原样', mark)
   } catch (e) { err.value = `没恢复成：${e instanceof Error ? e.message : String(e)}`; toast.error(err.value) }
 }
+const menu = computed<MenuItem[]>(() => [{ key: 'secret', label: tile.value?.hidden ? '取消秘密' : '设为秘密', ...(map.readOnly ? { disabled: true, reason: RO_EDIT } : {}) }])
+async function toggleSecret(): Promise<void> {
+  const t = tile.value
+  if (!t) return
+  try {
+    const mark = map.undoMark(), on = !t.hidden
+    await map.editTiles([{ id: t.id, patch: { hidden: on } }])
+    map.undoToast(on ? '已设为秘密' : '已取消秘密', mark)
+  } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) }
+}
 const thumb = ref<string | null>(null)
 const readable = ref(true)
 watch(tile, async (t) => {
@@ -105,6 +117,7 @@ watch([tile, cell], resetFields, { immediate: true })
   <section v-else-if="tile" class="mn-detail" data-testid="map-tile-detail">
     <div class="mn-detail__bar">
       <span class="mn-detail__gap" />
+      <MoreMenu label="图块菜单" :items="menu" testid="map-tile-menu" @select="toggleSecret" />
       <button class="mn-iconbtn" type="button" aria-label="关闭详情" data-testid="map-detail-close" @click="map.clearSelection()"><Icon name="x" :size="16" /></button>
     </div>
     <div class="mn-detail__head">
@@ -127,7 +140,7 @@ watch([tile, cell], resetFields, { immediate: true })
       <div v-if="editing" class="mn-detail__row"><dt>位置</dt><dd><button class="trpg-btn mn-small" type="button" data-testid="map-tile-pos-open" @click="page = 'pos'">位置与尺寸…</button></dd></div>
       <div class="mn-detail__row"><dt>叠放</dt><dd data-testid="map-tile-order">第 {{ order }} 个</dd></div>
       <div class="mn-detail__row"><dt>透明度</dt><dd data-testid="map-tile-alpha">{{ Math.round(tile.alpha * 100) }}%</dd></div>
-      <div v-if="tile.hidden && map.local?.sight !== 'limited'" class="mn-detail__row"><dt>状态</dt><dd data-testid="map-tile-hidden">作者设为隐藏，玩家看不到</dd></div>
+      <div v-if="tile.hidden && map.local?.sight !== 'limited'" class="mn-detail__row"><dt>状态</dt><dd data-testid="map-tile-hidden">{{ SECRET_TEXT }}</dd></div>
       <div class="mn-detail__row"><dt>所在</dt><dd>{{ map.current?.name }}{{ levelName ? ` · ${levelName}` : '' }}</dd></div>
       <div class="mn-detail__row"><dt>来源</dt><dd>场景「{{ map.current?.name }}」· 图块</dd></div>
       <div v-if="editing && changed.length" class="mn-detail__row" data-testid="map-tile-changed"><dt>本战役改过</dt><dd>{{ changed.join('、') }}<button class="trpg-btn mn-small" type="button" data-testid="map-tile-restore" @click="restore">恢复原样</button></dd></div>

@@ -21,7 +21,7 @@ type Drag = { kind: 'move' | 'rot' | HandleId; id: string; g0: TileGeom; start: 
 export interface TileHandles {
   /** 按下时先问它：手柄、或选中图块的身体（那里没压着别的要素）= 它接管，交回 true。 */
   onDown(e: PointerEvent, featureAt: (p: Pt) => boolean): boolean
-  /** 这个位置最上面一个图块（限知时作者隐藏的不算）。 */
+  /** 这个位置最上面一个图块（限知下秘密的不算）。 */
   pick(p: Pt): string | null
   /** 刚拖完 / 刚放完，那一下单击不算。 */
   suppressed(): boolean

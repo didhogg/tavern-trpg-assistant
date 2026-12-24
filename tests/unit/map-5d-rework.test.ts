@@ -192,11 +192,6 @@ describe('R3 图块的原件依据：本图自带、起名、恢复原样', () =
     expect(own.find((o) => o.name === '酒桶')!.src).toBe(`trpg-asset/${H('3')}.png`)
     expect(own.find((o) => o.name === '桌子')!.path).toBe('assets/桌子.png')
   })
-  it('只在隐藏图块里用过的贴图带 hiddenOnly（限知视角不列）', () => {
-    const own = ownTilesOf(doc as never, { ...author, tiles: [...author.tiles, { _id: 'z', x: 0, y: 0, width: 1, height: 1, hidden: true, texture: { src: 'assets/火焰.png' } }] })
-    expect(own.find((o) => o.name === '火焰')!.hiddenOnly).toBe(true)
-    expect(own.find((o) => o.name === '桌子')!.hiddenOnly).toBe(false)
-  })
   it('同名多份分不清就不配，不猜', () => {
     const dup = { ...doc, files: [...doc.files, file('other/桌子.png', '9')] }
     const vague = { ...author, tiles: [{ _id: 'a', x: 1, y: 1, width: 1, height: 1, texture: { src: 'worlds/桌子.png' } }] }
@@ -210,7 +205,7 @@ describe('R3 图块的原件依据：本图自带、起名、恢复原样', () =
     const o = originalTile(doc as never, author, 'a')!
     expect((o.texture as { src: string }).src).toBe(`trpg-asset/${H('1')}.png`)
     const cur = { ...o, x: 99, rotation: 45, texture: { src: `trpg-asset/${H('1')}.png` }, hidden: true, levels: ['L'], _id: 'a' }
-    expect(changedTileParts(o, cur)).toEqual(['位置', '旋转', '隐藏'])
+    expect(changedTileParts(o, cur)).toEqual(['位置', '旋转', '秘密'])
     const p = restorePatch(o, cur)
     expect(p.x).toBe(1)
     expect('hidden' in p && p.hidden === undefined).toBe(true) // 作者没写、现在多出来的：清掉

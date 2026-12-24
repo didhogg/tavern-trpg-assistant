@@ -57,13 +57,6 @@ describe('拆成独立笔记', () => {
   it('只有一页的笔记不用拆', () => {
     expect(() => splitPageIn({ journal: [note('A', [page('p1', '')])] }, { note: 'A', page: 'p1', newNote: 'N', newId })).toThrow(/只有一页/)
   })
-  it('导入公开篇里单独受限的页拆出去后，限知读不到', () => {
-    const imp: Row = { _id: 'I', name: 'I', folder: null, flags: { [F]: { ownershipRaw: { entry: 3, pages: { a: 3, b: 0 } } } }, pages: [page('a', '公开'), page('b', '受限正文')] }
-    const r = splitPageIn({ journal: [imp] }, { note: 'I', page: 'b', newNote: 'NEWN', newId })
-    const lim = readNotes(r.raw.journal, { sight: 'limited' })
-    expect(lim.map((x) => x.id)).not.toContain('NEWN')
-    expect(JSON.stringify(lim)).not.toContain('受限正文')
-  })
 })
 
 describe('并入其他笔记作为页', () => {
@@ -86,18 +79,18 @@ describe('并入其他笔记作为页', () => {
 })
 
 describe('复制', () => {
-  it('复制一篇：新身份、内部指向本篇页的链接改指副本、指向别处的不变；导入的受限页折成秘密标记（限知读不到）', () => {
-    const imp: Row = { _id: 'I', name: '导入', folder: null, flags: { [F]: { source: 'FVTT 日志', ownershipRaw: { entry: 3, pages: { a: 3, b: 0 } } } }, pages: [page('a', `去 ${linkTag('乙', { kind: 'note', note: 'I', page: 'b' })} 和 ${linkTag('别处', { kind: 'note', note: 'Z' })}`), page('b', '受限正文')] }
+  it('复制一篇：新身份、内部指向本篇页的链接改指副本、指向别处的不变；设了秘密的页副本里也是秘密，别的原样', () => {
+    const imp: Row = { _id: 'I', name: '导入', folder: null, ownership: { default: 0 }, flags: { [F]: { source: 'FVTT 日志' } }, pages: [page('a', `去 ${linkTag('乙', { kind: 'note', note: 'I', page: 'b' })} 和 ${linkTag('别处', { kind: 'note', note: 'Z' })}`), page('b', '秘密正文', { secret: true })] }
     const r = duplicateNoteIn({ journal: [imp, note('Z', [page('z', '')])] }, { note: 'I', newNote: 'COPY', newId })
     const copy = (r.raw.journal as Row[]).find((x) => x._id === 'COPY')!
-    expect(copy.name).toBe('导入（副本）')
+    expect(copy.name).toBe('导入（副本）'); expect(copy.ownership).toEqual({ default: 0 })
     const text = JSON.stringify(copy)
     expect(text).toContain(`trpg:note/COPY/${r.pages.get('b')}`)
     expect(text).toContain('trpg:note/Z')
     expect(text).not.toContain('trpg:note/I/')
     const lim = readNotes(r.raw.journal, { sight: 'limited' }).find((x) => x.id === 'COPY')!
-    expect(lim.text).not.toContain('受限正文')
-    expect(readNotes(r.raw.journal).find((x) => x.id === 'COPY')!.text).toContain('受限正文') // 全知不丢
+    expect(lim.text).not.toContain('秘密正文')
+    expect(readNotes(r.raw.journal).find((x) => x.id === 'COPY')!.text).toContain('秘密正文') // 全知不丢
   })
   it('复制一页：放在本篇最后、新页编号、秘密页仍然是秘密页', () => {
     const r = duplicatePageIn({ journal: [note('A', [page('p1', '正文', { secret: true })])] }, { note: 'A', page: 'p1', newId })

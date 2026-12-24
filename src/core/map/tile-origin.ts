@@ -19,7 +19,7 @@ export function fileResolver(files: readonly OriginalFile[]): (ref: string) => O
 }
 
 /** 本图自带的一张贴图：作者原来写在图块里的、导入时配上了原件的那些。 */
-export interface OwnTile { /** 作者只在隐藏的图块里用过它（限知视角不列，不泄露隐藏内容）。 */ hiddenOnly: boolean; /** 导入后的本机地址。 */ src: string; /** 作者原来的文件名（去掉扩展名）。 */ name: string; /** 原始相对路径。 */ path: string; source: string; sourceId: string }
+export interface OwnTile { /** 导入后的本机地址。 */ src: string; /** 作者原来的文件名（去掉扩展名）。 */ name: string; /** 原始相对路径。 */ path: string; source: string; sourceId: string }
 
 const baseName = (p: string): string => { const f = decodeURIComponentSafe(p.split(/[\\/]/).pop() ?? p); return f.replace(/\.[^.]+$/, '') }
 function decodeURIComponentSafe(s: string): string { try { return decodeURIComponent(s) } catch { return s } }
@@ -28,15 +28,11 @@ function decodeURIComponentSafe(s: string): string { try { return decodeURICompo
 export function ownTilesOf(doc: { id: string; name: string; entry?: string; files: readonly OriginalFile[] }, originalScene: unknown): OwnTile[] {
   const resolve = fileResolver(doc.files.filter((f) => f.path !== doc.entry))
   const out = new Map<string, OwnTile>()
-  const tiles = isObject(originalScene) && Array.isArray(originalScene.tiles) ? originalScene.tiles.filter(isObject) : []
   for (const r of fvttFileRefs(originalScene).filter((x) => x.where === 'tile')) {
     const f = resolve(r.src)
     if (!f) continue
-    const users = tiles.filter((t) => isObject(t.texture) && t.texture.src === r.src)
-    const hiddenOnly = users.length > 0 && users.every((t) => t.hidden === true)
-    const had = out.get(f.asset)
-    if (had) { had.hiddenOnly = had.hiddenOnly && hiddenOnly; continue }
-    out.set(f.asset, { src: f.asset, name: baseName(f.path), path: f.path, source: doc.name, sourceId: doc.id, hiddenOnly })
+    if (out.has(f.asset)) continue
+    out.set(f.asset, { src: f.asset, name: baseName(f.path), path: f.path, source: doc.name, sourceId: doc.id })
   }
   return [...out.values()]
 }
@@ -58,7 +54,7 @@ export function originalTile(doc: { files: readonly OriginalFile[]; entry?: stri
   return out
 }
 
-/** 恢复原样时，哪些「改过」：按人话分组（位置 / 大小 / 旋转 / 透明度 / 贴图 / 叠放 / 隐藏）。完全一样 = 空。 */
+/** 恢复原样时，哪些「改过」：按人话分组（位置 / 大小 / 旋转 / 透明度 / 贴图 / 叠放 / 秘密）。完全一样 = 空。 */
 const GROUPS: Array<{ label: string; keys: string[] }> = [
   { label: '位置', keys: ['x', 'y'] },
   { label: '大小', keys: ['width', 'height', 'texture.scaleX', 'texture.scaleY'] },
@@ -66,7 +62,7 @@ const GROUPS: Array<{ label: string; keys: string[] }> = [
   { label: '透明度', keys: ['alpha'] },
   { label: '贴图', keys: ['texture.src'] },
   { label: '叠放', keys: ['elevation', 'sort'] },
-  { label: '隐藏', keys: ['hidden'] },
+  { label: '秘密', keys: ['hidden'] },
 ]
 /** 官方没写就是默认值（导入时官方类会把默认值补上，不算「改过」）。 */
 const DEFAULTS: Record<string, unknown> = { 'texture.scaleX': 1, 'texture.scaleY': 1, alpha: 1, rotation: 0, elevation: 0, sort: 0, hidden: false }
@@ -75,7 +71,7 @@ export function changedTileParts(original: Doc, current: Doc): string[] {
   return GROUPS.filter((g) => g.keys.some((k) => JSON.stringify(pick(original, k)) !== JSON.stringify(pick(current, k)))).map((g) => g.label)
 }
 
-/** 恢复原样会写回的字段（位置、大小、旋转、透明度、贴图、叠放、隐藏）；楼层归属等导入时被官方类整理过的字段不动。 */
+/** 恢复原样会写回的字段（位置、大小、旋转、透明度、贴图、叠放、秘密）；楼层归属等导入时被官方类整理过的字段不动。 */
 const RESTORE_KEYS = ['x', 'y', 'width', 'height', 'rotation', 'alpha', 'texture', 'elevation', 'sort', 'hidden'] as const
 /** 恢复用的补丁：这些字段按作者原样写回去；作者没写、现在多出来的清掉。图块编号不动。 */
 export function restorePatch(original: Doc, current: Doc): Doc {

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { isBook, openBookIn, planBook } from '../../src/core/map/note-book'
 import { heldBy, heldRows, orderHeld, setHolderScope } from '../../src/core/map/note-attach'
-import { entryAccess, pageAccess } from '../../src/core/map/note-visibility'
+import { isSecret } from '../../src/core/map/note-visibility'
 import { bodyEnvOf, pageEntries } from '../../src/core/map/note-body'
 import { sourceLayerId } from '../../src/core/map/content/views'
 import { editKey } from '../../src/core/map/sources/records'
@@ -44,9 +44,9 @@ describe('整本拆开', () => {
     expect(pieces.map((p) => p.sort)).toEqual([100, 200, 300]); expect(of.p1).toBe('BOOK'); expect(new Set([...Object.values(of), folder._id]).size).toBe(4)
     expect((r.journal as Row[]).map((j) => j._id)).toEqual(['A', of.p1, of.p2, of.p3, 'Z'])
   })
-  it('来源、权限、别的模块的标记每一篇都带；页的权限只留自己那一页；参考图只在第一篇', () => {
+  it('来源、ownership、旧存档的 ownershipRaw、别的模块的标记，每一篇都原样带；参考图只在第一篇', () => {
     for (const p of pieces) { expect(p).toMatchObject({ ownership: { default: 2 }, _stats: { systemId: 'dnd5e' } }); expect(p.flags).toMatchObject({ core: { sheetLock: true } }); expect(mine(p)).toMatchObject({ source: 'FVTT 日志', sourceDoc: 'src1', filed: true, tags: ['守卫'] }) }
-    expect(pieces.map((p) => mine(p).ownershipRaw)).toEqual([{ entry: 2, pages: { p1: null } }, { entry: 2, pages: { p2: 0 } }, { entry: 2, pages: { p3: null } }])
+    for (const p of pieces) expect(mine(p).ownershipRaw).toEqual({ entry: 2, pages: { p1: null, p2: 0, p3: null } })
     expect(pieces.map((p) => 'images' in mine(p))).toEqual([true, false, false])
   })
   it('指着某一页的链接、图钉、主笔记、挂接跟着那一页走；只指着整本的指着第一篇', () => {
@@ -65,12 +65,12 @@ describe('整本拆开', () => {
     const cases: Array<[Row, Row]> = [[{}, {}], [{}, { secret: true }], [{}, { ownershipRaw: { entry: 0, pages: {} } }], [{}, { ownershipRaw: undefined, manual: true }], [{ pages: [page('p1', '一', {}, { secret: true }), page('p2', '二')] }, { ownershipRaw: undefined, manual: true }]]
     for (const [more, flags] of cases) {
       const b = book(more, flags), got = open(raw(b))
-      for (const p of got.pieces) { const old = (b.pages as Row[]).find((x) => x._id === (p.pages as Row[])[0]!._id)!, seen = pageAccess(b, old) === 'public'; expect(pageAccess(p, (p.pages as Row[])[0]!) === 'public').toBe(seen); expect(entryAccess(p) === 'public').toBe(seen) }
+      for (const p of got.pieces) { const old = (b.pages as Row[]).find((x) => x._id === (p.pages as Row[])[0]!._id)!, hid = isSecret(b, old); expect(isSecret(p, (p.pages as Row[])[0]!)).toBe(hid); expect(isSecret(p)).toBe(hid) }
     }
   })
   it('整本是秘密 → 每一篇各自是秘密；公开其中一篇，别的还是秘密', () => {
     const got = open(raw(book({ pages: [page('p1', '一'), page('p2', '二', {}, { secret: true })] }, { ownershipRaw: undefined, manual: true, secret: true }))).pieces
-    expect(got.map((p) => mine(p).secret)).toEqual([true, true]); const freed: Row = { ...got[1]!, flags: { [F]: { ...mine(got[1]!), secret: undefined } } }; expect(pageAccess(freed, (freed.pages as Row[])[0]!)).toBe('public')
+    expect(got.map((p) => mine(p).secret)).toEqual([true, true]); const freed: Row = { ...got[1]!, flags: { [F]: { ...mine(got[1]!), secret: undefined } } }; expect(isSecret(freed, (freed.pages as Row[])[0]!)).toBe(false)
   })
   it('没转过的导入原文：@UUID 指着整本、指着某一页，拆完都还找得到', () => {
     const r0 = raw(); (r0.journal as Row[])[2] = { ...single('Z'), pages: [{ _id: 'Zp', name: 'Z', type: 'text', text: { content: '<p>@UUID[JournalEntry.BOOK]{整本} @UUID[JournalEntry.BOOK.JournalEntryPage.p2]{夜班}</p>', format: 1 } }] }

@@ -147,13 +147,21 @@ const canMove = computed(() => !map.readOnly && !tools.active && !map.placeBlock
 const sceneName = (id: string): string => map.scenes.find((s) => s._id === id)?.name ?? id
 const childItems = computed<MenuItem[]>(() => targets.value.map((id) => ({ key: id, label: sceneName(id) })))
 const enterChild = (id: string): void => { nav.go({ scene: id }, 'pin') }
+/** 这一层登记了秘密记号才有这一项（现在是 FVTT 的绘图）。 */
+const secretField = computed(() => hit.value?.layer.secretField ?? null), isSecret = computed(() => !!secretField.value && hit.value?.feature.properties[secretField.value] === true)
+function toggleSecret(): void {
+  if (!secretField.value) return
+  try { const mark = map.undoMark(), on = !isSecret.value; map.editFeatureProps(props.featureKey, { [secretField.value]: on }); map.undoToast(on ? '已设为秘密' : '已取消秘密', mark); emit('edited') } catch (e) { toast.push('error', `没改成：${e instanceof Error ? e.message : String(e)}`) }
+}
 const menu = computed<MenuItem[]>(() => [
   { key: 'copy', label: '复制', disabled: map.readOnly, reason: map.readOnly ? RO_EDIT : undefined },
   { key: 'copy-to', label: '复制到其他地图…', disabled: map.readOnly, reason: map.readOnly ? RO_EDIT : undefined },
+  ...(secretField.value ? [{ key: 'secret', label: isSecret.value ? '取消秘密' : '设为秘密', disabled: map.readOnly, reason: map.readOnly ? RO_EDIT : undefined }] : []),
   { key: 'delete', label: '删除此对象', danger: true, sep: true, disabled: map.readOnly, reason: map.readOnly ? RO_DELETE : undefined },
 ])
 function onMenu(k: string): void {
   if (k === 'delete') tools.deleteFeature(props.featureKey)
+  else if (k === 'secret') toggleSecret()
   else if (k === 'copy') tools.duplicateFeatures([props.featureKey])
   else if (k === 'copy-to') { try { map.openCopy([{ kind: 'feature', id: props.featureKey }]) } catch (e) { toast.push('error', e instanceof Error ? e.message : String(e)) } }
 }

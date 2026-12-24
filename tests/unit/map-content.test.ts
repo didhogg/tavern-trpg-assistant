@@ -428,3 +428,10 @@ it('回收站彻底删除（驾驶员 12-15 批准）：新来源只在这张图
   expect((purgeLayer(legacy, 'G').layers as Doc[]).map(l => l.id)).toEqual(['H'])
   expect(() => purgeLayer(legacy, 'nope')).toThrow(/找不到/)
 })
+
+describe('绘图的秘密（登记了 hiddenField 的都一样）：看现在的值，不看原件', () => {
+  const layer = (hidden: boolean | undefined, edits: SourceDoc['edits'], detail: Doc = { hiddenField: 'hidden' }) => sourceViews(src({ ...(edits ? { edits } : {}) }), loaded([item('draw', detail)], { draw: [{ id: 'd', value: { _id: 'd', x: 1, y: 2, shape: { type: 'r', width: 3, height: 4 }, ...(hidden === undefined ? {} : { hidden }) } }] }))[0]!
+  const set = (on: boolean): SourceDoc['edits'] => ((setFeatureProps({ sources: [src()] } as Doc, sourceLayerId('S-1', 'data:SC1:', 'draw'), ['d'], { hidden: on }).sources as SourceDoc[])[0]!.edits)
+  it('原件写着、没写，用户设、用户取消，四种都照现在的', () => { expect([layer(true, undefined), layer(undefined, undefined), layer(undefined, set(true)), layer(true, set(false))].map((l) => l.features[0]!.gm === true)).toEqual([true, false, true, false]) })
+  it('登记了哪一格写在图层上；没登记的不能设秘密，有同名字段也不算', () => { expect(layer(true, undefined).secretField).toBe('hidden'); const no = layer(true, undefined, {}); expect([no.secretField, no.features[0]!.gm]).toEqual([undefined, undefined]) })
+})

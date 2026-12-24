@@ -257,6 +257,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       const features: MapFeature[] = []
       const name = nameFieldOf(s, item, uk)
       /** 原件里的属性（没叠用户的修改）：分类列看它定，改了某一个对象不会让整层换一种分法。 */
+      const secretField = typeof item.detail.hiddenField === 'string' ? item.detail.hiddenField : null
       const own: Doc[] = []
       /** 文件夹怎么来（folder-source.ts）：作者的分组、作者写的分类表；用户另选了列就不用分组。 */
       const table = authorCategories(s, item), groups = full ? authorGroups(item, loaded.root, objs) : null, grouped = !!groups && (set.category === undefined || set.category === table?.field)
@@ -282,7 +283,8 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         if (typeof authorNote === 'string' && Array.isArray(held) && held.includes(authorNote)) f = { ...f, properties: { ...f.properties, note: held.filter((x) => x !== authorNote) } }
         if (f.geometry) geo = true
         const lv = typeof item.detail.levelField === 'string' && isObject(o.value) && Array.isArray(o.value[item.detail.levelField]) ? (o.value[item.detail.levelField] as unknown[]).filter((x): x is string => typeof x === 'string') : []
-        const gm = typeof item.detail.hiddenField === 'string' && isObject(o.value) && o.value[item.detail.hiddenField] === true
+        // 秘密 = 登记的那一格现在是不是真（改过的算改过以后的），不看原件
+        const gm = secretField !== null && f.properties[secretField] === true
         features.push({ id: o.id, geometry: f.geometry, ...(lv.length ? { levels: lv } : {}), ...(gm ? { gm: true as const } : {}), ...(bare ? { bare: true as const } : {}), ...(grouped ? { folder: groups![nth]! } : {}), properties: f.properties, ...(o.extra?.length ? { extra: o.extra } : {}), ...(authorNote !== undefined ? { authorNote } : {}), ...(e ? { edited: { geometry: 'geometry' in e } } : {}) })
       }
       const declared = declaredGeometry(item)
@@ -308,6 +310,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         // 作者写的分类（名字、颜色、图标）打底，用户改过的盖上去；用户另选了分类列就不用作者那张表
         style: { ...(cats ? { categories: cats.list, ...(Object.keys(cats.icons).length ? { categoryIcons: cats.icons } : {}) } : {}), ...(set.style ?? {}) } as MapLayer['style'],
         source: { kind: s.reader, key: `${s.id}/${item.key}`, label: s.name },
+        ...(secretField ? { secretField } : {}),
         features,
         ...(full ? {} : { pending: true }),
         count: typeof item.count === 'number' ? item.count : full ? full.length : null,

@@ -64,6 +64,8 @@ export interface MapLayer {
   kind?: LayerKind
   fields: LayerFields; style: LayerStyle; source?: LayerSource
   features: MapFeature[]
+  /** 这一层的对象拿自己哪一格当秘密记号（FVTT 绘图的 hidden，读取器登记）；没有 = 这一层不能设秘密。 */
+  secretField?: string
   /** 这层从哪来（content/views.ts 补；单独 readLayers 读出来的没有）。 */
   origin?: LayerOrigin
   /** 空间计算：参与附近查询 / 位置链（只看设置，不看几何以外的业务类型）。 */
@@ -172,7 +174,7 @@ export interface MapFeature {
   bare?: true
   /** 这个要素只属于这几个层级（FVTT 图钉的 levels）；没写 = 每层都有。 */
   levels?: string[]
-  /** 作者标成隐藏 / 只给导演看的（FVTT 绘图的 hidden）：限知（玩家视角）下整个不出现，不进画布、搜索、附近。 */
+  /** 秘密（登记了 secretField 的那一格是真）：限知下整个不出现，不进画布、搜索、附近。 */
   gm?: true
   /** 新来源的要素被改过（edits 里有它）：geometry = 改过形状（[恢复原位] 用）。 */
   edited?: { geometry: boolean }

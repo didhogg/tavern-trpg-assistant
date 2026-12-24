@@ -32,7 +32,7 @@ interface Deps {
   raw: Ref<Record<string, unknown> | undefined>
   featureAt(key: string): { layer: MapLayer; feature: MapLayer['features'][number] } | null | undefined
   tileOf(id: string): Record<string, unknown> | null
-  /** 限知视角：作者隐藏的图块不在选择、批量范围里。 */
+  /** 限知下：秘密的图块不在选择、批量范围里。 */
   limited(): boolean
   /** 贴图的名字（图库里的哈希文件名对来源原件表）；没有 = 不给。 */
   assetNameOf?(src: string): string | null

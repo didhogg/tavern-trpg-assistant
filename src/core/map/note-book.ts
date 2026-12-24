@@ -1,13 +1,13 @@
 // 好几页的日志拆成一个普通文件夹（稿 §9.1，单元 2 指令 §2.2）：第一次整理它时用。纯函数，一次提交，撤销由调用方整段还原。
 //   第一篇沿用这本日志原来的编号，其余每页一条新日志：别处写着「这本日志、没说哪一页」的（图钉、链接，还有没转过的导入原文里的 @UUID[JournalEntry.…]），不用改就指着第一篇。
 //   页编号不变，只换所在的日志编号：指着某一页的跟着那一页走。整本放在一个东西上的，换成依次放着每一篇。
-//   作者写在日志上的来源、权限、别的模块的标记，每一篇都带着；用户加在整本上的参考图只留在第一篇，不复制成几十份。
+//   日志上的来源、Foundry 自己那几格、别的模块的标记，每一篇都原样带着；用户加在整本上的参考图只留在第一篇，不复制成几十份。
 import { MAP_FLAG } from './data'
 import { newFolderData, noteRefs, pageIdsOf, stabilizePages } from './journal'
 import { readNoteLinks, type NoteLink } from './note-links'
 import { mapLinks } from './note-tags'
 import { pageOrderIn } from './note-order'
-import { entryAccess, pageAccess } from './note-visibility'
+import { isSecret } from './note-visibility'
 
 type Row = Record<string, unknown>
 const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -37,15 +37,13 @@ export function planBook(raw: Row, note: string, newId: () => string): BookPlan 
   if (!isBook(was)) throw new Error('这篇只有一页，不用拆')
   const fresh: string[] = [], id = (): string => { const x = newId(); fresh.push(x); return x }
   const book = stabilizePages([was], note, pageIdsOf(was), id).journal[0] as Row
-  const mine = flagsOf(book), open = entryAccess(book) === 'public', rawPages = isObject(mine.ownershipRaw) && isObject(mine.ownershipRaw.pages) ? mine.ownershipRaw.pages : {}
+  const mine = flagsOf(book)
   const byId = new Map(list(book.pages).filter(isObject).map((p) => [str(p._id), p]))
   const entries = pageOrderIn(book).map((page, i) => {
     const p = byId.get(page)!, own = flagsOf(p)
-    // 篇看得到、这一页看不到：名字原来也看不到，变成一篇以后整篇算秘密
-    const secret = mine.secret === true || own.secret === true || (open && pageAccess(book, p) !== 'public')
+    const secret = isSecret(book, p) // 整本是秘密，或这一页是秘密：变成一篇以后整篇是秘密
     const flags: Row = {
       ...drop(mine, 'top', 'secret', ...(i ? ['images'] : [])), edited: true, ...(secret ? { secret: true } : {}),
-      ...(isObject(mine.ownershipRaw) ? { ownershipRaw: { ...mine.ownershipRaw, pages: page in rawPages ? { [page]: rawPages[page] } : {} } } : {}),
     }
     return { page, data: withMine({ ...book, _id: i ? newId() : note, name: str(p.name).trim() || `${str(book.name)} 第 ${i + 1} 页`, sort: (i + 1) * 100, pages: ['secret' in own ? withMine(p, drop(own, 'secret')) : p] }, flags) }
   })

@@ -14,7 +14,6 @@ import TreeView from '../../kit/tree/TreeView.vue'
 import type { TreeApi, TreeRow } from '../../kit/tree/types'
 import FeatureMark from '../FeatureMark.vue'
 import { useMapNav } from '../nav'
-import { SEALED } from '../texts'
 import { openDraft, openNote, opened } from './open'
 import { openTarget } from './open-target'
 import { deleteNoteAsk } from './places-of'
@@ -82,7 +81,7 @@ function menuOf(r: NoteTreeRow): MenuItem[] {
   if (u) {
     out.push({ key: 'rename', label: '改名', keys: 'F2', ...off() })
     if (u.page === null) out.push({ key: 'copy', label: '复制一份', sep: true, ...off() })
-    out.push({ key: 'secret', label: r.node.secret ? '取消秘密' : '设为秘密', ...(u.page === null ? {} : { sep: true }), ...(r.node.sealed ? { disabled: true, reason: SEALED } : off()) })
+    out.push({ key: 'secret', label: r.node.secret ? '取消秘密' : '设为秘密', ...(u.page === null ? {} : { sep: true }), ...off() })
     if (u.page === null) out.push({ key: 'export', label: '导出…', ...(ui.full.value ? {} : { disabled: true, reason: FULL }) }, { key: 'delete', label: '删除笔记', keys: 'Delete', danger: true, sep: true, ...off(true) })
   } else if (r.kind === 'folder' || r.kind === 'book') {
     if (r.kind === 'folder') out.push({ key: 'write', label: '在这里写一篇', ...off() })

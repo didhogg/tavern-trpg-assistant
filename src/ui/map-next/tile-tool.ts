@@ -23,7 +23,7 @@ type Drag = { kind: 'move' | 'scale' | 'rot'; handle?: HandleId; id: string; g0:
 export interface TileTool {
   /** 按下时先问它：是手柄、或是选中图块的身体（且那里没有别的要素）= 它接管（返回 true），调用方不要再处理。 */
   onDown(e: PointerEvent, featureAt: (p: Pt) => boolean): boolean
-  /** 单击选中用：这个位置命中的最上面一个图块编号（限知时作者隐藏的不算）。 */
+  /** 单击选中用：这个位置命中的最上面一个图块编号（限知下秘密的不算）。 */
   pick(p: Pt): string | null
   /** 刚拖完或刚放完那一下 click 不该再当单击。 */
   suppressed(): boolean

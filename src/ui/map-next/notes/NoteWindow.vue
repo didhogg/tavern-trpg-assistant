@@ -4,7 +4,6 @@
 import { unitKey } from '../../../core/map/note-places'
 import { findKey } from './find'
 import { deleteNoteAsk, placesOf, type Place } from './places-of'
-import { SEALED } from '../texts'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
@@ -304,7 +303,7 @@ const menu = computed<MenuItem[]>(() => {
   return [
     ...(!full.value && covers.value.all ? [{ key: 'cover', label: covers.value.shown < covers.value.all ? '显示这篇的全部秘密' : '全部盖上' }] : []),
     { key: 'find', label: '在这篇里找' }, { key: 'pills', label: '认出正文里的骰式和检定', ...(whyNot.value ? { disabled: true, reason: whyNot.value } : {}) },
-    { key: 'copy', label: '复制一份', sep: true, ...off }, { key: 'secret', label: secretNote.value ? '取消秘密' : '设为秘密', ...(note.value?.sealed ? { disabled: true, reason: SEALED } : off) },
+    { key: 'copy', label: '复制一份', sep: true, ...off }, { key: 'secret', label: secretNote.value ? '取消秘密' : '设为秘密', ...off },
     { key: 'export', label: '导出…', ...(full.value ? {} : { disabled: true, reason: '先切到全知' }) },
     { key: 'delete', label: '删除笔记', danger: true, sep: true, ...need },
   ]

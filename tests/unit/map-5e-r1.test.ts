@@ -6,7 +6,6 @@ import { useMapOverlay } from '../../src/stores/map-overlay'
 import { useMapNotes } from '../../src/stores/map-notes'
 import { docsOfMap } from '../../src/core/map/library/docs'
 import { sliceForExport } from '../../src/core/map/library/export'
-import { movePageIn } from '../../src/core/map/note-move'
 import { readNotes } from '../../src/core/map/journal'
 import { NoteIndexSync } from '../../src/core/map/note-index'
 import { linkTag } from '../../src/core/map/note-tags'
@@ -18,29 +17,6 @@ const note = (id: string, pages: Doc[], flags: Doc = {}): Doc => ({ _id: id, nam
 let seq = 0
 const newId = (): string => `NEW${++seq}`.padEnd(16, 'x')
 
-describe('R1-1 搬页保留实际有效的访问限制', () => {
-  const imported = (): Doc => ({
-    _id: 'I', name: '导入公开篇', folder: null,
-    flags: { [F]: { source: 'FVTT 日志', ownershipRaw: { entry: 3, pages: { a: 3, b: 0, c: 1 } } } },
-    pages: [page('a', '公开正文'), page('b', '原受限正文'), page('c', '有限正文')],
-  })
-  it('公开篇里单独受限（无权 / 有限）的页搬进公开自写笔记后，限知读不到', () => {
-    const raw = { journal: [imported(), note('M', [page('m1', '自己的')])] }
-    for (const pid of ['b', 'c']) {
-      const r = movePageIn(raw, { from: 'I', page: pid, to: 'M', newId })
-      const limited = readNotes(r.raw.journal, { sight: 'limited' }).find((n) => n.id === 'M')!
-      expect(limited.text).not.toContain('受限正文')
-      expect(limited.text).not.toContain('有限正文')
-      expect(limited.pages.map((p) => p.id)).not.toContain(r.page)
-      expect(readNotes(r.raw.journal).find((n) => n.id === 'M')!.text).toMatch(/受限正文|有限正文/) // 全知照常，原文不丢
-    }
-  })
-  it('公开页搬过去仍然公开（不因为搬动变成秘密）', () => {
-    const raw = { journal: [imported(), note('M', [page('m1', '自己的')])] }
-    const r = movePageIn(raw, { from: 'I', page: 'a', to: 'M', newId })
-    expect(readNotes(r.raw.journal, { sight: 'limited' }).find((n) => n.id === 'M')!.text).toContain('公开正文')
-  })
-})
 
 describe('R1-2 限知下公开正文里指向秘密笔记 / 受限页的链接不泄露名称', () => {
   const journal = (): Doc[] => [

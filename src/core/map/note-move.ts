@@ -3,7 +3,7 @@
 //   整篇挂接留在原篇（不跟着页走）；目标篇上的整篇挂接从此包含这一页（确认窗要说明）。跨篇页编号撞了分配新页编号。
 //   原页实际有效的访问受限（篇受限、页受限、来源未明）时，搬走的页带着「秘密」标记，不会因为搬进公开篇就自动公开。搬走最后一页：原篇留一页空白页。纯函数，一次提交。
 import { MAP_FLAG } from './data'
-import { pageAccess } from './note-visibility'
+import { isSecret } from './note-visibility'
 import { mapLinks } from './note-tags'
 import { bodyEnvOf, pageEntries } from './note-body'
 
@@ -39,7 +39,7 @@ export function movePageIn(raw: Row, o: { from: string; page: string; to: string
   let id = o.page
   while (taken.has(id)) id = o.newId()
   // 实际有效的访问限制：篇、页（含导入原文件里页自己的无权 / 有限）取更严者；搬走后写成明确的秘密标记，不因搬进公开篇而公开
-  const restricted = pageAccess(src, mine) !== 'public'
+  const restricted = isSecret(src, mine)
   const sort = Math.max(0, ...list(dst.pages).map((p) => (isObject(p) ? Number(p.sort) || 0 : 0))) + 100
   const moved: Row = { ...(restricted ? withFlag(mine, { secret: true }) : mine), _id: id, sort }
   const left = pages.filter((p) => p !== mine)

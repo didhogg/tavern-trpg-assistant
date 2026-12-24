@@ -34,14 +34,14 @@ export function useTileAssets() {
   }
   /**
    * 本图自带：作者导入这张图时带进来的贴图（来自来源原件表 + 作者原样的场景，含现在一处都没摆的；删光了仍在，可以再放）。
-   * 件数 = 现在这张图里摆了几件（限知看不到隐藏的）；没有来源证据（手画图、旧档、来源读不出）= 空，不推断、不扫整库。
+   * 件数 = 现在这张图里摆了几件；限知下，用着它的图块全是秘密的不列；没有来源证据（手画图、旧档、来源读不出）= 空，不推断、不扫整库。
    */
   async function ownTiles(): Promise<OwnUse[]> {
     const cur = map.current
     if (!cur) return []
-    const used = new Map(tileUsages([cur as never], { limited: limited() }).map((u) => [assetHashOf(u.src), u.count] as const))
+    const count = (hide: boolean): Map<string | null, number> => new Map(tileUsages([cur as never], { limited: hide }).map((u) => [assetHashOf(u.src), u.count] as const)), used = count(limited()), all = limited() ? count(false) : used
     const r = await map.ownTileResources(cur._id).catch(() => ({ list: [], why: '' }))
-    return r.list.filter((o) => !(limited() && o.hiddenOnly)).map((o) => { const n = used.get(assetHashOf(o.src)) ?? 0; return { src: o.src, name: o.name, source: o.source, ...(n ? { count: n } : {}) } })
+    return r.list.filter((o) => !all.get(assetHashOf(o.src)) || !!used.get(assetHashOf(o.src))).map((o) => { const n = used.get(assetHashOf(o.src)) ?? 0; return { src: o.src, name: o.name, source: o.source, ...(n ? { count: n } : {}) } })
   }
 
   async function openPicker(title: string, onPick: (p: Picked) => void): Promise<void> {
@@ -82,7 +82,7 @@ export function useTileAssets() {
     if (!t) return
     void openPicker(`选择场景图块 · 只换「${tt.labelOf(t)}」`, (p) => void confirmReplace({ kind: 'one', ids: [t.id], oldSrc: t.src, newSrc: p.copy ?? p.src, newName: p.name }))
   }
-  /** 这张地图（场景）里和选中这件同一贴图的全部图块（限知看不到作者隐藏的，也不改它们）。 */
+  /** 这张地图（场景）里和选中这件同一贴图的全部图块（限知下看不到秘密的，也不改它们）。 */
   const sameOnes = (src: string) => (map.current ? sameTextureTiles(map.current as never, src, { limited: limited() }) : [])
   function replaceAll(): void {
     const t = tt.selTile

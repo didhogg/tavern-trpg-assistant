@@ -11,13 +11,12 @@ import { embeddedIndex, withEmbedded } from '../core/map/objects'
 import { docId } from '../core/map/ids'
 import {
   NOTE_FOLDER_TYPE, canMoveFolder, deleteNoteFolderIn, deleteNoteIn, deletePageIn, addPageIn, renamePageIn, setPageSecretIn, fileNote, findFolderPath, moveNote, newFolderData, newNoteData, noteHolders, noteRefs,
-  readNoteFolders, readNotes, renameNote, setNoteFlags, setPageEntries, unsetPageEntries, sourceFolderPlan, type SourceFolderRule,
+  readNoteFolders, readNotes, renameNote, setNoteFlags, setNoteSecretIn, setPageEntries, unsetPageEntries, sourceFolderPlan, type SourceFolderRule,
 } from '../core/map/journal'
 import { bodyEnvOf } from '../core/map/note-body'
 import { holds } from '../core/map/note-cover'
 import { relabel } from '../core/map/note-tags'
 import { followIds, journalForFoundry, pageFromFoundry } from '../core/map/note-html'
-import { rawOwnership } from '../core/map/note-visibility'
 import { mergeRefImages, readRefImages, removeRefImage, type RefImage } from '../core/map/ref-images'
 import { assetsOfNote, mergeAssets, type AssetCell } from '../core/map/note-assets'
 import { heldBy, heldRows, orderHeld, setHolderScope, type HeldRow, type Scope } from '../core/map/note-attach'
@@ -485,7 +484,7 @@ export function useMapNotes(d: MapNotesDeps) {
   function setNoteTags(id: string, tags: string[]): void { writeJournal((j) => setNoteFlags(j, id, { tags })) }
   function setNotePinned(id: string, pinned: boolean): void { writeJournal((j) => setNoteFlags(j, id, { pinned })) }
   /** 整篇 / 一页标成秘密（限知看不到；两处取更严者）。 */
-  function setNoteSecret(id: string, secret: boolean): void { writeJournal((j) => setNoteFlags(j, id, { secret })) }
+  function setNoteSecret(id: string, secret: boolean): void { writeJournal((j) => setNoteSecretIn(j, id, secret)) }
   function setPageSecret(id: string, pageId: string, secret: boolean): void { writeJournal((j) => setPageSecretIn(j, id, pageId, secret)) }
   function setNoteGroup(id: string, group: string | null): void { writeJournal((j) => setNoteFlags(j, id, { group })) }
   const firsts = new Map<string, { was: Row; text: string }>()
@@ -628,7 +627,7 @@ export function useMapNotes(d: MapNotesDeps) {
       const mine = isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as Row : {}
       const { content: _c, folder: from0, ...rest } = j
       void _c
-      out.push(await d.kernelJournal({ ...rest, _id: id, folder: await placeIn(from0), pages, flags: { ...flags, [MAP_FLAG]: { ...mine, ...(to.at === null ? { top: true } : {}), source: 'FVTT 日志', ...(from ? { sourceDoc: from } : {}), ownershipRaw: rawOwnership({ ...j, pages: pages as unknown[] }) } } }))
+      out.push(await d.kernelJournal({ ...rest, _id: id, folder: await placeIn(from0), pages, flags: { ...flags, [MAP_FLAG]: { ...mine, ...(to.at === null ? { top: true } : {}), source: 'FVTT 日志', ...(from ? { sourceDoc: from } : {}) } } }))
     }
     stillHere(at)
     const moved = new Map(Object.entries(ids).filter(([a, b]) => a !== b))

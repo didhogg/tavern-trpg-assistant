@@ -8,7 +8,7 @@ import { mapLinks, dropLinks } from './note-tags'
 import { bodyEnvOf, isImportedPage, pageEntries, type BodyEnv } from './note-body'
 import { inlineOf } from './note-doc'
 import { pillText } from './note-pill'
-import { entryAccess, pageAccess, visibleEntries, type Sight } from './note-visibility'
+import { isSecret, visibleEntries, type Sight } from './note-visibility'
 
 type Row = Record<string, unknown>
 const object = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -33,7 +33,7 @@ export interface NotePage {
   src: string | null
   /** 这一页现在读到的内容和存档里的原文完全一样（限知过滤没去掉任何东西 = 可以安全地单独改这一页；有去掉的就不能拿过滤后的内容覆盖原文）。 */
   exact: boolean
-  /** 限知看不到这一页（自己标了秘密、作者没给看，或者整篇都看不到）。 */
+  /** 限知看不到这一页（这一页或整篇设了秘密）。 */
   secret: boolean
   /** 读得懂：有我们的正文 / 导入的 HTML / 图片文件；都没有 = 整页没读懂，原样保留（树里标 [!]）。 */
   readable: boolean
@@ -43,10 +43,8 @@ export interface Note {
   /** 用户自己放在最外层的：放到地点上以后，在「我的文件夹」里也还在。 */
   top: boolean
   tags: string[]; pinned: boolean; group: string | null
-  /** 限知看不到这一篇：用户标了秘密，或者作者没给玩家看、来历不明。 */
+  /** 限知看不到这一篇：设了秘密。 */
   secret: boolean
-  /** 看不到不是因为用户标了秘密，是作者没给玩家看（或来历不明）：去掉秘密标记也公开不了。 */
-  sealed: boolean
   /** 来源角标（UNIT 3 导入时写的出处）。 */
   source: string
   /** 来源笔记从哪个要素来（UNIT 3 的 origin：JSON [图层, 要素]；手写 = null）。 */
@@ -87,7 +85,7 @@ function pageOf(j: Row, p: unknown, i: number, env: BodyEnv): NotePage | null {
   const entries = pageEntries(p, env), text = object(p.text) ? p.text : null
   // 图片页、文件页的 text 是空的说明：不当正文
   const body = entries && (isImportedPage(p) || Array.isArray(flagsOf(p).entries) || (str(p.type) || 'text') === 'text') ? entries : null
-  return { id: str(p._id) || `#${i}`, name: str(p.name), type: str(p.type) || 'text', entries: body, imported: isImportedPage(p), src: str(p.src) || null, exact: true, secret: pageAccess(j, p) !== 'public', readable: !!(body || str(p.src) || (text && typeof text.content === 'string')) }
+  return { id: str(p._id) || `#${i}`, name: str(p.name), type: str(p.type) || 'text', entries: body, imported: isImportedPage(p), src: str(p.src) || null, exact: true, secret: isSecret(j, p), readable: !!(body || str(p.src) || (text && typeof text.content === 'string')) }
 }
 
 /**
@@ -104,9 +102,9 @@ export function readNotes(journal: unknown, opts: { sight?: Sight; env?: BodyEnv
     for (const j of list(journal)) {
       if (!object(j) || typeof j._id !== 'string' || !j._id) continue
       const all = new Set<string>(), ok = new Set<string>()
-      list(j.pages).forEach((p, i) => { if (!object(p)) return; const id = str(p._id) || `#${i}`; all.add(id); if (pageAccess(j, p) === 'public') ok.add(id) })
+      list(j.pages).forEach((p, i) => { if (!object(p)) return; const id = str(p._id) || `#${i}`; all.add(id); if (!isSecret(j, p)) ok.add(id) })
       have.set(j._id, all)
-      if (entryAccess(j) === 'public') seen.set(j._id, ok)
+      if (!isSecret(j)) seen.set(j._id, ok)
     }
   }
   const hidden = (note: string, page?: string): boolean => {
@@ -118,11 +116,11 @@ export function readNotes(journal: unknown, opts: { sight?: Sight; env?: BodyEnv
   }
   for (const j of list(journal)) {
     if (!object(j) || typeof j._id !== 'string' || !j._id) continue
-    if (limited && entryAccess(j) !== 'public') continue
+    if (limited && isSecret(j)) continue
     const f = flagsOf(j)
     const rawPages = list(j.pages)
     const ordered = rawPages.map((p, i) => ({ p, i, sort: Number((p as Row | undefined)?.sort) || 0 })).sort((a, b) => a.sort - b.sort || a.i - b.i)
-      .filter((x) => !limited || (object(x.p) && pageAccess(j, x.p) === 'public'))
+      .filter((x) => !limited || (object(x.p) && !isSecret(j, x.p)))
     const pages = ordered.map((x) => pageOf(j, x.p, x.i, env)).filter((p): p is NotePage => !!p)
       .map((p) => {
         if (!limited) return p
@@ -137,7 +135,7 @@ export function readNotes(journal: unknown, opts: { sight?: Sight; env?: BodyEnv
     out.push({
       id: j._id, name, folder: str(j.folder) || null, sort: Number(j.sort) || 0, top: f.top === true,
       tags: list(f.tags).filter((t): t is string => typeof t === 'string' && !!t.trim()),
-      pinned: f.pinned === true, secret: entryAccess(j) !== 'public', sealed: f.secret !== true && entryAccess(j) !== 'public', group: str(f.group) || null, source: str(f.source),
+      pinned: f.pinned === true, secret: isSecret(j), group: str(f.group) || null, source: str(f.source),
       origin: str(f.origin) || null, filed: f.filed === true, images: readRefImages(f.images),
       pages, links: [...links].map(([url, l]) => ({ url, ...l })), text,
     })
@@ -182,12 +180,11 @@ const edited = (j: Row): Row => withFlags(j, { edited: true })
 export const renameNote = (journal: unknown, id: string, name: string): unknown[] => patchNote(journal, id, (j) => edited({ ...j, name }))
 /** folder = null：用户自己放在最外层，记一个记号，以后放到地点上也还在「我的文件夹」里；放进文件夹时去掉。 */
 export const moveNote = (journal: unknown, id: string, folder: string | null): unknown[] => patchNote(journal, id, (j) => withTop({ ...j, folder }))
-export const setNoteFlags = (journal: unknown, id: string, patch: { tags?: string[]; pinned?: boolean; group?: string | null; images?: RefImage[]; secret?: boolean }): unknown[] =>
+export const setNoteFlags = (journal: unknown, id: string, patch: { tags?: string[]; pinned?: boolean; group?: string | null; images?: RefImage[] }): unknown[] =>
   patchNote(journal, id, (j) => withFlags(j, {
     ...(patch.images !== undefined ? { images: patch.images.length ? patch.images : undefined } : {}),
     ...(patch.tags !== undefined ? { tags: patch.tags.length ? [...new Set(patch.tags.map((t) => t.trim()).filter(Boolean))] : undefined } : {}),
     ...(patch.pinned !== undefined ? { pinned: patch.pinned || undefined } : {}),
-    ...(patch.secret !== undefined ? { secret: patch.secret || undefined } : {}),
     ...(patch.group !== undefined ? { group: patch.group?.trim() || undefined } : {}),
   }))
 
@@ -467,5 +464,10 @@ export function addPageIn(journal: unknown, id: string, pageId: string, name: st
 /** 页改名（按页编号；用到临时 #序号的页要先补号）。 */
 export const renamePageIn = (journal: unknown, id: string, pageId: string, name: string): unknown[] => patchPage(journal, id, pageId, (p) => ({ ...p, name }))
 
+/** 整篇设为秘密、取消秘密。只有一页的，页上留着的记号一起去掉，不然取消不掉。 */
+export const setNoteSecretIn = (journal: unknown, id: string, secret: boolean): unknown[] => patchNote(journal, id, (j) => {
+  const next = withFlags(j, { secret: secret || undefined }), pages = list(next.pages)
+  return secret || pages.length !== 1 || !object(pages[0]) || flagsOf(pages[0]).secret !== true ? next : { ...next, pages: [withFlags(pages[0], { secret: undefined })] }
+})
 /** 一页标 / 取消「秘密」（插件标记 flags.secret；限知看不到，全知照常；原文不动）。 */
 export const setPageSecretIn = (journal: unknown, id: string, pageId: string, secret: boolean): unknown[] => patchPage(journal, id, pageId, (p) => withFlags(p, { secret: secret || undefined }))

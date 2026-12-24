@@ -1,5 +1,5 @@
 // 场景里的对象（规划 §4.9）：官方图块（位置、大小、旋转、透明度照作者原值）和笔记图钉。墙、门、灯的画法归 R3。
-//   图块贴图读不到 = 原位置画低对比虚线框；作者设为隐藏的，全知画成半透明 + 虚线外框，限知完全不画。
+//   图块贴图读不到 = 原位置画低对比虚线框；秘密的，全知画成半透明 + 虚线外框，限知完全不画。
 import { tileOnLevel, type SceneTile } from '../../../core/map/scene-frame'
 import { isVideoSrc, type TileGeom } from '../../../core/map/tile-edit'
 import type { Pt } from '../../../core/map/grid'

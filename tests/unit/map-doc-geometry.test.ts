@@ -60,7 +60,7 @@ import { drawingFacts } from '../../src/core/map/content/doc-geometry'
 describe('绘图详情专属行（§9.6）', () => {
   it('形状、线、填充、叠放、状态；文字绘图多出文字 / 字号 / 颜色；不是绘图 = null', () => {
     const rows = drawingFacts({ shape: { type: 'e', width: 100, height: 60 }, strokeWidth: 8, strokeColor: '#ff0000', strokeAlpha: 0.5, fillType: 1, fillColor: '#00ff00', fillAlpha: 0.25, sort: 3, hidden: true })!
-    expect(Object.fromEntries(rows.map((r) => [r.key, r.text]))).toEqual({ shape: '椭圆', stroke: '#ff0000 · 8 像素 · 不透明度 50%', fill: '纯色填充 · #00ff00 · 不透明度 25%', sort: '层序值 3（越大越靠上）', hidden: '作者设为隐藏，玩家看不到' })
+    expect(Object.fromEntries(rows.map((r) => [r.key, r.text]))).toEqual({ shape: '椭圆', stroke: '#ff0000 · 8 像素 · 不透明度 50%', fill: '纯色填充 · #00ff00 · 不透明度 25%', sort: '层序值 3（越大越靠上）', hidden: '秘密，限知下看不到' })
     const t = drawingFacts({ shape: { type: 'r', width: 10, height: 10 }, text: '地窖入口', fontSize: 36, textColor: '#112233', strokeWidth: 0, fillType: 0 })!
     expect(t.map((r) => r.key)).toEqual(['shape', 'text', 'font', 'color', 'stroke', 'fill'])
     expect(t.find((r) => r.key === 'text')!.text).toBe('地窖入口')

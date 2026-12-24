@@ -1,7 +1,7 @@
-// P8-5E 可见性：全知 / 限知下谁能看到什么（规划 §0.3 第 3 条）。原文不动，限知输出从过滤后的结构生成。
+// 全知 / 限知下能看到什么：秘密只有用户能开能关的那一个记号；导入的日志也是用户自己的，不看从哪来、不看 Foundry 的 ownership（驾驶员 2026-12-24）。原文不动，限知输出从过滤后的结构生成。
 import { describe, expect, it } from 'vitest'
 import { readNotes } from '../../src/core/map/journal'
-import { entryAccess, pageAccess, rawOwnership, visibleEntries } from '../../src/core/map/note-visibility'
+import { isSecret, visibleEntries } from '../../src/core/map/note-visibility'
 
 const F = 'trpg-assistant'
 type Row = Record<string, unknown>
@@ -26,40 +26,12 @@ describe('篇页可见性', () => {
     expect(n.text).not.toContain('段里的秘密')
     expect(readNotes(j)[0]!.text).toContain('段里的秘密')
   })
-  it('导入笔记按原始访问解析：2 / 3 公开，0 / 1 受限；页 -1 继承篇；受限篇下的页一律受限；公开篇里显式受限的页受限', () => {
-    const e = (n: number | null, pages: Record<string, number | null>) => ({ entry: n, pages })
-    const pub = imported('P', [page('a', '页a'), page('b', '页b'), page('c', '页c')], e(2, { a: -1, b: 0, c: 3 }))
-    const lim = imported('L', [page('a', 'x')], e(1, { a: 3 }))
-    const none = imported('N', [page('a', 'x')], e(0, { a: -1 }))
-    const owner = imported('O', [page('a', 'x')], e(3, { a: null }))
-    const j = [pub, lim, none, owner]
-    expect(ids(j, 'limited')).toEqual(['P', 'O'])
-    expect(readNotes(j, { sight: 'limited' })[0]!.pages.map((p) => p.id)).toEqual(['a', 'c'])
-    expect(pageAccess(lim, (lim.pages as Row[])[0]!)).toBe('restricted')
-  })
-  it('原文件没写访问（null）或旧档没有导入记录：限知隐藏，全知正常；不能因此改存档内容', () => {
-    const noWord = imported('N1', [page('a', 'x')], { entry: null, pages: {} })
-    const legacy = imported('N2', [page('a', 'x')], null)
-    const before = JSON.stringify([noWord, legacy])
-    expect(entryAccess(noWord)).toBe('unknown')
-    expect(entryAccess(legacy)).toBe('unknown')
-    expect(ids([noWord, legacy], 'limited')).toEqual([])
-    expect(ids([noWord, legacy])).toEqual(['N1', 'N2'])
-    expect(JSON.stringify([noWord, legacy])).toBe(before)
-  })
-  it('插件自己转出来的来源笔记（有 origin、没有导入记录）按公开处理', () => {
-    expect(ids([{ _id: 'S', name: 's', pages: [page('a', 'x')], flags: { [F]: { origin: '["L","f"]', source: '地图包' } } }], 'limited')).toEqual(['S'])
-  })
   it('秘密：整段的、几个字的、导入日志里的秘密区，限知都去掉（含嵌套 section），全知原样', () => {
     const html = '<p>外</p><section class="secret"><p>暗</p><section><p>里</p></section></section><p>末</p>'
     expect(visibleEntries(['外{@trpgSecret 暗 {@b 门}}末', { type: 'list', items: ['{@b 粗 {@trpgSecret x}}'] }, { type: 'trpgHtml', html: '<iframe></iframe>', secret: true }, { type: 'trpgText', runs: [{ t: '明' }, { t: '暗', m: ['secret'] }] }])).toEqual(['外末', { type: 'list', items: ['{@b 粗 }'] }, { type: 'trpgText', runs: [{ t: '明' }] }])
     const j = [imported('H', [{ _id: 'h', name: 'h', type: 'text', text: { content: html } }], { entry: 2, pages: { h: null } })]
     expect(readNotes(j, { sight: 'limited' })[0]!.text).not.toContain('暗')
     expect(readNotes(j)[0]!.text).toContain('暗')
-  })
-  it('导入时记下内核补默认值之前的原始访问值', () => {
-    expect(rawOwnership({ ownership: { default: 2 }, pages: [{ _id: 'a', ownership: { default: -1 } }, { _id: 'b' }] })).toEqual({ entry: 2, pages: { a: -1, b: null } })
-    expect(rawOwnership({ pages: [] })).toEqual({ entry: null, pages: {} })
   })
 })
 
@@ -108,34 +80,36 @@ describe('稳定页编号和 trpg 链接', () => {
   })
 })
 
-import { setNoteFlags, setPageSecretIn } from '../../src/core/map/journal'
+import { setNoteSecretIn, setPageSecretIn } from '../../src/core/map/journal'
 describe('标秘密', () => {
   it('整篇 / 一页标秘密后限知看不到、全知照常，取消后恢复；不改别的东西', () => {
     let j: unknown[] = [mine('A', [page('p1', 'a'), page('p2', 'b')]), mine('B', [page('q', 'c')])]
-    j = setNoteFlags(j, 'B', { secret: true })
+    j = setNoteSecretIn(j, 'B', true)
     j = setPageSecretIn(j, 'A', 'p2', true)
     expect(ids(j as Row[], 'limited')).toEqual(['A'])
     expect(readNotes(j, { sight: 'limited' })[0]!.pages.map((p) => p.id)).toEqual(['p1'])
     expect(readNotes(j)[1]!.secret).toBe(true)
-    j = setNoteFlags(j, 'B', { secret: false }); j = setPageSecretIn(j, 'A', 'p2', false)
+    j = setNoteSecretIn(j, 'B', false); j = setPageSecretIn(j, 'A', 'p2', false)
     expect(ids(j as Row[], 'limited')).toEqual(['A', 'B'])
     expect(readNotes(j, { sight: 'limited' })[0]!.pages).toHaveLength(2)
   })
 })
 
-describe('自己那格 ownership.default（读法，次序写死）', () => {
-  const j = (own: number | undefined, flags: Row, pages: Row[] = [page('p', '字')]): Row => ({ _id: 'N', name: 'N', ...(own === undefined ? {} : { ownership: { default: own } }), pages, flags: { [F]: flags } })
-  const seen = (e: Row): boolean => readNotes([e], { sight: 'limited' }).length === 1, raw = (entry: number | null, pages: Row = {}): Row => ({ source: 'FVTT 日志', ownershipRaw: { entry, pages } })
-  it('秘密标记最先；然后 2 以上算公开；再照原来的：作者写 0、没写、-1 的都看不见', () => {
-    expect([0, null, -1].map((x) => seen(j(0, raw(x))))).toEqual([false, false, false]); expect([0, null, -1].map((x) => seen(j(2, raw(x))))).toEqual([true, true, true])
-    expect(seen(j(3, { ...raw(0), secret: true }))).toBe(false); expect(seen(j(0, { manual: true }))).toBe(true); expect(seen(j(1, raw(null)))).toBe(false)
+describe('导入的日志跟自己写的一样', () => {
+  // ownership 写 0、写 1、写 2、-1、没写；页上写 0、没写；旧存档里还带着 ownershipRaw 的
+  const cases: Array<[string, Row]> = [0, 1, 2, -1, undefined].flatMap((e) => [0, 3, undefined].flatMap((p) => [false, true].map((old): [string, Row] => {
+    const own = (v: number | undefined): Row => (v === undefined ? {} : { ownership: { default: v } })
+    return [`篇 ${e}，页 ${p}${old ? '，旧存档' : ''}`, { _id: 'N', name: '导入的', ...own(e), pages: [page('a', '甲'), { ...page('b', '乙'), ...own(p) }], flags: { [F]: { source: 'FVTT 日志', ...(old ? { ownershipRaw: { entry: e ?? null, pages: { a: null, b: p ?? null } } } : {}) } } }]
+  })))
+  it.each(cases)('%s：没有锁，限知下全看得见；设秘密有锁、看不见；取消就回来，别的一个字不改', (_n, e) => {
+    const was = JSON.stringify(e), at = (j: unknown[]) => { const n = readNotes(j)[0]!, l = readNotes(j, { sight: 'limited' })[0]; return [n.secret, n.pages.map((p) => p.secret), l?.pages.map((p) => p.id) ?? '没有'] }
+    expect(at([e])).toEqual([false, [false, false], ['a', 'b']])
+    const on = setNoteSecretIn([e], 'N', true); expect(at(on)).toEqual([true, [true, true], '没有']); expect(at(setNoteSecretIn(on, 'N', false))).toEqual([false, [false, false], ['a', 'b']])
+    const one = setPageSecretIn([e], 'N', 'b', true); expect(at(one)).toEqual([false, [false, true], ['a']]); expect(at(setPageSecretIn(one, 'N', 'b', false))).toEqual([false, [false, false], ['a', 'b']])
+    for (const j of [on, one]) expect((j[0] as Row).ownership).toEqual(e.ownership); expect(JSON.stringify(e)).toBe(was)
   })
-  it('页也一样：作者写 0 的页，自己那格写了 2 就看得见；页标了秘密照旧看不见', () => {
-    const pages = (own: number, mine: Row = {}): Row[] => [page('p', '看得见'), { ...page('q', '页二'), ownership: { default: own }, flags: { [F]: { entries: ['页二'], ...mine } } }], n = (e: Row): number => readNotes([e], { sight: 'limited' })[0]!.pages.length
-    expect(n(j(2, raw(2, { p: null, q: 0 }), pages(0)))).toBe(1); expect(n(j(2, raw(2, { p: null, q: 0 }), pages(2)))).toBe(2); expect(n(j(2, raw(2, { p: null, q: 0 }), pages(2, { secret: true })))).toBe(1)
-  })
-  it('锁：限知下看不见的都有锁；是作者没给看的另外说明', () => {
-    const at = (e: Row) => { const n = readNotes([e])[0]!; return [n.secret, n.sealed] }
-    expect([at(j(0, raw(0))), at(j(0, {})), at(j(0, { manual: true })), at(j(0, { manual: true, secret: true })), at(j(2, raw(0)))]).toEqual([[true, true], [true, true], [false, false], [true, false], [false, false]])
+  it('只有一页的：以前标在页上的记号就是这一篇的；取消时两处一起去掉', () => {
+    const e = mine('A', [page('p', '字', { flags: { [F]: { secret: true } } })]); expect([isSecret(e), readNotes([e])[0]!.secret, ids([e], 'limited')]).toEqual([true, true, []])
+    const off = setNoteSecretIn([e], 'A', false); expect([isSecret(off[0] as Row), ids(off as Row[], 'limited')]).toEqual([false, ['A']])
   })
 })

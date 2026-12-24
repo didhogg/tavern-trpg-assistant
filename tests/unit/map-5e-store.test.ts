@@ -101,25 +101,25 @@ describe('FVTT 日志：改一页保留其余页', () => {
       { _id: 'h2', name: '尾声', type: 'text', text: { content: '<p>尾声</p>', format: 1 }, ownership: { default: 0 } },
     ],
   }]
-  it('导入原样收进来（多页、页权限、作者 flags 原样），记下原始访问值；在其中一页旁加一页可写页，原来的页一个字节都不变', async () => {
+  it('导入原样收进来（多页、每一页的 ownership、别的 flags 都原样），不另记访问值；在其中一页旁加一页可写页，原来的页一个字节都不变', async () => {
     const f = fake({ journal: [] })
     const api = useMapNotes({ ...f.deps, sight: () => 'full' } as never)
     expect(await api.importFvttJournal(JSON.stringify(fvtt))).toBe(1)
     const before = JSON.stringify(((f.get().journal as Row[])[0]!.pages as Row[]).map((p) => p))
     const imported = (f.get().journal as Row[])[0]!
-    expect(((imported.flags as Row)['trpg-assistant'] as Row).ownershipRaw).toEqual({ entry: 2, pages: { h1: -1, i1: -1, h2: 0 } })
+    expect((imported.flags as Row)['trpg-assistant']).not.toHaveProperty('ownershipRaw'); expect([imported.ownership, ...(imported.pages as Row[]).map((p) => p.ownership)]).toEqual([{ default: 2 }, { default: -1 }, { default: -1 }, { default: 0 }])
     const pid = api.addNotePage('J1', '我的补充')
     api.setNotePage('J1', pid, ['新写的话'])
     const after = (f.get().journal as Row[])[0]!.pages as Row[]
     expect(JSON.stringify(after.slice(0, 3))).toBe(before)
     expect(after).toHaveLength(4)
   })
-  it('限知：整篇公开，页 -1 继承公开；页 0 受限；HTML 里的原生秘密段去掉', async () => {
+  it('限知：每一页都看得见，不管 ownership 写几；HTML 里的原生秘密段去掉', async () => {
     const f = fake({ journal: [] })
     const api = useMapNotes({ ...f.deps, sight: () => 'full' } as never)
     await api.importFvttJournal(JSON.stringify(fvtt))
     const view = readNotes(f.get().journal, { sight: 'limited' })
-    expect(view.map((n) => n.pages.map((p) => p.id))).toEqual([['h1', 'i1']])
+    expect(view.map((n) => n.pages.map((p) => p.id))).toEqual([['h1', 'i1', 'h2']])
     expect(view[0]!.pages[0]!.entries).toEqual(['序章正文'])
     expect(view[0]!.text).not.toContain('只给 DM')
   })

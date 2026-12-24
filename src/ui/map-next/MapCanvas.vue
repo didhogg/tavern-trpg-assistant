@@ -89,7 +89,7 @@ const icons = createIconImages((src) => app.svc().assets.url(src), () => { iconT
 const quietLayers = (): ReadonlySet<string> => new Set(baseOf(props.level).kind === 'image' || map.basesOn(props.scene._id, props.level._id).length > 0 ? map.sceneLayers.filter((l) => l.origin?.type === 'source').map((l) => l.id) : [])
 function drawFeatures(): void { feats?.draw(map.featureItems, colorMap(map.sceneLayers), { w: props.scene.width ?? 0, h: props.scene.height ?? 0 }, quietLayers()); labels?.refresh() }
 function draw(): void { syncTiles(); syncPins(); drawFeatures() }
-/** 场景图块：图块和贴图都没变，只是位置、大小变了就地更新；限知时作者隐藏的不画；左栏「图块」取消勾选只留前景。 */
+/** 场景图块：图块和贴图都没变，只是位置、大小变了就地更新；限知下秘密的不画；左栏「图块」取消勾选只留前景。 */
 let tilesSig = '', missTimer: ReturnType<typeof setTimeout> | undefined
 function dropTiles(): void { clearTimeout(missTimer); tiles?.destroy(); tiles = null; tilesSig = ''; map.sceneMissing = { tiles: 0, srcs: [] } }
 function syncTiles(): void {

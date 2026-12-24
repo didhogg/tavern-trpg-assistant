@@ -83,12 +83,14 @@ export const DOC_GEOMETRY: Readonly<Record<string, DocGeometrySpec>> = {
   'fvtt-drawing': { geometry: drawingGeometry, style: drawingStyle, text: drawingText },
 }
 
+/** 详情里「状态」那一行：是秘密才写。图块和绘图同一句。 */
+export const SECRET_TEXT = '秘密，限知下看不到'
 const SHAPE_NAMES: Record<string, string> = { r: '矩形', e: '椭圆', c: '圆', p: '多边形', f: '手绘线' }
 const FILL_NAMES: Record<number, string> = { 0: '无填充', 1: '纯色填充', 2: '图案填充' }
 const pct = (v: number): string => `${Math.round(v * 100)}%`
 /**
  * 右栏详情要多出的行（设计 §9.6）：FVTT 绘图。不是绘图（没有 shape）= null。
- * 形状、线（颜色 / 宽 / 不透明度）、填充；有文字再加文字内容、字号、颜色；叠放（作者写的 sort）、状态（作者设为隐藏）。
+ * 形状、线（颜色 / 宽 / 不透明度）、填充；有文字再加文字内容、字号、颜色；叠放（作者写的 sort）、状态（是秘密才有）。
  */
 export function drawingFacts(raw: unknown): Array<{ key: string; label: string; text: string }> | null {
   if (!isObj(raw) || !isObj(raw.shape) || typeof raw.shape.type !== 'string') return null
@@ -105,6 +107,6 @@ export function drawingFacts(raw: unknown): Array<{ key: string; label: string; 
   const ft = num(raw.fillType)
   rows.push({ key: 'fill', label: '填充', text: ft === 0 ? FILL_NAMES[0]! : `${FILL_NAMES[ft] ?? `类型 ${ft}`} · ${typeof raw.fillColor === 'string' ? raw.fillColor : '默认色'} · 不透明度 ${pct(num(raw.fillAlpha, 0.5))}` })
   if (typeof raw.sort === 'number') rows.push({ key: 'sort', label: '叠放', text: `层序值 ${raw.sort}（越大越靠上）` })
-  if (raw.hidden === true) rows.push({ key: 'hidden', label: '状态', text: '作者设为隐藏，玩家看不到' })
+  if (raw.hidden === true) rows.push({ key: 'hidden', label: '状态', text: SECRET_TEXT })
   return rows
 }

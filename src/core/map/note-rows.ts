@@ -10,7 +10,7 @@ export interface NoteNode {
   key: string; kind: NoteRowKind; name: string; icon?: string; hint?: string; pending?: boolean
   /** 自动那几组里是什么东西（refKey，或 folder:编号）；我的文件夹里是文件夹、日志的编号。 */
   at?: string
-  unit?: Unit; via?: PlacedNote['via']; secret?: boolean; sealed?: boolean; bad?: boolean
+  unit?: Unit; via?: PlacedNote['via']; secret?: boolean; bad?: boolean
   kids: NoteNode[]; count: number; depth: number; path: string
 }
 export interface NoteTreeRow {
@@ -45,7 +45,7 @@ export function noteModel(i: NoteModelInput): NoteModel {
     const n = notes.get(u.note), at = u.page === null ? 0 : n?.pages.findIndex((p) => p.id === u.page) ?? -1, p = n?.pages[at]
     if (!n || (u.page !== null && !p)) return null
     const secret = n.secret || !!p?.secret
-    return node('note', `n:${unitKey(u)}@${under}`, (u.page === null ? n.name : p!.name) || (u.page === null ? '没有名字的笔记' : `第 ${at + 1} 页`), { icon: secret ? 'lock' : 'file-text', unit: u, secret, sealed: n.sealed, bad: u.page === null ? n.pages.some((x) => !x.readable) : !p!.readable, ...(via ? { via } : {}) })
+    return node('note', `n:${unitKey(u)}@${under}`, (u.page === null ? n.name : p!.name) || (u.page === null ? '没有名字的笔记' : `第 ${at + 1} 页`), { icon: secret ? 'lock' : 'file-text', unit: u, secret, bad: u.page === null ? n.pages.some((x) => !x.readable) : !p!.readable, ...(via ? { via } : {}) })
   }
   // ───── 自动的几组 ─────
   const place = (x: PlaceNode, group: string): NoteNode => {
@@ -62,7 +62,7 @@ export function noteModel(i: NoteModelInput): NoteModel {
   const inside = (folder: string | null): NoteNode[] => {
     const boxes = [
       ...i.folders.filter((f) => up.get(f.id) === folder).map((f) => ({ name: f.name, sort: f.sort, make: () => node('folder', `f:${f.id}`, f.name || '没有名字的文件夹', { at: f.id, kids: inside(f.id) }) })),
-      ...i.notes.filter((n) => i.books.has(n.id) && home(n.folder) === folder).map((n) => ({ name: n.name, sort: n.sort, make: () => node('book', `b:${n.id}`, n.name || '没有名字的日志', { at: n.id, secret: n.secret, sealed: n.sealed, ...(n.secret ? { icon: 'lock' } : {}), kids: n.pages.flatMap((p) => leaf({ note: n.id, page: p.id }, `b:${n.id}`) ?? []) }) })),
+      ...i.notes.filter((n) => i.books.has(n.id) && home(n.folder) === folder).map((n) => ({ name: n.name, sort: n.sort, make: () => node('book', `b:${n.id}`, n.name || '没有名字的日志', { at: n.id, secret: n.secret, ...(n.secret ? { icon: 'lock' } : {}), kids: n.pages.flatMap((p) => leaf({ note: n.id, page: p.id }, `b:${n.id}`) ?? []) }) })),
     ].sort(cmp).map((b) => b.make())
     const own = i.notes.filter((n) => !i.books.has(n.id) && home(n.folder) === folder && (folder !== null || n.top || !i.placed.has(n.id))).sort(cmp).flatMap((n) => leaf({ note: n.id, page: null }, folder ? `f:${folder}` : MINE) ?? [])
     return [...boxes, ...own]

@@ -1,12 +1,11 @@
 // 笔记树的整理（P8-5E R2，设计 E02 / E02.2 / E02.3）：位置调整、拆成独立笔记、并入其他笔记、复制。纯函数：入参是地图块（raw），交回新的地图块；一次提交。
 //   位置 = 官方 JournalEntry.sort / Folder.sort / JournalEntryPage.sort：同一个文件夹里按 sort 排，调整后把这一组整组重新编号（间隔 100），不碰别的组。
-//   搬页、拆分、并入、复制都保留实际有效的访问限制（篇、页、导入原文件里的无权 / 有限都折成明确的秘密标记，不因为换了位置变公开）。
 //   页搬走留下的指向（指定页挂接、主笔记槽、图钉、正文链接）一起改号，沿用 movePageIn；并入前先算影响，会让别处看到更多内容就不写。
 import { MAP_FLAG } from './data'
 import { canMoveFolder, NOTE_FOLDER_TYPE, readNoteFolders, withTop } from './journal'
 import { movePageIn } from './note-move'
 import { mapLinks } from './note-tags'
-import { entryAccess, pageAccess } from './note-visibility'
+import { isSecret } from './note-visibility'
 import { readNoteLinks } from './note-links'
 
 type Row = Record<string, unknown>
@@ -77,11 +76,6 @@ export function placePage(raw: Row, noteId: string, pageId: string, before: stri
   return { ...raw, journal: list(raw.journal).map((n) => (n === note ? withFlag({ ...n, pages: renumber(list(n.pages), order, (p) => str(p._id)) }, { edited: true }) : n)) }
 }
 
-/** 一页实际有效的访问限制折成明确的秘密标记（来源未明 / 无权 / 有限 / 页秘密 / 篇秘密 → 秘密页）；公开页原样。复制、拆分、并入共用。 */
-export function carryPageAccess(entry: Row, page: Row): Row {
-  return pageAccess(entry, page) === 'public' ? page : withFlag(page, { secret: true })
-}
-
 // ───── 拆成独立笔记 / 并入其他笔记 / 复制 ─────
 /** 把一页拆成一篇独立的新笔记（放在原篇同一个文件夹，名字用页名）：指向这一页的挂接、图钉、正文链接跟着页走（仍指向这一页，只是它现在在新笔记里）。只有一页的笔记不用拆。 */
 export function splitPageIn(raw: Row, o: { note: string; page: string; newNote: string; newId: () => string }): { raw: Row; note: string } {
@@ -90,7 +84,7 @@ export function splitPageIn(raw: Row, o: { note: string; page: string; newNote: 
   const pg = list(src.pages).find((p) => p._id === o.page)
   if (!pg) throw new Error('这一页不存在')
   if (list(src.pages).length <= 1) throw new Error('这篇笔记只有一页，不用拆')
-  const fresh: Row = { _id: o.newNote, name: str(pg.name) || '新笔记', folder: src.folder ?? null, sort: sortOf(src) + 1, pages: [], flags: { [MAP_FLAG]: { manual: true, ...(pageAccess(src, pg) === 'public' ? {} : { secret: true }) } } } // 页本身受限：新笔记名字就是页名，连名字一起不给限知看
+  const fresh: Row = { _id: o.newNote, name: str(pg.name) || '新笔记', folder: src.folder ?? null, sort: sortOf(src) + 1, pages: [], flags: { [MAP_FLAG]: { manual: true, ...(isSecret(src, pg) ? { secret: true } : {}) } } } // 页本身受限：新笔记名字就是页名，连名字一起不给限知看
   const r = movePageIn({ ...raw, journal: [...list(raw.journal), fresh] }, { from: o.note, page: o.page, to: o.newNote, newId: o.newId })
   return { raw: r.raw, note: o.newNote }
 }
@@ -126,35 +120,31 @@ export function mergeNotesIn(raw: Row, o: { from: string; to: string; newId: () 
   return { raw: cur, moved }
 }
 
-/** 复制一篇成独立一份：新笔记和页都有新身份；副本内部指向本篇其他页的链接改指副本，指向别处的不变；实际有效的访问限制折成明确的秘密标记。 */
+/** 复制一篇成独立一份：新笔记和页都有新身份；副本内部指向本篇其他页的链接改指副本，指向别处的不变；别的原样，设了秘密的副本也是秘密。 */
 export function duplicateNoteIn(raw: Row, o: { note: string; newNote: string; newId: () => string; suffix?: string }): { raw: Row; pages: Map<string, string> } {
   const src = list(raw.journal).find((n) => n._id === o.note)
   if (!src) throw new Error('笔记不存在')
   const ids = new Map<string, string>()
   for (const p of list(src.pages)) ids.set(str(p._id), o.newId())
   const repoint = (v: unknown): unknown => mapLinks(v, (t) => ((t.kind === 'note' || t.kind === 'heading') && t.note === o.note ? { ...t, note: o.newNote, ...(t.page && ids.has(t.page) ? { page: ids.get(t.page)! } : {}) } : undefined))
-  const entryOk = entryAccess(src) === 'public'
-  const { ownershipRaw: _r, ...keep } = flagsOf(src)
-  void _r
   const pages = list(src.pages).map((p) => {
-    const c = carryPageAccess(src, structuredClone(p))
+    const c = structuredClone(p)
     const f = flagsOf(c)
     return { ...c, _id: ids.get(str(p._id)), ...(f.entries !== undefined ? { flags: { ...(isObject(c.flags) ? c.flags : {}), [MAP_FLAG]: { ...f, entries: repoint(f.entries) } } } : {}) }
   })
   const copy: Row = {
     ...structuredClone(src), _id: o.newNote, name: `${str(src.name)}${o.suffix ?? '（副本）'}`, sort: sortOf(src) + 1, pages,
-    flags: { ...(isObject(src.flags) ? structuredClone(src.flags) : {}), [MAP_FLAG]: { ...keep, manual: true, edited: true, ...(entryOk ? {} : { secret: true }), pinned: undefined } },
+    flags: { ...(isObject(src.flags) ? structuredClone(src.flags) : {}), [MAP_FLAG]: { ...flagsOf(src), manual: true, edited: true, pinned: undefined } },
   }
-  delete (copy as { ownership?: unknown }).ownership
   return { raw: { ...raw, journal: [...list(raw.journal), copy] }, pages: ids }
 }
-/** 复制一页（放在本篇最后，新页编号）：页内容原样，实际有效的访问限制折成明确的秘密标记。 */
+/** 复制一页（放在本篇最后，新页编号）：页内容原样。 */
 export function duplicatePageIn(raw: Row, o: { note: string; page: string; newId: () => string }): { raw: Row; page: string } {
   const note = list(raw.journal).find((n) => n._id === o.note)
   const pg = note ? list(note.pages).find((p) => p._id === o.page) : undefined
   if (!note || !pg) throw new Error('这一页不存在')
   const id = o.newId()
   const sort = Math.max(0, ...list(note.pages).map(sortOf)) + 100
-  const copy = { ...carryPageAccess(note, structuredClone(pg)), _id: id, name: `${str(pg.name)}（副本）`, sort }
+  const copy = { ...structuredClone(pg), _id: id, name: `${str(pg.name)}（副本）`, sort }
   return { raw: { ...raw, journal: list(raw.journal).map((n) => (n === note ? withFlag({ ...n, pages: [...list(n.pages), copy] }, { edited: true }) : n)) }, page: id }
 }
