@@ -4,10 +4,9 @@
 //   作者没分类的层直接列要素；分了几层就套几层（core/map/folders.ts）；有要素没分类才有「未分类」。行首图标一律是统一有效图标（icon-resolve.ts），和画布永远一致。
 //   单击要素行 = 画布选中并居中 + 右栏详情；悬停 = 画布上轻脉冲；勾选只存本机（按图），不写存档，只读窗也能勾。
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { featuresIn, folderOf, folderPath, foldersOf, type Folder } from '../../core/map/folders'
 import { featureKey } from '../../core/map/layer-draw'
-import { selectKindOf, type MapLayer } from '../../core/map/layers'
+import { selectKindOf, type MapLayer, hasFaces } from '../../core/map/layers'
 import { missingIcons } from '../../core/map/icon-resolve'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
@@ -239,6 +238,30 @@ function pickDefaultIcon(layerId: string): void {
   iconActs.choosePen((ic) => { try { const mark = map.undoMark(); map.setIconRule(layerId, null, ic); map.undoToast('图层默认图标已设置', mark) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) } })
 }
 function clearDefaultIcon(layerId: string): void { try { const mark = map.undoMark(); map.setIconRule(layerId, null, null); map.undoToast('已清除图层默认图标', mark) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) } }
+function layerMenu(row: { id: string; geom: string | null }): MenuItem[] {
+  const l = layerOf(row.id), ro = map.readOnly, why = ro ? RO_EDIT : undefined
+  return [
+    { key: 'settings', label: '图层设置…' },
+    ...(l ? [{ key: 'table', label: '查看数据表…' }] : []),
+    ...(row.geom === 'point' ? [{ key: 'icon', label: '默认图标…', disabled: ro, reason: why }] : []),
+    ...(row.geom === 'point' && l?.style.defaultIcon ? [{ key: 'clear-icon', label: '清除默认图标', disabled: ro, reason: why }] : []),
+    // 有面的图层才有
+    ...(l && hasFaces(l.features) ? [{ key: 'region', label: '当作区域', checked: !!l.spatial?.chain, hint: '笔记按它分组，右栏的所在也用它', disabled: ro, reason: why }] : []),
+  ]
+}
+function onLayerMenu(id: string, k: string): void {
+  if (k === 'settings') openSettings(id)
+  else if (k === 'table') openTable(layerOf(id)!)
+  else if (k === 'icon') pickDefaultIcon(id)
+  else if (k === 'clear-icon') clearDefaultIcon(id)
+  else if (k === 'region') flipRegions(id)
+}
+function flipRegions(layerId: string): void {
+  const l = layerOf(layerId)
+  if (!l) return
+  const on = !l.spatial?.chain
+  try { const mark = map.undoMark(); map.setAsRegions(layerId, on); map.undoToast(on ? `「${l.name}」当作区域了` : `「${l.name}」不当作区域了`, mark) } catch (e) { toast.error(`没改成：${e instanceof Error ? e.message : String(e)}`) }
+}
 const hoverIn = (key: string): void => { hoverRow.key = key }
 const hoverOut = (key: string): void => { if (hoverRow.key === key) hoverRow.key = null }
 onBeforeUnmount(() => { hoverRow.key = null; ro?.disconnect() })
@@ -348,17 +371,7 @@ watch(selKey, async (k) => { // 画布上选了要素，所在层展开着：各
                 </button>
                 <span v-if="isPending(r.row.id)" class="mn-feat__count" :data-testid="`map-feat-pending-${r.row.id}`">{{ rb.run.busy ? '读取中…' : '待读取' }}</span>
                 <span v-else-if="r.row.count !== null" class="mn-feat__count">{{ r.row.count }}</span>
-                <DropdownMenuRoot>
-                  <DropdownMenuTrigger class="mn-iconbtn mn-feat__more-btn" :aria-label="`${r.row.name}：更多操作`" :data-testid="`map-feat-menu-${r.row.id}`"><Icon name="dots-three" :size="14" /></DropdownMenuTrigger>
-                  <DropdownMenuPortal>
-                    <DropdownMenuContent class="trpg-dropdown" align="end" :side-offset="4" :collision-padding="8">
-                      <DropdownMenuItem class="trpg-dropdown__item" :data-testid="`map-feat-settings-${r.row.id}`" @select="openSettings(r.row.id)"><span class="trpg-dropdown__label">图层设置…</span></DropdownMenuItem>
-                      <DropdownMenuItem v-if="layerOf(r.row.id)" class="trpg-dropdown__item" :data-testid="`map-feat-table-${r.row.id}`" @select="openTable(layerOf(r.row.id)!)"><span class="trpg-dropdown__label">查看数据表…</span></DropdownMenuItem>
-                      <DropdownMenuItem v-if="r.row.geom === 'point'" class="trpg-dropdown__item" :disabled="map.readOnly" :data-testid="`map-feat-defaulticon-${r.row.id}`" @select="pickDefaultIcon(r.row.id)"><span class="trpg-dropdown__label">默认图标…</span></DropdownMenuItem>
-                      <DropdownMenuItem v-if="r.row.geom === 'point' && layerOf(r.row.id)?.style.defaultIcon" class="trpg-dropdown__item" :disabled="map.readOnly" :data-testid="`map-feat-defaulticon-clear-${r.row.id}`" @select="clearDefaultIcon(r.row.id)"><span class="trpg-dropdown__label">清除默认图标</span></DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenuPortal>
-                </DropdownMenuRoot>
+                <MoreMenu :label="`${r.row.name}：更多操作`" :items="layerMenu(r.row)" :testid="`map-feat-menu-${r.row.id}`" @select="onLayerMenu(r.row.id, $event)" />
               </div>
               <!-- 文件夹行（作者的分类，几层都是同一种行） -->
               <div v-else-if="r.kind === 'cat'" class="mn-feat__cat mn-feat__v" :class="{ 'is-open': r.open }" :style="{ '--ind': r.ind }" :data-testid="`map-feat-cat-${r.key}`">

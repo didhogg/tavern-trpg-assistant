@@ -122,9 +122,12 @@ describe('统一视图', () => {
     const [l3] = sourceViews(src({ view: { towns: { name: 'alt' } } }), authored)
     expect(featureName(l3!, l3!.features[0]!)).toBe('Waterdeep')
   })
-  it('空间计算只看设置：附近默认 = 显示且有几何；位置链默认不参与（不把所有面当行政区），设置了照设置', () => {
+  it('空间计算只看设置：附近默认 = 显示且有几何；当作区域默认 = 显示且里面有面，设置了照设置', () => {
     const [l] = sourceViews(src(), towns())
-    expect(l!.spatial).toEqual({ nearby: true, chain: false })
+    expect(l!.spatial).toEqual({ nearby: true, chain: false }) // 都是点
+    const face = (visible: boolean) => loaded([item('zones', { visible })], { zones: [{ id: '1', value: { type: 'Feature', id: '1', geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] }, properties: { name: '北地' } } }] })
+    expect([true, false].map((v) => sourceViews(src(), face(v))[0]!.spatial!.chain)).toEqual([true, false])
+    expect(sourceViews(src({ view: { zones: { chain: false } } }), face(true))[0]!.spatial!.chain).toBe(false)
     const hidden = loaded([item('towns', { visible: false })], { towns: [{ id: '1', value: feat(1, {}) }] })
     expect(sourceViews(src(), hidden)[0]!.spatial).toEqual({ nearby: false, chain: false })
     expect(sourceViews(src({ view: { towns: { chain: true, nearby: false } } }), towns())[0]!.spatial).toEqual({ nearby: false, chain: true, set: { nearby: false, chain: true } })
@@ -137,7 +140,7 @@ describe('统一视图', () => {
     expect(l!.pending).toBe(true)
     expect(l!.features).toEqual([])
     expect(l!.visible).toBe(true)
-    expect(l!.spatial).toEqual({ nearby: true, chain: false })
+    expect(l!.spatial).toEqual({ nearby: true, chain: true }) // 里面有没有面还不知道：先当有，读进来再看
     const [h] = sourceViews(src({ view: { towns: { visible: false } } }), catOnly)
     expect(h!.visible).toBe(false)
   })

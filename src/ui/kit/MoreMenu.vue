@@ -18,6 +18,8 @@ export interface MenuItem {
   /** 能点的项右侧的浅灰小字（例：「待开放」）；悬停看 hint。 */
   tag?: string
   hint?: string
+  /** 打勾的开关项：true = 勾着，false = 没勾；不给 = 普通项。 */
+  checked?: boolean
   /** 这一项前面画一条分隔线（分组）。 */
   sep?: boolean
   /** 二级菜单（「整理层级位置 ▸」那种）：给了就是一组子项，选子项时交回子项的 key。 */
@@ -72,6 +74,9 @@ function onCloseAutoFocus(event: Event): void {
         <DropdownMenuItem
           v-else
           class="trpg-dropdown__item"
+          :role="item.checked === undefined ? undefined : 'menuitemcheckbox'"
+          :aria-checked="item.checked"
+          :title="item.checked === undefined ? undefined : item.hint"
           :class="{ 'trpg-dropdown__item--danger': item.danger }"
           :disabled="item.disabled"
           :data-soon="item.tag ? 'true' : undefined"
@@ -81,6 +86,7 @@ function onCloseAutoFocus(event: Event): void {
           <span class="trpg-dropdown__label"><Icon v-if="item.icon" :name="item.icon" :size="15" />{{ item.label }}</span>
           <span v-if="item.disabled && item.reason" class="trpg-dropdown__reason">{{ item.reason }}</span>
           <span v-else-if="item.tag" class="trpg-dropdown__reason" :title="item.hint">{{ item.tag }}</span>
+          <span v-else-if="item.checked" class="trpg-select-check"><Icon name="check" :size="14" /></span>
         </DropdownMenuItem>
         </template>
       </DropdownMenuContent>

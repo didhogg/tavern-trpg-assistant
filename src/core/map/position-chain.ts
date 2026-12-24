@@ -3,7 +3,7 @@ import { anchorOf, featureName, featureTo, findFeature, layersOn, placeChain, pr
 import { baseOf, toScenePx } from './base'
 
 /** scenes 只传位置所在地图集。顺上级关系找父图，在父图反查通往当前图的落点。 */
-export function positionChain(scenes: SceneData[], layers: MapLayer[], position: PositionData): string[] {
+export function positionChain(scenes: SceneData[], layers: MapLayer[], position: PositionData, regionsOn?: (scene: string, level: string | null) => MapLayer[]): string[] {
   const seen = new Set<string>()
   const names: string[] = []
   const append = (name: string) => { if (name && names.at(-1) !== name) names.push(name) }
@@ -19,7 +19,7 @@ export function positionChain(scenes: SceneData[], layers: MapLayer[], position:
     const place = at && findFeature(local, at)
     if (place) append(featureName(place.layer, place.feature))
     if (point) {
-      const areas = local.filter(l => l.spatial ? l.spatial.chain : l.kind === 'region').flatMap(layer => {
+      const areas = regionsOn ? regionsOn(scene._id, level?._id ?? null) : local.filter(l => l.spatial ? l.spatial.chain : l.kind === 'region').flatMap(layer => {
         const convert = toScenePx(base, layer)
         if (!convert) return []
         return [projectLayer(layer, convert)]

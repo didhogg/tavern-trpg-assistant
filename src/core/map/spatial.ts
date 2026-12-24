@@ -6,6 +6,10 @@ import GeoJSONReader from 'jsts/org/locationtech/jts/io/GeoJSONReader.js'
 import GeometryFactory from 'jsts/org/locationtech/jts/geom/GeometryFactory.js'
 import DistanceOp from 'jsts/org/locationtech/jts/operation/distance/DistanceOp.js'
 import RelateOp from 'jsts/org/locationtech/jts/operation/relate/RelateOp.js'
+import IndexedPointInAreaLocator from 'jsts/org/locationtech/jts/algorithm/locate/IndexedPointInAreaLocator.js'
+import InteriorPointArea from 'jsts/org/locationtech/jts/algorithm/InteriorPointArea.js'
+import Coordinate from 'jsts/org/locationtech/jts/geom/Coordinate.js'
+import Location from 'jsts/org/locationtech/jts/geom/Location.js'
 import type { Geometry, MultiPolygon, Polygon, Position } from 'geojson'
 
 /** JSTS 几何上用到的几个方法（几何自带的）；谓词和距离走 RelateOp / DistanceOp，不引整包。 */
@@ -66,14 +70,21 @@ export function mapArea(g: Polygon | MultiPolygon, fn: (p: Position) => Position
   return g.type === 'Polygon' ? { type: 'Polygon', coordinates: g.coordinates.map((r) => r.map(fn)) } : { type: 'MultiPolygon', coordinates: g.coordinates.map((p) => p.map((r) => r.map(fn))) }
 }
 
-interface Shape { a: Area; g: JGeom; area: number; env: ReturnType<JGeom['getEnvelopeInternal']> }
+interface Shape { a: Area; g: JGeom; area: number; env: ReturnType<JGeom['getEnvelopeInternal']>; /** 点在不在面里：第一次问时建好边的索引，以后不用从头比整圈边界。 */ at?: { locate(c: unknown): number } }
+/** 点在面里（边界上算，洞里不算）。 */
+function holds(s: Shape, x: number, y: number): boolean {
+  s.at ??= new IndexedPointInAreaLocator(s.g) as unknown as { locate(c: unknown): number }
+  return s.at.locate(new Coordinate(x, y)) !== Location.EXTERIOR
+}
 export interface AreaIndex {
   areas: Area[]
   shapes: Map<string, Shape>
-  /** 上级：数据写明的优先；没写的 = 包住它的面里最小的那个（面积严格更大、整块盖住它）。用到时才算。 */
-  parents: () => Map<string, string>
+  /** 附近用的上级：数据写明的优先；没写的 = 包住它的面里最小的那个（面积严格更大、整块盖住它）。问到哪块算哪块，算过记下。 */
+  covering: Map<string, string | null>
   /** 同层级里边界相接的邻居（按需算，算过记下）。 */
   borders: Map<string, string[]>
+  /** 一块区域唯一的上级（regionParent，按需算，算过记下）。 */
+  above: Map<string, string | null>
 }
 
 const indexes = new WeakMap<readonly AreaInput[], AreaIndex>()
@@ -92,31 +103,20 @@ export function areaIndex(inputs: readonly AreaInput[]): AreaIndex {
     areas.push(a)
     shapes.set(a.key, { a, g, area: g.getArea(), env: g.getEnvelopeInternal() })
   }
-  let parents: Map<string, string> | null = null
-  const parentsOf = (): Map<string, string> => {
-    if (parents) return parents
-    parents = new Map()
-    for (const s of shapes.values()) {
-      if (s.a.parent && s.a.parent !== s.a.key && shapes.has(s.a.parent)) { parents.set(s.a.key, s.a.parent); continue }
-      let best: Shape | null = null
-      for (const o of shapes.values()) {
-        if (o === s || o.area <= s.area || (best && o.area >= best.area) || !o.env.covers(s.env)) continue
-        if (covers(o.g, s.g)) best = o
-      }
-      if (best) parents.set(s.a.key, best.a.key)
-    }
-    return parents
-  }
-  const ix = { areas, shapes, parents: parentsOf, borders: new Map<string, string[]>() }
+  const ix = { areas, shapes, covering: new Map<string, string | null>(), borders: new Map<string, string[]>(), above: new Map<string, string | null>() }
   indexes.set(inputs, ix)
   return ix
 }
 
 /** 盖住这个点的面，真实面积小的在前（洞里的点不算在面里；边界上的算）。 */
 export function areasAt(ix: AreaIndex, x: number, y: number): Area[] {
-  const p = pointOf(x, y)
-  return [...ix.shapes.values()].filter((s) => s.env.covers(x, y) && covers(s.g, p)).sort((a, b) => a.area - b.area).map((s) => s.a)
+  if (asked?.ix === ix && asked.x === x && asked.y === y) return asked.out
+  const out = [...ix.shapes.values()].filter((s) => s.env.covers(x, y) && holds(s, x, y)).sort((a, b) => a.area - b.area).map((s) => s.a)
+  asked = { ix, x, y, out }
+  return out
 }
+/** 同一个点接着就会再问一次（先问最小的那块，再问往上的链）。 */
+let asked: { ix: AreaIndex; x: number; y: number; out: Area[] } | null = null
 
 /**
  * 从一个面往上的链（自己 → 上级 → …，小 → 大）：数据写明了上级的按写明的走；没写的取盖住这个点、面积更大的下一个面。
@@ -139,10 +139,71 @@ export function areaChain(ix: AreaIndex, start: Area | undefined, x: number, y: 
   return chain
 }
 
+// ───── 一块区域只有一个上级（左栏【笔记】分组用；右栏「所在」照旧写出盖住这个点的全部，走 areaChain） ─────
+/** 面里均匀的点：外框打格子，留落在里面的，至少 40 个；太细长、格子落不进去的取一个内点。不用边线上的点：两块共用边线时会算错。 */
+const ENOUGH = 40
+function insidePoints(s: Shape): Array<[number, number]> {
+  const x0 = s.env.getMinX(), y0 = s.env.getMinY(), w = s.env.getMaxX() - x0, h = s.env.getMaxY() - y0
+  let out: Array<[number, number]> = []
+  for (let n = 10; n <= 160; n *= 2) {
+    out = []
+    for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { const x = x0 + ((i + 0.5) / n) * w, y = y0 + ((k + 0.5) / n) * h; if (holds(s, x, y)) out.push([x, y]) }
+    if (out.length >= ENOUGH) return out
+  }
+  if (out.length) return out
+  const p = InteriorPointArea.getInteriorPoint(s.g) as { x: number; y: number } | null
+  return p ? [[p.x, p.y]] : []
+}
+/** 九成在里面就算在里面：手画的边线对不齐，差一点不算出界。 */
+const MOSTLY = 0.9
+/** 数据写明的上级一路往上（不含自己）；绕回自己 = 写错了，当没写。 */
+function declared(ix: AreaIndex, key: string): string[] {
+  const out: string[] = []
+  for (let up = ix.shapes.get(key)?.a.parent; up && ix.shapes.has(up) && !out.includes(up); up = ix.shapes.get(up)?.a.parent) out.push(up)
+  return out.includes(key) ? [] : out
+}
+/** 一块区域的上级：数据写明的照写的（写成一圈的不算）；没写的，里面九成以上的点落在另一块更大的面里才算，好几块都装得下取最小的那块。没有 = null。 */
+export function regionParent(ix: AreaIndex, key: string): string | null {
+  const known = ix.above.get(key)
+  if (known !== undefined) return known
+  const s = ix.shapes.get(key)
+  let up: string | null = null
+  const said = declared(ix, key)
+  if (said.length) up = said[0]!
+  else if (s) {
+    const near = [...ix.shapes.values()].filter((o) => o.area > s.area && touches(o, s) && !declared(ix, o.a.key).includes(key)).sort((a, b) => a.area - b.area)
+    const pts = near.length ? insidePoints(s) : [], miss = pts.length - Math.ceil(pts.length * MOSTLY)
+    if (pts.length) up = near.find((o) => { let out = 0; for (const [x, y] of pts) if (!holds(o, x, y) && ++out > miss) return false; return true })?.a.key ?? null
+  }
+  ix.above.set(key, up)
+  return up
+}
+/** 一块区域往上走到头（自己在最后，大的在外）。 */
+export function regionPath(ix: AreaIndex, key: string): string[] {
+  const out: string[] = []
+  for (let k: string | null = key; k && !out.includes(k); k = regionParent(ix, k)) out.unshift(k)
+  return out
+}
+/** 一个点在哪几层里（大的在外）：盖住它的每一块各自往上走到头，取最长的一条；一样长取最里面那块最小的。 */
+export function placePath(ix: AreaIndex, x: number, y: number): string[] {
+  let best: string[] = []
+  for (const a of areasAt(ix, x, y)) { const p = regionPath(ix, a.key); if (p.length > best.length) best = p } // areasAt 小的在前
+  return best
+}
+
+const touches = (a: Shape, b: Shape): boolean => a.env.getMinX() <= b.env.getMaxX() && a.env.getMaxX() >= b.env.getMinX() && a.env.getMinY() <= b.env.getMaxY() && a.env.getMaxY() >= b.env.getMinY()
+function coveringOf(ix: AreaIndex, key: string): string | null {
+  const known = ix.covering.get(key)
+  if (known !== undefined) return known
+  const s = ix.shapes.get(key)!
+  const up = s.a.parent && s.a.parent !== key && ix.shapes.has(s.a.parent) ? s.a.parent
+    : [...ix.shapes.values()].filter((o) => o.area > s.area && o.env.covers(s.env)).sort((a, b) => a.area - b.area).find((o) => covers(o.g, s.g))?.a.key ?? null
+  ix.covering.set(key, up)
+  return up
+}
 const enclosing = (ix: AreaIndex, key: string): string[] => {
   const out: string[] = []
-  const parents = ix.parents()
-  for (let k: string | undefined = key; k && !out.includes(k); k = parents.get(k)) out.push(k)
+  for (let k: string | null = key; k && !out.includes(k); k = coveringOf(ix, k)) out.push(k)
   return out
 }
 /** 两个面共用一段边界、内部不重叠（DE-9IM：内部不相交，边界相交成线）。 */
@@ -171,15 +232,16 @@ export function areaNeighborhood(ix: AreaIndex, x: number, y: number, radius: nu
   const adjacent = chain.map((area) => {
     if (!ix.borders.has(area.key)) {
       const depth = enclosing(ix, area.key).length
-      const own = ix.shapes.get(area.key)!.g
-      ix.borders.set(area.key, [...ix.shapes.values()].filter((o) => o.a.key !== area.key && enclosing(ix, o.a.key).length === depth && sharesBorder(own, o.g)).map((o) => o.a.key))
+      const own = ix.shapes.get(area.key)!
+      // 外框都碰不着的不用细比；先看边界接不接，接着的才去数它在第几层
+      ix.borders.set(area.key, [...ix.shapes.values()].filter((o) => o !== own && touches(o, own) && sharesBorder(own.g, o.g) && enclosing(ix, o.a.key).length === depth).map((o) => o.a.key))
     }
     const neighbors = ix.borders.get(area.key)!.filter((k) => !seen.has(k)).map((k) => ix.shapes.get(k)!.a)
     for (const n of neighbors) seen.add(n.key)
     return { area, neighbors }
   })
   const p = pointOf(x, y)
-  const nearby = [...ix.shapes.values()].filter((s) => !seen.has(s.a.key) && distance(s.g, p) <= radius).map((s) => s.a)
+  const nearby = [...ix.shapes.values()].filter((s) => !seen.has(s.a.key) && Math.hypot(Math.max(s.env.getMinX() - x, 0, x - s.env.getMaxX()), Math.max(s.env.getMinY() - y, 0, y - s.env.getMaxY())) <= radius && distance(s.g, p) <= radius).map((s) => s.a)
   let nearest: Area | undefined
   let best = Infinity
   for (const a of [...adjacent.flatMap((r) => r.neighbors), ...nearby]) {

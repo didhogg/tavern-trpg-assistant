@@ -5,7 +5,7 @@
 import type { LayerLink, LayerLinkKind } from './layer-types'
 import { areaKey, linksIn } from './note-tags'
 import { areasOfLayers, featureTo, type MapLayer } from './layers'
-import { areaChain, areasAt } from './spatial'
+import { areaChain, areasAt, placePath, regionPath } from './spatial'
 import { noteRefs, type NoteHolder } from './journal'
 import { MAP_FLAG } from './data'
 
@@ -44,8 +44,14 @@ export function areaMentions(entries: unknown): string[] {
 /** 一个点所在的区块（要素键，小 → 大，同 placeChain，含洞、多面）；self = 区块自己时只取它的上级。 */
 export function containingRegions(regionLayers: readonly MapLayer[], point: { x: number; y: number }, self?: string): string[] {
   const ix = areasOfLayers(regionLayers)
-  const start = self ? ix.areas.find((a) => a.key === self) : areasAt(ix, point.x, point.y)[0]
+  const start = (self ? ix.areas.find((a) => a.key === self) : undefined) ?? areasAt(ix, point.x, point.y)[0]
   return areaChain(ix, start, point.x, point.y).map((a) => a.key).filter((k) => k !== self)
+}
+
+/** 左栏【笔记】分组用的那条（大的在外）：每块区域只有一个上级，所以在左栏只出现一次。self = 东西自己就是一块区域时，只取它的上级。 */
+export function areaPathOf(regionLayers: readonly MapLayer[], point: { x: number; y: number }, self?: string): string[] {
+  const ix = areasOfLayers(regionLayers)
+  return self && ix.shapes.has(self) ? regionPath(ix, self).slice(0, -1) : placePath(ix, point.x, point.y)
 }
 
 export type RelSource = 'manual' | 'region' | 'mention' | 'mentioned' | 'linked' | 'entrance'

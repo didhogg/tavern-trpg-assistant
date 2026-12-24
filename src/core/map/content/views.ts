@@ -18,7 +18,7 @@ export { declaredGeometry } from './home'
 import { rowPoint, tableCoordsOf, type TableCoords } from './table-coords'
 import { clone, isObject, mergeDiff } from '../../saves/state'
 import { collectAssetHashes } from '../../files/assets'
-import { readLayers, type IconSourceInfo, type LayerMeta, type LayerOrigin, type LayerSpatial, type MapFeature, type MapLayer } from '../layers'
+import { readLayers, type IconSourceInfo, type LayerMeta, type LayerOrigin, type LayerSpatial, type MapFeature, type MapLayer, hasFaces } from '../layers'
 import { DELETED, editKey, parseEditKey, settingOf, useKeyOf, type Doc, type SourceDoc } from '../sources/records'
 import type { CatalogItem, SourceObject } from '../sources/types'
 
@@ -313,7 +313,8 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         spatial: {
           // 附近默认：有可计算几何、且初始显示（作者默认）的层参与；之后隐藏不改变它（显示和附近各管各的）
           nearby: set.nearby ?? (authorVisible(item) && geometry !== 'no'),
-          chain: set.chain ?? (item.detail.chain === true),
+          // 当作区域（笔记按它分组、右栏「所在」）默认：和附近一样看作者开没开着，并且里面有面；没读进来以前先当有，读完再看
+          chain: set.chain ?? (authorVisible(item) && (full ? hasFaces(features) : geometry !== 'no')),
           ...(Object.keys(spatialSet).length ? { set: spatialSet } : {}),
         },
         meta: {

@@ -11,7 +11,7 @@ import { mergeBlocker, mergeImpact, mergeLevelAsVersion } from '../core/map/vers
 import { sceneTilesOf, tileOnLevel } from '../core/map/scene-frame'
 import { tilesAt } from '../core/map/scene-hit'
 import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, pluginFlags, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
-import { addFeatures, carryZ, featureOrigin, FEATURE_STYLE_KEY, kindLabel, mergeFeatureStyle, nameColumnTaken, nameValue, selectKindOf, type LayerKind } from '../core/map/layers'
+import { addFeatures, carryZ, featureOrigin, FEATURE_STYLE_KEY, kindLabel, mergeFeatureStyle, nameColumnTaken, nameValue, selectKindOf, type LayerKind, asRegions } from '../core/map/layers'
 import { deleteLayer as dropLayerDoc } from '../core/map/layers'
 import { anchorOf, drawItems, isFeatureHidden, featureName, findFeature, layerGeoJson, layersOn, placeChain, projectLayer, putLayers, regionParents, scaleSceneLayers, type LayerDraft, type LayerStyle, type MapLayer, type MapFeature } from '../core/map/layers'
 import { ATTACHED, deleteFeatures, deleteLayer, editedProps, patchLayer, putRawFeature, rawFeature, renameFeatureWrite, resetFeatureProp, restoreAllEdits, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, type SpatialChange } from '../core/map/content/write'
@@ -46,6 +46,7 @@ import { positionChain } from '../core/map/position-chain'
 import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTORY, merge, movement, split, subjectsOf, type Destination, type Member, type Point, type PositionChange } from '../core/map/positions'
 import { useToastStore, type ToastAction } from './toast'
 import { collectNotes, noteIndex } from '../core/map/feature-notes'
+import { useMapPlaces } from './map-places'
 import { useMapRelations } from './map-relations'
 import { useMapNotes } from './map-notes'
 import { useMapLibraryStore } from './map-library'
@@ -968,19 +969,37 @@ export const useMapStore = defineStore('map', () => {
   const svgHidden = computed(() => drawable.value.flatMap(({ layer: l }) => (l.meta?.paintedByBase ? l.features.filter((f) => isFeatureHidden(hiddenKeys.value, l, f)).flatMap((f) => (Array.isArray(f.properties._parts) ? f.properties._parts as string[] : [f.id])) : [])))
   const featureItems = computed(() => drawItems(drawable.value, hiddenKeys.value))
   /** 这张图上的区块层，统一换成场景像素（经纬度的层也算所在 / 附近；P8-F）。 */
-  const regionLayersPx = computed(() => drawable.value.filter((d) => d.layer.spatial?.chain).map((d) => projectLayer(d.layer, d.toPx)))
+  const regionLayersPx = computed(() => (current.value ? regionsOn(current.value._id, level.value?._id ?? null) : []))
+  /** 一张图的底图：当前这张照正开着的楼层，别的照它开局那一层。 */
+  const levelOn = (scene: SceneData, id: string | null): LevelData | null => { const all = levelsOf(scene); return (id ? all.find((l) => l._id === id) : null) ?? (scene._id === current.value?._id ? level.value : null) ?? initialLevelOf(scene) ?? all[0] ?? null }
+  const baseOn = (scene: SceneData, l: LevelData | null): ReturnType<typeof effectiveBase> => (scene._id === current.value?._id && l?._id === level.value?._id ? base.value : effectiveBase(l, !!l && fileApi.basesOn(scene._id, l._id).length > 0))
+  const regionsKept = new Map<string, { from: MapLayer[]; base: string; out: MapLayer[] }>()
+  /** 一张图一层楼上的区域，换算成场景像素。右栏「所在」和左栏【笔记】用的是同一份；图层没变就交回同一个数组（区域索引按数组记着，不重建）。 */
+  function regionsOn(sceneId: string, levelId: string | null = null): MapLayer[] {
+    const s = byId.value.get(sceneId)
+    if (!s) return []
+    const l = levelOn(s, levelId), b = baseOn(s, l), from = layersOn(allLayers.value, sceneId, l?._id ?? null).flatMap((x) => { const r = x.spatial?.chain ? asRegions(x) : null; return r ? [r] : [] }), sign = JSON.stringify(b), key = `${sceneId}|${l?._id ?? ''}`, old = regionsKept.get(key)
+    if (old && old.base === sign && old.from.length === from.length && old.from.every((x, i) => x === from[i])) return old.out
+    const out = from.flatMap((x) => { const toPx = toScenePx(b, x); return toPx ? [projectLayer(x, toPx)] : [] })
+    regionsKept.set(key, { from, base: sign, out })
+    return out
+  }
+  /** 任何一张图上的要素的代表点（那张图的场景像素）。 */
+  function pointOn(key: string): { x: number; y: number } | null {
+    const hit = featureAt(key), s = hit ? byId.value.get(hit.layer.scene) : null, a = hit ? anchorOf(hit.feature) : null
+    if (!hit || !s || !a) return null
+    const toPx = toScenePx(baseOn(s, levelOn(s, hit.layer.level ?? null)), hit.layer)
+    if (!toPx) return null
+    const [x, y] = toPx(a.x, a.y)
+    return { x, y }
+  }
   /** 按键（图层编号/要素编号）找当前图上的要素。 */
   //   当前层上没有时再找本战役别的图 / 别的层（数据表页的「详情」看的可能不是当前层上的数据）。
   const featureAt = (key: string) => findFeature(sceneLayers.value, key) ?? findFeature(allLayers.value, key)
   /** 要素的代表点（场景像素；画不了的层 = null）。 */
   function featurePoint(key: string): { x: number; y: number } | null {
     const hit = featureAt(key)
-    if (!hit) return null
-    const toPx = toScenePx(base.value, hit.layer)
-    const a = anchorOf(hit.feature)
-    if (!toPx || !a) return null
-    const [x, y] = toPx(a.x, a.y)
-    return { x, y }
+    return hit && (hit.layer.scene === current.value?._id || hit.layer.space === 'px') ? pointOn(key) : null
   }
   /** 要素「所在」：点在哪些区块里（区块自己 = 它的上级链），拼成「码头区 · 深水城」。 */
   function featureWhere(key: string): string | null {
@@ -1037,6 +1056,17 @@ export const useMapStore = defineStore('map', () => {
     if (JSON.stringify(before) === JSON.stringify(next)) return unchanged(layerId)
     try { write((map) => patchLayer(map, layerId, { style: next })) } catch (e) { throw new WriteError('failed', `没写进去，原样没动：${failMessage(e)}`) }
     remember({ type: 'layer-style', layer: layerId }, { style: before }, { style: next })
+    return written(layerId)
+  }
+  /** 这一层的面要不要当作区域（笔记按它分组，右栏的所在也用它）：一次写入、一步撤销。 */
+  function setAsRegions(layerId: string, on: boolean): WriteResult {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
+    const l = allLayers.value.find((x) => x.id === layerId)
+    if (!l) throw new WriteError('notFound', '这个图层已经不在图上了')
+    if (!!l.spatial?.chain === on) return unchanged(layerId)
+    const before = l.spatial?.set?.chain
+    try { write((map) => setLayerSpatial(map, [layerId], { chain: on })) } catch (e) { throw new WriteError('failed', `没写进去，原样没动：${failMessage(e)}`) }
+    remember({ type: 'layer-fields', layer: layerId, keys: ['chain'] }, before === undefined ? {} : { chain: before }, { chain: on })
     return written(layerId)
   }
   /** 一层的 GeoJSON 原样（导出用）：按这一层的能力（caps.geojson）——来源子层不从这里导（显示缓存的坐标可能丢末位），导出给原件（sourceFiles）。 */
@@ -1308,7 +1338,7 @@ export const useMapStore = defineStore('map', () => {
   const nearbyVisible = computed(() => nearby.value.filter((r) => drawnKeys.value.has(r.key)).map((r) => { const h = r.name.trim() ? null : featureAt(r.key); return h ? { ...r, name: featureName(h.layer, h.feature) } : r }))
   function chainFor(p?: PositionData) {
     const s = p && byId.value.get(p.scene)
-    return s ? positionChain(scenesIn(view.value, atlasOf(s)), allLayers.value, p!) : []
+    return s ? positionChain(scenesIn(view.value, atlasOf(s)), allLayers.value, p!, regionsOn) : []
   }
   const chain = computed(() => chainFor(party.value ?? undefined))
   /** 拖队伍图钉时「现在松手会落在哪」（只是界面瞬时状态，不写任何东西）：右栏「在：…」据此实时回显。 */
@@ -1952,7 +1982,7 @@ export const useMapStore = defineStore('map', () => {
       if (t.type === 'rekey') return rekeyRefs(acc as Record<string, unknown>, dir === 'before' ? inversePairs(t.pairs) : t.pairs)
       if (t.type === 'layer-style') return patchLayer(acc, t.layer, { style: (isObject(value) && isObject(value.style) ? value.style : {}) as LayerStyle }) as Record<string, unknown>
       if (t.type === 'layer-doc') return value ? putLayers(acc, [value as never]) : dropLayerDoc(acc, t.id)
-      if (t.type === 'layer-fields') return setLayerSpatial(acc, [t.layer], Object.fromEntries(t.keys.map((k) => [k, value?.[k] as string | undefined])))
+      if (t.type === 'layer-fields') return setLayerSpatial(acc, [t.layer], Object.fromEntries(t.keys.map((k) => [k, value?.[k]])) as SpatialChange)
       if (t.type !== 'feature') return acc as Record<string, unknown>
       const ln = st.layerName // 改名时同一步设过名称字段：一起换回（撤销 → 回到没设过，重做 → 再设上）
       const m = putRawFeature(acc, t.layer, t.id, value)
@@ -2059,6 +2089,8 @@ export const useMapStore = defineStore('map', () => {
     corpusState: async (set, prop, corpus) => (await corpusMaps(app.svc().backend.library.service, set, prop, corpus)).state,
   })
   const relApi = useMapRelations({ raw, readOnly, allLayers, scenes, notes: noteApi.notes, holders: noteApi.holders, regionLayers: regionLayersPx, featurePoint, write, edit })
+  const placeApi = useMapPlaces({ byId, featureAt: (k) => featureAt(k), pointOn, regionsOn, ensureSources })
+  watch(ownerKey, () => placeApi.dropAreas())
   /** 跳到一个要素（笔记、关联、搜索结果）。新来源里还没读出的：先按编号取出来再跳（取不到用提示报，不静默）。 */
   function goToFeature(key: string): void {
     const h = noteApi.featureAnywhere(key)
@@ -2170,7 +2202,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)) }), space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
+    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
@@ -2179,7 +2211,7 @@ export const useMapStore = defineStore('map', () => {
     adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, discardFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, moveToNewAtlas, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
-    ...noteApi, ...relApi, ...importApi, goToFeature, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
+    ...noteApi, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
     attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, sourceItems: (id: string) => src.loadedSources.value.get(id)?.items ?? null, rasterBandInfo: src.rasterBandInfo, rasterRenderTile: src.rasterRenderTile, rasterRefOf: src.rasterRefOf, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, treeMatch, siblingParent, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureWhere, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,

@@ -309,6 +309,23 @@ function areasOfLayer(l: MapLayer): AreaInput[] {
   }
   return a
 }
+/** 同一层里用在多少块以上的同一个名字，是类别名（「亚寒带气候」）或占位的名字（unnamed），不当地名。 */
+const SAME_NAME = 10
+const isFace = (g: Geometry | null | undefined): boolean => !!g && (g.type === 'Polygon' || g.type === 'MultiPolygon' || (g.type === 'GeometryCollection' && g.geometries.some(isFace)))
+export const hasFaces = (features: ReadonlyArray<{ geometry: Geometry | null }>): boolean => features.some((f) => isFace(f.geometry))
+const placeLayers = new WeakMap<MapLayer, MapLayer | null>()
+/** 一层里能当地名用的面：有自己的名字，名字没用在太多块上。一块都没有 = null。 */
+export function asRegions(l: MapLayer): MapLayer | null {
+  let out = placeLayers.get(l)
+  if (out === undefined) {
+    const named = l.features.flatMap((f) => { const name = isFace(f.geometry) ? nameValue(l, f)?.trim() : ''; return name ? [{ f, name }] : [] }), times = new Map<string, number>()
+    for (const { name } of named) times.set(name, (times.get(name) ?? 0) + 1)
+    const features = named.filter((x) => times.get(x.name)! <= SAME_NAME).map((x) => x.f)
+    out = features.length ? (features.length === l.features.length ? l : { ...l, features }) : null
+    placeLayers.set(l, out)
+  }
+  return out
+}
 const indexes = new WeakMap<readonly MapLayer[], ReturnType<typeof areaIndex>>()
 export function areasOfLayers(regionLayers: readonly MapLayer[]): ReturnType<typeof areaIndex> {
   let ix = indexes.get(regionLayers)
@@ -324,7 +341,8 @@ export function placeChain(regionLayers: readonly MapLayer[], point: { x: number
 export function regionParents(regionLayers: readonly MapLayer[], regionId: string, at: { x: number; y: number }): string[] {
   const ix = areasOfLayers(regionLayers)
   const self = ix.areas.find((a) => a.key.slice(a.key.indexOf('/') + 1) === regionId)
-  return self ? areaChain(ix, self, at.x, at.y).slice(1).map((r) => r.name) : []
+  // 自己没有名字、没当地名用：照它所在的点写
+  return self ? areaChain(ix, self, at.x, at.y).slice(1).map((r) => r.name) : placeChain(regionLayers, at)
 }
 
 // ───────── 写（纯函数：交回新的 map 段） ─────────

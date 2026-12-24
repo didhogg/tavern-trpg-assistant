@@ -1049,7 +1049,6 @@ button.mm-caret:hover { background: var(--bg-hover); }
 .mn-feat__v { box-sizing: border-box; height: 30px; min-height: 30px; }
 .mn-feat__cat { display: flex; align-items: center; gap: 4px; padding: 0 var(--sp-3) 0 34px; }
 .mn-feat__count { flex: none; margin-left: auto; padding-left: 6px; font-size: var(--fs-xs); color: var(--text3); font-variant-numeric: tabular-nums; }
-.mn-feat__more-btn { flex: none; width: 24px; height: 24px; }
 .mn-feat__empty.mn-feat__v { display: flex; align-items: center; padding-top: 0; padding-bottom: 0; }
 
 /* P8-5A 图层设置 · 字段与信息（左栏原位页） */

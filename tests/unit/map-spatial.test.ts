@@ -1,8 +1,8 @@
 // P8-1 架构 §3 第 10 条：附近、位置链、所属区域按要素原样几何算——多边形内环（洞）、多面、几何集合、多线不丢含义。
 //   预期按图形手算（下面每个坐标都是手写的），不拿算法自己的输出当答案。
 import { describe, expect, it } from 'vitest'
-import { placeChain, regionParents, readLayers, drawItems, type MapLayer } from '../../src/core/map/layers'
-import { containingRegions } from '../../src/core/map/relations'
+import { asRegions, placeChain, regionParents, readLayers, drawItems, type MapLayer } from '../../src/core/map/layers'
+import { areaPathOf, containingRegions } from '../../src/core/map/relations'
 import { buildNearby, landing, nearbyIndex } from '../../src/core/map/nearby'
 import { areaIndex, areaNeighborhood, areasAt } from '../../src/core/map/spatial'
 
@@ -72,5 +72,35 @@ describe('附近与落点', () => {
   it('落点：点在洞里不能落在城区上，落在城区的地上可以', () => {
     expect(landing(items, 'region/环湖城区', { x: 50, y: 41 }, 1)).toBeNull()
     expect(landing(items, 'region/环湖城区', { x: 10, y: 10 }, 1)).toEqual({ x: 10, y: 10 })
+  })
+})
+
+describe('一块区域只有一个上级（左栏【笔记】分组）', () => {
+  const box = (x: number, y: number, w: number, h: number) => ({ type: 'Polygon' as const, coordinates: [[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]] })
+  const layer = (id: string, rows: Array<[string, ReturnType<typeof box>, string?]>): MapLayer => ({ id, scene: 'S', name: id, space: 'px', visible: true, fields: { name: 'name', parent: 'up' }, style: {}, spatial: { nearby: true, chain: true }, features: rows.map(([name, geometry, up], i) => ({ id: String(i), geometry, properties: { name, ...(up ? { up } : {}) } })) }) as unknown as MapLayer
+  const path = (l: MapLayer[], x: number, y: number): string[] => { const k = l.flatMap((a) => { const r = asRegions(a); return r ? [r] : [] }); return areaPathOf(k, { x, y }).map((key) => { const [a, b] = key.split('/'); return String(l.find((q) => q.id === a)!.features.find((f) => f.id === b)!.properties.name) }) }
+  it('分区和大区共用边线：在大区里面', () => {
+    expect(path([layer('大', [['沃森', box(0, 0, 100, 100)], ['城心', box(100, 0, 100, 100)]]), layer('小', [['北边工业区', box(0, 0, 100, 40)], ['小中国', box(0, 40, 100, 60)]])], 50, 20)).toEqual(['沃森', '北边工业区'])
+  })
+  it('一块跨在两块上：谁的里面都不算，只在最外层出现一次；点在交叠处取套得最深的那条', () => {
+    const l = [layer('a', [['左', box(0, 0, 100, 100)], ['右', box(100, 0, 100, 100)], ['山', box(60, 20, 80, 20)], ['村', box(65, 25, 5, 5)]])]
+    expect(path(l, 120, 30)).toEqual(['山']); expect(path(l, 67, 27)).toEqual(['山', '村']); expect(path(l, 10, 90)).toEqual(['左'])
+  })
+  it('差一点没对齐（九成在里面）算在里面，差得多不算', () => {
+    expect(path([layer('a', [['国', box(0, 0, 100, 100)], ['省', box(-4, 10, 80, 50)]])], 20, 20)).toEqual(['国', '省'])
+    expect(path([layer('a', [['国', box(0, 0, 100, 100)], ['省', box(-20, 10, 80, 50)]])], 20, 20)).toEqual(['省'])
+  })
+  it('数据写明了上级：照写的，形状在不在里面都一样；写成一圈也不会转不出来', () => {
+    expect(path([layer('a', [['飞地国', box(500, 500, 100, 100)], ['飞地', box(0, 0, 10, 10), '0']])], 5, 5)).toEqual(['飞地国', '飞地'])
+    expect(path([layer('a', [['甲', box(0, 0, 10, 10), '1'], ['乙', box(0, 0, 20, 20), '0']])], 5, 5)).toEqual(['乙', '甲'])
+  })
+  it('没有名字的、同一层里用在 10 块以上的同一个名字，不当地名；正好 10 块的还算；跳完一块不剩，这层就没有', () => {
+    const many = (n: number): MapLayer => layer('m', Array.from({ length: n }, (_, i) => ['unnamed', box(i * 10, 0, 10, 10)] as [string, ReturnType<typeof box>]))
+    expect(asRegions(many(11))).toBeNull(); expect(path([many(10)], 5, 5)).toEqual(['unnamed'])
+    expect(path([layer('a', [['', box(0, 0, 50, 50)], ['北地', box(0, 0, 100, 100)]])], 5, 5)).toEqual(['北地'])
+  })
+  it('一层不当作区域以后重排', () => {
+    const zones = layer('z', [['时区', box(0, 0, 200, 200)]]), land = layer('l', [['北地', box(0, 0, 100, 100)]])
+    expect(path([zones, land], 5, 5)).toEqual(['时区', '北地']); expect(path([land], 5, 5)).toEqual(['北地'])
   })
 })
