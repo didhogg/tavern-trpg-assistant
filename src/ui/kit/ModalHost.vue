@@ -3,6 +3,7 @@ import { hush } from './hush-keys'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useModalStore, type ModalLayer } from '../../stores/modal'
 import Icon from './Icon.vue'
+import { FOCUSABLE, focusOf } from './modal-focus'
 
 const emit = defineEmits<{ drag: [event: PointerEvent] }>()
 const props = defineProps<{ layer: ModalLayer }>()
@@ -21,7 +22,6 @@ watch(under, async (v) => { if (v) { held = deepActive(); return } await nextTic
 const rootEl = ref<HTMLElement | null>(null)
 const cardEl = ref<HTMLElement | null>(null)
 const titleId = `trpg-modal-title-${Math.random().toString(36).slice(2, 8)}`
-const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 let opener: HTMLElement | null = null
 const pushedFrom: Array<HTMLElement | null> = []
@@ -60,10 +60,8 @@ function topFocusables(): HTMLElement[] {
 }
 
 function focusInto(): void {
-  const page = cardEl.value?.querySelector<HTMLElement>('.trpg-modal__page:not(.is-under)')
-  const preferred = page?.querySelector<HTMLElement>('[data-autofocus]')
-  const target = preferred ?? page?.querySelector<HTMLElement>(FOCUSABLE) ?? cardEl.value
-  target?.focus({ preventScroll: true })
+  const root = rootEl.value?.getRootNode()
+  focusOf(cardEl.value, root instanceof ShadowRoot ? root.activeElement : document.activeElement)?.focus({ preventScroll: true })
 }
 
 function pageElements(): HTMLElement[] {

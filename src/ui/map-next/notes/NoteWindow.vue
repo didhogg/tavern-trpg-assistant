@@ -355,7 +355,7 @@ async function onMenu(k: string): Promise<void> {
   <section ref="root" class="nw" tabindex="-1" :data-mode="editing ? 'edit' : 'view'" :data-phone="phone" :style="covered ? { paddingBottom: `${covered}px` } : undefined" data-testid="note-window" @keydown.capture="escape" @keydown="key" @pointerdown="pressed">
     <header class="nw-head">
       <button v-if="modal.depth > 1" class="nw-ic" type="button" aria-label="退回上一页" title="退回上一页" data-testid="note-back" @click="modal.pop()"><Icon name="caret-left" :size="16" /></button>
-      <input v-if="editing" ref="titleEl" class="nw-title nw-title--in" :value="titleOn ? typed : title" placeholder="标题" aria-label="标题" maxlength="200" data-testid="note-title" @focus="titleFocus" @input="titleInput" @blur="titleDone" @keydown="titleKey">
+      <input v-if="editing" ref="titleEl" class="nw-title nw-title--in" :data-autofocus="openId ? undefined : ''" :value="titleOn ? typed : title" placeholder="标题" aria-label="标题" maxlength="200" data-testid="note-title" @focus="titleFocus" @input="titleInput" @blur="titleDone" @keydown="titleKey">
       <h2 v-else class="nw-title" data-testid="note-title">{{ title || '没有名字的笔记' }}</h2>
       <span class="nw-state" :data-state="state === 'failed' || campaign.diskState === 'failed' ? 'failed' : state" role="status" data-testid="note-state">{{ status }}</span>
       <div v-if="!lost" class="nw-mode" role="group" aria-label="查看还是编辑">

@@ -90,11 +90,13 @@ async function commit(extra: SheetEdit[], label: string): Promise<boolean> {
   descEd.value?.reset()
   return true
 }
+/** 只关自己：存的工夫上面又开了别的窗口，就留着（已经存好了）。 */
+function shut(): void { if (modal.top?.key === `person-item-card:${props.itemId}`) modal.done() }
 async function save(): Promise<void> {
   if (busy.value) return
-  if (!stagedEdits().length) { modal.done(); return }
+  if (!stagedEdits().length) { shut(); return }
   busy.value = true
-  try { if (await commit([], `调整了${shown.value}`)) modal.done() } finally { busy.value = false }
+  try { if (await commit([], `调整了${shown.value}`)) shut() } finally { busy.value = false }
 }
 /** 没保存就离开：先问一句，选了“不要了”接着做刚才那件事。按 [取消] 是明说不要了，不问。 */
 let skip = false, asking = false
