@@ -116,6 +116,7 @@ watch(
 )
 
 function onKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented) return // 里面的正文、单子已经收了这个键（笔记里的 Tab 缩进、Esc 退一层）
   if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()

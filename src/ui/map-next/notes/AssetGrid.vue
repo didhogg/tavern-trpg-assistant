@@ -4,9 +4,7 @@
 import { markRaw, ref, watch } from 'vue'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
-import AssetSavePage from '../../assets/AssetSavePage.vue'
 import AssetViewPage from '../../assets/AssetViewPage.vue'
-import { assetHashOf } from '../../../core/files/asset-ref'
 import type { AssetCell } from '../../../core/map/note-assets'
 import { useAppStore } from '../../../stores/app'
 import { useMapStore } from '../../../stores/map'
@@ -15,7 +13,7 @@ import { useToastStore } from '../../../stores/toast'
 import type { HolderRef } from '../../../core/map/refs'
 import { needleOf } from './open-target'
 import { openNote } from './open'
-import { pickAsset } from './asset-pick'
+import { pickAsset, saveToMine } from './asset-pick'
 import { noteKey } from '../../../core/map/note-index'
 
 const props = defineProps<{ holder: HolderRef; cells: AssetCell[]; writable: boolean }>()
@@ -46,17 +44,8 @@ async function onMenu(c: AssetCell, k: string): Promise<void> {
       const was = c
       await map.removeOwnAsset(props.holder, c.src, c.kind === 'image' ? 'reference' : 'attachment')
       toast.push('undo', '已移除', { undo: () => { void map.addOwnAsset(props.holder, { src: was.src, use: was.kind === 'image' ? 'reference' : 'attachment', name: was.name }).catch((e: unknown) => toast.push('error', `没能撤销：${e instanceof Error ? e.message : String(e)}`)) } })
-    } else if (k === 'save') await saveToMine(c)
+    } else if (k === 'save') await saveToMine(c, urls.value[c.src] ?? null)
   } catch (e) { toast.push('error', `没能完成：${e instanceof Error ? e.message : String(e)}`) }
-}
-async function saveToMine(c: AssetCell): Promise<void> {
-  const hash = assetHashOf(c.src)
-  const rec = hash ? await app.svc().db.blobs.get(hash) : undefined
-  if (!rec) { toast.push('error', '本机找不到这个文件，没法存', { ms: 3000 }); return }
-  const ext = /\.([a-z0-9]+)$/i.exec(c.src)?.[1] ?? 'bin'
-  const name = c.name || '素材'
-  const file = { bytes: rec.bytes, mime: rec.mime, name: /\.[a-z0-9]+$/i.test(name) ? name : `${name}.${ext}` }
-  modal.push({ key: 'asset-save', title: '存到我的素材', component: markRaw(AssetSavePage), variant: 'dialog', width: 560, height: 620, props: { items: [{ id: 'cell', name: name.replace(/\.[a-z0-9]+$/i, ''), source: { kind: 'local', fileName: file.name }, uses: [{ use: c.kind === 'image' ? 'reference' : 'attachment', settings: {} }], srcs: [c.src], previewUrl: urls.value[c.src] ?? c.src, file }], ctx: { scope: 'mine', use: c.kind === 'image' ? 'reference' : 'attachment' }, onSaved: () => undefined } })
 }
 function add(use: 'reference' | 'attachment'): void {
   pickAsset(use, (p) => { void map.addOwnAsset(props.holder, { src: p.copy ?? p.src, use, name: p.name, mime: p.mime }).then(() => toast.push('success', '已加入', { ms: 2500 })).catch((e: unknown) => toast.push('error', `没能加入：${e instanceof Error ? e.message : String(e)}`)) })

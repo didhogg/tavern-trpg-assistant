@@ -211,7 +211,7 @@ export function fitBox(blocks: readonly DocNode[]): DocNode[] {
     if (b.type === 'callout') return [...(b.attrs?.name ? [bold([{ type: 'text', text: String(b.attrs.name) }])] : []), ...fitBox(b.content ?? [])]
     if (b.type === 'quote') return [...fitBox(b.content ?? []), ...(b.attrs?.by ? [para([{ type: 'text', text: String(b.attrs.by) }])] : [])]
     if (b.type === 'card') return [para([cardName(b)])]
-    if (b.type === 'secretBlock') return [{ ...b, type: 'secretInner', content: full(fitBox(b.content ?? [])) }]
+    if (b.type === 'secretBlock') return [{ ...b, type: 'secretInner', content: full(oneSecret(fitBox(b.content ?? []))) }]
     return [b]
   })
 }
@@ -246,7 +246,8 @@ function blockIn(v: unknown): DocNode {
 function flatten(entries: readonly unknown[], depth: number): DocNode[] {
   return entries.flatMap((v): DocNode[] => {
     if (!isSection(v)) return [blockIn(v)]
-    if (!v.name) return rest(v, ['type', 'entries']) ? [{ type: 'raw', attrs: { data: v } }] : flatten(v.entries, depth + 1)
+    // 名字是空的（刚点了标题还没打字）也是标题；没有名字这一格的才是外壳
+    if (v.name === undefined) return rest(v, ['type', 'entries']) ? [{ type: 'raw', attrs: { data: v } }] : flatten(v.entries, depth + 1)
     const d = depth + 1, meta = rest(v, ['name', 'entries', ...(v.type === 'entries' ? ['type'] : [])])
     return [node('heading', inlineOf(String(v.name)), { level: d === 1 ? 1 : 2, depth: d > 2 ? d : null, meta }), ...flatten(v.entries, d)]
   })
@@ -322,7 +323,7 @@ function trimEdges(blocks: readonly DocNode[], base: readonly unknown[] | undefi
   let l = [...blocks]
   const tail = l.length > 1 && empty(l.at(-1)) && !TEXTUAL.has(l.at(-2)!.type), head = l.length > 1 && empty(l[0]) && !TEXTUAL.has(l[1]!.type)
   if (!tail && !head) return l
-  const was = base ? flatten(base, 0) : []
+  const was = base && !(base.length === 1 && base[0] === '') ? flatten(base, 0) : [] // 新写的一篇：原来那一行空的不算
   if (tail && !empty(was.at(-1))) l = l.slice(0, -1)
   if (head && !empty(was[0])) l = l.slice(1)
   return l

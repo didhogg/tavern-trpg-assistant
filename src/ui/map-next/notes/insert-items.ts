@@ -1,0 +1,44 @@
+// 能加进正文的东西，一张登记表（稿 §5.4.4）：＋插入、左边的 ＋、打 / 三个地方都读它，不各写一份。放不进去的地方不列，由编辑器的规矩说了算。
+import type { Editor } from '@tiptap/core'
+import type { EditorState } from '@tiptap/pm/state'
+import { TextSelection } from '@tiptap/pm/state'
+import { fits, inCell, putBlock, spanOf, turnInto, type Kind } from './commands'
+import { NOTE_TEMPLATES } from '../../../core/map/note-templates'
+import { entriesToDoc } from '../../../core/map/note-doc'
+
+export interface InsertHooks { /** 去素材库选一张图、一个文件。 */ pickImage: (swap?: number) => void; pickFile: () => void; /** 看大图、存到我的素材。 */ viewImage: (src: string, title: string) => void; keepImage: (src: string, title: string) => void }
+export interface InsertItem { id: string; group: 'roll' | 'look' | 'block' | 'start'; label: string; hint?: string; /** 搜得到的别的叫法。 */ also?: string; fits: (s: EditorState) => boolean; run: (e: Editor, h: InsertHooks) => void }
+
+const LIST: Partial<Record<Kind, string>> = { ul: 'bulletList', ol: 'orderedList', task: 'taskList', quote: 'quote', callout: 'callout', h1: 'heading', h2: 'heading' }
+/** 这一行是空的就把它变成这种；写着字的不动，在下面空出一行再变。 */
+function make(e: Editor, kind: Kind): void {
+  const { state, view } = e
+  if (state.selection.$from.parent.content.size) { const s = spanOf(state.selection), tr = state.tr.insert(s.end, state.schema.nodes.paragraph!.create()); view.dispatch(tr.setSelection(TextSelection.create(tr.doc, s.end + 1))) }
+  turnInto(e.state, (tr) => view.dispatch(tr), kind)
+}
+const block = (kind: Kind, label: string, hint: string, also = ''): InsertItem => ({ id: kind, group: 'block', label, hint, also, fits: (s) => fits(s, LIST[kind]!), run: (e) => make(e, kind) })
+const table = (e: Editor): void => {
+  const N = e.schema.nodes, cell = (t: 'tableHeader' | 'tableCell') => N[t]!.create(null, N.paragraph!.create()), row = (t: 'tableHeader' | 'tableCell') => N.tableRow!.create(null, [cell(t), cell(t)])
+  putBlock(e.state, (tr) => e.view.dispatch(tr), N.table!.create(null, [row('tableHeader'), row('tableCell'), row('tableCell')]))
+}
+/** 架子：放成普通的字和块，和手写的没区别。空笔记整个换掉，写过的接在下面。 */
+function start(e: Editor, entries: unknown[]): void {
+  const nodes = entriesToDoc(entries).content.map((n) => e.schema.nodeFromJSON(n)), { state } = e, d = state.doc, blank = d.childCount === 1 && !d.firstChild!.content.size
+  const at = blank ? 0 : d.content.size, tr = blank ? state.tr.replaceWith(0, d.content.size, nodes) : state.tr.insert(at, nodes)
+  e.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(at + 1))).scrollIntoView())
+}
+
+export const INSERT_ITEMS: readonly InsertItem[] = [
+  { id: 'image', group: 'look', label: '图片…', also: '参考图 插图', fits: (s) => fits(s, 'image'), run: (_e, h) => h.pickImage() },
+  { id: 'file', group: 'look', label: '文件…', also: '附件', fits: () => true, run: (_e, h) => h.pickFile() },
+  block('h1', '大标题', '#'), block('h2', '小标题', '##'), block('ul', '圆点', '-', '列表'), block('ol', '编号', '1.', '列表 有序'), block('task', '清单', '[]', '勾选 待办'), block('quote', '引文', '>', '引用'), block('callout', '提示框', '', '框'),
+  { id: 'table', group: 'block', label: '表格', fits: (s) => fits(s, 'table'), run: table },
+  { id: 'hr', group: 'block', label: '分隔线', hint: '---', fits: (s) => fits(s, 'horizontalRule'), run: (e) => void putBlock(e.state, (tr) => e.view.dispatch(tr), e.schema.nodes.horizontalRule!.create()) },
+  ...NOTE_TEMPLATES.filter((t) => t.id !== 'gallery').map((t): InsertItem => ({ id: `start:${t.id}`, group: 'start', label: t.label, hint: t.hint, also: '架子 示例', fits: (s) => !inCell(s) && fits(s, 'heading'), run: (e) => start(e, t.entries()) })),
+]
+export const GROUPS: ReadonlyArray<{ id: InsertItem['group']; label: string }> = [{ id: 'roll', label: '点了会掷' }, { id: 'look', label: '点了会看' }, { id: 'block', label: '版式' }]
+/** 在这里能加的；query = 接着打的字，按名字、灰字、别的叫法筛。 */
+export function itemsFor(s: EditorState, query = '', items: readonly InsertItem[] = INSERT_ITEMS): InsertItem[] {
+  const q = query.trim().toLowerCase()
+  return items.filter((i) => i.fits(s) && (!q || `${i.label} ${i.hint ?? ''} ${i.also ?? ''}`.toLowerCase().includes(q)))
+}

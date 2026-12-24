@@ -26,7 +26,9 @@
   --dur-press: 80ms; --dur-fast: 140ms; --dur-base: 200ms; --dur-slow: 280ms; --dur-spin: 900ms; --dur-ring: 420ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1); --ease-in: cubic-bezier(0.4, 0, 1, 1); --ease-std: cubic-bezier(0.4, 0, 0.2, 1);
   --z-window: 10; --z-modal: 20; --z-pop: 30; --z-toast: 60;
+  /* 笔记里秘密的淡黄底（稿 §5.4.6）：正文压在上面 12.0（浅）、8.1（深） */
+  --secret-bg: #FCEFB4;
   font-family: var(--font-sans); font-size: var(--fs-md); line-height: var(--lh-body); color: var(--text);
   font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
 }
-@media (prefers-color-scheme: dark) { :host { --shadow-rgb: 0 0 0; } }
+@media (prefers-color-scheme: dark) { :host { --shadow-rgb: 0 0 0; --secret-bg: #4A3F1C; } }

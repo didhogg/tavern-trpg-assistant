@@ -43,6 +43,7 @@ describe('笔记正文 ⇄ 编辑器文档（无损）', () => {
   it('块在最下面、最上面时编辑器垫的空行不算正文；原来就有的（哪怕在小标题底下）照留', () => {
     const hr = { type: 'horizontalRule' }
     expect(docToEntries(doc(P(), hr, P()), [{ type: 'hr' }])).toEqual([{ type: 'hr' }])
+    expect(docToEntries(doc(P(T('字')), hr, P()), [''])).toEqual(['字', { type: 'hr' }])
     const base = [{ type: 'entries', name: '床位', entries: ['字', { type: 'list', items: ['点'] }, ''] }]
     expect(docToEntries(entriesToDoc(base), base)).toEqual(base)
     expect(docToEntries(entriesToDoc(['', { type: 'hr' }]), ['', { type: 'hr' }])).toEqual(['', { type: 'hr' }])
@@ -59,6 +60,7 @@ describe('笔记正文 ⇄ 编辑器文档（无损）', () => {
     expect(docToEntries(doc(P(T('前言')), H(1, '一'), P(T('a')), H(2, '一.1'), P()))).toEqual(['前言', { type: 'entries', name: '一', entries: ['a', { type: 'entries', name: '一.1', entries: [''] }] }])
     const only = doc(H(2, '小'), P(T('字')))
     expect(keeps(only)).toEqual([{ type: 'entries', entries: [{ type: 'entries', name: '小', entries: ['字'] }] }])
+    keeps(doc({ type: 'heading', attrs: { level: 1, depth: null, meta: null } }, P(T('空标题下面的字')))) // 刚点了标题还没打字
   })
   it('「DC 15 察觉」屏幕上是一颗，存成两个标签', () => {
     const d = entriesToDoc(['{@dc 15} {@skill Perception||察觉} 能看出来。{@dc 13} {@actSave dex}'])

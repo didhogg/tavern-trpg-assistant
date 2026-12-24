@@ -5,6 +5,9 @@ import { assetHashOf } from '../../../core/files/asset-ref'
 import { useModalStore } from '../../../stores/modal'
 import AssetPickerPage from '../../assets/AssetPickerPage.vue'
 import AssetNamePage from '../../assets/AssetNamePage.vue'
+import AssetSavePage from '../../assets/AssetSavePage.vue'
+import { useAppStore } from '../../../stores/app'
+import { useToastStore } from '../../../stores/toast'
 import { askChoice } from '../../kit/choice'
 import { markRaw as raw } from 'vue'
 import WebLinkPage from './WebLinkPage.vue'
@@ -21,3 +24,11 @@ export function fileOf(p: Picked): string | null {
 }
 export const askText = (label: string, hint: string, initial = ''): Promise<string | null> => askChoice<string | null>({ key: `text-ask:${label}`, title: label, component: markRaw(AssetNamePage), props: (answer) => ({ label, initial, hint, maxlength: 120, confirmLabel: '插入', onAnswer: answer }) }, null)
 export const askWebLink = (title = ''): Promise<{ title: string; url: string } | null> => askChoice<{ title: string; url: string } | null>({ key: 'weblink-ask', title: '网页链接', component: raw(WebLinkPage), props: (answer) => ({ title, onAnswer: answer }) }, null)
+/** 把笔记里、对象上的一张图（一个文件）存到我的素材：只认本机有文件的。 */
+export async function saveToMine(c: { src: string; name: string; kind: 'image' | 'attachment' }, preview: string | null = null): Promise<void> {
+  const hash = assetHashOf(c.src), rec = hash ? await useAppStore().svc().db.blobs.get(hash) : undefined
+  if (!rec) { useToastStore().push('error', '本机找不到这个文件，没法存', { ms: 3000 }); return }
+  const ext = /\.([a-z0-9]+)$/i.exec(c.src)?.[1] ?? 'bin', name = c.name || '素材', use = c.kind === 'image' ? 'reference' : 'attachment'
+  const file = { bytes: rec.bytes, mime: rec.mime, name: /\.[a-z0-9]+$/i.test(name) ? name : `${name}.${ext}` }
+  useModalStore().push({ key: 'asset-save', title: '存到我的素材', component: markRaw(AssetSavePage), variant: 'dialog', width: 560, height: 620, props: { items: [{ id: 'cell', name: name.replace(/\.[a-z0-9]+$/i, ''), source: { kind: 'local', fileName: file.name }, uses: [{ use, settings: {} }], srcs: [c.src], previewUrl: preview ?? c.src, file }], ctx: { scope: 'mine', use }, onSaved: () => undefined } })
+}

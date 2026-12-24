@@ -1,0 +1,344 @@
+<script setup lang="ts">
+// 笔记窗口（稿 §5.4）：标题、[查看] [编辑]、出现在、文件夹、工具条、正文。自己写的和导入的日志都是它。
+//   查看和编辑是同一个正文组件，切换时看着的那一行停在原来的高度；停手 2 秒、切换、关窗自动存；没存上才问。
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { markRaw } from 'vue'
+import Icon from '../../kit/Icon.vue'
+import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
+import { askConfirm } from '../../kit/confirm'
+import { downloadBytes } from '../../download'
+import AssetViewPage from '../../assets/AssetViewPage.vue'
+import { useAppStore } from '../../../stores/app'
+import { useCampaignStore } from '../../../stores/campaign'
+import { useModalStore } from '../../../stores/modal'
+import { useToastStore } from '../../../stores/toast'
+import { useUiStore } from '../../../stores/ui'
+import { entriesText } from '../../../core/map/journal'
+import { visibleEntries } from '../../../core/map/note-visibility'
+import { imageEntry } from '../../../core/map/ref-images'
+import { linkTag } from '../../../core/map/note-tags'
+import { noteKey } from '../../../core/map/note-index'
+import { refKey, type HolderRef, type KeyInfo } from '../../../core/map/refs'
+import NoteBody from './NoteBody.vue'
+import EditTools from './EditTools.vue'
+import MarkBar from './MarkBar.vue'
+import Pop from './Pop.vue'
+import { INSERT_ITEMS, itemsFor, type InsertHooks } from './insert-items'
+import { closeTop, isMac, keyText } from './layers'
+import { fileOf, pickAsset, saveToMine, srcOf } from './asset-pick'
+import { noteLeave, openNote } from './open'
+import { openTarget } from './open-target'
+import { putBlock } from './commands'
+import { usePills } from './use-pills'
+import type { PillHit } from './views'
+
+export interface Draft { holder?: HolderRef; folder?: string | null; name?: string; entries?: unknown[] }
+const props = defineProps<{ winKey: string; /** 哪一篇；新写的不给。 */ openId?: string; /** 停在哪一页。 */ openPage?: string; edit?: boolean; /** 打开后停在写着这个去处的那一处。 */ focus?: string; /** 从哪个东西上打开的（只改这一处）。 */ holder?: HolderRef; draft?: Draft }>()
+const app = useAppStore(), campaign = useCampaignStore(), modal = useModalStore(), toast = useToastStore(), shell = useUiStore()
+const phone = computed(() => shell.layout === 'narrow')
+const say = (what: string, e: unknown): void => { toast.push('error', `${what}：${e instanceof Error ? e.message : String(e)}`) }
+
+// ───── 哪一篇、哪一页 ─────
+const noteId = ref(props.openId ?? ''), pageId = ref(props.openPage ?? '')
+const { ui, look, act } = usePills(() => (note.value ? { note: note.value.id, ...(page.value ? { page: page.value.id } : {}), name: title.value } : undefined))
+const map = ui.map
+/** 这个视角看得到的这一篇；看不到、已经删了 = null。 */
+const note = computed(() => (noteId.value ? map.visibleById.get(noteId.value) ?? null : null))
+const pages = computed(() => note.value?.pages ?? [])
+const page = computed(() => (pageId.value ? pages.value.find((p) => p.id === pageId.value) : pages.value[0]) ?? null)
+const lost = computed(() => !!noteId.value && (!note.value || !page.value))
+/** 一本好几页的：标题是这一页的名字。 */
+const many = computed(() => pages.value.length > 1)
+const savedTitle = computed(() => (!noteId.value ? '' : many.value ? page.value?.name ?? '' : note.value?.name ?? ''))
+const EMPTY: unknown[] = ['']
+const entries = computed<unknown[]>(() => (noteId.value ? page.value?.entries ?? EMPTY : props.draft?.entries ?? EMPTY))
+const blankPage = computed(() => !entriesText(entries.value).trim() && entries.value.every((e) => e === ''))
+
+// ───── 标题 ─────
+/** 没写标题：拿正文开头几个看得见的字当名字，写着写着跟着变，直到自己起了名。 */
+const typed = ref(props.draft?.name ?? ''), named = ref(!!props.draft?.name || !!props.openId)
+const title = computed(() => (noteId.value && named.value && !titleOn.value ? savedTitle.value : typed.value))
+const titleOn = ref(false)
+const titleEl = ref<HTMLInputElement | null>(null)
+const autoName = (l: readonly unknown[]): string => entriesText(visibleEntries(l)).split('\n').map((x) => x.trim()).find(Boolean)?.slice(0, 20) ?? ''
+if (props.openId) typed.value = savedTitle.value
+function rename(name: string): void {
+  if (!noteId.value || !note.value || !name || name === savedTitle.value) return
+  if (many.value) { map.renameNotePage(noteId.value, page.value!.id, name); return }
+  const same = pages.value[0]?.name === note.value.name
+  map.renameNoteAt(noteId.value, name)
+  if (same && pages.value[0]) map.renameNotePage(noteId.value, pages.value[0].id, name)
+}
+function titleInput(e: Event): void { typed.value = (e.target as HTMLInputElement).value; named.value = !!typed.value.trim() }
+function titleFocus(): void { typed.value = title.value; titleOn.value = true }
+async function titleDone(): Promise<void> {
+  if (!titleOn.value) return
+  titleOn.value = false
+  const name = typed.value.trim()
+  try {
+    if (!noteId.value) { if (name && !(body.value?.isDirty() && await body.value.flush() && noteId.value)) await create(entries.value); return }
+    if (name) rename(name); else if (!many.value) { named.value = false; rename(autoName(entries.value) || '没有名字的笔记') } else typed.value = savedTitle.value
+  } catch (e) { say('没能改名', e) }
+}
+function titleKey(e: KeyboardEvent): void {
+  if (e.isComposing) return
+  if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); void titleDone(); body.value?.focusStart() }
+}
+
+// ───── 存 ─────
+const body = ref<InstanceType<typeof NoteBody> | null>(null)
+const state = ref<'saved' | 'busy' | 'failed'>('saved'), why = ref('')
+const status = computed(() => (state.value === 'failed' ? '没存上' : campaign.diskState === 'failed' ? '没存进磁盘' : state.value === 'busy' || (touched.value && campaign.diskState === 'pending') ? '保存中…' : noteId.value ? '已存' : ''))
+/** 这个窗口里真的改过：没改过不显示「保存中」。 */
+const touched = ref(false)
+function onState(s: 'saved' | 'busy' | 'failed', reason: string): void { state.value = s; why.value = reason; touched.value = true }
+let creating: Promise<void> | null = null, made = false
+/** 第一次真写了才有这一篇（并放到打开它的那个东西上）。 */
+async function create(l: unknown[]): Promise<void> {
+  if (creating) { await creating; if (noteId.value && l !== entries.value) map.setNotePage(noteId.value, page.value!.id, l); return }
+  creating = (async () => {
+    const d = props.draft ?? {}, id = await map.createNote({ name: typed.value.trim() || autoName(l) || '没有名字的笔记', folder: d.folder ?? null, entries: l, ...(d.holder ? { holder: d.holder } : {}) })
+    made = true; noteId.value = id; pageId.value = ''
+  })()
+  try { await creating } finally { creating = null }
+}
+/** 写到哪一篇哪一页，在交给正文的那一刻就定死：换了页，旧正文最后那一下也只写回它自己那一页。 */
+const write = computed(() => {
+  if (whyNot.value) return undefined
+  const id = noteId.value, pid = page.value?.id ?? ''
+  if (!id) return (l: unknown[]): Promise<void> | undefined => (l.every((x) => x === '') && !typed.value.trim() ? undefined : create(l))
+  return (l: unknown[]): undefined => {
+    map.setNotePage(id, pid, l)
+    if (!named.value && !many.value && !titleOn.value) rename(autoName(l) || '没有名字的笔记')
+    return undefined
+  }
+})
+async function settle(): Promise<boolean> { await titleDone(); return (await body.value?.flush()) ?? true }
+async function retry(): Promise<void> { if (await settle()) why.value = '' }
+async function copyAll(): Promise<void> { try { await navigator.clipboard.writeText(body.value?.editor.getText({ blockSeparator: '\n' }) ?? ''); toast.push('success', '已复制全文') } catch (e) { say('没能复制', e) } }
+/** 关窗、换页前：还有没存上的字才问一句。 */
+function leave(): boolean {
+  if (skip) return true
+  if (noteId.value && (body.value?.flushNow() ?? true)) { void titleDone(); tidy(); return true }
+  if (!noteId.value && !body.value?.isDirty() && (!titleOn.value || !typed.value.trim())) return true
+  void settle().then(async (ok) => {
+    if (!ok && !(await askConfirm({ title: '还有没存上的字', message: `${why.value || '没能写进存档'}。关掉的话，这些字就没了。`, confirmLabel: '不要了，关掉', cancelLabel: '回去', danger: true }))) return
+    skip = true; tidy(); if (modal.top?.key === props.winKey) modal.pop(); skip = false
+  })
+  return false
+}
+let skip = false
+/** 新写的这一篇，标题和正文最后都空着：不留下空笔记。 */
+function tidy(): void { if (!made || named.value || !noteId.value || !body.value?.blank) return; const id = noteId.value; made = false; noteId.value = ''; try { map.deleteNote(id) } catch (e) { say('空笔记没能收掉', e) } }
+noteLeave.set(props.winKey, leave)
+onBeforeUnmount(() => noteLeave.delete(props.winKey))
+
+// ───── 查看、编辑 ─────
+const whyNot = computed(() => (map.readOnly ? '这个窗口只能看' : noteId.value && !ui.full.value && page.value && !page.value.exact ? '这一篇里有盖着的秘密，现在要切到全知才能改' : ''))
+const editing = ref(!whyNot.value && (props.edit || !props.openId || blankPage.value))
+const scroll = ref<HTMLElement | null>(null)
+/** 切过去、切回来，看着的那一行停在原来的高度。 */
+async function setMode(on: boolean, at?: { x: number; y: number }): Promise<void> {
+  if (on === editing.value || (on && whyNot.value)) return
+  const b = body.value, box = scroll.value?.getBoundingClientRect(), keep = b && box ? b.anchor(box) : null
+  if (!on) await settle()
+  editing.value = on
+  await nextTick()
+  // WebKit 拿焦点时会自己滚一下，所以拿完焦点、画完一帧各再对一次
+  const hold = (): void => { if (!keep || !b || !scroll.value) return; const now = b.topOf(keep.pos); if (now !== null && Math.abs(now - keep.top) > 0.5) scroll.value.scrollTop += now - keep.top }
+  hold()
+  if (on && b) { if (at) b.focusAt(at.x, at.y); else b.focusStart(keep?.pos ?? 0) } else root.value?.focus({ preventScroll: true })
+  hold(); requestAnimationFrame(hold)
+}
+/** 双击正文里任何一个字就进编辑，光标落在那里；手机上只认按钮。 */
+let touch = false
+const pressed = (e: PointerEvent): void => { touch = e.pointerType === 'touch' }
+function dbl(e: MouseEvent): void { if (!editing.value && !touch && !(e.target as HTMLElement).closest('.nw-pill, input, button, [data-hidden]')) void setMode(true, { x: e.clientX, y: e.clientY }) }
+const root = ref<HTMLElement | null>(null)
+function key(e: KeyboardEvent): void {
+  if (e.isComposing || e.keyCode === 229) { e.stopPropagation(); return }
+  if (e.defaultPrevented) return
+  const mod = isMac ? e.metaKey : e.ctrlKey, k = e.key.toLowerCase()
+  if (mod && !e.shiftKey && !e.altKey && k === 'e') { e.preventDefault(); void setMode(!editing.value) }
+  else if (mod && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); void settle() }
+}
+/** Esc 一层一层退：小窗、单子 → 选中 → 回到查看 → 这个窗口。编辑器底子会把 Esc 一律当成自己收了，所以在进门时就判断，不等它冒上来。 */
+function escape(e: KeyboardEvent): void {
+  if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || tools.value?.asking()) return // 打 / 出来的单子由它自己收，打的字留着
+  e.preventDefault(); e.stopPropagation()
+  const b = body.value
+  if (closeTop()) return
+  if (editing.value && b?.snap.picked) { b.editor.commands.setTextSelection(b.editor.state.selection.to); return }
+  if (editing.value && !(b?.blank && !typed.value.trim() && !noteId.value)) { void setMode(false); return }
+  modal.escape()
+}
+onMounted(async () => {
+  await nextTick()
+  if (props.focus) setTimeout(() => body.value?.reveal(props.focus!), 80)
+  if (!editing.value) { root.value?.focus({ preventScroll: true }); return }
+  if (!props.openId || blankPage.value) titleEl.value?.focus(); else body.value?.focusStart()
+})
+
+// ───── 出现在、文件夹 ─────
+interface Place { key: string; name: string; info: KeyInfo | null; holder: HolderRef | null; pins?: { scene: string; ids: string[] } }
+const places = computed<Place[]>(() => {
+  const n = note.value, out: Place[] = []
+  if (!n) return props.draft?.holder ? [{ key: refKey(props.draft.holder), name: ui.view(props.draft.holder).name, info: props.draft.holder, holder: null }] : []
+  const seen = new Set<string>()
+  for (const k of [noteKey(n.id), ...n.pages.map((p) => noteKey(n.id, p.id))]) for (const c of map.noteIndex.incoming(k)) {
+    if (c.reason !== 'attach' || seen.has(c.source)) continue
+    seen.add(c.source)
+    const v = ui.viewKey(c.source), info = v?.info
+    if (!v || v.state === 'gone' || !info) continue
+    out.push({ key: c.source, name: v.name, info, holder: info.kind === 'note' || info.kind === 'page' || info.kind === 'ext' ? null : info })
+  }
+  // 同一张图上的许多图钉合成一个
+  for (const s of map.scenes as Array<{ _id: string; name: string; notes?: Array<{ _id?: string; entryId?: string; pageId?: string | null }> }>) {
+    const ids = (s.notes ?? []).filter((x) => x.entryId === n.id && (!many.value || !x.pageId || x.pageId === page.value?.id)).map((x) => String(x._id ?? '')).filter(Boolean)
+    if (ids.length) out.push({ key: `pins:${s._id}`, name: ids.length > 1 ? `${s.name} · ${ids.length} 个图钉` : `${s.name} · 图钉`, info: { kind: 'scene', scene: s._id }, holder: null, pins: { scene: s._id, ids } })
+  }
+  return out
+})
+const folder = computed(() => { const list = map.noteFolders; const names: string[] = []; let id = noteId.value ? note.value?.folder ?? null : props.draft?.folder ?? null; for (let i = 0; id && i < 20; i++) { const f = list.find((x) => x.id === id); if (!f) break; names.unshift(f.name || '没有名字的文件夹'); id = f.parent } return names.join(' › ') })
+async function goPlace(p: Place): Promise<void> {
+  if (!p.info || !(await settle())) return
+  if (p.pins?.ids.length === 1) { modal.close(true); map.open(p.pins.scene); map.select('pin', p.pins.ids[0]!); return }
+  if (p.pins) { modal.close(true); map.open(p.pins.scene); return }
+  openTarget(p.info, note.value ? { note: note.value.id, ...(page.value ? { page: page.value.id } : {}), name: title.value } : undefined, p.name)
+}
+function takeOff(p: Place): void {
+  if (!note.value) return
+  const id = note.value.id
+  try {
+    if (p.pins) return
+    const undo = p.holder ? map.detachUndoable(p.holder, id) : null
+    if (undo) toast.push('undo', `已经从「${p.name}」拿掉`, { undo: () => { try { undo() } catch (e) { say('没能放回去', e) } } })
+  } catch (e) { say('没能拿掉', e) }
+}
+/** 从某个东西打开、这篇又还放在别处：改了都会变，要的话只给这一处单独留一份。 */
+const elsewhere = computed(() => (props.holder && note.value ? places.value.filter((p) => p.key !== refKey(props.holder!)).length : 0))
+const hereName = computed(() => (props.holder ? ui.view(props.holder).name : ''))
+async function onlyHere(): Promise<void> {
+  if (!props.holder || !note.value || !(await settle())) return
+  try {
+    const r = map.duplicateNote(note.value.id, props.holder)
+    noteId.value = r.note; pageId.value = ''
+    toast.push('undo', `「${hereName.value}」现在有自己的一份了`, { undo: () => { try { r.undo(); noteId.value = props.openId ?? '' } catch (e) { say('没能撤销', e) } } })
+  } catch (e) { say('没能单独留一份', e) }
+}
+
+// ───── 一本好几页的：选一篇 ─────
+const list = ref(false), listBtn = ref<HTMLElement | null>(null)
+/** 换了一页才换一个正文组件；第一次建成笔记、单独留一份都还是原来那个，光标和撤销不断。 */
+const gen = ref(0)
+async function goPage(id: string): Promise<void> { list.value = false; if (id === page.value?.id || !(await settle())) return; editing.value = false; gen.value++; pageId.value = id; await nextTick(); if (scroll.value) scroll.value.scrollTop = 0 }
+
+// ───── 点了什么 ─────
+const image = async (src: string): Promise<string | null> => (/^https?:|^data:image\//.test(src) ? src : src.startsWith('trpg-asset/') ? app.svc().assets.url(src).catch(() => null) : null)
+async function onPill(h: PillHit): Promise<void> { if (await settle()) void act(h.raw) }
+function viewImage(src: string, title: string): void { modal.push({ key: `asset-view:${src}`, title: title || '图片', component: markRaw(AssetViewPage), variant: 'dialog', width: 720, height: 600, props: { source: { src }, name: title || '图片' } }) }
+async function onImage(h: { src: string; title: string }): Promise<void> { if (!editing.value && (await settle())) viewImage(h.src, h.title) }
+const inserts: InsertHooks = {
+  viewImage, keepImage: (src, name) => { void saveToMine({ src, name, kind: 'image' }).catch((e: unknown) => say('没能存', e)) },
+  pickImage: (swap) => {
+    const at = swap ?? body.value!.editor.state.selection.from
+    pickAsset('reference', (p) => void put(at, (e) => {
+      const data = imageEntry({ src: srcOf(p), ...(p.name ? { title: p.name } : {}) }), old = swap === undefined ? null : e.state.doc.nodeAt(swap)
+      if (old?.type.name === 'image') { const { maxWidth, maxWidthUnits } = old.attrs.data as Record<string, unknown>; e.view.dispatch(e.state.tr.setNodeAttribute(swap!, 'data', { ...data, ...(maxWidth ? { maxWidth, maxWidthUnits } : {}) })) }
+      else putBlock(e.state, (tr) => e.view.dispatch(tr), e.schema.nodes.image!.create({ data }))
+    }))
+  },
+  pickFile: () => { const at = body.value!.editor.state.selection.from; pickAsset('attachment', (p) => { const f = fileOf(p), raw = f ? linkTag(p.name, { kind: 'file', file: f }) : /^https?:\/\//i.test(p.src) ? `{@link ${p.name.replace(/[|{}]/g, '')}|${p.src}}` : null; if (!raw) { toast.push('error', '这个文件没有存在本机，放不进来'); return } void put(at, (e) => e.commands.insertContent([{ type: 'pill', attrs: { raw } }, { type: 'text', text: ' ' }])) }) },
+}
+/** 粘进来、拖进来的图：存进存档的图片库，在那个地方放一块。 */
+async function dropFiles(files: File[], pos: number): Promise<void> {
+  if (!editing.value) await setMode(true)
+  for (const f of files) {
+    try {
+      const src = await app.svc().assets.storeBytes(new Uint8Array(await f.arrayBuffer()), f.type)
+      if (!src) throw new Error('这种图片格式放不进来')
+      const title = /^image\.\w+$/.test(f.name) ? '' : f.name.replace(/\.\w+$/, '')
+      await put(pos, (e) => putBlock(e.state, (tr) => e.view.dispatch(tr), e.schema.nodes.image!.create({ data: imageEntry({ src, ...(title ? { title } : {}) }) })))
+    } catch (e) { say('这张图没能存进来', e) }
+  }
+}
+/** 去素材库挑完回来：放在离开时光标在的地方。 */
+async function put(pos: number, f: (e: InstanceType<typeof NoteBody>['editor']) => void): Promise<void> { await nextTick(); const e = body.value?.editor; if (!e) return; e.view.focus(); e.commands.setTextSelection(Math.min(pos, e.state.doc.content.size)); f(e) }
+function step(k: 'undo' | 'redo'): void { const e = body.value!.editor; e.view.focus(); e.commands[k]() }
+const tools = ref<InstanceType<typeof EditTools> | null>(null), addBtn = ref<HTMLElement | null>(null)
+const starts = computed(() => (editing.value && body.value?.blank ? itemsFor(body.value.editor.state, '', INSERT_ITEMS).filter((i) => i.group === 'start') : []))
+
+// ───── ⋯ ─────
+const secretNote = computed(() => !!note.value?.secret)
+const full = computed(() => ui.full.value)
+const menu = computed<MenuItem[]>(() => {
+  const off = map.readOnly ? { disabled: true, reason: '这个窗口只能看' } : {}, need = full.value ? off : { disabled: true, reason: '先切到全知' }
+  return [
+    { key: 'copy', label: '复制一份', ...off }, { key: 'secret', label: secretNote.value ? '不再是秘密' : '设为秘密', ...off },
+    { key: 'export', label: '导出…', ...(full.value ? {} : { disabled: true, reason: '先切到全知' }) },
+    { key: 'delete', label: '删除笔记', danger: true, sep: true, ...need },
+  ]
+})
+async function onMenu(k: string): Promise<void> {
+  const n = note.value
+  if (!n || !(await settle())) return
+  try {
+    if (k === 'copy') { const r = map.duplicateNote(n.id); toast.push('undo', '已复制一份', { undo: () => { try { r.undo() } catch (e) { say('没能撤销', e) } }, actions: [{ label: '打开', run: () => openNote({ note: r.note }) }] }) }
+    else if (k === 'secret') map.setNoteSecret(n.id, !n.secret)
+    else if (k === 'export') downloadBytes(new TextEncoder().encode(map.exportNoteText(n.id)), `${n.name || '笔记'}.json`)
+    else if (k === 'delete') {
+      const undo = map.deleteNoteUndoable(n.id)
+      skip = true; modal.pop(); skip = false
+      toast.push('undo', `已删除「${n.name}」`, { undo: () => { try { undo() } catch (e) { say('没能放回来', e) } } })
+    }
+  } catch (e) { say('没做成', e) }
+}
+</script>
+
+<template>
+  <section ref="root" class="nw" tabindex="-1" :data-mode="editing ? 'edit' : 'view'" :data-phone="phone" data-testid="note-window" @keydown.capture="escape" @keydown="key" @pointerdown="pressed">
+    <header class="nw-head">
+      <button v-if="modal.depth > 1" class="nw-ic" type="button" aria-label="退回上一页" title="退回上一页" data-testid="note-back" @click="modal.pop()"><Icon name="caret-left" :size="16" /></button>
+      <input v-if="editing" ref="titleEl" class="nw-title nw-title--in" :value="titleOn ? typed : title" placeholder="标题" aria-label="标题" maxlength="200" data-testid="note-title" @focus="titleFocus" @input="titleInput" @blur="titleDone" @keydown="titleKey">
+      <h2 v-else class="nw-title" data-testid="note-title">{{ title || '没有名字的笔记' }}</h2>
+      <span class="nw-state" :data-state="state === 'failed' || campaign.diskState === 'failed' ? 'failed' : state" role="status" data-testid="note-state">{{ status }}</span>
+      <div v-if="!lost" class="nw-mode" role="group" aria-label="查看还是编辑">
+        <button type="button" :aria-pressed="!editing" :title="keyText('Ctrl+E')" data-testid="note-view" @click="setMode(false)">查看</button>
+        <button type="button" :aria-pressed="editing" :disabled="!!whyNot" :title="whyNot || keyText('Ctrl+E')" data-testid="note-edit" @click="setMode(true)">编辑</button>
+      </div>
+      <MoreMenu v-if="note" label="这篇笔记" :items="menu" testid="note-menu" @select="onMenu" />
+      <button class="nw-ic" type="button" aria-label="关闭" data-testid="note-close" @click="modal.requestClose()"><Icon name="x" :size="18" /></button>
+    </header>
+    <template v-if="!lost">
+      <div class="nw-where" data-testid="note-where">
+        <span v-if="places.length" class="nw-where__part"><span class="nw-where__k">出现在</span>
+          <span v-for="p in places" :key="p.key" class="nw-where__chip"><button class="nw-name" type="button" @click="goPlace(p)">{{ p.name }}</button><button v-if="editing && p.holder" class="nw-where__x" type="button" :aria-label="`从「${p.name}」拿掉`" :title="`从「${p.name}」拿掉`" @click="takeOff(p)"><Icon name="x" :size="12" /></button></span>
+        </span>
+        <span class="nw-where__part"><span class="nw-where__k">文件夹</span><span>{{ folder || '没放' }}</span></span>
+        <button v-if="many && !props.openPage" ref="listBtn" class="nw-name nw-where__book" type="button" data-pop-owner aria-haspopup="menu" :aria-expanded="list" data-testid="note-pages" @click="list = !list">整本 {{ pages.length }} 篇 ›</button>
+        <Pop v-if="list" label="这一本里的" :at="() => listBtn?.getBoundingClientRect() ?? null" @close="list = false">
+          <div class="nw-menu nw-menu--pages"><button v-for="p in pages" :key="p.id" class="nw-menu__item" type="button" role="menuitemradio" :aria-checked="p.id === page?.id" @click="goPage(p.id)"><span class="nw-menu__tick"><Icon v-if="p.id === page?.id" name="check" :size="14" /></span><span>{{ p.name || '没有名字的一页' }}</span></button></div>
+        </Pop>
+      </div>
+      <div v-if="state === 'failed'" class="nw-fail" role="alert" data-testid="note-fail"><span>没存上：{{ why }}。字都还在。</span><button class="nw-name" type="button" @click="retry">再试</button><button class="nw-name" type="button" @click="copyAll">复制全文</button></div>
+      <div v-if="editing && body" class="nw-tools" role="toolbar" aria-label="编辑工具" data-testid="note-tools">
+        <button ref="addBtn" class="nw-tb nw-tb--text" type="button" data-pop-owner aria-haspopup="menu" data-testid="note-insert" @mousedown.prevent @click="tools?.open(() => addBtn?.getBoundingClientRect() ?? null)"><Icon name="plus" :size="14" /><span>插入</span><Icon name="caret-down" :size="12" /></button>
+        <i class="nw-tools__sep" aria-hidden="true" />
+        <MarkBar :editor="body.editor" :snap="body.snap" />
+        <i class="nw-tools__sep" aria-hidden="true" />
+        <button class="nw-tb" type="button" :disabled="!body.snap.undo" :title="`撤销  ${keyText('Ctrl+Z')}`" aria-label="撤销" data-testid="note-undo" @mousedown.prevent @click="step('undo')"><Icon name="arrow-u-up-left" :size="16" /></button>
+        <button class="nw-tb" type="button" :disabled="!body.snap.redo" :title="`重做  ${keyText('Ctrl+Shift+Z')}`" aria-label="重做" data-testid="note-redo" @mousedown.prevent @click="step('redo')"><Icon name="arrow-u-up-right" :size="16" /></button>
+      </div>
+      <p v-if="editing && elsewhere" class="nw-also" data-testid="note-also">这篇还出现在另外 {{ elsewhere }} 处，改了都会变。<button class="nw-name" type="button" @click="onlyHere">只改{{ hereName }}这一处</button></p>
+      <div ref="scroll" class="nw-scroll" @dragover="(e) => { if (!editing && e.dataTransfer?.types.includes('Files')) e.preventDefault() }" @drop="(e) => { if (!editing && body?.dropAt(e)) e.preventDefault() }">
+        <NoteBody v-if="noteId ? page?.entries : true" ref="body" :key="gen" :entries="entries" :editable="editing" :write="write" :ask-key="(e) => tools?.key(e) ?? false" checkable :look="look" :image="image" @state="onState" @pill="onPill" @image="onImage" @files="dropFiles" @dblclick="dbl">
+          <EditTools v-if="editing && body?.root" ref="tools" :editor="body.editor" :snap="body.snap" :root="body.root" :ask="body.ask" :hooks="inserts" :touch="phone" />
+          <p v-if="starts.length" class="nw-starts" data-testid="note-starts">从架子开始：<button v-for="i in starts" :key="i.id" class="nw-name" type="button" :title="i.hint" @click="i.run(body!.editor, inserts)">{{ i.label }}</button></p>
+        </NoteBody>
+        <img v-else-if="page?.src" class="nw-pic" :src="page.src" alt="">
+        <p v-else class="nw-gone">这一页读不出来，原样留着。</p>
+      </div>
+    </template>
+    <p v-else class="nw-gone" data-testid="note-gone">这篇笔记打不开：已经删了，或者现在的视角看不到。</p>
+  </section>
+</template>

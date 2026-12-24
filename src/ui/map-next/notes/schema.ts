@@ -2,7 +2,8 @@
 //   什么能放进什么只写在 content / group 里，编辑器自己拦：打字、粘贴、拖动、撤销都走同一套规矩，加不出套娃。
 //     block 正文里能放的 ｜ plain 整段秘密里能放的 ｜ boxed 引文和提示框里能放的 ｜ calm 框里的秘密能放的
 //   这里不画界面：药丸、卡片、秘密、表格长什么样由 NoteBody 给（addNodeView）；没有界面时照 renderHTML 出字，复制粘贴也走它。
-import { Mark, Node, mergeAttributes, type AnyExtension, type Extensions } from '@tiptap/core'
+import { Mark, Node, mergeAttributes, wrappingInputRule, type AnyExtension, type Extensions } from '@tiptap/core'
+import type { NodeType } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
@@ -81,8 +82,9 @@ export const Raw = whole('raw', EVERYWHERE, 'data-note-raw')
 const PATCH: Record<string, Record<string, unknown>> = {
   paragraph: { group: EVERYWHERE },
   heading: { group: 'block plain', addAttributes(this: { parent?: () => object }) { return { ...this.parent?.(), depth: json('depth'), meta: json('meta') } } },
-  horizontalRule: { group: EVERYWHERE },
-  bulletList: { group: `${EVERYWHERE} list` },
+  // 引文、分隔线的自动变在 keys.ts；圆点只认 - 开头（* 和 + 多半是普通的字）
+  horizontalRule: { group: EVERYWHERE, addInputRules: () => [] },
+  bulletList: { group: `${EVERYWHERE} list`, addInputRules(this: { type: NodeType }) { return [wrappingInputRule({ find: /^\s*-\s$/, type: this.type })] } },
   orderedList: { group: `${EVERYWHERE} list` },
   listItem: { content: SUBLIST },
   bold: { addInputRules: () => [] },
@@ -100,7 +102,7 @@ const NoteTable = Table.extend({ group: EVERYWHERE, addAttributes() { return { .
 /** 编辑器和单元测试用同一份。界面那层拿 name 对上再补画法。 */
 export function noteSchema(): Extensions {
   return [
-    Kit.configure({ heading: { levels: [1, 2] }, blockquote: false, code: false, codeBlock: false, link: false, trailingNode: false }), Secret,
+    Kit.configure({ heading: { levels: [1, 2] }, blockquote: false, code: false, codeBlock: false, link: false, trailingNode: false, dropcursor: { width: 2, color: false, class: 'nw-drop' } }), Secret,
     TaskList.extend({ group: `${EVERYWHERE} list` }), TaskItem.extend({ content: SUBLIST }).configure({ nested: true }),
     NoteTable.configure({ resizable: false }), TableRow,
     TableHeader.extend({ content: 'paragraph', addAttributes() { return { ...this.parent?.(), ...cellAttrs } } }),
