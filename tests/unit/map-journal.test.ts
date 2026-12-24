@@ -19,8 +19,10 @@ describe('笔记库（UNIT 7 core/map/journal）', () => {
     expect(a!.pinned).toBe(true)
     expect(a!.group).toBe('酒馆')
     expect(a!.text).toContain('打架')
-    expect(b!.pages[0]!.html).toContain('秘密')
-    expect(b!.pages[0]!.entries).toBeNull()
+    expect(b!.pages[0]!.entries).toEqual(['秘密{@b 门}'])
+    expect(b!.pages[0]!.imported).toBe(true)
+    expect(a!.pages[0]!.imported).toBe(false)
+    expect(b!.text).toContain('秘密门')
     expect(matchNote(b!, '门')).toBe(true)
     expect(noteTags(readNotes(withFlags)).map((t) => t.tag).sort()).toEqual(['NPC', '线索'])
   })
@@ -69,5 +71,19 @@ describe('笔记库（UNIT 7 core/map/journal）', () => {
   })
   it('正文文字不收结构字段', () => {
     expect(entriesText([{ type: 'entries', name: '标题', entries: ['正文'], source: 'XGE' }])).toBe('标题\n正文')
+  })
+  it('正文文字是看得见的字：药丸取显示的字，记号和去处不露出来', () => {
+    expect(entriesText(['见 {@link 杜兰|trpg:person/p1}，{@b 小心}。{@dc 15} {@skill Perception||察觉}', { type: 'trpgText', runs: [{ t: 'a{b', m: ['b'] }, { raw: '{@dice 2d6}' }] }, { type: 'trpgCard', ref: 'trpg:person/p1', name: '杜兰', view: 'card' }]))
+      .toBe('见 杜兰，小心。DC 15 察觉\na{b2d6\n杜兰')
+  })
+  it('第一次改导入的页：只多一格 entries，原来的网页文字一个字不动；拿掉那一格就和原来逐字相同', () => {
+    const j = [{ _id: 'N', name: '日志', pages: [{ _id: 'Q', name: '页', type: 'text', text: { format: 1, content: '<p>甲</p>' }, flags: { core: { a: 1 } } }] }]
+    const before = JSON.stringify(j)
+    const next = setPageEntries(j, 'N', 'Q', ['乙']) as typeof j
+    expect(JSON.stringify(j)).toBe(before)
+    expect(next[0]!.pages[0]!.text).toEqual({ format: 1, content: '<p>甲</p>' })
+    expect(readNotes(next)[0]!.pages[0]!).toMatchObject({ entries: ['乙'], imported: false })
+    const { [F]: _mine, ...flags } = next[0]!.pages[0]!.flags as Record<string, unknown>
+    expect({ ...next[0]!.pages[0]!, flags }).toEqual(j[0]!.pages[0]!)
   })
 })

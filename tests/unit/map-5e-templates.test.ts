@@ -11,7 +11,7 @@ describe('起稿示例', () => {
   for (const t of NOTE_TEMPLATES) it(`${t.label}：进编辑器再转回来一字不差，不出现原样块（全部可编辑）`, () => {
     const entries = t.entries()
     const doc = entriesToDoc(entries)
-    expect(JSON.stringify(doc)).not.toContain('entryBlock')
+    expect(JSON.stringify(doc)).not.toContain('"raw","attrs"')
     expect(docToEntries(doc)).toEqual(entries)
   })
   it('每次生成独立：改一份不影响下一份', () => {

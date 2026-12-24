@@ -47,7 +47,7 @@ const cards = computed<Card[]>(() => {
     if (h.scope !== 'whole' && h.scope.every((p) => !rawIds.has(p))) { out.push({ id: n.id, name: n.name, pinned: n.pinned, scope: h.scope, pages: [], pageNames: '', state: 'page-gone', others: [], preview: '' }); continue }
     if (!shown.length) continue // 挂的页都被限知隐藏了
     const others = [...new Set([...ui.map.noteIndex.incoming(noteKey(n.id)), ...n.pages.flatMap((p) => ui.map.noteIndex.incoming(noteKey(n.id, p.id)))].filter((c) => c.reason === 'attach' && c.source !== refKey(props.holder)).map((c) => ui.describeKey(c.source)?.name ?? '').filter(Boolean))]
-    out.push({ id: n.id, name: n.name, pinned: n.pinned, scope: h.scope, pages: shown.map((p) => p.id), pageNames: h.scope === 'whole' ? '整篇' : shown.map((p) => p.name || '未命名页').join('、'), state: 'ok', others, preview: shown.map((p) => (p.entries ? p.entries.map((e) => (typeof e === 'string' ? e : '')).join(' ') : p.html ? p.html.replace(/<[^>]*>/g, ' ') : '')).join(' ').replace(/\{@\w+ ([^|}]*)[^}]*\}/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 80) })
+    out.push({ id: n.id, name: n.name, pinned: n.pinned, scope: h.scope, pages: shown.map((p) => p.id), pageNames: h.scope === 'whole' ? '整篇' : shown.map((p) => p.name || '未命名页').join('、'), state: 'ok', others, preview: shown.map((p) => (p.entries ? p.entries.map((e) => (typeof e === 'string' ? e : '')).join(' ') : '')).join(' ').replace(/\{@\w+ ([^|}]*)[^}]*\}/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 80) })
   }
   return out.sort((a, b) => Number(b.pinned) - Number(a.pinned))
 })

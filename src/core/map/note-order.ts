@@ -132,7 +132,7 @@ export function duplicateNoteIn(raw: Row, o: { note: string; newNote: string; ne
   if (!src) throw new Error('笔记不存在')
   const ids = new Map<string, string>()
   for (const p of list(src.pages)) ids.set(str(p._id), o.newId())
-  const repoint = (v: unknown): unknown => mapLinks(v, (t) => (t.kind === 'note' && t.note === o.note ? { ...t, note: o.newNote, ...(t.page && ids.has(t.page) ? { page: ids.get(t.page)! } : {}) } : undefined))
+  const repoint = (v: unknown): unknown => mapLinks(v, (t) => ((t.kind === 'note' || t.kind === 'heading') && t.note === o.note ? { ...t, note: o.newNote, ...(t.page && ids.has(t.page) ? { page: ids.get(t.page)! } : {}) } : undefined))
   const entryOk = entryAccess(src) === 'public'
   const { ownershipRaw: _r, ...keep } = flagsOf(src)
   void _r

@@ -10,9 +10,10 @@ import { withSceneFlag } from '../core/map/ops'
 import { embeddedIndex, withEmbedded } from '../core/map/objects'
 import { docId } from '../core/map/ids'
 import {
-  NOTE_FOLDER_TYPE, canMoveFolder, deleteNoteFolderIn, deleteNoteIn, deletePageIn, addPageIn, renamePageIn, setPageSecretIn, setPageHtmlIn, fileNote, findFolderPath, moveNote, newFolderData, newNoteData, noteHolders, noteRefs,
+  NOTE_FOLDER_TYPE, canMoveFolder, deleteNoteFolderIn, deleteNoteIn, deletePageIn, addPageIn, renamePageIn, setPageSecretIn, fileNote, findFolderPath, moveNote, newFolderData, newNoteData, noteHolders, noteRefs,
   readNoteFolders, readNotes, renameNote, setNoteFlags, setPageEntries, sourceFolderPlan, type SourceFolderRule,
 } from '../core/map/journal'
+import { bodyEnvOf } from '../core/map/note-body'
 import { rawOwnership } from '../core/map/note-visibility'
 import { mergeRefImages, readRefImages, removeRefImage, type RefImage } from '../core/map/ref-images'
 import { assetsOfNote, mergeAssets, type AssetCell } from '../core/map/note-assets'
@@ -65,15 +66,17 @@ export function useMapNotes(d: MapNotesDeps) {
   /** 地图块原样（笔记树整理的纯函数直接读它）。 */
   const noteRaw = computed(() => rawMap())
   /** 全部笔记（所有图共用一份）。 */
-  const notes = computed(() => readNotes(rawJournal.value))
+  /** 导入的日志里的链接去哪：按页编号在全部日志里找。 */
+  const bodyEnv = computed(() => bodyEnvOf(rawMap()))
+  const notes = computed(() => readNotes(rawJournal.value, { env: bodyEnv.value }))
   const noteById = computed(() => new Map(notes.value.map((n) => [n.id, n])))
   /** 当前视角能看到的笔记（限知：受限 / 来源未明的篇不出现，受限页和秘密段去掉）。全知 = 全部。选择器、目录、搜索、联想、聚合都读这一份。 */
   const sightNow = (): Sight => d.sight?.() ?? 'limited'
-  const visibleNotes = computed(() => readNotes(rawJournal.value, { sight: sightNow() }))
+  const visibleNotes = computed(() => readNotes(rawJournal.value, { sight: sightNow(), env: bodyEnv.value }))
   const visibleById = computed(() => new Map(visibleNotes.value.map((n) => [n.id, n])))
   /** 笔记与对象的双向索引（内存里派生，可重建，不落盘）。 */
   const indexSync = new NoteIndexSync()
-  const noteIndex = computed(() => { indexSync.sync(rawMap(), d.allLayers.value); return indexSync.index })
+  const noteIndex = computed(() => { indexSync.sync(rawMap(), d.allLayers.value, bodyEnv.value); return indexSync.index })
   /** 笔记文件夹（官方 type = JournalEntry）。 */
   const noteFolders = computed(() => readNoteFolders(rawMap().folders))
   /** 每条笔记挂在哪（反链，现算）。 */
@@ -446,11 +449,6 @@ export function useMapNotes(d: MapNotesDeps) {
     if (limitedNow() && !visibleById.value.get(id)?.pages.find((p) => p.id === pageId)?.exact) throw new Error('这一页里有限知看不到的内容，请切到全知后再改')
     writeJournal((j) => setPageEntries(j, id, pageId, entries))
   }
-  /** 换一页导入页的 HTML 正文（同样的限知规则：只有读到的和原文一模一样的页才能改）。 */
-  function setNotePageHtml(id: string, pageId: string, html: string): void {
-    if (limitedNow() && !visibleById.value.get(id)?.pages.find((p) => p.id === pageId)?.exact) throw new Error('这一页里有限知看不到的内容，请切到全知后再改')
-    writeJournal((j) => setPageHtmlIn(j, id, pageId, html))
-  }
   /** 加一页空白可写页，交回新页编号。 */
   function addNotePage(id: string, name = '新页'): string { noteOrThrow(id); const pid = docId(); writeJournal((j) => addPageIn(j, id, pid, name)); return pid }
   function renameNotePage(id: string, pageId: string, name: string): void { writeJournal((j) => renamePageIn(j, id, pageId, name)) }
@@ -554,7 +552,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
 
   return {
-    notes, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, deleteFolderUndoable, deletePageUndoable, exportFolderText, placeNoteAt, placeFolderAt, placePageAt, movePageUndoable, splitPage, mergeCheck, mergeInto, duplicateNote, duplicatePage, deleteNotePage, createNote, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, setNotePageHtml, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
+    notes, rawJournal, noteRaw, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, deleteFolderUndoable, deletePageUndoable, exportFolderText, placeNoteAt, placeFolderAt, placePageAt, movePageUndoable, splitPage, mergeCheck, mergeInto, duplicateNote, duplicatePage, deleteNotePage, createNote, attachNote, detachNote, setSceneNote, renameNoteAt, moveNoteTo, setNoteTags, setNotePinned, setNoteSecret, setPageSecret, setNoteGroup, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, movePage, pageMoveImpact, addNotePage, renameNotePage, deleteNote,
     createNoteFolder, editNoteFolder, deleteNoteFolder, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, storeImage,
     featureImages, sceneImages, setFeatureImages, setSceneImages, removeFeatureImage, ownAssets, addOwnAsset, removeOwnAsset, assetSummary,
   }

@@ -6,6 +6,7 @@
 //   不碰界面和存储；写入走 stores/map.ts 的 commitMany（一次提交、一步撤销，撤销连同引用一起换回去）。
 import { MAP_FLAG } from './data'
 import { REL_FIELDS } from './relations'
+import { areaKey, areaTarget, mapLinks, parseTarget, targetString, type TrpgTarget } from './note-tags'
 
 export type KeyPair = [from: string, to: string]
 type Row = Record<string, unknown>
@@ -37,6 +38,7 @@ const SKIP = new Set(['coordinates', 'geometry'])
 /**
  * 把地图块里所有写着「旧要素键」的地方换成新键（整串相等才换，前缀相同的别的键不动）：
  *   relatedPlaces[]（要素 / 场景 / 来源修改里的手动关联）、笔记正文里的 {@area 显示字|要素键}、队伍位置 positions[].at；
+ *   正文里卡片和链接的去处（trpg:feature、scene、embedded）；
  *   笔记挂接和手动关联的持有者、目标（{ kind: 'feature', layer, feature }，图层和对象分两格存）；
  *   键是「scene:<场景>」时还有要素的 properties.to（通往哪张图）和传送区的 destination / destinations。
  * 没有任何一处变化时原样交回同一个对象（调用方用 === 判断有没有动）。
@@ -112,9 +114,20 @@ function rekeyBy<T>(raw: T, fn: (key: string) => string | undefined): T {
   const area = (s: string): string => (s.includes('{@area ') ? s.replace(AREA_TAG, (all, text: string, key: string) => { const n = fn(key); return n === undefined ? all : `{@area ${text}|${n}}` }) : s)
   const scene = (id: string): string => { const n = fn(`scene:${id}`); return n?.startsWith('scene:') ? n.slice(6) : id }
   const str = (s: string): string => (s.includes('@UUID[') ? area(s).replace(DOC_LINK, (_all, kind: string, id: string) => `@UUID[${kind}.${kind === 'Scene' ? scene(id) : fn(`note:${id}`)?.replace(/^note:/, '') ?? id}`) : area(s))
+  /** 正文里新的那几种去处：地点、地图、图上的物件（卡片的 ref、保底块的 to 是整串，链接夹在字里）。 */
+  const target = (t: TrpgTarget): TrpgTarget | undefined => {
+    if (t.kind === 'embedded') { const n = scene(t.scene); return n === t.scene ? undefined : { ...t, scene: n } }
+    const n = fn(areaKey(t) ?? '')
+    return n === undefined ? undefined : areaTarget(n)
+  }
+  const linked = (s: string): string => {
+    if (s.includes('|trpg:')) return mapLinks(s, target)
+    const t = s.startsWith('trpg:') ? parseTarget(s) : null, n = t ? target(t) : undefined
+    return n ? targetString(n) : s
+  }
   const region = (s: string): string => { const m = REGION_UUID.exec(s); return m ? `${m[1]}${scene(m[2]!)}${m[3]}` : s }
   const walk = (v: unknown, key?: string, up?: string): unknown => {
-    if (typeof v === 'string') return key === 'destination' ? region(v) : str(v)
+    if (typeof v === 'string') return key === 'destination' ? region(v) : linked(str(v))
     if (Array.isArray(v)) {
       let out: unknown[] | null = null
       v.forEach((x, i) => {

@@ -7,7 +7,7 @@
 //   包外的目标在导出时改写成 ext:<编码> 字符串（保留来源身份和目标种类，读不出来源 = campaign 为空，永不恢复）；之后某次导入让本战役里出现恰好一个兼容的对象，才换回本地编号。
 //   重复导入（同一来源出现两份）、异源同号、跨分支无法证明、来源缺失：一律保持失联，用户用现有选择器明确重指。读取 / 恢复都是纯函数，不写库。
 import { MAP_FLAG } from './data'
-import { mapLinks } from './note-tags'
+import { areaKey, areaTarget, mapLinks } from './note-tags'
 import { readNoteLinks, readRelLinks } from './note-links'
 import { REGION_UUID } from './feature-keys'
 import type { TargetRef } from './refs'
@@ -71,7 +71,7 @@ const keyOf = (kind: ExtKind, key: string): string => (kind === 'scene' ? `${SCE
 
 /**
  * 在地图块里「写着对象身份的地方」逐处换一遍（只走约定的字段，不碰整份 JSON 文本）：
- *   要素 properties（relatedPlaces[]、note、to[]）、传送区的目标、场景（journal、flags.relatedPlaces、Scene.notes 的 entryId）、来源 edits、笔记正文里的 {@area} 和 trpg:note 链接、map.noteLinks、map.relLinks。
+ *   要素 properties（relatedPlaces[]、note、to[]）、传送区的目标、场景（journal、flags.relatedPlaces、Scene.notes 的 entryId）、来源 edits、笔记正文里的 {@area} 和 trpg: 链接、map.noteLinks、map.relLinks。
  *   fn(种类, 键) 返回新键就换，undefined 不动。导出时 fn 把包外的换成 ext；导入时 fn 把能证明的 ext 换回本地。
  */
 export function retarget(block: Doc, fn: Key): Doc {
@@ -134,12 +134,18 @@ export function retarget(block: Doc, fn: Key): Doc {
   }
   const mapSame = (a: unknown[], f: (x: unknown) => unknown): unknown[] => { let out: unknown[] | null = null; a.forEach((x, i) => { const n = f(x); if (n !== x) (out ??= [...a])[i] = n }); return out ?? a }
   const areas = (s: string): string => (s.includes('{@area ') ? s.replace(/\{@area ([^|}]*)\|([^|}]+)\}/g, (all, t: string, k: string) => { const n = place(k); return n === k ? all : `{@area ${t}|${String(n)}}` }) : s)
-  const textOf = (v: unknown): unknown => {
-    if (typeof v === 'string') return mapLinks(areas(v), (t) => (t.kind === 'note' ? (() => { const n = noteId(t.note); return n === t.note ? undefined : { ...t, note: String(n) } })() : undefined))
-    if (Array.isArray(v)) return mapSame(v, textOf)
-    if (isObject(v)) { let out: Doc | null = null; for (const [k, x] of Object.entries(v)) { const n = textOf(x); if (n !== x) (out ??= { ...v })[k] = n } return out ?? v }
+  const areasIn = (v: unknown): unknown => {
+    if (typeof v === 'string') return areas(v)
+    if (Array.isArray(v)) return mapSame(v, areasIn)
+    if (isObject(v)) { let out: Doc | null = null; for (const [k, x] of Object.entries(v)) { const n = areasIn(x); if (n !== x) (out ??= { ...v })[k] = n } return out ?? v }
     return v
   }
+  const textOf = (v: unknown): unknown => mapLinks(areasIn(v), (t) => {
+    if (t.kind === 'note' || t.kind === 'heading') { const n = noteId(t.note); return n === t.note ? undefined : { ...t, note: String(n) } }
+    if (t.kind === 'embedded') { const n = sceneId(t.scene); return n === t.scene ? undefined : { ...t, scene: String(n) } }
+    const key = areaKey(t), n = key === null ? null : place(key)
+    return n === key || n === null ? undefined : areaTarget(String(n))
+  })
   const layers = list(block.layers).map((l) => {
     if (!isObject(l.data) || !Array.isArray(l.data.features)) return l
     const feats = mapSame(l.data.features, (f) => (isObject(f) && isObject(f.properties) ? (() => { const p = props(f.properties); return p === f.properties ? f : { ...f, properties: p } })() : f))

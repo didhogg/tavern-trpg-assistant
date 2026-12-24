@@ -10,7 +10,7 @@ import { openEntry } from '../../libview/open'
 import { openItemCard } from '../../person/edit-open'
 import { parseKey, type KeyInfo } from '../../../core/map/refs'
 import { splitInline } from '../../../library/inline-text'
-import { parseTarget } from '../../../core/map/note-tags'
+import { areaKey, parseTarget } from '../../../core/map/note-tags'
 import PersonSummaryPage from './PersonSummaryPage.vue'
 import PlaceSummaryPage from './PlaceSummaryPage.vue'
 import { openNote } from './open'
@@ -93,6 +93,9 @@ export function infoOfPill(raw: string): KeyInfo | null {
     case 'person': return { kind: 'actor', actor: t.person }
     case 'item': return { kind: 'item', actor: t.actor, item: t.item }
     case 'entry': return { kind: 'entry', set: t.set, prop: t.prop, hash: t.hash }
+    case 'heading': return { kind: 'note', note: t.note, page: t.page }
+    case 'embedded': return t
+    case 'feature': case 'scene': return parseAreaKey(areaKey(t)!)
     case 'file': return null
   }
 }
@@ -106,7 +109,7 @@ export function pillIcon(raw: string): string {
     const target = seg.content.slice(seg.content.lastIndexOf('|') + 1).trim()
     if (/^https?:/i.test(target)) return 'link'
     const t = parseTarget(target)
-    return t ? { note: 'file-text', person: 'user', item: 'flask', entry: 'book-open', file: 'file' }[t.kind] : ''
+    return t ? { note: 'file-text', heading: 'file-text', person: 'user', item: 'flask', entry: 'book-open', file: 'file', embedded: 'cube', feature: 'map-pin', scene: 'map-trifold' }[t.kind] : ''
   }
   return 'book-open' // 作者标签（{@creature …} 等）
 }

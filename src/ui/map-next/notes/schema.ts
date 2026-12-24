@@ -1,0 +1,110 @@
+// 笔记正文的节点和标记，一处定义（稿 §5.4.9「什么能放进什么」，开发指令 §3）。节点名和属性 = core/map/note-doc.ts 转出来的那份文档。
+//   什么能放进什么只写在 content / group 里，编辑器自己拦：打字、粘贴、拖动、撤销都走同一套规矩，加不出套娃。
+//     block 正文里能放的 ｜ plain 整段秘密里能放的 ｜ boxed 引文和提示框里能放的 ｜ calm 框里的秘密能放的
+//   这里不画界面：药丸、卡片、秘密、表格长什么样由 NoteBody 给（addNodeView）；没有界面时照 renderHTML 出字，复制粘贴也走它。
+import { Mark, Node, mergeAttributes, type AnyExtension, type Extensions } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import { TaskItem, TaskList } from '@tiptap/extension-list'
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
+import { pillText } from '../../../core/map/note-pill'
+
+const EVERYWHERE = 'block plain boxed calm', SUBLIST = 'paragraph (bulletList|orderedList|taskList)*'
+/** 整份数据放进一个 data-* 属性：复制到别的笔记再粘贴，原样回来。读不懂的当没有。 */
+const json = (name: string, fallback: unknown = null) => ({
+  default: fallback,
+  parseHTML: (el: HTMLElement): unknown => { const s = el.getAttribute(`data-${name}`); if (s === null) return fallback; try { return JSON.parse(s) as unknown } catch (e) { console.warn('粘进来的内容读不懂，当普通内容处理', e); return fallback } },
+  renderHTML: (a: Record<string, unknown>): Record<string, string> => (a[name] === null || a[name] === undefined ? {} : { [`data-${name}`]: JSON.stringify(a[name]) }),
+})
+
+export const Pill = Node.create({
+  name: 'pill', group: 'inline', inline: true, atom: true, selectable: true, draggable: true,
+  /** raw = 作者的标签原文；text = 显示字里有记号用的符号时另记的那一份。 */
+  addAttributes: () => ({ raw: { default: '', parseHTML: (el) => el.getAttribute('data-raw') ?? '', renderHTML: (a) => ({ 'data-raw': String(a.raw) }) }, text: json('text') }),
+  parseHTML: () => [{ tag: 'span[data-note-pill]' }],
+  renderHTML: ({ node, HTMLAttributes }) => ['span', mergeAttributes(HTMLAttributes, { 'data-note-pill': '' }), pillText(String(node.attrs.raw), node.attrs.text as string | null)],
+  renderText: ({ node }) => pillText(String(node.attrs.raw), node.attrs.text as string | null),
+})
+/** 几个字的秘密。 */
+export const Secret = Mark.create({
+  name: 'secret', inclusive: true, priority: 2000,
+  parseHTML: () => [{ tag: 'span[data-secret]' }],
+  renderHTML: ({ HTMLAttributes }) => ['span', mergeAttributes(HTMLAttributes, { 'data-secret': '', class: 'nw-secret' }), 0],
+})
+/** 限知下盖着的几个字：只有第几块和大约多长，没有字。 */
+export const HiddenText = Node.create({
+  name: 'hiddenText', group: 'inline', inline: true, atom: true, selectable: false,
+  addAttributes: () => ({ n: json('n', 0), len: json('len', 0) }),
+  renderHTML: ({ HTMLAttributes }) => ['span', mergeAttributes(HTMLAttributes, { 'data-hidden': '' })],
+  renderText: () => '',
+})
+export const HiddenBlock = Node.create({
+  name: 'hiddenBlock', group: 'block boxed', atom: true, selectable: false,
+  addAttributes: () => ({ n: json('n', 0) }),
+  renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-hidden': '' })],
+  renderText: () => '',
+})
+/** 整段秘密：正文里的，和框里的（框里放不下标题和框，所以分两种；存下来是同一种）。 */
+export const SecretBlock = Node.create({
+  name: 'secretBlock', group: 'block', content: 'plain+', defining: true,
+  parseHTML: () => [{ tag: 'div[data-secret-block]' }],
+  renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-secret-block': '', class: 'nw-secretblock' }), 0],
+})
+export const SecretInner = Node.create({
+  name: 'secretInner', group: 'boxed', content: 'calm+', defining: true,
+  parseHTML: () => [{ tag: 'div[data-secret-inner]' }],
+  renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-secret-inner': '', class: 'nw-secretblock' }), 0],
+})
+export const Quote = Node.create({
+  name: 'quote', group: 'block plain', content: 'boxed+', defining: true,
+  addAttributes: () => ({ kind: json('kind', 'quote'), by: json('by'), meta: json('meta') }),
+  parseHTML: () => [{ tag: 'blockquote' }],
+  renderHTML: ({ HTMLAttributes }) => ['blockquote', mergeAttributes(HTMLAttributes, { class: 'nw-quote' }), 0],
+})
+export const Callout = Node.create({
+  name: 'callout', group: 'block plain', content: 'boxed+', defining: true,
+  addAttributes: () => ({ name: json('name'), meta: json('meta') }),
+  parseHTML: () => [{ tag: 'aside[data-callout]' }],
+  renderHTML: ({ HTMLAttributes }) => ['aside', mergeAttributes(HTMLAttributes, { 'data-callout': '', class: 'nw-callout' }), 0],
+})
+/** 整块带着数据的：图片、卡片和整张、认不出的一段。里面不能打字，能选中、能拖、能删。 */
+const whole = (name: string, group: string, tag: string) => Node.create({
+  name, group, atom: true, selectable: true, draggable: true,
+  addAttributes: () => ({ data: json('data') }),
+  parseHTML: () => [{ tag: `div[${tag}]`, getAttrs: (el) => (el.getAttribute('data-data') ? null : false) }],
+  renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { [tag]: '' })],
+})
+export const Image = whole('image', EVERYWHERE, 'data-note-image')
+export const Card = whole('card', 'block plain', 'data-note-card')
+export const Raw = whole('raw', EVERYWHERE, 'data-note-raw')
+
+/** 官方那一套里要改规矩的几样：放在哪、多带哪几格、不自动变格式（打 **字** 出来就是 **字**，稿里只列了 # - 1. [] > --- 和 ||字||）。 */
+const PATCH: Record<string, Record<string, unknown>> = {
+  paragraph: { group: EVERYWHERE },
+  heading: { group: 'block plain', addAttributes(this: { parent?: () => object }) { return { ...this.parent?.(), depth: json('depth'), meta: json('meta') } } },
+  horizontalRule: { group: EVERYWHERE },
+  bulletList: { group: `${EVERYWHERE} list` },
+  orderedList: { group: `${EVERYWHERE} list` },
+  listItem: { content: SUBLIST },
+  bold: { addInputRules: () => [] },
+  italic: { addInputRules: () => [] },
+  strike: { addInputRules: () => [] },
+  // Shift+回车换行；Ctrl+回车留给「跳出这一块」
+  hardBreak: { addKeyboardShortcuts(this: { editor: { commands: { setHardBreak: () => boolean } } }) { return { 'Shift-Enter': () => this.editor.commands.setHardBreak() } } },
+}
+type Patchable = AnyExtension & { extend: (c: Record<string, unknown>) => AnyExtension }
+const Kit = StarterKit.extend({ addExtensions() { return ((this.parent?.() ?? []) as Patchable[]).map((e) => (PATCH[e.name] ? e.extend(PATCH[e.name]!) : e)) } })
+/** 列宽和对齐记在每一格上，写法就是作者的（col-3-5 text-right）。 */
+const cellAttrs = { colStyle: json('col') }
+const NoteTable = Table.extend({ group: EVERYWHERE, addAttributes() { return { ...this.parent?.(), caption: json('caption'), meta: json('meta') } } })
+
+/** 编辑器和单元测试用同一份。界面那层拿 name 对上再补画法。 */
+export function noteSchema(): Extensions {
+  return [
+    Kit.configure({ heading: { levels: [1, 2] }, blockquote: false, code: false, codeBlock: false, link: false, trailingNode: false }), Secret,
+    TaskList.extend({ group: `${EVERYWHERE} list` }), TaskItem.extend({ content: SUBLIST }).configure({ nested: true }),
+    NoteTable.configure({ resizable: false }), TableRow,
+    TableHeader.extend({ content: 'paragraph', addAttributes() { return { ...this.parent?.(), ...cellAttrs } } }),
+    TableCell.extend({ content: 'paragraph', addAttributes() { return { ...this.parent?.(), ...cellAttrs } } }),
+    Pill, HiddenText, HiddenBlock, SecretBlock, SecretInner, Quote, Callout, Image, Card, Raw,
+  ]
+}

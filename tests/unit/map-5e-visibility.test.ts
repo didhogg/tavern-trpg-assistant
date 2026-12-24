@@ -1,7 +1,7 @@
 // P8-5E 可见性：全知 / 限知下谁能看到什么（规划 §0.3 第 3 条）。原文不动，限知输出从过滤后的结构生成。
 import { describe, expect, it } from 'vitest'
 import { readNotes } from '../../src/core/map/journal'
-import { entryAccess, pageAccess, rawOwnership, visibleHtml } from '../../src/core/map/note-visibility'
+import { entryAccess, pageAccess, rawOwnership, visibleEntries } from '../../src/core/map/note-visibility'
 
 const F = 'trpg-assistant'
 type Row = Record<string, unknown>
@@ -50,10 +50,9 @@ describe('篇页可见性', () => {
   it('插件自己转出来的来源笔记（有 origin、没有导入记录）按公开处理', () => {
     expect(ids([{ _id: 'S', name: 's', pages: [page('a', 'x')], flags: { [F]: { origin: '["L","f"]', source: '地图包' } } }], 'limited')).toEqual(['S'])
   })
-  it('FVTT HTML 的原生秘密段：限知去掉（含嵌套 section），全知原样', () => {
+  it('秘密：整段的、几个字的、导入日志里的秘密区，限知都去掉（含嵌套 section），全知原样', () => {
     const html = '<p>外</p><section class="secret"><p>暗</p><section><p>里</p></section></section><p>末</p>'
-    expect(visibleHtml(html)).toBe('<p>外</p><p>末</p>')
-    expect(visibleHtml('<p>无</p>')).toBe('<p>无</p>')
+    expect(visibleEntries(['外{@trpgSecret 暗 {@b 门}}末', { type: 'list', items: ['{@b 粗 {@trpgSecret x}}'] }, { type: 'trpgHtml', html: '<iframe></iframe>', secret: true }, { type: 'trpgText', runs: [{ t: '明' }, { t: '暗', m: ['secret'] }] }])).toEqual(['外末', { type: 'list', items: ['{@b 粗 }'] }, { type: 'trpgText', runs: [{ t: '明' }] }])
     const j = [imported('H', [{ _id: 'h', name: 'h', type: 'text', text: { content: html } }], { entry: 2, pages: { h: null } })]
     expect(readNotes(j, { sight: 'limited' })[0]!.text).not.toContain('暗')
     expect(readNotes(j)[0]!.text).toContain('暗')

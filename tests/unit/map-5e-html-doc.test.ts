@@ -1,92 +1,84 @@
-// P8-5E R2：FVTT 导入页 HTML 正文可改（认得的部分），认不出的块 / 片段原样带着；没改过的块一字不差写回。
+// 导入的 Foundry 日志：网页文字转成同一种 5etools 正文（稿 §9.4）。两份真样本（434 页）对标准答案在 work/p8-rendering/支线1基准/单元1/对真值.ts。
 import { describe, expect, it } from 'vitest'
-import { docToHtml, htmlToDoc, inlineOfHtml, rawCount, splitTopLevel, type HtmlDoc, type HtmlDocNode } from '../../src/core/map/html-doc'
-import { readNotes } from '../../src/core/map/journal'
+import { splitTopLevel } from '../../src/core/map/html-doc'
+import { bodyEnvOf, htmlToEntries, pageEntries, type BodyEnv } from '../../src/core/map/note-body'
+import { entriesToDoc, readsBack } from '../../src/core/map/note-doc'
+import { fvttTarget } from '../../src/core/map/note-tags'
 
-const SAMPLE = `<h2>黑龙酒馆</h2>
-<p>烟熏的木梁下挤满了<strong>码头工人</strong>，吧台后是 <em>独眼</em>的杜南。<br>他看着 <a href="https://example.org/a">一份地契</a>。</p>
-<ul><li>啤酒 2 铜</li><li>麦酒 5 铜</li></ul>
-<table><thead><tr><th>商品</th><th>价格</th></tr></thead><tbody><tr><td>药水</td><td>50</td></tr></tbody></table>
-<p><img src="trpg-asset/${'a'.repeat(64)}.png" alt="外景"></p>
-<section class="secret"><p>地下室有暗门。</p></section>
-<div class="custom-box" data-x="1"><p>作者自己的盒子</p></div>
-<blockquote>引文</blockquote>
-<!-- 作者备注 -->
-<ol><li>有序列表不认</li></ol>
-<p>末尾有 <span class="x">带样式的片段</span> 和 &amp; 实体</p>
-`
-const typesOf = (d: HtmlDoc): string[] => d.content.map((n) => n.type)
+/** 单元测试没有浏览器：字符代号由这里解（正式代码交给浏览器）。 */
+const CODES: Record<string, string> = { deg: '°', nbsp: '\u00a0', amp: '&', lt: '<', gt: '>', rarr: '→' }
+const env: BodyEnv = { resolve: () => null, decode: (s) => s.replace(/&(\w+);/g, (all, k: string) => CODES[k] ?? all) }
+const to = (html: string, e: BodyEnv = env): unknown[] => { const out = htmlToEntries(html, e); expect(readsBack(entriesToDoc(out), out)).toBe(true); return out }
 
 describe('切顶层', () => {
-  it('块与块之间的空白并进后面一块，最后的并进最后一块：全部拼起来 = 原文', () => {
-    const ps = splitTopLevel(SAMPLE)
-    expect(ps.map((p) => p.html).join('')).toBe(SAMPLE)
-    expect(ps).toHaveLength(11)
-  })
-  it('写得不规范的 HTML：没闭合的标签把剩下整段当原样块，不丢字', () => {
-    const html = '<p>好</p><div><p>没闭合'
-    const ps = splitTopLevel(html)
-    expect(ps.map((p) => p.html).join('')).toBe(html)
-    expect(ps[1]!.kind).toBe('raw')
-  })
+  const SAMPLE = '<h2>黑龙酒馆</h2>\n<p>甲</p>\n<!-- 备注 -->\n<ul><li>一</li></ul>\n'
+  it('块与块之间的空白并进后面一块：全部拼起来 = 原文', () => { expect(splitTopLevel(SAMPLE).map((p) => p.html).join('')).toBe(SAMPLE) })
+  it('没闭合的标签把剩下整段当一块，不丢字', () => { const h = '<p>好</p><div><p>没闭合'; expect(splitTopLevel(h).map((p) => p.html).join('')).toBe(h); expect(to(h)).toEqual(['好', '没闭合']) })
 })
 
-describe('认得什么、认不出什么', () => {
-  it('段落 / 标题 / 圆点列表 / 表格 / 图片 / secret 区认得；盒子、引文、注释、有序列表原样', () => {
-    const d = htmlToDoc(SAMPLE)
-    expect(typesOf(d)).toEqual(['heading', 'paragraph', 'bulletList', 'table', 'entryBlock', 'secret', 'htmlRaw', 'htmlRaw', 'htmlRaw', 'htmlRaw', 'paragraph'])
-    expect(rawCount(SAMPLE)).toBe(6) // 四个原样块 + 一处换行 <br> + 末段里一个带样式的原样片段（这两处是行内原样片段）
+describe('网页文字 → 正文', () => {
+  it('标题、粗斜下划删除、换行、字符代号', () => {
+    expect(to('<h1>章</h1><p>气温 -5&deg;，<strong>粗<em>斜</em></strong> <u>下</u><s>删</s><br>第二行&nbsp;x</p><h3>节</h3><p>&lt;b&gt; &amp; &rarr;</p>'))
+      .toEqual([{ type: 'entries', name: '章', entries: ['气温 -5°，{@b 粗{@i 斜}} {@u 下}{@s 删}\n第二行\u00a0x', { type: 'entries', name: '节', entries: ['<b> & →'] }] }])
   })
-  it('行内：粗体 / 斜体 / 纯链接（药丸）/ 换行与带样式的片段（原样片段）；实体解码', () => {
-    const got = inlineOfHtml('<strong>粗</strong>和<em>斜</em> <a href="https://x.org">链</a><br><span class="k">片</span> &amp; &lt;')
-    expect(got.map((n) => n.type)).toEqual(['text', 'text', 'text', 'text', 'tagPill', 'htmlInline', 'htmlInline', 'text'])
-    expect(got[0]!.marks).toEqual([{ type: 'bold' }])
-    expect(got[4]!.attrs).toEqual({ raw: '{@link 链|https://x.org}' })
-    expect(got[7]!.text).toBe(' & <')
+  it('列表套列表、编号从几开始、项里的表格和图片跟在后面，列表接着往下', () => {
+    expect(to('<ul><li>一<ol start="3"><li>三</li><li>四</li></ol></li><li><p>二</p></li></ul>')).toEqual([{ type: 'list', items: ['一', { type: 'list', style: 'list-decimal', start: 3, items: ['三', '四'] }, '二'] }])
+    expect(to('<ul><li>一<img src="a.png"></li><li>二</li></ul>')).toEqual([{ type: 'list', items: ['一'] }, { type: 'image', href: { type: 'external', url: 'a.png' } }, { type: 'list', items: ['二'] }])
   })
-  it('带 data-uuid 的内容链接不当纯链接改写：原样片段', () => {
-    const got = inlineOfHtml('<a class="content-link" data-uuid="JournalEntry.A">去</a>')
-    expect(got.map((n) => n.type)).toEqual(['htmlInline'])
+  it('套得太深的并到第 5 层，字都在', () => {
+    const deep = (n: number): string => (n ? `<ul><li>第${n}层${deep(n - 1)}</li></ul>` : '')
+    const s = JSON.stringify(to(deep(8)))
+    for (let i = 1; i <= 8; i++) expect(s).toContain(`第${i}层`)
+    expect(s.match(/"list"/g)).toHaveLength(5)
   })
+  it('表格：表头、表名、合并的格子拆开，字留在左上那一格，每行一样多格', () => {
+    expect(to('<table><caption>价目</caption><thead><tr><th>物</th><th>价</th></tr></thead><tbody><tr><td rowspan="2">酒</td><td>2</td></tr><tr><td>3</td></tr><tr><td colspan="2"><b>完</b></td></tr></tbody></table>'))
+      .toEqual([{ type: 'table', caption: '价目', colLabels: ['物', '价'], rows: [['酒', '2'], ['', '3'], ['{@b 完}', '']] }])
+    expect(to('<table><tr><td>没表头</td></tr></table>')).toEqual([{ type: 'table', rows: [['没表头']] }])
+  })
+  it('秘密段、引文、提示框里的块拆得开；秘密套秘密是一层', () => {
+    expect(to('<section class="secret" id="s1"><p>暗</p><section class="secret"><p>更暗</p></section></section><blockquote><h3>题</h3><p>引</p></blockquote>')).toEqual([{ type: 'trpgSecret', entries: ['暗', '更暗'] }, { type: 'quote', entries: ['{@b 题}', '引'] }])
+  })
+  it('认得外壳就往里走，不留灰框；认不出的标签只取字；真转不了的放原样块，里面有秘密的整块算秘密', () => {
+    expect(to('<div class="box"><article><p><span style="color:red">红</span>字</p></article></div><custom-tag>怪</custom-tag>')).toEqual(['红字', '怪'])
+    expect(to('<iframe src="x"></iframe>')).toEqual([{ type: 'trpgHtml', html: '<iframe src="x"></iframe>' }])
+    expect(to('<video><section class="secret">x</section></video>')).toEqual([{ type: 'trpgHtml', html: '<video><section class="secret">x</section></video>', secret: true }])
+  })
+  it('图带说明；一段字中间夹着图：字不断，图自己一块', () => {
+    expect(to('<figure><img src="m.webp"><figcaption>大厅</figcaption></figure>')).toEqual([{ type: 'image', href: { type: 'external', url: 'm.webp' }, title: '大厅' }])
+    expect(to('<p>前<img src="m.webp">后</p>')).toEqual(['前', { type: 'image', href: { type: 'external', url: 'm.webp' } }, '后'])
+  })
+  it('没写字的页 = 一个空段落', () => { expect(to('')).toEqual(['']) })
 })
 
-describe('无损写回', () => {
-  it('什么都没改：一字不差', () => {
-    expect(docToHtml(htmlToDoc(SAMPLE))).toBe(SAMPLE)
+describe('Foundry 的括号写法', () => {
+  const j = [{ _id: 'JOURNAL000000001', name: '总表', pages: [{ _id: 'PAGE000000000001', name: '第一层', type: 'text', text: { content: '<p>x</p>' } }] }]
+  const e = { ...bodyEnvOf({ journal: j, scenes: [{ _id: 'SCENE00000000001', name: '一层' }] }), decode: env.decode }
+  it('指到一起导进来的：按页编号在全部日志里找，不看它写的是哪一篇；没给字就写它现在的名字', () => {
+    expect(to('<p>@UUID[JournalEntry.别的编号.JournalEntryPage.PAGE000000000001]{去看} @UUID[.PAGE000000000001] @UUID[Scene.SCENE00000000001]{图} @UUID[JournalEntry.JOURNAL000000001]</p>', e))
+      .toEqual(['{@link 去看|trpg:note/JOURNAL000000001/PAGE000000000001} {@link 第一层|trpg:note/JOURNAL000000001/PAGE000000000001} {@area 图|scene:SCENE00000000001} {@link 总表|trpg:note/JOURNAL000000001}'])
   })
-  it('改一个段落的字：只有这一段重新生成，其余块（含原样块、注释、secret 区）原文不动', () => {
-    const d = htmlToDoc(SAMPLE)
-    const para = d.content[1]!
-    const edited: HtmlDocNode = { ...para, content: [{ type: 'text', text: '改过的话' }] }
-    const out = docToHtml({ ...d, content: d.content.map((n) => (n === para ? edited : n)) })
-    expect(out).toContain('<p>改过的话</p>')
-    expect(out).toBe(SAMPLE.replace(/<p>烟熏[\s\S]*?<\/p>/, '<p>改过的话</p>'))
+  it('只有 Foundry 里才有的：写得出名字，原来的写法整个留着', () => {
+    const src = '@UUID[Macro.abcdefghijklmnop]{点 | 我}'
+    expect(to(`<p>${src}</p>`)).toEqual([{ type: 'trpgText', runs: [{ t: '点 | 我', to: fvttTarget(src) }] }])
+    expect(to('<p>@UUID[Actor.abcdefghijklmnop]</p>')).toEqual([`{@link Foundry 的角色|${fvttTarget('@UUID[Actor.abcdefghijklmnop]')}}`])
   })
-  it('删一个原样块 / 挪动：只动那一块；新加的段落按规范写法', () => {
-    const d = htmlToDoc(SAMPLE)
-    const noBox = { ...d, content: d.content.filter((n) => !(n.type === 'htmlRaw' && String(n.attrs?.html).includes('custom-box'))) }
-    expect(docToHtml(noBox)).not.toContain('custom-box')
-    expect(docToHtml(noBox)).toContain('<blockquote>引文</blockquote>')
-    expect(docToHtml({ ...d, content: [...d.content, { type: 'paragraph', content: [{ type: 'text', text: '新加 <b> 的字' }] }] }).endsWith('<p>新加 &lt;b&gt; 的字</p>')).toBe(true)
+  it('骰子：明掷暗掷都是骰式，带说明的写说明；页面上不露出 [[/r', () => {
+    expect(to('<p>[[/r 2d6+3]] [[/gmroll 1d20 # 察觉]]{偷听} [[/roll 3d4]]</p>')).toEqual(['{@dice 2d6+3} {@dice 1d20|偷听} {@dice 3d4}'])
   })
-  it('改表格里一格、改列表里一项：生成规范的表格 / 列表；secret 区里改字也行', () => {
-    const d = htmlToDoc(SAMPLE)
-    const secret = d.content[5]!
-    const next = { ...secret, content: [{ type: 'paragraph', content: [{ type: 'text', text: '暗门在床下。' }] }] }
-    const out = docToHtml({ ...d, content: d.content.map((n) => (n === secret ? next : n)) })
-    expect(out).toContain('<section class="secret"><p>暗门在床下。</p></section>')
+  it('规则体系的写法由登记的那一套认，没登记的留原来的写法', () => {
+    expect(to('<p>[[/check dex 15]]</p>', { ...env, system: () => '{@dc 15}' })).toEqual(['{@dc 15}'])
+    expect(JSON.stringify(to('<p>[[/check dex 15]]</p>'))).toContain('fvtt:')
   })
-  it('整页一块也认不出：正文就是一个灰框，前后仍可加字', () => {
-    const d = htmlToDoc('<div class="weird"><p>全是作者的</p></div>')
-    expect(typesOf(d)).toEqual(['htmlRaw'])
-    const out = docToHtml({ ...d, content: [{ type: 'paragraph', content: [{ type: 'text', text: '前' }] }, ...d.content, { type: 'paragraph', content: [{ type: 'text', text: '后' }] }] })
-    expect(out).toBe('<p>前</p><div class="weird"><p>全是作者的</p></div><p>后</p>')
+  it('单独一段的嵌入放成整张；夹在字里的是名字', () => {
+    expect(to('<p>@Embed[.PAGE000000000001]</p><p>见 @Embed[.PAGE000000000001]</p>', e)).toEqual([{ type: 'trpgCard', ref: 'trpg:note/JOURNAL000000001/PAGE000000000001', name: '第一层', view: 'full' }, '见 {@link 第一层|trpg:note/JOURNAL000000001/PAGE000000000001}'])
   })
-  it('空页 = 一个空段落；限知读这一页仍然把 secret 区去掉（和编辑无关）', () => {
-    expect(htmlToDoc('').content).toEqual([{ type: 'paragraph' }])
-    const j = [{ _id: 'N', name: 'n', flags: { 'trpg-assistant': { manual: true } }, pages: [{ _id: 'p', name: 'p', type: 'text', text: { content: SAMPLE, format: 1 } }] }]
-    const lim = readNotes(j, { sight: 'limited' })[0]!.pages[0]!
-    expect(lim.html).not.toContain('地下室有暗门')
-    expect(lim.exact).toBe(false)
+  it('读一页：同一段原文只转一次（引用相等），不写回存档；日志改了名，链接上的字跟着变', () => {
+    const page = { _id: 'q', type: 'text', text: { content: '<p>@UUID[.PAGE000000000001]</p>' } }, before = JSON.stringify(page)
+    const one = pageEntries(page, e)
+    expect(pageEntries({ ...page }, e)).toBe(one)
+    expect(JSON.stringify(page)).toBe(before)
+    const renamed = bodyEnvOf({ journal: [{ ...j[0]!, pages: [{ ...j[0]!.pages[0]!, name: '新名' }] }] })
+    expect(pageEntries(page, renamed)).toEqual(['{@link 新名|trpg:note/JOURNAL000000001/PAGE000000000001}'])
   })
 })

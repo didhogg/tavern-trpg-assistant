@@ -120,7 +120,7 @@ describe('FVTT 日志：改一页保留其余页', () => {
     await api.importFvttJournal(JSON.stringify(fvtt))
     const view = readNotes(f.get().journal, { sight: 'limited' })
     expect(view.map((n) => n.pages.map((p) => p.id))).toEqual([['h1', 'i1']])
-    expect(view[0]!.pages[0]!.html).toBe('<p>序章正文</p>')
+    expect(view[0]!.pages[0]!.entries).toEqual(['序章正文'])
     expect(view[0]!.text).not.toContain('只给 DM')
   })
 })

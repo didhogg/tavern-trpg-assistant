@@ -13,6 +13,7 @@ import { isExt } from './lineage'
 import { noteRefs } from './journal'
 import { readNoteLinks, readRelLinks } from './note-links'
 import { MAP_FLAG } from './data'
+import { bodyEnvOf, pageEntries, type BodyEnv } from './note-body'
 
 type Row = Record<string, unknown>
 const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -95,7 +96,10 @@ const noteTargetOfLink = (t: ReturnType<typeof linksIn>[number]['target']): stri
     case 'item': return refKey({ kind: 'item', actor: t.actor, item: t.item })
     case 'person': return refKey({ kind: 'actor', actor: t.person })
     case 'entry': return refKey({ kind: 'entry', set: t.set, prop: t.prop, hash: t.hash })
+    case 'heading': return noteKey(t.note, t.page)
+    case 'embedded': return refKey(t)
     case 'file': return null // 附件不是「关联的对象」，在「图片与附件」组里显示
+    case 'feature': case 'scene': return null // 地点和地图由 areaMentions 一起数
   }
 }
 
@@ -148,11 +152,14 @@ export class NoteIndexSync {
   parses = 0
   visits = 0
   private seen = new Map<string, unknown>()
+  private env: BodyEnv | null = null
   private memo = new Map<string, { stamp: unknown; parts: string[]; kids: string[] }>()
   constructor(exists?: (target: string) => boolean) { this.index = new NoteIndex(exists) }
 
   /** layers 给了就用它读来源图层（block.layers 里没有的图层，带来源对象的修改）；普通图层仍按存档里的引用逐层跳过。 */
-  sync(block: Row, layers?: ReadonlyArray<{ id: string; features: ReadonlyArray<{ id: string; properties: Row }> }>): void {
+  sync(block: Row, layers?: ReadonlyArray<{ id: string; features: ReadonlyArray<{ id: string; properties: Row }> }>, env: BodyEnv = bodyEnvOf(block)): void {
+    // 日志、页的编号变了：导入的页里那些链接的去处可能跟着变，逐页重看（正文没变的那几页仍然不重算）
+    if (this.env !== env) { this.env = env; for (const k of [...this.memo.keys()]) if (k === 'journal' || k.startsWith('j|')) this.memo.delete(k) }
     const live = new Set<string>(), liveMemo = new Set<string>()
     const upd = (source: string, stamp: unknown, make: () => Connection[]): string => {
       live.add(source)
@@ -179,8 +186,8 @@ export class NoteIndexSync {
       return kid(`j|${id}`, n.pages, () => arr(n.pages).flatMap((p) => {
         const pid = String(p._id ?? '')
         if (!id || !pid) return []
-        const f = isObject(p.flags) && isObject(p.flags[MAP_FLAG]) ? p.flags[MAP_FLAG] as Row : {}
-        return [upd(`p|${pageKey(id, pid)}`, p, () => pageConnections(id, pid, f.entries))]
+        const entries = pageEntries(p, env)
+        return [upd(`p|${pageKey(id, pid)}`, entries, () => pageConnections(id, pid, entries))]
       }))
     }))
     group('layers', rawLayers, (kid) => arr(rawLayers).flatMap((l) => {

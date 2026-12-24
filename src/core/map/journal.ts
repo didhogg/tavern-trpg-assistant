@@ -1,11 +1,14 @@
 // 笔记库（UNIT 7，执行文档 P8-U7_笔记关联 §1）：存放处 C = map.journal[]（官方 JournalEntry 形状）+ map.folders[] 里 type = JournalEntry 的文件夹。
 // 只有纯函数：读成视图、改一条、删一条、挂接反查。写进存档前新建的条目由 store 交结算小窗官方类洗（toObject 形状）。
-// 正文：我们写的 = 页 flags["trpg-assistant"].entries（5etools 正文数组）；FVTT 导入的 HTML 原样在 text.content，不改。
+// 正文：页 flags["trpg-assistant"].entries（5etools 正文数组）；FVTT 导入的网页文字原样留在 text.content，读的时候转成同一种（note-body.ts），界面只拿得到正文数组。
 import { MAP_FLAG } from './data'
 import type { MapLayer } from './layers'
 import { readRefImages, type RefImage } from './ref-images'
-import { mapLinks, dropLinks, dropHtmlNoteLinks } from './note-tags'
-import { entryAccess, pageAccess, visibleEntries, visibleHtml, type Sight } from './note-visibility'
+import { mapLinks, dropLinks } from './note-tags'
+import { bodyEnvOf, isImportedPage, pageEntries, type BodyEnv } from './note-body'
+import { inlineOf } from './note-doc'
+import { pillText } from './note-pill'
+import { entryAccess, pageAccess, visibleEntries, type Sight } from './note-visibility'
 
 type Row = Record<string, unknown>
 const object = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -22,10 +25,10 @@ export const NOTE_FOLDER_TYPE = 'JournalEntry'
 
 export interface NotePage {
   id: string; name: string; type: string
-  /** 我们写的 5etools 正文（null = 不是我们写的页）。 */
+  /** 正文（5etools 正文数组；导入的日志是转好的）。null = 没有正文的页（图片页、读不懂的页）。 */
   entries: unknown[] | null
-  /** FVTT 导入的 HTML 正文（原样）。 */
-  html: string | null
+  /** 导入来的、还没在这里改过：存档里只有原来的网页文字，第一次真改才写进正文数组。 */
+  imported: boolean
   /** 图片页的图（本机资产编号或网址）。 */
   src: string | null
   /** 这一页现在读到的内容和存档里的原文完全一样（限知过滤没去掉任何东西 = 可以安全地单独改这一页；有去掉的就不能拿过滤后的内容覆盖原文）。 */
@@ -56,31 +59,40 @@ export interface Note {
 }
 export interface NoteFolder { id: string; name: string; parent: string | null; sort: number }
 
-/** 正文里所有的字（深层的字符串，含表格、列表、小标题）。 */
+/** 不是给人看的格子：记法、编号、出处、去处。 */
+const NOT_TEXT = new Set(['type', 'style', 'id', 'source', 'page', 'href', 'tag', 'prop', 'hash', 'ref', 'view', 'm', 'to', 'raw', 'colStyles', 'start', 'n'])
+const lineText = (s: string): string => (s.includes('{@') ? inlineOf(s).map((n) => (n.type === 'text' ? n.text : n.type === 'hardBreak' ? '\n' : n.type === 'pill' ? pillText(String(n.attrs?.raw)) : '')).join('') : s)
+const texts = new WeakMap<object, string>()
+/** 正文里看得见的字（深层的字符串，含表格、列表、小标题；药丸取显示的字）。 */
 export function entriesText(v: unknown): string {
-  if (typeof v === 'string') return v
-  if (Array.isArray(v)) return v.map(entriesText).filter(Boolean).join('\n')
-  if (object(v)) return Object.entries(v).filter(([k]) => !['type', 'style', 'id', 'source', 'page', 'href', 'tag'].includes(k)).map(([, x]) => entriesText(x)).filter(Boolean).join('\n')
-  return ''
+  if (typeof v === 'string') return lineText(v)
+  if (!v || typeof v !== 'object') return ''
+  const hit = texts.get(v)
+  if (hit !== undefined) return hit
+  let out: string
+  if (Array.isArray(v)) out = v.map(entriesText).filter(Boolean).join('\n')
+  else if ((v as Row).type === 'trpgText') out = list((v as Row).runs).map((r) => (object(r) ? (typeof r.t === 'string' ? r.t : lineText(str(r.raw))) : '')).join('')
+  else if ((v as Row).type === 'trpgHtml') out = str((v as Row).html).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+  else out = Object.entries(v).filter(([k]) => !NOT_TEXT.has(k)).map(([, x]) => entriesText(x)).filter(Boolean).join('\n')
+  texts.set(v, out)
+  return out
 }
-const htmlText = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 
-function pageOf(p: unknown, i: number): NotePage | null {
+function pageOf(p: unknown, i: number, env: BodyEnv): NotePage | null {
   if (!object(p)) return null
-  const f = flagsOf(p)
-  const entries = Array.isArray(f.entries) ? f.entries : null
-  const text = object(p.text) ? p.text : null
-  const html = text && typeof text.content === 'string' && text.content ? text.content : null
-  return { id: str(p._id) || `#${i}`, name: str(p.name), type: str(p.type) || 'text', entries, html, src: str(p.src) || null, exact: true, secret: f.secret === true, readable: !!(entries || html || str(p.src) || (text && typeof text.content === 'string')) }
+  const entries = pageEntries(p, env), text = object(p.text) ? p.text : null
+  // 图片页、文件页的 text 是空的说明：不当正文
+  const body = entries && (isImportedPage(p) || Array.isArray(flagsOf(p).entries) || (str(p.type) || 'text') === 'text') ? entries : null
+  return { id: str(p._id) || `#${i}`, name: str(p.name), type: str(p.type) || 'text', entries: body, imported: isImportedPage(p), src: str(p.src) || null, exact: true, secret: flagsOf(p).secret === true, readable: !!(body || str(p.src) || (text && typeof text.content === 'string')) }
 }
 
 /**
  * 存档 journal[] → 笔记视图（读不懂的跳过，不改存档）。
- * sight = 'limited'：只给限知看得见的——受限 / 来源未明的篇整篇不出现（连存在性都不返回），受限页、秘密段（trpgSecret、HTML 的 secret 区）去掉，
- * 搜索文字、图片、网页链接都从过滤后的内容生成；原文不动。不给 = 全知。
+ * sight = 'limited'：只给限知看得见的——受限 / 来源未明的篇整篇不出现（连存在性都不返回），受限页、秘密（整段的、几个字的）去掉，
+ * 搜索文字、图片、网页链接都从过滤后的内容生成；原文不动。不给 = 全知。env = 导入的日志里的链接去哪（不给 = 只在这一批日志里找）。
  */
-export function readNotes(journal: unknown, opts: { sight?: Sight } = {}): Note[] {
-  const limited = opts.sight === 'limited'
+export function readNotes(journal: unknown, opts: { sight?: Sight; env?: BodyEnv } = {}): Note[] {
+  const limited = opts.sight === 'limited', env = opts.env ?? bodyEnvOf({ journal })
   const out: Note[] = []
   // 限知：先算出「存在的篇 / 页」和「看得到的篇 / 页」，正文里指向存在却看不到的目标的链接整个去掉（不留名字、不留目标）
   const seen = new Map<string, Set<string>>(), have = new Map<string, Set<string>>()
@@ -107,18 +119,17 @@ export function readNotes(journal: unknown, opts: { sight?: Sight } = {}): Note[
     const rawPages = list(j.pages)
     const ordered = rawPages.map((p, i) => ({ p, i, sort: Number((p as Row | undefined)?.sort) || 0 })).sort((a, b) => a.sort - b.sort || a.i - b.i)
       .filter((x) => !limited || (object(x.p) && pageAccess(j, x.p) === 'public'))
-    const pages = ordered.map((x) => pageOf(x.p, x.i)).filter((p): p is NotePage => !!p)
+    const pages = ordered.map((x) => pageOf(x.p, x.i, env)).filter((p): p is NotePage => !!p)
       .map((p) => {
         if (!limited) return p
-        const entries = p.entries ? dropLinks(visibleEntries(p.entries) as unknown[], (t) => t.kind === 'note' && hidden(t.note, t.page)) : null
-        const html = p.html ? dropHtmlNoteLinks(visibleHtml(p.html), hidden) : null
-        return { ...p, entries, html, exact: JSON.stringify(entries) === JSON.stringify(p.entries) && html === p.html }
+        const entries = p.entries ? dropLinks(visibleEntries(p.entries) as unknown[], (t) => (t.kind === 'note' || t.kind === 'heading') && hidden(t.note, t.page)) : null
+        return { ...p, entries, exact: JSON.stringify(entries) === JSON.stringify(p.entries) }
       })
     const first = ordered[0]?.p
     const links = new Map<string, { title: string; text?: string }>()
     if (object(first)) for (const l of list(flagsOf(first).links)) if (object(l) && typeof l.url === 'string' && /^https?:\/\//i.test(l.url)) links.set(l.url, { title: str(l.title) || l.url, ...(str(l.text) ? { text: str(l.text) } : {}) })
     const name = str(j.name)
-    const text = [name, ...pages.map((p) => (p.entries ? entriesText(p.entries) : p.html ? htmlText(p.html) : ''))].filter(Boolean).join('\n')
+    const text = [name, ...pages.map((p) => (p.entries ? entriesText(p.entries) : ''))].filter(Boolean).join('\n')
     out.push({
       id: j._id, name, folder: str(j.folder) || null, sort: Number(j.sort) || 0,
       tags: list(f.tags).filter((t): t is string => typeof t === 'string' && !!t.trim()),
@@ -181,7 +192,7 @@ function patchPage(journal: unknown, id: string, pageId: string, fn: (p: Row) =>
     return edited({ ...j, pages })
   })
 }
-/** 换一页的 5etools 正文。 */
+/** 换一页的正文。导入的页第一次改也只写这一格，原来的网页文字（text.content）一个字不动，撤销就回到原样。 */
 export const setPageEntries = (journal: unknown, id: string, pageId: string, entries: unknown[]): unknown[] =>
   patchPage(journal, id, pageId, (p) => withFlags(p, { entries }))
 /** 来源记录里对原对象的修改（edits[…].properties.note）上摘掉这篇笔记（挂在来源对象上的整篇挂接记在这里）。 */
@@ -363,7 +374,7 @@ export function stabilizePages(journal: unknown, noteId: string, expect: readonl
     map[`#${i}`] = id
     return { ...p, _id: id }
   })
-  const repoint = (v: unknown): unknown => mapLinks(v, (t) => (t.kind === 'note' && t.note === noteId && t.page && map[t.page] ? { ...t, page: map[t.page]! } : undefined))
+  const repoint = (v: unknown): unknown => mapLinks(v, (t) => ((t.kind === 'note' || t.kind === 'heading') && t.note === noteId && t.page && map[t.page] ? { ...t, page: map[t.page]! } : undefined))
   const next = rows.map((j) => {
     if (!object(j)) return j
     const self = j === note
@@ -391,18 +402,6 @@ export function addPageIn(journal: unknown, id: string, pageId: string, name: st
 }
 /** 页改名（按页编号；用到临时 #序号的页要先补号）。 */
 export const renamePageIn = (journal: unknown, id: string, pageId: string, name: string): unknown[] => patchPage(journal, id, pageId, (p) => ({ ...p, name }))
-
-/**
- * 换一页 FVTT 导入页的 HTML 正文（text.content）：其余字段（format、markdown…）原样；第一次改时把导入原文记进 flags.htmlOriginal（原件不丢）。
- * 只认本来就是 HTML 的页（text.content 是字符串）。
- */
-export const setPageHtmlIn = (journal: unknown, id: string, pageId: string, html: string): unknown[] =>
-  patchPage(journal, id, pageId, (p) => {
-    const text = object(p.text) ? p.text : null
-    if (!text || typeof text.content !== 'string') throw new Error('这一页不是导入的网页式正文，不能这样改')
-    const f = flagsOf(p)
-    return withFlags({ ...p, text: { ...text, content: html } }, { ...(typeof f.htmlOriginal === 'string' ? {} : { htmlOriginal: text.content }) })
-  })
 
 /** 一页标 / 取消「秘密」（插件标记 flags.secret；限知看不到，全知照常；原文不动）。 */
 export const setPageSecretIn = (journal: unknown, id: string, pageId: string, secret: boolean): unknown[] => patchPage(journal, id, pageId, (p) => withFlags(p, { secret: secret || undefined }))

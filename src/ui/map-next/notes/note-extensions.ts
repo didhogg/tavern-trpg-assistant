@@ -1,13 +1,11 @@
 // 笔记编辑器的扩展（P8-5E E2）：官方 TipTap 3.35.1（core / starter-kit / extension-list 的 TaskList / extension-table / extensions 的 Placeholder / suggestion），
-//   只补 note-doc.ts 转换所需的三个节点：药丸（行内 {@…} 标签）、原样块（认不出的块原样带着）、秘密段容器。不手写光标、表格选区、输入法或撤销。
-import { Extension, Node, mergeAttributes } from '@tiptap/core'
-import StarterKit from '@tiptap/starter-kit'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
-import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
+//   节点规则在 schema.ts（新窗口也用它）；这里只剩旧窗口的画法，旧窗口拆掉时一起删。
+import { Extension, type AnyExtension } from '@tiptap/core'
 import { Placeholder } from '@tiptap/extensions'
 import Suggestion, { type SuggestionOptions } from '@tiptap/suggestion'
 import { PluginKey } from '@tiptap/pm/state'
 import { splitInline, tagLabel } from '../../../library/inline-text'
+import { Card, Image, Pill, Raw, noteSchema } from './schema'
 import { imageOfEntry } from '../../../core/map/ref-images'
 import { iconSvg } from '../../kit/icon-svg'
 
@@ -27,11 +25,7 @@ export interface PillHooks {
   watch?: (repaint: () => void) => () => void
 }
 /** 行内药丸：note-doc 的 tagPill（raw = 原样 {@…} 文字）。atom：整个删、整个选；可写时带 ×。浅底小药丸 + 种类小图标 + 目标名；目标没了变灰「（找不到了）」，× 照样能删。 */
-export const TagPill = (hooks: PillHooks = {}) => Node.create({
-  name: 'tagPill', group: 'inline', inline: true, atom: true, selectable: true,
-  addAttributes() { return { raw: { default: '' } } },
-  parseHTML() { return [{ tag: 'span[data-pill]' }] },
-  renderHTML({ node, HTMLAttributes }) { return ['span', mergeAttributes(HTMLAttributes, { 'data-pill': '', class: 'nt-pill' }), pillLabel(String(node.attrs.raw))] },
+export const TagPill = (hooks: PillHooks = {}) => Pill.extend({
   addNodeView() {
     return ({ node, editor, getPos }) => {
       const dom = document.createElement('span')
@@ -64,11 +58,7 @@ export const TagPill = (hooks: PillHooks = {}) => Node.create({
 })
 
 /** 认不出的块：原样带着（data = 原 JSON），编辑器里只显示一个灰框，不能改里面的内容（改了就不无损了）。图片块（作者 image 写法）显示成图。 */
-export const EntryBlock = (resolveImage?: (src: string) => Promise<string | null>) => Node.create({
-  name: 'entryBlock', group: 'block', atom: true, selectable: true, draggable: true,
-  addAttributes() { return { data: { default: null } } },
-  parseHTML() { return [{ tag: 'div[data-entry-block]' }] },
-  renderHTML({ HTMLAttributes }) { return ['div', mergeAttributes(HTMLAttributes, { 'data-entry-block': '', class: 'nt-raw' })] },
+export const EntryBlock = (base: typeof Raw, resolveImage?: (src: string) => Promise<string | null>) => base.extend({
   addNodeView() {
     return ({ node }) => {
       const dom = document.createElement('div')
@@ -92,62 +82,6 @@ export const EntryBlock = (resolveImage?: (src: string) => Promise<string | null
     }
   },
 })
-
-/** 秘密段：里面是一组块，限知看不到。 */
-export const SecretBlock = Node.create({
-  name: 'secret', group: 'block', content: 'block+', defining: true,
-  parseHTML() { return [{ tag: 'div[data-secret]' }] },
-  renderHTML({ HTMLAttributes }) { return ['div', mergeAttributes(HTMLAttributes, { 'data-secret': '', class: 'nt-secret' }), 0] },
-})
-
-const htmlText = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
-/** FVTT 导入页里认不出的块：原样带着（html = 原文）。灰框只显示文字预览（不把原文当 HTML 渲染），可以移动、可以删，不能改字。 */
-export const HtmlRaw = Node.create({
-  name: 'htmlRaw', group: 'block', atom: true, selectable: true, draggable: true,
-  addAttributes() { return { html: { default: '' } } },
-  parseHTML() { return [{ tag: 'div[data-html-raw]' }] },
-  renderHTML({ HTMLAttributes }) { return ['div', mergeAttributes(HTMLAttributes, { 'data-html-raw': '', class: 'nt-raw' })] },
-  addNodeView() {
-    return ({ node }) => {
-      const dom = document.createElement('div')
-      dom.className = 'nt-raw'; dom.contentEditable = 'false'; dom.setAttribute('data-testid', 'note-html-raw')
-      const tag = document.createElement('b'); tag.innerHTML = `${iconSvg('file', 13)} `; tag.append(document.createTextNode('导入的原样内容 · 可以移动或删除，不能改字'))
-      const body = document.createElement('span'); body.textContent = htmlText(String(node.attrs.html)).slice(0, 160) || '（没有文字）'
-      dom.append(tag, body)
-      return { dom }
-    }
-  },
-})
-/** 行内认不出的片段（换行、带样式的 span、带属性的链接…）：原样带着，灰色小块。 */
-export const HtmlInline = Node.create({
-  name: 'htmlInline', group: 'inline', inline: true, atom: true, selectable: true,
-  addAttributes() { return { html: { default: '' } } },
-  parseHTML() { return [{ tag: 'span[data-html-inline]' }] },
-  renderHTML({ HTMLAttributes }) { return ['span', mergeAttributes(HTMLAttributes, { 'data-html-inline': '', class: 'nt-rawi' })] },
-  addNodeView() {
-    return ({ node, editor, getPos }) => {
-      const dom = document.createElement('span')
-      dom.className = 'nt-rawi'; dom.contentEditable = 'false'; dom.title = '导入的原样片段：可以删，不能改字'
-      const html = String(node.attrs.html)
-      if (/^<br\b/i.test(html)) dom.innerHTML = iconSvg('arrow-elbow-down-right', 12); else dom.textContent = htmlText(html).slice(0, 40) || '原样片段'
-      if (editor.isEditable) {
-        const x = document.createElement('button')
-        x.type = 'button'; x.className = 'nt-pill__x'; x.innerHTML = iconSvg('x', 10); x.setAttribute('aria-label', '删除这个原样片段')
-        x.addEventListener('click', (e) => { e.preventDefault(); const at = getPos(); if (typeof at === 'number') editor.chain().focus().deleteRange({ from: at, to: at + node.nodeSize }).run() })
-        dom.append(x)
-      }
-      return { dom }
-    }
-  },
-})
-/** 导入页里认得的块带着「原来的整段 + 当时的内容签名」：没改过的块写回时一字不差（html-doc.ts）。 */
-export const KeepOrig = Extension.create({
-  name: 'keepOrig',
-  addGlobalAttributes() { return [{ types: ['paragraph', 'heading', 'bulletList', 'table', 'secret', 'entryBlock'], attributes: { orig: { default: null, rendered: false }, sig: { default: null, rendered: false } } }] },
-})
-
-/** 表格：meta 放 caption / colStyles（5etools table 里除格子以外的东西），原样带回去。 */
-const NoteTable = Table.extend({ addAttributes() { return { ...this.parent?.(), meta: { default: {}, rendered: false } } } })
 
 export interface SuggestItem { key: string; label: string; hint?: string; /** 导入页（HTML 正文）里也能用。 */ html?: boolean; run: () => void }
 export interface SuggestState { char: string; items: SuggestItem[]; index: number; rect: DOMRect | null; query: string; /** 选中一项：先删掉触发字和已输入的搜索字，再执行它。 */ select: (i: SuggestItem) => void }
@@ -188,12 +122,9 @@ export const Suggestions = (hooks: SuggestHooks) => Extension.create({
 
 export interface NoteExtOptions { pill: PillHooks; /** 正文里的图（trpg-asset/…）换成能显示的地址。 */ image?: (src: string) => Promise<string | null>; suggest: SuggestHooks; placeholder: string; /** 阅读态点勾选也能改（有写权才给 true）：返回 true = 允许。 */ checkInReadOnly: () => boolean }
 export function noteExtensions(o: NoteExtOptions) {
+  const views: Record<string, AnyExtension> = { pill: TagPill(o.pill), raw: EntryBlock(Raw, o.image), image: EntryBlock(Image, o.image), card: EntryBlock(Card, o.image) }
   return [
-    // 只留 note-doc.ts 认得的：段落、大 / 小标题、圆点列表、粗体 / 斜体（其余一律不要，免得编辑器里能打出存不回去的东西）
-    StarterKit.configure({ heading: { levels: [1, 2] }, blockquote: false, code: false, codeBlock: false, horizontalRule: false, strike: false, orderedList: false, hardBreak: false, link: false, underline: false }),
-    TaskList, TaskItem.configure({ nested: false, onReadOnlyChecked: (_node, _checked) => o.checkInReadOnly() }),
-    NoteTable.configure({ resizable: false }), TableRow, TableHeader, TableCell,
-    TagPill(o.pill), EntryBlock(o.image), SecretBlock, HtmlRaw, HtmlInline, KeepOrig,
+    ...noteSchema().map((e) => views[e.name] ?? (e.name === 'taskItem' ? (e as typeof Raw).configure({ onReadOnlyChecked: () => o.checkInReadOnly() }) : e)),
     Placeholder.configure({ placeholder: o.placeholder }),
     Suggestions(o.suggest),
   ]

@@ -3,12 +3,14 @@
 //   不拿 readNotes 整份文字再做遮挡。原文始终完整保留；对限知不可见的对象连存在性也不返回。
 //
 //   规则（更严者优先；来源或访问未明时限知不预显）：
-//     1. 插件显式秘密：篇 / 页 flags["trpg-assistant"].secret = true → 受限；正文里的 trpgSecret 块、FVTT HTML 里的 <section class="secret"> 只对全知可见。
+//     1. 插件显式秘密：篇 / 页 flags["trpg-assistant"].secret = true → 受限；正文里的 trpgSecret 块、{@trpgSecret} 几个字只对全知可见（导入日志的 <section class="secret"> 读进来就是 trpgSecret）。
 //     2. 自写（flags.manual === true）和插件自己转出来的来源笔记（有 origin、没有导入过的访问记录）：默认公开，除非上一条。
 //     3. 导入的 FVTT 日志：导入时记下内核补默认值之前的原始访问值 flags.ownershipRaw = { entry, pages: { 页编号: 值|null } }（null = 原文件没写），
 //        按官方语义解析：-1 继承（页继承篇；篇没有可继承的）、0 无权 = 受限、1 有限 = 受限（只知道有这篇，正文不给，限知下一律不出现）、2 观察者 / 3 所有者 = 公开。
 //        原文件没写的篇 = 未明。篇和页取更严者：受限篇下的页一律受限，显式受限的页在公开篇里也受限。
 //     4. 没有任何可靠来源（旧档里导入的笔记没有 ownershipRaw）= 未明：限知隐藏，全知照常。
+import { splitInline } from '../../library/inline-text'
+
 type Row = Record<string, unknown>
 const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
 const FLAG = 'trpg-assistant'
@@ -56,26 +58,24 @@ export function pageAccess(entry: Row, page: Row): Access {
   return 'public'
 }
 
-/** 限知下 5etools 正文数组：去掉 trpgSecret 块（任意深度），其余原样。 */
-export function visibleEntries(v: unknown): unknown {
-  if (Array.isArray(v)) return v.filter((x) => !(isObject(x) && x.type === 'trpgSecret')).map(visibleEntries)
-  if (isObject(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, visibleEntries(x)]))
+/** 一段字里去掉几个字的秘密（{@trpgSecret …}，套在别的记号里面的也去掉）。 */
+function visibleText(s: string): string {
+  if (!s.includes('{@trpgSecret ')) return s
+  return splitInline(s).map((x) => (x.kind === 'text' ? x.text : x.tag === 'trpgSecret' ? '' : `{@${x.tag}${x.content ? ` ${visibleText(x.content)}` : ''}}`)).join('')
+}
+/** 整块都是秘密的：整段秘密、里面有秘密段的原样网页、保底块里标了秘密的那一段字。 */
+const hiddenWhole = (x: unknown): boolean => isObject(x) && (x.type === 'trpgSecret' || (x.type === 'trpgHtml' && x.secret === true) || (typeof x.t === 'string' && Array.isArray(x.m) && x.m.includes('secret')))
+const strip = (v: unknown): unknown => {
+  if (typeof v === 'string') return visibleText(v)
+  if (Array.isArray(v)) return v.filter((x) => !hiddenWhole(x)).map(strip)
+  if (isObject(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, strip(x)]))
   return v
 }
-
-/** 限知下 FVTT HTML：去掉 <section class="secret">…</section>（按标签配对，里面再套 section 也算在内），其余原样。 */
-export function visibleHtml(html: string): string {
-  const re = /<\/?section\b[^>]*>/gi
-  let out = '', last = 0, depth = 0, cutFrom = -1
-  for (let m = re.exec(html); m; m = re.exec(html)) {
-    const tag = m[0]
-    const close = tag.startsWith('</')
-    if (cutFrom < 0) {
-      if (!close && /\bclass\s*=\s*["'][^"']*\bsecret\b[^"']*["']/i.test(tag)) { out += html.slice(last, m.index); cutFrom = m.index; depth = 1 }
-    } else {
-      depth += close ? -1 : 1
-      if (depth === 0) { last = m.index + tag.length; cutFrom = -1 }
-    }
-  }
-  return cutFrom >= 0 ? out : out + html.slice(last)
+const stripped = new WeakMap<object, unknown>()
+/** 限知下的正文：秘密整个去掉（任意深度），其余原样。给左栏、搜索、数量、导出用；看正文的地方是盖住，不是去掉。 */
+export function visibleEntries(v: unknown): unknown {
+  if (!isObject(v) && !Array.isArray(v)) return strip(v)
+  let hit = stripped.get(v)
+  if (!hit) { hit = strip(v); stripped.set(v, hit) }
+  return hit
 }

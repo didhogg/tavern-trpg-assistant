@@ -5,6 +5,7 @@
 import { MAP_FLAG } from './data'
 import { pageAccess } from './note-visibility'
 import { mapLinks } from './note-tags'
+import { bodyEnvOf, pageEntries } from './note-body'
 
 type Row = Record<string, unknown>
 const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -20,7 +21,8 @@ export function moveImpact(raw: Row, from: string, page: string, to: string): { 
   let scenes = 0
   for (const s of list(raw.scenes)) if (isObject(s)) { if (s.journal === from && s.journalEntryPage === page) scenes++; scenes += list(s.notes).filter((p) => isObject(p) && p.entryId === from && p.pageId === page).length }
   let text = 0
-  for (const n of list(raw.journal)) if (isObject(n)) for (const p of list(n.pages)) if (isObject(p)) mapLinks(flagsOf(p).entries, (t) => { if (t.kind === 'note' && t.note === from && t.page === page) text++; return undefined })
+  const env = bodyEnvOf(raw)
+  for (const n of list(raw.journal)) if (isObject(n)) for (const p of list(n.pages)) if (isObject(p)) mapLinks(pageEntries(p, env), (t) => { if ((t.kind === 'note' || t.kind === 'heading') && t.note === from && t.page === page) text++; return undefined })
   const intoWhole = list(raw.noteLinks).filter((l) => isObject(l) && l.note === to && !l.page).length + list(raw.scenes).filter((s) => isObject(s) && s.journal === to && !s.journalEntryPage).length
   return { links, scenes, text, intoWhole }
 }
@@ -43,7 +45,7 @@ export function movePageIn(raw: Row, o: { from: string; page: string; to: string
   const left = pages.filter((p) => p !== mine)
   const keep = left.length ? left : [{ _id: o.newId(), name: o.blankName ?? '空白页', type: 'text', sort: 0, flags: { [MAP_FLAG]: { entries: [''] } } }]
   const count = { links: 0, scenes: 0, text: 0 }
-  const repoint = (v: unknown): unknown => mapLinks(v, (t) => { if (t.kind === 'note' && t.note === o.from && t.page === o.page) { count.text++; return { kind: 'note', note: o.to, page: id } } return undefined })
+  const repoint = (v: unknown): unknown => mapLinks(v, (t) => { if ((t.kind === 'note' || t.kind === 'heading') && t.note === o.from && t.page === o.page) { count.text++; return { ...t, note: o.to, page: id } } return undefined })
   const nextJournal = journal.map((n) => {
     const base = n === src ? { ...n, pages: keep } : n === dst ? { ...n, pages: [...list(n.pages), moved] } : n
     const ps = list(base.pages).map((p) => {

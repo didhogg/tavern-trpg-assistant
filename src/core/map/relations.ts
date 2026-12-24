@@ -3,6 +3,7 @@
 //   links[]（网页链接，layer-types.ts LayerLink）、libRefs[]（绑定库内容 = 作者原样的库标签 / 人物链接）。
 //   「相关地点」一行 = 一个目标，来源合并去重：手动关联 / 所属区域 / 笔记提及（{@area}）/ 被提及 / 被关联 / 父图入口（④ 反查）。
 import type { LayerLink, LayerLinkKind } from './layer-types'
+import { areaKey, linksIn } from './note-tags'
 import { areasOfLayers, featureTo, type MapLayer } from './layers'
 import { areaChain, areasAt } from './spatial'
 import { noteRefs, type NoteHolder } from './journal'
@@ -32,10 +33,11 @@ export function readLinks(v: unknown): LayerLink[] {
   })
 }
 
-/** 正文里 {@area 显示字|要素键} 指到的要素键（笔记提及）。 */
+/** 正文里指到的要素键（笔记提及）：{@area 显示字|要素键}，和放成卡片的地点、地图。 */
 export function areaMentions(entries: unknown): string[] {
   const out = new Set<string>()
   for (const m of JSON.stringify(entries ?? null).matchAll(/\{@area [^|}]*\|([^|}]+)\}/g)) out.add(m[1]!)
+  for (const l of linksIn(entries)) { const key = areaKey(l.target); if (key) out.add(key) }
   return [...out]
 }
 
