@@ -74,7 +74,7 @@ function run(key: string, i: LinkItem): void {
   if (!to || !writable.value) return
   if (key === 'say') editing.value = i.key
   else if (key === 'secret') { const on = !i.added?.secret; write(on ? '已设为秘密，限知下两头都看不到' : '已取消秘密', () => map.setRel(h, to, { secret: on })) }
-  else if (key === 'delete') write(i.mentions.length ? '已去掉；笔记还提到它，这一行还在' : '已去掉，对方那头也没有了', () => map.dropRel(h, to))
+  else if (key === 'delete') write(i.mentions.length ? '已去掉；笔记还提到它，这一行还在' : '已去掉，对方那头也没有了', () => map.dropRel(h, to, i.bound))
   else if (key === 'keep' && write('已留在这里', () => map.addRels(h, [to]))) editing.value = i.key
 }
 function saved(i: LinkItem, say: string | null, enter: boolean): void {

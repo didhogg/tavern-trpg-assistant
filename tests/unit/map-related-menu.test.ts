@@ -21,6 +21,15 @@ describe('菜单', () => {
   it('只读：改动的几项变灰，写原因；看是哪几句照样能点', () => { expect(show({ key, added, mentions: [] }, '只读')).toBe('改说明（只读） 设为秘密（只读） ｜去掉（只读）'); expect(show({ key, mentions: [quote] }, '只读')).toBe('看是哪几句 留在这里（只读）') })
 })
 
+describe('以前绑在地点上的资料', () => {
+  it('能留下，也能去掉', () => expect(show({ key: refKey(POTION), bound: ['{@item 药水|DMG}'], mentions: [] })).toBe('留在这里 ｜去掉'))
+  it('只删点的那一个标签，同一格里别的留着；又加过的一起去掉；撤销逐字回去', () => {
+    const m: Row = { scenes: [], layers: [{ id: 'p', scene: 's', name: '地点', data: { features: [{ id: 'a', properties: { name: '黑龙酒馆', libRefs: ['{@item 药水|DMG}', '{@creature 地精|MM}'] } }] } }], relLinks: [{ holder: TAVERN, type: 'entity', to: POTION }] }
+    const p = dropRelTo(m, relEnvOf(() => m), TAVERN, POTION, ['{@item 药水|DMG}']), env = relEnvOf(() => p.map)
+    expect(env.props(TAVERN)?.libRefs).toEqual(['{@creature 地精|MM}']); expect(relsIn(p.map, env, TAVERN)).toEqual([]); expect(JSON.stringify(undoRel(p.map, p))).toBe(JSON.stringify(m))
+  })
+})
+
 describe('两头是同一条', () => {
   const empty: Row = { scenes: [], layers: [{ id: 'p', scene: 's', name: '地点', data: { features: [{ id: 'a', properties: { name: '黑龙酒馆' } }] } }] }
   const envOf = (m: Row): ReturnType<typeof relEnvOf> => relEnvOf(() => m), rels = (m: Row, h: HolderRef): unknown[] => relsIn(m, envOf(m), h).map((r) => [refKey(r.other as HolderRef), r.say ?? '', !!r.secret])

@@ -1,4 +1,4 @@
-// 【关联】一条的 ⋯（稿 §5.9.7，纯计算）：你加的是改说明、设秘密、去掉；只有笔记提到的是看哪几句、留在这里；笔记没有。
+// 【关联】一条的 ⋯（稿 §5.9.7，纯计算）：你加的是改说明、设秘密、去掉；只有笔记提到的是看哪几句、留在这里；以前绑在地点上的也能去掉；笔记没有。
 import type { LinkItem } from '../../../core/map/links-of'
 import { parseKey } from '../../../core/map/refs'
 import type { RelTo } from '../../../core/map/rel-edit'
@@ -19,5 +19,5 @@ export function relMenu(i: LinkItem, why: string): MenuItem[] {
   if (isNoteLink(i)) return []
   const no = why ? { disabled: true, reason: why } : {}
   if (i.added) return [{ key: 'say', label: '改说明', keys: 'F2', typing: true, ...no }, { key: 'secret', label: '设为秘密', checked: !!i.added.secret, ...no }, { key: 'delete', label: '去掉', keys: 'Delete', danger: true, sep: true, ...no }]
-  return [...(i.mentions.length ? [{ key: 'quotes', label: '看是哪几句' }] : []), ...(toOf(i) ? [{ key: 'keep', label: '留在这里', typing: true, ...no }] : [])]
+  return [...(i.mentions.length ? [{ key: 'quotes', label: '看是哪几句' }] : []), ...(toOf(i) ? [{ key: 'keep', label: '留在这里', typing: true, ...no }] : []), ...(i.bound ? [{ key: 'delete', label: '去掉', keys: 'Delete', danger: true, sep: true, ...no }] : [])]
 }

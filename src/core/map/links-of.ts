@@ -12,8 +12,8 @@ export interface LinkItem {
   key: string
   /** 你加的那一份；网址的标题、文件名在 to 里。 */
   added?: { to: RelTo; say?: string; secret?: true; at: number }
-  /** 以前版本绑在地点上的资料：只看，不能改。 */
-  bound?: true
+  /** 以前版本绑在地点上的资料，存着的标签原样；去掉时按它删。 */
+  bound?: string[]
   mentions: Mention[]
   /** 是一篇笔记，它的正文提到了这里（排在「提到这里的笔记」）。 */
   back?: true
@@ -67,7 +67,7 @@ export function linksOf(h: HolderRef, ctx: LinksCtx): LinkItem[] {
     else { if (!i.added.say && r.say) i.added.say = r.say; if (r.secret) i.added.secret = true }
   }
   // 以前绑的资料
-  for (const t of ctx.bound(h)) { const m = /^\{@(\S+) ([^]*)\}$/.exec(t), key = m ? real(`tag:${m[1]}|${m[2]}`) : null; if (key && key !== me && ctx.visible(key)) at(key).bound = true }
+  for (const t of ctx.bound(h)) { const m = /^\{@(\S+) ([^]*)\}$/.exec(t), key = m ? real(`tag:${m[1]}|${m[2]}`) : null; if (key && key !== me && ctx.visible(key)) (at(key).bound ??= []).push(t) }
   // 放在这里的笔记提到了谁
   const held = ctx.held(h), mine = new Set(held.flatMap((x) => (x.page ? [noteAt(x.note, x.page)] : [noteKey(x.note), ...ctx.pages(x.note).map((p) => noteKey(x.note, p))])))
   for (const x of held) for (const page of x.page ? [x.page] : ctx.pages(x.note)) {

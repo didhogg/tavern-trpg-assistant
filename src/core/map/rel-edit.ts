@@ -42,7 +42,7 @@ const pairOf = (a: HolderRef, to: RelTo): string => JSON.stringify([refKey(a), r
 const placeRef = (k: string): TargetRef | null => { const i = k.indexOf('/'); return k.startsWith('scene:') ? { kind: 'scene', scene: k.slice(6) } : k.startsWith('ext:') ? { kind: 'ext', ext: k } : i > 0 ? { kind: 'feature', layer: k.slice(0, i), feature: k.slice(i + 1) } : null }
 const wordOf = (t: TargetRef): string => (t.kind === 'scene' ? `scene:${t.scene}` : t.kind === 'feature' ? `${t.layer}/${t.feature}` : t.kind === 'ext' ? t.ext : '')
 const isNative = (h: TargetRef): boolean => h.kind === 'feature' || h.kind === 'scene'
-type Field = 'relatedPlaces' | 'links' | 'images'
+type Field = 'relatedPlaces' | 'links' | 'images' | 'libRefs'
 /** 原生格子里的一件 → 搬到 relLinks 时的那一行（多出来的格子原样带着）。 */
 function moved(holder: HolderRef, field: Field, v: unknown): RelLink | null {
   if (field === 'relatedPlaces') { const to = typeof v === 'string' ? placeRef(v) : null; return to ? { holder, type: 'entity', to } : null }
@@ -123,7 +123,7 @@ const putField = (map: Row, h: HolderRef, field: string, v: unknown): Row => (h.
 const putRaw = (map: Row, h: HolderRef, v: unknown): Row => (h.kind === 'feature' ? putRawFeature(map, h.layer, h.feature, v as Row | null) : h.kind === 'scene' ? onScene(map, h.scene, (s) => ({ ...s, flags: v })) : map)
 const putRows = (map: Row, rows: unknown): Row => { if (rows !== undefined) return { ...map, relLinks: rows }; const { relLinks: _none, ...rest } = map; return rest }
 
-function apply(map: Row, env: RelEnv, drop: readonly Hit[], next: unknown[] | null): RelPatch {
+function apply(map: Row, env: RelEnv, drop: ReadonlyArray<Pick<Hit, 'where'>>, next: unknown[] | null): RelPatch {
   let out = map
   const cells: Cell[] = [], by = new Map<string, Array<{ holder: HolderRef; field: Field; value: unknown }>>()
   for (const { where: w } of drop) if ('native' in w) { const k = refKey(w.native), l = by.get(k) ?? []; l.push({ holder: w.native, field: w.field, value: w.value }); by.set(k, l) }
@@ -174,10 +174,11 @@ export function setRelTo(map: Row, env: RelEnv, h: HolderRef, to: RelTo, change:
   }
   return apply(map, env, drop, touched ? rows.filter((_, i) => !cut.has(i)) : null)
 }
-/** 去掉：存在哪头、存了几份都一起去掉。 */
-export function dropRelTo(map: Row, env: RelEnv, h: HolderRef, to: RelTo): RelPatch {
+/** 去掉：存在哪头、存了几份都一起去掉。tags = 以前绑在 h 上、指着同一条资料的标签，一起删。 */
+export function dropRelTo(map: Row, env: RelEnv, h: HolderRef, to: RelTo, tags: readonly string[] = []): RelPatch {
   const hits = against(map, env, h, to), cut = new Set(hits.flatMap((x) => ('index' in x.where ? [x.where.index] : [])))
-  return apply(map, env, hits, cut.size ? list(map.relLinks).filter((_, i) => !cut.has(i)) : null)
+  const old = isNative(h) ? tags.map((value) => ({ where: { native: h, field: 'libRefs' as const, value } })) : []
+  return apply(map, env, [...hits, ...old], cut.size ? list(map.relLinks).filter((_, i) => !cut.has(i)) : null)
 }
 
 // ───── 还回去：只动这一次动过的那几行，期间别处的改动不受影响 ─────

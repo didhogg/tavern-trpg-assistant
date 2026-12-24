@@ -163,6 +163,6 @@ export function useMapRelations(d: MapRelationsDeps) {
   }
   const addRels = (h: HolderRef, targets: readonly RelTo[]): (() => void) => change((m) => addRelsTo(m, d.env, h, targets))
   const setRel = (h: HolderRef, to: RelTo, said: { say?: string; secret?: boolean }): (() => void) => change((m) => setRelTo(m, d.env, h, to, said))
-  const dropRel = (h: HolderRef, to: RelTo): (() => void) => change((m) => dropRelTo(m, d.env, h, to))
+  const dropRel = (h: HolderRef, to: RelTo, tags: readonly string[] = []): (() => void) => change((m) => dropRelTo(m, d.env, h, to, tags))
   return { relsOf, addRels, setRel, dropRel, entitiesOf, addEntity, removeEntity, urlsOf, addUrl, removeUrl, relatedOf, addRelated, removeRelated, placeInfo, linksOf, noteLinksOf, addLink, removeLink, setLinkText, libRefsOf, addLibRef, removeLibRef }
 }

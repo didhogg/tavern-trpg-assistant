@@ -180,10 +180,12 @@ describe('一个东西一行', () => {
     const b = block(); b.relLinks = []; const i = by(links(true, ME, b).items, DUNAN)!; expect(i.added).toBeUndefined(); expect(i.mentions).toHaveLength(2)
     expect(links(true, { ...BUBBLE, prop: 'monster', hash: 'bandit_mm' }).items.map((x) => x.key)).toEqual([noteKey('H')])
   })
-  it('旧存档：以前绑在地点上的资料是一行，只能看；没打开过那张图也在', () => {
+  it('旧存档：以前绑在地点上的资料是一行，也能去掉；没打开过那张图也在', () => {
     const m = old(), env = envOf(() => m), goblin = refKey({ kind: 'entry', set: 'en', prop: 'monster', hash: 'goblin_mm' })
     const items = linksOf(place('#circle-0'), { full: true, rels: (h) => relsIn(m, env, h), bound: (h) => (env.props(h)?.libRefs ?? []) as string[], held: () => [], pages: () => [], entries: () => null, mentioners: () => [], entryOf: (t) => (t === 'creature|goblin|MM' ? goblin : null), visible: () => true })
-    expect(by(items, goblin)).toEqual({ key: goblin, bound: true, mentions: [] }); expect(items).toHaveLength(5)
+    expect(by(items, goblin)).toEqual({ key: goblin, bound: ['{@creature goblin|MM}'], mentions: [] }); expect(items).toHaveLength(5)
+    const h = place('#circle-0'), was = text(m), to = { kind: 'entry', set: 'en', prop: 'monster', hash: 'goblin_mm' } as const, p = dropRelTo(m, env, h, to, ['{@creature goblin|MM}'])
+    expect(envOf(() => p.map).props(h)?.libRefs).toBeUndefined(); expect(relsIn(p.map, envOf(() => p.map), h).map((r) => relToKey(r.other))).toEqual(relsIn(m, env, h).map((r) => relToKey(r.other))); expect(text(undoRel(p.map, p))).toBe(was)
   })
   it('还没认过的标签交出去认，认不出的不列；只把字打出来的不算', () => { const b = block(); b.journal = [{ _id: 'H', name: '店', pages: [page('h', ['{@spell 火球|PHB}，杜南、强盗。'])] }]; b.relLinks = []; const { items, asked } = links(true, ME, b); expect(asked).toEqual(['spell|火球|PHB']); expect(items.every((i) => !i.mentions.length)).toBe(true) })
   it('原句：按句号换行断，保底块拆成几截的合起来，卡片写它的名字', () => {
