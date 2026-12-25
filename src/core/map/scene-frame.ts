@@ -4,7 +4,7 @@
 //   官方坐标 − 这个角 = 插件画布坐标；格线原点 = shift − O（grid.ts gridOrigin）。5etools 冒险图的偏移写在 textures 里，不在 shift 里。
 //   shift：v14 写在场景根上 shiftX / shiftY，v13 及以前写在 background.offsetX / offsetY（官方迁移时原样搬过去），两种都认。
 import type { SceneData } from './data'
-import { foregroundElevation } from './tile-edit'
+import { foregroundElevation, geomPatch, type TileGeom } from './tile-edit'
 
 type Doc = Record<string, unknown>
 const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -122,3 +122,5 @@ export function tileCorners(t: Pick<SceneTile, 'x' | 'y' | 'width' | 'height' | 
 }
 /** 这个图块属于不属于这一层（官方 levels 空 = 每一层都有）。 */
 export const tileOnLevel = (t: Pick<SceneTile, 'levels'>, level: string): boolean => !t.levels.length || t.levels.includes(level)
+/** 拖到这里松手，存下来会是什么样：拖着时右栏的数字按它写，松手不再跳一下。 */
+export const settledGeom = (scene: Parameters<typeof sceneTilesOf>[0], raw: Record<string, unknown>, g: TileGeom): TileGeom => sceneTilesOf({ ...scene, tiles: [{ ...raw, ...geomPatch(raw, sceneRectOf(scene as never), g) }] })[0] ?? g

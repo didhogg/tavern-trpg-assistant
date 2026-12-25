@@ -1,7 +1,7 @@
 // P8-5D 步骤 3：图块编辑几何（移动、缩放、旋转、写回原字段、叠放、新图块、复制、换贴图）。纯函数，不碰界面。
 import { describe, expect, it } from 'vitest'
 import { copyTileDoc, geomPatch, handlePoints, isVideoSrc, moveGeom, newTileDoc, resizeGeom, restack, retexturePatch, rotateGeom, setCenter, setRotation, setSize, sizeInPx, centerOf, type TileGeom } from '../../src/core/map/tile-edit'
-import { sceneTilesOf, tileCorners } from '../../src/core/map/scene-frame'
+import { sceneTilesOf, settledGeom, tileCorners } from '../../src/core/map/scene-frame'
 import { tileContains } from '../../src/core/map/scene-hit'
 
 const g0: TileGeom = { x: 100, y: 100, width: 200, height: 100, px: 200, py: 150, rotation: 0 }
@@ -93,6 +93,12 @@ describe('写回官方字段：读 → 改 → 写 → 再读一致，不升级�
     const back = sceneTilesOf(scene({ ...old, ...geomPatch(old, { x: 0, y: 0 }, g) }))[0]!
     near(back.x, g.x, 1); near(back.y, g.y, 1); near(back.px, g.px, 1)
     expect((geomPatch(old, { x: 0, y: 0 }, g) as { x: number }).x).toBeCloseTo(140, 1)
+  })
+  it('拖着时右栏写的，和松手存下来的一模一样（两种写法、带小数）', () => {
+    for (const tex of [{ src: 'a.png' }, { src: 'a.png', anchorX: 0.5, anchorY: 0.5, scaleX: 1.5, scaleY: 1 }]) {
+      const old = { _id: 'o', texture: tex, x: 101, y: 99, width: 201, height: 100, rotation: 45, alpha: 1, levels: [], elevation: 0, sort: 0 }, g = { ...moveGeom(sceneTilesOf(scene(old))[0]!, 44.67, 29.78), rotation: 45.123 }
+      expect(settledGeom(scene(old) as never, old, g)).toEqual(sceneTilesOf(scene({ ...old, ...geomPatch(old, { x: 0, y: 0 }, g) }))[0])
+    }
   })
   it('场景有留边偏移时坐标要加回去', () => {
     const g = moveGeom({ x: 0, y: 0, width: 10, height: 10, px: 5, py: 5, rotation: 0 }, 0, 0)

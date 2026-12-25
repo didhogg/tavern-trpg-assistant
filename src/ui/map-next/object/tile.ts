@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef, watch, type ComputedRef } from 'vue'
 import { SECRET_TEXT } from '../../../core/map/content/doc-geometry'
 import { readXY } from '../../../core/map/object-rows'
+import { settledGeom } from '../../../core/map/scene-frame'
 import { centerOf } from '../../../core/map/tile-edit'
 import { changedTileParts, restorePatch } from '../../../core/map/tile-origin'
 import { isOriginalPath } from '../../../core/map/tile-usage'
@@ -36,7 +37,7 @@ export function useTileModel(id: string): ComputedRef<ObjectModel | null> {
   const num = (s: string): number | null => (s.trim() && Number.isFinite(Number(s.replace(/[%°]\s*$/, ''))) ? Number(s.replace(/[%°]\s*$/, '')) : null)
 
   function rows(t: NonNullable<typeof tile.value>): DetailRow[] {
-    const g = tt.live ?? t, [x, y] = centerOf(g), size = `${u.fmt(g.width)} × ${u.fmt(g.height)}`, ro = map.readOnly, same = ta.sameOnes(t.src).length, raw = map.tileOf(id), changed = original.value && raw ? changedTileParts(original.value, raw) : []
+    const was = map.tileOf(id), g = tt.live && was && map.current ? settledGeom(map.current as never, was, tt.live) : t, [x, y] = centerOf(g), size = `${u.fmt(g.width)} × ${u.fmt(g.height)}`, ro = map.readOnly, same = ta.sameOnes(t.src).length, raw = map.tileOf(id), changed = original.value && raw ? changedTileParts(original.value, raw) : []
     const edit = (start: string, save: NonNullable<DetailRow['save']>): Partial<DetailRow> => (ro ? { locked: RO_EDIT } : { start, save })
     return [
       { key: 'src', label: '贴图', value: tileLabel({ src: t.src }, map.assetNameOf), ...(readable.value ? {} : { note: isOriginalPath(t.src) || !t.src ? '贴图读不到' : '贴图读不到。这件图块的原贴图来源记录不全，只能换成别的图' }), menu: { label: '换贴图', items: [
