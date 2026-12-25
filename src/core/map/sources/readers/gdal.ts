@@ -7,6 +7,7 @@
 import initGdalJs from 'gdal3.js'
 import type { CatalogItem } from '../types'
 import { guessedNaming } from './name-column'
+import { xyColumns } from './xy-columns'
 
 type Gdal = Awaited<ReturnType<typeof initGdalJs>> & { Module?: { FS?: { unlink(path: string): void; mkdir(path: string): void; writeFile(path: string, data: Uint8Array): void; rmdir(path: string): void } } }
 type Dataset = Awaited<ReturnType<Gdal['open']>>['datasets'][number]
@@ -57,11 +58,6 @@ export async function openDataset(g: Gdal, entry: { path: string; file: Bytes },
 type Raw = { ccall(n: string, r: string, t: string[], a: unknown[]): number; _malloc(n: number): number; _free(p: number): void; stringToUTF8(s: string, p: number, n: number): void; lengthBytesUTF8(s: string): number; setValue(p: number, v: number, t: string): void }
 /** GDAL 官方头文件 gdal.h 的 GDAL_OF_VECTOR。 */
 const OF_VECTOR = 0x04
-/** 坐标列叫什么：QGIS trySetXYField（qgsdelimitedtextsourceselect.cpp，GPL-2.0-or-later）和 kepler.gl TRIP_POINT_FIELDS（default-settings.ts，MIT）两份列名合用；degrees = 列名就是经纬度。 */
-const XY_NAMES: ReadonlyArray<{ x: string; y: string; degrees?: true }> = [
-  { x: 'longitude', y: 'latitude', degrees: true }, { x: 'lon', y: 'lat', degrees: true }, { x: 'lng', y: 'lat', degrees: true }, { x: 'long', y: 'lat', degrees: true },
-  { x: 'east', y: 'north' }, { x: 'x', y: 'y' }, { x: 'e', y: 'n' },
-]
 /** 哪些扩展名走分隔文本：取 GDAL 的 CSV 驱动自己登记的。 */
 const isDelimited = (g: Gdal, path: string): boolean => {
   const own = (g as unknown as { drivers?: { vector?: Record<string, { extensions?: string }> } }).drivers?.vector?.CSV?.extensions ?? ''
@@ -84,11 +80,10 @@ async function openTable(g: Gdal, path: string, options: readonly string[]): Pro
   if (options.some((o) => /^(X|Y|GEOM)_POSSIBLE_NAMES=/i.test(o))) return openVector(g, path, options)
   const typed = openVector(g, path, [...options, 'AUTODETECT_TYPE=YES', 'AUTODETECT_SIZE_LIMIT=0'])
   if (!typed) return null
-  let pair: { x: string; y: string; degrees: boolean } | null = null
+  let pair: { x: string; y: string; degrees: boolean } | null
   try {
     const fields = ((await g.ogrinfo(typed, ['-so', '-al'])) as { layers?: Array<{ fields?: Array<{ name: string; type: string }> }> }).layers?.[0]?.fields ?? []
-    const number = (name: string): string | undefined => fields.find((f) => f.name.toLowerCase() === name && /^(Integer|Integer64|Real)$/.test(f.type))?.name
-    for (const n of XY_NAMES) { const x = number(n.x), y = number(n.y); if (x && y) { pair = { x, y, degrees: !!n.degrees }; break } }
+    pair = xyColumns(fields.map((f) => f.name), (name) => /^(Integer|Integer64|Real)$/.test(fields.find((f) => f.name === name)!.type))
   } finally { await g.close(typed) }
   const ds = openVector(g, path, [...options, ...(pair ? [`X_POSSIBLE_NAMES=${pair.x}`, `Y_POSSIBLE_NAMES=${pair.y}`] : [])])
   if (ds && pair) tableColumns.set(ds, pair)

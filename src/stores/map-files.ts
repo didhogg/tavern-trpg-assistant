@@ -8,6 +8,7 @@ import { fileFacts, fileRefOf, placeText, putBlocker, putFile, removeBlocker, re
 import { carryOver, defaultDecisions, heldObjects, objectFact, planReplace, replaceData, type Decisions, type ItemFacts, type ObjectFact, type ReplacePlan } from '../core/map/file-replace'
 import type { KeyPair } from '../core/map/feature-keys'
 import { docId } from '../core/map/ids'
+import { settleGone } from '../core/map/cut'
 import { baseItemOf, baseKey, basesIn } from '../core/map/content/bases'
 import { AUTO_GEOREFS } from '../core/map/content/map-space'
 import { tileRefOf } from '../core/map/content/eyes'
@@ -18,11 +19,12 @@ import { georefFromGdal, type ImportAnalysis } from '../core/map/content/import'
 import { imagesOf, sourceCan } from '../core/map/content/home'
 import { MAP_FLAG, backgroundOf, pluginFlags } from '../core/map/data'
 import { nameFieldOf, type LoadedSource } from '../core/map/content/views'
-import { shownUrl, patchSource, useKeyOf, type SourceDoc } from '../core/map/sources/records'
+import { shownUrl, patchSource, readSources, useKeyOf, type SourceDoc } from '../core/map/sources/records'
 import { basePartsOn, baseUsesOn, dataUseToBase, dropBase, levelLeftovers, moveBase, orderedBases, patchBase, replaceBase, setBaseOrder, type BasePart } from '../core/map/base-combo'
 import type { MapContentService } from '../core/map/content/service'
 import type { MapLayer } from '../core/map/layers'
 import { tileFactOf } from '../core/map/content/facts'
+import { pageHint } from '../core/map/content/page-read'
 import { tileLevelFrame } from '../core/map/content/tile-place'
 import { iconPathOf, matchAttachments } from '../core/map/icon-resolve'
 import { deleteUnreferencedBlobs } from '../core/files/blob-refs'
@@ -164,7 +166,7 @@ export function useMapFiles(d: Deps) {
     const p = partsOn(at.scene, at.level).find((x) => x.source.id === ref.source && (ref.item === undefined || x.item === ref.item))
     return p && (ref.item !== undefined || p.source.uses.length > 1) && basesIn(d.loadedSources().get(p.source.id)?.items ?? []).some((i) => i.key === p.item && (i.detail.service || i.detail.header)) ? p : null
   }
-  async function removeFrom(key: string, at: Place, name: string): Promise<void> {
+  async function removeFrom(key: string, at: Place, name: string, opts: { withNotes?: boolean } = {}): Promise<void> {
     writable('移除文件')
     const ref = fileRefOf(key)
     if (!ref) throw new Error('认不出这一行是什么文件')
@@ -172,13 +174,13 @@ export function useMapFiles(d: Deps) {
     try {
       const one = partOf(ref, at)
       const next = one ? dropBase(d.raw.value, one, itemsOf) : removeFile(d.raw.value, ref, at)
-      const settled = await d.settle(next as Record<string, unknown>, [at.scene])
+      const settled = await d.settle(settleGone(d.raw.value, next as Record<string, unknown>, opts), [at.scene])
       d.write(() => settled)
     } catch (e) { d.write(() => snapshot); throw e }
     undo(`已从「${place(at)}」移除「${name}」`, snapshot)
   }
   /** 删除：这份数据从本战役整个去掉（它放过的每一处、修改一起走）。 */
-  async function deleteFrom(key: string, at: Place, name: string): Promise<void> {
+  async function deleteFrom(key: string, at: Place, name: string, opts: { withNotes?: boolean } = {}): Promise<void> {
     writable('删除')
     const ref = fileRefOf(key)
     if (!ref) throw new Error('认不出这一行是什么文件')
@@ -189,7 +191,7 @@ export function useMapFiles(d: Deps) {
       // 一份文件里好几张底图、或者这份文件还当着数据：删这一行只拿掉这一张，不动别的底图和地点
       const one = partOf(ref, at)
       const next = one ? dropBase(d.raw.value, one, itemsOf) : deleteFile(d.raw.value, ref, at)
-      const settled = await d.settle(next as Record<string, unknown>, [...scenes])
+      const settled = await d.settle(settleGone(d.raw.value, next as Record<string, unknown>, opts), [...scenes])
       d.write(() => settled)
     } catch (e) { d.write(() => snapshot); throw e }
     undo(`已删除「${name}」`, snapshot)
@@ -211,9 +213,9 @@ export function useMapFiles(d: Deps) {
   const roundBox = (a: readonly number[]): string => a.slice(0, 4).map((n) => Math.round(n * 1000) / 1000).join(',')
   /** 一份文件每个数据子层的对象事实（对号用，整层读出来比）。 */
   async function factsOfItems(l: LoadedSource, reader: string, doc: SourceDoc): Promise<ItemFacts[]> {
-    const out: ItemFacts[] = [], stable = !!readerSpec(reader).stableIds
+    const out: ItemFacts[] = []
     for (const it of l.items.filter((x) => x.what === 'thing')) {
-      const full = await d.svc()!.withItem(l, it.key), field = nameFieldOf(doc, it)
+      const full = await d.svc()!.withItem(l, it.key), field = nameFieldOf(doc, it), stable = !!readerSpec(reader).stableIds || it.detail.idStable === true || (typeof it.detail.list === 'string' && it.detail.idSource === 'id') // 登记过的列表，编号就是身份
       const objects = (full.objects.get(it.key) ?? []).map((o): ObjectFact => objectFact(o, field, stable))
       const pts = objects.flatMap((o) => (o.at ? [o.at] : []))
       out.push({ key: it.key, kind: it.kind, objects, size: pts.length ? roundBox([Math.min(...pts.map((x) => x[0])), Math.min(...pts.map((x) => x[1])), Math.max(...pts.map((x) => x[0])), Math.max(...pts.map((x) => x[1]))]) : null })
@@ -224,8 +226,9 @@ export function useMapFiles(d: Deps) {
   async function carryRecords(old: SourceDoc, doc: SourceDoc, a: ImportAnalysis): Promise<{ doc: SourceDoc; loaded: LoadedSource; note?: string }> {
     const loaded = a.loaded[doc.id]!, keep: SourceDoc['files'] = []
     const names: string[] = [], lostNames: string[] = []
-    for (const f of old.files.filter((x) => x.path !== old.entry && /\.json$/i.test(x.path) && !doc.files.some((y) => y.path === x.path))) {
+    for (const f of old.files.filter((x) => x.path !== old.entry && /\.(json|csv|tsv|psv)$/i.test(x.path) && !doc.files.some((y) => y.path === x.path))) {
       const bytes = await d.assetBytes(f.asset)
+      if (!/\.json$/i.test(f.path)) { if (bytes) keep.push(f); continue } // 分隔表：下面核对得上才留
       let raw: unknown
       try { raw = bytes ? JSON.parse(new TextDecoder().decode(bytes)) : null } catch { raw = null } // 不是 JSON：不是附属资料
       if (recordFormOf(raw)) keep.push(f)
@@ -326,6 +329,9 @@ export function useMapFiles(d: Deps) {
         if (ref.kind !== 'source') throw new Error('这一行不能换数据文件')
         const docs = (dr.docs ?? dr.analysis.docs).map((x) => ({ ...x, uses: [] })) as SourceDoc[]
         const r = replaceData(d.raw.value, ref, docs, carried!, dr.items)
+        // 地点文件附带的那张表换了内容：缓存按新内容先建好再写，不留到打开时才说要重新读取
+        const was = new Map(d.sources().map((x) => [x.id, x])), now = readSources(r.map).sources
+        for (const x of now) { const o = was.get(x.id); if (o && JSON.stringify(o.files) !== JSON.stringify(x.files)) { const hint = await pageHint(x, async (path) => { const f = x.files.find((y) => y.path === path), b = f ? await d.assetBytes(f.asset) : null; return b ? new Blob([b as BlobPart], { type: f!.mime }) : null }); await d.svc()!.open(x, now, { build: true, ...(hint ? { hints: hint } : {}) }) } }
         d.write(() => r.map)
         moved = r
         d.rekeyLocal(r.keys, r.layers)

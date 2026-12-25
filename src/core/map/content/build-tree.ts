@@ -4,14 +4,15 @@ import { atlasesOf, atlasOfScene } from '../atlas'
 import { MAP_FLAG, type MapView } from '../data'
 import type { Georef } from '../georef'
 import { libraryFlagHas } from '../../../library/map-identity'
-import { endKey, settle, type MapRelations, type RelEnd, type Relation, type RelKind, type RelNode } from './relations'
+import { endKey, endOf, settle, type MapRelations, type RelEnd, type Relation, type RelKind, type RelNode } from './relations'
 import { commonName, type AutoTarget, type ImportPlan, type PlanMap, type Ref } from './plan'
 
 /** 新地图集没起名、来源也没给顶层文件夹时用的名字。 */
 const DEFAULT_NAME = '默认地图集'
 
 export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView): ImportPlan {
-  const { nodes, relations } = settle(input)
+  const { nodes: all, relations } = settle(input)
+  const nodes = all.filter((x) => x.role !== 'table')
   const plan: ImportPlan = { atlases: [], maps: [], levels: [], puts: [] }
   let n = 0
   const key = (kind: string): string => `${kind}${++n}`
@@ -151,7 +152,8 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
     }
   }
   // 附属资料随它说的那份地图文件一起存（对得上的内容挂在同一个对象上）
-  for (const r of sure) if (r.kind === 'depends') { const at = (plan.attach ??= []).find((x) => x.to === r.to.source); if (at) at.resources.push(r.from.source); else plan.attach.push({ to: r.to.source, resources: [r.from.source] }) }
+  const dropped = new Set((input.left ?? []).map((x) => endKey(x.end)))
+  for (const r of sure) if (r.kind === 'depends' && !dropped.has(r.to.source)) { const at = (plan.attach ??= []).find((x) => x.to === r.to.source); if (at) at.resources.push(r.from.source); else plan.attach.push({ to: r.to.source, resources: [r.from.source] }) }
   // 组里有人写明属于某张图：整组跟过去
   const open: RelNode[][] = []
   for (const g of ordered) {
@@ -165,11 +167,20 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
   else {
     for (const g of todo) {
       const based = g.filter((x) => x.seed?.level)
-      placeGroup(g, newMap(commonName((based.length ? based : g).map((x) => x.name)) || g[0]!.name), null)
+      placeGroup(g, newMap(g.find((x) => x.titled)?.name ?? (commonName((based.length ? based : g).map((x) => x.name)) || g[0]!.name)), null)
     }
     if (plan.maps.length === 1 && target.name.trim()) plan.maps[0]!.name = target.name.trim()
     // 一张图都不出（只有日志等）：不留空的新地图集
     if (!plan.maps.length) plan.atlases = []
+  }
+  // 表：跟着它说的那份文件所在的图；没有的就是独立的表（用户指定了放进哪张图就跟着那张）
+  const mapOfSource = (source: string): Ref | null => {
+    const lv = plan.levels.find((l) => l.base === source || l.uvtt === source || l.bases?.some((b) => endOf(b).source === source)), put = plan.puts.find((p) => p.source === source && p.as === 'data')
+    return lv?.map ?? (put?.as === 'data' ? put.map : null)
+  }
+  for (const t of all.filter((x) => x.role === 'table' && !gone.has(endKey(x.end)))) {
+    const host = toOf(t.end, 'table')[0]
+    plan.puts.push({ source: t.end.source, as: 'table', map: host ? mapOfSource(host.source) : target.mode === 'into' ? { id: target.scene } : null })
   }
   return plan
 }

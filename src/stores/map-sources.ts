@@ -14,10 +14,13 @@ import { withNestedName } from '../core/map/sources/readers/name-column'
 import { levelPicture, sceneRectOf } from '../core/map/scene-frame'
 import { editIdsOf, legacyViews, parseSourceLayerId, sourceViews, type LoadedSource, type SceneFacts } from '../core/map/content/views'
 import { NeedsBuild } from '../core/map/content/service'
+import { liveExtra, tableUse, tableViews } from '../core/map/content/tables'
+import { recordFormOf } from '../core/map/sources/formats'
+import { settleGone } from '../core/map/cut'
 import { mapCatalog, mapCatalogs, type MapCatalog } from '../core/map/content/catalog'
 import { READERS } from '../core/map/sources/registry'
 import { purgeLayer as purgeLayerOp, restoreLayer as restoreLayerOp } from '../core/map/content/write'
-import { DELETED, editKey, readSources, type SourceDoc } from '../core/map/sources/records'
+import { DELETED, editKey, patchSource, putSources, readSources, type SourceDoc } from '../core/map/sources/records'
 import type { LayerSetting, SourceObject } from '../core/map/sources/types'
 import { clone, isObject, mergeDiff } from '../core/saves/state'
 import { levelsOf, type PositionData, type SceneData } from '../core/map/data'
@@ -76,8 +79,10 @@ export function useMapSources(d: Deps) {
       areaTitles.value = next
     }
   }
-  const viewsOf = (s: SourceDoc, l: LoadedSource) => sourceViews(s, l, fixedOf(s.reader), sceneOf, titleOf)
+  const viewsOf = (s: SourceDoc, l: LoadedSource) => sourceViews(s, l, fixedOf(s.reader), sceneOf, titleOf, (host, x) => liveExtra(sources.value, host, x))
   const sourceLayerViews = computed(() => sources.value.flatMap((s) => { const l = loadedSources.value.get(s.id); return l ? viewsOf(s, l) : [] }))
+  /** 资料表（画布和要素树不列；改格子、笔记、关联认得它）。features 里只有改过的、挂了东西的那几行。 */
+  const tableLayers = computed(() => sources.value.flatMap((s) => { const l = tableUse(s) ? loadedSources.value.get(s.id) : undefined; return l ? tableViews(s, l, fixedOf(s.reader)) : [] }))
   const setError = (id: string, e: { message: string; needsBuild: boolean } | null): void => {
     if (!e && !sourceErrors.value.has(id)) return
     const m = new Map(sourceErrors.value)
@@ -112,6 +117,7 @@ export function useMapSources(d: Deps) {
           if (v.visible || v.spatial?.chain || v.spatial?.nearby) l = await s0.withItem(l, item)
           else l = await s0.withObjects(l, item, [...editIdsOf(s, item), ...(positionKeys.value.get(v.id) ?? [])])
         }
+        l = await tablePins(s, l)
         await loadTitles(s, l)
         if (loadedSources.value.get(s.id) !== l) loadedSources.value = new Map(loadedSources.value).set(s.id, l)
         setError(s.id, null)
@@ -119,6 +125,11 @@ export function useMapSources(d: Deps) {
         setError(s.id, { message: error instanceof Error ? error.message : String(error), needsBuild: error instanceof NeedsBuild })
       }
     }
+  }
+  /** 表里改过的、挂了笔记和关联的那几行，按编号取出来。 */
+  async function tablePins(s: SourceDoc, l: LoadedSource): Promise<LoadedSource> {
+    for (const v of tableUse(s) ? tableViews(s, l) : []) l = await svc()!.withObjects(l, v.origin!.item!, editIdsOf(s, v.origin!.item!))
+    return l
   }
   /**
    * 不在要读的图上、但有修改 / 被位置指着的来源：只开目录、按编号取这几个对象（笔记、关联、跨图跳转、位置所在地点在任何图上都找得到），不整层读。
@@ -129,6 +140,7 @@ export function useMapSources(d: Deps) {
     try {
       let l = loadedSources.value.get(s.id) ?? await s0.open(s, sources.value)
       for (const v of viewsOf(s, l)) if (v.pending) l = await s0.withObjects(l, v.origin!.item!, [...editIdsOf(s, v.origin!.item!), ...(positionKeys.value.get(v.id) ?? [])])
+      l = await tablePins(s, l)
       if (loadedSources.value.get(s.id) !== l) loadedSources.value = new Map(loadedSources.value).set(s.id, l)
       setError(s.id, null)
     } catch (error) {
@@ -141,7 +153,41 @@ export function useMapSources(d: Deps) {
     if (!s) throw new Error('找不到这条来源')
     // SVG 形状、视频尺寸、WMTS 说明只有界面线程读得到：重读也要先读好带过去，不然读完就少了
     const hint = await pageHint(s, async (path) => { const f = s.files.find((x) => x.path === path), b = f ? await d.app.svc().assets.bytes(f.asset) : null; return b ? new Blob([b as BlobPart], { type: f!.mime }) : null })
+    await svc()?.open(s, sources.value, { build: true, ...(hint ? { hints: hint } : {}) })
     for (const sc of new Set(s.uses.map((u) => u.scene).filter((x): x is string => !!x))) await ensureSources(sc, { build: true, ...(hint ? { hints: { [id]: hint } } : {}) })
+    if (!s.uses.some((u) => u.scene)) await ensurePins(s)
+    await bringTables(id)
+  }
+  /**
+   * 以前导入的图，附属资料只留在依赖里（没挂上的列表看不到）：用户点了「重新读取」，就把它们也读成表。
+   * 只多出表，已有的笔记、修改、关联、已经列着的层都不动；已经有了的不重复加。
+   */
+  async function bringTables(id: string): Promise<void> {
+    const s = sources.value.find((x) => x.id === id)
+    if (!s || d.readOnly.value || s.parent) return
+    const scene = s.uses.find((u) => u.scene)?.scene, hashOf = (x: SourceDoc, path: string): string | undefined => x.files.find((f) => f.path === path)?.hash
+    const tables: SourceDoc[] = []
+    if (s.reader === 'records' && !tableUse(s)) {
+      // 自己就是附属资料：原来列着的照旧，多出来的列表当表看
+      const had = new Set(loadedSources.value.get(id)?.items.map((i) => i.key)), next: SourceDoc = { ...s, open: { ...s.open, tables: true } }, l = await svc()!.open(next, sources.value.map((x) => (x.id === id ? next : x)), { build: true })
+      const hide = Object.fromEntries(l.items.filter((i) => !had.has(i.key)).map((i) => [i.key, { removed: true, purged: true }]))
+      const uses: SourceDoc['uses'] = [...s.uses.map((u) => (u.as === 'data' ? { ...u, view: { ...(u.view ?? {}), ...hide } } : u)), { as: 'table', ...(scene ? { scene } : {}) }]
+      d.write((map) => patchSource(map, id, (x) => ({ ...x, open: next.open, uses })))
+      loadedSources.value = new Map(loadedSources.value).set(id, l)
+      return
+    }
+    for (const path of s.deps.filter((p) => /\.json$/i.test(p))) {
+      const f = s.files.find((x) => x.path === path)!
+      if (sources.value.some((x) => tableUse(x) && x.batch === s.batch && hashOf(x, x.entry) === f.hash)) continue
+      const twin = sources.value.find((x) => x.reader === 'records' && x.batch === s.batch && hashOf(x, x.entry) === f.hash)
+      if (twin) { await bringTables(twin.id); continue }
+      const bytes = await d.app.svc().assets.bytes(f.asset)
+      let raw: unknown
+      try { raw = bytes ? JSON.parse(new TextDecoder().decode(bytes)) : null } catch { raw = null } // 不是 JSON：不是附属资料
+      if (recordFormOf(raw)) tables.push({ id: crypto.randomUUID(), reader: 'records', entry: path, deps: [], open: { tables: true }, uses: [{ as: 'table', ...(scene ? { scene } : {}) }], view: {}, name: f.name, batch: s.batch, files: [f] })
+    }
+    for (const t of tables) await svc()!.open(t, [...sources.value, t], { build: true })
+    if (tables.length) d.write((map) => putSources(map, tables))
   }
   // 要读的图有来源就打开；显示 / 附近 / 位置链 / 修改 / 位置一变，要用的对象就补读
   watch(() => {
@@ -360,7 +406,7 @@ export function useMapSources(d: Deps) {
   /** 回收站里彻底删除一层（不能还原；原件和别处都不动，见 write.ts purgeLayer）。 */
   function purgeLayer(layerId: string): void {
     if (d.readOnly.value) throw new Error('只读')
-    d.write((map) => purgeLayerOp(map, layerId))
+    d.write((map) => settleGone(map, purgeLayerOp(map, layerId)))
   }
 
   // ───────── 整张图的内容目录（数据地基修复：所有页面只从这里问「这张图有什么」） ─────────
@@ -403,5 +449,5 @@ export function useMapSources(d: Deps) {
     return mapCatalog({ scene, scenes: [scene], layers: docs.layers, sources: readSources(docs).sources, loaded: (id) => versionLoaded.value.get(`${version}|${id}`), error: (id) => versionErrors.value.get(`${version}|${id}`), fixedOf })
   }
 
-  return { layerInfo, layerFiles, catalog, catalogs, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, rasterRefOf, serviceTiles, serviceTile, searchFeatures, ensureFeature, retryFeature, removedLayers, restoreLayer, purgeLayer }
+  return { bringTables, layerInfo, layerFiles, catalog, catalogs, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, tableLayers, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, rasterRefOf, serviceTiles, serviceTile, searchFeatures, ensureFeature, retryFeature, removedLayers, restoreLayer, purgeLayer }
 }

@@ -22,7 +22,7 @@ import { duplicateNoteIn, placeBox, placeNote, placePage, type BoxRef } from '..
 import { parseKey, refKey } from '../core/map/refs'
 import { noteKey } from '../core/map/note-index'
 import { readNoteLinks } from '../core/map/note-links'
-import { aliveIn, flipGone, putBackRows, withRows } from '../core/map/rel-edit'
+import { cutDead, swapCut, type CutPatch } from '../core/map/cut'
 import { NoteIndexSync } from '../core/map/note-index'
 import type { Sight } from '../core/map/note-visibility'
 import type { HolderRef } from '../core/map/refs'
@@ -255,19 +255,18 @@ export function useMapNotes(d: MapNotesDeps) {
     const where = d.context?.()
     await d.edit(sceneId, (sc) => withEmbedded(sc, 'notes', id, { ...p, text: name.trim() }), () => stillHere(where))
   }
-  /** 删几个图钉（只删标记，笔记还在），合成一步；交回「恢复」（放回原位置和原叠放次序）。 */
-  async function deletePins(sceneId: string, ids: readonly string[]): Promise<() => Promise<void>> {
+  /** 删几个图钉（只删标记，笔记还在；withNotes = 上面的笔记也删，还放在别处的不删），它的关联断开，合成一步；交回「恢复」（放回原位置和原叠放次序）。 */
+  async function deletePins(sceneId: string, ids: readonly string[], opts: { withNotes?: boolean } = {}): Promise<() => Promise<void>> {
     guard()
     const sc0 = d.scenes.value.find((s) => s._id === sceneId) as Row | undefined, was = ids.map((id) => { const p = pinRaw(sceneId, id); if (!p || !sc0) throw new Error('这个图钉已经不在了'); return { id, at: embeddedIndex(sc0, 'notes', id), keep: structuredClone(p) } }).sort((a, b) => a.at - b.at)
     const where = d.context?.()
-    // 关联记在图钉上的翻过来，让还在的那头记着（同一次写入）
-    let rels: { before: unknown; after: unknown } | null = null
+    let cut: CutPatch | null = null
     const lost = new Set(ids.map((id) => refKey({ kind: 'embedded', scene: sceneId, field: 'notes', id })))
-    await d.edit(sceneId, (sc) => was.reduce((x, p) => withEmbedded(x, 'notes', p.id, null), sc), () => stillHere(where), (map) => { const after = flipGone(map.relLinks, (r) => lost.has(refKey(r)), aliveIn(map), []); if (after !== map.relLinks) rels = { before: map.relLinks, after }; return withRows(map, after) })
+    await d.edit(sceneId, (sc) => was.reduce((x, p) => withEmbedded(x, 'notes', p.id, null), sc), () => stillHere(where), (map) => { const r = cutDead(rawMap() as Row, map, (x) => lost.has(refKey(x)), opts); cut = r.patch; return r.map })
     return async () => {
       guard()
       if (was.some((p) => pinRaw(sceneId, p.id))) throw new Error('这个图钉已经回来了')
-      await d.edit(sceneId, (sc) => was.reduce((x, p) => withEmbedded(x, 'notes', p.id, p.keep, p.at), sc), () => stillHere(where), (map) => (rels ? withRows(map, putBackRows(map.relLinks, rels.after, rels.before)) : map))
+      await d.edit(sceneId, (sc) => was.reduce((x, p) => withEmbedded(x, 'notes', p.id, p.keep, p.at), sc), () => stillHere(where), (map) => (cut ? swapCut(map, cut, 'before') : map))
     }
   }
   const deletePin = (sceneId: string, id: string): Promise<() => Promise<void>> => deletePins(sceneId, [id])

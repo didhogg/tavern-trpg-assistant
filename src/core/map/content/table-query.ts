@@ -1,0 +1,294 @@
+// 资料表的查询（P8-rendering 支线 2）：一行的内容；一个对象往外指着谁；谁指着它。全部现算，不存派生结果。
+//   关系有五种来路：登记里写好的列（formats.ts）、用户指定的列（来源顶层 view[子层].refs）、一家人（同一个家庭编号）、
+//   说明里的 [[词条]]（同一张图里只对得上一个地点）、地点自带的链接（同一种网址写法的编号整批核对过）。
+//   一张表第一次要整张查时按页读一遍，按原样建索引；用户改过的行每次现叠，所以改一格两头同时变。
+import { isObject } from '../../saves/state'
+import { namesOf } from '../sources/formats'
+import { plainName } from '../sources/match-records'
+import { editIdsOf, nameFieldOf, parseSourceLayerId, sourceLayerId, type LoadedSource } from './views'
+import { DELETED, parseEditKey, settingOf, tableRefsOf, TABLE_USE, type SourceDoc } from '../sources/records'
+import { cellIds, plainCell } from '../sources/same-cell'
+import { withNestedName } from '../sources/readers/name-column'
+import type { CatalogItem, SourceObject } from '../sources/types'
+import { bindTarget, type BindTable } from './table-bind'
+import { drawnUses, layerOfItem, rowNow, rowOfExtra, tableUse } from './tables'
+import { linkedNames, urlLinks, wikiTargets } from './place-text'
+
+type Doc = Record<string, unknown>
+export interface RowRef { kind: 'feature'; layer: string; feature: string }
+export interface TableKey { source: string; item: string }
+export interface QueryEnv {
+  sources: () => readonly SourceDoc[]
+  /** 只开目录；读取缓存不在了会抛错，那张表这次就不参加。 */
+  open: (s: SourceDoc) => Promise<LoadedSource>
+  page: (l: LoadedSource, item: string, offset: number, limit: number) => Promise<readonly SourceObject[]>
+  /** 限知时不能露出来的地点（图层编号/要素编号）；不限 = 不给。 */
+  hidden?: () => ReadonlySet<string>
+}
+export interface LinkEnd { ref: RowRef; name: string; /** 在哪张表 / 哪一层。 */ table: string; /** 图上说的就是它的那些地点（它自己画在图上的不重复写）。 */ places: RowRef[]; /** 它自己就画在图上。 */ drawn: boolean }
+export interface LinkOut { role: string; /** 哪一列写的（说明、链接来的没有）。 */ col?: string; to: LinkEnd | null; /** 指着的编号找不到时，原来写的。 */ missing?: string }
+export interface LinkGroup { role: string; total: number; rows: LinkEnd[] }
+export interface RowInfo {
+  ref: RowRef; table: TableKey & { name: string }; name: string
+  columns: Array<{ key: string; name: string }>
+  values: Doc; /** 没改以前。 */ was: Doc; edited: string[]
+  /** 另一份原件里写得不一样的格子。 */
+  differs: Array<{ file: string; value: Doc }>
+  places: RowRef[]; drawn: boolean
+}
+export interface RowFilter { /** 不写 = 每一列都找。 */ col?: string; has?: string; is?: string }
+export interface RowSort { col: string; desc?: true }
+export interface RowQuery { text?: string; filter?: readonly RowFilter[]; sort?: readonly RowSort[]; offset?: number; limit?: number }
+export interface TableInfo extends TableKey { layer: string; name: string; count: number | null; scene: string | null; columns: Array<{ key: string; name: string }> }
+
+/** 一张表原件里的全部行（不含用户的修改）。 */
+interface Sheet { rows: readonly SourceObject[]; at: Map<string, number>; by: Map<string, Map<string, number[]>>; texts: string[] | null }
+interface Table { s: SourceDoc; l: LoadedSource; it: CatalogItem; layer: string }
+interface Def { from: Table; col: string; to: Table; role: string; back: string; selfNone: boolean; registered: boolean }
+interface Registered { col: string; to: string; role: string; back: string; selfNone?: true }
+
+const PAGE = 1000, KEEP = 24
+const keyOf = (t: TableKey): string => `${t.source}\n${t.item}`
+export const refKeyOf = (r: RowRef): string => `${r.layer}/${r.feature}`
+const propsOf = (v: unknown): Doc => (isObject(v) ? (v.type === 'Feature' ? (isObject(v.properties) ? v.properties : {}) : v) : {})
+/** 列的次序和原来的表头；读取器没写的看内容。 */
+const columnsOf = (it: CatalogItem): Array<{ key: string; name: string }> => (Array.isArray(it.detail.columns) ? it.detail.columns as Array<{ key: string; name: string }> : (Array.isArray(it.detail.propertyKeys) ? it.detail.propertyKeys as string[] : []).map((key) => ({ key, name: key }))).filter((c) => !c.key.startsWith('_') || c.key === '_group')
+
+export class TableQuery {
+  private sheets = new Map<string, Promise<Sheet>>()
+  private memo = new Map<string, Promise<unknown>>()
+  constructor(private readonly env: QueryEnv) {}
+
+  // ───── 读 ─────
+  private sheet(t: Table): Promise<Sheet> {
+    const k = `${t.l.key}\n${t.it.key}`, hit = this.sheets.get(k)
+    if (hit) { this.sheets.delete(k); this.sheets.set(k, hit); return hit }
+    const p = (async (): Promise<Sheet> => {
+      const rows: SourceObject[] = []
+      for (let off = 0; ; off += PAGE) { const page = await this.env.page(t.l, t.it.key, off, PAGE); rows.push(...page); if (page.length < PAGE) break }
+      return { rows, at: new Map(rows.map((r, i) => [r.id, i])), by: new Map(), texts: null }
+    })()
+    p.catch(() => this.sheets.delete(k))
+    this.sheets.set(k, p)
+    while (this.sheets.size > KEEP) this.sheets.delete(this.sheets.keys().next().value!)
+    return p
+  }
+  /** 同样的来源（不看改了哪些格子）只算一次。 */
+  private once<T>(name: string, run: () => Promise<T>): Promise<T> {
+    const sign = `${name}\n${this.env.sources().map((s) => `${s.id}|${s.batch}|${s.files.map((f) => f.hash).join()}|${s.uses.map((u) => `${u.as}:${u.scene ?? ''}:${u.level ?? ''}`).join()}|${JSON.stringify(Object.entries(s.view).map(([k, v]) => [k, v.refs, v.name]))}`).join('\n')}`
+    const hit = this.memo.get(sign)
+    if (hit) return hit as Promise<T>
+    const p = run()
+    p.catch(() => this.memo.delete(sign))
+    this.memo.set(sign, p)
+    while (this.memo.size > 12) this.memo.delete(this.memo.keys().next().value!)
+    return p
+  }
+  /** 全部表和画在图上的数据层。来源自己（修改）每次取现在的。 */
+  private async all(): Promise<Table[]> {
+    const opened = await this.once('open', async () => {
+      const out = new Map<string, LoadedSource>()
+      for (const s of this.env.sources()) {
+        if (s.parent || s.reader === 'none' || !s.uses.some((u) => u.as === 'data' || u.as === 'table')) continue
+        try { out.set(s.id, await this.env.open(s)) } catch (e) { console.warn(`[trpg-assistant] 「${s.name}」现在读不了，这次查关系没算它`, e) }
+      }
+      return out
+    })
+    return this.env.sources().flatMap((s) => { const l = opened.get(s.id); return l ? l.items.filter((i) => i.what === 'thing').flatMap((it) => { const layer = layerOfItem(s, it); return layer ? [{ s, l, it, layer }] : [] }) : [] })
+  }
+  private async tableOf(ref: RowRef): Promise<Table | null> {
+    const p = parseSourceLayerId(ref.layer)
+    return p ? (await this.all()).find((t) => t.s.id === p.source && t.it.key === p.item) ?? null : null
+  }
+  private static label(t: Table): string { return settingOf(t.s, t.it.key).label ?? (t.it.key === 'rows' || t.it.name === 'markers' ? t.s.name.replace(/\.[^.]+$/, '') : t.it.name) }
+  private static nameOf(t: Table, id: string, p: Doc): string {
+    const chosen = settingOf(t.s, t.it.key).name, from = t.it.detail.nameFrom
+    if (chosen === undefined && Array.isArray(from)) { const n = namesOf(p, from as string[])[0]; if (n) return n }
+    const f = nameFieldOf(t.s, t.it), v = f ? withNestedName(t.it.detail.naming, p)[f] : undefined
+    return typeof v === 'string' && v.trim() ? v : typeof v === 'number' ? String(v) : `${TableQuery.label(t)} ${id}`
+  }
+  /** 一列 → 编号在哪几行（原件的）。 */
+  private static index(sheet: Sheet, col: string): Map<string, number[]> {
+    let m = sheet.by.get(col)
+    if (!m) { m = new Map(); sheet.rows.forEach((r, i) => { for (const v of new Set(cellIds(propsOf(r.value)[col]))) { const l = m!.get(v); if (l) l.push(i); else m!.set(v, [i]) } }); sheet.by.set(col, m) }
+    return m
+  }
+  /** 现在这一列写着这个编号的行（改过的按改过以后的，删了的不算），照原来的次序。 */
+  private static holding(t: Table, sheet: Sheet, col: string, id: string): number[] {
+    const edited = new Set(editIdsOf(t.s, t.it.key).flatMap((x) => sheet.at.get(x) ?? [])), out = (TableQuery.index(sheet, col).get(id) ?? []).filter((i) => !edited.has(i))
+    for (const i of edited) { const now = rowNow(t.s, t.it.key, sheet.rows[i]!); if (now && cellIds(now[col]).includes(id)) out.push(i) }
+    return edited.size ? out.sort((a, b) => a - b) : out
+  }
+
+  // ───── 谁指着谁 ─────
+  private async defs(tables: readonly Table[]): Promise<Def[]> {
+    const plan = await this.once('defs', async () => {
+      const out: Array<Omit<Def, 'from' | 'to'> & { from: TableKey; to: TableKey }> = [], key = (t: Table): TableKey => ({ source: t.s.id, item: t.it.key })
+      const cards = new Map<Table, BindTable>()
+      const card = async (t: Table): Promise<BindTable> => { if (!cards.has(t)) cards.set(t, { key: keyOf(key(t)), file: t.s.name, ...(typeof t.it.detail.list === 'string' ? { list: t.it.detail.list } : {}), ids: new Set((await this.sheet(t)).at.keys()), named: !!nameFieldOf(t.s, t.it) || Array.isArray(t.it.detail.nameFrom) }); return cards.get(t)! }
+      for (const t of tables) {
+        const chosen = tableRefsOf(t.s, t.it.key), registered = (Array.isArray(t.it.detail.refs) ? t.it.detail.refs as Registered[] : []).filter((r) => !chosen.some((c) => c.col === r.col))
+        for (const r of chosen) { const to = tables.find((x) => x.s.id === r.to.source && x.it.key === r.to.item); if (to) out.push({ from: key(t), to: key(to), col: r.col, role: r.col, back: `${TableQuery.label(t)}（${r.col}）`, selfNone: false, registered: false }) }
+        for (const path of new Set(registered.map((r) => r.to))) {
+          const mine = registered.filter((r) => r.to === path)
+          let to = tables.find((x) => x.s.id === t.s.id && x.it.key === path)
+          if (!to && t.s.reader === 'table') {
+            const sheet = await this.sheet(t), values = new Set(mine.flatMap((r) => [...TableQuery.index(sheet, r.col).keys()]))
+            // 先找一起导入又跟着同一张图的，再找跟着同一张图的（换过文件）、一起导入的，再找别的独立的表
+            const scene = tableUse(t.s)?.scene, others = tables.filter((x) => x.s.id !== t.s.id && tableUse(x.s)), near = others.filter((x) => tableUse(x.s)?.scene === scene), mates = (l: Table[]): Table[] => l.filter((x) => x.s.batch === t.s.batch), tiers = [mates(near), scene ? near : [], mates(others), scene ? [] : near]
+            for (const tier of tiers) { const hit = bindTarget({ key: keyOf(key(t)), file: t.s.name }, path, values, await Promise.all(tier.map(card))); if (hit) { to = tier.find((x) => keyOf(key(x)) === hit); break } }
+          }
+          if (to) for (const r of mine) out.push({ from: key(t), to: key(to), col: r.col, role: r.role, back: r.back, selfNone: !!r.selfNone, registered: true })
+        }
+      }
+      return out
+    })
+    const by = new Map(tables.map((t) => [keyOf({ source: t.s.id, item: t.it.key }), t]))
+    return plan.flatMap((d) => { const from = by.get(keyOf(d.from)), to = by.get(keyOf(d.to)); return from && to ? [{ ...d, from, to }] : [] })
+  }
+
+  // ───── 行和图上的地点 ─────
+  private async attached(tables: readonly Table[]): Promise<{ toPlaces: Map<string, RowRef[]>; toRows: Map<string, RowRef[]> }> {
+    return this.once('attached', async () => {
+      const toPlaces = new Map<string, RowRef[]>(), toRows = new Map<string, RowRef[]>()
+      const add = (m: Map<string, RowRef[]>, k: string, r: RowRef): void => { const l = m.get(k); if (l) l.push(r); else m.set(k, [r]) }
+      for (const h of tables) {
+        if (!Array.isArray(h.it.detail.records)) continue
+        for (const o of (await this.sheet(h)).rows) for (const x of o.extra ?? []) {
+          const hit = rowOfExtra(this.env.sources(), h.s, x, (id, item) => tables.some((y) => y.s.id === id && y.it.key === item)), t = hit && tables.find((y) => y.s.id === hit.s.id && y.it.key === hit.item)
+          if (!hit || !t) continue
+          const row: RowRef = { kind: 'feature', layer: t.layer, feature: hit.id }, places = drawnUses(h.s, h.it).map((u): RowRef => ({ kind: 'feature', layer: h.layer.replace(encodeURIComponent(drawnUses(h.s, h.it)[0]!), encodeURIComponent(u)), feature: o.id }))
+          for (const p of places) { add(toPlaces, refKeyOf(row), p); add(toRows, refKeyOf(p), row) }
+        }
+      }
+      return { toPlaces, toRows }
+    })
+  }
+  private async end(t: Table, id: string, tables: readonly Table[]): Promise<LinkEnd | null> {
+    const sheet = await this.sheet(t), i = sheet.at.get(id), now = i === undefined ? null : rowNow(t.s, t.it.key, sheet.rows[i]!)
+    if (!now) return null
+    const ref: RowRef = { kind: 'feature', layer: t.layer, feature: id }, hidden = this.env.hidden?.(), all = (await this.attached(tables)).toPlaces.get(refKeyOf(ref)) ?? [], places = hidden ? all.filter((p) => !hidden.has(refKeyOf(p))) : all
+    if (hidden && (hidden.has(refKeyOf(ref)) || (all.length && !places.length))) return null // 图上那个地点还没给看
+    return { ref, name: TableQuery.nameOf(t, id, now), table: TableQuery.label(t), places, drawn: drawnUses(t.s, t.it).length > 0 }
+  }
+
+  // ───── 说明里的词条、地点自带的链接 ─────
+  private texts(tables: readonly Table[]): Promise<{ out: Map<string, Array<{ role: string; to: RowRef }>>; back: Map<string, Array<{ role: string; from: RowRef }>> }> {
+    // 说明、名字都可能被改：改过的来源要重算
+    const edits = tables.filter((t) => drawnUses(t.s, t.it).length).map((t) => JSON.stringify(Object.entries(t.s.edits ?? {}).map(([k, e]) => [k, e.properties, e.$deleted]))).join()
+    return this.once(`texts\n${edits}`, async () => {
+      const out = new Map<string, Array<{ role: string; to: RowRef }>>(), back = new Map<string, Array<{ role: string; from: RowRef }>>()
+      const link = (from: RowRef, to: RowRef, role: string, rolled: string): void => {
+        const a = out.get(refKeyOf(from)) ?? [], b = back.get(refKeyOf(to)) ?? []
+        if (a.some((x) => x.role === role && refKeyOf(x.to) === refKeyOf(to))) return
+        a.push({ role, to }); b.push({ role: rolled, from }); out.set(refKeyOf(from), a); back.set(refKeyOf(to), b)
+      }
+      const scenes = new Set(tables.flatMap((t) => t.s.uses.filter((u) => u.as === 'data' && u.scene).map((u) => u.scene!)))
+      const rowsOf = async (t: Table): Promise<Array<{ ref: RowRef; name: string; p: Doc }>> => (await this.sheet(t)).rows.flatMap((o) => { const p = rowNow(t.s, t.it.key, o); return p ? [{ ref: { kind: 'feature' as const, layer: t.layer, feature: o.id }, name: TableQuery.nameOf(t, o.id, p), p }] : [] })
+      for (const scene of scenes) {
+        const here = tables.filter((t) => t.s.uses.some((u) => u.as === 'data' && u.scene === scene) && drawnUses(t.s, t.it).length), lists = await Promise.all(here.map(rowsOf)), rows = lists.flat()
+        for (const list of lists) for (const x of urlLinks(list.map((r) => ({ id: r.ref.feature, name: r.name, value: r.p })))) link(list[x.from]!.ref, list[x.to]!.ref, '链接到', '链接到这里')
+        const said = rows.map((r) => wikiTargets(r.p))
+        if (!said.some((x) => x.length)) continue
+        const names = new Map<string, Set<number>>()
+        rows.forEach((r, i) => { for (const n of new Set([r.name, ...linkedNames(r.p)].map((x) => plainName(x.replace(/_/g, ' '))))) if (n) names.set(n, (names.get(n) ?? new Set()).add(i)) })
+        said.forEach((list, i) => { for (const n of list) { const hit = [...(names.get(plainName(n.replace(/_/g, ' '))) ?? [])].filter((x) => x !== i); if (hit.length === 1) link(rows[i]!.ref, rows[hit[0]!]!.ref, '说明里提到', '说明里提到这里') } })
+      }
+      return { out, back }
+    })
+  }
+
+  // ───── 对外 ─────
+  /** 有哪些表：没画在图上的列表都算，以前导入时当数据列着、没有位置的也算；画在图上的不算。 */
+  async tables(): Promise<TableInfo[]> {
+    return (await this.all()).filter((t) => !drawnUses(t.s, t.it).length).map((t) => ({ source: t.s.id, item: t.it.key, layer: t.layer, name: TableQuery.label(t), count: typeof t.it.count === 'number' ? t.it.count : null, scene: (tableUse(t.s) ?? t.s.uses.find((u) => u.as === 'data'))?.scene ?? null, columns: columnsOf(t.it) }))
+  }
+  /** 画在图上的地点一共几个（只数 where 说的那几层；用户删掉的不算）。没算上读不了的来源。 */
+  async placesWhere(where: (layer: string) => boolean): Promise<number> {
+    let n = 0
+    for (const t of await this.all()) for (const u of drawnUses(t.s, t.it)) if (where(sourceLayerId(t.s.id, u, t.it.key))) n += (typeof t.it.count === 'number' ? t.it.count : (await this.sheet(t)).rows.length) - Object.entries(t.s.edits ?? {}).filter(([k, e]) => e[DELETED] && parseEditKey(k)?.item === t.it.key).length
+    return n
+  }
+  /** 一行的内容。 */
+  async row(ref: RowRef): Promise<RowInfo | null> {
+    const tables = await this.all(), t = await this.tableOf(ref)
+    if (!t) return null
+    const sheet = await this.sheet(t), i = sheet.at.get(ref.feature), end = await this.end(t, ref.feature, tables)
+    if (i === undefined || !end) return null
+    const o = sheet.rows[i]!, clean = (p: Doc): Doc => Object.fromEntries(Object.entries(p).filter(([k]) => k !== '_label')), was = clean(propsOf(o.value)), values = clean(rowNow(t.s, t.it.key, o)!)
+    return { ref: end.ref, table: { source: t.s.id, item: t.it.key, name: TableQuery.label(t) }, name: end.name, columns: columnsOf(t.it), values, was, edited: [...new Set([...Object.keys(was), ...Object.keys(values)])].filter((k) => JSON.stringify(was[k]) !== JSON.stringify(values[k])), differs: tableUse(t.s) ? (o.extra ?? []).filter((x) => !x.at).map((x) => ({ file: x.file, value: x.value })) : [], places: end.places, drawn: end.drawn }
+  }
+  /** 一张表按条件找、按列排、按页取。 */
+  async rows(key: TableKey, q: RowQuery = {}): Promise<{ total: number; rows: Array<{ ref: RowRef; name: string; values: Doc; edited: boolean }> }> {
+    const tables = await this.all(), t = tables.find((x) => x.s.id === key.source && x.it.key === key.item), offset = q.offset ?? 0, limit = q.limit ?? 100
+    if (!t) throw new Error('这张表不在了')
+    const sheet = await this.sheet(t), edited = new Set(editIdsOf(t.s, t.it.key)), cols = columnsOf(t.it).map((c) => c.key)
+    const now = (i: number): Doc | null => rowNow(t.s, t.it.key, sheet.rows[i]!)
+    const text = q.text?.trim().toLowerCase(), filter = (q.filter ?? []).filter((f) => f.has || f.is !== undefined)
+    const joined = (p: Doc): string => cols.map((c) => plainCell(p[c])).join('\n').toLowerCase()
+    if ((text || filter.some((f) => !f.col)) && !sheet.texts) sheet.texts = sheet.rows.map((r) => joined(propsOf(r.value)))
+    const fits = (i: number, p: Doc): boolean => {
+      const whole = (): string => (edited.has(sheet.rows[i]!.id) ? joined(p) : sheet.texts![i]!)
+      if (text && !whole().includes(text)) return false
+      return filter.every((f) => { const v = f.col ? plainCell(p[f.col]) : whole(); return (f.is === undefined || v === f.is) && (!f.has || v.toLowerCase().includes(f.has.toLowerCase())) })
+    }
+    const hidden = this.env.hidden?.().size ? this.env.hidden() : null, places = hidden ? (await this.attached(tables)).toPlaces : null
+    let hits: number[] = []
+    sheet.rows.forEach((r, i) => { const p = now(i); if (!p || !fits(i, p)) return; const on = places?.get(refKeyOf({ kind: 'feature', layer: t.layer, feature: r.id })); if (on?.length && on.every((x) => hidden!.has(refKeyOf(x)))) return; hits.push(i) })
+    if (q.sort?.length) {
+      const order = new Intl.Collator('zh', { numeric: true, sensitivity: 'base' }), keys = new Map(hits.map((i) => { const p = now(i)!; return [i, q.sort!.map((s) => plainCell(p[s.col]))] as const }))
+      hits = hits.sort((a, b) => { for (const [n, s] of q.sort!.entries()) { const x = keys.get(a)![n]!, y = keys.get(b)![n]!; if (!x !== !y) return x ? -1 : 1; const d = order.compare(x, y); if (d) return s.desc ? -d : d } return a - b })
+    }
+    return { total: hits.length, rows: hits.slice(offset, offset + limit).map((i) => { const id = sheet.rows[i]!.id, p = now(i)!; return { ref: { kind: 'feature', layer: t.layer, feature: id }, name: TableQuery.nameOf(t, id, p), values: p, edited: edited.has(id) } }) }
+  }
+  /** 一个对象往外指着谁。图上的地点：连它挂着的那几行资料一起算。 */
+  async out(ref: RowRef): Promise<LinkOut[]> {
+    const tables = await this.all(), defs = await this.defs(tables), out: LinkOut[] = [], self = await this.selves(ref, tables)
+    for (const { t, id } of self) {
+      const sheet = await this.sheet(t), i = sheet.at.get(id), now = i === undefined ? null : rowNow(t.s, t.it.key, sheet.rows[i]!)
+      if (!now) continue
+      for (const d of defs.filter((x) => x.from.layer === t.layer)) for (const v of new Set(cellIds(now[d.col]))) {
+        if (d.selfNone && v === id) continue
+        const there = (await this.sheet(d.to)).at.has(v)
+        // 目标表第 0 格是占位的：写 0 就是没有
+        if (!there && v === '0' && d.registered) continue
+        const to = there ? await this.end(d.to, v, tables) : null
+        if (to) out.push({ role: d.role, col: d.col, to }); else if (!there) out.push({ role: d.role, col: d.col, to: null, missing: v })
+      }
+      const f = t.it.detail.family as { child: string; parent: string } | undefined
+      if (f) {
+        const kin = async (fam: string, col: string, role: string): Promise<void> => { for (const n of TableQuery.holding(t, sheet, col, fam)) { const other = sheet.rows[n]!.id; if (other === id) continue; const to = await this.end(t, other, tables); if (to && !out.some((x) => x.role === role && x.to?.ref.feature === other)) out.push({ role, to }) } }
+        for (const fam of cellIds(now[f.child])) { await kin(fam, f.parent, '父母'); await kin(fam, f.child, '兄弟姐妹') }
+        for (const fam of cellIds(now[f.parent])) { await kin(fam, f.parent, '孩子的另一位家长'); await kin(fam, f.child, '子女') }
+      }
+    }
+    for (const x of (await this.texts(tables)).out.get(refKeyOf(ref)) ?? []) { const t = tables.find((y) => y.layer === x.to.layer)!, to = await this.end(t, x.to.feature, tables); if (to) out.push({ role: x.role, to }) }
+    return out
+  }
+  /** 谁指着它：按关系名分组，每组带总数，按页取。role 给了 = 只要那一组。 */
+  async back(ref: RowRef, page: { role?: string; offset?: number; limit?: number } = {}): Promise<LinkGroup[]> {
+    const tables = await this.all(), defs = await this.defs(tables), groups = new Map<string, Array<{ t: Table; id: string }>>()
+    const add = (role: string, t: Table, id: string): void => { if (page.role !== undefined && role !== page.role) return; const l = groups.get(role) ?? []; if (!l.some((x) => x.t === t && x.id === id)) l.push({ t, id }); groups.set(role, l) }
+    for (const { t, id } of await this.selves(ref, tables)) for (const d of defs.filter((x) => x.to.layer === t.layer)) {
+      const sheet = await this.sheet(d.from), had = groups.get(d.back)
+      const rows = TableQuery.holding(d.from, sheet, d.col, id).map((i) => sheet.rows[i]!.id).filter((x) => !(d.selfNone && d.from.layer === t.layer && x === id))
+      if (!rows.length || (page.role !== undefined && page.role !== d.back)) continue
+      if (had) rows.forEach((x) => add(d.back, d.from, x)); else groups.set(d.back, rows.map((x) => ({ t: d.from, id: x })))
+    }
+    for (const x of (await this.texts(tables)).back.get(refKeyOf(ref)) ?? []) add(x.role, tables.find((y) => y.layer === x.from.layer)!, x.from.feature)
+    const offset = page.offset ?? 0, limit = page.limit ?? 50, out: LinkGroup[] = [], limited = !!this.env.hidden?.().size
+    for (const [role, list] of groups) {
+      // 限知时先去掉不能露的再数，数字也不能露
+      const seen = limited ? (await Promise.all(list.map((x) => this.end(x.t, x.id, tables)))).filter((x): x is LinkEnd => !!x) : null
+      const rows = seen ? seen.slice(offset, offset + limit) : (await Promise.all(list.slice(offset, offset + limit).map((x) => this.end(x.t, x.id, tables)))).filter((x): x is LinkEnd => !!x)
+      if (seen ? seen.length : list.length) out.push({ role, total: seen?.length ?? list.length, rows })
+    }
+    return out
+  }
+  /** 这个对象是哪几行：它自己，图上的地点连它挂着的资料。 */
+  private async selves(ref: RowRef, tables: readonly Table[]): Promise<Array<{ t: Table; id: string }>> {
+    const own = await this.tableOf(ref), more = (await this.attached(tables)).toRows.get(refKeyOf(ref)) ?? []
+    return [...(own ? [{ t: own, id: ref.feature }] : []), ...more.flatMap((r) => { const t = tables.find((x) => x.layer === r.layer); return t ? [{ t, id: r.feature }] : [] })]
+  }
+}
+export const isTableLayer = (layer: string): boolean => parseSourceLayerId(layer)?.use === TABLE_USE

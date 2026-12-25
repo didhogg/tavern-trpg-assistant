@@ -1,14 +1,14 @@
-// 关联的加、改、去掉，和东西被删、被复制时跟着走（单元 3 §2.1、§2.4）。纯函数：收地图块，交回新的地图块和「怎么还回去」。
+// 关联的加、改、去掉，和东西被删（断开）、被复制时跟着走（单元 3 §2.1、§2.4）。纯函数：收地图块，交回新的地图块和「怎么还回去」。
 //   一条关联两头算同一条：钥匙是两头排好序拼起来，从哪头加、从哪头改都一样。
 //   存在三种地方：map.relLinks（新加的都在这）；地点、地图自己的 relatedPlaces / links / images（以前加的，没写说明就留在原处）。
 //   只动要动的那几行：别的行，连读不懂的，都是原来那个对象。
 import { MAP_FLAG } from './data'
-import { layerSceneResolver } from './layer-scene'
+import { layerSceneResolver, onTableLayer } from './layer-scene'
 import { putRawFeature, rawFeature, setFeatureProps } from './content/write'
 import { withSceneFlag } from './scene-flag'
 import { readRelLink, type AssetUse, type RelLink, type RelSaid } from './note-links'
 import { refKey, spotOf, wholeOf, type ExtRef, type HolderRef, type TargetRef } from './refs'
-import { DELETED, parseEditKey, useKeyOf } from './sources/records'
+import { DELETED, parseEditKey, settingOf, useKeyOf, type SourceDoc } from './sources/records'
 import { parseSourceLayerId, sourceLayerId } from './content/views'
 
 type Row = Record<string, unknown>
@@ -265,47 +265,35 @@ export function aliveIn(map: Row): (r: TargetRef) => boolean {
     if (r.kind === 'scene') return !!sceneOf(map, r.scene)
     if (r.kind === 'embedded') return list(sceneOf(map, r.scene)?.[r.field]).some((x) => isObject(x) && x._id === r.id)
     if (r.kind !== 'feature') return r.kind !== 'ext'
-    if (!scene(r.layer)) return false
     const src = parseSourceLayerId(r.layer)
+    if (onTableLayer(r.layer) ? !list(map.sources).some((x) => isObject(x) && x.id === src?.source && list(x.uses).some((u) => isObject(u) && u.as === 'table')) : !scene(r.layer)) return false
     if (!src) { const l = list(map.layers).find((x) => isObject(x) && x.id === r.layer) as Row | undefined, d = l?.data; return isObject(d) && list(d.features).some((f) => isObject(f) && String(f.id) === r.feature) }
     const s = list(map.sources).find((x) => isObject(x) && x.id === src.source) as Row | undefined
+    if (s && isObject(s.view) && settingOf(s as unknown as SourceDoc, src.item, src.use).purged) return false // 这一层已经彻底删了
     return !Object.entries(isObject(s?.edits) ? s!.edits as Row : {}).some(([k, e]) => { const at = parseEditKey(k); return !!at && at.item === src.item && at.id === r.feature && isObject(e) && !!e[DELETED] })
   }
 }
 /**
- * 删掉几样东西以后的 relLinks：记在被删那头的翻过来，让还在的那头记着（对方那里才看得到「已经不在了」和说明）；两头都没了的行去掉。
- * places = 被删的那几样自己格子里手动关联着谁（格子跟着它一起没了，所以翻成一行）。files = 被删的自己的网址、文件那几行也去掉。
+ * 断开几样东西的关联：两头任一头是它的行去掉，别人自己格子里写着它的也去掉；两头都不留（驾驶员 2026-12-25）。
+ * 只认 dead 说的这几样：以前留下的「已经不在了」的行、换文件没对上的，都不碰。
  */
-export function flipGone(rows: unknown, gone: (r: TargetRef) => boolean, alive: (r: TargetRef) => boolean, places: ReadonlyArray<{ holder: HolderRef; keys: readonly string[] }>, files = false): unknown {
-  const live = (r: TargetRef): boolean => !gone(r) && alive(r)
-  let hit = false
-  const have = new Set<string>()
-  const out = list(rows).flatMap((x) => {
-    const l = readRelLink(x)
-    if (!l) return [x]
-    const lost = gone(l.holder)
-    if (l.type !== 'entity') { if (lost && files) { hit = true; return [] } return [x] }
-    let row: unknown = x
-    if (lost && !live(l.to)) { hit = true; return [] }
-    if (!lost && gone(l.to) && !alive(l.holder)) { hit = true; return [] }
-    // 指着某一层楼、书里某一处的不翻：持有者记不下那一格，翻了就丢了
-    if (lost && l.to.kind !== 'ext' && !spotOf(l.to)) { hit = true; row = { ...(x as Row), holder: l.to, to: l.holder } }
-    have.add(pairOf(l.holder, l.to))
-    return [row]
-  })
-  for (const p of places) for (const k of p.keys) {
-    const to = placeRef(k), pair = to ? pairOf(p.holder, to) : ''
-    if (!to || to.kind === 'ext' || !live(to) || have.has(pair)) continue
-    have.add(pair); hit = true; out.push({ holder: to, type: 'entity', to: p.holder })
-  }
-  return hit ? out : rows
+export function cutRels(map: Row, dead: (r: TargetRef) => boolean): RelPatch {
+  const env = relEnvOf(() => map), gone = (r: TargetRef): boolean => dead(wholeOf(r)), drop: Array<Pick<Hit, 'where'>> = []
+  for (const { holder, props } of nativeOf(map).rows) for (const value of new Set(wordsOf(props.relatedPlaces))) { const to = placeRef(value); if (to && gone(to)) drop.push({ where: { native: holder, field: 'relatedPlaces', value } }) }
+  const rows = list(map.relLinks), left = rows.filter((x) => { const l = readRelLink(x); return !l || !(gone(l.holder) || (l.type === 'entity' && gone(l.to))) })
+  return apply(map, env, drop, left.length < rows.length ? left : null)
+}
+/** 会断开几条（同一条存了两份的算一条）。只数连着东西的，网址和文件是它自己的，不算。 */
+export function countRels(map: Row, dead: (r: TargetRef) => boolean): number {
+  const gone = (r: TargetRef): boolean => dead(wholeOf(r)), out = new Set<string>()
+  const see = (l: RelLink | null): void => { if (l?.type === 'entity' && (gone(l.holder) || gone(l.to))) out.add(pairOf(l.holder, l.to)) }
+  for (const { holder, props } of nativeOf(map).rows) for (const v of wordsOf(props.relatedPlaces)) see(moved(holder, 'relatedPlaces', v))
+  for (const x of list(map.relLinks)) see(readRelLink(x))
+  return out.size
 }
 
-/** 一张图上每样东西自己的格子里手动关联着谁（删图时翻过来用）：图自己、手画的、来源里改过的。 */
-export const placesOnScene = (map: Row, scene: string): Array<{ holder: HolderRef; keys: string[] }> => nativeOf(map).rows.filter((r) => r.scene === scene).flatMap((r) => { const keys = wordsOf(r.props.relatedPlaces); return keys.length ? [{ holder: r.holder, keys }] : [] })
 /** relLinks 换成 rows（没有这一格 = undefined）。 */
 export const withRows = (map: Row, rows: unknown): Row => (rows === map.relLinks ? map : putRows(map, rows))
-
 /** 这一次写完，这几个地点里哪些没了（来源的 = 记了删除标记）。 */
 export function lostFeatures(before: unknown, next: unknown, layer: string, ids: readonly string[]): TargetRef[] {
   if (!isObject(before) || !isObject(next)) return []
@@ -314,14 +302,6 @@ export function lostFeatures(before: unknown, next: unknown, layer: string, ids:
   const was = aliveIn(before), now = aliveIn(next)
   return maybe.map((id): TargetRef => ({ kind: 'feature', layer, feature: id })).filter((r) => was(r) && !now(r))
 }
-/** 删掉这几样以后的地图块；rows = 关联那几行原来、现在的样子（撤销用），没动 = null。env 读的是删之前的格子。 */
-export function afterDelete(next: Row, lost: readonly TargetRef[], env: RelEnv): { map: Row; rows: { before: unknown; after: unknown } | null } {
-  if (!lost.length) return { map: next, rows: null }
-  const keys = new Set(lost.map(refKey)), places = lost.flatMap((r) => { const l = r.kind === 'feature' ? list(env.props(r)?.relatedPlaces).filter((k): k is string => typeof k === 'string') : []; return l.length ? [{ holder: r as HolderRef, keys: l }] : [] })
-  const after = flipGone(next.relLinks, (r) => keys.has(refKey(wholeOf(r))), aliveIn(next), places)
-  return after === next.relLinks ? { map: next, rows: null } : { map: putRows(next, after), rows: { before: next.relLinks, after } }
-}
-
 // ───── 复制了几样东西 ─────
 /** 副本也要有的那几行：两头任一头是它的都给副本加一行，说明和秘密一起；指着这次一起复制的，换成副本。pairs = 旧键 → 新键（图层/要素）。 */
 export function rowsForCopies(map: Row, env: RelEnv, pairs: ReadonlyMap<string, string>): RelLink[] {

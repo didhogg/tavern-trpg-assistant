@@ -20,9 +20,10 @@ export interface OriginalFile {
  * 原件用作什么：一份原件可以有多种用途（同时当底图和数据，挂在不同的图 / 层级）。
  * notes（驾驶员 12-15）：日志这类独立内容进本战役笔记库（不挂地图，没有 scene / level）；日志原件靠这个用途留在战役里。
  *   地图只「指向」笔记（要素属性 note、场景里的 FVTT 地图笔记标记），不把笔记搬进地图。
+ * table（支线 2）：里面的列表当表看、当表改。一份来源只有一条；scene 只说明它跟着哪张图，没有 = 独立的表，不挂在任何图上。
  */
 export interface SourceUse {
-  as: 'base' | 'data' | 'notes'
+  as: 'base' | 'data' | 'notes' | 'table'
   scene?: string
   level?: string
   /**
@@ -85,6 +86,8 @@ export interface LayerSetting {
   category?: string
   /** 图标列（P8-5A B4）：用户指定哪一列的值是图标图片路径 / 网址；只记列名。没写 = 不从列取图标（不猜列名）。 */
   icon?: string
+  /** 用户指定的列指向（只写在来源顶层的 view 里，不分哪张图）；登记里写好的不抄进来。 */
+  refs?: TableRef[]
   /** 用户给这个子层起的名字（不改原件里的名字）。 */
   label?: string
   /** 显示样式（颜色、透明度…），只管画，不进原件。 */
@@ -153,4 +156,7 @@ export interface SourceObject {
   /** 附属资料里说同一个东西的那几行（来自哪份文件、哪个列表、原样内容）。原属性不动，两边都给。 */
   extra?: RecordExtra[]
 }
-export interface RecordExtra { file: string; list: string; value: Record<string, unknown> }
+/** at = 是哪份文件的哪个子层的哪一行（同一批里按路径找）：有它就能找到那张表现在的值；以前读好的没有。 */
+export interface RecordExtra { file: string; list: string; value: Record<string, unknown>; at?: { path: string; item: string; id: string } }
+/** 用户指定的「这一列指向谁」（来源顶层 view[子层].refs）。 */
+export interface TableRef { col: string; to: { source: string; item: string } }

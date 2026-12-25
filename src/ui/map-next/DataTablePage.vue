@@ -19,7 +19,7 @@ const toast = useToastStore()
 const PAGE = 50
 const ro = computed(() => map.readOnly || !!props.shelf)
 interface Row { id: string; props: Record<string, unknown>; geometry: unknown; edited: string[] }
-const layer = computed(() => map.allLayers.find((l) => l.id === props.layer) ?? null)
+const layer = computed(() => map.allLayers.find((l) => l.id === props.layer) ?? map.tableLayers.find((l) => l.id === props.layer) ?? null)
 const total = computed<number | null>(() => (layer.value && typeof layer.value.count === 'number' ? layer.value.count : null))
 const pages = computed(() => (total.value === null ? null : Math.max(1, Math.ceil(total.value / PAGE))))
 const page = ref(0)

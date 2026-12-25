@@ -19,6 +19,12 @@ import type { SourceLocation } from '../sources/types'
 export const list = (d: Doc, k: string): Doc[] => (Array.isArray(d[k]) ? d[k].filter(isObject) : [])
 const uid = (d: Doc) => String(d._id ?? d.id)
 const unique = (rows: Doc[]) => [...new Map(rows.map((r) => [uid(r), r])).values()]
+/** 同一张表几张图都带着：只留一份，跟着图的那一处用途优先；别的来源后来的算数。 */
+export function oneEach(sources: readonly Doc[]): Doc[] {
+  const out = new Map<string, Doc>(), follows = (s: Doc): boolean => Array.isArray(s.uses) && s.uses.some((u) => isObject(u) && typeof u.scene === 'string')
+  for (const s of sources) { const had = out.get(uid(s)); if (!had || !follows(had) || follows(s)) out.set(uid(s), s) }
+  return [...out.values()]
+}
 export function installDocs(b: Doc, d: BaseDocs): Doc {
   const id = uid(d.scene)
   return {
@@ -27,7 +33,7 @@ export function installDocs(b: Doc, d: BaseDocs): Doc {
     layers: unique([...list(b, 'layers').filter((l) => l.scene !== id), ...d.layers]),
     journal: mergeNotes([...list(b, 'journal'), ...d.notes]),
     folders: unique([...list(b, 'folders'), ...d.nfolders]),
-    sources: unique([...list(b, 'sources').filter((s) => !(Array.isArray(s.uses) && (s.uses as unknown[]).some((u) => isObject(u) && u.scene === id))), ...d.sources]),
+    sources: oneEach([...list(b, 'sources').filter((s) => !(Array.isArray(s.uses) && (s.uses as unknown[]).some((u) => isObject(u) && u.scene === id))), ...d.sources]),
     ...(d.links?.notes.length || b.noteLinks ? { noteLinks: mergeNoteLinks(readNoteLinks(b.noteLinks), readNoteLinks(d.links?.notes)) } : {}),
     ...(d.links?.rels.length || b.relLinks ? { relLinks: mergeRelLinks(readRelLinks(b.relLinks), readRelLinks(d.links?.rels)) } : {}),
   }

@@ -21,6 +21,8 @@ export function fandomFrame(raw: Doc): { width: number; height: number; at: (p: 
 /** Fandom 上的文件名：去掉 File: 前缀。空格和下划线算一样、大小写不计较，由找文件的地方比。 */
 export const fandomFile = (v: unknown): string => text(v).replace(/^\s*(File|文件|Image)\s*:/i, '').trim()
 export const sameFile = (a: string, b: string): boolean => { const n = (s: string): string => s.replace(/[\s_]+/g, ' ').trim().toLowerCase(); return !!n(a) && n(a) === n(b) }
+/** 写着的图标名和一个图片文件对不对得上：扩展名可以省。 */
+export const sameImage = (file: string, name: string): boolean => sameFile(file, name) || sameFile(file.replace(/\.[^.]+$/, ''), name)
 /** 这份地图写明引用的文件（底图、分类图标、标记图片）。 */
 export function fandomRefs(raw: Doc): { base: string; others: string[] } {
   const list = (v: unknown): Doc[] => (Array.isArray(v) ? v.filter(isObj) : [])
@@ -28,7 +30,8 @@ export function fandomRefs(raw: Doc): { base: string; others: string[] } {
 }
 
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
-export function readFandom(raw: Doc): JsonRead {
+/** pages = 连百科页面名一起记（_page：显示字和页面名常常不一样，词条认的是页面名）。 */
+export function readFandom(raw: Doc, pages = false): JsonRead {
   const problems: string[] = [], f = fandomFrame(raw)
   if (!(f.width > 0 && f.height > 0)) throw new Error('图幅（mapBounds）的两个角重合，没法摆位置')
   const cats = (raw.categories as unknown[]).filter(isObj)
@@ -39,7 +42,7 @@ export function readFandom(raw: Doc): JsonRead {
   const value = good.map((m) => {
     const p = obj(m.popup), link = obj(p.link), { position: _p, popup: _u, ...more } = m
     const label = text(link.label) || text(link.url), image = fandomFile(p.image)
-    return { type: 'Feature', geometry: { type: 'Point', coordinates: f.at(m.position as Pair) }, properties: { ...more, ...(more.categoryId !== undefined ? { categoryId: String(more.categoryId) } : {}), title: text(p.title), ...(text(p.description) ? { description: text(p.description) } : {}), ...(label ? { link: label } : {}), ...(image ? { image } : {}) } }
+    return { type: 'Feature', geometry: { type: 'Point', coordinates: f.at(m.position as Pair) }, properties: { ...more, ...(more.categoryId !== undefined ? { categoryId: String(more.categoryId) } : {}), title: text(p.title), ...(text(p.description) ? { description: text(p.description) } : {}), ...(label ? { link: label } : {}), ...(pages ? { _page: text(link.url) } : {}), ...(image ? { image } : {}) } }
   })
   // 官方说明里还没有正式写法的两样：有内容就说出来，不当没有
   for (const [k, label] of [['paths', '路线'], ['regions', '区域']] as const) if (Array.isArray(raw[k]) && (raw[k] as unknown[]).length) problems.push(`文件里还有 ${(raw[k] as unknown[]).length} 条${label}（${k}），现在读不了`)

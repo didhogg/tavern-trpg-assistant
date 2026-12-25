@@ -18,6 +18,7 @@ export type RelKind =
   | 'depends'  // from 是 to 要用的图标、贴图、样式，或者说同一批东西的附属资料
   | 'backup'   // from 是 to 这张底图的备用（内容比对过是同一张，不叠上去）
   | 'shared'   // from 在 to 的每个楼层都显示
+  | 'table'    // from 里的表跟着 to 所在的那张图
 export interface Relation {
   kind: RelKind; from: RelEnd; to: RelEnd
   /** stated 工程写明 / computed 算出来且核对过 / hint 只是像 */
@@ -42,8 +43,11 @@ export interface Seed {
 }
 export interface RelNode {
   end: RelEnd
-  role: 'map' | 'folder' | 'layer'
+  /** table = 里面的列表当表看，不上画布。 */
+  role: 'map' | 'folder' | 'layer' | 'table'
   name: string
+  /** 名字是文件里写明的标题（给新地图起名优先用它）。 */
+  titled?: true
   order?: number
   seed?: Seed
   /** 坐标系的标记（同一个值 = 能换算到一起）。没有 = 平面坐标或不知道。 */
@@ -72,7 +76,7 @@ export interface RelNode {
   mainOf?: LibraryMapId
 }
 /** left = 没有导入的（不成图、不自动放），和给用户看的原因。 */
-export interface MapRelations { nodes: RelNode[]; relations: Relation[]; left?: Array<{ end: RelEnd; why: string }>; /** 写明了底图、那张图却不在这批里的地图。 */ missing?: Array<{ end: RelEnd; name: string }> }
+export interface MapRelations { nodes: RelNode[]; relations: Relation[]; left?: Array<{ end: RelEnd; why: string; /** 和别的文件说的是同一批东西：不用再问要不要。 */ same?: true }>; /** 写明了底图、那张图却不在这批里的地图。 */ missing?: Array<{ end: RelEnd; name: string }> }
 
 export const endKey = (e: RelEnd): string => (e.item === undefined ? e.source : `${e.source}#${e.item}`)
 /** endKey 的反写法：计划里的一张底图 = 哪份文件（的哪个子层）。 */

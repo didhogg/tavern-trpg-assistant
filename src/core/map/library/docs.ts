@@ -8,7 +8,8 @@ import type { BaseDocs, Doc } from '../overlay'
 import { rewrite } from '../level-move'
 import { layerPrefix, layerSceneResolver } from '../layer-scene'
 import type { SourceUse } from '../sources/types'
-import { remapBackup } from '../sources/records'
+import { remapBackup, type SourceDoc } from '../sources/records'
+import { rerefs, retable, tablesUsed } from '../note-table'
 import { readNoteLinks, readRelLinks, remapNoteLinks, remapRelLinks, rowsInScene, relRowsOn } from '../note-links'
 
 const idOf = (d: unknown): string => (isObject(d) ? String(d._id ?? d.id ?? '') : '')
@@ -74,13 +75,28 @@ export function docsOfMap(block: Doc, sceneId: string, whole = false): BaseDocs 
   const relRows = relRowsOn(readRelLinks(block.relLinks), sceneId, sceneOf)
   for (const r of noteRows) addHold(holds, r.note, r.page)
   const byId = new Map(list(block, 'journal').map((n) => [idOf(n), n]))
-  const notes: Doc[] = []
-  for (const n of list(block, 'journal')) {
-    const id = idOf(n)
-    // 来源笔记（origin 指向这张图的图层）没有任何明确挂接时随图整篇走；已有明确挂接（主笔记槽 / 指定页 / 图钉 / 扩展挂接）就按挂接的范围，origin 不自动扩大
-    const hold: Hold | undefined = holds.get(id) ?? (layerIds.has(originLayer(n) ?? '') ? 'whole' : undefined)
-    const cut = hold ? sliceNote(byId.get(id) ?? n, hold) : null
-    if (cut) notes.push(whole ? n : cut)
+  const pickNotes = (): Doc[] => {
+    const notes: Doc[] = []
+    for (const n of list(block, 'journal')) {
+      const id = idOf(n)
+      // 来源笔记（origin 指向这张图的图层）没有任何明确挂接时随图整篇走；已有明确挂接（主笔记槽 / 指定页 / 图钉 / 扩展挂接）就按挂接的范围，origin 不自动扩大
+      const hold: Hold | undefined = holds.get(id) ?? (layerIds.has(originLayer(n) ?? '') ? 'whole' : undefined)
+      const cut = hold ? sliceNote(byId.get(id) ?? n, hold) : null
+      if (cut) notes.push(whole ? n : cut)
+    }
+    return notes
+  }
+  // 笔记里放着的表、用户指定的列指着的表：不挂在这张图上也一起带走；它那几行上挂着的笔记、关联也带上，带来的笔记里可能又放着别的表，直到不再多
+  let notes = pickNotes(), more: Doc[] = []
+  for (;;) {
+    const now = tablesUsed(list(block, 'sources') as unknown as SourceDoc[], sources as unknown as SourceDoc[], notes) as unknown as Doc[], fresh = now.filter((s) => !more.includes(s))
+    if (!fresh.length) break
+    more = now
+    const heads = fresh.map((s) => layerPrefix(idOf(s), { as: 'table' })), mine = (layer: string): string | null => (heads.some((h) => layer.startsWith(h)) ? sceneId : null)
+    for (const s of fresh) for (const e of Object.values(isObject(s.edits) ? s.edits : {})) for (const id of noteRefs(isObject(e) && isObject(e.properties) ? e.properties.note : undefined)) addHold(holds, id)
+    for (const r of rowsInScene(readNoteLinks(block.noteLinks), sceneId, mine)) if (!noteRows.includes(r)) { noteRows.push(r); addHold(holds, r.note, r.page) }
+    for (const r of readRelLinks(block.relLinks)) if (r.holder.kind === 'feature' && mine(r.holder.layer) && !relRows.some((x) => JSON.stringify(x) === JSON.stringify(r) || (x.type === 'entity' && r.type === 'entity' && JSON.stringify([x.to, x.holder]) === JSON.stringify([r.holder, r.to])))) relRows.push(r)
+    notes = pickNotes()
   }
   const kept = new Set(notes.map(idOf))
   const folders = list(block, 'folders').filter((f) => f.type === 'JournalEntry')
@@ -91,7 +107,7 @@ export function docsOfMap(block: Doc, sceneId: string, whole = false): BaseDocs 
     notes: noteRows.filter((r) => kept.has(r.note)).map((r) => ({ holder: r.holder, note: r.note, ...(r.page ? { page: r.page } : {}) }) as Doc),
     rels: relRows.map((r) => ({ ...r }) as unknown as Doc),
   }
-  return { scene, layers, notes, nfolders: folders.filter((f) => want.has(idOf(f))), sources, ...(links.notes.length || links.rels.length ? { links } : {}) }
+  return { scene, layers, notes, nfolders: folders.filter((f) => want.has(idOf(f))), sources: [...sources, ...more], ...(links.notes.length || links.rels.length ? { links } : {}) }
 }
 
 /** 同编号的笔记合成一篇：笔记本身取先到的，页按页编号取并集（同一页取先到的），原页序先到先排。 */
@@ -127,6 +143,7 @@ export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: str
   // 同一批里别的图也带着的同一篇笔记 / 文件夹：编号由批次身份表先定好（note-batch.ts），这里不再各起各的
   for (const [old, now] of opts.preset?.notes ?? []) ids.set(old, now)
   for (const [old, now] of opts.preset?.folders ?? []) ids.set(old, now)
+  for (const [old, now] of opts.preset?.tables ?? []) ids.set(old, now)
   const re = (id: unknown): string => { const k = String(id ?? ''); let v = ids.get(k); if (!v) { v = newId(); ids.set(k, v) } return v }
   const sceneId = opts.sceneId ?? re(d.scene._id)
   ids.set(String(d.scene._id ?? ''), sceneId)
@@ -158,13 +175,13 @@ export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: str
     // 出自哪份原件（导入日志时记的来源编号）：跟着来源换
     const own = pluginFlags(copy)
     if (typeof own.sourceDoc === 'string' && ids.has(own.sourceDoc)) own.sourceDoc = ids.get(own.sourceDoc)
-    return { ...copy, _id: ids.get(String(n._id))!, ...(typeof n.folder === 'string' && ids.has(n.folder) ? { folder: ids.get(n.folder) } : {}) }
+    return { ...retable(copy, (id) => ids.get(id)), _id: ids.get(String(n._id))!, ...(typeof n.folder === 'string' && ids.has(n.folder) ? { folder: ids.get(n.folder) } : {}) }
   })
   const nfolders = d.nfolders.map((f) => ({ ...structuredClone(f), _id: ids.get(String(f._id))!, ...(typeof f.folder === 'string' && ids.has(f.folder) ? { folder: ids.get(f.folder) } : {}) }))
   // 来源记录：换新编号，用途改挂新场景（楼层编号随场景原样保留），工程指向一并换；原件表（哈希、原路径）和读法原样，读取缓存照样共用
   const sources = d.sources.map((s) => {
-    const c = structuredClone(s) as Doc
-    const uses = (Array.isArray(c.uses) ? c.uses as Doc[] : []).filter((u) => u.scene === d.scene._id).map((u) => remapBackup({ ...u, scene: sceneId } as unknown as SourceUse, (id) => ids.get(id)) as unknown as Doc)
+    const c = rerefs(structuredClone(s) as unknown as SourceDoc, (id) => ids.get(id)) as unknown as Doc
+    const uses = (Array.isArray(c.uses) ? c.uses as Doc[] : []).filter((u) => usedHere(u, d.scene._id)).map((u) => u.as === 'table' ? { as: 'table', ...(u.scene === d.scene._id ? { scene: sceneId } : {}) } : remapBackup({ ...u, scene: sceneId } as unknown as SourceUse, (id) => ids.get(id)) as unknown as Doc)
     const edits = isObject(c.edits) ? { edits: Object.fromEntries(Object.entries(c.edits).map(([k, e]) => [k, isObject(e) ? { ...e, ...noted(e.properties) } : e])) } : {}
     return { ...c, ...edits, id: ids.get(String(s.id))!, uses, ...(typeof c.parent === 'string' && ids.has(c.parent) ? { parent: ids.get(c.parent) } : {}) }
   })
@@ -176,8 +193,10 @@ export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: str
   return { scene, layers, notes, nfolders, sources, ...(links ? { links } : {}) }
 }
 
+/** 这一处用途跟不跟着这张图走：挂在这张图上的；表总是跟着（它跟着的那张图不在这一份里，就成了独立的表）。 */
+const usedHere = (u: Doc, scene: unknown): boolean => u.scene === scene || u.as === 'table'
 /** 批次身份表给这一张图的笔记 / 笔记文件夹新编号（旧编号 → 新编号）。 */
-export interface NotePreset { notes: ReadonlyMap<string, string>; folders: ReadonlyMap<string, string> }
+export interface NotePreset { notes: ReadonlyMap<string, string>; folders: ReadonlyMap<string, string>; /** 几张图都带着的同一张表。 */ tables?: ReadonlyMap<string, string> }
 
 /** 存回地图库时勾掉的部分（P8-L1 L-B，设计稿 §8.3.2）：不带要素 = 图层只留图层头；不带笔记 = 笔记和笔记文件夹都不带。场景（设置、底图、楼层）总是带。 */
 export interface PushInclude { features: boolean; notes: boolean }
@@ -210,7 +229,7 @@ export function instanceOf(d: BaseDocs, newId: () => string, opts: { sceneId?: s
   d.sources.forEach((s, i) => {
     const oldId = String(s.id ?? ''), newSrc = String(out.sources[i]?.id ?? oldId)
     // reIdDocs 只留这张图上的用途、顺序不变：和新的一一对上
-    const oldUses = (Array.isArray(s.uses) ? s.uses : []).filter((u) => isObject(u) && u.scene === d.scene._id) as unknown as SourceUse[]
+    const oldUses = (Array.isArray(s.uses) ? s.uses : []).filter((u) => isObject(u) && usedHere(u, d.scene._id)) as unknown as SourceUse[]
     const newUses = (out.sources[i]?.uses ?? []) as unknown as SourceUse[]
     oldUses.forEach((u, j) => { const a = layerPrefix(oldId, u), b = layerPrefix(newSrc, newUses[j]!); if (a !== b) uses.push([a, b]) })
     if (oldId !== newSrc) sources.push([`src.${oldId}.`, `src.${newSrc}.`])

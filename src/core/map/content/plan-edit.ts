@@ -7,7 +7,7 @@ import { endOf } from './relations'
 import { uniqueName } from '../library/place'
 import { atlasOfScene } from '../atlas'
 import type { MapView } from '../data'
-import { sourceCan } from './home'
+import { homeOf, sourceCan } from './home'
 import type { ImportAnalysis } from './import'
 import type { ImportPlan, PlanLevel, PlanMap, Ref } from './plan'
 
@@ -21,7 +21,7 @@ export type DropTarget =
   /** 进本战役笔记库。 */
   | { kind: 'notes' }
 
-export type FileKind = 'image' | 'base' | 'data' | 'fvtt' | 'uvtt' | 'journal'
+export type FileKind = 'image' | 'base' | 'data' | 'table' | 'fvtt' | 'uvtt' | 'journal'
 
 const isKey = (r: Ref): r is { key: string } => 'key' in r
 const same = (a: Ref | null | undefined, b: Ref | null | undefined): boolean => !!a && !!b && (isKey(a) ? isKey(b) && a.key === b.key : !isKey(b) && a.id === b.id)
@@ -42,6 +42,7 @@ export function fileKind(a: ImportAnalysis, source: string): FileKind {
   if (can.base) return 'base'
   if (can.scene) return d!.reader === 'fvtt' ? 'fvtt' : 'uvtt'
   if (can.article) return 'journal'
+  if (can.table && !a.loaded[source]!.items.some((i) => i.what === 'thing' && homeOf(i) === 'feature')) return 'table'
   return 'data'
 }
 
@@ -80,7 +81,7 @@ function removeMaps(p: ImportPlan, keys: Set<string>): ImportPlan {
   const levelKeys = new Set(p.levels.filter((l) => isKey(l.map) && keys.has(l.map.key)).map((l) => l.key))
   p.maps = p.maps.filter((m) => !keys.has(m.key)).map((m) => ({ ...m, parent: lift(m.parent) }))
   p.levels = p.levels.filter((l) => !levelKeys.has(l.key))
-  p.puts = p.puts.filter((x) => x.as === 'notes' || !(isKey(x.map) && keys.has(x.map.key)))
+  p.puts = p.puts.flatMap((x) => (x.as === 'notes' || !x.map || !(isKey(x.map) && keys.has(x.map.key)) ? [x] : x.as === 'table' ? [{ ...x, map: null }] : []))
   return dropEmpty(p)
 }
 /** 没有图的待建地图集、待建文件夹去掉（文件夹里还有装着图的下级 = 留着）。 */
@@ -199,6 +200,8 @@ export function assign(a: ImportAnalysis, plan: ImportPlan, view: MapView, sourc
     p.puts.push({ source, as: 'base', map: target.map, level: { id: lv.id } })
     return p
   }
+  // 表：放到图上 = 跟着那张图；放到地图集 = 独立的表，不为它建地图
+  if (kind === 'table') { p.puts.push({ source, as: 'table', map: target.kind === 'atlas' ? null : target.map }); return dropEmpty(p) }
   // 数据 / 只保存的原件
   if (target.kind === 'atlas') { const m = newMap(target.atlas, null, name); p.puts.push({ source, as: 'data', map: m, level: null }); return p }
   if (target.kind === 'map') { p.puts.push({ source, as: 'data', map: target.map, level: null }); return p }
@@ -302,7 +305,7 @@ export function mergePending(plan: ImportPlan, view: MapView, key: string, into:
   // 整张图都有的数据：合进去后只属于原来那一层（只有一层时）；多层的图整图数据挂到目标图整张
   const whole = p.puts.filter((x) => x.as === 'data' && same(x.map, { key }) && !x.level)
   p.levels = p.levels.map((l) => (same(l.map, { key }) ? { ...l, map: into } : l))
-  p.puts = p.puts.map((x) => (x.as === 'data' && same(x.map, { key }) ? { ...x, map: into, level: x.level ?? (mine.length === 1 ? { key: mine[0]!.key } : null) } : x))
+  p.puts = p.puts.map((x) => (x.as === 'data' && same(x.map, { key }) ? { ...x, map: into, level: x.level ?? (mine.length === 1 ? { key: mine[0]!.key } : null) } : x.as === 'table' && same(x.map, { key }) ? { ...x, map: into } : x))
   if (!mine.length && !whole.length) throw new Error('这张图是空的，没有可以合进去的层级')
   p.maps = p.maps.filter((x) => x.key !== key).map((x) => (x.parent && same(x.parent, { key }) ? { ...moveTo(x, toAtlas), parent: into } : x))
   return dropEmpty(p)

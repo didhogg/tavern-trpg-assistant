@@ -2,7 +2,7 @@
 //   按列表、按批核对：图上这一批的每一个都要在列表里找得到同编号的；光编号相同不算（很多软件各个列表都从 1 编起），还要有一样证据：
 //     名字全部对上（两边都没写名字的算一致，但至少要有写了名字的）；或者位置全部对上——同一套图幅里，误差不超过图形自己的大小，而且别的行都离得明显更远。
 //   有一个对不上，这个列表整个不挂，说出是哪一个。不认软件、不认列名、不设数量门槛。
-import { atPath, isObj, type RecordForm, type RecordList } from './formats'
+import { atPath, isObj, namesOf, type RecordForm, type RecordList } from './formats'
 
 export interface Figure { /** 这个图形自己的键（缓存里的对象编号）。 */ key: string; id: string; names: readonly string[]; at?: readonly [number, number]; /** 图形的大小（半条对角线），和 at 同一种单位。 */ reach?: number }
 export interface Row { id: string; names: readonly string[]; at?: readonly [number, number]; value: Record<string, unknown> }
@@ -48,13 +48,13 @@ export function matchRecords(figures: readonly Figure[], rows: readonly Row[]): 
 }
 
 export interface RecordTable { list: RecordList; rows: Row[] }
-/** 登记的列表 → 逐行（没有编号的占位行、作者标了删除的行不算）。scale = 资料图幅 → 目标图幅的倍数。 */
-export function recordTables(raw: unknown, form: RecordForm): RecordTable[] {
-  return form.lists.flatMap((list): RecordTable[] => {
+/** 登记的列表 → 逐行（没有编号的占位行、作者标了删除的行不算）。all = 连只当表看的列表也要。 */
+export function recordTables(raw: unknown, form: RecordForm, all = false): RecordTable[] {
+  return form.lists.filter((l) => all || !l.tablesOnly).flatMap((list): RecordTable[] => {
     const v = atPath(raw, list.path)
     if (!Array.isArray(v)) return []
     const rows = v.filter(isObj).filter((r) => (typeof r[list.id] === 'string' || typeof r[list.id] === 'number') && r.removed !== true).map((r): Row => {
-      const names = list.name.map((n) => n.split(' ').map((k) => (typeof r[k] === 'string' ? r[k] as string : '')).filter(Boolean).join(' ')).filter(Boolean)
+      const names = namesOf(r, list.name)
       const x = list.x ? r[list.x] : undefined, y = list.y ? r[list.y] : undefined
       return { id: String(r[list.id]), names, ...(typeof x === 'number' && typeof y === 'number' ? { at: [x, y] as const } : {}), value: r }
     })
@@ -85,4 +85,18 @@ export function batchesOf(objs: ReadonlyArray<{ id: string; properties: Record<s
   const by = new Map<string, string[]>()
   objs.forEach((o) => { const v = String(o.properties[best.key]); by.set(v, [...(by.get(v) ?? []), o.id]) })
   return [...by].map(([label, ids]) => ({ label, ids }))
+}
+
+/** 两份资料说的是不是同一批东西：编号正好是同一组，写了名字的名字也都一样（至少要有写了名字的）。 */
+export function sameRows(a: readonly Row[], b: readonly Row[]): boolean {
+  if (a.length !== b.length) return false
+  const by = new Map(b.map((r) => [r.id, r]))
+  let named = false
+  for (const r of a) {
+    const o = by.get(r.id)
+    if (!o) return false
+    const mine = r.names.map(plainName).filter(Boolean), theirs = new Set(o.names.map(plainName).filter(Boolean))
+    if (mine.length && theirs.size) { if (!mine.some((n) => theirs.has(n))) return false; named = true }
+  }
+  return named
 }

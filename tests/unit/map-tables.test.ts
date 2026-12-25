@@ -1,0 +1,235 @@
+// 资料表（P8-rendering 支线 2）：分隔表怎么读、按形状认地点数据、对上地点、关系两头查、改格子、换文件、复制。预期照开发指令和自造的原文写，不照代码。
+import { describe, expect, it } from 'vitest'
+import { bench } from './map-tables-bench'
+import { hasGeometryColumn, readDelimited } from '../../src/core/map/sources/readers/delimited'
+import { columnNames, hasPlaces, readPlaces, recordRows } from '../../src/core/map/sources/readers/places'
+import { placeImages } from '../../src/core/map/sources/builders/tables'
+import { linkedNames, plainWiki, urlLinks, wikiTargets } from '../../src/core/map/content/place-text'
+import { deleteFeatures, resetFeatureProp, setFeatureProps } from '../../src/core/map/content/write'
+import { sourceViews } from '../../src/core/map/content/views'
+import { liveExtra, tableViews } from '../../src/core/map/content/tables'
+import { readSources, setLayerSettings, setTableRef, type SourceDoc } from '../../src/core/map/sources/records'
+import { docsOfMap } from '../../src/core/map/library/docs'
+import { placeCopies } from '../../src/core/map/library/place'
+import { sliceForExport } from '../../src/core/map/library/export'
+import { notesWithTable, readTableBlock } from '../../src/core/map/note-table'
+import { carryOver, defaultDecisions, heldObjects, objectFact, planReplace, replaceData } from '../../src/core/map/file-replace'
+import { entriesText } from '../../src/core/map/journal'
+import { docToEntries, entriesToDoc } from '../../src/core/map/note-doc'
+import { cutDead, deadBetween, lossOf, swapCut } from '../../src/core/map/cut'
+import { deleteScene } from '../../src/core/map/ops'
+import { aliveIn } from '../../src/core/map/rel-edit'
+import type { TableQuery } from '../../src/core/map/content/table-query'
+import type { OriginalFile } from '../../src/core/map/sources/types'
+
+type Doc = Record<string, unknown>
+const bytes = (s: string): Uint8Array => new TextEncoder().encode(s)
+const HOMES = 'id,name\n1,学堂\n2,磨坊\n3,磨坊\n'
+const PEOPLE = 'id,firstName,lastName,placeOfWork,placeOfResidence,placeOfStudy,childInFamilies,parentInFamilies,strength\n7,"阿","甲",1,2,"","\\"\\"","\\"5,6\\"",3\n8,"阿","乙","",2,1,"\\"5\\"","\\"\\"",1\n9,"阿","丙",1,3,"","\\"\\"","\\"5\\"",2\n'
+const GEO = JSON.stringify({ type: 'FeatureCollection', features: ([[1, '学堂'], [2, '磨坊'], [3, '磨坊']] as const).map(([id, name], i) => ({ type: 'Feature', properties: { id, name }, geometry: { type: 'Polygon', coordinates: [[[i, 0], [i + 0.5, 0], [i, 1], [i, 0]]] } })) })
+const town = (more: Record<string, string> = {}) => ({ '镇.geojson': GEO, '镇-屋.csv': HOMES, '镇-人.csv': PEOPLE, ...more })
+const all = async (q: TableQuery) => { const t = await q.tables(); return { homes: t.find((x) => x.count === 3 && /屋|建筑/.test(x.name))!, people: t.find((x) => /人/.test(x.name))! } }
+const who = async (q: TableQuery, layer: string, id: string, role: string): Promise<string[]> => (await q.back({ kind: 'feature', layer, feature: id }, { role }))[0]?.rows.map((x) => x.name) ?? []
+
+describe('分隔表', () => {
+  it('两种转义各读一遍，选错得少的；格子原样，不转数字、不去空格、不拆数组', () => {
+    const r = readDelimited(bytes('编号,名,族\n007," 甲 ","\\"4,5\\""\n8,"乙, 二","\\"\\""\n'))
+    expect(r.how.escape).toBe('\\'); expect(r.rows).toEqual([{ 编号: '007', 名: ' 甲 ', 族: '"4,5"' }, { 编号: '8', 名: '乙, 二', 族: '""' }])
+    expect(readDelimited(bytes('a;b\n"他说""好""";null\n')).rows).toEqual([{ a: '他说"好"', b: 'null' }])
+  })
+  it('重名、没名字的表头按位置区分；格数不齐的行报文件里的第几行，内容不丢', () => {
+    const r = readDelimited(bytes('名,名,,值\n"两\n行",b,c,d\n短\n长,1,2,3,多\n'))
+    expect(r.columns.map((c) => c.key)).toEqual(['名', '名（2）', '列 3', '值', '列 5']); expect(r.columns.map((c) => c.name)).toEqual(['名', '名', '', '值', ''])
+    expect(r.bad).toEqual([{ line: 4, cells: 1 }, { line: 5, cells: 5 }]); expect(r.rows[2]!['列 5']).toBe('多')
+  })
+  it('不是 UTF-8 的写明按什么读的，不悄悄换成问号', () => { const r = readDelimited(new Uint8Array([0xc3, 0xfb, 0x2c, 0x61, 0x0a, 0xbc, 0xd7, 0x2c, 0x31])); expect([r.how.encoding, r.rows]).toEqual(['GB18030', [{ 名: '甲', a: '1' }]]) })
+  it('带几何列的归 GDAL', () => { expect([hasGeometryColumn('id,WKT\n1,x'), hasGeometryColumn('id,形\n1,"POLYGON ((0 0,1 1,1 0,0 0))"'), hasGeometryColumn('id,名\n1,Point of view')]).toEqual([true, true, false]) })
+})
+
+describe('按形状认地点数据', () => {
+  const raw = { 图: { title: '某城' }, corners: { top_left: [0, 100], bottom_right: [200, 0], order: 'xy' }, kinds: [{ id: 1, name: '店', icon: 'shop' }, { id: 2, name: '庙', icon: 'temple.svg' }], areas: [{ id: 10, name: '东区', shape: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] } }], spots: [{ id: 5, name: '甲店', kind_type: 1, area_id: 10, x: 20, y: 90 }, { id: 6, name: '乙庙', kind_type: 2, area_id: null, x: 200, y: 0 }, { id: 7, name: '丙店', kind_type: 1, area_id: 10, x: 0, y: 100 }] }
+  it('分类、区域、图幅和方向、别的编号列', () => {
+    expect(hasPlaces(raw)).toBe(true)
+    const r = readPlaces(raw), by = new Map(r.items.map((i) => [i.key, i])), pts = r.objects.get('spots')!.map((o) => (o.value as { geometry: { coordinates: number[] } }).geometry.coordinates)
+    expect(pts).toEqual([[20, 10], [200, 100], [0, 0]]); expect(by.get('spots')!.detail.pixelFrame).toEqual({ width: 200, height: 100 })
+    expect(by.get('spots')!.detail.category).toMatchObject({ field: 'kind_type', list: [{ id: '1', name: '店', icon: 'shop' }, { id: '2', name: '庙' }] })
+    expect(by.get('spots')!.detail.refs).toEqual([{ col: 'area_id', to: 'areas', role: 'area_id', back: 'spots（area_id）' }])
+    expect((r.objects.get('areas')![0]!.value as { geometry: { type: string } }).geometry.type).toBe('Polygon'); expect(r.root.title).toBe('某城')
+  })
+  it('两个角横竖都反着写：只说明上面大下面小，不左右翻', () => { const r = readPlaces({ box: { topLeft: [100, 100], bottomRight: [0, 0] }, marks: { 甲: [{ name: 'a', lat: 90, lon: 10 }], 乙: [{ name: 'b', lat: 0, lon: 100 }] } }); expect(r.objects.get('marks')!.map((o) => (o.value as { geometry: { coordinates: number[] } }).geometry.coordinates)).toEqual([[10, 10], [100, 100]]) })
+  it('没写图幅：标明方向没写', () => { const r = readPlaces({ list: [{ title: 'a', x: 1, y: 2 }, { title: 'b', x: 3, y: 4 }] }); expect(r.items[0]!.detail.direction).toBe('unknown'); expect(r.problems.join()).toMatch(/没写图幅/) })
+  it('列名和表名要对得上，光取值找得到不算', () => { expect([columnNames('region_id', 'regions'), columnNames('parentRegionId', 'regions'), columnNames('category_id', 'categories'), columnNames('strength', 'regions'), columnNames('region', 'regions'), columnNames('order_id', 'regions')]).toEqual([true, true, true, false, false, false]) })
+  it('写着完整瓦片网址的是在线底图，级别照写的用；没写网站的不替它补', () => {
+    const r = readPlaces({ ...raw, conf: { sets: [{ name: '日', pattern: 'https://t.example/{z}/{y}/{x}.jpg', min_zoom: 3, max_zoom: 7 }, { name: '夜', pattern: 'https://t.example/n/{z}/{x}/{-y}.png' }, { pattern: 'tiles/{z}/{x}/{y}.png' }] } }), pics = r.items.filter((i) => i.what === 'picture')
+    expect(pics.map((i) => [i.name, (i.detail.service as { minzoom: number }).minzoom, (i.detail.service as { maxzoom: number }).maxzoom, (i.detail.service as { scheme: string }).scheme])).toEqual([['日', 3, 7, 'xyz'], ['夜', 0, 30, 'tms']])
+    expect(pics.map((i) => [i.problems, i.detail.baseOrder])).toEqual([[undefined, undefined], [undefined, undefined]]); expect(r.problems.join()).toMatch(/底图网址不完整/); expect(r.problems.join()).toMatch(/没写署名/); expect(r.items.some((i) => i.key === 'conf.sets')).toBe(false)
+  })
+  it('没有名字、没有坐标列的：不认识；一行行的记录能当表', () => { expect([hasPlaces({ A: ['名', [1, 2], 3], B: ['名', [3, 4], 5] }), recordRows({ A: ['名', [1, 2], 3] }).length, recordRows({ v: 1, 列: [{ 号: 1, 名: 'a' }, { 号: 2, 名: 'b' }] }).length, recordRows({ 设置: { a: 1 } }).length]).toEqual([false, 0, 1, 0]) })
+  it('图标：可以不写扩展名、大小写不计较；同名的地点不算图标', () => { const f = (name: string) => ({ name, path: `图/${name}` }) as OriginalFile; expect(placeImages({ ...raw, bg: '底.png', spots: [{ ...raw.spots[0], name: 'bar', note: '看 门牌.PNG' }] }, ['Shop.svg', 'temple.svg', 'bar.svg', '门牌.png', '底.png', '无关.png'].map(f))).toEqual(['图/Shop.svg', '图/temple.svg', '图/门牌.png']) })
+})
+
+describe('说明里的词条、地点自带的链接', () => {
+  it('去括号只管显示', () => { expect(wikiTargets({ 说明: '在 [[北门 (旧)#史|北门]]，近[[集市]]', _x: '[[不看]]' })).toEqual(['北门 (旧)', '集市']); expect(plainWiki('在 [[北门 (旧)|北门]]，近[[集市]]')).toBe('在 北门，近集市') })
+  it('链接名：有页面名只认页面名', () => { expect([linkedNames({ link: '显示', _page: '页面' }), linkedNames({ article: '甲', link: 'https://a.b' })]).toEqual([['页面'], ['甲']]) })
+  it('同一种网址写法整批核对：编号都找得到、过半标题就是目标名，才算', () => {
+    const row = (id: string, name: string, links: Array<[string, string]>) => ({ id, name, value: { links: links.map(([title, q]) => ({ title, url: `https://e.example/m?at=${q}` })) } })
+    const ok = [row('1', '甲', [['乙', '2'], ['这里', '3']]), row('2', '乙', [['丙', '3']]), row('3', '丙', [])]
+    expect(urlLinks(ok)).toEqual([{ from: 0, to: 1 }, { from: 0, to: 2 }, { from: 1, to: 2 }])
+    expect(urlLinks([...ok, row('4', '丁', [['戊', '99']])])).toEqual([]); expect(urlLinks([row('1', '甲', [['第二页', '2']]), row('2', '乙', [])])).toEqual([])
+  })
+})
+
+describe('一座城：地点、两份分开的表', () => {
+  it('建筑挂上地点，人跟着走；居住、工作、上学两头都查得到，从地点那头查也一样；数值列不连', async () => {
+    const b = bench(), r = await b.bring({}, town()), q = b.query(() => r.map), { homes, people } = await all(q)
+    expect([r.plan.maps.length, r.view.problems]).toEqual([1, []]); expect(readSources(r.map).problems).toEqual([])
+    expect(await who(q, homes.layer, '2', '住在这里')).toEqual(['阿 甲', '阿 乙']); expect(await who(q, homes.layer, '1', '在这里工作')).toEqual(['阿 甲', '阿 丙'])
+    const out = await q.out({ kind: 'feature', layer: people.layer, feature: '8' }); expect(out.map((x) => [x.role, x.to?.name])).toEqual([['住在', '磨坊'], ['上学在', '学堂'], ['父母', '阿 甲'], ['父母', '阿 丙']])
+    const place = out[0]!.to!.places[0]!; expect((await q.back(place, { role: '住在这里' }))[0]!.total).toBe(2)
+  })
+  it('改一格，两头同时变；撤回去和原来一字不差；删掉的不再出现', async () => {
+    const b = bench(), r = await b.bring({}, town()); let map: Doc = r.map
+    const q = b.query(() => map), { homes, people } = await all(q), before = JSON.stringify(map)
+    map = setFeatureProps(map, people.layer, ['8'], { placeOfResidence: '3' })
+    expect([await who(q, homes.layer, '2', '住在这里'), await who(q, homes.layer, '3', '住在这里')]).toEqual([['阿 甲'], ['阿 乙', '阿 丙']])
+    expect((await q.row({ kind: 'feature', layer: people.layer, feature: '8' }))!.edited).toEqual(['placeOfResidence'])
+    map = resetFeatureProp(map, people.layer, '8', 'placeOfResidence'); expect(JSON.stringify(map)).toBe(before)
+    map = deleteFeatures(map, people.layer, ['7']); expect(await who(q, homes.layer, '2', '住在这里')).toEqual(['阿 乙'])
+    map = setFeatureProps(map, people.layer, ['8'], { placeOfWork: '77' }); expect((await q.out({ kind: 'feature', layer: people.layer, feature: '8' })).find((x) => x.role === '工作在')).toMatchObject({ to: null, missing: '77' })
+  })
+  it('在表里改了建筑，图上那个地点挂着的资料跟着变', async () => {
+    const b = bench(), r = await b.bring({}, town()), { homes } = await all(b.query(() => r.map)), map = setFeatureProps(r.map, homes.layer, ['1'], { name: '新学堂' }), docs = readSources(map).sources, host = docs.find((s) => s.reader === 'geojson')!, l = await b.svc.withItem(await b.svc.open(host, docs), 'features')
+    const f = sourceViews(host, l, [], () => ({ width: 10, height: 10 }), undefined, (s, x) => liveExtra(docs, s, x))[0]!.features
+    expect(f.map((x) => x.extra?.[0]?.value.name)).toEqual(['新学堂', '磨坊', '磨坊'])
+  })
+  it('JSON 和分隔表各有一份：只出一张表，一边没写的补上，写得不一样的留着', async () => {
+    const json = JSON.stringify({ buildings: [{ id: 1, name: '学堂', 开门: 9 }, { id: 2, name: '磨坊', 开门: null }, { id: 3, name: '磨坊' }], people: [{ id: 7, firstName: '阿', lastName: '甲', placeOfResidence: 2, childInFamilies: [], parentInFamilies: [5] }] })
+    const b = bench(), r = await b.bring({}, { '镇.geojson': GEO, '镇.json': json, '镇-屋.csv': 'id,name,开门\n1,学堂,"9"\n2,磨坊,7\n3,磨坊,\n', '镇-人.csv': PEOPLE.split('\n').slice(0, 2).join('\n') }), q = b.query(() => r.map), t = await q.tables()
+    expect(t.map((x) => [x.name, x.count])).toEqual([['建筑', 3], ['人物', 1]])
+    const row = async (n: number, id: string) => (await q.row({ kind: 'feature', layer: t[n]!.layer, feature: id }))!
+    expect((await row(0, '2')).values['开门']).toBe('7'); expect((await row(0, '1')).differs).toEqual([]); expect((await row(1, '7')).differs[0]!.value).toEqual({ parentInFamilies: '"5,6"' })
+  })
+  it('旁边有一份毫不相干的表：不多出地图，不挂上去，列进可选', async () => { const b = bench(), r = await b.bring({}, town({ '酒水单.csv': '名称,价格\n麦酒,4\n' })); expect([r.plan.maps.length, (await b.query(() => r.map).tables()).length]).toEqual([1, 2]); expect(r.view.files.find((f) => f.name === '酒水单.csv')).toMatchObject({ candidate: true, placed: [] }) })
+  it('只有表：不建地图，各自独立；存了重开还在', async () => {
+    const b = bench(), r = await b.bring({}, { '甲.csv': 'id,name\n1,a\n', '乙.csv': 'a_id,v\n1,x\n1,y\n' }); let map = JSON.parse(JSON.stringify(r.map)) as Doc
+    const q = b.query(() => map), t = await q.tables(), left = t.find((x) => x.name === '乙')!, right = t.find((x) => x.name === '甲')!
+    expect([r.plan.maps, r.plan.atlases, readSources(map).sources.map((s) => s.uses)]).toEqual([[], [], [[{ as: 'table' }], [{ as: 'table' }]]]); expect(await q.out({ kind: 'feature', layer: left.layer, feature: '#0' })).toEqual([])
+    map = setTableRef(map, left.source, left.item, 'a_id', { source: right.source, item: right.item })
+    expect((await q.back({ kind: 'feature', layer: right.layer, feature: '1' })).map((g) => [g.role, g.total])).toEqual([['乙（a_id）', 2]])
+    map = setLayerSettings(map, [{ source: left.source, item: left.item, use: 'table::' }], { label: '新名' }); expect((readSources(map).sources.find((s) => s.id === left.source)!.view.rows as Doc).refs).toHaveLength(1)
+    map = setTableRef(map, left.source, left.item, 'a_id', null); expect(await q.back({ kind: 'feature', layer: right.layer, feature: '1' })).toEqual([])
+  })
+  it('按条件找、排序、翻页；改过的按改过以后的算', async () => {
+    const b = bench(), r = await b.bring({}, town()); let map: Doc = r.map
+    const q = b.query(() => map), { people } = await all(q), ids = async (x: Parameters<TableQuery['rows']>[1]) => (await q.rows(people, x)).rows.map((y) => y.ref.feature)
+    expect(await ids({ sort: [{ col: 'strength', desc: true }] })).toEqual(['7', '9', '8']); expect(await ids({ filter: [{ col: 'placeOfWork', is: '1' }] })).toEqual(['7', '9']); expect(await ids({ text: '乙' })).toEqual(['8']); expect(await ids({ offset: 1, limit: 1 })).toEqual(['8'])
+    map = setFeatureProps(map, people.layer, ['7'], { lastName: '乙二' }); expect(await ids({ text: '乙' })).toEqual(['7', '8'])
+  })
+  it('限知：图上那个地点没给看，它的资料、名字、数目都不露', async () => {
+    const b = bench(), r = await b.bring({}, town()), open = b.query(() => r.map), { homes, people } = await all(open), place = (await open.row({ kind: 'feature', layer: homes.layer, feature: '1' }))!.places[0]!
+    const q = b.query(() => r.map, { hidden: () => new Set([`${place.layer}/${place.feature}`]) })
+    expect(await q.row({ kind: 'feature', layer: homes.layer, feature: '1' })).toBeNull(); expect((await q.rows(homes)).total).toBe(2); expect((await q.out({ kind: 'feature', layer: people.layer, feature: '7' })).map((x) => x.role)).toEqual(['住在', '子女', '孩子的另一位家长'].sort((a, z) => ['住在', '孩子的另一位家长', '子女'].indexOf(a) - ['住在', '孩子的另一位家长', '子女'].indexOf(z)))
+  })
+})
+
+describe('以前当数据列着、没有位置的列表', () => {
+  it('也算表：找得到、改得了，编号还是原来那个', async () => {
+    const b = bench(), r = await b.bring({}, town()), d = readSources(r.map).sources.find((s) => /人/.test(s.name))!, scene = d.uses[0]!.scene!
+    const old = { ...r.map, sources: (r.map.sources as SourceDoc[]).map((s) => (s.id === d.id ? { ...s, uses: [{ as: 'data', scene }] } : s)) } as Doc, t = (await b.query(() => old).tables()).find((x) => x.source === d.id)!
+    expect([t.count, t.scene, t.layer.includes('table')]).toEqual([3, scene, false]); expect((await b.query(() => old).row({ kind: 'feature', layer: t.layer, feature: '8' }))!.name).toBe('阿 乙')
+  })
+})
+
+describe('存档里跟着走', () => {
+  const noted = (map: Doc, source: string, scene: string): Doc => ({ ...map, scenes: (map.scenes as Doc[]).map((s) => (s._id === scene ? { ...s, journal: 'N' } : s)), journal: [{ _id: 'N', name: '名册', pages: [{ _id: 'P', name: '页', type: 'text', flags: { 'trpg-assistant': { entries: ['开头', { type: 'trpgTable', source, item: 'rows', cols: ['firstName'] }] } } }] }] })
+  /** 一张图：地点挂着笔记甲（只在这）、乙（图上也挂着别的图），一行人物连着地点和一个人；另一篇笔记里放着人物表；单独导入的表有一列指着人物表。 */
+  async function full() {
+    const b = bench(), r = await b.bring({}, town()), more = await b.bring(r.map, { '薪水.csv': '人,钱\n7,3\n' }), scene = String((more.map.scenes as Doc[])[0]!._id), q = b.query(() => more.map), t = await q.tables(), pay = t.find((x) => x.name === '薪水')!, people = t.find((x) => /人/.test(x.name))!, homes = t.find((x) => /屋/.test(x.name))!
+    const place = (await q.row({ kind: 'feature', layer: homes.layer, feature: '1' }))!.places[0]!, row = { kind: 'feature', layer: people.layer, feature: '7' }, other = { kind: 'scene', scene: 'OTHER' }, page = (id: string, entries: unknown[]) => ({ _id: id, name: id, type: 'text', flags: { 'trpg-assistant': { entries } } })
+    const base = setTableRef(more.map, pay.source, 'rows', '人', { source: people.source, item: 'rows' })
+    const map: Doc = { ...setFeatureProps(base, place.layer, [place.feature], { note: ['甲', '乙'] }), scenes: [...base.scenes as Doc[], { _id: 'OTHER', name: '别的图', levels: [], journal: '乙' }],
+      journal: [{ _id: '甲', name: '甲', pages: [page('a', ['一'])] }, { _id: '乙', name: '乙', pages: [page('b', ['二'])] }, { _id: '丙', name: '丙', pages: [page('c1', ['前', { type: 'trpgTable', source: people.source, item: 'rows' }, '后']), page('c2', ['第二页'])] }],
+      relLinks: [{ type: 'entity', holder: { kind: 'actor', actor: 'X' }, to: place, say: '一' }, { type: 'entity', holder: row, to: other }, { type: 'entity', holder: { kind: 'actor', actor: 'X' }, to: other, say: '留' }], noteLinks: [{ holder: row, note: '丙', page: 'c2' }, { holder: { kind: 'actor', actor: 'X' }, note: '甲' }] }
+    return { b, map, scene, pay, people, homes, place, row }
+  }
+  it('删地图：跟着它的表、断开的关联、挂接、笔记里那一块、别的表指着它的列都没了；单独导入的表和别的内容不动', async () => {
+    const { b, map, scene, pay, people, homes, place } = await full(), now = deleteScene(map, scene).map, text = JSON.stringify(now)
+    for (const gone of [scene, people.source, homes.source, place.layer]) expect(text).not.toContain(gone)
+    expect((await b.query(() => now).tables()).map((t) => t.source)).toEqual([pay.source]); expect((now.relLinks as Doc[]).map((l) => l.say)).toEqual(['留']); expect(now.noteLinks).toEqual([{ holder: { kind: 'actor', actor: 'X' }, note: '甲' }])
+    expect((now.journal as Doc[]).map((j) => j._id)).toEqual(['甲', '乙', '丙']); expect(JSON.stringify((now.journal as Doc[])[2])).toBe(JSON.stringify((map.journal as Doc[])[2]).replace(/,\{"type":"trpgTable"[^}]*\}/, ''))
+  })
+  it('上面的笔记也删：只删没放在别处的；只挂了一页的只删那一页；删之前问得到会动什么', async () => {
+    const { map, scene } = await full(), alone = { ...map, noteLinks: [(map.noteLinks as Doc[])[0]] }, now = deleteScene(alone, scene, { withNotes: true }).map
+    expect((now.journal as Doc[]).map((j) => [j._id, (j.pages as Doc[]).map((p) => p._id)])).toEqual([['乙', ['b']], ['丙', ['c1']]])
+    expect((deleteScene(map, scene, { withNotes: true }).map.journal as Doc[]).map((j) => j._id)).toEqual(['甲', '乙', '丙']) // 甲还挂在一个人身上
+    const loss = lossOf(alone, deleteScene(alone, scene).map); expect([loss.rels, loss.notes.map((n) => [n.name, n.elsewhere]), loss.tableNotes.map((n) => n.page), loss.sources.length]).toEqual([2, [['甲', false], ['乙', true], ['c2', false]], ['c1'], 3])
+  })
+  it('地点文件还放在别的地图上：表不删，改跟着那张图；连那张一起删就都没了', async () => {
+    const { b, map, scene, people } = await full(), two = { ...map, sources: (map.sources as SourceDoc[]).map((s) => (s.reader === 'geojson' ? { ...s, uses: [...s.uses, { as: 'data', scene: 'OTHER' }] } : s)) }, now = deleteScene(two, scene).map
+    expect((await b.query(() => now).tables()).find((t) => t.source === people.source)?.scene).toBe('OTHER'); expect(notesWithTable(now.journal, people.source)).toHaveLength(1)
+    expect(JSON.stringify(deleteScene(now, 'OTHER').map)).not.toContain(people.source)
+  })
+  it('删表里的一行、删地点：两头断开，挂接去掉；撤销只还动过的几处，期间别的改动留着', async () => {
+    const { map, people, place, row } = await full(), next = deleteFeatures(deleteFeatures(map, people.layer, ['7']), place.layer, [place.feature]), d = cutDead(map, next, deadBetween(map, next), { withNotes: true })
+    expect((d.map.relLinks as Doc[]).map((l) => l.say)).toEqual(['留']); expect(d.map.noteLinks).toHaveLength(1); expect((d.map.journal as Doc[]).map((j) => (j.pages as Doc[]).map((p) => p._id))).toEqual([['a'], ['b'], ['c1']])
+    expect(JSON.stringify(swapCut(d.map, d.patch!, 'before'))).toBe(JSON.stringify(next)); expect(aliveIn(map)(row as never)).toBe(true)
+    const busy = { ...d.map, relLinks: [...d.map.relLinks as Doc[], { 新的: 1 }], journal: (d.map.journal as Doc[]).map((j) => (j._id === '丙' ? { ...j, name: '改名' } : j)) }, back = swapCut(busy, d.patch!, 'before')
+    expect(back.relLinks).toHaveLength(4); expect((back.journal as Doc[]).find((j) => j._id === '丙')).toMatchObject({ name: '改名', pages: [{ _id: 'c1' }, { _id: 'c2' }] })
+  })
+  it('彻底删人物：他和他身上东西的关联、挂接都断开', async () => {
+    const { map } = await full(), who = { ...map, relLinks: [...map.relLinks as Doc[], { type: 'entity', holder: { kind: 'item', actor: 'X', item: 'i' }, to: { kind: 'scene', scene: 'OTHER' } }] }, d = cutDead(who, who, deadBetween(who, who, [{ kind: 'actor', actor: 'X' }]))
+    expect(JSON.stringify([d.map.relLinks, d.map.noteLinks])).not.toContain('"X"'); expect(d.map.relLinks).toHaveLength(1); expect(JSON.stringify(swapCut(d.map, d.patch!, 'before'))).toBe(JSON.stringify(who))
+  })
+  it('笔记里的表块：原样进出，不当正文字，删表前列得出来', () => {
+    const block = { type: 'trpgTable', source: 'S', item: 'rows', cols: ['a'], filter: [{ col: 'a', has: 'x' }], sort: [{ col: 'a', desc: true }] }
+    expect(readTableBlock(block)).toEqual(block); expect(readTableBlock({ type: 'trpgTable', item: 'rows' })).toBeNull(); expect(docToEntries(entriesToDoc(['甲', block, '乙']))).toEqual(['甲', block, '乙']); expect(entriesText(['甲', block])).toBe('甲')
+    expect(notesWithTable([{ _id: 'N', name: '名', pages: [{ _id: 'P', flags: { 'trpg-assistant': { entries: [{ type: 'inset', entries: [block] }] } } }] }], 'S')).toEqual([{ note: 'N', name: '名', page: 'P' }])
+  })
+  it('复制一张图、导出再放进来：表、笔记里的块、用户指定的列、关系都接在新的一份上；笔记里放着的独立表一起带走', async () => {
+    const b = bench(), r = await b.bring({}, town()), more = await b.bring(r.map, { '薪水.csv': '人,钱\n7,3\n8,4\n' }), scene = String((more.map.scenes as Doc[])[0]!._id), q0 = b.query(() => more.map), t0 = await q0.tables(), pay = t0.find((t) => t.name === '薪水')!, folk = t0.find((t) => /人/.test(t.name))!
+    const map = setFeatureProps(noted(setTableRef(more.map, pay.source, 'rows', '人', { source: folk.source, item: 'rows' }), pay.source, scene), folk.layer, ['8'], { placeOfResidence: '3' })
+    const cut = docsOfMap(map, scene)!; expect(cut.sources).toHaveLength(4)
+    let n = 0
+    const placed = placeCopies([{ map: scene, version: 'v', docs: cut }], { atlas: 'A', parent: null }, [], () => `n${++n}`)[0]!.docs, copy: Doc = { scenes: [placed.scene], sources: placed.sources, journal: placed.notes }
+    const q = b.query(() => copy), t = await q.tables(), p2 = t.find((x) => x.name === '薪水')!, f2 = t.find((x) => /人/.test(x.name))!, h2 = t.find((x) => /屋/.test(x.name))!
+    expect(readSources(copy).problems).toEqual([]); expect([p2.source === pay.source, p2.scene, f2.scene]).toEqual([false, null, String(placed.scene._id)])
+    expect(notesWithTable(placed.notes, p2.source)).toHaveLength(1); expect((await q.back({ kind: 'feature', layer: f2.layer, feature: '7' })).map((g) => g.role)).toEqual(['薪水（人）'])
+    expect(await who(q, h2.layer, '3', '住在这里')).toEqual(['阿 乙', '阿 丙']); expect((await q.row({ kind: 'feature', layer: h2.layer, feature: '1' }))!.places).toHaveLength(1)
+    const pick = (notes: boolean) => (sliceForExport(map, [{ id: scene, base: true, notes, state: false }], () => undefined).block.sources as SourceDoc[]).map((s) => s.name)
+    expect([pick(true).includes('薪水.csv'), pick(false).includes('薪水.csv')]).toEqual([true, false])
+    // 同一批里两张图各放一份：两份互不串
+    const two: Doc = { scenes: [...map.scenes as Doc[], placed.scene], sources: [...map.sources as Doc[], ...placed.sources], journal: [] }, both = b.query(() => two)
+    expect([(await who(both, h2.layer, '3', '住在这里')).length, (await who(both, t0.find((x) => /屋/.test(x.name))!.layer, '3', '住在这里')).length]).toEqual([2, 2])
+  })
+  it('表里的一行挂着笔记、连着地点（哪头记着都算）：复制以后都接在新的一份上', async () => {
+    const b = bench(), r = await b.bring({}, town()), scene = String((r.map.scenes as Doc[])[0]!._id), q = b.query(() => r.map), { homes, people } = await all(q), place = (await q.row({ kind: 'feature', layer: homes.layer, feature: '1' }))!.places[0]!
+    const row = (feature: string) => ({ kind: 'feature', layer: people.layer, feature }), base = noted(r.map, people.source, scene)
+    const map: Doc = { ...base, relLinks: [{ type: 'entity', holder: row('7'), to: place, say: '一' }, { type: 'entity', holder: place, to: row('8'), say: '二' }, { type: 'entity', holder: row('9'), to: { kind: 'actor', actor: 'X' }, say: '三' }], noteLinks: [{ holder: row('9'), note: 'N' }] }
+    const cut = docsOfMap(map, scene)!; expect([cut.links?.rels.length, cut.links?.notes.length]).toEqual([3, 1])
+    let n = 0
+    const placed = placeCopies([{ map: scene, version: 'v', docs: cut }], { atlas: 'A', parent: null }, [], () => `n${++n}`)[0]!.docs, text = JSON.stringify(placed.links), layers = (await b.query(() => ({ scenes: [placed.scene], sources: placed.sources })).tables()).map((t) => t.layer)
+    for (const old of [people.source, homes.source, scene, place.layer]) expect(text).not.toContain(old)
+    expect(placed.links!.rels.filter((l) => layers.some((x) => JSON.stringify(l).includes(x)))).toHaveLength(3); expect(layers.some((x) => JSON.stringify(placed.links!.notes).includes(x))).toBe(true)
+  })
+  it('带走一张图：笔记里放着的独立表，它那几行上的笔记、关联也带上', async () => {
+    const b = bench(), r = await b.bring({}, town()), more = await b.bring(r.map, { '薪水.csv': 'id,钱\n1,3\n' }), scene = String((more.map.scenes as Doc[])[0]!._id), pay = (await b.query(() => more.map).tables()).find((t) => t.name === '薪水')!, line = { kind: 'feature', layer: pay.layer, feature: '1' }
+    const base = noted(more.map, pay.source, scene), map: Doc = { ...base, journal: [...base.journal as Doc[], { _id: 'M', name: '另一篇', pages: [{ _id: 'Q', name: '页', type: 'text' }] }], relLinks: [{ type: 'entity', holder: line, to: { kind: 'actor', actor: 'X' }, say: '一' }], noteLinks: [{ holder: line, note: 'M' }] }
+    const cut = docsOfMap(map, scene)!; expect([cut.notes.map((x) => x._id), cut.links?.rels.length, cut.links?.notes.length]).toEqual([['N', 'M'], 1, 1])
+  })
+  it('换一份换了行序的表：挂着的东西跟着行走，地点和关系接着认；笔记里的块改认新文件', async () => {
+    const b = bench(), r = await b.bring({}, town()), scene = String((r.map.scenes as Doc[])[0]!._id), { homes, people } = await all(b.query(() => r.map)), map = noted(setFeatureProps(r.map, homes.layer, ['1'], { note: ['N'], name: '改名' }), homes.source, scene)
+    const a = await b.analyze({ '新.csv': 'id,name,层数\n3,磨坊,1\n1,学堂,2\n2,磨坊,1\n' }), old = readSources(map).sources.find((s) => s.id === homes.source)!, neu = a.docs[0]!
+    const facts = async (d: SourceDoc, list: SourceDoc[]) => { const l = await b.svc.withItem(await b.svc.open(d, list), 'rows'); return [{ key: 'rows', kind: 'attributes', size: null, objects: l.objects.get('rows')!.map((o) => objectFact(o, 'name', false)) }] }
+    const n = await facts(neu, a.docs), plan = planReplace(heldObjects(map, old, old.uses[0]!), await facts(old, readSources(map).sources), n)
+    expect(plan.matched).toEqual({ '["rows","1"]': '1' })
+    const now = replaceData(map, { source: old.id, use: 'table::' }, a.docs.map((d) => ({ ...d, uses: [] })), carryOver(old, plan, defaultDecisions(plan), () => new Set(n[0]!.objects.map((o) => o.id)), () => undefined, () => 'x'), ['rows']).map
+    const docs = readSources(now).sources, host = docs.find((s) => s.reader === 'geojson')!; expect(readSources(now).problems).toEqual([]); await b.svc.open(host, docs, { build: true })
+    const q = b.query(() => now), t = (await q.tables()).find((x) => x.source === neu.id)!, row = (await q.row({ kind: 'feature', layer: t.layer, feature: '1' }))!
+    expect([row.name, row.values['层数'], row.places.length, t.scene]).toEqual(['改名', '2', 1, scene]); expect(await who(q, t.layer, '2', '住在这里')).toEqual(['阿 甲', '阿 乙']); expect(notesWithTable(now.journal, neu.id)).toHaveLength(1); expect(people.source).toBeTruthy()
+  })
+  it('以前导入的存档：读出来的来源和视图一字不变，不多出表', async () => {
+    const b = bench(), r = await b.bring({}, { '镇.geojson': GEO }), old = JSON.parse(JSON.stringify(r.map)) as Doc, s = readSources(old).sources[0]!
+    expect(await b.query(() => old).tables()).toEqual([])
+    expect(s.open).toEqual({}); expect(JSON.stringify(readSources(old).sources)).toBe(JSON.stringify(old.sources)); expect(tableViews(s, await b.svc.open(s, [s]))).toEqual([])
+  })
+})

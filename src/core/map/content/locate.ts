@@ -135,6 +135,21 @@ export async function locate({ rel, entryOf, nameOf, eyes }: LocateInput): Promi
   }
 
   // 2、3. 底图写明了自己盖住的范围：数据至少 95% 的点落在里面
+  // 一份文件写着在线底图、同批又有本地瓦片包，地点也都在本地那份的范围里：比过内容一样 = 本地的显示、在线的补；没法比（没网）= 先用本地的，在线的列成候选
+  for (const net of bases.filter((p) => p.node.online && p.node.tiled)) {
+    const own = rel.nodes.filter((n) => n.role === 'layer' && !n.seed?.level && rel.relations.some((r) => r.kind === 'data' && r.sure === 'stated' && endKey(r.from) === key(n) && endKey(r.to) === key(net.node)))
+    for (const p of bases.filter((b) => b.node.tiled && !b.node.online && b.top === net.top && b.node.box && b.node.frame === net.node.frame && !together(b.node, net.node))) {
+      const v = eyes ? vertices(await eyes.shapes(net.id), own[0]?.crs) : []
+      if (!v.length || share(v, within(range(p)!)) < INSIDE) continue
+      const r = eyes?.sameTiles ? await eyes.sameTiles(net.id, p.id) : null
+      if (r?.ok) { add('backup', net.node, p.node, 'computed', `内容核对过 ${r.n} 处，和本地那份是同一张图，没网时用本地的`); join(net.node, p.node); break }
+      if (r?.n) { add('base', p.node, net.node, 'hint', '范围装得下，内容和文件写的在线底图对不上'); continue }
+      rel.relations = rel.relations.filter((x) => !(x.kind === 'data' && own.some((n) => key(n) === endKey(x.from)) && endKey(x.to) === key(net.node)))
+      for (const n of own) { group.set(key(n), key(n)); add('data', n, p.node, 'computed', '地点都落在底图写明的范围里'); join(n, p.node) }
+      left.push({ end: net.node.end, why: '取不到在线底图，没法核对和本地那份是不是同一张：先用本地的' })
+      break
+    }
+  }
   const inDeg = (b: Box): boolean => b[0] >= -180 && b[2] <= 180 && b[1] >= -90 && b[3] <= 90
   for (const d of data) {
     if (placed(d)) continue

@@ -10,6 +10,7 @@ import { isObject } from '../core/saves/state'
 import { detachRefs, patchesOf, refsOf, type Composed, type Doc, type MapRef } from '../core/map/overlay'
 import { placeAtlases, placeCopies, planFor, type PlaceItem } from '../core/map/library/place'
 import { docsOfMaps, mergeNotes } from '../core/map/library/docs'
+import { oneEach } from '../core/map/library/transfer'
 import { countPeople, externalizeLanded, restoreExt, type Lineage } from '../core/map/lineage'
 import type { NameOf } from '../core/map/lineage-names'
 import { mergeNoteLinks, mergeRelLinks, readNoteLinks, readRelLinks } from '../core/map/note-links'
@@ -128,7 +129,7 @@ export function useMapOverlay(deps: MapOverlayDeps) {
         layers: [...arr(b, 'layers'), ...copies.flatMap((c) => c.docs.layers.map(plain))],
         journal: mergeNotes([...arr(b, 'journal'), ...copies.flatMap((c) => c.docs.notes.map(plain))]),
         folders: [...arr(b, 'folders'), ...fresh.map(plain), ...copies.flatMap((c) => c.docs.nfolders.map(plain)).filter((f) => !fids.has(idOf(f)))],
-        ...(copies.some((c) => c.docs.sources.length) || Array.isArray(b.sources) ? { sources: [...arr(b, 'sources'), ...copies.flatMap((c) => c.docs.sources.map(plain))] } : {}),
+        ...(copies.some((c) => c.docs.sources.length) || Array.isArray(b.sources) ? { sources: [...arr(b, 'sources'), ...oneEach(copies.flatMap((c) => c.docs.sources.map(plain)))] } : {}),
         // 随图带来的扩展挂接 / 手动关联（持有者已跟着换成新编号）并进战役的 map.noteLinks / map.relLinks
         ...(copies.some((c) => c.docs.links?.notes.length) ? { noteLinks: mergeNoteLinks(readNoteLinks(b.noteLinks), copies.flatMap((c) => readNoteLinks(c.docs.links?.notes))) } : {}),
         ...(copies.some((c) => c.docs.links?.rels.length) ? { relLinks: mergeRelLinks(readRelLinks(b.relLinks), copies.flatMap((c) => readRelLinks(c.docs.links?.rels))) } : {}),

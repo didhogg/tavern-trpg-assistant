@@ -1,3 +1,4 @@
+import { useRelPeopleStore } from './rel-people'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import type { EntryRef } from '../library/scopes'
@@ -318,9 +319,12 @@ export const useRosterStore = defineStore('people', () => {
 
 
   /** 彻底删除（只在回收站里）：先问，可撤销。 */
-  async function purge(ids: string[]): Promise<boolean> {
+  async function purge(ids: string[], opts: { withNotes?: boolean } = {}): Promise<boolean> {
     const yes = await askConfirm({ title: '彻底删除', message: `彻底删除${nameOf(ids)}？删除后不在回收站里，只能用提示条的「撤销」马上找回。`, confirmLabel: '彻底删除', danger: true })
-    return yes ? run(`已彻底删除${nameOf(ids)}`, 1, async (k) => { await backend().purge(k, ids); selected.value = [] }) : false
+    if (!yes) return false
+    const cut = useRelPeopleStore().before(ids, opts), ok = await run(`已彻底删除${nameOf(ids)}`, 1, async (k) => { await backend().purge(k, ids); selected.value = [] })
+    if (ok) cut()
+    return ok
   }
 
   /**

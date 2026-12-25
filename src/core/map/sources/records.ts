@@ -4,7 +4,7 @@
 //   对原对象的修改在 edits 里（原子层 + 原编号 → 差别，jsonDiff 写法），原件和读取缓存都不改。
 //   读：坏的记录不进视图、列进 problems，原样留在存档里；写：只换按编号找到的那一条。
 import { z } from 'zod'
-import type { LayerSetting, OriginalFile, SourceLocation, SourceRecord, SourceUse } from './types'
+import type { LayerSetting, OriginalFile, SourceLocation, SourceRecord, SourceUse, TableRef } from './types'
 import { readerSpec } from './registry'
 
 export type Doc = Record<string, unknown>
@@ -47,7 +47,7 @@ const sourceSchema = z.looseObject({
   entry: z.string().min(1),
   deps: z.array(z.string()),
   open: z.record(z.string(), z.unknown()),
-  uses: z.array(z.looseObject({ as: z.enum(['base', 'data', 'notes']), scene: z.string().optional(), level: z.string().optional(), view: z.record(z.string(), z.looseObject({})).optional() })),
+  uses: z.array(z.looseObject({ as: z.enum(['base', 'data', 'notes', 'table']), scene: z.string().optional(), level: z.string().optional(), view: z.record(z.string(), z.looseObject({})).optional() })),
   view: z.record(z.string(), z.looseObject({})),
   name: z.string(),
   batch: z.string().min(1),
@@ -99,7 +99,9 @@ export const sourcesOn = (sources: readonly SourceDoc[], scene: string, level: s
   sources.filter((s) => s.uses.some((u) => u.scene === scene && (!u.level || u.level === level) && (!as || u.as === as)))
 
 /** 一个用途的键（同一来源在同一张图上既当底图又当数据 = 两个用途）。 */
-export const useKeyOf = (u: SourceUse): string => `${u.as}:${u.scene ?? ''}:${u.level ?? ''}`
+export const TABLE_USE = 'table::'
+/** 表的用途键不带地图：换了跟着的图，行的编号不变，笔记和关联不会分家。 */
+export const useKeyOf = (u: SourceUse): string => (u.as === 'table' ? TABLE_USE : `${u.as}:${u.scene ?? ''}:${u.level ?? ''}`)
 export const useOf = (s: SourceDoc, useKey: string): SourceUse | undefined => s.uses.find((u) => useKeyOf(u) === useKey)
 /** 来源换了编号：底图子层里「是谁的备用」跟着换（对照里没有的不动）。 */
 export function remapBackup(u: SourceUse, to: (id: string) => string | undefined): SourceUse {
@@ -109,7 +111,8 @@ export function remapBackup(u: SourceUse, to: (id: string) => string | undefined
 /** 一个子层在某个用途（某张图）上的设置：这张图自己的 → 来源级的（更早写的，当默认）→ 空。 */
 export function settingOf(s: SourceDoc, item: string, useKey?: string): LayerSetting {
   const own = useKey ? useOf(s, useKey)?.view?.[item] : undefined
-  return { ...(s.view[item] ?? {}), ...(own ?? {}) } as LayerSetting
+  const { refs: _refs, ...base } = s.view[item] ?? {}
+  return { ...base, ...(own ?? {}) } as LayerSetting
 }
 
 // ───────── 写（纯函数：交回新的 map 段） ─────────
@@ -136,13 +139,20 @@ export function patchSource(raw: unknown, id: string, fn: (s: SourceDoc) => Sour
   return withSources(raw, next)
 }
 export const deleteSources = (raw: unknown, ids: readonly string[]): Doc => { const want = new Set(ids); return withSources(raw, listOf(raw).filter((x) => !want.has(idOf(x) ?? ''))) }
-/** 删一张图时：只用在这张图上的来源一起删；还挂在别的图上的只去掉这张图的用途。 */
+/**
+ * 删一张图时：只用在这张图上的来源一起删，跟着它的表也是；还挂在别的图上的只去掉这张图的用途。
+ * 表：同一份来源、或者一起导入的地点文件别的地图还在用的，改成跟着那张图。单独导入的表不受影响。
+ */
 export function dropSceneSources(raw: unknown, scene: string): Doc {
-  const out: unknown[] = []
+  const out: unknown[] = [], usesOf = (x: unknown): SourceUse[] => (isObject(x) && Array.isArray(x.uses) ? x.uses as SourceUse[] : [])
+  const elsewhere = (l: readonly SourceUse[]): string | undefined => (l.some((u) => u.scene === scene) ? l.find((u) => u.as !== 'table' && u.scene && u.scene !== scene)?.scene : undefined)
+  const mates = new Map<unknown, string>()
+  for (const x of listOf(raw)) { const to = elsewhere(usesOf(x)); if (to && isObject(x) && !mates.has(x.batch)) mates.set(x.batch, to) }
   for (const x of listOf(raw)) {
     if (!isObject(x) || !Array.isArray(x.uses)) { out.push(x); continue }
-    const uses = (x.uses as Array<{ scene?: string }>).filter((u) => u.scene !== scene)
-    if (uses.length === x.uses.length) out.push(x)
+    const to = elsewhere(usesOf(x)) ?? mates.get(x.batch)
+    const uses = usesOf(x).flatMap((u): SourceUse[] => (u.scene !== scene ? [u] : u.as === 'table' && to ? [{ ...u, scene: to }] : []))
+    if (!(x.uses as SourceUse[]).some((u) => u.scene === scene)) out.push(x)
     else if (uses.length) out.push({ ...x, uses })
   }
   return withSources(raw, out)
@@ -184,8 +194,10 @@ export function setLayerSettings(raw: unknown, targets: ReadonlyArray<{ source: 
         if (!u) throw new Error(`来源「${s.name}」没有挂在这张图上`)
         // 这张图第一次单独设置：把来源级的旧设置先抄成这张图自己的，再改（别的图照旧用来源级的，不被这次改动影响）
         if (view[t.item]) {
-          for (const dest of uses) dest.view[t.item] = { ...view[t.item], ...dest.view[t.item] }
-          delete view[t.item]
+          // 「这一列指向谁」不分哪张图，留在来源顶层
+          const { refs, ...old } = view[t.item]!
+          if (Object.keys(old).length) for (const dest of uses) dest.view[t.item] = { ...old, ...dest.view[t.item] }
+          if (refs) view[t.item] = { refs }; else delete view[t.item]
         }
         apply(u.view, t.item)
       }
@@ -306,4 +318,16 @@ export function secretLinksInBytes(bytes: Uint8Array): string[] {
   const c = bytes[i]
   if (c !== 0x7b && c !== 0x5b && c !== 0x3c && !(bytes.length && bytes.subarray(0, 512).every((b) => b === 0x09 || b === 0x0a || b === 0x0d || (b >= 0x20 && b !== 0x7f) ))) return []
   return secretLinksInText(new TextDecoder('utf-8', { fatal: false }).decode(bytes))
+}
+
+// ───────── 资料表：用户指定「这一列指向谁」 ─────────
+const refsIn = (s: SourceDoc, item: string): TableRef[] => { const v = s.view[item]?.refs as unknown; return Array.isArray(v) ? v.filter((r): r is TableRef => isObject(r) && typeof r.col === 'string' && isObject(r.to) && typeof r.to.source === 'string' && typeof r.to.item === 'string') : [] }
+export { refsIn as tableRefsOf }
+/** 指定 / 去掉（to = null）一列的指向。 */
+export function setTableRef(raw: unknown, source: string, item: string, col: string, to: TableRef['to'] | null): Doc {
+  return patchSource(raw, source, (s) => {
+    const refs = [...refsIn(s, item).filter((r) => r.col !== col), ...(to ? [{ col, to }] : [])], { refs: _old, ...rest } = s.view[item] ?? {}
+    const { [item]: _mine, ...others } = s.view, next = { ...rest, ...(refs.length ? { refs } : {}) }
+    return { ...s, view: Object.keys(next).length ? { ...others, [item]: next } : others }
+  })
 }

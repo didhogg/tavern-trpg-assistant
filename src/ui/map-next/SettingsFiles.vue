@@ -72,7 +72,7 @@ function otherBaseLevels(e: CatalogEntry): Array<{ level: string; name: string }
   const here = levelOfEntry.value.get(e.key)
   return (cat.value?.groups ?? []).filter((g) => g.level && g.level !== here && g.entries.some(isTileBase)).map((g) => ({ level: g.level!, name: g.name }))
 }
-const READ_AS_BASE = (e: CatalogEntry): boolean => e.role === 'data' && e.state !== 'no-reader' && !!READERS.find((r) => r.id === e.format)?.baseAs
+const READ_AS_BASE = (e: CatalogEntry): boolean => e.role === 'data' && !!e.pictures && e.state !== 'no-reader' && !!READERS.find((r) => r.id === e.format)?.baseAs
 const open = ref<Record<string, boolean>>({})
 const isOpen = (id: string): boolean => open.value[id] ?? true
 const sourceIds = computed(() => [...new Set((cat.value?.groups.flatMap((g) => g.entries) ?? []).flatMap((e) => (e.source ? [e.source.id] : [])))])

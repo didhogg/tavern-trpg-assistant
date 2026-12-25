@@ -15,6 +15,7 @@ import { legacyViews, sourceViews, sourceLayerId, type LoadedSource } from './vi
 import { DELETED, parseEditKey, settingOf, useKeyOf, type SourceDoc } from '../sources/records'
 import { noteRefs } from '../journal'
 import { homeOf } from './home'
+import { shownUses, tableViews } from './tables'
 import { tileFactOf } from './facts'
 type SourceUse = SourceDoc['uses'][number]
 import { isObject } from '../../saves/state'
@@ -61,6 +62,8 @@ export interface CatalogEntry {
   baseOrder?: number
   /** 这张底图是同层另一张的备用（同一张图的链接版），不单独显示。 */
   backup?: true
+  /** 文件里有能当底图的画面。 */
+  pictures?: true
   /** 瓦片包的缩放范围和编码（读取目录里的真实字段）。 */
   tile?: { min: number; max: number; format: string }
   /** 这一行现在能做的操作（由真实数据和读取能力决定）。 */
@@ -138,6 +141,7 @@ function sourceState(s: SourceDoc, l: LoadedSource | undefined, err: { message: 
 function sourceParts(s: SourceDoc, use: SourceUse, l: LoadedSource | undefined, fixed: readonly string[]): CatalogPart[] {
   if (!l) return []
   const uk = useKeyOf(use)
+  if (use.as === 'table') return tableViews(s, l, fixed).map(partOfLayer)
   const views = new Map(sourceViews({ ...s, uses: [use] }, l, fixed).map((v) => [v.origin!.item!, v]))
   const out: CatalogPart[] = []
   for (const it of l.items) {
@@ -169,7 +173,7 @@ function sourceEntry(s: SourceDoc, use: SourceUse, inp: CatalogInput, base?: Cat
     ...(set?.backupOf ? { backup: true as const } : {}),
     ...(typeof order === 'number' ? { baseOrder: order } : {}), ...(tile && use.as === 'base' ? { tile: { min: tile.min, max: tile.max, format: tile.format } } : {}),
     source: { id: s.id, name: s.name, entry: s.entry, deps: s.deps, files: s.files.map((f) => ({ path: f.path, size: f.size, hash: f.hash })) },
-    original: s.files.length ? 'has' : s.location?.kind === 'service' ? 'unknown' : 'none', ...st, ...(base ? { base } : {}), parts, ops,
+    original: s.files.length ? 'has' : s.location?.kind === 'service' ? 'unknown' : 'none', ...st, ...(base ? { base } : {}), ...(use.as === 'data' && l?.items.some((i) => i.what === 'picture') ? { pictures: true as const } : {}), parts, ops,
   }
 }
 
@@ -262,11 +266,11 @@ function noteLinks(scene: SceneData, mine: readonly MapLayer[], sources: readonl
     if (s.parent) continue
     const edits = Object.entries(s.edits ?? {})
     for (const u of s.uses) {
-      if (u.as !== 'data' || u.scene !== scene._id) continue
+      if ((u.as !== 'data' && u.as !== 'table') || u.scene !== scene._id) continue
       const uk = useKeyOf(u)
       for (const [k, e] of edits) {
         const at = parseEditKey(k)
-        if (!at || e[DELETED] || settingOf(s, at.item, uk).removed) continue
+        if (!at || e[DELETED] || settingOf(s, at.item, uk).removed || (u.as === 'table' && shownUses(s, { key: at.item }).length)) continue
         const props = isObject(e.properties) ? e.properties : {}
         for (const note of noteRefs(props.note)) out.push({ note, on: 'feature', layer: sourceLayerId(s.id, uk, at.item), feature: at.id })
       }
@@ -308,7 +312,7 @@ function catalogOne(inp: CatalogInput, legacy: ReturnType<typeof legacyViews>): 
     }
     for (const s of inp.sources) {
       if (s.parent) continue
-      for (const u of s.uses) if (u.as === 'data' && u.scene === scene._id && (u.level ?? null) === level) out.push(sourceEntry(s, u, inp))
+      for (const u of s.uses) if ((u.as === 'data' || u.as === 'table') && u.scene === scene._id && (u.level ?? null) === level) out.push(sourceEntry(s, u, inp))
     }
     return out
   }

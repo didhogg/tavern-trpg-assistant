@@ -6,8 +6,10 @@
 //   cacheVersion：读取器的读法或缓存内容改了就加一，旧缓存自动作废、从原件重建。
 import { sniffImageMime } from '../../files/images'
 import { GDAL_LIB, GDAL_VERSION } from './readers/gdal'
-import { fvttKindOf, isFandomMap, isFiveToolsMaps, isGeoJson, isSqlite, isTileJson, isUmap, isUvttName, isWmtsText, recordFormOf, styleRasters } from './formats'
+import { fvttKindOf, isFandomMap, isFiveToolsMaps, isGeoJson, isObj, isSqlite, isTileJson, isUmap, isUvttName, isWmtsText, recordFormOf, styleRasters } from './formats'
 import { describeDir } from './readers/tile-dir'
+import { hasGeometryColumn } from './readers/delimited'
+import { hasPlaces, recordRows } from './readers/places'
 import type { OriginalFile, SourceRecord } from './types'
 
 /** 认领时看一个文件：名字、开头 16 字节，按需取前 2 KB 文字、整份 JSON（不是 JSON = undefined）、zip 包内文件（不是 zip = null）。 */
@@ -20,6 +22,10 @@ export interface Probe {
   zip(): Promise<Record<string, Uint8Array> | null>
   /** SQLite 文件里的表和视图名（不是 SQLite = 空）。 */
   tables(): Promise<ReadonlySet<string>>
+  /** 同一个文件夹里同名主干的别的文件（投影、字段类型这些旁件）。 */
+  beside: readonly string[]
+  /** 被前面认出来的工程引用着：照工程写的参数读。 */
+  inProject: boolean
 }
 /**
  * 认文件的条件：test = 按格式自己的标志认入口；gdal = 交 GDAL 自己判断（'open'：剩下的文件逐个试开；
@@ -50,7 +56,7 @@ export interface ReaderSpec {
   /** 能按需读的在线服务协议（来源位置 kind = service 时按协议找读取器）。 */
   serves?: readonly string[]
   /** 这份来源怎么交关系（content/relate.ts）；不写 = 一份文件自己就是底图或数据。 */
-  relate?: 'document' | 'scenes' | 'project' | 'entries' | 'map' | 'records'
+  relate?: 'document' | 'scenes' | 'project' | 'entries' | 'map' | 'records' | 'places' | 'tables' | 'rows'
   /** 格式规范定死的坐标系（earth = 地球经纬度 / 网墨卡托）；文件自己写明的写在读出的目录项 detail.frame / 坐标定义里；都没有 = 不知道。 */
   frame?: 'earth'
   /** 对象的外层编号是这个格式规范里写明的身份（GeoJSON 要素的 id、KML 的 id、SVG 的 id、Foundry 的 _id）：换文件时凭它认同一个对象。 */
@@ -97,6 +103,8 @@ export const READERS: readonly ReaderSpec[] = [
     return !!z && !!m && /<kml[\s>]/.test(new TextDecoder().decode(z[m]!.slice(0, 2048)))
   } } },
   { id: 'geojson', stableIds: true, lib: 'GeoJSON（RFC 7946，原样 JSON）', version: '1', cacheVersion: 6, label: 'GeoJSON', fixedItems: ['features', 'geometry'], detect: { test: async (p) => isGeoJson(await p.json()) } },
+  // 一组带名字、带坐标的记录：只看形状（readers/places.ts）。登记过的附属资料里也有带坐标的列表，让给 records。排在图片前面，它写明的图标归它
+  { id: 'places', lib: '带名字和坐标的记录（原样 JSON，按形状认）', version: '1', cacheVersion: 1, baseAs: 'tiles', label: '地点数据', relate: 'places', detect: { test: async (p) => { const j = await p.json(); return isObj(j) && !recordFormOf(j) && hasPlaces(j) } } },
   { id: 'topojson', lib: 'TopoJSON（规范 1.0，原样 JSON；topojson-client 供显示时展开）', version: '1', cacheVersion: 2, label: 'TopoJSON', detect: { test: async (p) => (await jsonOf(p))?.type === 'Topology' } },
   { id: 'cityjson', lib: 'CityJSON（cityjson.org 规范，原样 JSON）', version: '1', cacheVersion: 2, label: 'CityJSON', detect: { test: async (p) => (await jsonOf(p))?.type === 'CityJSON' } },
   { id: 'tileset3d', lib: '3D Tiles（OGC 规范，tileset.json 原样）', version: '1', cacheVersion: 2, label: '3D Tiles', fixedItems: ['tiles'], detect: { test: async (p) => { const r = await jsonOf(p); return hasAsset(r) && !!r?.root } } },
@@ -119,6 +127,10 @@ export const READERS: readonly ReaderSpec[] = [
   { id: 'tiles', lib: 'XYZ / TMS 瓦片约定 + TileJSON 3.0.0 服务描述', version: '1', cacheVersion: 3, baseAs: 'tiles', frame: 'earth', label: '在线瓦片服务', fixedItems: ['tiles'], serves: ['xyz', 'tms', 'tilejson'], detect: { test: async (p) => { const j = await p.json(); return isTileJson(j) || styleRasters(j).length > 0 } } },
   // 附属资料：说同一批东西的另一份文件（formats.ts RECORD_FORMS 登记哪几个列表、哪几列）
   { id: 'records', lib: '附属资料（原样 JSON）', version: '1', cacheVersion: 1, label: '附属资料', relate: 'records', detect: { test: async (p) => !!recordFormOf(await p.json()) } },
+  // 没登记过、但里面是一行行记录的 JSON：能当表看，默认不导入
+  { id: 'rows', lib: '一组组记录（原样 JSON，按形状认）', version: '1', cacheVersion: 1, label: '记录表', relate: 'rows', detect: { test: async (p) => recordRows(await p.json()).length > 0 } },
+  // 分隔表：带几何列、投影或字段旁件的，工程引用的，都归 GDAL
+  { id: 'table', lib: 'Papa Parse', version: '5.7.1', cacheVersion: 1, label: '表格', fixedItems: ['rows'], relate: 'tables', detect: { test: async (p) => ext(p.name, 'csv', 'tsv', 'psv') && !p.inProject && !p.beside.some((x) => ext(x, 'prj', 'csvt', 'vrt')) && !hasGeometryColumn(await p.text()) } },
   /** 谁都不认得的原件：照样保存成一条来源（原件随存档带走），没有读取器、不建缓存。 */
   { id: 'none', lib: '（没有读取器）', version: '0', cacheVersion: 0, label: '没有读取器' },
   // 剩下的交 GDAL：每个都试，用到文件多的先认（例如 .shp 连 .dbf / .prj 一起认走，不让 .dbf 单独成表）

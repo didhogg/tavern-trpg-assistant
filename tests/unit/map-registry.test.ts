@@ -12,7 +12,7 @@ const probe = (name: string, content: string | Uint8Array, zip: Record<string, U
     text: async () => new TextDecoder().decode(bytes.slice(0, 2048)),
     json: async () => { try { return JSON.parse(new TextDecoder().decode(bytes)) } catch { return undefined } },
     zip: async () => zip,
-    tables: async () => new Set<string>(),
+    tables: async () => new Set<string>(), beside: [], inProject: false,
   }
 }
 /** 按登记表顺序第一个认它的读取器（同认领的顺序规则）。 */

@@ -1,3 +1,4 @@
+import { useRelPeopleStore } from './rel-people'
 import { personRest } from './person-rest'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
@@ -170,9 +171,11 @@ export const usePersonStore = defineStore('person', () => {
    * 写一步：经存档层写；成功提示条带撤销（撤销 = 存档退一步），失败写原因、不留半截改动（后端已按存档退回）。
    * soon = 写进存档就算完成（关窗口、出提示条），人物页在后台重读——大改动（从库里加一整条）后重读整张人物要大半秒，不让玩家干等。
    * quiet = 不出「撤销」提示条（文字框自动存太吵）；照样进撤销栈，页头 ↺ 能撤回。 */
-  async function write(label: string, action: (ownerKey: string) => Promise<{ outcome?: { status: string; error?: string } } | unknown>, soon = false, quiet = false): Promise<boolean> {
+  async function write(label: string, action: (ownerKey: string) => Promise<{ outcome?: { status: string; error?: string } } | unknown>, soon = false, quiet = false, gone: { withNotes?: boolean } | null = null): Promise<boolean> {
     if (!ownerKey() || !id.value) return false
     if (campaign.readOnly) { toast.error('插件在另一个窗口里已打开，这个窗口只能查看'); return false }
+    // 这一步要删东西：删成了，地图里和它的关联断开；撤销会接回去
+    const cut = gone && useRelPeopleStore().before([id.value], gone)
     try {
       const done = await serial(() => campaign.backendWrite(action)) as { outcome?: { status: string; error?: string } } | undefined
       const status = done?.outcome?.status
@@ -182,22 +185,23 @@ export const usePersonStore = defineStore('person', () => {
       await reload()
       return false
     }
+    cut?.()
     const tr = performance.now()
     // 只重读眼前这个人（玩家等的是它）。人物列表回到列表时再刷（PeopleView）：在人物页里连着改，后台刷列表会和下一步抢同一个小窗
     const refreshed = reload().then(() => { console.debug('[trpg-assistant] 写完重读用时', label, Math.round(performance.now() - tr)) })
     if (!soon) await refreshed
     else void refreshed.catch((e: unknown) => toast.error(`${label}已保存，但人物页没刷新出来：${message(e)}`))
-    undoSteps.value = [...undoSteps.value, { label, replay: () => write(label, action, soon, quiet) }]
+    undoSteps.value = [...undoSteps.value, { label, replay: () => write(label, action, soon, quiet, gone) }]
     if (!replaying) { redoSteps.value = []; if (session.value) session.value = { ...session.value, redoBase: 0 } }
     if (session.value) session.value = { ...session.value, undoBase: Math.max(session.value.undoBase, undoSteps.value.length - SESSION_MAX) }
     if (!quiet) toast.undoable(label, () => undo())
     return true
   }
 
-  function edit(label: string, edits: SheetEdit[], quiet = false): Promise<boolean> {
+  function edit(label: string, edits: SheetEdit[], quiet = false, gone: { withNotes?: boolean } = {}): Promise<boolean> {
     const actorId = id.value
     if (!actorId) return Promise.resolve(false)
-    return write(label, (owner) => backend().edit(owner, actorId, edits), false, quiet)
+    return write(label, (owner) => backend().edit(owner, actorId, edits), false, quiet, edits.some((e) => e.kind === 'itemDelete') ? gone : null)
   }
   /** 用回自动：把这些字段改回「自动给的原样」（手改时后端记下的；一条可撤销改动）。 */
   function revert(label: string, paths: string[]): Promise<boolean> {
@@ -236,7 +240,7 @@ export const usePersonStore = defineStore('person', () => {
   const duplicate = (label: string, itemId: string, name: string) => write(label, (k) => backend().act(k, id.value!, 'duplicateItem', id.value!, itemId, name))
   const convertCurrency = () => write('钱币换算成最少枚数', (k) => backend().act(k, id.value!, 'convertCurrency', id.value!))
   /** 拿掉一件条目（官方退回它带来的成长再删）。 */
-  const remove = (label: string, itemId: string) => write(label, (k) => backend().remove(k, id.value!, itemId))
+  const remove = (label: string, itemId: string, opts: { withNotes?: boolean } = {}) => write(label, (k) => backend().remove(k, id.value!, itemId), false, false, opts)
   /**
    * 空白卡建人 / 从库里加（作者「导入到人物」+ 问答桥）：带着玩家已答的题目问一步；
    * 交回下一题（作者停在题上，已写的一部分留在小窗）或「会加上什么」（改动留在小窗等 importConfirm / importCancel）。

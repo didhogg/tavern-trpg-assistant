@@ -36,7 +36,7 @@ function mergeable(copies: readonly Doc[], kind: 'note' | 'folder'): boolean {
 /** 清点整批，定新编号。items 的顺序就是 presets 的顺序。 */
 export function planNotes(items: readonly BaseDocs[], newId: () => string): NotePlan {
   const conflicts = new Set<string>()
-  const presets = items.map(() => ({ notes: new Map<string, string>(), folders: new Map<string, string>() }))
+  const presets = items.map(() => ({ notes: new Map<string, string>(), folders: new Map<string, string>(), tables: new Map<string, string>() }))
   // 同一张图在一批里放了几份 = 几份各自独立的副本：内容相同不代表是「同一份」，各份之间不共用笔记。
   // 只有不同的图之间共用的笔记才合并；同一张图的第 k 份只和别的图的第 k 份合并（按「第几份」分开建表）。
   const seen = new Map<string, number>()
@@ -56,6 +56,10 @@ export function planNotes(items: readonly BaseDocs[], newId: () => string): Note
     }
   }
   const folderMerged = new Map<string, boolean>()
+  // 几张图都带着的同一张表（笔记里放着、列指着）：只落成一份
+  const tables = new Map<string, number[]>()
+  items.forEach((d, n) => { for (const s of d.sources) if (Array.isArray(s.uses) && s.uses.some((u) => isObject(u) && u.as === 'table')) { const k = `${copyNo[n]}|${idOf(s)}`; tables.set(k, [...(tables.get(k) ?? []), n]) } })
+  for (const [k, at] of tables) if (at.length > 1) { const now = newId(); for (const n of at) presets[n]!.tables.set(k.slice(k.indexOf('|') + 1), now) }
   run('folder')
   run('note')
   return { presets: presets as NotePreset[], conflicts: [...conflicts] }

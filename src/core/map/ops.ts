@@ -4,10 +4,7 @@
 import { dropSceneSources } from './sources/records'
 import { mapBlockOf, readMap, type MapGroup, type MapBlock, type SceneData } from './data'
 import { effectiveParents } from './tree'
-import { layerSceneResolver } from './layer-scene'
-import { readNoteLinks } from './note-links'
-import { sceneOfHolder, type HolderRef, type TargetRef } from './refs'
-import { aliveIn, flipGone, placesOnScene, withRows } from './rel-edit'
+import { settleGone } from './cut'
 import { withSceneFlag } from './scene-flag'
 
 export { withSceneFlag }
@@ -40,7 +37,7 @@ export function replaceScene(raw: unknown, scene: SceneData): Record<string, unk
  * 删一张图（驾驶员 12-12：下级上移一级）：直接下级的 parent 改成被删图的上级（被删的是顶层 → 下级变顶层）；
  * 指向被删图的位置删掉（队伍变「还没放」）。交回新 map 段和被改了上级的下级编号（调用方再交官方洗；flags 改动官方原样收）。
  */
-export function deleteScene(raw: unknown, id: string): { map: Record<string, unknown>; movedUp: string[] } {
+function dropScene(raw: unknown, id: string): { map: Record<string, unknown>; movedUp: string[] } {
   const { block } = mapBlockOf(raw)
   const target = block.scenes.find((s) => idOf(s) === id)
   if (!target) throw new Error(`找不到地图：${id}`)
@@ -56,18 +53,13 @@ export function deleteScene(raw: unknown, id: string): { map: Record<string, unk
   const positions = block.positions.filter((p) => !(isObject(p) && p.scene === id))
   // 这张图的要素图层一起删（UNIT 3；图层只属于一张图）
   const layers = block.layers.filter((l) => !(isObject(l) && l.scene === id))
-  // 扩展挂接 / 手动关联：持有者在这张图上的行跟着删（笔记本身留在 journal 里；用户撤销删图时整块恢复）。要在来源记录被去掉之前认图。
-  const sceneOf = layerSceneResolver(block as unknown as Record<string, unknown>)
-  const gone = (h: Parameters<typeof sceneOfHolder>[0]) => sceneOfHolder(h, sceneOf) === id
-  const links = {
-    ...(Array.isArray(block.noteLinks) ? { noteLinks: readNoteLinks(block.noteLinks).filter((l) => !gone(l.holder)) } : {}),
-  }
-  // 手动关联：记在这张图上的翻过来，让还在的那头记着，那边才看得到「已经不在了」和说明；两头都没了的、图上东西自己的网址和文件去掉
-  const was = (isObject(raw) ? raw : {}) as Record<string, unknown>
-  const lost = (r: TargetRef): boolean => r.kind !== 'ext' && sceneOfHolder(r as HolderRef, sceneOf) === id
-  const rels = flipGone(was.relLinks, lost, aliveIn(was), placesOnScene(was, id), true)
   // 来源记录（F3）：只用在这张图上的一起删；还挂在别的图上的只去掉这张图的用途（原件在资产库，别处还在用的不受影响）
-  return { map: dropSceneSources(withRows(patch(raw, { scenes, positions, layers, ...links }), rels), id), movedUp }
+  return { map: dropSceneSources(patch(raw, { scenes, positions, layers }), id), movedUp }
+}
+/** 删一张图：关联两头断开、挂接去掉、笔记里放着的表跟着去掉（cut.ts）。withNotes = 上面的笔记也删（还放在别处的不删）。 */
+export function deleteScene(raw: unknown, id: string, opts: { withNotes?: boolean } = {}): { map: Record<string, unknown>; movedUp: string[] } {
+  const r = dropScene(raw, id)
+  return { ...r, map: settleGone(raw, r.map, opts) }
 }
 
 /** 一张图名下所有下级（孙图也算），不含它自己。 */
@@ -80,11 +72,11 @@ export function descendantsOf(raw: unknown, id: string): string[] {
 }
 
 /** 连同下级一起删（D13-A「同时删除下级 N 张子地图」）：这张图和它名下所有图一并去掉，位置、图层、来源记录同 deleteScene；别的图不动。 */
-export function deleteSceneTree(raw: unknown, id: string): { map: Record<string, unknown>; removed: string[] } {
+export function deleteSceneTree(raw: unknown, id: string, opts: { withNotes?: boolean } = {}): { map: Record<string, unknown>; removed: string[] } {
   const all = [...descendantsOf(raw, id).reverse(), id]
   let map: Record<string, unknown> = isObject(raw) ? raw : {}
-  for (const sid of all) map = deleteScene(map, sid).map
-  return { map, removed: all }
+  for (const sid of all) map = dropScene(map, sid).map
+  return { map: settleGone(raw, map, opts), removed: all }
 }
 
 /** 某人（who）的位置：替换原来那条（P8-1 修订 §8-4：记 图 + 层 + 点；point 没有 = 只知道在这张图里，旧数据）。 */

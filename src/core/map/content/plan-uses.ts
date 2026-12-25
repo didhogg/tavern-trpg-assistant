@@ -45,6 +45,7 @@ export function sourceUses(a: ImportAnalysis, plan: ImportPlan, ids: UseIds): Ma
   }
   for (const put of plan.puts) {
     if (put.as === 'notes') use(put.source, { as: 'notes' }) // 日志进笔记库：原件跟着这条来源留在本战役
+    if (put.as === 'table') use(put.source, { as: 'table', ...(put.map ? { scene: ids.map(put.map) } : {}) })
     if (put.as === 'base') { const key = put.item === undefined ? put.source : `${put.source}#${put.item}`, mates = plan.puts.flatMap((x) => (x.as === 'base' && x.source === put.source && x.map.id === put.map.id && x.level.id === put.level.id ? [x.item === undefined ? x.source : `${x.source}#${x.item}`] : [])); const view = { ...unused(mates, put.source), ...(put.order !== undefined ? { [ids.baseItem(key)]: { order: put.order } } : {}) }; use(put.source, { as: 'base', scene: put.map.id, level: put.level.id, ...(Object.keys(view).length ? { view } : {}) }) }
     if (put.as === 'data') use(put.source, { as: 'data', scene: ids.map(put.map), ...(put.level ? { level: ids.level(put.level) } : {}), ...(put.part ? { part: put.part } : {}), ...(put.place ? { place: put.place } : {}), ...(put.hide?.length ? { view: Object.fromEntries(put.hide.map((k) => [k, { removed: true, purged: true }])) } : {}) })
   }

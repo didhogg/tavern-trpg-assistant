@@ -25,7 +25,7 @@ export async function svgPlaces(ctx: BuildCtx, src: SourceRecord): Promise<Pick<
       const m = matchRecords(b.figures, scaled)
       if (!m.ok) continue
       used.push(`${r.file} · ${t.list.label}`)
-      for (const [f, row] of m.pairs) { const k = `${r.file}\n${t.list.path}\n${row.id}`; if (!rowOf.has(f.key)) rowOf.set(f.key, k); rows.set(k, { extra: { file: r.file, list: t.list.label, value: row.value }, name: row.names[0] ?? '' }) }
+      for (const [f, row] of m.pairs) { const k = `${r.file}\n${t.list.path}\n${row.id}`; if (!rowOf.has(f.key)) rowOf.set(f.key, k); rows.set(k, { extra: { file: r.file, list: t.list.label, value: row.value, at: { path: r.path, item: t.list.path, id: row.id } }, name: row.names[0] ?? '' }) }
     }
   }
   const groups = new Map<string, SvgHintPlace[]>()

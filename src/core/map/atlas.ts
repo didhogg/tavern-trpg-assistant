@@ -2,6 +2,7 @@
 // 只做计算 + 交回要写回的新 map 段；场景 / 文件夹字段由调用方交官方类洗（stores/map.ts）。
 // FVTT 导入带来的子文件夹原样保存，归属按「往上找到顶层」算。
 import { dropSceneSources } from './sources/records'
+import { settleGone } from './cut'
 import { mapBlockOf, readMap, type FolderData, type MapView, type SceneData } from './data'
 import { descendantsOf, effectiveParents } from './tree'
 import { withSceneFlag } from './ops'
@@ -127,7 +128,7 @@ export function atlasDeleteImpactOf(view: MapView, atlas: string): AtlasDeleteIm
  * 删地图集：moveTo = 图全部转到这个集（父子、位置不变）；moveTo = null = 连图一起删（这些图上的位置清掉）。
  * 这个集下的子文件夹一起删。交回新 map 段 + 改了 folder 的图（调用方再交官方洗）。
  */
-export function deleteAtlas(raw: unknown, atlas: string, moveTo: string | null): { map: Record<string, unknown>; changed: string[] } {
+export function deleteAtlas(raw: unknown, atlas: string, moveTo: string | null, opts: { withNotes?: boolean } = {}): { map: Record<string, unknown>; changed: string[] } {
   const view = readMap(raw).view
   if (!atlasesOf(view).some((a) => a._id === atlas)) throw new Error('找不到这个地图集')
   if (moveTo !== null && (moveTo === atlas || !atlasesOf(view).some((a) => a._id === moveTo))) throw new Error('要转去的地图集不存在')
@@ -143,7 +144,7 @@ export function deleteAtlas(raw: unknown, atlas: string, moveTo: string | null):
   const layers = block.layers.filter((l) => !(isObject(l) && typeof l.scene === 'string' && ids.has(l.scene)))
   let map: Record<string, unknown> = patch(raw, { folders, scenes, positions, layers })
   for (const id of ids) map = dropSceneSources(map, id)
-  return { map, changed: [] }
+  return { map: settleGone(raw, map, opts), changed: [] }
 }
 
 /**

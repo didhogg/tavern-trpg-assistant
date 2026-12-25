@@ -12,7 +12,8 @@ import { deleteScene } from '../../src/core/map/ops'
 import { mergeRelLinks, readRelLinks } from '../../src/core/map/note-links'
 import { parseKey, readHolder, readTarget, refKey, type HolderRef } from '../../src/core/map/refs'
 import { deleteFeatures } from '../../src/core/map/content/write'
-import { addRelsTo, afterDelete, dropRelTo, lostFeatures, putBackRows, relEnvOf, relToKey, relsIn, rowsForCopies, setRelTo, undoRel, type RelEnv } from '../../src/core/map/rel-edit'
+import { cutDead, deadBetween, swapCut } from '../../src/core/map/cut'
+import { addRelsTo, dropRelTo, lostFeatures, relEnvOf, relToKey, relsIn, rowsForCopies, setRelTo, undoRel, type RelEnv } from '../../src/core/map/rel-edit'
 import { nameFromHash } from '../../src/library/hash-source'
 import { useMapRelations } from '../../src/stores/map-relations'
 
@@ -120,20 +121,22 @@ describe('地点自己的格子从存档原样读', () => {
 })
 
 describe('删掉、复制、搬走', () => {
-  it('删一张图：还在的那头都留着一行，说明还在；两头都没了的去掉；指着某一层的还记得是哪一层', () => {
-    const w = world(); w.relLinks = [...w.relLinks as Row[], { holder: f('a2'), type: 'entity', to: WHO, say: '老板' }, { holder: f('a2'), type: 'entity', to: f('a3') }, { holder: f('a2'), type: 'url', url: 'https://gone.x' }]
-    const rows = (deleteScene(w, A).map.relLinks as Row[]), has = (r: Row): boolean => rows.some((x) => text(x) === text(r))
-    expect(has({ holder: WHO, type: 'entity', to: f('a2'), say: '老板' })).toBe(true); expect(has({ holder: BUBBLE, type: 'entity', to: TILE, say: '床底下' })).toBe(true)
-    expect(has({ holder: f('b2', 'LB'), type: 'entity', to: { kind: 'scene', scene: A, level: L2 } })).toBe(true); expect(has({ holder: f('b1', 'LB'), type: 'entity', to: f('a1') })).toBe(true); expect(has({ holder: f('b1', 'LB'), type: 'entity', to: { kind: 'scene', scene: A } })).toBe(true); expect(has({ 以后的写法: 1 })).toBe(true); expect(rows).toHaveLength(6)
+  it('删一张图：指着它和它上面东西的都断开，两头不留；以前就不在了的、读不懂的原样留着', () => {
+    const w = world(), stale = { holder: f('b1', 'LB'), type: 'entity', to: f('早就没了'), say: '旧的' }; w.relLinks = [...w.relLinks as Row[], { holder: f('a2'), type: 'entity', to: WHO, say: '老板' }, { holder: f('a2'), type: 'entity', to: f('a3') }, { holder: f('a2'), type: 'url', url: 'https://gone.x' }, stale]
+    const m = deleteScene(w, A).map, all = text({ rel: (m.relLinks as Row[]).filter((x) => text(x) !== text(stale)), layers: m.layers, scenes: m.scenes })
+    for (const gone of ['a1', 'a2', 'a3', A, T1]) expect(all).not.toContain(gone)
+    expect(m.relLinks).toEqual([{ 以后的写法: 1 }, stale].sort((x, y) => (m.relLinks as Row[]).findIndex((z) => text(z) === text(x)) - (m.relLinks as Row[]).findIndex((z) => text(z) === text(y))))
   })
-  it('删地点（手画的、来源里的）：对方那头留一行；撤销逐字回去', () => {
-    const w = world(), env = envOf(() => w), next = deleteFeatures(w, 'LA', ['a1']), lost = lostFeatures(w, next, 'LA', ['a1', 'a2']); expect(lost).toEqual([f('a1')])
-    const d = afterDelete(next, lost, env); expect(keys(d.map, f('a2'))).toEqual([refKey(f('a1'))]); expect(keys(d.map, f('b1', 'LB'))).toContain(refKey(f('a1'))); expect(text(putBackRows(d.map.relLinks, d.rows!.after, d.rows!.before))).toBe(text(w.relLinks))
-    const m = old(), gone = deleteFeatures(m, LAYER, ['#circle-0']), l = lostFeatures(m, gone, LAYER, ['#circle-0', '#circle-1']); expect(l).toEqual([place('#circle-0')])
-    expect((afterDelete(gone, l, envOf(() => m)).map.relLinks as Row[]).at(-1)).toEqual({ holder: place('#circle-1'), type: 'entity', to: place('#circle-0') })
-    const both = deleteFeatures(gone, LAYER, ['#circle-1']); expect(keys(afterDelete(both, [place('#circle-0'), place('#circle-1')], envOf(() => m)).map, WHO)).toEqual([refKey(BUBBLE)])
+  it('删地点（手画的、来源里的）：对方那头也没有了，别人自己格子里写着它的去掉；撤销逐字回去', () => {
+    const w = world(), own = deleteFeatures(w, 'LA', ['a1']); expect(lostFeatures(w, own, 'LA', ['a1', 'a2'])).toEqual([f('a1')])
+    const gone1 = cutDead(w, own, deadBetween(w, own)).map; for (const x of [f('a2'), f('b1', 'LB')]) expect(keys(gone1, x)).not.toContain(refKey(f('a1')))
+    // 别人（a1）自己格子里写着 a2
+    const next = deleteFeatures(w, 'LA', ['a2']), d = cutDead(w, next, deadBetween(w, next)); expect(keys(w, f('a1'))).toContain(refKey(f('a2'))); expect(keys(d.map, f('a1'))).not.toContain(refKey(f('a2'))); expect(text(d.map)).not.toContain('LA/a2')
+    expect(text(swapCut(d.map, d.patch!, 'before'))).toBe(text(next)); expect(text(swapCut(swapCut(d.map, d.patch!, 'before'), d.patch!, 'after'))).toBe(text(d.map))
+    const m = old(), gone = deleteFeatures(m, LAYER, ['#circle-0']); expect(lostFeatures(m, gone, LAYER, ['#circle-0', '#circle-1'])).toEqual([place('#circle-0')])
+    const c = cutDead(m, gone, deadBetween(m, gone)); expect(keys(c.map, place('#circle-1'))).not.toContain(refKey(place('#circle-0'))); expect(text(c.map)).not.toContain('#circle-1"]'); expect(text(swapCut(c.map, c.patch!, 'before'))).toBe(text(gone))
   })
-  it('删图块：资料那头还有这一行和说明', () => { const w = world(), d = afterDelete({ ...w, scenes: (w.scenes as Row[]).map((s) => ({ ...s, tiles: [] })) }, [TILE], envOf(() => w)); expect((d.map.relLinks as Row[])[1]).toEqual({ holder: BUBBLE, type: 'entity', to: TILE, say: '床底下' }) })
+  it('删图块：资料那头也没有这一行了；撤销回来说明还在', () => { const w = world(), next = { ...w, scenes: (w.scenes as Row[]).map((s) => ({ ...s, tiles: [] })) }, d = cutDead(w, next, deadBetween(w, next)); expect(text(d.map.relLinks)).not.toContain('床底下'); expect(swapCut(d.map, d.patch!, 'before').relLinks).toEqual(w.relLinks) })
   it('复制地点：两头任一头是它的都给副本一行，说明和秘密一起；一起复制的换成副本', () => {
     const w = world(); w.relLinks = [{ holder: f('a2'), type: 'entity', to: KEY, say: '钥匙' }, { holder: WHO, type: 'entity', to: f('a2'), secret: true }, { holder: f('a2'), type: 'entity', to: f('a3'), say: '相邻' }, { holder: f('a2'), type: 'asset', src: PDF.slice(6), use: 'attachment' }]
     const got = rowsForCopies(w, envOf(() => w), new Map([['LA/a2', 'LB/n2'], ['LA/a3', 'LB/n3']])), n2 = f('n2', 'LB')

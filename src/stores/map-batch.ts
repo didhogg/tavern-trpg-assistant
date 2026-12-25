@@ -37,9 +37,9 @@ interface Deps {
   limited(): boolean
   /** 贴图的名字（图库里的哈希文件名对来源原件表）；没有 = 不给。 */
   assetNameOf?(src: string): string | null
-  deleteTiles(ids: readonly string[]): Promise<WriteResult>
+  deleteTiles(ids: readonly string[], opts?: { withNotes?: boolean }): Promise<WriteResult>
   relEnv: RelEnv
-  commitMany(groups: ReadonlyArray<{ layerId: string; ids: readonly string[]; run: (map: unknown, layer: string) => Record<string, unknown> }>, opts?: { rekey?: ReadonlyArray<KeyPair> }): WriteResult
+  commitMany(groups: ReadonlyArray<{ layerId: string; ids: readonly string[]; run: (map: unknown, layer: string) => Record<string, unknown> }>, opts?: { rekey?: ReadonlyArray<KeyPair>; withNotes?: boolean }): WriteResult
   batchStep<T>(run: () => Promise<T> | T): Promise<T>
   write(fn: (map: unknown) => Record<string, unknown>): void
   rememberStep(step: DrawStep | null): void
@@ -178,7 +178,7 @@ export function useMapBatch(d: Deps) {
     return r
   }
   /** 删除所选（要素和图块一起：一次提交、一步撤销；图块写失败 = 要素还没写、整批没动；要素提交前核对不过 = 已写的图块换回）。 */
-  async function batchDelete(): Promise<WriteResult> {
+  async function batchDelete(opts: { withNotes?: boolean } = {}): Promise<WriteResult> {
     gate()
     const feats = facts.value.filter((f) => f.geom !== 'tile')
     const tiles = facts.value.filter((f) => f.geom === 'tile').map((f) => f.item.id)
@@ -187,10 +187,10 @@ export function useMapBatch(d: Deps) {
     // 先做会等待、也最可能失败的图块（官方场景类校验后一次写入），再做同步的要素；要素这一步提交前再核对一遍目标还对应，
     // 不对应 = 抛错，已经写的图块只按「撤销」的办法换回（batchStep 补偿，只动这一批写过的图块，不整份覆盖别的修改）
     const r = await d.batchStep(async () => {
-      const t = tiles.length ? await d.deleteTiles(tiles) : null
+      const t = tiles.length ? await d.deleteTiles(tiles, opts) : null
       if (tiles.length && d.current.value?._id !== sceneId) throw new WriteError('invalid', '删除途中切换了地图，这次整批没有删')
       for (const g of groups) for (const id of g.ids) if (!rawFeature(d.raw.value, g.layerId, id)) throw new WriteError('notFound', '有对象已经不在图上了，这次整批没有删')
-      return groups.length ? d.commitMany(groups) : t ?? unchanged()
+      return groups.length ? d.commitMany(groups, opts) : t ?? unchanged()
     })
     clearMulti(); d.clearSelection()
     return r

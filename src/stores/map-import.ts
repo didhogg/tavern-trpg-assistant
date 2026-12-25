@@ -454,8 +454,8 @@ export function useMapImport(d: Deps) {
       const uses = sourceUses(a, plan, { map: mapId, level: levelId, fvttMap: (k) => res.maps[k]!, baseItem, basesOf })
       // 随附资源：交给某份来源的文件进它的原件表和依赖；资源自己没有别的去处就不单独成来源（不写存档）
       const placed = a.docs.filter((x) => uses.has(x.id)).map((x) => ({ ...withResources(a, plan, x), uses: uses.get(x.id)! }))
-      // 写之前核对：每个地图用途都指着真实存在的图和层级（临时编号不落存档）；进笔记库的用途不挂图
-      for (const s of placed) for (const u of s.uses.filter((x) => x.as !== 'notes')) {
+      // 写之前核对：每个地图用途都指着真实存在的图和层级（临时编号不落存档）；进笔记库的、独立的表不挂图
+      for (const s of placed) for (const u of s.uses.filter((x) => x.as !== 'notes' && !(x.as === 'table' && !x.scene))) {
         const sc = u.scene ? d.byId.value.get(u.scene) : undefined
         if (!sc || (u.level && !levelsOf(sc).some((x) => x._id === u.level))) throw new Error(`「${s.name}」要挂的地图或层级没建出来`)
       }
@@ -476,7 +476,7 @@ export function useMapImport(d: Deps) {
         res.cleanup = 'failed'
         res.problems.push(`地图已经导入完成，但清理这批没用上的原始文件没成功（不影响地图，不要重新导入）：${error instanceof Error ? error.message : String(error)}`)
     }
-    for (const s of new Set(Object.values(res.maps).concat(plan.puts.flatMap((x) => (x.as === 'notes' ? [] : [mapId(x.map)]))))) { void d.ensureSources(s); d.judgeLater(s, res.sources) }
+    for (const s of new Set(Object.values(res.maps).concat(plan.puts.flatMap((x) => (x.as === 'notes' || !x.map ? [] : [mapId(x.map)]))))) { void d.ensureSources(s); d.judgeLater(s, res.sources) }
     if (res.first && opts.open !== false) d.open(res.first)
     return res
   }

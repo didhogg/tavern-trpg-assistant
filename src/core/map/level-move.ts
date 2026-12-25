@@ -204,6 +204,7 @@ export function pinToOnlyLevel(raw: unknown, from: string, into: string): Doc {
     const s = x as unknown as SourceDoc
     let changed = false
     const uses = s.uses.map((u) => {
+      if (u.as === 'table' && u.scene === from) { changed = true; return { ...u, scene: into } } // 跟着这张图的表：改跟并进去的那张
       if (u.as === 'notes' || u.scene !== from || u.level) return u
       changed = true
       const pinned = { ...u, level }

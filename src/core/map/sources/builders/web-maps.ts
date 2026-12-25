@@ -19,4 +19,4 @@ export function cssHex(css: string): string | null {
   return out
 }
 export const buildUmap: Builder = async (ctx, key, src) => write(ctx, key, readUmap(JSON.parse(await textOf(ctx, src.entry)) as Record<string, unknown>, cssHex))
-export const buildFandom: Builder = async (ctx, key, src) => write(ctx, key, readFandom(JSON.parse(await textOf(ctx, src.entry)) as Record<string, unknown>))
+export const buildFandom: Builder = async (ctx, key, src) => write(ctx, key, readFandom(JSON.parse(await textOf(ctx, src.entry)) as Record<string, unknown>, src.open.pages === true))

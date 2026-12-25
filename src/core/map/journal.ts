@@ -68,7 +68,7 @@ const texts = new WeakMap<object, string>()
 /** 正文里看得见的字（深层的字符串，含表格、列表、小标题；药丸取显示的字）。 */
 export function entriesText(v: unknown): string {
   if (typeof v === 'string') return lineText(v)
-  if (!v || typeof v !== 'object') return ''
+  if (!v || typeof v !== 'object' || (v as { type?: unknown }).type === 'trpgTable') return '' // 资料表块只记了哪张表，没有字
   const hit = texts.get(v)
   if (hit !== undefined) return hit
   let out: string

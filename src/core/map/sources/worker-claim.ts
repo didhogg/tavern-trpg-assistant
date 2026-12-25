@@ -14,7 +14,9 @@ import { sqliteTables } from './mbtiles-read'
 import { tileGroups } from './readers/tile-dir'
 
 const newId = (): string => crypto.randomUUID()
-const source = (reader: string, entry: string, deps: string[] = []): SourceRecord => ({ id: newId(), reader, entry, deps, open: {}, uses: [], view: {} })
+/** 这几种读取器后来读得更全：新导入的按新读法，以前导入的照旧（读法参数算进缓存键，旧缓存不作废）。 */
+const OPEN: Record<string, Record<string, unknown>> = { records: { tables: true }, fandom: { pages: true } }
+const source = (reader: string, entry: string, deps: string[] = []): SourceRecord => ({ id: newId(), reader, entry, deps, open: { ...OPEN[reader] }, uses: [], view: {} })
 
 /**
  * wanted：入口按自己格式写明引用、但这批里没有的相对路径（入口路径 → 它要的路径）。同一个依赖查找换成「什么都算有」再问一遍得来，
@@ -56,6 +58,8 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
       if (!zips.has(f.path)) { let z: Record<string, Uint8Array> | null; try { z = unzipSync(await bytesOf(f)) } catch { z = null } zips.set(f.path, z) } // 不是 zip：留给后面的读取器
       return zips.get(f.path)!
     },
+    beside: files.filter((x) => x.path !== f.path && stemOf(x.path) === stemOf(f.path)).map((x) => x.name),
+    inProject: sources.some((s) => s.reader === 'qgis' && s.deps.includes(f.path)),
     tables: async () => { const b = await bytesOf(f); return isSqlite(b) ? sqliteTables(b, sqlWasm) : new Set() },
   })
   const deps: DepsCtx = { files, has, bytes: bytesOf, json: jsonOf }
@@ -71,7 +75,7 @@ export async function claim(db: TrpgDatabase, files: OriginalFile[], gdalDir: UR
   const stumbled: Array<{ path: string; why: string }> = []
   for (const spec of READERS.filter((r) => r.detect?.test)) {
     for (const f of free()) {
-      const p = probes.get(f.path) ?? await probeOf(f)
+      const had = probes.get(f.path), p: Probe = had ? { ...had, inProject: had.inProject || sources.some((s) => s.reader === 'qgis' && s.deps.includes(f.path)) } : await probeOf(f)
       probes.set(f.path, p)
       if (!(await spec.detect!.test!(p))) continue
       const impl = READER_IMPLS[spec.id]

@@ -16,3 +16,7 @@ export function layerSceneResolver(block: Doc): (layer: string) => string | null
   for (const s of arr('sources')) for (const u of Array.isArray(s.uses) ? s.uses : []) if (isObject(u) && typeof u.scene === 'string') prefixes.push([layerPrefix(String(s.id ?? ''), u as unknown as SourceUse), u.scene])
   return (layer) => own.get(layer) || prefixes.find(([p]) => layer.startsWith(p))?.[1] || null
 }
+
+const TABLE = encodeURIComponent('table::')
+/** 这一层是不是资料表。独立的表不属于哪张图，认它在不在要看来源记录。 */
+export const onTableLayer = (layer: string): boolean => layer.startsWith('src.') && layer.split('.')[2] === TABLE

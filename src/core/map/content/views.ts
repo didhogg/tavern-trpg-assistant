@@ -6,7 +6,7 @@
 import type { Geometry, Position } from 'geojson'
 import type { LevelPicture } from '../scene-frame'
 import { usesShowItem } from './source-split'
-import { sameFile } from '../sources/readers/fandom'
+import { sameImage } from '../sources/readers/fandom'
 import { DOC_GEOMETRY } from './doc-geometry'
 import { withNestedName } from '../sources/readers/name-column'
 import { commonDepth } from '../folders'
@@ -20,7 +20,7 @@ import { clone, isObject, mergeDiff } from '../../saves/state'
 import { collectAssetHashes } from '../../files/assets'
 import { readLayers, type IconSourceInfo, type LayerMeta, type LayerOrigin, type LayerSpatial, type MapFeature, type MapLayer, hasFaces } from '../layers'
 import { DELETED, editKey, parseEditKey, settingOf, useKeyOf, type Doc, type SourceDoc } from '../sources/records'
-import type { CatalogItem, SourceObject } from '../sources/types'
+import type { CatalogItem, RecordExtra, SourceObject } from '../sources/types'
 
 // ───────── 新来源子层的编号（图层编号里不能有「/」：要素键 = 图层编号/要素编号） ─────────
 // 编号带上用途（哪张图、哪一层、当底图还是数据）：同一来源挂在两张图上 = 两个图层，各管各的设置。
@@ -119,8 +119,8 @@ function authorCategories(s: SourceDoc, item: CatalogItem): { field: string; lis
   const c = item.detail.category
   if (!isObject(c) || typeof c.field !== 'string' || !Array.isArray(c.list)) return null
   const rows = c.list.filter(isObject), icons: Record<string, unknown> = {}
-  for (const r of rows) if (typeof r.icon === 'string' && r.icon) { const f = s.files.find((x) => sameFile(x.name, r.icon as string)); if (f) icons[String(r.id)] = { src: f.asset, name: String(r.name ?? '') } }
-  return { field: c.field, icons, list: rows.map((r, i) => ({ id: String(r.id), name: String(r.name ?? r.id), color: typeof r.color === 'string' ? r.color : '', order: typeof r.order === 'number' ? r.order : i, ...(typeof r.symbol === 'string' && r.symbol ? { symbol: r.symbol, ...(typeof r.symbolColor === 'string' ? { symbolColor: r.symbolColor } : {}) } : {}) })) }
+  for (const r of rows) if (typeof r.icon === 'string' && r.icon) { const f = s.files.find((x) => sameImage(x.name, r.icon as string)); if (f) icons[String(r.id)] = { src: f.asset, name: String(r.name ?? '') } }
+  return { field: c.field, icons, list: rows.map((r, i) => ({ id: String(r.id), name: String(r.name ?? r.id), color: typeof r.color === 'string' && r.color ? r.color : c.spread === true ? CATEGORY_COLORS[i % CATEGORY_COLORS.length]! : '', order: typeof r.order === 'number' ? r.order : i, ...(typeof r.symbol === 'string' && r.symbol ? { symbol: r.symbol, ...(typeof r.symbolColor === 'string' ? { symbolColor: r.symbolColor } : {}) } : {}) })) }
 }
 /** 作者 / 读取器写明的设定（不含用户改的）：名称列、图标写法、分类从哪来。 */
 function authorOf(item: CatalogItem, category?: string): LayerMeta['author'] | null {
@@ -218,9 +218,10 @@ export const editIdsOf = (s: SourceDoc, item: string): string[] => Object.keys(s
 /**
  * 一条来源的数据子层 → 统一视图（每个数据用途各一份：挂在哪张图、哪一层，各自的设置）。
  * 没有几何的子层（表、FVTT 文档、UVTT 数组…）照样出，meta.geometry 写明，不在这里删。
- * fixed：读取器登记的格式定死容器名（registry.ts fixedItems）。
+ * fixed：读取器登记的格式定死容器名（registry.ts fixedItems）。extraOf：挂着的那一行资料现在的值（那张表里改过的算改过以后的；删了 = null）。
+ * 当表用的（as = table）不在这里：画布和要素树不列表里的行，见 content/tables.ts。
  */
-export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly string[] = [], sceneOf: (scene: string) => SceneFacts | null = () => null, titleOf: (s: SourceDoc, ref: unknown) => string | undefined = () => undefined): MapLayer[] {
+export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly string[] = [], sceneOf: (scene: string) => SceneFacts | null = () => null, titleOf: (s: SourceDoc, ref: unknown) => string | undefined = () => undefined, extraOf: (s: SourceDoc, x: RecordExtra) => RecordExtra | null = (_s, x) => x): MapLayer[] {
   const out: MapLayer[] = []
   if (s.parent) return out // 工程引用的文件：图上只出工程自己的图层（指向这份文件的缓存），不重复出一份
   const edits = s.edits ?? {}
@@ -263,6 +264,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       const table = authorCategories(s, item), groups = full ? authorGroups(item, loaded.root, objs) : null, grouped = !!groups && (set.category === undefined || set.category === table?.field)
       let geo = false
       for (const [nth, o] of objs.entries()) {
+        const extra = o.extra?.flatMap((x) => extraOf(s, x) ?? [])
         const e = edits[editKey(item.key, o.id)]
         let f = featureOf(o, item, tc)
         if (tc) { coordRows++; if (f.geometry) coordOk++; else coordBad.push(o.id) }
@@ -285,7 +287,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         const lv = typeof item.detail.levelField === 'string' && isObject(o.value) && Array.isArray(o.value[item.detail.levelField]) ? (o.value[item.detail.levelField] as unknown[]).filter((x): x is string => typeof x === 'string') : []
         // 秘密 = 登记的那一格现在是不是真（改过的算改过以后的），不看原件
         const gm = secretField !== null && f.properties[secretField] === true
-        features.push({ id: o.id, geometry: f.geometry, ...(lv.length ? { levels: lv } : {}), ...(gm ? { gm: true as const } : {}), ...(bare ? { bare: true as const } : {}), ...(grouped ? { folder: groups![nth]! } : {}), properties: f.properties, ...(o.extra?.length ? { extra: o.extra } : {}), ...(authorNote !== undefined ? { authorNote } : {}), ...(e ? { edited: { geometry: 'geometry' in e } } : {}), ...(e && isObject(e.properties) ? { was: own.at(-1)! } : {}) })
+        features.push({ id: o.id, geometry: f.geometry, ...(lv.length ? { levels: lv } : {}), ...(gm ? { gm: true as const } : {}), ...(bare ? { bare: true as const } : {}), ...(grouped ? { folder: groups![nth]! } : {}), properties: f.properties, ...(extra?.length ? { extra } : {}), ...(authorNote !== undefined ? { authorNote } : {}), ...(e ? { edited: { geometry: 'geometry' in e } } : {}), ...(e && isObject(e.properties) ? { was: own.at(-1)! } : {}) })
       }
       const declared = declaredGeometry(item)
       const geometry: LayerMeta['geometry'] = declared === true || geo ? 'yes' : declared === false || (full && !geo) ? 'no' : 'unknown'

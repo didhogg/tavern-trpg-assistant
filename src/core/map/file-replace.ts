@@ -13,6 +13,7 @@ import { dropUse } from './file-ops'
 import { layerPrefix } from './layer-scene'
 import { refCollector, rekeyRefs, swapWhole, uniqueIds, type KeyPair } from './feature-keys'
 import type { SourceUse } from './sources/types'
+import { rerefs, retable } from './note-table'
 
 /** 一个对象能拿来认身份的事实（调用方读文件的目录和对象得到，objectFact 算）。 */
 export interface ObjectFact {
@@ -83,7 +84,8 @@ export type Decisions = Record<string, Decision>
 
 /** 这份文件（这一处用途）里挂了东西的全部对象：改过的、挂了笔记 / 关联的、队伍站着的、正文和别处提到的、上一次没接上的。列出来的和搬走的是同一套遍历，不会漏。 */
 export function heldObjects(raw: unknown, s: SourceDoc, use: SourceUse, names: (item: string, id: string) => string | undefined = () => undefined): OldEdit[] {
-  const prefix = layerPrefix(s.id, use), out = new Map<string, OldEdit>()
+  // 里面的列表还当着表看的：指着表里的行的一起算
+  const prefixes = [use, ...s.uses.filter((u) => u.as === 'table' && u !== use)].map((u) => layerPrefix(s.id, u)), out = new Map<string, OldEdit>()
   const row = (item: string, id: string): OldEdit => {
     const key = editKey(item, id)
     if (!out.has(key)) { const l = s.lost?.[key]; out.set(key, { key, item, id, name: l?.name ?? names(item, id) ?? id, notes: 0, what: [], deleted: false, ...(l ? { lost: true as const } : {}) }) }
@@ -104,7 +106,8 @@ export function heldObjects(raw: unknown, s: SourceDoc, use: SourceUse, names: (
   }
   for (const k of Object.keys(s.lost ?? {})) { const at = parseEditKey(k); if (at) row(at.item, at.id) }
   const mine = (key: string): OldEdit | null => {
-    if (!key.startsWith(prefix)) return null
+    const prefix = prefixes.find((p) => key.startsWith(p))
+    if (!prefix) return null
     const i = key.indexOf('/')
     if (i < 0) return null
     try { return row(decodeURIComponent(key.slice(prefix.length, i)), key.slice(i + 1)) } catch { return null } // 编号写坏了的：认不出是哪个对象
@@ -220,18 +223,37 @@ export interface Replaced { map: Doc; /** 对象键 旧 → 新，和图层编�
 export function replaceData(raw: unknown, ref: { source: string; use: string }, newDocs: readonly SourceDoc[], carried: Carried, newItems: readonly string[]): Replaced {
   const old = readSources(raw).sources.find((s) => s.id === ref.source)
   const here = old?.uses.find((u) => useKeyOf(u) === ref.use)
-  if (!old || !here || here.as !== 'data') throw new Error('这份文件在这里已经没有了')
+  if (!old || !here || (here.as !== 'data' && here.as !== 'table')) throw new Error('这份文件在这里已经没有了')
   const top = newDocs.filter((d) => !d.parent)
   if (top.length !== 1) throw new Error('一次只能换成一份文件')
   const keep = new Set(newItems)
   const view = Object.fromEntries(Object.entries(here.view ?? {}).filter(([k]) => keep.has(k)))
-  const use: SourceUse = { as: 'data', ...(here.scene ? { scene: here.scene } : {}), ...(here.level ? { level: here.level } : {}), ...(here.part ? { part: here.part } : {}), ...(Object.keys(view).length ? { view } : {}) }
+  const use: SourceUse = here.as === 'table' ? { as: 'table', ...(here.scene ? { scene: here.scene } : {}) } : { as: 'data', ...(here.scene ? { scene: here.scene } : {}), ...(here.level ? { level: here.level } : {}), ...(here.part ? { part: here.part } : {}), ...(Object.keys(view).length ? { view } : {}) }
   const { view: _v, ...bare } = use
-  const placed = newDocs.map((d) => (d.parent ? { ...d, uses: [bare] as SourceUse[] } : withCarried({ ...d, uses: [use] }, carried)))
+  // 画在图上的那份文件里还有当表看的列表：表也跟着换过去
+  const table = here.as === 'data' ? old.uses.find((u) => u.as === 'table') : undefined
+  const refs = Object.fromEntries(Object.entries(old.view).flatMap(([k, v]) => (keep.has(k) && v.refs?.length ? [[k, { refs: v.refs }]] : [])))
+  const placed = newDocs.map((d) => (d.parent ? { ...d, uses: [bare] as SourceUse[] } : withCarried({ ...d, uses: [use, ...(table ? [table] : [])], view: { ...d.view, ...refs } }, carried)))
   const enc = encodeURIComponent, oldPrefix = layerPrefix(old.id, here), newPrefix = layerPrefix(top[0]!.id, use)
-  const keys = carried.table.map((t): KeyPair => [`${oldPrefix}${enc(t.item)}/${t.from}`, `${newPrefix}${enc(t.to.item)}/${t.to.id}`])
+  const prefixes: Array<[string, string]> = [[oldPrefix, newPrefix], ...(table ? [[layerPrefix(old.id, table), layerPrefix(top[0]!.id, table)] as [string, string]] : [])]
+  const keys = prefixes.flatMap(([a, b]) => carried.table.map((t): KeyPair => [`${a}${enc(t.item)}/${t.from}`, `${b}${enc(t.to.item)}/${t.to.id}`]))
   const items = new Set([...newItems, ...carried.table.map((t) => t.item)])
-  const layers = [...items].map((k): KeyPair => [`${oldPrefix}${enc(k)}`, `${newPrefix}${enc(k)}`])
+  const layers = prefixes.flatMap(([a, b]) => [...items].map((k): KeyPair => [`${a}${enc(k)}`, `${b}${enc(k)}`]))
   // 一次换完：对象键和图层编号都是整串相等才换，不会连环替换
-  return { map: swapWhole(rekeyRefs(dropUse(putSources(raw, placed), ref), keys), layers), keys, layers }
+  let map = dropUse(putSources(raw, placed), ref)
+  if (table) map = dropUse(map, { source: old.id, use: useKeyOf(table) })
+  // 笔记里放着的表、别的表指着它的列、挂着它那几行的地点，都改认新文件
+  if (here.as === 'table' || table) map = followTable(map, old, top[0]!)
+  return { map: swapWhole(rekeyRefs(map, keys), layers), keys, layers }
+}
+
+/** 一张表换了文件：写着旧编号的地方换成新的；附带着旧文件的地点文件改带新文件（同一个位置，内容换掉），它们的缓存要重建。 */
+function followTable(map: Doc, old: SourceDoc, now: SourceDoc): Doc {
+  const to = (id: string): string | undefined => (id === old.id ? now.id : undefined), was = old.files.find((f) => f.path === old.entry), next = now.files.find((f) => f.path === now.entry)
+  const sources = (Array.isArray(map.sources) ? map.sources as SourceDoc[] : []).map((s): SourceDoc => {
+    const r = rerefs(s, to)
+    if (!was || !next || s.id === now.id || !s.deps?.some((d) => s.files.some((f) => f.path === d && f.hash === was.hash))) return r
+    return { ...r, files: r.files.map((f) => (r.deps.includes(f.path) && f.hash === was.hash ? { ...next, path: f.path } : f)) }
+  })
+  return { ...map, sources, ...(Array.isArray(map.journal) ? { journal: retable(map.journal, to) } : {}) }
 }

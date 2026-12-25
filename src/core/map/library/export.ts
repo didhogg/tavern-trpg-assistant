@@ -8,6 +8,7 @@ import { refsOf, splitMap, patchesOf, type BaseDocs, type BaseLookup, type Doc, 
 import { snapshotHash } from '../../snapshot-hash'
 import { docsOfMap, docsOfMaps } from './docs'
 import { readNoteLinks } from '../note-links'
+import { tableRefsOf, type SourceDoc } from '../sources/records'
 import { countPeople, externalize, readFrom, stampFrom, type ExtKind, type From, type Lineage } from '../lineage'
 import { namesOf } from '../lineage-names'
 import { installDocs, list } from './transfer'
@@ -27,6 +28,8 @@ function withoutNotes(d: BaseDocs): BaseDocs {
   const strip = (f: Doc): Doc => (isObject(f.properties) && 'note' in f.properties ? { ...f, properties: { ...f.properties, note: [] } } : f)
   const { journal: _j, journalEntryPage: _p, notes: pins, ...scene } = d.scene
   void _j; void _p
+  // 只有笔记里放着的表跟着笔记一起不带；别的表的列指着它的留着
+  const pointed = new Set(d.sources.flatMap((x) => Object.keys(isObject(x.view) ? x.view : {}).flatMap((k) => tableRefsOf(x as unknown as SourceDoc, k).map((r) => r.to.source))))
   // 带笔记的图钉（entryId 有值）是笔记的专用锚点，一起不带；没指笔记的标记留着
   const keptPins = Array.isArray(pins) ? pins.filter((p) => !(isObject(p) && p.entryId)) : null
   return {
@@ -35,7 +38,7 @@ function withoutNotes(d: BaseDocs): BaseDocs {
     notes: [],
     nfolders: [],
     // 来源对象上挂的笔记记在来源记录对原对象的修改里：同样清掉挂接（其余修改原样留着）
-    sources: d.sources.map((x) => (isObject(x.edits) ? { ...x, edits: Object.fromEntries(Object.entries(x.edits).map(([k, e]) => [k, isObject(e) && isObject(e.properties) && 'note' in e.properties ? { ...e, properties: { ...e.properties, note: [] } } : e])) } : x)),
+    sources: d.sources.filter((x) => (Array.isArray(x.uses) ? x.uses : []).some((u) => isObject(u) && u.scene === d.scene._id) || pointed.has(uid(x))).map((x) => (isObject(x.edits) ? { ...x, edits: Object.fromEntries(Object.entries(x.edits).map(([k, e]) => [k, isObject(e) && isObject(e.properties) && 'note' in e.properties ? { ...e, properties: { ...e.properties, note: [] } } : e])) } : x)),
     ...(d.links?.rels.length ? { links: { notes: [], rels: d.links.rels } } : {}),
   }
 }

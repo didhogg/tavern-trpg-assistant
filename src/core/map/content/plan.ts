@@ -63,6 +63,8 @@ export type PlanPut =
   | { source: string; as: 'base'; map: { id: string }; level: { id: string }; /** 用这份来源里的哪一张底图（只有一张 = 不写）。 */ item?: string; /** 一起放上去的几张里谁在上（0 = 最上面；只放一张 = 不写）。 */ order?: number }
   /** 图片放到一层上（已有的或这份计划里待建的）：当作玩家版 / 当作新版本（P8-4 B1-1；不另记来源用途，图只存进图片表，和换文件窗里的玩家版 / 版本同一种存法）。 */
   | { source: string; as: 'extra'; kind: 'player' | 'version'; map: Ref; level: Ref }
+  /** 里面的列表当表看：跟着一张图（map），或者独立（null）。 */
+  | { source: string; as: 'table'; map: Ref | null }
   /** FVTT 日志进笔记库。 */
   | { source: string; as: 'notes' }
   /** FVTT 来源里一个场景是另一张图的玩家版（作者 mapParent）：它的底图写进那张图第一层的玩家版字段，不单建一张图。 */
@@ -222,6 +224,11 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView)
     if (!topSource(put.source, what)) continue
     const d = docs.get(put.source)!
     if (put.as === 'notes') { if (!can(d.id).article) out.push(`${what}里没有能进笔记库的日志`); continue }
+    if (put.as === 'table') {
+      if (!can(d.id).table) out.push(`${what}里没有能当表看的内容`)
+      else if (put.map && !(isKey(put.map) ? pMaps.has(put.map.key) : scenes.has(put.map.id))) out.push(`${what}要跟着的地图不存在`)
+      continue
+    }
     if (put.as === 'player') {
       if (!a.vtt[d.id]?.scenes.some((x) => x.id === put.scene)) { out.push(`${what}里没有这个玩家版场景`); continue }
       if (!(isKey(put.map) ? pMaps.has(put.map.key) : scenes.has(put.map.id))) out.push(`${what}的玩家版要放的地图不存在`)
@@ -278,7 +285,7 @@ export function validatePlan(a: ImportAnalysis, plan: ImportPlan, view: MapView)
     if (!host) { out.push(`随附资源：这批里没有要交给的来源 ${at.to}`); continue }
     if (!topSource(at.to, `随附资源要交给「${host.name}」`)) continue
     if ((isImage(at.to) || isBase(at.to) || can(at.to).scene) && !at.resources.every((r) => recordOk(r, at.to))) out.push(`随附资源：「${host.name}」是底图 / 场景，没有「随附资源」这回事`)
-    if (!plan.puts.some((x) => x.source === at.to && x.as === 'data') && !plan.levels.some((l) => l.base === at.to || l.bases?.some((b) => baseSource(b) === at.to))) out.push(`随附资源：「${host.name}」自己没有放到任何地图上，资源没地方放`)
+    if (!plan.puts.some((x) => x.source === at.to && (x.as === 'data' || x.as === 'table')) && !plan.levels.some((l) => l.base === at.to || l.bases?.some((b) => baseSource(b) === at.to))) out.push(`随附资源：「${host.name}」自己没有放到任何地图上，资源没地方放`)
     for (const r of at.resources) {
       if (r === at.to) { out.push(`随附资源：「${host.name}」不能随附给自己`); continue }
       if (!topSource(r, `随附给「${host.name}」`)) continue
@@ -301,6 +308,8 @@ export type Placed =
   | { as: 'data'; map: Ref; level: Ref | null }
   | { as: 'base'; map: Ref; level: Ref }
   | { as: 'notes' }
+  /** 当表看（map = null：独立的表）。 */
+  | { as: 'table'; map: Ref | null }
   /** 作为资源随附给另一份来源（文件跟着它走）。 */
   | { as: 'resource'; to: string }
 
@@ -341,21 +350,22 @@ export function planView(a: ImportAnalysis, plan: ImportPlan, view: MapView): Pl
   const cat = (id: string): PlanFile['category'] => { const c = can(id); return c.none && c.none.as !== 'outside' ? c.none.as : c.image ? 'levels' : c.base ? 'bases' : c.scene ? 'scenes' : c.article ? 'journal' : c.data ? 'data' : 'limited' }
   /** 没有去处的写明原因（关系清单给的），整份没去处才算。 */
   const leftWhy = new Map((a.relations?.left ?? []).map((x) => [x.end.source, x.why]))
+  const leftOf = new Map((a.relations?.left ?? []).map((x) => [x.end.source, x]))
   const placedOf = new Map<string, Placed[]>()
   const add = (id: string, x: Placed): void => { placedOf.set(id, [...(placedOf.get(id) ?? []), x]) }
   for (const m of plan.maps) if (m.fvtt) add(m.fvtt.source, { as: 'map', map: { key: m.key } })
   for (const l of plan.levels) for (const id of new Set([l.base ?? l.uvtt, ...(l.bases ?? []).map(baseSource)])) if (id) add(id, { as: 'level', map: l.map, level: { key: l.key } })
   for (const at of plan.attach ?? []) for (const r of at.resources) add(r, { as: 'resource', to: at.to })
-  for (const put of plan.puts) add(put.source, put.as === 'notes' ? { as: 'notes' } : put.as === 'extra' ? { as: 'base', map: put.map, level: put.level } : put.as === 'player' ? { as: 'map', map: put.map } : put.as === 'base' ? { as: 'base', map: put.map, level: put.level } : { as: 'data', map: put.map, level: put.level })
+  for (const put of plan.puts) add(put.source, put.as === 'notes' ? { as: 'notes' } : put.as === 'table' ? { as: 'table', map: put.map } : put.as === 'extra' ? { as: 'base', map: put.map, level: put.level } : put.as === 'player' ? { as: 'map', map: put.map } : put.as === 'base' ? { as: 'base', map: put.map, level: put.level } : { as: 'data', map: put.map, level: put.level })
   const top = a.docs.filter((d) => !d.parent)
   const reasonOf = (id: string): { reason?: string } => { const why = can(id).none?.reason ?? (placedOf.has(id) ? undefined : leftWhy.get(id)); return why ? { reason: why } : {} }
   const files: PlanFile[] = top.map((d) => ({
-    source: d.id, name: d.name, entry: d.entry, reader: d.reader, ...(a.facts?.[d.id] ? { fact: a.facts[d.id]! } : {}), category: cat(d.id), candidate: !!can(d.id).media && leftWhy.has(d.id), ...(plan.levels.some((l) => l.backups?.some((x) => baseSource(x.base) === d.id)) ? { backup: true as const } : {}), ...reasonOf(d.id),
+    source: d.id, name: d.name, entry: d.entry, reader: d.reader, ...(a.facts?.[d.id] ? { fact: a.facts[d.id]! } : {}), category: cat(d.id), candidate: (!!can(d.id).media || !!can(d.id).table) && !!leftOf.get(d.id) && !leftOf.get(d.id)!.same, ...(plan.levels.some((l) => l.backups?.some((x) => baseSource(x.base) === d.id)) ? { backup: true as const } : {}), ...reasonOf(d.id),
     attached: (plan.attach ?? []).filter((x) => x.to === d.id).flatMap((x) => x.resources), attachedTo: (plan.attach ?? []).filter((x) => x.resources.includes(d.id)).map((x) => x.to),
     deps: [...d.deps, ...a.docs.filter((x) => x.parent === d.id).map((x) => x.entry)], placed: placedOf.get(d.id) ?? [],
   }))
   // 右边：已有的图 + 待建的图，按同一份树逻辑（tree.ts treeOf）排
-  const dataOn = (map: Ref, level: Ref | null): string[] => plan.puts.filter((x) => x.as === 'data' && refStr(x.map) === refStr(map) && (level ? !!x.level && refStr(x.level) === refStr(level) : !x.level)).map((x) => x.source)
+  const dataOn = (map: Ref, level: Ref | null): string[] => [...new Set(plan.puts.filter((x) => (x.as === 'data' && refStr(x.map) === refStr(map) && (level ? !!x.level && refStr(x.level) === refStr(level) : !x.level)) || (x.as === 'table' && !level && !!x.map && refStr(x.map) === refStr(map))).map((x) => x.source))]
   const levelView = (map: Ref) => (l: PlanLevel): PlanLevelView => ({ ref: { key: l.key }, name: l.name, pending: !l.native, base: l.base ?? null, bases: l.bases ?? [], uvtt: l.uvtt ?? null, native: l.native ?? null, data: dataOn(map, { key: l.key }) })
   const existing = (s: SceneData): PlanMapView => {
     const ref = { id: s._id }

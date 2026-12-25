@@ -10,12 +10,9 @@ import { crsOf } from './views'
 import { georefFromGdal, homeOf, sourceCan, type CanBe } from './home'
 import type { ImportAnalysis, LibraryMapId } from './import'
 import { tileFactOf } from './facts'
-import { boxOfGeoref, locate, topOf, type Eyes, type Shape } from './locate'
+import { boxOfGeoref, locate, type Eyes, type Shape } from './locate'
+import { relateTables } from './relate-tables'
 import { baseKey, basesIn } from './bases'
-import type { SvgHintPlace } from './page-read'
-import { RECORD_FORMS } from '../sources/formats'
-import { matchRecords, recordTables, scaleRows, type Figure, type RecordTable } from '../sources/match-records'
-import { figuresOf, svgFigures } from '../sources/figures'
 import { sameFile } from '../sources/readers/fandom'
 import { type MapRelations, type Relation, type RelEnd, type RelNode } from './relations'
 
@@ -234,62 +231,30 @@ const mapRelater: Relater = async (c) => {
   rel(c, 'data', end, map, '写在同一个文件里')
 }
 
-// ───────── 附属资料：逐个列表核对，对得上的跟着地图文件走 ─────────
-/** 资料来源读出来的列表（和读取器登记的同一份），行的原样内容去掉插件加的显示名。 */
-async function tablesOf(c: Ctx, doc: SourceDoc): Promise<RecordTable[]> {
-  const form = RECORD_FORMS.find((f) => f.id === (c.a.loaded[doc.id]!.root as { form?: string } | undefined)?.form)
-  const out: RecordTable[] = []
-  for (const list of form?.lists ?? []) {
-    if (!c.a.loaded[doc.id]!.items.some((i) => i.key === list.path)) continue
-    const rows = (await c.read(doc.id, list.path)).flatMap((v) => (isObj(v) && isObj(v.properties) ? [Object.fromEntries(Object.entries(v.properties).filter(([k]) => k !== '_label'))] : []))
-    const holder = list.path.split('.').reduceRight<unknown>((o, k) => ({ [k]: o }), rows)
-    out.push(...recordTables(holder, { id: form!.id, lists: [list] }))
-  }
-  return out
-}
-const recordsRelater: Relater = async (c) => {
-  const doc = c.doc, id = doc.id, frame = (c.a.loaded[id]!.root as { frame?: { width: number; height: number } | null } | undefined)?.frame ?? null
-  const mine = await tablesOf(c, doc), top = (d: SourceDoc): string => topOf(d.entry)
-  // 几份资料说的是同一批东西：内容一样就用小的那份（读得快），不一样用内容多的
-  const print = (t: RecordTable[]): string => JSON.stringify(t.map((x) => [x.list.label, x.rows.map((r) => [r.id, r.names[0]])]))
-  const weight = (t: RecordTable[]): number => t.reduce((n, x) => n + x.rows.reduce((m, r) => m + Object.keys(r.value).length, 0), 0)
-  for (const o of c.a.docs.filter((d) => d.id !== id && !d.parent && top(d) === top(doc) && sourceCan(c.a, d).records)) {
-    const theirs = await tablesOf(c, o)
-    if (print(theirs) !== print(mine)) continue
-    const size = (d: SourceDoc): number => d.files.find((f) => f.path === d.entry)?.size ?? 0
-    const better = weight(theirs) - weight(mine) || size(doc) - size(o) || doc.entry.localeCompare(o.entry)
-    if (better > 0) { (c.out.left ??= []).push({ end: { source: id }, why: `和「${o.name}」说的是同一批东西，用那一份` }); return }
-  }
-  const hosts = c.a.docs.filter((d) => d.id !== id && !d.parent && top(d) === top(doc) && !sourceCan(c.a, d).none && !sourceCan(c.a, d).records)
-  const matched = new Set<string>(), whys = new Map<string, string>()
-  let home: RelEnd | null = null
-  for (const h of hosts) {
-    const hint = c.a.hints?.[h.id] as { places?: SvgHintPlace[]; size?: { width: number; height: number } } | undefined
-    const batches: Array<{ figures: Figure[]; pixel: boolean }> = hint?.places ? svgFigures(hint.places).map((b) => ({ figures: b.figures, pixel: true })) : []
-    if (!hint?.places) for (const it of c.a.loaded[h.id]!.items) if (it.what === 'thing' && homeOf(it) === 'feature') batches.push(...figuresOf((await c.read(h.id, it.key)).map((value, i) => ({ id: String(i), value })), it.detail.naming).map((b) => ({ figures: b.figures, pixel: false })))
-    const got: string[] = []
-    for (const t of mine) {
-      const rows = scaleRows(t.rows, frame, hint?.size ?? null), ok = new Set<string>()
-      for (const b of batches) { const m = matchRecords(b.figures, rows); if (m.ok) for (const [, r] of m.pairs) ok.add(r.id); else if (b.figures.length === t.rows.length && !whys.has(t.list.path)) whys.set(t.list.path, m.why) }
-      if (!ok.size) continue
-      got.push(`${t.list.label} ${ok.size} 条`)
-      // 图上全都有了的列表不再单独列一层；还有多出来的照样列（有位置的画成点）
-      if (ok.size === t.rows.length) matched.add(t.list.path)
-    }
-    if (!got.length) continue
-    const end: RelEnd = { source: h.id }
-    rel(c, 'depends', { source: id }, end, `${got.join('、')}都对上了`)
-    home ??= end
-  }
-  const rest = c.items.filter((i) => i.what === 'thing' && !matched.has(i.key)), placed = rest.some((i) => homeOf(i) === 'feature')
-  if (!home && !placed) { (c.out.left ??= []).push({ end: { source: id }, why: whys.size ? `和旁边的地图对不上：${[...whys.values()][0]}` : '只有资料、没有位置，要和它说的那张地图一起导入' }); return }
-  node(c, { end: { source: id }, role: 'layer', name: stem(doc.name), order: 3, ...(placed ? {} : { table: true as const }), ...(matched.size ? { seed: { hide: [...matched] } } : {}) })
-  if (home) rel(c, 'data', { source: id }, home, '和这张图说的是同一批东西')
+// ───────── 按形状认出来的地点数据：底图可能写着图片名，可能是在线瓦片，也可能什么都没写 ─────────
+const placesRelater: Relater = async (c) => {
+  const id = c.doc.id, root = (c.a.loaded[id]!.root ?? {}) as { title?: unknown; wantBase?: unknown }, name = str(root.title).trim() || stem(c.doc.name), titled = str(root.title).trim() ? { titled: true as const } : {}
+  const data = c.items.filter((i) => i.what === 'thing'), placed = data.filter((i) => homeOf(i) === 'feature'), tables = data.filter((i) => !placed.includes(i)), hide = tables.length ? { seed: { hide: tables.map((i) => i.key) } } : {}
+  const own = basesIn(c.items)
+  let host: RelEnd = { source: id }
+  if (!own.length && str(root.wantBase)) await mapRelater({ ...c, items: placed })
+  else if (own.length) {
+    host = { source: id, item: 'data' }
+    const service = own[0]!.detail.service as { open?: true; bounds?: [number, number, number, number] } | undefined
+    node(c, { end: { source: id }, role: 'layer', name, ...titled, order: 1, seed: { level: { bases: [baseKey(id, own[0]!.key, c.items)] } }, frame: 'earth', tiled: true, online: true, ...(service?.bounds && !service.open ? { box: service.bounds } : {}) })
+    node(c, { end: host, role: 'layer', name, ...titled, order: 2, ...frameOf(c.doc.reader, placed), ...hide })
+    rel(c, 'data', host, { source: id }, '底图和地点写在同一个文件里')
+  } else node(c, { end: host, role: 'layer', name, ...titled, order: 2, ...frameOf(c.doc.reader, placed), ...hide })
+  const mine = c.out.nodes.find((n) => n.role === 'layer' && n.end.source === id && n.end.item === 'data')
+  if (mine && tables.length) mine.seed = { ...mine.seed, ...hide.seed }
+  if (tables.length) { node(c, { end: { source: id, item: 'tables' }, role: 'table', name }); rel(c, 'table', { source: id, item: 'tables' }, host, '写在同一个文件里') }
 }
 
-const RELATERS: Record<string, Relater> = { map: mapRelater, records: recordsRelater, file: fileRelater, document: documentRelater, scenes: scenesRelater, project: projectRelater, entries: entriesRelater }
+const RELATERS: Record<string, Relater> = { map: mapRelater, places: placesRelater, file: fileRelater, document: documentRelater, scenes: scenesRelater, project: projectRelater, entries: entriesRelater }
 /** 要等别的来源先报出地图才能对上的。 */
-const LATE = new Set(['entries', 'records'])
+const LATE = new Set(['entries'])
+/** 表和附属资料：整批一起看才知道谁说的是谁（relate-tables.ts）。 */
+const TABLES = new Set(['records', 'tables', 'rows'])
 
 /** 整批的关系清单。 */
 export async function relationsOf(a: ImportAnalysis, read?: ReadItem, eyes?: Omit<Eyes, 'shapes'>): Promise<MapRelations> {
@@ -299,9 +264,11 @@ export async function relationsOf(a: ImportAnalysis, read?: ReadItem, eyes?: Omi
   const byName = [...a.docs].filter((d) => !d.parent).sort((x, y) => x.entry.localeCompare(y.entry, undefined, { numeric: true, sensitivity: 'base' }))
   for (const doc of [...byName.filter((d) => !LATE.has(kindOf(d))), ...byName.filter((d) => LATE.has(kindOf(d)))]) {
     const can = sourceCan(a, doc)
+    if (!can.none && TABLES.has(kindOf(doc))) continue
     if (can.none) { (out.left ??= []).push({ end: { source: doc.id }, why: can.none.reason }); continue }
     await RELATERS[kindOf(doc)]!({ a, doc, can, items: a.loaded[doc.id]!.items, read: get, out })
   }
+  await relateTables({ a, docs: byName.filter((d) => TABLES.has(kindOf(d)) && !sourceCan(a, d).none), read: get, out, asFile: async (doc) => { await fileRelater({ a, doc, can: sourceCan(a, doc), items: a.loaded[doc.id]!.items, read: get, out }) } })
   // 书里写明的上下级（正文放在另一张图某个区块里）
   const maps = new Map(out.nodes.filter((n) => n.role === 'map' && n.library).map((n) => [libraryKey(n.library!), n]))
   for (const x of a.under ?? []) {

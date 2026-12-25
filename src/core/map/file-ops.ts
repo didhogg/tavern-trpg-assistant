@@ -18,6 +18,7 @@ import { replaceScene } from './ops'
 import { layerPrefix, rewrite } from './level-move'
 import { patchSource, putSources, readSources, useKeyOf, type SourceDoc } from './sources/records'
 import { docId } from './ids'
+import { notesWithTable } from './note-table'
 import type { SourceUse } from './sources/types'
 import { deleteLayer } from './content/write'
 import { scaleGeoref, readGeoref } from './georef'
@@ -88,6 +89,8 @@ export interface FileFacts {
   last: boolean
   /** 你对这份文件里的对象改过几个（含删掉的；修改记在来源上，各处共用）。 */
   edited: number
+  /** 里面的表被哪几篇笔记放着：删以前列出来。 */
+  notes?: Array<{ note: string; name: string; page: string }>
 }
 
 /** 来源这一处用途的事实：别的用到哪、是不是最后一处、改过几个对象。找不到 = null。 */
@@ -98,7 +101,7 @@ export function sourceFacts(raw: unknown, ref: { source: string; use: string }):
   const others = s.uses.filter((u) => u !== here && u.as === here.as && u.scene).map((u) => ({ scene: u.scene!, level: u.level ?? null }))
   const edits = Object.values(s.edits ?? {})
   const everywhere = s.uses.filter((u) => u !== here && u.scene).map((u) => ({ scene: u.scene!, level: u.level ?? null }))
-  return { as: here.as, others, everywhere, last: everywhere.length === 0 && s.uses.filter((u) => u !== here).length === 0, edited: edits.length }
+  return { as: here.as, others, everywhere, last: everywhere.length === 0 && s.uses.filter((u) => u !== here).length === 0, edited: edits.length, ...(s.uses.some((u) => u.as === 'table') ? { notes: notesWithTable(isObject(raw) ? raw.journal : undefined, s.id) } : {}) }
 }
 
 /** 把一处用途改到别处 / 再加一处：数据来源的写法（依赖文件的记录跟着改）。 */
@@ -271,6 +274,7 @@ export function putBlocker(raw: unknown, ref: FileRef, at: Place, to: PutTarget,
     const use = s?.uses.find((u) => useKeyOf(u) === ref.use)
     if (!use) return '这份文件在这里已经没有了'
     if (use.as === 'notes') return '这份文件是笔记，不能放到地图上'
+    if (use.as === 'table') return mode === 'also' ? '一张表只有一份，不用在别处再放一份' : to.as !== 'data' ? '表只能当表放' : null
     if (use.as === 'data') return to.as !== 'data' ? '数据文件只能当数据放' : sourceBlocker(raw, ref, to, mode)
     return imageBlocker(raw, at, to, ref, mode)
   }
@@ -297,6 +301,7 @@ export function putFile(raw: unknown, ref: FileRef, at: Place, to: PutTarget, mo
   if (ref.kind === 'source') {
     const s = sourceIn(raw, ref.source)!
     const use = s.uses.find((u) => useKeyOf(u) === ref.use)!
+    if (use.as === 'table') return patchSource(raw, s.id, (x) => ({ ...x, uses: x.uses.map((u) => (u.as === 'table' ? { ...u, scene: to.scene } : u)) }))
     if (use.as === 'data') return reuse(raw, ref, to, mode)
   }
   if (to.as === 'level') throw new Error('新楼层要先建好那一层再放')
