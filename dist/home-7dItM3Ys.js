@@ -14356,7 +14356,7 @@ function zu(e, t, n) {
 		let t = r.get(e);
 		t && !i.has(e) && t.uses?.some((e) => e.as === "table") && (i.add(e), a.push(t), s(t));
 	}, s = (e) => {
-		for (let t of Object.keys(e.view ?? {})) for (let n of Fm(e, t)) o(n.to.source);
+		for (let t of Object.keys(e.view ?? {})) for (let n of Zm(e, t)) o(n.to.source);
 	};
 	t.forEach(s);
 	for (let e of Nu(n.map((e) => Au(e.pages).map(Pu)))) o(e.source);
@@ -15446,8 +15446,56 @@ function Nf(e) {
 	let t = Qd(e.system) && Qd(e.system.description) ? e.system.description.value : null;
 	return typeof t == "string" && t ? t : Qd(e.text) && typeof e.text.content == "string" ? "" : null;
 }
-var Pf = (e) => !Array.isArray(jf(e).entries) && !!Nf(e), Ff = (e) => !!e && typeof e == "object" && !Array.isArray(e), If = /^https?:\/\/[^\s<>"]+$/i, Lf = /^(link|article|page|wiki|wiki_?page|link_?page)$/i, Rf = (e) => !!e.trim() && !/[/\\]|^\d+$|\.(?:png|jpe?g|webp|gif|svg)$/i.test(e.trim());
-function zf(e, t = /* @__PURE__ */ new Set()) {
+var Pf = (e) => !Array.isArray(jf(e).entries) && !!Nf(e), Ff = (e) => !!e && typeof e == "object" && !Array.isArray(e), If = /^https?:\/\/[^\s<>"]+$/i;
+function Lf(e) {
+	let t = e.trim();
+	if (!t) return null;
+	if (!/^https?:\/\//i.test(t)) {
+		if (/^[a-z0-9.-]+\.[a-z]{2,}(?:\/|$)/i.test(t)) t = `https://${t}`;
+		else return null;
+	}
+	let n;
+	try {
+		n = new URL(t);
+	} catch {
+		return null;
+	}
+	if (n.protocol !== "http:" && n.protocol !== "https:") return null;
+	let r = n.pathname, i = r.toLowerCase(), a = i.indexOf("/wiki/");
+	return a >= 0 ? `${n.origin}${r.slice(0, a + 6)}` : i.endsWith("/wiki") ? `${n.origin}${r}/` : r === "/" || r.endsWith("/") ? `${n.origin}${r}` : `${n.origin}${r.slice(0, r.lastIndexOf("/") + 1)}`;
+}
+function Rf(e) {
+	let t = /* @__PURE__ */ new Set(), n = (e, r) => {
+		if (r > 2 || !e) return null;
+		if (typeof e == "string") {
+			let t = /https?:\/\/[^\s<>"'\])]+\/wiki\/[^\s<>"'\])]*/i.exec(e);
+			return t ? Lf(t[0]) : null;
+		}
+		if (typeof e != "object" || t.has(e)) return null;
+		if (t.add(e), Array.isArray(e)) {
+			for (let t of e.slice(0, 20)) {
+				let e = n(t, r + 1);
+				if (e) return e;
+			}
+			return null;
+		}
+		for (let t of Object.values(e)) {
+			let e = n(t, r + 1);
+			if (e) return e;
+		}
+		return null;
+	};
+	return n(e, 0);
+}
+function zf(e, t) {
+	let n = t.trim().replace(/^\/+/, ""), r = n.indexOf("#"), i = r >= 0 ? n.slice(0, r) : n, a = r >= 0 ? n.slice(r + 1).trim() : "", o = i.split("/").map((e) => encodeURIComponent(e.trim().replace(/\s+/g, "_"))).join("/"), s = a ? `#${encodeURIComponent(a.replace(/\s+/g, "_"))}` : "";
+	return `${e.endsWith("/") ? e : `${e}/`}${o}${s}`;
+}
+var Bf = /^(link|article|page|wiki|wiki_?page|link_?page)$/i, Vf = (e) => {
+	let t = e.trim();
+	return !!t && !/^https?:/i.test(t) && !/\\|^\/|\/$|^\d+$|\.(?:png|jpe?g|webp|gif|svg)$/i.test(t);
+};
+function Hf(e, t = /* @__PURE__ */ new Set()) {
 	let n = /* @__PURE__ */ new Map(), r = (e, t, r) => {
 		n.set(`${e}\n${t}\n${r ?? ""}`, {
 			title: e,
@@ -15471,14 +15519,14 @@ function zf(e, t = /* @__PURE__ */ new Set()) {
 			e.name,
 			e.text
 		].find((e) => typeof e == "string" && !!e.trim());
-		o && s ? r(s.trim(), o.trim()) : !o && Lf.test(n) && a[0] && Rf(a[0]) && r((s ?? a[0].replace(/_/g, " ")).trim(), "", a[0].trim());
+		o && s ? r(s.trim(), o.trim()) : !o && Bf.test(n) && a[0] && Vf(a[0]) && r((s ?? a[0].replace(/_/g, " ")).trim(), "", a[0].trim());
 		for (let [n, r] of Object.entries(e)) r && typeof r == "object" && i(r, t + 1, n);
-	};
-	for (let [n, a] of Object.entries(e)) n.startsWith("_") || t.has(n) || (a && typeof a == "object" ? i(a, 0, n) : typeof a == "string" && Lf.test(n) && (If.test(a.trim()) ? r(a.trim(), a.trim()) : Rf(a) && r(a.trim().replace(/_/g, " "), "", a.trim())));
+	}, a = typeof e._page == "string" && Vf(e._page) ? e._page.trim() : null;
+	for (let [n, o] of Object.entries(e)) n.startsWith("_") || t.has(n) || (o && typeof o == "object" ? i(o, 0, n) : typeof o == "string" && Bf.test(n) && (If.test(o.trim()) ? r(o.trim(), o.trim()) : Vf(o) && r(o.trim().replace(/_/g, " "), "", n === "link" && a ? a : o.trim())));
 	return [...n.values()];
 }
-var Bf = /<(?:p|br|a|b|i|u|s|em|strong|ul|ol|li|div|span|h[1-6]|table|tr|td|img|hr|blockquote|font|center|sup|sub)\b[^>]*>/i, Vf = (e) => e.replace(/&(?!(?:#\d+|#x[0-9a-f]+|[a-z]+\d*);)/gi, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function Hf(e) {
+var Uf = /<(?:p|br|a|b|i|u|s|em|strong|ul|ol|li|div|span|h[1-6]|table|tr|td|img|hr|blockquote|font|center|sup|sub)\b[^>]*>/i, Wf = (e) => e.replace(/&(?!(?:#\d+|#x[0-9a-f]+|[a-z]+\d*);)/gi, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function Gf(e) {
 	let t = e;
 	for (let e = 0; e < 4 && t.includes("{{"); e++) t = t.replace(/\{\{([^{}]*)\}\}/g, (e, t) => {
 		let [n, ...r] = t.split("|"), i = r.map((e) => e.replace(/^[^=|[\]]*=/, "").trim()).filter(Boolean);
@@ -15486,13 +15534,14 @@ function Hf(e) {
 	});
 	return t;
 }
-function Uf(e, t) {
-	let n = (e) => t.html ? e : Vf(e);
-	return e.replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (e, r, i) => t.anchor(n((i ?? "").trim() || r.trim().replace(/_/g, " ")), null, r.trim())).replace(/\[([^\]]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/gi, (e, r, i) => t.anchor(n(r), i, null)).replace(/\[(https?:\/\/[^\s\]]+)\s+([^\]]+)\]/gi, (e, r, i) => t.anchor(n(i), r, null));
+var Kf = /\[((?:[^[\]\n]|\[[^[\]\n]*\])+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/gi;
+function qf(e, t) {
+	let n = (e) => t.html ? e : Wf(e);
+	return e.replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (e, r, i) => t.anchor(n((i ?? "").trim() || r.trim().replace(/_/g, " ")), null, r.trim())).replace(Kf, (e, r, i) => t.anchor(n(r), i, null)).replace(/\[(https?:\/\/[^\s\]]+)\s+([^\]]+)\]/gi, (e, r, i) => t.anchor(n(i), r, null));
 }
-var Wf = (e, t) => e.replace(/(<a\b[\s\S]*?<\/a>|<[^>]*>)|(https?:\/\/[^\s<>"（）【】「」《》、，。；：！？]*[^\s<>"'（）【】「」《》、，。；：！？.,;:!?)\]])/gi, (e, n, r) => n ? e : t.anchor(t.html ? r : Vf(r), r, null));
-function Gf(e, t) {
-	let n = (e) => Wf(Uf(e, t).split(/(<a\b[\s\S]*?<\/a>)/i).map((e) => /^<a\b/i.test(e) ? e : Vf(e).replace(/'''(.+?)'''/g, "<b>$1</b>").replace(/''(.+?)''/g, "<i>$1</i>").replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "<b>$1</b>").replace(/(?<![*\w])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![*\w])/g, "<i>$1</i>")).join(""), t), r = [], i = [], a = [], o = () => {
+var Jf = (e, t) => e.replace(/(<a\b[\s\S]*?<\/a>|<[^>]*>)|(https?:\/\/[^\s<>"（）【】「」《》、，。；：！？]*[^\s<>"'（）【】「」《》、，。；：！？.,;:!?)\]])/gi, (e, n, r) => n ? e : t.anchor(t.html ? r : Wf(r), r, null));
+function Yf(e, t) {
+	let n = (e) => Jf(qf(e, t).split(/(<a\b[\s\S]*?<\/a>)/i).map((e) => /^<a\b/i.test(e) ? e : Wf(e).replace(/'''(.+?)'''/g, "<b>$1</b>").replace(/''(.+?)''/g, "<i>$1</i>").replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "<b>$1</b>").replace(/(?<![*\w])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![*\w])/g, "<i>$1</i>")).join(""), t), r = [], i = [], a = [], o = () => {
 		i.length && r.push(`<p>${i.join("<br>")}</p>`), a.length && r.push(`<ul>${a.map((e) => `<li>${e}</li>`).join("")}</ul>`), i = [], a = [];
 	};
 	for (let t of e.replace(/\r\n?/g, "\n").split("\n")) {
@@ -15501,19 +15550,19 @@ function Gf(e, t) {
 	}
 	return o(), r.join("");
 }
-var Kf = {
+var Xf = {
 	resolve: () => null,
 	decode: nf
-}, qf = "https://link.invalid/";
-function Jf(e, t = [], n = {}) {
+}, Zf = "https://link.invalid/";
+function Qf(e, t = [], n = {}) {
 	let r = [], i = (e, t) => {
-		let i = e ? n.place?.(e) ?? null : t ? n.term?.(t) ?? null : null, a = i ? `trpg:feature/${i.split("/").map(encodeURIComponent).join("/")}` : e && If.test(e) ? e.replace(/[{}|]/g, encodeURIComponent) : null;
-		return a ? (r.push(a), `${qf}${r.length - 1}`) : null;
+		let i = e ? n.place?.(e) ?? null : t ? n.term?.(t) ?? null : null, a = e && If.test(e) ? e : t && n.wikiBase ? zf(n.wikiBase, t) : null, o = i ? `trpg:feature/${i.split("/").map(encodeURIComponent).join("/")}` : a ? a.replace(/[{}|]/g, encodeURIComponent) : null;
+		return o ? (r.push(o), `${Zf}${r.length - 1}`) : null;
 	}, a = (e, t, n) => {
 		let r = i(t, n);
 		return r ? `<a href="${r}">${e}</a>` : e;
-	}, o = Hf(e), s = Bf.test(o), c = [], l = [], u = (e) => `\uE000${l.push(e) - 1}\uE000`;
-	o = o.replace(/<a\b[\s\S]*?<\/a>|<[^>]*>|\[\[[^\]]*\]\]|\[[^\]]*\]\([^)]*\)|\[https?:\/\/[^\]]*\]|https?:\/\/[^\s<>"]+/gi, u);
+	}, o = Gf(e), s = Uf.test(o), c = [], l = [], u = (e) => `\uE000${l.push(e) - 1}\uE000`;
+	o = o.replace(/<a\b[\s\S]*?<\/a>|<[^>]*>|\[\[[^\]]*\]\]|\[(?:[^[\]\n]|\[[^[\]\n]*\])+\]\([^)]*\)|\[https?:\/\/[^\]]*\]|https?:\/\/[^\s<>"]+/gi, u);
 	for (let e of [...t].sort((e, t) => t.title.length - e.title.length)) {
 		let t = o.indexOf(e.title);
 		if (t < 0) {
@@ -15526,22 +15575,22 @@ function Jf(e, t = [], n = {}) {
 	for (let e = 0; e < 3 && o.includes(""); e++) o = o.replace(/\uE000(\d+)\uE000/g, (e, t) => l[Number(t)]);
 	s && (o = o.replace(/(<a\b[^>]*?\bhref\s*=\s*)("([^"]*)"|'([^']*)')/gi, (e, t, n, r, a) => {
 		let o = nf(r ?? a ?? "");
-		if (o.startsWith(qf)) return e;
+		if (o.startsWith(Zf)) return e;
 		let s = If.test(o) ? i(o, null) : null;
 		return s ? `${t}"${s}"` : e;
 	}));
 	let d = {
 		html: s,
 		anchor: a
-	}, f = Ef(s ? Wf(Uf(o, d), d) : Gf(o, d), Kf), p = (e) => typeof e == "string" ? e.replace(/\{@link ([^|}]*)\|https:\/\/link\.invalid\/(\d+)\}/g, (e, t, n) => dd(t, r[Number(n)]).attrs.raw) : Array.isArray(e) ? e.map(p) : Ff(e) ? Object.fromEntries(Object.entries(e).map(([e, t]) => [e, e === "to" && typeof t == "string" && t.startsWith(qf) ? r[Number(t.slice(21))] : p(t)])) : e, m = p(f);
+	}, f = Ef(s ? Jf(qf(o, d), d) : Yf(o, d), Xf), p = (e) => typeof e == "string" ? e.replace(/\{@link ([^|}]*)\|https:\/\/link\.invalid\/(\d+)\}/g, (e, t, n) => dd(t, r[Number(n)]).attrs.raw) : Array.isArray(e) ? e.map(p) : Ff(e) ? Object.fromEntries(Object.entries(e).map(([e, t]) => [e, e === "to" && typeof t == "string" && t.startsWith(Zf) ? r[Number(t.slice(21))] : p(t)])) : e, m = p(f);
 	if (c.length) {
 		let e = c.map((e) => {
-			let t = e.url ? n.place?.(e.url) ?? null : e.term ? n.term?.(e.term) ?? null : null, r = t ? `trpg:feature/${t.split("/").map(encodeURIComponent).join("/")}` : e.url.replace(/[{}|]/g, encodeURIComponent);
+			let t = e.url ? n.place?.(e.url) ?? null : e.term ? n.term?.(e.term) ?? null : null, r = e.url ? e.url : e.term && n.wikiBase ? zf(n.wikiBase, e.term) : "", i = t ? `trpg:feature/${t.split("/").map(encodeURIComponent).join("/")}` : r.replace(/[{}|]/g, encodeURIComponent);
 			return {
 				type: "listItem",
 				content: [{
 					type: "paragraph",
-					content: [r ? dd(e.title, r) : {
+					content: [i ? dd(e.title, i) : {
 						type: "text",
 						text: e.title
 					}]
@@ -15558,12 +15607,118 @@ function Jf(e, t = [], n = {}) {
 	}
 	return m;
 }
-function Yf(e) {
-	return nf(Hf(e).replace(/<[^>]*>/g, " ").replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (e, t, n) => n || t).replace(/\[([^\]]+)\]\(https?:\/\/[^)]*\)/gi, "$1").replace(/\[https?:\/\/[^\s\]]+\s+([^\]]+)\]/gi, "$1").replace(/\*\*|'''|''/g, ""));
+function $f(e) {
+	return nf(Gf(e).replace(/<[^>]*>/g, " ").replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (e, t, n) => n || t).replace(Kf, "$1").replace(/\[https?:\/\/[^\s\]]+\s+([^\]]+)\]/gi, "$1").replace(/\*\*|'''|''/g, ""));
+}
+// src/core/map/refs.ts
+var ep = (e) => !!e && typeof e == "object" && !Array.isArray(e), tp = (e) => typeof e == "string" ? e : "", np = {
+	scene: ["scene"],
+	feature: ["layer", "feature"],
+	embedded: [
+		"scene",
+		"field",
+		"id"
+	],
+	actor: ["actor"],
+	item: ["actor", "item"],
+	entry: [
+		"set",
+		"prop",
+		"hash"
+	],
+	ext: ["ext"]
+}, rp = {
+	scene: "level",
+	entry: "part"
+};
+function ip(e) {
+	let t = ap(e);
+	return t && t.kind !== "ext" ? sp(t) : null;
+}
+function ap(e) {
+	if (!ep(e) || typeof e.kind != "string") return null;
+	let t = np[e.kind];
+	if (!t) return null;
+	let n = { kind: e.kind };
+	for (let r of t) {
+		let t = tp(e[r]);
+		if (!t) return null;
+		n[r] = t;
+	}
+	let r = rp[e.kind], i = r ? tp(e[r]) : "";
+	return i && (n[r] = i), n;
+}
+var op = (e) => tp(e[rp[e.kind] ?? ""]) || null;
+function sp(e) {
+	let t = rp[e.kind];
+	if (!t || !(t in e)) return e;
+	let { [t]: n, ...r } = e;
+	return r;
+}
+function cp(e) {
+	if (e.kind === "ext") return e.ext;
+	let t = op(e);
+	return JSON.stringify([
+		e.kind,
+		...(np[e.kind] ?? []).map((t) => e[t]),
+		...t ? [t] : []
+	]);
+}
+function lp(e, t) {
+	let n = (e) => t.scenes?.get(e) ?? e;
+	switch (e.kind) {
+		case "scene": return {
+			...e,
+			scene: n(e.scene)
+		};
+		case "feature": return {
+			...e,
+			layer: t.layers?.get(e.layer) ?? e.layer
+		};
+		case "embedded": return {
+			...e,
+			scene: n(e.scene)
+		};
+		default: return e;
+	}
+}
+function up(e, t) {
+	switch (e.kind) {
+		case "scene": return e.scene;
+		case "embedded": return e.scene;
+		case "feature": return t(e.layer);
+		default: return null;
+	}
+}
+function dp(e) {
+	if (e.startsWith("ext:")) return {
+		kind: "ext",
+		ext: e
+	};
+	let t;
+	try {
+		t = JSON.parse(e);
+	} catch {
+		return null;
+	}
+	if (!Array.isArray(t) || typeof t[0] != "string") return null;
+	let [n, ...r] = t;
+	if (n === "note" && typeof r[0] == "string") return {
+		kind: "note",
+		note: r[0],
+		...typeof r[1] == "string" ? { page: r[1] } : {}
+	};
+	if (n === "page" && typeof r[0] == "string" && typeof r[1] == "string") return {
+		kind: "page",
+		note: r[0],
+		page: r[1]
+	};
+	let i = np[n], a = rp[n], o = i && a && r.length === i.length + 1 ? [...i, a] : i;
+	return !o || o.length !== r.length || r.some((e) => typeof e != "string") ? null : Object.fromEntries([["kind", n], ...o.map((e, t) => [e, r[t]])]);
 }
 // src/core/map/origin-notes.ts
-var Xf = (e) => !!e && typeof e == "object" && !Array.isArray(e);
-function Zf(e, t) {
+var fp = (e) => !!e && typeof e == "object" && !Array.isArray(e);
+function pp(e, t) {
 	let n = `${e}\n${t}`, r = (e) => {
 		let t = 3735928559 ^ e, r = 1103547991 ^ e;
 		for (let e = 0; e < n.length; e++) {
@@ -15578,28 +15733,28 @@ function Zf(e, t) {
 	}
 	return i;
 }
-var Qf = /^(description|desc|summary|notes|text|说明|描述|简介|介绍|备注|正文)$/i, $f = 80, ep = (e) => typeof e == "string" ? e : Xf(e) && typeof e.value == "string" ? e.value : "", tp = (e, t) => t.reduce((e, t) => Xf(e) ? e[t] : void 0, e), np = (e) => (e.length > $f || /\n|<(?:p|br|ul|li|b|i|a)\b|\[\[|'''/.test(e)) && !/^https?:\/\/\S+$/.test(e.trim()) && !/^[[{]\s*["[{]/.test(e.trim()) && /\s|\p{Script=Han}/u.test(e);
-function rp(e) {
+var mp = /^(description|desc|summary|notes|text|说明|描述|简介|介绍|备注|正文)$/i, hp = 80, gp = (e) => typeof e == "string" ? e : fp(e) && typeof e.value == "string" ? e.value : "", _p = (e, t) => t.reduce((e, t) => fp(e) ? e[t] : void 0, e), vp = (e) => (e.length > hp || /\n|<(?:p|br|ul|li|b|i|a)\b|\[\[|'''/.test(e)) && !/^https?:\/\/\S+$/.test(e.trim()) && !/^[[{]\s*["[{]/.test(e.trim()) && /\s|\p{Script=Han}/u.test(e);
+function yp(e) {
 	let t = /* @__PURE__ */ new Map(), n = (e, r) => {
 		for (let [i, a] of Object.entries(e)) {
 			if (i.startsWith("_")) continue;
 			let e = [...r, i];
-			ep(a) ? t.set(e.join("\n"), e) : Xf(a) && e.length < 3 && n(a, e);
+			gp(a) ? t.set(e.join("\n"), e) : fp(a) && e.length < 3 && n(a, e);
 		}
 	};
 	for (let t of e.length > 400 ? e.filter((t, n) => n % Math.ceil(e.length / 400) === 0) : e) n(t, []);
 	let r = [], i = [];
 	for (let n of t.values()) {
-		if (Qf.test(n.at(-1).split(/[._]/).at(-1))) {
+		if (mp.test(n.at(-1).split(/[._]/).at(-1))) {
 			r.push(n);
 			continue;
 		}
-		let t = e.map((e) => ep(tp(e, n))).filter((e) => e.trim());
-		t.filter(np).length * 2 > t.length && i.push(n);
+		let t = e.map((e) => gp(_p(e, n))).filter((e) => e.trim());
+		t.filter(vp).length * 2 > t.length && i.push(n);
 	}
 	return [...r, ...i];
 }
-function ip(e) {
+function bp(e) {
 	let t = /* @__PURE__ */ new Map();
 	for (let n of e) for (let e of n.layers) {
 		let r = t.get(e.scene);
@@ -15641,51 +15796,78 @@ function ip(e) {
 	}
 	return n;
 }
-function ap(e, t = (e) => rp(e.rows.map((e) => e.value))) {
-	let n = [], r = ip(e);
-	for (let i of e) {
-		let e = t(i), a = new Set(e.map((e) => e[0]));
-		for (let t of i.rows) {
-			let o = e.map((e) => ep(tp(t.value, e)).trim()).filter(Boolean), s = zf(t.value, a).map((e) => e.term && bl(e.title) === bl(t.name) ? {
-				...e,
-				term: ""
-			} : e);
-			if (!o.length && s.every((e) => e.term === "")) continue;
-			let c = Qp(i.item, t.id), l = [...new Set(o)].join("\n\n"), u = i.layers[0]?.scene, d = null;
+function xp(e, t = (e) => yp(e.rows.map((e) => e.value))) {
+	let n = [], r = /* @__PURE__ */ new Map(), i = /* @__PURE__ */ new Set(), a = bp(e), o = (e, t) => {
+		for (let n of e) {
+			let e = cp(n), i = r.get(e);
+			i ? i.some((e) => e.url === t.url) || i.push(t) : r.set(e, [t]);
+		}
+	};
+	for (let r of e) {
+		let e = t(r), s = new Set(e.map((e) => e[0])), c = r.layers[0]?.scene, l = {
+			...(c ? a.get(c) : void 0) ?? {},
+			...r.wikiBase ? { wikiBase: r.wikiBase } : {}
+		};
+		for (let t of r.rows) {
+			let a = e.map((e) => gp(_p(t.value, e)).trim()).filter(Boolean), c = [...new Set(a)].join("\n\n");
+			c.includes("[[") && i.add(r.source);
+			let u = r.layers.map((e) => ({
+				kind: "feature",
+				layer: e.layer,
+				feature: t.id
+			})), d = new Set(u.map((e) => `${e.layer}/${e.feature}`)), f = Hf(t.value, s), p = [];
+			for (let e of f) {
+				!e.url && e.term && i.add(r.source);
+				let n = e.url ? l.place?.(e.url) ?? null : e.term && bl(e.title) !== bl(t.name) ? l.term?.(e.term) ?? null : null, a = !!n && !d.has(n), s = !!c && !!e.title && c.includes(e.title);
+				if (a) {
+					p.push(e);
+					continue;
+				}
+				let f = e.url ? e.url : e.term && r.wikiBase ? zf(r.wikiBase, e.term) : null;
+				f && (o(u, {
+					url: f,
+					title: e.title || e.term || f
+				}), s && p.push({
+					...e,
+					url: f
+				}));
+			}
+			if (!a.length && !p.length) continue;
+			let m = mm(r.item, t.id), h = null;
 			n.push({
-				id: Zf(i.source, c),
-				source: i.source,
-				key: c,
+				id: pp(r.source, m),
+				source: r.source,
+				key: m,
 				kind: "desc",
 				name: t.name,
-				holders: i.layers.map((e) => ({
-					kind: "feature",
-					layer: e.layer,
-					feature: t.id
-				})),
+				holders: u,
 				text: [
 					t.name,
-					Yf(l),
-					...s.map((e) => e.title)
+					$f(c),
+					...p.map((e) => e.title)
 				].join("\n"),
-				entries: () => d ??= Jf(l, s, u ? r.get(u) : {})
+				entries: () => h ??= Qf(c, p, l)
 			});
 		}
 	}
-	return n;
+	return {
+		notes: n,
+		urls: r,
+		relativeSources: i
+	};
 }
-var op = (e) => [...new Set(e.map((e) => e[0]))];
-function sp(e) {
+var Sp = (e) => [...new Set(e.map((e) => e[0]))];
+function Cp(e) {
 	return e.flatMap((e) => {
 		if (!e.places.length) return [];
-		let t = Qp(e.item, e.id), n = {
+		let t = mm(e.item, e.id), n = {
 			type: "trpgRow",
 			source: e.source,
 			item: e.item,
 			id: e.id
-		}, r = Object.entries(e.values).filter(([e, t]) => !e.startsWith("_") && t !== "" && t != null).map(([, e]) => typeof e == "string" ? Yf(e) : JSON.stringify(e));
+		}, r = Object.entries(e.values).filter(([e, t]) => !e.startsWith("_") && t !== "" && t != null).map(([, e]) => typeof e == "string" ? $f(e) : JSON.stringify(e));
 		return [{
-			id: Zf(e.source, t),
+			id: pp(e.source, t),
 			source: e.source,
 			key: t,
 			kind: "row",
@@ -15701,7 +15883,7 @@ function sp(e) {
 	});
 }
 // src/core/map/sources/readers/category-column.ts
-var cp = [
+var wp = [
 	"category",
 	"kategorie",
 	"class",
@@ -15711,37 +15893,37 @@ var cp = [
 	"kind",
 	"cat",
 	"group"
-], lp = 2, up = 40, dp = (e) => {
+], Tp = 2, Ep = 40, Dp = (e) => {
 	let t = new Set(e).size;
-	return e.length >= 4 && t <= up && e.length / t >= lp;
-}, fp = (e) => e.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^\p{L}\p{N}]+/u);
-function pp(e, t) {
+	return e.length >= 4 && t <= Ep && e.length / t >= Tp;
+}, Op = (e) => e.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^\p{L}\p{N}]+/u);
+function kp(e, t) {
 	if (e.length < 4) return null;
 	let n = (n) => {
 		if (n === t || n.startsWith("_")) return !1;
 		let r = /* @__PURE__ */ new Set();
 		for (let t of e) {
 			let e = t[n];
-			if (typeof e != "string" || !e.trim() || /^(https?:)?\/\//i.test(e) || (r.add(e), r.size > up)) return !1;
+			if (typeof e != "string" || !e.trim() || /^(https?:)?\/\//i.test(e) || (r.add(e), r.size > Ep)) return !1;
 		}
-		return r.size >= 2 && e.length / r.size >= lp;
+		return r.size >= 2 && e.length / r.size >= Tp;
 	}, r = Object.keys(e[0]);
-	for (let e of cp) {
+	for (let e of wp) {
 		let t = r.find((t) => t.toLowerCase() === e && n(t));
 		if (t) return t;
 	}
-	for (let e of cp) {
-		let t = r.find((t) => fp(t).includes(e) && n(t));
+	for (let e of wp) {
+		let t = r.find((t) => Op(t).includes(e) && n(t));
 		if (t) return t;
 	}
 	return null;
 }
 // src/core/map/sources/readers/places.ts
-var mp = .9, hp = (e, t) => t.reduce((e, t) => $(e) ? e[t] : void 0, e), gp = (e) => typeof e == "number" ? Number.isFinite(e) ? e : null : typeof e == "string" && /^\s*[+-]?\d+(\.\d+)?\s*$/.test(e) ? Number(e) : null, _p = (e) => {
+var Ap = .9, jp = (e, t) => t.reduce((e, t) => $(e) ? e[t] : void 0, e), Mp = (e) => typeof e == "number" ? Number.isFinite(e) ? e : null : typeof e == "string" && /^\s*[+-]?\d+(\.\d+)?\s*$/.test(e) ? Number(e) : null, Np = (e) => {
 	if (!Array.isArray(e) || e.length !== 2) return null;
-	let t = gp(e[0]), n = gp(e[1]);
+	let t = Mp(e[0]), n = Mp(e[1]);
 	return t === null || n === null ? null : [t, n];
-}, vp = (e) => typeof e == "string" ? e.trim() : "", yp = (e) => typeof e == "string" && e !== "" || typeof e == "number", bp = (e, t) => e.length > 0 && e.filter(t).length >= mp * e.length, xp = [
+}, Pp = (e) => typeof e == "string" ? e.trim() : "", Fp = (e) => typeof e == "string" && e !== "" || typeof e == "number", Ip = (e, t) => e.length > 0 && e.filter(t).length >= Ap * e.length, Lp = [
 	"title",
 	"name",
 	"label",
@@ -15750,7 +15932,7 @@ var mp = .9, hp = (e, t) => t.reduce((e, t) => $(e) ? e[t] : void 0, e), gp = (e
 	"姓名",
 	"标题"
 ];
-function Sp(e) {
+function Rp(e) {
 	for (let t of [
 		"id",
 		"_id",
@@ -15759,7 +15941,7 @@ function Sp(e) {
 		"uuid"
 	]) {
 		let n = e.map((e) => e[t]);
-		if (n.every(yp) && new Set(n.map(String)).size === n.length) return e.map((e, t) => ({
+		if (n.every(Fp) && new Set(n.map(String)).size === n.length) return e.map((e, t) => ({
 			id: String(n[t]),
 			value: e
 		}));
@@ -15769,28 +15951,28 @@ function Sp(e) {
 		value: e
 	}));
 }
-var Cp = (e) => {
+var zp = (e) => {
 	let { fields: t, nested: n } = Oc(e.slice(0, 200));
 	return t.map((e) => n.get(e) ?? [e]);
 };
-function wp(e) {
-	return Cp(e).filter((t) => xp.includes(t.at(-1).toLowerCase()) && bp(e, (e) => !!vp(hp(e, t)))).sort((e, t) => e.length - t.length || xp.indexOf(e.at(-1).toLowerCase()) - xp.indexOf(t.at(-1).toLowerCase()))[0] ?? null;
+function Bp(e) {
+	return zp(e).filter((t) => Lp.includes(t.at(-1).toLowerCase()) && Ip(e, (e) => !!Pp(jp(e, t)))).sort((e, t) => e.length - t.length || Lp.indexOf(e.at(-1).toLowerCase()) - Lp.indexOf(t.at(-1).toLowerCase()))[0] ?? null;
 }
-function Tp(e) {
-	let t = Cp(e);
+function Vp(e) {
+	let t = zp(e);
 	for (let n of Ac.filter((e) => e.degrees || e.x === "x")) for (let r of t) {
 		if (r.at(-1).toLowerCase() !== n.x) continue;
 		let i = t.find((e) => e.at(-1).toLowerCase() === n.y && e.length === r.length && e.slice(0, -1).every((e, t) => e === r[t]));
-		if (i && bp(e, (e) => gp(hp(e, r)) !== null && gp(hp(e, i)) !== null)) return {
+		if (i && Ip(e, (e) => Mp(jp(e, r)) !== null && Mp(jp(e, i)) !== null)) return {
 			pair: [r, i],
 			degrees: !!n.degrees
 		};
 	}
-	let n = t.find((t) => /pos|coord|loc|point/i.test(t.at(-1)) && bp(e, (e) => !!_p(hp(e, t))));
+	let n = t.find((t) => /pos|coord|loc|point/i.test(t.at(-1)) && Ip(e, (e) => !!Np(jp(e, t))));
 	return n ? { array: n } : null;
 }
-var Ep = /^[a-z0-9]+([-_][a-z0-9]+)+$/, Dp = /^(\s*[[{]|\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4})/, Op = /^(?=[^a-z]*[a-z])(?=[^A-Z0-9]*[A-Z0-9])[A-Za-z0-9]{16}$/, kp = (e) => e.length <= 80 && /\p{L}/u.test(e) && !wc.test(e) && !Cc.test(e) && !Ec.test(e) && !Dp.test(e) && !Op.test(e), Ap = (e, t) => bp(e, (e) => !!vp(hp(e, t)));
-function jp(e) {
+var Hp = /^[a-z0-9]+([-_][a-z0-9]+)+$/, Up = /^(\s*[[{]|\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4})/, Wp = /^(?=[^a-z]*[a-z])(?=[^A-Z0-9]*[A-Z0-9])[A-Za-z0-9]{16}$/, Gp = (e) => e.length <= 80 && /\p{L}/u.test(e) && !wc.test(e) && !Cc.test(e) && !Ec.test(e) && !Up.test(e) && !Wp.test(e), Kp = (e, t) => Ip(e, (e) => !!Pp(jp(e, t)));
+function qp(e) {
 	let t = [], n = (e, r) => {
 		if (Array.isArray(e)) {
 			let n = e.filter($);
@@ -15813,54 +15995,54 @@ function jp(e) {
 	};
 	return n(e, 0), t;
 }
-function Mp(e) {
-	return e.filter((e) => !Tp(e.rows)).map((e) => /* @__PURE__ */ new Set([...e.keys, ...e.rows.flatMap((e) => [
+function Jp(e) {
+	return e.filter((e) => !Vp(e.rows)).map((e) => /* @__PURE__ */ new Set([...e.keys, ...e.rows.flatMap((e) => [
 		"id",
 		"_id",
 		"key",
-		...xp
-	].flatMap((t) => yp(e[t]) ? [String(e[t]).trim()] : []))]));
+		...Lp
+	].flatMap((t) => Fp(e[t]) ? [String(e[t]).trim()] : []))]));
 }
-function Np(e, t, n) {
-	return Cp(e).flatMap((r, i) => {
-		if (r.join(".") === n || Qf.test(r.at(-1))) return [];
-		let a = e.map((e) => vp(hp(e, r))).filter(Boolean);
-		if (a.length < mp * e.length || a.filter(kp).length < mp * a.length) return [];
+function Yp(e, t, n) {
+	return zp(e).flatMap((r, i) => {
+		if (r.join(".") === n || mp.test(r.at(-1))) return [];
+		let a = e.map((e) => Pp(jp(e, r))).filter(Boolean);
+		if (a.length < Ap * e.length || a.filter(Gp).length < Ap * a.length) return [];
 		let o = new Set(a);
-		return dp(a) || t.some((e) => a.every((t) => e.has(t))) || a.filter((e) => Tc.test(e)).length * 2 > a.length ? [] : [{
+		return Dp(a) || t.some((e) => a.every((t) => e.has(t))) || a.filter((e) => Tc.test(e)).length * 2 > a.length ? [] : [{
 			path: r,
 			order: i,
-			slug: a.filter((e) => Ep.test(e)).length * 2 > a.length,
+			slug: a.filter((e) => Hp.test(e)).length * 2 > a.length,
 			share: o.size / a.length
 		}];
 	}).sort((e, t) => Number(e.slug) - Number(t.slug) || t.share - e.share || e.order - t.order)[0]?.path ?? null;
 }
-function Pp(e) {
+function Xp(e) {
 	let t = null;
 	return (n, r) => {
-		let i = wp(n);
+		let i = Bp(n);
 		if (i) return i;
-		if (!Tp(n)) return null;
+		if (!Vp(n)) return null;
 		if (!t) {
-			let n = jp(e), r = Mp(n), i = n.filter((e) => !wp(e.rows) && Tp(e.rows)).flatMap((e) => e.rows);
+			let n = qp(e), r = Jp(n), i = n.filter((e) => !Bp(e.rows) && Vp(e.rows)).flatMap((e) => e.rows);
 			t = {
 				others: r,
-				shared: i.length > 1 ? Np(i, r) : null,
+				shared: i.length > 1 ? Yp(i, r) : null,
 				enough: i.length > 1
 			};
 		}
-		return t.enough ? t.shared && Ap(n, t.shared) ? t.shared : Np(n, t.others, r) : null;
+		return t.enough ? t.shared && Kp(n, t.shared) ? t.shared : Yp(n, t.others, r) : null;
 	};
 }
-function Fp(e) {
-	let t = [], n = Pp(e), r = (e) => e.length > 0 && !!Tp(e) && !!n(e), i = (e, a) => {
+function Zp(e) {
+	let t = [], n = Xp(e), r = (e) => e.length > 0 && !!Vp(e) && !!n(e), i = (e, a) => {
 		let o = a.at(-1) ?? "rows", s = a.join(".") || "rows";
 		if (Array.isArray(e)) {
 			let n = e.filter($);
-			n.length && n.length >= mp * e.filter((e) => e !== 0 && e !== null).length && t.push({
+			n.length && n.length >= Ap * e.filter((e) => e !== 0 && e !== null).length && t.push({
 				key: s,
 				name: o,
-				rows: Sp(n)
+				rows: Rp(n)
 			});
 			return;
 		}
@@ -15872,7 +16054,7 @@ function Fp(e) {
 				key: s,
 				name: o,
 				group: e,
-				rows: Sp(l.flatMap(([t, n]) => n.map((n) => ({
+				rows: Rp(l.flatMap(([t, n]) => n.map((n) => ({
 					...n,
 					[e]: t
 				}))))
@@ -15889,22 +16071,22 @@ function Fp(e) {
 	};
 	return i(e, []), t;
 }
-var Ip = (e, t) => {
-	let n = e.rows.map((e) => e.value), r = t(n, e.group), i = r && Tp(n);
+var Qp = (e, t) => {
+	let n = e.rows.map((e) => e.value), r = t(n, e.group), i = r && Vp(n);
 	return r && i ? {
 		...e,
 		title: r,
 		at: i
 	} : null;
-}, Lp = (e) => {
-	let t = Pp(e);
-	return $(e) && Fp(e).some((e) => !!Ip(e, t));
-}, Rp = (e) => Fp(e).filter((e) => e.rows.length > 1 && Cp(e.rows.map((e) => e.value)).filter((t) => t.length === 1 && bp(e.rows, (e) => yp(e.value[t[0]]))).length >= 2);
-function zp(e, t) {
+}, $p = (e) => {
+	let t = Xp(e);
+	return $(e) && Zp(e).some((e) => !!Qp(e, t));
+}, em = (e) => Zp(e).filter((e) => e.rows.length > 1 && zp(e.rows.map((e) => e.value)).filter((t) => t.length === 1 && Ip(e.rows, (e) => Fp(e.value[t[0]]))).length >= 2);
+function tm(e, t) {
 	if (!t.length) return null;
 	let n = (e) => t.every(([t, n]) => t >= 0 && n >= 0 && t <= e.width && n <= e.height), r = (e, t) => {
 		if (!$(e) || t > 2) return null;
-		let i = gp(e.width), a = gp(e.height);
+		let i = Mp(e.width), a = Mp(e.height);
 		if (i !== null && a !== null && i > 0 && a > 0 && n({
 			width: i,
 			height: a
@@ -15921,15 +16103,15 @@ function zp(e, t) {
 	return r(e, 0);
 }
 // src/core/map/sources/registry.ts
-var Bp = (e, t, n) => String.fromCharCode(...e.slice(t, t + n)), Vp = (e, ...t) => t.includes(e.split(".").pop()?.toLowerCase() ?? ""), Hp = async (e) => {
+var nm = (e, t, n) => String.fromCharCode(...e.slice(t, t + n)), rm = (e, ...t) => t.includes(e.split(".").pop()?.toLowerCase() ?? ""), im = async (e) => {
 	let t = await e.json();
 	return t && typeof t == "object" && !Array.isArray(t) ? t : null;
-}, Up = (e) => !!e && !!e.asset?.version;
-function Wp(e) {
+}, am = (e) => !!e && !!e.asset?.version;
+function om(e) {
 	let t = Object.keys(e).filter((e) => /\.kml$/i.test(e));
 	return t.find((e) => !e.includes("/")) ?? t[0] ?? null;
 }
-var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>]/i, Kp = (e) => qp.find((t) => t.id === e)?.baseAs ?? (e === "gdal" ? "raster" : null), qp = [
+var sm = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>]/i, cm = (e) => lm.find((t) => t.id === e)?.baseAs ?? (e === "gdal" ? "raster" : null), lm = [
 	{
 		id: "qgis",
 		lib: "fast-xml-parser（工程结构）+ GDAL（数据与筛选）",
@@ -15937,7 +16119,7 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		cacheVersion: 6,
 		label: "QGIS 工程",
 		relate: "project",
-		detect: { test: (e) => Vp(e.name, "qgs", "qgz") }
+		detect: { test: (e) => rm(e.name, "qgs", "qgz") }
 	},
 	{
 		id: "fvtt",
@@ -16011,9 +16193,9 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		frame: "earth",
 		fixedItems: ["placemarks"],
 		detect: { test: async (e) => {
-			if (Vp(e.name, "kml")) return /<kml[\s>]/.test(await e.text());
-			if (!Vp(e.name, "kmz")) return !1;
-			let t = await e.zip(), n = t ? Wp(t) : null;
+			if (rm(e.name, "kml")) return /<kml[\s>]/.test(await e.text());
+			if (!rm(e.name, "kmz")) return !1;
+			let t = await e.zip(), n = t ? om(t) : null;
 			return !!t && !!n && /<kml[\s>]/.test(new TextDecoder().decode(t[n].slice(0, 2048)));
 		} }
 	},
@@ -16037,7 +16219,7 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		relate: "places",
 		detect: { test: async (e) => {
 			let t = await e.json();
-			return $(t) && Lp(t);
+			return $(t) && $p(t);
 		} }
 	},
 	{
@@ -16046,7 +16228,7 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		version: "1",
 		cacheVersion: 2,
 		label: "TopoJSON",
-		detect: { test: async (e) => (await Hp(e))?.type === "Topology" }
+		detect: { test: async (e) => (await im(e))?.type === "Topology" }
 	},
 	{
 		id: "cityjson",
@@ -16054,7 +16236,7 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		version: "1",
 		cacheVersion: 2,
 		label: "CityJSON",
-		detect: { test: async (e) => (await Hp(e))?.type === "CityJSON" }
+		detect: { test: async (e) => (await im(e))?.type === "CityJSON" }
 	},
 	{
 		id: "tileset3d",
@@ -16064,8 +16246,8 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		label: "3D Tiles",
 		fixedItems: ["tiles"],
 		detect: { test: async (e) => {
-			let t = await Hp(e);
-			return Up(t) && !!t?.root;
+			let t = await im(e);
+			return am(t) && !!t?.root;
 		} }
 	},
 	{
@@ -16075,7 +16257,7 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		cacheVersion: 2,
 		label: "glTF / GLB",
 		fixedItems: ["meshes", "nodes"],
-		detect: { test: async (e) => Bp(e.head, 0, 4) === "glTF" || Vp(e.name, "gltf") && Up(await Hp(e)) }
+		detect: { test: async (e) => nm(e.head, 0, 4) === "glTF" || rm(e.name, "gltf") && am(await im(e)) }
 	},
 	{
 		id: "pmtiles",
@@ -16086,7 +16268,7 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		frame: "earth",
 		label: "PMTiles",
 		fixedItems: ["tiles"],
-		detect: { test: (e) => Bp(e.head, 0, 7) === "PMTiles" }
+		detect: { test: (e) => nm(e.head, 0, 7) === "PMTiles" }
 	},
 	{
 		id: "flatgeobuf",
@@ -16104,7 +16286,7 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		cacheVersion: 2,
 		label: "PDF",
 		fixedItems: ["pages", "layers"],
-		detect: { test: (e) => Bp(e.head, 0, 4) === "%PDF" }
+		detect: { test: (e) => nm(e.head, 0, 4) === "%PDF" }
 	},
 	{
 		id: "video",
@@ -16114,7 +16296,7 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		baseAs: "video",
 		label: "视频",
 		fixedItems: ["video"],
-		detect: { test: (e) => e.head[0] === 26 && e.head[1] === 69 && e.head[2] === 223 && e.head[3] === 163 || Bp(e.head, 4, 4) === "ftyp" }
+		detect: { test: (e) => e.head[0] === 26 && e.head[1] === 69 && e.head[2] === 223 && e.head[3] === 163 || nm(e.head, 4, 4) === "ftyp" }
 	},
 	{
 		id: "image",
@@ -16135,7 +16317,7 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		cacheVersion: 2,
 		label: "网格模型",
 		fixedItems: ["meshes"],
-		detect: { test: (e) => Bp(e.head, 0, 4) === "ply\n" || Bp(e.head, 0, 5) === "ply\r\n" || Vp(e.name, "stl", "obj") }
+		detect: { test: (e) => nm(e.head, 0, 4) === "ply\n" || nm(e.head, 0, 5) === "ply\r\n" || rm(e.name, "stl", "obj") }
 	},
 	{
 		id: "svg",
@@ -16145,7 +16327,7 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		cacheVersion: 3,
 		label: "SVG",
 		fixedItems: ["svg"],
-		detect: { test: async (e) => Gp.test(await e.text()) }
+		detect: { test: async (e) => sm.test(await e.text()) }
 	},
 	{
 		id: "mbtiles",
@@ -16207,7 +16389,7 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		cacheVersion: 2,
 		label: "记录表",
 		relate: "rows",
-		detect: { test: async (e) => Rp(await e.json()).length > 0 }
+		detect: { test: async (e) => em(await e.json()).length > 0 }
 	},
 	{
 		id: "table",
@@ -16217,7 +16399,7 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		label: "表格",
 		fixedItems: ["rows"],
 		relate: "tables",
-		detect: { test: async (e) => Vp(e.name, "csv", "tsv", "psv") && !e.inProject && !e.beside.some((e) => Vp(e, "prj", "csvt", "vrt")) && !yl(await e.text()) }
+		detect: { test: async (e) => rm(e.name, "csv", "tsv", "psv") && !e.inProject && !e.beside.some((e) => rm(e, "prj", "csvt", "vrt")) && !yl(await e.text()) }
 	},
 	{
 		id: "none",
@@ -16234,13 +16416,13 @@ var Gp = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>
 		label: "GDAL",
 		detect: { gdal: "open" }
 	}
-], Jp = (e) => {
-	let t = qp.find((t) => t.id === e);
+], um = (e) => {
+	let t = lm.find((t) => t.id === e);
 	if (!t) throw Error(`没有登记的读取器：${e}`);
 	return t;
 };
-async function Yp(e, t) {
-	let n = Jp(e.reader), r = new Map(t.map((e) => [e.path, e.hash])), i = (e) => [e, r.get(e) ?? ""], a = e.location?.kind === "service" ? [Xp({
+async function dm(e, t) {
+	let n = um(e.reader), r = new Map(t.map((e) => [e.path, e.hash])), i = (e) => [e, r.get(e) ?? ""], a = e.location?.kind === "service" ? [fm({
 		protocol: e.location.protocol,
 		options: e.location.options ?? {}
 	})] : [], o = JSON.stringify([
@@ -16249,17 +16431,17 @@ async function Yp(e, t) {
 		n.cacheVersion,
 		i(e.entry),
 		[...e.deps].sort().map(i),
-		Xp(e.open),
+		fm(e.open),
 		...a
 	]), s = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(o));
 	return [...new Uint8Array(s)].map((e) => e.toString(16).padStart(2, "0")).join("");
 }
-function Xp(e) {
-	return Array.isArray(e) ? e.map(Xp) : e && typeof e == "object" ? Object.fromEntries(Object.keys(e).sort().map((t) => [t, Xp(e[t])])) : e;
+function fm(e) {
+	return Array.isArray(e) ? e.map(fm) : e && typeof e == "object" ? Object.fromEntries(Object.keys(e).sort().map((t) => [t, fm(e[t])])) : e;
 }
 // src/core/map/sources/records.ts
-var Zp = "$deleted", Qp = (e, t) => JSON.stringify([e, t]);
-function $p(e) {
+var pm = "$deleted", mm = (e, t) => JSON.stringify([e, t]);
+function hm(e) {
 	try {
 		let t = JSON.parse(e);
 		return Array.isArray(t) && typeof t[0] == "string" && typeof t[1] == "string" ? {
@@ -16270,14 +16452,14 @@ function $p(e) {
 		return null;
 	}
 }
-var em = hs({
+var gm = hs({
 	hash: Q().min(1),
 	name: Q(),
 	path: Q().min(1),
 	size: ns(),
 	mime: Q(),
 	asset: Q()
-}), tm = ys("kind", [
+}), _m = ys("kind", [
 	hs({ kind: Ds("asset") }),
 	hs({
 		kind: Ds("url"),
@@ -16296,9 +16478,9 @@ var em = hs({
 		pack: Q().min(1),
 		ref: Q().min(1)
 	})
-]), nm = hs({
+]), vm = hs({
 	id: Q().min(1),
-	location: tm.optional(),
+	location: _m.optional(),
 	reader: Q().min(1),
 	entry: Q().min(1),
 	deps: fs(Q()),
@@ -16317,16 +16499,16 @@ var em = hs({
 	view: Cs(Q(), hs({})),
 	name: Q(),
 	batch: Q().min(1),
-	files: fs(em),
+	files: fs(gm),
 	parent: Q().optional(),
 	edits: Cs(Q(), hs({})).optional(),
 	notes: Cs(Q(), Q().min(1)).optional(),
 	lost: Cs(Q(), hs({ name: Q() })).optional()
-}), rm = (e) => !!e && typeof e == "object" && !Array.isArray(e);
-function im(e) {
-	let t = rm(e) && Array.isArray(e.sources) ? e.sources : [], n = [], r = [];
+}), ym = (e) => !!e && typeof e == "object" && !Array.isArray(e);
+function bm(e) {
+	let t = ym(e) && Array.isArray(e.sources) ? e.sources : [], n = [], r = [];
 	return t.forEach((e, t) => {
-		let i = nm.safeParse(e);
+		let i = vm.safeParse(e);
 		if (!i.success) {
 			r.push(`map.sources.${t}`);
 			return;
@@ -16338,7 +16520,7 @@ function im(e) {
 		problems: r
 	};
 }
-function am(e, t) {
+function xm(e, t) {
 	let n = e.filter((e) => e.batch === t), r = /* @__PURE__ */ new Map();
 	for (let e of n) for (let t of e.files) r.has(t.path) || r.set(t.path, t);
 	return {
@@ -16346,10 +16528,10 @@ function am(e, t) {
 		sources: n
 	};
 }
-function om(e, t, n, r = {}) {
+function Sm(e, t, n, r = {}) {
 	let i = /* @__PURE__ */ new Set([e.entry, ...e.deps]), a = t.filter((e) => i.has(e.path));
 	if (a.length !== i.size) throw Error(`「${e.entry}」用到的原件不全`);
-	let o = e.entry.split("/"), s = Jp(e.reader).nameFrom === "folder" && o.length > 1 ? o[o.length - 2] : o.pop();
+	let o = e.entry.split("/"), s = um(e.reader).nameFrom === "folder" && o.length > 1 ? o[o.length - 2] : o.pop();
 	return {
 		...e,
 		name: r.name ?? s ?? e.entry,
@@ -16358,8 +16540,8 @@ function om(e, t, n, r = {}) {
 		...r.parent ? { parent: r.parent } : {}
 	};
 }
-var sm = (e, t, n, r) => e.filter((e) => e.uses.some((e) => e.scene === t && (!e.level || e.level === n) && (!r || e.as === r))), cm = "table::", lm = (e) => e.as === "table" ? cm : `${e.as}:${e.scene ?? ""}:${e.level ?? ""}`, um = (e, t) => e.uses.find((e) => lm(e) === t);
-function dm(e, t) {
+var Cm = (e, t, n, r) => e.filter((e) => e.uses.some((e) => e.scene === t && (!e.level || e.level === n) && (!r || e.as === r))), wm = "table::", Tm = (e) => e.as === "table" ? wm : `${e.as}:${e.scene ?? ""}:${e.level ?? ""}`, Em = (e, t) => e.uses.find((e) => Tm(e) === t);
+function Dm(e, t) {
 	return !e.view || !Object.values(e.view).some((e) => e.backupOf && t(e.backupOf.source)) ? e : {
 		...e,
 		view: Object.fromEntries(Object.entries(e.view).map(([e, n]) => [e, n.backupOf && t(n.backupOf.source) ? {
@@ -16371,40 +16553,40 @@ function dm(e, t) {
 		} : n]))
 	};
 }
-function fm(e, t, n) {
-	let r = n ? um(e, n)?.view?.[t] : void 0, { refs: i, ...a } = e.view[t] ?? {};
+function Om(e, t, n) {
+	let r = n ? Em(e, n)?.view?.[t] : void 0, { refs: i, ...a } = e.view[t] ?? {};
 	return {
 		...a,
 		...r ?? {}
 	};
 }
-var pm = (e) => rm(e) && Array.isArray(e.sources) ? e.sources : [], mm = (e, t) => ({
-	...rm(e) ? e : {},
+var km = (e) => ym(e) && Array.isArray(e.sources) ? e.sources : [], Am = (e, t) => ({
+	...ym(e) ? e : {},
 	sources: t
-}), hm = (e) => rm(e) && typeof e.id == "string" ? e.id : null;
-function gm(e, t) {
+}), jm = (e) => ym(e) && typeof e.id == "string" ? e.id : null;
+function Mm(e, t) {
 	let n = t.filter((e) => !e.uses.length);
 	if (n.length) throw Error(`来源没挂到任何地图上、也没进笔记库，不能存：${n.map((e) => e.name).join("、")}`);
-	let r = [...pm(e)];
+	let r = [...km(e)];
 	for (let e of t) {
-		let t = r.findIndex((t) => hm(t) === e.id);
+		let t = r.findIndex((t) => jm(t) === e.id);
 		t >= 0 ? r[t] = e : r.push(e);
 	}
-	return mm(e, r);
+	return Am(e, r);
 }
-function _m(e, t, n) {
-	let r = !1, i = pm(e).map((e) => hm(e) === t ? (r = !0, n(e)) : e);
+function Nm(e, t, n) {
+	let r = !1, i = km(e).map((e) => jm(e) === t ? (r = !0, n(e)) : e);
 	if (!r) throw Error(`找不到来源：${t}`);
-	return mm(e, i);
+	return Am(e, i);
 }
-function vm(e, t) {
-	let n = [], r = (e) => rm(e) && Array.isArray(e.uses) ? e.uses : [], i = (e) => e.some((e) => e.scene === t) ? e.find((e) => e.as !== "table" && e.scene && e.scene !== t)?.scene : void 0, a = /* @__PURE__ */ new Map();
-	for (let t of pm(e)) {
+function Pm(e, t) {
+	let n = [], r = (e) => ym(e) && Array.isArray(e.uses) ? e.uses : [], i = (e) => e.some((e) => e.scene === t) ? e.find((e) => e.as !== "table" && e.scene && e.scene !== t)?.scene : void 0, a = /* @__PURE__ */ new Map();
+	for (let t of km(e)) {
 		let e = i(r(t));
-		e && rm(t) && !a.has(t.batch) && a.set(t.batch, e);
+		e && ym(t) && !a.has(t.batch) && a.set(t.batch, e);
 	}
-	for (let o of pm(e)) {
-		if (!rm(o) || !Array.isArray(o.uses)) {
+	for (let o of km(e)) {
+		if (!ym(o) || !Array.isArray(o.uses)) {
 			n.push(o);
 			continue;
 		}
@@ -16417,12 +16599,12 @@ function vm(e, t) {
 			uses: s
 		}) : n.push(o);
 	}
-	return mm(e, n);
+	return Am(e, n);
 }
-function ym(e, t, n, r) {
+function Fm(e, t, n, r) {
 	let i = [];
-	for (let a of pm(e)) {
-		if (!rm(a) || !Array.isArray(a.uses) || r.has(hm(a) ?? "")) {
+	for (let a of km(e)) {
+		if (!ym(a) || !Array.isArray(a.uses) || r.has(jm(a) ?? "")) {
 			i.push(a);
 			continue;
 		}
@@ -16432,16 +16614,16 @@ function ym(e, t, n, r) {
 			uses: e
 		});
 	}
-	return mm(e, i);
+	return Am(e, i);
 }
-function bm(e, t, n) {
-	let r = rm(e) ? e : {}, i = (e, t) => {
+function Im(e, t, n) {
+	let r = ym(e) ? e : {}, i = (e, t) => {
 		let r = { ...e[t] ?? {} };
 		for (let [e, t] of Object.entries(n)) t === void 0 ? delete r[e] : r[e] = t;
 		Object.keys(r).length ? e[t] = r : delete e[t];
 	}, a = /* @__PURE__ */ new Map();
 	for (let e of t) a.set(e.source, [...a.get(e.source) ?? [], e]);
-	for (let [e, t] of a) r = _m(r, e, (e) => {
+	for (let [e, t] of a) r = Nm(r, e, (e) => {
 		let n = { ...e.view }, r = e.uses.map((e) => ({
 			...e,
 			view: { ...e.view ?? {} }
@@ -16451,7 +16633,7 @@ function bm(e, t, n) {
 				i(n, a.item);
 				continue;
 			}
-			let t = r.find((e) => lm(e) === a.use);
+			let t = r.find((e) => Tm(e) === a.use);
 			if (!t) throw Error(`来源「${e.name}」没有挂在这张图上`);
 			if (n[a.item]) {
 				let { refs: e, ...t } = n[a.item];
@@ -16474,7 +16656,7 @@ function bm(e, t, n) {
 	});
 	return r;
 }
-var xm = [
+var Lm = [
 	{
 		test: /^access_token$/i,
 		by: "OAuth 2.0 访问令牌（RFC 6750 §2.3）"
@@ -16499,17 +16681,17 @@ var xm = [
 		test: /^(api[-_]?key|key|token|auth|password|secret)$/i,
 		by: "接口密钥 / 令牌参数"
 	}
-], Sm = /\{(-?[a-z]+)\}/gi, Cm = (e) => new URL(e.replace(Sm, (e, t) => `tpl${t.replace("-", "neg")}tpl`)), wm = (e) => e.replace(/tpl(neg)?([a-z]+)tpl/gi, (e, t, n) => `{${t ? "-" : ""}${n}}`);
-function Tm(e) {
+], Rm = /\{(-?[a-z]+)\}/gi, zm = (e) => new URL(e.replace(Rm, (e, t) => `tpl${t.replace("-", "neg")}tpl`)), Bm = (e) => e.replace(/tpl(neg)?([a-z]+)tpl/gi, (e, t, n) => `{${t ? "-" : ""}${n}}`);
+function Vm(e) {
 	let t;
 	try {
-		t = Cm(e);
+		t = zm(e);
 	} catch {
 		return [];
 	}
 	let n = [];
 	for (let e of new Set(t.searchParams.keys())) {
-		let t = xm.find((t) => t.test.test(e));
+		let t = Lm.find((t) => t.test.test(e));
 		t && n.push({
 			param: e,
 			by: t.by
@@ -16517,7 +16699,7 @@ function Tm(e) {
 	}
 	let r = new URLSearchParams(t.hash.replace(/^#/, ""));
 	for (let e of new Set(r.keys())) {
-		let t = xm.find((t) => t.test.test(e));
+		let t = Lm.find((t) => t.test.test(e));
 		t && !n.some((t) => t.param === e) && n.push({
 			param: e,
 			by: t.by
@@ -16525,49 +16707,49 @@ function Tm(e) {
 	}
 	return n;
 }
-function Em(e) {
+function Hm(e) {
 	try {
-		let t = Cm(e);
-		return wm(`${t.protocol}//${t.host}${decodeURI(t.pathname)}`) + (t.search || t.hash ? "?…" : "");
+		let t = zm(e);
+		return Bm(`${t.protocol}//${t.host}${decodeURI(t.pathname)}`) + (t.search || t.hash ? "?…" : "");
 	} catch {
 		return "（不合法的地址）";
 	}
 }
-function Dm(e) {
-	return e.kind === "asset" ? "本机资产库" : e.kind === "library" ? `资料库「${e.pack}」的「${e.ref}」` : `${e.kind === "service" ? `在线服务（${e.protocol}）` : "在线文件"}「${Em(e.url)}」`;
+function Um(e) {
+	return e.kind === "asset" ? "本机资产库" : e.kind === "library" ? `资料库「${e.pack}」的「${e.ref}」` : `${e.kind === "service" ? `在线服务（${e.protocol}）` : "在线文件"}「${Hm(e.url)}」`;
 }
-function Om(e) {
+function Wm(e) {
 	if (e.kind !== "url" && e.kind !== "service") return;
-	km(e.url);
-	let t = Tm(e.url);
-	if (t.length) throw Error(`地址「${Em(e.url)}」里带了临时授权或密钥（${t.map((e) => `${e.param}：${e.by}`).join("；")}），不能写进存档、书架或地图包；请改用本机凭据`);
+	Gm(e.url);
+	let t = Vm(e.url);
+	if (t.length) throw Error(`地址「${Hm(e.url)}」里带了临时授权或密钥（${t.map((e) => `${e.param}：${e.by}`).join("；")}），不能写进存档、书架或地图包；请改用本机凭据`);
 }
-function km(e) {
+function Gm(e) {
 	let t;
 	try {
-		t = Cm(e);
+		t = zm(e);
 	} catch {
 		throw Error("地址不是合法网址");
 	}
-	if (t.protocol !== "https:" && t.protocol !== "http:") throw Error(`地址「${Em(e)}」不是 http / https`);
-	if (t.username || t.password) throw Error(`地址「${Em(e)}」里带了用户名或密码，不能写进存档或地图包；请改用本机凭据`);
+	if (t.protocol !== "https:" && t.protocol !== "http:") throw Error(`地址「${Hm(e)}」不是 http / https`);
+	if (t.username || t.password) throw Error(`地址「${Hm(e)}」里带了用户名或密码，不能写进存档或地图包；请改用本机凭据`);
 }
-var Am = /https?:\/\/[^\s"'<>()\\]+/gi;
-function jm(e) {
+var Km = /https?:\/\/[^\s"'<>()\\]+/gi;
+function qm(e) {
 	if (!/https?:/i.test(e)) return [];
 	let t = /* @__PURE__ */ new Set();
-	for (let n of e.matchAll(Am)) Tm(n[0].replace(/&amp;/g, "&")).length && t.add(n[0]);
+	for (let n of e.matchAll(Km)) Vm(n[0].replace(/&amp;/g, "&")).length && t.add(n[0]);
 	return [...t];
 }
-function Mm(e) {
+function Jm(e) {
 	let t = /* @__PURE__ */ new Set(), n = (e) => {
-		if (typeof e == "string") for (let n of jm(e)) t.add(n);
+		if (typeof e == "string") for (let n of qm(e)) t.add(n);
 		else if (Array.isArray(e)) for (let t of e) n(t);
 		else if (e && typeof e == "object") for (let t of Object.values(e)) n(t);
 	};
 	return n(e), [...t];
 }
-function Nm(e, t) {
+function Ym(e, t) {
 	if (!t.size) return e;
 	let n = (e) => {
 		if (typeof e == "string") {
@@ -16579,18 +16761,18 @@ function Nm(e, t) {
 	};
 	return n(e);
 }
-function Pm(e) {
+function Xm(e) {
 	let t = 0;
 	for (; t < e.length && t < 64 && (e[t] === 32 || e[t] === 10 || e[t] === 13 || e[t] === 9 || e[t] === 239 || e[t] === 187 || e[t] === 191);) t++;
 	let n = e[t];
-	return n !== 123 && n !== 91 && n !== 60 && !(e.length && e.subarray(0, 512).every((e) => e === 9 || e === 10 || e === 13 || e >= 32 && e !== 127)) ? [] : jm(new TextDecoder("utf-8", { fatal: !1 }).decode(e));
+	return n !== 123 && n !== 91 && n !== 60 && !(e.length && e.subarray(0, 512).every((e) => e === 9 || e === 10 || e === 13 || e >= 32 && e !== 127)) ? [] : qm(new TextDecoder("utf-8", { fatal: !1 }).decode(e));
 }
-var Fm = (e, t) => {
+var Zm = (e, t) => {
 	let n = e.view[t]?.refs;
-	return Array.isArray(n) ? n.filter((e) => rm(e) && typeof e.col == "string" && rm(e.to) && typeof e.to.source == "string" && typeof e.to.item == "string") : [];
+	return Array.isArray(n) ? n.filter((e) => ym(e) && typeof e.col == "string" && ym(e.to) && typeof e.to.source == "string" && typeof e.to.item == "string") : [];
 };
-function Im(e, t, n, r) {
-	return _m(e, t, (e) => {
+function Qm(e, t, n, r) {
+	return Nm(e, t, (e) => {
 		let { name: t, ...i } = e.view[n] ?? {}, { [n]: a, ...o } = e.view, s = {
 			...i,
 			...r === null ? {} : { name: r }
@@ -16604,7 +16786,7 @@ function Im(e, t, n, r) {
 		};
 	});
 }
-function Lm(e, t) {
+function $m(e, t) {
 	let n = new Set(e.map((e) => e.id));
 	return e.map((e) => {
 		let r = t.filter((t) => t.source === e.id && n.has(t.to.source));
@@ -16623,7 +16805,7 @@ function Lm(e, t) {
 		};
 	});
 }
-function Rm(e, t) {
+function eh(e, t) {
 	let n = e.notes;
 	if (!n || typeof n != "object") return e;
 	let r = Object.fromEntries(Object.entries(n).flatMap(([e, n]) => {
@@ -16635,9 +16817,9 @@ function Rm(e, t) {
 		notes: r
 	} : a;
 }
-function zm(e, t) {
+function th(e, t) {
 	let n = e;
-	for (let e of new Set(t.map((e) => e.source))) n = _m(n, e, (n) => {
+	for (let e of new Set(t.map((e) => e.source))) n = Nm(n, e, (n) => {
 		let r = { ...n.notes ?? {} };
 		for (let n of t.filter((t) => t.source === e)) n.value === null ? delete r[n.key] : r[n.key] = n.value;
 		let { notes: i, ...a } = n;
@@ -16648,9 +16830,9 @@ function zm(e, t) {
 	});
 	return n;
 }
-function Bm(e, t, n, r, i) {
-	return _m(e, t, (e) => {
-		let t = [...Fm(e, n).filter((e) => e.col !== r), ...i ? [{
+function nh(e, t, n, r, i) {
+	return Nm(e, t, (e) => {
+		let t = [...Zm(e, n).filter((e) => e.col !== r), ...i ? [{
 			col: r,
 			to: i
 		}] : []], { refs: a, ...o } = e.view[n] ?? {}, { [n]: s, ...c } = e.view, l = {
@@ -16667,19 +16849,19 @@ function Bm(e, t, n, r, i) {
 	});
 }
 // src/core/map/content/drawing.ts
-var Vm = /* @__PURE__ */ new Set([
+var rh = /* @__PURE__ */ new Set([
 	"image/png",
 	"image/jpeg",
 	"image/gif",
 	"image/webp",
 	"image/svg+xml"
-]), Hm = [
+]), ih = [
 	{
 		id: "level-image",
 		label: "楼层底图图片（浏览器显示）",
 		what: "picture",
 		levelBackground: !0,
-		draws: (e) => Vm.has(e.kind)
+		draws: (e) => rh.has(e.kind)
 	},
 	{
 		id: "raster-gdal",
@@ -16709,11 +16891,11 @@ var Vm = /* @__PURE__ */ new Set([
 		draws: (e, t) => t === !0
 	}
 ];
-function Um(e, t = null) {
-	return Hm.find((n) => n.what === e.what && n.draws(e, t)) ?? null;
+function ah(e, t = null) {
+	return ih.find((n) => n.what === e.what && n.draws(e, t)) ?? null;
 }
 // src/core/map/content/skip-reasons.ts
-var Wm = [
+var oh = [
 	{
 		test: /(^|\/)(\.ds_store|thumbs\.db|desktop\.ini|\._[^/]*)$|(^|\/)__macosx\//i,
 		reason: "系统文件"
@@ -16727,36 +16909,36 @@ var Wm = [
 		reason: "说明文档"
 	}
 ];
-function Gm(e) {
-	return Wm.find((t) => t.test.test(e))?.reason ?? "不认识的格式，不是地图资料";
+function sh(e) {
+	return oh.find((t) => t.test.test(e))?.reason ?? "不认识的格式，不是地图资料";
 }
 // src/core/map/content/home.ts
-var Km = /* @__PURE__ */ t({
-	declaredGeometry: () => qm,
-	georefFromGdal: () => $m,
-	homeOf: () => Xm,
-	imagesOf: () => eh,
-	locatedOf: () => Jm,
-	sourceCan: () => Zm,
-	svgSize: () => Qm
+var ch = /* @__PURE__ */ t({
+	declaredGeometry: () => lh,
+	georefFromGdal: () => hh,
+	homeOf: () => fh,
+	imagesOf: () => gh,
+	locatedOf: () => uh,
+	sourceCan: () => ph,
+	svgSize: () => mh
 });
-function qm(e) {
+function lh(e) {
 	return Array.isArray(e.detail.geometryFields) ? e.detail.geometryFields.length > 0 : e.kind !== "attributes" && null;
 }
-var Jm = (e) => e.detail.placed === !0 || qm(e), Ym = {
+var uh = (e) => e.detail.placed === !0 || lh(e), dh = {
 	structure: "tree",
 	picture: "canvas",
 	article: "note",
 	foreign: "outside"
 };
-function Xm(e, t = Jm(e)) {
-	return e.count === 0 ? null : e.what === "thing" ? t === !1 ? "table" : "feature" : Ym[e.what];
+function fh(e, t = uh(e)) {
+	return e.count === 0 ? null : e.what === "thing" ? t === !1 ? "table" : "feature" : dh[e.what];
 }
-function Zm(e, t) {
-	let n = Jp(t.reader);
+function ph(e, t) {
+	let n = um(t.reader);
 	if (!n.detect && !n.serves) return { none: {
 		as: "skipped",
-		reason: Gm(t.entry)
+		reason: sh(t.entry)
 	} };
 	let r = e.states.find((e) => e.id === t.id), i = e.loaded[t.id];
 	if (!r?.read.ok || !i) return { none: {
@@ -16788,23 +16970,23 @@ function Zm(e, t) {
 		...c,
 		...n.baseAs === "video" ? { media: !0 } : {}
 	};
-	let l = a.filter((e) => e.what === "picture"), u = l.find((e) => e.kind === "raster" && Um(e));
+	let l = a.filter((e) => e.what === "picture"), u = l.find((e) => e.kind === "raster" && ah(e));
 	if (u) {
 		let e = u.detail;
 		if (e.size?.[0] && e.size[1]) return {
 			base: "raster",
 			...s,
-			...$m(e.geoTransform, e.coordinateSystem?.wkt) || t.deps.length ? {} : { media: !0 }
+			...hh(e.geoTransform, e.coordinateSystem?.wkt) || t.deps.length ? {} : { media: !0 }
 		};
 	}
-	let d = l.find((e) => Um(e)?.levelBackground);
+	let d = l.find((e) => ah(e)?.levelBackground);
 	if (d) {
-		let e = d.detail, n = d.kind === "image/svg+xml" ? Qm(e.attrs) : null, r = e.width ?? n?.width ?? e.gdal?.size?.[0], i = e.height ?? n?.height ?? e.gdal?.size?.[1];
+		let e = d.detail, n = d.kind === "image/svg+xml" ? mh(e.attrs) : null, r = e.width ?? n?.width ?? e.gdal?.size?.[0], i = e.height ?? n?.height ?? e.gdal?.size?.[1];
 		if (!r || !i) return {
 			media: !0,
 			...o("读不出这张图的尺寸")
 		};
-		let a = t.files.find((e) => e.path === t.entry), c = $m(e.gdal?.geoTransform, e.gdal?.coordinateSystem?.wkt);
+		let a = t.files.find((e) => e.path === t.entry), c = hh(e.gdal?.geoTransform, e.gdal?.coordinateSystem?.wkt);
 		return {
 			...s,
 			image: {
@@ -16828,7 +17010,7 @@ function Zm(e, t) {
 		...o()
 	};
 }
-function Qm(e) {
+function mh(e) {
 	let t = e && typeof e == "object" ? e : {}, n = (e) => {
 		let t = typeof e == "string" ? /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/.exec(e) : null, n = t ? Number(t[1]) : typeof e == "number" ? e : NaN;
 		return Number.isFinite(n) && n > 0 ? n : void 0;
@@ -16838,7 +17020,7 @@ function Qm(e) {
 		height: o
 	} : null;
 }
-function $m(e, t) {
+function hh(e, t) {
 	if (!Array.isArray(e) || e.length !== 6 || !e.every((e) => typeof e == "number" && Number.isFinite(e))) return;
 	let [n, r, i, a, o, s] = e;
 	if (r !== 1 || i !== 0 || n !== 0 || o !== 0 || s !== 1 || a !== 0) return {
@@ -16853,9 +17035,9 @@ function $m(e, t) {
 		...t ? { crs: t } : {}
 	};
 }
-function eh(e) {
+function gh(e) {
 	return e.docs.filter((e) => !e.parent).flatMap((t) => {
-		let n = Zm(e, t).image;
+		let n = ph(e, t).image;
 		return n ? [{
 			source: t.id,
 			name: t.name.replace(/\.[^.]+$/, ""),
@@ -16871,4 +17053,4 @@ function eh(e) {
 		image: n
 	}));
 }
-export { Jf as $, Gl as $t, fm as A, ic as An, Cu as At, Kp as B, ns as Bn, ru as Bt, Mm as C, Oc as Cn, mu as Ct, zm as D, yc as Dn, Eu as Dt, bm as E, vc as En, uu as Et, Nm as F, Ts as Fn, du as Ft, zp as G, cs as Gn, Ql as Gt, Jp as H, Cs as Hn, Ul as Ht, lm as I, fs as In, tu as It, rp as J, Wl as Jt, pp as K, Zl as Kt, um as L, os as Ln, nu as Lt, Em as M, $s as Mn, vu as Mt, om as N, Zs as Nn, Du as Nt, Im as O, _c as On, fu as Ot, sm as P, Qs as Pn, lu as Pt, zf as Q, Vl as Qt, Lm as R, Ds as Rn, Fl as Rt, dm as S, jc as Sn, zu as St, Tm as T, kc as Tn, Ou as Tt, Fp as U, Q as Un, Bl as Ut, Yp as V, ms as Vn, Yl as Vt, gp as W, _s as Wn, $l as Wt, Zf as X, Xl as Xt, ap as Y, ql as Yt, sp as Z, Kl as Zt, _m as _, ol as _n, ju as _t, eh as a, Cl as an, cf as at, Fm as b, Pc as bn, Iu as bt, Zp as c, Sl as cn, qd as ct, km as d, ml as dn, ad as dt, Dl as en, lf as et, Om as f, dl as fn, dd as ft, $p as g, sl as gn, Fu as gt, Rm as h, cl as hn, Lu as ht, Km as i, Tl as in, Mf as it, Dm as j, rc as jn, pu as jt, Bm as k, hc as kn, Su as kt, cm as l, _l as ln, Kd as lt, Qp as m, ul as mn, Zd as mt, $m as n, Ml as nn, Ef as nt, Zm as o, xl as on, rf as ot, vm as p, pl as pn, ud as pt, op as q, Jl as qt, Xm as r, El as rn, Pf as rt, Um as s, bl as sn, Cd as st, qm as t, Pl as tn, nf as tt, am as u, hl as un, jd as ut, gm as v, zc as vn, Mu as vt, Pm as w, Dc as wn, hu as wt, ym as x, Fc as xn, Nu as xt, im as y, $ as yn, Ru as yt, qp as z, hs as zn, eu as zt };
+export { ip as $, Q as $n, Bl as $t, Om as A, Pc as An, Iu as At, cm as B, ic as Bn, Cu as Bt, Jm as C, pl as Cn, ud as Ct, th as D, ol as Dn, ju as Dt, Im as E, sl as En, Fu as Et, Ym as F, kc as Fn, Ou as Ft, tm as G, Ts as Gn, du as Gt, um as H, $s as Hn, vu as Ht, Tm as I, vc as In, uu as It, Sp as J, Ds as Jn, Fl as Jt, kp as K, fs as Kn, tu as Kt, Em as L, yc as Ln, Eu as Lt, Hm as M, jc as Mn, zu as Mt, Sm as N, Oc as Nn, mu as Nt, Qm as O, zc as On, Mu as Ot, Cm as P, Dc as Pn, hu as Pt, dp as Q, Cs as Qn, Ul as Qt, $m as R, _c as Rn, fu as Rt, Dm as S, dl as Sn, dd as St, Vm as T, cl as Tn, Lu as Tt, Zp as U, Zs as Un, Du as Ut, dm as V, rc as Vn, pu as Vt, Mp as W, Qs as Wn, lu as Wt, pp as X, ns as Xn, ru as Xt, yp as Y, hs as Yn, eu as Yt, Cp as Z, ms as Zn, Yl as Zt, Nm as _, bl as _n, Cd as _t, gh as a, ql as an, sp as at, Zm as b, hl as bn, jd as bt, pm as c, Vl as cn, Lf as ct, Gm as d, Pl as dn, nf as dt, $l as en, _s as er, ap as et, Wm as f, Ml as fn, Ef as ft, hm as g, xl as gn, rf as gt, eh as h, Cl as hn, cf as ht, ch as i, Wl as in, op as it, Um as j, Fc as jn, Nu as jt, nh as k, $ as kn, Ru as kt, wm as l, Gl as ln, Qf as lt, mm as m, Tl as mn, Mf as mt, hh as n, Zl as nn, lp as nt, ph as o, Xl as on, Rf as ot, Pm as p, El as pn, Pf as pt, xp as q, os as qn, nu as qt, fh as r, Jl as rn, up as rt, ah as s, Kl as sn, Hf as st, lh as t, Ql as tn, cs as tr, cp as tt, xm as u, Dl as un, lf as ut, Mm as v, Sl as vn, qd as vt, Xm as w, ul as wn, Zd as wt, Fm as x, ml as xn, ad as xt, bm as y, _l as yn, Kd as yt, lm as z, hc as zn, Su as zt };
