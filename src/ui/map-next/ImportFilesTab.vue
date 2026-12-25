@@ -117,13 +117,13 @@ function replan(): void {
     // 从「添加底图…」进来、那一层还没有底图：瓦片包、链接直接当那一层的底图，不另加一层
     if (form.value.into !== NEW_MAP_CHOICE && form.value.level) p = basesInto(p, form.value.into, form.value.level, !!intoLevel.value && !levelHasBase(intoLevel.value) && !map.basesOn(form.value.into, form.value.level).length)
     // 用户在预览里挑过的（放不放笔记、上下翻）换了落点照样算数
-    const before = plan.value, kept = before?.tableNotes ? { ...p, tableNotes: before.tableNotes } : p
+    const before = plan.value, kept = { ...p, ...(before?.tableNotes ? { tableNotes: before.tableNotes } : {}), ...(before?.links ? { links: before.links } : {}) }
     plan.value = asChosen(a, before ? flipsOf(a, before).filter((f) => f.flipped).reduce((acc, f) => setFlip(acc, f, true), kept) : kept)
     failure.value = ''
   } catch (e) { failure.value = said(e) }
   void rejoin(a)
 }
-/** 放进已有的图：和图上现成的地点核对一遍，对不上的表先不导入（勾上才单独导入）。 */
+/** 放进已有的图：和图上现成的地点核对一遍（清单里写对上了几个）。 */
 async function rejoin(a: ImportAnalysis): Promise<void> {
   const turn = ++joinTurn, scene = form.value.into
   hits.value = null
@@ -133,8 +133,6 @@ async function rejoin(a: ImportAnalysis): Promise<void> {
     const got = await map.previewJoin(a, scene)
     if (turn !== joinTurn || analysis.value !== a || !plan.value) return
     hits.value = got
-    const loose = new Set(listTables(a, plan.value, got).filter((t) => t.unmatched && t.included && !plan.value!.tableNotes?.[t.key]).map((t) => t.source))
-    for (const s of loose) plan.value = unassign(plan.value, s)
     plan.value = asChosen(a, plan.value, got)
   } catch (e) { if (turn === joinTurn) failure.value = `没能和图上的地点核对：${said(e)}` } finally { if (turn === joinTurn) joining.value = false }
 }
@@ -155,25 +153,28 @@ const onFlip = (f: Flip, on: boolean): void => edit((_a, p) => setFlip(p, f, on)
 const joined = computed(() => new Set([...(hits.value ?? [])].map(([id]) => id)))
 const have = computed(() => tableFiles(map.mapSources))
 const listTables = (a: ImportAnalysis, p: ImportPlan, got: ReadonlyMap<string, number> | undefined): PlanTable[] => planTables(a, p, got, have.value)
-/** 勾选就是导不导入的那几行（对不上的整份、战役里已经有的）：导入一份进计划。对不上的单独成表；已经有的照这次放到哪。 */
+/** 勾选就是导不导入的那几行（整份重复的、战役里已经有的）：照这次放到哪，导入一份进计划。 */
 function bring(a: ImportAnalysis, p: ImportPlan, t: PlanTable, on: boolean): ImportPlan {
   if (!on) return unassign(p, t.source)
   const into = form.value.into
-  return assign(a, p, map.mapView, t.source, !t.unmatched && into !== NEW_MAP_CHOICE ? { kind: 'map', map: { id: into } } : { kind: 'atlas', atlas: { id: form.value.atlas } })
+  return assign(a, p, map.mapView, t.source, into !== NEW_MAP_CHOICE ? { kind: 'map', map: { id: into } } : { kind: 'atlas', atlas: { id: form.value.atlas } })
 }
-/** 重新排过计划以后：战役里已经有的、不跟新图的表，勾过才留在计划里。 */
+/** 重新排过计划以后：勾选就是导不导入的那几行，勾过才留在计划里。 */
 function asChosen(a: ImportAnalysis, p: ImportPlan, got?: ReadonlyMap<string, number>): ImportPlan {
   let next = p
-  for (const t of listTables(a, p, got).filter((x) => x.dup && x.alone)) {
+  for (const t of listTables(a, p, got).filter((x) => x.bring)) {
     const want = p.tableNotes?.[t.key] === true
     if (want !== t.included) next = bring(a, next, t, want)
   }
   return next
 }
 const tables = computed(() => (analysis.value && plan.value ? listTables(analysis.value, plan.value, hits.value ?? undefined) : []))
+/** 认不准、要用户勾的那几列：只列这次导入的表里的。 */
+const links = computed(() => (analysis.value?.relations?.links ?? []).filter((l) => l.auto === null && tables.value.some((t) => t.included && t.source === l.source && t.item === l.item)))
+function onLink(key: string, to: string): void { edit((_a, p) => ({ ...p, links: { ...p.links, [key]: to } })) }
 function onTable(t: PlanTable, on: boolean): void {
   const noted = (p: ImportPlan): ImportPlan => ({ ...p, tableNotes: { ...p.tableNotes, [t.key]: on } })
-  if (!t.unmatched && !(t.dup && t.alone)) { edit((_a, p) => noted(p)); return }
+  if (!t.bring) { edit((_a, p) => noted(p)); return }
   edit((a, p) => noted(bring(a, p, t, on)))
 }
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -524,7 +525,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
         <p v-if="analysis?.problems.length" class="trpg-field__hint mn-form__hint" data-testid="import-problems"><Icon name="info" :size="14" />{{ analysis.problems.join('；') }}</p>
         <ul v-if="problems.length" class="mn-import__issues" data-testid="import-issues"><li v-for="p in problems" :key="p" class="trpg-field__err"><Icon name="warning" :size="14" />{{ p }}</li></ul>
         <FlipPreview v-for="f in flips" :key="f.source" :flip="f" :name="nameOfSource(f.source)" :picture="pictureOf(f)" :points="flipPoints(f)" :read-only="map.readOnly || phase === 'placing'" @set="(on) => onFlip(f, on)" />
-        <ImportPreview v-if="view" :view="view" :tables="tables" :into="!isNew" :joined="joined" @table="onTable" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :archives="analysis.archives" :read-only="map.readOnly || phase === 'placing'" @retry="retryRead" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" @edit="onEdit" @alone="onAlone" @add-files="onAddFiles" />
+        <ImportPreview v-if="view" :view="view" :tables="tables" :links="links" :picked="plan?.links" :into="!isNew" :joined="joined" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :archives="analysis.archives" :read-only="map.readOnly || phase === 'placing'" @table="onTable" @link="onLink" @retry="retryRead" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" @edit="onEdit" @alone="onAlone" @add-files="onAddFiles" />
         <p v-if="nothing && !tables.length" class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>
       </section>
       <p v-else-if="!pkgs.length" class="trpg-field__hint mn-form__hint" data-testid="import-nothing"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>

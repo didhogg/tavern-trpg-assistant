@@ -1,3 +1,4 @@
+import type { ColumnLink } from './table-links'
 // 关系清单（P8-5-R R1，规划 §4.2）：读取器只交事实（谁是谁的底图、数据、楼层…），建树（build-tree.ts）不认任何格式。
 //   只在内存里，建完树就丢，不进存档。
 import type { Georef } from '../georef'
@@ -76,7 +77,7 @@ export interface RelNode {
   mainOf?: LibraryMapId
 }
 /** left = 没有导入的（不成图、不自动放），和给用户看的原因。 */
-export interface MapRelations { nodes: RelNode[]; relations: Relation[]; left?: Array<{ end: RelEnd; why: string; /** 和别的文件说的是同一批东西：不用再问要不要。 */ same?: true }>; /** 写明了底图、那张图却不在这批里的地图。 */ missing?: Array<{ end: RelEnd; name: string }> }
+export interface MapRelations { nodes: RelNode[]; relations: Relation[]; left?: Array<{ end: RelEnd; why: string; /** 和别的文件说的是同一批东西：不用再问要不要。 */ same?: true }>; /** 写明了底图、那张图却不在这批里的地图。 */ missing?: Array<{ end: RelEnd; name: string }>; /** 和某份分隔表是同一批的列表：默认不勾；extra = 它多出来的列。 */ twins?: Array<{ source: string; item: string; file: string; extra: string[] }>; /** 谁连着谁：认准的默认连上，其余让用户勾。 */ links?: ColumnLink[] }
 
 export const endKey = (e: RelEnd): string => (e.item === undefined ? e.source : `${e.source}#${e.item}`)
 /** endKey 的反写法：计划里的一张底图 = 哪份文件（的哪个子层）。 */

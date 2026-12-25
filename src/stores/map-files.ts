@@ -13,7 +13,7 @@ import { baseItemOf, baseKey, basesIn } from '../core/map/content/bases'
 import { AUTO_GEOREFS } from '../core/map/content/map-space'
 import { tileRefOf } from '../core/map/content/eyes'
 import { readerSpec } from '../core/map/sources/registry'
-import { recordFormOf } from '../core/map/sources/formats'
+import { recordLists } from '../core/map/sources/readers/record-lists'
 import { georefFromPoints, georefFromRanges, readGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
 import { georefFromGdal, type ImportAnalysis } from '../core/map/content/import'
 import { imagesOf, sourceCan } from '../core/map/content/home'
@@ -242,7 +242,7 @@ export function useMapFiles(d: Deps) {
       if (!/\.json$/i.test(f.path)) { if (bytes) keep.push(f); continue } // 分隔表：下面核对得上才留
       let raw: unknown
       try { raw = bytes ? JSON.parse(new TextDecoder().decode(bytes)) : null } catch { raw = null } // 不是 JSON：不是附属资料
-      if (recordFormOf(raw)) keep.push(f)
+      if (recordLists(raw).tables.length) keep.push(f)
     }
     if (!keep.length) return { doc, loaded }
     const next: SourceDoc = { ...doc, files: [...doc.files, ...keep], deps: [...doc.deps, ...keep.map((f) => f.path)] }

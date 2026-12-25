@@ -5,7 +5,7 @@
 //   没动过的那几块写回原来那几条，一个字节不变（docToEntries 的 base）；动过的才按规范写法重新生成。
 import { splitInline } from '../../library/inline-text'
 import { areaKey, areaTarget, parseTarget, targetString, safeLabel } from './note-tags'
-import { readTableBlock } from './note-table'
+import { readRowBlock, readTableBlock } from './note-table'
 
 type Row = Record<string, unknown>
 const object = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -235,6 +235,7 @@ function blockIn(v: unknown): DocNode {
     case 'statblock': case 'trpgCard': return { type: 'card', attrs: { data: v } }
     // 资料表：只记哪张表、看哪几列、怎么筛排，行的内容不进正文
     case 'trpgTable': return readTableBlock(v) ? { type: 'dataTable', attrs: { data: v } } : raw
+    case 'trpgRow': return readRowBlock(v) ? { type: 'dataTable', attrs: { data: v } } : raw
     case 'trpgSecret': return Array.isArray(v.entries) ? { type: 'secretBlock', content: full(oneSecret(flatten(v.entries, 0))) } : raw
     case 'trpgHidden': return { type: 'hiddenBlock', attrs: { n: Number(v.n) || 0 } }
     // 名字、谁说的没有单独的格子：读成框里的一行字（名字 = 加粗的第一行，谁说的 = 最后一行"—— 某某"）。

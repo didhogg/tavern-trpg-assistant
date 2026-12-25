@@ -4,8 +4,7 @@
 import { homeOf } from './home'
 import { layerNameOf, nameFieldOf, sourceLayerId, type LoadedSource } from './views'
 import { clone, isObject, mergeDiff } from '../../saves/state'
-import { DELETED, editKey, parseEditKey, settingOf, TABLE_USE, useKeyOf, type SourceDoc } from '../sources/records'
-import { RECORD_FORMS } from '../sources/formats'
+import { DELETED, editKey, settingOf, TABLE_USE, useKeyOf, type SourceDoc } from '../sources/records'
 import type { CatalogItem, RecordExtra, SourceObject } from '../sources/types'
 import type { MapFeature, MapLayer } from '../layers'
 
@@ -51,21 +50,18 @@ export function tableViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly s
 const hashOf = (s: Pick<SourceDoc, 'files'>, path: string | undefined): string | undefined => s.files.find((f) => f.path === path)?.hash
 /**
  * 挂着的一行资料说的是哪张表的哪一行。按原件认（同一份文件的内容）；同一份放了几次的，先认跟着同一张图的、一起导入的。
- * 以前读好的没写在哪，按文件名和列表名在登记里找。找不到 = null（以前导入的，没有那张表）。
+ * 找不到 = null（以前读好的没写在哪，或者那张表没导入）。
  */
-export function rowOfExtra(sources: readonly SourceDoc[], host: SourceDoc, x: RecordExtra, has: (source: string, item: string) => boolean = () => true): { s: SourceDoc; item: string; id: string } | null {
+export function rowOfExtra(sources: readonly SourceDoc[], host: SourceDoc, x: RecordExtra): { s: SourceDoc; item: string; id: string } | null {
   const path = x.at?.path ?? host.deps.find((d) => d.split('/').pop() === x.file), hash = hashOf(host, path)
   if (!hash) return null
   const here = new Set(host.uses.map((u) => u.scene)), near = (s: SourceDoc): number => Number(here.has(tableUse(s)?.scene)) * 2 + Number(s.batch === host.batch)
   const s = sources.filter((c) => tableUse(c) && hashOf(c, c.entry) === hash).sort((a, b) => near(b) - near(a))[0]
-  if (!s) return null
-  if (x.at) return { s, item: x.at.item, id: x.at.id }
-  const l = RECORD_FORMS.flatMap((f) => f.lists).find((l) => l.label === x.list && x.value[l.id] !== undefined && has(s.id, l.path))
-  return l ? { s, item: l.path, id: String(x.value[l.id]) } : null
+  return s && x.at ? { s, item: x.at.item, id: x.at.id } : null
 }
 /** 那一行现在的值：叠上在表里改过的；那一行删了 = null；没有那张表 = 原样。 */
 export function liveExtra(sources: readonly SourceDoc[], host: SourceDoc, x: RecordExtra): RecordExtra | null {
-  const hit = rowOfExtra(sources, host, x, (id, item) => Object.keys(sources.find((s) => s.id === id)?.edits ?? {}).some((k) => parseEditKey(k)?.item === item))
+  const hit = rowOfExtra(sources, host, x)
   if (!hit) return x
   const now = rowNow(hit.s, hit.item, { id: hit.id, value: x.value })
   return now === null ? null : now === x.value ? x : { ...x, value: now }

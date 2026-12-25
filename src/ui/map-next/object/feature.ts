@@ -5,6 +5,7 @@ import { folderOf } from '../../../core/map/folders'
 import { isFeatureHidden } from '../../../core/map/layer-draw'
 import { categoryName, featureCategory, featureName, featureTo, featureType, nameText, typeList, type MapFeature, type MapLayer } from '../../../core/map/layers'
 import { attrBack, attrEdit, attrPatch, attrRows, attrStart, extraGroups } from '../../../core/map/object-rows'
+import { linkListsIn } from '../../../core/map/rich-text'
 import { showNode } from '../../../core/map/visibility'
 import { featureLibRef } from '../../../library/map-view'
 import { openEntry, openReader } from '../../libview/open'
@@ -51,6 +52,7 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
   const secretField = computed(() => hit.value?.layer.secretField ?? null), secret = computed(() => !!secretField.value && hit.value?.feature.properties[secretField.value] === true)
   function act(k: string): void {
     if (k === 'delete') tools.deleteFeature(key)
+    else if (k === 'restore-notes') { const h = hit.value; if (h) { try { const undo = map.restoreOrigins({ kind: 'feature', layer: h.layer.id, feature: String(h.feature.id) }); toast.push('info', '原件的说明回来了', { undo: () => { try { undo() } catch (e) { toast.push('error', why(e)) } } }) } catch (e) { toast.push('error', `没恢复成：${why(e)}`) } } }
     else if (k === 'table') { const l = hit.value?.layer; if (l) openDataTable(l.id, l.name, !!l.pending, l.origin?.type === 'source' ? l.origin.source ?? null : null) }
     else if (k === 'copy') tools.duplicateFeatures([key])
     else if (k === 'copy-to') { try { map.openCopy([{ kind: 'feature', id: key }]) } catch (e) { toast.push('error', why(e)) } }
@@ -101,12 +103,20 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
     const name = hit.s.name.replace(/\.[^.]+$/, ''), to = sourceLayerId(hit.s.id, useKeyOf(use), hit.item)
     return [{ key: '__table', label: '表', value: name, locked: '整张表在资料表里看和改', act: { label: '整张表 ›', run: () => openTableAt({ kind: 'feature', layer: to, feature: hit.id }, name) } }]
   }
+  /** 已经在【笔记】里的不在【详情】里再列一遍：说明列、链接清单；表里画出来的点整行、挂着的资料行。 */
+  function inNotes(layer: MapLayer): (column: string, value: unknown) => boolean {
+    const p = parseSourceLayerId(layer.id), reader = p ? map.mapSources.find((s) => s.id === p.source)?.reader : undefined
+    if (reader === 'table' || reader === 'records') return () => true
+    const said = map.saidColumns.get(layer.id)
+    return (column, value) => !!said && (said.has(column) || (!!value && typeof value === 'object' && linkListsIn({ [column]: value }).length > 0))
+  }
   function groups(layer: MapLayer, f: MapFeature): DetailGroup[] {
-    const own = attrs(layer, f)
+    const told = inNotes(layer), own = attrs(layer, f).filter((r) => !told(r.key, f.properties[r.key]) && !told(r.key.split('_')[0]!, f.properties[r.key.split('_')[0]!]))
+    const p = parseSourceLayerId(layer.id), host = p ? map.mapSources.find((s) => s.id === p.source) : undefined
     return [
       { id: 'map', label: '图上', rows: onMap(layer, f), edit: true },
       ...(own.length ? [{ id: 'attrs', label: '属性', count: own.length, rows: own }] : []),
-      ...extraGroups(f).map((g, i) => ({ id: `x${i}`, label: g.label, count: g.rows.length, rows: [...wholeTable(layer, f.extra?.[g.at]), ...g.rows.map((r) => ({ key: r.key, label: r.key, raw: true as const, value: r.text, locked: `这是「${g.file}」里写的，不能在这里改`, ...(/^https?:\/\/\S+$/i.test(r.text) ? { go: () => { window.open(r.text, '_blank', 'noopener,noreferrer') } } : {}), ...(r.differs ? { note: '和地图文件里写的不一样' } : {}) }))] })),
+      ...extraGroups(f).filter((g) => !(host && f.extra?.[g.at] && rowOfExtra(map.mapSources, host, f.extra[g.at]!))).map((g, i) => ({ id: `x${i}`, label: g.label, count: g.rows.length, rows: [...wholeTable(layer, f.extra?.[g.at]), ...g.rows.map((r) => ({ key: r.key, label: r.key, raw: true as const, value: r.text, locked: `这是「${g.file}」里写的，不能在这里改`, ...(/^https?:\/\/\S+$/i.test(r.text) ? { go: () => { window.open(r.text, '_blank', 'noopener,noreferrer') } } : {}), ...(r.differs ? { note: '和地图文件里写的不一样' } : {}) }))] })),
     ]
   }
 
@@ -133,6 +143,7 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
       menu: () => [
         { key: 'copy', label: '复制', ...ro }, { key: 'copy-to', label: '复制到其他地图…', ...ro }, { key: 'table', label: '在数据表里看这一层…' },
         ...(secretField.value ? [{ key: 'secret', label: secret.value ? '取消秘密' : '设为秘密', ...ro }] : []),
+        ...(map.restorable({ kind: 'feature', layer: layer.id, feature: String(feature.id) }).length ? [{ key: 'restore-notes', label: '恢复原件的说明', ...ro }] : []),
         { key: 'delete', label: `删除「${name || '未命名'}」`, danger: true, sep: true, ...(map.readOnly ? { disabled: true, reason: RO_DELETE } : {}) },
       ],
       act,

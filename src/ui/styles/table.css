@@ -95,3 +95,13 @@
 .mn-flip { margin-top: var(--sp-2); }
 .mn-flip__map { display: block; width: 100%; max-width: 320px; max-height: 240px; border: var(--border) solid var(--line); border-radius: var(--r-xs); background: var(--bg-sunk); }
 .mn-flip__spot { fill: var(--primary); stroke: var(--surface); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.mn-prev__ask { margin-top: var(--sp-2); }
+.mn-prev__link { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: 4px 10px; min-height: 30px; padding: 0 4px; }
+.mn-prev__link small { color: var(--text3); }
+.mn-prev__target, .mn-prev__example { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-prev__example { color: var(--text3); font-size: var(--fs-xs); }
+@media (max-width: 520px) { .mn-prev__link { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .mn-prev__example { grid-column: 1 / -1; margin-left: 26px; } }
+/* 笔记里的数据行块 */
+.trt-line { min-width: 0; user-select: text; }
+.trt-line__said { margin-bottom: 4px; }
+.trt-line__all { display: block; margin-left: auto; font-size: var(--fs-xs); }

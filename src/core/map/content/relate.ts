@@ -253,8 +253,8 @@ const placesRelater: Relater = async (c) => {
 const RELATERS: Record<string, Relater> = { map: mapRelater, places: placesRelater, file: fileRelater, document: documentRelater, scenes: scenesRelater, project: projectRelater, entries: entriesRelater }
 /** 要等别的来源先报出地图才能对上的。 */
 const LATE = new Set(['entries'])
-/** 表和附属资料：整批一起看才知道谁说的是谁（relate-tables.ts）。 */
-const TABLES = new Set(['records', 'tables', 'rows'])
+/** 表和记录文件：整批一起看才知道谁说的是谁（relate-tables.ts）。 */
+const TABLES = new Set(['tables', 'rows'])
 
 /** 整批的关系清单。 */
 export async function relationsOf(a: ImportAnalysis, read?: ReadItem, eyes?: Omit<Eyes, 'shapes'>): Promise<MapRelations> {

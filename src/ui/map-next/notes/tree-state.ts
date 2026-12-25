@@ -6,9 +6,9 @@ import { freshFolds } from '../../kit/tree/folds'
 import type { SortMode } from '../../../core/map/tree'
 
 export const noteFolds = ref(freshFolds())
-export const firstMap = ref<string | null>(null), selected = ref<string | null>(null), order = ref<SortMode>('manual')
+export const selected = ref<string | null>(null), order = ref<SortMode>('manual')
 let owner = ''
-export function resetFor(key: string): void { if (key === owner) return; owner = key; noteFolds.value = freshFolds(); firstMap.value = null; selected.value = null }
+export function resetFor(key: string): void { if (key === owner) return; owner = key; noteFolds.value = freshFolds(); selected.value = null }
 /** 一本日志变成普通文件夹：原来开着、收着、选中的样子跟过去。 */
 export function carryFold(from: string, to: string): void { const f = noteFolds.value; noteFolds.value = { ...f, own: new Map(f.own).set(to, f.own.get(from) ?? f.base === 'all') }; if (selected.value === from) selected.value = to }
 /** 从别处要左栏露出哪一行（笔记窗口的「整本 N 篇」）；左栏露出来以后清掉。 */

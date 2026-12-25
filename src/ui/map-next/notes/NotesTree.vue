@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 左栏【笔记】（稿 §5.3）：地图、人物、物品、资料上的笔记自动排好，加上「我的文件夹」，一棵树。行在 core/map/note-rows.ts 算，画和点在 kit/tree/TreeView.vue，这里只接数据和动作。
 import { openAddMap } from '../add-map'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { MINE, chainTo, flatRows, folds, noteModel, type NoteNode, type NoteTreeRow, type Unit } from '../../../core/map/note-rows'
 import { isBox, isHolder, moveTo, places, planMove, positions, sibsOf, stepOf, boxOf, type NoteMove, type Step } from '../../../core/map/note-moves'
 import { unitKey } from '../../../core/map/note-places'
@@ -28,26 +28,27 @@ import { refKey, type HolderRef } from '../../../core/map/refs'
 import { holderOf, rowKey, useNoteOps } from './note-ops'
 import { PUT, usePutNotes } from './pick-notes'
 import { placesOf, type Place } from './places-of'
-import { firstMap, noteFolds, order, resetFor, selected, wantRow } from './tree-state'
+import { noteFolds, order, resetFor, selected, wantRow } from './tree-state'
 import { useNotePlaces, watchAreas } from './use-places'
 
 type Row = NoteTreeRow & TreeRow
 const emit = defineEmits<{ picked: []; /** 正拖着往画布上去：抽屉先让开。 */ away: [on: boolean] }>()
 const { ui, map, books, groups, placed, byScene } = useNotePlaces()
 const campaign = useCampaignStore(), toast = useToastStore(), nav = useMapNav(), query = ref(''), tree = ref<TreeApi | null>(null)
+/** 框里打的字；停 150 毫秒才真的去搜，几万篇时打字不卡。清空当场生效。 */
+const typed = ref('')
+let wait: ReturnType<typeof setTimeout> | undefined
+watch(typed, (v) => { clearTimeout(wait); if (!v) query.value = ''; else wait = setTimeout(() => { query.value = v }, 150) })
+watch(query, (v) => { if (v !== typed.value) { clearTimeout(wait); typed.value = v } })
+onBeforeUnmount(() => clearTimeout(wait))
 const tools = useMapTools(), ops = useNoteOps(ui), put = usePutNotes(ui), fail = ops.fail
 
 // ───── 有哪些行 ─────
 resetFor(campaign.owner?.ownerKey ?? '')
-firstMap.value ??= map.current?._id ?? null
-const model = computed(() => noteModel({ groups: groups.value, notes: map.visibleNotes, folders: map.noteFolders, books: books.value, placed: placed.value, order: order.value, limited: !ui.full.value }))
-/** 第一次打开就展开着的：我的文件夹，和当前这张地图一路下来（到它里面的区域、地点）。 */
-const firstOpen = computed(() => {
-  const out = new Set(['g:maps', 'g:mine']), hit = firstMap.value ? chainTo(model.value.roots, (n) => n.kind === 'scene' && n.at === JSON.stringify(['scene', firstMap.value])) : null
-  if (hit) { for (const n of [...hit.above, hit.node]) out.add(n.key); const inside = (n: typeof hit.node): void => n.kids.forEach((k) => { if (k.kind === 'area' || k.kind === 'spot') { out.add(k.key); inside(k) } }); inside(hit.node) }
-  return out
-})
-const state = useFolds(noteFolds, { query, first: (k) => firstOpen.value.has(k), all: () => folds(model.value.roots).map((n) => n.key), stay: () => chainTo(model.value.roots, (n) => n.key === selected.value)?.above.map((n) => n.key) ?? [] }), { searching, setOpen, allOpen, toggleAll } = state
+const model = computed(() => noteModel({ groups: groups.value, notes: map.visibleNotes, folders: map.noteFolders, books: books.value, placed: placed.value, order: order.value, limited: !ui.full.value, original: map.isOriginNote }))
+/** 第一次打开就展开着的只有这两行（稿 §10.9）：几张大图一起放着也不把「我的文件夹」顶下去。自己展开过的照旧记着。 */
+const FIRST_OPEN = new Set(['g:maps', 'g:mine'])
+const state = useFolds(noteFolds, { query, first: (k) => FIRST_OPEN.has(k), all: () => folds(model.value.roots).map((n) => n.key), stay: () => chainTo(model.value.roots, (n) => n.key === selected.value)?.above.map((n) => n.key) ?? [] }), { searching, setOpen, allOpen, toggleAll } = state
 const isOpen = (n: { key: string }): boolean => state.isOpen(n.key)
 const rows = computed((): Row[] => flatRows(model.value.roots, { open: isOpen, query: query.value, selected: selected.value, unit: opened.value, notes: map.visibleById })
   .map((r) => { const has = hasMenu(r); return { ...r, ...(renames(r) ? { rename: true } : {}), ...(!map.readOnly && (r.node.unit || isBox(r.node)) ? { drag: true } : {}), ...(!r.node.unit && (isHolder(r.node) || isBox(r.node) || r.key === MINE) ? { into: true } : {}), ...(has ? { menu: () => menuOf(r) } : {}) } }))
@@ -56,6 +57,9 @@ const keep = { save: () => ({ top: tree.value?.scroll.get() ?? 0 }), back: (v: u
 // ───── 点名字 ─────
 function open(r: Row): void {
   selected.value = r.key
+  // 地点只有一篇原件笔记，合成的那一行：图上过去，右栏开【笔记】
+  const spot = r.node.spot ? parseKey(r.node.spot) : null
+  if (spot?.kind === 'feature') { try { if (map.ui) map.ui.detailTab.page = 'notes'; map.goToFeature(`${spot.layer}/${spot.feature}`); emit('picked') } catch (e) { fail('没能打开', e) } return }
   if (r.node.unit) { openNote({ note: r.node.unit.note, ...(r.node.unit.page ? { page: r.node.unit.page } : {}), ...(r.line ? { find: query.value.trim() } : {}) }); return }
   const at = r.node.at ? parseKey(r.node.at) : null
   try {
@@ -246,7 +250,7 @@ watchAreas(map, byScene, () => (searching.value ? byScene.value.keys() : rows.va
 
 <template>
   <div class="nt-side" data-testid="notes-panel">
-    <TreeTop v-model:query="query" placeholder="搜标题和正文…" :sort="order" :all-open="allOpen" testid="notes" :keep="keep" @sort="order = $event" @all="toggleAll" @down="tree?.focus(true)" @enter="rows.find((r) => r.node.unit && !r.dim) && open(rows.find((r) => r.node.unit && !r.dim)!)" />
+    <TreeTop v-model:query="typed" placeholder="搜标题和正文…" :sort="order" :all-open="allOpen" testid="notes" :keep="keep" @sort="order = $event" @all="toggleAll" @down="tree?.focus(true)" @enter="rows.find((r) => r.node.unit && !r.dim) && open(rows.find((r) => r.node.unit && !r.dim)!)" />
     <input ref="file" type="file" accept=".json,application/json,.csv,.tsv,.psv,text/csv,text/tab-separated-values" multiple hidden data-testid="notes-import-file" @change="bring" />
     <div class="mn-left__scroll">
       <div v-if="!map.visibleNotes.length && !map.noteFolders.length" class="tv-none" data-testid="notes-none">

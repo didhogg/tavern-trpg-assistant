@@ -37,6 +37,8 @@ export interface NotePage {
   secret: boolean
   /** 读得懂：有我们的正文 / 导入的 HTML / 图片文件；都没有 = 整页没读懂，原样保留（树里标 [!]）。 */
   readable: boolean
+  /** 现成的纯文字（原件笔记）：搜索用它，正文打开时才做。 */
+  plain?: string
 }
 export interface Note {
   id: string; name: string; folder: string | null; sort: number
@@ -68,7 +70,7 @@ const texts = new WeakMap<object, string>()
 /** 正文里看得见的字（深层的字符串，含表格、列表、小标题；药丸取显示的字）。 */
 export function entriesText(v: unknown): string {
   if (typeof v === 'string') return lineText(v)
-  if (!v || typeof v !== 'object' || (v as { type?: unknown }).type === 'trpgTable') return '' // 资料表块只记了哪张表，没有字
+  if (!v || typeof v !== 'object' || (v as { type?: unknown }).type === 'trpgTable' || (v as { type?: unknown }).type === 'trpgRow') return '' // 资料表、数据行块只记了指着哪里，没有字
   const hit = texts.get(v)
   if (hit !== undefined) return hit
   let out: string
@@ -329,12 +331,13 @@ export function textHit(text: string, query: string, around = 12): TextHit | nul
   return { before: `${head.length > around ? '…' : ''}${head.slice(-around).join('')}`, hit, after: `${tail.slice(0, around).join('')}${tail.length > around ? '…' : ''}`, index }
 }
 /** 一页（整篇只有一页时就是这一篇）里：名字中了、以前打的标签中了，还是正文中了。 */
-export function pageHit(n: Pick<Note, 'name' | 'tags'>, page: Pick<NotePage, 'name' | 'entries'> | null, query: string, book = false): { by: 'name' | 'tag' | 'text'; text?: TextHit } | null {
+export function pageHit(n: Pick<Note, 'name' | 'tags'>, page: Pick<NotePage, 'name' | 'entries' | 'plain'> | null, query: string, book = false): { by: 'name' | 'tag' | 'text'; text?: TextHit } | null {
   const q = query.trim().toLowerCase()
   if (!q) return null
   if ((book ? page?.name ?? '' : n.name).toLowerCase().includes(q)) return { by: 'name' }
   if (n.tags.some((t) => t.toLowerCase().includes(q))) return { by: 'tag' }
-  const text = page?.entries ? textHit(entriesText(page.entries), query) : null
+  const words = page?.plain ?? (page?.entries ? entriesText(page.entries) : null)
+  const text = words === null ? null : textHit(words, query)
   return text ? { by: 'text', text } : null
 }
 

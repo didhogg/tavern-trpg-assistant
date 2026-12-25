@@ -86,8 +86,9 @@ export const MIGRATIONS: MigrationTable = {
   // 第 14 版（P8-F F3 地图数据地基）：地图块加可选的来源记录 map.sources[]（src/core/map/sources/records.ts：读取器、入口、依赖、读法、原件表、子层设置、对原对象的修改）；
   //   旧的转换层 layers[] 一字不动（D4：读的时候按真实来源和资产状态标「旧导入」，不改存档）。旧数据没有 = 空，这一步不改内容。
   // 第 15 版（随机表合成一套）：战役数据可带 rollTables（抽过哪几行、资料库的表的设置，src/stores/roll-tables.ts）；笔记正文的表可带 trpgRoll。旧数据没有 = 空，这一步不改内容。
-  workspace: { 4: (record) => record, 5: (record) => kernelV6(record, 'data'), 6: (record) => kernelV7(record, 'data'), 7: (record) => kernelV8(record, 'data'), 8: (record) => record, 9: (record) => record, 10: (record) => record, 11: (record) => atlasV12(record, 'data'), 12: (record) => record, 13: (record) => record, 14: (record) => record },
-  save: { 4: (record) => record, 5: (record) => kernelV6(record, 'snapshot'), 6: (record) => kernelV7(record, 'snapshot'), 7: (record) => kernelV8(record, 'snapshot'), 8: (record) => record, 9: (record) => record, 10: (record) => record, 11: (record) => atlasV12(record, 'snapshot'), 12: (record) => record, 13: (record) => record, 14: (record) => record },
+  // 第 16 版（P8-rendering 支线 2 返工）：来源记录可带 notes（原件笔记里动过的去向）；笔记正文可带 trpgRow（指着表里的一行）。旧数据没有 = 全都没动过，这一步不改内容。
+  workspace: { 4: (record) => record, 5: (record) => kernelV6(record, 'data'), 6: (record) => kernelV7(record, 'data'), 7: (record) => kernelV8(record, 'data'), 8: (record) => record, 9: (record) => record, 10: (record) => record, 11: (record) => atlasV12(record, 'data'), 12: (record) => record, 13: (record) => record, 14: (record) => record, 15: (record) => record },
+  save: { 4: (record) => record, 5: (record) => kernelV6(record, 'snapshot'), 6: (record) => kernelV7(record, 'snapshot'), 7: (record) => kernelV8(record, 'snapshot'), 8: (record) => record, 9: (record) => record, 10: (record) => record, 11: (record) => atlasV12(record, 'snapshot'), 12: (record) => record, 13: (record) => record, 14: (record) => record, 15: (record) => record },
 }
 
 /**

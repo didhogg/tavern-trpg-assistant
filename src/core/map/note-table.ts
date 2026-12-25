@@ -8,6 +8,11 @@ const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Arra
 const list = (v: unknown): Doc[] => (Array.isArray(v) ? v.filter(isObject) : [])
 export interface TableBlock { type: 'trpgTable'; source: string; item: string; cols?: string[]; filter?: RowFilter[]; sort?: RowSort[] }
 
+/** 一行数据块（地点的行笔记）：只记哪张表的哪一行，内容现取，改一格就是改表。 */
+export interface RowBlock { type: 'trpgRow'; source: string; item: string; id: string }
+export function readRowBlock(v: unknown): RowBlock | null {
+  return isObject(v) && v.type === 'trpgRow' && typeof v.source === 'string' && !!v.source && typeof v.item === 'string' && !!v.item && typeof v.id === 'string' ? { type: 'trpgRow', source: v.source, item: v.item, id: v.id } : null
+}
 /** 读一块；缺了哪张表 = null。读不懂的筛选、排序丢掉，不猜。 */
 export function readTableBlock(v: unknown): TableBlock | null {
   if (!isObject(v) || v.type !== 'trpgTable' || typeof v.source !== 'string' || !v.source || typeof v.item !== 'string' || !v.item) return null
@@ -17,10 +22,10 @@ export function readTableBlock(v: unknown): TableBlock | null {
   return { type: 'trpgTable', source: v.source, item: v.item, ...(cols.length ? { cols } : {}), ...(filter.length ? { filter } : {}), ...(sort.length ? { sort } : {}) }
 }
 
-/** 正文里的资料表块（套在小节、框、秘密里的也算）。 */
-export function tableBlocksIn(v: unknown, out: TableBlock[] = []): TableBlock[] {
+/** 正文里用到表的块：整张的资料表、单独一行（套在小节、框、秘密里的也算）。 */
+export function tableBlocksIn(v: unknown, out: Array<TableBlock | RowBlock> = []): Array<TableBlock | RowBlock> {
   if (Array.isArray(v)) for (const x of v) tableBlocksIn(x, out)
-  else if (isObject(v)) { const b = readTableBlock(v); if (b) out.push(b); else for (const x of Object.values(v)) if (x && typeof x === 'object') tableBlocksIn(x, out) }
+  else if (isObject(v)) { const b = readTableBlock(v) ?? readRowBlock(v); if (b) out.push(b); else for (const x of Object.values(v)) if (x && typeof x === 'object') tableBlocksIn(x, out) }
   return out
 }
 const entriesOf = (p: Doc): unknown => (isObject(p.flags) && isObject(p.flags[MAP_FLAG]) ? (p.flags[MAP_FLAG] as Doc).entries : undefined)
@@ -32,14 +37,14 @@ export function notesWithTable(journal: unknown, source: string): Array<{ note: 
 export function retable<T>(v: T, to: (source: string) => string | undefined): T {
   if (Array.isArray(v)) { let out: unknown[] | null = null; v.forEach((x, i) => { const n = retable(x, to); if (n !== x) (out ??= [...v])[i] = n }); return (out ?? v) as T }
   if (!isObject(v)) return v
-  if (v.type === 'trpgTable' && typeof v.source === 'string') { const n = to(v.source); return (n && n !== v.source ? { ...v, source: n } : v) as T }
+  if ((v.type === 'trpgTable' || v.type === 'trpgRow') && typeof v.source === 'string') { const n = to(v.source); return (n && n !== v.source ? { ...v, source: n } : v) as T }
   let out: Doc | null = null
   for (const [k, x] of Object.entries(v)) { if (!x || typeof x !== 'object') continue; const n = retable(x, to); if (n !== x) (out ??= { ...v })[k] = n }
   return (out ?? v) as T
 }
 /** 正文里去掉放着这些表的块；别的原样，没有就交回同一个对象。 */
 export function dropBlocks<T>(v: T, gone: ReadonlySet<string>): T {
-  if (Array.isArray(v)) { const out = v.filter((x) => !(isObject(x) && x.type === 'trpgTable' && gone.has(String(x.source)))).map((x) => dropBlocks(x, gone)); return (out.length === v.length && out.every((x, i) => x === v[i]) ? v : out) as T }
+  if (Array.isArray(v)) { const out = v.filter((x) => !(isObject(x) && (x.type === 'trpgTable' || x.type === 'trpgRow') && gone.has(String(x.source)))).map((x) => dropBlocks(x, gone)); return (out.length === v.length && out.every((x, i) => x === v[i]) ? v : out) as T }
   if (!isObject(v)) return v
   let out: Doc | null = null
   for (const [k, x] of Object.entries(v)) { if (!x || typeof x !== 'object') continue; const n = dropBlocks(x, gone); if (n !== x) (out ??= { ...v })[k] = n }

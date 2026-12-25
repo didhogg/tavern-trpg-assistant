@@ -8,7 +8,7 @@ import type { BaseDocs, Doc } from '../overlay'
 import { rewrite } from '../level-move'
 import { layerPrefix, layerSceneResolver } from '../layer-scene'
 import type { SourceUse } from '../sources/types'
-import { remapBackup, type SourceDoc } from '../sources/records'
+import { remapBackup, type SourceDoc, mapSourceNotes } from '../sources/records'
 import { rerefs, retable, tablesUsed } from '../note-table'
 import { readNoteLinks, readRelLinks, remapNoteLinks, remapRelLinks, rowsInScene, relRowsOn } from '../note-links'
 
@@ -183,7 +183,7 @@ export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: str
     const c = rerefs(structuredClone(s) as unknown as SourceDoc, (id) => ids.get(id)) as unknown as Doc
     const uses = (Array.isArray(c.uses) ? c.uses as Doc[] : []).filter((u) => usedHere(u, d.scene._id)).map((u) => u.as === 'table' ? { as: 'table', ...(u.scene === d.scene._id ? { scene: sceneId } : {}) } : remapBackup({ ...u, scene: sceneId } as unknown as SourceUse, (id) => ids.get(id)) as unknown as Doc)
     const edits = isObject(c.edits) ? { edits: Object.fromEntries(Object.entries(c.edits).map(([k, e]) => [k, isObject(e) ? { ...e, ...noted(e.properties) } : e])) } : {}
-    return { ...c, ...edits, id: ids.get(String(s.id))!, uses, ...(typeof c.parent === 'string' && ids.has(c.parent) ? { parent: ids.get(c.parent) } : {}) }
+    return { ...mapSourceNotes(c, (id) => ids.get(id) ?? id), ...edits, id: ids.get(String(s.id))!, uses, ...(typeof c.parent === 'string' && ids.has(c.parent) ? { parent: ids.get(c.parent) } : {}) }
   })
   // 扩展关系：持有者的图 / 图层、笔记编号跟着换（来源图层的前缀换写交给 finishInstance 的 rewrite）
   const links = d.links ? {
@@ -207,7 +207,8 @@ export function trimDocs(d: BaseDocs, include: PushInclude): BaseDocs {
     notes: include.notes ? d.notes : [],
     nfolders: include.notes ? d.nfolders : [],
     // 不带要素 = 来源记录只留读法和原件，不带对原对象的修改（同图层只留图层头）
-    sources: include.features ? d.sources : d.sources.map((s) => { const { edits: _e, lost: _l, ...rest } = s; return rest }),
+    // 原件那几篇是文件里的内容：不带要素 = 改过删过的记录一起不带；不带笔记 = 只留删过的记号
+    sources: include.features ? (include.notes ? d.sources : d.sources.map((s) => mapSourceNotes(s, () => undefined))) : d.sources.map((s) => { const { edits: _e, lost: _l, notes: _n, ...rest } = s; return rest }),
     ...(d.links ? (include.notes ? { links: d.links } : d.links.rels.length ? { links: { notes: [], rels: d.links.rels } } : {}) : {}),
   }
 }

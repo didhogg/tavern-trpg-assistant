@@ -1,10 +1,9 @@
 // 表和地点数据（P8-rendering 支线 2）：分隔表、按形状认的地点数据、没登记过的记录 → 缓存。读法在 readers/，这里只取原件、写缓存。
 import { bytesOf, putObjects, type Builder } from '../build-core'
-import { listOfColumns, type RecordList } from '../formats'
 import type { CatalogItem, OriginalFile } from '../types'
 import { idColumn, readDelimited, type Delimited } from '../readers/delimited'
 import { inDegrees } from '../readers/degrees'
-import { guessedNaming } from '../readers/name-column'
+import { namingOf } from '../readers/record-lists'
 import { featureRow, imageRefs, readPlaces, recordRows, tableItem } from '../readers/places'
 import { xyColumns } from '../readers/xy-columns'
 import { cellNumber } from '../../content/table-coords'
@@ -32,11 +31,8 @@ export function placeImages(raw: unknown, files: readonly OriginalFile[]): strin
 export const TABLE_ITEM = 'rows'
 /** 分隔表 → 一行一条：编号列当行的编号，没有就按次序。 */
 export function tableRows(t: Delimited): Array<{ id: string; value: Record<string, string> }> { const id = idColumn(t.columns, t.rows); return t.rows.map((value, i) => ({ id: id ? value[id]! : `#${i}`, value })) }
-/** 登记里认得的列表 → 目录项里要记的（名字怎么拼、指着谁、一家人）。to = 目标列表的 path。 */
-export const listDetail = (l: RecordList): Record<string, unknown> => ({ list: l.path, nameFrom: [...l.name], ...(l.refs ? { refs: l.refs.map((r) => ({ ...r })) } : {}), ...(l.family ? { family: { ...l.family } } : {}) })
 export const buildTable: Builder = async (ctx, key, src) => {
   const t = readDelimited(await bytesOf(ctx, src.entry)), rows = tableRows(t), keys = t.columns.map((c) => c.key), problems: string[] = []
-  const known = listOfColumns(keys)
   const number = (k: string): boolean => { let any = false; for (const r of t.rows) { const v = r[k]; if (v === undefined || v === '') continue; if (cellNumber(v) === null) return false; any = true } return any }
   const xy = xyColumns(keys, number)
   const objs = rows.map((r) => { const x = xy && cellNumber(r.value[xy.x]), y = xy && cellNumber(r.value[xy.y]); return featureRow(r.id, r.value, typeof x === 'number' && typeof y === 'number' ? { type: 'Point', coordinates: [x, y] } : null) })
@@ -49,7 +45,7 @@ export const buildTable: Builder = async (ctx, key, src) => {
   const item: CatalogItem = { key: TABLE_ITEM, name: TABLE_ITEM, kind: xy ? 'vector' : 'attributes', what: 'thing', count: rows.length, detail: {
     idSource: rows[0]?.id.startsWith('#') ? 'index' : 'id', columns: t.columns, propertyKeys: keys, read: t.how, ...(t.bad.length ? { bad: t.bad } : {}), geometryFields: xy ? [{ name: '', type: 'Point', extent: box }] : [],
     ...(xy ? { coordColumns: [xy.x, xy.y], ...(xy.degrees && inDegrees(located) ? { frame: 'EPSG:4326', frameBy: 'default' } : {}) } : {}),
-    ...(known ? { form: known.form.id, ...listDetail(known.list) } : guessedNaming(keys, undefined, t.rows)),
+    ...namingOf(keys, t.rows),
   } }
   return { items: [item], problems, root: { table: true } }
 }

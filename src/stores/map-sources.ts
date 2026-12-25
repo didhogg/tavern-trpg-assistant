@@ -15,7 +15,7 @@ import { levelPicture, sceneRectOf } from '../core/map/scene-frame'
 import { editIdsOf, legacyViews, parseSourceLayerId, sourceViews, type LoadedSource, type SceneFacts } from '../core/map/content/views'
 import { NeedsBuild } from '../core/map/content/service'
 import { liveExtra, tableUse, tableViews } from '../core/map/content/tables'
-import { recordFormOf } from '../core/map/sources/formats'
+import { recordLists } from '../core/map/sources/readers/record-lists'
 import { settleGone } from '../core/map/cut'
 import { mapCatalog, mapCatalogs, type MapCatalog } from '../core/map/content/catalog'
 import { READERS } from '../core/map/sources/registry'
@@ -194,7 +194,7 @@ export function useMapSources(d: Deps) {
       const bytes = await d.app.svc().assets.bytes(f.asset)
       let raw: unknown
       try { raw = bytes ? JSON.parse(new TextDecoder().decode(bytes)) : null } catch { raw = null } // 不是 JSON：不是附属资料
-      if (recordFormOf(raw)) tables.push({ id: crypto.randomUUID(), reader: 'records', entry: path, deps: [], open: { tables: true }, uses: [{ as: 'table', ...(scene ? { scene } : {}) }], view: {}, name: f.name, batch: s.batch, files: [f] })
+      if (recordLists(raw).tables.length) tables.push({ id: crypto.randomUUID(), reader: 'rows', entry: path, deps: [], open: {}, uses: [{ as: 'table', ...(scene ? { scene } : {}) }], view: {}, name: f.name, batch: s.batch, files: [f] })
     }
     for (const t of tables) await svc()!.open(t, [...sources.value, t], { build: true })
     if (tables.length) d.write((map) => putSources(map, tables))

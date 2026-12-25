@@ -8,8 +8,8 @@ import { readGeoJson } from '../../src/core/map/sources/readers/json'
 import { guessedNaming } from '../../src/core/map/sources/readers/name-column'
 import { closeRings } from '../../src/core/map/content/views'
 import { openMbtiles, sqliteTables } from '../../src/core/map/sources/mbtiles-read'
-import { matchRecords, recordTables, scaleRows, type Figure, type Row } from '../../src/core/map/sources/match-records'
-import { recordFormOf } from '../../src/core/map/sources/formats'
+import { matchRecords, scaleRows, type Figure, type Row } from '../../src/core/map/sources/match-records'
+import { recordLists } from '../../src/core/map/sources/readers/record-lists'
 
 type F = { geometry: { type: string; coordinates: number[] } | null; properties: Record<string, unknown> }
 const feat = (r: { objects: Map<string, Array<{ id: string | number; value: unknown }>> }, key: string): Array<{ id: string; value: F }> => r.objects.get(key) as Array<{ id: string; value: F }>
@@ -125,11 +125,17 @@ describe('附属资料：是不是同一批东西', () => {
     expect(matchRecords([fig('1', '', [10, 10])], [row('1', ['甲'], [10.4, 10]), row('2', ['乙'], [10.5, 10.5])]).ok).toBe(false)
   })
   it('列表里编号重复：不猜是哪一条', () => expect(matchRecords([fig('1', '甲')], [row('1', ['甲']), row('1', ['甲'])]).ok).toBe(false))
-  it('占位的 0 号行、标了删除的行不算；图幅大小不同按比例换', () => {
-    const raw = { info: { width: 100, height: 50, mapName: 'W' }, pack: { burgs: [0, { i: 1, name: '甲', x: 10, y: 5 }, { i: 2, name: '乙', x: 1, y: 1, removed: true }] } }, form = recordFormOf(raw)!
-    const t = recordTables(raw, form); expect(t.map((x) => [x.list.label, x.rows.map((r) => r.id)])).toEqual([['城镇', ['1']]])
-    expect(scaleRows(t[0]!.rows, { width: 100, height: 50 }, { width: 200, height: 100 })[0]!.at).toEqual([20, 10])
-    expect(scaleRows(t[0]!.rows, { width: 100, height: 50 }, { width: 200, height: 300 })[0]!.at).toBeUndefined()
+  it('记录列表按形状认：占位的 0 不算行、图幅照 width/height、大小不同按比例换', () => {
+    const raw = { info: { width: 100, height: 50 }, pack: { places: [0, { i: 1, name: '甲', x: 10, y: 5 }, { i: 2, name: '乙', x: 1, y: 1 }] } }
+    const read = recordLists(raw), t = read.tables[0]!
+    expect([t.list.path, t.list.label, t.rows.map((r) => r.id), t.rows[0]!.names]).toEqual(['pack.places', 'places', ['1', '2'], ['甲']])
+    expect(read.frame).toEqual({ width: 100, height: 50 })
+    expect(scaleRows(t.rows, read.frame, { width: 200, height: 100 })[0]!.at).toEqual([20, 10])
+    expect(scaleRows(t.rows, read.frame, { width: 200, height: 300 })[0]!.at).toBeUndefined()
+  })
+  it('姓和名两列拼成名字；坐标有落在外面的就不认图幅', () => {
+    const read = recordLists({ meta: { width: 5, height: 5 }, list: [{ id: 1, firstName: 'A', lastName: 'B', x: 9, y: 9 }] })
+    expect([read.tables[0]!.rows[0]!.names, read.frame]).toEqual([['A B'], null])
   })
 })
 

@@ -5,7 +5,7 @@ import type { MapView, SceneData } from './data'
 import { refKey, type HolderRef } from './refs'
 import { buildTree, siblingCmp, type MapTreeNode, type SortMode } from './tree'
 
-export type PlaceKind = 'atlas' | 'chapter' | 'scene' | 'area' | 'spot' | 'person' | 'item' | 'entry'
+export type PlaceKind = 'atlas' | 'chapter' | 'scene' | 'layer' | 'area' | 'spot' | 'person' | 'item' | 'entry'
 export interface PlacedNote { note: string; page: string | null; /** 放着它的东西；图钉给地图和图钉编号。 */ via: HolderRef | { kind: 'pin'; scene: string; pin: string }; /** 同一处钉了好几个的：别的几个图钉。 */ more?: string[] }
 export interface PlaceNode { kind: PlaceKind; key: string; name: string; notes: PlacedNote[]; kids: PlaceNode[]; /** 不重复的篇数，含下面各层。 */ count: number; /** 灰字：物品写在谁身上，资料写类别。 */ hint?: string; /** 区域还没算完。 */ pending?: boolean }
 export interface PlaceGroups { maps: PlaceNode[]; people: PlaceNode[]; items: PlaceNode[]; entries: PlaceNode[] }
@@ -27,6 +27,8 @@ export interface PlaceInput {
   /** 区域（要素键「图层/要素」）叫什么；没有名字、看不见 = null，跳过这一层。 */
   area: (featureKey: string) => Thing | null
   areas: AreaPath
+  /** 有原件笔记的地点：照【地图】页签的图层和分类分组（外层在前）；别的 = null，照区域排。 */
+  groups?: (key: string) => Array<{ key: string; name: string; rank: number }> | null
 }
 
 export const pinKey = (scene: string, pin: string): string => refKey({ kind: 'embedded', scene, field: 'notes', id: pin })
@@ -45,8 +47,8 @@ export const unitKey = (n: { note: string; page: string | null }): string => `${
 interface Draft extends Omit<PlaceNode, 'kids' | 'count'> { rank: number; kids: Map<string, Draft> }
 const draft = (kind: PlaceKind, key: string, t: Thing): Draft => ({ kind, key, name: t.name, rank: t.rank, ...(t.hint ? { hint: t.hint } : {}), notes: [], kids: new Map() })
 const child = (at: Draft, kind: PlaceKind, key: string, t: Thing): Draft => { let k = at.kids.get(key); if (!k) at.kids.set(key, k = draft(kind, key, t)); return k }
-/** 同一层里：先区域，再地点（各照要素的先后），子地图在最后。章节在没分章的地图前面。 */
-const LATE: Partial<Record<PlaceKind, number>> = { spot: 1, scene: 2 }
+/** 同一层里：原件地点的图层分类组，再区域，再地点（各照要素的先后），子地图在最后。章节在没分章的地图前面。 */
+const LATE: Partial<Record<PlaceKind, number>> = { layer: -1, spot: 1, scene: 2 }
 function finish(d: Draft): { node: PlaceNode; all: Set<string> } | null {
   const kids = [...d.kids.values()].sort((a, b) => (LATE[a.kind] ?? 0) - (LATE[b.kind] ?? 0) || a.rank - b.rank).map(finish).filter((x): x is NonNullable<typeof x> => !!x)
   if (!d.notes.length && !kids.length) return null
@@ -99,7 +101,9 @@ export function placeNotes(i: PlaceInput): PlaceGroups {
       case 'feature': case 'embedded': {
         const id = h.holder.kind === 'embedded' ? h.holder.scene : i.sceneOf(h.holder.layer), scene = id ? scenes.get(id) : null
         // 自己就是一块区域：上级几层里不会有它自己；别人排在它里面时已经建好的，就是同一行
-        if (scene && t) { const up = inside(scene, key); at = up.kids.get(key) ?? child(up, 'spot', key, t) }
+        const grouped = scene && t ? i.groups?.(key) : null
+        if (scene && t && grouped) at = child(grouped.reduce<Draft>((up, g) => child(up, 'layer', `${up.key}/${g.key}`, g), scene), 'spot', key, t)
+        else if (scene && t) { const up = inside(scene, key); at = up.kids.get(key) ?? child(up, 'spot', key, t) }
         break
       }
       case 'actor': if (t) at = flat(people, 'person', key, t); break

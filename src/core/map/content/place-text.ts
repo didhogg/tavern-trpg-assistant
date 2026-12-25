@@ -16,10 +16,21 @@ export function wikiTargets(p: Doc): string[] {
 export const linkedNames = (p: Doc): string[] => (typeof p._page === 'string' ? [p._page] : Object.entries(p).flatMap(([k, v]) => (/^(link|article|page|wiki|wiki_?page|link_?page)$/i.test(k) && typeof v === 'string' && v.trim() && !/^https?:/i.test(v.trim()) ? [v.trim()] : [])))
 
 interface Row { id: string; name: string; value: Doc }
+const MARKDOWN = /\[([^\]\n]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/gi
+const ANCHOR = /<a\b[^>]*?\bhref\s*=\s*["'](https?:\/\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi
+const BRACKET = /(?<!\[)\[(https?:\/\/[^\s\]]+)\s+([^\]\n]+)\]/gi
 const linksIn = (p: Doc): Array<{ title: string; url: string }> => {
   const out: Array<{ title: string; url: string }> = []
   const walk = (v: unknown, depth: number): void => {
-    if (typeof v === 'string') { if (/^https?:\/\//i.test(v.trim())) out.push({ title: '', url: v.trim() }); return }
+    if (typeof v === 'string') {
+      if (/^https?:\/\/\S+$/i.test(v.trim())) { out.push({ title: '', url: v.trim() }); return }
+      if (!v.includes('http')) return
+      // 说明里写着的链接：[字](网址)、<a href="网址">字</a>、[网址 字]
+      for (const m of v.matchAll(MARKDOWN)) out.push({ title: m[1]!, url: m[2]! })
+      for (const m of v.matchAll(ANCHOR)) out.push({ title: m[2]!.replace(/<[^>]*>/g, ''), url: m[1]!.replace(/&amp;/g, '&') })
+      for (const m of v.matchAll(BRACKET)) out.push({ title: m[2]!, url: m[1]! })
+      return
+    }
     if (depth > 3) return
     if (Array.isArray(v)) { for (const x of v) walk(x, depth + 1); return }
     if (!isObject(v)) return
@@ -29,23 +40,40 @@ const linksIn = (p: Doc): Array<{ title: string; url: string }> => {
   for (const [k, v] of Object.entries(p)) if (!k.startsWith('_')) walk(v, 0)
   return out
 }
-/** 同一张表里谁链接到谁（下标）。 */
-export function urlLinks(rows: readonly Row[]): Array<{ from: number; to: number }> {
-  const at = new Map(rows.map((r, i) => [r.id, i])), forms = new Map<string, Array<{ from: number; title: string; value: string }>>()
+/** 核对过的网址写法：这张表里哪个网址指着哪一行（下标）。指向表外、对不上的 = null。 */
+export function urlTargets(rows: readonly Row[]): (url: string) => number | null {
+  const { at, forms } = urlForms(rows)
+  return (url) => {
+    let u: URL
+    try { u = new URL(url) } catch { return null } // 不是合法网址：照普通文字
+    for (const [k, value] of u.searchParams) { const to = forms.has(`${u.origin}${u.pathname}\n${k}`) ? at.get(value) : undefined; if (to !== undefined) return to }
+    return null
+  }
+}
+function urlForms(rows: readonly Row[]): { at: Map<string, number>; forms: Map<string, Array<{ from: number; value: string }>> } {
+  // 编号按次序起的那种行，写着「编号」的按它对（网址参数里写的是它）
+  const at = new Map(rows.map((r, i) => [r.id.startsWith('#') && r.value.编号 !== undefined ? String(r.value.编号) : r.id, i])), found = new Map<string, Array<{ from: number; title: string; value: string }>>()
   rows.forEach((r, from) => {
     for (const l of linksIn(r.value)) {
       let u: URL
       try { u = new URL(l.url) } catch { continue } // 不是合法网址：照普通文字
-      for (const [k, value] of u.searchParams) { const form = `${u.origin}${u.pathname}\n${k}`, list = forms.get(form); if (list) list.push({ from, title: l.title, value }); else forms.set(form, [{ from, title: l.title, value }]) }
+      for (const [k, value] of u.searchParams) { const form = `${u.origin}${u.pathname}\n${k}`, list = found.get(form); if (list) list.push({ from, title: l.title, value }); else found.set(form, [{ from, title: l.title, value }]) }
     }
   })
-  const out = new Map<string, { from: number; to: number }>()
-  for (const list of forms.values()) {
+  const forms = new Map<string, Array<{ from: number; value: string }>>()
+  for (const [form, list] of found) {
     const good = list.filter((x) => at.has(x.value))
     if (good.length * 10 < list.length * 9) continue
-    const right = good.filter((x) => plainName(x.title) && plainName(x.title) === plainName(rows[at.get(x.value)!]!.name)).length
-    if (right * 2 <= list.length) continue
-    for (const x of good) { const to = at.get(x.value)!; if (to !== x.from) out.set(`${x.from}/${to}`, { from: x.from, to }) }
+    // 指着自己的（记录自带的网页地址）不参加投票
+    const voting = list.filter((x) => at.get(x.value) !== x.from), right = voting.filter((x) => plainName(x.title) && plainName(x.title) === plainName(rows[at.get(x.value)!]?.name ?? '')).length
+    if (right * 2 <= voting.length) continue
+    forms.set(form, good)
   }
+  return { at, forms }
+}
+/** 同一张表里谁链接到谁（下标）。 */
+export function urlLinks(rows: readonly Row[]): Array<{ from: number; to: number }> {
+  const { at, forms } = urlForms(rows), out = new Map<string, { from: number; to: number }>()
+  for (const list of forms.values()) for (const x of list) { const to = at.get(x.value)!; if (to !== x.from) out.set(`${x.from}/${to}`, { from: x.from, to }) }
   return [...out.values()]
 }

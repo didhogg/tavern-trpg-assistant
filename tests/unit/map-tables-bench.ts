@@ -13,7 +13,8 @@ import { ingestFiles } from '../../src/core/map/sources/worker-files'
 import { cacheDbName, MapCacheDatabase } from '../../src/core/map/sources/cache-db'
 import { readMap } from '../../src/core/map/data'
 import { TableQuery, type QueryEnv } from '../../src/core/map/content/table-query'
-import { putSources, readSources, type SourceDoc } from '../../src/core/map/sources/records'
+import { putSources, readSources, withLinks, type SourceDoc } from '../../src/core/map/sources/records'
+import { chosenLinks } from '../../src/core/map/content/table-links'
 
 let n = 0
 export function bench(name = `tables-${++n}`) {
@@ -36,7 +37,7 @@ export function bench(name = `tables-${++n}`) {
     const placed = a.docs.filter((x) => uses.has(x.id)).map((x) => ({ ...withResources(a, plan, x), uses: uses.get(x.id)! }))
     const m = raw as { scenes?: unknown[] } | undefined
     const scenes = [...(m?.scenes ?? []), ...plan.maps.map((x) => ({ _id: id({ key: x.key }), name: x.name, levels: plan.levels.filter((l) => id(l.map) === id({ key: x.key })).map((l) => ({ _id: id({ key: l.key }), name: l.name })) }))]
-    return { map: putSources({ ...(raw as object), scenes }, placed), sources: placed.map((x) => x.id) }
+    return { map: putSources({ ...(raw as object), scenes }, withLinks(placed, chosenLinks(a.relations?.links ?? [], plan.links))), sources: placed.map((x) => x.id) }
   }
   const NEW: AutoTarget = { mode: 'new', atlas: { name: '集' }, parent: null, name: '' }
   async function bring(raw: unknown, files: Files, target: AutoTarget = NEW) {

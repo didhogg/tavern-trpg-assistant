@@ -24,7 +24,7 @@ const pairOf = (v: unknown): Pair | null => { if (!Array.isArray(v) || v.length 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 const scalar = (v: unknown): v is string | number => (typeof v === 'string' && v !== '') || typeof v === 'number'
 const most = <T>(rows: readonly T[], ok: (r: T) => boolean): boolean => rows.length > 0 && rows.filter(ok).length >= MOST * rows.length
-const TITLES = ['title', 'name', 'label']
+const TITLES = ['title', 'name', 'label', '名称', '名字', '姓名', '标题']
 /** 编号：有一列叫 id、每行都有、不重；没有就按次序编。 */
 function withIds(rows: readonly Doc[]): JsonTable['rows'] {
   for (const k of ['id', '_id', 'i', 'key', 'uuid']) { const v = rows.map((r) => r[k]); if (v.every(scalar) && new Set(v.map(String)).size === v.length) return rows.map((value, n) => ({ id: String(v[n]), value })) }
@@ -53,7 +53,8 @@ export function jsonTables(raw: unknown): JsonTable[] {
   const out: JsonTable[] = []
   const walk = (v: unknown, path: string[]): void => {
     const name = path.at(-1) ?? 'rows', key = path.join('.') || 'rows'
-    if (Array.isArray(v)) { const rows = v.filter(isObj); if (rows.length && rows.length >= MOST * v.length) out.push({ key, name, rows: withIds(rows) }); return }
+    // 占位的 0、null 不算行，也不因为它们把整组当成不是记录
+    if (Array.isArray(v)) { const rows = v.filter(isObj); if (rows.length && rows.length >= MOST * v.filter((x) => x !== 0 && x !== null).length) out.push({ key, name, rows: withIds(rows) }); return }
     if (!isObj(v) || path.length > 3 || isGeoJson(v)) return
     const list = Object.entries(v), groups = list.filter(([, x]) => !Array.isArray(x) || x.length)
     if (groups.length && groups.every(([, x]) => Array.isArray(x) && x.every(isObj) && isPlaces(x as Doc[]))) {
@@ -89,6 +90,21 @@ function frameOf(raw: Doc): Frame | null {
   }
   const f = seek(raw, '', 0, null)
   return f && f.a[0] !== f.b[0] && f.a[1] !== f.b[1] ? f : null
+}
+
+export type Size = { width: number; height: number }
+/** 同一个对象里写着 width、height 两个正数、带坐标的行都落在里面：就是图幅（按形状认，不认写在哪一格）。 */
+export function sizeFrame(raw: unknown, points: ReadonlyArray<readonly [number, number]>): Size | null {
+  if (!points.length) return null
+  const fits = (s: Size): boolean => points.every(([x, y]) => x >= 0 && y >= 0 && x <= s.width && y <= s.height)
+  const seek = (v: unknown, depth: number): Size | null => {
+    if (!isObj(v) || depth > 2) return null
+    const width = numberOf(v.width), height = numberOf(v.height)
+    if (width !== null && height !== null && width > 0 && height > 0 && fits({ width, height })) return { width, height }
+    for (const x of Object.values(v)) { const found = seek(x, depth + 1); if (found) return found }
+    return null
+  }
+  return seek(raw, 0)
 }
 
 // ───────── 别的编号列 ─────────
@@ -184,6 +200,8 @@ export function readPlaces(raw: Doc): PlacesRead {
     return refs.length ? { refs } : {}
   }
   const frame = frameOf(raw), root: Doc = {}, sorting = new Set<string>()
+  // 没写两个角的：看有没有一组长宽装得下全部地点
+  const size = frame ? null : sizeFrame(raw, places.flatMap((p) => p.rows.flatMap((r) => { const q = 'pair' in p.at ? pairOf(p.at.pair.map((k) => at(r.value, k))) : pairOf(at(r.value, p.at.array)); return q ? [q] : [] })))
   for (const t of tables) {
     const p = places.find((x) => x.key === t.key), region = cols(t).find((c) => t.rows.filter((r) => r.value[c] !== undefined && r.value[c] !== null).length > 0 && t.rows.every((r) => r.value[c] === undefined || r.value[c] === null || holdsShape(r.value[c])))
     if (!p) {
@@ -217,6 +235,7 @@ export function readPlaces(raw: Doc): PlacesRead {
       root.frame = { width, height }
       if (!frame.named) problems.push(`「${t.name}」写了图幅的两个角，没写哪个在上：先按第一个是左上角放`)
     } else if ('pair' in pos && pos.degrees && inDegrees(xy.filter((q): q is Pair => !!q).map((q) => ({ type: 'Point', coordinates: q })))) Object.assign(item.detail, { frame: 'EPSG:4326', frameBy: 'default' })
+    else if (size) { Object.assign(item.detail, { coords: 'pixel', pixelFrame: size, frameFill: true }); root.frame = size }
     else { item.detail.direction = 'unknown'; problems.push(`「${t.name}」没写图幅，也没写上下方向：先按上面大、下面小放`) }
     const none = xy.filter((q) => !q).length
     if (none) problems.push(`「${t.name}」有 ${none} 个地点没写位置，画不到图上，资料照样能看`)
@@ -225,6 +244,8 @@ export function readPlaces(raw: Doc): PlacesRead {
   }
   const head = [raw, ...Object.values(raw).filter(isObj)].map((v) => text(v.title) || text(v.name)).find(Boolean)
   // 只用来给地点分类的小表：导入时默认不为它放笔记
+  // 给分类表再分大类的那张（分类表的列指着它、行数更少）也是
+  for (const key of sorting) { const t = tables.find((x) => x.key === key)!; for (const r of (refsOf(t).refs as Array<{ to: string }> | undefined) ?? []) if (tables.find((x) => x.key === r.to)!.rows.length < t.rows.length) sorting.add(r.to) }
   for (const it of items) if (sorting.has(it.key)) it.detail.usedAsCategory = true
   return { items, objects, root: { ...root, ...(head ? { title: head } : {}), ...(imageRefs(raw).base ? { wantBase: imageRefs(raw).base } : {}) }, problems }
 }

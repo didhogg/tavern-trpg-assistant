@@ -15,7 +15,7 @@ import { tileGroups } from './readers/tile-dir'
 
 const newId = (): string => crypto.randomUUID()
 /** 这几种读取器后来读得更全：新导入的按新读法，以前导入的照旧（读法参数算进缓存键，旧缓存不作废）。 */
-const OPEN: Record<string, Record<string, unknown>> = { records: { tables: true }, fandom: { pages: true } }
+const OPEN: Record<string, Record<string, unknown>> = { fandom: { pages: true } }
 const source = (reader: string, entry: string, deps: string[] = []): SourceRecord => ({ id: newId(), reader, entry, deps, open: { ...OPEN[reader] }, uses: [], view: {} })
 
 /**

@@ -5,7 +5,10 @@ import type { useAppStore } from './app'
 import { TableQuery, type RowQuery, type RowRef, type TableKey } from '../core/map/content/table-query'
 import type { MapLayer } from '../core/map/layers'
 import { notesWithTable } from '../core/map/note-table'
-import { setTableName as putTableName, setTableRef as putTableRef, tableRefsOf, type SourceDoc } from '../core/map/sources/records'
+import { parseEditKey, setTableName as putTableName, setTableRef as putTableRef, tableRefsOf, useKeyOf, type SourceDoc } from '../core/map/sources/records'
+import { sourceLayerId } from '../core/map/content/views'
+import { MAP_FLAG } from '../core/map/data'
+import { isSecret } from '../core/map/note-visibility'
 import type { TableRef } from '../core/map/sources/types'
 import { WriteError } from '../core/map/write-result'
 import type { DrawStep } from '../core/map/draw-history'
@@ -25,7 +28,32 @@ interface Deps {
 export function useMapTables(d: Deps) {
   const svc = () => { const s = d.app.svc().mapContent; if (!s) throw new Error('这个环境没有地图读取后台线程'); return s }
   const hidden = computed(() => (d.limited() ? new Set(d.everyLayer.value.flatMap((l) => l.features.flatMap((f) => (f.gm ? [`${l.id}/${f.id}`] : [])))) : new Set<string>()))
-  const query = new TableQuery({ sources: () => d.sources.value, open: (s) => svc().open(s, d.sources.value), page: (l, item, offset, limit) => svc().page(l, item, offset, limit), hidden: () => hidden.value })
+  const query = new TableQuery({
+    sources: () => d.sources.value, open: (s) => svc().open(s, d.sources.value), page: (l, item, offset, limit) => svc().page(l, item, offset, limit),
+    // 设了秘密的原件笔记：整张表里它那一行也不露
+    hidden: () => (secretRows.value.size ? new Set([...hidden.value, ...secretRows.value]) : hidden.value),
+    said: (source, key) => saidNow(source, key),
+  })
+  /** 原件笔记变成了真笔记的：按真笔记现在的正文算（null = 删了，什么都不说；undefined = 没动过，按原件）。 */
+  const saidNow = (source: string, key: string): unknown[] | null | undefined => {
+    const to = d.sources.value.find((s) => s.id === source)?.notes?.[key]
+    if (to === undefined) return undefined
+    const note = journal().find((j) => j._id === to)
+    if (!note || (d.limited() && isSecret(note))) return null
+    return (Array.isArray(note.pages) ? note.pages as Array<Record<string, unknown>> : []).map((p) => (p.flags as Record<string, { entries?: unknown }> | undefined)?.[MAP_FLAG]?.entries ?? [])
+  }
+  const journal = (): Array<Record<string, unknown>> => { const j = (d.raw.value as { journal?: unknown } | null)?.journal; return Array.isArray(j) ? j as Array<Record<string, unknown>> : [] }
+  const secretRows = computed(() => {
+    const out = new Set<string>()
+    if (!d.limited()) return out
+    const secret = new Set(journal().filter((j) => isSecret(j)).map((j) => j._id))
+    for (const s of d.sources.value) for (const [key, to] of Object.entries(s.notes ?? {})) {
+      const at = secret.has(to) ? parseEditKey(key) : null
+      // 只有表里的行需要按行藏（地点自己的说明只在笔记里）
+      if (at) for (const u of s.uses) if (u.as === 'table' || s.reader === 'table' || s.reader === 'records') out.add(`${sourceLayerId(s.id, useKeyOf(u), at.item)}/${at.id}`)
+    }
+    return out
+  })
   const tables = () => query.tables()
   /** 这几层上一共几个地点：来源里的加上手画的。 */
   const placesWhere = async (where: (layer: string) => boolean): Promise<number> => {
@@ -63,5 +91,7 @@ export function useMapTables(d: Deps) {
     d.write((map) => putTableName(map, t.source, t.item, col))
     d.remember({ target: { type: 'table-name', source: t.source, item: t.item }, before: { name: was }, after: { name: col } })
   }
-  return { setTableName, placesWhere, tables, tableRows, rowInfo, linksOut, linksBack, tableRefs, columnValues, refCandidates, refValues, tableNotes, setTableRef }
+  /** 说着某个地点的那些行（原件行笔记从这里来）。 */
+  const attachedRows = () => query.rowNotes()
+  return { attachedRows, hiddenPlaces: hidden, setTableName, placesWhere, tables, tableRows, rowInfo, linksOut, linksBack, tableRefs, columnValues, refCandidates, refValues, tableNotes, setTableRef }
 }

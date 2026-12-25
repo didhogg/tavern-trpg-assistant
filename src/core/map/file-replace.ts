@@ -105,6 +105,8 @@ export function heldObjects(raw: unknown, s: SourceDoc, use: SourceUse, names: (
     r.notes += Array.isArray(note) ? note.length : typeof note === 'string' && note ? 1 : 0
   }
   for (const k of Object.keys(s.lost ?? {})) { const at = parseEditKey(k); if (at) row(at.item, at.id) }
+  // 原件笔记改过、删过的记录也要跟着搬，不然换完文件删掉的又冒出来
+  for (const [k, v] of Object.entries(s.notes ?? {})) { const at = parseEditKey(k); if (at) say(row(at.item, at.id), v === DELETED ? '删掉过原件的说明' : '改过原件的说明') }
   const mine = (key: string): OldEdit | null => {
     const prefix = prefixes.find((p) => key.startsWith(p))
     if (!prefix) return null
@@ -168,13 +170,14 @@ export function defaultDecisions(plan: ReplacePlan): Decisions {
 /** 换文件窗是不是只能写「尺寸提醒」（没有任何东西可对接）。 */
 export const hasNothingToCarry = (plan: ReplacePlan): boolean => !plan.auto.length && !plan.choose.length && !plan.missing.length
 
-export interface Carried { edits: Record<string, Doc>; lost: Record<string, LostObject>; /** 对应表：旧对象 → 新编号（没接上的 = lost 编号）。 */ table: Array<{ item: string; from: string; to: { item: string; id: string } }> }
+export interface Carried { edits: Record<string, Doc>; lost: Record<string, LostObject>; notes: Record<string, string>; /** 对应表：旧对象 → 新编号（没接上的 = lost 编号）。 */ table: Array<{ item: string; from: string; to: { item: string; id: string } }> }
 /**
  * 按对号结果算出新来源上的修改、没接上的表和对应表。
  * newIds = 新文件每个子层的全部真实编号：起 lost 编号要避开它们，和以前留下的 lost 编号。以前留下的撞上新文件的真实编号时，给以前留下的换号。
  */
-export function carryOver(old: Pick<SourceDoc, 'edits' | 'lost'>, plan: ReplacePlan, decisions: Decisions, newIds: (item: string) => ReadonlySet<string>, oldFact: (item: string, id: string) => ObjectFact | undefined, fresh: () => string): Carried {
-  const out: Carried = { edits: {}, lost: {}, table: [] }
+export function carryOver(old: Pick<SourceDoc, 'edits' | 'lost' | 'notes'>, plan: ReplacePlan, decisions: Decisions, newIds: (item: string) => ReadonlySet<string>, oldFact: (item: string, id: string) => ObjectFact | undefined, fresh: () => string): Carried {
+  const out: Carried = { edits: {}, lost: {}, notes: {}, table: [] }
+  const keepMark = (from: string, to: string): void => { const v = old.notes?.[from]; if (v) out.notes[to] = v }
   const used = new Map<string, string>(), stay: OldEdit[] = []
   const land = (e: OldEdit, item: string, id: string): void => {
     const k = `${item}\n${id}`, other = used.get(k)
@@ -182,6 +185,7 @@ export function carryOver(old: Pick<SourceDoc, 'edits' | 'lost'>, plan: ReplaceP
     used.set(k, e.name)
     out.table.push({ item: e.item, from: e.id, to: { item, id } })
     if (old.edits?.[e.key]) out.edits[editKey(item, id)] = { ...old.edits[e.key]! }
+    keepMark(e.key, editKey(item, id))
   }
   for (const e of plan.auto) land(e, e.item, plan.matched[e.key]!)
   for (const e of [...plan.choose, ...plan.missing]) {
@@ -201,6 +205,7 @@ export function carryOver(old: Pick<SourceDoc, 'edits' | 'lost'>, plan: ReplaceP
       const f = oldFact(item, e.id), was = old.lost?.[e.key], kind = f?.type.split('|')[1]
       out.lost[editKey(item, id)] = was ?? { name: e.name, ...(kind ? { type: kind } : {}), ...(f?.at ? { at: f.at } : {}) }
       out.table.push({ item, from: e.id, to: { item, id } })
+      keepMark(e.key, editKey(item, id))
       const edit = old.edits?.[e.key]
       if (!edit) continue
       if (!dropped) { out.edits[editKey(item, id)] = { ...edit }; continue }
@@ -213,7 +218,7 @@ export function carryOver(old: Pick<SourceDoc, 'edits' | 'lost'>, plan: ReplaceP
 }
 
 /** 新来源记录带上换过来的东西。 */
-const withCarried = (s: SourceDoc, c: Carried): SourceDoc => { const { edits: _e, lost: _l, ...rest } = s; return { ...rest, ...(Object.keys(c.edits).length ? { edits: c.edits } : {}), ...(Object.keys(c.lost).length ? { lost: c.lost } : {}) } }
+const withCarried = (s: SourceDoc, c: Carried): SourceDoc => { const { edits: _e, lost: _l, notes: _n, ...rest } = s; return { ...rest, ...(Object.keys(c.edits).length ? { edits: c.edits } : {}), ...(Object.keys(c.lost).length ? { lost: c.lost } : {}), ...(Object.keys(c.notes).length ? { notes: c.notes } : {}) } }
 
 export interface Replaced { map: Doc; /** 对象键 旧 → 新，和图层编号 旧 → 新：本机记的显隐、撤销记录跟着换。 */ keys: KeyPair[]; layers: KeyPair[] }
 /**

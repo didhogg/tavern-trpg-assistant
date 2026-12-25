@@ -12,7 +12,8 @@ import { planTables, tableFiles } from '../../src/core/map/content/plan-tables'
 import { unassign } from '../../src/core/map/content/plan-edit'
 import { sourceViews } from '../../src/core/map/content/views'
 import { liveExtra, tableViews } from '../../src/core/map/content/tables'
-import { readSources, setLayerSettings, setTableRef, type SourceDoc } from '../../src/core/map/sources/records'
+import { readSources, setLayerSettings, setTableRef, withLinks, type SourceDoc } from '../../src/core/map/sources/records'
+import { chosenLinks } from '../../src/core/map/content/table-links'
 import { docsOfMap } from '../../src/core/map/library/docs'
 import { placeCopies } from '../../src/core/map/library/place'
 import { sliceForExport } from '../../src/core/map/library/export'
@@ -32,7 +33,7 @@ import type { OriginalFile } from '../../src/core/map/sources/types'
 type Doc = Record<string, unknown>
 const bytes = (s: string): Uint8Array => new TextEncoder().encode(s)
 const HOMES = 'id,name\n1,学堂\n2,磨坊\n3,磨坊\n'
-const PEOPLE = 'id,firstName,lastName,placeOfWork,placeOfResidence,placeOfStudy,childInFamilies,parentInFamilies,strength\n7,"阿","甲",1,2,"","\\"\\"","\\"5,6\\"",3\n8,"阿","乙","",2,1,"\\"5\\"","\\"\\"",1\n9,"阿","丙",1,3,"","\\"\\"","\\"5\\"",2\n'
+const PEOPLE = 'id,firstName,lastName,工作的屋,住的屋,上学的屋,childInFamilies,parentInFamilies,strength\n7,"阿","甲",1,2,"","\\"\\"","\\"5,6\\"",3\n8,"阿","乙","",2,1,"\\"5\\"","\\"\\"",1\n9,"阿","丙",1,3,"","\\"\\"","\\"5\\"",2\n'
 const GEO = JSON.stringify({ type: 'FeatureCollection', features: ([[1, '学堂'], [2, '磨坊'], [3, '磨坊']] as const).map(([id, name], i) => ({ type: 'Feature', properties: { id, name }, geometry: { type: 'Polygon', coordinates: [[[i, 0], [i + 0.5, 0], [i, 1], [i, 0]]] } })) })
 const town = (more: Record<string, string> = {}) => ({ '镇.geojson': GEO, '镇-屋.csv': HOMES, '镇-人.csv': PEOPLE, ...more })
 const all = async (q: TableQuery) => { const t = await q.tables(); return { homes: t.find((x) => x.count === 3 && /屋|建筑/.test(x.name))!, people: t.find((x) => /人/.test(x.name))! } }
@@ -111,33 +112,34 @@ describe('一座城：地点、两份分开的表', () => {
   it('建筑挂上地点，人跟着走；居住、工作、上学两头都查得到，从地点那头查也一样；数值列不连', async () => {
     const b = bench(), r = await b.bring({}, town()), q = b.query(() => r.map), { homes, people } = await all(q)
     expect([r.plan.maps.length, r.view.problems]).toEqual([1, []]); expect(readSources(r.map).problems).toEqual([])
-    expect(await who(q, homes.layer, '2', '住在这里')).toEqual(['阿 甲', '阿 乙']); expect(await who(q, homes.layer, '1', '在这里工作')).toEqual(['阿 甲', '阿 丙'])
-    const out = await q.out({ kind: 'feature', layer: people.layer, feature: '8' }); expect(out.map((x) => [x.role, x.to?.name])).toEqual([['住在', '磨坊'], ['上学在', '学堂'], ['父母', '阿 甲'], ['父母', '阿 丙']])
-    const place = out[0]!.to!.places[0]!; expect((await q.back(place, { role: '住在这里' }))[0]!.total).toBe(2)
+    expect(await who(q, homes.layer, '2', '镇-人（住的屋）')).toEqual(['阿 甲', '阿 乙']); expect(await who(q, homes.layer, '1', '镇-人（工作的屋）')).toEqual(['阿 甲', '阿 丙'])
+    const out = await q.out({ kind: 'feature', layer: people.layer, feature: '8' }); expect(out.map((x) => [x.role, x.to?.name])).toEqual([['住的屋', '磨坊'], ['上学的屋', '学堂']])
+    const place = out[0]!.to!.places[0]!; expect((await q.back(place, { role: '镇-人（住的屋）' }))[0]!.total).toBe(2)
   })
   it('改一格，两头同时变；撤回去和原来一字不差；删掉的不再出现', async () => {
     const b = bench(), r = await b.bring({}, town()); let map: Doc = r.map
     const q = b.query(() => map), { homes, people } = await all(q), before = JSON.stringify(map)
-    map = setFeatureProps(map, people.layer, ['8'], { placeOfResidence: '3' })
-    expect([await who(q, homes.layer, '2', '住在这里'), await who(q, homes.layer, '3', '住在这里')]).toEqual([['阿 甲'], ['阿 乙', '阿 丙']])
-    expect((await q.row({ kind: 'feature', layer: people.layer, feature: '8' }))!.edited).toEqual(['placeOfResidence'])
-    map = resetFeatureProp(map, people.layer, '8', 'placeOfResidence'); expect(JSON.stringify(map)).toBe(before)
-    map = deleteFeatures(map, people.layer, ['7']); expect(await who(q, homes.layer, '2', '住在这里')).toEqual(['阿 乙'])
-    map = setFeatureProps(map, people.layer, ['8'], { placeOfWork: '77' }); expect((await q.out({ kind: 'feature', layer: people.layer, feature: '8' })).find((x) => x.role === '工作在')).toMatchObject({ to: null, missing: '77' })
+    map = setFeatureProps(map, people.layer, ['8'], { 住的屋: '3' })
+    expect([await who(q, homes.layer, '2', '镇-人（住的屋）'), await who(q, homes.layer, '3', '镇-人（住的屋）')]).toEqual([['阿 甲'], ['阿 乙', '阿 丙']])
+    expect((await q.row({ kind: 'feature', layer: people.layer, feature: '8' }))!.edited).toEqual(['住的屋'])
+    map = resetFeatureProp(map, people.layer, '8', '住的屋'); expect(JSON.stringify(map)).toBe(before)
+    map = deleteFeatures(map, people.layer, ['7']); expect(await who(q, homes.layer, '2', '镇-人（住的屋）')).toEqual(['阿 乙'])
+    map = setFeatureProps(map, people.layer, ['8'], { 工作的屋: '77' }); expect((await q.out({ kind: 'feature', layer: people.layer, feature: '8' })).find((x) => x.role === '工作的屋')).toMatchObject({ to: null, missing: '77' })
   })
   it('在表里改了建筑，图上那个地点挂着的资料跟着变', async () => {
     const b = bench(), r = await b.bring({}, town()), { homes } = await all(b.query(() => r.map)), map = setFeatureProps(r.map, homes.layer, ['1'], { name: '新学堂' }), docs = readSources(map).sources, host = docs.find((s) => s.reader === 'geojson')!, l = await b.svc.withItem(await b.svc.open(host, docs), 'features')
     const f = sourceViews(host, l, [], () => ({ width: 10, height: 10 }), undefined, (s, x) => liveExtra(docs, s, x))[0]!.features
     expect(f.map((x) => x.extra?.[0]?.value.name)).toEqual(['新学堂', '磨坊', '磨坊'])
   })
-  it('JSON 和分隔表各有一份：只出一张表，一边没写的补上，写得不一样的留着', async () => {
-    const json = JSON.stringify({ buildings: [{ id: 1, name: '学堂', 开门: 9 }, { id: 2, name: '磨坊', 开门: null }, { id: 3, name: '磨坊' }], people: [{ id: 7, firstName: '阿', lastName: '甲', placeOfResidence: 2, childInFamilies: [], parentInFamilies: [5] }] })
-    const b = bench(), r = await b.bring({}, { '镇.geojson': GEO, '镇.json': json, '镇-屋.csv': 'id,name,开门\n1,学堂,"9"\n2,磨坊,7\n3,磨坊,\n', '镇-人.csv': PEOPLE.split('\n').slice(0, 2).join('\n') }), q = b.query(() => r.map), t = await q.tables()
-    expect(t.map((x) => [x.name, x.count])).toEqual([['建筑', 3], ['人物', 1]])
-    const row = async (n: number, id: string) => (await q.row({ kind: 'feature', layer: t[n]!.layer, feature: id }))!
-    expect((await row(0, '2')).values['开门']).toBe('7'); expect((await row(0, '1')).differs).toEqual([]); expect((await row(1, '7')).differs[0]!.value).toEqual({ parentInFamilies: '"5,6"' })
+  it('JSON 和同名分隔表是同一批：只建分隔表那一套，JSON 默认不勾、写明多了哪几列', async () => {
+    const json = JSON.stringify({ buildings: [{ id: 1, name: '学堂', 开门: 9 }, { id: 2, name: '磨坊', 开门: null }, { id: 3, name: '磨坊', 层数: 2 }] })
+    const b = bench(), r = await b.bring({}, { '镇.geojson': GEO, '镇.json': json, '镇-屋.csv': 'id,name,开门\n1,学堂,"9"\n2,磨坊,7\n3,磨坊,\n' }), q = b.query(() => r.map)
+    expect((await q.tables()).map((x) => [x.name, x.count])).toEqual([['镇-屋', 3]])
+    const doc = r.a.docs.find((d) => d.name === '镇.json')!
+    expect(r.a.relations!.twins).toEqual([{ source: doc.id, item: 'buildings', file: '镇-屋.csv', extra: ['层数'] }])
+    expect(planTables(r.a, r.plan).map((t) => [t.name, t.on, t.bring, t.note])).toEqual([['buildings', false, true, '和《镇-屋.csv》是同一批，多了 层数'], ['镇-屋', true, false, '3 个都对上了']])
   })
-  it('旁边有一份毫不相干的表：不多出地图，不挂上去，列进可选', async () => { const b = bench(), r = await b.bring({}, town({ '酒水单.csv': '名称,价格\n麦酒,4\n' })); expect([r.plan.maps.length, (await b.query(() => r.map).tables()).length]).toEqual([1, 2]); expect(r.view.files.find((f) => f.name === '酒水单.csv')).toMatchObject({ candidate: true, placed: [] }) })
+  it('和地图一起选的、对不上任何地点的表：照样导入，挂在这张图上，不多出地图', async () => { const b = bench(), r = await b.bring({}, town({ '酒水单.csv': '名称,价格\n麦酒,4\n' })), t = await b.query(() => r.map).tables(); expect([r.plan.maps.length, t.length]).toEqual([1, 3]); expect(t.find((x) => x.name === '酒水单')!.scene).toBe(String((r.map.scenes as Doc[])[0]!._id)) })
   it('只有表：不建地图，各自独立；存了重开还在', async () => {
     const b = bench(), r = await b.bring({}, { '甲.csv': 'id,name\n1,a\n', '乙.csv': 'a_id,v\n1,x\n1,y\n' }); let map = JSON.parse(JSON.stringify(r.map)) as Doc
     const q = b.query(() => map), t = await q.tables(), left = t.find((x) => x.name === '乙')!, right = t.find((x) => x.name === '甲')!
@@ -150,13 +152,13 @@ describe('一座城：地点、两份分开的表', () => {
   it('按条件找、排序、翻页；改过的按改过以后的算', async () => {
     const b = bench(), r = await b.bring({}, town()); let map: Doc = r.map
     const q = b.query(() => map), { people } = await all(q), ids = async (x: Parameters<TableQuery['rows']>[1]) => (await q.rows(people, x)).rows.map((y) => y.ref.feature)
-    expect(await ids({ sort: [{ col: 'strength', desc: true }] })).toEqual(['7', '9', '8']); expect(await ids({ filter: [{ col: 'placeOfWork', is: '1' }] })).toEqual(['7', '9']); expect(await ids({ text: '乙' })).toEqual(['8']); expect(await ids({ offset: 1, limit: 1 })).toEqual(['8'])
+    expect(await ids({ sort: [{ col: 'strength', desc: true }] })).toEqual(['7', '9', '8']); expect(await ids({ filter: [{ col: '工作的屋', is: '1' }] })).toEqual(['7', '9']); expect(await ids({ text: '乙' })).toEqual(['8']); expect(await ids({ offset: 1, limit: 1 })).toEqual(['8'])
     map = setFeatureProps(map, people.layer, ['7'], { lastName: '乙二' }); expect(await ids({ text: '乙' })).toEqual(['7', '8'])
   })
   it('限知：图上那个地点没给看，它的资料、名字、数目都不露', async () => {
     const b = bench(), r = await b.bring({}, town()), open = b.query(() => r.map), { homes, people } = await all(open), place = (await open.row({ kind: 'feature', layer: homes.layer, feature: '1' }))!.places[0]!
     const q = b.query(() => r.map, { hidden: () => new Set([`${place.layer}/${place.feature}`]) })
-    expect(await q.row({ kind: 'feature', layer: homes.layer, feature: '1' })).toBeNull(); expect((await q.rows(homes)).total).toBe(2); expect((await q.out({ kind: 'feature', layer: people.layer, feature: '7' })).map((x) => x.role)).toEqual(['住在', '子女', '孩子的另一位家长'].sort((a, z) => ['住在', '孩子的另一位家长', '子女'].indexOf(a) - ['住在', '孩子的另一位家长', '子女'].indexOf(z)))
+    expect(await q.row({ kind: 'feature', layer: homes.layer, feature: '1' })).toBeNull(); expect((await q.rows(homes)).total).toBe(2); expect((await q.out({ kind: 'feature', layer: people.layer, feature: '7' })).map((x) => x.role)).toEqual(['住的屋'])
   })
 })
 
@@ -174,9 +176,9 @@ describe('后来补的表放到已经有的图上', () => {
     const vals = async (x: typeof l, k: string) => (await b.svc.withItem(x, k)).objects.get(k)!, got = await joinExisting(a, a.docs, [{ doc: host, items: l.items, read: async (k) => (await vals(l, k)).map((o) => o.value) }], async (id, k) => (await vals(a.loaded[id]!, k)).map((o) => o.value))
     const homes = a.docs.find((d) => /屋/.test(d.name))!, people = a.docs.find((d) => /人/.test(d.name))!; expect([got.pairs, [...got.matched.keys()]]).toEqual([[{ from: homes.id, to: host.id }], [homes.id]])
     const next = handTo(host, homes.files, [{ ...homes.files[0]!, hash: '别的' }]); expect(next.deps).toEqual(['镇-屋（2）.csv']); expect(handTo(next, homes.files, [])).toBe(next)
-    const scene = host.uses[0]!.scene!, map = { ...r.map, sources: [next, ...[homes, people].map((d) => ({ ...d, uses: [{ as: 'table', scene }] }))] } as Doc, again = await b.svc.open(next, readSources(map).sources, { build: true })
+    const scene = host.uses[0]!.scene!, map = { ...r.map, sources: [next, ...withLinks([homes, people], chosenLinks(a.relations!.links!)).map((d) => ({ ...d, uses: [{ as: 'table', scene }] }))] } as Doc, again = await b.svc.open(next, readSources(map).sources, { build: true })
     expect((await vals(again, 'features')).map((o) => o.id)).toEqual((await vals(l, 'features')).map((o) => o.id))
-    const q = b.query(() => map), t = await all(q); expect((await q.row({ kind: 'feature', layer: t.homes.layer, feature: '1' }))!.places).toHaveLength(1); expect(await who(q, t.homes.layer, '2', '住在这里')).toEqual(['阿 甲', '阿 乙'])
+    const q = b.query(() => map), t = await all(q); expect((await q.row({ kind: 'feature', layer: t.homes.layer, feature: '1' }))!.places).toHaveLength(1); expect(await who(q, t.homes.layer, '2', '镇-人（住的屋）')).toEqual(['阿 甲', '阿 乙'])
   })
   it('毫不相干的表：不挂', async () => {
     const b = bench(), r = await b.bring({}, { '镇.geojson': GEO }), host = readSources(r.map).sources[0]!, l = await b.svc.withItem(await b.svc.open(host, [host]), 'features'), a = await b.analyze({ '酒水单.csv': '名称,价格\n麦酒,4\n葡萄酒,10\n白水,0\n' })
@@ -238,19 +240,19 @@ describe('存档里跟着走', () => {
   })
   it('复制一张图、导出再放进来：表、笔记里的块、用户指定的列、关系都接在新的一份上；笔记里放着的独立表一起带走', async () => {
     const b = bench(), r = await b.bring({}, town()), more = await b.bring(r.map, { '薪水.csv': '人,钱\n7,3\n8,4\n' }), scene = String((more.map.scenes as Doc[])[0]!._id), q0 = b.query(() => more.map), t0 = await q0.tables(), pay = t0.find((t) => t.name === '薪水')!, folk = t0.find((t) => /人/.test(t.name))!
-    const map = setFeatureProps(noted(setTableRef(more.map, pay.source, 'rows', '人', { source: folk.source, item: 'rows' }), pay.source, scene), folk.layer, ['8'], { placeOfResidence: '3' })
+    const map = setFeatureProps(noted(setTableRef(more.map, pay.source, 'rows', '人', { source: folk.source, item: 'rows' }), pay.source, scene), folk.layer, ['8'], { 住的屋: '3' })
     const cut = docsOfMap(map, scene)!; expect(cut.sources).toHaveLength(4)
     let n = 0
     const placed = placeCopies([{ map: scene, version: 'v', docs: cut }], { atlas: 'A', parent: null }, [], () => `n${++n}`)[0]!.docs, copy: Doc = { scenes: [placed.scene], sources: placed.sources, journal: placed.notes }
     const q = b.query(() => copy), t = await q.tables(), p2 = t.find((x) => x.name === '薪水')!, f2 = t.find((x) => /人/.test(x.name))!, h2 = t.find((x) => /屋/.test(x.name))!
     expect(readSources(copy).problems).toEqual([]); expect([p2.source === pay.source, p2.scene, f2.scene]).toEqual([false, null, String(placed.scene._id)])
     expect(notesWithTable(placed.notes, p2.source)).toHaveLength(1); expect((await q.back({ kind: 'feature', layer: f2.layer, feature: '7' })).map((g) => g.role)).toEqual(['薪水（人）'])
-    expect(await who(q, h2.layer, '3', '住在这里')).toEqual(['阿 乙', '阿 丙']); expect((await q.row({ kind: 'feature', layer: h2.layer, feature: '1' }))!.places).toHaveLength(1)
+    expect(await who(q, h2.layer, '3', '镇-人（住的屋）')).toEqual(['阿 乙', '阿 丙']); expect((await q.row({ kind: 'feature', layer: h2.layer, feature: '1' }))!.places).toHaveLength(1)
     const pick = (notes: boolean) => (sliceForExport(map, [{ id: scene, base: true, notes, state: false }], () => undefined).block.sources as SourceDoc[]).map((s) => s.name)
     expect([pick(true).includes('薪水.csv'), pick(false).includes('薪水.csv')]).toEqual([true, false])
     // 同一批里两张图各放一份：两份互不串
     const two: Doc = { scenes: [...map.scenes as Doc[], placed.scene], sources: [...map.sources as Doc[], ...placed.sources], journal: [] }, both = b.query(() => two)
-    expect([(await who(both, h2.layer, '3', '住在这里')).length, (await who(both, t0.find((x) => /屋/.test(x.name))!.layer, '3', '住在这里')).length]).toEqual([2, 2])
+    expect([(await who(both, h2.layer, '3', '镇-人（住的屋）')).length, (await who(both, t0.find((x) => /屋/.test(x.name))!.layer, '3', '镇-人（住的屋）')).length]).toEqual([2, 2])
   })
   it('表里的一行挂着笔记、连着地点（哪头记着都算）：复制以后都接在新的一份上', async () => {
     const b = bench(), r = await b.bring({}, town()), scene = String((r.map.scenes as Doc[])[0]!._id), q = b.query(() => r.map), { homes, people } = await all(q), place = (await q.row({ kind: 'feature', layer: homes.layer, feature: '1' }))!.places[0]!
@@ -276,7 +278,7 @@ describe('存档里跟着走', () => {
     const now = replaceData(map, { source: old.id, use: 'table::' }, a.docs.map((d) => ({ ...d, uses: [] })), carryOver(old, plan, defaultDecisions(plan), () => new Set(n[0]!.objects.map((o) => o.id)), () => undefined, () => 'x'), ['rows']).map
     const docs = readSources(now).sources, host = docs.find((s) => s.reader === 'geojson')!; expect(readSources(now).problems).toEqual([]); await b.svc.open(host, docs, { build: true })
     const q = b.query(() => now), t = (await q.tables()).find((x) => x.source === neu.id)!, row = (await q.row({ kind: 'feature', layer: t.layer, feature: '1' }))!
-    expect([row.name, row.values['层数'], row.places.length, t.scene]).toEqual(['改名', '2', 1, scene]); expect(await who(q, t.layer, '2', '住在这里')).toEqual(['阿 甲', '阿 乙']); expect(notesWithTable(now.journal, neu.id)).toHaveLength(1); expect(people.source).toBeTruthy()
+    expect([row.name, row.values['层数'], row.places.length, t.scene]).toEqual(['改名', '2', 1, scene]); expect(await who(q, t.layer, '2', '镇-人（住的屋）')).toEqual(['阿 甲', '阿 乙']); expect(notesWithTable(now.journal, neu.id)).toHaveLength(1); expect(people.source).toBeTruthy()
   })
   it('以前导入的存档：读出来的来源和视图一字不变，不多出表', async () => {
     const b = bench(), r = await b.bring({}, { '镇.geojson': GEO }), old = JSON.parse(JSON.stringify(r.map)) as Doc, s = readSources(old).sources[0]!
@@ -377,7 +379,7 @@ describe('名字列：中文表头、代号不当名字', () => {
 
 describe('战役里已经有同一份文件的表', () => {
   const sheets = (map: unknown) => tableFiles(readSources(map).sources)
-  const shown = (l: ReturnType<typeof planTables>) => l.map((t) => [t.name, t.dup, t.alone, t.included, t.on, t.note])
+  const shown = (l: ReturnType<typeof planTables>) => l.map((t) => [t.name, t.dup, t.bring, t.included, t.on, t.note])
   it('单独的表：默认写明已经有、不勾；从计划里拿掉以后清单里还在', async () => {
     const b = bench(), files = { '酒水.csv': 'id,name\n1,麦酒\n' }, first = await b.bring({}, files)
     const again = await b.bring(first.map, files), have = sheets(first.map)
@@ -388,7 +390,7 @@ describe('战役里已经有同一份文件的表', () => {
   it('跟着新地图一起进来的：表照样跟着新图，只是默认不放笔记', async () => {
     const b = bench(), first = await b.bring({}, town()), again = await b.bring(first.map, town())
     const l = planTables(again.a, again.plan, undefined, sheets(first.map))
-    expect(l.map((t) => [t.dup, t.alone, t.included, t.on])).toEqual([[true, false, true, false], [true, false, true, false]])
+    expect(l.map((t) => [t.dup, t.bring, t.included, t.on])).toEqual([[true, false, true, false], [true, false, true, false]])
   })
   it('没有那份的战役里：照旧勾着', async () => {
     const b = bench(), r = await b.bring({}, town())

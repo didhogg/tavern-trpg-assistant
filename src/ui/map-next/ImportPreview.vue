@@ -15,6 +15,7 @@ import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import BaseOrderPage from './BaseOrderPage.vue'
 import ImportOptional from './ImportOptional.vue'
 import ImportTables from './ImportTables.vue'
+import type { ColumnLink } from '../../core/map/content/table-links'
 import type { PlanTable } from '../../core/map/content/plan-tables'
 import { baseCombos, limitOf, placeText, previewRows, type BaseCombo, type PreviewRow } from './import-flow'
 
@@ -31,6 +32,9 @@ const props = defineProps<{
   readOnly?: boolean
   /** 这次带进来的资料表。 */
   tables?: readonly PlanTable[]
+  /** 认不准、要用户勾的关联列；picked = 用户挑过的。 */
+  links?: readonly ColumnLink[]
+  picked?: Record<string, string>
   /** 放进已有的图。 */
   into?: boolean
   /** 放进已有的图时，和图上现成地点对上了的文件。 */
@@ -50,6 +54,8 @@ const emit = defineEmits<{
   edit: [fn: (a: ImportAnalysis, p: ImportPlan) => ImportPlan]
   /** 资料表勾上 / 去掉。 */
   table: [table: PlanTable, on: boolean]
+  /** 一列连到哪张表；'' = 不连。 */
+  link: [key: string, to: string]
   /** 单个文件勾上 = 单独成一张新地图。 */
   alone: [source: string]
   /** 补上缺的配套文件：父级打开选文件框，选到的加进这一批重新分析。 */
@@ -189,7 +195,7 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
         </li>
       </template>
     </ul>
-    <ImportTables v-if="tables?.length" :tables="tables" :into="into" :read-only="readOnly" @toggle="(t, on) => emit('table', t, on)" />
+    <ImportTables v-if="tables?.length" :tables="tables" :links="links" :picked="picked" :into="into" :read-only="readOnly" @toggle="(t, on) => emit('table', t, on)" @link="(key, to) => emit('link', key, to)" />
     <ImportOptional :view="view" :read-only="readOnly" :elsewhere="tableSources" @edit="emit('edit', $event)" @alone="emit('alone', $event)" @place="emit('place', $event)" />
     <div v-if="skipped.length" class="mn-prev__skipped" data-testid="import-skipped">
       <p class="mn-prev__lead"><Icon name="info" :size="14" />跳过（不是地图资料）共 {{ skipped.length }} 份</p>

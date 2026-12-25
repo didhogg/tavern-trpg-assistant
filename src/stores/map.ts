@@ -59,6 +59,7 @@ import { useToastStore, type ToastAction } from './toast'
 import { collectNotes, noteIndex } from '../core/map/feature-notes'
 import { useMapPlaces } from './map-places'
 import { useMapRelations } from './map-relations'
+import { useMapOrigins } from './map-origins'
 import { useMapNotes } from './map-notes'
 import { useMapLibraryStore } from './map-library'
 import { useMapTransfers } from './map-transfers'
@@ -2153,19 +2154,12 @@ export const useMapStore = defineStore('map', () => {
   /** 能挂笔记、能连关联的全部图层：图上的加上资料表。 */
   const heldLayers = computed(() => [...allLayers.value, ...tableLayers.value])
   const tableApi = useMapTables({ app, raw, sources, everyLayer: computed(() => [...layerRead.value.layers, ...sourceLayerViews.value]), limited: () => local.value?.sight === 'limited', readOnly, write, remember: (step) => rememberStep(step) })
-  /** 导进来的资料表各放一篇同名笔记，里面就是那张表。 */
-  async function addTableNotes(list: ReadonlyArray<{ name: string; folder: string | null; source: string; item: string }>): Promise<void> {
-    const made = new Map<string, string>()
-    for (const t of list) {
-      let folder: string | null = null
-      if (t.folder) {
-        folder = made.get(t.folder) ?? noteApi.noteFolders.value.find((f) => f.name === t.folder && !f.parent)?.id ?? await noteApi.createNoteFolder(t.folder, null)
-        made.set(t.folder, folder)
-      }
-      await noteApi.createNote({ name: t.name, folder, ...(folder ? {} : { top: true }), entries: [{ type: 'trpgTable', source: t.source, item: t.item }] })
-    }
+  /** 导进来的资料表各放一篇同名笔记，里面就是那张表，挂在它跟着的那张图下面；没有图的放「我的文件夹」最外层。 */
+  async function addTableNotes(list: ReadonlyArray<{ name: string; scene: string | null; source: string; item: string }>): Promise<void> {
+    for (const t of list) await noteApi.createNote({ name: t.name, ...(t.scene ? { holder: { kind: 'scene', scene: t.scene } } : { top: true }), entries: [{ type: 'trpgTable', source: t.source, item: t.item }] })
   }
-  const noteApi = useMapNotes({ raw, readOnly, allLayers: heldLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t), sight: () => sightOf(campaign.owner?.ownerKey ?? null), context: writeContext })
+  const origins = useMapOrigins({ app, sources, attachedRows: tableApi.attachedRows })
+  const noteApi = useMapNotes({ raw, readOnly, allLayers: heldLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t), sight: () => sightOf(campaign.owner?.ownerKey ?? null), context: writeContext, origins: () => origins.originList.value, originPlaces: () => origins.originPlaces.value, hiddenPlaces: () => tableApi.hiddenPlaces.value })
   const importApi = useMapImport({
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原始文件「${f.path}」`); return b.bytes },
     byId, view, createAtlas, createFolder, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from, to) => noteApi.importJournal(t, from, to), tableNotes: addTableNotes, write, ensureSources, judgeLater, open,
@@ -2320,7 +2314,7 @@ export const useMapStore = defineStore('map', () => {
     adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, discardFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, paneTop, areasAround, goTo, sceneOfLayer, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
-    ...noteApi, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
+    ...noteApi, saidColumns: origins.saidColumns, originsSettled: origins.originsSettled, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
     attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, deleteTable: fileApi.deleteTable, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, sourceItems: (id: string) => src.loadedSources.value.get(id)?.items ?? null, rasterBandInfo: src.rasterBandInfo, rasterRenderTile: src.rasterRenderTile, rasterRefOf: src.rasterRefOf, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature, retryFeature: src.retryFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     deletionLoss, tableLayers, ...tableApi, dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, behindKeys, setBehind, isBehind, pickItems, tilesOff, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureAreas, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,

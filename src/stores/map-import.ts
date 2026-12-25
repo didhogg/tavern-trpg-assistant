@@ -18,7 +18,8 @@ import { prepareInputs } from '../core/map/content/archive'
 import { fvttDrafts, fvttJournal, fvttJournalFolders, uvttDraft } from '../core/map/content/vtt'
 import type { MapContentService } from '../core/map/content/service'
 import { boundsOf } from '../core/map/layers'
-import { readSources, putSources, releaseBaseUse, secretLinksIn, shownUrl, swapLinks, type SourceDoc } from '../core/map/sources/records'
+import { readSources, putSources, releaseBaseUse, secretLinksIn, shownUrl, swapLinks, withLinks, type SourceDoc } from '../core/map/sources/records'
+import { chosenLinks } from '../core/map/content/table-links'
 import { crsOf } from '../core/map/content/views'
 import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
 import type { ImageImport } from '../core/map/image-file'
@@ -58,7 +59,7 @@ interface Deps {
   renameLevel: (id: string, levelId: string, name: string) => Promise<void>
   importScenes: (drafts: readonly SceneDraft[], target: { atlas: string | null; folder?: string | null; parent: string | null; name: string; quiet?: boolean }) => Promise<string[]>
   /** 给导进来的资料表各放一篇笔记（folder = 和地图同名的文件夹；null = 最外层）。 */
-  tableNotes: (list: ReadonlyArray<{ name: string; folder: string | null; source: string; item: string }>) => Promise<void>
+  tableNotes: (list: ReadonlyArray<{ name: string; scene: string | null; source: string; item: string }>) => Promise<void>
   /** 日志进笔记库；from = 日志来自哪条来源（笔记上记下）。交回「原编号 → 落地编号」。 */
   importJournal: (text: string, from?: string, to?: { into?: readonly string[]; folders?: readonly Record<string, unknown>[] }) => Promise<{ count: number; ids: Record<string, string> }>
   write: (fn: (map: unknown) => Record<string, unknown>) => void
@@ -465,7 +466,7 @@ export function useMapImport(d: Deps) {
         const sc = u.scene ? d.byId.value.get(u.scene) : undefined
         if (!sc || (u.level && !levelsOf(sc).some((x) => x._id === u.level))) throw new Error(`「${s.name}」要挂的地图或层级没建出来`)
       }
-      if (placed.length) d.write((map) => putSources(map, [...hosts, ...placed]))
+      if (placed.length) d.write((map) => putSources(map, withLinks([...hosts, ...placed], chosenLinks(a.relations?.links ?? [], plan.links))))
       // 换底图：这一层原来那份底图的用途解除（只这一处），免得一层挂两份底图
       const mine = new Set(placed.map((x) => x.id))
       for (const put of plan.puts) if (put.as === 'base' && isImage(put.source)) d.write((map) => releaseBaseUse(map, put.map.id, put.level.id, mine))
@@ -473,7 +474,7 @@ export function useMapImport(d: Deps) {
       // 预览里勾着的表各放一篇笔记，和导入是同一步；勾没勾只看预览交来的（没经过预览的按清单默认）
       const notes = planTables(a, plan, undefined, tableFiles(readSources(before).sources)).filter((t) => t.included && (plan.tableNotes?.[t.key] ?? t.on)).flatMap((t) => {
         const s = placed.find((x) => x.id === t.source), use = s?.uses.find((u) => u.as === 'table')
-        return !s || !use ? [] : [{ name: t.name, folder: use.scene ? d.byId.value.get(use.scene)?.name ?? null : null, source: s.id, item: t.item }]
+        return !s || !use ? [] : [{ name: t.name, scene: use.scene ?? null, source: s.id, item: t.item }]
       })
       if (notes.length) await d.tableNotes(notes)
     } catch (error) {

@@ -63,7 +63,7 @@ export function sourceCan(a: Pick<ImportAnalysis, 'states' | 'loaded' | 'vtt'>, 
     return scene || article ? { ...(scene ? { scene: true as const } : {}), ...(article ? { article: true as const } : {}) } : outside()
   }
   const data = items.some((i) => i.what === 'thing' || i.what === 'structure') ? { data: true as const } : {}
-  if (spec.relate === 'records' || spec.relate === 'tables' || spec.relate === 'rows') return items.some((i) => i.count) ? { ...data, table: true, ...(spec.relate === 'rows' ? {} : { records: true as const }) } : outside('里面没有能用的列表')
+  if (spec.relate === 'tables' || spec.relate === 'rows') return items.some((i) => i.count) ? { ...data, table: true, records: true as const } : outside('里面没有能用的列表')
   const table = spec.relate === 'places' ? { table: true as const } : {}
   if (spec.baseAs && items.some((i) => i.what === 'picture')) return { base: spec.baseAs, ...data, ...table, ...(spec.baseAs === 'video' ? { media: true as const } : {}) }
   const pictures = items.filter((i) => i.what === 'picture')

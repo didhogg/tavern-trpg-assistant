@@ -8,7 +8,7 @@ import { refsOf, splitMap, patchesOf, type BaseDocs, type BaseLookup, type Doc, 
 import { snapshotHash } from '../../snapshot-hash'
 import { docsOfMap, docsOfMaps } from './docs'
 import { readNoteLinks } from '../note-links'
-import { tableRefsOf, type SourceDoc } from '../sources/records'
+import { tableRefsOf, type SourceDoc, mapSourceNotes } from '../sources/records'
 import { countPeople, externalize, readFrom, stampFrom, type ExtKind, type From, type Lineage } from '../lineage'
 import { namesOf } from '../lineage-names'
 import { installDocs, list } from './transfer'
@@ -38,7 +38,7 @@ function withoutNotes(d: BaseDocs): BaseDocs {
     notes: [],
     nfolders: [],
     // 来源对象上挂的笔记记在来源记录对原对象的修改里：同样清掉挂接（其余修改原样留着）
-    sources: d.sources.filter((x) => (Array.isArray(x.uses) ? x.uses : []).some((u) => isObject(u) && u.scene === d.scene._id) || pointed.has(uid(x))).map((x) => (isObject(x.edits) ? { ...x, edits: Object.fromEntries(Object.entries(x.edits).map(([k, e]) => [k, isObject(e) && isObject(e.properties) && 'note' in e.properties ? { ...e, properties: { ...e.properties, note: [] } } : e])) } : x)),
+    sources: d.sources.filter((x) => (Array.isArray(x.uses) ? x.uses : []).some((u) => isObject(u) && u.scene === d.scene._id) || pointed.has(uid(x))).map((x) => mapSourceNotes(x, () => undefined)).map((x) => (isObject(x.edits) ? { ...x, edits: Object.fromEntries(Object.entries(x.edits).map(([k, e]) => [k, isObject(e) && isObject(e.properties) && 'note' in e.properties ? { ...e, properties: { ...e.properties, note: [] } } : e])) } : x)),
     ...(d.links?.rels.length ? { links: { notes: [], rels: d.links.rels } } : {}),
   }
 }

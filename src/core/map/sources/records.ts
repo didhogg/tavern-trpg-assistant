@@ -20,6 +20,8 @@ export interface SourceDoc extends SourceRecord {
   parent?: string
   /** 对原对象的修改：键 = editKey(子层, 原编号)。 */
   edits?: Record<string, Doc>
+  /** 原件笔记里动过的：键 = editKey(子层, 记录编号)，值 = 变成了哪篇笔记，或 DELETED（这里不再出现）。没动过的不记。 */
+  notes?: Record<string, string>
   /** 换文件以后没接上的对象：键 = editKey(子层, 没接上的编号)。是不是没接上只看在不在这张表里，不看编号怎么写。 */
   lost?: Record<string, LostObject>
 }
@@ -54,6 +56,7 @@ const sourceSchema = z.looseObject({
   files: z.array(fileSchema),
   parent: z.string().optional(),
   edits: z.record(z.string(), z.looseObject({})).optional(),
+  notes: z.record(z.string(), z.string().min(1)).optional(),
   lost: z.record(z.string(), z.looseObject({ name: z.string() })).optional(),
 })
 
@@ -329,6 +332,36 @@ export function setTableName(raw: unknown, source: string, item: string, name: s
     const { name: _old, ...rest } = s.view[item] ?? {}, { [item]: _mine, ...others } = s.view, next = { ...rest, ...(name !== null ? { name } : {}) }
     return { ...s, view: Object.keys(next).length ? { ...others, [item]: next } : others }
   })
+}
+/** 导入时连上的几列写进这批来源记录（和用户在列头指定的存在同一处）。 */
+export function withLinks(docs: readonly SourceDoc[], links: ReadonlyArray<{ source: string; item: string; col: string; to: { source: string; item: string } }>): SourceDoc[] {
+  const here = new Set(docs.map((d) => d.id))
+  return docs.map((s) => {
+    const mine = links.filter((l) => l.source === s.id && here.has(l.to.source))
+    if (!mine.length) return s
+    const view = { ...s.view }
+    for (const l of mine) view[l.item] = { ...view[l.item], refs: [...(view[l.item]?.refs ?? []).filter((r) => r.col !== l.col), { col: l.col, to: l.to }] }
+    return { ...s, view }
+  })
+}
+/** 原件笔记的记录换写笔记编号；to 交回 undefined = 这一条去掉（DELETED 记号不问）。 */
+export function mapSourceNotes<T extends object>(s: T, to: (note: string) => string | undefined): T {
+  const own = (s as { notes?: unknown }).notes
+  if (!own || typeof own !== 'object') return s
+  const notes = Object.fromEntries(Object.entries(own as Record<string, string>).flatMap(([k, v]) => { const n = v === DELETED ? v : to(v); return n ? [[k, n]] : [] }))
+  const { notes: _old, ...rest } = s as T & { notes?: unknown }
+  return (Object.keys(notes).length ? { ...rest, notes } : rest) as T
+}
+/** 记一批原件笔记的去向（value = 笔记编号或 DELETED；null = 去掉记录，原件那篇又出现）。 */
+export function setSourceNotes(raw: unknown, changes: ReadonlyArray<{ source: string; key: string; value: string | null }>): Doc {
+  let next = raw as Doc
+  for (const id of new Set(changes.map((c) => c.source))) next = patchSource(next, id, (s) => {
+    const notes = { ...(s.notes ?? {}) }
+    for (const c of changes.filter((x) => x.source === id)) { if (c.value === null) delete notes[c.key]; else notes[c.key] = c.value }
+    const { notes: _old, ...rest } = s
+    return Object.keys(notes).length ? { ...rest, notes } : rest
+  })
+  return next
 }
 /** 指定 / 去掉（to = null）一列的指向。 */
 export function setTableRef(raw: unknown, source: string, item: string, col: string, to: TableRef['to'] | null): Doc {

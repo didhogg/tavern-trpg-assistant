@@ -6,6 +6,7 @@
 //   当前身份   放入后各自新生成的对象编号（from 不变）。
 //   包外的目标在导出时改写成 ext:<编码> 字符串（保留来源身份和目标种类，读不出来源 = campaign 为空，永不恢复）；之后某次导入让本战役里出现恰好一个兼容的对象，才换回本地编号。
 //   重复导入（同一来源出现两份）、异源同号、跨分支无法证明、来源缺失：一律保持失联，用户用现有选择器明确重指。读取 / 恢复都是纯函数，不写库。
+import { mapSourceNotes } from './sources/records'
 import { MAP_FLAG } from './data'
 import { areaKey, areaTarget, mapLinks } from './note-tags'
 import { readNoteLinks, readRelLinks, type RelLink } from './note-links'
@@ -175,11 +176,13 @@ export function retarget(block: Doc, fn: Key): Doc {
     if (Array.isArray(s.regions)) { const n = mapSame(s.regions, (r) => { if (!isObject(r) || !Array.isArray(r.behaviors)) return r; const b = mapSame(r.behaviors, behavior); return b === r.behaviors ? r : { ...r, behaviors: b } }); if (n !== s.regions) out = { ...out, regions: n } }
     return out
   })
-  const sources = list(block.sources).map((s) => {
-    if (!isObject(s.edits)) return s
+  const sources = list(block.sources).map((x) => {
+    let marked = false
+    const s = mapSourceNotes(x, (id) => { const n = String(noteId(id)); if (n !== id) marked = true; return n })
+    if (!isObject(s.edits)) return marked ? s : x
     let changed = false
     const edits = Object.fromEntries(Object.entries(s.edits).map(([k, e]) => { if (!isObject(e) || !isObject(e.properties)) return [k, e]; const p = props(e.properties); if (p === e.properties) return [k, e]; changed = true; return [k, { ...e, properties: p }] }))
-    return changed ? { ...s, edits } : s
+    return changed ? { ...s, edits } : marked ? s : x
   })
   const journal = list(block.journal).map((n) => {
     let changed = false

@@ -11,6 +11,8 @@ export interface NoteNode {
   /** 自动那几组里是什么东西（refKey，或 folder:编号）；我的文件夹里是文件夹、日志的编号。 */
   at?: string
   unit?: Unit; via?: PlacedNote['via']; /** 同一处的别的几个图钉。 */ more?: string[]; secret?: boolean; bad?: boolean
+  /** 这一行写的是地点名（地点只有一篇原件笔记，合成一行）：点它先过去。 */
+  spot?: string
   kids: NoteNode[]; count: number; depth: number; path: string; up?: NoteNode
 }
 export interface NoteTreeRow {
@@ -26,6 +28,8 @@ export interface NoteModelInput {
   /** 放在哪个东西上了的笔记，包括那个东西现在看不见的。 */
   placed: ReadonlySet<string>
   order: SortMode
+  /** 原件笔记（没动过的）：只挂着它一篇的地点合成一行；不进我的文件夹。 */
+  original?: (note: string) => boolean
   /** 限知：里面一篇都看不见的文件夹整个不列，免得名字漏出来。 */
   limited: boolean
 }
@@ -33,7 +37,7 @@ export interface NoteModel { roots: NoteNode[]; /** 每一篇放在哪几处（�
 
 const GROUPS: ReadonlyArray<{ key: keyof PlaceGroups; name: string }> = [{ key: 'maps', name: '地图上的笔记' }, { key: 'people', name: '人物身上的笔记' }, { key: 'items', name: '物品上的笔记' }, { key: 'entries', name: '资料条目上的笔记' }]
 export const MINE = 'g:mine'
-const ICON: Partial<Record<NoteRowKind, string>> = { atlas: 'folder-simple', chapter: 'folder-simple', folder: 'folder-simple', book: 'folder-simple', scene: 'map-trifold', area: 'polygon', spot: 'map-pin', person: 'user', item: 'flask', entry: 'book-open' }
+const ICON: Partial<Record<NoteRowKind, string>> = { layer: 'stack', atlas: 'folder-simple', chapter: 'folder-simple', folder: 'folder-simple', book: 'folder-simple', scene: 'map-trifold', area: 'polygon', spot: 'map-pin', person: 'user', item: 'flask', entry: 'book-open' }
 const byName = (a: { name: string }, b: { name: string }): number => a.name.localeCompare(b.name, 'zh-Hans-CN')
 
 export function noteModel(i: NoteModelInput): NoteModel {
@@ -49,6 +53,11 @@ export function noteModel(i: NoteModelInput): NoteModel {
   }
   // ───── 自动的几组 ─────
   const place = (x: PlaceNode, group: string): NoteNode => {
+    const only = x.kind === 'spot' && x.notes.length === 1 && !x.kids.length && i.original?.(x.notes[0]!.note) ? x.notes[0]! : null
+    if (only) {
+      const l = leaf(only, `p:${x.key}`, only.via)
+      if (l) { const row: NoteNode = { ...l, name: x.name, icon: 'map-pin', spot: x.key, at: x.key }, k = unitKey(only), a = where.get(k); if (a) a.push({ node: row, via: only.via }); else where.set(k, [{ node: row, via: only.via }]); return row }
+    }
     const me = node(x.kind, `p:${x.key}`, x.name, { at: x.key, ...(x.hint ? { hint: x.hint } : {}), ...(x.pending ? { pending: true } : {}) })
     for (const r of x.notes) { const l = leaf(r, me.key, r.via); if (!l) continue; if (r.more) l.more = r.more; me.kids.push(l); const k = unitKey(r), a = where.get(k); if (a) a.push({ node: me, via: r.via }); else where.set(k, [{ node: me, via: r.via }]) }
     if (i.order === 'name') me.kids.sort(byName)
@@ -65,7 +74,7 @@ export function noteModel(i: NoteModelInput): NoteModel {
       ...i.folders.filter((f) => up.get(f.id) === folder).map((f) => ({ name: f.name, sort: f.sort, make: () => node('folder', `f:${f.id}`, f.name || '没有名字的文件夹', { at: f.id, kids: inside(f.id) }) })),
       ...i.notes.filter((n) => i.books.has(n.id) && home(n.folder) === folder).map((n) => ({ name: n.name, sort: n.sort, make: () => node('book', `b:${n.id}`, n.name || '没有名字的日志', { at: n.id, secret: n.secret, ...(n.secret ? { icon: 'lock' } : {}), kids: n.pages.flatMap((p) => leaf({ note: n.id, page: p.id }, `b:${n.id}`) ?? []) }) })),
     ].sort(cmp).map((b) => b.make())
-    const own = i.notes.filter((n) => !i.books.has(n.id) && home(n.folder) === folder && (folder !== null || n.top || !i.placed.has(n.id))).sort(cmp).flatMap((n) => leaf({ note: n.id, page: null }, folder ? `f:${folder}` : MINE) ?? [])
+    const own = i.notes.filter((n) => !i.books.has(n.id) && home(n.folder) === folder && !i.original?.(n.id) && (folder !== null || n.top || !i.placed.has(n.id))).sort(cmp).flatMap((n) => leaf({ note: n.id, page: null }, folder ? `f:${folder}` : MINE) ?? [])
     return [...boxes, ...own]
   }
   roots.push(node('group', MINE, '我的文件夹', { kids: inside(null) }))

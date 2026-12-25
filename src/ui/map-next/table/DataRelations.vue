@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 【关联】最下面的「资料里写明的」（稿 §10.4）：表里写明住在这、在这工作的。每种关系先收成一行，点开才取、全部列出；
+// 【关联】最下面的「资料里写明的」（稿 §10.4）：表里写着指向这儿的那些行。每种关系先收成一行，点开才取、全部列出；
 //   上面的搜索也搜它，搜到就展开那一组。没有 ⋯，要改去表里改。不进页签上的数字。
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import type { LinkEnd } from '../../../core/map/content/table-query'

@@ -2,8 +2,6 @@
 //   按列表、按批核对：图上这一批的每一个都要在列表里找得到同编号的；光编号相同不算（很多软件各个列表都从 1 编起），还要有一样证据：
 //     名字全部对上（两边都没写名字的算一致，但至少要有写了名字的）；或者位置全部对上——同一套图幅里，误差不超过图形自己的大小，而且别的行都离得明显更远。
 //   有一个对不上，这个列表整个不挂，说出是哪一个。不认软件、不认列名、不设数量门槛。
-import { atPath, isObj, namesOf, type RecordForm, type RecordList } from './formats'
-
 export interface Figure { /** 这个图形自己的键（缓存里的对象编号）。 */ key: string; id: string; names: readonly string[]; at?: readonly [number, number]; /** 图形的大小（半条对角线），和 at 同一种单位。 */ reach?: number }
 export interface Row { id: string; names: readonly string[]; at?: readonly [number, number]; value: Record<string, unknown> }
 export type Matched = { ok: true; by: 'name' | 'place'; pairs: Array<[figure: Figure, row: Row]> } | { ok: false; why: string }
@@ -47,21 +45,7 @@ export function matchRecords(figures: readonly Figure[], rows: readonly Row[]): 
   return { ok: true, by: 'place', pairs }
 }
 
-export interface RecordTable { list: RecordList; rows: Row[] }
-/** 登记的列表 → 逐行（没有编号的占位行、作者标了删除的行不算）。all = 连只当表看的列表也要。 */
-export function recordTables(raw: unknown, form: RecordForm, all = false): RecordTable[] {
-  return form.lists.filter((l) => all || !l.tablesOnly).flatMap((list): RecordTable[] => {
-    const v = atPath(raw, list.path)
-    if (!Array.isArray(v)) return []
-    const rows = v.filter(isObj).filter((r) => (typeof r[list.id] === 'string' || typeof r[list.id] === 'number') && r.removed !== true).map((r): Row => {
-      const names = namesOf(r, list.name)
-      const x = list.x ? r[list.x] : undefined, y = list.y ? r[list.y] : undefined
-      return { id: String(r[list.id]), names, ...(typeof x === 'number' && typeof y === 'number' ? { at: [x, y] as const } : {}), value: r }
-    })
-    return rows.length ? [{ list, rows }] : []
-  })
-}
-export const recordFrame = (raw: unknown, form: RecordForm): { width: number; height: number } | null => (form.frame ? { width: Number(atPath(raw, form.frame[0])), height: Number(atPath(raw, form.frame[1])) } : null)
+export interface RecordTable { list: { path: string; label: string }; rows: Row[] }
 /** 资料的坐标换到图形的图幅上（两边图幅大小不同、长宽比相同才换得过去；没写图幅 = 原样）。 */
 export function scaleRows(rows: readonly Row[], from: { width: number; height: number } | null, to: { width: number; height: number } | null): Row[] {
   const kx = from && to ? to.width / from.width : 1, ky = from && to ? to.height / from.height : 1

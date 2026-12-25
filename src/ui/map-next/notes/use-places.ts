@@ -5,6 +5,7 @@ import { computed, shallowRef, watch, watchEffect } from 'vue'
 import { parseSourceLayerId, sourceLayerScene } from '../../../core/map/content/views'
 import { noteKey } from '../../../core/map/note-index'
 import type { MapLayer } from '../../../core/map/layers'
+import { categoryName } from '../../../core/map/layers'
 import { pinKey, placeNotes, type PlaceGroups, type PlaceInput, type Thing } from '../../../core/map/note-places'
 import { parseKey, refKey, type HolderRef } from '../../../core/map/refs'
 import { useRosterStore } from '../../../stores/roster'
@@ -44,7 +45,8 @@ export function useNotePlaces() {
     switch (h.kind) {
       case 'scene': return map.scenes.some((s) => s._id === h.scene) ? 'ok' : 'gone'
       case 'feature': {
-        const key = `${h.layer}/${h.feature}`
+        const key = `${h.layer}/${h.feature}`, own = map.originPlace(h)
+        if (own) return own.hidden ? 'hidden' : 'ok'
         if (map.featureAnywhere(key)) return 'ok'
         if (!layerScene.value.has(h.layer) && sceneOf(h.layer) === null) return 'gone'
         if (sourceLayerScene(map.mapSources, h.layer) !== null && !lost.value.has(key)) return 'wait'
@@ -84,7 +86,11 @@ export function useNotePlaces() {
   const placed = computed((): ReadonlySet<string> => new Set([...attached.value.filter((a) => a.state !== 'gone').flatMap((a) => a.notes.map((n) => n.note)), ...pins.value.map((p) => p.note)]))
 
   const layerRank = computed(() => new Map(map.allLayers.map((l, i) => [l.id, i])))
+  /** 有原件笔记的地点：名字、先后从原件那份清单拿，不必整层读进画面。 */
+  const originOf = (key: string) => { const i = key.lastIndexOf('/'); return i > 0 ? map.originPlace({ kind: 'feature', layer: key.slice(0, i), feature: key.slice(i + 1) }) : null }
   const featureThing = (key: string): Thing | null => {
+    const own = originOf(key)
+    if (own) return own.hidden ? null : { name: own.name, rank: (layerRank.value.get(key.slice(0, key.lastIndexOf('/'))) ?? 0) * 1e6 + own.rank }
     const hit = map.featureAnywhere(key), name = hit ? map.featureLabel(key) : null
     return hit && name !== null ? { name, rank: (layerRank.value.get(hit.layer.id) ?? 0) * 1e6 + (orderOf(hit.layer).get(hit.feature.id) ?? 0) } : null
   }
@@ -101,13 +107,28 @@ export function useNotePlaces() {
       default: return { name: v.name || '没有名字', rank }
     }
   }
+  /** 原件地点在【地图】页签里归哪：几份图层先按图层，再按分类。 */
+  const originScenes = computed(() => { const m = new Map<string, Set<string>>(); for (const { holder: h } of held.value) if (h.kind === 'feature' && map.originPlace(h)) { const s = sceneOf(h.layer); if (s) { const l = m.get(s); if (l) l.add(h.layer); else m.set(s, new Set([h.layer])) } } return m })
+  const layerById = computed(() => new Map(map.allLayers.map((l) => [l.id, l])))
+  function groupsOf(holder: string): Array<{ key: string; name: string; rank: number }> | null {
+    const info = parseKey(holder)
+    if (info?.kind !== 'feature') return null
+    const key = `${info.layer}/${info.feature}`, own = originOf(key)
+    if (!own) return null
+    const id = info.layer, layer = layerById.value.get(id), out: Array<{ key: string; name: string; rank: number }> = []
+    if (!layer) return null
+    const category = own.category ? categoryName(layer, own.category) : null
+    if ((originScenes.value.get(layer.scene)?.size ?? 0) > 1 || !category) out.push({ key: id, name: layer.name, rank: layerRank.value.get(id) ?? 0 })
+    if (category) out.push({ key: `c:${category}`, name: category, rank: layer.style.categories?.findIndex((c) => c.id === own.category) ?? 0 })
+    return out
+  }
   const groups = computed((): PlaceGroups => placeNotes({
-    view: map.mapView, order: map.campaignOrder, held: held.value, pins: pins.value, sceneOf, thing, area: (k) => { const t = featureThing(k); return t?.name ? t : null }, areas: map.areaPath,
+    view: map.mapView, order: map.campaignOrder, held: held.value, pins: pins.value, sceneOf, thing, area: (k) => { const t = featureThing(k); return t?.name ? t : null }, areas: map.areaPath, groups: groupsOf,
   }))
   /** 每张图上要算区域的东西：放着笔记的地点、图块，和图钉。 */
   const byScene = computed(() => {
     const m = new Map<string, string[]>(), add = (s: string | null, k: string): void => { if (!s) return; const a = m.get(s); if (a) a.push(k); else m.set(s, [k]) }
-    for (const { holder: h } of held.value) if (h.kind === 'feature') add(sceneOf(h.layer), refKey(h)); else if (h.kind === 'embedded') add(h.scene, refKey(h))
+    for (const { holder: h } of held.value) if (h.kind === 'feature') { if (!map.originPlace(h)) add(sceneOf(h.layer), refKey(h)) } else if (h.kind === 'embedded') add(h.scene, refKey(h))
     for (const p of pins.value) add(p.scene, pinKey(p.scene, p.pin))
     return m
   })

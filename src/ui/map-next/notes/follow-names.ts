@@ -23,7 +23,7 @@ export function followNames(): () => void {
   }
   const now = computed(() => {
     const out = new Map<string, string[]>()
-    for (const n of map.notes) for (const p of n.pages) if (p.entries && !p.imported) for (const k of mentioned(p.entries)) if (!out.has(k)) { const l = names(k); if (l) out.set(k, l) }
+    for (const n of map.notes) for (const p of n.pages) if (p.plain === undefined && p.entries && !p.imported) for (const k of mentioned(p.entries)) if (!out.has(k)) { const l = names(k); if (l) out.set(k, l) }
     return out
   })
   const known = new Map<string, string[]>()
