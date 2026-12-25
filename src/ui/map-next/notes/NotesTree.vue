@@ -45,7 +45,7 @@ const tools = useMapTools(), ops = useNoteOps(ui), put = usePutNotes(ui), fail =
 
 // ───── 有哪些行 ─────
 resetFor(campaign.owner?.ownerKey ?? '')
-const model = computed(() => noteModel({ groups: groups.value, notes: map.visibleNotes, folders: map.noteFolders, books: books.value, placed: placed.value, order: order.value, limited: !ui.full.value, original: map.isOriginNote }))
+const model = computed(() => noteModel({ groups: groups.value, notes: map.visibleNotes, folders: map.noteFolders, books: books.value, placed: placed.value, order: order.value, limited: !ui.full.value, original: map.isOriginNote, data: map.isDataNote }))
 /** 第一次打开就展开着的只有这两行（稿 §10.9）：几张大图一起放着也不把「我的文件夹」顶下去。自己展开过的照旧记着。 */
 const FIRST_OPEN = new Set(['g:maps', 'g:mine'])
 const state = useFolds(noteFolds, { query, first: (k) => FIRST_OPEN.has(k), all: () => folds(model.value.roots).map((n) => n.key), stay: () => chainTo(model.value.roots, (n) => n.key === selected.value)?.above.map((n) => n.key) ?? [] }), { searching, setOpen, allOpen, toggleAll } = state
@@ -57,7 +57,7 @@ const keep = { save: () => ({ top: tree.value?.scroll.get() ?? 0 }), back: (v: u
 // ───── 点名字 ─────
 function open(r: Row): void {
   selected.value = r.key
-  // 地点只有一篇原件笔记，合成的那一行：图上过去，右栏开【笔记】
+  // 照资料出的那几篇合成的一行（一栋建筑一行）：图上过去，右栏开【笔记】
   const spot = r.node.spot ? parseKey(r.node.spot) : null
   if (spot?.kind === 'feature') { try { if (map.ui) map.ui.detailTab.page = 'notes'; map.goToFeature(`${spot.layer}/${spot.feature}`); emit('picked') } catch (e) { fail('没能打开', e) } return }
   if (r.node.unit) { openNote({ note: r.node.unit.note, ...(r.node.unit.page ? { page: r.node.unit.page } : {}), ...(r.line ? { find: query.value.trim() } : {}) }); return }
@@ -146,7 +146,8 @@ function show(key: string, tries = 3): void {
   })
 }
 const file64 = (text: string, name: string): void => downloadBytes(new TextEncoder().encode(text), `${name}.json`)
-const idsIn = (n: NoteNode): Set<string> => { const out = new Set<string>(), walk = (x: NoteNode): void => { if (x.unit) out.add(x.unit.note); x.kids.forEach(walk) }; walk(n); return out }
+const unitsOf = (n: NoteNode): ReadonlyArray<{ note: string }> => (n.unit ? [n.unit] : n.units ?? [])
+const idsIn = (n: NoteNode): Set<string> => { const out = new Set<string>(), walk = (x: NoteNode): void => { for (const u of unitsOf(x)) out.add(u.note); x.kids.forEach(walk) }; walk(n); return out }
 function save(n: NoteNode, name: string): void { file64(n.kind === 'folder' ? map.exportFolderText(n.at!).text : n.kind === 'book' ? map.exportNoteText(n.at!) : n.unit ? map.exportNoteText(n.unit.note, n.unit.page) : map.exportNotesText(idsIn(n)), name) }
 
 // ───── 拖 ─────
@@ -236,9 +237,9 @@ async function bring(e: Event): Promise<void> {
 // 笔记窗口里点「整本 N 篇」：露出那个文件夹，打开它
 watch(wantRow, (k) => { if (!k) return; wantRow.value = null; query.value = ''; selected.value = k; setOpen(k, true); show(k) }, { immediate: true })
 // 「看笔记」：删了地点以后，把留下的那几篇露出来
-watch(() => map.spotlight?.n, () => { const id = map.spotlight?.ids[0]; if (!id) return; query.value = ''; const hit = chainTo(model.value.roots, (n) => n.unit?.note === id || n.at === id); if (hit) { selected.value = hit.node.key; show(hit.node.key) } }, { immediate: true })
+watch(() => map.spotlight?.n, () => { const id = map.spotlight?.ids[0]; if (!id) return; query.value = ''; const hit = chainTo(model.value.roots, (n) => unitsOf(n).some((u) => u.note === id) || n.at === id); if (hit) { selected.value = hit.node.key; show(hit.node.key) } }, { immediate: true })
 // 新写的一篇：窗口关掉以后，左栏露出那一行，闪一下
-watch(opened, (now) => { const id = born.value; if (now || !id) return; born.value = null; const hit = chainTo(model.value.roots, (n) => n.unit?.note === id); if (hit) show(hit.node.key) })
+watch(opened, (now) => { const id = born.value; if (now || !id) return; born.value = null; const hit = chainTo(model.value.roots, (n) => unitsOf(n).some((u) => u.note === id)); if (hit) show(hit.node.key) })
 // 正选着的删掉了：选到原来位置上的那一行
 watch(rows, (now, old) => { const k = selected.value; if (!k || !old || now.some((r) => r.key === k) || chainTo(model.value.roots, (n) => n.key === k)) return; const i = old.findIndex((r) => r.key === k); if (i >= 0) selected.value = now[Math.min(i, now.length - 1)]?.key ?? null })
 defineExpose({ plus, more, page })
@@ -250,7 +251,7 @@ watchAreas(map, byScene, () => (searching.value ? byScene.value.keys() : rows.va
 
 <template>
   <div class="nt-side" data-testid="notes-panel">
-    <TreeTop v-model:query="typed" placeholder="搜标题和正文…" :sort="order" :all-open="allOpen" testid="notes" :keep="keep" @sort="order = $event" @all="toggleAll" @down="tree?.focus(true)" @enter="rows.find((r) => r.node.unit && !r.dim) && open(rows.find((r) => r.node.unit && !r.dim)!)" />
+    <TreeTop v-model:query="typed" placeholder="搜标题和正文…" :sort="order" :all-open="allOpen" testid="notes" :keep="keep" @sort="order = $event" @all="toggleAll" @down="tree?.focus(true)" @enter="rows.find((r) => r.leaf && !r.dim) && open(rows.find((r) => r.leaf && !r.dim)!)" />
     <input ref="file" type="file" accept=".json,application/json,.csv,.tsv,.psv,text/csv,text/tab-separated-values" multiple hidden data-testid="notes-import-file" @change="bring" />
     <div class="mn-left__scroll">
       <div v-if="!map.visibleNotes.length && !map.noteFolders.length" class="tv-none" data-testid="notes-none">

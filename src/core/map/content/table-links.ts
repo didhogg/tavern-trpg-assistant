@@ -45,24 +45,30 @@ export function carries(column: string, table: string): 0 | 1 | 2 {
   return c.includes(t.at(-1)!) ? 1 : 0
 }
 
-/** 中文写的编号列（等于 id）：每行都有、一个不重才算。行编号不改（旧存档按它记改动），只在认关联时当编号使。 */
-const HAN_ID = /^(编号|序号)$/
-function idKeyOf(t: LinkTable): string | null {
-  if (t.rows.some((r) => !r.id.startsWith('#'))) return null
-  const c = t.columns.find((x) => HAN_ID.test((x.name || x.key).trim()))
-  if (!c) return null
-  const values = t.rows.map((r) => plainCell(r.value[c.key]))
-  return values.every(Boolean) && new Set(values).size === values.length ? c.key : null
+/** 能拿来对的列：每行都有、一个不重（照内容认，不问列名叫什么，和查关系时一个认法）。写的就是名字的那一列归「对名字」。 */
+function keyColumns(t: LinkTable): Array<{ key: string; values: string[] }> {
+  return t.columns.flatMap((c) => {
+    const values = t.rows.map((r) => plainCell(r.value[c.key]))
+    if (!values.length || !values.every(Boolean) || new Set(values).size !== values.length) return []
+    return t.rows.every((r, i) => plainName(values[i]!) === plainName(r.name)) ? [] : [{ key: c.key, values }]
+  })
 }
-interface Index { t: LinkTable; short: string; ids: Map<string, string>; names: Map<string, string | null> }
+/** 这张表自己排号的那一列：第一个能当编号、又顺着行往上排的。它不是指着别人（列名带着别人表名的除外）。 */
+function ownSerial(t: LinkTable): string | null {
+  const first = keyColumns(t)[0]
+  if (!first) return null
+  const n = first.values.map((v) => Number(/(\d+)$/.exec(v)?.[1] ?? Number.NaN))
+  return n.every((x, i) => Number.isFinite(x) && (!i || x > n[i - 1]!)) ? first.key : null
+}
+interface Index { t: LinkTable; short: string; /** 行编号一套，每个能当编号的列各一套。 */ ids: Array<Map<string, string>>; names: Map<string, string | null> }
 function indexOf(t: LinkTable, prefix: string): Index {
-  const ids = new Map<string, string>(), names = new Map<string, string | null>(), key = idKeyOf(t)
+  const rowIds = new Map<string, string>(), names = new Map<string, string | null>()
   for (const r of t.rows) {
-    if (key) ids.set(plainCell(r.value[key]), r.name)
-    else if (!r.id.startsWith('#')) ids.set(r.id, r.name)
+    if (!r.id.startsWith('#')) rowIds.set(r.id, r.name)
     const n = plainName(r.name)
     if (n) names.set(n, names.has(n) ? null : r.name)
   }
+  const ids = [rowIds, ...keyColumns(t).map((c) => new Map(c.values.map((v, i) => [v, t.rows[i]!.name])))]
   return { t, short: t.label.startsWith(prefix) ? t.label.slice(prefix.length) : t.label, ids, names }
 }
 
@@ -73,9 +79,9 @@ export function tableLinks(tables: readonly LinkTable[]): ColumnLink[] {
   const out: ColumnLink[] = []
   for (const from of tables) {
     if (from.place) continue
-    const mine = idKeyOf(from)
+    const serial = ownSerial(from)
     for (const column of from.columns) {
-      if (from.own.includes(column.key) || column.key === mine) continue
+      if (from.own.includes(column.key)) continue
       const cells = from.rows.map((r) => ({ text: plainCell(r.value[column.key]), ids: cellIds(r.value[column.key]) })).filter((c) => c.text && c.ids.length)
       if (!cells.length) continue
       const found: Array<{ to: LinkTarget; byName: boolean; unique: boolean; carry: 0 | 1 | 2; place: boolean }> = []
@@ -95,10 +101,10 @@ export function tableLinks(tables: readonly LinkTable[]): ColumnLink[] {
         }
         // 自己连自己：只认列名带着自己表名的（邻居、上级这类），别的同表列不比
         if (x.t === from && !carries(column.name || column.key, x.short)) continue
-        const byId = tally((v) => x.ids.get(v), (c) => c.ids)
+        const byId = x.ids.map((m) => tally((v) => m.get(v), (c) => c.ids)).reduce((a, b) => (b.hits > a.hits ? b : a))
         const byName = tally((v) => x.names.get(plainName(v)), (c) => { const whole = plainName(c.text); return x.names.has(whole) ? [c.text] : c.ids })
         const named = byName.hits > byId.hits, best = named ? byName : byId
-        if (!best.example) continue
+        if (!best.example || (column.key === serial && !named && !carries(column.name || column.key, x.short))) continue
         found.push({ byName: named, unique: best.unique, carry: carries(column.name || column.key, x.short), place: !!x.t.place, to: { source: x.t.source, item: x.t.item, name: x.t.label, hits: best.hits, total: cells.length, distinct: best.distinct.size, example: best.example } })
       }
       // 同样对得上的表和地点层是同一批东西的两个样子：有表就不再列地点层

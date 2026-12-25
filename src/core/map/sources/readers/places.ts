@@ -4,7 +4,7 @@
 //   区域：行里带着 GeoJSON 图形的。图幅：写明了两个角的。别的编号列：列名和表名对得上，并且取值全都找得到。
 import { isGeoJson, isObj } from '../formats'
 import type { CatalogItem, SourceObject } from '../types'
-import { flattenFields } from './name-column'
+import { flattenFields, guessedNaming } from './name-column'
 import { XY_NAMES } from './xy-columns'
 import { inDegrees } from './degrees'
 import type { Geometry } from 'geojson'
@@ -46,7 +46,25 @@ function positionOf(rows: readonly Doc[]): PlaceTable['at'] | null {
   const array = paths.find((p) => /pos|coord|loc|point/i.test(p.at(-1)!) && most(rows, (r) => !!pairOf(at(r, p))))
   return array ? { array } : null
 }
-const isPlaces = (rows: readonly Doc[]): boolean => rows.length > 0 && !!titleOf(rows) && !!positionOf(rows)
+/** 成句的话（说明），不是名字。 */
+const SENTENCE = /[。！？!?\n]|\.\s/
+/**
+ * 有坐标、名字列的叫法认不出：照内容认（和别的读取器同一个猜法）。
+ * 只认短的、每行都有、大多不重的文字列：只带坐标和数字、状态字的数据表不会因此变成地图。
+ */
+function spokenTitle(rows: readonly Doc[]): Path | null {
+  if (rows.length < 2 || !positionOf(rows)) return null
+  const { fields, nested } = flattenFields(rows.slice(0, 200))
+  const words = fields.filter((f) => {
+    const got = rows.map((r) => at(r, nested.get(f) ?? [f]))
+    return got.every((v) => !!text(v) && !SENTENCE.test(text(v))) && got.reduce<number>((n, v) => n + text(v).length, 0) <= 24 * got.length && new Set(got.map(text)).size * 2 > got.length
+  })
+  const flat = rows.map((r) => Object.fromEntries(words.map((f) => [f, at(r, nested.get(f) ?? [f])])))
+  const field = guessedNaming(words, new Map(), flat).naming?.field
+  return field ? nested.get(field) ?? [field] : null
+}
+const placeName = (rows: readonly Doc[]): Path | null => titleOf(rows) ?? spokenTitle(rows)
+const isPlaces = (rows: readonly Doc[]): boolean => rows.length > 0 && !!positionOf(rows) && !!placeName(rows)
 
 /** 文件里的一组组记录：一串对象；组名 → 一串地点；编号 → 一条带名字的记录。行里面的不再往下找。 */
 export function jsonTables(raw: unknown): JsonTable[] {
@@ -62,13 +80,13 @@ export function jsonTables(raw: unknown): JsonTable[] {
       out.push({ key, name, group, rows: withIds(groups.flatMap(([g, x]) => (x as Doc[]).map((r) => ({ ...r, [group]: g })))) })
       return
     }
-    if (path.length && list.length > 1 && list.every(([, x]) => isObj(x)) && titleOf(list.map(([, x]) => x as Doc))) { out.push({ key, name, rows: list.map(([id, value]) => ({ id, value: value as Doc })) }); return }
+    if (path.length && list.length > 1 && list.every(([, x]) => isObj(x)) && placeName(list.map(([, x]) => x as Doc))) { out.push({ key, name, rows: list.map(([id, value]) => ({ id, value: value as Doc })) }); return }
     for (const [k, x] of list) walk(x, [...path, k])
   }
   walk(raw, [])
   return out
 }
-const placeOf = (t: JsonTable): PlaceTable | null => { const rows = t.rows.map((r) => r.value), title = titleOf(rows), pos = title && positionOf(rows); return title && pos ? { ...t, title, at: pos } : null }
+const placeOf = (t: JsonTable): PlaceTable | null => { const rows = t.rows.map((r) => r.value), title = placeName(rows), pos = title && positionOf(rows); return title && pos ? { ...t, title, at: pos } : null }
 /** 有没有地点表。 */
 export const hasPlaces = (raw: unknown): boolean => isObj(raw) && jsonTables(raw).some((t) => isPlaces(t.rows.map((r) => r.value)))
 /** 是不是一组带字段的记录：两行以上，每行至少有两个写着字或数的共同字段。 */
@@ -173,7 +191,7 @@ export interface PlacesRead { items: CatalogItem[]; objects: Map<string, Array<{
 const refsText = (t: JsonTable, col: string): string => `${t.name}（${col}）`
 /** 普通的一张表 → 目录项。 */
 export function tableItem(t: JsonTable, extra: Record<string, unknown> = {}): CatalogItem {
-  const rows = t.rows.map((r) => r.value), title = titleOf(rows), field = title?.join('_')
+  const rows = t.rows.map((r) => r.value), title = placeName(rows), field = title?.join('_')
   return { key: t.key, name: t.name, kind: '记录', what: 'thing', count: rows.length, detail: { geometryFields: [], idSource: t.rows[0]?.id.startsWith('#') ? 'index' : 'id', columns: [...new Set(rows.flatMap((r) => Object.keys(r)))].map((k) => ({ key: k, name: k })), propertyKeys: [...new Set(rows.flatMap((r) => Object.keys(r)))], ...(field ? { naming: { field, by: 'reader', ...(title!.length > 1 ? { path: [...title!] } : {}) } } : {}), ...extra } }
 }
 export const featureRow = (id: string, properties: Doc, geometry: Geometry | null = null): { id: string; value: SourceObject['value'] } => ({ id, value: { type: 'Feature', properties, geometry } })

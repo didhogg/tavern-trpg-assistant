@@ -83,6 +83,13 @@ describe('按形状认地点数据', () => {
     expect((r.objects.get('areas')![0]!.value as { geometry: { type: string } }).geometry.type).toBe('Polygon'); expect(r.root.title).toBe('某城')
   })
   it('两个角横竖都反着写：只说明上面大下面小，不左右翻', () => { const r = readPlaces({ box: { topLeft: [100, 100], bottomRight: [0, 0] }, marks: { 甲: [{ name: 'a', lat: 90, lon: 10 }], 乙: [{ name: 'b', lat: 0, lon: 100 }] } }); expect(r.objects.get('marks')!.map((o) => (o.value as { geometry: { coordinates: number[] } }).geometry.coordinates)).toEqual([[10, 10], [100, 100]]) })
+  it('名字列的叫法认不出：照内容认，地点照样上图；只带坐标和数字、状态字的数据表不当地图', () => {
+    const raw = { 楼: [{ 去处: '听雨楼', x: 1, y: 2, desc: '临河的三层木楼，檐下常年挂着雨帘，掌柜不爱说话。' }, { 去处: '铁匠铺', x: 3, y: 4, desc: '炉火整夜不灭，门口堆着没人来取的犁头和马掌。' }] }
+    expect(hasPlaces(raw)).toBe(true)
+    expect(readPlaces(raw).items[0]!.detail.naming).toMatchObject({ field: '去处' })
+    expect(hasPlaces({ samples: [{ x: 1, y: 2, v: 3 }, { x: 2, y: 5, v: 1 }] })).toBe(false)
+    expect(hasPlaces({ samples: [{ x: 1, y: 2, 状态: '正常' }, { x: 2, y: 5, 状态: '正常' }, { x: 3, y: 1, 状态: '正常' }] })).toBe(false)
+  })
   it('没写图幅：标明方向没写', () => { const r = readPlaces({ list: [{ title: 'a', x: 1, y: 2 }, { title: 'b', x: 3, y: 4 }] }); expect(r.items[0]!.detail.direction).toBe('unknown'); expect(r.problems.join()).toMatch(/没写图幅/) })
   it('列名和表名要对得上，光取值找得到不算', () => { expect([columnNames('region_id', 'regions'), columnNames('parentRegionId', 'regions'), columnNames('category_id', 'categories'), columnNames('strength', 'regions'), columnNames('region', 'regions'), columnNames('order_id', 'regions')]).toEqual([true, true, true, false, false, false]) })
   it('写着完整瓦片网址的是在线底图，级别照写的用；没写网站的不替它补', () => {

@@ -13,6 +13,8 @@ export interface NoteNode {
   unit?: Unit; via?: PlacedNote['via']; /** 同一处的别的几个图钉。 */ more?: string[]; secret?: boolean; bad?: boolean
   /** 这一行写的是地点名（地点只有一篇原件笔记，合成一行）：点它先过去。 */
   spot?: string
+  /** 几篇照资料出的合成一行（一栋建筑一行，稿 §10.9）。 */
+  units?: Unit[]
   kids: NoteNode[]; count: number; depth: number; path: string; up?: NoteNode
 }
 export interface NoteTreeRow {
@@ -30,6 +32,8 @@ export interface NoteModelInput {
   order: SortMode
   /** 原件笔记（没动过的）：只挂着它一篇的地点合成一行；不进我的文件夹。 */
   original?: (note: string) => boolean
+  /** 照资料出的那一篇（改过但没改名也算）：在地点下面不另起名字，写地点的。 */
+  data?: (note: Note) => boolean
   /** 限知：里面一篇都看不见的文件夹整个不列，免得名字漏出来。 */
   limited: boolean
 }
@@ -52,14 +56,32 @@ export function noteModel(i: NoteModelInput): NoteModel {
     return node('note', `n:${unitKey(u)}@${under}`, (u.page === null ? n.name : p!.name) || (u.page === null ? '没有名字的笔记' : `第 ${at + 1} 页`), { icon: secret ? 'lock' : 'file-text', unit: { note: u.note, page: u.page }, secret, bad: u.page === null ? n.pages.some((x) => !x.readable) : !p!.readable, ...(via ? { via } : {}) })
   }
   // ───── 自动的几组 ─────
+  const note = (u: Unit, node: NoteNode, via: PlacedNote['via']): void => { const k = unitKey(u), a = where.get(k); if (a) a.push({ node, via }); else where.set(k, [{ node, via }]) }
+  /** 地点上照资料出的那几篇合成的一行：写地点名；一篇 = 点开就是它（在地点下面时），几篇 = 点它过去看右栏。 */
+  function dataRow(x: PlaceNode, data: readonly PlacedNote[], key: string): NoteNode | null {
+    if (data.length === 1) {
+      const l = leaf(data[0]!, key, data[0]!.via)
+      if (!l) return null
+      const row: NoteNode = { ...l, name: x.name, at: x.key }
+      note(data[0]!, row, data[0]!.via)
+      return row
+    }
+    const l = data.flatMap((r) => leaf(r, key, r.via) ?? [])
+    if (!l.length) return null
+    const row = node('spot', `${key}+`, x.name, { at: x.key, spot: x.key, icon: 'map-pin', units: l.map((n) => n.unit!), ...(l.every((n) => n.secret) ? { secret: true } : {}) })
+    for (const r of data) note(r, row, r.via)
+    return row
+  }
   const place = (x: PlaceNode, group: string): NoteNode => {
-    const only = x.kind === 'spot' && x.notes.length === 1 && !x.kids.length && i.original?.(x.notes[0]!.note) ? x.notes[0]! : null
-    if (only) {
-      const l = leaf(only, `p:${x.key}`, only.via)
-      if (l) { const row: NoteNode = { ...l, name: x.name, icon: 'map-pin', spot: x.key, at: x.key }, k = unitKey(only), a = where.get(k); if (a) a.push({ node: row, via: only.via }); else where.set(k, [{ node: row, via: only.via }]); return row }
+    const data = x.kind === 'spot' ? x.notes.filter((r) => { const n = notes.get(r.note); return !!n && !!i.data?.(n) }) : []
+    // 地点上只有照资料出的那几篇：地点本身就是一行
+    if (data.length && data.length === x.notes.length && !x.kids.length) {
+      const row = dataRow(x, data, `p:${x.key}`)
+      if (row) return data.length === 1 ? { ...row, icon: 'map-pin', spot: x.key } : row
     }
     const me = node(x.kind, `p:${x.key}`, x.name, { at: x.key, ...(x.hint ? { hint: x.hint } : {}), ...(x.pending ? { pending: true } : {}) })
-    for (const r of x.notes) { const l = leaf(r, me.key, r.via); if (!l) continue; if (r.more) l.more = r.more; me.kids.push(l); const k = unitKey(r), a = where.get(k); if (a) a.push({ node: me, via: r.via }); else where.set(k, [{ node: me, via: r.via }]) }
+    if (data.length) { const row = dataRow(x, data, me.key); if (row) me.kids.push(row) }
+    for (const r of x.notes) { if (data.includes(r)) continue; const l = leaf(r, me.key, r.via); if (!l) continue; if (r.more) l.more = r.more; me.kids.push(l); note(r, me, r.via) }
     if (i.order === 'name') me.kids.sort(byName)
     me.kids.push(...x.kids.map((k) => place(k, group)))
     return me
@@ -82,7 +104,7 @@ export function noteModel(i: NoteModelInput): NoteModel {
   const finish = (x: NoteNode, depth: number, path: string, up?: NoteNode): Set<string> => {
     if (up) x.up = up
     x.depth = depth; x.path = path ? `${path} › ${x.name}` : x.name
-    const all = new Set<string>(x.unit ? [unitKey(x.unit)] : [])
+    const all = new Set<string>((x.unit ? [x.unit] : x.units ?? []).map(unitKey))
     x.kids = x.kids.filter((k) => { const s = finish(k, depth + 1, x.path, x); if (i.limited && !s.size && (k.kind === 'folder' || k.kind === 'book')) return false; for (const u of s) all.add(u); return true })
     x.count = all.size
     if (x.unit) { const hint = hintOf(x, where.get(unitKey(x.unit)) ?? []); if (hint) x.hint = hint }
@@ -104,7 +126,7 @@ export function flatRows(roots: readonly NoteNode[], f: FlatInput): NoteTreeRow[
   const q = f.query?.trim() ?? '', out: NoteTreeRow[] = []
   const row = (x: NoteNode, more: Partial<NoteTreeRow>): NoteTreeRow => ({
     key: x.key, kind: x.kind, depth: x.depth, name: x.name, path: x.path, node: x, ...(x.icon ? { icon: x.icon } : {}), ...(x.hint ? { hint: x.hint } : {}),
-    ...(x.unit ? { leaf: true } : { count: x.count, countTip: `${x.count} 篇笔记` }), ...(x.key === f.selected || (x.unit && unitKey(x.unit) === f.unit) ? { current: true } : {}), ...more,
+    ...(x.unit || x.units ? { leaf: true } : { count: x.count, countTip: `${x.count} 篇笔记` }), ...(x.key === f.selected || (x.unit ? [x.unit] : x.units ?? []).some((u) => unitKey(u) === f.unit) ? { current: true } : {}), ...more,
   })
   if (!q) {
     const walk = (x: NoteNode): void => { const open = x.kids.length || x.kind === 'group' || x.kind === 'folder' || x.kind === 'book' ? f.open(x) : undefined; out.push(row(x, open === undefined ? {} : { open })); if (open) x.kids.forEach(walk) }
@@ -114,8 +136,10 @@ export function flatRows(roots: readonly NoteNode[], f: FlatInput): NoteTreeRow[
   /** held = 上级的名字已经搜到：下面的全部留着。交回这一枝要不要留。 */
   const find = (x: NoteNode, held: boolean, into: NoteTreeRow[]): boolean => {
     const own = x.kind === 'group' ? [] : hitRanges(x.name, q)
-    if (x.unit) {
-      const n = f.notes?.get(x.unit.note), p = n?.pages.find((y) => y.id === x.unit!.page) ?? n?.pages[0] ?? null, hit = n ? pageHit(n, p, q, x.unit.page !== null) : null
+    const units = x.unit ? [x.unit] : x.units
+    if (units) {
+      let hit: ReturnType<typeof pageHit> = null
+      for (const u of units) { const n = f.notes?.get(u.note), p = n?.pages.find((y) => y.id === u.page) ?? n?.pages[0] ?? null; hit = n ? pageHit(n, p, q, u.page !== null) : null; if (hit) break }
       if (!hit && !own.length && !held) return false
       into.push(row(x, { ...(own.length ? { hits: own } : {}), ...(hit?.by === 'text' && !own.length ? { line: lineOf(hit.text!) } : {}) }))
       return true

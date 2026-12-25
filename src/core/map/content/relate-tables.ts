@@ -71,13 +71,14 @@ function sameBatch(json: Table, csv: Table): boolean {
 /** JSON 那份比分隔表多出来的列。 */
 const more = (json: Table, csv: Table): string[] => { const has = new Set(csv.columns.map((c) => c.key)); return json.columns.filter((c) => !has.has(c.key) && c.key !== '_label').map((c) => c.name || c.key) }
 
-/** 图上地点当关联的目标：只要名字和编号。 */
+/** 图上地点当关联的目标（自己的列只用来认「哪一列能当编号」，不拿去连别人）。 */
 async function placesOf(c: Input, doc: SourceDoc): Promise<LinkTable[]> {
   const out: LinkTable[] = []
   for (const item of c.a.loaded[doc.id]!.items.filter((i) => i.what === 'thing' && homeOf(i) === 'feature')) {
     const naming = item.detail as { nameFrom?: string[]; naming?: unknown }
     const rows = (await c.read(doc.id, item.key)).map((v, i) => { const p = propsOf(v), id = p.id ?? (isObj(v) ? v.id : undefined); return { id: typeof id === 'string' || typeof id === 'number' ? String(id) : `#${i}`, name: namesIn(p, naming)[0] ?? '', value: p } })
-    out.push({ source: doc.id, item: item.key, label: doc.name.replace(/\.[^.]+$/, ''), columns: [], rows, own: [], place: true })
+    const columns = [...new Set(rows.flatMap((r) => Object.keys(r.value)))].filter((k) => !k.startsWith('_')).map((key) => ({ key, name: key }))
+    out.push({ source: doc.id, item: item.key, label: doc.name.replace(/\.[^.]+$/, ''), columns, rows, own: [], place: true })
   }
   return out
 }

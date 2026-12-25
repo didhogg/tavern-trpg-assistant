@@ -3,7 +3,7 @@
 //   内容现取、不抄进正文；改一格就是改表里那一格，整张表和别处跟着变。
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { cellEdit, cellLocked, cellStart, isPlainCell } from '../../../core/map/cell-edit'
-import type { RowInfo } from '../../../core/map/content/table-query'
+import type { LinkOut, RowInfo } from '../../../core/map/content/table-query'
 import { parseSourceLayerId } from '../../../core/map/content/views'
 import { descriptionColumns } from '../../../core/map/origin-notes'
 import type { RowBlock } from '../../../core/map/note-table'
@@ -17,18 +17,20 @@ import type { PillHit } from '../notes/views'
 import NoteBody from '../notes/NoteBody.vue'
 import CellRow from '../object/CellRow.vue'
 import type { DetailRow } from '../object/object-model'
-import { openTableAt } from './open-row'
+import { openRow, openTableAt } from './open-row'
 
 const props = defineProps<{ block: RowBlock }>()
 const map = useMapStore(), toast = useToastStore(), app = useAppStore()
 const { look, act, spec } = usePills(() => undefined), body = shallowRef<InstanceType<typeof NoteBody> | null>(null)
 const image = async (src: string): Promise<string | null> => (/^https?:|^data:image\//.test(src) ? src : src.startsWith('trpg-asset/') ? app.svc().assets.url(src).catch(() => null) : null)
 function pill(h: PillHit): void { void act(h.raw, h.text, h.event, body.value?.nearOf(h.pos)) }
+const links = shallowRef<LinkOut[]>([])
 const info = shallowRef<RowInfo | null>(null), state = shallowRef<'wait' | 'ok' | 'gone'>('wait')
 async function read(): Promise<void> {
   const layer = [...map.tableLayers, ...map.allLayers].find((l) => { const p = parseSourceLayerId(l.id); return p?.source === props.block.source && p.item === props.block.item })
   try {
     const got = layer ? await map.rowInfo({ kind: 'feature', layer: layer.id, feature: props.block.id }) : null
+    links.value = got ? await map.linksOut(got.ref) : []
     info.value = got; state.value = got ? 'ok' : 'gone'
   } catch (e) { console.warn('[trpg-assistant] 读不出这一行', e); info.value = null; state.value = 'gone' }
 }
@@ -40,7 +42,10 @@ const prose = computed(() => filled.value.filter((c) => said.value.has(c.key)).f
 const fail = (e: unknown): void => { toast.push('error', `没有改成功：${e instanceof Error ? e.message : String(e)}`) }
 const rows = computed<DetailRow[]>(() => filled.value.filter((c) => !said.value.has(c.key)).map((c) => {
   const v = info.value!.values[c.key], edited = info.value!.edited.includes(c.key), ref = info.value!.ref
-  const base = { key: c.key, label: c.name || c.key, raw: true as const, value: plainCell(v), edited, ...(edited && !map.readOnly ? { reset: () => { try { map.resetCell(ref.layer, ref.feature, c.key) } catch (e) { fail(e) } } } : {}) }
+  /** 这一格连着别的表：写对方的名字，点了过去（和整张表一样）。 */
+  const to = links.value.flatMap((l) => (l.col === c.key && l.to ? [l.to] : [])), go = (x: (typeof to)[number]) => () => openRow(x.ref, x.name)
+  const base = { key: c.key, label: c.name || c.key, raw: true as const, value: to.length === 1 ? to[0]!.name : plainCell(v), edited, ...(to.length === 1 ? { go: go(to[0]!) } : {}), ...(edited && !map.readOnly ? { reset: () => { try { map.resetCell(ref.layer, ref.feature, c.key) } catch (e) { fail(e) } } } : {}) }
+  if (to.length > 1) return { ...base, parts: to.map((x) => ({ text: x.name, go: go(x) })) }
   const lock = cellLocked(c.key) ?? (!isPlainCell(v) ? '这一格里是一组内容，不能在这里改' : '')
   if (lock || map.readOnly) return { ...base, ...(lock ? { locked: lock } : {}) }
   return { ...base, start: cellStart(v), save: (s: string) => { const e = cellEdit(v, s); if (e.kind === 'bad') return e.why; if (e.kind === 'set') { try { map.editCell(ref.layer, ref.feature, { [c.key]: e.value }) } catch (err) { fail(err) } } return undefined } }

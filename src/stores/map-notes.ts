@@ -121,6 +121,9 @@ export function useMapNotes(d: MapNotesDeps) {
   /** 只记「这里不再出现」：原件和原表一个字不动。 */
   const forget = (map: Row, ids: readonly string[]): Row => setSourceNotes(blockForWrite(map), ids.flatMap((id) => { const o = originById.value.get(id); return o ? [{ source: o.source, key: o.key, value: DELETED }] : [] })) as Row
   const isOriginNote = (id: string): boolean => originById.value.has(id)
+  /** 照资料出的那一篇（存成真笔记、还没改名的也算）。 */
+  const dataNames = computed(() => new Map((d.origins?.() ?? []).map((o) => [o.id, o.name])))
+  const isDataNote = (n: { id: string; name: string }): boolean => dataNames.value.get(n.id) === n.name
   /** 别处（关联、图钉、正文里插链接）要指着这几篇了：先存成真的。 */
   function keepNotes(ids: readonly string[]): void { if (ids.some(isOriginNote)) d.write((map) => realize(map as Row, ids)) }
   /** 这个地点上动过、删过的原件笔记，原件那几篇重新出现（真的那篇不自动删）。 */
@@ -706,7 +709,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
 
   return {
-    notes, dropBorn, markNotes, carryNotes, putNote, repointPin, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, originPlace, isOriginNote, keepNotes, restorable, restoreOrigins, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
+    notes, dropBorn, markNotes, carryNotes, putNote, repointPin, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, originPlace, isOriginNote, isDataNote, keepNotes, restorable, restoreOrigins, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
     createNoteFolder, editNoteFolder, renameNoteFolder, beforeEcho, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, lostName, storeImage,
   }
 }

@@ -63,3 +63,16 @@ describe('中文写的编号列', () => {
     expect(l.map((x) => [x.table, x.col, x.auto === null ? null : x.to[x.auto]!.name])).toEqual([['人员', '房屋编号', '房屋']])
   })
 })
+
+describe('编号列叫什么都行（照内容认）', () => {
+  it('对方每行都有、一个不重的列就能当目标：带表名自动连，数字对得上但看不出指向的列出来问；自己排号的那一列不拿去连', () => {
+    const houses = table('houses', ['档号', 'name', '层数'], [[11, '甲宅', 2], [12, '乙宅', 2], [13, '丙宅', 1]])
+    const folk = table('folk', ['卡号', 'name', 'house_no', '积分'], [[11, '甲', 11, 13], [12, '乙', 13, 13], [13, '丙', 12, 11], [14, '丁', 11, 12]])
+    const links = tableLinks([houses, folk])
+    expect(said(links)).toEqual([['house_no', 'houses', ['houses']], ['积分', '问', ['houses']]])
+  })
+  it('一一对应的指向列带着表名，不当成自己排号', () => {
+    const folk = table('folk', ['house_no', 'name'], [[1, '甲'], [2, '乙'], [3, '丙']])
+    expect(said(tableLinks([table('houses', ['档号', 'name'], [[1, '甲宅'], [2, '乙宅'], [3, '丙宅']]), folk]))).toEqual([['house_no', 'houses', ['houses']]])
+  })
+})
