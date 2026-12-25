@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 左栏【笔记】（稿 §5.3）：地图、人物、物品、资料上的笔记自动排好，加上「我的文件夹」，一棵树。行在 core/map/note-rows.ts 算，画和点在 kit/tree/TreeView.vue，这里只接数据和动作。
+import { openAddMap } from '../add-map'
 import { computed, nextTick, ref, watch } from 'vue'
 import { MINE, chainTo, flatRows, folds, noteModel, type NoteNode, type NoteTreeRow, type Unit } from '../../../core/map/note-rows'
 import { isBox, isHolder, moveTo, places, planMove, positions, sibsOf, stepOf, boxOf, type NoteMove, type Step } from '../../../core/map/note-moves'
@@ -216,8 +217,11 @@ function page(key: string): void {
 let bringing: { box: BoxRef | null; name: string } = { box: null, name: '最外层' }
 function bringTo(box: BoxRef | null, name: string): void { bringing = { box, name }; file.value?.click() }
 async function bring(e: Event): Promise<void> {
-  const el = e.target as HTMLInputElement, f = el.files?.[0], to = bringing; el.value = ''
+  const el = e.target as HTMLInputElement, all = [...(el.files ?? [])], f = all[0], to = bringing; el.value = ''
   if (!f) return
+  // 表格文件（CSV、TSV）：走地图导入的同一个预览；别的照日志读
+  const tables = all.filter((x) => /\.(csv|tsv|psv)$/i.test(x.name))
+  if (tables.length) { openAddMap({ tab: 'import', files: tables }); return }
   try {
     const text = await f.text(); JSON.parse(text) // 读不懂的文件：先报出来，别把日志白拆了
     const at = to.box ? await ops.folderOf(to.box) : null, r = await map.importJournal(text, undefined, { at }), first = Object.values(r.ids)[0]
@@ -243,7 +247,7 @@ watchAreas(map, byScene, () => (searching.value ? byScene.value.keys() : rows.va
 <template>
   <div class="nt-side" data-testid="notes-panel">
     <TreeTop v-model:query="query" placeholder="搜标题和正文…" :sort="order" :all-open="allOpen" testid="notes" :keep="keep" @sort="order = $event" @all="toggleAll" @down="tree?.focus(true)" @enter="rows.find((r) => r.node.unit && !r.dim) && open(rows.find((r) => r.node.unit && !r.dim)!)" />
-    <input ref="file" type="file" accept=".json,application/json" hidden data-testid="notes-import-file" @change="bring" />
+    <input ref="file" type="file" accept=".json,application/json,.csv,.tsv,.psv,text/csv,text/tab-separated-values" multiple hidden data-testid="notes-import-file" @change="bring" />
     <div class="mn-left__scroll">
       <div v-if="!map.visibleNotes.length && !map.noteFolders.length" class="tv-none" data-testid="notes-none">
         <p>还没有笔记。写下这次冒险要用的东西，放到地图、人物、物品上都能看到。</p>

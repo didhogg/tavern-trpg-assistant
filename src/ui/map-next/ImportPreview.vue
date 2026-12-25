@@ -14,6 +14,8 @@ import IssuePopover from '../kit/IssuePopover.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import BaseOrderPage from './BaseOrderPage.vue'
 import ImportOptional from './ImportOptional.vue'
+import ImportTables from './ImportTables.vue'
+import type { PlanTable } from '../../core/map/content/plan-tables'
 import { baseCombos, limitOf, placeText, previewRows, type BaseCombo, type PreviewRow } from './import-flow'
 
 const props = defineProps<{
@@ -27,6 +29,12 @@ const props = defineProps<{
   /** 展开了的普通压缩包（预览里写「压缩包 · 展开 N 份」）。 */
   archives?: Array<{ path: string; entries: number }>
   readOnly?: boolean
+  /** 这次带进来的资料表。 */
+  tables?: readonly PlanTable[]
+  /** 放进已有的图。 */
+  into?: boolean
+  /** 放进已有的图时，和图上现成地点对上了的文件。 */
+  joined?: ReadonlySet<string>
 }>()
 const mergedOf = (r: Extract<PreviewRow, { kind: 'map' }>): number => ('key' in r.ref ? props.merged?.[r.ref.key] ?? 0 : 0)
 const emit = defineEmits<{
@@ -40,6 +48,8 @@ const emit = defineEmits<{
   drop: [source: string]
   /** 改计划（可选区勾选、随附资源、底图组合都走这一个口，真正的修改在 plan-edit.ts）。 */
   edit: [fn: (a: ImportAnalysis, p: ImportPlan) => ImportPlan]
+  /** 资料表勾上 / 去掉。 */
+  table: [table: PlanTable, on: boolean]
   /** 单个文件勾上 = 单独成一张新地图。 */
   alone: [source: string]
   /** 补上缺的配套文件：父级打开选文件框，选到的加进这一批重新分析。 */
@@ -48,8 +58,11 @@ const emit = defineEmits<{
 const modal = useModalStore()
 
 const shape = computed(() => previewRows(props.view))
-const rows = computed(() => shape.value.rows)
-const unplaced = computed(() => shape.value.unplaced)
+const tableSources = computed(() => new Set((props.tables ?? []).map((t) => t.source)))
+/** 整份只是表（和随附资料）的文件：在下面的资料表里，树上不再单列。 */
+const onlyTable = (source: string): boolean => tableSources.value.has(source) && (props.view.files.find((f) => f.source === source)?.placed.every((p) => p.as === 'table' || p.as === 'resource') ?? false)
+const rows = computed(() => shape.value.rows.filter((r) => r.kind !== 'file' || !onlyTable(r.source)))
+const unplaced = computed(() => shape.value.unplaced.filter((f) => !tableSources.value.has(f.source)))
 const mapRows = computed(() => rows.value.filter((r): r is Extract<PreviewRow, { kind: 'map' }> => r.kind === 'map'))
 const editing = ref<string | null>(null)
 const draft = ref('')
@@ -91,10 +104,10 @@ function onMenu(key: string): void {
 }
 const fileOf = computed(() => new Map(props.view.files.map((f) => [f.source, f])))
 /** 一行文件的去向灰字（将来时）。 */
-const whereText = (r: Extract<PreviewRow, { kind: 'file' }>): string => { const f = fileOf.value.get(r.source); return f ? (f.placed.some((p) => p.as === 'resource') ? `随附资源` : placeText(f, r.where)) : '' }
+const whereText = (r: Extract<PreviewRow, { kind: 'file' }>): string => { const f = fileOf.value.get(r.source); return f ? (props.joined?.has(r.source) ? '补到现有地图' : f.placed.some((p) => p.as === 'resource') ? `随附资源` : placeText(f, r.where)) : '' }
 const limitFor = (r: Extract<PreviewRow, { kind: 'file' }>) => { const f = fileOf.value.get(r.source); return f ? limitOf(f) : null }
 const skipped = computed(() => props.view.files.filter((f) => f.category === 'skipped'))
-const attached = (r: Extract<PreviewRow, { kind: 'file' }>): PlanFile[] => (fileOf.value.get(r.source)?.attached ?? []).flatMap((id) => { const f = fileOf.value.get(id); return f ? [f] : [] })
+const attached = (r: Extract<PreviewRow, { kind: 'file' }>): PlanFile[] => (fileOf.value.get(r.source)?.attached ?? []).flatMap((id) => { const f = fileOf.value.get(id); return f && !tableSources.value.has(id) ? [f] : [] })
 
 // ───────── 同一张图里几份瓦片 / 视频底图：分开还是组合 ─────────
 const combos = computed(() => baseCombos(props.view))
@@ -176,7 +189,8 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
         </li>
       </template>
     </ul>
-    <ImportOptional :view="view" :read-only="readOnly" @edit="emit('edit', $event)" @alone="emit('alone', $event)" @place="emit('place', $event)" />
+    <ImportTables v-if="tables?.length" :tables="tables" :into="into" :read-only="readOnly" @toggle="(t, on) => emit('table', t, on)" />
+    <ImportOptional :view="view" :read-only="readOnly" :elsewhere="tableSources" @edit="emit('edit', $event)" @alone="emit('alone', $event)" @place="emit('place', $event)" />
     <div v-if="skipped.length" class="mn-prev__skipped" data-testid="import-skipped">
       <p class="mn-prev__lead"><Icon name="info" :size="14" />跳过（不是地图资料）共 {{ skipped.length }} 份</p>
       <ul class="mn-prev__skiplist"><li v-for="f in skipped" :key="f.source" class="mn-prev__row is-file" style="--d: 0"><Icon name="file" :size="14" /><span class="mn-prev__name" :title="f.entry">{{ f.entry }}</span><span class="mn-prev__note">{{ f.reason }}</span></li></ul>

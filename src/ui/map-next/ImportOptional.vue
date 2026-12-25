@@ -12,7 +12,7 @@ import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import SelectField from '../kit/SelectField.vue'
 import { attachHosts, groupChoice, optionalGroups, placeText, type OptionalGroup } from './import-flow'
 
-const props = defineProps<{ view: PlanView; readOnly?: boolean }>()
+const props = defineProps<{ view: PlanView; readOnly?: boolean; /** 另有自己那一段的（资料表）。 */ elsewhere?: ReadonlySet<string> }>()
 const emit = defineEmits<{
   edit: [fn: (a: ImportAnalysis, p: ImportPlan) => ImportPlan]
   /** 单独成一张新地图（单个文件勾上）。 */
@@ -21,7 +21,7 @@ const emit = defineEmits<{
   place: [source: string]
 }>()
 
-const groups = computed(() => optionalGroups(props.view))
+const groups = computed(() => optionalGroups(props.view, props.elsewhere))
 /** 勾上了、但还没选用途的文件夹（分不清随附给谁时不替用户选，也不悄悄一张张建成地图）。 */
 const pending = ref(new Set<string>())
 const isOn = (g: OptionalGroup): boolean => groupChoice(g).on || pending.value.has(g.key)

@@ -78,6 +78,8 @@ export function locationOf(address: string, kind: ServiceKind): LocationResult {
 /** 各入口只传这些（设计 D09 入口路由收敛表）：目标集 / 图 / 层、默认页签、取消后回到哪里。 */
 export interface AddIntent {
   tab?: 'import' | 'blank' | 'library' | 'shelf' | 'campaign'
+  /** 页签①打开时直接读这几份文件（笔记 ⋯ → 导入… 选了表格文件）。 */
+  files?: File[]
   /** 页签③「从地图库选取」带进来的预选（书架图编号）；预选图的下级一起勾上。 */
   shelfPicks?: string[]
   /** 页签①的落点：shelf = 导入到地图库（锁定地图库为目标，没有战役也能用，遇重复走 D12 同一张清单）。 */
@@ -244,8 +246,8 @@ export interface OptionalGroup {
  * 可选区（归属不明、默认不导入）按目录分行：一个目录里有 ≥2 份 = 一行文件夹（勾上后按整组处理，不逐张确认）；只有 1 份 = 单个文件一行。
  * 子目录各自一行（树的箭头只表示上下级，全部列出）。顺序 = 文件在批里出现的顺序。
  */
-export function optionalGroups(view: PlanView): OptionalGroup[] {
-  const mine = view.files.filter((f) => f.candidate)
+export function optionalGroups(view: PlanView, /** 另有自己那一段的（资料表）。 */ elsewhere: ReadonlySet<string> = new Set()): OptionalGroup[] {
+  const mine = view.files.filter((f) => f.candidate && !elsewhere.has(f.source))
   const byDir = new Map<string, PlanFile[]>()
   for (const f of mine) byDir.set(dirOf(f.entry), [...(byDir.get(dirOf(f.entry)) ?? []), f])
   const out: OptionalGroup[] = []

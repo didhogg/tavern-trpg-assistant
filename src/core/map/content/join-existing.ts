@@ -15,18 +15,20 @@ export interface Joined {
   pairs: Array<{ from: string; to: string }>
   /** 新文件里全都对上了的列表：图上已经有它们，不再画第二遍。 */
   matched: Map<string, Set<string>>
+  /** 每份新文件在图上对上了几条。 */
+  hits: Map<string, number>
 }
 
 /** 这些新来源（只收表和附属资料）和图上现成的地点核对。 */
 export async function joinExisting(a: ImportAnalysis, docs: readonly SourceDoc[], hosts: readonly ExistingHost[], read: ReadItem): Promise<Joined> {
-  const out: Joined = { pairs: [], matched: new Map() }
+  const out: Joined = { pairs: [], matched: new Map(), hits: new Map() }
   const groups = []
   for (const d of docs) groups.push(await groupOf({ a, read }, d))
   for (const h of hosts) {
     const batches = await figureBatches(h.items.filter((i) => i.what === 'thing' && homeOf(i) === 'feature'), h.read, h.hint)
     for (const g of groups) if (hang(g, batches, h.hint?.size ?? null).length) out.pairs.push({ from: g.doc.id, to: h.doc.id })
   }
-  for (const g of groups) if (g.matched.size) out.matched.set(g.doc.id, g.matched)
+  for (const g of groups) { if (g.matched.size) out.matched.set(g.doc.id, g.matched); if (g.hit) out.hits.set(g.doc.id, g.hit) }
   return out
 }
 

@@ -183,7 +183,7 @@ export function readPlaces(raw: Doc): PlacesRead {
     const refs = cols(t).filter((c) => c !== skip).flatMap((col) => { const to = tables.filter((o) => columnNames(col, o.name) && found(t, col, o)); return to.length === 1 ? [{ col, to: to[0]!.key, role: col, back: refsText(t, col) }] : [] })
     return refs.length ? { refs } : {}
   }
-  const frame = frameOf(raw), root: Doc = {}
+  const frame = frameOf(raw), root: Doc = {}, sorting = new Set<string>()
   for (const t of tables) {
     const p = places.find((x) => x.key === t.key), region = cols(t).find((c) => t.rows.filter((r) => r.value[c] !== undefined && r.value[c] !== null).length > 0 && t.rows.every((r) => r.value[c] === undefined || r.value[c] === null || holdsShape(r.value[c])))
     if (!p) {
@@ -195,6 +195,7 @@ export function readPlaces(raw: Doc): PlacesRead {
     }
     const pos = p.at, xy = p.rows.map((r): Pair | null => ('pair' in pos ? pairOf(pos.pair.map((k) => at(r.value, k))) : pairOf(at(r.value, pos.array))))
     const cat = categoryOf(p), item = tableItem(p, refsOf(p, cat?.col))
+    if (cat?.table) sorting.add(cat.table.key)
     delete item.detail.geometryFields
     item.kind = '地点'; item.detail.placed = true
     if (cat) {
@@ -223,5 +224,7 @@ export function readPlaces(raw: Doc): PlacesRead {
     items.push(item)
   }
   const head = [raw, ...Object.values(raw).filter(isObj)].map((v) => text(v.title) || text(v.name)).find(Boolean)
+  // 只用来给地点分类的小表：导入时默认不为它放笔记
+  for (const it of items) if (sorting.has(it.key)) it.detail.usedAsCategory = true
   return { items, objects, root: { ...root, ...(head ? { title: head } : {}), ...(imageRefs(raw).base ? { wantBase: imageRefs(raw).base } : {}) }, problems }
 }

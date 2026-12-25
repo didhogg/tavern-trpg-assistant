@@ -2,6 +2,7 @@
 //   → 按计划落地（建地图集 / 图 / 层级、换底图、导入官方场景、导入日志，最后写来源记录）。落地全用地图 store 已有的动作；不另起存档结构。
 //   分配了才存（驾驶员 12-15）：计划里没分配到任何地图 / 层级 / 笔记库的来源不写存档，这一批新存的原件字节清掉。
 //   放到哪里沿用原来的归属规则：开着战役 = 只进当前战役；没开战役 = 地图库空间（进全局库要用户明确选，由外层入口决定 space）。
+import { planTables } from '../core/map/content/plan-tables'
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
 import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, mapBlockOf, backgroundOf, levelsOf, pluginFlags, type MapView, type SceneData } from '../core/map/data'
 import { analyzeLocation, type LocationAccess } from '../core/map/content/locations'
@@ -56,6 +57,8 @@ interface Deps {
   setLevelGeoref: (id: string, levelId: string, g: Georef | null) => Promise<void>
   renameLevel: (id: string, levelId: string, name: string) => Promise<void>
   importScenes: (drafts: readonly SceneDraft[], target: { atlas: string | null; folder?: string | null; parent: string | null; name: string; quiet?: boolean }) => Promise<string[]>
+  /** 给导进来的资料表各放一篇笔记（folder = 和地图同名的文件夹；null = 最外层）。 */
+  tableNotes: (list: ReadonlyArray<{ name: string; folder: string | null; source: string; item: string }>) => Promise<void>
   /** 日志进笔记库；from = 日志来自哪条来源（笔记上记下）。交回「原编号 → 落地编号」。 */
   importJournal: (text: string, from?: string, to?: { into?: readonly string[]; folders?: readonly Record<string, unknown>[] }) => Promise<{ count: number; ids: Record<string, string> }>
   write: (fn: (map: unknown) => Record<string, unknown>) => void
@@ -467,6 +470,14 @@ export function useMapImport(d: Deps) {
       const mine = new Set(placed.map((x) => x.id))
       for (const put of plan.puts) if (put.as === 'base' && isImage(put.source)) d.write((map) => releaseBaseUse(map, put.map.id, put.level.id, mine))
       res.sources = placed.map((x) => x.id)
+      // 勾着的表各放一篇笔记，和导入是同一步。同一份表文件这个战役里原来就有的（重新读取、补文件）不再放，删掉的那篇也不补回来
+      const hash = (x: SourceDoc): string | undefined => x.files.find((f) => f.path === x.entry)?.hash
+      const had = new Set(readSources(before).sources.filter((s) => s.uses.some((u) => u.as === 'table')).map(hash))
+      const notes = planTables(a, plan).filter((t) => t.on && t.included).flatMap((t) => {
+        const s = placed.find((x) => x.id === t.source), use = s?.uses.find((u) => u.as === 'table')
+        return !s || !use || had.has(hash(s)) ? [] : [{ name: t.name, folder: use.scene ? d.byId.value.get(use.scene)?.name ?? null : null, source: s.id, item: t.item }]
+      })
+      if (notes.length) await d.tableNotes(notes)
     } catch (error) {
       d.restore(before)
       throw new Error(`导入没完成，地图已退回导入前的样子（原始文件还在，可以改了计划再导）：${error instanceof Error ? error.message : String(error)}`, { cause: error })
@@ -488,18 +499,36 @@ export function useMapImport(d: Deps) {
    * 表、附属资料放到已经有的图上：和图上现成的地点核对，对得上就作为附属资料交给那份地点文件，缓存当场按新依赖建好（join-existing.ts）。
    * 交回要一起写的那几份地点文件；placed 里图上已经有的列表改成不再画。编号和原来对不上就不挂，写明原因。
    */
+  const relateKind = (x: SourceDoc): string | undefined => READERS.find((r) => r.id === x.reader)?.relate
+  const isTableSource = (x: SourceDoc): boolean => ['records', 'tables', 'rows'].includes(relateKind(x) ?? '')
+  /** 这张图上现成的地点文件（后来补的资料和它们核对）；newer = 这一次已经换过的。 */
+  async function hostsOn(svc: MapContentService, scene: string, have: readonly SourceDoc[], newer: ReadonlyMap<string, SourceDoc>, problems: string[]): Promise<ExistingHost[]> {
+    const hosts: ExistingHost[] = []
+    for (const s0 of have.filter((x) => !x.parent && !isTableSource(x) && x.reader !== 'none' && x.uses.some((u) => u.scene === scene && (u.as === 'data' || u.as === 'base')))) {
+      const s = newer.get(s0.id) ?? s0
+      let l: LoadedSource
+      try { l = await svc.open(s, have) } catch (e) { problems.push(`「${s.name}」现在读不了，没和它核对：${e instanceof Error ? e.message : String(e)}`); continue }
+      const hint = await pageHint(s, async (path) => { const f = s.files.find((x) => x.path === path); return f ? new Blob([(await d.bytes(f)) as BlobPart], { type: f.mime }) : null }) as HostHint | undefined
+      hosts.push({ doc: s, items: l.items, read: async (item) => ((await svc.withItem(l, item)).objects.get(item) ?? []).map((o) => o.value), ...(hint ? { hint } : {}) })
+    }
+    return hosts
+  }
+  /** 补到已有的图以前先核对一次（预览写的要和落地一样）：每份新来源在图上对上了几条。什么都不写。 */
+  async function previewJoin(a: ImportAnalysis, scene: string): Promise<Map<string, number>> {
+    const svc = d.svc()
+    if (!svc) return new Map()
+    const have = readSources(d.snapshot()).sources, docs = a.docs.filter((x) => !x.parent && isTableSource(x))
+    if (!docs.length) return new Map()
+    const hosts = await hostsOn(svc, scene, have, new Map(), [])
+    const read = async (id: string, item: string): Promise<unknown[]> => ((await svc.withItem(a.loaded[id]!, item)).objects.get(item) ?? []).map((o) => o.value)
+    return (await joinExisting(a, docs, hosts, read)).hits
+  }
+
   async function joinTables(svc: MapContentService, a: ImportAnalysis, placed: SourceDoc[], before: unknown, made: ReadonlySet<string>, res: PlaceResult): Promise<SourceDoc[]> {
-    const have = readSources(before).sources, out = new Map<string, SourceDoc>(), kind = (x: SourceDoc): string | undefined => READERS.find((r) => r.id === x.reader)?.relate, isTable = (x: SourceDoc): boolean => ['records', 'tables', 'rows'].includes(kind(x) ?? '')
+    const have = readSources(before).sources, out = new Map<string, SourceDoc>(), isTable = isTableSource
     const read = async (id: string, item: string): Promise<unknown[]> => ((await svc.withItem(a.loaded[id]!, item)).objects.get(item) ?? []).map((o) => o.value)
     for (const scene of new Set(placed.flatMap((x) => (isTable(x) ? x.uses.flatMap((u) => (u.scene && !made.has(u.scene) ? [u.scene] : [])) : [])))) {
-      const mine = placed.filter((x) => isTable(x) && x.uses.some((u) => u.scene === scene)), hosts: ExistingHost[] = []
-      for (const s0 of have.filter((x) => !x.parent && !isTable(x) && x.reader !== 'none' && x.uses.some((u) => u.scene === scene && (u.as === 'data' || u.as === 'base')))) {
-        const s = out.get(s0.id) ?? s0
-        let l: LoadedSource
-        try { l = await svc.open(s, have) } catch (e) { res.problems.push(`「${s.name}」现在读不了，没和它核对：${e instanceof Error ? e.message : String(e)}`); continue }
-        const hint = await pageHint(s, async (path) => { const f = s.files.find((x) => x.path === path); return f ? new Blob([(await d.bytes(f)) as BlobPart], { type: f.mime }) : null }) as HostHint | undefined
-        hosts.push({ doc: s, items: l.items, read: async (item) => ((await svc.withItem(l, item)).objects.get(item) ?? []).map((o) => o.value), ...(hint ? { hint } : {}) })
-      }
+      const mine = placed.filter((x) => isTable(x) && x.uses.some((u) => u.scene === scene)), hosts = await hostsOn(svc, scene, have, out, res.problems)
       const got = await joinExisting(a, mine, hosts, read)
       for (const h of hosts) {
         const files = got.pairs.filter((p) => p.to === h.doc.id).flatMap((p) => a.docs.find((x) => x.id === p.from)!.files)
@@ -587,7 +616,7 @@ export function useMapImport(d: Deps) {
   }
 
   return {
-    importStep: progress, analyzeFiles, analyzeBatch, analyzeFrom, buildPlan: auto, planView: preview, validatePlan: check, placePlan, placeFile, placeAnalyzedImage, discardAnalysis,
+    importStep: progress, analyzeFiles, analyzeBatch, analyzeFrom, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, placeFile, placeAnalyzedImage, discardAnalysis,
     cancelImport: () => { for (const c of running.values()) c.abort(new Error('已取消导入')) },
   }
 }

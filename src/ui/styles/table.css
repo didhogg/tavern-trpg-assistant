@@ -82,3 +82,8 @@
 .trt-rels__group em { color: var(--text3); font-style: normal; }
 .trt-rels__list { margin: 0; padding: 0 0 0 18px; list-style: none; }
 .trt-rels__row { width: 100%; min-height: 26px; padding: 0 4px; overflow: hidden; border: 0; background: transparent; color: var(--primary-text); font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+/* 导入预览里的资料表 */
+.mn-prev__tables { margin-top: var(--sp-2); }
+.mn-prev__tlist { margin: 0; padding: 0; list-style: none; }
+.mn-prev__trow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 30px; padding: 0 4px; }
+.mn-prev__why { flex-basis: 100%; margin: 0 0 0 26px; color: var(--text3); font-size: var(--fs-xs); }

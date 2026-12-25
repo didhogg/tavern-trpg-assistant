@@ -20,7 +20,7 @@ type Doc = Record<string, unknown>
 type Size = { width: number; height: number }
 const isObj = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
 export interface Table { item: CatalogItem; label: string; list?: RecordList; rows: Row[] }
-export interface Group { doc: SourceDoc; json: boolean; frame: Size | null; tables: Table[]; placed: string[]; home?: RelEnd; /** 全部挂到别的对象上了、不用单独列的子层。 */ matched: Set<string>; why?: string }
+export interface Group { doc: SourceDoc; json: boolean; frame: Size | null; tables: Table[]; placed: string[]; home?: RelEnd; /** 全部挂到别的对象上了、不用单独列的子层。 */ matched: Set<string>; why?: string; /** 在图形上对上了几条。 */ hit?: number }
 interface Input { a: ImportAnalysis; docs: SourceDoc[]; read: ReadItem; out: MapRelations; asFile: (doc: SourceDoc) => Promise<void> }
 
 const propsOf = (v: unknown): Doc => (isObj(v) && isObj(v.properties) ? v.properties : {})
@@ -40,6 +40,7 @@ export function hang(g: Group, batches: ReadonlyArray<{ figures: Figure[] }>, si
     const rows = scaleRows(t.rows, g.frame, size), ok = new Set<string>()
     for (const b of batches) { const m = matchRecords(b.figures, rows); if (m.ok) for (const [, r] of m.pairs) ok.add(r.id); else if (b.figures.length === t.rows.length) g.why ??= m.why }
     if (!ok.size) continue
+    g.hit = (g.hit ?? 0) + ok.size
     got.push(`${t.label} ${ok.size} 条`)
     // 图上全都有了的列表不再单独列一层；还有多出来的照样列（有位置的画成点）
     if (ok.size === t.rows.length) g.matched.add(t.item.key)

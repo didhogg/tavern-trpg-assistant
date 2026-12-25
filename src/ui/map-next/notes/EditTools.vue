@@ -22,6 +22,7 @@ import PillPopover from './PillPopover.vue'
 import Pop from './Pop.vue'
 import { useModalStore } from '../../../stores/modal'
 import TablePickDialog from '../table/TablePickDialog.vue'
+import { openAddMap } from '../add-map'
 import type { TableKey } from '../table/model'
 import { putBlock } from './commands'
 import { insertItems, type InsertHooks, type InsertItem, type PillId, type ToolHooks } from './insert-items'
@@ -97,7 +98,7 @@ function addBlank(raw: string, model: PillModel): void {
 const refs = useInsert({ editor: () => props.editor, spec: () => props.spec })
 /** 挑一张资料表，插在光标这里。 */
 function pickTable(): void {
-  useModalStore().open({ key: 'table-pick', title: '插入资料表', component: markRaw(TablePickDialog), variant: 'dialog', width: 420, height: 460, props: { pick: (t: TableKey) => {
+  useModalStore().open({ key: 'table-pick', title: '插入资料表', component: markRaw(TablePickDialog), variant: 'dialog', width: 420, height: 460, props: { importFile: () => openAddMap({ tab: 'import' }), pick: (t: TableKey) => {
     const e = props.editor
     if (e.isDestroyed) return
     putBlock(e.state, (tr) => e.view.dispatch(tr), e.schema.nodes.dataTable!.create({ data: { type: 'trpgTable', source: t.source, item: t.item } }))

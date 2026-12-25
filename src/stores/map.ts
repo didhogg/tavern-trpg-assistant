@@ -2150,10 +2150,22 @@ export const useMapStore = defineStore('map', () => {
   /** 能挂笔记、能连关联的全部图层：图上的加上资料表。 */
   const heldLayers = computed(() => [...allLayers.value, ...tableLayers.value])
   const tableApi = useMapTables({ app, raw, sources, everyLayer: computed(() => [...layerRead.value.layers, ...sourceLayerViews.value]), limited: () => local.value?.sight === 'limited', readOnly, write, remember: (step) => rememberStep(step) })
+  /** 导进来的资料表各放一篇同名笔记，里面就是那张表。 */
+  async function addTableNotes(list: ReadonlyArray<{ name: string; folder: string | null; source: string; item: string }>): Promise<void> {
+    const made = new Map<string, string>()
+    for (const t of list) {
+      let folder: string | null = null
+      if (t.folder) {
+        folder = made.get(t.folder) ?? noteApi.noteFolders.value.find((f) => f.name === t.folder && !f.parent)?.id ?? await noteApi.createNoteFolder(t.folder, null)
+        made.set(t.folder, folder)
+      }
+      await noteApi.createNote({ name: t.name, folder, ...(folder ? {} : { top: true }), entries: [{ type: 'trpgTable', source: t.source, item: t.item }] })
+    }
+  }
   const noteApi = useMapNotes({ raw, readOnly, allLayers: heldLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t), sight: () => sightOf(campaign.owner?.ownerKey ?? null), context: writeContext })
   const importApi = useMapImport({
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原始文件「${f.path}」`); return b.bytes },
-    byId, view, createAtlas, createFolder, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from, to) => noteApi.importJournal(t, from, to), write, ensureSources, judgeLater, open,
+    byId, view, createAtlas, createFolder, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from, to) => noteApi.importJournal(t, from, to), tableNotes: addTableNotes, write, ensureSources, judgeLater, open,
     recordsOn: (scene) => src.sources.value.filter((s) => s.reader === 'records' && s.uses.some((u) => u.scene === scene)).flatMap((s) => { const l = src.loadedSources.value.get(s.id); return l ? [l] : [] }),
     lookAt: (id, levelId) => { if (local.value) local.value.levels[id] = levelId },
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),

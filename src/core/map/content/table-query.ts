@@ -61,6 +61,9 @@ const propsOf = (v: unknown): Doc => (isObject(v) ? (v.type === 'Feature' ? (isO
 /** 列的次序和原来的表头；读取器没写的看内容。 */
 const columnsOf = (it: CatalogItem): Array<{ key: string; name: string }> => (Array.isArray(it.detail.columns) ? it.detail.columns as Array<{ key: string; name: string }> : (Array.isArray(it.detail.propertyKeys) ? it.detail.propertyKeys as string[] : []).map((key) => ({ key, name: key }))).filter((c) => !c.key.startsWith('_') || c.key === '_group')
 
+/** 一张表叫什么：一份文件就是一张表的（分隔表、标记单子）叫文件名，别的叫列表自己的名字。 */
+export const tableLabel = (file: string, it: Pick<CatalogItem, 'key' | 'name'>): string => (it.key === 'rows' || it.name === 'markers' ? file.replace(/\.[^.]+$/, '') : it.name)
+
 const chosen = (t: { s: SourceDoc; it: CatalogItem }): string | undefined => settingOf(t.s, t.it.key).name
 
 export class TableQuery {
@@ -109,7 +112,7 @@ export class TableQuery {
     const p = parseSourceLayerId(ref.layer)
     return p ? (await this.all()).find((t) => t.s.id === p.source && t.it.key === p.item) ?? null : null
   }
-  private static label(t: Table): string { return settingOf(t.s, t.it.key).label ?? (t.it.key === 'rows' || t.it.name === 'markers' ? t.s.name.replace(/\.[^.]+$/, '') : t.it.name) }
+  private static label(t: Table): string { return settingOf(t.s, t.it.key).label ?? tableLabel(t.s.name, t.it) }
   private static nameOf(t: Table, id: string, p: Doc): string {
     const chosen = settingOf(t.s, t.it.key).name, from = t.it.detail.nameFrom
     if (chosen === undefined && Array.isArray(from)) { const n = namesOf(p, from as string[])[0]; if (n) return plainWiki(n) }
