@@ -118,6 +118,17 @@ describe('整份对不上、作者分的层各自去对', () => {
     expect((await two((l) => (l === '田' ? fit(0, 95) : null))()).map((x) => x.sure)).toEqual(['computed'])
     expect((await two((l) => (l === '田' ? fit(0, 95) : fit(1, 99)))())[0]!.place).toMatchObject({ c: 1 })
   })
+  it('图幅一样大：先一对一放；整份核对不过就按分类各自核对，过了就用；图幅不一样大的不这么放', async () => {
+    const go = async (width: number, ok: (n: number) => boolean) => {
+      const calls: Array<[number, boolean]> = [], node = { ...pic({ vector: true }), size: { width, height: 500 } }
+      const nodes: RelNode[] = [{ end: { source: '图.s' }, role: 'layer', name: '图', order: 0, ...node, seed: { level: { base: '图.s' } } }, { end: { source: '城.g' }, role: 'layer', name: '城', order: 2 }], rel: MapRelations = { nodes, relations: [] }
+      const shapes = [...[...grid(10, 0, 0, 500, 500), [0, 0], [500, 500]].map((p) => ({ ...point(p as never), properties: { type: '房' }, layer: 'features' })), ...grid(8, 0, 0, 500, 500).map((p) => ({ ...point(p), properties: { type: '田' }, layer: 'features' }))]
+      await locate({ rel, entryOf: (s) => s, nameOf: (s) => s, eyes: { shapes: async () => shapes, lines: async (_p, geo, frame) => { calls.push([geo.length, !!frame]); return frame && ok(geo.length) ? { ...fit(0, 97), match: { pick: 1, fit: fit(0, 97).match.fit } } as never : null } } })
+      return { sure: rel.relations.map((x) => x.sure), calls }
+    }
+    expect((await go(500, (n) => n === 20)).sure).toEqual(['computed']); const part = await go(500, (n) => n === 8); expect(part.sure).toEqual(['computed']); expect(part.calls.every((c) => c[1])).toBe(true)
+    expect((await go(500, () => false)).calls.some((c) => !c[1])).toBe(true); expect((await go(700, () => true)).calls.every((c) => !c[1])).toBe(true)
+  })
   it('两层求出来的位置不一样：分不清，不合', async () => expect(await two((l) => (l === '田' ? fit(0, 95) : fit(200, 99)))()).toEqual([]))
 })
 

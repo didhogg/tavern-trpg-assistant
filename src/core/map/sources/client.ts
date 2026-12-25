@@ -4,6 +4,7 @@ import type { ClaimResult } from './worker-claim'
 import type { OriginalFile, SourceRecord } from './types'
 import type { RasterBand, WindowData } from './readers/gdal'
 import type { UnreadFile } from './worker-files'
+import type { Affine } from './align-check'
 import type { Drawn, LineMatch, Lines } from './align-match'
 import type { TilesSame } from './tiles-same'
 
@@ -28,7 +29,7 @@ export interface ReaderClient {
   /** 两份瓦片是不是同一张图（比内容）；缩放级接不上 = null。 */
   sameTiles(files: OriginalFile[], pair: [TileRefSet, TileRefSet]): Promise<TilesSame | null>
   /** 两张线稿对位置（OpenCV）；a = 同一份数据的几种朝向。配对太少 = null。 */
-  align(a: Drawn[], b: Lines, n: number): Promise<LineMatch | null>
+  align(a: Drawn[], b: Lines, n: number, direct?: Affine): Promise<LineMatch | null>
   stats(): Promise<{ gdalInits: number; builds: number; fileReads: { count: number; bytes: number } }>
   /** 关掉后台线程（释放 GDAL 和它的内存）。 */
   close(): void
@@ -79,7 +80,7 @@ export function readerClient(workerUrl: URL, dbName: string): ReaderClient {
     pmtilesTile: (files, source, z, x, y) => send({ op: 'pmtilesTile', dbName, files, source, z, x, y }),
     native: (files, source, item, id) => send({ op: 'native', dbName, files, source, item, objectId: id }),
     sameTiles: (files, pair) => send({ op: 'sameTiles', dbName, files, pair }),
-    align: (a, b, n) => send({ op: 'align', a, b, n }),
+    align: (a, b, n, direct) => send({ op: 'align', a, b, n, ...(direct ? { direct } : {}) }),
     stats: () => send({ op: 'stats' }),
     close() {
       worker?.terminate()

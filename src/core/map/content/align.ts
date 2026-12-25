@@ -3,6 +3,7 @@
 //   配上的换成配准。数据正着、上下翻转各画一张：OpenCV 的 ORB 不认镜像，而数据的 y 轴常和图片相反。
 import type { Geometry, Position } from 'geojson'
 import { georefFromPoints, type Georef } from '../georef'
+import type { Affine } from '../sources/align-check'
 import type { Drawn, LineMatch, Lines } from '../sources/align-match'
 
 export const DRAW = 1600
@@ -13,7 +14,11 @@ const MIN_SHAPES = 8
 const COVER = 0.25
 
 export interface Matched { georef: Georef; match: LineMatch }
-export type Matcher = (a: Drawn[], b: Lines, n: number) => Promise<LineMatch | null>
+export type Matcher = (a: Drawn[], b: Lines, n: number, direct?: Affine) => Promise<LineMatch | null>
+/** 一份数据的整个范围：[左, 上, 右, 下]，数据自己的坐标。 */
+export type Range = readonly [number, number, number, number]
+/** 图幅算不算一样大：宽、高都差不到 1%。 */
+const SAME_SIZE = 0.01
 
 function sheet(): CanvasRenderingContext2D {
   const c = document.createElement('canvas')
@@ -70,30 +75,49 @@ export function linesOf(list: ReadonlyArray<Geometry | null>): Position[][] {
   return out
 }
 
-/** 拿一张 SVG 和一份数据对位置；对不上 = null。交回的配准是「图片像素 ↔ 数据坐标」。 */
-export async function alignLines(match: Matcher, svg: Lines, size: { width: number; height: number }, geometries: ReadonlyArray<Geometry | null>): Promise<Matched | null> {
-  const lines = linesOf(geometries)
-  if (lines.length < MIN_SHAPES) return null
+type Size = { width: number; height: number }
+const rangeOf = (lines: readonly Position[][]): Range | null => {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
   for (const l of lines) for (const p of l) { x0 = Math.min(x0, p[0]!); x1 = Math.max(x1, p[0]!); y0 = Math.min(y0, p[1]!); y1 = Math.max(y1, p[1]!) }
-  if (!(x1 > x0) || !(y1 > y0)) return null
-  const k = DRAW / Math.max(x1 - x0, y1 - y0)
+  return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : null
+}
+/** 数据正着、上下翻各画一张线稿：frame 这么大的一片铺满。 */
+function draw(lines: readonly Position[][], [x0, y0, x1, y1]: Range) {
+  const k = DRAW / Math.max(x1 - x0, y1 - y0), w = (x1 - x0) * k, h = (y1 - y0) * k
   const at = [(p: readonly number[]): [number, number] => [(p[0]! - x0) * k, (p[1]! - y0) * k], (p: readonly number[]): [number, number] => [(p[0]! - x0) * k, (y1 - p[1]!) * k]]
-  const drawn = at.map((to) => {
+  const drawn = at.map((to): Drawn => {
     const g = sheet()
     g.strokeStyle = '#000'; g.lineWidth = STROKE
     for (const l of lines) { g.beginPath(); l.forEach((p, i) => { const [x, y] = to(p); if (i) g.lineTo(x, y); else g.moveTo(x, y) }); g.stroke() }
-    return { ...grey(g, (x1 - x0) * k, (y1 - y0) * k), strokes: lines.map((l) => Float32Array.from(l.flatMap((p) => to(p)))) }
+    return { ...grey(g, w, h), strokes: lines.map((l) => Float32Array.from(l.flatMap((p) => to(p)))) }
   })
-  const r = await match(drawn, svg, DRAW)
-  if (!r?.ok) return null
+  return { at, w, h, drawn }
+}
+/** 线稿上的变换 → 配准。数据放到图上，宽和高都要占到图的 25%：整份数据缩成一个点也能骗过前面几项。 */
+function matched(r: LineMatch, at: ReturnType<typeof draw>['at'], [x0, y0, x1, y1]: Range, size: Size): Matched | null {
   const s = Math.max(size.width, size.height) / DRAW
   const pairs = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map((p) => {
     const [u, v] = at[r.pick]!(p)
     return { px: { x: (r.m[0] * u + r.m[1] * v + r.m[2]) * s, y: (r.m[3] * u + r.m[4] * v + r.m[5]) * s }, data: { x: p[0]!, y: p[1]! } }
   })
-  // 数据放到图上，宽和高都要占到图的 25%：整份数据缩成一个点也能骗过前面几项
   const xs = pairs.map((p) => p.px.x), ys = pairs.map((p) => p.px.y)
   if ((Math.max(...xs) - Math.min(...xs)) / size.width < COVER || (Math.max(...ys) - Math.min(...ys)) / size.height < COVER) return null
   return { georef: { ...georefFromPoints(pairs).georef, source: 'computed' }, match: r }
+}
+
+/** 数据整份的范围和图是不是一样大。 */
+export const sameSize = ([x0, y0, x1, y1]: Range, size: Size): boolean => Math.abs(x1 - x0 - size.width) <= size.width * SAME_SIZE && Math.abs(y1 - y0 - size.height) <= size.height * SAME_SIZE
+/** 图幅一样大：位置是写明的，一对一放上去，正着、上下翻各核对一次。frame = 数据整份的范围（geometries 可以只是其中一类）。核对不过 = null。 */
+export async function placeLines(match: Matcher, svg: Lines, size: Size, geometries: ReadonlyArray<Geometry | null>, frame: Range): Promise<Matched | null> {
+  const lines = linesOf(geometries), own = rangeOf(lines)
+  if (lines.length < MIN_SHAPES || !own || own[0] < frame[0] || own[1] < frame[1] || own[2] > frame[2] || own[3] > frame[3]) return null
+  const d = draw(lines, frame), r = await match(d.drawn, svg, DRAW, [svg.w / d.w, 0, 0, 0, svg.h / d.h, 0])
+  return r?.ok ? matched(r, d.at, own, size) : null
+}
+/** 拿一张 SVG 和一份数据对位置；对不上 = null。交回的配准是「图片像素 ↔ 数据坐标」。 */
+export async function alignLines(match: Matcher, svg: Lines, size: Size, geometries: ReadonlyArray<Geometry | null>): Promise<Matched | null> {
+  const lines = linesOf(geometries), own = rangeOf(lines)
+  if (lines.length < MIN_SHAPES || !own) return null
+  const d = draw(lines, own), r = await match(d.drawn, svg, DRAW)
+  return r?.ok ? matched(r, d.at, own, size) : null
 }

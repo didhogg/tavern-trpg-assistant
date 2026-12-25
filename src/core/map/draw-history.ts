@@ -6,7 +6,8 @@ import { MAX_PIN_HISTORY } from './positions'
 import { rewrite } from './level-move'
 
 export type DrawTarget =
-  | { type: 'feature'; layer: string; id: string }
+  /** index = 手画的点删掉前排第几（撤销放回原位，不改叠放次序）。 */
+  | { type: 'feature'; layer: string; id: string; index?: number }
   | { type: 'wall' | 'template'; scene: string; id: string }
   /** 场景图块（scene.tiles）；index = 删除前在集合里的位置（撤销删除放回原位，不改遮挡关系）。 */
   | { type: 'tile'; scene: string; id: string; index?: number }

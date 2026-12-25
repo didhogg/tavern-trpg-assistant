@@ -4,7 +4,8 @@ import { TrpgDatabase } from '../../db'
 import { MapCacheDatabase, cacheDbName } from './cache-db'
 import { closeDataset, gdalInits, lastTiming, nativeGeometry, openDataset, rasterBands, readWindow, readWindowScaled, startGdal, type Dataset, type Gdal, type RasterBand, type WindowData } from './readers/gdal'
 import { cacheKey } from './registry'
-import { loadCv, matchLines, type Drawn, type Lines } from './align-match'
+import type { Affine } from './align-check'
+import { checkPlaced, loadCv, matchLines, type Drawn, type Lines } from './align-match'
 import { sameTiles, type TileSet } from './tiles-same'
 import type { TileService } from './builders/tiles'
 import { tileUrl } from '../content/tiles'
@@ -28,7 +29,7 @@ export type ReaderRequest =
   | { op: 'pmtilesPage'; dbName: string; files: OriginalFile[]; source: SourceRecord; offset: number; limit: number }
   | { op: 'pmtilesTile'; dbName: string; files: OriginalFile[]; source: SourceRecord; z: number; x: number; y: number }
   | { op: 'sameTiles'; dbName: string; files: OriginalFile[]; pair: [TileRefSet, TileRefSet] }
-  | { op: 'align'; a: Drawn[]; b: Lines; n: number }
+  | { op: 'align'; a: Drawn[]; b: Lines; n: number; direct?: Affine }
   | { op: 'cancel'; job: number }
   | { op: 'stats' }
 
@@ -139,7 +140,7 @@ async function handle(id: number, req: ReaderRequest): Promise<unknown> {
       }
       try { return await sameTiles(await set(req.pair[0]), await set(req.pair[1])) } finally { closing.forEach((f) => f()) }
     }
-    case 'align': return matchLines(await loadCv(new URL('opencv/opencv.js', self.location.href)), req.a, req.b, req.n)
+    case 'align': { const cv = await loadCv(new URL('opencv/opencv.js', self.location.href)); return req.direct ? checkPlaced(cv, req.a, req.b, req.n, req.direct) : matchLines(cv, req.a, req.b, req.n) }
     case 'cancel': cancelled.add(req.job); return true
     case 'stats': return { gdalInits: gdalInits(), builds, fileReads: { ...fileReads } }
   }

@@ -14,6 +14,8 @@ export interface ObjectModel {
   /** 名字左边的小图（图块的贴图）。 */
   thumb?: string
   name: string
+  /** 改名格子里的原文，和显示的不一样才给（词条的括号）。 */
+  nameText?: string
   /** 没有 = 名字不能改。存不上就抛出原因。 */
   rename?: (s: string) => void | Promise<void>
   /** 名字能清空（图钉：清空就跟着笔记标题走）。 */

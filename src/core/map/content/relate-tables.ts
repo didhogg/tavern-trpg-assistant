@@ -19,12 +19,34 @@ import { bindTarget, type BindTable } from './table-bind'
 type Doc = Record<string, unknown>
 type Size = { width: number; height: number }
 const isObj = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
-interface Table { item: CatalogItem; label: string; list?: RecordList; rows: Row[] }
-interface Group { doc: SourceDoc; json: boolean; frame: Size | null; tables: Table[]; placed: string[]; home?: RelEnd; /** 全部挂到别的对象上了、不用单独列的子层。 */ matched: Set<string>; why?: string }
+export interface Table { item: CatalogItem; label: string; list?: RecordList; rows: Row[] }
+export interface Group { doc: SourceDoc; json: boolean; frame: Size | null; tables: Table[]; placed: string[]; home?: RelEnd; /** 全部挂到别的对象上了、不用单独列的子层。 */ matched: Set<string>; why?: string }
 interface Input { a: ImportAnalysis; docs: SourceDoc[]; read: ReadItem; out: MapRelations; asFile: (doc: SourceDoc) => Promise<void> }
 
 const propsOf = (v: unknown): Doc => (isObj(v) && isObj(v.properties) ? v.properties : {})
-async function groupOf(c: Input, doc: SourceDoc): Promise<Group> {
+/** 界面线程读到的那份画面里的地点（SVG）。 */
+export interface HostHint { places?: SvgHintPlace[]; size?: Size }
+/** 一份地点文件里的图形，几层分开核对。 */
+export async function figureBatches(items: readonly CatalogItem[], read: (item: string) => Promise<readonly unknown[]>, hint?: HostHint): Promise<Array<{ figures: Figure[] }>> {
+  if (hint?.places) return svgFigures(hint.places)
+  const out: Array<{ figures: Figure[] }> = []
+  for (const it of items) out.push(...figuresOf((await read(it.key)).map((value, i) => ({ id: String(i), value })), it.detail.naming))
+  return out
+}
+/** 一份资料的各个列表和图形核对：对上了几条（写原因用）；全对上的列表记进 matched。 */
+export function hang(g: Group, batches: ReadonlyArray<{ figures: Figure[] }>, size: Size | null): string[] {
+  const got: string[] = []
+  for (const t of g.tables.filter((x) => !x.list?.tablesOnly)) {
+    const rows = scaleRows(t.rows, g.frame, size), ok = new Set<string>()
+    for (const b of batches) { const m = matchRecords(b.figures, rows); if (m.ok) for (const [, r] of m.pairs) ok.add(r.id); else if (b.figures.length === t.rows.length) g.why ??= m.why }
+    if (!ok.size) continue
+    got.push(`${t.label} ${ok.size} 条`)
+    // 图上全都有了的列表不再单独列一层；还有多出来的照样列（有位置的画成点）
+    if (ok.size === t.rows.length) g.matched.add(t.item.key)
+  }
+  return got
+}
+export async function groupOf(c: Pick<Input, 'a' | 'read'>, doc: SourceDoc): Promise<Group> {
   const l = c.a.loaded[doc.id]!, root = l.root as { form?: string; frame?: Size | null } | undefined, json = root?.form !== undefined, form: RecordForm | undefined = RECORD_FORMS.find((f) => f.id === root?.form)
   const tables: Table[] = []
   for (const item of l.items.filter((i) => i.what === 'thing')) {
@@ -72,19 +94,9 @@ export async function relateTables(c: Input): Promise<void> {
     // 和图形核对
     const hosts = a.docs.filter((d) => !d.parent && topOf(d.entry) === top && !c.docs.includes(d) && !sourceCan(a, d).none)
     for (const h of hosts) {
-      const hint = a.hints?.[h.id] as { places?: SvgHintPlace[]; size?: Size } | undefined
-      const batches: Array<{ figures: Figure[] }> = hint?.places ? svgFigures(hint.places) : []
-      if (!hint?.places) for (const it of a.loaded[h.id]!.items) if (it.what === 'thing' && homeOf(it) === 'feature') batches.push(...figuresOf((await c.read(h.id, it.key)).map((value, i) => ({ id: String(i), value })), it.detail.naming))
+      const hint = a.hints?.[h.id] as HostHint | undefined, batches = await figureBatches(a.loaded[h.id]!.items.filter((i) => i.what === 'thing' && homeOf(i) === 'feature'), (item) => c.read(h.id, item), hint)
       for (const g of mine) {
-        const got: string[] = []
-        for (const t of g.tables.filter((x) => !x.list?.tablesOnly)) {
-          const rows = scaleRows(t.rows, g.frame, hint?.size ?? null), ok = new Set<string>()
-          for (const b of batches) { const m = matchRecords(b.figures, rows); if (m.ok) for (const [, r] of m.pairs) ok.add(r.id); else if (b.figures.length === t.rows.length) g.why ??= m.why }
-          if (!ok.size) continue
-          got.push(`${t.label} ${ok.size} 条`)
-          // 图上全都有了的列表不再单独列一层；还有多出来的照样列（有位置的画成点）
-          if (ok.size === t.rows.length) g.matched.add(t.item.key)
-        }
+        const got = hang(g, batches, hint?.size ?? null)
         if (!got.length) continue
         rel('depends', { source: g.doc.id }, { source: h.id }, `${got.join('、')}都对上了`)
         g.home ??= { source: h.id }

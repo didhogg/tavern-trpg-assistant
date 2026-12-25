@@ -11,8 +11,8 @@ import { mergeBlocker, mergeImpact, mergeLevelAsVersion } from '../core/map/vers
 import { sceneTilesOf, tileOnLevel } from '../core/map/scene-frame'
 import { tilesAt } from '../core/map/scene-hit'
 import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, pluginFlags, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
-import { addFeatures, carryZ, featureOrigin, FEATURE_STYLE_KEY, kindLabel, mergeFeatureStyle, nameColumnTaken, nameValue, selectKindOf, type LayerKind, asRegions } from '../core/map/layers'
-import { categoryRaw, deleteLayer as dropLayerDoc } from '../core/map/layers'
+import { addFeatures, carryZ, featureOrigin, FEATURE_STYLE_KEY, kindLabel, mergeFeatureStyle, nameColumnTaken, nameText, selectKindOf, type LayerKind, asRegions } from '../core/map/layers'
+import { categoryRaw, featureIndex, deleteLayer as dropLayerDoc } from '../core/map/layers'
 import { anchorOf, drawItems, isFeatureHidden, featureName, findFeature, layerGeoJson, layersOn, projectLayer, putLayers, scaleSceneLayers, type LayerDraft, type LayerStyle, type MapLayer, type MapFeature } from '../core/map/layers'
 import { ATTACHED, deleteFeatures, deleteLayer, editedProps, patchLayer, putRawFeature, rawFeature, renameFeatureWrite, resetFeatureProp, restoreAllEdits, restoreFeature, setFeatureGeometry, setFeatureProps, setLayerSpatial, type SpatialChange } from '../core/map/content/write'
 import { useMapSources } from './map-sources'
@@ -1639,6 +1639,11 @@ export const useMapStore = defineStore('map', () => {
     const keys = new Set(lost.map(refKey)), r = cutDead(isObject(before) ? before : {}, next, (x) => keys.has(refKey(x)), opts)
     return { map: r.map, step: r.patch && { target: { type: 'rels' }, before: { cut: r.patch }, after: { cut: r.patch } } }
   }
+  /** 这几条改之前、改之后各一步；删掉的记下原来排第几，靠后的先记（撤销是倒着放回的，靠前的先回位，次序才对）。 */
+  function featureSteps(was: unknown, layer: string, ids: readonly string[], before: ReadonlyArray<Record<string, unknown> | null>, after: ReadonlyArray<Record<string, unknown> | null>): DrawStep[] {
+    return ids.map((id, i) => { const index = before[i] && !after[i] ? featureIndex(was, layer, id) : -1; return { index, step: { target: { type: 'feature', layer, id, ...(index >= 0 ? { index } : {}) }, before: before[i]!, after: after[i]! } satisfies DrawStep } })
+      .sort((a, b) => b.index - a.index).map((x) => x.step)
+  }
   /** 这一层还在不在。表不要求先读出来：独立的表不跟着哪张图，没人替它先打开；存档里有这张表就能改。 */
   const layerFor = (id: string): boolean => { const at = isTableLayer(id) ? parseSourceLayerId(id) : null; return at ? sources.value.some((s) => s.id === at.source && s.uses.some((u) => u.as === 'table')) : allLayers.value.some((x) => x.id === id) }
   function commitObject(layerId: string, ids: readonly string[], run: (map: unknown, layer: string) => Record<string, unknown>, opts: { layerName?: (layer: string) => DrawStep['layerName'] } & DeleteOpts = {}): WriteResult {
@@ -1672,7 +1677,7 @@ export const useMapStore = defineStore('map', () => {
         throw new WriteError('failed', `没写进去，原样没动：${failMessage(e)}`)
       }
       if (splitPairs.length) { drawHistory.value = rewriteHistory(drawHistory.value, splitPairs); rekeySelection(splitPairs) }
-      ids.forEach((id, i) => parts.push({ target: { type: 'feature', layer: target, id }, before: before[i]!, after: after[i]!, ...(opts.layerName?.(target) ? { layerName: opts.layerName(target)! } : {}) }))
+      parts.push(...featureSteps(map, target, ids, before, after).map((x) => ({ ...x, ...(opts.layerName?.(target) ? { layerName: opts.layerName(target)! } : {}) })))
       if (relStep) parts.push(relStep)
       rememberStep(groupOf(parts))
       return written(`${target}/${ids[0] ?? ''}`, notes)
@@ -1712,10 +1717,11 @@ export const useMapStore = defineStore('map', () => {
         const next = g.run(map, target)
         const after = g.ids.map((id) => rawFeature(next, target, id))
         // 换图层的不算删：下面整个换成新键
-        const cut = relsAfter(map, next, lostFeatures(map, next, target, g.ids.filter((id) => !moving.has(`${g.layerId}/${id}`))), opts)
+        const was = map, cut = relsAfter(map, next, lostFeatures(map, next, target, g.ids.filter((id) => !moving.has(`${g.layerId}/${id}`))), opts)
         map = cut.map
         if (!firstKey) firstKey = `${target}/${g.ids[0]}`
-        g.ids.forEach((id, i) => { if (JSON.stringify(before[i]) !== JSON.stringify(after[i])) changed = true; parts.push({ target: { type: 'feature', layer: target, id }, before: before[i]!, after: after[i]! }) })
+        if (g.ids.some((_, i) => JSON.stringify(before[i]) !== JSON.stringify(after[i]))) changed = true
+        parts.push(...featureSteps(was, target, g.ids, before, after))
         if (cut.step) parts.push(cut.step)
       }
       // 换了图层 / 重新分配编号：存档里写着旧要素键的关联、笔记提及、队伍位置一起换成新键（同一次提交；撤销一起换回）
@@ -1856,7 +1862,7 @@ export const useMapStore = defineStore('map', () => {
     if (!next) throw new WriteError('invalid', '名称不能为空')
     const field = hit.layer.fields.name
     if (!field && nameColumnTaken(hit.layer)) throw new WriteError('invalid', '这个图层已有叫 name 的属性，但没有被识别为名称列，没有改')
-    if (field && nameValue(hit.layer, hit.feature) === next) return unchanged(key)
+    if (field && nameText(hit.layer, hit.feature) === next) return unchanged(key)
     return commitObject(hit.layer.id, [hit.feature.id], (map, lid) => renameFeatureWrite(map, lid, hit.feature.id, field, next), { layerName: (lid) => (field ? undefined : { layer: lid, before: undefined, after: 'name' }) })
   }
   /** 改一条要素的形状（拖顶点、拖图钉）。导入的要素第一次改记下原形状。 */
@@ -2018,7 +2024,7 @@ export const useMapStore = defineStore('map', () => {
       throw new WriteError(e instanceof TrpgError && e.code === 'E_READ_ONLY' ? 'readOnly' : 'invalid', `没改成，原样没动：${failMessage(e)}`)
     }
     const afterScene = sceneOrThrow(sceneId)
-    const parts = before.map(({ it, item, index }): DrawStep => ({ target: it.type === 'tile' ? { type: 'tile', scene: sceneId, id: it.id, ...(index >= 0 ? { index } : {}) } : { type: it.type, scene: sceneId, id: it.id }, before: item, after: embeddedOf(afterScene, it.field, it.id) }))
+    const parts = [...before].sort((a, b) => (a.item && b.item ? b.index - a.index : 0)).map(({ it, item, index }): DrawStep => ({ target: it.type === 'tile' ? { type: 'tile', scene: sceneId, id: it.id, ...(index >= 0 ? { index } : {}) } : { type: it.type, scene: sceneId, id: it.id }, before: item, after: embeddedOf(afterScene, it.field, it.id) }))
     if (relStep) parts.push(relStep)
     rememberStep(groupOf(parts))
   }
@@ -2042,7 +2048,7 @@ export const useMapStore = defineStore('map', () => {
       if (t.type === 'table-ref') return putTableRef(acc, t.source, t.item, t.col, (value?.to ?? null) as TableRef['to'] | null)
       if (t.type !== 'feature') return acc as Record<string, unknown>
       const ln = st.layerName // 改名时同一步设过名称字段：一起换回（撤销 → 回到没设过，重做 → 再设上）
-      const m = putRawFeature(acc, t.layer, t.id, value)
+      const m = putRawFeature(acc, t.layer, t.id, value, t.index)
       return ln ? setLayerSpatial(m, [ln.layer], { name: ln[dir] }) : m
     }, map as unknown) as Record<string, unknown>
     try {

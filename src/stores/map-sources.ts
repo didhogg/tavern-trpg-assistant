@@ -96,6 +96,16 @@ export function useMapSources(d: Deps) {
     return m
   })
 
+  /** 一份来源的原件（入口和依赖）换过、添过：读好的那份要按新的再打开一次。 */
+  const signs = new WeakMap<object, string>(), signOf = (s: SourceDoc): string => { let v = signs.get(s.files); if (v === undefined) { v = s.files.map((f) => f.hash).join(); signs.set(s.files, v) } return v }
+  const openedAs = new Map<string, string>()
+  const same = (s: SourceDoc): LoadedSource | undefined => { const l = loadedSources.value.get(s.id), as = openedAs.get(s.id); return l && (as === undefined || as === signOf(s)) ? l : undefined }
+  /** 打不开新的（缓存还没按新依赖建）：先用着原来那份，不让图上的东西一下没了。 */
+  async function reopen(s: SourceDoc, open: () => Promise<LoadedSource>): Promise<LoadedSource> {
+    const sign = signOf(s), old = loadedSources.value.get(s.id)
+    try { const l = await open(); openedAs.set(s.id, sign); return l } catch (e) { if (old && e instanceof NeedsBuild) return old; throw e }
+  }
+
   /** 打开一张图上挂着的来源：目录 → 要整层用的子层整层读 → 其余子层按编号取被修改 / 挂接 / 被位置指着的对象。 */
   // 一份来源挂在好几张图上时（一批导入多张图），每张图各读各的子层；几处同时读会互相覆盖已读好的内容，所以排队一个一个读
   let ensureChain: Promise<void> = Promise.resolve()
@@ -110,7 +120,7 @@ export function useMapSources(d: Deps) {
     const all = sources.value
     for (const s of all.filter((x) => x.uses.some((u) => u.scene === sceneId) && !x.parent)) {
       try {
-        let l = loadedSources.value.get(s.id) ?? await s0.open(s, all, { ...(opts.build ? { build: true } : {}), ...(opts.hints?.[s.id] ? { hints: opts.hints[s.id]! } : {}) })
+        let l = same(s) ?? await reopen(s, () => s0.open(s, all, { ...(opts.build ? { build: true } : {}), ...(opts.hints?.[s.id] ? { hints: opts.hints[s.id]! } : {}) }))
         for (const v of viewsOf(s, l)) {
           if (v.scene !== sceneId || !v.pending) continue
           const item = v.origin!.item!
@@ -138,7 +148,7 @@ export function useMapSources(d: Deps) {
     const s0 = svc()
     if (!s0 || s.parent) return
     try {
-      let l = loadedSources.value.get(s.id) ?? await s0.open(s, sources.value)
+      let l = same(s) ?? await reopen(s, () => s0.open(s, sources.value))
       for (const v of viewsOf(s, l)) if (v.pending) l = await s0.withObjects(l, v.origin!.item!, [...editIdsOf(s, v.origin!.item!), ...(positionKeys.value.get(v.id) ?? [])])
       l = await tablePins(s, l)
       if (loadedSources.value.get(s.id) !== l) loadedSources.value = new Map(loadedSources.value).set(s.id, l)
@@ -194,7 +204,7 @@ export function useMapSources(d: Deps) {
     const want = d.wanted.value.filter((id) => sources.value.some((x) => x.uses.some((u) => u.scene === id)))
     const need = sourceLayerViews.value.filter((v) => want.includes(v.scene) && v.pending).map((v) => `${v.id}:${+!!v.visible}${+!!v.spatial?.chain}${+!!v.spatial?.nearby}`)
     const edits = sources.value.map((s) => Object.keys(s.edits ?? {}).length).join(',')
-    return [...want, '#', ...need, '#', edits, '#', [...positionKeys.value.values()].flat().join(',')].join('|')
+    return [...want, '#', ...need, '#', edits, '#', sources.value.map(signOf).join('/'), '#', [...positionKeys.value.values()].flat().join(',')].join('|')
   }, (key) => {
     const want = key.split('#')[0]!.split('|').filter(Boolean)
     for (const id of want) void ensureSources(id)

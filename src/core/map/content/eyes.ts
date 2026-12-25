@@ -1,6 +1,6 @@
 // 放散件时「看内容」的几双眼睛（P8-5-R R1 第 2 步）：线稿、图片小图在界面线程画（只有这里有图片元素），配对和瓦片核对交后台线程。
 import type { ImportAnalysis, ImportInput } from './import'
-import { alignLines, svgBlob, svgLines } from './align'
+import { alignLines, placeLines, svgBlob, svgLines, type Matcher } from './align'
 import { tileFactOf } from './facts'
 import { sourceCan } from './home'
 import type { Eyes } from './locate'
@@ -48,11 +48,12 @@ export function browserEyes(a: ImportAnalysis, inputs: readonly ImportInput[], r
   }
   const once = <T>(m: Map<string, Promise<T>>, id: string, run: () => Promise<T>): Promise<T> => { if (!m.has(id)) m.set(id, run()); return m.get(id)! }
   return {
-    async lines(picture, geometries) {
+    async lines(picture, geometries, frame) {
       signal?.throwIfAborted()
       const b = blob(picture), size = sourceCan(a, doc(picture)).image
       if (!b || !size || !isSvg(picture)) return null
-      return alignLines((x, y, n) => reader.align(x, y, n), await once(drawn, picture, async () => svgLines(await b.text(), size)), size, geometries)
+      const svg = await once(drawn, picture, async () => svgLines(await b.text(), size)), match: Matcher = (x, y, n, direct) => reader.align(x, y, n, direct)
+      return frame ? placeLines(match, svg, size, geometries, frame) : alignLines(match, svg, size, geometries)
     },
     async alike(x, y) {
       signal?.throwIfAborted()

@@ -11,7 +11,8 @@ import { visibleEntries } from '../../src/core/map/note-visibility'
 import { deleteScene } from '../../src/core/map/ops'
 import { mergeRelLinks, readRelLinks } from '../../src/core/map/note-links'
 import { parseKey, readHolder, readTarget, refKey, type HolderRef } from '../../src/core/map/refs'
-import { deleteFeatures } from '../../src/core/map/content/write'
+import { deleteFeatures, putRawFeature, rawFeature } from '../../src/core/map/content/write'
+import { featureIndex } from '../../src/core/map/layers'
 import { cutDead, deadBetween, swapCut } from '../../src/core/map/cut'
 import { addRelsTo, dropRelTo, lostFeatures, relEnvOf, relToKey, relsIn, rowsForCopies, setRelTo, undoRel, type RelEnv } from '../../src/core/map/rel-edit'
 import { nameFromHash } from '../../src/library/hash-source'
@@ -197,3 +198,10 @@ describe('一个东西一行', () => {
   })
 })
 describe('从编号里读名字', () => { it.each([['%e7%a9%ba%e6%b0%94%e6%b3%a1%e6%b3%a1_aag', '空气泡泡', 'AAG'], ['fighter_phb,state:sub~champion~phb=b1', 'champion', 'PHB'], ['cos', 'cos', null], ['100%_x', '100%', 'X']])('%s', (h, name, source) => { expect(nameFromHash(h)).toEqual({ name, source }) }) })
+
+describe('手画的点删掉再撤销', () => {
+  it('放回原来的位置，叠放次序不变；一次删好几个也一样', () => {
+    const w = world(), ids = ['a1', 'a3'], next = deleteFeatures(w, 'LA', ids), at = ids.map((id) => ({ id, index: featureIndex(w, 'LA', id), raw: rawFeature(w, 'LA', id) })).sort((a, b) => a.index - b.index)
+    expect(at.every((x) => x.index >= 0)).toBe(true); expect(text(at.reduce((m, x) => putRawFeature(m, 'LA', x.id, x.raw, x.index), next).layers)).toBe(text(w.layers))
+  })
+})

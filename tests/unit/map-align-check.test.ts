@@ -1,6 +1,7 @@
 // 数据放到底图上对没对齐（core/map/sources/align-check.ts）。底图的线、数据的线都在这里手画，预期按画法写，不由被测代码算。
 import { describe, expect, it } from 'vitest'
 import { checkFit, type Affine, type Stroke } from '../../src/core/map/sources/align-check'
+import { checkPlaced } from '../../src/core/map/sources/align-match'
 
 const N = 400, box = { w: N, h: N }, SAME: Affine = [1, 0, 0, 0, 1, 0]
 /** 每个像素离最近的线有多远（逐段算，只算 12 像素以内）。 */
@@ -49,4 +50,13 @@ describe('分不清、说明不了什么的，也不放行', () => {
   })
   it('只剩求解时看过的那一片：没有东西可核对', () => expect(checkFit(near, N, box, 甲城, SAME, [{ x: 200, y: 200, r: 400 }])).toMatchObject({ pieces: 0, ok: false }))
   it('线都挤在一小块里：说明不了整张图', () => expect(checkFit(near, N, box, 甲城.filter((_, i) => i % 10 < 2 && i < 20), SAME, []).ok).toBe(false))
+})
+
+describe('两边图幅一样大：一对一放', () => {
+  /** 只给核对要用的几样。 */
+  const cvOf = (dist: ArrayLike<number>) => ({ CV_8UC1: 0, THRESH_BINARY: 0, DIST_L2: 0, matFromArray: () => ({ delete() {} }), Mat: class { data32F = new Float32Array(); delete(): void {} }, threshold() {}, distanceTransform: (_a: unknown, out: { data32F: Float32Array }) => { out.data32F = Float32Array.from(dist) } }) as never
+  const flip = (l: typeof 甲城): Stroke[] => l.map((s) => Float32Array.from(Array.from(s, (v, i) => (i % 2 ? N - 1 - v : v))))
+  const drawn = (l: readonly Stroke[]) => ({ px: new Uint8Array(N * N), w: N, h: N, strokes: [...l] }), page = { px: new Uint8Array(N * N), w: box.w, h: box.h }, put = (...l: Array<readonly Stroke[]>) => checkPlaced(cvOf(near), l.map(drawn), page, N, SAME)
+  it('正着、翻过来各核对一次，过了的那个朝向就用它', () => { expect(put(甲城, flip(甲城))).toMatchObject({ pick: 0, ok: true, m: [...SAME] }); expect(put(flip(甲城), 甲城)).toMatchObject({ pick: 1, ok: true }) })
+  it('别的城、图幅一样大也不放；两个朝向都过得了 = 分不清', () => { expect(put(乙城, flip(乙城))).toBeNull(); expect(put(甲城, 甲城)).toMatchObject({ ok: false, rival: true }) })
 })

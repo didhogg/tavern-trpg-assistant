@@ -40,6 +40,22 @@ function unskewed(m: readonly number[], at: ReadonlyArray<readonly [number, numb
   const c = (m[0]! + m[4]!) / 2, d = (m[3]! - m[1]!) / 2, x = at.reduce((s, p) => s + p[0], 0) / at.length, y = at.reduce((s, p) => s + p[1], 0) / at.length
   return [c, -d, m[0]! * x + m[1]! * y + m[2]! - (c * x - d * y), d, c, m[3]! * x + m[4]! * y + m[5]! - (d * x + c * y)]
 }
+/** 底图上每个像素离最近的线有多远。 */
+function distanceOf(cv: Cv, b: Lines, n: number, keep: <T extends { delete(): void }>(x: T) => T): Float32Array {
+  const bin = keep(new cv.Mat()), out = keep(new cv.Mat())
+  cv.threshold(keep(cv.matFromArray(n, n, cv.CV_8UC1, b.px as never)), bin, 160, 255, cv.THRESH_BINARY)
+  cv.distanceTransform(bin, out, cv.DIST_L2, 3)
+  return new Float32Array(out.data32F)
+}
+/** 两边写明的图幅一样大：位置是写明的，不用找，正着、翻过来各按它核对一次（和找出来的位置用同一把尺子）。都没过 = null；两个朝向都过 = 分不清。 */
+export function checkPlaced(cv: Cv, a: readonly Drawn[], b: Lines, n: number, m: Affine): LineMatch | null {
+  const trash: Array<{ delete(): void }> = []
+  try {
+    const near = distanceOf(cv, b, n, (x) => { trash.push(x); return x })
+    const good = a.flatMap((one, pick): LineMatch[] => { const fit = checkFit(near, n, b, one.strokes, m, []); return fit.ok ? [{ pick, m: [...m] as LineMatch['m'], pairs: 0, hits: 0, fit, ok: true }] : [] })
+    return good.length > 1 ? { ...good[0]!, ok: false, rival: true } : good[0] ?? null
+  } finally { for (const x of trash.reverse()) x.delete() }
+}
 export function matchLines(cv: Cv, a: readonly Drawn[], b: Lines, n: number): LineMatch | null {
   const trash: Array<{ delete(): void }> = []
   const keep = <T extends { delete(): void }>(x: T): T => { trash.push(x); return x }
@@ -71,13 +87,9 @@ export function matchLines(cv: Cv, a: readonly Drawn[], b: Lines, n: number): Li
   const fits = (m: readonly number[]) => ({ p: [x, y], q: [u, v] }: Pair): boolean => Math.hypot(m[0]! * x + m[1]! * y + m[2]! - u, m[3]! * x + m[4]! * y + m[5]! - v) <= NEAR
   try {
     let far: Float32Array | null = null
-    /** 底图上每个像素离最近的线有多远，用到才算一次。 */
+    /** 用到才算一次。 */
     const distance = (): Float32Array => {
-      if (far) return far
-      const bin = keep(new cv.Mat()), out = keep(new cv.Mat())
-      cv.threshold(keep(cv.matFromArray(n, n, cv.CV_8UC1, b.px as never)), bin, 160, 255, cv.THRESH_BINARY)
-      cv.distanceTransform(bin, out, cv.DIST_L2, 3)
-      return (far = new Float32Array(out.data32F))
+      return (far ??= distanceOf(cv, b, n, keep))
     }
     const fb = features(b.px), all: LineMatch[] = []
     for (const [pick, one] of a.entries()) {

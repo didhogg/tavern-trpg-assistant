@@ -4,9 +4,9 @@ import { nextTick, ref, watch } from 'vue'
 import { hush } from '../../kit/hush-keys'
 import { useNameEdit } from './name-edit'
 
-const props = defineProps<{ name: string; save?: (s: string) => void | Promise<void>; /** 能清空。 */ blankOk?: boolean; /** 不能改的原因。 */ why?: string; /** 在图上编辑：一直是格子。 */ always?: boolean; /** 刚画完：光标直接进来。 */ fresh?: boolean }>()
+const props = defineProps<{ name: string; /** 格子里的原文，和显示的不一样才给。 */ text?: string; save?: (s: string) => void | Promise<void>; /** 能清空。 */ blankOk?: boolean; /** 不能改的原因。 */ why?: string; /** 在图上编辑：一直是格子。 */ always?: boolean; /** 刚画完：光标直接进来。 */ fresh?: boolean }>()
 const emit = defineEmits<{ took: [] }>()
-const { open, draft, bad, begin, cancel, commit } = useNameEdit({ name: () => props.name, save: () => props.save, blankOk: () => !!props.blankOk })
+const { open, draft, bad, begin, cancel, commit } = useNameEdit({ name: () => props.text ?? props.name, save: () => props.save, blankOk: () => !!props.blankOk })
 const field = ref<HTMLTextAreaElement | null>(null), word = ref<HTMLElement | null>(null)
 let down = { x: 0, y: 0 }
 const fit = (): void => { const el = field.value; if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px` } }
@@ -22,7 +22,7 @@ function key(e: KeyboardEvent): void {
   if (e.key === 'Enter') { e.preventDefault(); void commit().then(() => { if (!bad.value) { if (props.always) field.value?.blur(); else void nextTick(() => word.value?.focus({ preventScroll: true })) } }) }
   else if (e.key === 'Escape') { e.preventDefault(); hush(e); cancel(); field.value?.blur(); void nextTick(() => word.value?.focus({ preventScroll: true })) }
 }
-watch(() => props.name, (n, was) => { if (!open.value || draft.value === was) { draft.value = n; void nextTick(fit) } })
+watch(() => props.text ?? props.name, (n, was) => { if (!open.value || draft.value === was) { draft.value = n; void nextTick(fit) } })
 watch(() => props.always, () => void nextTick(fit), { immediate: true })
 watch(() => props.fresh, (f) => { if (f) { start(); emit('took') } }, { immediate: true })
 defineExpose({ start })

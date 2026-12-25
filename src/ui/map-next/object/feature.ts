@@ -3,7 +3,7 @@ import { computed, ref, watch, type ComputedRef } from 'vue'
 import { drawingFacts } from '../../../core/map/content/doc-geometry'
 import { folderOf } from '../../../core/map/folders'
 import { isFeatureHidden } from '../../../core/map/layer-draw'
-import { categoryName, featureCategory, featureName, featureTo, featureType, typeList, type MapFeature, type MapLayer } from '../../../core/map/layers'
+import { categoryName, featureCategory, featureName, featureTo, featureType, nameText, typeList, type MapFeature, type MapLayer } from '../../../core/map/layers'
 import { attrBack, attrEdit, attrPatch, attrRows, attrStart, extraGroups } from '../../../core/map/object-rows'
 import { showNode } from '../../../core/map/visibility'
 import { featureLibRef } from '../../../library/map-view'
@@ -101,12 +101,12 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
   return computed(() => {
     const h = hit.value
     if (!h) return null
-    const { layer, feature } = h, kind = kindOfGeometry(feature.geometry), name = featureName(layer, feature), cat = featureCategory(layer, feature)
+    const { layer, feature } = h, kind = kindOfGeometry(feature.geometry), name = featureName(layer, feature), raw = nameText(layer, feature), cat = featureCategory(layer, feature)
     const names = (v: string): string => categoryName(layer, v) ?? v, ro = map.readOnly ? { disabled: true, reason: RO_EDIT } : {}
     return {
       key, holder: { kind: 'feature', layer: layer.id, feature: String(feature.id) }, at: map.featurePoint(key),
       icon: kind === 'point' ? 'point' : kind === 'line' ? 'line' : 'area',
-      name: name || '未命名',
+      name: name || '未命名', ...(raw !== null && raw !== name ? { nameText: raw } : {}),
       ...(map.readOnly ? {} : { rename: (s: string) => { const mark = map.undoMark(); map.renameFeature(key, s); said(`已改名「${s}」`, mark) } }),
       type: featureType(layer, feature) || '没有分类', ...(cat ? { typeValue: cat } : {}),
       ...(map.readOnly || layer.meta?.paintedByBase ? {} : {

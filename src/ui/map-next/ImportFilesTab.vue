@@ -313,7 +313,12 @@ async function confirm(): Promise<void> {
       openReplace(draft, 0, map.placeText(at))
       return
     }
-    const res = await map.placeAll({ packages: packs.value.map((b) => ({ pkg: b.pkg, ids: b.choice!.ids, target: b.choice!.target })), ...(files ? { files } : {}) })
+    // 放进已有的图：那张图上可能已经有笔记和修改，完成提示带撤销，一步整份回到放进来以前
+    const into = !toShelf && !!files && !isNew.value ? intoScene.value?.name ?? '' : null
+    let res!: Awaited<ReturnType<typeof map.placeAll>>
+    const place = async (): Promise<void> => { res = await map.placeAll({ packages: packs.value.map((b) => ({ pkg: b.pkg, ids: b.choice!.ids, target: b.choice!.target })), ...(files ? { files } : {}) }) }
+    let back: (() => void) | null = null
+    if (into === null) await place(); else back = await map.tracked(place)
     if (a && !files) await dropAnalysis() // 地图包和散文件混选、散文件全被跳过：读它们时新存的原件没人用，当场清（共享的、别处引用着的不删）
     landed = true
     const note: string[] = []
@@ -331,7 +336,8 @@ async function confirm(): Promise<void> {
       openSaveToShelf(ids, '导入的地图', undefined, true, undefined, { originals, fresh: [...new Set([...res.fresh, ...(files ? a!.fresh : [])])], draftAtlases: res.atlases })
       return
     }
-    toast.push(note.length ? 'info' : 'success', `已导入 ${total} 张地图${note.length ? `，${note.join('；')}` : ''}`)
+    const tail = note.length ? `，${note.join('；')}` : ''
+    if (back) { const undo = back; toast.undoable(`已放进「${into}」${tail}`, () => { try { undo() } catch (e) { toast.error(`没能撤销：${said(e)}`) } }) } else toast.push(note.length ? 'info' : 'success', `已导入 ${total} 张地图${tail}`)
     modal.close(true)
     if (first) void map.open(first)
   } catch (e) { phase.value = 'preview'; failure.value = `没有导入成功，本战役没有任何改动：${said(e).replace(/^导入没完成[^：]*：/, '')}` }

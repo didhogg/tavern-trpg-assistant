@@ -34,7 +34,7 @@ function move(): void { try { props.model.move() } catch (e) { toast.push('error
     <img v-else-if="model.thumb" class="ob-icon ob-thumb" :src="model.thumb" alt="">
     <span v-else class="ob-icon ob-shape"><Icon :name="SHAPE[model.icon]" :size="16" /></span>
     <div class="ob-text">
-      <NameCell :name="model.name" :save="model.rename" :blank-ok="model.blankOk" :why="map.readOnly ? RO_EDIT : undefined" :always="editing" :fresh="fresh" @took="emit('took')" />
+      <NameCell :name="model.name" :text="model.nameText" :save="model.rename" :blank-ok="model.blankOk" :why="map.readOnly ? RO_EDIT : undefined" :always="editing" :fresh="fresh" @took="emit('took')" />
       <div class="ob-sub">
         <TypeCell :type="model.type" :value="model.typeValue" :types="model.types" :set="model.setType" :settings="model.typeSettings" :why="map.readOnly ? RO_EDIT : undefined" :always="editing" />
         <span v-if="model.source" class="ob-source"> · <button v-if="model.source.open" class="ob-link" type="button" data-testid="object-source" @click="model.source.open()">{{ model.source.name }}</button><template v-else>{{ model.source.name }}</template><template v-if="model.source.why">（{{ model.source.why }}<template v-if="model.source.fix"> <button class="ob-link" type="button" data-testid="object-source-fix" @click="model.source.fix()">去下载</button></template>）</template></span>

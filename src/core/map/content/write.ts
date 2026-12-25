@@ -94,9 +94,9 @@ export function rawFeature(raw: unknown, layerId: string, id: string): Record<st
 }
 
 /** 撤销 / 重做：整条换回给的原样。新来源：这条修改整格换回（null = 去掉修改，回到原件的样子）。 */
-export function putRawFeature(raw: unknown, layerId: string, id: string, feature: Record<string, unknown> | null): Record<string, unknown> {
+export function putRawFeature(raw: unknown, layerId: string, id: string, feature: Record<string, unknown> | null, at?: number): Record<string, unknown> {
   const src = parseSourceLayerId(layerId)
-  if (!src) return legacy.putRawFeature(raw, layerId, id, feature)
+  if (!src) return legacy.putRawFeature(raw, layerId, id, feature, at)
   const e = feature && isObject(feature[EDIT]) ? feature[EDIT] as Doc : null
   return editObjects(raw, src.source, src.item, [id], () => (e ? clone(e) : null))
 }

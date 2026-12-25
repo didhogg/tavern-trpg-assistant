@@ -153,14 +153,14 @@ function menuClosed(e: Event): void { e.preventDefault(); const f = after; after
 const edit = ref<{ key: string; name: string; why: string } | null>(null), field = ref<HTMLInputElement | null>(null)
 const takeField = (el: unknown): void => { field.value = el instanceof HTMLInputElement ? el : null }
 const focusField = (): void => { void nextTick(() => { field.value?.focus({ preventScroll: true }); field.value?.select() }) }
-function startRename(key: string): void { const i = at.value.get(key) ?? -1; if (i < 0) return; show(i); walk.value = key; edit.value = { key, name: props.rows[i]!.name, why: '' }; focusField() }
+function startRename(key: string): void { const i = at.value.get(key) ?? -1; if (i < 0) return; show(i); walk.value = key; edit.value = { key, name: props.rows[i]!.text ?? props.rows[i]!.name, why: '' }; focusField() }
 watch(() => props.draft, (d, was) => { if (d && !was) { edit.value = { key: '', name: '', why: '' }; void nextTick(() => { show(Math.max(0, draftAt.value - 1)); focusField() }) } else if (!d && was && edit.value?.key === '') edit.value = null }, { immediate: true, flush: 'post' })
 function typed(e: Event): void { if (edit.value) edit.value = { ...edit.value, name: (e.target as HTMLInputElement).value, why: '' } }
 /** enter = 按了回车：不行就留着写原因；点别处：不行等于没改。 */
 function commit(enter: boolean): void {
   const x = edit.value
   if (!x) return
-  const row = x.key ? rowOf(x.key) ?? null : null, name = x.name.trim(), same = !name || name === row?.name, why = same ? null : [...name].length > 60 ? '名字最多 60 个字' : props.named?.(row, name) ?? null
+  const row = x.key ? rowOf(x.key) ?? null : null, name = x.name.trim(), same = !name || name === (row?.text ?? row?.name), why = same ? null : [...name].length > 60 ? '名字最多 60 个字' : props.named?.(row, name) ?? null
   if (why && enter) { edit.value = { ...x, why }; return }
   edit.value = null
   if (row) { if (!same && !why) emit('rename', row, name) } else emit('create', same || why ? null : name)

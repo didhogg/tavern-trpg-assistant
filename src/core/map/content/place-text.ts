@@ -1,19 +1,17 @@
 // 地点自己写的字里提到谁（P8-rendering 支线 2）。纯函数，不认网站。
-//   [[目标|显示]]：百科的通行写法；显示时去掉括号，原文不改。原文少写一个右括号的也认。
-//   网址：某个参数的值是同一张表的编号，还要同一种网址写法的整批核对过——编号都找得到，并且过半的标题就是目标的名字。
+//   [[目标|显示]]：百科的通行写法（wiki-text.ts）。
+//   网址：某个参数的值是同一张表的编号，还要同一种网址写法的整批核对过——九成以上的编号找得到，并且过半的标题就是目标的名字；找不到的那几条照旧是普通网址。
 import { isObject } from '../../saves/state'
 import { plainName } from '../sources/match-records'
+import { WIKI } from '../wiki-text'
 
 type Doc = Record<string, unknown>
-const WIKI = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]?/g
 /** 这些格里写着的词条目标（说明一类的文字格，不看名字、编号）。 */
 export function wikiTargets(p: Doc): string[] {
   const out = new Set<string>()
   for (const [k, v] of Object.entries(p)) if (typeof v === 'string' && !k.startsWith('_') && v.includes('[[')) for (const m of v.matchAll(WIKI)) out.add(m[1]!.trim())
   return [...out]
 }
-/** 显示用：去掉括号，有显示字的用显示字。 */
-export const plainWiki = (s: string): string => s.replace(WIKI, (_all, to: string, show?: string) => show?.trim() || to.trim())
 /** 链接名：这个地点在百科上叫什么（连到哪一页）。只看说的就是页面的那几列，整格是网址的不算。读取器单独记了页面名的（_page）只认它。 */
 export const linkedNames = (p: Doc): string[] => (typeof p._page === 'string' ? [p._page] : Object.entries(p).flatMap(([k, v]) => (/^(link|article|page|wiki|wiki_?page|link_?page)$/i.test(k) && typeof v === 'string' && v.trim() && !/^https?:/i.test(v.trim()) ? [v.trim()] : [])))
 
@@ -43,10 +41,11 @@ export function urlLinks(rows: readonly Row[]): Array<{ from: number; to: number
   })
   const out = new Map<string, { from: number; to: number }>()
   for (const list of forms.values()) {
-    if (!list.every((x) => at.has(x.value))) continue
-    const right = list.filter((x) => plainName(x.title) && plainName(x.title) === plainName(rows[at.get(x.value)!]!.name)).length
+    const good = list.filter((x) => at.has(x.value))
+    if (good.length * 10 < list.length * 9) continue
+    const right = good.filter((x) => plainName(x.title) && plainName(x.title) === plainName(rows[at.get(x.value)!]!.name)).length
     if (right * 2 <= list.length) continue
-    for (const x of list) { const to = at.get(x.value)!; if (to !== x.from) out.set(`${x.from}/${to}`, { from: x.from, to }) }
+    for (const x of good) { const to = at.get(x.value)!; if (to !== x.from) out.set(`${x.from}/${to}`, { from: x.from, to }) }
   }
   return [...out.values()]
 }

@@ -7,6 +7,7 @@ import { z } from 'zod'
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 import type { LayerCategory, LayerCategoryGroup, LayerRegion, LayerStreet } from './layer-types'
 import { folderLabel, folderOf, folderPath, isUncategorized, type FolderPlan } from './folders'
+import { plainWiki } from './wiki-text'
 import { areaChain, areaIndex, areasAt, type AreaInput } from './spatial'
 
 export type LayerKind = 'region' | 'road' | 'river' | 'terrain' | 'place' | 'custom'
@@ -220,7 +221,9 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? 
 /** 名称字段的值：新来源只认定下来的名称字段（没定 = 没有，不猜字段名）；旧数据照旧（登记的列，没登记读 name）。 */
 /** 这层没有名称字段、却有对象的属性里已经占着 `name`（没被识别成名称列）：改名时不能替它定，要停手上报（M4 B1）。 */
 export const nameColumnTaken = (l: MapLayer): boolean => !l.fields.name && l.features.some((f) => Object.prototype.hasOwnProperty.call(f.properties, 'name'))
-export const nameValue = (l: MapLayer, f: MapFeature): string | null => (l.origin?.type === 'source' ? (l.fields.name ? str(f.properties[l.fields.name]) : null) : str(f.properties[l.fields.name ?? 'name']) ?? str(f.properties.name))
+export const nameText = (l: MapLayer, f: MapFeature): string | null => (l.origin?.type === 'source' ? (l.fields.name ? str(f.properties[l.fields.name]) : null) : str(f.properties[l.fields.name ?? 'name']) ?? str(f.properties.name))
+/** 给人看的名字：词条括号去掉。改名、比对原文用 nameText。 */
+export const nameValue = (l: MapLayer, f: MapFeature): string | null => { const v = nameText(l, f); return v === null ? null : plainWiki(v) }
 /** 没有名称的对象：类型加「未命名」，不拿编号、序号充数。类型 = 它所在的文件夹（最里面有名字的那个），没有就看它是点、线还是面。 */
 const SHAPES: Record<string, string> = { Point: '地点', MultiPoint: '地点', LineString: '线', MultiLineString: '线', Polygon: '区域', MultiPolygon: '区域' }
 const unnamed = (l: MapLayer, f: MapFeature): string => `${folderPath(folderOf(l, f)).filter((x) => !isUncategorized(x)).at(-1)?.name ?? SHAPES[f.geometry?.type ?? ''] ?? '对象'}（未命名）`
@@ -451,11 +454,13 @@ export function rawFeature(raw: unknown, layerId: string, id: string): Record<st
   return j >= 0 && isObject(l.data.features[j]) ? structuredClone(l.data.features[j] as Record<string, unknown>) : null
 }
 /** 撤销 / 重做：整条要素换成给的原样（null = 删掉；原来没有 = 加在最后）。 */
-export function putRawFeature(raw: unknown, layerId: string, id: string, feature: Record<string, unknown> | null): Record<string, unknown> {
+/** 这一条在这一层里排第几（没有 = -1）：删掉再撤销要放回原来的位置，叠放次序才不变。 */
+export const featureIndex = (raw: unknown, layerId: string, id: string): number => { const l = layerList(raw).find((x) => idOf(x) === layerId) as { data?: { features?: unknown[] } } | undefined; return (l?.data?.features ?? []).findIndex((f, k) => rawFeatureId(f as never, k) === id) }
+export function putRawFeature(raw: unknown, layerId: string, id: string, feature: Record<string, unknown> | null, at?: number): Record<string, unknown> {
   return mapFeatures(raw, layerId, (fs) => {
     const j = fs.findIndex((f, k) => rawFeatureId(f, k) === id)
     const next = [...fs]
-    if (feature === null) { if (j >= 0) next.splice(j, 1) } else if (j >= 0) next[j] = structuredClone(feature); else next.push(structuredClone(feature))
+    if (feature === null) { if (j >= 0) next.splice(j, 1) } else if (j >= 0) next[j] = structuredClone(feature); else next.splice(at ?? next.length, 0, structuredClone(feature))
     return next
   })
 }

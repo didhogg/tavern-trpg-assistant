@@ -9,7 +9,9 @@ import { browserNet, fetchBytes } from '../core/map/content/net'
 import { sniffImageMime } from '../core/files/images'
 import type { SourceLocation } from '../core/map/sources/types'
 import { analyzeImport, type ImportAnalysis, type ImportInput, type LibraryMapId } from '../core/map/content/import'
-import { imagesOf, sourceCan } from '../core/map/content/home'
+import { homeOf, imagesOf, sourceCan } from '../core/map/content/home'
+import { handTo, joinExisting, type ExistingHost } from '../core/map/content/join-existing'
+import type { HostHint } from '../core/map/content/relate-tables'
 import { buildPlan } from '../core/map/content/build-tree'
 import { prepareInputs } from '../core/map/content/archive'
 import { fvttDrafts, fvttJournal, fvttJournalFolders, uvttDraft } from '../core/map/content/vtt'
@@ -31,7 +33,7 @@ import { baseItemOf, baseSource, basesIn } from '../core/map/content/bases'
 import { crsConverter } from '../core/map/crs'
 import { matchRecords, scaleRows } from '../core/map/sources/match-records'
 import { svgFigures } from '../core/map/sources/figures'
-import type { SvgHintPlace } from '../core/map/content/page-read'
+import { pageHint, type SvgHintPlace } from '../core/map/content/page-read'
 import type { LoadedSource } from '../core/map/content/views'
 import { READERS, readerSpec } from '../core/map/sources/registry'
 import { videoMimeType, videoSize } from '../core/map/media-read'
@@ -454,12 +456,13 @@ export function useMapImport(d: Deps) {
       const uses = sourceUses(a, plan, { map: mapId, level: levelId, fvttMap: (k) => res.maps[k]!, baseItem, basesOf })
       // 随附资源：交给某份来源的文件进它的原件表和依赖；资源自己没有别的去处就不单独成来源（不写存档）
       const placed = a.docs.filter((x) => uses.has(x.id)).map((x) => ({ ...withResources(a, plan, x), uses: uses.get(x.id)! }))
+      const hosts = await joinTables(svc, a, placed, before, new Set(Object.values(res.maps)), res)
       // 写之前核对：每个地图用途都指着真实存在的图和层级（临时编号不落存档）；进笔记库的、独立的表不挂图
       for (const s of placed) for (const u of s.uses.filter((x) => x.as !== 'notes' && !(x.as === 'table' && !x.scene))) {
         const sc = u.scene ? d.byId.value.get(u.scene) : undefined
         if (!sc || (u.level && !levelsOf(sc).some((x) => x._id === u.level))) throw new Error(`「${s.name}」要挂的地图或层级没建出来`)
       }
-      if (placed.length) d.write((map) => putSources(map, placed))
+      if (placed.length) d.write((map) => putSources(map, [...hosts, ...placed]))
       // 换底图：这一层原来那份底图的用途解除（只这一处），免得一层挂两份底图
       const mine = new Set(placed.map((x) => x.id))
       for (const put of plan.puts) if (put.as === 'base' && isImage(put.source)) d.write((map) => releaseBaseUse(map, put.map.id, put.level.id, mine))
@@ -479,6 +482,52 @@ export function useMapImport(d: Deps) {
     for (const s of new Set(Object.values(res.maps).concat(plan.puts.flatMap((x) => (x.as === 'notes' || !x.map ? [] : [mapId(x.map)]))))) { void d.ensureSources(s); d.judgeLater(s, res.sources) }
     if (res.first && opts.open !== false) d.open(res.first)
     return res
+  }
+
+  /**
+   * 表、附属资料放到已经有的图上：和图上现成的地点核对，对得上就作为附属资料交给那份地点文件，缓存当场按新依赖建好（join-existing.ts）。
+   * 交回要一起写的那几份地点文件；placed 里图上已经有的列表改成不再画。编号和原来对不上就不挂，写明原因。
+   */
+  async function joinTables(svc: MapContentService, a: ImportAnalysis, placed: SourceDoc[], before: unknown, made: ReadonlySet<string>, res: PlaceResult): Promise<SourceDoc[]> {
+    const have = readSources(before).sources, out = new Map<string, SourceDoc>(), kind = (x: SourceDoc): string | undefined => READERS.find((r) => r.id === x.reader)?.relate, isTable = (x: SourceDoc): boolean => ['records', 'tables', 'rows'].includes(kind(x) ?? '')
+    const read = async (id: string, item: string): Promise<unknown[]> => ((await svc.withItem(a.loaded[id]!, item)).objects.get(item) ?? []).map((o) => o.value)
+    for (const scene of new Set(placed.flatMap((x) => (isTable(x) ? x.uses.flatMap((u) => (u.scene && !made.has(u.scene) ? [u.scene] : [])) : [])))) {
+      const mine = placed.filter((x) => isTable(x) && x.uses.some((u) => u.scene === scene)), hosts: ExistingHost[] = []
+      for (const s0 of have.filter((x) => !x.parent && !isTable(x) && x.reader !== 'none' && x.uses.some((u) => u.scene === scene && (u.as === 'data' || u.as === 'base')))) {
+        const s = out.get(s0.id) ?? s0
+        let l: LoadedSource
+        try { l = await svc.open(s, have) } catch (e) { res.problems.push(`「${s.name}」现在读不了，没和它核对：${e instanceof Error ? e.message : String(e)}`); continue }
+        const hint = await pageHint(s, async (path) => { const f = s.files.find((x) => x.path === path); return f ? new Blob([(await d.bytes(f)) as BlobPart], { type: f.mime }) : null }) as HostHint | undefined
+        hosts.push({ doc: s, items: l.items, read: async (item) => ((await svc.withItem(l, item)).objects.get(item) ?? []).map((o) => o.value), ...(hint ? { hint } : {}) })
+      }
+      const got = await joinExisting(a, mine, hosts, read)
+      for (const h of hosts) {
+        const files = got.pairs.filter((p) => p.to === h.doc.id).flatMap((p) => a.docs.find((x) => x.id === p.from)!.files)
+        if (!files.length) continue
+        const next = handTo(h.doc, files, have.filter((x) => x.batch === h.doc.batch).flatMap((x) => x.files))
+        if (next === h.doc) continue
+        progress.value = { step: `把资料挂到「${h.doc.name}」`, done: 0, total: 1 }
+        const all = have.map((x) => (x.id === next.id ? next : out.get(x.id) ?? x)), l = await svc.open(next, all, { build: true, ...(h.hint ? { hints: h.hint as Record<string, unknown> } : {}) }), old = await svc.open(h.doc, have)
+        const ids = async (x: LoadedSource, item: string): Promise<string> => JSON.stringify(((await svc.withItem(x, item)).objects.get(item) ?? []).map((o) => o.id))
+        let same = true
+        for (const it of old.items.filter((i) => i.what === 'thing')) if (await ids(old, it.key) !== await ids(l, it.key)) { same = false; break }
+        if (!same) { res.problems.push(`「${h.doc.name}」重新读出来的编号和原来不一样，资料没有挂上去（表照样导入了）`); continue }
+        out.set(next.id, next)
+      }
+      // 图上已经有的列表不再画第二遍；这份全都有了，就只当表
+      for (const x of mine) {
+        const matched = got.matched.get(x.id)
+        if (!matched || !got.pairs.some((p) => p.from === x.id && out.has(p.to))) continue
+        const drawn = a.loaded[x.id]!.items.filter((i) => i.what === 'thing' && homeOf(i) === 'feature').map((i) => i.key)
+        x.uses = x.uses.flatMap((u): SourceDoc['uses'] => {
+          if (u.as !== 'data' || u.scene !== scene) return [u]
+          const view = { ...(u.view ?? {}), ...Object.fromEntries([...matched].map((k) => [k, { removed: true as const, purged: true as const }])) }
+          return drawn.every((k) => view[k]?.purged) ? [] : [{ ...u, view }]
+        })
+        if (!x.uses.some((u) => u.as === 'table')) x.uses.push({ as: 'table', scene })
+      }
+    }
+    return [...out.values()]
   }
 
   /**

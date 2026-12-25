@@ -12,6 +12,7 @@ import { withNestedName } from '../sources/readers/name-column'
 import type { CatalogItem, SourceObject } from '../sources/types'
 import { bindTarget, type BindTable } from './table-bind'
 import { drawnUses, layerOfItem, rowNow, rowOfExtra, tableUse } from './tables'
+import { plainWiki } from '../wiki-text'
 import { linkedNames, urlLinks, wikiTargets } from './place-text'
 
 type Doc = Record<string, unknown>
@@ -103,9 +104,9 @@ export class TableQuery {
   private static label(t: Table): string { return settingOf(t.s, t.it.key).label ?? (t.it.key === 'rows' || t.it.name === 'markers' ? t.s.name.replace(/\.[^.]+$/, '') : t.it.name) }
   private static nameOf(t: Table, id: string, p: Doc): string {
     const chosen = settingOf(t.s, t.it.key).name, from = t.it.detail.nameFrom
-    if (chosen === undefined && Array.isArray(from)) { const n = namesOf(p, from as string[])[0]; if (n) return n }
+    if (chosen === undefined && Array.isArray(from)) { const n = namesOf(p, from as string[])[0]; if (n) return plainWiki(n) }
     const f = nameFieldOf(t.s, t.it), v = f ? withNestedName(t.it.detail.naming, p)[f] : undefined
-    return typeof v === 'string' && v.trim() ? v : typeof v === 'number' ? String(v) : `${TableQuery.label(t)} ${id}`
+    return typeof v === 'string' && v.trim() ? plainWiki(v) : typeof v === 'number' ? String(v) : `${TableQuery.label(t)} ${id}`
   }
   /** 一列 → 编号在哪几行（原件的）。 */
   private static index(sheet: Sheet, col: string): Map<string, number[]> {

@@ -4,7 +4,8 @@ import type { Geometry, Position } from 'geojson'
 import { crsConverter } from '../crs'
 import { geoToPx, georefFromPoints, pxToGeo, type Georef } from '../georef'
 import type { TilesSame } from '../sources/tiles-same'
-import type { Matched } from './align'
+import { sameSize, type Matched, type Range } from './align'
+import { guessCategoryColumn } from '../sources/readers/category-column'
 import { endKey, type MapRelations, type Relation, type RelNode } from './relations'
 
 type Box = [number, number, number, number]
@@ -14,7 +15,7 @@ export interface Shape { geometry: Geometry | null; properties: Record<string, u
 export interface Eyes {
   shapes(source: string): Promise<Shape[]>
   /** 线稿对位置；picture 不是矢量图 = null。 */
-  lines?(picture: string, geometries: ReadonlyArray<Geometry | null>): Promise<Matched | null>
+  lines?(picture: string, geometries: ReadonlyArray<Geometry | null>, /** 数据整份的范围：给了 = 图幅一样大，不找位置，只核对一对一放对不对。 */ frame?: Range): Promise<Matched | null>
   /** 两张图片缩成小图比内容（1 = 一样）。 */
   alike?(a: string, b: string): Promise<number | null>
   sameTiles?(a: string, b: string): Promise<TilesSame | null>
@@ -70,13 +71,25 @@ const sizeOf = (list: readonly Shape[]): number => vertices(list).length
 
 /** 一份数据拿线条去对一张图。整份一起对不上时，作者分的层各自去对（有的层底图上没画，混在一起会搅乱）：对上的几层求出来的位置要一致，不一致 = 分不清。 */
 async function lineFit(eyes: Eyes, pic: Piece, d: { shapes: Shape[]; v: Position[] }): Promise<Matched | null> {
+  const b = boxOf(d.v), size = pic.node.size!
+  // 两边写明的图幅一样大：先一对一放。整份一起核对不过（密的地方线糊成一片，往哪挪都压得上），就按作者分的层、分的类各自核对
+  if (sameSize(b, size)) {
+    const all = await eyes.lines!(pic.id, d.shapes.map((s) => s.geometry), b)
+    if (all) return all
+    const kind = new Set(d.shapes.map((s) => s.layer)).size > 1 ? null : guessCategoryColumn(d.shapes.map((s) => s.properties)), parts = new Map<unknown, Shape[]>()
+    for (const s of d.shapes) { const k = kind ? s.properties[kind] : s.layer; const l = parts.get(k); if (l) l.push(s); else parts.set(k, [s]) }
+    const hits: Matched[] = []
+    if (parts.size > 1) for (const list of [...parts.values()].sort((x, y) => sizeOf(y) - sizeOf(x)).slice(0, LINE_TRIES)) { const m = await eyes.lines!(pic.id, list.map((s) => s.geometry), b); if (m) hits.push(m) }
+    // 过了的几类朝向要一致
+    if (hits.length && hits.every((m) => m.match.pick === hits[0]!.match.pick)) return hits.sort((x, y) => y.match.fit.aligned - x.match.fit.aligned)[0]!
+  }
   const whole = await eyes.lines!(pic.id, d.shapes.map((s) => s.geometry))
   if (whole) return whole
   const layers = [...new Set(d.shapes.map((s) => s.layer))]
   if (layers.length < 2) return null
   const got: Matched[] = []
   for (const list of layers.map((k) => d.shapes.filter((s) => s.layer === k)).sort((a, b) => sizeOf(b) - sizeOf(a)).slice(0, LINE_TRIES)) { const m = await eyes.lines!(pic.id, list.map((s) => s.geometry)); if (m) got.push(m) }
-  const b = boxOf(d.v), limit = AGREE * Math.max(pic.node.size!.width, pic.node.size!.height)
+  const limit = AGREE * Math.max(size.width, size.height)
   const corners = (m: Matched) => { const px = geoToPx(m.georef); return [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].map((p) => px(p[0]!, p[1]!)) }
   const first = got.length ? corners(got[0]!) : []
   if (!got.every((m) => corners(m).every((p, i) => Math.hypot(p[0] - first[i]![0], p[1] - first[i]![1]) <= limit))) return null

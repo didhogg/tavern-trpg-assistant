@@ -3,6 +3,7 @@
 //   矢量：每层一项，对象 = GDAL 按原坐标系给出的要素（FID 为编号）；栅格：gdalinfo 原样结构一项，像素按需从原件读。
 //   本身是 XML 的格式（KML）另把整棵原 XML 树存一份，GDAL 不读的样式等原始结构仍可取。
 import { bytesOf, entryFiles, putObjects, timed, type Builder } from '../build-core'
+import { guessedNaming } from '../readers/name-column'
 import { closeDataset, openDataset, rasterCatalog, startGdal, tableColumns, toGeoJson, vectorCatalog } from '../readers/gdal'
 import { inDegrees } from '../readers/degrees'
 import { parseXml } from '../readers/xml'
@@ -14,6 +15,9 @@ const XML_DRIVERS = new Set(['KML', 'GPX', 'GML'])
  * 是格式定义，不是猜名字；没登记的格式没有「原格式明确名称」，名称字段交作者 / 用户定。
  */
 const FORMAT_NAME_FIELD: Record<string, string> = { GPX: 'name', KML: 'Name', LIBKML: 'Name' }
+
+/** 名字列看着内容再定一次（目录那一步还没有内容，只看得到列名）。 */
+const named = (detail: Record<string, unknown>, features: ReadonlyArray<Record<string, unknown>>): Record<string, unknown> => { const { naming: _byName, ...rest } = detail; return { ...rest, ...guessedNaming(((detail.fields ?? []) as Array<{ name?: unknown }>).flatMap((f) => (typeof f.name === 'string' ? [f.name] : [])), undefined, features.map((f) => f.properties)) } }
 
 export const buildGdal: Builder = async (ctx, key, src) => {
   const g = await startGdal(ctx.gdalDir)
@@ -58,6 +62,7 @@ export const buildGdal: Builder = async (ctx, key, src) => {
             const objs = fc.features.map((f) => ({ id: f.id, value: f }))
             if (it.count !== null && it.count >= 0 && objs.length !== it.count) throw new Error(`「${it.key}」GDAL 报 ${it.count} 个，输出 ${objs.length} 个`)
             await putObjects(ctx, key, it.key, objs)
+            it.detail = named(it.detail, fc.features)
           }
           items = [...items, ...v.items]
         }
@@ -76,6 +81,7 @@ export const buildGdal: Builder = async (ctx, key, src) => {
       const objs = fc.features.map((f) => ({ id: f.id, value: f }))
       if (it.count !== null && it.count >= 0 && objs.length !== it.count) throw new Error(`「${it.key}」GDAL 报 ${it.count} 个，输出 ${objs.length} 个`)
       await putObjects(ctx, key, it.key, objs)
+      it.detail = named(it.detail, fc.features)
       // 坐标来自两列：记下是哪两列；列名就是经纬度、数值也都在范围里 = 经纬度
       if (cols) it.detail = { ...it.detail, coordColumns: [cols.x, cols.y], ...(cols.degrees && inDegrees(fc.features.map((f) => f.geometry)) ? { frame: 'EPSG:4326', frameBy: 'default' } : {}) }
     }

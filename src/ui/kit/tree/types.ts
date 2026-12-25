@@ -4,6 +4,8 @@ import type { DragSrc } from './use-drag'
 
 export interface TreeRow {
   key: string; kind: string; depth: number; name: string
+  /** 改名格子里的原文，和显示的不一样才给。 */
+  text?: string
   /** hint = 说明，放不下就不写；state = 用户自己设的状态（只看），一直写着，名字让位。 */
   icon?: string; hint?: string; state?: string; stateTip?: string; count?: number; countTip?: string
   /** 有下一层才给。 */
