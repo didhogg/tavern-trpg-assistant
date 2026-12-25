@@ -98,6 +98,11 @@ describe('按形状认地点数据', () => {
     expect(item.detail.naming).toMatchObject({ field: '去处' })
     expect(item.count).toBe(4)
   })
+  it('不到两行、像分类、随机编号：不当名字，状态表、单行表不变成地图', () => {
+    expect(hasPlaces({ shapes: [{ shape: 'rectangle', x: 1, y: 2 }] })).toBe(false)
+    expect(hasPlaces({ walls: Array.from({ length: 12 }, (_, i) => ({ x: i, y: i, state: i % 2 ? 'ok' : 'bad' })) })).toBe(false)
+    expect(hasPlaces({ tiles: [{ x: 1, y: 2, ref: 'aB3dE6gH9jK2mN5p' }, { x: 3, y: 4, ref: 'qR8sT1uV4wX7yZ0a' }] })).toBe(false)
+  })
   it('底图怎么摆的那一组不为它放笔记', () => {
     const r = readPlaces({ layers: [{ name: '地面', image: 'a.png', at: [[0, 0], [9, 9]] }, { name: '地下', image: 'b.png' }], list: [{ title: 'a', x: 1, y: 2 }] })
     expect(r.items.find((i) => i.key === 'layers')!.detail.usedAsCategory).toBe(true)

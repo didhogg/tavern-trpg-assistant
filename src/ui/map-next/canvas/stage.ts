@@ -41,7 +41,7 @@ export function createStage(host: HTMLElement, keysFree: () => boolean) {
   map.addInteraction(new KeyboardPan({ condition: (e) => keysFree() && noModifierKeys(e) }))
   map.addInteraction(new KeyboardZoom({ condition: (e) => keysFree() && !(e.originalEvent as KeyboardEvent).ctrlKey && !(e.originalEvent as KeyboardEvent).metaKey }))
   const moved = new Set<() => void>(), rested = new Set<() => void>()
-  let min = -20, max = 20
+  let min = -20, max = 20, need = -20, bounds: Extent | null = null, ranged = { min: -20, max: 20 }
   const view = (): View => map.getView()
   const size = (): { w: number; h: number } => { const s = map.getSize(); return s ? { w: s[0]!, h: s[1]! } : { w: host.clientWidth, h: host.clientHeight } }
   const zoom = (): number => -Math.log2(view().getResolution() ?? 1)
@@ -72,10 +72,14 @@ export function createStage(host: HTMLElement, keysFree: () => boolean) {
   const fit = (b: Extent, pad: number, animate = true): void => moveTo({ center: { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 }, zoom: zoomFor(b, pad) }, animate)
   /** 定下能缩放、能拖多远：拖出去最多一整张图的距离。镜头位置不变。 */
   function limit(b: Extent, range: { min: number; max: number }): void {
-    min = range.min; max = range.max
+    bounds = b; ranged = range
+    min = range.min; max = Math.max(range.max, need)
     const w = b.maxX - b.minX, h = b.maxY - b.minY
     map.setView(viewOf({ center: view().getCenter() ?? [0, 0], resolution: 2 ** -clamp(zoom()), min, max, within: { minX: b.minX - w, minY: b.minY - h, maxX: b.maxX + w, maxY: b.maxY + h } }))
   }
+
+  /** 上限至少要到这一级（最难散开的那个数字圆散开）。 */
+  function reach(z: number): void { if (z === need) return; need = z; if (bounds && max !== Math.max(ranged.max, need)) limit(bounds, ranged) }
 
   // 单击当场就报；450 毫秒内在同一处又点一下 = 双击（第二下照样先报单击，second = true）。鼠标、手写笔、手指同一条规则。
   const clicks = new Set<(e: Pointer, second: boolean) => boolean | void>(), doubles = new Set<(e: Pointer) => void>()
@@ -105,7 +109,7 @@ export function createStage(host: HTMLElement, keysFree: () => boolean) {
   const on = <F>(set: Set<F>) => (f: F): (() => void) => { set.add(f); return () => { set.delete(f) } }
 
   return {
-    map, host, size, zoom, center, screen, toScreen, fromScreen, rel, clamp, moveTo, fit, zoomFor, limit,
+    map, host, size, zoom, center, screen, toScreen, fromScreen, rel, clamp, moveTo, fit, zoomFor, limit, reach,
     minZoom: () => min, maxZoom: () => max,
     /** 视野每变一帧叫一次 / 停下来叫一次 / 用户滚了滚轮。都交回「不听了」。 */
     onMove: on(moved), onRest: on(rested), onWheel: on(wheelUsed),

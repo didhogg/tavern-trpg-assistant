@@ -18,6 +18,8 @@ export interface ClusterIndex {
   expansionZoom(key: number): number
   /** 簇里的成员编号。 */
   members(key: number): string[]
+  /** 放大到哪一级，圆里就只剩位置完全相同的点了。 */
+  separationZoom(): number
 }
 
 export function buildClusterIndex(points: readonly ClusterPoint[], extent: { width: number; height: number }, opts: { radius?: number; minPoints?: number; maxZoom?: number } = {}): ClusterIndex {
@@ -45,5 +47,10 @@ export function buildClusterIndex(points: readonly ClusterPoint[], extent: { wid
     },
     expansionZoom: (key) => sOf(idx.getClusterExpansionZoom(key)),
     members: (key) => idx.getLeaves(key, Infinity).map((f) => (f.properties as Props).rep),
+    separationZoom() {
+      const same = (id: number): boolean => new Set(idx.getLeaves(id, Infinity).map((f) => (f.geometry as { coordinates: number[] }).coordinates.join())).size < 2
+      for (let z = 0; z <= maxZoom; z++) if (idx.getClusters([-180, -90, 180, 90], z).every((f) => { const p = f.properties as { cluster?: boolean; cluster_id?: number }; return !p.cluster || same(p.cluster_id!) })) return sOf(z)
+      return sOf(maxZoom + 1)
+    },
   }
 }

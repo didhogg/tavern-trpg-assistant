@@ -56,3 +56,11 @@ describe('有作者图标的点优先露面', () => {
     expect(idx.at(all, -6)).toHaveLength(2)
   })
 })
+
+describe('最难散开的圆', () => {
+  it('放到那一级只剩位置完全相同的点', () => {
+    const pts = [[100, 100], [100.5, 100], [101, 100], [500, 500], [500, 500], [500, 500]].map(([x, y], i) => ({ id: String(i), x: x!, y: y! }))
+    const idx = buildClusterIndex(pts, { width: 1000, height: 1000 }), s = idx.separationZoom()
+    expect(idx.at({ minX: 0, minY: 0, maxX: 1000, maxY: 1000 }, s).map((c) => (c.kind === 'cluster' ? c.count : 1)).sort()).toEqual([1, 1, 1, 3])
+  })
+})

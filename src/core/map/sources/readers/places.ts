@@ -8,6 +8,7 @@ import { CODE_LIKE, flattenFields, NOT_WORDS, SERIAL, SHORT, URL_LIKE } from './
 import { SAID } from '../../origin-notes'
 import { XY_NAMES } from './xy-columns'
 import { inDegrees } from './degrees'
+import { fewKinds } from './category-column'
 import type { Geometry } from 'geojson'
 import { describeTiles, expandSubdomains } from '../builders/tiles'
 
@@ -51,7 +52,9 @@ function positionOf(rows: readonly Doc[]): PlaceTable['at'] | null {
 /** 编号样式（F01、encounters-frostermit）：是代号。 */
 const SLUG = /^[a-z0-9]+([-_][a-z0-9]+)+$/
 const NOT_NAME = /^(\s*[[{]|\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4})/
-const nameLike = (s: string): boolean => s.length <= SHORT && /\p{L}/u.test(s) && !CODE_LIKE.test(s) && !URL_LIKE.test(s) && !NOT_WORDS.test(s) && !NOT_NAME.test(s)
+/** 大小写和数字混着的一长串（随机编号）：不是名字。 */
+const RANDOM_ID = /^(?=[^a-z]*[a-z])(?=[^A-Z0-9]*[A-Z0-9])[A-Za-z0-9]{16}$/
+const nameLike = (s: string): boolean => s.length <= SHORT && /\p{L}/u.test(s) && !CODE_LIKE.test(s) && !URL_LIKE.test(s) && !NOT_WORDS.test(s) && !NOT_NAME.test(s) && !RANDOM_ID.test(s)
 const has = (rows: readonly Doc[], path: Path): boolean => most(rows, (r) => !!text(at(r, path)))
 /** 一组组记录：一串对象，或者一组键 → 对象。 */
 function recordSets(raw: unknown): Array<{ rows: Doc[]; keys: string[] }> {
@@ -78,7 +81,7 @@ function spokenTitle(rows: readonly Doc[], others: ReadonlyArray<Set<string>>, g
     const got = rows.map((r) => text(at(r, path))).filter(Boolean)
     if (got.length < MOST * rows.length || got.filter(nameLike).length < MOST * got.length) return []
     const distinct = new Set(got)
-    if (rows.length >= 5 && distinct.size === 1) return []
+    if (fewKinds(got)) return []
     if (others.some((set) => got.every((v) => set.has(v)))) return []
     // 全是 F01 这类代号、没有别的可认：不算名字（只有代号和数字的数据表不是地图）
     if (got.filter((v) => SERIAL.test(v)).length * 2 > got.length) return []
@@ -89,15 +92,17 @@ function spokenTitle(rows: readonly Doc[], others: ReadonlyArray<Set<string>>, g
 /** 这份文件里认名字的办法：固定叫法先用；认不出的，带坐标的几组并起来认一次，哪一组没有那一列才在组里另认。 */
 type Namer = (rows: readonly Doc[], group?: string) => Path | null
 function namerOf(raw: unknown): Namer {
-  let got: { others: Array<Set<string>>; shared: Path | null } | null = null
+  let got: { others: Array<Set<string>>; shared: Path | null; enough: boolean } | null = null
   return (rows, group) => {
     const fixed = titleOf(rows)
     if (fixed) return fixed
     if (!positionOf(rows)) return null
     if (!got) {
       const sets = recordSets(raw), others = otherNames(sets), unnamed = sets.filter((t) => !titleOf(t.rows) && positionOf(t.rows)).flatMap((t) => t.rows)
-      got = { others, shared: unnamed.length ? spokenTitle(unnamed, others) : null }
+      // 带坐标的几组合起来不到两行：凭内容说不准，不照内容认
+      got = { others, shared: unnamed.length > 1 ? spokenTitle(unnamed, others) : null, enough: unnamed.length > 1 }
     }
+    if (!got.enough) return null
     return got.shared && has(rows, got.shared) ? got.shared : spokenTitle(rows, got.others, group)
   }
 }

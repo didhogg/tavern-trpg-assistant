@@ -3,6 +3,8 @@
 const WORDS = ['category', 'kategorie', 'class', 'klasse', 'type', 'typ', 'kind', 'cat', 'group']
 /** 平均每一类至少几个对象、最多几类：几乎每个都不一样的是名字或编号，不是分类。 */
 const EACH = 2, MOST = 40
+/** 来来回回就那么几种（按同一个标准认）：是分类，不是名字。 */
+export const fewKinds = (values: readonly string[]): boolean => { const n = new Set(values).size; return values.length >= EACH * 2 && n <= MOST && values.length / n >= EACH }
 /** 列名拆成词：buildingType、building_type 都是 building + type。 */
 const words = (field: string): string[] => field.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^\p{L}\p{N}]+/u)
 export function guessCategoryColumn(rows: ReadonlyArray<Record<string, unknown>>, name?: string): string | null {

@@ -132,6 +132,7 @@ export function featureLayer(stage: Stage, icons: IconImages, onPoints: () => vo
       shapes.clear(true); shapes.addFeatures(out)
       const solid = next.markers.flatMap((m, i) => (m.ghost ? [] : [{ id: String(i), x: m.x, y: m.y, rank: m.icon ? 0 : 1 }]))
       index = solid.length >= CLUSTER_MIN ? buildClusterIndex(solid, { width: scene.w, height: scene.h }) : null
+      stage.reach(index ? index.separationZoom() + 0.5 : -20)
       drawnAt = stage.zoom()
       drawPoints()
     },
