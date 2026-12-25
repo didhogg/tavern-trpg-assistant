@@ -1,5 +1,5 @@
 // 正文里插了谁的引用、在哪一句（稿 §5.9.4）：只认真的引用（链接、地点、网址、作者自己的标签、卡片），不读字、不按名字猜。
-//   键：东西 = refKey，笔记 = noteKey，网址 = url:…，作者的标签先原样记成 tag:标签|内容，是不是条目由作者函数认（界面层）。
+//   键：东西 = refKey，笔记 = noteKey（网页链接不算提到），作者的标签先原样记成 tag:标签|内容，是不是条目由作者函数认（界面层）。
 import { FORMAT_TAGS, splitInline, tagLabel } from '../../library/inline-text'
 import { parseTarget, type TrpgTarget } from './note-tags'
 import { refKey } from './refs'
@@ -10,7 +10,6 @@ const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Arra
 export const pageKey = (note: string, page: string): string => JSON.stringify(['page', note, page])
 export const noteKey = (note: string, page?: string): string => JSON.stringify(['note', note, page ?? null])
 
-/** 链接的去处 → 键；附件不是「有关的东西」，没有键。 */
 /** 不在这个战役里的：整个 ext 写法；在的 = null。 */
 export function extOf(t: TrpgTarget): string | null {
   const v = t.kind === 'note' || t.kind === 'heading' ? t.note : t.kind === 'person' ? t.person : t.kind === 'item' ? t.actor : t.kind === 'feature' ? t.layer : t.kind === 'scene' ? t.scene : ''
@@ -30,8 +29,10 @@ export function targetKey(t: TrpgTarget): string | null {
   }
 }
 const areaKeyOf = (k: string): string | null => { const i = k.indexOf('/'); return k.startsWith('ext:') ? k : k.startsWith('scene:') ? refKey({ kind: 'scene', scene: k.slice(6) }) : i > 0 ? refKey({ kind: 'feature', layer: k.slice(0, i), feature: k.slice(i + 1) }) : null }
+/** 链接的去处 → 键；附件、网页不是「有关的东西」，没有键。 */
 function linkKey(target: string): string | null {
-  if (/^https?:\/\//i.test(target)) return `url:${target}`
+  // 正文里的网址不算提到（粘一篇百科就多出几十条）；用户自己加的网址是另一条关联
+  if (/^https?:\/\//i.test(target)) return null
   const t = parseTarget(target)
   return t ? targetKey(t) : null
 }

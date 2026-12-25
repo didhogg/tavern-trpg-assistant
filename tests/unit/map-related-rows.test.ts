@@ -39,16 +39,16 @@ describe('资料', () => {
 describe('人物', () => {
   const p = (id: string, name: string, group: string, more: Partial<PersonFact> = {}): PersonFact => ({ id, name, group, trashed: false, pinned: false, ...more }), groups = [{ id: 'party', label: '队伍' }, { id: 'npc', label: 'NPC' }, { id: 'enemy', label: '敌人' }]
   const people = [p('1', '林语', 'party'), p('2', '杜南', 'npc'), p('3', '阿宝', 'npc', { pinned: true }), p('4', '老周', 'npc', { trashed: true })], id = (i: LinkItem): string => i.key
-  it('物品排在拿着它的人下面；那个人没关联的只当上级；置顶在前；回收站、不在了的排最后', () => {
+  it('物品排在拿着它的人下面；那个人没关联的只当上级；置顶在前；回收站里的不列，不在了的排最后', () => {
     const n = personNodes({ person: [link('2', 0), link('3', 1), link('4', 2), link('9', 3)], things: [{ item: link('钥', 4), actor: '1', name: '银钥匙' }, { item: link('剑', 5), actor: '8', name: '剑' }, { item: link('灯', 6), actor: '1', name: '物品', gone: true }] }, people, groups, id, 'manual')
-    expect(draw(n)).toEqual(['队伍 #1', '  林语', '    <银钥匙>', 'NPC #2', '  <阿宝>', '  <杜南>', '回收站 #1', '  <老周>', '已经不在了 #3', '  <人物> ！它被删掉了', '  <剑> ！拿着它的人已经不在了', '  <物品> ！这件东西已经不在了'])
+    expect(draw(n)).toEqual(['队伍 #1', '  林语', '    <银钥匙>', 'NPC #2', '  <阿宝>', '  <杜南>', '已经不在了 #3', '  <人物> ！它被删掉了', '  <剑> ！拿着它的人已经不在了', '  <物品> ！这件东西已经不在了'])
   })
 })
 
 describe('其他', () => {
   it('网址写站名；提到这里的、这里提到的分两组', () => {
     const o = (key: string, kind: OtherFact['kind'], name: string, at?: number, more: Partial<LinkItem> = {}): OtherFact => ({ item: link(key, at, more), kind, name })
-    expect(draw(otherNodes([o('url:https://www.forgottenrealms.fandom.com/wiki', 'url', '深水城百科', 0), o('asset:a', 'asset', '酒馆招牌', 1), o('n1', 'note', '开团准备', undefined, { back: true }), o('n2', 'note', '伏笔'), { ...o('n3', 'note', '笔记'), gone: '它被删掉了' }], 'manual'))).toEqual(['网址 #1', '  <深水城百科> / forgottenrealms.fandom.com', '图片和文件 #1', '  <酒馆招牌>', '提到这里的笔记 #1', '  <开团准备>', '这里的笔记提到的笔记 #1', '  <伏笔>', '已经不在了 #1', '  <笔记> ！它被删掉了'])
+    expect(draw(otherNodes([o('url:https://www.forgottenrealms.fandom.com/wiki', 'url', '深水城百科', 0), o('asset:a', 'picture', '酒馆招牌', 1), o('asset:b', 'file', '账单.pdf', 2), o('n1', 'note', '开团准备', undefined, { back: true }), o('n2', 'note', '伏笔'), { ...o('n3', 'note', '笔记'), gone: '它被删掉了' }], 'manual'))).toEqual(['网址 #1', '  <深水城百科> / forgottenrealms.fandom.com', '参考图 #1', '  <酒馆招牌>', '文件 #1', '  <账单.pdf>', '提到这里的笔记 #1', '  <开团准备>', '这里的笔记提到的笔记 #1', '  <伏笔>', '已经不在了 #1', '  <笔记> ！它被删掉了'])
   })
 })
 

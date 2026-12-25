@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 删除职业 / 子职业 / 种族 / 背景前的预览：只算不存（people.removePreview），确认后才走 people.remove。
 // 删除子职业会留下“待选”；删除职业会连子职业一起走。所有名字都走人物页统一的显示出口。
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import LossList from '../map-next/LossList.vue'
 import { useModalStore } from '../../stores/modal'
 import { usePersonStore } from '../../stores/person'
 
@@ -11,6 +12,9 @@ const person = usePersonStore()
 const modal = useModalStore()
 type Preview = Awaited<ReturnType<typeof person.removePreview>>
 const preview = ref<Preview>(null)
+/** 删掉的这几件上面的笔记、关联。 */
+const withNotes = ref(false)
+const what = computed(() => ({ refs: [props.itemId, ...(preview.value?.removed.map((x) => x.id) ?? [])].map((item) => ({ kind: 'item' as const, actor: person.id ?? '', item })) }))
 const loading = ref(true)
 onMounted(async () => {
   preview.value = await person.removePreview(props.itemId)
@@ -21,7 +25,7 @@ function cancel(): void {
   else modal.done()
 }
 async function confirm(): Promise<void> {
-  if (await person.remove(`删除了${props.name}`, props.itemId)) {
+  if (await person.remove(`删除了${props.name}`, props.itemId, { withNotes: withNotes.value })) {
     if (props.embedded) emit('done')
     else modal.done()
   }
@@ -42,6 +46,7 @@ async function confirm(): Promise<void> {
       </ul>
       <p v-if="preview.subclassRemoved" class="od-warn">子职业「{{ preview.subclassRemoved.name }}」会一起删除。</p>
       <p class="od-hint">生命上限 {{ preview.hp.from }} → {{ preview.hp.to }}，总等级 {{ preview.level.from }} → {{ preview.level.to }}</p>
+      <LossList v-model="withNotes" :what="what" />
       <div class="od-actions">
         <button class="trpg-btn" type="button" @click="cancel">取消</button>
         <button class="trpg-btn trpg-btn--danger" type="button" :disabled="person.readOnly" data-testid="remove-confirm-ok" @click="confirm">确认删除{{ name }}</button>

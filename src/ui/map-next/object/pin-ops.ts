@@ -9,6 +9,6 @@ export function usePinOps() {
   return {
     swap: (scene: string, id: string): void => { void put.pin(scene, id) },
     /** 只拿掉图钉，笔记还在，能撤销。 */
-    takeOff: async (scene: string, id: string, name: string, unit: HeldRow): Promise<void> => { try { await ops.takeOff(unit, { name, holder: null, pins: { scene, ids: [id] } }) } catch (e) { ops.fail('没能拿掉', e) } },
+    takeOff: async (scene: string, id: string, name: string, unit: HeldRow, withNotes = false): Promise<void> => { try { await ops.takeOff(unit, { name, holder: null, pins: { scene, ids: [id], withNotes } }) } catch (e) { ops.fail('没能拿掉', e) } },
   }
 }

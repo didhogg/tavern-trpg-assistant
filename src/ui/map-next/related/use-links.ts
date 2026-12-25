@@ -185,15 +185,22 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
       mapLine: (s) => { const x = byId.value.get(s); return x ? sceneSecondary(x) : '' }, lostName: (k) => map.lostName(k),
     })
   })
+  /** 那篇笔记在哪个文件夹（和笔记窗口里写的同一套）；挂在东西上、没放进文件夹的不写。 */
+  function folderOf(note: string): string {
+    const n = map.visibleById.get(note)
+    if (!n) return ''
+    const names: string[] = []
+    for (let id = n.folder, i = 0; id && i < 20; i++) { const f = map.noteFolders.find((x) => x.id === id); if (!f) break; names.unshift(f.name || '没有名字的文件夹'); id = f.parent }
+    return names.length ? ['我的文件夹', ...names].join(' › ') : n.top ? '我的文件夹' : ''
+  }
   const other = computed(() => otherNodes(parted.value.other.map(({ item, info }): OtherFact => {
     const to = item.added?.to
     if (to?.kind === 'url') return { item, kind: 'url', name: to.title || to.url }
-    if (to?.kind === 'asset') return { item, kind: 'asset', name: to.name || '图片', ...(to.use === 'attachment' ? {} : { thumb: to.src }) }
-    if (item.key.startsWith('url:')) return { item, kind: 'url', name: item.key.slice(4) }
-    if (item.key.startsWith('asset:')) return { item, kind: 'asset', name: '文件' }
+    if (to?.kind === 'asset') return to.use === 'attachment' ? { item, kind: 'file', name: to.name || '文件' } : { item, kind: 'picture', name: to.name || '图片', thumb: to.src }
+    if (item.key.startsWith('asset:')) return { item, kind: 'file', name: '文件' }
     if (!info) return { item, kind: 'note', name: '笔记', gone: '它被删掉了' }
-    const v = ui.view(info)
-    return { item, kind: 'note', name: v.name, ...(v.state === 'gone' ? { gone: '它被删掉了' } : {}) }
+    const v = ui.view(info), folder = info.kind === 'note' || info.kind === 'page' ? folderOf(info.note) : ''
+    return { item, kind: 'note', name: v.name, ...(folder ? { folder } : {}), ...(v.state === 'gone' ? { gone: '它被删掉了' } : {}) }
   }), sortOf('other')))
   const trees = computed<Record<BlockId, RelNode[]>>(() => { const a = parted.value.away; return { entry: entry.value, person: withAway('p', person.value, a.person ?? []), map: withAway('m', mapped.value.nodes, a.map ?? []), other: withAway('o', other.value, a.other ?? []) } })
   const counts = computed(() => Object.fromEntries(BLOCKS.map((b) => [b.id, tallyOf(trees.value[b.id])])) as Record<BlockId, number>)

@@ -1,6 +1,7 @@
 // 背包的成批操作与自定义分组的增删改：每个操作攒成一批「人物编辑」交给 person.edit，一次写、一次撤销。
 // 规则（装备、收藏、容器）都是官方字段，这里只决定写哪几个字段；删带东西的容器时不替玩家决定里面的去向，跳过并说一声。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方物品数据没有类型声明 */
+import { deleteAsking } from '../../map-next/delete-asking'
 import { usePersonStore } from '../../../stores/person'
 import { useToastStore } from '../../../stores/toast'
 import type { SheetEdit } from '../../../rules/kernel/frame/commands-sheet'
@@ -49,15 +50,16 @@ export function useBatch() {
     if (!add.length) { toast.info('选中的都已经收藏了'); return false }
     return person.edit(`收藏了 ${add.length} 件`, [{ kind: 'set', path: 'system.favorites', value: [...favs, ...add.map((id, i) => ({ type: 'item', id, sort: (favs.length + i + 1) * 100000 }))] }])
   }
-  /** 批量删除：里面还有东西的容器跳过（里面的东西去哪里要玩家自己决定）。 */
-  async function remove(ids: string[]): Promise<boolean> {
+  /** 批量删除：里面还有东西的容器跳过（里面的东西去哪里要玩家自己决定）。删成了叫 after。 */
+  async function remove(ids: string[], after: () => void = () => {}): Promise<void> {
     // 里面还有没选上的东西的容器不删（选上的东西会一起删）
     const keepInside = new Set(items().filter((i) => i.system?.container && !ids.includes(i.id)).map((i) => i.system.container))
     const ok = ids.filter((id) => !keepInside.has(id))
     const skipped = ids.length - ok.length
     if (skipped) toast.info(`${skipped} 个容器里还有东西，没有删；先把里面的东西拿出来或一起选上`)
-    if (!ok.length) return false
-    return person.edit(`删除了 ${ok.length} 件`, ok.map((id): SheetEdit => ({ kind: 'itemDelete', itemId: id })))
+    if (!ok.length) return
+    // 上面有只放在这里的笔记：先问要不要一起删
+    await deleteAsking(ok.map((item) => ({ kind: 'item' as const, actor: person.id ?? '', item })), `删除 ${ok.length} 件？`, async (withNotes) => { if (await person.edit(`删除了 ${ok.length} 件`, ok.map((id): SheetEdit => ({ kind: 'itemDelete', itemId: id })), false, { withNotes })) after() })
   }
   return { addSection, renameSection, removeSection, equip, favorite, remove }
 }

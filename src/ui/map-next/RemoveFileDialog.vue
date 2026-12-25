@@ -8,6 +8,7 @@ import type { Place } from '../../core/map/file-ops'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import Icon from '../kit/Icon.vue'
+import LossList from './LossList.vue'
 
 const props = defineProps<{ entryKey: string; name: string; at: Place }>()
 const map = useMapStore()
@@ -19,11 +20,12 @@ const facts = computed(() => map.fileFacts(props.entryKey))
 const blocked = computed(() => map.removeFileBlocker(props.entryKey, props.at) ?? '')
 const otherNames = computed(() => facts.value.everywhere.map((p) => `「${map.placeText(p)}」`).join('、'))
 const busy = ref(false)
+const withNotes = ref(false)
 const failure = ref('')
 async function go(): Promise<void> {
   if (busy.value || blocked.value || map.readOnly) return
   busy.value = true; failure.value = ''
-  try { await map.removeFileFrom(props.entryKey, props.at, props.name); modal.done() } catch (e) { failure.value = e instanceof Error ? e.message : String(e) } finally { busy.value = false }
+  try { await map.removeFileFrom(props.entryKey, props.at, props.name, { withNotes: withNotes.value }); modal.done() } catch (e) { failure.value = e instanceof Error ? e.message : String(e) } finally { busy.value = false }
 }
 </script>
 
@@ -33,6 +35,7 @@ async function go(): Promise<void> {
     <p v-if="blocked" class="trpg-field__err mn-form__fail" role="alert" data-testid="remove-blocked"><Icon name="warning" :size="14" />{{ blocked }}</p>
     <template v-else>
       <p class="mn-remove__lead" data-testid="remove-lead">「{{ hereName }}」上不再显示这份数据；{{ otherNames || '别处' }}上照常显示。</p>
+      <LossList v-model="withNotes" :what="{ file: entryKey, at }" />
       <p class="mn-remove__keep" data-testid="remove-keep">你对这份数据的修改是各处共用的，会继续留在{{ otherNames || '别处' }}上。</p>
     </template>
     <div class="mn-form__actions">

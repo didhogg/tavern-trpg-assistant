@@ -101,7 +101,7 @@ export function pageConnections(note: string, page: string, entries: unknown): C
   // 地点和地图由下面的 areaMentions 一起数
   for (const l of linksIn(entries)) { const target = l.target.kind === 'feature' || l.target.kind === 'scene' ? null : targetKey(l.target); if (target) out.push({ source, target, reason: 'mention', at }) }
   // 网址、作者自己的标签（是不是条目，用的时候才认）
-  for (const target of mentionKeys(entries)) if (target.startsWith('url:') || target.startsWith('tag:')) out.push({ source, target, reason: 'mention', at })
+  for (const target of mentionKeys(entries)) if (target.startsWith('tag:')) out.push({ source, target, reason: 'mention', at })
   for (const key of areaMentions(entries)) {
     const i = key.indexOf('/')
     if (isExt(key)) out.push({ source, target: key, reason: 'mention', at })

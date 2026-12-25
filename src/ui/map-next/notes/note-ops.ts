@@ -65,8 +65,8 @@ export function useNoteOps(ui: ReturnType<typeof useNotesUi>) {
   }
 
   /** 从一处拿掉；笔记还在。图钉那一处 = 去掉这几个图钉。 */
-  async function takeOff(u: Unit, at: { name: string; holder: HolderRef | null; pins?: { scene: string; ids: string[] } }): Promise<void> {
-    if (at.pins) { const back = await map.deletePins(at.pins.scene, at.pins.ids); undoToast(at.pins.ids.length > 1 ? `已去掉「${at.name}」上的 ${at.pins.ids.length} 个图钉` : `已去掉「${at.name}」上的图钉`, back); return }
+  async function takeOff(u: Unit, at: { name: string; holder: HolderRef | null; pins?: { scene: string; ids: string[]; withNotes?: boolean } }): Promise<void> {
+    if (at.pins) { const back = await map.deletePins(at.pins.scene, at.pins.ids, { withNotes: !!at.pins.withNotes }); undoToast(at.pins.ids.length > 1 ? `已去掉「${at.name}」上的 ${at.pins.ids.length} 个图钉` : `已去掉「${at.name}」上的图钉`, back); return }
     if (!at.holder) return
     await ready(at.holder)
     undoToast(`已从「${at.name}」拿掉`, map.carryNote(u, { from: at.holder }))

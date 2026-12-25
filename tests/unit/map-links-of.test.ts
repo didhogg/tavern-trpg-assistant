@@ -170,10 +170,10 @@ describe('一个东西一行', () => {
     return { items: linksOf(h, ctx), asked, ctx }
   }
   const DUNAN = refKey({ kind: 'actor', actor: 'p1' }), by = (l: LinkItem[], k: string): LinkItem | undefined => l.find((i) => i.key === k)
-  it('全知：你加的、几篇提到的并成一行，带原句；网址、作者的链接、提到的笔记都在', () => {
+  it('全知：你加的、几篇提到的并成一行，带原句；作者的链接、提到的笔记都在；正文里的网址不算提到', () => {
     const { items } = links(true)
     expect(by(items, DUNAN)).toEqual({ key: DUNAN, added: { to: { kind: 'actor', actor: 'p1' }, say: '老板和店', at: 4 }, mentions: [{ note: 'H', page: 'h', quote: '今晚杜南在。' }, { note: 'S', page: 's', quote: '杜南' }] })
-    expect(by(items, 'url:https://x.y/z')).toMatchObject({ added: { to: { title: '百科' } }, mentions: [{ quote: '看百科' }] }); expect(by(items, TAGS['creature|强盗|MM']!)!.mentions).toEqual([{ note: 'H', page: 'h', quote: '楼下有强盗！' }])
+    expect(by(items, 'url:https://x.y/z')).toMatchObject({ added: { to: { title: '百科' } }, mentions: [] }); expect(by(items, TAGS['creature|强盗|MM']!)!.mentions).toEqual([{ note: 'H', page: 'h', quote: '楼下有强盗！' }])
     expect(by(items, noteKey('O'))).toEqual({ key: noteKey('O'), back: true, mentions: [{ note: 'H', page: 'h', quote: '开场' }, { note: 'O', page: 'o', quote: '第一晚从酒馆开始。' }] }); expect(by(items, noteKey('M', 'm2'))).toMatchObject({ back: true })
     expect(items.some((i) => [noteKey('H'), noteKey('S'), refKey(ME)].includes(i.key))).toBe(false); expect(new Set(items.map((i) => i.key)).size).toBe(items.length)
   })

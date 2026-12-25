@@ -15,8 +15,9 @@ export function personNodes(l: PersonLinks, people: readonly PersonFact[], group
     const a = things.get(t.actor); if (a) a.push(n); else things.set(t.actor, [n])
   }
   for (const [id, item] of link) if (!at.has(id)) lost.unshift({ key: item.key, name: '人物', kids: [], item, icon: 'user', gone: '它被删掉了' })
-  const list = people.filter((p) => link.has(p.id) || things.has(p.id)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || (sort === 'name' ? byName(a, b) : 0))
+  // 进了回收站的不列（恢复以后关联跟着回来）
+  const list = people.filter((p) => !p.trashed && (link.has(p.id) || things.has(p.id))).sort((a, b) => Number(b.pinned) - Number(a.pinned) || (sort === 'name' ? byName(a, b) : 0))
   const node = (p: PersonFact): RelNode => ({ key: link.get(p.id)?.key ?? `p:${p.id}`, name: p.name, actor: p.id, kids: things.get(p.id) ?? [], ...(link.has(p.id) ? { item: link.get(p.id)! } : {}) })
   const box = (key: string, name: string, kids: RelNode[]): RelNode[] => (kids.length ? [{ key, name, kids, counted: true }] : [])
-  return [...groups.flatMap((g) => box(`p:${g.id}`, g.label, list.filter((p) => !p.trashed && p.group === g.id).map(node))), ...box('p:trash', '回收站', list.filter((p) => p.trashed).map(node)), ...goneGroup('p', lost)]
+  return [...groups.flatMap((g) => box(`p:${g.id}`, g.label, list.filter((p) => p.group === g.id).map(node))), ...goneGroup('p', lost)]
 }

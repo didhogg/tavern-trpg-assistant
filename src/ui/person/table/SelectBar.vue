@@ -18,7 +18,7 @@ const ids = computed(() => [...props.selected].filter((id) => ((person.sheet?.it
 const off = computed(() => person.readOnly || !ids.value.length)
 function place(): void { modal.open({ key: 'person-place:batch', title: `选中的 ${ids.value.length} 件放到哪个容器`, component: markRaw(PlacePage), props: { itemId: ids.value[0], itemIds: ids.value, name: '', current: null }, variant: 'dialog', width: 460, height: 380 }) }
 function section(): void { modal.open({ key: 'person-section:batch', title: `选中的 ${ids.value.length} 件放进哪个分组`, component: markRaw(SectionPage), props: { itemId: ids.value[0], itemIds: ids.value, name: '', current: '' }, variant: 'dialog', width: 480, height: 360 }) }
-async function remove(): Promise<void> { if (await batch.remove(ids.value)) emit('cancel') }
+function remove(): void { void batch.remove(ids.value, () => emit('cancel')) }
 </script>
 
 <template>

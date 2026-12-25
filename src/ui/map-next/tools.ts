@@ -1,5 +1,7 @@
 // 地图工具中枢（设计 D02 / D03 / D03-M3）：当前工具、三个工具的内存状态、零弹窗退出与 2 秒轻提示、快捷键、可用性。
 // 只管状态与动作；画布上怎么画在 canvas/，药丸 / 工作台是组件。队伍锁拖：工具激活 = map.local.ui.tool 非空，store 的 movePosition 直接拒绝。
+import { deleteAsking } from './delete-asking'
+import type { TargetRef } from '../../core/map/refs'
 import type { Geometry } from 'geojson'
 import { defineStore } from 'pinia'
 import { computed, markRaw, reactive, ref, shallowRef, watch } from 'vue'
@@ -359,27 +361,37 @@ export const useMapTools = defineStore('map-tools', () => {
   function restoreSelected(): void { const k = sel.value; if (k && selInfo.value?.moved) { try { follow(map.restoreFeatureAt(k)) } catch (e) { toast.push('error', `没能恢复：${e instanceof Error ? e.message : String(e)}`) } } }
   let delToast = 0
   const dropDeleteToast = (): void => { if (delToast) { toast.dismiss(delToast); delToast = 0 } }
-  /** 0 弹窗立即删，6 秒轻提示带 [撤销]；挂了笔记的，笔记留在笔记库。T2 选择态、右栏 [⋯]、平时按 Delete 三个入口同一规则（手画 / 导入一视同仁）。 */
+  /** 没有笔记的立即删，6 秒轻提示带 [撤销]；上面有只放在这里的笔记才问要不要一起删（默认留下）。T2 选择态、右栏 [⋯]、平时按 Delete 三个入口同一规则（手画 / 导入一视同仁）。 */
   function deleteFeature(key: string): void {
     const h = map.featureAt(key)
     if (!h || map.readOnly) return
     const name = featureName(h.layer, h.feature) || '未命名'
     const hasNote = noteRefs(h.feature.properties.note).length > 0
-    const heldNotes = map.heldOf({ kind: 'feature', layer: h.layer.id, feature: String(h.feature.id) }).map((x) => x.note).filter((id) => map.visibleById.has(id))
-    const mark = map.undoMark()
-    try { map.deleteFeatureAt(key) } catch (e) { toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`); return }
-    if (sel.value === key) sel.value = null
-    dropDeleteToast()
-    map.undoToast(deletedText(name, hasNote), mark, heldNotes.length ? { actions: [{ label: '看笔记', run: () => map.spotNotes(heldNotes) }] } : {})
+    const held = map.heldOf({ kind: 'feature', layer: h.layer.id, feature: String(h.feature.id) })
+    const heldNotes = held.map((x) => x.note).filter((id) => map.visibleById.has(id))
+    const run = (withNotes: boolean): void => {
+      const mark = map.undoMark()
+      try { map.deleteFeatureAt(key, { withNotes }) } catch (e) { toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`); return }
+      if (sel.value === key) sel.value = null
+      dropDeleteToast()
+      map.undoToast(deletedText(name, hasNote && !withNotes), mark, heldNotes.length && !withNotes ? { actions: [{ label: '看笔记', run: () => map.spotNotes(heldNotes) }] } : {})
+    }
+    // 上面什么笔记都没有的，不用数，当场删
+    if (!held.length && !hasNote) { run(false); return }
+    void deleteAsking([{ kind: 'feature', layer: h.layer.id, feature: String(h.feature.id) }], `删除「${name}」？`, run).catch((e: unknown) => toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`))
   }
   /** 删掉选中的一批：一次提交、一步撤销；写失败整批不动、红字写原因。 */
   async function deleteMulti(): Promise<void> {
     const n = map.multi.length
     if (map.readOnly || n < 2) return
-    const mark = map.undoMark()
-    try { await map.batchDelete() } catch (e) { toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`); return }
-    dropDeleteToast()
-    map.undoToast(`已删除 ${n} 个`, mark)
+    const scene = map.current?._id ?? '', refs = map.multi.map((m): TargetRef => (m.kind === 'tile' ? { kind: 'embedded', scene, field: 'tiles', id: m.id } : { kind: 'feature', layer: m.id.slice(0, m.id.indexOf('/')), feature: m.id.slice(m.id.indexOf('/') + 1) }))
+    const run = async (withNotes: boolean): Promise<void> => {
+      const mark = map.undoMark()
+      try { await map.batchDelete({ withNotes }) } catch (e) { toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`); return }
+      dropDeleteToast()
+      map.undoToast(`已删除 ${n} 个`, mark)
+    }
+    await deleteAsking(refs, `删除 ${n} 个？`, run).catch((e: unknown) => toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`))
   }
   /** 进入「画图 · 选择」并选中这个对象、居中到它（设计 §4.1：右栏 [编辑]、左栏 [⋯] → 编辑、画图里点中，同一个入口）。 */
   function editObject(key: string): void {

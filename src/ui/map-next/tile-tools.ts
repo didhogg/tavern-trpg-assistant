@@ -1,5 +1,6 @@
 // 图块工具的状态与动作（P8-5D 步骤 3，设计 §9）：准备放置（画笔贴图、大小、旋转、连续放置）、选中后的调整（几何、透明度、叠放、复制、删除、再用这张贴图）。
 //   只管状态与写入；画布上的手柄和手势在 tile-tool.ts，工作台 / 右栏是组件。写入全走 map.addTile / editTiles / deleteTiles（一次写入 = 一步撤销，失败抛 WriteError 如实提示）。
+import { deleteAsking } from './delete-asking'
 import { defineStore } from 'pinia'
 import { computed, reactive, ref, shallowRef } from 'vue'
 import type { Pt } from '../../core/map/grid'
@@ -190,7 +191,12 @@ export const useTileTools = defineStore('map-tile-tools', () => {
   async function remove(id: string): Promise<boolean> {
     const t = tileBy(id)
     if (!t) return false
-    try { await map.deleteTiles([t.id]); if (map.selected?.id === t.id) map.clearSelection(); return true } catch (e) { toast.push('error', `没删成：${ok(e)}`); return false }
+    let asked = false
+    const run = async (withNotes: boolean): Promise<void> => {
+      const mark = map.undoMark()
+      try { await map.deleteTiles([t.id], { withNotes }); if (map.selected?.id === t.id) map.clearSelection(); if (asked) map.undoToast('已删除这件图块', mark) } catch (e) { toast.push('error', `没删成：${ok(e)}`) }
+    }
+    try { asked = await deleteAsking([{ kind: 'embedded', scene: map.current?._id ?? '', field: 'tiles', id: t.id }], '删除这件图块？', run); return true } catch (e) { toast.push('error', `没删成：${ok(e)}`); return false }
   }
   /** 「再用这张贴图」：切到准备放置，贴图设成选中这件的；大小用原图大小，不带这一件的尺寸和旋转（设计 §9.3）。 */
   async function reuse(id: string): Promise<void> {

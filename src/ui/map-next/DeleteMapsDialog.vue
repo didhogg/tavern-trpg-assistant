@@ -10,6 +10,7 @@ import { useToastStore } from '../../stores/toast'
 import Checkbox from '../kit/Checkbox.vue'
 import Icon from '../kit/Icon.vue'
 import { READ_ONLY_TIP } from './texts'
+import LossList from './LossList.vue'
 
 const props = defineProps<{ kind: 'campaign-map' | 'shelf-map'; id: string }>()
 const map = useMapStore()
@@ -26,6 +27,7 @@ const impact = computed(() => (props.kind === 'campaign-map' ? map.deleteImpact(
 const kids = computed(() => (props.kind === 'campaign-map' ? descendantsOf(map.scenes, props.id).size : 0))
 const withKids = ref(false)
 const saveFirst = ref(false)
+const withNotes = ref(false)
 const roReason = computed(() => (!shelf.value && map.readOnly ? READ_ONLY_TIP : ''))
 const canGo = computed(() => !busy.value && !roReason.value && !!scene.value)
 async function go(): Promise<void> {
@@ -34,7 +36,7 @@ async function go(): Promise<void> {
   const n = name.value
   try {
     if (props.kind === 'campaign-map') {
-      const undo = await map.tracked(() => map.remove(props.id, { withChildren: withKids.value, saveFirst: saveFirst.value })), said = `已删除「${n}」${saveFirst.value ? '，并已先存到地图库' : ''}`
+      const undo = await map.tracked(() => map.remove(props.id, { withChildren: withKids.value, saveFirst: saveFirst.value, withNotes: withNotes.value })), said = `已删除「${n}」${saveFirst.value ? '，并已先存到地图库' : ''}`
       if (undo) toast.undoable(said, () => { try { undo() } catch (e) { toast.error(`没能撤销：${e instanceof Error ? e.message : String(e)}`) } }); else toast.success(said)
     } else {
       await map.shelfSave.removeFromShelf(props.id)
@@ -49,7 +51,8 @@ async function go(): Promise<void> {
   <form class="trpg-confirm mn-del" :data-testid="`map-delete-${kind}`" novalidate @submit.prevent="go">
     <p v-if="failure" class="trpg-field__err mn-form__fail" data-testid="map-delete-failure"><Icon name="warning" :size="14" />没有删除成功：{{ failure }}</p>
     <template v-if="kind === 'campaign-map'">
-      <p class="trpg-confirm__message">将从当前战役删除「{{ name }}」（含本图内的修改与地图笔记）。不会影响地图库、其他战役或历史存档。</p>
+      <p class="trpg-confirm__message">将从当前战役删除「{{ name }}」（含本图内的修改）。不会影响地图库、其他战役或历史存档。</p>
+      <LossList v-model="withNotes" :what="{ scene: id, withChildren: withKids }" />
       <p v-if="impact?.clearsPositions.length" class="trpg-field__hint mn-form__hint" data-testid="map-delete-party"><Icon name="info" :size="14" />队伍当前位于此图，删除后队伍位置将被清空。</p>
       <Checkbox v-if="kids > 0" v-model="withKids" class="mn-form__check" data-testid="map-delete-kids">同时删除下级 {{ kids }} 张子地图（不勾则子地图自动上移一级）</Checkbox>
       <Checkbox v-model="saveFirst" class="mn-form__check" data-testid="map-delete-save-first">删除前，先将{{ withKids && kids > 0 ? `这 ${kids + 1} 张地图` : '这张地图' }}保存到地图库（保存失败则中止删除）</Checkbox>

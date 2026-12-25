@@ -1,6 +1,8 @@
 // 物品的 ⋯ 菜单（照搬 Tidy5e context-menu/tidy5e-item-context-menu.ts：每项的出现条件、写的字段都照它）。
 // 写入全经人物 store（可撤销）；界面只读物品字段决定显示哪些项。没有现成后端的几项见搬运清单 §11，不在这里。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方物品数据没有类型声明，界面只读字段 */
+import { useToastStore } from '../../../stores/toast'
+import { deleteAsking } from '../../map-next/delete-asking'
 import { markRaw } from 'vue'
 import { usePersonStore } from '../../../stores/person'
 import { useModalStore } from '../../../stores/modal'
@@ -96,7 +98,8 @@ export function useItemMenu() {
       case 'identify': void set(`鉴定了${r.name}`, r, 'system.identified', true); return true
       case 'duplicate': void person.duplicate(`复制了${r.name}`, r.id, `${r.name}（副本）`); return true
       case 'place': modal.open({ key: `person-place:${r.id}`, title: `「${r.name}」放到哪个容器`, component: markRaw(PlacePage), props: { itemId: r.id, name: r.name, current: s.container ?? null }, variant: 'dialog', width: 460, height: 380 }); return true
-      case 'remove': void person.remove(`删除了${r.name}`, r.id); return true
+      // 上面有只放在这里的笔记才问要不要一起删
+      case 'remove': void deleteAsking([{ kind: 'item', actor: person.id ?? '', item: r.id }], `删除「${r.name}」？`, (withNotes) => person.remove(`删除了${r.name}`, r.id, { withNotes })).catch((e: unknown) => useToastStore().push('error', `没删成：${e instanceof Error ? e.message : String(e)}`)); return true
       default: {
         if (key.startsWith('pin:')) {
           const tab = key.slice(4); const cur = pinsOf(person.sheet!, tab)

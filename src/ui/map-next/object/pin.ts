@@ -3,6 +3,7 @@ import { computed, type ComputedRef } from 'vue'
 import { pinnedNote } from '../../../core/map/note-pane'
 import { RO_EDIT } from '../texts'
 import { openNote } from '../notes/open'
+import { deleteAsking } from '../delete-asking'
 import { usePinOps } from './pin-ops'
 import type { ObjectModel } from './object-model'
 import { samePlace, useUnits } from './position'
@@ -20,7 +21,7 @@ export function usePinModel(id: string): ComputedRef<ObjectModel | null> {
       ...(map.readOnly ? {} : { rename: async (n: string) => { await map.renamePin(s._id, id, n) } }),
       center: () => map.focusOn(at), move: () => map.placeParty(at),
       menu: () => [{ key: 'swap', label: '换成别的笔记…', ...off() }, { key: 'off', label: '从地图上拿掉', ...off() }],
-      act: (k) => { if (k === 'swap') ops.swap(s._id, id); else void ops.takeOff(s._id, id, s.name, own.unit) },
+      act: (k) => { if (k === 'swap') ops.swap(s._id, id); else void deleteAsking([{ kind: 'embedded', scene: s._id, field: 'notes', id }], `从地图上拿掉「${p.name}」？`, (withNotes) => ops.takeOff(s._id, id, s.name, own.unit, withNotes)) },
       groups: () => [{ id: 'map', label: '图上', rows: [
         { key: 'at', label: '位置', value: text, unit: u.unit.value, note: map.readOnly ? '' : '也能直接拖', ...(map.readOnly ? { locked: RO_EDIT } : { start: text, save: (v: string) => { const to = u.place(v, at); return typeof to === 'string' ? to : samePlace(to, at) ? undefined : change('已移动图钉', () => map.movePin(s._id, id, to)) } }) },
         { key: 'note', label: '笔记', value: own.gone ? '已经不在了' : own.name, ...(own.gone ? {} : { go: () => openNote({ note: own.unit.note, ...(own.unit.page ? { page: own.unit.page } : {}) }) }) },

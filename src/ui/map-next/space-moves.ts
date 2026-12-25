@@ -1,4 +1,7 @@
 // 地图、地图集、楼层挪动、改名、删一个集：拖动、菜单、地图库详情页都走这里，两边（本战役、地图库）同一套。每做一次给一条能撤销的提示。
+import { markRaw } from 'vue'
+import { useModalStore } from '../../stores/modal'
+import LossConfirm from './LossConfirm.vue'
 import { atlasOfScene, scenesIn } from '../../core/map/atlas'
 import { DEFAULT_ATLAS_NAME, levelsOf } from '../../core/map/data'
 import { atlasPositionChoices, positionChoices, type Step } from '../../core/map/order'
@@ -78,6 +81,11 @@ export function useMapMoves(shelf: () => boolean, show: (key: string) => void = 
     })
     if (!how) return
     const said = `已删除地图集「${me.name}」`
+    // 连里面的图一起删（本战役）：再说清会跟着没什么、上面的笔记删不删
+    if (!lib && n && how === 'all') {
+      useModalStore().open({ key: 'atlas-delete', title: `删除地图集「${me.name}」和里面的图？`, component: markRaw(LossConfirm), props: { what: { atlas: id }, yes: '删除', run: (withNotes: boolean) => once(said, () => map.removeAtlas(id, null, { withNotes })) }, variant: 'dialog', width: 440, height: 360 })
+      return
+    }
     if (lib && how === 'all') { await ops().removeAtlas(id, false); toast.push('success', said) } else await once(said, () => (n ? ops().removeAtlas(id, how === 'keep') : lib ? map.shelfRemoveAtlas(id, null) : map.removeAtlas(id, null)))
   }
   return { ops, fail, once, go, moveTo, step, placeAt, rename, newAtlas, removeAtlas, inAtlas, floors }

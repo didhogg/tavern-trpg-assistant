@@ -8,6 +8,7 @@ import type { Place } from '../../core/map/file-ops'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import Icon from '../kit/Icon.vue'
+import LossList from './LossList.vue'
 
 const props = defineProps<{ entryKey: string; name: string; role: 'data' | 'base' | 'player' | 'version'; at: Place; count: number | null }>()
 const map = useMapStore()
@@ -23,11 +24,12 @@ const lead = computed(() => {
 const alsoElsewhere = computed(() => (props.role === 'data' && facts.value.everywhere.length ? `它还用在${otherNames.value}上，那里也会一起删掉。` : ''))
 const edited = computed(() => (props.role === 'data' && facts.value.edited ? `你改过其中 ${facts.value.edited} 个对象，修改一起删除。` : ''))
 const busy = ref(false)
+const withNotes = ref(false)
 const failure = ref('')
 async function go(): Promise<void> {
   if (busy.value || blocked.value || map.readOnly) return
   busy.value = true; failure.value = ''
-  try { await map.deleteFileFrom(props.entryKey, props.at, props.name); modal.done() } catch (e) { failure.value = e instanceof Error ? e.message : String(e) } finally { busy.value = false }
+  try { await map.deleteFileFrom(props.entryKey, props.at, props.name, { withNotes: withNotes.value }); modal.done() } catch (e) { failure.value = e instanceof Error ? e.message : String(e) } finally { busy.value = false }
 }
 </script>
 
@@ -39,6 +41,7 @@ async function go(): Promise<void> {
       <p class="mn-remove__lead" data-testid="delete-lead">{{ lead }}</p>
       <p v-if="alsoElsewhere" class="mn-remove__keep" data-testid="delete-elsewhere">{{ alsoElsewhere }}</p>
       <p v-if="edited" class="mn-impact__note" data-testid="delete-edited"><Icon name="info" :size="14" />{{ edited }}</p>
+      <LossList v-model="withNotes" :what="{ file: entryKey, at, all: true }" />
       <p class="mn-remove__keep" data-testid="delete-safe">不会影响地图库、其他战役和历史存档。删完几秒内可以撤销。</p>
     </template>
     <div class="mn-form__actions">
