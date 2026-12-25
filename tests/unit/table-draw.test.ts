@@ -5,7 +5,7 @@ import { EditorState } from '@tiptap/pm/state'
 import { getSchema } from '@tiptap/core'
 import { docToEntries, entriesToDoc } from '../../src/core/map/note-doc'
 import { formulaLabel, libraryKey, refsIn, rowPrints, writeDice } from '../../src/core/table-draw'
-import { reachable } from '../../src/library/table-roll'
+import { reachable, rowIndexOf } from '../../src/library/table-roll'
 import { useCampaignStore } from '../../src/stores/campaign'
 import { useDiceStore } from '../../src/stores/dice'
 import { useMapStore } from '../../src/stores/map'
@@ -30,6 +30,11 @@ describe('认表、认行', () => {
   })
   it('掷钮上的字', () => {
     expect([formulaLabel('d6'), formulaLabel('{@dice 1d100}'), formulaLabel('{@dice d4;d6;d8}'), formulaLabel('{@trpgSecret d8}')]).toEqual(['1d6', '1d100', 'd4 / d6 / d8', '1d8'])
+  })
+  it('末行写「76-00」「00」：作者读出来是 0，掷到 76～100 要落在这一行', () => {
+    const rolls = [{ min: 1, max: 75, pad: true }, { min: 76, max: 0, pad: true }]
+    expect([1, 75, 76, 85, 100].map((n) => rowIndexOf(rolls, n))).toEqual([0, 0, 1, 1, 1])
+    expect(rowIndexOf([{ exact: 0, pad: true }], 100)).toBe(0)
   })
   it('没抽过的行掷不掷得到：行宽不一样也照号算', () => {
     const rolls = [{ min: 1, max: 90 }, { min: 91, max: 100 }]

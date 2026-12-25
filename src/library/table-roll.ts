@@ -59,12 +59,12 @@ export function splitFormulas(toRoll: string): string[] {
 /** 作者 getRollableRow 给出的行首点数范围。exact：只有一个点数；min / max：范围（可为无穷）；pad：写成"00"这类补零的写法。 */
 export interface RollCell { exact?: number; min?: number; max?: number; pad?: boolean }
 
-/** 点数落在哪一行（第一个匹配的行号）；没有行首范围的行跳过；找不到返回 null。补零写法下 100 记为 0（作者的写法）。 */
+/** 点数落在哪一行（第一个匹配的行号）；没有行首范围的行跳过；找不到返回 null。补零写法里的 00 就是 100（作者 render.js 的 convertZeros）。 */
 export function rowIndexOf(rolls: Array<RollCell | null | undefined>, value: number): number | null {
   const i = rolls.findIndex((roll) => {
     if (!roll) return false
-    const v = roll.pad && value === 100 ? 0 : value
-    return roll.exact != null ? roll.exact === v : roll.min != null && roll.max != null && roll.min <= v && v <= roll.max
+    const n = (x: number): number => (roll.pad && x === 0 ? 100 : x)
+    return roll.exact != null ? n(roll.exact) === value : roll.min != null && roll.max != null && n(roll.min) <= value && value <= n(roll.max)
   })
   return i >= 0 ? i : null
 }
