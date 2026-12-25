@@ -39,7 +39,7 @@ export default defineComponent({
     const libDice = useLibraryDiceStore()
     const diceSource = inject(DICE_SOURCE, null)
     /** 外面是随机表（RollTable）时，表头的骰子 = 掷这张表（作者：th[data-rd-isroller] 上的骰子走表格掷骰）。 */
-    const rollTable = inject<(() => void) | null>(TABLE_ROLL, null)
+    const rollTable = inject<(() => VNodeChild) | null>(TABLE_ROLL, null)
     const resolved = shallowRef<Record<number, ResolvedTag>>({})
     const nodes = shallowRef<Node[]>([])
     watch(() => [props.markup, props.codeSet] as const, ([markup, codeSet], _, onCleanup) => {
@@ -79,8 +79,11 @@ export default defineComponent({
       // 作者标的骰子（{@dice} {@damage} {@hit} 等渲染出的 ve-roller / render-roller）：画成带下划线的文字（驾驶员 2026-11-13：不要骰子图标和框），和 InlineText 同一个样子
       if (node.classList.contains('ve-roller') || node.classList.contains('render-roller')) {
         const label = node.textContent ?? ''
-        if (rollTable && node.closest('th[data-rd-isroller="true"]')) {
-          return h('button', { key, class: 'lib-dice', type: 'button', title: '掷这张表', onClick: () => rollTable() }, label)
+        // 表头第一格那个骰子 = 掷这张表的按钮；一张表只出一个
+        const th = rollTable ? node.closest('th[data-rd-isroller="true"]') : null
+        if (rollTable && th && th === th.parentElement?.firstElementChild) {
+          const button = rollTable()
+          if (button) return button
         }
         const diceMark = node.getAttribute('data-trpg-dice')
         const entry = diceMark?.startsWith(`${props.markup.marker}:`) ? props.markup.dice?.[Number(diceMark.slice(props.markup.marker.length + 1))] as DiceEntry | undefined : undefined

@@ -116,7 +116,6 @@
 .lib-author-block { display: flow-root; min-width: 0; overflow-wrap: anywhere; }
 .lib-author-block table { border-collapse: collapse; width: 100%; }
 .lib-author-block table.ve-rd__table th, .lib-author-block table.ve-rd__table td { border: var(--border) solid var(--line); padding: var(--sp-2); }
-.lib-roll-outcome { margin-block: var(--sp-2); }
 .lib-toc button { display: flex; align-items: center; min-height: 40px; padding: 0 var(--sp-3); border: 0; border-left: 3px solid transparent; background: none; text-align: left; color: var(--text); font: inherit; cursor: pointer; }
 .lib-toc button[aria-current='true'] { border-left-color: var(--primary); background: var(--primary-tint); font-weight: var(--fw-semibold); }
 .lib-sec-block { display: grid; gap: var(--sp-3); }
@@ -250,7 +249,6 @@
 .lib-author-table th { background: var(--bg-sunk); }
 .lib-author-table caption { color: var(--text2); font-size: var(--fs-sm); text-align: left; padding-bottom: var(--sp-1); }
 .lib-author-table tr[data-hit='true'] td { background: var(--primary-tint); font-weight: var(--fw-semibold); }
-.lib-rolltable__bar { display: flex; justify-content: flex-end; margin-bottom: var(--sp-1); }
 .trpg-shelf__row .trpg-check.lib-rowpick { flex: none; } /* 书架多选：只是一个勾选框，不占满一行（批量勾选页的勾选框带书名，仍占满） */
 /* 报错横幅与详情（P5-5 §12.3） */
 .lib-errdetail { margin: 0; padding: var(--sp-3); border-radius: var(--r-sm); background: var(--bg-sunk); font-size: var(--fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; user-select: text; }

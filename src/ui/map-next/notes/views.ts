@@ -2,6 +2,7 @@
 //   这里只画和转发「点了什么」；点了以后做什么由 NoteBody 决定。
 import type { AnyExtension, Editor } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
+import type { Transaction } from '@tiptap/pm/state'
 import type { NodeView } from '@tiptap/pm/view'
 import { imageOfEntry } from '../../../core/map/ref-images'
 import { iconSvg } from '../../kit/icon-svg'
@@ -48,7 +49,11 @@ const pill = (h: BodyHooks): Maker => ({ node, editor, getPos }) => {
   const hit = (event: MouseEvent | KeyboardEvent): void => { const pos = getPos(); if (pos !== undefined) h.pill({ raw: raw(), text: own(), pos, el: dom, event }) }
   dom.addEventListener('click', (e) => {
     e.preventDefault()
-    if (x.contains(e.target as globalThis.Node)) { const at = getPos(); if (at !== undefined && editor.isEditable) editor.chain().focus().deleteRange({ from: at, to: at + cur.nodeSize }).run(); return }
+    if (x.contains(e.target as globalThis.Node)) {
+      const at = getPos()
+      if (at !== undefined && editor.isEditable) editor.chain().focus().command(({ tr }) => { dropRollSettings(tr, at); return true }).deleteRange({ from: at, to: at + cur.nodeSize }).run()
+      return
+    }
     if (dom.dataset.role !== 'plain' || editor.isEditable) hit(e)
   })
   dom.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !editor.isEditable) { e.preventDefault(); hit(e) } })
@@ -61,6 +66,16 @@ const pill = (h: BodyHooks): Maker => ({ node, editor, getPos }) => {
   }
 }
 
+/** 删的是表左上角那一格里的骰式（变回普通表）：这张表的随机表设置一起去掉。 */
+function dropRollSettings(tr: Transaction, at: number): void {
+  const $p = tr.doc.resolve(at)
+  for (let d = $p.depth; d > 0; d--) {
+    if ($p.node(d).type.name !== 'table') continue
+    const meta = $p.node(d).attrs.meta as Record<string, unknown> | null
+    if ($p.index(d) === 0 && $p.index(d + 1) === 0 && meta?.trpgRoll) { const { trpgRoll: _, ...rest } = meta; tr.setNodeAttribute($p.before(d), 'meta', Object.keys(rest).length ? rest : null) }
+    return
+  }
+}
 const boxed = (kind: 'callout' | 'quote'): Maker => ({ node }) => {
   const dom = kind === 'callout' ? el('aside', 'nw-callout') : el('blockquote', 'nw-quote'), inner = el('div', 'nw-in')
   dom.append(inner)

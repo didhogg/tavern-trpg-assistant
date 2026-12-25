@@ -175,7 +175,7 @@ function listOut(n: DocNode): Row {
 // ───── 表格：第一行全是表头格 = 有表头；列宽、对齐记在每一格上（同一列都一样），加列、挪列、删列时跟着格子走 ─────
 const cellIn = (v: unknown): DocNode[] | null => (typeof v === 'string' ? inlineOf(v) : object(v) && v.type === 'cell' && isText(v.entry) && has(v, ['type', 'entry']) ? inlineOfRuns(v.entry.runs) : null)
 function tableIn(v: unknown): DocNode | null {
-  if (!object(v) || v.type !== 'table' || !Array.isArray(v.rows) || !has(v, ['type', 'caption', 'colLabels', 'colStyles', 'rows', 'source', 'page', 'id', 'isStriped'])) return null
+  if (!object(v) || v.type !== 'table' || !Array.isArray(v.rows) || !has(v, ['type', 'caption', 'colLabels', 'colStyles', 'rows', 'source', 'page', 'id', 'isStriped', 'trpgRoll'])) return null
   if ((v.caption !== undefined && typeof v.caption !== 'string') || (v.colLabels !== undefined && !Array.isArray(v.colLabels)) || (v.colStyles !== undefined && !Array.isArray(v.colStyles))) return null
   const labels = (v.colLabels ?? []) as unknown[], styles = (v.colStyles ?? []) as unknown[]
   if (!v.rows.every(Array.isArray)) return null
@@ -350,7 +350,7 @@ function canon(n: DocNode): unknown {
     case 'taskItem': return ['li', a.checked === true, (n.content ?? []).map(canon)]
     case 'orderedList': return ['ol', Number(a.start ?? 1), (n.content ?? []).map(canon)]
     case 'tableHeader': case 'tableCell': return [n.type, a.colStyle || null, (n.content ?? []).map(canon)]
-    case 'table': return ['table', a.caption || null, (n.content ?? []).map(canon)]
+    case 'table': { const roll = (a.meta as Row | null | undefined)?.trpgRoll; return ['table', a.caption || null, (n.content ?? []).map(canon), ...(roll ? [roll] : [])] }
     case 'callout': return ['box', (n.content ?? []).map(canon)]
     case 'quote': return ['quote', a.kind ?? 'quote', (n.content ?? []).map(canon)]
     case 'image': case 'card': case 'raw': case 'dataTable': return [n.type, a.data]

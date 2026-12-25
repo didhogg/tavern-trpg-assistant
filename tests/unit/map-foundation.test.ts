@@ -64,7 +64,7 @@ describe('存档第 13 版', () => {
     const rec = { schemaVersion: 12, data, savedHash: snapshotHash(data) }
     const out = migrateRecord('workspace', rec)
     expect(out.schemaVersion).toBe(SCHEMA_VERSIONS.workspace)
-    expect(SCHEMA_VERSIONS.workspace).toBe(14)
+    expect(SCHEMA_VERSIONS.workspace).toBe(15)
     expect(out.data).toEqual(data)
     expect(out.savedHash).toBe(snapshotHash(data))
     expect(migrateRecord('save', { schemaVersion: 12, snapshot: data }).snapshot).toEqual(data)

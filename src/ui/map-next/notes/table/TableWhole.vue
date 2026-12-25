@@ -8,6 +8,8 @@ import Icon from '../../../kit/Icon.vue'
 import { useTableRows } from '../use-insert'
 import { copyUnit, dropUnit, toggleSecret } from '../commands'
 import { hasHead, makeRoll, nodeOn, setHead, setWidths, tableInfo } from './ops'
+import { newRollId } from './roll'
+import TableOptions from '../../../roll-table/TableOptions.vue'
 
 const props = defineProps<{ editor: Editor; pos: number }>()
 const emit = defineEmits<{ done: [] }>()
@@ -15,6 +17,14 @@ const DICE = ['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100']
 const dice = ref(false)
 const node = computed(() => { const n = nodeOn(props.editor.state.doc, props.pos); return n?.type.name === 'table' ? n : null })
 const info = computed(() => (node.value ? { head: hasHead(node.value), roll: !!tableInfo(node.value).roll } : null))
+const settings = computed(() => ((node.value?.attrs.meta as { trpgRoll?: { id?: string; once?: true; all?: true } } | null)?.trpgRoll ?? {}))
+/** 跟着表存在正文里；两项都改回默认时编号留着。和改别的格式一样能撤销。 */
+function option(key: 'once' | 'all', on: boolean): void {
+  const meta = (node.value?.attrs.meta ?? {}) as Record<string, unknown>, roll: Record<string, unknown> = { id: newRollId(), ...settings.value }
+  if (!!roll[key] === on) return
+  if (on) roll[key] = true; else delete roll[key]
+  dispatch(props.editor.state.tr.setNodeAttribute(props.pos, 'meta', { ...meta, trpgRoll: roll }))
+}
 /** 每一下单独算一步撤销。 */
 const dispatch = (tr: Transaction): void => props.editor.view.dispatch(tr.docChanged ? closeHistory(tr) : tr)
 const run = (tr: Transaction): void => { dispatch(tr); emit('done') }
@@ -39,6 +49,7 @@ function nameIt(): void {
     <button class="nw-menu__item" type="button" role="menuitem" @click="unit(copyUnit)"><span>复制整张表</span></button>
     <button class="nw-menu__item" type="button" role="menuitem" data-testid="note-table-rows" @click="more"><span>从资料库加几行…</span></button>
     <button class="nw-menu__item" type="button" role="menuitem" @click="secret"><span>秘密</span></button>
+    <TableOptions v-if="info.roll" class="nw-menu__item--sep" :once="!!settings.once" :all="!!settings.all" @set="option" />
     <button class="nw-menu__item nw-menu__item--danger nw-menu__item--sep" type="button" role="menuitem" data-testid="note-table-drop" @click="unit(dropUnit)"><span>删除整张表</span></button>
   </div>
 </template>

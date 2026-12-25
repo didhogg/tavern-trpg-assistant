@@ -21,10 +21,13 @@ import NoteCard from './NoteCard.vue'
 import NoteTableBlock from '../table/NoteTableBlock.vue'
 import type { RowRef } from '../../../core/map/content/table-query'
 import { NoteTableKeys } from './table/keys'
-import { tableInfo } from './table/ops'
-import { hitKey, NoteTableRoll } from './table/roll'
-import TableResult from './table/TableResult.vue'
-import { rollTable, type Rolled } from './table/use-roll'
+import { hasHead, tableInfo } from './table/ops'
+import { NoteTableRoll, renewRolls, rollKey, type TableLook } from './table/roll'
+import { tableContent } from '../../../core/table-draw'
+import { useRollTablesStore, type TableRef } from '../../../stores/roll-tables'
+import RollResults from '../../roll-table/RollResults.vue'
+import TableBar from '../../roll-table/TableBar.vue'
+import { createRollSession, type RollSession } from '../../roll-table/session'
 import { posOfTable } from './table/view'
 import { NoteHeads, headsKey, type Heads } from './heads'
 import { noteViews, type BodyHooks, type PillHit, type PillLook } from './views'
@@ -44,6 +47,8 @@ const props = withDefaults(defineProps<{
   hint?: string
   /** 规则体系给笔记登记了什么（打什么字会变、药丸写什么名字）。 */
   spec?: SystemNotesSpec | null
+  /** 这是哪一篇：随机表抽过的按它记。 */
+  note?: string
   /** 右栏里：资料表多一个 [放大]。 */
   zoomable?: boolean
   /** 别处粘来的网页文字 → 正文。 */
@@ -66,8 +71,9 @@ const cards = shallowReactive(new Map<number, { el: HTMLElement; data: Record<st
 let cardSeq = 0
 /** 正文里的资料表：放的地方归编辑器，里面归 NoteTableBlock。 */
 const dtables = shallowReactive(new Map<number, { el: HTMLElement; data: Record<string, unknown>; at: () => number | undefined }>())
-/** 掷出来的结果：写在各自那张表的上沿。 */
-const tables = shallowReactive(new Map<number, { dom: HTMLElement; slot: HTMLElement; name: string; list: ReadonlyArray<Rolled & { from: string }> }>())
+/** 正文里的表：掷钮和抽过几张是一套，掷出来的结果写在各自那张表的上沿。 */
+interface Held { dom: HTMLElement; slot: HTMLElement; ref: TableRef | null; session: RollSession }
+const tables = shallowReactive(new Map<number, Held>())
 let tableSeq = 0
 const wholes = new WeakMap<PMNode, PMNode>(), EVERY: ReadonlySet<number> = { has: () => true } as unknown as ReadonlySet<number>
 /** 这张表把盖着的换回来是什么样（只用来算点数和号，不画出来）。 */
@@ -77,17 +83,33 @@ function whole(t: PMNode): PMNode {
   if (!w) { const j = t.toJSON() as DocNode; w = hasHole(j) ? t.type.schema.nodeFromJSON(uncoverDoc(j, units, EVERY)) : t; wholes.set(t, w) }
   return w
 }
-async function rollOne(dom: HTMLElement, on = false): Promise<void> {
-  const id = [...tables].find(([, x]) => x.dom === dom)?.[0], pos = posOfTable(dom), node = pos === null ? null : editor.state.doc.nodeAt(pos), t = id === undefined ? null : tables.get(id)!
-  if (id === undefined || !t || pos === null || !node) return
-  const more = on ? t.list.at(-1)?.next : null, info = tableInfo(whole(node))
-  if (on ? !more : !info.roll) return
-  let got: Rolled
-  try { got = more ? await rollTable({ table: more.table }) : await rollTable({ table: info.table, roll: info.roll!, shown: node.toJSON() as DocNode, units }) } catch (e) { emit('fail', e instanceof Error ? e.message : String(e)); return }
-  tables.set(id, { ...t, name: String(info.table.caption ?? ''), list: more ? [...t.list, { ...got, from: more.name }] : [{ ...got, from: '' }] })
-  if (!more) { const at = posOfTable(dom); if (at !== null) editor.view.dispatch(editor.state.tr.setMeta(hitKey, { pos: at, row: got.row }).setMeta('addToHistory', false)) }
+const draws = useRollTablesStore()
+/** 每张能掷的表现在是什么内容；内容改过了，掷过的那几条不作数。 */
+function syncTables(): void {
+  for (const [id, t] of tables) {
+    const pos = posOfTable(t.dom), node = pos === null ? null : editor.state.doc.nodeAt(pos), info = node ? tableInfo(whole(node)) : null
+    if (!info?.roll) { if (t.ref) { t.session.close(); tables.set(id, { ...t, ref: null }) } continue }
+    if (t.ref?.table === info.table && t.ref.name === String(info.table.caption ?? '')) continue
+    if (t.ref && tableContent(t.ref.table) !== tableContent(info.table)) t.session.close()
+    tables.set(id, { ...t, ref: { from: 'note', note: props.note ?? '', table: info.table, name: String(info.table.caption ?? '') } })
+  }
 }
-function hushTable(id: number): void { const t = tables.get(id); if (!t) return; tables.set(id, { ...t, list: [] }); const at = posOfTable(t.dom); if (at !== null) editor.view.dispatch(editor.state.tr.setMeta(hitKey, { pos: at, row: null }).setMeta('addToHistory', false)) }
+function rollOne(dom: HTMLElement): void {
+  syncTables()
+  ;[...tables.values()].find((x) => x.dom === dom)?.session.first()
+}
+/** 编辑器里每张表的样子：按它在正文里的位置问。 */
+function lookOfTable(t: Held): TableLook {
+  const state = t.ref ? draws.stateOf(t.ref) : null
+  return { hits: t.session.list.value.flatMap((d) => d.rolls.map((r) => r.row)).filter((i): i is number => i !== null), drawn: state?.drawnRows ?? [], off: t.session.busy.value || (!!state?.once && state.total > 0 && !state.left) }
+}
+const lookAt = (pos: number): TableLook | null => { const t = [...tables.values()].find((x) => posOfTable(x.dom) === pos); return t ? lookOfTable(t) : null }
+function seeRow(t: Held, row: number): void {
+  const pos = posOfTable(t.dom), node = pos === null ? null : editor.state.doc.nodeAt(pos)
+  if (node) t.dom.querySelectorAll('tbody > tr')[row + (hasHead(node) ? 1 : 0)]?.scrollIntoView({ block: 'nearest' })
+}
+/** 结果里那一格：格子里可能是一串字，也可能是作者的 {type:'cell', entry}。 */
+const cellEntries = (c: unknown): unknown[] => { const v = c && typeof c === 'object' && (c as { type?: unknown }).type === 'cell' ? (c as { entry?: unknown }).entry : c; return Array.isArray(v) ? v : v === undefined ? [] : [v] }
 /** 资料表那一块改了排、筛、列；或者从这篇移出。 */
 function saveTable(id: number, data: Record<string, unknown>): void {
   const pos = dtables.get(id)?.at(), node = pos === undefined ? null : editor.state.doc.nodeAt(pos)
@@ -110,8 +132,8 @@ const hooks: BodyHooks = {
   reveal: (n) => showUnit(n),
   card(el, data) { const id = ++cardSeq; cards.set(id, { el, data }); return { update: (d) => { cards.set(id, { el, data: d }) }, remove: () => { cards.delete(id) } } },
   dataTable(el, data, at) { const id = ++cardSeq; dtables.set(id, { el, data, at }); return { update: (d) => { dtables.set(id, { el, data: d, at }) }, remove: () => { dtables.delete(id) } } },
-  table(slot, dom) { const id = ++tableSeq; tables.set(id, { dom, slot, name: '', list: [] }); return () => { tables.delete(id) } },
-  rollTable: (dom) => void rollOne(dom), bigTable: (pos) => emit('table', pos),
+  table(slot, dom) { const id = ++tableSeq; tables.set(id, { dom, slot, ref: null, session: createRollSession(() => tables.get(id)?.ref ?? null) }); return () => { tables.delete(id) } },
+  bigTable: (pos) => emit('table', pos),
   check(node, checked) {
     if (!props.checkable || !props.write) return false
     let at = -1
@@ -142,12 +164,13 @@ function docOf(entries: readonly unknown[]): object {
 }
 const editor = new Editor({
   editable: props.editable, injectCSS: false, content: docOf(opened) as never, extensions: [
-    ...noteViews(hooks), NoteCaret, NoteKeys, NotePills(pills), NoteTableKeys, NoteTableRoll({ roll: (dom) => void rollOne(dom), whole }), NoteHoles, NoteHeads(() => props.heads), NoteFind, NoteAsk({ show: (a) => { ask.value = a }, key: (e) => props.askKey?.(e) ?? false }),
+    ...noteViews(hooks), NoteCaret, NoteKeys, NotePills(pills), NoteTableKeys, NoteTableRoll({ roll: rollOne, whole, editing: () => props.editable, look: lookAt }), NoteHoles, NoteHeads(() => props.heads), NoteFind, NoteAsk({ show: (a) => { ask.value = a }, key: (e) => props.askKey?.(e) ?? false }),
     Placeholder.configure({ showOnlyCurrent: true, includeChildren: false, placeholder: ({ editor: e, node }) => (node.type.name !== 'paragraph' ? '' : e.state.doc.childCount === 1 ? props.hint ?? '写点什么，打 / 加东西，打 @ 连人物、地点、资料' : '打 / 加东西，打 @ 连人物、地点、资料') }),
   ],
   // 复制成纯文字：一块一行，不留一串空行（盖着的本来就没有字）
   editorProps: { clipboardTextSerializer: (l): string => getTextBetween(editor.schema.topNodeType.create(null, l.content), { from: 0, to: l.content.size }, { blockSeparator: '\n', textSerializers: getTextSerializersFromSchema(editor.schema) }).replace(/\n{2,}/g, '\n').trim(),
     attributes: { class: 'nw-pm', role: 'textbox', 'aria-multiline': 'true', 'aria-label': '正文', spellcheck: 'false' }, handleDOMEvents: { mousedown: edgeClick },
+    transformPasted: renewRolls,
     handlePaste: (view, e) => pics(e.clipboardData, view.state.selection.from, !!e.clipboardData?.types.includes('text/html')),
     handleDrop: (view, e, _slice, moved) => !moved && pics(e.dataTransfer, view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? view.state.selection.from, false),
   },
@@ -167,6 +190,7 @@ const dropAt = (e: DragEvent): boolean => pics(e.dataTransfer, editor.view.posAt
 function refresh(): void {
   frame = 0
   if (editor.isDestroyed) return
+  syncTables()
   const s = editor.state, has = (m: string): boolean => editor.isActive(m)
   const first = s.doc.firstChild
   snap.value = { kind: kindAt(s), bold: has('bold'), italic: has('italic'), underline: has('underline'), strike: has('strike'), secret: secretAt(s) !== null, undo: editor.can().undo(), redo: editor.can().redo(), empty: s.doc.childCount === 1 && first!.type.name === 'paragraph' && !first!.content.size, picked: !s.selection.empty }
@@ -236,7 +260,7 @@ function replace(v: readonly unknown[]): void {
   editor.view.updateState(EditorState.create({ doc, plugins: editor.state.plugins }))
   refresh()
 }
-watch(() => props.editable, (on) => { editor.setEditable(on, false); if (on) editor.view.dispatch(editor.state.tr) // 让最后那行空的补上
+watch(() => props.editable, (on) => { editor.setEditable(on, false); if (on) for (const t of tables.values()) t.session.close(); if (on) editor.view.dispatch(editor.state.tr) // 让最后那行空的补上
   if (!on) { clearTimeout(timer); void flush(); editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(editor.state.selection.to)))) } })
 
 // ───── 点在块外面的空白 ─────
@@ -300,7 +324,9 @@ function clicked(e: MouseEvent): void {
   if (props.editable || !c || t.closest('.nw-pill, .nw-card, button, a, input') || !editor.state.selection.empty) return
   hideUnit(Number(c.dataset.cover))
 }
-watch(() => props.covered, async () => { await flush(); for (const [id, t] of [...tables]) if (t.list.length) tables.set(id, { ...t, list: [] }); replace(props.entries) })
+watch(() => props.covered, async () => { await flush(); for (const t of tables.values()) t.session.close(); replace(props.entries) })
+/** 掷中的、抽过的、掷钮点不点得动变了：让编辑器重画那几处。 */
+watch(() => JSON.stringify([...tables.values()].map((t) => [!!t.ref, lookOfTable(t)])), () => { if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(rollKey, true).setMeta('addToHistory', false)) })
 
 /** 同一段里，这颗前面、后面的药丸（近的在前）。 */
 function nearOf(pos: number): { before: string[]; after: string[] } {
@@ -326,7 +352,14 @@ defineExpose({ covers, showAll, hideAll, nearOf, recognize, dropAt, editor, snap
     <EditorContent :editor="editor" />
     <Teleport v-for="[id, t] in dtables" :key="`d${id}`" :to="t.el"><NoteTableBlock :data="t.data" :editing="editable" :zoomable="zoomable" @zoom="zoomTable(id)" @save="(d) => saveTable(id, d)" @remove="dropTable(id)" @open="(r, n) => emit('row', r, n)" /></Teleport>
     <Teleport v-for="[id, c] in cards" :key="id" :to="c.el"><NoteCard :data="c.data" :spec="spec" :look="look" :image="image" @open="(raw) => emit('card', raw)" /></Teleport>
-    <template v-for="[id, t] in tables" :key="`t${id}`"><Teleport v-if="t.list.length" :to="t.slot"><TableResult :name="t.name" :list="t.list" @again="rollOne(t.dom)" @next="rollOne(t.dom, true)" @close="hushTable(id)" @see="t.dom.querySelector('tr.is-hit')?.scrollIntoView({ block: 'center' })" /></Teleport></template>
+    <template v-for="[id, t] in tables" :key="`t${id}`">
+      <Teleport v-if="t.ref && !editable" :to="t.slot">
+        <TableBar :table-ref="t.ref" />
+        <RollResults :session="t.session" @see="(row) => seeRow(t, row)">
+          <template #cell="{ cell }"><NoteBody :entries="cellEntries(cell)" :covered="covered" :look="look" :image="image" :spec="spec" :note="note" @pill="(h) => emit('pill', { ...h, pos: 0 })" @card="(raw) => emit('card', raw)" @row="(r, n) => emit('row', r, n)" /></template>
+        </RollResults>
+      </Teleport>
+    </template>
     <slot />
   </div>
 </template>

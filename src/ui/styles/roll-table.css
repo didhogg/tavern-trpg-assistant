@@ -1,0 +1,32 @@
+/* 随机表：掷的按钮、上面的结果、划掉（资料库、笔记、右栏同一套，稿 §5.4.15） */
+.trt-host { container-type: inline-size; }
+button.trt-roll, .nw-pm button.trt-roll { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; margin: 0; padding: 0 8px; border: 0; border-radius: var(--r-xs); background: var(--primary); color: var(--on-primary, #fff); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-regular); line-height: 1; white-space: nowrap; vertical-align: middle; cursor: pointer; user-select: none; }
+button.trt-roll:hover, .nw-pm button.trt-roll:hover { filter: brightness(1.08); }
+button.trt-roll:disabled, .nw-pm button.trt-roll:disabled { opacity: 0.45; cursor: default; filter: none; }
+.trt-roll svg { display: block; flex: none; }
+@container (max-width: 359px) { .trt-roll__say { display: none; } button.trt-roll, .nw-pm button.trt-roll { gap: 3px; padding: 0 5px; } }
+.trt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 28px; margin: 0 0 4px; color: var(--text2); font-size: var(--fs-sm); white-space: normal; }
+.trt-bar__more { margin-left: auto; }
+.trt-res { display: grid; gap: 4px; margin: 2px 0 8px; padding: 6px 12px; border-left: 3px solid var(--primary); border-radius: 0 var(--r-xs) var(--r-xs) 0; background: var(--primary-tint); color: var(--text); font-size: var(--fs-md, inherit); font-weight: var(--fw-regular); text-align: left; white-space: normal; user-select: text; }
+.trt-line { cursor: pointer; }
+.trt-line__say { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; }
+.trt-line__head { flex: none; }
+.trt-line__cell { min-width: 0; }
+.trt-line__cell + .trt-line__cell::before { content: '；'; float: left; }
+.trt-line__cell > *, .trt-line__cell p { margin: 0; }
+.trt-line__cell .nw-pm { min-height: 0; padding: 0; }
+.trt-res__why { margin: 0; color: var(--text2); font-size: var(--fs-sm); }
+.trt-res__do { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.trt-res__x { margin-left: auto; }
+.trt-pop { min-width: 220px; }
+.trt-opts { display: grid; gap: 6px; padding: 6px 10px; }
+.trt-opts__title { margin: 0; color: var(--text2); font-size: var(--fs-xs); }
+.trt-opts__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--fs-sm); }
+.trt-seg { display: inline-flex; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-xs); overflow: hidden; }
+.trt-seg button { min-height: 28px; padding: 0 8px; border: 0; background: var(--surface); color: var(--text2); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+.trt-seg button[aria-pressed='true'] { background: var(--primary-tint); color: var(--text); font-weight: var(--fw-semibold, 600); }
+/* 抽过的行 */
+tr[data-drawn='true'] > td, .nw-pm tr.is-drawn > td { color: var(--text3); text-decoration: line-through; }
+tr[data-drawn='true'] > td:last-child::after, .nw-pm tr.is-drawn > td:last-child::after { content: '已抽'; display: inline-block; float: right; margin-left: 6px; font-size: var(--fs-xs); text-decoration: none; }
+.nw-pm tr.is-drawn > td > p:last-child { display: inline; }
+.nw-inline .trt-res { padding: 6px 10px; }

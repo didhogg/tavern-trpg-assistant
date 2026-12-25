@@ -45,7 +45,7 @@ defineExpose({ find, now, edit })
   <div v-if="n && cur" class="nw-inline" data-testid="note-read" @pointerdown="pressed">
     <p v-if="whole && isBlankPage(whole)" class="nw-gone">这篇还是空的。<button v-if="write" class="ob-link" type="button" data-testid="note-read-start" @click="edit()">写点什么</button></p>
     <NoteBody
-      v-else-if="whole" ref="body" :key="`${n.id}:${page}`" :heads="heads" :entries="whole" :covered="!ui.full.value" :write="write" :checkable="!!write" :look="plain" :image="image" :spec="spec"
+      v-else-if="whole" ref="body" :key="`${n.id}:${page}`" :note="n.id" :heads="heads" :entries="whole" :covered="!ui.full.value" :write="write" :checkable="!!write" :look="plain" :image="image" :spec="spec"
       @state="state" @pill="pill" @card="(raw) => act(raw, null)" @image="(h) => viewImage(h.src, h.title)" @dblclick="dbl" @table="(at) => openNote({ note, page, at })" @row="(r, n) => openRow(r, n)" zoomable
     />
     <img v-else-if="cur.src" class="nw-pic" :src="cur.src" alt="">

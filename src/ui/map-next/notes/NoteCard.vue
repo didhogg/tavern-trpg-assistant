@@ -95,7 +95,7 @@ const full = computed(() => lookOfCard(props.data) === 'full' && depth === 0 && 
     <template v-else>
       <dl v-if="rows.length && !(full && got)" class="nw-card__rows"><div v-for="r in rows" :key="r.label"><dt>{{ r.label }}</dt><dd>{{ r.value }}</dd></div></dl>
       <template v-if="note && !full"><p v-for="(l, i) in lines" :key="i" class="nw-card__line">{{ l }}</p></template>
-      <NoteBody v-if="note && full" :entries="whole" :covered="!ui.full.value" :look="look" :image="image" :spec="spec" @pill="(h) => emit('open', h.raw)" @row="(r, n) => openRow(r, n)" />
+      <NoteBody v-if="note && full" :note="note.id" :entries="whole" :covered="!ui.full.value" :look="look" :image="image" :spec="spec" @pill="(h) => emit('open', h.raw)" @row="(r, n) => openRow(r, n)" />
       <EmbeddedEntity v-if="full && got && lib.campaignLib" class="nw-card__full lib-dbody" :prop="got.ref.prop" :item="got.item" :code-set="lib.campaignLib.codeSet" />
       <button v-if="tight && lookOfCard(data) === 'full'" class="nw-name" type="button" @click="emit('open', raw)">看整张</button>
     </template>

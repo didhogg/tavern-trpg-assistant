@@ -68,3 +68,13 @@ export function rowIndexOf(rolls: Array<RollCell | null | undefined>, value: num
   })
   return i >= 0 ? i : null
 }
+
+/** 准落的那几行里，有没有骰式掷得到的。range = 骰式掷得出的最小、最大；算不出来就只看那几行有没有号。 */
+export function reachable(rolls: Array<RollCell | null>, allow: readonly number[], range: { min: number; max: number } | null): boolean {
+  if (!range || range.max - range.min > 100_000) return allow.some((i) => !!rolls[i])
+  const ok = new Set(allow)
+  for (let n = range.min; n <= range.max; n++) { const i = rowIndexOf(rolls, n); if (i !== null && ok.has(i)) return true }
+  return false
+}
+/** 划掉时整张重掷，最多掷这么多次。 */
+export const DRAW_TRIES = 10_000

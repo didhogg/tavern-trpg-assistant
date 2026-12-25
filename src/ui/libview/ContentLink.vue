@@ -4,15 +4,18 @@ import type { ResolvedTag } from '../../library/entry-links'
 import { copyText } from '../../host/clipboard'
 import { appendToInput } from '../../host/input'
 import { useAppStore } from '../../stores/app'
+import { useRollTablesStore, type Done } from '../../stores/roll-tables'
 import { useToastStore } from '../../stores/toast'
+import { commentOf } from '../roll-table/session'
 import Term from '../kit/Term.vue'
 import { SOURCES } from '../../library/sources'
 import { openEntry, openReader } from './open'
-import { isRollable, rollComment, rollTable, tableName } from './table-roll'
+import { isRollable, plainOf, tableName } from './table-roll'
 
 const props = defineProps<{ target: ResolvedTag; codeSet: string; label: string }>()
 const app = useAppStore()
 const toast = useToastStore()
+const draws = useRollTablesStore()
 const table = ref<unknown>(null)
 
 // 库里找不到目标的链接（P5-5 §11.2）：照样能点，进「缺这一条」页，由后端查它该从哪本书 / 哪个包补，给下载按钮
@@ -36,12 +39,14 @@ if (props.target.located?.kind === 'entry' && ['table', 'embeddedTable'].include
   })().catch((e) => console.error('[trpg-assistant] 读取链接表格失败', e))
 }
 
+/** 掷出来的每一行（带子表）。 */
+const partsOf = (d: Done): Parameters<typeof commentOf>[0] => [...d.rolls.map((roll) => ({ done: d, roll, text: roll.row === null ? '这个号没写' : roll.cells.map(plainOf).filter(Boolean).join('；') || '（空的）' })), ...d.subs.flatMap(partsOf)]
 async function roll(): Promise<void> {
   try {
-    const r = await rollTable(app.svc(), props.codeSet, table.value)
-    if (r.status !== 'complete') { toast.info(r.status === 'choose' || r.status === 'needs-input' ? '这张表需要选骰法或填数，请点进表格再掷' : '这张表现在掷不了'); return }
-    const name = tableName(table.value as Record<string, unknown>) || props.label
-    const comment = rollComment(name, r)
+    const item = table.value as Record<string, unknown>
+    const r = await draws.draw({ from: 'library', codeSet: props.codeSet, table: item, name: tableName(item) || props.label })
+    if (r.status !== 'done') { toast.info(r.status === 'stop' ? r.message : '这张表需要选骰法或填数，请点进表格再掷'); return }
+    const comment = commentOf(partsOf(r))
     const copied = await copyText(comment)
     toast.push('success', copied ? '已复制到剪贴板，可直接粘贴到酒馆输入框' : '掷好了，但没能复制，请点【填入酒馆输入框】', {
       actions: [{ label: '填入酒馆输入框', run: () => { if (!appendToInput(comment)) toast.error('没能填进酒馆输入框') } }],
