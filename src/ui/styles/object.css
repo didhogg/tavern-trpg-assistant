@@ -1,7 +1,8 @@
 /* 右栏里的一个东西（稿 §5.1）：名字、页签停住，内容滚。页签那一行五处共用。 */
 .mn-right > .ob { flex: 1 1 260px; min-height: 260px; }
 .ob { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-.ob-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; padding: var(--sp-2) 0 var(--sp-3); outline: none; }
+/* 滚动条放在右栏本来就有的留白里，内容不变窄 */
+.ob-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; margin-right: -10px; padding: var(--sp-2) 2px var(--sp-3) 0; outline: none; }
 .ob-head { flex: none; display: grid; grid-template-columns: 20px auto minmax(0, 1fr); column-gap: 4px; align-items: start; }
 .ob-back.mn-iconbtn { width: 20px; height: 26px; min-width: 20px; min-height: 26px; margin-left: -4px; }
 .ob-icon { flex: none; margin-top: 1px; }
