@@ -7,6 +7,7 @@ import type { CatalogAttention, CatalogEntry, MapCatalog } from '../../core/map/
 import { READERS } from '../../core/map/sources/registry'
 import { useModalStore } from '../../stores/modal'
 import BaseOrderPage from './BaseOrderPage.vue'
+import WikiBasePage from './WikiBasePage.vue'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
 import { downloadBytes } from '../download'
@@ -103,6 +104,10 @@ function entryMenu(e: CatalogEntry): MenuItem[] {
     else if (e.ops.includes('table') && layers.length > 1) items.push({ key: `table@@${e.key}`, label: '查看数据表', icon: 'table', children: layers.map((l) => ({ key: `table@@${e.key}@@${l.id}`, label: l.name })) })
     pushRaster(items, e)
     if (layers.length && e.source) items.push({ key: `align@@${e.key}`, label: '对齐位置…', icon: 'ruler', disabled: ro.value, reason: off })
+    const wiki = e.source ? map.wikiSources.get(e.source.id) : undefined
+    if (e.source && (wiki?.hasRelative || wiki?.saved || wiki?.detected)) {
+      items.push({ key: `wikibase@@${e.key}`, label: '词条来源网址…', icon: 'link', disabled: ro.value, reason: off })
+    }
   } else {
     items.push({ key: `preview@@${e.key}`, label: '预览', icon: 'eye' })
     // 地理栅格当底图时同样能读原值（设计 §8A.2）
@@ -183,6 +188,21 @@ function onMenu(key: string): void {
   else if (op === 'pick' && e.source && at.level && layerId) { const t = rasterTables(e).find((x) => x.item === layerId); void run(async () => { await map.setBaseItem(props.scene, at.level!, e.source!.id, layerId, t?.name ?? layerId) }) }
   else if (op === 'pickbase' && e.source && at.level && layerId) void run(async () => { await map.pickBase(props.scene, at.level!, e.source!.id, layerId) })
   else if (op === 'align') { const lv = alignLevel(e); if (lv) openAlign(props.scene, lv, layersOf(e)[0]?.id, e.name) }
+  else if (op === 'wikibase' && e.source) {
+    const srcId = e.source.id, info = map.wikiSources.get(srcId)
+    modal.push({
+      key: `wikibase:${srcId}`, title: '词条来源网址', component: markRaw(WikiBasePage), variant: 'dialog', width: 460, height: 260,
+      props: {
+        name: e.name, saved: info?.saved ?? null, detected: info?.detected ?? null,
+        onAnswer: (val: string | null) => {
+          modal.pop()
+          if (val === null) return
+          try { map.setSourceWikiBase(srcId, val); toast.push('success', val ? '词条来源网址已更新，整张图百科链接已生效' : '已清除词条来源网址') }
+          catch (err) { failure.value = said(err) }
+        },
+      },
+    })
+  }
   else if (op === 'preview') openBasePreview(props.scene, false, at.level)
   else if (op === 'move' || op === 'also') {
     const mode = op === 'move' ? 'move' as const : 'also' as const

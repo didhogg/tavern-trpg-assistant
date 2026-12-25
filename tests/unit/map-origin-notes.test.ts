@@ -5,7 +5,9 @@ import { useMapNotes } from '../../src/stores/map-notes'
 import { pageHit } from '../../src/core/map/journal'
 import { useMapRelations } from '../../src/stores/map-relations'
 import { relEnvOf } from '../../src/core/map/rel-edit'
-import { descriptionColumns, descriptionNotes, originId, rowNotes, type DrawnList, type OriginNote } from '../../src/core/map/origin-notes'
+import { buildOriginDescriptions, descriptionColumns, descriptionNotes, originId, rowNotes, type DrawnList, type OriginNote } from '../../src/core/map/origin-notes'
+import { linksOf } from '../../src/core/map/links-of'
+import { refKey } from '../../src/core/map/refs'
 import { DELETED, editKey, mapSourceNotes, readSources, setSourceNotes } from '../../src/core/map/sources/records'
 import { carryOver, heldObjects } from '../../src/core/map/file-replace'
 import { docsOfMap, instantiateDocs, trimDocs } from '../../src/core/map/library/docs'
@@ -157,5 +159,43 @@ describe('行笔记存成真的以后', () => {
     expect(found()).toBe(true)
     f.now.value = 'limited'
     expect(found()).toBe(false)
+  })
+})
+
+describe('方案 B：POI 自带外链进【关联 › 其他 › 网址】，不塞在【笔记】底部', () => {
+  it('完整外链与 wikiBase 拼出的百科页进 originUrls 与 linksOf，不留在笔记底部；无 wikiBase 不输出死文字圆点', () => {
+    const b1 = buildOriginDescriptions([{
+      source: 'S', item: 'markers', layers: [{ layer, scene: 'sc' }],
+      wikiBase: 'https://wiki.example/wiki/',
+      rows: [
+        { id: '1', name: '广场', value: { title: '广场', description: '大集市，在 [[上城]] 里，另见 https://video.example/1', link: '广场', _page: '主城/广场' } },
+        { id: '2', name: '酒馆', value: { title: '酒馆', description: 'formID=99', links: [{ title: '酒馆', url: 'https://uesp.example/wiki/Tavern' }] } },
+      ],
+    }])
+    expect(b1.relativeSources.has('S')).toBe(true)
+    const n1 = b1.notes.find((x) => x.name === '广场')!, n2 = b1.notes.find((x) => x.name === '酒馆')!
+    // 笔记只保留正文（含正文内 [[上城]] 与正文内网址），不再把底部自带链接重复写成圆点列表
+    expect(JSON.stringify(n1.entries())).toContain('https://wiki.example/wiki/%E4%B8%8A%E5%9F%8E')
+    expect(JSON.stringify(n1.entries())).not.toContain('主城/广场')
+    expect(n2.entries()).toEqual(['formID=99'])
+    // 自带外链进入 urls，且正文里的 video.example/1 不污染 urls
+    const h1 = { kind: 'feature', layer, feature: '1' } as const, h2 = { kind: 'feature', layer, feature: '2' } as const
+    expect(b1.urls.get(refKey(h1))).toEqual([{ title: '广场', url: 'https://wiki.example/wiki/%E4%B8%BB%E5%9F%8E/%E5%B9%BF%E5%9C%BA' }])
+    expect(b1.urls.get(refKey(h2))).toEqual([{ title: '酒馆', url: 'https://uesp.example/wiki/Tavern' }])
+    // linksOf 把 originUrls 合并进【关联】
+    const rels = linksOf(h2, {
+      full: true, rels: () => [], bound: () => [], held: () => [], pages: () => [], entries: () => null, mentioners: () => [], entryOf: () => null, visible: () => true,
+      originUrls: (h) => b1.urls.get(refKey(h)) ?? [],
+    })
+    expect(rels.map((r) => ({ key: r.key, originUrl: r.originUrl }))).toEqual([{ key: 'url:https://uesp.example/wiki/Tavern', originUrl: { title: '酒馆', url: 'https://uesp.example/wiki/Tavern' } }])
+
+    // 没有 wikiBase 时，不输出底部死文字圆点
+    const b2 = buildOriginDescriptions([{
+      source: 'S2', item: 'markers', layers: [{ layer, scene: 'sc' }],
+      rows: [{ id: '1', name: '广场', value: { title: '广场', description: '大集市。', article: 'Market_Square' } }],
+    }])
+    expect(b2.notes[0]!.entries()).toEqual(['大集市。'])
+    expect(b2.urls.size).toBe(0)
+    expect(b2.relativeSources.has('S2')).toBe(true)
   })
 })

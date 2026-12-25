@@ -1,6 +1,6 @@
 // 原件里的字 → 正文（P8-rendering 支线 2 返工，指令 §2）：五种排版、六种链接。原文都是自造的，预期照指令写。
 import { describe, expect, it } from 'vitest'
-import { linkListsIn, plainText, textToEntries } from '../../src/core/map/rich-text'
+import { detectWikiBase, linkListsIn, normalizeWikiBase, plainText, resolveWikiUrl, textToEntries } from '../../src/core/map/rich-text'
 
 const places = { place: (url: string) => (url === 'https://a.example/m?at=7' ? 'src.s.data.p/7' : null), term: (t: string) => (t === '北门' ? 'src.s.data.p/9' : null) }
 const said = (v: unknown): string => JSON.stringify(v)
@@ -35,12 +35,30 @@ describe('链接', () => {
 })
 
 describe('只写着页面名的链接', () => {
-  it('对得上别处的链过去；对不上只显示字；不编网址', () => {
-    const list = linkListsIn({ popup: { link: { url: 'Old_Well', label: '老井' } }, article: 'Far_Land#A', image: { url: 'a.png', title: '图' }, page: 3 })
-    expect(list).toEqual([{ title: '老井', url: '', term: 'Old_Well' }, { title: 'Far Land#A', url: '', term: 'Far_Land#A' }])
+  it('对得上别处的链过去；对不上只显示字；不编网址；支持带斜杠子页面名', () => {
+    const list = linkListsIn({ popup: { link: { url: 'Old_Well', label: '老井' } }, article: 'Far_Land#A', link: 'The Wide', _page: "Baldur's Gate/The Wide", image: { url: 'a.png', title: '图' }, page: 3 })
+    expect(list).toEqual([
+      { title: '老井', url: '', term: 'Old_Well' },
+      { title: 'Far Land#A', url: '', term: 'Far_Land#A' },
+      { title: 'The Wide', url: '', term: "Baldur's Gate/The Wide" },
+    ])
     const out = JSON.stringify(textToEntries('说明', list, { term: (t) => (t === 'Old_Well' ? 'L/2' : null) }))
     expect(out).toContain('{@area 老井|L/2}')
     expect(out).toContain('Far Land#A')
     expect(out).not.toContain('http')
+  })
+  it('Markdown 链接标题内嵌方括号时不截断', () => {
+    const out = said(textToEntries('- [Archived Conversation: [UNKNOWN] and Fredrik](https://a.example/m?at=7)', [], places))
+    expect(out).toContain('{@area Archived Conversation: [UNKNOWN] and Fredrik|src.s.data.p/7}')
+    expect(out).not.toContain(']({@area')
+  })
+  it('词条根地址：规范化、顶层自动嗅探、MediaWiki 拼接（保留子路径斜杠）且优先图上跳转', () => {
+    expect(normalizeWikiBase('https://temtem.wiki.gg/wiki/Deniz')).toBe('https://temtem.wiki.gg/wiki/')
+    expect(normalizeWikiBase('https://forgottenrealms.fandom.com/wiki/Map:Faer%C3%BBn')).toBe('https://forgottenrealms.fandom.com/wiki/')
+    expect(detectWikiBase({ description: 'See [https://forgottenrealms.fandom.com/wiki/File:BG.jpg here].' })).toBe('https://forgottenrealms.fandom.com/wiki/')
+    expect(resolveWikiUrl('https://forgottenrealms.fandom.com/wiki/', "Baldur's Gate/The Wide#History")).toBe("https://forgottenrealms.fandom.com/wiki/Baldur's_Gate/The_Wide#History")
+    const out = said(textToEntries('从 [[北门]] 到 [[Upper City]]', [], { ...places, wikiBase: 'https://forgottenrealms.fandom.com/wiki/' }))
+    expect(out).toContain('{@area 北门|src.s.data.p/9}')
+    expect(out).toContain('{@link Upper City|https://forgottenrealms.fandom.com/wiki/Upper_City}')
   })
 })

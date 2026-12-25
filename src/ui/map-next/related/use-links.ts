@@ -96,6 +96,7 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     full: ui.full.value,
     rels: (h) => map.relsOf(h),
     bound: (h) => { const n = nativeOf(h); return n ? map.libRefsOf(n) : [] },
+    originUrls: (h) => map.originUrlsOf(h),
     held: (h) => map.heldOf(h).flatMap((x) => (x.scope === 'whole' ? [{ note: x.note }] : x.scope.map((page) => ({ note: x.note, page })))),
     pages: (note) => map.visibleById.get(note)?.pages.map((p) => p.id) ?? [],
     entries: (note, page) => map.visibleById.get(note)?.pages.find((p) => p.id === page)?.entries ?? null,
@@ -196,6 +197,7 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
   const other = computed(() => otherNodes(parted.value.other.map(({ item, info }): OtherFact => {
     const to = item.added?.to
     if (to?.kind === 'url') return { item, kind: 'url', name: to.title || to.url }
+    if (item.originUrl) return { item, kind: 'url', name: item.originUrl.title || item.originUrl.url }
     if (to?.kind === 'asset') return to.use === 'attachment' ? { item, kind: 'file', name: to.name || '文件' } : { item, kind: 'picture', name: to.name || '图片', thumb: to.src }
     if (item.key.startsWith('asset:')) return { item, kind: 'file', name: '文件' }
     if (!info) return { item, kind: 'note', name: '笔记', gone: '它被删掉了' }

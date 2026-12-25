@@ -9,6 +9,7 @@ export const isNoteLink = (i: LinkItem): boolean => i.key.startsWith('["note"') 
 /** 留在这里：写成你加的那一条时记的是谁；笔记、认不出的 = null。 */
 export function toOf(i: LinkItem): RelTo | null {
   if (i.added) return i.added.to
+  if (i.originUrl) return { kind: 'url', url: i.originUrl.url, ...(i.originUrl.title ? { title: i.originUrl.title } : {}) }
   if (i.key.startsWith('url:')) return { kind: 'url', url: i.key.slice(4) }
   if (!i.key.startsWith('[')) return null
   const k = parseKey(i.key)

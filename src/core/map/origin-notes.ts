@@ -1,12 +1,15 @@
-// 原件笔记（P8-rendering 支线 2 返工，指令 §2、§3）：任何读取器读出来的一条记录 → 这条记录自己的笔记。不分网站、不分读取器。
-//   两种：地点自己的说明（说明列 + 记录带着的链接清单）；说这个地点的那一行（数据行块，内容现取）。
+// 原件笔记与原件外链（P8-rendering 支线 2 返工，指令 §2、§3 + 方案 B）：任何读取器读出来的一条记录 → 笔记 + 外链。不分网站、不分读取器。
+//   三种结果：
+//   1. 地点自己的说明（说明列 + 指向同图地点的链接或正文里出现的链接）→ 【笔记】；
+//   2. 地点自带的结构化外部网址 / 拼完 wikiBase 的百科页 → 【关联 › 其他 › 网址】（方案 B，不重复塞在【笔记】底部）；
+//   3. 资料表里说这个地点的那一行（数据行块，内容现取）→ 【笔记】。
 //   没动过的不进存档：固定编号由「来源＋列表＋记录编号」算出来；用户动它时才存成同编号的真笔记（note-ops），来源记一笔。
 import { plainName } from './sources/match-records'
 import { urlTargets, linkedNames } from './content/place-text'
-import { linkListsIn, plainText, textToEntries, type Targets, type TextLink } from './rich-text'
+import { linkListsIn, plainText, resolveWikiUrl, textToEntries, type Targets, type TextLink } from './rich-text'
 import { editKey } from './sources/records'
 import type { RowBlock } from './note-table'
-import type { HolderRef } from './refs'
+import { refKey, type HolderRef } from './refs'
 
 type Doc = Record<string, unknown>
 const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -26,6 +29,8 @@ export interface OriginNote {
   /** 正文打开时才做。 */
   entries: () => unknown[]
 }
+
+export interface OriginUrl { url: string; title: string }
 
 /** 固定编号：同一来源、同一条记录永远是同一个。cyrb53 两遍，写成 16 位字母数字。 */
 export function originId(source: string, key: string): string {
@@ -72,13 +77,15 @@ export function descriptionColumns(rows: readonly Doc[]): string[][] {
   return [...named, ...long]
 }
 
-// ───── 地点自己的说明 ─────
+// ───── 地点自己的说明与外链 ─────
 /** 一张画在图上的列表：现在的属性（叠过修改、删掉的不在），和它画在哪几处。 */
 export interface DrawnList {
   source: string
   item: string
   layers: ReadonlyArray<{ layer: string; scene: string }>
   rows: ReadonlyArray<{ id: string; name: string; value: Doc }>
+  /** 该来源的词条根地址（可选，自动嗅探或用户填写）。 */
+  wikiBase?: string
 }
 
 /** 同一张图里的地点：网址、词条名各指着谁。 */
@@ -107,28 +114,73 @@ function targetsOf(lists: readonly DrawnList[]): Map<string, Targets> {
   return out
 }
 
-/** 带说明、带链接清单的地点，一条记录一篇。columnsOf 可传上次认好的（同一份原件不重认）。 */
-export function descriptionNotes(lists: readonly DrawnList[], columnsOf: (list: DrawnList) => string[][] = (l) => descriptionColumns(l.rows.map((r) => r.value))): OriginNote[] {
-  const out: OriginNote[] = [], targets = targetsOf(lists)
+export interface DescriptionBundle {
+  notes: OriginNote[]
+  /** refKey(feature) → 该地点自带的结构化外链（放入【关联 › 其他 › 网址】）。 */
+  urls: Map<string, OriginUrl[]>
+  /** 含有相对百科词条名（需要或可用 wikiBase 补全）的来源编号集合。 */
+  relativeSources: Set<string>
+}
+
+/** 一次算完：地点说明笔记 + 地点自带结构化外链（方案 B：外链进【关联 › 其他 › 网址】，不塞在【笔记】底部）+ 相对词条来源标记。 */
+export function buildOriginDescriptions(lists: readonly DrawnList[], columnsOf: (list: DrawnList) => string[][] = (l) => descriptionColumns(l.rows.map((r) => r.value))): DescriptionBundle {
+  const notes: OriginNote[] = [], urls = new Map<string, OriginUrl[]>(), relativeSources = new Set<string>()
+  const baseTargets = targetsOf(lists)
+  const addUrl = (holders: ReadonlyArray<Extract<HolderRef, { kind: 'feature' }>>, u: OriginUrl): void => {
+    for (const h of holders) {
+      const k = refKey(h), cur = urls.get(k)
+      if (!cur) urls.set(k, [u])
+      else if (!cur.some((x) => x.url === u.url)) cur.push(u)
+    }
+  }
   for (const list of lists) {
     const columns = columnsOf(list), skip = new Set(columns.map((c) => c[0]!))
+    const scene = list.layers[0]?.scene
+    const base = scene ? baseTargets.get(scene) : undefined
+    const targets: Targets = { ...(base ?? {}), ...(list.wikiBase ? { wikiBase: list.wikiBase } : {}) }
     for (const r of list.rows) {
       const texts = columns.map((c) => said(atPath(r.value, c)).trim()).filter(Boolean)
-      // 页面名就是自己的只显示字，不自己链自己
-      const links: TextLink[] = linkListsIn(r.value, skip).map((l) => (l.term && plainName(l.title) === plainName(r.name) ? { ...l, term: '' } : l))
-      // 没有说明、链接又只是自己的名字：没有可记的
-      if (!texts.length && links.every((l) => l.term === '')) continue
-      const key = editKey(list.item, r.id), body = [...new Set(texts)].join('\n\n'), scene = list.layers[0]?.scene
+      const body = [...new Set(texts)].join('\n\n')
+      if (body.includes('[[')) relativeSources.add(list.source)
+      const holders = list.layers.map((l): Extract<HolderRef, { kind: 'feature' }> => ({ kind: 'feature', layer: l.layer, feature: r.id }))
+      const selfKeys = new Set(holders.map((h) => `${h.layer}/${h.feature}`))
+      const rawLinks = linkListsIn(r.value, skip)
+      const noteLinks: TextLink[] = []
+      for (const l of rawLinks) {
+        if (!l.url && l.term) relativeSources.add(list.source)
+        const samePlace = l.url ? targets.place?.(l.url) ?? null : l.term && plainName(l.title) !== plainName(r.name) ? targets.term?.(l.term) ?? null : null
+        const toOtherPlace = !!samePlace && !selfKeys.has(samePlace)
+        const inBody = !!body && !!l.title && body.includes(l.title)
+        if (toOtherPlace) {
+          // 指向同图另一个地点（如夜之城 / 大镖客任务关联点）：留在笔记正文里做站内跳转
+          noteLinks.push(l)
+          continue
+        }
+        // 方案 B：结构化外部网址 / 拼完 wikiBase 的百科页 → 进【关联 › 其他 › 网址】，不再塞在【笔记】底部
+        const external = l.url ? l.url : l.term && list.wikiBase ? resolveWikiUrl(list.wikiBase, l.term) : null
+        if (external) {
+          addUrl(holders, { url: external, title: l.title || l.term || external })
+          // 如果该链接标题正好写在正文里，顺便把正文里的对应词点亮
+          if (inBody) noteLinks.push({ ...l, url: external })
+        }
+      }
+      if (!texts.length && !noteLinks.length) continue
+      const key = editKey(list.item, r.id)
       let made: unknown[] | null = null
-      out.push({
+      notes.push({
         id: originId(list.source, key), source: list.source, key, kind: 'desc', name: r.name,
-        holders: list.layers.map((l) => ({ kind: 'feature', layer: l.layer, feature: r.id })),
-        text: [r.name, plainText(body), ...links.map((l) => l.title)].join('\n'),
-        entries: () => (made ??= textToEntries(body, links, scene ? targets.get(scene) : {})),
+        holders,
+        text: [r.name, plainText(body), ...noteLinks.map((l) => l.title)].join('\n'),
+        entries: () => (made ??= textToEntries(body, noteLinks, targets)),
       })
     }
   }
-  return out
+  return { notes, urls, relativeSources }
+}
+
+/** 兼容便捷入口：只取说明笔记。 */
+export function descriptionNotes(lists: readonly DrawnList[], columnsOf: (list: DrawnList) => string[][] = (l) => descriptionColumns(l.rows.map((r) => r.value))): OriginNote[] {
+  return buildOriginDescriptions(lists, columnsOf).notes
 }
 
 /** 这几列已经在笔记里了（【详情】› 属性不再列一遍）。 */

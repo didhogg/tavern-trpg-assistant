@@ -21,6 +21,7 @@ import { mapCatalog, mapCatalogs, type MapCatalog } from '../core/map/content/ca
 import { READERS } from '../core/map/sources/registry'
 import { purgeLayer as purgeLayerOp, restoreLayer as restoreLayerOp } from '../core/map/content/write'
 import { DELETED, editKey, patchSource, putSources, readSources, type SourceDoc } from '../core/map/sources/records'
+import { normalizeWikiBase } from '../core/map/rich-text'
 import type { LayerSetting, SourceObject } from '../core/map/sources/types'
 import { clone, isObject, mergeDiff } from '../core/saves/state'
 import { levelsOf, type PositionData, type SceneData } from '../core/map/data'
@@ -459,5 +460,19 @@ export function useMapSources(d: Deps) {
     return mapCatalog({ scene, scenes: [scene], layers: docs.layers, sources: readSources(docs).sources, loaded: (id) => versionLoaded.value.get(`${version}|${id}`), error: (id) => versionErrors.value.get(`${version}|${id}`), fixedOf })
   }
 
-  return { bringTables, layerInfo, layerFiles, catalog, catalogs, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, tableLayers, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, rasterRefOf, serviceTiles, serviceTile, searchFeatures, ensureFeature, retryFeature, removedLayers, restoreLayer, purgeLayer }
+  /** 设置或清除一份来源的词条根地址（open.wikiBase），供无域名的相对百科词条拼成可点外链。 */
+  function setSourceWikiBase(id: string, rawUrl: string): void {
+    if (d.readOnly.value) return
+    const trimmed = rawUrl.trim()
+    const nextBase = trimmed ? normalizeWikiBase(trimmed) : null
+    if (trimmed && !nextBase) throw new Error('网址格式不对，请粘贴以 http:// 或 https:// 开头的百科页面地址')
+    d.write((map) => patchSource(map, id, (s) => {
+      const open = { ...(s.open ?? {}) }
+      if (nextBase) open.wikiBase = nextBase
+      else delete open.wikiBase
+      return { ...s, open }
+    }))
+  }
+
+  return { bringTables, layerInfo, layerFiles, catalog, catalogs, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, tableLayers, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, rasterRefOf, serviceTiles, serviceTile, searchFeatures, ensureFeature, retryFeature, removedLayers, restoreLayer, purgeLayer, setSourceWikiBase }
 }

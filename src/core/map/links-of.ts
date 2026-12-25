@@ -12,6 +12,8 @@ export interface LinkItem {
   key: string
   /** 你加的那一份；网址的标题、文件名在 to 里。 */
   added?: { to: RelTo; say?: string; secret?: true; at: number }
+  /** 来源原件自带的外部网址（如地点百科页）；懒读不落盘，进【关联 › 其他 › 网址】。 */
+  originUrl?: { url: string; title: string }
   /** 以前版本绑在地点上的资料，存着的标签原样；去掉时按它删。 */
   bound?: string[]
   mentions: Mention[]
@@ -27,6 +29,8 @@ export interface LinksCtx {
   rels: (h: HolderRef) => readonly Rel[]
   /** 以前绑的资料，作者标签原样（{@creature goblin|MM}）。 */
   bound: (h: HolderRef) => readonly string[]
+  /** 来源原件自带的外部网址（方案 B：进【关联 › 其他 › 网址】）。 */
+  originUrls?: (h: HolderRef) => ReadonlyArray<{ url: string; title: string }>
   held: (h: HolderRef) => ReadonlyArray<{ note: string; page?: string }>
   /** 这一篇现在看得见的页。 */
   pages: (note: string) => readonly string[]
@@ -68,6 +72,13 @@ export function linksOf(h: HolderRef, ctx: LinksCtx): LinkItem[] {
   }
   // 以前绑的资料
   for (const t of ctx.bound(h)) { const m = /^\{@(\S+) ([^]*)\}$/.exec(t), key = m ? real(`tag:${m[1]}|${m[2]}`) : null; if (key && key !== me && ctx.visible(key)) (at(key).bound ??= []).push(t) }
+  // 原件自带的结构化外链（方案 B：地点百科网址等）
+  for (const u of ctx.originUrls?.(h) ?? []) {
+    const key = `url:${u.url}`
+    if (!ctx.visible(key)) continue
+    const i = at(key)
+    if (!i.added && !i.originUrl) i.originUrl = u
+  }
   // 放在这里的笔记提到了谁
   const held = ctx.held(h), mine = new Set(held.flatMap((x) => (x.page ? [noteAt(x.note, x.page)] : [noteKey(x.note), ...ctx.pages(x.note).map((p) => noteKey(x.note, p))])))
   for (const x of held) for (const page of x.page ? [x.page] : ctx.pages(x.note)) {

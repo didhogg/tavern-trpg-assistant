@@ -1,7 +1,7 @@
 // 原件里写的字 → 插件的正文（P8-rendering 支线 2 返工，指令 §2）。只看写法，不看哪个网站。
 //   排版五种：分段换行、「- 」「* 」列点、**粗** *斜*、wiki 的 '''粗''' ''斜''、网页写法（走 note-body.ts htmlToEntries）。
 //   链接六种：记录带着的链接清单（网址＋标题）、[字](网址)、<a href>、[[词条]] / [[词条|字]]、[网址 字]、光写着的网址。
-//   指向同一张图里的地点 → 图上的链接；别的完整网址 → 网页链接；对不上又没写网址的词条只留字，不编网址。
+//   指向同一张图里的地点 → 图上的链接；别的完整网址 → 网页链接；相对词条名在有词条根地址（wikiBase）时按 MediaWiki 规则拼网址，否则只留字，不编网址。
 //   {{名字|…}} 这类模板：有参数写参数，没参数写名字。
 import { decodeHtml, htmlToEntries, type BodyEnv } from './note-body'
 import { docToEntries, linkPill, type DocNode } from './note-doc'
@@ -13,14 +13,67 @@ export interface Targets {
   place?: (url: string) => string | null
   /** 词条名指着哪个地点（同一张图里只对得上一个才算）。 */
   term?: (term: string) => string | null
+  /** 可选的词条根地址（例如 https://xxx.wiki.gg/wiki/）：用于把相对词条名拼成可点外链。 */
+  wikiBase?: string
 }
 type Row = Record<string, unknown>
 const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
 const WEB = /^https?:\/\/[^\s<>"]+$/i
 
+/** 规范化用户粘贴或原件顶层里的百科根地址（贴任意一页都能自动截出 /wiki/ 前缀）。不合法 = null。 */
+export function normalizeWikiBase(raw: string): string | null {
+  let s = raw.trim()
+  if (!s) return null
+  if (!/^https?:\/\//i.test(s)) {
+    if (/^[a-z0-9.-]+\.[a-z]{2,}(?:\/|$)/i.test(s)) s = `https://${s}`
+    else return null
+  }
+  let u: URL
+  try { u = new URL(s) } catch { return null }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
+  const p = u.pathname, low = p.toLowerCase(), at = low.indexOf('/wiki/')
+  if (at >= 0) return `${u.origin}${p.slice(0, at + 6)}`
+  if (low.endsWith('/wiki')) return `${u.origin}${p}/`
+  if (p === '/' || p.endsWith('/')) return `${u.origin}${p}`
+  return `${u.origin}${p.slice(0, p.lastIndexOf('/') + 1)}`
+}
+
+/** 从原件顶层元数据里自动嗅探 /wiki/ 根地址（通用匹配，不认网站名）。 */
+export function detectWikiBase(root: unknown): string | null {
+  const seen = new Set<unknown>()
+  const walk = (v: unknown, depth: number): string | null => {
+    if (depth > 2 || !v) return null
+    if (typeof v === 'string') {
+      const m = /https?:\/\/[^\s<>"'\])]+\/wiki\/[^\s<>"'\])]*/i.exec(v)
+      return m ? normalizeWikiBase(m[0]!) : null
+    }
+    if (typeof v !== 'object' || seen.has(v)) return null
+    seen.add(v)
+    if (Array.isArray(v)) { for (const x of v.slice(0, 20)) { const hit = walk(x, depth + 1); if (hit) return hit } return null }
+    for (const x of Object.values(v as Row)) { const hit = walk(x, depth + 1); if (hit) return hit }
+    return null
+  }
+  return walk(root, 0)
+}
+
+/** 按 MediaWiki 通用规则拼接相对词条网址：空格换下划线，保留子路径斜杠 `/` 和 `#锚点`。 */
+export function resolveWikiUrl(base: string, page: string): string {
+  const clean = page.trim().replace(/^\/+/, '')
+  const hash = clean.indexOf('#')
+  const pathPart = hash >= 0 ? clean.slice(0, hash) : clean
+  const fragPart = hash >= 0 ? clean.slice(hash + 1).trim() : ''
+  const encodedPath = pathPart.split('/').map((seg) => encodeURIComponent(seg.trim().replace(/\s+/g, '_'))).join('/')
+  const suffix = fragPart ? `#${encodeURIComponent(fragPart.replace(/\s+/g, '_'))}` : ''
+  return `${base.endsWith('/') ? base : `${base}/`}${encodedPath}${suffix}`
+}
+
 /** 格名本身就说是链接的：里面写的不是网址就是页面名。 */
 const LINKING = /^(link|article|page|wiki|wiki_?page|link_?page)$/i
-const PAGE = (s: string): boolean => !!s.trim() && !/[/\\]|^\d+$|\.(?:png|jpe?g|webp|gif|svg)$/i.test(s.trim())
+/** 允许带子路径斜杠 `/` 的百科页面名（如 Baldur's Gate/The Wide），排除协议头、反斜杠、纯数字与常见图片文件名。 */
+const PAGE = (s: string): boolean => {
+  const t = s.trim()
+  return !!t && !/^https?:/i.test(t) && !/\\|^\/|\/$|^\d+$|\.(?:png|jpe?g|webp|gif|svg)$/i.test(t)
+}
 /** 记录里带着的链接清单：一个对象里有网址，又有标题；或者链接格里写着页面名。说明列自己里写的链接不在这里（正文那边认）。 */
 export function linkListsIn(record: Row, skip: ReadonlySet<string> = new Set()): TextLink[] {
   const out = new Map<string, TextLink>()
@@ -34,10 +87,14 @@ export function linkListsIn(record: Row, skip: ReadonlySet<string> = new Set()):
     else if (!url && LINKING.test(key) && to[0] && PAGE(to[0])) add((title ?? to[0].replace(/_/g, ' ')).trim(), '', to[0].trim())
     for (const [k, x] of Object.entries(v)) if (x && typeof x === 'object') walk(x, depth + 1, k)
   }
+  const pageOverride = typeof record._page === 'string' && PAGE(record._page) ? record._page.trim() : null
   for (const [k, v] of Object.entries(record)) {
     if (k.startsWith('_') || skip.has(k)) continue
     if (v && typeof v === 'object') walk(v, 0, k)
-    else if (typeof v === 'string' && LINKING.test(k)) { if (WEB.test(v.trim())) add(v.trim(), v.trim()); else if (PAGE(v)) add(v.trim().replace(/_/g, ' '), '', v.trim()) }
+    else if (typeof v === 'string' && LINKING.test(k)) {
+      if (WEB.test(v.trim())) add(v.trim(), v.trim())
+      else if (PAGE(v)) add(v.trim().replace(/_/g, ' '), '', k === 'link' && pageOverride ? pageOverride : v.trim())
+    }
   }
   return [...out.values()]
 }
@@ -52,12 +109,14 @@ function templates(s: string): string {
 }
 
 interface Marks { /** 网页写法：原样是标签，只换链接。 */ html: boolean; anchor: (label: string, url: string | null, term: string | null) => string }
+/** 支持链接标题内嵌一层方括号，例如 [Archived Conversation: [UNKNOWN] and X](https://...) */
+const MD_LINK = /\[((?:[^[\]\n]|\[[^[\]\n]*\])+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/gi
 /** 一段文字里的几种链接写法 → 网页链接标记；已经写成 <a> 的不在这里动。 */
 function links(s: string, m: Marks): string {
   const safe = (t: string): string => (m.html ? t : escape(t))
   return s
     .replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_, term: string, label: string | undefined) => m.anchor(safe((label ?? '').trim() || term.trim().replace(/_/g, ' ')), null, term.trim()))
-    .replace(/\[([^\]]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/gi, (_, label: string, url: string) => m.anchor(safe(label), url, null))
+    .replace(MD_LINK, (_, label: string, url: string) => m.anchor(safe(label), url, null))
     .replace(/\[(https?:\/\/[^\s\]]+)\s+([^\]]+)\]/gi, (_, url: string, label: string) => m.anchor(safe(label), url, null))
 }
 /** 光写着的网址（不在标签里、也不是上面几种写法里的）。 */
@@ -93,7 +152,8 @@ export function textToEntries(text: string, list: readonly TextLink[] = [], targ
   const to: Array<string | null> = []
   const mark = (url: string | null, term: string | null): string | null => {
     const place = url ? targets.place?.(url) ?? null : term ? targets.term?.(term) ?? null : null
-    const target = place ? `trpg:feature/${place.split('/').map(encodeURIComponent).join('/')}` : url && WEB.test(url) ? url.replace(/[{}|]/g, encodeURIComponent) : null
+    const external = url && WEB.test(url) ? url : term && targets.wikiBase ? resolveWikiUrl(targets.wikiBase, term) : null
+    const target = place ? `trpg:feature/${place.split('/').map(encodeURIComponent).join('/')}` : external ? external.replace(/[{}|]/g, encodeURIComponent) : null
     if (!target) return null
     to.push(target)
     return `${FAKE}${to.length - 1}`
@@ -104,7 +164,7 @@ export function textToEntries(text: string, list: readonly TextLink[] = [], targ
   // 清单里的标题：先在原文里占住第一处（已经写成链接的地方不碰）
   const rest: TextLink[] = [], held: string[] = []
   const hold = (s: string): string => `\uE000${held.push(s) - 1}\uE000`
-  source = source.replace(/<a\b[\s\S]*?<\/a>|<[^>]*>|\[\[[^\]]*\]\]|\[[^\]]*\]\([^)]*\)|\[https?:\/\/[^\]]*\]|https?:\/\/[^\s<>"]+/gi, hold)
+  source = source.replace(/<a\b[\s\S]*?<\/a>|<[^>]*>|\[\[[^\]]*\]\]|\[(?:[^[\]\n]|\[[^[\]\n]*\])+\]\([^)]*\)|\[https?:\/\/[^\]]*\]|https?:\/\/[^\s<>"]+/gi, hold)
   for (const link of [...list].sort((a, b) => b.title.length - a.title.length)) {
     const at = source.indexOf(link.title)
     if (at < 0) { rest.push(link); continue }
@@ -128,7 +188,8 @@ export function textToEntries(text: string, list: readonly TextLink[] = [], targ
   if (rest.length) {
     const items = rest.map((l): DocNode => {
       const place = l.url ? targets.place?.(l.url) ?? null : l.term ? targets.term?.(l.term) ?? null : null
-      const to = place ? `trpg:feature/${place.split('/').map(encodeURIComponent).join('/')}` : l.url.replace(/[{}|]/g, encodeURIComponent)
+      const external = l.url ? l.url : l.term && targets.wikiBase ? resolveWikiUrl(targets.wikiBase, l.term) : ''
+      const to = place ? `trpg:feature/${place.split('/').map(encodeURIComponent).join('/')}` : external.replace(/[{}|]/g, encodeURIComponent)
       return { type: 'listItem', content: [{ type: 'paragraph', content: [to ? linkPill(l.title, to) : { type: 'text', text: l.title }] }] }
     })
     out.push(...docToEntries({ type: 'doc', content: [{ type: 'bulletList', content: items }] }))
@@ -141,7 +202,7 @@ export function plainText(text: string): string {
   return decodeHtml(templates(text)
     .replace(/<[^>]*>/g, ' ')
     .replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_, term: string, label: string | undefined) => label || term)
-    .replace(/\[([^\]]+)\]\(https?:\/\/[^)]*\)/gi, '$1')
+    .replace(MD_LINK, '$1')
     .replace(/\[https?:\/\/[^\s\]]+\s+([^\]]+)\]/gi, '$1')
     .replace(/\*\*|'''|''/g, ''))
 }
