@@ -145,7 +145,8 @@ const raw = (h: BodyHooks): Maker => ({ node }) => {
   if (node.attrs.cover !== null) dom.dataset.cover = String(node.attrs.cover)
   dom.contentEditable = 'false'
   const html = d?.type === 'trpgHtml'
-  const say = (html ? String(d.html).replace(/<[^>]*>/g, ' ') : JSON.stringify(d, (k, v: unknown) => (['type', 'source', 'page', 'id'].includes(k) ? undefined : v)).replace(/[{}"[\],]|\w+:/g, ' ')).replace(/\s+/g, ' ').trim()
+  // 只写里面的字，不带数据的字段名
+  const say = (html ? String(d.html).replace(/<[^>]*>/g, ' ') : entriesText(d ?? '')).replace(/\s+/g, ' ').trim()
   // 没字没图的（多半是以前粘网页带进来的小图标、空框）：查看时不画，编辑时照画、能删
   if (!say && !/<img\b/i.test(String(d?.html ?? ''))) dom.dataset.empty = 'true'
   if (html || !d) { dom.append(el('b', '', { textContent: '认不出的一段，原样留着' }), el('span', '', { textContent: say || '（里面没有字）' })); return { dom, ignoreMutation: () => true } }
