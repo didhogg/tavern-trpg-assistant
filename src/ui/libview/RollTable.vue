@@ -25,7 +25,7 @@ const name = computed(() => tableName(props.table))
 const tableRef = computed<TableRef>(() => ({ from: 'library', codeSet: props.codeSet, table: props.table, name: name.value }))
 const session = createRollSession(() => (rollable.value ? tableRef.value : null))
 const state = computed(() => (rollable.value ? store.stateOf(tableRef.value) : null))
-const off = computed(() => session.busy.value || (!!state.value?.once && state.value.total > 0 && !state.value.left))
+const off = computed(() => session.busy.value || (rollable.value && store.usedUp(tableRef.value)))
 const formula = computed(() => formulaLabel(labels.value[0]))
 const hits = computed(() => session.list.value.flatMap((d) => d.rolls.map((r) => r.row)).filter((i): i is number => i !== null))
 

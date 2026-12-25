@@ -32,8 +32,10 @@ export function createRollSession(current: () => TableRef | null) {
   }
   function more(): void { const last = list.value.at(-1), t = current() ?? last?.ref; if (t) void go(t, (last && asked.get(last)) ?? {}, (d) => { list.value = [...list.value, d] }) }
   function next(owner: Done, n: NextRef): void { void go(n.ref, { auto: owner.auto }, (d) => { owner.subs.push(d); owner.next = owner.next.filter((x) => x !== n); list.value = [...list.value] }) }
+  /** 这张表都抽过了。 */
+  const usedUp = (): boolean => { const t = current() ?? list.value.at(-1)?.ref; return !!t && store.usedUp(t) }
   function close(): void { list.value = []; ask.value = null; message.value = '' }
-  return { list, ask, message, busy, first, again, more, next, close }
+  return { list, ask, message, busy, usedUp, first, again, more, next, close }
 }
 export type RollSession = ReturnType<typeof createRollSession>
 

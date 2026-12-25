@@ -18,6 +18,14 @@ button.trt-roll:disabled, .nw-pm button.trt-roll:disabled { opacity: 0.45; curso
 .trt-res__why { margin: 0; color: var(--text2); font-size: var(--fs-sm); }
 .trt-res__do { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .trt-res__x { margin-left: auto; }
+/* 窄的地方（右栏）：按钮写短，✕ 放到结果第一行的右上角 */
+@container (max-width: 359px) {
+  .trt-long { display: none; }
+  .trt-res { position: relative; padding: 6px 8px; }
+  .trt-res > :first-child { padding-right: 24px; }
+  .trt-res .trt-res__do .trpg-btn--small { min-height: 26px; padding: 0 7px; }
+  .trt-res__x { position: absolute; top: 2px; right: 2px; margin: 0; }
+}
 .trt-pop { min-width: 220px; }
 .trt-opts { display: grid; gap: 6px; padding: 6px 10px; }
 .trt-opts__title { margin: 0; color: var(--text2); font-size: var(--fs-xs); }
@@ -29,4 +37,3 @@ button.trt-roll:disabled, .nw-pm button.trt-roll:disabled { opacity: 0.45; curso
 tr[data-drawn='true'] > td, .nw-pm tr.is-drawn > td { color: var(--text3); text-decoration: line-through; }
 tr[data-drawn='true'] > td:last-child::after, .nw-pm tr.is-drawn > td:last-child::after { content: '已抽'; display: inline-block; float: right; margin-left: 6px; font-size: var(--fs-xs); text-decoration: none; }
 .nw-pm tr.is-drawn > td > p:last-child { display: inline; }
-.nw-inline .trt-res { padding: 6px 10px; }

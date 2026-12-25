@@ -6,6 +6,7 @@ import { getSchema } from '@tiptap/core'
 import { docToEntries, entriesToDoc } from '../../src/core/map/note-doc'
 import { formulaLabel, libraryKey, refsIn, rowPrints, writeDice } from '../../src/core/table-draw'
 import { reachable, rowIndexOf } from '../../src/library/table-roll'
+import { useAppStore } from '../../src/stores/app'
 import { useCampaignStore } from '../../src/stores/campaign'
 import { useDiceStore } from '../../src/stores/dice'
 import { useMapStore } from '../../src/stores/map'
@@ -158,6 +159,30 @@ describe('抽取', () => {
     expect(chain(d)).toEqual(['A', 'B', 'C', 'D', 'E', 'F']); expect(why(d)).toEqual(['接了五层，停在这里'])
     let last = d; while (last.subs.length) last = last.subs[0]!
     expect(last.next.map((n) => n.name)).toEqual(['G'])
+  })
+  it('笔记的表里写着 {@table …}：用战役资料库的中英版本查，给 [接着掷]；没装资料库当认不出来', async () => {
+    const target = { type: 'table', name: '药水', colLabels: ['{@dice d4}', '结果'], rows: [['1-4', '治疗药水']] }
+    let installed = true
+    const asked: string[] = []
+    vi.spyOn(useAppStore(), 'svc').mockReturnValue({ backend: {
+      kernelSave: { read: async () => ({}), libraryOf: async () => ({ codeSet: 'cn' }) },
+      library: {
+        service: { officialInstalled: async () => installed, frameOf: async () => ({ call: async () => ({ rollable: true }) }) },
+        links: { resolveTag: async (codeSet: string, tag: string, text: string) => { asked.push(`${codeSet} ${tag} ${text}`); return { displayText: '药水', located: { kind: 'entry', set: 's', prop: 'table', hash: 'h' } } } },
+        scoped: { storedItem: async () => ({ item: target }) },
+      },
+    } } as never)
+    useCampaignStore().owner = { ownerKey: 'o' } as never
+    const s = useRollTablesStore(), from = table([['1-4', '翻到 {@table 药水|DMG}']])
+    points = [1]; const d = done(await s.draw(ref(from)))
+    expect(d.next.map((n) => [n.name, n.ref.from])).toEqual([['药水', 'library']]); expect(asked).toEqual(['cn @table 药水|DMG'])
+    installed = false
+    points = [1]; expect(done(await s.draw(ref(from))).next).toEqual([])
+  })
+  it('都抽过了：usedUp 认得出（[掷] 和 [＋再抽一条] 都按它）', async () => {
+    const s = useRollTablesStore()
+    for (const p of [1, 2, 3]) { points = [p]; await s.draw(ref(ONCE)) }
+    expect(s.usedUp(ref(ONCE))).toBe(false); points = [4]; await s.draw(ref(ONCE)); expect(s.usedUp(ref(ONCE))).toBe(true)
   })
   it('不开一次掷完：只给按钮', async () => {
     const t = notes({ 甲: '乙', 乙: null }), s = useRollTablesStore()

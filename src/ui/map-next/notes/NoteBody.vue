@@ -101,7 +101,7 @@ function rollOne(dom: HTMLElement): void {
 /** 编辑器里每张表的样子：按它在正文里的位置问。 */
 function lookOfTable(t: Held): TableLook {
   const state = t.ref ? draws.stateOf(t.ref) : null
-  return { hits: t.session.list.value.flatMap((d) => d.rolls.map((r) => r.row)).filter((i): i is number => i !== null), drawn: state?.drawnRows ?? [], off: t.session.busy.value || (!!state?.once && state.total > 0 && !state.left) }
+  return { hits: t.session.list.value.flatMap((d) => d.rolls.map((r) => r.row)).filter((i): i is number => i !== null), drawn: state?.drawnRows ?? [], off: t.session.busy.value || (!!t.ref && draws.usedUp(t.ref)) }
 }
 const lookAt = (pos: number): TableLook | null => { const t = [...tables.values()].find((x) => posOfTable(x.dom) === pos); return t ? lookOfTable(t) : null }
 function seeRow(t: Held, row: number): void {

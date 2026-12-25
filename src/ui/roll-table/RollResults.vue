@@ -93,9 +93,9 @@ function see(l: Line, e: Event): void { if (!l.depth && l.roll.row !== null && !
       <template v-if="list.length">
         <button v-for="x in nexts" :key="`${x.n.key}`" class="trpg-btn trpg-btn--small" type="button" :disabled="busy" data-testid="roll-next" @click="session.next(x.done, x.n)">接着掷《{{ x.n.name }}》</button>
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="busy" data-testid="roll-again" @click="session.again()">再掷</button>
-        <button class="trpg-btn trpg-btn--small" type="button" :disabled="busy" data-testid="roll-more" @click="session.more()">＋再抽一条</button>
-        <button class="trpg-btn trpg-btn--small" type="button" :disabled="!ready.length" data-testid="roll-copy" @click="copy"><Icon name="copy" :size="14" />复制文字</button>
-        <button class="trpg-btn trpg-btn--small" type="button" :disabled="!ready.length" data-testid="roll-fill" @click="fill">填入酒馆输入框</button>
+        <button class="trpg-btn trpg-btn--small" type="button" :disabled="busy || session.usedUp()" data-testid="roll-more" @click="session.more()">＋再抽一条</button>
+        <button class="trpg-btn trpg-btn--small" type="button" :disabled="!ready.length" data-testid="roll-copy" @click="copy"><Icon name="copy" :size="14" /><span>复制<span class="trt-long">文字</span></span></button>
+        <button class="trpg-btn trpg-btn--small" type="button" :disabled="!ready.length" data-testid="roll-fill" @click="fill"><span>填入酒馆<span class="trt-long">输入框</span></span></button>
         <span v-if="said" class="trt-res__why">{{ said }}</span>
       </template>
       <button class="trpg-icon-btn trt-res__x" type="button" aria-label="收起结果" title="收起" data-testid="roll-close" @click="session.close()"><Icon name="x" :size="14" /></button>

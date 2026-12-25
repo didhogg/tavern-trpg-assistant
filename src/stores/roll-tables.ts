@@ -82,6 +82,9 @@ export const useRollTablesStore = defineStore('rollTables', () => {
     return { once, all, total: numbered.length, left: numbered.length - drawnRows.length, drawnRows }
   }
 
+  /** 开着划掉、又都抽过了：[掷] 和 [＋再抽一条] 都不能点。 */
+  function usedUp(ref: TableRef): boolean { const s = stateOf(ref); return s.once && s.total > 0 && !s.left }
+
   function setOption(ref: TableRef, option: 'once' | 'all', on: boolean): void {
     if (ref.from === 'library') write(libraryKey(ref.table), (v) => ({ ...v, [option]: on || undefined }))
   }
@@ -107,6 +110,18 @@ export const useRollTablesStore = defineStore('rollTables', () => {
     return r.total
   }
 
+  /** 战役资料库用哪套（中 / 英）；没有战役 = null。 */
+  async function campaignCodeSet(): Promise<string | null> {
+    const shown = useLibViewStore().campaignLib
+    if (shown) return shown.codeSet
+    const owner = campaign.owner?.ownerKey, saves = useAppStore().svc().backend.kernelSave
+    return owner && (await saves.read(owner)) ? (await saves.libraryOf(owner)).codeSet : null
+  }
+  /** 笔记的表里写着的 {@table …}（粘进来的、从书里导进来的）；没装资料库当认不出来。 */
+  async function noteTagRef(content: string): Promise<TableRef | null> {
+    const codeSet = await campaignCodeSet()
+    return codeSet && (await useAppStore().svc().backend.library.service.officialInstalled(codeSet)) ? libraryRef(codeSet, content) : null
+  }
   /** 资料库的表里写的 {@table …}：位置和原件照链接旁边那个 [掷] 的查法。 */
   async function libraryRef(codeSet: string, content: string): Promise<TableRef | null> {
     const svc = useAppStore().svc(), library = svc.backend.library
@@ -142,9 +157,9 @@ export const useRollTablesStore = defineStore('rollTables', () => {
   /** 中的那行指着几张能掷的表；同一张只算一次。认不出来的不给。 */
   async function nextOf(ref: TableRef, cells: unknown[]): Promise<NextRef[]> {
     const out: NextRef[] = []
-    for (const r of refsIn(cells, new Set([ref.from === 'library' ? 'table' : 'link']))) {
+    for (const r of refsIn(cells, new Set(ref.from === 'library' ? ['table'] : ['link', 'table']))) {
       let to: TableRef | null = null
-      try { to = ref.from === 'library' ? await libraryRef(ref.codeSet, r.content) : await linked(r.raw) } catch (e) { console.warn('[trpg-assistant] 这个链接指着的表没能读出来', r.raw, e) }
+      try { to = ref.from === 'library' ? await libraryRef(ref.codeSet, r.content) : r.tag === 'table' ? await noteTagRef(r.content) : await linked(r.raw) } catch (e) { console.warn('[trpg-assistant] 这个链接指着的表没能读出来', r.raw, e) }
       if (!to) continue
       const key = tableKey(to), had = out.find((x) => x.key === key)
       if (had) had.hidden &&= r.hidden
@@ -217,5 +232,5 @@ export const useRollTablesStore = defineStore('rollTables', () => {
   /** 掷一次；该划掉的划掉；开了一次掷完的，指着的子表接着掷。 */
   const draw = (ref: TableRef, opts: DrawOptions = {}): Promise<Drawn> => chain(ref, opts, opts.auto ?? stateOf(ref).all, [tableKey(ref)])
 
-  return { writable, stateOf, setOption, restart, putBack, draw }
+  return { writable, stateOf, usedUp, setOption, restart, putBack, draw }
 })
