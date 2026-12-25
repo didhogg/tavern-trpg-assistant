@@ -80,6 +80,7 @@ const whole = (name: string, group: string, tag: string) => Node.create({
 export const Image = whole('image', EVERYWHERE, 'data-note-image')
 export const Card = whole('card', 'block plain', 'data-note-card')
 export const Raw = whole('raw', EVERYWHERE, 'data-note-raw')
+export const DataTableBlock = whole('dataTable', 'block plain', 'data-note-datatable')
 
 /** 官方那一套里要改规矩的几样：放在哪、多带哪几格、不自动变格式（打 **字** 出来就是 **字**，稿里只列了 # - 1. [] > --- 和 ||字||）。 */
 const PATCH: Record<string, Record<string, unknown>> = {
@@ -110,6 +111,6 @@ export function noteSchema(): Extensions {
     NoteTable.configure({ resizable: false }), TableRow,
     TableHeader.extend({ content: 'paragraph', addAttributes() { return { ...this.parent?.(), ...cellAttrs } } }),
     TableCell.extend({ content: 'paragraph', addAttributes() { return { ...this.parent?.(), ...cellAttrs } } }),
-    Pill, HiddenText, HiddenBlock, SecretBlock, SecretInner, Quote, Callout, Image, Card, Raw,
+    Pill, HiddenText, HiddenBlock, SecretBlock, SecretInner, Quote, Callout, Image, Card, Raw, DataTableBlock,
   ]
 }

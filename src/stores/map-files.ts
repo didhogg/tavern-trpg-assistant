@@ -4,7 +4,7 @@
 import type { TileService } from '../core/map/sources/builders/tiles'
 import type { ComputedRef, ShallowRef } from 'vue'
 import { levelsOf, type LevelData, type SceneData } from '../core/map/data'
-import { fileFacts, fileRefOf, placeText, putBlocker, putFile, removeBlocker, removeFile, deleteFile, rowKindOf, versionIdOf, type RowKind, type FileFacts, type FileRef, type Place, type PutMode, type PutTarget } from '../core/map/file-ops'
+import { fileFacts, fileRefOf, placeText, putBlocker, putFile, removeBlocker, removeFile, removeTable, deleteFile, rowKindOf, versionIdOf, type RowKind, type FileFacts, type FileRef, type Place, type PutMode, type PutTarget } from '../core/map/file-ops'
 import { carryOver, defaultDecisions, heldObjects, objectFact, planReplace, replaceData, type Decisions, type ItemFacts, type ObjectFact, type ReplacePlan } from '../core/map/file-replace'
 import type { KeyPair } from '../core/map/feature-keys'
 import { docId } from '../core/map/ids'
@@ -192,6 +192,17 @@ export function useMapFiles(d: Deps) {
       const one = partOf(ref, at)
       const next = one ? dropBase(d.raw.value, one, itemsOf) : deleteFile(d.raw.value, ref, at)
       const settled = await d.settle(settleGone(d.raw.value, next as Record<string, unknown>, opts), [...scenes])
+      d.write(() => settled)
+    } catch (e) { d.write(() => snapshot); throw e }
+    undo(`已删除「${name}」`, snapshot)
+  }
+
+  /** 彻底删掉一张表（同一份文件里的几张一起）：笔记里放着它的那一块、别的表指着它的列一起去掉，笔记里写的字不动。 */
+  async function deleteTable(source: string, name: string, opts: { withNotes?: boolean } = {}): Promise<void> {
+    writable('删除')
+    const snapshot = snapshotOf(), next = removeTable(d.raw.value, source)
+    try {
+      const settled = await d.settle(settleGone(d.raw.value, next, opts), [])
       d.write(() => settled)
     } catch (e) { d.write(() => snapshot); throw e }
     undo(`已删除「${name}」`, snapshot)
@@ -656,5 +667,5 @@ export function useMapFiles(d: Deps) {
     undo(`已把「${name}」改成这一层的底图`, snapshot)
   }
 
-  return { attachFiles, setBaseItem, repairPlan, applyRepair, blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, deleteFrom, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place, basesOn, basePartsOn: partsOn, basePicks, pickBase, reorderBases, splitBase, joinBase, adoptAsBase }
+  return { attachFiles, setBaseItem, repairPlan, applyRepair, blockerOf, putTo, rowKindOfKey, removeBlockerOf, factsOf, removeFrom, deleteFrom, deleteTable, prepareReplace, commitReplace, commitAlso, cancelReplace, alignPreview, alignInfo, alignResult, applyAlign, applyPixel, clearAlign, setAlignPreview, withPreview, dataExtentOf, placeTextOf: place, basesOn, basePartsOn: partsOn, basePicks, pickBase, reorderBases, splitBase, joinBase, adoptAsBase }
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 编辑时跟着正文走的几样（稿 §5.4.3～§5.4.5）：左边的 ＋ ⠿、选字浮条、打 / 和 @ 出来的单子、药丸的小窗。只在能改的时候挂上。
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
@@ -20,6 +20,10 @@ import InsertMenu from './InsertMenu.vue'
 import MarkBar from './MarkBar.vue'
 import PillPopover from './PillPopover.vue'
 import Pop from './Pop.vue'
+import { useModalStore } from '../../../stores/modal'
+import TablePickDialog from '../table/TablePickDialog.vue'
+import type { TableKey } from '../table/model'
+import { putBlock } from './commands'
 import { insertItems, type InsertHooks, type InsertItem, type PillId, type ToolHooks } from './insert-items'
 import { seekOf } from './ref-insert'
 import type { Ask } from './suggest'
@@ -91,7 +95,15 @@ function addBlank(raw: string, model: PillModel): void {
   openPill(pos, model)
 }
 const refs = useInsert({ editor: () => props.editor, spec: () => props.spec })
-const tools: ToolHooks = { ...props.hooks, addPill: (id: PillId) => { const b = blankPill(id); addBlank(b.raw, b.model) }, addUrl: () => addBlank('{@link 网址|https://}', { kind: 'link', text: '', to: '' }), pickRef: (where) => refs.insert(where) }
+/** 挑一张资料表，插在光标这里。 */
+function pickTable(): void {
+  useModalStore().open({ key: 'table-pick', title: '插入资料表', component: markRaw(TablePickDialog), variant: 'dialog', width: 420, height: 460, props: { pick: (t: TableKey) => {
+    const e = props.editor
+    if (e.isDestroyed) return
+    putBlock(e.state, (tr) => e.view.dispatch(tr), e.schema.nodes.dataTable!.create({ data: { type: 'trpgTable', source: t.source, item: t.item } }))
+  } } })
+}
+const tools: ToolHooks = { ...props.hooks, addPill: (id: PillId) => { const b = blankPill(id); addBlank(b.raw, b.model) }, addUrl: () => addBlank('{@link 网址|https://}', { kind: 'link', text: '', to: '' }), pickRef: (where) => refs.insert(where), pickTable }
 
 // ───── 引用的样子：名字 ⇄ 卡片、整张 ─────
 const bad = (e: unknown): void => emit('fail', e instanceof Error ? e.message : String(e))

@@ -36,6 +36,9 @@ export function useMapTables(d: Deps) {
   const rowInfo = (ref: RowRef) => query.row(ref)
   const linksOut = (ref: RowRef) => query.out(ref)
   const linksBack = (ref: RowRef, page?: { role?: string; offset?: number; limit?: number }) => query.back(ref, page)
+  const tableRefs = (t: TableKey) => query.refsOf(t)
+  const columnValues = (t: TableKey, col: string) => query.values(t, col)
+  const refCandidates = (t: TableKey, col: string) => query.refCandidates(t, col)
   /** 哪几篇笔记放着这张表（删表以前列出来）。 */
   const tableNotes = (source: string) => notesWithTable((d.raw.value as { journal?: unknown } | null)?.journal, source)
   /** 指定 / 去掉（null）一列指向哪张表；一步撤销。 */
@@ -49,5 +52,5 @@ export function useMapTables(d: Deps) {
     d.write((map) => putTableRef(map, t.source, t.item, col, to))
     d.remember({ target: { type: 'table-ref', source: t.source, item: t.item, col }, before: { to: was }, after: { to } })
   }
-  return { placesWhere, tables, tableRows, rowInfo, linksOut, linksBack, tableNotes, setTableRef }
+  return { placesWhere, tables, tableRows, rowInfo, linksOut, linksBack, tableRefs, columnValues, refCandidates, tableNotes, setTableRef }
 }

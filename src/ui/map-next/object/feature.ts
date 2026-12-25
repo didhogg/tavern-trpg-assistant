@@ -14,6 +14,11 @@ import { useMapNav } from '../nav'
 import { wantLayer } from '../want-layer'
 import { openPlace, type From } from '../notes/open-target'
 import { openDataTable } from '../open-b2'
+import { rowOfExtra, tableUse } from '../../../core/map/content/tables'
+import { parseSourceLayerId, sourceLayerId } from '../../../core/map/content/views'
+import { useKeyOf } from '../../../core/map/sources/records'
+import type { RecordExtra } from '../../../core/map/sources/types'
+import { openTableAt } from '../table/open-row'
 import { useIconActions } from '../icon-actions'
 import { usePosition } from './position'
 import { useShared, why } from './shared'
@@ -89,12 +94,19 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
       }
     })
   }
+  /** 挂着的那一行来自哪张表：最上面写表名和 [整张表 ›]，点了停在那一行。 */
+  function wholeTable(layer: MapLayer, x: RecordExtra | undefined): DetailRow[] {
+    const p = parseSourceLayerId(layer.id), host = p && map.mapSources.find((s) => s.id === p.source), hit = x && host ? rowOfExtra(map.mapSources, host, x) : null, use = hit && tableUse(hit.s)
+    if (!hit || !use) return []
+    const name = hit.s.name.replace(/\.[^.]+$/, ''), to = sourceLayerId(hit.s.id, useKeyOf(use), hit.item)
+    return [{ key: '__table', label: '表', value: name, locked: '整张表在资料表里看和改', act: { label: '整张表 ›', run: () => openTableAt({ kind: 'feature', layer: to, feature: hit.id }, name) } }]
+  }
   function groups(layer: MapLayer, f: MapFeature): DetailGroup[] {
     const own = attrs(layer, f)
     return [
       { id: 'map', label: '图上', rows: onMap(layer, f), edit: true },
       ...(own.length ? [{ id: 'attrs', label: '属性', count: own.length, rows: own }] : []),
-      ...extraGroups(f).map((g, i) => ({ id: `x${i}`, label: g.label, count: g.rows.length, rows: g.rows.map((r) => ({ key: r.key, label: r.key, raw: true as const, value: r.text, locked: `这是「${g.file}」里写的，不能在这里改`, ...(/^https?:\/\/\S+$/i.test(r.text) ? { go: () => { window.open(r.text, '_blank', 'noopener,noreferrer') } } : {}), ...(r.differs ? { note: '和地图文件里写的不一样' } : {}) })) })),
+      ...extraGroups(f).map((g, i) => ({ id: `x${i}`, label: g.label, count: g.rows.length, rows: [...wholeTable(layer, f.extra?.[g.at]), ...g.rows.map((r) => ({ key: r.key, label: r.key, raw: true as const, value: r.text, locked: `这是「${g.file}」里写的，不能在这里改`, ...(/^https?:\/\/\S+$/i.test(r.text) ? { go: () => { window.open(r.text, '_blank', 'noopener,noreferrer') } } : {}), ...(r.differs ? { note: '和地图文件里写的不一样' } : {}) }))] })),
     ]
   }
 

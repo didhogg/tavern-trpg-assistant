@@ -18,6 +18,8 @@ import { NoteAsk, type Ask } from './suggest'
 import { coverDoc, hasHole, uncoverDoc, type Unit } from '../../../core/map/note-cover'
 import { hide, holesIn, NoteHoles, openIn, reveal as revealTr } from './cover'
 import NoteCard from './NoteCard.vue'
+import NoteTableBlock from '../table/NoteTableBlock.vue'
+import type { RowRef } from '../../../core/map/content/table-query'
 import { NoteTableKeys } from './table/keys'
 import { tableInfo } from './table/ops'
 import { hitKey, NoteTableRoll } from './table/roll'
@@ -42,6 +44,8 @@ const props = withDefaults(defineProps<{
   hint?: string
   /** 规则体系给笔记登记了什么（打什么字会变、药丸写什么名字）。 */
   spec?: SystemNotesSpec | null
+  /** 右栏里：资料表多一个 [放大]。 */
+  zoomable?: boolean
   /** 别处粘来的网页文字 → 正文。 */
   html?: (html: string) => unknown[]
   /** 挑笔记时标题前面的框；平时不给。 */
@@ -49,7 +53,7 @@ const props = withDefaults(defineProps<{
   /** 单子开着时，方向键和回车先问它收不收。 */
   askKey?: (e: KeyboardEvent) => boolean
 }>(), { editable: false, covered: false, checkable: false, spec: null })
-const emit = defineEmits<{ state: [state: 'saved' | 'busy' | 'failed', why: string]; pill: [hit: PillHit]; /** 打开这一颗的小窗。 */ form: [pos: number]; /** 右栏里点了一张表的 [放大]。 */ table: [pos: number]; image: [hit: { pos: number; el: HTMLElement; src: string; title: string }]; dblclick: [e: MouseEvent]; /** 点了卡片上的名字。 */ card: [raw: string]; fail: [why: string]; /** 粘进来、拖进来的图片。 */ files: [files: File[], pos: number] }>()
+const emit = defineEmits<{ state: [state: 'saved' | 'busy' | 'failed', why: string]; pill: [hit: PillHit]; /** 打开这一颗的小窗。 */ form: [pos: number]; /** 右栏里点了一张表的 [放大]。 */ table: [pos: number]; image: [hit: { pos: number; el: HTMLElement; src: string; title: string }]; dblclick: [e: MouseEvent]; /** 点了卡片上的名字。 */ card: [raw: string]; /** 资料表里点开一行。 */ row: [ref: RowRef, name: string]; fail: [why: string]; /** 粘进来、拖进来的图片。 */ files: [files: File[], pos: number] }>()
 
 const root = ref<HTMLElement | null>(null)
 const snap = shallowRef<Snap>({ kind: 'p', bold: false, italic: false, underline: false, strike: false, secret: false, undo: false, redo: false, empty: true, picked: false })
@@ -60,6 +64,8 @@ const ask = shallowRef<Ask | null>(null)
 /** 正文里的卡片：放的地方归编辑器，里面归 NoteCard。 */
 const cards = shallowReactive(new Map<number, { el: HTMLElement; data: Record<string, unknown> }>())
 let cardSeq = 0
+/** 正文里的资料表：放的地方归编辑器，里面归 NoteTableBlock。 */
+const dtables = shallowReactive(new Map<number, { el: HTMLElement; data: Record<string, unknown>; at: () => number | undefined }>())
 /** 掷出来的结果：写在各自那张表的上沿。 */
 const tables = shallowReactive(new Map<number, { dom: HTMLElement; slot: HTMLElement; name: string; list: ReadonlyArray<Rolled & { from: string }> }>())
 let tableSeq = 0
@@ -82,6 +88,16 @@ async function rollOne(dom: HTMLElement, on = false): Promise<void> {
   if (!more) { const at = posOfTable(dom); if (at !== null) editor.view.dispatch(editor.state.tr.setMeta(hitKey, { pos: at, row: got.row }).setMeta('addToHistory', false)) }
 }
 function hushTable(id: number): void { const t = tables.get(id); if (!t) return; tables.set(id, { ...t, list: [] }); const at = posOfTable(t.dom); if (at !== null) editor.view.dispatch(editor.state.tr.setMeta(hitKey, { pos: at, row: null }).setMeta('addToHistory', false)) }
+/** 资料表那一块改了排、筛、列；或者从这篇移出。 */
+function saveTable(id: number, data: Record<string, unknown>): void {
+  const pos = dtables.get(id)?.at(), node = pos === undefined ? null : editor.state.doc.nodeAt(pos)
+  if (pos !== undefined && node?.type.name === 'dataTable') editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, null, { ...node.attrs, data }))
+}
+function zoomTable(id: number): void { const pos = dtables.get(id)?.at(); if (pos !== undefined) emit('table', pos) }
+function dropTable(id: number): void {
+  const pos = dtables.get(id)?.at(), node = pos === undefined ? null : editor.state.doc.nodeAt(pos)
+  if (pos !== undefined && node?.type.name === 'dataTable') editor.view.dispatch(editor.state.tr.delete(pos, pos + node.nodeSize))
+}
 const paints = new Set<() => void>()
 watch(() => props.heads, () => editor.view.dispatch(editor.state.tr.setMeta(headsKey, true).setMeta('addToHistory', false)))
 watch(() => props.look, () => paints.forEach((f) => f()))
@@ -90,6 +106,7 @@ const hooks: BodyHooks = {
   image: (src) => props.image(src), imageClick: (h) => emit('image', h),
   reveal: (n) => showUnit(n),
   card(el, data) { const id = ++cardSeq; cards.set(id, { el, data }); return { update: (d) => { cards.set(id, { el, data: d }) }, remove: () => { cards.delete(id) } } },
+  dataTable(el, data, at) { const id = ++cardSeq; dtables.set(id, { el, data, at }); return { update: (d) => { dtables.set(id, { el, data: d, at }) }, remove: () => { dtables.delete(id) } } },
   table(slot, dom) { const id = ++tableSeq; tables.set(id, { dom, slot, name: '', list: [] }); return () => { tables.delete(id) } },
   rollTable: (dom) => void rollOne(dom), bigTable: (pos) => emit('table', pos),
   check(node, checked) {
@@ -304,6 +321,7 @@ defineExpose({ covers, showAll, hideAll, nearOf, recognize, dropAt, editor, snap
 <template>
   <div ref="root" class="nw-body" :data-mode="editable ? 'edit' : 'view'" data-testid="note-body" @click="clicked" @dblclick="emit('dblclick', $event)">
     <EditorContent :editor="editor" />
+    <Teleport v-for="[id, t] in dtables" :key="`d${id}`" :to="t.el"><NoteTableBlock :data="t.data" :editing="editable" :zoomable="zoomable" @zoom="zoomTable(id)" @save="(d) => saveTable(id, d)" @remove="dropTable(id)" @open="(r, n) => emit('row', r, n)" /></Teleport>
     <Teleport v-for="[id, c] in cards" :key="id" :to="c.el"><NoteCard :data="c.data" :spec="spec" :look="look" :image="image" @open="(raw) => emit('card', raw)" /></Teleport>
     <template v-for="[id, t] in tables" :key="`t${id}`"><Teleport v-if="t.list.length" :to="t.slot"><TableResult :name="t.name" :list="t.list" @again="rollOne(t.dom)" @next="rollOne(t.dom, true)" @close="hushTable(id)" @see="t.dom.querySelector('tr.is-hit')?.scrollIntoView({ block: 'center' })" /></Teleport></template>
     <slot />

@@ -27,12 +27,18 @@ import { isNoteLink, relMenu, toOf } from './rel-menu'
 import type { RelRow } from './rel-tree'
 import RelThumb from './RelThumb.vue'
 import { BLOCKS, type BlockId, type Links } from './use-links'
+import DataRelations from '../table/DataRelations.vue'
 
 const props = defineProps<{ holder: HolderRef; /** useLinks 给的那一份；页签上的数和 ＋ 也读它。 */ links: Links; title?: string; readonly?: boolean }>()
 const map = useMapStore(), roster = useRosterStore(), ui = useUiStore(), modal = useModalStore(), toast = useToastStore()
 const l = props.links, { count, counts, block, query, lit, rows, folds, waiting } = l
 const writable = computed(() => !props.readonly && !map.readOnly), now = computed(() => BLOCKS.find((b) => b.id === block.value)!), q = computed(() => query.value.trim())
 const people = computed(() => new Map(roster.rows.map((r) => [r.id, r])))
+
+// ───── 资料里写明的（表里的关系，不进上面的数字） ─────
+const dataTotal = ref(0)
+const dataRow = computed(() => (props.holder.kind === 'feature' ? { kind: 'feature' as const, layer: props.holder.layer, feature: props.holder.feature } : null))
+watch(() => refKey(props.holder), () => { dataTotal.value = 0 })
 
 // ───── 小页签 ─────
 const tabs = ref<HTMLElement | null>(null)
@@ -124,7 +130,7 @@ const scrolls = new Map<string, number>()
       <div ref="tabs" class="rl-tabs" role="tablist" aria-label="关联的四块" @keydown="tabKey">
         <button v-for="b in BLOCKS" :key="b.id" class="rl-tab" :class="{ 'is-on': block === b.id, 'is-none': !lit.has(b.id) }" type="button" role="tab" :data-block="b.id" :aria-selected="block === b.id" :aria-label="lit.has(b.id) ? b.label : `${b.label}，空的`" :tabindex="block === b.id ? 0 : -1" :data-testid="`rel-tab-${b.id}`" @click="l.go(b.id)">{{ b.label }}</button>
       </div>
-    <TreeTop v-if="count >= 2" v-model:query="query" placeholder="搜关联…" :sort="l.sort.value" :sort-names="now.sorts" :all-open="folds.allOpen.value" testid="rel" :keep="keep" @sort="l.setSort" @all="folds.toggleAll" @down="tree?.focus(true)" />
+    <TreeTop v-if="count + dataTotal >= 2" v-model:query="query" placeholder="搜关联…" :sort="l.sort.value" :sort-names="now.sorts" :all-open="folds.allOpen.value" testid="rel" :keep="keep" @sort="l.setSort" @all="folds.toggleAll" @down="tree?.focus(true)" />
     <div class="rl-body" role="tabpanel" :aria-label="now.label">
       <div v-if="q && !rows.length" class="rl-none" data-testid="rel-no-hit">
         <p>这一块没有「{{ q }}」。<template v-if="hitBlocks.length"><button v-for="b in hitBlocks" :key="b.id" class="rl-to" type="button" @click="l.go(b.id)">【{{ b.label }}】</button>里有。</template></p>
@@ -171,6 +177,7 @@ const scrolls = new Map<string, number>()
         </template>
       </TreeView>
       <p v-if="block === 'map' && waiting && !q" class="rl-soft rl-more" data-testid="rel-waiting">还有 {{ waiting }} 张地图没查完</p>
+      <DataRelations v-if="dataRow" :key="refKey(holder)" :row="dataRow" :query="query" @total="(n) => (dataTotal = n)" />
       <slot name="book" />
     </div>
   </div>

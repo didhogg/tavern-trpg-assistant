@@ -41,7 +41,7 @@ import { baseOf, drawState, effectiveBase, toScenePx } from '../core/map/base'
 import type { SceneDraft } from '../core/map/uvtt-scene'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, descendantsOf as treeDescendants, effectiveParents, flattenTree, searchMaps, subtreeOf, type SortMode } from '../core/map/tree'
 import { sceneRowFacts } from '../core/map/tree-rows'
-import { deleteFile, fileRefOf, removeFile, type Place } from '../core/map/file-ops'
+import { deleteFile, fileRefOf, removeFile, removeTable, type Place } from '../core/map/file-ops'
 import { cutDead, deadBetween, lossOf, swapCut, type CutPatch, type Loss } from '../core/map/cut'
 import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withSceneFlag } from '../core/map/ops'
 import { levelMoveImpact, mergeMapBlocker, mergeMapPlan, moveLevel, splitImpact } from '../core/map/level-move'
@@ -109,7 +109,7 @@ export interface MapPackage { block: Record<string, unknown>; images: Map<string
 
 /** 删东西时带的选择：上面的笔记也删（默认不删；还放在别处的不删）。 */
 export interface DeleteOpts { withNotes?: boolean }
-export type DeletionTarget = { scene: string; withChildren?: boolean } | { atlas: string } | { file: string; at: Place; all?: boolean } | { refs: readonly TargetRef[] }
+export type DeletionTarget = { scene: string; withChildren?: boolean } | { atlas: string } | { file: string; at: Place; all?: boolean } | { table: string } | { refs: readonly TargetRef[] }
 export interface DeletionLoss extends Loss { places: number; tables: Array<{ source: string; item: string; name: string; count: number | null }> }
 
 export const useMapStore = defineStore('map', () => {
@@ -1353,6 +1353,7 @@ export const useMapStore = defineStore('map', () => {
     let next: Record<string, unknown> = (isObject(was) ? was : {}) as Record<string, unknown>
     if ('scene' in what) next = what.withChildren ? deleteSceneTree(was, what.scene).map : deleteScene(was, what.scene).map
     else if ('atlas' in what) next = deleteAtlas(was, what.atlas, null).map
+    else if ('table' in what) next = removeTable(was, what.table)
     else if ('file' in what) { const ref = fileRefOf(what.file); if (!ref) throw new Error('认不出这一行是什么文件'); next = what.all ? deleteFile(was, ref, what.at) : removeFile(was, ref, what.at) }
     const refs = 'refs' in what ? what.refs : [], loss = lossOf(was, next, refs), gone = new Set(loss.sources), dead = deadBetween((isObject(was) ? was : {}) as Record<string, unknown>, next, refs)
     const places = 'refs' in what ? refs.filter((r) => r.kind === 'feature' && !isTableLayer(r.layer)).length : await tableApi.placesWhere((layer) => (parseSourceLayerId(layer) ? dead({ kind: 'feature', layer, feature: '\u0000' }) : !(Array.isArray(next.layers) ? next.layers : []).some((l) => isObject(l) && l.id === layer)))
@@ -2088,6 +2089,18 @@ export const useMapStore = defineStore('map', () => {
     drawHistory.value = r.history
     return afterStep(r, false)
   }
+  /** 只退 / 只重做某一步改格子（资料表自己的 ↶ ↷）。那一步不在最后时单独换回去，战役的撤销记录里同时拿掉，不会两边各退一次。
+   *  gone = 已经在别处退掉了；later = 这一格后来又改过，单独退会盖掉后来的改动。 */
+  async function undoCell(step: DrawStep, redo = false): Promise<'done' | 'gone' | 'later'> {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
+    const t = step.target, h = drawHistory.value
+    if (t.type !== 'feature' || (redo ? !h.future.includes(step) && h.past.includes(step) : !h.past.includes(step))) return 'gone'
+    if (JSON.stringify(rawFeature(raw.value, t.layer, t.id) ?? null) !== JSON.stringify((redo ? step.before : step.after) ?? null)) return 'later'
+    if (redo ? h.future.at(-1) === step : h.past.at(-1) === step) { if (redo) await redoDraw(); else await undoDraw(); return 'done' }
+    await applyStep(step, redo ? 'after' : 'before')
+    drawHistory.value = redo ? { past: [...h.past, step], future: h.future.filter((x) => x !== step) } : { past: h.past.filter((x) => x !== step), future: h.future }
+    return 'done'
+  }
   async function redoDraw(): Promise<{ rekeyed: Array<[string, string]> }> {
     if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     const r = redoStep(drawHistory.value)
@@ -2283,7 +2296,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, toCell,
+    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, undoDraw, redoDraw, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
@@ -2293,7 +2306,7 @@ export const useMapStore = defineStore('map', () => {
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, paneTop, areasAround, goTo, sceneOfLayer, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     ...noteApi, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
-    attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
+    attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, deleteTable: fileApi.deleteTable, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, sourceItems: (id: string) => src.loadedSources.value.get(id)?.items ?? null, rasterBandInfo: src.rasterBandInfo, rasterRenderTile: src.rasterRenderTile, rasterRefOf: src.rasterRefOf, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature, retryFeature: src.retryFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     deletionLoss, tableLayers, ...tableApi, dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, behindKeys, setBehind, isBehind, pickItems, tilesOff, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureAreas, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }

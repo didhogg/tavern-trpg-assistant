@@ -336,6 +336,14 @@ export function dropUse(raw: unknown, ref: { source: string; use: string }): Doc
   return { ...(isObject(raw) ? raw : {}), sources: out }
 }
 
+/** 整张表彻底删掉。来源还有别的用途（地点、底图、挂在地图上的资料）就不许：删表会连那些一起删。 */
+export function removeTable(raw: unknown, source: string): Doc {
+  const s = sourceIn(raw, source)
+  if (!s) throw new Error('这张表已经没有了')
+  if (!s.uses.length || !s.uses.every((u) => u.as === 'table')) throw new Error('它和地图是同一份文件，要删去地图设置')
+  return s.uses.reduce<Doc>((acc, u) => dropUse(acc, { source, use: useKeyOf(u) }), (isObject(raw) ? raw : {}) as Doc)
+}
+
 /** 从这一层移除的拦截原因；能 = null。 */
 export function removeBlocker(raw: unknown, ref: FileRef, at: Place): string | null {
   if (ref.kind === 'source') return sourceFacts(raw, ref) ? null : '这份文件在这里已经没有了'

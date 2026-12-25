@@ -72,6 +72,7 @@ export function entriesToHtml(entries: readonly unknown[], inFile: ReadonlyMap<s
       case 'quote': case 'callout': return `<blockquote>${blocks(n.content)}</blockquote>`
       case 'image': return image((n.attrs?.data ?? {}) as Row)
       case 'card': return card((n.attrs?.data ?? {}) as Row)
+      case 'dataTable': return '<p>［资料表］</p>' // 表的内容不在日志里，那边看不了；导回来照自己那份
       case 'raw': { const d = n.attrs?.data; return isObject(d) && d.type === 'trpgHtml' ? String(d.html) : `<p>${esc(entriesText(d)).replace(/\n/g, '<br>')}</p>` }
       default: return n.content ? blocks(n.content) : ''
     }

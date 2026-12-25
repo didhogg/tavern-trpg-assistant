@@ -39,7 +39,7 @@ describe('编辑器往返', () => {
     expect(docToEntries(e.check(json) as never)).toEqual([{ type: 'list', style: 'trpgChecklist', items: [{ type: 'item', entry: 'a', checked: false }, { type: 'item', entry: 'b', checked: true }] }])
   })
   it('编辑器里不存在存不回去的东西：每一种节点和标记 note-doc 都认得', () => {
-    expect(Object.keys(schema.nodes).sort()).toEqual(['bulletList', 'callout', 'card', 'doc', 'hardBreak', 'heading', 'hiddenBlock', 'hiddenText', 'horizontalRule', 'image', 'listItem', 'orderedList', 'paragraph', 'pill', 'quote', 'raw', 'secretBlock', 'secretInner', 'table', 'tableCell', 'tableHeader', 'tableRow', 'taskItem', 'taskList', 'text'])
+    expect(Object.keys(schema.nodes).sort()).toEqual(['bulletList', 'callout', 'card', 'dataTable', 'doc', 'hardBreak', 'heading', 'hiddenBlock', 'hiddenText', 'horizontalRule', 'image', 'listItem', 'orderedList', 'paragraph', 'pill', 'quote', 'raw', 'secretBlock', 'secretInner', 'table', 'tableCell', 'tableHeader', 'tableRow', 'taskItem', 'taskList', 'text'])
     expect(Object.keys(schema.marks).sort()).toEqual(['bold', 'italic', 'secret', 'strike', 'underline'])
   })
   it('什么能放进什么（稿 §5.4.9）：放不进的，编辑器自己就不收', () => {

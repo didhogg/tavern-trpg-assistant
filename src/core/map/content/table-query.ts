@@ -40,7 +40,13 @@ export interface RowInfo {
 export interface RowFilter { /** 不写 = 每一列都找。 */ col?: string; has?: string; is?: string }
 export interface RowSort { col: string; desc?: true }
 export interface RowQuery { text?: string; filter?: readonly RowFilter[]; sort?: readonly RowSort[]; offset?: number; limit?: number }
-export interface TableInfo extends TableKey { layer: string; name: string; count: number | null; scene: string | null; columns: Array<{ key: string; name: string }> }
+export interface TableInfo extends TableKey { layer: string; name: string; count: number | null; scene: string | null; columns: Array<{ key: string; name: string }>; /** 哪一列是名字（能改字的那一列）；名字是几列拼出来的、没有名字列的 = null。 */ nameColumn: string | null }
+/** 一列指着哪张表（登记过的、用户指定的）。 */
+export interface ColumnRef { col: string; to: TableKey; toName: string; registered: boolean }
+/** 这一列有的一个值、几行。label = 指着别人的列写对方的名字。 */
+export interface ColumnValue { value: string; label: string; count: number }
+/** 「这一列指着谁」的一个候选：几行对得上、一行真实的例子。 */
+export interface RefCandidate { to: TableKey; name: string; layer: boolean; hits: number; total: number; example: { value: string; name: string } }
 
 /** 一张表原件里的全部行（不含用户的修改）。 */
 interface Sheet { rows: readonly SourceObject[]; at: Map<string, number>; by: Map<string, Map<string, number[]>>; texts: string[] | null }
@@ -54,6 +60,8 @@ export const refKeyOf = (r: RowRef): string => `${r.layer}/${r.feature}`
 const propsOf = (v: unknown): Doc => (isObject(v) ? (v.type === 'Feature' ? (isObject(v.properties) ? v.properties : {}) : v) : {})
 /** 列的次序和原来的表头；读取器没写的看内容。 */
 const columnsOf = (it: CatalogItem): Array<{ key: string; name: string }> => (Array.isArray(it.detail.columns) ? it.detail.columns as Array<{ key: string; name: string }> : (Array.isArray(it.detail.propertyKeys) ? it.detail.propertyKeys as string[] : []).map((key) => ({ key, name: key }))).filter((c) => !c.key.startsWith('_') || c.key === '_group')
+
+const chosen = (t: { s: SourceDoc; it: CatalogItem }): string | undefined => settingOf(t.s, t.it.key).name
 
 export class TableQuery {
   private sheets = new Map<string, Promise<Sheet>>()
@@ -202,7 +210,7 @@ export class TableQuery {
   // ───── 对外 ─────
   /** 有哪些表：没画在图上的列表都算，以前导入时当数据列着、没有位置的也算；画在图上的不算。 */
   async tables(): Promise<TableInfo[]> {
-    return (await this.all()).filter((t) => !drawnUses(t.s, t.it).length).map((t) => ({ source: t.s.id, item: t.it.key, layer: t.layer, name: TableQuery.label(t), count: typeof t.it.count === 'number' ? t.it.count : null, scene: (tableUse(t.s) ?? t.s.uses.find((u) => u.as === 'data'))?.scene ?? null, columns: columnsOf(t.it) }))
+    return (await this.all()).filter((t) => !drawnUses(t.s, t.it).length).map((t) => ({ source: t.s.id, item: t.it.key, layer: t.layer, name: TableQuery.label(t), count: typeof t.it.count === 'number' ? t.it.count : null, scene: (tableUse(t.s) ?? t.s.uses.find((u) => u.as === 'data'))?.scene ?? null, columns: columnsOf(t.it), nameColumn: chosen(t) === undefined && Array.isArray(t.it.detail.nameFrom) ? null : nameFieldOf(t.s, t.it) ?? null }))
   }
   /** 画在图上的地点一共几个（只数 where 说的那几层；用户删掉的不算）。没算上读不了的来源。 */
   async placesWhere(where: (layer: string) => boolean): Promise<number> {
@@ -225,22 +233,76 @@ export class TableQuery {
     if (!t) throw new Error('这张表不在了')
     const sheet = await this.sheet(t), edited = new Set(editIdsOf(t.s, t.it.key)), cols = columnsOf(t.it).map((c) => c.key)
     const now = (i: number): Doc | null => rowNow(t.s, t.it.key, sheet.rows[i]!)
-    const text = q.text?.trim().toLowerCase(), filter = (q.filter ?? []).filter((f) => f.has || f.is !== undefined)
+    const text = q.text?.trim().toLowerCase(), asked = (q.filter ?? []).filter((f) => f.has || f.is !== undefined)
+    // 同一列写了好几个 is = 勾了好几个值，是哪个都行；别的条件都要满足
+    const ticked = new Map<string, Set<string>>(), filter = asked.filter((f) => !(f.col && f.is !== undefined))
+    for (const f of asked) if (f.col && f.is !== undefined) ticked.set(f.col, (ticked.get(f.col) ?? new Set()).add(f.is))
     const joined = (p: Doc): string => cols.map((c) => plainCell(p[c])).join('\n').toLowerCase()
     if ((text || filter.some((f) => !f.col)) && !sheet.texts) sheet.texts = sheet.rows.map((r) => joined(propsOf(r.value)))
     const fits = (i: number, p: Doc): boolean => {
       const whole = (): string => (edited.has(sheet.rows[i]!.id) ? joined(p) : sheet.texts![i]!)
       if (text && !whole().includes(text)) return false
+      for (const [col, set] of ticked) if (!set.has(plainCell(p[col]))) return false
       return filter.every((f) => { const v = f.col ? plainCell(p[f.col]) : whole(); return (f.is === undefined || v === f.is) && (!f.has || v.toLowerCase().includes(f.has.toLowerCase())) })
     }
-    const hidden = this.env.hidden?.().size ? this.env.hidden() : null, places = hidden ? (await this.attached(tables)).toPlaces : null
+    const seen = await this.seen(t, tables)
     let hits: number[] = []
-    sheet.rows.forEach((r, i) => { const p = now(i); if (!p || !fits(i, p)) return; const on = places?.get(refKeyOf({ kind: 'feature', layer: t.layer, feature: r.id })); if (on?.length && on.every((x) => hidden!.has(refKeyOf(x)))) return; hits.push(i) })
+    sheet.rows.forEach((r, i) => { const p = now(i); if (p && fits(i, p) && seen(r.id)) hits.push(i) })
     if (q.sort?.length) {
       const order = new Intl.Collator('zh', { numeric: true, sensitivity: 'base' }), keys = new Map(hits.map((i) => { const p = now(i)!; return [i, q.sort!.map((s) => plainCell(p[s.col]))] as const }))
       hits = hits.sort((a, b) => { for (const [n, s] of q.sort!.entries()) { const x = keys.get(a)![n]!, y = keys.get(b)![n]!; if (!x !== !y) return x ? -1 : 1; const d = order.compare(x, y); if (d) return s.desc ? -d : d } return a - b })
     }
     return { total: hits.length, rows: hits.slice(offset, offset + limit).map((i) => { const id = sheet.rows[i]!.id, p = now(i)!; return { ref: { kind: 'feature', layer: t.layer, feature: id }, name: TableQuery.nameOf(t, id, p), values: p, edited: edited.has(id) } }) }
+  }
+  /** 限知时哪几行能露出来（图上那个地点还没给看的行，连数字也不露）。 */
+  private async seen(t: Table, tables: readonly Table[]): Promise<(id: string) => boolean> {
+    const hidden = this.env.hidden?.().size ? this.env.hidden() : null, places = hidden ? (await this.attached(tables)).toPlaces : null
+    if (!hidden || !places) return () => true
+    return (id) => { const k = refKeyOf({ kind: 'feature', layer: t.layer, feature: id }), on = places.get(k); return !hidden.has(k) && !(on?.length && on.every((x) => hidden.has(refKeyOf(x)))) }
+  }
+  private async find(key: TableKey): Promise<{ t: Table; tables: Table[] } | null> {
+    const tables = await this.all(), t = tables.find((x) => x.s.id === key.source && x.it.key === key.item)
+    return t ? { t, tables } : null
+  }
+  /** 这张表的哪几列指着别的表。 */
+  async refsOf(key: TableKey): Promise<ColumnRef[]> {
+    const got = await this.find(key)
+    if (!got) return []
+    return (await this.defs(got.tables)).filter((d) => d.from.layer === got.t.layer).map((d) => ({ col: d.col, to: { source: d.to.s.id, item: d.to.it.key }, toName: TableQuery.label(d.to), registered: d.registered }))
+  }
+  /** 这一列有哪些值、各几行，多的在前。指着别人的列顺带写对方的名字。 */
+  async values(key: TableKey, col: string): Promise<ColumnValue[]> {
+    const got = await this.find(key)
+    if (!got) return []
+    const { t, tables } = got, sheet = await this.sheet(t), seen = await this.seen(t, tables), count = new Map<string, number>()
+    for (const r of sheet.rows) { const p = rowNow(t.s, t.it.key, r); if (p && seen(r.id)) { const v = plainCell(p[col]); count.set(v, (count.get(v) ?? 0) + 1) } }
+    const to = (await this.defs(tables)).find((d) => d.from.layer === t.layer && d.col === col)?.to
+    const label = async (v: string): Promise<string> => {
+      if (!to || !v) return v
+      const names = await Promise.all(cellIds(v).map(async (id) => (await this.end(to, id, tables))?.name ?? id))
+      return names.join('、')
+    }
+    const order = new Intl.Collator('zh', { numeric: true, sensitivity: 'base' })
+    return (await Promise.all([...count].map(async ([value, n]) => ({ value, label: await label(value), count: n })))).sort((a, b) => b.count - a.count || order.compare(a.label, b.label))
+  }
+  /** 这一列能指向谁：每张表、图上每层数据里对得上几行。一行都对不上的不列；多的在前。 */
+  async refCandidates(key: TableKey, col: string): Promise<RefCandidate[]> {
+    const got = await this.find(key)
+    if (!got) return []
+    const { t, tables } = got, sheet = await this.sheet(t), mine: string[][] = []
+    for (const r of sheet.rows) { const p = rowNow(t.s, t.it.key, r), ids = p ? cellIds(p[col]) : []; if (ids.length) mine.push(ids) }
+    const out: RefCandidate[] = []
+    for (const to of tables) {
+      const there = await this.sheet(to)
+      let hits = 0, example: RefCandidate['example'] | null = null
+      for (const ids of mine) {
+        if (!ids.every((id) => there.at.has(id))) continue
+        hits++
+        if (!example) { const e = await this.end(to, ids[0]!, tables); if (e) example = { value: ids[0]!, name: e.name } }
+      }
+      if (hits && example) out.push({ to: { source: to.s.id, item: to.it.key }, name: TableQuery.label(to), layer: drawnUses(to.s, to.it).length > 0, hits, total: mine.length, example })
+    }
+    return out.sort((a, b) => b.hits - a.hits)
   }
   /** 一个对象往外指着谁。图上的地点：连它挂着的那几行资料一起算。 */
   async out(ref: RowRef): Promise<LinkOut[]> {

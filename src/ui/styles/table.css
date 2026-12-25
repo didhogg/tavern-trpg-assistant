@@ -1,0 +1,84 @@
+/* 资料表（稿 §10.2、§10.6）：笔记窗口、右栏、手机、数据表页同一套。 */
+.trt { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: var(--fs-sm); line-height: 1.5; }
+.trt.is-fill { flex: 1; min-height: 0; padding: 0; border: 0; }
+.trt-fail { margin: 0; color: var(--danger, var(--primary-text)); }
+.trt-note { margin: 0; color: var(--text2); }
+.trt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.trt-search { flex: 1 1 140px; min-width: 0; max-width: 260px; min-height: 30px; }
+.trt-sp { flex: 1; }
+.trt-ic { display: grid; place-items: center; flex: none; min-width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text2); cursor: pointer; }
+.trt-ic:hover { background: var(--bg-hover); color: var(--text); }
+.trt-ic:disabled { opacity: 0.4; cursor: default; }
+.trt-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.trt-tag { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 8px; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-pill); background: var(--bg-sunk); color: inherit; font: inherit; cursor: pointer; }
+.trt-tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trt-clear { padding: 0 2px; border: 0; background: none; color: var(--primary-text); font: inherit; cursor: pointer; }
+.trt-count { margin-left: auto; color: var(--text2); white-space: nowrap; }
+.trt-scroll { position: relative; overflow: auto; min-height: 96px; border-top: var(--border) solid var(--line); overscroll-behavior: contain; }
+.trt.is-fill .trt-scroll { flex: 1; min-height: 0; }
+.trt-head { position: sticky; z-index: 3; top: 0; display: grid; width: max-content; min-width: 100%; background: var(--bg-side); }
+.trt-th { display: flex; align-items: center; justify-content: space-between; gap: 2px; min-width: 0; min-height: 32px; padding: 0 2px 0 8px; border-bottom: var(--border) solid var(--line); color: var(--text2); font-weight: var(--fw-medium); }
+.trt-th__t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trt-body { position: relative; }
+.trt-row { position: absolute; left: 0; display: grid; width: max-content; min-width: 100%; }
+.trt-td { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 8px; overflow: hidden; border-bottom: var(--border) solid var(--line); background: var(--surface); white-space: nowrap; }
+.trt-row:hover .trt-td { background: var(--bg-hover); }
+/* 第一列停住 */
+.trt-fix { position: sticky; z-index: 2; left: 0; }
+.trt-head .trt-fix { z-index: 4; background: var(--bg-side); }
+.trt-cell { flex: 1; align-self: stretch; min-width: 0; padding: 0; overflow: hidden; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
+.trt-cell--ref { cursor: pointer; }
+.trt-link { min-width: 0; padding: 0; overflow: hidden; border: 0; background: none; color: var(--primary-text); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.trt-text, .trt-refs { min-width: 0; overflow: hidden; text-overflow: ellipsis; user-select: text; }
+.trt-gone { color: var(--text3); }
+.trt-go { min-width: 22px; height: 22px; color: var(--text3); }
+.trt-input { width: 100%; min-width: 0; height: 26px; padding: 0 6px; border: var(--border) solid var(--focus); border-radius: var(--r-xs); background: var(--surface); color: var(--text); font: inherit; }
+.trt-dot { position: relative; flex: none; width: 8px; height: 8px; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: var(--primary); cursor: pointer; }
+.trt-dot::after { content: ''; position: absolute; inset: -8px; }
+.trt-empty { margin: 16px 0; color: var(--text3); text-align: center; }
+.trt-cards { position: relative; }
+.trt-card { position: absolute; right: 0; left: 0; padding: 2px 10px 6px; overflow: hidden; border: var(--border) solid var(--line); border-radius: var(--r-sm); }
+.trt-card__head { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 36px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: var(--fw-semibold); text-align: left; cursor: pointer; }
+.trt-card__line { display: flex; align-items: center; gap: 8px; height: 24px; margin: 0; overflow: hidden; white-space: nowrap; }
+.trt-card__line b { flex: none; min-width: 6em; color: var(--text3); font-weight: var(--fw-regular); }
+.trt-card__line span { overflow: hidden; text-overflow: ellipsis; }
+
+/* 弹出来的小单子 */
+.trt-filter { display: flex; flex-direction: column; gap: 6px; width: 240px; max-width: 80vw; padding: 4px; }
+.trt-filter__list { flex: none; max-height: 240px; overflow: auto; }
+.trt-filter__row { position: absolute; right: 0; left: 0; display: flex; align-items: center; gap: 6px; height: 28px; cursor: pointer; }
+.trt-filter__v { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trt-filter__n { color: var(--text3); }
+.trt-filter__none { margin: 4px 0; color: var(--text3); }
+.trt-pick__row { position: absolute; right: 0; left: 0; height: 30px; padding: 0 8px; overflow: hidden; border: 0; border-radius: var(--r-xs); background: transparent; color: inherit; font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.trt-pick__row:hover { background: var(--bg-hover); }
+.trt-pick__row.is-on { background: var(--primary-tint); }
+.trt-colpick { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.trt-cand { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; }
+.trt-cand small { color: var(--text3); }
+
+.trt-picklist { display: flex; flex-direction: column; gap: 2px; max-height: 360px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.trt-picklist__row { display: flex; align-items: center; gap: 4px; }
+.trt-picklist__main { display: grid; flex: 1; grid-template-columns: 1fr auto; gap: 0 12px; min-width: 0; padding: 6px 8px; border: 0; border-radius: var(--r-xs); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.trt-picklist__main:hover { background: var(--bg-hover); }
+.trt-picklist__main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trt-picklist__main small { color: var(--text3); }
+.trt-picklist__main small:last-child { grid-column: 1 / -1; }
+.nw-body[data-mode='edit'] .nw-dtable.ProseMirror-selectednode > .trt { box-shadow: 0 0 0 2px var(--focus); }
+@media (pointer: coarse) { .trt-ic { min-width: 44px; height: 44px; } .trt-search { min-height: 44px; } }
+.mn-table { display: flex; flex-direction: column; gap: var(--sp-2); height: 100%; min-height: 0; }
+/* 一行的卡片 */
+.trt-row__name { margin: 0; font-size: var(--fs-md); }
+.trt-row__from { margin: 0 0 var(--sp-2); }
+.trt-row__body { display: flex; flex-direction: column; min-height: 0; }
+.trt-row__detail { min-height: 0; overflow: auto; }
+.trt-row.is-focus .trt-td { background: var(--primary-tint); }
+/* 【关联】下面的「资料里写明的」 */
+.trt-rels { margin-top: var(--sp-3); border-top: var(--border) solid var(--line); }
+.trt-rels__head { margin: var(--sp-2) 0 4px; color: var(--text3); font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+.trt-rels__group { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 0 4px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.trt-rels__group:hover, .trt-rels__row:hover { background: var(--bg-hover); }
+.trt-rels__group span { flex: 1; }
+.trt-rels__group em { color: var(--text3); font-style: normal; }
+.trt-rels__list { margin: 0; padding: 0 0 0 18px; list-style: none; }
+.trt-rels__row { width: 100%; min-height: 26px; padding: 0 4px; overflow: hidden; border: 0; background: transparent; color: var(--primary-text); font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }

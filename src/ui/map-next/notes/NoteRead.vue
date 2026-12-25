@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 就地看的一篇（开发指令 §3）：和笔记窗口的「查看」是同一个正文组件——药丸、骰式、[掷] 能点，清单能勾，限知下盖着点一下露出来。要写，双击正文去笔记窗口，光标落在那个字上。
+import { openRow } from '../table/open-row'
 import { computed, ref } from 'vue'
 import { isBlankPage } from '../../../core/map/note-pane'
 import { refKey, type HolderRef } from '../../../core/map/refs'
@@ -45,7 +46,7 @@ defineExpose({ find, now, edit })
     <p v-if="whole && isBlankPage(whole)" class="nw-gone">这篇还是空的。<button v-if="write" class="ob-link" type="button" data-testid="note-read-start" @click="edit()">写点什么</button></p>
     <NoteBody
       v-else-if="whole" ref="body" :key="`${n.id}:${page}`" :heads="heads" :entries="whole" :covered="!ui.full.value" :write="write" :checkable="!!write" :look="plain" :image="image" :spec="spec"
-      @state="state" @pill="pill" @card="(raw) => act(raw, null)" @image="(h) => viewImage(h.src, h.title)" @dblclick="dbl" @table="(at) => openNote({ note, page, at })"
+      @state="state" @pill="pill" @card="(raw) => act(raw, null)" @image="(h) => viewImage(h.src, h.title)" @dblclick="dbl" @table="(at) => openNote({ note, page, at })" @row="(r, n) => openRow(r, n)" zoomable
     />
     <img v-else-if="cur.src" class="nw-pic" :src="cur.src" alt="">
     <p v-else class="nw-gone">这篇读不出来，原样留着。</p>

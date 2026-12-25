@@ -13,7 +13,7 @@ export interface AttrRow {
   /** 不能在这里改的原因。 */
   locked?: string
 }
-export interface ExtraGroup { /** 那张表的名字；重了的带上文件名。 */ label: string; file: string; rows: Array<{ key: string; text: string; /** 图形自己也有这一项，但值不一样。 */ differs: boolean }> }
+export interface ExtraGroup { /** 是挂着的第几份资料。 */ at: number; /** 那张表的名字；重了的带上文件名。 */ label: string; file: string; rows: Array<{ key: string; text: string; /** 图形自己也有这一项，但值不一样。 */ differs: boolean }> }
 /** 插件自己记的（显示名、属于哪几个图形、外观的档位）：不是写在它身上的参数。 */
 const INNER = /^_(label|parts|path|drawnName|iconUrl|style|text)$/
 const at = (v: unknown, path: readonly string[]): unknown => path.reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), v)
@@ -65,9 +65,9 @@ export function attrPatch(f: Pick<MapFeature, 'properties' | 'was'>, path: reado
 export const attrBack = (f: Pick<MapFeature, 'properties' | 'was'>, path: readonly string[]): { prop: string; value: unknown } | null => attrPatch(f, path, at(f.was, path))
 /** 附属资料：一份一组，空着的不列。 */
 export function extraGroups(f: Pick<MapFeature, 'extra' | 'properties'>): ExtraGroup[] {
-  const l = (f.extra ?? []).map((x) => {
+  const l = (f.extra ?? []).map((x, at0) => {
     const { fields, nested } = flattenFields([x.value])
-    return { name: x.list || x.file, file: x.file, rows: fields.flatMap((key) => {
+    return { at: at0, name: x.list || x.file, file: x.file, rows: fields.flatMap((key) => {
       const v = at(x.value, nested.get(key) ?? [key]), own = f.properties[key]
       return isBlank(v) ? [] : [{ key, text: attrText(v), differs: own !== undefined && !isBlank(own) && attrText(own) !== attrText(v) }]
     }) }

@@ -5,6 +5,7 @@
 //   没动过的那几块写回原来那几条，一个字节不变（docToEntries 的 base）；动过的才按规范写法重新生成。
 import { splitInline } from '../../library/inline-text'
 import { areaKey, areaTarget, parseTarget, targetString, safeLabel } from './note-tags'
+import { readTableBlock } from './note-table'
 
 type Row = Record<string, unknown>
 const object = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -232,6 +233,8 @@ function blockIn(v: unknown): DocNode {
     case 'hr': return has(v, ['type']) ? { type: 'horizontalRule' } : raw
     case 'image': return object(v.href) ? { type: 'image', attrs: { data: v } } : raw
     case 'statblock': case 'trpgCard': return { type: 'card', attrs: { data: v } }
+    // 资料表：只记哪张表、看哪几列、怎么筛排，行的内容不进正文
+    case 'trpgTable': return readTableBlock(v) ? { type: 'dataTable', attrs: { data: v } } : raw
     case 'trpgSecret': return Array.isArray(v.entries) ? { type: 'secretBlock', content: full(oneSecret(flatten(v.entries, 0))) } : raw
     case 'trpgHidden': return { type: 'hiddenBlock', attrs: { n: Number(v.n) || 0 } }
     // 名字、谁说的没有单独的格子：读成框里的一行字（名字 = 加粗的第一行，谁说的 = 最后一行"—— 某某"）。
@@ -265,7 +268,7 @@ function blockOut(n: DocNode): unknown {
     case 'hiddenBlock': return { type: 'trpgHidden', n: Number(n.attrs?.n) }
     case 'callout': return { type: 'inset', ...(object(n.attrs?.meta) ? n.attrs.meta : {}), entries: inside() }
     case 'quote': return { type: QUOTES.has(String(n.attrs?.kind)) ? n.attrs!.kind : 'quote', ...(object(n.attrs?.meta) ? n.attrs.meta : {}), entries: inside() }
-    case 'image': case 'card': case 'raw': return structuredClone(n.attrs?.data)
+    case 'image': case 'card': case 'raw': case 'dataTable': return structuredClone(n.attrs?.data)
     default: throw new Error(`正文里有不认识的块：${n.type}`)
   }
 }
@@ -350,7 +353,7 @@ function canon(n: DocNode): unknown {
     case 'table': return ['table', a.caption || null, (n.content ?? []).map(canon)]
     case 'callout': return ['box', (n.content ?? []).map(canon)]
     case 'quote': return ['quote', a.kind ?? 'quote', (n.content ?? []).map(canon)]
-    case 'image': case 'card': case 'raw': return [n.type, a.data]
+    case 'image': case 'card': case 'raw': case 'dataTable': return [n.type, a.data]
     case 'hiddenBlock': return ['hidden', a.n]
     case 'secretBlock': case 'secretInner': return ['secret', (n.content ?? []).map(canon)]
     default: return [n.type, (n.content ?? []).map(canon)]

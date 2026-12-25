@@ -22,6 +22,8 @@ export interface BodyHooks extends TableHooks {
   reveal: (n: number) => void
   /** 一张卡片画在 el 里（由外面的组件画）；交回换数据、收掉。 */
   card: (el: HTMLElement, data: Record<string, unknown>) => { update: (data: Record<string, unknown>) => void; remove: () => void }
+  /** 一块资料表画在 el 里（外面的组件画）；at = 这一块现在在正文里的位置。 */
+  dataTable: (el: HTMLElement, data: Record<string, unknown>, at: () => number | undefined) => { update: (data: Record<string, unknown>) => void; remove: () => void }
   /** 只读时勾清单：交回能不能勾。 */
   check: (node: PMNode, checked: boolean) => boolean
 }
@@ -111,6 +113,12 @@ const card = (h: BodyHooks): Maker => ({ node, editor }) => {
   dom.addEventListener('click', (e) => { if (picking(e)) { e.preventDefault(); e.stopPropagation() } }, true)
   return { dom, update(n) { if (n.type !== node.type) return false; slot.update(n.attrs.data as Record<string, unknown>); return true }, stopEvent: (e) => e.type !== 'dragstart' && !picking(e) && !!(e.target as HTMLElement).closest?.('button, a, input, [role="button"], [data-roll], .lib-term'), ignoreMutation: () => true, destroy: () => slot.remove() }
 }
+/** 资料表：里面由组件画，打字、点格子都归它自己，不惊动编辑器。 */
+const dataTable = (h: BodyHooks): Maker => ({ node, getPos }) => {
+  const dom = el('div', 'nw-dtable'), slot = h.dataTable(dom, node.attrs.data as Record<string, unknown>, getPos)
+  dom.contentEditable = 'false'
+  return { dom, update(n) { if (n.type !== node.type) return false; slot.update(n.attrs.data as Record<string, unknown>); return true }, stopEvent: (e) => e.type !== 'dragstart', ignoreMutation: () => true, destroy: () => slot.remove() }
+}
 /** 认不出的一段：灰框，只显示里面的字，能挪能删，存的时候原样带着。 */
 const raw: Maker = ({ node }) => {
   const dom = el('div', 'nw-raw'), d = node.attrs.data as Record<string, unknown> | null
@@ -124,7 +132,7 @@ const raw: Maker = ({ node }) => {
 
 /** 编辑器用的全套节点：schema.ts 的规矩 + 这里的画法。 */
 export function noteViews(h: BodyHooks, more: Record<string, Maker> = {}): AnyExtension[] {
-  const views: Record<string, Maker> = { pill: pill(h), callout: boxed('callout'), quote: boxed('quote'), hiddenText: hole(h), hiddenBlock: hole(h), secretBlock: secret, secretInner: secret, image: image(h), card: card(h), table: tableView(h), raw, ...more }
+  const views: Record<string, Maker> = { pill: pill(h), callout: boxed('callout'), quote: boxed('quote'), hiddenText: hole(h), hiddenBlock: hole(h), secretBlock: secret, secretInner: secret, image: image(h), card: card(h), dataTable: dataTable(h), table: tableView(h), raw, ...more }
   return noteSchema().map((e) => {
     const x = e as AnyExtension & { extend: (c: object) => AnyExtension; configure: (o: object) => AnyExtension }
     if (views[e.name]) return x.extend({ addNodeView: () => views[e.name] })

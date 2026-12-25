@@ -24,6 +24,7 @@ import { useUiStore } from '../../../stores/ui'
 import { entriesText } from '../../../core/map/journal'
 import { visibleEntries } from '../../../core/map/note-visibility'
 import { bodyEnvOf, htmlToEntries } from '../../../core/map/note-body'
+import { openRow } from '../table/open-row'
 import { imageEntry } from '../../../core/map/ref-images'
 import { docId } from '../../../core/map/ids'
 import { linkTag } from '../../../core/map/note-tags'
@@ -198,6 +199,7 @@ function key(e: KeyboardEvent): void {
 /** Esc 一层一层退：小窗、单子 → 选中 → 回到查看 → 这个窗口。编辑器底子会把 Esc 一律当成自己收了，所以在进门时就判断，不等它冒上来。 */
 function escape(e: KeyboardEvent): void {
   if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || tools.value?.asking()) return // 打 / 出来的单子由它自己收，打的字留着
+  if ((e.target as HTMLElement).closest?.('.trt input')) return // 资料表里正在打字：Esc 只收那一格
   e.preventDefault(); e.stopPropagation()
   const b = body.value
   if (closeTop()) return
@@ -387,7 +389,7 @@ async function onMenu(k: string): Promise<void> {
       <p v-if="editing && elsewhere" class="nw-also" data-testid="note-also">这篇还出现在另外 {{ elsewhere }} 处，改了都会变。<button class="nw-name" type="button" @click="onlyHere">只改{{ hereName }}这一处</button></p>
       <FindBar v-if="finding && body" :editor="body.editor" @close="stopFind" />
       <div ref="scroll" class="nw-scroll" @dragover="(e) => { if (!editing && e.dataTransfer?.types.includes('Files')) e.preventDefault() }" @drop="(e) => { if (!editing && body?.dropAt(e)) e.preventDefault() }">
-        <NoteBody v-if="noteId ? whole : true" ref="body" :key="gen" :entries="entries" :editable="editing" :covered="!full" :write="write" :ask-key="(e) => tools?.key(e) ?? false" checkable :look="look" :image="image" :spec="spec" :html="fromWeb" @state="onState" @pill="onPill" @form="(p) => tools?.openPill(p)" @fail="(w) => toast.push('error', w)" @card="(raw) => go(raw, null, undefined, 0)" @image="onImage" @files="dropFiles" @dblclick="dbl">
+        <NoteBody v-if="noteId ? whole : true" ref="body" :key="gen" :entries="entries" :editable="editing" :covered="!full" :write="write" :ask-key="(e) => tools?.key(e) ?? false" checkable :look="look" :image="image" :spec="spec" :html="fromWeb" @state="onState" @pill="onPill" @form="(p) => tools?.openPill(p)" @fail="(w) => toast.push('error', w)" @card="(raw) => go(raw, null, undefined, 0)" @image="onImage" @files="dropFiles" @row="(r, n) => openRow(r, n)" @dblclick="dbl">
           <EditTools v-if="editing && body?.root" ref="tools" :editor="body.editor" :snap="body.snap" :root="body.root" :ask="body.ask" :hooks="inserts" :touch="phone" :front="modal.top?.key === winKey" :spec="spec" :about="about" :new-note="newNote" @go="go" @card="(raw) => go(raw, null, undefined, 0)" @fail="(w) => toast.push('error', w)" />
         </NoteBody>
         <img v-else-if="page?.src" class="nw-pic" :src="page.src" alt="">
