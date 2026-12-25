@@ -21,6 +21,21 @@ export interface LibraryMapDeps {
   files: () => FileProvider
 }
 
+/** 这本书的载具平面图：在载具的图文文件里，出处是这本书的就跟着它进来。 */
+async function vehiclePlans(d: LibraryMapDeps, pack: string, book: string): Promise<unknown[]> {
+  const text = await d.files().get(getSource(pack), 'data/fluff-vehicles.json', { allowNetwork: false }) ?? await d.files().get(getSource(pack), 'data/fluff-vehicles.json', { allowNetwork: true, persist: false }).catch((e: unknown) => { console.warn('[trpg-assistant] 载具平面图这次没取到', e); return null })
+  if (!text) return []
+  const out: unknown[] = []
+  const walk = (v: unknown, vehicle: string): void => {
+    if (Array.isArray(v)) { for (const x of v) walk(x, vehicle); return }
+    if (!v || typeof v !== 'object') return
+    const o = v as { type?: unknown; imageType?: unknown; title?: unknown }
+    if (o.type === 'image' && (o.imageType === 'map' || o.imageType === 'mapPlayer')) out.push(o.imageType === 'map' ? { ...o, title: `${vehicle} · ${String(o.title ?? '平面图')}` } : o)
+    else for (const x of Object.values(o)) walk(x, vehicle)
+  }
+  for (const e of (JSON.parse(text) as { vehicleFluff?: Array<{ name?: string; source?: string }> }).vehicleFluff ?? []) if (e.source === book) walk(e, String(e.name ?? ''))
+  return out
+}
 /** 中文版这本书的图，在英文版里叫什么（按图片路径对）：装了英文版就读本机的，没装现取一次、不存。取不到 = null。 */
 async function englishNames(d: LibraryMapDeps, pack: string, prop: string, corpus: string, signal?: AbortSignal): Promise<Record<string, string> | null> {
   const pair = getSource(pack).pair
@@ -55,9 +70,11 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     const { head, data } = await corpusForImport(d.lib(), pack, r.prop, r.corpus)
     signal?.throwIfAborted()
     const { session } = await d.kernel()
+    const vehicles = r.maps ? [] : await vehiclePlans(d, pack, String(head.source ?? head.id))
+    const toMap = vehicles.length ? [...data, { type: 'section', name: '载具平面图', entries: vehicles }] : data
     const names = await englishNames(d, pack, r.prop, String(head.id), signal)
     signal?.throwIfAborted()
-    const got = await session.call('mapCorpus', { prop: r.prop, head, data, ...(r.maps ? { maps: r.maps } : {}), ...(names ? { englishNames: names } : {}) })
+    const got = await session.call('mapCorpus', { prop: r.prop, head, data: toMap, ...(r.maps ? { maps: r.maps } : {}), ...(names ? { englishNames: names } : {}) })
     signal?.throwIfAborted()
     if (!got.scenes.length) throw new Error(`${pack} 的「${r.corpus}」${r.maps ? `里没有图 ${r.maps.join('、')}` : '里作者没给出能导入的地图'}${got.problems.length ? `（${got.problems.join('；')}）` : ''}`)
     const missing = (got.missing ?? []).map((k) => `要的图「${k}」作者导入没给出（这一版里可能没有这张图），这次没导它`)

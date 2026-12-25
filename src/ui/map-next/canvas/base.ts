@@ -13,6 +13,7 @@ import { sceneRectOf, sceneTilesOf, tileCorners } from '../../../core/map/scene-
 import { READERS, baseKindOf } from '../../../core/map/sources/registry'
 import { indexSvg, svgWithout } from '../../../core/map/svg-entities'
 import { shownBackgroundOf, shownPlayerOf } from '../../../core/map/versions'
+import { playerFitOf, type PlayerFit } from '../../../core/map/player-fit'
 import { openVideoElement, type OpenedVideo } from '../../../core/map/video-open'
 import { animateMapsOn, mapVideoMode } from '../../../core/map/video-playback'
 import { useAppStore } from '../../../stores/app'
@@ -110,8 +111,8 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
   }
 
   // ───────── 图片 / SVG / 视频 ─────────
-  function show(el: HTMLImageElement | HTMLVideoElement, w: number, h: number, keep: boolean): void {
-    layer = pictureLayer(el, { w, h }, Z.base)
+  function show(el: HTMLImageElement | HTMLVideoElement, w: number, h: number, keep: boolean, at?: { size: { w: number; h: number }; m: PlayerFit }): void {
+    layer = at ? pictureLayer(el, at.size, Z.base, at.m) : pictureLayer(el, { w, h }, Z.base)
     stage()!.map.addLayer(layer)
     pictureOn.value = true
     d.setPhase('ready')
@@ -154,6 +155,15 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
     const stop = watch(() => map.svgHidden, (v) => void apply(v), { immediate: true })
     cleanups.push(stop, () => { if (url) URL.revokeObjectURL(url) })
   }
+  /** 随这张图存下的作者地图数据里，玩家版对主图的平移缩放。 */
+  async function playerFit(src: string, natural: { w: number; h: number }, width: number): Promise<PlayerFit | null> {
+    for (const s of map.mapSources.filter((x) => /\.maps\.\d+\.json$/.test(x.entry) && x.uses.some((u) => u.scene === sid()))) {
+      const file = s.files.find((f) => f.path === s.entry), bytes = file ? await app.svc().assets.bytes(file.asset) : null
+      const m = bytes ? playerFitOf(JSON.parse(new TextDecoder().decode(bytes)), src, natural, width) : null
+      if (m) return m
+    }
+    return null
+  }
   async function loadImage(keep: boolean, mine: number): Promise<void> {
     begin(mine)
     const failed = (p: Phase, why: string[] = []): void => { fail(p, why); const c = contentBox(); if (c) { d.setHome(c.box, c.margin, keep); d.draw() } }
@@ -174,7 +184,15 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
     settle()
     // 图还在解码时先摆上；最后打不开（文件不在、坏了）就撤掉并说明，不留一个破图标
     img.onerror = () => { if (mine !== token || !layer) return; stage()?.map.removeLayer(layer); layer = null; pictureOn.value = false; failed('file-missing') }
-    show(img, w, h, keep)
+    // 玩家版写了平移、缩放的照着摆（原件里现读），不然铺满
+    let at: { size: { w: number; h: number }; m: PlayerFit } | undefined
+    if (player()) {
+      await img.decode().catch(() => undefined)
+      const natural = { w: img.naturalWidth, h: img.naturalHeight }, m = await playerFit(shownPlayerOf(d.level())!, natural, w)
+      if (mine !== token) return
+      if (m) at = { size: natural, m }
+    }
+    show(img, w, h, keep, at)
     if (r.state === 'asset') { void buildSvg(r.src, w, h, mine); hideSvg(r.src, img, mine) }
   }
   async function loadVideo(s: ReturnType<typeof bases>[number], keep: boolean, mine: number): Promise<void> {

@@ -88,6 +88,26 @@ export function createMapCommands() {
         for (const x of Object.values(o)) rename(x)
       }
       rename(tuple.data)
+      // 没写尺寸的图同时量（作者的导入器遇到一张才量一张）；写上以后导入器直接用
+      const bare: Array<Record<string, any>> = []
+      const want_ = op.maps ? new Set(op.maps) : null
+      const unsized = (v: unknown): void => {
+        if (Array.isArray(v)) { for (const x of v) unsized(x); return }
+        if (!v || typeof v !== 'object') return
+        const o = v as Record<string, any>
+        if (o.type === 'image' && (o.imageType === 'map' || o.imageType === 'mapPlayer') && !(o.width > 0 && o.height > 0) && (!want_ || want_.has(authorMapKey(o) ?? ''))) bare.push(o)
+        for (const x of Object.values(o)) unsized(x)
+      }
+      unsized(tuple.data)
+      const measure = (o: Record<string, any>): Promise<void> => new Promise((done) => {
+        const img = new g.Image() as HTMLImageElement, give = setTimeout(() => done(), 20000)
+        img.onload = () => { clearTimeout(give); o.width = img.naturalWidth; o.height = img.naturalHeight; done() }
+        img.onerror = () => { clearTimeout(give); done() }
+        try { img.src = g.Renderer.utils.getEntryMediaUrl(o, 'href', 'img') } catch { clearTimeout(give); done() }
+      })
+      for (let i = 0; i < bare.length; i += 8) await Promise.all(bare.slice(i, i + 8).map(measure))
+      const unmeasured = bare.filter((o) => !(o.width > 0))
+      if (unmeasured.length) problems.push(`${unmeasured.length} 张图量不到尺寸：${unmeasured.slice(0, 3).map((o) => g.Renderer.stripTags(String(o.title ?? o.href?.path ?? ''))).join('、')}${unmeasured.length > 3 ? ' 等' : ''}`)
       // 作者取墙和灯时换着镜像试，全取不到也不报错（那张图就是没有墙）：同一个文件没有一个镜像取到 = 缺了
       const failed = new Set<string>(), got_ = new Set<string>(), proto = g.XMLHttpRequest.prototype, open = proto.open
       proto.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: any[]) {
