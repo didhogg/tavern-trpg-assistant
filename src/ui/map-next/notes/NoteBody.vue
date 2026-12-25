@@ -18,6 +18,7 @@ import { NoteAsk, type Ask } from './suggest'
 import { coverDoc, hasHole, uncoverDoc, type Unit } from '../../../core/map/note-cover'
 import { hide, holesIn, NoteHoles, openIn, reveal as revealTr } from './cover'
 import NoteCard from './NoteCard.vue'
+import { headsOf, type Head } from './outline'
 import NoteTableBlock from '../table/NoteTableBlock.vue'
 import type { RowRef } from '../../../core/map/content/table-query'
 import { NoteTableKeys } from './table/keys'
@@ -187,11 +188,15 @@ function pics(d: DataTransfer | null, pos: number, rich: boolean): boolean {
 }
 /** 查看时把图拖进来：交回收没收。 */
 const dropAt = (e: DragEvent): boolean => pics(e.dataTransfer, editor.view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? editor.state.doc.content.size, false)
+/** 正文里的标题（目录用）；正文换了才重认。 */
+const outline = shallowRef<Head[]>([])
+let outlined: PMNode | null = null
 function refresh(): void {
   frame = 0
   if (editor.isDestroyed) return
   syncTables()
   const s = editor.state, has = (m: string): boolean => editor.isActive(m)
+  if (s.doc !== outlined) { outlined = s.doc; outline.value = headsOf(s.doc, (pos, n) => (editor.view.nodeDOM(pos) as HTMLElement | null)?.textContent ?? n.textContent) }
   const first = s.doc.firstChild
   snap.value = { kind: kindAt(s), bold: has('bold'), italic: has('italic'), underline: has('underline'), strike: has('strike'), secret: secretAt(s) !== null, undo: editor.can().undo(), redo: editor.can().redo(), empty: s.doc.childCount === 1 && first!.type.name === 'paragraph' && !first!.content.size, picked: !s.selection.empty }
 }
@@ -344,7 +349,7 @@ onBeforeUnmount(() => {
   clearTimeout(timer); if (frame) cancelAnimationFrame(frame)
   flushNow(); editor.destroy()
 })
-defineExpose({ covers, showAll, hideAll, nearOf, recognize, dropAt, editor, snap, blank, ask, root, flush, flushNow, replace, anchor, topOf, focusAt, focusStart, reveal, pickedNode, isDirty: () => dirty })
+defineExpose({ outline, covers, showAll, hideAll, nearOf, recognize, dropAt, editor, snap, blank, ask, root, flush, flushNow, replace, anchor, topOf, focusAt, focusStart, reveal, pickedNode, isDirty: () => dirty })
 </script>
 
 <template>

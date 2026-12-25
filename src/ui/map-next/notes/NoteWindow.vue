@@ -30,6 +30,8 @@ import { docId } from '../../../core/map/ids'
 import { linkTag } from '../../../core/map/note-tags'
 import { refKey, type HolderRef } from '../../../core/map/refs'
 import NoteBody from './NoteBody.vue'
+import NoteToc from './NoteToc.vue'
+import { useToc } from './use-toc'
 import PhoneBar from './PhoneBar.vue'
 import EditTools from './EditTools.vue'
 import MarkBar from './MarkBar.vue'
@@ -186,6 +188,8 @@ function pressed(e: PointerEvent): void {
   // 查看时点正文：编辑器会把别处的焦点拿掉又不接着，焦点先收到窗口上，Ctrl+F、Esc 才管用
   if (!editing.value && (e.target as HTMLElement).closest('.nw-pm')) root.value?.focus({ preventScroll: true })
 }
+/** 目录（稿 §5.4.16）。 */
+const toc = useToc({ body, scroll, phone, full: computed(() => ui.full.value), editing })
 function dbl(e: MouseEvent): void { if (!editing.value && !touch && !(e.target as HTMLElement).closest('.nw-pill, input, button, [data-hidden]')) void setMode(true, { x: e.clientX, y: e.clientY }) }
 const root = ref<HTMLElement | null>(null)
 function key(e: KeyboardEvent): void {
@@ -203,6 +207,7 @@ function escape(e: KeyboardEvent): void {
   e.preventDefault(); e.stopPropagation()
   const b = body.value
   if (closeTop()) return
+  if (phone.value && toc.open.value) { toc.close(); return }
   if (editing.value && b?.snap.picked) { b.editor.commands.setTextSelection(b.editor.state.selection.to); return }
   if (editing.value && !(b?.blank && !typed.value.trim() && !noteId.value)) { void setMode(false); return }
   modal.escape()
@@ -360,6 +365,7 @@ async function onMenu(k: string): Promise<void> {
       <input v-if="editing" ref="titleEl" class="nw-title nw-title--in" :data-autofocus="openId ? undefined : ''" :value="titleOn ? typed : title" placeholder="标题" aria-label="标题" maxlength="200" data-testid="note-title" @focus="titleFocus" @input="titleInput" @blur="titleDone" @keydown="titleKey">
       <h2 v-else class="nw-title" data-testid="note-title">{{ title || '没有名字的笔记' }}</h2>
       <span class="nw-state" :data-state="state === 'failed' || campaign.diskState === 'failed' ? 'failed' : state" role="status" data-testid="note-state">{{ status }}</span>
+      <button v-if="!lost && toc.has.value" class="nw-tocbtn" type="button" :aria-pressed="toc.open.value" aria-label="目录" title="目录" data-testid="note-toc-button" @mousedown.prevent @click="toc.toggle()"><Icon name="list" :size="16" /><span v-if="!phone">目录</span></button>
       <div v-if="!lost" class="nw-mode" role="group" aria-label="查看还是编辑">
         <button type="button" :aria-pressed="!editing" :title="keyText('Ctrl+E')" data-testid="note-view" @click="setMode(false)">查看</button>
         <button type="button" :aria-pressed="editing" :disabled="!!whyNot" :title="whyNot || keyText('Ctrl+E')" data-testid="note-edit" @click="setMode(true)">编辑</button>
@@ -388,12 +394,15 @@ async function onMenu(k: string): Promise<void> {
       </div>
       <p v-if="editing && elsewhere" class="nw-also" data-testid="note-also">这篇还出现在另外 {{ elsewhere }} 处，改了都会变。<button class="nw-name" type="button" @click="onlyHere">只改{{ hereName }}这一处</button></p>
       <FindBar v-if="finding && body" :editor="body.editor" @close="stopFind" />
-      <div ref="scroll" class="nw-scroll" @dragover="(e) => { if (!editing && e.dataTransfer?.types.includes('Files')) e.preventDefault() }" @drop="(e) => { if (!editing && body?.dropAt(e)) e.preventDefault() }">
+      <div class="nw-main">
+      <NoteToc v-if="toc.open.value" :items="toc.items.value" :current="toc.current.value" @jump="toc.jump" />
+      <div v-show="!(phone && toc.open.value)" ref="scroll" class="nw-scroll" @dragover="(e) => { if (!editing && e.dataTransfer?.types.includes('Files')) e.preventDefault() }" @drop="(e) => { if (!editing && body?.dropAt(e)) e.preventDefault() }">
         <NoteBody v-if="noteId ? whole : true" ref="body" :key="gen" :note="noteId || undefined" :entries="entries" :editable="editing" :covered="!full" :write="write" :ask-key="(e) => tools?.key(e) ?? false" checkable :look="look" :image="image" :spec="spec" :html="fromWeb" @state="onState" @pill="onPill" @form="(p) => tools?.openPill(p)" @fail="(w) => toast.push('error', w)" @card="(raw) => go(raw, null, undefined, 0)" @image="onImage" @files="dropFiles" @row="(r, n) => openRow(r, n)" @dblclick="dbl">
           <EditTools v-if="editing && body?.root" ref="tools" :editor="body.editor" :snap="body.snap" :root="body.root" :ask="body.ask" :hooks="inserts" :touch="phone" :front="modal.top?.key === winKey" :spec="spec" :about="about" :new-note="newNote" @go="go" @card="(raw) => go(raw, null, undefined, 0)" @fail="(w) => toast.push('error', w)" />
         </NoteBody>
         <img v-else-if="page?.src" class="nw-pic" :src="page.src" alt="">
         <p v-else class="nw-gone">这一篇读不出来，原样留着。</p>
+      </div>
       </div>
       <PhoneBar v-if="editing && body && phone" :editor="body.editor" :snap="body.snap" :spec="spec" :pill="tools?.pill ?? null" @insert="(at) => tools?.open(at)" @cite="tools?.openCite()" @step="step" @form="tools?.openForm()" @go="(e) => tools?.goPill(e)" @drop="tools?.drop()" @back="tools?.shut()" />
     </template>

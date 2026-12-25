@@ -223,3 +223,14 @@
 .nw-inline .nw-pm ul:not(.nw-card__full *) { padding-left: 24px; } .nw-inline .nw-pm ol:not(.nw-card__full *) { padding-left: 28px; } .nw-inline .nw-pm li ul:not(.nw-card__full *) { padding-left: 16px; } .nw-inline .nw-pm li ol:not(.nw-card__full *) { padding-left: 22px; } .nw-inline .nw-pm li li li > ul:not(.nw-card__full *), .nw-inline .nw-pm li li li > ol:not(.nw-card__full *) { padding-left: 0; } .nw-inline .nw-pm ul[data-type='taskList'] { padding-left: 0; }
 .nw-inline .nw-pic { max-width: 100%; max-height: 240px; margin: var(--sp-2) 0; }
 .nw:focus-visible, .nw-pm:focus-visible { outline: none; border-radius: 0; box-shadow: none; }
+/* 目录（稿 §5.4.16）：宽屏在正文左边推开一栏，手机占满正文那一块 */
+.nw-tocbtn { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text2); font-size: var(--fs-sm); cursor: pointer; }
+.nw-tocbtn:hover { background: var(--bg-hover); color: var(--text); }
+.nw-tocbtn[aria-pressed='true'] { background: var(--bg-sunk); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.nw-main { flex: 1 1 auto; min-height: 0; display: flex; }
+.nw-main > .nw-scroll { min-width: 0; }
+.nw-toc { flex: none; width: 200px; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: var(--sp-2) 0; border-top: var(--border) solid var(--line); border-right: var(--border) solid var(--line); }
+.nw[data-phone='true'] .nw-toc { flex: 1 1 auto; width: auto; border-right: 0; }
+.nw-toc .tv-row.is-cur { box-shadow: inset 3px 0 0 var(--primary); }
+.nw-toc__lock { flex: none; color: var(--text2); }
+.nw-pm h1.is-flash, .nw-pm h2.is-flash { animation: nw-flash 1.8s var(--ease-out); }
