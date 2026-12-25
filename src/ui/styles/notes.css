@@ -89,7 +89,6 @@
 .nw-pm hr:not(.nw-card__full *) { height: 1px; margin: 16px 0; border: 0; background: var(--line); } .nw-pm hr.ProseMirror-selectednode:not(.nw-card__full *) { box-shadow: 0 0 0 2px var(--focus); }
 /* 空着的时候的灰字 */
 .nw-body[data-mode='edit'] .nw-pm p.is-empty::before { content: attr(data-placeholder); float: left; height: 0; color: var(--text3); pointer-events: none; }
-.nw-starts { position: absolute; left: 44px; top: calc(var(--sp-3) + 1.7em + 18px); margin: 0; font-size: var(--fs-sm); color: var(--text2); } .nw-starts .nw-name { margin-right: var(--sp-3); }
 /* 引文：备忘录里的一段摘录。提示框：框起来的一块 */
 .nw-quote { padding: 8px 14px; border-left: 3px solid var(--line-ctrl); border-radius: 0 var(--r-xs) var(--r-xs) 0; background: var(--bg-sunk); }
 .nw-callout, .nw-quote { display: flex; flex-direction: column; } .nw-callout > .nw-cap { order: -1; }
@@ -204,7 +203,7 @@
 .nw[data-phone='true'] .nw-head { padding-left: var(--sp-4); } .nw[data-phone='true'] .nw-head:has(> .nw-ic:first-child) { padding-left: 0; }
 .nw[data-phone='true'] .nw-ic, .nw[data-phone='true'] .nw-head .trpg-more { width: 40px; height: 44px; } .nw[data-phone='true'] .nw-mode button { height: 32px; }
 .nw[data-phone='true'] .nw-where, .nw[data-phone='true'] .nw-fail, .nw[data-phone='true'] .nw-also { padding-left: var(--sp-4); padding-right: var(--sp-4); }
-.nw[data-phone='true'] .nw-pm { padding-left: var(--sp-4); padding-right: var(--sp-4); } .nw[data-phone='true'] .nw-starts { left: var(--sp-4); }
+.nw[data-phone='true'] .nw-pm { padding-left: var(--sp-4); padding-right: var(--sp-4); }
 .nw[data-phone='true'] .nw-pill__x { display: none; } .nw[data-phone='true'] .nw-pill { padding-right: 6px; }
 .nw-pop[data-phone='true'] .nw-menu__item { min-height: 44px; } .nw-pop[data-phone='true'] .nw-form { width: min(358px, calc(100vw - 32px)); }
 .nw-pop[data-phone='true'] :is(.nw-field, .nw-btn, .nw-chip, .nw-tb) { min-height: 44px; } .nw-pop[data-phone='true'] .nw-chip { min-width: 44px; } .nw-pop[data-phone='true'] .nw-mode button { min-height: 40px; }

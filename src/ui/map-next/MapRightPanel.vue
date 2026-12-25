@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 右栏 / 极窄下栏里的内容（设计 D01、D20、§4.5）：队伍卡永远在最上面；它下面平时 = 附近区，点了画布上的对象 = 对象详情顶替附近区（点空白 / [×] 回来）。
+// 右栏 / 极窄下栏里的内容（设计 D01、D20、§4.5）：队伍卡永远在最上面，选没选东西都是完整的一张；它下面平时 = 附近区，点了画布上的对象 = 对象详情顶替附近区（点空白 / [×] 回来）。
 import { computed } from 'vue'
 import { useMapStore } from '../../stores/map'
 import { usePickStore } from '../../stores/pick'
@@ -27,7 +27,7 @@ const what = computed(() => { const one = (kind: 'feature' | 'tile' | 'pin' | 's
 
 <template>
   <div class="mn-right" data-testid="map-right" :inert="pick.onMap">
-    <PartyCard :mode="mode" :brief="!!what || map.multi.length >= 2 || !!map.copyFlow || pick.onMap" />
+    <PartyCard :mode="mode" />
     <PickSubject v-if="pick.onMap && pick.job?.who" :holder="pick.job.who.holder" :name="pick.job.who.name" />
     <CopyToMapPage v-else-if="map.copyFlow" />
     <BatchPage v-else-if="map.multi.length >= 2" />

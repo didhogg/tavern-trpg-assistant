@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 右栏名字那一段（稿 §5.1.2）：‹、图标格、名字、类型 · 出处、进入 …、[居中] [移到这里]。六种东西都是它。
+// 右栏名字那一段（稿 §5.1.2）：‹ 退一步、图标格、名字、✕ 关掉回附近（不管走了几步）、类型 · 出处、进入 …、[居中] [移到这里]。六种东西都是它。
 import AssetCell from '../../assets/AssetCell.vue'
 import Icon from '../../kit/Icon.vue'
 import { computed } from 'vue'
@@ -41,6 +41,7 @@ function move(): void { try { props.model.move() } catch (e) { toast.push('error
       </div>
       <p v-if="model.into.length" class="ob-into">进入 <template v-for="(t, i) in model.into" :key="t.key"><template v-if="i">、</template><button class="ob-link" type="button" data-testid="object-into" @click="t.go()">{{ t.name }}</button></template></p>
     </div>
+    <button class="mn-iconbtn ob-close" type="button" aria-label="关掉，回到附近" title="关掉，回到附近" data-testid="object-close" @click="map.clearSelection()"><Icon name="x" :size="16" /></button>
     <div v-if="model.at" class="ob-acts">
       <button class="trpg-btn mn-small" type="button" data-testid="object-center" @click="model.center()">居中</button>
       <button class="trpg-btn mn-small" type="button" :disabled="!!stuck" :title="stuck || '把队伍移到这里'" data-testid="object-move" @click="move">移到这里</button>

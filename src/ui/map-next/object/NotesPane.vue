@@ -150,17 +150,19 @@ defineExpose({ find })
       </template>
     </div>
     <div v-else-if="q && !list.length" class="np-empty"><p>没有写着「{{ q }}」的。</p><button class="trpg-btn trpg-btn--small" type="button" @click="stop">清空搜索</button></div>
-    <article v-for="n in list" :key="n.key" class="np-note" :class="{ 'is-lit': lit.has(n.key), 'is-before': zoneOn(n.key) === 'before', 'is-after': zoneOn(n.key) === 'after' }" :data-tv="n.key" :data-testid="`np-${n.unit.note}`">
+    <article v-for="n in list" :key="n.key" class="np-note" :class="{ 'is-open': n.gone ? isOwn(n) && writable : isOpen(n), 'is-lit': lit.has(n.key), 'is-before': zoneOn(n.key) === 'before', 'is-after': zoneOn(n.key) === 'after' }" :data-tv="n.key" :data-testid="`np-${n.unit.note}`">
       <header class="np-head">
         <button v-if="many && !n.gone" class="np-tog" type="button" :aria-expanded="isOpen(n)" :aria-label="isOpen(n) ? `收起「${n.name}」` : `展开「${n.name}」`" :disabled="!!q" @click="flip(n.key)"><Icon :name="isOpen(n) ? 'caret-down' : 'caret-right'" :size="12" /></button>
         <span v-if="n.gone" class="np-lost">{{ isOwn(n) ? '这个图钉的笔记已经不在了' : n.name ? `《${n.name}》里的这一篇已经不在了` : '这篇笔记已经不在了' }}</span>
-        <Icon v-if="n.secret" name="lock" :size="12" class="np-lock" aria-label="秘密" />
+        <Icon v-if="!n.gone" :name="n.secret ? 'lock' : 'file-text'" :size="16" class="np-icon" :aria-label="n.secret ? '秘密' : undefined" />
         <button v-if="!n.gone" class="np-name" type="button" data-testid="np-open" @pointerdown="press($event, n)" @click="see(n)"><template v-if="n.name === title && !q">打开这篇</template><template v-for="(p, i) in pieces(n.name, q ? hitRanges(n.name, q) : [])" v-else :key="i"><mark v-if="p.hit" class="tv-hit" :class="{ 'is-now': at === starts.get(n.key)! + pieces(n.name, hitRanges(n.name, q)).slice(0, i).filter((x) => x.hit).length }">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></button>
         <MoreMenu v-if="!(n.gone && isOwn(n) && writable)" :label="n.name || '这篇笔记'" :items="menu(n)" :testid="`np-menu-${n.unit.note}`" @select="run($event, n)" />
       </header>
-      <NoteRead v-if="!n.gone && isOpen(n)" :ref="take(n.key)" :note="n.unit.note" :page="n.page" :readonly="readonly" :on="holder ? { holder, name: title } : undefined" />
-      <div v-if="n.gone && isOwn(n) && writable" class="np-btns"><button v-for="m in menu(n)" :key="m.key" class="trpg-btn trpg-btn--small" type="button" @click="run(m.key, n)">{{ m.label }}</button></div>
-      <button v-if="isOwn(n) && own!.whole" class="np-book" type="button" data-testid="np-book" @click="showBook(n.unit.note)"><span>整本 {{ own!.whole }} 篇</span><Icon name="caret-right" :size="14" /></button>
+      <div v-if="n.gone ? isOwn(n) && writable : isOpen(n)" class="np-body">
+        <NoteRead v-if="!n.gone" :ref="take(n.key)" :note="n.unit.note" :page="n.page" :readonly="readonly" :on="holder ? { holder, name: title } : undefined" />
+        <div v-if="n.gone" class="np-btns"><button v-for="m in menu(n)" :key="m.key" class="trpg-btn trpg-btn--small" type="button" @click="run(m.key, n)">{{ m.label }}</button></div>
+        <button v-if="isOwn(n) && own!.whole" class="np-book" type="button" data-testid="np-book" @click="showBook(n.unit.note)"><span>整本 {{ own!.whole }} 篇</span><Icon name="caret-right" :size="14" /></button>
+      </div>
     </article>
     <Teleport :to="portalTarget" :disabled="!portalTarget">
       <div v-if="drag?.live" class="tv-ghost" :style="{ left: `${drag.x - drag.dx}px`, top: `${drag.y + 8}px`, width: `${drag.w}px`, height: `${drag.h}px` }">

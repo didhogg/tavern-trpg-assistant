@@ -151,10 +151,10 @@ button.mn-card:disabled span { color: inherit; }
 .mn-left__scroll { flex: 1; min-height: 0; overflow: auto; padding-bottom: var(--sp-3); }
 /* 苹果内核的滚动条浮在内容上面，盖住最右边 17 像素：贴着右边的 ⇅、⋯ 看得见，点下去却点在滚动条上，整栏还会跳走。
    这几处换成占自己位置的细条，不压任何按钮；位置一直留着，内容多少都不左右跳。 */
-.mn-left__scroll, .ob-body, .mn-near__list { scrollbar-gutter: stable; }
-:is(.mn-left__scroll, .ob-body, .mn-near__list, .mn-col, .mn-sheet__body)::-webkit-scrollbar { width: 8px; height: 8px; }
-:is(.mn-left__scroll, .ob-body, .mn-near__list, .mn-col, .mn-sheet__body)::-webkit-scrollbar-track { background: transparent; }
-:is(.mn-left__scroll, .ob-body, .mn-near__list, .mn-col, .mn-sheet__body)::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: var(--line-ctrl); background-clip: padding-box; }
+:is(.trpg-root, .mn-shell, .trpg-modal) :is(.mn-left__scroll, .ob-body, .mn-near__list, .mn-manage__body, .mn-set__body) { overflow-y: scroll; }
+:is(.mn-left__scroll, .ob-body, .mn-near__list, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar { width: 8px; height: 8px; }
+:is(.mn-left__scroll, .ob-body, .mn-near__list, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar-track { background: transparent; }
+:is(.mn-left__scroll, .ob-body, .mn-near__list, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: var(--line-ctrl); background-clip: padding-box; }
 .mn-left__head { margin: var(--sp-3) var(--sp-3) 2px; font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text2); }
 .mn-left ul { list-style: none; margin: 0; padding: 0; }
 .mn-left__row { width: 100%; min-height: 32px; display: flex; align-items: center; gap: var(--sp-2); padding: 4px var(--sp-3); border: 0; background: transparent; color: var(--text); text-align: left; font-size: var(--fs-sm); }
@@ -466,9 +466,8 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 /* ───────── M4：右栏队伍卡 / 附近 / 对象详情（设计 D20） ───────── */
 .mn-party { display: grid; gap: var(--sp-2); }
 .mn-party__body { display: grid; gap: var(--sp-2); }
-.mn-party__line { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--text2); font: inherit; text-align: left; cursor: pointer; } .mn-party__line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mn-party__line:hover { color: var(--text); }
 .mn-mapnotes { margin-top: 0; }
-@media (pointer: coarse) { .mn-party__line, .mn-mapnotes { min-height: 44px; } }
+@media (pointer: coarse) { .mn-mapnotes { min-height: 44px; } }
 .mn-party__body.is-paused { opacity: 0.45; pointer-events: none; }
 .mn-chip { flex: none; padding: 2px 8px; border: var(--border) solid var(--line); border-radius: var(--r-pill); background: var(--bg-sunk); color: var(--text2); font-size: 11px; white-space: nowrap; }
 .mn-near { display: flex; flex-direction: column; gap: var(--sp-2); border-top: var(--border) solid var(--line); padding-top: var(--sp-2); }

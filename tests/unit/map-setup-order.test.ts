@@ -57,12 +57,12 @@ describe('装得起来', () => {
   it('左栏笔记树', async () => { expect(await mount(NotesTree)).toContain('notes') }, 60_000)
   it('挑笔记那一页', async () => { expect(await mount(PickNotesPage, { pageKey: 'x' })).toContain('笔记') }, 60_000)
   it('整个地图页、左栏要素、右栏', async () => { await mount(MapShell); await mount(MapFeatureList); await mount(ToolDrawBody); expect(await mount(MapRightPanel, { mode: 'none' })).toContain('队伍') }, 60_000)
-  it('右栏：选中东西时队伍收成一行，展开记得住；没选时多一行这张图的笔记，没有就不出现', async () => {
+  it('右栏：选没选东西，队伍都是完整的一张（以前记过收着的也一样）；没选时多一行这张图的笔记，没有就不出现', async () => {
     const at = async (more?: () => void): Promise<string> => await mount(MapRightPanel, { mode: 'base' }, () => { seed(); useMapStore().open('S1'); more?.() }), noted = (): void => { const c = useCampaignStore(), w = c.workspace as unknown as { data: { map: object } }; c.workspace = { ...w, data: { ...w.data, map: { ...w.data.map, noteLinks: [{ holder: { kind: 'scene', scene: 'S1' }, note: 'N1' }] } } } as never }
-    const none = await at(); expect(none).toContain('map-party-place'); expect(none).not.toContain('map-party-line'); expect(none).not.toContain('这张图的笔记')
+    const none = await at(); expect(none).toContain('map-party-place'); expect(none).not.toContain('这张图的笔记')
     expect(await at(noted)).toMatch(/这张图的笔记 1/)
-    const picked = (): void => { noted(); useMapStore().select('place', 'spots/p1') }, one = await at(picked); expect(one).toMatch(/队伍 0 人 · 还没放到图上/); expect(one).not.toContain('map-party-place'); expect(one).not.toContain('这张图的笔记')
-    expect(await at(() => { picked(); useMapStore().ui!.detailTab.party = 'open' })).toContain('map-party-place')
+    const picked = (): void => { noted(); useMapStore().select('place', 'spots/p1') }, one = await at(picked); expect(one).toContain('队伍（0人）'); expect(one).toContain('map-party-place'); expect(one).toContain('object-back'); expect(one).toContain('object-close'); expect(one).not.toContain('这张图的笔记')
+    expect(await at(() => { picked(); useMapStore().ui!.detailTab.party = 'shut' })).toContain('map-party-place')
   }, 60_000)
   it('笔记窗口、关联', async () => {
     await mount(NoteWindow, { pageKey: 'x' })
