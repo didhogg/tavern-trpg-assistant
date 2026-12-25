@@ -45,7 +45,7 @@ import { putBlock } from './commands'
 import { usePills } from './use-pills'
 import type { PillHit } from './views'
 
-export interface Draft { holder?: HolderRef; /** 写在地图的这个位置：第一次写下去时一起放图钉。 */ pin?: PinAt; folder?: string | null; /** 从 ＋ 建在最外层的。 */ top?: boolean; /** 写进一本好几页的日志里。 */ book?: string; name?: string; entries?: unknown[] }
+export interface Draft { holder?: HolderRef; /** 写在地图的这个位置：第一次写下去时一起放图钉。 */ pin?: PinAt; folder?: string | null; /** 写成这一篇的下级。 */ under?: string; /** 从 ＋ 建在最外层的。 */ top?: boolean; /** 写进一本好几页的日志里。 */ book?: string; name?: string; entries?: unknown[] }
 const props = defineProps<{ winKey: string; /** 哪一篇；新写的不给。 */ openId?: string; /** 停在哪一页。 */ openPage?: string; edit?: boolean; /** 停在正文的哪一处；编辑时光标落在那里。 */ at?: number; /** 打开后停在写着这个去处的那一处。 */ focus?: string; /** 打开后停在写着这几个字的第一处，标出来。 */ find?: string; /** 从哪个东西上打开的（只改这一处）。 */ holder?: HolderRef; draft?: Draft }>()
 const app = useAppStore(), campaign = useCampaignStore(), modal = useModalStore(), toast = useToastStore(), shell = useUiStore()
 const phone = computed(() => shell.layout === 'narrow')
@@ -121,8 +121,8 @@ let undoBorn: (() => () => void) | null = null
 const markBorn = (): void => { if (props.draft?.holder || pin) undoBorn ??= map.markNotes() }
 function wrote(id: string): void { made = true; noteId.value = id; bornNote.value = id; if (pin && map.current?._id === pin.scene) map.select('pin', pin.id) }
 /** 还没写出来的这一篇要放进哪个文件夹；顶上「文件夹 ▾」能先改。 */
-const putIn = ref<{ folder: string | null; top: boolean; book: string | null }>({ folder: props.draft?.folder ?? null, top: !!props.draft?.top, book: props.draft?.book ?? null })
-const born = (l: unknown[]): Parameters<typeof map.createNote>[0] => ({ id: bornId, name: typed.value.trim() || autoName(l) || '没有名字的笔记', folder: putIn.value.folder, ...(putIn.value.top ? { top: true } : {}), entries: l, ...(props.draft?.holder ? { holder: props.draft.holder } : {}), ...(pin ? { pin } : {}) })
+const putIn = ref<{ folder: string | null; top: boolean; book: string | null; under?: string }>({ folder: props.draft?.folder ?? null, top: !!props.draft?.top, book: props.draft?.book ?? null, ...(props.draft?.under ? { under: props.draft.under } : {}) })
+const born = (l: unknown[]): Parameters<typeof map.createNote>[0] => ({ id: bornId, name: typed.value.trim() || autoName(l) || '没有名字的笔记', folder: putIn.value.folder, ...(putIn.value.under ? { under: putIn.value.under } : {}), ...(putIn.value.top ? { top: true } : {}), entries: l, ...(props.draft?.holder ? { holder: props.draft.holder } : {}), ...(pin ? { pin } : {}) })
 function createNow(l: unknown[]): undefined { markBorn(); wrote(map.createNoteNow(born(l)!)); pageId.value = ''; return undefined }
 /** 第一次真写了才有这一篇（并放到打开它的那个东西上）。 */
 async function create(l: unknown[]): Promise<void> {
@@ -226,18 +226,34 @@ onMounted(async () => {
 // ───── 出现在、文件夹 ─────
 const ops = useNoteOps(ui), putting = usePutNotes(ui)
 const places = computed<Place[]>(() => (note.value ? placesOf(ui, note.value.id, many.value ? page.value?.id : undefined) : props.draft?.holder ? [{ key: refKey(props.draft.holder), name: ui.view(props.draft.holder).name, info: props.draft.holder, holder: null }] : []))
-const folder = computed(() => { const list = map.noteFolders; const names: string[] = []; let id = noteId.value ? note.value?.folder ?? null : putIn.value.folder; for (let i = 0; id && i < 20; i++) { const f = list.find((x) => x.id === id); if (!f) break; names.unshift(f.name || '没有名字的文件夹'); id = f.parent } return names.join(' › ') })
+const folder = computed(() => {
+  const list = map.noteFolders, names: string[] = [], under = noteId.value ? undefined : putIn.value.under
+  let id = noteId.value ? note.value?.folder ?? null : putIn.value.folder
+  if (under) { const n = map.noteById.get(under); names.push(n?.name || '没有名字的笔记'); id = n?.folder ?? null; if (list.find((f) => f.id === id)?.note === under) id = list.find((f) => f.id === id)!.parent }
+  for (let i = 0; id && i < 20; i++) {
+    const f = list.find((x) => x.id === id)
+    if (!f) break
+    // 装自己下级的那一层不写；限知下看不见的那一篇，名字不写
+    if (f.note !== (noteId.value || '') && !(!full.value && f.note && !map.visibleById.has(f.note) && map.noteById.has(f.note))) names.unshift(f.name || '没有名字的文件夹')
+    id = f.parent
+  }
+  return names.join(' › ')
+})
 const folderText = computed(() => (many.value ? note.value?.name : putIn.value.book && !noteId.value ? map.noteById.get(putIn.value.book)?.name : folder.value || (outer.value ? '最外层' : '没放')))
 const outer = computed(() => (noteId.value ? !!note.value && !note.value.folder && (note.value.top || !places.value.length) : putIn.value.top || !props.draft?.holder))
 /** 换文件夹：和左栏「移到…」同一个小窗、同一个动作。还没写出来的先记着放哪。 */
 async function pickFolder(): Promise<void> {
   if (!(await settle())) return
-  const n = note.value, mine = noteModel({ groups: { maps: [], people: [], items: [], entries: [] }, notes: map.visibleNotes, folders: map.noteFolders, books: new Set(map.visibleNotes.filter((x) => x.pages.length > 1).map((x) => x.id)), placed: new Set(), order: 'manual', limited: !full.value }).roots.at(-1)!
-  const now = many.value ? { kind: 'book' as const, id: n!.id } : !n && putIn.value.book ? { kind: 'book' as const, id: putIn.value.book } : (n ? n.folder : putIn.value.folder) ? { kind: 'folder' as const, id: (n ? n.folder : putIn.value.folder)! } : outer.value ? null : undefined, list = movePlaces(mine, now, null)
+  const n = note.value, mine = noteModel({ groups: { maps: [], people: [], items: [], entries: [] }, notes: map.visibleNotes, folders: map.noteFolders, books: new Set(map.visibleNotes.filter((x) => x.pages.length > 1).map((x) => x.id)), placed: new Set(), order: 'manual', limited: !full.value, exists: (id) => map.noteById.has(id) }).roots.at(-1)!
+  // 现在在哪：装下级的文件夹认成它那一篇；自己带下级的，算它所在的那一层，自己和下面的不能选
+  const boxOfFolder = (id: string) => map.noteFolders.find((f) => f.id === id && !!f.note && map.noteById.get(f.note)?.folder === f.id)
+  const own = n && boxOfFolder(n.folder ?? '')?.note === n.id ? boxOfFolder(n.folder!) : undefined
+  const at = own ? own.parent : n ? n.folder : putIn.value.folder, up = at ? boxOfFolder(at) : undefined
+  const now = many.value ? { kind: 'book' as const, id: n!.id } : !n && putIn.value.book ? { kind: 'book' as const, id: putIn.value.book } : !n && putIn.value.under ? { kind: 'note' as const, id: putIn.value.under } : up ? { kind: 'note' as const, id: up.note! } : at ? { kind: 'folder' as const, id: at } : outer.value || own ? null : undefined, list = movePlaces(mine, now, own ? { kind: 'note' as const, id: n!.id } : null)
   const got = await askMoveTo({ title: '移到…', lead: `把「${title.value || '这一篇'}」移到`, choices: list.map((p) => ({ ...p, ...(p.key ? { icon: 'folder-simple' } : {}) })) })
   if (!got) return
   const to = list.find((p) => p.key === got.key)!
-  if (!n) { putIn.value = { folder: to.box?.kind === 'folder' ? to.box.id : null, top: !to.box, book: to.box?.kind === 'book' ? to.box.id : null }; return }
+  if (!n) { putIn.value = { folder: to.box?.kind === 'folder' ? to.box.id : null, top: !to.box, book: to.box?.kind === 'book' ? to.box.id : null, ...(to.box?.kind === 'note' ? { under: to.box.id } : {}) }; return }
   try {
     const d = await ops.move({ do: 'file', unit: { note: n.id, page: many.value ? page.value!.id : null }, into: to.box, before: null })
     ops.undoToast(to.box ? `已放进「${to.label}」` : '已放到最外层', d.undo)

@@ -23,9 +23,9 @@ export function openNote(o: OpenNote): void {
 }
 
 /** 新写一篇：打开就是编辑，光标在标题；真写了字才有这一篇（并放到 holder 上），什么都没写就关不留下。 */
-export function openDraft(o: { holder?: HolderRef; /** 写在地图的这个位置：第一个字写下去，笔记和图钉一起落。 */ pin?: PinAt; folder?: string | null; /** 从 ＋ 建在最外层的。 */ top?: boolean; /** 写进一本好几页的日志里：真写了才把它变成文件夹。 */ book?: string; name?: string; entries?: unknown[] }): void {
+export function openDraft(o: { holder?: HolderRef; /** 写在地图的这个位置：第一个字写下去，笔记和图钉一起落。 */ pin?: PinAt; folder?: string | null; /** 写成这一篇的下级。 */ under?: string; /** 从 ＋ 建在最外层的。 */ top?: boolean; /** 写进一本好几页的日志里：真写了才把它变成文件夹。 */ book?: string; name?: string; entries?: unknown[] }): void {
   const key = `note-draft:${Date.now()}`
-  useModalStore().open({ ...shape(key), component: markRaw(NoteWindow), props: { winKey: key, draft: { ...(o.holder ? { holder: o.holder } : {}), ...(o.pin ? { pin: o.pin } : {}), folder: o.folder ?? null, ...(o.top ? { top: true } : {}), ...(o.book ? { book: o.book } : {}), name: o.name ?? '', ...(o.entries ? { entries: o.entries } : {}) } } })
+  useModalStore().open({ ...shape(key), component: markRaw(NoteWindow), props: { winKey: key, draft: { ...(o.holder ? { holder: o.holder } : {}), ...(o.pin ? { pin: o.pin } : {}), folder: o.folder ?? null, ...(o.under ? { under: o.under } : {}), ...(o.top ? { top: true } : {}), ...(o.book ? { book: o.book } : {}), name: o.name ?? '', ...(o.entries ? { entries: o.entries } : {}) } } })
 }
 
 /** 点了正文里的图：放大看。 */

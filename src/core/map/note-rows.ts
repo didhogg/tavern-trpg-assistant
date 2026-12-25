@@ -15,6 +15,8 @@ export interface NoteNode {
   spot?: string
   /** 几篇照资料出的合成一行（一栋建筑一行，稿 §10.9）。 */
   units?: Unit[]
+  /** 这一篇带着下级：装下级的那个文件夹。 */
+  box?: string
   kids: NoteNode[]; count: number; depth: number; path: string; up?: NoteNode
 }
 export interface NoteTreeRow {
@@ -36,6 +38,8 @@ export interface NoteModelInput {
   data?: (note: Note) => boolean
   /** 限知：里面一篇都看不见的文件夹整个不列，免得名字漏出来。 */
   limited: boolean
+  /** 有这么一篇（看不看得见都算）：限知下看不见的那一篇带着下级时，下级提到上一层。 */
+  exists?: (note: string) => boolean
 }
 export interface NoteModel { roots: NoteNode[]; /** 每一篇放在哪几处（不含我的文件夹）。 */ where: ReadonlyMap<string, ReadonlyArray<{ node: NoteNode; via: PlacedNote['via'] }>> }
 
@@ -90,14 +94,31 @@ export function noteModel(i: NoteModelInput): NoteModel {
   // ───── 我的文件夹 ─────
   const ids = new Set(i.folders.map((f) => f.id)), home = (id: string | null): string | null => (id && ids.has(id) ? id : null)
   // 上级绕成一圈的文件夹当最外层，不会丢
-  const up = new Map(i.folders.map((f) => { const seen = new Set([f.id]); let p = home(f.parent); while (p && !seen.has(p)) { seen.add(p); p = home(i.folders.find((x) => x.id === p)!.parent) } return [f.id, p ? null : home(f.parent)] }))
+  const parents = new Map(i.folders.map((f) => [f.id, f.parent]))
+  const up = new Map(i.folders.map((f) => { const seen = new Set([f.id]); let p = home(f.parent); while (p && !seen.has(p)) { seen.add(p); p = home(parents.get(p) ?? null) } return [f.id, p ? null : home(f.parent)] }))
+  // 各层里有什么，分一次组（几千篇、上千个文件夹时不反复扫全表）
+  const group = <T>(rows: readonly T[], at: (x: T) => string | null): Map<string | null, T[]> => { const m = new Map<string | null, T[]>(); for (const x of rows) { const k = at(x), l = m.get(k); if (l) l.push(x); else m.set(k, [x]) } return m }
+  const subFolders = group(i.folders, (f) => up.get(f.id) ?? null), homed = group(i.notes, (n) => home(n.folder))
+  /** 带下级的那一篇：文件夹编号 → 笔记。 */
+  const heads = new Map(i.folders.flatMap((f) => { const n = f.note ? notes.get(f.note) : undefined; return n && n.folder === f.id && !i.books.has(n.id) ? [[f.id, n] as const] : [] }))
   const inside = (folder: string | null): NoteNode[] => {
-    const boxes = [
-      ...i.folders.filter((f) => up.get(f.id) === folder).map((f) => ({ name: f.name, sort: f.sort, make: () => node('folder', `f:${f.id}`, f.name || '没有名字的文件夹', { at: f.id, kids: inside(f.id) }) })),
-      ...i.notes.filter((n) => i.books.has(n.id) && home(n.folder) === folder).map((n) => ({ name: n.name, sort: n.sort, make: () => node('book', `b:${n.id}`, n.name || '没有名字的日志', { at: n.id, secret: n.secret, ...(n.secret ? { icon: 'lock' } : {}), kids: n.pages.flatMap((p) => leaf({ note: n.id, page: p.id }, `b:${n.id}`) ?? []) }) })),
-    ].sort(cmp).map((b) => b.make())
-    const own = i.notes.filter((n) => !i.books.has(n.id) && home(n.folder) === folder && !i.original?.(n.id) && (folder !== null || n.top || !i.placed.has(n.id))).sort(cmp).flatMap((n) => leaf({ note: n.id, page: null }, folder ? `f:${folder}` : MINE) ?? [])
-    return [...boxes, ...own]
+    const here = folder ? `f:${folder}` : MINE, boxes: Array<{ name: string; sort: number; make: () => NoteNode[] }> = [], own: Array<{ name: string; sort: number; make: () => NoteNode[] }> = []
+    const note = (n: Note): { name: string; sort: number; make: () => NoteNode[] } => ({ name: n.name, sort: n.sort, make: () => { const l = leaf({ note: n.id, page: null }, here); return l ? [l] : [] } })
+    /** 一层里的：这个文件夹自己的，加上限知下看不见的那一篇底下提上来的。 */
+    const gather = (at: string | null): void => {
+      for (const f of subFolders.get(at) ?? []) {
+        const head = heads.get(f.id)
+        if (i.limited && f.note && !notes.has(f.note) && i.exists?.(f.note)) gather(f.id)
+        else if (head) own.push({ name: head.name, sort: f.sort, make: () => { const l = leaf({ note: head.id, page: null }, here); return l ? [{ ...l, box: f.id, at: f.id, kids: inside(f.id) }] : [] } })
+        else boxes.push({ name: f.name, sort: f.sort, make: () => [node('folder', `f:${f.id}`, f.name || '没有名字的文件夹', { at: f.id, kids: inside(f.id) })] })
+      }
+      for (const n of homed.get(at) ?? []) {
+        if (i.books.has(n.id)) boxes.push({ name: n.name, sort: n.sort, make: () => [node('book', `b:${n.id}`, n.name || '没有名字的日志', { at: n.id, secret: n.secret, ...(n.secret ? { icon: 'lock' } : {}), kids: n.pages.flatMap((p) => leaf({ note: n.id, page: p.id }, `b:${n.id}`) ?? []) })] })
+        else if (!i.original?.(n.id) && heads.get(at ?? '')?.id !== n.id && (at !== null || n.top || !i.placed.has(n.id))) own.push(note(n))
+      }
+    }
+    gather(folder)
+    return [...boxes.sort(cmp), ...own.sort(cmp)].flatMap((b) => b.make())
   }
   roots.push(node('group', MINE, '我的文件夹', { kids: inside(null) }))
   // ───── 数、深浅、路径、灰字 ─────
@@ -126,7 +147,7 @@ export function flatRows(roots: readonly NoteNode[], f: FlatInput): NoteTreeRow[
   const q = f.query?.trim() ?? '', out: NoteTreeRow[] = []
   const row = (x: NoteNode, more: Partial<NoteTreeRow>): NoteTreeRow => ({
     key: x.key, kind: x.kind, depth: x.depth, name: x.name, path: x.path, node: x, ...(x.icon ? { icon: x.icon } : {}), ...(x.hint ? { hint: x.hint } : {}),
-    ...(x.unit || x.units ? { leaf: true } : { count: x.count, countTip: `${x.count} 篇笔记` }), ...(x.key === f.selected || (x.unit ? [x.unit] : x.units ?? []).some((u) => unitKey(u) === f.unit) ? { current: true } : {}), ...more,
+    ...((x.unit || x.units) && !x.box ? { leaf: true } : { count: x.count, countTip: `${x.count} 篇笔记` }), ...(x.key === f.selected || (x.unit ? [x.unit] : x.units ?? []).some((u) => unitKey(u) === f.unit) ? { current: true } : {}), ...more,
   })
   if (!q) {
     const walk = (x: NoteNode): void => { const open = x.kids.length || x.kind === 'group' || x.kind === 'folder' || x.kind === 'book' ? f.open(x) : undefined; out.push(row(x, open === undefined ? {} : { open })); if (open) x.kids.forEach(walk) }
@@ -140,8 +161,12 @@ export function flatRows(roots: readonly NoteNode[], f: FlatInput): NoteTreeRow[
     if (units) {
       let hit: ReturnType<typeof pageHit> = null
       for (const u of units) { const n = f.notes?.get(u.note), p = n?.pages.find((y) => y.id === u.page) ?? n?.pages[0] ?? null; hit = n ? pageHit(n, p, q, u.page !== null) : null; if (hit) break }
-      if (!hit && !own.length && !held) return false
-      into.push(row(x, { ...(own.length ? { hits: own } : {}), ...(hit?.by === 'text' && !own.length ? { line: lineOf(hit.text!) } : {}) }))
+      const at = into.length, below: NoteTreeRow[] = []
+      for (const k of x.kids) find(k, held || own.length > 0, below)
+      if (!hit && !own.length && !held && !below.length) return false
+      const r = row(x, { ...(own.length ? { hits: own } : {}), ...(hit?.by === 'text' && !own.length ? { line: lineOf(hit.text!) } : {}), ...(!hit && !own.length && !held ? { dim: true } : {}), ...(x.kids.length ? { open: f.open(x) } : {}) })
+      if (r.dim) { delete r.count; delete r.countTip }
+      into.splice(at, 0, r, ...(r.open ? below : []))
       return true
     }
     const at = into.length, below: NoteTreeRow[] = [], hit = own.length > 0

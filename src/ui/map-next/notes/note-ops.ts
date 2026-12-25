@@ -30,7 +30,7 @@ export function useNoteOps(ui: ReturnType<typeof useNotesUi>) {
   /** 先拆成普通文件夹再做 then；左栏里展开着的还展开着。只有一页的不拆。 */
   const tidy = async (id: string, then?: Parameters<typeof map.tidyBook>[1]): ReturnType<typeof map.tidyBook> => { const book = map.noteById.get(id), many = !!book && book.pages.length > 1, r = await map.tidyBook(id, then); if (many && r.folder) carryFold(`b:${id}`, `f:${r.folder}`); return r }
   /** 往一本里放新的（写、建文件夹、导入）之前：换成文件夹，交回它的编号。 */
-  const folderOf = async (box: BoxRef): Promise<string> => (box.kind === 'folder' ? box.id : (await tidy(box.id)).folder!)
+  const folderOf = async (box: BoxRef): Promise<string> => (box.kind === 'folder' ? box.id : box.kind === 'note' ? (await map.underNote(box.id)).folder : (await tidy(box.id)).folder!)
 
   /** 设秘密、取消秘密。整本是秘密时只公开其中一篇：先拆开，别的几篇还是秘密。 */
   async function setSecret(u: Unit, on: boolean): Promise<void> {
@@ -45,13 +45,19 @@ export function useNoteOps(ui: ReturnType<typeof useNotesUi>) {
       case 'put': { const to = holderOf(m.to)!, from = holderOf(m.from); await ready(to, from); return { undo: map.carryNote(m.unit, { to, from, before: m.before }), row: rowKey(m.unit, `p:${m.to}`) } }
       case 'box': {
         const key = `${m.box.kind === 'book' ? 'b' : 'f'}:${m.box.id}`
+        if (m.into?.kind === 'note') return { undo: (await map.underNote(m.into.id, (raw, folder) => placeBox(raw, m.box, { parent: folder, before: m.before }))).undo, row: key }
         if (m.into?.kind !== 'book') return { undo: map.placeBoxAt(m.box, { parent: m.into?.id ?? null, before: m.before }), row: key }
         return { undo: (await tidy(m.into.id, (raw, at) => placeBox(raw, m.box, { parent: at.folder, before: null }))).undo, row: key }
       }
       case 'file': return file(m.unit, m.into, m.before)
     }
   }
-  async function file(u: Unit, into: { kind: 'folder' | 'book'; id: string } | null, before: Unit | null): Promise<Done> {
+  async function file(u: Unit, into: BoxRef | null, before: Unit | null): Promise<Done> {
+    if (into?.kind === 'note') { // 放到一篇身上：好几页日志里的一页先拆出来
+      const a = u.page === null ? null : await tidy(u.note), id = a ? a.noteOf(u.page!) : u.note
+      const b = await map.underNote(into.id, (raw, folder) => placeNote(raw, id, { folder, before: before?.note ?? null }))
+      return { undo: () => { b.undo(); a?.undo() }, row: rowKey({ note: id, page: null }, `f:${b.folder}`) }
+    }
     if (u.page === null && into?.kind !== 'book') return { undo: map.placeNoteAt(u.note, { folder: into?.id ?? null, before: before?.note ?? null }), row: rowKey(u, into ? `f:${into.id}` : MINE) }
     if (into?.kind === 'book' && into.id === u.note) return { undo: map.placePageAt(u.note, u.page!, before?.page ?? null), row: rowKey(u, `b:${into.id}`) }
     let id = u.note, first: (() => void) | null = null
@@ -76,6 +82,17 @@ export function useNoteOps(ui: ReturnType<typeof useNotesUi>) {
   async function removeNote(u: Unit, before?: () => void): Promise<boolean> {
     const n = map.noteById.get(u.note), p = u.page === null ? null : n?.pages.find((x) => x.id === u.page), name = (p ? p.name : n?.name) || '没有名字的笔记'
     const at: Place[] = placesOf(ui, u.note, u.page ?? undefined), links = map.noteDeleteImpact(u.note, u.page ?? undefined).links
+    // 带下级的：只删这篇（下级提一层），还是连下级一起删
+    const box = u.page === null ? map.noteFolders.find((f) => f.note === u.note && n?.folder === f.id) : undefined
+    if (box) {
+      const inside = foldersInside(map.noteFolders, box.id), below = [...map.noteById.values()].filter((x) => x.id !== u.note && x.folder && inside.has(x.folder)).length
+      const how = await askDeleteGroup({ title: `删除《${name}》？`, lead: `它下面还有 ${below} 篇笔记，怎么办？`, keep: '只删这篇，下级往上提一层', all: '连下级一起删', go: '删除', ...(at.length || links ? { notes: [...(at.length ? [`它还放在 ${at.length} 处。`] : []), ...(links ? [`另有 ${links} 篇笔记提到它。`] : [])] } : {}) })
+      if (!how) return false
+      const undo = how === 'all' ? map.removeFolder(box.id, true) : map.deleteNoteUndoable(u.note)
+      before?.()
+      undoToast(`已删除「${name}」`, undo)
+      return true
+    }
     if (at.length || links) {
       const message = at.length ? `它还出现在下面 ${at.length} 处${links ? `，另有 ${links} 篇笔记提到它` : ''}。` : `有 ${links} 篇笔记提到它，删了以后那里写着“找不到了”。`
       if (!(await askConfirm({ title: `删除《${name}》？`, message, ...(at.length ? { details: at.map((x) => x.name) } : {}), confirmLabel: '删除笔记', danger: true }))) return false
@@ -87,7 +104,7 @@ export function useNoteOps(ui: ReturnType<typeof useNotesUi>) {
   }
   /** 删文件夹：空的直接删；有东西的问是留着还是一起删。 */
   async function removeBox(n: NoteNode): Promise<boolean> {
-    const book = n.kind === 'book', id = n.at!, up = n.up?.kind === 'folder' ? n.up.name : null, subs = book ? 0 : foldersInside(map.noteFolders, id).size - 1
+    const book = n.kind === 'book', id = n.at!, up = n.up?.kind === 'folder' || n.up?.box ? n.up.name : null, subs = book ? 0 : foldersInside(map.noteFolders, id).size - 1
     let how: 'keep' | 'all' | null = 'keep'
     if (n.count || subs) {
       const placed = new Set<string>(), walk = (x: NoteNode): void => { if (x.unit && placesOf(ui, x.unit.note, x.unit.page ?? undefined).length) placed.add(unitKey(x.unit)); x.kids.forEach(walk) }

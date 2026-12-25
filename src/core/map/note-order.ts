@@ -3,6 +3,7 @@
 //   文件夹和好几页的日志在左栏里都是「文件夹」，排在一起；单篇的另排。
 import { MAP_FLAG } from './data'
 import { canMoveFolder, NOTE_FOLDER_TYPE, readNoteFolders, withTop } from './journal'
+import { headBoxes } from './note-kids'
 import { mapLinks } from './note-tags'
 
 type Row = Record<string, unknown>
@@ -24,9 +25,11 @@ function renumber<T extends Row>(rows: readonly T[], order: readonly string[], i
 const isBookRow = (n: Row): boolean => list(n.pages).length > 1
 /** 一个文件夹（null = 最外层）里现在的单篇笔记顺序（按 sort，同值按名字）；好几页的日志不在里面。 */
 export function noteOrderIn(raw: Row, folder: string | null): string[] {
-  const folders = new Set(readNoteFolders(raw.folders).map((f) => f.id))
+  const folders = new Set(readNoteFolders(raw.folders).map((f) => f.id)), boxes = headBoxes(raw)
   const f = folder && folders.has(folder) ? folder : null
-  return list(raw.journal).filter((n) => !isBookRow(n) && ((str(n.folder) && folders.has(str(n.folder)) ? str(n.folder) : null) === f)).sort((a, b) => sortOf(a) - sortOf(b) || byName(a, b)).map((n) => str(n._id))
+  // 带下级的一篇按装它的那个文件夹算：放在哪、排第几
+  return list(raw.journal).filter((n) => !isBookRow(n)).map((n) => { const box = boxes.get(str(n._id)), at = box ?? n; return { n, home: str(at.folder) && folders.has(str(at.folder)) ? str(at.folder) : null, sort: sortOf(at) } })
+    .filter((x) => x.home === f).sort((a, b) => a.sort - b.sort || byName(a.n, b.n)).map((x) => str(x.n._id))
 }
 
 /** 把一篇笔记放到 folder（null = 最外层）里 before 那篇的前面（before = null = 放最后）。同一个文件夹里调序和换文件夹是同一个动作。 */
@@ -39,16 +42,27 @@ export function placeNote(raw: Row, id: string, to: { folder: string | null; bef
   const at = to.before ? sibs.indexOf(to.before) : -1
   if (to.before && at < 0) throw new Error('目标位置已经变了，请重试')
   const order = at < 0 ? [...sibs, id] : [...sibs.slice(0, at), id, ...sibs.slice(at)]
-  const moved = journal.map((n) => (n._id === id ? withTop({ ...n, folder: to.folder }) : n))
-  return { ...raw, journal: renumber(moved, order, (n) => str(n._id)) }
+  const boxes = headBoxes(raw), own = boxes.get(id)
+  if (own && to.folder && !canMoveFolder(readNoteFolders(raw.folders), str(own._id), to.folder)) throw new Error('不能放进自己的下级里')
+  const moved = journal.map((n) => (n._id === id && !own ? withTop({ ...n, folder: to.folder }) : n))
+  // 名次按整层算（带下级的占一个名次，写在它的文件夹上）
+  const next: Row = { ...raw, journal: renumber(moved, order, (n) => (boxes.has(str(n._id)) ? '' : str(n._id))) }
+  if (!boxes.size) return next
+  const rank = new Map(order.flatMap((x, i) => { const box = boxes.get(x); return box ? [[str(box._id), (i + 1) * 100] as const] : [] }))
+  const folders = list(raw.folders).map((f) => {
+    const s = rank.get(str(f._id)), here = !!own && str(f._id) === str(own._id)
+    return (s === undefined || sortOf(f) === s) && !(here && (str(f.folder) || null) !== to.folder) ? f : { ...f, ...(s === undefined ? {} : { sort: s }), ...(here ? { folder: to.folder } : {}) }
+  })
+  return { ...next, folders }
 }
 /** 左栏里的一个「文件夹」：真文件夹，或一本好几页的日志。 */
-export interface BoxRef { kind: 'folder' | 'book'; id: string }
+/** note = 带下级的一篇（id = 笔记编号）：写之前换成装它下级的那个文件夹。 */
+export interface BoxRef { kind: 'folder' | 'book' | 'note'; id: string }
 /** 一层里的文件夹和好几页的日志，照左栏的先后。 */
 export function boxOrderIn(raw: Row, parent: string | null): BoxRef[] {
-  const all = readNoteFolders(raw.folders), ids = new Set(all.map((f) => f.id)), home = (v: unknown): string | null => (str(v) && ids.has(str(v)) ? str(v) : null)
+  const all = readNoteFolders(raw.folders), ids = new Set(all.map((f) => f.id)), home = (v: unknown): string | null => (str(v) && ids.has(str(v)) ? str(v) : null), heads = new Set([...headBoxes(raw).values()].map((f) => str(f._id)))
   return [
-    ...all.filter((f) => home(f.parent) === parent).map((f) => ({ box: { kind: 'folder' as const, id: f.id }, name: f.name, sort: f.sort })),
+    ...all.filter((f) => !heads.has(f.id) && home(f.parent) === parent).map((f) => ({ box: { kind: 'folder' as const, id: f.id }, name: f.name, sort: f.sort })),
     ...list(raw.journal).filter((n) => isBookRow(n) && home(n.folder) === parent).map((n) => ({ box: { kind: 'book' as const, id: str(n._id) }, name: str(n.name), sort: sortOf(n) })),
   ].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, 'zh')).map((x) => x.box)
 }

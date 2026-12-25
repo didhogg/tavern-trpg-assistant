@@ -22,6 +22,10 @@ type Zone = 'before' | 'into' | 'after'
 export const isHolder = (n: NoteNode): boolean => { const k = n.at ? parseKey(n.at) : null; return !!k && k.kind !== 'note' && k.kind !== 'page' && k.kind !== 'ext' }
 export const isBox = (n: NoteNode): boolean => n.kind === 'folder' || n.kind === 'book'
 export const boxOf = (n: NoteNode | undefined): BoxRef | null => (n && isBox(n) ? { kind: n.kind as BoxRef['kind'], id: n.at! } : null)
+/** 能装东西的一行指的是谁：文件夹、好几页的日志，或带下级的一篇。 */
+export const refOf = (n: NoteNode | undefined): BoxRef | null => (n?.box ? { kind: 'note', id: n.unit!.note } : boxOf(n))
+/** 我的文件夹里能接下级的一篇（好几页日志里的页不算）。 */
+export const takesKids = (n: NoteNode): boolean => !!n.unit && n.unit.page === null && !n.via && rootOf(n).key === 'g:mine'
 export const rootOf = (n: NoteNode): NoteNode => { let x = n; while (x.up) x = x.up; return x }
 const isMine = (n: NoteNode): boolean => rootOf(n).key === 'g:mine'
 const pinned = (n: NoteNode): boolean => n.via?.kind === 'pin'
@@ -39,6 +43,15 @@ const locked = (c: MoveCtx): string => (c.searching ? '搜索时不能排先后�
 export function planMove(c: MoveCtx, src: NoteNode, over: NoteNode, zone: Zone): MovePlan {
   if (src === over) return no('就是它自己', true)
   const mine = isMine(over)
+  if (mine) for (let x: NoteNode | undefined = over.up; x; x = x.up) if (x === src) return no('不能放进自己里面')
+  // ───── 拖到一篇身上：变成它的下级 ─────
+  if (zone === 'into' && takesKids(over)) {
+    const to: BoxRef = { kind: 'note', id: over.unit!.note }
+    if (src.up === over) return no(HERE, true)
+    if (src.unit && unitKey(src.unit) === unitKey(over.unit!)) return no('就是它自己', true)
+    const move: NoteMove = src.unit ? { do: 'file', unit: src.unit, into: to, before: null } : { do: 'box', box: boxOf(src)!, into: to, before: null }
+    return { ok: true, into: true, hint: `变成「${over.name}」的下级`, move }
+  }
   if (!src.unit) {
     // ───── 文件夹 ─────
     if (!mine) return no('文件夹不能放到地点上，一次拖一篇')
@@ -48,18 +61,18 @@ export function planMove(c: MoveCtx, src: NoteNode, over: NoteNode, zone: Zone):
     if (into !== undefined) { // 放进去，排在最后
       const home = into?.kind === 'group' ? null : into
       if ((src.up?.kind === 'group' ? null : src.up) === home) return no(home ? HERE : '已经在最外层了', true)
-      return { ok: true, into: true, hint: home ? `放进「${home.name}」里面` : '放到最外层', move: { do: 'box', box, into: boxOf(home ?? undefined), before: null } }
+      return { ok: true, into: true, hint: home ? `放进「${home.name}」里面` : '放到最外层', move: { do: 'box', box, into: refOf(home ?? undefined), before: null } }
     }
     const why = locked(c)
     if (why) return no(why, true)
     const before = zone === 'before' ? over : nextOf(over)
     if (before === src || (src.up === over.up && before === nextOf(src))) return no(HERE, true)
-    return { ok: true, hint: `放在「${over.name}」${zone === 'before' ? '之前' : '之后'}`, move: { do: 'box', box, into: boxOf(over.up), before: boxOf(before ?? undefined) } }
+    return { ok: true, hint: `放在「${over.name}」${zone === 'before' ? '之前' : '之后'}`, move: { do: 'box', box, into: refOf(over.up), before: boxOf(before ?? undefined) } }
   }
   const unit = src.unit, from = src.via && !pinned(src) ? src.up! : null, stays = src.via ? `，${pinned(src) ? '图钉' : `「${src.up!.name}」上`}还在` : ''
   if (mine) {
     // ───── 一篇 → 我的文件夹 ─────
-    const home = over.unit ? over.up! : over, box = boxOf(home), own = !src.via
+    const home = over.unit ? over.up! : over, box = refOf(home), own = !src.via
     if (!over.unit || !own && over.up) { // 放进一个文件夹、最外层
       if (own && src.up === home) return no(box ? HERE : '已经在最外层了', true)
       if (home.kids.some((k) => k.unit && unitKey(k.unit) === unitKey(unit))) return no(HERE, true)
@@ -97,9 +110,9 @@ export function moveTo(n: NoteNode, to: number): NoteMove | null {
   const l = sibsOf(n), i = l.indexOf(n), rest = l.filter((x) => x !== n)
   if (i < 0 || to < 0 || to > rest.length || to === i) return null
   const before = rest[to] ?? null
-  if (!n.unit) return { do: 'box', box: boxOf(n)!, into: boxOf(n.up), before: boxOf(before ?? undefined) }
+  if (!n.unit) return { do: 'box', box: boxOf(n)!, into: refOf(n.up), before: boxOf(before ?? undefined) }
   if (n.via) return { do: 'order', at: n.up!.at!, units: [...rest.slice(0, to), n, ...rest.slice(to)].map((x) => x.unit!) }
-  return { do: 'file', unit: n.unit, into: boxOf(n.up), before: before?.unit ?? null }
+  return { do: 'file', unit: n.unit, into: refOf(n.up), before: before?.unit ?? null }
 }
 export function stepOf(n: NoteNode, s: Step): number { const l = sibsOf(n), i = l.indexOf(n); return s === 'up' ? i - 1 : s === 'down' ? i + 1 : s === 'first' ? 0 : l.length - 1 }
 /** 「移到指定位置…」列的几项：放在最前、放在「X」之后；value = 第几个。 */
@@ -112,7 +125,7 @@ export function places(mine: NoteNode, now: BoxRef | null | undefined, box: BoxR
   const is = (a: BoxRef | null | undefined, b: BoxRef | null): boolean => a !== undefined && (a?.kind ?? '') === (b?.kind ?? '') && (a?.id ?? '') === (b?.id ?? '')
   const out: ReturnType<typeof places> = [{ key: '', label: '最外层', depth: 0, box: null, ...(is(now, null) ? { here: true as const } : {}) }]
   const walk = (n: NoteNode, depth: number, off: boolean): void => {
-    for (const k of n.kids) if (isBox(k)) { const b = boxOf(k)!, self = off || is(box, b); out.push({ key: `${b.kind}:${b.id}`, label: k.name, depth, box: b, ...(self ? { why: '不能放进自己里面' } : is(now, b) ? { here: true as const } : {}) }); walk(k, depth + 1, self) }
+    for (const k of n.kids) if (isBox(k) || k.box) { const b = refOf(k)!, self = off || is(box, b); out.push({ key: `${b.kind}:${b.id}`, label: k.name, depth, box: b, ...(self ? { why: '不能放进自己里面' } : is(now, b) ? { here: true as const } : {}) }); walk(k, depth + 1, self) }
   }
   walk(mine, 0, false)
   return out

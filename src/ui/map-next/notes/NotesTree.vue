@@ -3,7 +3,7 @@
 import { openAddMap } from '../add-map'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { MINE, chainTo, flatRows, folds, noteModel, type NoteNode, type NoteTreeRow, type Unit } from '../../../core/map/note-rows'
-import { isBox, isHolder, moveTo, places, planMove, positions, sibsOf, stepOf, boxOf, type NoteMove, type Step } from '../../../core/map/note-moves'
+import { isBox, isHolder, moveTo, places, planMove, positions, refOf, sibsOf, stepOf, boxOf, takesKids, type NoteMove, type Step } from '../../../core/map/note-moves'
 import { unitKey } from '../../../core/map/note-places'
 import { parseKey } from '../../../core/map/refs'
 import { useCampaignStore } from '../../../stores/campaign'
@@ -45,13 +45,13 @@ const tools = useMapTools(), ops = useNoteOps(ui), put = usePutNotes(ui), fail =
 
 // ───── 有哪些行 ─────
 resetFor(campaign.owner?.ownerKey ?? '')
-const model = computed(() => noteModel({ groups: groups.value, notes: map.visibleNotes, folders: map.noteFolders, books: books.value, placed: placed.value, order: order.value, limited: !ui.full.value, original: map.isOriginNote, data: map.isDataNote }))
+const model = computed(() => noteModel({ groups: groups.value, notes: map.visibleNotes, folders: map.noteFolders, books: books.value, placed: placed.value, order: order.value, limited: !ui.full.value, original: map.isOriginNote, data: map.isDataNote, exists: (id) => map.noteById.has(id) }))
 /** 第一次打开就展开着的只有这两行（稿 §10.9）：几张大图一起放着也不把「我的文件夹」顶下去。自己展开过的照旧记着。 */
 const FIRST_OPEN = new Set(['g:maps', 'g:mine'])
 const state = useFolds(noteFolds, { query, first: (k) => FIRST_OPEN.has(k), all: () => folds(model.value.roots).map((n) => n.key), stay: () => chainTo(model.value.roots, (n) => n.key === selected.value)?.above.map((n) => n.key) ?? [] }), { searching, setOpen, allOpen, toggleAll } = state
 const isOpen = (n: { key: string }): boolean => state.isOpen(n.key)
 const rows = computed((): Row[] => flatRows(model.value.roots, { open: isOpen, query: query.value, selected: selected.value, unit: opened.value, notes: map.visibleById })
-  .map((r) => { const has = hasMenu(r); return { ...r, ...(renames(r) ? { rename: true } : {}), ...(!map.readOnly && (r.node.unit || isBox(r.node)) ? { drag: true } : {}), ...(!r.node.unit && (isHolder(r.node) || isBox(r.node) || r.key === MINE) ? { into: true } : {}), ...(has ? { menu: () => menuOf(r) } : {}) } }))
+  .map((r) => { const has = hasMenu(r); return { ...r, ...(renames(r) ? { rename: true } : {}), ...(!map.readOnly && (r.node.unit || isBox(r.node)) ? { drag: true } : {}), ...((!r.node.unit && (isHolder(r.node) || isBox(r.node) || r.key === MINE)) || (!map.readOnly && takesKids(r.node)) ? { into: true } : {}), ...(has ? { menu: () => menuOf(r) } : {}) } }))
 const keep = { save: () => ({ top: tree.value?.scroll.get() ?? 0 }), back: (v: unknown) => void nextTick(() => tree.value?.scroll.set((v as { top: number }).top)) } // 没搜到时树不在，等它回来再滚
 
 // ───── 点名字 ─────
@@ -95,6 +95,7 @@ function menuOf(r: NoteTreeRow): MenuItem[] {
   if (n.unit) {
     const at = placesIn(n)
     return [
+      ...(takesKids(n) ? [{ key: 'write', label: '在这里写一篇', ...off() }] : []),
       { key: 'rename', label: '改名', keys: 'F2', ...off() },
       ...(at.length ? [{ key: 'at', label: '出现在', children: at.map((p, i) => ({ key: `at:${i}`, label: p.name })) }] : []), { key: 'put', label: '放到', children: PUT, ...off() }, ...offItems(n, at),
       { ...arrange(n), sep: true }, { key: 'copy', label: '复制一份', ...off() }, { key: 'secret', label: n.secret ? '取消秘密' : '设为秘密', ...off() }, { key: 'export', label: '导出…', ...no },
@@ -111,7 +112,8 @@ function menuOf(r: NoteTreeRow): MenuItem[] {
 function act(key: string, r: Row | null): void { if (!r) page(key); else void run(key, r.node, r).catch((e: unknown) => fail('没能完成', e)) }
 async function run(key: string, n: NoteNode, r: Row): Promise<void> {
   const u = n.unit
-  if (key === 'write') { const h = holderOf(isHolder(n) ? n.at : null); openDraft(h ? { holder: h } : isBox(n) ? { ...(n.kind === 'book' ? { book: n.at! } : { folder: n.at! }) } : { folder: null, top: true }) }
+  if (key === 'write' && u) openDraft({ under: u.note })
+  else if (key === 'write') { const h = holderOf(isHolder(n) ? n.at : null); openDraft(h ? { holder: h } : isBox(n) ? { ...(n.kind === 'book' ? { book: n.at! } : { folder: n.at! }) } : { folder: null, top: true }) }
   else if (key === 'folder') newFolder(n)
   else if (key === 'import') bringTo(boxOf(n), isBox(n) ? n.name : '最外层')
   else if (key === 'export') save(n, r.name)
@@ -129,7 +131,7 @@ async function run(key: string, n: NoteNode, r: Row): Promise<void> {
 /** 移到…：只管我的文件夹。在地点下面点的也一样，放进去以后地点上还在。 */
 async function pickPlace(n: NoteNode): Promise<void> {
   const mine = model.value.roots.at(-1)!, own = n.via ? chainTo([mine], (x) => !!x.unit && unitKey(x.unit) === unitKey(n.unit!)) : null, up = n.via ? own?.above.at(-1) : n.up
-  const list = places(mine, up ? boxOf(up) : undefined, boxOf(n)), got = await askMoveTo({ title: '移到…', lead: `把「${n.name}」移到`, choices: list.map((p) => ({ ...p, ...(p.key ? { icon: 'folder-simple' } : {}) })) })
+  const list = places(mine, up ? refOf(up) : undefined, refOf(n)), got = await askMoveTo({ title: '移到…', lead: `把「${n.name}」移到`, choices: list.map((p) => ({ ...p, ...(p.key ? { icon: 'folder-simple' } : {}) })) })
   if (!got) return
   const to = list.find((p) => p.key === got.key)!
   await go(n.unit ? { do: 'file', unit: n.unit, into: to.box, before: null } : { do: 'box', box: boxOf(n)!, into: to.box, before: null }, to.box ? `已放进「${to.label}」` : '已放到最外层')
@@ -148,7 +150,7 @@ function show(key: string, tries = 3): void {
 const file64 = (text: string, name: string): void => downloadBytes(new TextEncoder().encode(text), `${name}.json`)
 const unitsOf = (n: NoteNode): ReadonlyArray<{ note: string }> => (n.unit ? [n.unit] : n.units ?? [])
 const idsIn = (n: NoteNode): Set<string> => { const out = new Set<string>(), walk = (x: NoteNode): void => { for (const u of unitsOf(x)) out.add(u.note); x.kids.forEach(walk) }; walk(n); return out }
-function save(n: NoteNode, name: string): void { file64(n.kind === 'folder' ? map.exportFolderText(n.at!).text : n.kind === 'book' ? map.exportNoteText(n.at!) : n.unit ? map.exportNoteText(n.unit.note, n.unit.page) : map.exportNotesText(idsIn(n)), name) }
+function save(n: NoteNode, name: string): void { file64(n.kind === 'folder' || n.box ? map.exportFolderText(n.at!).text : n.kind === 'book' ? map.exportNoteText(n.at!) : n.unit ? map.exportNoteText(n.unit.note, n.unit.page) : map.exportNotesText(idsIn(n)), name) }
 
 // ───── 拖 ─────
 function drop(src: DragSrc, over: TreeRow, zone: Zone): Drop {
@@ -178,7 +180,7 @@ function dragging(on: boolean): void { if (!on) { hoverRow.key = null; emit('awa
 
 // ───── 新建文件夹：树上多出一行空格子 ─────
 const making = ref<{ parent: BoxRef | null; under: string } | null>(null)
-function newFolder(under: NoteNode): void { query.value = ''; setOpen(under.key, true); void nextTick(() => { making.value = { parent: boxOf(under), under: under.key } }) }
+function newFolder(under: NoteNode): void { query.value = ''; setOpen(under.key, true); void nextTick(() => { making.value = { parent: refOf(under), under: under.key } }) }
 /** 空格子就在它会在的地方：这一层文件夹的最后一个后面。 */
 const draft = computed(() => {
   const m = making.value, i = m ? rows.value.findIndex((r) => r.key === m.under) : -1
@@ -207,15 +209,15 @@ function named(r: Row | null, name: string): string | null {
 // ───── 页签那一行的 ＋ 和 ⋯（整页的事） ─────
 /** 新的放进哪：选中的文件夹，或选中那一篇所在的文件夹；别的都是最外层。 */
 const into = computed((): { box: BoxRef | null; name: string } => {
-  const hit = selected.value ? chainTo(model.value.roots, (n) => n.key === selected.value) : null, box = hit ? [...hit.above, hit.node].reverse().find(isBox) : null
-  return box && hit?.above[0]?.key === 'g:mine' ? { box: boxOf(box), name: box.name } : { box: null, name: '最外层' }
+  const hit = selected.value ? chainTo(model.value.roots, (n) => n.key === selected.value) : null, box = hit ? (isBox(hit.node) ? hit.node : [...hit.above].reverse().find((n) => isBox(n) || !!n.box)) : null
+  return box && hit?.above[0]?.key === 'g:mine' ? { box: refOf(box), name: box.name } : { box: null, name: '最外层' }
 })
 const plus = computed((): MenuItem[] => [{ key: 'new', label: '新笔记', ...off() }, { key: 'new-folder', label: '新文件夹', ...off() }, { key: 'where', label: `会放进「${into.value.name}」`, plain: true, sep: true }])
 const more = computed((): MenuItem[] => [{ key: 'import', label: '导入笔记…', ...off() }, { key: 'export-all', label: '导出全部笔记…', ...(ui.full.value ? {} : { disabled: true, reason: FULL }) }])
 const file = ref<HTMLInputElement | null>(null)
 function page(key: string): void {
-  if (key === 'new') openDraft(!into.value.box ? { folder: null, top: true } : into.value.box.kind === 'book' ? { book: into.value.box.id } : { folder: into.value.box.id })
-  else if (key === 'new-folder') newFolder(chainTo(model.value.roots, (n) => (into.value.box ? n.kind === into.value.box.kind && n.at === into.value.box.id : n.key === MINE))!.node)
+  if (key === 'new') openDraft(!into.value.box ? { folder: null, top: true } : into.value.box.kind === 'book' ? { book: into.value.box.id } : into.value.box.kind === 'note' ? { under: into.value.box.id } : { folder: into.value.box.id })
+  else if (key === 'new-folder') newFolder(chainTo(model.value.roots, (n) => { const b = into.value.box; return !b ? n.key === MINE : b.kind === 'note' ? !!n.box && n.unit?.note === b.id : n.kind === b.kind && n.at === b.id })!.node)
   else if (key === 'import') bringTo(into.value.box, into.value.name)
   else if (key === 'export-all') try { file64(map.exportAllNotesText(), '全部笔记') } catch (e) { fail('没能导出', e) }
 }

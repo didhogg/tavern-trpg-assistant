@@ -26,7 +26,7 @@ const { ui, map, books, groups, placed, byScene } = useNotePlaces()
 const pick = usePickStore(), shell = useUiStore(), toast = useToastStore(), wide = computed(() => shell.layout === 'wide')
 // 展开、排序、看着哪一行都是这一页自己的，左栏那棵不跟着变
 const query = ref(''), order = ref<SortMode>('manual'), at = ref(''), viewing = ref(false)
-const model = computed(() => noteModel({ groups: groups.value, notes: map.visibleNotes, folders: map.noteFolders, books: books.value, placed: placed.value, order: order.value, limited: !ui.full.value }))
+const model = computed(() => noteModel({ groups: groups.value, notes: map.visibleNotes, folders: map.noteFolders, books: books.value, placed: placed.value, order: order.value, limited: !ui.full.value, exists: (id) => map.noteById.has(id) }))
 const state = useFolds(ref(freshFolds()), { query, first: (k) => k === MINE, all: () => folds(model.value.roots).map((n) => n.key), stay: () => [] })
 const { searching, allOpen, toggleAll } = state
 const rows = computed((): Row[] => flatRows(model.value.roots, { open: (n) => state.isOpen(n.key), query: query.value, selected: at.value, unit: null, notes: map.visibleById }))
@@ -44,7 +44,7 @@ function keys(e: KeyboardEvent): void {
   if (e.isComposing || (e.target as HTMLElement).closest('input, button')) return
   const tree = (e.target as HTMLElement).closest<HTMLElement>('[role="tree"]'), id = tree?.getAttribute('aria-activedescendant'), key = id ? tree!.querySelector<HTMLElement>(`#${CSS.escape(id)}`)?.dataset.tv : undefined
   const r = rows.value.find((x) => x.key === key), p = r ? pickOf(r) : null, done = (): void => { e.preventDefault(); e.stopPropagation() }
-  if (e.key === 'Enter') { done(); finish() } else if (p && e.key === ' ') { done(); pick.toggle(p) } else if (p && e.key === 'ArrowRight') { done(); look(r!) }
+  if (e.key === 'Enter') { done(); finish() } else if (p && e.key === ' ') { done(); pick.toggle(p) } else if (p && e.key === 'ArrowRight' && !r!.node.kids.length) { done(); look(r!) }
 }
 function esc(e: KeyboardEvent): void { if (e.key === 'Escape' && !wide.value && viewing.value) { e.preventDefault(); e.stopPropagation(); viewing.value = false } }
 

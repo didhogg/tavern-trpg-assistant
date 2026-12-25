@@ -2,6 +2,7 @@
 // 只有纯函数：读成视图、改一条、删一条、挂接反查。写进存档前新建的条目由 store 交结算小窗官方类洗（toObject 形状）。
 // 正文：页 flags["trpg-assistant"].entries（5etools 正文数组）；FVTT 导入的网页文字原样留在 text.content，读的时候转成同一种（note-body.ts），界面只拿得到正文数组。
 import { MAP_FLAG } from './data'
+import { liftKids } from './note-kids'
 import type { MapLayer } from './layers'
 import { readRefImages, type RefImage } from './ref-images'
 import { mapLinks, dropLinks } from './note-tags'
@@ -63,7 +64,7 @@ export interface Note {
   /** 搜索用的纯文字（标题 + 所有页正文里的字）。 */
   text: string
 }
-export interface NoteFolder { id: string; name: string; parent: string | null; sort: number }
+export interface NoteFolder { id: string; name: string; parent: string | null; sort: number; /** 这个文件夹是哪一篇的下级（note-kids.ts）。 */ note?: string }
 
 /** 不是给人看的格子：记法、编号、出处、去处。 */
 const NOT_TEXT = new Set(['type', 'style', 'id', 'source', 'page', 'href', 'tag', 'prop', 'hash', 'ref', 'view', 'm', 'to', 'raw', 'colStyles', 'start', 'n'])
@@ -152,7 +153,8 @@ export function readNoteFolders(folders: unknown): NoteFolder[] {
   const out: NoteFolder[] = []
   for (const f of list(folders)) {
     if (!object(f) || f.type !== NOTE_FOLDER_TYPE || typeof f._id !== 'string' || !f._id) continue
-    out.push({ id: f._id, name: str(f.name), parent: str(f.folder) || null, sort: Number(f.sort) || 0 })
+    const head = str(flagsOf(f).note)
+    out.push({ id: f._id, name: str(f.name), parent: str(f.folder) || null, sort: Number(f.sort) || 0, ...(head ? { note: head } : {}) })
   }
   return out
 }
@@ -253,7 +255,8 @@ function dropFromScenes(scenes: unknown, id: string, page?: string): unknown {
   })
 }
 /** 删笔记：从目录拿掉，同时从所有要素的 note、来源对象的修改、地图的主笔记槽和笔记标记、扩展挂接（map.noteLinks）上摘掉（挂接不留坏指向）。正文里别处的链接保留成失效引用，不改写。 */
-export function deleteNoteIn(raw: Row, id: string): Row {
+export function deleteNoteIn(from: Row, id: string): Row {
+  const raw = liftKids(from, id)
   const journal = list(raw.journal).filter((j) => !object(j) || j._id !== id)
   const layers = list(raw.layers).map((l) => {
     if (!object(l) || !object(l.data) || !Array.isArray(l.data.features)) return l

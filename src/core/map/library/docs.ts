@@ -177,7 +177,12 @@ export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: str
     if (typeof own.sourceDoc === 'string' && ids.has(own.sourceDoc)) own.sourceDoc = ids.get(own.sourceDoc)
     return { ...retable(copy, (id) => ids.get(id)), _id: ids.get(String(n._id))!, ...(typeof n.folder === 'string' && ids.has(n.folder) ? { folder: ids.get(n.folder) } : {}) }
   })
-  const nfolders = d.nfolders.map((f) => ({ ...structuredClone(f), _id: ids.get(String(f._id))!, ...(typeof f.folder === 'string' && ids.has(f.folder) ? { folder: ids.get(f.folder) } : {}) }))
+  const nfolders = d.nfolders.map((f) => {
+    const copy = structuredClone(f), mine = pluginFlags(copy)
+    // 带下级的那一篇换了编号，文件夹记的跟着换
+    if (typeof mine.note === 'string' && ids.has(mine.note)) mine.note = ids.get(mine.note)
+    return { ...copy, _id: ids.get(String(f._id))!, ...(typeof f.folder === 'string' && ids.has(f.folder) ? { folder: ids.get(f.folder) } : {}) }
+  })
   // 来源记录：换新编号，用途改挂新场景（楼层编号随场景原样保留），工程指向一并换；原件表（哈希、原路径）和读法原样，读取缓存照样共用
   const sources = d.sources.map((s) => {
     const c = rerefs(structuredClone(s) as unknown as SourceDoc, (id) => ids.get(id)) as unknown as Doc
