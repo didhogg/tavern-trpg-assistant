@@ -11,6 +11,7 @@ import type { SourceUse } from '../sources/types'
 import { remapBackup, type SourceDoc, mapSourceNotes } from '../sources/records'
 import { rerefs, retable, tablesUsed } from '../note-table'
 import { readNoteLinks, readRelLinks, remapNoteLinks, remapRelLinks, rowsInScene, relRowsOn } from '../note-links'
+import { headBoxes } from '../note-kids'
 
 const idOf = (d: unknown): string => (isObject(d) ? String(d._id ?? d.id ?? '') : '')
 const list = (block: Doc, k: string): Doc[] => (Array.isArray(block[k]) ? (block[k] as unknown[]).filter(isObject) as Doc[] : [])
@@ -75,7 +76,19 @@ export function docsOfMap(block: Doc, sceneId: string, whole = false): BaseDocs 
   const relRows = relRowsOn(readRelLinks(block.relLinks), sceneId, sceneOf)
   for (const r of noteRows) addHold(holds, r.note, r.page)
   const byId = new Map(list(block, 'journal').map((n) => [idOf(n), n]))
+  const boxes = headBoxes(block), upOf = new Map(list(block, 'folders').map((f) => [idOf(f), typeof f.folder === 'string' ? f.folder : '']))
+  /** 带下级的一篇跟着走：它下面的整棵一起带（下级自己不用另有挂接）。 */
+  const withUnder = (): void => {
+    const picked = (n: Doc): boolean => holds.has(idOf(n)) || layerIds.has(originLayer(n) ?? '')
+    const heads = new Set(list(block, 'journal').flatMap((n) => { const box = picked(n) ? boxes.get(idOf(n)) : undefined; return box ? [idOf(box)] : [] }))
+    if (!heads.size) return
+    for (const n of list(block, 'journal')) {
+      const seen = new Set<string>()
+      for (let at = typeof n.folder === 'string' ? n.folder : ''; at && !seen.has(at); at = upOf.get(at) ?? '') { seen.add(at); if (heads.has(at)) { if (!picked(n)) addHold(holds, idOf(n)); break } }
+    }
+  }
   const pickNotes = (): Doc[] => {
+    withUnder()
     const notes: Doc[] = []
     for (const n of list(block, 'journal')) {
       const id = idOf(n)
