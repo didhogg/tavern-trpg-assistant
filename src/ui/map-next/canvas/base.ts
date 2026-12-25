@@ -268,7 +268,7 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
     if (mine !== token) return
     const box = homeBox(space, rows.map((r) => r.input.bounds)), native = now.native
     d.setPhase('ready')
-    d.setHome(box, MARGIN, keep, (fit) => ({ min: Math.min(fit, native), max: Math.max(fit, native + 2) }))
+    d.setHome(box, MARGIN, keep, (fit) => ({ min: Math.min(fit, native), max: Math.max(fit + 7, native + 5) })) // 上限和图片底图一样宽：挤着的点要放得开
     watchBlur(native); reportTiles(); d.refitSoon(); d.draw()
     if (!parts.some((p) => itemOf(p)?.detail.service)) return
     // 取不到时说一次是哪张底图、为什么；限流 / 断网隔 20 秒自动重取一次（缓存里有的不联网），连上网马上补齐

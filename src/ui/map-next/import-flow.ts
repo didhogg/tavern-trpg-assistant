@@ -213,7 +213,7 @@ export function placeText(f: PlanFile, where: 'base' | 'data' | 'scene' | 'playe
   if (f.category === 'limited') return '将保留原件'
   if (where === 'base' || (where !== 'data' && (f.category === 'bases' || f.category === 'levels'))) {
     const kind = f.reader === 'video' ? '视频' : f.category === 'bases' ? (x?.tile ? '瓦片' : '地理栅格') : '图片'
-    return ['底图', x?.baseNames?.length ? (x.baseNames.length > 1 && !x.stacked ? `${x.baseNames[0]}（文件里另有 ${x.baseNames.length - 1} 张：${x.baseNames.slice(1).join('、')}；导入后在「文件与数据」里换）` : x.baseNames.join('、')) : '', kind, x?.tile ? `${zoomText(x.tile)} · ${x.tile.format}` : x?.size ? `${x.size.width}×${x.size.height}` : '', x?.online ? '链接，要联网' : '', f.backup ? '和本地那份是同一张图，留作备用' : ''].filter(Boolean).join(' · ')
+    return ['底图', x?.baseNames?.length ? (x.baseNames.length > 1 && !x.stacked ? `${x.baseNames[0]}（文件里另有 ${x.baseNames.length - 1} 张：${x.baseNames.slice(1).join('、')}；导入后在「文件与数据」里换）` : x.baseNames.join('、')) : '', kind, x?.tile ? `${zoomText(x.tile)} · ${x.tile.format}` : x?.size ? `${x.size.width}×${x.size.height}` : '', x?.online ? '链接，要联网' : '', f.backup === 'blocked' ? '网站不让比对内容，已按范围接上在线清晰层' : f.backup === 'open' ? '没能核对内容，已按范围接上在线清晰层' : f.backup ? '和本地那份是同一张图，留作备用' : ''].filter(Boolean).join(' · ')
   }
   if (!x) return '数据'
   if (x.geometry === 'no') return `表 · ${x.count == null ? '读不出行数' : `${n(x.count)} 行`} · 没有位置，只能查表`

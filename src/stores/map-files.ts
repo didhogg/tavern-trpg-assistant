@@ -20,7 +20,7 @@ import { imagesOf, sourceCan } from '../core/map/content/home'
 import { MAP_FLAG, backgroundOf, pluginFlags } from '../core/map/data'
 import { nameFieldOf, type LoadedSource } from '../core/map/content/views'
 import { shownUrl, patchSource, readSources, useKeyOf, type SourceDoc } from '../core/map/sources/records'
-import { basePartsOn, baseUsesOn, dataUseToBase, dropBase, levelLeftovers, moveBase, orderedBases, patchBase, replaceBase, setBaseOrder, type BasePart } from '../core/map/base-combo'
+import { basePartsOn, baseUsesOn, dataUseToBase, dropBase, levelLeftovers, moveBase, orderedBases, pickPart, replaceBase, setBaseOrder, type BasePart } from '../core/map/base-combo'
 import type { MapContentService } from '../core/map/content/service'
 import type { MapLayer } from '../core/map/layers'
 import { tileFactOf } from '../core/map/content/facts'
@@ -540,8 +540,8 @@ export function useMapFiles(d: Deps) {
     writable('换这一层画的底图')
     const now = partsOn(scene, level).find((p) => p.source.id === source), name = d.loadedSources().get(source)?.items.find((i) => i.key === item)?.name ?? item
     if (!now || now.item === item) return
-    const snapshot = snapshotOf(), hide = { removed: true, purged: true, order: undefined }
-    d.write((map) => patchBase(patchBase(map, { ...now, item }, { removed: undefined, purged: undefined, ...(now.order !== undefined ? { order: now.order } : {}) }), now, hide) as Record<string, unknown>)
+    const snapshot = snapshotOf()
+    d.write((map) => pickPart(map, now, item, itemsOf) as Record<string, unknown>)
     undo(`这一层改画「${name}」`, snapshot)
   }
   async function reorderBases(scene: string, level: string, order: readonly string[]): Promise<void> {

@@ -55,6 +55,21 @@ describe('数据落在底图写明的范围里', () => {
     expect(r.maps).toHaveLength(1)
     expect(r.plan.levels[0]!.backups).toEqual([{ base: 'a/链接.t', of: 'a/本地.t' }])
   })
+  it('链接那份读不到、比不了：照样当备用接上，写明没核对；比过对不上的不接', async () => {
+    const two: Thing[] = [{ path: 'a/本地.t', node: tiles([0, 0, 12, 10]) }, { path: 'a/链接.t', node: { ...tiles([0, 0, 12, 10]), online: true } }]
+    const down = await run(two, { sameTiles: async () => ({ n: 0, same: 0, off: 0, ok: false }), loads: async () => false })
+    expect(down.rel.relations[0]!.sure).toBe('hint')
+    const cant = await run(two, { sameTiles: async () => ({ n: 0, same: 0, off: 0, ok: false }), loads: async () => 'blocked' })
+    expect(cant.plan.levels[0]!.backups).toEqual([{ base: 'a/链接.t', of: 'a/本地.t' }])
+    expect(cant.rel.relations[0]).toMatchObject({ kind: 'backup', unchecked: 'blocked' })
+    const other = await run(two, { sameTiles: async () => ({ n: 40, same: 0.3, off: 0.3, ok: false }) })
+    expect(other.rel.relations[0]!.sure).toBe('hint')
+  })
+  it('几套在线底图（一份文件一项 = 第 1 套）只和本地合一张，挂成备用的只有它', async () => {
+    const two: Thing[] = [{ path: 'a/本地.t', node: tiles([0, 0, 12, 10]) }, { path: 'a/链接.t', node: { ...tiles([0, 0, 12, 10]), online: true } }]
+    const r = await run(two, { sameTiles: async () => ({ n: 0, same: 0, off: 0, ok: false }), loads: async () => 'open' })
+    expect([r.plan.levels[0]!.backups!.length, r.rel.relations[0]!.why]).toEqual([1, '没能核对内容，已按范围接上在线清晰层'])
+  })
   it('都没有底图：同一个文件夹里范围重叠的经纬度合成一张；平面坐标范围一样也不合', async () => {
     expect((await run([{ path: 'a/1.g', node: earth, at: grid(9, 0, 0, 5, 5) }, { path: 'a/2.g', node: earth, at: grid(9, 3, 3, 5, 5) }, { path: 'a/3.g', node: earth, at: grid(9, 60, 60, 5, 5) }])).maps).toEqual([['a/1.g', 'a/2.g'], ['a/3.g']])
     expect((await run([{ path: 'a/1.g', at: grid(9, 0, 0, 500, 500) }, { path: 'a/2.g', at: grid(9, 0, 0, 500, 500) }])).maps).toHaveLength(2)

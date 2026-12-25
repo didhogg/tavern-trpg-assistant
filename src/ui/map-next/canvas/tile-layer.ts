@@ -2,7 +2,7 @@
 //   取块、取消、缓存、缺块先用粗一级放大顶着，都归 OpenLayers。地图空间是定死的（EPSG:3857 的任意一块、任意比例）：这里只替每一级瓦片算好
 //   「在这张图里一个瓦片像素多大、左上角在哪」交给 TileGrid，不自己画瓦片；底图有几级、多大只影响清不清楚，不影响位置。
 //   一张底图一个图层。本地的有链接备用时合成一个图层：每一块先用本地的，本地没有这一块、或放大超过本地的级别，再用链接的（先看取过存下来的）。
-import { plainImage } from './plain-image'
+import { plainImage } from '../../../core/map/plain-image'
 import { tileUrl } from '../../../core/map/content/tiles'
 import TileLayer from 'ol/layer/Tile.js'
 import ImageTileSource from 'ol/source/ImageTile.js'

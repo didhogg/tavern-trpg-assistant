@@ -100,7 +100,7 @@ function onSelect(k: string): void {
       <DropdownMenuRoot>
         <DropdownMenuTrigger class="as-cell__box" :disabled="!items.length" :aria-label="`${title}：打开菜单`" :title="badge ? `${title}\n${badge}` : title" data-testid="asset-cell-trigger">
           <span v-if="display.skeleton.value" class="as-cell__skeleton" aria-hidden="true" />
-          <AssetPic v-else-if="display.url.value" :url="display.url.value" :shape="shape" :view="value?.view" :tint="value?.tint" :color="color" :alt="title" />
+          <AssetPic v-else-if="display.url.value" :url="display.url.value" :shape="shape" :view="value?.view" :tint="value?.tint" :color="color" :src="value?.src" :alt="title" />
           <span v-else-if="display.state.value !== 'loading'" class="as-cell__gone" data-testid="asset-cell-gone"><Icon name="image" :size="size === 'compact' ? 14 : 20" /><span v-if="size !== 'compact'">{{ stateText }}</span></span>
           <Icon v-if="showLink" name="link" :size="10" class="as-cell__link" />
           <Icon v-if="items.length && size !== 'large'" name="caret-down" :size="10" class="as-cell__caret" />

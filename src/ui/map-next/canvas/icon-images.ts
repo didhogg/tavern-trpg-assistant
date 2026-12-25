@@ -3,6 +3,7 @@
 import { assetHashOf, parsePackSrc } from '../../../core/files/asset-ref'
 import type { PointIcon } from '../../../core/map/point-icon'
 import { viewBox } from '../../assets/crop'
+import { maybeSvg, svgColored } from '../../assets/svg-color'
 import { POINT_EDGE } from '../vector'
 
 type Entry = { state: 'pending' } | { state: 'ok'; img: HTMLImageElement } | { state: 'fail'; at: number }
@@ -13,11 +14,13 @@ export type IconImages = ReturnType<typeof createIconImages>
 export function createIconImages(resolveUrl: (src: string) => Promise<string | null>, onChange: () => void, now: () => number = Date.now) {
   const cache = new Map<string, Entry>(), drawn = new Map<string, HTMLCanvasElement>()
   const keyOf = (icon: PointIcon): string => `${icon.copy ?? ''}|${icon.src}`
-  async function load(icon: PointIcon, key: string): Promise<void> {
+  async function load(icon: PointIcon, key: string, color: string): Promise<void> {
     for (const c of [icon.copy, icon.src].filter((s): s is string => !!s)) {
       try {
-        const url = assetHashOf(c) || parsePackSrc(c) ? await resolveUrl(c) : c
-        if (!url) continue
+        const at = assetHashOf(c) || parsePackSrc(c) ? await resolveUrl(c) : c
+        if (!at) continue
+        // 没写颜色的 SVG 按这个点的颜色画
+        const url = color && maybeSvg(at, c) ? await svgColored(at, color) : at
         const img = new Image()
         await new Promise<void>((ok, no) => { img.onload = () => ok(); img.onerror = () => no(new Error('读不到')); img.src = url })
         cache.set(key, { state: 'ok', img }); onChange(); return
@@ -26,17 +29,17 @@ export function createIconImages(resolveUrl: (src: string) => Promise<string | n
     cache.set(key, { state: 'fail', at: now() })
   }
   /** 现在能画的图；还在取 / 读不到 = null。第一次问会开始取。 */
-  function get(icon: PointIcon): HTMLImageElement | null {
-    const key = keyOf(icon), e = cache.get(key)
+  function get(icon: PointIcon, color = ''): HTMLImageElement | null {
+    const paint = !icon.tint && maybeSvg('', icon.src) ? color : '', key = `${keyOf(icon)}|${paint}`, e = cache.get(key)
     if (e?.state === 'ok') return e.img
-    if (!e || (e.state === 'fail' && now() - e.at > RETRY_MS)) { cache.set(key, { state: 'pending' }); void load(icon, key) }
+    if (!e || (e.state === 'fail' && now() - e.at > RETRY_MS)) { cache.set(key, { state: 'pending' }); void load(icon, key, paint) }
     return null
   }
   /** 画好的一张小图（裁切、染色都做完），边长 px 屏幕像素，四周多留 2 像素给细边；还没读到 = null。 */
   function canvas(icon: PointIcon, px: number, color: string): HTMLCanvasElement | null {
-    const img = get(icon)
+    const img = get(icon, color)
     if (!img) return null
-    const key = `${keyOf(icon)}|${px}|${icon.tint ? color : ''}|${JSON.stringify(icon.view ?? null)}`
+    const key = `${keyOf(icon)}|${px}|${icon.tint || maybeSvg('', icon.src) ? color : ''}|${JSON.stringify(icon.view ?? null)}`
     const had = drawn.get(key)
     if (had) return had
     const s = Math.max(2, window.devicePixelRatio || 1), pad = 2, side = (px + pad * 2) * s

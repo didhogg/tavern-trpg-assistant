@@ -1,6 +1,6 @@
 // P8-5B0：同一层几份瓦片 / 视频底图的整理（core/map/base-combo.ts）：顺序、拆开、并入、旧数据改当底图。预期按造数据时写的内容核对。
 import { describe, expect, it } from 'vitest'
-import { baseUsesOn, dataUseToBase, levelLeftovers, moveBase, orderedBases, setBaseOrder } from '../../src/core/map/base-combo'
+import { baseUsesOn, basePartsOn, dataUseToBase, levelLeftovers, moveBase, orderedBases, pickPart, setBaseOrder } from '../../src/core/map/base-combo'
 import { readSources, useKeyOf, type SourceDoc } from '../../src/core/map/sources/records'
 
 const f = (path: string) => ({ hash: path, name: path, path, size: 1, mime: 'x', asset: `trpg-asset/${path}` })
@@ -94,5 +94,20 @@ describe('并入时目标层原来没写 order 的底图不能被新成员压到
     const split = moveBase(raw(two), 'A', at, { scene: 'M', level: 'L2' }, item) as { sources: SourceDoc[] }
     const back = moveBase(split, 'A', { scene: 'M', level: 'L2' }, at, item, 0) as { sources: SourceDoc[] }
     expect(orderedBases(back.sources, 'M', 'L1', item).map((x) => x.id)).toEqual(['A', 'B'])
+  })
+})
+
+describe('换一套链接底图', () => {
+  it('换到另一套：本地那份一起收起，只画这一套；换回原来那套：本地和备用都回来', () => {
+    const items = () => ['day', 'night'], use = (view: Record<string, object>) => [{ as: 'base' as const, scene: 'M', level: 'L1', view }]
+    const local = src('local', [{ as: 'base', scene: 'M', level: 'L1' }]), link = src('link', use({ night: { removed: true, purged: true }, day: { order: 1, backupOf: { source: 'local', item: 'day' } } }))
+    const of = (s: { id: string }) => (s.id === 'link' ? items() : ['day'])
+    const shown = (x: unknown) => basePartsOn(readSources(x).sources, 'M', 'L1', of).map((p) => `${p.source.id}.${p.item}${p.backupOf ? '*' : ''}`)
+    const start = raw([local, link])
+    expect(shown(start)).toEqual(['link.day*', 'local.day'])
+    const at = (x: unknown) => basePartsOn(readSources(x).sources, 'M', 'L1', of).find((p) => p.source.id === 'link')!
+    const night = pickPart(start, at(start), 'night', of)
+    expect(shown(night)).toEqual(['link.night'])
+    expect(shown(pickPart(night, at(night), 'day', of))).toEqual(['link.day*', 'local.day'])
   })
 })

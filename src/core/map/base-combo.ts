@@ -87,6 +87,19 @@ export function dropBase(raw: unknown, part: BasePart, items: BaseItems): Doc {
   return { ...(isObject(raw) ? raw : {}), sources }
 }
 /**
+ * 一份文件里几套底图换一套画。换下的那套是别人的备用时（本地底图的链接备用），换上的是另一张图：连本地那份一起收起，不混着画；
+ * 换回来的那套原来备着谁（设置里记着），把那一张一起请回来。
+ */
+export function pickPart(raw: unknown, now: BasePart, item: string, items: BaseItems): Doc {
+  const { scene, level } = { scene: now.use.scene!, level: now.use.level! }, hide = { removed: true, purged: true, order: undefined }, show = { removed: undefined, purged: undefined }
+  const main = now.backupOf ? basePartsOn(listOf(raw), scene, level, items).find((p) => p.key === now.backupOf) : undefined
+  const to = settingOf(now.source, item, useKeyOf(now.use)).backupOf
+  let out = patchBase(patchBase(raw, { ...now, item }, { ...show, ...(now.order !== undefined ? { order: now.order } : {}) }), now, hide)
+  if (main) out = patchBase(out, main, hide)
+  const back = to && baseUsesOn(listOf(out), scene, level).find((x) => x.source.id === to.source)
+  return back ? patchBase(out, { item: to.item, source: back.source, use: back.use }, show) : out
+}
+/**
  * 换掉一张底图：next 已经挂在这一层上了，接替 old 的位置（old 是谁的备用，next 就接着当谁的备用）。same = 比过内容、是同一张图（old 留作备用），否则 old 拿掉；old 自己原来的备用一起拿掉。
  */
 export function replaceBase(raw: unknown, old: BasePart, next: { source: string; item: string }, same: boolean, items: BaseItems): Doc {

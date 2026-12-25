@@ -324,7 +324,8 @@ export interface PlanFile {
   /** 按内容分的类别（home.ts sourceCan）：底图图片 / 瓦片与视频底图 / 数据 / 场景 / 日志 / 暂不能画（保留原件）/ 跳过 / 读不了。 */
   category: 'levels' | 'bases' | 'data' | 'scenes' | 'journal' | 'limited' | 'skipped' | 'failed'
   /** 这份底图是同层另一份的备用（内容比对过）。 */
-  backup?: true
+  /** 'open' / 'blocked' = 当备用接上了，内容没能核对（blocked = 网站不让读）。 */
+  backup?: true | 'open' | 'blocked'
   /** 归属不明、默认不导入（可选区）。 */
   candidate: boolean
   /** 跳过 / 读不了 / 这次没有放进来的原因。 */
@@ -358,9 +359,9 @@ export function planView(a: ImportAnalysis, plan: ImportPlan, view: MapView): Pl
   for (const at of plan.attach ?? []) for (const r of at.resources) add(r, { as: 'resource', to: at.to })
   for (const put of plan.puts) add(put.source, put.as === 'notes' ? { as: 'notes' } : put.as === 'table' ? { as: 'table', map: put.map } : put.as === 'extra' ? { as: 'base', map: put.map, level: put.level } : put.as === 'player' ? { as: 'map', map: put.map } : put.as === 'base' ? { as: 'base', map: put.map, level: put.level } : { as: 'data', map: put.map, level: put.level })
   const top = a.docs.filter((d) => !d.parent)
-  const reasonOf = (id: string): { reason?: string } => { const why = can(id).none?.reason ?? (placedOf.has(id) ? undefined : leftWhy.get(id)); return why ? { reason: why } : {} }
+  const reasonOf = (id: string): { reason?: string } => { const why = can(id).none?.reason ?? (placedOf.has(id) ? a.relations?.left?.find((x) => x.base && x.end.source === id)?.why : leftWhy.get(id)); return why ? { reason: why } : {} }
   const files: PlanFile[] = top.map((d) => ({
-    source: d.id, name: d.name, entry: d.entry, reader: d.reader, ...(a.facts?.[d.id] ? { fact: a.facts[d.id]! } : {}), category: cat(d.id), candidate: (!!can(d.id).media || !!can(d.id).table) && !!leftOf.get(d.id) && !leftOf.get(d.id)!.same, ...(plan.levels.some((l) => l.backups?.some((x) => baseSource(x.base) === d.id)) ? { backup: true as const } : {}), ...reasonOf(d.id),
+    source: d.id, name: d.name, entry: d.entry, reader: d.reader, ...(a.facts?.[d.id] ? { fact: a.facts[d.id]! } : {}), category: cat(d.id), candidate: (!!can(d.id).media || !!can(d.id).table) && !!leftOf.get(d.id) && !leftOf.get(d.id)!.same, ...(plan.levels.some((l) => l.backups?.some((x) => baseSource(x.base) === d.id)) ? { backup: a.relations?.relations.find((r) => r.kind === 'backup' && r.from.source === d.id)?.unchecked ?? true as const } : {}), ...reasonOf(d.id),
     attached: (plan.attach ?? []).filter((x) => x.to === d.id).flatMap((x) => x.resources), attachedTo: (plan.attach ?? []).filter((x) => x.resources.includes(d.id)).map((x) => x.to),
     deps: [...d.deps, ...a.docs.filter((x) => x.parent === d.id).map((x) => x.entry)], placed: placedOf.get(d.id) ?? [],
   }))

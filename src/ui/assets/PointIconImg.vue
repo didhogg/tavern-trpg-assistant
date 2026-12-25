@@ -10,6 +10,6 @@ const display = useAssetDisplay(() => ({ src: props.icon.src, ...(props.icon.cop
 
 <template>
   <span class="as-pi" :style="{ width: `${size ?? 14}px`, height: `${size ?? 14}px` }" aria-hidden="true">
-    <AssetPic v-if="display.url.value" :url="display.url.value" shape="square" :view="icon.view" :tint="icon.tint" :color="color" />
+    <AssetPic v-if="display.url.value" :url="display.url.value" shape="square" :view="icon.view" :tint="icon.tint" :color="color" :src="icon.src" />
   </span>
 </template>

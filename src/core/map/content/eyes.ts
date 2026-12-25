@@ -3,6 +3,8 @@ import type { ImportAnalysis, ImportInput } from './import'
 import { alignLines, placeLines, svgBlob, svgLines, type Matcher } from './align'
 import { tileFactOf } from './facts'
 import { sourceCan } from './home'
+import { tileUrl } from './tiles'
+import { plainImage } from '../plain-image'
 import type { Eyes } from './locate'
 import type { ReaderClient } from '../sources/client'
 import type { SourceDoc } from '../sources/records'
@@ -48,6 +50,19 @@ export function browserEyes(a: ImportAnalysis, inputs: readonly ImportInput[], r
   }
   const once = <T>(m: Map<string, Promise<T>>, id: string, run: () => Promise<T>): Promise<T> => { if (!m.has(id)) m.set(id, run()); return m.get(id)! }
   return {
+    /** 取本地那份最细的再细一级、这批地点正中间的那一块试一试（深处坏了也看得出来）。 */
+    async loads(online, local, at) {
+      signal?.throwIfAborted()
+      const set = (id: string): TileRefSet | null => tileRefOf(doc(id), baseItemOf(id, a.loaded[id]?.items))
+      const net = set(online), near = set(local), s = net?.service
+      if (!net || !near || !s) return false
+      const z = Math.max(net.min, Math.min(near.max + 1, net.max)), n = 2 ** z, [w, b, e, t] = near.bounds, [lng, lat] = at ?? [(w + e) / 2, (b + t) / 2], rad = (lat * Math.PI) / 180
+      const clamp = (v: number): number => Math.min(n - 1, Math.max(0, Math.floor(v * n)))
+      const url = tileUrl(s, { z, x: clamp((lng + 180) / 360), y: clamp((1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2) })
+      try { await plainImage(url, AbortSignal.timeout(8000)) } catch { return false }
+      // 字节读得到 = 网站没拦，只是没东西可比
+      try { await fetch(url.replace(/^http:/i, location.protocol === 'https:' ? 'https:' : 'http:'), { mode: 'cors', credentials: 'omit' }); return 'open' } catch { return 'blocked' }
+    },
     async lines(picture, geometries, frame) {
       signal?.throwIfAborted()
       const b = blob(picture), size = sourceCan(a, doc(picture)).image

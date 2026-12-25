@@ -4,8 +4,17 @@
 import { computed, ref, watch } from 'vue'
 import type { IconView } from '../../core/map/point-icon'
 import { ASPECT, viewBox, type FrameShape } from './crop'
+import { maybeSvg, svgColored } from './svg-color'
 
-const props = defineProps<{ url: string | null; shape?: FrameShape; view?: IconView | undefined; tint?: boolean; color?: string; alt?: string; round?: boolean }>()
+const props = defineProps<{ url: string | null; shape?: FrameShape; view?: IconView | undefined; tint?: boolean; color?: string; alt?: string; round?: boolean; /** 原来的地址（看得出是不是 SVG；本机文件取出来的地址看不出）。 */ src?: string }>()
+/** 没写颜色的 SVG 用给的颜色；别的照原图。 */
+const painted = ref<string | null>(null)
+watch(() => [props.url, props.color, props.tint, props.src] as const, async ([url, color, tint, src]) => {
+  painted.value = null
+  if (!url || !color || tint || !maybeSvg(url, src)) return
+  const next = await svgColored(url, color)
+  if (props.url === url && props.color === color) painted.value = next
+}, { immediate: true })
 const size = ref<{ w: number; h: number } | null>(null)
 watch(() => props.url, (u) => {
   size.value = null
@@ -29,6 +38,6 @@ const maskStyle = computed(() => {
 <template>
   <span class="as-pic" :class="[`as-pic--${shape ?? 'square'}`, { 'as-pic--round': round }]">
     <span v-if="tinted" class="as-pic__mask" :style="maskStyle" role="img" :aria-label="alt ?? '素材'" />
-    <img v-else-if="url" :src="url" :alt="alt ?? '素材'" draggable="false" :style="imgStyle">
+    <img v-else-if="url" :src="painted ?? url" :alt="alt ?? '素材'" draggable="false" :style="imgStyle">
   </span>
 </template>

@@ -21,6 +21,8 @@ export type RelKind =
   | 'shared'   // from 在 to 的每个楼层都显示
   | 'table'    // from 里的表跟着 to 所在的那张图
 export interface Relation {
+  /** 备用底图：内容没能核对。 */
+  unchecked?: 'open' | 'blocked'
   kind: RelKind; from: RelEnd; to: RelEnd
   /** stated 工程写明 / computed 算出来且核对过 / hint 只是像 */
   sure: 'stated' | 'computed' | 'hint'
@@ -77,7 +79,7 @@ export interface RelNode {
   mainOf?: LibraryMapId
 }
 /** left = 没有导入的（不成图、不自动放），和给用户看的原因。 */
-export interface MapRelations { nodes: RelNode[]; relations: Relation[]; left?: Array<{ end: RelEnd; why: string; /** 和别的文件说的是同一批东西：不用再问要不要。 */ same?: true }>; /** 写明了底图、那张图却不在这批里的地图。 */ missing?: Array<{ end: RelEnd; name: string }>; /** 和某份分隔表是同一批的列表：默认不勾；extra = 它多出来的列。 */ twins?: Array<{ source: string; item: string; file: string; extra: string[] }>; /** 谁连着谁：认准的默认连上，其余让用户勾。 */ links?: ColumnLink[] }
+export interface MapRelations { nodes: RelNode[]; relations: Relation[]; left?: Array<{ end: RelEnd; why: string; /** 和别的文件说的是同一批东西：不用再问要不要。 */ same?: true; /** 说的是这份文件里的在线底图（文件别的部分照样有去处）。 */ base?: true }>; /** 写明了底图、那张图却不在这批里的地图。 */ missing?: Array<{ end: RelEnd; name: string }>; /** 和某份分隔表是同一批的列表：默认不勾；extra = 它多出来的列。 */ twins?: Array<{ source: string; item: string; file: string; extra: string[] }>; /** 谁连着谁：认准的默认连上，其余让用户勾。 */ links?: ColumnLink[] }
 
 export const endKey = (e: RelEnd): string => (e.item === undefined ? e.source : `${e.source}#${e.item}`)
 /** endKey 的反写法：计划里的一张底图 = 哪份文件（的哪个子层）。 */

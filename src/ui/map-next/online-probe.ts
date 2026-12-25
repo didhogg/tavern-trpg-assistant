@@ -2,7 +2,7 @@
 import type { TileService } from '../../core/map/sources/builders/tiles'
 import { tileUrl } from '../../core/map/content/tiles'
 import { lngLatToMeters, MERC_C } from '../../core/map/tile-frame'
-import { plainImage } from './canvas/plain-image'
+import { plainImage } from '../../core/map/plain-image'
 
 export async function onlineOnly(s: TileService): Promise<boolean> {
   if (!s.tiles.length || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false

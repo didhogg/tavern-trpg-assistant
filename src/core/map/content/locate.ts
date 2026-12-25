@@ -19,6 +19,8 @@ export interface Eyes {
   /** 两张图片缩成小图比内容（1 = 一样）。 */
   alike?(a: string, b: string): Promise<number | null>
   sameTiles?(a: string, b: string): Promise<TilesSame | null>
+  /** 在线底图现在打得开吗（照普通图片试取一块）。'blocked' = 打得开但不让读字节；'open' = 读得到。at = 地点范围正中间（经纬度）。 */
+  loads?(online: string, local: string, at?: [number, number]): Promise<false | 'open' | 'blocked'>
 }
 
 const INSIDE = 0.95, SPREAD = 0.25, SAME = 0.9
@@ -125,6 +127,10 @@ export async function locate({ rel, entryOf, nameOf, eyes }: LocateInput): Promi
     return memo.get(p.id)!
   }
 
+  /** 链接那份的图块读不到（网站不许跨站读）：比不了，不是对不上。打得开就照样接成备用，写明没核对。 */
+  const opens = async (link: Piece, local: Piece, at?: [number, number]): Promise<false | 'open' | 'blocked'> => (eyes?.loads ? eyes.loads(link.id, local.id, at) : false)
+  const unchecked = (link: RelNode, local: RelNode, how: 'open' | 'blocked'): void => { rel.relations.push({ kind: 'backup', from: link.end, to: local.end, sure: 'computed', unchecked: how, why: how === 'blocked' ? '网站不让比对内容，已按范围接上在线清晰层' : '没能核对内容，已按范围接上在线清晰层' }); join(link, local) }
+
   // 几份瓦片：范围相同只是线索，比过内容才合
   const range = (p: Piece): Box | undefined => p.node.box && degrees(p.node.box, p.node.crs)
   const sameRange = (a: Box, b: Box): boolean => a.every((n, i) => Math.abs(n - b[i]!) <= 0.01 * Math.max(a[2] - a[0], a[3] - a[1]))
@@ -135,7 +141,11 @@ export async function locate({ rel, entryOf, nameOf, eyes }: LocateInput): Promi
     // 一份本地、一份链接，内容一样 = 同一张底图的两份：本地的显示，链接的留作备用
     if (r?.ok && !!a.node.online !== !!b.node.online) { const [link, local] = a.node.online ? [a, b] : [b, a]; add('backup', link.node, local.node, 'computed', `内容核对过 ${r.n} 处，和本地那份是同一张图，没网时用本地的`); join(link.node, local.node) }
     else if (r?.ok) { add('base', b.node, a.node, 'computed', `内容核对过 ${r.n} 处，是同一张图的远景和近景`); join(b.node, a.node) }
-    else { add('base', b.node, a.node, 'hint', r ? '范围相同，但内容对不上' : '范围相同，内容没法核对') }
+    else {
+      const [link, local] = a.node.online ? [a, b] : [b, a], how = r && !r.n && !!a.node.online !== !!b.node.online ? await opens(link, local) : false
+      if (how) unchecked(link.node, local.node, how)
+      else add('base', b.node, a.node, 'hint', r?.n ? '范围相同，但内容对不上' : '范围相同，内容没法核对')
+    }
   }
 
   // 1. 同一个最外层文件夹里的几份散数据，写明同一套坐标系、范围也重叠。只管散数据：能换算到同一套坐标不等于是同一张图，底图按第 2、3 条核对范围，独立的地图不参加
@@ -148,7 +158,7 @@ export async function locate({ rel, entryOf, nameOf, eyes }: LocateInput): Promi
   }
 
   // 2、3. 底图写明了自己盖住的范围：数据至少 95% 的点落在里面
-  // 一份文件写着在线底图、同批又有本地瓦片包，地点也都在本地那份的范围里：比过内容一样 = 本地的显示、在线的补；没法比（没网）= 先用本地的，在线的列成候选
+  // 一份文件写着在线底图、同批又有本地瓦片包，地点也都在本地那份的范围里：比过内容一样 = 本地的显示、在线的补；比不了但打得开 = 照样当备用；打不开、缩放级接不上 = 先用本地的，在线的列成候选
   for (const net of bases.filter((p) => p.node.online && p.node.tiled)) {
     const own = rel.nodes.filter((n) => n.role === 'layer' && !n.seed?.level && rel.relations.some((r) => r.kind === 'data' && r.sure === 'stated' && endKey(r.from) === key(n) && endKey(r.to) === key(net.node)))
     for (const p of bases.filter((b) => b.node.tiled && !b.node.online && b.top === net.top && b.node.box && b.node.frame === net.node.frame && !together(b.node, net.node))) {
@@ -157,9 +167,11 @@ export async function locate({ rel, entryOf, nameOf, eyes }: LocateInput): Promi
       const r = eyes?.sameTiles ? await eyes.sameTiles(net.id, p.id) : null
       if (r?.ok) { add('backup', net.node, p.node, 'computed', `内容核对过 ${r.n} 处，和本地那份是同一张图，没网时用本地的`); join(net.node, p.node); break }
       if (r?.n) { add('base', p.node, net.node, 'hint', '范围装得下，内容和文件写的在线底图对不上'); continue }
+      const [w, so, e, no] = boxOf(v), how = r ? await opens(net, p, [(w + e) / 2, (so + no) / 2]) : false
+      if (how) { unchecked(net.node, p.node, how); break }
       rel.relations = rel.relations.filter((x) => !(x.kind === 'data' && own.some((n) => key(n) === endKey(x.from)) && endKey(x.to) === key(net.node)))
       for (const n of own) { group.set(key(n), key(n)); add('data', n, p.node, 'computed', '地点都落在底图写明的范围里'); join(n, p.node) }
-      left.push({ end: net.node.end, why: '取不到在线底图，没法核对和本地那份是不是同一张：先用本地的' })
+      left.push({ end: net.node.end, base: true, why: r ? '在线底图现在打不开（断网或链接失效）：先用本地的' : '在线底图和本地那份的缩放级接不上，先用本地的' })
       break
     }
   }

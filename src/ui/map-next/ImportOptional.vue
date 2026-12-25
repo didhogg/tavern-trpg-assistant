@@ -76,7 +76,7 @@ function options(g: OptionalGroup): Array<{ value: string; label: string }> {
   return out
 }
 const labelOf = (g: OptionalGroup): string => options(g).find((o) => o.value === useOf(g))?.label ?? '（选一个用途）'
-const info = (g: OptionalGroup): string => (g.folder ? `${g.files.length} 张文件` : placeText(g.files[0]!, 'base'))
+const info = (g: OptionalGroup): string => (g.folder ? `${g.files.length} 张文件` : [placeText(g.files[0]!, 'base'), g.files[0]!.reason].filter(Boolean).join(' · '))
 const isMedia = (g: OptionalGroup): boolean => !g.folder && (g.files[0]!.category === 'levels' || g.files[0]!.category === 'bases')
 </script>
 
