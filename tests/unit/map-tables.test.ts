@@ -307,3 +307,10 @@ describe('上下翻过来', () => {
     expect((sliceForExport(map, [{ id: scene, base: true, notes: true, state: false }], () => undefined).block.sources as unknown as SourceDoc[])[0]!.uses[0]!.place).toEqual(flippedPlace(flip!.frame))
   })
 })
+
+describe('没写图幅的', () => {
+  it('不出翻转选项，但预览里写明去对齐页对，不悄悄没了', async () => {
+    const b = bench(), r = await b.bring({}, { '城.json': JSON.stringify({ spots: [{ id: 1, name: '甲', x: 20, y: 10 }, { id: 2, name: '乙', x: 40, y: 70 }] }) })
+    expect(flipsOf(r.a, r.plan).map((f) => [f.why, f.items.length])).toEqual([['没写图幅，位置要在对齐页里对', 0]])
+  })
+})

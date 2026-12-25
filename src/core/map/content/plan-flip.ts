@@ -25,8 +25,9 @@ const frameOf = (v: unknown): { width: number; height: number } | null => {
 
 export function flipsOf(a: ImportAnalysis, plan: ImportPlan): Flip[] {
   return [...new Set(plan.puts.flatMap((p) => (p.as === 'data' ? [p.source] : [])))].flatMap((source): Flip[] => {
-    const items = (a.loaded[source]?.items ?? []).filter((i) => i.detail.direction === 'unknown' && i.detail.coords === 'pixel' && frameOf(i.detail.pixelFrame))
-    if (!items.length) return []
+    const unknown = (a.loaded[source]?.items ?? []).filter((i) => i.detail.direction === 'unknown'), items = unknown.filter((i) => i.detail.coords === 'pixel' && frameOf(i.detail.pixelFrame))
+    // 图幅都没写的：这里翻不了，写明去哪对，不让选项悄悄没了
+    if (!items.length) return unknown.length ? [{ source, frame: { width: 0, height: 0 }, items: [], flipped: false, why: '没写图幅，位置要在对齐页里对' }] : []
     const frames = items.map((i) => frameOf(i.detail.pixelFrame)!), same = frames.every((f) => f.width === frames[0]!.width && f.height === frames[0]!.height)
     const flipped = plan.puts.some((p) => p.source === source && p.as === 'data' && p.place?.source === 'user-range')
     return [{ source, frame: frames[0]!, items: items.map((i) => i.key), flipped, why: same ? '' : '这份文件里几张地点表写的图幅不一样，先不能在这里翻' }]

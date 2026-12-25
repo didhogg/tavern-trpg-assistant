@@ -17,9 +17,9 @@ const at = (y: number): number => (props.flip.flipped ? props.flip.frame.height 
 
 <template>
   <div class="mn-flip" data-testid="import-flip">
-    <p class="mn-prev__lead">「{{ name }}」没写哪边朝上，看看点位对不对得上底图：</p>
-    <template v-if="flip.why"><p class="mn-prev__note">{{ flip.why }}</p></template>
+    <p v-if="flip.why" class="mn-prev__lead" data-testid="import-flip-why">「{{ name }}」{{ flip.why }}</p>
     <template v-else>
+      <p class="mn-prev__lead">「{{ name }}」没写哪边朝上，看看点位对不对得上底图：</p>
       <svg class="mn-flip__map" :viewBox="`0 0 ${flip.frame.width} ${flip.frame.height}`" preserveAspectRatio="none" :style="{ aspectRatio: `${flip.frame.width} / ${flip.frame.height}` }" role="img" :aria-label="flip.flipped ? '上下翻过来以后的点位' : '照原样的点位'" data-testid="import-flip-map">
         <image v-if="url" :href="url" x="0" y="0" :width="flip.frame.width" :height="flip.frame.height" preserveAspectRatio="none" />
         <circle v-for="(p, i) in spots" :key="i" class="mn-flip__spot" :cx="p[0]" :cy="at(p[1])" :r="radius" />
