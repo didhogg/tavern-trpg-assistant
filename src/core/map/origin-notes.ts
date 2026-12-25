@@ -139,7 +139,8 @@ export function buildOriginDescriptions(lists: readonly DrawnList[], columnsOf: 
     const base = scene ? baseTargets.get(scene) : undefined
     const targets: Targets = { ...(base ?? {}), ...(list.wikiBase ? { wikiBase: list.wikiBase } : {}) }
     for (const r of list.rows) {
-      const texts = columns.map((c) => said(atPath(r.value, c)).trim()).filter(Boolean)
+      // 说明和名字一样的不算说明（有的数据把图钉上的字另存一格，内容就是名字）
+      const texts = columns.map((c) => said(atPath(r.value, c)).trim()).filter((t) => t && plainName(plainText(t)) !== plainName(r.name))
       const body = [...new Set(texts)].join('\n\n')
       if (body.includes('[[')) relativeSources.add(list.source)
       const holders = list.layers.map((l): Extract<HolderRef, { kind: 'feature' }> => ({ kind: 'feature', layer: l.layer, feature: r.id }))

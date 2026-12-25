@@ -118,6 +118,13 @@ export async function checkOptions(): Promise<{ skills: string[]; abilities: Arr
   return { skills: Object.keys(A.Parser.SKILL_TO_ATB_ABV as Record<string, string>), abilities: abvs.map((abv) => ({ abv, name: String(A.Parser.attAbvToFull(abv)) })) }
 }
 
+/** 一批标签各显示什么字：让作者的渲染器画一遍，取画出来的字。认不出的交回空字。 */
+export async function tagLabels(raws: string[]): Promise<string[]> {
+  await init()
+  const box = document.createElement('template')
+  return raws.map((raw) => { try { box.innerHTML = String(A.Renderer.get().render(raw)); return (box.content.textContent ?? '').trim() } catch { return '' } })
+}
+
 /** 笔记插入栏 [🔗@引用]：一条库条目 → 作者写法的链接标签（类别 → 标签用作者 Parser.getPropTag；书 / 冒险用 {@book} / {@adventure}）。作者没有这一类的标签 = null。 */
 export async function refTag(prop: string, name: string, source: string | null, id?: string): Promise<string | null> {
   await init()

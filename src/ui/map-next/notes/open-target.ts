@@ -136,6 +136,10 @@ export function goPlace(p: Place, from?: From): void {
     if (ids.length === 1) map.select('pin', ids[0]!); else { map.clearSelection(); lightPins(scene, ids) }
   })
 }
+/** 直接去到图上那一个并选中（正文里的区域链接）：弹窗收起来，能回来。 */
+export function goToKey(key: string): void {
+  away(() => { useUiStore().go('map'); useMapStore().goToFeature(key) })
+}
 export function parseAreaKey(key: string): KeyInfo | null {
   if (key.startsWith('scene:')) return { kind: 'scene', scene: key.slice(6) }
   const i = key.indexOf('/')

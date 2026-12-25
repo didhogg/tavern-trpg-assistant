@@ -8,6 +8,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { pillText } from '../../../core/map/note-pill'
+import { entriesText } from '../../../core/map/journal'
 
 const EVERYWHERE = 'block plain boxed calm', SUBLIST = 'paragraph (bulletList|orderedList|taskList)*'
 /** 整份数据放进一个 data-* 属性：复制到别的笔记再粘贴，原样回来。读不懂的当没有。 */
@@ -75,7 +76,10 @@ const shell = (name: 'group' | 'groupInner', group: string, content: string) => 
   name, group, content, defining: true,
   addAttributes: () => ({ data: json('data', {}), key: json('key'), cover }),
   parseHTML: () => [{ tag: `div[data-note-${name}]` }],
-  renderHTML: ({ node, HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { [`data-note-${name}`]: '', class: 'nw-group', 'data-kind': String((node.attrs.data as { type?: unknown }).type ?? ''), 'data-style': String((node.attrs.data as { style?: unknown }).style ?? '') }), 0],
+  renderHTML: ({ node, HTMLAttributes }) => {
+    const d = node.attrs.data as { type?: unknown; style?: unknown }
+    return ['div', mergeAttributes(HTMLAttributes, { [`data-note-${name}`]: '', class: 'nw-group', 'data-kind': String(d.type ?? ''), 'data-style': String(d.style ?? '') }), 0]
+  },
 })
 export const Group = shell('group', 'block plain', 'groupName? block*')
 export const GroupInner = shell('groupInner', 'boxed calm', 'groupName? boxed*')
@@ -83,6 +87,14 @@ export const GroupName = Node.create({
   name: 'groupName', content: 'inline*', defining: true,
   parseHTML: () => [{ tag: 'div[data-group-name]' }],
   renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-group-name': '', class: 'nw-gname' }), 0],
+})
+/** 只显示的一行字：出处、朗读框的名字、先决条件。不能打字；删掉它也不动正文里记着的值。 */
+export const ShownText = Node.create({
+  name: 'shownText', group: 'block boxed calm', atom: true, selectable: false,
+  addAttributes: () => ({ text: json('text', '') }),
+  parseHTML: () => [{ tag: 'div[data-shown]' }],
+  renderHTML: ({ node, HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-shown': '', class: 'nw-shown' }), entriesText(String(node.attrs.text))],
+  renderText: ({ node }) => entriesText(String(node.attrs.text)),
 })
 /** 整块带着数据的：图片、卡片和整张、认不出的一段。里面不能打字，能选中、能拖、能删。 */
 const whole = (name: string, group: string, tag: string) => Node.create({
@@ -92,7 +104,7 @@ const whole = (name: string, group: string, tag: string) => Node.create({
   renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { [tag]: '' })],
 })
 export const Image = whole('image', EVERYWHERE, 'data-note-image')
-export const Card = whole('card', 'block plain', 'data-note-card')
+export const Card = whole('card', EVERYWHERE, 'data-note-card')
 export const Raw = whole('raw', EVERYWHERE, 'data-note-raw')
 export const DataTableBlock = whole('dataTable', 'block plain', 'data-note-datatable')
 
@@ -126,6 +138,6 @@ export function noteSchema(): Extensions {
     NoteTable.configure({ resizable: false }), NoteRow,
     TableHeader.extend({ content: 'boxed+', addAttributes() { return { ...this.parent?.(), ...cellAttrs } } }),
     TableCell.extend({ content: 'boxed+', addAttributes() { return { ...this.parent?.(), ...cellAttrs } } }),
-    Pill, HiddenText, HiddenBlock, SecretBlock, SecretInner, Quote, Callout, Group, GroupInner, GroupName, Image, Card, Raw, DataTableBlock,
+    Pill, HiddenText, HiddenBlock, SecretBlock, SecretInner, Quote, Callout, Group, GroupInner, GroupName, ShownText, Image, Card, Raw, DataTableBlock,
   ]
 }

@@ -62,7 +62,7 @@ const INSET = new Set(['inset', 'insetReadaloud', 'variant', 'variantInner', 'va
   </div>
   <blockquote v-else-if="isObj(block) && block.type === 'quote'" class="lib-quote">
     <EntryBody :block="block.entries" :code-set="codeSet" />
-    <footer v-if="block.by" class="lib-faint">—— {{ block.by }}</footer>
+    <footer v-if="block.by || block.from" class="lib-faint">—— <InlineText :text="[block.by, block.from].filter(Boolean).join('，')" :code-set="codeSet" /></footer>
   </blockquote>
   <ul v-else-if="isObj(block) && block.type === 'options'" class="lib-list-ul">
     <li v-for="(it, i) in list(block.entries)" :key="i"><EntryBody :block="it" :code-set="codeSet" /></li>

@@ -133,6 +133,9 @@
 .nw-group[data-kind='abilityGeneric'] { display: block; text-align: center; }
 .nw-group[data-kind='abilityGeneric'] > .nw-gname, .nw-group[data-kind='abilityGeneric'] > .nw-gname + p { display: inline; }
 .nw-group[data-kind='abilityGeneric'] > .nw-gname::after { content: ' = '; }
+.nw-group[data-kind='inset'], .nw-group[data-kind='quote'], .nw-group[data-kind='insetReadaloud'] { padding: 6px 10px; border-left: 3px solid var(--line-ctrl); background: var(--bg-sunk); }
+.nw-shown { font-size: var(--fs-sm); color: var(--text2); font-style: italic; }
+.nw-group[data-kind='footnotes'] { font-size: var(--fs-sm); color: var(--text2); }
 .nw-group[data-kind='list'] { padding-left: 1.4em; }
 .nw-group[data-kind='list'] > * { display: list-item; }
 .nw-group[data-kind='list'][data-style*='list-hang'], .nw-group[data-kind='list'][data-style*='list-no-bullets'] { padding-left: 0; }

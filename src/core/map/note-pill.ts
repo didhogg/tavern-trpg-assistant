@@ -16,8 +16,18 @@ export const tagsOf = (raw: string): TagPart[] => splitInline(raw).flatMap((s) =
 
 /** 规则体系给的名字（技能、属性）；没有就照标签里写的字。 */
 export interface PillNames { skill?(tag: string): string | null; ability?(tag: string): string | null }
-function partText({ tag, args }: TagPart, names: PillNames): string {
-  const [a = '', b = '', c = ''] = args
+/** 作者的取字函数算好的显示字（键 = 规整过的标签原文）。哪一格是显示字由作者的标签定义决定，这里不记对照表。 */
+const site = new Map<string, string>()
+export const siteKey = ({ tag, args }: TagPart): string => `{@${tag}${args.join('') ? ` ${args.join('|')}` : ''}}`
+/** 本插件自己的标签和链接不问作者。 */
+const ownTag = (tag: string): boolean => tag === 'link' || tag === 'area' || tag.startsWith('trpg')
+export const siteKeysOf = (raw: string): string[] => tagsOf(raw).filter((t) => !ownTag(t.tag)).map(siteKey).filter((k) => !site.has(k))
+export function setSiteTexts(pairs: ReadonlyArray<readonly [string, string]>): void { for (const [k, v] of pairs) site.set(k, v) }
+export function clearSiteTexts(): void { site.clear() }
+function partText(part: TagPart, names: PillNames): string {
+  const { tag, args } = part, [a = '', b = '', c = ''] = args
+  const own = ownTag(tag) ? undefined : site.get(siteKey(part))
+  if (own) return own
   if (ROLLS.has(tag)) return b || ROLL_LABEL[tag]?.(a) || a.replace(/;/g, '/')
   switch (tag) {
     case 'dc': return `DC ${b || a}`

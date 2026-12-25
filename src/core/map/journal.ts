@@ -69,7 +69,9 @@ export interface NoteFolder { id: string; name: string; parent: string | null; s
 /** 不是给人看的格子：记法、编号、出处、去处。 */
 const NOT_TEXT = new Set(['type', 'style', 'id', 'source', 'page', 'href', 'tag', 'prop', 'hash', 'ref', 'view', 'm', 'to', 'raw', 'colStyles', 'start', 'n'])
 const lineText = (s: string): string => (s.includes('{@') ? inlineOf(s).map((n) => (n.type === 'text' ? n.text : n.type === 'hardBreak' ? '\n' : n.type === 'pill' ? pillText(String(n.attrs?.raw)) : '')).join('') : s)
-const texts = new WeakMap<object, string>()
+let texts = new WeakMap<object, string>()
+/** 药丸的显示字换了（作者的取字函数算好了一批）：记着的正文字重算。 */
+export function forgetTexts(): void { texts = new WeakMap() }
 /** 正文里看得见的字（深层的字符串，含表格、列表、小标题；药丸取显示的字）。 */
 export function entriesText(v: unknown): string {
   if (typeof v === 'string') return lineText(v)

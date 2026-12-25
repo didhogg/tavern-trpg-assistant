@@ -5,6 +5,7 @@ import type { useAppStore } from './app'
 import { buildOriginDescriptions, columnKeys, descriptionColumns, rowNotes, type AttachedRow, type DrawnList, type OriginNote, type OriginUrl } from '../core/map/origin-notes'
 import { detectWikiBase, normalizeWikiBase } from '../core/map/rich-text'
 import { drawnUses, rowNow } from '../core/map/content/tables'
+import { usesShowItem } from '../core/map/content/source-split'
 import { nameFieldOf, sourceLayerId } from '../core/map/content/views'
 import { refKey, type HolderRef } from '../core/map/refs'
 import { useOf, type SourceDoc } from '../core/map/sources/records'
@@ -51,7 +52,8 @@ export function useMapOrigins(d: Deps) {
         const wikiBase = saved ?? detected ?? undefined
         wikiMeta.set(s.id, { detected, saved })
         for (const it of l.items.filter((i) => i.what === 'thing')) {
-          const uses = drawnUses(s, it)
+          // 一份来源挂到好几张图时，这一项只算它画在的那一张（和画布同一条规矩）
+          const uses = drawnUses(s, it).filter((u) => { const use = useOf(s, u); return !!use && usesShowItem(use, { parent: it.detail.parent as string | undefined, kind: it.kind }) })
           if (!uses.length) continue
           const key = `${l.key}\n${it.key}`
           used.add(key)

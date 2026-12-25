@@ -21,6 +21,8 @@ import { setSystemCodes } from '../../core/map/note-body'
 import { followNames } from '../map-next/notes/follow-names'
 import { setPillNames } from '../../core/map/note-pill'
 import { pillNames } from '../../core/map/note-pill-edit'
+import { useLibViewStore } from '../../stores/libview'
+import { usePillTextStore } from '../../stores/pill-texts'
 import { systemNotes } from '../../rules/system-modules'
 
 /** 图片挪进图片表（core/files/asset-migrate.ts）：有存档后台线程就在那里跑，主线程不卡；失败只记日志，旧数据照常能用。 */
@@ -141,6 +143,15 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
   // 药丸上的技能、属性写什么名字，跟着战役的规则体系走（搜索、复制、导出读到的字和屏幕上一样）
   // 导入的日志里这个体系自己的括号写法也一样；要赶在读正文以前设好，所以当场设
   const stopNames = watch(() => campaign.workspace?.ruleId, (id) => { const notes = id ? systemNotes(app.svc().rules.get(id)?.family) : null; setPillNames(pillNames(notes)); setSystemCodes(notes?.foundry ?? null) }, { immediate: true, flush: 'sync' })
+  // 笔记里的标签显示什么字问作者的取字函数：正文换了（或资料库读进来了）把没问过的问掉，搜索、复制、导出读到的才和网站一样
+  const pillTexts = usePillTextStore(pinia), lib = useLibViewStore(pinia)
+  const stopPills = watch(() => [(campaign.workspace?.data?.map as { journal?: unknown } | undefined)?.journal, lib.campaignLib?.codeSet] as const, ([journal, codeSet]) => {
+    if (!journal) return
+    const text = JSON.stringify(journal)
+    if (!text.includes('{@')) return
+    if (codeSet) pillTexts.want(text)
+    else if (!lib.loading && !lib.error) void lib.load(app.svc(), campaign.owner?.ownerKey ?? null)
+  }, { immediate: true })
   const stopFollow = followNames() // 人物、地点、笔记改了名，正文里跟着改
   const stopPrefetch = scheduleCatalogPrefetch(app.svc().backend.library.prefetch)
   const stopKernel = watch([() => campaign.contextVersion, () => !!campaign.workspace?.data?.kernel, () => campaign.readOnly], reconcileKernel, { immediate: true })
@@ -156,7 +167,7 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     window.removeEventListener('pagehide', cancelPageDownloads)
     window.removeEventListener('offline', offline)
     cancelPageDownloads()
-    stopNames(); stopFollow()
+    stopNames(); stopPills(); stopFollow()
     stop()
     stopSave()
     stopDownloads()

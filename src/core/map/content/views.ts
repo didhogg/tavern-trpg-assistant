@@ -325,7 +325,8 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         ...(secretField ? { secretField } : {}),
         features,
         ...(full ? {} : { pending: true }),
-        count: typeof item.count === 'number' ? item.count : full ? full.length : null,
+        // 删掉的不算（原件里还在）
+        count: ((n) => (n === null ? null : n - Object.entries(edits).filter(([k, v]) => v[DELETED] && parseEditKey(k)?.item === item.key).length))(typeof item.count === 'number' ? item.count : full ? full.length : null),
         loaded: full ? 'all' : objs.length ? 'some' : 'none',
         visible: visibleOf(s, item, uk),
         origin: { type: 'source', source: s.id, item: item.key },

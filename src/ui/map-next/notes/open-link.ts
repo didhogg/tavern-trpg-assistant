@@ -1,5 +1,6 @@
 // 点名字去它指的地方：笔记、人物、物品、地点、资料库条目、附件、网页、作者标签（{@creature …}）。骰式、检定不走这里（use-pills.ts）。
 //   没了、看不到、没装：说一句，不报错、不乱跳。
+import { placeOfArea, sectionOfArea } from './area-link'
 import { useAppStore } from '../../../stores/app'
 import { useLibViewStore } from '../../../stores/libview'
 import { useLibraryDiceStore } from '../../../stores/library-dice'
@@ -12,17 +13,10 @@ import { resolveTagOnce } from '../../libview/useTags'
 import { openEntry, openReader } from '../../libview/open'
 import { openNote } from './open'
 import { extOf } from '../../../core/map/note-mentions'
-import { infoOfPill, openPlace, openTarget as openAt, parseAreaKey, type From } from './open-target'
+import { goToKey, infoOfPill, openPlace, openTarget as openAt, parseAreaKey, type From } from './open-target'
 import type { KeyInfo } from '../../../core/map/refs'
 
 const openTarget = (to: KeyInfo, from?: From): void => { if (to.kind === 'feature' || to.kind === 'embedded') openPlace(to, from); else openAt(to, from) }
-
-function pinOfArea(map: ReturnType<typeof useMapStore>, area: string): KeyInfo | null {
-  if (!area) return null
-  const layers = [...map.allLayers].sort((a, b) => Number(b.scene === map.current?._id) - Number(a.scene === map.current?._id))
-  for (const l of layers) for (const f of l.features) if ((f.properties.libRef as { area?: unknown } | undefined)?.area === area) return { kind: 'feature', layer: l.id, feature: String(f.id) }
-  return null
-}
 
 export function useOpenLink(from: () => From | undefined) {
   const toast = useToastStore()
@@ -56,11 +50,16 @@ export function useOpenLink(from: () => From | undefined) {
       if (at) { openTarget(at, from()); return }
     }
     if (seg.tag === 'area') {
-      const key = seg.content.split('|')[1] ?? ''
-      // 书里写的是区域编号（不是本插件的要素键）：图上带着这个编号的图钉就是它；眼前这张图的优先
-      const k = parseAreaKey(key) ?? pinOfArea(map, key)
-      if (!k) { info(`图上没找到区域「${seg.content.split('|')[0]}」：那张地图还没导入，或这次还没打开过`); return }
-      openTarget(k, from()); return
+      const [label = '', key = ''] = seg.content.split('|')
+      // 书里写的是区域编号（不是本插件的要素键）：图上的图钉 → 阅读器的那一节
+      const k = parseAreaKey(key) ?? await placeOfArea(map, key, label)
+      if (!k) {
+        const section = await sectionOfArea(app, map, lib, key, label)
+        if (section) openReader(section); else info(`找不到区域「${label}」：这本书的地图没导入，资料库里也没装这本书`)
+        return
+      }
+      if (k.kind === 'feature') goToKey(`${k.layer}/${k.feature}`); else openTarget(k, from())
+      return
     }
     // 作者标签（{@creature …}、{@dice …} 等）：问作者函数，认得是条目就打开、是骰式交给骰盘；认不出就只显示
     const codeSet = lib.campaignLib?.codeSet

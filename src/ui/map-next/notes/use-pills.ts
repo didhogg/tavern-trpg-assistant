@@ -11,6 +11,7 @@ import { useAppStore } from '../../../stores/app'
 import { useCampaignStore } from '../../../stores/campaign'
 import { useCheckTrayStore } from '../../../stores/check-tray'
 import { useDiceStore } from '../../../stores/dice'
+import { usePillTextStore } from '../../../stores/pill-texts'
 import { useToastStore } from '../../../stores/toast'
 import { useUiStore } from '../../../stores/ui'
 import { triggerCheck } from '../../dice/entry'
@@ -26,11 +27,13 @@ export function usePills(from: () => From | undefined) {
   const ui = useNotesUi(), campaign = useCampaignStore(), app = useAppStore(), toast = useToastStore(), openLink = useOpenLink(from)
   /** 这个战役的规则体系给笔记登记了什么；没登记 = null。 */
   const spec = computed(() => (campaign.workspace ? systemNotes(app.svc().rules.get(campaign.workspace.ruleId)?.family) : null))
+  const texts = usePillTextStore()
   /** 函数随目标现状换新的，正文据此重画。 */
   const look = computed(() => {
-    void ui.env.value
+    void ui.env.value; void texts.version
     const names = pillNames(spec.value)
     return (raw: string, own: string | null): PillLook => {
+      texts.want(raw)
       const text = pillText(raw, own, names), parts = tagsOf(raw), last = parts.at(-1)?.tag ?? ''
       if (ROLL_ICON[last]) return { icon: ROLL_ICON[last]!, text, role: 'roll' }
       const info = infoOfPill(raw)

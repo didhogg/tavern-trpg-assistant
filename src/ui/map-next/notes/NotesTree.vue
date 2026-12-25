@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 左栏【笔记】（稿 §5.3）：地图、人物、物品、资料上的笔记自动排好，加上「我的文件夹」，一棵树。行在 core/map/note-rows.ts 算，画和点在 kit/tree/TreeView.vue，这里只接数据和动作。
+import { usePillTextStore } from '../../../stores/pill-texts'
 import { openAddMap } from '../add-map'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { MINE, chainTo, flatRows, folds, noteModel, type NoteNode, type NoteTreeRow, type Unit } from '../../../core/map/note-rows'
@@ -45,7 +46,8 @@ const tools = useMapTools(), ops = useNoteOps(ui), put = usePutNotes(ui), fail =
 
 // ───── 有哪些行 ─────
 resetFor(campaign.owner?.ownerKey ?? '')
-const model = computed(() => noteModel({ groups: groups.value, notes: map.visibleNotes, folders: map.noteFolders, books: books.value, placed: placed.value, order: order.value, limited: !ui.full.value, original: map.isOriginNote, data: map.isDataNote, exists: (id) => map.noteById.has(id) }))
+const pillTexts = usePillTextStore()
+const model = computed(() => (void pillTexts.version, noteModel({ groups: groups.value, notes: map.visibleNotes, folders: map.noteFolders, books: books.value, placed: placed.value, order: order.value, limited: !ui.full.value, original: map.isOriginNote, data: map.isDataNote, exists: (id) => map.noteById.has(id) })))
 /** 第一次打开就展开着的只有这两行（稿 §10.9）：几张大图一起放着也不把「我的文件夹」顶下去。自己展开过的照旧记着。 */
 const FIRST_OPEN = new Set(['g:maps', 'g:mine'])
 const state = useFolds(noteFolds, { query, first: (k) => FIRST_OPEN.has(k), all: () => folds(model.value.roots).map((n) => n.key), stay: () => chainTo(model.value.roots, (n) => n.key === selected.value)?.above.map((n) => n.key) ?? [] }), { searching, setOpen, allOpen, toggleAll } = state

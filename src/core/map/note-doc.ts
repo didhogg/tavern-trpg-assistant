@@ -186,13 +186,13 @@ function cellIn(v: unknown): CellIn {
   if (typeof v === 'string') return line(inlineOf(v), null)
   if (typeof v === 'number') return line(textNodes(String(v), []), { num: v })
   if (!object(v)) return line([], { as: v })
-  if (v.type !== 'cell' && v.type !== 'cellHeader') return { content: fitBox([blockIn(v)]), span: 1, cell: { block: true } }
+  if (v.type !== 'cell' && v.type !== 'cellHeader') return { content: fitBox(keepBoxes([blockIn(v)])), span: 1, cell: { block: true } }
   // 撞了记号的字才用的保底写法，不是作者的格子
   if (v.type === 'cell' && isText(v.entry) && has(v, ['type', 'entry'])) return line(inlineOfRuns(v.entry.runs), null)
   const span = typeof v.width === 'number' && v.width > 1 ? v.width : 1, meta = rest(v, ['entry'])!
   if (v.entry === undefined) return line(textNodes(rollText(v.roll), []), { meta, bare: true }, span)
   if (isLine(v.entry)) return line(lineIn(v.entry), { meta }, span)
-  return { content: typeof v.entry === 'number' ? [para(textNodes(String(v.entry), []))] : fitBox([blockIn(v.entry)]), span, cell: { meta, ...(typeof v.entry === 'number' ? { num: v.entry } : {}) } }
+  return { content: typeof v.entry === 'number' ? [para(textNodes(String(v.entry), []))] : fitBox(keepBoxes([blockIn(v.entry)])), span, cell: { meta, ...(typeof v.entry === 'number' ? { num: v.entry } : {}) } }
 }
 function cellOut(c: DocNode): unknown {
   const info = (object(c.attrs?.cell) ? c.attrs.cell : {}) as Row, blocks = c.content ?? []
@@ -233,6 +233,26 @@ function tableIn(v: unknown): DocNode | null {
   const content = [...heads.map((h, i) => line('tableHeader', h, null, multi ? i : undefined)), ...rows.map((r) => line('tableCell', r.cells, r.row))]
   return { type: 'table', attrs: { caption: typeof v.caption === 'string' ? v.caption : null, meta: rest(v, ['type', 'caption', 'colLabels', 'colLabelRows', 'colStyles', 'rows']) }, content }
 }
+/** 表上下的字（引言、结语、脚注）：和表一起装在一层壳里，各是能改字的一段。 */
+const TABLE_PARTS = ['intro', 'outro', 'footnotes'] as const
+const TABLE_WRAP = 'trpgTableText'
+function tableWithText(v: Row): DocNode | null {
+  const parts = TABLE_PARTS.filter((k) => Array.isArray(v[k]) && (v[k] as unknown[]).length)
+  if (!parts.length) return null
+  const table = tableIn(Object.fromEntries(Object.entries(v).filter(([k]) => !parts.includes(k as typeof parts[number]))))
+  if (!table) return null
+  const part = (k: typeof parts[number]): DocNode => node('group', (v[k] as unknown[]).map(itemIn), { data: { type: k }, key: 'entries' })
+  return node('group', [...(parts.includes('intro') ? [part('intro')] : []), table, ...parts.filter((k) => k !== 'intro').map(part)], { data: { type: TABLE_WRAP, keys: Object.keys(v).filter((k) => parts.includes(k as typeof parts[number])) }, key: 'entries' })
+}
+/** 壳 → 一张带引言、结语、脚注的表；表被删了 = 剩下的字照普通段落存。 */
+function tableTextOut(n: DocNode): unknown {
+  const kids = n.content ?? [], table = kids.find((k) => k.type === 'table')
+  const partOf = (k: DocNode): string => String((k.attrs?.data as Row | undefined)?.type ?? '')
+  const found = new Map(kids.filter((k) => (TABLE_PARTS as readonly string[]).includes(partOf(k))).map((k) => [partOf(k), (k.content ?? []).map((b) => blockOut(b))]))
+  const loose = kids.filter((k) => k !== table && !found.has(partOf(k))).map((b) => blockOut(b))
+  if (!table) return { type: 'entries', entries: [...[...found.values()].flat(), ...loose] }
+  return { ...tableOut(table), ...Object.fromEntries(found) }
+}
 function tableOut(n: DocNode): Row {
   const rows = n.content ?? []
   const isHead = (r: DocNode): boolean => !!r.content?.length && r.content.every((c) => c.type === 'tableHeader')
@@ -267,13 +287,14 @@ function shellIn(v: Row): DocNode | null {
   const list = inside === undefined ? [] : Array.isArray(inside) ? inside : [inside]
   const blocks = shell.list || single ? list.map(itemIn) : flatten(list, 0)
   const name: DocNode[] = typeof v.name === 'string' ? [node('groupName', inlineOf(v.name))] : []
-  return node('group', [...name, ...blocks], { data: rest(v, ['name', key]) ?? {}, key: inside === undefined ? null : key })
+  const need = typeof v.prerequisite === 'string' && v.prerequisite ? [shown(`先决条件：${v.prerequisite}`)] : []
+  return node('group', [...name, ...need, ...blocks], { data: rest(v, ['name', key]) ?? {}, key: inside === undefined ? null : key })
 }
 /** 列表里的一项：正好一块。 */
 function itemIn(x: unknown): DocNode { return (object(x) && x.type !== 'list' ? shellIn(x) : null) ?? blockIn(x) }
 function shellOut(n: DocNode): Row {
   const data = (object(n.attrs?.data) ? n.attrs.data : {}) as Row, key = typeof n.attrs?.key === 'string' ? n.attrs.key : null
-  const [first, ...rest_] = n.content ?? [], named = first?.type === 'groupName', blocks = named ? rest_ : n.content ?? []
+  const [first, ...rest_] = n.content ?? [], named = first?.type === 'groupName', blocks = (named ? rest_ : n.content ?? []).filter((b) => b.type !== 'shownText')
   const name = named ? { name: headingName(first!) } : {}
   const type = String(data.type ?? 'entries'), shell = SHELLS[type]
   if (key === null && !blocks.length) return { ...data, ...name }
@@ -292,12 +313,23 @@ export function fitBox(blocks: readonly DocNode[]): DocNode[] {
   return blocks.flatMap((b): DocNode[] => {
     if (b.type === 'heading') return [bold(b.content)]
     if (b.type === 'callout' || b.type === 'quote') return fitBox(b.content ?? [])
-    if (b.type === 'card') return [para([cardName(b)])]
     if (b.type === 'secretBlock') return [{ ...b, type: 'secretInner', content: full(oneSecret(fitBox(b.content ?? []))) }]
     if (b.type === 'group' || b.type === 'groupInner') return [{ ...b, type: 'groupInner', content: (b.content ?? []).flatMap((c) => (c.type === 'groupName' ? [c] : fitBox([c]))) }]
     return [b]
   })
 }
+/** 资料里框套框（读进来时）：里面那个框当一层壳留着，出处、名字这些看不见的格子不丢。用户在编辑器里套框仍照 fitBox 拆开。 */
+function keepBoxes(blocks: readonly DocNode[]): DocNode[] {
+  return blocks.map((b): DocNode => {
+    const content = b.content && keepBoxes(b.content)
+    if (b.type !== 'callout' && b.type !== 'quote') return content ? { ...b, content } : b
+    const { by: _by, ...meta } = (object(b.attrs?.meta) ? b.attrs.meta : {}) as Row
+    const from = typeof meta.from === 'string' && meta.from ? [shown(`—— ${meta.from}`)] : []
+    return node('group', [...(content ?? []), ...from], { data: { type: b.type === 'callout' ? 'inset' : String(b.attrs?.kind ?? 'quote'), ...meta }, key: 'entries' })
+  })
+}
+/** 只显示的一行字（出处、朗读框的名字、先决条件）：原来的值照旧记在壳上，这一行不存进正文。 */
+const shown = (text: string): DocNode => ({ type: 'shownText', attrs: { text } })
 /** 卡片放不进去的地方只留名字。 */
 export function cardName(card: DocNode): DocNode {
   const d = (card.attrs?.data ?? {}) as Row, name = String(d.displayName ?? d.name ?? '')
@@ -313,7 +345,7 @@ function blockIn(v: unknown): DocNode {
   if (!object(v)) return typeof v === 'number' ? para([{ type: 'text', text: String(v) }]) : raw
   switch (v.type) {
     case 'list': return listIn(v) ?? shellIn(v) ?? raw
-    case 'table': return tableIn(v) ?? raw
+    case 'table': return tableWithText(v) ?? tableIn(v) ?? raw
     case 'hr': return has(v, ['type']) ? { type: 'horizontalRule' } : raw
     case 'image': return object(v.href) ? { type: 'image', attrs: { data: v } } : raw
     case 'statblock': case 'trpgCard': return { type: 'card', attrs: { data: v } }
@@ -325,9 +357,9 @@ function blockIn(v: unknown): DocNode {
     // 名字、谁说的没有单独的格子：读成框里的一行字（名字 = 加粗的第一行，谁说的 = 最后一行"—— 某某"）。
     // 没改过的整条照抄（Kept），改了才按屏幕上的字存，不再写 name / by。里面带名字的小节照样是带名字的一段
     case 'inset': return Array.isArray(v.entries) && (v.name === undefined || typeof v.name === 'string')
-      ? { type: 'callout', attrs: { meta: rest(v, ['type', 'name', 'entries']) }, content: full([...(v.name ? [para(inlineOf(v.name).map((n) => withMarks(n, [...namesOf(n), 'bold'])))] : []), ...fitBox(v.entries.map(itemIn))]) } : raw
+      ? { type: 'callout', attrs: { meta: rest(v, ['type', 'name', 'entries']) }, content: full([...(v.name ? [para(inlineOf(v.name).map((n) => withMarks(n, [...namesOf(n), 'bold'])))] : []), ...fitBox(keepBoxes(v.entries.map(itemIn)))]) } : raw
     case 'quote': case 'insetReadaloud': return Array.isArray(v.entries) && (v.by === undefined || typeof v.by === 'string')
-      ? { type: 'quote', attrs: { kind: v.type, meta: rest(v, ['type', 'by', 'entries']) }, content: full([...fitBox(v.entries.map(itemIn)), ...(v.by ? [para(inlineOf(`—— ${v.by}`))] : [])]) } : raw
+      ? { type: 'quote', attrs: { kind: v.type, meta: rest(v, ['type', 'by', 'entries']) }, content: full([...(typeof v.name === 'string' && v.name ? [shown(v.name)] : []), ...fitBox(keepBoxes(v.entries.map(itemIn))), ...(v.by ? [para(inlineOf(`—— ${v.by}`))] : []), ...(typeof v.from === 'string' && v.from ? [shown(`—— ${v.from}`)] : [])]) } : raw
     default: return shellIn(v) ?? raw
   }
 }
@@ -349,7 +381,7 @@ function blockOut(n: DocNode): unknown {
     case 'paragraph': return lineOut(n.content)
     case 'bulletList': case 'orderedList': case 'taskList': return listOut(n)
     case 'table': return tableOut(n)
-    case 'group': case 'groupInner': return shellOut(n)
+    case 'group': case 'groupInner': return (n.attrs?.data as Row | undefined)?.type === TABLE_WRAP ? tableTextOut(n) : shellOut(n)
     case 'horizontalRule': return { type: 'hr' }
     case 'secretBlock': case 'secretInner': return { type: 'trpgSecret', entries: inside() }
     case 'hiddenBlock': return { type: 'trpgHidden', n: Number(n.attrs?.n) }
@@ -397,6 +429,7 @@ function sections(blocks: readonly DocNode[], kept?: Kept): unknown[] {
     const same = kept?.find(blocks, keys, i, stack.length > 0)
     if (same) { if (same.headed) stack.length = 0; into().push(same.entry); i += same.size - 1; continue }
     const n = blocks[i]!
+    if (n.type === 'shownText') continue
     if (n.type !== 'heading') { into().push(blockOut(n)); continue }
     const depth = depthOf(n)
     while (stack.length && stack.at(-1)!.depth >= depth) stack.pop()

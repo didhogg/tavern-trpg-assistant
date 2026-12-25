@@ -6,6 +6,7 @@ import type { Transaction } from '@tiptap/pm/state'
 import type { NodeView } from '@tiptap/pm/view'
 import { imageOfEntry } from '../../../core/map/ref-images'
 import { iconSvg } from '../../kit/icon-svg'
+import { entriesText } from '../../../core/map/journal'
 import { noteSchema } from './schema'
 import { tableView, type TableHooks } from './table/view'
 
@@ -81,6 +82,7 @@ function dropRollSettings(tr: Transaction, at: number): void {
 const boxed = (kind: 'callout' | 'quote'): Maker => ({ node }) => {
   const dom = kind === 'callout' ? el('aside', 'nw-callout') : el('blockquote', 'nw-quote'), inner = el('div', 'nw-in')
   dom.append(inner)
+  // 引文出自哪里：只显示
   return { dom, contentDOM: inner, update: (next) => next.type === node.type }
 }
 /** 盖着的秘密：页面里没有那些字，只有差不多长短的一排空格子（几个字的），或者一条（整段、表格、图片、卡片）。 */
@@ -105,8 +107,9 @@ const image = (h: BodyHooks): Maker => ({ node, getPos }) => {
   const dom = el('figure', 'nw-img'), img = el('img', 'nw-img__pic', { draggable: false }), cap = el('figcaption', 'nw-img__cap')
   dom.append(img, cap)
   const paint = (): void => {
-    const d = cur.attrs.data as Record<string, unknown>, got = imageOfEntry(d), title = got?.title ?? ''
-    img.alt = title; cap.textContent = title; cap.hidden = !title
+    const d = cur.attrs.data as Record<string, unknown>, got = imageOfEntry(d), title = entriesText(got?.title ?? ''), credit = typeof d.credit === 'string' ? entriesText(d.credit) : ''
+    img.alt = title; cap.textContent = title; cap.hidden = !title && !credit
+    if (credit) cap.append(el('small', 'nw-img__credit', { textContent: title ? ` · ${credit}` : credit }))
     // 小、中、满（作者的 maxWidth）；窄的地方一律占满，由样式管
     const w = typeof d.maxWidth === 'number' && d.maxWidthUnits === '%' ? d.maxWidth : null
     dom.style.setProperty('--nw-img-w', w ? `${w}%` : '100%')
