@@ -24,9 +24,9 @@ export interface NearbyRow {
   distancePercent: number; direction: string; location?: Point; areas?: string[]; adjacent?: boolean
 }
 
-function poiAreaNames(index: Index, marker: Point, sceneName: string) {
-  const hit = areasAt(index.areas, marker.x, marker.y)[0]
-  const chain = areaChain(index.areas, hit, marker.x, marker.y)
+function poiAreaNames(index: Index, marker: Point, sceneName: string, own: string) {
+  const hit = areasAt(index.areas, marker.x, marker.y).find((r) => r.key !== own) // 图钉在自己的区块里，不写自己
+  const chain = areaChain(index.areas, hit, marker.x, marker.y).filter((r) => r.key !== own)
   const normalized = (name: string) => name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
   if (chain.length && normalized(chain.at(-1)!.name) === normalized(sceneName)) chain.pop()
   return chain.map(r => r.name.trim()).filter(Boolean).slice(0, 2)
@@ -42,7 +42,7 @@ export function buildNearby(index: Index, anchor: Point, width: number, radius?:
   }
   for (const marker of index.markers) {
     if (Math.hypot(marker.x - anchor.x, marker.y - anchor.y) > range) continue
-    rows.push({ key: marker.key, name: marker.name, kind: 'place', layerId: marker.layerId, ...metrics(marker), areas: poiAreaNames(index, marker, sceneName) })
+    rows.push({ key: marker.key, name: marker.name, kind: 'place', layerId: marker.layerId, ...metrics(marker), areas: poiAreaNames(index, marker, sceneName, marker.key) })
   }
   for (const hit of linesNear(index.roads, anchor.x, anchor.y, range)) {
     const road = index.streets[hit.index]
@@ -51,7 +51,10 @@ export function buildNearby(index: Index, anchor: Point, width: number, radius?:
   const { adjacent, nearby } = areaNeighborhood(index.areas, anchor.x, anchor.y, range)
   const neighbors = new Set(adjacent.flatMap(row => row.neighbors))
   const regionLayer = new Map(index.regions.map(r => [r.key, r.layerId]))
+  // 一个地点只算一个：带区块的图钉按图钉算一行
+  const pinned = new Set(index.markers.map((m) => m.key))
   for (const region of [...neighbors, ...nearby]) {
+    if (pinned.has(region.key)) continue
     // 距离取到边界（含洞的边界）的最短距离，避免狭长区块中心远在半径外。
     const closest = nearestOnBoundary(index.areas, region.key, anchor.x, anchor.y)
     if (closest) rows.push({ key: region.key, name: region.name, kind: 'region', layerId: regionLayer.get(region.key) ?? '', ...metrics(closest), adjacent: neighbors.has(region) })

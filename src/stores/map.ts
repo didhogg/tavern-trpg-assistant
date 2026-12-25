@@ -1,5 +1,6 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
+import { pinFaces } from '../core/map/pin-areas'
 import { defineStore } from 'pinia'
 import { computed, nextTick, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useAppStore } from './app'
@@ -873,7 +874,7 @@ export const useMapStore = defineStore('map', () => {
     return [...ids]
   })
   const src = useMapSources({ app, raw, wanted, positions: computed(() => view.value.positions), scenes, write, readOnly, areas: (pack, prop, corpus, areas) => areasInCorpus(libSvc(), pack, prop as CorpusProp, corpus, areas) })
-  const { sources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, tableLayers } = src
+  const { areaAlias, sources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, tableLayers } = src
   /** 全部图层（所有图；新来源只含已打开目录的；没整层读的子层只有按编号取出的几个要素，count 是真实总数）。 */
   /** 限知：设了秘密的要素整个不出现（画布、搜索、附近、计数都读这一份）；没有秘密的图层原样不复制。 */
   const allLayers = computed(() => {
@@ -1009,7 +1010,7 @@ export const useMapStore = defineStore('map', () => {
   function regionsOn(sceneId: string, levelId: string | null = null): MapLayer[] {
     const s = byId.value.get(sceneId)
     if (!s) return []
-    const l = levelOn(s, levelId), b = baseOn(s, l), from = layersOn(allLayers.value, sceneId, l?._id ?? null).flatMap((x) => { const r = x.spatial?.chain ? asRegions(x) : null; return r ? [r] : [] }), sign = JSON.stringify(b), key = `${sceneId}|${l?._id ?? ''}`, old = regionsKept.get(key)
+    const l = levelOn(s, levelId), b = baseOn(s, l), from = layersOn(allLayers.value, sceneId, l?._id ?? null).flatMap((x) => { const own = x.spatial?.set?.chain === false ? null : pinFaces(x), r = x.spatial?.chain ? asRegions(x) : own ? asRegions(own) : null; return r ? [r] : [] }), sign = JSON.stringify(b), key = `${sceneId}|${l?._id ?? ''}`, old = regionsKept.get(key)
     if (old && old.base === sign && old.from.length === from.length && old.from.every((x, i) => x === from[i])) return old.out
     const out = from.flatMap((x) => { const toPx = toScenePx(b, x); return toPx ? [projectLayer(x, toPx)] : [] })
     regionsKept.set(key, { from, base: sign, out })
@@ -1026,7 +1027,7 @@ export const useMapStore = defineStore('map', () => {
   }
   /** 按键（图层编号/要素编号）找当前图上的要素。 */
   //   当前层上没有时再找本战役别的图 / 别的层（数据表页的「详情」看的可能不是当前层上的数据）。
-  const featureAt = (key: string) => findFeature(sceneLayers.value, key) ?? findFeature(allLayers.value, key) ?? findFeature(tableLayers.value, key)
+  const featureAt = (given: string) => { const key = areaAlias.value.get(given) ?? given; return findFeature(sceneLayers.value, key) ?? findFeature(allLayers.value, key) ?? findFeature(tableLayers.value, key) }
   /** 要素的代表点（场景像素；画不了的层 = null）。 */
   function featurePoint(key: string): { x: number; y: number } | null {
     const hit = featureAt(key)

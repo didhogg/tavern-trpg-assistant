@@ -88,32 +88,22 @@ export function createMapCommands() {
           const { availableMaps } = new P.CorpusMapImageExtractorFvtt().getMutMapMeta({ body: tuple, head, corpusType: op.prop })
           const want = op.maps ? new Set(op.maps) : null
           const entries = Object.values(availableMaps as Record<string, Record<string, any>>).flatMap((x) => Object.values(x)).filter((e: any) => !want || want.has(authorMapKey(e) ?? ''))
-          // 小窗里临时日志 → 区块编号：只在这张图自己的区块里反查作者对照表（作者按 mapRegion.area 查表建图钉；几个区块编号可能共用同一页同一锚点，不能整表反查）
-          const meta = runInfo.vetAreaIdToFoundryJournalMeta as Record<string, any>
-          const areaOfEntry = (ent: any): Map<string, string[]> => {
-            const out = new Map<string, string[]>()
-            for (const g of (ent.mapRegions ?? ent._parentEntry?.mapRegions ?? []) as any[]) {
-              const m = g?.area ? meta[g.area] : null
-              if (!m) continue
-              const k = `${m.idJournalEntry}|${m.idPage}|${m.uuidPartAnchor ?? ''}`
-              const cur = out.get(k) ?? []; if (!cur.includes(g.area)) cur.push(g.area); out.set(k, cur) // 同一处正文可以有好几个区块（作者数据里同一个 area 可以有好几个多边形，每个多边形一个图钉）；不同 area 指同一处才分不清
-            }
-            return out
-          }
           const out: MapCorpusResult['scenes'] = []
           const importer = new P.ImporterMap(); await importer.pInit()
           for (const ent of entries) {
             const had = new Set(g.game.scenes.keys())
             try { await importer.pImportEntry(ent, new P.ImportOpts({ vetAreaIdToFoundryJournalMeta: runInfo.vetAreaIdToFoundryJournalMeta })) } catch (e) { problems.push(`作者导入「${ent.name ?? ent.id}」没成功：${e instanceof Error ? e.message : String(e)}`); continue }
-            const areaOf = areaOfEntry(ent)
+            // 作者给一张图建的第几个图钉就是 mapRegions 第几个（不按日志页和标题反查：标题重名会认错）
+            const regions = (ent.mapRegions ?? ent._parentEntry?.mapRegions ?? []) as Array<{ area?: string }>
             for (const scene of g.game.scenes.contents.filter((x: any) => !had.has(x.id))) {
-              const obj = scene.toObject()
-              obj.notes = (obj.notes ?? []).map((n: any) => {
+              const obj = scene.toObject(), notes = (obj.notes ?? []) as any[]
+              if (notes.length && notes.length !== regions.length) problems.push(`「${obj.name}」图钉 ${notes.length} 个、区块 ${regions.length} 个，个数对不上，图钉没有记下出处`)
+              obj.notes = notes.map((n: any, i: number) => {
+                const area = notes.length === regions.length ? regions[i]?.area : undefined
+                if (!area) return n
                 const anchor = n.flags?.plutonium?.journalPageHeaderAnchor ?? ''
-                const areas = areaOf.get(`${n.entryId}|${n.pageId}|${anchor}`)
-                if (!areas?.length) { problems.push(`「${obj.name}」的图钉「${n.text}」找不到作者对照表里的区块`); return n }
                 const { entryId: _e, pageId: _p, ...rest } = n
-                return { ...rest, entryId: null, pageId: null, flags: { ...(n.flags ?? {}), 'trpg-assistant': { ...(n.flags?.['trpg-assistant'] ?? {}), libRef: { prop: op.prop, corpus: head.id, source: head.source, area: areas[0], anchor, ...(areas.length > 1 ? { sameAnchorAreas: areas } : {}) } } } }
+                return { ...rest, entryId: null, pageId: null, flags: { ...(n.flags ?? {}), 'trpg-assistant': { ...(n.flags?.['trpg-assistant'] ?? {}), libRef: { prop: op.prop, corpus: head.id, source: head.source, area, anchor } } } }
               })
               out.push({ map: { key: authorMapKey(ent), id: ent.id ?? null, imageType: String(ent.imageType), name: ent.name ?? null, href: ent.href ?? null, parent: ent.mapParent ?? null, parentKey: authorMapKey(ent.mapParent) }, scene: obj })
             }

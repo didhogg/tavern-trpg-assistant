@@ -131,7 +131,8 @@ export function hitStack(items: Pick<DrawItems, 'regions' | 'streets' | 'markers
   }
   regions.sort((a, b) => a.a - b.a)
   const areas = regions.map((r) => r.key), yes = (k: string): boolean => named.has(k), no = (k: string): boolean => !named.has(k)
-  const order = [...markers, ...lines.filter(yes), ...areas.filter(yes), ...lines.filter(no), ...areas.filter(no)]
+  // 带区块的图钉在点和面里是同一个键：只列一次
+  const order = [...new Set([...markers, ...lines.filter(yes), ...areas.filter(yes), ...lines.filter(no), ...areas.filter(no)])]
   return { markers, lines, regions: areas, order, first: lines.some(yes) ? lines.filter(yes) : areas.some(yes) ? [] : lines }
 }
 /** 要弹叠选卡的那一档：这个位置有点就只看点（≥ 2 个才弹，点永远压过线和面）；没有点才看线（≥ 2 条才弹）；不用弹 = null。 */

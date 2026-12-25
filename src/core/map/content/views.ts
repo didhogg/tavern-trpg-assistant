@@ -221,6 +221,14 @@ export const editIdsOf = (s: SourceDoc, item: string): string[] => Object.keys(s
  * fixed：读取器登记的格式定死容器名（registry.ts fixedItems）。extraOf：挂着的那一行资料现在的值（那张表里改过的算改过以后的；删了 = null）。
  * 当表用的（as = table）不在这里：画布和要素树不列表里的行，见 content/tables.ts。
  */
+/** 图钉层记下原件次序和是哪本书的；区块层记下哪本书的、一共几个（pin-areas.ts 按次序配）。 */
+function pairFacts(item: CatalogItem, objs: ReadonlyArray<{ id: string | number; value: unknown }>): { pinOrder?: { corpus: string; ids: string[] }; regionOf?: { corpus: string; total: number } } {
+  if (item.kind === 'mapRegions' && typeof item.detail.corpus === 'string') return { regionOf: { corpus: item.detail.corpus, total: typeof item.detail.regionCount === 'number' ? item.detail.regionCount : Math.max(0, ...objs.map((o) => Number(String(o.id).slice(1)) + 1)) } }
+  if (item.kind !== 'notes') return {}
+  const corpora = new Set(objs.flatMap((o) => { const v = o.value as { flags?: { 'trpg-assistant'?: { libRef?: { corpus?: unknown } } } } | null, c = v?.flags?.['trpg-assistant']?.libRef?.corpus; return typeof c === 'string' ? [c] : [] }))
+  return corpora.size === 1 ? { pinOrder: { corpus: [...corpora][0]!, ids: objs.map((o) => String(o.id)) } } : {}
+}
+
 export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly string[] = [], sceneOf: (scene: string) => SceneFacts | null = () => null, titleOf: (s: SourceDoc, ref: unknown) => string | undefined = () => undefined, extraOf: (s: SourceDoc, x: RecordExtra) => RecordExtra | null = (_s, x) => x): MapLayer[] {
   const out: MapLayer[] = []
   if (s.parent) return out // 工程引用的文件：图上只出工程自己的图层（指向这份文件的缓存），不重复出一份
@@ -331,6 +339,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         },
         meta: {
           reader: s.reader, readerKind: item.kind, originalName: item.name, fixedName,
+          ...(full ? pairFacts(item, objs) : {}),
           ...(Array.isArray(item.detail.group) ? { group: item.detail.group as string[] } : {}),
           ...(typeof item.detail.treeOrder === 'number' ? { order: item.detail.treeOrder } : {}),
           ...(typeof item.detail.exclusive === 'string' ? { exclusive: item.detail.exclusive } : {}),

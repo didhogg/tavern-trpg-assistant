@@ -85,7 +85,7 @@ export interface TextLook { size: number; color: string | null }
 export interface DrawItems {
   /** polygons = 每个面的外环（现有画法用）；geometry = 完整的面（含洞、多面，场景像素；空间计算用）。 */
   /** ghost = 底图上已经画着（SVG 里标出的地点）：不再画一层，点选、高亮、名字照常；drawnName = 名字也已经画着，或者作者没起名字、只有我们拼的编号：图上不写。 */
-  regions: Array<{ ghost?: true; drawnName?: true; key: string; layerId: string; id: string; name: string; /** 作者 / 用户给了名字；false = name 是「…（未命名）」，标注不画（没写 = 当有名字）。 */ named?: boolean; parentId?: string; polygons: Array<Array<[number, number]>>; geometry: Polygon | MultiPolygon; labelX?: number; labelY?: number; color: string; opacity: number; style?: FeatureStyle; /** 文档自己写的文字外观（FVTT 绘图文字的字号 = 场景像素、颜色）；标注按它画。 */ text?: TextLook; }>
+  regions: Array<{ /** 这是一个图钉带着的区块（键 = 图钉的键）：平时不画线、不写字，悬停和选中才亮。 */ own?: true; ghost?: true; drawnName?: true; key: string; layerId: string; id: string; name: string; /** 作者 / 用户给了名字；false = name 是「…（未命名）」，标注不画（没写 = 当有名字）。 */ named?: boolean; parentId?: string; polygons: Array<Array<[number, number]>>; geometry: Polygon | MultiPolygon; labelX?: number; labelY?: number; color: string; opacity: number; style?: FeatureStyle; /** 文档自己写的文字外观（FVTT 绘图文字的字号 = 场景像素、颜色）；标注按它画。 */ text?: TextLook; }>
   streets: Array<{ ghost?: true; drawnName?: true; key: string; layerId: string; id: string; name: string; type?: string; points: Array<[number, number]>; river: boolean; opacity: number; style?: FeatureStyle; /** 文档自己写的文字外观（FVTT 绘图文字的字号 = 场景像素、颜色）；标注按它画。 */ text?: TextLook; }>
   markers: Array<{ /** 图标后面垫一块自己颜色的底。 */ plate?: true; /** 图钉上写的一个字（作者给这一类写的），和字的颜色（空 = 自动）。 */ symbol?: { text: string; color: string }; ghost?: true; drawnName?: true; key: string; layerId: string; id: string; name: string; named?: boolean; categoryId: string; x: number; y: number; custom?: boolean; opacity: number; style?: FeatureStyle; /** 文档自己写的文字外观（FVTT 绘图文字的字号 = 场景像素、颜色）；标注按它画。 */ text?: TextLook; /** 统一有效图标（icon-resolve.ts）：画布只认它，不自己翻 _style。 */ icon?: PointIcon; iconLevel?: IconLevel }>
 }
@@ -115,6 +115,8 @@ export function drawItems(layers: ReadonlyArray<{ layer: MapLayer; toPx: (x: num
       // 颜色：对象自己的 → 所在文件夹的（作者 / 用户给分类定的）→ 图层的
       const cat = folderOf(l, f), st = !own?.color && cat?.color ? { ...own, color: cat.color } : own
       const style = { ...(st ? { style: st } : {}), ...(ghost ? { ghost: true as const, ...(f.properties._drawnName === true ? { drawnName: true as const } : {}) } : {}) }
+      const room = f.area ? areaGeometry(f.area) : null
+      if (room) out.regions.push({ own: true, key, layerId: l.id, id: f.id, name, named: nameValue(l, f) !== null, polygons: (room.type === 'Polygon' ? [room.coordinates[0] ?? []] : room.coordinates.map((p) => p[0] ?? [])).map((r) => r.map(pt)), geometry: mapArea(room, (p) => pt(p)), color, opacity, ...(st ? { style: st } : {}) })
       for (const g of partsOf(f.geometry)) {
       const area = areaGeometry(g)
       const tl = textLookOf(f.properties._text)

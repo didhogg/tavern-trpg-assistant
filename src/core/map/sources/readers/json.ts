@@ -311,7 +311,7 @@ export function readFiveToolsMaps(raw: Record<string, unknown>): JsonRead {
         items.push({
           key: regionKey, name: '区块', kind: 'mapRegions', what: 'thing', count: feats.length,
           detail: {
-            ...base, idSource: 'index', geometryFields: [{ name: 'mapRegions', type: 'Polygon' }], naming: { field: 'name', by: 'format' }, coords: 'pixel',
+            ...base, idSource: 'index', regionCount: (img.mapRegions as unknown[]).length, geometryFields: [{ name: 'mapRegions', type: 'Polygon' }], naming: { field: 'name', by: 'format' }, coords: 'pixel',
             ...(width && height ? { pixelFrame: { width, height } } : {}), propertyKeys: ['area'],
           },
         })

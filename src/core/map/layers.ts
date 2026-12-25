@@ -96,6 +96,10 @@ export interface LayerCaps {
 }
 /** 新来源子层的原始组织和结构：都是读取器真实报出来的，不另编。 */
 export interface LayerMeta {
+  /** 书里地图的图钉层：原件里的次序（配区块用）。 */
+  pinOrder?: { corpus: string; ids: string[] }
+  /** 书里地图的区块层：哪本书的、原件里一共几个。 */
+  regionOf?: { corpus: string; total: number }
   /** 读取器登记名、读取器自己的种类说法（GDAL vector / attributes、QGIS vector:ogr、UVTT array、FVTT Scene…）。 */
   reader: string
   readerKind: string
@@ -165,6 +169,8 @@ export interface LayerOrigin {
 export interface LayerSpatial { nearby: boolean; chain: boolean; set?: { nearby?: boolean; chain?: boolean } }
 export interface MapFeature {
   id: string; geometry: Geometry | null; properties: Record<string, unknown>
+  /** 书里的图钉带着的区块（场景像素，pin-areas.ts 现算，不存）：点它里面就是点这个图钉。 */
+  area?: Geometry
   /** 附属资料里说同一个东西的内容（来自哪份文件、哪个列表、原样内容）。 */
   extra?: Array<{ file: string; list: string; value: Record<string, unknown> }>
   /** 作者数据里自带的 note 字段原文（properties.note 是插件的笔记挂接，两回事）。 */

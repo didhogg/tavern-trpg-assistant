@@ -85,6 +85,7 @@ export function attachLabels(lf: L.Map, o: LabelOpts): LabelLayer {
       cands.push({ key: s.key, text, kind: 'line', prio: f ?? PRIO.line, line, ...measure(text, lookOf(s.key, 'line', s.text)) })
     }
     for (const r of items.regions) {
+      if (r.own) continue
       const f = forced(r.key)
       if (r.named === false && f === null) continue
       if (skip(f)) continue

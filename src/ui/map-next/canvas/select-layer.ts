@@ -37,10 +37,11 @@ export function selectLayer(stage: Stage): { destroy(): void } {
   const map = useMapStore(), tools = useMapTools(), scope = effectScope()
   const sel = createSheet(stage, Z.select), pulse = createSheet(stage, Z.pulse), chosen = createSheet(stage, Z.pulse), pick = usePickStore()
   const markerOf = (key: string): Marker | undefined => map.featureItems.markers.find((x) => x.key === key)
-  function outline(sheet: Sheet, key: string, classes: readonly string[]): void {
+  /** areaOnly = 点本身另有记号，这里只描它带着的区块。 */
+  function outline(sheet: Sheet, key: string, classes: readonly string[], areaOnly = false): void {
     const h = map.featureAt(key), d = h && map.drawable.find((x) => x.layer.id === h.layer.id)
     if (!h?.feature.geometry || !d) return
-    const all = h.feature.geometry.type === 'GeometryCollection' ? h.feature.geometry.geometries : [h.feature.geometry]
+    const all = [...(areaOnly ? [] : h.feature.geometry.type === 'GeometryCollection' ? h.feature.geometry.geometries : [h.feature.geometry]), ...(h.feature.area ? [h.feature.area] : [])]
     for (const cls of classes) for (const s of all.map((x) => pxShape(x, d.toPx))) {
       if (s.kind === 'area') sheet.area(s.parts, cls); else if (s.kind === 'line') for (const p of s.parts) sheet.line(p, cls); else for (const p of s.parts.flat()) sheet.dot(p, 12, cls)
     }
@@ -53,7 +54,8 @@ export function selectLayer(stage: Stage): { destroy(): void } {
     const h = map.featureAt(s.id)
     if (!h || map.hiddenKeys.has(h.layer.id)) return // 图层在左栏藏起来了：画布上没有它，也不画选中
     const m = markerOf(s.id)
-    if (m) markSelected(sel, m, m, 2 ** stage.zoom()); else outline(sel, s.id, ['mn-selring mn-selring--outer', 'mn-selring mn-selring--inner'])
+    if (m) markSelected(sel, m, m, 2 ** stage.zoom())
+    outline(sel, s.id, ['mn-selring mn-selring--outer', 'mn-selring mn-selring--inner'], !!m)
   }
   /** 正在挑：选了的画一个勾（点上面、线和面描边、图块描框）。 */
   function drawPicked(): void {
@@ -71,7 +73,8 @@ export function selectLayer(stage: Stage): { destroy(): void } {
   function drawPulse(): void {
     pulse.clear()
     const key = focusKey(), m = key ? markerOf(key) : undefined
-    if (m) markFocused(pulse, m, m, 2 ** stage.zoom()); else if (key) outline(pulse, key, ['mn-pulse'])
+    if (m) markFocused(pulse, m, m, 2 ** stage.zoom())
+    if (key) outline(pulse, key, ['mn-pulse'], !!m)
   }
   let z = 0
   const off = stage.onRest(() => { if (z === stage.zoom()) return; z = stage.zoom(); drawSelected(); drawPulse() }) // 点的大小跟着缩放档走

@@ -85,8 +85,10 @@ export function featureLayer(stage: Stage, icons: IconImages, onPoints: () => vo
     return key ? by.get(key) : undefined
   }
   let bold: Feature | null = null
+  const rooms = new Map<string, Feature>() // 图钉带着的区块：指到图钉也整块亮
   const shapeLayer = new VectorLayer({ source: shapes, zIndex: Z.features, renderBuffer: 60, style: (f, res) => {
     const span = f.get('span') as number | undefined
+    if (f.get('own') && f !== bold) return undefined
     return span !== undefined && span / res < TINY && f !== bold ? undefined : pathStyle(f.get('look') as PathLook, f === bold ? HOVER_EXTRA : 0)
   } })
   const dotLayer = new VectorLayer({ source: dots, zIndex: Z.features + 1, renderBuffer: 60, style: (f, res) => dotStyle(f.get('marker') as Marker, f.get('color') as string, 1 / res) })
@@ -113,21 +115,21 @@ export function featureLayer(stage: Stage, icons: IconImages, onPoints: () => vo
   let drawnAt = 0
   const offRest = stage.onRest(() => { if (index && Math.abs(stage.zoom() - drawnAt) > 1e-6) { drawnAt = stage.zoom(); drawPoints(); onPoints() } })
   const emphasize = (f: Feature | null): void => {
-    const next = f?.get('look') ? f : null, was = bold
+    const next = f?.get('look') ? f : (f && rooms.get((f.get('marker') as Marker | undefined)?.key ?? '')) || null, was = bold
     if (next === was) return
     bold = next
     was?.changed(); next?.changed()
   }
   return {
     draw(next, palette, scene, quiet) {
-      items = next; colors = palette; bold = null
+      items = next; colors = palette; bold = null; rooms.clear()
       const out: Feature[] = []
       const add = (geometry: MultiPolygon | LineString, look: PathLook, name: string, calm: boolean, item: { region: DrawItems['regions'][number] } | { street: DrawItems['streets'][number] }): void => {
         const f = new Feature(geometry); f.set('look', look, true); f.set('name', name, true); f.set('item', item, true)
         if (calm) { const [a, b, c, d] = geometry.getExtent() as [number, number, number, number]; f.set('span', Math.max(c - a, d - b), true) }
         out.push(f)
       }
-      for (const r of next.regions) { if (r.ghost) continue; const polys = ringsOf(r.geometry); if (polys.length) add(new MultiPolygon(polys.map((rings) => rings.map((ring) => ring.map(([x, y]) => [x, -y])))), areaLook(colors.get(r.layerId) ?? FALLBACK, r.style, quiet?.has(r.layerId)), r.name, !!quiet?.has(r.layerId) && r.style?.fillOpacity === undefined, { region: r }) }
+      for (const r of next.regions) { if (r.ghost) continue; const polys = ringsOf(r.geometry); if (polys.length) add(new MultiPolygon(polys.map((rings) => rings.map((ring) => ring.map(([x, y]) => [x, -y])))), areaLook(colors.get(r.layerId) ?? FALLBACK, r.style, quiet?.has(r.layerId)), r.name, !r.own && !!quiet?.has(r.layerId) && r.style?.fillOpacity === undefined, { region: r }); if (r.own && polys.length) { out.at(-1)!.set('own', true, true); rooms.set(r.key, out.at(-1)!) } }
       for (const s of next.streets) if (!s.ghost) add(new LineString(s.points.map(([x, y]) => [x, -y])), lineLook(colors.get(s.layerId) ?? FALLBACK, s.style, s.opacity, quiet?.has(s.layerId)), s.name, !!quiet?.has(s.layerId) && !s.style?.strokeWidth, { street: s })
       shapes.clear(true); shapes.addFeatures(out)
       const solid = next.markers.flatMap((m, i) => (m.ghost ? [] : [{ id: String(i), x: m.x, y: m.y, rank: m.icon ? 0 : 1 }]))

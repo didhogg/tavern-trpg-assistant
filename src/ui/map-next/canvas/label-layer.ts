@@ -58,6 +58,7 @@ export function labelLayer(stage: Stage, o: LabelOpts): { refresh(): void; destr
       cands.push({ key: l.key, text, kind: 'line', prio: f.prio ?? PRIO.line, line: l.points.map(([x, y]) => scr(x, y)), ...measure(l.key, 'line', text, l.text) })
     }
     for (const r of items.regions) {
+      if (r.own) continue
       const f = wants(r.key, r.named !== false, r.drawnName)
       if (!f) continue
       const rings = (r.geometry.type === 'Polygon' ? r.geometry.coordinates : r.geometry.coordinates.flat()).map((ring) => (ring as number[][]).map(([x, y]) => scr(x!, y!)))

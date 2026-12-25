@@ -5,6 +5,7 @@
 //     其余子层只按编号取几个：被修改过的、挂了笔记 / 关联的（都记在 edits 里）、被位置指着的——
 //     所以笔记、关联、跨图跳转、位置所在地点不受「这层恰好读没读」影响；搜索按页扫缓存，也不受影响。
 //   数量：目录里的真实数量；读取器报不出 = null（未知），不显示成 0。
+import { attachPinAreas } from '../core/map/pin-areas'
 import type { LngLatBox, TileId } from '../core/map/content/tiles'
 import { pageHint, type PageHint } from '../core/map/content/page-read'
 import { computed, shallowRef, watch, type ComputedRef } from 'vue'
@@ -81,7 +82,9 @@ export function useMapSources(d: Deps) {
     }
   }
   const viewsOf = (s: SourceDoc, l: LoadedSource) => sourceViews(s, l, fixedOf(s.reader), sceneOf, titleOf, (host, x) => liveExtra(sources.value, host, x))
-  const sourceLayerViews = computed(() => sources.value.flatMap((s) => { const l = loadedSources.value.get(s.id); return l ? viewsOf(s, l) : [] }))
+  const paired = computed(() => attachPinAreas(sources.value.flatMap((s) => { const l = loadedSources.value.get(s.id); return l ? viewsOf(s, l) : [] })))
+  const sourceLayerViews = computed(() => paired.value.layers)
+  const areaAlias = computed(() => paired.value.alias)
   /** 资料表（画布和要素树不列；改格子、笔记、关联认得它）。features 里只有改过的、挂了东西的那几行。 */
   const tableLayers = computed(() => sources.value.flatMap((s) => { const l = tableUse(s) ? loadedSources.value.get(s.id) : undefined; return l ? tableViews(s, l, fixedOf(s.reader)) : [] }))
   const setError = (id: string, e: { message: string; needsBuild: boolean } | null): void => {
@@ -125,7 +128,7 @@ export function useMapSources(d: Deps) {
         for (const v of viewsOf(s, l)) {
           if (v.scene !== sceneId || !v.pending) continue
           const item = v.origin!.item!
-          if (v.visible || v.spatial?.chain || v.spatial?.nearby) l = await s0.withItem(l, item)
+          if (v.visible || v.spatial?.chain || v.spatial?.nearby || v.meta?.regionOf || v.meta?.readerKind === 'mapRegions') l = await s0.withItem(l, item)
           else l = await s0.withObjects(l, item, [...editIdsOf(s, item), ...(positionKeys.value.get(v.id) ?? [])])
         }
         l = await tablePins(s, l)
@@ -474,5 +477,5 @@ export function useMapSources(d: Deps) {
     }))
   }
 
-  return { bringTables, layerInfo, layerFiles, catalog, catalogs, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, tableLayers, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, rasterRefOf, serviceTiles, serviceTile, searchFeatures, ensureFeature, retryFeature, removedLayers, restoreLayer, purgeLayer, setSourceWikiBase }
+  return { bringTables, layerInfo, layerFiles, catalog, catalogs, areaAlias, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, tableLayers, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, rasterRefOf, serviceTiles, serviceTile, searchFeatures, ensureFeature, retryFeature, removedLayers, restoreLayer, purgeLayer, setSourceWikiBase }
 }
