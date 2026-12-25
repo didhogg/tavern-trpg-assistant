@@ -54,6 +54,8 @@
 .trt-pick__row:hover { background: var(--bg-hover); }
 .trt-pick__row.is-on { background: var(--primary-tint); }
 .trt-colpick { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.trt-colrow { display: flex; align-items: center; gap: 2px; }
+.trt-colrow .trt-colpick { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .trt-cand { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; }
 .trt-cand small { color: var(--text3); }
 

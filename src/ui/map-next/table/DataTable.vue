@@ -220,10 +220,18 @@ const headEl = new Map<string, HTMLElement>()
 const keepHead = (key: string) => (el: unknown): void => { if (el instanceof HTMLElement) headEl.set(key, el) }
 function column(c: Column, key: string): void {
   if (key === 'asc' || key === 'desc') change({ sort: [{ col: c.key, ...(key === 'desc' ? { desc: true as const } : {}) }] })
-  else if (key === 'filter') filtering.value = { col: c.key, name: c.name, at: () => headEl.get(c.key)?.getBoundingClientRect() ?? null }
+  else if (key === 'filter') {
+    // 手机上没有表头，筛选单子贴着「列」按钮
+    const at = narrow.value ? colsAt.value : null
+    colsAt.value = null
+    filtering.value = { col: c.key, name: c.name, at: at ?? (() => headEl.get(c.key)?.getBoundingClientRect() ?? null) }
+  }
   else if (key === 'hide') change({ cols: shown.value.filter((x) => x.key !== c.key).map((x) => x.key) })
   else if (key === 'ref' && meta.value?.table) modal.open({ key: 'table-ref', title: `「${c.name}」指着哪里的东西？`, component: markRaw(RefColumnDialog), props: { table: meta.value.table, col: c.key }, variant: 'dialog', width: 460, height: 440 })
 }
+/** 手机上「列」单子里的行：名字列排在最前，它只能排和筛，不能藏。 */
+const sheetCols = computed(() => [...(nameColumn.value ? [{ key: nameColumn.value, name: nameHead.value, fixed: true }] : []), ...others.value.map((c) => ({ key: c.key, name: c.name, fixed: false }))])
+const canPick = computed(() => props.editing || props.fill)
 const arrow = (col: string): string => { const s = eff.value.sort?.find((x) => x.col === col); return s ? (s.desc ? '↓' : '↑') : '' }
 const colsAt = shallowRef<(() => DOMRect | null) | null>(null)
 function openCols(e: MouseEvent): void { const el = e.currentTarget as HTMLElement; colsAt.value = colsAt.value ? null : () => el.getBoundingClientRect() }
@@ -299,7 +307,7 @@ const cellOf = (r: Row, key: string): string => plainCell(r.values[key])
     <template v-else>
       <div class="trt-bar">
         <input v-model="search" class="trpg-input trt-search" type="search" autocomplete="off" :placeholder="searchHint" aria-label="搜这张表" data-testid="table-search" />
-        <button v-if="editing || fill" class="trpg-btn trpg-btn--small" type="button" :aria-expanded="!!colsAt" data-testid="table-cols" @click="openCols">显示的列 <Icon name="caret-down" :size="12" /></button>
+        <button v-if="narrow || canPick" class="trpg-btn trpg-btn--small" type="button" :aria-expanded="!!colsAt" data-pop-owner data-testid="table-cols" @click="openCols">{{ narrow ? '列' : '显示的列' }} <Icon name="caret-down" :size="12" /></button>
         <span class="trt-sp" />
         <template v-if="editing">
           <button class="trt-ic" type="button" :disabled="!done.length" title="撤销这张表里改的格子" aria-label="撤销" data-testid="table-undo" @click="step(true)"><Icon name="arrow-counter-clockwise" :size="15" /></button>
@@ -368,7 +376,15 @@ const cellOf = (r: Row, key: string): string => plainCell(r.values[key])
 
       <Pop v-if="colsAt" label="显示的列" :at="colsAt" role="dialog" @close="colsAt = null">
         <div class="trt-filter" data-testid="table-cols-pop">
-          <label v-for="c in others" :key="c.key" class="trt-colpick"><input type="checkbox" :checked="shown.some((x) => x.key === c.key)" @change="toggleCol(c.key)" />{{ c.name }}</label>
+          <template v-if="narrow">
+            <div v-for="c in sheetCols" :key="c.key" class="trt-colrow" :data-testid="`table-sheet-${c.key}`">
+              <label class="trt-colpick"><input v-if="canPick" type="checkbox" :disabled="c.fixed" :checked="c.fixed || shown.some((x) => x.key === c.key)" @change="toggleCol(c.key)" /><span>{{ c.name }} {{ arrow(c.key) }}</span></label>
+              <button type="button" class="trt-ic" :aria-label="`${c.name}从小到大`" title="从小到大" data-testid="table-sheet-asc" @click="column(c, 'asc')"><Icon name="sort-ascending" :size="15" /></button>
+              <button type="button" class="trt-ic" :aria-label="`${c.name}从大到小`" title="从大到小" data-testid="table-sheet-desc" @click="column(c, 'desc')"><Icon name="sort-descending" :size="15" /></button>
+              <button type="button" class="trt-ic" :aria-label="`筛选${c.name}`" title="筛选这一列" data-testid="table-sheet-filter" @click="column(c, 'filter')"><Icon name="funnel" :size="15" /></button>
+            </div>
+          </template>
+          <template v-else><label v-for="c in others" :key="c.key" class="trt-colpick"><input type="checkbox" :checked="shown.some((x) => x.key === c.key)" @change="toggleCol(c.key)" />{{ c.name }}</label></template>
         </div>
       </Pop>
       <FilterPop v-if="filtering" :at="filtering.at" :col="filtering.name" :has="filterOf(filtering.col).has" :picked="filterOf(filtering.col).picked" :load="() => model.values(filtering!.col)" @has="(t) => setHas(filtering!.col, t)" @pick="(v) => setPicked(filtering!.col, v)" @close="filtering = null" />

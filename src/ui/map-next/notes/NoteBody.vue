@@ -96,7 +96,10 @@ function saveTable(id: number, data: Record<string, unknown>): void {
 function zoomTable(id: number): void { const pos = dtables.get(id)?.at(); if (pos !== undefined) emit('table', pos) }
 function dropTable(id: number): void {
   const pos = dtables.get(id)?.at(), node = pos === undefined ? null : editor.state.doc.nodeAt(pos)
-  if (pos !== undefined && node?.type.name === 'dataTable') editor.view.dispatch(editor.state.tr.delete(pos, pos + node.nodeSize))
+  if (pos === undefined || node?.type.name !== 'dataTable') return
+  editor.view.dispatch(editor.state.tr.delete(pos, pos + node.nodeSize))
+  // 菜单收起时焦点会掉到外面，⌘Z 就按不回来了：放回正文（手指操作的不弹键盘，用工具条上的撤销）
+  if (!window.matchMedia?.('(pointer: coarse)').matches) setTimeout(() => editor.view.focus(), 50)
 }
 const paints = new Set<() => void>()
 watch(() => props.heads, () => editor.view.dispatch(editor.state.tr.setMeta(headsKey, true).setMeta('addToHistory', false)))

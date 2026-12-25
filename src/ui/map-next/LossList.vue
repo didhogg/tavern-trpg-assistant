@@ -40,5 +40,7 @@ const lines = computed(() => {
     <p v-else-if="!loss" class="trpg-field__hint" role="status">正在数会影响什么…</p>
     <p v-for="x in lines" :key="x" class="mn-remove__keep">{{ x }}</p>
     <Checkbox v-if="mine.length" v-model="withNotes" class="mn-form__check" data-testid="loss-notes">上面的 {{ mine.length }} 篇笔记也删掉</Checkbox>
+    <!-- 整张图、整份文件删的时候，上面还列着别的笔记名，这里写明说的是哪几篇 -->
+    <p v-if="mine.length && whole" class="trpg-field__hint" data-testid="loss-note-names">挂在要删的东西上的：{{ names(mine) }}</p>
   </div>
 </template>
