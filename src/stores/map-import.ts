@@ -2,6 +2,7 @@
 //   → 按计划落地（建地图集 / 图 / 层级、换底图、导入官方场景、导入日志，最后写来源记录）。落地全用地图 store 已有的动作；不另起存档结构。
 //   分配了才存（驾驶员 12-15）：计划里没分配到任何地图 / 层级 / 笔记库的来源不写存档，这一批新存的原件字节清掉。
 //   放到哪里沿用原来的归属规则：开着战役 = 只进当前战役；没开战役 = 地图库空间（进全局库要用户明确选，由外层入口决定 space）。
+import type { BookImport } from '../core/map/book-cut'
 import { planTables, tableFiles } from '../core/map/content/plan-tables'
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
 import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, mapBlockOf, backgroundOf, levelsOf, pluginFlags, type MapView, type SceneData } from '../core/map/data'
@@ -59,6 +60,8 @@ interface Deps {
   renameLevel: (id: string, levelId: string, name: string) => Promise<void>
   importScenes: (drafts: readonly SceneDraft[], target: { atlas: string | null; folder?: string | null; parent: string | null; name: string; quiet?: boolean }) => Promise<string[]>
   /** 给导进来的资料表各放一篇笔记（folder = 和地图同名的文件夹；null = 最外层）。 */
+  /** 资料库那本书的正文切成笔记放进来、挂到图钉上（newScenes = 这次新放进来的图）。 */
+  putBook: (book: BookImport, opts: { newScenes: ReadonlySet<string>; source: string }) => Promise<{ notes: number; problems: string[] }>
   tableNotes: (list: ReadonlyArray<{ name: string; scene: string | null; source: string; item: string }>) => Promise<void>
   /** 日志进笔记库；from = 日志来自哪条来源（笔记上记下）。交回「原编号 → 落地编号」。 */
   importJournal: (text: string, from?: string, to?: { into?: readonly string[]; folders?: readonly Record<string, unknown>[] }) => Promise<{ count: number; ids: Record<string, string> }>
@@ -225,6 +228,9 @@ export function useMapImport(d: Deps) {
   async function placePlan(a: ImportAnalysis, plan: ImportPlan, opts: { open?: boolean } = {}): Promise<PlaceResult> {
     const svc = d.svc()
     if (!svc) throw new Error('这个环境没有地图读取后台线程')
+    // 记书的那份原件不是地图资料：不参加分配，单独按笔记用途记下
+    const bookDoc = a.book ? a.docs.find((x) => x.entry === a.book!.file) : undefined
+    if (bookDoc) plan = { ...plan, puts: plan.puts.filter((x) => x.source !== bookDoc.id) }
     const problems = check(a, plan)
     if (problems.length) throw new Error(`导入计划有问题：${problems.join('；')}`)
     const doc = (id: string): SourceDoc => a.docs.find((x) => x.id === id)!
@@ -466,7 +472,12 @@ export function useMapImport(d: Deps) {
         const sc = u.scene ? d.byId.value.get(u.scene) : undefined
         if (!sc || (u.level && !levelsOf(sc).some((x) => x._id === u.level))) throw new Error(`「${s.name}」要挂的地图或层级没建出来`)
       }
+      if (bookDoc && !placed.some((x) => x.id === bookDoc.id)) placed.push({ ...bookDoc, uses: [{ as: 'notes', view: {} }] })
       if (placed.length) d.write((map) => putSources(map, withLinks([...hosts, ...placed], chosenLinks(a.relations?.links ?? [], plan.links))))
+      if (a.book && bookDoc) {
+        progress.value = { step: '写笔记', done: 0, total: 1 }
+        res.problems.push(...(await d.putBook(a.book, { newScenes: new Set(Object.values(res.maps)), source: bookDoc.id })).problems)
+      }
       // 换底图：这一层原来那份底图的用途解除（只这一处），免得一层挂两份底图
       const mine = new Set(placed.map((x) => x.id))
       for (const put of plan.puts) if (put.as === 'base' && isImage(put.source)) d.write((map) => releaseBaseUse(map, put.map.id, put.level.id, mine))

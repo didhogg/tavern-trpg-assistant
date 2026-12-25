@@ -31,6 +31,8 @@ import { parseSourceLayerId, sourceLayerScene } from '../core/map/content/views'
 import { DELETED, editKey, readSources, setSourceNotes } from '../core/map/sources/records'
 import { originId, type OriginNote } from '../core/map/origin-notes'
 import type { OriginPlace } from './map-origins'
+import { planBookPlace, type BookPin } from '../core/map/book-place'
+import type { BookCut } from '../core/map/book-cut'
 import type { MapFolderOp } from '../rules/kernel/frame/commands-map'
 
 type Row = Record<string, unknown>
@@ -749,6 +751,28 @@ export function useMapNotes(d: MapNotesDeps) {
     return { count: out.length, ids }
   }
 
+  /** 把切好的书放进笔记：缺的建上、图钉挂上、哪一节变成哪篇记在来源上，一次写完。pins = 这个战役里这本书的全部图钉。 */
+  async function putBook(cut: BookCut, opts: { full: boolean; pins: readonly BookPin[]; newScenes: ReadonlySet<string>; source: string }): Promise<{ notes: number; problems: string[] }> {
+    guard()
+    const at = d.context?.()
+    const plan = planBookPlace(rawMap(), { cut, ...opts })
+    const folders: Row[] = [], notes: Row[] = []
+    // 一批一批交官方类洗，几千篇时不一次全压进小窗
+    for (let i = 0; i < plan.folders.length; i += 50) folders.push(...await Promise.all(plan.folders.slice(i, i + 50).map((data) => d.kernelFolder({ kind: 'clean', type: NOTE_FOLDER_TYPE, data }))))
+    for (let i = 0; i < plan.notes.length; i += 50) notes.push(...await Promise.all(plan.notes.slice(i, i + 50).map((data) => d.kernelJournal(data))))
+    stillHere(at)
+    write((map) => {
+      let b = blockForWrite(map) as Row
+      const gone = new Set(plan.drop), move = new Map(plan.moves.map((m) => [m.note, m.folder]))
+      const journal = [...(Array.isArray(b.journal) ? b.journal as Row[] : []).filter((n) => !gone.has(String(n._id))).map((n) => (move.has(String(n._id)) ? { ...n, folder: move.get(String(n._id)), sort: 0 } : n)), ...notes]
+      b = { ...b, folders: [...(Array.isArray(b.folders) ? b.folders as unknown[] : []), ...folders], journal }
+      for (const a of plan.attaches) b = setFeatureProps(b, a.layer, [a.feature], { note: a.notes.length ? a.notes : undefined }) as Row
+      return setSourceNotes(b, plan.record) as Row
+    })
+    const missing = cut.missing.length ? [`书目里写了、正文里没有的小节 ${cut.missing.length} 个：${cut.missing.slice(0, 5).join('、')}${cut.missing.length > 5 ? ' 等' : ''}`] : []
+    return { notes: notes.length, problems: missing }
+  }
+
   /** 本机图片存进存档图片库（参考图、正文里的图），交回 trpg-asset/… 编号。 */
   async function storeImage(file: File): Promise<string> {
     if (!file.type.startsWith('image/')) throw new Error('这不是图片文件')
@@ -759,6 +783,6 @@ export function useMapNotes(d: MapNotesDeps) {
 
   return {
     notes, dropBorn, markNotes, carryNotes, putNote, repointPin, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, underNote, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, originPlace, isOriginNote, isDataNote, keepNotes, restorable, restoreOrigins, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
-    createNoteFolder, editNoteFolder, renameNoteFolder, beforeEcho, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, lostName, storeImage,
+    createNoteFolder, editNoteFolder, renameNoteFolder, putBook, beforeEcho, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, lostName, storeImage,
   }
 }

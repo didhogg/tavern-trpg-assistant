@@ -2,6 +2,7 @@
 //   → 库给作者原样（整条书目 + 已解析的正文，library/maps.ts corpusForImport）→ 结算小窗跑作者 Plutonium 的冒险地图导入（commands-map.ts mapCorpus）
 //   → 作者导出的场景（底图只存链接、图钉指回库里的区块编号）整份当一份 FVTT 场景文件，交给和本机文件同一个导入分析（认格式、计划、确认、回退都一样）。
 //   作者生成的图钉小圆图片随场景一起交进分析，当 FVTT 场景的依赖存下（不单成一层），图钉图标改指存下的那份。
+import { cutBook, type BookImport } from '../core/map/book-cut'
 import type { LocationAccess } from '../core/map/content/locations'
 import type { ImportInput, LibraryUnder } from '../core/map/content/import'
 import { authorMapKey } from '../library/map-identity'
@@ -18,7 +19,7 @@ export interface LibraryMapDeps {
 
 /** 最近一次从库里导入时作者那边报的问题（图钉对不上区块、某张图作者导入失败…）：analyzeFrom 的 problems 里也有。 */
 export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess['library']> {
-  return async (pack: string, ref: string, signal?: AbortSignal): Promise<{ inputs: ImportInput[]; problems: string[]; under: LibraryUnder[] }> => {
+  return async (pack: string, ref: string, signal?: AbortSignal): Promise<{ inputs: ImportInput[]; problems: string[]; under: LibraryUnder[]; book: BookImport }> => {
     const r = parseCorpusRef(ref)
     if (!r) throw new Error(`资料库引用「${ref}」看不懂（写法：adventure:编号 或 book:编号，可加 #图编号）`)
     const { head, data } = await corpusForImport(d.lib(), pack, r.prop, r.corpus)
@@ -45,10 +46,12 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     // 作者导入只把区块变成图钉，多边形不留；原件留着，卸载资料后地图里还在，由登记的读取器读出来画（sources/registry.ts 的「5etools 地图数据」）
     // 一次导入同一本资料，作者地图数据只取一次，再按图拆开（一张主图连玩家版一份；没有区块的图、玩家版也各有一份）
     const originals: ImportInput[] = []
+    const file = `${String(head.id)}.book.json`, cut = cutBook({ set: pack, prop: r.prop, corpus: String(head.id), name: String(head.name ?? head.id), data, contents: head.contents })
+    originals.push({ path: file, file: new Blob([JSON.stringify({ 'trpg-book': { set: pack, prop: r.prop, corpus: String(head.id) } })], { type: 'application/json' }) })
     const keys = got.scenes.map((x) => x.map.key).filter((k): k is string => !!k)
     const whole = keys.length ? await authorMapsOf(d.lib(), pack, r.prop, String(head.id), keys) : null
     for (const [i, part] of (whole ? splitAuthorMaps(whole) : []).entries()) originals.push({ path: `${String(head.id)}.maps.${i + 1}.json`, file: new Blob([JSON.stringify(part.data)], { type: 'application/json' }) })
-    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing], under: underOf(data, keys).map(([map, parent]) => ({ map: { set: pack, prop: r.prop, corpus: String(head.id), map }, parent: { set: pack, prop: r.prop, corpus: String(head.id), map: parent } })) }
+    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing], book: { cut, set: pack, prop: r.prop, corpus: String(head.id), full: !r.maps, file }, under: underOf(data, keys).map(([map, parent]) => ({ map: { set: pack, prop: r.prop, corpus: String(head.id), map }, parent: { set: pack, prop: r.prop, corpus: String(head.id), map: parent } })) }
   }
 }
 

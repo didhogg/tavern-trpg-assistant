@@ -1,5 +1,7 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
+import type { BookImport } from '../core/map/book-cut'
+import { noteRefs } from '../core/map/journal'
 import { pinFaces } from '../core/map/pin-areas'
 import { defineStore } from 'pinia'
 import { computed, nextTick, ref, shallowReactive, shallowRef, watch } from 'vue'
@@ -2155,6 +2157,17 @@ export const useMapStore = defineStore('map', () => {
   /** 能挂笔记、能连关联的全部图层：图上的加上资料表。 */
   const heldLayers = computed(() => [...allLayers.value, ...tableLayers.value])
   const tableApi = useMapTables({ app, raw, sources, everyLayer: computed(() => [...layerRead.value.layers, ...sourceLayerViews.value]), limited: () => local.value?.sight === 'limited', readOnly, write, remember: (step) => rememberStep(step) })
+  /** 整本书的正文放进笔记：先把这本书的图读进来（图钉在里面），再一次写。 */
+  async function putBook(book: BookImport, opts: { newScenes: ReadonlySet<string>; source: string }): Promise<{ notes: number; problems: string[] }> {
+    const ours = (ref: unknown): boolean => typeof ref === 'string' && ref.split('#')[0] === `${book.prop}:${book.corpus}`
+    const scenesOfBook = new Set(sources.value.filter((s) => s.location?.kind === 'library' && s.location.pack === book.set && ours(s.location.ref)).flatMap((s) => s.uses.flatMap((u) => (u.scene ? [u.scene] : []))))
+    for (const id of new Set([...opts.newScenes, ...scenesOfBook])) await ensureSources(id)
+    const pins = sourceLayerViews.value.flatMap((l) => (l.meta?.pinOrder?.corpus !== book.corpus || !l.scene ? [] : l.features.flatMap((f) => {
+      const ref = f.properties.libRef as { area?: unknown } | undefined
+      return typeof ref?.area === 'string' ? [{ scene: l.scene!, layer: l.id, feature: f.id, area: ref.area, notes: noteRefs(f.properties.note) }] : []
+    })))
+    return noteApi.putBook(book.cut, { full: book.full, pins, ...opts })
+  }
   /** 导进来的资料表各放一篇同名笔记，里面就是那张表，挂在它跟着的那张图下面；没有图的放「我的文件夹」最外层。 */
   async function addTableNotes(list: ReadonlyArray<{ name: string; scene: string | null; source: string; item: string }>): Promise<void> {
     for (const t of list) await noteApi.createNote({ name: t.name, ...(t.scene ? { holder: { kind: 'scene', scene: t.scene } } : { top: true }), entries: [{ type: 'trpgTable', source: t.source, item: t.item }] })
@@ -2163,7 +2176,7 @@ export const useMapStore = defineStore('map', () => {
   const noteApi = useMapNotes({ raw, readOnly, allLayers: heldLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t), sight: () => sightOf(campaign.owner?.ownerKey ?? null), context: writeContext, origins: () => origins.originList.value, originPlaces: () => origins.originPlaces.value, hiddenPlaces: () => tableApi.hiddenPlaces.value })
   const importApi = useMapImport({
     svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原始文件「${f.path}」`); return b.bytes },
-    byId, view, createAtlas, createFolder, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from, to) => noteApi.importJournal(t, from, to), tableNotes: addTableNotes, write, ensureSources, judgeLater, open,
+    byId, view, createAtlas, createFolder, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from, to) => noteApi.importJournal(t, from, to), putBook, tableNotes: addTableNotes, write, ensureSources, judgeLater, open,
     recordsOn: (scene) => src.sources.value.filter((s) => s.reader === 'records' && s.uses.some((u) => u.scene === scene)).flatMap((s) => { const l = src.loadedSources.value.get(s.id); return l ? [l] : [] }),
     lookAt: (id, levelId) => { if (local.value) local.value.levels[id] = levelId },
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),

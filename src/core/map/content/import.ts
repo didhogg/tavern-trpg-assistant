@@ -2,6 +2,7 @@
 //   每条来源从原件建读取缓存 → 逐层写清 已保存 / 已读取 / 可显示 / 缺依赖 / 限制；然后由调用方（地图 store）按「放到哪里」落地。
 //   这里不建场景、不写存档：只交回分析结果和「怎么放」的方案（纯数据），落地时 store 用已有的建图 / 加层 / 换底图动作 + 写来源记录。
 //   谁都不认得的文件也照样保存成一条「没有读取器」的来源（原件随存档 / 地图包带走），不丢、不冒充读出来了。
+import type { BookImport } from '../book-cut'
 import type { Bounds } from '../layers'
 import { docId } from '../ids'
 import { pageHint, type PageHint } from './page-read'
@@ -32,6 +33,8 @@ export interface ImportAnalysis {
   relations?: MapRelations
   /** 资料库那边写明的上下级地图（书的正文结构），交关系时用。 */
   under?: LibraryUnder[]
+  /** 资料库的一本书：正文切好的笔记，和图一起落地（core/map/book-cut.ts）。 */
+  book?: BookImport
   /** 这一批新存进资产库的原件哈希：确认导入后没分配到地图上的、或放弃导入时，只清这些。 */
   fresh: string[]
   /** 读不到字节的文件（访问失败：被移动 / 删除、浏览器不给读）：没保存、没认格式，和「没有读取器」分开列。 */
@@ -61,7 +64,7 @@ export interface VttContent { scenes: Array<{ id: string; name: string; levels: 
 export const NO_READER = 'none'
 
 /** 这一批从哪里来：来源位置记到每份来源上；under = 资料库写明的上下级。认关系要用，所以分析开始时就给。 */
-export interface Origin { location?: SourceLocation; under?: LibraryUnder[] }
+export interface Origin { location?: SourceLocation; under?: LibraryUnder[]; book?: BookImport }
 
 /** 导入出错时写明停在哪一步（保存原件 / 认格式 / 读取），原因照原话；取消不改写。 */
 async function atStep<T>(step: string, run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -148,7 +151,7 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
   const facts: Record<string, ImportFact> = {}
   for (const st of states) if (!docs.find((x) => x.id === st.id)?.parent) facts[st.id] = await factOf(svc, st, loaded[st.id])
   signal?.throwIfAborted()
-  const out: ImportAnalysis = { batch, files, docs, states, loaded, vtt, facts, hints, fresh: added, ...(origin.under?.length ? { under: origin.under } : {}), ...(unreadable.length ? { unreadable } : {}), problems: [...unreadNote, ...claim.problems] }
+  const out: ImportAnalysis = { batch, files, docs, states, loaded, vtt, facts, hints, fresh: added, ...(origin.under?.length ? { under: origin.under } : {}), ...(origin.book ? { book: origin.book } : {}), ...(unreadable.length ? { unreadable } : {}), problems: [...unreadNote, ...claim.problems] }
   onStep?.('对位置', 0, 1)
   const eyes = typeof document === 'undefined' ? undefined : browserEyes(out, inputs, svc.reader(), signal)
   out.relations = await atStep('对位置', () => relationsOf(out, async (source, item) => ((await svc.withItem(loaded[source]!, item)).objects.get(item) ?? []).map((o) => o.value), eyes), signal)

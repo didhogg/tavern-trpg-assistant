@@ -1,0 +1,80 @@
+// 把切好的书放进战役前算一遍：建哪些笔记和文件夹、哪个图钉挂哪一篇（纯函数）。
+//   只补缺的：已经有的不动；记在来源里、现在找不到的 = 用户删掉的，不加回来。
+import { newFolderData, newNoteData } from './journal'
+import type { BookCut, CutFolder, CutNote } from './book-cut'
+import { editKey, parseEditKey, readSources } from './sources/records'
+
+type Row = Record<string, unknown>
+const object = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
+const list = (v: unknown): Row[] => (Array.isArray(v) ? v.filter(object) : [])
+const mine = (o: Row): Row => (object(o.flags) && object(o.flags['trpg-assistant']) ? o.flags['trpg-assistant'] as Row : {})
+
+export interface BookPin { scene: string; layer: string; feature: string; area: string; notes: string[] }
+export interface BookPlan {
+  folders: Row[]
+  notes: Row[]
+  /** 原来就有、这次要挪进自己那个文件夹的那一篇。 */
+  moves: Array<{ note: string; folder: string }>
+  attaches: Array<{ layer: string; feature: string; notes: string[] }>
+  /** 旧版留下的"正文只有图钉名"的那几篇：换掉。 */
+  drop: string[]
+  /** 记到来源上：哪一节变成了哪篇。 */
+  record: Array<{ source: string; key: string; value: string }>
+}
+
+const RECORD = 'journal'
+/** 正文只有自己的名字、没改过：旧版从图钉文字造出来的空壳。 */
+function hollow(n: Row): boolean {
+  if (mine(n).edited) return false
+  const pages = list(n.pages), e = pages.length === 1 ? mine(pages[0]!).entries : null
+  return Array.isArray(e) && e.length === 1 && typeof e[0] === 'string' && e[0].trim() === String(n.name ?? '').trim()
+}
+
+export function planBookPlace(block: Row, input: { cut: BookCut; full: boolean; pins: readonly BookPin[]; newScenes: ReadonlySet<string>; source: string }): BookPlan {
+  const { cut, full, pins, newScenes, source } = input
+  const journal = new Map(list(block.journal).map((n) => [String(n._id), n])), folders = new Map(list(block.folders).map((f) => [String(f._id), f]))
+  const recorded = new Set(readSources(block).sources.flatMap((s) => Object.keys(s.notes ?? {}).flatMap((k) => { const at = parseEditKey(k); return at?.item === RECORD ? [at.id] : [] })))
+  const byId = new Map(cut.notes.map((n) => [n.id, n])), boxById = new Map(cut.folders.map((f) => [f.id, f]))
+  const drop = new Set<string>()
+  for (const p of pins) {
+    if (!cut.noteOf.has(p.area)) continue
+    for (const id of p.notes) { const n = journal.get(id); if (n && !byId.has(id) && hollow(n)) drop.add(id) }
+  }
+  const targets = new Set(pins.filter((p) => newScenes.has(p.scene)).flatMap((p) => cut.noteOf.get(p.area) ?? []))
+  const want = full ? cut.notes : cut.notes.filter((n) => targets.has(n.id))
+  const create = want.filter((n) => !journal.has(n.id) && !recorded.has(n.id))
+  const made = new Set(create.map((n) => n.id))
+
+  // 要用到的文件夹：每篇往上一路到书那一层
+  const need = new Map<string, CutFolder>()
+  for (const n of create) for (let f = boxById.get(n.folder); f && !need.has(f.id); f = f.parent ? boxById.get(f.parent) : undefined) need.set(f.id, f)
+  /** 只导了带下级那篇自己、下级一篇没带：不建它的文件夹（空文件夹会被收掉），直接放在上一级。 */
+  const lonely = new Set([...need.values()].filter((f) => f.head && made.has(f.head) && !create.some((n) => n.id !== f.head && within(n.folder, f.id)) ).map((f) => f.id))
+  function within(folder: string, box: string): boolean { for (let f: string | null = folder; f; f = boxById.get(f)?.parent ?? null) if (f === box) return true; return false }
+  const home = (folder: string): string => (lonely.has(folder) ? boxById.get(folder)!.parent! : folder)
+  const boxSort = new Map(cut.folders.filter((f) => lonely.has(f.id)).map((f) => [f.head!, f.sort]))
+
+  const rootTop = Math.max(0, ...list(block.folders).filter((f) => f.type === 'JournalEntry' && !f.folder).map((f) => Number(f.sort) || 0))
+  const newFolders = [...need.values()].filter((f) => !folders.has(f.id) && !lonely.has(f.id)).map((f) => {
+    const data = newFolderData(f.id, f.name, f.parent, f.parent ? f.sort : rootTop + 100)
+    return f.head ? { ...data, flags: { 'trpg-assistant': { note: f.head } } } : data
+  })
+  // 以前单独放着的那篇，现在下级来了：还在原来的位置、没改过的挪进自己的文件夹
+  const moves = newFolders.flatMap((f) => {
+    const head = String(mine(f).note ?? ''), n = journal.get(head), box = boxById.get(String(f._id))!
+    return n && !mine(n).edited && String(n.folder ?? '') === (box.parent ?? '') ? [{ note: head, folder: box.id }] : []
+  })
+  const data = (n: CutNote): Row => newNoteData(n.id, n.page, n.name, { folder: home(n.folder), entries: n.entries, sort: boxSort.get(n.id) ?? n.sort })
+
+  const there = (id: string): boolean => made.has(id) || journal.has(id)
+  const attaches = pins.flatMap((p) => {
+    const id = cut.noteOf.get(p.area)
+    if (!id || !there(id)) return []
+    const kept = p.notes.filter((x) => !drop.has(x)), swapped = kept.length !== p.notes.length
+    // 挂的时机：新放进来的图、这次新建的篇、刚换掉空壳的；别的不动（用户解除过的不挂回去）
+    if (kept.includes(id) || !(newScenes.has(p.scene) || made.has(id) || swapped)) return swapped ? [{ layer: p.layer, feature: p.feature, notes: kept }] : []
+    return [{ layer: p.layer, feature: p.feature, notes: [...kept, id] }]
+  })
+  const record = [...new Set([...create, ...want.filter((n) => journal.has(n.id) && !recorded.has(n.id))].map((n) => n.id))].map((id) => ({ source, key: editKey(RECORD, id), value: id }))
+  return { folders: newFolders, notes: create.map(data), moves, attaches, drop: [...drop], record }
+}
