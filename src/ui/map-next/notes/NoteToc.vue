@@ -30,7 +30,7 @@ watch(() => props.current, (key) => { if (rows.value.some((r) => r.key === key))
 </script>
 
 <template>
-  <nav class="nw-toc" aria-label="目录" data-testid="note-toc">
+  <nav class="nw-toc trpg-toc" aria-label="目录" data-testid="note-toc">
     <TreeView ref="tree" :rows="rows" label="目录" testid="note-toc-tree" @open="(r) => emit('jump', r.key)" @toggle="(r) => state.setOpen(r.key, !r.open)">
       <template #mark="{ row }"><Icon v-if="row.secret" name="lock" :size="12" class="nw-toc__lock" aria-label="秘密" /></template>
     </TreeView>

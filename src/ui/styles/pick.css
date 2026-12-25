@@ -24,11 +24,6 @@
 .pk-cell { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .pk-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; border: 0; padding: 4px 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .pk-booktitle { margin: 0; padding: var(--sp-3) var(--sp-3) var(--sp-2); font-weight: var(--fw-semibold); }
-.pk-toc { display: flex; align-items: center; gap: 4px; min-height: 34px; padding-right: var(--sp-3); }
-.pk-toc .pk-name { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
-.pk-toc:hover { background: var(--bg-hover); }
-.pk-caret { flex: none; width: 18px; height: 28px; display: inline-grid; place-items: center; border: 0; padding: 0; background: transparent; color: var(--text2); cursor: pointer; }
-span.pk-caret { cursor: default; }
 .pk-actors { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .pk-actors > :not(.pk-bar) { flex: 1; min-height: 0; }
 .trpg-dmulti__list-box.is-pick { grid-template-rows: auto auto minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-top: 0; }
@@ -37,7 +32,6 @@ span.pk-caret { cursor: default; }
 .trpg-dmulti__list-box.is-pick .trpg-dmulti__item[data-off] { cursor: default; color: var(--text2); }
 .trpg-dmulti__list-box.is-pick .pp-avatar { flex: none; width: 36px; height: 42px; }
 .trpg-window[data-layout='narrow'] .pk-title { display: none; }
-.trpg-window[data-layout='narrow'] .pk-toc { min-height: 44px; }
 /* 地图页上挑：画布顶上那一条、图上的勾、左栏 [选] */
 .mn-pickbar { position: absolute; z-index: 30; top: 10px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 20px)); }
 .mn-pickbar .pk-bar { border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); box-shadow: var(--shadow-1); padding: var(--sp-2) var(--sp-3); }

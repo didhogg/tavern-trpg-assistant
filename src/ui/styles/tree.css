@@ -8,6 +8,8 @@
 .tv-row:hover { background: var(--bg-hover); }
 .tv-row.is-top { font-weight: var(--fw-medium); }
 .tv-row.is-cur { background: var(--primary-tint); }
+/* 目录（笔记窗口、书阅读器）：当前那一节前面一道竖杠 */
+.trpg-toc .tv-row.is-cur { box-shadow: inset 3px 0 0 var(--primary); }
 .tv-row.is-cur > .tv-text .tv-name, .tv-row.is-up > .tv-text .tv-name { font-weight: var(--fw-semibold); }
 .tv-row.is-dim > .tv-text .tv-name { opacity: 0.62; }
 .tv-row.is-deep { box-shadow: inset 2px 0 0 var(--line); }

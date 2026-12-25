@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ErrorBanner from './ErrorBanner.vue'
-import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { getSource } from '../../library/sources'
 import { useAppStore } from '../../stores/app'
 import { useModalStore } from '../../stores/modal'
@@ -14,7 +14,11 @@ import EntryBody from './EntryBody.vue'
 import ReinstallBlock from './ReinstallBlock.vue'
 import ReaderMaps from './ReaderMaps.vue'
 import { ownerByCorpus, ownerFromOpenPack } from './reinstall'
-import { findPart, headingKey, headingText, readerChapters, type ReaderHeading } from '../../library/reader-content'
+import { findPart, headingKey, readerChapters, readerToc, type TocNode } from '../../library/reader-content'
+import TreeView from '../kit/tree/TreeView.vue'
+import { freshFolds, useFolds } from '../kit/tree/folds'
+import type { TreeApi } from '../kit/tree/types'
+import { chapterKey, flatToc, opensByItself, tocKey, tocRows, type TocRow } from './toc-rows'
 import type { ReaderPart, ReaderTarget } from './open'
 import AiEye from '../ai/AiEye.vue'
 import AiReaderLayer from '../ai/AiReaderLayer.vue'
@@ -27,13 +31,11 @@ const app = useAppStore()
 const modal = useModalStore()
 const readerPos = useReaderPositionStore()
 
-type State = { kind: 'loading' } | { kind: 'ok'; chapters: ReturnType<typeof readerChapters> } | { kind: 'missing'; message: string | null } | { kind: 'error'; message: string }
+type State = { kind: 'loading' } | { kind: 'ok'; chapters: ReturnType<typeof readerChapters>; toc: TocNode[] } | { kind: 'missing'; message: string | null } | { kind: 'error'; message: string }
 type GoOptions = { closeToc?: boolean; scrollTop?: number; headingIndex?: number | null; smooth?: boolean }
 const state = shallowRef<State>({ kind: 'loading' })
 const cur = ref(0)
 const tocOpen = ref(false)
-/** 目录里展开了小节的那一章（null = 全收起）。再点同一章收起，正文不动（驾驶员 2026-11-12）。 */
-const expanded = ref<number | null>(0)
 const body = ref<HTMLElement | null>(null)
 const selected = ref<ReaderPart | null>(null)
 const currentHeading = ref<number | null>(null)
@@ -58,10 +60,11 @@ async function load(): Promise<void> {
     }
     if (!Array.isArray(data)) { state.value = { kind: 'error', message: '这本书没有正文' }; return }
     if (meta?.name && props.readerKey) modal.setTitle(props.readerKey, meta.name)
-    state.value = { kind: 'ok', chapters: readerChapters(data, meta?.contents) }
+    state.value = { kind: 'ok', chapters: readerChapters(data, meta?.contents), toc: readerToc(data, meta?.contents).chapters }
     // 只有换语言 / 带章节链接时由 part 指定位置；普通重新打开仍从第一章开始（不把上次阅读位置当成本次入口）。
     const hit = props.part?.id ? findPart(state.value.chapters, props.part.id) : null
-    const start = hit ? { chapter: hit.chapter, section: null, headingIndex: hit.heading } as ReaderPart : props.part?.chapter != null ? props.part : undefined
+    const node = hit && hit.heading !== null ? flatToc(state.value.toc[hit.chapter]!).find((n) => n.at === hit.heading) : undefined
+    const start = hit ? { chapter: hit.chapter, section: node?.name ?? null, ixNamedSection: node?.nth ?? null } as ReaderPart : props.part?.chapter != null ? props.part : undefined
     tocOpen.value = start?.tocOpen ?? false
     await go(start?.chapter ?? 0, start?.section ?? null, start?.ixNamedSection ?? null, { scrollTop: start?.scrollTop, headingIndex: start?.headingIndex, closeToc: false })
     if (props.part?.id && !hit) unavailable.value = '这本书里找不到那一节了。'
@@ -108,7 +111,8 @@ async function go(i: number, section?: string | null, index?: number | null, opt
   selected.value = { chapter: cur.value, section: section ?? null, ixNamedSection: index ?? 0 }
   unavailable.value = validChapter ? '' : '这本资料里找不到链接指向的章节。'
   if (opts.closeToc) tocOpen.value = false
-  expanded.value = cur.value
+  folds.setOpen(chapterKey(cur.value), true)
+  pinned = true
   await nextTick()
   const pane = body.value
   if (!pane) return
@@ -116,13 +120,14 @@ async function go(i: number, section?: string | null, index?: number | null, opt
   // 同一章里点小节：正文从当前位置平滑滑过去；换章：从章首开始
   const smooth = !!opts.smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   if (!smooth) pane.scrollTop = 0
-  const headings = [...pane.querySelectorAll<HTMLElement>('[data-reader-heading]')]
+  const headings = anchors(pane)
   // 点击小节用名字 + 同名序号；换语言时用标题顺序，避免「装备」找不到「Equipment」。
   const target = section
-    ? headings.filter((el) => headingKey(el.dataset.readerHeading ?? '') === headingKey(section))[index ?? 0]
+    ? headings.filter((el) => headingKey(titled(el)) === headingKey(section))[index ?? 0]
     : opts.headingIndex != null ? headings[opts.headingIndex] : undefined
   if (!validChapter || (!section && opts.headingIndex == null)) {
     currentHeading.value = null
+    seen.value = chapterKey(cur.value)
     selected.value = { chapter: cur.value, section: null, ixNamedSection: null }
     if (opts.scrollTop != null) pane.scrollTop = opts.scrollTop
     remember()
@@ -135,7 +140,8 @@ async function go(i: number, section?: string | null, index?: number | null, opt
     return
   }
   currentHeading.value = headings.indexOf(target)
-  const targetName = target.dataset.readerHeading ?? null
+  const targetName = titled(target) || null
+  seen.value = nodeAt(headings, currentHeading.value)
   selected.value = { chapter: cur.value, section: targetName, ixNamedSection: section ? index ?? 0 : null }
   target.setAttribute('data-reader-current', '')
   const top = target.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop
@@ -160,13 +166,12 @@ function aiIds(i: number): ReaderBlockIds {
   if (!hit) { hit = readerBlockIds(aiBook.value, i, chapters.value[i]?.entry); blockIdCache.value.set(i, hit) }
   return hit
 }
-/** 目录里一个小节对应的块编号（标题文字 + 第几个同名）；对不上 = null（不显示眼睛）。 */
-const aiSectionId = (i: number, h: ReaderHeading): string | null => aiIds(i).sections.find((s) => s.key === headingKey(h.name) && s.index === h.index)?.id ?? null
+/** 目录里一行对应的块编号（标题文字 + 第几个同名）；数据卡、列表项不是 AI 的小节 = null（不显示眼睛）。 */
+const aiIdOf = (i: number, n: TocNode): string | null => (n.nth < 0 ? aiIds(i).chapter : n.at === null ? null : aiIds(i).sections.find((s) => s.key === n.key && s.index === n.index)?.id ?? null)
 /** 眼睛亮着（有送）：目录里没开的平时不显示眼睛，悬停才出现；「只看 AI 已开」按它筛。 */
 const aiOn = (id: string | null): boolean => !!id && ai.view.enabled && ai.shownOf(id)
 const aiOnly = ref(false)
-const tocChapters = computed(() => chapters.value.map((c, i) => ({ c, i })).filter(({ i }) => !aiOnly.value || aiOn(aiIds(i).chapter)))
-const tocHeadings = (i: number) => chapters.value[i].headings.map((h, j) => ({ h, j, id: aiSectionId(i, h) })).filter((x) => !aiOnly.value || aiOn(x.id))
+const toc = computed(() => (state.value.kind === 'ok' ? state.value.toc : []))
 /** 页头「AI 3 节」：这本书现在送出去的块数（后端按送法计数）。 */
 const aiCount = computed(() => {
   const n = ai.view.enabled ? ai.view.nodes.find((x) => x.id === aiBookId.value) : undefined
@@ -174,13 +179,59 @@ const aiCount = computed(() => {
 })
 const aiShown = computed(() => ai.view.at !== null)
 
-function toggleToc(): void { tocOpen.value = !tocOpen.value; remember() }
-/** 点章节名：第一次 = 跳到章首并展开小节；再点同一章 = 收起，正文停在原处。 */
-function openChapter(i: number): void {
-  if (i === cur.value && expanded.value === i && !narrow()) { expanded.value = null; return }
+// ───── 目录（和笔记目录同一种树）─────
+/** 正看到的那一节（跟着正文滚）。 */
+const seen = ref(chapterKey(0))
+const tree = ref<TreeApi | null>(null), folded = ref(freshFolds())
+const folds = useFolds(folded, {
+  query: ref(''),
+  first: (key) => (key.includes('/') ? rowNodes.value.has(key) && opensByItself(rowNodes.value.get(key)!) : Number(key) === cur.value),
+  all: () => [], stay: () => [],
+})
+const rowNodes = computed(() => new Map(toc.value.flatMap((c, i) => flatToc(c).map((n) => [tocKey(i, n), n] as const))))
+const rows = computed(() => tocRows(toc.value.map((node, chapter) => ({ node, chapter })).filter((c) => !aiOnly.value || aiOn(aiIds(c.chapter).chapter)), {
+  isOpen: (key) => (aiOnly.value ? true : folds.isOpen(key)),
+  current: seen.value,
+  ...(aiOnly.value ? { only: (i: number, n: TocNode) => aiOn(aiIdOf(i, n)) } : {}),
+}))
+watch(seen, (key) => { if (rows.value.some((r) => r.key === key)) tree.value?.reveal(key, false) })
+
+/** 正文里能滚过去的地方：小节标题和数据卡；数据卡里面自己的标题不算。 */
+const anchors = (pane: HTMLElement): HTMLElement[] => [...pane.querySelectorAll<HTMLElement>('[data-reader-heading], [data-reader-anchor]')].filter((el) => !el.parentElement?.closest('.lib-embedded'))
+const titled = (el: HTMLElement): string => el.dataset.readerHeading ?? el.dataset.readerAnchor ?? ''
+/** 画出来的第 at 个标题是目录里哪一行；目录里没它 = 往前找最近的一个。 */
+function nodeAt(list: HTMLElement[], at: number): string {
+  for (let j = at; j >= 0; j--) {
+    const key = headingKey(titled(list[j]!)), nth = list.slice(0, j).filter((el) => headingKey(titled(el)) === key).length
+    const hit = `${cur.value}/${nth}/${key}`
+    if (rowNodes.value.has(hit)) return hit
+  }
+  return chapterKey(cur.value)
+}
+/** 点过一节以后钉在那一行（靠近章尾的节滚不到顶上），用户自己一滚就放开。 */
+let pinned = false, raf = 0
+const release = (): void => { pinned = false }
+function look(): void {
+  raf = 0
+  const pane = body.value
+  if (!pane || pinned) return
+  const list = anchors(pane), line = pane.getBoundingClientRect().top + 40
+  let at = -1
+  while (at + 1 < list.length && list[at + 1]!.getBoundingClientRect().top <= line) at++
+  seen.value = nodeAt(list, at)
+  currentHeading.value = at < 0 ? null : at
+}
+function onScroll(): void { raf ||= requestAnimationFrame(look); remember() }
+onBeforeUnmount(() => cancelAnimationFrame(raf))
+
+function toggleToc(): void { tocOpen.value = !tocOpen.value; remember(); if (tocOpen.value) void nextTick(() => tree.value?.reveal(seen.value, false)) }
+/** 点章节名：第一次 = 跳到章首并展开小节；再点同一章 = 收起，正文停在原处（驾驶员 2026-11-12）。 */
+function openRow(r: TocRow): void {
+  const i = r.chapter, n = r.node
+  if (n.nth >= 0) { void go(i, n.name, n.nth, { closeToc: narrow(), smooth: i === cur.value }); return }
+  if (i === cur.value && r.open && !narrow()) { folds.setOpen(r.key, false); return }
   void go(i, null, null, { closeToc: narrow() })
 }
-function openSection(i: number, j: number, h: ReaderHeading): void { void go(i, h.name, h.index, { headingIndex: j, closeToc: narrow(), smooth: i === cur.value }) }
 </script>
 
 <template>
@@ -202,40 +253,16 @@ function openSection(i: number, j: number, h: ReaderHeading): void { void go(i, 
         <MoreMenu v-if="menuItems.length" :label="name" :items="menuItems" data-testid="reader-more" @select="onMenu" />
       </div>
       <div class="lib-read" :data-toc="tocOpen">
-        <aside v-if="tocOpen" class="lib-toc" data-testid="reader-toc-list">
+        <aside v-if="tocOpen" class="lib-toc trpg-toc" data-testid="reader-toc-list">
           <label v-if="aiShown && ai.view.enabled" class="lib-toc__ai-only"><input v-model="aiOnly" type="checkbox" data-testid="reader-ai-only" />只看 AI 已开</label>
-          <p v-if="aiOnly && !tocChapters.length" class="lib-muted lib-toc__empty">这本书还没有给 AI 的章节</p>
-          <template v-for="{ c, i } in tocChapters" :key="i">
-            <div class="lib-toc__row" :data-ai-on="aiOn(aiIds(i).chapter)">
-              <button
-                type="button" class="lib-toc__chapter"
-                :aria-expanded="c.headings.length ? i === expanded || aiOnly : undefined" :aria-current="i === cur && !selected?.section"
-                @click="openChapter(i)"
-              >
-                <Icon v-if="c.headings.length" class="lib-toc__caret" name="caret-right" :size="12" />
-                <span>{{ c.name }}</span>
-              </button>
-              <span class="lib-toc__ai"><AiEye :target="aiIds(i).chapter" :name="c.name" /></span>
-            </div>
-            <Transition name="lib-toc-drop">
-              <div v-if="(i === expanded || aiOnly) && c.headings.length" class="lib-toc__sections">
-                <div class="lib-toc__inner">
-                  <div v-for="{ h, j, id } in tocHeadings(i)" :key="j" class="lib-toc__row" :data-ai-on="aiOn(id)">
-                    <button
-                      type="button" class="lib-toc__section" :data-depth="h.depth > 0"
-                      :aria-current="!!selected?.section && headingKey(selected.section) === headingKey(h.name) && selected.ixNamedSection === h.index"
-                      @click="openSection(i, j, h)"
-                    >
-                      {{ headingText(h.name) }}
-                    </button>
-                    <span v-if="id" class="lib-toc__ai"><AiEye :target="id" :name="`${c.name} › ${headingText(h.name)}`" /></span>
-                  </div>
-                </div>
-              </div>
-            </Transition>
-          </template>
+          <p v-if="aiOnly && !rows.length" class="lib-muted lib-toc__empty">这本书还没有给 AI 的章节</p>
+          <TreeView ref="tree" :rows="rows" label="目录" testid="reader-toc-tree" @open="openRow" @toggle="(r) => folds.setOpen(r.key, !r.open)">
+            <template #after="{ row }">
+              <span v-if="aiShown && aiIdOf(row.chapter, row.node)" class="lib-toc__ai" data-tv-own :data-ai-on="aiOn(aiIdOf(row.chapter, row.node))"><AiEye :target="aiIdOf(row.chapter, row.node)!" :name="row.path" /></span>
+            </template>
+          </TreeView>
         </aside>
-        <main ref="body" class="lib-mscroll" data-testid="reader-body" @scroll="remember">
+        <main ref="body" class="lib-mscroll" data-testid="reader-body" @scroll="onScroll" @wheel.passive="release" @touchstart.passive="release" @pointerdown="release" @keydown="release">
           <div ref="dbody" class="lib-dbody" :data-ai-eyes="aiShown ? 'true' : undefined">
             <p v-if="unavailable" class="lib-banner lib-banner--warn">{{ unavailable }}</p>
             <EntryBody :key="cur" :block="chapters[cur]?.entry" :code-set="codeSet" />

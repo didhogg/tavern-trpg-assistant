@@ -30,7 +30,7 @@ try {
   await page.waitForSelector('[data-testid="reader-body"] .lib-dbody', { timeout: 120000 })
   await page.getByTestId('reader-toc').click()
   const toc = page.getByTestId('reader-toc-list')
-  const chapters = toc.locator('.lib-toc__chapter')
+  const chapters = toc.locator('.tv-row[aria-level="1"]')
   const body = page.getByTestId('reader-body')
   const scrollTop = () => body.evaluate((e) => Math.round(e.scrollTop))
   // 找一个有小节的、不是当前的章
@@ -41,15 +41,12 @@ try {
   const name = (await ch.innerText()).trim()
   result.info.chapter = name
   // 从点击起记下目录里出现过的动效样式类（换章时正文重画，读晚了动效已经结束）
-  await toc.evaluate((el) => { window.__drop = []; new MutationObserver((ms) => { for (const m of ms) if (m.target.className?.includes?.('lib-toc-drop')) window.__drop.push(m.target.className) }).observe(el, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true }) })
   await ch.click()
   await page.waitForTimeout(600)
-  const seen = await page.evaluate(() => [...new Set(window.__drop)])
-  ok('第一次点章节：小节有下拉动效（展开）', seen.some((c) => /lib-toc-drop-enter-active/.test(c)), seen)
-  ok('第一次点章节：跳到这一章章首、小节展开', (await page.locator('.lib-rbar .lib-name').innerText()).trim() === name && (await scrollTop()) === 0 && (await ch.getAttribute('aria-expanded')) === 'true' && (await toc.locator('.lib-toc__section').count()) > 0)
+  ok('第一次点章节：跳到这一章章首、小节展开', (await page.locator('.lib-rbar .lib-name').innerText()).trim() === name && (await scrollTop()) === 0 && (await ch.getAttribute('aria-expanded')) === 'true' && (await toc.locator('.tv-row:not([aria-level="1"])').count()) > 0)
   await page.screenshot({ path: join(profile, 'toc-open.png') })
   // 点后面的一个小节：平滑滑过去
-  const secs = toc.locator('.lib-toc__section')
+  const secs = toc.locator('.tv-row:not([aria-level="1"])')
   const k = Math.min(3, (await secs.count()) - 1)
   await secs.nth(k).click()
   await page.waitForTimeout(80)
@@ -61,7 +58,7 @@ try {
   // 再点同一章：收起，正文不动
   await ch.click()
   await page.waitForTimeout(500)
-  ok('再点同一章：小节收起，正文停在原处', (await ch.getAttribute('aria-expanded')) === 'false' && (await toc.locator('.lib-toc__section').count()) === 0 && (await scrollTop()) === after, { scroll: await scrollTop(), after })
+  ok('再点同一章：小节收起，正文停在原处', (await ch.getAttribute('aria-expanded')) === 'false' && (await toc.locator('.tv-row:not([aria-level="1"])').count()) === 0 && (await scrollTop()) === after, { scroll: await scrollTop(), after })
   await page.screenshot({ path: join(profile, 'toc-closed.png') })
   // 点另一章：跳过去并展开
   const other = chapters.nth(idx === 1 ? 2 : 1)

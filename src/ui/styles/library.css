@@ -96,28 +96,12 @@
 .trpg-window[data-layout='narrow'] .lib-read[data-toc='true'] { grid-template-columns: 1fr; }
 .trpg-window[data-layout='narrow'] .lib-read[data-toc='true'] main { display: none; }
 .lib-read > aside { overflow: auto; border-right: var(--border) solid var(--line); background: var(--bg-sunk); }
-.lib-toc { display: grid; align-content: start; }
-.lib-toc summary { padding: var(--sp-2) var(--sp-3); font-weight: var(--fw-semibold); cursor: pointer; }
-.lib-toc details > button { width: 100%; }
-.lib-toc .lib-toc__section[data-depth='true'] { padding-inline-start: var(--sp-5); }
-.lib-toc__chapter { display: flex; align-items: center; gap: var(--sp-1); width: 100%; min-width: 0; min-height: 40px; padding: 0 var(--sp-3); border: 0; border-left: 3px solid transparent; background: none; color: var(--text); font: inherit; font-weight: var(--fw-semibold); text-align: left; cursor: pointer; }
-.lib-toc__chapter span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lib-toc__chapter:hover { background: var(--bg-hover); }
-.lib-toc__chapter[aria-current='true'] { border-left-color: var(--primary); background: var(--primary-tint); }
-.lib-toc__sections { display: grid; grid-template-rows: 1fr; }
-.lib-toc__inner { display: grid; min-height: 0; overflow: hidden; }
-/* 目录小节展开 / 收起：高度从 0 拉开（grid 行 0fr ↔ 1fr），箭头转向 */
-.lib-toc-drop-enter-active, .lib-toc-drop-leave-active { transition: grid-template-rows var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out); }
-.lib-toc-drop-enter-from, .lib-toc-drop-leave-to { grid-template-rows: 0fr; opacity: 0; }
-.lib-toc__caret { flex: none; transition: transform var(--dur-base) var(--ease-out); }
-.lib-toc__chapter[aria-expanded='true'] .lib-toc__caret { transform: rotate(90deg); }
-@media (prefers-reduced-motion: reduce) { .lib-toc-drop-enter-active, .lib-toc-drop-leave-active, .lib-toc__caret { transition: none; } }
-[data-reader-current] { background: var(--primary-tint); }
+[data-reader-current] { background: var(--primary-tint); animation: lib-flash 0.9s ease-out; }
+@keyframes lib-flash { from { background: color-mix(in srgb, var(--accent) 38%, transparent); } }
+@media (prefers-reduced-motion: reduce) { [data-reader-current] { animation: none; } }
 .lib-author-block { display: flow-root; min-width: 0; overflow-wrap: anywhere; }
 .lib-author-block table { border-collapse: collapse; width: 100%; }
 .lib-author-block table.ve-rd__table th, .lib-author-block table.ve-rd__table td { border: var(--border) solid var(--line); padding: var(--sp-2); }
-.lib-toc button { display: flex; align-items: center; min-height: 40px; padding: 0 var(--sp-3); border: 0; border-left: 3px solid transparent; background: none; text-align: left; color: var(--text); font: inherit; cursor: pointer; }
-.lib-toc button[aria-current='true'] { border-left-color: var(--primary); background: var(--primary-tint); font-weight: var(--fw-semibold); }
 .lib-sec-block { display: grid; gap: var(--sp-3); }
 /* 数值块（怪物 / 物品摘要行） */
 .lib-stat { display: grid; }

@@ -28,6 +28,8 @@ const props = defineProps<{
   draft?: { after: string; depth: number; icon: string; hint: string } | null
   /** 行高不定、会折行：先按估的高度排，画出来再换成量到的。 */
   measure?: boolean
+  /** 这棵树自己要用的键（落在正走到的那一行上）；返回 true = 用掉了。 */
+  keys?: (e: KeyboardEvent, row: R) => boolean
 }>()
 const emit = defineEmits<{ /** e = 鼠标点的那一下（看有没有按着 Ctrl / ⌘）。 */ open: [row: R, e?: MouseEvent]; hover: [row: R | null]; toggle: [row: R]; menu: [key: string, row: R | null]; blank: [x: number, y: number]; rename: [row: R, name: string]; create: [name: string | null]; drag: [on: boolean] }>()
 defineSlots<{ before?(p: { row: R }): unknown; icon?(p: { row: R }): unknown; mark?(p: { row: R }): unknown; after?(p: { row: R }): unknown; body?(p: { row: R }): unknown }>()
@@ -104,6 +106,7 @@ function onKeys(e: KeyboardEvent): void {
   if (e.isComposing || e.keyCode === 229 || (e.target as HTMLElement).closest('input, textarea')) return
   const i = walkAt.value, r = props.rows[i], mod = e.ctrlKey || e.metaKey
   const done = (): void => { e.preventDefault(); e.stopPropagation() }
+  if (r && !mod && !e.altKey && props.keys?.(e, r)) { done(); return }
   if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') { done(); if (r) openAtRow(r) ; return }
   if (e.key === 'Delete' || (e.key === 'Backspace' && e.metaKey)) { const x = r?.menu?.().find((m) => m.key === 'delete'); if (r && x) { done(); if (!x.disabled) emit('menu', 'delete', r); else if (x.reason) toast.push('info', x.reason, { ms: 3000 }) } return }
   if (mod || e.altKey) return

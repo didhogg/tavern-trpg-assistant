@@ -36,7 +36,7 @@ function pick(v: 'en' | 'zh'): void {
   const pos = readerPos.get(props.readerKey)
   // 章节名会随语言变化（例如「装备」/「Equipment」），跨语言定位用标题顺序，不拿中文名去英文正文里找。
   const part = pos
-    ? { chapter: pos.chapter, section: null, ixNamedSection: null, headingIndex: pos.headingIndex ?? null, tocOpen: pos.tocOpen, scrollTop: pos.scrollTop }
+    ? { chapter: pos.chapter, section: null, ixNamedSection: null, headingIndex: pos.headingIndex ?? null, tocOpen: pos.tocOpen, ...(pos.headingIndex == null ? { scrollTop: pos.scrollTop } : {}) }
     : props.part?.chapter != null ? props.part : undefined
   replaceReader({ ...target.value, name: props.name, ...(part ? { part } : {}) })
 }

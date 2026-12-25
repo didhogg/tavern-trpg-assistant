@@ -88,7 +88,7 @@ onBeforeUnmount(() => io?.disconnect())
 </script>
 
 <template>
-  <section ref="root" class="lib-embedded" :data-fluff="isFluff ? 'true' : undefined" data-testid="statblock-block">
+  <section ref="root" class="lib-embedded" :data-reader-anchor="String(block.displayName ?? (block.statblockData as { name?: string } | undefined)?.name ?? (block.data as { name?: string } | undefined)?.name ?? block.name ?? '') || undefined" :data-fluff="isFluff ? 'true' : undefined" data-testid="statblock-block">
     <header class="lib-embedded__head">
       <button class="trpg-icon-btn" type="button" :aria-expanded="open" :aria-label="open ? `收起「${label}」` : `展开「${label}」`" @click="toggle"><Icon :name="open ? 'caret-down' : 'caret-right'" :size="16" /></button>
       <Term v-if="target" @open="openEntry(target!, label)">{{ label }}</Term><b v-else>{{ label }}</b>

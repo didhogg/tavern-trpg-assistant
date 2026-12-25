@@ -231,6 +231,5 @@
 .nw-main > .nw-scroll { min-width: 0; }
 .nw-toc { flex: none; width: 200px; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: var(--sp-2) 0; border-top: var(--border) solid var(--line); border-right: var(--border) solid var(--line); }
 .nw[data-phone='true'] .nw-toc { flex: 1 1 auto; width: auto; border-right: 0; }
-.nw-toc .tv-row.is-cur { box-shadow: inset 3px 0 0 var(--primary); }
 .nw-toc__lock { flex: none; color: var(--text2); }
 .nw-pm h1.is-flash, .nw-pm h2.is-flash { animation: nw-flash 1.8s var(--ease-out); }

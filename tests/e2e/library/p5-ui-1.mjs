@@ -353,7 +353,7 @@ check('阅读器：显示第一章正文', chap0.length > 0 && text0.length > 20
 check('阅读器正文没有残留 {@ 标签', !text0.includes('{@'))
 await page.getByTestId('reader-toc').click()
 await settle(page, 400)
-const tocChapters = page.getByTestId('reader-toc-list').locator('.lib-toc__chapter')
+const tocChapters = page.getByTestId('reader-toc-list').locator('.tv-row[aria-level="1"]')
 const tocN = await tocChapters.count()
 check('点【目录】：左侧列出章节', tocN > 5, String(tocN))
 await tocChapters.nth(2).click()

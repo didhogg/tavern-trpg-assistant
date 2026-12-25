@@ -96,7 +96,7 @@ await page.waitForSelector('[data-testid="pack-page"] [data-testid="book-row"]',
 await page.locator('[data-testid="pack-page"] [data-testid="book-row"]').first().click()
 await page.waitForSelector('[data-testid="reader-toc"]')
 await page.locator('[data-testid="reader-toc"]').click()
-const chapters = page.getByTestId('reader-toc-list').locator('.lib-toc__chapter')
+const chapters = page.getByTestId('reader-toc-list').locator('.tv-row[aria-level="1"]')
 const n = await chapters.count()
 let dead = null
 for (let i = 0; i < n && !dead; i++) {

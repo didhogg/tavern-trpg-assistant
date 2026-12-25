@@ -229,10 +229,8 @@
 .ai-rbar[data-mode='mention'] { background: var(--success-text); }
 .ai-rbar[data-mode='names'] { background: var(--accent); }
 /* 目录：每行 = 名字按钮 + 眼睛；没开的平时不显示，悬停 / 聚焦才出现（触屏常淡显） */
-.lib-toc__row { display: flex; align-items: center; min-width: 0; }
-.lib-toc__row > button { flex: 1; min-width: 0; }
 .lib-toc__ai { flex: none; padding-inline-end: var(--sp-1); opacity: 0; transition: opacity var(--dur-fast) var(--ease-std); }
-.lib-toc__row:hover .lib-toc__ai, .lib-toc__row:focus-within .lib-toc__ai, .lib-toc__row[data-ai-on='true'] .lib-toc__ai { opacity: 1; }
+.tv-row:hover .lib-toc__ai, .tv-row:focus-within .lib-toc__ai, .lib-toc__ai[data-ai-on='true'] { opacity: 1; }
 @media (hover: none) { .lib-toc__ai { opacity: 0.7; } }
 .lib-toc__ai-only { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 0 var(--sp-3); border-bottom: var(--border) solid var(--line); color: var(--text2); font-size: var(--fs-sm); cursor: pointer; }
 .lib-toc__empty { padding: var(--sp-3); }
@@ -277,12 +275,6 @@
 
 /* 本插件提示词：一整篇纯文字，跟着页面滚 */
 .ai-prompt { margin: 0; max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; }
-/* 目录里的眼睛不吃阅读器目录按钮的通用样式（.lib-toc button 的内边距、左边框） */
-.lib-toc .lib-toc__ai .ai-eye { display: inline-grid; min-height: 0; padding: 0; border: 0; color: var(--text3); }
-.lib-toc .lib-toc__ai .ai-eye[data-tone='primary'] { color: var(--primary); }
-.lib-toc .lib-toc__ai .ai-eye[data-tone='success'] { color: var(--success-text); }
-.lib-toc .lib-toc__ai .ai-eye[data-tone='accent'] { color: var(--accent-text); }
-.lib-toc .lib-toc__ai .ai-eye[data-tone='danger'] { color: var(--danger-text); }
 
 /* 资料条目里的各块（P11-2 ④）：眼睛浮窗里折起来的一张小表 */
 .ai-parts { display: flex; flex-direction: column; gap: var(--sp-1); }

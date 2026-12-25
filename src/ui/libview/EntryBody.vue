@@ -58,7 +58,7 @@ const INSET = new Set(['inset', 'insetReadaloud', 'variant', 'variantInner', 'va
   <EntryBody v-else-if="isObj(block) && block.type === 'tableGroup'" :block="block.tables" :code-set="codeSet" />
   <StatblockBlock v-else-if="isObj(block) && block.type === 'statblock'" :block="block" :code-set="codeSet" />
   <!-- 整个对象直接写在书里（作者 _renderStatblockInline：statblockType + statblockData；旧写法 dataType + data） -->
-  <section v-else-if="isObj(block) && block.type === 'statblockInline'" class="lib-embedded" data-testid="statblock-inline">
+  <section v-else-if="isObj(block) && block.type === 'statblockInline'" class="lib-embedded" data-testid="statblock-inline" :data-reader-anchor="String(block.displayName ?? (block.statblockData as Block | undefined)?.name ?? (block.data as Block | undefined)?.name ?? block.name ?? '') || undefined">
     <header class="lib-embedded__head"><b>{{ block.displayName ?? (block.statblockData as Block | undefined)?.name ?? (block.data as Block | undefined)?.name ?? block.name ?? '' }}</b></header>
     <EmbeddedEntity :prop="String(block.statblockType ?? block.dataType ?? '').replace(/Fluff$/, '')" :item="block.statblockData ?? block.data" :code-set="codeSet" />
   </section>

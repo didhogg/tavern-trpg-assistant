@@ -81,9 +81,9 @@ try {
   // 目录
   await page.getByTestId('reader-toc').click(); await settle(page, 600)
   const toc = page.getByTestId('reader-toc-list')
-  const litRow = toc.locator('.lib-toc__row[data-ai-on="true"]')
+  const litRow = toc.locator('.tv-row:has(.lib-toc__ai[data-ai-on="true"])')
   check('① 目录里开了的那节常亮', (await litRow.count()) >= 1)
-  const offRow = toc.locator('.lib-toc__sections .lib-toc__row[data-ai-on="false"]').first()
+  const offRow = toc.locator('.tv-row:not([aria-level="1"]):has(.lib-toc__ai[data-ai-on="false"])').first()
   const opacity = () => offRow.locator('.lib-toc__ai').evaluate((el) => Number(getComputedStyle(el).opacity))
   await page.mouse.move(5, 5); await settle(page, 300)
   check('① 目录里没开的节平时看不见眼睛', (await opacity()) === 0)
@@ -91,7 +91,7 @@ try {
   check('① 悬停那一行眼睛出现', (await opacity()) === 1)
   await page.screenshot({ path: `${shots}/2-reader-toc.png` })
   await page.getByTestId('reader-ai-only').check(); await settle(page, 400)
-  check('① 「只看 AI 已开」：目录只剩开着的那一章那一节', (await toc.locator('.lib-toc__section').count()) === 1 && (await toc.locator('.lib-toc__chapter').count()) === 1)
+  check('① 「只看 AI 已开」：目录只剩开着的那一章那一节', (await toc.locator('.tv-row:not([aria-level="1"])').count()) === 1 && (await toc.locator('.tv-row[aria-level="1"]').count()) === 1)
   await page.getByTestId('reader-ai-only').uncheck(); await settle(page, 300)
 
   // ② 整章常驻超阈值确认

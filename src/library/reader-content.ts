@@ -44,6 +44,98 @@ export function readerChapters(data: unknown[], contents?: ChapterMeta[]) {
   })
 }
 
+export interface TocNode {
+  name: string
+  /** 0 = 章。 */
+  depth: number
+  id?: string
+  /** 作者书目里写了的（章算）。 */
+  listed: boolean
+  /** 标题在提示框、朗读框里（自己是框，或在框里面）。 */
+  boxed: boolean
+  /** 旧键：headingKey + 第几个同名（readerSections、AI 小节块的认法）。 */
+  key: string
+  /** 旧键里的第几个同名；书目点名的数据卡、列表项不是旧小节 = -1。 */
+  index: number
+  /** 这一章的第几个旧小节（和旧目录的次序一样）；章自己、数据卡、列表项 = null。 */
+  at: number | null
+  /** 画出来的正文里，同名标题的第几个（阅读器照它滚过去）；章 = -1。 */
+  nth: number
+  /** 这一节的正文块（章 = 整章）。 */
+  block: unknown
+  kids: TocNode[]
+}
+const BOXES = ['inset', 'insetReadaloud', 'variant', 'variantInner', 'variantSub']
+/** 阅读器会画出标题的块（EntryBody 里那两类，加上数据卡）。 */
+const TITLED = [...SECTION_TYPES, ...BOXES, 'item', 'itemSub', 'itemSpell', 'statblock', 'statblockInline']
+const titleOf = (item: NamedBlock & { displayName?: string; data?: { name?: string }; statblockData?: { name?: string } }): string => {
+  const type = item.type ?? 'entries'
+  if (!TITLED.includes(type)) return ''
+  return String((type.startsWith('statblock') ? item.displayName ?? item.statblockData?.name ?? item.data?.name ?? item.name : item.name) ?? '')
+}
+
+/**
+ * 阅读器、挑书页的目录树（切笔记也用它）：层级照作者书目；作者没列的小节挂在正文里包着它的那一条下面（没有就挂章下）。
+ * 书目只写了章名的章照正文自己的层级。missing = 书目写了、正文里找不到的。
+ */
+export function readerToc(data: unknown[], contents?: ChapterMeta[]): { chapters: TocNode[]; missing: Array<{ chapter: number; name: string }> } {
+  const missing: Array<{ chapter: number; name: string }> = [], used = new Set<ChapterMeta>()
+  const chapters = data.map((entry, i): TocNode => {
+    const block = entry as NamedBlock | null
+    const meta = contents?.length === data.length ? contents[i] : contents?.find((c) => !used.has(c) && !!c.name && headingKey(c.name) === headingKey(block?.name ?? ''))
+    if (meta) used.add(meta)
+    const name = block?.name ?? meta?.name ?? `第 ${i + 1} 章`
+    const top: TocNode = { name, depth: 0, ...(block?.id ? { id: block.id } : {}), listed: true, boxed: false, key: headingKey(name), index: 0, at: null, nth: -1, block: entry, kids: [] }
+
+    // 正文里画得出的标题，照先后；up = 包着它的那个旧小节
+    const found: Array<{ node: TocNode; pos: number; up: number | null }> = [], counts = new Map<string, number>(), drawn = new Map<string, number>()
+    let sections = 0
+    const next = (map: Map<string, number>, key: string): number => { const n = map.get(key) ?? 0; map.set(key, n + 1); return n }
+    const walk = (x: unknown, up: number | null, boxed: boolean, plain: boolean): void => {
+      if (Array.isArray(x)) { for (const c of x) walk(c, up, boxed, plain); return }
+      if (!x || typeof x !== 'object') return
+      const item = x as NamedBlock & { items?: unknown; entry?: unknown; wrapped?: unknown; tables?: unknown }
+      // 旧小节 = 只顺着 entries 走得到的那些（和 bodyHeaders 同一种走法）
+      const old = plain && isSection(item), title = titleOf(item), inBox = boxed || BOXES.includes(item.type ?? '')
+      let below = up
+      if (title) {
+        const key = headingKey(title), pos = found.length
+        found.push({ pos, up, node: { name: title, depth: 0, ...(item.id ? { id: item.id } : {}), listed: false, boxed: inBox, key, index: old ? next(counts, key) : -1, at: old ? sections++ : null, nth: next(drawn, key), block: item, kids: [] } })
+        if (old) below = pos
+      }
+      walk(item.entries, below, inBox, plain)
+      for (const inner of [item.entry, item.items, item.wrapped, item.tables]) walk(inner, below, inBox, false)
+    }
+    walk(block?.entries, null, false, true)
+
+    const posOf = new Map(found.map((f) => [f.node, f.pos]))
+    // 作者列的：照书目的次序和 depth 排
+    const stack: Array<{ node: TocNode; depth: number }> = []
+    for (const header of meta?.headers ?? []) {
+      const said = typeof header === 'string' ? header : header.header
+      if (!said) continue
+      const key = headingKey(said), free = found.filter((f) => !f.node.listed && f.node.key === key), old = free.filter((f) => f.node.at !== null)
+      const hit = (typeof header !== 'string' && header.index !== undefined ? old.find((f) => f.node.index === header.index) : undefined) ?? old[0] ?? free[0]
+      const depth = typeof header === 'string' ? 0 : header.depth ?? 0
+      while (stack.length && stack.at(-1)!.depth >= depth) stack.pop()
+      if (!hit) { missing.push({ chapter: i, name: said }); continue }
+      hit.node.listed = true
+      ;(stack.at(-1)?.node ?? top).kids.push(hit.node)
+      stack.push({ node: hit.node, depth })
+    }
+    // 没列的旧小节：挂在包着它的那一条下面，和排好的兄弟照正文先后插
+    for (const { node, pos, up } of found) {
+      if (node.listed || node.at === null) continue
+      const kids = (up === null ? top : found[up]!.node).kids, after = kids.findIndex((k) => posOf.get(k)! > pos)
+      kids.splice(after < 0 ? kids.length : after, 0, node)
+    }
+    const deepen = (n: TocNode): void => { for (const k of n.kids) { k.depth = n.depth + 1; deepen(k) } }
+    deepen(top)
+    return top
+  })
+  return { chapters, missing }
+}
+
 /** 这一章里第 n 个标题下面的那一块；次序和目录（bodyHeaders）同一种走法。正文里没有带名字的小节 = null。 */
 export function headingBlock(chapter: unknown, n: number): unknown {
   let left = n
