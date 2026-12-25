@@ -5,7 +5,7 @@ import type { useAppStore } from './app'
 import { TableQuery, type RowQuery, type RowRef, type TableKey } from '../core/map/content/table-query'
 import type { MapLayer } from '../core/map/layers'
 import { notesWithTable } from '../core/map/note-table'
-import { setTableRef as putTableRef, tableRefsOf, type SourceDoc } from '../core/map/sources/records'
+import { setTableName as putTableName, setTableRef as putTableRef, tableRefsOf, type SourceDoc } from '../core/map/sources/records'
 import type { TableRef } from '../core/map/sources/types'
 import { WriteError } from '../core/map/write-result'
 import type { DrawStep } from '../core/map/draw-history'
@@ -39,6 +39,7 @@ export function useMapTables(d: Deps) {
   const tableRefs = (t: TableKey) => query.refsOf(t)
   const columnValues = (t: TableKey, col: string) => query.values(t, col)
   const refCandidates = (t: TableKey, col: string) => query.refCandidates(t, col)
+  const refValues = (t: TableKey, col: string, ids: readonly string[]) => query.refValues(t, col, ids)
   /** 哪几篇笔记放着这张表（删表以前列出来）。 */
   const tableNotes = (source: string) => notesWithTable((d.raw.value as { journal?: unknown } | null)?.journal, source)
   /** 指定 / 去掉（null）一列指向哪张表；一步撤销。 */
@@ -52,5 +53,15 @@ export function useMapTables(d: Deps) {
     d.write((map) => putTableRef(map, t.source, t.item, col, to))
     d.remember({ target: { type: 'table-ref', source: t.source, item: t.item, col }, before: { to: was }, after: { to } })
   }
-  return { placesWhere, tables, tableRows, rowInfo, linksOut, linksBack, tableRefs, columnValues, refCandidates, tableNotes, setTableRef }
+  /** 「用这一列当名字」；一步撤销。 */
+  function setTableName(t: TableKey, col: string): void {
+    if (d.readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
+    const s = d.sources.value.find((x) => x.id === t.source)
+    if (!s) throw new WriteError('notFound', '这张表不在了')
+    const was = s.view[t.item]?.name ?? null
+    if (was === col) return
+    d.write((map) => putTableName(map, t.source, t.item, col))
+    d.remember({ target: { type: 'table-name', source: t.source, item: t.item }, before: { name: was }, after: { name: col } })
+  }
+  return { setTableName, placesWhere, tables, tableRows, rowInfo, linksOut, linksBack, tableRefs, columnValues, refCandidates, refValues, tableNotes, setTableRef }
 }

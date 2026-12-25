@@ -18,7 +18,7 @@ const rows = (t: PlanTable): string => `${t.count.toLocaleString('en-US')} 行`
     <p class="mn-prev__lead"><Icon name="table" :size="14" />{{ into ? '补到现有地图：' : '' }}资料表（勾着的会在【笔记】里各放一篇）</p>
     <ul class="mn-prev__tlist">
       <li v-for="t in matched" :key="t.key" class="mn-prev__trow" :data-testid="`import-table-${t.name}`">
-        <Checkbox :model-value="t.on" :disabled="readOnly" :label="`在笔记里放一篇 ${t.name}`" data-testid="import-table-check" @update:model-value="emit('toggle', t, $event)"><span class="mn-prev__name" :title="t.name">{{ t.name }}</span></Checkbox>
+        <Checkbox :model-value="t.on" :disabled="readOnly" :label="t.dup && t.alone ? `再导一份 ${t.name}` : `在笔记里放一篇 ${t.name}`" data-testid="import-table-check" @update:model-value="emit('toggle', t, $event)"><span class="mn-prev__name" :title="t.name">{{ t.name }}</span></Checkbox>
         <span class="mn-prev__meta">{{ rows(t) }}</span>
         <span class="mn-prev__note">{{ t.note }}</span>
       </li>
@@ -31,7 +31,7 @@ const rows = (t: PlanTable): string => `${t.count.toLocaleString('en-US')} 行`
         <Checkbox :model-value="t.on" :disabled="readOnly" :label="`单独导入 ${t.name}`" data-testid="import-table-check" @update:model-value="emit('toggle', t, $event)"><span class="mn-prev__name" :title="t.name">{{ t.name }}</span></Checkbox>
         <span class="mn-prev__meta">{{ rows(t) }}</span>
         <span class="mn-prev__note">{{ t.on ? '单独导入' : '不导入' }}</span>
-        <p v-if="!t.on" class="mn-prev__why">里面没有这张图上的地点。勾上就单独导入。</p>
+        <p v-if="!t.on" class="mn-prev__why">{{ t.dup ? '战役里已经有这张表。勾上就再导一份。' : '里面没有这张图上的地点。勾上就单独导入。' }}</p>
       </li>
     </ul>
   </section>

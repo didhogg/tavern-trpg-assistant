@@ -25,6 +25,8 @@ export type DrawTarget =
   | { type: 'rels' }
   /** 用户指定的「这一列指向哪张表」：before / after = { to }（null = 没指定）。 */
   | { type: 'table-ref'; source: string; item: string; col: string }
+  /** 用户指定的「用这一列当名字」：before / after = { name }（null = 没指定过）。 */
+  | { type: 'table-name'; source: string; item: string }
   /** 图层设置里的名称列 / 分类列 / 图标列（设计 §4A.6：和地图 ↶↷ 同一份历史）；keys = 这一步动过的那几项，撤销只换回这几项。 */
   | { type: 'layer-fields'; layer: string; keys: string[] }
 /** 一步：before = 改前原样（null = 原来没有），after = 改后原样（null = 删掉了）。 */

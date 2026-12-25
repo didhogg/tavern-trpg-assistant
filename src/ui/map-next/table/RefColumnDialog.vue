@@ -40,7 +40,7 @@ function ok(): void {
       <p v-if="!list.length" class="trpg-field__hint">没有哪张表、哪层地点对得上这一列的值。</p>
       <label v-for="c in list" :key="keyOf(c.to)" class="trt-cand" :data-testid="`table-ref-cand-${c.name}`">
         <input v-model="choice" type="radio" name="trt-cand" :value="keyOf(c.to)" />
-        <span><b>{{ c.name }}</b>（{{ c.layer ? '地图图层' : '资料表' }}） {{ say(c) }}<br /><small>例：{{ c.example.value }} → {{ c.example.name }}</small></span>
+        <span><b>{{ c.name }}</b>（{{ c.layer ? '地图图层' : '资料表' }}） {{ say(c) }}{{ c.by ? `，按 ${c.by} 对` : '' }}<br /><small>例：{{ c.example.value }} → {{ c.example.name }}</small></span>
       </label>
       <p class="trpg-field__hint">所有用到这张表的地方都跟着变。改了能撤销。</p>
     </template>

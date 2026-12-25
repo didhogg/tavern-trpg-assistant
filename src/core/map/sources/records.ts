@@ -323,6 +323,13 @@ export function secretLinksInBytes(bytes: Uint8Array): string[] {
 // ───────── 资料表：用户指定「这一列指向谁」 ─────────
 const refsIn = (s: SourceDoc, item: string): TableRef[] => { const v = s.view[item]?.refs as unknown; return Array.isArray(v) ? v.filter((r): r is TableRef => isObject(r) && typeof r.col === 'string' && isObject(r.to) && typeof r.to.source === 'string' && typeof r.to.item === 'string') : [] }
 export { refsIn as tableRefsOf }
+/** 一张表「用哪一列当名字」（LayerSetting.name，写在来源顶层；name = null = 去掉指定，回到读出来的）。 */
+export function setTableName(raw: unknown, source: string, item: string, name: string | null): Doc {
+  return patchSource(raw, source, (s) => {
+    const { name: _old, ...rest } = s.view[item] ?? {}, { [item]: _mine, ...others } = s.view, next = { ...rest, ...(name !== null ? { name } : {}) }
+    return { ...s, view: Object.keys(next).length ? { ...others, [item]: next } : others }
+  })
+}
 /** 指定 / 去掉（to = null）一列的指向。 */
 export function setTableRef(raw: unknown, source: string, item: string, col: string, to: TableRef['to'] | null): Doc {
   return patchSource(raw, source, (s) => {

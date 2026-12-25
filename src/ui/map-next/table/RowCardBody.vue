@@ -39,13 +39,20 @@ const picking = shallowRef<{ col: string; ref: ColumnRef; current: string[]; man
 const root = ref<HTMLElement | null>(null)
 const fail = (e: unknown): void => { toast.push('error', `没有改成功：${e instanceof Error ? e.message : String(e)}`) }
 function write(col: string, value: unknown): void { try { map.editCell(props.info.ref.layer, props.info.ref.feature, { [col]: value }) } catch (e) { fail(e) } }
-function picked(ids: string[]): void { const p = picking.value; picking.value = null; if (p) write(p.col, writeIds(props.info.values[p.col], ids)) }
+async function picked(ids: string[]): Promise<void> {
+  const p = picking.value
+  picking.value = null
+  if (!p) return
+  // 原来写着、对方没有的那几个单子里勾不到，多选时原样留着
+  const lost = p.many && ids.length ? links.value.flatMap((l) => (l.col === p.col && !l.to ? [l.missing!] : [])) : []
+  try { write(p.col, writeIds(props.info.values[p.col], [...(await map.refValues(props.info.table, p.col, ids)), ...lost])) } catch (e) { fail(e) }
+}
 const rows = computed<DetailRow[]>(() => props.info.columns.map((c) => {
   const v = props.info.values[c.key], edited = props.info.edited.includes(c.key), ref = refCols.value.get(c.key)
   const base = { key: c.key, label: c.name, raw: true as const, value: plainCell(v), edited, ...(edited && !map.readOnly ? { reset: () => { try { map.resetCell(props.info.ref.layer, props.info.ref.feature, c.key) } catch (e) { fail(e) } } } : {}) }
   if (ref) {
     const mine = links.value.filter((l) => l.col === c.key)
-    return { ...base, parts: mine.map((l) => (l.to ? { text: l.to.name, go: () => openRow(l.to!.ref, l.to!.name) } : { text: `找不到 ${l.missing}` })), ...(map.readOnly ? {} : { act: { label: '换', run: () => { const current = idsIn(v); picking.value = { col: c.key, ref, current, many: Array.isArray(v) || current.length > 1 } } } }) }
+    return { ...base, parts: mine.map((l) => (l.to ? { text: l.to.name, go: () => openRow(l.to!.ref, l.to!.name) } : { text: `找不到 ${l.missing}` })), ...(map.readOnly ? {} : { act: { label: '换', run: () => { picking.value = { col: c.key, ref, current: mine.flatMap((l) => (l.to ? [l.to.ref.feature] : [])), many: Array.isArray(v) || idsIn(v).length > 1 } } } }) }
   }
   const lock = cellLocked(c.key) ?? (!isPlainCell(v) && v !== undefined ? '这一格里是一组内容，不能在这里改' : '')
   if (lock || map.readOnly) return { ...base, ...(lock ? { locked: lock } : {}) }

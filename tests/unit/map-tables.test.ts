@@ -8,6 +8,8 @@ import { linkedNames, urlLinks, wikiTargets } from '../../src/core/map/content/p
 import { plainWiki } from '../../src/core/map/wiki-text'
 import { deleteFeatures, putRawFeature, resetFeatureProp, setFeatureProps } from '../../src/core/map/content/write'
 import { flippedPlace, flipsOf, setFlip } from '../../src/core/map/content/plan-flip'
+import { planTables, tableFiles } from '../../src/core/map/content/plan-tables'
+import { unassign } from '../../src/core/map/content/plan-edit'
 import { sourceViews } from '../../src/core/map/content/views'
 import { liveExtra, tableViews } from '../../src/core/map/content/tables'
 import { readSources, setLayerSettings, setTableRef, type SourceDoc } from '../../src/core/map/sources/records'
@@ -312,5 +314,84 @@ describe('没写图幅的', () => {
   it('不出翻转选项，但预览里写明去对齐页对，不悄悄没了', async () => {
     const b = bench(), r = await b.bring({}, { '城.json': JSON.stringify({ spots: [{ id: 1, name: '甲', x: 20, y: 10 }, { id: 2, name: '乙', x: 40, y: 70 }] }) })
     expect(flipsOf(r.a, r.plan).map((f) => [f.why, f.items.length])).toEqual([['没写图幅，位置要在对齐页里对', 0]])
+  })
+})
+
+describe('对方按哪一列对，从内容现算（不问表头叫什么、不存）', () => {
+  const load = async (factions: string, people: string) => {
+    const b = bench(), r = await b.bring({}, { '势力.csv': factions, '人手.csv': people })
+    let map = r.map
+    const q = b.query(() => map), t = await q.tables(), 势 = t.find((x) => x.name === '势力')!, 人 = t.find((x) => x.name === '人手')!
+    const out = async (id: string) => (await q.out({ kind: 'feature', layer: 人.layer, feature: id })).filter((x) => x.col === '所属').map((x) => x.to?.name ?? `找不到 ${x.missing}`)
+    return { q, 势, 人, out, get: () => map, set: (m: Record<string, unknown>) => { map = m } }
+  }
+  const 点 = async (x: Awaited<ReturnType<typeof load>>) => x.set(setTableRef(x.get(), x.人.source, x.人.item, '所属', { source: x.势.source, item: x.势.item }))
+  const 势力 = '编号,名称,旗色,人口\nF01,灰手,灰,30\nF02,红帮,红,30\nF03,盐会,白,7\n'
+
+  it('编号列叫「编号」：行照旧按次序编；指得过去，写明按哪一列；反查、筛选单子、写回用同一列', async () => {
+    const x = await load(势力, '谁,所属\n老周,F02\n阿青,F01\n老梁,F02\n过客,F09\n')
+    expect((await x.q.rows(x.势)).rows.map((r) => r.ref.feature)).toEqual(['#0', '#1', '#2'])
+    const c = await x.q.refCandidates(x.人, '所属')
+    expect(c.map((y) => [y.name, y.hits, y.total, y.by, y.example])).toEqual([['势力', 3, 4, '编号', { value: 'F02', name: '红帮' }]])
+    await 点(x)
+    expect((await x.q.refsOf(x.人)).map((y) => [y.col, y.by])).toEqual([['所属', '编号']])
+    expect([await x.out('#0'), await x.out('#3')]).toEqual([['红帮'], ['找不到 F09']])
+    expect(await who(x.q, x.势.layer, '#1', '人手（所属）')).toEqual(['老周', '老梁'])
+    expect((await x.q.values(x.人, '所属')).map((v) => [v.value, v.label, v.count])).toEqual([['F02', '红帮', 2], ['F01', '灰手', 1], ['F09', 'F09', 1]])
+    expect(await x.q.refValues(x.人, '所属', ['#2', '#0'])).toEqual(['F03', 'F01'])
+  })
+  it('不写编号、直接写名字：一样指得过去；写回写名字', async () => {
+    const x = await load(势力, '谁,所属\n老周,红帮\n阿青,灰手\n老梁,红帮\n')
+    await 点(x)
+    expect([(await x.q.refsOf(x.人))[0]!.by, await x.out('#0'), await who(x.q, x.势.layer, '#1', '人手（所属）'), await x.q.refValues(x.人, '所属', ['#2'])]).toEqual(['名称', ['红帮'], ['老周', '老梁'], ['盐会']])
+  })
+  it('改对方那一格：按原件定的列不换，原来写的照样指得过去；写回用现在写的值，新写法也认', async () => {
+    const x = await load(势力, '谁,所属\n老周,F02\n阿青,F01\n')
+    await 点(x)
+    x.set(setFeatureProps(x.get(), x.势.layer, ['#1'], { 编号: 'F22' }))
+    expect([(await x.q.refsOf(x.人))[0]!.by, await x.out('#0'), await x.q.refValues(x.人, '所属', ['#1'])]).toEqual(['编号', ['红帮'], ['F22']])
+    x.set(setFeatureProps(x.get(), x.人.layer, ['#1'], { 所属: 'F22' }))
+    expect([await x.out('#1'), await who(x.q, x.势.layer, '#1', '人手（所属）')]).toEqual([['红帮'], ['老周', '阿青']])
+  })
+  it('一样多时行编号优先，再按列的次序；有空、有重的列不拿来对', async () => {
+    const x = await load('id,序,名,组\n1,1,甲,x\n2,2,乙,x\n', '谁,所属\n老周,1\n阿青,2\n')
+    expect((await x.q.refCandidates(x.人, '所属')).map((y) => [y.name, y.hits, y.by])).toEqual([['势力', 2, null]])
+    const y = await load('序,号,名,组,缺\n2,1,甲,x,1\n1,2,乙,x,\n', '谁,所属\n老周,1\n阿青,2\n')
+    expect((await y.q.refCandidates(y.人, '所属')).map((z) => z.by)).toEqual(['序'])
+    const z = await load('名,组,缺\n甲,x,1\n乙,x,\n', '谁,所属\n老周,x\n阿青,1\n')
+    expect(await z.q.refCandidates(z.人, '所属')).toEqual([])
+  })
+})
+
+describe('名字列：中文表头、代号不当名字', () => {
+  const pick = (csv: string) => { const r = readDelimited(new TextEncoder().encode(csv)); return guessedNaming(r.columns.map((c) => c.key), undefined, r.rows).naming?.field }
+  it('名称、名字、姓名、标题认得出；带「类」的不算', () => {
+    expect(['编号,名称\n1,甲\n2,乙\n', '代号,姓名\nF01,甲\nF02,乙\n', 'id,名字\n1,甲\n2,乙\n', '号,标题\n1,甲\n2,乙\n', '类型名称,名称\n店,甲\n店,乙\n'].map(pick)).toEqual(['名称', '姓名', '名字', '标题', '名称'])
+  })
+  it('过半是几个字母加数字的列不当名字：往下找说话的那一列；id 列是这种代号也不当', () => {
+    expect(pick('代号,叫法\nF01,灰手\nF02,红帮\nF03,盐会\n')).toBe('叫法')
+    expect(pick('id,v\nNPC-12,1\nNPC-13,2\n')).toBeUndefined()
+    expect(pick('id,v\n白石村,1\n黑木镇,2\n')).toBe('id')
+  })
+})
+
+describe('战役里已经有同一份文件的表', () => {
+  const sheets = (map: unknown) => tableFiles(readSources(map).sources)
+  const shown = (l: ReturnType<typeof planTables>) => l.map((t) => [t.name, t.dup, t.alone, t.included, t.on, t.note])
+  it('单独的表：默认写明已经有、不勾；从计划里拿掉以后清单里还在', async () => {
+    const b = bench(), files = { '酒水.csv': 'id,name\n1,麦酒\n' }, first = await b.bring({}, files)
+    const again = await b.bring(first.map, files), have = sheets(first.map)
+    expect(shown(planTables(again.a, again.plan, undefined, have))).toEqual([['酒水', true, true, true, true, '战役里已经有这张表']])
+    const source = again.plan.puts.find((p) => p.as === 'table')!.source
+    expect(shown(planTables(again.a, unassign(again.plan, source), undefined, have))).toEqual([['酒水', true, true, false, false, '战役里已经有这张表']])
+  })
+  it('跟着新地图一起进来的：表照样跟着新图，只是默认不放笔记', async () => {
+    const b = bench(), first = await b.bring({}, town()), again = await b.bring(first.map, town())
+    const l = planTables(again.a, again.plan, undefined, sheets(first.map))
+    expect(l.map((t) => [t.dup, t.alone, t.included, t.on])).toEqual([[true, false, true, false], [true, false, true, false]])
+  })
+  it('没有那份的战役里：照旧勾着', async () => {
+    const b = bench(), r = await b.bring({}, town())
+    expect(planTables(r.a, r.plan, undefined, new Set()).map((t) => [t.dup, t.on])).toEqual([[false, true], [false, true]])
   })
 })

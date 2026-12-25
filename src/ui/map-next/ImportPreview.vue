@@ -147,7 +147,7 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
       <ul><li v-for="u in unreadable" :key="u.name" class="mn-prev__row is-file" style="--d: 0"><Icon name="file" :size="14" /><span class="mn-prev__name" :title="u.name">{{ u.name }}</span><span class="mn-prev__note">{{ u.reason }}</span></li></ul>
     </div>
     <p v-for="z in archives" :key="z.path" class="mn-prev__lead" data-testid="import-archive"><Icon name="package" :size="14" />{{ z.path }}（压缩包 · 展开 {{ z.entries }} 份）</p>
-    <ul class="mn-prev__tree">
+    <ul v-if="rows.length" class="mn-prev__tree">
       <template v-for="r in rows" :key="r.key">
         <li class="mn-prev__row" :class="[`is-${r.kind}`, { 'is-new': 'pending' in r && r.pending }]" :style="{ '--d': r.depth }" :data-testid="`import-row-${r.kind}`">
           <Icon :name="r.kind === 'atlas' ? 'folder-simple' : r.kind === 'map' ? 'map-trifold' : r.kind === 'level' ? 'stack' : r.where === 'base' ? 'image' : r.where === 'scene' ? 'map-trifold' : 'file'" :size="14" />

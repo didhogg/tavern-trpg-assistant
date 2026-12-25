@@ -962,7 +962,8 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-blk__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .mn-blk__head h4 { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-medium); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mn-blk__off { margin: 0; color: var(--text3); font-size: var(--fs-sm); }
-.mn-form__footer { position: sticky; bottom: 0; z-index: 1; display: grid; gap: var(--sp-1); margin-top: var(--sp-2); padding: var(--sp-2) 0 0; background: var(--surface); border-top: var(--border) solid var(--line); }
+/* 贴到弹窗最底下：弹窗页有下内边距，不往下挪的话正文会从按钮条下面露出一截 */
+.mn-form__footer { position: sticky; bottom: calc(-1 * var(--sp-5)); z-index: 1; display: grid; gap: var(--sp-1); margin-top: var(--sp-2); margin-bottom: calc(-1 * var(--sp-5)); padding: var(--sp-2) 0 var(--sp-3); background: var(--surface); border-top: var(--border) solid var(--line); }
 .mn-form__sum { margin: 0; color: var(--text2); font-size: var(--fs-sm); text-align: right; }
 .mn-form__footer .mn-form__actions { margin-top: 0; }
 .mn-prev__row.is-attached { color: var(--text3); }
@@ -974,6 +975,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-prev__n { flex: none; width: 18px; color: var(--text3); font-size: var(--fs-xs); text-align: center; }
 .mn-prev__choice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-3); font-size: var(--fs-sm); }
 .mn-prev__radio { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+.mn-prev__radio input { accent-color: var(--primary); }
 .mn-prev__skiplist { list-style: none; margin: 0; padding: 0; max-height: 156px; overflow-y: auto; border: var(--border) solid var(--line); border-radius: var(--r-md); }
 .mn-prev__skipped { display: grid; gap: 2px; }
 .mn-opt { display: grid; gap: 4px; }

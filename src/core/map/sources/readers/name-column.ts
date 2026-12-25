@@ -1,8 +1,9 @@
 // 作者没写明哪一列是名称时的建议：照 QGIS QgsVectorLayerUtils::guessFriendlyIdentifierField 的做法
 //   （src/core/vector/qgsvectorlayerutils.cpp，GPL-2.0-or-later，2026-12-22 取自 master；候选词、排除词和先后次序照搬，
 //   改动：每个候选词先看整名相同、再看包含且不带排除词，猜不中就不给，不退回第一列）。用户在图层设置里选的优先。
-const CANDIDATES = ['name', 'title', 'heibt', 'desc', 'nom', 'street', 'road', 'label', 'titel', 'beschreibung', 'strasse', 'beschriftung']
-const NOT = ['type', 'class', 'cat', 'typ', 'klasse', 'kategorie']
+// 本插件补的中文候选词：名称、名字、姓名、标题
+const CANDIDATES = ['name', 'title', '名称', '名字', '姓名', '标题', 'heibt', 'desc', 'nom', 'street', 'road', 'label', 'titel', 'beschreibung', 'strasse', 'beschriftung']
+const NOT = ['type', 'class', 'cat', 'typ', 'klasse', 'kategorie', '类']
 export function guessNameColumn(fields: readonly string[]): string | null {
   for (const c of CANDIDATES) {
     const hit = fields.find((f) => f.toLowerCase() === c) ?? fields.find((f) => f.toLowerCase().includes(c) && !NOT.some((n) => f.toLowerCase().includes(n)))
@@ -13,6 +14,8 @@ export function guessNameColumn(fields: readonly string[]): string | null {
 const URL_LIKE = /^(https?:)?\/\/\S/i
 /** 乱码式的编号（UUID、长串十六进制）：不是给人看的名字。 */
 const CODE_LIKE = /^(\{?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}?|[0-9a-f]{16,}|\d+)$/i
+/** 几个字母加数字（F01、NPC-12）：是代号，不是名字。 */
+const SERIAL = /^[A-Za-z]{1,6}[-_ #]?\d+$/
 /** 名字不会长过这么多字；再长的是说明。 */
 const SHORT = 80
 /** 有字母、但不是名字的：颜色、图片文件名、时间、几何。 */
@@ -30,7 +33,7 @@ export function guessedNaming(fields: readonly string[], nested: ReadonlyMap<str
     for (const x of v) { const k = JSON.stringify(x); seen.set(k, (seen.get(k) ?? 0) + 1) }
     return v.length > 1 && Math.max(...seen.values()) * 10 >= v.length * 9
   }
-  const readable = (field: string): boolean => { const v = valuesOf(field); return v.length === (rows?.length ?? -1) && v.length > 0 && v.every((x) => typeof x === 'string' && !CODE_LIKE.test(x.trim()) && !URL_LIKE.test(x.trim())) && new Set(v).size > v.length / 2 }
+  const readable = (field: string): boolean => { const v = valuesOf(field); return v.length === (rows?.length ?? -1) && v.length > 0 && v.every((x) => typeof x === 'string' && !CODE_LIKE.test(x.trim()) && !URL_LIKE.test(x.trim())) && new Set(v).size > v.length / 2 && v.filter((x) => SERIAL.test((x as string).trim())).length <= v.length / 2 }
   /** 看内容像不像名字：每行都有，都是短文字，不是编号、网址、颜色、文件名，过半不重复。 */
   const speaks = (field: string): boolean => readable(field) && valuesOf(field).every((x) => { const t = (x as string).trim(); return t.length <= SHORT && /\p{L}/u.test(t) && !NOT_WORDS.test(t) })
   const field = guessNameColumn(rows ? fields.filter((f) => !links(f) && !flat(f)) : fields) ?? (rows ? fields.find((f) => f.toLowerCase() === 'id' && readable(f)) ?? (rows.length > 1 ? fields.find(speaks) : undefined) : undefined)

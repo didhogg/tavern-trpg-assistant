@@ -24,7 +24,7 @@ import { flipsOf, setFlip, type Flip } from '../../core/map/content/plan-flip'
 import { baseSource } from '../../core/map/content/bases'
 import { onlineOnly } from './online-probe'
 import type { TileService } from '../../core/map/sources/builders/tiles'
-import { planTables, type PlanTable } from '../../core/map/content/plan-tables'
+import { planTables, tableFiles, type PlanTable } from '../../core/map/content/plan-tables'
 import { openPlace, openReplace, type PlaceChoice } from './open-files'
 import PackageImportPanel, { type PackageChoice } from './PackageImportPanel.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
@@ -118,7 +118,7 @@ function replan(): void {
     if (form.value.into !== NEW_MAP_CHOICE && form.value.level) p = basesInto(p, form.value.into, form.value.level, !!intoLevel.value && !levelHasBase(intoLevel.value) && !map.basesOn(form.value.into, form.value.level).length)
     // 用户在预览里挑过的（放不放笔记、上下翻）换了落点照样算数
     const before = plan.value, kept = before?.tableNotes ? { ...p, tableNotes: before.tableNotes } : p
-    plan.value = before ? flipsOf(a, before).filter((f) => f.flipped).reduce((acc, f) => setFlip(acc, f, true), kept) : kept
+    plan.value = asChosen(a, before ? flipsOf(a, before).filter((f) => f.flipped).reduce((acc, f) => setFlip(acc, f, true), kept) : kept)
     failure.value = ''
   } catch (e) { failure.value = said(e) }
   void rejoin(a)
@@ -133,8 +133,9 @@ async function rejoin(a: ImportAnalysis): Promise<void> {
     const got = await map.previewJoin(a, scene)
     if (turn !== joinTurn || analysis.value !== a || !plan.value) return
     hits.value = got
-    const loose = new Set(planTables(a, plan.value, got).filter((t) => t.unmatched && t.included).map((t) => t.source))
+    const loose = new Set(listTables(a, plan.value, got).filter((t) => t.unmatched && t.included && !plan.value!.tableNotes?.[t.key]).map((t) => t.source))
     for (const s of loose) plan.value = unassign(plan.value, s)
+    plan.value = asChosen(a, plan.value, got)
   } catch (e) { if (turn === joinTurn) failure.value = `没能和图上的地点核对：${said(e)}` } finally { if (turn === joinTurn) joining.value = false }
 }
 // ───────── 文件没写哪边朝上：看着缩略图挑 ─────────
@@ -152,11 +153,28 @@ const flipPoints = (f: Flip) => (): Promise<Array<[number, number]>> => (analysi
 const nameOfSource = (id: string): string => analysis.value?.docs.find((d) => d.id === id)?.name ?? id
 const onFlip = (f: Flip, on: boolean): void => edit((_a, p) => setFlip(p, f, on))
 const joined = computed(() => new Set([...(hits.value ?? [])].map(([id]) => id)))
-const tables = computed(() => (analysis.value && plan.value ? planTables(analysis.value, plan.value, hits.value ?? undefined) : []))
+const have = computed(() => tableFiles(map.mapSources))
+const listTables = (a: ImportAnalysis, p: ImportPlan, got: ReadonlyMap<string, number> | undefined): PlanTable[] => planTables(a, p, got, have.value)
+/** 勾选就是导不导入的那几行（对不上的整份、战役里已经有的）：导入一份进计划。对不上的单独成表；已经有的照这次放到哪。 */
+function bring(a: ImportAnalysis, p: ImportPlan, t: PlanTable, on: boolean): ImportPlan {
+  if (!on) return unassign(p, t.source)
+  const into = form.value.into
+  return assign(a, p, map.mapView, t.source, !t.unmatched && into !== NEW_MAP_CHOICE ? { kind: 'map', map: { id: into } } : { kind: 'atlas', atlas: { id: form.value.atlas } })
+}
+/** 重新排过计划以后：战役里已经有的、不跟新图的表，勾过才留在计划里。 */
+function asChosen(a: ImportAnalysis, p: ImportPlan, got?: ReadonlyMap<string, number>): ImportPlan {
+  let next = p
+  for (const t of listTables(a, p, got).filter((x) => x.dup && x.alone)) {
+    const want = p.tableNotes?.[t.key] === true
+    if (want !== t.included) next = bring(a, next, t, want)
+  }
+  return next
+}
+const tables = computed(() => (analysis.value && plan.value ? listTables(analysis.value, plan.value, hits.value ?? undefined) : []))
 function onTable(t: PlanTable, on: boolean): void {
-  if (!t.unmatched) { edit((_a, p) => ({ ...p, tableNotes: { ...p.tableNotes, [t.key]: on } })); return }
-  // 对不上的整份：勾上 = 单独的表（不跟着哪张图）
-  edit((a, p) => (on ? assign(a, p, map.mapView, t.source, { kind: 'atlas', atlas: { id: form.value.atlas } }) : unassign(p, t.source)))
+  const noted = (p: ImportPlan): ImportPlan => ({ ...p, tableNotes: { ...p.tableNotes, [t.key]: on } })
+  if (!t.unmatched && !(t.dup && t.alone)) { edit((_a, p) => noted(p)); return }
+  edit((a, p) => noted(bring(a, p, t, on)))
 }
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -270,7 +288,7 @@ async function onParse(): Promise<void> {
 // ───────── 预览里的改动（只改内存计划） ─────────
 const view = computed(() => (analysis.value && plan.value ? map.planView(analysis.value, plan.value) : null))
 const problems = computed(() => view.value?.problems ?? [])
-const tableCount = computed(() => tables.value.filter((t) => t.on && t.included).length)
+const tableCount = computed(() => tables.value.filter((t) => t.included).length)
 const nothing = computed(() => !plan.value || (!plan.value.maps.length && !plan.value.levels.length && !plan.value.puts.length))
 /** 要写的地图包块（没被「这一块不导入」去掉、至少选了一张图）。 */
 const packs = computed(() => pkgs.value.filter((b) => !b.skip && !!b.choice && b.choice.ids.length > 0))
@@ -280,6 +298,8 @@ const packMaps = computed(() => packs.value.reduce((n, b) => n + b.choice!.ids.l
 const fileMaps = computed(() => (plan.value ? (plan.value.maps.length || plan.value.levels.length) : 0))
 const canConfirm = computed(() => phase.value === 'preview' && !joining.value && !map.readOnly && !packsBad.value && (packMaps.value > 0 || (!nothing.value && !problems.value.length && !atlasNameBad.value)) && !(problems.value.length && !nothing.value))
 const mixed = computed(() => pkgs.value.length > 0 && !!analysis.value)
+/** 「将导入：1 张图、2 张表」，没有的不写。 */
+const summary = computed(() => { const maps = packMaps.value + (analysis.value && !nothing.value ? fileMaps.value : 0), sheets = analysis.value && !nothing.value ? tableCount.value : 0; return [maps ? `${maps} 张图` : '', sheets ? `${sheets} 张表` : ''].filter(Boolean).join('、') })
 /** 只有一个地图包、又是「找回」或「导入到地图库」：包自己带完整的确认流程。 */
 const soloPanel = computed(() => pkgs.value.length === 1 && !analysis.value && (toShelf || !!props.intent.recover))
 function edit(fn: (a: ImportAnalysis, p: ImportPlan) => ImportPlan): void {
@@ -364,7 +384,8 @@ const notes = computed<Record<string, string>>(() => {
 async function confirm(): Promise<void> {
   const a = analysis.value, p = plan.value
   if (!canConfirm.value) return
-  const files = a && p && !nothing.value ? { analysis: a, plan: p } : undefined
+  // 哪几张表放笔记：照预览现在的勾选交下去
+  const files = a && p && !nothing.value ? { analysis: a, plan: { ...p, tableNotes: Object.fromEntries(tables.value.map((t) => [t.key, t.on && t.included])) } } : undefined
   if (toShelf && packs.value.length && files) { failure.value = '导入到地图库一次只能选地图包，或者只选散文件；请分两次导入'; return }
   phase.value = 'placing'
   failure.value = ''
@@ -504,7 +525,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
         <ul v-if="problems.length" class="mn-import__issues" data-testid="import-issues"><li v-for="p in problems" :key="p" class="trpg-field__err"><Icon name="warning" :size="14" />{{ p }}</li></ul>
         <FlipPreview v-for="f in flips" :key="f.source" :flip="f" :name="nameOfSource(f.source)" :picture="pictureOf(f)" :points="flipPoints(f)" :read-only="map.readOnly || phase === 'placing'" @set="(on) => onFlip(f, on)" />
         <ImportPreview v-if="view" :view="view" :tables="tables" :into="!isNew" :joined="joined" @table="onTable" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :archives="analysis.archives" :read-only="map.readOnly || phase === 'placing'" @retry="retryRead" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" @edit="onEdit" @alone="onAlone" @add-files="onAddFiles" />
-        <p v-if="nothing" class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>
+        <p v-if="nothing && !tables.length" class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>
       </section>
       <p v-else-if="!pkgs.length" class="trpg-field__hint mn-form__hint" data-testid="import-nothing"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>
       <p v-if="mixed" class="trpg-field__hint mn-form__hint" data-testid="import-all-or-none"><Icon name="info" :size="14" />两块一起导入：任何一块没写成功，两块都不会写入。</p>
@@ -513,7 +534,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
 
     <input ref="addInput" class="mn-setf__picker" type="file" multiple tabindex="-1" aria-hidden="true" data-testid="import-add-input" @change="onAdded" />
     <div v-if="!soloPanel" class="mn-form__footer">
-      <p v-if="phase === 'preview' && (pkgs.length || analysis)" class="mn-form__sum" data-testid="import-sum">将导入：{{ [packMaps ? `地图包 ${packMaps} 张` : '', analysis && !nothing ? `其他文件 ${fileMaps} 张` : ''].filter(Boolean).join(' + ') || '没有' }}</p>
+      <p v-if="phase === 'preview' && summary" class="mn-form__sum" data-testid="import-sum">将导入：{{ summary }}</p>
       <div class="mn-form__actions">
         <button v-if="phase === 'preview'" class="trpg-btn trpg-btn--quiet mn-import__again" type="button" data-testid="import-again" @click="again">重新选择</button>
         <button class="trpg-btn" type="button" :disabled="phase === 'placing'" :title="phase === 'placing' ? '写入中不能取消；如果失败会整批退回，不会留下一半' : undefined" data-testid="import-cancel" @click="cancel">取消</button>

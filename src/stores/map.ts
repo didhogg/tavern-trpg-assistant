@@ -18,7 +18,7 @@ import { ATTACHED, deleteFeatures, deleteLayer, editedProps, patchLayer, putRawF
 import { useMapSources } from './map-sources'
 import { useMapTables } from './map-tables'
 import { isTableLayer } from '../core/map/content/table-query'
-import { setTableRef as putTableRef } from '../core/map/sources/records'
+import { setTableName as putTableName, setTableRef as putTableRef } from '../core/map/sources/records'
 import type { TableRef } from '../core/map/sources/types'
 import { useMapBatch } from './map-batch'
 import { useMapTileOrigin } from './map-tile-origin'
@@ -2034,7 +2034,7 @@ export const useMapStore = defineStore('map', () => {
     const flat = (st: DrawStep): DrawStep[] => (st.target.type === 'group' ? (st.parts ?? []).flatMap(flat) : [st])
     const all = flat(step)
     const ordered = which === 'before' ? [...all].reverse() : all
-    const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey' || x.target.type === 'rels' || x.target.type === 'table-ref')
+    const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey' || x.target.type === 'rels' || x.target.type === 'table-ref' || x.target.type === 'table-name')
     const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'template' || x.target.type === 'tile')
     // 同步的件换一遍（which 的方向）：只动这一步里记着的那几件，别处的数据原样
     const swap = (map: unknown, parts: DrawStep[], dir: 'before' | 'after'): Record<string, unknown> => parts.reduce((acc, st) => {
@@ -2047,6 +2047,7 @@ export const useMapStore = defineStore('map', () => {
       if (t.type === 'layer-doc') return value ? putLayers(acc, [value as never]) : dropLayerDoc(acc, t.id)
       if (t.type === 'layer-fields') return setLayerSpatial(acc, [t.layer], Object.fromEntries(t.keys.map((k) => [k, value?.[k]])) as SpatialChange)
       if (t.type === 'table-ref') return putTableRef(acc, t.source, t.item, t.col, (value?.to ?? null) as TableRef['to'] | null)
+      if (t.type === 'table-name') return putTableName(acc, t.source, t.item, (value?.name ?? null) as string | null)
       if (t.type !== 'feature') return acc as Record<string, unknown>
       const ln = st.layerName // 改名时同一步设过名称字段：一起换回（撤销 → 回到没设过，重做 → 再设上）
       const m = putRawFeature(acc, t.layer, t.id, value, t.index)
@@ -2094,8 +2095,10 @@ export const useMapStore = defineStore('map', () => {
   async function undoCell(step: DrawStep, redo = false): Promise<'done' | 'gone' | 'later'> {
     if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     const t = step.target, h = drawHistory.value
-    if (t.type !== 'feature' || (redo ? !h.future.includes(step) && h.past.includes(step) : !h.past.includes(step))) return 'gone'
-    if (JSON.stringify(rawFeature(raw.value, t.layer, t.id) ?? null) !== JSON.stringify((redo ? step.before : step.after) ?? null)) return 'later'
+    if ((t.type !== 'feature' && t.type !== 'table-name') || (redo ? !h.future.includes(step) && h.past.includes(step) : !h.past.includes(step))) return 'gone'
+    // 现在的样子要还是这一步留下的那样（换过别的就不单独退）
+    const now = t.type === 'feature' ? rawFeature(raw.value, t.layer, t.id) ?? null : { name: src.sources.value.find((x) => x.id === t.source)?.view[t.item]?.name ?? null }
+    if (JSON.stringify(now) !== JSON.stringify((redo ? step.before : step.after) ?? null)) return 'later'
     if (redo ? h.future.at(-1) === step : h.past.at(-1) === step) { if (redo) await redoDraw(); else await undoDraw(); return 'done' }
     await applyStep(step, redo ? 'after' : 'before')
     drawHistory.value = redo ? { past: [...h.past, step], future: h.future.filter((x) => x !== step) } : { past: h.past.filter((x) => x !== step), future: h.future }

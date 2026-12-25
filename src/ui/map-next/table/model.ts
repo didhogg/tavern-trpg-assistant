@@ -8,7 +8,7 @@ import { useMapStore } from '../../../stores/map'
 
 export interface Row { id: string; ref: RowRef; name: string; values: Record<string, unknown>; edited: boolean }
 export interface Column { key: string; name: string }
-export interface Meta { name: string; columns: Column[]; nameColumn: string | null; count: number | null; /** 表（能挂笔记、导出、彻底删除）。 */ table: TableKey | null }
+export interface Meta { name: string; columns: Column[]; nameColumn: string | null; nameParts?: string[]; count: number | null; /** 表（能挂笔记、导出、彻底删除）。 */ table: TableKey | null }
 export interface Query { text: string; filter: RowFilter[]; sort: RowSort[]; offset: number; limit: number }
 export interface TableModel {
   meta(): Promise<Meta>
@@ -34,7 +34,7 @@ export function sourceModel(key: TableKey): TableModel {
   return {
     async meta() {
       const list = await map.tables(), t = list.find((x) => x.source === key.source && x.item === key.item)
-      if (t) return { name: t.name, columns: t.columns, nameColumn: t.nameColumn, count: t.count, table: key }
+      if (t) return { name: t.name, columns: t.columns, nameColumn: t.nameColumn, ...(t.nameParts ? { nameParts: t.nameParts } : {}), count: t.count, table: key }
       const layer = [...map.allLayers, ...map.tableLayers].find((l) => { const p = parseSourceLayerId(l.id); return p?.source === key.source && p.item === key.item })
       if (!layer) throw new Error('这张表不在了')
       const first = await map.tableRows(key, { limit: 200 }), cols: string[] = []
@@ -123,7 +123,7 @@ export function writeIds(old: unknown, ids: readonly string[]): unknown {
     if (ids.length > 1) return ids.join(t.includes('; ') ? '; ' : ',')
     return ids[0] ?? ''
   }
-  if (ids.length === 1) return typeof old === 'number' || (old === null || old === undefined) && numeric ? Number(ids[0]) : ids[0]
+  if (ids.length === 1) return numeric && (typeof old === 'number' || old === null || old === undefined) ? Number(ids[0]) : ids[0]
   return ids.join(',')
 }
 export const idsIn = (v: unknown): string[] => cellIds(v)

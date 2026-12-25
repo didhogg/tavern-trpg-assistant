@@ -58,6 +58,8 @@
 .trt-colrow .trt-colpick { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .trt-cand { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; }
 .trt-cand small { color: var(--text3); }
+.trt-cand input { accent-color: var(--primary); }
+.trt-filter input[type='checkbox'] { accent-color: var(--primary); }
 
 .trt-picklist { display: flex; flex-direction: column; gap: 2px; max-height: 360px; margin: 0; padding: 0; overflow: auto; list-style: none; }
 .trt-picklist__row { display: flex; align-items: center; gap: 4px; }

@@ -69,6 +69,10 @@ const nameColumn = computed(() => meta.value?.nameColumn ?? null)
 const others = computed<Column[]>(() => (meta.value?.columns ?? []).filter((c) => c.key !== nameColumn.value))
 const shown = computed<Column[]>(() => (eff.value.cols ? eff.value.cols.flatMap((k) => others.value.find((c) => c.key === k) ?? []) : others.value))
 const nameHead = computed(() => meta.value?.columns.find((c) => c.key === nameColumn.value)?.name ?? '名字')
+/** 名字是几列拼的：按名字排就是照拼的次序排这几列。 */
+const nameParts = computed(() => (nameColumn.value ? [] : meta.value?.nameParts ?? []))
+function sortByName(desc: boolean): void { change({ sort: nameParts.value.map((col) => ({ col, ...(desc ? { desc: true as const } : {}) })) }) }
+const nameArrow = computed(() => { const s = eff.value.sort, p = nameParts.value; return p.length && s?.length === p.length && s.every((x, i) => x.col === p[i]) ? (s[0]!.desc ? '↓' : '↑') : '' })
 const searchHint = computed(() => `搜${[nameHead.value, ...shown.value.slice(0, 1).map((c) => c.name)].join('、')}…`)
 
 // ───── 行：按页取 ─────
@@ -180,14 +184,16 @@ const picking = shallowRef<{ row: Row; col: string; at: () => DOMRect | null; re
 function pickRef(r: Row, col: string, e: MouseEvent): void {
   const c = refCols.value.get(col)
   if (!c) return
-  const el = e.currentTarget as HTMLElement, v = r.values[col], current = idsIn(v)
-  picking.value = { row: r, col, at: () => el.getBoundingClientRect(), ref: c, current, many: Array.isArray(v) || current.length > 1 }
+  const el = e.currentTarget as HTMLElement, v = r.values[col], current = linksOf(r, col).flatMap((l) => (l.to ? [l.to.ref.feature] : []))
+  picking.value = { row: r, col, at: () => el.getBoundingClientRect(), ref: c, current, many: Array.isArray(v) || idsIn(v).length > 1 }
 }
-function picked(ids: string[]): void {
-  const p = picking.value
+async function picked(ids: string[]): Promise<void> {
+  const p = picking.value, table = meta.value?.table
   picking.value = null
-  if (!p) return
-  try { tracked(() => props.model.put(p.row, p.col, writeIds(p.row.values[p.col], ids))) } catch (e) { toast.push('error', `没有改成功：${why(e)}`) }
+  if (!p || !table) return
+  // 原来写着、对方没有的那几个单子里勾不到，多选时原样留着
+  const lost = p.many && ids.length ? linksOf(p.row, p.col).flatMap((l) => (l.to ? [] : [l.missing!])) : []
+  try { const values = [...(await map.refValues(table, p.col, ids)), ...lost]; tracked(() => props.model.put(p.row, p.col, writeIds(p.row.values[p.col], values))) } catch (e) { toast.push('error', `没有改成功：${why(e)}`) }
 }
 
 // ───── 改过的小点 ─────
@@ -213,7 +219,7 @@ function doRestore(): void {
 // ───── 列名 ▾、显示的列、筛选 ─────
 const columnMenu = (isName: boolean): MenuItem[] => [
   { key: 'asc', label: '从小到大' }, { key: 'desc', label: '从大到小' }, { key: 'filter', label: '筛选这一列…' },
-  ...(props.editing && !isName ? [...(meta.value?.table ? [{ key: 'ref', label: '这一列指着谁…', sep: true }] : []), { key: 'hide', label: '隐藏这一列' }] : []),
+  ...(props.editing && !isName ? [...(meta.value?.table ? [{ key: 'ref', label: '这一列指着谁…', sep: true }, ...(map.readOnly ? [] : [{ key: 'name', label: '用这一列当名字' }])] : []), { key: 'hide', label: '隐藏这一列' }] : []),
 ]
 const filtering = shallowRef<{ col: string; name: string; at: () => DOMRect | null } | null>(null)
 const headEl = new Map<string, HTMLElement>()
@@ -227,6 +233,7 @@ function column(c: Column, key: string): void {
     filtering.value = { col: c.key, name: c.name, at: at ?? (() => headEl.get(c.key)?.getBoundingClientRect() ?? null) }
   }
   else if (key === 'hide') change({ cols: shown.value.filter((x) => x.key !== c.key).map((x) => x.key) })
+  else if (key === 'name' && meta.value?.table) { const table = meta.value.table; try { tracked(() => map.setTableName(table, c.key)) } catch (e) { toast.push('error', `没有改成功：${why(e)}`) } }
   else if (key === 'ref' && meta.value?.table) modal.open({ key: 'table-ref', title: `「${c.name}」指着哪里的东西？`, component: markRaw(RefColumnDialog), props: { table: meta.value.table, col: c.key }, variant: 'dialog', width: 460, height: 440 })
 }
 /** 手机上「列」单子里的行：名字列排在最前，它只能排和筛，不能藏。 */
@@ -243,9 +250,15 @@ const filterOf = (col: string): { has: string; picked: string[] } => ({ has: eff
 function setHas(col: string, text: string): void { change({ filter: [...(eff.value.filter ?? []).filter((f) => !(f.col === col && f.has !== undefined)), ...(text ? [{ col, has: text }] : [])] }) }
 function setPicked(col: string, values: string[]): void { change({ filter: [...(eff.value.filter ?? []).filter((f) => !(f.col === col && f.is !== undefined)), ...values.map((is) => ({ col, is }))] }) }
 const nameOfCol = (col: string | undefined): string => meta.value?.columns.find((c) => c.key === col)?.name ?? col ?? '每一列'
+/** 指着别人的列筛过以后，标签上写对方的名字（和筛选单子里写的一样）。 */
+const valueNames = shallowRef(new Map<string, Map<string, string>>())
+watch([() => JSON.stringify((eff.value.filter ?? []).filter((f) => f.is !== undefined)), refCols, () => map.mapSources], async () => {
+  const cols = [...new Set((eff.value.filter ?? []).flatMap((f) => (f.col && f.is !== undefined && refCols.value.has(f.col) ? [f.col] : [])))]
+  try { valueNames.value = new Map(await Promise.all(cols.map(async (col) => [col, new Map((await props.model.values(col)).map((v) => [v.value, v.label]))] as const))) } catch (e) { console.warn('[trpg-assistant] 筛选标签的名字没读到', e) }
+}, { immediate: true })
 const tags = computed(() => {
   const by = new Map<string, { col: string | undefined; values: string[] }>()
-  for (const f of eff.value.filter ?? []) { const k = `${f.col ?? ''}\n${f.has !== undefined ? 'has' : 'is'}`, t = by.get(k) ?? { col: f.col, values: [] }; t.values.push(f.has !== undefined ? `含 ${f.has}` : f.is || '（空着）'); by.set(k, t) }
+  for (const f of eff.value.filter ?? []) { const k = `${f.col ?? ''}\n${f.has !== undefined ? 'has' : 'is'}`, t = by.get(k) ?? { col: f.col, values: [] }; t.values.push(f.has !== undefined ? `含 ${f.has}` : (f.col && valueNames.value.get(f.col)?.get(f.is!)) || f.is || '（空着）'); by.set(k, t) }
   return [...by].map(([k, t]) => ({ key: k, text: `${nameOfCol(t.col)}：${t.values.join('、')}` }))
 })
 function dropTag(key: string): void { const [col, kind] = key.split('\n'); change({ filter: (eff.value.filter ?? []).filter((f) => !((f.col ?? '') === col && (f.has !== undefined ? 'has' : 'is') === kind)) }) }
@@ -310,7 +323,7 @@ const cellOf = (r: Row, key: string): string => plainCell(r.values[key])
         <button v-if="narrow || canPick" class="trpg-btn trpg-btn--small" type="button" :aria-expanded="!!colsAt" data-pop-owner data-testid="table-cols" @click="openCols">{{ narrow ? '列' : '显示的列' }} <Icon name="caret-down" :size="12" /></button>
         <span class="trt-sp" />
         <template v-if="editing">
-          <button class="trt-ic" type="button" :disabled="!done.length" title="撤销这张表里改的格子" aria-label="撤销" data-testid="table-undo" @click="step(true)"><Icon name="arrow-counter-clockwise" :size="15" /></button>
+          <button class="trt-ic" type="button" :disabled="!done.length" title="撤销这张表里的改动" aria-label="撤销" data-testid="table-undo" @click="step(true)"><Icon name="arrow-counter-clockwise" :size="15" /></button>
           <button class="trt-ic" type="button" :disabled="!undone.length" title="重做" aria-label="重做" data-testid="table-redo" @click="step(false)"><Icon name="arrow-clockwise" :size="15" /></button>
         </template>
         <button v-if="zoomable" class="trpg-btn trpg-btn--small" type="button" data-testid="table-zoom" @click="emit('zoom')">放大</button>
@@ -326,7 +339,7 @@ const cellOf = (r: Row, key: string): string => plainCell(r.values[key])
       <div ref="scroller" class="trt-scroll" :style="fill ? {} : { maxHeight: `${maxH}px` }" data-testid="table-scroll" @scroll="win.onScroll">
         <template v-if="meta && !narrow">
           <div class="trt-head" :style="template" role="row">
-            <div :ref="keepHead(nameColumn ?? '')" class="trt-th trt-fix" role="columnheader"><span class="trt-th__t">{{ nameHead }} {{ nameColumn ? arrow(nameColumn) : '' }}</span><MoreMenu v-if="nameColumn" :label="`${nameHead}这一列`" icon="caret-down" :items="columnMenu(true)" testid="table-col-name" @select="(k: string) => column({ key: nameColumn!, name: nameHead }, k)" /></div>
+            <div :ref="keepHead(nameColumn ?? '')" class="trt-th trt-fix" role="columnheader"><span class="trt-th__t">{{ nameHead }} {{ nameColumn ? arrow(nameColumn) : nameArrow }}</span><MoreMenu v-if="nameColumn" :label="`${nameHead}这一列`" icon="caret-down" :items="columnMenu(true)" testid="table-col-name" @select="(k: string) => column({ key: nameColumn!, name: nameHead }, k)" /><MoreMenu v-else-if="nameParts.length" :label="`${nameHead}这一列`" icon="caret-down" :items="[{ key: 'asc', label: '从小到大' }, { key: 'desc', label: '从大到小' }]" testid="table-col-name" @select="(k: string) => sortByName(k === 'desc')" /></div>
             <div v-for="c in shown" :key="c.key" :ref="keepHead(c.key)" class="trt-th" role="columnheader"><span class="trt-th__t" :title="c.name">{{ c.name }} {{ arrow(c.key) }}</span><MoreMenu :label="`${c.name}这一列`" icon="caret-down" :items="columnMenu(false)" :testid="`table-col-${c.key}`" @select="(k: string) => column(c, k)" /></div>
             <div v-if="rowMenu" class="trt-th" />
           </div>
@@ -377,6 +390,11 @@ const cellOf = (r: Row, key: string): string => plainCell(r.values[key])
       <Pop v-if="colsAt" label="显示的列" :at="colsAt" role="dialog" @close="colsAt = null">
         <div class="trt-filter" data-testid="table-cols-pop">
           <template v-if="narrow">
+            <div v-if="nameParts.length" class="trt-colrow" data-testid="table-sheet-name">
+              <span class="trt-colpick"><span>{{ nameHead }} {{ nameArrow }}</span></span>
+              <button type="button" class="trt-ic" aria-label="名字从小到大" title="从小到大" data-testid="table-sheet-asc" @click="sortByName(false)"><Icon name="sort-ascending" :size="15" /></button>
+              <button type="button" class="trt-ic" aria-label="名字从大到小" title="从大到小" data-testid="table-sheet-desc" @click="sortByName(true)"><Icon name="sort-descending" :size="15" /></button>
+            </div>
             <div v-for="c in sheetCols" :key="c.key" class="trt-colrow" :data-testid="`table-sheet-${c.key}`">
               <label class="trt-colpick"><input v-if="canPick" type="checkbox" :disabled="c.fixed" :checked="c.fixed || shown.some((x) => x.key === c.key)" @change="toggleCol(c.key)" /><span>{{ c.name }} {{ arrow(c.key) }}</span></label>
               <button type="button" class="trt-ic" :aria-label="`${c.name}从小到大`" title="从小到大" data-testid="table-sheet-asc" @click="column(c, 'asc')"><Icon name="sort-ascending" :size="15" /></button>

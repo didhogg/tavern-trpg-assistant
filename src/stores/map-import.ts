@@ -2,7 +2,7 @@
 //   → 按计划落地（建地图集 / 图 / 层级、换底图、导入官方场景、导入日志，最后写来源记录）。落地全用地图 store 已有的动作；不另起存档结构。
 //   分配了才存（驾驶员 12-15）：计划里没分配到任何地图 / 层级 / 笔记库的来源不写存档，这一批新存的原件字节清掉。
 //   放到哪里沿用原来的归属规则：开着战役 = 只进当前战役；没开战役 = 地图库空间（进全局库要用户明确选，由外层入口决定 space）。
-import { planTables } from '../core/map/content/plan-tables'
+import { planTables, tableFiles } from '../core/map/content/plan-tables'
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
 import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, mapBlockOf, backgroundOf, levelsOf, pluginFlags, type MapView, type SceneData } from '../core/map/data'
 import { analyzeLocation, type LocationAccess } from '../core/map/content/locations'
@@ -470,12 +470,10 @@ export function useMapImport(d: Deps) {
       const mine = new Set(placed.map((x) => x.id))
       for (const put of plan.puts) if (put.as === 'base' && isImage(put.source)) d.write((map) => releaseBaseUse(map, put.map.id, put.level.id, mine))
       res.sources = placed.map((x) => x.id)
-      // 勾着的表各放一篇笔记，和导入是同一步。同一份表文件这个战役里原来就有的（重新读取、补文件）不再放，删掉的那篇也不补回来
-      const hash = (x: SourceDoc): string | undefined => x.files.find((f) => f.path === x.entry)?.hash
-      const had = new Set(readSources(before).sources.filter((s) => s.uses.some((u) => u.as === 'table')).map(hash))
-      const notes = planTables(a, plan).filter((t) => t.on && t.included).flatMap((t) => {
+      // 预览里勾着的表各放一篇笔记，和导入是同一步；勾没勾只看预览交来的（没经过预览的按清单默认）
+      const notes = planTables(a, plan, undefined, tableFiles(readSources(before).sources)).filter((t) => t.included && (plan.tableNotes?.[t.key] ?? t.on)).flatMap((t) => {
         const s = placed.find((x) => x.id === t.source), use = s?.uses.find((u) => u.as === 'table')
-        return !s || !use || had.has(hash(s)) ? [] : [{ name: t.name, folder: use.scene ? d.byId.value.get(use.scene)?.name ?? null : null, source: s.id, item: t.item }]
+        return !s || !use ? [] : [{ name: t.name, folder: use.scene ? d.byId.value.get(use.scene)?.name ?? null : null, source: s.id, item: t.item }]
       })
       if (notes.length) await d.tableNotes(notes)
     } catch (error) {
