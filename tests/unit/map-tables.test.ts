@@ -56,6 +56,12 @@ describe('名字列看内容', () => {
     expect(pick(rows(6, (i) => ({ 种类: i % 2 ? '店' : '庙', 色: `#a0b1c${i}`, lat: `4${i}.5`, 图: `i${i}.png`, 牌子: `第${i}家`, description: '点开看详情' })))).toBe('牌子')
     expect(pick(rows(6, (i) => ({ title: '同一个', label: `门${i}` })))).toBe('label')
   })
+  it('说明全一样，只有一行多了逗号挤错一格：照样不当名字；不到九成一样的还是名字', () => {
+    const csv = ['种类,lat,long,text,description', ...Array.from({ length: 40 }, (_, i) => `${i % 2 ? '店' : '庙'},4${i % 9}.5,-7${i % 9}.25,${i === 17 ? '第17家, 分号' : `第${i}家`},点开看详情`)].join('\n')
+    const t: Record<string, unknown>[] = readDelimited(new TextEncoder().encode(csv)).rows, said = t.map((r) => r.description)
+    expect([t.length, new Set(said).size, said.filter((x) => x === '点开看详情').length]).toEqual([40, 2, 39]); expect(pick(t)).toBe('text')
+    expect(pick(rows(10, (i) => ({ name: i < 2 ? `别的${i}` : '民居', 牌子: `第${i}家` })))).toBe('name')
+  })
   it('只有一行、名字只写了几个的照旧；编号、网址、长文、大半重复的都不算', () => {
     expect(pick([{ name: '独一份' }])).toBe('name'); expect(pick(rows(5, (i) => ({ name: i ? '' : '甲', 牌子: `第${i}家` })))).toBe('name')
     expect(pick(rows(5, (i) => ({ 号: String(i), 网: `https://a.b/${i}`, 文: `很长${i}`.repeat(40), 类: i % 2 ? '甲' : '乙' })))).toBeUndefined()

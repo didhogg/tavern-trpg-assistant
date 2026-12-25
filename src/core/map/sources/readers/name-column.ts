@@ -19,13 +19,17 @@ const SHORT = 80
 const NOT_WORDS = /^(#[0-9a-f]{3,8}|\S+\.(png|jpe?g|webp|gif|svg|avif|bmp)|\d{4}-\d\d-\d\d[T ].*|(multi)?(point|linestring|polygon)\s*z?\s*\(.*)$/i
 /**
  * 目录项 detail 里的写法；猜不中 = 空。nested = 展平后的列名 → 原来的层层键名（只有嵌套字段才有）。
- * rows 给了 = 再看一眼内容（QGIS 的猜法只看列名，这几条是本插件加的）：一整列全是网址、或者全写着同一个值的不当名字列；猜不出来时，全是文字、大多不重复的 id 列就是名字（真地名也会重名，不要求一个都不重）；还没有，就取第一列内容像名字的。
+ * rows 给了 = 再看一眼内容（QGIS 的猜法只看列名，这几条是本插件加的）：一整列全是网址、或者九成以上写着同一个值的不当名字列；猜不出来时，全是文字、大多不重复的 id 列就是名字（真地名也会重名，不要求一个都不重）；还没有，就取第一列内容像名字的。
  */
 export function guessedNaming(fields: readonly string[], nested: ReadonlyMap<string, readonly string[]> = new Map(), rows?: readonly unknown[]): { naming?: { field: string; by: 'reader'; path?: string[] } } {
   const valuesOf = (field: string): unknown[] => (rows ?? []).map((r) => withNestedName({ field, path: nested.get(field) }, (r && typeof r === 'object' ? r : {}) as Record<string, unknown>)[field]).filter((v) => v !== undefined && v !== null && v !== '')
   const links = (field: string): boolean => { const v = valuesOf(field); return v.length > 0 && v.every((x) => typeof x === 'string' && URL_LIKE.test(x.trim())) }
-  /** 一整列（两行以上）都写着同一个值：分不出谁是谁，不是名字。 */
-  const flat = (field: string): boolean => { const v = valuesOf(field); return v.length > 1 && new Set(v.map((x) => JSON.stringify(x))).size === 1 }
+  /** 两行以上、九成以上写着同一个值：分不出谁是谁，不是名字。不要求一个不差：真文件里常有一行多了逗号、格子挤错一位。 */
+  const flat = (field: string): boolean => {
+    const v = valuesOf(field), seen = new Map<string, number>()
+    for (const x of v) { const k = JSON.stringify(x); seen.set(k, (seen.get(k) ?? 0) + 1) }
+    return v.length > 1 && Math.max(...seen.values()) * 10 >= v.length * 9
+  }
   const readable = (field: string): boolean => { const v = valuesOf(field); return v.length === (rows?.length ?? -1) && v.length > 0 && v.every((x) => typeof x === 'string' && !CODE_LIKE.test(x.trim()) && !URL_LIKE.test(x.trim())) && new Set(v).size > v.length / 2 }
   /** 看内容像不像名字：每行都有，都是短文字，不是编号、网址、颜色、文件名，过半不重复。 */
   const speaks = (field: string): boolean => readable(field) && valuesOf(field).every((x) => { const t = (x as string).trim(); return t.length <= SHORT && /\p{L}/u.test(t) && !NOT_WORDS.test(t) })
