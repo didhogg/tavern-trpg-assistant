@@ -25,7 +25,8 @@ const lines = computed(() => {
   const l = loss.value
   if (!l) return []
   const out: string[] = []
-  if (whole.value && l.places) out.push(`图上的 ${num(l.places)} 个地点一起删掉。`)
+  // 删文件的窗开头已经写了几个对象，不再说一遍
+  if (whole.value && l.places && !('file' in props.what && props.what.all)) out.push(`图上的 ${num(l.places)} 个地点一起删掉。`)
   if (whole.value && l.tables.length) out.push(`跟这张图一起导入的表一起删掉：${l.tables.map((t) => t.name).join('、')}。`)
   if (table.value && l.tables.length > 1) out.push(`这几张表在同一份文件里，一起删掉：${l.tables.map((t) => t.name).join('、')}。`)
   if (l.rels) out.push(`${num(l.rels)} 条关联自动断开。`)
