@@ -51,8 +51,8 @@
 .nw-where__x { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text3); cursor: pointer; }
 .nw-where__add.trpg-icon-btn { width: 22px; height: 22px; min-width: 0; min-height: 0; color: var(--text3); }
 .nw-where__x:hover { background: var(--bg-hover); color: var(--text); }
-.nw-name { padding: 0; border: 0; background: none; color: var(--primary-text); cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; overflow-wrap: anywhere; text-align: left; }
-.nw-name:hover { text-decoration-color: currentColor; }
+.nw-name { padding: 0; border: 0; background: none; color: var(--primary-text); cursor: pointer; overflow-wrap: anywhere; text-align: left; }
+.nw-name:hover:not(:disabled) { background: var(--bg-hover); border-radius: var(--r-xs); }
 .nw-also { flex: none; margin: 0; padding: 6px var(--sp-6) 6px 44px; font-size: var(--fs-xs); color: var(--text2); }
 .nw-fail { flex: none; display: flex; flex-wrap: wrap; gap: 4px var(--sp-3); align-items: baseline; padding: 6px var(--sp-6) 6px 44px; font-size: var(--fs-sm); color: var(--danger-text); background: var(--danger-bg); }
 /* 工具条：40 高，按钮 28 × 28，一行放得下 */
@@ -108,15 +108,15 @@
 .nw-cover { display: flex; align-items: center; gap: 6px; height: 30px; margin: 0 0 8px; padding: 0 12px; border-radius: var(--r-xs); background: var(--text2); color: var(--surface); font-size: var(--fs-sm); line-height: 1; cursor: pointer; user-select: none; -webkit-user-select: none; } .nw-cover:hover { background: var(--text3); } .nw-cover__ic { display: grid; } .nw-hole:focus-visible, .nw-cover:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .nw-body[data-mode='view'] [data-cover] { cursor: pointer; }
 .nw-secretblock .nw-secret { background: none; } .nw-secretblock .nw-secret::before { display: none; }
-/* 药丸：编辑时细边带 ×；查看时名字是下划线字，骰子留浅底。22 高，不把行撑高 */
+/* 药丸：编辑时细边带 ×；查看时名字是红字、不画下划线（驾驶员 2026-12-25），移上去出浅底，骰子留浅底。22 高，不把行撑高 */
 /* 图标和 × 不占排版（摆在左右留的空里），哪里断行只由字自己决定：药丸后面的句号不会掉到下一行，长名字照常折行 */
 .nw-pill { position: relative; margin: 0 1px; padding: 0 21px 0 23px; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--surface); color: var(--text); cursor: pointer; -webkit-box-decoration-break: clone; box-decoration-break: clone; } .nw-pill[data-role='roll'] { white-space: nowrap; } .nw-body[data-mode='view'] .nw-pill { padding-right: 6px; }
 .nw-pill:hover { background: var(--bg-hover); }
 .nw-pill__ic { position: absolute; left: 6px; top: calc(0.7em - 6.5px); display: grid; width: 13px; height: 13px; color: var(--primary-text); line-height: 0; }
 .nw-pill__x { position: absolute; right: 4px; bottom: calc(0.7em - 7px); display: grid; place-items: center; width: 14px; height: 14px; margin: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--text3); cursor: pointer; } .nw-pill__x::after { content: ''; position: absolute; inset: -5px; } .nw-pill__x:hover { color: var(--text); background: var(--bg-hover); }
 .nw-body[data-mode='view'] .nw-pill__x { display: none; }
-.nw-body[data-mode='view'] .nw-pill[data-role='link'] { margin: 0; padding: 0; border: 0; background: none; color: var(--primary-text); line-height: inherit; vertical-align: baseline; white-space: normal; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
-.nw-body[data-mode='view'] .nw-pill[data-role='link']:hover { text-decoration-color: currentColor; }
+.nw-body[data-mode='view'] .nw-pill[data-role='link'] { margin: 0; padding: 0; border: 0; background: none; color: var(--primary-text); line-height: inherit; vertical-align: baseline; white-space: normal; }
+.nw-body[data-mode='view'] .nw-pill[data-role='link']:hover { background: var(--bg-hover); }
 .nw-body[data-mode='view'] .nw-pill[data-role='link'] .nw-pill__ic { display: none; } .nw-body[data-mode='view'] .nw-pill[data-role='link'] .nw-pill__t { overflow: visible; }
 .nw-pill[data-role='plain'] { cursor: default; } .nw-body[data-mode='view'] .nw-pill[data-role='plain'] { margin: 0; padding: 0; border: 0; background: none; white-space: normal; } .nw-body[data-mode='view'] .nw-pill[data-role='plain'] .nw-pill__ic { display: none; } .nw-body[data-mode='view'] .nw-pill[data-role='plain'] .nw-pill__t { overflow: visible; }
 .nw-body .nw-pill[data-state='gone'], .nw-body .nw-pill[data-state='uninstalled'], .nw-body .nw-pill[data-state='off'] { color: var(--text3); } .nw-pill[data-state]:not([data-state='']) .nw-pill__ic { color: var(--text3); }
@@ -212,6 +212,8 @@
 .nw-phonebar__part { flex: none; max-width: 180px; height: 44px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; } .nw-phonebar__part > span { display: block; padding: 6px 10px; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nw-phonebar__do { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 44px; height: 44px; padding: 0 8px; border: 0; border-radius: var(--r-xs); background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; } .nw-phonebar__do:hover, .nw-phonebar__do[aria-expanded='true'] { background: var(--bg-hover); }
 /* 右栏、图钉里就地看 */
+/* 就地读的时候，正文里的小标题不比整篇的标题大 */
+.nw-inline .nw-pm h1:not(.nw-card__full *) { margin: 12px 0 4px; font-size: 15px; } .nw-inline .nw-pm h2:not(.nw-card__full *) { margin: 10px 0 4px; font-size: var(--fs-sm); }
 .nw-inline { min-width: 0; } .nw-inline .nw-pm { padding: 0; } .nw-inline .nw-table { padding-right: 0; } 
 /* 右栏里的表：[掷 d6] [放大] 在表名右边，结果紧挨着出在下面；放不下的第一列停住，其余左右滑 */
 .nw-table__side, .nw-inline .nw-long { display: none; } .nw-inline .nw-rolled { padding: 6px 30px 6px 10px; } .nw-inline .nw-rolled .nw-btn { min-height: 24px; padding: 0 7px; } .nw-inline .nw-rolled__do { display: flex; flex-wrap: wrap; gap: 4px; }

@@ -2,11 +2,15 @@
 .mn-right > .ob { flex: 1 1 260px; min-height: 260px; }
 .ob { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 /* 滚动条放在右栏本来就有的留白里，内容不变窄 */
-.ob-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; margin-right: -10px; padding: var(--sp-2) 2px var(--sp-3) 0; outline: none; }
+.ob-body { flex: 1 1 auto; min-height: 0; overflow: hidden scroll; margin-right: -10px; padding: var(--sp-2) 2px var(--sp-3) 0; outline: none; }
+/* 滚动条占自己的位置，不压按钮；原因写在 map-next.css 的 .mn-left__scroll 那里 */
+.ob-body::-webkit-scrollbar { width: 8px; height: 8px; }
+.ob-body::-webkit-scrollbar-track { background: transparent; }
+.ob-body::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: var(--line-ctrl); background-clip: padding-box; }
 .ob-head { flex: none; display: grid; grid-template-columns: 20px auto minmax(0, 1fr) auto; column-gap: 4px; align-items: start; }
 .ob-close.mn-iconbtn { width: 26px; height: 26px; min-width: 26px; min-height: 26px; margin-right: -4px; }
 /* 队伍卡和下面的东西之间：一条实线，上下都空开 */
-.mn-party + :is(.ob, .mn-batch, .mn-copyto) { padding-top: var(--sp-3); border-top: 2px solid var(--line-ctrl); }
+.mn-party + .ob { padding-top: var(--sp-3); border-top: 2px solid var(--line-ctrl); }
 .ob-back.mn-iconbtn { width: 20px; height: 26px; min-width: 20px; min-height: 26px; margin-left: -4px; }
 .ob-icon { flex: none; margin-top: 1px; }
 .ob-shape { display: inline-grid; place-items: center; width: 24px; height: 24px; color: var(--primary); }
@@ -72,14 +76,15 @@
 .tv-hits { flex: none; padding: 0 2px; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--text2); white-space: nowrap; }
 .np-note { position: relative; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--np-body, var(--surface)); }
 .np-note + .np-note { margin-top: var(--sp-2); }
-.np-body { min-width: 0; padding: var(--sp-2) 10px 10px; border-top: 1px solid var(--line); }
+.np-body { min-width: 0; padding: calc(var(--sp-2) + 1px) 10px 10px; }
 .np-note.is-lit { animation: tv-lit 1.2s ease-out; }
 .np-note.is-before::before, .np-note.is-after::after { content: ''; position: absolute; z-index: 4; left: 0; right: 0; height: 2px; background: var(--primary); }
 .np-note.is-before::before { top: -5px; } .np-note.is-after::after { bottom: -5px; }
-.np-head { position: sticky; z-index: 2; top: calc(var(--np-top) - var(--sp-2)); display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 2px 0 4px; border-radius: calc(var(--r-sm) - 1px); background: var(--bg-hover); }
+.np-head { position: sticky; z-index: 2; top: calc(var(--np-top) - var(--sp-2)); display: flex; align-items: flex-start; gap: 4px; min-height: 32px; padding: 1px 2px 1px 4px; border-radius: calc(var(--r-sm) - 1px); background: var(--bg-hover); }
 .np-head:hover { background: var(--line); }
-.np-note.is-open > .np-head { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.np-icon { flex: none; color: var(--text2); }
+.np-note.is-open > .np-head { border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: 0 1px 0 var(--line); }
+/* 标题折成几行时，箭头、图标、⋯ 都对齐第一行 */
+.np-icon { flex: none; margin-top: 7px; color: var(--text2); }
 .np-tog { flex: none; width: 18px; height: 30px; margin-left: -2px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text2); cursor: pointer; }
 .np-tog:disabled { opacity: .4; cursor: default; }
 .np-lock { flex: none; color: var(--text2); }
@@ -89,11 +94,14 @@
 .np-lost { flex: 1 1 auto; min-width: 0; padding: 5px 2px; line-height: 20px; color: var(--text2); }
 .np-head .trpg-icon-btn { flex: none; width: 28px; height: 30px; min-width: 28px; min-height: 30px; }
 .np-empty { display: grid; justify-items: start; gap: var(--sp-2); padding: var(--sp-2) 4px; } .np-empty p { margin: 0; } .np-soft { color: var(--text2); font-size: var(--fs-sm); }
+.np .ob-link { text-decoration: none; } .np .ob-link:hover { background: var(--bg-hover); border-radius: var(--r-xs); }
 .np-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 /* 【关联】那两行跟着页签一起停住，只有树滚 */
 .ob-body .rl-tabs { position: sticky; z-index: 3; top: calc(var(--sp-2) * -1); background: var(--ob-bg, var(--bg-side)); }
 .ob-body .rl > .tv-top { position: sticky; z-index: 3; top: calc(32px - var(--sp-2)); background: var(--ob-bg, var(--bg-side)); }
-@media (pointer: coarse) { .np-head .trpg-icon-btn, .np-tog { width: 44px; height: 44px; min-width: 44px; min-height: 44px; } .np-head { min-height: 44px; } .np-name, .np-lost { padding: 12px 0; } .np.has-top { --np-top: 52px; } .np-top.tv-top { height: 52px; } }
+/* 窄窗口的 ⋯ 本来就是 44 大，整行跟着它 */
+.trpg-window[data-layout='narrow'] .np-tog { height: 44px; } .trpg-window[data-layout='narrow'] .np-icon { margin-top: 14px; } .trpg-window[data-layout='narrow'] :is(.np-name, .np-lost) { padding: 12px 0; }
+@media (pointer: coarse) { .np-head .trpg-icon-btn, .np-tog { width: 44px; height: 44px; min-width: 44px; min-height: 44px; } .np-head { min-height: 44px; } .np-icon { margin-top: 14px; } .np-name, .np-lost { padding: 12px 0; } .np.has-top { --np-top: 52px; } .np-top.tv-top { height: 52px; } }
 @media (prefers-reduced-motion: reduce) { .np-note.is-lit { animation: none; background: color-mix(in srgb, var(--accent) 20%, transparent); } }
 
 /* 【详情】：小页签全部列出，放不下就换行；一行一格，移上去出浅底，点了就地改 */
@@ -119,7 +127,7 @@
 .cr-back.mn-iconbtn { width: 22px; height: 26px; min-width: 22px; min-height: 26px; }
 .dp-more { margin-top: 4px; padding: 4px 0; border: 0; background: transparent; color: var(--text2); font: inherit; font-size: var(--fs-xs); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 @media (pointer: coarse) { .dp-tab { min-height: 36px; padding: 0 12px; } .cr { min-height: 44px; align-items: center; } .cr-val, .cr-into { padding: 12px 4px; } .cr-back.mn-iconbtn { width: 44px; height: 44px; } .ob-in.cr-in { font-size: 16px; } .dp-more { min-height: 44px; } }
-.np-book { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 30px; margin-top: 6px; padding: 4px 2px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--primary-text); font: inherit; cursor: pointer; } .np-book:hover { background: var(--bg-hover); }
+.np-book { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 30px; margin-top: 6px; padding: 4px 2px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; cursor: pointer; } .np-book:hover { background: var(--bg-hover); }
 .trpg-modal .hp { --ob-bg: var(--surface); --np-body: var(--bg); }
 .hp { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); align-content: start; }
 /* 正文、关联里点出来的卡片 */
