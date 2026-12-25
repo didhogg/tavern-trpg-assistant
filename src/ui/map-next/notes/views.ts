@@ -59,28 +59,10 @@ const pill = (h: BodyHooks): Maker => ({ node, editor, getPos }) => {
   }
 }
 
-/** 框上写的一行字（提示框的名字、引文是谁说的）：编辑时是框，查看时是字，没写就不出现。 */
-function caption(p: { attr: string; cls: string; hint: string; editor: Editor; getPos: () => number | undefined }): { box: HTMLElement; input: HTMLInputElement; set: (v: unknown) => void } {
-  const box = el('div', `nw-cap ${p.cls}`), input = el('input', 'nw-cap__in', { type: 'text', placeholder: p.hint, maxLength: 200 }), text = el('span', 'nw-cap__t')
-  input.setAttribute('aria-label', p.hint); box.contentEditable = 'false'; box.append(input, text)
-  const set = (v: unknown): void => { const s = typeof v === 'string' ? v : ''; if (input.value !== s) input.value = s; text.textContent = s; box.dataset.empty = s ? 'false' : 'true' }
-  input.addEventListener('input', (e) => { if ((e as InputEvent).isComposing) return; save() })
-  input.addEventListener('compositionend', () => save())
-  function save(): void { const at = p.getPos(); if (at !== undefined) p.editor.view.dispatch(p.editor.state.tr.setNodeAttribute(at, p.attr, input.value || null)) }
-  input.addEventListener('keydown', (e) => { if (e.isComposing || (e.key !== 'Enter' && e.key !== 'ArrowDown')) return; e.preventDefault(); const at = p.getPos(); if (at !== undefined) p.editor.chain().focus(p.attr === 'name' ? at + 2 : undefined).run() })
-  return { box, input, set }
-}
-const boxed = (kind: 'callout' | 'quote'): Maker => ({ node, editor, getPos }) => {
+const boxed = (kind: 'callout' | 'quote'): Maker => ({ node }) => {
   const dom = kind === 'callout' ? el('aside', 'nw-callout') : el('blockquote', 'nw-quote'), inner = el('div', 'nw-in')
-  const cap = caption(kind === 'callout' ? { attr: 'name', cls: 'nw-cap--name', hint: '名字，可以不写', editor, getPos } : { attr: 'by', cls: 'nw-cap--by', hint: '谁说的，可以不写', editor, getPos })
-  cap.set(node.attrs[kind === 'callout' ? 'name' : 'by'])
-  // 正文排在前、名字排在后（样式让它显示在上面）：名字排在最前时，正文第一块是提示框、按全选，Chrome 会把光标归进那个输入框，选区就建不起来
-  dom.append(inner, cap.box)
-  return {
-    dom, contentDOM: inner,
-    update(next) { if (next.type !== node.type) return false; cap.set(next.attrs[kind === 'callout' ? 'name' : 'by']); return true },
-    stopEvent: (e) => cap.box.contains(e.target as globalThis.Node), ignoreMutation: (m) => m.type !== 'selection' && cap.box.contains(m.target),
-  }
+  dom.append(inner)
+  return { dom, contentDOM: inner, update: (next) => next.type === node.type }
 }
 /** 盖着的秘密：页面里没有那些字，只有差不多长短的一排空格子（几个字的），或者一条（整段、表格、图片、卡片）。 */
 const hole = (h: BodyHooks): Maker => ({ node }) => {
@@ -121,17 +103,22 @@ const image = (h: BodyHooks): Maker => ({ node, getPos }) => {
   return { dom, update(n) { if (n.type !== cur.type) return false; cur = n; paint(); return true }, ignoreMutation: () => true, destroy() { live = false } }
 }
 /** 卡片、整张：里面由 NoteCard.vue 画，这里只给一个放的地方。里面的按钮、骰子照常能点，点别处才是选中整张。 */
-const card = (h: BodyHooks): Maker => ({ node }) => {
+const card = (h: BodyHooks): Maker => ({ node, editor }) => {
   const dom = el('div', 'nw-card'), slot = h.card(dom, node.attrs.data as Record<string, unknown>)
   dom.contentEditable = 'false'
-  return { dom, update(n) { if (n.type !== node.type) return false; slot.update(n.attrs.data as Record<string, unknown>); return true }, stopEvent: (e) => e.type !== 'dragstart' && !!(e.target as HTMLElement).closest?.('button, a, input, [role="button"], [data-roll], .lib-term'), ignoreMutation: () => true, destroy: () => slot.remove() }
+  // 编辑时点哪里都是选中这一张：里面的名字、骰子不响应，Ctrl（⌘）+点照旧等于查看时点
+  const picking = (e: Event): boolean => editor.isEditable && !(e as MouseEvent).ctrlKey && !(e as MouseEvent).metaKey
+  dom.addEventListener('click', (e) => { if (picking(e)) { e.preventDefault(); e.stopPropagation() } }, true)
+  return { dom, update(n) { if (n.type !== node.type) return false; slot.update(n.attrs.data as Record<string, unknown>); return true }, stopEvent: (e) => e.type !== 'dragstart' && !picking(e) && !!(e.target as HTMLElement).closest?.('button, a, input, [role="button"], [data-roll], .lib-term'), ignoreMutation: () => true, destroy: () => slot.remove() }
 }
 /** 认不出的一段：灰框，只显示里面的字，能挪能删，存的时候原样带着。 */
 const raw: Maker = ({ node }) => {
   const dom = el('div', 'nw-raw'), d = node.attrs.data as Record<string, unknown> | null
   if (node.attrs.cover !== null) dom.dataset.cover = String(node.attrs.cover)
-  const say = d?.type === 'trpgHtml' ? String(d.html).replace(/<[^>]*>/g, ' ') : JSON.stringify(d, (k, v: unknown) => (['type', 'source', 'page', 'id'].includes(k) ? undefined : v)).replace(/[{}"[\],]|\w+:/g, ' ')
-  dom.append(el('b', '', { textContent: '认不出的一段，原样留着' }), el('span', '', { textContent: say.replace(/\s+/g, ' ').trim().slice(0, 400) || '（里面没有字）' }))
+  const say = (d?.type === 'trpgHtml' ? String(d.html).replace(/<[^>]*>/g, ' ') : JSON.stringify(d, (k, v: unknown) => (['type', 'source', 'page', 'id'].includes(k) ? undefined : v)).replace(/[{}"[\],]|\w+:/g, ' ')).replace(/\s+/g, ' ').trim()
+  // 没字没图的（多半是以前粘网页带进来的小图标、空框）：查看时不画，编辑时照画、能删
+  if (!say && !/<img\b/i.test(String(d?.html ?? ''))) dom.dataset.empty = 'true'
+  dom.append(el('b', '', { textContent: '认不出的一段，原样留着' }), el('span', '', { textContent: say.slice(0, 400) || '（里面没有字）' }))
   return { dom, ignoreMutation: () => true }
 }
 

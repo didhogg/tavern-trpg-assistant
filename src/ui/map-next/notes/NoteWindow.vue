@@ -220,6 +220,7 @@ onMounted(async () => {
 const ops = useNoteOps(ui), putting = usePutNotes(ui)
 const places = computed<Place[]>(() => (note.value ? placesOf(ui, note.value.id, many.value ? page.value?.id : undefined) : props.draft?.holder ? [{ key: refKey(props.draft.holder), name: ui.view(props.draft.holder).name, info: props.draft.holder, holder: null }] : []))
 const folder = computed(() => { const list = map.noteFolders; const names: string[] = []; let id = noteId.value ? note.value?.folder ?? null : putIn.value.folder; for (let i = 0; id && i < 20; i++) { const f = list.find((x) => x.id === id); if (!f) break; names.unshift(f.name || '没有名字的文件夹'); id = f.parent } return names.join(' › ') })
+const folderText = computed(() => (many.value ? note.value?.name : putIn.value.book && !noteId.value ? map.noteById.get(putIn.value.book)?.name : folder.value || (outer.value ? '最外层' : '没放')))
 const outer = computed(() => (noteId.value ? !!note.value && !note.value.folder && (note.value.top || !places.value.length) : putIn.value.top || !props.draft?.holder))
 /** 换文件夹：和左栏「移到…」同一个小窗、同一个动作。还没写出来的先记着放哪。 */
 async function pickFolder(): Promise<void> {
@@ -370,7 +371,7 @@ async function onMenu(k: string): Promise<void> {
           <span v-for="p in places" :key="p.key" class="nw-where__chip"><button class="nw-name" type="button" @click="see(p)">{{ p.name }}</button><button v-if="editing && p.holder" class="nw-where__x" type="button" :aria-label="`从「${p.name}」拿掉`" :title="`从「${p.name}」拿掉`" @click="takeOff(p)"><Icon name="x" :size="12" /></button></span>
           <MoreMenu v-if="editing && note" class="nw-where__add" label="再放到一处" icon="plus" :items="PUT" testid="note-put" @select="putTo" />
         </span>
-        <span class="nw-where__part"><span class="nw-where__k">文件夹</span><button class="nw-name nw-where__folder" type="button" :disabled="map.readOnly" :title="map.readOnly ? '这个窗口只能看' : '换一个文件夹'" data-testid="note-folder" @click="pickFolder">{{ many ? note?.name : putIn.book && !noteId ? map.noteById.get(putIn.book)?.name : folder || (outer ? '最外层' : '没放') }} ▾</button></span>
+        <span class="nw-where__part"><span class="nw-where__k">文件夹</span><button v-if="editing" class="nw-name nw-where__folder" type="button" :disabled="map.readOnly" :title="map.readOnly ? '这个窗口只能看' : '换一个文件夹'" data-testid="note-folder" @click="pickFolder">{{ folderText }} ▾</button><span v-else class="nw-where__folder" data-testid="note-folder-text">{{ folderText }}</span></span>
         <button v-if="many && !props.openPage" class="nw-name nw-where__book" type="button" title="在左栏里展开这一本" data-testid="note-pages" @click="toBook">整本 {{ pages.length }} 篇 ›</button>
       </div>
       <SightRow />

@@ -1,6 +1,6 @@
 // 笔记里的表格：加删挪排、列宽、秘密、随机表的号（稿 §5.4.7）。
 import { getSchema } from '@tiptap/core'
-import { EditorState, type Transaction } from '@tiptap/pm/state'
+import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { describe, expect, it } from 'vitest'
 import { docToEntries, entriesToDoc } from '../../src/core/map/note-doc'
 import { noteSchema } from '../../src/ui/map-next/notes/schema'
@@ -61,5 +61,26 @@ describe('随机表的号', () => {
   it('变成随机表：左边多一列号，原来的字都在；没有表头的补一行', () => {
     const s = open(base), a = out(run(s, T.makeRoll(s, 0, 'd6'))); expect(a.colLabels).toEqual(['{@dice d6}', '床位', '藏着什么']); expect(a.rows[0]).toEqual(['1-2', '靠门', '治疗药水']); expect(T.widthOf(a.colStyles![0])).toBeCloseTo(3)
     const b = open({ rows: [['药水'], ['信']] }); expect(out(run(b, T.makeRoll(b, 0, 'd4')))).toMatchObject({ colLabels: ['{@dice d4}', ''], rows: [['1-2', '药水'], ['3-4', '信']] })
+  })
+})
+
+describe('挪行列不看光标在哪', () => {
+  const two = (): EditorState => { const doc = schema.nodeFromJSON(entriesToDoc(['前面一行', { type: 'inset', entries: [{ type: 'table', ...base, colStyles: ['col-3', 'col-9'] }] }, { type: 'table', ...base }])); doc.check(); return EditorState.create({ doc, schema }) }
+  const posOf = (s: EditorState, i: number): number => { const l: number[] = []; s.doc.descendants((n, p) => { if (n.type.name === 'table') l.push(p) }); return l[i]! }
+  const rowsOf = (s: EditorState, i: number): string[] => { const t = s.doc.nodeAt(posOf(s, i))!, o: string[] = []; t.forEach((r) => o.push(r.firstChild!.textContent)); return o }
+  const at = (s: EditorState, p: number): EditorState => s.apply(s.tr.setSelection(TextSelection.near(s.doc.resolve(p))))
+  it('光标在表外、在另一张表里、表在提示框里：照样挪这一张；列宽跟着走', () => {
+    for (const cursor of [1, -1]) {
+      let s = two(); const box = posOf(s, 0)
+      s = at(s, cursor > 0 ? cursor : posOf(s, 1) + 4)
+      const r = run(s, T.moveRow(s, box, 3, 1)); expect(rowsOf(r, 0)).toEqual(['床位', '中间', '靠门', '靠窗']); expect(rowsOf(r, 1)).toEqual(['床位', '靠门', '靠窗', '中间'])
+      const c = run(r, T.moveCol(r, posOf(r, 0), 0, 1)); expect(T.stylesOf(c.doc.nodeAt(posOf(c, 0))!)).toEqual(['col-9', 'col-3'])
+    }
+  })
+  it('光标在挪的那一格里：跟着走', () => {
+    let s = two(); const box = posOf(s, 0)
+    s = at(s, T.cellPos(s.doc, { pos: box, row: 3, col: 0 }) + 3)
+    const r = run(s, T.moveRow(s, box, 3, 1)); expect(r.selection.$from.parent.textContent).toBe('中间')
+    expect(T.moveRow(s, box, 0, 2)).toBeNull(); expect(T.moveRow(s, box, 2, 2)).toBeNull()
   })
 })

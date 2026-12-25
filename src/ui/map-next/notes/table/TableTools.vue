@@ -9,7 +9,7 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import Icon from '../../../kit/Icon.vue'
 import Pop from '../Pop.vue'
 import { dragOver, renderPreview, type Axis, type Box } from './drag'
-import { caretIn, emptyTail, fitWidths, hasHead, moveCol, moveRow, nodeOn, resize, setWidths, sizeOf, stylesOf, widthOf, type Spot } from './ops'
+import { MOVED, caretIn, emptyTail, fitWidths, hasHead, moveCol, moveRow, nodeOn, resize, setWidths, sizeOf, stylesOf, widthOf, type Moved, type Spot } from './ops'
 import TableMenu from './TableMenu.vue'
 import { posOfTable } from './view'
 
@@ -137,7 +137,22 @@ function widen(e: PointerEvent): void {
   })
 }
 
+// ───── 挪完闪一下 ─────
+const flash = shallowRef<{ box: Box; n: number } | null>(null)
+let flashed = 0, flashTimer = 0
+function lightUp({ pos, axis, index }: Moved): void {
+  const el = props.editor.view.nodeDOM(pos), table = el instanceof HTMLElement ? el.querySelector('table') : null, line = table && (axis === 'row' ? table.rows[index] : table.rows[0]?.cells[index])
+  if (!table || !line) return
+  const o = props.root.getBoundingClientRect(), t = table.getBoundingClientRect(), r = line.getBoundingClientRect()
+  flash.value = { box: axis === 'row' ? { left: t.left - o.left, top: r.top - o.top, width: t.width, height: r.height } : { left: r.left - o.left, top: t.top - o.top, width: r.width, height: t.height }, n: ++flashed }
+  clearTimeout(flashTimer); flashTimer = window.setTimeout(() => { flash.value = null }, 900)
+}
+const moved = ({ transaction }: { transaction: Transaction }): void => { const m = transaction.getMeta(MOVED) as Moved | undefined; if (m) void nextTick(() => requestAnimationFrame(() => lightUp(m))) }
+onMounted(() => props.editor.on('transaction', moved))
+onBeforeUnmount(() => { props.editor.off('transaction', moved); clearTimeout(flashTimer) })
+
 // ───── 菜单 ─────
+const headRow = computed(() => { const h = hover.value, t = h && nodeAt(h.pos); return !!t && h!.row === 0 && hasHead(t) })
 const spot = computed((): Spot => ({ pos: hover.value?.pos ?? 0, row: hover.value?.row ?? 0, col: hover.value?.col ?? 0 }))
 const live = computed(() => { void menu.value; const t = hover.value && nodeAt(hover.value.pos); return t ? sizeOf(t) : null })
 function context(e: MouseEvent): void {
@@ -160,7 +175,7 @@ onBeforeUnmount(() => { props.root.removeEventListener('pointermove', move); pro
 <template>
   <template v-if="hover && spots && live">
     <button v-show="!busy || menu" class="nw-grip nw-grip--col" type="button" tabindex="-1" data-pop-owner title="按住拖换位置，点一下出菜单" aria-label="这一列" aria-haspopup="menu" :aria-expanded="menu?.kind === 'col'" :style="css(spots.col)" data-testid="note-table-col" @pointerdown="grab('col', $event)"><Icon name="dots-six" :size="14" /></button>
-    <button v-show="!busy || menu" class="nw-grip nw-grip--row" type="button" tabindex="-1" data-pop-owner title="按住拖换位置，点一下出菜单" aria-label="这一行" aria-haspopup="menu" :aria-expanded="menu?.kind === 'row'" :style="css(spots.row)" data-testid="note-table-row" @pointerdown="grab('row', $event)"><Icon name="dots-six-vertical" :size="14" /></button>
+    <button v-show="!busy || menu" class="nw-grip nw-grip--row" type="button" tabindex="-1" data-pop-owner :title="headRow ? '点一下出菜单' : '按住拖换位置，点一下出菜单'" aria-label="这一行" aria-haspopup="menu" :aria-expanded="menu?.kind === 'row'" :style="css(spots.row)" data-testid="note-table-row" @pointerdown="grab('row', $event)"><Icon name="dots-six-vertical" :size="14" /></button>
     <button v-show="hover.col === live.cols - 1 || adding" class="nw-grow" type="button" tabindex="-1" title="加一列；按住往外拖，拖几格加几列" aria-label="加一列" :style="css(spots.addCol)" data-testid="note-table-add-col" @pointerdown="grow('col', $event)"><Icon name="plus" :size="12" /></button>
     <button v-show="hover.row === live.rows - 1 || adding" class="nw-grow" type="button" tabindex="-1" title="加一行；按住往外拖，拖几格加几行" aria-label="加一行" :style="css(spots.addRow)" data-testid="note-table-add-row" @pointerdown="grow('row', $event)"><Icon name="plus" :size="12" /></button>
     <i v-if="spots.edge" class="nw-edge" :style="css(spots.edge)" data-testid="note-table-edge" @pointerdown="widen" />
@@ -168,6 +183,7 @@ onBeforeUnmount(() => { props.root.removeEventListener('pointermove', move); pro
   </template>
   <table v-show="drag" ref="ghost" class="nw-ghost" aria-hidden="true" :style="drag ? { left: `${drag.ghost.left}px`, top: `${drag.ghost.top}px` } : {}" />
   <i v-if="drag" class="nw-dropline" aria-hidden="true" :style="css(drag.line)" />
+  <i v-if="flash" :key="flash.n" class="nw-tflash" aria-hidden="true" data-testid="note-table-moved" :style="css(flash.box)" />
   <Pop v-if="menu && live" :label="menu.kind === 'row' ? '这一行' : menu.kind === 'col' ? '这一列' : '这一格'" :at="menu.at" @close="menu = null; after()">
     <TableMenu :editor="editor" :at="spot" :part="menu.kind" @done="menu = null; after()" />
   </Pop>

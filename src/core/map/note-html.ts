@@ -69,8 +69,7 @@ export function entriesToHtml(entries: readonly unknown[], inFile: ReadonlyMap<s
       case 'orderedList': { const s = Number(n.attrs?.start); return `<ol${s > 1 ? ` start="${s}"` : ''}>${(n.content ?? []).map(item).join('')}</ol>` }
       case 'table': return table(n)
       case 'horizontalRule': return '<hr>'
-      case 'quote': return `<blockquote>${blocks(n.content)}${n.attrs?.by ? `<p>—— ${esc(entriesText(String(n.attrs.by)))}</p>` : ''}</blockquote>`
-      case 'callout': return `<blockquote>${n.attrs?.name ? `<p><strong>${esc(entriesText(String(n.attrs.name)))}</strong></p>` : ''}${blocks(n.content)}</blockquote>`
+      case 'quote': case 'callout': return `<blockquote>${blocks(n.content)}</blockquote>`
       case 'image': return image((n.attrs?.data ?? {}) as Row)
       case 'card': return card((n.attrs?.data ?? {}) as Row)
       case 'raw': { const d = n.attrs?.data; return isObject(d) && d.type === 'trpgHtml' ? String(d.html) : `<p>${esc(entriesText(d)).replace(/\n/g, '<br>')}</p>` }

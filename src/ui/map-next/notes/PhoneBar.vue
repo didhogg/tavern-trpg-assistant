@@ -19,7 +19,7 @@ import TableMenu from './table/TableMenu.vue'
 import TableWhole from './table/TableWhole.vue'
 
 const props = defineProps<{ editor: Editor; snap: Snap; spec: SystemNotesSpec | null; /** 点中的那颗药丸。 */ pill: { raw: string; text: string | null } | null }>()
-const emit = defineEmits<{ insert: [at: () => DOMRect | null]; cite: []; step: [k: 'undo' | 'redo']; /** 药丸：改、掷或打开、删、回去。 */ form: []; go: [e: MouseEvent]; drop: []; back: [] }>()
+const emit = defineEmits<{ insert: [at: () => DOMRect | null]; cite: []; step: [k: 'undo' | 'redo']; /** 药丸：改、打开、删、回去。 */ form: []; go: [e: MouseEvent]; drop: []; back: [] }>()
 const bar = ref<HTMLElement | null>(null), open = ref<'format' | 'row' | 'col' | 'whole' | null>(null)
 const rect = (): DOMRect | null => bar.value?.getBoundingClientRect() ?? null
 const view = (): Editor['view'] => props.editor.view
@@ -55,7 +55,7 @@ const flip = (k: NonNullable<typeof open.value>): void => { open.value = open.va
     <template v-if="pill">
       <button class="nw-tb" type="button" aria-label="回到工具条" data-testid="phone-back" @click="emit('back')"><Icon name="caret-left" :size="18" /></button>
       <div class="nw-phonebar__parts"><button v-for="(p, i) in parts" :key="i" class="nw-phonebar__part" type="button" data-pop-owner :data-testid="`phone-part-${i}`" @click="emit('form')"><span>{{ p.t }}<Icon v-if="p.list" name="caret-down" :size="12" /></span></button></div>
-      <button class="nw-phonebar__do" type="button" data-testid="phone-go" @click="emit('go', $event)">{{ model && model.kind !== 'link' ? '掷' : '打开' }}</button>
+      <button v-if="model?.kind === 'link'" class="nw-phonebar__do" type="button" data-testid="phone-go" @click="emit('go', $event)">打开</button>
       <button class="nw-phonebar__do" type="button" data-testid="phone-drop" @click="emit('drop')">删除</button>
     </template>
     <template v-else-if="spot && !away">

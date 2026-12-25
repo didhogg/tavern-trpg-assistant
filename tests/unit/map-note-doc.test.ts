@@ -24,7 +24,7 @@ describe('笔记正文 ⇄ 编辑器文档（无损）', () => {
     [{ type: 'list', style: 'list-hang', items: ['挂'] }],
     [{ type: 'entries', name: 'A', entries: [{ type: 'entries', name: 'B', entries: [{ type: 'entries', name: 'C', entries: ['深'] }] }] }],
     [{ type: 'list', items: ['甲', { type: 'list', style: 'list-decimal', items: ['一', { type: 'list', items: ['深'] }, '二'] }, '乙'] }],
-    [{ type: 'quote', entries: ['引文'], by: '杜兰' }, { type: 'inset', name: '框', entries: ['x', { type: 'list', items: ['y'] }] }, { type: 'insetReadaloud', entries: ['念'] }, { type: 'hr' }],
+    [{ type: 'quote', entries: ['引文'] }, { type: 'inset', entries: ['x', { type: 'list', items: ['y'] }] }, { type: 'insetReadaloud', entries: ['念'] }, { type: 'hr' }],
     ['他{@trpgSecret 就是{@b 报信}的 {@dice 2d6}}人', '{@u 下划}{@s 删}'],
     [{ type: 'statblock', prop: 'monster', hash: 'goblin_mm', source: 'MM', name: 'Goblin', displayName: '地精', collapsed: true }, { type: 'trpgCard', ref: 'trpg:person/p1', name: '杜兰', view: 'full' }],
     [{ type: 'trpgText', runs: [{ t: 'a{b', m: ['b'] }, { t: '灰|桥', to: 'trpg:feature/L1/a' }, { raw: '{@dice 2d6}' }] }],
@@ -167,5 +167,25 @@ describe('搜索中在哪（单元 2 §2.3）', () => {
   it('名字、以前打的标签、正文，先中哪样说哪样；好几页的日志看的是页名', () => {
     const n = { name: '守卫名册', tags: ['秘闻'] }, p = { name: '夜班', entries: ['老汤姆在这里'] }
     expect(pageHit(n, p, '守卫')).toEqual({ by: 'name' }); expect(pageHit(n, p, '守卫', true)).toBeNull(); expect(pageHit(n, p, '夜', true)).toEqual({ by: 'name' }); expect(pageHit(n, p, '秘闻')).toEqual({ by: 'tag' }); expect(pageHit(n, p, '汤姆')!.text).toMatchObject({ before: '老', hit: '汤姆', after: '在这里' })
+  })
+})
+
+describe('提示框的名字、引文是谁说的：没有单独的格子', () => {
+  const base = [{ type: 'inset', name: '夜里', page: 12, entries: ['别点灯。'] }, { type: 'quote', entries: ['她不喝酒。'], by: '侄女' }, '后面一段']
+  const lines = (n: DocNode | undefined): string[] => (n?.content ?? []).map((p) => (p.content ?? []).map((t) => t.text ?? '').join(''))
+  it('读进来是框里的字：名字 = 加粗的第一行，谁说的 = 最后一行', () => {
+    const d = entriesToDoc(base)
+    expect([lines(d.content[0]), lines(d.content[1])]).toEqual([['夜里', '别点灯。'], ['她不喝酒。', '—— 侄女']])
+    expect(d.content[0]!.content![0]!.content![0]!.marks).toEqual([{ type: 'bold' }])
+  })
+  it('打开不改、改别的一段：这两块逐字相同；改了那一块才按屏幕上的字存，字都在', () => {
+    const d = entriesToDoc(base)
+    expect(JSON.stringify(docToEntries(d, base))).toBe(JSON.stringify(base))
+    d.content[2]!.content![0]!.text = '后面一段改了'
+    expect(JSON.stringify(docToEntries(d, base))).toBe(JSON.stringify([base[0], base[1], '后面一段改了']))
+    d.content[0]!.content![1]!.content![0]!.text = '别点灯！'; d.content[1]!.content![0]!.content![0]!.text = '她滴酒不沾。'
+    const next = docToEntries(d, base)
+    expect(next.slice(0, 2)).toEqual([{ type: 'inset', page: 12, entries: ['{@b 夜里}', '别点灯！'] }, { type: 'quote', entries: ['她滴酒不沾。', '—— 侄女'] }])
+    expect(readsBack(d, next, base)).toBe(true)
   })
 })

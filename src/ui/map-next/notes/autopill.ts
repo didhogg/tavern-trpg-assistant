@@ -11,6 +11,7 @@ import { entriesToDoc, linkPill } from '../../../core/map/note-doc'
 import { pillText } from '../../../core/map/note-pill'
 import { readPill } from '../../../core/map/note-pill-edit'
 import type { SystemNotesSpec } from '../../../rules/system-modules'
+import { cleanPasted } from './paste-clean'
 
 export interface PillHooks {
   spec: () => SystemNotesSpec | null
@@ -167,10 +168,8 @@ export const NotePills = (h: PillHooks) => Extension.create({
           if (own) return html
           const at = document.implementation.createHTMLDocument('')
           at.body.innerHTML = html
-          at.querySelectorAll('style, script, meta, link, title').forEach((x) => x.remove())
-          // 认不出的一段（表单、按钮…）只要里面的字
-          const words = (x: unknown): unknown => { const r = x as { type?: string; html?: string } | null; return r && typeof r === 'object' && r.type === 'trpgHtml' ? String(r.html ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : x }
-          const doc = view.state.schema.nodeFromJSON(entriesToDoc(h.html(at.body.innerHTML).map(words).filter((x) => x !== ''))), box = document.createElement('div')
+          cleanPasted(at)
+          const doc = view.state.schema.nodeFromJSON(entriesToDoc(h.html(at.body.innerHTML))), box = document.createElement('div')
           box.append(DOMSerializer.fromSchema(view.state.schema).serializeFragment(doc.content))
           return box.innerHTML
         },

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 点编辑里的药丸，正下方出来的小窗（稿 §5.4.3）：一个架子，上面填，左下角 [掷] 或 [打开]，右下角 [删除]。改一格药丸马上跟着变；填错了写哪里不对，药丸先保持原样。
+// 点编辑里的药丸，正下方出来的小窗（稿 §5.4.3）：一个架子，上面填，名字和网址左下角 [打开]（骰式、检定不在小窗里掷，要掷切到查看或 Ctrl+点），右下角 [删除]。改一格药丸马上跟着变；填错了写哪里不对，药丸先保持原样。
 //   写成什么标签在 core/map/note-pill-edit.ts，这里只有几格。
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { addDie, builderRange, builderText, EMPTY_BUILDER, parseFreeFormula } from '../../../rules/dice'
@@ -94,7 +94,7 @@ onMounted(() => void nextTick(() => { const i = root.value?.querySelector<HTMLIn
       <p v-if="why" class="nw-form__why" role="alert" data-testid="pill-why">{{ why }}</p>
     </template>
     <footer class="nw-form__foot">
-      <button v-if="!off" class="nw-btn" type="button" :disabled="!!why" data-testid="pill-go" @click="emit('go', $event)">{{ model && model.kind !== 'link' ? '掷' : '打开' }}</button>
+      <button v-if="!off && model?.kind === 'link'" class="nw-btn" type="button" :disabled="!!why" data-testid="pill-go" @click="emit('go', $event)">打开</button>
       <button v-if="swap" class="nw-btn nw-btn--quiet" type="button" data-testid="pill-swap" @click="emit('swap')">换成别的…</button>
       <button class="nw-btn nw-btn--quiet" type="button" data-testid="pill-drop" @click="emit('drop')">删除</button>
     </footer>

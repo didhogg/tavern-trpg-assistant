@@ -267,7 +267,7 @@ class Reader {
       else if (name === 'pre') out.push(...this.lines(this.env.decode(inner.replace(/<[^>]*>/g, '')).replace(/^\n|\n$/g, '').split('\n').flatMap((t, i) => [...(i ? [{ type: 'hardBreak' }] : []), ...this.words(t, marks)])))
       else if (name === 'dl') for (const d of splitTopLevel(inner)) out.push(...(d.name === 'dt' ? this.lines(this.inline(d.inner ?? '', [...marks, 'bold'])) : d.name === 'dd' ? this.blocks(d.inner ?? '', marks) : []))
       else if (MEDIA.test(name)) out.push(this.raw(p.html))
-      else if (name === 'blockquote') { const kids = fitBox(this.blocks(inner, marks)); if (kids.length) out.push({ type: 'quote', attrs: { kind: 'quote', by: null, meta: null }, content: kids }) }
+      else if (name === 'blockquote') { const kids = fitBox(this.blocks(inner, marks)); if (kids.length) out.push({ type: 'quote', attrs: { kind: 'quote', meta: null }, content: kids }) }
       else if (name === 'figure') out.push(...this.figure(inner, marks))
       else if (name === 'details') for (const d of splitTopLevel(inner)) out.push(...(d.name === 'summary' ? this.lines(this.inline(d.inner ?? '', [...marks, 'bold'])) : this.blocks(d.html, marks)))
       else if (SECRET_CLASS.test(this.attrs(p).class ?? '')) { const kids = this.blocks(inner, marks).flatMap((b) => (b.type === 'secretBlock' ? b.content ?? [] : [b])); if (kids.length) out.push({ type: 'secretBlock', content: kids }) }

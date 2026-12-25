@@ -207,8 +207,7 @@ export function fitBox(blocks: readonly DocNode[]): DocNode[] {
   const bold = (l: readonly DocNode[] | undefined): DocNode => para((l ?? []).map((n) => withMarks(n, [...namesOf(n), 'bold'])))
   return blocks.flatMap((b): DocNode[] => {
     if (b.type === 'heading') return [bold(b.content)]
-    if (b.type === 'callout') return [...(b.attrs?.name ? [bold([{ type: 'text', text: String(b.attrs.name) }])] : []), ...fitBox(b.content ?? [])]
-    if (b.type === 'quote') return [...fitBox(b.content ?? []), ...(b.attrs?.by ? [para([{ type: 'text', text: String(b.attrs.by) }])] : [])]
+    if (b.type === 'callout' || b.type === 'quote') return fitBox(b.content ?? [])
     if (b.type === 'card') return [para([cardName(b)])]
     if (b.type === 'secretBlock') return [{ ...b, type: 'secretInner', content: full(oneSecret(fitBox(b.content ?? []))) }]
     return [b]
@@ -235,9 +234,12 @@ function blockIn(v: unknown): DocNode {
     case 'statblock': case 'trpgCard': return { type: 'card', attrs: { data: v } }
     case 'trpgSecret': return Array.isArray(v.entries) ? { type: 'secretBlock', content: full(oneSecret(flatten(v.entries, 0))) } : raw
     case 'trpgHidden': return { type: 'hiddenBlock', attrs: { n: Number(v.n) || 0 } }
-    case 'inset': return Array.isArray(v.entries) && (v.name === undefined || typeof v.name === 'string') ? { type: 'callout', attrs: { name: v.name ?? null, meta: rest(v, ['type', 'name', 'entries']) }, content: full(fitBox(flatten(v.entries, 0))) } : raw
+    // 名字、谁说的没有单独的格子：读成框里的一行字（名字 = 加粗的第一行，谁说的 = 最后一行"—— 某某"）。
+    // 没改过的整条照抄（Kept），改了才按屏幕上的字存，不再写 name / by
+    case 'inset': return Array.isArray(v.entries) && (v.name === undefined || typeof v.name === 'string')
+      ? { type: 'callout', attrs: { meta: rest(v, ['type', 'name', 'entries']) }, content: full([...(v.name ? [para(inlineOf(v.name).map((n) => withMarks(n, [...namesOf(n), 'bold'])))] : []), ...fitBox(flatten(v.entries, 0))]) } : raw
     case 'quote': case 'insetReadaloud': return Array.isArray(v.entries) && (v.by === undefined || typeof v.by === 'string')
-      ? { type: 'quote', attrs: { kind: v.type, by: v.by ?? null, meta: rest(v, ['type', 'by', 'entries']) }, content: full(fitBox(flatten(v.entries, 0))) } : raw
+      ? { type: 'quote', attrs: { kind: v.type, meta: rest(v, ['type', 'by', 'entries']) }, content: full([...fitBox(flatten(v.entries, 0)), ...(v.by ? [para(inlineOf(`—— ${v.by}`))] : [])]) } : raw
     default: return raw
   }
 }
@@ -261,8 +263,8 @@ function blockOut(n: DocNode): unknown {
     case 'horizontalRule': return { type: 'hr' }
     case 'secretBlock': case 'secretInner': return { type: 'trpgSecret', entries: inside() }
     case 'hiddenBlock': return { type: 'trpgHidden', n: Number(n.attrs?.n) }
-    case 'callout': return { type: 'inset', ...(n.attrs?.name ? { name: n.attrs.name } : {}), ...(object(n.attrs?.meta) ? n.attrs.meta : {}), entries: inside() }
-    case 'quote': return { type: QUOTES.has(String(n.attrs?.kind)) ? n.attrs!.kind : 'quote', ...(object(n.attrs?.meta) ? n.attrs.meta : {}), entries: inside(), ...(n.attrs?.by ? { by: n.attrs.by } : {}) }
+    case 'callout': return { type: 'inset', ...(object(n.attrs?.meta) ? n.attrs.meta : {}), entries: inside() }
+    case 'quote': return { type: QUOTES.has(String(n.attrs?.kind)) ? n.attrs!.kind : 'quote', ...(object(n.attrs?.meta) ? n.attrs.meta : {}), entries: inside() }
     case 'image': case 'card': case 'raw': return structuredClone(n.attrs?.data)
     default: throw new Error(`正文里有不认识的块：${n.type}`)
   }
@@ -346,8 +348,8 @@ function canon(n: DocNode): unknown {
     case 'orderedList': return ['ol', Number(a.start ?? 1), (n.content ?? []).map(canon)]
     case 'tableHeader': case 'tableCell': return [n.type, a.colStyle || null, (n.content ?? []).map(canon)]
     case 'table': return ['table', a.caption || null, (n.content ?? []).map(canon)]
-    case 'callout': return ['box', a.name || null, (n.content ?? []).map(canon)]
-    case 'quote': return ['quote', a.kind ?? 'quote', a.by || null, (n.content ?? []).map(canon)]
+    case 'callout': return ['box', (n.content ?? []).map(canon)]
+    case 'quote': return ['quote', a.kind ?? 'quote', (n.content ?? []).map(canon)]
     case 'image': case 'card': case 'raw': return [n.type, a.data]
     case 'hiddenBlock': return ['hidden', a.n]
     case 'secretBlock': case 'secretInner': return ['secret', (n.content ?? []).map(canon)]

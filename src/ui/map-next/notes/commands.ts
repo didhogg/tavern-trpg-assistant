@@ -136,16 +136,14 @@ export function turnInto(state: EditorState, dispatch: Dispatch, kind: Kind): bo
     if (d >= 0) {
       const box = $from.node(d), at = $from.before(d)
       if (box.type.name === kind) { dispatch?.(unwrapBox(state, d)); return true }
-      // 引文 ⇄ 提示框：换壳，原来壳上写的字（名字、谁说的）留在里面
-      const kids = toJSON(childrenOf(box)), lead = kind === 'quote' && box.attrs.name ? [boldLine(String(box.attrs.name))] : [], tail = kind === 'callout' && box.attrs.by ? [plainLine(String(box.attrs.by))] : []
-      dispatch?.(swap(state, at, at + box.nodeSize, [schema.nodes[kind]!.create(null, fromJSON(schema, [...lead, ...kids, ...tail]))], lead.length))
+      // 引文 ⇄ 提示框：换壳，里面的字原样
+      dispatch?.(swap(state, at, at + box.nodeSize, [schema.nodes[kind]!.create(null, fromJSON(schema, toJSON(childrenOf(box))))], 0))
       return true
     }
-    const s = spanOf(selection), kids = fitBox(toJSON(blocksOf(s))), was = blocksOf(s)
-    const lead = was[0]?.type.name === 'callout' && was[0].attrs.name ? 1 : 0
+    const s = spanOf(selection), kids = fitBox(toJSON(blocksOf(s)))
     const box = schema.nodes[kind]!.create(null, fromJSON(schema, kids))
     if (!s.holder.canReplaceWith(s.from, s.to, box.type)) return false
-    dispatch?.(swap(state, s.start, s.end, [box], lead))
+    dispatch?.(swap(state, s.start, s.end, [box], 0))
     return true
   }
   const s = spanOf(selection), rows = rowsOf(blocksOf(s), s.start, selection), on = rows.filter((r) => r.on && r.kind !== 'keep')
@@ -157,16 +155,13 @@ export function turnInto(state: EditorState, dispatch: Dispatch, kind: Kind): bo
   return true
 }
 const childrenOf = (n: PMNode): PMNode[] => Array.from({ length: n.childCount }, (_, i) => n.child(i))
-const plainLine = (text: string): DocNode => ({ type: 'paragraph', content: [{ type: 'text', text }] })
-const boldLine = (text: string): DocNode => ({ type: 'paragraph', content: [{ type: 'text', text, marks: [{ type: 'bold' }] }] })
-/** 框没了，字留着（名字变成粗体的一行，"谁说的"变成最后一行）。 */
+/** 框没了，字留着。 */
 function unwrapBox(state: EditorState, depth: number): Transaction {
   const { schema } = state, { $from } = state.selection, box = $from.node(depth), at = $from.before(depth), outer = $from.node(depth - 1).type.name
   const kids = toJSON(childrenOf(box)).map((k) => (k.type === 'secretInner' && (outer === 'doc') ? { ...k, type: 'secretBlock' } : k))
-  const lead = box.attrs.name ? [boldLine(String(box.attrs.name))] : [], tail = box.attrs.by ? [plainLine(String(box.attrs.by))] : []
   // 外面就是一整段秘密时，里面那层秘密并进去
   const flat = SECRETS.has(outer) ? kids.flatMap((k) => (k.type === 'secretInner' ? k.content ?? [] : [k])) : kids
-  return swap(state, at, at + box.nodeSize, fromJSON(schema, [...lead, ...flat, ...tail]), lead.length)
+  return swap(state, at, at + box.nodeSize, fromJSON(schema, flat), 0)
 }
 
 /** 列表里往里、往外一层。 */
@@ -378,8 +373,8 @@ export function enterOut(state: EditorState, dispatch: Dispatch): boolean {
   const d = $from.depth - 1, box = $from.node(d)
   if (!HOLDERS.has(box.type.name) || box.type.name === 'doc') return false
   const N = state.schema.nodes, before = $from.before(d), i = $from.index(d), kids = childrenOf(box), up = kids.slice(0, i), down = kids.slice(i + 1)
-  // 夹在中间的：框从这里分成两个，名字留在上面那个、"谁说的"留在下面那个
-  const next = [...(up.length ? [box.type.create({ ...box.attrs, ...(down.length && box.attrs.by !== undefined ? { by: null } : {}) }, up)] : []), N.paragraph!.create(), ...(down.length ? [box.type.create({ ...box.attrs, ...(up.length && box.attrs.name !== undefined ? { name: null } : {}) }, down)] : [])]
+  // 夹在中间的：框从这里分成两个
+  const next = [...(up.length ? [box.type.create(box.attrs, up)] : []), N.paragraph!.create(), ...(down.length ? [box.type.create(box.attrs, down)] : [])]
   const tr = state.tr.replaceWith(before, before + box.nodeSize, next)
   dispatch?.(tr.setSelection(TextSelection.create(tr.doc, before + (up.length ? next[0]!.nodeSize : 0) + 1)).scrollIntoView())
   return true

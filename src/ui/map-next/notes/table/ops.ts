@@ -2,7 +2,7 @@
 //   行列的增删挪用 prosemirror-tables 自己的；列宽和对齐记成作者的写法 col-3-5 text-center（十二分之几，能到十分之一）。
 import type { Mark, Node as PMNode } from '@tiptap/pm/model'
 import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
-import { CellSelection, TableMap, addColumn, addRow, moveTableColumn, moveTableRow, removeColumn, removeRow } from '@tiptap/pm/tables'
+import { CellSelection, TableMap, addColumn, addRow, removeColumn, removeRow } from '@tiptap/pm/tables'
 import { docToEntries } from '../../../../core/map/note-doc'
 import { evenNumbers, headFormula, rollTableOf, type RollTable } from '../../../../core/rolltable'
 
@@ -89,12 +89,31 @@ export function dropRow(s: EditorState, pos: number, row: number): Transaction {
   removeRow(tr, rectOf(tr.doc, pos), row)
   return tr
 }
-const through = (s: EditorState, cmd: (state: EditorState, dispatch: (tr: Transaction) => void) => boolean): Transaction | null => { let out: Transaction | null = null; cmd(s, (tr) => { out = tr }); return out }
-export const moveCol = (s: EditorState, pos: number, from: number, to: number): Transaction | null => (from === to ? null : through(s, moveTableColumn({ from, to, pos: pos + 1, select: false })))
+/** 挪完交给画面闪一下：挪到了哪张表的第几行（列）。 */
+export const MOVED = 'trpgMoved'
+export interface Moved { pos: number; axis: 'row' | 'col'; index: number }
+/** 按位置直接重排节点（不看光标在哪）：列宽、对齐记在格子上，跟着走。光标原来在这张表里就跟着它那一格走。 */
+function reorder(s: EditorState, pos: number, axis: 'row' | 'col', from: number, to: number): Transaction | null {
+  const t = tableAt(s.doc, pos), n = t ? sizeOf(t)[axis === 'row' ? 'rows' : 'cols'] : 0
+  if (!t || from === to || from < 0 || to < 0 || from >= n || to >= n) return null
+  const order = times(n, (i) => i)
+  order.splice(to, 0, ...order.splice(from, 1))
+  const rows = t.content.content, next = axis === 'row' ? order.map((i) => rows[i]!) : rows.map((r) => r.type.create(r.attrs, order.map((i) => r.child(i))))
+  const tr = s.tr.replaceWith(pos + 1, pos + t.nodeSize - 1, next), { $from } = s.selection
+  if ($from.pos > pos && s.selection.to < pos + t.nodeSize) for (let d = $from.depth; d > 0; d--) {
+    if (!/^table(Cell|Header)$/.test($from.node(d).type.name)) continue
+    const map = TableMap.get(t), rect = map.findCell($from.before(d) - pos - 1), at = { pos, row: rect.top, col: rect.left }
+    at[axis] = order.indexOf(at[axis])
+    tr.setSelection(TextSelection.near(tr.doc.resolve(cellPos(tr.doc, at) + ($from.pos - $from.before(d)))))
+    break
+  }
+  return tr.setMeta(MOVED, { pos, axis, index: to } satisfies Moved)
+}
+export const moveCol = (s: EditorState, pos: number, from: number, to: number): Transaction | null => reorder(s, pos, 'col', from, to)
 /** 表头那一行不动，别的行也挪不到它上面。 */
 export function moveRow(s: EditorState, pos: number, from: number, to: number): Transaction | null {
   const t = tableAt(s.doc, pos)!, top = hasHead(t) ? 1 : 0, at = Math.min(Math.max(to, top), t.childCount - 1)
-  return from < top || from === at ? null : through(s, moveTableRow({ from, to: at, pos: pos + 1, select: false }))
+  return from < top ? null : reorder(s, pos, 'row', from, at)
 }
 /** 最后几行（列）是空的才收得掉：能收几个。 */
 export function emptyTail(t: PMNode, axis: 'row' | 'col'): number {

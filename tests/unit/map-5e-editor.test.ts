@@ -24,7 +24,7 @@ describe('编辑器往返', () => {
     ['秘密段里放清单和表格', [{ type: 'trpgSecret', entries: ['暗门', { type: 'list', style: 'trpgChecklist', items: [{ type: 'item', entry: '开', checked: true }] }, table] }]],
     ['认不出的原样块（图片、数值摘要、带标签的整段）', [{ type: 'image', href: { type: 'external', url: 'trpg-asset/abc' } }, { type: 'statblockInline', name: '哥布林' }, '{@creature goblin} 不是整段可拆的{@i 样子']],
     ['空笔记', ['']],
-    ['引文、提示框、编号套圆点、分隔线、几个字的秘密', [{ type: 'quote', entries: ['引'], by: '谁' }, { type: 'inset', name: '框', entries: ['x', { type: 'trpgSecret', entries: ['框里的秘密'] }] }, { type: 'list', style: 'list-decimal', items: ['一', { type: 'list', items: ['点'] }] }, { type: 'hr' }, '他{@trpgSecret 是{@b 谁}}']],
+    ['引文、提示框、编号套圆点、分隔线、几个字的秘密', [{ type: 'quote', entries: ['引'] }, { type: 'inset', entries: ['x', { type: 'trpgSecret', entries: ['框里的秘密'] }] }, { type: 'list', style: 'list-decimal', items: ['一', { type: 'list', items: ['点'] }] }, { type: 'hr' }, '他{@trpgSecret 是{@b 谁}}']],
     ['卡片、保底块、导入的原样', [{ type: 'trpgCard', ref: 'trpg:person/p', name: '杜兰', view: 'card' }, { type: 'trpgText', runs: [{ t: 'a}b', m: ['b'] }] }, { type: 'trpgHtml', html: '<iframe></iframe>' }]],
   ]
   for (const [name, entries] of cases) it(name, () => { expect(roundtrip(entries)).toEqual(entries) })

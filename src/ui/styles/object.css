@@ -80,8 +80,10 @@
 .np-note.is-lit { animation: tv-lit 1.2s ease-out; }
 .np-note.is-before::before, .np-note.is-after::after { content: ''; position: absolute; z-index: 4; left: 0; right: 0; height: 2px; background: var(--primary); }
 .np-note.is-before::before { top: -5px; } .np-note.is-after::after { bottom: -5px; }
-.np-head { position: sticky; z-index: 2; top: calc(var(--np-top) - var(--sp-2)); display: flex; align-items: flex-start; gap: 4px; min-height: 32px; padding: 1px 2px 1px 4px; border-radius: calc(var(--r-sm) - 1px); background: var(--bg-hover); }
+.np-head { display: flex; align-items: flex-start; gap: 4px; min-height: 32px; padding: 1px 2px 1px 4px; border-radius: calc(var(--r-sm) - 1px); background: var(--bg-hover); }
 .np-head:hover { background: var(--line); }
+/* 只有展开的吸顶：收起的卡片和标题一样高，吸顶没用处，真机上还会整条画不出来 */
+.np-note.is-open > .np-head { position: sticky; z-index: 2; top: calc(var(--np-top) - var(--sp-2)); }
 .np-note.is-open > .np-head { border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: 0 1px 0 var(--line); }
 /* 标题折成几行时，箭头、图标、⋯ 都对齐第一行 */
 .np-icon { flex: none; margin-top: 7px; color: var(--text2); }

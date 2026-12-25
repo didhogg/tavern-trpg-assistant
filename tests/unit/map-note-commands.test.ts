@@ -41,8 +41,8 @@ describe('换样子', () => {
     expect(entries(s)).toEqual([{ type: 'inset', entries: ['{@b 题}', '字'] }])
     expect(entries(run(s, turn('callout')))).toEqual(['{@b 题}', '字'])
     const q = open([{ type: 'quote', entries: ['引'], by: '杜兰' }], '引')
-    expect(entries(run(q, turn('callout')))).toEqual([{ type: 'inset', entries: ['引', '杜兰'] }])
-    expect(entries(run(q, turn('quote')))).toEqual(['引', '杜兰'])
+    expect(entries(run(q, turn('callout')))).toEqual([{ type: 'inset', entries: ['引', '—— 杜兰'] }])
+    expect(entries(run(q, turn('quote')))).toEqual(['引', '—— 杜兰'])
   })
   it('放不了的说原因，不动', () => {
     const cell = open([{ type: 'table', colLabels: ['头'], rows: [['格']] }], '格')
@@ -120,10 +120,10 @@ describe('挪、复制、删、插', () => {
 
 describe('从块里出来', () => {
   const inBox = (e: unknown[], n = 0): EditorState => emptyAt(open(e), n)
-  it('空的一行按回车：在最后 = 出到下面；在中间 = 框分成两个，名字留上面、"谁说的"留下面', () => {
+  it('空的一行按回车：在最后 = 出到下面；在中间 = 框分成两个，名字那一行在上面那个、"谁说的"那一行在下面那个', () => {
     const s = run(inBox([{ type: 'inset', name: '名', entries: ['甲', ''] }]), C.enterOut)
     expect(s.doc.toJSON().content.map((n: { type: string }) => n.type)).toEqual(['callout', 'paragraph']); expect(s.selection.$from.depth).toBe(1)
-    expect(entries(run(inBox([{ type: 'quote', entries: ['甲', '', '乙'], by: '谁' }]), C.enterOut))).toEqual([{ type: 'quote', entries: ['甲'] }, '', { type: 'quote', entries: ['乙'], by: '谁' }])
+    expect(entries(run(inBox([{ type: 'quote', entries: ['甲', '', '乙'], by: '谁' }]), C.enterOut))).toEqual([{ type: 'quote', entries: ['甲'] }, '', { type: 'quote', entries: ['乙', '—— 谁'] }])
     expect(entries(run(inBox([{ type: 'trpgSecret', entries: ['甲', ''] }, '乙']), C.enterOut))).toEqual([{ type: 'trpgSecret', entries: ['甲'] }, '', '乙'])
   })
   it('Ctrl+回车跳到下面，Ctrl+Shift+回车跳到上面；旁边已经空着一行就用它', () => {
@@ -142,7 +142,7 @@ describe('从块里出来', () => {
   it('行首按退格：标题变正文；列表往外一层；框里第一行 = 框没了字留着；秘密不会因为退格变成公开的', () => {
     expect(entries(run(open([{ type: 'entries', name: '题', entries: ['字'] }], '题'), C.backspaceAtStart))).toEqual(['题', '字'])
     expect(entries(run(open([{ type: 'list', items: ['一'] }], '一'), C.backspaceAtStart))).toEqual(['一'])
-    expect(entries(run(open([{ type: 'inset', name: '名', entries: ['甲', '乙'] }], '甲'), C.backspaceAtStart))).toEqual(['{@b 名}', '甲', '乙'])
+    expect(entries(run(open([{ type: 'inset', name: '名', entries: ['甲', '乙'] }], '名'), C.backspaceAtStart))).toEqual(['{@b 名}', '甲', '乙'])
     const secret = open([{ type: 'trpgSecret', entries: ['暗'] }], '暗'); expect(C.backspaceAtStart(secret, undefined)).toBe(true); expect(entries(run(secret, C.backspaceAtStart))).toEqual([{ type: 'trpgSecret', entries: ['暗'] }])
   })
   it('前面是一整块：先选中，不一下子删；前面是框：光标退进去，这一行有字就不动它', () => {

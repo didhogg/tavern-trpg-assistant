@@ -60,13 +60,13 @@ export const SecretInner = Node.create({
 })
 export const Quote = Node.create({
   name: 'quote', group: 'block plain', content: 'boxed+', defining: true,
-  addAttributes: () => ({ kind: json('kind', 'quote'), by: json('by'), meta: json('meta') }),
+  addAttributes: () => ({ kind: json('kind', 'quote'), meta: json('meta') }),
   parseHTML: () => [{ tag: 'blockquote' }],
   renderHTML: ({ HTMLAttributes }) => ['blockquote', mergeAttributes(HTMLAttributes, { class: 'nw-quote' }), 0],
 })
 export const Callout = Node.create({
   name: 'callout', group: 'block plain', content: 'boxed+', defining: true,
-  addAttributes: () => ({ name: json('name'), meta: json('meta') }),
+  addAttributes: () => ({ meta: json('meta') }),
   parseHTML: () => [{ tag: 'aside[data-callout]' }],
   renderHTML: ({ HTMLAttributes }) => ['aside', mergeAttributes(HTMLAttributes, { 'data-callout': '', class: 'nw-callout' }), 0],
 })

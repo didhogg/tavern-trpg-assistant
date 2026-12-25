@@ -91,12 +91,7 @@
 .nw-body[data-mode='edit'] .nw-pm p.is-empty::before { content: attr(data-placeholder); float: left; height: 0; color: var(--text3); pointer-events: none; }
 /* 引文：备忘录里的一段摘录。提示框：框起来的一块 */
 .nw-quote { padding: 8px 14px; border-left: 3px solid var(--line-ctrl); border-radius: 0 var(--r-xs) var(--r-xs) 0; background: var(--bg-sunk); }
-.nw-callout, .nw-quote { display: flex; flex-direction: column; } .nw-callout > .nw-cap { order: -1; }
 .nw-callout { padding: 10px 14px; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--bg-sunk); }
-.nw-cap--name { margin: 0 0 4px; font-weight: var(--fw-semibold); } .nw-cap--by { margin: 4px 0 0; color: var(--text2); font-size: var(--fs-sm); text-align: right; }
-.nw-cap__in { width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: 1.7; text-align: inherit; outline: none; } .nw-cap__in::placeholder { color: var(--text3); font-weight: var(--fw-regular); }
-.nw-body[data-mode='edit'] .nw-cap__t, .nw-body[data-mode='view'] .nw-cap__in, .nw-body[data-mode='view'] .nw-cap[data-empty='true'] { display: none; }
-.nw-cap--by .nw-cap__t::before { content: '—— '; }
 /* 秘密：淡黄底，前面一把小锁 */
 .nw-secret { padding: 1px 0; border-radius: 2px; background: var(--secret-bg); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 /* 几个字的秘密前面也有一把小锁：画在样式里，选不中也复制不出来 */
@@ -130,6 +125,7 @@
 .nw-img[data-state='gone']::before { content: '这张图读不到了\A' attr(data-file); padding: 8px 12px; font-size: var(--fs-xs); line-height: 1.6; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
 .nw-img.ProseMirror-selectednode, .nw-raw.ProseMirror-selectednode { box-shadow: 0 0 0 2px var(--focus); }
 .nw[data-phone='true'] .nw-img { max-width: 100%; }
+.nw-body[data-mode='view'] .nw-raw[data-empty] { display: none; }
 .nw-raw { display: grid; gap: 2px; padding: 8px 12px; border: var(--border) dashed var(--line-ctrl); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text2); font-size: var(--fs-sm); white-space: normal; } .nw-raw b { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text3); }
 /* 表格（抓手、加号条另见表格那一节） */
 /* 上、右、下留的空是给抓手和 ＋ 的，查看时也留着：切过去切回来正文不动 */
@@ -142,7 +138,9 @@
 .nw-pm button.nw-roll { display: inline-flex; align-items: center; gap: 4px; height: 22px; margin: 0 4px; padding: 0 8px; border: 0; border-radius: var(--r-xs); background: var(--primary); color: var(--on-primary, #fff); font-size: var(--fs-sm); line-height: 1; vertical-align: baseline; cursor: pointer; user-select: none; } .nw-roll:hover { filter: brightness(1.08); } .nw-roll svg { display: block; } .nw-roll__gap { display: inline-block; color: var(--text3); font-size: var(--fs-xs); font-weight: var(--fw-regular); user-select: none; }
 .nw-rolled { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 2px 0 8px; padding: 6px 40px 6px 12px; border-left: 3px solid var(--primary); border-radius: 0 var(--r-xs) var(--r-xs) 0; background: var(--primary-tint); white-space: normal; } .nw-table:not([data-named='true']) .nw-rolled { margin-bottom: 20px; } .nw-rolled__shut { padding: 2px 10px; border: 0; border-radius: var(--r-xs); background: var(--text2); color: var(--surface); font: inherit; font-size: var(--fs-sm); cursor: pointer; } .nw-rolled__shut:hover { background: var(--text3); } .nw-rolled .nw-secret { cursor: pointer; } .nw-rolled .nw-btn:disabled { opacity: 0.45; cursor: default; } .nw-rolled__say { flex: 1 1 200px; min-width: 0; } .nw-rolled p { margin: 0; } .nw-rolled small { color: var(--text2); } .nw-rolled { position: relative; } .nw-rolled__do > .nw-tb { position: absolute; right: 6px; top: 5px; } .nw-rolled__do { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; } .nw-rolled button.nw-btn { font-size: var(--fs-sm); height: 26px; padding: 0 10px; } .nw-rolled__said { color: var(--text2); font-size: var(--fs-sm); }
 /* 盖在表格上的一层 */
-.nw-grip, .nw-grow, .nw-edge, .nw-adding, .nw-ghost, .nw-dropline { position: absolute; z-index: 3; } .nw-grip, .nw-grow { display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text3); cursor: grab; touch-action: none; } .nw-grip:hover, .nw-grip[aria-expanded='true'], .nw-grow:hover { background: var(--bg-hover); color: var(--text); } .nw-grow { background: var(--bg-sunk); cursor: pointer; }
+.nw-grip, .nw-grow, .nw-edge, .nw-adding, .nw-ghost, .nw-dropline { position: absolute; z-index: 3; } .nw-grip, .nw-grow { display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text3); cursor: grab; touch-action: none; } .nw-grip:hover, .nw-grip[aria-expanded='true'], .nw-grow:hover { background: var(--bg-hover); color: var(--text); } .nw-grow { background: var(--bg-sunk); cursor: pointer; } .nw-grip { background: var(--bg-sunk); }
+.nw-tflash { position: absolute; z-index: 2; border-radius: var(--r-xs); background: color-mix(in srgb, var(--primary) 22%, transparent); pointer-events: none; animation: nw-tflash 0.9s ease-out forwards; } @keyframes nw-tflash { from { opacity: 1; } 60% { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .nw-tflash { display: none; } }
 .nw-edge { cursor: col-resize; touch-action: none; } .nw-edge::after { content: ''; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; background: var(--primary); }
 .nw-adding { margin-top: 2px; transform: translateX(-100%); padding: 2px 8px; border-radius: var(--r-xs); background: var(--text); color: var(--surface); font-size: var(--fs-sm); white-space: nowrap; pointer-events: none; }
 .nw-ghost { border-collapse: collapse; table-layout: fixed; background: var(--surface); box-shadow: var(--shadow-2, var(--shadow-1)); opacity: 0.85; pointer-events: none; font-size: var(--fs-md); line-height: 1.7; } .nw-ghost td, .nw-ghost th { box-sizing: border-box; padding: 6px 10px; border: var(--border) solid var(--line); text-align: left; overflow: hidden; } .nw-ghost p { margin: 0; } .nw-dropline { background: var(--primary); pointer-events: none; }
