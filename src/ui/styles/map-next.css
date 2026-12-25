@@ -170,7 +170,7 @@ button.mn-card:disabled span { color: inherit; }
 .mn-right__nearby p { margin: 0; color: var(--text2); }
 
 /* 极窄下栏三态（§4.5） */
-.mn-sheet { position: relative; flex: none; display: flex; flex-direction: column; overflow: hidden; border-top: var(--border) solid var(--line); background: var(--bg-side); }
+.mn-sheet { --fold: 28px; position: relative; flex: none; display: flex; flex-direction: column; overflow: hidden; border-top: var(--border) solid var(--line); background: var(--bg-side); }
 .mn-sheet__grip { flex: none; height: 16px; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
 .mn-sheet__grip i { width: 32px; height: 4px; border-radius: 2px; background: var(--line-ctrl); }
 .mn-sheet__fold { position: absolute; top: 0; right: 4px; }

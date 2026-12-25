@@ -21,7 +21,6 @@ page.on('pageerror', (e) => errors.push(String(e.message ?? e).slice(0, 300)))
 const pinia = `(() => { const h = document.querySelector('#trpg-assistant-root'); return [...h.shadowRoot.children].map((c) => c.__vue_app__).find(Boolean).config.globalProperties.$pinia })()`
 const S = (js) => page.evaluate(`(() => { const s = ${pinia}._s.get('person').sheet; return (${js}) })()`)
 const J = (x) => JSON.stringify(x)
-const closeModals = async () => { for (let i = 0; i < 4; i++) { const b = page.locator('.trpg-modal__close').last(); if (!(await b.count())) break; await b.click({ timeout: 2000 }).catch(() => {}); await settle(page, 300) } }
 const bio = () => page.getByTestId('ps-bio')
 const detail = (k) => S(`s.system.details.${k}`)
 const editRaw = (label, edits) => page.evaluate(async ([P, l, e]) => { const p = eval(P)._s.get('person'); return p.edit(l, e) }, [pinia, '探针写入', edits])
