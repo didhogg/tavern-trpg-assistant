@@ -70,6 +70,20 @@ export const Callout = Node.create({
   parseHTML: () => [{ tag: 'aside[data-callout]' }],
   renderHTML: ({ HTMLAttributes }) => ['aside', mergeAttributes(HTMLAttributes, { 'data-callout': '', class: 'nw-callout' }), 0],
 })
+/** 一层壳（列表项、图片组、外壳、流程图的框……）：看不见的格子记在 data 上，里面装块，名字单独一行。框里用 groupInner。 */
+const shell = (name: 'group' | 'groupInner', group: string, content: string) => Node.create({
+  name, group, content, defining: true,
+  addAttributes: () => ({ data: json('data', {}), key: json('key'), cover }),
+  parseHTML: () => [{ tag: `div[data-note-${name}]` }],
+  renderHTML: ({ node, HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { [`data-note-${name}`]: '', class: 'nw-group', 'data-kind': String((node.attrs.data as { type?: unknown }).type ?? ''), 'data-style': String((node.attrs.data as { style?: unknown }).style ?? '') }), 0],
+})
+export const Group = shell('group', 'block plain', 'groupName? block*')
+export const GroupInner = shell('groupInner', 'boxed calm', 'groupName? boxed*')
+export const GroupName = Node.create({
+  name: 'groupName', content: 'inline*', defining: true,
+  parseHTML: () => [{ tag: 'div[data-group-name]' }],
+  renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-group-name': '', class: 'nw-gname' }), 0],
+})
 /** 整块带着数据的：图片、卡片和整张、认不出的一段。里面不能打字，能选中、能拖、能删。 */
 const whole = (name: string, group: string, tag: string) => Node.create({
   name, group, atom: true, selectable: true, draggable: true,
@@ -99,8 +113,9 @@ const PATCH: Record<string, Record<string, unknown>> = {
 }
 type Patchable = AnyExtension & { extend: (c: Record<string, unknown>) => AnyExtension }
 const Kit = StarterKit.extend({ addExtensions() { return ((this.parent?.() ?? []) as Patchable[]).map((e) => (PATCH[e.name] ? e.extend(PATCH[e.name]!) : e)) } })
-/** 列宽和对齐记在每一格上，写法就是作者的（col-3-5 text-right）。 */
-const cellAttrs = { colStyle: { default: null, parseHTML: (el: HTMLElement): string | null => el.getAttribute('data-col'), renderHTML: (a: Record<string, unknown>): Record<string, string> => (typeof a.colStyle === 'string' && a.colStyle ? { 'data-col': a.colStyle } : {}) } }
+/** 列宽和对齐记在每一格上，写法就是作者的（col-3-5 text-right）。cell = 这一格原来是哪种写法。 */
+const cellAttrs = { cell: json('cell'), colStyle: { default: null, parseHTML: (el: HTMLElement): string | null => el.getAttribute('data-col'), renderHTML: (a: Record<string, unknown>): Record<string, string> => (typeof a.colStyle === 'string' && a.colStyle ? { 'data-col': a.colStyle } : {}) } }
+const NoteRow = TableRow.extend({ addAttributes() { return { ...this.parent?.(), row: json('row'), head: json('head') } } })
 const NoteTable = Table.extend({ group: EVERYWHERE, addAttributes() { return { ...this.parent?.(), caption: json('caption'), meta: json('meta') } } })
 
 /** 编辑器和单元测试用同一份。界面那层拿 name 对上再补画法。 */
@@ -108,9 +123,9 @@ export function noteSchema(): Extensions {
   return [
     Kit.configure({ heading: { levels: [1, 2] }, blockquote: false, code: false, codeBlock: false, link: false, trailingNode: false, dropcursor: { width: 2, color: false, class: 'nw-drop' } }), Secret,
     TaskList.extend({ group: `${EVERYWHERE} list` }), TaskItem.extend({ content: SUBLIST }).configure({ nested: true }),
-    NoteTable.configure({ resizable: false }), TableRow,
-    TableHeader.extend({ content: 'paragraph', addAttributes() { return { ...this.parent?.(), ...cellAttrs } } }),
-    TableCell.extend({ content: 'paragraph', addAttributes() { return { ...this.parent?.(), ...cellAttrs } } }),
-    Pill, HiddenText, HiddenBlock, SecretBlock, SecretInner, Quote, Callout, Image, Card, Raw, DataTableBlock,
+    NoteTable.configure({ resizable: false }), NoteRow,
+    TableHeader.extend({ content: 'boxed+', addAttributes() { return { ...this.parent?.(), ...cellAttrs } } }),
+    TableCell.extend({ content: 'boxed+', addAttributes() { return { ...this.parent?.(), ...cellAttrs } } }),
+    Pill, HiddenText, HiddenBlock, SecretBlock, SecretInner, Quote, Callout, Group, GroupInner, GroupName, Image, Card, Raw, DataTableBlock,
   ]
 }

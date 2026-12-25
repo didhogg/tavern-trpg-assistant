@@ -23,6 +23,7 @@ const top = ref(0)
 const menu = ref<'main' | 'kind' | null>(null)
 const grip = ref<HTMLElement | null>(null)
 let dragging = false
+const PICKS: ReadonlySet<string> = new Set(['list', 'gallery', 'flowchart', 'wrapper', 'tableGroup', 'options'])
 
 const domAt = (pos: number): HTMLElement | null => { const d = props.editor.view.nodeDOM(pos); return d instanceof HTMLElement ? d : null }
 /** 这个高度上的那一块；在列表里就是那一项。 */
@@ -31,7 +32,13 @@ function find(y: number): Unit | null {
   let hit: Unit | null = null
   const within = (pos: number, pad = 4): boolean => { const r = domAt(pos)?.getBoundingClientRect(); return !!r && y >= r.top - pad && y <= r.bottom + pad }
   const items = (list: PMNode, at: number): void => list.forEach((li, off) => { const p = at + 1 + off; if (!within(p, 1)) return; hit = { pos: p, node: li }; let q = p + 1; li.forEach((k) => { if (LISTS.has(k.type.name)) items(k, q); q += k.nodeSize }) })
-  doc.forEach((n, pos) => { if (hit || !within(pos)) return; hit = { pos, node: n }; if (LISTS.has(n.type.name)) items(n, pos) })
+  // 装着一项项东西的壳（图片组、流程图、各种列表、表组）：抓手认里面的那一项
+  const inner = (n: PMNode, at: number): void => {
+    if (LISTS.has(n.type.name)) return items(n, at)
+    if (!n.type.name.startsWith('group') || !PICKS.has(String((n.attrs.data as { type?: unknown }).type))) return
+    n.forEach((k, off) => { const p = at + 1 + off; if (k.type.name === 'groupName' || !within(p, 1)) return; hit = { pos: p, node: k }; inner(k, p) })
+  }
+  doc.forEach((n, pos) => { if (hit || !within(pos)) return; hit = { pos, node: n }; inner(n, pos) })
   return hit
 }
 function move(e: PointerEvent): void {

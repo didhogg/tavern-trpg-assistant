@@ -8,7 +8,7 @@ import { LISTS, MAX_LIST_DEPTH, fitBox, type DocNode } from '../../../core/map/n
 export type Kind = 'p' | 'h1' | 'h2' | 'ul' | 'ol' | 'task' | 'quote' | 'callout'
 export type Dispatch = ((tr: Transaction) => void) | undefined
 /** 能放好几块的地方。 */
-const HOLDERS: ReadonlySet<string> = new Set(['doc', 'secretBlock', 'secretInner', 'quote', 'callout'])
+const HOLDERS: ReadonlySet<string> = new Set(['doc', 'secretBlock', 'secretInner', 'quote', 'callout', 'group', 'groupInner'])
 const BOX: ReadonlySet<string> = new Set(['quote', 'callout'])
 const SECRETS: ReadonlySet<string> = new Set(['secretBlock', 'secretInner'])
 const LIST_OF: Partial<Record<Kind, string>> = { ul: 'bulletList', ol: 'orderedList', task: 'taskList' }

@@ -25,6 +25,8 @@ export interface BodyHooks extends TableHooks {
   card: (el: HTMLElement, data: Record<string, unknown>) => { update: (data: Record<string, unknown>) => void; remove: () => void }
   /** 一块资料表画在 el 里（外面的组件画）；at = 这一块现在在正文里的位置。 */
   dataTable: (el: HTMLElement, data: Record<string, unknown>, at: () => number | undefined) => { update: (data: Record<string, unknown>) => void; remove: () => void }
+  /** 编辑器没有画法的一块画在 el 里（外面的组件画）；text = 画不出来时写的字。 */
+  raw: (el: HTMLElement, data: Record<string, unknown>, text: string) => { update: (data: Record<string, unknown>, text: string) => void; remove: () => void }
   /** 只读时勾清单：交回能不能勾。 */
   check: (node: PMNode, checked: boolean) => boolean
 }
@@ -134,20 +136,24 @@ const dataTable = (h: BodyHooks): Maker => ({ node, getPos }) => {
   dom.contentEditable = 'false'
   return { dom, update(n) { if (n.type !== node.type) return false; slot.update(n.attrs.data as Record<string, unknown>); return true }, stopEvent: (e) => e.type !== 'dragstart', ignoreMutation: () => true, destroy: () => slot.remove() }
 }
-/** 认不出的一段：灰框，只显示里面的字，能挪能删，存的时候原样带着。 */
-const raw: Maker = ({ node }) => {
+/** 编辑器自己没有画法的一段：按资料阅读器的画法显示，能挪能删，存的时候原样带着。粘网页带进来的那种只写里面的字。 */
+const raw = (h: BodyHooks): Maker => ({ node }) => {
   const dom = el('div', 'nw-raw'), d = node.attrs.data as Record<string, unknown> | null
   if (node.attrs.cover !== null) dom.dataset.cover = String(node.attrs.cover)
-  const say = (d?.type === 'trpgHtml' ? String(d.html).replace(/<[^>]*>/g, ' ') : JSON.stringify(d, (k, v: unknown) => (['type', 'source', 'page', 'id'].includes(k) ? undefined : v)).replace(/[{}"[\],]|\w+:/g, ' ')).replace(/\s+/g, ' ').trim()
+  dom.contentEditable = 'false'
+  const html = d?.type === 'trpgHtml'
+  const say = (html ? String(d.html).replace(/<[^>]*>/g, ' ') : JSON.stringify(d, (k, v: unknown) => (['type', 'source', 'page', 'id'].includes(k) ? undefined : v)).replace(/[{}"[\],]|\w+:/g, ' ')).replace(/\s+/g, ' ').trim()
   // 没字没图的（多半是以前粘网页带进来的小图标、空框）：查看时不画，编辑时照画、能删
   if (!say && !/<img\b/i.test(String(d?.html ?? ''))) dom.dataset.empty = 'true'
-  dom.append(el('b', '', { textContent: '认不出的一段，原样留着' }), el('span', '', { textContent: say.slice(0, 400) || '（里面没有字）' }))
-  return { dom, ignoreMutation: () => true }
+  if (html || !d) { dom.append(el('b', '', { textContent: '认不出的一段，原样留着' }), el('span', '', { textContent: say || '（里面没有字）' })); return { dom, ignoreMutation: () => true } }
+  dom.dataset.kind = String(d.type ?? '')
+  const slot = h.raw(dom, d, say)
+  return { dom, stopEvent: (e) => e.type !== 'dragstart' && !!(e.target as HTMLElement).closest?.('button, a, [data-roll]'), ignoreMutation: () => true, destroy: () => slot.remove() }
 }
 
 /** 编辑器用的全套节点：schema.ts 的规矩 + 这里的画法。 */
 export function noteViews(h: BodyHooks, more: Record<string, Maker> = {}): AnyExtension[] {
-  const views: Record<string, Maker> = { pill: pill(h), callout: boxed('callout'), quote: boxed('quote'), hiddenText: hole(h), hiddenBlock: hole(h), secretBlock: secret, secretInner: secret, image: image(h), card: card(h), dataTable: dataTable(h), table: tableView(h), raw, ...more }
+  const views: Record<string, Maker> = { pill: pill(h), callout: boxed('callout'), quote: boxed('quote'), hiddenText: hole(h), hiddenBlock: hole(h), secretBlock: secret, secretInner: secret, image: image(h), card: card(h), dataTable: dataTable(h), table: tableView(h), raw: raw(h), ...more }
   return noteSchema().map((e) => {
     const x = e as AnyExtension & { extend: (c: object) => AnyExtension; configure: (o: object) => AnyExtension }
     if (views[e.name]) return x.extend({ addNodeView: () => views[e.name] })

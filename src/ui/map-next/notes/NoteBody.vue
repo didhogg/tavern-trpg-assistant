@@ -18,6 +18,7 @@ import { NoteAsk, type Ask } from './suggest'
 import { coverDoc, hasHole, uncoverDoc, type Unit } from '../../../core/map/note-cover'
 import { hide, holesIn, NoteHoles, openIn, reveal as revealTr } from './cover'
 import NoteCard from './NoteCard.vue'
+import NoteRawBlock from './NoteRawBlock.vue'
 import { headsOf, type Head } from './outline'
 import NoteTableBlock from '../table/NoteTableBlock.vue'
 import type { RowRef } from '../../../core/map/content/table-query'
@@ -69,6 +70,7 @@ const ask = shallowRef<Ask | null>(null)
 
 /** 正文里的卡片：放的地方归编辑器，里面归 NoteCard。 */
 const cards = shallowReactive(new Map<number, { el: HTMLElement; data: Record<string, unknown> }>())
+const raws = shallowReactive(new Map<number, { el: HTMLElement; data: Record<string, unknown>; text: string }>())
 let cardSeq = 0
 /** 正文里的资料表：放的地方归编辑器，里面归 NoteTableBlock。 */
 const dtables = shallowReactive(new Map<number, { el: HTMLElement; data: Record<string, unknown>; at: () => number | undefined }>())
@@ -132,6 +134,7 @@ const hooks: BodyHooks = {
   image: (src) => props.image(src), imageClick: (h) => emit('image', h),
   reveal: (n) => showUnit(n),
   card(el, data) { const id = ++cardSeq; cards.set(id, { el, data }); return { update: (d) => { cards.set(id, { el, data: d }) }, remove: () => { cards.delete(id) } } },
+  raw(el, data, text) { const id = ++cardSeq; raws.set(id, { el, data, text }); return { update: (d, t) => { raws.set(id, { el, data: d, text: t }) }, remove: () => { raws.delete(id) } } },
   dataTable(el, data, at) { const id = ++cardSeq; dtables.set(id, { el, data, at }); return { update: (d) => { dtables.set(id, { el, data: d, at }) }, remove: () => { dtables.delete(id) } } },
   table(slot, dom) { const id = ++tableSeq; tables.set(id, { dom, slot, ref: null, session: createRollSession(() => tables.get(id)?.ref ?? null) }); return () => { tables.delete(id) } },
   bigTable: (pos) => emit('table', pos),
@@ -356,6 +359,7 @@ defineExpose({ outline, covers, showAll, hideAll, nearOf, recognize, dropAt, edi
   <div ref="root" class="nw-body" :data-mode="editable ? 'edit' : 'view'" data-testid="note-body" @click="clicked" @dblclick="emit('dblclick', $event)">
     <EditorContent :editor="editor" />
     <Teleport v-for="[id, t] in dtables" :key="`d${id}`" :to="t.el"><NoteTableBlock :data="t.data" :editing="editable" :zoomable="zoomable" @zoom="zoomTable(id)" @save="(d) => saveTable(id, d)" @remove="dropTable(id)" @open="(r, n) => emit('row', r, n)" /></Teleport>
+    <Teleport v-for="[id, r] in raws" :key="`r${id}`" :to="r.el"><NoteRawBlock :data="r.data" :text="r.text" /></Teleport>
     <Teleport v-for="[id, c] in cards" :key="id" :to="c.el"><NoteCard :data="c.data" :spec="spec" :look="look" :image="image" @open="(raw) => emit('card', raw)" /></Teleport>
     <template v-for="[id, t] in tables" :key="`t${id}`">
       <Teleport v-if="t.ref && !editable" :to="t.slot">

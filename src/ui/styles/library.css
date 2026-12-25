@@ -60,6 +60,12 @@
 .lib-rtable th { background: var(--bg-sunk); white-space: nowrap; }
 .lib-tablewrap { overflow: auto; }
 .lib-list-ul { margin: 0; padding-left: 1.4em; display: grid; gap: var(--sp-1); }
+.lib-list-ul[data-style*='list-hang'], .lib-list-ul[data-style*='list-no-bullets'] { padding-left: 0; list-style: none; }
+.lib-list-ul[data-style*='list-hang'] > li { padding-left: 1.4em; text-indent: -1.4em; }
+.lib-item > .lib-item__name, .lib-item > .lib-item__name + p { display: inline; } .lib-item > .lib-item__name::after { content: ' '; }
+.lib-flow { display: grid; gap: 28px; }
+.lib-flow__box { position: relative; display: grid; gap: var(--sp-2); padding: var(--sp-3); border: var(--border) solid var(--line-ctrl); border-radius: var(--r-md); background: var(--bg-sunk); }
+.lib-flow__box + .lib-flow__box::before { content: '↓'; position: absolute; top: -24px; left: 50%; color: var(--text3); line-height: 20px; }
 .lib-quote { margin: 0; padding-left: var(--sp-3); border-left: 3px solid var(--line-ctrl); color: var(--text2); }
 .lib-inset { padding: var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--bg-sunk); display: grid; gap: var(--sp-2); }
 /* 骰子：只是带下划线的文字，能点（驾驶员 2026-11-13：不要图标和框，属性表里方块太难看） */

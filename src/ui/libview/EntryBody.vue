@@ -15,6 +15,7 @@ defineProps<{ block: unknown; codeSet: string }>()
 type Block = Record<string, unknown>
 const isObj = (v: unknown): v is Block => typeof v === 'object' && v !== null && !Array.isArray(v)
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+const ITEM = new Set(['item', 'itemSub', 'itemSpell'])
 const SECTION = new Set(['entries', 'section', 'item', 'itemSub', 'itemSpell'])
 const INSET = new Set(['inset', 'insetReadaloud', 'variant', 'variantInner', 'variantSub'])
 </script>
@@ -31,9 +32,22 @@ const INSET = new Set(['inset', 'insetReadaloud', 'variant', 'variantInner', 'va
       <EntryBody :block="(block as Block).entries ?? (block as Block).entry" :code-set="codeSet" />
     </div>
   </template>
-  <ul v-else-if="isObj(block) && block.type === 'list'" class="lib-list-ul">
-    <li v-for="(it, i) in list(block.items)" :key="i"><EntryBody :block="it" :code-set="codeSet" /></li>
+  <!-- 列表样式照 5etools 网站：悬挂、无点的不画圆点；带名字的项是"粗名字 + 正文"连着排 -->
+  <ul v-else-if="isObj(block) && block.type === 'list'" class="lib-list-ul" :data-style="typeof block.style === 'string' ? block.style : undefined">
+    <li v-for="(it, i) in list(block.items)" :key="i">
+      <div v-if="isObj(it) && ITEM.has(String(it.type))" class="lib-item">
+        <b v-if="it.name" class="lib-item__name" :data-reader-heading="it.name"><InlineText :text="String(it.name)" :code-set="codeSet" /></b>
+        <EntryBody :block="it.entries ?? it.entry" :code-set="codeSet" />
+      </div>
+      <EntryBody v-else :block="it" :code-set="codeSet" />
+    </li>
   </ul>
+  <div v-else-if="isObj(block) && block.type === 'flowchart'" class="lib-flow">
+    <div v-for="(f, i) in list(block.blocks)" :key="i" class="lib-flow__box">
+      <h3 v-if="isObj(f) && f.name" :data-reader-heading="f.name"><InlineText :text="String(f.name)" :code-set="codeSet" /></h3>
+      <EntryBody :block="isObj(f) ? f.entries : f" :code-set="codeSet" />
+    </div>
+  </div>
   <ImageBlock v-else-if="isObj(block) && block.type === 'image'" :block="block" :code-set="codeSet" />
   <div v-else-if="isObj(block) && block.type === 'gallery'" class="lib-gallery">
     <ImageBlock v-for="(im, i) in list(block.images)" :key="i" :block="im as Block" :code-set="codeSet" />

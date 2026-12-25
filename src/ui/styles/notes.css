@@ -123,6 +123,28 @@
 .nw-img__pic { display: block; max-width: 100%; height: auto; border-radius: var(--r-xs); } .nw-img__cap { margin-top: 4px; font-size: var(--fs-xs); color: var(--text2); text-align: center; }
 .nw-img[data-state='gone'], .nw-img[data-state='loading'] { width: 100%; max-width: 320px; min-height: 64px; display: grid; place-items: center; background: var(--bg-sunk); color: var(--text2); } .nw-img[data-state='gone'] .nw-img__pic, .nw-img[data-state='loading'] .nw-img__pic { display: none; }
 .nw-img[data-state='gone']::before { content: '这张图读不到了\A' attr(data-file); padding: 8px 12px; font-size: var(--fs-xs); line-height: 1.6; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nw-raw__text { overflow-wrap: anywhere; white-space: pre-wrap; }
+/* 一层壳：没标题的分段、各种列表项、图片组、外壳、表组、流程图 */
+.nw-group { display: grid; gap: 6px; min-width: 0; }
+.nw-gname { font-weight: var(--fw-medium); }
+.nw-group[data-kind='item'], .nw-group[data-kind='itemSub'], .nw-group[data-kind='itemSpell'] { display: block; }
+.nw-group[data-kind^='item'] > .nw-gname, .nw-group[data-kind^='item'] > .nw-gname + p { display: inline; }
+.nw-group[data-kind^='item'] > .nw-gname::after { content: ' '; }
+.nw-group[data-kind='abilityGeneric'] { display: block; text-align: center; }
+.nw-group[data-kind='abilityGeneric'] > .nw-gname, .nw-group[data-kind='abilityGeneric'] > .nw-gname + p { display: inline; }
+.nw-group[data-kind='abilityGeneric'] > .nw-gname::after { content: ' = '; }
+.nw-group[data-kind='list'] { padding-left: 1.4em; }
+.nw-group[data-kind='list'] > * { display: list-item; }
+.nw-group[data-kind='list'][data-style*='list-hang'], .nw-group[data-kind='list'][data-style*='list-no-bullets'] { padding-left: 0; }
+.nw-group[data-kind='list'][data-style*='list-hang'] > *, .nw-group[data-kind='list'][data-style*='list-no-bullets'] > * { display: block; }
+.nw-group[data-kind='list'][data-style*='list-hang'] > * { padding-left: 1.4em; text-indent: -1.4em; }
+.nw-group[data-kind='gallery'] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); align-items: start; }
+.nw-group[data-kind='gallery'] > .nw-img { width: 100%; max-width: 100%; min-width: 0; margin: 0; }
+.nw-group[data-kind='gallery'] > .nw-img .nw-img__pic { width: 100%; }
+.nw-group[data-kind='flowchart'] { gap: 28px; }
+.nw-group[data-kind='flowBlock'] { position: relative; padding: 8px 12px; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-sm); background: var(--bg-sunk); }
+.nw-group[data-kind='flowchart'] > .nw-group + .nw-group::before { content: '↓'; position: absolute; top: -24px; left: 50%; color: var(--text3); line-height: 20px; }
+.nw-raw[data-kind] { display: block; padding: 0; border: 0; background: none; color: inherit; font-size: inherit; white-space: normal; }
 .nw-img.ProseMirror-selectednode, .nw-raw.ProseMirror-selectednode { box-shadow: 0 0 0 2px var(--focus); }
 .nw[data-phone='true'] .nw-img { max-width: 100%; }
 .nw-body[data-mode='view'] .nw-raw[data-empty] { display: none; }

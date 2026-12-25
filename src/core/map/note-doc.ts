@@ -173,31 +173,114 @@ function listOut(n: DocNode): Row {
 }
 
 // ───── 表格：第一行全是表头格 = 有表头；列宽、对齐记在每一格上（同一列都一样），加列、挪列、删列时跟着格子走 ─────
-const cellIn = (v: unknown): DocNode[] | null => (typeof v === 'string' ? inlineOf(v) : object(v) && v.type === 'cell' && isText(v.entry) && has(v, ['type', 'entry']) ? inlineOfRuns(v.entry.runs) : null)
+//   格子有几种写法（一段字、数字、带骰点或合并几列的 cell、里面是列表或图的），原来是哪种记在格子上，没改字就照原样写回。
+/** 作者的骰点格没写字时显示什么。 */
+function rollText(roll: unknown): string {
+  if (!object(roll)) return ''
+  const pad = (n: unknown): string => (roll.pad ? String(n).padStart(2, '0') : String(n))
+  return typeof roll.exact === 'number' ? pad(roll.exact) : typeof roll.min === 'number' ? `${pad(roll.min)}–${pad(roll.max)}` : ''
+}
+interface CellIn { content: DocNode[]; span: number; cell: Row | null }
+function cellIn(v: unknown): CellIn {
+  const line = (content: DocNode[], cell: Row | null, span = 1): CellIn => ({ content: [para(content)], span, cell })
+  if (typeof v === 'string') return line(inlineOf(v), null)
+  if (typeof v === 'number') return line(textNodes(String(v), []), { num: v })
+  if (!object(v)) return line([], { as: v })
+  if (v.type !== 'cell' && v.type !== 'cellHeader') return { content: fitBox([blockIn(v)]), span: 1, cell: { block: true } }
+  // 撞了记号的字才用的保底写法，不是作者的格子
+  if (v.type === 'cell' && isText(v.entry) && has(v, ['type', 'entry'])) return line(inlineOfRuns(v.entry.runs), null)
+  const span = typeof v.width === 'number' && v.width > 1 ? v.width : 1, meta = rest(v, ['entry'])!
+  if (v.entry === undefined) return line(textNodes(rollText(v.roll), []), { meta, bare: true }, span)
+  if (isLine(v.entry)) return line(lineIn(v.entry), { meta }, span)
+  return { content: typeof v.entry === 'number' ? [para(textNodes(String(v.entry), []))] : fitBox([blockIn(v.entry)]), span, cell: { meta, ...(typeof v.entry === 'number' ? { num: v.entry } : {}) } }
+}
+function cellOut(c: DocNode): unknown {
+  const info = (object(c.attrs?.cell) ? c.attrs.cell : {}) as Row, blocks = c.content ?? []
+  const one = blocks.length === 1 && blocks[0]!.type === 'paragraph'
+  const value = one ? lineOut(blocks[0]!.content) : sections(blocks)
+  const same = typeof info.num === 'number' && value === String(info.num)
+  if (object(info.meta)) {
+    if (info.bare && value === rollText(info.meta.roll)) return { ...info.meta }
+    return { ...info.meta, entry: same ? info.num : one ? value : (value as unknown[]).length === 1 ? (value as unknown[])[0] : { type: 'entries', entries: value } }
+  }
+  if (info.block && !one && (value as unknown[]).length === 1) return (value as unknown[])[0]
+  if (same) return info.num
+  if (one) return typeof value === 'string' ? value : { type: 'cell', entry: value }
+  return { type: 'cell', entry: { type: 'entries', entries: value } }
+}
+const colsOf = (cells: readonly unknown[]): number => cells.reduce<number>((n, c) => n + (object(c) && typeof c.width === 'number' && c.width > 1 ? c.width : 1), 0)
 function tableIn(v: unknown): DocNode | null {
-  if (!object(v) || v.type !== 'table' || !Array.isArray(v.rows) || !has(v, ['type', 'caption', 'colLabels', 'colStyles', 'rows', 'source', 'page', 'id', 'isStriped', 'trpgRoll'])) return null
-  if ((v.caption !== undefined && typeof v.caption !== 'string') || (v.colLabels !== undefined && !Array.isArray(v.colLabels)) || (v.colStyles !== undefined && !Array.isArray(v.colStyles))) return null
-  const labels = (v.colLabels ?? []) as unknown[], styles = (v.colStyles ?? []) as unknown[]
-  if (!v.rows.every(Array.isArray)) return null
-  const rows = v.rows as unknown[][], width = Math.max(labels.length, ...rows.map((r) => r.length))
-  if (!width || (!labels.length && !rows.length)) return null
-  let ok = true
-  const line = (type: string, cells: readonly unknown[]): DocNode => ({ type: 'tableRow', content: Array.from({ length: width }, (_, i) => {
-    const c = i < cells.length ? cellIn(cells[i]) : []
-    if (!c) ok = false
-    return { type, attrs: { colStyle: typeof styles[i] === 'string' ? styles[i] : null }, content: [para(c ?? [])] }
-  }) })
-  const content = [...(labels.length ? [line('tableHeader', labels)] : []), ...rows.map((r) => line('tableCell', r))]
-  return ok ? { type: 'table', attrs: { caption: typeof v.caption === 'string' ? v.caption : null, meta: rest(v, ['type', 'caption', 'colLabels', 'colStyles', 'rows']) }, content } : null
+  if (!object(v) || v.type !== 'table' || !Array.isArray(v.rows)) return null
+  if ((v.caption !== undefined && typeof v.caption !== 'string') || (v.colLabels !== undefined && !Array.isArray(v.colLabels)) || (v.colStyles !== undefined && !Array.isArray(v.colStyles)) || (v.colLabelRows !== undefined && !(Array.isArray(v.colLabelRows) && v.colLabelRows.every(Array.isArray)))) return null
+  const multi = v.colLabelRows as unknown[][] | undefined, heads = multi ?? ((v.colLabels as unknown[] | undefined)?.length ? [v.colLabels as unknown[]] : [])
+  const styles = (v.colStyles ?? []) as unknown[]
+  const rows: Array<{ cells: unknown[]; row: Row | null }> = []
+  for (const r of v.rows as unknown[]) {
+    if (Array.isArray(r)) rows.push({ cells: r, row: null })
+    else if (object(r) && Array.isArray(r.row)) rows.push({ cells: r.row, row: rest(r, ['row']) })
+    else return null
+  }
+  const width = Math.max(0, ...heads.map(colsOf), ...rows.map((r) => colsOf(r.cells)))
+  if (!width || (!heads.length && !rows.length)) return null
+  const line = (type: string, cells: readonly unknown[], row: Row | null, headRow?: number): DocNode => {
+    const out: DocNode[] = []
+    let at = 0
+    const add = (c: CellIn): void => { out.push({ type, attrs: { colStyle: typeof styles[at] === 'string' ? styles[at] : null, ...(c.span > 1 ? { colspan: c.span } : {}), cell: c.cell }, content: c.content }); at += c.span }
+    for (const c of cells) add(cellIn(c))
+    while (at < width) add({ content: [emptyParagraph()], span: 1, cell: { pad: true } })
+    return { type: 'tableRow', ...(row || headRow !== undefined ? { attrs: { row, ...(headRow !== undefined ? { head: headRow } : {}) } } : {}), content: out }
+  }
+  const content = [...heads.map((h, i) => line('tableHeader', h, null, multi ? i : undefined)), ...rows.map((r) => line('tableCell', r.cells, r.row))]
+  return { type: 'table', attrs: { caption: typeof v.caption === 'string' ? v.caption : null, meta: rest(v, ['type', 'caption', 'colLabels', 'colLabelRows', 'colStyles', 'rows']) }, content }
 }
 function tableOut(n: DocNode): Row {
-  const rows = n.content ?? [], head = !!rows[0]?.content?.length && rows[0].content.every((c) => c.type === 'tableHeader')
-  const cell = (c: DocNode): unknown => { const l = lineOut(c.content?.[0]?.content); return typeof l === 'string' ? l : { type: 'cell', entry: l } }
-  const lines = rows.map((r) => (r.content ?? []).map(cell)), styles = (rows[0]?.content ?? []).map((c) => (typeof c.attrs?.colStyle === 'string' ? c.attrs.colStyle : ''))
+  const rows = n.content ?? []
+  const isHead = (r: DocNode): boolean => !!r.content?.length && r.content.every((c) => c.type === 'tableHeader')
+  let heads = 0
+  while (heads < rows.length && isHead(rows[heads]!) && (!heads || rows[heads]!.attrs?.head != null)) heads++
+  const cells = (r: DocNode): unknown[] => (r.content ?? []).filter((c) => !(object(c.attrs?.cell) && c.attrs.cell.pad && c.content?.length === 1 && empty(c.content[0]))).map(cellOut)
+  const line = (r: DocNode): unknown => (object(r.attrs?.row) ? { ...r.attrs.row, row: cells(r) } : cells(r))
+  const styles: string[] = []
+  for (const c of rows[0]?.content ?? []) { styles.push(typeof c.attrs?.colStyle === 'string' ? c.attrs.colStyle : ''); for (let i = 1; i < Number(c.attrs?.colspan ?? 1); i++) styles.push('') }
+  const top = heads > 1 || rows[0]?.attrs?.head != null ? { colLabelRows: rows.slice(0, heads).map(cells) } : heads ? { colLabels: cells(rows[0]!) } : {}
   return {
     type: 'table', ...(typeof n.attrs?.caption === 'string' && n.attrs.caption ? { caption: n.attrs.caption } : {}), ...(object(n.attrs?.meta) ? n.attrs.meta : {}),
-    ...(head ? { colLabels: lines[0] } : {}), ...(styles.some(Boolean) ? { colStyles: styles } : {}), rows: head ? lines.slice(1) : lines,
+    ...top, ...(styles.some(Boolean) ? { colStyles: styles } : {}), rows: rows.slice(heads).map(line),
   }
+}
+
+// ───── 壳：没标题的分段、各种列表和列表项、图片组、外壳、表组、流程图…… 一层壳里若干块 ─────
+//   看不见的格子（编号、页码、样式、出处）整包记在壳上，改了里面的字也不丢。名字单独一行，能改。
+/** 哪一格装着里面的东西。list = 一项一块（不把带名字的项拆成标题）。 */
+const SHELLS: Record<string, { key: string; list?: true }> = {
+  list: { key: 'items', list: true }, gallery: { key: 'images', list: true }, wrapper: { key: 'wrappeds', list: true }, tableGroup: { key: 'tables', list: true }, flowchart: { key: 'blocks', list: true },
+  flowBlock: { key: 'entries' }, optfeature: { key: 'entries' }, variant: { key: 'entries' }, variantInner: { key: 'entries' }, variantSub: { key: 'entries' }, homebrew: { key: 'entries' }, inlineBlock: { key: 'entries' }, inline: { key: 'entries' },
+  entries: { key: 'entries' }, section: { key: 'entries' }, item: { key: 'entries' }, itemSub: { key: 'entries' }, itemSpell: { key: 'entries' }, options: { key: 'entries', list: true },
+  // 公式那一行里自己写的字（作者的 text 或 entry）
+  abilityGeneric: { key: 'text' },
+}
+function shellIn(v: Row): DocNode | null {
+  const type = typeof v.type === 'string' ? v.type : v.entries !== undefined ? 'entries' : '', shell = SHELLS[type]
+  if (!shell) return null
+  const key = (shell.key === 'text' || shell.key === 'entries') && v[shell.key] === undefined && v.entry !== undefined ? 'entry' : shell.key, inside = v[key], single = key === 'entry' || key === 'text'
+  if ((inside !== undefined && !single && !Array.isArray(inside)) || (v.name !== undefined && typeof v.name !== 'string')) return null
+  const list = inside === undefined ? [] : Array.isArray(inside) ? inside : [inside]
+  const blocks = shell.list || single ? list.map(itemIn) : flatten(list, 0)
+  const name: DocNode[] = typeof v.name === 'string' ? [node('groupName', inlineOf(v.name))] : []
+  return node('group', [...name, ...blocks], { data: rest(v, ['name', key]) ?? {}, key: inside === undefined ? null : key })
+}
+/** 列表里的一项：正好一块。 */
+function itemIn(x: unknown): DocNode { return (object(x) && x.type !== 'list' ? shellIn(x) : null) ?? blockIn(x) }
+function shellOut(n: DocNode): Row {
+  const data = (object(n.attrs?.data) ? n.attrs.data : {}) as Row, key = typeof n.attrs?.key === 'string' ? n.attrs.key : null
+  const [first, ...rest_] = n.content ?? [], named = first?.type === 'groupName', blocks = named ? rest_ : n.content ?? []
+  const name = named ? { name: headingName(first!) } : {}
+  const type = String(data.type ?? 'entries'), shell = SHELLS[type]
+  if (key === null && !blocks.length) return { ...data, ...name }
+  const single = key === 'entry' || key === 'text'
+  const items = shell?.list || single ? blocks.map(blockOut) : blocks.length ? sections(blocks) : []
+  if (single) return { ...data, ...name, ...(items.length === 1 && typeof items[0] === 'string' ? { [key]: items[0] } : { entries: items }) }
+  return { ...data, ...name, [key ?? shell?.key ?? 'entries']: items }
 }
 
 // ───── 块 ─────
@@ -211,6 +294,7 @@ export function fitBox(blocks: readonly DocNode[]): DocNode[] {
     if (b.type === 'callout' || b.type === 'quote') return fitBox(b.content ?? [])
     if (b.type === 'card') return [para([cardName(b)])]
     if (b.type === 'secretBlock') return [{ ...b, type: 'secretInner', content: full(oneSecret(fitBox(b.content ?? []))) }]
+    if (b.type === 'group' || b.type === 'groupInner') return [{ ...b, type: 'groupInner', content: (b.content ?? []).flatMap((c) => (c.type === 'groupName' ? [c] : fitBox([c]))) }]
     return [b]
   })
 }
@@ -228,7 +312,7 @@ function blockIn(v: unknown): DocNode {
   if (isLine(v)) return para(lineIn(v))
   if (!object(v)) return typeof v === 'number' ? para([{ type: 'text', text: String(v) }]) : raw
   switch (v.type) {
-    case 'list': return listIn(v) ?? raw
+    case 'list': return listIn(v) ?? shellIn(v) ?? raw
     case 'table': return tableIn(v) ?? raw
     case 'hr': return has(v, ['type']) ? { type: 'horizontalRule' } : raw
     case 'image': return object(v.href) ? { type: 'image', attrs: { data: v } } : raw
@@ -239,12 +323,12 @@ function blockIn(v: unknown): DocNode {
     case 'trpgSecret': return Array.isArray(v.entries) ? { type: 'secretBlock', content: full(oneSecret(flatten(v.entries, 0))) } : raw
     case 'trpgHidden': return { type: 'hiddenBlock', attrs: { n: Number(v.n) || 0 } }
     // 名字、谁说的没有单独的格子：读成框里的一行字（名字 = 加粗的第一行，谁说的 = 最后一行"—— 某某"）。
-    // 没改过的整条照抄（Kept），改了才按屏幕上的字存，不再写 name / by
+    // 没改过的整条照抄（Kept），改了才按屏幕上的字存，不再写 name / by。里面带名字的小节照样是带名字的一段
     case 'inset': return Array.isArray(v.entries) && (v.name === undefined || typeof v.name === 'string')
-      ? { type: 'callout', attrs: { meta: rest(v, ['type', 'name', 'entries']) }, content: full([...(v.name ? [para(inlineOf(v.name).map((n) => withMarks(n, [...namesOf(n), 'bold'])))] : []), ...fitBox(flatten(v.entries, 0))]) } : raw
+      ? { type: 'callout', attrs: { meta: rest(v, ['type', 'name', 'entries']) }, content: full([...(v.name ? [para(inlineOf(v.name).map((n) => withMarks(n, [...namesOf(n), 'bold'])))] : []), ...fitBox(v.entries.map(itemIn))]) } : raw
     case 'quote': case 'insetReadaloud': return Array.isArray(v.entries) && (v.by === undefined || typeof v.by === 'string')
-      ? { type: 'quote', attrs: { kind: v.type, meta: rest(v, ['type', 'by', 'entries']) }, content: full([...fitBox(flatten(v.entries, 0)), ...(v.by ? [para(inlineOf(`—— ${v.by}`))] : [])]) } : raw
-    default: return raw
+      ? { type: 'quote', attrs: { kind: v.type, meta: rest(v, ['type', 'by', 'entries']) }, content: full([...fitBox(v.entries.map(itemIn)), ...(v.by ? [para(inlineOf(`—— ${v.by}`))] : [])]) } : raw
+    default: return shellIn(v) ?? raw
   }
 }
 /** 小节展开成标题 + 后面的块。没名字的小节只是往里一层（作者的写法：小标题上面没有大标题时，外面包一个没名字的）。 */
@@ -252,7 +336,8 @@ function flatten(entries: readonly unknown[], depth: number): DocNode[] {
   return entries.flatMap((v): DocNode[] => {
     if (!isSection(v)) return [blockIn(v)]
     // 名字是空的（刚点了标题还没打字）也是标题；没有名字这一格的才是外壳
-    if (v.name === undefined) return rest(v, ['type', 'entries']) ? [{ type: 'raw', attrs: { data: v } }] : flatten(v.entries, depth + 1)
+    // 里面没有小标题的外壳也留着壳，不然改过以后这一层就没了
+    if (v.name === undefined) return rest(v, ['type', 'entries']) || !v.entries.some((x) => isSection(x) && x.name !== undefined) ? [shellIn(v)!] : flatten(v.entries, depth + 1)
     const d = depth + 1, meta = rest(v, ['name', 'entries', ...(v.type === 'entries' ? ['type'] : [])])
     return [node('heading', inlineOf(String(v.name)), { level: d === 1 ? 1 : 2, depth: d > 2 ? d : null, meta }), ...flatten(v.entries, d)]
   })
@@ -264,6 +349,7 @@ function blockOut(n: DocNode): unknown {
     case 'paragraph': return lineOut(n.content)
     case 'bulletList': case 'orderedList': case 'taskList': return listOut(n)
     case 'table': return tableOut(n)
+    case 'group': case 'groupInner': return shellOut(n)
     case 'horizontalRule': return { type: 'hr' }
     case 'secretBlock': case 'secretInner': return { type: 'trpgSecret', entries: inside() }
     case 'hiddenBlock': return { type: 'trpgHidden', n: Number(n.attrs?.n) }
@@ -339,6 +425,8 @@ export function entriesToDoc(entries: readonly unknown[] | null | undefined): No
 }
 /** 编辑器文档 → 5etools 正文数组。base = 打开时那一份：没动过的几条照抄，一个字节不变。 */
 export function docToEntries(doc: NoteDoc, base?: readonly unknown[]): unknown[] {
+  // 原来一行都没有的小节：没打字就还是没有
+  if (base && !base.length && doc.content.length === 1 && empty(doc.content[0])) return []
   return sections(trimEdges(doc.content, base), base ? new Kept(base) : undefined)
 }
 
@@ -350,8 +438,11 @@ function canon(n: DocNode): unknown {
     case 'heading': return ['h', depthOf(n) === 1 ? 1 : 2, canonInline(inlineText(n.content) === null ? fullWidth(n.content) : n.content)]
     case 'taskItem': return ['li', a.checked === true, (n.content ?? []).map(canon)]
     case 'orderedList': return ['ol', Number(a.start ?? 1), (n.content ?? []).map(canon)]
-    case 'tableHeader': case 'tableCell': return [n.type, a.colStyle || null, (n.content ?? []).map(canon)]
-    case 'table': { const roll = (a.meta as Row | null | undefined)?.trpgRoll; return ['table', a.caption || null, (n.content ?? []).map(canon), ...(roll ? [roll] : [])] }
+    case 'tableHeader': case 'tableCell': return [n.type, a.colStyle || null, (n.content ?? []).map(canon), Number(a.colspan ?? 1), a.cell ?? null]
+    case 'tableRow': return [n.type, (n.content ?? []).map(canon), a.row ?? null, a.head ?? null]
+    case 'group': case 'groupInner': return ['g', a.data ?? {}, a.key ?? null, (n.content ?? []).map(canon)]
+    case 'groupName': return ['n', canonInline(n.content)]
+    case 'table': return ['table', a.caption || null, (n.content ?? []).map(canon), a.meta ?? null]
     case 'callout': return ['box', (n.content ?? []).map(canon)]
     case 'quote': return ['quote', a.kind ?? 'quote', (n.content ?? []).map(canon)]
     case 'image': case 'card': case 'raw': case 'dataTable': return [n.type, a.data]

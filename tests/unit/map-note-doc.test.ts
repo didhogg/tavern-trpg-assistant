@@ -143,12 +143,12 @@ describe('来源文件夹', () => {
 
 describe('5E：表格、清单、秘密段往返无损', () => {
   const table = { type: 'table', caption: '价目', colLabels: ['物品', '价格'], colStyles: ['col-6', 'col-6 text-right'], rows: [['麦酒', '4 铜'], ['烤肉', '1 银']] }
-  it('简单表格进编辑器是 table（第一行表头），存回去一字不差；带非字格子的表格仍是原样块', () => {
+  it('简单表格进编辑器是 table（第一行表头），存回去一字不差；只写骰点的格子也是能改的表', () => {
     const doc = entriesToDoc([table])
     expect(doc.content[0]!.type).toBe('table')
     expect(docToEntries(doc)).toEqual([table])
     const odd = { type: 'table', colLabels: ['a'], rows: [[{ type: 'cell', roll: { min: 1 } }]] }
-    expect(entriesToDoc([odd]).content[0]!.type).toBe('raw')
+    expect(entriesToDoc([odd]).content[0]!.type).toBe('table')
     expect(docToEntries(entriesToDoc([odd]))).toEqual([odd])
   })
   it('秘密段里再放清单和表格；清单勾选状态跟项走', () => {

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // 笔记窗口（稿 §5.4）：标题、[查看] [编辑]、出现在、文件夹、工具条、正文。自己写的和导入的日志都是它。
 //   查看和编辑是同一个正文组件，切换时看着的那一行停在原来的高度；停手 2 秒、切换、关窗自动存；没存上才问。
+import { fullImageSrc, noteImageSrc } from './image-src'
+import { useLibViewStore } from '../../../stores/libview'
 import { unitKey } from '../../../core/map/note-places'
 import { findKey } from './find'
 import { placesOf, type Place } from './places-of'
@@ -289,7 +291,8 @@ watch(() => [page.value?.id, map.visibleNotes] as const, ([id]) => {
 }, { immediate: true })
 
 // ───── 点了什么 ─────
-const image = async (src: string): Promise<string | null> => (/^https?:|^data:image\//.test(src) ? src : src.startsWith('trpg-asset/') ? app.svc().assets.url(src).catch(() => null) : null)
+const image = (src: string): Promise<string | null> => noteImageSrc(app, useLibViewStore(), src)
+const fullSrc = (src: string): string => fullImageSrc(app, useLibViewStore(), src)
 /** 查看时点了就做；编辑时出小窗，按住 Ctrl（苹果电脑 ⌘）点等于查看时点。 */
 function onPill(h: PillHit): void { if (editing.value && !h.event.ctrlKey && !h.event.metaKey) tools.value?.openPill(h.pos); else void go(h.raw, h.text, h.event, h.pos) }
 async function go(raw: string, text: string | null, e: MouseEvent | KeyboardEvent | undefined, pos: number): Promise<void> { const near = pos ? body.value?.nearOf(pos) : undefined; if (await settle()) void act(raw, text, e, near) }
@@ -302,9 +305,9 @@ function about(raw: string, text: string | null): { name: string; kind: string; 
 }
 const fromWeb = (h: string): unknown[] => htmlToEntries(h, bodyEnvOf({ journal: map.rawJournal, scenes: map.scenes }))
 async function newNote(name: string): Promise<string> { try { return linkTag(name, { kind: 'note', note: await map.createNote({ name, folder: note.value?.folder ?? putIn.value.folder }) }) } catch (e) { say('没能新建', e); return '' } }
-async function onImage(h: { src: string; title: string }): Promise<void> { if (!editing.value && (await settle())) viewImage(h.src, h.title) }
+async function onImage(h: { src: string; title: string }): Promise<void> { if (!editing.value && (await settle())) viewImage(fullSrc(h.src), h.title) }
 const inserts: InsertHooks = {
-  viewImage, keepImage: (src, name) => { void saveToMine({ src, name, kind: 'image' }).catch((e: unknown) => say('没能存', e)) },
+  viewImage: (src, title) => viewImage(fullSrc(src), title), keepImage: (src, name) => { void saveToMine({ src: fullSrc(src), name, kind: 'image' }).catch((e: unknown) => say('没能存', e)) },
   pickImage: (swap) => {
     const at = swap ?? body.value!.editor.state.selection.from
     pickAsset('reference', (p) => void put(at, (e) => {
