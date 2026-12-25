@@ -64,11 +64,11 @@ export function detectService(address: string): Exclude<ServiceKind, 'auto' | 't
 export type LocationResult = { ok: true; loc: SourceLocation } | { ok: false; error: string }
 
 /** 地址文本 → 位置。空、不是网址、不是 http(s)、带用户名密码或临时密钥，都在这里挡住并写明原因（后端 checkLocation 同一套规则）。 */
-export function locationOf(address: string, kind: ServiceKind): LocationResult {
+export function locationOf(address: string, kind: ServiceKind, /** 瓦片服务最多放大到第几级；不给 = 自动。 */ deepest?: number): LocationResult {
   const url = address.trim()
   if (!url) return { ok: false, error: '请先填写地址' }
   const service = kind === 'auto' ? detectService(url) : kind
-  const loc: SourceLocation = service ? { kind: 'service', protocol: service, url } : { kind: 'url', url }
+  const loc: SourceLocation = service ? { kind: 'service', protocol: service, url, ...(deepest !== undefined ? { options: { maxzoom: deepest } } : {}) } : { kind: 'url', url }
   try { checkLocation(loc) } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } }
   return { ok: true, loc }
 }

@@ -2,6 +2,8 @@
 //   取块、取消、缓存、缺块先用粗一级放大顶着，都归 OpenLayers。地图空间是定死的（EPSG:3857 的任意一块、任意比例）：这里只替每一级瓦片算好
 //   「在这张图里一个瓦片像素多大、左上角在哪」交给 TileGrid，不自己画瓦片；底图有几级、多大只影响清不清楚，不影响位置。
 //   一张底图一个图层。本地的有链接备用时合成一个图层：每一块先用本地的，本地没有这一块、或放大超过本地的级别，再用链接的（先看取过存下来的）。
+import { plainImage } from './plain-image'
+import { tileUrl } from '../../../core/map/content/tiles'
 import TileLayer from 'ol/layer/Tile.js'
 import ImageTileSource from 'ol/source/ImageTile.js'
 import TileGrid from 'ol/tilegrid/TileGrid.js'
@@ -30,7 +32,8 @@ const imageOf = async (b: Blob): Promise<HTMLImageElement> => {
 function hasInk(img: HTMLImageElement): boolean {
   const c = document.createElement('canvas'); c.width = c.height = 32
   const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0, 32, 32)
-  const d = g.getImageData(0, 0, 32, 32).data
+  let d: Uint8ClampedArray
+  try { d = g.getImageData(0, 0, 32, 32).data } catch { return true } // 当普通图片显示的在线底图读不了像素：按有图算
   for (let i = 3; i < d.length; i += 4) if (d[i]! > 8) return true
   return false
 }
@@ -59,7 +62,7 @@ const tileGridOf = (s: TileSpace, levels: readonly GridLevel[], min: number, box
 })
 
 /** 一份能取块的瓦片。get 交回 null = 没有这一块（用粗一级的顶着，不算出错）；抛错 = 取不到。 */
-export interface TileInput { id: string; name: string; min: number; max: number; bounds: readonly [number, number, number, number]; levels: GridLevel[]; get(z: number, x: number, y: number, signal: AbortSignal): Promise<Blob | null>; close?(): void }
+export interface TileInput { id: string; name: string; min: number; max: number; bounds: readonly [number, number, number, number]; levels: GridLevel[]; get(z: number, x: number, y: number, signal: AbortSignal): Promise<Blob | HTMLImageElement | null>; close?(): void }
 type SourceFile = { path: string; asset: string }
 type ReadBytes = (asset: string) => Promise<Uint8Array | null>
 const blobOf = (b: ArrayBuffer | Uint8Array | null | undefined): Blob | null => (b ? new Blob([b as BlobPart]) : null)
@@ -99,16 +102,24 @@ export async function openLocal(s: { id: string; name: string; reader: string; e
 }
 export interface OnlineTile { state: 'cached' | 'fetched' | 'missing'; bytes?: Blob; reason?: string }
 /** 一张链接底图：取块走插件自己的读取缓存（断网时取过的照画）。 */
-export const openOnline = (id: string, name: string, v: TileService, fetchTile: (z: number, x: number, y: number, signal: AbortSignal) => Promise<OnlineTile>): TileInput => ({
-  id, name, min: v.minzoom, max: v.maxzoom, bounds: v.bounds, levels: gridOfService(v),
-  async get(z, x, y, signal) {
-    const m = v.matrix?.[z], n = 2 ** z
-    if (m ? x < 0 || y < 0 || x >= m.cols || y >= m.rows : x < 0 || y < 0 || x >= n || y >= n) return null
-    const r = await fetchTile(z, x, y, signal)
-    if (r.bytes && r.state !== 'missing') return r.bytes
-    throw new Error(r.reason ?? '没有这一块')
-  },
-})
+export const openOnline = (id: string, name: string, v: TileService, fetchTile: (z: number, x: number, y: number, signal: AbortSignal) => Promise<OnlineTile>): TileInput => {
+  /** 这张底图的网站不许跨站读取：以后直接当普通图片显示。 */
+  let plain = false
+  return {
+    id, name, min: v.minzoom, max: v.maxzoom, bounds: v.bounds, levels: gridOfService(v),
+    async get(z, x, y, signal) {
+      const m = v.matrix?.[z], n = 2 ** z
+      if (m ? x < 0 || y < 0 || x >= m.cols || y >= m.rows : x < 0 || y < 0 || x >= n || y >= n) return null
+      const direct = (): Promise<HTMLImageElement> => plainImage(tileUrl(v, { z, x, y }), signal)
+      if (plain) return direct()
+      const r = await fetchTile(z, x, y, signal)
+      if (r.bytes && r.state !== 'missing') return r.bytes
+      // 读不到字节（多半是网站不让跨站读，也可能是这一块没有）：当普通图片试一次，打得开就说明是前一种
+      if (navigator.onLine !== false) try { const img = await direct(); plain = true; return img } catch (e) { if (aborted(e)) throw e }
+      throw new Error(r.reason ?? '没有这一块')
+    },
+  }
+}
 /** 本地的先用，本地没有这一块、放大超过本地的级别时用备用的那份（同一张图，切法相同）。 */
 export const withBackup = (main: TileInput, spare: TileInput): TileInput => {
   if (spare.levels.length !== webGrid(spare.max).length || spare.levels.some((l, z) => Math.abs(l.res * l.tw - MERC_C / 2 ** z) > 1e-3)) return main // 备用的切法和通用的不一样：对不上格子，不混着用
@@ -125,10 +136,10 @@ async function coarser(t: TileInput, z: number, x: number, y: number, signal: Ab
   const lv = t.levels[z]!, left = lv.x + x * lv.tw * lv.res, top = lv.y - y * lv.th * lv.res
   for (let up = z - 1; up >= t.min; up--) {
     const l = t.levels[up]!, w = l.tw * l.res, h = l.th * l.res, ux = Math.floor((left - l.x) / w + 1e-6), uy = Math.floor((l.y - top) / h + 1e-6)
-    let blob: Blob | null
-    try { blob = await t.get(up, ux, uy, signal) } catch (e) { if (aborted(e)) throw e; blob = null } // 上级也取不到：再粗一级
-    if (!blob) continue
-    const img = await imageOf(blob), kx = img.naturalWidth / w, ky = img.naturalHeight / h
+    let got: Blob | HTMLImageElement | null
+    try { got = await t.get(up, ux, uy, signal) } catch (e) { if (aborted(e)) throw e; got = null } // 上级也取不到：再粗一级
+    if (!got) continue
+    const img = got instanceof Blob ? await imageOf(got) : got, kx = img.naturalWidth / w, ky = img.naturalHeight / h
     const cv = document.createElement('canvas'); cv.width = lv.tw; cv.height = lv.th
     const g = cv.getContext('2d')!; g.imageSmoothingQuality = 'high'
     g.drawImage(img, (left - (l.x + ux * w)) * kx, ((l.y - uy * h) - top) * ky, lv.tw * lv.res * kx, lv.th * lv.res * ky, 0, 0, lv.tw, lv.th)
@@ -142,10 +153,10 @@ export function tileLayers(stage: Stage, space: TileSpace, rows: readonly TileRo
   const stats = { ...newStats(), ink: look ? false : null }, all = rows.map((row) => {
     const { input: t } = row, box = boxInSpace(space, t.bounds)
     const layer = new TileLayer({ zIndex: Z.base + (rows.length - row.order) / 1000, opacity: row.opacity, source: new ImageTileSource({ projection: SCENE, tileGrid: tileGridOf(space, t.levels, t.min, box), interpolate: true, transition: 0, loader: async (z, x, y, { signal }) => {
-      let blob: Blob | null, broken: unknown = null
+      let blob: Blob | HTMLImageElement | null, broken: unknown = null
       try { blob = await t.get(z, x, y, signal) } catch (e) { if (aborted(e)) throw e; blob = null; broken = e; { stats.failed++; stats.lastError = e instanceof Error ? e.message : String(e); const c = classifyTileFailure(stats.lastError); stats.kinds[c] = (stats.kinds[c] ?? 0) + 1 } }
       if (!blob) { const up = await coarser(t, z, x, y, signal); if (up) { if (!broken) stats.shown++; return up } throw broken instanceof Error ? broken : new Error('没有这一块') }
-      const img = await imageOf(blob), lv = t.levels[z]!
+      const img = blob instanceof Blob ? await imageOf(blob) : blob, lv = t.levels[z]!
       stats.shown++
       if (stats.ink === false) stats.ink = hasInk(img)
       if (img.naturalWidth === lv.tw && img.naturalHeight === lv.th) return img

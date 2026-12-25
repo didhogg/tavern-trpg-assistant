@@ -513,6 +513,18 @@ export function useMapImport(d: Deps) {
     }
     return hosts
   }
+  /** 预览缩略图上的点位（图幅里的坐标）；太多时隔着取，看得出朝向就行。 */
+  async function flipPoints(a: ImportAnalysis, source: string, items: readonly string[]): Promise<Array<[number, number]>> {
+    const svc = d.svc(), l = a.loaded[source]
+    if (!svc || !l) return []
+    const all: Array<[number, number]> = []
+    for (const item of items) for (const o of (await svc.withItem(l, item)).objects.get(item) ?? []) {
+      const g = (o.value as { geometry?: { type?: string; coordinates?: unknown } } | undefined)?.geometry
+      if (g?.type === 'Point' && Array.isArray(g.coordinates)) all.push([Number(g.coordinates[0]), Number(g.coordinates[1])])
+    }
+    const step = Math.max(1, Math.ceil(all.length / 1500))
+    return all.filter((_, i) => i % step === 0)
+  }
   /** 补到已有的图以前先核对一次（预览写的要和落地一样）：每份新来源在图上对上了几条。什么都不写。 */
   async function previewJoin(a: ImportAnalysis, scene: string): Promise<Map<string, number>> {
     const svc = d.svc()
@@ -616,7 +628,7 @@ export function useMapImport(d: Deps) {
   }
 
   return {
-    importStep: progress, analyzeFiles, analyzeBatch, analyzeFrom, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, placeFile, placeAnalyzedImage, discardAnalysis,
+    importStep: progress, analyzeFiles, analyzeBatch, analyzeFrom, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
     cancelImport: () => { for (const c of running.values()) c.abort(new Error('已取消导入')) },
   }
 }

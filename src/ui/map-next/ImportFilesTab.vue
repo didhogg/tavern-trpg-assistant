@@ -3,7 +3,7 @@
 //   管线固定：analyzeFiles / analyzeFrom → buildPlan → planView / validatePlan → placePlan（stores/map-import.ts）。
 //   取消 = 中断读取 + discardAnalysis，0 写入；失败整批退回，输入保留可重试；战役只读时整页灰禁。
 //   预览里用户的改动只改内存里的计划（plan-edit.ts 纯函数），落点表单一变就按新目标重新排一遍。
-import { computed, markRaw, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, markRaw, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { openSaveToShelf } from './tree-dialogs'
 import { atlasesOf, scenesIn } from '../../core/map/atlas'
 import type { ImportAnalysis } from '../../core/map/content/import'
@@ -19,6 +19,11 @@ import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 import Segmented from '../kit/Segmented.vue'
 import ImportPreview from './ImportPreview.vue'
+import FlipPreview from './FlipPreview.vue'
+import { flipsOf, setFlip, type Flip } from '../../core/map/content/plan-flip'
+import { baseSource } from '../../core/map/content/bases'
+import { onlineOnly } from './online-probe'
+import type { TileService } from '../../core/map/sources/builders/tiles'
 import { planTables, type PlanTable } from '../../core/map/content/plan-tables'
 import { openPlace, openReplace, type PlaceChoice } from './open-files'
 import PackageImportPanel, { type PackageChoice } from './PackageImportPanel.vue'
@@ -38,6 +43,8 @@ const toast = useToastStore()
 
 const mode = ref<'local' | 'online'>(props.intent.replace ? 'online' : 'local')
 const address = ref('')
+/** 进阶里填的：最多放大到第几级；空着 = 自动。 */
+const deepest = ref('')
 const serviceKind = ref<ServiceKind>('auto')
 const advanced = ref(false)
 const dragging = ref(false)
@@ -109,7 +116,9 @@ function replan(): void {
     }
     // 从「添加底图…」进来、那一层还没有底图：瓦片包、链接直接当那一层的底图，不另加一层
     if (form.value.into !== NEW_MAP_CHOICE && form.value.level) p = basesInto(p, form.value.into, form.value.level, !!intoLevel.value && !levelHasBase(intoLevel.value) && !map.basesOn(form.value.into, form.value.level).length)
-    plan.value = p.tableNotes || !plan.value?.tableNotes ? p : { ...p, tableNotes: plan.value.tableNotes }
+    // 用户在预览里挑过的（放不放笔记、上下翻）换了落点照样算数
+    const before = plan.value, kept = before?.tableNotes ? { ...p, tableNotes: before.tableNotes } : p
+    plan.value = before ? flipsOf(a, before).filter((f) => f.flipped).reduce((acc, f) => setFlip(acc, f, true), kept) : kept
     failure.value = ''
   } catch (e) { failure.value = said(e) }
   void rejoin(a)
@@ -128,6 +137,20 @@ async function rejoin(a: ImportAnalysis): Promise<void> {
     for (const s of loose) plan.value = unassign(plan.value, s)
   } catch (e) { if (turn === joinTurn) failure.value = `没能和图上的地点核对：${said(e)}` } finally { if (turn === joinTurn) joining.value = false }
 }
+// ───────── 文件没写哪边朝上：看着缩略图挑 ─────────
+const flips = computed(() => (analysis.value && plan.value ? flipsOf(analysis.value, plan.value) : []))
+/** 这份数据要放的那张图的底图（这批里新带的，或已有图上的）。 */
+function pictureOf(f: Flip): string {
+  const a = analysis.value, p = plan.value, put = p?.puts.find((x) => x.source === f.source && x.as === 'data')
+  if (!a || !p || put?.as !== 'data') return ''
+  if ('id' in put.map) { const s = map.scenes.find((x) => x._id === (put.map as { id: string }).id); return (s && levelsOf(s)[0]?.background?.src) || '' }
+  const key = put.map.key, base = p.levels.find((l) => 'key' in l.map && l.map.key === key && l.base)?.base
+  const doc = base ? a.docs.find((d) => d.id === baseSource(base)) : null
+  return (doc && sourceCan(a, doc).image?.src) || ''
+}
+const flipPoints = (f: Flip) => (): Promise<Array<[number, number]>> => (analysis.value ? map.flipPoints(analysis.value, f.source, f.items) : Promise.resolve([]))
+const nameOfSource = (id: string): string => analysis.value?.docs.find((d) => d.id === id)?.name ?? id
+const onFlip = (f: Flip, on: boolean): void => edit((_a, p) => setFlip(p, f, on))
 const joined = computed(() => new Set([...(hits.value ?? [])].map(([id]) => id)))
 const tables = computed(() => (analysis.value && plan.value ? planTables(analysis.value, plan.value, hits.value ?? undefined) : []))
 function onTable(t: PlanTable, on: boolean): void {
@@ -235,7 +258,10 @@ async function readSwap(loc: Parameters<typeof map.analyzeFrom>[0], to: NonNulla
   } finally { if (abort === ctl) abort = null }
 }
 async function onParse(): Promise<void> {
-  const r = locationOf(address.value, serviceKind.value)
+  // 数字框交回的是数字，空着是空串
+  const typed = String(deepest.value ?? '').trim(), level = typed ? Number(typed) : undefined
+  if (level !== undefined && !(Number.isInteger(level) && level >= 0 && level <= 30)) { failure.value = '最多放大到第几级：填 0 到 30 的整数，或空着'; return }
+  const r = locationOf(address.value, serviceKind.value, level)
   if (!r.ok) { failure.value = r.error; return }
   if (props.intent.replace) await readSwap(r.loc, props.intent.replace)
   else await run((signal) => map.analyzeFrom(r.loc, undefined, signal))
@@ -307,6 +333,17 @@ const versionInfo = computed(() => {
   const r = uvttVersionNotes(a.docs, keys.map((k) => byMap.get(k)!))
   return { notes: r.notes, merged: Object.fromEntries(keys.map((k, i) => [k, r.merged[i]!])) as Record<string, number> }
 })
+/** 只能在线看的在线底图：解析完试一块就知道。 */
+const onlineNotes = ref<Record<string, string>>({})
+watch(analysis, async (a) => {
+  onlineNotes.value = {}
+  if (!a) return
+  for (const doc of a.docs) {
+    const services = (a.loaded[doc.id]?.items ?? []).flatMap((i) => (i.detail.service ? [i.detail.service as TileService] : []))
+    if (!services.length || doc.location?.kind === 'service' && doc.location.auth) continue
+    if (await onlineOnly(services[0]!) && analysis.value === a) onlineNotes.value = { ...onlineNotes.value, [doc.id]: '只能在线看，断网看不到' }
+  }
+})
 /** 图片文件名里认出的网格规格：只提示，导入后在画布上由「一键套用」轻条接手；UVTT 自带网格导入后自动标为已校准。 */
 const notes = computed<Record<string, string>>(() => {
   const a = analysis.value
@@ -319,7 +356,7 @@ const notes = computed<Record<string, string>>(() => {
   }
   for (const d of a.docs) if (d.reader === 'uvtt' && !d.parent) out[d.id] = '自带网格，导入后自动标为已校准'
   // 同一张图里同层号的几份 UVTT 会并成一层楼的几个版本（和落地同一个分法）
-  for (const [id, text] of Object.entries(versionInfo.value.notes)) out[id] = out[id] ? `${out[id]}；${text}` : text
+  for (const [id, text] of [...Object.entries(versionInfo.value.notes), ...Object.entries(onlineNotes.value)]) out[id] = out[id] ? `${out[id]}；${text}` : text
   return out
 })
 
@@ -409,7 +446,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
         <div class="trpg-field">
           <label class="trpg-field__label" for="mn-addr">地址</label>
           <div class="mn-online__row">
-            <input id="mn-addr" v-model="address" class="trpg-input" type="url" placeholder="图片网址、在线地图链接、XYZ / TMS 瓦片地址" autocomplete="off" :disabled="busy || map.readOnly" data-testid="import-address" @keydown.enter.prevent="onParse" />
+            <input id="mn-addr" v-model="address" class="trpg-input" type="url" placeholder="图片网址、瓦片网址" autocomplete="off" :disabled="busy || map.readOnly" data-testid="import-address" @keydown.enter.prevent="onParse" />
             <button class="trpg-btn" type="button" :disabled="busy || map.readOnly" data-testid="import-parse" @click="onParse">解析</button>
           </div>
         </div>
@@ -417,6 +454,8 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
         <div v-if="advanced" class="trpg-field">
           <span class="trpg-field__label">服务类型</span>
           <SelectField v-model="serviceKind" label="服务类型" :options="SERVICE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))" :selected-label="SERVICE_OPTIONS.find((o) => o.value === serviceKind)?.label" data-testid="import-service" />
+          <span class="trpg-field__label">最多放大到第几级</span>
+          <input v-model="deepest" class="trpg-input" type="number" inputmode="numeric" min="0" max="30" placeholder="自动" aria-label="最多放大到第几级" :disabled="busy || map.readOnly" data-testid="import-deepest" />
           <span class="trpg-field__hint">需要登录或密钥的地址，请先把凭据存在本机后再用；带临时授权参数的地址会被拒绝。</span>
         </div>
       </div>
@@ -463,6 +502,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
         </div>
         <p v-if="analysis?.problems.length" class="trpg-field__hint mn-form__hint" data-testid="import-problems"><Icon name="info" :size="14" />{{ analysis.problems.join('；') }}</p>
         <ul v-if="problems.length" class="mn-import__issues" data-testid="import-issues"><li v-for="p in problems" :key="p" class="trpg-field__err"><Icon name="warning" :size="14" />{{ p }}</li></ul>
+        <FlipPreview v-for="f in flips" :key="f.source" :flip="f" :name="nameOfSource(f.source)" :picture="pictureOf(f)" :points="flipPoints(f)" :read-only="map.readOnly || phase === 'placing'" @set="(on) => onFlip(f, on)" />
         <ImportPreview v-if="view" :view="view" :tables="tables" :into="!isNew" :joined="joined" @table="onTable" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :archives="analysis.archives" :read-only="map.readOnly || phase === 'placing'" @retry="retryRead" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" @edit="onEdit" @alone="onAlone" @add-files="onAddFiles" />
         <p v-if="nothing" class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>
       </section>

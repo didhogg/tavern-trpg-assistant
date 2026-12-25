@@ -6,7 +6,8 @@ import { columnNames, hasPlaces, readPlaces, recordRows } from '../../src/core/m
 import { placeImages } from '../../src/core/map/sources/builders/tables'
 import { linkedNames, urlLinks, wikiTargets } from '../../src/core/map/content/place-text'
 import { plainWiki } from '../../src/core/map/wiki-text'
-import { deleteFeatures, resetFeatureProp, setFeatureProps } from '../../src/core/map/content/write'
+import { deleteFeatures, putRawFeature, resetFeatureProp, setFeatureProps } from '../../src/core/map/content/write'
+import { flippedPlace, flipsOf, setFlip } from '../../src/core/map/content/plan-flip'
 import { sourceViews } from '../../src/core/map/content/views'
 import { liveExtra, tableViews } from '../../src/core/map/content/tables'
 import { readSources, setLayerSettings, setTableRef, type SourceDoc } from '../../src/core/map/sources/records'
@@ -279,5 +280,30 @@ describe('存档里跟着走', () => {
     const b = bench(), r = await b.bring({}, { '镇.geojson': GEO }), old = JSON.parse(JSON.stringify(r.map)) as Doc, s = readSources(old).sources[0]!
     expect(await b.query(() => old).tables()).toEqual([])
     expect(s.open).toEqual({}); expect(JSON.stringify(readSources(old).sources)).toBe(JSON.stringify(old.sources)); expect(tableViews(s, await b.svc.open(s, [s]))).toEqual([])
+  })
+})
+
+describe('上下翻过来', () => {
+  const raw = { bounds: [[0, 0], [200, 100]], spots: [{ id: 1, name: '甲', x: 20, y: 10 }, { id: 2, name: '乙', x: 40, y: 70 }] }
+  const ys = async (b: ReturnType<typeof bench>, map: unknown): Promise<number[]> => { const s = readSources(map).sources[0]!, l = await b.svc.withItem(await b.svc.open(s, [s]), 'spots'); return sourceViews(s, l, [], () => ({ width: 400, height: 200 }))[0]!.features.map((f) => (f.geometry as { coordinates: number[] }).coordinates[1]!) }
+  it('图幅写了、没写哪边朝上的才给选；翻了只翻画的位置，原件不动；用户挪过的点不跟着翻；没写的照旧', async () => {
+    const b = bench(), r = await b.bring({}, { '城.json': JSON.stringify(raw) }), [flip] = flipsOf(r.a, r.plan)
+    expect([flip!.frame, flip!.flipped, flip!.why]).toEqual([{ width: 200, height: 100 }, false, ''])
+    const on = setFlip(r.plan, flip!, true)
+    expect(flipsOf(r.a, on)[0]!.flipped).toBe(true); expect(setFlip(on, flip!, false).puts).toEqual(r.plan.puts)
+    expect(await ys(b, r.map)).toEqual([20, 140])
+    const map = JSON.parse(JSON.stringify(r.map)) as { sources: Array<{ uses: Array<Record<string, unknown>>; edits?: unknown }> }
+    map.sources[0]!.uses[0]!.place = flippedPlace(flip!.frame)
+    expect(await ys(b, map)).toEqual([180, 60])
+    const l = sourceViews(readSources(map).sources[0]!, await b.svc.withItem(await b.svc.open(readSources(map).sources[0]!, [readSources(map).sources[0]!]), 'spots'), [], () => ({ width: 400, height: 200 }))[0]!
+    const moved = putRawFeature(map, l.id, '1', { type: 'Feature', id: '1', $edit: { geometry: { type: 'Point', coordinates: [5, 7] } } })
+    expect(await ys(b, moved)).toEqual([7, 60])
+    // 换了尺寸的底图、复制到别处、导出成包：方向都还在
+    const src = readSources(map).sources[0]!, opened = await b.svc.withItem(await b.svc.open(src, [src]), 'spots'), big = sourceViews(src, opened, [], () => ({ width: 800, height: 400 }))[0]!.features
+    expect(big.map((f) => (f.geometry as { coordinates: number[] }).coordinates[1])).toEqual([360, 120])
+    const scene = src.uses[0]!.scene!, cut = docsOfMap(map, scene)!; let n = 0
+    const placed = placeCopies([{ map: scene, version: 'v', docs: cut }], { atlas: 'A', parent: null }, [], () => `n${++n}`)[0]!.docs
+    expect((placed.sources as unknown as SourceDoc[])[0]!.uses[0]!.place).toEqual(flippedPlace(flip!.frame))
+    expect((sliceForExport(map, [{ id: scene, base: true, notes: true, state: false }], () => undefined).block.sources as unknown as SourceDoc[])[0]!.uses[0]!.place).toEqual(flippedPlace(flip!.frame))
   })
 })

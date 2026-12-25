@@ -246,9 +246,11 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
       const sceneNow = sceneOf(use.scene)
       const official = item.detail.coords === 'pixel' && (Array.isArray(item.detail.pointFields) || typeof item.detail.geometryFrom === 'string')
       const proof: { k: number; ky?: number; dx?: number; dy?: number } | { problem: string } = frame ? pixelScale(frame, sceneNow, item.detail.frameFill === true) : official ? sceneOrigin(item.detail.origin, sceneNow) : { k: 1 }
-      const k = 'k' in proof ? proof.k : 1
-      const dx = 'dx' in proof ? proof.dx ?? 0 : 0, dy = 'dy' in proof ? proof.dy ?? 0 : 0
-      const ky = 'ky' in proof ? proof.ky ?? k : k
+      let k = 'k' in proof ? proof.k : 1, dx = 'dx' in proof ? proof.dx ?? 0 : 0, dy = 'dy' in proof ? proof.dy ?? 0 : 0, ky = 'ky' in proof ? proof.ky ?? k : k
+      // 文件没写哪边朝上、用户挑了「上下翻过来」：这处用途记着自己的位置（图幅像素 ↔ 数据坐标），在换算图幅这一步反过来用；
+      //   附近、搜索、对表拿到的已经是换算过的位置，别处不再翻。用户自己挪过的点记的是场景像素，不跟着翻。自动算出来的位置不归这里
+      const p = item.detail.coords === 'pixel' && use.place?.source === 'user-range' ? use.place : null
+      if (p) { dx -= (k * p.c) / p.a; k /= p.a; dy -= (ky * p.f) / p.e; ky /= p.e }
       const drawProblems = 'problem' in proof ? [proof.problem] : []
       const tc = tableCoordsOf(set)
       let coordRows = 0, coordOk = 0
