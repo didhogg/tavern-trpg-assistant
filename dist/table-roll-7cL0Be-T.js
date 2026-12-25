@@ -216,16 +216,16 @@ function _(e) {
 	if (!t) throw Error(`范围登记表里没有这套规则：${e}`);
 	return t;
 }
-function v(e) {
+function ee(e) {
 	let t = [...e].sort().join(",");
 	return t ? Object.entries(g).find(([, e]) => [...e.defaultScopes].sort().join(",") === t)?.[0] ?? null : null;
 }
-var y = (e) => `src:${e.toLowerCase()}`, b = (e) => `ent:${e.set}:${e.prop}:${e.hash}`, x = (e) => `${e.set}|${e.prop}|${e.hash}`;
-function S(e, t) {
+var v = (e) => `src:${e.toLowerCase()}`, y = (e) => `ent:${e.set}:${e.prop}:${e.hash}`, b = (e) => `${e.set}|${e.prop}|${e.hash}`;
+function x(e, t) {
 	let n = t.toLowerCase(), r = e.filter((e) => (e.body?._meta?.sources ?? []).some((e) => String(e?.json ?? "").toLowerCase() === n));
 	return r.length > 0 && r.every((e) => !e.head?.url && !e.body?._meta?.edition);
 }
-function C(e, t = h) {
+function S(e, t = h) {
 	if (!e || e.classic === null) return null;
 	let n = e.classic ? "classic" : "one", r = t.filter((e) => e.edition === n).map((e) => e.id);
 	return r.length ? {
@@ -233,7 +233,7 @@ function C(e, t = h) {
 		global: !1
 	} : null;
 }
-function w(e, t, n) {
+function C(e, t, n) {
 	return e ? {
 		assignment: e,
 		basis: "entry"
@@ -248,7 +248,7 @@ function w(e, t, n) {
 		basis: "none"
 	};
 }
-function T(e, t) {
+function w(e, t) {
 	return {
 		rule: e,
 		codeSet: t,
@@ -258,13 +258,13 @@ function T(e, t) {
 		choices: {}
 	};
 }
+function T(e, t, n) {
+	return E(e, v(t), n);
+}
+function te(e, t, n) {
+	return E(e, y(t), n);
+}
 function E(e, t, n) {
-	return O(e, y(t), n);
-}
-function D(e, t, n) {
-	return O(e, b(t), n);
-}
-function O(e, t, n) {
 	let r = (e) => e.filter((e) => e !== t);
 	return n ? {
 		include: [...r(e.include), t],
@@ -274,7 +274,7 @@ function O(e, t, n) {
 		exclude: [...r(e.exclude), t]
 	};
 }
-function k(e) {
+function D(e) {
 	let t = [];
 	for (let n of e.exclude) {
 		let e = /^ent:([^:]+):([^:]+):(.+)$/.exec(n);
@@ -286,11 +286,11 @@ function k(e) {
 	}
 	return t;
 }
-function A(e, t) {
+function O(e, t) {
 	return e.exclude.includes(t.entry) || t.source !== null && e.exclude.includes(t.source);
 }
-function j(e, t, n) {
-	return A(e, t) ? {
+function k(e, t, n) {
+	return O(e, t) ? {
 		visible: !1,
 		reason: "excluded"
 	} : e.include.includes(t.entry) || t.source !== null && e.include.includes(t.source) ? {
@@ -310,36 +310,51 @@ function j(e, t, n) {
 		reason: "unclassified"
 	};
 }
-function M(e, t) {
-	return !t.length || t.some((t) => j(e, {
+function A(e, t) {
+	return !t.length || t.some((t) => k(e, {
 		entry: "",
-		source: y(t)
-	}, w(void 0, void 0, null)).visible);
+		source: v(t)
+	}, C(void 0, void 0, null)).visible);
 }
-function N(e, t, n) {
+function j(e, t, n) {
 	return e.filter((e) => {
 		let r = e.variant.kind === "collision" ? e.variant.docIdLocal : null;
 		if (!r) return !0;
 		let i = [...n.values()].find((e) => e.has(r))?.get(r);
-		return M(t, i?.sources ?? []);
+		return A(t, i?.sources ?? []);
 	});
 }
-var P = (e) => e.reason !== "out-of-scope" && e.reason !== "unclassified";
+var M = (e) => e.reason !== "out-of-scope" && e.reason !== "unclassified";
 // src/library/images.ts
-function F(e, t) {
+function N(e, t) {
 	return t ? typeof t == "string" ? e.map((e) => e + encodeURI(t.replace(/^\/+/, ""))) : t.type === "external" || t.url && !t.path ? t.url ? [t.url] : [] : t.path ? e.map((e) => e + encodeURI(t.path.replace(/^\/+/, ""))) : [] : [];
 }
-function I(e) {
+function P(e) {
 	let t = r(e);
 	return t.imageRoots ?? (t.kind === "brew" ? a(t.codeSet).imageRoots ?? [] : []);
 }
-function L(e, t) {
-	return F(I(e), t);
+function F(e, t) {
+	return N(P(e), t);
 }
-function R(e) {
+function I(e) {
 	return e.replace(/^\/?img\//, "");
 }
-var z = "/T", B = [
+// src/library/corpus-shape.ts
+var L = (e) => {
+	if (Array.isArray(e)) return e;
+	if (Array.isArray(e?.data)) return e.data;
+	for (let t of ["adventureData", "bookData"]) {
+		let n = e?.[t], r = Array.isArray(n) ? n[0]?.data : n?.data;
+		if (Array.isArray(r)) return r;
+	}
+	return null;
+}, R = (e) => {
+	for (let t of ["adventure", "book"]) {
+		let n = e?.[t], r = Array.isArray(n) ? n[0] : n;
+		if (r && typeof r == "object" && typeof r.id == "string") return r;
+	}
+	return null;
+}, z = "/T", B = [
 	"result",
 	"full",
 	"both"
@@ -382,19 +397,46 @@ function Y(e, t, n) {
 		return !c || n.table === "full" ? s : n.table === "result" ? c : `${s.replace(/\s+$/, "")}\n${c}`;
 	})).replaceAll(z, "");
 }
-var X = (e) => e.includes("T"), Z = (e) => {
-	if (Array.isArray(e)) return e;
-	if (Array.isArray(e?.data)) return e.data;
-	for (let t of ["adventureData", "bookData"]) {
-		let n = e?.[t], r = Array.isArray(n) ? n[0]?.data : n?.data;
-		if (Array.isArray(r)) return r;
-	}
-	return null;
-}, Q = (e) => {
-	for (let t of ["adventure", "book"]) {
-		let n = e?.[t], r = Array.isArray(n) ? n[0] : n;
-		if (r && typeof r == "object" && typeof r.id == "string") return r;
-	}
-	return null;
+var X = (e) => e.includes("T"), Z = "#\\$prompt_number:?([^$]*)\\$#", Q = (e, t) => {
+	let n = Number(e);
+	return e !== void 0 && e !== "" && Number.isFinite(n) ? n : t;
 };
-export { j as A, o as B, S as C, v as D, x as E, n as F, a as H, i as I, d as L, p as M, f as N, _ as O, t as P, u as R, P as S, N as T, l as V, E as _, Y as a, b, q as c, H as d, L as f, D as g, C as h, z as i, m as j, y as k, X as l, h as m, Q as n, J as o, R as p, B as r, U as s, Z as t, W as u, T as v, w, A as x, k as y, r as z };
+function $(e, t = Z) {
+	return [...e.matchAll(new RegExp(t, "g"))].map((e) => {
+		let t = {};
+		for (let n of (e[1] ?? "").split(",").map((e) => e.trim()).filter(Boolean)) {
+			let [e, r] = n.split("=").map((e) => e.trim());
+			t[e] = r;
+		}
+		return {
+			raw: e[0],
+			title: t.title ?? null,
+			default: Q(t.default, 0),
+			min: Q(t.min, 0),
+			max: t.max === void 0 || Q(t.max, Infinity) === Infinity ? null : Q(t.max, 0)
+		};
+	});
+}
+function ne(e, t, n = Z) {
+	let r = $(e, n);
+	if (t.length !== r.length) throw Error(`要填 ${r.length} 个数，给了 ${t.length} 个`);
+	r.forEach((e, n) => {
+		let r = t[n];
+		if (!Number.isFinite(r)) throw Error(`第 ${n + 1} 个数不是数字`);
+		if (r < e.min || e.max !== null && r > e.max) throw Error(`${e.title ?? `第 ${n + 1} 个数`}要在 ${e.min}～${e.max ?? "不限"} 之间`);
+	});
+	let i = 0;
+	return e.replace(new RegExp(n, "g"), () => String(t[i++]));
+}
+function re(e) {
+	return e.split(";").map((e) => e.trim()).filter(Boolean);
+}
+function ie(e, t) {
+	let n = e.findIndex((e) => {
+		if (!e) return !1;
+		let n = e.pad && t === 100 ? 0 : t;
+		return e.exact == null ? e.min != null && e.max != null && e.min <= n && n <= e.max : e.exact === n;
+	});
+	return n >= 0 ? n : null;
+}
+export { b as A, i as B, D as C, x as D, M as E, m as F, l as G, u as H, p as I, a as K, f as L, _ as M, v as N, C as O, k as P, t as R, w as S, O as T, r as U, d as V, o as W, I as _, B as a, te as b, J as c, X as d, W as f, F as g, R as h, re as i, ee as j, j as k, U as l, L as m, $ as n, z as o, H as p, ie as r, Y as s, ne as t, q as u, h as v, y as w, T as x, S as y, n as z };

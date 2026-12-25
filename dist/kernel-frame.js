@@ -1,4 +1,4 @@
-import { C as e, E as t, I as n, M as r, N as i, O as a, S as o, T as s, _ as c, a as l, b as u, f as d, g as f, i as p, j as m, k as h, n as g, o as _, p as v, r as y, s as b, t as x, v as S, w as C, x as w, y as T } from "./tokens-DhioPrlL.js";
+import { C as e, E as t, I as n, M as r, N as i, O as a, S as o, T as s, _ as c, a as l, b as u, f as d, g as f, i as p, j as m, k as h, n as g, o as _, p as v, r as y, s as b, t as x, v as S, w as C, x as w, y as T } from "./tokens-XgSJo8Xr.js";
 import { a as E, o as ee, t as te } from "./protocol-C5I08McI.js";
 // src/rules/kernel/frame/request.ts
 var ne = new URLSearchParams(location.search).get("frame") ?? "", re = 1, ie = /* @__PURE__ */ new Map();
@@ -9226,10 +9226,6 @@ function vf() {
 		mapJournal: async (e) => {
 			let t = Y.CONFIG.JournalEntry.documentClass;
 			return new t(structuredClone(e.data)).toObject();
-		},
-		mapEnrich: async (e) => {
-			let t = Y.foundry.applications.ux.TextEditor.implementation;
-			return String(await t.enrichHTML(Y.foundry.utils.cleanHTML(String(e ?? "")), { secrets: !1 }));
 		}
 	};
 }
