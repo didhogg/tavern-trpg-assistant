@@ -4,7 +4,8 @@
 //   区域：行里带着 GeoJSON 图形的。图幅：写明了两个角的。别的编号列：列名和表名对得上，并且取值全都找得到。
 import { isGeoJson, isObj } from '../formats'
 import type { CatalogItem, SourceObject } from '../types'
-import { flattenFields, guessedNaming } from './name-column'
+import { CODE_LIKE, flattenFields, NOT_WORDS, SERIAL, SHORT, URL_LIKE } from './name-column'
+import { SAID } from '../../origin-notes'
 import { XY_NAMES } from './xy-columns'
 import { inDegrees } from './degrees'
 import type { Geometry } from 'geojson'
@@ -46,29 +47,64 @@ function positionOf(rows: readonly Doc[]): PlaceTable['at'] | null {
   const array = paths.find((p) => /pos|coord|loc|point/i.test(p.at(-1)!) && most(rows, (r) => !!pairOf(at(r, p))))
   return array ? { array } : null
 }
-/** 成句的话（说明），不是名字。 */
-const SENTENCE = /[。！？!?\n]|\.\s/
-/**
- * 有坐标、名字列的叫法认不出：照内容认（和别的读取器同一个猜法）。
- * 只认短的、每行都有、大多不重的文字列：只带坐标和数字、状态字的数据表不会因此变成地图。
- */
-function spokenTitle(rows: readonly Doc[]): Path | null {
-  if (rows.length < 2 || !positionOf(rows)) return null
-  const { fields, nested } = flattenFields(rows.slice(0, 200))
-  const words = fields.filter((f) => {
-    const got = rows.map((r) => at(r, nested.get(f) ?? [f]))
-    return got.every((v) => !!text(v) && !SENTENCE.test(text(v))) && got.reduce<number>((n, v) => n + text(v).length, 0) <= 24 * got.length && new Set(got.map(text)).size * 2 > got.length
-  })
-  const flat = rows.map((r) => Object.fromEntries(words.map((f) => [f, at(r, nested.get(f) ?? [f])])))
-  const field = guessedNaming(words, new Map(), flat).naming?.field
-  return field ? nested.get(field) ?? [field] : null
+// ───── 名字列的叫法认不出：照内容认 ─────
+/** 编号样式（F01、encounters-frostermit）：是代号。 */
+const SLUG = /^[a-z0-9]+([-_][a-z0-9]+)+$/
+const NOT_NAME = /^(\s*[[{]|\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4})/
+const nameLike = (s: string): boolean => s.length <= SHORT && /\p{L}/u.test(s) && !CODE_LIKE.test(s) && !URL_LIKE.test(s) && !NOT_WORDS.test(s) && !NOT_NAME.test(s)
+const has = (rows: readonly Doc[], path: Path): boolean => most(rows, (r) => !!text(at(r, path)))
+/** 一组组记录：一串对象，或者一组键 → 对象。 */
+function recordSets(raw: unknown): Array<{ rows: Doc[]; keys: string[] }> {
+  const out: Array<{ rows: Doc[]; keys: string[] }> = []
+  const walk = (v: unknown, depth: number): void => {
+    if (Array.isArray(v)) { const rows = v.filter(isObj); if (rows.length) out.push({ rows, keys: [] }); return }
+    if (!isObj(v) || depth > 3 || isGeoJson(v)) return
+    const list = Object.entries(v)
+    if (list.length > 1 && list.every(([, x]) => isObj(x))) out.push({ rows: list.map(([, x]) => x as Doc), keys: list.map(([k]) => k) })
+    else if (list.length > 1 && list.every(([, x]) => Array.isArray(x))) out.push({ rows: [], keys: list.map(([k]) => k) })
+    for (const [, x] of list) walk(x, depth + 1)
+  }
+  walk(raw, 0)
+  return out
 }
-const placeName = (rows: readonly Doc[]): Path | null => titleOf(rows) ?? spokenTitle(rows)
-const isPlaces = (rows: readonly Doc[]): boolean => rows.length > 0 && !!positionOf(rows) && !!placeName(rows)
+/** 别的表的编号和名字（值全在里面的那一列是分类、地区，不是名字）。 */
+function otherNames(sets: ReturnType<typeof recordSets>): Array<Set<string>> {
+  return sets.filter((t) => !positionOf(t.rows)).map((t) => new Set([...t.keys, ...t.rows.flatMap((r) => ['id', '_id', 'key', ...TITLES].flatMap((k) => (scalar(r[k]) ? [String(r[k]).trim()] : [])))]))
+}
+/** 九成以上的行有字、其中九成以上像名字；几列都像取不重复最多的，编号样式排最后。一列都不像 = 空。 */
+function spokenTitle(rows: readonly Doc[], others: ReadonlyArray<Set<string>>, group?: string): Path | null {
+  const found = pathsOf(rows).flatMap((path, order) => {
+    if (path.join('.') === group || SAID.test(path.at(-1)!)) return []
+    const got = rows.map((r) => text(at(r, path))).filter(Boolean)
+    if (got.length < MOST * rows.length || got.filter(nameLike).length < MOST * got.length) return []
+    const distinct = new Set(got)
+    if (rows.length >= 5 && distinct.size === 1) return []
+    if (others.some((set) => got.every((v) => set.has(v)))) return []
+    // 全是 F01 这类代号、没有别的可认：不算名字（只有代号和数字的数据表不是地图）
+    if (got.filter((v) => SERIAL.test(v)).length * 2 > got.length) return []
+    return [{ path, order, slug: got.filter((v) => SLUG.test(v)).length * 2 > got.length, share: distinct.size / got.length }]
+  })
+  return found.sort((a, b) => Number(a.slug) - Number(b.slug) || b.share - a.share || a.order - b.order)[0]?.path ?? null
+}
+/** 这份文件里认名字的办法：固定叫法先用；认不出的，带坐标的几组并起来认一次，哪一组没有那一列才在组里另认。 */
+type Namer = (rows: readonly Doc[], group?: string) => Path | null
+function namerOf(raw: unknown): Namer {
+  let got: { others: Array<Set<string>>; shared: Path | null } | null = null
+  return (rows, group) => {
+    const fixed = titleOf(rows)
+    if (fixed) return fixed
+    if (!positionOf(rows)) return null
+    if (!got) {
+      const sets = recordSets(raw), others = otherNames(sets), unnamed = sets.filter((t) => !titleOf(t.rows) && positionOf(t.rows)).flatMap((t) => t.rows)
+      got = { others, shared: unnamed.length ? spokenTitle(unnamed, others) : null }
+    }
+    return got.shared && has(rows, got.shared) ? got.shared : spokenTitle(rows, got.others, group)
+  }
+}
 
 /** 文件里的一组组记录：一串对象；组名 → 一串地点；编号 → 一条带名字的记录。行里面的不再往下找。 */
 export function jsonTables(raw: unknown): JsonTable[] {
-  const out: JsonTable[] = []
+  const out: JsonTable[] = [], named = namerOf(raw), isPlaces = (rows: readonly Doc[]): boolean => rows.length > 0 && !!positionOf(rows) && !!named(rows)
   const walk = (v: unknown, path: string[]): void => {
     const name = path.at(-1) ?? 'rows', key = path.join('.') || 'rows'
     // 占位的 0、null 不算行，也不因为它们把整组当成不是记录
@@ -80,15 +116,15 @@ export function jsonTables(raw: unknown): JsonTable[] {
       out.push({ key, name, group, rows: withIds(groups.flatMap(([g, x]) => (x as Doc[]).map((r) => ({ ...r, [group]: g })))) })
       return
     }
-    if (path.length && list.length > 1 && list.every(([, x]) => isObj(x)) && placeName(list.map(([, x]) => x as Doc))) { out.push({ key, name, rows: list.map(([id, value]) => ({ id, value: value as Doc })) }); return }
+    if (path.length && list.length > 1 && list.every(([, x]) => isObj(x)) && named(list.map(([, x]) => x as Doc))) { out.push({ key, name, rows: list.map(([id, value]) => ({ id, value: value as Doc })) }); return }
     for (const [k, x] of list) walk(x, [...path, k])
   }
   walk(raw, [])
   return out
 }
-const placeOf = (t: JsonTable): PlaceTable | null => { const rows = t.rows.map((r) => r.value), title = placeName(rows), pos = title && positionOf(rows); return title && pos ? { ...t, title, at: pos } : null }
+const placeOf = (t: JsonTable, named: Namer): PlaceTable | null => { const rows = t.rows.map((r) => r.value), title = named(rows, t.group), pos = title && positionOf(rows); return title && pos ? { ...t, title, at: pos } : null }
 /** 有没有地点表。 */
-export const hasPlaces = (raw: unknown): boolean => isObj(raw) && jsonTables(raw).some((t) => isPlaces(t.rows.map((r) => r.value)))
+export const hasPlaces = (raw: unknown): boolean => { const named = namerOf(raw); return isObj(raw) && jsonTables(raw).some((t) => !!placeOf(t, named)) }
 /** 是不是一组带字段的记录：两行以上，每行至少有两个写着字或数的共同字段。 */
 export const recordRows = (raw: unknown): JsonTable[] => jsonTables(raw).filter((t) => t.rows.length > 1 && pathsOf(t.rows.map((r) => r.value)).filter((p) => p.length === 1 && most(t.rows, (r) => scalar(r.value[p[0]!]))).length >= 2)
 
@@ -190,15 +226,22 @@ export function tileSets(raw: unknown): { items: CatalogItem[]; partial: string[
 export interface PlacesRead { items: CatalogItem[]; objects: Map<string, Array<{ id: string; value: unknown }>>; root: Doc; problems: string[] }
 const refsText = (t: JsonTable, col: string): string => `${t.name}（${col}）`
 /** 普通的一张表 → 目录项。 */
-export function tableItem(t: JsonTable, extra: Record<string, unknown> = {}): CatalogItem {
-  const rows = t.rows.map((r) => r.value), title = placeName(rows), field = title?.join('_')
+export function tableItem(t: JsonTable, extra: Record<string, unknown> = {}, named: Namer = titleOf): CatalogItem {
+  const rows = t.rows.map((r) => r.value), title = named(rows, t.group), field = title?.join('_')
   return { key: t.key, name: t.name, kind: '记录', what: 'thing', count: rows.length, detail: { geometryFields: [], idSource: t.rows[0]?.id.startsWith('#') ? 'index' : 'id', columns: [...new Set(rows.flatMap((r) => Object.keys(r)))].map((k) => ({ key: k, name: k })), propertyKeys: [...new Set(rows.flatMap((r) => Object.keys(r)))], ...(field ? { naming: { field, by: 'reader', ...(title!.length > 1 ? { path: [...title!] } : {}) } } : {}), ...extra } }
 }
 export const featureRow = (id: string, properties: Doc, geometry: Geometry | null = null): { id: string; value: SourceObject['value'] } => ({ id, value: { type: 'Feature', properties, geometry } })
 
+/** 每一行都指着一张图（不是图标），别的字只有名字：写的是底图怎么摆。 */
+const pictureRows = (rows: readonly Doc[]): boolean => rows.length > 0 && rows.every((r) => {
+  const words = Object.entries(r).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1] !== '')
+  const isPicture = ([k, v]: [string, string]): boolean => IMAGE.test(v.trim()) && !/icon|sprite|marker|thumb/i.test(k)
+  return words.some(isPicture) && words.every((e) => isPicture(e) || TITLES.includes(e[0].toLowerCase()))
+})
+
 export function readPlaces(raw: Doc): PlacesRead {
   // 写着瓦片网址的那一组是底图，不是记录
-  const tables = jsonTables(raw).filter((t) => !tileSets(t.rows.map((r) => r.value)).items.length), places = tables.flatMap((t) => placeOf(t) ?? []), problems: string[] = [], online = tileSets(raw), items: CatalogItem[] = [...online.items], objects: PlacesRead['objects'] = new Map()
+  const tables = jsonTables(raw).filter((t) => !tileSets(t.rows.map((r) => r.value)).items.length), named = namerOf(raw), places = tables.flatMap((t) => placeOf(t, named) ?? []), problems: string[] = [], online = tileSets(raw), items: CatalogItem[] = [...online.items], objects: PlacesRead['objects'] = new Map()
   if (online.items.some((i) => !(i.detail.service as { attribution: string | null }).attribution)) problems.push('在线底图没写署名：公开给别人看以前，自己补上图是谁的')
   if (online.partial.length) problems.push(`底图网址不完整（没写是哪个网站）：${online.partial.join('、')}。要用的话自己贴完整的网址`)
   const ids = new Map(tables.map((t) => [t.key, new Set(t.rows.map((r) => r.id))]))
@@ -226,11 +269,13 @@ export function readPlaces(raw: Doc): PlacesRead {
       const item = tableItem(t, refsOf(t)), geo = region ? t.rows.map((r) => shapeOf(r.value[region])) : []
       objects.set(t.key, t.rows.map((r, i) => { const { [region ?? '']: _shape, ...rest } = r.value; return featureRow(r.id, region ? rest : r.value, geo[i] ?? null) }))
       if (geo.some(Boolean)) { delete item.detail.geometryFields; item.kind = '区域'; item.detail.columns = (item.detail.columns as Array<{ key: string }>).filter((c) => c.key !== region); item.detail.placed = true; if (inDegrees(geo.filter(Boolean)) && places.some((x) => 'pair' in x.at && x.at.degrees)) { item.detail.frame = 'EPSG:4326'; item.detail.frameBy = 'default' } }
+      // 底图设置不是地点资料：不为它放笔记
+      if (pictureRows(t.rows.map((r) => r.value))) item.detail.usedAsCategory = true
       items.push(item)
       continue
     }
     const pos = p.at, xy = p.rows.map((r): Pair | null => ('pair' in pos ? pairOf(pos.pair.map((k) => at(r.value, k))) : pairOf(at(r.value, pos.array))))
-    const cat = categoryOf(p), item = tableItem(p, refsOf(p, cat?.col))
+    const cat = categoryOf(p), item = tableItem(p, refsOf(p, cat?.col), named)
     if (cat?.table) sorting.add(cat.table.key)
     delete item.detail.geometryFields
     item.kind = '地点'; item.detail.placed = true

@@ -2,6 +2,7 @@
 import { computed, shallowRef } from 'vue'
 import { describe, expect, it } from 'vitest'
 import { useMapNotes } from '../../src/stores/map-notes'
+import { pageHit } from '../../src/core/map/journal'
 import { useMapRelations } from '../../src/stores/map-relations'
 import { relEnvOf } from '../../src/core/map/rel-edit'
 import { descriptionColumns, descriptionNotes, originId, rowNotes, type DrawnList, type OriginNote } from '../../src/core/map/origin-notes'
@@ -143,5 +144,18 @@ describe('带走、换文件', () => {
     expect(l).toHaveLength(1)
     expect(l[0]!.entries()).toEqual([{ type: 'trpgRow', source: 'T', item: 'rows', id: '1' }])
     expect(l[0]!.text).toContain('红房')
+  })
+})
+
+describe('行笔记存成真的以后', () => {
+  it('设了秘密：全知下格子里的字照样搜得到，限知下搜不到', () => {
+    const rows = rowNotes([{ source: 'S', item: 'rows', id: '1', table: '房屋', values: { 看守: '裴照' }, places: [{ layer, feature: '1' }] }])
+    const f = fake(start(), { origins: rows }), id = rows[0]!.id
+    f.api.setNoteSecret(id, true)
+    expect((f.get().journal as Row[]).length).toBe(1)
+    const found = (): boolean => f.api.visibleNotes.value.some((n) => n.pages.some((p) => pageHit(n, p, '裴照')))
+    expect(found()).toBe(true)
+    f.now.value = 'limited'
+    expect(found()).toBe(false)
   })
 })

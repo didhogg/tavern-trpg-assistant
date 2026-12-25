@@ -11,15 +11,15 @@ export function guessNameColumn(fields: readonly string[]): string | null {
   }
   return null
 }
-const URL_LIKE = /^(https?:)?\/\/\S/i
+export const URL_LIKE = /^(https?:)?\/\/\S/i
 /** 乱码式的编号（UUID、长串十六进制）：不是给人看的名字。 */
-const CODE_LIKE = /^(\{?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}?|[0-9a-f]{16,}|\d+)$/i
+export const CODE_LIKE = /^(\{?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}?|[0-9a-f]{16,}|\d+)$/i
 /** 几个字母加数字（F01、NPC-12）：是代号，不是名字。 */
-const SERIAL = /^[A-Za-z]{1,6}[-_ #]?\d+$/
+export const SERIAL = /^[A-Za-z]{1,6}[-_ #]?\d+$/
 /** 名字不会长过这么多字；再长的是说明。 */
-const SHORT = 80
+export const SHORT = 80
 /** 有字母、但不是名字的：颜色、图片文件名、时间、几何。 */
-const NOT_WORDS = /^(#[0-9a-f]{3,8}|\S+\.(png|jpe?g|webp|gif|svg|avif|bmp)|\d{4}-\d\d-\d\d[T ].*|(multi)?(point|linestring|polygon)\s*z?\s*\(.*)$/i
+export const NOT_WORDS = /^(#[0-9a-f]{3,8}|\S+\.(png|jpe?g|webp|gif|svg|avif|bmp)|\d{4}-\d\d-\d\d[T ].*|(multi)?(point|linestring|polygon)\s*z?\s*\(.*)$/i
 /**
  * 目录项 detail 里的写法；猜不中 = 空。nested = 展平后的列名 → 原来的层层键名（只有嵌套字段才有）。
  * rows 给了 = 再看一眼内容（QGIS 的猜法只看列名，这几条是本插件加的）：一整列全是网址、或者九成以上写着同一个值的不当名字列；猜不出来时，全是文字、大多不重复的 id 列就是名字（真地名也会重名，不要求一个都不重）；还没有，就取第一列内容像名字的。

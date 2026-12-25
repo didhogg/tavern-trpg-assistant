@@ -44,7 +44,7 @@ export function originId(source: string, key: string): string {
 
 // ───── 哪些列是说明 ─────
 /** 通用的说明列名（套一层的看最后一段：popup.description、popup_description）。 */
-const SAID = /^(description|desc|summary|notes|text|说明|描述|简介|介绍|备注|正文)$/i
+export const SAID = /^(description|desc|summary|notes|text|说明|描述|简介|介绍|备注|正文)$/i
 const LONG = 80
 /** 一个值里的字：直接是字，或者 {value: 字}（有的读法把网页写法包一层）。 */
 const said = (v: unknown): string => (typeof v === 'string' ? v : isObject(v) && typeof v.value === 'string' ? v.value : '')

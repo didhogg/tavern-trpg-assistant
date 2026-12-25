@@ -37,6 +37,8 @@ export interface NotePage {
   secret: boolean
   /** 读得懂：有我们的正文 / 导入的 HTML / 图片文件；都没有 = 整页没读懂，原样保留（树里标 [!]）。 */
   readable: boolean
+  /** 正文里数据行块指着的那几格字（行笔记存成真的以后，搜索照样找得到）。 */
+  rowWords?: string
   /** 现成的纯文字（原件笔记）：搜索用它，正文打开时才做。 */
   plain?: string
 }
@@ -331,12 +333,12 @@ export function textHit(text: string, query: string, around = 12): TextHit | nul
   return { before: `${head.length > around ? '…' : ''}${head.slice(-around).join('')}`, hit, after: `${tail.slice(0, around).join('')}${tail.length > around ? '…' : ''}`, index }
 }
 /** 一页（整篇只有一页时就是这一篇）里：名字中了、以前打的标签中了，还是正文中了。 */
-export function pageHit(n: Pick<Note, 'name' | 'tags'>, page: Pick<NotePage, 'name' | 'entries' | 'plain'> | null, query: string, book = false): { by: 'name' | 'tag' | 'text'; text?: TextHit } | null {
+export function pageHit(n: Pick<Note, 'name' | 'tags'>, page: Pick<NotePage, 'name' | 'entries' | 'plain' | 'rowWords'> | null, query: string, book = false): { by: 'name' | 'tag' | 'text'; text?: TextHit } | null {
   const q = query.trim().toLowerCase()
   if (!q) return null
   if ((book ? page?.name ?? '' : n.name).toLowerCase().includes(q)) return { by: 'name' }
   if (n.tags.some((t) => t.toLowerCase().includes(q))) return { by: 'tag' }
-  const words = page?.plain ?? (page?.entries ? entriesText(page.entries) : null)
+  const own = page?.plain ?? (page?.entries ? entriesText(page.entries) : null), words = page?.rowWords ? [own, page.rowWords].filter(Boolean).join('\n') : own
   const text = words === null ? null : textHit(words, query)
   return text ? { by: 'text', text } : null
 }

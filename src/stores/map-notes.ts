@@ -133,11 +133,24 @@ export function useMapNotes(d: MapNotesDeps) {
     const list = restorable(holder)
     return undoable(() => d.write((map) => setSourceNotes(blockForWrite(map), list.map((x) => ({ ...x, value: null }))) as Row))
   }
-  const notes = computed(() => [...readNotes(rawJournal.value, { env: bodyEnv.value }), ...originNotes.value])
+  /** 存成真的行笔记：把数据行块指着的那一行的字交给搜索。 */
+  const rowWords = computed(() => new Map((d.origins?.() ?? []).filter((o) => o.kind === 'row').map((o) => [`${o.source}\n${o.key}`, o.text])))
+  function withRows(list: Note[]): Note[] {
+    const words = rowWords.value
+    if (!words.size) return list
+    const inside = (v: unknown, out: string[]): string[] => {
+      if (Array.isArray(v)) { for (const x of v) inside(x, out); return out }
+      if (!isObject(v)) return out
+      if (v.type === 'trpgRow') { const t = words.get(`${String(v.source)}\n${editKey(String(v.item), String(v.id))}`); if (t) out.push(t) } else inside(v.entries ?? v.items, out)
+      return out
+    }
+    return list.map((n) => { let hit = false; const pages = n.pages.map((p) => { const t = p.entries ? inside(p.entries, []) : []; if (!t.length) return p; hit = true; return { ...p, rowWords: t.join('\n') } }); return hit ? { ...n, pages } : n })
+  }
+  const notes = computed(() => [...withRows(readNotes(rawJournal.value, { env: bodyEnv.value })), ...originNotes.value])
   const noteById = computed(() => new Map(notes.value.map((n) => [n.id, n])))
   /** 当前视角能看到的笔记（限知：受限 / 来源未明的篇不出现，受限页和秘密段去掉）。全知 = 全部。选择器、目录、搜索、联想、聚合都读这一份。 */
   const sightNow = (): Sight => d.sight?.() ?? 'limited'
-  const visibleNotes = computed(() => [...readNotes(rawJournal.value, { sight: sightNow(), env: bodyEnv.value }), ...originShown.value])
+  const visibleNotes = computed(() => [...withRows(readNotes(rawJournal.value, { sight: sightNow(), env: bodyEnv.value })), ...originShown.value])
   const visibleById = computed(() => new Map(visibleNotes.value.map((n) => [n.id, n])))
   /** 笔记与对象的双向索引（内存里派生，可重建，不落盘）。 */
   const indexSync = new NoteIndexSync()

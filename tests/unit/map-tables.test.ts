@@ -88,7 +88,19 @@ describe('按形状认地点数据', () => {
     expect(hasPlaces(raw)).toBe(true)
     expect(readPlaces(raw).items[0]!.detail.naming).toMatchObject({ field: '去处' })
     expect(hasPlaces({ samples: [{ x: 1, y: 2, v: 3 }, { x: 2, y: 5, v: 1 }] })).toBe(false)
-    expect(hasPlaces({ samples: [{ x: 1, y: 2, 状态: '正常' }, { x: 2, y: 5, 状态: '正常' }, { x: 3, y: 1, 状态: '正常' }] })).toBe(false)
+    expect(hasPlaces({ samples: [1, 2, 3, 4, 5].map((x) => ({ x, y: x, 状态: '正常' })) })).toBe(false)
+    expect(hasPlaces({ samples: [1, 2, 3].map((x) => ({ x, y: x, 代号: `F0${x}`, v: x })) })).toBe(false)
+  })
+  it('名字带问号句号、分组里只有一个地点、类目排在前面：照样认出名字列', () => {
+    const spot = (去处: string, 类目: string, x: number) => ({ 类目, 编码: `spot-${x}-x`, 去处, x, y: x })
+    const raw = { kinds: [{ id: '客舍', color: '#111' }, { id: '水源', color: '#222' }], marks: { 东: [spot('谁的塔？', '客舍', 1), spot('Lt. Mower', '客舍', 2), spot('Delamain No. 21', '水源', 3)], 西: [spot('老井', '水源', 4)] } }
+    const read = readPlaces(raw), item = read.items.find((i) => i.key === 'marks')!
+    expect(item.detail.naming).toMatchObject({ field: '去处' })
+    expect(item.count).toBe(4)
+  })
+  it('底图怎么摆的那一组不为它放笔记', () => {
+    const r = readPlaces({ layers: [{ name: '地面', image: 'a.png', at: [[0, 0], [9, 9]] }, { name: '地下', image: 'b.png' }], list: [{ title: 'a', x: 1, y: 2 }] })
+    expect(r.items.find((i) => i.key === 'layers')!.detail.usedAsCategory).toBe(true)
   })
   it('没写图幅：标明方向没写', () => { const r = readPlaces({ list: [{ title: 'a', x: 1, y: 2 }, { title: 'b', x: 3, y: 4 }] }); expect(r.items[0]!.detail.direction).toBe('unknown'); expect(r.problems.join()).toMatch(/没写图幅/) })
   it('列名和表名要对得上，光取值找得到不算', () => { expect([columnNames('region_id', 'regions'), columnNames('parentRegionId', 'regions'), columnNames('category_id', 'categories'), columnNames('strength', 'regions'), columnNames('region', 'regions'), columnNames('order_id', 'regions')]).toEqual([true, true, true, false, false, false]) })
