@@ -15,13 +15,15 @@ const g = globalThis as any
  *   别的目录一律答不了，作者照它自己的规则退回原链接（地图大图只存链接，驾驶员 12-15）。
  */
 /** maps = 只要这几张（身份照 library/map-identity.ts authorMapKey：作者编号，没有 = href:图片路径）。 */
-export interface MapCorpusOp { prop: 'adventure' | 'book'; head: Record<string, unknown>; data: unknown[]; maps?: string[] }
+export interface MapCorpusOp { prop: 'adventure' | 'book'; head: Record<string, unknown>; data: unknown[]; maps?: string[]; /** 图片路径 → 英文版这张图的图名：作者按英文图名取墙和灯，导完换回原名。 */ englishNames?: Record<string, string> }
 export interface MapCorpusResult {
   scenes: Array<{ map: { key: string | null; id: string | null; imageType: string; name: string | null; href: unknown; parent: unknown; parentKey: string | null }; scene: Record<string, unknown> }>
   /** 要的图里作者导入没给出的（身份）。 */
   missing: string[]
   files: Array<{ path: string; bytes: ArrayBuffer; type: string }>
   problems: string[]
+  /** 联网取墙和灯没成功时：这次一面墙都没有的图（再导一次补取）。 */
+  noWalls?: Array<{ key: string; name: string }>
 }
 const PUCK_DIR = /(^|\/)puck$/
 
@@ -75,7 +77,27 @@ export function createMapCommands() {
       if (!P?.ImporterMap) throw new Error('这一版 Plutonium 没有对过指纹，接不了作者的地图导入')
       const problems: string[] = []
       const head = structuredClone(op.head)
+      /** 图名 → 原名（配英文名用，导完换回来）。 */
+      const renamed = new Map<string, string>()
       const tuple = { source: head.source, _contentMetadata: head, id: head.id, data: structuredClone(op.data), __prop: `${op.prop}Tuple` }
+      const rename = (v: unknown): void => {
+        if (Array.isArray(v)) { for (const x of v) rename(x); return }
+        if (!v || typeof v !== 'object') return
+        const o = v as Record<string, any>, said = o.type === 'image' && o.href?.path ? op.englishNames?.[o.href.path] : undefined, en: string | undefined = said ? g.Renderer.stripTags(said) : undefined
+        if (en) { if (typeof o.title === 'string') renamed.set(en, g.Renderer.stripTags(o.title)); o.mapName = en }
+        for (const x of Object.values(o)) rename(x)
+      }
+      rename(tuple.data)
+      // 作者取墙和灯时换着镜像试，全取不到也不报错（那张图就是没有墙）：同一个文件没有一个镜像取到 = 缺了
+      const failed = new Set<string>(), got_ = new Set<string>(), proto = g.XMLHttpRequest.prototype, open = proto.open
+      proto.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: any[]) {
+        const u = String(url)
+        if (/plutonium-scenes/.test(u)) {
+          const file = u.split('?')[0]!.split('/').pop()!
+          this.addEventListener('loadend', () => { (this.status >= 200 && this.status < 300 ? got_ : failed).add(file) }, { once: true })
+        }
+        return (open as (...a: any[]) => void).call(this, method, url, ...rest)
+      }
       const runInfo = new P.ImportListAdventureBook._RunInfo()
       const taskRunner = { addLogLine: () => ({}), isCancelled: false }
       const before = { scenes: new Set<string>(g.game.scenes.keys()), journal: new Set<string>(g.game.journal.keys()), folders: new Set<string>(g.game.folders.keys()) }
@@ -105,14 +127,17 @@ export function createMapCommands() {
                 const { entryId: _e, pageId: _p, ...rest } = n
                 return { ...rest, entryId: null, pageId: null, flags: { ...(n.flags ?? {}), 'trpg-assistant': { ...(n.flags?.['trpg-assistant'] ?? {}), libRef: { prop: op.prop, corpus: head.id, source: head.source, area, anchor } } } }
               })
+              const was = renamed.get(obj.name)
+              if (was) obj.name = was
               out.push({ map: { key: authorMapKey(ent), id: ent.id ?? null, imageType: String(ent.imageType), name: ent.name ?? null, href: ent.href ?? null, parent: ent.mapParent ?? null, parentKey: authorMapKey(ent.mapParent) }, scene: obj })
             }
           }
           const bytes = await Promise.all([...files].map(async ([path, f]) => ({ path, bytes: await f.arrayBuffer(), type: f.type })))
           const got = new Set(entries.map((e: any) => authorMapKey(e)))
-          return { scenes: out, files: bytes, problems, missing: want ? [...want].filter((k) => !got.has(k)) : [] }
+          return { scenes: out, files: bytes, problems, ...([...failed].some((f) => !got_.has(f)) ? { noWalls: out.filter((x) => !(x.scene.walls as unknown[] | undefined)?.length).map((x) => ({ key: x.map.key ?? '', name: String(x.scene.name ?? '') })) } : {}), missing: want ? [...want].filter((k) => !got.has(k)) : [] }
         } finally {
           P.NoteImageCreator.flushCache()
+          proto.open = open
           // 作者建的场景、日志、文件夹都删掉（小窗是共用的，不留下临时文档）
           const gone = (coll: any, had: Set<string>) => coll.contents.filter((x: any) => !had.has(x.id)).map((x: any) => x.id)
           const del = async (cls: any, ids: string[]) => { if (ids.length) await cls.deleteDocuments(ids).catch((e: unknown) => problems.push(`清理小窗临时文档没成功：${String(e)}`)) }

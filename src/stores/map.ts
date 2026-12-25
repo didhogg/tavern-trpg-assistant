@@ -2181,7 +2181,7 @@ export const useMapStore = defineStore('map', () => {
     lookAt: (id, levelId) => { if (local.value) local.value.levels[id] = levelId },
     snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),
     discard: async (hashes) => { await deleteUnreferencedBlobs(app.svc().db, hashes) }, setPlayerImage, addLevelVersion, setLevelVersionImage, setLevelVersionPlayer, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
-    library: libraryMapAccess({ lib: () => app.svc().backend.library.service, kernel: kernelSession }),
+    library: libraryMapAccess({ lib: () => app.svc().backend.library.service, kernel: kernelSession, files: () => app.svc().backend.library.files }),
   })
   const fileApi = useMapFiles({
     raw, readOnly, write, settle: settleScenes, addLevel: (id) => addLevel(id), renameLevel, removeLevel, sceneOrThrow, setLevelGeoref, setSceneFrame, partyOn: (scene, level) => { const p = party.value; return !!p?.point && p.scene === scene && (!p.level || p.level === level) }, ensureSources, importApi,

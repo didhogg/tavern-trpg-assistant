@@ -2,6 +2,9 @@
 //   → 库给作者原样（整条书目 + 已解析的正文，library/maps.ts corpusForImport）→ 结算小窗跑作者 Plutonium 的冒险地图导入（commands-map.ts mapCorpus）
 //   → 作者导出的场景（底图只存链接、图钉指回库里的区块编号）整份当一份 FVTT 场景文件，交给和本机文件同一个导入分析（认格式、计划、确认、回退都一样）。
 //   作者生成的图钉小圆图片随场景一起交进分析，当 FVTT 场景的依赖存下（不单成一层），图钉图标改指存下的那份。
+import { chaptersOf } from '../library/corpus-shape'
+import { getSource } from '../library/sources'
+import type { FileProvider } from '../library/files'
 import { cutBook, type BookImport } from '../core/map/book-cut'
 import type { LocationAccess } from '../core/map/content/locations'
 import type { ImportInput, LibraryUnder } from '../core/map/content/import'
@@ -15,6 +18,33 @@ export interface LibraryMapDeps {
   lib: () => LibraryService
   /** 结算小窗（作者 Plutonium 在里面）。 */
   kernel: () => Promise<{ session: KernelSession }>
+  files: () => FileProvider
+}
+
+/** 中文版这本书的图，在英文版里叫什么（按图片路径对）：装了英文版就读本机的，没装现取一次、不存。取不到 = null。 */
+async function englishNames(d: LibraryMapDeps, pack: string, prop: string, corpus: string, signal?: AbortSignal): Promise<Record<string, string> | null> {
+  const pair = getSource(pack).pair
+  if (!pair || getSource(pack).lang === getSource(pair).lang || getSource(pair).lang !== 'en') return null
+  try {
+    const source = getSource(pair), path = `${prop}/${prop}-${corpus.toLowerCase()}.json`
+    const text = await d.files().get(source, `data/${path}`, { allowNetwork: false }) ?? await d.files().get(source, `data/${path}`, { allowNetwork: true, persist: false, ...(signal ? { signal } : {}) })
+    if (!text) return null
+    const data = chaptersOf(JSON.parse(text))
+    const byId = new Map<string, string>(), found: Array<{ path: string; title: string; parent: string }> = []
+    const walk = (v: unknown): void => {
+      if (Array.isArray(v)) { for (const x of v) walk(x); return }
+      if (!v || typeof v !== 'object') return
+      const o = v as { type?: unknown; id?: unknown; title?: unknown; href?: { path?: unknown }; imageType?: unknown; mapParent?: { id?: unknown }; mapName?: unknown }
+      if (o.type === 'image' && typeof o.href?.path === 'string') {
+        const title = String(o.mapName ?? o.title ?? '')
+        if (typeof o.id === 'string') byId.set(o.id, title)
+        found.push({ path: o.href.path, title, parent: o.imageType === 'mapPlayer' ? String(o.mapParent?.id ?? '') : '' })
+      }
+      for (const x of Object.values(o)) walk(x)
+    }
+    walk(data)
+    return Object.fromEntries(found.flatMap((f) => { const name = f.parent && byId.get(f.parent) ? `${byId.get(f.parent)} (Player Version)` : f.title; return name ? [[f.path, name]] : [] }))
+  } catch (e) { if (signal?.aborted) throw e; console.warn('[trpg-assistant] 没取到英文版这本书，墙和灯可能取不全', e); return null }
 }
 
 /** 最近一次从库里导入时作者那边报的问题（图钉对不上区块、某张图作者导入失败…）：analyzeFrom 的 problems 里也有。 */
@@ -25,7 +55,9 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     const { head, data } = await corpusForImport(d.lib(), pack, r.prop, r.corpus)
     signal?.throwIfAborted()
     const { session } = await d.kernel()
-    const got = await session.call('mapCorpus', { prop: r.prop, head, data, ...(r.maps ? { maps: r.maps } : {}) })
+    const names = await englishNames(d, pack, r.prop, String(head.id), signal)
+    signal?.throwIfAborted()
+    const got = await session.call('mapCorpus', { prop: r.prop, head, data, ...(r.maps ? { maps: r.maps } : {}), ...(names ? { englishNames: names } : {}) })
     signal?.throwIfAborted()
     if (!got.scenes.length) throw new Error(`${pack} 的「${r.corpus}」${r.maps ? `里没有图 ${r.maps.join('、')}` : '里作者没给出能导入的地图'}${got.problems.length ? `（${got.problems.join('；')}）` : ''}`)
     const missing = (got.missing ?? []).map((k) => `要的图「${k}」作者导入没给出（这一版里可能没有这张图），这次没导它`)
@@ -47,11 +79,11 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     // 一次导入同一本资料，作者地图数据只取一次，再按图拆开（一张主图连玩家版一份；没有区块的图、玩家版也各有一份）
     const originals: ImportInput[] = []
     const file = `${String(head.id)}.book.json`, cut = cutBook({ set: pack, prop: r.prop, corpus: String(head.id), name: String(head.name ?? head.id), data, contents: head.contents })
-    originals.push({ path: file, file: new Blob([JSON.stringify({ 'trpg-book': { set: pack, prop: r.prop, corpus: String(head.id) } })], { type: 'application/json' }) })
+    originals.push({ path: file, file: new Blob([JSON.stringify({ 'trpg-book': { set: pack, prop: r.prop, corpus: String(head.id), ...(got.noWalls?.length ? { noWalls: got.noWalls.map((x) => x.key) } : {}) } })], { type: 'application/json' }) })
     const keys = got.scenes.map((x) => x.map.key).filter((k): k is string => !!k)
     const whole = keys.length ? await authorMapsOf(d.lib(), pack, r.prop, String(head.id), keys) : null
     for (const [i, part] of (whole ? splitAuthorMaps(whole) : []).entries()) originals.push({ path: `${String(head.id)}.maps.${i + 1}.json`, file: new Blob([JSON.stringify(part.data)], { type: 'application/json' }) })
-    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing], book: { cut, set: pack, prop: r.prop, corpus: String(head.id), full: !r.maps, file }, under: underOf(data, keys).map(([map, parent]) => ({ map: { set: pack, prop: r.prop, corpus: String(head.id), map }, parent: { set: pack, prop: r.prop, corpus: String(head.id), map: parent } })) }
+    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing, ...(got.noWalls?.length ? [`这次联网没取全墙和灯：${got.noWalls.slice(0, 3).map((x) => x.name).join('、')}${got.noWalls.length > 3 ? ` 等 ${got.noWalls.length} 张图` : ''}现在没有墙，联网后再导一次会补取`] : [])], book: { cut, set: pack, prop: r.prop, corpus: String(head.id), full: !r.maps, file }, under: underOf(data, keys).map(([map, parent]) => ({ map: { set: pack, prop: r.prop, corpus: String(head.id), map }, parent: { set: pack, prop: r.prop, corpus: String(head.id), map: parent } })) }
   }
 }
 
