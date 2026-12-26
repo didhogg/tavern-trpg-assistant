@@ -48,6 +48,38 @@ describe('场景 JSON 再导', () => {
   })
 })
 
+describe('覆盖原图', () => {
+  const hall = scene('sceneHall0000001', '大厅')
+  it('名字、图上笔记、手画、用户自己加的墙留下；来源的墙换掉，挂在被换掉的墙上的关联断开；撤销逐字还原', async () => {
+    const b = await bench({})
+    await put(b, [file('hall.json', hall)])
+    const id = b.map.scenes[0]!._id
+    await b.map.rename(id, '我改过的名字')
+    b.touch((m) => {
+      const s = m.scenes.find((x: Row) => x._id === id)
+      s.walls.push({ _id: 'userWall00000001', c: [1, 1, 2, 2] })
+      m.journal.push({ _id: 'note000000000001', name: '我的笔记', pages: [{ _id: 'page000000000001', name: '我的笔记' }] })
+      m.noteLinks.push({ holder: { kind: 'scene', scene: id }, note: 'note000000000001' }, { holder: { kind: 'embedded', scene: id, field: 'walls', id: 'wallAAAAAAAAAAA1' }, note: 'note000000000001' })
+    })
+    const was = b.raw()
+    const next = { ...hall, name: '新文件里的名字', walls: [{ _id: 'wallBBBBBBBBBBB2', c: [5, 5, 50, 5] }] }
+    const undo = b.map.beforeImport()
+    await put(b, [file('hall.json', next)], () => ({}))
+    expect(b.raw()).toEqual(was) // 默认跳过
+    await put(b, [file('hall.json', next)], (k) => ({ [Object.values(k)[0] as string]: 'overwrite' }))
+    expect(b.map.scenes.length).toBe(1)
+    const s = b.map.scenes[0] as Row
+    expect([s._id, s.name]).toEqual([id, '我改过的名字'])
+    expect(s.walls.map((w: Row) => w._id).sort()).toEqual(['userWall00000001', 'wallBBBBBBBBBBB2'])
+    const now = b.raw()
+    expect(now.noteLinks).toEqual([{ holder: { kind: 'scene', scene: id }, note: 'note000000000001' }])
+    expect(now.journal).toEqual(was.journal)
+    expect(now.sources.map((x: Row) => x.uses.map((u: Row) => u.scene))).toEqual([[id]])
+    undo.rollback()
+    expect(b.raw()).toEqual(was)
+  })
+})
+
 const HOUSE = '/Users/xxx/DND- reference（DO NO DELETE！）/地图数据/HouseOfRest/UVTT'
 describe.skipIf(!existsSync(HOUSE))('UVTT 再导（真原件）', () => {
   const of = (n: string): { path: string; file: Blob } => file(n, readFileSync(`${HOUSE}/${n}`, 'utf8'))

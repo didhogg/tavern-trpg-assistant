@@ -5,7 +5,7 @@
 import type { BookImport } from '../core/map/book-cut'
 import { planTables, tableFiles } from '../core/map/content/plan-tables'
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
-import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, mapBlockOf, backgroundOf, levelsOf, pluginFlags, type MapView, type SceneData } from '../core/map/data'
+import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, mapBlockOf, backgroundOf, levelsOf, pluginFlags, MAP_FLAG, type MapView, type SceneData } from '../core/map/data'
 import { analyzeLocation, type LocationAccess } from '../core/map/content/locations'
 import { browserNet, fetchBytes } from '../core/map/content/net'
 import { sniffImageMime } from '../core/files/images'
@@ -26,6 +26,7 @@ import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
 import type { ImageImport } from '../core/map/image-file'
 import { readGeoref, type Georef } from '../core/map/georef'
 import { nothingToWrite, planVtt, withoutSkipped } from '../core/map/content/vtt-plan'
+import { overwriteScene } from '../core/map/content/vtt-overwrite'
 import { movedScenes, rekeyRefs, rekeySceneIds, type KeyPair } from '../core/map/feature-keys'
 import type { SceneDraft } from '../core/map/uvtt-scene'
 import type { OriginalFile } from '../core/map/sources/types'
@@ -227,6 +228,28 @@ export function useMapImport(d: Deps) {
   const check = (a: ImportAnalysis, plan: ImportPlan): string[] => validatePlan(a, plan, d.view.value)
 
   /**
+   * 覆盖前认出图上哪些物件是上一次来源带来的：场景文件 = 原件里的编号；UVTT = 对象上记着原件位置（null，搬的时候现认）。
+   * 认不出（原件读不到、早先版本导入没记位置）= 图上现有的全部算来源带来的，整张换掉。
+   */
+  async function originalIds(target: string, isScene: boolean): Promise<ReadonlySet<string> | null> {
+    const scene = d.byId.value.get(target) as unknown as Record<string, unknown> | undefined
+    const all = (): ReadonlySet<string> => new Set(Object.values(scene ?? {}).flatMap((v) => (Array.isArray(v) ? v.flatMap((x) => (x && typeof x === 'object' && typeof (x as { _id?: unknown })._id === 'string' ? [(x as { _id: string })._id] : [])) : [])))
+    if (!isScene) return (scene?.walls as Array<{ flags?: Record<string, { kept?: unknown }> }> | undefined)?.some((w) => w.flags?.[MAP_FLAG]?.kept) || (scene?.lights as Array<{ flags?: Record<string, { kept?: unknown }> }> | undefined)?.some((w) => w.flags?.[MAP_FLAG]?.kept) ? null : all()
+    for (const s of [...readSources(d.snapshot()).sources].reverse()) {
+      const use = s.reader === 'fvtt' ? s.uses.find((u) => u.scene === target && u.part) : undefined, f = use && s.files.find((x) => x.path === s.entry)
+      if (!f) continue
+      try {
+        const ids = new Set<string>()
+        const gather = (v: unknown): void => { if (Array.isArray(v)) v.forEach(gather); else if (v && typeof v === 'object') { const o = v as Record<string, unknown>; if (typeof o._id === 'string') ids.add(o._id); Object.values(o).forEach(gather) } }
+        const find = (v: unknown): unknown => (Array.isArray(v) ? v.map(find).find(Boolean) : v && typeof v === 'object' ? ((v as { _id?: unknown })._id === use.part ? v : Object.values(v).map(find).find(Boolean)) : undefined)
+        gather(find(JSON.parse(new TextDecoder().decode(await d.bytes(f)))))
+        if (ids.size) return ids
+      } catch (e) { console.warn('[trpg-assistant] 读上一次的场景原件没成功，按整张换掉处理', e) }
+    }
+    return all()
+  }
+
+  /**
    * 第二步：按计划落地（日志进笔记库也算一个去处：原件留成来源记录，用途 notes）。校验 → 准备（只读：UVTT / FVTT 场景草稿、日志、空白画布范围）→ 按顺序写：
    *   新地图集 → 新地图（先上级后下级；FVTT 场景、UVTT 用官方场景导入，其余新建）→ 各图上的新层级 → 已有层级换底图 → 日志进笔记库 → 来源记录（最后一次写）。
    * 中途任何一步出错 = 地图段整个退回导入前的样子（这次新建的地图集、图、层级、笔记一起退），原件留着可重试。
@@ -240,7 +263,7 @@ export function useMapImport(d: Deps) {
     if (bookDoc) plan = { ...plan, puts: plan.puts.filter((x) => x.source !== bookDoc.id) }
     // 和战役里同源的 VTT 图：默认跳过，这张不写
     const vtt = planVtt(a, plan, readSources(d.snapshot()).sources, new Set(d.view.value.scenes.map((s) => s._id)))
-    if (vtt.some((x) => x.action === 'overwrite')) throw new Error('覆盖原图还没做好')
+    const overwrite = vtt.filter((x) => x.action === 'overwrite' && x.existing)
     plan = withoutSkipped(plan, vtt)
     const kept = vtt.flatMap((x) => (x.action === 'skip' && x.existing && x.scene ? [{ source: x.scene.source, was: x.scene.id, now: x.existing }] : []))
     // 全部跳过：一个字不写，这批新存的原件清掉
@@ -318,6 +341,8 @@ export function useMapImport(d: Deps) {
       const s = await spaceOf(svc, a, levelsFor(m), plan.puts.flatMap((x) => (x.as === 'data' && isKey(x.map) && x.map.key === m.key ? [x.source] : [])))
       if (s) space.set(m.key, s)
     }
+    const original = new Map<string, ReadonlySet<string> | null>()
+    for (const x of overwrite) original.set(x.map, await originalIds(x.existing!, !!x.scene))
     // ── 写 ──
     const before = d.snapshot()
     const res: PlaceResult = res0
@@ -510,6 +535,13 @@ export function useMapImport(d: Deps) {
         return !s || !use ? [] : [{ name: t.name, scene: use.scene ?? null, source: s.id, item: t.item }]
       })
       if (notes.length) await d.tableNotes(notes)
+      // 覆盖原图：建好的新图搬进原来那张的编号里
+      for (const x of overwrite) {
+        const fresh = res.maps[x.map]!
+        d.write((map) => overwriteScene(map as Record<string, unknown>, { target: x.existing!, fresh, added: new Set(res.sources), original: original.get(x.map) ?? null }))
+        res.maps[x.map] = x.existing!
+        if (res.first === fresh) res.first = x.existing
+      }
     } catch (error) {
       d.restore(before)
       throw new Error(`导入没完成，地图已退回导入前的样子（原始文件还在，可以改了计划再导）：${error instanceof Error ? error.message : String(error)}`, { cause: error })
