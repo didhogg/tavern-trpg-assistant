@@ -26,6 +26,8 @@ export interface PlaceInput {
   thing: (key: string) => Thing | null
   /** 区域（要素键「图层/要素」）叫什么；没有名字、看不见 = null，跳过这一层。 */
   area: (featureKey: string) => Thing | null
+  /** 一块区域在树里的钥匙；来源图钉带着的区块就是那个图钉（同一行）。没给 = 要素键。 */
+  keyOf?: (area: string) => string
   areas: AreaPath
   /** 有原件笔记的地点：照【地图】页签的图层和分类分组（外层在前）；别的 = null，照区域排。 */
   groups?: (key: string) => Array<{ key: string; name: string; rank: number }> | null
@@ -89,7 +91,7 @@ export function placeNotes(i: PlaceInput): PlaceGroups {
     if (!path) { scene.pending = true; return scene }
     let at = scene
     // 图钉带着自己的区块时，它也在自己那一块里：不把自己排成自己的上级
-    for (const a of path) { const k = refKey(featureHolder(a)), t = k === key ? null : i.area(a); if (t) at = child(at, 'area', k, t) }
+    for (const a of path) { const k = i.keyOf?.(a) ?? refKey(featureHolder(a)), t = k === key ? null : i.area(a); if (t) at = child(at, 'area', k, t) }
     return at
   }
   const people = new Map<string, Draft>(), items = new Map<string, Draft>(), entries = new Map<string, Draft>()

@@ -34,10 +34,20 @@ export function isLegacyObjectLayer(sources: unknown, layer: { id: string; featu
   const edits = layer.features.length ? null : legacyEdits(sources, hit.scene)
   return !!docs && (layer.features.some((f) => docs.has(String(f.id))) || (!!edits && [...docs].some((id) => !!edits(hit.field, String(id))?.removed)))
 }
-/** 读出来的来源子层里，指着场景里这一件的要素键（正常只有一个）。 */
-export function legacyKeysOf(sources: unknown, layers: ReadonlyArray<{ id: string; features: ReadonlyArray<{ id: unknown }> }>, ref: { scene: string; collection: string; id: string }): string[] {
-  return layers.flatMap((l) => { const hit = legacy(sources, l.id); return hit && hit.scene === ref.scene && hit.field === ref.collection && l.features.some((f) => String(f.id) === ref.id) ? [`${l.id}/${ref.id}`] : [] })
+/** 读出来的来源子层里，指着场景里每一件的要素键（正常一件一个）。整份一次建好，一件件查时不再扫图层。 */
+export function legacyKeyIndex<L extends { id: string; features: ReadonlyArray<{ id: unknown }> }>(sources: unknown, layers: readonly L[]): Map<string, Array<{ key: string; layer: L; feature: L['features'][number] }>> {
+  const out = new Map<string, Array<{ key: string; layer: L; feature: L['features'][number] }>>()
+  for (const layer of layers) {
+    const hit = legacy(sources, layer.id)
+    if (!hit) continue
+    for (const feature of layer.features) {
+      const at = objectKey(hit.scene, hit.field, String(feature.id)), row = { key: `${layer.id}/${String(feature.id)}`, layer, feature }, l = out.get(at)
+      if (l) l.push(row); else out.set(at, [row])
+    }
+  }
+  return out
 }
+export const objectKey = (scene: string, collection: string, id: string): string => `${scene}|${collection}|${id}`
 /** 这张图挂着带场景物件的来源。 */
 export const coveredByVtt = (sources: unknown, scene: string): boolean => [...vttSources(sources).values()].some((uses) => uses.some((u) => u.as === 'data' && u.scene === scene))
 /** 指着旧数据层里一件的键 → 指着那个场景物件；别的原样交回。 */

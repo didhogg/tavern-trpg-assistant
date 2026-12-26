@@ -324,7 +324,7 @@ export function hitObjects(items: readonly ViewItem[], x: number, y: number, tol
   return items.filter((i) => {
     const s = i.shape
     if (s.type === 'segment') return toSegment(...s.c) <= tolerance
-    if (s.type === 'point') return Math.hypot(x - s.x, y - s.y) <= (i.category === 'light' ? lightReach : tolerance * 1.5)
+    if (s.type === 'point') return Math.hypot(x - s.x, y - s.y) <= (i.category === 'light' ? lightReach : Math.max(tolerance * 1.5, i.look ? (i.look.px / 2) * (tolerance / 8) : 0))
     if (s.type === 'rect') {
       const a = (-s.rotation * Math.PI) / 180, cx = s.x + s.width / 2, cy = s.y + s.height / 2
       const px = cx + (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a), py = cy + (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a)

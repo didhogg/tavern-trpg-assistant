@@ -95,7 +95,7 @@ import { iconPxOf, readPointIcon, type PointIcon } from '../core/map/point-icon'
 import { docId } from '../core/map/ids'
 import { cellSizeOf, DEFAULT_SCALE, gridOf, gridState, snapToGrid, turnIn, withGrid, withGridState, type ExactGrid, type GridSpec } from '../core/map/grid'
 import { nearestPointOf, SCENE_NEARBY, sceneThings, sceneView, unlisted, upgradeMarks, type Faces, type PinLook } from '../core/map/scene-view'
-import { coveredByVtt, isLegacyObjectLayer, legacyEdits, legacyKeysOf, legacyRefsOf, presentRef } from '../core/map/content/legacy-objects'
+import { coveredByVtt, isLegacyObjectLayer, legacyEdits, legacyKeyIndex, legacyRefsOf, objectKey, presentRef } from '../core/map/content/legacy-objects'
 import { resolveSceneObject, type ResolvedObject } from '../core/map/scene-object'
 import type { FeatureHit } from './map-sources'
 import { readNoteLinks } from '../core/map/note-links'
@@ -1668,11 +1668,13 @@ export const useMapStore = defineStore('map', () => {
   /** 这张图上挂了笔记的场景物件（集合:编号）。 */
   const heldOn = (scene: string): Set<string> => new Set(readNoteLinks((raw.value as { noteLinks?: unknown } | undefined)?.noteLinks).flatMap((l) => { const h = objectRef(l.holder); return h.kind === 'embedded' && h.scene === scene ? [`${h.field}:${h.id}`] : [] }))
   /** 名单向外面问的东西：图钉、图块的名字，和旧数据层上做过的改动。每张图一份（名单按它缓存）。 */
-  const facesBy = computed(() => ({ pin: noteApi.pinFace.value, sources: mapSourcesRaw(), layers: allLayers.value, per: new Map<string, Faces>() }))
+  const sourceKeys = computed(() => legacyKeyIndex(mapSourcesRaw(), allLayers.value))
+  const facesBy = computed(() => ({ pin: noteApi.pinFace.value, sources: mapSourcesRaw(), keys: sourceKeys.value, per: new Map<string, Faces>() }))
   /** 来源带来的图钉现在的图标：和右栏、选图标那一页同一个算法。 */
-  const iconIn = (all: { sources: unknown; layers: readonly MapLayer[] }, scene: string) => (collection: string, id: string): PinLook | null | undefined => {
-    const [key] = legacyKeysOf(all.sources, all.layers, { scene, collection, id }), l = key ? all.layers.find((x) => key === `${x.id}/${id}`) : undefined, f = l?.features.find((x) => String(x.id) === id)
-    if (!l || !f) return undefined
+  const iconIn = (all: { keys: typeof sourceKeys.value }, scene: string) => (collection: string, id: string): PinLook | null | undefined => {
+    const hit = all.keys.get(objectKey(scene, collection, id))?.[0]
+    if (!hit) return undefined
+    const { layer: l, feature: f } = hit
     const e = effectiveIcon(l, f), st = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])
     return e ? { icon: e.icon, px: iconPxOf(st, e.level), color: shownColor(l, f, '#c9574b') } : null
   }
@@ -1690,10 +1692,14 @@ export const useMapStore = defineStore('map', () => {
   /** 这件东西是谁、怎么打开、改到哪里（core/map/scene-object.ts，只此一处）。 */
   function sceneObject(ref: { scene: string; collection: string; id: string }): ResolvedObject {
     const sources = mapSourcesRaw(), t = thingsOf(ref.scene).byKey.get(`${ref.collection}:${ref.id}`)
-    const loaded = !allLayers.value.some((l) => l.scene === ref.scene && l.pending) && sourcesReadyOn(ref.scene)
-    return resolveSceneObject(ref, { userPin: !!t?.pinned, keys: legacyKeysOf(sources, allLayers.value, ref), covered: coveredByVtt(sources, ref.scene), loaded })
+    const loaded = !unreadScenes.value.has(ref.scene)
+    return resolveSceneObject(ref, { userPin: !!t?.pinned, keys: (sourceKeys.value.get(objectKey(ref.scene, ref.collection, ref.id)) ?? []).map((x) => x.key), covered: coveredByVtt(sources, ref.scene), loaded })
   }
-  const sourcesReadyOn = (scene: string): boolean => sources.value.filter((s) => (s.reader === 'fvtt' || s.reader === 'uvtt') && s.uses.some((u) => u.as === 'data' && u.scene === scene)).every((s) => src.loadedSources.value.has(s.id))
+  /** 带场景物件的来源还没读出来的那几张图。 */
+  const unreadScenes = computed(() => new Set([
+    ...sources.value.filter((s) => (s.reader === 'fvtt' || s.reader === 'uvtt') && !src.loadedSources.value.has(s.id)).flatMap((s) => s.uses.flatMap((u) => (u.as === 'data' && u.scene ? [u.scene] : []))),
+    ...allLayers.value.flatMap((l) => (l.pending ? [l.scene] : [])),
+  ]))
   /** 选中并打开场景里的一件；看不见、没了 = false，什么都不动。各入口只用它。 */
   function openSceneObject(collection: string, id: string, scene = current.value?._id ?? '', from?: 'pane'): boolean {
     const t = thingState({ scene, field: collection, id })

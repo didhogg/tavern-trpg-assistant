@@ -17,7 +17,7 @@ import { labelLayer } from './canvas/label-layer'
 import { partyLayer, PIN_H, PIN_W } from './canvas/party-layer'
 import { scenePins, sceneTilesLayer, underLayer, type SceneTilesLayer } from './canvas/scene-layer'
 import { objectLayer, type ObjectLayer } from './canvas/object-layer'
-import { tileLayerList, underPictures } from '../../core/map/scene-view'
+import { hitObjects, tileLayerList, underPictures } from '../../core/map/scene-view'
 import { hitsAt } from './canvas/hits'
 import { selectLayer } from './canvas/select-layer'
 import { createStage, type Pointer, type Screen, type Stage } from './canvas/stage'
@@ -99,7 +99,7 @@ function draw(): void { syncUnder(); syncTiles(); syncPins(); drawFeatures(); dr
 const assetUrl = (src: string): Promise<string | null> => (/^(trpg-asset\/|https?:|data:|blob:)/.test(src) ? app.svc().assets.url(src) : Promise.resolve(null))
 /** 选中的物件没勾着也临时画出来（不改勾选）；限知下看不见的本来就不在结果里。 */
 const pickedObject = (): string | null => map.pickedThing
-function drawObjects(): void { const v = map.sceneObjects, key = pickedObject(), held = v.items.filter((i) => i.key === key && !i.checked); objects?.draw([...v.paint, ...held].filter((i) => i.collection !== 'tiles' && !i.pinned), key) }
+function drawObjects(): void { const v = map.sceneObjects, key = pickedObject(), held = v.items.filter((i) => i.key === key && !i.checked); objects?.draw([...v.paint, ...held].filter((i) => i.collection !== 'tiles' && !i.pinned), key); labels?.refresh() }
 /** 场景图块：图块和贴图都没变，只是位置、大小变了就地更新；限知下秘密的不画；左栏「图块」取消勾选只留前景。 */
 let tilesSig = '', missTimer: ReturnType<typeof setTimeout> | undefined
 function dropTiles(): void { clearTimeout(missTimer); tiles?.destroy(); tiles = null; tilesSig = ''; map.sceneMissing = { tiles: 0, srcs: [] } }
@@ -121,6 +121,11 @@ function syncTiles(): void {
   const mine = tiles = sceneTilesLayer(stage, list, { level: props.level._id, limited, resolve: assetUrl })
   mine.select(map.selected?.kind === 'tile' ? map.selected.id : null)
   missTimer = setTimeout(() => { const m = mine.missing(); if (tiles !== mine || !m.tiles) return; map.sceneMissing = m; notice.value = `这个场景有 ${m.tiles} 个图块的贴图读不到（${m.srcs.length} 种），画成虚线框，其余照常显示。` }, 1500)
+}
+/** 来源带来的图钉也要写名字（画布上由场景物件那一层画）：名字用名单里的，各处一样。 */
+function sourcePins(): typeof map.objectItems.markers {
+  const names = new Map(map.sceneObjects.paint.map((i) => [i.key, i.name]))
+  return map.objectItems.markers.map((m) => ({ ...m, name: names.get(`notes:${m.id}`) ?? m.name }))
 }
 /** 图钉也照场景物件的勾选画；选中的没勾着也临时画出来。 */
 function shownPins(): ReturnType<typeof map.pinsOf> {
@@ -158,13 +163,15 @@ function onHover(e0: unknown): void {
   if (e.dragging) { unhover(); return }
   if (!hoverFrame) hoverFrame = requestAnimationFrame(() => {
     hoverFrame = 0
-    const got = feats?.at({ x, y }) ?? null
+    const s = stage!.screen(), pin = { x: (x - s.ox) / s.k, y: (y - s.oy) / s.k }, over = feats?.at({ x, y }) ?? null
+    const thing = over ? null : hitObjects(map.sceneObjects.paint.filter((i) => i.category === 'pin' && !i.pinned), pin.x, pin.y, 8 / s.k)[0]
+    const got = over ?? (thing ? { feature: thing.key as unknown, name: thing.name, cluster: undefined } : null)
     if ((got?.feature ?? null) === hovered) return
     unhover()
     hovered = got?.feature ?? null
     if (!got) return
     if (got.cluster !== undefined && host.value) host.value.style.cursor = 'pointer'
-    hoverTimers = [setTimeout(() => feats?.emphasize(got.feature), 80), setTimeout(() => { if (got.name) tip.value = { x, y, text: got.name } }, 180)]
+    hoverTimers = [setTimeout(() => { if (over) feats?.emphasize(over.feature) }, 80), setTimeout(() => { if (got.name) tip.value = { x, y, text: got.name } }, 180)]
   })
 }
 
@@ -173,7 +180,7 @@ onMounted(() => {
   const s = stage = createStage(host.value, () => !tools.active), root = rootEl.value
   const f = feats = featureLayer(s, icons, () => labels?.refresh(), (key) => !map.isBehind(key))
   s.onClick((e) => { if (tools.active || map.local?.ui.picking) return false; const [x, y] = e.pixel as [number, number], c = f.at({ x, y }); if (c?.cluster === undefined) return false; f.expand(c.cluster, s.pointOf(e)); return true }) // 数字圆：点一下放大拆开；正在放队伍、测距、画图时不拦，这一下是给它们的
-  const l = labels = labelLayer(s, { mode: () => labelMode.value, items: () => map.featureItems, points: f.points, blocked, hover: focusKey, selected: () => (map.selected && map.selected.kind !== 'party' ? map.selected.id : null),
+  const l = labels = labelLayer(s, { mode: () => labelMode.value, items: () => map.featureItems, points: () => [...f.points(), ...sourcePins()], blocked, hover: focusKey, selected: () => map.paneOf(map.selected)?.id ?? null,
     onDraw: (p) => { root.dataset.labels = JSON.stringify(p.map((x) => [x.kind, x.text, Math.round(x.x), Math.round(x.y), ...(x.px ? [x.px, x.color ?? ''] : [])])) } })
   objects = objectLayer(s, { resolve: assetUrl, icons })
   parts.push(objects)

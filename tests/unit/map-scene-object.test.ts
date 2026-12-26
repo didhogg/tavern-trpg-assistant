@@ -7,7 +7,7 @@ import { putFile } from '../../src/core/map/file-ops'
 import { useKeyOf } from '../../src/core/map/sources/records'
 import { describe, expect, it } from 'vitest'
 import { effectScope, nextTick } from 'vue'
-import { setActivePinia, getActivePinia } from 'pinia'
+import { getActivePinia, setActivePinia, type Pinia } from 'pinia'
 import { bench } from '../helpers/map-bench'
 import { importPicks } from '../../src/ui/libview/map-actions'
 
@@ -25,9 +25,13 @@ const foundry = (): Row => ({
 })
 const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))
 
+/** 每个台子认准自己的 pinia：别的台子残留的计时器会把当前的切走。 */
+const PINIA = new WeakMap<object, Pinia>()
+const mine = (b: B): void => { setActivePinia(PINIA.get(b)!) }
+const started = async (s: Parameters<typeof bench>[0]): Promise<B> => { const b = await bench(s); PINIA.set(b, getActivePinia()!); return b }
 /** 一本书的图钉和一张 Foundry 场景。 */
 async function world(): Promise<{ b: B; book: { scene: string; id: string } }> {
-  const b = await bench(shelf)
+  const b = await started(shelf)
   await importPicks(b.map, [{ set: 'cn-official', prop: 'adventure', corpus: 'X', maps: [], whole: true } as never], { atlas: { name: '小书' }, parent: null } as never)
   const files = [new File([JSON.stringify(foundry())], 'camp.scene.json', { type: 'application/json' }), new File([png], 'bg.png', { type: 'image/png' })]
   const a = (await b.map.analyzeBatch(files.map((f) => ({ file: f, path: f.name })) as never)).analysis!
@@ -39,10 +43,10 @@ const campId = (b: B): string => b.raw().scenes.find((x: Row) => x.name === '营
 async function stand(b: B, scene: string): Promise<void> { await b.map.ensureSources(scene); b.map.open(scene); await nextTick(); await new Promise((r) => setTimeout(r, 30)) }
 /** 右栏现在出的那一份说明。 */
 async function pane(b: B): Promise<{ kind: string; id: string; model: Row } | null> {
-  setActivePinia((b.map as any).$pinia ?? getActivePinia()!)
   const what = b.map.paneOf(b.map.selected)
   if (!what) return null
   const make = what.kind === 'feature' ? (await import('../../src/ui/map-next/object/feature')).useFeatureModel : what.kind === 'pin' ? (await import('../../src/ui/map-next/object/pin')).usePinModel : (await import('../../src/ui/map-next/object/scene')).useSceneModel
+  mine(b)
   const scope = effectScope(), model = scope.run(() => make(what.id))!
   await nextTick()
   const out = { kind: what.kind, id: what.id, model: model.value as Row }
@@ -72,7 +76,7 @@ describe('各入口打开的是同一个对象', () => {
     const { b, book } = await world()
     for (const t of targets(b, book)) {
       await stand(b, t.scene); b.map.clearSelection()
-      await enter(b, t); await nextTick()
+      mine(b); await enter(b, t); await nextTick()
       const p = (await pane(b))!
       expect([p?.kind, p?.id], `${t.collection}:${t.id}`).toEqual(['feature', oldKey(b, t)])
       expect(p.model.holder).toEqual({ kind: 'embedded', scene: t.scene, field: t.collection, id: t.id })
@@ -89,6 +93,36 @@ describe('各入口打开的是同一个对象', () => {
     expect(noPlace(p.model.holder, imported)).toBeNull()
     const more = await b.map.createNote({ name: '另一篇' }); b.map.attachScope(p.model.holder, more, 'whole')
     expect(b.map.heldRowsOf(p.model.holder).map((r: Row) => r.note)).toEqual([rows[0]!.note, more])
+  }, 30_000)
+  it('左栏【笔记】里一个图钉只有一行', async () => {
+    const { b, book } = await world()
+    await stand(b, book.scene)
+    const { useNotePlaces } = await import('../../src/ui/map-next/notes/use-places')
+    mine(b)
+    const scope = effectScope(), places = scope.run(() => useNotePlaces())!
+    await nextTick()
+    const rows: string[] = []
+    const walk = (n: Row): void => { if (String(n.key).includes(book.id)) rows.push(n.key); n.kids.forEach(walk) }
+    places.groups.value.maps.forEach(walk)
+    scope.stop()
+    expect(rows).toHaveLength(1)
+  }, 30_000)
+  it('一张图几百个图钉都挂着笔记：左栏【笔记】不卡', async () => {
+    const b = await started(shelf), N = 800, big = foundry()
+    big.notes = Array.from({ length: N }, (_, i) => ({ _id: id(`n${i}x`), x: i, y: i, text: `钉${i}`, levels: [] }))
+    const a = (await b.map.analyzeBatch([{ file: new File([JSON.stringify(big)], 'big.scene.json'), path: 'big.scene.json' }] as never)).analysis!
+    await b.map.placePlan(a, b.map.buildPlan(a, { mode: 'new', atlas: { name: '大' }, parent: null, name: '' } as never), { open: false })
+    b.touch((m) => { m.journal = big.notes.map((_x: Row, i: number) => ({ _id: `j${String(i).padStart(15, '0')}`, name: `笔记${i}`, pages: [] })); m.noteLinks = big.notes.map((x: Row, i: number) => ({ holder: { kind: 'embedded', scene: m.scenes[0]._id, field: 'notes', id: x._id }, note: `j${String(i).padStart(15, '0')}` })) })
+    await stand(b, b.raw().scenes[0]._id)
+    const { useNotePlaces } = await import('../../src/ui/map-next/notes/use-places')
+    mine(b)
+    const scope = effectScope(), places = scope.run(() => useNotePlaces())!, from = performance.now()
+    let rows = 0
+    const walk = (n: Row): void => { if (n.kind === 'spot') rows++; n.kids.forEach(walk) }
+    places.groups.value.maps.forEach(walk)
+    const spent = performance.now() - from; scope.stop()
+    expect(rows).toBe(N)
+    expect(spent).toBeLessThan(1500)
   }, 30_000)
   it('书图钉右栏有出处；用户自己放的图钉照旧', async () => {
     const { b, book } = await world()
@@ -249,7 +283,7 @@ describe('重开、导出再导入', () => {
     for (const t of list) { await stand(b, t.scene); b.map.renameFeature(oldKey(b, t), `改过 ${t.collection}`); if (t.collection === 'notes') { b.map.setFeatureIcon(oldKey(b, t), { src: 'https://x/fire.svg' } as never); b.map.reshapeFeature(oldKey(b, t), { type: 'Point', coordinates: [111, 222] } as never) } }
     for (const scene of new Set(list.map((t) => t.scene))) {
       const bytes = await b.map.exportCampaign([{ id: scene, base: true, notes: true, state: false }])
-      const c = await bench(shelf), pkg = await c.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave'))
+      const c = await started(shelf), pkg = await c.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave'))
       await c.map.placeMapPackage(pkg!, [scene])
       const to = (c.map.scenes[0] as Row)._id
       await stand(c, to)
@@ -271,7 +305,7 @@ describe('重开、导出再导入', () => {
 const DOTMM = '/Users/xxx/DND- reference（DO NO DELETE！）/地图数据/tychmaps-dotmm-VTT/assets/level01/vtt-data/scenes/Level1-E.scene.json'
 describe.skipIf(!existsSync(DOTMM))('真实 Foundry 场景', () => {
   it('每个图钉、每个绘图：打得开、改得动、撤得回', async () => {
-    const b = await bench({}), raw = JSON.parse(readFileSync(DOTMM, 'utf8')) as Row
+    const b = await started({}), raw = JSON.parse(readFileSync(DOTMM, 'utf8')) as Row
     const a = (await b.map.analyzeBatch([{ file: new File([JSON.stringify(raw)], 'Level1-E.scene.json'), path: 'Level1-E.scene.json' }] as never)).analysis!
     await b.map.placePlan(a, b.map.buildPlan(a, { mode: 'new', atlas: { name: 'D' }, parent: null, name: '' } as never), { open: false })
     const scene = b.raw().scenes[0]._id

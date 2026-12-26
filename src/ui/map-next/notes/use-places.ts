@@ -6,7 +6,7 @@ import { parseSourceLayerId, sourceLayerScene } from '../../../core/map/content/
 import { noteKey } from '../../../core/map/note-index'
 import type { MapLayer } from '../../../core/map/layers'
 import { categoryName } from '../../../core/map/layers'
-import { pinKey, placeNotes, type PlaceGroups, type PlaceInput, type Thing } from '../../../core/map/note-places'
+import { pinKey, placeNotes, type PlaceGroups, type PlaceInput, type Thing, featureHolder } from '../../../core/map/note-places'
 import { parseKey, refKey, type HolderRef } from '../../../core/map/refs'
 import { useRosterStore } from '../../../stores/roster'
 import { useCategoryNames } from '../../libview/useCategoryNames'
@@ -105,6 +105,8 @@ export function useNotePlaces() {
     switch (info.kind) {
       case 'item': { const i = v.name.lastIndexOf(' · '); return { name: (i > 0 ? v.name.slice(0, i) : v.name) || '没有名字的物品', rank, ...(i > 0 ? { hint: v.name.slice(i + 3) } : {}) } }
       case 'entry': return { name: v.name || '没有名字', rank: 0, hint: catName(info.prop) }
+      // 来源带来的图钉、绘图照它在来源里的先后排
+      case 'embedded': { const w = map.sceneObject({ scene: info.scene, collection: info.field, id: info.id }).write; return { name: v.name || '没有名字', rank: w.to === 'source' ? featureThing(w.key)?.rank ?? rank : rank } }
       default: return { name: v.name || '没有名字', rank }
     }
   }
@@ -124,7 +126,7 @@ export function useNotePlaces() {
     return out
   }
   const groups = computed((): PlaceGroups => placeNotes({
-    view: map.mapView, order: map.campaignOrder, held: held.value, pins: pins.value, sceneOf, thing, area: (k) => { const t = featureThing(k); return t?.name ? t : null }, areas: map.areaPath, groups: groupsOf,
+    view: map.mapView, order: map.campaignOrder, held: held.value, pins: pins.value, sceneOf, thing, area: (k) => { const t = featureThing(k); return t?.name ? t : null }, areas: map.areaPath, keyOf: (k) => refKey(map.objectRef(featureHolder(k)) as HolderRef), groups: groupsOf,
   }))
   /** 每张图上要算区域的东西：放着笔记的地点、图块，和图钉。 */
   const byScene = computed(() => {
