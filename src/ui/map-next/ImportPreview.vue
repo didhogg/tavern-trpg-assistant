@@ -19,6 +19,7 @@ import type { ColumnLink } from '../../core/map/content/table-links'
 import type { PlanTable } from '../../core/map/content/plan-tables'
 import { baseCombos, limitOf, placeText, previewRows, type BaseCombo, type PreviewRow } from './import-flow'
 
+import SelectField from '../kit/SelectField.vue'
 const props = defineProps<{
   view: PlanView
   notes: Record<string, string>
@@ -39,9 +40,17 @@ const props = defineProps<{
   into?: boolean
   /** 放进已有的图时，和图上现成地点对上了的文件。 */
   joined?: ReadonlySet<string>
+  /** 战役里已经导过的场景图：地图临时编号 → 那张图叫什么、这次怎么办。 */
+  repeats?: ReadonlyArray<{ map: string; name: string; action: Choice }>
 }>()
 const mergedOf = (r: Extract<PreviewRow, { kind: 'map' }>): number => ('key' in r.ref ? props.merged?.[r.ref.key] ?? 0 : 0)
+type Choice = 'skip' | 'copy' | 'overwrite'
+const repeatOf = (ref: Ref): { map: string; name: string; action: Choice } | undefined => ('key' in ref ? props.repeats?.find((x) => x.map === ref.key) : undefined)
+const CHOICES: ReadonlyArray<{ id: Choice; label: string; all: string }> = [{ id: 'skip', label: '跳过', all: '全部跳过' }, { id: 'copy', label: '另存为新', all: '全部另存' }, { id: 'overwrite', label: '覆盖原图', all: '全部覆盖' }]
+const options = (name: string): Array<{ value: string; label: string }> => CHOICES.map((c) => ({ value: c.id, label: c.id === 'overwrite' ? `覆盖原图「${name}」` : c.label }))
 const emit = defineEmits<{
+  /** 已经导过的图怎么办；map = null：全部。 */
+  choose: [map: string | null, choice: Choice]
   /** 「访问不了」的文件（网络、权限等一时读不到）：按同一批输入重新读一遍。 */
   retry: []
   rename: [key: string, name: string]
@@ -153,6 +162,11 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
       <ul><li v-for="u in unreadable" :key="u.name" class="mn-prev__row is-file" style="--d: 0"><Icon name="file" :size="14" /><span class="mn-prev__name" :title="u.name">{{ u.name }}</span><span class="mn-prev__note">{{ u.reason }}</span></li></ul>
     </div>
     <p v-for="z in archives" :key="z.path" class="mn-prev__lead" data-testid="import-archive"><Icon name="package" :size="14" />{{ z.path }}（压缩包 · 展开 {{ z.entries }} 份）</p>
+    <div v-if="repeats?.length" class="mn-prev__repeats" data-testid="import-repeats">
+      <span>{{ repeats.length }} 张已经导过</span>
+      <button v-for="c in CHOICES" :key="c.id" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="readOnly" :data-testid="`import-repeat-all-${c.id}`" @click="emit('choose', null, c.id)">{{ c.all }}</button>
+      <p v-if="repeats.some((x) => x.action === 'overwrite')" class="mn-prev__note"><Icon name="info" :size="12" />覆盖会换掉原图的底图和物件：名字、上下级、手画、队伍和图上的笔记留下；挂在被换掉物件上的关联断开，笔记本身保留。导完可以撤销。</p>
+    </div>
     <ul v-if="rows.length" class="mn-prev__tree">
       <template v-for="r in rows" :key="r.key">
         <li class="mn-prev__row" :class="[`is-${r.kind}`, { 'is-new': 'pending' in r && r.pending }]" :style="{ '--d': r.depth }" :data-testid="`import-row-${r.kind}`">
@@ -163,7 +177,7 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
           <template v-else>
             <span class="mn-prev__name" :title="r.name">{{ r.name }}</span>
             <span v-if="r.kind === 'file'" class="mn-prev__tag" :data-testid="`import-where-${r.source}`">{{ whereText(r) }}</span>
-            <span v-else-if="'pending' in r && r.pending" class="mn-prev__tag is-new">新建</span>
+            <span v-else-if="'pending' in r && r.pending && !(r.kind === 'map' && repeatOf(r.ref) && repeatOf(r.ref)!.action !== 'copy')" class="mn-prev__tag is-new">新建</span>
             <span v-if="r.kind === 'map'" class="mn-prev__meta">{{ r.levels - mergedOf(r) }} 层{{ mergedOf(r) ? `（另有 ${mergedOf(r)} 份并成版本）` : '' }} · {{ r.files }} 份文件</span>
             <span v-if="r.kind === 'map' && r.missing" class="mn-prev__limit is-missing" data-testid="import-missing-base">缺底图：{{ r.missing }}（地点照样能看，底图以后从「添加底图…」补）</span>
             <span v-if="r.kind === 'file' && notes[r.source]" class="mn-prev__note" :data-testid="`import-note-${r.source}`"><Icon name="info" :size="12" />{{ notes[r.source] }}</span>
@@ -172,6 +186,10 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
               {{ limitFor(r)!.text }}
               <button v-if="limitFor(r)!.kind === 'missing' && !readOnly" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :data-testid="`import-add-files-${r.source}`" @click="emit('addFiles', r.source)">补上文件…</button>
             </span>
+          </template>
+          <template v-if="r.kind === 'map' && repeatOf(r.ref)">
+            <span class="mn-prev__tag">已导过「{{ repeatOf(r.ref)!.name }}」</span>
+            <SelectField :model-value="repeatOf(r.ref)!.action" label="怎么办" :options="options(repeatOf(r.ref)!.name)" :selected-label="options(repeatOf(r.ref)!.name).find((o) => o.value === repeatOf(r.ref)!.action)!.label" :disabled="readOnly" :data-testid="`import-repeat-${r.key}`" @update:model-value="emit('choose', repeatOf(r.ref)!.map, $event as Choice)" />
           </template>
           <MoreMenu v-if="r.kind === 'map' && r.pending && !readOnly" :label="`改落点：${r.name}`" :items="mapMenu(r)" text="改落点" :testid="`import-menu-${r.key}`" @select="onMenu" />
           <MoreMenu v-else-if="r.kind === 'file' && !readOnly" :label="`移动：${r.name}`" :items="fileMenu(r)" :testid="`import-menu-${r.key}`" @select="onMenu" />

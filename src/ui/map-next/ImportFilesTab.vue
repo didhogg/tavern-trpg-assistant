@@ -7,6 +7,7 @@ import { computed, markRaw, onBeforeUnmount, onMounted, ref, shallowRef, watch }
 import { openSaveToShelf } from './tree-dialogs'
 import { atlasesOf, scenesIn } from '../../core/map/atlas'
 import type { ImportAnalysis } from '../../core/map/content/import'
+import { nothingToWrite, planVtt, withoutSkipped } from '../../core/map/content/vtt-plan'
 import { assign, basesInto, fileKind, rename, setPendingParent, unassign, type DropTarget } from '../../core/map/content/plan-edit'
 import type { ImportPlan, Ref } from '../../core/map/content/plan'
 import { levelHasBase, levelsOf } from '../../core/map/data'
@@ -117,7 +118,7 @@ function replan(): void {
     // 从「添加底图…」进来、那一层还没有底图：瓦片包、链接直接当那一层的底图，不另加一层
     if (form.value.into !== NEW_MAP_CHOICE && form.value.level) p = basesInto(p, form.value.into, form.value.level, !!intoLevel.value && !levelHasBase(intoLevel.value) && !map.basesOn(form.value.into, form.value.level).length)
     // 用户在预览里挑过的（放不放笔记、上下翻）换了落点照样算数
-    const before = plan.value, kept = { ...p, ...(before?.tableNotes ? { tableNotes: before.tableNotes } : {}), ...(before?.links ? { links: before.links } : {}) }
+    const before = plan.value, kept = { ...p, ...(before?.tableNotes ? { tableNotes: before.tableNotes } : {}), ...(before?.links ? { links: before.links } : {}), ...(before?.vtt ? { vtt: before.vtt } : {}) }
     plan.value = asChosen(a, before ? flipsOf(a, before).filter((f) => f.flipped).reduce((acc, f) => setFlip(acc, f, true), kept) : kept)
     failure.value = ''
   } catch (e) { failure.value = said(e) }
@@ -289,6 +290,14 @@ async function onParse(): Promise<void> {
 // ───────── 预览里的改动（只改内存计划） ─────────
 const view = computed(() => (analysis.value && plan.value ? map.planView(analysis.value, plan.value) : null))
 const problems = computed(() => view.value?.problems ?? [])
+/** 战役里已经导过的场景图和这次的选择（core/map/content/vtt-plan.ts，确认时用的同一份判断）。 */
+const vttEntries = computed(() => (analysis.value && plan.value ? planVtt(analysis.value, plan.value, map.mapSources, new Set(map.scenes.map((s) => s._id))) : []))
+const repeats = computed(() => vttEntries.value.flatMap((x) => (x.existing && x.action !== 'create' ? [{ map: x.map, name: map.scenes.find((s) => s._id === x.existing)?.name ?? '', action: x.action }] : [])))
+const allSkipped = computed(() => !!plan.value && repeats.value.length > 0 && nothingToWrite(withoutSkipped(plan.value, vttEntries.value)))
+function onChoose(key: string | null, choice: 'skip' | 'copy' | 'overwrite'): void {
+  const p = plan.value
+  if (p) plan.value = { ...p, vtt: { ...p.vtt, ...Object.fromEntries((key ? [key] : repeats.value.map((x) => x.map)).map((k) => [k, choice])) } }
+}
 const tableCount = computed(() => tables.value.filter((t) => t.included).length)
 const nothing = computed(() => !plan.value || (!plan.value.maps.length && !plan.value.levels.length && !plan.value.puts.length))
 /** 要写的地图包块（没被「这一块不导入」去掉、至少选了一张图）。 */
@@ -297,7 +306,7 @@ const packsBad = computed(() => pkgs.value.some((b) => !b.skip && !!b.choice && 
 const packMaps = computed(() => packs.value.reduce((n, b) => n + b.choice!.ids.length, 0))
 /** 散文件这一块会建几张图（放进已有的图时按加几层算）。 */
 const fileMaps = computed(() => (plan.value ? (plan.value.maps.length || plan.value.levels.length) : 0))
-const canConfirm = computed(() => phase.value === 'preview' && !joining.value && !map.readOnly && !packsBad.value && (packMaps.value > 0 || (!nothing.value && !problems.value.length && !atlasNameBad.value)) && !(problems.value.length && !nothing.value))
+const canConfirm = computed(() => phase.value === 'preview' && !joining.value && !map.readOnly && !packsBad.value && (packMaps.value > 0 || (!nothing.value && !allSkipped.value && !problems.value.length && !atlasNameBad.value)) && !(problems.value.length && !nothing.value))
 const mixed = computed(() => pkgs.value.length > 0 && !!analysis.value)
 /** 「将导入：1 张图、2 张表」，没有的不写。 */
 const summary = computed(() => { const maps = packMaps.value + (analysis.value && !nothing.value ? fileMaps.value : 0), sheets = analysis.value && !nothing.value ? tableCount.value : 0; return [maps ? `${maps} 张图` : '', sheets ? `${sheets} 张表` : ''].filter(Boolean).join('、') })
@@ -525,7 +534,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
         <p v-if="analysis?.problems.length" class="trpg-field__hint mn-form__hint" data-testid="import-problems"><Icon name="info" :size="14" />{{ analysis.problems.join('；') }}</p>
         <ul v-if="problems.length" class="mn-import__issues" data-testid="import-issues"><li v-for="p in problems" :key="p" class="trpg-field__err"><Icon name="warning" :size="14" />{{ p }}</li></ul>
         <FlipPreview v-for="f in flips" :key="f.source" :flip="f" :name="nameOfSource(f.source)" :picture="pictureOf(f)" :points="flipPoints(f)" :read-only="map.readOnly || phase === 'placing'" @set="(on) => onFlip(f, on)" />
-        <ImportPreview v-if="view" :view="view" :tables="tables" :links="links" :picked="plan?.links" :into="!isNew" :joined="joined" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :archives="analysis.archives" :read-only="map.readOnly || phase === 'placing'" @table="onTable" @link="onLink" @retry="retryRead" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" @edit="onEdit" @alone="onAlone" @add-files="onAddFiles" />
+        <ImportPreview v-if="view" :view="view" :tables="tables" :links="links" :picked="plan?.links" :into="!isNew" :joined="joined" :repeats="repeats" @choose="onChoose" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :archives="analysis.archives" :read-only="map.readOnly || phase === 'placing'" @table="onTable" @link="onLink" @retry="retryRead" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" @edit="onEdit" @alone="onAlone" @add-files="onAddFiles" />
         <p v-if="nothing && !tables.length" class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>
       </section>
       <p v-else-if="!pkgs.length" class="trpg-field__hint mn-form__hint" data-testid="import-nothing"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>

@@ -1187,3 +1187,5 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-objs__name { flex: 1; min-width: 0; background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mn-objs__note { margin-left: 6px; opacity: .65; font-size: .85em; }
 .mn-objs__count { opacity: .65; font-variant-numeric: tabular-nums; }
+
+.mn-prev__repeats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: var(--sp-2) 0; }
