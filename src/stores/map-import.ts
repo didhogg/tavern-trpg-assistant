@@ -26,7 +26,8 @@ import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
 import type { ImageImport } from '../core/map/image-file'
 import { readGeoref, type Georef } from '../core/map/georef'
 import { nothingToWrite, planVtt, withoutSkipped } from '../core/map/content/vtt-plan'
-import { overwriteScene } from '../core/map/content/vtt-overwrite'
+import { overwriteScene, replacedObjects } from '../core/map/content/vtt-overwrite'
+import type { TargetRef } from '../core/map/refs'
 import { movedScenes, rekeyRefs, rekeySceneIds, type KeyPair } from '../core/map/feature-keys'
 import type { SceneDraft } from '../core/map/uvtt-scene'
 import type { OriginalFile } from '../core/map/sources/types'
@@ -538,7 +539,7 @@ export function useMapImport(d: Deps) {
       // 覆盖原图：建好的新图搬进原来那张的编号里
       for (const x of overwrite) {
         const fresh = res.maps[x.map]!
-        d.write((map) => overwriteScene(map as Record<string, unknown>, { target: x.existing!, fresh, added: new Set(res.sources), original: original.get(x.map) ?? null }))
+        d.write((map) => overwriteScene(map as Record<string, unknown>, { target: x.existing!, fresh, added: new Set(res.sources), original: original.get(x.map) ?? null, withNotes: plan.vttNotes }))
         res.maps[x.map] = x.existing!
         if (res.first === fresh) res.first = x.existing
       }
@@ -695,8 +696,19 @@ export function useMapImport(d: Deps) {
     await placePlan(a, plan, { open: false })
   }
 
+  /** 覆盖这些图会换掉的物件（预览里数笔记和关联用，只读）。 */
+  async function replacedRefs(a: ImportAnalysis, p: ImportPlan): Promise<TargetRef[]> {
+    const out: TargetRef[] = []
+    for (const x of planVtt(a, p, readSources(d.snapshot()).sources, new Set(d.view.value.scenes.map((s) => s._id)))) {
+      if (x.action !== 'overwrite' || !x.existing) continue
+      const scene = d.byId.value.get(x.existing)
+      for (const o of replacedObjects(scene, await originalIds(x.existing, !!x.scene))) out.push({ kind: 'embedded', scene: x.existing, field: o.collection, id: o.id })
+    }
+    return out
+  }
+
   return {
-    importStep: progress, sweep: release, analyzeFiles, analyzeBatch, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
+    replacedRefs, importStep: progress, sweep: release, analyzeFiles, analyzeBatch, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
     cancelImport: () => { for (const c of running.values()) c.abort(new Error('已取消导入')) },
   }
 }

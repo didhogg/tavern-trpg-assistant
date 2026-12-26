@@ -24,6 +24,16 @@ export interface Overwrite {
   added: ReadonlySet<string>
   /** 上一次来源原件里的物件编号（场景文件才有编号）；null = 按对象上记的原件位置认（UVTT）。 */
   original: ReadonlySet<string> | null
+  /** 被换掉的物件上的笔记一起删（默认只断开）。 */
+  withNotes?: boolean
+}
+
+/** 不是来源带来的 = 用户自己加的。original = null 时（UVTT）按对象上记的原件位置认。 */
+const isOwn = (x: Row, original: ReadonlySet<string> | null): boolean => (original ? !original.has(String(x._id)) : !mine(x).kept)
+
+/** 覆盖这张图会换掉哪些物件（预览里数笔记和关联用）。 */
+export function replacedObjects(scene: unknown, original: ReadonlySet<string> | null): Array<{ collection: string; id: string }> {
+  return isRow(scene) ? COLLECTIONS.flatMap((c) => rows(scene[c]).filter((x) => !isOwn(x, original)).map((x) => ({ collection: c, id: String(x._id) }))) : []
 }
 
 export function overwriteScene(map: Row, o: Overwrite): Row {
@@ -42,11 +52,9 @@ export function overwriteScene(map: Row, o: Overwrite): Row {
   const all: KeyPair[] = [...pairs, [o.fresh, o.target]]
   const content = swapWhole(neu, all)
   const levels = new Set(rows(content.levels).map((l) => String(l._id)))
-  /** 不是来源带来的 = 用户自己加的。 */
-  const own = (x: Row): boolean => (o.original ? !o.original.has(String(x._id)) : !mine(x).kept)
   const kept: Row = {}
   for (const c of COLLECTIONS) {
-    const extra = rows(old[c]).filter(own).flatMap((x): Row[] => {
+    const extra = rows(old[c]).filter((x) => isOwn(x, o.original)).flatMap((x): Row[] => {
       if (!Array.isArray(x.levels) || !x.levels.length) return [x]
       const stay = x.levels.filter((l) => levels.has(String(l)))
       return stay.length ? [{ ...x, levels: stay }] : []
@@ -74,5 +82,5 @@ export function overwriteScene(map: Row, o: Overwrite): Row {
     ...(map.layers ? { layers: swapWhole(map.layers, all) } : {}),
     ...(map.positions ? { positions: swapWhole(map.positions, all) } : {}),
   }
-  return settleGone(map, out)
+  return settleGone(map, out, { withNotes: o.withNotes })
 }

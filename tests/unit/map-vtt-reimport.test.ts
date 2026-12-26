@@ -12,10 +12,11 @@ type B = Awaited<ReturnType<typeof bench>>
 const scene = (id: string, name: string, more: Row = {}): Row => ({ _id: id, name, width: 1000, height: 800, padding: 0.25, grid: { type: 1, size: 100 }, levels: [{ _id: 'level00000000001', name: '一层', background: { src: `https://img.test/${id}.png` } }], walls: [{ _id: 'wallAAAAAAAAAAA1', c: [0, 0, 100, 0] }], lights: [], sounds: [], tiles: [], tokens: [], drawings: [], regions: [], notes: [], flags: {}, ...more })
 const file = (name: string, data: unknown): { path: string; file: Blob } => ({ path: name, file: new Blob([typeof data === 'string' ? data : JSON.stringify(data)]) })
 
-async function put(b: B, inputs: Array<{ path: string; file: Blob }>, choose?: (entries: Row) => Row): Promise<any> {
+async function put(b: B, inputs: Array<{ path: string; file: Blob }>, choose?: (entries: Row) => Row, withNotes = false): Promise<any> {
   const a = await b.map.analyzeFiles(inputs)
   const plan = b.map.buildPlan(a, { mode: 'new', atlas: b.map.atlasList[0] ? { id: b.map.atlasList[0]._id } : { name: '测' }, parent: null, name: '' })
   if (choose) plan.vtt = choose(Object.fromEntries(plan.maps.map((m: Row) => [m.name, m.key]))) as never
+  if (withNotes) plan.vttNotes = true
   return b.map.placePlan(a, plan, { open: false })
 }
 const state = async (b: B): Promise<[Row, string[]]> => [b.raw(), await b.blobs()]
@@ -93,6 +94,10 @@ describe('覆盖原图', () => {
     expect(now.sources.map((x: Row) => x.uses.map((u: Row) => u.scene))).toEqual([[id]])
     undo.rollback()
     expect(b.raw()).toEqual(was)
+    // 勾了「笔记也删掉」：只挂在被换掉的墙上的那一篇走，挂在图上的和手画的不受影响
+    b.touch((m) => { m.journal.push({ _id: 'note000000000002', name: '墙上的笔记', pages: [{ _id: 'page000000000002', name: '墙上的笔记' }] }); m.noteLinks.push({ holder: { kind: 'embedded', scene: id, field: 'walls', id: 'wallAAAAAAAAAAA1' }, note: 'note000000000002' }) })
+    await put(b, [file('hall.json', next)], (k) => ({ [Object.values(k)[0] as string]: 'overwrite' }), true)
+    expect(b.raw().journal.map((n: Row) => n.name)).toEqual(['我的笔记'])
   })
 })
 

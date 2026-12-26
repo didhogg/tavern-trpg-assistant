@@ -20,6 +20,8 @@ import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 import Segmented from '../kit/Segmented.vue'
 import ImportPreview from './ImportPreview.vue'
+import LossList from './LossList.vue'
+import type { TargetRef } from '../../core/map/refs'
 import FlipPreview from './FlipPreview.vue'
 import { flipsOf, setFlip, type Flip } from '../../core/map/content/plan-flip'
 import { baseSource } from '../../core/map/content/bases'
@@ -298,6 +300,17 @@ function onChoose(key: string | null, choice: 'skip' | 'copy' | 'overwrite'): vo
   const p = plan.value
   if (p) plan.value = { ...p, vtt: { ...p.vtt, ...Object.fromEntries((key ? [key] : repeats.value.map((x) => x.map)).map((k) => [k, choice])) } }
 }
+/** 选了覆盖的图会换掉哪些物件：上面有笔记或关联时列出来（默认不删笔记）。 */
+const replaced = ref<TargetRef[]>([]), withNotes = ref(false)
+let replacedTurn = 0
+watch(() => repeats.value.filter((x) => x.action === 'overwrite').map((x) => x.map).join(), async () => {
+  const mine = ++replacedTurn, a = analysis.value, p = plan.value
+  replaced.value = []; withNotes.value = false
+  if (!a || !p || !repeats.value.some((x) => x.action === 'overwrite')) return
+  const got = await map.replacedRefs(a, p)
+  if (mine === replacedTurn) replaced.value = got
+})
+watch(withNotes, (yes) => { if (plan.value && !!plan.value.vttNotes !== yes) plan.value = { ...plan.value, vttNotes: yes } })
 const tableCount = computed(() => tables.value.filter((t) => t.included).length)
 const nothing = computed(() => !plan.value || (!plan.value.maps.length && !plan.value.levels.length && !plan.value.puts.length))
 /** 要写的地图包块（没被「这一块不导入」去掉、至少选了一张图）。 */
@@ -536,6 +549,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
         <ul v-if="problems.length" class="mn-import__issues" data-testid="import-issues"><li v-for="p in problems" :key="p" class="trpg-field__err"><Icon name="warning" :size="14" />{{ p }}</li></ul>
         <FlipPreview v-for="f in flips" :key="f.source" :flip="f" :name="nameOfSource(f.source)" :picture="pictureOf(f)" :points="flipPoints(f)" :read-only="map.readOnly || phase === 'placing'" @set="(on) => onFlip(f, on)" />
         <ImportPreview v-if="view" :view="view" :tables="tables" :links="links" :picked="plan?.links" :into="!isNew" :joined="joined" :repeats="repeats" @choose="onChoose" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :archives="analysis.archives" :read-only="map.readOnly || phase === 'placing'" @table="onTable" @link="onLink" @retry="retryRead" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" @edit="onEdit" @alone="onAlone" @add-files="onAddFiles" />
+        <LossList v-if="replaced.length" v-model="withNotes" :what="{ refs: replaced }" />
         <p v-if="nothing && !tables.length" class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>
       </section>
       <p v-else-if="!pkgs.length" class="trpg-field__hint mn-form__hint" data-testid="import-nothing"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>
