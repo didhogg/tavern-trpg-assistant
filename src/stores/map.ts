@@ -2196,15 +2196,17 @@ export const useMapStore = defineStore('map', () => {
     const got = await importApi.libraryInputs(set, corpusRef(prop, corpus, empty.map((e) => e.key)), signal)
     const file = got.find((x) => x.path.endsWith('.scenes.json'))?.file
     const list = file ? (JSON.parse(await (file instanceof Blob ? file : new Blob([file])).text()) as Array<Record<string, unknown>>) : []
-    let n = 0
+    // 主图和玩家版是同一张：补过一次就算，不重复数、不互相盖
+    const done = new Set<string>()
     for (const e of empty) {
+      if (done.has(e.id)) continue
       const from = list.find((s) => libraryKeys(s as unknown as SceneData, { set, corpus }).includes(e.key))
       const walls = from?.walls as unknown[] | undefined, lights = from?.lights as unknown[] | undefined
       if (!walls?.length && !lights?.length) continue
       await edit(e.id, (s) => ({ ...s, ...(walls?.length ? { walls } : {}), ...(lights?.length ? { lights } : {}) }))
-      n++
+      done.add(e.id)
     }
-    return n
+    return done.size
   }
   /** 导入前记一笔：导完给一个整体撤销；之后又改过别的就不整体撤。 */
   function beforeImport(): ((message: string, actions?: ToastAction[]) => void) & { rollback: () => void } {
