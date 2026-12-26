@@ -88,7 +88,8 @@ export function placeNotes(i: PlaceInput): PlaceGroups {
     const path = i.areas(key)
     if (!path) { scene.pending = true; return scene }
     let at = scene
-    for (const a of path) { const t = i.area(a); if (t) at = child(at, 'area', refKey(featureHolder(a)), t) }
+    // 图钉带着自己的区块时，它也在自己那一块里：不把自己排成自己的上级
+    for (const a of path) { const k = refKey(featureHolder(a)), t = k === key ? null : i.area(a); if (t) at = child(at, 'area', k, t) }
     return at
   }
   const people = new Map<string, Draft>(), items = new Map<string, Draft>(), entries = new Map<string, Draft>()

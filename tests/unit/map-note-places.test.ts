@@ -27,6 +27,11 @@ describe('地图这一组', () => {
     const held: PlaceInput['held'] = [{ holder: featureHolder('P/塔'), notes: n('塔一') }, { holder: featureHolder('L/码头'), notes: n('码头一') }], want = ['剑湾 2', '  深水城 2', '    北区 2', '      码头 2', '        - 码头一', '        旧塔 1', '          - 塔一']
     expect(draw(placeNotes(make(held)).maps)).toEqual(want); expect(draw(placeNotes(make([...held].reverse())).maps)).toEqual(want)
   })
+  it('图钉带着自己的区块：不把自己排成自己的上级，一个地点一行；别的图钉照样排在它里面', () => {
+    const areas = (key: string): string[] => { const k = parseKey(key) as HolderRef; return k.kind === 'feature' ? (k.feature === '塔' ? ['P/塔'] : ['P/塔', 'P/井']) : [] }
+    const held: PlaceInput['held'] = [{ holder: featureHolder('P/井'), notes: n('井一') }, { holder: featureHolder('P/塔'), notes: n('塔一') }], want = ['剑湾 2', '  深水城 2', '    旧塔 2', '      - 塔一', '      水井 1', '        - 井一']
+    expect(draw(placeNotes(make(held, { areas })).maps)).toEqual(want)
+  })
   it('一篇放在两个地方：两处都在，篇数只数一次；图钉那篇直接排在图钉所在的区域下面', () => {
     const g = placeNotes(make([{ holder: featureHolder('P/塔'), notes: n('同一篇') }, { holder: sc('深水城'), notes: n('同一篇') }], { pins: [{ scene: '深水城', pin: '钉', note: '钉的', page: 'p2' }] }))
     expect(draw(g.maps)).toEqual(['剑湾 2', '  深水城 2', '    - 同一篇', '    北区 2', '      - 钉的/p2', '      码头 1', '        旧塔 1', '          - 同一篇']); expect(g.maps[0]!.kids[0]!.kids[0]!.notes[0]!.via).toEqual({ kind: 'pin', scene: '深水城', pin: '钉' })
