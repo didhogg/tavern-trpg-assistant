@@ -16,7 +16,7 @@ import { useToastStore } from '../../stores/toast'
 import { useUiStore } from '../../stores/ui'
 import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
-import { importBlocker, importPicks, loadPackListing, loadSetListing, type ImportOutcome, type MapPick } from '../libview/map-actions'
+import { importBlocker, importPicks, NOT_GIVEN, loadPackListing, loadSetListing, type ImportOutcome, type MapPick } from '../libview/map-actions'
 import { NAME_MAX } from './new-blank'
 import type { AddIntent } from './import-flow'
 
@@ -170,9 +170,10 @@ async function confirm(only?: ImportOutcome['failed']): Promise<void> {
     const out = await importPicks(map, picksOfSelection(only), target, ctl.signal)
     const prev = result.value
     result.value = only && prev ? { ...out, landed: prev.landed + out.landed, firstScene: prev.firstScene ?? out.firstScene, atlasId: prev.atlasId ?? out.atlasId } : out
-    if (out.landed === 0 && !out.notes && out.failed.length) { failure.value = out.failed[0]!.reason; phase.value = 'idle'; return }
+    if (out.landed === 0 && !out.notes && out.failed.length && !(pre.value?.whole && !out.failed.some((f) => f.reason !== NOT_GIVEN))) { failure.value = out.failed[0]!.reason; phase.value = 'idle'; return }
     phase.value = 'done'
-    if (!out.failed.length) finish(result.value, offer)
+    // 整本：正文进来了就算导完，没进来的图写在提示里（再点一次会补）
+    if (!out.failed.length || pre.value?.whole) finish(result.value, offer)
   } catch (e) {
     if (ctl.signal.aborted) { phase.value = 'idle'; return }
     console.error('[trpg-assistant] 从资料库导入没成功', e)
@@ -183,13 +184,18 @@ async function confirm(only?: ImportOutcome['failed']): Promise<void> {
 /** 完成：从【库】来的回原位并给轻提示（带「去看地图」）；从地图页来的直接打开第一张新地图。 */
 /** 整本导完说清楚：进来了什么、哪些没取到。 */
 function summary(out: ImportOutcome): string {
-  const said = out.problems.filter((p) => /没取|没补上|补上了|对不上|量不到|书目里/.test(p))
-  if (!out.landed && !out.notes) return ['这本书的图和笔记都已经在本战役里了', ...said].join('；')
-  return [`已导入：${out.scenes} 张图、${out.notes} 篇笔记`, ...(out.walls || out.lights ? ['另存下墙和灯，现在还不画'] : []), ...said].join('；')
+  const lost = out.failed.map((f) => allRows.value.find((r) => r.map.ref.corpus === f.pick.corpus && (r.map.ref.map === f.map || r.players.some((p) => p.ref.map === f.map)))?.name).filter((x): x is string => !!x)
+  // 没标题的图，作者拿网址里的文件名当名字：还原成人看的字
+  const names = [...new Set(lost.map((x) => { try { return decodeURIComponent(x) } catch { return x } }))]
+  const said = [...(names.length ? [`${names.length} 张图没导进来（${names.slice(0, 5).join('、')}${names.length > 5 ? ' 等' : ''}），再点一次【…】导入到地图会补`] : []), ...out.problems.filter((p) => /没取|没补上|还是没取到|补上了|对不上|量不到|书目里|没成功|没给出/.test(p) && !(names.length && /量不到/.test(p)))]
+  if (!out.landed && !out.notes) return [out.failed.length ? '这次没有新东西进来' : '这本书的图和笔记都已经在本战役里了', ...said].join('；')
+  return [`已导入：${[...(out.scenes ? [`${out.scenes} 张图`] : []), ...(out.notes ? [`${out.notes} 篇笔记`] : [])].join('、') || '缺的部分已补上'}`, ...(out.walls || out.lights ? ['另存下墙和灯，现在还不画'] : []), ...said].join('；')
 }
 function finish(out: ImportOutcome, offer?: ReturnType<typeof map.beforeImport>): void {
   const first = out.firstScene
-  const msg = pre.value?.whole ? summary(out) : pickedRows.value.length === 1 ? `已导入「${pickedRows.value[0]!.name}」到当前战役` : `已导入 ${out.landed} 张地图到「${(newAtlasName.value || defaultName.value).trim()}」`
+  // 玩家版并在主图上，不另算张数；笔记几篇、哪些没取到和整本导一样写
+  const extra = [...(out.notes ? [`${out.notes} 篇笔记`] : []), ...out.problems.filter((p) => /没取|没补上|还是没取到|补上了|对不上|量不到|书目里|没成功|没给出/.test(p))]
+  const msg = pre.value?.whole ? summary(out) : [pickedRows.value.length === 1 ? `已导入「${pickedRows.value[0]!.name}」到当前战役` : `已导入 ${out.scenes} 张地图到「${(newAtlasName.value || defaultName.value).trim()}」`, ...extra].join('；')
   const goMap = (): void => { modal.close(true); ui.go('map'); if (first) void map.open(first) }
   const see = first ? [{ label: '查看已导入地图', run: goMap }] : []
   if (pre.value?.from === 'library' && modal.depth > 1) modal.pop()
@@ -199,6 +205,7 @@ function finish(out: ImportOutcome, offer?: ReturnType<typeof map.beforeImport>)
 }
 function cancel(): void { ctl?.abort(); if (modal.depth > 1) modal.pop(); else modal.close(true) }
 function retryFailed(): void { if (result.value) void confirm(result.value.failed) }
+async function reload(): Promise<void> { await load(); if (!loadError.value) await confirm() }
 const gotoImported = (): void => { if (result.value) finish(result.value) }
 const step = computed(() => map.importStep)
 function stop(): void { ctl?.abort(); cancel() }
@@ -211,7 +218,11 @@ function stop(): void { ctl?.abort(); cancel() }
       <ul class="mn-importlib__fail"><li v-for="f in result.failed" :key="`${f.pick.corpus}:${f.map}`">{{ f.pick.corpusName }} · {{ f.map.replace('href:', '') }}：{{ f.reason }}</li></ul>
       <div class="mn-importlib__foot"><button class="trpg-btn" type="button" @click="cancel">返回原处</button><button class="trpg-btn" type="button" data-testid="lib-retry" @click="retryFailed">重试失败项</button><button class="trpg-btn trpg-btn--primary" type="button" :disabled="!result.landed" @click="gotoImported">查看已导入地图</button></div>
     </template>
-    <template v-else-if="pre?.whole && !failure && !loadError && !blocker">
+    <template v-else-if="pre?.whole && (failure || loadError || blocker)">
+      <div class="lib-banner lib-banner--warn" data-testid="lib-import-error"><Icon name="warning" :size="16" /><span>{{ blocker ?? (failure || `读取资料库失败：${loadError}`) }}</span></div>
+      <div class="mn-importlib__foot"><button class="trpg-btn" type="button" data-testid="lib-cancel" @click="cancel">取消</button><button class="trpg-btn trpg-btn--primary" type="button" data-testid="lib-retry" :disabled="!!blocker || phase === 'placing'" @click="loadError ? reload() : confirm()">重试</button></div>
+    </template>
+    <template v-else-if="pre?.whole">
       <div class="mn-import__busy" role="status" data-testid="lib-whole-busy"><Icon name="circle-notch" :size="16" class="mn-spin" /><span>{{ step ? `${step.step}（${step.done}/${step.total}）` : '正在读这本书…' }}</span></div>
       <div class="mn-importlib__foot"><button class="trpg-btn" type="button" data-testid="lib-stop" @click="stop">停止</button></div>
     </template>

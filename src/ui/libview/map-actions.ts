@@ -45,6 +45,7 @@ export async function rowStatuses(map: MapStore, rows: readonly MapRow[]): Promi
   return out
 }
 
+export const NOT_GIVEN = '这一版资料里没有给出这张图，这次没导入'
 /** 能不能把库里的图导进当前战役（不能 = 原因；按钮灰禁并写这句，不隐藏）。 */
 export function importBlocker(): string | null {
   const camp = useCampaignStore()
@@ -91,12 +92,12 @@ export async function importPicks(map: MapStore, picks: readonly MapPick[], targ
     try {
       // 落点同一集同一上级下同名的自动改成「名（2）」（设计 §5.4 M3，和页签③ 同一条规则）
       const notesOnly = maps?.[0] === NOTES_ONLY
-      const plan = notesOnly ? { atlases: [], maps: [], levels: [], puts: [] } : uniqueMapNames(map.buildPlan(a, { mode: 'new', atlas, parent: target.parent, name: '' }), map.mapView)
+      const plan = notesOnly || (pick.whole && a.book && !Object.keys(a.vtt).length) ? { atlases: [], maps: [], levels: [], puts: [] } : uniqueMapNames(map.buildPlan(a, { mode: 'new', atlas, parent: target.parent, name: '' }), map.mapView)
       const bad = map.validatePlan(a, plan)
       if (bad.length) throw new Error(bad.join('；'))
       const placed = await map.placePlan(a, plan, { open: false })
       const got = new Set(Object.values(a.vtt).flatMap((v) => v.scenes.map((s) => s.library?.map)).filter((x): x is string => !!x))
-      for (const m of asked) if (!got.has(m)) out.failed.push({ pick, map: m, reason: '这一版资料里没有给出这张图，这次没导入' })
+      for (const m of asked) if (!got.has(m)) out.failed.push({ pick, map: m, reason: NOT_GIVEN })
       out.landed += asked.filter((m) => got.has(m)).length
       out.firstScene ??= placed.first
       out.atlasId ??= Object.values(placed.atlases)[0] ?? null

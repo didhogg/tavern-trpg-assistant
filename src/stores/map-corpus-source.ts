@@ -36,14 +36,15 @@ async function vehiclePlans(d: LibraryMapDeps, pack: string, book: string): Prom
   for (const e of (JSON.parse(text) as { vehicleFluff?: Array<{ name?: string; source?: string }> }).vehicleFluff ?? []) if (e.source === book) walk(e, String(e.name ?? ''))
   return out
 }
-/** 中文版这本书的图，在英文版里叫什么（按图片路径对）：装了英文版就读本机的，没装现取一次、不存。取不到 = null。 */
-async function englishNames(d: LibraryMapDeps, pack: string, prop: string, corpus: string, signal?: AbortSignal): Promise<Record<string, string> | null> {
+/** 中文版这本书的图，在英文版里叫什么（按图片路径对）：装了英文版就读本机的，没装现取一次、不存。
+ *  不用配英文名 = null；要配却没取到 = 'lost'（作者按英文图名取墙，这样墙和灯就取不到，要写明、记下）。 */
+async function englishNames(d: LibraryMapDeps, pack: string, prop: string, corpus: string, signal?: AbortSignal): Promise<Record<string, string> | 'lost' | null> {
   const pair = getSource(pack).pair
   if (!pair || getSource(pack).lang === getSource(pair).lang || getSource(pair).lang !== 'en') return null
   try {
     const source = getSource(pair), path = `${prop}/${prop}-${corpus.toLowerCase()}.json`
     const text = await d.files().get(source, `data/${path}`, { allowNetwork: false }) ?? await d.files().get(source, `data/${path}`, { allowNetwork: true, persist: false, ...(signal ? { signal } : {}) })
-    if (!text) return null
+    if (!text) return 'lost'
     const data = chaptersOf(JSON.parse(text))
     const byId = new Map<string, string>(), found: Array<{ path: string; title: string; parent: string }> = []
     const walk = (v: unknown): void => {
@@ -59,7 +60,7 @@ async function englishNames(d: LibraryMapDeps, pack: string, prop: string, corpu
     }
     walk(data)
     return Object.fromEntries(found.flatMap((f) => { const name = f.parent && byId.get(f.parent) ? `${byId.get(f.parent)} (Player Version)` : f.title; return name ? [[f.path, name]] : [] }))
-  } catch (e) { if (signal?.aborted) throw e; console.warn('[trpg-assistant] 没取到英文版这本书，墙和灯可能取不全', e); return null }
+  } catch (e) { if (signal?.aborted) throw e; console.warn('[trpg-assistant] 没取到英文版这本书，墙和灯可能取不全', e); return 'lost' }
 }
 
 /** 最近一次从库里导入时作者那边报的问题（图钉对不上区块、某张图作者导入失败…）：analyzeFrom 的 problems 里也有。 */
@@ -78,10 +79,16 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     const toMap = vehicles.length ? [...data, { type: 'section', name: '载具平面图', entries: vehicles }] : data
     const names = await englishNames(d, pack, r.prop, String(head.id), signal)
     signal?.throwIfAborted()
-    const got = await session.call('mapCorpus', { prop: r.prop, head, data: toMap, ...(r.maps ? { maps: r.maps } : {}), ...(names ? { englishNames: names } : {}) })
+    const got = await session.call('mapCorpus', { prop: r.prop, head, data: toMap, ...(r.maps ? { maps: r.maps } : {}), ...(names && names !== 'lost' ? { englishNames: names } : {}) })
+    // 哪一步没取到、墙少了，都照同一条路：写明、记下，再导时补
+    if (names === 'lost') got.noWalls = got.scenes.filter((x) => !(x.scene.walls as unknown[] | undefined)?.length).map((x) => ({ key: x.map.key ?? '', name: String(x.scene.name ?? '') }))
     signal?.throwIfAborted()
-    if (!got.scenes.length) throw new Error(`${pack} 的「${r.corpus}」${r.maps ? `里没有图 ${r.maps.join('、')}` : '里作者没给出能导入的地图'}${got.problems.length ? `（${got.problems.join('；')}）` : ''}`)
-    const missing = (got.missing ?? []).map((k) => `要的图「${k}」作者导入没给出（这一版里可能没有这张图），这次没导它`)
+    if (!got.scenes.length) {
+      // 整本导：一张图都没进来（图连不上之类），正文照常进
+      if (!r.maps) return { inputs: [bookInput()], problems: got.problems, under: [], book: { ...book, full: true } }
+      throw new Error(`《${String(head.name ?? head.id)}》要的图一张都没能导入${got.problems.length ? `（${got.problems.slice(0, 3).join('；')}）` : ''}`)
+    }
+    const missing = got.missing?.length ? [`有 ${got.missing.length} 张图这一版资料里没给出，这次没导`] : []
     // 一份 FVTT 场景数组：每个场景带上作者地图的身份（作者编号、主图 / 玩家版、玩家版指向的主图），放进场景 flags，导入后能回到库里这张图
     // 底图地址：作者 Plutonium 按它自己的图片站拼；插件里 5etools 的相对图片路径统一按库登记的图片根解析（和库的地图目录同一规则），候选地址一起记下
     const scenes = got.scenes.map(({ map, scene }) => {
@@ -103,7 +110,7 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     const keys = got.scenes.map((x) => x.map.key).filter((k): k is string => !!k)
     const whole = keys.length ? await authorMapsOf(d.lib(), pack, r.prop, String(head.id), keys) : null
     for (const [i, part] of (whole ? splitAuthorMaps(whole) : []).entries()) originals.push({ path: `${String(head.id)}.maps.${i + 1}.json`, file: new Blob([JSON.stringify(part.data)], { type: 'application/json' }) })
-    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing, ...(got.noWalls?.length ? [`这次联网没取全墙和灯：${got.noWalls.slice(0, 3).map((x) => x.name).join('、')}${got.noWalls.length > 3 ? ` 等 ${got.noWalls.length} 张图` : ''}现在没有墙，联网后再导一次会补取`] : [])], book: { ...book, full: !r.maps }, under: underOf(data, keys).map(([map, parent]) => ({ map: { set: pack, prop: r.prop, corpus: String(head.id), map }, parent: { set: pack, prop: r.prop, corpus: String(head.id), map: parent } })) }
+    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing, ...(got.noWalls?.length ? [`这次联网没取全墙和灯：${got.noWalls.slice(0, 3).map((x) => x.name).join('、')}${got.noWalls.length > 3 ? ' 等' : ''}现在没有墙，联网后再导一次会补取`] : [])], book: { ...book, full: !r.maps }, under: underOf(data, keys).map(([map, parent]) => ({ map: { set: pack, prop: r.prop, corpus: String(head.id), map }, parent: { set: pack, prop: r.prop, corpus: String(head.id), map: parent } })) }
   }
 }
 

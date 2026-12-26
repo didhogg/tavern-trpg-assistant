@@ -255,7 +255,7 @@ export function shownUrl(url: string): string {
 /** 位置的显示用说法（同 shownUrl：报告、报错、进度里只用它）。 */
 export function shownLocation(loc: SourceLocation): string {
   if (loc.kind === 'asset') return '本机资产库'
-  if (loc.kind === 'library') return `资料库「${loc.pack}」的「${loc.ref}」`
+  if (loc.kind === 'library') return '资料库' // 资料编号、引用写法是内部的，不给人看
   return `${loc.kind === 'service' ? `在线服务（${loc.protocol}）` : '在线文件'}「${shownUrl(loc.url)}」`
 }
 
