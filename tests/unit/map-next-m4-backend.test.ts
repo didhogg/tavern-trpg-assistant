@@ -114,9 +114,10 @@ describe('右栏附近：距离文案与分组（D20-B）', () => {
     expect(distanceText(row({ distancePercent: 5 }), { width: 1000, grid: grid({ units: '' }) })).toBe('1.0 格 · 东北')
     expect(distanceText(row({ distancePercent: 5 }), { width: 1000, grid: grid({ units: '格' }) })).toBe('1.0 格 · 东北')
   })
-  it('没校准好的网格（未校准 / 六边形）不按格说话', () => {
+  it('没校准、无网格不按格说话；校准过的六边形和方格一样按格和比例算（单元 2 第三次交）', () => {
     expect(distanceOnly(row({}), { width: 1000, grid: grid({ calibrated: false }) })).toBe('约 2.5% 图宽')
-    expect(distanceOnly(row({}), { width: 1000, grid: grid({ type: 2 }) })).toBe('约 2.5% 图宽')
+    expect(distanceOnly(row({}), { width: 1000, grid: grid({ type: 0 }) })).toBe('约 2.5% 图宽')
+    expect(distanceOnly(row({}), { width: 1000, grid: grid({ type: 2 }) })).toBe(distanceOnly(row({}), { width: 1000, grid: grid({}) }))
   })
   it('道路显示后数值为 0 = 穿过此处（不带方向）；非 0 照常；其它种类 0 不改写', () => {
     expect(distanceText(row({ kind: 'road', distancePercent: 0, direction: '原地' }), unc)).toBe('穿过此处')
