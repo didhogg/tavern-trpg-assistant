@@ -69,8 +69,8 @@ function rowsOf(item: ViewItem, raw: Row): DetailRow[] {
     }
   }
   const own = isRow(raw.flags) && isRow((raw.flags as Row)[MAP_FLAG]) ? (raw.flags as Row)[MAP_FLAG] as Row : {}
-  const kept = Array.isArray(own.kept) ? (own.kept as Array<{ file?: string; path?: string; why?: string }>) : []
-  for (const [i, k] of kept.entries()) add(`kept${i}`, '来自原件', `${k.file ?? ''} · ${k.path ?? ''}`, k.why ?? '')
+  const kept = Array.isArray(own.kept) ? (own.kept as Array<{ file?: string; path?: string; value?: unknown; why?: string }>) : []
+  for (const [i, k] of kept.entries()) add(`kept${i}`, k.value === undefined ? '来自原件' : '原件原值', k.value === undefined ? `${k.file ?? ''} · ${k.path ?? ''}` : `${k.path ?? ''} = ${JSON.stringify(k.value)}`, k.why ?? '')
   return out
 }
 

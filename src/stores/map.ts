@@ -43,6 +43,7 @@ import type { LibraryMapId } from '../core/map/content/import'
 import { areasInCorpus, chapterMaps, corpusMaps, corpusRef, setMaps, type CorpusProp, type LibraryMap } from '../library/maps'
 import { baseOf, drawState, effectiveBase, toScenePx } from '../core/map/base'
 import type { SceneDraft } from '../core/map/uvtt-scene'
+import { mapFvttRefs } from '../core/map/sources/readers/json'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, descendantsOf as treeDescendants, effectiveParents, flattenTree, searchMaps, subtreeOf, type SortMode } from '../core/map/tree'
 import { sceneRowFacts } from '../core/map/tree-rows'
 import { deleteFile, fileRefOf, removeFile, removeTable, type Place } from '../core/map/file-ops'
@@ -1177,12 +1178,12 @@ export const useMapStore = defineStore('map', () => {
         // 场景里别处引用的文件（图钉图标、图块、棋子）：存进图片表，等于原引用路径的字符串改指存下的那份（只换整串相等的，不动别的）
         const swap = new Map<string, string>()
         for (const [ref, img] of Object.entries(d.files ?? {})) {
-          const src = await app.svc().assets.storeBytes(img.bytes, img.type)
+          const src = img.asset ?? await app.svc().assets.storeBytes(img.bytes, img.type)
           if (!src) throw new Error(`这个图片类型还不能存：${img.type}（${img.name}）`)
           swap.set(ref, src)
         }
-        const exact = (v: unknown): unknown => (typeof v === 'string' ? swap.get(v) ?? v : Array.isArray(v) ? v.map(exact) : isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, exact(x)])) : v)
-        const raw = swap.size ? exact(d.data) as Record<string, unknown> : d.data
+        // 只换媒体字段里的引用；flags、插件参数里同样的字符串原样
+        const raw = swap.size ? mapFvttRefs(d.data, (_where, ref) => swap.get(ref)) : d.data
         const _id = typeof raw._id === 'string' && raw._id && !taken.has(raw._id) ? raw._id : docId()
         taken.add(_id)
         const flags = isObject(raw.flags) ? raw.flags : {}

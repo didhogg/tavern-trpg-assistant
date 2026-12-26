@@ -9,10 +9,11 @@ import type { OriginalFile } from '../sources/types'
 import type { SourceDoc } from '../sources/records'
 import type { LoadedSource } from './views'
 import { MAP_FLAG } from '../data'
-import { fvttFileRefs } from '../sources/readers/json'
+import { fvttFileRefs, type FvttRefWhere } from '../sources/readers/json'
 import { fileResolver } from '../tile-origin'
 
 type Bytes = (f: OriginalFile) => Promise<Uint8Array>
+const REF_NAMES: Record<FvttRefWhere, string> = { background: '底图', foreground: '前景图', note: '图钉图标', tile: '图块', token: '棋子', door: '门扇图', sound: '声音', fog: '迷雾图', drawing: '绘图纹理' }
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 /** 一组 UVTT 来源 → 一张官方场景草稿（同一次导入的几份 = 几层楼）。 */
@@ -70,8 +71,8 @@ export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, bytes: Byte
     for (const r of fvttFileRefs(raw).filter((x) => x.where !== 'background')) {
       if (draft.files?.[r.src]) continue
       const f = fileOf(r.src)
-      if (f) (draft.files ??= {})[r.src] = { bytes: await bytes(f), type: f.mime, name: f.name }
-      else missing.add(`${r.where === 'note' ? '图钉图标' : r.where === 'tile' ? '图块' : r.where === 'foreground' ? '前景图' : '棋子'} ${r.src}`)
+      if (f) (draft.files ??= {})[r.src] = /^(image|video)\//.test(f.mime) ? { bytes: await bytes(f), type: f.mime, name: f.name } : { bytes: new Uint8Array(0), type: f.mime, name: f.name, asset: f.asset }
+      else missing.add(`${REF_NAMES[r.where]} ${r.src}`)
     }
     if (missing.size) draft.notes.push(`${[...missing].slice(0, 5).join('、')}${missing.size > 5 ? ` 等 ${missing.size} 个` : ''}是 FVTT 世界里的文件，没一起选进来（引用原样留着，显示为缺图）`)
     out.push(draft)

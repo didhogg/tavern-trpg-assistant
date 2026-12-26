@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方全局对象没有类型声明。 */
 import { plutoniumBuild } from './plutonium-build'
 import { authorMapKey } from '../../../library/map-identity'
+import { attachKept, isolateBehaviors, lostFields } from '../../../core/map/vtt-kept'
 const g = globalThis as any
 
 /**
@@ -183,7 +184,11 @@ export function createMapCommands() {
     },
     mapScene: async (op: MapSceneOp): Promise<Record<string, unknown>> => {
       const Scene = sceneClass()
-      let doc = new Scene(structuredClone(op.data))
+      // 建图时：不认识的区域行为先拿出来（不然整张场景报错），清洗掉、改过的字段记到所属对象的 kept
+      const types = g.CONFIG.RegionBehavior?.dataModels as Record<string, unknown> | undefined
+      const isolated = op.kind === 'create' ? isolateBehaviors(structuredClone(op.data) as Record<string, unknown>, (t) => !types || t in types) : null
+      let doc = new Scene(structuredClone(isolated?.data ?? op.data))
+      const losses = isolated ? [...isolated.losses, ...lostFields(isolated.data, doc.toObject())] : []
       if (op.kind === 'create' && (op.floors || op.lightCells)) {
         const source = doc.toObject()
         const distance = Number(source.grid?.distance) || 1
@@ -195,6 +200,7 @@ export function createMapCommands() {
       if (op.kind === 'create') {
         const creation = { ...doc.toObject(), ...(op.background ? { background: { src: op.background } } : {}) }
         await doc._preCreate(creation, {}, g.game.user)
+        return attachKept(doc.toObject(), losses)
       } else if (op.kind === 'addLevel') {
         const name = g.foundry.documents.Level.defaultName({ parent: doc })
         const source = doc.toObject()

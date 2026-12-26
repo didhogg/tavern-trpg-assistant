@@ -119,23 +119,43 @@ export function fvttBackgrounds(raw: unknown): Array<{ scene: string; level: str
   }
   return out.filter((x) => !/^(trpg-asset\/|https?:|data:)/.test(x.src))
 }
+export type FvttRefWhere = 'background' | 'foreground' | 'note' | 'tile' | 'token' | 'door' | 'sound' | 'fog' | 'drawing'
 /**
- * FVTT 场景写明引用的全部文件（P8-2 复验）：底图（同 fvttBackgrounds），外加图钉图标（notes[].texture.src）、图块（tiles[].texture.src）、
- *   棋子（tokens[].texture.src）。认领时同批选进来的这些文件都算这条 FVTT 来源的依赖（不单独成一层），落地时场景里的引用改指存下的那份。
- *   世界外的地址（http、data:、本插件资产地址）和 Foundry 自带的图标（icons/…）不是批内文件，不算。
+ * 一张场景里媒体字段的唯一清单：收集（认领、落地）和改指都走它。只认这里写明的字段，flags、插件参数、正文里同样的字符串不动。
+ * fn 交回新地址就换掉，交回 undefined 就原样；返回一份新场景，不改入参。
  */
-export function fvttFileRefs(raw: unknown): Array<{ scene: string; where: 'background' | 'foreground' | 'note' | 'tile' | 'token'; src: string }> {
+export function mapFvttRefs(scene: Record<string, unknown>, fn: (where: FvttRefWhere, src: string) => string | undefined): Record<string, unknown> {
+  const out = structuredClone(scene)
+  const at = (o: unknown, key: string, where: FvttRefWhere): void => {
+    if (!isObj(o)) return
+    const v = o[key]
+    if (typeof v !== 'string' || !v) return
+    const next = fn(where, v)
+    if (next !== undefined) o[key] = next
+  }
+  const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObj) : [])
+  const levels = list(out.levels)
+  for (const l of levels) { at(l.background, 'src', 'background'); at(l.foreground, 'src', 'foreground'); at(l.fog, 'src', 'fog') }
+  if (!levels.length) at(out.background, 'src', 'background')
+  // v13 及以前：前景是场景上的字符串，迷雾图在场景的 fog.overlay
+  at(out, 'foreground', 'foreground'); at(out.fog, 'overlay', 'fog'); at(out.fog, 'src', 'fog')
+  for (const [k, where] of [['notes', 'note'], ['tiles', 'tile'], ['tokens', 'token']] as const) for (const x of list(out[k])) at(x.texture, 'src', where)
+  for (const x of list(out.drawings)) at(x, 'texture', 'drawing')
+  for (const x of list(out.walls)) at(x.animation, 'texture', 'door')
+  for (const x of list(out.sounds)) at(x, 'path', 'sound')
+  return out
+}
+/**
+ * FVTT 场景写明引用的全部文件：清单见 mapFvttRefs。认领时同批选进来的这些文件都算这条 FVTT 来源的依赖（不单独成一层），
+ *   落地时场景里的引用改指存下的那份。世界外的地址（http、data:、本插件资产地址）和 Foundry 自带的图标（icons/…）不是批内文件，不算。
+ */
+export function fvttFileRefs(raw: unknown): Array<{ scene: string; where: FvttRefWhere; src: string }> {
   const scenes = Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.scenes) ? raw.scenes : [raw]
-  const out: Array<{ scene: string; where: 'background' | 'foreground' | 'note' | 'tile' | 'token'; src: string }> = fvttBackgrounds(raw).map((b) => ({ scene: b.scene, where: 'background' as const, src: b.src }))
+  const out: Array<{ scene: string; where: FvttRefWhere; src: string }> = []
   for (const s of scenes) {
     if (!isFvttScene(s)) continue
     const id = typeof s._id === 'string' ? s._id : ''
-    // 前景图：v14 在各层级 levels[].foreground.src，v13 及以前是场景的 foreground 字符串
-    for (const l of Array.isArray(s.levels) ? s.levels.filter(isObj) : []) { const f = isObj(l.foreground) ? l.foreground.src : undefined; if (typeof f === 'string' && f) out.push({ scene: id, where: 'foreground', src: f }) }
-    if (typeof s.foreground === 'string' && s.foreground) out.push({ scene: id, where: 'foreground', src: s.foreground })
-    for (const [k, where] of [['notes', 'note'], ['tiles', 'tile'], ['tokens', 'token']] as const) {
-      for (const x of Array.isArray(s[k]) ? (s[k] as unknown[]).filter(isObj) : []) { const src = isObj(x.texture) ? x.texture.src : undefined; if (typeof src === 'string' && src) out.push({ scene: id, where, src }) }
-    }
+    mapFvttRefs(s, (where, src) => { out.push({ scene: id, where, src }); return undefined })
   }
   return out.filter((x) => !/^(trpg-asset\/|https?:|data:|icons\/)/.test(x.src))
 }
