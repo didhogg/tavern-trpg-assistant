@@ -14633,7 +14633,7 @@ function bx(e, t, n = {}) {
 	let r = yx(e, t);
 	return {
 		...r,
-		map: lT(e, r.map, n)
+		map: pT(e, r.map, n)
 	};
 }
 function xx(e, t) {
@@ -14646,7 +14646,7 @@ function Sx(e, t, n = {}) {
 	let r = [...xx(e, t).reverse(), t], i = mx(e) ? e : {};
 	for (let e of r) i = yx(i, e).map;
 	return {
-		map: lT(e, i, n),
+		map: pT(e, i, n),
 		removed: r
 	};
 }
@@ -15278,16 +15278,21 @@ var SS = (e) => !!e && typeof e == "object" && !Array.isArray(e), CS = (e) => st
 function wS(e, t) {
 	return !e.part || !(typeof t.parent == "string" && t.parent !== e.part || t.parent === void 0 && t.kind === "Scene");
 }
-var TS = (e) => SS(e) && Array.isArray(e.sources) ? e.sources.filter(SS) : [], ES = (e) => TS(e), DS = (e, t) => ({
+function TS(e, t) {
+	if (!e.part) return !0;
+	let n = t.indexOf("/");
+	return wS(e, n > 0 ? { parent: t.slice(0, n) } : {});
+}
+var ES = (e) => SS(e) && Array.isArray(e.sources) ? e.sources.filter(SS) : [], DS = (e) => ES(e), OS = (e, t) => ({
 	...SS(e) ? e : {},
 	sources: t
 });
-function OS(e, t, n) {
-	let r = TS(e).find((e) => e.id === t.source);
+function kS(e, t, n) {
+	let r = ES(e).find((e) => e.id === t.source);
 	return r ? (r.uses ?? []).filter((e) => e.as === "data" && _(e) !== t.use && wS(e, n)) : [];
 }
-function kS(e, t, n) {
-	let r = TS(e), i = r.find((e) => e.id === t.source);
+function AS(e, t, n) {
+	let r = ES(e), i = r.find((e) => e.id === t.source);
 	if (!i) return null;
 	let a = [i, ...r.filter((e) => e.parent === i.id)].filter((e) => (e.uses ?? []).some((e) => _(e) === t.use));
 	if (!a.length || !(i.uses ?? []).some((e) => _(e) !== t.use)) return null;
@@ -15309,7 +15314,7 @@ function kS(e, t, n) {
 			...e,
 			uses: n
 		}] : [];
-	}), p = a.filter((e) => !u[e.id].length).map((e) => CS(e)), m = fS(DS(e, [...f, ...c]), s), h = {
+	}), p = a.filter((e) => !u[e.id].length).map((e) => CS(e)), m = fS(OS(e, [...f, ...c]), s), h = {
 		target: {
 			type: "split",
 			pairs: s
@@ -15330,18 +15335,18 @@ function kS(e, t, n) {
 		step: h
 	};
 }
-function AS(e, t, n) {
+function jS(e, t, n) {
 	if (t.target.type !== "split") throw Error("不是分离这一步");
 	let r = t.before, i = t.after, a = t.target.pairs, o = new Set(i.clones.map((e) => e.id));
 	if (n === "before") {
-		let t = fS(e, a.map(([e, t]) => [t, e])), n = TS(t).filter((e) => !o.has(String(e.id))), i = new Set(n.map((e) => String(e.id)));
-		return DS(t, [...n.map((e) => r.uses[String(e.id)] ? {
+		let t = fS(e, a.map(([e, t]) => [t, e])), n = ES(t).filter((e) => !o.has(String(e.id))), i = new Set(n.map((e) => String(e.id)));
+		return OS(t, [...n.map((e) => r.uses[String(e.id)] ? {
 			...e,
 			uses: CS(r.uses[String(e.id)])
 		} : e), ...r.dropped.filter((e) => !i.has(e.id)).map((e) => CS(e))]);
 	}
-	let s = TS(e), c = new Set(s.map((e) => String(e.id)));
-	return fS(DS(e, [...s.flatMap((e) => {
+	let s = ES(e), c = new Set(s.map((e) => String(e.id)));
+	return fS(OS(e, [...s.flatMap((e) => {
 		let t = i.uses[String(e.id)];
 		return t ? t.length ? [{
 			...e,
@@ -15349,27 +15354,27 @@ function AS(e, t, n) {
 		}] : [] : [e];
 	}), ...i.clones.filter((e) => !c.has(e.id)).map((e) => CS(e))]), a);
 }
-function jS(e, t, n, r, i) {
-	if (!OS(e, n, r).length) return {
+function MS(e, t, n, r, i) {
+	if (!kS(e, n, r).length) return {
 		map: e,
 		layerId: t,
 		split: null
 	};
-	let a = kS(e, n, i);
+	let a = AS(e, n, i);
 	if (!a) return {
 		map: e,
 		layerId: t,
 		split: null
 	};
-	let o = MS(e, n.source)?.uses.find((e) => _(e) === n.use), s = o ? t.split(Am(n.source, o)).join(Am(a.source, o)) : t;
+	let o = NS(e, n.source)?.uses.find((e) => _(e) === n.use), s = o ? t.split(Am(n.source, o)).join(Am(a.source, o)) : t;
 	return {
 		map: a.map,
 		layerId: s,
 		split: a
 	};
 }
-var MS = (e, t) => TS(e).find((e) => e.id === t);
-function NS(e, t, n, r, i, a) {
+var NS = (e, t) => ES(e).find((e) => e.id === t);
+function PS(e, t, n, r, i, a) {
 	let o = [];
 	if (!Number.isFinite(n) || !Number.isFinite(r) || n === 1 && r === 1) return {
 		map: e,
@@ -15380,24 +15385,24 @@ function NS(e, t, n, r, i, a) {
 		e[1] * r,
 		...e.slice(2)
 	];
-	for (let n of ES(e)) if (!n.parent) for (let e of n.uses.filter((e) => e.as === "data" && e.scene === t)) {
+	for (let n of DS(e)) if (!n.parent) for (let e of n.uses.filter((e) => e.as === "data" && e.scene === t)) {
 		let t = Object.keys(n.edits ?? {}).map(pe).filter((e) => !!e && i.has(c(n.id, e.item)));
 		if (!t.some((e) => {
-			let t = ES(s).find((e) => e.id === n.id)?.edits?.[JSON.stringify([e.item, e.id])];
+			let t = DS(s).find((e) => e.id === n.id)?.edits?.[JSON.stringify([e.item, e.id])];
 			return !!t && !t.$deleted && "geometry" in t;
 		})) continue;
 		let r = n.id;
-		if ([...new Set(t.map((e) => e.item))].some((t) => OS(s, {
+		if ([...new Set(t.map((e) => e.item))].some((t) => kS(s, {
 			source: n.id,
 			use: _(e)
 		}, i.get(c(n.id, t))).length > 0)) {
-			let t = kS(s, {
+			let t = AS(s, {
 				source: n.id,
 				use: _(e)
 			}, a);
 			t && (s = t.map, o.push(...t.pairs), r = t.source);
 		}
-		let u = { ...ES(s).find((e) => e.id === r).edits ?? {} };
+		let u = { ...DS(s).find((e) => e.id === r).edits ?? {} };
 		for (let e of t) {
 			let t = JSON.stringify([e.item, e.id]), n = u[t];
 			n && !n.$deleted && SS(n.geometry) && (u[t] = {
@@ -15405,7 +15410,7 @@ function NS(e, t, n, r, i, a) {
 				geometry: fb(n.geometry, l)
 			});
 		}
-		s = DS(s, TS(s).map((e) => e.id === r ? {
+		s = OS(s, ES(s).map((e) => e.id === r ? {
 			...e,
 			edits: u
 		} : e));
@@ -15416,31 +15421,31 @@ function NS(e, t, n, r, i, a) {
 	};
 }
 // src/core/map/sources/readers/fandom.ts
-var PS = (e, t) => {
+var FS = (e, t) => {
 	let n = (e) => e.replace(/[\s_]+/g, " ").trim().toLowerCase();
 	return !!n(e) && n(e) === n(t);
-}, FS = (e, t) => PS(e, t) || PS(e.replace(/\.[^.]+$/, ""), t), IS = (e) => !!e && typeof e == "object" && !Array.isArray(e), LS = (e, t = 0) => typeof e == "number" && Number.isFinite(e) ? e : t, RS = 64;
-function zS(e, t, n, r) {
+}, IS = (e, t) => FS(e, t) || FS(e.replace(/\.[^.]+$/, ""), t), LS = (e) => !!e && typeof e == "object" && !Array.isArray(e), RS = (e, t = 0) => typeof e == "number" && Number.isFinite(e) ? e : t, zS = 64;
+function BS(e, t, n, r) {
 	if (!t) return e;
 	let i = t * Math.PI / 180, a = Math.cos(i), o = Math.sin(i);
 	return e.map(([e, t]) => [n + (e - n) * a - (t - r) * o, r + (e - n) * o + (t - r) * a]);
 }
-function BS(e) {
-	if (!IS(e) || !IS(e.shape)) return null;
-	let t = e.shape, n = LS(e.x), r = LS(e.y), i = LS(e.rotation), a = LS(e.fillType) !== 0, o = String(t.type), s = LS(t.width), c = LS(t.height);
+function VS(e) {
+	if (!LS(e) || !LS(e.shape)) return null;
+	let t = e.shape, n = RS(e.x), r = RS(e.y), i = RS(e.rotation), a = RS(e.fillType) !== 0, o = String(t.type), s = RS(t.width), c = RS(t.height);
 	if (o === "r" || o === "e" || o === "c") {
-		if (o === "c" && (s = c = LS(t.radius) * 2), !(s > 0) || !(c > 0)) return null;
+		if (o === "c" && (s = c = RS(t.radius) * 2), !(s > 0) || !(c > 0)) return null;
 		let e = n + s / 2, a = r + c / 2;
 		return {
 			type: "Polygon",
-			coordinates: [zS(o === "r" ? [
+			coordinates: [BS(o === "r" ? [
 				[n, r],
 				[n + s, r],
 				[n + s, r + c],
 				[n, r + c],
 				[n, r]
 			] : Array.from({ length: 65 }, (t, n) => {
-				let r = n % RS / RS * Math.PI * 2;
+				let r = n % zS / zS * Math.PI * 2;
 				return [e + s / 2 * Math.cos(r), a + c / 2 * Math.sin(r)];
 			}), i, e, a)]
 		};
@@ -15450,7 +15455,7 @@ function BS(e) {
 		if (e.length < 4) return null;
 		let o = [];
 		for (let t = 0; t + 1 < e.length; t += 2) o.push([e[t], e[t + 1]]);
-		let l = o.map((e) => e[0]), u = o.map((e) => e[1]), d = s > 0 ? s : Math.max(...l) - Math.min(...l), f = c > 0 ? c : Math.max(...u) - Math.min(...u), p = zS(o.map(([e, t]) => [n + e, r + t]), i, n + d / 2, r + f / 2);
+		let l = o.map((e) => e[0]), u = o.map((e) => e[1]), d = s > 0 ? s : Math.max(...l) - Math.min(...l), f = c > 0 ? c : Math.max(...u) - Math.min(...u), p = BS(o.map(([e, t]) => [n + e, r + t]), i, n + d / 2, r + f / 2);
 		if (a && p.length >= 3) {
 			let e = p[0], t = p[p.length - 1];
 			return {
@@ -15465,41 +15470,41 @@ function BS(e) {
 	}
 	return null;
 }
-var VS = (e, t) => e.reduce((e, n) => Math.abs(n - t) < Math.abs(e - t) ? n : e, e[0]);
-function HS(e) {
-	if (!IS(e)) return;
-	let t = {}, n = LS(e.fillType) !== 0, r = LS(e.strokeAlpha, 1), i = LS(e.strokeWidth, 8), a = typeof e.fillColor == "string" ? e.fillColor : null, o = typeof e.strokeColor == "string" ? e.strokeColor : null, s = n && a ? a : o ?? a;
-	return s && /^#[0-9a-f]{6}$/i.test(s) && (t.color = s), t.fillOpacity = n ? VS(jy, LS(e.fillAlpha, .5)) : 0, t.strokeWidth = i <= 3 ? ky[0] : i <= 8 ? ky[1] : ky[2], (i <= 0 || r <= 0) && (t.borderStyle = "none"), t;
-}
+var HS = (e, t) => e.reduce((e, n) => Math.abs(n - t) < Math.abs(e - t) ? n : e, e[0]);
 function US(e) {
-	return !IS(e) || typeof e.text != "string" || !e.text.trim() ? null : {
+	if (!LS(e)) return;
+	let t = {}, n = RS(e.fillType) !== 0, r = RS(e.strokeAlpha, 1), i = RS(e.strokeWidth, 8), a = typeof e.fillColor == "string" ? e.fillColor : null, o = typeof e.strokeColor == "string" ? e.strokeColor : null, s = n && a ? a : o ?? a;
+	return s && /^#[0-9a-f]{6}$/i.test(s) && (t.color = s), t.fillOpacity = n ? HS(jy, RS(e.fillAlpha, .5)) : 0, t.strokeWidth = i <= 3 ? ky[0] : i <= 8 ? ky[1] : ky[2], (i <= 0 || r <= 0) && (t.borderStyle = "none"), t;
+}
+function WS(e) {
+	return !LS(e) || typeof e.text != "string" || !e.text.trim() ? null : {
 		text: e.text,
-		size: LS(e.fontSize, 48),
+		size: RS(e.fontSize, 48),
 		color: typeof e.textColor == "string" ? e.textColor : null
 	};
 }
-var WS = { "fvtt-drawing": {
-	geometry: BS,
-	style: HS,
-	text: US
-} }, GS = "秘密，限知下看不到", KS = {
+var GS = { "fvtt-drawing": {
+	geometry: VS,
+	style: US,
+	text: WS
+} }, KS = "秘密，限知下看不到", qS = {
 	r: "矩形",
 	e: "椭圆",
 	c: "圆",
 	p: "多边形",
 	f: "手绘线"
-}, qS = {
+}, JS = {
 	0: "无填充",
 	1: "纯色填充",
 	2: "图案填充"
-}, JS = (e) => `${Math.round(e * 100)}%`;
-function YS(e) {
-	if (!IS(e) || !IS(e.shape) || typeof e.shape.type != "string") return null;
-	let t = [], n = US(e);
+}, YS = (e) => `${Math.round(e * 100)}%`;
+function XS(e) {
+	if (!LS(e) || !LS(e.shape) || typeof e.shape.type != "string") return null;
+	let t = [], n = WS(e);
 	t.push({
 		key: "shape",
 		label: "形状",
-		text: n ? `文字框（${KS[e.shape.type] ?? e.shape.type}）` : KS[e.shape.type] ?? `未知（${e.shape.type}）`
+		text: n ? `文字框（${qS[e.shape.type] ?? e.shape.type}）` : qS[e.shape.type] ?? `未知（${e.shape.type}）`
 	}), n && (t.push({
 		key: "text",
 		label: "文字",
@@ -15513,17 +15518,17 @@ function YS(e) {
 		label: "颜色",
 		text: n.color
 	}));
-	let r = LS(e.strokeWidth, 8), i = typeof e.strokeColor == "string" ? e.strokeColor : null;
+	let r = RS(e.strokeWidth, 8), i = typeof e.strokeColor == "string" ? e.strokeColor : null;
 	t.push({
 		key: "stroke",
 		label: "线",
-		text: r <= 0 ? "无线" : `${i ?? "默认色"} · ${r} 像素 · 不透明度 ${JS(LS(e.strokeAlpha, 1))}`
+		text: r <= 0 ? "无线" : `${i ?? "默认色"} · ${r} 像素 · 不透明度 ${YS(RS(e.strokeAlpha, 1))}`
 	});
-	let a = LS(e.fillType);
+	let a = RS(e.fillType);
 	return t.push({
 		key: "fill",
 		label: "填充",
-		text: a === 0 ? qS[0] : `${qS[a] ?? `类型 ${a}`} · ${typeof e.fillColor == "string" ? e.fillColor : "默认色"} · 不透明度 ${JS(LS(e.fillAlpha, .5))}`
+		text: a === 0 ? JS[0] : `${JS[a] ?? `类型 ${a}`} · ${typeof e.fillColor == "string" ? e.fillColor : "默认色"} · 不透明度 ${YS(RS(e.fillAlpha, .5))}`
 	}), typeof e.sort == "number" && t.push({
 		key: "sort",
 		label: "叠放",
@@ -15531,12 +15536,12 @@ function YS(e) {
 	}), e.hidden === !0 && t.push({
 		key: "hidden",
 		label: "状态",
-		text: GS
+		text: KS
 	}), t;
 }
 // src/core/map/content/folder-source.ts
-var XS = (e) => typeof e == "string" && e.trim() ? e : typeof e == "number" ? String(e) : null;
-function ZS(e) {
+var ZS = (e) => typeof e == "string" && e.trim() ? e : typeof e == "number" ? String(e) : null;
+function QS(e) {
 	let t = e.groups || e.table ? null : b(e.own, e.name), n = e.groups ? "作者设定：作者自己的分组" : e.table ? "作者设定：作者写的分类" : t ? `自动选的：${t}` : void 0, r = n ? { auto: n } : {};
 	if (e.groups && (e.chosen === void 0 || e.chosen === e.table)) {
 		let t = Km(e.groups), n = e.groups[0].slice(0, t), i = [...new Set(e.groups.flatMap((e) => e.length > t ? [e[t]] : []))];
@@ -15559,7 +15564,7 @@ function ZS(e) {
 	};
 	let a = /* @__PURE__ */ new Map();
 	for (let t of e.own) {
-		let e = XS(t[i]);
+		let e = ZS(t[i]);
 		if (e === null) continue;
 		let n = a.get(e);
 		n ? n.push(t) : a.set(e, [t]);
@@ -15580,25 +15585,25 @@ function ZS(e) {
 	};
 }
 // src/core/map/content/author-groups.ts
-var QS = (e) => !!e && typeof e == "object" && !Array.isArray(e), $S = (e) => QS(e) && QS(e.properties) ? e.properties : {};
-function eC(e) {
+var $S = (e) => !!e && typeof e == "object" && !Array.isArray(e), eC = (e) => $S(e) && $S(e.properties) ? e.properties : {};
+function tC(e) {
 	return e.map((e) => {
-		let t = $S(e.value);
+		let t = eC(e.value);
 		return Array.isArray(t._path) ? t._path.map(String) : typeof t.group == "string" && t.group ? t.group.split(" / ") : [];
 	});
 }
-function tC(e, t) {
-	let n = QS(e) ? e.folders : null;
-	if (!QS(n) || !Array.isArray(n.children)) return null;
+function nC(e, t) {
+	let n = $S(e) ? e.folders : null;
+	if (!$S(n) || !Array.isArray(n.children)) return null;
 	let r = [
 		[],
 		[],
 		[]
 	], i = (e, t) => {
-		for (let n of e) if (QS(n)) {
-			if (n.type === "folder") i(Array.isArray(n.children) ? n.children : [], [...t, String((QS(n.meta) ? n.meta.name : "") || "没名字的文件夹")]);
+		for (let n of e) if ($S(n)) {
+			if (n.type === "folder") i(Array.isArray(n.children) ? n.children : [], [...t, String(($S(n.meta) ? n.meta.name : "") || "没名字的文件夹")]);
 			else {
-				let e = $S(n)["@geometry-type"];
+				let e = eC(n)["@geometry-type"];
 				r[e === "groundoverlay" ? 1 : e === "networklink" ? 2 : 0].push({
 					v: n,
 					path: t
@@ -15608,20 +15613,20 @@ function tC(e, t) {
 	};
 	i(n.children, []);
 	let a = r.flat();
-	return a.length !== t.length || a.some((e, n) => (e.v.id ?? null) !== (t[n].value?.id ?? null) || $S(e.v).name !== $S(t[n].value).name) ? null : a.map((e) => e.path);
+	return a.length !== t.length || a.some((e, n) => (e.v.id ?? null) !== (t[n].value?.id ?? null) || eC(e.v).name !== eC(t[n].value).name) ? null : a.map((e) => e.path);
 }
-function nC(e, t, n) {
-	let r = e.detail.paintedByBase === !0 ? eC(n) : tC(t, n);
+function rC(e, t, n) {
+	let r = e.detail.paintedByBase === !0 ? tC(n) : nC(t, n);
 	return r && new Set(r.map((e) => e.join("\0"))).size > 1 ? r : null;
 }
 // src/core/map/content/own-content.ts
-var rC = (e) => !!e && typeof e == "object" && !Array.isArray(e), iC = (e) => typeof e == "string" ? !!e.trim() : rC(e) ? Object.keys(e).length > 0 : !1, aC = [
+var iC = (e) => !!e && typeof e == "object" && !Array.isArray(e), aC = (e) => typeof e == "string" ? !!e.trim() : iC(e) ? Object.keys(e).length > 0 : !1, oC = [
 	"description",
 	"desc",
 	"summary",
 	"notes",
 	"text"
-], oC = [
+], sC = [
 	"_style",
 	"_iconUrl",
 	"color",
@@ -15631,12 +15636,12 @@ var rC = (e) => !!e && typeof e == "object" && !Array.isArray(e), iC = (e) => ty
 	"style",
 	"styleUrl"
 ];
-function sC(e) {
+function cC(e) {
 	let t = e.properties;
-	return e.name !== null && e.name !== e.layer || e.extra?.length || iC(e.note) || rC(t.libRef) ? !0 : aC.some((e) => iC(t[e])) || oC.some((e) => iC(t[e]));
+	return e.name !== null && e.name !== e.layer || e.extra?.length || aC(e.note) || iC(t.libRef) ? !0 : oC.some((e) => aC(t[e])) || sC.some((e) => aC(t[e]));
 }
 // src/core/map/content/table-coords.ts
-var cC = [
+var lC = [
 	{
 		value: "pixel",
 		label: "地图像素"
@@ -15650,7 +15655,7 @@ var cC = [
 		label: "经纬度（先纬度后经度）"
 	}
 ];
-function lC(e) {
+function uC(e) {
 	let t = e.coordType === "pixel" || e.coordType === "lnglat" || e.coordType === "latlng" ? e.coordType : null;
 	return typeof e.xCol == "string" && e.xCol && typeof e.yCol == "string" && e.yCol && t ? {
 		x: e.xCol,
@@ -15658,7 +15663,7 @@ function lC(e) {
 		type: t
 	} : null;
 }
-function uC(e) {
+function dC(e) {
 	if (typeof e == "number") return Number.isFinite(e) ? e : null;
 	if (typeof e != "string") return null;
 	let t = e.trim();
@@ -15666,9 +15671,9 @@ function uC(e) {
 	let n = Number(t);
 	return Number.isFinite(n) ? n : null;
 }
-function dC(e, t) {
+function fC(e, t) {
 	if (!e || typeof e != "object") return null;
-	let n = e, r = uC(n[t.x]), i = uC(n[t.y]);
+	let n = e, r = dC(n[t.x]), i = dC(n[t.y]);
 	if (r === null || i === null) return null;
 	if (t.type === "pixel") return {
 		type: "Point",
@@ -15681,34 +15686,34 @@ function dC(e, t) {
 	};
 }
 // src/core/files/assets.ts
-function fC(e, t = /* @__PURE__ */ new Set()) {
+function pC(e, t = /* @__PURE__ */ new Set()) {
 	if (typeof e == "string") {
 		let n = Bf(e);
 		if (n) t.add(n);
 		else for (let n of zf(e)) t.add(n);
-	} else if (Array.isArray(e)) for (let n of e) fC(n, t);
+	} else if (Array.isArray(e)) for (let n of e) pC(n, t);
 	else if (e && typeof e == "object") {
 		let n = e;
 		typeof n.$asset == "string" && t.add(n.$asset);
-		for (let e of Object.values(n)) fC(e, t);
+		for (let e of Object.values(n)) pC(e, t);
 	}
 	return t;
 }
-function pC(e, t = /* @__PURE__ */ new Set()) {
+function mC(e, t = /* @__PURE__ */ new Set()) {
 	if (Array.isArray(e)) {
-		for (let n of e) pC(n, t);
+		for (let n of e) mC(n, t);
 		return t;
 	}
 	if (!e || typeof e != "object") return t;
 	let n = e;
 	typeof n.hash == "string" && typeof n.path == "string" && Bf(n.asset) === n.hash && t.add(n.hash);
-	for (let n of Object.values(e)) n && typeof n == "object" && pC(n, t);
+	for (let n of Object.values(e)) n && typeof n == "object" && mC(n, t);
 	return t;
 }
 // src/core/map/content/views.ts
-var mC = "src.", hC = (e, t, n) => `${mC}${e}.${encodeURIComponent(t)}.${encodeURIComponent(n)}`;
-function gC(e) {
-	if (!e.startsWith(mC)) return null;
+var hC = "src.", gC = (e, t, n) => `${hC}${e}.${encodeURIComponent(t)}.${encodeURIComponent(n)}`;
+function _C(e) {
+	if (!e.startsWith(hC)) return null;
 	let t = e.slice(4), n = t.indexOf("."), r = n > 0 ? t.indexOf(".", n + 1) : -1;
 	if (r <= n + 1) return null;
 	try {
@@ -15721,8 +15726,8 @@ function gC(e) {
 		return null;
 	}
 }
-var _C = "drawn";
-function vC(e) {
+var vC = "drawn";
+function yC(e) {
 	let { layers: t, problems: n } = qy(e), r = j(e) && Array.isArray(e.layers) ? e.layers : [], i = new Map(r.filter(j).map((e) => [String(e.id), e])), a = new Map((j(e) && Array.isArray(e.scenes) ? e.scenes : []).filter(j).map((e) => [String(e._id), e])), o = [], s = [];
 	for (let e of t) {
 		let t = i.get(e.id) ?? {}, n = j(t.spatial) ? t.spatial : {}, r = {
@@ -15732,9 +15737,9 @@ function vC(e) {
 			nearby: r.nearby ?? !0,
 			chain: r.chain ?? e.kind === "region",
 			...Object.keys(r).length ? { set: r } : {}
-		}, l = e.source?.kind === _C ? { type: "drawn" } : {
+		}, l = e.source?.kind === vC ? { type: "drawn" } : {
 			type: "legacy",
-			original: yC(e, a.get(e.scene))
+			original: bC(e, a.get(e.scene))
 		}, u = {
 			...e,
 			origin: l,
@@ -15756,11 +15761,11 @@ function vC(e) {
 		removed: s
 	};
 }
-function yC(e, t) {
+function bC(e, t) {
 	let n = t && j(t.flags) && j(t.flags["trpg-assistant"]) ? t.flags["trpg-assistant"] : {};
-	return fC([e.source, e.source?.kind === "qgis" ? n.source : void 0]).size ? "has" : e.source ? "none" : "unknown";
+	return pC([e.source, e.source?.kind === "qgis" ? n.source : void 0]).size ? "has" : e.source ? "none" : "unknown";
 }
-function bC(e, t, n) {
+function xC(e, t, n) {
 	let r = l(e, t.key, n).name;
 	if (r !== void 0) return r || void 0;
 	let i = j(t.detail.naming) ? t.detail.naming : null;
@@ -15770,14 +15775,14 @@ function bC(e, t, n) {
 		"reader"
 	].includes(String(i.by)) ? i.field : void 0;
 }
-var xC = (e) => typeof e.detail.visible != "boolean" || e.detail.visible, SC = (e, t, n) => l(e, t.key, n).visible ?? xC(t);
-function CC(e) {
+var SC = (e) => typeof e.detail.visible != "boolean" || e.detail.visible, CC = (e, t, n) => l(e, t.key, n).visible ?? SC(t);
+function wC(e) {
 	if (typeof e.detail.crs == "string") return e.detail.crs;
 	let t = Array.isArray(e.detail.geometryFields) ? e.detail.geometryFields[0] : void 0, n = j(t) && j(t.coordinateSystem) ? t.coordinateSystem : null;
 	return n && typeof n.wkt == "string" ? n.wkt : void 0;
 }
-function wC(e, t, n) {
-	let r = t.detail, i = j(r.iconStyles) ? r.iconStyles : void 0, a = j(r.iconInline) ? r.iconInline : void 0, o = Array.isArray(r.iconPath) ? r.iconPath.filter((e) => typeof e == "string") : void 0, s = j(n) && Array.isArray(n.pack) ? n.pack : null, c = s ? s.map((e) => j(e) && typeof e.name == "string" ? e.name : "").filter((e) => OC.test(e)) : void 0, l = /\.kmz$/i.test(e.entry) ? e.files.find((t) => t.path === e.entry)?.asset : void 0;
+function TC(e, t, n) {
+	let r = t.detail, i = j(r.iconStyles) ? r.iconStyles : void 0, a = j(r.iconInline) ? r.iconInline : void 0, o = Array.isArray(r.iconPath) ? r.iconPath.filter((e) => typeof e == "string") : void 0, s = j(n) && Array.isArray(n.pack) ? n.pack : null, c = s ? s.map((e) => j(e) && typeof e.name == "string" ? e.name : "").filter((e) => kC.test(e)) : void 0, l = /\.kmz$/i.test(e.entry) ? e.files.find((t) => t.path === e.entry)?.asset : void 0;
 	return {
 		dir: e.entry.split("/").slice(0, -1).join("/"),
 		files: e.files.map((e) => ({
@@ -15795,7 +15800,7 @@ function wC(e, t, n) {
 		...r.iconPlate === !0 ? { plate: !0 } : {}
 	};
 }
-var TC = [
+var EC = [
 	"#5B4B3E",
 	"#8A3529",
 	"#3E6B48",
@@ -15803,12 +15808,12 @@ var TC = [
 	"#A6752B",
 	"#6B4C7A"
 ];
-function EC(e, t) {
+function DC(e, t) {
 	let n = t.detail.category;
 	if (!j(n) || typeof n.field != "string" || !Array.isArray(n.list)) return null;
 	let r = n.list.filter(j), i = {};
 	for (let t of r) if (typeof t.icon == "string" && t.icon) {
-		let n = e.files.find((e) => FS(e.name, t.icon));
+		let n = e.files.find((e) => IS(e.name, t.icon));
 		n && (i[String(t.id)] = {
 			src: n.asset,
 			name: String(t.name ?? "")
@@ -15820,7 +15825,7 @@ function EC(e, t) {
 		list: r.map((e, t) => ({
 			id: String(e.id),
 			name: String(e.name ?? e.id),
-			color: typeof e.color == "string" && e.color ? e.color : n.spread === !0 ? TC[t % TC.length] : "",
+			color: typeof e.color == "string" && e.color ? e.color : n.spread === !0 ? EC[t % EC.length] : "",
 			order: typeof e.order == "number" ? e.order : t,
 			...typeof e.symbol == "string" && e.symbol ? {
 				symbol: e.symbol,
@@ -15829,7 +15834,7 @@ function EC(e, t) {
 		}))
 	};
 }
-function DC(e, t) {
+function OC(e, t) {
 	let n = j(e.detail.naming) ? e.detail.naming : null, r = n && typeof n.field == "string" && [
 		"format",
 		"author",
@@ -15841,7 +15846,7 @@ function DC(e, t) {
 		...t ? { category: t } : {}
 	} : null;
 }
-var OC = /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i, kC = /* @__PURE__ */ new Set([
+var kC = /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i, AC = /* @__PURE__ */ new Set([
 	"Point",
 	"MultiPoint",
 	"LineString",
@@ -15850,7 +15855,7 @@ var OC = /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i, kC = /* @__PURE__ */ new Set([
 	"MultiPolygon",
 	"GeometryCollection"
 ]);
-function AC(e, t) {
+function jC(e, t) {
 	if (!j(e) || !Array.isArray(t) || t.length !== 2) return null;
 	let n = e[String(t[0])], r = e[String(t[1])];
 	return typeof n == "number" && typeof r == "number" ? {
@@ -15858,7 +15863,7 @@ function AC(e, t) {
 		coordinates: [n, r]
 	} : null;
 }
-function jC(e, t, n = !1) {
+function MC(e, t, n = !1) {
 	if (!t) return { problem: "找不到这张图的场景尺寸，没法把作者原图像素换算到场景上，区块没画（原件还在）" };
 	let r = t.picture ?? {
 		x: 0,
@@ -15876,7 +15881,7 @@ function jC(e, t, n = !1) {
 		dy: r.y
 	};
 }
-var MC = (e, t) => {
+var NC = (e, t) => {
 	let n = t ? j(e) && typeof e.x == "number" && typeof e.y == "number" ? {
 		x: e.x,
 		y: e.y
@@ -15890,7 +15895,7 @@ var MC = (e, t) => {
 		dy: -n.y
 	} : { problem: "找不到这张图的场景，没法确认图钉坐标的原点，没画（原件还在）" };
 };
-function NC(e, t, n = 0, r = 0, i = t) {
+function PC(e, t, n = 0, r = 0, i = t) {
 	if (!e || t === 1 && i === 1 && !n && !r) return e;
 	let a = (e) => Array.isArray(e) ? typeof e[0] == "number" ? [
 		e[0] * t + n,
@@ -15902,7 +15907,7 @@ function NC(e, t, n = 0, r = 0, i = t) {
 		coordinates: a(e.coordinates)
 	} : e;
 }
-function PC(e) {
+function FC(e) {
 	if (!e) return e;
 	let t = (e) => {
 		let t = e[0], n = e[e.length - 1];
@@ -15926,7 +15931,7 @@ function PC(e) {
 		};
 	}
 	if (e.type === "GeometryCollection") {
-		let t = n(e.geometries, (e) => PC(e));
+		let t = n(e.geometries, (e) => FC(e));
 		return t === e.geometries ? e : {
 			...e,
 			geometries: t
@@ -15934,21 +15939,21 @@ function PC(e) {
 	}
 	return e;
 }
-function FC(e, t, n) {
+function IC(e, t, n) {
 	let r = e.value;
 	if (n && j(r)) {
 		let e = r.type === "Feature" && j(r.properties), i = e ? r.properties : r;
 		if (!e || !j(r.geometry) || Array.isArray(t?.detail.coordColumns)) return {
-			geometry: dC(i, n),
+			geometry: fC(i, n),
 			properties: i
 		};
 	}
-	let i = t ? AC(r, t.detail.pointFields) : null;
+	let i = t ? jC(r, t.detail.pointFields) : null;
 	if (i) return {
 		geometry: i,
 		properties: r
 	};
-	let a = t && typeof t.detail.geometryFrom == "string" ? WS[t.detail.geometryFrom] : void 0;
+	let a = t && typeof t.detail.geometryFrom == "string" ? GS[t.detail.geometryFrom] : void 0;
 	if (a) {
 		let e = a.style?.(r), t = a.text?.(r), n = {
 			...e && j(r) && r._style === void 0 ? { _style: e } : {},
@@ -15966,15 +15971,15 @@ function FC(e, t, n) {
 		};
 	}
 	return j(r) && r.type === "Feature" ? {
-		geometry: j(r.geometry) && kC.has(String(r.geometry.type)) ? r.geometry : null,
+		geometry: j(r.geometry) && AC.has(String(r.geometry.type)) ? r.geometry : null,
 		properties: j(r.properties) ? r.properties : {}
 	} : {
 		geometry: null,
 		properties: j(r) ? r : {}
 	};
 }
-function IC(e, t, n, r, i = []) {
-	let a = l(e, t.key, r).label, o = n.includes(t.key), s = t.detail.paintedByBase === !0 && i.length ? eC(i) : null;
+function LC(e, t, n, r, i = []) {
+	let a = l(e, t.key, r).label, o = n.includes(t.key), s = t.detail.paintedByBase === !0 && i.length ? tC(i) : null;
 	return s ? {
 		name: a ?? s[0][Km(s) - 1] ?? e.name,
 		fixedName: o
@@ -15983,12 +15988,28 @@ function IC(e, t, n, r, i = []) {
 		fixedName: o
 	};
 }
-function LC(e, t) {
-	let n = gC(t), r = n ? e.find((e) => e.id === n.source) : void 0;
-	return r ? (r.uses.find((e) => hC(r.id, _(e), n.item) === t) ?? r.uses[0])?.scene ?? null : null;
+function RC(e, t) {
+	let n = _C(t), r = n ? e.find((e) => e.id === n.source) : void 0;
+	return r ? (r.uses.find((e) => gC(r.id, _(e), n.item) === t) ?? r.uses[0])?.scene ?? null : null;
 }
-var RC = (e, t) => Object.keys(e.edits ?? {}).map(pe).filter((e) => !!e && e.item === t).map((e) => e.id);
-function zC(e, t) {
+var zC = /* @__PURE__ */ new WeakMap();
+function BC(e, t) {
+	let n = e.edits;
+	if (!n) return [];
+	let r = zC.get(n);
+	if (!r) {
+		r = /* @__PURE__ */ new Map();
+		for (let e of Object.keys(n)) {
+			let t = pe(e);
+			if (!t) continue;
+			let n = r.get(t.item);
+			n ? n.push(t.id) : r.set(t.item, [t.id]);
+		}
+		zC.set(n, r);
+	}
+	return r.get(t) ?? [];
+}
+function VC(e, t) {
 	if (e.kind === "mapRegions" && typeof e.detail.corpus == "string") return { regionOf: {
 		corpus: e.detail.corpus,
 		total: typeof e.detail.regionCount == "number" ? e.detail.regionCount : Math.max(0, ...t.map((e) => Number(String(e.id).slice(1)) + 1))
@@ -16003,49 +16024,64 @@ function zC(e, t) {
 		ids: t.map((e) => String(e.id))
 	} } : {};
 }
-function BC(e, t, n = [], r = () => null, i = () => void 0, a = (e, t) => t) {
+var HC = /* @__PURE__ */ new WeakMap();
+function UC(e) {
+	if (!e) return /* @__PURE__ */ new Map();
+	let t = HC.get(e);
+	if (!t) {
+		t = /* @__PURE__ */ new Map();
+		for (let [n, r] of Object.entries(e)) {
+			if (!r.$deleted) continue;
+			let e = pe(n);
+			e && t.set(e.item, (t.get(e.item) ?? 0) + 1);
+		}
+		HC.set(e, t);
+	}
+	return t;
+}
+function WC(e, t, n = [], r = () => null, i = () => void 0, a = (e, t) => t) {
 	let o = [];
 	if (e.parent) return o;
-	let s = e.edits ?? {}, c = [...t.items].filter((e) => e.what === "thing" && De(e)).map((e, t) => ({
+	let s = e.edits ?? {}, c = UC(e.edits), u = [...t.items].filter((e) => e.what === "thing" && De(e)).map((e, t) => ({
 		it: e,
 		i: t
-	})).sort((e, t) => (e.it.detail.treeOrder ?? 1e9 + e.i) - (t.it.detail.treeOrder ?? 1e9 + t.i)).map((e) => e.it);
-	for (let u of e.uses) {
-		if (u.as !== "data" || !u.scene) continue;
-		let d = _(u), p = new Set(c.map((e) => typeof e.detail.parent == "string" ? e.detail.parent : "").filter(Boolean));
-		for (let m of c) {
-			if (!wS(u, {
-				parent: m.detail.parent,
-				kind: m.kind
+	})).sort((e, t) => (e.it.detail.treeOrder ?? 1e9 + e.i) - (t.it.detail.treeOrder ?? 1e9 + t.i)).map((e) => e.it), d = new Set(u.map((e) => typeof e.detail.parent == "string" ? e.detail.parent : "").filter(Boolean));
+	for (let p of e.uses) {
+		if (p.as !== "data" || !p.scene) continue;
+		let m = _(p);
+		for (let h of u) {
+			if (!wS(p, {
+				parent: h.detail.parent,
+				kind: h.kind
 			})) continue;
-			let c = !u.part && p.size > 1 && (Array.isArray(m.detail.pointFields) || typeof m.detail.geometryFrom == "string") ? {
-				...m,
-				detail: Object.fromEntries(Object.entries(m.detail).filter(([e]) => ![
+			let u = !p.part && d.size > 1 && (Array.isArray(h.detail.pointFields) || typeof h.detail.geometryFrom == "string") ? {
+				...h,
+				detail: Object.fromEntries(Object.entries(h.detail).filter(([e]) => ![
 					"pointFields",
 					"geometryFrom",
 					"geometryFields",
 					"coords"
 				].includes(e)))
-			} : m, h = c.kind === "mapRegions" && j(c.detail.naming) && c.detail.naming.field === "area" ? {
-				...c,
+			} : h, g = u.kind === "mapRegions" && j(u.detail.naming) && u.detail.naming.field === "area" ? {
+				...u,
 				detail: {
-					...c.detail,
+					...u.detail,
 					naming: {
-						...c.detail.naming,
+						...u.detail.naming,
 						field: "name"
 					}
 				}
-			} : c, g = l(e, h.key, d);
-			if (g.removed || typeof h.detail.drawnBy == "string") continue;
-			let _ = j(h.detail.pixelFrame) && typeof h.detail.pixelFrame.width == "number" && typeof h.detail.pixelFrame.height == "number" ? {
-				width: h.detail.pixelFrame.width,
-				height: h.detail.pixelFrame.height
-			} : null, v = r(u.scene), y = h.detail.coords === "pixel" && (Array.isArray(h.detail.pointFields) || typeof h.detail.geometryFrom == "string"), b = _ ? jC(_, v, h.detail.frameFill === !0) : y ? MC(h.detail.origin, v) : { k: 1 }, x = "k" in b ? b.k : 1, S = "dx" in b ? b.dx ?? 0 : 0, C = "dy" in b ? b.dy ?? 0 : 0, w = "ky" in b ? b.ky ?? x : x, T = h.detail.coords === "pixel" && u.place?.source === "user-range" ? u.place : null;
-			T && (S -= x * T.c / T.a, x /= T.a, C -= w * T.f / T.e, w /= T.e);
-			let E = "problem" in b ? [b.problem] : [], D = lC(g), ee = 0, te = 0, ne = [], O = t.objects.get(h.key), re = O ?? t.pins?.get(h.key) ?? [], ie = [], k = bC(e, h, d), ae = typeof h.detail.hiddenField == "string" ? h.detail.hiddenField : null, oe = [], se = EC(e, h), ce = O ? nC(h, t.root, re) : null, le = !!ce && (g.category === void 0 || g.category === se?.field), ue = !1;
-			for (let [t, n] of re.entries()) {
-				let r = n.extra?.flatMap((t) => a(e, t) ?? []), o = s[ve(h.key, n.id)], c = FC(n, h, D);
-				if (D && (ee++, c.geometry ? te++ : ne.push(n.id)), h.kind === "mapRegions" && !c.properties.name) {
+			} : u, _ = l(e, g.key, m);
+			if (_.removed || typeof g.detail.drawnBy == "string") continue;
+			let v = j(g.detail.pixelFrame) && typeof g.detail.pixelFrame.width == "number" && typeof g.detail.pixelFrame.height == "number" ? {
+				width: g.detail.pixelFrame.width,
+				height: g.detail.pixelFrame.height
+			} : null, y = r(p.scene), b = g.detail.coords === "pixel" && (Array.isArray(g.detail.pointFields) || typeof g.detail.geometryFrom == "string"), x = v ? MC(v, y, g.detail.frameFill === !0) : b ? NC(g.detail.origin, y) : { k: 1 }, S = "k" in x ? x.k : 1, C = "dx" in x ? x.dx ?? 0 : 0, w = "dy" in x ? x.dy ?? 0 : 0, T = "ky" in x ? x.ky ?? S : S, E = g.detail.coords === "pixel" && p.place?.source === "user-range" ? p.place : null;
+			E && (C -= S * E.c / E.a, S /= E.a, w -= T * E.f / E.e, T /= E.e);
+			let D = "problem" in x ? [x.problem] : [], ee = uC(_), te = 0, ne = 0, O = [], re = t.objects.get(g.key), ie = re ?? t.pins?.get(g.key) ?? [], k = [], ae = xC(e, g, m), oe = typeof g.detail.hiddenField == "string" ? g.detail.hiddenField : null, se = [], ce = DC(e, g), le = re ? rC(g, t.root, ie) : null, ue = !!le && (_.category === void 0 || _.category === ce?.field), de = !1;
+			for (let [t, n] of ie.entries()) {
+				let r = n.extra?.flatMap((t) => a(e, t) ?? []), o = s[ve(g.key, n.id)], c = IC(n, g, ee);
+				if (ee && (te++, c.geometry ? ne++ : O.push(n.id)), g.kind === "mapRegions" && !c.properties.name) {
 					let t = i(e, c.properties.libRef);
 					t && (c = {
 						...c,
@@ -16056,11 +16092,11 @@ function BC(e, t, n = [], r = () => null, i = () => void 0, a = (e, t) => t) {
 					});
 				}
 				c = {
-					geometry: E.length ? null : PC(NC(c.geometry, x, S, C, w)),
+					geometry: D.length ? null : FC(PC(c.geometry, S, C, w, T)),
 					properties: c.properties
 				}, c = {
 					...c,
-					properties: f(h.detail.naming, c.properties)
+					properties: f(g.detail.naming, c.properties)
 				};
 				let l = c.properties.note;
 				if (l !== void 0) {
@@ -16070,10 +16106,10 @@ function BC(e, t, n = [], r = () => null, i = () => void 0, a = (e, t) => t) {
 						properties: t
 					};
 				}
-				if (oe.push(c.properties), o?.$deleted) continue;
-				let u = k ? c.properties[k] : null, d = !sC({
+				if (se.push(c.properties), o?.$deleted) continue;
+				let u = ae ? c.properties[ae] : null, d = !cC({
 					name: typeof u == "string" && u.trim() || typeof u == "number" ? String(u) : null,
-					layer: h.name,
+					layer: g.name,
 					properties: c.properties,
 					note: l,
 					extra: n.extra
@@ -16089,72 +16125,72 @@ function BC(e, t, n = [], r = () => null, i = () => void 0, a = (e, t) => t) {
 						...c.properties,
 						note: p.filter((e) => e !== l)
 					}
-				}), c.geometry && (ue = !0);
-				let m = typeof h.detail.levelField == "string" && j(n.value) && Array.isArray(n.value[h.detail.levelField]) ? n.value[h.detail.levelField].filter((e) => typeof e == "string") : [], g = ae !== null && c.properties[ae] === !0;
-				ie.push({
+				}), c.geometry && (de = !0);
+				let m = typeof g.detail.levelField == "string" && j(n.value) && Array.isArray(n.value[g.detail.levelField]) ? n.value[g.detail.levelField].filter((e) => typeof e == "string") : [], h = oe !== null && c.properties[oe] === !0;
+				k.push({
 					id: n.id,
 					geometry: c.geometry,
 					...m.length ? { levels: m } : {},
-					...g ? { gm: !0 } : {},
+					...h ? { gm: !0 } : {},
 					...d ? { bare: !0 } : {},
-					...le ? { folder: ce[t] } : {},
+					...ue ? { folder: le[t] } : {},
 					properties: c.properties,
 					...r?.length ? { extra: r } : {},
 					...l === void 0 ? {} : { authorNote: l },
 					...o ? { edited: { geometry: "geometry" in o } } : {},
-					...o && j(o.properties) ? { was: oe.at(-1) } : {}
+					...o && j(o.properties) ? { was: se.at(-1) } : {}
 				});
 			}
-			let de = Ae(h), fe = de === !0 || ue ? "yes" : de === !1 || O && !ue ? "no" : "unknown", me = wC(e, h, t.root), he = CC(h), { name: ge, fixedName: _e } = IC(e, h, n, d, re), ye = ZS({
-				own: O ? oe : [],
-				name: k,
-				chosen: g.category,
-				groups: ce,
-				table: se?.field
-			}), be = !!g.style?.color || h.detail.paintedByBase === !0, xe = le || !se ? ye.kinds.length && (le || g.category === void 0) ? {
+			let fe = Ae(g), pe = fe === !0 || de ? "yes" : fe === !1 || re && !de ? "no" : "unknown", me = TC(e, g, t.root), he = wC(g), { name: ge, fixedName: _e } = LC(e, g, n, m, ie), ye = QS({
+				own: re ? se : [],
+				name: ae,
+				chosen: _.category,
+				groups: le,
+				table: ce?.field
+			}), be = !!_.style?.color || g.detail.paintedByBase === !0, xe = ue || !ce ? ye.kinds.length && (ue || _.category === void 0) ? {
 				icons: {},
 				list: ye.kinds.map((e, t) => ({
 					...e,
-					color: be ? "" : TC[t % TC.length],
+					color: be ? "" : EC[t % EC.length],
 					order: t
 				}))
-			} : null : ye.column === se.field ? se : null, Se = DC(h, ye.auto), Ce = j(h.detail.target) ? h.detail : null, we = {
-				...g.nearby === void 0 ? {} : { nearby: g.nearby },
-				...g.chain === void 0 ? {} : { chain: g.chain }
+			} : null : ye.column === ce.field ? ce : null, Se = OC(g, ye.auto), Ce = j(g.detail.target) ? g.detail : null, we = {
+				..._.nearby === void 0 ? {} : { nearby: _.nearby },
+				..._.chain === void 0 ? {} : { chain: _.chain }
 			};
 			o.push({
-				id: hC(e.id, d, h.key),
-				scene: u.scene,
-				...u.level ? { level: u.level } : {},
+				id: gC(e.id, m, g.key),
+				scene: p.scene,
+				...p.level ? { level: p.level } : {},
 				name: ge,
-				space: D ? D.type === "pixel" ? "px" : "lnglat" : (g.coords ?? (h.detail.coords === "pixel" ? "pixel" : void 0)) === "pixel" ? "px" : "lnglat",
+				space: ee ? ee.type === "pixel" ? "px" : "lnglat" : (_.coords ?? (g.detail.coords === "pixel" ? "pixel" : void 0)) === "pixel" ? "px" : "lnglat",
 				fields: {
-					...k ? { name: k } : {},
+					...ae ? { name: ae } : {},
 					...ye.column ? { category: ye.column } : {},
-					...g.icon === void 0 ? {} : { icon: g.icon }
+					..._.icon === void 0 ? {} : { icon: _.icon }
 				},
 				style: {
 					...xe ? {
 						categories: xe.list,
 						...Object.keys(xe.icons).length ? { categoryIcons: xe.icons } : {}
 					} : {},
-					...g.style ?? {}
+					..._.style ?? {}
 				},
 				source: {
 					kind: e.reader,
-					key: `${e.id}/${h.key}`,
+					key: `${e.id}/${g.key}`,
 					label: e.name
 				},
-				...ae ? { secretField: ae } : {},
-				features: ie,
-				...O ? {} : { pending: !0 },
-				count: ((e) => e === null ? null : e - Object.entries(s).filter(([e, t]) => t.$deleted && pe(e)?.item === h.key).length)(typeof h.count == "number" ? h.count : O ? O.length : null),
-				loaded: O ? "all" : re.length ? "some" : "none",
-				visible: SC(e, h, d),
+				...oe ? { secretField: oe } : {},
+				features: k,
+				...re ? {} : { pending: !0 },
+				count: ((e) => e === null ? null : e - (c.get(g.key) ?? 0))(typeof g.count == "number" ? g.count : re ? re.length : null),
+				loaded: re ? "all" : ie.length ? "some" : "none",
+				visible: CC(e, g, m),
 				origin: {
 					type: "source",
 					source: e.id,
-					item: h.key
+					item: g.key
 				},
 				caps: {
 					coords: !0,
@@ -16162,43 +16198,43 @@ function BC(e, t, n = [], r = () => null, i = () => void 0, a = (e, t) => t) {
 					original: e.files.length ? "has" : "none"
 				},
 				spatial: {
-					nearby: g.nearby ?? (xC(h) && fe !== "no"),
-					chain: g.chain ?? (xC(h) && (O ? _b(ie) : fe !== "no")),
+					nearby: _.nearby ?? (SC(g) && pe !== "no"),
+					chain: _.chain ?? (SC(g) && (re ? _b(k) : pe !== "no")),
 					...Object.keys(we).length ? { set: we } : {}
 				},
 				meta: {
 					reader: e.reader,
-					readerKind: h.kind,
-					originalName: h.name,
+					readerKind: g.kind,
+					originalName: g.name,
 					fixedName: _e,
-					...O ? zC(h, re) : {},
-					...Array.isArray(h.detail.group) ? { group: h.detail.group } : {},
-					...typeof h.detail.treeOrder == "number" ? { order: h.detail.treeOrder } : {},
-					...typeof h.detail.exclusive == "string" ? { exclusive: h.detail.exclusive } : {},
-					...h.detail.fields === void 0 ? h.detail.propertyKeys === void 0 ? {} : { fields: h.detail.propertyKeys } : { fields: h.detail.fields },
+					...re ? VC(g, ie) : {},
+					...Array.isArray(g.detail.group) ? { group: g.detail.group } : {},
+					...typeof g.detail.treeOrder == "number" ? { order: g.detail.treeOrder } : {},
+					...typeof g.detail.exclusive == "string" ? { exclusive: g.detail.exclusive } : {},
+					...g.detail.fields === void 0 ? g.detail.propertyKeys === void 0 ? {} : { fields: g.detail.propertyKeys } : { fields: g.detail.fields },
 					deps: Ce && typeof Ce.file == "string" ? [Ce.file] : [e.entry, ...e.deps],
-					geometry: fe,
-					...h.detail.paintedByBase === !0 ? { paintedByBase: !0 } : {},
-					...Array.isArray(h.detail.records) ? { records: h.detail.records } : {},
-					problems: [...h.problems ?? [], ...E],
+					geometry: pe,
+					...g.detail.paintedByBase === !0 ? { paintedByBase: !0 } : {},
+					...Array.isArray(g.detail.records) ? { records: g.detail.records } : {},
+					problems: [...g.problems ?? [], ...D],
 					...me ? { icons: me } : {},
-					...g.name !== void 0 || g.category !== void 0 || g.icon !== void 0 ? { fieldSet: {
-						...g.name === void 0 ? {} : { name: g.name },
-						...g.category === void 0 ? {} : { category: g.category },
-						...g.icon === void 0 ? {} : { icon: g.icon }
+					..._.name !== void 0 || _.category !== void 0 || _.icon !== void 0 ? { fieldSet: {
+						..._.name === void 0 ? {} : { name: _.name },
+						..._.category === void 0 ? {} : { category: _.category },
+						..._.icon === void 0 ? {} : { icon: _.icon }
 					} } : {},
 					...ye.plan ? { folders: ye.plan } : {},
 					...Se ? { author: Se } : {},
-					...g.xCol !== void 0 || g.yCol !== void 0 || g.coordType !== void 0 ? { coordSet: {
-						...g.xCol === void 0 ? {} : { x: g.xCol },
-						...g.yCol === void 0 ? {} : { y: g.yCol },
-						...g.coordType === void 0 ? {} : { type: g.coordType }
+					..._.xCol !== void 0 || _.yCol !== void 0 || _.coordType !== void 0 ? { coordSet: {
+						..._.xCol === void 0 ? {} : { x: _.xCol },
+						..._.yCol === void 0 ? {} : { y: _.yCol },
+						..._.coordType === void 0 ? {} : { type: _.coordType }
 					} } : {},
-					...Array.isArray(h.detail.coordColumns) ? { coordColumns: h.detail.coordColumns } : {},
-					...D ? { coordStat: {
-						rows: ee,
-						ok: te,
-						bad: ne
+					...Array.isArray(g.detail.coordColumns) ? { coordColumns: g.detail.coordColumns } : {},
+					...ee ? { coordStat: {
+						rows: te,
+						ok: ne,
+						bad: O
 					} } : {}
 				},
 				...he ? { crs: he } : {}
@@ -16208,13 +16244,13 @@ function BC(e, t, n = [], r = () => null, i = () => void 0, a = (e, t) => t) {
 	return o;
 }
 // src/core/map/content/write.ts
-var VC = "$edit";
-function HC(e, t) {
+var GC = "$edit";
+function KC(e, t) {
 	let n = (j(e) && Array.isArray(e.sources) ? e.sources : []).find((e) => j(e) && e.id === t);
 	if (!n) throw Error(`找不到来源：${t}`);
 	return n.edits ?? {};
 }
-function UC(e, t, n, r, i) {
+function qC(e, t, n, r, i) {
 	return oe(e, t, (e) => {
 		let t = { ...e.edits ?? {} };
 		for (let e of r) {
@@ -16228,9 +16264,9 @@ function UC(e, t, n, r, i) {
 		} : o;
 	});
 }
-function WC(e, t, n, r) {
-	let i = gC(t);
-	return i ? UC(e, i.source, i.item, n, (e) => {
+function JC(e, t, n, r) {
+	let i = _C(t);
+	return i ? qC(e, i.source, i.item, n, (e) => {
 		let t = e ?? {};
 		if (t.$deleted) return t;
 		let n = j(t.properties) ? { ...t.properties } : {};
@@ -16241,57 +16277,57 @@ function WC(e, t, n, r) {
 		};
 	}) : jb(e, t, n, r);
 }
-function GC(e, t, n) {
-	let r = gC(t);
-	return r ? UC(e, r.source, r.item, n, (e) => ({
+function YC(e, t, n) {
+	let r = _C(t);
+	return r ? qC(e, r.source, r.item, n, (e) => ({
 		...e ?? {},
 		[ue]: !0
 	})) : Bb(e, t, n);
 }
-function KC(e, t, n, r, i) {
-	let a = gC(t);
-	return a ? UC(e, a.source, a.item, [n], (e) => ({
+function XC(e, t, n, r, i) {
+	let a = _C(t);
+	return a ? qC(e, a.source, a.item, [n], (e) => ({
 		...e ?? {},
 		geometry: Fe(r)
 	})) : Fb(e, t, n, r, i);
 }
-function qC(e, t, n) {
-	let r = gC(t);
-	return r ? UC(e, r.source, r.item, [n], (e) => {
+function ZC(e, t, n) {
+	let r = _C(t);
+	return r ? qC(e, r.source, r.item, [n], (e) => {
 		if (!e) return null;
 		let { geometry: t, ...n } = e;
 		return n;
 	}) : Ib(e, t, n);
 }
-var JC = /* @__PURE__ */ new Set([
+var QC = /* @__PURE__ */ new Set([
 	"note",
 	"images",
 	...Object.values(Kb)
 ]);
-function YC(e, t, n) {
-	let r = gC(t);
+function $C(e, t, n) {
+	let r = _C(t);
 	if (!r) throw Error("这是手画或旧版导入的内容，没有原来的样子可以恢复");
-	return UC(e, r.source, r.item, [n], (e) => {
-		let t = Object.entries(e && j(e.properties) ? e.properties : {}).filter(([e]) => JC.has(e));
+	return qC(e, r.source, r.item, [n], (e) => {
+		let t = Object.entries(e && j(e.properties) ? e.properties : {}).filter(([e]) => QC.has(e));
 		return t.length ? { properties: Object.fromEntries(t) } : null;
 	});
 }
-function XC(e, t, n) {
-	let r = gC(t);
+function ew(e, t, n) {
+	let r = _C(t);
 	if (!r) return Lb(e, t, n);
-	let i = HC(e, r.source)[ve(r.item, n)];
-	return { [VC]: i ? Fe(i) : null };
+	let i = KC(e, r.source)[ve(r.item, n)];
+	return { [GC]: i ? Fe(i) : null };
 }
-function ZC(e, t, n, r, i) {
-	let a = gC(t);
+function tw(e, t, n, r, i) {
+	let a = _C(t);
 	if (!a) return zb(e, t, n, r, i);
-	let o = r && j(r[VC]) ? r[VC] : null;
-	return UC(e, a.source, a.item, [n], () => o ? Fe(o) : null);
+	let o = r && j(r[GC]) ? r[GC] : null;
+	return qC(e, a.source, a.item, [n], () => o ? Fe(o) : null);
 }
-var QC = (e) => {
+var nw = (e) => {
 	let t = [], n = /* @__PURE__ */ new Set();
 	for (let r of e) {
-		let e = gC(r);
+		let e = _C(r);
 		e ? t.push(e) : n.add(r);
 	}
 	return {
@@ -16299,7 +16335,7 @@ var QC = (e) => {
 		legacy: n
 	};
 };
-function $C(e, t, n) {
+function rw(e, t, n) {
 	if (!t.size) return e;
 	let r = Array.isArray(e.layers) ? e.layers : [], i = 0, a = r.map((e) => !j(e) || !t.has(String(e.id)) ? e : (i++, n({ ...e })));
 	if (i !== t.size) throw Error("有图层找不到，没有改");
@@ -16308,36 +16344,36 @@ function $C(e, t, n) {
 		layers: a
 	};
 }
-var ew = (e) => ({ ...j(e) ? e : {} });
-function tw(e, t) {
-	let { sources: n, legacy: r } = QC([t]);
-	return $C(n.length ? d(e, n, { removed: !0 }) : ew(e), r, (e) => ({
+var iw = (e) => ({ ...j(e) ? e : {} });
+function aw(e, t) {
+	let { sources: n, legacy: r } = nw([t]);
+	return rw(n.length ? d(e, n, { removed: !0 }) : iw(e), r, (e) => ({
 		...e,
 		removed: !0
 	}));
 }
-function nw(e, t) {
-	let { sources: n, legacy: r } = QC([t]);
-	return $C(n.length ? d(e, n, { removed: void 0 }) : ew(e), r, (e) => {
+function ow(e, t) {
+	let { sources: n, legacy: r } = nw([t]);
+	return rw(n.length ? d(e, n, { removed: void 0 }) : iw(e), r, (e) => {
 		let { removed: t, ...n } = e;
 		return n;
 	});
 }
-function rw(e, t) {
-	let { sources: n, legacy: r } = QC([t]);
+function sw(e, t) {
+	let { sources: n, legacy: r } = nw([t]);
 	if (n.length) return d(e, n, {
 		removed: !0,
 		purged: !0
 	});
-	let i = ew(e), a = Array.isArray(i.layers) ? i.layers : [];
+	let i = iw(e), a = Array.isArray(i.layers) ? i.layers : [];
 	if (!a.some((e) => j(e) && r.has(String(e.id)))) throw Error("有图层找不到，没有改");
 	return {
 		...i,
 		layers: a.filter((e) => !(j(e) && r.has(String(e.id))))
 	};
 }
-function iw(e, t, n) {
-	let r = gC(t);
+function cw(e, t, n) {
+	let r = _C(t);
 	if (!r) return Ob(e, t, n);
 	if (n.level !== void 0) throw Error("新来源的子层挂在哪一层由来源的用途定，不在图层上改");
 	return d(e, [r], {
@@ -16345,10 +16381,10 @@ function iw(e, t, n) {
 		...n.style === void 0 ? {} : { style: n.style }
 	});
 }
-function aw(e, t, n) {
-	let { sources: r, legacy: i } = QC(t);
+function lw(e, t, n) {
+	let { sources: r, legacy: i } = nw(t);
 	if (i.size && ("coords" in n || "xCol" in n || "yCol" in n || "coordType" in n)) throw Error("旧图层的坐标在导入时已经定了，这里只改新来源的");
-	return $C(r.length ? d(e, r, n) : ew(e), i, (e) => {
+	return rw(r.length ? d(e, r, n) : iw(e), i, (e) => {
 		let t = j(e.spatial) ? { ...e.spatial } : {};
 		for (let e of ["nearby", "chain"]) e in n && (n[e] === void 0 ? delete t[e] : t[e] = n[e]);
 		let r = j(e.fields) ? { ...e.fields } : {};
@@ -16364,20 +16400,20 @@ function aw(e, t, n) {
 		return Object.keys(t).length ? i.spatial = t : delete i.spatial, i;
 	});
 }
-function ow(e, t, n, r, i) {
+function uw(e, t, n, r, i) {
 	let a = r ?? "name";
-	return WC(r ? e : aw(e, [t], { name: a }), t, [n], { [a]: i });
+	return JC(r ? e : lw(e, [t], { name: a }), t, [n], { [a]: i });
 }
-function sw(e, t, n) {
-	let r = gC(t);
+function dw(e, t, n) {
+	let r = _C(t);
 	if (!r) return [];
-	let i = HC(e, r.source)[ve(r.item, n)];
+	let i = KC(e, r.source)[ve(r.item, n)];
 	return !i || i.$deleted || !j(i.properties) ? [] : [...new Set(Object.keys(i.properties).map((e) => e.startsWith("-=") ? e.slice(2) : e))];
 }
-function cw(e, t, n, r) {
-	let i = gC(t);
+function fw(e, t, n, r) {
+	let i = _C(t);
 	if (!i) throw Error("这份数据是旧版导入或手画的，没有记原来的值，不能重置");
-	return UC(e, i.source, i.item, [n], (e) => {
+	return qC(e, i.source, i.item, [n], (e) => {
 		if (!e) return null;
 		let t = j(e.properties) ? { ...e.properties } : {};
 		delete t[r], delete t[`-=${r}`];
@@ -16389,7 +16425,7 @@ function cw(e, t, n, r) {
 	});
 }
 // src/core/map/rel-edit.ts
-var lw = (e) => !!e && typeof e == "object" && !Array.isArray(e), uw = (e) => Array.isArray(e) ? e : [], dw = (e, t) => JSON.stringify(e) === JSON.stringify(t), fw = (e) => e.kind === "url" ? `url:${e.url}` : e.kind === "asset" ? `asset:${e.src}` : e.kind === "ext" ? e.ext : A(e), pw = (e, t) => JSON.stringify([A(e), fw(t)].sort()), mw = (e) => {
+var pw = (e) => !!e && typeof e == "object" && !Array.isArray(e), mw = (e) => Array.isArray(e) ? e : [], hw = (e, t) => JSON.stringify(e) === JSON.stringify(t), gw = (e) => e.kind === "url" ? `url:${e.url}` : e.kind === "asset" ? `asset:${e.src}` : e.kind === "ext" ? e.ext : A(e), _w = (e, t) => JSON.stringify([A(e), gw(t)].sort()), vw = (e) => {
 	let t = e.indexOf("/");
 	return e.startsWith("scene:") ? {
 		kind: "scene",
@@ -16402,17 +16438,17 @@ var lw = (e) => !!e && typeof e == "object" && !Array.isArray(e), uw = (e) => Ar
 		layer: e.slice(0, t),
 		feature: e.slice(t + 1)
 	} : null;
-}, hw = (e) => e.kind === "scene" ? `scene:${e.scene}` : e.kind === "feature" ? `${e.layer}/${e.feature}` : e.kind === "ext" ? e.ext : "", gw = (e) => e.kind === "feature" || e.kind === "scene";
-function _w(e, t, n) {
+}, yw = (e) => e.kind === "scene" ? `scene:${e.scene}` : e.kind === "feature" ? `${e.layer}/${e.feature}` : e.kind === "ext" ? e.ext : "", bw = (e) => e.kind === "feature" || e.kind === "scene";
+function xw(e, t, n) {
 	if (t === "relatedPlaces") {
-		let t = typeof n == "string" ? mw(n) : null;
+		let t = typeof n == "string" ? vw(n) : null;
 		return t ? {
 			holder: e,
 			type: "entity",
 			to: t
 		} : null;
 	}
-	if (!lw(n)) return null;
+	if (!pw(n)) return null;
 	if (t === "links") {
 		let { url: t, title: r, id: i, ...a } = n;
 		return vm({
@@ -16433,7 +16469,7 @@ function _w(e, t, n) {
 		name: i
 	});
 }
-var vw = (e) => e.type === "entity" ? e.to : e.type === "url" ? {
+var Sw = (e) => e.type === "entity" ? e.to : e.type === "url" ? {
 	kind: "url",
 	url: e.url,
 	...e.title ? { title: e.title } : {}
@@ -16444,13 +16480,13 @@ var vw = (e) => e.type === "entity" ? e.to : e.type === "url" ? {
 	...e.name ? { name: e.name } : {},
 	...e.mime ? { mime: e.mime } : {}
 };
-function yw(e, t, n) {
+function Cw(e, t, n) {
 	let r = A(n), i = [], a = (e, t) => {
-		let n = vw(e), a = A(e.holder) === r, o = !a && e.type === "entity" && A(ce(e.to)) === r;
+		let n = Sw(e), a = A(e.holder) === r, o = !a && e.type === "entity" && A(ce(e.to)) === r;
 		(a || o) && i.push({
 			row: e,
 			where: t,
-			pair: pw(e.holder, n),
+			pair: _w(e.holder, n),
 			rel: {
 				a: e.holder,
 				to: n,
@@ -16463,8 +16499,8 @@ function yw(e, t, n) {
 		});
 	}, o = (e, n) => {
 		let r = t.props(e);
-		if (r) for (let t of n) for (let n of uw(r[t])) {
-			let r = _w(e, t, n);
+		if (r) for (let t of n) for (let n of mw(r[t])) {
+			let r = xw(e, t, n);
 			r && a(r, {
 				native: e,
 				field: t,
@@ -16472,34 +16508,34 @@ function yw(e, t, n) {
 			});
 		}
 	};
-	gw(n) && o(n, [
+	bw(n) && o(n, [
 		"relatedPlaces",
 		"links",
 		"images"
 	]);
 	for (let e of t.from(n)) A(e) !== r && o(e, ["relatedPlaces"]);
-	return uw(e.relLinks).forEach((e, t) => {
+	return mw(e.relLinks).forEach((e, t) => {
 		let n = vm(e);
 		n && a(n, { index: t });
 	}), i;
 }
-function bw(e, t, n) {
+function ww(e, t, n) {
 	let r = /* @__PURE__ */ new Map();
-	for (let { rel: i, pair: a } of yw(e, t, n)) {
+	for (let { rel: i, pair: a } of Cw(e, t, n)) {
 		let e = r.get(a);
 		e ? (!e.say && i.say && (e.say = i.say), i.secret && (e.secret = !0)) : r.set(a, i);
 	}
 	return [...r.values()];
 }
-var xw = (e) => uw(e).filter((e) => typeof e == "string" && !!e), Sw = [
+var Tw = (e) => mw(e).filter((e) => typeof e == "string" && !!e), Ew = [
 	"relatedPlaces",
 	"links",
 	"images",
 	"libRefs"
-], Cw = (e) => lw(e) && Sw.some((t) => uw(e[t]).length > 0);
-function ww(e) {
+], Dw = (e) => pw(e) && Ew.some((t) => mw(e[t]).length > 0);
+function Ow(e) {
 	let t = [];
-	for (let n of uw(e.scenes)) lw(n) && lw(n.flags) && Cw(n.flags["trpg-assistant"]) && t.push({
+	for (let n of mw(e.scenes)) pw(n) && pw(n.flags) && Dw(n.flags["trpg-assistant"]) && t.push({
 		holder: {
 			kind: "scene",
 			scene: String(n._id)
@@ -16507,7 +16543,7 @@ function ww(e) {
 		scene: String(n._id),
 		props: n.flags[y]
 	});
-	for (let n of uw(e.layers)) if (lw(n) && lw(n.data)) for (let e of uw(n.data.features)) lw(e) && Cw(e.properties) && t.push({
+	for (let n of mw(e.layers)) if (pw(n) && pw(n.data)) for (let e of mw(n.data.features)) pw(e) && Dw(e.properties) && t.push({
 		holder: {
 			kind: "feature",
 			layer: String(n.id),
@@ -16516,12 +16552,12 @@ function ww(e) {
 		scene: String(n.scene),
 		props: e.properties
 	});
-	for (let n of uw(e.sources)) if (lw(n) && lw(n.edits)) for (let [e, r] of Object.entries(n.edits)) {
-		let i = lw(r) && !r.$deleted && Cw(r.properties) ? pe(e) : null;
-		if (i) for (let e of uw(n.uses)) lw(e) && e.as === "data" && typeof e.scene == "string" && t.push({
+	for (let n of mw(e.sources)) if (pw(n) && pw(n.edits)) for (let [e, r] of Object.entries(n.edits)) {
+		let i = pw(r) && !r.$deleted && Dw(r.properties) ? pe(e) : null;
+		if (i) for (let e of mw(n.uses)) pw(e) && e.as === "data" && typeof e.scene == "string" && TS(e, i.item) && t.push({
 			holder: {
 				kind: "feature",
-				layer: hC(String(n.id), _(e), i.item),
+				layer: gC(String(n.id), _(e), i.item),
 				feature: i.id
 			},
 			scene: e.scene,
@@ -16529,7 +16565,7 @@ function ww(e) {
 		});
 	}
 	let n = new Map(t.map((e) => [A(e.holder), e])), r = /* @__PURE__ */ new Map();
-	for (let e of t) for (let t of new Set(xw(e.props.relatedPlaces))) {
+	for (let e of t) for (let t of new Set(Tw(e.props.relatedPlaces))) {
 		let n = r.get(t);
 		n ? n.push(e.holder) : r.set(t, [e.holder]);
 	}
@@ -16539,28 +16575,28 @@ function ww(e) {
 		back: r
 	};
 }
-var Tw = null;
-function Ew(e) {
-	return Tw && Tw.scenes === e.scenes && Tw.layers === e.layers && Tw.sources === e.sources || (Tw = {
+var kw = null;
+function Aw(e) {
+	return kw && kw.scenes === e.scenes && kw.layers === e.layers && kw.sources === e.sources || (kw = {
 		scenes: e.scenes,
 		layers: e.layers,
 		sources: e.sources,
-		made: ww(e)
-	}), Tw.made;
+		made: Ow(e)
+	}), kw.made;
 }
-function Dw(e) {
+function jw(e) {
 	let t = () => {
 		let t = e();
-		return Ew(lw(t) ? t : {});
+		return Aw(pw(t) ? t : {});
 	};
 	return {
 		props: (e) => t().byKey.get(A(e))?.props ?? null,
-		from: (e) => t().back.get(hw(e)) ?? []
+		from: (e) => t().back.get(yw(e)) ?? []
 	};
 }
-function Ow(e, t) {
+function Mw(e, t) {
 	let n = /* @__PURE__ */ new Map();
-	for (let { row: r, pair: i } of yw(e, Dw(() => e), t)) {
+	for (let { row: r, pair: i } of Cw(e, jw(() => e), t)) {
 		let e = n.get(i), t = e?.say || r.say;
 		n.set(i, {
 			...e ?? r,
@@ -16570,13 +16606,13 @@ function Ow(e, t) {
 	}
 	return [...n.values()];
 }
-var kw = (e, t) => uw(e.scenes).find((e) => lw(e) && e._id === t) ?? null, Aw = (e, t) => t.kind === "feature" ? XC(e, t.layer, t.feature) : t.kind === "scene" ? kw(e, t.scene)?.flags : null, jw = (e, t, n) => ({
+var Nw = (e, t) => mw(e.scenes).find((e) => pw(e) && e._id === t) ?? null, Pw = (e, t) => t.kind === "feature" ? ew(e, t.layer, t.feature) : t.kind === "scene" ? Nw(e, t.scene)?.flags : null, Fw = (e, t, n) => ({
 	...e,
-	scenes: uw(e.scenes).map((e) => lw(e) && e._id === t ? n(e) : e)
-}), Mw = (e, t, n, r) => t.kind === "feature" ? WC(e, t.layer, [t.feature], { [n]: r }) : t.kind === "scene" ? jw(e, t.scene, (e) => px(e, n, r)) : e, Nw = (e, t, n) => t.kind === "feature" ? ZC(e, t.layer, t.feature, n) : t.kind === "scene" ? jw(e, t.scene, (e) => ({
+	scenes: mw(e.scenes).map((e) => pw(e) && e._id === t ? n(e) : e)
+}), Iw = (e, t, n, r) => t.kind === "feature" ? JC(e, t.layer, [t.feature], { [n]: r }) : t.kind === "scene" ? Fw(e, t.scene, (e) => px(e, n, r)) : e, Lw = (e, t, n) => t.kind === "feature" ? tw(e, t.layer, t.feature, n) : t.kind === "scene" ? Fw(e, t.scene, (e) => ({
 	...e,
 	flags: n
-})) : e, Pw = (e, t) => {
+})) : e, Rw = (e, t) => {
 	if (t !== void 0) return {
 		...e,
 		relLinks: t
@@ -16584,7 +16620,7 @@ var kw = (e, t) => uw(e.scenes).find((e) => lw(e) && e._id === t) ?? null, Aw = 
 	let { relLinks: n, ...r } = e;
 	return r;
 };
-function Fw(e, t, n, r) {
+function zw(e, t, n, r) {
 	let i = e, a = [], o = /* @__PURE__ */ new Map();
 	for (let { where: e } of n) if ("native" in e) {
 		let t = A(e.native), n = o.get(t) ?? [];
@@ -16598,38 +16634,38 @@ function Fw(e, t, n, r) {
 		let n = e[0].holder, r = t.props(n) ?? {}, o = {
 			holder: n,
 			raw: {
-				before: Aw(i, n),
+				before: Pw(i, n),
 				after: null
 			},
 			fields: {}
 		};
 		for (let t of new Set(e.map((e) => e.field))) {
-			let a = e.filter((e) => e.field === t), s = uw(r[t]).filter((e) => !a.some((t) => t.value === e || dw(t.value, e))), c = s.length ? s : void 0;
+			let a = e.filter((e) => e.field === t), s = mw(r[t]).filter((e) => !a.some((t) => t.value === e || hw(t.value, e))), c = s.length ? s : void 0;
 			o.fields[t] = {
 				before: r[t],
 				after: c
-			}, i = Mw(i, n, t, c);
+			}, i = Iw(i, n, t, c);
 		}
-		o.raw.after = Aw(i, n), a.push(o);
+		o.raw.after = Pw(i, n), a.push(o);
 	}
 	let s = r && r !== e.relLinks ? {
 		before: e.relLinks,
 		after: r
 	} : null;
 	return {
-		map: s ? Pw(i, r) : i,
+		map: s ? Rw(i, r) : i,
 		rel: s,
 		cells: a
 	};
 }
-var Iw = (e, t, n, r) => {
-	let i = fw(r);
-	return yw(e, t, n).filter((e) => fw(e.rel.other) === i);
+var Bw = (e, t, n, r) => {
+	let i = gw(r);
+	return Cw(e, t, n).filter((e) => gw(e.rel.other) === i);
 };
-function Lw(e, t, n, r) {
-	let i = new Set(yw(e, t, n).map((e) => e.pair)), a = [];
+function Vw(e, t, n, r) {
+	let i = new Set(Cw(e, t, n).map((e) => e.pair)), a = [];
 	for (let e of r) {
-		let t = pw(n, e), r = e.kind === "url" || e.kind === "asset" ? null : ce(e);
+		let t = _w(n, e), r = e.kind === "url" || e.kind === "asset" ? null : ce(e);
 		if (i.has(t) || r && A(r) === A(n)) continue;
 		let o = vm(e.kind === "url" ? {
 			holder: n,
@@ -16651,12 +16687,12 @@ function Lw(e, t, n, r) {
 		if (!o) throw Error(e.kind === "url" ? "网址要以 http:// 或 https:// 开头" : "这个东西不能关联");
 		i.add(t), a.push(o);
 	}
-	return Fw(e, t, [], a.length ? [...uw(e.relLinks), ...a] : null);
+	return zw(e, t, [], a.length ? [...mw(e.relLinks), ...a] : null);
 }
-function Rw(e, t, n, r, i) {
-	let a = Iw(e, t, n, r);
+function Hw(e, t, n, r, i) {
+	let a = Bw(e, t, n, r);
 	if (!a.length) throw Error("这一条关联已经不在了");
-	let o = [...uw(e.relLinks)], s = /* @__PURE__ */ new Set(), c = [], l = !1;
+	let o = [...mw(e.relLinks)], s = /* @__PURE__ */ new Set(), c = [], l = !1;
 	for (let e of new Set(a.map((e) => e.pair))) {
 		let t = a.filter((t) => t.pair === e), n = t.find((e) => e.row.say)?.row.say ?? "", r = t.some((e) => e.row.secret), u = i.say === void 0 ? n : i.say.trim(), d = i.secret === void 0 ? r : i.secret;
 		if (u === n && d === r) continue;
@@ -16671,19 +16707,19 @@ function Rw(e, t, n, r, i) {
 		f ? o[f.where.index] = _ : o.push(_);
 		for (let e of t) e !== f && ("index" in e.where ? s.add(e.where.index) : c.push(e));
 	}
-	return Fw(e, t, c, l ? o.filter((e, t) => !s.has(t)) : null);
+	return zw(e, t, c, l ? o.filter((e, t) => !s.has(t)) : null);
 }
-function zw(e, t, n, r, i) {
-	let a = yw(e, t, n), o = a.filter((e) => fw(e.rel.other) === fw(r));
+function Uw(e, t, n, r, i) {
+	let a = Cw(e, t, n), o = a.filter((e) => gw(e.rel.other) === gw(r));
 	if (!o.length) throw Error("这一条关联已经不在了");
-	if (fw(r) === fw(i)) return {
+	if (gw(r) === gw(i)) return {
 		map: e,
 		rel: null,
 		cells: []
 	};
 	if (i.kind === "url" || i.kind === "asset" || i.kind === "ext") throw Error("不能换成这个");
 	if (A(ce(i)) === A(n)) throw Error("不能关联自己");
-	let s = [...uw(e.relLinks)], c = /* @__PURE__ */ new Set(), l = [], u = (e) => "index" in e.where ? s[e.where.index] : e.row, d = (e) => {
+	let s = [...mw(e.relLinks)], c = /* @__PURE__ */ new Set(), l = [], u = (e) => "index" in e.where ? s[e.where.index] : e.row, d = (e) => {
 		if (e.row.type !== "entity") throw Error("不能换成这个");
 		if (A(e.row.holder) === A(n)) return {
 			...u(e),
@@ -16704,7 +16740,7 @@ function zw(e, t, n, r, i) {
 		return {
 			x: e,
 			row: t,
-			pair: pw(t.holder, t.to)
+			pair: _w(t.holder, t.to)
 		};
 	});
 	for (let e of new Set(f.map((e) => e.pair))) {
@@ -16720,20 +16756,20 @@ function zw(e, t, n, r, i) {
 		"index" in n.x.where ? s[n.x.where.index] = i : s.push(i);
 		for (let e of t) e === n && "index" in e.x.where || ("index" in e.x.where ? c.add(e.x.where.index) : l.push(e.x));
 	}
-	return Fw(e, t, l, s.filter((e, t) => !c.has(t)));
+	return zw(e, t, l, s.filter((e, t) => !c.has(t)));
 }
-function Bw(e, t, n, r, i = []) {
-	let a = Iw(e, t, n, r), o = new Set(a.flatMap((e) => "index" in e.where ? [e.where.index] : [])), s = gw(n) ? i.map((e) => ({ where: {
+function Ww(e, t, n, r, i = []) {
+	let a = Bw(e, t, n, r), o = new Set(a.flatMap((e) => "index" in e.where ? [e.where.index] : [])), s = bw(n) ? i.map((e) => ({ where: {
 		native: n,
 		field: "libRefs",
 		value: e
 	} })) : [];
-	return Fw(e, t, [...a, ...s], o.size ? uw(e.relLinks).filter((e, t) => !o.has(t)) : null);
+	return zw(e, t, [...a, ...s], o.size ? mw(e.relLinks).filter((e, t) => !o.has(t)) : null);
 }
-function Vw(e, t, n) {
-	if (dw(e, t)) return n;
-	let r = uw(n).map((e) => JSON.stringify(e)), i = uw(t).map((e) => JSON.stringify(e)).filter((e) => !r.includes(e)), a = new Set(uw(t).map((e) => JSON.stringify(e))), o = uw(e).filter((e) => !i.includes(JSON.stringify(e)));
-	return uw(n).forEach((e, t) => {
+function Gw(e, t, n) {
+	if (hw(e, t)) return n;
+	let r = mw(n).map((e) => JSON.stringify(e)), i = mw(t).map((e) => JSON.stringify(e)).filter((e) => !r.includes(e)), a = new Set(mw(t).map((e) => JSON.stringify(e))), o = mw(e).filter((e) => !i.includes(JSON.stringify(e)));
+	return mw(n).forEach((e, t) => {
 		let n = r[t];
 		if (a.has(n) || o.some((e) => JSON.stringify(e) === n)) return;
 		let i = 0;
@@ -16747,97 +16783,111 @@ function Vw(e, t, n) {
 		o.splice(i, 0, e);
 	}), o.length ? o : void 0;
 }
-function Hw(e, t) {
-	let n = t.rel ? Pw(e, Vw(e.relLinks, t.rel.after, t.rel.before)) : e;
+function Kw(e, t) {
+	let n = t.rel ? Rw(e, Gw(e.relLinks, t.rel.after, t.rel.before)) : e;
 	for (let e of t.cells) {
-		let t = Aw(n, e.holder);
-		if (t === void 0 || e.holder.kind === "scene" && !kw(n, e.holder.scene)) continue;
-		if (dw(t, e.raw.after)) {
-			n = Nw(n, e.holder, e.raw.before);
+		let t = Pw(n, e.holder);
+		if (t === void 0 || e.holder.kind === "scene" && !Nw(n, e.holder.scene)) continue;
+		if (hw(t, e.raw.after)) {
+			n = Lw(n, e.holder, e.raw.before);
 			continue;
 		}
 		let r = e.holder.kind === "scene" ? t[y] : null;
 		for (let [i, a] of Object.entries(e.fields)) {
-			let o = e.holder.kind === "scene" ? lw(r) ? r[i] : void 0 : Uw(t, i);
-			n = Mw(n, e.holder, i, Vw(o, a.after, a.before));
+			let o = e.holder.kind === "scene" ? pw(r) ? r[i] : void 0 : qw(t, i);
+			n = Iw(n, e.holder, i, Gw(o, a.after, a.before));
 		}
 	}
 	return n;
 }
-function Uw(e, t) {
-	if (lw(e)) {
-		if (lw(e.properties)) return e.properties[t];
-		for (let n of Object.values(e)) if (lw(n) && lw(n.properties)) return n.properties[t];
+function qw(e, t) {
+	if (pw(e)) {
+		if (pw(e.properties)) return e.properties[t];
+		for (let n of Object.values(e)) if (pw(n) && pw(n.properties)) return n.properties[t];
 	}
 }
-function Ww(e) {
-	let t = jm(e);
-	return (n) => {
-		if (n.kind === "scene") return !!kw(e, n.scene);
-		if (n.kind === "embedded") return uw(kw(e, n.scene)?.[n.field]).some((e) => lw(e) && e._id === n.id);
-		if (n.kind !== "feature") return n.kind !== "ext";
-		let r = gC(n.layer);
-		if (Nm(n.layer) ? !uw(e.sources).some((e) => lw(e) && e.id === r?.source && uw(e.uses).some((e) => lw(e) && e.as === "table")) : !t(n.layer)) return !1;
-		if (!r) {
-			let t = uw(e.layers).find((e) => lw(e) && e.id === n.layer)?.data;
-			return lw(t) && uw(t.features).some((e) => lw(e) && String(e.id) === n.feature);
+function Jw(e) {
+	let t = jm(e), n = /* @__PURE__ */ new Map();
+	for (let t of mw(e.scenes)) pw(t) && typeof t._id == "string" && n.set(t._id, t);
+	let r = /* @__PURE__ */ new Map();
+	for (let t of mw(e.layers)) if (pw(t) && typeof t.id == "string") {
+		let e = t.data, n = /* @__PURE__ */ new Set();
+		if (pw(e)) for (let t of mw(e.features)) pw(t) && n.add(String(t.id));
+		r.set(t.id, n);
+	}
+	let i = /* @__PURE__ */ new Map(), a = /* @__PURE__ */ new Set();
+	for (let t of mw(e.sources)) pw(t) && typeof t.id == "string" && (i.set(t.id, t), mw(t.uses).some((e) => pw(e) && e.as === "table") && a.add(t.id));
+	let o = /* @__PURE__ */ new Map(), s = (e, t, r) => {
+		let i = `${e}|${t}`, a = o.get(i);
+		if (!a) {
+			a = /* @__PURE__ */ new Set();
+			for (let r of mw(n.get(e)?.[t])) pw(r) && typeof r._id == "string" && a.add(r._id);
+			o.set(i, a);
 		}
-		let i = uw(e.sources).find((e) => lw(e) && e.id === r.source);
-		return i && lw(i.view) && l(i, r.item, r.use).purged ? !1 : !Object.entries(lw(i?.edits) ? i.edits : {}).some(([e, t]) => {
-			let i = pe(e);
-			return !!i && i.item === r.item && i.id === n.feature && lw(t) && !!t.$deleted;
-		});
+		return a.has(r);
+	};
+	return (e) => {
+		if (e.kind === "scene") return n.has(e.scene);
+		if (e.kind === "embedded") return s(e.scene, e.field, e.id);
+		if (e.kind !== "feature") return e.kind !== "ext";
+		let o = _C(e.layer);
+		if (Nm(e.layer) ? !o || !a.has(o.source) : !t(e.layer)) return !1;
+		if (!o) return r.get(e.layer)?.has(e.feature) ?? !1;
+		let c = i.get(o.source);
+		if (c && pw(c.view) && l(c, o.item, o.use).purged) return !1;
+		let u = pw(c?.edits) ? c.edits[ve(o.item, e.feature)] : void 0;
+		return !(pw(u) && u.$deleted);
 	};
 }
-function Gw(e, t) {
-	let n = Dw(() => e), r = (e) => t(ce(e)), i = [];
-	for (let { holder: t, props: n } of Ew(e).rows) for (let e of new Set(xw(n.relatedPlaces))) {
-		let n = mw(e);
+function Yw(e, t) {
+	let n = jw(() => e), r = (e) => t(ce(e)), i = [];
+	for (let { holder: t, props: n } of Aw(e).rows) for (let e of new Set(Tw(n.relatedPlaces))) {
+		let n = vw(e);
 		n && r(n) && i.push({ where: {
 			native: t,
 			field: "relatedPlaces",
 			value: e
 		} });
 	}
-	let a = uw(e.relLinks), o = a.filter((e) => {
+	let a = mw(e.relLinks), o = a.filter((e) => {
 		let t = vm(e);
 		return !t || !(r(t.holder) || t.type === "entity" && r(t.to));
 	});
-	return Fw(e, n, i, o.length < a.length ? o : null);
+	return zw(e, n, i, o.length < a.length ? o : null);
 }
-function Kw(e, t) {
+function Xw(e, t) {
 	let n = (e) => t(ce(e)), r = /* @__PURE__ */ new Set(), i = (e) => {
-		e?.type === "entity" && (n(e.holder) || n(e.to)) && r.add(pw(e.holder, e.to));
+		e?.type === "entity" && (n(e.holder) || n(e.to)) && r.add(_w(e.holder, e.to));
 	};
-	for (let { holder: t, props: n } of Ew(e).rows) for (let e of xw(n.relatedPlaces)) i(_w(t, "relatedPlaces", e));
-	for (let t of uw(e.relLinks)) i(vm(t));
+	for (let { holder: t, props: n } of Aw(e).rows) for (let e of Tw(n.relatedPlaces)) i(xw(t, "relatedPlaces", e));
+	for (let t of mw(e.relLinks)) i(vm(t));
 	return r.size;
 }
-var qw = (e, t) => t === e.relLinks ? e : Pw(e, t);
-function Jw(e, t, n, r) {
-	if (!lw(e) || !lw(t)) return [];
+var Zw = (e, t) => t === e.relLinks ? e : Rw(e, t);
+function Qw(e, t, n, r) {
+	if (!pw(e) || !pw(t)) return [];
 	let i = r.filter((e) => {
-		let r = XC(t, n, e);
+		let r = ew(t, n, e);
 		return !r || JSON.stringify(r).includes("$deleted");
 	});
 	if (!i.length) return [];
-	let a = Ww(e), o = Ww(t);
+	let a = Jw(e), o = Jw(t);
 	return i.map((e) => ({
 		kind: "feature",
 		layer: n,
 		feature: e
 	})).filter((e) => a(e) && !o(e));
 }
-function Yw(e, t, n) {
+function $w(e, t, n) {
 	let r = (e) => {
 		if (e.kind !== "feature") return null;
 		let t = n.get(`${e.layer}/${e.feature}`);
-		return t ? mw(t) : null;
+		return t ? vw(t) : null;
 	}, i = [], a = /* @__PURE__ */ new Set(), o = (e) => {
-		let t = pw(e.holder, vw(e));
+		let t = _w(e.holder, Sw(e));
 		a.has(t) || (a.add(t), i.push(e));
 	};
-	for (let t of uw(e.relLinks)) {
+	for (let t of mw(e.relLinks)) {
 		let e = vm(t);
 		if (!e) continue;
 		let n = r(e.holder), i = e.type === "entity" ? r(e.to) : null;
@@ -16848,7 +16898,7 @@ function Yw(e, t, n) {
 		});
 	}
 	for (let [e, i] of n) {
-		let n = mw(e), a = mw(i);
+		let n = vw(e), a = vw(i);
 		if (n && a) for (let e of t.from(n)) r(e) || o({
 			holder: a,
 			type: "entity",
@@ -16858,13 +16908,13 @@ function Yw(e, t, n) {
 	return i;
 }
 // src/core/map/cut.ts
-var Xw = (e) => !!e && typeof e == "object" && !Array.isArray(e), Zw = (e) => Array.isArray(e) ? e : [], Qw = (e, t) => JSON.stringify(e) === JSON.stringify(t), $w = (e) => Zw(e.sources).flatMap((e) => Xw(e) && typeof e.id == "string" ? [{
+var eT = (e) => !!e && typeof e == "object" && !Array.isArray(e), tT = (e) => Array.isArray(e) ? e : [], nT = (e, t) => JSON.stringify(e) === JSON.stringify(t), rT = (e) => tT(e.sources).flatMap((e) => eT(e) && typeof e.id == "string" ? [{
 	id: e.id,
-	uses: Zw(e.uses).filter(Xw),
-	edits: Object.fromEntries(Object.entries(Xw(e.edits) ? e.edits : {}).filter((e) => Xw(e[1])))
+	uses: tT(e.uses).filter(eT),
+	edits: Object.fromEntries(Object.entries(eT(e.edits) ? e.edits : {}).filter((e) => eT(e[1])))
 }] : []);
-function eT(e, t, n = []) {
-	let r = Ww(e), i = Ww(t), a = new Set(n.map(A)), o = new Set(n.flatMap((e) => e.kind === "actor" ? [e.actor] : [])), s = /* @__PURE__ */ new Map();
+function iT(e, t, n = []) {
+	let r = Jw(e), i = Jw(t), a = new Set(n.map(A)), o = new Set(n.flatMap((e) => e.kind === "actor" ? [e.actor] : [])), s = /* @__PURE__ */ new Map();
 	return (e) => {
 		let t = A(e), n = s.get(t);
 		if (n !== void 0) return n;
@@ -16872,7 +16922,7 @@ function eT(e, t, n = []) {
 		return s.set(t, c), c;
 	};
 }
-function tT(e) {
+function aT(e) {
 	let t = [], n = (e, n, r = null) => {
 		for (let i of Zp(n)) t.push({
 			note: i,
@@ -16880,28 +16930,28 @@ function tT(e) {
 			holder: e
 		});
 	};
-	for (let t of Zw(e.scenes)) if (Xw(t)) {
+	for (let t of tT(e.scenes)) if (eT(t)) {
 		n({
 			kind: "scene",
 			scene: String(t._id)
 		}, t.journal, t.journalEntryPage);
-		for (let e of Zw(t.notes)) Xw(e) && n({
+		for (let e of tT(t.notes)) eT(e) && n({
 			kind: "embedded",
 			scene: String(t._id),
 			field: "notes",
 			id: String(e._id)
 		}, e.entryId, e.pageId);
 	}
-	for (let t of Zw(e.layers)) if (Xw(t) && Xw(t.data)) for (let e of Zw(t.data.features)) Xw(e) && Xw(e.properties) && n({
+	for (let t of tT(e.layers)) if (eT(t) && eT(t.data)) for (let e of tT(t.data.features)) eT(e) && eT(e.properties) && n({
 		kind: "feature",
 		layer: String(t.id),
 		feature: String(e.id)
 	}, e.properties.note);
-	for (let t of $w(e)) for (let [e, r] of Object.entries(t.edits)) {
-		let i = !r.$deleted && Xw(r.properties) && Zp(r.properties.note).length ? pe(e) : null;
-		if (i) for (let e of t.uses) (e.as === "data" || e.as === "table") && n({
+	for (let t of rT(e)) for (let [e, r] of Object.entries(t.edits)) {
+		let i = !r.$deleted && eT(r.properties) && Zp(r.properties.note).length ? pe(e) : null;
+		if (i) for (let e of t.uses) (e.as === "data" || e.as === "table") && TS(e, i.item) && n({
 			kind: "feature",
-			layer: hC(t.id, _(e), i.item),
+			layer: gC(t.id, _(e), i.item),
 			feature: i.id
 		}, r.properties.note);
 	}
@@ -16912,32 +16962,37 @@ function tT(e) {
 	});
 	return t;
 }
-function nT(e, t) {
-	let n = tT(e), r = Ww(e), i = n.filter((e) => t(e.holder)), a = new Set(i.filter((e) => !e.page).map((e) => e.note)), o = new Map(Zw(e.journal).flatMap((e) => Xw(e) ? [[String(e._id), e]] : [])), s = /* @__PURE__ */ new Map();
-	for (let { note: e, page: c } of i) {
-		let i = o.get(e), l = c && !a.has(e) ? c : null, u = `${e}/${l ?? ""}`;
-		if (!i || s.has(u)) continue;
-		let d = l ? Zw(i.pages).find((e) => Xw(e) && e._id === l) : void 0;
-		(!l || d) && s.set(u, {
+function oT(e, t) {
+	let n = aT(e), r = Jw(e), i = /* @__PURE__ */ new Map(), a = [];
+	for (let e of n) {
+		let n = i.get(e.note);
+		n ? n.push(e) : i.set(e.note, [e]), t(e.holder) && a.push(e);
+	}
+	let o = new Set(a.filter((e) => !e.page).map((e) => e.note)), s = new Map(tT(e.journal).flatMap((e) => eT(e) ? [[String(e._id), e]] : [])), c = /* @__PURE__ */ new Map();
+	for (let { note: e, page: n } of a) {
+		let a = s.get(e), l = n && !o.has(e) ? n : null, u = `${e}/${l ?? ""}`;
+		if (!a || c.has(u)) continue;
+		let d = l ? tT(a.pages).find((e) => eT(e) && e._id === l) : void 0;
+		(!l || d) && c.set(u, {
 			note: e,
 			page: l,
-			name: String(d?.name || i.name || ""),
-			elsewhere: n.some((n) => n.note === e && (!l || !n.page || n.page === l) && !t(n.holder) && r(n.holder))
+			name: String(d?.name || a.name || ""),
+			elsewhere: (i.get(e) ?? []).some((e) => (!l || !e.page || e.page === l) && !t(e.holder) && r(e.holder))
 		});
 	}
-	return [...s.values()];
+	return [...c.values()];
 }
-function rT(e, t) {
+function sT(e, t) {
 	let n = e, r = [];
-	for (let i of $w(e)) for (let [e, a] of Object.entries(i.edits)) {
-		let o = a.$deleted && Xw(a.properties) && ("note" in a.properties || "relatedPlaces" in a.properties) ? pe(e) : null, s = o && i.uses.map((e) => ({
+	for (let i of rT(e)) for (let [e, a] of Object.entries(i.edits)) {
+		let o = a.$deleted && eT(a.properties) && ("note" in a.properties || "relatedPlaces" in a.properties) ? pe(e) : null, s = o && i.uses.filter((e) => TS(e, o.item)).map((e) => ({
 			kind: "feature",
-			layer: hC(i.id, _(e), o.item),
+			layer: gC(i.id, _(e), o.item),
 			feature: o.id
 		})).find(t);
 		if (!o || s?.kind !== "feature") continue;
-		let { note: c, relatedPlaces: l, ...u } = a.properties, { properties: d, ...f } = a, p = XC(n, s.layer, o.id);
-		n = ZC(n, s.layer, o.id, {
+		let { note: c, relatedPlaces: l, ...u } = a.properties, { properties: d, ...f } = a, p = ew(n, s.layer, o.id);
+		n = tw(n, s.layer, o.id, {
 			...p,
 			$edit: {
 				...f,
@@ -16947,7 +17002,7 @@ function rT(e, t) {
 			holder: s,
 			raw: {
 				before: p,
-				after: XC(n, s.layer, o.id)
+				after: ew(n, s.layer, o.id)
 			},
 			fields: {}
 		});
@@ -16957,8 +17012,8 @@ function rT(e, t) {
 		cells: r
 	};
 }
-function iT(e, t, n, r = {}) {
-	let i = rT(t, n), a = Gw(i.map, n), o = Zw(a.map.noteLinks), s = o.filter((e) => {
+function cT(e, t, n, r = {}) {
+	let i = sT(t, n), a = Yw(i.map, n), o = tT(a.map.noteLinks), s = o.filter((e) => {
 		let t = hm([e])[0];
 		return !t || !n(ce(t.holder));
 	}), c = s.length < o.length ? {
@@ -16967,11 +17022,11 @@ function iT(e, t, n, r = {}) {
 	} : a.map, l = [];
 	if (r.withNotes) {
 		let t = /* @__PURE__ */ new Map();
-		for (let r of nT(e, n)) r.elsewhere || t.set(r.note, r.page ? (t.get(r.note) ?? /* @__PURE__ */ new Set()).add(r.page) : null);
-		let r = Zw(c.journal).flatMap((e, n) => {
-			let r = Xw(e) ? String(e._id) : "";
+		for (let r of oT(e, n)) r.elsewhere || t.set(r.note, r.page ? (t.get(r.note) ?? /* @__PURE__ */ new Set()).add(r.page) : null);
+		let r = tT(c.journal).flatMap((e, n) => {
+			let r = eT(e) ? String(e._id) : "";
 			if (!t.has(r)) return [e];
-			let i = t.get(r), a = i ? Zw(e.pages).filter((e) => !(Xw(e) && i.has(String(e._id)))) : [], o = a.length ? {
+			let i = t.get(r), a = i ? tT(e.pages).filter((e) => !(eT(e) && i.has(String(e._id)))) : [], o = a.length ? {
 				...e,
 				pages: a
 			} : null;
@@ -17001,12 +17056,12 @@ function iT(e, t, n, r = {}) {
 		patch: u.rel || u.cells.length || u.links || u.notes.length ? u : null
 	};
 }
-function aT(e, t, n) {
+function lT(e, t, n) {
 	let r = (e) => n === "before" ? e : {
 		...e,
 		before: e.after,
 		after: e.before
-	}, i = Hw(e, {
+	}, i = Kw(e, {
 		rel: t.rel && r(t.rel),
 		cells: t.cells.map((e) => ({
 			...e,
@@ -17016,19 +17071,19 @@ function aT(e, t, n) {
 	});
 	if (t.links && (i = {
 		...i,
-		noteLinks: Vw(i.noteLinks, r(t.links).after, r(t.links).before) ?? []
+		noteLinks: Gw(i.noteLinks, r(t.links).after, r(t.links).before) ?? []
 	}), !t.notes.length) return i;
-	let a = [...Zw(i.journal)];
+	let a = [...tT(i.journal)];
 	for (let e of t.notes) {
-		let { before: t, after: n } = r(e), i = a.findIndex((t) => Xw(t) && t._id === e.id);
+		let { before: t, after: n } = r(e), i = a.findIndex((t) => eT(t) && t._id === e.id);
 		if (i < 0) t && a.splice(Math.min(e.at, a.length), 0, t);
 		else if (!t) a.splice(i, 1);
-		else if (Qw(a[i], n)) a[i] = t;
+		else if (nT(a[i], n)) a[i] = t;
 		else {
-			let e = new Set(Zw(n?.pages).map((e) => String(e._id))), r = new Set(Zw(t.pages).map((e) => String(e._id))), o = a[i], s = Zw(o.pages).filter((t) => !e.has(String(t._id)) || r.has(String(t._id)));
+			let e = new Set(tT(n?.pages).map((e) => String(e._id))), r = new Set(tT(t.pages).map((e) => String(e._id))), o = a[i], s = tT(o.pages).filter((t) => !e.has(String(t._id)) || r.has(String(t._id)));
 			a[i] = {
 				...o,
-				pages: [...s, ...Zw(t.pages).filter((t) => !e.has(String(t._id)) && !s.some((e) => e._id === t._id))]
+				pages: [...s, ...tT(t.pages).filter((t) => !e.has(String(t._id)) && !s.some((e) => e._id === t._id))]
 			};
 		}
 	}
@@ -17037,19 +17092,19 @@ function aT(e, t, n) {
 		journal: a
 	};
 }
-var oT = (e, t) => {
-	let n = new Set($w(t).map((e) => e.id));
-	return new Set($w(e).map((e) => e.id).filter((e) => !n.has(e)));
-}, sT = (e) => Xw(e.flags) && Xw(e.flags["trpg-assistant"]) ? e.flags[y].entries : void 0;
-function cT(e, t) {
+var uT = (e, t) => {
+	let n = new Set(rT(t).map((e) => e.id));
+	return new Set(rT(e).map((e) => e.id).filter((e) => !n.has(e)));
+}, dT = (e) => eT(e.flags) && eT(e.flags["trpg-assistant"]) ? e.flags[y].entries : void 0;
+function fT(e, t) {
 	if (!t.size) return e;
 	let n = e;
-	Zw(e.journal).some((e) => Xw(e) && Zw(e.pages).some((e) => Xw(e) && ge(sT(e)).some((e) => t.has(e.source)))) && (n = {
+	tT(e.journal).some((e) => eT(e) && tT(e.pages).some((e) => eT(e) && ge(dT(e)).some((e) => t.has(e.source)))) && (n = {
 		...n,
-		journal: Zw(e.journal).map((e) => {
-			if (!Xw(e)) return e;
-			let n = Zw(e.pages).map((e) => {
-				let n = Xw(e) ? sT(e) : void 0, r = D(n, t);
+		journal: tT(e.journal).map((e) => {
+			if (!eT(e)) return e;
+			let n = tT(e.pages).map((e) => {
+				let n = eT(e) ? dT(e) : void 0, r = D(n, t);
 				return r === n ? e : {
 					...e,
 					flags: {
@@ -17061,14 +17116,14 @@ function cT(e, t) {
 					}
 				};
 			});
-			return n.some((t, n) => t !== Zw(e.pages)[n]) ? {
+			return n.some((t, n) => t !== tT(e.pages)[n]) ? {
 				...e,
 				pages: n
 			} : e;
 		})
 	});
-	let r = Zw(e.sources).map((e) => {
-		if (!Xw(e) || !Xw(e.view)) return e;
+	let r = tT(e.sources).map((e) => {
+		if (!eT(e) || !eT(e.view)) return e;
 		let n = null;
 		for (let r of Object.keys(e.view)) {
 			let i = le(e, r), a = i.filter((e) => !t.has(e.to.source));
@@ -17084,22 +17139,22 @@ function cT(e, t) {
 			view: n
 		} : e;
 	});
-	return r.some((t, n) => t !== Zw(e.sources)[n]) ? {
+	return r.some((t, n) => t !== tT(e.sources)[n]) ? {
 		...n,
 		sources: r
 	} : n;
 }
-function lT(e, t, n = {}) {
-	let r = Xw(e) ? e : {};
-	return cT(iT(r, t, eT(r, t), n).map, oT(r, t));
+function pT(e, t, n = {}) {
+	let r = eT(e) ? e : {};
+	return fT(cT(r, t, iT(r, t), n).map, uT(r, t));
 }
-function uT(e, t, n = []) {
-	let r = Xw(e) ? e : {}, i = Xw(t) ? t : {}, a = eT(r, i, n), o = oT(r, i);
+function mT(e, t, n = []) {
+	let r = eT(e) ? e : {}, i = eT(t) ? t : {}, a = iT(r, i, n), o = uT(r, i);
 	return {
-		rels: Kw(r, a),
-		notes: nT(r, a),
+		rels: Xw(r, a),
+		notes: oT(r, a),
 		sources: [...o],
-		tableNotes: Zw(r.journal).flatMap((e) => Xw(e) ? Zw(e.pages).flatMap((t) => Xw(t) && ge(sT(t)).some((e) => o.has(e.source)) ? [{
+		tableNotes: tT(r.journal).flatMap((e) => eT(e) ? tT(e.pages).flatMap((t) => eT(t) && ge(dT(t)).some((e) => o.has(e.source)) ? [{
 			note: String(e._id),
 			name: String(t.name || e.name || ""),
 			page: String(t._id)
@@ -17107,17 +17162,17 @@ function uT(e, t, n = []) {
 	};
 }
 // src/core/map/atlas.ts
-var dT = (e) => !!e && typeof e == "object" && !Array.isArray(e), fT = (e) => dT(e) && typeof e._id == "string" ? e._id : null, pT = (e, t) => ({
-	...dT(e) ? e : {},
+var hT = (e) => !!e && typeof e == "object" && !Array.isArray(e), gT = (e) => hT(e) && typeof e._id == "string" ? e._id : null, _T = (e, t) => ({
+	...hT(e) ? e : {},
 	...t
-}), mT = (e) => e.folders.filter((e) => e.type === "Scene");
-function hT(e, t = "manual") {
-	let n = mT(e).filter((e) => !e.folder), r = (e, t) => e.name.localeCompare(t.name, "zh-Hans-CN");
+}), vT = (e) => e.folders.filter((e) => e.type === "Scene");
+function yT(e, t = "manual") {
+	let n = vT(e).filter((e) => !e.folder), r = (e, t) => e.name.localeCompare(t.name, "zh-Hans-CN");
 	return [...n].sort(t === "name" ? r : (e, t) => (e.sort ?? 0) - (t.sort ?? 0) || r(e, t));
 }
-function gT(e, t) {
+function bT(e, t) {
 	if (!t) return null;
-	let n = new Map(mT(e).map((e) => [e._id, e])), r = /* @__PURE__ */ new Set(), i = n.get(t);
+	let n = new Map(vT(e).map((e) => [e._id, e])), r = /* @__PURE__ */ new Set(), i = n.get(t);
 	for (; i;) {
 		if (r.has(i._id)) return null;
 		if (r.add(i._id), !i.folder) return i._id;
@@ -17125,46 +17180,46 @@ function gT(e, t) {
 	}
 	return null;
 }
-var _T = (e, t) => gT(e, t.folder);
-function vT(e, t) {
-	return e.scenes.filter((n) => _T(e, n) === t);
-}
-function yT(e, t) {
-	return new Set(mT(e).filter((n) => gT(e, n._id) === t).map((e) => e._id));
-}
-function bT(e, t) {
-	let n = new Map(e.filter((e) => e.type === "Scene").map((e) => [fT(e), e])), r = /* @__PURE__ */ new Set();
-	for (let e of t) for (let t = e; typeof t == "string" && n.has(t) && !r.has(t); t = n.get(t).folder) r.add(t);
-	return e.filter((e) => r.has(fT(e) ?? ""));
-}
-function xT(e, t) {
-	let { block: n } = me(e);
-	if (n.folders.some((e) => fT(e) === t._id)) throw Error(`地图集编号重复：${String(t._id)}`);
-	return pT(e, { folders: [...n.folders, t] });
-}
+var xT = (e, t) => bT(e, t.folder);
 function ST(e, t) {
-	let { block: n } = me(e), r = !1, i = n.folders.map((e) => fT(e) === t._id ? (r = !0, t) : e);
-	if (!r) throw Error(`找不到地图集：${String(t._id)}`);
-	return pT(e, { folders: i });
+	return e.scenes.filter((n) => xT(e, n) === t);
 }
 function CT(e, t) {
+	return new Set(vT(e).filter((n) => bT(e, n._id) === t).map((e) => e._id));
+}
+function wT(e, t) {
+	let n = new Map(e.filter((e) => e.type === "Scene").map((e) => [gT(e), e])), r = /* @__PURE__ */ new Set();
+	for (let e of t) for (let t = e; typeof t == "string" && n.has(t) && !r.has(t); t = n.get(t).folder) r.add(t);
+	return e.filter((e) => r.has(gT(e) ?? ""));
+}
+function TT(e, t) {
+	let { block: n } = me(e);
+	if (n.folders.some((e) => gT(e) === t._id)) throw Error(`地图集编号重复：${String(t._id)}`);
+	return _T(e, { folders: [...n.folders, t] });
+}
+function ET(e, t) {
+	let { block: n } = me(e), r = !1, i = n.folders.map((e) => gT(e) === t._id ? (r = !0, t) : e);
+	if (!r) throw Error(`找不到地图集：${String(t._id)}`);
+	return _T(e, { folders: i });
+}
+function DT(e, t) {
 	let { block: n } = me(e), r = [];
 	return {
-		map: pT(e, { scenes: n.scenes.map((e) => {
-			let n = fT(e);
-			if (!n || !dT(e)) return e;
+		map: _T(e, { scenes: n.scenes.map((e) => {
+			let n = gT(e);
+			if (!n || !hT(e)) return e;
 			let i = t(e, n);
 			return i ? (r.push(n), i) : e;
 		}) }),
 		changed: r
 	};
 }
-function wT(e, t, n, r) {
+function OT(e, t, n, r) {
 	let i = _e(e).view, a = i.scenes.find((e) => e._id === t);
 	if (!a) throw Error(`找不到地图：${t}`);
-	if (!hT(i).some((e) => e._id === n)) throw Error("目标地图集不存在");
-	let o = vT(i, _T(i, a)), s = tx(o), c = s.get(t) ?? null, l = r ? rx(o, t) : /* @__PURE__ */ new Set(), u = vT(i, n), d = tx(u), f = Math.max(0, ...u.filter((e) => (d.get(e._id) ?? null) === null).map((e) => e.sort ?? 0)) + 100;
-	return CT(e, (e, i) => i === t ? px({
+	if (!yT(i).some((e) => e._id === n)) throw Error("目标地图集不存在");
+	let o = ST(i, xT(i, a)), s = tx(o), c = s.get(t) ?? null, l = r ? rx(o, t) : /* @__PURE__ */ new Set(), u = ST(i, n), d = tx(u), f = Math.max(0, ...u.filter((e) => (d.get(e._id) ?? null) === null).map((e) => e.sort ?? 0)) + 100;
+	return DT(e, (e, i) => i === t ? px({
 		...e,
 		folder: n,
 		sort: f
@@ -17173,64 +17228,64 @@ function wT(e, t, n, r) {
 		folder: n
 	} : !r && s.get(i) === t ? px(e, "parent", c ?? void 0) : null);
 }
-function TT(e, t) {
-	let n = hT(e).find((e) => e._id === t);
+function kT(e, t) {
+	let n = yT(e).find((e) => e._id === t);
 	if (!n) return null;
-	let r = vT(e, t), i = new Set(r.map((e) => e._id));
+	let r = ST(e, t), i = new Set(r.map((e) => e._id));
 	return {
 		atlas: n,
 		scenes: r,
 		clearsPositions: e.positions.filter((e) => i.has(e.scene)).map((e) => e.who)
 	};
 }
-function ET(e, t, n, r = {}) {
+function AT(e, t, n, r = {}) {
 	let i = _e(e).view;
-	if (!hT(i).some((e) => e._id === t)) throw Error("找不到这个地图集");
-	if (n !== null && (n === t || !hT(i).some((e) => e._id === n))) throw Error("要转去的地图集不存在");
-	let a = yT(i, t), o = new Set(vT(i, t).map((e) => e._id)), { block: s } = me(e), c = s.folders.filter((e) => {
-		let t = fT(e);
+	if (!yT(i).some((e) => e._id === t)) throw Error("找不到这个地图集");
+	if (n !== null && (n === t || !yT(i).some((e) => e._id === n))) throw Error("要转去的地图集不存在");
+	let a = CT(i, t), o = new Set(ST(i, t).map((e) => e._id)), { block: s } = me(e), c = s.folders.filter((e) => {
+		let t = gT(e);
 		return !t || !a.has(t);
 	});
-	if (n !== null) return CT(pT(e, { folders: c }), (e, t) => o.has(t) ? {
+	if (n !== null) return DT(_T(e, { folders: c }), (e, t) => o.has(t) ? {
 		...e,
 		folder: n
 	} : null);
-	let l = pT(e, {
+	let l = _T(e, {
 		folders: c,
 		scenes: s.scenes.filter((e) => {
-			let t = fT(e);
+			let t = gT(e);
 			return !t || !o.has(t);
 		}),
-		positions: s.positions.filter((e) => !(dT(e) && typeof e.scene == "string" && o.has(e.scene))),
-		layers: s.layers.filter((e) => !(dT(e) && typeof e.scene == "string" && o.has(e.scene)))
+		positions: s.positions.filter((e) => !(hT(e) && typeof e.scene == "string" && o.has(e.scene))),
+		layers: s.layers.filter((e) => !(hT(e) && typeof e.scene == "string" && o.has(e.scene)))
 	});
 	for (let e of o) l = Ce(l, e);
 	return {
-		map: lT(e, l, r),
+		map: pT(e, l, r),
 		changed: []
 	};
 }
-function DT(e, t) {
-	if (!dT(e) || !Array.isArray(e.scenes) || !e.scenes.filter((e) => dT(e) && !e.folder).length) return e;
-	let n = Array.isArray(e.folders) ? e.folders : [], r = String(t._id), i = n.some((e) => fT(e) === r);
+function jT(e, t) {
+	if (!hT(e) || !Array.isArray(e.scenes) || !e.scenes.filter((e) => hT(e) && !e.folder).length) return e;
+	let n = Array.isArray(e.folders) ? e.folders : [], r = String(t._id), i = n.some((e) => gT(e) === r);
 	return {
 		...e,
 		folders: i ? n : [...n, t],
-		scenes: e.scenes.map((e) => dT(e) && !e.folder ? {
+		scenes: e.scenes.map((e) => hT(e) && !e.folder ? {
 			...e,
 			folder: r
 		} : e)
 	};
 }
 // src/core/migrate.ts
-var OT = (e) => !!e && typeof e == "object" && !Array.isArray(e);
-function kT(e, t) {
-	let n = OT(e[t]) ? e[t] : null, r = n && OT(n.kernel) ? n.kernel : null;
+var MT = (e) => !!e && typeof e == "object" && !Array.isArray(e);
+function NT(e, t) {
+	let n = MT(e[t]) ? e[t] : null, r = n && MT(n.kernel) ? n.kernel : null;
 	if (!n || !r) return e;
 	let i = Array.isArray(r.actors) ? r.actors : [], a = r.legacy === !0, o = i.map((e) => {
-		if (!OT(e)) return e;
+		if (!MT(e)) return e;
 		let t = e.state;
-		return !OT(t) || !(Array.isArray(t.items) || Array.isArray(t.effects) || Array.isArray(t.actor)) ? e : (a = !0, {
+		return !MT(t) || !(Array.isArray(t.items) || Array.isArray(t.effects) || Array.isArray(t.actor)) ? e : (a = !0, {
 			...e,
 			state: {},
 			legacy: !0,
@@ -17249,10 +17304,10 @@ function kT(e, t) {
 		}
 	};
 }
-function AT(e, t) {
-	let n = OT(e[t]) ? e[t] : null, r = n && OT(n.kernel) ? n.kernel : null;
+function PT(e, t) {
+	let n = MT(e[t]) ? e[t] : null, r = n && MT(n.kernel) ? n.kernel : null;
 	if (!n || !r || !Array.isArray(r.actors)) return e;
-	let i = r.actors.map((e) => OT(e) ? {
+	let i = r.actors.map((e) => MT(e) ? {
 		...e,
 		seed: typeof e.seed == "string" && e.seed ? e.seed : String(e.name ?? e.id ?? "")
 	} : e);
@@ -17267,15 +17322,15 @@ function AT(e, t) {
 		}
 	};
 }
-function jT(e, t) {
-	let n = OT(e[t]) ? e[t] : null, r = n && OT(n.kernel) ? n.kernel : null;
+function FT(e, t) {
+	let n = MT(e[t]) ? e[t] : null, r = n && MT(n.kernel) ? n.kernel : null;
 	if (!n || !r || !Array.isArray(r.actors)) return e;
 	let i = r.actors.map((e) => {
-		if (!OT(e) || !OT(e.state) || !Array.isArray(e.refs)) return e;
+		if (!MT(e) || !MT(e.state) || !Array.isArray(e.refs)) return e;
 		let t = /* @__PURE__ */ new Map();
-		for (let n of e.refs) OT(n) && typeof n.itemId == "string" && typeof n.kind == "string" && typeof n.hash == "string" && t.set(n.itemId, `ref:${n.kind}|${n.hash}`);
+		for (let n of e.refs) MT(n) && typeof n.itemId == "string" && typeof n.kind == "string" && typeof n.hash == "string" && t.set(n.itemId, `ref:${n.kind}|${n.hash}`);
 		if (!t.size) return e;
-		let n = e.state, r = OT(n.items) ? n.items : {}, i = {};
+		let n = e.state, r = MT(n.items) ? n.items : {}, i = {};
 		for (let [e, n] of Object.entries(r)) i[t.get(e) ?? e] = n;
 		let a = Array.isArray(n.itemRemoved) ? n.itemRemoved.map((e) => typeof e == "string" ? t.get(e) ?? e : e) : n.itemRemoved;
 		return {
@@ -17298,10 +17353,10 @@ function jT(e, t) {
 		}
 	};
 }
-function MT(e, t) {
+function IT(e, t) {
 	let n = e[t];
-	if (!OT(n) || !OT(n.map)) return e;
-	let r = DT(n.map, re(S, Ee));
+	if (!MT(n) || !MT(n.map)) return e;
+	let r = jT(n.map, re(S, Ee));
 	if (r === n.map) return e;
 	let i = {
 		...n,
@@ -17313,16 +17368,16 @@ function MT(e, t) {
 		...a ? { savedHash: Pf(i) } : {}
 	};
 }
-var NT = {
+var LT = {
 	workspace: {
 		4: (e) => e,
-		5: (e) => kT(e, "data"),
-		6: (e) => AT(e, "data"),
-		7: (e) => jT(e, "data"),
+		5: (e) => NT(e, "data"),
+		6: (e) => PT(e, "data"),
+		7: (e) => FT(e, "data"),
 		8: (e) => e,
 		9: (e) => e,
 		10: (e) => e,
-		11: (e) => MT(e, "data"),
+		11: (e) => IT(e, "data"),
 		12: (e) => e,
 		13: (e) => e,
 		14: (e) => e,
@@ -17331,24 +17386,24 @@ var NT = {
 	},
 	save: {
 		4: (e) => e,
-		5: (e) => kT(e, "snapshot"),
-		6: (e) => AT(e, "snapshot"),
-		7: (e) => jT(e, "snapshot"),
+		5: (e) => NT(e, "snapshot"),
+		6: (e) => PT(e, "snapshot"),
+		7: (e) => FT(e, "snapshot"),
 		8: (e) => e,
 		9: (e) => e,
 		10: (e) => e,
-		11: (e) => MT(e, "snapshot"),
+		11: (e) => IT(e, "snapshot"),
 		12: (e) => e,
 		13: (e) => e,
 		14: (e) => e,
 		15: (e) => e,
 		16: (e) => e
 	}
-}, PT = "这个存档由更新版本的扩展创建，请先更新扩展";
-function FT(e, t, n = {}) {
-	let r = n.current ?? $d[e], i = n.migrations ?? NT[e], a = Number(t.schemaVersion);
+}, RT = "这个存档由更新版本的扩展创建，请先更新扩展";
+function zT(e, t, n = {}) {
+	let r = n.current ?? $d[e], i = n.migrations ?? LT[e], a = Number(t.schemaVersion);
 	if (!Number.isInteger(a) || a < 0) throw new ee("E_BAD_VERSION", "文件内容损坏：缺少有效的版本号");
-	if (a > r) throw new ee("E_NEWER_DATA", PT, {
+	if (a > r) throw new ee("E_NEWER_DATA", RT, {
 		kind: e,
 		version: a,
 		current: r
@@ -17372,13 +17427,13 @@ function FT(e, t, n = {}) {
 	return o;
 }
 // src/core/saves/helpers.ts
-function IT(e) {
+function BT(e) {
 	return Pf(e);
 }
-function LT(e) {
-	return e.savedHash !== IT(e.data);
+function VT(e) {
+	return e.savedHash !== BT(e.data);
 }
-function RT(e, t) {
+function HT(e, t) {
 	return t.reduce((t, n) => ({
 		...t,
 		...n(e)
@@ -17387,38 +17442,38 @@ function RT(e, t) {
 		partyCount: 0
 	});
 }
-function zT(e) {
+function UT(e) {
 	let t = e.trim();
 	if (t.length < 1 || t.length > 40) throw new ee("E_BAD_NAME", "存档名需要 1–40 个字");
 	return t;
 }
-function BT(e, t, n = (e) => ` ${e}`) {
+function WT(e, t, n = (e) => ` ${e}`) {
 	if (!t.has(e)) return e;
 	for (let r = 2;; r++) {
 		let i = `${e}${n(r)}`;
 		if (!t.has(i)) return i;
 	}
 }
-function VT(e) {
-	return FT("save", e);
+function GT(e) {
+	return zT("save", e);
 }
-function HT(e) {
-	return FT("workspace", e);
+function KT(e) {
+	return zT("workspace", e);
 }
-function UT(e, t) {
+function qT(e, t) {
 	return t.updatedAt - e.updatedAt || t.createdAt - e.createdAt || e.id.localeCompare(t.id);
 }
 // src/rules/kernel/people-roster.ts
-var WT = [
+var JT = [
 	"party",
 	"npc",
 	"enemy"
-], GT = {
+], YT = {
 	party: "队伍",
 	npc: "NPC",
 	enemy: "敌人"
-}, KT = (e) => WT.includes(e), qT = (e, t) => KT(e.category) ? e.category : t === "character" || t === null ? "party" : "npc";
-async function JT(e, t) {
+}, XT = (e) => JT.includes(e), ZT = (e, t) => XT(e.category) ? e.category : t === "character" || t === null ? "party" : "npc";
+async function QT(e, t) {
 	let n = await e.saves.read(t);
 	if (!n) return {
 		rows: [],
@@ -17433,16 +17488,16 @@ async function JT(e, t) {
 	})))).value, s = new Map(i.map((e, t) => [e.id, {
 		live: e,
 		pills: o[t]
-	}])), c = await e.saves.check(t), l = n.actors.map((e) => ZT(e, s.get(e.id), c.missing.filter((t) => t.actorId === e.id).map((e) => e.ref.label ?? e.ref.hash)));
+	}])), c = await e.saves.check(t), l = n.actors.map((e) => tE(e, s.get(e.id), c.missing.filter((t) => t.actorId === e.id).map((e) => e.ref.label ?? e.ref.hash)));
 	return {
 		rows: l,
-		difficulty: await QT(e, t, l, a)
+		difficulty: await nE(e, t, l, a)
 	};
 }
-function YT(e) {
-	return e.map((e) => ZT(e, void 0, []));
+function $T(e) {
+	return e.map((e) => tE(e, void 0, []));
 }
-function XT(e) {
+function eE(e) {
 	return Object.entries(e.spells ?? {}).flatMap(([e, t]) => {
 		let n = Number(t?.override ?? t?.max ?? 0);
 		if (!t?.type || !(n > 0)) return [];
@@ -17457,8 +17512,8 @@ function XT(e) {
 		}];
 	}).sort((e, t) => Number(e.pact) - Number(t.pact) || e.level - t.level);
 }
-function ZT(e, t, n) {
-	let r = t?.live, i = r?.system ?? {}, a = (t) => t ? e.refs.find((e) => e.itemId === t.id)?.label ?? t.name : null, o = r?.type ?? (typeof e.doc?.type == "string" ? e.doc.type : null), s = r ? XT(i) : [], c = Number(i.attributes?.hd?.max ?? 0), l = r?.items?.find((e) => typeof e.spellDc == "number" && e.spellDc > 0)?.spellDc ?? null, u = !!i.attributes?.spellcasting || s.length > 0, d = l ?? (u && typeof i.attributes?.spell?.dc == "number" && i.attributes.spell.dc > 0 ? i.attributes.spell.dc : null);
+function tE(e, t, n) {
+	let r = t?.live, i = r?.system ?? {}, a = (t) => t ? e.refs.find((e) => e.itemId === t.id)?.label ?? t.name : null, o = r?.type ?? (typeof e.doc?.type == "string" ? e.doc.type : null), s = r ? eE(i) : [], c = Number(i.attributes?.hd?.max ?? 0), l = r?.items?.find((e) => typeof e.spellDc == "number" && e.spellDc > 0)?.spellDc ?? null, u = !!i.attributes?.spellcasting || s.length > 0, d = l ?? (u && typeof i.attributes?.spell?.dc == "number" && i.attributes.spell.dc > 0 ? i.attributes.spell.dc : null);
 	return {
 		id: e.id,
 		name: r?.name ?? e.name,
@@ -17466,7 +17521,7 @@ function ZT(e, t, n) {
 		type: o,
 		loaded: !!r,
 		adjustments: e.adjustments,
-		category: qT(e.adjustments, o),
+		category: ZT(e.adjustments, o),
 		classes: (r?.items ?? []).filter((e) => e.type === "class").map((e) => ({
 			name: a(e) ?? e.name,
 			levels: e.levels,
@@ -17508,14 +17563,14 @@ function ZT(e, t, n) {
 		missing: n
 	};
 }
-async function QT(e, t, n, r) {
+async function nE(e, t, n, r) {
 	let i = n.filter((e) => e.loaded && e.adjustments.trashed !== !0), a = i.filter((e) => e.category === "enemy").map((e) => e.id);
 	if (!a.length) return null;
 	let o = i.filter((e) => e.category === "party").map((e) => e.id), s = await e.call(t, "difficulty", o, a);
 	if (s.status !== "complete") throw Error(`算遭遇难度失败：${s.error ?? s.status}`);
 	return (await r.show(s.result)).value;
 }
-var $T = (e, t) => {
+var rE = (e, t) => {
 	if (t.doc) return t.off?.length ? {
 		...t,
 		base: t.doc
@@ -17531,12 +17586,12 @@ var $T = (e, t) => {
 		base: n
 	} : t;
 };
-async function eE(e, t, n) {
+async function iE(e, t, n) {
 	let r = await e.saves.read(t);
 	if (!r) return [];
 	let i = n ? new Set(n) : null, a = i ? r.actors.filter((e) => i.has(e.id)) : r.actors;
 	if (!a.length) return [];
-	let { session: o } = await e.runtime.session(t), s = new Set(await o.call("presentActorIds")), c = a.filter((e) => !s.has(e.id) && !e.legacy), l = c.length ? await e.runtime.rebuildMany(t, c.map((e) => $T(r, e)), void 0, o) : [], u = new Map(c.map((e, t) => [e.id, l[t]]));
+	let { session: o } = await e.runtime.session(t), s = new Set(await o.call("presentActorIds")), c = a.filter((e) => !s.has(e.id) && !e.legacy), l = c.length ? await e.runtime.rebuildMany(t, c.map((e) => rE(r, e)), void 0, o) : [], u = new Map(c.map((e, t) => [e.id, l[t]]));
 	return a.map((e) => {
 		if (s.has(e.id)) return {
 			id: e.id,
@@ -17562,23 +17617,23 @@ async function eE(e, t, n) {
 	});
 }
 // node_modules/pinia/dist/pinia.js
-var tE = typeof window < "u", nE, rE = (e) => nE = e, iE = Symbol();
-function aE(e) {
+var aE = typeof window < "u", oE, sE = (e) => oE = e, cE = Symbol();
+function lE(e) {
 	return e && typeof e == "object" && Object.prototype.toString.call(e) === "[object Object]" && typeof e.toJSON != "function";
 }
-var oE = typeof window == "object" && window.window === window ? window : typeof self == "object" && self.self === self ? self : typeof global == "object" && global.global === global ? global : typeof globalThis == "object" ? globalThis : { HTMLElement: null };
-function sE(e, { autoBom: t = !1 } = {}) {
+var uE = typeof window == "object" && window.window === window ? window : typeof self == "object" && self.self === self ? self : typeof global == "object" && global.global === global ? global : typeof globalThis == "object" ? globalThis : { HTMLElement: null };
+function dE(e, { autoBom: t = !1 } = {}) {
 	return t && /^\s*(?:text\/\S*|application\/xml|\S*\/\S*\+xml)\s*;.*charset\s*=\s*utf-8/i.test(e.type) ? new Blob(["﻿", e], { type: e.type }) : e;
 }
-function cE(e, t, n) {
+function fE(e, t, n) {
 	let r = new XMLHttpRequest();
 	r.open("GET", e), r.responseType = "blob", r.onload = function() {
-		pE(r.response, t, n);
+		_E(r.response, t, n);
 	}, r.onerror = function() {
 		console.error("could not download file");
 	}, r.send();
 }
-function lE(e) {
+function pE(e) {
 	let t = new XMLHttpRequest();
 	t.open("HEAD", e, !1);
 	try {
@@ -17586,7 +17641,7 @@ function lE(e) {
 	} catch {}
 	return t.status >= 200 && t.status <= 299;
 }
-function uE(e) {
+function mE(e) {
 	try {
 		e.dispatchEvent(new MouseEvent("click"));
 	} catch {
@@ -17609,30 +17664,30 @@ function uE(e) {
 		e.dispatchEvent(t);
 	}
 }
-var dE = typeof navigator == "object" ? navigator : { userAgent: "" }, fE = /Macintosh/.test(dE.userAgent) && /AppleWebKit/.test(dE.userAgent) && !/Safari/.test(dE.userAgent), pE = tE ? typeof HTMLAnchorElement < "u" && "download" in HTMLAnchorElement.prototype && !fE ? mE : "msSaveOrOpenBlob" in dE ? hE : gE : () => {};
-function mE(e, t = "download", n) {
+var hE = typeof navigator == "object" ? navigator : { userAgent: "" }, gE = /Macintosh/.test(hE.userAgent) && /AppleWebKit/.test(hE.userAgent) && !/Safari/.test(hE.userAgent), _E = aE ? typeof HTMLAnchorElement < "u" && "download" in HTMLAnchorElement.prototype && !gE ? vE : "msSaveOrOpenBlob" in hE ? yE : bE : () => {};
+function vE(e, t = "download", n) {
 	let r = document.createElement("a");
-	r.download = t, r.rel = "noopener", typeof e == "string" ? (r.href = e, r.origin === location.origin ? uE(r) : lE(r.href) ? cE(e, t, n) : (r.target = "_blank", uE(r))) : (r.href = URL.createObjectURL(e), setTimeout(function() {
+	r.download = t, r.rel = "noopener", typeof e == "string" ? (r.href = e, r.origin === location.origin ? mE(r) : pE(r.href) ? fE(e, t, n) : (r.target = "_blank", mE(r))) : (r.href = URL.createObjectURL(e), setTimeout(function() {
 		URL.revokeObjectURL(r.href);
 	}, 4e4), setTimeout(function() {
-		uE(r);
+		mE(r);
 	}, 0));
 }
-function hE(e, t = "download", n) {
+function yE(e, t = "download", n) {
 	if (typeof e == "string") {
-		if (lE(e)) cE(e, t, n);
+		if (pE(e)) fE(e, t, n);
 		else {
 			let t = document.createElement("a");
 			t.href = e, t.target = "_blank", setTimeout(function() {
-				uE(t);
+				mE(t);
 			});
 		}
-	} else navigator.msSaveOrOpenBlob(sE(e, n), t);
+	} else navigator.msSaveOrOpenBlob(dE(e, n), t);
 }
-function gE(e, t, n, r) {
-	if (r ||= open("", "_blank"), r && (r.document.title = r.document.body.innerText = "downloading..."), typeof e == "string") return cE(e, t, n);
-	let i = e.type === "application/octet-stream", a = /constructor/i.test(String(oE.HTMLElement)) || "safari" in oE, o = /CriOS\/[\d]+/.test(navigator.userAgent);
-	if ((o || i && a || fE) && typeof FileReader < "u") {
+function bE(e, t, n, r) {
+	if (r ||= open("", "_blank"), r && (r.document.title = r.document.body.innerText = "downloading..."), typeof e == "string") return fE(e, t, n);
+	let i = e.type === "application/octet-stream", a = /constructor/i.test(String(uE.HTMLElement)) || "safari" in uE, o = /CriOS\/[\d]+/.test(navigator.userAgent);
+	if ((o || i && a || gE) && typeof FileReader < "u") {
 		let t = new FileReader();
 		t.onloadend = function() {
 			let e = t.result;
@@ -17646,11 +17701,11 @@ function gE(e, t, n, r) {
 		}, 4e4);
 	}
 }
-var { assign: _E } = Object;
-function vE() {
+var { assign: xE } = Object;
+function SE() {
 	let e = Gt(!0), t = e.run(() => /* @__PURE__ */ R({})), n = [], r = [], i = yr({
 		install(e) {
-			rE(i), i._a = e, e.provide(iE, i), e.config.globalProperties.$pinia = i, r.forEach((e) => n.push(e)), r = [];
+			sE(i), i._a = e, e.provide(cE, i), e.config.globalProperties.$pinia = i, r.forEach((e) => n.push(e)), r = [];
 		},
 		use(e) {
 			return this._a ? n.push(e) : r.push(e), this;
@@ -17663,56 +17718,56 @@ function vE() {
 	});
 	return i;
 }
-var yE = () => {};
-function bE(e, t, n, r = yE) {
+var CE = () => {};
+function wE(e, t, n, r = CE) {
 	e.add(t);
 	let i = () => {
 		e.delete(t) && r();
 	};
 	return !n && Kt() && qt(i), i;
 }
-function xE(e, ...t) {
+function TE(e, ...t) {
 	e.forEach((e) => {
 		e(...t);
 	});
 }
-var SE = (e) => e(), CE = Symbol(), wE = Symbol();
-function TE(e, t) {
+var EE = (e) => e(), DE = Symbol(), OE = Symbol();
+function kE(e, t) {
 	e instanceof Map && t instanceof Map ? t.forEach((t, n) => e.set(n, t)) : e instanceof Set && t instanceof Set && t.forEach(e.add, e);
 	for (let n in t) {
 		if (!Object.hasOwn(t, n)) continue;
 		let r = t[n], i = e[n];
-		if (aE(i) && aE(r) && Object.hasOwn(e, n) && !/* @__PURE__ */ Sr(r) && !/* @__PURE__ */ hr(r)) {
-			e[n] = TE(i, r);
+		if (lE(i) && lE(r) && Object.hasOwn(e, n) && !/* @__PURE__ */ Sr(r) && !/* @__PURE__ */ hr(r)) {
+			e[n] = kE(i, r);
 			let t = (/* @__PURE__ */ L(e))[n];
 			/* @__PURE__ */ Sr(t) && /* @__PURE__ */ _r(t) && Er(t);
 		} else e[n] = r;
 	}
 	return e;
 }
-var EE = Symbol();
-function DE(e) {
-	return !e || typeof e != "object" || !Object.hasOwn(e, EE);
+var AE = Symbol();
+function jE(e) {
+	return !e || typeof e != "object" || !Object.hasOwn(e, AE);
 }
-var { assign: OE } = Object;
-function kE(e) {
+var { assign: ME } = Object;
+function NE(e) {
 	return !!(/* @__PURE__ */ Sr(e) && e.effect);
 }
-function AE(e, t, n, r) {
+function PE(e, t, n, r) {
 	let { state: i, actions: a, getters: o } = t, s = n.state.value[e], c;
 	function l() {
 		return s || 
 		/* istanbul ignore if */
-		(n.state.value[e] = i ? i() : {}), OE(/* @__PURE__ */ Nr(n.state.value[e]), a, Object.keys(o || {}).reduce((t, r) => (t[r] = yr(B(() => {
-			rE(n);
+		(n.state.value[e] = i ? i() : {}), ME(/* @__PURE__ */ Nr(n.state.value[e]), a, Object.keys(o || {}).reduce((t, r) => (t[r] = yr(B(() => {
+			sE(n);
 			let t = n._s.get(e);
 			return o[r].call(t, t);
 		})), t), {}));
 	}
-	return c = jE(e, l, t, n, r, !0), c;
+	return c = FE(e, l, t, n, r, !0), c;
 }
-function jE(e, t, n = {}, r, i, a) {
-	let o, s = OE({ actions: {} }, n), c = { deep: !0 }, l, u, d = /* @__PURE__ */ new Set(), f = /* @__PURE__ */ new Set(), p, m = r.state.value[e];
+function FE(e, t, n = {}, r, i, a) {
+	let o, s = ME({ actions: {} }, n), c = { deep: !0 }, l, u, d = /* @__PURE__ */ new Set(), f = /* @__PURE__ */ new Set(), p, m = r.state.value[e];
 	!a && !m && 
 	/* istanbul ignore if */
 	(r.state.value[e] = {});
@@ -17723,7 +17778,7 @@ function jE(e, t, n = {}, r, i, a) {
 			type: "patch function",
 			storeId: e,
 			events: p
-		}) : (TE(r.state.value[e], t), n = {
+		}) : (kE(r.state.value[e], t), n = {
 			type: "patch object",
 			payload: t,
 			storeId: e,
@@ -17732,21 +17787,21 @@ function jE(e, t, n = {}, r, i, a) {
 		let i = h = Symbol();
 		fi().then(() => {
 			h === i && (l = !0);
-		}), u = !0, xE(d, n, r.state.value[e]);
+		}), u = !0, TE(d, n, r.state.value[e]);
 	}
 	let _ = a ? function() {
 		let { state: e } = n, t = e ? e() : {};
 		this.$patch((e) => {
-			OE(e, t);
+			ME(e, t);
 		});
-	} : yE;
+	} : CE;
 	function v() {
 		o.stop(), d.clear(), f.clear(), r._s.delete(e);
 	}
 	let y = (t, n = "") => {
-		if (CE in t) return t[wE] = n, t;
+		if (DE in t) return t[OE] = n, t;
 		let i = function() {
-			rE(r);
+			sE(r);
 			let n = Array.from(arguments), a = /* @__PURE__ */ new Set(), o = /* @__PURE__ */ new Set();
 			function s(e) {
 				a.add(e);
@@ -17754,9 +17809,9 @@ function jE(e, t, n = {}, r, i, a) {
 			function c(e) {
 				o.add(e);
 			}
-			xE(f, {
+			TE(f, {
 				args: n,
-				name: i[wE],
+				name: i[OE],
 				store: b,
 				after: s,
 				onError: c
@@ -17765,41 +17820,41 @@ function jE(e, t, n = {}, r, i, a) {
 			try {
 				l = t.apply(this && this.$id === e ? this : b, n);
 			} catch (e) {
-				throw xE(o, e), e;
+				throw TE(o, e), e;
 			}
-			return l instanceof Promise ? l.then((e) => (xE(a, e), e)).catch((e) => (xE(o, e), Promise.reject(e))) : (xE(a, l), l);
+			return l instanceof Promise ? l.then((e) => (TE(a, e), e)).catch((e) => (TE(o, e), Promise.reject(e))) : (TE(a, l), l);
 		};
-		return i[CE] = !0, i[wE] = n, i;
+		return i[DE] = !0, i[OE] = n, i;
 	}, b = /* @__PURE__ */ ur({
 		_p: r,
 		$id: e,
-		$onAction: bE.bind(null, f),
+		$onAction: wE.bind(null, f),
 		$patch: g,
 		$reset: _,
 		$subscribe(t, n = {}) {
-			if (d.has(t)) return yE;
-			let i = bE(d, t, n.detached, () => a()), a = o.run(() => Ui(() => r.state.value[e], (r) => {
+			if (d.has(t)) return CE;
+			let i = wE(d, t, n.detached, () => a()), a = o.run(() => Ui(() => r.state.value[e], (r) => {
 				(n.flush === "sync" ? u : l) && t({
 					storeId: e,
 					type: "direct",
 					events: p
 				}, r);
-			}, OE({}, c, n)));
+			}, ME({}, c, n)));
 			return i;
 		},
 		$dispose: v
 	});
 	r._s.set(e, b);
-	let x = (r._a && r._a.runWithContext || SE)(() => r._e.run(() => (o = Gt()).run(() => t({ action: y }))));
+	let x = (r._a && r._a.runWithContext || EE)(() => r._e.run(() => (o = Gt()).run(() => t({ action: y }))));
 	for (let t in x) {
 		let n = x[t];
-		/* @__PURE__ */ Sr(n) && !kE(n) || /* @__PURE__ */ hr(n) ? a || (m && DE(n) && (/* @__PURE__ */ Sr(n) ? n.value = m[t] : ((n instanceof Set || n instanceof Map) && n.clear(), TE(n, m[t]))), r.state.value[e][t] = n) : typeof n == "function" && (x[t] = y(n, t), s.actions[t] = n);
+		/* @__PURE__ */ Sr(n) && !NE(n) || /* @__PURE__ */ hr(n) ? a || (m && jE(n) && (/* @__PURE__ */ Sr(n) ? n.value = m[t] : ((n instanceof Set || n instanceof Map) && n.clear(), kE(n, m[t]))), r.state.value[e][t] = n) : typeof n == "function" && (x[t] = y(n, t), s.actions[t] = n);
 	}
-	return OE(b, x), OE(/* @__PURE__ */ L(b), x), Object.defineProperty(b, "$state", {
+	return ME(b, x), ME(/* @__PURE__ */ L(b), x), Object.defineProperty(b, "$state", {
 		get: () => r.state.value[e],
 		set: (e) => {
 			g((t) => {
-				OE(t, e);
+				ME(t, e);
 			});
 		}
 	}), r._p.forEach((e) => {
@@ -17809,19 +17864,19 @@ function jE(e, t, n = {}, r, i, a) {
 			pinia: r,
 			options: s
 		}));
-		OE(b, t);
+		ME(b, t);
 	}), m && a && n.hydrate && n.hydrate(b.$state, m), l = !0, u = !0, b;
 }
-function ME(e, t, n) {
+function IE(e, t, n) {
 	let r, i = typeof t == "function";
 	r = i ? n : t;
 	function a(n, a) {
 		let o = Li();
-		return n ||= o ? Ii(iE, null) : null, n && rE(n), n = nE, n._s.has(e) || (i ? jE(e, t, r, n) : AE(e, r, n)), n._s.get(e);
+		return n ||= o ? Ii(cE, null) : null, n && sE(n), n = oE, n._s.has(e) || (i ? FE(e, t, r, n) : PE(e, r, n)), n._s.get(e);
 	}
 	return a.$id = e, a;
 }
-function NE(e) {
+function LE(e) {
 	let t = /* @__PURE__ */ L(e), n = {};
 	for (let r in t) {
 		let i = t[r];
@@ -17835,7 +17890,7 @@ function NE(e) {
 	return n;
 }
 // src/stores/app.ts
-var PE = ME("app", () => {
+var RE = IE("app", () => {
 	let e = /* @__PURE__ */ Cr(null), t = /* @__PURE__ */ R(!1), n = /* @__PURE__ */ R(""), r = /* @__PURE__ */ R(null), i = /* @__PURE__ */ R(null);
 	function a() {
 		if (!e.value) throw Error("助手尚未启动完成");
@@ -17871,7 +17926,7 @@ var PE = ME("app", () => {
 		updateSettings: c,
 		refreshBackup: l
 	};
-}), FE = ME("banners", () => {
+}), zE = IE("banners", () => {
 	let e = /* @__PURE__ */ Cr([]), t = B(() => [...e.value].sort((e, t) => Number(!!t.first) - Number(!!e.first) || t.id - e.id)), n = /* @__PURE__ */ R(0), r = 1;
 	function i() {
 		return r++;
@@ -17891,45 +17946,45 @@ var PE = ME("app", () => {
 		set: a,
 		remove: o
 	};
-}), IE = (e) => {
+}), BE = (e) => {
 	let t = Object.getPrototypeOf(e);
 	return t === Object.prototype || t === null;
 };
-function LE(e) {
+function VE(e) {
 	if (typeof e != "object" || !e) return e;
 	let t = /* @__PURE__ */ L(e);
-	return Array.isArray(t) ? t.map(LE) : IE(t) ? Object.fromEntries(Object.entries(t).map(([e, t]) => [e, LE(t)])) : t;
+	return Array.isArray(t) ? t.map(VE) : BE(t) ? Object.fromEntries(Object.entries(t).map(([e, t]) => [e, VE(t)])) : t;
 }
-function RE(e, t) {
-	return zE(e, t);
+function HE(e, t) {
+	return UE(e, t);
 }
-function zE(e, t) {
+function UE(e, t) {
 	if (e === t || typeof e != "object" || !e) return e;
-	if (/* @__PURE__ */ vr(e)) return LE(e);
+	if (/* @__PURE__ */ vr(e)) return VE(e);
 	if (Array.isArray(e)) {
 		let n = Array.isArray(t) ? t : [], r = n.length ? new Set(n) : null, i = null;
 		for (let t = 0; t < e.length; t++) {
 			let a = e[t];
 			if (typeof a != "object" || !a || r?.has(a)) continue;
-			let o = zE(a, n[t]);
+			let o = UE(a, n[t]);
 			o !== a && ((i ??= [...e])[t] = o);
 		}
 		return i ?? e;
 	}
-	if (!IE(e)) return e;
+	if (!BE(e)) return e;
 	let n = typeof t == "object" && t ? t : {}, r = null;
 	for (let t of Object.keys(e)) {
-		let i = e[t], a = zE(i, n[t]);
+		let i = e[t], a = UE(i, n[t]);
 		a !== i && ((r ??= { ...e })[t] = a);
 	}
 	return r ?? e;
 }
 // src/core/saves/last-words.ts
-var BE = (e) => !!e && typeof e == "object" && !Array.isArray(e);
-function VE(e, t, n = [], r = []) {
+var WE = (e) => !!e && typeof e == "object" && !Array.isArray(e);
+function GE(e, t, n = [], r = []) {
 	if (Object.is(e, t)) return r;
 	if (Array.isArray(e) && Array.isArray(t)) t.forEach((t, i) => {
-		i < e.length ? VE(e[i], t, [...n, i], r) : r.push({
+		i < e.length ? GE(e[i], t, [...n, i], r) : r.push({
 			p: [...n, i],
 			v: t
 		});
@@ -17937,8 +17992,8 @@ function VE(e, t, n = [], r = []) {
 		p: n,
 		n: t.length
 	});
-	else if (BE(e) && BE(t)) {
-		for (let [i, a] of Object.entries(t)) a !== void 0 && (i in e ? VE(e[i], a, [...n, i], r) : r.push({
+	else if (WE(e) && WE(t)) {
+		for (let [i, a] of Object.entries(t)) a !== void 0 && (i in e ? GE(e[i], a, [...n, i], r) : r.push({
 			p: [...n, i],
 			v: a
 		}));
@@ -17952,7 +18007,7 @@ function VE(e, t, n = [], r = []) {
 	});
 	return r;
 }
-function HE(e, t) {
+function KE(e, t) {
 	let n = (e, t, r) => {
 		if (!t.length) return "n" in r ? Array.isArray(e) ? e.slice(0, r.n) : e : "v" in r ? r.v : e;
 		let [i, ...a] = t;
@@ -17960,7 +18015,7 @@ function HE(e, t) {
 			let t = [...e];
 			return t[Number(i)] = n(e[Number(i)], a, r), t;
 		}
-		let o = BE(e) ? e : {};
+		let o = WE(e) ? e : {};
 		if (!a.length && "d" in r) {
 			let { [String(i)]: e, ...t } = o;
 			return t;
@@ -17972,13 +18027,13 @@ function HE(e, t) {
 	};
 	return t.reduce((e, t) => n(e, t.p, t), e);
 }
-var UE = (e) => `trpg-assistant:last-words:${e}`, WE = () => typeof localStorage > "u" ? null : localStorage;
-function GE(e, t, n = WE()) {
+var qE = (e) => `trpg-assistant:last-words:${e}`, JE = () => typeof localStorage > "u" ? null : localStorage;
+function YE(e, t, n = JE()) {
 	if (!n) return !1;
 	try {
 		let r = { bases: t.map((t) => ({
 			at: t.updatedAt,
-			changes: VE({
+			changes: GE({
 				...t,
 				updatedAt: 0
 			}, {
@@ -17986,28 +18041,28 @@ function GE(e, t, n = WE()) {
 				updatedAt: 0
 			})
 		})) };
-		return n.setItem(UE(e.ownerKey), JSON.stringify(r)), !0;
+		return n.setItem(qE(e.ownerKey), JSON.stringify(r)), !0;
 	} catch (e) {
 		return console.warn("[trpg-assistant] 关页面前的最后几处改动没记下来（多半是放不下）", e), !1;
 	}
 }
-function KE(e, t = WE()) {
-	t?.removeItem(UE(e));
+function XE(e, t = JE()) {
+	t?.removeItem(qE(e));
 }
-function qE(e, t = WE()) {
-	let n = t?.getItem(UE(e.ownerKey));
+function ZE(e, t = JE()) {
+	let n = t?.getItem(qE(e.ownerKey));
 	if (!n) return null;
 	try {
 		let t = JSON.parse(n).bases.find((t) => t.at === e.updatedAt);
-		if (t?.changes.length) return HE(e, t.changes);
+		if (t?.changes.length) return KE(e, t.changes);
 	} catch (e) {
 		console.warn("[trpg-assistant] 上次关页面前记的改动读不懂，不补", e);
 	}
-	return KE(e.ownerKey, t), null;
+	return XE(e.ownerKey, t), null;
 }
 // src/stores/campaign.ts
-var JE = 500, YE = 1e4, XE = ME("campaign", () => {
-	let e = null, t, n, r = null, i = Promise.resolve(), a = /* @__PURE__ */ Cr(null), o = /* @__PURE__ */ Cr(null), s = /* @__PURE__ */ R(!1), c = /* @__PURE__ */ R(!1), l = /* @__PURE__ */ R(0), u = /* @__PURE__ */ R(!1), d = /* @__PURE__ */ R("saved"), f = FE(), p = f.add(), m, h = !1, _ = B(() => o.value !== null), v = /* @__PURE__ */ Cr(null), y = 0, b = 0;
+var QE = 500, $E = 1e4, eD = IE("campaign", () => {
+	let e = null, t, n, r = null, i = Promise.resolve(), a = /* @__PURE__ */ Cr(null), o = /* @__PURE__ */ Cr(null), s = /* @__PURE__ */ R(!1), c = /* @__PURE__ */ R(!1), l = /* @__PURE__ */ R(0), u = /* @__PURE__ */ R(!1), d = /* @__PURE__ */ R("saved"), f = zE(), p = f.add(), m, h = !1, _ = B(() => o.value !== null), v = /* @__PURE__ */ Cr(null), y = 0, b = 0;
 	function x() {
 		if (!e) throw Error("存档服务尚未初始化");
 		return e;
@@ -18024,12 +18079,12 @@ var JE = 500, YE = 1e4, XE = ME("campaign", () => {
 			return;
 		}
 		let a = !i || i.ownerKey !== t.ownerKey || i.savedHash !== t.savedHash;
-		a && !e?.backgroundSave ? u.value = LT(t) : (i?.data !== t.data || a) && (u.value = !0, C = setTimeout(async () => {
+		a && !e?.backgroundSave ? u.value = VT(t) : (i?.data !== t.data || a) && (u.value = !0, C = setTimeout(async () => {
 			C = null;
 			try {
 				if (r === t && e?.backgroundSave && !await ue() || o.value !== t) return;
 				let n = await e?.backgroundSave?.(t.ownerKey, { kind: "dirty" });
-				o.value === t && (u.value = n ?? LT(t));
+				o.value === t && (u.value = n ?? VT(t));
 			} catch (e) {
 				console.warn("[trpg-assistant] 未能核对存档摘要", e);
 			}
@@ -18077,7 +18132,7 @@ var JE = 500, YE = 1e4, XE = ME("campaign", () => {
 	function ie() {
 		t !== void 0 && (clearTimeout(t), t = void 0);
 		let e = r;
-		e && !s.value && (k && (se = GE(e, [k, ...ae]) || se), ce(e).then(() => {
+		e && !s.value && (k && (se = YE(e, [k, ...ae]) || se), ce(e).then(() => {
 			r === e && (r = null), de();
 		}, fe));
 	}
@@ -18095,17 +18150,17 @@ var JE = 500, YE = 1e4, XE = ME("campaign", () => {
 		}
 	}
 	function le(e) {
-		let n = e && !s.value ? qE(e) : null;
+		let n = e && !s.value ? ZE(e) : null;
 		w(e), n && (se = !0, r = n, d.value = "pending", w(n), t = setTimeout(() => void ue(), 0));
 	}
 	let ue = () => te().then(() => !0, () => !1);
 	function de() {
-		clearTimeout(m), d.value = r ? "pending" : "saved", se && !r && a.value && (KE(a.value.ownerKey), se = !1), h = !1, f.remove(p);
+		clearTimeout(m), d.value = r ? "pending" : "saved", se && !r && a.value && (XE(a.value.ownerKey), se = !1), h = !1, f.remove(p);
 	}
 	function fe(e) {
 		if (console.error("[trpg-assistant] 写入工作副本失败", e), d.value = "failed", clearTimeout(m), m = setTimeout(() => {
 			ue();
-		}, YE), h) return;
+		}, $E), h) return;
 		let t = ne(e) ? g : e?.name === "DataCloneError" ? "有一处内容浏览器存不了" : "浏览器没让写";
 		f.set({
 			id: p,
@@ -18130,8 +18185,8 @@ var JE = 500, YE = 1e4, XE = ME("campaign", () => {
 		let n = o.value.data;
 		r = {
 			...o.value,
-			data: RE(e(n), n)
-		}, d.value === "saved" && (d.value = "pending"), h = !1, w(r), O ? ie() : (t !== void 0 && clearTimeout(t), t = setTimeout(() => void ue(), JE));
+			data: HE(e(n), n)
+		}, d.value === "saved" && (d.value = "pending"), h = !1, w(r), O ? ie() : (t !== void 0 && clearTimeout(t), t = setTimeout(() => void ue(), QE));
 	}
 	async function me(e) {
 		if (S(), !a.value) throw new ee("E_NO_WORKSPACE", "请先在酒馆中打开一个聊天");
@@ -18222,13 +18277,13 @@ var JE = 500, YE = 1e4, XE = ME("campaign", () => {
 		branch: _e,
 		load: ve
 	};
-}), ZE = {
+}), tD = {
 	success: 4e3,
 	info: 4e3,
 	undo: 6e3,
 	error: 8e3,
 	status: 6e3
-}, QE = ME("toast", () => {
+}, nD = IE("toast", () => {
 	let e = /* @__PURE__ */ R([]), t = /* @__PURE__ */ new Map(), n = 1;
 	function r(n) {
 		let r = t.get(n);
@@ -18250,7 +18305,7 @@ var JE = 500, YE = 1e4, XE = ME("campaign", () => {
 			message: a,
 			...l
 		}]; e.value.length > 3;) r(e.value[0].id);
-		return i(s, c ?? ZE[t]), s;
+		return i(s, c ?? tD[t]), s;
 	}
 	function o(e) {
 		let n = t.get(e);
@@ -18282,7 +18337,7 @@ var JE = 500, YE = 1e4, XE = ME("campaign", () => {
 		undoable: f,
 		error: (e) => a("error", e)
 	};
-}), $E = ME("libnotice", () => {
+}), rD = IE("libnotice", () => {
 	let e = /* @__PURE__ */ Cr([]);
 	function t(t) {
 		e.value = [...e.value.filter((e) => e.key !== t.key), t];
@@ -18295,7 +18350,7 @@ var JE = 500, YE = 1e4, XE = ME("campaign", () => {
 		show: t,
 		dismiss: n
 	};
-}), eD = ME("updates", () => {
+}), iD = IE("updates", () => {
 	let e = /* @__PURE__ */ R(!1), t = /* @__PURE__ */ Cr([]), n = /* @__PURE__ */ Cr([]), r = B(() => t.value.filter((e) => e.status === "available")), i = (e) => !!(e.added || e.changed || e.removed || e.shared), a = B(() => r.value.reduce((e, t) => e + Math.max(1, (t.objects ?? []).filter(i).length), 0) + n.value.length);
 	function o(e, r) {
 		t.value = e, n.value = r;
@@ -18335,7 +18390,7 @@ var JE = 500, YE = 1e4, XE = ME("campaign", () => {
 				changed: e
 			} : t);
 		} else l(e);
-		let c = $E(), u = c.notices.find((e) => e.key === "update:available");
+		let c = rD(), u = c.notices.find((e) => e.key === "update:available");
 		a.value ? u && c.show({
 			...u,
 			text: `有 ${a.value} 项资料可以更新；有更新的书 / 包在书架上标了【有更新】。`
@@ -18353,7 +18408,7 @@ var JE = 500, YE = 1e4, XE = ME("campaign", () => {
 		done: l,
 		published: u
 	};
-}), tD = [
+}), aD = [
 	{
 		label: "下载文件",
 		stages: [
@@ -18381,25 +18436,25 @@ var JE = 500, YE = 1e4, XE = ME("campaign", () => {
 		label: "配对中英",
 		stages: ["pair"]
 	}
-], nD = (e) => {
-	let t = tD.findIndex((t) => t.stages.includes(e));
+], oD = (e) => {
+	let t = aD.findIndex((t) => t.stages.includes(e));
 	return t < 0 ? 1 : t;
-}, rD = {
+}, sD = {
 	zh: "中",
 	en: "英"
-}, iD = (t) => e.find((e) => e.id === t);
-function aD(e) {
-	let t = iD(e.set);
+}, cD = (t) => e.find((e) => e.id === t);
+function lD(e) {
+	let t = cD(e.set);
 	if (e.kind === "brew" || !t?.pair) return null;
 	let n = e.kind === "adventure" ? e.item ?? "" : new Map(e.item?.split(";").map((e) => e.split("=", 2)) ?? []).get("books") ?? "all";
 	return `${e.kind}:${[t.id, t.pair].sort().join("+")}/${n.toLowerCase()}`;
 }
-var oD = (e) => e.replace(/（(中文|英文)）$/, "");
-function sD(e) {
+var uD = (e) => e.replace(/（(中文|英文)）$/, "");
+function dD(e) {
 	let t = [], n = /* @__PURE__ */ new Map();
 	for (let r of e) {
-		let e = aD(r), i = {
-			lang: rD[iD(r.set)?.lang ?? ""] ?? "",
+		let e = lD(r), i = {
+			lang: sD[cD(r.set)?.lang ?? ""] ?? "",
 			stage: r.stage,
 			pct: r.pct,
 			taskId: r.taskId
@@ -18415,23 +18470,23 @@ function sD(e) {
 		t[a] = {
 			...o,
 			key: e,
-			label: oD(o.label),
+			label: uD(o.label),
 			sides: s,
 			pct: c.length ? c.reduce((e, t) => e + t, 0) / s.length : null
 		};
 	}
 	return t;
 }
-var cD = {
+var fD = {
 	download: "下载文件（含依赖）",
 	parse: "整理资料",
 	publish: "放进书架"
-}, lD = (e) => cD[e];
-function uD(t, n = []) {
+}, pD = (e) => fD[e];
+function mD(t, n = []) {
 	let r = e.find((e) => e.id === t)?.lang, i = r === "zh" ? "（中文）" : r === "en" ? "（英文）" : "";
 	return n.length ? `${n[0]}${n.length > 1 ? `等 ${n.length} 本` : ""}${i}` : `整套官方资料${i}`;
 }
-function dD(e, t) {
+function hD(e, t) {
 	let n = new Map(e.item?.split(";").map((e) => e.split("=", 2)) ?? []);
 	return ([
 		"updateBooks",
@@ -18440,18 +18495,18 @@ function dD(e, t) {
 		"sources"
 	].map((e) => n.get(e)).find((e) => e && e !== "all")?.split(",") ?? []).map((n) => t.get(`${e.set}/${n.toLowerCase()}`) ?? n);
 }
-function fD(e, t) {
+function gD(e, t) {
 	let n = /* @__PURE__ */ new Map();
 	for (let t of e) t.kind !== "precompute" && n.set(`${t.kind}:${t.set}/${t.item ?? "all"}`, t);
 	let r = [];
 	for (let [e, i] of n) {
 		if (i.kind === "precompute" || i.status !== "running" && i.status !== "failed") continue;
-		let { stage: n, done: a, total: o } = i.progress, s = t.get(`task:${i.id}`) ?? (i.kind === "official" ? uD(i.set, dD(i, t)) : i.kind === "brew" ? "自制包" : `冒险《${t.get(`${i.set}/${i.item?.toLowerCase()}`) ?? i.item ?? ""}》`), c = iD(i.set), l = c?.pair && i.kind !== "brew" && !/（(中文|英文)）$/.test(s) ? `${s}${c.lang === "zh" ? "（中文）" : "（英文）"}` : s, u = nD(n), d = o > 0 ? Math.min(1, a / o) : null, f = i.status === "running" && d !== null ? i.kind === "brew" ? d : (u + d) / tD.length : null;
+		let { stage: n, done: a, total: o } = i.progress, s = t.get(`task:${i.id}`) ?? (i.kind === "official" ? mD(i.set, hD(i, t)) : i.kind === "brew" ? "自制包" : `冒险《${t.get(`${i.set}/${i.item?.toLowerCase()}`) ?? i.item ?? ""}》`), c = cD(i.set), l = c?.pair && i.kind !== "brew" && !/（(中文|英文)）$/.test(s) ? `${s}${c.lang === "zh" ? "（中文）" : "（英文）"}` : s, u = oD(n), d = o > 0 ? Math.min(1, a / o) : null, f = i.status === "running" && d !== null ? i.kind === "brew" ? d : (u + d) / aD.length : null;
 		r.push({
 			key: e,
 			kind: i.kind,
 			label: l,
-			stage: i.kind === "brew" && n !== "start" ? n : tD[u].label,
+			stage: i.kind === "brew" && n !== "start" ? n : aD[u].label,
 			status: i.status === "running" ? "running" : "failed",
 			error: i.error,
 			pct: f,
@@ -18462,7 +18517,7 @@ function fD(e, t) {
 	}
 	return r;
 }
-var pD = ME("downloads", () => {
+var _D = IE("downloads", () => {
 	let e = /* @__PURE__ */ Cr([]), t = /* @__PURE__ */ new Map(), n = /* @__PURE__ */ R(!1), r = /* @__PURE__ */ new Set(), i = /* @__PURE__ */ new Set(), a = null, o, s, c = /* @__PURE__ */ Cr(/* @__PURE__ */ new Set());
 	async function l(e, t, n, r, i, a) {
 		let o = "";
@@ -18473,7 +18528,7 @@ var pD = ME("downloads", () => {
 		let s = await e.wait(o);
 		return x(), s;
 	}
-	let u = B(() => fD(e.value, t)), d = B(() => sD(u.value.filter((e) => e.status === "running"))), f = B(() => u.value.filter((e) => e.status === "failed" && !c.value.has(e.taskId))), p = B(() => d.value.length), m = B(() => {
+	let u = B(() => gD(e.value, t)), d = B(() => dD(u.value.filter((e) => e.status === "running"))), f = B(() => u.value.filter((e) => e.status === "failed" && !c.value.has(e.taskId))), p = B(() => d.value.length), m = B(() => {
 		let e = d.value.map((e) => e.pct).filter((e) => e !== null);
 		return e.length ? e.reduce((e, t) => e + t, 0) / e.length : 0;
 	}), h = B(() => d.value.length ? d.value.every((e) => e.pct === null) ? "spin" : "running" : n.value ? "done" : "none");
@@ -18496,10 +18551,10 @@ var pD = ME("downloads", () => {
 		for (let t of e.value) {
 			if (t.kind !== "official" || i.has(t.id)) continue;
 			let e = t.result?.update;
-			e && (eD().published(t.set, e.target, e.selection), i.add(t.id));
+			e && (iD().published(t.set, e.target, e.selection), i.add(t.id));
 		}
 		let t = new Set(e.value.filter((e) => e.status === "running").map((e) => e.id)), o = [...r].filter((e) => !t.has(e)).map((t) => e.value.find((e) => e.id === t));
-		r.size && !t.size && o.length && o.every((e) => e?.status === "done") && (n.value = !0, QE().success("资料已就绪"), clearTimeout(s), s = setTimeout(() => {
+		r.size && !t.size && o.length && o.every((e) => e?.status === "done") && (n.value = !0, nD().success("资料已就绪"), clearTimeout(s), s = setTimeout(() => {
 			n.value = !1;
 		}, 2e3)), r = t;
 	}
@@ -18525,8 +18580,8 @@ var pD = ME("downloads", () => {
 		trackBrew: l,
 		dismiss: g
 	};
-}), mD = (e) => !!e && typeof e == "object" && !Array.isArray(e), hD = ME("rel-people", () => {
-	let e = XE(), t = () => e.workspace?.data.kernel?.actors ?? [], n = () => mD(e.workspace?.data.map) ? e.workspace.data.map : {}, r = B(() => `${e.owner?.ownerKey ?? ""}|${e.workspace?.currentSaveId ?? ""}`), i = (e, t) => {
+}), vD = (e) => !!e && typeof e == "object" && !Array.isArray(e), yD = IE("rel-people", () => {
+	let e = eD(), t = () => e.workspace?.data.kernel?.actors ?? [], n = () => vD(e.workspace?.data.map) ? e.workspace.data.map : {}, r = B(() => `${e.owner?.ownerKey ?? ""}|${e.workspace?.currentSaveId ?? ""}`), i = (e, t) => {
 		let n = t.kind === "actor" || t.kind === "item" ? e.find((e) => e.id === t.actor) : void 0;
 		return !n || t.kind !== "item" ? !!n : n.doc ? (n.doc.items ?? []).some((e) => e._id === t.item) : !(n.state?.itemRemoved ?? []).includes(t.item);
 	};
@@ -18540,7 +18595,7 @@ var pD = ME("downloads", () => {
 		return () => {
 			let a = t(), s = d.filter((e) => !i(a, e));
 			if (!s.length || r.value !== l) return;
-			let u = n(), f = iT(u, u, eT(u, u, s), c);
+			let u = n(), f = cT(u, u, iT(u, u, s), c);
 			f.patch && (e.updateData((e) => ({
 				...e,
 				map: f.map
@@ -18556,17 +18611,17 @@ var pD = ME("downloads", () => {
 			let s = o[a], c = t();
 			s.at === r.value && !e.readOnly && s.refs.every((e) => i(c, e)) && (o.splice(a, 1), e.updateData((e) => ({
 				...e,
-				map: aT(n(), s.patch, "before")
+				map: lT(n(), s.patch, "before")
 			})));
 		}
 	}), { before: s };
-}), gD = {
+}), bD = {
 	home: "首页",
 	people: "人物",
 	map: "地图",
 	settings: "设置",
 	library: "库"
-}, _D = ME("ui", () => {
+}, xD = IE("ui", () => {
 	let e = /* @__PURE__ */ R(!1), t = /* @__PURE__ */ R(!1), n = /* @__PURE__ */ R(!1), r = /* @__PURE__ */ R("home"), i = /* @__PURE__ */ R(null), a = /* @__PURE__ */ R(!1), o = /* @__PURE__ */ R("wide"), s = /* @__PURE__ */ new Set();
 	function c(e) {
 		if (e !== r.value) {
@@ -18585,7 +18640,7 @@ var pD = ME("downloads", () => {
 		go: c,
 		leaveGuards: s
 	};
-}), vD = ME("modal", () => {
+}), SD = IE("modal", () => {
 	let e = /* @__PURE__ */ Cr([{
 		id: 0,
 		stack: [],
@@ -18598,7 +18653,7 @@ var pD = ME("downloads", () => {
 	}, i = B({
 		get: () => n().stack,
 		set: (e) => r({ stack: e })
-	}), a = /* @__PURE__ */ Cr("forward"), o = _D(), s = B({
+	}), a = /* @__PURE__ */ Cr("forward"), o = xD(), s = B({
 		get: () => n().owner,
 		set: (e) => r({ owner: e })
 	}), c = /* @__PURE__ */ Cr(null);
@@ -18741,8 +18796,8 @@ var pD = ME("downloads", () => {
 	};
 });
 // src/ui/kit/choice.ts
-function yD(e, t) {
-	let n = vD();
+function CD(e, t) {
+	let n = SD();
 	return new Promise((r) => {
 		let i = !1, a = {
 			key: e.key,
@@ -18760,18 +18815,18 @@ function yD(e, t) {
 	});
 }
 // src/ui/kit/ConfirmPage.vue?vue&type=script&setup=true&lang.ts
-var bD = {
+var wD = {
 	class: "trpg-confirm",
 	"data-testid": "confirm-page"
-}, xD = { class: "trpg-confirm__message" }, SD = {
+}, TD = { class: "trpg-confirm__message" }, ED = {
 	key: 0,
 	class: "trpg-confirm__scroll",
 	"data-testid": "confirm-details",
 	tabindex: "0"
-}, CD = {
+}, DD = {
 	key: 0,
 	class: "trpg-confirm__details"
-}, wD = ["data-tone"], TD = { class: "trpg-confirm__h" }, ED = { class: "trpg-confirm__details" }, DD = { class: "trpg-confirm__actions" }, OD = ["data-autofocus"], kD = ["data-autofocus"], AD = /* @__PURE__ */ Sa({
+}, OD = ["data-tone"], kD = { class: "trpg-confirm__h" }, AD = { class: "trpg-confirm__details" }, jD = { class: "trpg-confirm__actions" }, MD = ["data-autofocus"], ND = ["data-autofocus"], PD = /* @__PURE__ */ Sa({
 	__name: "ConfirmPage",
 	props: {
 		message: {},
@@ -18784,32 +18839,32 @@ var bD = {
 	},
 	setup(e) {
 		let t = e;
-		return (e, n) => (z(), Ic("div", bD, [
-			Uc("p", xD, zt(t.message), 1),
-			t.details?.length || t.sections?.length ? (z(), Ic("div", SD, [t.details?.length ? (z(), Ic("ul", CD, [(z(!0), Ic(Ec, null, No(t.details, (e) => (z(), Ic("li", { key: e }, zt(e), 1))), 128))])) : Xc("", !0), (z(!0), Ic(Ec, null, No(t.sections, (e) => (z(), Ic("section", {
+		return (e, n) => (z(), Ic("div", wD, [
+			Uc("p", TD, zt(t.message), 1),
+			t.details?.length || t.sections?.length ? (z(), Ic("div", ED, [t.details?.length ? (z(), Ic("ul", DD, [(z(!0), Ic(Ec, null, No(t.details, (e) => (z(), Ic("li", { key: e }, zt(e), 1))), 128))])) : Xc("", !0), (z(!0), Ic(Ec, null, No(t.sections, (e) => (z(), Ic("section", {
 				key: e.title,
 				class: "trpg-confirm__section",
 				"data-tone": e.tone ?? "info"
-			}, [Uc("h4", TD, [Jc(zt(e.title), 1), Uc("small", null, zt(e.items.length), 1)]), Uc("ul", ED, [(z(!0), Ic(Ec, null, No(e.items, (e, t) => (z(), Ic("li", { key: t }, zt(e), 1))), 128))])], 8, wD))), 128))])) : Xc("", !0),
-			Uc("div", DD, [Uc("button", {
+			}, [Uc("h4", kD, [Jc(zt(e.title), 1), Uc("small", null, zt(e.items.length), 1)]), Uc("ul", AD, [(z(!0), Ic(Ec, null, No(e.items, (e, t) => (z(), Ic("li", { key: t }, zt(e), 1))), 128))])], 8, OD))), 128))])) : Xc("", !0),
+			Uc("div", jD, [Uc("button", {
 				class: "trpg-btn",
 				type: "button",
 				"data-autofocus": t.danger ? "" : void 0,
 				onClick: n[0] ||= (e) => t.onAnswer(!1)
-			}, zt(t.cancelLabel ?? "取消"), 9, OD), Uc("button", {
+			}, zt(t.cancelLabel ?? "取消"), 9, MD), Uc("button", {
 				class: Ot(["trpg-btn", t.danger ? "trpg-btn--danger" : "trpg-btn--primary"]),
 				type: "button",
 				"data-autofocus": t.danger ? void 0 : "",
 				onClick: n[1] ||= (e) => t.onAnswer(!0)
-			}, zt(t.confirmLabel), 11, kD)])
+			}, zt(t.confirmLabel), 11, ND)])
 		]));
 	}
-}), jD = 0;
-function MD(e) {
-	return yD({
-		key: `confirm:${++jD}`,
+}), FD = 0;
+function ID(e) {
+	return CD({
+		key: `confirm:${++FD}`,
 		title: e.title,
-		component: yr(AD),
+		component: yr(PD),
 		props: (t) => ({
 			...e,
 			onAnswer: t
@@ -18817,7 +18872,7 @@ function MD(e) {
 	}, !1);
 }
 // src/stores/libview.ts
-var ND = ME("library", () => {
+var LD = IE("library", () => {
 	let t = /* @__PURE__ */ Cr(null), r = /* @__PURE__ */ R(!1), a = /* @__PURE__ */ Cr(null), o = /* @__PURE__ */ Cr([]), s = (t) => e.find((e) => e.kind === "brew" && e.codeSet === t)?.id ?? null, c = /* @__PURE__ */ R(!1), l = /* @__PURE__ */ Cr(null), u = /* @__PURE__ */ R(null), d = 0;
 	async function f(e) {
 		let t = ++d;
@@ -18836,7 +18891,7 @@ var ND = ME("library", () => {
 		try {
 			let l = e.backend.kernelSave, u = null;
 			i && await l.read(i) && (u = await l.libraryOf(i));
-			let d = u ?? n(e.rules.list()[0]?.id ?? "dnd5e2014", Sf[0]), f = await JD().prioritize(() => e.backend.library.scoped.shelf(d, void 0, { allDownloads: !0 })), p = !await e.backend.library.service.officialInstalled(d.codeSet);
+			let d = u ?? n(e.rules.list()[0]?.id ?? "dnd5e2014", Sf[0]), f = await QD().prioritize(() => e.backend.library.scoped.shelf(d, void 0, { allDownloads: !0 })), p = !await e.backend.library.service.officialInstalled(d.codeSet);
 			if (s !== h) return;
 			c.value = p, r.value = !!u, t.value = d, a.value = f, o.value = f.minePacks;
 		} catch (e) {
@@ -18846,7 +18901,7 @@ var ND = ME("library", () => {
 		}
 	}
 	function _(e) {
-		let t = XE();
+		let t = eD();
 		return g(e, t.hasCampaign ? t.owner?.ownerKey ?? null : null);
 	}
 	async function v(e, t, n, r) {
@@ -18881,11 +18936,11 @@ var ND = ME("library", () => {
 		refresh: _,
 		toggleSource: v
 	};
-}), PD = 8e3, FD = 15e3, ID = (e) => {
-	let t = _D(e);
+}), RD = 8e3, zD = 15e3, BD = (e) => {
+	let t = xD(e);
 	return t.windowOpen && t.page === "library";
 };
-function LD(e, t) {
+function VD(e, t) {
 	return e() ? new Promise((n) => {
 		let r = null, i = t ? setTimeout(() => {
 			r?.(), n();
@@ -18895,26 +18950,26 @@ function LD(e, t) {
 		});
 	}) : Promise.resolve();
 }
-var RD = () => new Promise((e) => {
+var HD = () => new Promise((e) => {
 	let t = globalThis.requestIdleCallback;
 	t ? t(() => e(), { timeout: 500 }) : setTimeout(e, 30);
 });
-async function zD(e) {
-	let t = ND(e), n = () => ID(e) && (t.loading || !t.shelf);
-	n() && (await LD(n, PD), await RD());
+async function UD(e) {
+	let t = LD(e), n = () => BD(e) && (t.loading || !t.shelf);
+	n() && (await VD(n, RD), await HD());
 }
-var BD = 0;
-async function VD(e) {
-	if (!ID(e)) {
-		BD = 0;
+var WD = 0;
+async function GD(e) {
+	if (!BD(e)) {
+		WD = 0;
 		return;
 	}
-	BD ||= Date.now() + FD;
-	let t = BD - Date.now();
-	t > 0 && await LD(() => ID(e), t), ID(e) || (BD = 0), await RD();
+	WD ||= Date.now() + zD;
+	let t = WD - Date.now();
+	t > 0 && await VD(() => BD(e), t), BD(e) || (WD = 0), await HD();
 }
 // src/stores/roster.ts
-var HD = [
+var KD = [
 	{
 		id: "party",
 		label: "队伍"
@@ -18927,14 +18982,14 @@ var HD = [
 		id: "enemy",
 		label: "敌人"
 	}
-], UD = [{
+], qD = [{
 	id: "manual",
 	label: "手动"
 }, {
 	id: "name",
 	label: "名字"
-}], WD = (e) => e.category, GD = (e) => e.adjustments.trashed === !0, KD = (e) => e.adjustments.pinned === !0, qD = (e) => Array.isArray(e.adjustments.tags) ? e.adjustments.tags.map(String) : [], JD = ME("people", () => {
-	let e = PE(), t = XE(), n = QE(), r = _D(), i = /* @__PURE__ */ Cr([]), a = /* @__PURE__ */ Cr(null), o = /* @__PURE__ */ Cr({}), s = /* @__PURE__ */ R(!1), c = /* @__PURE__ */ R(null), l = /* @__PURE__ */ R("party"), u = /* @__PURE__ */ R("manual"), d = /* @__PURE__ */ R(""), f = /* @__PURE__ */ R(!1), p = /* @__PURE__ */ R([]), m = 0, h = 0, g, _ = Promise.resolve(), v = _, y = null, b = null, x = null, S = /* @__PURE__ */ new Set(), C = () => t.owner?.ownerKey ?? null, w = () => e.svc().backend.people, T = () => e.svc().backend.views, E = (e) => e instanceof Error ? e.message : String(e);
+}], JD = (e) => e.category, YD = (e) => e.adjustments.trashed === !0, XD = (e) => e.adjustments.pinned === !0, ZD = (e) => Array.isArray(e.adjustments.tags) ? e.adjustments.tags.map(String) : [], QD = IE("people", () => {
+	let e = RE(), t = eD(), n = nD(), r = xD(), i = /* @__PURE__ */ Cr([]), a = /* @__PURE__ */ Cr(null), o = /* @__PURE__ */ Cr({}), s = /* @__PURE__ */ R(!1), c = /* @__PURE__ */ R(null), l = /* @__PURE__ */ R("party"), u = /* @__PURE__ */ R("manual"), d = /* @__PURE__ */ R(""), f = /* @__PURE__ */ R(!1), p = /* @__PURE__ */ R([]), m = 0, h = 0, g, _ = Promise.resolve(), v = _, y = null, b = null, x = null, S = /* @__PURE__ */ new Set(), C = () => t.owner?.ownerKey ?? null, w = () => e.svc().backend.people, T = () => e.svc().backend.views, E = (e) => e instanceof Error ? e.message : String(e);
 	function D(e, t, n = e) {
 		m++, _ = e, v = n, i.value = [], o.value = {}, a.value = null, c.value = null, s.value = !1, p.value = [], y = null, b = null, x = null, S.clear(), g = void 0, t && r.windowOpen && r.page === "people" && te();
 	}
@@ -18962,7 +19017,7 @@ var HD = [
 				let r = new Set(pe.value.map((e) => e.id)), s = [...t.filter((e) => r.has(e.id)), ...t.filter((e) => !r.has(e.id))], c = s.filter((e) => r.has(e.id)).length;
 				for (let [t, { id: r }] of s.entries()) {
 					for (t === c && c > 0 && c < s.length && n === m && await ae(), await new Promise((e) => setTimeout(e, 0)); n === m && (x || S.size);) await Promise.allSettled(x ? [x, ...S] : [...S]);
-					if (n !== m || (await VD(), n !== m)) return;
+					if (n !== m || (await GD(), n !== m)) return;
 					if (o.value[r]?.status === "complete") continue;
 					let i = w().load(e, [r]);
 					b = i;
@@ -19026,29 +19081,29 @@ var HD = [
 		if (y) return y;
 		g !== t.workspace && await ae();
 	}
-	let se = B(() => i.value.filter((e) => !GD(e))), ce = B(() => i.value.filter(GD)), le = B(() => ({
+	let se = B(() => i.value.filter((e) => !YD(e))), ce = B(() => i.value.filter(YD)), le = B(() => ({
 		all: se.value.length,
 		trash: ce.value.length,
-		...Object.fromEntries(HD.map((e) => [e.id, se.value.filter((t) => WD(t) === e.id).length]))
+		...Object.fromEntries(KD.map((e) => [e.id, se.value.filter((t) => JD(t) === e.id).length]))
 	})), ue = (e, t) => !t || [
 		e.name,
 		e.race ?? "",
 		e.background ?? "",
 		...e.classes.map((e) => e.name),
-		...qD(e)
+		...ZD(e)
 	].some((e) => e.toLowerCase().includes(t)), de = (e) => {
 		let t = u.value === "name" ? [...e].sort((e, t) => e.name.localeCompare(t.name, "zh")) : e;
-		return [...t.filter(KD), ...t.filter((e) => !KD(e))];
-	}, fe = (e) => de(se.value.filter((t) => WD(t) === e)), pe = B(() => {
+		return [...t.filter(XD), ...t.filter((e) => !XD(e))];
+	}, fe = (e) => de(se.value.filter((t) => JD(t) === e)), pe = B(() => {
 		let e = d.value.trim().toLowerCase();
 		if (l.value === "trash") return de(ce.value.filter((t) => ue(t, e)));
 		let t = se.value.filter((t) => ue(t, e));
-		return de(l.value === "all" ? t : t.filter((e) => WD(e) === l.value));
+		return de(l.value === "all" ? t : t.filter((e) => JD(e) === l.value));
 	}), me = B(() => {
 		let e = d.value.trim().toLowerCase();
-		return !e || l.value === "all" || l.value === "trash" || pe.value.length ? null : HD.map((t) => ({
+		return !e || l.value === "all" || l.value === "trash" || pe.value.length ? null : KD.map((t) => ({
 			...t,
-			n: se.value.filter((n) => WD(n) === t.id && ue(n, e)).length
+			n: se.value.filter((n) => JD(n) === t.id && ue(n, e)).length
 		})).find((e) => e.id !== l.value && e.n > 0) ?? null;
 	});
 	function he(e) {
@@ -19097,7 +19152,7 @@ var HD = [
 		}
 		return a && await ae(), n.undoable(e, () => ye(r)), !0;
 	}
-	let Se = (e) => e.length === 1 ? `「${i.value.find((t) => t.id === e[0])?.name ?? ""}」` : `${e.length} 个人物`, Ce = (e, t) => xe(`已把${Se(e)}移到${HD.find((e) => e.id === t)?.label}`, 1, async (n) => {
+	let Se = (e) => e.length === 1 ? `「${i.value.find((t) => t.id === e[0])?.name ?? ""}」` : `${e.length} 个人物`, Ce = (e, t) => xe(`已把${Se(e)}移到${KD.find((e) => e.id === t)?.label}`, 1, async (n) => {
 		await w().adjust(n, e, { category: t });
 	}), we = (e, t) => xe(`${t ? "已置顶" : "已取消置顶"}${Se(e)}`, 1, async (n) => {
 		await w().adjust(n, e, { pinned: t ? !0 : null });
@@ -19139,7 +19194,7 @@ var HD = [
 			if (r !== m) return;
 			n = o.built.id;
 			let s = o.kernel.actors.find((e) => e.id === n);
-			s && (h++, i.value = [...i.value.filter((e) => e.id !== n), ...YT([s])], ee([{
+			s && (h++, i.value = [...i.value.filter((e) => e.id !== n), ...$T([s])], ee([{
 				id: n,
 				name: s.name,
 				status: "complete"
@@ -19147,13 +19202,13 @@ var HD = [
 		}, !1) ? n : null;
 	}
 	async function A(e, t = {}) {
-		if (!await MD({
+		if (!await ID({
 			title: "彻底删除",
 			message: `彻底删除${Se(e)}？删除后不在回收站里，只能用提示条的「撤销」马上找回。`,
 			confirmLabel: "彻底删除",
 			danger: !0
 		})) return !1;
-		let n = hD().before(e, t), r = await xe(`已彻底删除${Se(e)}`, 1, async (t) => {
+		let n = yD().before(e, t), r = await xe(`已彻底删除${Se(e)}`, 1, async (t) => {
 			await w().purge(t, e), p.value = [];
 		});
 		return r && n(), r;
@@ -19210,7 +19265,7 @@ var HD = [
 		purge: A,
 		commitGroup: Ee
 	};
-}), YD = {
+}), $D = {
 	crosshair: "<path d=\"M232,120h-8.34A96.14,96.14,0,0,0,136,32.34V24a8,8,0,0,0-16,0v8.34A96.14,96.14,0,0,0,32.34,120H24a8,8,0,0,0,0,16h8.34A96.14,96.14,0,0,0,120,223.66V232a8,8,0,0,0,16,0v-8.34A96.14,96.14,0,0,0,223.66,136H232a8,8,0,0,0,0-16Zm-96,87.6V200a8,8,0,0,0-16,0v7.6A80.15,80.15,0,0,1,48.4,136H56a8,8,0,0,0,0-16H48.4A80.15,80.15,0,0,1,120,48.4V56a8,8,0,0,0,16,0V48.4A80.15,80.15,0,0,1,207.6,120H200a8,8,0,0,0,0,16h7.6A80.15,80.15,0,0,1,136,207.6ZM128,88a40,40,0,1,0,40,40A40,40,0,0,0,128,88Zm0,64a24,24,0,1,1,24-24A24,24,0,0,1,128,152Z\"/>",
 	pause: "<path d=\"M200,32H160a16,16,0,0,0-16,16V208a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm0,176H160V48h40ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Zm0,176H56V48H96Z\"/>",
 	repeat: "<path d=\"M24,128A72.08,72.08,0,0,1,96,56H204.69L194.34,45.66a8,8,0,0,1,11.32-11.32l24,24a8,8,0,0,1,0,11.32l-24,24a8,8,0,0,1-11.32-11.32L204.69,72H96a56.06,56.06,0,0,0-56,56,8,8,0,0,1-16,0Zm200-8a8,8,0,0,0-8,8,56.06,56.06,0,0,1-56,56H51.31l10.35-10.34a8,8,0,0,0-11.32-11.32l-24,24a8,8,0,0,0,0,11.32l24,24a8,8,0,0,0,11.32-11.32L51.31,200H160a72.08,72.08,0,0,0,72-72A8,8,0,0,0,224,120Z\"/>",
@@ -19372,18 +19427,18 @@ var HD = [
 	eraser: "<path d=\"M225,80.4,183.6,39a24,24,0,0,0-33.94,0L31,157.66a24,24,0,0,0,0,33.94l30.06,30.06A8,8,0,0,0,66.74,224H216a8,8,0,0,0,0-16h-84.7L225,114.34A24,24,0,0,0,225,80.4ZM108.68,208H70.05L42.33,180.28a8,8,0,0,1,0-11.31L96,115.31,148.69,168Zm105-105L160,156.69,107.31,104,161,50.34a8,8,0,0,1,11.32,0l41.38,41.38a8,8,0,0,1,0,11.31Z\"/>",
 	"seal-check": "<path d=\"M225.86,102.82c-3.77-3.94-7.67-8-9.14-11.57-1.36-3.27-1.44-8.69-1.52-13.94-.15-9.76-.31-20.82-8-28.51s-18.75-7.85-28.51-8c-5.25-.08-10.67-.16-13.94-1.52-3.56-1.47-7.63-5.37-11.57-9.14C146.28,23.51,138.44,16,128,16s-18.27,7.51-25.18,14.14c-3.94,3.77-8,7.67-11.57,9.14C88,40.64,82.56,40.72,77.31,40.8c-9.76.15-20.82.31-28.51,8S41,67.55,40.8,77.31c-.08,5.25-.16,10.67-1.52,13.94-1.47,3.56-5.37,7.63-9.14,11.57C23.51,109.72,16,117.56,16,128s7.51,18.27,14.14,25.18c3.77,3.94,7.67,8,9.14,11.57,1.36,3.27,1.44,8.69,1.52,13.94.15,9.76.31,20.82,8,28.51s18.75,7.85,28.51,8c5.25.08,10.67.16,13.94,1.52,3.56,1.47,7.63,5.37,11.57,9.14C109.72,232.49,117.56,240,128,240s18.27-7.51,25.18-14.14c3.94-3.77,8-7.67,11.57-9.14,3.27-1.36,8.69-1.44,13.94-1.52,9.76-.15,20.82-.31,28.51-8s7.85-18.75,8-28.51c.08-5.25.16-10.67,1.52-13.94,1.47-3.56,5.37-7.63,9.14-11.57C232.49,146.28,240,138.44,240,128S232.49,109.73,225.86,102.82Zm-11.55,39.29c-4.79,5-9.75,10.17-12.38,16.52-2.52,6.1-2.63,13.07-2.73,19.82-.1,7-.21,14.33-3.32,17.43s-10.39,3.22-17.43,3.32c-6.75.1-13.72.21-19.82,2.73-6.35,2.63-11.52,7.59-16.52,12.38S132,224,128,224s-9.15-4.92-14.11-9.69-10.17-9.75-16.52-12.38c-6.1-2.52-13.07-2.63-19.82-2.73-7-.1-14.33-.21-17.43-3.32s-3.22-10.39-3.32-17.43c-.1-6.75-.21-13.72-2.73-19.82-2.63-6.35-7.59-11.52-12.38-16.52S32,132,32,128s4.92-9.15,9.69-14.11,9.75-10.17,12.38-16.52c2.52-6.1,2.63-13.07,2.73-19.82.1-7,.21-14.33,3.32-17.43S70.51,56.9,77.55,56.8c6.75-.1,13.72-.21,19.82-2.73,6.35-2.63,11.52-7.59,16.52-12.38S124,32,128,32s9.15,4.92,14.11,9.69,10.17,9.75,16.52,12.38c6.1,2.52,13.07,2.63,19.82,2.73,7,.1,14.33.21,17.43,3.32s3.22,10.39,3.32,17.43c.1,6.75.21,13.72,2.73,19.82,2.63,6.35,7.59,11.52,12.38,16.52S224,124,224,128,219.08,137.15,214.31,142.11ZM173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34Z\"/>",
 	"link-break": "<path d=\"M198.63,57.37a32,32,0,0,0-45.19-.06L141.79,69.52a8,8,0,0,1-11.58-11l11.72-12.29a1.59,1.59,0,0,1,.13-.13,48,48,0,0,1,67.88,67.88,1.59,1.59,0,0,1-.13.13l-12.29,11.72a8,8,0,0,1-11-11.58l12.21-11.65A32,32,0,0,0,198.63,57.37ZM114.21,186.48l-11.65,12.21a32,32,0,0,1-45.25-45.25l12.21-11.65a8,8,0,0,0-11-11.58L46.19,141.93a1.59,1.59,0,0,0-.13.13,48,48,0,0,0,67.88,67.88,1.59,1.59,0,0,0,.13-.13l11.72-12.29a8,8,0,1,0-11.58-11ZM216,152H192a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16ZM40,104H64a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16Zm120,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V192A8,8,0,0,0,160,184ZM96,72a8,8,0,0,0,8-8V40a8,8,0,0,0-16,0V64A8,8,0,0,0,96,72Z\"/>"
-}, XD = [
+}, eO = [
 	"width",
 	"height",
 	"innerHTML"
-], ZD = /* @__PURE__ */ Sa({
+], tO = /* @__PURE__ */ Sa({
 	__name: "Icon",
 	props: {
 		name: {},
 		size: {}
 	},
 	setup(e) {
-		let t = e, n = B(() => YD[t.name] ?? ""), r = B(() => `${t.size ?? 18}px`);
+		let t = e, n = B(() => $D[t.name] ?? ""), r = B(() => `${t.size ?? 18}px`);
 		return (e, t) => (z(), Ic("svg", {
 			class: "trpg-icon",
 			viewBox: "0 0 256 256",
@@ -19393,24 +19448,24 @@ var HD = [
 			width: r.value,
 			height: r.value,
 			innerHTML: n.value
-		}, null, 8, XD));
+		}, null, 8, eO));
 	}
-}), QD = [
+}), nO = [
 	"data-on",
 	"data-mixed",
 	"data-dl",
 	"data-disabled"
-], $D = [
+], rO = [
 	"disabled",
 	"indeterminate",
 	"aria-label"
-], eO = {
+], iO = {
 	class: "trpg-check__box",
 	"aria-hidden": "true"
-}, tO = { class: "trpg-check__text" }, nO = {
+}, aO = { class: "trpg-check__text" }, oO = {
 	key: 0,
 	class: "trpg-dl"
-}, rO = /* @__PURE__ */ Sa({
+}, sO = /* @__PURE__ */ Sa({
 	__name: "Checkbox",
 	props: /*@__PURE__*/ ts({
 		disabled: { type: Boolean },
@@ -19440,45 +19495,45 @@ var HD = [
 				disabled: e.disabled,
 				indeterminate: e.indeterminate,
 				"aria-label": e.label
-			}, null, 8, $D), [[Cd, t.value]]),
-			Uc("i", eO, [t.value ? (z(), Lc(ZD, {
+			}, null, 8, rO), [[Cd, t.value]]),
+			Uc("i", iO, [t.value ? (z(), Lc(tO, {
 				key: 0,
 				name: "check",
 				size: 12
 			})) : Xc("", !0)]),
-			Uc("span", tO, [Fo(n.$slots, "default")]),
-			e.dl ? (z(), Ic("span", nO, [Wc(ZD, {
+			Uc("span", aO, [Fo(n.$slots, "default")]),
+			e.dl ? (z(), Ic("span", oO, [Wc(tO, {
 				name: "download-simple",
 				size: 11
 			}), r[1] ||= Jc("已下载", -1)])) : Xc("", !0)
-		], 8, QD));
+		], 8, nO));
 	}
-}), iO = {
+}), cO = {
 	class: "trpg-confirm",
 	"data-testid": "dependency-preview"
-}, aO = { class: "trpg-confirm__message" }, oO = {
+}, lO = { class: "trpg-confirm__message" }, uO = {
 	class: "trpg-confirm__scroll",
 	tabindex: "0"
-}, sO = {
+}, dO = {
 	key: 0,
 	class: "trpg-confirm__section",
 	"data-tone": "must"
-}, cO = { class: "trpg-confirm__h" }, lO = { class: "trpg-confirm__details" }, uO = {
+}, fO = { class: "trpg-confirm__h" }, pO = { class: "trpg-confirm__details" }, mO = {
 	key: 1,
 	class: "trpg-confirm__section",
 	"data-tone": "must"
-}, dO = { class: "trpg-confirm__h" }, fO = {
+}, hO = { class: "trpg-confirm__h" }, gO = {
 	key: 1,
 	class: "lib-muted"
-}, pO = {
+}, _O = {
 	key: 2,
 	class: "trpg-confirm__section",
 	"data-tone": "info"
-}, mO = { class: "trpg-confirm__h" }, hO = { class: "trpg-confirm__details" }, gO = {
+}, vO = { class: "trpg-confirm__h" }, yO = { class: "trpg-confirm__details" }, bO = {
 	key: 3,
 	class: "trpg-confirm__section",
 	"data-tone": "keep"
-}, _O = { class: "trpg-confirm__h" }, vO = { class: "trpg-confirm__details" }, yO = { class: "trpg-confirm__actions" }, bO = /* @__PURE__ */ Sa({
+}, xO = { class: "trpg-confirm__h" }, SO = { class: "trpg-confirm__details" }, CO = { class: "trpg-confirm__actions" }, wO = /* @__PURE__ */ Sa({
 	__name: "DependencyPreviewPage",
 	props: {
 		name: {},
@@ -19494,30 +19549,30 @@ var HD = [
 				books: a.value.filter((e) => e.book && c.value[e.source]).map((e) => e.book)
 			});
 		}
-		return (t, n) => (z(), Ic("div", iO, [
-			Uc("p", aO, "下载《" + zt(e.name) + "》时，它依赖的包会按作者程序一起装上，缺了它们这个包读不出来。", 1),
-			Uc("div", oO, [
-				r.value.length ? (z(), Ic("section", sO, [
-					Uc("h4", cO, [n[3] ||= Jc("会一起下载的依赖包", -1), Uc("small", null, zt(r.value.length), 1)]),
-					Uc("ul", lO, [(z(!0), Ic(Ec, null, No(r.value, (e) => (z(), Ic("li", { key: e.source }, zt(u(e.file)), 1))), 128))]),
+		return (t, n) => (z(), Ic("div", cO, [
+			Uc("p", lO, "下载《" + zt(e.name) + "》时，它依赖的包会按作者程序一起装上，缺了它们这个包读不出来。", 1),
+			Uc("div", uO, [
+				r.value.length ? (z(), Ic("section", dO, [
+					Uc("h4", fO, [n[3] ||= Jc("会一起下载的依赖包", -1), Uc("small", null, zt(r.value.length), 1)]),
+					Uc("ul", pO, [(z(!0), Ic(Ec, null, No(r.value, (e) => (z(), Ic("li", { key: e.source }, zt(u(e.file)), 1))), 128))]),
 					n[4] ||= Uc("p", { class: "lib-muted lib-small" }, "它们自己的依赖也会一起装上。", -1)
 				])) : Xc("", !0),
-				a.value.length ? (z(), Ic("section", uO, [Uc("h4", dO, [n[5] ||= Jc("还需要这些官方书", -1), Uc("small", null, zt(a.value.length), 1)]), (z(!0), Ic(Ec, null, No(a.value, (e) => (z(), Ic(Ec, { key: e.source }, [e.book ? (z(), Lc(rO, {
+				a.value.length ? (z(), Ic("section", mO, [Uc("h4", hO, [n[5] ||= Jc("还需要这些官方书", -1), Uc("small", null, zt(a.value.length), 1)]), (z(!0), Ic(Ec, null, No(a.value, (e) => (z(), Ic(Ec, { key: e.source }, [e.book ? (z(), Lc(sO, {
 					key: 0,
 					modelValue: c.value[e.source],
 					"onUpdate:modelValue": (t) => c.value[e.source] = t
 				}, {
 					default: Mi(() => [Jc("一起下载《" + zt(e.book.name) + "》", 1)]),
 					_: 2
-				}, 1032, ["modelValue", "onUpdate:modelValue"])) : (z(), Ic("p", fO, zt(e.source) + "（书目里找不到，请到【下载】页的官方资料里找）", 1))], 64))), 128))])) : Xc("", !0),
-				s.value.length ? (z(), Ic("section", pO, [
-					Uc("h4", mO, [n[6] ||= Jc("找不到的依赖", -1), Uc("small", null, zt(s.value.length), 1)]),
-					Uc("ul", hO, [(z(!0), Ic(Ec, null, No(s.value, (e) => (z(), Ic("li", { key: e }, zt(e), 1))), 128))]),
+				}, 1032, ["modelValue", "onUpdate:modelValue"])) : (z(), Ic("p", gO, zt(e.source) + "（书目里找不到，请到【下载】页的官方资料里找）", 1))], 64))), 128))])) : Xc("", !0),
+				s.value.length ? (z(), Ic("section", _O, [
+					Uc("h4", vO, [n[6] ||= Jc("找不到的依赖", -1), Uc("small", null, zt(s.value.length), 1)]),
+					Uc("ul", yO, [(z(!0), Ic(Ec, null, No(s.value, (e) => (z(), Ic("li", { key: e }, zt(e), 1))), 128))]),
 					n[7] ||= Uc("p", { class: "lib-muted lib-small" }, "自制仓库和官方书目里都没有，这个包可能读不全。", -1)
 				])) : Xc("", !0),
-				i.value.length || o.value.length ? (z(), Ic("section", gO, [Uc("h4", _O, [n[8] ||= Jc("已经装好的依赖", -1), Uc("small", null, zt(i.value.length + o.value.length), 1)]), Uc("ul", vO, [(z(!0), Ic(Ec, null, No(i.value, (e) => (z(), Ic("li", { key: e.source }, zt(u(e.file)), 1))), 128)), (z(!0), Ic(Ec, null, No(o.value, (e) => (z(), Ic("li", { key: e.source }, zt(e.book?.name ?? e.source), 1))), 128))])])) : Xc("", !0)
+				i.value.length || o.value.length ? (z(), Ic("section", bO, [Uc("h4", xO, [n[8] ||= Jc("已经装好的依赖", -1), Uc("small", null, zt(i.value.length + o.value.length), 1)]), Uc("ul", SO, [(z(!0), Ic(Ec, null, No(i.value, (e) => (z(), Ic("li", { key: e.source }, zt(u(e.file)), 1))), 128)), (z(!0), Ic(Ec, null, No(o.value, (e) => (z(), Ic("li", { key: e.source }, zt(e.book?.name ?? e.source), 1))), 128))])])) : Xc("", !0)
 			]),
-			Wc(rO, {
+			Wc(sO, {
 				modelValue: l.value,
 				"onUpdate:modelValue": n[0] ||= (e) => l.value = e,
 				"data-testid": "dependency-dont-ask"
@@ -19525,7 +19580,7 @@ var HD = [
 				default: Mi(() => [...n[9] ||= [Jc("以后下载不再提示（依赖仍会自动一起装）", -1)]]),
 				_: 1
 			}, 8, ["modelValue"]),
-			Uc("div", yO, [Uc("button", {
+			Uc("div", CO, [Uc("button", {
 				class: "trpg-btn",
 				type: "button",
 				onClick: n[1] ||= (e) => d(!1)
@@ -19539,40 +19594,40 @@ var HD = [
 	}
 });
 // src/ui/libview/deps-flow.ts
-async function xO(e, t) {
-	let n = pD(), r = () => void xO(e, t);
+async function TO(e, t) {
+	let n = _D(), r = () => void TO(e, t);
 	try {
 		let i = t.kind === "adventure" ? await e.backend.library.downloads.adventure(t.set, t.id) : await e.backend.library.downloads.official(t.set, { books: [t.id] });
-		for (let e of i.tasks) n.rememberTask(e.taskId, t.kind === "adventure" ? `冒险《${t.name}》` : uD(e.setId, [t.name]), r);
+		for (let e of i.tasks) n.rememberTask(e.taskId, t.kind === "adventure" ? `冒险《${t.name}》` : mD(e.setId, [t.name]), r);
 		n.refresh();
 	} catch (n) {
-		await EO(e, n, `下载《${t.name}》`, {
+		await AO(e, n, `下载《${t.name}》`, {
 			success: () => {},
 			error: () => {}
 		}, r);
 	}
 }
-async function SO(e, t, n, r, i, a) {
+async function EO(e, t, n, r, i, a) {
 	let o = [...n].map(String), s = null;
-	return (await pD().trackBrew(e.backend.library.tasks, t, `deps:${t}:${o.join(",")}`, r, async (n, c) => {
+	return (await _D().trackBrew(e.backend.library.tasks, t, `deps:${t}:${o.join(",")}`, r, async (n, c) => {
 		let l;
 		try {
 			l = (await e.backend.library.downloads.brewSources(t, o, c)).result;
 		} catch (t) {
-			return c.throwIfAborted(), console.error("[trpg-assistant] 补装依赖失败", t), s = t instanceof Error ? t.message : String(t), wO(t) ? (await EO(e, t, `补装${r}`, i), { reported: s }) : s;
+			return c.throwIfAborted(), console.error("[trpg-assistant] 补装依赖失败", t), s = t instanceof Error ? t.message : String(t), OO(t) ? (await AO(e, t, `补装${r}`, i), { reported: s }) : s;
 		}
 		return c.throwIfAborted(), l.value.notFound.length ? s = `自制仓库里找不到：${l.value.notFound.join("、")}` : l.value.added.length || (s = l.errors[0] ?? "没有装上任何包"), l.value.added.length && a && a().catch((e) => console.error("[trpg-assistant] 装完依赖后刷新失败", e)), s || (i.success(`已装好 ${l.value.added.length} 个依赖包`), null);
-	}, () => void SO(e, t, o, r, i, a))).status === "cancelled" ? "已取消下载" : s;
+	}, () => void EO(e, t, o, r, i, a))).status === "cancelled" ? "已取消下载" : s;
 }
-async function CO(e, t, n, r, i) {
+async function DO(e, t, n, r, i) {
 	if (r) return [];
 	let a = [];
 	for (let t of n) a.push(await e.backend.library.brewDependencyPreview(t.setId, t.url));
 	if (!a.some((e) => e.brew.length || e.official.length || e.unknown.length)) return [];
-	let o = await yD({
+	let o = await CD({
 		key: `deps:${t}`,
 		title: "一起下载的依赖",
-		component: yr(bO),
+		component: yr(wO),
 		props: (e) => ({
 			name: t,
 			previews: a,
@@ -19585,11 +19640,11 @@ async function CO(e, t, n, r, i) {
 	});
 	return o.ok ? (o.dontAsk && await i(), o.books) : null;
 }
-var wO = (e) => !!e && typeof e == "object" && e.name === "BrewDependencyError" && Array.isArray(e.missing) && e.missing.length > 0, TO = (e, t) => (e ?? t).replace(/\.json$/, "").replace(/^[^;]+;\s*/, "");
-async function EO(e, t, n, r, i) {
+var OO = (e) => !!e && typeof e == "object" && e.name === "BrewDependencyError" && Array.isArray(e.missing) && e.missing.length > 0, kO = (e, t) => (e ?? t).replace(/\.json$/, "").replace(/^[^;]+;\s*/, "");
+async function AO(e, t, n, r, i) {
 	console.error(`[trpg-assistant] ${n}没有成功`, t);
-	let a = $E(), o = `err:${n}`, s = () => a.dismiss(o);
-	if (!wO(t)) {
+	let a = rD(), o = `err:${n}`, s = () => a.dismiss(o);
+	if (!OO(t)) {
 		let e = t instanceof Error ? t.message : String(t);
 		a.show({
 			key: o,
@@ -19607,17 +19662,17 @@ async function EO(e, t, n, r, i) {
 	c.length && d.push({
 		label: "下载依赖包",
 		run: () => {
-			s(), SO(e, t.setId, c, `依赖包 ${c.join("、")}`, r);
+			s(), EO(e, t.setId, c, `依赖包 ${c.join("、")}`, r);
 		}
 	});
 	for (let n of l.filter((e) => u.has(e.docIdLocal))) d.push({
-		label: `删除《${TO(n.filename, n.docIdLocal)}》`,
+		label: `删除《${kO(n.filename, n.docIdLocal)}》`,
 		run: () => {
-			Promise.resolve().then(() => NO).then(({ removeTarget: i }) => i(e, {
+			Promise.resolve().then(() => LO).then(({ removeTarget: i }) => i(e, {
 				kind: "brew",
 				setId: t.setId,
 				docIdLocals: [n.docIdLocal]
-			}, TO(n.filename, n.docIdLocal), !1, r)).then((e) => {
+			}, kO(n.filename, n.docIdLocal), !1, r)).then((e) => {
 				e && s();
 			});
 		}
@@ -19628,7 +19683,7 @@ async function EO(e, t, n, r, i) {
 			s(), i();
 		}
 	});
-	let f = l.map((e) => `《${TO(e.filename, e.docIdLocal)}》`).join("、");
+	let f = l.map((e) => `《${kO(e.filename, e.docIdLocal)}》`).join("、");
 	a.show({
 		key: o,
 		text: `${n}没有完成：缺依赖包 ${c.join("、")}${f ? `（${f}需要它）` : ""}。这次改动已取消，原有内容没有变化。`,
@@ -19636,19 +19691,19 @@ async function EO(e, t, n, r, i) {
 	});
 }
 // src/ui/format.ts
-var DO = (e) => String(e).padStart(2, "0");
-function OO(e) {
+var jO = (e) => String(e).padStart(2, "0");
+function MO(e) {
 	let t = new Date(e);
-	return `${t.getMonth() + 1}月${t.getDate()}日 ${DO(t.getHours())}:${DO(t.getMinutes())}`;
+	return `${t.getMonth() + 1}月${t.getDate()}日 ${jO(t.getHours())}:${jO(t.getMinutes())}`;
 }
-function kO(e) {
+function NO(e) {
 	let t = new Date(e);
-	return `${DO(t.getHours())}:${DO(t.getMinutes())}`;
+	return `${jO(t.getHours())}:${jO(t.getMinutes())}`;
 }
-function AO(e) {
+function PO(e) {
 	return e >= 1048576 ? `${(e / 1024 / 1024).toFixed(1).replace(/\.0$/, "")}MB` : e >= 1024 ? `${Math.round(e / 1024)}KB` : `${e}B`;
 }
-function jO(e) {
+function FO(e) {
 	let { partyNames: t, location: n, round: r } = e.summary;
 	return [
 		t.slice(0, 3).join("、"),
@@ -19656,22 +19711,22 @@ function jO(e) {
 		r ? `第 ${r} 轮` : ""
 	].filter(Boolean).join(" · ");
 }
-function MO(e) {
+function IO(e) {
 	return e instanceof Error ? e.message : String(e);
 }
 // src/ui/libview/actions.ts
-var NO = /* @__PURE__ */ o({
-	impactSections: () => IO,
-	removeSource: () => BO,
-	removeTarget: () => zO,
-	removeTargets: () => RO,
-	saveToMine: () => VO,
-	targetOf: () => FO
-}), PO = async (e, t) => {
+var LO = /* @__PURE__ */ o({
+	impactSections: () => BO,
+	removeSource: () => WO,
+	removeTarget: () => UO,
+	removeTargets: () => HO,
+	saveToMine: () => GO,
+	targetOf: () => zO
+}), RO = async (e, t) => {
 	let n = await e.backend.library.brewPacks.list(t.set);
 	return t.pack ? n.find((e) => e.docIdLocal === t.pack.docIdLocal) ?? null : n.find((e) => e.sources.some((e) => e.toLowerCase() === t.source.toLowerCase())) ?? null;
 };
-function FO(e) {
+function zO(e) {
 	return t(e.set).kind === "official" ? e.kind === "adventure" && e.id ? {
 		kind: "official",
 		setId: e.set,
@@ -19687,7 +19742,7 @@ function FO(e) {
 		docIdLocals: e.pack ? [e.pack.docIdLocal] : []
 	};
 }
-function IO(e, t) {
+function BO(e, t) {
 	let n = e.packs.filter((e) => e.mustRemove), r = e.packs.filter((e) => !e.mustRemove), i = [
 		...e.houseRules.length ? [`${e.houseRules.length} 条房规用到它`] : [],
 		...e.choices.length ? [`${e.choices.length} 处编辑 / 覆盖（按包编号保存，重装后自动套用）`] : [],
@@ -19716,46 +19771,46 @@ function IO(e, t) {
 		}] : []
 	];
 }
-var LO = (e, t) => {
+var VO = (e, t) => {
 	let n = new Set(t.map((e) => e.setId));
 	return e.targets.filter((e) => !n.has(e.setId)).reduce((e, t) => e + (t.kind === "brew" ? t.docIdLocals.length : (t.bookIds?.length ?? 0) + (t.adventureIds?.length ?? 0) || 1), 0);
 };
-async function RO(e, t, n, r, i) {
+async function HO(e, t, n, r, i) {
 	if (t.some((e) => e.kind === "brew" && !e.docIdLocals.length)) return i.error("找不到这个包的安装记录"), !1;
 	if (!t.length) return !1;
 	let a = t.every((e) => e.kind === "official"), o = a ? "卸载" : "删除", s = n.length === 1 ? `《${n[0]}》` : `选中的 ${n.length} 项`;
 	for (let c = 0; c < 2; c++) try {
-		let [l, u] = await Promise.all([e.backend.removalImpactMany(t), e.backend.removalSizes(t).catch(() => null)]), d = LO(l, t);
-		if ((!r || l.packs.some((e) => e.mustRemove) || c > 0 || n.length > 1) && !await MD({
+		let [l, u] = await Promise.all([e.backend.removalImpactMany(t), e.backend.removalSizes(t).catch(() => null)]), d = VO(l, t);
+		if ((!r || l.packs.some((e) => e.mustRemove) || c > 0 || n.length > 1) && !await ID({
 			title: `${o}${s}？`,
 			message: [
 				c > 0 ? "刚才的预览之后资料有变化，下面是重新算的影响。" : "",
 				d ? `另一种语言的同一份（${d} 项）也会一起${o}。` : "",
-				u?.total == null ? "占用大小暂时算不出。" : a ? `所选文件最多约 ${AO(u.total)}，其他资料仍需要的文件会保留。` : `共占用约 ${AO(u.total)}。`,
+				u?.total == null ? "占用大小暂时算不出。" : a ? `所选文件最多约 ${PO(u.total)}，其他资料仍需要的文件会保留。` : `共占用约 ${PO(u.total)}。`,
 				a ? "之后可以在【下载】页重新下载。" : ""
 			].filter(Boolean).join(""),
-			sections: IO(l, n),
+			sections: BO(l, n),
 			confirmLabel: `确认${o}`,
 			danger: !0
 		})) return !1;
 		let f = await e.backend.removalExecuteMany(l);
-		return i.success(`已${o}${s}${f.reclaim ? `，腾出约 ${AO(f.reclaim.bytes)}` : ""}`), !0;
+		return i.success(`已${o}${s}${f.reclaim ? `，腾出约 ${PO(f.reclaim.bytes)}` : ""}`), !0;
 	} catch (r) {
 		let a = r instanceof Error ? r.message : String(r);
 		if (c === 0 && /重新预览/.test(a)) continue;
 		let l = r.remaining;
-		return await ND().refresh(e), await EO(e, r, `${o}${s}`, i, () => void RO(e, l?.length ? l : t, n, !1, i)), !1;
+		return await LD().refresh(e), await AO(e, r, `${o}${s}`, i, () => void HO(e, l?.length ? l : t, n, !1, i)), !1;
 	}
 	return !1;
 }
-function zO(e, t, n, r, i) {
-	return RO(e, [t], [n], r, i);
+function UO(e, t, n, r, i) {
+	return HO(e, [t], [n], r, i);
 }
-function BO(e, t, n, r) {
-	return RO(e, [FO(t)], [t.name], n, r);
+function WO(e, t, n, r) {
+	return HO(e, [zO(t)], [t.name], n, r);
 }
-async function VO(e, n, r, i) {
-	if (!await MD({
+async function GO(e, n, r, i) {
+	if (!await ID({
 		title: "复制成我的",
 		message: `把《${n.name}》整本复制一份，放进【我的库】成为一个新包：`,
 		details: [
@@ -19765,7 +19820,7 @@ async function VO(e, n, r, i) {
 		],
 		confirmLabel: "复制"
 	})) return !1;
-	let a = QE(), o = a.push("status", `正在复制《${n.name}》…大书要十几秒`);
+	let a = nD(), o = a.push("status", `正在复制《${n.name}》…大书要十几秒`);
 	try {
 		let s = t(n.set).codeSet, c;
 		if (t(n.set).kind === "official") c = await e.backend.library.custom.saveToMine(s, {
@@ -19773,7 +19828,7 @@ async function VO(e, n, r, i) {
 			source: n.source
 		});
 		else {
-			let t = await PO(e, n);
+			let t = await RO(e, n);
 			if (!t) return a.dismiss(o), r.error("找不到这个包的安装记录"), !1;
 			c = await e.backend.library.custom.saveToMine(s, {
 				kind: "pack",
@@ -19783,9 +19838,9 @@ async function VO(e, n, r, i) {
 		return a.dismiss(o), a.push("success", `已复制成我的：${c.full ?? n.name}`, i ? { actions: [{
 			label: "打开",
 			run: () => i(c.id)
-		}] } : void 0), await ND().loadPairs(e), !0;
+		}] } : void 0), await LD().loadPairs(e), !0;
 	} catch (e) {
 		return a.dismiss(o), console.error("[trpg-assistant] 复制成我的失败", e), r.error(e instanceof Error ? e.message : "复制没有成功"), !1;
 	}
 }
-export { UT as $, rf as $a, ut as $c, im as $i, vx as $n, Sa as $o, xy as $r, Ri as $s, aw as $t, gD as A, Ff as Aa, Gr as Ac, Gm as Ai, eS as An, Ec as Ao, nb as Ar, so as As, Ow as At, RE as B, Tf as Ba, ur as Bc, hm as Bi, Ux as Bn, B as Bo, Sb as Br, Fi as Bs, tw as Bt, JD as C, up as Ca, Xt as Cc, Av as Ci, fS as Cn, zd as Co, db as Cr, ts as Cs, aT as Ct, MD as D, sp as Da, un as Dc, Tv as Di, rS as Dn, Oc as Do, Db as Dr, ho as Ds, Jw as Dt, ND as E, rp as Ea, Mr as Ec, wv as Ei, qx as En, da as Eo, cb as Er, oo as Es, Bw as Et, pD as F, qf as Fa, _r as Fc, zm as Fi, Bx as Fn, Dc as Fo, Hy as Fr, xo as Fs, zw as Ft, NE as G, Sf as Ga, Cr as Gc, Sm as Gi, Fx as Gn, rc as Go, sb as Gr, Fo as Gs, XC as Gt, PE as H, Mf as Ha, R as Hc, Cm as Hi, Mx as Hn, Lc as Ho, Eb as Hr, gi as Hs, iw as Ht, eD as I, Wf as Ia, yr as Ic, Am as Ii, jx as In, Qr as Io, Hb as Ir, bo as Is, Hw as It, qT as J, gf as Ja, Ir as Jc, Xp as Ji, _x as Jn, Po as Jo, jy as Jr, ko as Js, YC as Jt, WT as K, xf as Ka, dn as Kc, xm as Ki, Ax as Kn, ns as Ko, My as Kr, Do as Ks, ow as Kt, $E as L, Uf as La, qt as Lc, jm as Li, Gx as Ln, ni as Lo, Jy as Lr, vo as Ls, qw as Lt, hD as M, Gf as Ma, hr as Mc, Hm as Mi, nS as Mn, kc as Mo, ab as Mr, go as Ms, bw as Mt, lD as N, Bf as Na, gr as Nc, Um as Ni, oS as Nn, hc as No, tb as Nr, Co as Ns, Yw as Nt, yD as O, tp as Oa, Gt as Oc, Gv as Oi, aS as On, $r as Oo, ib as Or, yo as Os, Vw as Ot, uD as P, zf as Pa, Sr as Pc, Vm as Pi, Jx as Pn, ia as Po, _b as Pr, So as Ps, Rw as Pt, $T as Q, lf as Qa, Dr as Qc, am as Qi, xx as Qn, to as Qo, By as Qr, ya as Qs, WC as Qt, QE as R, Pf as Ra, Kr as Rc, Em as Ri, Vx as Rn, ti as Ro, Xy as Rr, z as Rs, JC as Rt, GD as S, bp as Sa, Wt as Sc, Nv as Si, hS as Sn, mu as So, yb as Sr, es as Ss, lT as St, zD as T, np as Ta, Vr as Tc, jv as Ti, Xx as Tn, ma as To, ob as Tr, fi as Ts, Ww as Tt, vE as U, wf as Ua, dr as Uc, wm as Ui, Nx as Un, Xc as Uo, Vb as Ur, yl as Us, rw as Ut, FE as V, Nf as Va, fr as Vc, ym as Vi, Hx as Vn, Uc as Vo, Gb as Vr, ki as Vs, sw as Vt, ME as W, yf as Wa, pr as Wc, Tm as Wi, Px as Wn, Ic as Wo, Wy as Wr, No as Ws, ZC as Wt, JT as X, uf as Xa, Or as Xc, qp as Xi, bx as Xn, Jc as Xo, Ay as Xr, Pc as Xs, nw as Xt, eE as Y, _f as Ya, Nr as Yc, Yp as Yi, wx as Yn, Yc as Yo, Oy as Yr, ga as Ys, qC as Yt, YT as Z, sf as Za, Er as Zc, Ap as Zi, Sx as Zn, Wc as Zo, ky as Zr, Fl as Zs, KC as Zt, YD as _, rm as _a, Mi as _c, by as _i, NS as _n, Cd as _o, Yb as _r, Ol as _s, ST as _t, FO as a, Qp as aa, Cs as ac, wy as ai, mt as al, gC as an, Jd as ao, ax as ar, qo as as, RT as at, WD as b, Lp as ba, kl as bc, Jv as bi, bS as bn, Ed as bo, Pb as br, bl as bs, eT as bt, kO as c, om as ca, Ta as cc, Ly as ci, BC as cn, Kd as co, tx as cr, ba as cs, xT as ct, CO as d, zp as da, Ml as dc, my as di, cC as dn, Wu as do, cx as dr, ri as ds, _T as dt, Jp as ea, Il as ec, Sy as ei, pt as el, CC as en, $d as eo, Cx as er, Wo as es, zT as et, xO as f, cm as fa, Ui as fc, _y as fi, GS as fn, Gd as fo, Zb as fr, Li as fs, hT as ft, ZD as g, um as ga, rs as gc, dy as gi, jS as gn, $u as go, Jb as gr, Xa as gs, wT as gt, rO as h, Hp as ha, Hi as hc, gy as hi, AS as hn, Qu as ho, Kb as hr, Za as hs, CT as ht, VO as i, Pp as ia, Ca as ic, Ty as ii, zt as il, bC as in, qd as io, nx as ir, Uo as is, IT as it, _D as j, Kf as ja, vr as jc, Wm as ji, Qx as jn, io as jo, Nb as jr, wo as js, fw as jt, vD as k, op as ka, Kt as kc, Pm as ki, sS as kn, Nl as ko, Rb as kr, _o as ks, Dw as kt, OO as l, Np as la, la as lc, py as li, fC as ln, Qd as lo, lx as lr, Kc as ls, TT as lt, EO as m, lm as ma, Vi as mc, vy as mi, PS as mn, vu as mo, $b as mr, Qa as ms, bT as mt, zO as n, $p as na, Bc as nc, Cy as ni, kt as nl, IC as nn, od as no, px as nr, Jo as ns, VT as nt, MO as o, Zp as oa, zi as oc, Fy as oi, hC as on, Ju as oo, sx as or, Pl as os, BT as ot, SO as p, Bp as pa, Bi as pc, hy as pi, YS as pn, ed as po, ix as pr, Ja as ps, ET as pt, GT as q, hf as qa, L as qc, Tp as qi, Dx as qn, nc as qo, Dy as qr, Ao as qs, cw as qt, RO as r, Fp as ra, Zo as rc, Ey as ri, Ct as rl, vC as rn, Zu as ro, ox as rr, Ko as rs, HT as rt, AO as s, tm as sa, Xo as sc, Py as si, LC as sn, Yu as so, rx as sr, sl as ss, FT as st, BO as t, kp as ta, Lo as tc, Iy as ti, Ot as tl, RC as tn, Xl as to, Tx as tr, Go as ts, LT as tt, jO as u, Mp as ua, jl as uc, ay as ui, pC as un, Wl as uo, dx as ur, Dl as us, gT as ut, HD as v, sm as va, Yo as vc, Xv as vi, wS as vn, jd as vo, qb as vr, Ii as vs, vT as vt, VD as w, dp as wa, Br as wc, Kv as wi, vS as wn, Ld as wo, Wb as wr, el as ws, Lw as wt, KD as x, hp as xa, ji as xc, ny as xi, xS as xn, Sd as xo, lb as xr, Rc as xs, uT as xt, UD as y, Up as ya, Ni as yc, Yv as yi, gS as yn, Td as yo, Mb as yr, Al as ys, iT as yt, XE as z, Df as za, Ar as zc, Om as zi, Wx as zn, qc as zo, Zy as zr, Ai as zs, GC as zt };
+export { qT as $, lf as $a, Dr as $c, am as $i, xx as $n, to as $o, By as $r, ya as $s, lw as $t, bD as A, op as Aa, Kt as Ac, Pm as Ai, sS as An, Nl as Ao, Rb as Ar, _o as As, Mw as At, HE as B, Df as Ba, Ar as Bc, Om as Bi, Wx as Bn, qc as Bo, Zy as Br, Ai as Bs, aw as Bt, QD as C, bp as Ca, Wt as Cc, Nv as Ci, hS as Cn, mu as Co, yb as Cr, es as Cs, lT as Ct, ID as D, rp as Da, Mr as Dc, wv as Di, qx as Dn, da as Do, cb as Dr, oo as Ds, Qw as Dt, LD as E, np as Ea, Vr as Ec, jv as Ei, Xx as En, ma as Eo, ob as Er, fi as Es, Ww as Et, _D as F, zf as Fa, Sr as Fc, Vm as Fi, Jx as Fn, ia as Fo, _b as Fr, So as Fs, Uw as Ft, LE as G, yf as Ga, pr as Gc, Tm as Gi, Px as Gn, Ic as Go, Wy as Gr, No as Gs, ew as Gt, RE as H, Nf as Ha, fr as Hc, ym as Hi, Hx as Hn, Uc as Ho, Gb as Hr, ki as Hs, cw as Ht, iD as I, qf as Ia, _r as Ic, zm as Ii, Bx as In, Dc as Io, Hy as Ir, xo as Is, Kw as It, ZT as J, hf as Ja, L as Jc, Tp as Ji, Dx as Jn, nc as Jo, Dy as Jr, Ao as Js, $C as Jt, JT as K, Sf as Ka, Cr as Kc, Sm as Ki, Fx as Kn, rc as Ko, sb as Kr, Fo as Ks, uw as Kt, rD as L, Wf as La, yr as Lc, Am as Li, jx as Ln, Qr as Lo, Hb as Lr, bo as Ls, Zw as Lt, yD as M, Kf as Ma, vr as Mc, Wm as Mi, Qx as Mn, io as Mo, Nb as Mr, wo as Ms, ww as Mt, pD as N, Gf as Na, hr as Nc, Hm as Ni, nS as Nn, kc as No, ab as Nr, go as Ns, $w as Nt, CD as O, sp as Oa, un as Oc, Tv as Oi, rS as On, Oc as Oo, Db as Or, ho as Os, Gw as Ot, mD as P, Bf as Pa, gr as Pc, Um as Pi, oS as Pn, hc as Po, tb as Pr, Co as Ps, Hw as Pt, rE as Q, sf as Qa, Er as Qc, Ap as Qi, Sx as Qn, Wc as Qo, ky as Qr, Fl as Qs, JC as Qt, nD as R, Uf as Ra, qt as Rc, jm as Ri, Gx as Rn, ni as Ro, Jy as Rr, vo as Rs, QC as Rt, YD as S, hp as Sa, ji as Sc, ny as Si, xS as Sn, Sd as So, lb as Sr, Rc as Ss, pT as St, UD as T, dp as Ta, Br as Tc, Kv as Ti, vS as Tn, Ld as To, Wb as Tr, el as Ts, Jw as Tt, SE as U, Mf as Ua, R as Uc, Cm as Ui, Mx as Un, Lc as Uo, Eb as Ur, gi as Us, sw as Ut, zE as V, Tf as Va, ur as Vc, hm as Vi, Ux as Vn, B as Vo, Sb as Vr, Fi as Vs, dw as Vt, IE as W, wf as Wa, dr as Wc, wm as Wi, Nx as Wn, Xc as Wo, Vb as Wr, yl as Ws, tw as Wt, QT as X, _f as Xa, Nr as Xc, Yp as Xi, wx as Xn, Yc as Xo, Oy as Xr, ga as Xs, ow as Xt, iE as Y, gf as Ya, Ir as Yc, Xp as Yi, _x as Yn, Po as Yo, jy as Yr, ko as Ys, ZC as Yt, $T as Z, uf as Za, Or as Zc, qp as Zi, bx as Zn, Jc as Zo, Ay as Zr, Pc as Zs, XC as Zt, $D as _, um as _a, rs as _c, dy as _i, PS as _n, $u as _o, Jb as _r, Xa as _s, ET as _t, zO as a, Pp as aa, Ca as ac, Ty as ai, zt as al, _C as an, qd as ao, nx as ar, Uo as as, HT as at, JD as b, Up as ba, Ni as bc, Yv as bi, gS as bn, Td as bo, Mb as br, Al as bs, iT as bt, NO as c, tm as ca, Xo as cc, Py as ci, WC as cn, Yu as co, rx as cr, sl as cs, TT as ct, DO as d, Mp as da, jl as dc, ay as di, lC as dn, Wl as do, dx as dr, Dl as ds, xT as dt, im as ea, Ri as ec, xy as ei, ut as el, wC as en, rf as eo, vx as er, Sa as es, UT as et, TO as f, zp as fa, Ml as fc, my as fi, KS as fn, Wu as fo, cx as fr, ri as fs, yT as ft, tO as g, Hp as ga, Hi as gc, gy as gi, MS as gn, Qu as go, Kb as gr, Za as gs, OT as gt, sO as h, lm as ha, Vi as hc, vy as hi, jS as hn, vu as ho, $b as hr, Qa as hs, DT as ht, GO as i, Fp as ia, Zo as ic, Ey as ii, Ct as il, xC as in, Zu as io, ox as ir, Ko as is, BT as it, xD as j, Ff as ja, Gr as jc, Gm as ji, eS as jn, Ec as jo, nb as jr, so as js, gw as jt, SD as k, tp as ka, Gt as kc, Gv as ki, aS as kn, $r as ko, ib as kr, yo as ks, jw as kt, MO as l, om as la, Ta as lc, Ly as li, pC as ln, Kd as lo, tx as lr, ba as ls, kT as lt, AO as m, Bp as ma, Bi as mc, hy as mi, FS as mn, ed as mo, ix as mr, Ja as ms, wT as mt, UO as n, kp as na, Lo as nc, Iy as ni, Ot as nl, LC as nn, Xl as no, Tx as nr, Go as ns, GT as nt, IO as o, Qp as oa, Cs as oc, wy as oi, mt as ol, gC as on, Jd as oo, ax as or, qo as os, WT as ot, EO as p, cm as pa, Ui as pc, _y as pi, XS as pn, Gd as po, Zb as pr, Li as ps, AT as pt, YT as q, xf as qa, dn as qc, xm as qi, Ax as qn, ns as qo, My as qr, Do as qs, fw as qt, HO as r, $p as ra, Bc as rc, Cy as ri, kt as rl, yC as rn, od as ro, px as rr, Jo as rs, KT as rt, PO as s, Zp as sa, zi as sc, Fy as si, RC as sn, Ju as so, sx as sr, Pl as ss, zT as st, WO as t, Jp as ta, Il as tc, Sy as ti, pt as tl, BC as tn, $d as to, Cx as tr, Wo as ts, VT as tt, FO as u, Np as ua, la as uc, py as ui, mC as un, Qd as uo, lx as ur, Kc as us, bT as ut, KD as v, rm as va, Mi as vc, by as vi, TS as vn, Cd as vo, Yb as vr, Ol as vs, ST as vt, GD as w, up as wa, Xt as wc, Av as wi, fS as wn, zd as wo, db as wr, ts as ws, Vw as wt, XD as x, Lp as xa, kl as xc, Jv as xi, bS as xn, Ed as xo, Pb as xr, bl as xs, mT as xt, qD as y, sm as ya, Yo as yc, Xv as yi, wS as yn, jd as yo, qb as yr, Ii as ys, cT as yt, eD as z, Pf as za, Kr as zc, Em as zi, Vx as zn, ti as zo, Xy as zr, z as zs, YC as zt };
