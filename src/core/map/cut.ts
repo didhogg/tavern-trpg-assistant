@@ -11,6 +11,7 @@ import { refKey, wholeOf, type HolderRef, type TargetRef } from './refs'
 import { DELETED, parseEditKey, tableRefsOf, useKeyOf } from './sources/records'
 import type { SourceUse } from './sources/types'
 import { sourceLayerId } from './content/views'
+import { useShowsEditItem } from './content/source-split'
 import { putRawFeature, rawFeature } from './content/write'
 
 type Row = Record<string, unknown>
@@ -49,7 +50,7 @@ function holdsOf(map: Row): Hold[] {
   for (const l of list(map.layers)) if (isObject(l) && isObject(l.data)) for (const f of list(l.data.features)) if (isObject(f) && isObject(f.properties)) add({ kind: 'feature', layer: String(l.id), feature: String(f.id) }, f.properties.note)
   for (const s of sourcesOf(map)) for (const [k, e] of Object.entries(s.edits)) {
     const at = !e[DELETED] && isObject(e.properties) && noteRefs(e.properties.note).length ? parseEditKey(k) : null
-    if (at) for (const u of s.uses) if (u.as === 'data' || u.as === 'table') add({ kind: 'feature', layer: sourceLayerId(s.id, useKeyOf(u), at.item), feature: at.id }, (e.properties as Row).note)
+    if (at) for (const u of s.uses) if ((u.as === 'data' || u.as === 'table') && useShowsEditItem(u, at.item)) add({ kind: 'feature', layer: sourceLayerId(s.id, useKeyOf(u), at.item), feature: at.id }, (e.properties as Row).note)
   }
   for (const l of readNoteLinks(map.noteLinks)) out.push({ note: l.note, page: l.page ?? null, holder: l.holder })
   return out
@@ -57,13 +58,19 @@ function holdsOf(map: Row): Hold[] {
 export interface HeldNote { note: string; page: string | null; name: string; /** 还放在别处：不会跟着删。 */ elsewhere: boolean }
 /** 挂在这几样上面的笔记，一篇一行（挂了整篇的不再逐页列）。 */
 export function notesOn(map: Row, dead: Dead): HeldNote[] {
-  const holds = holdsOf(map), alive = aliveIn(map), mine = holds.filter((h) => dead(h.holder)), whole = new Set(mine.filter((h) => !h.page).map((h) => h.note)), journal = new Map(list(map.journal).flatMap((j) => (isObject(j) ? [[String(j._id), j] as const] : []))), out = new Map<string, HeldNote>()
+  const holds = holdsOf(map), alive = aliveIn(map), byNote = new Map<string, Hold[]>(), mine: Hold[] = []
+  for (const h of holds) {
+    const bucket = byNote.get(h.note)
+    if (bucket) bucket.push(h); else byNote.set(h.note, [h])
+    if (dead(h.holder)) mine.push(h)
+  }
+  const whole = new Set(mine.filter((h) => !h.page).map((h) => h.note)), journal = new Map(list(map.journal).flatMap((j) => (isObject(j) ? [[String(j._id), j] as const] : []))), out = new Map<string, HeldNote>()
   for (const { note, page } of mine) {
     const j = journal.get(note), one = page && !whole.has(note) ? page : null, k = `${note}/${one ?? ''}`
     if (!j || out.has(k)) continue
     const p = one ? list(j.pages).find((x) => isObject(x) && x._id === one) as Row | undefined : undefined
     if (one && !p) continue
-    out.set(k, { note, page: one, name: String(p?.name || j.name || ''), elsewhere: holds.some((h) => h.note === note && (!one || !h.page || h.page === one) && !dead(h.holder) && alive(h.holder)) })
+    out.set(k, { note, page: one, name: String(p?.name || j.name || ''), elsewhere: (byNote.get(note) ?? []).some((h) => (!one || !h.page || h.page === one) && !dead(h.holder) && alive(h.holder)) })
   }
   return [...out.values()]
 }
@@ -75,7 +82,7 @@ function emptyDeleted(map: Row, dead: Dead): { map: Row; cells: RelPatch['cells'
   const cells: RelPatch['cells'] = []
   for (const s of sourcesOf(map)) for (const [k, e] of Object.entries(s.edits)) {
     const at = e[DELETED] && isObject(e.properties) && ('note' in e.properties || 'relatedPlaces' in e.properties) ? parseEditKey(k) : null
-    const holder = at && s.uses.map((u): HolderRef => ({ kind: 'feature', layer: sourceLayerId(s.id, useKeyOf(u), at.item), feature: at.id })).find(dead)
+    const holder = at && s.uses.filter((u) => useShowsEditItem(u, at.item)).map((u): HolderRef => ({ kind: 'feature', layer: sourceLayerId(s.id, useKeyOf(u), at.item), feature: at.id })).find(dead)
     if (!at || holder?.kind !== 'feature') continue
     const { note: _n, relatedPlaces: _r, ...props } = e.properties as Row, { properties: _p, ...rest } = e as Row, before = rawFeature(out, holder.layer, at.id)
     out = putRawFeature(out, holder.layer, at.id, { ...before, $edit: { ...rest, ...(Object.keys(props).length ? { properties: props } : {}) } })

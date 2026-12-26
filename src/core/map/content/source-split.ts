@@ -29,6 +29,13 @@ export function usesShowItem(use: Pick<SourceUse, 'part'>, item: ItemFacts): boo
   return true
 }
 
+/** 来源修改（edits）里的子层键（FVTT 场景内嵌集合形如「原场景编号/notes」）归不归这一处用途；与 usesShowItem 同一规则。 */
+export function useShowsEditItem(use: Pick<SourceUse, 'part'>, item: string): boolean {
+  if (!use.part) return true
+  const slash = item.indexOf('/')
+  return usesShowItem(use, slash > 0 ? { parent: item.slice(0, slash) } : {})
+}
+
 const listOf = (raw: unknown): Doc[] => (isObject(raw) && Array.isArray(raw.sources) ? raw.sources.filter(isObject) : [])
 const docsOf = (raw: unknown): SourceDoc[] => listOf(raw) as unknown as SourceDoc[]
 const withList = (raw: unknown, sources: Doc[]): Doc => ({ ...(isObject(raw) ? raw : {}), sources })

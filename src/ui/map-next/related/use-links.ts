@@ -12,7 +12,7 @@ import { extName, isPeople, parseExt, type ExtKind } from '../../../core/map/lin
 import { parseKey, refKey, type HolderRef, type KeyInfo } from '../../../core/map/refs'
 import { sceneTilesOf } from '../../../core/map/scene-frame'
 import { parseSourceLayerId } from '../../../core/map/content/views'
-import { actorDocName, actorItemName, embeddedInfo } from '../../../core/map/targets'
+import { actorDocName, actorItemName } from '../../../core/map/targets'
 import { nameFromHash } from '../../../library/hash-source'
 import { libraryFlagHas } from '../../../library/map-identity'
 import { SOURCES } from '../../../library/sources'
@@ -49,6 +49,8 @@ const folded = new Map<string, Ref<Folds>>()
 const foldsOf = (key: string): Ref<Folds> => { let f = folded.get(key); if (!f) { f = ref(freshFolds()); folded.set(key, f) } return f }
 /** 去找过的地点：找不到的才说没了。文件、来源变了重新找。 */
 const settled = shallowReactive(new Set<string>()), /** 没读出来的（来源打不开）。 */ broken = shallowReactive(new Set<string>()), asked = new Set<string>()
+/** 已经补读过书里图钉的来源快照（跨对象详情切换共享，点不同图钉不反复重扫整本书 42 张图）。 */
+let readBookKey = ''
 
 /** on = 现在要不要算：资料卡没停在【关联】时不算（要把全部笔记里的标签认一遍）。不给 = 一直算。 */
 export function useLinks(holder: () => HolderRef, on: () => boolean = () => true) {
@@ -65,7 +67,12 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
       tiles.forEach((t, i) => put('tiles', t.id, named[i]!.name, t.levels))
       const docs = new Map((Array.isArray(raw.notes) ? raw.notes as Array<Record<string, unknown>> : []).map((n) => [String(n._id), n]))
       for (const p of map.pinsOf(s._id)) put('notes', p.id, p.name, docs.get(p.id)?.levels)
-      for (const field of ['drawings', 'walls', 'regions']) for (const x of Array.isArray(raw[field]) ? raw[field] as Array<Record<string, unknown>> : []) if (x && typeof x._id === 'string') put(field, x._id, embeddedInfo(raw, field, x._id).name, x.levels)
+      for (const field of ['drawings', 'walls', 'regions'] as const) {
+        const base = field === 'drawings' ? '手画' : field === 'walls' ? '墙' : '区域'
+        for (const x of Array.isArray(raw[field]) ? raw[field] as Array<Record<string, unknown>> : []) {
+          if (x && typeof x._id === 'string') put(field, x._id, field === 'regions' && typeof x.name === 'string' && x.name ? x.name : base, x.levels)
+        }
+      }
     }
     return out
   })
@@ -74,7 +81,7 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
   const sceneOf = (layer: string): string | null => { const at = layerAt.value.get(layer); if (at) return at; const p = parseSourceLayerId(layer), s = p ? map.mapSources.find((x) => x.id === p.source) : undefined; return s?.uses.find((u) => u.scene)?.scene ?? null }
 
   // 别的图上的地点，数据可能还没读进来：按编号去取那一个
-  watch(() => map.mapSources, () => { settled.clear(); broken.clear(); asked.clear() })
+  watch(() => map.mapSources, () => { settled.clear(); broken.clear(); asked.clear(); readBookKey = '' })
   // 那份文件又打得开了（在哪里点的再试都算）：没读出来的跟着重读
   watch(() => map.sourceErrors, (now) => { for (const k of [...broken]) if (!now.has(parseSourceLayerId(k.slice(0, k.indexOf('/')))?.source ?? '')) seek(k, true) })
   function seek(key: string, again = false): void {
@@ -136,13 +143,21 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
       n = f?.note && f.note !== note ? f.note : null; box = f?.parent ?? null
     }
   }
-  /** 别的图上的图钉要读进来才认得出：看地点的关联时，把书里来的图补读一遍。 */
+  /** 别的图上的图钉要读进来才认得出：看地点的关联时，把还没读过的书里来的图补读一遍（读过的跳过，不反复重扫整本书）。 */
   let reading = false
   async function readBookMaps(): Promise<void> {
-    if (reading) return
+    const key = map.mapSources.map((s) => `${s.id}:${s.files.map((f) => f.hash).join()}`).join('|')
+    if (reading || readBookKey === key) return
     reading = true
     try {
-      for (const s of map.scenes) if ((s.flags as Record<string, { libraryMap?: unknown }> | undefined)?.['trpg-assistant']?.libraryMap) await map.ensureSources(s._id)
+      const pendingScenes = new Set(map.allLayers.filter((l) => l.pending && l.origin?.source).map((l) => l.scene))
+      const loadedScenes = new Set(map.allLayers.filter((l) => l.origin?.source).map((l) => l.scene))
+      for (const s of map.scenes) {
+        if (!(s.flags as Record<string, { libraryMap?: unknown }> | undefined)?.['trpg-assistant']?.libraryMap) continue
+        if (loadedScenes.has(s._id) && !pendingScenes.has(s._id)) continue
+        await map.ensureSources(s._id)
+      }
+      readBookKey = key
     } catch (e) { console.warn('[trpg-assistant] 关联里有的图这次没读出来', e) } finally { reading = false }
   }
   const ctx = computed<LinksCtx>(() => ({

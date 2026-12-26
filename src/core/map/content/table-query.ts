@@ -302,7 +302,21 @@ export class TableQuery {
   /** 画在图上的地点一共几个（只数 where 说的那几层；用户删掉的不算）。没算上读不了的来源。 */
   async placesWhere(where: (layer: string) => boolean): Promise<number> {
     let n = 0
-    for (const t of await this.all()) for (const u of drawnUses(t.s, t.it)) if (where(sourceLayerId(t.s.id, u, t.it.key))) n += (typeof t.it.count === 'number' ? t.it.count : (await this.sheet(t)).rows.length) - Object.entries(t.s.edits ?? {}).filter(([k, e]) => e[DELETED] && parseEditKey(k)?.item === t.it.key).length
+    const delBySource = new Map<string, Map<string, number>>()
+    const deletedCount = (s: SourceDoc, item: string): number => {
+      let m = delBySource.get(s.id)
+      if (!m) {
+        m = new Map<string, number>()
+        for (const [k, e] of Object.entries(s.edits ?? {})) {
+          if (!e[DELETED]) continue
+          const at = parseEditKey(k)
+          if (at) m.set(at.item, (m.get(at.item) ?? 0) + 1)
+        }
+        delBySource.set(s.id, m)
+      }
+      return m.get(item) ?? 0
+    }
+    for (const t of await this.all()) for (const u of drawnUses(t.s, t.it)) if (where(sourceLayerId(t.s.id, u, t.it.key))) n += (typeof t.it.count === 'number' ? t.it.count : (await this.sheet(t)).rows.length) - deletedCount(t.s, t.it.key)
     return n
   }
   /** 说着某个地点的那些行（行笔记用）：表里对上地点的行；从分隔表画到图上的点，它自己那一行也算。不看限知，看不看得见由界面定。 */

@@ -830,6 +830,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 
 .mn-remove__lead { margin: 0 0 var(--sp-2); font-weight: var(--fw-medium); }
 .mn-remove__keep { margin: 0 0 var(--sp-2); color: var(--text2); line-height: 1.5; }
+.mn-loss__names { max-height: 96px; overflow-y: auto; word-break: break-word; }
 
 .mn-replace__sec { margin: 0 0 var(--sp-2); padding: 8px 10px; border: var(--border) solid var(--line); border-radius: var(--r-sm); }
 .mn-replace__head { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; font-size: var(--fs-sm); }

@@ -129,7 +129,7 @@ export function useMapSources(d: Deps) {
           if (v.scene !== sceneId || !v.pending) continue
           const item = v.origin!.item!
           if (v.visible || v.spatial?.chain || v.spatial?.nearby || v.meta?.regionOf || v.meta?.readerKind === 'mapRegions') l = await s0.withItem(l, item)
-          else l = await s0.withObjects(l, item, [...editIdsOf(s, item), ...(positionKeys.value.get(v.id) ?? [])])
+          else { const ids = [...editIdsOf(s, item), ...(positionKeys.value.get(v.id) ?? [])]; if (ids.length) l = await s0.withObjects(l, item, ids) }
         }
         l = await tablePins(s, l)
         await loadTitles(s, l)
@@ -153,7 +153,11 @@ export function useMapSources(d: Deps) {
     if (!s0 || s.parent) return
     try {
       let l = same(s) ?? await reopen(s, () => s0.open(s, sources.value))
-      for (const v of viewsOf(s, l)) if (v.pending) l = await s0.withObjects(l, v.origin!.item!, [...editIdsOf(s, v.origin!.item!), ...(positionKeys.value.get(v.id) ?? [])])
+      for (const v of viewsOf(s, l)) {
+        if (!v.pending) continue
+        const ids = [...editIdsOf(s, v.origin!.item!), ...(positionKeys.value.get(v.id) ?? [])]
+        if (ids.length) l = await s0.withObjects(l, v.origin!.item!, ids)
+      }
       l = await tablePins(s, l)
       if (loadedSources.value.get(s.id) !== l) loadedSources.value = new Map(loadedSources.value).set(s.id, l)
       setError(s.id, null)
@@ -368,19 +372,64 @@ export function useMapSources(d: Deps) {
     }
     return out.slice(0, limit)
   }
-  /** 确保一个要素在视图里（跨图跳转、搜索结果打开前）：没整层读的按编号取出来。来源打不开 = 抛出原因，不当成“没有这个东西”；正常返回以后还找不到，才是真的没有。 */
-  async function ensureFeature(key: string): Promise<void> {
+  /** 确保一个要素在视图里（跨图跳转、搜索结果打开前）：没整层读的按编号取出来。同一微任务里并发要多个要素时合并按来源和子层一次读齐、只更新一次视图，避免并发互相覆盖缓存和反复重算整棵树。 */
+  type PendingBatch = { items: Map<string, Map<string, Set<string>>>; waiters: Map<string, Array<{ ok: () => void; fail: (e: unknown) => void }>> }
+  let featureBatch: PendingBatch | null = null
+  function ensureFeature(key: string): Promise<void> {
     const i = key.indexOf('/')
     const p = i > 0 ? parseSourceLayerId(key.slice(0, i)) : null
-    const s = p ? sources.value.find((t) => t.id === p.source) : undefined
-    if (s && !s.parent && !loadedSources.value.has(s.id)) {
-      await ensurePins(s)
-      if (!loadedSources.value.has(s.id)) throw new Error(sourceErrors.value.get(s.id)?.message || '这份地图数据现在读不了')
+    if (!p) return Promise.resolve()
+    const fid = key.slice(i + 1)
+    if (!featureBatch) {
+      featureBatch = { items: new Map(), waiters: new Map() }
+      queueMicrotask(() => {
+        const batch = featureBatch!
+        featureBatch = null
+        const run = (): Promise<void> => flushFeatureBatch(batch)
+        ensureChain = ensureChain.then(run, run)
+      })
     }
-    const x = i > 0 ? layerSource(key.slice(0, i)) : null
-    if (!x) return
-    const l = await svc()!.withObjects(x.l, x.item, [key.slice(i + 1)])
-    if (l !== x.l) loadedSources.value = new Map(loadedSources.value).set(x.s.id, l)
+    let byItem = featureBatch.items.get(p.source)
+    if (!byItem) { byItem = new Map(); featureBatch.items.set(p.source, byItem) }
+    let ids = byItem.get(p.item)
+    if (!ids) { ids = new Set(); byItem.set(p.item, ids) }
+    ids.add(fid)
+    return new Promise<void>((ok, fail) => {
+      const list = featureBatch!.waiters.get(p.source)
+      if (list) list.push({ ok, fail }); else featureBatch!.waiters.set(p.source, [{ ok, fail }])
+    })
+  }
+  async function flushFeatureBatch(batch: PendingBatch): Promise<void> {
+    const s0 = svc()
+    const updated = new Map<string, LoadedSource>()
+    const okWaiters: Array<() => void> = []
+    for (const [sourceId, byItem] of batch.items) {
+      const waiters = batch.waiters.get(sourceId) ?? []
+      try {
+        const s = sources.value.find((t) => t.id === sourceId)
+        if (!s || s.parent || !s0) { okWaiters.push(...waiters.map((w) => w.ok)); continue }
+        if (!loadedSources.value.has(s.id)) {
+          await ensurePins(s)
+          if (!loadedSources.value.has(s.id)) throw new Error(sourceErrors.value.get(s.id)?.message || '这份地图数据现在读不了')
+        }
+        const start = updated.get(s.id) ?? loadedSources.value.get(s.id)
+        if (!start) { okWaiters.push(...waiters.map((w) => w.ok)); continue }
+        let l = start
+        for (const [item, idSet] of byItem) {
+          if (idSet.size) l = await s0.withObjects(l, item, [...idSet])
+        }
+        if (l !== start) updated.set(s.id, l)
+        okWaiters.push(...waiters.map((w) => w.ok))
+      } catch (e) {
+        waiters.forEach((w) => w.fail(e))
+      }
+    }
+    if (updated.size) {
+      const m = new Map(loadedSources.value)
+      for (const [id, l] of updated) m.set(id, l)
+      loadedSources.value = m
+    }
+    for (const ok of okWaiters) ok()
   }
   /** 用户点 [再试]：读取缓存不在了的，先从原件重建，不然再读多少次都一样。 */
   async function retryFeature(key: string): Promise<void> {

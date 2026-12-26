@@ -135,7 +135,15 @@ export class MapContentService {
     const want = ids.filter((id) => !have.has(id))
     if (!want.length) return l
     const got: SourceObject[] = []
-    for (const id of want) { const o = await this.get(l, item, id); if (o) got.push(Object.freeze(o)) }
+    const it = l.items.find((x) => x.key === item)
+    // 同一层一次要取多个且整层不超过一页：整页读一次内存过滤，避免几十几百次串行 Worker/IndexedDB 往返
+    if (it && want.length >= 6 && typeof it.count === 'number' && it.count <= PAGE) {
+      const wantSet = new Set(want)
+      const page = await this.acc().objects(l.key, it, 0, PAGE)
+      for (const o of page) if (wantSet.has(o.id)) got.push(Object.freeze(o))
+    } else {
+      for (const id of want) { const o = await this.get(l, item, id); if (o) got.push(Object.freeze(o)) }
+    }
     if (!got.length) return l
     const pins = new Map(l.pins ?? []).set(item, Object.freeze([...(l.pins?.get(item) ?? []), ...got]))
     return markRaw({ ...l, pins }) as LoadedSource

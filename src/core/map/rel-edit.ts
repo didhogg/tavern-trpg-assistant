@@ -8,8 +8,9 @@ import { putRawFeature, rawFeature, setFeatureProps } from './content/write'
 import { withSceneFlag } from './scene-flag'
 import { readRelLink, type AssetUse, type RelLink, type RelSaid } from './note-links'
 import { refKey, spotOf, wholeOf, type ExtRef, type HolderRef, type TargetRef } from './refs'
-import { DELETED, parseEditKey, settingOf, useKeyOf, type SourceDoc } from './sources/records'
+import { DELETED, editKey, parseEditKey, settingOf, useKeyOf, type SourceDoc } from './sources/records'
 import { parseSourceLayerId, sourceLayerId } from './content/views'
+import { useShowsEditItem } from './content/source-split'
 
 type Row = Record<string, unknown>
 const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -94,7 +95,7 @@ function readNative(map: Row): Native {
   // 来源里的对象：用户加的都记在这份来源的修改里；同一份来源放在几张图上，每张图上的都算
   for (const s of list(map.sources)) if (isObject(s) && isObject(s.edits)) for (const [k, e] of Object.entries(s.edits)) {
     const at = isObject(e) && !e[DELETED] && filled(e.properties) ? parseEditKey(k) : null
-    if (at) for (const u of list(s.uses)) if (isObject(u) && u.as === 'data' && typeof u.scene === 'string') rows.push({ holder: { kind: 'feature', layer: sourceLayerId(String(s.id), useKeyOf(u as never), at.item), feature: at.id }, scene: u.scene, props: (e as Row).properties as Row })
+    if (at) for (const u of list(s.uses)) if (isObject(u) && u.as === 'data' && typeof u.scene === 'string' && useShowsEditItem(u as never, at.item)) rows.push({ holder: { kind: 'feature', layer: sourceLayerId(String(s.id), useKeyOf(u as never), at.item), feature: at.id }, scene: u.scene, props: (e as Row).properties as Row })
   }
   const byKey = new Map(rows.map((r) => [refKey(r.holder), r])), back = new Map<string, HolderRef[]>()
   for (const r of rows) for (const w of new Set(wordsOf(r.props.relatedPlaces))) { const l = back.get(w); if (l) l.push(r.holder); else back.set(w, [r.holder]) }
@@ -261,16 +262,41 @@ function featureField(raw: unknown, field: string): unknown {
 /** 地图块里还有没有它。人物、物品、资料不归地图管，一律当在。 */
 export function aliveIn(map: Row): (r: TargetRef) => boolean {
   const scene = layerSceneResolver(map)
+  const scenesById = new Map<string, Row>()
+  for (const x of list(map.scenes)) if (isObject(x) && typeof x._id === 'string') scenesById.set(x._id, x)
+  const layersById = new Map<string, Set<string>>()
+  for (const x of list(map.layers)) if (isObject(x) && typeof x.id === 'string') {
+    const d = x.data, ids = new Set<string>()
+    if (isObject(d)) for (const f of list(d.features)) if (isObject(f)) ids.add(String(f.id))
+    layersById.set(x.id, ids)
+  }
+  const sourcesById = new Map<string, Row>(), tableSources = new Set<string>()
+  for (const x of list(map.sources)) if (isObject(x) && typeof x.id === 'string') {
+    sourcesById.set(x.id, x)
+    if (list(x.uses).some((u) => isObject(u) && u.as === 'table')) tableSources.add(x.id)
+  }
+  const embeddedIds = new Map<string, Set<string>>()
+  const hasEmbedded = (sid: string, field: string, id: string): boolean => {
+    const k = `${sid}|${field}`
+    let ids = embeddedIds.get(k)
+    if (!ids) {
+      ids = new Set<string>()
+      for (const x of list(scenesById.get(sid)?.[field])) if (isObject(x) && typeof x._id === 'string') ids.add(x._id)
+      embeddedIds.set(k, ids)
+    }
+    return ids.has(id)
+  }
   return (r) => {
-    if (r.kind === 'scene') return !!sceneOf(map, r.scene)
-    if (r.kind === 'embedded') return list(sceneOf(map, r.scene)?.[r.field]).some((x) => isObject(x) && x._id === r.id)
+    if (r.kind === 'scene') return scenesById.has(r.scene)
+    if (r.kind === 'embedded') return hasEmbedded(r.scene, r.field, r.id)
     if (r.kind !== 'feature') return r.kind !== 'ext'
     const src = parseSourceLayerId(r.layer)
-    if (onTableLayer(r.layer) ? !list(map.sources).some((x) => isObject(x) && x.id === src?.source && list(x.uses).some((u) => isObject(u) && u.as === 'table')) : !scene(r.layer)) return false
-    if (!src) { const l = list(map.layers).find((x) => isObject(x) && x.id === r.layer) as Row | undefined, d = l?.data; return isObject(d) && list(d.features).some((f) => isObject(f) && String(f.id) === r.feature) }
-    const s = list(map.sources).find((x) => isObject(x) && x.id === src.source) as Row | undefined
+    if (onTableLayer(r.layer) ? !src || !tableSources.has(src.source) : !scene(r.layer)) return false
+    if (!src) return layersById.get(r.layer)?.has(r.feature) ?? false
+    const s = sourcesById.get(src.source)
     if (s && isObject(s.view) && settingOf(s as unknown as SourceDoc, src.item, src.use).purged) return false // 这一层已经彻底删了
-    return !Object.entries(isObject(s?.edits) ? s!.edits as Row : {}).some(([k, e]) => { const at = parseEditKey(k); return !!at && at.item === src.item && at.id === r.feature && isObject(e) && !!e[DELETED] })
+    const e = isObject(s?.edits) ? (s!.edits as Row)[editKey(src.item, r.feature)] : undefined
+    return !(isObject(e) && !!e[DELETED])
   }
 }
 /**

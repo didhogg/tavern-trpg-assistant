@@ -508,7 +508,11 @@ export function useMapImport(d: Deps) {
         res.cleanup = 'failed'
         res.problems.push(`地图已经导入完成，但清理这批没用上的原始文件没成功（不影响地图，不要重新导入）：${error instanceof Error ? error.message : String(error)}`)
     }
-    for (const s of new Set(Object.values(res.maps).concat(plan.puts.flatMap((x) => (x.as === 'notes' || !x.map ? [] : [mapId(x.map)]))))) { void d.ensureSources(s); d.judgeLater(s, res.sources) }
+    const touched = [...new Set(Object.values(res.maps).concat(plan.puts.flatMap((x) => (x.as === 'notes' || !x.map ? [] : [mapId(x.map)]))))]
+    // 一次导入几十张图时只立即预读即将打开的那一张，其余地图切过去再按需读，避免连刷 40+ 次全图层重算把界面卡住
+    const eager = touched.length <= 4 ? touched : res.first ? [res.first] : touched.slice(0, 1)
+    for (const s of eager) void d.ensureSources(s)
+    for (const s of touched) d.judgeLater(s, res.sources)
     if (res.first && opts.open !== false) d.open(res.first)
     return res
   }

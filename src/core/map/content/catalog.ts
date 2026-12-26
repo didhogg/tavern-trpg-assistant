@@ -13,6 +13,7 @@ import { effectiveParents } from '../tree'
 import { kindLabel, type MapLayer } from '../layers'
 import { legacyViews, sourceViews, sourceLayerId, type LoadedSource } from './views'
 import { DELETED, parseEditKey, settingOf, useKeyOf, type SourceDoc } from '../sources/records'
+import { useShowsEditItem } from './source-split'
 import { noteRefs } from '../journal'
 import { homeOf } from './home'
 import { shownUses, tableViews } from './tables'
@@ -236,6 +237,41 @@ function levelBases(scene: SceneData, lv: LevelData, inp: CatalogInput, used: Se
   return out
 }
 
+interface EditsSummary {
+  deletedNotesByPart: Map<string, string[]>
+  notesByItem: Map<string, Array<{ id: string; notes: string[] }>>
+}
+const editsSummaryCache = new WeakMap<Record<string, Record<string, unknown>>, EditsSummary>()
+function editsSummary(edits: Record<string, Record<string, unknown>> | undefined): EditsSummary | null {
+  if (!edits) return null
+  let hit = editsSummaryCache.get(edits)
+  if (!hit) {
+    const deletedNotesByPart = new Map<string, string[]>()
+    const notesByItem = new Map<string, Array<{ id: string; notes: string[] }>>()
+    for (const [k, e] of Object.entries(edits)) {
+      const at = parseEditKey(k)
+      if (!at) continue
+      if (e[DELETED]) {
+        if (at.item.endsWith('/notes')) {
+          const part = at.item.slice(0, -'/notes'.length)
+          const list = deletedNotesByPart.get(part)
+          if (list) list.push(at.id); else deletedNotesByPart.set(part, [at.id])
+        }
+        continue
+      }
+      const props = isObject(e.properties) ? e.properties : null
+      const notes = props ? noteRefs(props.note) : []
+      if (notes.length) {
+        const list = notesByItem.get(at.item)
+        if (list) list.push({ id: at.id, notes }); else notesByItem.set(at.item, [{ id: at.id, notes }])
+      }
+    }
+    hit = { deletedNotesByPart, notesByItem }
+    editsSummaryCache.set(edits, hit)
+  }
+  return hit
+}
+
 /**
  * 场景里的地图笔记标记（Scene.notes，笔记反查读它）在来源里被删掉了吗（图钉的位置 / 名字 / 删除都记在来源修改里，场景里这份只剩日志链接）。
  * 三样都对上才算同一个：来源的数据用途就挂在这张图上、用途的 part（原场景编号）和修改格的集合「<原场景>/notes」对得上、原始编号相同。
@@ -245,12 +281,11 @@ export function deletedSceneNotes(sceneId: string, sources: readonly SourceDoc[]
   const out = new Set<string>()
   for (const s of sources) {
     if (s.parent) continue
-    const parts = s.uses.filter((u) => u.as === 'data' && u.scene === sceneId && u.part).map((u) => u.part!)
-    if (!parts.length) continue
-    for (const [k, e] of Object.entries(s.edits ?? {})) {
-      const at = parseEditKey(k)
-      if (!at || !e[DELETED] || !at.item.endsWith('/notes')) continue
-      if (parts.includes(at.item.slice(0, -'/notes'.length))) out.add(at.id)
+    const sum = editsSummary(s.edits)
+    if (!sum || !sum.deletedNotesByPart.size) continue
+    for (const u of s.uses) {
+      if (u.as !== 'data' || u.scene !== sceneId || !u.part) continue
+      for (const id of sum.deletedNotesByPart.get(u.part) ?? []) out.add(id)
     }
   }
   return out
@@ -264,15 +299,15 @@ function noteLinks(scene: SceneData, mine: readonly MapLayer[], sources: readonl
   for (const l of mine) for (const f of l.features) for (const note of noteRefs(f.properties.note)) out.push({ note, on: 'feature', layer: l.id, feature: f.id })
   for (const s of sources) {
     if (s.parent) continue
-    const edits = Object.entries(s.edits ?? {})
+    const sum = editsSummary(s.edits)
+    if (!sum || !sum.notesByItem.size) continue
     for (const u of s.uses) {
       if ((u.as !== 'data' && u.as !== 'table') || u.scene !== scene._id) continue
       const uk = useKeyOf(u)
-      for (const [k, e] of edits) {
-        const at = parseEditKey(k)
-        if (!at || e[DELETED] || settingOf(s, at.item, uk).removed || (u.as === 'table' && shownUses(s, { key: at.item }).length)) continue
-        const props = isObject(e.properties) ? e.properties : {}
-        for (const note of noteRefs(props.note)) out.push({ note, on: 'feature', layer: sourceLayerId(s.id, uk, at.item), feature: at.id })
+      for (const [item, rows] of sum.notesByItem) {
+        if (!useShowsEditItem(u, item) || settingOf(s, item, uk).removed || (u.as === 'table' && shownUses(s, { key: item }).length)) continue
+        const layer = sourceLayerId(s.id, uk, item)
+        for (const r of rows) for (const note of r.notes) out.push({ note, on: 'feature', layer, feature: r.id })
       }
     }
   }
@@ -284,7 +319,7 @@ function noteLinks(scene: SceneData, mine: readonly MapLayer[], sources: readonl
 
 /** 一张图的整份内容目录。 */
 export function mapCatalog(inp: CatalogInput): MapCatalog {
-  return catalogOne(inp, legacyViews({ layers: inp.layers, scenes: [inp.scene] }))
+  return catalogOne(inp, legacyViews({ layers: inp.layers, scenes: [inp.scene] }), effectiveParents(inp.scenes))
 }
 
 /**
@@ -293,12 +328,13 @@ export function mapCatalog(inp: CatalogInput): MapCatalog {
  */
 export function mapCatalogs(inp: Omit<CatalogInput, 'scene'>): Map<string, MapCatalog> {
   const legacy = legacyViews({ layers: inp.layers, scenes: inp.scenes })
+  const parents = effectiveParents(inp.scenes)
   const out = new Map<string, MapCatalog>()
-  for (const scene of inp.scenes) out.set(scene._id, catalogOne({ ...inp, scene }, legacy))
+  for (const scene of inp.scenes) out.set(scene._id, catalogOne({ ...inp, scene }, legacy, parents))
   return out
 }
 
-function catalogOne(inp: CatalogInput, legacy: ReturnType<typeof legacyViews>): MapCatalog {
+function catalogOne(inp: CatalogInput, legacy: ReturnType<typeof legacyViews>, parents: Map<string, string | null>): MapCatalog {
   const scene = inp.scene
   const mine = legacy.layers.filter((l) => l.scene === scene._id)
   const used = new Set<string>()
@@ -332,7 +368,6 @@ function catalogOne(inp: CatalogInput, legacy: ReturnType<typeof legacyViews>): 
     else if (e.state === 'needs-build') attention.push({ entry: e.key, kind: 'needs-build', name: e.name, reason: '需要重新读取才能显示' })
     else if (e.state === 'error') attention.push({ entry: e.key, kind: 'error', name: e.name, reason: e.error ?? '读取出错' })
   }
-  const parents = effectiveParents(inp.scenes)
   const removedSrc = inp.sources.flatMap((s) => s.uses.filter((u) => u.scene === scene._id && u.as === 'data').flatMap((u) => Object.entries({ ...s.view, ...(u.view ?? {}) }).filter(([, v]) => v.removed && !v.purged).map(([item]) => sourceLayerId(s.id, useKeyOf(u), item))))
   return {
     scene: { id: scene._id, name: scene.name },

@@ -213,7 +213,23 @@ export function sourceLayerScene(sources: readonly SourceDoc[], layerId: string)
   const p = parseSourceLayerId(layerId), s = p ? sources.find((x) => x.id === p.source) : undefined
   return s ? (s.uses.find((u) => sourceLayerId(s.id, useKeyOf(u), p!.item) === layerId) ?? s.uses[0])?.scene ?? null : null
 }
-export const editIdsOf = (s: SourceDoc, item: string): string[] => Object.keys(s.edits ?? {}).map(parseEditKey).filter((k): k is { item: string; id: string } => !!k && k.item === item).map((k) => k.id)
+const editIdsCache = new WeakMap<Record<string, Doc>, Map<string, string[]>>()
+export function editIdsOf(s: SourceDoc, item: string): string[] {
+  const edits = s.edits
+  if (!edits) return []
+  let byItem = editIdsCache.get(edits)
+  if (!byItem) {
+    byItem = new Map<string, string[]>()
+    for (const k of Object.keys(edits)) {
+      const at = parseEditKey(k)
+      if (!at) continue
+      const list = byItem.get(at.item)
+      if (list) list.push(at.id); else byItem.set(at.item, [at.id])
+    }
+    editIdsCache.set(edits, byItem)
+  }
+  return byItem.get(item) ?? []
+}
 
 /**
  * 一条来源的数据子层 → 统一视图（每个数据用途各一份：挂在哪张图、哪一层，各自的设置）。
@@ -229,17 +245,34 @@ function pairFacts(item: CatalogItem, objs: ReadonlyArray<{ id: string | number;
   return corpora.size === 1 ? { pinOrder: { corpus: [...corpora][0]!, ids: objs.map((o) => String(o.id)) } } : {}
 }
 
+const deletedByItemCache = new WeakMap<Record<string, Doc>, Map<string, number>>()
+function deletedByItemOf(edits: Record<string, Doc> | undefined): Map<string, number> {
+  if (!edits) return new Map()
+  let byItem = deletedByItemCache.get(edits)
+  if (!byItem) {
+    byItem = new Map<string, number>()
+    for (const [k, v] of Object.entries(edits)) {
+      if (!v[DELETED]) continue
+      const at = parseEditKey(k)
+      if (at) byItem.set(at.item, (byItem.get(at.item) ?? 0) + 1)
+    }
+    deletedByItemCache.set(edits, byItem)
+  }
+  return byItem
+}
+
 export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly string[] = [], sceneOf: (scene: string) => SceneFacts | null = () => null, titleOf: (s: SourceDoc, ref: unknown) => string | undefined = () => undefined, extraOf: (s: SourceDoc, x: RecordExtra) => RecordExtra | null = (_s, x) => x): MapLayer[] {
   const out: MapLayer[] = []
   if (s.parent) return out // 工程引用的文件：图上只出工程自己的图层（指向这份文件的缓存），不重复出一份
   const edits = s.edits ?? {}
+  const deletedByItem = deletedByItemOf(s.edits)
   const items = [...loaded.items].filter((it) => it.what === 'thing' && homeOf(it))
     .map((it, i) => ({ it, i })).sort((a, b) => ((a.it.detail.treeOrder as number | undefined) ?? 1e9 + a.i) - ((b.it.detail.treeOrder as number | undefined) ?? 1e9 + b.i)).map((x) => x.it)
+  const parents = new Set(items.map((x) => (typeof x.detail.parent === 'string' ? x.detail.parent : '')).filter(Boolean))
   for (const use of s.uses) {
     if (use.as !== 'data' || !use.scene) continue
     const uk = useKeyOf(use)
     // 同一份 FVTT 来源挂到好几张图（一批导入多张）：各图只出自己场景名下的内嵌集合；没写 part（旧导入）= 照旧全出，但这时图钉不画（分不清是哪张图的）
-    const parents = new Set(items.map((x) => (typeof x.detail.parent === 'string' ? x.detail.parent : '')).filter(Boolean))
     for (const raw of items) {
       if (!usesShowItem(use, { parent: raw.detail.parent as string | undefined, kind: raw.kind })) continue
       const blind = !use.part && parents.size > 1 && (Array.isArray(raw.detail.pointFields) || typeof raw.detail.geometryFrom === 'string')
@@ -326,7 +359,7 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
         features,
         ...(full ? {} : { pending: true }),
         // 删掉的不算（原件里还在）
-        count: ((n) => (n === null ? null : n - Object.entries(edits).filter(([k, v]) => v[DELETED] && parseEditKey(k)?.item === item.key).length))(typeof item.count === 'number' ? item.count : full ? full.length : null),
+        count: ((n) => (n === null ? null : n - (deletedByItem.get(item.key) ?? 0)))(typeof item.count === 'number' ? item.count : full ? full.length : null),
         loaded: full ? 'all' : objs.length ? 'some' : 'none',
         visible: visibleOf(s, item, uk),
         origin: { type: 'source', source: s.id, item: item.key },

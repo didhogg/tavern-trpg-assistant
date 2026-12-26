@@ -2,14 +2,16 @@
 //   画布、要素树、附近都不列它（sourceViews 不出）；改格子、挂笔记、连关联认得它。features 里只有按编号单独取出来的几行，全表按页读。
 //   同一个列表已经当数据列在图上的就认那一份，不另出一张表：一行只有一个编号。
 import { homeOf } from './home'
+import { usesShowItem } from './source-split'
 import { layerNameOf, nameFieldOf, sourceLayerId, type LoadedSource } from './views'
 import { clone, isObject, mergeDiff } from '../../saves/state'
 import { DELETED, editKey, settingOf, TABLE_USE, useKeyOf, type SourceDoc } from '../sources/records'
 import type { CatalogItem, RecordExtra, SourceObject } from '../sources/types'
 import type { MapFeature, MapLayer } from '../layers'
 
-/** 这一项在哪几处当数据列着（一处都没有 = 只当表看）。 */
-export const shownUses = (s: SourceDoc, it: Pick<CatalogItem, 'key'>): string[] => s.uses.filter((u) => u.as === 'data' && u.scene && !settingOf(s, it.key, useKeyOf(u)).purged).map(useKeyOf)
+/** 这一项在哪几处当数据列着（一处都没有 = 只当表看）。同一份 FVTT 来源挂多张图时，按 usesShowItem 只算属于这一项的那一处用途。 */
+export const shownUses = (s: SourceDoc, it: Pick<CatalogItem, 'key'> & Partial<Pick<CatalogItem, 'kind' | 'detail'>>): string[] =>
+  s.uses.filter((u) => u.as === 'data' && u.scene && usesShowItem(u, { parent: it.detail?.parent as string | undefined, kind: it.kind }) && !settingOf(s, it.key, useKeyOf(u)).purged).map(useKeyOf)
 /** 这一项画在哪几处：列着，而且有位置。 */
 export const drawnUses = (s: SourceDoc, it: CatalogItem): string[] => (homeOf(it) === 'feature' ? shownUses(s, it) : [])
 export const tableUse = (s: SourceDoc) => s.uses.find((u) => u.as === 'table')
