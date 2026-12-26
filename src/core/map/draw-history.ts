@@ -15,6 +15,8 @@ export type DrawTarget =
   | { type: 'split'; pairs: Array<[string, string]> }
   /** 一组：parts 按先后顺序是这一步里的各件事（撤销倒着换回、重做顺着换上）。 */
   | { type: 'group' }
+  /** 应用网格校准：before / after = 网格那几项（grid.ts gridState），挪过的官方对象由它推回。 */
+  | { type: 'grid'; scene: string }
   /** 整层（复制到别的地图时为此新建的图层）：before = null（原来没有这层）/ after = 整层原样；撤销 = 把这层连同里面的东西去掉。 */
   | { type: 'layer-doc'; id: string }
   /** 图层的图标规则（分类图标 / 默认图标，5A B3）：before / after = { style } 整份图层样式；撤销换回改前的。 */

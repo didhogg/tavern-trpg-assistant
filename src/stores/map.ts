@@ -89,7 +89,7 @@ import type { ImportPlan } from '../core/map/content/plan'
 import type { PlaceResult } from './map-import'
 import { readPointIcon, type PointIcon } from '../core/map/point-icon'
 import { docId } from '../core/map/ids'
-import { cellSizeOf, DEFAULT_SCALE, gridOf, snapToGrid, turnIn, withGrid, type GridSpec } from '../core/map/grid'
+import { cellSizeOf, DEFAULT_SCALE, gridOf, gridState, snapToGrid, turnIn, withGrid, withGridState, type ExactGrid, type GridSpec } from '../core/map/grid'
 import { OBJECT_KEYS, embeddedIndex, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
 import { emptyHistory, groupOf, pushStep, redoStep, rewriteHistory, splitsOf, undoStep, type DrawHistory, type DrawStep, type DrawTarget } from '../core/map/draw-history'
 import { applySplit, isolateLayer, scaleSceneSourceEdits } from '../core/map/content/source-split'
@@ -1565,20 +1565,26 @@ export const useMapStore = defineStore('map', () => {
   /** 网格有没应用的调整（P8-3 A2，设计 v5 T4：校准时只在画布预览，[应用校准] 才写一次，[取消调整] 回到进入前）。 */
   const gridDirty = computed(() => !!gridDraft.value && gridDraft.value.scene === current.value?._id)
   /** 改网格：只改草稿（画布马上按草稿画），不写存档。 */
-  function setGrid(patch: Partial<GridSpec>): void {
+  function setGrid(patch: Omit<Partial<GridSpec>, 'exact'> & { exact?: ExactGrid }): void {
     const s = current.value
     if (!s || readOnly.value) return
     const now = grid.value ?? gridOf({ grid: {} })!
     // 第一次校准：单位按骨架 §7.5.2 的「1 格 ≈ 5 尺」起（官方默认是 5 ft）
     const first = now.calibrated ? {} : { ...DEFAULT_SCALE }
-    gridDraft.value = { scene: s._id, spec: { ...now, ...first, ...patch, calibrated: true } }
+    // 无网格 = 取消「已校准」；别的都算校准过
+    gridDraft.value = { scene: s._id, spec: { ...now, ...first, ...patch, calibrated: patch.type !== 0 } }
   }
   /** [应用校准]：草稿一次写进存档。 */
   async function flushGrid(): Promise<void> {
     const d = gridDraft.value
     if (!d) return gridSaving
     gridSaving = gridSaving.then(async () => {
-      try { await edit(d.scene, (sc) => withGrid(sc, d.spec)) } finally { if (gridDraft.value === d) gridDraft.value = null }
+      try {
+        const before = gridState(sceneOrThrow(d.scene) as Record<string, unknown>)
+        await edit(d.scene, (sc) => withGrid(sc, { ...d.spec, exact: d.spec.type >= 2 ? d.spec.exact ?? null : null }))
+        const after = gridState(sceneOrThrow(d.scene) as Record<string, unknown>)
+        if (JSON.stringify(before) !== JSON.stringify(after)) rememberStep({ target: { type: 'grid', scene: d.scene }, before, after })
+      } finally { if (gridDraft.value === d) gridDraft.value = null }
     })
     return gridSaving
   }
@@ -2042,7 +2048,7 @@ export const useMapStore = defineStore('map', () => {
     const all = flat(step)
     const ordered = which === 'before' ? [...all].reverse() : all
     const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey' || x.target.type === 'rels' || x.target.type === 'table-ref' || x.target.type === 'table-name')
-    const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'template' || x.target.type === 'tile')
+    const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'template' || x.target.type === 'tile' || x.target.type === 'grid')
     // 同步的件换一遍（which 的方向）：只动这一步里记着的那几件，别处的数据原样
     const swap = (map: unknown, parts: DrawStep[], dir: 'before' | 'after'): Record<string, unknown> => parts.reduce((acc, st) => {
       const value = st[dir], t = st.target
@@ -2066,6 +2072,7 @@ export const useMapStore = defineStore('map', () => {
       for (const sc of scenes) {
         const mine = embedded.filter((x) => (x.target as { scene: string }).scene === sc)
         await edit(sc, (scene) => mine.reduce((acc, st) => {
+          if (st.target.type === 'grid') return withGridState(acc, st[which]!)
           const t = st.target as { type: 'wall' | 'template' | 'tile'; id: string; index?: number }
           const field = t.type === 'wall' ? 'walls' : t.type === 'template' ? 'regions' : 'tiles'
           return withEmbedded(acc, field, t.id, st[which], t.type === 'tile' ? t.index : undefined)

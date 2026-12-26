@@ -130,6 +130,26 @@ export function withGrid(scene: Record<string, unknown>, change: Omit<Partial<Gr
   return next
 }
 
+/** 撤销「应用校准」要记的那几项（存档里的原样值）。 */
+export function gridState(scene: Record<string, unknown>): Record<string, unknown> {
+  const flags = isObject(scene.flags) && isObject(scene.flags[MAP_FLAG]) ? scene.flags[MAP_FLAG] as Record<string, unknown> : {}
+  return structuredClone({ grid: scene.grid, shiftX: scene.shiftX, shiftY: scene.shiftY, exactGrid: flags.exactGrid, calibrated: flags.gridCalibrated })
+}
+/** 把那几项换回去；官方对象按底图左上角的差跟着挪回（和 withGrid 同一个算法，别处后来的改动不动）。 */
+export function withGridState(scene: Record<string, unknown>, state: Record<string, unknown>): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...scene }
+  for (const k of ['grid', 'shiftX', 'shiftY'] as const) { if (state[k] === undefined) delete next[k]; else next[k] = structuredClone(state[k]) }
+  const flags = isObject(scene.flags) ? { ...scene.flags } : {}
+  const own: Record<string, unknown> = { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as object : {}) }
+  if (state.exactGrid === undefined) delete own.exactGrid; else own.exactGrid = structuredClone(state.exactGrid)
+  if (state.calibrated === undefined) delete own.gridCalibrated; else own.gridCalibrated = state.calibrated
+  flags[MAP_FLAG] = own
+  next.flags = flags
+  const was = sceneRectOf(scene), now = sceneRectOf(next)
+  Object.assign(next, moveObjects(scene, now.x - was.x, now.y - was.y))
+  return next
+}
+
 export const isHex = (g: GridSpec): boolean => g.type >= 2
 /** 尖顶（官方「行」）？ */
 const isRows = (g: GridSpec): boolean => g.type === 2 || g.type === 3

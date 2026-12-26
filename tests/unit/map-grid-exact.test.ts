@@ -1,6 +1,6 @@
 // 带小数的六边形格子（单元 2 第三次交）：独立算法对照 = 官方排法的格心、格角按「拉伸 → 顺时针转 → 平移」在这里手算一遍。
 import { describe, expect, it } from 'vitest'
-import { cellAt, cellCenter, cellCorners, cellDistance, gridOf, hexCellsIn, homeExact, normalExact, officialHexTopLeft, officialOf, snapToGrid, withGrid, type ExactGrid, type GridSpec, type GridType, type Pt } from '../../src/core/map/grid'
+import { cellAt, cellCenter, cellCorners, cellDistance, gridOf, gridState, hexCellsIn, homeExact, normalExact, officialHexTopLeft, officialOf, snapToGrid, withGrid, withGridState, type ExactGrid, type GridSpec, type GridType, type Pt } from '../../src/core/map/grid'
 import { sceneRectOf } from '../../src/core/map/scene-frame'
 
 const TYPES: GridType[] = [2, 3, 4, 5]
@@ -94,5 +94,18 @@ describe('存取：官方几格取整写，对不上就以官方为准', () => {
     expect((none.flags as Record<string, Record<string, unknown>>)['trpg-assistant']).not.toHaveProperty('exactGrid')
     expect(onPicture(none)).toEqual(onPicture(scene()))
     expect(officialOf(exact, { x: 10, y: -4 })).toEqual({ type: 4, size: 70, shiftX: -28, shiftY: -31 })
+  })
+  it('撤销应用：那几项换回去，挪过的官方对象推回原处，后来加的东西不丢', () => {
+    const before = scene(), after = withGrid(before, { exact, calibrated: true })
+    const later = { ...after, notes: [...(after.notes as unknown[]), { x: 1, y: 2, later: true }] }
+    const back = withGridState(later, gridState(before))
+    expect(back.grid).toEqual(before.grid)
+    expect([back.shiftX, back.shiftY]).toEqual([0, 0])
+    expect(gridOf(back)!.calibrated).toBe(false)
+    expect(onPicture(back)).toEqual(onPicture(before))
+    expect((back.notes as unknown[]).length).toBe(2)
+    const again = withGridState(back, gridState(after))
+    expect(gridOf(again)!.exact).toEqual(exact)
+    expect(onPicture(again)).toEqual(onPicture(before))
   })
 })
