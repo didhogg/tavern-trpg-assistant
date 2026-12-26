@@ -45,6 +45,7 @@ const forward = (x: number, y: number, main: Row, player: Row): [number, number]
 const scarlet = 'adventure/Kobold Press; Scarlet Citadel.json'
 const SUM = (xs: number[]): number => xs.reduce((a, b) => a + b, 0)
 
+const KIND = (w: Row): unknown[] => [w.door, w.move, w.sense, w.dir]
 describe.skipIf(!existsSync(HOME))('玩家版上的墙和灯', () => {
   it('《猩红堡垒》整本：9 张主图拿到 4314 段墙、52 盏灯，换回玩家版对得上', async () => {
     const t = await open(scarlet), pairs = lost(t.all, t.byId)
@@ -68,8 +69,9 @@ describe.skipIf(!existsSync(HOME))('玩家版上的墙和灯', () => {
   it('只点一张主图：墙灯带上，玩家版不另成一张图', async () => {
     const t = await open(scarlet), { main, player } = lost(t.all, t.byId)[0]!
     await t.put([authorMapKey(main)!])
-    expect(t.b.map.scenes.length).toBe(1)
-    expect(t.sceneOf(authorMapKey(main)!)!.walls.length).toBe(n(player, 'walls'))
+    // 只有主图这一张；墙按原件逐段对（类型字段一字不差）
+    expect(t.b.map.scenes.map((s) => (s as Row).flags['trpg-assistant'].libraryMap.map)).toEqual([authorMapKey(main)])
+    expect(t.sceneOf(authorMapKey(main)!)!.walls.map(KIND)).toEqual(player.foundrySceneRoot.walls.map(KIND))
   }, 60_000)
 
   for (const withPlayer of [true, false]) it(`修之前导过的战役（${withPlayer ? '原件里有玩家版' : '当时没带玩家版'}）：再导一次补上，手画的不动，再导零写入`, async () => {
@@ -80,14 +82,14 @@ describe.skipIf(!existsSync(HOME))('玩家版上的墙和灯', () => {
     expect(SUM(keys.map((k) => t.sceneOf(k)!.walls.length))).toBe(0)
     const mine = { _id: 'mineWall00000001', c: [1, 2, 3, 4] }
     t.b.touch((m) => { m.scenes.find((s: Row) => s._id === t.sceneOf(keys[0]!)!._id).walls = [mine] })
-    const count = t.b.map.scenes.length, notes = t.b.raw().journal.length
+    const ids = t.b.map.scenes.map((s) => s._id), notes = t.b.raw().journal
     // 补墙走的是整本导入（点单张是「另放一张」）
     await t.put([], true)
     expect(t.sceneOf(keys[0]!)!.walls).toEqual([mine])
-    for (const { main, player } of pairs.slice(1)) expect(t.sceneOf(authorMapKey(main)!)!.walls.length).toBe(n(player, 'walls'))
+    for (const { main, player } of pairs.slice(1)) expect(t.sceneOf(authorMapKey(main)!)!.walls.map(KIND)).toEqual(player.foundrySceneRoot.walls.map(KIND))
     const mains = () => t.b.map.scenes.filter((s: any) => keys.includes(s.flags['trpg-assistant'].libraryMap.map)).length
     expect(mains()).toBe(keys.length)
-    if (withPlayer) { expect(t.b.map.scenes.length).toBe(count); expect(t.b.raw().journal.length).toBe(notes) }
+    if (withPlayer) { expect(t.b.map.scenes.map((s) => s._id)).toEqual(ids); expect(t.b.raw().journal).toEqual(notes) }
     const was = t.b.raw(); expect((await t.put([], true)).changed).toBe(false); expect(t.b.raw()).toEqual(was)
   }, 60_000)
 

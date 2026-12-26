@@ -74,6 +74,7 @@ export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, bytes: Byte
       if (f) (draft.files ??= {})[r.src] = /^(image|video)\//.test(f.mime) ? { bytes: await bytes(f), type: f.mime, name: f.name } : { bytes: new Uint8Array(0), type: f.mime, name: f.name, asset: f.asset }
       else missing.add(`${REF_NAMES[r.where]} ${r.src}`)
     }
+    if (raw.playlist || raw.playlistSound) draft.notes.push('场景指着的播放列表目标不在这份文件里，编号原样保留')
     if (missing.size) draft.notes.push(`${[...missing].slice(0, 5).join('、')}${missing.size > 5 ? ` 等 ${missing.size} 个` : ''}是 FVTT 世界里的文件，没一起选进来（引用原样留着，显示为缺图）`)
     out.push(draft)
   }

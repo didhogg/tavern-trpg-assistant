@@ -30,10 +30,26 @@ describe('场景 JSON 再导', () => {
     const out = await put(b, [file('hall-renamed.json', { ...hall, name: '改过名的大厅' })])
     expect(out.first).toBeNull(); expect(await state(b)).toEqual(was)
     await put(b, [file('hall.json', hall)], (k) => ({ [k['大厅']]: 'copy' }))
-    expect(b.map.scenes.length).toBe(2)
+    // 多出来的那张内容和原来一样、编号另给
+    const [first, second] = b.map.scenes as Row[]
+    expect([second!.name, second!.walls.map((w: Row) => w.c)]).toEqual(['大厅', first!.walls.map((w: Row) => w.c)])
+    expect(second!._id).not.toBe(first!._id)
     for (const s of [...b.map.scenes]) await b.map.remove(s._id)
     await put(b, [file('hall.json', hall)])
-    expect(b.map.scenes.length).toBe(1)
+    expect((b.map.scenes as Row[]).map((s) => [s.name, s.walls.map((w: Row) => w.c)])).toEqual([['大厅', hall.walls.map((w: Row) => w.c)]])
+  })
+
+  it('播放列表、区域行为、插件触发器原样：存完和另存换了场景编号后都一字不差', async () => {
+    const b = await bench({})
+    const plugin = { 'monks-active-tiles': { actions: [{ action: 'teleport', data: { location: 'Scene.sceneHall0000001.Tile.x', sound: 'audio/a.ogg' } }] } }
+    const extra = { playlist: 'playlist00000001', playlistSound: 'sound00000000001', flags: plugin, regions: [{ _id: 'region0000000002', name: '机关', shapes: [], behaviors: [{ _id: 'behav00000000002', type: 'executeScript', system: { source: 'const s = "Scene.sceneHall0000001"' } }] }] }
+    await put(b, [file('hall.json', { ...hall, ...extra })])
+    await put(b, [file('hall.json', { ...hall, ...extra })], (k) => ({ [k['大厅']!]: 'copy' }))
+    expect(new Set((b.map.scenes as Row[]).map((s) => s._id)).size).toBe(2)
+    for (const s of b.map.scenes as Row[]) {
+      const { 'trpg-assistant': _mine, ...flags } = s.flags
+      expect([s.playlist, s.playlistSound, flags, s.regions]).toEqual([extra.playlist, extra.playlistSound, plugin, extra.regions])
+    }
   })
 
   it('同批里一张跳过一张新建：新图的传送接到战役里那张上', async () => {
@@ -67,7 +83,7 @@ describe('覆盖原图', () => {
     await put(b, [file('hall.json', next)], () => ({}))
     expect(b.raw()).toEqual(was) // 默认跳过
     await put(b, [file('hall.json', next)], (k) => ({ [Object.values(k)[0] as string]: 'overwrite' }))
-    expect(b.map.scenes.length).toBe(1)
+    expect(b.map.scenes.map((x) => x._id)).toEqual([id])
     const s = b.map.scenes[0] as Row
     expect([s._id, s.name]).toEqual([id, '我改过的名字'])
     expect(s.walls.map((w: Row) => w._id).sort()).toEqual(['userWall00000001', 'wallBBBBBBBBBBB2'])
@@ -87,9 +103,8 @@ describe.skipIf(!existsSync(HOUSE))('UVTT 再导（真原件）', () => {
   it('一组里有一份对得上就算同源：整组、单份再导都跳过', async () => {
     const b = await bench({})
     await put(b, [of(day), of(night)])
-    expect(b.map.scenes.length).toBe(1)
+    expect((b.map.scenes as Row[]).map((x) => x.levels.map((l: Row) => l._id))).toEqual([[(b.map.scenes[0] as Row).levels[0]._id]])
     const s = b.map.scenes[0] as Row
-    expect(s.levels.length).toBe(1)
     expect(s.levels[0].flags['trpg-assistant'].versions.map((v: Row) => v.name)).toEqual(['Day', 'Night'])
     const was = await state(b)
     await put(b, [of(night)]); await put(b, [of(night), of(day)])
