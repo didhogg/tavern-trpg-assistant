@@ -8,7 +8,7 @@ import { addItems, planBatch, toggleItem, type BatchPlan, type MultiItem, type S
 import { effectiveIcon, ORIGIN_DEFAULT_SIZE } from '../core/map/icon-resolve'
 import { alignColumns, boundsOf, copiedFeature, mapPx, plain, planCopy, relationOf, type CopyDisplay, type CopyGeom, type CopyItem, type CopyPlan, type Frame, type Pt, type Relation } from '../core/map/copy-plan'
 import { toScenePx, type MapBase } from '../core/map/base'
-import { gridOf } from '../core/map/grid'
+import { cellSizeOf, gridOf } from '../core/map/grid'
 import { addFeatures, FEATURE_STYLE_KEY, mergeFeatureStyle, putLayers, type LayerKind, type MapLayer } from '../core/map/layers'
 import { categoryName, categoryRaw, featureCategory, featureName, layersOn, type FeatureStyle, type DrawItems } from '../core/map/layers'
 import { levelsOf, type LevelData, type SceneData } from '../core/map/data'
@@ -199,7 +199,7 @@ export function useMapBatch(d: Deps) {
   // ───────── 复制到其他地图 ─────────
   const frameOf = (scene: SceneData, level: string | null): Frame => {
     const g = gridOf(scene)
-    return { scene: scene._id, level, w: Number(scene.width) || 0, h: Number(scene.height) || 0, grid: g && g.calibrated && g.type !== 0 ? g.size : null }
+    return { scene: scene._id, level, w: Number(scene.width) || 0, h: Number(scene.height) || 0, grid: g && g.calibrated && g.type !== 0 ? cellSizeOf(g) : null }
   }
   /** 来源这一头（现在开着的图）。 */
   const sourceFrame = computed<Frame | null>(() => (d.current.value ? frameOf(d.current.value, d.level.value?._id ?? null) : null))

@@ -89,7 +89,7 @@ import type { ImportPlan } from '../core/map/content/plan'
 import type { PlaceResult } from './map-import'
 import { readPointIcon, type PointIcon } from '../core/map/point-icon'
 import { docId } from '../core/map/ids'
-import { DEFAULT_SCALE, gridOf, snapToGrid, withGrid, type GridSpec } from '../core/map/grid'
+import { cellSizeOf, DEFAULT_SCALE, gridOf, snapToGrid, turnIn, withGrid, type GridSpec } from '../core/map/grid'
 import { OBJECT_KEYS, embeddedIndex, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
 import { emptyHistory, groupOf, pushStep, redoStep, rewriteHistory, splitsOf, undoStep, type DrawHistory, type DrawStep, type DrawTarget } from '../core/map/draw-history'
 import { applySplit, isolateLayer, scaleSceneSourceEdits } from '../core/map/content/source-split'
@@ -1371,7 +1371,9 @@ export const useMapStore = defineStore('map', () => {
     p?.point && p.scene === current.value?._id && (!p.level || p.level === level.value?._id)))
   const radiusPreview = ref<number | null>(null)
   /** 这张图一格的场景像素（没校准 = null，半径按 % 图宽算）。 */
-  const cellPx = computed(() => { const g = gridOf(current.value); return g && g.calibrated && g.type === 1 ? g.size : null })
+  const cellPx = computed(() => { const g = gridOf(current.value); return g && g.calibrated && g.type !== 0 ? cellSizeOf(g) : null })
+  /** 附近距离怎么量：拉伸、斜着的六边形换回正的再量（和测距同一个结果）；别的图 = 直线长。 */
+  const gridLength = computed(() => { const e = gridOf(current.value)?.exact; return e ? (dx: number, dy: number): number => { const q = turnIn(e, { x: dx, y: dy }); return Math.hypot(q.x, q.y) } : undefined })
   /** 附近半径（占图宽的比例）：本机按图记忆，没记过 = 默认 8% 图宽（已校准折合整格）；不读写 positions.radius（M4 B3）。 */
   const radiusSaved = computed(() => nearbyRadiusFraction(radiusOf(ui.value?.nearby[current.value?._id ?? '']?.radius, current.value?.width ?? 0, cellPx.value, current.value?.height ?? undefined)))
   /** 画布上的参考圈用：拖动中跟着拇指（预览值），松手后 = 记下的半径。列表只认记下的半径（拖动中不乱跳）。 */
@@ -1382,7 +1384,7 @@ export const useMapStore = defineStore('map', () => {
   // 附近查询只算设成「参与附近」的层（几何只决定能不能算，不决定参不参与）
   // 附近只看「参与附近」，不看显示开关（显示、附近、位置链各管各的：藏着但参与附近的照样算）
   const index = computed(() => nearbyIndex(drawItems(drawable.value.filter((d) => d.layer.spatial?.nearby !== false), new Set())))
-  const nearby = computed(() => partyMarker.value ? buildNearby(index.value, partyMarker.value, current.value!.width ?? 0, radiusSaved.value, current.value!.name) : [])
+  const nearby = computed(() => partyMarker.value ? buildNearby(index.value, partyMarker.value, current.value!.width ?? 0, radiusSaved.value, current.value!.name, gridLength.value) : [])
   /** 现在画着、又点得中的对象（键）。 */
   const drawnKeys = computed(() => new Set([...pickItems.value.regions, ...pickItems.value.streets, ...pickItems.value.markers].map((x) => x.key)))
   /** 右栏附近实际列出的行：左栏没勾的（整层、文件夹、单个对象）不列，和画布同一个结果（12-17、12-23 驾驶员定；后端 nearby 原样保留，供以后送 AI）。每一行都叫得出名字：没名字的写它的分类。 */

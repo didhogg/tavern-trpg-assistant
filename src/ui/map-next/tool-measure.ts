@@ -1,5 +1,5 @@
 // T1 测距的纯计算（设计 D03 T1、D03-M3 第 3 条）。不虚构尺数：没校准只说「占图宽 X.X%」。
-import { formatCellDistance, pathCells, type GridSpec, type Pt } from '../../core/map/grid'
+import { cellDistance, formatCellDistance, pathCells, type GridSpec, type Pt } from '../../core/map/grid'
 
 export const pathPx = (pts: readonly Pt[]): number => { let n = 0; for (let k = 1; k < pts.length; k++) n += Math.hypot(pts[k]!.x - pts[k - 1]!.x, pts[k]!.y - pts[k - 1]!.y); return n }
 export const widthPercent = (px: number, sceneW: number): string => (sceneW > 0 ? `占图宽 ${((px / sceneW) * 100).toFixed(1)}%` : '比例未校准')
@@ -12,8 +12,8 @@ export function measureText(pts: readonly Pt[], grid: GridSpec | null, sceneW: n
 }
 /** 分段读数（折线 ≥2 段时标在各段中点）：比总读数短，不带「≈」。 */
 export function segmentText(a: Pt, b: Pt, grid: GridSpec | null, sceneW: number): string {
+  if (grid) return formatCellDistance(cellDistance(grid, a, b), grid).replace(/^≈ /, '')
   const px = Math.hypot(b.x - a.x, b.y - a.y)
-  if (grid) return formatCellDistance(px / grid.size, grid).replace(/^≈ /, '')
   return `${((px / Math.max(1, sceneW)) * 100).toFixed(1)}%`
 }
 /** 分段明细（底部工作台）：① 起点 → 拐点1：15 尺（3.0 格）… */

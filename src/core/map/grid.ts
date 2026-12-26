@@ -4,6 +4,9 @@
 //   官方的 (行 i, 列 j) 排法（HexagonalGrid#getTopLeftPoint）：尖顶时「奇」= 偶数行往左挪半格，「偶」= 奇数行往左挪半格；平顶同理按列往上挪。
 //   六角坐标计算用 Honeycomb（MIT，P8-0 §9.4；P8-1 第 0 步实测顶点误差 0），只在这里补「官方 (0,0) 格心」的平移。
 //   网格原点：插件画布上参照层底图不动、网格挪 (shift − O)，O = 参照层底图自己的偏移（scene-frame.ts 头上写了官方依据）。
+//   带小数的格子（单元 2 第三次交）：官方 size / shiftX / shiftY 只能存整数，也没有「格子略扁、略斜」，六边形另记一格
+//     scene.flags["trpg-assistant"].exactGrid = 正六边形格子怎么摆到底图上（见 ExactGrid）。官方那几格照样写取整后的数（导出给 Foundry 能用）；
+//     两边对不上（官方那几格被别处改过）就以官方为准、这一格当作没有（exactOf）。换算只在本文件：点在哪格、格心、格角、吸附、距离、要画的线都从这里出。
 //   「退出后仍显示网格」= scene.flags["trpg-assistant"].gridVisible（官方没有这个开关）。
 //   「校准过」= scene.flags["trpg-assistant"].gridCalibrated：官方建场景时总会补一个默认网格（方格 100 像素、5 ft），那不算用户校准过；
 //   用户在网格工作台改过、或从带网格的包导入（tavern-map 包；以后 FVTT / 5etools 冒险导入同样标上）才算。没校准 = 附近半径、测距按 % 图宽，状态「比例未校准」。
@@ -22,6 +25,12 @@ export const GRID_TYPES: readonly { type: GridType; label: string }[] = [
   { type: 4, label: '六角·平顶奇' },
   { type: 5, label: '六角·平顶偶' },
 ]
+/**
+ * 带小数的六边形格子。先在「正的、没拉伸的」平面里摆正六边形（边到边 = size，和官方一样：尖顶时是格宽、平顶时是格高），
+ * 再横竖拉伸（stretchX / stretchY）、顺时针转 rotation 度、平移到 (x, y)——(x, y) = 官方第 (0,0) 格外框左上角在插件画布（参照层底图）上的位置。
+ * 写的时候让 size 那个方向的拉伸恒为 1（normalExact），size 就是图上量得到的像素。type 记着这一格是给哪种六边形的。
+ */
+export interface ExactGrid { type: GridType; size: number; x: number; y: number; stretchX: number; stretchY: number; rotation: number }
 export interface GridSpec {
   type: GridType; size: number; distance: number; units: string
   shiftX: number; shiftY: number
@@ -32,6 +41,8 @@ export interface GridSpec {
   visible: boolean
   /** 用户校准过（或从带网格的包导入）；官方默认网格 = false。 */
   calibrated: boolean
+  /** 带小数的六边形格子；没有 = 照官方那几格。 */
+  exact?: ExactGrid
 }
 export interface Pt { x: number; y: number }
 export interface Cell { i: number; j: number }
@@ -40,6 +51,22 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d)
 const SQRT1_3 = Math.sqrt(1 / 3)
 
+const isHexType = (t: number): boolean => t >= 2
+/** 读存档里的那一格：认得出、且和官方那几格对得上（种类一样，大小、偏移取整后相等）才用。 */
+function exactOf(v: unknown, official: { type: number; size: number; shiftX: number; shiftY: number }, base: Pt): ExactGrid | null {
+  if (!isObject(v) || !isHexType(official.type) || v.type !== official.type) return null
+  const [size, x, y, stretchX, stretchY, rotation] = [v.size, v.x, v.y, v.stretchX, v.stretchY, v.rotation].map((n) => num(n, NaN))
+  if (!(size! > 0) || !(stretchX! > 0) || !(stretchY! > 0) || !Number.isFinite(x! + y! + rotation!)) return null
+  const e: ExactGrid = { type: official.type as GridType, size: size!, x: x!, y: y!, stretchX: stretchX!, stretchY: stretchY!, rotation: rotation! }
+  const want = officialOf(e, base)
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-6
+  return near(want.size, official.size) && near(want.shiftX, official.shiftX) && near(want.shiftY, official.shiftY) ? e : null
+}
+/** 这张带小数的格子写成官方那几格是什么数（整数）。base = 参照层底图自己的偏移 O。 */
+export function officialOf(e: ExactGrid, base: Pt = { x: 0, y: 0 }): { type: GridType; size: number; shiftX: number; shiftY: number } {
+  return { type: e.type, size: Math.max(1, Math.round(e.size)), shiftX: Math.round(e.x + base.x) || 0, shiftY: Math.round(e.y + base.y) || 0 }
+}
+
 /** 场景上的网格（官方字段原样读；没有 grid = null）。 */
 export function gridOf(scene: unknown): GridSpec | null {
   if (!isObject(scene) || !isObject(scene.grid)) return null
@@ -47,9 +74,12 @@ export function gridOf(scene: unknown): GridSpec | null {
   const t = num(g.type, 1)
   const shift = shiftOfScene(scene), o = baseOffset(scene)
   const flags = isObject(scene.flags) && isObject(scene.flags[MAP_FLAG]) ? scene.flags[MAP_FLAG] as Record<string, unknown> : {}
+  const type = (t >= 0 && t <= 5 ? Math.round(t) : 1) as GridType, size = Math.max(1, num(g.size, 100))
+  const exact = exactOf(flags.exactGrid, { type, size, shiftX: shift.x, shiftY: shift.y }, o)
   return {
-    type: (t >= 0 && t <= 5 ? Math.round(t) : 1) as GridType,
-    size: Math.max(1, num(g.size, 100)),
+    type,
+    size,
+    ...(exact ? { exact } : {}),
     distance: num(g.distance, 5),
     units: typeof g.units === 'string' ? g.units : '',
     shiftX: shift.x, shiftY: shift.y,
@@ -73,8 +103,12 @@ function moveObjects(scene: Record<string, unknown>, dx: number, dy: number): Re
   each('regions', (d) => ({ shapes: Array.isArray(d.shapes) ? d.shapes.map((q) => (isObject(q) ? { ...q, ...at(q), ...(Array.isArray(q.points) ? { points: pairs(q.points) } : {}) } : q)) : d.shapes }))
   return out
 }
-/** 改网格（只改给的键；别的官方字段原样）。交回新场景对象，调用方再交官方 Scene 类洗。 */
-export function withGrid(scene: Record<string, unknown>, patch: Partial<GridSpec>): Record<string, unknown> {
+/**
+ * 改网格（只改给的键；别的官方字段原样）。交回新场景对象，调用方再交官方 Scene 类洗。
+ * patch.exact：给一张带小数的格子 = 官方种类、大小、偏移照它取整写，那一格记上；null = 去掉；不给 = 原样（和官方对不上时读的时候自然作废）。
+ */
+export function withGrid(scene: Record<string, unknown>, change: Omit<Partial<GridSpec>, 'exact'> & { exact?: ExactGrid | null }): Record<string, unknown> {
+  const patch = change.exact ? { ...change, ...officialOf(change.exact, baseOffset(scene)) } : change
   const grid: Record<string, unknown> = { ...(isObject(scene.grid) ? scene.grid : {}) }
   for (const k of ['type', 'size', 'distance', 'units', 'color', 'alpha', 'thickness'] as const) if (patch[k] !== undefined) grid[k] = patch[k]
   const next: Record<string, unknown> = { ...scene, grid }
@@ -85,9 +119,12 @@ export function withGrid(scene: Record<string, unknown>, patch: Partial<GridSpec
   // 底图不动、网格变：官方对象按底图左上角的新旧差一起挪，才还贴着底图（改偏移会挪，有留边时改格子大小、网格类型也会挪）
   const was = sceneRectOf(scene), now = sceneRectOf(next)
   Object.assign(next, moveObjects(scene, now.x - was.x, now.y - was.y))
-  if (patch.visible !== undefined || patch.calibrated !== undefined) {
+  if (patch.visible !== undefined || patch.calibrated !== undefined || patch.exact !== undefined) {
     const flags = isObject(scene.flags) ? { ...scene.flags } : {}
-    flags[MAP_FLAG] = { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as object : {}), ...(patch.visible !== undefined ? { gridVisible: patch.visible } : {}), ...(patch.calibrated !== undefined ? { gridCalibrated: patch.calibrated } : {}) }
+    const own: Record<string, unknown> = { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as object : {}), ...(patch.visible !== undefined ? { gridVisible: patch.visible } : {}), ...(patch.calibrated !== undefined ? { gridCalibrated: patch.calibrated } : {}) }
+    if (patch.exact) own.exactGrid = { ...patch.exact }
+    else if (patch.exact === null) delete own.exactGrid
+    flags[MAP_FLAG] = own
     next.flags = flags
   }
   return next
@@ -97,13 +134,37 @@ export const isHex = (g: GridSpec): boolean => g.type >= 2
 /** 尖顶（官方「行」）？ */
 const isRows = (g: GridSpec): boolean => g.type === 2 || g.type === 3
 const isEven = (g: GridSpec): boolean => g.type === 3 || g.type === 5
-/** 一格的外框（宽、高，像素）。 */
+/** 一格的边到边像素（量距离、算外框都用它）。 */
+export const cellSizeOf = (g: GridSpec): number => g.exact?.size ?? g.size
+/** 一格的外框（宽、高，像素；没拉伸时）。 */
 export function cellBox(g: GridSpec): { w: number; h: number } {
-  if (!isHex(g)) return { w: g.size, h: g.size }
-  return isRows(g) ? { w: g.size, h: g.size * 2 * SQRT1_3 } : { w: g.size * 2 * SQRT1_3, h: g.size }
+  const size = cellSizeOf(g)
+  if (!isHex(g)) return { w: size, h: size }
+  return isRows(g) ? { w: size, h: size * 2 * SQRT1_3 } : { w: size * 2 * SQRT1_3, h: size }
 }
 /** 网格原点（官方第 (0,0) 格外框左上角）在底图上的位置。 */
-export const gridOrigin = (g: Pick<GridSpec, 'shiftX' | 'shiftY' | 'baseX' | 'baseY'>): Pt => ({ x: g.shiftX - (g.baseX ?? 0), y: g.shiftY - (g.baseY ?? 0) })
+export const gridOrigin = (g: Pick<GridSpec, 'shiftX' | 'shiftY' | 'baseX' | 'baseY' | 'exact'>): Pt => (g.exact ? { x: g.exact.x, y: g.exact.y } : { x: g.shiftX - (g.baseX ?? 0), y: g.shiftY - (g.baseY ?? 0) })
+type Turned = Pick<ExactGrid, 'stretchX' | 'stretchY' | 'rotation'>
+/** 正格子平面里的一段位移 → 图上的位移（拉伸、再顺时针转）。 */
+export function turnOut(t: Turned, v: Pt): Pt {
+  const a = (t.rotation * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), x = v.x * t.stretchX, y = v.y * t.stretchY
+  return { x: c * x - s * y, y: s * x + c * y }
+}
+/** turnOut 反过来。 */
+export function turnIn(t: Turned, v: Pt): Pt {
+  const a = (t.rotation * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a)
+  return { x: (c * v.x + s * v.y) / t.stretchX, y: (-s * v.x + c * v.y) / t.stretchY }
+}
+/** 图上的点 → 正格子平面（原点在网格原点）。没有带小数的格子 = 只减原点。 */
+function toPlane(g: GridSpec, p: Pt): Pt {
+  const o = gridOrigin(g), v = { x: p.x - o.x, y: p.y - o.y }
+  return g.exact ? turnIn(g.exact, v) : v
+}
+/** 正格子平面 → 图上的点。 */
+function fromPlane(g: GridSpec, q: Pt): Pt {
+  const o = gridOrigin(g), v = g.exact ? turnOut(g.exact, q) : q
+  return { x: v.x + o.x, y: v.y + o.y }
+}
 
 /** 官方 HexagonalGrid#getTopLeftPoint 的排法（按行列给格子外框左上角；不含原点）。测试用它对照 Honeycomb。 */
 export function officialHexTopLeft(g: GridSpec, c: Cell): Pt {
@@ -131,39 +192,35 @@ function hexClass(g: GridSpec): HexClass {
   }
   return H
 }
-/** Honeycomb 的 (0,0) 格心在 0,0；官方 (0,0) 格心 = 官方左上角 + 半格。差这一段平移（加上网格原点）。 */
+/** Honeycomb 的 (0,0) 格心在 0,0；官方 (0,0) 格心 = 官方左上角 + 半格。差这一段平移（正格子平面里）。 */
 function hexShift(g: GridSpec): Pt {
   const { w, h } = cellBox(g)
   const tl = officialHexTopLeft(g, { i: 0, j: 0 })
-  const o = gridOrigin(g)
-  return { x: tl.x + w / 2 + o.x, y: tl.y + h / 2 + o.y }
+  return { x: tl.x + w / 2, y: tl.y + h / 2 }
 }
 
 /** 点在哪一格（行 i、列 j）。 */
 export function cellAt(g: GridSpec, p: Pt): Cell {
-  const o = gridOrigin(g)
-  if (!isHex(g)) return { i: Math.floor((p.y - o.y) / g.size), j: Math.floor((p.x - o.x) / g.size) }
-  const H = hexClass(g), s = hexShift(g)
-  const hex = new H(round(pointToCube(H.settings, { x: p.x - s.x, y: p.y - s.y })))
-  return { i: hex.row, j: hex.col }
+  if (!isHex(g)) { const o = gridOrigin(g); return { i: Math.floor((p.y - o.y) / g.size), j: Math.floor((p.x - o.x) / g.size) } }
+  const H = hexClass(g), s = hexShift(g), q = toPlane(g, p)
+  const hex = new H(round(pointToCube(H.settings, { x: q.x - s.x, y: q.y - s.y })))
+  return { i: hex.row + 0, j: hex.col + 0 }
 }
 /** 格心。 */
 export function cellCenter(g: GridSpec, c: Cell): Pt {
-  const o = gridOrigin(g)
-  if (!isHex(g)) return { x: o.x + (c.j + 0.5) * g.size, y: o.y + (c.i + 0.5) * g.size }
+  if (!isHex(g)) { const o = gridOrigin(g); return { x: o.x + (c.j + 0.5) * g.size, y: o.y + (c.i + 0.5) * g.size } }
   const H = hexClass(g), s = hexShift(g)
   const hex = new H({ col: c.j, row: c.i })
-  return { x: hex.x + s.x, y: hex.y + s.y }
+  return fromPlane(g, { x: hex.x + s.x, y: hex.y + s.y })
 }
 /** 格子的角（方格 4 个、六角 6 个）。 */
 export function cellCorners(g: GridSpec, c: Cell): Pt[] {
-  const o = gridOrigin(g)
   if (!isHex(g)) {
-    const x = o.x + c.j * g.size, y = o.y + c.i * g.size, s = g.size
+    const o = gridOrigin(g), x = o.x + c.j * g.size, y = o.y + c.i * g.size, s = g.size
     return [{ x, y }, { x: x + s, y }, { x: x + s, y: y + s }, { x, y: y + s }]
   }
   const H = hexClass(g), sh = hexShift(g)
-  return new H({ col: c.j, row: c.i }).corners.map((p) => ({ x: p.x + sh.x, y: p.y + sh.y }))
+  return new H({ col: c.j, row: c.i }).corners.map((p) => fromPlane(g, { x: p.x + sh.x, y: p.y + sh.y }))
 }
 /** 吸附：到最近的格心或格点（角）。 */
 export function snapToGrid(g: GridSpec, p: Pt, to: 'center' | 'vertex'): Pt {
@@ -178,23 +235,44 @@ export function snapToGrid(g: GridSpec, p: Pt, to: 'center' | 'vertex'): Pt {
   for (const q of cellCorners(g, c)) { const e = Math.hypot(q.x - p.x, q.y - p.y); if (e < d) { d = e; best = q } }
   return best
 }
-/** 一个矩形范围里要画的格子（六角；最多 limit 个，超过 = 太密不画）。 */
-export function hexCellsIn(g: GridSpec, box: { minX: number; minY: number; maxX: number; maxY: number }, limit = 6000): Cell[] | null {
-  const a = cellAt(g, { x: box.minX, y: box.minY }), b = cellAt(g, { x: box.maxX, y: box.maxY })
-  const i0 = Math.min(a.i, b.i) - 1, i1 = Math.max(a.i, b.i) + 1, j0 = Math.min(a.j, b.j) - 1, j1 = Math.max(a.j, b.j) + 1
+/** 一个矩形范围里要画的格子（六角；超过 limit 个 = 太密不画）。 */
+export function hexCellsIn(g: GridSpec, box: { minX: number; minY: number; maxX: number; maxY: number }, limit = 60000): Cell[] | null {
+  // 斜着的格子四个角都要看
+  const at = [[box.minX, box.minY], [box.maxX, box.minY], [box.minX, box.maxY], [box.maxX, box.maxY]].map(([x, y]) => cellAt(g, { x: x!, y: y! }))
+  const i0 = Math.min(...at.map((c) => c.i)) - 1, i1 = Math.max(...at.map((c) => c.i)) + 1
+  const j0 = Math.min(...at.map((c) => c.j)) - 1, j1 = Math.max(...at.map((c) => c.j)) + 1
   if ((i1 - i0 + 1) * (j1 - j0 + 1) > limit) return null
   const out: Cell[] = []
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) out.push({ i, j })
   return out
 }
 
-/** 两点直线距离（格；按官方 size 量）。 */
-export const cellDistance = (g: GridSpec, a: Pt, b: Pt): number => Math.hypot(b.x - a.x, b.y - a.y) / g.size
+/** 两点直线距离（格）。拉伸、斜着的格子先换回正的再量。 */
+export function cellDistance(g: GridSpec, a: Pt, b: Pt): number {
+  const v = { x: b.x - a.x, y: b.y - a.y }, q = g.exact ? turnIn(g.exact, v) : v
+  return Math.hypot(q.x, q.y) / cellSizeOf(g)
+}
 /** 折线总长（格）。 */
 export function pathCells(g: GridSpec, pts: readonly Pt[]): number {
   let n = 0
   for (let k = 1; k < pts.length; k++) n += cellDistance(g, pts[k - 1]!, pts[k]!)
   return n
+}
+
+// ───── 带小数格子的归整 ─────
+/** 让 size 那个方向（尖顶 = 横、平顶 = 竖）的拉伸恒为 1：size 就是图上量得到的像素。图上的格子一点不变。 */
+export function normalExact(e: ExactGrid): ExactGrid {
+  const k = e.type === 2 || e.type === 3 ? e.stretchX : e.stretchY
+  return { ...e, size: e.size * k, stretchX: e.stretchX / k, stretchY: e.stretchY / k }
+}
+/** 原点挪到离底图左上角最近的那一个周期里（网格线一根不动，官方偏移才是小数目）。周期沿行（列）取两格，奇偶不变。 */
+export function homeExact(e: ExactGrid): ExactGrid {
+  const rows = e.type === 2 || e.type === 3, long = e.size * 2 * SQRT1_3
+  const px = rows ? e.size : 1.5 * long, py = rows ? 1.5 * long : e.size
+  const q = turnIn(e, { x: e.x, y: e.y })
+  const mod = (a: number, n: number): number => ((a % n) + n) % n
+  const o = turnOut(e, { x: mod(q.x, px), y: mod(q.y, py) })
+  return { ...e, x: o.x, y: o.y }
 }
 
 // ───── 距离文字（官方 distance / units） ─────

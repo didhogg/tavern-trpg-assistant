@@ -55,7 +55,7 @@ const scaleKind = computed<ScaleKind>(() => {
 })
 watchEffect(() => tools.setEnv({ mode: props.mode, phase: phase.value, viewportReady: viewportReady.value, hasVector: hasVec.value, canvasW: props.width, narrow: props.tier === 'narrow' }))
 /** 已校准的方格网格才有显隐可切（网格线只画方格）；没有就不出现这一段。 */
-const gridSeg = computed(() => { const g = map.current ? gridOf(map.current) : null; return !!g && g.calibrated && g.type === 1 })
+const gridSeg = computed(() => { const g = map.current ? gridOf(map.current) : null; return !!g && g.calibrated && g.type !== 0 })
 const gridLink = computed(() => !tools.active && tools.availability('grid').ok)
 const scale = computed(() => scaleText(viewportReady.value ? zoom.value.factor : null, scaleKind.value, props.width))
 const short = computed(() => props.width < BREAK_SCALE_SHORT)

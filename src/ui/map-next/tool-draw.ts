@@ -59,9 +59,9 @@ export function toGeometry(kind: DrawKind, pts: readonly Pt[]): Geometry {
   if (kind === 'line') return { type: 'LineString', coordinates: c }
   return { type: 'Polygon', coordinates: [[...c, c[0]!]] }
 }
-/** 吸附：已校准的方格才有；格点与格心取近的。alt = 临时自由落点。 */
+/** 吸附：已校准的网格才有（方格、六边形）；格点与格心取近的。alt = 临时自由落点。 */
 export function snapDraw(grid: GridSpec | null, p: Pt, on: boolean, alt: boolean): { pt: Pt; snapped: boolean } {
-  if (!on || alt || !grid || grid.type !== 1) return { pt: p, snapped: false }
+  if (!on || alt || !grid || grid.type === 0) return { pt: p, snapped: false }
   const v = snapToGrid(grid, p, 'vertex')
   const c = cellCenter(grid, cellAt(grid, p))
   const near = Math.hypot(v.x - p.x, v.y - p.y) <= Math.hypot(c.x - p.x, c.y - p.y) ? v : c

@@ -32,16 +32,17 @@ function poiAreaNames(index: Index, marker: Point, sceneName: string, own: strin
   return chain.map(r => r.name.trim()).filter(Boolean).slice(0, 2)
 }
 
-export function buildNearby(index: Index, anchor: Point, width: number, radius?: number, sceneName = ''): NearbyRow[] {
+/** measure = 图上一段位移有多长（图宽的那种像素）；拉伸、斜着的六边形给「换回正的再量」，没给就是直线长。 */
+export function buildNearby(index: Index, anchor: Point, width: number, radius?: number, sceneName = '', measure: (dx: number, dy: number) => number = Math.hypot): NearbyRow[] {
   if (!(width > 0)) return []
   const range = nearbyRadiusFraction(radius) * width
   const rows: NearbyRow[] = []
   const metrics = (p: Point) => {
     const dx = p.x - anchor.x, dy = p.y - anchor.y
-    return { distancePercent: Math.hypot(dx, dy) / width * 100, direction: directionFor(dx, dy) }
+    return { distancePercent: measure(dx, dy) / width * 100, direction: directionFor(dx, dy) }
   }
   for (const marker of index.markers) {
-    if (Math.hypot(marker.x - anchor.x, marker.y - anchor.y) > range) continue
+    if (measure(marker.x - anchor.x, marker.y - anchor.y) > range) continue
     rows.push({ key: marker.key, name: marker.name, kind: 'place', layerId: marker.layerId, ...metrics(marker), areas: poiAreaNames(index, marker, sceneName, marker.key) })
   }
   for (const hit of linesNear(index.roads, anchor.x, anchor.y, range)) {

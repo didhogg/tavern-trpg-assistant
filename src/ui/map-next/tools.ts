@@ -93,10 +93,10 @@ export const useMapTools = defineStore('map-tools', () => {
   type MSnap = 'center' | 'vertex' | 'free'
   const mSnap = ref<MSnap>('center')
   const gridOn = computed(() => map.gridOn)
-  const snapAvail = computed(() => !!gridOn.value && gridOn.value.type === 1)
+  const snapAvail = computed(() => !!gridOn.value)
   const mSnapEff = computed<MSnap>(() => (snapAvail.value ? mSnap.value : 'free'))
   function setMeasureSnap(v: MSnap): void { if (v !== 'free' && !snapAvail.value) { toast.push('info', SNAP_NEED_GRID); return } mSnap.value = v }
-  function mSnapPt(p: Pt): Pt { const g = gridOn.value; return mSnapEff.value === 'free' || !g || g.type !== 1 ? p : snapToGrid(g, p, mSnapEff.value) }
+  function mSnapPt(p: Pt): Pt { const g = gridOn.value; return mSnapEff.value === 'free' || !g ? p : snapToGrid(g, p, mSnapEff.value) }
   const mLive = computed<Pt[]>(() => (!mDone.value && hover.value && mPts.value.length ? [...mPts.value, hover.value] : mPts.value))
   const mText = computed(() => measureText(mLive.value, gridOn.value, sceneW.value, mDist.value))
   /** 正在打点（还没定格）：顶栏换成 [↶][↷] [取消][结束●]。12-18：直线 / 折线合并成一把尺子——点 A 再点 B 立刻出读数，继续点就累加，双击 / Enter / [结束] 定格。 */

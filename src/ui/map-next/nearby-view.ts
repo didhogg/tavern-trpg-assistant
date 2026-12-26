@@ -1,11 +1,11 @@
 // 右栏「附近」的纯计算（设计 D20-B 规则表，M4）：距离文案、按图层分组（组序 = 左栏同一份图层顺序）、类别筛选、搜索。
 //   数据来自 store 的 nearby（buildNearby 的行，已带 layerId，B4）；这里只管怎么显示，不改数据。
-import { hasDistanceUnit, roundAmount, type GridSpec } from '../../core/map/grid'
+import { cellSizeOf, hasDistanceUnit, roundAmount, type GridSpec } from '../../core/map/grid'
 import type { NearbyRow } from '../../core/map/nearby'
 
 export interface NearbyCtx { width: number; grid: GridSpec | null }
-/** 已校准的方格网格才按格数 / 单位说话；否则按 % 图宽（不虚构尺数）。 */
-export const calibratedGrid = (g: GridSpec | null | undefined): g is GridSpec => !!g && g.calibrated && g.type === 1 && g.size > 0
+/** 已校准的网格（方格、六边形）才按格数 / 单位说话；否则按 % 图宽（不虚构尺数）。 */
+export const calibratedGrid = (g: GridSpec | null | undefined): g is GridSpec => !!g && g.calibrated && g.type !== 0 && g.size > 0
 
 /** 一行的距离文案：「≈ 30 尺」/「6.0 格」/「约 8.0% 图宽」；道路显示后数值为 0 = 「穿过此处」；接壤的区块 = 「相邻」。 */
 export function distanceOnly(row: Pick<NearbyRow, 'kind' | 'distancePercent' | 'adjacent'>, ctx: NearbyCtx): string {
@@ -13,7 +13,7 @@ export function distanceOnly(row: Pick<NearbyRow, 'kind' | 'distancePercent' | '
   const g = ctx.grid
   let text: string, zero: boolean
   if (calibratedGrid(g) && ctx.width > 0) {
-    const cells = (row.distancePercent / 100) * ctx.width / g.size
+    const cells = (row.distancePercent / 100) * ctx.width / cellSizeOf(g)
     if (hasDistanceUnit(g)) { const v = roundAmount(cells * g.distance); text = `≈ ${v} ${g.units.trim()}`; zero = Number(v) === 0 } else { text = `${cells.toFixed(1)} 格`; zero = cells.toFixed(1) === '0.0' }
   } else { const v = row.distancePercent.toFixed(1); text = `约 ${v}% 图宽`; zero = v === '0.0' }
   return row.kind === 'road' && zero ? '穿过此处' : text
