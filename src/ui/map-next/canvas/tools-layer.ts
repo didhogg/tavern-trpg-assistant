@@ -56,7 +56,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
       // 否则只做最小平移：哪边出了安全区就往回推多少
       const need = (lo: number, hi: number, min: number, max: number): number => (lo < min ? min - lo : hi > max ? max - hi : 0)
       const dx = need(tl.x, br.x, pad.left, w - pad.right), dy = need(tl.y, br.y, pad.top, h - pad.bottom)
-      if (dx || dy) moved(), stage.moveTo({ center: { x: c.x - dx / scale(), y: c.y - dy / scale() } })
+      if (dx || dy) { moved(); stage.moveTo({ center: { x: c.x - dx / scale(), y: c.y - dy / scale() } }) }
     },
     enlarge(cell, under, to, box, pad) {
       if (!(cell > 0) || cell * scale() >= under) return false
