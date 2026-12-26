@@ -99,7 +99,7 @@ function draw(): void { syncTiles(); syncPins(); drawFeatures(); drawObjects() }
 const assetUrl = (src: string): Promise<string | null> => (/^(trpg-asset\/|https?:|data:|blob:)/.test(src) ? app.svc().assets.url(src) : Promise.resolve(null))
 /** 选中的物件没勾着也临时画出来（不改勾选）；限知下看不见的本来就不在结果里。 */
 const pickedObject = (): string | null => (map.selected?.kind === 'object' ? map.selected.id : null)
-function drawObjects(): void { const v = map.sceneObjects, key = pickedObject(), held = v.items.filter((i) => i.key === key && !i.checked); objects?.draw([...v.paint, ...held].filter((i) => i.collection !== 'tiles' && i.collection !== 'notes'), key) }
+function drawObjects(): void { const v = map.sceneObjects, key = pickedObject(), held = v.items.filter((i) => i.key === key && !i.checked); objects?.draw([...v.paint, ...held].filter((i) => i.collection !== 'tiles' && i.collection !== 'notes' && !(i.collection === 'drawings' && map.drawingsHaveLayer)), key) }
 /** 场景图块：图块和贴图都没变，只是位置、大小变了就地更新；限知下秘密的不画；左栏「图块」取消勾选只留前景。 */
 let tilesSig = '', missTimer: ReturnType<typeof setTimeout> | undefined
 function dropTiles(): void { clearTimeout(missTimer); tiles?.destroy(); tiles = null; tilesSig = ''; map.sceneMissing = { tiles: 0, srcs: [] } }

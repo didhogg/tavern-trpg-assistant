@@ -169,7 +169,7 @@ const FVTT_POINT_COLLECTIONS: Record<string, { fields: [string, string]; name: s
 
 /** FVTT 内嵌集合里「几何要从文档自己的写法算出来」的：集合名 → doc-geometry.ts 的键（图形、文字绘图 drawings）；坐标和图钉一样是官方画布坐标。 */
 /** 场景里这些集合不当「数据图层」列：画布和左栏有专门的场景物件画法（图块 = 场景图块行，scene-frame.ts）；目录里原样保留，只是不再出一条暂不画的重复数据层。 */
-const SCENE_DRAWN: Record<string, string> = { tiles: 'scene-tiles' }
+const SCENE_DRAWN: Record<string, string> = { tiles: 'scene-tiles', walls: 'scene-objects', lights: 'scene-objects', sounds: 'scene-objects', tokens: 'scene-objects', regions: 'scene-objects' }
 /** 场景物件组里各类的显示名（左栏很窄时「Level 1-E · drawings」「Level 1-E · notes」会都被截成「Level 1-…」，分不清；组头已经是「场景物件」，行里只写类别）。 */
 const SCENE_OBJECT_NAMES: Record<string, string> = { drawings: '绘图', notes: '图钉' }
 const FVTT_DOC_COLLECTIONS: Record<string, { from: string; name: string }> = { drawings: { from: 'fvtt-drawing', name: 'text' } }
