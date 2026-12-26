@@ -2,6 +2,7 @@
 // 单元 3A §5.5「各出口对照」：每种集合一件普通的、一件秘密的，都挂笔记和关联；全知、限知各跑一遍，
 //   逐个出口比完整名单：左栏、附近、顶栏搜索、左栏【笔记】和图钉支路、关联、@ 候选、画、单击 / 右键。
 import { describe, expect, it } from 'vitest'
+import { getActivePinia, setActivePinia } from 'pinia'
 import { effectScope, nextTick } from 'vue'
 import { bench } from '../helpers/map-bench'
 import { sceneThings, sceneView } from '../../src/core/map/scene-view'
@@ -150,5 +151,94 @@ describe('旧战役', () => {
     expect(b.map.heldRowsOf(holder(`walls:${id('wallA')}`)).map((r: Row) => r.note)).toEqual([noteOf(`walls:${id('wallA')}`)])
     expect(b.map.sceneObjects.narrative.map((i: Row) => i.key)).toContain(`walls:${id('wallA')}`)
     expect(JSON.stringify(b.raw())).toBe(was)
+  })
+  it('旧数据层键上记的关联照样在原处、能跳到对象上', async () => {
+    const b = await bench({})
+    b.touch((m) => {
+      m.scenes = [scene()]
+      m.sources = [{ id: 'Sx', reader: 'fvtt', name: 'a.json', files: [], uses: [{ as: 'data', scene: S, level: 'a', part: S }] }]
+      m.relLinks = [{ holder: { kind: 'scene', scene: S }, type: 'entity', to: { kind: 'feature', layer: sourceLayerId('Sx', useKeyOf(m.sources[0].uses[0]), `${S}/lights`), feature: id('lampA') } }]
+    })
+    b.map.open(S); b.map.setSight('full'); await nextTick()
+    const was = JSON.stringify(b.raw()), lamp = holder(`lights:${id('lampA')}`)
+    expect(b.map.relsOf({ kind: 'scene', scene: S }).map((r: Row) => refKey(r.other))).toEqual([refKey(lamp)])
+    expect(b.map.relsOf(lamp).map((r: Row) => refKey(r.other))).toEqual([refKey({ kind: 'scene', scene: S })])
+    const layer = sourceLayerId('Sx', useKeyOf(b.raw().sources[0].uses[0]), `${S}/lights`)
+    b.map.goToFeature(`${layer}/${id('lampA')}`)
+    expect(b.map.selected).toMatchObject({ kind: 'object', id: `lights:${id('lampA')}` })
+    expect(JSON.stringify(b.raw())).toBe(was)
+  })
+  it('5etools 的图钉和区块指同一个区块编号：附近、搜索只出图钉那一条，区块多边形还在', async () => {
+    const b = await bench({})
+    const feature = (fid: string, geometry: Row, area: string): Row => ({  type: 'Feature', id: fid, geometry, properties: { name: '101. 入口', libRef: { area } } })
+    const s = scene()
+    for (const c of ['walls', 'lights', 'sounds', 'tiles', 'tokens', 'drawings', 'regions', 'notes']) s[c] = []
+    b.touch((m) => {
+      m.scenes = [s]
+      const layer = (lid: string, kind: string, f: Row): Row => ({ id: lid, scene: S, level: 'a', name: lid, kind, visible: true, fields: { name: 'name' }, style: {}, data: { type: 'FeatureCollection', features: [f] } })
+      m.layers = [layer('pins', 'place', feature('p1', { type: 'Point', coordinates: [O, O] }, '101')), layer('areas', 'region', feature('r1', { type: 'Polygon', coordinates: [[[O - 10, O - 10], [O + 10, O - 10], [O + 10, O + 10], [O - 10, O + 10], [O - 10, O - 10]]] }, '101'))]
+    })
+    b.map.open(S); b.map.setSight('full'); b.map.placeParty({ x: O, y: O }); await nextTick()
+    expect(b.map.nearbyVisible.map((r: Row) => r.key)).toEqual(['pins/p1'])
+    expect((await b.map.searchFeatures('入口', { scene: S })).map((h: Row) => h.key)).toEqual(['pins/p1'])
+    expect(b.map.featureItems.regions.map((r: Row) => r.key)).toEqual(['areas/r1'])
+  })
+})
+
+describe('点开一件：详情照原件列全，单位照场景', () => {
+  const detail = async (units: string, key: string, sight: 'full' | 'limited' = 'full'): Promise<Map<string, string>> => {
+    const b = await bench({}), s = scene(), pinia = getActivePinia()!
+    s.grid.units = units
+    const put = (c: string, tag: string, more: Row): void => { Object.assign(s[c].find((x: Row) => x._id === id(tag)), more) }
+    put('walls', 'doorA', { threshold: { light: 10, attenuation: true }, animation: { texture: 'door.webp', type: 'slide' }, ds: 1, sight: 20 })
+    put('lights', 'lampA', { walls: true, config: { bright: 5, dim: 10, alpha: 0.5, negative: false, animation: { type: 'torch', speed: 3, intensity: 4 } } })
+    put('sounds', 'soundA', { radius: 8, volume: 0.6, easing: true, path: 'a.ogg' })
+    put('tokens', 'tokenA', { elevation: 15, texture: { src: 't.webp' }, light: { bright: 3, dim: 6 }, sight: { enabled: true, range: 30 } })
+    b.touch((m) => { m.scenes = [s] })
+    b.map.open(S); b.map.setSight(sight); await nextTick()
+    const { useSceneModel } = await import('../../src/ui/map-next/object/scene')
+    setActivePinia(pinia) // 别的台子残留的计时器会把当前 pinia 切走
+    const scope = effectScope(), model = scope.run(() => useSceneModel(key))!
+    const out = new Map<string, string>(model.value!.groups().flatMap((g: Row) => g.rows.map((r: Row) => [`${g.id}/${r.label}`, r.value] as const)))
+    scope.stop()
+    return out
+  }
+  it.each([['ft', '尺'], ['m', '米']])('单位 %s', async (units, shown) => {
+    const door = await detail(units, `walls:${id('doorA')}`)
+    expect([door.get('props/光的距离阈值'), door.get('props/门扇图'), door.get('props/开门方式'), door.get('props/状态'), door.get('props/挡视线')]).toEqual([`10 ${shown}`, 'door.webp', 'slide', '开着', '挡'])
+    const lamp = await detail(units, `lights:${id('lampA')}`)
+    expect([lamp.get('props/亮光'), lamp.get('props/微光'), lamp.get('props/颜色强度'), lamp.get('props/黑暗光'), lamp.get('props/动画'), lamp.get('props/受墙阻挡')]).toEqual([`5 ${shown}`, `10 ${shown}`, '0.5', '否', 'torch · 速度 3 · 强度 4', '是'])
+    const sound = await detail(units, `sounds:${id('soundA')}`)
+    expect([sound.get('props/范围'), sound.get('props/音量'), sound.get('props/随距离减弱')]).toEqual([`8 ${shown}`, '60%', '是'])
+    const token = await detail(units, `tokens:${id('tokenA')}`)
+    expect([token.get('props/贴图'), token.get('props/高度'), token.get('props/自带光'), token.get('props/视觉')]).toEqual(['t.webp', `15 ${shown}`, `亮光 3 ${shown} · 微光 6 ${shown}`, `有 · 30 ${shown}`])
+    expect(token.get('original/elevation')).toBe('15')
+  })
+  it('限知不给原件字段', async () => {
+    const door = await detail('ft', `walls:${id('doorA')}`, 'limited')
+    expect([...door.keys()].filter((k) => !k.startsWith('props/'))).toEqual([])
+  })
+  it('关联到灯、声音、棋子：在就不说被删，真删了才说', async () => {
+    const b = await open('full')
+    const { useLinks } = await import('../../src/ui/map-next/related/use-links')
+    b.touch((m: Row) => { m.scenes[0].lights = m.scenes[0].lights.filter((x: Row) => x._id !== id('lampA')) })
+    const scope = effectScope(), links = scope.run(() => useLinks(() => ({ kind: 'scene', scene: S })))!
+    const gone: string[] = []
+    const walk = (n: Row): void => { if (n.item && n.gone) gone.push(n.item.key); n.kids.forEach(walk) }
+    links.trees.value.map.forEach(walk)
+    expect(gone).toEqual([refKey(holder(`lights:${id('lampA')}`))])
+    scope.stop()
+  })
+  it('不同种类叠在一处：单击列出全部，先后照设计', async () => {
+    const b = await open('full')
+    const { withAll } = await import('../../src/core/map/scene-view')
+    b.map.setHidden(withAll(b.map.hiddenKeys, b.map.sceneObjects.items, true, 'a'))
+    const { cardKeys, hitsAt } = await import('../../src/ui/map-next/canvas/hits')
+    const order = hitsAt(b.map, { x: O + 4, y: O + 4 }, 1).order
+    const rank = ['token', 'pin', 'door', 'window', 'secret', 'light', 'sound', 'drawing', 'tile', 'head', 'region', 'wall']
+    const kinds = order.map((h) => b.map.sceneObjects.items.find((i: Row) => `${i.collection}:${i.id}` === `${(h.holder as Row).field}:${(h.holder as Row).id}`)!.category as string)
+    expect(new Set(kinds).size).toBeGreaterThan(4)
+    expect(kinds.map((k) => rank.indexOf(k))).toEqual(kinds.map((k) => rank.indexOf(k)).sort((a, z) => a - z))
+    expect(cardKeys(order, null)).toHaveLength(order.length)
   })
 })

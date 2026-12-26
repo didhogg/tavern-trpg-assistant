@@ -2,6 +2,7 @@
 //   先从 sceneView 的结果里找：限知下看不到的东西这里就没有。详情只读原样列出，插件带的数据写明不运行。
 import { computed, type ComputedRef } from 'vue'
 import { MAP_FLAG } from '../../../core/map/data'
+import { currentVersionOf } from '../../../core/map/versions'
 import { centreOf, VIEW_CATEGORIES, type ViewItem } from '../../../core/map/scene-view'
 import { useMapStore } from '../../../stores/map'
 import type { DetailRow, ObjectModel } from './object-model'
@@ -22,14 +23,21 @@ export function useSceneModel(key: string): ComputedRef<ObjectModel | null> {
       icon: item.shape.type === 'segment' ? 'line' : item.shape.type === 'point' ? 'point' : 'area', into: [],
       center: () => { if (at) map.focusOn(at) }, move: () => { if (at) map.placeParty(at) }, menu: () => [], act: () => undefined,
       // 限知：原件位置、插件原文都不给（暗门会从「这是一扇 portal」里露出来）
-      groups: () => [{ id: 'props', label: '属性', rows: rowsOf(item, raw).filter((r) => map.local?.sight !== 'limited' || !r.key.startsWith('kept')) }, ...(map.local?.sight === 'limited' ? [] : plugins(raw))],
+      groups: () => [{ id: 'props', label: '属性', rows: rowsOf(item, raw).filter((r) => map.local?.sight !== 'limited' || !r.key.startsWith('kept')) }, ...(map.local?.sight === 'limited' ? [] : [...original(raw), ...plugins(raw)])],
     } satisfies ObjectModel
   })
 }
 
+/** 场景写的长度单位，中文显示；没写按官方默认的尺。 */
+const unitOf = (grid: unknown): string => { const u = isRow(grid) && typeof grid.units === 'string' ? grid.units.trim() : ''; return !u || /^(ft|feet|foot|尺|英尺)\.?$/i.test(u) ? '尺' : /^(m|meters?|metres?|米)$/i.test(u) ? '米' : u }
+const yes = (v: unknown): string => (typeof v === 'boolean' ? (v ? '是' : '否') : '')
+const amount = (v: unknown, unit = ''): string => (typeof v === 'number' && Number.isFinite(v) ? `${v}${unit ? ` ${unit}` : ''}` : '')
+const animationOf = (v: unknown): string => (isRow(v) && typeof v.type === 'string' && v.type ? [v.type, typeof v.speed === 'number' ? `速度 ${v.speed}` : '', typeof v.intensity === 'number' ? `强度 ${v.intensity}` : ''].filter(Boolean).join(' · ') : '')
+
 function rowsOf(item: ViewItem, raw: Row): DetailRow[] {
   const map = useMapStore(), out: DetailRow[] = []
   const add = (k: string, label: string, value: string, note = ''): void => { if (value) out.push({ key: k, label, value, ...(note ? { note } : {}) }) }
+  const unit = unitOf((map.current as unknown as Row | undefined)?.grid)
   const levels = Array.isArray(raw.levels) ? raw.levels : typeof raw.level === 'string' ? [raw.level] : []
   const names = (map.current?.levels ?? []) as Array<{ _id: string; name?: string }>
   add('level', '楼层', levels.length ? levels.map((l) => names.find((x) => x._id === l)?.name ?? '不存在的楼层').join('、') : '每层都有')
@@ -37,24 +45,45 @@ function rowsOf(item: ViewItem, raw: Row): DetailRow[] {
     if (item.category === 'door' || item.category === 'secret') add('state', '状态', raw.ds === 1 ? '开着' : raw.ds === 2 ? '锁着' : '关着', '这个阶段不能开关')
     for (const [k, label] of [['move', '移动'], ['sight', '视线'], ['light', '光'], ['sound', '声音']] as const) if (typeof raw[k] === 'number') add(k, `挡${label}`, BLOCK[raw[k] as number] ?? String(raw[k]))
     if (Number(raw.dir)) add('dir', '方向', raw.dir === 1 ? '单向（左）' : '单向（右）')
+    const threshold = isRow(raw.threshold) ? raw.threshold : {}
+    for (const [k, label] of [['light', '光'], ['sight', '视线'], ['sound', '声音']] as const) add(`threshold-${k}`, `${label}的距离阈值`, amount(threshold[k], unit))
+    add('attenuation', '阈值处渐弱', yes(threshold.attenuation))
+    const anim = isRow(raw.animation) ? raw.animation : {}
+    add('door-image', '门扇图', typeof anim.texture === 'string' ? anim.texture : '')
+    add('door-motion', '开门方式', typeof anim.type === 'string' ? anim.type : '')
   }
   if (item.collection === 'lights' || item.collection === 'sounds') {
     const config = isRow(raw.config) ? raw.config : {}
     if (item.collection === 'lights') {
       add('state', '状态', item.off ? '关着，不发光' : '开着')
-      add('bright', '亮光', `${Number(config.bright) || 0}`, '尺')
-      add('dim', '微光', `${Number(config.dim) || 0}`, '尺')
+      add('bright', '亮光', `${Number(config.bright) || 0} ${unit}`)
+      add('dim', '微光', `${Number(config.dim) || 0} ${unit}`)
       add('color', '颜色', typeof config.color === 'string' ? config.color : '')
+      add('alpha', '颜色强度', amount(config.alpha))
+      add('luminosity', '亮度', amount(config.luminosity))
+      add('negative', '黑暗光', yes(config.negative))
+      add('animation', '动画', animationOf(config.animation))
+      add('walls', '受墙阻挡', yes(raw.walls))
+      add('vision', '提供视野', yes(raw.vision))
+      add('baked', '光已画在底图里', yes(map.level ? currentVersionOf(map.level as never)?.environment?.baked : undefined))
       if (typeof config.angle === 'number' && config.angle !== 360) add('angle', '角度', `${config.angle}°`)
     } else {
       add('path', '声音文件', typeof raw.path === 'string' ? raw.path : '', '这个阶段不播放')
-      add('radius', '范围', `${Number(raw.radius) || 0}`, '尺')
+      add('radius', '范围', `${Number(raw.radius) || 0} ${unit}`)
+      add('volume', '音量', typeof raw.volume === 'number' ? `${Math.round(raw.volume * 100)}%` : '')
+      add('easing', '随距离减弱', yes(raw.easing))
+      add('walls', '受墙阻挡', yes(raw.walls))
     }
   }
   if (item.collection === 'tokens') {
     add('size', '大小', `${Number(raw.width) || 1}×${Number(raw.height) || 1} 格`)
     add('disposition', '态度', raw.disposition === 1 ? '友善' : raw.disposition === 0 ? '中立' : raw.disposition === -1 ? '敌对' : raw.disposition === -2 ? '秘密' : '')
     add('actor', '原生物', typeof raw.name === 'string' ? raw.name : '', '角色卡暂未接入')
+    add('image', '贴图', isRow(raw.texture) && typeof raw.texture.src === 'string' ? raw.texture.src : '')
+    add('elevation', '高度', amount(raw.elevation, unit))
+    const light = isRow(raw.light) ? raw.light : {}, sight = isRow(raw.sight) ? raw.sight : {}
+    if (Number(light.bright) || Number(light.dim)) add('own-light', '自带光', `亮光 ${Number(light.bright) || 0} ${unit} · 微光 ${Number(light.dim) || 0} ${unit}${typeof light.color === 'string' ? ` · ${light.color}` : ''}`)
+    if (typeof sight.enabled === 'boolean') add('sight', '视觉', sight.enabled ? `有${typeof sight.range === 'number' ? ` · ${sight.range} ${unit}` : ''}${typeof sight.visionMode === 'string' ? ` · ${sight.visionMode}` : ''}` : '关')
   }
   if (item.collection === 'regions') {
     const behaviors = Array.isArray(raw.behaviors) ? raw.behaviors.filter(isRow) : []
@@ -67,6 +96,12 @@ function rowsOf(item: ViewItem, raw: Row): DetailRow[] {
   const kept = Array.isArray(own.kept) ? (own.kept as Array<{ file?: string; path?: string; value?: unknown; why?: string }>) : []
   for (const [i, k] of kept.entries()) add(`kept${i}`, k.value === undefined ? '来自原件' : '原件原值', k.value === undefined ? `${k.file ?? ''} · ${k.path ?? ''}` : `${k.path ?? ''} = ${JSON.stringify(k.value)}`, k.why ?? '')
   return out
+}
+
+/** 原件里这件东西的全部字段，原样可查（插件的另列一组）。 */
+function original(raw: Row): Array<{ id: string; label: string; rows: DetailRow[] }> {
+  const rows = Object.entries(raw).filter(([k]) => k !== '_id' && k !== 'flags').map(([k, v]): DetailRow => ({ key: `raw-${k}`, label: k, raw: true as const, value: typeof v === 'string' ? v : JSON.stringify(v) }))
+  return rows.length ? [{ id: 'original', label: '原件字段', rows }] : []
 }
 
 /** 插件带的数据：原样存着、列得出、写明不运行。 */
