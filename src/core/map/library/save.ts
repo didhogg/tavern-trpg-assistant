@@ -7,6 +7,7 @@ import { MAP_FLAG } from '../data'
 import type { BaseDocs, Doc } from '../overlay'
 import { notePairs, rekeyRefs, rekeySceneIds, type KeyPair } from '../feature-keys'
 import { clonePlain, instantiateDocs } from './docs'
+import { planNotes } from './note-batch'
 import { uniqueName } from './place'
 
 const flagsOf = (scene: Doc): Doc => (isObject(scene.flags) && isObject(scene.flags[MAP_FLAG]) ? scene.flags[MAP_FLAG] as Doc : {})
@@ -66,11 +67,13 @@ export function buildSave(items: readonly SaveItem[], rows: readonly SaveRow[], 
   const namesAt = (a: string | null, p: string | null, self: string): Set<string> => new Set([...shelf.filter((e) => e.map !== self && key(e.atlas, e.parent) === key(a, p)).map((e) => e.name.trim()), ...(inBatch.get(key(a, p)) ?? [])])
   // 图和图之间的入口、传送点、关联：这一批里的跟着换成书架编号
   const pairs: KeyPair[] = [...baseOf].map(([a, b]) => [`scene:${a}`, `scene:${b}`])
-  return chosen.map((r) => {
+  // 几张图都带着的同一篇笔记、同一个文件夹：存进去也用同一个编号，以后一起放出来才认得出是一份
+  const presets = planNotes(chosen.map((r) => by.get(r.scene)!.docs), newId).presets
+  return chosen.map((r, n) => {
     const atlas = typeof atlasOf === 'function' ? atlasOf(r.scene) : atlasOf // 给函数 = 每张图各自的地图集（按包里原来的地图集放入）
     const it = by.get(r.scene)!
     const map = baseOf.get(r.scene)!
-    const made = instantiateDocs(clonePlain(it.docs) as BaseDocs, newId, { sceneId: map })
+    const made = instantiateDocs(clonePlain(it.docs) as BaseDocs, newId, { sceneId: map, preset: presets[n] })
     const copy = rekeyRefs(made, [...pairs, ...notePairs(it.docs, made)])
     const docs = { ...copy, scene: rekeySceneIds(copy.scene, baseOf) }
     const { parent: _old, ...pf } = flagsOf(docs.scene)

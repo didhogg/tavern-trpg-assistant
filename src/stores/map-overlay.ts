@@ -128,7 +128,7 @@ export function useMapOverlay(deps: MapOverlayDeps) {
         scenes: [...arr(b, 'scenes'), ...placed],
         layers: [...arr(b, 'layers'), ...copies.flatMap((c) => c.docs.layers.map(plain))],
         journal: mergeNotes([...arr(b, 'journal'), ...copies.flatMap((c) => c.docs.notes.map(plain))]),
-        folders: [...arr(b, 'folders'), ...fresh.map(plain), ...copies.flatMap((c) => c.docs.nfolders.map(plain)).filter((f) => !fids.has(idOf(f)))],
+        folders: [...arr(b, 'folders'), ...fresh.map(plain), ...oneEach(copies.flatMap((c) => c.docs.nfolders.map(plain))).filter((f) => !fids.has(idOf(f)))],
         ...(copies.some((c) => c.docs.sources.length) || Array.isArray(b.sources) ? { sources: [...arr(b, 'sources'), ...oneEach(copies.flatMap((c) => c.docs.sources.map(plain)))] } : {}),
         // 随图带来的扩展挂接 / 手动关联（持有者已跟着换成新编号）并进战役的 map.noteLinks / map.relLinks
         ...(copies.some((c) => c.docs.links?.notes.length) ? { noteLinks: mergeNoteLinks(readNoteLinks(b.noteLinks), copies.flatMap((c) => readNoteLinks(c.docs.links?.notes))) } : {}),

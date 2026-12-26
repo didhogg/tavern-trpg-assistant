@@ -8,7 +8,7 @@ import type { BaseDocs, Doc } from '../overlay'
 import { rewrite } from '../level-move'
 import { layerPrefix, layerSceneResolver } from '../layer-scene'
 import type { SourceUse } from '../sources/types'
-import { remapBackup, type SourceDoc, mapSourceNotes } from '../sources/records'
+import { remapBackup, type SourceDoc, mapSourceNotes, parseEditKey } from '../sources/records'
 import { rerefs, retable, tablesUsed } from '../note-table'
 import { readNoteLinks, readRelLinks, remapNoteLinks, remapRelLinks, rowsInScene, relRowsOn } from '../note-links'
 import { headBoxes } from '../note-kids'
@@ -69,7 +69,14 @@ export function docsOfMap(block: Doc, sceneId: string, whole = false): BaseDocs 
   // 来源记录（F3）：用途挂在这张图上的（一条来源同时挂几张图时，每张图的底本各带一份同编号的记录，合成时按编号只认一份）
   const sources = list(block, 'sources').filter((s) => Array.isArray(s.uses) && (s.uses as unknown[]).some((u) => isObject(u) && u.scene === sceneId))
   // 挂在来源对象上的笔记记在来源记录对原对象的修改里（edits[…].properties.note），不在图层要素上：一起带走
-  for (const s of sources) for (const e of Object.values(isObject(s.edits) ? s.edits : {})) for (const id of noteRefs(isObject(e) && isObject(e.properties) ? e.properties.note : undefined)) addHold(holds, id)
+  // 几张图共用的一份原件（整本导入的图钉）：修改记着是哪张图上的，别的图的不算在这张头上
+  for (const s of sources) {
+    const others = (s.uses as unknown[]).flatMap((u) => (isObject(u) && typeof u.scene === 'string' && u.scene !== sceneId ? [`${u.scene}/`] : []))
+    for (const [key, e] of Object.entries(isObject(s.edits) ? s.edits : {})) {
+      if (others.length && others.some((head) => parseEditKey(key)?.item.startsWith(head))) continue
+      for (const id of noteRefs(isObject(e) && isObject(e.properties) ? e.properties.note : undefined)) addHold(holds, id)
+    }
+  }
   // 战役扩展挂接（map.noteLinks）里持有者属于这张图的行
   const sceneOf = layerSceneResolver(block)
   const noteRows = rowsInScene(readNoteLinks(block.noteLinks), sceneId, sceneOf)
