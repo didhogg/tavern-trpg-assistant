@@ -98,21 +98,21 @@ function h(e) {
 	if (!t) throw Error(`作者程序 ${e} 没有登记对应的官方数据源`);
 	return t;
 }
-var g = () => h("en"), _ = /* @__PURE__ */ new Map();
-function v(e, t, n) {
+var ee = () => h("en"), g = /* @__PURE__ */ new Map();
+function _(e, t, n) {
 	return e.replaceAll("{repo}", t).replaceAll("{commit}", n);
 }
+function v(e, t) {
+	return e.mirrors.map((n) => _(n, d[e.codeSet].repo, t));
+}
 function y(e, t) {
-	return e.mirrors.map((n) => v(n, d[e.codeSet].repo, t));
-}
-function b(e, t) {
 	if (!e.fileList) throw Error(`${e.id} 没有登记文件清单地址`);
-	return v(e.fileList, d[e.codeSet].repo, t);
+	return _(e.fileList, d[e.codeSet].repo, t);
 }
-function x(e) {
-	return _.get(e.codeSet) ?? d[e.codeSet].commit;
+function b(e) {
+	return g.get(e.codeSet) ?? d[e.codeSet].commit;
 }
-var S = {
+var x = {
 	scopes: [{
 		id: "5e2014",
 		name: "5e 2014",
@@ -203,22 +203,22 @@ var S = {
 			senses: "sense"
 		}
 	}
-}, C = S.scopes, w = S.rules;
-function T(e) {
-	let t = w[e];
+}, S = x.scopes, C = x.rules;
+function w(e) {
+	let t = C[e];
 	if (!t) throw Error(`范围登记表里没有这套规则：${e}`);
 	return t;
 }
-function E(e) {
+function T(e) {
 	let t = [...e].sort().join(",");
-	return t ? Object.entries(w).find(([, e]) => [...e.defaultScopes].sort().join(",") === t)?.[0] ?? null : null;
+	return t ? Object.entries(C).find(([, e]) => [...e.defaultScopes].sort().join(",") === t)?.[0] ?? null : null;
 }
-var D = (e) => `src:${e.toLowerCase()}`, O = (e) => `ent:${e.set}:${e.prop}:${e.hash}`, k = (e) => `${e.set}|${e.prop}|${e.hash}`;
-function A(e, t) {
+var E = (e) => `src:${e.toLowerCase()}`, D = (e) => `ent:${e.set}:${e.prop}:${e.hash}`, O = (e) => `${e.set}|${e.prop}|${e.hash}`;
+function k(e, t) {
 	let n = t.toLowerCase(), r = e.filter((e) => (e.body?._meta?.sources ?? []).some((e) => String(e?.json ?? "").toLowerCase() === n));
 	return r.length > 0 && r.every((e) => !e.head?.url && !e.body?._meta?.edition);
 }
-function j(e, t = C) {
+function A(e, t = S) {
 	if (!e || e.classic === null) return null;
 	let n = e.classic ? "classic" : "one", r = t.filter((e) => e.edition === n).map((e) => e.id);
 	return r.length ? {
@@ -226,7 +226,7 @@ function j(e, t = C) {
 		global: !1
 	} : null;
 }
-function M(e, t, n) {
+function j(e, t, n) {
 	return e ? {
 		assignment: e,
 		basis: "entry"
@@ -241,23 +241,23 @@ function M(e, t, n) {
 		basis: "none"
 	};
 }
-function N(e, t) {
+function te(e, t) {
 	return {
 		rule: e,
 		codeSet: t,
-		scopes: [...T(e).defaultScopes],
+		scopes: [...w(e).defaultScopes],
 		include: [],
 		exclude: [],
 		choices: {}
 	};
 }
+function M(e, t, n) {
+	return P(e, E(t), n);
+}
+function N(e, t, n) {
+	return P(e, D(t), n);
+}
 function P(e, t, n) {
-	return I(e, D(t), n);
-}
-function F(e, t, n) {
-	return I(e, O(t), n);
-}
-function I(e, t, n) {
 	let r = (e) => e.filter((e) => e !== t);
 	return n ? {
 		include: [...r(e.include), t],
@@ -267,7 +267,7 @@ function I(e, t, n) {
 		exclude: [...r(e.exclude), t]
 	};
 }
-function L(e) {
+function F(e) {
 	let t = [];
 	for (let n of e.exclude) {
 		let e = /^ent:([^:]+):([^:]+):(.+)$/.exec(n);
@@ -279,11 +279,11 @@ function L(e) {
 	}
 	return t;
 }
-function R(e, t) {
+function I(e, t) {
 	return e.exclude.includes(t.entry) || t.source !== null && e.exclude.includes(t.source);
 }
-function z(e, t, n) {
-	return R(e, t) ? {
+function L(e, t, n) {
+	return I(e, t) ? {
 		visible: !1,
 		reason: "excluded"
 	} : e.include.includes(t.entry) || t.source !== null && e.include.includes(t.source) ? {
@@ -303,23 +303,23 @@ function z(e, t, n) {
 		reason: "unclassified"
 	};
 }
-function B(e, t) {
-	return !t.length || t.some((t) => z(e, {
+function R(e, t) {
+	return !t.length || t.some((t) => L(e, {
 		entry: "",
-		source: D(t)
-	}, M(void 0, void 0, null)).visible);
+		source: E(t)
+	}, j(void 0, void 0, null)).visible);
 }
-function V(e, t, n) {
+function z(e, t, n) {
 	return e.filter((e) => {
 		let r = e.variant.kind === "collision" ? e.variant.docIdLocal : null;
 		if (!r) return !0;
 		let i = [...n.values()].find((e) => e.has(r))?.get(r);
-		return B(t, i?.sources ?? []);
+		return R(t, i?.sources ?? []);
 	});
 }
-var H = (e) => e.reason !== "out-of-scope" && e.reason !== "unclassified";
+var B = (e) => e.reason !== "out-of-scope" && e.reason !== "unclassified";
 // src/library/inline-text.ts
-function U(e) {
+function V(e) {
 	let t = [], n = "", r = () => {
 		n &&= (t.push({
 			kind: "text",
@@ -345,16 +345,16 @@ function U(e) {
 	}
 	return r(), t;
 }
-var W = /* @__PURE__ */ new Set([
+var H = /* @__PURE__ */ new Set([
 	"filter",
 	"book",
 	"adventure"
-]), G = { quickref: 4 };
-function K(e, t = "") {
-	let n = e.split("|"), r = G[t];
-	return r === void 0 ? ((n.length >= 3 && !W.has(t) ? n[n.length - 1] : "") || n[0]).trim() : (n[r]?.trim() || n[0]).trim();
+]), U = { quickref: 4 };
+function W(e, t = "") {
+	let n = e.split("|"), r = U[t];
+	return r === void 0 ? ((n.length >= 3 && !H.has(t) ? n[n.length - 1] : "") || n[0]).trim() : (n[r]?.trim() || n[0]).trim();
 }
-var q = {
+var G = {
 	b: "strong",
 	bold: "strong",
 	i: "em",
@@ -366,7 +366,7 @@ var q = {
 	sup: "sup",
 	sub: "sub",
 	note: "em"
-}, J = /* @__PURE__ */ new Set([
+}, K = /* @__PURE__ */ new Set([
 	"dice",
 	"autodice",
 	"damage",
@@ -375,37 +375,44 @@ var q = {
 	"initiative",
 	"chance",
 	"recharge"
-]), Y = (e) => /^\d/.test(e.trim()) ? `+${e.trim()}` : e.trim(), X = {
-	hit: (e) => Y(e),
-	d20: (e) => Y(e),
-	initiative: (e) => Y(e),
+]), q = (e) => /^\d/.test(e.trim()) ? `+${e.trim()}` : e.trim(), J = {
+	hit: (e) => q(e),
+	d20: (e) => q(e),
+	initiative: (e) => q(e),
 	chance: (e) => `${e}% 几率`,
 	recharge: (e) => `充能 ${e && e !== "6" ? `${e}-6` : "6"}`
-}, Z = (e) => U(e).flatMap((e) => e.kind === "tag" ? [{
+}, Y = (e) => V(e).flatMap((e) => e.kind === "tag" ? [{
 	tag: e.tag,
 	args: e.content.split("|").map((e) => e.trim())
-}] : []);
-function Q({ tag: e, args: t }, n) {
-	let [r = "", i = "", a = ""] = t;
-	if (J.has(e)) return i || X[e]?.(r) || r.replace(/;/g, "/");
-	switch (e) {
-		case "dc": return `DC ${i || r}`;
-		case "skill": return a || n.skill?.(r) || r;
-		case "actSave": return `${n.ability?.(r.toLowerCase()) ?? r.toUpperCase()}豁免`;
+}] : []), X = /* @__PURE__ */ new Map(), Z = ({ tag: e, args: t }) => `{@${e}${t.join("") ? ` ${t.join("|")}` : ""}}`, Q = (e) => e === "link" || e === "area" || e.startsWith("trpg"), ne = (e) => Y(e).filter((e) => !Q(e.tag)).map(Z).filter((e) => !X.has(e));
+function re(e) {
+	for (let [t, n] of e) X.set(t, n);
+}
+function ie() {
+	X.clear();
+}
+function ae(e, t) {
+	let { tag: n, args: r } = e, [i = "", a = "", o = ""] = r, s = Q(n) ? void 0 : X.get(Z(e));
+	if (s) return s;
+	if (K.has(n)) return a || J[n]?.(i) || i.replace(/;/g, "/");
+	switch (n) {
+		case "dc": return `DC ${a || i}`;
+		case "skill": return o || t.skill?.(i) || i;
+		case "actSave": return `${t.ability?.(i.toLowerCase()) ?? i.toUpperCase()}豁免`;
 		case "link":
 		case "area":
 		case "filter":
 		case "footnote":
 		case "homebrew":
 		case "book":
-		case "adventure": return r;
-		case "quickref": return t[4] || r;
-		default: return a || r || e;
+		case "adventure": return i;
+		case "quickref": return r[4] || i;
+		default: return o || i || n;
 	}
 }
-var $ = {}, ee = (e) => {
+var $ = {}, oe = (e) => {
 	$ = e;
-}, te = (e, t = null, n = $) => t ?? (Z(e).map((e) => Q(e, n)).join(" ") || e), ne = /* @__PURE__ */ o(((e, t) => {
+}, se = (e, t = null, n = $) => t ?? (Y(e).map((e) => ae(e, n)).join(" ") || e), ce = /* @__PURE__ */ o(((e, t) => {
 	t.exports = {};
 }));
-export { b as A, D as C, f as D, d as E, o as F, s as I, l as L, g as M, y as N, m as O, h as P, T as S, S as T, A as _, q as a, k as b, C as c, P as d, N as f, H as g, R as h, Z as i, p as j, x as k, j as l, O as m, te as n, U as o, L as p, ee as r, K as s, ne as t, F as u, M as v, z as w, E as x, V as y };
+export { f as A, l as B, O as C, L as D, E, ee as F, v as I, h as L, b as M, y as N, x as O, p as P, o as R, z as S, w as T, D as _, re as a, k as b, G as c, S as d, A as f, F as g, te as h, oe as i, m as j, d as k, V as l, M as m, ie as n, ne as o, N as p, se as r, Y as s, ce as t, W as u, I as v, T as w, j as x, B as y, s as z };

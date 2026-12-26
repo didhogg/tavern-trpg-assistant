@@ -9051,61 +9051,103 @@ function vf() {
 		mapCorpus: async (e) => {
 			let t = O;
 			if (!t?.ImporterMap) throw Error("这一版 Plutonium 没有对过指纹，接不了作者的地图导入");
-			let n = [], r = structuredClone(e.head), i = {
+			let n = [], r = structuredClone(e.head), i = /* @__PURE__ */ new Map(), a = {
 				source: r.source,
 				_contentMetadata: r,
 				id: r.id,
 				data: structuredClone(e.data),
 				__prop: `${e.prop}Tuple`
-			}, a = new t.ImportListAdventureBook._RunInfo(), o = {
+			}, o = (t) => {
+				if (Array.isArray(t)) {
+					for (let e of t) o(e);
+					return;
+				}
+				if (!t || typeof t != "object") return;
+				let n = t, r = n.type === "image" && n.href?.path ? e.englishNames?.[n.href.path] : void 0, a = r ? Y.Renderer.stripTags(r) : void 0;
+				a && (typeof n.title == "string" && i.set(a, Y.Renderer.stripTags(n.title)), n.mapName = a);
+				for (let e of Object.values(n)) o(e);
+			};
+			o(a.data);
+			let s = [], c = e.maps ? new Set(e.maps) : null, l = (e) => {
+				if (Array.isArray(e)) {
+					for (let t of e) l(t);
+					return;
+				}
+				if (!e || typeof e != "object") return;
+				let t = e;
+				t.type !== "image" || t.imageType !== "map" && t.imageType !== "mapPlayer" || t.width > 0 && t.height > 0 || c && !c.has(v(t) ?? "") || s.push(t);
+				for (let e of Object.values(t)) l(e);
+			};
+			l(a.data);
+			let u = (e) => new Promise((t) => {
+				let n = new Y.Image(), r = setTimeout(() => t(), 2e4);
+				n.onload = () => {
+					clearTimeout(r), e.width = n.naturalWidth, e.height = n.naturalHeight, t();
+				}, n.onerror = () => {
+					clearTimeout(r), t();
+				};
+				try {
+					n.src = Y.Renderer.utils.getEntryMediaUrl(e, "href", "img");
+				} catch {
+					clearTimeout(r), t();
+				}
+			});
+			for (let e = 0; e < s.length; e += 8) await Promise.all(s.slice(e, e + 8).map(u));
+			let d = s.filter((e) => !(e.width > 0));
+			d.length && n.push(`${d.length} 张图量不到尺寸：${d.slice(0, 3).map((e) => Y.Renderer.stripTags(String(e.title ?? e.href?.path ?? ""))).join("、")}${d.length > 3 ? " 等" : ""}`);
+			let { _loading: f = {}, _loaded: p = {} } = Y.DataUtil ?? {};
+			for (let e of Object.keys(f)) /plutonium-scenes/.test(e) && !p[e] && delete f[e];
+			let m = /* @__PURE__ */ new Set(), h = /* @__PURE__ */ new Set(), g = Y.XMLHttpRequest.prototype, _ = g.open;
+			g.open = function(e, t, ...n) {
+				let r = String(t);
+				if (/plutonium-scenes/.test(r)) {
+					let e = r.split("?")[0].split("/").pop();
+					this.addEventListener("loadend", () => {
+						(this.status >= 200 && this.status < 300 ? h : m).add(e);
+					}, { once: !0 });
+				}
+				return _.call(this, e, t, ...n);
+			};
+			let y = new t.ImportListAdventureBook._RunInfo(), b = {
 				addLogLine: () => ({}),
 				isCancelled: !1
-			}, s = {
+			}, x = {
 				scenes: new Set(Y.game.scenes.keys()),
 				journal: new Set(Y.game.journal.keys()),
 				folders: new Set(Y.game.folders.keys())
 			};
-			return _f(async (c) => {
+			return _f(async (o) => {
 				await t.NoteImageCreator.pBuildCache();
 				try {
 					let s = new (e.prop === "book" ? t.ImporterBook : t.ImporterAdventure)();
 					await s.pInit(), await s.pImportJournalEntryData({
-						tuple: i,
-						runInfo: a,
-						taskRunner: o
+						tuple: a,
+						runInfo: y,
+						taskRunner: b
 					});
-					let { availableMaps: l } = new t.CorpusMapImageExtractorFvtt().getMutMapMeta({
-						body: i,
+					let { availableMaps: c } = new t.CorpusMapImageExtractorFvtt().getMutMapMeta({
+						body: a,
 						head: r,
 						corpusType: e.prop
-					}), u = e.maps ? new Set(e.maps) : null, d = Object.values(l).flatMap((e) => Object.values(e)).filter((e) => !u || u.has(v(e) ?? "")), f = a.vetAreaIdToFoundryJournalMeta, p = (e) => {
-						let t = /* @__PURE__ */ new Map();
-						for (let n of e.mapRegions ?? e._parentEntry?.mapRegions ?? []) {
-							let e = n?.area ? f[n.area] : null;
-							if (!e) continue;
-							let r = `${e.idJournalEntry}|${e.idPage}|${e.uuidPartAnchor ?? ""}`, i = t.get(r) ?? [];
-							i.includes(n.area) || i.push(n.area), t.set(r, i);
-						}
-						return t;
-					}, m = [], h = new t.ImporterMap();
-					await h.pInit();
-					for (let i of d) {
+					}), l = e.maps ? new Set(e.maps) : null, u = Object.values(c).flatMap((e) => Object.values(e)).filter((e) => !l || l.has(v(e) ?? "")), d = [], f = [], p = new t.ImporterMap();
+					await p.pInit();
+					for (let a of u) {
 						let o = new Set(Y.game.scenes.keys());
 						try {
-							await h.pImportEntry(i, new t.ImportOpts({ vetAreaIdToFoundryJournalMeta: a.vetAreaIdToFoundryJournalMeta }));
+							await p.pImportEntry(a, new t.ImportOpts({ vetAreaIdToFoundryJournalMeta: y.vetAreaIdToFoundryJournalMeta }));
 						} catch (e) {
-							n.push(`作者导入「${i.name ?? i.id}」没成功：${e instanceof Error ? e.message : String(e)}`);
+							n.push(`作者导入「${a.name ?? a.id}」没成功：${e instanceof Error ? e.message : String(e)}`);
 							continue;
 						}
-						let s = p(i);
+						let s = a.mapRegions ?? a._parentEntry?.mapRegions ?? [];
 						for (let t of Y.game.scenes.contents.filter((e) => !o.has(e.id))) {
-							let a = t.toObject();
-							a.notes = (a.notes ?? []).map((t) => {
-								let i = t.flags?.plutonium?.journalPageHeaderAnchor ?? "", o = s.get(`${t.entryId}|${t.pageId}|${i}`);
-								if (!o?.length) return n.push(`「${a.name}」的图钉「${t.text}」找不到作者对照表里的区块`), t;
-								let { entryId: c, pageId: l, ...u } = t;
+							let o = t.toObject(), c = o.notes ?? [], l = y.vetAreaIdToFoundryJournalMeta, u = c.length === s.length ? s : s.filter((e) => e.area && l[e.area]), p = c.length === s.length || a.imageType === "mapPlayer" ? [] : s.flatMap((e) => e.area && !l[e.area] ? [e.area] : []);
+							p.length && f.push(`「${i.get(o.name) ?? o.name}」${p.length} 块（${p.slice(0, 5).join("、")}${p.length > 5 ? " 等" : ""}）`), c.length && c.length !== u.length && n.push(`「${o.name}」图钉 ${c.length} 个、区块 ${s.length} 个，个数对不上，图钉没有记下出处`), o.notes = c.map((t, n) => {
+								let i = c.length === u.length ? u[n]?.area : void 0;
+								if (!i) return t;
+								let a = t.flags?.plutonium?.journalPageHeaderAnchor ?? "", { entryId: o, pageId: s, ...l } = t;
 								return {
-									...u,
+									...l,
 									entryId: null,
 									pageId: null,
 									flags: {
@@ -9116,44 +9158,57 @@ function vf() {
 												prop: e.prop,
 												corpus: r.id,
 												source: r.source,
-												area: o[0],
-												anchor: i,
-												...o.length > 1 ? { sameAnchorAreas: o } : {}
+												area: i,
+												anchor: a
 											}
 										}
 									}
 								};
-							}), m.push({
+							});
+							let m = i.get(o.name);
+							m && (o.name = m), d.push({
 								map: {
-									key: v(i),
-									id: i.id ?? null,
-									imageType: String(i.imageType),
-									name: i.name ?? null,
-									href: i.href ?? null,
-									parent: i.mapParent ?? null,
-									parentKey: v(i.mapParent)
+									key: v(a),
+									id: a.id ?? null,
+									imageType: String(a.imageType),
+									name: a.name ?? null,
+									href: a.href ?? null,
+									parent: a.mapParent ?? null,
+									parentKey: v(a.mapParent)
 								},
-								scene: a
+								scene: o
 							});
 						}
 					}
-					let g = await Promise.all([...c].map(async ([e, t]) => ({
+					f.length && n.push(`有区块对不上正文（书里没有那一节，所以没有笔记）：${f.slice(0, 3).join("、")}${f.length > 3 ? ` 等 ${f.length} 张图` : ""}`);
+					let g = await Promise.all([...o].map(async ([e, t]) => ({
 						path: e,
 						bytes: await t.arrayBuffer(),
 						type: t.type
-					}))), _ = new Set(d.map((e) => v(e)));
+					}))), _ = new Set(u.map((e) => v(e))), x = Object.values(c.map ?? {}).flatMap((e) => {
+						let t = v(e);
+						return t ? [{
+							key: t,
+							name: i.get(e.name) ?? String(e.name ?? "")
+						}] : [];
+					});
 					return {
-						scenes: m,
+						scenes: d,
 						files: g,
 						problems: n,
-						missing: u ? [...u].filter((e) => !_.has(e)) : []
+						names: x,
+						...[...m].some((e) => !h.has(e)) ? { noWalls: d.filter((e) => !e.scene.walls?.length).map((e) => ({
+							key: e.map.key ?? "",
+							name: String(e.scene.name ?? "")
+						})) } : {},
+						missing: l ? [...l].filter((e) => !_.has(e)) : []
 					};
 				} finally {
-					t.NoteImageCreator.flushCache();
+					t.NoteImageCreator.flushCache(), g.open = _;
 					let e = (e, t) => e.contents.filter((e) => !t.has(e.id)).map((e) => e.id), r = async (e, t) => {
 						t.length && await e.deleteDocuments(t).catch((e) => n.push(`清理小窗临时文档没成功：${String(e)}`));
 					};
-					await r(Y.CONFIG.Scene.documentClass, e(Y.game.scenes, s.scenes)), await r(Y.CONFIG.JournalEntry.documentClass, e(Y.game.journal, s.journal)), await r(Y.CONFIG.Folder.documentClass, e(Y.game.folders, s.folders));
+					await r(Y.CONFIG.Scene.documentClass, e(Y.game.scenes, x.scenes)), await r(Y.CONFIG.JournalEntry.documentClass, e(Y.game.journal, x.journal)), await r(Y.CONFIG.Folder.documentClass, e(Y.game.folders, x.folders));
 				}
 			});
 		},

@@ -1,5 +1,5 @@
-import { _ as e, n as t } from "./__vite-browser-external-Dz8dsFFY.js";
-import { C as n, H as r, S as i, W as a, _ as o, b as s, c, d as l, f as u, l as d, m as f, n as p, u as ee, x as m } from "./rolltable-B7yCaAcF.js";
+import { b as e, r as t } from "./__vite-browser-external-Djg7L3Lf.js";
+import { C as n, H as r, S as i, W as a, _ as o, b as s, c, d as l, f as u, l as d, m as f, n as p, u as ee, x as m } from "./rolltable-CYNupAiT.js";
 import { s as h, t as te } from "./protocol-C5I08McI.js";
 // src/core/yield-budget.ts
 function g(e = 16) {
@@ -26,30 +26,30 @@ function b() {
 		_.Renderer.get().setBaseUrl(""), y(), await _.PrereleaseUtil.pInit(), await _.BrewUtil2.pInit(), await _.ExcludeUtil.pInitialise();
 	})(), v;
 }
-function x(e, t) {
+function ne(e, t) {
 	return e ? e[t] ?? e[_.DataLoader.getPropPage(t)] ?? null : null;
 }
-function S(e, t) {
-	let n = x(_.UrlUtil.URL_TO_HASH_BUILDER, e);
+function x(e, t) {
+	let n = ne(_.UrlUtil.URL_TO_HASH_BUILDER, e);
 	try {
 		return n ? n(t) : null;
 	} catch {
 		return null;
 	}
 }
-function ne(e, t) {
+function re(e, t) {
 	let n = _.UrlUtil.URL_TO_ENG_HASH_BUILDER, r = _.DataLoader.getPropPage(e);
 	return !n || !t?.ENG_name || !n[r] ? null : n[r](t);
 }
-function C(e) {
+function S(e) {
 	return _.SourceUtil.getEntitySource(e) ?? null;
 }
 // src/library/runtime/frame/tag-commands.ts
-function re(e) {
+function ie(e) {
 	let t = _.DataLoader._PROP_TO_HASH_PAGE, n = Object.entries(t).filter(([, t]) => t === e).map(([e]) => e);
 	return n.length ? n : Object.keys(t).filter((t) => t.toLowerCase() === e.toLowerCase());
 }
-function ie(e, t) {
+function ae(e, t) {
 	let n = e === "@book" ? "book.html" : "adventure.html", { displayText: r, id: i, ixChapter: a, sectionName: o, ixNamedSection: s } = _.UidUtil.unpackUidAdventureBook(t);
 	return {
 		tag: e,
@@ -58,7 +58,7 @@ function ie(e, t) {
 		source: i ?? null,
 		page: n,
 		hash: String(i ?? "").toLowerCase(),
-		props: re(n),
+		props: ie(n),
 		part: {
 			chapter: a ?? null,
 			section: o ?? null,
@@ -66,10 +66,10 @@ function ie(e, t) {
 		}
 	};
 }
-async function ae(e, t) {
+async function oe(e, t) {
 	await b();
 	let n = e.startsWith("@") ? e : `@${e}`;
-	if (n === "@book" || n === "@adventure") return ie(n, t);
+	if (n === "@book" || n === "@adventure") return ae(n, t);
 	let r;
 	try {
 		r = _.Renderer.utils.getTagMeta(n, t);
@@ -85,15 +85,15 @@ async function ae(e, t) {
 		source: o ?? null,
 		page: i,
 		hash: a,
-		props: re(i)
+		props: ie(i)
 	};
 }
-async function oe(e) {
+async function se(e) {
 	await b();
 	let t = /* @__PURE__ */ new Map(), n = async (e, n) => {
 		let r = `${e} ${n}`, i = t.get(r);
 		if (!i) {
-			let a = await ae(e, n);
+			let a = await oe(e, n);
 			i = a && a.hash ? a.props.map((e) => `${e}|${a.hash}`) : [], t.set(r, i);
 		}
 		return i;
@@ -115,7 +115,7 @@ async function oe(e) {
 	}
 	return a;
 }
-async function se() {
+async function ce() {
 	await b();
 	let e = _.Parser.ABIL_ABVS;
 	return {
@@ -126,7 +126,18 @@ async function se() {
 		}))
 	};
 }
-async function ce(e, t, n, r) {
+async function le(e) {
+	await b();
+	let t = document.createElement("template");
+	return e.map((e) => {
+		try {
+			return t.innerHTML = String(_.Renderer.get().render(e)), (t.content.textContent ?? "").trim();
+		} catch {
+			return "";
+		}
+	});
+}
+async function ue(e, t, n, r) {
 	if (await b(), e === "book" || e === "adventure") return `{@${e} ${t}|${r ?? n ?? ""}}`;
 	let i = _.Parser.getPropTag(e);
 	if (!i) return null;
@@ -138,7 +149,7 @@ async function ce(e, t, n, r) {
 	return `{@${i} ${t}${n ? `|${n}` : ""}}`;
 }
 // src/library/runtime/frame/author-markup.ts
-function le(e, t) {
+function de(e, t) {
 	let n = e.href;
 	if (n.type === "external") return n.url ? {
 		kind: "external",
@@ -160,7 +171,7 @@ function le(e, t) {
 		}
 		return {
 			kind: "library",
-			meta: ie(r === "book.html" ? "@book" : "@adventure", [
+			meta: ae(r === "book.html" ? "@book" : "@adventure", [
 				"",
 				e,
 				t,
@@ -169,7 +180,7 @@ function le(e, t) {
 			].join("|"))
 		};
 	}
-	let a = re(r);
+	let a = ie(r);
 	if (!a.length) return null;
 	let o = n.hover?.hash ? n.hover.hashPreEncoded : n.hashPreEncoded;
 	return {
@@ -185,7 +196,7 @@ function le(e, t) {
 		}
 	};
 }
-function ue(e, { tables: t = !0 } = {}) {
+function fe(e, { tables: t = !0 } = {}) {
 	let n = _.Renderer.get(), r = a(), i = [], o = [], s = [], c = n._renderTable;
 	t && (n._renderTable = function(e, t, n, i) {
 		let a = s.push(JSON.parse(JSON.stringify(e))) - 1;
@@ -201,7 +212,7 @@ function ue(e, { tables: t = !0 } = {}) {
 						let e = o.push(JSON.parse(JSON.stringify(t))) - 1;
 						return { additionalData: { "data-trpg-dice": `${r}:${e}` } };
 					}
-					let a = le(t, n._renderLink_getHref(t));
+					let a = de(t, n._renderLink_getHref(t));
 					if (!a) return { isDisableEvents: !0 };
 					let s = i.push(a) - 1;
 					return {
@@ -220,9 +231,9 @@ function ue(e, { tables: t = !0 } = {}) {
 		t && (n._renderTable = c);
 	}
 }
-async function de(e, { tables: t = !0 } = {}) {
+async function pe(e, { tables: t = !0 } = {}) {
 	await b();
-	let { value: n, marker: r, links: i, tables: a, dice: o } = ue(() => String(_.Renderer.get().render(e)), { tables: t });
+	let { value: n, marker: r, links: i, tables: a, dice: o } = fe(() => String(_.Renderer.get().render(e)), { tables: t });
 	return {
 		html: n,
 		marker: r,
@@ -232,7 +243,7 @@ async function de(e, { tables: t = !0 } = {}) {
 	};
 }
 // src/library/runtime/frame/field-commands.ts
-var w = (e) => String(e ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim(), fe = (e) => Array.isArray(e) ? e.map(w).filter(Boolean).join("、") : w(e), pe = {
+var C = (e) => String(e ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim(), me = (e) => Array.isArray(e) ? e.map(C).filter(Boolean).join("、") : C(e), he = {
 	spell: (e) => [["成分", e.components ? _.Parser.spComponentsToFull(e.components, e.level, { isPlainText: !0 }) : ""], ["持续时间", e.duration ? _.Parser.spDurationToFull(e.duration, { isPlainText: !0 }) : ""]],
 	class: (e) => {
 		let t = e.startingProficiencies ?? {}, n = { styleHint: e.edition ?? "classic" };
@@ -254,13 +265,13 @@ var w = (e) => String(e ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim
 		["象征", e.symbol]
 	]
 };
-async function me(e, t) {
+async function ge(e, t) {
 	await b();
-	let n = pe[e], r = [];
+	let n = he[e], r = [];
 	if (n) try {
-		let { value: e, marker: i, links: a, dice: o } = ue(() => n(t), { tables: !1 });
+		let { value: e, marker: i, links: a, dice: o } = fe(() => n(t), { tables: !1 });
 		for (let [t, n] of e) {
-			let e = Array.isArray(n) ? fe(n) : w(n), s = typeof n == "string" && n.includes(i) ? {
+			let e = Array.isArray(n) ? me(n) : C(n), s = typeof n == "string" && n.includes(i) ? {
 				html: n,
 				marker: i,
 				links: a,
@@ -290,23 +301,23 @@ async function me(e, t) {
 	};
 }
 // src/library/runtime/frame/page-prepare.ts
-var he = {
+var _e = {
 	"bestiary.html": () => Promise.all([_.DataUtil.monster.pPreloadLegendaryGroupsSite(), _.DataUtil.monster.pUpdatePreloadLegendaryGroupsBrew()]),
 	"items.html": () => _.Renderer.item.pPopulatePropertyAndTypeReference()
-}, ge = /* @__PURE__ */ new Map();
-async function _e(e) {
-	let t = he[e];
+}, w = /* @__PURE__ */ new Map();
+async function ve(e) {
+	let t = _e[e];
 	if (!t) return;
-	let n = ge.get(e);
+	let n = w.get(e);
 	n || (n = t().catch((t) => {
-		throw ge.delete(e), t;
-	}), ge.set(e, n)), await n;
+		throw w.delete(e), t;
+	}), w.set(e, n)), await n;
 }
 async function T(e) {
-	await b(), await _e(_.DataLoader.getPropPage(e) ?? "");
+	await b(), await ve(_.DataLoader.getPropPage(e) ?? "");
 }
 // src/library/runtime/frame/entity-render.ts
-function ve(e) {
+function ye(e) {
 	let t = _.DataLoader.getPropPage(e);
 	for (let n of [t, e]) if (n) try {
 		if (_.Renderer.hover._getFnRenderCompact({
@@ -316,9 +327,9 @@ function ve(e) {
 	} catch {}
 	return null;
 }
-var ye = () => _.Renderer.hover.getFnRenderCompact("generic", { isStatic: !0 });
-function be(e, t) {
-	let { value: n, marker: r, links: i, tables: a, dice: o } = ue(() => String(e(t) ?? ""));
+var be = () => _.Renderer.hover.getFnRenderCompact("generic", { isStatic: !0 });
+function xe(e, t) {
+	let { value: n, marker: r, links: i, tables: a, dice: o } = fe(() => String(e(t) ?? ""));
 	if (!n.trim()) return null;
 	let s = document.createElement("template");
 	return s.innerHTML = `<table>${n}</table>`, s.content.querySelectorAll("th.ve-stats__th-name").forEach((e) => e.closest("tr")?.remove()), {
@@ -329,29 +340,29 @@ function be(e, t) {
 		...o.length ? { dice: o } : {}
 	};
 }
-async function xe(e, t) {
+async function Se(e, t) {
 	await b(), await T(e);
-	let n = ve(e);
+	let n = ye(e);
 	if (n) try {
-		return be(n, t);
+		return xe(n, t);
 	} catch (t) {
 		console.warn(`[trpg-assistant] 作者的「${e}」整条渲染出错，改用通用渲染`, t);
 	}
-	return be(ye(), t);
+	return xe(be(), t);
 }
 // src/library/runtime/frame/entry-commands.ts
-var Se = { itemProperty: (e) => _.Renderer.itemProperty.getItemPropertyRenderableEntriesMeta(e).entryFaux.name };
-async function Ce(e, t) {
+var Ce = { itemProperty: (e) => _.Renderer.itemProperty.getItemPropertyRenderableEntriesMeta(e).entryFaux.name };
+async function we(e, t) {
 	await b();
-	let n = Se[e], r = n ? n(t) : t?.name;
+	let n = Ce[e], r = n ? n(t) : t?.name;
 	return typeof r == "string" && r ? r : null;
 }
-async function we(e) {
+async function Te(e) {
 	await b();
 	let t = _.Renderer.get().render(e), n = document.createElement("div");
 	return n.innerHTML = t, (n.textContent ?? "").replace(/\s+/g, " ").trim();
 }
-async function Te(e) {
+async function Ee(e) {
 	await b();
 	let t = _.Renderer.utils.getStatblockEntryMeta(e), n = String(t.prop ?? ""), r = !!t.isFluff;
 	return {
@@ -364,25 +375,25 @@ async function Te(e) {
 	};
 }
 // src/library/runtime/frame/sort-commands.ts
-var Ee = (e) => ["js/filter-common.js", `js/filter-${e}.js`], De = /* @__PURE__ */ new Set();
-async function Oe(e) {
-	De.has(e) || (De.add(e), await new Promise((t) => {
+var De = (e) => ["js/filter-common.js", `js/filter-${e}.js`], Oe = /* @__PURE__ */ new Set();
+async function ke(e) {
+	Oe.has(e) || (Oe.add(e), await new Promise((t) => {
 		let n = document.createElement("script");
 		n.src = e, n.onload = () => t(), n.onerror = () => t(), document.head.appendChild(n);
 	}));
 }
-async function ke(e) {
+async function Ae(e) {
 	await b();
 	let t = String(_.DataLoader.getPropPage(e) ?? "").replace(/\.html$/, "");
 	if (!t) return null;
-	for (let e of Ee(t)) await Oe(e);
+	for (let e of De(t)) await ke(e);
 	let n = Object.keys(_).find((e) => e.startsWith("ModalFilter") && e.toLowerCase() === `modalfilter${t}`);
 	return n && typeof _[n] == "function" ? {
 		Cls: _[n],
 		page: t
 	} : null;
 }
-function Ae(e, t) {
+function je(e, t) {
 	let n = _.UrlUtil.getCurrentPage;
 	_.UrlUtil.getCurrentPage = () => `${e}.html`;
 	try {
@@ -391,18 +402,18 @@ function Ae(e, t) {
 		_.UrlUtil.getCurrentPage = n;
 	}
 }
-async function je(e) {
-	let t = await ke(e);
+async function Me(e) {
+	let t = await Ae(e);
 	return t ? t.Cls.prototype._getColumnHeaders.call({}).map((e) => ({
 		sort: e.getAttribute("data-sort"),
 		text: e.textContent ?? "",
 		title: e.getAttribute("title")
 	})).filter((e) => !!e.sort) : [];
 }
-async function Me(e, t) {
+async function Ne(e, t) {
 	await T(t);
 	let n = [...await _.DataLoader.pCacheAndGetAllSite(t) ?? [], ...await _.DataLoader.pCacheAndGetAllBrew(t) ?? []];
-	return Ae(e.page, () => {
+	return je(e.page, () => {
 		let t = new e.Cls({ namespace: "trpg-sort" }), r = n.map((e) => structuredClone(e));
 		r.forEach((e) => t._pageFilter.mutateAndAddToFilters(e));
 		let i = {
@@ -417,11 +428,11 @@ async function Me(e, t) {
 		};
 	});
 }
-async function Ne(e, t, n) {
-	let r = await ke(e);
-	if (!r || !(await je(e)).some((e) => e.sort === t)) return null;
-	let { inst: i, entities: a, items: o } = await Me(r, e);
-	return Ae(r.page, () => {
+async function Pe(e, t, n) {
+	let r = await Ae(e);
+	if (!r || !(await Me(e)).some((e) => e.sort === t)) return null;
+	let { inst: i, entities: a, items: o } = await Ne(r, e);
+	return je(r.page, () => {
 		let r = {
 			_filteredItems: o,
 			_sortBy: t,
@@ -431,21 +442,21 @@ async function Ne(e, t, n) {
 			constructor: _.List
 		}, s = _.List.prototype.getSortedItems.call(r, { items: [...o] }), c = new Map(o.map((e, t) => [e, t])), l = {};
 		return s.forEach((t, n) => {
-			let r = S(e, a[c.get(t)]);
+			let r = x(e, a[c.get(t)]);
 			r && !(r in l) && (l[r] = n);
 		}), l;
 	});
 }
-async function Pe(e) {
-	let t = await ke(e);
+async function Fe(e) {
+	let t = await Ae(e);
 	if (!t) return null;
 	let n = t.Cls.prototype._getColumnHeaders.call({}).map((e) => ({
 		sort: e.getAttribute("data-sort"),
 		text: e.textContent ?? "",
 		title: e.getAttribute("title")
-	})), { entities: r, items: i } = await Me(t, e), a = {};
+	})), { entities: r, items: i } = await Ne(t, e), a = {};
 	return i.forEach((t, i) => {
-		let o = S(e, r[i]);
+		let o = x(e, r[i]);
 		if (!o || o in a) return;
 		let s = [...t.ele?.firstElementChild?.children ?? []].map((e) => String(e.textContent ?? "").replace(/\s+/g, " ").trim());
 		a[o] = n.map((e, t) => s[s.length - n.length + t] ?? "");
@@ -455,11 +466,11 @@ async function Pe(e) {
 	};
 }
 // src/library/runtime/frame/read-commands.ts
-function Fe(e, t, n) {
-	let r = C(t);
+function Ie(e, t, n) {
+	let r = S(t);
 	return r ? _.DataLoader.getPropPage(e) === _.UrlUtil.PG_ITEMS && _.Renderer.item.isExcluded(t, { hash: n }) ? !0 : _.ExcludeUtil.isExcluded(n ?? "", t.__prop ?? e, r, { isNoCount: !0 }) : !1;
 }
-async function Ie(e, t = "site") {
+async function Le(e, t = "site") {
 	if (await b(), !_.ExcludeUtil.getList().length) return {
 		hashes: [],
 		excluded: null
@@ -469,15 +480,15 @@ async function Ie(e, t = "site") {
 	for (let t of n) {
 		let n = a();
 		n && await n;
-		let o = S(e, t);
-		r.push(o), i.push(Fe(e, t, o));
+		let o = x(e, t);
+		r.push(o), i.push(Ie(e, t, o));
 	}
 	return {
 		hashes: r,
 		excluded: i
 	};
 }
-async function Le(e, t, n) {
+async function Re(e, t, n) {
 	await b(), await T(e);
 	let r = n ? await _.DataLoader.pCacheAndGet(e, n, t) : await _.DataLoader.pCacheAndGetHash(e, t);
 	if (!r) return null;
@@ -493,16 +504,16 @@ async function Le(e, t, n) {
 	return {
 		item: r,
 		hash: t,
-		source: C(r),
-		excluded: Fe(e, r, t),
+		source: S(r),
+		excluded: Ie(e, r, t),
 		fluff: i,
 		fluffError: a,
-		engSiteHash: ne(e, r)
+		engSiteHash: re(e, r)
 	};
 }
-async function Re(e, t = null) {
+async function ze(e, t = null) {
 	await b();
-	let n = t === null ? null : await ze(), r = n?.isShowLegacy;
+	let n = t === null ? null : await Be(), r = n?.isShowLegacy;
 	n && (n.isShowLegacy = t);
 	try {
 		return (await _.OmnisearchBacking.pGetResults(_.CleanUtil.getCleanString(e))).map((e) => ({
@@ -514,22 +525,22 @@ async function Re(e, t = null) {
 		n && (n.isShowLegacy = r);
 	}
 }
-async function ze() {
+async function Be() {
 	return (await import(
 		/* @vite-ignore */
 		new URL("js/omnisearch/omnisearch-state.js", location.href).href
 )).OmnisearchState;
 }
-async function Be(e = {}) {
+async function Ve(e = {}) {
 	await b();
-	let t = await ze();
+	let t = await Be();
 	for (let [n, r] of Object.entries(e)) {
 		if (!(n in t._DEFAULT_STATE)) throw Error(`作者的搜索设置里没有这一项：${n}`);
 		n === "partneredMode" ? t.setPartneredMode(r) : t[n] = r;
 	}
 	return t._getComp().toObject();
 }
-async function Ve() {
+async function He() {
 	await b();
 	let e = _.OmnisearchBacking;
 	return await e._pInit(), {
@@ -539,7 +550,7 @@ async function Ve() {
 		adventureBookLookup: e._adventureBookLookup ?? {}
 	};
 }
-async function He(e) {
+async function Ue(e) {
 	await b(), _.SearchUtil._initSearchIndex_getFnFold();
 	let t = _.OmnisearchBacking;
 	return t._searchIndex = _.elasticlunr.Index.load(JSON.parse(e.json)), t._maxId = e.maxId, t._CATEGORY_COUNTS = e.categoryCounts, t._adventureBookLookup = e.adventureBookLookup, t._pLoadSearch = Promise.resolve(), t._initReInCategory(), !0;
@@ -557,13 +568,13 @@ var D = (e) => ({
 	head: e.head,
 	meta: e.body?._meta ?? null
 });
-function Ue() {
+function We() {
 	return E(() => _.BrewUtil2.pGetCombinedIndexes());
 }
-async function We() {
+async function Ge() {
 	return await b(), (await _.BrewUtil2.pGetBrew()).map(D);
 }
-async function Ge() {
+async function Ke() {
 	await b();
 	let e = [];
 	for (let [t, n] of [["brew", _.BrewUtil2], ["prerelease", _.PrereleaseUtil]]) {
@@ -577,14 +588,14 @@ async function Ge() {
 	}
 	return e;
 }
-async function Ke(e) {
+async function qe(e) {
 	let t = await E(() => _.BrewUtil2.pAddBrewFromUrl(e));
 	return {
 		...t,
 		value: (t.value ?? []).map(D)
 	};
 }
-async function qe() {
+async function Je() {
 	await b();
 	let e = _.BrewUtil2, t = await e._LOCK.pLock();
 	try {
@@ -624,7 +635,7 @@ async function qe() {
 		e._LOCK.unlock();
 	}
 }
-async function Je(e) {
+async function Ye(e) {
 	return await b(), E(async () => {
 		let t = _.BrewUtil2, n = await t._pGetBrewDocFromUrl({ url: e }), r = await t._pGetBrewDependencies_getBrewIndex({
 			urlRoot: await t.pGetCustomUrl(),
@@ -644,7 +655,7 @@ async function Je(e) {
 		};
 	});
 }
-async function Ye(e) {
+async function Xe(e) {
 	let t = await E(async () => {
 		let t = [], n = [], r = new Set((await _.BrewUtil2.pGetBrew()).map((e) => e.head.docIdLocal));
 		return await Promise.all(e.map(async (e) => {
@@ -668,7 +679,7 @@ async function Ye(e) {
 		}
 	};
 }
-async function Xe(e) {
+async function Ze(e) {
 	let t = [], n = [];
 	for (let r of e) try {
 		n.push({
@@ -693,13 +704,13 @@ async function Xe(e) {
 		}
 	};
 }
-async function Ze(e) {
+async function Qe(e) {
 	return E(async () => {
 		let t = new Set(e), n = (await _.BrewUtil2.pGetBrew()).filter((e) => t.has(e.head.docIdLocal));
 		return await _.BrewUtil2.pDeleteBrews(n), n.length;
 	});
 }
-async function Qe(e = null) {
+async function $e(e = null) {
 	let t = await E(async () => {
 		let t = e ? (await _.BrewUtil2.pGetBrew()).filter((t) => e.includes(t.head.docIdLocal)) : null;
 		return _.BrewUtil2.pPullAllBrews({ brews: t });
@@ -709,7 +720,7 @@ async function Qe(e = null) {
 		value: (t.value ?? []).map(D)
 	};
 }
-async function $e(e, t) {
+async function et(e, t) {
 	return await b(), ((await _.BrewUtil2.pGetBrewProcessed())?.[e] ?? []).map((e) => ({
 		id: e.id,
 		name: e.name,
@@ -717,7 +728,7 @@ async function $e(e, t) {
 		hash: _.UrlUtil.URL_TO_HASH_BUILDER[t](e)
 	}));
 }
-async function et(e = null) {
+async function tt(e = null) {
 	return E(async () => {
 		let t = _.BrewUtil2, n = (await t.pGetBrew()).filter((n) => t.isPullable(n) && (!e || e.includes(n.head.docIdLocal))), r = [];
 		for (let e of n) {
@@ -750,32 +761,32 @@ async function et(e = null) {
 		return r;
 	});
 }
-async function tt(e) {
+async function nt(e) {
 	await b(), await T(e);
 	let t = await _.DataLoader.pCacheAndGetAllBrew(e) ?? [];
 	return {
 		items: t,
-		hashes: t.map((t) => S(e, t)),
-		sources: t.map((e) => C(e))
+		hashes: t.map((t) => x(e, t)),
+		sources: t.map((e) => S(e))
 	};
 }
-function nt(e, t, n, r, i) {
+function rt(e, t, n, r, i) {
 	if (t._versionBase_hash) return r.has(t._versionBase_hash);
 	if (t._isSubRace && t._subraceName) {
-		let e = S("subrace", {
+		let e = x("subrace", {
 			name: t._subraceName,
 			raceName: t._baseName,
-			source: C(t)
+			source: S(t)
 		});
 		return !!e && (i.subrace ?? []).includes(e);
 	}
 	if (t.genericVariant) {
-		let e = S("magicvariant", t.genericVariant);
+		let e = x("magicvariant", t.genericVariant);
 		return !!e && (i.magicvariant ?? []).includes(e);
 	}
 	return e === "item" && t._isItemGroup ? (i.itemGroup ?? []).includes(n) : r.has(n);
 }
-async function rt(e) {
+async function it(e) {
 	await b();
 	let t = {};
 	for (let n of new Set(_.DataLoader._DATA_TYPE_LOADER_LIST)) {
@@ -790,12 +801,12 @@ async function rt(e) {
 			if (i && r === _.UrlUtil.PG_ITEMS) for (let t of a.filter((e) => _.UrlUtil.URL_TO_HASH_BUILDER[e] === _.UrlUtil.URL_TO_HASH_BUILDER[r])) for (let n of e[t] ?? []) o.add(n);
 			await T(n);
 			let s = (await _.DataLoader.pCacheAndGetAllBrew(n) ?? []).flatMap((t) => {
-				let r = S(n, t);
-				return !r || !nt(n, t, r, o, e) ? [] : [{
+				let r = x(n, t);
+				return !r || !rt(n, t, r, o, e) ? [] : [{
 					hash: r,
 					item: t,
-					source: C(t),
-					excluded: Fe(n, t, r)
+					source: S(t),
+					excluded: Ie(n, t, r)
 				}];
 			});
 			s.length && (t[n] = s);
@@ -804,7 +815,7 @@ async function rt(e) {
 	return t;
 }
 // src/library/runtime/frame/english-commands.ts
-async function it(e) {
+async function at(e) {
 	await b();
 	let t = e ? new Set(e.map((e) => e.toUpperCase())) : null, n = [], r = async (e, r, i) => {
 		let a = new _.Omnidexer();
@@ -836,7 +847,7 @@ async function it(e) {
 	}
 	return n;
 }
-async function at(e) {
+async function ot(e) {
 	await b();
 	let t = /* @__PURE__ */ new Map(), n = (e) => {
 		let n = t.get(e);
@@ -861,41 +872,41 @@ async function at(e) {
 		u ? c = "name" : (u = Object.values(e).filter(Array.isArray).flat().find(o)) ? c = "name-any-array" : (u = a?.length === i.count ? a[i.ix] : null) ? c = "position" : (u = s[i.ixSourcePage]) && (c = "source-page"), r.push({
 			prop: t.prop,
 			hash: t.hash,
-			enHash: u ? S(i.prop, u) : null,
-			enSource: u ? C(u) : null,
+			enHash: u ? x(i.prop, u) : null,
+			enSource: u ? S(u) : null,
 			via: c
 		});
 	}
 	return r;
 }
-async function ot() {
+async function st() {
 	return await b(), ((await _.DataUtil.item.loadRawJSON())?.magicvariant ?? []).map((e) => ({
 		name: e.name,
 		eng: e.ENG_name ?? null,
 		source: e.inherits?.source ?? e.source ?? null
 	}));
 }
-async function st(e) {
+async function ct(e) {
 	await b();
 	let t = {};
 	for (let n of e) {
 		let e = await _.DataLoader.pCacheAndGetAllSite(n) ?? [];
 		for (let r of e) {
 			if (!r?._versions?.length) continue;
-			let e = S(n, r);
+			let e = x(n, r);
 			if (!e) continue;
 			let i = _.DataUtil.generic.getVersions(r);
-			(t[n] ??= {})[e] = i.map((e) => S(n, e)).filter((e) => !!e);
+			(t[n] ??= {})[e] = i.map((e) => x(n, e)).filter((e) => !!e);
 		}
 	}
 	return t;
 }
 // src/library/runtime/frame/edit-commands.ts
-var ct = (e) => import(
+var lt = (e) => import(
 	/* @vite-ignore */
 	new URL(`js/${e}`, location.href).href
 );
-async function lt(t) {
+async function ut(t) {
 	await b();
 	let n = {}, r = await _.BrewUtil2.pGetBrew();
 	for (let i of t) n[i] = _.BrewUtil2.hasSourceJson(i) && e(r, i) ? {
@@ -913,13 +924,13 @@ async function lt(t) {
 	};
 	return n;
 }
-async function ut(e) {
+async function dt(e) {
 	return await b(), Object.fromEntries(e.map((e) => [e, {
 		full: _.Parser.sourceJsonToFull(e),
 		abv: _.Parser.sourceJsonToAbv(e)
 	}]));
 }
-var dt = (e) => {
+var ft = (e) => {
 	let t = [], n = /* @__PURE__ */ new Set(), r = (e) => {
 		let r = `${e.kind}|${e.prop}|${String(e.source).toLowerCase()}|${e.hash ?? ""}`;
 		n.has(r) || (n.add(r), t.push(e));
@@ -942,12 +953,12 @@ var dt = (e) => {
 			kind: "copy",
 			prop: t,
 			source: i,
-			hash: S(t, n)
+			hash: x(t, n)
 		});
 	}
 	return t;
 };
-async function ft() {
+async function pt() {
 	return await b(), (await _.BrewUtil2.pGetBrew()).map((e, t) => ({
 		docIdLocal: e.head.docIdLocal,
 		filename: e.head.filename ?? null,
@@ -956,16 +967,16 @@ async function ft() {
 		order: t,
 		isEditable: !!e.head.isEditable,
 		sources: (e.body?._meta?.sources ?? []).map((e) => e?.json).filter(Boolean),
-		props: Object.fromEntries(Object.entries(e.body ?? {}).filter(([e, t]) => !e.startsWith("_") && Array.isArray(t)).map(([e, t]) => [e, t.map((t) => t && typeof t == "object" ? S(e, t) : null)])),
-		requires: dt(e.body)
+		props: Object.fromEntries(Object.entries(e.body ?? {}).filter(([e, t]) => !e.startsWith("_") && Array.isArray(t)).map(([e, t]) => [e, t.map((t) => t && typeof t == "object" ? x(e, t) : null)])),
+		requires: ft(e.body)
 	}));
 }
-async function pt(e = null) {
+async function mt(e = null) {
 	await b();
 	let t = await _.BrewUtil2.pGetBrew();
 	return e ? t.filter((t) => e.includes(t.head.docIdLocal)) : t;
 }
-async function mt(e) {
+async function ht(e) {
 	await b();
 	let t = {};
 	for (let { prop: n, hash: r } of e) {
@@ -975,17 +986,17 @@ async function mt(e) {
 	}
 	return t;
 }
-async function ht(e, t) {
+async function gt(e, t) {
 	return await b(), `data/${e}/${e}-${_.UrlUtil.encodeForHash(t.toLowerCase())}.json`;
 }
-async function gt(e) {
-	let t = (await pt([e]))[0];
+async function _t(e) {
+	let t = (await mt([e]))[0];
 	return t ? {
 		filename: t.head.filename ?? null,
 		body: t.body
 	} : null;
 }
-async function _t(e, t) {
+async function vt(e, t) {
 	await b();
 	try {
 		return {
@@ -1002,13 +1013,13 @@ async function _t(e, t) {
 		};
 	}
 }
-async function vt(e, t) {
+async function yt(e, t) {
 	await b();
 	let n = {}, r = g();
 	for (let i of t) {
 		let t = r();
 		t && await t;
-		let a = S(e, i);
+		let a = x(e, i);
 		if (a) try {
 			n[a] = {
 				fluff: await _.Renderer.utils.pGetProxyFluff({
@@ -1016,7 +1027,7 @@ async function vt(e, t) {
 					prop: e
 				}) ?? null,
 				fluffError: null,
-				engSiteHash: ne(e, i)
+				engSiteHash: re(e, i)
 			};
 		} catch (e) {
 			n[a] = {
@@ -1028,13 +1039,13 @@ async function vt(e, t) {
 	}
 	return n;
 }
-async function yt() {
+async function bt() {
 	return await b(), _.ExcludeUtil.getList();
 }
 async function O() {
 	return await b(), _.BrewUtil2.pGetOrCreateEditableBrewDoc();
 }
-async function bt(e) {
+async function xt(e) {
 	return ((await O()).body?._meta?.sources ?? []).some((t) => String(t.json).toLowerCase() === e.json.toLowerCase()) || await _.BrewUtil2.pAddSource({
 		authors: [],
 		convertedBy: [],
@@ -1042,7 +1053,7 @@ async function bt(e) {
 		...e
 	}), ((await O()).body?._meta?.sources ?? []).map((e) => e.json);
 }
-async function xt(e, t) {
+async function St(e, t) {
 	await b();
 	let n = t.uniqueId ? ((await _.BrewUtil2.pGetOrCreateEditableBrewDoc()).body?.[e] ?? []).find((e) => e?.uniqueId === t.uniqueId) : null, r = {
 		...t,
@@ -1050,8 +1061,8 @@ async function xt(e, t) {
 	};
 	return await _.BrewUtil2.pPersistEditableBrewEntity(e, r), {
 		uniqueId: r.uniqueId,
-		hash: S(e, r),
-		previousHash: n ? S(e, n) : null,
+		hash: x(e, r),
+		previousHash: n ? x(e, n) : null,
 		previous: n ? {
 			name: String(n.name ?? ""),
 			source: String(n.source ?? "")
@@ -1059,14 +1070,14 @@ async function xt(e, t) {
 		previousEntity: n ? _.MiscUtil.copyFast(n) : null
 	};
 }
-async function St(e) {
+async function Ct(e) {
 	await b();
 	let t = e.toLowerCase();
 	return Object.keys(_.Parser.SOURCE_JSON_TO_FULL ?? {}).some((e) => e.toLowerCase() === t) || !!_.BrewUtil2.hasSourceJson(e) || !!_.PrereleaseUtil.hasSourceJson(e);
 }
-async function Ct(e, t) {
+async function wt(e, t) {
 	await b();
-	let { PropOrder: n } = await ct("utils-proporder.js"), r = await O(), i = (t) => String(t ?? "").toLowerCase() === e.toLowerCase(), a = (r.body?._meta?.sources ?? []).find((e) => i(e?.json));
+	let { PropOrder: n } = await lt("utils-proporder.js"), r = await O(), i = (t) => String(t ?? "").toLowerCase() === e.toLowerCase(), a = (r.body?._meta?.sources ?? []).find((e) => i(e?.json));
 	if (!a) throw Error(`可编辑自制里没有来源 ${e}`);
 	let o = Math.round(Date.now() / 1e3), s = { _meta: {
 		sources: [_.MiscUtil.copyFast(a)],
@@ -1087,10 +1098,10 @@ async function Ct(e, t) {
 		body: s
 	};
 }
-async function wt(e) {
+async function Tt(e) {
 	return await b(), _.DataUtil.cleanJson(_.MiscUtil.copyFast(e));
 }
-async function Tt(e, t, n) {
+async function Et(e, t, n) {
 	await b();
 	let r = _.MiscUtil.copyFast(await O()), i = (e, t) => String(e ?? "").toLowerCase() === t.toLowerCase(), a = 0;
 	for (let o of r.body?.[e] ?? []) {
@@ -1099,19 +1110,19 @@ async function Tt(e, t, n) {
 	}
 	return a && await _.BrewUtil2.pSetEditableBrewDoc(r), a;
 }
-async function Et(e, t) {
+async function Dt(e, t) {
 	await b();
 	let n = ((await _.BrewUtil2.pGetOrCreateEditableBrewDoc()).body?.[e] ?? []).filter((e) => t.includes(e?.uniqueId)).map((e) => _.MiscUtil.copyFast(e));
 	return await _.BrewUtil2.pRemoveEditableBrewEntities(e, t), n;
 }
-async function Dt(e) {
+async function Ot(e) {
 	let t = _.MiscUtil.copyFast(await O()), n = t.body._meta.dependencies ??= {};
 	for (let [t, r] of Object.entries(e)) n[t] = [.../* @__PURE__ */ new Set([...n[t] ?? [], ...r])];
 	return await _.BrewUtil2.pSetEditableBrewDoc(t), n;
 }
 // src/library/runtime/frame/directory-commands.ts
-var Ot = (e) => e instanceof Error ? e.message : String(e);
-async function kt() {
+var kt = (e) => e instanceof Error ? e.message : String(e);
+async function At() {
 	await b();
 	let e = {}, t = /* @__PURE__ */ new Set();
 	for (let n of _.DataLoader._DATA_TYPE_LOADER_LIST) for (let r of n.constructor.PROPS) {
@@ -1134,7 +1145,7 @@ async function kt() {
 		classFiles: [...new Set(Object.values(e).filter((e) => !e.bySource).flatMap(({ dir: e, index: t }) => Object.values(t).map((t) => `data/${e}/${t}`)))]
 	};
 }
-async function At(e) {
+async function jt(e) {
 	await b();
 	let t = [];
 	for (let n of e) try {
@@ -1142,7 +1153,7 @@ async function At(e) {
 		t.push({
 			prop: n.prop,
 			items: e,
-			files: await Promise.all(e.map((e) => ht(n.prop, String(e.id)))),
+			files: await Promise.all(e.map((e) => gt(n.prop, String(e.id)))),
 			error: null
 		});
 	} catch (e) {
@@ -1150,10 +1161,10 @@ async function At(e) {
 			prop: n.prop,
 			items: [],
 			files: [],
-			error: Ot(e).split("\n")[0]
+			error: kt(e).split("\n")[0]
 		});
 	}
-	let n = [...new Set(t.flatMap((e) => e.items.map((e) => _.SourceUtil.getEntitySource(e))))], r = n.length ? await lt(n) : {}, i = {};
+	let n = [...new Set(t.flatMap((e) => e.items.map((e) => _.SourceUtil.getEntitySource(e))))], r = n.length ? await ut(n) : {}, i = {};
 	for (let e of n) i[e] = {
 		full: _.Parser.sourceJsonToFull(e),
 		abv: _.Parser.sourceJsonToAbv(e),
@@ -1163,15 +1174,15 @@ async function At(e) {
 		groups: _.SourceUtil.ADV_BOOK_GROUPS.map((e) => ({ ...e })),
 		corpora: t,
 		sources: i,
-		sourceFiles: await kt()
+		sourceFiles: await At()
 	};
 }
 // src/library/runtime/frame/dice-commands.ts
 var k = (e) => _.Renderer.dice.lang.getTree3(e)?.tree ?? null, A = (e) => e.replace(/<[^>]+>/g, "");
-async function jt(e, t) {
+async function Mt(e, t) {
 	return await b(), _.Renderer.utils.getTagEntry(e.startsWith("@") ? e : `@${e}`, t);
 }
-async function Mt(e) {
+async function Nt(e) {
 	await b();
 	let t = k(e);
 	return t ? {
@@ -1186,7 +1197,7 @@ async function Mt(e) {
 		max: null
 	};
 }
-async function Nt(e) {
+async function Pt(e) {
 	if (await b(), !e.trim()) return {
 		ok: !0,
 		simple: !0,
@@ -1298,7 +1309,7 @@ async function j(e, t) {
 		_.RollerUtil._randomise = r;
 	}
 }
-var Pt = (e) => {
+var Ft = (e) => {
 	let t = {};
 	for (let n of e.split(",")) {
 		let [e, r] = n.split("=").map((e) => e.trim());
@@ -1310,8 +1321,8 @@ var Pt = (e) => {
 		max: n(t.max),
 		default: n(t.default) ?? 0
 	};
-}, Ft = (e) => typeof e.toRoll == "string" ? e.toRoll : _.Renderer.legacyDiceToString(e.toRoll);
-function It(e) {
+}, It = (e) => typeof e.toRoll == "string" ? e.toRoll : _.Renderer.legacyDiceToString(e.toRoll);
+function Lt(e) {
 	let t = _.Renderer.dice.lang.getTree3(e)?.meta ?? {};
 	return {
 		pb: !!t.hasPb,
@@ -1319,7 +1330,7 @@ function It(e) {
 		classLevel: !!t.hasSummonClassLevel
 	};
 }
-var Lt = (e) => e.successThresh == null ? null : {
+var Rt = (e) => e.successThresh == null ? null : {
 	atLeast: (e.successMax || 100) - e.successThresh + 1,
 	successText: e.chanceSuccessText ? A(_.Renderer.get().render(e.chanceSuccessText)) : null,
 	failureText: e.chanceFailureText ? A(_.Renderer.get().render(e.chanceFailureText)) : null
@@ -1329,13 +1340,13 @@ async function M(e) {
 		ok: !1,
 		reason: "这颗骰子没有骰式"
 	};
-	let t = Ft(e).split(";").map((e) => e.trim()).filter(Boolean).map((e) => {
-		let t = [...e.matchAll(_.Renderer.dice.RE_PROMPT)].map((e) => Pt(e[1] ?? "")), n = 0, r = e.replace(_.Renderer.dice.RE_PROMPT, () => String(t[n++]?.default ?? 0));
+	let t = It(e).split(";").map((e) => e.trim()).filter(Boolean).map((e) => {
+		let t = [...e.matchAll(_.Renderer.dice.RE_PROMPT)].map((e) => Ft(e[1] ?? "")), n = 0, r = e.replace(_.Renderer.dice.RE_PROMPT, () => String(t[n++]?.default ?? 0));
 		return {
 			formula: e,
 			label: e.replace(/#\$prompt_number[^$]*\$#/g, "(𝑛)"),
 			prompts: t,
-			needs: It(r)
+			needs: Lt(r)
 		};
 	}), n = e.prompt, r = n?.options ? {
 		title: n.entry ?? "",
@@ -1352,10 +1363,10 @@ async function M(e) {
 		options: t,
 		scaling: r,
 		modifiers: i,
-		success: Lt(e)
+		success: Rt(e)
 	};
 }
-async function Rt(e, t = {}) {
+async function zt(e, t = {}) {
 	await b();
 	let n = await M(e);
 	if (!n.ok) return n;
@@ -1414,12 +1425,12 @@ async function Rt(e, t = {}) {
 		reason: "作者骰子程序读不了这个骰式"
 	};
 }
-async function zt(e) {
+async function Bt(e) {
 	let t = await M(e);
 	if (!t.ok || t.scaling) return null;
 	let n = t.options[0];
 	if (!n || n.prompts.length || n.needs.pb || n.needs.spellLevel || n.needs.classLevel) return null;
-	let r = await Rt(e, { option: 0 });
+	let r = await zt(e, { option: 0 });
 	if (!r.ok) return null;
 	let i = await j(r.formula);
 	if (i.status !== "complete") return null;
@@ -1430,11 +1441,11 @@ async function zt(e) {
 	};
 }
 // src/library/runtime/frame/table-roll-commands.ts
-var Bt = (e) => e?.type === "row" ? e.row : e;
-function Vt(e, t) {
+var Vt = (e) => e?.type === "row" ? e.row : e;
+function Ht(e, t) {
 	let n = e.rows ?? [];
 	return n.map((e, r) => {
-		let i = Bt(e);
+		let i = Vt(e);
 		return Array.isArray(i) ? _.Renderer.getRollableRow(i, {
 			isForceInfiniteResults: t === _.RollerUtil.ROLL_COL_VARIABLE,
 			isFirstRow: r === 0,
@@ -1442,20 +1453,20 @@ function Vt(e, t) {
 		})?.[0]?.roll ?? null : null;
 	});
 }
-async function Ht(e, t) {
+async function Ut(e, t) {
 	await b();
 	let n = _.Renderer.table.getAutoConvertedRollMode(e);
 	return n ? {
 		rollable: !0,
 		mode: n,
-		index: l(Vt(e, n), t)
+		index: l(Ht(e, n), t)
 	} : {
 		rollable: !1,
 		mode: n,
 		index: null
 	};
 }
-function Ut(e) {
+function Wt(e) {
 	let t = _.Renderer.table.getHeaderRowMetas(e)?.at(-1)?.[0];
 	if (typeof t != "string") return null;
 	let n = _.RollerUtil.getFullRollCol(t), r = /^\{@dice (?<inner>.*)\}$/s.exec(n);
@@ -1464,7 +1475,7 @@ function Ut(e) {
 function N(e, t = []) {
 	return typeof e == "string" ? t.push(e) : Array.isArray(e) ? e.forEach((e) => N(e, t)) : e && typeof e == "object" && Object.values(e).forEach((e) => N(e, t)), t;
 }
-function Wt(e) {
+function Gt(e) {
 	let t = [];
 	for (let n of N(e)) for (let e of n.matchAll(/\{@(\w+) ([^}]*)\}/g)) try {
 		let n = _.Renderer.utils.getTagEntry(`@${e[1]}`, e[2]);
@@ -1476,19 +1487,19 @@ function Wt(e) {
 	} catch {}
 	return t;
 }
-var Gt = (e) => e.replace(/<[^>]+>/g, "");
-function Kt(e, n) {
+var Kt = (e) => e.replace(/<[^>]+>/g, "");
+function qt(e, n) {
 	let r = 0, i = (e) => typeof e == "string" ? e.replace(/\{@(\w+) ([^}]*)\}/g, (e, i, a) => {
 		let o = n[r];
 		return !o || o.tag !== `@${i}` || o.text !== a ? e : (r++, `${t(e)}＝${o.total}`);
 	}) : Array.isArray(e) ? e.map(i) : e && typeof e == "object" ? Object.fromEntries(Object.entries(e).map(([e, t]) => [e, i(t)])) : e;
 	return i(e);
 }
-async function qt(e, t = {}) {
+async function Jt(e, t = {}) {
 	await b();
 	let n = _.Renderer.table.getAutoConvertedRollMode(e);
 	if (!n) return { status: "not-rollable" };
-	let r = Ut(e);
+	let r = Wt(e);
 	if (!r) return { status: "not-rollable" };
 	let i = _.Renderer.dice.RE_PROMPT.source, a = u(r).map((e) => ({
 		formula: e,
@@ -1519,7 +1530,7 @@ async function qt(e, t = {}) {
 			};
 		}
 	}
-	let f = Vt(e, n), m = !!e.isNameGenerator, h = _.Renderer.table.getHeaderRowMetas(e), te = m ? (h?.at(-1)?.length ?? 1) - 1 : 1, g = t.points ? [...t.points] : void 0, v = async (e) => {
+	let f = Ht(e, n), m = !!e.isNameGenerator, h = _.Renderer.table.getHeaderRowMetas(e), te = m ? (h?.at(-1)?.length ?? 1) - 1 : 1, g = t.points ? [...t.points] : void 0, v = async (e) => {
 		let t = await j(e, g);
 		return g && t.status === "complete" && (g = g.slice(t.used.length)), t;
 	};
@@ -1539,9 +1550,9 @@ async function qt(e, t = {}) {
 			};
 			i = l(f, r.total);
 		} while (t.allow && i !== null && !t.allow.includes(i));
-		let o = i === null ? [] : Bt((e.rows ?? [])[i]).slice(1);
+		let o = i === null ? [] : Vt((e.rows ?? [])[i]).slice(1);
 		y.push({
-			label: m ? Gt(String(h.at(-1)[n + 1] ?? "")) : null,
+			label: m ? Kt(String(h.at(-1)[n + 1] ?? "")) : null,
 			formula: s,
 			total: r.total,
 			used: r.used,
@@ -1550,10 +1561,10 @@ async function qt(e, t = {}) {
 			cells: m ? [o[n]].filter((e) => e !== void 0) : o
 		});
 	}
-	let x = [];
+	let ne = [];
 	for (let e of y) {
 		let t = [];
-		for (let n of Wt(e.cells)) {
+		for (let n of Gt(e.cells)) {
 			let e = await v(n.formula);
 			if (e.status === "missing") return {
 				status: "missing",
@@ -1566,29 +1577,29 @@ async function qt(e, t = {}) {
 				detail: e.text
 			});
 		}
-		x.push(...t), e.shown = Kt(e.cells, t);
+		ne.push(...t), e.shown = qt(e.cells, t);
 	}
 	return {
 		status: "complete",
 		mode: n,
 		nameGenerator: m,
 		rolls: y,
-		inline: x
+		inline: ne
 	};
 }
 // src/library/runtime/frame/ai-roll-commands.ts
-async function Jt(e, t) {
+async function Yt(e, t) {
 	let n = {
 		dice: [],
 		tables: {}
 	};
 	for (let t of e) try {
-		n.dice.push(await zt(m(t)));
+		n.dice.push(await Bt(m(t)));
 	} catch (e) {
 		console.warn("[trpg-assistant] 给 AI 的骰子没掷成", e), n.dice.push(null);
 	}
 	for (let e of t) try {
-		n.tables[e] = await qt(m(e));
+		n.tables[e] = await Jt(m(e));
 	} catch (t) {
 		n.tables[e] = {
 			status: "error",
@@ -1598,14 +1609,14 @@ async function Jt(e, t) {
 	return n;
 }
 // src/library/runtime/frame/image-commands.ts
-var Yt = {
+var Xt = {
 	monster: "monster",
 	object: "object",
 	vehicle: "vehicle"
 };
-async function Xt(e, t) {
+async function Zt(e, t) {
 	await b();
-	let n = Yt[e];
+	let n = Xt[e];
 	if (!n || !_.Renderer[n]?.getTokenUrl) return { state: "none" };
 	let i;
 	try {
@@ -1613,7 +1624,7 @@ async function Xt(e, t) {
 	} catch (e) {
 		return {
 			state: "failed",
-			reason: Zt(e)
+			reason: Qt(e)
 		};
 	}
 	if (!i) return { state: "none" };
@@ -1623,7 +1634,7 @@ async function Xt(e, t) {
 	} catch (e) {
 		return {
 			state: "failed",
-			reason: Zt(e)
+			reason: Qt(e)
 		};
 	}
 	return a ? {
@@ -1634,18 +1645,18 @@ async function Xt(e, t) {
 		reason: "作者声明了棋子图，但没有给出地址"
 	};
 }
-var Zt = (e) => `作者程序没能算出棋子图地址（${e instanceof Error ? e.message : String(e)}）`.slice(0, 200);
-async function Qt(e, t) {
-	let n = await Xt(e, t);
+var Qt = (e) => `作者程序没能算出棋子图地址（${e instanceof Error ? e.message : String(e)}）`.slice(0, 200);
+async function $t(e, t) {
+	let n = await Zt(e, t);
 	if (n.state === "failed") throw Error(n.reason);
 	return n.state === "ok" ? n.path : null;
 }
-async function $t() {
-	return await b(), Object.entries(Yt).filter(([, e]) => _.Renderer[e]?.getTokenUrl).map(([e]) => e);
+async function en() {
+	return await b(), Object.entries(Xt).filter(([, e]) => _.Renderer[e]?.getTokenUrl).map(([e]) => e);
 }
 // src/library/runtime/frame/map-commands.ts
 var P = (e, t = 0) => Array.isArray(e) ? `[${e.length}]${e.length && t < 2 ? P(e[0], t + 1) : ""}` : e && typeof e == "object" ? `{${Object.keys(e).slice(0, 8).map((n) => t < 2 ? `${n}:${P(e[n], t + 1)}` : n).join(",")}}` : typeof e;
-async function en(e, t, r, i) {
+async function tn(e, t, r, i) {
 	let a = i ? n(i) : null;
 	if (a && String(a.id).toLowerCase() === r.toLowerCase()) return a;
 	let o = (e) => String(e?.id).toLowerCase() === r.toLowerCase(), s = ((await _.DataUtil.loadJSON(`data/${e}`))?.[t] ?? []).find(o);
@@ -1654,15 +1665,15 @@ async function en(e, t, r, i) {
 	if (c) return c;
 	throw Error(`作者书目 ${e} 和已装自制里都没有「${r}」`);
 }
-var tn = null, nn = () => tn ??= import(
+var nn = null, rn = () => nn ??= import(
 	/* @vite-ignore */
 	new URL("js/maps-util.js", document.baseURI).href
 ).then((e) => e.MapsUtil);
-async function rn(e, t, n, r) {
+async function an(e, t, n, r) {
 	await b();
-	let a = await en(e, t, n, r), o = i(r);
+	let a = await tn(e, t, n, r), o = i(r);
 	if (!o) throw Error(`「${n}」的正文不是作者的章节数组（外形：${P(r)}）`);
-	let s = (await nn()).getImageData({
+	let s = (await rn()).getImageData({
 		prop: t,
 		head: a,
 		body: o
@@ -1678,10 +1689,10 @@ async function rn(e, t, n, r) {
 		chapters: c?.chapters ?? []
 	};
 }
-async function an(e, t, n) {
-	return await b(), structuredClone(await en(e, t, n));
+async function on(e, t, n) {
+	return await b(), structuredClone(await tn(e, t, n));
 }
-async function on(e, t) {
+async function sn(e, t) {
 	await b();
 	let n = i(e);
 	if (!n) throw Error("正文不是作者的章节数组");
@@ -1697,7 +1708,7 @@ async function on(e, t) {
 	return a;
 }
 // src/library/runtime/frame/table-extract-commands.ts
-async function sn() {
+async function cn() {
 	let e = new URL("js/generate-tables-data/", location.href).href, [t, n] = await Promise.all([import(
 		/* @vite-ignore */
 		`${e}generate-tables-data-utils.js`
@@ -1710,11 +1721,11 @@ async function sn() {
 		RecursiveSearchStateGeneric: n.RecursiveSearchStateGeneric
 	};
 }
-async function cn(e, t, n = null) {
+async function ln(e, t, n = null) {
 	await b();
-	let { UtilGenTables: r, RecursiveSearchStateGeneric: i } = await sn(), a = t ?? await _.DataLoader.pCacheAndGetAllSite(e) ?? [], o = [], s = [];
+	let { UtilGenTables: r, RecursiveSearchStateGeneric: i } = await cn(), a = t ?? await _.DataLoader.pCacheAndGetAllSite(e) ?? [], o = [], s = [];
 	for (let t of a) {
-		let a = S(e, t);
+		let a = x(e, t);
 		if (a) try {
 			let c = new i({ isRequireIncludes: !1 }), l = t.source ?? n, u = {
 				metaType: e,
@@ -1744,7 +1755,7 @@ async function cn(e, t, n = null) {
 			c.getStacks().table.forEach((e, r) => o.push({
 				parentHash: a,
 				parentName: String(t.name ?? ""),
-				parentSource: C(t) ?? n,
+				parentSource: S(t) ?? n,
 				table: e,
 				path: d[r]?.path ?? [],
 				sectionIndex: d[r]?.sectionIndex ?? null
@@ -1766,7 +1777,7 @@ var F = (e) => import(
 	/* @vite-ignore */
 	new URL(`js/${e}`, location.href).href
 );
-async function ln(e, t, n) {
+async function un(e, t, n) {
 	let r = await (await fetch(new URL(`js/${e}`, location.href))).text(), i = [];
 	for (let e of r.matchAll(/import\s*\{\s*(\w+)\s*\}\s*from\s*["']\.\/([\w/.-]+\.js)["']/g)) e[2].startsWith(`${t}/`) && n.test(e[1]) && i.push({
 		cls: e[1],
@@ -1806,7 +1817,7 @@ function z() {
 	return R ??= (async () => {
 		await b();
 		let e = await _.DataUtil.loadJSON(`${_.Renderer.get().baseUrl}data/converter.json`).catch(() => ({ converterSample: [] })), t = { saveSettingsDebounced: () => void 0 }, n = [];
-		for (let { cls: r, file: i } of await ln("converter.js", "converter", /.ConverterUi$/)) {
+		for (let { cls: r, file: i } of await un("converter.js", "converter", /.ConverterUi$/)) {
 			let a = (await F(i))[r];
 			typeof a == "function" && n.push(new a({
 				ui: t,
@@ -1818,27 +1829,27 @@ function z() {
 		R = null;
 	}), R;
 }
-var un = (e, t) => {
+var dn = (e, t) => {
 	try {
 		return e._getSample(t) ?? null;
 	} catch {
 		return null;
 	}
 };
-async function dn() {
+async function fn() {
 	return (await z()).map((e) => ({
 		id: e.converterId,
 		prop: e.prop ?? null,
 		modes: [...e._modes],
 		canSave: !!e.canSaveLocal,
-		samples: e._modes.filter((t) => !!un(e, t))
+		samples: e._modes.filter((t) => !!dn(e, t))
 	}));
 }
-async function fn(e, t, n) {
+async function pn(e, t, n) {
 	let r = (await z()).find((t) => t.converterId === e);
-	return r ? (n && (r._state.styleHint = n), un(r, t)) : null;
+	return r ? (n && (r._state.styleHint = n), dn(r, t)) : null;
 }
-async function pn(e, t, n, r) {
+async function mn(e, t, n, r) {
 	let i = (await z()).find((t) => t.converterId === e);
 	if (!i) throw Error(`作者没有这个转换器：${e}`);
 	if (!i._modes.includes(t)) throw Error(`作者的 ${e} 转换器不支持这种格式：${t}（支持 ${i._modes.join("、")}）`);
@@ -1853,11 +1864,11 @@ async function pn(e, t, n, r) {
 	};
 }
 var B = null;
-function mn() {
+function hn() {
 	return B ??= (async () => {
 		await b();
 		let e = [];
-		for (let { cls: t, file: n } of await ln("makebrew.js", "makebrew", /(?<!Base)Builder$/)) {
+		for (let { cls: t, file: n } of await un("makebrew.js", "makebrew", /(?<!Base)Builder$/)) {
 			let r = (await F(n))[t];
 			if (typeof r != "function") continue;
 			let i = new r()._prop;
@@ -1871,8 +1882,8 @@ function mn() {
 		B = null;
 	}), B;
 }
-async function hn(e) {
-	let t = (await mn()).find((t) => t.prop === e);
+async function gn(e) {
+	let t = (await hn()).find((t) => t.prop === e);
 	return t ? t.proto._getInitialState.call(Object.create(t.proto)) : null;
 }
 async function V() {
@@ -1881,11 +1892,11 @@ async function V() {
 		body: String(e.propBody)
 	}));
 }
-async function gn() {
+async function _n() {
 	await b();
 	let e = _.UrlUtil, t = await V(), n = new Set(t.map((e) => e.body)), r = /* @__PURE__ */ new Map();
 	for (let [t, n] of Object.entries(e.PAGE_TO_PROPS ?? {})) for (let e of n) r.has(e) || r.set(e, t);
-	let i = new Set((await mn()).map((e) => e.prop)), a = await dn(), o = (e) => {
+	let i = new Set((await hn()).map((e) => e.prop)), a = await fn(), o = (e) => {
 		let t = _.DataUtil?.[e]?._PAGE;
 		return typeof t == "string" && t.endsWith(".html") ? t : void 0;
 	};
@@ -1903,7 +1914,7 @@ async function gn() {
 		};
 	});
 }
-async function _n(e) {
+async function vn(e) {
 	await b();
 	let t = _.UrlUtil, n = _.DataUtil, r = Object.entries(t.PAGE_TO_PROPS ?? {}).find(([, t]) => t.includes(e))?.[0];
 	for (let i of [e, ...r ? t.PAGE_TO_PROPS[r] : []]) {
@@ -1918,23 +1929,23 @@ async function _n(e) {
 	return null;
 }
 // src/library/runtime/frame/auto-field-commands.ts
-var vn = (e) => import(
+var yn = (e) => import(
 	/* @vite-ignore */
 	new URL(`js/${e}`, location.href).href
-), yn = async (e) => (await fetch(new URL(`js/${e}`, location.href))).text();
+), bn = async (e) => (await fetch(new URL(`js/${e}`, location.href))).text();
 async function H(e) {
 	let t = e.slice(0, e.lastIndexOf("/") + 1), n = /* @__PURE__ */ new Map();
-	for (let r of (await yn(e)).matchAll(/import\s*\{([^}]+)\}\s*from\s*["']\.\/([\w./-]+\.js)["']/g)) for (let e of r[1].split(",").map((e) => e.trim().split(/\s+as\s+/).pop()).filter(Boolean)) n.set(e, `${t}${r[2]}`);
+	for (let r of (await bn(e)).matchAll(/import\s*\{([^}]+)\}\s*from\s*["']\.\/([\w./-]+\.js)["']/g)) for (let e of r[1].split(",").map((e) => e.trim().split(/\s+as\s+/).pop()).filter(Boolean)) n.set(e, `${t}${r[2]}`);
 	return n;
 }
-async function bn(e) {
+async function xn(e) {
 	let t = (await z()).find((t) => t.prop === e);
 	if (!t) return [];
 	let n = /(Converter\w+)\.doParse/.exec(String(t.constructor))?.[1], r = [...await H("converter.js")].find(([e]) => e === t.constructor.name)?.[1];
 	if (!n || !r) return [];
 	let i = (await H(r)).get(n);
 	if (!i) return [];
-	let a = (await vn(i))[n], o = await H(i), s = Object.getOwnPropertyNames(a).concat(Object.getOwnPropertyNames(Object.getPrototypeOf(a))).filter((e) => /^_do\w*PostProcess$/.test(e) && typeof a[e] == "function"), c = /* @__PURE__ */ new Set(), l = [], u = async (e) => {
+	let a = (await yn(i))[n], o = await H(i), s = Object.getOwnPropertyNames(a).concat(Object.getOwnPropertyNames(Object.getPrototypeOf(a))).filter((e) => /^_do\w*PostProcess$/.test(e) && typeof a[e] == "function"), c = /* @__PURE__ */ new Set(), l = [], u = async (e) => {
 		if (c.has(e) || typeof a[e] != "function") return;
 		c.add(e);
 		let t = String(a[e]);
@@ -1945,7 +1956,7 @@ async function bn(e) {
 			}
 			let t = o.get(e[1]);
 			if (!t || !/converterutils/.test(t)) continue;
-			let n = (await vn(t))[e[1]], r = `${e[1]}.${e[2]}`;
+			let n = (await yn(t))[e[1]], r = `${e[1]}.${e[2]}`;
 			typeof n?.[e[2]] == "function" && !l.some((e) => e.label === r) && l.push({
 				cls: n,
 				method: e[2],
@@ -1956,13 +1967,13 @@ async function bn(e) {
 	for (let e of s) await u(e);
 	return l;
 }
-var U = () => void 0, xn = (e, t) => {
+var U = () => void 0, Sn = (e, t) => {
 	let n = (e) => Array.isArray(e) && e.every((e) => typeof e != "object" || !e);
 	return n(e) && n(t) ? h([...e].map(String).sort()) === h([...t].map(String).sort()) : h(e) === h(t);
 };
-async function Sn(e, t, n, r) {
+async function Cn(e, t, n, r) {
 	await b();
-	let i = await bn(e);
+	let i = await xn(e);
 	if (!i.length) return {
 		calls: [],
 		fields: {}
@@ -1987,16 +1998,16 @@ async function Sn(e, t, n, r) {
 			tried: 0,
 			back: 0
 		};
-		r.tried++, n[t] !== void 0 && xn(n[t], e[t]) && r.back++;
+		r.tried++, n[t] !== void 0 && Sn(n[t], e[t]) && r.back++;
 	}
 	return {
 		calls: i.map((e) => e.label),
 		fields: o
 	};
 }
-async function Cn(e, t, n, r) {
+async function wn(e, t, n, r) {
 	await b();
-	let i = await bn(e);
+	let i = await xn(e);
 	if (!i.length || !n.length) return {};
 	await L();
 	let a = structuredClone(t);
@@ -2025,28 +2036,28 @@ async function K(e) {
 	if (!t) throw Error(`作者存储里没有这个包：${e}`);
 	return _.MiscUtil.copyFast(t);
 }
-async function wn(e, t, n) {
-	let r = ((await K(e)).body?.[t] ?? []).find((e) => n.uniqueId && e?.uniqueId === n.uniqueId || n.hash && S(t, e) === n.hash || n.id && String(e?.id ?? "").toLowerCase() === n.id.toLowerCase());
+async function Tn(e, t, n) {
+	let r = ((await K(e)).body?.[t] ?? []).find((e) => n.uniqueId && e?.uniqueId === n.uniqueId || n.hash && x(t, e) === n.hash || n.id && String(e?.id ?? "").toLowerCase() === n.id.toLowerCase());
 	return r ? {
 		entity: {
 			...r,
 			uniqueId: r.uniqueId ?? _.CryptUtil.uid()
 		},
-		hash: S(t, r),
+		hash: x(t, r),
 		hadId: !!r.uniqueId
 	} : null;
 }
-async function Tn(e, t, n, r = {}) {
+async function En(e, t, n, r = {}) {
 	let i = await K(e), a = i.body[t] ??= [], o = n.uniqueId ? a.findIndex((e) => e?.uniqueId === n.uniqueId) : -1;
-	o < 0 && r.replaceHash && (o = a.findIndex((e) => !e?.uniqueId && S(t, e) === r.replaceHash)), o < 0 && r.replaceId && (o = a.findIndex((e) => !e?.uniqueId && String(e?.id ?? "").toLowerCase() === r.replaceId.toLowerCase()));
+	o < 0 && r.replaceHash && (o = a.findIndex((e) => !e?.uniqueId && x(t, e) === r.replaceHash)), o < 0 && r.replaceId && (o = a.findIndex((e) => !e?.uniqueId && String(e?.id ?? "").toLowerCase() === r.replaceId.toLowerCase()));
 	let s = o >= 0 ? _.MiscUtil.copyFast(a[o]) : null, c = {
 		...n,
 		uniqueId: n.uniqueId ?? _.CryptUtil.uid()
 	};
 	return o >= 0 ? a[o] = c : a.push(c), await _.BrewUtil2.pUpdateBrew(i), {
 		uniqueId: c.uniqueId,
-		hash: S(t, c),
-		previousHash: s ? S(t, s) : null,
+		hash: x(t, c),
+		previousHash: s ? x(t, s) : null,
 		previous: s ? {
 			name: String(s.name ?? ""),
 			source: String(s.source ?? "")
@@ -2054,14 +2065,14 @@ async function Tn(e, t, n, r = {}) {
 		previousEntity: s
 	};
 }
-async function En(e, t, n, r = {}) {
-	let i = await K(e), a = i.body?.[t] ?? [], o = new Set(n), s = new Set(r.hashes ?? []), c = new Set((r.ids ?? []).map((e) => e.toLowerCase())), l = (e) => o.has(e?.uniqueId) || s.size > 0 && s.has(S(t, e) ?? "") || c.size > 0 && c.has(String(e?.id ?? "").toLowerCase()), u = a.filter(l).map((e) => ({
+async function Dn(e, t, n, r = {}) {
+	let i = await K(e), a = i.body?.[t] ?? [], o = new Set(n), s = new Set(r.hashes ?? []), c = new Set((r.ids ?? []).map((e) => e.toLowerCase())), l = (e) => o.has(e?.uniqueId) || s.size > 0 && s.has(x(t, e) ?? "") || c.size > 0 && c.has(String(e?.id ?? "").toLowerCase()), u = a.filter(l).map((e) => ({
 		..._.MiscUtil.copyFast(e),
 		uniqueId: e.uniqueId ?? _.CryptUtil.uid()
 	}));
 	return u.length ? (i.body[t] = a.filter((e) => !l(e)), await _.BrewUtil2.pUpdateBrew(i), u) : [];
 }
-async function Dn(e, t, n, r) {
+async function On(e, t, n, r) {
 	let i = await K(e), a = 0;
 	for (let e of i.body?.[t] ?? []) {
 		let t = e?._copy;
@@ -2069,12 +2080,12 @@ async function Dn(e, t, n, r) {
 	}
 	return a && await _.BrewUtil2.pUpdateBrew(i), a;
 }
-async function On(e, t, n) {
+async function kn(e, t, n) {
 	let r = await K(e), i = (r.body?._meta?.sources ?? []).find((e) => G(e?.json, t));
 	if (!i) throw Error(`这个包里没有来源 ${t}`);
 	Object.assign(i, Object.fromEntries(Object.entries(n).filter(([, e]) => typeof e == "string" && e.trim()).map(([e, t]) => [e, t.trim()]))), r.body._meta.dateLastModified = Math.round(Date.now() / 1e3), await _.BrewUtil2.pUpdateBrew(r);
 }
-async function kn(e, t) {
+async function An(e, t) {
 	let { PropOrder: n } = await W("utils-proporder.js"), r = await K(e), i = { _meta: {
 		..._.MiscUtil.copyFast(r.body._meta ?? {}),
 		dateLastModified: Math.round(Date.now() / 1e3),
@@ -2087,10 +2098,10 @@ async function kn(e, t) {
 		body: i
 	};
 }
-async function An(e, t, n, r) {
+async function jn(e, t, n, r) {
 	let i = await K(e), a = _.DataLoader.getPropPage(t), o = _.UrlUtil.PAGE_TO_PROPS?.[a] ?? [], s, c = t;
 	for (let e of /* @__PURE__ */ new Set([t, ...o])) {
-		let r = (i.body?.[e] ?? []).filter((e) => S(t, e) === n);
+		let r = (i.body?.[e] ?? []).filter((e) => x(t, e) === n);
 		if (r.length > 1) throw Error("这个包内有多个相同编号，无法确认要导出哪一条");
 		if (r.length === 1) {
 			s = r[0], c = e;
@@ -2106,7 +2117,7 @@ async function An(e, t, n, r) {
 	}, f = (await V()).find((e) => e.head === c), p = f && s.id ? i.body[f.body]?.find((e) => G(e?.id, String(s.id))) : void 0;
 	return f && p && (d[f.body] = [_.DataUtil.cleanJson(_.MiscUtil.copyFast(p))]), d;
 }
-async function jn() {
+async function Mn() {
 	await b();
 	let [{ DataLoaderConst: e }, { DataLoaderInternalUtil: t }] = await Promise.all([W("utils-dataloader/utils-dataloader-const.js"), W("utils-dataloader/utils-dataloader-internal-util.js")]), n = [];
 	for (let r of new Set(_.DataLoader._DATA_TYPE_LOADER_LIST)) {
@@ -2130,7 +2141,7 @@ async function jn() {
 		failed: n
 	};
 }
-async function Mn(e, t) {
+async function Nn(e, t) {
 	let n = await K(e), r = n.body._meta.dependencies ??= {}, i = !1;
 	for (let [e, n] of Object.entries(t)) {
 		let t = r[e] ?? [], a = [.../* @__PURE__ */ new Set([...t, ...n])];
@@ -2138,12 +2149,12 @@ async function Mn(e, t) {
 	}
 	i && await _.BrewUtil2.pUpdateBrew(n);
 }
-async function Nn(e) {
+async function Pn(e) {
 	await b();
 	let t = new Set(Object.keys(_.Parser.SOURCE_JSON_TO_FULL ?? {}).map((e) => e.toLowerCase()));
 	return e.filter((e) => t.has(e.toLowerCase()));
 }
-async function Pn(e) {
+async function Fn(e) {
 	await b();
 	let t = _.MiscUtil.copyFast(await _.BrewUtil2.pGetOrCreateEditableBrewDoc()), n = (t.body._meta?.sources ?? []).find((t) => G(t?.json, e));
 	if (!n) throw Error(`可编辑自制里没有来源 ${e}`);
@@ -2169,7 +2180,7 @@ async function Pn(e) {
 		uniqueIds: s
 	};
 }
-async function Fn(e, t) {
+async function In(e, t) {
 	let n = await K(e), r = new Set(t), i = (n.body._meta?.sources ?? []).map((e) => String(e?.json ?? "").toLowerCase()), a = new Set(n.body._meta?.internalCopies ?? []), o = 0;
 	for (let [e, t] of Object.entries(n.body)) {
 		if (e.startsWith("_") || !Array.isArray(t)) continue;
@@ -2182,40 +2193,40 @@ async function Fn(e, t) {
 	};
 }
 // src/library/runtime/frame/child-commands.ts
-var In = (e) => e.charAt(0).toUpperCase() + e.slice(1), q = (e) => String(e ?? "").toLowerCase(), Ln = (e, t) => t.endsWith("ShortName") ? e.shortName ?? e.name : e.name;
-function Rn(e, t) {
+var Ln = (e) => e.charAt(0).toUpperCase() + e.slice(1), q = (e) => String(e ?? "").toLowerCase(), Rn = (e, t) => t.endsWith("ShortName") ? e.shortName ?? e.name : e.name;
+function zn(e, t) {
 	let n = [`${t}ShortName`, `${t}Name`].find((t) => e?.[t] !== void 0);
 	return n && e?.[`${t}Source`] !== void 0 ? {
 		name: n,
 		source: `${t}Source`
 	} : null;
 }
-var zn = (e, t, n) => {
-	let r = Rn(e, t);
-	return !!r && q(e[r.name]) === q(Ln(n, r.name)) && q(e[r.source]) === q(n.source);
+var Bn = (e, t, n) => {
+	let r = zn(e, t);
+	return !!r && q(e[r.name]) === q(Rn(n, r.name)) && q(e[r.source]) === q(n.source);
 };
-async function Bn(e, t, n, r) {
+async function Vn(e, t, n, r) {
 	let i = await K(e), a = {};
-	for (let e of r) a[e] = (i.body?.[e] ?? []).filter((e) => zn(e, t, n)).map((t) => ({
+	for (let e of r) a[e] = (i.body?.[e] ?? []).filter((e) => Bn(e, t, n)).map((t) => ({
 		name: String(t.name ?? ""),
-		hash: S(e, t),
+		hash: x(e, t),
 		uniqueId: t.uniqueId ?? null,
 		level: typeof t.level == "number" ? t.level : null
 	})).sort((e, t) => (e.level ?? 0) - (t.level ?? 0) || e.name.localeCompare(t.name));
 	return a;
 }
-function Vn(e) {
-	let t = `packUid${In(e)}`, n = Object.values(_.DataUtil).find((e) => typeof e?.[t] == "function");
+function Hn(e) {
+	let t = `packUid${Ln(e)}`, n = Object.values(_.DataUtil).find((e) => typeof e?.[t] == "function");
 	return n ? (e) => n[t](e, { isMaintainCase: !0 }) : null;
 }
-async function Hn(e, t, n, r) {
+async function Un(e, t, n, r) {
 	await b();
-	let i = Vn(t), a = r ?? n;
+	let i = Hn(t), a = r ?? n;
 	if (!i || !a) return null;
-	let o = await K(e), s = `${t}s`, c = Object.keys(o.body ?? {}).filter((e) => Rn(a, e)).map((e) => ({
+	let o = await K(e), s = `${t}s`, c = Object.keys(o.body ?? {}).filter((e) => zn(a, e)).map((e) => ({
 		q: e,
-		ent: (o.body[e] ?? []).find((t) => zn(a, e, t))
-	})).filter((e) => e.ent), l = c.find((e) => !c.some((t) => t !== e && Rn(t.ent, e.q)));
+		ent: (o.body[e] ?? []).find((t) => Bn(a, e, t))
+	})).filter((e) => e.ent), l = c.find((e) => !c.some((t) => t !== e && zn(t.ent, e.q)));
 	if (l) {
 		let e = l.q, a = l.ent, c = (e) => q(typeof e == "string" ? e : e?.[t]), u = n ? q(i(n)) : null, d = (a[s] ?? []).filter((e) => c(e) !== u);
 		return r && !d.some((e) => c(e) === q(i(r))) && d.push(i(r)), a[s] = d, await _.BrewUtil2.pUpdateBrew(o), {
@@ -2227,7 +2238,7 @@ async function Hn(e, t, n, r) {
 }
 // src/library/runtime/frame/copy-flatten-commands.ts
 var J = (e) => String(e ?? "").toLowerCase();
-async function Un(e, t, { officialOnly: n = !1, includedSources: r = [] } = {}) {
+async function Wn(e, t, { officialOnly: n = !1, includedSources: r = [] } = {}) {
 	await b();
 	let i = new Set(t.map(J)), a = _.MiscUtil.copyFast(e), o = 0, s = /* @__PURE__ */ new Map(), c = [];
 	for (let [e, t] of Object.entries(a)) if (!e.startsWith("_") && Array.isArray(t)) for (let r = 0; r < t.length; r++) {
@@ -2261,14 +2272,14 @@ async function Un(e, t, { officialOnly: n = !1, includedSources: r = [] } = {}) 
 		failed: c
 	};
 }
-async function Wn(e) {
-	let t = await K(e), n = (t.body._meta?.sources ?? []).map((e) => String(e?.json ?? "")), r = await Un(t.body, n);
+async function Gn(e) {
+	let t = await K(e), n = (t.body._meta?.sources ?? []).map((e) => String(e?.json ?? "")), r = await Wn(t.body, n);
 	return r.flattened && (t.body = r.json, await _.BrewUtil2.pUpdateBrew(t)), {
 		flattened: r.flattened,
 		failed: r.failed
 	};
 }
-async function Gn(e, t) {
+async function Kn(e, t) {
 	await b();
 	let n = t?._copy?.source;
 	if (typeof n != "string") return _.DataUtil.cleanJson(_.MiscUtil.copyFast(t));
@@ -2278,7 +2289,7 @@ async function Gn(e, t) {
 }
 // src/library/runtime/frame/field-value-commands.ts
 var Y = /[㐀-鿿]/, X = null;
-function Kn() {
+function qn() {
 	if (X) return X;
 	X = [];
 	for (let [e, t] of Object.entries(_.Parser)) {
@@ -2295,14 +2306,14 @@ function Kn() {
 		map: Object.fromEntries(e.filter((e) => typeof e.group == "string" && typeof e.displayName == "string").map((e) => [e.group, e.displayName]))
 	}), X;
 }
-function qn() {
+function Jn() {
 	return Object.entries(_.Parser).filter(([e, t]) => /ToCn$/.test(e) && typeof t == "function").map(([e, t]) => ({
 		name: e,
 		fn: t
 	}));
 }
-function Jn(e) {
-	let t = qn().flatMap(({ name: t, fn: n }) => {
+function Yn(e) {
+	let t = Jn().flatMap(({ name: t, fn: n }) => {
 		try {
 			let r = e.map((e) => [e, n(e)]);
 			if (!r.every(([, e]) => typeof e == "string" && e && e !== void 0)) return [];
@@ -2319,7 +2330,7 @@ function Jn(e) {
 	let n = t[0];
 	return n ? Object.fromEntries(e.map((e, t) => [e, n.labels[t]])) : null;
 }
-async function Yn(e, t) {
+async function Xn(e, t) {
 	if (await b(), t === "category") {
 		let t = new Map(Object.entries(_.Parser.CAT_ID_TO_PROP).map(([e, t]) => [t, e]));
 		return e.map((e) => Object.fromEntries(e.map((e) => {
@@ -2327,57 +2338,57 @@ async function Yn(e, t) {
 			return [e, _.Parser.PROP_TO_DISPLAY_NAME[e] ?? (n ? _.Parser.pageCategoryToFull(Number(n)) : _.Parser.getPropDisplayName(e))];
 		})));
 	}
-	let n = Kn();
+	let n = qn();
 	return e.map((e) => {
 		if (!e.length) return null;
 		let t = n.filter(({ map: t }) => e.every((e) => e in t));
-		if (!t.length) return Jn(e);
+		if (!t.length) return Yn(e);
 		t.sort((e, t) => Number(Object.values(t.map).some((e) => Y.test(e))) - Number(Object.values(e.map).some((e) => Y.test(e))) || Object.keys(e.map).length - Object.keys(t.map).length);
 		let r = t[0].map;
 		return Object.fromEntries(e.map((e) => [e, r[e]]));
 	});
 }
-async function Xn(e) {
+async function Zn(e) {
 	return await b(), e.map((e) => {
 		let t = e.reduce((e, t) => e && (typeof e == "object" || typeof e == "function") ? e[t] : void 0, _);
 		return typeof t == "string" ? t : null;
 	});
 }
-async function Zn(e) {
+async function Qn(e) {
 	return await b(), e.map((e) => {
 		let t = Array.isArray(e) ? _.Renderer.utils.prerequisite.getText(e, { isSkipPrefix: !0 }) : null;
 		return typeof t == "string" && t.trim() ? t.trim() : null;
 	});
 }
-async function Qn(e) {
+async function $n(e) {
 	await b();
 	let t = /* @__PURE__ */ new Map(), n = {
-		author: async (e) => (await Xn([e.path]))[0] ?? null,
-		requirement: async (e) => (await Zn([e.raw]))[0] ?? null,
-		render: async (e) => await we(e.text) || null,
+		author: async (e) => (await Zn([e.path]))[0] ?? null,
+		requirement: async (e) => (await Qn([e.raw]))[0] ?? null,
+		render: async (e) => await Te(e.text) || null,
 		proficiency: async (e) => _.Renderer.generic.getMappedAnyProficiency({
 			keyAny: e.key,
 			countRaw: e.count
 		})?.name ?? null,
 		value: async (e) => {
 			let n = JSON.stringify([e.group, e.kind]);
-			return t.has(n) || t.set(n, Yn([e.group], e.kind).then((e) => e[0])), (await t.get(n))?.[e.key] ?? null;
+			return t.has(n) || t.set(n, Xn([e.group], e.kind).then((e) => e[0])), (await t.get(n))?.[e.key] ?? null;
 		}
 	}, r = (e) => n[e.source](e);
 	return Promise.all(e.map((e) => r(e)));
 }
 // src/library/runtime/frame/markdown-commands.ts
-var $n = () => new URL(".", location.href).pathname.split("/").filter(Boolean).at(-1) ?? "en";
-function er(e) {
+var er = () => new URL(".", location.href).pathname.split("/").filter(Boolean).at(-1) ?? "en";
+function tr(e) {
 	let t = _.Renderer.tag, n = t?.TAG_LOOKUP?.[e.replace(/^@/, "")];
 	return n ? n instanceof t._TagDiceFlavorScaling ? "scale" : n instanceof t._TagDiceFlavor || n instanceof t.TagCoinflip ? "dice" : null : null;
 }
-var tr = "__trpgNoRollMarks", nr = 0, rr = null;
-function ir() {
-	let e = _.RendererMarkdown.prototype, t = $n(), n = e._renderString_renderTag, r = e._renderTable;
+var nr = "__trpgNoRollMarks", rr = 0, ir = null;
+function ar() {
+	let e = _.RendererMarkdown.prototype, t = er(), n = e._renderString_renderTag, r = e._renderTable;
 	e._renderString_renderTag = function(e, r, i, a, s) {
-		if (n.call(this, e, r, i, a, s), this[tr]) return;
-		let c = er(a);
+		if (n.call(this, e, r, i, a, s), this[nr]) return;
+		let c = tr(a);
 		if (c) try {
 			let n = c === "scale" ? _.Renderer.parseScaleDice(a, s) : _.Renderer.utils.getTagEntry(a, s);
 			n && n.rollable !== !1 && (e[0] += o(t, n));
@@ -2387,31 +2398,31 @@ function ir() {
 	}, e._renderTable = function(e, n, i, a) {
 		let o;
 		try {
-			o = !this[tr] && !!_.Renderer.table.getAutoConvertedRollMode(e);
+			o = !this[nr] && !!_.Renderer.table.getAutoConvertedRollMode(e);
 		} catch {
 			o = !1;
 		}
 		o && (n[0] += `\n${s(t, e)}\n`), r.call(this, e, n, i, a), o && (n[0] += `\n${f}\n`);
-	}, rr = () => {
+	}, ir = () => {
 		e._renderString_renderTag = n, e._renderTable = r;
 	};
 }
-async function ar(e) {
-	nr++ === 0 && ir();
+async function or(e) {
+	rr++ === 0 && ar();
 	try {
 		return await e();
 	} finally {
-		--nr === 0 && (rr?.(), rr = null);
+		--rr === 0 && (ir?.(), ir = null);
 	}
 }
-var or = (e) => import(
+var sr = (e) => import(
 	/* @vite-ignore */
 	new URL(`js/${e}`, location.href).href
 );
-async function sr(e) {
+async function cr(e) {
 	await b();
 	let t = _.RendererMarkdown.get();
-	t[tr] = !0, t._renderString = (e, t) => {
+	t[nr] = !0, t._renderString = (e, t) => {
 		t[0] += e;
 	};
 	try {
@@ -2420,18 +2431,18 @@ async function sr(e) {
 		delete t._renderString;
 	}
 }
-async function cr(e) {
-	return await b(), ar(async () => String(_.RendererMarkdown.get().render({ entries: _.MiscUtil.copyFast(e) }) ?? "").trim());
+async function lr(e) {
+	return await b(), or(async () => String(_.RendererMarkdown.get().render({ entries: _.MiscUtil.copyFast(e) }) ?? "").trim());
 }
-var lr = (e) => !!e && typeof e == "object" && !Array.isArray(e) && typeof e.name == "string" && !!e.name, ur = (e) => {
-	if (lr(e)) return String(e.name);
-	let t = e && typeof e == "object" && Array.isArray(e.entries) ? e.entries.find(lr) : null;
+var ur = (e) => !!e && typeof e == "object" && !Array.isArray(e) && typeof e.name == "string" && !!e.name, dr = (e) => {
+	if (ur(e)) return String(e.name);
+	let t = e && typeof e == "object" && Array.isArray(e.entries) ? e.entries.find(ur) : null;
 	return t ? String(t.name) : null;
 };
-async function dr(e, t) {
-	return await b(), ar(() => fr(e, t));
-}
 async function fr(e, t) {
+	return await b(), or(() => pr(e, t));
+}
+async function pr(e, t) {
 	await T(e);
 	let n = _.MiscUtil.copyFast(t), r = _.RendererMarkdown.exporting;
 	if (!_.RendererMarkdown.hover.getFnRenderCompact(e)) {
@@ -2447,7 +2458,7 @@ async function fr(e, t) {
 	let i = _.RendererMarkdown.generic, a = i.getCompactRenderedString, o = null;
 	i.getCompactRenderedString = function(e, t = {}) {
 		return !o && e && e.name === n.name && Array.isArray(e.entries) && (o = e.entries.map((e) => ({
-			name: ur(e),
+			name: dr(e),
 			level: e && typeof e == "object" && typeof e.level == "number" ? e.level : null,
 			text: _.RendererMarkdown.utils.getNormalizedNewlines(i.getRenderedSubEntry(e, t)).trim()
 		}))), a.call(this, e, t);
@@ -2478,13 +2489,13 @@ async function fr(e, t) {
 		fluff: u ? l : null
 	};
 }
-async function pr(e) {
+async function mr(e) {
 	await b();
-	let t = _.MarkdownConverter.getEntries(e), { DiceConvert: n } = await or("converter/converterutils-tags.js");
+	let t = _.MarkdownConverter.getEntries(e), { DiceConvert: n } = await sr("converter/converterutils-tags.js");
 	return t.map((e) => n.getTaggedEntry(e));
 }
-var Z = (e) => Array.isArray(e) ? e.map(Z) : e && typeof e == "object" ? Object.fromEntries(Object.keys(e).sort().map((t) => [t, Z(e[t])])) : e, mr = (e, t) => JSON.stringify(Z(e)) === JSON.stringify(Z(t));
-function hr(e, t) {
+var Z = (e) => Array.isArray(e) ? e.map(Z) : e && typeof e == "object" ? Object.fromEntries(Object.keys(e).sort().map((t) => [t, Z(e[t])])) : e, hr = (e, t) => JSON.stringify(Z(e)) === JSON.stringify(Z(t));
+function gr(e, t) {
 	if (!e || !t || typeof e != "object" || typeof t != "object" || Array.isArray(e) || Array.isArray(t)) return e;
 	let n = e, r = t;
 	if (n.type !== r.type) return e;
@@ -2492,45 +2503,45 @@ function hr(e, t) {
 	for (let [e, t] of Object.entries(r)) e in i || (i[e] = t);
 	return i;
 }
-async function gr(e) {
-	let t = await sr([e]);
+async function _r(e) {
+	let t = await cr([e]);
 	try {
 		let n = _.MarkdownConverter.getEntries(t);
-		return n.length === 1 && mr(hr(n[0], e), e) ? t : null;
+		return n.length === 1 && hr(gr(n[0], e), e) ? t : null;
 	} catch (e) {
 		return console.debug("[trpg-assistant] 这一段转不回来，留给 JSON", e), null;
 	}
 }
-async function _r(e, t) {
-	let n = await pr(e);
-	return n.length === 1 && t !== void 0 ? [hr(n[0], t)] : n;
+async function vr(e, t) {
+	let n = await mr(e);
+	return n.length === 1 && t !== void 0 ? [gr(n[0], t)] : n;
 }
 // src/library/runtime/frame/trace-commands.ts
-var Q = null, vr = !1, yr = /cache|get/i;
-function br() {
-	if (vr) return;
-	vr = !0;
+var Q = null, yr = !1, br = /cache|get/i;
+function xr() {
+	if (yr) return;
+	yr = !0;
 	let e = _.DataLoader;
 	for (let t of Object.getOwnPropertyNames(e)) {
-		if (!yr.test(t)) continue;
+		if (!br.test(t)) continue;
 		let n = e[t];
 		typeof n != "function" || /^class\s/.test(Function.prototype.toString.call(n)) || (e[t] = function(...e) {
 			return Q && typeof e[0] == "string" && Q.add(e[0]), n.apply(this, e);
 		});
 	}
 }
-function xr(e) {
+function Sr(e) {
 	let t = _.UrlUtil.PAGE_TO_PROPS ?? {}, n = t[e] ?? [e], r = n.flatMap((e) => t[_.DataLoader.getPropPage?.(e)] ?? []);
 	return [...new Set([...n, ...r].map((e) => e.replace(/^raw_/, "")))];
 }
-async function Sr() {
-	await b(), br(), Q = /* @__PURE__ */ new Set();
-}
 async function Cr() {
-	let e = Q ?? /* @__PURE__ */ new Set();
-	return Q = null, [...new Set([...e].flatMap(xr))].sort();
+	await b(), xr(), Q = /* @__PURE__ */ new Set();
 }
-function wr(e) {
+async function wr() {
+	let e = Q ?? /* @__PURE__ */ new Set();
+	return Q = null, [...new Set([...e].flatMap(Sr))].sort();
+}
+function Tr(e) {
 	let t = -2128831035, n = -1756908916;
 	for (let r = 0; r < e.length; r++) {
 		let i = e.charCodeAt(r);
@@ -2538,14 +2549,14 @@ function wr(e) {
 	}
 	return `${(t >>> 0).toString(16)}${(n >>> 0).toString(16)}:${e.length}`;
 }
-async function Tr() {
+async function Er() {
 	await b();
 	let e = await _.BrewUtil2.pGetBrewProcessed() ?? {}, t = {};
-	for (let [n, r] of Object.entries(e)) Array.isArray(r) && r.length && (t[n] = wr(JSON.stringify(r)));
+	for (let [n, r] of Object.entries(e)) Array.isArray(r) && r.length && (t[n] = Tr(JSON.stringify(r)));
 	return t;
 }
 // src/library/runtime/frame/commands.ts
-async function Er() {
+async function Dr() {
 	let e = /* @__PURE__ */ new Set(), t = [];
 	for (let n of _.DataLoader._DATA_TYPE_LOADER_LIST) {
 		if (e.has(n)) continue;
@@ -2564,16 +2575,16 @@ async function Er() {
 	}
 	return t;
 }
-async function Dr(e) {
+async function Or(e) {
 	await b();
 	let t = await _.DataLoader.pCacheAndGetAllSite(e) ?? [];
 	return {
 		items: t,
-		hashes: t.map((t) => S(e, t)),
-		sources: t.map((e) => C(e))
+		hashes: t.map((t) => x(e, t)),
+		sources: t.map((e) => S(e))
 	};
 }
-async function Or(e, t, n) {
+async function kr(e, t, n) {
 	return await b(), ((await _.DataUtil.loadJSON(`data/${e}`))[t] ?? []).map((e) => ({
 		id: e.id,
 		source: _.SourceUtil.getEntitySource(e),
@@ -2581,10 +2592,10 @@ async function Or(e, t, n) {
 		...typeof e.name == "string" ? { name: e.name } : {}
 	}));
 }
-async function kr(e, t, n) {
+async function Ar(e, t, n) {
 	return await b(), _.DataLoader.pCacheAndGet(e, t, n, { isRequired: !0 });
 }
-async function Ar(e) {
+async function jr(e) {
 	await b();
 	let t = e ? new Set(e.map((e) => e.toUpperCase())) : null, n = g(), r = {};
 	for (let e of ["search/index.json", "search/index-item.json"]) {
@@ -2598,7 +2609,7 @@ async function Ar(e) {
 	}
 	return r;
 }
-async function jr(e, t) {
+async function Mr(e, t) {
 	await b();
 	let n = _.ExcludeUtil.getList().filter((t) => t.hash !== "*" || t.category !== "*" || String(t.source).toLowerCase() !== e.toLowerCase()), r = t ? [...n, {
 		displayName: e,
@@ -2609,143 +2620,144 @@ async function jr(e, t) {
 	}] : n;
 	return await _.ExcludeUtil.pSetList(r), await _.ExcludeUtil._pSave(), _.ExcludeUtil.getList();
 }
-async function Mr(e, t, n) {
+async function Nr(e, t, n) {
 	return await b(), _.ExcludeUtil.isExcluded(e, t, n, { isNoCount: !0 });
 }
-async function Nr(e, t) {
-	return await b(), t.map((t) => S(e, t));
-}
-async function Pr() {
-	return [..._.__trpgFrameErrors];
+async function Pr(e, t) {
+	return await b(), t.map((t) => x(e, t));
 }
 async function Fr() {
+	return [..._.__trpgFrameErrors];
+}
+async function Ir() {
 	let e = _.__trpgStorageFlush;
 	return e ? e() : [];
 }
-var Ir = {
-	frameErrors: Pr,
+var Lr = {
+	frameErrors: Fr,
 	init: b,
-	loaders: Er,
-	parseProp: Dr,
-	corpusList: Or,
-	parseCorpus: kr,
-	searchIndexHashes: Ar,
-	setSourceExcluded: jr,
-	isExcluded: Mr,
-	excludedFlags: Ie,
-	detail: Le,
-	search: Re,
-	searchIndexDump: Ve,
-	searchIndexLoad: He,
-	searchSettings: Be,
-	englishLocators: it,
-	englishMatch: at,
-	variantTemplateNames: ot,
-	versionOrder: st,
-	brewCatalog: Ue,
-	brewInstalled: We,
-	brewStorage: Ge,
-	brewAddUrl: Ke,
-	brewAddSources: Ye,
-	brewAddFiles: Xe,
-	brewDelete: Ze,
-	brewPull: Qe,
-	brewCheckUpdates: et,
-	brewCorpusList: $e,
-	brewPackRows: rt,
-	parseBrewProp: tt,
-	rawHashes: Nr,
-	storageFlush: Fr,
-	editionOf: lt,
-	sourceNames: ut,
-	corpusFile: ht,
-	brewDocIndex: ft,
-	brewItemsByHash: mt,
-	brewRaw: pt,
-	brewExport: gt,
-	fluffOf: _t,
-	fluffOfMany: vt,
-	excludeList: yt,
+	loaders: Dr,
+	parseProp: Or,
+	corpusList: kr,
+	parseCorpus: Ar,
+	searchIndexHashes: jr,
+	setSourceExcluded: Mr,
+	isExcluded: Nr,
+	excludedFlags: Le,
+	detail: Re,
+	search: ze,
+	searchIndexDump: He,
+	searchIndexLoad: Ue,
+	searchSettings: Ve,
+	englishLocators: at,
+	englishMatch: ot,
+	variantTemplateNames: st,
+	versionOrder: ct,
+	brewCatalog: We,
+	brewInstalled: Ge,
+	brewStorage: Ke,
+	brewAddUrl: qe,
+	brewAddSources: Xe,
+	brewAddFiles: Ze,
+	brewDelete: Qe,
+	brewPull: $e,
+	brewCheckUpdates: tt,
+	brewCorpusList: et,
+	brewPackRows: it,
+	parseBrewProp: nt,
+	rawHashes: Pr,
+	storageFlush: Ir,
+	editionOf: ut,
+	sourceNames: dt,
+	corpusFile: gt,
+	brewDocIndex: pt,
+	brewItemsByHash: ht,
+	brewRaw: mt,
+	brewExport: _t,
+	fluffOf: vt,
+	fluffOfMany: yt,
+	excludeList: bt,
 	editableDoc: O,
-	editableEnsureSource: bt,
-	editablePut: xt,
-	editableRemove: Et,
-	editableRetargetCopies: Tt,
-	editableAddDependencies: Dt,
-	cleanEntity: wt,
-	editableExport: Ct,
-	sourceTaken: St,
-	converters: dn,
-	converterSample: fn,
-	convertText: pn,
-	entryTemplate: hn,
-	entryTypes: gn,
+	editableEnsureSource: xt,
+	editablePut: St,
+	editableRemove: Dt,
+	editableRetargetCopies: Et,
+	editableAddDependencies: Ot,
+	cleanEntity: Tt,
+	editableExport: wt,
+	sourceTaken: Ct,
+	converters: fn,
+	converterSample: pn,
+	convertText: mn,
+	entryTemplate: gn,
+	entryTypes: _n,
 	corpusPairs: V,
-	rawProp: _n,
-	autoFieldProbe: Sn,
-	autoTag: Cn,
-	packChildren: Bn,
-	linkParent: Hn,
-	packEntity: wn,
-	packPut: Tn,
-	packRemove: En,
-	packRetargetCopies: Dn,
-	packRenameSource: On,
-	packExport: kn,
-	packExportEntry: An,
-	authorDataFiles: jn,
-	packAddDependencies: Mn,
-	officialSourcesOf: Nn,
-	editableTake: Pn,
-	packFixOldCopy: Fn,
-	flattenCopies: Un,
-	packFlattenCopies: Wn,
-	mergeOne: Gn,
-	valueLabels: Yn,
-	authorAt: Xn,
-	authorTexts: Qn,
-	prerequisiteText: Zn,
-	blockMarkdown: gr,
-	markdownBlocks: _r,
-	aiMarkdown: dr,
-	aiEntries: cr,
-	tokenInfo: Xt,
-	tokenProps: $t,
-	diceTag: jt,
-	diceStats: Mt,
-	diceRead: Nt,
+	rawProp: vn,
+	autoFieldProbe: Cn,
+	autoTag: wn,
+	packChildren: Vn,
+	linkParent: Un,
+	packEntity: Tn,
+	packPut: En,
+	packRemove: Dn,
+	packRetargetCopies: On,
+	packRenameSource: kn,
+	packExport: An,
+	packExportEntry: jn,
+	authorDataFiles: Mn,
+	packAddDependencies: Nn,
+	officialSourcesOf: Pn,
+	editableTake: Fn,
+	packFixOldCopy: In,
+	flattenCopies: Wn,
+	packFlattenCopies: Gn,
+	mergeOne: Kn,
+	valueLabels: Xn,
+	authorAt: Zn,
+	authorTexts: $n,
+	prerequisiteText: Qn,
+	blockMarkdown: _r,
+	markdownBlocks: vr,
+	aiMarkdown: fr,
+	aiEntries: lr,
+	tokenInfo: Zt,
+	tokenProps: en,
+	diceTag: Mt,
+	diceStats: Nt,
+	diceRead: Pt,
 	diceRoll: j,
 	dicePlan: M,
-	diceResolve: Rt,
-	aiRolls: Jt,
-	tableRow: Ht,
-	tableRoll: qt,
-	tagMeta: ae,
-	tagRefs: oe,
-	checkOptions: se,
-	refTag: ce,
-	brewDependencyPreview: Je,
-	brewMergeCheck: qe,
-	sortColumns: je,
-	sortRanks: Ne,
-	listCells: Pe,
-	authorFields: me,
-	displayName: Ce,
-	renderText: we,
-	renderContent: de,
-	renderEntity: xe,
-	statblockMeta: Te,
-	tokenPath: Qt,
-	corpusMaps: rn,
-	corpusAreas: on,
-	corpusHead: an,
-	extractTables: cn,
-	directory: At,
-	sourceFiles: kt,
-	traceStart: Sr,
-	traceTake: Cr,
-	brewPropPrints: Tr
-}, Lr = [
+	diceResolve: zt,
+	aiRolls: Yt,
+	tableRow: Ut,
+	tableRoll: Jt,
+	tagMeta: oe,
+	tagRefs: se,
+	checkOptions: ce,
+	refTag: ue,
+	tagLabels: le,
+	brewDependencyPreview: Ye,
+	brewMergeCheck: Je,
+	sortColumns: Me,
+	sortRanks: Pe,
+	listCells: Fe,
+	authorFields: ge,
+	displayName: we,
+	renderText: Te,
+	renderContent: pe,
+	renderEntity: Se,
+	statblockMeta: Ee,
+	tokenPath: $t,
+	corpusMaps: an,
+	corpusAreas: sn,
+	corpusHead: on,
+	extractTables: ln,
+	directory: jt,
+	sourceFiles: At,
+	traceStart: Cr,
+	traceTake: wr,
+	brewPropPrints: Er
+}, Rr = [
 	"DataLoader",
 	"DataUtil",
 	"BrewUtil2",
@@ -2758,17 +2770,17 @@ var Ir = {
 	"Hist",
 	"Parser",
 	"SourceUtil"
-], $ = globalThis, Rr = new URLSearchParams(location.search).get("frame") ?? "";
+], $ = globalThis, zr = new URLSearchParams(location.search).get("frame") ?? "";
 addEventListener("message", (e) => {
 	let t = e.data;
 	if (e.source !== parent || !t || t.channel !== "trpg-library" || t.type !== "call") return;
 	let n = (e) => parent.postMessage({
 		channel: te,
 		type: "result",
-		frame: Rr,
+		frame: zr,
 		id: t.id,
 		...e
-	}, location.origin), r = Ir[t.fn];
+	}, location.origin), r = Lr[t.fn];
 	r ? r(...t.args).then((e) => n({
 		ok: !0,
 		value: e
@@ -2780,13 +2792,13 @@ addEventListener("message", (e) => {
 		error: `小窗没有这个指令：${t.fn}`
 	});
 });
-var zr = new URL(".", location.href).pathname.split("/").filter(Boolean).at(-1) ?? "", Br = {
+var Br = new URL(".", location.href).pathname.split("/").filter(Boolean).at(-1) ?? "", Vr = {
 	channel: te,
 	type: "ready",
-	frame: Rr,
-	codeSet: zr,
+	frame: zr,
+	codeSet: Br,
 	authorVersion: typeof $.VERSION_NUMBER == "string" ? $.VERSION_NUMBER : null,
-	present: Object.fromEntries(Lr.map((e) => [e, $[e] !== void 0])),
+	present: Object.fromEntries(Rr.map((e) => [e, $[e] !== void 0])),
 	errors: [...$.__trpgFrameErrors ?? []]
 };
-parent.postMessage(Br, location.origin);
+parent.postMessage(Vr, location.origin);
