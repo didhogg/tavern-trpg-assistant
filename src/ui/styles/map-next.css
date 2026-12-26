@@ -1189,3 +1189,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-objs__count { opacity: .65; font-variant-numeric: tabular-nums; }
 
 .mn-prev__repeats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: var(--sp-2) 0; }
+.mn-prev__row.is-repeat { flex-wrap: wrap; }
+.mn-prev__row.is-repeat .mn-prev__name { flex: 1 0 100%; }
+.mn-prev__row.is-repeat .trpg-select, .mn-prev__row.is-repeat [data-testid^="import-repeat-"] { min-width: 150px; }

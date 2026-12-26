@@ -305,7 +305,8 @@ const packs = computed(() => pkgs.value.filter((b) => !b.skip && !!b.choice && b
 const packsBad = computed(() => pkgs.value.some((b) => !b.skip && !!b.choice && b.choice.ids.length > 0 && !b.choice.ok))
 const packMaps = computed(() => packs.value.reduce((n, b) => n + b.choice!.ids.length, 0))
 /** 散文件这一块会建几张图（放进已有的图时按加几层算）。 */
-const fileMaps = computed(() => (plan.value ? (plan.value.maps.length || plan.value.levels.length) : 0))
+/** 跳过的已导图不算。 */
+const fileMaps = computed(() => { const p = plan.value && withoutSkipped(plan.value, vttEntries.value); return p ? (p.maps.length || p.levels.length) : 0 })
 const canConfirm = computed(() => phase.value === 'preview' && !joining.value && !map.readOnly && !packsBad.value && (packMaps.value > 0 || (!nothing.value && !allSkipped.value && !problems.value.length && !atlasNameBad.value)) && !(problems.value.length && !nothing.value))
 const mixed = computed(() => pkgs.value.length > 0 && !!analysis.value)
 /** 「将导入：1 张图、2 张表」，没有的不写。 */

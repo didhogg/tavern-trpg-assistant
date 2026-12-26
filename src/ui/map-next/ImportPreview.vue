@@ -48,6 +48,8 @@ type Choice = 'skip' | 'copy' | 'overwrite'
 const repeatOf = (ref: Ref): { map: string; name: string; action: Choice } | undefined => ('key' in ref ? props.repeats?.find((x) => x.map === ref.key) : undefined)
 const CHOICES: ReadonlyArray<{ id: Choice; label: string; all: string }> = [{ id: 'skip', label: '跳过', all: '全部跳过' }, { id: 'copy', label: '另存为新', all: '全部另存' }, { id: 'overwrite', label: '覆盖原图', all: '全部覆盖' }]
 const options = (name: string): Array<{ value: string; label: string }> => CHOICES.map((c) => ({ value: c.id, label: c.id === 'overwrite' ? `覆盖原图「${name}」` : c.label }))
+/** 这一行属于一张跳过或覆盖的图：不是新建。 */
+const notNew = (r: PreviewRow): boolean => { const x = r.kind === 'map' ? repeatOf(r.ref) : r.kind === 'level' ? repeatOf(r.map) : undefined; return !!x && x.action !== 'copy' }
 const emit = defineEmits<{
   /** 已经导过的图怎么办；map = null：全部。 */
   choose: [map: string | null, choice: Choice]
@@ -169,7 +171,7 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
     </div>
     <ul v-if="rows.length" class="mn-prev__tree">
       <template v-for="r in rows" :key="r.key">
-        <li class="mn-prev__row" :class="[`is-${r.kind}`, { 'is-new': 'pending' in r && r.pending }]" :style="{ '--d': r.depth }" :data-testid="`import-row-${r.kind}`">
+        <li class="mn-prev__row" :class="[`is-${r.kind}`, { 'is-new': 'pending' in r && r.pending, 'is-repeat': r.kind === 'map' && !!repeatOf(r.ref) }]" :style="{ '--d': r.depth }" :data-testid="`import-row-${r.kind}`">
           <Icon :name="r.kind === 'atlas' ? 'folder-simple' : r.kind === 'map' ? 'map-trifold' : r.kind === 'level' ? 'stack' : r.where === 'base' ? 'image' : r.where === 'scene' ? 'map-trifold' : 'file'" :size="14" />
           <template v-if="editing && r.kind !== 'file' && 'key' in r.ref && r.ref.key === editing">
             <input v-model="draft" class="trpg-input mn-prev__edit" type="text" :maxlength="60" aria-label="新名称" data-testid="import-rename-input" @keydown.enter.prevent="commitRename" @keydown.esc.stop.prevent="editing = null" @blur="commitRename" />
@@ -177,7 +179,7 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
           <template v-else>
             <span class="mn-prev__name" :title="r.name">{{ r.name }}</span>
             <span v-if="r.kind === 'file'" class="mn-prev__tag" :data-testid="`import-where-${r.source}`">{{ whereText(r) }}</span>
-            <span v-else-if="'pending' in r && r.pending && !(r.kind === 'map' && repeatOf(r.ref) && repeatOf(r.ref)!.action !== 'copy')" class="mn-prev__tag is-new">新建</span>
+            <span v-else-if="'pending' in r && r.pending && !notNew(r)" class="mn-prev__tag is-new">新建</span>
             <span v-if="r.kind === 'map'" class="mn-prev__meta">{{ r.levels - mergedOf(r) }} 层{{ mergedOf(r) ? `（另有 ${mergedOf(r)} 份并成版本）` : '' }} · {{ r.files }} 份文件</span>
             <span v-if="r.kind === 'map' && r.missing" class="mn-prev__limit is-missing" data-testid="import-missing-base">缺底图：{{ r.missing }}（地点照样能看，底图以后从「添加底图…」补）</span>
             <span v-if="r.kind === 'file' && notes[r.source]" class="mn-prev__note" :data-testid="`import-note-${r.source}`"><Icon name="info" :size="12" />{{ notes[r.source] }}</span>
