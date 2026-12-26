@@ -5,6 +5,7 @@ import { computed, reactive, ref, shallowRef } from 'vue'
 import { scenesIn } from '../../core/map/atlas'
 import { levelsOf } from '../../core/map/data'
 import { selectKindOf } from '../../core/map/layers'
+import { nearestPointOf, SCENE_NEARBY } from '../../core/map/scene-view'
 import { buildTree } from '../../core/map/tree'
 import { useMapStore } from '../../stores/map'
 import type { FeatureHit } from '../../stores/map-sources'
@@ -79,6 +80,14 @@ export const useMapNav = defineStore('map-nav', () => {
   const pendingFocus = ref<{ scene: string; x: number; y: number } | null>(null)
   /** 点搜索结果：跨图 / 跨层记历史 → 取出要素 → 选中并居中。晚到的结果（中间又切了图）直接丢弃。 */
   async function goFeature(hit: FeatureHit): Promise<boolean> {
+    if (hit.layer === SCENE_NEARBY) {
+      if (!go({ scene: hit.scene, level: hit.level ?? null }, 'search')) return false
+      const [collection, id] = hit.key.split(':')
+      if (collection === 'notes') map.select('pin', id!); else map.select('object', hit.key)
+      const item = map.sceneObjects.items.find((i) => i.key === hit.key), at = item ? nearestPointOf(item, 0, 0) : null
+      if (at) map.focusOn(at)
+      return true
+    }
     const layer = map.allLayers.find((l) => l.id === hit.layer)
     if (!go({ scene: hit.scene, level: layer?.level ?? null }, 'search')) return false
     const mine = token.value

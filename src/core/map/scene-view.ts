@@ -70,6 +70,8 @@ export interface SceneViewResult {
   narrative: ViewItem[]
 }
 
+/** 附近里场景物件那一组的组号。 */
+export const SCENE_NEARBY = 'scene-objects'
 /** 整类开关记在本机勾选里的键：记上 = 和默认相反。 */
 export const categoryMark = (c: ViewCategory): string => (DEFAULT_ON.has(c) ? `obj:${c}` : `+obj:${c}`)
 /** 这个分类 / 这个对象现在勾没勾。 */
@@ -214,4 +216,25 @@ export function hitObjects(items: readonly ViewItem[], x: number, y: number, tol
     if (s.type === 'area') return s.shapes.some((shape) => !shape.hole && inArea(shape)) && !s.shapes.some((shape) => shape.hole === true && inArea(shape))
     return false
   }).sort((a, b) => rank[a.category] - rank[b.category])
+}
+
+/** 这件东西离 p 最近的那一点（量距离、定方向用）；区域里面 = p 自己。没有几何 = null。 */
+export function nearestPointOf(item: ViewItem, x: number, y: number): { x: number; y: number } | null {
+  const s = item.shape
+  const onSegment = (ax: number, ay: number, bx: number, by: number): { x: number; y: number } => {
+    const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy, t = len ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len)) : 0
+    return { x: ax + t * dx, y: ay + t * dy }
+  }
+  if (s.type === 'point') return { x: s.x, y: s.y }
+  if (s.type === 'segment') return onSegment(...s.c)
+  if (s.type === 'rect') return { x: Math.max(s.x, Math.min(s.x + s.width, x)), y: Math.max(s.y, Math.min(s.y + s.height, y)) }
+  if (s.type !== 'area') return null
+  if (hitObjects([item], x, y, 0).length) return { x, y }
+  const corners = s.shapes.filter((q) => !q.hole).flatMap((q): Array<{ x: number; y: number }> => {
+    const pts = Array.isArray(q.points) ? q.points as number[] : null
+    if (pts) return Array.from({ length: pts.length / 2 }, (_, i) => onSegment(pts[i * 2]!, pts[i * 2 + 1]!, pts[(i * 2 + 2) % pts.length]!, pts[(i * 2 + 3) % pts.length]!))
+    if (typeof q.radius === 'number') { const a = Math.atan2(y - num(q.y), x - num(q.x)); return [{ x: num(q.x) + q.radius * Math.cos(a), y: num(q.y) + q.radius * Math.sin(a) }] }
+    return [{ x: Math.max(num(q.x), Math.min(num(q.x) + num(q.width), x)), y: Math.max(num(q.y), Math.min(num(q.y) + num(q.height), y)) }]
+  })
+  return corners.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0] ?? null
 }

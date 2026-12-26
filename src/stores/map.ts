@@ -56,7 +56,7 @@ import { georefFromPoints, georefFromRanges, readGeoref, scaleGeoref, type DataR
 import { addFolder, atlasDeleteImpactOf, atlasOfFolder, atlasOfScene, atlasesOf, deleteAtlas, foldersUsed, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
 import { searchItemsOf } from '../core/map/search-registry'
 import type { ImageImport } from '../core/map/image-file'
-import { buildNearby, nearbyIndex, nearbyRadiusFraction, landing } from '../core/map/nearby'
+import { buildNearby, directionFor, nearbyIndex, nearbyRadiusFraction, landing, type NearbyRow } from '../core/map/nearby'
 import { clampRadius, maxRadius, radiusOf } from '../core/map/nearby-radius'
 import { defaultHidden, effectiveHidden, withShown } from '../core/map/visibility'
 import { positionChain } from '../core/map/position-chain'
@@ -92,7 +92,8 @@ import type { PlaceResult } from './map-import'
 import { readPointIcon, type PointIcon } from '../core/map/point-icon'
 import { docId } from '../core/map/ids'
 import { cellSizeOf, DEFAULT_SCALE, gridOf, gridState, snapToGrid, turnIn, withGrid, withGridState, type ExactGrid, type GridSpec } from '../core/map/grid'
-import { sceneView } from '../core/map/scene-view'
+import { nearestPointOf, SCENE_NEARBY, sceneView } from '../core/map/scene-view'
+import type { FeatureHit } from './map-sources'
 import { readNoteLinks } from '../core/map/note-links'
 import { OBJECT_KEYS, embeddedIndex, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
 import { emptyHistory, groupOf, pushStep, redoStep, rewriteHistory, splitsOf, undoStep, type DrawHistory, type DrawStep, type DrawTarget } from '../core/map/draw-history'
@@ -1410,7 +1411,18 @@ export const useMapStore = defineStore('map', () => {
   /** 现在画着、又点得中的对象（键）。 */
   const drawnKeys = computed(() => new Set([...pickItems.value.regions, ...pickItems.value.streets, ...pickItems.value.markers].map((x) => x.key)))
   /** 右栏附近实际列出的行：左栏没勾的（整层、文件夹、单个对象）不列，和画布同一个结果（12-17、12-23 驾驶员定；后端 nearby 原样保留，供以后送 AI）。每一行都叫得出名字：没名字的写它的分类。 */
-  const nearbyVisible = computed(() => nearby.value.filter((r) => drawnKeys.value.has(r.key)).map((r) => { const h = r.name.trim() ? null : featureAt(r.key); return h ? { ...r, name: featureName(h.layer, h.feature) } : r }))
+  const nearbyVisible = computed(() => [...nearby.value.filter((r) => drawnKeys.value.has(r.key)).map((r) => { const h = r.name.trim() ? null : featureAt(r.key); return h ? { ...r, name: featureName(h.layer, h.feature) } : r }), ...nearbyObjects()])
+  /** 场景里有叙事意义的东西（sceneView.narrative：图钉、有名区域、棋子、挂过笔记的对象）。勾选只管画布，这里不看。 */
+  function nearbyObjects(): NearbyRow[] {
+    const me = partyMarker.value, width = current.value?.width ?? 0
+    if (!me || !(width > 0)) return []
+    const range = nearbyRadiusFraction(radiusSaved.value) * width, measure = gridLength.value ?? Math.hypot
+    return sceneObjects.value.narrative.flatMap((i) => {
+      const at = nearestPointOf(i, me.x, me.y)
+      if (!at || measure(at.x - me.x, at.y - me.y) > range) return []
+      return [{ key: i.key, name: narrativeName(current.value!._id, i.key, i.name), kind: 'place' as const, layerId: SCENE_NEARBY, distancePercent: (measure(at.x - me.x, at.y - me.y) / width) * 100, direction: directionFor(at.x - me.x, at.y - me.y), location: at }]
+    })
+  }
   function chainFor(p?: PositionData) {
     const s = p && byId.value.get(p.scene)
     return s ? positionChain(scenesIn(view.value, atlasOf(s)), allLayers.value, p!, regionsOn) : []
@@ -1623,10 +1635,29 @@ export const useMapStore = defineStore('map', () => {
   const measureRule = shallowRef<((grid: GridSpec, waypoints: readonly { x: number; y: number }[]) => Promise<number>) | null>(null)
   const walls = computed(() => (current.value ? wallsOf(current.value, level.value?._id) : []))
   /** 这一层现在看得见什么（唯一计算点 core/map/scene-view.ts）：左栏、画布、附近、搜索都读它。 */
-  const sceneObjects = computed(() => sceneView(current.value, {
-    level: level.value?._id ?? '', limited: local.value?.sight === 'limited', marks: hiddenKeys.value,
-    held: new Set(readNoteLinks((raw.value as { noteLinks?: unknown } | undefined)?.noteLinks).flatMap((l) => (l.holder.kind === 'embedded' && l.holder.scene === current.value?._id ? [`${l.holder.field}:${l.holder.id}`] : []))),
-  }))
+  /** 这张图上挂了笔记的场景物件（集合:编号）。 */
+  const heldOn = (scene: string): Set<string> => new Set(readNoteLinks((raw.value as { noteLinks?: unknown } | undefined)?.noteLinks).flatMap((l) => (l.holder.kind === 'embedded' && l.holder.scene === scene ? [`${l.holder.field}:${l.holder.id}`] : [])))
+  const sceneObjects = computed(() => sceneView(current.value, { level: level.value?._id ?? '', limited: local.value?.sight === 'limited', marks: hiddenKeys.value, held: heldOn(current.value?._id ?? '') }))
+  /** 图钉显示的名字跟着笔记走。 */
+  const narrativeName = (scene: string, key: string, name: string): string => (key.startsWith('notes:') ? noteApi.pinsOf(scene).find((p: { id: string }) => p.id === key.slice(6))?.name ?? name : name)
+  /** 顶栏搜索里的场景物件：每张图每层各过一遍 sceneView（同一件只出一次）。 */
+  function searchObjects(text: string, scenesWanted: ReadonlyArray<{ _id: string }>): FeatureHit[] {
+    const q = text.normalize('NFKC').trim().toLowerCase()
+    if (!q) return []
+    const out: FeatureHit[] = []
+    for (const s of scenesWanted) {
+      const full = byId.value.get(s._id) as unknown as { levels?: Array<{ _id: string }> } | undefined, seen = new Set<string>(), held = heldOn(s._id)
+      for (const lv of full?.levels?.length ? full.levels : [{ _id: '' }]) {
+        for (const i of sceneView(full, { level: lv._id, limited: local.value?.sight === 'limited', marks: new Set(), held }).narrative) {
+          const label = narrativeName(s._id, i.key, i.name)
+          if (seen.has(i.key) || !label.normalize('NFKC').toLowerCase().includes(q)) continue
+          seen.add(i.key)
+          out.push({ key: i.key, label, layer: SCENE_NEARBY, layerName: '场景物件', scene: s._id, ...(lv._id ? { level: lv._id } : {}) })
+        }
+      }
+    }
+    return out
+  }
   const templates = computed(() => (current.value ? templatesOf(current.value) : []))
 
   /** 画图撤销历史（本机内存；退出画图、切层、同战役切图都保留，最多 10 步；规划 12-21 裁决）。拖动一次、批量一次、跨图复制一次、「分离 + 这次修改」都是一步。 */
@@ -2349,7 +2380,8 @@ export const useMapStore = defineStore('map', () => {
    */
   function searchFeatures(text: string, opts: { scene?: string | null; atlas?: string | null; limit?: number } = {}) {
     const only = opts.atlas ? scenes.value.filter((s) => atlasOf(s) === opts.atlas).map((s) => s._id) : null
-    return src.searchFeatures(text, { scene: opts.scene ?? null, scenes: only, limit: opts.limit })
+    const wanted = opts.scene ? scenes.value.filter((s) => s._id === opts.scene) : only ? scenes.value.filter((s) => only.includes(s._id)) : scenes.value
+    return src.searchFeatures(text, { scene: opts.scene ?? null, scenes: only, limit: opts.limit }).then((hits) => [...hits, ...searchObjects(text, wanted)].slice(0, opts.limit ?? Number.POSITIVE_INFINITY))
   }
 
   const tileOrigin = useMapTileOrigin({ sources, loaded: () => src.loadedSources.value, svc: () => app.svc().mapContent })

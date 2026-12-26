@@ -5,6 +5,7 @@ import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { displayToRadius, radiusRange, radiusToDisplay, sliderToValue, valueToSlider } from '../../core/map/nearby-radius'
 import { selectKindOf } from '../../core/map/layers'
+import { SCENE_NEARBY } from '../../core/map/scene-view'
 import { gridOf } from '../../core/map/grid'
 import { useMapStore } from '../../stores/map'
 import Checkbox from '../kit/Checkbox.vue'
@@ -82,7 +83,7 @@ function boxKey(e: KeyboardEvent): void {
 const modeValue = ref('radius')
 
 // ── 列表、类别筛选、折叠
-const layerList = computed(() => map.sceneLayers.map((l) => ({ id: l.id, name: l.name })))
+const layerList = computed(() => [...map.sceneLayers.map((l) => ({ id: l.id, name: l.name })), { id: SCENE_NEARBY, name: '场景物件' }])
 const result = computed(() => nearbyGroups(map.nearbyVisible, layerList.value, { width: width.value, grid: grid.value }, { off: offSet.value, query: query.value }))
 const catLabel = computed(() => categoryLabel(result.value.categories.filter((c) => c.on).length, result.value.categories.length))
 const catQuery = ref('')
@@ -105,6 +106,12 @@ const emptyText = computed(() => {
   return map.sceneLayers.length ? NEARBY_NONE_IN_RANGE : NEARBY_EMPTY
 })
 function pick(key: string, layerId: string): void {
+  if (layerId === SCENE_NEARBY) {
+    const row = map.nearbyVisible.find((r) => r.key === key), [collection, id] = key.split(':')
+    if (collection === 'notes') map.select('pin', id!); else map.select('object', key)
+    if (row?.location) map.focusOn(row.location)
+    return
+  }
   const h = map.featureAt(key)
   const p = map.featurePoint(key)
   map.select(h ? selectKindOf(h.layer) : layerId, key)
@@ -160,7 +167,7 @@ const hoverOut = (key: string): void => { if (hoverRow.key === key) hoverRow.key
           <ul v-if="isOpen(g.id)">
             <li v-for="it in g.items" :key="it.key">
               <button class="mn-near__item" :class="{ 'is-sel': map.selected?.id === it.key }" type="button" :data-testid="`map-near-item-${it.key}`" @click="pick(it.key, g.id)" @pointerenter="hoverIn(it.key)" @pointerleave="hoverOut(it.key)" @focus="hoverIn(it.key)" @blur="hoverOut(it.key)">
-                <FeatureMark :feature-key="it.key" :layer-id="g.id" /><span class="mn-near__iname" :title="it.name">{{ it.name }}</span>
+                <Icon v-if="g.id === SCENE_NEARBY" name="map-pin" :size="14" /><FeatureMark v-else :feature-key="it.key" :layer-id="g.id" /><span class="mn-near__iname" :title="it.name">{{ it.name }}</span>
                 <span class="mn-near__dist">{{ it.text }}</span>
               </button>
             </li>

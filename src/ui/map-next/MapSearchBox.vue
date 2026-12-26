@@ -4,6 +4,7 @@
 // 左栏的搜图框只搜地图集与地图名，两个框互不相干。
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { atlasOfScene } from '../../core/map/atlas'
+import { SCENE_NEARBY } from '../../core/map/scene-view'
 import { useMapStore } from '../../stores/map'
 import type { FeatureHit } from '../../stores/map-sources'
 import Icon from '../kit/Icon.vue'
@@ -108,7 +109,7 @@ defineExpose({ focus: () => input.value?.focus() })
       </template>
       <template v-else>
         <button v-for="(h, i) in hits" :key="h.key" type="button" class="mn-sres__row" role="option" :aria-selected="i === active" :class="{ 'is-active': i === active }" :title="`${h.label} · ${sceneName(h.scene)} · ${h.layerName}`" :data-testid="`map-search-hit-${i}`" @mousedown.prevent @mouseenter="active = i" @click="choose(h)">
-          <FeatureMark :feature-key="h.key" :layer-id="h.layer" /><span class="mn-sres__label">{{ h.label }}</span><span class="mn-sres__where">{{ rightText(h) }}</span>
+          <Icon v-if="h.layer === SCENE_NEARBY" name="map-pin" :size="14" /><FeatureMark v-else :feature-key="h.key" :layer-id="h.layer" /><span class="mn-sres__label">{{ h.label }}</span><span class="mn-sres__where">{{ rightText(h) }}</span>
         </button>
         <p v-if="more" class="mn-sres__note" data-testid="map-search-more">正在接着读…</p>
       </template>

@@ -45,7 +45,7 @@ interface Deps {
 
 export type Feat = { id: string; geometry: unknown; properties: Record<string, unknown>; /** 附属资料里说同一个东西的内容。 */ extra?: SourceObject['extra'] }
 
-export interface FeatureHit { key: string; label: string; layer: string; layerName: string; scene: string }
+export interface FeatureHit { key: string; label: string; layer: string; layerName: string; scene: string; /** 场景物件在哪一层楼（地点跟着图层走，不用这个）。 */ level?: string }
 
 export function useMapSources(d: Deps) {
   const svc = () => d.app.svc().mapContent
