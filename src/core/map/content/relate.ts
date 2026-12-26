@@ -13,6 +13,7 @@ import { tileFactOf } from './facts'
 import { boxOfGeoref, locate, type Eyes, type Shape } from './locate'
 import { relateTables } from './relate-tables'
 import { baseKey, basesIn } from './bases'
+import { uvttBuildings } from '../uvtt-scene'
 import { sameFile } from '../sources/readers/fandom'
 import { type MapRelations, type Relation, type RelEnd, type RelNode } from './relations'
 
@@ -75,15 +76,26 @@ const fileRelater: Relater = (c) => {
   if (layer) rel(c, 'data', end, { source: id }, '同一份文件里的底图和数据')
 }
 
-// ───────── 一份文件一张图（图、墙、门、灯都在里面） ─────────
-const documentRelater: Relater = (c) => {
-  if (!c.can.scene) return
-  const id = c.doc.id
-  const map: RelEnd = { source: id, item: 'map' }
-  const base: RelEnd = { source: id, item: 'base' }
-  node(c, { end: map, role: 'map', name: stem(c.doc.name) })
-  node(c, { end: base, role: 'layer', name: stem(c.doc.name), seed: { level: { uvtt: id } } })
-  rel(c, 'base', base, map, '这份文件自带底图和墙、门、灯')
+// ───────── 自带底图和墙门灯的场景文件（UVTT）：一份一层；同一座楼的几层、几版合成一张图 ─────────
+function documentsRelate(a: ImportAnalysis, docs: readonly SourceDoc[], out: MapRelations): void {
+  const groups = new Map<string, Array<{ fileName: string; doc: SourceDoc; map: { origin: { x: number; y: number }; size: { x: number; y: number }; polylines: Array<Array<{ x: number; y: number }>> } }>>()
+  for (const doc of docs) {
+    const res = (a.loaded[doc.id]?.root as { resolution?: { pixels_per_grid?: unknown; map_origin?: { x: number; y: number }; map_size?: { x: number; y: number } } } | undefined)?.resolution
+    const lines = (a.loaded[doc.id]?.objects.get('line_of_sight') ?? []).map((o) => o.value as Array<{ x: number; y: number }>)
+    const key = `${dirOf(doc.entry)}|${String(res?.pixels_per_grid ?? doc.id)}`
+    groups.set(key, [...(groups.get(key) ?? []), { fileName: doc.name, doc, map: { origin: res?.map_origin ?? { x: 0, y: 0 }, size: res?.map_size ?? { x: 0, y: 0 }, polylines: lines } }])
+  }
+  for (const list of groups.values()) for (const building of uvttBuildings(list)) {
+    const c = { out } as Ctx
+    const first = building.files[0]!.doc
+    const map: RelEnd = { source: first.id, item: 'map' }
+    node(c, { end: map, role: 'map', name: building.files.length > 1 ? building.name : stem(first.name) })
+    for (const { doc } of building.files) {
+      const base: RelEnd = { source: doc.id, item: 'base' }
+      node(c, { end: base, role: 'layer', name: stem(doc.name), seed: { level: { uvtt: doc.id } } })
+      rel(c, 'base', base, map, building.files.length > 1 ? '同一张图的一层或一版' : '这份文件自带底图和墙、门、灯')
+    }
+  }
 }
 
 // ───────── 场景文档（场景、文件夹、楼层、通道、日志） ─────────
@@ -250,7 +262,7 @@ const placesRelater: Relater = async (c) => {
   if (tables.length) { node(c, { end: { source: id, item: 'tables' }, role: 'table', name }); rel(c, 'table', { source: id, item: 'tables' }, host, '写在同一个文件里') }
 }
 
-const RELATERS: Record<string, Relater> = { map: mapRelater, places: placesRelater, file: fileRelater, document: documentRelater, scenes: scenesRelater, project: projectRelater, entries: entriesRelater }
+const RELATERS: Record<string, Relater> = { map: mapRelater, places: placesRelater, file: fileRelater, scenes: scenesRelater, project: projectRelater, entries: entriesRelater }
 /** 要等别的来源先报出地图才能对上的。 */
 const LATE = new Set(['entries'])
 /** 表和记录文件：整批一起看才知道谁说的是谁（relate-tables.ts）。 */
@@ -262,10 +274,13 @@ export async function relationsOf(a: ImportAnalysis, read?: ReadItem, eyes?: Omi
   const get: ReadItem = read ?? (async (source, item) => (a.loaded[source]?.objects.get(item) ?? []).map((o) => o.value))
   const kindOf = (d: SourceDoc): string => readerSpec(d.reader).relate ?? 'file'
   const byName = [...a.docs].filter((d) => !d.parent).sort((x, y) => x.entry.localeCompare(y.entry, undefined, { numeric: true, sensitivity: 'base' }))
+  let documents = false
   for (const doc of [...byName.filter((d) => !LATE.has(kindOf(d))), ...byName.filter((d) => LATE.has(kindOf(d)))]) {
     const can = sourceCan(a, doc)
     if (!can.none && TABLES.has(kindOf(doc))) continue
     if (can.none) { (out.left ??= []).push({ end: { source: doc.id }, why: can.none.reason }); continue }
+    // 这类文件要整批一起看谁和谁是一张图：轮到第一份时一次做完，图的次序照文件名
+    if (kindOf(doc) === 'document') { if (!documents) { documents = true; documentsRelate(a, byName.filter((d) => kindOf(d) === 'document' && sourceCan(a, d).scene), out) } continue }
     await RELATERS[kindOf(doc)]!({ a, doc, can, items: a.loaded[doc.id]!.items, read: get, out })
   }
   await relateTables({ a, docs: byName.filter((d) => TABLES.has(kindOf(d)) && !sourceCan(a, d).none), read: get, out, asFile: async (doc) => { await fileRelater({ a, doc, can: sourceCan(a, doc), items: a.loaded[doc.id]!.items, read: get, out }) } })

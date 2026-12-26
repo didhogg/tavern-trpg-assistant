@@ -25,6 +25,7 @@ import { crsOf } from '../core/map/content/views'
 import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
 import type { ImageImport } from '../core/map/image-file'
 import { readGeoref, type Georef } from '../core/map/georef'
+import { nothingToWrite, planVtt, withoutSkipped } from '../core/map/content/vtt-plan'
 import { movedScenes, rekeyRefs, rekeySceneIds, type KeyPair } from '../core/map/feature-keys'
 import type { SceneDraft } from '../core/map/uvtt-scene'
 import type { OriginalFile } from '../core/map/sources/types'
@@ -237,6 +238,16 @@ export function useMapImport(d: Deps) {
     // 记书的那份原件不是地图资料：不参加分配，单独按笔记用途记下
     const bookDoc = a.book ? a.docs.find((x) => x.entry === a.book!.file) : undefined
     if (bookDoc) plan = { ...plan, puts: plan.puts.filter((x) => x.source !== bookDoc.id) }
+    // 和战役里同源的 VTT 图：默认跳过，这张不写
+    const vtt = planVtt(a, plan, readSources(d.snapshot()).sources, new Set(d.view.value.scenes.map((s) => s._id)))
+    if (vtt.some((x) => x.action === 'overwrite')) throw new Error('覆盖原图还没做好')
+    plan = withoutSkipped(plan, vtt)
+    const kept = vtt.flatMap((x) => (x.action === 'skip' && x.existing && x.scene ? [{ source: x.scene.source, was: x.scene.id, now: x.existing }] : []))
+    // 全部跳过：一个字不写，这批新存的原件清掉
+    if (vtt.length && nothingToWrite(plan)) {
+      await discardAnalysis(a)
+      return { first: null, maps: {}, levels: {}, atlases: {}, sources: [], dropped: [], problems: [] }
+    }
     const problems = check(a, plan)
     if (problems.length) throw new Error(`导入计划有问题：${problems.join('；')}`)
     const doc = (id: string): SourceDoc => a.docs.find((x) => x.id === id)!
@@ -375,7 +386,8 @@ export function useMapImport(d: Deps) {
             const members = u.filter((_, k) => at(k) === li)
             if (seen.has(li)) continue
             // 几份并成一层时，层名不用某一份的文件名；只有用户在预览里改过名才采用（改过 = 和默认文件名不同）
-            const named = members.length > 1 ? members.find((x) => x.name.trim() && x.name.trim() !== doc(x.uvtt!).name.replace(/\.[^.]+$/, '')) : l
+            // 只有一层时沿用文件名；几层时层名照楼层命名，用户改过的才换
+            const named = members.length > 1 || got.length > 1 ? members.find((x) => x.name.trim() && x.name.trim() !== doc(x.uvtt!).name.replace(/\.[^.]+$/, '')) : l
             if (named?.name.trim()) await d.renameLevel(id, got[li]!._id, named.name.trim())
             seen.add(li)
           }
@@ -414,8 +426,10 @@ export function useMapImport(d: Deps) {
       }
       // 场景编号被占用换了新编号（同一份再导一次）：这一批里图和图之间的传送点跟着换，不指回上一次导的那份
       const own = new Map(plan.maps.flatMap((m) => (m.fvtt ? [[res.maps[m.key]!, m.fvtt.source] as const] : [])))
-      if (plan.maps.some((m) => m.fvtt && res.maps[m.key] !== m.fvtt.scene)) {
-        const movedIn = new Map([...new Set(own.values())].map((src) => [src, movedScenes(plan.maps.flatMap((m) => (m.fvtt ? [{ source: m.fvtt.source, was: m.fvtt.scene, now: res.maps[m.key]! }] : [])), src)]))
+      // 指向同批里跳过的那张的，接到战役里那张上
+      const placedScenes = [...plan.maps.flatMap((m) => (m.fvtt ? [{ source: m.fvtt.source, was: m.fvtt.scene, now: res.maps[m.key]! }] : [])), ...kept]
+      if (placedScenes.some((x) => x.was !== x.now)) {
+        const movedIn = new Map([...new Set(own.values())].map((src) => [src, movedScenes(placedScenes, src)]))
         d.write((map) => { const m = map as Record<string, unknown>; return { ...m, scenes: (m.scenes as Array<Record<string, unknown>>).map((s) => { const ids = movedIn.get(own.get(String(s._id)) ?? ''); return ids?.size ? rekeySceneIds(rekeyRefs(s, [...ids].map(([a, b]): KeyPair => [`scene:${a}`, `scene:${b}`])), ids) : s }) } })
       }
       // 已有的图上加层级

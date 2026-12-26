@@ -91,7 +91,7 @@ export function uvttFloorGroups<T extends { fileName: string }>(files: readonly 
   if (opts.unnumbered === 'variants' && ranks.every((r) => r === null) && !labels.some((l) => l.roof)) {
     const names = files.map((f) => uvttSceneName(f.fileName))
     const order = files.map((_, i) => i).sort((a, b) => names[a]!.localeCompare(names[b]!, undefined, { numeric: true, sensitivity: 'base' }))
-    return { sceneName: naming.sceneName, levels: order.map((i) => ({ file: files[i]!, name: labels[i]!.name || t('levels.newName', { n: 1 }), floor: 0 })) }
+    return { sceneName: naming.sceneName, levels: order.map((i) => ({ file: files[i]!, name: labels[i]!.name || t('levels.newName', { n: 1 }), floor: 0, variant: labels[i]!.name || null })) }
   }
   if (!repeated) return { sceneName: naming.sceneName, levels: naming.floors.map((f, i) => ({ ...f, floor: i })) }
   const distinct = [...new Set(ranks as number[])].sort((a, b) => a - b)
@@ -166,11 +166,29 @@ function environmentOf(file: UvttRead): VersionEnvironment {
   return { darkness: map.bakedLighting || map.ambientLight === null ? 0 : Math.round((1 - brightnessOf(map.ambientLight)) * 100) / 100, ...(ambient ? { ambient } : {}), baked: map.bakedLighting }
 }
 
+/** 几份的原点、图幅、墙线一模一样（名字里又没有层号）= 同一层的几版。 */
+export const sameShape = (maps: ReadonlyArray<Pick<UvttMap, 'origin' | 'size' | 'polylines'>>): boolean => new Set(maps.map((m) => JSON.stringify([m.origin, m.size, m.polylines]))).size === 1
+
+/** 一批里哪几份是同一张图（几层楼、几个版本）。files 已经限定在同一个文件夹、同样的每格像素。
+ *  名字开头相同的几份：名字里都有层号，或者形状完全一样，才合在一起；没有依据的各建各的。 */
+export function uvttBuildings<T extends { fileName: string; map: Pick<UvttMap, 'origin' | 'size' | 'polylines'> }>(files: readonly T[]): Array<{ name: string; files: T[] }> {
+  const byFirst = new Map<string, T[]>()
+  for (const f of files) { const k = (wordsOf(uvttSceneName(f.fileName))[0]?.text ?? f.fileName).toLocaleLowerCase(); byFirst.set(k, [...(byFirst.get(k) ?? []), f]) }
+  return [...byFirst.values()].flatMap((list) => {
+    const alone = (): Array<{ name: string; files: T[] }> => list.map((f) => ({ name: uvttSceneName(f.fileName), files: [f] }))
+    if (list.length < 2) return alone()
+    const words = list.map((f) => wordsOf(uvttSceneName(f.fileName))), { lead, tail } = sharedWords(words)
+    const shared = [...words[0]!.slice(0, lead), ...words[0]!.slice(words[0]!.length - tail)]
+    const numbered = words.every((w) => labelOf(w.slice(lead, w.length - tail)).rank !== null) || (shared.some((w) => labelOf([w]).rank !== null) && words.every((w) => !labelOf(w.slice(lead, w.length - tail)).roof))
+    return numbered || sameShape(list.map((f) => f.map)) ? [{ name: uvttFloorGroups(list).sceneName, files: list }] : alone()
+  })
+}
+
 /** 一组 UVTT → 一张官方场景草稿。images 交来每份的底图字节（atlas readImage 读出的）。 */
 export function uvttScene(files: readonly UvttRead[]): SceneDraft {
   const problem = floorsProblem(files.map((f) => ({ fileName: f.fileName, bytes: f.bytes, map: f.map, cellSize: f.cellSize })))
   if (problem) throw new Error(problem)
-  const { sceneName, levels: plan } = uvttFloorGroups(files)
+  const { sceneName, levels: plan } = uvttFloorGroups(files, files.length > 1 && sameShape(files.map((f) => f.map)) ? { unnumbered: 'variants' } : {})
   const maps = plan.map((p) => p.file.map)
   const { at } = floorPlacement(maps)
   // 场景网格 = 角上那份的格子（atlas importUvttFloors 同法）

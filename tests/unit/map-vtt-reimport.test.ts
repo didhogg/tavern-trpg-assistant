@@ -1,0 +1,66 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- 原件和存档原样读，不套类型 */
+// 场景 JSON / UVTT 的重复导入走真的 store：默认跳过 = 零写入、零新原件；另存 = 多一张；下级、传送接到战役里那张；删掉再导是新图。
+import { existsSync, readFileSync } from 'node:fs'
+import { describe, expect, it, vi } from 'vitest'
+import { bench } from '../helpers/map-bench'
+
+// 单测里没有浏览器解码器：图片尺寸从 PNG 头读
+vi.mock('../../src/core/map/image-read', async (real) => ({ ...(await real<object>()), readImageInfo: async (b: Blob) => { const v = new DataView(await b.arrayBuffer()); return { width: v.getUint32(16), height: v.getUint32(20) } } }))
+
+type Row = Record<string, any>
+type B = Awaited<ReturnType<typeof bench>>
+const scene = (id: string, name: string, more: Row = {}): Row => ({ _id: id, name, width: 1000, height: 800, padding: 0.25, grid: { type: 1, size: 100 }, levels: [{ _id: 'level00000000001', name: '一层', background: { src: `https://img.test/${id}.png` } }], walls: [{ _id: 'wallAAAAAAAAAAA1', c: [0, 0, 100, 0] }], lights: [], sounds: [], tiles: [], tokens: [], drawings: [], regions: [], notes: [], flags: {}, ...more })
+const file = (name: string, data: unknown): { path: string; file: Blob } => ({ path: name, file: new Blob([typeof data === 'string' ? data : JSON.stringify(data)]) })
+
+async function put(b: B, inputs: Array<{ path: string; file: Blob }>, choose?: (entries: Row) => Row): Promise<any> {
+  const a = await b.map.analyzeFiles(inputs)
+  const plan = b.map.buildPlan(a, { mode: 'new', atlas: b.map.atlasList[0] ? { id: b.map.atlasList[0]._id } : { name: '测' }, parent: null, name: '' })
+  if (choose) plan.vtt = choose(Object.fromEntries(plan.maps.map((m: Row) => [m.name, m.key]))) as never
+  return b.map.placePlan(a, plan, { open: false })
+}
+const state = async (b: B): Promise<[Row, string[]]> => [b.raw(), await b.blobs()]
+
+describe('场景 JSON 再导', () => {
+  const hall = scene('sceneHall0000001', '大厅'), cellar = scene('sceneCellar00001', '地窖')
+  it('默认跳过、一字不写；另存多一张；删掉再导是一张新图', async () => {
+    const b = await bench({})
+    await put(b, [file('hall.json', hall)])
+    expect(b.map.scenes.map((s) => s.name)).toEqual(['大厅'])
+    const was = await state(b)
+    const out = await put(b, [file('hall-renamed.json', { ...hall, name: '改过名的大厅' })])
+    expect(out.first).toBeNull(); expect(await state(b)).toEqual(was)
+    await put(b, [file('hall.json', hall)], (k) => ({ [k['大厅']]: 'copy' }))
+    expect(b.map.scenes.length).toBe(2)
+    for (const s of [...b.map.scenes]) await b.map.remove(s._id)
+    await put(b, [file('hall.json', hall)])
+    expect(b.map.scenes.length).toBe(1)
+  })
+
+  it('同批里一张跳过一张新建：新图的传送接到战役里那张上', async () => {
+    const b = await bench({})
+    await put(b, [file('hall.json', hall)])
+    const old = b.map.scenes[0]!._id
+    const down = { ...cellar, regions: [{ _id: 'region0000000001', name: '上楼', shapes: [], behaviors: [{ _id: 'behav00000000001', type: 'teleportToken', system: { destinations: ['Scene.sceneHall0000001.Region.region0000000009'] } }] }] }
+    await put(b, [file('hall.json', hall), file('cellar.json', down)])
+    expect(b.map.scenes.map((s) => s.name).sort()).toEqual(['地窖', '大厅'])
+    const got = b.map.scenes.find((s) => s.name === '地窖') as Row
+    expect(got.regions[0].behaviors[0].system.destinations).toEqual([`Scene.${old}.Region.region0000000009`])
+  })
+})
+
+const HOUSE = '/Users/xxx/DND- reference（DO NO DELETE！）/地图数据/HouseOfRest/UVTT'
+describe.skipIf(!existsSync(HOUSE))('UVTT 再导（真原件）', () => {
+  const of = (n: string): { path: string; file: Blob } => file(n, readFileSync(`${HOUSE}/${n}`, 'utf8'))
+  const day = 'HouseOfRest_UVTT_Day_Lvl1_14x17.dd2vtt', night = 'HouseOfRest_UVTT_Night_Lvl1_14x17.dd2vtt'
+  it('一组里有一份对得上就算同源：整组、单份再导都跳过', async () => {
+    const b = await bench({})
+    await put(b, [of(day), of(night)])
+    expect(b.map.scenes.length).toBe(1)
+    const s = b.map.scenes[0] as Row
+    expect(s.levels.length).toBe(1)
+    expect(s.levels[0].flags['trpg-assistant'].versions.map((v: Row) => v.name)).toEqual(['Day', 'Night'])
+    const was = await state(b)
+    await put(b, [of(night)]); await put(b, [of(night), of(day)])
+    expect(await state(b)).toEqual(was)
+  })
+})
