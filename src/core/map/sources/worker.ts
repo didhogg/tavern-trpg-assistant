@@ -14,6 +14,8 @@ import { claim } from './worker-claim'
 import { buildSource, Cancelled, type BuildCtx } from './worker-build'
 import { fileReads, ingestFiles, loadFile, type OriginalBytes } from './worker-files'
 import type { OriginalFile, SourceRecord } from './types'
+import { runDetection } from '../grid-detect/detectionJob'
+import type { GridPicture } from '../grid-detect/client'
 
 /** 一份瓦片来源和它的缩放级、范围（目录里读出来的）。 */
 export interface TileRefSet { source: SourceRecord; min: number; max: number; bounds: [number, number, number, number]; /** 瓦片目录的写法（散瓦片）；瓦片包没有。 */ dir?: { root: string; scheme: string }; /** 链接底图：按地址取。 */ service?: TileService }
@@ -29,6 +31,8 @@ export type ReaderRequest =
   | { op: 'pmtilesPage'; dbName: string; files: OriginalFile[]; source: SourceRecord; offset: number; limit: number }
   | { op: 'pmtilesTile'; dbName: string; files: OriginalFile[]; source: SourceRecord; z: number; x: number; y: number }
   | { op: 'sameTiles'; dbName: string; files: OriginalFile[]; pair: [TileRefSet, TileRefSet] }
+  /** 找底图上印的格线（自动对齐）；画面在页面里缩好、转好灰度送来。 */
+  | { op: 'gridDetect'; picture: GridPicture }
   | { op: 'align'; a: Drawn[]; b: Lines; n: number; direct?: Affine }
   | { op: 'cancel'; job: number }
   | { op: 'stats' }
@@ -140,6 +144,7 @@ async function handle(id: number, req: ReaderRequest): Promise<unknown> {
       }
       try { return await sameTiles(await set(req.pair[0]), await set(req.pair[1])) } finally { closing.forEach((f) => f()) }
     }
+    case 'gridDetect': return runDetection({ gray: req.picture, ink: false }, () => undefined).result
     case 'align': { const cv = await loadCv(new URL('opencv/opencv.js', self.location.href)); return req.direct ? checkPlaced(cv, req.a, req.b, req.n, req.direct) : matchLines(cv, req.a, req.b, req.n) }
     case 'cancel': cancelled.add(req.job); return true
     case 'stats': return { gdalInits: gdalInits(), builds, fileReads: { ...fileReads } }
