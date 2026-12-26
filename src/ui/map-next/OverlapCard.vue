@@ -14,8 +14,10 @@ import { colorMap } from './vector'
 const map = useMapStore(), picks = usePickOnMap()
 const card = computed(() => map.overlapCard)
 const colors = computed(() => colorMap(map.sceneLayers))
-const rows = computed(() => (card.value?.keys ?? []).flatMap((key) => {
+const rows = computed(() => (card.value?.keys ?? []).flatMap((key): Array<{ key: string; name: string; layer: string; color: string; geom: ReturnType<typeof geomOfLayer> | undefined }> => {
   const h = map.featureAt(key)
+  const o = h ? undefined : map.sceneObjects.items.find((i) => i.key === key)
+  if (o) return [{ key, name: o.name, layer: '场景物件', color: o.color ?? '', geom: undefined }]
   if (!h) return []
   const geom = geomOfLayer({ kind: h.layer.kind, features: [h.feature] })
   return [{ key, name: featureName(h.layer, h.feature) || '未命名', layer: h.layer.name, color: shownColor(h.layer, h.feature, colors.value.get(h.layer.id) ?? ''), geom }]
@@ -27,6 +29,7 @@ function choose(key: string): void {
   map.closeOverlap()
   if (picks.on.value) { if (h) picks.feature(key); return } // 正在挑：点了哪个就选哪个
   if (h) map.select(selectKindOf(h.layer), key)
+  else map.select('object', key)
 }
 // 选中了别的 / 换图：卡收掉
 watch(() => [map.selected, map.current?._id], () => map.closeOverlap())

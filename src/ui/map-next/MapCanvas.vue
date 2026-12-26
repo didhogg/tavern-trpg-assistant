@@ -171,8 +171,11 @@ onMounted(() => {
   s.onClick((e) => {
     // 要素、图钉、图块那一层已经选中了东西（它先收到这一下）：不抢
     if (tools.active || map.local?.ui.picking || picks.on.value || (map.selected && map.selected.kind !== 'party')) return false
-    const q = s.pointOf(e), hit = hitObjects(map.sceneObjects.paint.filter((i) => i.collection !== 'tiles' && i.collection !== 'notes'), q.x, q.y, 8 / s.screen().k, lightMarkerHitRadius(s.screen().k))[0]
+    const q = s.pointOf(e), hits = hitObjects(map.sceneObjects.paint.filter((i) => i.collection !== 'tiles' && i.collection !== 'notes'), q.x, q.y, 8 / s.screen().k, lightMarkerHitRadius(s.screen().k)), hit = hits[0]
     if (!hit) return false
+    // 同一类形状叠着几个（两盏灯、两段线）：用现有的「这里有几个」小卡挑
+    const same = hits.filter((i) => i.shape.type === hit.shape.type)
+    if (same.length > 1) { const [x, y] = e.pixel as [number, number]; map.overlapCard = { at: { x, y }, keys: same.map((i) => i.key) }; return true }
     map.select('object', hit.key); return true
   })
   s.onMove(report); s.onMove(() => { tip.value = null }); s.onRest(onRest); s.onWheel(() => { touched = true })

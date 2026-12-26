@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 左栏【要素】的「场景物件」和「头顶」（单元 3A，设计 §2）：分类、逐条列、单个和整类开关、点名字定位。
 //   显示什么只读 map.sceneObjects（core/map/scene-view.ts）；勾只记在本机。
-import { computed, reactive } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { VIEW_CATEGORIES, withCategory, withItem, type ViewItem } from '../../core/map/scene-view'
 import { useMapStore } from '../../stores/map'
 import Checkbox from '../kit/Checkbox.vue'
@@ -30,11 +30,20 @@ function focus(i: ViewItem): void {
   if (at && map.current) nav.pendingFocus = { ...at, scene: map.current._id }
 }
 const picked = computed(() => (map.selected?.kind === 'object' ? map.selected.id : null))
+/** 画布上点到哪一件，左栏展开它那一类并滚到那一行。 */
+const root = ref<HTMLElement | null>(null)
+watch(picked, async (key) => {
+  const item = map.sceneObjects.items.find((i) => i.key === key)
+  if (!item) return
+  open.add(item.category)
+  await nextTick()
+  root.value?.querySelector('.is-picked')?.scrollIntoView({ block: 'nearest' })
+}, { immediate: true })
 const toggle = (id: string): void => { if (!open.delete(id)) open.add(id) }
 </script>
 
 <template>
-  <div v-if="groups.length" class="mn-objs" data-testid="map-objs" @keydown.esc="map.clearSelection()">
+  <div v-if="groups.length" ref="root" class="mn-objs" data-testid="map-objs" @keydown.esc="map.clearSelection()">
     <p class="mn-objs__head">场景物件</p>
     <template v-for="g in groups" :key="g.id">
       <p v-if="g.id === 'head'" class="mn-objs__head">头顶</p>
