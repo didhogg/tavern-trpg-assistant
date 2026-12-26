@@ -94,7 +94,8 @@ const icons = createIconImages((src) => app.svc().assets.url(src), () => { iconT
 const quietLayers = (): ReadonlySet<string> => new Set(baseOf(props.level).kind === 'image' || map.basesOn(props.scene._id, props.level._id).length > 0 ? map.sceneLayers.filter((l) => l.origin?.type === 'source').map((l) => l.id) : [])
 function drawFeatures(): void { feats?.draw(map.featureItems, colorMap(map.sceneLayers), { w: props.scene.width ?? 0, h: props.scene.height ?? 0 }, quietLayers()); labels?.refresh() }
 function draw(): void { syncTiles(); syncPins(); drawFeatures(); drawObjects() }
-function doorOpen(id: string): boolean { return ((props.scene as { walls?: Array<{ _id?: string; ds?: number }> }).walls ?? []).some((w) => w._id === id && w.ds === 1) }
+/** 场景里的贴图地址：只认本机存下的和网页链接；原来指着别处世界里的文件 = 读不到。 */
+const assetUrl = (src: string): Promise<string | null> => (/^(trpg-asset\/|https?:|data:|blob:)/.test(src) ? app.svc().assets.url(src) : Promise.resolve(null))
 /** 选中的物件没勾着也临时画出来（不改勾选）；限知下看不见的本来就不在结果里。 */
 const pickedObject = (): string | null => (map.selected?.kind === 'object' ? map.selected.id : null)
 function drawObjects(): void { const v = map.sceneObjects, key = pickedObject(), held = v.items.filter((i) => i.key === key && !i.checked); objects?.draw([...v.paint, ...held].filter((i) => i.collection !== 'tiles' && i.collection !== 'notes'), key) }
@@ -109,7 +110,7 @@ function syncTiles(): void {
   dropTiles()
   if (!list.length) return
   tilesSig = sig
-  const mine = tiles = sceneTilesLayer(stage, list, { level: props.level._id, limited, resolve: (src) => (/^(trpg-asset\/|https?:|data:|blob:)/.test(src) ? app.svc().assets.url(src) : Promise.resolve(null)) })
+  const mine = tiles = sceneTilesLayer(stage, list, { level: props.level._id, limited, resolve: assetUrl })
   mine.select(map.selected?.kind === 'tile' ? map.selected.id : null)
   missTimer = setTimeout(() => { const m = mine.missing(); if (tiles !== mine || !m.tiles) return; map.sceneMissing = m; notice.value = `这个场景有 ${m.tiles} 个图块的贴图读不到（${m.srcs.length} 种），画成虚线框，其余照常显示。` }, 1500)
 }
@@ -161,7 +162,7 @@ onMounted(() => {
   s.onClick((e) => { if (tools.active || map.local?.ui.picking) return false; const [x, y] = e.pixel as [number, number], c = f.at({ x, y }); if (c?.cluster === undefined) return false; f.expand(c.cluster, s.pointOf(e)); return true }) // 数字圆：点一下放大拆开；正在放队伍、测距、画图时不拦，这一下是给它们的
   const l = labels = labelLayer(s, { mode: () => labelMode.value, items: () => map.featureItems, points: f.points, blocked, hover: focusKey, selected: () => (map.selected && map.selected.kind !== 'party' ? map.selected.id : null),
     onDraw: (p) => { root.dataset.labels = JSON.stringify(p.map((x) => [x.kind, x.text, Math.round(x.x), Math.round(x.y), ...(x.px ? [x.px, x.color ?? ''] : [])])) } })
-  objects = objectLayer(s, { doorOpen })
+  objects = objectLayer(s, { resolve: assetUrl })
   parts.push(objects)
   const p = pins = scenePins(s, { onSelect: (id) => { if (picks.on.value) picks.pin(id); else map.select('pin', id) }, onMove: movePin })
   parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value, () => { touched = true }), partyLayer(s, root), selectLayer(s), l, p, f)

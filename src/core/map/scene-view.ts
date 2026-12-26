@@ -48,6 +48,8 @@ export interface ViewItem {
   radius?: number
   bright?: number
   color?: string
+  /** 棋子贴图、门扇图的地址和贴图缩放、染色、摆法（门扇：种类、方向、翻面、开没开）。限知下的暗门不给。 */
+  art?: { src: string; scaleX?: number; scaleY?: number; tint?: string; fit?: string; door?: { type: string; direction: number; flip: boolean; open: boolean } }
   /** 画不画（勾没勾）。 */
   checked: boolean
 }
@@ -123,6 +125,8 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
   const count = new Map<string, number>()
   const numbered = (label: string): string => { const n = (count.get(label) ?? 0) + 1; count.set(label, n); return `${label} ${n}` }
 
+  const tokenArt = (t: Row): Partial<ViewItem> => { const x = isRow(t.texture) ? t.texture : {}; return str(x.src) ? { art: { src: str(x.src), scaleX: num(x.scaleX, 1), scaleY: num(x.scaleY, 1), fit: str(x.fit) || 'contain', ...(str(x.tint) && str(x.tint).toLowerCase() !== '#ffffff' ? { tint: str(x.tint) } : {}) } } : {} }
+
   for (const w of rows(s.walls)) {
     if (!onLevel(w) || !inVersion(w) || !Array.isArray(w.c)) continue
     const [x0, y0, x1, y1] = w.c as number[]
@@ -132,7 +136,9 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
     if (ask.limited && kind === 'secret') kind = 'wall'
     const sub = kind === 'wall' ? wallSub(w) : undefined
     const label = kind === 'door' ? '门' : kind === 'window' ? '窗' : kind === 'secret' ? '暗门' : sub === 'oneway' ? '单向墙' : sub === 'terrain' ? '地形墙' : '普通墙'
-    add('walls', w, kind, numbered(label), shape, sub ? { kind: sub } : {})
+    const anim = isRow(w.animation) ? w.animation : {}
+    const art = (kind === 'door' || kind === 'secret') && str(anim.texture) ? { src: str(anim.texture), door: { type: str(anim.type) || 'swing', direction: num(anim.direction, 1), flip: anim.flip === true, open: w.ds === 1 } } : undefined
+    add('walls', w, kind, numbered(label), shape, { ...(sub ? { kind: sub } : {}), ...(art ? { art } : {}) })
   }
   for (const l of rows(s.lights)) {
     if (!onLevel(l) || !inVersion(l)) continue
@@ -148,7 +154,7 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
     const home = str(t.level)
     if (!inVersion(t) || (home && home !== at)) continue
     const w = num(t.width, 1) * size, h = num(t.height, 1) * size
-    add('tokens', t, 'token', str(t.name) || numbered('棋子'), { type: 'rect', x: X(t.x), y: Y(t.y), width: w, height: h, rotation: num(t.rotation) }, {}, hidden(t))
+    add('tokens', t, 'token', str(t.name) || numbered('棋子'), { type: 'rect', x: X(t.x), y: Y(t.y), width: w, height: h, rotation: num(t.rotation) }, tokenArt(t), hidden(t))
   }
   const top = (at ? foregroundElevation(s as never, at) : null) ?? Infinity
   const tiles = new Map(rows(s.tiles).map((t) => [str(t._id), t]))

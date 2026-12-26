@@ -75,6 +75,8 @@ export interface SceneTile {
   /** tile = 官方图块（可选中）；foreground = 场景前景图（盖在上面，不能选）。 */
   kind: 'tile' | 'foreground'
   order: [number, number]; levels: string[]
+  /** 贴图染色（官方 texture.tint，正片叠底）；白色 = 不染，不写。 */
+  tint?: string
 }
 const FITS = new Set(['fill', 'contain', 'cover', 'width', 'height'])
 export function sceneTilesOf(scene: SceneData & { levels?: unknown; padding?: unknown; grid?: unknown; tiles?: unknown; shiftX?: unknown; shiftY?: unknown; background?: unknown }): SceneTile[] {
@@ -100,7 +102,7 @@ export function sceneTilesOf(scene: SceneData & { levels?: unknown; padding?: un
       rotation: num(t.rotation), alpha: Math.min(1, Math.max(0, num(t.alpha, 1))), hidden: t.hidden === true,
       src: typeof tex.src === 'string' ? tex.src : '', ...(typeof t.name === 'string' && t.name.trim() ? { name: t.name.trim() } : {}),
       fit: FITS.has(String(tex.fit)) ? tex.fit as SceneTile['fit'] : 'fill',
-      mirrorX: sx < 0, mirrorY: sy < 0, kind: 'tile',
+      mirrorX: sx < 0, mirrorY: sy < 0, kind: 'tile', ...(typeof tex.tint === 'string' && tex.tint && tex.tint.toLowerCase() !== '#ffffff' ? { tint: tex.tint } : {}),
       order: [num(t.elevation), num(t.sort, i)],
       levels: Array.isArray(t.levels) ? t.levels.filter((x): x is string => typeof x === 'string') : [],
     })

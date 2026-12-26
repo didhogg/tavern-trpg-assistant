@@ -10,9 +10,18 @@ const BADGE = 22
 
 export interface ObjectLayer { draw(items: readonly ViewItem[], selected: string | null): void; destroy(): void }
 
-export function objectLayer(stage: Stage, o: { doorOpen: (id: string) => boolean }): ObjectLayer {
+export function objectLayer(stage: Stage, o: { resolve: (src: string) => Promise<string | null> }): ObjectLayer {
   let items: readonly ViewItem[] = [], selected: string | null = null
   const glyphs = { closed: new Path2D(DOOR_GLYPH_PATHS.closed), open: new Path2D(DOOR_GLYPH_PATHS.open) }
+  // 贴图只取一次；取到了重画，取不到就一直画占位
+  const images = new Map<string, HTMLImageElement | null>()
+  const image = (src: string): HTMLImageElement | null => {
+    if (!images.has(src)) {
+      images.set(src, null)
+      void o.resolve(src).then((url) => { if (!url) return; const img = new Image(); img.onload = () => { images.set(src, img); layer.changed() }; img.src = url }).catch(() => undefined)
+    }
+    return images.get(src) ?? null
+  }
   const layer = paintLayer('mn-objects', Z.tiles + 50, (ctx, s) => {
     const at = (x: number, y: number): [number, number] => [s.ox + x * s.k, s.oy + y * s.k]
     const line = (a: [number, number], b: [number, number], color: string, blocks: Blocks, limited: boolean, hollow: boolean): void => {
@@ -46,10 +55,20 @@ export function objectLayer(stage: Stage, o: { doorOpen: (id: string) => boolean
         if (picked) { ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.lineWidth = WIDTH + 8; ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.stroke() }
         const color = i.category === 'door' ? COLOR.door : i.category === 'secret' ? COLOR.secret : i.category === 'window' ? COLOR.window : COLOR.wall
         line(a, b, color, i.category === 'window' ? 'movement' : i.category === 'secret' || i.kind === 'oneway' ? 'sight' : undefined, i.kind === 'terrain', i.category === 'secret')
-        if (i.category === 'door' && Math.hypot(b[0] - a[0], b[1] - a[1]) >= BADGE) {
+        // 门扇图沿墙段摆：长度 = 墙段长，厚度按原图比例；推拉门开着滑出去，平开门开着绕起点转 90 度
+        const art = i.art, leaf = art ? image(art.src) : null, long = Math.hypot(b[0] - a[0], b[1] - a[1])
+        if (art?.door && leaf) {
+          const d = art.door, wide = (long * leaf.naturalHeight) / leaf.naturalWidth
+          ctx.save(); ctx.translate(...a); ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]))
+          if (d.open && (d.type === 'slide' || d.type === 'ascend' || d.type === 'descend')) ctx.translate(long * d.direction, 0)
+          else if (d.open) ctx.rotate((d.direction * Math.PI) / 2)
+          if (d.flip) ctx.scale(1, -1)
+          ctx.drawImage(leaf, 0, -wide / 2, long, wide); ctx.restore()
+        }
+        if (i.category === 'door' && long >= BADGE && !leaf) {
           const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2
           disc(x, y, BADGE / 2, COLOR.door)
-          ctx.save(); ctx.translate(x - BADGE * 0.36, y - BADGE * 0.36); ctx.scale((BADGE * 0.72) / 512, (BADGE * 0.72) / 512); ctx.fillStyle = '#1b1b1b'; ctx.fill(o.doorOpen(i.id) ? glyphs.open : glyphs.closed); ctx.restore()
+          ctx.save(); ctx.translate(x - BADGE * 0.36, y - BADGE * 0.36); ctx.scale((BADGE * 0.72) / 512, (BADGE * 0.72) / 512); ctx.fillStyle = '#1b1b1b'; ctx.fill(art?.door?.open ? glyphs.open : glyphs.closed); ctx.restore()
         }
       } else if (i.shape.type === 'point') {
         const [x, y] = at(i.shape.x, i.shape.y)
@@ -61,7 +80,16 @@ export function objectLayer(stage: Stage, o: { doorOpen: (id: string) => boolean
       } else if (i.shape.type === 'rect' && i.category === 'token') {
         const { x, y, width, height, rotation } = i.shape
         boxed(x, y, width, height, rotation, () => {
-          const r = (Math.min(width, height) * s.k) / 2
+          const r = (Math.min(width, height) * s.k) / 2, art = i.art, face = art ? image(art.src) : null
+          if (art && face) {
+            // 按原图比例放进格子（fit），再乘贴图缩放
+            const w = width * s.k, h = height * s.k, fx = w / face.naturalWidth, fy = h / face.naturalHeight
+            const both = art.fit === 'fill' ? null : art.fit === 'cover' ? Math.max(fx, fy) : art.fit === 'width' ? fx : art.fit === 'height' ? fy : Math.min(fx, fy)
+            const dw = face.naturalWidth * (both ?? fx) * (art.scaleX ?? 1), dh = face.naturalHeight * (both ?? fy) * (art.scaleY ?? 1)
+            ctx.save(); ctx.scale(Math.sign(dw) || 1, Math.sign(dh) || 1); ctx.drawImage(face, -Math.abs(dw) / 2, -Math.abs(dh) / 2, Math.abs(dw), Math.abs(dh)); ctx.restore()
+            if (picked) { ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.strokeRect(-w / 2, -h / 2, w, h) }
+            return
+          }
           disc(0, 0, r, COLOR.token)
           if (picked) { ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke() }
           ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${Math.max(10, r * 0.55)}px sans-serif`

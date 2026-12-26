@@ -21,6 +21,7 @@ export interface SceneTilesLayer {
 export function sceneTilesLayer(stage: Stage, tiles: readonly SceneTile[], o: { level: string; limited: boolean; resolve: (src: string) => Promise<string | null> }): SceneTilesLayer {
   const root = document.createElement('div')
   root.className = 'mn-scenetiles'
+  root.style.isolation = 'isolate' // 图块自带的叠放序号只在这一层里排，不然会盖到墙门、网格上面
   const srcs = new Set<string>()
   let lost = 0
   const rows = tiles.filter((t) => tileOnLevel(t, o.level) && !(o.limited && t.hidden)).map((t, i) => {
@@ -32,9 +33,17 @@ export function sceneTilesLayer(stage: Stage, tiles: readonly SceneTile[], o: { 
     img.style.objectFit = t.fit === 'fill' || t.fit === 'cover' ? t.fit : 'contain'
     if (t.mirrorX || t.mirrorY) img.style.transform = `scale(${t.mirrorX ? -1 : 1}, ${t.mirrorY ? -1 : 1})`
     el.append(img); root.append(el)
+    // 染色：同一张图当蒙版铺一层颜色做正片叠底，透明边照样透明
+    let tint: HTMLElement | null = null
+    if (t.tint && !video) {
+      el.style.isolation = 'isolate'
+      tint = document.createElement('div')
+      Object.assign(tint.style, { position: 'absolute', inset: '0', background: t.tint, mixBlendMode: 'multiply', pointerEvents: 'none', transform: img.style.transform })
+      el.append(tint)
+    }
     const miss = (): void => { if (el.classList.contains('is-missing')) return; lost++; srcs.add(t.src); el.classList.add('is-missing'); img.removeAttribute('src'); img.title = t.src || '没有贴图' }
     if (!t.src) miss()
-    else void o.resolve(t.src).then((u) => { if (!u) { miss(); return } img.onerror = miss; img.src = u; if (img instanceof HTMLVideoElement) void img.play().catch(() => undefined) /* 系统不许自动播放：停在第一帧 */ }).catch(miss)
+    else void o.resolve(t.src).then((u) => { if (!u) { miss(); return } img.onerror = miss; img.src = u; if (tint) { const size = t.fit === 'fill' ? '100% 100%' : t.fit === 'cover' ? 'cover' : 'contain'; for (const [k, v] of [['mask-image', `url("${u}")`], ['mask-size', size], ['mask-position', 'center'], ['mask-repeat', 'no-repeat']]) { tint.style.setProperty(k!, v!); tint.style.setProperty(`-webkit-${k}`, v!) } } if (img instanceof HTMLVideoElement) void img.play().catch(() => undefined) /* 系统不许自动播放：停在第一帧 */ }).catch(miss)
     return { t, el, img, over: null as Over | null }
   })
   const layer = domLayer(root, Z.tiles, ({ k, ox, oy }) => {
