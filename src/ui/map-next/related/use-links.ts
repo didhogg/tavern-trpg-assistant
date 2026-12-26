@@ -1,16 +1,15 @@
 // 【关联】整块的数据（稿 §5.9.6、§5.9.12）：拿 linksOf 算好的那一份，分到四块，各自排成树；搜、数、停在哪一块、排法、哪几行开着也在这里。
 //   限知看不到的在最前面就去掉了，后面的数、搜、排都只认剩下的。这里不写存档。
+import { MAP_FLAG } from '../../../core/map/data'
 import { computed, reactive, ref, shallowReactive, watch, type ComputedRef, type Ref } from 'vue'
 import type { MapLayer } from '../../../core/map/layers'
 import { layersOn } from '../../../core/map/layers'
 import { linksOf, mentionersOf, tagsOf, type LinkItem, type LinksCtx } from '../../../core/map/links-of'
 import { sceneSecondary } from '../../../core/map/row-info'
-import { MAP_FLAG } from '../../../core/map/data'
 import { bookOfScene, pickOfBook, type Book } from '../../../core/map/book-origin'
 import { alikeName } from '../notes/area-link'
 import { extName, isPeople, parseExt, type ExtKind } from '../../../core/map/lineage'
 import { parseKey, refKey, type HolderRef, type KeyInfo } from '../../../core/map/refs'
-import { sceneTilesOf } from '../../../core/map/scene-frame'
 import { parseSourceLayerId } from '../../../core/map/content/views'
 import { actorDocName, actorItemName } from '../../../core/map/targets'
 import { nameFromHash } from '../../../library/hash-source'
@@ -23,7 +22,6 @@ import { freshFolds, useFolds, type Folds } from '../../kit/tree/folds'
 import { isBook, useRelLibrary, BOOKS } from './rel-library'
 import { CATEGORY_ORDER } from '../../libview/registry'
 import { useCategoryNames } from '../../libview/useCategoryNames'
-import { tileRows } from '../feature-model'
 import { useCampaignSpace } from '../manage-space'
 import { useNotesUi } from '../notes/use-notes'
 import { mapModel } from '../tree-model'
@@ -57,25 +55,6 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
   const map = useMapStore(), campaign = useCampaignStore(), roster = useRosterStore(), ui = useNotesUi(), lib = useRelLibrary(), catName = useCategoryNames(), space = useCampaignSpace()
   const nativeOf = (h: HolderRef): Parameters<typeof map.libRefsOf>[0] | null => (h.kind === 'scene' ? { kind: 'scene', id: h.scene } : h.kind === 'feature' ? { kind: 'feature', key: `${h.layer}/${h.feature}` } : null)
 
-  /** 图块、图钉：叫什么、在哪几层；限知下设成秘密的、已经没了的 = null。 */
-  const objects = computed(() => {
-    const out = new Map<string, { name: string; levels: readonly string[] }>()
-    for (const s of map.scenes) {
-      const raw = s as unknown as Record<string, unknown>, put = (field: string, id: string, name: string, levels: unknown): void => void out.set(`${s._id}|${field}|${id}`, { name, levels: Array.isArray(levels) ? levels.map(String) : [] })
-      const tiles = sceneTilesOf(s as never).filter((t) => t.kind === 'tile' && (ui.full.value || !t.hidden))
-      const named = tileRows(tiles, map.assetNameOf)
-      tiles.forEach((t, i) => put('tiles', t.id, named[i]!.name, t.levels))
-      const docs = new Map((Array.isArray(raw.notes) ? raw.notes as Array<Record<string, unknown>> : []).map((n) => [String(n._id), n]))
-      for (const p of map.pinsOf(s._id)) put('notes', p.id, p.name, docs.get(p.id)?.levels)
-      for (const field of ['drawings', 'walls', 'regions'] as const) {
-        const base = field === 'drawings' ? '手画' : field === 'walls' ? '墙' : '区域'
-        for (const x of Array.isArray(raw[field]) ? raw[field] as Array<Record<string, unknown>> : []) {
-          if (x && typeof x._id === 'string') put(field, x._id, field === 'regions' && typeof x.name === 'string' && x.name ? x.name : base, x.levels)
-        }
-      }
-    }
-    return out
-  })
   const layersBy = computed(() => { const m = new Map<string, MapLayer[]>(); for (const l of map.allLayers) { const a = m.get(l.scene); if (a) a.push(l); else m.set(l.scene, [l]) } return m })
   const layerAt = computed(() => new Map(map.allLayers.map((l) => [l.id, l.scene])))
   const sceneOf = (layer: string): string | null => { const at = layerAt.value.get(layer); if (at) return at; const p = parseSourceLayerId(layer), s = p ? map.mapSources.find((x) => x.id === p.source) : undefined; return s?.uses.find((u) => u.scene)?.scene ?? null }
@@ -98,7 +77,7 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     if (i.kind === 'ext') return ui.full.value
     // 限知：找不到的可能是设成了秘密，不说有这一条
     if (i.kind === 'feature') { if (map.featureAnywhere(`${i.layer}/${i.feature}`)) return true; seek(`${i.layer}/${i.feature}`); return ui.full.value }
-    if (i.kind === 'embedded') return ui.full.value || objects.value.has(`${i.scene}|${i.field}|${i.id}`)
+    if (i.kind === 'embedded') return map.thingState(i).state !== 'hidden'
     return true
   }
   // ───── 书里写的区域链接、地图插图：按区块编号找图钉、按图片找地图，现查不存 ─────
@@ -168,7 +147,7 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     held: (h) => map.heldOf(h).flatMap((x) => (x.scope === 'whole' ? [{ note: x.note }] : x.scope.map((page) => ({ note: x.note, page })))),
     pages: (note) => map.visibleById.get(note)?.pages.map((p) => p.id) ?? [],
     entries: (note, page) => map.visibleById.get(note)?.pages.find((p) => p.id === page)?.entries ?? null,
-    mentioners: (h) => mentionersOf(map.noteIndex, h, entryOf),
+    mentioners: (h) => [h, ...map.legacyRefs(h)].flatMap((x) => mentionersOf(map.noteIndex, x, entryOf)).filter((m, i, l) => l.findIndex((y) => y.note === m.note && y.page === m.page) === i),
     entryOf,
     spotsOf,
     visible,
@@ -252,7 +231,7 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     if (!l.length) return { nodes: [] as RelNode[], waiting: [] as string[] }
     return mapNodes(l, {
       roots: mapModel({ ...space.value, order: sortOf('map'), inside: 'floors' }), layers: (s) => layersOn(layersBy.value.get(s) ?? [], s, null), sceneOf, settled: (k) => settled.has(k), failed: (k) => broken.has(k),
-      object: (s, f, id) => objects.value.get(`${s}|${f}|${id}`) ?? null, levelName: (s, id) => (byId.value.get(s) as { levels?: Array<{ _id: string; name: string }> } | undefined)?.levels?.find((x) => x._id === id)?.name ?? '楼层',
+      object: (scene, field, id) => { const t = map.thingState({ scene, field, id }); return t.state === 'ok' ? t : null }, levelName: (s, id) => (byId.value.get(s) as { levels?: Array<{ _id: string; name: string }> } | undefined)?.levels?.find((x) => x._id === id)?.name ?? '楼层',
       mapLine: (s) => { const x = byId.value.get(s); return x ? sceneSecondary(x) : '' }, lostName: (k) => map.lostName(k),
     })
   })

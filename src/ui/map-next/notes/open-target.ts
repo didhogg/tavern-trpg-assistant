@@ -66,8 +66,8 @@ export function goToObject(h: { scene: string; field: string; id: string }, from
   if (!s) { toast.push('info', '这件东西所在的地图已经不在了', { ms: 3000 }); return false }
   away(() => {
     useUiStore().go('map')
-    const list = (s as unknown as Record<string, unknown>)[h.field], levels = (Array.isArray(list) ? list as Array<{ _id?: string; levels?: unknown }> : []).find((x) => x._id === h.id)?.levels, on = Array.isArray(levels) ? levels.map(String) : []
-    map.goTo(h.scene, h.field === 'tiles' ? 'tile' : h.field === 'notes' ? 'pin' : 'embedded', h.id, on, by)
+    const key = `${h.field}:${h.id}`, object = !!map.thingsOf(h.scene).byKey.get(key) && h.field !== 'tiles' && h.field !== 'notes'
+    map.goTo(h.scene, h.field === 'tiles' ? 'tile' : h.field === 'notes' ? 'pin' : object ? 'object' : 'embedded', object ? key : h.id, map.thingState(h).levels, by)
     const a = backAction(from, was)
     if (a) toast.push('info', '已在地图上定位', { actions: a, ms: 8000 })
   }, by)
@@ -98,8 +98,8 @@ function placeCard(h: PlaceInfo, from?: From): void {
  * 点到地图上的东西（稿 §5.1.10），【关联】、正文、相同正文都走这里：在地图右栏里点的，眼前这张图上的右栏直接换成它，‹ 退回来；
  * 别的图上的、认不出是哪张图的、弹窗和人物页里点的，弹它的卡片，画布不动。from = 从哪个东西上点的。
  */
-export function openPlace(h: PlaceInfo, from?: From): void {
-  const map = useMapStore(), inPane = !useModalStore().visible && useUiStore().page === 'map', scene = h.kind === 'feature' ? map.sceneOfLayer(h.layer) : h.scene
+export function openPlace(said: PlaceInfo, from?: From): void {
+  const map = useMapStore(), h = map.objectRef(said) as PlaceInfo, inPane = !useModalStore().visible && useUiStore().page === 'map', scene = h.kind === 'feature' ? map.sceneOfLayer(h.layer) : h.scene
   if (!inPane || h.kind === 'scene' || !scene || scene !== map.current?._id) { placeCard(h, from); return }
   if (h.kind === 'feature') goToPlace(`${h.layer}/${h.feature}`, undefined, undefined, 'pane'); else goToObject(h, undefined, 'pane')
 }

@@ -14,7 +14,7 @@ import { hoverRow } from '../party-hover'
 import { snapPlace } from '../party-snap'
 import { hitFeature, hitMarker, overlapTier } from '../tool-select'
 import { usePickOnMap } from '../map-pick'
-import { hitsAt, writeOn } from './hits'
+import { cardKeys, hitsAt, writeOn } from './hits'
 import { writeAsk, writePress } from '../map-write'
 import { useMapTools } from '../tools'
 import { createSheet } from './sheet'
@@ -95,7 +95,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     ask: (e, finger) => {
       const p = stage.fromScreen(stage.rel(e)), { stack, order } = hitsAt(map, p, scale(), finger)
       map.closeOverlap()
-      writeAsk.value = { x: e.clientX, y: e.clientY, on: writeOn(order, overlapTier(stack)), at: { scene: map.current!._id, x: Math.round(p.x), y: Math.round(p.y) } }
+      writeAsk.value = { x: e.clientX, y: e.clientY, on: writeOn(order, cardKeys(order, overlapTier(stack))), at: { scene: map.current!._id, x: Math.round(p.x), y: Math.round(p.y) } }
     },
   })
   function onClick(e: Pointer): void {
@@ -112,7 +112,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     map.closeOverlap(); dimPins()
     // 这个位置命中的全部东西，最该选的在前（hits.ts）。叠选卡只在点（或线）这一档有 ≥ 2 个时弹；Alt + 点击 = 选当前选中对象下面的那一个
     const { stack, order } = hitsAt(map, p, k, touch(e))
-    const tier = e.originalEvent.altKey ? null : overlapTier(stack)
+    const tier = e.originalEvent.altKey ? null : cardKeys(order, overlapTier(stack))
     if (tier) { map.overlapCard = { at: { x: e.pixel[0]!, y: e.pixel[1]! }, keys: tier }; return }
     const cur = e.originalEvent.altKey && map.selected && map.selected.kind !== 'party' ? order.findIndex((o) => o.id === map.selected!.id) : -1
     const hit = order[cur >= 0 ? Math.min(order.length - 1, cur + 1) : 0], h = hit?.kind === 'feature' ? map.featureAt(hit.id) : null

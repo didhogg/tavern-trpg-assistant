@@ -193,7 +193,6 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     })
   }
   function tilesIn(r: Rect): MultiItem[] {
-    if (map.tilesOff) return []
     return map.sceneTiles.filter((t) => { const c = Object.values(handlePoints(t, 0).scale), xs = c.map((q) => q[0]), ys = c.map((q) => q[1]); return Math.max(...xs) >= r.x0 && Math.min(...xs) <= r.x1 && Math.max(...ys) >= r.y0 && Math.min(...ys) <= r.y1 }).map((t) => ({ kind: 'tile' as const, id: t.id }))
   }
 

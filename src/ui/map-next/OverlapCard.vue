@@ -16,19 +16,24 @@ const card = computed(() => map.overlapCard)
 const colors = computed(() => colorMap(map.sceneLayers))
 const rows = computed(() => (card.value?.keys ?? []).flatMap((key): Array<{ key: string; name: string; layer: string; color: string; geom: ReturnType<typeof geomOfLayer> | undefined }> => {
   const h = map.featureAt(key)
-  const o = h ? undefined : map.sceneObjects.items.find((i) => i.key === key)
+  const o = h ? undefined : thing(key)
   if (o) return [{ key, name: o.name, layer: '场景物件', color: o.color ?? '', geom: undefined }]
   if (!h) return []
   const geom = geomOfLayer({ kind: h.layer.kind, features: [h.feature] })
   return [{ key, name: featureName(h.layer, h.feature) || '未命名', layer: h.layer.name, color: shownColor(h.layer, h.feature, colors.value.get(h.layer.id) ?? ''), geom }]
 }))
+/** 卡上的键：场景物件是「集合:编号」，图块、图钉只给编号（和它们自己选中时一样）。 */
+const thing = (key: string) => map.sceneObjects.items.find((i) => i.key === key || (i.id === key && (i.collection === 'tiles' || !!i.pinned)))
 const style = computed(() => (card.value ? { left: `${card.value.at.x + 8}px`, top: `${card.value.at.y + 8}px` } : {}))
 function choose(key: string): void {
   const h = map.featureAt(key)
   hoverRow.key = null
   map.closeOverlap()
-  if (picks.on.value) { if (h) picks.feature(key); return } // 正在挑：点了哪个就选哪个
+  const o = h ? undefined : thing(key)
+  if (picks.on.value) { if (h) picks.feature(key); else if (o?.collection === 'tiles') picks.tile(o.id); else if (o?.pinned) picks.pin(o.id); else if (o) picks.embedded(o.collection, o.id); return } // 正在挑：点了哪个就选哪个
   if (h) map.select(selectKindOf(h.layer), key)
+  else if (o?.collection === 'tiles') map.select('tile', o.id)
+  else if (o?.pinned) map.select('pin', o.id)
   else map.select('object', key)
 }
 // 选中了别的 / 换图：卡收掉

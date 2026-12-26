@@ -1,6 +1,7 @@
 // 目标登记与解析（P8-5E R2，设计 E08.1）：【相关】分组、链接选择、药丸点开看到的东西，都从这里读「这是什么、叫什么、还在不在」。
 //   每种对象登记一次（名称、图标、顺序、能不能挂笔记、能不能被链接）；界面只读登记，不为某一种写分支。
 //   纯函数：现状由调用方的 env 给（地图块、人物内核数据、资料库查询结果），这里不读存档、不写存档。
+import { sceneThings, unlisted } from './scene-view'
 import { nameFromHash } from '../../library/hash-source'
 import { extName, parseExt } from './lineage'
 import type { KeyInfo } from './refs'
@@ -25,21 +26,22 @@ export const TARGET_KINDS: readonly TargetKindDef[] = [
 export const kindDef = (kind: string): TargetKindDef | undefined => TARGET_KINDS.find((k) => k.kind === kind)
 
 const EMBEDDED_LABEL: Record<string, string> = { tiles: '图块', drawings: '手画', notes: '地图笔记标记', walls: '墙', regions: '区域', lights: '光源', sounds: '声音', tokens: '棋子', levels: '楼层' }
-export interface EmbeddedInfo { name: string; exists: boolean }
+export interface EmbeddedInfo { name: string; exists: boolean; /** 有这件，这个视角看不见：不给名字。 */ hidden?: boolean }
 
-/** 地图里一件嵌入物（图块、笔记图钉、墙、区域、手画）：在不在、叫什么。场景不在 / 这件已删 = exists:false（药丸变灰「找不到了」），不猜名字。 */
-export function embeddedInfo(scene: unknown, field: string, id: string, noteName?: (entryId: string) => string | null): EmbeddedInfo {
+/** 地图里一件嵌入物：在不在、看不看得见、叫什么。名字和秘密都照场景名单（scene-view.ts sceneThings），各处一样。场景不在 / 这件已删 = exists:false。 */
+export function embeddedInfo(scene: unknown, field: string, id: string, noteName?: (entryId: string) => string | null, limited = false): EmbeddedInfo {
   const base = EMBEDDED_LABEL[field] ?? field
   if (!object(scene) || !Array.isArray(scene[field])) return { name: base, exists: false }
-  const hit = (scene[field] as unknown[]).find((x) => object(x) && x._id === id)
-  if (!object(hit)) return { name: base, exists: false }
-  if (field === 'notes') { const n = str(hit.entryId) ? noteName?.(str(hit.entryId)) : null; return { name: n ? `笔记图钉 · ${n}` : '笔记图钉', exists: true } }
-  if (field === 'regions' || field === 'tokens') return { name: str(hit.name) || base, exists: true }
-  // 暗门叫「墙」：名字会进限知下的关联列表
-  if (field === 'walls') return { name: hit.door === 1 ? '门' : base, exists: true }
-  if (field === 'tiles') { const t = object(hit.texture) ? str(hit.texture.src) : ''; const file = t ? decodeURIComponent(t.split('/').pop() ?? '').replace(/\.[a-z0-9]+$/i, '') : ''; return { name: file && !/^[0-9a-f]{20,}$/i.test(file) ? `图块 · ${file}` : base, exists: true }
+  if (field === 'levels') { const l = (scene[field] as unknown[]).find((x) => object(x) && x._id === id); return object(l) ? { name: str(l.name) || base, exists: true } : { name: base, exists: false } }
+  const all = sceneThings(scene, { limited }), key = `${field}:${id}`, hit = all.byKey.get(key)
+  if (all.hidden.has(key)) return { name: '', exists: true, hidden: true }
+  if (!hit) {
+    const raw = unlisted(scene, field, id, limited)
+    return !raw ? { name: base, exists: false } : raw.hidden ? { name: '', exists: true, hidden: true } : { name: raw.name ? `${base} · ${raw.name}` : base, exists: true }
   }
-  return { name: base, exists: true }
+  if (field !== 'notes') return { name: hit.name, exists: true }
+  const p = (scene[field] as unknown[]).find((x) => object(x) && x._id === id) as Row, n = str(p.entryId) ? noteName?.(str(p.entryId)) : null
+  return { name: n ? `笔记图钉 · ${n}` : '笔记图钉', exists: true }
 }
 
 /** 人物里一件物品的名字：人物的完整数据（actor.doc / 战役层的 bases）里按物品编号找。没有完整数据（旧人物）= 'unknown'（人物在、物品读不出，不猜名字也不说没了）；人物不在 = null；有数据但没这件 = 'gone'。 */
@@ -78,6 +80,8 @@ export interface TargetEnv {
   /** 资料条目的名字和类别（异步查库；还没读完 = 'pending'，库里没有、没装 = 'uninstalled'，读的时候出错 = 'failed'，可以再试）。 */
   entry: (set: string, prop: string, hash: string) => { name: string; category: string } | 'pending' | 'uninstalled' | 'failed'
   noteName: (id: string) => string | null
+  /** 地图上的一件东西现在怎样（界面里由 store 回答：带视角和图钉名）；没给 = 照场景原样、全知。 */
+  thing?: (scene: string, field: string, id: string) => EmbeddedInfo
 }
 
 /** 一个键（持有者 / 目标）现在是什么样；看不见（限知）的由 env.note 返回 'hidden'，调用方不显示。 */
@@ -87,7 +91,7 @@ export function viewOfTarget(info: KeyInfo, env: TargetEnv): TargetView {
   switch (info.kind) {
     case 'scene': { const s = env.scene(info.scene); return s ? out(s.name || '未命名地图', 'ok') : out('地图', 'gone') }
     case 'feature': { const f = env.feature(info.layer, info.feature); return f ? out(f.name || '未命名', 'ok') : out('地点', 'gone') }
-    case 'embedded': { const s = env.scenes().find((x) => x._id === info.scene); const e = embeddedInfo(s, info.field, info.id, env.noteName); return out(e.name, e.exists ? 'ok' : 'gone') }
+    case 'embedded': { const e = env.thing?.(info.scene, info.field, info.id) ?? embeddedInfo(env.scenes().find((x) => x._id === info.scene), info.field, info.id, env.noteName); return out(e.name, e.exists && !e.hidden ? 'ok' : 'gone') }
     case 'actor': { const a = env.actor(info.actor); return a ? out(a.name || '未命名人物', 'ok') : out('人物', 'gone') }
     case 'item': {
       const a = env.actor(info.actor)

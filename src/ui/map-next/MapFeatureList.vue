@@ -27,12 +27,10 @@ import { hideNode, onlyNode, showNode, withShown } from '../../core/map/visibili
 import { exclusiveSiblings } from '../../core/map/layer-groups'
 import { featureHolder } from '../../core/map/note-places'
 import { usePickOnMap } from './map-pick'
-import { GEOM_ICON, behindOf, catHiddenKey, flatRows, tileRows, type FeatureRow, type FlatRow, type Tri } from './feature-model'
-import { tileCorners } from '../../core/map/scene-frame'
+import { GEOM_ICON, behindOf, catHiddenKey, flatRows, type FeatureRow, type FlatRow, type Tri } from './feature-model'
 import LayerSettingsPage from './LayerSettingsPage.vue'
-import { isSceneObjectLayer } from '../../core/map/content/views'
-import { useSceneRows, type ObjRow } from './scene-rows'
-import { VIEW_CATEGORIES, withAll } from '../../core/map/scene-view'
+import { catKey, useSceneRows, type ObjRow } from './scene-rows'
+import { centreOf, VIEW_CATEGORIES, withAll } from '../../core/map/scene-view'
 import { wantLayer } from './want-layer'
 import FeatureDisplayPage from './FeatureDisplayPage.vue'
 import { hoverRow } from './party-hover'
@@ -68,21 +66,8 @@ const displayOpen = ref(false)
 const hidden = computed(() => map.hiddenKeys)
 /** 收起着的作者分组（分组默认展开）。 */
 const closedGroups = reactive(new Set<string>())
-/** 场景物件里的图块（官方 Tile）：写了名字用名字，没写用贴图文件名，同名加「#2」；整类显隐记在本机勾选里。 */
+/** 「只看」这张图的图块记在这个键上。 */
 const tilesKey = computed(() => `tiles:${map.current?._id ?? ''}`)
-const tilesCtx = computed(() => {
-  const list = map.sceneTiles
-  if (!list.length) return undefined
-  const rows = tileRows(list, map.assetNameOf)
-  return { hiddenKey: tilesKey.value, rows, missing: map.sceneMissing.srcs.length }
-})
-/** 场景物件里的笔记图钉：整类展开 / 收起记在本机；点一行 = 选中并居中。 */
-const pinsKey = computed(() => `pins:${map.current?._id ?? ''}`)
-const pinsCtx = computed(() => {
-  const sc = map.current
-  const rows = sc ? map.pinsOf(sc._id).map((p) => ({ id: p.id, name: p.name, gone: p.gone })) : []
-  return rows.length ? { hiddenKey: pinsKey.value, rows } : undefined
-})
 function pickPin(id: string): void {
   if (picks.on.value) picks.pin(id); else map.select('pin', id)
   const p = map.current ? map.pinsOf(map.current._id).find((x) => x.id === id) : null
@@ -91,9 +76,7 @@ function pickPin(id: string): void {
 const colors = computed(() => colorMap(map.sceneLayers))
 const searching = computed(() => !!query.value.trim())
 watch(query, () => { found.value = new Map() })
-/** 早先导入的场景还带着墙、灯、棋子这几层数据：它们就是上面的场景物件，左栏不再列一遍（只改显示）。 */
-const listed = computed(() => map.sceneLayers.filter((l) => !isSceneObjectLayer(l.id)))
-const flat = computed<FlatRow[]>(() => (map.base ? flatRows(listed.value, { q: query.value, open, hidden: hidden.value, colors: colors.value, base: map.base, closedGroups, ...(searching.value ? { found: found.value } : {}), ...(tilesCtx.value ? { tiles: tilesCtx.value } : {}), ...(pinsCtx.value ? { pins: pinsCtx.value } : {}) }) : []))
+const flat = computed<FlatRow[]>(() => (map.base ? flatRows(map.sceneLayers, { q: query.value, open, hidden: hidden.value, colors: colors.value, base: map.base, closedGroups, ...(searching.value ? { found: found.value } : {}) }) : []))
 const layerRows = computed(() => flat.value.filter((r): r is Extract<FlatRow, { kind: 'layer' }> => r.kind === 'layer'))
 const levelTitle = computed(() => {
   const lv = map.level
@@ -126,20 +109,18 @@ const onLayerCheck = (v: Extract<FlatRow, { kind: 'layer' }>): void => {
 }
 /** 分组框：整组开关。显示时互斥组里每个互斥名只开第一个（同组同名一次只显示一个）；隐藏 = 整组关。 */
 function onGroupCheck(g: Extract<FlatRow, { kind: 'group' }>): void {
-  if (g.scene) { const ids = g.layerIds; const on = g.tri === 'on'; map.setHidden(withShown(withShown(hidden.value, ids, !on), [tilesKey.value], !on && !!tilesCtx.value)); if (!on) showLayers(ids); return }
   if (g.tri === 'on') { hideLayers(g.layerIds); return }
   const firstOf = new Set<string>(), keep: string[] = [], off: string[] = []
   for (const id of g.layerIds) { const ex = layerOf(id)?.meta?.exclusive; if (ex && firstOf.has(ex)) off.push(id); else { if (ex) firstOf.add(ex); keep.push(id) } }
   showLayers(keep); if (off.length) hideLayers(off)
 }
 /** 全显 / 全隐连场景物件一起；全显不带头顶。 */
-function showAll(on: boolean): void { if (on) showLayers(layerKeys.value); else hideLayers(layerKeys.value); map.setHidden(withAll(map.hiddenKeys, map.sceneObjects.items, on)) }
-const onTilesCheck = (on: boolean): void => map.setHidden(withShown(hidden.value, [tilesKey.value], on))
+function showAll(on: boolean): void { if (on) showLayers(layerKeys.value); else hideLayers(layerKeys.value); map.setHidden(withAll(map.hiddenKeys, map.sceneObjects.items, on, map.level?._id ?? '')) }
 function pickTile(id: string, e?: MouseEvent): void {
   if (!picks.on.value && e && (e.ctrlKey || e.metaKey)) { map.toggleMulti({ kind: 'tile', id }); return }
-  const t = map.sceneTiles.find((x) => x.id === id)
+  const i = map.sceneObjects.items.find((x) => x.key === `tiles:${id}`), at = i ? centreOf(i) : null
   if (picks.on.value) picks.tile(id); else map.select('tile', id)
-  if (t) { const c = tileCorners(t); map.focusOn({ x: (c[0]![0] + c[2]![0]) / 2, y: (c[0]![1] + c[2]![1]) / 2 }) }
+  if (at) map.focusOn(at)
 }
 /** 文件夹勾选：它下面的全跟着变；上级是整个关着的，勾一个 = 打开上级、只显示这一个。 */
 function onCatCheck(r: Extract<FlatRow, { kind: 'cat' }>): void {
@@ -294,7 +275,7 @@ type Item = Extract<FlatRow, { kind: 'item' }>
 type Row = TreeRow & { flat: FlatRow | null; tri?: Tri; obj?: ObjRow }
 const HEAD = 'head', selKey = computed(() => { const s = map.selected; return s && s.kind !== 'party' ? s.id : null }), headOpen = computed(() => (searching.value ? found.value.get(HEAD) ?? true : !folded.value))
 /** 展开没展开记在哪个键上。 */
-const foldKey = (r: FlatRow): string => (r.kind === 'layer' ? r.row.id : r.kind === 'cat' ? catHiddenKey(r.layerId, r.cat.id) : r.kind === 'tiles' ? tilesKey.value : r.kind === 'pins' ? pinsKey.value : r.key)
+const foldKey = (r: FlatRow): string => (r.kind === 'layer' ? r.row.id : r.kind === 'cat' ? catHiddenKey(r.layerId, r.cat.id) : r.kind === 'tiles' ? tilesKey.value : r.key)
 function look(r: FlatRow): Omit<Row, 'key' | 'kind' | 'depth' | 'path' | 'flat'> {
   switch (r.kind) {
     case 'group': return { name: r.name, icon: r.scene ? 'cube' : 'folder-simple', open: r.open, tri: r.tri, ...(r.exclusive ? { hint: '一次只显示一个' } : {}) }
@@ -338,18 +319,26 @@ const rows = computed((): Row[] => {
       out.push({ key: r.key, kind: r.kind, depth, path: above.join(' › '), flat: r, ...x, ...(picks.on.value ? { current: chosen(r) } : {}), ...(hits.length ? { hits } : q && x.open ? { dim: true } : {}) })
     }
   }
-  // 场景物件：分类照设计的次序，原来的图块、图钉、绘图行插在图块那个位置；头顶单独一组
+  /** 图块、图钉的行：勾选照场景物件，点开、右键、批量选沿用它们自己的做法。 */
+  const withOwn = (r: ReturnType<typeof objects.block>[number]): Row => {
+    const o = r.obj!, i = o.item
+    if (!i && o.category === 'tile' && r.key === catKey('tile')) {
+      const missing = map.sceneMissing.srcs.length, behind = map.behindKeys.has(tilesKey.value)
+      return { ...r, ...(behind ? { state: '只看' } : {}), ...(missing ? { hint: `${missing} 张贴图读不到` } : {}), menu: () => [behindItem(behind ? 'own' : null)], flat: { kind: 'tiles', key: r.key, open: !!r.open, on: r.tri !== 'off', count: o.all.length, missing, ind: 0 } }
+    }
+    if (i?.collection === 'tiles' && i.category === 'tile') return { ...r, ...((map.selected?.kind === 'tile' && map.selected.id === i.id && map.multi.length < 2) || inMulti('tile', i.id) ? { current: true } : {}), ...(picks.on.value ? { current: picks.has(picks.embedded('tiles', i.id)) } : {}), menu: () => tileMenu(i.id), flat: { kind: 'tile', key: r.key, id: i.id, name: i.name, ind: 0 } }
+    if (i?.pinned) return { ...r, ...(i.gone ? { hint: '笔记已删' } : {}), ...(map.selected?.kind === 'pin' && map.selected.id === i.id ? { current: true } : {}), ...(picks.on.value ? { current: picks.has(picks.embedded('notes', i.id)) } : {}), flat: { kind: 'pin', key: r.key, id: i.id, name: i.name, gone: !!i.gone, ind: 0 } }
+    return { ...r, flat: null }
+  }
+  // 场景物件：分类照设计的次序；头顶单独一组
   const cats = (head: boolean): Row[] => VIEW_CATEGORIES.filter((c) => (c.id === 'head') === head).flatMap((c): Row[] => {
-    if (c.id === 'tile' || c.id === 'pin' || (c.id === 'drawing' && map.drawingsHaveLayer)) return []
-    return objects.block(c, q, unfolded).map((r) => ({ ...r, flat: null }))
+    return objects.block(c, q, unfolded).map((r) => withOwn(r))
   })
   const things = cats(false), overhead = cats(true)
   if (things.length || split.value.scene.length) {
     out.push({ key: 'objs', kind: 'title', depth: 0, name: '场景物件', path: '场景物件', flat: null })
-    const at = things.findIndex((r) => !['door', 'window', 'secret', 'token'].includes(r.obj!.category))
-    out.push(...things.slice(0, at < 0 ? things.length : at))
+    out.push(...things)
     toRows(split.value.scene, 1, ['场景物件'])
-    if (at >= 0) out.push(...things.slice(at))
   }
   if (overhead.length) out.push({ key: 'objs-head', kind: 'title', depth: 0, name: '头顶', path: '头顶', flat: null }, ...overhead)
   if (split.value.rest.length || !out.length) {
@@ -366,15 +355,15 @@ function fold(r: Row): void {
   else { const k = foldKey(r.flat), set = r.flat.kind === 'group' ? closedGroups : open; if (on === (r.flat.kind === 'group')) set.delete(k); else set.add(k) }
 }
 function openRow(r: Row, e?: MouseEvent): void {
-  if (r.obj?.item) { objects.focus(r.obj.item); return }
   const f = r.flat
+  if (r.obj?.item && f?.kind !== 'tile' && f?.kind !== 'pin') { objects.focus(r.obj.item); return }
   if (f?.kind === 'item') pick(f.item.key, f.layerId, e); else if (f?.kind === 'tile') pickTile(f.id, e); else if (f?.kind === 'pin') pickPin(f.id); else if (r.open !== undefined) fold(r)
 }
 function check(r: Row, on: boolean): void {
   if (r.obj) { objects.check(r.obj, on); return }
   if (r.key !== HEAD && !r.flat) return
   const f = r.flat
-  if (!f) toggleGroup(); else if (f.kind === 'group') onGroupCheck(f); else if (f.kind === 'layer') onLayerCheck(f); else if (f.kind === 'cat') onCatCheck(f); else if (f.kind === 'tiles') onTilesCheck(on); else if (f.kind === 'item') onItemCheck(f.item.key, on)
+  if (!f) toggleGroup(); else if (f.kind === 'group') onGroupCheck(f); else if (f.kind === 'layer') onLayerCheck(f); else if (f.kind === 'cat') onCatCheck(f); else if (f.kind === 'item') onItemCheck(f.item.key, on)
 }
 function onMenu(k: string, r: Row | null): void {
   const f = r?.flat
@@ -391,8 +380,8 @@ watch(() => (map.selected?.kind === 'object' || map.selected?.kind === 'tile' ||
   const [kind, ...rest] = k.split(' '), id = rest.join(' ')
   if (!k) return
   if (kind === 'object') { const i = map.sceneObjects.items.find((x) => x.key === id); if (!i) return; for (const key of objects.keysFor(i)) open.add(key); void nextTick(() => tree.value?.reveal(`obj:${id}`, false)); return }
-  open.add(kind === 'tile' ? tilesKey.value : pinsKey.value)
-  void nextTick(() => tree.value?.reveal(`${kind}:${id}`, false))
+  open.add(catKey(kind!))
+  void nextTick(() => tree.value?.reveal(`obj:${kind === 'tile' ? 'tiles' : 'notes'}:${id}`, false))
 }, { immediate: true })
 watch(selKey, (k) => { // 画布上选了要素，所在层展开着：各级文件夹打开，这一行滚进视野
   const h = k ? map.featureAt(k) : null

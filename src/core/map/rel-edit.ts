@@ -2,6 +2,7 @@
 //   一条关联两头算同一条：钥匙是两头排好序拼起来，从哪头加、从哪头改都一样。
 //   存在三种地方：map.relLinks（新加的都在这）；地点、地图自己的 relatedPlaces / links / images（以前加的，没写说明就留在原处）。
 //   只动要动的那几行：别的行，连读不懂的，都是原来那个对象。
+import { legacyRefsOf, objectRefOf, presentRef } from './content/legacy-objects'
 import { MAP_FLAG } from './data'
 import { layerSceneResolver, onTableLayer } from './layer-scene'
 import { putRawFeature, rawFeature, setFeatureProps } from './content/write'
@@ -57,15 +58,17 @@ const toOf = (l: RelLink): RelTo => (l.type === 'entity' ? l.to : l.type === 'ur
 interface Hit { rel: Rel; pair: string; row: RelLink; where: { native: HolderRef; field: Field; value: unknown } | { index: number } }
 /** 和这个东西有关的每一处，两头都查；次序 = 自己格子里的、别人格子里的、relLinks 的先后。 */
 function hitsOf(map: Row, env: RelEnv, h: HolderRef): Hit[] {
-  const me = refKey(h), out: Hit[] = []
+  const me = new Set([h, ...legacyRefsOf(map.sources, h)].map(refKey)), out: Hit[] = []
+  const canon = (t: RelTo): RelTo => (t.kind === 'feature' ? objectRefOf(map.sources, t) as RelTo : t)
   const add = (row: RelLink, where: Hit['where']): void => {
-    const to = toOf(row), mine = refKey(row.holder) === me, back = !mine && row.type === 'entity' && refKey(wholeOf(row.to)) === me
+    const to = canon(toOf(row)), holder = canon(row.holder as RelTo) as HolderRef, mine = me.has(refKey(row.holder)), back = !mine && row.type === 'entity' && me.has(refKey(wholeOf(row.to)))
     if (!mine && !back) return
-    out.push({ row, where, pair: pairOf(row.holder, to), rel: { a: row.holder, to, other: mine ? to : row.holder, here: mine || row.type !== 'entity' ? null : spotOf(row.to), at: out.length, ...(row.say ? { say: row.say } : {}), ...(row.secret ? { secret: true } : {}) } })
+    out.push({ row, where, pair: pairOf(mine ? h : holder, to), rel: { a: holder, to, other: mine ? to : holder, here: mine || row.type !== 'entity' ? null : spotOf(row.to), at: out.length, ...(row.say ? { say: row.say } : {}), ...(row.secret ? { secret: true } : {}) } })
   }
   const native = (o: HolderRef, fields: readonly Field[]): void => { const p = env.props(o); if (p) for (const field of fields) for (const value of list(p[field])) { const row = moved(o, field, value); if (row) add(row, { native: o, field, value }) } }
   if (isNative(h)) native(h, ['relatedPlaces', 'links', 'images'])
-  for (const o of env.from(h)) if (refKey(o) !== me) native(o, ['relatedPlaces'])
+  for (const old of legacyRefsOf(map.sources, h)) native(old, ['relatedPlaces', 'links', 'images']) // 以前直接记在旧数据层那一件上的
+  for (const o of env.from(h)) if (!me.has(refKey(o))) native(o, ['relatedPlaces'])
   list(map.relLinks).forEach((x, index) => { const row = readRelLink(x); if (row) add(row, { index }) })
   return out
 }
@@ -286,7 +289,8 @@ export function aliveIn(map: Row): (r: TargetRef) => boolean {
     }
     return ids.has(id)
   }
-  return (r) => {
+  return (asked) => {
+    const r = presentRef(map, asked)
     if (r.kind === 'scene') return scenesById.has(r.scene)
     if (r.kind === 'embedded') return hasEmbedded(r.scene, r.field, r.id)
     if (r.kind !== 'feature') return r.kind !== 'ext'

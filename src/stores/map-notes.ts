@@ -1,5 +1,6 @@
 // 地图 store 的笔记段（UNIT 7；整改时从 stores/map.ts 拆出来，执行文档 P8-U7_笔记关联 §1）：存放处 C = map.journal[]（官方 JournalEntry）+ 笔记文件夹，
 // 加上参考图（ref-images.ts：要素 properties.images / 地图 Scene flags / 没挂接的笔记自己）。只在 useMapStore 的 setup 里调用一次，交回的动作并进 map store。
+import { sceneThings, type PinFace } from '../core/map/scene-view'
 import { computed, shallowRef, type ComputedRef } from 'vue'
 import { sceneRectOf } from '../core/map/scene-frame'
 import { MAP_FLAG, emptyMapBlock, type SceneData } from '../core/map/data'
@@ -326,22 +327,27 @@ export function useMapNotes(d: MapNotesDeps) {
     return { id, undo }
   }
   /** 这张图上插件放的笔记图钉（按视角过滤：指向看不到的篇 / 页的不返回，名字也只从看得到的内容取；指向已删笔记的留着，标「已删」）。 */
+  /** 图钉现在叫什么；指着的那篇 / 那页这个视角看不见 = null（整件当没有）。场景名单（sceneThings）和图钉图层都问它。 */
+  const pinFace = computed((): PinFace => {
+    const raw = new Set((Array.isArray(rawJournal.value) ? rawJournal.value : []).flatMap((j) => (isObject(j) ? [String(j._id)] : []))), seen = visibleById.value
+    return (p) => {
+      const note = typeof p.entryId === 'string' && p.entryId ? p.entryId : null, page = typeof p.pageId === 'string' && p.pageId ? p.pageId : null
+      const rawHas = !!note && raw.has(note), vis = note ? seen.get(note) : undefined
+      if (note && rawHas && (!vis || (page && !vis.pages.some((x) => x.id === page)))) return null
+      const pg = vis && page ? vis.pages.find((x) => x.id === page) : undefined
+      const label = typeof p.text === 'string' && p.text.trim() ? p.text.trim() : pg?.name || vis?.name || ''
+      const mine = isObject(p.flags) && isObject(p.flags[MAP_FLAG]) && (p.flags[MAP_FLAG] as Row).pin === true
+      return { name: label || (!mine ? '' : note && rawHas ? '笔记图钉' : '笔记图钉（笔记已删）'), gone: mine && !(note && rawHas) }
+    }
+  })
   function pinsOf(sceneId: string): Array<{ id: string; note: string | null; page: string | null; x: number; y: number; name: string; gone: boolean }> {
     const sc = d.scenes.value.find((s) => s._id === sceneId) as Row | undefined
     const out: Array<{ id: string; note: string | null; page: string | null; x: number; y: number; name: string; gone: boolean }> = []
-    const at = sceneRectOf((sc ?? {}) as never)
-    for (const p of Array.isArray(sc?.notes) ? sc!.notes as unknown[] : []) {
-      if (!isObject(p)) continue
-      const f = isObject(p.flags) && isObject(p.flags[MAP_FLAG]) ? p.flags[MAP_FLAG] as Row : {}
-      if (f.pin !== true || typeof p._id !== 'string' || typeof p.x !== 'number' || typeof p.y !== 'number') continue
-      const note = typeof p.entryId === 'string' && p.entryId ? p.entryId : null
-      const page = typeof p.pageId === 'string' && p.pageId ? p.pageId : null
-      const rawHas = !!note && (Array.isArray(rawJournal.value) ? rawJournal.value : []).some((j) => isObject(j) && j._id === note)
-      const vis = note ? visibleById.value.get(note) : undefined
-      if (note && rawHas && (!vis || (page && !vis.pages.some((x) => x.id === page)))) continue // 指向看不到的篇 / 页：不画、不能选
-      const pg = vis && page ? vis.pages.find((x) => x.id === page) : undefined
-      const label = typeof p.text === 'string' && p.text.trim() ? p.text.trim() : pg?.name || vis?.name || ''
-      out.push({ id: p._id, note: note && rawHas ? note : null, page, x: p.x - at.x, y: p.y - at.y, name: label || (note && rawHas ? '笔记图钉' : '笔记图钉（笔记已删）'), gone: !(note && rawHas) })
+    if (!sc) return out
+    for (const t of sceneThings(sc, { limited: (d.sight?.() ?? 'limited') === 'limited' }, { pin: pinFace.value }).list) {
+      if (!t.pinned || t.shape.type !== 'point') continue
+      const p = (sc.notes as Row[]).find((x) => x._id === t.id)!
+      out.push({ id: t.id, note: !t.gone && typeof p.entryId === 'string' ? p.entryId : null, page: typeof p.pageId === 'string' && p.pageId ? p.pageId : null, x: t.shape.x, y: t.shape.y, name: t.name, gone: !!t.gone })
     }
     return out
   }
@@ -788,7 +794,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
 
   return {
-    notes, dropBorn, markNotes, carryNotes, putNote, repointPin, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, underNote, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, originPlace, isOriginNote, isDataNote, keepNotes, restorable, restoreOrigins, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
+    notes, dropBorn, markNotes, carryNotes, putNote, repointPin, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, underNote, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, originPlace, isOriginNote, isDataNote, keepNotes, restorable, restoreOrigins, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, pinFace, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
     createNoteFolder, editNoteFolder, renameNoteFolder, putBook, bookDue, beforeEcho, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, lostName, storeImage,
   }
 }

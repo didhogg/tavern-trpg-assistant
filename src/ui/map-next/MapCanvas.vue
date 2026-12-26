@@ -17,8 +17,8 @@ import { labelLayer } from './canvas/label-layer'
 import { partyLayer, PIN_H, PIN_W } from './canvas/party-layer'
 import { scenePins, sceneTilesLayer, underLayer, type SceneTilesLayer } from './canvas/scene-layer'
 import { objectLayer, type ObjectLayer } from './canvas/object-layer'
-import { hitObjects, tileLayerList, underPictures } from '../../core/map/scene-view'
-import { lightMarkerHitRadius } from '../../core/map/vendor/atlas-lights/lightMarker'
+import { tileLayerList, underPictures } from '../../core/map/scene-view'
+import { hitsAt } from './canvas/hits'
 import { selectLayer } from './canvas/select-layer'
 import { createStage, type Pointer, type Screen, type Stage } from './canvas/stage'
 import { toolsLayer } from './canvas/tools-layer'
@@ -99,7 +99,7 @@ function draw(): void { syncUnder(); syncTiles(); syncPins(); drawFeatures(); dr
 const assetUrl = (src: string): Promise<string | null> => (/^(trpg-asset\/|https?:|data:|blob:)/.test(src) ? app.svc().assets.url(src) : Promise.resolve(null))
 /** 选中的物件没勾着也临时画出来（不改勾选）；限知下看不见的本来就不在结果里。 */
 const pickedObject = (): string | null => (map.selected?.kind === 'object' ? map.selected.id : null)
-function drawObjects(): void { const v = map.sceneObjects, key = pickedObject(), held = v.items.filter((i) => i.key === key && !i.checked); objects?.draw([...v.paint, ...held].filter((i) => i.collection !== 'tiles' && i.collection !== 'notes' && !(i.collection === 'drawings' && map.drawingsHaveLayer)), key) }
+function drawObjects(): void { const v = map.sceneObjects, key = pickedObject(), held = v.items.filter((i) => i.key === key && !i.checked); objects?.draw([...v.paint, ...held].filter((i) => i.collection !== 'tiles' && !i.pinned), key) }
 /** 场景图块：图块和贴图都没变，只是位置、大小变了就地更新；限知下秘密的不画；左栏「图块」取消勾选只留前景。 */
 let tilesSig = '', missTimer: ReturnType<typeof setTimeout> | undefined
 function dropTiles(): void { clearTimeout(missTimer); tiles?.destroy(); tiles = null; tilesSig = ''; map.sceneMissing = { tiles: 0, srcs: [] } }
@@ -112,8 +112,8 @@ function syncUnder(): void {
 }
 function syncTiles(): void {
   if (!stage) return
-  const limited = map.local?.sight === 'limited', off = map.hiddenKeys.has(`tiles:${sceneId.value}`), list = tileLayerList(props.scene, map.sceneObjects.items, off)
-  const sig = `${props.level._id}|${limited}|${off}|${list.map((t) => `${t.id}:${t.src}`).join(',')}`
+  const limited = map.local?.sight === 'limited', list = tileLayerList(props.scene, map.sceneObjects.items)
+  const sig = `${props.level._id}|${limited}|${list.map((t) => `${t.id}:${t.src}`).join(',')}`
   if (sig === tilesSig && tiles) { tiles.update(list); return }
   dropTiles()
   if (!list.length) return
@@ -122,7 +122,12 @@ function syncTiles(): void {
   mine.select(map.selected?.kind === 'tile' ? map.selected.id : null)
   missTimer = setTimeout(() => { const m = mine.missing(); if (tiles !== mine || !m.tiles) return; map.sceneMissing = m; notice.value = `这个场景有 ${m.tiles} 个图块的贴图读不到（${m.srcs.length} 种），画成虚线框，其余照常显示。` }, 1500)
 }
-function syncPins(): void { pins?.update(map.pinsOf(sceneId.value).map((p) => ({ id: p.id, x: p.x, y: p.y, name: p.name, gone: p.gone })), map.selected?.kind === 'pin' ? map.selected.id : null, !map.readOnly && !picks.on.value, litPins.value?.scene === sceneId.value ? litPins.value.ids : undefined) }
+/** 图钉也照场景物件的勾选画；选中的没勾着也临时画出来。 */
+function shownPins(): ReturnType<typeof map.pinsOf> {
+  const on = new Set(map.sceneObjects.paint.filter((i) => i.pinned).map((i) => i.id)), picked = map.selected?.kind === 'pin' ? map.selected.id : null
+  return map.pinsOf(sceneId.value).filter((p) => on.has(p.id) || p.id === picked || (litPins.value?.scene === sceneId.value && litPins.value.ids.has(p.id)))
+}
+function syncPins(): void { pins?.update(shownPins().map((p) => ({ id: p.id, x: p.x, y: p.y, name: p.name, gone: p.gone })), map.selected?.kind === 'pin' ? map.selected.id : null, !map.readOnly && !picks.on.value, litPins.value?.scene === sceneId.value ? litPins.value.ids : undefined) }
 /** 从笔记来看它的几个图钉：画面挪到把它们都放得下，只挪一次。 */
 function takeLit(): void {
   const l = litPins.value
@@ -172,19 +177,14 @@ onMounted(() => {
     onDraw: (p) => { root.dataset.labels = JSON.stringify(p.map((x) => [x.kind, x.text, Math.round(x.x), Math.round(x.y), ...(x.px ? [x.px, x.color ?? ''] : [])])) } })
   objects = objectLayer(s, { resolve: assetUrl })
   parts.push(objects)
-  const p = pins = scenePins(s, { onSelect: (id) => { if (picks.on.value) picks.pin(id); else map.select('pin', id) }, onMove: movePin })
+  const p = pins = scenePins(s, { onSelect: (id) => {
+    if (picks.on.value) { picks.pin(id); return }
+    // 图钉下面还叠着别的东西：和别处一样出「这里有几个」
+    const at = map.pinsOf(sceneId.value).find((x) => x.id === id), got = at ? hitsAt(map, at, s.screen().k).order.filter((h) => h.kind !== 'svg') : []
+    if (at && got.length > 1) { const px = s.toScreen(at); map.overlapCard = { at: { x: px.x, y: px.y }, keys: got.map((h) => h.id) }; return }
+    map.select('pin', id)
+  }, onMove: movePin })
   parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value, () => { touched = true }), partyLayer(s, root), selectLayer(s), l, p, f)
-  // 点墙、门、灯、棋子…：选中看详情（正在画图、测距、放队伍时不拦）
-  s.onClick((e) => {
-    // 要素、图钉、图块那一层已经选中了东西（它先收到这一下）：不抢
-    if (tools.active || map.local?.ui.picking || picks.on.value || (map.selected && map.selected.kind !== 'party')) return false
-    const q = s.pointOf(e), hits = hitObjects(map.sceneObjects.paint.filter((i) => i.collection !== 'tiles' && i.collection !== 'notes'), q.x, q.y, 8 / s.screen().k, lightMarkerHitRadius(s.screen().k)), hit = hits[0]
-    if (!hit) return false
-    // 同一类形状叠着几个（两盏灯、两段线）：用现有的「这里有几个」小卡挑
-    const same = hits.filter((i) => i.shape.type === hit.shape.type)
-    if (same.length > 1) { const [x, y] = e.pixel as [number, number]; map.overlapCard = { at: { x, y }, keys: same.map((i) => i.key) }; return true }
-    map.select('object', hit.key); return true
-  })
   s.onMove(report); s.onMove(() => { tip.value = null }); s.onRest(onRest); s.onWheel(() => { touched = true })
   s.map.on('pointerdrag', () => { touched = true })
   s.map.on('pointermove', onHover)
@@ -202,11 +202,11 @@ watch(() => map.featureItems, () => {
   if (!base.ownsExtent() && baseOf(props.level).kind !== 'image' && (!viewSet || phase.value === 'unsupported')) { base.applyData(false); return }
   if (viewSet && phase.value !== 'loading') draw()
 })
-watch(() => [map.sceneObjects, pickedObject()], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects() } })
+watch(() => [map.sceneObjects, pickedObject()], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins() } })
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())
 watch(() => (map.selected?.kind === 'tile' ? map.selected.id : null), (id) => tiles?.select(id))
 watch(() => [map.selected?.kind === 'pin' ? map.selected.id : null, map.readOnly, map.local?.sight, (props.scene as { notes?: unknown }).notes, map.visibleNotes, picks.on.value], syncPins)
-watch(() => [(props.scene as { tiles?: unknown }).tiles, map.local?.sight, map.hiddenKeys.has(`tiles:${sceneId.value}`)], () => { if (viewSet) syncTiles() })
+watch(() => [(props.scene as { tiles?: unknown }).tiles, map.local?.sight], () => { if (viewSet) syncTiles() })
 // 历史前进后退恢复镜头；搜索选中、居中队伍、看某个对象
 watch(() => nav.cameraRequest?.n, () => { const r = nav.cameraRequest; if (stage && r && Number.isFinite(r.zoom)) { touched = true; stage.moveTo({ center: r, zoom: r.zoom }, false) } })
 watch(() => nav.retryN, () => { if (phase.value === 'net-failed') void load() })

@@ -11,7 +11,7 @@ import { mapViewOf, sightOf } from './map-view'
 import { assignBlocker, assignImpact, assignPlayerFromLevel as assignPlayer, swapBaseAndPlayer as swapPlayerBase, swapBlocker, type LevelRef } from '../core/map/player-base'
 import { addVersion, currentVersionOf, removeVersion, renameVersion, setCurrentVersion, setVersionPlayer, setVersionSrc, shownBackgroundOf, shownPlayerOf, versionNameFromFile, versionsOf } from '../core/map/versions'
 import { mergeBlocker, mergeImpact, mergeLevelAsVersion } from '../core/map/version-merge'
-import { sceneTilesOf, tileOnLevel } from '../core/map/scene-frame'
+import { sceneTilesOf } from '../core/map/scene-frame'
 import { tilesAt } from '../core/map/scene-hit'
 import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, pluginFlags, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
 import { addFeatures, carryZ, featureOrigin, FEATURE_STYLE_KEY, kindLabel, mergeFeatureStyle, nameColumnTaken, nameText, selectKindOf, type LayerKind, asRegions } from '../core/map/layers'
@@ -29,7 +29,7 @@ import { layerSceneResolver } from '../core/map/layer-scene'
 import { areaPathOf } from '../core/map/relations'
 import { useTrail } from './map-trail'
 import { createBatch } from '../core/map/batch-run'
-import { isSceneObjectLayer, legacyViews, parseSourceLayerId } from '../core/map/content/views'
+import { legacyViews, parseSourceLayerId } from '../core/map/content/views'
 import { useMapImport } from './map-import'
 import { useMapFiles, type AlignPreview, type Guide } from './map-files'
 import { useMapCross } from './map-cross'
@@ -92,7 +92,8 @@ import type { PlaceResult } from './map-import'
 import { readPointIcon, type PointIcon } from '../core/map/point-icon'
 import { docId } from '../core/map/ids'
 import { cellSizeOf, DEFAULT_SCALE, gridOf, gridState, snapToGrid, turnIn, withGrid, withGridState, type ExactGrid, type GridSpec } from '../core/map/grid'
-import { nearestPointOf, SCENE_NEARBY, sceneView } from '../core/map/scene-view'
+import { nearestPointOf, SCENE_NEARBY, sceneThings, sceneView, unlisted, upgradeMarks } from '../core/map/scene-view'
+import { isLegacyObjectLayer, legacyRefsOf, objectRefOf } from '../core/map/content/legacy-objects'
 import type { FeatureHit } from './map-sources'
 import { readNoteLinks } from '../core/map/note-links'
 import { OBJECT_KEYS, embeddedIndex, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
@@ -280,10 +281,9 @@ export const useMapStore = defineStore('map', () => {
   const sceneTiles = computed(() => {
     const s = current.value
     if (!s) return []
-    const lv = level.value?._id, limited = local.value?.sight === 'limited'
-    // 到了层顶的图块归「头顶」，不在「图块」里重复
-    const overhead = new Set(sceneObjects.value.items.filter((i) => i.category === 'head').map((i) => i.id))
-    return sceneTilesOf(s as never).filter((t) => t.kind === 'tile' && !overhead.has(t.id) && (!lv || tileOnLevel(t, lv)) && !(limited && t.hidden))
+    // 画着的普通图块才进图块工具和点选（归层、版本、秘密、勾选都照 sceneView）
+    const shown = new Set(sceneObjects.value.items.filter((i) => i.collection === 'tiles' && i.category === 'tile' && i.checked).map((i) => i.id))
+    return sceneTilesOf(s as never).filter((t) => t.kind === 'tile' && shown.has(t.id))
   })
   /** 叠选卡（设计 §9.5 / D22 第 2 条）：同一位置有 ≥ 2 个点（或 ≥ 2 条线）时在点击处弹的小卡；at = 画布容器里的位置。界面态，不存。 */
   /** 当前画布上 SVG 底图的实体索引（MapCanvas 建、离开时放掉；core/map/svg-entities.ts）：点选、详情、居中读它。没有 = null。 */
@@ -293,14 +293,14 @@ export const useMapStore = defineStore('map', () => {
   const overlapCard = shallowRef<{ at: { x: number; y: number }; keys: string[] } | null>(null)
   const closeOverlap = (): void => { overlapCard.value = null }
   /** 这个位置命中的全部场景图块，上面的在前（图块很大：不参与叠选卡，只给 Alt 点击往下选用）。 */
-  /** 左栏「图块」整类没勾，或勾了只看：点不中。 */
-  const tilesOff = computed(() => { const k = `tiles:${current.value?._id ?? ''}`; return hiddenKeys.value.has(k) || behindKeys.value.has(k) })
+  /** 「只看」的图块点不中。 */
+  const tilesBehind = (): boolean => behindKeys.value.has(`tiles:${current.value?._id ?? ''}`)
   function sceneTilesAtPoint(p: { x: number; y: number }): string[] {
-    if (tilesOff.value) return []
+    if (tilesBehind()) return []
     return tilesAt(sceneTiles.value, p.x, p.y).map((t) => t.id)
   }
   function pickSceneTile(p: { x: number; y: number }, below = false): { id: string } | null {
-    const list = tilesOff.value ? [] : tilesAt(sceneTiles.value, p.x, p.y)
+    const list = tilesBehind() ? [] : tilesAt(sceneTiles.value, p.x, p.y)
     if (!list.length) return null
     const cur = selected.value?.kind === 'tile' ? list.findIndex((t) => t.id === selected.value!.id) : -1
     return list[below && cur >= 0 ? Math.min(list.length - 1, cur + 1) : 0]!
@@ -914,7 +914,7 @@ export const useMapStore = defineStore('map', () => {
     return all.map((l) => (l.features.some((f) => f.gm) ? { ...l, features: l.features.filter((f) => !f.gm) } : l))
   })
   /** 当前图当前层上的图层。 */
-  const sceneLayers = computed<MapLayer[]>(() => (current.value ? layersOn(allLayers.value, current.value._id, level.value?._id ?? null) : []))
+  const sceneLayers = computed<MapLayer[]>(() => (current.value ? layersOn(allLayers.value, current.value._id, level.value?._id ?? null).filter((l) => !isLegacyObjectLayer((raw.value as { sources?: unknown } | undefined)?.sources, l.id)) : []))
   /** 当前层的底图。 */
   const base = computed(() => effectiveBase(level.value, !!current.value && !!level.value && fileApi.basesOn(current.value._id, level.value._id).length > 0))
   /** 一层数据在当前底图上画不画得了。 */
@@ -929,7 +929,7 @@ export const useMapStore = defineStore('map', () => {
     for (const s of scenes.value) {
       for (const lv of levelsOf(s)) {
         const b = effectiveBase(lv, fileApi.basesOn(s._id, lv._id).length > 0)
-        const bad = layersOn(allLayers.value, s._id, lv._id).flatMap((l) => { if (l.meta?.geometry === 'no' || isSceneObjectLayer(l.id)) return []; const d = drawState(b, l); return d.state === 'mismatch' ? [{ layer: l.id, name: l.name, reason: d.reason, level: l.level ?? null }] : [] })
+        const bad = layersOn(allLayers.value, s._id, lv._id).flatMap((l) => { if (l.meta?.geometry === 'no' || isLegacyObjectLayer((raw.value as { sources?: unknown } | undefined)?.sources, l.id)) return []; const d = drawState(b, l); return d.state === 'mismatch' ? [{ layer: l.id, name: l.name, reason: d.reason, level: l.level ?? null }] : [] })
         if (!bad.length) continue
         if (!out.has(s._id)) out.set(s._id, new Map())
         out.get(s._id)!.set(lv._id, bad)
@@ -952,7 +952,7 @@ export const useMapStore = defineStore('map', () => {
   const hiddenKeys = computed(() => {
     const s = current.value
     if (!s) return new Set<string>()
-    return effectiveHidden(ui.value?.hidden[s._id], () => defaultsOf(s))
+    return upgradeMarks(effectiveHidden(ui.value?.hidden[s._id], () => defaultsOf(s)), s._id)
   })
   /** 只看（稿 §3.2.1）：画出来当背景，在地图上点不中，也不进附近。用户自己勾的，不看是哪一种东西。 */
   const behindKeys = computed((): ReadonlySet<string> => new Set(current.value ? ui.value?.behind[current.value._id] ?? [] : []))
@@ -1413,7 +1413,7 @@ export const useMapStore = defineStore('map', () => {
   /** 现在画着、又点得中的对象（键）。 */
   const drawnKeys = computed(() => new Set([...pickItems.value.regions, ...pickItems.value.streets, ...pickItems.value.markers].map((x) => x.key)))
   /** 右栏附近实际列出的行：左栏没勾的（整层、文件夹、单个对象）不列，和画布同一个结果（12-17、12-23 驾驶员定；后端 nearby 原样保留，供以后送 AI）。每一行都叫得出名字：没名字的写它的分类。 */
-  const nearbyVisible = computed(() => [...nearby.value.filter((r) => drawnKeys.value.has(r.key)).map((r) => { const h = r.name.trim() ? null : featureAt(r.key); return h ? { ...r, name: featureName(h.layer, h.feature) } : r }), ...nearbyObjects()])
+  const nearbyVisible = computed(() => onePerArea([...nearby.value.filter((r) => drawnKeys.value.has(r.key)).map((r) => { const h = r.name.trim() ? null : featureAt(r.key); return h ? { ...r, name: featureName(h.layer, h.feature) } : r }), ...nearbyObjects()], () => current.value?._id ?? ''))
   /** 场景里有叙事意义的东西（sceneView.narrative：图钉、有名区域、棋子、挂过笔记的对象）。勾选只管画布，这里不看。 */
   function nearbyObjects(): NearbyRow[] {
     const me = partyMarker.value, width = current.value?.width ?? 0
@@ -1422,7 +1422,7 @@ export const useMapStore = defineStore('map', () => {
     return sceneObjects.value.narrative.flatMap((i) => {
       const at = nearestPointOf(i, me.x, me.y)
       if (!at || measure(at.x - me.x, at.y - me.y) > range) return []
-      return [{ key: i.key, name: narrativeName(current.value!._id, i.key, i.name), kind: 'place' as const, layerId: SCENE_NEARBY, distancePercent: (measure(at.x - me.x, at.y - me.y) / width) * 100, direction: directionFor(at.x - me.x, at.y - me.y), location: at }]
+      return [{ key: i.key, name: i.name, kind: 'place' as const, layerId: SCENE_NEARBY, distancePercent: (measure(at.x - me.x, at.y - me.y) / width) * 100, direction: directionFor(at.x - me.x, at.y - me.y), location: at }]
     })
   }
   function chainFor(p?: PositionData) {
@@ -1637,26 +1637,53 @@ export const useMapStore = defineStore('map', () => {
   const measureRule = shallowRef<((grid: GridSpec, waypoints: readonly { x: number; y: number }[]) => Promise<number>) | null>(null)
   const walls = computed(() => (current.value ? wallsOf(current.value, level.value?._id) : []))
   /** 这一层现在看得见什么（唯一计算点 core/map/scene-view.ts）：左栏、画布、附近、搜索都读它。 */
+  // ───────── 场景物件：唯一名单在 core/map/scene-view.ts，这里只有「现在怎样」这一个问法 ─────────
+  const mapSourcesRaw = (): unknown => (raw.value as { sources?: unknown } | undefined)?.sources
+  /** 指着旧内嵌数据层的键 → 场景物件（只在读的时候换）。 */
+  const objectRef = <T extends { kind: string }>(ref: T): ReturnType<typeof objectRefOf<T>> => objectRefOf(mapSourcesRaw(), ref)
+  const legacyRefs = (ref: { kind: string }): ReturnType<typeof legacyRefsOf> => legacyRefsOf(mapSourcesRaw(), ref)
+  const limitedNow = (): boolean => local.value?.sight === 'limited'
+  /** 书里同一个区块编号的图钉和区块，附近和搜索只出图钉那一条（按编号认，不按名字认）。 */
+  function onePerArea<T extends { key: string }>(list: readonly T[], sceneOfRow: (r: T) => string): T[] {
+    const told = list.map((r) => {
+      const scene = sceneOfRow(r), note = r.key.startsWith('notes:') ? (byId.value.get(scene) as unknown as { notes?: Array<Record<string, any>> } | undefined)?.notes?.find((n) => n._id === r.key.slice(6)) : null // eslint-disable-line @typescript-eslint/no-explicit-any -- 场景原件按原样读
+      const hit = note ? null : noteApi.featureAnywhere(r.key), props = (note ?? hit?.feature.properties) as Record<string, any> | undefined // eslint-disable-line @typescript-eslint/no-explicit-any -- 同上
+      const area = (props?.libRef ?? props?.flags?.[MAP_FLAG]?.libRef)?.area
+      return { r, at: typeof area === 'string' && area ? `${scene}|${area}` : '', shape: !!hit?.feature.geometry?.type.includes('Polygon') }
+    })
+    const pinned = new Set(told.flatMap((x) => (x.at && !x.shape ? [x.at] : [])))
+    return told.flatMap((x) => (x.shape && pinned.has(x.at) ? [] : [x.r]))
+  }
   /** 这张图上挂了笔记的场景物件（集合:编号）。 */
-  const heldOn = (scene: string): Set<string> => new Set(readNoteLinks((raw.value as { noteLinks?: unknown } | undefined)?.noteLinks).flatMap((l) => (l.holder.kind === 'embedded' && l.holder.scene === scene ? [`${l.holder.field}:${l.holder.id}`] : [])))
-  /** 这张图的绘图已经有自己的数据层（画布和左栏都由它管）：场景物件那边不再画第二遍。 */
-  const drawingsHaveLayer = computed(() => sceneLayers.value.some((l) => parseSourceLayerId(l.id)?.item.endsWith('/drawings')))
-  const sceneObjects = computed(() => sceneView(current.value, { level: level.value?._id ?? '', limited: local.value?.sight === 'limited', marks: hiddenKeys.value, held: heldOn(current.value?._id ?? '') }))
-  /** 图钉显示的名字跟着笔记走。 */
-  const narrativeName = (scene: string, key: string, name: string): string => (key.startsWith('notes:') ? noteApi.pinsOf(scene).find((p: { id: string }) => p.id === key.slice(6))?.name ?? name : name)
-  /** 顶栏搜索里的场景物件：每张图每层各过一遍 sceneView（同一件只出一次）。 */
+  const heldOn = (scene: string): Set<string> => new Set(readNoteLinks((raw.value as { noteLinks?: unknown } | undefined)?.noteLinks).flatMap((l) => { const h = objectRef(l.holder); return h.kind === 'embedded' && h.scene === scene ? [`${h.field}:${h.id}`] : [] }))
+  const faces = computed(() => ({ pin: noteApi.pinFace.value, asset: (src: string) => tileOrigin.assetNameOf(src) }))
+  const viewOfScene = (scene: unknown, levelId: string, marks: ReadonlySet<string>, sceneId: string): ReturnType<typeof sceneView> => sceneView(scene, { level: levelId, limited: limitedNow(), marks, held: heldOn(sceneId), faces: faces.value })
+  /** 这一层现在看得见什么：左栏、画布、附近、右栏都读它。 */
+  const sceneObjects = computed(() => viewOfScene(current.value, level.value?._id ?? '', hiddenKeys.value, current.value?._id ?? ''))
+  /** 整张图这个视角看得见的东西。 */
+  const thingsOf = (sceneId: string): ReturnType<typeof sceneThings> => sceneThings(byId.value.get(sceneId), { limited: limitedNow() }, faces.value)
+  /** 这件东西现在：在 / 看不见 / 没了。「没了」只在原件里真没有时给；看不见的不给名字。 */
+  function thingState(ref: { scene: string; field: string; id: string }): { state: 'ok' | 'hidden' | 'gone'; name: string; levels: string[] } {
+    const s = byId.value.get(ref.scene), none = { name: '', levels: [] as string[] }
+    if (!s) return { state: 'gone', ...none }
+    if (ref.field === 'levels') { const l = levelsOf(s).find((x) => x._id === ref.id); return l ? { state: 'ok', name: l.name, levels: [l._id] } : { state: 'gone', ...none } }
+    const all = thingsOf(ref.scene), key = `${ref.field}:${ref.id}`, hit = all.byKey.get(key)
+    if (hit) return { state: 'ok', name: hit.name, levels: hit.levels }
+    const extra = all.hidden.has(key) ? null : unlisted(s, ref.field, ref.id, limitedNow())
+    return extra && !extra.hidden ? { state: 'ok', name: extra.name, levels: [] } : { state: extra || all.hidden.has(key) ? 'hidden' : 'gone', ...none }
+  }
+  /** 顶栏搜索里的场景物件：整张图过一遍，挑有叙事意义的。 */
   function searchObjects(text: string, scenesWanted: ReadonlyArray<{ _id: string }>): FeatureHit[] {
     const q = text.normalize('NFKC').trim().toLowerCase()
     if (!q) return []
     const out: FeatureHit[] = []
     for (const s of scenesWanted) {
-      const full = byId.value.get(s._id) as unknown as { levels?: Array<{ _id: string }> } | undefined, seen = new Set<string>(), held = heldOn(s._id)
+      const full = byId.value.get(s._id) as unknown as { levels?: Array<{ _id: string }> } | undefined, seen = new Set<string>()
       for (const lv of full?.levels?.length ? full.levels : [{ _id: '' }]) {
-        for (const i of sceneView(full, { level: lv._id, limited: local.value?.sight === 'limited', marks: new Set(), held }).narrative) {
-          const label = narrativeName(s._id, i.key, i.name)
-          if (seen.has(i.key) || !label.normalize('NFKC').toLowerCase().includes(q)) continue
+        for (const i of viewOfScene(full, lv._id, new Set(), s._id).narrative) {
+          if (seen.has(i.key) || !i.name.normalize('NFKC').toLowerCase().includes(q)) continue
           seen.add(i.key)
-          out.push({ key: i.key, label, layer: SCENE_NEARBY, layerName: '场景物件', scene: s._id, ...(lv._id ? { level: lv._id } : {}) })
+          out.push({ key: i.key, label: i.name, layer: SCENE_NEARBY, layerName: '场景物件', scene: s._id, ...(lv._id ? { level: lv._id } : {}) })
         }
       }
     }
@@ -2287,6 +2314,13 @@ export const useMapStore = defineStore('map', () => {
   watch(ownerKey, () => placeApi.dropAreas())
   /** 跳到一个要素（笔记、关联、搜索结果）。新来源里还没读出的：先按编号取出来再跳（取不到用提示报，不静默）。 */
   function goToFeature(key: string, from?: 'pane'): void {
+    const cut = key.lastIndexOf('/'), old = cut > 0 ? objectRef({ kind: 'feature', layer: key.slice(0, cut), feature: key.slice(cut + 1) }) : null
+    if (old?.kind === 'embedded') { // 旧内嵌数据层的键：去它现在的场景物件
+      const o = old as { scene: string; field: string; id: string }, t = thingState(o)
+      if (t.state !== 'ok') throw new Error('这个东西已经不在图上了')
+      goTo(o.scene, o.field === 'tiles' ? 'tile' : o.field === 'notes' ? 'pin' : 'object', o.field === 'tiles' || o.field === 'notes' ? o.id : `${o.field}:${o.id}`, t.levels, from)
+      return
+    }
     const h = noteApi.featureAnywhere(key)
     if (!h && parseSourceLayerId(key.slice(0, Math.max(0, key.indexOf('/'))))) { // 来源子层没读出的要素：先按编号取
       void src.ensureFeature(key).then(() => { if (noteApi.featureAnywhere(key)) goToFeature(key, from); else useToastStore().push('error', '这个东西已经不在图上了') }, (e: unknown) => useToastStore().push('error', `没能打开：${e instanceof Error ? e.message : String(e)}`))
@@ -2385,7 +2419,7 @@ export const useMapStore = defineStore('map', () => {
   function searchFeatures(text: string, opts: { scene?: string | null; atlas?: string | null; limit?: number } = {}) {
     const only = opts.atlas ? scenes.value.filter((s) => atlasOf(s) === opts.atlas).map((s) => s._id) : null
     const wanted = opts.scene ? scenes.value.filter((s) => s._id === opts.scene) : only ? scenes.value.filter((s) => only.includes(s._id)) : scenes.value
-    return src.searchFeatures(text, { scene: opts.scene ?? null, scenes: only, limit: opts.limit }).then((hits) => [...hits, ...searchObjects(text, wanted)].slice(0, opts.limit ?? Number.POSITIVE_INFINITY))
+    return src.searchFeatures(text, { scene: opts.scene ?? null, scenes: only, limit: opts.limit }).then((hits) => onePerArea([...hits.filter((h) => !isLegacyObjectLayer(mapSourcesRaw(), h.layer)), ...searchObjects(text, wanted)], (h) => h.scene).slice(0, opts.limit ?? Number.POSITIVE_INFINITY))
   }
 
   const tileOrigin = useMapTileOrigin({ sources, loaded: () => src.loadedSources.value, svc: () => app.svc().mapContent })
@@ -2417,9 +2451,9 @@ export const useMapStore = defineStore('map', () => {
     adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, discardFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, paneTop, areasAround, goTo, sceneOfLayer, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
-    noteBooks: noteBooksNow, booksHere, placeBook: bookApi.placeBook, beforeImport, ...noteApi, saidColumns: origins.saidColumns, originsSettled: origins.originsSettled, originUrlsOf: origins.originUrlsOf, wikiSources: origins.wikiSources, setSourceWikiBase: src.setSourceWikiBase, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, sceneObjects, drawingsHaveLayer, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
+    noteBooks: noteBooksNow, booksHere, placeBook: bookApi.placeBook, beforeImport, ...noteApi, saidColumns: origins.saidColumns, originsSettled: origins.originsSettled, originUrlsOf: origins.originUrlsOf, wikiSources: origins.wikiSources, setSourceWikiBase: src.setSourceWikiBase, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, sceneObjects, thingsOf, thingState, objectRef, legacyRefs, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
     attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, deleteTable: fileApi.deleteTable, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, sourceItems: (id: string) => src.loadedSources.value.get(id)?.items ?? null, rasterBandInfo: src.rasterBandInfo, rasterRenderTile: src.rasterRenderTile, rasterRefOf: src.rasterRefOf, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature, retryFeature: src.retryFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
-    deletionLoss, tableLayers, ...tableApi, dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, behindKeys, setBehind, isBehind, pickItems, tilesOff, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureAreas, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
+    deletionLoss, tableLayers, ...tableApi, dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, behindKeys, setBehind, isBehind, pickItems, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureAreas, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }
 })

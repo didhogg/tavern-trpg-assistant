@@ -51,9 +51,9 @@ describe('sceneView', () => {
     expect(hitObjects([holed], 50, 50, 1).length).toBe(0)
   })
   it('全显不带头顶、全隐连头顶；单件开关在整类开着和关着时都对', () => {
-    const all = sceneView(scene, { level: 'L1', limited: false, marks: new Set(withAll(new Set(), view(false).items, true)) })
+    const all = sceneView(scene, { level: 'L1', limited: false, marks: new Set(withAll(new Set(), view(false).items, true, 'L1')) })
     expect(ids(all.items.filter((i) => !i.checked))).toEqual(['L2'])
-    const none = sceneView(scene, { level: 'L1', limited: false, marks: new Set(withAll(new Set(), view(false).items, false)) })
+    const none = sceneView(scene, { level: 'L1', limited: false, marks: new Set(withAll(new Set(), view(false).items, false, 'L1')) })
     expect(none.paint).toEqual([])
     const wall = view(false).items.find((i) => i.id === 'plain')!
     expect(ids(view(false, withItem(new Set(), wall, true)).paint)).toContain('plain')
@@ -75,11 +75,11 @@ describe('图块那一层画哪些', () => {
     levels: [{ _id: 'a', name: '一层', elevation: { bottom: 0, top: 10 }, foreground: { src: 'fg.webp' }, visibility: { levels: ['b', 'b', 'a', '没有这层'] } }, { _id: 'b', name: '二层', elevation: { bottom: 10, top: 20 }, background: { src: 'up.webp' } }],
     tiles: [{ _id: 'floor', x: 0, y: 0, width: 100, height: 100, elevation: 0, levels: ['a'] }, { _id: 'roof', x: 0, y: 0, width: 100, height: 100, elevation: 10, levels: ['a'] }],
   }
-  const list = (marks: string[], tilesOff = false) => tileLayerList(scene, sceneView(scene, { level: 'a', limited: false, marks: new Set(marks) }).items, tilesOff).map((t) => t.id)
+  const list = (marks: string[]) => tileLayerList(scene, sceneView(scene, { level: 'a', limited: false, marks: new Set(marks) }).items).map((t) => t.id)
   it('默认不盖屋顶、前景和上层；勾上头顶才画；图块整类关掉只剩勾上的头顶', () => {
     expect(list([])).toEqual(['floor'])
-    expect(list([categoryMark('head')]).sort()).toEqual(['floor', 'foreground:a', 'level:b', 'roof'])
-    expect(list([categoryMark('head')], true).sort()).toEqual(['foreground:a', 'level:b', 'roof'])
+    expect(list([categoryMark('head', 'a')]).sort()).toEqual(['floor', 'foreground:a', 'level:b', 'roof'])
+    expect(list([categoryMark('head', 'a'), categoryMark('tile')]).sort()).toEqual(['foreground:a', 'level:b', 'roof'])
   })
 })
 

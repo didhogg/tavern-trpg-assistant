@@ -2,6 +2,7 @@
 //   纯函数：收删之前、删之后的地图块。每条删除路径都走这里，不各写各的。
 //   认「没了」只看两份存档：之前还在、之后不在。以前就已经不在的那些行原样留着；换文件没对上的不是删除，不走这里。
 //   交回 patch 就能只把动过的几处还回去（撤销）；整份快照撤销的地方用不着它。
+import { presentRef } from './content/legacy-objects'
 import { MAP_FLAG } from './data'
 import { noteRefs } from './journal'
 import { readNoteLinks } from './note-links'
@@ -29,8 +30,8 @@ export interface CutPatch { rel: RelPatch['rel']; cells: RelPatch['cells']; link
 /** 之前还在、之后没了的（人物、物品不归地图管，由调用方给 also）。 */
 export function deadBetween(before: Row, next: Row, also: readonly TargetRef[] = []): Dead {
   const was = aliveIn(before), now = aliveIn(next), said = new Set(also.map(refKey)), people = new Set(also.flatMap((r) => (r.kind === 'actor' ? [r.actor] : []))), memo = new Map<string, boolean>()
-  return (r) => {
-    const k = refKey(r), hit = memo.get(k)
+  return (asked) => {
+    const r = presentRef(before, asked), k = refKey(r), hit = memo.get(k)
     if (hit !== undefined) return hit
     const v = said.has(k) || (r.kind === 'item' && people.has(r.actor)) || ((r.kind === 'scene' || r.kind === 'embedded' || r.kind === 'feature') && was(r) && !now(r))
     memo.set(k, v)

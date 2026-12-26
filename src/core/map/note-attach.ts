@@ -5,6 +5,7 @@
 //     其余（指定页、人物、物品、条目、图块…、地图的追加笔记） → map.noteLinks[]
 //   换范围是一次明确的替换：旧位置同次清掉，不会两处都有，也不会解除后旧关系复活。
 //   用到临时页号（#序号）时，在同一次提交里先给原页补真编号、更新旧指向（journal.stabilizePages）。
+import { legacyHasNote, legacyRefsOf, objectRefOf } from './content/legacy-objects'
 import { setFeatureProps } from './content/write'
 import { parseSourceLayerId } from './content/views'
 import { editKey } from './sources/records'
@@ -120,11 +121,11 @@ function rowsOf(block: Row, holder: HolderRef, native: readonly string[]): HeldR
     const s = list(block.scenes).find((x) => x._id === holder.scene)
     if (s && typeof s.journal === 'string' && s.journal) all.push({ note: s.journal, page: typeof s.journalEntryPage === 'string' && s.journalEntryPage ? s.journalEntryPage : null })
   }
-  for (const l of linksOf(block.noteLinks).get(refKey(holder)) ?? []) all.push({ note: l.note, page: l.page ?? null })
+  for (const h of [holder, ...legacyRefsOf(block.sources, holder)]) for (const l of linksOf(block.noteLinks).get(refKey(h)) ?? []) all.push({ note: l.note, page: l.page ?? null })
   const whole = new Set(all.filter((r) => r.page === null).map((r) => r.note)), seen = new Set<string>()
   return all.flatMap((r) => { const row = whole.has(r.note) ? { note: r.note, page: null } : r, k = `${row.note}|${row.page ?? ''}`; if (seen.has(k)) return []; seen.add(k); return [row] })
 }
-export const heldRows = (block: Row, holder: HolderRef, nativeNotes: AttachDeps['nativeNotes']): HeldRow[] => rowsOf(block, holder, holder.kind === 'feature' ? nativeNotes(holder) : [])
+export const heldRows = (block: Row, holder: HolderRef, nativeNotes: AttachDeps['nativeNotes']): HeldRow[] => rowsOf(block, holder, holder.kind === 'feature' ? nativeNotes(holder) : legacyRefsOf(block.sources, holder).flatMap((old) => nativeNotes(old)))
 /** 一个持有者现在挂着哪些笔记（原生槽 + 扩展合并读取）：整篇 / 指定页。 */
 export function heldBy(block: Row, holder: HolderRef, nativeNotes: AttachDeps['nativeNotes']): Array<{ note: string; scope: 'whole' | string[] }> {
   const out = new Map<string, 'whole' | string[]>()
@@ -143,7 +144,9 @@ function writeRows(block: Row, holder: HolderRef, rows: readonly HeldRow[]): Row
     next = { ...next, scenes: list(next.scenes).map((s) => (s._id === holder.scene ? { ...s, journal: rows[0]?.note ?? null, journalEntryPage: rows[0]?.page ?? null } : s)) }
     links = rows.slice(1)
   }
-  const hk = refKey(holder), all = [...readNoteLinks(next.noteLinks).filter((l) => refKey(l.holder) !== hk), ...links.map((r) => ({ holder, note: r.note, ...(r.page ? { page: r.page } : {}) }))]
+  // 这件东西在旧数据层那一件上直接写着的笔记，一起清掉（现在的先后都记在 noteLinks）
+  for (const old of legacyRefsOf(next.sources, holder)) if (legacyHasNote(next.sources, old)) next = setFeatureProps(next, old.layer, [old.feature], { note: undefined })
+  const hk = refKey(holder), all = [...readNoteLinks(next.noteLinks).filter((l) => refKey(objectRefOf(next.sources, l.holder)) !== hk), ...links.map((r) => ({ holder, note: r.note, ...(r.page ? { page: r.page } : {}) }))]
   return all.length || Array.isArray(next.noteLinks) ? { ...next, noteLinks: all } : next
 }
 /**

@@ -52,13 +52,14 @@ export function useNotePlaces() {
         if (sourceLayerScene(map.mapSources, h.layer) !== null && !lost.value.has(key)) return 'wait'
         return ui.full.value ? 'gone' : 'hidden'
       }
-      case 'embedded': case 'actor': case 'item': return ui.view(h).state === 'gone' ? 'gone' : 'ok'
+      case 'embedded': { const s = map.thingState(h).state; return s }
+      case 'actor': case 'item': return ui.view(h).state === 'gone' ? 'gone' : 'ok'
       case 'entry': return 'ok'
     }
   }
   const attached = computed(() => {
     const at = new Map<string, HolderRef>()
-    for (const n of map.visibleNotes) for (const k of [noteKey(n.id), ...n.pages.map((p) => noteKey(n.id, p.id))]) for (const c of map.noteIndex.incoming(k)) if (c.reason === 'attach' && !at.has(c.source)) { const h = parseKey(c.source); if (h && h.kind !== 'note' && h.kind !== 'page' && h.kind !== 'ext') at.set(c.source, h) }
+    for (const n of map.visibleNotes) for (const k of [noteKey(n.id), ...n.pages.map((p) => noteKey(n.id, p.id))]) for (const c of map.noteIndex.incoming(k)) if (c.reason === 'attach') { const said = parseKey(c.source), h = said ? map.objectRef(said) : null; if (h && h.kind !== 'note' && h.kind !== 'page' && h.kind !== 'ext') at.set(refKey(h as HolderRef), h as HolderRef) }
     return [...at.values()].map((holder) => ({ holder, state: stateOf(holder), notes: map.heldRowsOf(holder).flatMap((r) => units(r.note, r.page)) }))
   })
   // 还没读出来的地点：按编号去取。一个只问一次

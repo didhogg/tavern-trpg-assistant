@@ -10,7 +10,7 @@ import { useModalStore } from '../../stores/modal'
 import { usePickStore, type PickJob, type Picked } from '../../stores/pick'
 import { useToastStore } from '../../stores/toast'
 import { useUiStore } from '../../stores/ui'
-import { hitsAt } from './canvas/hits'
+import { cardKeys, hitsAt } from './canvas/hits'
 import { tileRows } from './feature-model'
 import { useMapNav } from './nav'
 import { overlapTier } from './tool-select'
@@ -64,10 +64,12 @@ export function usePickOnMap() {
   /** 点在图上：和平时同一份命中，叠在一起的照旧先出叠选卡。 */
   function click(p: Pt, scale: number, touch: boolean, pixel: readonly number[]): void {
     map.closeOverlap()
-    const { stack, order } = hitsAt(map, p, scale, touch), tier = overlapTier(stack), hit = order[0]
+    const { stack, order } = hitsAt(map, p, scale, touch), tier = cardKeys(order, overlapTier(stack)), hit = order[0]
     if (tier) map.overlapCard = { at: { x: pixel[0]!, y: pixel[1]! }, keys: tier }
     else if (hit?.kind === 'feature') feature(hit.id)
     else if (hit?.kind === 'tile') tile(hit.id)
+    else if (hit?.kind === 'pin') pin(hit.id)
+    else if (hit?.holder?.kind === 'embedded') embedded(hit.holder.field, hit.holder.id)
     else if (pick.job?.spots) spot(p, scale)
     else if (hit) toast.info(BAKED)
   }

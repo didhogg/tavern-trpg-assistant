@@ -1,6 +1,8 @@
 // 一张图的一层现在看得见什么（单元 3A §5.1）：归层、版本、秘密、头顶、分类和各处用途只在这里算一次。纯函数。
-//   左栏、画布、附近、搜索、右栏都读这一份结果；限知下看不到的东西根本不出现在结果里。
+//   sceneThings = 整张图唯一的一份名单（叫什么、秘密、限知、编号、图钉名都在这里定）；sceneView 在它上面按楼层、版本、勾选过滤。
+//   左栏、画布、附近、搜索、笔记树、关联、右栏都问这两个，不各自认对象。限知下看不到的东西不在名单里。
 //   坐标 = 插件画布坐标（官方场景坐标减去参照层底图左上角，只减一次）。
+import { DOC_GEOMETRY } from './content/doc-geometry'
 import { MAP_FLAG } from './data'
 import { areaPolygons, type Polygons } from './region-shapes'
 import { levelPicture, sceneRectOf, sceneTilesOf, type SceneTile } from './scene-frame'
@@ -29,7 +31,10 @@ export type ViewShape =
   | { type: 'point'; x: number; y: number }
   | { type: 'rect'; x: number; y: number; width: number; height: number; rotation: number }
   | { type: 'area'; polygons: Polygons }
+  | { type: 'path'; points: Array<[number, number]> }
   | { type: 'picture' }
+/** 绘图原件写的外观（线宽、字号是场景像素）。 */
+export interface DrawingPaint { stroke: string; strokeWidth: number; strokeAlpha: number; fill: string | null; fillAlpha: number; text?: string; size: number; textColor: string }
 
 export interface ViewItem {
   /** `集合:编号`。改分类、改名、换楼层都不变。 */
@@ -57,7 +62,25 @@ export interface ViewItem {
   unplaced?: boolean
   /** 画不画（勾没勾）。 */
   checked: boolean
+  /** 勾选记在哪个键上：头顶分层记（键@楼层），别的就是 key。 */
+  mark: string
+  scope?: string
+  /** 写明在哪几层；空 = 每层都有。 */
+  levels: string[]
+  /** 用户放的笔记图钉（画布上由图钉图层画）。 */
+  pinned?: boolean
+  /** 图钉指的笔记没了。 */
+  gone?: boolean
+  drawing?: DrawingPaint
 }
+
+/** 名单里的一件：还没按楼层、版本、勾选过滤。 */
+export type SceneThing = Omit<ViewItem, 'checked' | 'mark' | 'scope'> & { versions?: string[]; /** 区域有自己的名字。 */ named?: boolean; /** 测量模板：认得它，但不进场景物件名单。 */ template?: boolean; /** 图块：盖到第几层高度、是不是前景图。 */ tile?: { foreground: boolean; elevation: number } }
+/** 图钉现在叫什么；null = 它指着的笔记这个视角看不见。 */
+export type PinFace = (doc: Record<string, unknown>) => { name: string; gone: boolean } | null
+/** 名单里要向外面问的名字：图钉指着的笔记、图块贴图在资源库里的名字。同一个对象 = 同一种问法（名单按它缓存）。 */
+export interface Faces { pin?: PinFace; asset?: (src: string) => string | null }
+export interface SceneThings { list: SceneThing[]; byKey: ReadonlyMap<string, SceneThing>; /** 有这件、但这个视角看不见的。 */ hidden: ReadonlySet<string> }
 
 export interface ViewAsk {
   level: string
@@ -66,6 +89,8 @@ export interface ViewAsk {
   marks: ReadonlySet<string>
   /** 挂着用户笔记的对象键（进附近和搜索）。 */
   held?: ReadonlySet<string>
+  /** 图钉、图块的名字，图钉看不看得见。 */
+  faces?: Faces
 }
 
 export interface SceneViewResult {
@@ -79,28 +104,37 @@ export interface SceneViewResult {
 
 /** 附近里场景物件那一组的组号。 */
 export const SCENE_NEARBY = 'scene-objects'
-/** 整类开关记在本机勾选里的键：记上 = 和默认相反。 */
-export const categoryMark = (c: ViewCategory): string => (DEFAULT_ON.has(c) ? `obj:${c}` : `+obj:${c}`)
-/** 这个分类 / 这个对象现在勾没勾。 */
-export function isChecked(marks: ReadonlySet<string>, category: ViewCategory, key: string): boolean {
-  const on = DEFAULT_ON.has(category) ? !marks.has(`obj:${category}`) : marks.has(`+obj:${category}`)
-  return on ? !marks.has(key) : marks.has(`+${key}`)
+/** 整类开关记在本机勾选里的键：记上 = 和默认相反。头顶分层记。 */
+export const categoryMark = (c: ViewCategory, level?: string): string => `${DEFAULT_ON.has(c) ? '' : '+'}obj:${c}${c === 'head' && level ? `@${level}` : ''}`
+/** 这个分类 / 这个记号现在勾没勾。 */
+export function isChecked(marks: ReadonlySet<string>, category: ViewCategory, mark: string, level?: string): boolean {
+  const on = DEFAULT_ON.has(category) ? !marks.has(categoryMark(category, level)) : marks.has(categoryMark(category, level))
+  return !mark ? on : on ? !marks.has(mark) : marks.has(`+${mark}`)
 }
 
 const flip = (marks: ReadonlySet<string>, mark: string): string[] => { const next = new Set(marks); if (!next.delete(mark)) next.add(mark); return [...next] }
 /** 勾 / 取消一整类。 */
-export function withCategory(marks: ReadonlySet<string>, c: ViewCategory, on: boolean): string[] {
-  return isChecked(marks, c, '') === on ? [...marks] : flip(marks, categoryMark(c))
+export function withCategory(marks: ReadonlySet<string>, c: ViewCategory, on: boolean, level?: string): string[] {
+  return isChecked(marks, c, '', level) === on ? [...marks] : flip(marks, categoryMark(c, level))
 }
 /** 勾 / 取消一件。 */
-export function withItem(marks: ReadonlySet<string>, item: Pick<ViewItem, 'category' | 'key' | 'checked' | 'unplaced'>, on: boolean): string[] {
-  if (item.unplaced) return item.checked === on ? [...marks] : flip(marks, `+${item.key}`)
-  return item.checked === on ? [...marks] : flip(marks, isChecked(marks, item.category, '') ? item.key : `+${item.key}`)
+export function withItem(marks: ReadonlySet<string>, item: Pick<ViewItem, 'category' | 'mark' | 'scope' | 'checked' | 'unplaced'>, on: boolean): string[] {
+  if (item.checked === on) return [...marks]
+  if (item.unplaced) return flip(marks, `+${item.mark}`)
+  return flip(marks, isChecked(marks, item.category, '', item.scope) ? item.mark : `+${item.mark}`)
 }
 /** 全显（不带头顶）/ 全隐（连头顶）。逐件的记号一起清掉。 */
-export function withAll(marks: ReadonlySet<string>, items: ReadonlyArray<Pick<ViewItem, 'key'>>, on: boolean): string[] {
-  const own = new Set(items.flatMap((i) => [i.key, `+${i.key}`]))
-  return VIEW_CATEGORIES.reduce<string[]>((m, c) => withCategory(new Set(m), c.id, on && c.id !== 'head'), [...marks].filter((k) => !own.has(k)))
+export function withAll(marks: ReadonlySet<string>, items: ReadonlyArray<Pick<ViewItem, 'mark'>>, on: boolean, level: string): string[] {
+  const own = new Set(items.flatMap((i) => [i.mark, `+${i.mark}`]))
+  return VIEW_CATEGORIES.reduce<string[]>((m, c) => withCategory(new Set(m), c.id, on && c.id !== 'head', level), [...marks].filter((k) => !own.has(k)))
+}
+/** 早先图块、图钉整类开关记在 `tiles:场景`、`pins:场景` 上：读到时换成现在的记号。 */
+export function upgradeMarks(marks: ReadonlySet<string>, scene: string): ReadonlySet<string> {
+  if (!marks.has(`tiles:${scene}`) && !marks.has(`pins:${scene}`)) return marks
+  const next = new Set(marks)
+  if (next.delete(`tiles:${scene}`)) next.add('obj:tile')
+  if (next.delete(`pins:${scene}`)) next.add('obj:pin')
+  return next
 }
 
 /** 墙按现有字段认种类：暗门、门、窗（UVTT 第一代那套阻挡组合）、其余是墙。 */
@@ -111,93 +145,122 @@ export function wallKind(w: Row): 'secret' | 'door' | 'window' | 'wall' {
 }
 const wallSub = (w: Row): 'plain' | 'terrain' | 'oneway' => (num(w.dir) ? 'oneway' : [w.move, w.sight, w.light, w.sound].includes(10) ? 'terrain' : 'plain')
 
-export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
+const toPoints = (ring: ReadonlyArray<ReadonlyArray<number>>, x: (v: unknown) => number, y: (v: unknown) => number): Array<[number, number]> => ring.map((p) => [x(p[0]), y(p[1])])
+const colour = (v: unknown, d: string): string => (typeof v === 'string' && v ? v : d)
+
+/** 场景文件里的文件名当图块的名字（哈希当名字没用，不取）。 */
+const fileStem = (src: string): string => { let f = src.split(/[?#]/)[0]!.split('/').pop() ?? ''; try { f = decodeURIComponent(f) } catch { /* 名字里带单个 %：原样用 */ } f = f.replace(/\.[a-z0-9]+$/i, ''); return /^[0-9a-f]{20,}$/i.test(f) || src.startsWith('data:') ? '' : f }
+
+const cache = new WeakMap<object, Map<Faces | null, Array<SceneThings | undefined>>>()
+/** 整张图（全部楼层、全部集合）这个视角看得见的东西。同一份场景、同一种视角只算一次。 */
+export function sceneThings(scene: unknown, view: { limited: boolean }, faces?: Faces): SceneThings {
   const s = isRow(scene) ? scene : {}
-  const levels = rows(s.levels), level = levels.find((l) => l._id === ask.level) ?? levels[0]
-  const at = str(level?._id), version = level ? currentVersionOf(level as unknown as LevelData)?.id ?? null : null
+  let byFaces = cache.get(s)
+  if (!byFaces) cache.set(s, byFaces = new Map())
+  let hit = byFaces.get(faces ?? null)
+  if (!hit) byFaces.set(faces ?? null, hit = [])
+  return (hit[view.limited ? 1 : 0] ??= collect(s, view.limited, faces ?? {}))
+}
+
+function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
+  const levels = rows(s.levels), ids = new Set(levels.map((l) => str(l._id)))
   const frame = sceneRectOf(s as never)
   const X = (v: unknown): number => num(v) - frame.x, Y = (v: unknown): number => num(v) - frame.y
   const grid = isRow(s.grid) ? s.grid : {}, size = num(grid.size, 100), unit = num(grid.distance, 5) || 5
   const reach = (d: unknown): number => (num(d) * size) / unit
-  const ids = new Set(levels.map((l) => str(l._id)))
-  /** 写着楼层、但一个都对不上。 */
-  const lost = (x: Row): boolean => ids.size > 0 && (Array.isArray(x.levels) && x.levels.length ? !x.levels.some((l) => ids.has(str(l))) : typeof x.level === 'string' && !!x.level && !ids.has(x.level))
-  const onLevel = (x: Row): boolean => !Array.isArray(x.levels) || !x.levels.length || x.levels.includes(at) || lost(x)
-  const inVersion = (x: Row): boolean => { const v = own(x).versions; return !Array.isArray(v) || !version || v.includes(version) }
-  const items: ViewItem[] = []
-  const add = (collection: ViewItem['collection'], x: Row, category: ViewCategory, name: string, shape: ViewShape, more: Partial<ViewItem> = {}, secret = own(x).secret === true): void => {
-    if (ask.limited && secret) return
-    const id = str(x._id), key = `${collection}:${id}`
-    const unplaced = lost(x)
-    items.push({ key, collection, id, category, name, shape, secret, checked: unplaced ? ask.marks.has(`+${key}`) : isChecked(ask.marks, category, key), ...(unplaced ? { unplaced: true } : {}), ...more })
-  }
-  const hidden = (x: Row): boolean => x.hidden === true || own(x).secret === true
+  const list: SceneThing[] = [], hidden = new Set<string>()
   const count = new Map<string, number>()
   const numbered = (label: string): string => { const n = (count.get(label) ?? 0) + 1; count.set(label, n); return `${label} ${n}` }
-
-  const tokenArt = (t: Row): Partial<ViewItem> => { const x = isRow(t.texture) ? t.texture : {}; return str(x.src) ? { art: { src: str(x.src), scaleX: num(x.scaleX, 1), scaleY: num(x.scaleY, 1), fit: str(x.fit) || 'contain', ...(str(x.tint) && str(x.tint).toLowerCase() !== '#ffffff' ? { tint: str(x.tint) } : {}) } } : {} }
+  const where = (x: Row): string[] => (Array.isArray(x.levels) ? x.levels.map(str).filter(Boolean) : [])
+  const concealed = (x: Row): boolean => x.hidden === true || own(x).secret === true
+  /** 先过滤、后起名编号：看不见的不占号。 */
+  const add = (collection: ViewItem['collection'], x: Row, secret: boolean, make: () => Omit<SceneThing, 'key' | 'collection' | 'id' | 'secret' | 'levels' | 'versions' | 'unplaced'>, at = where(x)): void => {
+    const id = str(x._id), key = `${collection}:${id}`
+    if (limited && secret) { hidden.add(key); return }
+    const versions = own(x).versions
+    list.push({ key, collection, id, secret, levels: at, ...(Array.isArray(versions) ? { versions: versions.map(str) } : {}), ...(ids.size && at.length && !at.some((l) => ids.has(l)) ? { unplaced: true } : {}), ...make() })
+  }
+  const art = (t: Row): Partial<ViewItem> => { const x = isRow(t.texture) ? t.texture : {}; return str(x.src) ? { art: { src: str(x.src), scaleX: num(x.scaleX, 1), scaleY: num(x.scaleY, 1), fit: str(x.fit) || 'contain', ...(str(x.tint) && str(x.tint).toLowerCase() !== '#ffffff' ? { tint: str(x.tint) } : {}) } } : {} }
 
   for (const w of rows(s.walls)) {
-    if (!onLevel(w) || !inVersion(w) || !Array.isArray(w.c)) continue
-    const [x0, y0, x1, y1] = w.c as number[]
-    const shape: ViewShape = { type: 'segment', c: [X(x0), Y(y0), X(x1), Y(y1)] }
-    let kind = wallKind(w)
-    // 限知下暗门就是一段墙：分类、名字、计数都并进墙里，看不出来
-    if (ask.limited && kind === 'secret') kind = 'wall'
-    const sub = kind === 'wall' ? wallSub(w) : undefined
-    const label = kind === 'door' ? '门' : kind === 'window' ? '窗' : kind === 'secret' ? '暗门' : sub === 'oneway' ? '单向墙' : sub === 'terrain' ? '地形墙' : '普通墙'
-    const anim = isRow(w.animation) ? w.animation : {}
-    const art = (kind === 'door' || kind === 'secret') && str(anim.texture) ? { src: str(anim.texture), door: { type: str(anim.type) || 'swing', direction: num(anim.direction, 1), flip: anim.flip === true, open: w.ds === 1 } } : undefined
-    add('walls', w, kind, numbered(label), shape, { ...(sub ? { kind: sub } : {}), ...(art ? { art } : {}) })
+    if (!Array.isArray(w.c)) continue
+    add('walls', w, own(w).secret === true, () => {
+      const [x0, y0, x1, y1] = w.c as number[]
+      let kind = wallKind(w)
+      // 限知下暗门就是一段墙：分类、名字、计数都并进墙里，看不出来
+      if (limited && kind === 'secret') kind = 'wall'
+      const sub = kind === 'wall' ? wallSub(w) : undefined
+      const label = kind === 'door' ? '门' : kind === 'window' ? '窗' : kind === 'secret' ? '暗门' : sub === 'oneway' ? '单向墙' : sub === 'terrain' ? '地形墙' : '普通墙'
+      const anim = isRow(w.animation) ? w.animation : {}
+      const door = (kind === 'door' || kind === 'secret') && str(anim.texture) ? { src: str(anim.texture), door: { type: str(anim.type) || 'swing', direction: num(anim.direction, 1), flip: anim.flip === true, open: w.ds === 1 } } : undefined
+      return { category: kind, name: numbered(label), shape: { type: 'segment', c: [X(x0), Y(y0), X(x1), Y(y1)] }, ...(sub ? { kind: sub } : {}), ...(door ? { art: door } : {}) }
+    })
   }
-  for (const l of rows(s.lights)) {
-    if (!onLevel(l) || !inVersion(l)) continue
+  for (const l of rows(s.lights)) add('lights', l, own(l).secret === true, () => {
     const config = isRow(l.config) ? l.config : {}
-    add('lights', l, 'light', numbered('光源'), { type: 'point', x: X(l.x), y: Y(l.y) }, { off: l.hidden === true, radius: reach(config.dim), bright: reach(config.bright), ...(str(config.color) ? { color: str(config.color) } : {}), ...(config.negative === true ? { dark: true } : {}) })
-  }
-  for (const n of rows(s.sounds)) {
-    if (!onLevel(n) || !inVersion(n)) continue
-    add('sounds', n, 'sound', numbered('声音'), { type: 'point', x: X(n.x), y: Y(n.y) }, { radius: reach(n.radius), off: n.hidden === true })
-  }
-  // 棋子按 level（单数）归层；写着一层不存在的楼 = 哪层都不算
-  for (const t of rows(s.tokens)) {
-    const home = str(t.level)
-    if (!inVersion(t) || (home && home !== at && !lost(t))) continue
-    const w = num(t.width, 1) * size, h = num(t.height, 1) * size
-    add('tokens', t, 'token', str(t.name) || numbered('棋子'), { type: 'rect', x: X(t.x), y: Y(t.y), width: w, height: h, rotation: num(t.rotation) }, tokenArt(t), hidden(t))
-  }
-  const top = (at ? foregroundElevation(s as never, at) : null) ?? Infinity
-  const tiles = new Map(rows(s.tiles).map((t) => [str(t._id), t]))
+    return { category: 'light', name: numbered('光源'), shape: { type: 'point', x: X(l.x), y: Y(l.y) }, off: l.hidden === true, radius: reach(config.dim), bright: reach(config.bright), ...(str(config.color) ? { color: str(config.color) } : {}), ...(config.negative === true ? { dark: true } : {}) }
+  })
+  for (const n of rows(s.sounds)) add('sounds', n, own(n).secret === true, () => ({ category: 'sound', name: numbered('声音'), shape: { type: 'point', x: X(n.x), y: Y(n.y) }, radius: reach(n.radius), off: n.hidden === true }))
+  // 棋子按 level（单数）归层
+  for (const t of rows(s.tokens)) add('tokens', t, concealed(t), () => ({ category: 'token', name: str(t.name) || numbered('棋子'), shape: { type: 'rect', x: X(t.x), y: Y(t.y), width: num(t.width, 1) * size, height: num(t.height, 1) * size, rotation: num(t.rotation) }, ...art(t) }), str(t.level) ? [str(t.level)] : [])
+  const tiles = new Map(rows(s.tiles).map((t) => [str(t._id), t])), same = new Map<string, number>()
+  const tileName = (base: string): string => { if (!base) return numbered('图块'); const n = (same.get(base) ?? 0) + 1; same.set(base, n); return n > 1 ? `${base} #${n}` : base }
   for (const t of sceneTilesOf(s as never)) {
-    if (t.levels.length && !t.levels.includes(at) && !lost({ levels: t.levels })) continue
-    const raw = tiles.get(t.id) ?? {}
-    if (!inVersion(raw)) continue
-    // 本层前景图和到了本层顶的图块归「头顶」，不在「图块」里重复
-    const overhead = t.kind === 'foreground' || t.order[0] >= top
-    const shape: ViewShape = { type: 'rect', x: t.x, y: t.y, width: t.width, height: t.height, rotation: t.rotation }
-    add('tiles', { ...raw, _id: t.id }, overhead ? 'head' : 'tile', t.kind === 'foreground' ? '本层屋顶、屋檐、树冠' : t.name || numbered('图块'), shape, {}, t.hidden || own(raw).secret === true)
+    const raw = tiles.get(t.id) ?? {}, foreground = t.kind === 'foreground'
+    add('tiles', { ...raw, _id: t.id }, t.hidden || own(raw).secret === true, () => ({ category: 'tile', name: foreground ? '本层屋顶、屋檐、树冠' : tileName(t.name || faces.asset?.(t.src) || fileStem(t.src)), shape: { type: 'rect', x: t.x, y: t.y, width: t.width, height: t.height, rotation: t.rotation }, tile: { foreground, elevation: t.order[0] } }), t.levels)
   }
-  // 这层点名的上层楼：默认不盖，一层一条
-  for (const l of namedLevels(s, at).above) add('levels', l, 'head', str(l.name) || numbered('上层'), { type: 'picture' })
-  for (const d of rows(s.drawings)) {
-    if (!onLevel(d) || !inVersion(d)) continue
-    const shape = isRow(d.shape) ? d.shape : {}
-    add('drawings', d, 'drawing', str(d.text) || numbered('绘图'), { type: 'rect', x: X(d.x), y: Y(d.y), width: num(shape.width, num(shape.radius) * 2), height: num(shape.height, num(shape.radius) * 2), rotation: num(d.rotation) }, {}, hidden(d))
-  }
-  for (const r of rows(s.regions)) {
-    if (!onLevel(r) || !inVersion(r) || own(r).template === true) continue
+  for (const d of rows(s.drawings)) add('drawings', d, concealed(d), () => {
+    const sh = isRow(d.shape) ? d.shape : {}, g = DOC_GEOMETRY['fvtt-drawing']!.geometry(d)
+    const shape: ViewShape = g?.type === 'Polygon' ? { type: 'area', polygons: [g.coordinates.map((r) => toPoints(r, X, Y))] as Polygons }
+      : g?.type === 'LineString' ? { type: 'path', points: toPoints(g.coordinates, X, Y) }
+        : { type: 'rect', x: X(d.x), y: Y(d.y), width: num(sh.width, num(sh.radius) * 2), height: num(sh.height, num(sh.radius) * 2), rotation: num(d.rotation) }
+    const filled = num(d.fillType) !== 0
+    return { category: 'drawing', name: str(d.text).trim() || numbered('绘图'), shape, drawing: { stroke: colour(d.strokeColor, '#d0d0d0'), strokeWidth: num(d.strokeWidth, 8), strokeAlpha: num(d.strokeAlpha, 1), fill: filled ? colour(d.fillColor, colour(d.strokeColor, '#d0d0d0')) : null, fillAlpha: num(d.fillAlpha, 0.5), ...(str(d.text).trim() ? { text: str(d.text) } : {}), size: num(d.fontSize, 48), textColor: colour(d.textColor, '#ffffff') } }
+  })
+  for (const r of rows(s.regions)) add('regions', r, concealed(r), () => {
+    const template = own(r).template === true
     // 一个区域算不出形状只算它自己的：照样列出、写明，别的不受影响
     let polygons: Polygons = [], broken = ''
     try { polygons = areaPolygons(Array.isArray(r.shapes) ? r.shapes : [], size, (x, y) => [X(x), Y(y)]) } catch (e) { broken = '（形状算不出）'; console.warn('[trpg-assistant] 区域形状算不出', r._id, e) }
-    add('regions', r, 'region', (str(r.name) || numbered('区域')) + broken, { type: 'area', polygons }, {}, hidden(r))
-  }
+    return { category: 'region', name: (str(r.name) || (template ? '测量模板' : numbered('区域'))) + broken, shape: { type: 'area', polygons }, ...(str(r.name).trim() ? { named: true } : {}), ...(template ? { template: true } : {}) }
+  })
   for (const n of rows(s.notes)) {
-    if (!onLevel(n) || !inVersion(n)) continue
-    add('notes', n, 'pin', str(n.text) || numbered('图钉'), { type: 'point', x: X(n.x), y: Y(n.y) }, {}, hidden(n))
+    const secret = concealed(n), face = faces.pin?.(n)
+    if (face === null) { hidden.add(`notes:${str(n._id)}`); continue }
+    add('notes', n, secret, () => ({ category: 'pin', name: face?.name || str(n.text).trim() || numbered('图钉'), shape: { type: 'point', x: X(n.x), y: Y(n.y) }, ...(own(n).pin === true ? { pinned: true } : art(n)), ...(face?.gone ? { gone: true } : {}) }))
   }
+  return { list, byKey: new Map(list.map((t) => [t.key, t])), hidden }
+}
 
+/** 名单里没有、原件里确实有的那件（没有尺寸的图块这类画不出来的）：问「还在不在」时不能说没了。 */
+export function unlisted(scene: unknown, field: string, id: string, limited: boolean): { hidden: boolean; name: string } | null {
+  const x = isRow(scene) ? rows(scene[field]).find((r) => r._id === id) : undefined
+  if (!x) return null
+  const tex = isRow(x.texture) ? str(x.texture.src) : ''
+  return { hidden: limited && (x.hidden === true || own(x).secret === true), name: fileStem(tex) }
+}
+
+export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
+  const s = isRow(scene) ? scene : {}
+  const levels = rows(s.levels), level = levels.find((l) => l._id === ask.level) ?? levels[0]
+  const at = str(level?._id), version = level ? currentVersionOf(level as unknown as LevelData)?.id ?? null : null
+  const top = (at ? foregroundElevation(s as never, at) : null) ?? Infinity
+  const items: ViewItem[] = []
+  const place = (t: SceneThing, category: ViewCategory): void => {
+    const scope = category === 'head' ? at : undefined, mark = scope ? `${t.key}@${scope}` : t.key
+    const { versions: _v, template: _t, tile: _tile, named: _n, ...rest } = t
+    items.push({ ...rest, category, mark, ...(scope ? { scope } : {}), checked: t.unplaced ? ask.marks.has(`+${mark}`) : isChecked(ask.marks, category, mark, scope) })
+  }
+  const named = new Set<string>()
+  for (const t of sceneThings(s, { limited: ask.limited }, ask.faces).list) {
+    if (t.template || (t.levels.length && !t.levels.includes(at) && !t.unplaced) || (t.versions && version && !t.versions.includes(version))) continue
+    if (t.named) named.add(t.key)
+    // 本层前景图和到了本层顶的图块归「头顶」，不在「图块」里重复
+    place(t, t.tile && (t.tile.foreground || t.tile.elevation >= top) ? 'head' : t.category)
+  }
+  // 这层点名的上层楼：默认不盖，一层一条
+  namedLevels(s, at).above.forEach((l, n) => place({ key: `levels:${str(l._id)}`, collection: 'levels', id: str(l._id), category: 'head', name: str(l.name) || `上层 ${n + 1}`, shape: { type: 'picture' }, secret: false, levels: [] }, 'head'))
   // 附近和搜索只收有叙事意义的：图钉、有名区域、棋子，和用户挂了笔记的东西
-  const named = new Set(rows(s.regions).filter((r) => str(r.name).trim()).map((r) => `regions:${str(r._id)}`))
   const narrative = items.filter((i) => i.category === 'pin' || i.category === 'token' || named.has(i.key) || !!ask.held?.has(i.key))
   return { items, paint: items.filter((i) => i.checked), narrative }
 }
@@ -227,6 +290,7 @@ export function hitObjects(items: readonly ViewItem[], x: number, y: number, tol
       const px = cx + (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a), py = cy + (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a)
       return px >= s.x && px <= s.x + s.width && py >= s.y && py <= s.y + s.height
     }
+    if (s.type === 'path') return s.points.some((b, n) => n > 0 && toSegment(s.points[n - 1]![0], s.points[n - 1]![1], b[0], b[1]) <= tolerance)
     // 区域的洞不算点中
     if (s.type === 'area') return inArea(s.polygons)
     return false
@@ -243,6 +307,7 @@ export function nearestPointOf(item: ViewItem, x: number, y: number): { x: numbe
   if (s.type === 'point') return { x: s.x, y: s.y }
   if (s.type === 'segment') return onSegment(...s.c)
   if (s.type === 'rect') return { x: Math.max(s.x, Math.min(s.x + s.width, x)), y: Math.max(s.y, Math.min(s.y + s.height, y)) }
+  if (s.type === 'path') return s.points.slice(1).map((b, i) => onSegment(s.points[i]![0], s.points[i]![1], b[0], b[1])).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0] ?? null
   if (s.type !== 'area') return null
   if (hitObjects([item], x, y, 0).length) return { x, y }
   const corners = s.polygons.flat().flatMap((ring) => ring.slice(1).map((b, i) => onSegment(ring[i]![0], ring[i]![1], b[0], b[1])))
@@ -251,11 +316,11 @@ export function nearestPointOf(item: ViewItem, x: number, y: number): { x: numbe
 
 /**
  * 图块那一层这一刻画哪些：照 sceneView 的结果（归层、版本、秘密已经过滤）。普通图块跟左栏「图块」整类开关；
- *   本层前景图和到了层顶的图块、点名勾上的上层楼归「头顶」，默认不盖。tilesOff = 左栏「图块」整类没勾。
+ *   画不画只看各件的 checked；本层前景图和到了层顶的图块、点名勾上的上层楼归「头顶」。
  */
-export function tileLayerList(scene: unknown, items: readonly ViewItem[], tilesOff: boolean): SceneTile[] {
-  const known = new Map(items.filter((i) => i.collection === 'tiles').map((i) => [i.id, i]))
-  const out = sceneTilesOf(scene as never).filter((t) => { const i = known.get(t.id); return !!i && (i.category === 'head' ? i.checked : !tilesOff) })
+export function tileLayerList(scene: unknown, items: readonly ViewItem[]): SceneTile[] {
+  const shown = new Set(items.filter((i) => i.collection === 'tiles' && i.checked).map((i) => i.id))
+  const out = sceneTilesOf(scene as never).filter((t) => shown.has(t.id))
   const levels = isRow(scene) ? rows(scene.levels) : [], frame = sceneRectOf(scene as never)
   for (const i of items) {
     if (i.collection !== 'levels' || !i.checked) continue
@@ -273,8 +338,8 @@ export function centreOf(item: ViewItem): { x: number; y: number } | null {
   if (s.type === 'segment') return { x: (s.c[0] + s.c[2]) / 2, y: (s.c[1] + s.c[3]) / 2 }
   if (s.type === 'rect') return { x: s.x + s.width / 2, y: s.y + s.height / 2 }
   if (s.type === 'point') return { x: s.x, y: s.y }
-  if (s.type !== 'area') return null
-  const pts = s.polygons.flatMap((p) => p[0] ?? [])
+  if (s.type !== 'area' && s.type !== 'path') return null
+  const pts = s.type === 'path' ? s.points : s.polygons.flatMap((p) => p[0] ?? [])
   if (!pts.length) return null
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
   return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }

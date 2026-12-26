@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { areaPolygons } from '../../src/core/map/region-shapes'
 import { hitObjects, nearestPointOf, sceneView, type ViewItem } from '../../src/core/map/scene-view'
 
-const item = (shapes: unknown[]): ViewItem => ({ key: 'regions:r', collection: 'regions', id: 'r', category: 'region', name: 'r', secret: false, checked: true, shape: { type: 'area', polygons: areaPolygons(shapes, 100, (x, y) => [x, y]) } })
+const item = (shapes: unknown[]): ViewItem => ({ key: 'regions:r', collection: 'regions', id: 'r', category: 'region', name: 'r', secret: false, checked: true, mark: 'regions:r', levels: [], shape: { type: 'area', polygons: areaPolygons(shapes, 100, (x, y) => [x, y]) } })
 const hit = (i: ViewItem, x: number, y: number): boolean => hitObjects([i], x, y, 0.001).length > 0
 
 describe('区域形状', () => {

@@ -1,5 +1,5 @@
 // 左栏【要素】里场景物件的那些行（单元 3A，设计 §2）：分类、墙的小类、逐条列。画在左栏那一棵树里（树只画看得见的行）。
-//   显示什么只读 map.sceneObjects（core/map/scene-view.ts）；勾只记在本机。图块、图钉、有数据层的绘图沿用原来的行。
+//   显示什么只读 map.sceneObjects（core/map/scene-view.ts）；勾只记在本机。图块、图钉两类点开、右键沿用它们自己的做法（MapFeatureList）。
 import { centreOf, VIEW_CATEGORIES, withCategory, withItem, type ViewCategory, type ViewItem } from '../../core/map/scene-view'
 import { useMapStore } from '../../stores/map'
 import type { TreeRow } from '../kit/tree/types'
@@ -40,8 +40,8 @@ export function useSceneRows() {
   function check(o: ObjRow, on: boolean): void {
     const marks = map.hiddenKeys
     if (o.item || o.sub) { map.setHidden(o.all.reduce<string[]>((m, i) => withItem(new Set(m), i, on), [...marks])); return }
-    const own = new Set(o.all.flatMap((i) => [i.key, `+${i.key}`]))
-    map.setHidden(withCategory(new Set([...marks].filter((k) => !own.has(k))), o.category, on))
+    const own = new Set(o.all.flatMap((i) => [i.mark, `+${i.mark}`]))
+    map.setHidden(withCategory(new Set([...marks].filter((k) => !own.has(k))), o.category, on, map.level?._id))
   }
   /** 点名字：不改勾选，定位过去并临时高亮这一件。 */
   function focus(i: ViewItem): void {

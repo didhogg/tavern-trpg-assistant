@@ -71,9 +71,10 @@ export function useNotesUi() {
     },
     entry: (set, prop, hash) => entryView(set, prop, hash),
     noteName: (id) => map.visibleById.get(id)?.name ?? null,
+    thing: (scene, field, id) => { const t = map.thingState({ scene, field, id }); return { name: t.name, exists: t.state !== 'gone', ...(t.state === 'hidden' ? { hidden: true } : {}) } },
   }))
   /** 一个目标现在是什么样（名字、种类、还在不在）；限知看不到的笔记 = 空名字 + gone（调用方当没有）。 */
-  const view = (info: KeyInfo): TargetView => viewOfTarget(info, env.value)
+  const view = (info: KeyInfo): TargetView => viewOfTarget(map.objectRef(info), env.value)
   const viewKey = (key: string): (TargetView & { info: KeyInfo }) | null => { const info = parseKey(key); return info ? { ...view(info), info } : null }
   /** 兼容旧调用：看不到 / 已经没了 = null。 */
   function describe(info: KeyInfo): { name: string; exists: boolean } | null {
@@ -96,13 +97,15 @@ export function useNotesUi() {
     }
     for (const s of map.scenes) if (hit(s.name)) out.push({ key: `s:${s._id}`, label: s.name, hint: '地图', raw: `{@area ${s.name.replace(/[|{}]/g, '')}|scene:${s._id}}` })
     if (q) for (const l of map.allLayers) for (const f of l.features) {
+      if (map.objectRef({ kind: 'feature', layer: l.id, feature: f.id }).kind === 'embedded') continue // 旧内嵌数据层：下面照场景物件列
       const name = map.featureLabel(`${l.id}/${f.id}`) ?? ''
       if (name && hit(name)) out.push({ key: `f:${l.id}/${f.id}`, label: name, hint: `地点 · ${l.name}`, raw: `{@area ${name.replace(/[|{}]/g, '')}|${l.id}/${f.id}}` })
     }
     if (q) {
-      for (const s of map.scenes as Array<{ _id: string; name: string } & Record<string, unknown>>) for (const [field, what] of [['tiles', '图块'], ['notes', '图钉'], ['levels', '楼层']] as const) for (const x of Array.isArray(s[field]) ? s[field] as Array<{ _id?: string }> : []) {
-        const name = x._id ? view({ kind: 'embedded', scene: s._id, field, id: x._id }).name : ''
-        if (name && hit(name)) out.push({ key: `m:${s._id}/${field}/${x._id}`, label: name, hint: `${what} · ${s.name}`, raw: String(linkPill(name, `trpg:embedded/${encodeURIComponent(s._id)}/${field}/${encodeURIComponent(x._id!)}`).attrs!.raw) })
+      for (const s of map.scenes) {
+        // 图块、图钉照场景名单（看不见的本来就不在里面），楼层不是秘密
+        const found = [...map.thingsOf(s._id).list.flatMap((t) => (t.collection === 'tiles' || t.collection === 'notes' ? [{ field: t.collection as string, id: t.id, name: t.name, what: t.collection === 'tiles' ? '图块' : '图钉' }] : [])), ...((s as { levels?: Array<{ _id: string; name: string }> }).levels ?? []).map((l) => ({ field: 'levels', id: l._id, name: l.name, what: '楼层' }))]
+        for (const x of found) if (x.name && (hit(x.name) || hit(x.what))) out.push({ key: `m:${s._id}/${x.field}/${x.id}`, label: x.name, hint: `${x.what} · ${s.name}`, raw: String(linkPill(x.name, `trpg:embedded/${encodeURIComponent(s._id)}/${x.field}/${encodeURIComponent(x.id)}`).attrs!.raw) })
       }
       for (const i of actorItems(campaign.workspace?.data?.kernel)) if (hit(i.name)) out.push({ key: `i:${i.actor}/${i.item}`, label: i.name, hint: `物品 · ${i.actorName}`, raw: linkTag(i.name, { kind: 'item', actor: i.actor, item: i.item }) })
     }
