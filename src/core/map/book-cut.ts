@@ -41,6 +41,17 @@ export function stableId(text: string): string {
   return out
 }
 
+/** 战役里哪一篇装着某本书编号是 id 的那一块：以它为题的那篇；没有就在这本书的文件夹里找正文带着它的那篇。 */
+export function bookNoteOf(notes: ReadonlyArray<{ id: string; folder?: string | null; pages: ReadonlyArray<{ entries?: unknown }> }>, folders: ReadonlyArray<{ id: string; parent?: string | null }>, set: string, prop: string, corpus: string, id: string): string | null {
+  const own = stableId(`${set}|${prop}|${corpus}|n|id:${id}`)
+  if (notes.some((n) => n.id === own)) return own
+  // 书里的块编号只在一本书里唯一
+  const inside = new Set([stableId(`${set}|${prop}|${corpus}|f|`)])
+  for (let grew = true; grew;) { grew = false; for (const f of folders) if (f.parent && inside.has(f.parent) && !inside.has(f.id)) { inside.add(f.id); grew = true } }
+  const mark = `"id":${JSON.stringify(id)}`
+  return notes.find((n) => n.folder && inside.has(n.folder) && n.pages.some((p) => JSON.stringify(p.entries ?? null).includes(mark)))?.id ?? null
+}
+
 const SECTIONS = new Set(['section', 'entries', undefined])
 /** 区块指着的小节编号（图片自带的 mapRegions）。 */
 export function areasOf(data: unknown): Set<string> {

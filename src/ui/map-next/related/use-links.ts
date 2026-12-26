@@ -92,6 +92,46 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     if (i.kind === 'embedded') return ui.full.value || objects.value.has(`${i.scene}|${i.field}|${i.id}`)
     return true
   }
+  // ───── 书里写的区域链接、地图插图：按区块编号找图钉、按图片找地图，现查不存 ─────
+  const areaPins = computed(() => {
+    const out = new Map<string, Array<{ key: string; name: string }>>()
+    for (const l of map.allLayers) {
+      if (!l.meta?.pinOrder) continue
+      for (const f of l.features) {
+        const ref = (f.properties.libRef ?? (f.properties.flags as Record<string, { libRef?: unknown }> | undefined)?.['trpg-assistant']?.libRef) as { area?: unknown } | undefined
+        if (typeof ref?.area !== 'string') continue
+        const row = { key: refKey({ kind: 'feature', layer: l.id, feature: String(f.id) }), name: String(f.properties[l.fields.name ?? 'name'] ?? '') }
+        const list = out.get(ref.area); if (list) list.push(row); else out.set(ref.area, [row])
+      }
+    }
+    return out
+  })
+  const bookMaps = computed(() => {
+    const out = new Map<string, string>()
+    for (const s of map.scenes) {
+      const lm = (s.flags as Record<string, { libraryMap?: { href?: { path?: string }; players?: Array<{ map?: string }> } }> | undefined)?.['trpg-assistant']?.libraryMap
+      for (const path of [lm?.href?.path, ...(lm?.players ?? []).map((p) => p.map?.replace(/^href:/, ''))]) if (path && !out.has(path)) out.set(path, refKey({ kind: 'scene', scene: s._id }))
+    }
+    return out
+  })
+  const bare = (s: string): string => s.normalize('NFKC').replace(/[\s.。:,()]+/g, '').toLowerCase()
+  function entryOf(tag: string): string | null | undefined {
+    if (tag.startsWith('mapimg|')) return bookMaps.value.get(tag.slice(7)) ?? null
+    if (!tag.startsWith('area|')) return lib.tagKey(tag)
+    const [, label = '', area = ''] = tag.split('|'), list = areaPins.value.get(area)
+    if (!list) return null
+    const said = bare(label)
+    return (list.find((x) => said && (bare(x.name).includes(said) || said.includes(bare(x.name)))) ?? list[0])!.key
+  }
+  /** 别的图上的图钉要读进来才认得出：看地点的关联时，把书里来的图补读一遍。 */
+  let reading = false
+  async function readBookMaps(): Promise<void> {
+    if (reading) return
+    reading = true
+    try {
+      for (const s of map.scenes) if ((s.flags as Record<string, { libraryMap?: unknown }> | undefined)?.['trpg-assistant']?.libraryMap) await map.ensureSources(s._id)
+    } catch (e) { console.warn('[trpg-assistant] 关联里有的图这次没读出来', e) } finally { reading = false }
+  }
   const ctx = computed<LinksCtx>(() => ({
     full: ui.full.value,
     rels: (h) => map.relsOf(h),
@@ -100,14 +140,15 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     held: (h) => map.heldOf(h).flatMap((x) => (x.scope === 'whole' ? [{ note: x.note }] : x.scope.map((page) => ({ note: x.note, page })))),
     pages: (note) => map.visibleById.get(note)?.pages.map((p) => p.id) ?? [],
     entries: (note, page) => map.visibleById.get(note)?.pages.find((p) => p.id === page)?.entries ?? null,
-    mentioners: (h) => mentionersOf(map.noteIndex, h, lib.tagKey),
-    entryOf: lib.tagKey,
+    mentioners: (h) => mentionersOf(map.noteIndex, h, entryOf),
+    entryOf,
     visible,
   }))
   const items = computed<LinkItem[]>(() => {
     if (!on()) return []
     const h = holder()
-    if (h.kind === 'entry') { ui.needLib(); for (const t of tagsOf(map.noteIndex)) lib.tagKey(t) }
+    if (h.kind === 'entry') { ui.needLib(); for (const t of tagsOf(map.noteIndex)) entryOf(t) }
+    else if (h.kind === 'feature' || h.kind === 'scene') void readBookMaps()
     return linksOf(h, ctx.value)
   })
   const parted = computed(() => {

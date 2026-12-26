@@ -1,6 +1,7 @@
 // 点名字去它指的地方：笔记、人物、物品、地点、资料库条目、附件、网页、作者标签（{@creature …}）。骰式、检定不走这里（use-pills.ts）。
 //   没了、看不到、没装：说一句，不报错、不乱跳。
 import { placeOfArea, sectionOfArea } from './area-link'
+import { bookNoteOf } from '../../../core/map/book-cut'
 import { useAppStore } from '../../../stores/app'
 import { useLibViewStore } from '../../../stores/libview'
 import { useLibraryDiceStore } from '../../../stores/library-dice'
@@ -55,7 +56,9 @@ export function useOpenLink(from: () => From | undefined) {
       const k = parseAreaKey(key) ?? await placeOfArea(map, key, label)
       if (!k) {
         const section = await sectionOfArea(app, map, lib, key, label)
-        if (section) openReader(section); else info(`找不到区域「${label}」：这本书的地图没导入，资料库里也没装这本书`)
+        // 那一节已经在战役里了：开那篇笔记，没有才开阅读器
+        const own = section ? bookNoteOf(map.visibleNotes, map.noteFolders, section.set, section.prop, section.id, key) : null
+        if (own) openTarget({ kind: 'note', note: own }, from()); else if (section) openReader(section); else info(`找不到区域「${label}」：这本书的地图没导入，资料库里也没装这本书`)
         return
       }
       if (k.kind === 'feature') goToKey(`${k.layer}/${k.feature}`); else openTarget(k, from())

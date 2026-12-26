@@ -44,7 +44,7 @@ function lineOf(s: string, into: Line): void {
   for (const x of splitInline(s)) {
     if (x.kind === 'text') { into.text += x.text; continue }
     if (wraps(x.tag)) { lineOf(x.content, into); continue }
-    const bar = x.content.lastIndexOf('|'), key = x.tag === 'link' ? linkKey(x.content.slice(bar + 1).trim()) : x.tag === 'area' ? areaKeyOf(x.content.split('|')[1] ?? '') : `tag:${x.tag}|${x.content}`
+    const bar = x.content.lastIndexOf('|'), key = x.tag === 'link' ? linkKey(x.content.slice(bar + 1).trim()) : x.tag === 'area' ? areaKeyOf(x.content.split('|')[1] ?? '') ?? (x.content.split('|')[1] ? `tag:area|${x.content}` : null) : `tag:${x.tag}|${x.content}`
     if (key) into.marks.push({ at: into.text.length, key })
     into.text += x.tag === 'link' && bar >= 0 ? x.content.slice(0, bar) : tagLabel(x.content, x.tag)
   }
@@ -52,6 +52,8 @@ function lineOf(s: string, into: Line): void {
 /** 正文一段一段的字：引用换成它写着的字，记下它在第几个字。卡片自成一段。 */
 function eachLine(v: unknown, fn: (l: Line) => void): void {
   if (typeof v === 'string') { if (v.includes('{@')) { const l: Line = { text: '', marks: [] }; lineOf(v, l); if (l.marks.length) fn(l) } return }
+  // 书里的地图插图 = 提到那张地图（书写明的上下级就在这里）；认成哪张图由界面层现查
+  if (isObject(v) && v.type === 'image' && v.imageType === 'map' && isObject(v.href) && typeof v.href.path === 'string') fn({ text: typeof v.title === 'string' ? v.title : '', marks: [{ at: 0, key: `tag:mapimg|${v.href.path}` }] })
   if (Array.isArray(v)) {
     // 保底块：一段字拆成好几截，合起来才是一句
     if (v.some((x) => isObject(x) && typeof x.t === 'string')) {

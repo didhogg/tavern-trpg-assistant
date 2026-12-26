@@ -117,7 +117,9 @@ function byWhole(index: NoteIndex): Map<string, string[]> {
 /** 索引里还没认过的作者标签（看资料卡之前全部认完）。 */
 export const tagsOf = (index: NoteIndex): string[] => [...index.backlinks.keys()].filter((k) => k.startsWith('tag:')).map((k) => k.slice(4))
 export function mentionersOf(index: NoteIndex, h: HolderRef, entryOf?: LinksCtx['entryOf']): Array<{ note: string; page: string }> {
-  const me = refKey(h), keys = [me, ...(byWhole(index).get(me) ?? []), ...(h.kind === 'entry' && entryOf ? tagsOf(index).filter((t) => { const e = entryOf(t); return !!e && wholeKey(e) === me }).map((t) => `tag:${t}`) : [])]
+  // 资料看全部标签；地点、地图只看书里的区域链接和地图插图（认成哪一处由界面层现查）
+  const mine = h.kind === 'entry' ? tagsOf(index) : h.kind === 'feature' || h.kind === 'scene' ? tagsOf(index).filter((t) => t.startsWith('area|') || t.startsWith('mapimg|')) : []
+  const me = refKey(h), keys = [me, ...(byWhole(index).get(me) ?? []), ...(entryOf ? mine.filter((t) => { const e = entryOf(t); return !!e && wholeKey(e) === me }).map((t) => `tag:${t}`) : [])]
   const out = new Map<string, { note: string; page: string }>()
   for (const k of keys) for (const c of index.incoming(k)) if (c.reason === 'mention' && c.at) out.set(c.source, c.at)
   return [...out.values()]
