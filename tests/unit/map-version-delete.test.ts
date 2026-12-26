@@ -20,7 +20,7 @@ describe('删版本', () => {
     expect(p.gone).toEqual([{ collection: 'walls', id: 'd' }, { collection: 'lights', id: 'only' }])
     expect(p.counts).toEqual([{ name: '暗门', count: 1 }, { name: '光源', count: 1 }])
     expect((p.scene.lights as any[]).map((l) => [l._id, l.levels, l.flags?.[F].versions])).toEqual([['both', ['L1'], ['vDay']], ['span', ['L2'], []], ['free', ['L1'], undefined]])
-    expect(scene.lights.length).toBe(4)
+    expect(scene.lights.map((l: any) => [l._id, l.flags?.[F].versions])).toEqual([['only', ['vNight']], ['both', ['vDay', 'vNight']], ['span', ['vNight']], ['free', undefined]])
   })
   it('两层并成版本：原编号、明暗、归属都留着', () => {
     const two: any = { _id: 'A', levels: [level('L1', '一层', [day]), level('L2', '一层 · Night', [{ ...night, src: undefined }])], lights: [{ _id: 'n', levels: ['L2'], flags: own(['vNight']) }] }
