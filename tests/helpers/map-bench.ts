@@ -12,7 +12,8 @@ import { authorMapKey } from '../../src/library/map-identity'
 type Row = Record<string, any>
 export interface Shelf { [setPropCorpus: string]: { head: Row; data: unknown[] } }
 /** net：官方数据文件的字；抛错 = 没下载到。vehicles：自制包里装好的载具图文。 */
-export interface Outside { walls: boolean; file: (source: string, path: string) => string | null; vehicles: Row[]; onScenes?: () => void }
+/** authored：墙和灯只照原件里写的 foundrySceneRoot（场景按作者导入器的摆法：图 × 格子倍数、底图偏移 = −格子偏移），没写的图就是空的。 */
+export interface Outside { authored?: boolean; walls: boolean; file: (source: string, path: string) => string | null; vehicles: Row[]; onScenes?: () => void }
 
 const images = (v: unknown, out: Row[] = [], stack: string[] = []): Row[] => {
   if (Array.isArray(v)) for (const x of v) images(x, out, stack)
@@ -37,6 +38,11 @@ export function authorScenes(op: Row, out: Outside): Row {
     const scene = { _id: id16(), name: nameOf(i), width: i.width ?? 800, height: i.height ?? 600, padding: 0, grid: { type: 1, size: 50, distance: 5, units: 'ft' }, levels: [{ _id: id16(), name: '一层', sort: 0, background: { src: `https://img.test/${i.href?.path ?? 'x'}` } }], flags: {},
       walls: out.walls ? [{ _id: id16(), c: [0, 0, key.length, [...key].reduce((n, c) => n + c.charCodeAt(0), 0)], door: 1, ds: 0 }] : [], lights: out.walls ? [{ _id: id16(), x: 5, y: 6, config: { dim: 20 } }] : [], tokens: [], tiles: [], drawings: [], regions: [], sounds: [],
       notes: regions.map((r: Row) => ({ _id: id16(), entryId: null, pageId: null, x: r.points?.[0]?.[0] ?? 1, y: r.points?.[0]?.[1] ?? 1, text: r.area, flags: { 'trpg-assistant': { libRef: { prop: op.prop, corpus: op.head.id, source: op.head.source, area: r.area, anchor: '' } } } })) }
+    if (out.authored) {
+      const root = i.foundrySceneRoot ?? {}, k = i.grid?.scale ?? 1
+      Object.assign(scene, { width: (i.width ?? 800) * k, height: (i.height ?? 600) * k, walls: (root.walls ?? []).map((w: Row) => ({ _id: id16(), ...w })), lights: (root.lights ?? []).map((l: Row) => ({ _id: id16(), ...l })) })
+      Object.assign(scene.levels[0]!, { textures: { offsetX: -(i.grid?.offsetX || 0), offsetY: -(i.grid?.offsetY || 0) } })
+    }
     return { map: { key, id: i.id ?? null, imageType: i.imageType, name: scene.name, href: i.href, parent: i.mapParent ?? null, parentKey: authorMapKey(i.mapParent) }, scene }
   })
   const got = new Set(all.map((i) => authorMapKey(i)))

@@ -3,6 +3,7 @@
 //   都齐了 = 一个字都不写。中途停下、出错 = 退回开始之前，这次新存的原件也清掉。
 import type { ComputedRef } from 'vue'
 import { cutBook, NOTES_ONLY, type BookCut } from '../core/map/book-cut'
+import { playerWalls, wallPlayers } from '../core/map/player-walls'
 import { bookOfScene, bookOfSource, sameBook, type Book } from '../core/map/book-origin'
 import { linksDue, outlineOf, planBook, sortsDue, type BookHere, type BookOutline, type PlacedMap } from '../core/map/book-plan'
 import type { BookPin } from '../core/map/book-place'
@@ -114,14 +115,19 @@ export function useMapBook(d: Deps) {
   }
   /** 取回墙和灯，把要换的原件备好（玩家版的墙只在原件里）。这一步不写存档。 */
   async function fetchWalls(book: Book, keys: readonly string[], stored: string[], signal?: AbortSignal): Promise<Walls> {
-    const content = d.content()
-    if (!content) throw new Error('地图读取器没起来')
     const got = await d.importApi().libraryInputs(book.set, corpusRef(book.prop as CorpusProp, book.corpus, keys), signal)
     const read = async (end: string): Promise<unknown> => { const f = got.find((x) => x.path.endsWith(end))?.file; return f ? JSON.parse(await (f instanceof Blob ? f : new Blob([f as BlobPart])).text()) : null }
     const fresh = new Map(((await read('.scenes.json')) as Row[] | null ?? []).flatMap((s) => { const k = mapKey(s); return k ? [[k, s] as const] : [] }))
     // 没给出来的图 = 也还没取到
     const still = new Set([...(saidNoWalls(await read('.book.json') ?? {}) ?? []), ...keys.filter((k) => !fresh.has(k))])
     const out: Walls = { fresh, keys: [...keys], files: new Map(), stored, filled: new Set(), left: keys.filter((k) => still.has(k)).length }
+    await rewrite(book, out, still, signal)
+    return out
+  }
+  /** 把存着的原件里空着的墙和灯也填上（以后重建读得到）；这一步不写存档。 */
+  async function rewrite(book: Book, out: Walls, still: ReadonlySet<string>, signal?: AbortSignal): Promise<void> {
+    const content = d.content(), keys = out.keys, { fresh, stored } = out
+    if (!content) throw new Error('地图读取器没起来')
     for (const s of sourcesOf(book)) {
       const own = await parsed(s)
       if (!own) continue
@@ -143,7 +149,26 @@ export function useMapBook(d: Deps) {
       signal?.throwIfAborted()
       out.files.set(s.id, files)
     }
-    return out
+  }
+  /** 这本书存着的作者场景原件里的全部场景。 */
+  async function storedScenes(book: Book): Promise<Row[]> {
+    const rows: Row[] = []
+    for (const s of sourcesOf(book)) if (s.entry.endsWith('.scenes.json')) { const got = (await parsed(s))?.data; if (Array.isArray(got)) rows.push(...(got as Row[])) }
+    return rows
+  }
+  /** 墙写在玩家版上、主图还空着的（以前漏接的）：原件里有玩家版就地换算，没有的要去取。只看这次要的那些图。 */
+  async function borrowedFor(book: Book, data: unknown, scope: ReadonlySet<string> | null): Promise<{ local: Walls['fresh']; fetch: string[]; unaligned: string[] }> {
+    const empty = d.scenes.value.flatMap((s) => { const k = libraryKeys(s, book)[0]; return k && (!scope || scope.has(k)) && (!(s as unknown as { walls?: unknown[] }).walls?.length || !(s as unknown as { lights?: unknown[] }).lights?.length) ? [{ k, s }] : [] })
+    const theirs = empty.filter(({ k }) => wallPlayers(data, [k]).length > 0)
+    const local: Walls['fresh'] = new Map(), fetch: string[] = [], unaligned: string[] = []
+    if (!theirs.length) return { local, fetch, unaligned }
+    const rows = await storedScenes(book), got = playerWalls(rows, data)
+    const has = new Set(rows.map((r) => mapKey(r)))
+    for (const { k, s } of theirs) {
+      const from = got.fill.get(k)
+      if (from) { if (fill(s, from as Row)) local.set(k, from as Row) } else if (wallPlayers(data, [k]).some((p) => !has.has(p))) fetch.push(k)
+    }
+    return { local, fetch, unaligned: got.unaligned }
   }
   async function putWalls(book: Book, w: Walls): Promise<void> {
     for (const s of [...d.scenes.value]) {
@@ -187,10 +212,13 @@ export function useMapBook(d: Deps) {
     const cut = cutBook({ set: book.set, prop: book.prop, corpus: book.corpus, name: String(head.name ?? head.id), data, contents: head.contents })
     const notes = whole && !todo.create.length && d.notesDue(cut, { full: true, pins: await pinsOf(book) })
     const out: BookOutcome = { changed: false, first: null, atlas: null, scenes: [], notes: 0, landed: [], missing: [], problems: [] }
+    const borrowed = await borrowedFor(book, data, whole ? null : new Set([...ask.maps, ...ask.maps.flatMap((m) => o.players.get(m) ?? [])]))
+    const refill = [...new Set([...todo.refill, ...borrowed.fetch])]
+    out.problems.push(...borrowed.unaligned.map((name) => `「${name}」：玩家版的墙没有对齐依据，没放上`))
     if (whole && vehicleNote(vehicles.state)) out.problems.push(vehicleNote(vehicles.state)!)
     if (todo.unsure.length) out.problems.push(`有 ${todo.unsure.length} 张玩家版没有自动放：它的主图在战役里不止一张`)
     if (todo.apart.length) out.problems.push(`有 ${todo.apart.length} 张玩家版没有自动放：它已经单独是一张图，没有并到主图上`)
-    if (!todo.create.length && !notes && !todo.refill.length) return out
+    if (!todo.create.length && !notes && !refill.length && !borrowed.local.size) return out
 
     const api = d.importApi(), before = d.snapshot(), stored: string[] = []
     let a: ImportAnalysis | null = null
@@ -201,9 +229,9 @@ export function useMapBook(d: Deps) {
         a = await api.analyzeFrom({ kind: 'library', pack: book.set, ref: corpusRef(ask.prop, book.corpus, maps) }, undefined, signal)
         if (a.book) a.book = { ...a.book, full: whole }
       }
-      let walls: Walls | null = null
-      if (todo.refill.length) {
-        try { walls = await fetchWalls(book, todo.refill, stored, signal) } catch (e) { if (signal?.aborted) throw e; out.problems.push(`墙和灯这次没补上：${why(e)}`) }
+      let walls: Walls | null = null, own: Walls | null = null
+      if (refill.length) {
+        try { walls = await fetchWalls(book, refill, stored, signal) } catch (e) { if (signal?.aborted) throw e; out.problems.push(`墙和灯这次没补上：${why(e)}`) }
       }
       const fresh = new Set<string>()
       if (a) {
@@ -222,13 +250,17 @@ export function useMapBook(d: Deps) {
         out.problems.push(...res.problems, ...(a.problems ?? []))
       }
       signal?.throwIfAborted()
-      if (walls) {
-        await putWalls(book, walls)
-        if (walls.filled.size) out.problems.push(`补上了 ${walls.filled.size} 张图的墙和灯`)
-        if (walls.left) out.problems.push(`还有 ${walls.left} 张图的墙和灯没取到，联网后再导一次会补`)
+      // 原件里已经有的（玩家版上的墙）不用取，就地补
+      if (borrowed.local.size) {
+        own = { fresh: borrowed.local, keys: [...borrowed.local.keys()], files: new Map(), stored, filled: new Set(), left: 0 }
+        await rewrite(book, own, new Set(), signal)
       }
+      const filled = new Set<string>()
+      for (const w of [walls, own]) if (w) { await putWalls(book, w); for (const k of w.filled) filled.add(k) }
+      if (filled.size) out.problems.push(`补上了 ${filled.size} 张图的墙和灯`)
+      if (walls?.left) out.problems.push(`还有 ${walls.left} 张图的墙和灯没取到，联网后再导一次会补`)
       signal?.throwIfAborted()
-      out.changed = !!a && (out.scenes.length > 0 || out.landed.length > 0 || out.notes > 0 || notes) || !!walls && (walls.filled.size > 0 || walls.files.size > 0)
+      out.changed = !!a && (out.scenes.length > 0 || out.landed.length > 0 || out.notes > 0 || notes) || filled.size > 0 || [walls, own].some((w) => !!w?.files.size)
       return out
     } catch (e) {
       d.restore(before)

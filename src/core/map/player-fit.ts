@@ -9,6 +9,17 @@ export type PlayerFit = [number, number, number, number, number, number]
 
 const fileOf = (path: string): string => { try { return decodeURIComponent(path) } catch { return path } }
 
+export interface PlayerImageTransform { sx: number; sy: number; ox: number; oy: number; /** 作者在 mapParent 里写了平移、缩放或自动缩放中的任一样。 */ said: boolean }
+/** 玩家版图片像素 → 主图图片像素（主图 = 玩家版 × s + o），画玩家版底图和换算墙灯共用。写明的缩放各轴优先，缺的那一轴 autoScale 时按两张图的尺寸比。
+ *  main 的尺寸不知道时只能按写明的值；尺寸或数值不成立 = null。 */
+export function playerImageTransform(link: Row, player: { w: number; h: number }, main: { w: number; h: number | null }): PlayerImageTransform | null {
+  if (!(player.w > 0) || !(player.h > 0) || !(main.w > 0)) return null
+  const x = num(link.scaleX), y = num(link.scaleY), ox = num(link.offsetX), oy = num(link.offsetY), auto = !!link.autoScale
+  const sx = x ?? (auto ? main.w / player.w : 1), sy = y ?? (auto && main.h ? main.h / player.h : 1)
+  if (!(sx > 0) || !(sy > 0)) return null
+  return { sx, sy, ox: ox ?? 0, oy: oy ?? 0, said: auto || [x, y, ox, oy].some((v) => v !== null) }
+}
+
 /** data = 作者地图数据；src = 玩家版图片地址；natural = 图片实际大小。没写明（或对不上）= null，照旧铺满。 */
 export function playerFitOf(data: unknown, src: string, natural: { w: number; h: number }, sceneWidth: number): PlayerFit | null {
   const images: Row[] = []
@@ -27,6 +38,6 @@ export function playerFitOf(data: unknown, src: string, natural: { w: number; h:
   const width = num(parent?.width) ?? null, height = num(parent?.height)
   if (!width || !sceneWidth || !natural.w || !natural.h) return null
   const k = sceneWidth / width
-  const sx = num(link.scaleX) ?? (link.autoScale ? width / natural.w : 1), sy = num(link.scaleY) ?? (link.autoScale && height ? height / natural.h : 1)
-  return [sx * k, 0, 0, sy * k, (num(link.offsetX) ?? 0) * k, (num(link.offsetY) ?? 0) * k]
+  const t = playerImageTransform(link, natural, { w: width, h: height })
+  return t ? [t.sx * k, 0, 0, t.sy * k, t.ox * k, t.oy * k] : null
 }

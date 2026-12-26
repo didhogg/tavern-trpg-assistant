@@ -619,9 +619,11 @@ export const useMapStore = defineStore('map', () => {
       // 库里来的玩家版（P8-2）：这一层的玩家版是库里哪张图，记在主图的库地图标记 players 里（换掉 / 清掉这一层的玩家版时这一条跟着换 / 清），用途反查靠它
       const lm = (s.flags as Record<string, Record<string, unknown>> | undefined)?.[MAP_FLAG]?.libraryMap
       if (!isObject(lm)) return next
-      const players = (Array.isArray(lm.players) ? lm.players : []).filter((p) => !(isObject(p) && p.level === levelId))
       const same = from && from.set === lm.set && from.prop === lm.prop && String(from.corpus).toLowerCase() === String(lm.corpus).toLowerCase()
-      if (src && from && same) players.push({ map: from.map, level: levelId })
+      const mine = !!(src && from && same)
+      // 一张主图可以有不止一张库里的玩家版（玩家版、叠加层）：底图只显示最后写的那张，但都记下，不然下次整本导入又当成没导过、来回换
+      const players = (Array.isArray(lm.players) ? lm.players : []).filter((p) => !(isObject(p) && p.level === levelId && (!mine || p.map === from!.map)))
+      if (mine) players.push({ map: from!.map, level: levelId })
       const { players: _old, ...rest } = lm
       return withSceneFlag(next, 'libraryMap', players.length ? { ...rest, players } : rest)
     })

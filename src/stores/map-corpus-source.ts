@@ -7,6 +7,7 @@ import { getSource } from '../library/sources'
 import type { FileProvider } from '../library/files'
 import { cutBook, NOTES_ONLY, type BookImport } from '../core/map/book-cut'
 import { bookNames, outlineOf } from '../core/map/book-plan'
+import { playerWalls, wallPlayers } from '../core/map/player-walls'
 import type { LocationAccess } from '../core/map/content/locations'
 import type { ImportInput } from '../core/map/content/import'
 import { authorMapsOf, corpusForImport, parseCorpusRef, splitAuthorMaps } from '../library/maps'
@@ -114,7 +115,9 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     const toMap = vehicles.length ? [...data, { type: 'section', name: '载具平面图', entries: vehicles }] : data
     const names = await englishNames(d, pack, r.prop, String(head.id), signal)
     signal?.throwIfAborted()
-    const got = await session.call('mapCorpus', { prop: r.prop, head, data: toMap, ...(r.maps ? { maps: r.maps } : {}), ...(names && names !== 'lost' ? { englishNames: names } : {}) })
+    // 只点了主图、墙却写在玩家版上：顺带取那张玩家版来换算，换算完不当成用户要的图
+    const extra = r.maps ? wallPlayers(toMap, r.maps) : [], want = r.maps ? [...r.maps, ...extra] : null
+    const got = await session.call('mapCorpus', { prop: r.prop, head, data: toMap, ...(want ? { maps: want } : {}), ...(names && names !== 'lost' ? { englishNames: names } : {}) })
     // 哪一步没取到、墙少了，都照同一条路：写明、记下，再导时补
     if (names === 'lost') got.noWalls = got.scenes.filter((x) => !(x.scene.walls as unknown[] | undefined)?.length).map((x) => ({ key: x.map.key ?? '', name: String(x.scene.name ?? '') }))
     signal?.throwIfAborted()
@@ -128,7 +131,7 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     const said = bookNames(got.names ?? [], (vehicles.length ? outlineOf(toMap) : own).parent)
     // 一份 FVTT 场景数组：每个场景带上作者地图的身份（作者编号、主图 / 玩家版、玩家版指向的主图），放进场景 flags，导入后能回到库里这张图
     // 底图地址：作者 Plutonium 按它自己的图片站拼；插件里 5etools 的相对图片路径统一按库登记的图片根解析（和库的地图目录同一规则），候选地址一起记下
-    const scenes = got.scenes.map(({ map, scene }) => {
+    const all = got.scenes.map(({ map, scene }) => {
       const urls = imageUrls(pack, map.href as ImageHref)
       const rel = map.href && typeof map.href === 'object' && (map.href as { type?: string }).type === 'internal' ? String((map.href as { path?: string }).path ?? '') : ''
       const swap = (src: unknown): unknown => (typeof src === 'string' && rel && urls[0] && decodeURI(src).endsWith(rel) ? urls[0] : src)
@@ -137,6 +140,13 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
       return { ...scene, ...(map.key && said.has(map.key) ? { name: said.get(map.key) } : {}), levels, ...(scene.background && typeof scene.background === 'object' ? { background: { ...(scene.background as Record<string, unknown>), src: swap((scene.background as { src?: unknown }).src) } } : {}),
         flags: { ...flags, 'trpg-assistant': { ...(flags['trpg-assistant'] ?? {}), libraryMap: { set: pack, prop: r.prop, corpus: String(head.id), map: map.key, id: map.id, imageType: map.imageType, parent: map.parent, parentMap: map.parentKey, href: map.href, urls } } } }
     })
+    const borrowed = playerWalls(all, toMap)
+    const scenes = all.flatMap((s) => {
+      const at = s.flags['trpg-assistant'].libraryMap
+      if (at.map && extra.includes(at.map)) return []
+      return [at.map && borrowed.fill.has(at.map) && at.imageType !== 'mapPlayer' ? { ...s, ...borrowed.fill.get(at.map) } : s]
+    })
+    const unaligned = borrowed.unaligned.map((name) => `「${name}」：玩家版的墙没有对齐依据，没放上`)
     // 作者生成的图钉小圆图片（图钉图标）：和场景一起交进同一份分析——FVTT 场景引用的文件按依赖认领（不单成一层），落地时图钉改指存下的那份
     const pucks = got.files.map((f) => ({ path: f.path, file: new Blob([f.bytes], { type: f.type || 'image/webp' }) }))
     // 作者原样的地图数据（区块多边形、网格、玩家版指向…，作者 MapsUtil 的返回、gendata-maps.json 同一格式）：每张图一份，当原件存进战役——
@@ -144,9 +154,9 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     // 一次导入同一本资料，作者地图数据只取一次，再按图拆开（一张主图连玩家版一份；没有区块的图、玩家版也各有一份）
     const originals: ImportInput[] = []
     originals.push(bookInput(got.noWalls?.map((x) => x.key)))
-    const keys = got.scenes.map((x) => x.map.key).filter((k): k is string => !!k)
+    const keys = got.scenes.map((x) => x.map.key).filter((k): k is string => !!k && !extra.includes(k))
     const whole = keys.length ? await authorMapsOf(d.lib(), pack, r.prop, String(head.id), keys) : null
     for (const [i, part] of (whole ? splitAuthorMaps(whole) : []).entries()) originals.push({ path: `${String(head.id)}.maps.${i + 1}.json`, file: new Blob([JSON.stringify(part.data)], { type: 'application/json' }) })
-    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing, ...(got.noWalls?.length ? [`这次联网没取全墙和灯：${got.noWalls.slice(0, 3).map((x) => x.name).join('、')}${got.noWalls.length > 3 ? ' 等' : ''}现在没有墙，联网后再导一次会补取`] : [])], book: { ...book, full: !r.maps } }
+    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing, ...unaligned, ...(got.noWalls?.length ? [`这次联网没取全墙和灯：${got.noWalls.slice(0, 3).map((x) => x.name).join('、')}${got.noWalls.length > 3 ? ' 等' : ''}现在没有墙，联网后再导一次会补取`] : [])], book: { ...book, full: !r.maps } }
   }
 }
