@@ -2207,16 +2207,17 @@ export const useMapStore = defineStore('map', () => {
     return n
   }
   /** 导入前记一笔：导完给一个整体撤销；之后又改过别的就不整体撤。 */
-  function beforeImport(): (message: string, actions?: ToastAction[]) => void {
+  function beforeImport(): ((message: string, actions?: ToastAction[]) => void) & { rollback: () => void } {
     const before = structuredClone(stored.value ?? {})
-    return (message, actions) => {
+    const rollback = (): void => { writeStored(() => before as Record<string, unknown>) }
+    return Object.assign((message: string, actions?: ToastAction[]) => {
       const sign = (): string => { const m = (stored.value ?? {}) as Record<string, unknown>; return JSON.stringify([m.scenes, m.journal, m.folders, m.layers]) }
       const after = sign(), toast = useToastStore()
       toast.push('undo', message, { ...(actions ? { actions } : {}), undo: () => {
         if (sign() !== after) { toast.info('导入之后又有新的修改了，不能整个撤销'); return }
-        try { writeStored(() => before as Record<string, unknown>) } catch (e) { toast.error(`撤销没成功：${failMessage(e)}`) }
+        try { rollback() } catch (e) { toast.error(`撤销没成功：${failMessage(e)}`) }
       } })
-    }
+    }, { rollback })
   }
   /** 导进来的资料表各放一篇同名笔记，里面就是那张表，挂在它跟着的那张图下面；没有图的放「我的文件夹」最外层。 */
   async function addTableNotes(list: ReadonlyArray<{ name: string; scene: string | null; source: string; item: string }>): Promise<void> {

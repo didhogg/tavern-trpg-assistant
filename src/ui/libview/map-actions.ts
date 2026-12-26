@@ -115,8 +115,12 @@ export async function importPicks(map: MapStore, picks: readonly MapPick[], targ
     const here = await map.bookHere(pick.set, pick.prop, pick.corpus), missing = pick.maps.filter((m) => !here.maps.has(m))
     // 一张都还没有 = 整本一次（连书目外跟着书的图）；有过一部分 = 只补缺的图，再补缺的笔记
     if (missing.length && missing.length === pick.maps.length) { await one(pick, undefined, missing); continue }
+    // 分两步写（补图、补笔记）：后一步没成，前一步一起退回，什么都不留
+    const back = missing.length ? map.beforeImport() : null, had = { ...out, failed: out.failed.length }
     if (missing.length) await one(pick, missing, missing)
-    await one(pick, [NOTES_ONLY], [])
+    const before = out.failed.length
+    try { await one(pick, [NOTES_ONLY], []) } catch (e) { back?.rollback(); throw e }
+    if (back && out.failed.length > before) { back.rollback(); Object.assign(out, { landed: had.landed, scenes: had.scenes, notes: had.notes, walls: had.walls, lights: had.lights, firstScene: had.firstScene, atlasId: had.atlasId }) }
     if (here.noWalls.length) {
       const filled = await map.refillWalls(pick.set, pick.prop, pick.corpus, here.noWalls, signal).catch((e: unknown) => { if (signal?.aborted) throw e; out.problems.push(`墙和灯这次没补上：${e instanceof Error ? e.message : String(e)}`); return 0 })
       if (filled) out.problems.push(`补上了 ${filled} 张图的墙和灯`)
