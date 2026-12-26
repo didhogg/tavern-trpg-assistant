@@ -139,9 +139,12 @@ export function createMapCommands() {
             const regions = (ent.mapRegions ?? ent._parentEntry?.mapRegions ?? []) as Array<{ area?: string }>
             for (const scene of g.game.scenes.contents.filter((x: any) => !had.has(x.id))) {
               const obj = scene.toObject(), notes = (obj.notes ?? []) as any[]
-              if (notes.length && notes.length !== regions.length) problems.push(`「${obj.name}」图钉 ${notes.length} 个、区块 ${regions.length} 个，个数对不上，图钉没有记下出处`)
+              // 指着书里没有的小节的区块，作者不放图钉（它照自己的对照表跳过）：去掉这些再按次序对
+              const vet = runInfo.vetAreaIdToFoundryJournalMeta as Record<string, unknown>
+              const used = notes.length === regions.length ? regions : regions.filter((r) => r.area && vet[r.area])
+              if (notes.length && notes.length !== used.length) problems.push(`「${obj.name}」图钉 ${notes.length} 个、区块 ${regions.length} 个，个数对不上，图钉没有记下出处`)
               obj.notes = notes.map((n: any, i: number) => {
-                const area = notes.length === regions.length ? regions[i]?.area : undefined
+                const area = notes.length === used.length ? used[i]?.area : undefined
                 if (!area) return n
                 const anchor = n.flags?.plutonium?.journalPageHeaderAnchor ?? ''
                 const { entryId: _e, pageId: _p, ...rest } = n

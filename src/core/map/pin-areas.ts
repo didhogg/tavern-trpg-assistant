@@ -13,11 +13,20 @@ export function attachPinAreas(layers: readonly MapLayer[]): PinAreas {
     const pins = layers.find((l) => l.scene === regions.scene && l.meta?.pinOrder?.corpus === of.corpus)
     if (!pins) continue
     const order = pins.meta!.pinOrder!.ids
-    if (order.length !== of.total) {
+    const byId = new Map(regions.features.map((f) => [f.id, f]))
+    const at = new Map<string, (typeof regions.features)[number] | undefined>(), slot = new Map<string, number>()
+    if (order.length === of.total) order.forEach((id, i) => { slot.set(id, i) })
+    else {
+      // 作者有的区块不放图钉（指着书里没有的小节）：照图钉记着的区块编号，顺着区块次序对；对不齐就不配
+      const said = new Map(pins.features.map((f) => [f.id, (f.properties.libRef as { area?: unknown } | undefined)?.area ?? (f.properties.flags as Record<string, { libRef?: { area?: unknown } }> | undefined)?.['trpg-assistant']?.libRef?.area]))
+      let j = 0
+      for (let i = 0; i < of.total && j < order.length; i++) if (said.get(order[j]!) !== undefined && byId.get(`#${i}`)?.properties.area === said.get(order[j]!)) slot.set(order[j++]!, i)
+    }
+    if (slot.size !== order.length) {
       changed.set(pins, { ...pins, meta: { ...pins.meta!, problems: [...pins.meta!.problems, `图钉 ${order.length} 个、区块 ${of.total} 个，个数对不上，没有按次序配对`] } })
       continue
     }
-    const byId = new Map(regions.features.map((f) => [f.id, f])), at = new Map(order.map((id, i) => [id, byId.get(`#${i}`)]))
+    for (const [id, i] of slot) at.set(id, byId.get(`#${i}`))
     const used = new Set<string>()
     const features = pins.features.map((f) => {
       const r = at.get(f.id)
@@ -25,7 +34,7 @@ export function attachPinAreas(layers: readonly MapLayer[]): PinAreas {
       return { ...f, area: r.geometry, ...(r.properties.libRef ? { properties: { ...f.properties, libRef: r.properties.libRef } } : {}) }
     })
     // 图钉删掉了，它的区块也跟着没了
-    order.forEach((id, i) => { const r = byId.get(`#${i}`); if (r && !r.edited) { used.add(r.id); alias.set(`${regions.id}/${r.id}`, `${pins.id}/${id}`) } })
+    for (const [id, i] of slot) { const r = byId.get(`#${i}`); if (r && !r.edited) { used.add(r.id); alias.set(`${regions.id}/${r.id}`, `${pins.id}/${id}`) } }
     changed.set(pins, { ...pins, features })
     const rest = regions.features.filter((f) => !used.has(f.id))
     changed.set(regions, rest.length ? { ...regions, features: rest, count: rest.length } : null)
