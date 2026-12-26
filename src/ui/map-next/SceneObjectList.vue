@@ -12,7 +12,8 @@ const props = defineProps<{ query: string }>()
 const map = useMapStore(), nav = useMapNav()
 const open = reactive(new Set<string>())
 const match = (i: ViewItem): boolean => !props.query.trim() || i.name.toLowerCase().includes(props.query.trim().toLowerCase())
-const groups = computed(() => VIEW_CATEGORIES.map((c) => ({ ...c, all: map.sceneObjects.items.filter((i) => i.category === c.id) }))
+// 图块整类已经有自己的那一行（逐张列、只看、缺图提示），这里不再列一遍
+const groups = computed(() => VIEW_CATEGORIES.filter((c) => c.id !== 'tile').map((c) => ({ ...c, all: map.sceneObjects.items.filter((i) => i.category === c.id) }))
   .map((g) => ({ ...g, rows: g.all.filter(match) })).filter((g) => g.rows.length))
 const state = (rows: readonly ViewItem[]): 'on' | 'off' | 'mixed' => (rows.every((r) => r.checked) ? 'on' : rows.some((r) => r.checked) ? 'mixed' : 'off')
 const marks = (): ReadonlySet<string> => map.hiddenKeys

@@ -5,7 +5,6 @@ import { dimPins, litPins } from './lit-pins'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { baseOf } from '../../core/map/base'
 import type { LevelData, SceneData } from '../../core/map/data'
-import { sceneTilesOf } from '../../core/map/scene-frame'
 import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
@@ -18,7 +17,7 @@ import { labelLayer } from './canvas/label-layer'
 import { partyLayer, PIN_H, PIN_W } from './canvas/party-layer'
 import { scenePins, sceneTilesLayer, type SceneTilesLayer } from './canvas/scene-layer'
 import { objectLayer, type ObjectLayer } from './canvas/object-layer'
-import { hitObjects } from '../../core/map/scene-view'
+import { hitObjects, tileLayerList } from '../../core/map/scene-view'
 import { selectLayer } from './canvas/select-layer'
 import { createStage, type Pointer, type Screen, type Stage } from './canvas/stage'
 import { toolsLayer } from './canvas/tools-layer'
@@ -104,7 +103,7 @@ let tilesSig = '', missTimer: ReturnType<typeof setTimeout> | undefined
 function dropTiles(): void { clearTimeout(missTimer); tiles?.destroy(); tiles = null; tilesSig = ''; map.sceneMissing = { tiles: 0, srcs: [] } }
 function syncTiles(): void {
   if (!stage) return
-  const limited = map.local?.sight === 'limited', off = map.hiddenKeys.has(`tiles:${sceneId.value}`), list = sceneTilesOf(props.scene as never).filter((t) => !off || t.kind === 'foreground')
+  const limited = map.local?.sight === 'limited', off = map.hiddenKeys.has(`tiles:${sceneId.value}`), list = tileLayerList(props.scene, map.sceneObjects.items, off)
   const sig = `${props.level._id}|${limited}|${off}|${list.map((t) => `${t.id}:${t.src}`).join(',')}`
   if (sig === tilesSig && tiles) { tiles.update(list); return }
   dropTiles()
@@ -191,7 +190,7 @@ watch(() => map.featureItems, () => {
   if (!base.ownsExtent() && baseOf(props.level).kind !== 'image' && (!viewSet || phase.value === 'unsupported')) { base.applyData(false); return }
   if (viewSet && phase.value !== 'loading') draw()
 })
-watch(() => [map.sceneObjects, pickedObject()], () => { if (viewSet) drawObjects() })
+watch(() => [map.sceneObjects, pickedObject()], () => { if (viewSet) { syncTiles(); drawObjects() } })
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())
 watch(() => (map.selected?.kind === 'tile' ? map.selected.id : null), (id) => tiles?.select(id))
 watch(() => [map.selected?.kind === 'pin' ? map.selected.id : null, map.readOnly, map.local?.sight, (props.scene as { notes?: unknown }).notes, map.visibleNotes, picks.on.value], syncPins)

@@ -281,7 +281,9 @@ export const useMapStore = defineStore('map', () => {
     const s = current.value
     if (!s) return []
     const lv = level.value?._id, limited = local.value?.sight === 'limited'
-    return sceneTilesOf(s as never).filter((t) => t.kind === 'tile' && (!lv || tileOnLevel(t, lv)) && !(limited && t.hidden))
+    // 到了层顶的图块归「头顶」，不在「图块」里重复
+    const overhead = new Set(sceneObjects.value.items.filter((i) => i.category === 'head').map((i) => i.id))
+    return sceneTilesOf(s as never).filter((t) => t.kind === 'tile' && !overhead.has(t.id) && (!lv || tileOnLevel(t, lv)) && !(limited && t.hidden))
   })
   /** 叠选卡（设计 §9.5 / D22 第 2 条）：同一位置有 ≥ 2 个点（或 ≥ 2 条线）时在点击处弹的小卡；at = 画布容器里的位置。界面态，不存。 */
   /** 当前画布上 SVG 底图的实体索引（MapCanvas 建、离开时放掉；core/map/svg-entities.ts）：点选、详情、居中读它。没有 = null。 */

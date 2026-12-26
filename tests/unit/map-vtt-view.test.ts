@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 场景文档原样造 */
 // sceneView：归层、版本、秘密、头顶、分类只算一次；限知下看不到的不在任何一份结果里。
 import { describe, expect, it } from 'vitest'
-import { categoryMark, hitObjects, sceneView, withAll, withItem } from '../../src/core/map/scene-view'
+import { categoryMark, hitObjects, sceneView, tileLayerList, withAll, withItem } from '../../src/core/map/scene-view'
 
 const W = (id: string, more: Record<string, unknown> = {}): any => ({ _id: id, c: [0, 0, 10, 0], ...more })
 const trpg = (v: Record<string, unknown>) => ({ flags: { 'trpg-assistant': v } })
@@ -66,5 +66,19 @@ describe('sceneView', () => {
     expect(on([categoryMark('door'), '+walls:door'])).toContain('door')
     expect(on(['walls:door'])).not.toContain('door')
     expect(on(['+walls:plain'])).toContain('plain')
+  })
+})
+
+describe('图块那一层画哪些', () => {
+  const scene = {
+    width: 1000, height: 1000, padding: 0, grid: { size: 100 },
+    levels: [{ _id: 'a', name: '一层', elevation: { bottom: 0, top: 10 }, foreground: { src: 'fg.webp' } }, { _id: 'b', name: '二层', elevation: { bottom: 10, top: 20 }, background: { src: 'up.webp' } }],
+    tiles: [{ _id: 'floor', x: 0, y: 0, width: 100, height: 100, elevation: 0, levels: ['a'] }, { _id: 'roof', x: 0, y: 0, width: 100, height: 100, elevation: 10, levels: ['a'] }],
+  }
+  const list = (marks: string[], tilesOff = false) => tileLayerList(scene, sceneView(scene, { level: 'a', limited: false, marks: new Set(marks) }).items, tilesOff).map((t) => t.id)
+  it('默认不盖屋顶、前景和上层；勾上头顶才画；图块整类关掉只剩勾上的头顶', () => {
+    expect(list([])).toEqual(['floor'])
+    expect(list([categoryMark('head')]).sort()).toEqual(['floor', 'foreground:a', 'level:b', 'roof'])
+    expect(list([categoryMark('head')], true).sort()).toEqual(['foreground:a', 'level:b', 'roof'])
   })
 })

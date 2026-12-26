@@ -2,7 +2,7 @@
 //   左栏、画布、附近、搜索、右栏都读这一份结果；限知下看不到的东西根本不出现在结果里。
 //   坐标 = 插件画布坐标（官方场景坐标减去参照层底图左上角，只减一次）。
 import { MAP_FLAG } from './data'
-import { sceneRectOf, sceneTilesOf } from './scene-frame'
+import { levelPicture, sceneRectOf, sceneTilesOf, type SceneTile } from './scene-frame'
 import { foregroundElevation } from './tile-edit'
 import { currentVersionOf } from './versions'
 import type { LevelData } from './data'
@@ -237,4 +237,22 @@ export function nearestPointOf(item: ViewItem, x: number, y: number): { x: numbe
     return [{ x: Math.max(num(q.x), Math.min(num(q.x) + num(q.width), x)), y: Math.max(num(q.y), Math.min(num(q.y) + num(q.height), y)) }]
   })
   return corners.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0] ?? null
+}
+
+/**
+ * 图块那一层这一刻画哪些：照 sceneView 的结果（归层、版本、秘密已经过滤）。普通图块跟左栏「图块」整类开关；
+ *   本层前景图和到了层顶的图块、点名勾上的上层楼归「头顶」，默认不盖。tilesOff = 左栏「图块」整类没勾。
+ */
+export function tileLayerList(scene: unknown, items: readonly ViewItem[], tilesOff: boolean): SceneTile[] {
+  const known = new Map(items.filter((i) => i.collection === 'tiles').map((i) => [i.id, i]))
+  const out = sceneTilesOf(scene as never).filter((t) => { const i = known.get(t.id); return !!i && (i.category === 'head' ? i.checked : !tilesOff) })
+  const levels = isRow(scene) ? rows(scene.levels) : [], frame = sceneRectOf(scene as never)
+  for (const i of items) {
+    if (i.collection !== 'levels' || !i.checked) continue
+    const l = levels.find((x) => x._id === i.id), src = isRow(l?.background) ? str(l.background.src) : ''
+    if (!src) continue
+    const p = levelPicture(scene as never, i.id, undefined)
+    out.push({ id: `level:${i.id}`, x: p.x, y: p.y, width: p.width || frame.width, height: p.height || frame.height, px: p.px, py: p.py, rotation: p.rotation, alpha: 1, hidden: false, src, fit: 'fill', mirrorX: p.mirrorX, mirrorY: p.mirrorY, kind: 'foreground', order: [Number.MAX_SAFE_INTEGER, out.length], levels: [] })
+  }
+  return out
 }
