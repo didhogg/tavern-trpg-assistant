@@ -62,14 +62,14 @@ export function useMapSources(d: Deps) {
   }
   /** 作者区块对应的正文标题（资料库里那本书的小节名）：打开图时按书一次查齐，记在内存里；资料没装 = 没有。 */
   const areaTitles = shallowRef(new Map<string, string>())
-  const areaKey = (pack: string, corpus: string, area: string): string => `${pack}|${corpus.toLowerCase()}|${area}`
+  const areaKey = (r: { pack: string; prop: string; corpus: string; area: string }): string => `${r.pack}|${r.prop}|${r.corpus.toLowerCase()}|${r.area}`
   const refOf = (s: SourceDoc, ref: unknown): { pack: string; prop: string; corpus: string; area: string } | null => (s.location?.kind === 'library' && isObject(ref) && typeof ref.corpus === 'string' && typeof ref.area === 'string' && ref.area && typeof ref.prop === 'string' ? { pack: s.location.pack, prop: ref.prop, corpus: ref.corpus, area: ref.area } : null)
-  const titleOf = (s: SourceDoc, ref: unknown): string | undefined => { const r = refOf(s, ref); return r ? areaTitles.value.get(areaKey(r.pack, r.corpus, r.area)) : undefined }
+  const titleOf = (s: SourceDoc, ref: unknown): string | undefined => { const r = refOf(s, ref); return r ? areaTitles.value.get(areaKey(r)) : undefined }
   async function loadTitles(s: SourceDoc, l: LoadedSource): Promise<void> {
     const want = new Map<string, { pack: string; prop: string; corpus: string; areas: Set<string> }>()
     for (const it of l.items) if (it.kind === 'mapRegions') for (const o of l.objects.get(it.key) ?? []) {
       const r = refOf(s, (o.value as { properties?: { libRef?: unknown } } | null)?.properties?.libRef)
-      if (!r || areaTitles.value.has(areaKey(r.pack, r.corpus, r.area))) continue
+      if (!r || areaTitles.value.has(areaKey(r))) continue
       const k = `${r.pack}|${r.prop}|${r.corpus}`, w = want.get(k) ?? { pack: r.pack, prop: r.prop, corpus: r.corpus, areas: new Set<string>() }
       w.areas.add(r.area); want.set(k, w)
     }
@@ -77,7 +77,7 @@ export function useMapSources(d: Deps) {
       const got = await d.areas(w.pack, w.prop, w.corpus, [...w.areas])
       if (!('found' in got)) continue // 资料没装 / 没解析：没有标题可用，名字显示「未命名」，资料装回来再打开就有
       const next = new Map(areaTitles.value)
-      for (const [area, x] of Object.entries(got.found)) if (x.name) next.set(areaKey(w.pack, w.corpus, area), x.name)
+      for (const [area, x] of Object.entries(got.found)) if (x.name) next.set(areaKey({ ...w, area }), x.name)
       areaTitles.value = next
     }
   }

@@ -10,7 +10,6 @@ import { readGeoJson } from '../../src/core/map/sources/readers/json'
 import { floorOf, readProject } from '../../src/core/map/sources/readers/qgis'
 import type { SourceDoc } from '../../src/core/map/sources/records'
 import type { CatalogItem } from '../../src/core/map/sources/types'
-import { underOf } from '../../src/stores/map-corpus-source'
 
 const empty = readMap({}).view
 const fresh: AutoTarget = { mode: 'new', atlas: { name: '' }, parent: null, name: '' }
@@ -98,11 +97,5 @@ describe('读取器交的事实', () => {
     const layer = (id: string) => `<layer-tree-layer id="${id}" name="${id}"/>`
     const tree = readProject(`<qgis><layer-tree-group>${layer('o')}<layer-tree-group name="层" mutually-exclusive="1"><layer-tree-group name="上">${layer('a')}<layer-tree-group name="细">${layer('b')}</layer-tree-group></layer-tree-group><layer-tree-group name="下">${layer('c')}</layer-tree-group></layer-tree-group><layer-tree-group name="网" mutually-exclusive="1">${layer('d')}</layer-tree-group></layer-tree-group></qgis>`).root.layerTree
     expect(['o', 'a', 'b', 'c', 'd'].map((id) => floorOf(tree, id))).toEqual([null, '层 / 上', '层 / 上', '层 / 下', null])
-  })
-  it('书里的上下级：图所在的小节被另一张图的区块指到；往外找最近的一层', () => {
-    const img = (id: string, areas: string[] = []) => ({ type: 'image', imageType: 'map', id, href: { type: 'internal', path: `${id}.webp` }, mapRegions: areas.map((area) => ({ area })) })
-    const book = [{ id: 'ch', entries: [img('大', ['s1']), { id: 's1', entries: [{ id: 's2', entries: [img('小')] }] }, { id: 's9', entries: [img('无关')] }] }]
-    expect(underOf(book, ['大', '小', '无关'])).toEqual([['小', '大']])
-    expect(underOf(book, ['小'])).toEqual([])
   })
 })

@@ -142,7 +142,7 @@ const scenesRelater: Relater = async (c) => {
 }
 
 // ───────── 按书和章节给的地图数据（区块、网格、玩家版指向） ─────────
-const chapterEnd = (set: string, corpus: string, ix?: unknown): RelEnd => ({ source: '', item: `${set}|${corpus}${ix === undefined ? '' : `|${String(ix)}`}` })
+const chapterEnd = ({ set, prop, corpus }: LibraryMapId, ix?: unknown): RelEnd => ({ source: '', item: `${set}|${prop}|${corpus}${ix === undefined ? '' : `|${String(ix)}`}` })
 const libraryKey = (l: LibraryMapId): string => `${l.set}|${l.prop}|${l.corpus.toLowerCase()}|${l.map}`
 
 const entriesRelater: Relater = (c) => {
@@ -172,10 +172,10 @@ const entriesRelater: Relater = (c) => {
   const book = str(head.detail.corpusName) || lib.corpus
   const chapter = str(head.detail.chapterName)
   if (!chapter) return
-  node(c, { end: chapterEnd(lib.set, lib.corpus), role: 'folder', name: book })
-  node(c, { end: chapterEnd(lib.set, lib.corpus, head.detail.chapterIx), role: 'folder', name: chapter, order: Number(head.detail.chapterIx) || 0 })
-  rel(c, 'folder', chapterEnd(lib.set, lib.corpus, head.detail.chapterIx), chapterEnd(lib.set, lib.corpus), '书里的章节')
-  rel(c, 'folder', target.end, chapterEnd(lib.set, lib.corpus, head.detail.chapterIx), '书里的章节')
+  node(c, { end: chapterEnd(lib), role: 'folder', name: book })
+  node(c, { end: chapterEnd(lib, head.detail.chapterIx), role: 'folder', name: chapter, order: Number(head.detail.chapterIx) || 0 })
+  rel(c, 'folder', chapterEnd(lib, head.detail.chapterIx), chapterEnd(lib), '书里的章节')
+  rel(c, 'folder', target.end, chapterEnd(lib, head.detail.chapterIx), '书里的章节')
 }
 
 // ───────── 工程（一个工程 = 一张图） ─────────
@@ -269,12 +269,6 @@ export async function relationsOf(a: ImportAnalysis, read?: ReadItem, eyes?: Omi
     await RELATERS[kindOf(doc)]!({ a, doc, can, items: a.loaded[doc.id]!.items, read: get, out })
   }
   await relateTables({ a, docs: byName.filter((d) => TABLES.has(kindOf(d)) && !sourceCan(a, d).none), read: get, out, asFile: async (doc) => { await fileRelater({ a, doc, can: sourceCan(a, doc), items: a.loaded[doc.id]!.items, read: get, out }) } })
-  // 书里写明的上下级（正文放在另一张图某个区块里）
-  const maps = new Map(out.nodes.filter((n) => n.role === 'map' && n.library).map((n) => [libraryKey(n.library!), n]))
-  for (const x of a.under ?? []) {
-    const child = maps.get(libraryKey(x.map)), parent = maps.get(libraryKey(x.parent))
-    if (child && parent) out.relations.push({ kind: 'child', from: child.end, to: parent.end, sure: 'stated', why: '这张图的正文写在上级图的一个区块里' })
-  }
   const doc = (id: string): SourceDoc => a.docs.find((d) => d.id === id)!
   const shapes = async (id: string): Promise<Shape[]> => {
     const all: Shape[] = []

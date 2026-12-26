@@ -6,9 +6,9 @@ import { chaptersOf } from '../library/corpus-shape'
 import { getSource } from '../library/sources'
 import type { FileProvider } from '../library/files'
 import { cutBook, NOTES_ONLY, type BookImport } from '../core/map/book-cut'
+import { bookNames, outlineOf } from '../core/map/book-plan'
 import type { LocationAccess } from '../core/map/content/locations'
-import type { ImportInput, LibraryUnder } from '../core/map/content/import'
-import { authorMapKey } from '../library/map-identity'
+import type { ImportInput } from '../core/map/content/import'
 import { authorMapsOf, corpusForImport, parseCorpusRef, splitAuthorMaps } from '../library/maps'
 import { imageUrls, type ImageHref } from '../library/images'
 import type { LibraryService } from '../library/service'
@@ -40,10 +40,23 @@ export function ownIds(images: readonly unknown[], used: Set<string>): unknown[]
   return (images as Img[]).map((i) => ({ ...i, ...(to(i.id) ? { id: to(i.id) } : {}), ...(to(i.mapParent?.id) ? { mapParent: { ...i.mapParent, id: to(i.mapParent?.id) } } : {}) }))
 }
 
-/** 这本书的载具平面图：在载具的图文文件里，出处是这本书的就跟着它进来。 */
-async function vehiclePlans(d: LibraryMapDeps, pack: string, book: string, data: unknown): Promise<unknown[] | 'lost'> {
-  const text = await d.files().get(getSource(pack), 'data/fluff-vehicles.json', { allowNetwork: false }) ?? await d.files().get(getSource(pack), 'data/fluff-vehicles.json', { allowNetwork: true, persist: false }).catch((e: unknown) => { console.warn('[trpg-assistant] 载具平面图这次没取到', e); return null })
-  if (!text) return 'lost'
+/** 载具平面图取到哪一步：ok 有 / none 这本书没有 / lost 这次没下载到（再导会补）/ broken 数据读不懂（再导也补不上）。 */
+export type VehicleState = 'ok' | 'none' | 'lost' | 'broken'
+export const vehicleNote = (s: VehicleState): string | null => (s === 'lost' ? '载具平面图这次没取到，联网后再导一次会补' : s === 'broken' ? '载具平面图的数据读不懂，这次没带上' : null)
+type VehicleFluff = { name?: string; source?: string }
+/** 这套资料里的载具图文：官方的在一个单独的数据文件里（有文件清单的才去取）；自制包的跟着包一起装好了，从装好的条目里拿，不联网。 */
+async function vehicleFluff(d: LibraryMapDeps, pack: string, book: string): Promise<VehicleFluff[] | 'lost' | 'broken'> {
+  const source = getSource(pack), path = 'data/fluff-vehicles.json'
+  if (!source.fileList) return (await d.lib().query(pack, 'vehicleFluff', { source: book })).map((r) => r.item as VehicleFluff)
+  let text: string | null
+  try { text = await d.files().get(source, path, { allowNetwork: false }) ?? await d.files().get(source, path, { allowNetwork: true, persist: false }) } catch (e) { console.warn('[trpg-assistant] 载具平面图这次没取到', e); return 'lost' }
+  if (text === null) return [] // 清单里没有这个文件 = 这套资料没有载具图文
+  try { return ((JSON.parse(text) as { vehicleFluff?: VehicleFluff[] }).vehicleFluff ?? []).filter((e) => e.source === book) } catch (e) { console.warn('[trpg-assistant] 载具图文读不懂', e); return 'broken' }
+}
+/** 这本书的载具平面图：出处是这本书的就跟着它进来。 */
+export async function libraryVehicles(d: LibraryMapDeps, pack: string, head: Record<string, unknown>, data: unknown): Promise<{ images: unknown[]; state: VehicleState }> {
+  const rows = await vehicleFluff(d, pack, String(head.source ?? head.id))
+  if (typeof rows === 'string') return { images: [], state: rows }
   const used = idsIn(data), out: unknown[] = []
   const walk = (v: unknown, vehicle: string, own: unknown[]): void => {
     if (Array.isArray(v)) { for (const x of v) walk(x, vehicle, own); return }
@@ -52,30 +65,8 @@ async function vehiclePlans(d: LibraryMapDeps, pack: string, book: string, data:
     if (o.type === 'image' && (o.imageType === 'map' || o.imageType === 'mapPlayer')) own.push(o.imageType === 'map' ? { ...o, title: `${vehicle} · ${String(o.title ?? '平面图')}` } : o)
     else for (const x of Object.values(o)) walk(x, vehicle, own)
   }
-  for (const e of (JSON.parse(text) as { vehicleFluff?: Array<{ name?: string; source?: string }> }).vehicleFluff ?? []) if (e.source === book) { const own: unknown[] = []; walk(e, String(e.name ?? ''), own); out.push(...ownIds(own, used)) }
-  return out
-}
-export const VEHICLES_LOST = '载具平面图这次没取到，联网后再导一次会补'
-/** 正文里写着的图（主图、玩家版）各是哪个身份。 */
-function mapKeysIn(data: unknown): string[] {
-  const out: string[] = []
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) { for (const x of v) walk(x); return }
-    if (!v || typeof v !== 'object') return
-    const o = v as { type?: unknown; imageType?: unknown; id?: unknown; href?: unknown }
-    if (o.type === 'image' && (o.imageType === 'map' || o.imageType === 'mapPlayer')) { const k = authorMapKey(o); if (k) out.push(k) }
-    for (const x of Object.values(v)) walk(x)
-  }
-  walk(data)
-  return out
-}
-export interface BookOutline { /** 跟着这本书进来的载具平面图（书目里不列）。 */ vehicles: string[]; lost: boolean; /** 正文写明的上下级 [下级, 上级]。 */ under: Array<[string, string]> }
-/** 整本导之前看一眼：这本书连载具一共有哪些图、谁是谁的下级。 */
-export async function libraryBookOutline(d: LibraryMapDeps, pack: string, prop: 'adventure' | 'book', corpus: string): Promise<BookOutline> {
-  const { head, data } = await corpusForImport(d.lib(), pack, prop, corpus)
-  const got = await vehiclePlans(d, pack, String(head.source ?? head.id), data), own = mapKeysIn(data)
-  const vehicles = got === 'lost' ? [] : mapKeysIn(got).filter((k) => !own.includes(k))
-  return { vehicles, lost: got === 'lost', under: underOf(data, [...own, ...vehicles]) }
+  for (const e of rows) { const own: unknown[] = []; walk(e, String(e.name ?? ''), own); out.push(...ownIds(own, used)) }
+  return { images: out, state: out.length ? 'ok' : 'none' }
 }
 
 /** 中文版这本书的图，在英文版里叫什么（按图片路径对）：装了英文版就读本机的，没装现取一次、不存。
@@ -83,6 +74,7 @@ export async function libraryBookOutline(d: LibraryMapDeps, pack: string, prop: 
 async function englishNames(d: LibraryMapDeps, pack: string, prop: string, corpus: string, signal?: AbortSignal): Promise<Record<string, string> | 'lost' | null> {
   const pair = getSource(pack).pair
   if (!pair || getSource(pack).lang === getSource(pair).lang || getSource(pair).lang !== 'en') return null
+  if (!getSource(pair).fileList) return null // 自制包没有按书分的英文数据文件：不用配，图名照包里写的
   try {
     const source = getSource(pair), path = `${prop}/${prop}-${corpus.toLowerCase()}.json`
     const text = await d.files().get(source, `data/${path}`, { allowNetwork: false }) ?? await d.files().get(source, `data/${path}`, { allowNetwork: true, persist: false, ...(signal ? { signal } : {}) })
@@ -107,7 +99,7 @@ async function englishNames(d: LibraryMapDeps, pack: string, prop: string, corpu
 
 /** 最近一次从库里导入时作者那边报的问题（图钉对不上区块、某张图作者导入失败…）：analyzeFrom 的 problems 里也有。 */
 export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess['library']> {
-  return async (pack: string, ref: string, signal?: AbortSignal): Promise<{ inputs: ImportInput[]; problems: string[]; under: LibraryUnder[]; book: BookImport }> => {
+  return async (pack: string, ref: string, signal?: AbortSignal): Promise<{ inputs: ImportInput[]; problems: string[]; book: BookImport }> => {
     const r = parseCorpusRef(ref)
     if (!r) throw new Error(`资料库引用「${ref}」看不懂（写法：adventure:编号 或 book:编号，可加 #图编号）`)
     const { head, data } = await corpusForImport(d.lib(), pack, r.prop, r.corpus)
@@ -115,12 +107,10 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     const file = `${String(head.id)}.book.json`, cut = cutBook({ set: pack, prop: r.prop, corpus: String(head.id), name: String(head.name ?? head.id), data, contents: head.contents })
     const bookInput = (noWalls?: string[]): ImportInput => ({ path: file, file: new Blob([JSON.stringify({ 'trpg-book': { set: pack, prop: r.prop, corpus: String(head.id), ...(noWalls?.length ? { noWalls } : {}) } })], { type: 'application/json' }) })
     const book = { cut, set: pack, prop: r.prop, corpus: String(head.id), file }
-    if (r.maps?.length === 1 && r.maps[0] === NOTES_ONLY) return { inputs: [bookInput()], problems: [], under: [], book: { ...book, full: true } }
+    if (r.maps?.length === 1 && r.maps[0] === NOTES_ONLY) return { inputs: [bookInput()], problems: [], book: { ...book, full: true } }
     const { session } = await d.kernel()
     // 整本一起取载具图；点名要的图正文里没有，那就是载具图
-    const own = r.maps ? mapKeysIn(data) : []
-    const plans = !r.maps || r.maps.some((m) => !own.includes(m)) ? await vehiclePlans(d, pack, String(head.source ?? head.id), data) : []
-    const vehicles = plans === 'lost' ? [] : plans
+    const own = outlineOf(data), vehicles = !r.maps || r.maps.some((m) => !own.order.includes(m)) ? (await libraryVehicles(d, pack, head, data)).images : []
     const toMap = vehicles.length ? [...data, { type: 'section', name: '载具平面图', entries: vehicles }] : data
     const names = await englishNames(d, pack, r.prop, String(head.id), signal)
     signal?.throwIfAborted()
@@ -130,10 +120,12 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     signal?.throwIfAborted()
     if (!got.scenes.length) {
       // 整本导：一张图都没进来（图连不上之类），正文照常进
-      if (!r.maps) return { inputs: [bookInput()], problems: got.problems, under: [], book: { ...book, full: true } }
+      if (!r.maps) return { inputs: [bookInput()], problems: got.problems, book: { ...book, full: true } }
       throw new Error(`《${String(head.name ?? head.id)}》要的图一张都没能导入${got.problems.length ? `（${got.problems.slice(0, 3).join('；')}）` : ''}`)
     }
-    const missing = [...(got.missing?.length ? [`有 ${got.missing.length} 张图这一版资料里没给出，这次没导`] : []), ...(plans === 'lost' ? [VEHICLES_LOST] : [])]
+    const missing = got.missing?.length ? [`有 ${got.missing.length} 张图这一版资料里没给出，这次没导`] : []
+    // 同名的图照整本书的先后加（2），不看这次导了哪几张
+    const said = bookNames(got.names ?? [], (vehicles.length ? outlineOf(toMap) : own).parent)
     // 一份 FVTT 场景数组：每个场景带上作者地图的身份（作者编号、主图 / 玩家版、玩家版指向的主图），放进场景 flags，导入后能回到库里这张图
     // 底图地址：作者 Plutonium 按它自己的图片站拼；插件里 5etools 的相对图片路径统一按库登记的图片根解析（和库的地图目录同一规则），候选地址一起记下
     const scenes = got.scenes.map(({ map, scene }) => {
@@ -142,7 +134,7 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
       const swap = (src: unknown): unknown => (typeof src === 'string' && rel && urls[0] && decodeURI(src).endsWith(rel) ? urls[0] : src)
       const levels = Array.isArray(scene.levels) ? (scene.levels as Array<Record<string, unknown>>).map((l) => (l.background && typeof l.background === 'object' ? { ...l, background: { ...(l.background as Record<string, unknown>), src: swap((l.background as { src?: unknown }).src) } } : l)) : scene.levels
       const flags = (scene.flags as Record<string, Record<string, unknown>> | undefined) ?? {}
-      return { ...scene, levels, ...(scene.background && typeof scene.background === 'object' ? { background: { ...(scene.background as Record<string, unknown>), src: swap((scene.background as { src?: unknown }).src) } } : {}),
+      return { ...scene, ...(map.key && said.has(map.key) ? { name: said.get(map.key) } : {}), levels, ...(scene.background && typeof scene.background === 'object' ? { background: { ...(scene.background as Record<string, unknown>), src: swap((scene.background as { src?: unknown }).src) } } : {}),
         flags: { ...flags, 'trpg-assistant': { ...(flags['trpg-assistant'] ?? {}), libraryMap: { set: pack, prop: r.prop, corpus: String(head.id), map: map.key, id: map.id, imageType: map.imageType, parent: map.parent, parentMap: map.parentKey, href: map.href, urls } } } }
     })
     // 作者生成的图钉小圆图片（图钉图标）：和场景一起交进同一份分析——FVTT 场景引用的文件按依赖认领（不单成一层），落地时图钉改指存下的那份
@@ -155,38 +147,6 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     const keys = got.scenes.map((x) => x.map.key).filter((k): k is string => !!k)
     const whole = keys.length ? await authorMapsOf(d.lib(), pack, r.prop, String(head.id), keys) : null
     for (const [i, part] of (whole ? splitAuthorMaps(whole) : []).entries()) originals.push({ path: `${String(head.id)}.maps.${i + 1}.json`, file: new Blob([JSON.stringify(part.data)], { type: 'application/json' }) })
-    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing, ...(got.noWalls?.length ? [`这次联网没取全墙和灯：${got.noWalls.slice(0, 3).map((x) => x.name).join('、')}${got.noWalls.length > 3 ? ' 等' : ''}现在没有墙，联网后再导一次会补取`] : [])], book: { ...book, full: !r.maps }, under: underOf(data, keys).map(([map, parent]) => ({ map: { set: pack, prop: r.prop, corpus: String(head.id), map }, parent: { set: pack, prop: r.prop, corpus: String(head.id), map: parent } })) }
+    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing, ...(got.noWalls?.length ? [`这次联网没取全墙和灯：${got.noWalls.slice(0, 3).map((x) => x.name).join('、')}${got.noWalls.length > 3 ? ' 等' : ''}现在没有墙，联网后再导一次会补取`] : [])], book: { ...book, full: !r.maps } }
   }
-}
-
-/**
- * 书的正文结构里写明的上下级：一张图所在的小节（往外找，取最近的一层）正好是另一张图某个区块指的小节 → 它是那张图的下级。
- *   同一层指向几张图 = 几条都交出去，建树按互相矛盾处理。
- */
-export function underOf(chapters: readonly unknown[], want: readonly string[]): Array<[string, string]> {
-  type Img = { key: string; path: string[]; areas: string[] }
-  const images: Img[] = []
-  const walk = (v: unknown, path: string[]): void => {
-    if (Array.isArray(v)) { for (const x of v) walk(x, path); return }
-    if (!v || typeof v !== 'object') return
-    const o = v as { type?: unknown; id?: unknown; href?: unknown; imageType?: unknown; mapRegions?: unknown }
-    if (o.type === 'image' && o.imageType === 'map') {
-      const key = authorMapKey(o)
-      if (key) images.push({ key, path, areas: (Array.isArray(o.mapRegions) ? o.mapRegions : []).flatMap((r) => (typeof (r as { area?: unknown }).area === 'string' ? [(r as { area: string }).area] : [])) })
-      return
-    }
-    const next = typeof o.id === 'string' ? [...path, o.id] : path
-    for (const x of Object.values(o)) walk(x, next)
-  }
-  walk(chapters, [])
-  const owners = new Map<string, Set<string>>()
-  for (const i of images) for (const a of i.areas) owners.set(a, (owners.get(a) ?? new Set()).add(i.key))
-  const wanted = new Set(want)
-  return images.filter((i) => wanted.has(i.key)).flatMap((i) => {
-    for (const section of [...i.path].reverse()) {
-      const up = [...(owners.get(section) ?? [])].filter((k) => k !== i.key)
-      if (up.length) return up.filter((k) => wanted.has(k)).map((k): [string, string] => [i.key, k])
-    }
-    return []
-  })
 }

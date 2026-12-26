@@ -751,6 +751,11 @@ export function useMapNotes(d: MapNotesDeps) {
     return { count: out.length, ids }
   }
 
+  /** 这本书的正文还有没有要写的（只算不写）：都齐了 = 不用动存档。 */
+  function bookDue(cut: BookCut, opts: { full: boolean; pins: readonly BookPin[] }): boolean {
+    const p = planBookPlace(rawMap(), { cut, ...opts, newScenes: new Set(), source: '' })
+    return [p.folders, p.notes, p.moves, p.attaches, p.drop, p.record].some((x) => x.length)
+  }
   /** 把切好的书放进笔记：缺的建上、图钉挂上、哪一节变成哪篇记在来源上，一次写完。pins = 这个战役里这本书的全部图钉。 */
   async function putBook(cut: BookCut, opts: { full: boolean; pins: readonly BookPin[]; newScenes: ReadonlySet<string>; source: string; /** 哪张库里的图放成了哪张战役图：记下来，删掉的不再补。 */ maps: ReadonlyArray<{ map: string; scene: string }>; signal?: AbortSignal }): Promise<{ notes: number; problems: string[] }> {
     guard()
@@ -784,6 +789,6 @@ export function useMapNotes(d: MapNotesDeps) {
 
   return {
     notes, dropBorn, markNotes, carryNotes, putNote, repointPin, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, underNote, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, originPlace, isOriginNote, isDataNote, keepNotes, restorable, restoreOrigins, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
-    createNoteFolder, editNoteFolder, renameNoteFolder, putBook, beforeEcho, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, lostName, storeImage,
+    createNoteFolder, editNoteFolder, renameNoteFolder, putBook, bookDue, beforeEcho, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, lostName, storeImage,
   }
 }

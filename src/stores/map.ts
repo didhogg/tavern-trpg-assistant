@@ -1,9 +1,7 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
 import { bookOfScene, noteBooks, sameBook, type Book } from '../core/map/book-origin'
-import { parseEditKey } from '../core/map/sources/records'
 import type { BookImport } from '../core/map/book-cut'
-import { noteRefs } from '../core/map/journal'
 import { pinFaces } from '../core/map/pin-areas'
 import { defineStore } from 'pinia'
 import { computed, nextTick, ref, shallowReactive, shallowRef, watch } from 'vue'
@@ -15,7 +13,7 @@ import { addVersion, currentVersionOf, removeVersion, renameVersion, setCurrentV
 import { mergeBlocker, mergeImpact, mergeLevelAsVersion } from '../core/map/version-merge'
 import { sceneTilesOf, tileOnLevel } from '../core/map/scene-frame'
 import { tilesAt } from '../core/map/scene-hit'
-import { parentOf, DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, pluginFlags, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
+import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, PARTY, atlasFolder, initialLevelOf, isBlank, levelHasBase, levelsOf, pluginFlags, readMap, type PositionData, type FolderData, type LevelData, type SceneData } from '../core/map/data'
 import { addFeatures, carryZ, featureOrigin, FEATURE_STYLE_KEY, kindLabel, mergeFeatureStyle, nameColumnTaken, nameText, selectKindOf, type LayerKind, asRegions } from '../core/map/layers'
 import { categoryRaw, featureIndex, deleteLayer as dropLayerDoc } from '../core/map/layers'
 import { anchorOf, drawItems, isFeatureHidden, featureName, findFeature, layerGeoJson, layersOn, projectLayer, putLayers, scaleSceneLayers, type LayerDraft, type LayerStyle, type MapLayer, type MapFeature } from '../core/map/layers'
@@ -35,7 +33,8 @@ import { legacyViews, parseSourceLayerId } from '../core/map/content/views'
 import { useMapImport } from './map-import'
 import { useMapFiles, type AlignPreview, type Guide } from './map-files'
 import { useMapCross } from './map-cross'
-import { libraryBookOutline, libraryMapAccess } from './map-corpus-source'
+import { libraryMapAccess } from './map-corpus-source'
+import { useMapBook } from './map-book'
 import { secretLinksIn, shownUrl } from '../core/map/sources/records'
 import { aliveIn, lostFeatures, putBackRows, relEnvOf, withRows } from '../core/map/rel-edit'
 import { refKey, type TargetRef } from '../core/map/refs'
@@ -85,7 +84,7 @@ import { MAP_LIBRARY_KEY } from '../core/map/library/service'
 import { composeMap, detachRefs, patchesOf, refsOf, splitMap } from '../core/map/overlay'
 import { deleteUnreferencedBlobs } from '../core/files/blob-refs'
 import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
-import { NO_READER, type ImportAnalysis } from '../core/map/content/import'
+import { type ImportAnalysis } from '../core/map/content/import'
 import type { ImportPlan } from '../core/map/content/plan'
 import type { PlaceResult } from './map-import'
 import { readPointIcon, type PointIcon } from '../core/map/point-icon'
@@ -400,6 +399,8 @@ export const useMapStore = defineStore('map', () => {
     if (space.value === 'library') { const w = lib.work?.map; if (!w) throw new Error('地图库还没读出来'); lib.setWork(fn(w)); return }
     campaign.updateData((data) => ({ ...data, map: fn(isObject(data.map) ? data.map : {}) }))
   }
+  /** 整块换回去（撤销、导入失败退回）；原来还没有地图块的，退回也没有。 */
+  const putStored = (map: Record<string, unknown> | undefined): void => { if (map) writeStored(() => map); else campaign.updateData((data) => { const { map: _gone, ...rest } = data; return rest as typeof data }) }
   const sceneOrThrow = (id: string): SceneData => { const s = byId.value.get(id); if (!s) throw new Error(`找不到地图：${id}`); return s }
   /** born：在战役里新建 / 导入的图记一笔（P8-L1 §8.6.3：区分「旧版内嵌地图」——地图库出现之前就嵌在存档里的图——和后来按「默认只放当前战役」新建的图）。 */
   const flagsFor = (parent: string | null, source: string | null) => ({ [MAP_FLAG]: { ...(parent ? { parent } : {}), ...(source ? { source } : {}), ...(space.value === 'campaign' ? { born: 'campaign' } : {}) } })
@@ -477,10 +478,10 @@ export const useMapStore = defineStore('map', () => {
     return _id
   }
   /** 地图集里的中间文件夹（官方子 Folder，和地图集同一种存法，只是有上级）。 */
-  async function createFolder(name: string, parent: string): Promise<string> {
+  async function createFolder(name: string, parent: string, order?: number): Promise<string> {
     if (!atlasOfFolder(view.value, parent)) throw new Error('上级文件夹不存在')
     const top = Math.max(0, ...view.value.folders.filter((f) => f.folder === parent).map((f) => f.sort ?? 0))
-    const folder = await kernelFolder({ kind: 'clean', data: { ...atlasFolder(docId(), name.trim() || '文件夹', top + 1), folder: parent } })
+    const folder = await kernelFolder({ kind: 'clean', data: { ...atlasFolder(docId(), name.trim() || '文件夹', order === undefined ? top + 1 : (order + 1) * 100), folder: parent } })
     write((map) => addFolder(map, folder))
     return String(folder._id)
   }
@@ -2172,118 +2173,22 @@ export const useMapStore = defineStore('map', () => {
   const noteBooksNow = computed(() => noteBooks(src.sources.value))
   /** 战役里有图的书。 */
   const booksHere = computed(() => scenes.value.reduce<Book[]>((out, s) => { const b = bookOfScene(s); return b && !out.some((x) => sameBook(x, b)) ? [...out, b] : out }, []))
-  /** 整本书的正文放进笔记：先把这本书的图读进来（图钉在里面），再一次写。 */
-  async function putBook(book: BookImport, opts: { newScenes: ReadonlySet<string>; source: string; signal?: AbortSignal }): Promise<{ notes: number; problems: string[] }> {
-    const maps = [...opts.newScenes].flatMap((id) => libraryKeys(byId.value.get(id), book).map((map) => ({ map, scene: id })))
-    const ours = (ref: unknown): boolean => typeof ref === 'string' && ref.split('#')[0] === `${book.prop}:${book.corpus}`
-    const scenesOfBook = new Set(sources.value.filter((s) => s.location?.kind === 'library' && s.location.pack === book.set && ours(s.location.ref)).flatMap((s) => s.uses.flatMap((u) => (u.scene ? [u.scene] : []))))
-    for (const id of new Set([...opts.newScenes, ...scenesOfBook])) await ensureSources(id)
-    // 资料、种类、编号三样都对才算这本书的图钉（中文版、英文版是两本）
-    const onBook = (id: string): boolean => { const b = bookOfScene(byId.value.get(id)); return !!b && sameBook(b, book) }
-    const pins = sourceLayerViews.value.flatMap((l) => (l.meta?.pinOrder?.corpus !== book.corpus || !l.scene || !onBook(l.scene) ? [] : l.features.flatMap((f) => {
-      // 图上没有区块层的（作者把玩家版标成普通图的那种）：区块编号记在图钉原件自己身上
-      const ref = (f.properties.libRef ?? (f.properties.flags as Record<string, { libRef?: unknown }> | undefined)?.[MAP_FLAG]?.libRef) as { area?: unknown } | undefined
-      return typeof ref?.area === 'string' ? [{ scene: l.scene!, layer: l.id, feature: f.id, area: ref.area, notes: noteRefs(f.properties.note) }] : []
-    })))
-    return noteApi.putBook(book.cut, { full: book.full, pins, maps, ...opts })
-  }
-  /** 一张战役图是这本书的哪几张库里的图（主图和并进来的玩家版）。 */
-  function libraryKeys(scene: SceneData | undefined, book: Book): string[] {
-    const lm = (scene?.flags as Record<string, Record<string, unknown>> | undefined)?.[MAP_FLAG]?.libraryMap as { set?: unknown; corpus?: unknown; map?: unknown; players?: Array<{ map?: unknown }> } | undefined
-    const at = bookOfScene(scene)
-    if (!lm || !at || !sameBook(at, book)) return []
-    return [lm.map, ...(lm.players ?? []).map((p) => p.map)].filter((x): x is string => typeof x === 'string')
-  }
-  /** 这本书在本战役里已经有 / 导过又删了的图，和上次没取到墙的图。 */
-  async function bookHere(set: string, prop: string, corpus: string): Promise<{ maps: Set<string>; noWalls: string[] }> {
-    const mine = sources.value.filter((s) => s.location?.kind === 'library' && s.location.pack === set && s.location.ref.split('#')[0] === `${prop}:${corpus}`)
-    const maps = new Set([...scenes.value.flatMap((s) => libraryKeys(s, { set, prop, corpus })), ...mine.flatMap((s) => Object.keys(s.notes ?? {}).flatMap((k) => { const at = parseEditKey(k); return at?.item === 'map' ? [at.id] : [] }))])
-    const noWalls = new Set<string>()
-    for (const s of mine.filter((x) => x.entry.endsWith('.book.json'))) {
-      const file = s.files.find((f) => f.path === s.entry), bytes = file ? await app.svc().assets.bytes(file.asset) : null
-      const said = bytes ? (JSON.parse(new TextDecoder().decode(bytes)) as { 'trpg-book'?: { noWalls?: string[] } })['trpg-book']?.noWalls : undefined
-      for (const k of said ?? []) noWalls.add(k)
-    }
-    return { maps, noWalls: [...noWalls] }
-  }
   const corpusDeps = { lib: () => app.svc().backend.library.service, kernel: kernelSession, files: () => app.svc().backend.library.files }
-  /** 这本书在战役里的图放在哪个地图集；还没有 = null。 */
-  function bookAtlas(set: string, prop: string, corpus: string): string | null {
-    const s = scenes.value.find((x) => libraryKeys(x, { set, prop, corpus }).length)
-    return s ? atlasOfScene(view.value, s) : null
+  /** 整本书的正文放进笔记：这本书的图钉都读进来，再一次写。 */
+  async function putBook(book: BookImport, opts: { newScenes: ReadonlySet<string>; source: string; signal?: AbortSignal }): Promise<{ notes: number; problems: string[] }> {
+    return noteApi.putBook(book.cut, { full: book.full, pins: await bookApi.pinsOf(book, opts.newScenes), maps: bookApi.mapsIn(opts.newScenes, book), ...opts })
   }
-  /** 分几次导进来的同一本书：正文写明的上下级补接上（只给这次新进来的那一头、下级还没有上级的接，用户摆过的不动）。 */
-  async function linkBookMaps(set: string, prop: string, corpus: string, under: ReadonlyArray<readonly [string, string]>, fresh: ReadonlySet<string>): Promise<void> {
-    const at = (key: string): SceneData | undefined => scenes.value.find((s) => libraryKeys(s, { set, prop, corpus }).includes(key))
-    for (const [child, parent] of under) {
-      if (!fresh.has(child) && !fresh.has(parent)) continue
-      const c = at(child), p = at(parent)
-      if (c && p && c._id !== p._id && !parentOf(c) && canParent(c._id, p._id)) await setParent(c._id, p._id)
-    }
-  }
-  /** 上次没取到墙和灯的图再取一次，只填还空着的：战役里的图，和存下的原件（玩家版的墙只在原件里）。交回补上了几张、还差几张。 */
-  async function refillWalls(set: string, prop: CorpusProp, corpus: string, keys: readonly string[], signal?: AbortSignal): Promise<{ filled: number; left: number }> {
-    const book = { set, prop, corpus }
-    const mine = sources.value.filter((s) => s.location?.kind === 'library' && s.location.pack === set && s.location.ref.split('#')[0] === `${prop}:${corpus}`)
-    if (!keys.length) return { filled: 0, left: 0 }
-    const got = await importApi.libraryInputs(set, corpusRef(prop, corpus, [...keys]), signal)
-    const textOf = async (f: Blob | ArrayBuffer | Uint8Array): Promise<string> => (f instanceof Blob ? f : new Blob([f as BlobPart])).text()
-    const parsed = async <T>(end: string): Promise<T | null> => { const f = got.find((x) => x.path.endsWith(end))?.file; return f ? JSON.parse(await textOf(f)) as T : null }
-    const list = await parsed<Array<Record<string, unknown>>>('.scenes.json') ?? []
-    const still = new Set((await parsed<{ 'trpg-book'?: { noWalls?: string[] } }>('.book.json'))?.['trpg-book']?.noWalls ?? [])
-    const keyOf = (s: unknown): string | null => { const m = (s as { flags?: Record<string, { libraryMap?: { map?: unknown } }> }).flags?.[MAP_FLAG]?.libraryMap?.map; return typeof m === 'string' ? m : null }
-    const fresh = new Map(list.map((s) => [keyOf(s), s]))
-    /** 空着的那一项才填。 */
-    const fill = <T extends object>(s: T, from: Record<string, unknown> | undefined): T | null => {
-      const add: Record<string, unknown> = {}
-      for (const k of ['walls', 'lights']) { const v = from?.[k] as unknown[] | undefined; if (v?.length && !((s as Record<string, unknown>)[k] as unknown[] | undefined)?.length) add[k] = v }
-      return Object.keys(add).length ? { ...s, ...add } : null
-    }
-    const done = new Set<string>()
-    // 先把要换的原件都备好，再一起写：中途出错什么都不动。主图、玩家版那几张场景都补；「没取到」的记录照实改
-    const changed = new Map<string, unknown>()
-    for (const source of mine) {
-      const file = source.files.find((f) => f.path === source.entry), bytes = file ? await app.svc().assets.bytes(file.asset) : null
-      if (!file || !bytes) continue
-      const data = JSON.parse(new TextDecoder().decode(bytes)) as unknown
-      let next: unknown = null
-      if (file.path.endsWith('.scenes.json') && Array.isArray(data)) {
-        let hit = false
-        const out = data.map((s: Record<string, unknown>) => { const key = keyOf(s), filled = key && keys.includes(key) ? fill(s, fresh.get(key)) : null; if (!filled) return s; hit = true; done.add(key!); return filled })
-        if (hit) next = out
-      } else if (file.path.endsWith('.book.json')) {
-        const said = (data as { 'trpg-book'?: { noWalls?: string[] } })['trpg-book']
-        const left = said?.noWalls?.filter((k) => !keys.includes(k) || still.has(k))
-        if (said?.noWalls && left && left.length !== said.noWalls.length) next = { ...(data as object), 'trpg-book': { ...said, ...(left.length ? { noWalls: left } : { noWalls: undefined }) } }
-      }
-      if (!next) continue
-      const content = app.svc().mapContent
-      if (!content) throw new Error('地图读取器没起来')
-      const stored = await content.reader().ingest([{ path: file.path, file: new Blob([JSON.stringify(next)], { type: 'application/json' }) }])
-      const record = stored.files[0]
-      if (!record) continue
-      // 换了原件，读取缓存跟着重建；先建好再写，图钉不会有一刻读不出来
-      const files = source.files.map((f) => (f.path === file.path ? { ...record } : f)), after = { ...source, files }
-      if (source.reader !== NO_READER) await content.open(after, sources.value.map((x) => (x.id === source.id ? after : x)), { build: true })
-      signal?.throwIfAborted()
-      changed.set(source.id, files)
-    }
-    // 战役里的图只拿主图那一份填
-    for (const s of scenes.value) {
-      const key = keyOf(s)
-      if (!key || !keys.includes(key) || !libraryKeys(s, book).includes(key) || !fill(s, fresh.get(key))) continue
-      await edit(s._id, (now) => fill(now, fresh.get(key)) ?? now)
-      done.add(key)
-    }
-    if (changed.size) write((map) => ({ ...(map as Record<string, unknown>), sources: ((map as { sources?: Array<{ id: string }> }).sources ?? []).map((s) => (changed.has(s.id) ? { ...s, files: changed.get(s.id) } : s)) }))
-    return { filled: done.size, left: keys.filter((k) => still.has(k)).length }
-  }
+  const bookApi = useMapBook({
+    content: () => app.svc().mapContent ?? null, bytes: (asset) => app.svc().assets.bytes(asset), corpus: corpusDeps, view, scenes, sources, layers: src.sourceLayerViews, byId, ensureSources, edit, write,
+    snapshot: () => structuredClone(stored.value), restore: putStored,
+    notesDue: (cut, opts) => noteApi.bookDue(cut, opts), importApi: () => importApi,
+  })
   /** 导入前记一笔：导完给一个整体撤销；之后又改过别的就不整体撤。 */
   function beforeImport(): ((message: string, actions?: ToastAction[]) => void) & { rollback: () => void } {
-    const before = structuredClone(stored.value ?? {})
-    const rollback = (): void => { writeStored(() => before as Record<string, unknown>) }
+    const before = structuredClone(stored.value), rollback = (): void => putStored(before)
     return Object.assign((message: string, actions?: ToastAction[]) => {
-      const sign = (): string => { const m = (stored.value ?? {}) as Record<string, unknown>; return JSON.stringify([m.scenes, m.journal, m.folders, m.layers]) }
+      // 整块都比：撤销是整块换回去，资料、关联、队伍后来动过也不能盖掉
+      const sign = (): string => JSON.stringify(stored.value ?? {})
       const after = sign(), toast = useToastStore()
       toast.push('undo', message, { ...(actions ? { actions } : {}), undo: () => {
         if (sign() !== after) { toast.info('导入之后又有新的修改了，不能整个撤销'); return }
@@ -2302,9 +2207,9 @@ export const useMapStore = defineStore('map', () => {
     byId, view, createAtlas, createFolder, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from, to) => noteApi.importJournal(t, from, to), putBook, tableNotes: addTableNotes, write, ensureSources, judgeLater, open,
     recordsOn: (scene) => src.sources.value.filter((s) => s.reader === 'records' && s.uses.some((u) => u.scene === scene)).flatMap((s) => { const l = src.loadedSources.value.get(s.id); return l ? [l] : [] }),
     lookAt: (id, levelId) => { if (local.value) local.value.levels[id] = levelId },
-    snapshot: () => structuredClone(stored.value ?? {}), restore: (m) => writeStored(() => m as Record<string, unknown>),
+    snapshot: () => structuredClone(stored.value), restore: (m) => putStored(m as Record<string, unknown> | undefined),
     discard: async (hashes) => { await deleteUnreferencedBlobs(app.svc().db, hashes) }, setPlayerImage, addLevelVersion, setLevelVersionImage, setLevelVersionPlayer, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
-    library: libraryMapAccess({ lib: () => app.svc().backend.library.service, kernel: kernelSession, files: () => app.svc().backend.library.files }),
+    library: libraryMapAccess(corpusDeps),
   })
   const fileApi = useMapFiles({
     raw, readOnly, write, settle: settleScenes, addLevel: (id) => addLevel(id), renameLevel, removeLevel, sceneOrThrow, setLevelGeoref, setSceneFrame, partyOn: (scene, level) => { const p = party.value; return !!p?.point && p.scene === scene && (!p.level || p.level === level) }, ensureSources, importApi,
@@ -2350,7 +2255,6 @@ export const useMapStore = defineStore('map', () => {
     /** 一套资料里已安装的书 / 冒险各自的地图目录（每本各报状态）。 */
     librarySetMaps: (set: string) => setMaps(libSvc(), set),
     /** 一本书 / 冒险的地图目录。 */
-    libraryBookOutline: (set: string, prop: 'adventure' | 'book', corpus: string) => libraryBookOutline(corpusDeps, set, prop, corpus),
     libraryCorpusMaps: (set: string, prop: CorpusProp, corpus: string) => corpusMaps(libSvc(), set, prop, corpus),
     /** 某一章里的地图（阅读器定位当前图）。 */
     libraryChapterMaps: (set: string, prop: CorpusProp, corpus: string, chapter: number) => chapterMaps(libSvc(), set, prop, corpus, chapter),
@@ -2452,7 +2356,7 @@ export const useMapStore = defineStore('map', () => {
     adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, discardFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, paneTop, areasAround, goTo, sceneOfLayer, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
-    noteBooks: noteBooksNow, booksHere, bookAtlas, linkBookMaps, bookHere, refillWalls, beforeImport, ...noteApi, saidColumns: origins.saidColumns, originsSettled: origins.originsSettled, originUrlsOf: origins.originUrlsOf, wikiSources: origins.wikiSources, setSourceWikiBase: src.setSourceWikiBase, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
+    noteBooks: noteBooksNow, booksHere, placeBook: bookApi.placeBook, beforeImport, ...noteApi, saidColumns: origins.saidColumns, originsSettled: origins.originsSettled, originUrlsOf: origins.originUrlsOf, wikiSources: origins.wikiSources, setSourceWikiBase: src.setSourceWikiBase, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
     attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, deleteTable: fileApi.deleteTable, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, sourceItems: (id: string) => src.loadedSources.value.get(id)?.items ?? null, rasterBandInfo: src.rasterBandInfo, rasterRenderTile: src.rasterRenderTile, rasterRefOf: src.rasterRefOf, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature, retryFeature: src.retryFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     deletionLoss, tableLayers, ...tableApi, dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, behindKeys, setBehind, isBehind, pickItems, tilesOff, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureAreas, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,

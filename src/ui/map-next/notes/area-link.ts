@@ -31,17 +31,21 @@ export async function sectionOfArea(app: ReturnType<typeof useAppStore>, map: Ma
   if (!lib.shelf) await lib.load(app.svc(), null)
   const imported = map.scenes.flatMap((s) => { const b = bookOfScene(s); return b ? [{ set: b.set, prop: b.prop, id: b.corpus }] : [] })
   const shelf = (lib.shelf?.groups ?? []).flatMap((g) => [...g.adventures.map((r) => ({ set: r.set, prop: 'adventure', id: r.id })), ...g.books.map((r) => ({ set: r.set, prop: 'book', id: r.id }))]).flatMap((r) => (r.id ? [{ ...r, id: r.id }] : []))
-  const seen = new Set<string>()
-  // 认得出出处：就是那本书
-  const books = from ? [{ set: from.set, prop: from.prop, id: from.corpus }] : [...imported, ...shelf]
-  for (const [i, c] of books.entries()) {
-    const key = `${c.set}|${c.prop}|${c.id}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    const got = await map.libraryAreas(c.set, c.prop as 'adventure' | 'book', c.id, [area])
-    const hit = 'found' in got ? got.found[area] : undefined
-    // 导进来过的书认编号就行；书架上别的书要名字也对得上，免得撞号开错书
-    if (hit && (from || i < imported.length || (hit.name && alikeName(hit.name, label)))) return { ...c, name: hit.name ?? label, part: { chapter: null, section: null, id: area } }
+  const at = async (list: ReadonlyArray<{ set: string; prop: string; id: string }>, only: boolean): Promise<ReaderTarget | null | undefined> => {
+    const seen = new Set<string>(), hits: Array<{ book: Book; name: string; to: ReaderTarget }> = []
+    for (const c of list) {
+      const key = `${c.set}|${c.prop}|${c.id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      const got = await map.libraryAreas(c.set, c.prop as 'adventure' | 'book', c.id, [area]), hit = 'found' in got ? got.found[area] : undefined
+      // 书架上没导过的书要名字也对得上，免得撞号开错书
+      if (hit && (!only || (hit.name && alikeName(hit.name, label)))) hits.push({ book: { set: c.set, prop: c.prop, corpus: c.id }, name: hit.name ?? '', to: { ...c, name: hit.name ?? label, part: { chapter: null, section: null, id: area } } })
+      if (only && hits.length > 1) return null
+    }
+    // 和图钉同一条规矩：几本都有这个编号、名字也分不出是哪本 = 不开
+    return hits.length ? pickOfBook(hits, from, (x) => alikeName(x.name, label))?.to ?? null : undefined
   }
-  return null
+  if (from) return await at([{ set: from.set, prop: from.prop, id: from.corpus }], false) ?? null
+  const mine = await at(imported, false)
+  return mine === undefined ? await at(shelf, true) ?? null : mine
 }

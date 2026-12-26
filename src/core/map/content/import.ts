@@ -31,8 +31,6 @@ export interface ImportAnalysis {
   vtt: Record<string, VttContent>
   /** 读取器交的关系清单（build-tree.ts 按它建地图树）；只在内存里。 */
   relations?: MapRelations
-  /** 资料库那边写明的上下级地图（书的正文结构），交关系时用。 */
-  under?: LibraryUnder[]
   /** 资料库的一本书：正文切好的笔记，和图一起落地（core/map/book-cut.ts）。 */
   book?: BookImport
   /** 这一批新存进资产库的原件哈希：确认导入后没分配到地图上的、或放弃导入时，只清这些。 */
@@ -56,15 +54,13 @@ export interface ImportAnalysis {
 /** playerOf：玩家版的主图不在这一份里时，主图在库里的身份（set / prop / corpus / map = library/map-identity.ts 的身份），计划按它去找本空间里已有的那张主图。
  *  library：这个场景自己是库里哪张图（同一身份；玩家版落地时记到主图上，好反查用途）。 */
 export interface LibraryMapId { set: string; prop: string; corpus: string; map: string }
-/** map 这张图的正文写在 parent 那张图的一个区块里。 */
-export interface LibraryUnder { map: LibraryMapId; parent: LibraryMapId }
 export interface VttContent { scenes: Array<{ id: string; name: string; levels: Array<{ id: string; name: string }>; player?: string; playerOf?: LibraryMapId; library?: LibraryMapId }>; journal: number }
 
 /** 没有读取器的原件：照样保存，状态如实写。 */
 export const NO_READER = 'none'
 
-/** 这一批从哪里来：来源位置记到每份来源上；under = 资料库写明的上下级。认关系要用，所以分析开始时就给。 */
-export interface Origin { location?: SourceLocation; under?: LibraryUnder[]; book?: BookImport }
+/** 这一批从哪里来：来源位置记到每份来源上。认关系要用，所以分析开始时就给。 */
+export interface Origin { location?: SourceLocation; book?: BookImport }
 
 /** 导入出错时写明停在哪一步（保存原件 / 认格式 / 读取），原因照原话；取消不改写。 */
 async function atStep<T>(step: string, run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -132,7 +128,7 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
     const parentOf = (lib: Lib | null): string | undefined => (lib?.imageType === 'mapPlayer' && typeof lib.parentMap === 'string' && lib.parentMap ? lib.parentMap : undefined)
     const mainOf = (v: unknown): string | undefined => {
       const lib = libOf(v); const parent = parentOf(lib)
-      return parent ? scenes.find((o) => { const m = libOf(o.value); return m?.imageType !== 'mapPlayer' && m?.map === parent && m?.set === lib!.set && m?.corpus === lib!.corpus })?.id : undefined
+      return parent ? scenes.find((o) => { const m = libOf(o.value); return m?.imageType !== 'mapPlayer' && m?.map === parent && m?.set === lib!.set && m?.prop === lib!.prop && m?.corpus === lib!.corpus })?.id : undefined
     }
     vtt[d.id] = {
       scenes: scenes.map((o) => {
@@ -151,7 +147,7 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
   const facts: Record<string, ImportFact> = {}
   for (const st of states) if (!docs.find((x) => x.id === st.id)?.parent) facts[st.id] = await factOf(svc, st, loaded[st.id])
   signal?.throwIfAborted()
-  const out: ImportAnalysis = { batch, files, docs, states, loaded, vtt, facts, hints, fresh: added, ...(origin.under?.length ? { under: origin.under } : {}), ...(origin.book ? { book: origin.book } : {}), ...(unreadable.length ? { unreadable } : {}), problems: [...unreadNote, ...claim.problems] }
+  const out: ImportAnalysis = { batch, files, docs, states, loaded, vtt, facts, hints, fresh: added, ...(origin.book ? { book: origin.book } : {}), ...(unreadable.length ? { unreadable } : {}), problems: [...unreadNote, ...claim.problems] }
   onStep?.('对位置', 0, 1)
   const eyes = typeof document === 'undefined' ? undefined : browserEyes(out, inputs, svc.reader(), signal)
   out.relations = await atStep('对位置', () => relationsOf(out, async (source, item) => ((await svc.withItem(loaded[source]!, item)).objects.get(item) ?? []).map((o) => o.value), eyes), signal)

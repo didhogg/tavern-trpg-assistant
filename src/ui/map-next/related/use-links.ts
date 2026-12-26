@@ -125,6 +125,17 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     const [, label = '', area = ''] = tag.split('|')
     return pickOfBook(areaPins.value.get(area) ?? [], from, (x) => alikeName(x.name, label))?.key ?? null
   }
+  /** 这一篇放在图上哪几处；没放的往上找装着它的那一篇（同一本书的小节一层层往外）。 */
+  function spotsOf(note: string): Array<{ key: string; scene: string }> {
+    const boxes = new Map(map.noteFolders.map((f) => [f.id, f])), seen = new Set<string>()
+    for (let n: string | null = note, box = map.visibleById.get(note)?.folder ?? null; ;) {
+      if (n) { const at = (map.holders.get(n) ?? []).flatMap((x) => (x.kind === 'feature' ? [{ key: refKey({ kind: 'feature', layer: x.layer.id, feature: x.featureId }), scene: x.scene }] : [])); if (at.length) return at }
+      if (!box || seen.has(box)) return []
+      seen.add(box)
+      const f = boxes.get(box)
+      n = f?.note && f.note !== note ? f.note : null; box = f?.parent ?? null
+    }
+  }
   /** 别的图上的图钉要读进来才认得出：看地点的关联时，把书里来的图补读一遍。 */
   let reading = false
   async function readBookMaps(): Promise<void> {
@@ -144,6 +155,7 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     entries: (note, page) => map.visibleById.get(note)?.pages.find((p) => p.id === page)?.entries ?? null,
     mentioners: (h) => mentionersOf(map.noteIndex, h, entryOf),
     entryOf,
+    spotsOf,
     visible,
   }))
   const items = computed<LinkItem[]>(() => {

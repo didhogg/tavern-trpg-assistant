@@ -41,6 +41,8 @@ export interface LinksCtx {
   /** 作者标签认成哪一条资料：键 = 认到了，null = 不是条目或认不出，undefined = 还没认。
    *  note = 这句话在哪一篇里（区域链接、书里插图只在那本书里认）。 */
   entryOf: (tag: string, note?: string) => string | null | undefined
+  /** 这一篇写的是图上哪几处（图钉、区块）；它自己没放在图上 = 往上找装着它的那一篇。给地图用：图印在哪几处的正文里，就从哪几处过来。 */
+  spotsOf?: (note: string) => ReadonlyArray<{ key: string; scene: string }>
   /** 碰到还没认过的标签：交出去认。 */
   ask?: (tag: string) => void
   /** 对方现在看不看得见（限知下看不见的，连有这一条都不说）。 */
@@ -103,6 +105,8 @@ export function linksOf(h: HolderRef, ctx: LinksCtx): LinkItem[] {
     i.back = true
     for (const k of hits) { const info = parseKey(real(k, x.note)!); here(i, info ? spotOf(info as TargetRef) : null) }
     say(i, x.note, x.page, quotesIn(entries, is))
+    // 书把这张图印在某一处的正文里：那一处所在的图也列出来（上级图不止一张、没有自动接的，在这里找得到）
+    if (h.kind === 'scene' && hits.some((k) => k.startsWith('tag:mapimg|'))) for (const p of ctx.spotsOf?.(x.note) ?? []) if (p.scene !== h.scene && ctx.visible(p.key)) say(at(p.key), x.note, x.page, quotesIn(entries, is))
   }
   if (ctx.gone) for (const i of out.values()) { const g = ctx.gone(i.key); if (g) i.gone = g }
   return [...out.values()]

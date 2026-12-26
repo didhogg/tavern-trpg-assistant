@@ -10,7 +10,7 @@ import { READERS } from '../sources/registry'
 import type { SourceDoc } from '../sources/records'
 import type { SourceLocation } from '../sources/types'
 import { factOf } from './facts'
-import { analyzeImport, NO_READER, type ImportAnalysis, type ImportInput, type LibraryUnder } from './import'
+import { analyzeImport, NO_READER, type ImportAnalysis, type ImportInput } from './import'
 import { relationsOf } from './relate'
 import type { MapContentService } from './service'
 
@@ -20,7 +20,7 @@ export interface LocationAccess {
   /** 在线文件：按地址取字节（凭据只给本机凭据编号，由注入方自己去取）。 */
   fetchFile?: (url: string, opts: { auth?: { ref: string }; signal?: AbortSignal }) => Promise<Blob | ArrayBuffer>
   /** 资料库引用：取已安装资料里这一项的文件（相对路径 + 字节）；取的过程中作者那边报的问题可以一起交回（进分析结果的 problems，不造文件）。 */
-  library?: (pack: string, ref: string, signal?: AbortSignal) => Promise<ImportInput[] | { inputs: ImportInput[]; problems: string[]; under?: LibraryUnder[]; book?: BookImport }>
+  library?: (pack: string, ref: string, signal?: AbortSignal) => Promise<ImportInput[] | { inputs: ImportInput[]; problems: string[]; book?: BookImport }>
 }
 
 /** 访问失败（拿不到数据）：和「格式不支持」分开。location 里的地址已换成显示用的（不带参数），可以放心写进日志。 */
@@ -45,7 +45,7 @@ export function serviceName(url: string): string {
 export async function reachFiles(loc: Exclude<SourceLocation, ServiceLocation>, access: LocationAccess, signal?: AbortSignal): Promise<ImportInput[]> {
   return (await reach(loc, access, signal)).inputs
 }
-async function reach(loc: Exclude<SourceLocation, ServiceLocation>, access: LocationAccess, signal?: AbortSignal): Promise<{ inputs: ImportInput[]; problems: string[]; under?: LibraryUnder[]; book?: BookImport }> {
+async function reach(loc: Exclude<SourceLocation, ServiceLocation>, access: LocationAccess, signal?: AbortSignal): Promise<{ inputs: ImportInput[]; problems: string[]; book?: BookImport }> {
   if (loc.kind === 'asset') throw new Error('本机资产库里的原始文件已在来源记录的原始文件表里，直接读，不用再取')
   const where = shownLocation(loc)
   const fail = (error: unknown): never => { throw new AccessError(`${where}没取到：${said(error)}`, loc, { cause: error }) }
@@ -55,7 +55,7 @@ async function reach(loc: Exclude<SourceLocation, ServiceLocation>, access: Loca
     try { return { inputs: [{ path: fileNameOf(loc.url), file: await access.fetchFile(loc.url, { ...(loc.auth ? { auth: loc.auth } : {}), ...(signal ? { signal } : {}) }) }], problems: [] } } catch (error) { if (signal?.aborted) throw error; return fail(error) }
   }
   if (!access.library) throw new AccessError(`${where}：这里还接不了资料库`, loc)
-  let got: ImportInput[] | { inputs: ImportInput[]; problems: string[]; under?: LibraryUnder[]; book?: BookImport }
+  let got: ImportInput[] | { inputs: ImportInput[]; problems: string[]; book?: BookImport }
   try { got = await access.library(loc.pack, loc.ref, signal) } catch (error) { if (signal?.aborted) throw error; return fail(error) }
   const out = Array.isArray(got) ? { inputs: got, problems: [] } : got
   if (!out.inputs.length) throw new AccessError(`${where}里没有文件`, loc)
@@ -134,7 +134,7 @@ export async function analyzeLocation(svc: MapContentService, loc: SourceLocatio
   const secrets = url ? secretsIn(url) : []
   const keep: SourceLocation | null = secrets.length ? null : loc
   // 来源都来自这个位置（在线文件 = 入口和它的依赖；资料库一项 = 这一批）
-  const a = await analyzeImport(svc, inputs, onStep, signal, onFail, { ...(keep ? { location: keep } : {}), ...(reached.under ? { under: reached.under } : {}), ...(reached.book ? { book: reached.book } : {}) })
+  const a = await analyzeImport(svc, inputs, onStep, signal, onFail, { ...(keep ? { location: keep } : {}), ...(reached.book ? { book: reached.book } : {}) })
   if (secrets.length) extra.unshift(`在线文件「${shownUrl(url)}」的地址带了临时授权或密钥（${secrets.map((x) => x.param).join('、')}），没有记下这个地址，只保存了原件；要能重新下载请改用本机凭据`)
   return {
     ...a,

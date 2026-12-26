@@ -24,6 +24,8 @@ export interface MapCorpusResult {
   problems: string[]
   /** 联网取墙和灯没成功时：这次一面墙都没有的图（再导一次补取）。 */
   noWalls?: Array<{ key: string; name: string }>
+  /** 整本主图的名字，照书里的先后（不管这次要哪几张）。 */
+  names?: Array<{ key: string; name: string }>
 }
 const PUCK_DIR = /(^|\/)puck$/
 
@@ -165,7 +167,8 @@ export function createMapCommands() {
           if (unbooked.length) problems.push(`有区块对不上正文（书里没有那一节，所以没有笔记）：${unbooked.slice(0, 3).join('、')}${unbooked.length > 3 ? ` 等 ${unbooked.length} 张图` : ''}`)
           const bytes = await Promise.all([...files].map(async ([path, f]) => ({ path, bytes: await f.arrayBuffer(), type: f.type })))
           const got = new Set(entries.map((e: any) => authorMapKey(e)))
-          return { scenes: out, files: bytes, problems, ...([...failed].some((f) => !got_.has(f)) ? { noWalls: out.filter((x) => !(x.scene.walls as unknown[] | undefined)?.length).map((x) => ({ key: x.map.key ?? '', name: String(x.scene.name ?? '') })) } : {}), missing: want ? [...want].filter((k) => !got.has(k)) : [] }
+          const names = Object.values((availableMaps as Record<string, Record<string, any>>).map ?? {}).flatMap((e: any) => { const key = authorMapKey(e); return key ? [{ key, name: renamed.get(e.name) ?? String(e.name ?? '') }] : [] })
+          return { scenes: out, files: bytes, problems, names, ...([...failed].some((f) => !got_.has(f)) ? { noWalls: out.filter((x) => !(x.scene.walls as unknown[] | undefined)?.length).map((x) => ({ key: x.map.key ?? '', name: String(x.scene.name ?? '') })) } : {}), missing: want ? [...want].filter((k) => !got.has(k)) : [] }
         } finally {
           P.NoteImageCreator.flushCache()
           proto.open = open

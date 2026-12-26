@@ -18,7 +18,7 @@ export type Ref = { id: string } | { key: string }
 
 export interface PlanAtlas { key: string; name: string }
 /** 地图集里的中间文件夹（官方子 Folder）；parent = null：直接在地图集下。 */
-export interface PlanFolder { key: string; name: string; atlas: Ref; parent: Ref | null }
+export interface PlanFolder { key: string; name: string; atlas: Ref; parent: Ref | null; /** 书里第几章：分几次导进来也照它排。 */ order?: number }
 export interface PlanMap {
   key: string
   name: string

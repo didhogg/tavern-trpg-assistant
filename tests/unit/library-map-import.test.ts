@@ -1,85 +1,56 @@
-// P8-3 2B：从【库】导入的编排（ui/libview/map-actions.ts importPicks）——一本一次落地，失败整本记下、不留半成品，第二本落进同一个新地图集。
-import { describe, expect, it, vi } from 'vitest'
-import { importPicks, type MapPick } from '../../src/ui/libview/map-actions'
+// 从【库】导入的编排（ui/libview/map-actions.ts）：走真 store 真落地，不拿假函数只数调用。勾选怎么变成「要哪几本、哪几张、是不是整本」也在这里。
+import { describe, expect, it } from 'vitest'
+import { bookKey, importPicks, picksOf, type MapPick } from '../../src/ui/libview/map-actions'
+import { sectionOfArea } from '../../src/ui/map-next/notes/area-link'
+import type { MapRow } from '../../src/library/map-view'
+import { bench, type Shelf } from '../helpers/map-bench'
 
+const img = (id: string) => ({ type: 'image', imageType: 'map', id, title: `图${id}`, href: { type: 'internal', path: `${id}.webp` }, width: 100, height: 100 })
+const book = (id: string, ...maps: string[]) => ({ head: { id, name: id, source: id, contents: [{ name: '章' }] }, data: [{ type: 'section', id: 'c', name: '章', entries: ['字', ...maps.map(img)] }] })
+const shelf = (): Shelf => ({ 'cn-official|adventure|A': book('A', '1', '2'), 'cn-official|adventure|B': book('B', '3') })
 const pick = (corpus: string, maps: string[]): MapPick => ({ set: 'cn-official', prop: 'adventure', corpus, corpusName: corpus, maps })
-type Analysis = { vtt: Record<string, { scenes: Array<{ library?: { map: string } }> }>; problems?: string[] }
-const analysis = (landed: string[]): Analysis => ({ vtt: { doc: { scenes: landed.map((m) => ({ library: { map: m } })) } }, problems: [] })
-
-function fakeMap(opts: { analyze: (corpus: string, maps: string[]) => Analysis | Error; place?: (n: number) => { first: string | null; atlases: Record<string, string>; problems: string[] } }) {
-  const targets: unknown[] = []
-  let n = 0
-  const map = {
-    libraryLocation: (set: string, prop: string, corpus: string, maps?: string[]) => ({ kind: 'library', pack: set, ref: `${prop}:${corpus}`, maps, corpus }),
-    analyzeFrom: vi.fn(async (loc: { corpus: string; maps: string[] }) => { const r = opts.analyze(loc.corpus, loc.maps); if (r instanceof Error) throw r; return r }),
-    mapView: { scenes: [], positions: [], folders: [] },
-    buildPlan: vi.fn((_a: unknown, target: unknown) => { targets.push(target); return { atlases: [], maps: [], levels: [], puts: [] } }),
-    validatePlan: vi.fn(() => [] as string[]),
-    placePlan: vi.fn(async () => { n++; return opts.place ? opts.place(n) : { first: `scene${n}`, atlases: { atlas1: 'A-1' }, problems: [] } }),
-    discardAnalysis: vi.fn(async () => 0),
-  }
-  return { map: map as never, raw: map, targets }
-}
+const NEW = { atlas: { name: '新集' }, parent: null }
 
 describe('importPicks', () => {
-  it('全部落地：张数、第一张图、地图集；第二本落进第一本建的地图集（不重复建集）', async () => {
-    const f = fakeMap({ analyze: (_c, maps) => analysis(maps) })
-    const out = await importPicks(f.map, [pick('A', ['1', '2']), pick('B', ['3'])], { atlas: { name: '新集' }, parent: null })
-    expect(out.landed).toBe(3)
-    expect(out.failed).toEqual([])
-    expect(out.firstScene).toBe('scene1')
-    expect(out.atlasId).toBe('A-1')
-    expect(f.targets).toEqual([{ mode: 'new', atlas: { name: '新集' }, parent: null, name: '' }, { mode: 'new', atlas: { id: 'A-1' }, parent: null, name: '' }])
+  it('两本落进同一个新地图集；张数、第一张图对得上存档', async () => {
+    const b = await bench(shelf()), out = await importPicks(b.map, [pick('A', ['1', '2']), pick('B', ['3'])], NEW), m = b.raw()
+    expect([out.landed, out.scenes, out.failed]).toEqual([3, 3, []])
+    expect(m.folders.filter((f: { type: string; folder: unknown }) => f.type === 'Scene' && !f.folder)).toMatchObject([{ _id: out.atlasId, name: '新集' }])
+    expect(out.firstScene).toBe(m.scenes[0]._id)
+  }, 30_000)
+  it('这一版没给出的图记为失败，其余照常；读不到的那本整批失败，别的本照常', async () => {
+    const b = await bench(shelf()), out = await importPicks(b.map, [pick('A', ['1', '没有']), pick('没这本', ['1']), pick('B', ['3'])], NEW)
+    expect(out.failed.map((x) => `${x.pick.corpus}:${x.map}`)).toEqual(['A:没有', '没这本:1']); expect(b.raw().scenes).toHaveLength(2)
+  }, 30_000)
+  it('停下：后面的本不再导，已经放好的本留着', async () => {
+    const ctl = new AbortController(), b = await bench(shelf()); let n = 0; b.outside.onScenes = () => { if (++n === 2) ctl.abort() }
+    await expect(importPicks(b.map, [pick('A', ['1']), pick('B', ['3'])], NEW, ctl.signal)).rejects.toBeDefined(); expect(b.raw().scenes).toHaveLength(1)
+  }, 30_000)
+})
+
+describe('勾选 → 要导的几本', () => {
+  const row = (set: string, prop: string, map: string, players: string[] = []): MapRow => ({ key: `${set}${prop}${map}`, corpusName: 'X', map: { ref: { set, prop, corpus: 'X', map } }, players: players.map((p) => ({ ref: { map: p } })) }) as never
+  const rows = [row('cn', 'adventure', '1', ['1p']), row('cn', 'adventure', '2'), row('en', 'adventure', '1'), row('cn', 'book', '1')], all = new Set(rows.map((r) => r.key))
+  it('同号的中文版、英文版、书和冒险各是一本', () => {
+    expect(picksOf(rows, all, {}, new Set()).map((p) => [p.set, p.prop, p.maps])).toEqual([['cn', 'adventure', ['1', '1p', '2']], ['en', 'adventure', ['1']], ['cn', 'book', ['1']]])
   })
-  it('作者这一版没给出的图记为失败，其余照常落地', async () => {
-    const f = fakeMap({ analyze: (_c, maps) => analysis(maps.filter((m) => m !== '2')) })
-    const out = await importPicks(f.map, [pick('A', ['1', '2'])], { atlas: { id: 'X' }, parent: 'P' })
-    expect(out.landed).toBe(1)
-    expect(out.failed.map((x) => x.map)).toEqual(['2'])
-    expect(f.targets[0]).toEqual({ mode: 'new', atlas: { id: 'X' }, parent: 'P', name: '' })
-  })
-  it('读取失败：这一本整批记为失败，不落地；别的本不受影响，重试只会传失败的', async () => {
-    const f = fakeMap({ analyze: (c, maps) => (c === 'A' ? new Error('读不到资料') : analysis(maps)) })
-    const out = await importPicks(f.map, [pick('A', ['1', '2']), pick('B', ['3'])], { atlas: { name: '新集' }, parent: null })
-    expect(out.landed).toBe(1)
-    expect(out.failed.map((x) => `${x.pick.corpus}:${x.map}:${x.reason}`)).toEqual(['A:1:读不到资料', 'A:2:读不到资料'])
-    expect(f.raw.placePlan).toHaveBeenCalledTimes(1)
-  })
-  it('计划不合法：整本退回并清掉已读的原件（不留半成品）', async () => {
-    const f = fakeMap({ analyze: (_c, maps) => analysis(maps) })
-    f.raw.validatePlan.mockReturnValueOnce(['地图集重名'])
-    const out = await importPicks(f.map, [pick('A', ['1'])], { atlas: { name: '新集' }, parent: null })
-    expect(out.landed).toBe(0)
-    expect(out.failed[0]!.reason).toBe('地图集重名')
-    expect(f.raw.discardAnalysis).toHaveBeenCalledTimes(1)
-    expect(f.raw.placePlan).not.toHaveBeenCalled()
-  })
-  it('取消：中断，不继续下一本', async () => {
-    const ctl = new AbortController()
-    const f = fakeMap({ analyze: (_c, maps) => { ctl.abort(); return analysis(maps) } })
-    await expect(importPicks(f.map, [pick('A', ['1']), pick('B', ['2'])], { atlas: { name: '新集' }, parent: null }, ctl.signal)).rejects.toBeDefined()
-    expect(f.raw.analyzeFrom).toHaveBeenCalledTimes(1)
+  it('全勾上不等于整本，主动全选才是；只落到那一本；去掉玩家版照去掉的来；重试只传没成功的', () => {
+    expect(picksOf(rows, all, {}, new Set()).some((p) => p.whole)).toBe(false)
+    expect(picksOf(rows, all, {}, new Set([bookKey({ set: 'cn', prop: 'adventure', corpus: 'X' })])).map((p) => !!p.whole)).toEqual([true, false, false])
+    expect(picksOf(rows, new Set([rows[0]!.key]), { [rows[0]!.key]: false }, new Set())[0]!.maps).toEqual(['1'])
+    const failed = [{ pick: { set: 'en', prop: 'adventure', corpus: 'X', corpusName: 'X', maps: [] }, map: '1', reason: '' }] as never
+    expect(picksOf(rows, all, {}, new Set(), failed).map((p) => p.set)).toEqual(['en'])
   })
 })
 
-describe('整本导：先前导过一部分', () => {
-  const whole = { ...pick('A', ['1', '2']), whole: true }
-  const run = async (here: string[], outline: { vehicles: string[]; lost: boolean }) => {
-    const asked: unknown[] = [], f = fakeMap({ analyze: (_c, maps) => { asked.push(maps); return analysis(maps ?? ['1', '2', ...outline.vehicles]) } })
-    const linkBookMaps = vi.fn(async () => undefined)
-    Object.assign(f.raw, { scenes: [], bookHere: async () => ({ maps: new Set(here), noWalls: [] }), libraryBookOutline: async () => ({ ...outline, under: [['v', '1']] }), bookAtlas: () => (here.length ? 'OLD' : null), linkBookMaps, beforeImport: () => ({ rollback: () => undefined }) })
-    return { out: await importPicks(f.map, [whole], { atlas: { name: '新集' }, parent: null }), asked, targets: f.targets as Array<{ atlas: unknown }>, linkBookMaps }
-  }
-  it('缺的图连载具一起补，放回原来那个地图集，上下级补接', async () => {
-    const got = await run(['1'], { vehicles: ['v'], lost: false })
-    expect(got.asked).toEqual([['2', 'v'], ['@notes']])
-    expect(got.targets[0]!.atlas).toEqual({ id: 'OLD' })
-    expect(got.linkBookMaps).toHaveBeenCalledOnce()
-  })
-  it('删过的载具图（记录里还在）不再点名要', async () => {
-    expect((await run(['1', '2', 'v'], { vehicles: ['v'], lost: false })).asked).toEqual([['@notes']])
-  })
-  it('载具这次没取到：写明', async () => {
-    expect((await run(['1', '2'], { vehicles: [], lost: true })).out.problems).toContain('载具平面图这次没取到，联网后再导一次会补')
+describe('图没导进来时，区域链接开哪本书', () => {
+  const scene = (set: string, corpus: string) => ({ _id: set + corpus, flags: { 'trpg-assistant': { libraryMap: { set, prop: 'adventure', corpus, map: '1' } } } })
+  const open = (names: Record<string, string>, label: string, from: { set: string; prop: string; corpus: string } | null, order: string[]) => sectionOfArea({} as never, { scenes: order.map((c) => scene('cn', c)), libraryAreas: async (_s: string, _p: string, c: string) => ({ found: names[c] ? { a1: { name: names[c] } } : {} }) } as never, { shelf: { groups: [] }, load: async () => undefined } as never, 'a1', label, from)
+  it('认得出处就开那本；认不出又撞号：名字能分就开对的，分不出就不开，先后换了也一样', async () => {
+    for (const order of [['甲', '乙'], ['乙', '甲']]) {
+      expect((await open({ 甲: '大厅', 乙: '大厅' }, '大厅', { set: 'cn', prop: 'adventure', corpus: '乙' }, order))?.id).toBe('乙')
+      expect((await open({ 甲: '大厅', 乙: '酒窖' }, '酒窖', null, order))?.id).toBe('乙')
+      expect(await open({ 甲: '大厅', 乙: '大厅' }, '大厅', null, order)).toBeNull()
+    }
   })
 })

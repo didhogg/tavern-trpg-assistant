@@ -57,7 +57,7 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
     const upId = 'id' in (up ?? atlas) ? ((up ?? atlas) as { id: string }).id : null
     const old = upId ? view.folders.find((x) => x.type === 'Scene' && x.folder === upId && x.name === f.name) : undefined
     const ref: Ref = old ? { id: old._id } : { key: key('folder') }
-    if ('key' in ref) (plan.folders ??= []).push({ key: ref.key, name: f.name, atlas, parent: up })
+    if ('key' in ref) (plan.folders ??= []).push({ key: ref.key, name: f.name, atlas, parent: up, ...(f.order === undefined ? {} : { order: f.order }) })
     made.set(k, ref)
     return ref
   }

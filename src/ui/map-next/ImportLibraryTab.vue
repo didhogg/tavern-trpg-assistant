@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // D09 页签④「从资料库选取」（设计 D09-4，2B-04）：按资料（书 / 冒险）→ 章节选图，多选，主图自动带玩家版，落点与页签② 同构，页签内一步 [确认导入]。
-//   管线固定：libraryLocation → analyzeFrom → buildPlan → validatePlan → placePlan（libview/map-actions.ts importPicks，和 2A 同一条）；
+//   这里只交「要哪些、放哪儿」（libview/map-actions.ts importPicks → map.placeBook），整本、点名、补缺都是同一条；
 //   列目录不取图，没有缩略图；取消 = 中断读取，0 写入；出错整批退回，保留勾选与落点可重试。
 //   从【库】带预选进来（态 B）只显示预选那几张，[更改所选] 才展开完整选择。
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { atlasesOf, scenesIn } from '../../core/map/atlas'
+import { sameBook } from '../../core/map/book-origin'
 import { emptyStateOf, matchRows, stateText, type MapListing, type MapRow } from '../../library/map-view'
 import { brewSourceOf, officialSourceOf } from '../../library/sources'
 import { useAppStore } from '../../stores/app'
@@ -16,7 +17,7 @@ import { useToastStore } from '../../stores/toast'
 import { useUiStore } from '../../stores/ui'
 import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
-import { importBlocker, importPicks, NOT_GIVEN, loadPackListing, loadSetListing, type ImportOutcome, type MapPick } from '../libview/map-actions'
+import { bookKey, importBlocker, importPicks, picksOf, NOT_GIVEN, loadPackListing, loadSetListing, type ImportOutcome, type MapPick } from '../libview/map-actions'
 import { NAME_MAX } from './new-blank'
 import type { AddIntent } from './import-flow'
 
@@ -42,6 +43,8 @@ const withPlayer = ref<Record<string, boolean>>({})
 const phase = ref<'idle' | 'placing' | 'done'>('idle')
 const failure = ref('')
 const result = shallowRef<ImportOutcome | null>(null)
+/** 这次导的都是整本：提示照整本的写法，写清缺什么。 */
+const asWhole = ref(false)
 const NEW = '__new__'
 const TOP = '__top__'
 const atlasChoice = ref(NEW)
@@ -76,7 +79,7 @@ const load = (): Promise<void> => { if (!(pre.value && !expanded.value)) { fullL
 watch(expanded, (on) => {
   if (!on) return
   const first = pre.value?.picks[0]
-  if (first && !corpusChoice.value) corpusChoice.value = `${first.prop}:${first.corpus}`
+  if (first && !corpusChoice.value) corpusChoice.value = corpusKey({ map: { ref: first } })
   void loadFull()
 })
 onMounted(async () => {
@@ -102,8 +105,9 @@ const emptyText = computed(() => (emptyView.value ? stateText(emptyView.value.st
 /** 「去下载 / 去重新安装」：回【库】的下载页（设计 D16-E：资料没装跳下载页；这本没下载 / 没整理完在这里没有具体的包可指，同样去下载页补装）。 */
 function goDownload(): void { modal.closeThen(() => { ui.libraryTabRequest = 'download'; ui.go('library') }, true) }
 const allRows = computed(() => listing.value?.rows ?? [])
-const rowsOf = (pick: MapPick): MapRow[] => allRows.value.filter((r) => r.map.ref.prop === pick.prop && r.map.ref.corpus === pick.corpus && pick.maps.includes(r.map.ref.map))
-const corpusKey = (r: MapRow): string => `${r.map.ref.prop}:${r.map.ref.corpus}`
+const ofPick = (r: MapRow, p: { set: string; prop: string; corpus: string }): boolean => sameBook(r.map.ref, p)
+const rowsOf = (pick: MapPick): MapRow[] => allRows.value.filter((r) => ofPick(r, pick) && pick.maps.includes(r.map.ref.map))
+const corpusKey = (r: { map: { ref: { set: string; prop: string; corpus: string } } }): string => bookKey(r.map.ref)
 const options = computed(() => {
   const m = new Map<string, { value: string; label: string; n: number }>()
   for (const r of allRows.value) { const k = corpusKey(r); const e = m.get(k) ?? { value: k, label: '', n: 0 }; e.n++; e.label = `${r.corpusName}（${r.map.ref.prop === 'adventure' ? '冒险' : '书'} · ${e.n} 图）`; m.set(k, e) }
@@ -125,9 +129,18 @@ const playerCount = computed(() => pickedRows.value.reduce((n, r) => n + (r.play
 const reimport = computed(() => (pre.value && pickedRows.value.length === 1 ? usedNames.value[pickedRows.value[0]!.key] : null))
 const usedNames = ref<Record<string, string>>({})
 async function markUsed(): Promise<void> { for (const r of pickedRows.value) { const u = (await map.libraryMapUses(r.map.ref)).uses.find((x) => x.where === 'campaign'); if (u) usedNames.value[r.key] = r.name } }
-const toggle = (r: MapRow, on: boolean): void => { const next = new Set(picked.value); if (on) { next.add(r.key); withPlayer.value[r.key] ??= true } else next.delete(r.key); picked.value = next }
+/** 要整本的那几本：只认「全部章节、没有搜索」下点的全选；之后去掉哪张或哪份玩家版，就回到点名的几张。 */
+const wholeBooks = ref<Set<string>>(new Set())
+const notWhole = (r: MapRow): void => { if (wholeBooks.value.delete(corpusKey(r))) wholeBooks.value = new Set(wholeBooks.value) }
+const toggle = (r: MapRow, on: boolean): void => { const next = new Set(picked.value); if (on) { next.add(r.key); withPlayer.value[r.key] ??= true } else { next.delete(r.key); notWhole(r) } picked.value = next }
+const setPlayer = (r: MapRow, on: boolean): void => { withPlayer.value[r.key] = on; if (!on) notWhole(r) }
 const allOn = computed(() => chooserRows.value.length > 0 && chooserRows.value.every((r) => picked.value.has(r.key)))
-function toggleAll(on: boolean): void { const next = new Set(picked.value); for (const r of chooserRows.value) { if (on) { next.add(r.key); withPlayer.value[r.key] ??= true } else next.delete(r.key) } picked.value = next }
+function toggleAll(on: boolean): void {
+  const next = new Set(picked.value)
+  for (const r of chooserRows.value) { if (on) { next.add(r.key); withPlayer.value[r.key] ??= true } else { next.delete(r.key); notWhole(r) } }
+  picked.value = next
+  if (on && chapterChoice.value === '__all__' && !q.value.trim() && chooserRows.value.every((r) => withPlayer.value[r.key] !== false)) wholeBooks.value = new Set([...wholeBooks.value, corpusChoice.value])
+}
 
 // ── 落点（和页签② 同一套：地图集 + 上级地图）
 const atlases = computed(() => atlasesOf(map.mapView))
@@ -141,20 +154,10 @@ function picksOfSelection(only?: ImportOutcome['failed']): MapPick[] {
   // 整本：这本的全部图（含玩家版）；没带图的冒险也导，进来的是笔记
   if (pre.value?.whole && !only) return pre.value.picks.map((p) => {
     const seen = new Set<string>() // 同一张图片在两章各引一次的，作者只出一份
-    const rows = allRows.value.filter((r) => r.map.ref.prop === p.prop && r.map.ref.corpus === p.corpus && !(r.map.urls[0] && seen.has(r.map.urls[0])) && !!seen.add(r.map.urls[0] ?? r.key))
+    const rows = allRows.value.filter((r) => ofPick(r, p) && !(r.map.urls[0] && seen.has(r.map.urls[0])) && !!seen.add(r.map.urls[0] ?? r.key))
     return { ...p, maps: rows.flatMap((r) => [r.map.ref.map, ...r.players.map((x) => x.ref.map)]) }
   })
-  const byCorpus = new Map<string, MapPick>()
-  for (const r of pickedRows.value) {
-    const ref = r.map.ref
-    const maps = [ref.map, ...(withPlayer.value[r.key] !== false ? r.players.map((p) => p.ref.map) : [])].filter((m) => !only || only.some((f) => f.pick.corpus === ref.corpus && f.map === m))
-    if (!maps.length) continue
-    const k = `${ref.prop}:${ref.corpus}`
-    const got = byCorpus.get(k) ?? { set: ref.set, prop: ref.prop, corpus: ref.corpus, corpusName: r.corpusName, maps: [] }
-    got.maps.push(...maps)
-    byCorpus.set(k, got)
-  }
-  return [...byCorpus.values()]
+  return picksOf(allRows.value, picked.value, withPlayer.value, wholeBooks.value, only)
 }
 
 async function confirm(only?: ImportOutcome['failed']): Promise<void> {
@@ -167,13 +170,15 @@ async function confirm(only?: ImportOutcome['failed']): Promise<void> {
   try {
     const atlas = atlasChoice.value === NEW ? { name: (newAtlasName.value || defaultName.value).trim() } : { id: atlasChoice.value }
     const target = { atlas: result.value?.atlasId && only ? { id: result.value.atlasId } : atlas, parent: atlasChoice.value === NEW || parentChoice.value === TOP ? null : parentChoice.value }
-    const out = await importPicks(map, picksOfSelection(only), target, ctl.signal)
+    const picks = picksOfSelection(only), whole = picks.length > 0 && picks.every((p) => p.whole)
+    asWhole.value = whole
+    const out = await importPicks(map, picks, target, ctl.signal)
     const prev = result.value
     result.value = only && prev ? { ...out, landed: prev.landed + out.landed, firstScene: prev.firstScene ?? out.firstScene, atlasId: prev.atlasId ?? out.atlasId } : out
-    if (out.landed === 0 && !out.notes && out.failed.length && !(pre.value?.whole && !out.failed.some((f) => f.reason !== NOT_GIVEN))) { failure.value = out.failed[0]!.reason; phase.value = 'idle'; return }
+    if (out.landed === 0 && !out.notes && out.failed.length && !(whole && !out.failed.some((f) => f.reason !== NOT_GIVEN))) { failure.value = out.failed[0]!.reason; phase.value = 'idle'; return }
     phase.value = 'done'
     // 整本：正文进来了就算导完，没进来的图写在提示里（再点一次会补）
-    if (!out.failed.length || pre.value?.whole) finish(result.value, offer)
+    if (!out.failed.length || whole) finish(result.value, offer)
   } catch (e) {
     if (ctl.signal.aborted) { phase.value = 'idle'; return }
     console.error('[trpg-assistant] 从资料库导入没成功', e)
@@ -184,24 +189,24 @@ async function confirm(only?: ImportOutcome['failed']): Promise<void> {
 /** 完成：从【库】来的回原位并给轻提示（带「去看地图」）；从地图页来的直接打开第一张新地图。 */
 /** 整本导完说清楚：进来了什么、哪些没取到。 */
 function summary(out: ImportOutcome): string {
-  const lost = out.failed.map((f) => allRows.value.find((r) => r.map.ref.corpus === f.pick.corpus && (r.map.ref.map === f.map || r.players.some((p) => p.ref.map === f.map)))?.name).filter((x): x is string => !!x)
+  const lost = out.failed.map((f) => allRows.value.find((r) => ofPick(r, f.pick) && (r.map.ref.map === f.map || r.players.some((p) => p.ref.map === f.map)))?.name).filter((x): x is string => !!x)
   // 没标题的图，作者拿网址里的文件名当名字：还原成人看的字
   const names = [...new Set(lost.map((x) => { try { return decodeURIComponent(x) } catch { return x } }))]
-  const said = [...(names.length ? [`${names.length} 张图没导进来（${names.slice(0, 5).join('、')}${names.length > 5 ? ' 等' : ''}），再点一次【…】导入到地图会补`] : []), ...out.problems.filter((p) => /没取|没补上|还是没取到|补上了|对不上|量不到|书目里|没成功|没给出/.test(p) && !(names.length && /量不到/.test(p)))]
+  const said = [...(names.length ? [`${names.length} 张图没导进来（${names.slice(0, 5).join('、')}${names.length > 5 ? ' 等' : ''}），再导一次会补`] : []), ...out.problems.filter((p) => /没取|没补上|还是没取到|补上了|对不上|没有自动放|读不懂|量不到|书目里|没成功|没给出/.test(p) && !(names.length && /量不到/.test(p)))]
   if (!out.landed && !out.notes) return [out.failed.length || out.problems.some((p) => /没取到|没补上/.test(p)) ? '这次没有新东西进来' : '这本书的图和笔记都已经在本战役里了', ...said].join('；')
   return [`已导入：${[...(out.scenes ? [`${out.scenes} 张图`] : []), ...(out.notes ? [`${out.notes} 篇笔记`] : [])].join('、') || '缺的部分已补上'}`, ...(out.walls || out.lights ? ['另存下墙和灯，现在还不画'] : []), ...said].join('；')
 }
 function finish(out: ImportOutcome, offer?: ReturnType<typeof map.beforeImport>): void {
   const first = out.firstScene
   // 玩家版并在主图上，不另算张数；笔记几篇、哪些没取到和整本导一样写
-  const extra = [...(out.notes ? [`${out.notes} 篇笔记`] : []), ...out.problems.filter((p) => /没取|没补上|还是没取到|补上了|对不上|量不到|书目里|没成功|没给出/.test(p))]
-  const msg = pre.value?.whole ? summary(out) : [pickedRows.value.length === 1 ? `已导入「${pickedRows.value[0]!.name}」到当前战役` : `已导入 ${out.scenes} 张地图到「${(newAtlasName.value || defaultName.value).trim()}」`, ...extra].join('；')
+  const extra = [...(out.notes ? [`${out.notes} 篇笔记`] : []), ...out.problems.filter((p) => /没取|没补上|还是没取到|补上了|对不上|没有自动放|读不懂|量不到|书目里|没成功|没给出/.test(p))]
+  const msg = asWhole.value ? summary(out) : [pickedRows.value.length === 1 ? `已导入「${pickedRows.value[0]!.name}」到当前战役` : `已导入 ${out.scenes} 张地图到「${(newAtlasName.value || defaultName.value).trim()}」`, ...extra].join('；')
   const goMap = (): void => { modal.close(true); ui.go('map'); if (first) void map.open(first) }
   const see = first ? [{ label: '查看已导入地图', run: goMap }] : []
   if (pre.value?.from === 'library' && modal.depth > 1) modal.pop()
   else { modal.close(true); if (first) void map.open(first) }
-  if (offer && (out.landed || out.notes)) offer(msg, pre.value?.from === 'library' ? see : [])
-  else if (pre.value?.from === 'library' || pre.value?.whole) toast.push('success', msg, { actions: see, ms: 6000 })
+  if (offer && out.changed) offer(msg, pre.value?.from === 'library' ? see : [])
+  else if (pre.value?.from === 'library' || asWhole.value) toast.push('success', msg, { actions: see, ms: 6000 })
 }
 function cancel(): void { ctl?.abort(); if (modal.depth > 1) modal.pop(); else modal.close(true) }
 function retryFailed(): void { if (result.value) void confirm(result.value.failed) }
@@ -245,7 +250,7 @@ function stop(): void { ctl?.abort(); cancel() }
           <div v-for="r in shownRows" :key="r.key" class="mn-importlib__row" role="listitem" data-testid="lib-row">
             <label><input type="checkbox" :checked="picked.has(r.key)" :data-testid="`lib-pick-${r.map.ref.map}`" @change="toggle(r, ($event.target as HTMLInputElement).checked)" /> <span class="mn-importlib__name">{{ r.name }}</span><span v-if="r.orphanPlayer" class="trpg-badge">玩家版</span></label>
             <small class="lib-muted">{{ r.chapterName }}{{ r.regions ? ` · ${r.regions} 区块` : '' }}{{ r.players.length ? ' · 含玩家版' : '' }}</small>
-            <label v-if="r.players.length && picked.has(r.key)" class="mn-importlib__player"><input type="checkbox" :checked="withPlayer[r.key] !== false" @change="withPlayer[r.key] = ($event.target as HTMLInputElement).checked" /> 同时导入玩家版（{{ r.name }} · 玩家版）</label>
+            <label v-if="r.players.length && picked.has(r.key)" class="mn-importlib__player"><input type="checkbox" :checked="withPlayer[r.key] !== false" @change="setPlayer(r, ($event.target as HTMLInputElement).checked)" /> 同时导入玩家版（{{ r.name }} · 玩家版）</label>
           </div>
           <div v-if="!shownRows.length" class="lib-state" data-testid="lib-state" :data-state="emptyView?.state ?? 'filtered'">
             <template v-if="emptyText">

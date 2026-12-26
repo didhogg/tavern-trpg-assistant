@@ -52,7 +52,7 @@ interface Deps {
   view: ComputedRef<MapView>
   createAtlas: (name: string) => Promise<string>
   /** 建一个中间文件夹（parent = 地图集或上级文件夹的编号）。 */
-  createFolder: (name: string, parent: string) => Promise<string>
+  createFolder: (name: string, parent: string, order?: number) => Promise<string>
   create: (input: { name: string; parent: string | null; atlas?: string | null; folder?: string | null; image?: ImageImport | null; size?: { width: number; height: number }; quiet?: boolean }) => Promise<string>
   addLevel: (id: string, image?: ImageImport | null) => Promise<string>
   setLevelImage: (id: string, levelId: string, image: ImageImport) => Promise<void>
@@ -338,7 +338,7 @@ export function useMapImport(d: Deps) {
       const folderId = async (r: Ref): Promise<string> => {
         if (!isKey(r)) return r.id
         const f = plan.folders!.find((x) => x.key === r.key)!
-        if (!folders.has(f.key)) folders.set(f.key, await d.createFolder(f.name, f.parent ? await folderId(f.parent) : atlasId(f.atlas)))
+        if (!folders.has(f.key)) folders.set(f.key, await d.createFolder(f.name, f.parent ? await folderId(f.parent) : atlasId(f.atlas), f.order))
         return folders.get(f.key)!
       }
       for (const f of plan.folders ?? []) await folderId({ key: f.key })
@@ -646,7 +646,7 @@ export function useMapImport(d: Deps) {
   }
 
   return {
-    importStep: progress, analyzeFiles, analyzeBatch, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
+    importStep: progress, sweep: release, analyzeFiles, analyzeBatch, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
     cancelImport: () => { for (const c of running.values()) c.abort(new Error('已取消导入')) },
   }
 }

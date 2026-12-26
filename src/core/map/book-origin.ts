@@ -12,14 +12,18 @@ export function bookOfScene(scene: unknown): Book | null {
 }
 
 interface Recorded { location?: { kind: string; pack?: string; ref?: string } | undefined; notes?: Record<string, string> | undefined }
+/** 一条来源出自哪本书（资料库带来的才有）。 */
+export function bookOfSource(s: Recorded): Book | null {
+  if (s.location?.kind !== 'library' || !s.location.pack || !s.location.ref) return null
+  const [prop, corpus] = s.location.ref.split('#')[0]!.split(':')
+  return prop && corpus ? { set: s.location.pack, prop, corpus } : null
+}
 /** 笔记编号 → 出自哪本书。用户挪了文件夹、改了名照样认得。 */
 export function noteBooks(sources: readonly Recorded[]): Map<string, Book> {
   const out = new Map<string, Book>()
   for (const s of sources) {
-    if (s.location?.kind !== 'library' || !s.location.pack || !s.location.ref) continue
-    const [prop, corpus] = s.location.ref.split('#')[0]!.split(':')
-    if (!prop || !corpus) continue
-    for (const [key, note] of Object.entries(s.notes ?? {})) if (parseEditKey(key)?.item === 'journal') out.set(note, { set: s.location.pack, prop, corpus })
+    const book = bookOfSource(s)
+    if (book) for (const [key, note] of Object.entries(s.notes ?? {})) if (parseEditKey(key)?.item === 'journal') out.set(note, book)
   }
   return out
 }
