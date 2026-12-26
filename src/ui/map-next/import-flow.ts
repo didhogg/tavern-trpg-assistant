@@ -88,7 +88,7 @@ export interface AddIntent {
   recover?: boolean
   /** 地图包文件（.trpgsave）放进页签①时用：找回模式 / 导入到地图库。 */
   /** 页签④ 「从资料库选取」带进来的预选（【库】包页 / 详情 / 阅读器「导入到地图…」）；from = 取消 / 完成后回哪里（library = 回弹出它的库页，map = 地图页）。 */
-  library?: { picks: MapPick[]; atlasName: string; from: 'library' | 'map'; fromPack?: boolean }
+  library?: { picks: MapPick[]; atlasName: string; from: 'library' | 'map'; fromPack?: boolean; /** 整本导：不出勾选，直接开始。 */ whole?: boolean }
   atlas?: string | null
   parent?: string | null
   scene?: string | null

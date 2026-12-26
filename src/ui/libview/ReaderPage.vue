@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { openBookImport } from './map-import-entry'
+import { importBlocker } from './map-actions'
 import ErrorBanner from './ErrorBanner.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { getSource } from '../../library/sources'
@@ -82,8 +84,12 @@ const owner = computed(() => ownerByCorpus(props.set, props.prop, props.id) ?? o
 // 页头 ⋯ → 导出这本书（P7-7 ⑥，和别的条目详情的「导出这个条目」同一个出口；规则速查文档没有导出）
 const toast = useToastStore()
 const { menu: exportItem, run: exportJson } = useLibraryExport('导出这本书')
-const menuItems = computed(() => (props.prop === 'document' ? [] : [exportItem.value]))
+/** 冒险都能导进地图；规则书要正文里有地图。 */
+const toMap = computed(() => (props.prop === 'adventure' || (props.prop === 'book' && state.value.kind === 'ok' && hasMapImage(state.value.chapters.map((c) => c.entry))) ? [{ key: 'to-map', label: '导入到地图', ...(importBlocker() ? { disabled: true, reason: importBlocker()! } : {}) }] : []))
+const hasMapImage = (v: unknown): boolean => (Array.isArray(v) ? v.some(hasMapImage) : !!v && typeof v === 'object' && ((v as { imageType?: unknown }).imageType === 'map' || Object.values(v).some(hasMapImage)))
+const menuItems = computed(() => (props.prop === 'document' ? [] : [...toMap.value, exportItem.value]))
 async function onMenu(key: string): Promise<void> {
+  if (key === 'to-map') { openBookImport([{ set: props.set, prop: props.prop as 'adventure' | 'book', corpus: props.id, name: props.name }]); return }
   if (key !== 'export') return
   const target = await corpusExportTarget(app.svc(), { set: props.set, prop: props.prop, id: props.id, ...(owner.value?.pack?.docIdLocal ? { docIdLocal: owner.value.pack.docIdLocal } : {}) })
   if (!target) { toast.error('找不到这本书的编号，请从书架重新打开'); return }

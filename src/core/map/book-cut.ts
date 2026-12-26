@@ -19,6 +19,8 @@ export interface BookCut {
   missing: string[]
 }
 
+/** 资料库引用里写这个代替图编号 = 只导笔记（图已经在战役里了）。 */
+export const NOTES_ONLY = '@notes'
 /** 和图一起导入的一本书。 */
 export interface BookImport {
   cut: BookCut

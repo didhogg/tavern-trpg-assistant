@@ -81,6 +81,11 @@ watch(expanded, (on) => {
 })
 onMounted(async () => {
   await (pre.value ? loadPicked() : loadFull())
+  if (pre.value?.whole) {
+    const same = atlases.value.find((a) => a.name === defaultName.value) // 导过的再点一次：还放在那个同名地图集里
+    if (same) atlasChoice.value = same._id
+    await confirm(); return
+  }
   if (pre.value) {
     for (const pick of pre.value.picks) for (const r of rowsOf(pick)) { picked.value.add(r.key); withPlayer.value[r.key] = true }
     picked.value = new Set(picked.value)
@@ -133,6 +138,12 @@ const parentOptions = computed(() => [{ value: TOP, label: '放在集顶层（�
 const atlasNameErr = computed(() => (atlasChoice.value === NEW && !(newAtlasName.value || defaultName.value).trim() ? '请填写地图集名称' : ''))
 
 function picksOfSelection(only?: ImportOutcome['failed']): MapPick[] {
+  // 整本：这本的全部图（含玩家版）；没带图的冒险也导，进来的是笔记
+  if (pre.value?.whole && !only) return pre.value.picks.map((p) => {
+    const seen = new Set<string>() // 同一张图片在两章各引一次的，作者只出一份
+    const rows = allRows.value.filter((r) => r.map.ref.prop === p.prop && r.map.ref.corpus === p.corpus && !(r.map.urls[0] && seen.has(r.map.urls[0])) && !!seen.add(r.map.urls[0] ?? r.key))
+    return { ...p, maps: rows.flatMap((r) => [r.map.ref.map, ...r.players.map((x) => x.ref.map)]) }
+  })
   const byCorpus = new Map<string, MapPick>()
   for (const r of pickedRows.value) {
     const ref = r.map.ref
@@ -148,6 +159,8 @@ function picksOfSelection(only?: ImportOutcome['failed']): MapPick[] {
 
 async function confirm(only?: ImportOutcome['failed']): Promise<void> {
   if (blocker.value || phase.value === 'placing') return
+  const offer = map.beforeImport()
+  if (pre.value?.whole && loadError.value) return
   failure.value = ''
   phase.value = 'placing'
   ctl = new AbortController()
@@ -157,9 +170,9 @@ async function confirm(only?: ImportOutcome['failed']): Promise<void> {
     const out = await importPicks(map, picksOfSelection(only), target, ctl.signal)
     const prev = result.value
     result.value = only && prev ? { ...out, landed: prev.landed + out.landed, firstScene: prev.firstScene ?? out.firstScene, atlasId: prev.atlasId ?? out.atlasId } : out
-    if (out.landed === 0 && out.failed.length) { failure.value = out.failed[0]!.reason; phase.value = 'idle'; return }
+    if (out.landed === 0 && !out.notes && out.failed.length) { failure.value = out.failed[0]!.reason; phase.value = 'idle'; return }
     phase.value = 'done'
-    if (!out.failed.length) finish(result.value)
+    if (!out.failed.length) finish(result.value, offer)
   } catch (e) {
     if (ctl.signal.aborted) { phase.value = 'idle'; return }
     console.error('[trpg-assistant] 从资料库导入没成功', e)
@@ -168,18 +181,27 @@ async function confirm(only?: ImportOutcome['failed']): Promise<void> {
   }
 }
 /** 完成：从【库】来的回原位并给轻提示（带「去看地图」）；从地图页来的直接打开第一张新地图。 */
-function finish(out: ImportOutcome): void {
+/** 整本导完说清楚：进来了什么、哪些没取到。 */
+function summary(out: ImportOutcome): string {
+  const said = out.problems.filter((p) => /没取|没补上|补上了|对不上|量不到|书目里/.test(p))
+  if (!out.landed && !out.notes) return ['这本书的图和笔记都已经在本战役里了', ...said].join('；')
+  return [`已导入：${out.scenes} 张图、${out.notes} 篇笔记`, ...(out.walls || out.lights ? ['另存下墙和灯，现在还不画'] : []), ...said].join('；')
+}
+function finish(out: ImportOutcome, offer?: ReturnType<typeof map.beforeImport>): void {
   const first = out.firstScene
-  const msg = pickedRows.value.length === 1 ? `已导入「${pickedRows.value[0]!.name}」到当前战役` : `已导入 ${out.landed} 张地图到「${(newAtlasName.value || defaultName.value).trim()}」`
+  const msg = pre.value?.whole ? summary(out) : pickedRows.value.length === 1 ? `已导入「${pickedRows.value[0]!.name}」到当前战役` : `已导入 ${out.landed} 张地图到「${(newAtlasName.value || defaultName.value).trim()}」`
   const goMap = (): void => { modal.close(true); ui.go('map'); if (first) void map.open(first) }
-  if (pre.value?.from === 'library' && modal.depth > 1) {
-    modal.pop()
-    toast.push('success', msg, { actions: [{ label: '去看地图', run: goMap }], ms: 6000 })
-  } else { modal.close(true); if (first) void map.open(first) }
+  const see = first ? [{ label: '查看已导入地图', run: goMap }] : []
+  if (pre.value?.from === 'library' && modal.depth > 1) modal.pop()
+  else { modal.close(true); if (first) void map.open(first) }
+  if (offer && (out.landed || out.notes)) offer(msg, pre.value?.from === 'library' ? see : [])
+  else if (pre.value?.from === 'library' || pre.value?.whole) toast.push('success', msg, { actions: see, ms: 6000 })
 }
 function cancel(): void { ctl?.abort(); if (modal.depth > 1) modal.pop(); else modal.close(true) }
 function retryFailed(): void { if (result.value) void confirm(result.value.failed) }
 const gotoImported = (): void => { if (result.value) finish(result.value) }
+const step = computed(() => map.importStep)
+function stop(): void { ctl?.abort(); cancel() }
 </script>
 
 <template>
@@ -188,6 +210,10 @@ const gotoImported = (): void => { if (result.value) finish(result.value) }
       <div class="lib-banner lib-banner--warn" data-testid="lib-import-result"><Icon name="warning" :size="16" /><span>已导入 {{ result.landed }} 张地图，{{ result.failed.length }} 张未能导入</span></div>
       <ul class="mn-importlib__fail"><li v-for="f in result.failed" :key="`${f.pick.corpus}:${f.map}`">{{ f.pick.corpusName }} · {{ f.map.replace('href:', '') }}：{{ f.reason }}</li></ul>
       <div class="mn-importlib__foot"><button class="trpg-btn" type="button" @click="cancel">返回原处</button><button class="trpg-btn" type="button" data-testid="lib-retry" @click="retryFailed">重试失败项</button><button class="trpg-btn trpg-btn--primary" type="button" :disabled="!result.landed" @click="gotoImported">查看已导入地图</button></div>
+    </template>
+    <template v-else-if="pre?.whole && !failure && !loadError && !blocker">
+      <div class="mn-import__busy" role="status" data-testid="lib-whole-busy"><Icon name="circle-notch" :size="16" class="mn-spin" /><span>{{ step ? `${step.step}（${step.done}/${step.total}）` : '正在读这本书…' }}</span></div>
+      <div class="mn-importlib__foot"><button class="trpg-btn" type="button" data-testid="lib-stop" @click="stop">停止</button></div>
     </template>
     <template v-else>
       <div v-if="blocker" class="lib-banner" data-testid="lib-import-blocked"><Icon name="info" :size="16" /><span>{{ blocker }}</span></div>
@@ -226,7 +252,7 @@ const gotoImported = (): void => { if (result.value) finish(result.value) }
           <SelectField v-model="parentChoice" label="上级地图" :options="parentOptions" :selected-label="labelOf(parentChoice, parentOptions) || '放在集顶层（无上级）'" :disabled="atlasChoice === NEW || !inAtlas.length" data-testid="lib-parent" />
         </div>
         <div v-if="failure" class="lib-banner lib-banner--warn" data-testid="lib-import-error"><Icon name="warning" :size="16" /><span>{{ failure }}</span></div>
-        <div class="mn-importlib__foot"><button class="trpg-btn" type="button" data-testid="lib-cancel" @click="cancel">取消</button><button class="trpg-btn trpg-btn--primary" type="button" data-testid="lib-confirm" :disabled="!!blocker || !count || !!atlasNameErr || phase === 'placing'" :title="blocker ?? undefined" @click="confirm()">{{ phase === 'placing' ? '正在导入…' : `确认导入（${count} 张）` }}</button></div>
+        <div class="mn-importlib__foot"><button class="trpg-btn" type="button" data-testid="lib-cancel" @click="cancel">取消</button><button class="trpg-btn trpg-btn--primary" type="button" data-testid="lib-confirm" :disabled="!!blocker || (!count && !pre?.whole) || !!atlasNameErr || phase === 'placing'" :title="blocker ?? undefined" @click="confirm()">{{ phase === 'placing' ? '正在导入…' : `确认导入（${count} 张）` }}</button></div>
       </template>
     </template>
   </div>

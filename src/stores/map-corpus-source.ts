@@ -5,7 +5,7 @@
 import { chaptersOf } from '../library/corpus-shape'
 import { getSource } from '../library/sources'
 import type { FileProvider } from '../library/files'
-import { cutBook, type BookImport } from '../core/map/book-cut'
+import { cutBook, NOTES_ONLY, type BookImport } from '../core/map/book-cut'
 import type { LocationAccess } from '../core/map/content/locations'
 import type { ImportInput, LibraryUnder } from '../core/map/content/import'
 import { authorMapKey } from '../library/map-identity'
@@ -69,6 +69,10 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     if (!r) throw new Error(`资料库引用「${ref}」看不懂（写法：adventure:编号 或 book:编号，可加 #图编号）`)
     const { head, data } = await corpusForImport(d.lib(), pack, r.prop, r.corpus)
     signal?.throwIfAborted()
+    const file = `${String(head.id)}.book.json`, cut = cutBook({ set: pack, prop: r.prop, corpus: String(head.id), name: String(head.name ?? head.id), data, contents: head.contents })
+    const bookInput = (noWalls?: string[]): ImportInput => ({ path: file, file: new Blob([JSON.stringify({ 'trpg-book': { set: pack, prop: r.prop, corpus: String(head.id), ...(noWalls?.length ? { noWalls } : {}) } })], { type: 'application/json' }) })
+    const book = { cut, set: pack, prop: r.prop, corpus: String(head.id), file }
+    if (r.maps?.length === 1 && r.maps[0] === NOTES_ONLY) return { inputs: [bookInput()], problems: [], under: [], book: { ...book, full: true } }
     const { session } = await d.kernel()
     const vehicles = r.maps ? [] : await vehiclePlans(d, pack, String(head.source ?? head.id))
     const toMap = vehicles.length ? [...data, { type: 'section', name: '载具平面图', entries: vehicles }] : data
@@ -95,12 +99,11 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     // 作者导入只把区块变成图钉，多边形不留；原件留着，卸载资料后地图里还在，由登记的读取器读出来画（sources/registry.ts 的「5etools 地图数据」）
     // 一次导入同一本资料，作者地图数据只取一次，再按图拆开（一张主图连玩家版一份；没有区块的图、玩家版也各有一份）
     const originals: ImportInput[] = []
-    const file = `${String(head.id)}.book.json`, cut = cutBook({ set: pack, prop: r.prop, corpus: String(head.id), name: String(head.name ?? head.id), data, contents: head.contents })
-    originals.push({ path: file, file: new Blob([JSON.stringify({ 'trpg-book': { set: pack, prop: r.prop, corpus: String(head.id), ...(got.noWalls?.length ? { noWalls: got.noWalls.map((x) => x.key) } : {}) } })], { type: 'application/json' }) })
+    originals.push(bookInput(got.noWalls?.map((x) => x.key)))
     const keys = got.scenes.map((x) => x.map.key).filter((k): k is string => !!k)
     const whole = keys.length ? await authorMapsOf(d.lib(), pack, r.prop, String(head.id), keys) : null
     for (const [i, part] of (whole ? splitAuthorMaps(whole) : []).entries()) originals.push({ path: `${String(head.id)}.maps.${i + 1}.json`, file: new Blob([JSON.stringify(part.data)], { type: 'application/json' }) })
-    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing, ...(got.noWalls?.length ? [`这次联网没取全墙和灯：${got.noWalls.slice(0, 3).map((x) => x.name).join('、')}${got.noWalls.length > 3 ? ` 等 ${got.noWalls.length} 张图` : ''}现在没有墙，联网后再导一次会补取`] : [])], book: { cut, set: pack, prop: r.prop, corpus: String(head.id), full: !r.maps, file }, under: underOf(data, keys).map(([map, parent]) => ({ map: { set: pack, prop: r.prop, corpus: String(head.id), map }, parent: { set: pack, prop: r.prop, corpus: String(head.id), map: parent } })) }
+    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing, ...(got.noWalls?.length ? [`这次联网没取全墙和灯：${got.noWalls.slice(0, 3).map((x) => x.name).join('、')}${got.noWalls.length > 3 ? ` 等 ${got.noWalls.length} 张图` : ''}现在没有墙，联网后再导一次会补取`] : [])], book: { ...book, full: !r.maps }, under: underOf(data, keys).map(([map, parent]) => ({ map: { set: pack, prop: r.prop, corpus: String(head.id), map }, parent: { set: pack, prop: r.prop, corpus: String(head.id), map: parent } })) }
   }
 }
 

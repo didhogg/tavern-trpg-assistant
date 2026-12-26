@@ -1,5 +1,6 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
+import { parseEditKey } from '../core/map/sources/records'
 import type { BookImport } from '../core/map/book-cut'
 import { noteRefs } from '../core/map/journal'
 import { pinFaces } from '../core/map/pin-areas'
@@ -2159,6 +2160,7 @@ export const useMapStore = defineStore('map', () => {
   const tableApi = useMapTables({ app, raw, sources, everyLayer: computed(() => [...layerRead.value.layers, ...sourceLayerViews.value]), limited: () => local.value?.sight === 'limited', readOnly, write, remember: (step) => rememberStep(step) })
   /** 整本书的正文放进笔记：先把这本书的图读进来（图钉在里面），再一次写。 */
   async function putBook(book: BookImport, opts: { newScenes: ReadonlySet<string>; source: string }): Promise<{ notes: number; problems: string[] }> {
+    const maps = [...opts.newScenes].flatMap((id) => libraryKeys(byId.value.get(id), book).map((map) => ({ map, scene: id })))
     const ours = (ref: unknown): boolean => typeof ref === 'string' && ref.split('#')[0] === `${book.prop}:${book.corpus}`
     const scenesOfBook = new Set(sources.value.filter((s) => s.location?.kind === 'library' && s.location.pack === book.set && ours(s.location.ref)).flatMap((s) => s.uses.flatMap((u) => (u.scene ? [u.scene] : []))))
     for (const id of new Set([...opts.newScenes, ...scenesOfBook])) await ensureSources(id)
@@ -2166,7 +2168,54 @@ export const useMapStore = defineStore('map', () => {
       const ref = f.properties.libRef as { area?: unknown } | undefined
       return typeof ref?.area === 'string' ? [{ scene: l.scene!, layer: l.id, feature: f.id, area: ref.area, notes: noteRefs(f.properties.note) }] : []
     })))
-    return noteApi.putBook(book.cut, { full: book.full, pins, ...opts })
+    return noteApi.putBook(book.cut, { full: book.full, pins, maps, ...opts })
+  }
+  /** 一张战役图是这本书的哪几张库里的图（主图和并进来的玩家版）。 */
+  function libraryKeys(scene: SceneData | undefined, book: { set: string; corpus: string }): string[] {
+    const lm = (scene?.flags as Record<string, Record<string, unknown>> | undefined)?.[MAP_FLAG]?.libraryMap as { set?: unknown; corpus?: unknown; map?: unknown; players?: Array<{ map?: unknown }> } | undefined
+    if (!lm || lm.set !== book.set || String(lm.corpus).toLowerCase() !== book.corpus.toLowerCase()) return []
+    return [lm.map, ...(lm.players ?? []).map((p) => p.map)].filter((x): x is string => typeof x === 'string')
+  }
+  /** 这本书在本战役里已经有 / 导过又删了的图，和上次没取到墙的图。 */
+  async function bookHere(set: string, prop: string, corpus: string): Promise<{ maps: Set<string>; noWalls: string[] }> {
+    const mine = sources.value.filter((s) => s.location?.kind === 'library' && s.location.pack === set && s.location.ref.split('#')[0] === `${prop}:${corpus}`)
+    const maps = new Set([...scenes.value.flatMap((s) => libraryKeys(s, { set, corpus })), ...mine.flatMap((s) => Object.keys(s.notes ?? {}).flatMap((k) => { const at = parseEditKey(k); return at?.item === 'map' ? [at.id] : [] }))])
+    const noWalls = new Set<string>()
+    for (const s of mine.filter((x) => x.entry.endsWith('.book.json'))) {
+      const file = s.files.find((f) => f.path === s.entry), bytes = file ? await app.svc().assets.bytes(file.asset) : null
+      const said = bytes ? (JSON.parse(new TextDecoder().decode(bytes)) as { 'trpg-book'?: { noWalls?: string[] } })['trpg-book']?.noWalls : undefined
+      for (const k of said ?? []) noWalls.add(k)
+    }
+    return { maps, noWalls: [...noWalls] }
+  }
+  /** 上次没取到墙和灯的图再取一次，只填还空着的。交回补上了几张。 */
+  async function refillWalls(set: string, prop: CorpusProp, corpus: string, keys: readonly string[], signal?: AbortSignal): Promise<number> {
+    const empty = keys.flatMap((key) => scenes.value.filter((s) => libraryKeys(s, { set, corpus }).includes(key) && !(s.walls as unknown[] | undefined)?.length).map((s) => ({ key, id: s._id })))
+    if (!empty.length) return 0
+    const got = await importApi.libraryInputs(set, corpusRef(prop, corpus, empty.map((e) => e.key)), signal)
+    const file = got.find((x) => x.path.endsWith('.scenes.json'))?.file
+    const list = file ? (JSON.parse(await (file instanceof Blob ? file : new Blob([file])).text()) as Array<Record<string, unknown>>) : []
+    let n = 0
+    for (const e of empty) {
+      const from = list.find((s) => libraryKeys(s as unknown as SceneData, { set, corpus }).includes(e.key))
+      const walls = from?.walls as unknown[] | undefined, lights = from?.lights as unknown[] | undefined
+      if (!walls?.length && !lights?.length) continue
+      await edit(e.id, (s) => ({ ...s, ...(walls?.length ? { walls } : {}), ...(lights?.length ? { lights } : {}) }))
+      n++
+    }
+    return n
+  }
+  /** 导入前记一笔：导完给一个整体撤销；之后又改过别的就不整体撤。 */
+  function beforeImport(): (message: string, actions?: ToastAction[]) => void {
+    const before = structuredClone(stored.value ?? {})
+    return (message, actions) => {
+      const sign = (): string => { const m = (stored.value ?? {}) as Record<string, unknown>; return JSON.stringify([m.scenes, m.journal, m.folders, m.layers]) }
+      const after = sign(), toast = useToastStore()
+      toast.push('undo', message, { ...(actions ? { actions } : {}), undo: () => {
+        if (sign() !== after) { toast.info('导入之后又有新的修改了，不能整个撤销'); return }
+        try { writeStored(() => before as Record<string, unknown>) } catch (e) { toast.error(`撤销没成功：${failMessage(e)}`) }
+      } })
+    }
   }
   /** 导进来的资料表各放一篇同名笔记，里面就是那张表，挂在它跟着的那张图下面；没有图的放「我的文件夹」最外层。 */
   async function addTableNotes(list: ReadonlyArray<{ name: string; scene: string | null; source: string; item: string }>): Promise<void> {
@@ -2328,7 +2377,7 @@ export const useMapStore = defineStore('map', () => {
     adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, discardFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, paneTop, areasAround, goTo, sceneOfLayer, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
-    ...noteApi, saidColumns: origins.saidColumns, originsSettled: origins.originsSettled, originUrlsOf: origins.originUrlsOf, wikiSources: origins.wikiSources, setSourceWikiBase: src.setSourceWikiBase, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
+    bookHere, refillWalls, beforeImport, ...noteApi, saidColumns: origins.saidColumns, originsSettled: origins.originsSettled, originUrlsOf: origins.originUrlsOf, wikiSources: origins.wikiSources, setSourceWikiBase: src.setSourceWikiBase, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
     attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, deleteTable: fileApi.deleteTable, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, sourceItems: (id: string) => src.loadedSources.value.get(id)?.items ?? null, rasterBandInfo: src.rasterBandInfo, rasterRenderTile: src.rasterRenderTile, rasterRefOf: src.rasterRefOf, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature, retryFeature: src.retryFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
     deletionLoss, tableLayers, ...tableApi, dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, behindKeys, setBehind, isBehind, pickItems, tilesOff, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureAreas, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,

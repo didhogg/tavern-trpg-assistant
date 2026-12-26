@@ -1,5 +1,6 @@
 // 【库】地图的读取与导入编排（P8-3 2B）：只调 map store 已有的库接口（libraryCorpusMaps / librarySetMaps / libraryMapUses / libraryLocation）
 //   和 2A 同一条导入管线（analyzeFrom → buildPlan → validatePlan → placePlan）。不取图、不新建数据格式；这里不画界面。
+import { NOTES_ONLY } from '../../core/map/book-cut'
 import { listingOf, type CorpusOutcome, type MapListing, type MapRow } from '../../library/map-view'
 import type { LibraryMapRef } from '../../library/maps'
 import { uniqueMapNames } from '../../core/map/content/plan-edit'
@@ -53,7 +54,7 @@ export function importBlocker(): string | null {
 }
 
 /** 要导入的一批：同一本里的若干张图（身份用目录里的 ref.map，含玩家版）。 */
-export interface MapPick { set: string; prop: 'adventure' | 'book'; corpus: string; corpusName: string; maps: string[] }
+export interface MapPick { set: string; prop: 'adventure' | 'book'; corpus: string; corpusName: string; maps: string[]; /** 整本导：只补缺的图，书的全部正文进笔记。 */ whole?: boolean }
 export interface ImportTarget { atlas: { id: string } | { name: string }; parent: string | null }
 export interface ImportOutcome {
   /** 落地的图（含并进主图的玩家版）张数。 */
@@ -63,6 +64,12 @@ export interface ImportOutcome {
   firstScene: string | null
   atlasId: string | null
   problems: string[]
+  /** 新放进来的笔记篇数、新图里存下的墙和灯。 */
+  notes: number
+  /** 新放进战役的图（玩家版并在主图上，不另算）。 */
+  scenes: number
+  walls: number
+  lights: number
 }
 
 /**
@@ -71,31 +78,48 @@ export interface ImportOutcome {
  * 已落地的本不回退，调用方按 failed 重试时只传没成功的。
  */
 export async function importPicks(map: MapStore, picks: readonly MapPick[], target: ImportTarget, signal?: AbortSignal): Promise<ImportOutcome> {
-  const out: ImportOutcome = { landed: 0, failed: [], firstScene: null, atlasId: 'id' in target.atlas ? target.atlas.id : null, problems: [] }
-  for (const pick of picks) {
-    signal?.throwIfAborted()
+  const out: ImportOutcome = { landed: 0, failed: [], firstScene: null, atlasId: 'id' in target.atlas ? target.atlas.id : null, problems: [], notes: 0, scenes: 0, walls: 0, lights: 0 }
+  /** 一批图（maps = null：整本的图；只要笔记 = [NOTES_ONLY]）走一遍导入管线。asked = 这次要看有没有给出来的图。 */
+  async function one(pick: MapPick, maps: string[] | undefined, asked: readonly string[]): Promise<void> {
     const atlas = out.atlasId ? { id: out.atlasId } : target.atlas
-    const a = await map.analyzeFrom(map.libraryLocation(pick.set, pick.prop, pick.corpus, pick.maps), undefined, signal).catch((e: unknown) => e as Error)
+    const a = await map.analyzeFrom(map.libraryLocation(pick.set, pick.prop, pick.corpus, maps), undefined, signal).catch((e: unknown) => e as Error)
     if (a instanceof Error) {
       if (signal?.aborted) throw a
-      for (const m of pick.maps) out.failed.push({ pick, map: m, reason: a.message })
-      continue
+      for (const m of asked.length ? asked : ['']) out.failed.push({ pick, map: m, reason: a.message })
+      return
     }
     try {
       // 落点同一集同一上级下同名的自动改成「名（2）」（设计 §5.4 M3，和页签③ 同一条规则）
-      const plan = uniqueMapNames(map.buildPlan(a, { mode: 'new', atlas, parent: target.parent, name: '' }), map.mapView)
+      const notesOnly = maps?.[0] === NOTES_ONLY
+      const plan = notesOnly ? { atlases: [], maps: [], levels: [], puts: [] } : uniqueMapNames(map.buildPlan(a, { mode: 'new', atlas, parent: target.parent, name: '' }), map.mapView)
       const bad = map.validatePlan(a, plan)
       if (bad.length) throw new Error(bad.join('；'))
       const placed = await map.placePlan(a, plan, { open: false })
       const got = new Set(Object.values(a.vtt).flatMap((v) => v.scenes.map((s) => s.library?.map)).filter((x): x is string => !!x))
-      for (const m of pick.maps) if (!got.has(m)) out.failed.push({ pick, map: m, reason: '这一版资料里没有给出这张图，这次没导入' })
-      out.landed += pick.maps.filter((m) => got.has(m)).length
+      for (const m of asked) if (!got.has(m)) out.failed.push({ pick, map: m, reason: '这一版资料里没有给出这张图，这次没导入' })
+      out.landed += asked.filter((m) => got.has(m)).length
       out.firstScene ??= placed.first
       out.atlasId ??= Object.values(placed.atlases)[0] ?? null
+      out.notes += placed.notes ?? 0
+      out.scenes += Object.keys(placed.maps ?? {}).length
+      for (const id of Object.values(placed.maps ?? {})) { const s = map.scenes?.find((x) => x._id === id) as { walls?: unknown[]; lights?: unknown[] } | undefined; out.walls += s?.walls?.length ?? 0; out.lights += s?.lights?.length ?? 0 }
       out.problems.push(...placed.problems, ...(a.problems ?? []))
     } catch (e) {
       await map.discardAnalysis(a)
-      for (const m of pick.maps) out.failed.push({ pick, map: m, reason: e instanceof Error ? e.message : String(e) })
+      for (const m of asked.length ? asked : ['']) out.failed.push({ pick, map: m, reason: e instanceof Error ? e.message : String(e) })
+    }
+  }
+  for (const pick of picks) {
+    signal?.throwIfAborted()
+    if (!pick.whole) { await one(pick, pick.maps, pick.maps); continue }
+    const here = await map.bookHere(pick.set, pick.prop, pick.corpus), missing = pick.maps.filter((m) => !here.maps.has(m))
+    // 一张都还没有 = 整本一次（连书目外跟着书的图）；有过一部分 = 只补缺的图，再补缺的笔记
+    if (missing.length && missing.length === pick.maps.length) { await one(pick, undefined, missing); continue }
+    if (missing.length) await one(pick, missing, missing)
+    await one(pick, [NOTES_ONLY], [])
+    if (here.noWalls.length) {
+      const filled = await map.refillWalls(pick.set, pick.prop, pick.corpus, here.noWalls, signal).catch((e: unknown) => { if (signal?.aborted) throw e; out.problems.push(`墙和灯这次没补上：${e instanceof Error ? e.message : String(e)}`); return 0 })
+      if (filled) out.problems.push(`补上了 ${filled} 张图的墙和灯`)
     }
   }
   return out

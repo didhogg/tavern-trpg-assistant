@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { booksOfRow, openBookImport } from './map-import-entry'
+import { importBlocker } from './map-actions'
+import { useMapStore } from '../../stores/map'
+import { rowsOfCorpus } from '../../library/map-view'
+import { shallowReactive, computed, ref, watch } from 'vue'
 import type { CatalogRow } from '../../library/scoped'
 import type { ShelfGroup } from '../../library/shelf'
 import { getSource } from '../../library/sources'
@@ -51,7 +55,23 @@ const sections = computed(() => (['official', 'brew'] as const).map((kind) => ({
 })).filter((s) => s.groups.length))
 const total = computed(() => sections.value.reduce((n, s) => n + s.groups.reduce((m, g) => m + g.books.length + g.adventures.length, 0), 0))
 
+/** 规则书只有带地图的才有「导入到地图」；冒险都有。 */
+const mapped = shallowReactive(new Set<string>())
+const looked = new Set<string>()
+async function lookForMaps(rows: readonly CatalogRow[]): Promise<void> {
+  const map = useMapStore()
+  for (const r of rows) for (const b of booksOfRow(r)) {
+    const key = `${b.set}:${b.corpus}`
+    if (b.prop !== 'book' || !r.downloaded || looked.has(key)) continue
+    looked.add(key)
+    const dir = await map.libraryCorpusMaps(b.set, 'book', b.corpus).catch((e: unknown) => { console.warn('[trpg-assistant] 没查到这本书有没有地图', e); looked.delete(key); return null })
+    if (dir?.state === 'ok' && rowsOfCorpus(dir).length) mapped.add(key)
+  }
+}
+const importable = (r: CatalogRow): ReturnType<typeof booksOfRow> => (r.downloaded ? booksOfRow(r).filter((b) => b.prop === 'adventure' || mapped.has(`${b.set}:${b.corpus}`)) : [])
+const importItem = (r: CatalogRow) => (importable(r).length ? [{ key: 'to-map', label: '导入到地图', ...(importBlocker() ? { disabled: true, reason: importBlocker()! } : {}) }] : [])
 async function onMenu(r: CatalogRow, key: string): Promise<void> {
+  if (key === 'to-map') { openBookImport(importable(r)); return }
   const s = app.svc()
   if (key === 'manage') openManage({ set: r.set, source: r.source, name: r.name, ...(r.pack ? { docIdLocal: r.pack.docIdLocal } : {}) })
   else if (key === 'save') await saveToMine(s, r, toast, (id) => void openMineById(s, id, lib.campaignLib?.codeSet ?? 'cn'))
@@ -64,6 +84,7 @@ const multi = ref(false)
 const selected = ref<Set<string>>(new Set())
 const shownRows = computed(() => sections.value.flatMap((x) => x.groups.flatMap((g) => [...g.books, ...g.adventures])))
 const picked = computed(() => shownRows.value.filter((r) => selected.value.has(rowKey(r))))
+watch(shownRows, (rows) => void lookForMaps(rows), { immediate: true })
 function setMulti(on: boolean): void { multi.value = on; selected.value = new Set() }
 function pick(rows: CatalogRow[], on: boolean): void {
   const next = new Set(selected.value)
@@ -154,7 +175,7 @@ async function toggle(r: CatalogRow, next: boolean): Promise<void> {
               <span v-if="updating(r)" class="lib-muted" role="status">更新中…</span>
               <button v-else-if="hasUpdate(r)" class="trpg-btn trpg-btn--small" type="button" data-testid="row-update" :title="`更新《${r.name}》`" @click="updateRow(app.svc(), r, toast)">有更新 · 更新</button>
               <HoverTip inline :text="!lib.bound ? '先创建战役，开关才能用' : isOn(r) ? '本战役启用' : '本战役停用'"><Switch :model-value="isOn(r)" :label="`在本战役里使用《${r.name}》`" :disabled="!lib.bound" data-testid="shelf-switch" @update:model-value="(v: boolean) => toggle(r, v)" /></HoverTip>
-              <MoreMenu :label="r.name" :items="[{ key: 'manage', label: '管理' }, { key: 'save', label: '复制成我的' }, ...(getSource(r.set).kind === 'official' ? [{ key: 'rm', label: r.kind === 'adventure' ? '卸载这本冒险…' : '卸载这本书…', danger: true }] : [{ key: 'rm', label: '删除这个包…', danger: true }])]" @select="(k: string) => onMenu(r, k)" />
+              <MoreMenu :label="r.name" :items="[...importItem(r), { key: 'manage', label: '管理' }, { key: 'save', label: '复制成我的' }, ...(getSource(r.set).kind === 'official' ? [{ key: 'rm', label: r.kind === 'adventure' ? '卸载这本冒险…' : '卸载这本书…', danger: true }] : [{ key: 'rm', label: '删除这个包…', danger: true }])]" @select="(k: string) => onMenu(r, k)" />
             </div>
           </details>
         </div>

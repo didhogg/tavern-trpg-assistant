@@ -9,7 +9,7 @@ import { saveToMine } from './actions'
 import { openMineById } from './mine-actions'
 import { openManage } from './open'
 import { importBlocker } from './map-actions'
-import { openPackImport } from './map-import-entry'
+import { booksOfRow, openBookImport } from './map-import-entry'
 import { useLibMapsStore } from '../../stores/libmaps'
 import Switch from '../kit/Switch.vue'
 import { useLibraryExport } from './export-menu'
@@ -22,14 +22,15 @@ const campaign = useCampaignStore()
 const toast = useToastStore()
 const libMaps = useLibMapsStore()
 const mapListing = computed(() => libMaps.packs[libMaps.packKey(props.set, props.source, props.docIdLocal)])
-const mapItem = computed(() => (mapListing.value?.rows.length ? [{ key: 'import-maps', label: '导入本包全部地图…', ...(importBlocker() ? { disabled: true, reason: importBlocker()! } : {}) }] : []))
+const books = computed(() => (row.value ? booksOfRow(row.value).filter((b) => b.prop === 'adventure' || !!mapListing.value?.rows.some((r) => r.map.ref.corpus === b.corpus)) : []))
+const mapItem = computed(() => (books.value.length ? [{ key: 'import-maps', label: '导入到地图', ...(importBlocker() ? { disabled: true, reason: importBlocker()! } : {}) }] : []))
 const { menu: exportItem, run: exportJson } = useLibraryExport('导出这个数据包')
 const row = computed(() => lib.shelf?.groups.flatMap((g) => [...g.books, ...g.adventures]).find((r) => r.set === props.set && (props.docIdLocal ? r.pack?.docIdLocal === props.docIdLocal : r.source === props.source)))
 const on = computed(() => row.value?.view.visible ?? false)
 
 async function onMenu(key: string): Promise<void> {
   if (key === 'export') await exportJson({ kind: 'pack', set: props.set, source: props.source, docIdLocal: props.docIdLocal }, props.name)
-  else if (key === 'import-maps' && mapListing.value) openPackImport(mapListing.value.rows, props.name)
+  else if (key === 'import-maps') openBookImport(books.value)
   else if (key === 'manage') openManage({ set: props.set, source: props.source, name: props.name, ...(props.docIdLocal ? { docIdLocal: props.docIdLocal } : {}) })
   else if (key === 'save' && row.value) await saveToMine(app.svc(), row.value, toast, (id) => void openMineById(app.svc(), id, lib.campaignLib?.codeSet ?? 'cn'))
 }

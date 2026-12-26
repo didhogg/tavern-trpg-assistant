@@ -96,7 +96,7 @@ interface Deps {
 const CANVAS = 4096
 
 /** 落地结果：临时编号 → 真编号（前端用它把预览里的节点对到建出来的图 / 层级）。 */
-export interface PlaceResult { first: string | null; maps: Record<string, string>; levels: Record<string, string>; atlases: Record<string, string>; sources: string[]; dropped: string[]; /** 落地时发现的问题（例：图钉指的日志分不清是哪一份）：照实写，不阻止落地。 */ problems: string[]; /** 地图已写好、清理多余原件失败 = failed（不要重试导入）。 */ cleanup?: 'failed' }
+export interface PlaceResult { first: string | null; maps: Record<string, string>; levels: Record<string, string>; atlases: Record<string, string>; sources: string[]; dropped: string[]; /** 落地时发现的问题（例：图钉指的日志分不清是哪一份）：照实写，不阻止落地。 */ problems: string[]; /** 一起放进来的书：新笔记几篇。 */ notes?: number; /** 地图已写好、清理多余原件失败 = failed（不要重试导入）。 */ cleanup?: 'failed' }
 
 const isKey = (r: Ref): r is { key: string } => 'key' in r
 
@@ -188,6 +188,12 @@ export function useMapImport(d: Deps) {
     return batch(signal, (svc, on, sig, onFail) => analyzeLocation(svc, loc, via, on, sig, onFail))
   }
 
+  /** 资料库位置交出来的文件（不分析、不落地）：补取墙和灯用。 */
+  async function libraryInputs(pack: string, ref: string, signal?: AbortSignal): Promise<ImportInput[]> {
+    if (!d.library) throw new Error('这里还接不了资料库')
+    const got = await d.library(pack, ref, signal)
+    return Array.isArray(got) ? got : got.inputs
+  }
   /** 放弃这次导入：这批新存的原件字节清掉（原来就有的、已经被别处用上的不动）。 */
   async function discardAnalysis(a: ImportAnalysis): Promise<number> {
     open.delete(a.batch)
@@ -476,7 +482,9 @@ export function useMapImport(d: Deps) {
       if (placed.length) d.write((map) => putSources(map, withLinks([...hosts, ...placed], chosenLinks(a.relations?.links ?? [], plan.links))))
       if (a.book && bookDoc) {
         progress.value = { step: '写笔记', done: 0, total: 1 }
-        res.problems.push(...(await d.putBook(a.book, { newScenes: new Set(Object.values(res.maps)), source: bookDoc.id })).problems)
+        const wrote = await d.putBook(a.book, { newScenes: new Set(Object.values(res.maps)), source: bookDoc.id })
+        res.notes = wrote.notes
+        res.problems.push(...wrote.problems)
       }
       // 换底图：这一层原来那份底图的用途解除（只这一处），免得一层挂两份底图
       const mine = new Set(placed.map((x) => x.id))
@@ -638,7 +646,7 @@ export function useMapImport(d: Deps) {
   }
 
   return {
-    importStep: progress, analyzeFiles, analyzeBatch, analyzeFrom, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
+    importStep: progress, analyzeFiles, analyzeBatch, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
     cancelImport: () => { for (const c of running.values()) c.abort(new Error('已取消导入')) },
   }
 }

@@ -24,15 +24,12 @@ export async function openMapImport(t: Pick<MapDetailTarget, 'set' | 'prop' | 'c
   }
 }
 
-/** 整包：包页头 ⋯ → 导入本包全部地图…（每一本各一份预选）。 */
-export function openPackImport(rows: readonly MapRow[], packName: string): void {
-  const byCorpus = new Map<string, MapPick>()
-  for (const r of rows) {
-    const ref = r.map.ref
-    const k = `${ref.prop}:${ref.corpus}`
-    const got = byCorpus.get(k) ?? { set: ref.set, prop: ref.prop, corpus: ref.corpus, corpusName: r.corpusName, maps: [] }
-    got.maps.push(...mapsOfRow(r))
-    byCorpus.set(k, got)
-  }
-  openAddMap({ tab: 'library', library: { picks: [...byCorpus.values()], atlasName: packName, from: 'library', fromPack: true } })
+/** 【…】› 导入到地图：整本（图、图钉、笔记、墙灯一起），放进和书同名的地图集。 */
+export function openBookImport(books: ReadonlyArray<{ set: string; prop: 'adventure' | 'book'; corpus: string; name: string }>): void {
+  if (!books.length) return
+  openAddMap({ tab: 'library', library: { picks: books.map((b) => ({ set: b.set, prop: b.prop, corpus: b.corpus, corpusName: b.name, maps: [], whole: true })), atlasName: books.length === 1 ? books[0]!.name : '资料库地图', from: 'library', whole: true } })
 }
+/** 书架上一行（一本书 / 一个包）里能整本导的几本。 */
+export const booksOfRow = (r: { set: string; kind: string; id: string | null; name: string; corpora?: ReadonlyArray<{ prop: string; id: string; name: string }> }): Array<{ set: string; prop: 'adventure' | 'book'; corpus: string; name: string }> =>
+  (r.corpora ?? (r.id ? [{ prop: r.kind, id: r.id, name: r.name }] : [])).flatMap((c) => (c.prop === 'adventure' || c.prop === 'book' ? [{ set: r.set, prop: c.prop as 'adventure' | 'book', corpus: c.id, name: c.name }] : []))
+
