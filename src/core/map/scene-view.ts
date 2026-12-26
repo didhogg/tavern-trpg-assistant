@@ -53,6 +53,8 @@ export interface ViewItem {
   dark?: boolean
   /** 棋子贴图、门扇图的地址和贴图缩放、染色、摆法（门扇：种类、方向、翻面、开没开）。限知下的暗门不给。 */
   art?: { src: string; scaleX?: number; scaleY?: number; tint?: string; fit?: string; door?: { type: string; direction: number; flip: boolean; open: boolean } }
+  /** 写着的楼层一层都不存在：列出来（标「未归层」），勾了才画，不当成每层都有。 */
+  unplaced?: boolean
   /** 画不画（勾没勾）。 */
   checked: boolean
 }
@@ -91,7 +93,8 @@ export function withCategory(marks: ReadonlySet<string>, c: ViewCategory, on: bo
   return isChecked(marks, c, '') === on ? [...marks] : flip(marks, categoryMark(c))
 }
 /** 勾 / 取消一件。 */
-export function withItem(marks: ReadonlySet<string>, item: Pick<ViewItem, 'category' | 'key' | 'checked'>, on: boolean): string[] {
+export function withItem(marks: ReadonlySet<string>, item: Pick<ViewItem, 'category' | 'key' | 'checked' | 'unplaced'>, on: boolean): string[] {
+  if (item.unplaced) return item.checked === on ? [...marks] : flip(marks, `+${item.key}`)
   return item.checked === on ? [...marks] : flip(marks, isChecked(marks, item.category, '') ? item.key : `+${item.key}`)
 }
 /** 全显（不带头顶）/ 全隐（连头顶）。逐件的记号一起清掉。 */
@@ -116,13 +119,17 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
   const X = (v: unknown): number => num(v) - frame.x, Y = (v: unknown): number => num(v) - frame.y
   const grid = isRow(s.grid) ? s.grid : {}, size = num(grid.size, 100), unit = num(grid.distance, 5) || 5
   const reach = (d: unknown): number => (num(d) * size) / unit
-  const onLevel = (x: Row): boolean => !Array.isArray(x.levels) || !x.levels.length || x.levels.includes(at)
+  const ids = new Set(levels.map((l) => str(l._id)))
+  /** 写着楼层、但一个都对不上。 */
+  const lost = (x: Row): boolean => ids.size > 0 && (Array.isArray(x.levels) && x.levels.length ? !x.levels.some((l) => ids.has(str(l))) : typeof x.level === 'string' && !!x.level && !ids.has(x.level))
+  const onLevel = (x: Row): boolean => !Array.isArray(x.levels) || !x.levels.length || x.levels.includes(at) || lost(x)
   const inVersion = (x: Row): boolean => { const v = own(x).versions; return !Array.isArray(v) || !version || v.includes(version) }
   const items: ViewItem[] = []
   const add = (collection: ViewItem['collection'], x: Row, category: ViewCategory, name: string, shape: ViewShape, more: Partial<ViewItem> = {}, secret = own(x).secret === true): void => {
     if (ask.limited && secret) return
     const id = str(x._id), key = `${collection}:${id}`
-    items.push({ key, collection, id, category, name, shape, secret, checked: isChecked(ask.marks, category, key), ...more })
+    const unplaced = lost(x)
+    items.push({ key, collection, id, category, name, shape, secret, checked: unplaced ? ask.marks.has(`+${key}`) : isChecked(ask.marks, category, key), ...(unplaced ? { unplaced: true } : {}), ...more })
   }
   const hidden = (x: Row): boolean => x.hidden === true || own(x).secret === true
   const count = new Map<string, number>()
@@ -155,14 +162,14 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
   // 棋子按 level（单数）归层；写着一层不存在的楼 = 哪层都不算
   for (const t of rows(s.tokens)) {
     const home = str(t.level)
-    if (!inVersion(t) || (home && home !== at)) continue
+    if (!inVersion(t) || (home && home !== at && !lost(t))) continue
     const w = num(t.width, 1) * size, h = num(t.height, 1) * size
     add('tokens', t, 'token', str(t.name) || numbered('棋子'), { type: 'rect', x: X(t.x), y: Y(t.y), width: w, height: h, rotation: num(t.rotation) }, tokenArt(t), hidden(t))
   }
   const top = (at ? foregroundElevation(s as never, at) : null) ?? Infinity
   const tiles = new Map(rows(s.tiles).map((t) => [str(t._id), t]))
   for (const t of sceneTilesOf(s as never)) {
-    if (t.levels.length && !t.levels.includes(at)) continue
+    if (t.levels.length && !t.levels.includes(at) && !lost({ levels: t.levels })) continue
     const raw = tiles.get(t.id) ?? {}
     if (!inVersion(raw)) continue
     // 本层前景图和到了本层顶的图块归「头顶」，不在「图块」里重复

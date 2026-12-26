@@ -30,8 +30,9 @@ import { usePickOnMap } from './map-pick'
 import { GEOM_ICON, behindOf, catHiddenKey, flatRows, tileRows, type FeatureRow, type FlatRow, type Tri } from './feature-model'
 import { tileCorners } from '../../core/map/scene-frame'
 import LayerSettingsPage from './LayerSettingsPage.vue'
-import SceneObjectList from './SceneObjectList.vue'
-import { withAll } from '../../core/map/scene-view'
+import { parseSourceLayerId } from '../../core/map/content/views'
+import { useSceneRows, type ObjRow } from './scene-rows'
+import { VIEW_CATEGORIES, withAll } from '../../core/map/scene-view'
 import { wantLayer } from './want-layer'
 import FeatureDisplayPage from './FeatureDisplayPage.vue'
 import { hoverRow } from './party-hover'
@@ -90,7 +91,9 @@ function pickPin(id: string): void {
 const colors = computed(() => colorMap(map.sceneLayers))
 const searching = computed(() => !!query.value.trim())
 watch(query, () => { found.value = new Map() })
-const flat = computed<FlatRow[]>(() => (map.base ? flatRows(map.sceneLayers, { q: query.value, open, hidden: hidden.value, colors: colors.value, base: map.base, closedGroups, ...(searching.value ? { found: found.value } : {}), ...(tilesCtx.value ? { tiles: tilesCtx.value } : {}), ...(pinsCtx.value ? { pins: pinsCtx.value } : {}) }) : []))
+/** 早先导入的场景还带着墙、灯、棋子这几层数据：它们就是上面的场景物件，左栏不再列一遍（只改显示）。 */
+const listed = computed(() => map.sceneLayers.filter((l) => !/\/(walls|lights|sounds|tokens|regions|tiles)$/.test(parseSourceLayerId(l.id)?.item ?? '')))
+const flat = computed<FlatRow[]>(() => (map.base ? flatRows(listed.value, { q: query.value, open, hidden: hidden.value, colors: colors.value, base: map.base, closedGroups, ...(searching.value ? { found: found.value } : {}), ...(tilesCtx.value ? { tiles: tilesCtx.value } : {}), ...(pinsCtx.value ? { pins: pinsCtx.value } : {}) }) : []))
 const layerRows = computed(() => flat.value.filter((r): r is Extract<FlatRow, { kind: 'layer' }> => r.kind === 'layer'))
 const levelTitle = computed(() => {
   const lv = map.level
@@ -288,7 +291,7 @@ onBeforeUnmount(() => { hoverRow.key = null })
 
 // ───── 行交给 TreeView ─────
 type Item = Extract<FlatRow, { kind: 'item' }>
-type Row = TreeRow & { flat: FlatRow | null; tri?: Tri }
+type Row = TreeRow & { flat: FlatRow | null; tri?: Tri; obj?: ObjRow }
 const HEAD = 'head', selKey = computed(() => { const s = map.selected; return s && s.kind !== 'party' ? s.id : null }), headOpen = computed(() => (searching.value ? found.value.get(HEAD) ?? true : !folded.value))
 /** 展开没展开记在哪个键上。 */
 const foldKey = (r: FlatRow): string => (r.kind === 'layer' ? r.row.id : r.kind === 'cat' ? catHiddenKey(r.layerId, r.cat.id) : r.kind === 'tiles' ? tilesKey.value : r.kind === 'pins' ? pinsKey.value : r.key)
@@ -307,30 +310,69 @@ function look(r: FlatRow): Omit<Row, 'key' | 'kind' | 'depth' | 'path' | 'flat'>
 }
 /** 正在挑：这一行选了没有。 */
 const chosen = (r: FlatRow): boolean => (r.kind === 'item' ? picks.has(featureHolder(r.item.key)) : r.kind === 'tile' ? picks.has(picks.embedded('tiles', r.id)) : r.kind === 'pin' && picks.has(picks.embedded('notes', r.id)))
+const objects = useSceneRows()
+/** 原来树里「场景物件」组的那几行（图块、图钉、绘图层）挪进上面那一处；别的行原样。没分组的数据图层外面那层「数据图层」组头一起去掉。 */
+const split = computed(() => {
+  let rest = [...flat.value]
+  const scene: FlatRow[] = []
+  const at = rest.findIndex((r) => r.kind === 'group' && r.scene)
+  if (at >= 0) {
+    const group = rest[at] as Extract<FlatRow, { kind: 'group' }>
+    let end = at + 1
+    while (end < rest.length && (rest[end]!.kind === 'empty' || (rest[end] as { ind: number }).ind > group.ind)) end++
+    scene.push(...rest.splice(at, end - at).slice(1).map((r) => (r.kind === 'empty' ? r : { ...r, ind: r.ind - group.ind - 1 })))
+    const data = rest.findIndex((r) => r.kind === 'group' && r.name === '数据图层')
+    if (data >= 0) rest = rest.flatMap((r, n) => (n === data ? [] : [n > data && r.kind !== 'empty' ? { ...r, ind: r.ind - 1 } : r]))
+  }
+  return { scene, rest }
+})
 const rows = computed((): Row[] => {
-  const q = query.value.trim(), out: Row[] = [{ key: HEAD, kind: 'head', depth: 0, name: levelTitle.value, path: levelTitle.value, open: headOpen.value, tri: groupState.value, flat: null }]
-  if (!headOpen.value) return out
-  const above: string[] = [levelTitle.value]
-  let last = 0
-  for (const r of flat.value) {
-    const depth = r.kind === 'empty' ? last + 1 : r.ind + 1, x = look(r), hits = q && r.kind !== 'empty' ? hitRanges(x.name, q) : []
-    if (r.kind !== 'empty') last = depth
-    above.length = depth; above[depth] = x.name
-    out.push({ key: r.key, kind: r.kind, depth, path: above.join(' › '), flat: r, ...x, ...(picks.on.value ? { current: chosen(r) } : {}), ...(hits.length ? { hits } : q && x.open ? { dim: true } : {}) })
+  const q = query.value.trim(), out: Row[] = []
+  const unfolded = (key: string): boolean => open.has(key)
+  const toRows = (list: readonly FlatRow[], base: number, above: string[]): void => {
+    let last = base - 1
+    for (const r of list) {
+      const depth = r.kind === 'empty' ? last + 1 : r.ind + base, x = look(r), hits = q && r.kind !== 'empty' ? hitRanges(x.name, q) : []
+      if (r.kind !== 'empty') last = depth
+      above.length = depth; above[depth] = x.name
+      out.push({ key: r.key, kind: r.kind, depth, path: above.join(' › '), flat: r, ...x, ...(picks.on.value ? { current: chosen(r) } : {}), ...(hits.length ? { hits } : q && x.open ? { dim: true } : {}) })
+    }
+  }
+  // 场景物件：分类照设计的次序，原来的图块、图钉、绘图行插在图块那个位置；头顶单独一组
+  const cats = (head: boolean): Row[] => VIEW_CATEGORIES.filter((c) => (c.id === 'head') === head).flatMap((c): Row[] => {
+    if (c.id === 'tile' || c.id === 'pin' || (c.id === 'drawing' && map.drawingsHaveLayer)) return []
+    return objects.block(c, q, unfolded).map((r) => ({ ...r, flat: null }))
+  })
+  const things = cats(false), overhead = cats(true)
+  if (things.length || split.value.scene.length) {
+    out.push({ key: 'objs', kind: 'title', depth: 0, name: '场景物件', path: '场景物件', flat: null })
+    const at = things.findIndex((r) => !['door', 'window', 'secret', 'token'].includes(r.obj!.category))
+    out.push(...things.slice(0, at < 0 ? things.length : at))
+    toRows(split.value.scene, 1, ['场景物件'])
+    if (at >= 0) out.push(...things.slice(at))
+  }
+  if (overhead.length) out.push({ key: 'objs-head', kind: 'title', depth: 0, name: '头顶', path: '头顶', flat: null }, ...overhead)
+  if (split.value.rest.length || !out.length) {
+    out.push({ key: HEAD, kind: 'head', depth: 0, name: levelTitle.value, path: levelTitle.value, open: headOpen.value, tri: groupState.value, flat: null })
+    if (headOpen.value) toRows(split.value.rest, 1, [levelTitle.value])
   }
   return out
 })
 function fold(r: Row): void {
   const on = !r.open
+  if (r.obj) { if (on) open.add(r.key); else open.delete(r.key); return }
   if (searching.value) { found.value = new Map(found.value).set(r.flat ? foldKey(r.flat) : HEAD, on); return }
   if (!r.flat) folded.value = !on
   else { const k = foldKey(r.flat), set = r.flat.kind === 'group' ? closedGroups : open; if (on === (r.flat.kind === 'group')) set.delete(k); else set.add(k) }
 }
 function openRow(r: Row, e?: MouseEvent): void {
+  if (r.obj?.item) { objects.focus(r.obj.item); return }
   const f = r.flat
   if (f?.kind === 'item') pick(f.item.key, f.layerId, e); else if (f?.kind === 'tile') pickTile(f.id, e); else if (f?.kind === 'pin') pickPin(f.id); else if (r.open !== undefined) fold(r)
 }
 function check(r: Row, on: boolean): void {
+  if (r.obj) { objects.check(r.obj, on); return }
+  if (r.key !== HEAD && !r.flat) return
   const f = r.flat
   if (!f) toggleGroup(); else if (f.kind === 'group') onGroupCheck(f); else if (f.kind === 'layer') onLayerCheck(f); else if (f.kind === 'cat') onCatCheck(f); else if (f.kind === 'tiles') onTilesCheck(on); else if (f.kind === 'item') onItemCheck(f.item.key, on)
 }
@@ -344,6 +386,14 @@ const hover = (r: Row | null): void => { hoverRow.key = r?.flat?.kind === 'item'
 const keep = { save: () => tree.value?.scroll.get() ?? 0, back: (v: unknown) => void nextTick(() => tree.value?.scroll.set(v as number)) }
 const first = (): void => { const r = rows.value.find((x) => x.flat && x.hits); if (r) openRow(r) }
 const item = (r: Row): Item | null => (r.flat?.kind === 'item' ? r.flat : null), layer = (r: Row): Extract<FlatRow, { kind: 'layer' }> | null => (r.flat?.kind === 'layer' ? r.flat : null), cat = (r: Row): CatRow | null => (r.flat?.kind === 'cat' ? r.flat : null)
+// 画布上选了场景物件、图块、图钉：左栏展开到那一行
+watch(() => (map.selected?.kind === 'object' || map.selected?.kind === 'tile' || map.selected?.kind === 'pin' ? `${map.selected.kind} ${map.selected.id}` : ''), (k) => {
+  const [kind, ...rest] = k.split(' '), id = rest.join(' ')
+  if (!k) return
+  if (kind === 'object') { const i = map.sceneObjects.items.find((x) => x.key === id); if (!i) return; for (const key of objects.keysFor(i)) open.add(key); void nextTick(() => tree.value?.reveal(`obj:${id}`, false)); return }
+  open.add(kind === 'tile' ? tilesKey.value : pinsKey.value)
+  void nextTick(() => tree.value?.reveal(`${kind}:${id}`, false))
+}, { immediate: true })
 watch(selKey, (k) => { // 画布上选了要素，所在层展开着：各级文件夹打开，这一行滚进视野
   const h = k ? map.featureAt(k) : null
   if (!h || !open.has(h.layer.id)) return
@@ -366,14 +416,14 @@ watch(selKey, (k) => { // 画布上选了要素，所在层展开着：各级文
       <button class="mn-feat__reset" type="button" :disabled="!changed" title="回到数据原样的勾选" data-testid="map-feat-reset" @click="map.resetHidden()"><Icon name="arrow-counter-clockwise" :size="13" />恢复默认</button>
     </div>
     <div class="mn-left__scroll">
-      <SceneObjectList :query="query" />
       <p v-if="!flat.length && !searching && !map.sceneObjects.items.length" class="mn-left__none" data-testid="map-feat-none-text">{{ NO_FEATURE_LAYERS }}</p>
-      <div v-else-if="searching && !flat.length" class="tv-none" data-testid="map-feat-nomatch"><p>没有找到「{{ query.trim() }}」</p><button class="trpg-btn trpg-btn--small" type="button" @click="query = ''">清空搜索</button></div>
+      <div v-else-if="searching && !flat.length && !rows.some((r) => r.obj)" class="tv-none" data-testid="map-feat-nomatch"><p>没有找到「{{ query.trim() }}」</p><button class="trpg-btn trpg-btn--small" type="button" @click="query = ''">清空搜索</button></div>
       <TreeView v-else ref="tree" :rows="rows" label="要素" testid="map-feat-tree" @open="openRow" @toggle="fold" @menu="onMenu" @rename="rename" @blank="blank" @hover="hover">
         <template #before="{ row }">
           <IssuePopover v-if="layer(row) && layerIssues(layer(row)!.row).length" :title="row.name" :issues="layerIssues(layer(row)!.row)" :test-id="`map-feat-issue-${layer(row)!.row.id}`" :size="13" />
           <IssuePopover v-else-if="row.flat?.kind === 'tiles' && row.flat.missing" title="图块" :issues="[{ text: `有 ${map.sceneMissing.tiles} 个图块的 ${row.flat.missing} 张贴图读不到，画成虚线框，其余照常显示。读不到的贴图：${map.sceneMissing.srcs.join('、') || '（没有写路径）'}` }]" test-id="map-feat-tiles-issue" :size="13" />
           <input v-if="layer(row)?.exclusive" class="mn-feat__radio" type="radio" tabindex="-1" :checked="row.tri === 'on'" :aria-label="`只显示${row.name}`" :data-testid="`map-feat-check-${row.key}`" @click.prevent="check(row, true)" />
+          <Checkbox v-else-if="row.obj" :model-value="row.obj.item ? row.obj.item.checked : row.tri === 'on'" :indeterminate="row.tri === 'mixed'" :label="row.obj.item ? row.name : `${row.name}整类显示`" :data-testid="row.obj.item ? `map-objs-item-${row.obj.item.key}` : `map-objs-check-${row.obj.sub ? row.key : row.obj.category}`" @update:model-value="check(row, $event)" />
           <Checkbox v-else-if="row.tri" :model-value="row.tri === 'on'" :indeterminate="row.tri === 'mixed'" :label="row.flat ? row.name : `${row.name}整组显示`" :data-testid="`map-feat-check-${row.key}`" @update:model-value="check(row, $event)" />
           <Checkbox v-else-if="item(row)" :model-value="item(row)!.on" :disabled="!item(row)!.can" :label="item(row)!.can ? row.name : '所在的图层或文件夹关着，先打开它'" :data-testid="`map-feat-check-${row.key}`" @update:model-value="check(row, $event)" />
         </template>
