@@ -397,3 +397,6 @@ export function sourceViews(s: SourceDoc, loaded: LoadedSource, fixed: readonly 
   }
   return out
 }
+
+/** 早先导入的场景带着墙、灯这些数据层：它们就是场景物件（sceneView 在画、在列），不当数据图层列，也不核对配准。 */
+export const isSceneObjectLayer = (layerId: string): boolean => /\/(walls|lights|sounds|tokens|regions|tiles)$/.test(parseSourceLayerId(layerId)?.item ?? '')

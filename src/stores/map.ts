@@ -29,7 +29,7 @@ import { layerSceneResolver } from '../core/map/layer-scene'
 import { areaPathOf } from '../core/map/relations'
 import { useTrail } from './map-trail'
 import { createBatch } from '../core/map/batch-run'
-import { legacyViews, parseSourceLayerId } from '../core/map/content/views'
+import { isSceneObjectLayer, legacyViews, parseSourceLayerId } from '../core/map/content/views'
 import { useMapImport } from './map-import'
 import { useMapFiles, type AlignPreview, type Guide } from './map-files'
 import { useMapCross } from './map-cross'
@@ -929,7 +929,7 @@ export const useMapStore = defineStore('map', () => {
     for (const s of scenes.value) {
       for (const lv of levelsOf(s)) {
         const b = effectiveBase(lv, fileApi.basesOn(s._id, lv._id).length > 0)
-        const bad = layersOn(allLayers.value, s._id, lv._id).flatMap((l) => { if (l.meta?.geometry === 'no') return []; const d = drawState(b, l); return d.state === 'mismatch' ? [{ layer: l.id, name: l.name, reason: d.reason, level: l.level ?? null }] : [] })
+        const bad = layersOn(allLayers.value, s._id, lv._id).flatMap((l) => { if (l.meta?.geometry === 'no' || isSceneObjectLayer(l.id)) return []; const d = drawState(b, l); return d.state === 'mismatch' ? [{ layer: l.id, name: l.name, reason: d.reason, level: l.level ?? null }] : [] })
         if (!bad.length) continue
         if (!out.has(s._id)) out.set(s._id, new Map())
         out.get(s._id)!.set(lv._id, bad)

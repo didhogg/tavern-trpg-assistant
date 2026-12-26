@@ -30,7 +30,7 @@ import { usePickOnMap } from './map-pick'
 import { GEOM_ICON, behindOf, catHiddenKey, flatRows, tileRows, type FeatureRow, type FlatRow, type Tri } from './feature-model'
 import { tileCorners } from '../../core/map/scene-frame'
 import LayerSettingsPage from './LayerSettingsPage.vue'
-import { parseSourceLayerId } from '../../core/map/content/views'
+import { isSceneObjectLayer } from '../../core/map/content/views'
 import { useSceneRows, type ObjRow } from './scene-rows'
 import { VIEW_CATEGORIES, withAll } from '../../core/map/scene-view'
 import { wantLayer } from './want-layer'
@@ -92,7 +92,7 @@ const colors = computed(() => colorMap(map.sceneLayers))
 const searching = computed(() => !!query.value.trim())
 watch(query, () => { found.value = new Map() })
 /** 早先导入的场景还带着墙、灯、棋子这几层数据：它们就是上面的场景物件，左栏不再列一遍（只改显示）。 */
-const listed = computed(() => map.sceneLayers.filter((l) => !/\/(walls|lights|sounds|tokens|regions|tiles)$/.test(parseSourceLayerId(l.id)?.item ?? '')))
+const listed = computed(() => map.sceneLayers.filter((l) => !isSceneObjectLayer(l.id)))
 const flat = computed<FlatRow[]>(() => (map.base ? flatRows(listed.value, { q: query.value, open, hidden: hidden.value, colors: colors.value, base: map.base, closedGroups, ...(searching.value ? { found: found.value } : {}), ...(tilesCtx.value ? { tiles: tilesCtx.value } : {}), ...(pinsCtx.value ? { pins: pinsCtx.value } : {}) }) : []))
 const layerRows = computed(() => flat.value.filter((r): r is Extract<FlatRow, { kind: 'layer' }> => r.kind === 'layer'))
 const levelTitle = computed(() => {
