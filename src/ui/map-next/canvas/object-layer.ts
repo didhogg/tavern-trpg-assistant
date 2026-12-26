@@ -117,12 +117,7 @@ export function objectLayer(stage: Stage, o: { resolve: (src: string) => Promise
         boxed(x, y, width, height, rotation, () => { ctx.lineWidth = picked ? 3 : 1.5; ctx.strokeStyle = COLOR.drawing; ctx.strokeRect((-width * s.k) / 2, (-height * s.k) / 2, width * s.k, height * s.k) })
       } else if (i.shape.type === 'area') {
         const path = new Path2D()
-        for (const shape of i.shape.shapes) {
-          const points = Array.isArray(shape.points) ? (shape.points as number[]) : null
-          if (points) { for (let n = 0; n + 1 < points.length; n += 2) path[n ? 'lineTo' : 'moveTo'](...at(points[n]!, points[n + 1]!)); path.closePath() }
-          else if (typeof shape.radius === 'number') { const [x, y] = at(Number(shape.x), Number(shape.y)); path.moveTo(x + shape.radius * s.k, y); path.arc(x, y, shape.radius * s.k, 0, Math.PI * 2) }
-          else { const [x, y] = at(Number(shape.x), Number(shape.y)); path.rect(x, y, Number(shape.width) * s.k, Number(shape.height) * s.k) }
-        }
+        for (const ring of i.shape.polygons.flat()) { ring.forEach(([x, y], n) => path[n ? 'lineTo' : 'moveTo'](...at(x, y))); path.closePath() }
         ctx.save(); ctx.globalAlpha *= 0.18; ctx.fillStyle = COLOR.region; ctx.fill(path, 'evenodd'); ctx.restore()
         ctx.lineWidth = picked ? 3 : 1.5; ctx.strokeStyle = COLOR.region; ctx.stroke(path)
       }

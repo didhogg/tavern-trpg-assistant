@@ -2,7 +2,7 @@
 // 左栏【要素】的「场景物件」和「头顶」（单元 3A，设计 §2）：分类、逐条列、单个和整类开关、点名字定位。
 //   显示什么只读 map.sceneObjects（core/map/scene-view.ts）；勾只记在本机。
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { VIEW_CATEGORIES, withCategory, withItem, type ViewItem } from '../../core/map/scene-view'
+import { centreOf, VIEW_CATEGORIES, withCategory, withItem, type ViewItem } from '../../core/map/scene-view'
 import { useMapStore } from '../../stores/map'
 import Checkbox from '../kit/Checkbox.vue'
 import Icon from '../kit/Icon.vue'
@@ -26,7 +26,7 @@ const setOne = (i: ViewItem, on: boolean): void => map.setHidden(withItem(marks(
 /** 点名字：不改勾选，定位过去并临时高亮这一件。 */
 function focus(i: ViewItem): void {
   map.select('object', i.key)
-  const s = i.shape, at = s.type === 'segment' ? { x: (s.c[0] + s.c[2]) / 2, y: (s.c[1] + s.c[3]) / 2 } : s.type === 'rect' ? { x: s.x + s.width / 2, y: s.y + s.height / 2 } : s.type === 'point' ? { x: s.x, y: s.y } : null
+  const at = centreOf(i)
   if (at && map.current) nav.pendingFocus = { ...at, scene: map.current._id }
 }
 const picked = computed(() => (map.selected?.kind === 'object' ? map.selected.id : null))

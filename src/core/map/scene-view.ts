@@ -2,6 +2,7 @@
 //   左栏、画布、附近、搜索、右栏都读这一份结果；限知下看不到的东西根本不出现在结果里。
 //   坐标 = 插件画布坐标（官方场景坐标减去参照层底图左上角，只减一次）。
 import { MAP_FLAG } from './data'
+import { areaPolygons, type Polygons } from './region-shapes'
 import { levelPicture, sceneRectOf, sceneTilesOf, type SceneTile } from './scene-frame'
 import { foregroundElevation } from './tile-edit'
 import { currentVersionOf } from './versions'
@@ -27,7 +28,7 @@ export type ViewShape =
   | { type: 'segment'; c: [number, number, number, number] }
   | { type: 'point'; x: number; y: number }
   | { type: 'rect'; x: number; y: number; width: number; height: number; rotation: number }
-  | { type: 'area'; shapes: Row[] }
+  | { type: 'area'; polygons: Polygons }
   | { type: 'picture' }
 
 export interface ViewItem {
@@ -179,8 +180,7 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
   }
   for (const r of rows(s.regions)) {
     if (!onLevel(r) || !inVersion(r) || own(r).template === true) continue
-    const shapes = rows(r.shapes).map((p): Row => ({ ...p, ...(Array.isArray(p.points) ? { points: (p.points as number[]).map((v, i) => (i % 2 ? Y(v) : X(v))) } : { x: X(p.x), y: Y(p.y) }) }))
-    add('regions', r, 'region', str(r.name) || numbered('区域'), { type: 'area', shapes }, {}, hidden(r))
+    add('regions', r, 'region', str(r.name) || numbered('区域'), { type: 'area', polygons: areaPolygons(Array.isArray(r.shapes) ? r.shapes : [], size, (x, y) => [X(x), Y(y)]) }, {}, hidden(r))
   }
   for (const n of rows(s.notes)) {
     if (!onLevel(n) || !inVersion(n)) continue
@@ -208,9 +208,7 @@ export function hitObjects(items: readonly ViewItem[], x: number, y: number, tol
     }
     return inside
   }
-  const inArea = (shape: Row): boolean => Array.isArray(shape.points) ? inPolygon(shape.points as number[])
-    : typeof shape.radius === 'number' ? Math.hypot(x - num(shape.x), y - num(shape.y)) <= shape.radius
-      : x >= num(shape.x) && x <= num(shape.x) + num(shape.width) && y >= num(shape.y) && y <= num(shape.y) + num(shape.height)
+  const inArea = (polygons: Polygons): boolean => polygons.some((rings) => rings.reduce((inside, ring) => inside !== inPolygon(ring.flat()), false))
   return items.filter((i) => {
     const s = i.shape
     if (s.type === 'segment') return toSegment(...s.c) <= tolerance
@@ -220,8 +218,8 @@ export function hitObjects(items: readonly ViewItem[], x: number, y: number, tol
       const px = cx + (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a), py = cy + (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a)
       return px >= s.x && px <= s.x + s.width && py >= s.y && py <= s.y + s.height
     }
-    // 区域的孔洞不算点中
-    if (s.type === 'area') return s.shapes.some((shape) => !shape.hole && inArea(shape)) && !s.shapes.some((shape) => shape.hole === true && inArea(shape))
+    // 区域的洞不算点中
+    if (s.type === 'area') return inArea(s.polygons)
     return false
   }).sort((a, b) => rank[a.category] - rank[b.category])
 }
@@ -238,12 +236,7 @@ export function nearestPointOf(item: ViewItem, x: number, y: number): { x: numbe
   if (s.type === 'rect') return { x: Math.max(s.x, Math.min(s.x + s.width, x)), y: Math.max(s.y, Math.min(s.y + s.height, y)) }
   if (s.type !== 'area') return null
   if (hitObjects([item], x, y, 0).length) return { x, y }
-  const corners = s.shapes.filter((q) => !q.hole).flatMap((q): Array<{ x: number; y: number }> => {
-    const pts = Array.isArray(q.points) ? q.points as number[] : null
-    if (pts) return Array.from({ length: pts.length / 2 }, (_, i) => onSegment(pts[i * 2]!, pts[i * 2 + 1]!, pts[(i * 2 + 2) % pts.length]!, pts[(i * 2 + 3) % pts.length]!))
-    if (typeof q.radius === 'number') { const a = Math.atan2(y - num(q.y), x - num(q.x)); return [{ x: num(q.x) + q.radius * Math.cos(a), y: num(q.y) + q.radius * Math.sin(a) }] }
-    return [{ x: Math.max(num(q.x), Math.min(num(q.x) + num(q.width), x)), y: Math.max(num(q.y), Math.min(num(q.y) + num(q.height), y)) }]
-  })
+  const corners = s.polygons.flat().flatMap((ring) => ring.slice(1).map((b, i) => onSegment(ring[i]![0], ring[i]![1], b[0], b[1])))
   return corners.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0] ?? null
 }
 
@@ -263,4 +256,17 @@ export function tileLayerList(scene: unknown, items: readonly ViewItem[], tilesO
     out.push({ id: `level:${i.id}`, x: p.x, y: p.y, width: p.width || frame.width, height: p.height || frame.height, px: p.px, py: p.py, rotation: p.rotation, alpha: 1, hidden: false, src, fit: 'fill', mirrorX: p.mirrorX, mirrorY: p.mirrorY, kind: 'foreground', order: [Number.MAX_SAFE_INTEGER, out.length], levels: [] })
   }
   return out
+}
+
+/** 这件东西的正中（定位、队伍挪过去用）；区域取外框中心。没有几何 = null。 */
+export function centreOf(item: ViewItem): { x: number; y: number } | null {
+  const s = item.shape
+  if (s.type === 'segment') return { x: (s.c[0] + s.c[2]) / 2, y: (s.c[1] + s.c[3]) / 2 }
+  if (s.type === 'rect') return { x: s.x + s.width / 2, y: s.y + s.height / 2 }
+  if (s.type === 'point') return { x: s.x, y: s.y }
+  if (s.type !== 'area') return null
+  const pts = s.polygons.flatMap((p) => p[0] ?? [])
+  if (!pts.length) return null
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
 }

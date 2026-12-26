@@ -46,7 +46,7 @@ describe('sceneView', () => {
     const v = view(false, [categoryMark('wall')])
     expect(hitObjects(v.paint, 5, 1, 3).map((i) => i.category)).toEqual(['token', 'pin', 'door', 'secret', 'window', 'wall', 'wall'])
     expect(hitObjects(view(false).paint, 600, 600, 3)).toEqual([])
-    const holed: any = { key: 'regions:r', category: 'region', shape: { type: 'area', shapes: [{ x: 0, y: 0, width: 100, height: 100 }, { x: 40, y: 40, width: 20, height: 20, hole: true }] } }
+    const holed: any = { key: 'regions:r', category: 'region', shape: { type: 'area', polygons: [[[[0, 0], [100, 0], [100, 100], [0, 100], [0, 0]], [[40, 40], [60, 40], [60, 60], [40, 60], [40, 40]]]] } }
     expect(hitObjects([holed], 10, 10, 1).length).toBe(1)
     expect(hitObjects([holed], 50, 50, 1).length).toBe(0)
   })

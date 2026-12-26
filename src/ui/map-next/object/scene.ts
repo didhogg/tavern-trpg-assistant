@@ -2,7 +2,7 @@
 //   先从 sceneView 的结果里找：限知下看不到的东西这里就没有。详情只读原样列出，插件带的数据写明不运行。
 import { computed, type ComputedRef } from 'vue'
 import { MAP_FLAG } from '../../../core/map/data'
-import { VIEW_CATEGORIES, type ViewItem } from '../../../core/map/scene-view'
+import { centreOf, VIEW_CATEGORIES, type ViewItem } from '../../../core/map/scene-view'
 import { useMapStore } from '../../../stores/map'
 import type { DetailRow, ObjectModel } from './object-model'
 
@@ -16,7 +16,7 @@ export function useSceneModel(key: string): ComputedRef<ObjectModel | null> {
     const item = map.sceneObjects.items.find((i) => i.key === key), scene = map.current
     if (!item || !scene) return null
     const raw = ((scene as unknown as Record<string, unknown>)[item.collection] as Row[] | undefined)?.find((x) => x._id === item.id) ?? {}
-    const at = centre(item), label = VIEW_CATEGORIES.find((c) => c.id === item.category)!.label
+    const at = centreOf(item), label = VIEW_CATEGORIES.find((c) => c.id === item.category)!.label
     return {
       key: item.key, holder: { kind: 'embedded', scene: scene._id, field: item.collection, id: item.id }, at, name: item.name, type: label,
       icon: item.shape.type === 'segment' ? 'line' : item.shape.type === 'point' ? 'point' : 'area', into: [],
@@ -25,11 +25,6 @@ export function useSceneModel(key: string): ComputedRef<ObjectModel | null> {
       groups: () => [{ id: 'props', label: '属性', rows: rowsOf(item, raw).filter((r) => map.local?.sight !== 'limited' || !r.key.startsWith('kept')) }, ...(map.local?.sight === 'limited' ? [] : plugins(raw))],
     } satisfies ObjectModel
   })
-}
-
-function centre(i: ViewItem): { x: number; y: number } | null {
-  const s = i.shape
-  return s.type === 'segment' ? { x: (s.c[0] + s.c[2]) / 2, y: (s.c[1] + s.c[3]) / 2 } : s.type === 'rect' ? { x: s.x + s.width / 2, y: s.y + s.height / 2 } : s.type === 'point' ? { x: s.x, y: s.y } : null
 }
 
 function rowsOf(item: ViewItem, raw: Row): DetailRow[] {
