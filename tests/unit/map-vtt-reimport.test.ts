@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { bench } from '../helpers/map-bench'
+import { zipSync } from 'fflate'
 
 // 单测里没有浏览器解码器：图片尺寸从 PNG 头读
 vi.mock('../../src/core/map/image-read', async (real) => ({ ...(await real<object>()), readImageInfo: async (b: Blob) => { const v = new DataView(await b.arrayBuffer()); return { width: v.getUint32(16), height: v.getUint32(20) } } }))
@@ -13,7 +14,8 @@ const scene = (id: string, name: string, more: Row = {}): Row => ({ _id: id, nam
 const file = (name: string, data: unknown): { path: string; file: Blob } => ({ path: name, file: new Blob([typeof data === 'string' ? data : JSON.stringify(data)]) })
 
 async function put(b: B, inputs: Array<{ path: string; file: Blob }>, choose?: (entries: Row) => Row, withNotes = false): Promise<any> {
-  const a = await b.map.analyzeFiles(inputs)
+  // 和界面同一个入口：压缩包先展开
+  const a = (await b.map.analyzeBatch(inputs)).analysis!
   const plan = b.map.buildPlan(a, { mode: 'new', atlas: b.map.atlasList[0] ? { id: b.map.atlasList[0]._id } : { name: '测' }, parent: null, name: '' })
   if (choose) plan.vtt = choose(Object.fromEntries(plan.maps.map((m: Row) => [m.name, m.key]))) as never
   if (withNotes) plan.vttNotes = true
@@ -78,6 +80,10 @@ describe('覆盖原图', () => {
       m.journal.push({ _id: 'note000000000001', name: '我的笔记', pages: [{ _id: 'page000000000001', name: '我的笔记' }] })
       m.noteLinks.push({ holder: { kind: 'scene', scene: id }, note: 'note000000000001' }, { holder: { kind: 'embedded', scene: id, field: 'walls', id: 'wallAAAAAAAAAAA1' }, note: 'note000000000001' })
     })
+    b.touch((m) => {
+      m.layers.push({ id: 'handLayer', scene: id, level: null, name: '手画', kind: 'drawing', data: { type: 'FeatureCollection', features: [{ type: 'Feature', id: 'f1', properties: {}, geometry: { type: 'Point', coordinates: [3, 4] } }] } })
+      m.positions.push({ id: 'party', scene: id, point: { x: 7, y: 8 } })
+    })
     const was = b.raw()
     const next = { ...hall, name: '新文件里的名字', walls: [{ _id: 'wallBBBBBBBBBBB2', c: [5, 5, 50, 5] }] }
     const undo = b.map.beforeImport()
@@ -91,6 +97,7 @@ describe('覆盖原图', () => {
     const now = b.raw()
     expect(now.noteLinks).toEqual([{ holder: { kind: 'scene', scene: id }, note: 'note000000000001' }])
     expect(now.journal).toEqual(was.journal)
+    expect([now.layers, now.positions]).toEqual([was.layers, was.positions])
     expect(now.sources.map((x: Row) => x.uses.map((u: Row) => u.scene))).toEqual([[id]])
     undo.rollback()
     expect(b.raw()).toEqual(was)
@@ -105,6 +112,17 @@ const HOUSE = '/Users/xxx/DND- reference（DO NO DELETE！）/地图数据/House
 describe.skipIf(!existsSync(HOUSE))('UVTT 再导（真原件）', () => {
   const of = (n: string): { path: string; file: Blob } => file(n, readFileSync(`${HOUSE}/${n}`, 'utf8'))
   const day = 'HouseOfRest_UVTT_Day_Lvl1_14x17.dd2vtt', night = 'HouseOfRest_UVTT_Night_Lvl1_14x17.dd2vtt'
+  it('同一批原件逆序选、打成 ZIP 选，落盘的图、层、版和墙灯一样', async () => {
+    const shape = (b: B): unknown => (b.map.scenes as Row[]).map((s) => [s.name, s.levels.map((l: Row) => [l.name, l.flags?.['trpg-assistant']?.versions?.map((v: Row) => [v.name, v.environment])]), s.walls.map((w: Row) => [w.c, w.door, w.levels?.length]), s.lights.map((l: Row) => [l.x, l.y, l.flags?.['trpg-assistant']?.versions?.length ?? 0])])
+    const inOrder = await bench({}), reversed = await bench({}), zipped = await bench({})
+    await put(inOrder, [of(day), of(night)])
+    await put(reversed, [of(night), of(day)])
+    const zip = zipSync({ [day]: new Uint8Array(readFileSync(`${HOUSE}/${day}`)), [night]: new Uint8Array(readFileSync(`${HOUSE}/${night}`)) })
+    await put(zipped, [{ path: 'HouseOfRest.zip', file: new Blob([zip as Uint8Array<ArrayBuffer>]) }])
+    expect(shape(reversed)).toEqual(shape(inOrder))
+    expect(shape(zipped)).toEqual(shape(inOrder))
+  }, 60_000)
+
   it('一组里有一份对得上就算同源：整组、单份再导都跳过', async () => {
     const b = await bench({})
     await put(b, [of(day), of(night)])
