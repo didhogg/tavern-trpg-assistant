@@ -195,6 +195,7 @@ describe('一个东西一行', () => {
   it('原句：按句号换行断，保底块拆成几截的合起来，卡片写它的名字', () => {
     const k = refKey({ kind: 'actor', actor: 'p1' }), to = 'trpg:person/p1'
     expect(quotesIn([`甲。乙{@i ${linkTag('杜南', { kind: 'person', person: 'p1' })}}丙？丁`], k)).toEqual(['乙杜南丙？']); expect(quotesIn({ runs: [{ t: '前头。去找' }, { t: '杜南', to }, { t: '问问。后头' }] }, k)).toEqual(['去找杜南问问。']); expect(quotesIn([{ type: 'trpgCard', ref: to, name: '杜南' }], k)).toEqual(['杜南'])
+    expect(quotesIn(['（见{@area 区域E5f|abc|x}）。'], () => true)).toEqual(['（见区域E5f）。'])
   })
 })
 describe('从编号里读名字', () => { it.each([['%e7%a9%ba%e6%b0%94%e6%b3%a1%e6%b3%a1_aag', '空气泡泡', 'AAG'], ['fighter_phb,state:sub~champion~phb=b1', 'champion', 'PHB'], ['cos', 'cos', null], ['100%_x', '100%', 'X']])('%s', (h, name, source) => { expect(nameFromHash(h)).toEqual({ name, source }) }) })

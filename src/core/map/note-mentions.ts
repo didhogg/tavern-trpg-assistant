@@ -1,6 +1,7 @@
 // 正文里插了谁的引用、在哪一句（稿 §5.9.4）：只认真的引用（链接、地点、网址、作者自己的标签、卡片），不读字、不按名字猜。
 //   键：东西 = refKey，笔记 = noteKey（网页链接不算提到），作者的标签先原样记成 tag:标签|内容，是不是条目由作者函数认（界面层）。
-import { FORMAT_TAGS, splitInline, tagLabel } from '../../library/inline-text'
+import { FORMAT_TAGS, splitInline } from '../../library/inline-text'
+import { pillText } from './note-pill'
 import { parseTarget, type TrpgTarget } from './note-tags'
 import { refKey } from './refs'
 
@@ -46,7 +47,7 @@ function lineOf(s: string, into: Line): void {
     if (wraps(x.tag)) { lineOf(x.content, into); continue }
     const bar = x.content.lastIndexOf('|'), key = x.tag === 'link' ? linkKey(x.content.slice(bar + 1).trim()) : x.tag === 'area' ? areaKeyOf(x.content.split('|')[1] ?? '') ?? (x.content.split('|')[1] ? `tag:area|${x.content}` : null) : `tag:${x.tag}|${x.content}`
     if (key) into.marks.push({ at: into.text.length, key })
-    into.text += x.tag === 'link' && bar >= 0 ? x.content.slice(0, bar) : tagLabel(x.content, x.tag)
+    into.text += x.tag === 'link' && bar >= 0 ? x.content.slice(0, bar) : pillText(`{@${x.tag} ${x.content}}`) // 和药丸同一个取字
   }
 }
 /** 正文一段一段的字：引用换成它写着的字，记下它在第几个字。卡片自成一段。 */
