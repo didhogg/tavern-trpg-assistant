@@ -78,6 +78,21 @@ export function isChecked(marks: ReadonlySet<string>, category: ViewCategory, ke
   return on ? !marks.has(key) : marks.has(`+${key}`)
 }
 
+const flip = (marks: ReadonlySet<string>, mark: string): string[] => { const next = new Set(marks); if (!next.delete(mark)) next.add(mark); return [...next] }
+/** 勾 / 取消一整类。 */
+export function withCategory(marks: ReadonlySet<string>, c: ViewCategory, on: boolean): string[] {
+  return isChecked(marks, c, '') === on ? [...marks] : flip(marks, categoryMark(c))
+}
+/** 勾 / 取消一件。 */
+export function withItem(marks: ReadonlySet<string>, item: Pick<ViewItem, 'category' | 'key' | 'checked'>, on: boolean): string[] {
+  return item.checked === on ? [...marks] : flip(marks, isChecked(marks, item.category, '') ? item.key : `+${item.key}`)
+}
+/** 全显（不带头顶）/ 全隐（连头顶）。逐件的记号一起清掉。 */
+export function withAll(marks: ReadonlySet<string>, items: ReadonlyArray<Pick<ViewItem, 'key'>>, on: boolean): string[] {
+  const own = new Set(items.flatMap((i) => [i.key, `+${i.key}`]))
+  return VIEW_CATEGORIES.reduce<string[]>((m, c) => withCategory(new Set(m), c.id, on && c.id !== 'head'), [...marks].filter((k) => !own.has(k)))
+}
+
 /** 墙按现有字段认种类：暗门、门、窗（UVTT 第一代那套阻挡组合）、其余是墙。 */
 export function wallKind(w: Row): 'secret' | 'door' | 'window' | 'wall' {
   if (w.door === 2) return 'secret'
@@ -154,7 +169,8 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
   }
   for (const r of rows(s.regions)) {
     if (!onLevel(r) || !inVersion(r) || own(r).template === true) continue
-    add('regions', r, 'region', str(r.name) || numbered('区域'), { type: 'area', shapes: rows(r.shapes) }, {}, hidden(r))
+    const shapes = rows(r.shapes).map((p): Row => ({ ...p, ...(Array.isArray(p.points) ? { points: (p.points as number[]).map((v, i) => (i % 2 ? Y(v) : X(v))) } : { x: X(p.x), y: Y(p.y) }) }))
+    add('regions', r, 'region', str(r.name) || numbered('区域'), { type: 'area', shapes }, {}, hidden(r))
   }
   for (const n of rows(s.notes)) {
     if (!onLevel(n) || !inVersion(n)) continue

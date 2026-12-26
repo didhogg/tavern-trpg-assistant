@@ -30,6 +30,8 @@ import { usePickOnMap } from './map-pick'
 import { GEOM_ICON, behindOf, catHiddenKey, flatRows, tileRows, type FeatureRow, type FlatRow, type Tri } from './feature-model'
 import { tileCorners } from '../../core/map/scene-frame'
 import LayerSettingsPage from './LayerSettingsPage.vue'
+import SceneObjectList from './SceneObjectList.vue'
+import { withAll } from '../../core/map/scene-view'
 import { wantLayer } from './want-layer'
 import FeatureDisplayPage from './FeatureDisplayPage.vue'
 import { hoverRow } from './party-hover'
@@ -127,6 +129,8 @@ function onGroupCheck(g: Extract<FlatRow, { kind: 'group' }>): void {
   for (const id of g.layerIds) { const ex = layerOf(id)?.meta?.exclusive; if (ex && firstOf.has(ex)) off.push(id); else { if (ex) firstOf.add(ex); keep.push(id) } }
   showLayers(keep); if (off.length) hideLayers(off)
 }
+/** 全显 / 全隐连场景物件一起；全显不带头顶。 */
+function showAll(on: boolean): void { if (on) showLayers(layerKeys.value); else hideLayers(layerKeys.value); map.setHidden(withAll(map.hiddenKeys, map.sceneObjects.items, on)) }
 const onTilesCheck = (on: boolean): void => map.setHidden(withShown(hidden.value, [tilesKey.value], on))
 function pickTile(id: string, e?: MouseEvent): void {
   if (!picks.on.value && e && (e.ctrlKey || e.metaKey)) { map.toggleMulti({ kind: 'tile', id }); return }
@@ -356,13 +360,14 @@ watch(selKey, (k) => { // 画布上选了要素，所在层展开着：各级文
       <button class="mn-iconbtn" type="button" aria-label="要素显示设置" title="要素显示设置" data-testid="map-feat-display" @click="displayOpen = true"><Icon name="gear" :size="16" /></button>
     </TreeTop>
     <div class="mn-feat__bar">
-      <button class="mn-ghost mn-small" type="button" data-testid="map-feat-all" @click="showLayers(layerKeys)">全显</button>
-      <button class="mn-ghost mn-small" type="button" data-testid="map-feat-none" @click="hideLayers(layerKeys)">全隐</button>
+      <button class="mn-ghost mn-small" type="button" data-testid="map-feat-all" @click="showAll(true)">全显</button>
+      <button class="mn-ghost mn-small" type="button" data-testid="map-feat-none" @click="showAll(false)">全隐</button>
       <span class="mn-feat__sp" />
       <button class="mn-feat__reset" type="button" :disabled="!changed" title="回到数据原样的勾选" data-testid="map-feat-reset" @click="map.resetHidden()"><Icon name="arrow-counter-clockwise" :size="13" />恢复默认</button>
     </div>
     <div class="mn-left__scroll">
-      <p v-if="!flat.length && !searching" class="mn-left__none" data-testid="map-feat-none-text">{{ NO_FEATURE_LAYERS }}</p>
+      <SceneObjectList :query="query" />
+      <p v-if="!flat.length && !searching && !map.sceneObjects.items.length" class="mn-left__none" data-testid="map-feat-none-text">{{ NO_FEATURE_LAYERS }}</p>
       <div v-else-if="searching && !flat.length" class="tv-none" data-testid="map-feat-nomatch"><p>没有找到「{{ query.trim() }}」</p><button class="trpg-btn trpg-btn--small" type="button" @click="query = ''">清空搜索</button></div>
       <TreeView v-else ref="tree" :rows="rows" label="要素" testid="map-feat-tree" @open="openRow" @toggle="fold" @menu="onMenu" @rename="rename" @blank="blank" @hover="hover">
         <template #before="{ row }">

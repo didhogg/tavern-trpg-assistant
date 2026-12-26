@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 场景文档原样造 */
 // sceneView：归层、版本、秘密、头顶、分类只算一次；限知下看不到的不在任何一份结果里。
 import { describe, expect, it } from 'vitest'
-import { categoryMark, sceneView } from '../../src/core/map/scene-view'
+import { categoryMark, sceneView, withAll, withItem } from '../../src/core/map/scene-view'
 
 const W = (id: string, more: Record<string, unknown> = {}): any => ({ _id: id, c: [0, 0, 10, 0], ...more })
 const trpg = (v: Record<string, unknown>) => ({ flags: { 'trpg-assistant': v } })
@@ -41,6 +41,16 @@ describe('sceneView', () => {
     expect(ids(view(false).narrative)).toEqual(['gob', 'named', 'pin', 'spy'])
     expect(ids(view(false, [], ['walls:door']).narrative)).toEqual(['door', 'gob', 'named', 'pin', 'spy'])
     expect(ids(view(false, [categoryMark('token')]).narrative)).toContain('gob')
+  })
+  it('全显不带头顶、全隐连头顶；单件开关在整类开着和关着时都对', () => {
+    const all = sceneView(scene, { level: 'L1', limited: false, marks: new Set(withAll(new Set(), view(false).items, true)) })
+    expect(ids(all.items.filter((i) => !i.checked))).toEqual(['L2'])
+    const none = sceneView(scene, { level: 'L1', limited: false, marks: new Set(withAll(new Set(), view(false).items, false)) })
+    expect(none.paint).toEqual([])
+    const wall = view(false).items.find((i) => i.id === 'plain')!
+    expect(ids(view(false, withItem(new Set(), wall, true)).paint)).toContain('plain')
+    const door = view(false).items.find((i) => i.id === 'door')!
+    expect(ids(view(false, withItem(new Set(), door, false)).paint)).not.toContain('door')
   })
   it('单件和整类开关', () => {
     const on = (marks: string[]) => ids(view(false, marks).paint)

@@ -17,6 +17,7 @@ import { createIconImages } from './canvas/icon-images'
 import { labelLayer } from './canvas/label-layer'
 import { partyLayer, PIN_H, PIN_W } from './canvas/party-layer'
 import { scenePins, sceneTilesLayer, type SceneTilesLayer } from './canvas/scene-layer'
+import { objectLayer, type ObjectLayer } from './canvas/object-layer'
 import { selectLayer } from './canvas/select-layer'
 import { createStage, type Pointer, type Screen, type Stage } from './canvas/stage'
 import { toolsLayer } from './canvas/tools-layer'
@@ -36,7 +37,7 @@ const map = useMapStore(), app = useAppStore(), nav = useMapNav(), tools = useMa
 const picks = usePickOnMap()
 const host = ref<HTMLElement | null>(null), rootEl = ref<HTMLElement | null>(null), tip = ref<{ x: number; y: number; text: string } | null>(null)
 const phase = ref<Phase>('loading'), iconTick = ref(0)
-let stage: Stage | null = null, feats: FeatureLayer | null = null, labels: { refresh(): void } | null = null, tiles: SceneTilesLayer | null = null, pins: ReturnType<typeof scenePins> | null = null
+let stage: Stage | null = null, feats: FeatureLayer | null = null, labels: { refresh(): void } | null = null, tiles: SceneTilesLayer | null = null, pins: ReturnType<typeof scenePins> | null = null, objects: ObjectLayer | null = null
 const parts: Array<{ destroy(): void }> = []
 
 const sceneId = computed(() => props.scene._id)
@@ -92,7 +93,9 @@ const icons = createIconImages((src) => app.svc().assets.url(src), () => { iconT
 /** 下面有底图时，导入的线和面只轻轻描一下；手画的照常。没有底图的画布上，数据就是全部内容，也照常画。 */
 const quietLayers = (): ReadonlySet<string> => new Set(baseOf(props.level).kind === 'image' || map.basesOn(props.scene._id, props.level._id).length > 0 ? map.sceneLayers.filter((l) => l.origin?.type === 'source').map((l) => l.id) : [])
 function drawFeatures(): void { feats?.draw(map.featureItems, colorMap(map.sceneLayers), { w: props.scene.width ?? 0, h: props.scene.height ?? 0 }, quietLayers()); labels?.refresh() }
-function draw(): void { syncTiles(); syncPins(); drawFeatures() }
+function draw(): void { syncTiles(); syncPins(); drawFeatures(); drawObjects() }
+function doorOpen(id: string): boolean { return ((props.scene as { walls?: Array<{ _id?: string; ds?: number }> }).walls ?? []).some((w) => w._id === id && w.ds === 1) }
+function drawObjects(): void { const v = map.sceneObjects, held = v.items.filter((i) => i.key === map.pickedObject && !i.checked); objects?.draw([...v.paint, ...held].filter((i) => i.collection !== 'tiles' && i.collection !== 'notes'), map.pickedObject) }
 /** 场景图块：图块和贴图都没变，只是位置、大小变了就地更新；限知下秘密的不画；左栏「图块」取消勾选只留前景。 */
 let tilesSig = '', missTimer: ReturnType<typeof setTimeout> | undefined
 function dropTiles(): void { clearTimeout(missTimer); tiles?.destroy(); tiles = null; tilesSig = ''; map.sceneMissing = { tiles: 0, srcs: [] } }
@@ -156,6 +159,8 @@ onMounted(() => {
   s.onClick((e) => { if (tools.active || map.local?.ui.picking) return false; const [x, y] = e.pixel as [number, number], c = f.at({ x, y }); if (c?.cluster === undefined) return false; f.expand(c.cluster, s.pointOf(e)); return true }) // 数字圆：点一下放大拆开；正在放队伍、测距、画图时不拦，这一下是给它们的
   const l = labels = labelLayer(s, { mode: () => labelMode.value, items: () => map.featureItems, points: f.points, blocked, hover: focusKey, selected: () => (map.selected && map.selected.kind !== 'party' ? map.selected.id : null),
     onDraw: (p) => { root.dataset.labels = JSON.stringify(p.map((x) => [x.kind, x.text, Math.round(x.x), Math.round(x.y), ...(x.px ? [x.px, x.color ?? ''] : [])])) } })
+  objects = objectLayer(s, { doorOpen })
+  parts.push(objects)
   const p = pins = scenePins(s, { onSelect: (id) => { if (picks.on.value) picks.pin(id); else map.select('pin', id) }, onMove: movePin })
   parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value, () => { touched = true }), partyLayer(s, root), selectLayer(s), l, p, f)
   s.onMove(report); s.onMove(() => { tip.value = null }); s.onRest(onRest); s.onWheel(() => { touched = true })
@@ -175,6 +180,7 @@ watch(() => map.featureItems, () => {
   if (!base.ownsExtent() && baseOf(props.level).kind !== 'image' && (!viewSet || phase.value === 'unsupported')) { base.applyData(false); return }
   if (viewSet && phase.value !== 'loading') draw()
 })
+watch(() => [map.sceneObjects, map.pickedObject], () => { if (viewSet) drawObjects() })
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())
 watch(() => (map.selected?.kind === 'tile' ? map.selected.id : null), (id) => tiles?.select(id))
 watch(() => [map.selected?.kind === 'pin' ? map.selected.id : null, map.readOnly, map.local?.sight, (props.scene as { notes?: unknown }).notes, map.visibleNotes, picks.on.value], syncPins)
@@ -193,7 +199,7 @@ onBeforeUnmount(() => {
   unhover(); clearTimeout(saveTimer); refits.forEach(clearTimeout)
   for (const p of parts.splice(0)) p.destroy()
   dropTiles(); base.destroy(); stage?.destroy()
-  stage = null; feats = null; labels = null; pins = null
+  stage = null; feats = null; labels = null; pins = null; objects = null
 })
 </script>
 

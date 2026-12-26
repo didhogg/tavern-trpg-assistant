@@ -1176,3 +1176,14 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-lens__text { padding: 2px 7px; font-size: 12px; border-radius: var(--r-pill); background: var(--mn-ruler, rgba(43, 37, 32, 0.82)); color: var(--mn-ruler-ink, #fffaf2); white-space: nowrap; }
 /* 画图、校准时手指按住把手拖：画布这一块不交给浏览器当页面滚动（不然拖第一下就被掐成 pointercancel） */
 .mn-canvas[data-tool='grid'], .mn-canvas[data-tool='grid'] *, .mn-canvas[data-tool='draw'], .mn-canvas[data-tool='draw'] * { touch-action: none !important; }
+
+/* 左栏【要素】的场景物件（单元 3A） */
+.mn-objs { padding: 0 var(--sp-2) var(--sp-2) var(--sp-3); }
+.mn-objs__head { margin: var(--sp-2) 0 var(--sp-1); font-weight: 600; }
+.mn-objs__row { display: flex; align-items: center; gap: 6px; min-height: 30px; }
+.mn-objs__item { padding-left: 26px; }
+.mn-objs__item.is-picked { background: var(--mn-sel, rgba(127, 127, 127, .18)); border-radius: 4px; }
+.mn-objs__arrow { display: inline-flex; width: 18px; justify-content: center; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
+.mn-objs__name { flex: 1; min-width: 0; background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-objs__note { margin-left: 6px; opacity: .65; font-size: .85em; }
+.mn-objs__count { opacity: .65; font-variant-numeric: tabular-nums; }
