@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 叠选卡（设计 §9.5 / D22 第 2 条）：同一位置有 ≥ 2 个点（或 ≥ 2 条线）时，点击处弹的一张小卡，列出全部重叠项。
 //   行首 = 这一层的图例（点 / 线的图标 + 层色），名称，所属图层；鼠标移过某行画布上立即高亮它（同左栏悬停的临时聚焦），点击 = 选中并进右栏详情。Esc / 点画布别处 / 选中别的 = 关。
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch, ref, nextTick } from 'vue'
 import { shownColor } from '../../core/map/layer-draw'
 import { featureName, selectKindOf } from '../../core/map/layers'
 import { useMapStore } from '../../stores/map'
@@ -24,7 +24,20 @@ const rows = computed(() => (card.value?.keys ?? []).flatMap((key): Array<{ key:
 }))
 /** 卡上的键：场景物件是「集合:编号」，图块、图钉只给编号（和它们自己选中时一样）。 */
 const thing = (key: string) => map.sceneObjects.items.find((i) => i.key === key || (i.id === key && (i.collection === 'tiles' || !!i.pinned)))
-const style = computed(() => (card.value ? { left: `${card.value.at.x + 8}px`, top: `${card.value.at.y + 8}px` } : {}))
+/** 卡让开楼层条和画布右下边（楼层条位置不动）：出来以后量一下，压到了就挪。 */
+const box = ref<HTMLElement | null>(null), nudge = ref({ x: 0, y: 0 })
+const style = computed(() => (card.value ? { left: `${card.value.at.x + 8 + nudge.value.x}px`, top: `${card.value.at.y + 8 + nudge.value.y}px` } : {}))
+watch(card, async () => {
+  nudge.value = { x: 0, y: 0 }
+  await nextTick()
+  const el = box.value, host = el?.offsetParent
+  if (!el || !host) return
+  const me = el.getBoundingClientRect(), area = host.getBoundingClientRect()
+  const floors = (el.getRootNode() as ParentNode).querySelector?.('.mn-floors')?.getBoundingClientRect()
+  const under = floors && floors.width && me.right > floors.left && me.left < floors.right && me.bottom > floors.top && me.top < floors.bottom
+  const right = Math.min(area.right - 4, under ? floors.left - 6 : Infinity)
+  nudge.value = { x: Math.max(area.left + 4 - me.left, Math.min(0, right - me.right)), y: Math.min(0, area.bottom - 4 - me.bottom) }
+}, { flush: 'post' })
 function choose(key: string): void {
   const h = map.featureAt(key)
   hoverRow.key = null
@@ -44,7 +57,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); hoverRow.k
 </script>
 
 <template>
-  <div v-if="card && rows.length" class="mn-overlap" :style="style" role="listbox" aria-label="这里重叠的对象" data-testid="map-overlap" @pointerleave="hoverRow.key = null">
+  <div v-if="card && rows.length" ref="box" class="mn-overlap" :style="style" role="listbox" aria-label="这里重叠的对象" data-testid="map-overlap" @pointerleave="hoverRow.key = null">
     <p class="mn-overlap__head">这里重叠了 {{ rows.length }} 个</p>
     <button v-for="r in rows" :key="r.key" class="mn-overlap__row" type="button" role="option" :data-testid="`map-overlap-row`" :data-key="r.key" @pointerenter="hoverRow.key = r.key" @click="choose(r.key)">
       <Icon v-if="r.geom" :name="GEOM_ICON[r.geom]" :size="14" :style="{ color: r.color }" /><i v-else class="mn-overlap__dot" :style="{ background: r.color }" aria-hidden="true" />

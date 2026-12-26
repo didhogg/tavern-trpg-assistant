@@ -1,5 +1,6 @@
 // 场景物件（墙、门、窗、灯、声、棋子、绘图、区域）→ 右栏的一份说明（单元 3A §5.1、设计 §6）。
 //   先从 sceneView 的结果里找：限知下看不到的东西这里就没有。详情只读原样列出，插件带的数据写明不运行。
+import { applyLegacyDoc } from '../../../core/map/content/legacy-objects'
 import { computed, type ComputedRef } from 'vue'
 import { MAP_FLAG } from '../../../core/map/data'
 import { currentVersionOf } from '../../../core/map/versions'
@@ -16,14 +17,16 @@ export function useSceneModel(key: string): ComputedRef<ObjectModel | null> {
   return computed(() => {
     const item = map.sceneObjects.items.find((i) => i.key === key), scene = map.current
     if (!item || !scene) return null
-    const raw = ((scene as unknown as Record<string, unknown>)[item.collection] as Row[] | undefined)?.find((x) => x._id === item.id) ?? {}
+    const source = ((scene as unknown as Record<string, unknown>)[item.collection] as Row[] | undefined)?.find((x) => x._id === item.id) ?? {}
+    // 属性照现在的样子（含以前改过的），「原件字段」照原件
+    const raw = applyLegacyDoc(source, map.facesOf(scene._id).edit?.(item.collection, item.id))
     const at = centreOf(item), label = VIEW_CATEGORIES.find((c) => c.id === item.category)!.label
     return {
       key: item.key, holder: { kind: 'embedded', scene: scene._id, field: item.collection, id: item.id }, at, name: item.name, type: label,
       icon: item.shape.type === 'segment' ? 'line' : item.shape.type === 'point' ? 'point' : 'area', into: [],
       center: () => { if (at) map.focusOn(at) }, move: () => { if (at) map.placeParty(at) }, menu: () => [], act: () => undefined,
       // 限知：原件位置、插件原文都不给（暗门会从「这是一扇 portal」里露出来）
-      groups: () => [{ id: 'props', label: '属性', rows: rowsOf(item, raw).filter((r) => map.local?.sight !== 'limited' || !r.key.startsWith('kept')) }, ...(map.local?.sight === 'limited' ? [] : [...original(raw), ...plugins(raw)])],
+      groups: () => [{ id: 'props', label: '属性', rows: rowsOf(item, raw).filter((r) => map.local?.sight !== 'limited' || !r.key.startsWith('kept')) }, ...(map.local?.sight === 'limited' ? [] : [...original(source), ...plugins(raw)])],
     } satisfies ObjectModel
   })
 }

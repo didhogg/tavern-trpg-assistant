@@ -36,6 +36,7 @@ export function embeddedInfo(scene: unknown, field: string, id: string, noteName
   const all = sceneThings(scene, { limited }), key = `${field}:${id}`, hit = all.byKey.get(key)
   if (all.hidden.has(key)) return { name: '', exists: true, hidden: true }
   if (!hit) {
+    if (all.removed.has(key)) return { name: base, exists: false }
     const raw = unlisted(scene, field, id, limited)
     return !raw ? { name: base, exists: false } : raw.hidden ? { name: '', exists: true, hidden: true } : { name: raw.name ? `${base} · ${raw.name}` : base, exists: true }
   }

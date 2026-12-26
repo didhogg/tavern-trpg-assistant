@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 场景原件和界面结果按原样读 */
 // 单元 3A §5.5「各出口对照」：每种集合一件普通的、一件秘密的，都挂笔记和关联；全知、限知各跑一遍，
 //   逐个出口比完整名单：左栏、附近、顶栏搜索、左栏【笔记】和图钉支路、关联、@ 候选、画、单击 / 右键。
+import { editKey } from '../../src/core/map/sources/records'
 import { describe, expect, it } from 'vitest'
 import { getActivePinia, setActivePinia } from 'pinia'
 import { effectScope, nextTick } from 'vue'
@@ -240,5 +241,59 @@ describe('点开一件：详情照原件列全，单位照场景', () => {
     expect(new Set(kinds).size).toBeGreaterThan(4)
     expect(kinds.map((k) => rank.indexOf(k))).toEqual(kinds.map((k) => rank.indexOf(k)).sort((a, z) => a - z))
     expect(cardKeys(order, null)).toHaveLength(order.length)
+  })
+})
+
+describe('以前在旧数据层上做的改动：名单一处套上', () => {
+  const draw = (tag: string, more: Row = {}): Row => ({ _id: id(tag), x: 100, y: 100, shape: { type: 'r', width: 200, height: 80 }, text: `原名${tag}`, fontSize: 40, textColor: '#ff0000', strokeWidth: 0, fillType: 0, rotation: 0, hidden: false, ...more })
+  const pin = (tag: string): Row => ({ _id: id(tag), x: 500, y: 500, text: `原钉${tag}` })
+  const setup = async (sight: 'full' | 'limited') => {
+    const b = await bench({}), s = scene()
+    for (const c of ['walls', 'lights', 'sounds', 'tiles', 'tokens', 'regions']) s[c] = []
+    s.drawings = [draw('dName'), draw('dMove'), draw('dGone'), draw('dSecret')]
+    s.notes = [pin('pName'), pin('pMove'), pin('pGone'), pin('pSecret')]
+    const edit = (c: string, tag: string, e: Row): [string, Row] => [editKey(`${S}/${c}`, id(tag)), e]
+    b.touch((m) => {
+      m.scenes = [s]
+      m.sources = [{ id: 'Sx', reader: 'fvtt', name: 'a.json', files: [], uses: [{ as: 'data', scene: S, level: 'a', part: S }], edits: Object.fromEntries([
+        edit('drawings', 'dName', { properties: { text: '改过的绘图' } }), edit('drawings', 'dMove', { geometry: { type: 'Polygon', coordinates: [[[900, 900], [1000, 900], [1000, 960], [900, 960], [900, 900]]] } }),
+        edit('drawings', 'dGone', { $deleted: true }), edit('drawings', 'dSecret', { properties: { hidden: true } }),
+        edit('notes', 'pName', { properties: { text: '改过的图钉' } }), edit('notes', 'pMove', { geometry: { type: 'Point', coordinates: [950, 700] } }),
+        edit('notes', 'pGone', { $deleted: true }), edit('notes', 'pSecret', { properties: { hidden: true } }),
+      ]) }]
+    })
+    b.map.open(S); b.map.setSight(sight); await nextTick()
+    return b
+  }
+  it.each(['full', 'limited'] as const)('%s：名字、位置、删除、秘密各出口一致，存档字节不变', async (sight) => {
+    const b = await setup(sight), was = JSON.stringify(b.raw())
+    const secret = sight === 'full' ? ['原名dSecret', '原钉pSecret'] : []
+    const want = ['改过的绘图', '原名dMove', '改过的图钉', '原钉pMove', ...secret].sort()
+    expect(b.map.thingsOf(S).list.map((t: Row) => t.name).sort()).toEqual(want)
+    expect(b.map.sceneObjects.items.map((t: Row) => t.name).sort()).toEqual(want)
+    expect(b.map.sceneObjects.paint.map((t: Row) => t.name).sort()).toEqual(want)
+    const found = [...await b.map.searchFeatures('原', { scene: S }), ...await b.map.searchFeatures('改过', { scene: S })].map((h: Row) => h.label as string)
+    expect(found).toContain('改过的图钉')
+    expect(found).not.toContain('原名dGone')
+    expect(found).not.toContain('原名dName')
+    if (sight === 'limited') expect(found.filter((n: string) => n.includes('Secret'))).toEqual([])
+    const item = (tag: string): Row => b.map.sceneObjects.items.find((t: Row) => t.id === id(tag))!
+    expect(item('pMove').shape).toEqual({ type: 'point', x: 950, y: 700 })
+    expect(item('dMove').drawing.box).toMatchObject({ x: 950, y: 930 })
+    const state = (field: string, tag: string): string => b.map.thingState({ scene: S, field, id: id(tag) }).state
+    expect([state('drawings', 'dGone'), state('notes', 'pGone')]).toEqual(['gone', 'gone'])
+    expect([state('drawings', 'dSecret'), state('notes', 'pSecret')]).toEqual(sight === 'full' ? ['ok', 'ok'] : ['hidden', 'hidden'])
+    expect(JSON.stringify(b.raw())).toBe(was)
+  })
+  it('绘图照原件画：写字，线宽 0 就不画边线', async () => {
+    const b = await setup('full'), { paintDrawing } = await import('../../src/ui/map-next/canvas/drawing-paint')
+    const calls: string[] = []
+    const ctx = new Proxy({ globalAlpha: 1, measureText: (t: string) => ({ width: t.length * 10 }) } as Row, { get: (o, k: string) => (k in o ? o[k] : (...a: unknown[]) => { calls.push(k === 'fillText' ? `${k}:${a[0]}` : k) }), set: (o, k: string, v) => { o[k] = v; return true } })
+    const item = b.map.sceneObjects.paint.find((t: Row) => t.id === id('dName'))!
+    paintDrawing(ctx as never, item, 1, (x, y) => [x, y], false)
+    expect(calls).toContain('fillText:改过的绘图')
+    expect(calls).not.toContain('stroke')
+    expect(calls).not.toContain('fill')
+    expect([ctx.fillStyle, ctx.font]).toEqual(['#ff0000', '40px sans-serif'])
   })
 })

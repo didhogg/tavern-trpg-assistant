@@ -1,7 +1,8 @@
 // 早先导入的 Foundry / UVTT 场景还带着绘图、图钉、墙灯这些内嵌数据层；现在它们就是场景物件（core/map/scene-view.ts）。
 //   数据层只留着认旧键：左栏、画布、附近、搜索不再出它；旧笔记、旧关联、旧链接读到时换成对象键。只在读的时候换，不改存档。
 //   别的来源的图层（5etools 区块、地点数据…）不算。
-import { editKey, useKeyOf } from '../sources/records'
+import { mergeDiff, clone } from '../../saves/state'
+import { DELETED, editKey, parseEditKey, settingOf, useKeyOf, type SourceDoc } from '../sources/records'
 import type { SourceUse } from '../sources/types'
 import { parseSourceLayerId, sourceLayerId } from './views'
 
@@ -41,6 +42,7 @@ export function presentRef<T extends { kind: string }>(map: Row, ref: T): Return
   const hit = objectRefOf(map.sources, ref)
   if ((hit as unknown) === ref) return ref
   const h = hit as { scene: string; field: string; id: string }, scene = (Array.isArray(map.scenes) ? map.scenes as unknown[] : []).find((s) => isRow(s) && s._id === h.scene) as Row | undefined
+  if (legacyEdits(map.sources, h.scene)?.(h.field, h.id)?.removed) return ref // 以前删掉的：照要素算（已删）
   return scene && Array.isArray(scene[h.field]) && (scene[h.field] as unknown[]).some((x) => isRow(x) && x._id === h.id) ? hit : ref
 }
 /** 旧数据层那一件上是不是直接写着笔记（改动记在来源里）。 */
@@ -48,4 +50,46 @@ export function legacyHasNote(sources: unknown, old: { layer: string; feature: s
   const p = parseSourceLayerId(old.layer), s = p && Array.isArray(sources) ? (sources as unknown[]).find((x) => isRow(x) && x.id === p.source) as Row | undefined : undefined
   const e = isRow(s?.edits) ? (s!.edits as Row)[editKey(p!.item, old.feature)] : undefined
   return isRow(e) && isRow(e.properties) && e.properties.note !== undefined
+}
+
+/** 用户以前在旧数据层上对这一件做的改动（记在来源的 edits / 子层设置里）。removed = 删掉了。 */
+export interface LegacyEdit { removed?: true; props?: Row; geometry?: { type: string; coordinates: unknown } }
+export type LegacyEditOf = (collection: string, id: string) => LegacyEdit | null
+/** 挂在对象上的东西（笔记、关联…）不算改了对象本身。 */
+const NOT_DOC = new Set(['note', 'images', 'relatedPlaces', 'links', 'library'])
+
+/** 这张图上旧数据层的改动；一件也没有 = null。只读，不改存档。 */
+export function legacyEdits(sources: unknown, scene: string): LegacyEditOf | null {
+  if (!Array.isArray(sources)) return null
+  let byScene = edited.get(sources)
+  if (!byScene) edited.set(sources, byScene = new Map())
+  let hit = byScene.get(scene)
+  if (hit === undefined) byScene.set(scene, hit = readEdits(sources, scene))
+  return hit
+}
+const edited = new WeakMap<object, Map<string, LegacyEditOf | null>>()
+function readEdits(sources: unknown[], scene: string): LegacyEditOf | null {
+  const found = new Map<string, LegacyEdit>(), layers = new Set<string>()
+  for (const [source, uses] of vttSources(sources)) {
+    const doc = sources.find((x) => isRow(x) && x.id === source) as unknown as SourceDoc
+    for (const use of uses) {
+      if (use.as !== 'data' || use.scene !== scene) continue
+      const prefix = `${use.part ?? use.scene}/`
+      for (const [key, e] of Object.entries(doc.edits ?? {})) {
+        const hit = parseEditKey(key), field = hit?.item.startsWith(prefix) ? hit.item.slice(prefix.length) : null
+        if (!hit || !field) continue
+        const props = isRow(e.properties) ? Object.fromEntries(Object.entries(e.properties).filter(([k]) => !NOT_DOC.has(k.replace(/^-=/, '')))) : undefined
+        found.set(`${field}:${hit.id}`, e[DELETED] ? { removed: true } : { ...(props ? { props } : {}), ...(isRow(e.geometry) ? { geometry: e.geometry as LegacyEdit['geometry'] } : {}) })
+      }
+      if (doc.view) for (const field of ['walls', 'lights', 'sounds', 'tokens', 'drawings', 'regions', 'notes']) if (settingOf(doc, `${prefix}${field}`, useKeyOf(use)).removed) layers.add(field)
+    }
+  }
+  return found.size || layers.size ? (collection, id) => (layers.has(collection) ? { removed: true } : found.get(`${collection}:${id}`) ?? null) : null
+}
+/** 原件那一件叠上改过的属性。 */
+export function applyLegacyDoc(raw: Row, edit: LegacyEdit | null | undefined): Row {
+  if (!edit?.props) return raw
+  const out = clone(raw)
+  mergeDiff(out, edit.props)
+  return out
 }

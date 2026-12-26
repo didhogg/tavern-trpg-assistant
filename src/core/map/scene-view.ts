@@ -3,6 +3,7 @@
 //   左栏、画布、附近、搜索、笔记树、关联、右栏都问这两个，不各自认对象。限知下看不到的东西不在名单里。
 //   坐标 = 插件画布坐标（官方场景坐标减去参照层底图左上角，只减一次）。
 import { DOC_GEOMETRY } from './content/doc-geometry'
+import { applyLegacyDoc, type LegacyEditOf } from './content/legacy-objects'
 import { MAP_FLAG } from './data'
 import { areaPolygons, type Polygons } from './region-shapes'
 import { levelPicture, sceneRectOf, sceneTilesOf, type SceneTile } from './scene-frame'
@@ -34,7 +35,7 @@ export type ViewShape =
   | { type: 'path'; points: Array<[number, number]> }
   | { type: 'picture' }
 /** 绘图原件写的外观（线宽、字号是场景像素）。 */
-export interface DrawingPaint { stroke: string; strokeWidth: number; strokeAlpha: number; fill: string | null; fillAlpha: number; text?: string; size: number; textColor: string }
+export interface DrawingPaint { stroke: string; strokeWidth: number; strokeAlpha: number; fill: string | null; fillAlpha: number; text?: string; size: number; textColor: string; textAlpha: number; font?: string; /** 文字框：中心、宽、顺时针度数。 */ box?: { x: number; y: number; width: number; rotation: number } }
 
 export interface ViewItem {
   /** `集合:编号`。改分类、改名、换楼层都不变。 */
@@ -79,8 +80,8 @@ export type SceneThing = Omit<ViewItem, 'checked' | 'mark' | 'scope'> & { versio
 /** 图钉现在叫什么；null = 它指着的笔记这个视角看不见。 */
 export type PinFace = (doc: Record<string, unknown>) => { name: string; gone: boolean } | null
 /** 名单里要向外面问的名字：图钉指着的笔记、图块贴图在资源库里的名字。同一个对象 = 同一种问法（名单按它缓存）。 */
-export interface Faces { pin?: PinFace; asset?: (src: string) => string | null }
-export interface SceneThings { list: SceneThing[]; byKey: ReadonlyMap<string, SceneThing>; /** 有这件、但这个视角看不见的。 */ hidden: ReadonlySet<string> }
+export interface Faces { pin?: PinFace; asset?: (src: string) => string | null; /** 旧数据层上做过的改动。 */ edit?: LegacyEditOf | null }
+export interface SceneThings { list: SceneThing[]; byKey: ReadonlyMap<string, SceneThing>; /** 有这件、但这个视角看不见的。 */ hidden: ReadonlySet<string>; /** 以前在旧数据层上删掉的。 */ removed: ReadonlySet<string> }
 
 export interface ViewAsk {
   level: string
@@ -162,6 +163,28 @@ export function sceneThings(scene: unknown, view: { limited: boolean }, faces?: 
   return (hit[view.limited ? 1 : 0] ??= collect(s, view.limited, faces ?? {}))
 }
 
+/** 旧数据层上改过的名字、挪过的位置（记的就是地图坐标）。 */
+function moveAndRename(t: SceneThing, e: ReturnType<LegacyEditOf>): void {
+  if (!e) return
+  const name = str(e.props?.name).trim() || (t.collection === 'notes' ? str(e.props?.text).trim() : '')
+  if (name) t.name = name
+  const g = e.geometry
+  if (!g) return
+  const before = middle(t.shape)
+  if (g.type === 'Point' && t.shape.type === 'point') { const [x, y] = g.coordinates as number[]; t.shape = { type: 'point', x: x!, y: y! } }
+  else if (g.type === 'Polygon') t.shape = { type: 'area', polygons: [(g.coordinates as number[][][]).map((r) => r.map((p) => [p[0]!, p[1]!]))] as Polygons }
+  else if (g.type === 'LineString') t.shape = { type: 'path', points: (g.coordinates as number[][]).map((p) => [p[0]!, p[1]!]) }
+  const after = middle(t.shape)
+  if (t.drawing?.box && before && after) t.drawing = { ...t.drawing, box: { ...t.drawing.box, x: t.drawing.box.x + after[0] - before[0], y: t.drawing.box.y + after[1] - before[1] } }
+}
+/** 面、线的外框中心。 */
+function middle(s: ViewShape): [number, number] | null {
+  const points = s.type === 'area' ? s.polygons.flat(2) : s.type === 'path' ? s.points : []
+  if (!points.length) return null
+  const xs = points.map((p) => p[0]!), ys = points.map((p) => p[1]!)
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]
+}
+
 function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
   const levels = rows(s.levels), ids = new Set(levels.map((l) => str(l._id)))
   const frame = sceneRectOf(s as never)
@@ -180,9 +203,12 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
     const versions = own(x).versions
     list.push({ key, collection, id, secret, levels: at, ...(Array.isArray(versions) ? { versions: versions.map(str) } : {}), ...(ids.size && at.length && !at.some((l) => ids.has(l)) ? { unplaced: true } : {}), ...make() })
   }
+  /** 以前删掉的不出；改过属性的叠上再读。 */
+  const removed = new Set<string>()
+  const docs = (c: ViewItem['collection']): Row[] => rows(s[c]).flatMap((raw) => { const e = faces.edit?.(c, str(raw._id)); if (e?.removed) { removed.add(`${c}:${str(raw._id)}`); return [] } return [applyLegacyDoc(raw, e)] })
   const art = (t: Row): Partial<ViewItem> => { const x = isRow(t.texture) ? t.texture : {}; return str(x.src) ? { art: { src: str(x.src), scaleX: num(x.scaleX, 1), scaleY: num(x.scaleY, 1), fit: str(x.fit) || 'contain', ...(str(x.tint) && str(x.tint).toLowerCase() !== '#ffffff' ? { tint: str(x.tint) } : {}) } } : {} }
 
-  for (const w of rows(s.walls)) {
+  for (const w of docs('walls')) {
     if (!Array.isArray(w.c)) continue
     add('walls', w, own(w).secret === true, () => {
       const [x0, y0, x1, y1] = w.c as number[]
@@ -196,40 +222,48 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
       return { category: kind, name: numbered(label), shape: { type: 'segment', c: [X(x0), Y(y0), X(x1), Y(y1)] }, ...(sub ? { kind: sub } : {}), ...(door ? { art: door } : {}) }
     })
   }
-  for (const l of rows(s.lights)) add('lights', l, own(l).secret === true, () => {
+  for (const l of docs('lights')) add('lights', l, own(l).secret === true, () => {
     const config = isRow(l.config) ? l.config : {}
     return { category: 'light', name: numbered('光源'), shape: { type: 'point', x: X(l.x), y: Y(l.y) }, off: l.hidden === true, radius: reach(config.dim), bright: reach(config.bright), ...(str(config.color) ? { color: str(config.color) } : {}), ...(config.negative === true ? { dark: true } : {}) }
   })
-  for (const n of rows(s.sounds)) add('sounds', n, own(n).secret === true, () => ({ category: 'sound', name: numbered('声音'), shape: { type: 'point', x: X(n.x), y: Y(n.y) }, radius: reach(n.radius), off: n.hidden === true }))
+  for (const n of docs('sounds')) add('sounds', n, own(n).secret === true, () => ({ category: 'sound', name: numbered('声音'), shape: { type: 'point', x: X(n.x), y: Y(n.y) }, radius: reach(n.radius), off: n.hidden === true }))
   // 棋子按 level（单数）归层
-  for (const t of rows(s.tokens)) add('tokens', t, concealed(t), () => ({ category: 'token', name: str(t.name) || numbered('棋子'), shape: { type: 'rect', x: X(t.x), y: Y(t.y), width: num(t.width, 1) * size, height: num(t.height, 1) * size, rotation: num(t.rotation) }, ...art(t) }), str(t.level) ? [str(t.level)] : [])
+  for (const t of docs('tokens')) add('tokens', t, concealed(t), () => ({ category: 'token', name: str(t.name) || numbered('棋子'), shape: { type: 'rect', x: X(t.x), y: Y(t.y), width: num(t.width, 1) * size, height: num(t.height, 1) * size, rotation: num(t.rotation) }, ...art(t) }), str(t.level) ? [str(t.level)] : [])
   const tiles = new Map(rows(s.tiles).map((t) => [str(t._id), t])), same = new Map<string, number>()
   const tileName = (base: string): string => { if (!base) return numbered('图块'); const n = (same.get(base) ?? 0) + 1; same.set(base, n); return n > 1 ? `${base} #${n}` : base }
   for (const t of sceneTilesOf(s as never)) {
     const raw = tiles.get(t.id) ?? {}, foreground = t.kind === 'foreground'
     add('tiles', { ...raw, _id: t.id }, t.hidden || own(raw).secret === true, () => ({ category: 'tile', name: foreground ? '本层屋顶、屋檐、树冠' : tileName(t.name || faces.asset?.(t.src) || fileStem(t.src)), shape: { type: 'rect', x: t.x, y: t.y, width: t.width, height: t.height, rotation: t.rotation }, tile: { foreground, elevation: t.order[0] } }), t.levels)
   }
-  for (const d of rows(s.drawings)) add('drawings', d, concealed(d), () => {
+  for (const d of docs('drawings')) add('drawings', d, concealed(d), () => {
     const sh = isRow(d.shape) ? d.shape : {}, g = DOC_GEOMETRY['fvtt-drawing']!.geometry(d)
     const shape: ViewShape = g?.type === 'Polygon' ? { type: 'area', polygons: [g.coordinates.map((r) => toPoints(r, X, Y))] as Polygons }
       : g?.type === 'LineString' ? { type: 'path', points: toPoints(g.coordinates, X, Y) }
         : { type: 'rect', x: X(d.x), y: Y(d.y), width: num(sh.width, num(sh.radius) * 2), height: num(sh.height, num(sh.radius) * 2), rotation: num(d.rotation) }
-    const filled = num(d.fillType) !== 0
-    return { category: 'drawing', name: str(d.text).trim() || numbered('绘图'), shape, drawing: { stroke: colour(d.strokeColor, '#d0d0d0'), strokeWidth: num(d.strokeWidth, 8), strokeAlpha: num(d.strokeAlpha, 1), fill: filled ? colour(d.fillColor, colour(d.strokeColor, '#d0d0d0')) : null, fillAlpha: num(d.fillAlpha, 0.5), ...(str(d.text).trim() ? { text: str(d.text) } : {}), size: num(d.fontSize, 48), textColor: colour(d.textColor, '#ffffff') } }
+    const user = isRow(d._style) && faces.edit?.('drawings', str(d._id))?.props?._style ? d._style : {}
+    const own = typeof user.color === 'string' ? user.color : null
+    const fillAlpha = num(user.fillOpacity, num(d.fillAlpha, 0.5)), filled = num(d.fillType) !== 0 || (own !== null && num(user.fillOpacity) > 0)
+    const w = num(sh.width, num(sh.radius) * 2), h = num(sh.height, num(sh.radius) * 2)
+    return { category: 'drawing', name: str(d.text).trim() || numbered('绘图'), shape, drawing: {
+      stroke: own ?? colour(d.strokeColor, '#d0d0d0'), strokeWidth: user.borderStyle === 'none' ? 0 : num(d.strokeWidth, 8), strokeAlpha: num(d.strokeAlpha, 1),
+      fill: filled ? own ?? colour(d.fillColor, colour(d.strokeColor, '#d0d0d0')) : null, fillAlpha,
+      ...(str(d.text).trim() ? { text: str(d.text), box: { x: X(d.x) + w / 2, y: Y(d.y) + h / 2, width: w, rotation: num(d.rotation) } } : {}), size: num(d.fontSize, 48), textColor: colour(d.textColor, '#ffffff'), textAlpha: num(d.textAlpha, 1), ...(str(d.fontFamily) ? { font: str(d.fontFamily) } : {}),
+    } }
   })
-  for (const r of rows(s.regions)) add('regions', r, concealed(r), () => {
+  for (const r of docs('regions')) add('regions', r, concealed(r), () => {
     const template = own(r).template === true
     // 一个区域算不出形状只算它自己的：照样列出、写明，别的不受影响
     let polygons: Polygons = [], broken = ''
     try { polygons = areaPolygons(Array.isArray(r.shapes) ? r.shapes : [], size, (x, y) => [X(x), Y(y)]) } catch (e) { broken = '（形状算不出）'; console.warn('[trpg-assistant] 区域形状算不出', r._id, e) }
     return { category: 'region', name: (str(r.name) || (template ? '测量模板' : numbered('区域'))) + broken, shape: { type: 'area', polygons }, ...(str(r.name).trim() ? { named: true } : {}), ...(template ? { template: true } : {}) }
   })
-  for (const n of rows(s.notes)) {
+  for (const n of docs('notes')) {
     const secret = concealed(n), face = faces.pin?.(n)
     if (face === null) { hidden.add(`notes:${str(n._id)}`); continue }
     add('notes', n, secret, () => ({ category: 'pin', name: face?.name || str(n.text).trim() || numbered('图钉'), shape: { type: 'point', x: X(n.x), y: Y(n.y) }, ...(own(n).pin === true ? { pinned: true } : art(n)), ...(face?.gone ? { gone: true } : {}) }))
   }
-  return { list, byKey: new Map(list.map((t) => [t.key, t])), hidden }
+  if (faces.edit) for (const t of list) moveAndRename(t, faces.edit(t.collection, t.id))
+  return { list, byKey: new Map(list.map((t) => [t.key, t])), hidden, removed }
 }
 
 /** 名单里没有、原件里确实有的那件（没有尺寸的图块这类画不出来的）：问「还在不在」时不能说没了。 */

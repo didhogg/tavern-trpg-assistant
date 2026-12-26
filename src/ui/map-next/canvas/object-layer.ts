@@ -7,8 +7,9 @@ import { LIGHT_MARKER_GLYPH_SIZE, LIGHT_MARKER_RADIUS, lightColorNumber, readabl
 import { mapMarkerScale } from '../../../core/map/vendor/atlas-lights/mapMarkerScale'
 import { LIGHT_GLYPH_PATHS } from '../../../core/map/vendor/atlas-lights/lightGlyphs'
 import { paintLayer, Z, type Stage } from './stage'
+import { paintDrawing } from './drawing-paint'
 
-const COLOR = { wall: '#e8e2d0', window: '#7fc4e8', door: '#d9a441', secret: '#b783d6', sound: '#6fbf8f', drawing: '#d0d0d0', region: '#7fa7d9', token: '#c9574b' } as const
+const COLOR = { wall: '#e8e2d0', window: '#7fc4e8', door: '#d9a441', secret: '#b783d6', sound: '#6fbf8f', region: '#7fa7d9', token: '#c9574b' } as const
 const BADGE = 22
 /** 灯标圆牌底色（主题由本插件给）。 */
 const BADGE_BG = 0x262626
@@ -56,7 +57,8 @@ export function objectLayer(stage: Stage, o: { resolve: (src: string) => Promise
     for (const i of [...items].sort((a, b) => rank(a) - rank(b))) {
       const picked = i.key === selected
       ctx.globalAlpha = i.secret ? 0.55 : 1
-      if (i.shape.type === 'segment') {
+      if (i.drawing) paintDrawing(ctx, i, s.k, at, picked)
+      else if (i.shape.type === 'segment') {
         const a = at(i.shape.c[0], i.shape.c[1]), b = at(i.shape.c[2], i.shape.c[3])
         if (picked) { ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.lineWidth = WIDTH + 8; ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.stroke() }
         const color = i.category === 'door' ? COLOR.door : i.category === 'secret' ? COLOR.secret : i.category === 'window' ? COLOR.window : COLOR.wall
@@ -112,9 +114,6 @@ export function objectLayer(stage: Stage, o: { resolve: (src: string) => Promise
           ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${Math.max(10, r * 0.55)}px sans-serif`
           ctx.fillText(i.name.slice(0, 4), 0, 0)
         })
-      } else if (i.shape.type === 'rect' && i.category === 'drawing') {
-        const { x, y, width, height, rotation } = i.shape
-        boxed(x, y, width, height, rotation, () => { ctx.lineWidth = picked ? 3 : 1.5; ctx.strokeStyle = COLOR.drawing; ctx.strokeRect((-width * s.k) / 2, (-height * s.k) / 2, width * s.k, height * s.k) })
       } else if (i.shape.type === 'area') {
         const path = new Path2D()
         for (const ring of i.shape.polygons.flat()) { ring.forEach(([x, y], n) => path[n ? 'lineTo' : 'moveTo'](...at(x, y))); path.closePath() }
