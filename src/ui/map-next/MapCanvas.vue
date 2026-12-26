@@ -18,6 +18,7 @@ import { partyLayer, PIN_H, PIN_W } from './canvas/party-layer'
 import { scenePins, sceneTilesLayer, type SceneTilesLayer } from './canvas/scene-layer'
 import { objectLayer, type ObjectLayer } from './canvas/object-layer'
 import { hitObjects, tileLayerList } from '../../core/map/scene-view'
+import { lightMarkerHitRadius } from '../../core/map/vendor/atlas-lights/lightMarker'
 import { selectLayer } from './canvas/select-layer'
 import { createStage, type Pointer, type Screen, type Stage } from './canvas/stage'
 import { toolsLayer } from './canvas/tools-layer'
@@ -170,7 +171,7 @@ onMounted(() => {
   s.onClick((e) => {
     // 要素、图钉、图块那一层已经选中了东西（它先收到这一下）：不抢
     if (tools.active || map.local?.ui.picking || picks.on.value || (map.selected && map.selected.kind !== 'party')) return false
-    const q = s.pointOf(e), hit = hitObjects(map.sceneObjects.paint.filter((i) => i.collection !== 'tiles' && i.collection !== 'notes'), q.x, q.y, 8 / s.screen().k)[0]
+    const q = s.pointOf(e), hit = hitObjects(map.sceneObjects.paint.filter((i) => i.collection !== 'tiles' && i.collection !== 'notes'), q.x, q.y, 8 / s.screen().k, lightMarkerHitRadius(s.screen().k))[0]
     if (!hit) return false
     map.select('object', hit.key); return true
   })

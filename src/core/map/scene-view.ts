@@ -48,6 +48,8 @@ export interface ViewItem {
   radius?: number
   bright?: number
   color?: string
+  /** 灯是黑暗光（官方 config.negative）。 */
+  dark?: boolean
   /** 棋子贴图、门扇图的地址和贴图缩放、染色、摆法（门扇：种类、方向、翻面、开没开）。限知下的暗门不给。 */
   art?: { src: string; scaleX?: number; scaleY?: number; tint?: string; fit?: string; door?: { type: string; direction: number; flip: boolean; open: boolean } }
   /** 画不画（勾没勾）。 */
@@ -143,7 +145,7 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
   for (const l of rows(s.lights)) {
     if (!onLevel(l) || !inVersion(l)) continue
     const config = isRow(l.config) ? l.config : {}
-    add('lights', l, 'light', numbered('光源'), { type: 'point', x: X(l.x), y: Y(l.y) }, { off: l.hidden === true, radius: reach(config.dim), bright: reach(config.bright), ...(str(config.color) ? { color: str(config.color) } : {}) })
+    add('lights', l, 'light', numbered('光源'), { type: 'point', x: X(l.x), y: Y(l.y) }, { off: l.hidden === true, radius: reach(config.dim), bright: reach(config.bright), ...(str(config.color) ? { color: str(config.color) } : {}), ...(config.negative === true ? { dark: true } : {}) })
   }
   for (const n of rows(s.sounds)) {
     if (!onLevel(n) || !inVersion(n)) continue
@@ -192,7 +194,7 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
 }
 
 /** 画布上这一点点到了哪几件（只在画出来的里面找），上面的在前。tolerance = 画布像素。 */
-export function hitObjects(items: readonly ViewItem[], x: number, y: number, tolerance: number): ViewItem[] {
+export function hitObjects(items: readonly ViewItem[], x: number, y: number, tolerance: number, lightReach = tolerance * 1.5): ViewItem[] {
   const rank: Record<ViewCategory, number> = { token: 0, pin: 1, door: 2, secret: 2, window: 2, light: 3, sound: 4, drawing: 5, tile: 6, head: 7, region: 8, wall: 9 }
   const toSegment = (ax: number, ay: number, bx: number, by: number): number => {
     const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy, t = len ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len)) : 0
@@ -212,7 +214,7 @@ export function hitObjects(items: readonly ViewItem[], x: number, y: number, tol
   return items.filter((i) => {
     const s = i.shape
     if (s.type === 'segment') return toSegment(...s.c) <= tolerance
-    if (s.type === 'point') return Math.hypot(x - s.x, y - s.y) <= tolerance * 1.5
+    if (s.type === 'point') return Math.hypot(x - s.x, y - s.y) <= (i.category === 'light' ? lightReach : tolerance * 1.5)
     if (s.type === 'rect') {
       const a = (-s.rotation * Math.PI) / 180, cx = s.x + s.width / 2, cy = s.y + s.height / 2
       const px = cx + (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a), py = cy + (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a)

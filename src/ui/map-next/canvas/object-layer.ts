@@ -3,10 +3,15 @@
 import type { ViewItem } from '../../../core/map/scene-view'
 import { CASING, DOT_RADIUS, HOLLOW, kindDots, kindStrokes, WIDTH, type Blocks } from '../../../core/map/vendor/atlas-walls/wallKindLook'
 import { DOOR_GLYPH_PATHS } from '../../../core/map/vendor/atlas-walls/doorGlyphs'
+import { LIGHT_MARKER_GLYPH_SIZE, LIGHT_MARKER_RADIUS, lightColorNumber, readableTint } from '../../../core/map/vendor/atlas-lights/lightMarker'
+import { mapMarkerScale } from '../../../core/map/vendor/atlas-lights/mapMarkerScale'
+import { LIGHT_GLYPH_PATHS } from '../../../core/map/vendor/atlas-lights/lightGlyphs'
 import { paintLayer, Z, type Stage } from './stage'
 
 const COLOR = { wall: '#e8e2d0', window: '#7fc4e8', door: '#d9a441', secret: '#b783d6', sound: '#6fbf8f', drawing: '#d0d0d0', region: '#7fa7d9', token: '#c9574b' } as const
 const BADGE = 22
+/** 灯标圆牌底色（主题由本插件给）。 */
+const BADGE_BG = 0x262626
 
 export interface ObjectLayer { draw(items: readonly ViewItem[], selected: string | null): void; destroy(): void }
 
@@ -22,6 +27,7 @@ export function objectLayer(stage: Stage, o: { resolve: (src: string) => Promise
     }
     return images.get(src) ?? null
   }
+  const bulbs = { custom: new Path2D(LIGHT_GLYPH_PATHS.custom), darkness: new Path2D(LIGHT_GLYPH_PATHS.darkness) }
   const layer = paintLayer('mn-objects', Z.tiles + 50, (ctx, s) => {
     const at = (x: number, y: number): [number, number] => [s.ox + x * s.k, s.oy + y * s.k]
     const line = (a: [number, number], b: [number, number], color: string, blocks: Blocks, limited: boolean, hollow: boolean): void => {
@@ -74,7 +80,18 @@ export function objectLayer(stage: Stage, o: { resolve: (src: string) => Promise
         const [x, y] = at(i.shape.x, i.shape.y)
         if (i.category === 'light' || i.category === 'sound') {
           const color = i.category === 'light' ? i.color ?? '#ffd27a' : COLOR.sound
-          disc(x, y, picked ? 9 : 7, i.off ? 'rgba(90,90,90,.8)' : color)
+          if (i.category === 'sound') disc(x, y, picked ? 9 : 7, i.off ? 'rgba(90,90,90,.8)' : color)
+          else {
+            // 灯标照 Atlas：深色圆牌上画灯泡（黑暗光画月牙），颜色按对比度提亮；关着的灯圈淡、图暗
+            const scale = mapMarkerScale(s.k) * s.k, r = LIGHT_MARKER_RADIUS * scale, size = LIGHT_MARKER_GLYPH_SIZE * scale
+            const tint = `#${readableTint(lightColorNumber(i.color ?? ''), BADGE_BG).toString(16).padStart(6, '0')}`
+            disc(x, y, r, `#${BADGE_BG.toString(16).padStart(6, '0')}`)
+            const ring = ctx.globalAlpha
+            ctx.globalAlpha = ring * (i.off ? 0.3 : 0.9); ctx.lineWidth = picked ? 3 : 1.5; ctx.strokeStyle = tint; ctx.stroke()
+            ctx.globalAlpha = ring * (i.off ? 0.4 : 1)
+            ctx.save(); ctx.translate(x - size / 2, y - size / 2); ctx.scale(size / 512, size / 512); ctx.fillStyle = i.off ? '#9a9a9a' : tint; ctx.fill(i.dark ? bulbs.darkness : bulbs.custom); ctx.restore()
+            ctx.globalAlpha = ring
+          }
           if (picked) range(x, y, i.radius ?? 0, color)
         }
       } else if (i.shape.type === 'rect' && i.category === 'token') {
