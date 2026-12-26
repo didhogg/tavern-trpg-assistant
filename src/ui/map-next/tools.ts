@@ -22,7 +22,7 @@ import { DRAW_TYPES, canFinish, cleanTypeName, defaultName, defaultStyle, kindOf
 import { followColor } from '../../core/map/layer-draw'
 import { colorMap, PALETTE } from './vector'
 import type { View } from './tool-calibrate'
-import { useGridTool } from './grid-tool'
+import { ENTER_CELL, ENTER_MIN_CELL, useGridTool } from './grid-tool'
 import { measureText } from './tool-measure'
 import { allSets, setById, toolDef, type ToolDef, type ToolId } from './tool-sets'
 import type { Hit } from './canvas/hits'
@@ -441,11 +441,10 @@ export const useMapTools = defineStore('map-tools', () => {
   const gt = useGridTool({
     active: () => active.value === 'grid',
     narrow: () => env.narrow,
-    focus: (box, cell) => { const b = bridge.value; if (b && !b.enlarge(cell, 40, 48, box, GRID_PAD)) b.reveal(box, GRID_PAD) },
+    focus: (box, cell, pad) => { const b = bridge.value; if (b && !b.enlarge(cell, ENTER_MIN_CELL, ENTER_CELL, box, pad)) b.reveal(box, pad) },
     fold: (v) => { benchFolded.grid = v },
     exit: () => forceExit(),
   })
-  const GRID_PAD = gt.GRID_REVEAL_PAD
 
   // ───────── 零弹窗退出与 2 秒轻提示（设计 D03 铁律 5、D03-M3 第 6 条） ─────────
   /** 未闭合的画线 / 面点 = 'stroke'；网格校准有未应用的改动 = 'grid'；其余没有半成品（测距不写存档，不提示）。 */

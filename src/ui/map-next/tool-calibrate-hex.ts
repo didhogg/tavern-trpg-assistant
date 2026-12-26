@@ -37,6 +37,18 @@ export function cornerNearTopLeft(e: ExactGrid): Pt {
   }
   return best ?? place(e, anchorLocal(e, 0, 0))
 }
+/** 离 p 最近、能放 ⊕ 且落在图内的那个角。 */
+export function cornerBy(c: Pick<HexCalib, 'exact' | 'ox' | 'oy'>, p: Pt): Pt {
+  const g = specOf(c), at = cellAt(g, p)
+  let best: Pt | null = null, d = Infinity
+  for (let i = at.i - 2; i <= at.i + 2; i++) for (let j = at.j - 2; j <= at.j + 2; j++) {
+    const q = place(c.exact, anchorLocal(c.exact, i, j))
+    if (q.x < -0.5 || q.y < -0.5) continue
+    const e = Math.hypot(q.x - p.x, q.y - p.y)
+    if (e < d) { d = e; best = q }
+  }
+  return best ?? cornerNearTopLeft(c.exact)
+}
 /** ⊕ 放在 a：给一张摆好种类、大小、拉伸、角度的格子定原点。 */
 export function exactAt(shape: Omit<ExactGrid, 'x' | 'y'>, a: Pt): ExactGrid {
   const zero = { ...shape, x: 0, y: 0 }, off = turnOut(zero, anchorLocal(zero, 1, 1))
