@@ -180,7 +180,7 @@ export function levelLeftovers(raw: unknown, scene: string, level: string): stri
   if (backgroundOf(lv)) out.push('底图图片')
   if (isObject(flags.tiles)) out.push('瓦片底图')
   if (playerImageOf(lv)) out.push('玩家版')
-  if (versionsOf(lv).length) out.push('几个版本')
+  if (versionsOf(lv).length >= 2) out.push('几个版本')
   // 位置依据是读底图自己的头 / 数据范围自动算出来的（拆开时新层沿用同一份）不算用户的内容；手动对齐过的才算「对齐设置」，不能随着腾空的层一起丢
   if (flags.georef != null && !(isObject(flags.georef) && AUTO_GEOREFS.includes(String(flags.georef.source)))) out.push('对齐设置')
   for (const [k, v] of Object.entries(sc)) {

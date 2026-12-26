@@ -23,7 +23,8 @@ function read(name: string): { read: UvttRead; raw: Record<string, any> } {
   const text = readFileSync(join(DIR, name), 'utf8')
   const map = readUvtt(text)
   const size = imageSize(map.image.bytes)
-  return { read: { fileName: name, bytes: text.length, map, ...size, cellSize: uvttCellSize(map, size)! }, raw: JSON.parse(text) }
+  const raw = JSON.parse(text)
+  return { read: { fileName: name, bytes: text.length, map, ...size, cellSize: uvttCellSize(map, size)!, raw }, raw }
 }
 
 describe.skipIf(!has)('UVTT → 官方场景（HouseOfRest）', () => {
@@ -36,7 +37,7 @@ describe.skipIf(!has)('UVTT → 官方场景（HouseOfRest）', () => {
     expect(r.cellSize).toBe(ppg)
     expect(d.data.grid).toEqual({ type: 1, size: ppg, ...DEFAULT_SCALE })
     // 自带网格 = 导进来就是校准过的；图片左上角就是格线，不设 shiftX / shiftY（map_origin 只用来摆楼层）
-    expect((d.data.flags as Record<string, unknown>)[MAP_FLAG]).toEqual({ gridCalibrated: true })
+    expect((d.data.flags as Record<string, unknown>)[MAP_FLAG]).toMatchObject({ gridCalibrated: true })
     expect(d.data.shiftX).toBeUndefined()
     expect(d.data.shiftY).toBeUndefined()
     expect(gridOf(d.data)).toMatchObject({ type: 1, size: ppg, distance: DEFAULT_SCALE.distance, units: DEFAULT_SCALE.units, shiftX: 0, shiftY: 0, calibrated: true })
@@ -52,10 +53,14 @@ describe.skipIf(!has)('UVTT → 官方场景（HouseOfRest）', () => {
     expect(d.counts.walls).toBeGreaterThan(near * 0.9)
     expect(d.notes.join('')).toMatch(/在图片范围外/)
     const inside = (pt: { x: number; y: number }) => pt.x - o.x >= -1 && pt.x - o.x <= sz.x + 1 && pt.y - o.y >= -1 && pt.y - o.y <= sz.y + 1
+    // 门两端都在图内的整段放；跨边界的留可见那段（这里只会比「两端都在内」多，不会少）
     const portals = raw.portals.filter((p: any) => inside(p.bounds[0]) && inside(p.bounds[1]))
-    expect(d.counts.doors).toBe(portals.filter((p: any) => p.closed).length)
-    expect(d.counts.windows).toBe(portals.filter((p: any) => !p.closed).length)
-    expect(d.counts.lights).toBe(raw.lights.filter((l: any) => l.range > 0 && inside(l.position)).length)
+    expect(d.counts.doors).toBeGreaterThanOrEqual(portals.filter((p: any) => p.closed).length)
+    expect(d.counts.windows).toBeGreaterThanOrEqual(portals.filter((p: any) => !p.closed).length)
+    expect(d.counts.lights).toBe(raw.lights.filter((l: any) => inside(l.position)).length)
+    // 图外没放的逐项记着原件位置
+    const left = (d.data.flags as any)[MAP_FLAG].kept as Array<{ path: string; why: string }>
+    expect(left.filter((x) => x.path.startsWith('lights/')).length).toBe(raw.lights.filter((l: any) => !inside(l.position)).length)
     const walls = d.data.walls as Array<Record<string, any>>
     const level = (d.data.levels as Array<Record<string, any>>)[0]!
     expect(walls.every((w) => w.levels[0] === level._id && w.c.every((n: number) => Number.isInteger(n)))).toBe(true)
@@ -66,10 +71,12 @@ describe.skipIf(!has)('UVTT → 官方场景（HouseOfRest）', () => {
     expect(door.c[1]).toBe(Math.round((p0.bounds[0].y - raw.resolution.map_origin.y) * ppg))
     // 灯：范围（格）留给小窗乘官方每格距离；颜色去掉 alpha
     const light = (d.data.lights as Array<Record<string, any>>)[0]!
-    const l0 = raw.lights.find((l: any) => l.range > 0 && inside(l.position))
+    const l0 = raw.lights.find((l: any) => inside(l.position))
     expect(d.lightCells![light._id]).toBe(l0.range)
     expect(light.config.color).toBe(`#${l0.color.slice(-6).toLowerCase()}`)
-    expect(light.hidden).toBe(raw.environment.baked_lighting ? true : undefined)
+    // 烘焙只记在这一版的环境里，灯不藏
+    expect(light.hidden).toBeUndefined()
+    expect(d.versionImages![level._id]!.first.environment).toMatchObject({ baked: !!raw.environment.baked_lighting, ambient: raw.environment.ambient_light })
     expect(d.images[level._id]!.type).toBe('image/png')
   })
 
@@ -83,29 +90,44 @@ describe.skipIf(!has)('UVTT → 官方场景（HouseOfRest）', () => {
     expect(g.sceneName).toBe('HouseOfRest_UVTT') // atlas 取文件名原样那段
   })
 
-  it('八份（日 / 夜 × 四层）→ 2V：4 个楼层 × 每层 2 个版本（Day 第一、Night 其余），墙灯只取第一份的', () => {
-    const d = uvttScene(files.map((f) => read(f).read))
+  it('八份（日 / 夜 × 四层）→ 4 个楼层 × 2 版：一样的墙灯配成一份，不一样的各归各版，一个不丢', () => {
+    const reads = files.map((f) => read(f))
+    const d = uvttScene(reads.map((r) => r.read))
     const levels = d.data.levels as Array<{ _id: string; name: string }>
     expect(levels.map((l) => l.name)).toEqual(['第 1 层', '第 2 层', '第 3 层', '第 4 层'])
     expect(Object.keys(d.images)).toHaveLength(4)
-    expect(Object.keys(d.versionImages ?? {})).toHaveLength(4)
-    for (const l of levels) {
+    expect(d.counts).toMatchObject({ levels: 4, versions: 4 })
+    for (const [floor, l] of levels.entries()) {
       const v = d.versionImages![l._id]!
-      expect(v.first).toBe('Day')
-      expect(v.others.map((o) => o.name)).toEqual(['Night'])
+      expect([v.first.name, ...v.others.map((o) => o.name)]).toEqual(['Day', 'Night'])
       expect(d.images[l._id]!.name).toMatch(/Day/)
       expect(v.others[0]!.image.name).toMatch(/Night/)
+      // 每一版看到的灯（共用 + 只属于它的）= 那份原件自己的灯，按强度、颜色、范围逐盏对
+      const [day, night] = [`Day_Lvl${floor + 1}`, `Night_Lvl${floor + 1}`].map((n) => reads[files.findIndex((f) => f.includes(n))]!)
+      for (const [version, r] of [[v.first, day], [v.others[0]!, night]] as const) {
+        const o = r!.raw.resolution.map_origin, sz = r!.raw.resolution.map_size
+        const want = r!.raw.lights.filter((x: any) => x.position.x - o.x >= -1 && x.position.x - o.x <= sz.x + 1 && x.position.y - o.y >= -1 && x.position.y - o.y <= sz.y + 1).map((x: any) => `${Math.min(1, 0.05 * x.intensity).toFixed(3)} #${x.color.slice(-6).toLowerCase()} ${x.range}`).sort()
+        const seen = (d.data.lights as any[]).filter((x) => x.levels[0] === l._id && (x.flags[MAP_FLAG].versions ?? [version.id]).includes(version.id))
+        expect(seen.map((x) => `${x.config.alpha.toFixed(3)} ${x.config.color} ${d.lightCells![x._id]}`).sort()).toEqual(want)
+        expect(version.environment).toMatchObject({ ambient: r!.raw.environment.ambient_light })
+        // 共用的那份记着两份原件里的位置
+        for (const x of seen) expect(x.flags[MAP_FLAG].kept.map((k: any) => k.file).includes(r!.read.fileName)).toBe(true)
+      }
     }
-    expect(d.counts).toMatchObject({ levels: 4, versions: 4 })
-    // 墙只属于 4 个楼层（夜晚版没有另算一份），都指着存在的楼层
-    const ids = new Set(levels.map((l) => l._id))
-    expect((d.data.walls as Array<{ levels: string[] }>).every((w) => ids.has(w.levels[0]!))).toBe(true)
-    const day = uvttScene(files.filter((f) => /Day/.test(f)).map((f) => read(f).read))
-    // 日夜两套的墙灯一样时不报「不一样」；不一样时如实记
-    const diff = d.notes.filter((n) => /不一样/.test(n))
-    expect(diff.length).toBeLessThanOrEqual(4)
-    expect(d.counts.walls).toBe(day.counts.walls)
-    expect(d.counts.lights).toBe(day.counts.lights)
+    // 日夜墙相同 → 只有一份，不写版本归属
+    const one = uvttScene(files.filter((f) => /Day/.test(f)).map((f) => read(f).read))
+    expect((d.data.walls as any[]).length).toBe((one.data.walls as any[]).length)
+    expect((d.data.walls as any[]).some((w) => w.flags[MAP_FLAG].versions)).toBe(false)
+  })
+
+  it('两段完全一样的墙 + 一版只有一段 = 一段共用、一段归那一版', () => {
+    const line = [{ x: 1, y: 1 }, { x: 2, y: 1 }]
+    const map = (lines: typeof line[]) => ({ origin: { x: 0, y: 0 }, size: { x: 4, y: 4 }, image: { bytes: new Uint8Array(1), type: 'image/png' as const }, polylines: lines, portals: [], lights: [], ambientLight: null, bakedLighting: false })
+    const of = (fileName: string, lines: typeof line[]): UvttRead => ({ fileName, bytes: 1, width: 400, height: 400, cellSize: 100, map: map(lines) })
+    const d = uvttScene([of('Hall_Day_Lvl1.dd2vtt', [line, line]), of('Hall_Night_Lvl1.dd2vtt', [line])])
+    const walls = d.data.walls as any[], day = d.versionImages![(d.data.levels as any[])[0]._id]!.first.id
+    expect(walls.map((w) => w.flags[MAP_FLAG].versions)).toEqual([undefined, [day]])
+    expect(walls[0].flags[MAP_FLAG].kept.map((k: any) => k.file)).toEqual(['Hall_Day_Lvl1.dd2vtt', 'Hall_Night_Lvl1.dd2vtt'])
   })
 
   it('四份白天：普通多层（atlas 原排法），floors 0..3', () => {

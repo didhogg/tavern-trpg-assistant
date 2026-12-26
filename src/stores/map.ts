@@ -1185,23 +1185,20 @@ export const useMapStore = defineStore('map', () => {
         taken.add(_id)
         const flags = isObject(raw.flags) ? raw.flags : {}
         const mine = flagsFor(target.parent, d.name)[MAP_FLAG]
-        // 同一层楼的其余版本（Day / Night）：图存进图片表，写进这一层的版本清单（versions.ts）；当前版本 = 第一个
-        const extra = new Map<string, Array<{ name: string; src: string }>>()
+        // 一层楼的版本清单（Day / Night，和各版自己的明暗）：图存进图片表，编号用草稿里配好的（对象按它记属于哪几版）；当前版本 = 第一个
+        const extra = new Map<string, Record<string, unknown>[]>()
         for (const [lid, v] of Object.entries(d.versionImages ?? {})) {
-          const list: Array<{ name: string; src: string }> = []
-          for (const o of v.others) {
-            const src = await app.svc().assets.storeBytes(o.image.bytes, o.image.type)
-            if (!src) throw new Error(`这个图片类型还不能存：${o.image.type}（${o.image.name}）`)
-            list.push({ name: o.name, src })
+          const list: Record<string, unknown>[] = [{ ...v.first }]
+          for (const { image, ...o } of v.others) {
+            const src = await app.svc().assets.storeBytes(image.bytes, image.type)
+            if (!src) throw new Error(`这个图片类型还不能存：${image.type}（${image.name}）`)
+            list.push({ ...o, src })
           }
           extra.set(lid, list)
         }
         const withVersions = (l: Record<string, unknown>): Record<string, unknown> => {
-          const more = typeof l._id === 'string' ? extra.get(l._id) : undefined
-          if (!more?.length) return l
-          let next = l
-          for (const o of more) next = addVersion(next, { name: o.name, src: o.src, firstName: d.versionImages![String(l._id)]!.first }).level
-          return setCurrentVersion(next, versionsOf(next as unknown as LevelData)[0]!.id)
+          const list = typeof l._id === 'string' ? extra.get(l._id) : undefined
+          return list ? withSceneFlag(withSceneFlag(l, 'versions', list), 'version', list[0]!.id) : l
         }
         const levels = Array.isArray(raw.levels) ? (raw.levels as Record<string, unknown>[]).map((l) => withVersions(typeof l._id === 'string' && srcs[l._id] ? { ...l, background: { ...(isObject(l.background) ? l.background : {}), src: srcs[l._id] } } : l)) : undefined
         const data = { ...raw, _id, folder, sort: endSort(stateRaw(), atlas, target.parent), name: drafts.length === 1 && target.name.trim() ? target.name.trim() : d.name, flags: { ...flags, [MAP_FLAG]: { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] : {}), ...mine } }, ...(levels ? { levels } : {}) }

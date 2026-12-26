@@ -20,13 +20,13 @@ export async function uvttDraft(docs: readonly SourceDoc[], bytes: Bytes): Promi
   const reads: UvttRead[] = []
   for (const d of docs) {
     const f = d.files.find((x) => x.path === d.entry)!
-    const map = readUvtt(new TextDecoder().decode(await bytes(f)))
+    const text = new TextDecoder().decode(await bytes(f)), map = readUvtt(text)
     const ext = map.image.type.split('/')[1] ?? 'png'
     const info = await readImageInfo(new Blob([map.image.bytes as Uint8Array<ArrayBuffer>], { type: map.image.type }), `map.${ext}`)
     const cellSize = uvttCellSize(map, info)
     if (cellSize === null) throw new Error(`「${d.name}」地图图片 ${info.width} × ${info.height} 像素，和 ${map.size.x} × ${map.size.y} 格对不上`)
     if (cellSize < UVTT_LIMITS.cellPixels) throw new Error(`「${d.name}」地图图片太小，放不下它的网格`)
-    reads.push({ fileName: d.name, bytes: f.size, map, width: info.width, height: info.height, cellSize })
+    reads.push({ fileName: d.name, bytes: f.size, map, width: info.width, height: info.height, cellSize, raw: JSON.parse(text) as Record<string, unknown> })
   }
   const draft = uvttScene(reads)
   // 高度不编：原件没写楼层高度，不按「第几层」往上叠（去掉 floors）

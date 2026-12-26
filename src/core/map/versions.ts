@@ -14,20 +14,22 @@ type Doc = Record<string, unknown>
 const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.length > 0
 
-/** 一个版本（第一张的 src / player 是官方底图和玩家版的那两处）。 */
-export interface LevelVersion { id: string; name: string; src: string | null; player: string | null; first: boolean }
+/** 一个版本（第一张的 src / player 是官方底图和玩家版的那两处）。environment = 这一版自己的明暗（VTT 来的才有）。 */
+export interface LevelVersion { id: string; name: string; src: string | null; player: string | null; first: boolean; environment?: Doc }
 
-/** 这一层的全部版本，按顺序；只有一个版本（没有 versions，或 versions 读不懂）= 空数组。 */
+/** 这一层的版本清单，按顺序；没有清单（或读不懂）= 空数组。清单只剩一项 = 那一版带着自己的明暗和编号（界面两版起才给选）。 */
 export function versionsOf(l: LevelData): LevelVersion[] {
   const raw = pluginFlags(l).versions
-  if (!Array.isArray(raw) || raw.length < 2) return []
+  // 只有一项的清单只认带明暗的（VTT 单版）
+  if (!Array.isArray(raw) || !raw.length || (raw.length < 2 && !(isObject(raw[0]) && isObject(raw[0].environment)))) return []
   const out: LevelVersion[] = []
   const seen = new Set<string>()
   for (const [i, v] of raw.entries()) {
     if (!isObject(v) || !nonEmpty(v.id) || typeof v.name !== 'string' || seen.has(v.id)) return []
     seen.add(v.id)
-    if (i === 0) out.push({ id: v.id, name: v.name, src: backgroundOf(l), player: playerImageOf(l), first: true })
-    else if (nonEmpty(v.src)) out.push({ id: v.id, name: v.name, src: v.src, player: nonEmpty(v.playerImage) ? v.playerImage : null, first: false })
+    const env = isObject(v.environment) ? { environment: v.environment } : {}
+    if (i === 0) out.push({ id: v.id, name: v.name, src: backgroundOf(l), player: playerImageOf(l), first: true, ...env })
+    else if (nonEmpty(v.src)) out.push({ id: v.id, name: v.name, src: v.src, player: nonEmpty(v.playerImage) ? v.playerImage : null, first: false, ...env })
     else return []
   }
   return out
@@ -133,7 +135,7 @@ export function setCurrentVersion(level: Doc, versionId: string): Doc {
 
 /**
  * 删一个版本。删的是当前版本 → 切到清单里它前一个（它是第一个就切到后一个）；删的是第一个 → 下一个升为第一张（底图和玩家版搬到官方那两处）；
- * 只剩一个 → 清单整个去掉，回到单版本。只有一个版本时拒绝（不能删光底图）。交回被删版本的图片（回收文件由全插件共用入口认引用，这里只列出）。
+ * 只剩一个 → 清单整个去掉回到单版本；剩下那版带自己的明暗时清单和编号保留。只有一个版本时拒绝（不能删光底图）。交回被删版本的图片（回收文件由全插件共用入口认引用，这里只列出）。
  */
 export function removeVersion(level: Doc, versionId: string): { level: Doc; removed: LevelVersion; fileRefs: string[] } {
   const l = level as unknown as LevelData
@@ -154,6 +156,7 @@ export function removeVersion(level: Doc, versionId: string): { level: Doc; remo
     out = withFlags(out, { playerImage: nonEmpty(playerImage) ? playerImage : undefined })
     left[0] = head
   }
-  out = left.length >= 2 ? withFlags(out, { versions: left, version: nextCurrent }) : withFlags(out, { versions: undefined, version: undefined })
+  // 剩一版：带着明暗的清单留着（编号也留着，对象按它认版本）；普通图片收回单版本
+  out = left.length >= 2 || isObject(left[0]?.environment) ? withFlags(out, { versions: left, version: nextCurrent }) : withFlags(out, { versions: undefined, version: undefined })
   return { level: out, removed, fileRefs: [removed.src, removed.player].filter(nonEmpty) }
 }
