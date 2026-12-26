@@ -79,7 +79,7 @@ describe.skipIf(!existsSync(HOUSE))('A4 版本与带走', () => {
     const two = JSON.parse(readFileSync(`${HOUSE}/${DAY}`, 'utf8'))
     await put(b, [house(DAY), house(NIGHT), json(DAY.replace('Lvl1', 'Lvl2'), two)])
     const s = b.map.scenes[0] as Row
-    expect(s.levels.length).toBe(2)
+    expect(s.levels.map((l: Row) => versionsOf(l as never).map((v) => v.name))).toEqual([["Day", "Night"], ["Day"]])
     const first = list(s)
     const out = await b.map.splitLevel(s._id, s.levels[0]._id, { name: '拆出来的' })
     expect(list((b.map.scenes as Row[]).find((x) => x._id === out.id)!)).toEqual(first)
