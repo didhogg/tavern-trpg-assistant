@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
+import { booksOfMine, lookForMine, toMapItem } from './mine-books'
+import { openBookImport } from './map-import-entry'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
 import { useLibViewStore } from '../../stores/libview'
@@ -23,14 +25,16 @@ async function toggle(next: boolean): Promise<void> {
   if (!owner || !lib.bound || !pack.value) return
   try { for (const s of pack.value.sources) await lib.toggleSource(app.svc(), owner, s, next) } catch (e) { console.error('[trpg-assistant] 开关失败', e); toast.error('没有保存成功') }
 }
+watch(pair, (p) => { if (p) void lookForMine(app.svc(), [p], props.mine.codeSet) }, { immediate: true })
 function onMenu(key: string): void {
-  if (pair.value) void runPackMenu(app.svc(), key, pair.value, props.mine.codeSet, toast, app.settings?.library.skipRemovePrompt ?? false)
+  if (pair.value && key === 'to-map') openBookImport(booksOfMine(pair.value, props.mine.codeSet))
+  else if (pair.value) void runPackMenu(app.svc(), key, pair.value, props.mine.codeSet, toast, app.settings?.library.skipRemovePrompt ?? false)
 }
 </script>
 
 <template>
   <span class="lib-headsw">
     <Switch :model-value="on" :label="`在本战役里使用《${name}》`" :disabled="!lib.bound" @update:model-value="toggle" />
-    <MoreMenu v-if="pair" :label="name" :items="packMenu(pair, { withExport: true })" @select="onMenu" />
+    <MoreMenu v-if="pair" :label="name" :items="[...toMapItem(booksOfMine(pair, mine.codeSet)), ...packMenu(pair, { withExport: true })]" @select="onMenu" />
   </span>
 </template>

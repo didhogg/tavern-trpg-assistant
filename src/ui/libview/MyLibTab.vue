@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { booksOfMine, lookForMine, toMapItem } from './mine-books'
+import { openBookImport } from './map-import-entry'
 import { computed, onMounted, ref, watch } from 'vue'
 import type { PackPair } from '../../library/custom-lang'
 import { useAppStore } from '../../stores/app'
@@ -76,7 +78,8 @@ async function onPick(event: Event): Promise<void> {
   busy.value = true
   try { if (await importFiles(app.svc(), codeSet.value, files, app.settings?.library.skipImportPreview ?? false, toast)) { await reload(); await lib.refresh(app.svc()) } } finally { busy.value = false }
 }
-const onMenu = (p: PackPair, key: string) => runPackMenu(app.svc(), key, p, codeSet.value, toast, app.settings?.library.skipRemovePrompt ?? false)
+watch([() => lib.pairs, codeSet], () => void lookForMine(app.svc(), lib.pairs ?? [], codeSet.value), { immediate: true })
+const onMenu = (p: PackPair, key: string) => key === 'to-map' ? openBookImport(booksOfMine(p, codeSet.value)) : runPackMenu(app.svc(), key, p, codeSet.value, toast, app.settings?.library.skipRemovePrompt ?? false)
 </script>
 
 <template>
@@ -113,7 +116,7 @@ const onMenu = (p: PackPair, key: string) => runPackMenu(app.svc(), key, p, code
           <div class="trpg-row__end">
             <Switch :model-value="rowOn(p)" :label="`在本战役里使用《${packTitle(pack(p))}》`" :disabled="!lib.bound" @update:model-value="(v: boolean) => toggle(p, v)" />
             <button v-if="!narrow" class="trpg-btn trpg-btn--small" type="button" data-testid="mylib-export" @click="exportPair(app.svc(), p.id, packTitle(pack(p)), toast)"><Icon name="download-simple" :size="14" />导出</button>
-            <MoreMenu :label="packTitle(pack(p))" :items="packMenu(p, { withExport: narrow })" @select="(k: string) => onMenu(p, k)" />
+            <MoreMenu :label="packTitle(pack(p))" :items="[...toMapItem(booksOfMine(p, codeSet)), ...packMenu(p, { withExport: narrow })]" @select="(k: string) => onMenu(p, k)" />
           </div>
         </li>
       </ul>
