@@ -1,14 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 场景文档原样造 */
 // sceneView：归层、版本、秘密、头顶、分类只算一次；限知下看不到的不在任何一份结果里。
 import { describe, expect, it } from 'vitest'
-import { categoryMark, hitObjects, sceneView, tileLayerList, withAll, withItem } from '../../src/core/map/scene-view'
+import { categoryMark, hitObjects, sceneView, tileLayerList, underPictures, withAll, withItem } from '../../src/core/map/scene-view'
 
 const W = (id: string, more: Record<string, unknown> = {}): any => ({ _id: id, c: [0, 0, 10, 0], ...more })
 const trpg = (v: Record<string, unknown>) => ({ flags: { 'trpg-assistant': v } })
 const scene = {
   width: 1000, height: 800, padding: 0, grid: { type: 1, size: 100, distance: 5 },
   levels: [
-    { _id: 'L1', name: '一层', elevation: { bottom: 0, top: 10 }, background: { src: 'https://x/1.png' }, ...trpg({ versions: [{ id: 'day', name: '白天' }, { id: 'night', name: '夜晚', src: 'https://x/n.png' }], version: 'day' }) },
+    { _id: 'L1', visibility: { levels: ['L2'] }, name: '一层', elevation: { bottom: 0, top: 10 }, background: { src: 'https://x/1.png' }, ...trpg({ versions: [{ id: 'day', name: '白天' }, { id: 'night', name: '夜晚', src: 'https://x/n.png' }], version: 'day' }) },
     { _id: 'L2', name: '二层', elevation: { bottom: 10, top: 20 } },
   ],
   walls: [W('plain'), W('door', { door: 1 }), W('secret', { door: 2 }), W('window', { light: 30, sight: 30, threshold: { attenuation: true } }), W('upstairs', { levels: ['L2'] }), W('night', trpg({ versions: ['night'] })), W('terrain', { sight: 10 })],
@@ -72,7 +72,7 @@ describe('sceneView', () => {
 describe('图块那一层画哪些', () => {
   const scene = {
     width: 1000, height: 1000, padding: 0, grid: { size: 100 },
-    levels: [{ _id: 'a', name: '一层', elevation: { bottom: 0, top: 10 }, foreground: { src: 'fg.webp' } }, { _id: 'b', name: '二层', elevation: { bottom: 10, top: 20 }, background: { src: 'up.webp' } }],
+    levels: [{ _id: 'a', name: '一层', elevation: { bottom: 0, top: 10 }, foreground: { src: 'fg.webp' }, visibility: { levels: ['b', 'b', 'a', '没有这层'] } }, { _id: 'b', name: '二层', elevation: { bottom: 10, top: 20 }, background: { src: 'up.webp' } }],
     tiles: [{ _id: 'floor', x: 0, y: 0, width: 100, height: 100, elevation: 0, levels: ['a'] }, { _id: 'roof', x: 0, y: 0, width: 100, height: 100, elevation: 10, levels: ['a'] }],
   }
   const list = (marks: string[], tilesOff = false) => tileLayerList(scene, sceneView(scene, { level: 'a', limited: false, marks: new Set(marks) }).items, tilesOff).map((t) => t.id)
@@ -80,5 +80,15 @@ describe('图块那一层画哪些', () => {
     expect(list([])).toEqual(['floor'])
     expect(list([categoryMark('head')]).sort()).toEqual(['floor', 'foreground:a', 'level:b', 'roof'])
     expect(list([categoryMark('head')], true).sort()).toEqual(['foreground:a', 'level:b', 'roof'])
+  })
+})
+
+describe('点名看得见的楼层', () => {
+  const level = (id: string, bottom: number, see: string[] = []): unknown => ({ _id: id, elevation: { bottom, top: bottom + 10 }, background: { src: `${id}.webp` }, visibility: { levels: see } })
+  const scene = { width: 100, height: 100, padding: 0, grid: { size: 100 }, levels: [level('cellar', -10), level('ground', 0), level('up', 10, ['ground', 'cellar', 'roof', 'up', 'gone']), level('roof', 20)] }
+  it('矮的从最低垫起，高的归头顶；没点名的、点错的、点自己的跳过', () => {
+    expect(underPictures(scene, 'up').map((p) => p.src)).toEqual(['cellar.webp', 'ground.webp'])
+    expect(sceneView(scene, { level: 'up', limited: false, marks: new Set() }).items.filter((i) => i.collection === 'levels').map((i) => i.id)).toEqual(['roof'])
+    expect(underPictures(scene, 'ground')).toEqual([])
   })
 })

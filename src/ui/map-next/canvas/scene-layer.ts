@@ -98,3 +98,28 @@ export function scenePins(stage: Stage, o: { onSelect: (id: string) => void; onM
     destroy: clear,
   }
 }
+
+/** 透下层：点名看得见的下层底图垫在本层底图下面。图片按各层自己的摆法，不接任何指针事件。 */
+export function underLayer(stage: Stage, pictures: ReadonlyArray<{ src: string; place: { x: number; y: number; width: number; height: number; px: number; py: number; rotation: number; mirrorX: boolean; mirrorY: boolean } }>, resolve: (src: string) => Promise<string | null>): { destroy(): void } {
+  const root = document.createElement('div')
+  root.className = 'mn-under'
+  root.style.pointerEvents = 'none'
+  const rows = pictures.map((p) => {
+    const el = document.createElement(isVideoSrc(p.src) ? 'video' : 'img')
+    Object.assign(el.style, { position: 'absolute', left: '0', top: '0', maxWidth: 'none' })
+    if (el instanceof HTMLVideoElement) Object.assign(el, { muted: true, loop: true, autoplay: true, playsInline: true }); else el.alt = ''
+    root.append(el)
+    void resolve(p.src).then((u) => { if (u) el.src = u }).catch(() => undefined) // 读不到就不垫，本层照画
+    return { el, at: p.place }
+  })
+  const layer = domLayer(root, Z.base - 2, ({ k, ox, oy }) => {
+    for (const { el, at } of rows) {
+      const s = el.style
+      s.width = `${at.width * k}px`; s.height = `${at.height * k}px`
+      s.transformOrigin = `${(at.px - at.x) * k}px ${(at.py - at.y) * k}px`
+      s.transform = `translate(${ox + at.x * k}px, ${oy + at.y * k}px) rotate(${at.rotation}deg)${at.mirrorX || at.mirrorY ? ` scale(${at.mirrorX ? -1 : 1}, ${at.mirrorY ? -1 : 1})` : ''}`
+    }
+  })
+  stage.map.addLayer(layer)
+  return { destroy: () => { stage.map.removeLayer(layer) } }
+}

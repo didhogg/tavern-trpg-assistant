@@ -5,7 +5,7 @@ import { MAP_FLAG } from './data'
 import { areaPolygons, type Polygons } from './region-shapes'
 import { levelPicture, sceneRectOf, sceneTilesOf, type SceneTile } from './scene-frame'
 import { foregroundElevation } from './tile-edit'
-import { currentVersionOf } from './versions'
+import { currentVersionOf, shownBackgroundOf } from './versions'
 import type { LevelData } from './data'
 
 type Row = Record<string, unknown>
@@ -177,9 +177,8 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
     const shape: ViewShape = { type: 'rect', x: t.x, y: t.y, width: t.width, height: t.height, rotation: t.rotation }
     add('tiles', { ...raw, _id: t.id }, overhead ? 'head' : 'tile', t.kind === 'foreground' ? '本层屋顶、屋檐、树冠' : t.name || numbered('图块'), shape, {}, t.hidden || own(raw).secret === true)
   }
-  // 这层楼上面的楼层：默认不盖，一层一条
-  const height = (l: Row): number => num(isRow(l.elevation) ? l.elevation.bottom : undefined, levels.indexOf(l))
-  for (const l of levels) if (level && l !== level && height(l) > height(level)) add('levels', l, 'head', str(l.name) || numbered('上层'), { type: 'picture' })
+  // 这层点名的上层楼：默认不盖，一层一条
+  for (const l of namedLevels(s, at).above) add('levels', l, 'head', str(l.name) || numbered('上层'), { type: 'picture' })
   for (const d of rows(s.drawings)) {
     if (!onLevel(d) || !inVersion(d)) continue
     const shape = isRow(d.shape) ? d.shape : {}
@@ -257,7 +256,7 @@ export function tileLayerList(scene: unknown, items: readonly ViewItem[], tilesO
   const levels = isRow(scene) ? rows(scene.levels) : [], frame = sceneRectOf(scene as never)
   for (const i of items) {
     if (i.collection !== 'levels' || !i.checked) continue
-    const l = levels.find((x) => x._id === i.id), src = isRow(l?.background) ? str(l.background.src) : ''
+    const l = levels.find((x) => x._id === i.id), src = l ? shownBackgroundOf(l as unknown as LevelData) : null
     if (!src) continue
     const p = levelPicture(scene as never, i.id, undefined)
     out.push({ id: `level:${i.id}`, x: p.x, y: p.y, width: p.width || frame.width, height: p.height || frame.height, px: p.px, py: p.py, rotation: p.rotation, alpha: 1, hidden: false, src, fit: 'fill', mirrorX: p.mirrorX, mirrorY: p.mirrorY, kind: 'foreground', order: [Number.MAX_SAFE_INTEGER, out.length], levels: [] })
@@ -276,4 +275,22 @@ export function centreOf(item: ViewItem): { x: number; y: number } | null {
   if (!pts.length) return null
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
   return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
+}
+
+/** 这层点名（visibility.levels）看得见的别的楼层：矮的垫在下面，高的归头顶。只跟一跳，去重，点了不存在的或自己跳过；矮的从最低排起。 */
+export function namedLevels(scene: unknown, levelId: string): { below: Row[]; above: Row[] } {
+  const levels = isRow(scene) ? rows(scene.levels) : [], level = levels.find((l) => l._id === levelId)
+  if (!level) return { below: [], above: [] }
+  const height = (l: Row): number => num(isRow(l.elevation) ? l.elevation.bottom : undefined, levels.indexOf(l))
+  const named = new Set(isRow(level.visibility) && Array.isArray(level.visibility.levels) ? level.visibility.levels : [])
+  const seen = levels.filter((l) => l !== level && named.has(l._id)).sort((a, b) => height(a) - height(b))
+  return { below: seen.filter((l) => height(l) <= height(level)), above: seen.filter((l) => height(l) > height(level)) }
+}
+
+/** 垫在本层底图下面的那几层底图（只有底图：不带它们的墙灯棋子，不接点击），从下到上；位置和本层底图同一套算法。 */
+export function underPictures(scene: unknown, levelId: string): Array<{ level: string; src: string; place: ReturnType<typeof levelPicture> }> {
+  return namedLevels(scene, levelId).below.flatMap((l) => {
+    const src = shownBackgroundOf(l as unknown as LevelData)
+    return src ? [{ level: str(l._id), src, place: levelPicture(scene as never, str(l._id), undefined) }] : []
+  })
 }
