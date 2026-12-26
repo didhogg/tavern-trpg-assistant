@@ -95,7 +95,7 @@ export async function importPicks(map: MapStore, picks: readonly MapPick[], targ
       const plan = notesOnly || (pick.whole && a.book && !Object.keys(a.vtt).length) ? { atlases: [], maps: [], levels: [], puts: [] } : uniqueMapNames(map.buildPlan(a, { mode: 'new', atlas, parent: target.parent, name: '' }), map.mapView)
       const bad = map.validatePlan(a, plan)
       if (bad.length) throw new Error(bad.join('；'))
-      const placed = await map.placePlan(a, plan, { open: false })
+      const placed = await map.placePlan(a, plan, { open: false, ...(signal ? { signal } : {}) })
       const got = new Set(Object.values(a.vtt).flatMap((v) => v.scenes.map((s) => s.library?.map)).filter((x): x is string => !!x))
       for (const m of asked) if (!got.has(m)) out.failed.push({ pick, map: m, reason: NOT_GIVEN })
       out.landed += asked.filter((m) => got.has(m)).length

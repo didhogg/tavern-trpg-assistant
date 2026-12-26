@@ -61,7 +61,7 @@ interface Deps {
   importScenes: (drafts: readonly SceneDraft[], target: { atlas: string | null; folder?: string | null; parent: string | null; name: string; quiet?: boolean }) => Promise<string[]>
   /** 给导进来的资料表各放一篇笔记（folder = 和地图同名的文件夹；null = 最外层）。 */
   /** 资料库那本书的正文切成笔记放进来、挂到图钉上（newScenes = 这次新放进来的图）。 */
-  putBook: (book: BookImport, opts: { newScenes: ReadonlySet<string>; source: string }) => Promise<{ notes: number; problems: string[] }>
+  putBook: (book: BookImport, opts: { newScenes: ReadonlySet<string>; source: string; signal?: AbortSignal }) => Promise<{ notes: number; problems: string[] }>
   tableNotes: (list: ReadonlyArray<{ name: string; scene: string | null; source: string; item: string }>) => Promise<void>
   /** 日志进笔记库；from = 日志来自哪条来源（笔记上记下）。交回「原编号 → 落地编号」。 */
   importJournal: (text: string, from?: string, to?: { into?: readonly string[]; folders?: readonly Record<string, unknown>[] }) => Promise<{ count: number; ids: Record<string, string> }>
@@ -231,7 +231,7 @@ export function useMapImport(d: Deps) {
    * 中途任何一步出错 = 地图段整个退回导入前的样子（这次新建的地图集、图、层级、笔记一起退），原件留着可重试。
    * 成功后：没分配到任何地图 / 层级的来源不进存档，它这一批新存的原件字节清掉。
    */
-  async function placePlan(a: ImportAnalysis, plan: ImportPlan, opts: { open?: boolean } = {}): Promise<PlaceResult> {
+  async function placePlan(a: ImportAnalysis, plan: ImportPlan, opts: { open?: boolean; signal?: AbortSignal } = {}): Promise<PlaceResult> {
     const svc = d.svc()
     if (!svc) throw new Error('这个环境没有地图读取后台线程')
     // 记书的那份原件不是地图资料：不参加分配，单独按笔记用途记下
@@ -482,7 +482,7 @@ export function useMapImport(d: Deps) {
       if (placed.length) d.write((map) => putSources(map, withLinks([...hosts, ...placed], chosenLinks(a.relations?.links ?? [], plan.links))))
       if (a.book && bookDoc) {
         progress.value = { step: '写笔记', done: 0, total: 1 }
-        const wrote = await d.putBook(a.book, { newScenes: new Set(Object.values(res.maps)), source: bookDoc.id })
+        const wrote = await d.putBook(a.book, { newScenes: new Set(Object.values(res.maps)), source: bookDoc.id, ...(opts.signal ? { signal: opts.signal } : {}) })
         res.notes = wrote.notes
         res.problems.push(...wrote.problems)
       }

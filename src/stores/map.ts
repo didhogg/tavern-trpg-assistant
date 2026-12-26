@@ -2159,7 +2159,7 @@ export const useMapStore = defineStore('map', () => {
   const heldLayers = computed(() => [...allLayers.value, ...tableLayers.value])
   const tableApi = useMapTables({ app, raw, sources, everyLayer: computed(() => [...layerRead.value.layers, ...sourceLayerViews.value]), limited: () => local.value?.sight === 'limited', readOnly, write, remember: (step) => rememberStep(step) })
   /** 整本书的正文放进笔记：先把这本书的图读进来（图钉在里面），再一次写。 */
-  async function putBook(book: BookImport, opts: { newScenes: ReadonlySet<string>; source: string }): Promise<{ notes: number; problems: string[] }> {
+  async function putBook(book: BookImport, opts: { newScenes: ReadonlySet<string>; source: string; signal?: AbortSignal }): Promise<{ notes: number; problems: string[] }> {
     const maps = [...opts.newScenes].flatMap((id) => libraryKeys(byId.value.get(id), book).map((map) => ({ map, scene: id })))
     const ours = (ref: unknown): boolean => typeof ref === 'string' && ref.split('#')[0] === `${book.prop}:${book.corpus}`
     const scenesOfBook = new Set(sources.value.filter((s) => s.location?.kind === 'library' && s.location.pack === book.set && ours(s.location.ref)).flatMap((s) => s.uses.flatMap((u) => (u.scene ? [u.scene] : []))))
