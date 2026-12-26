@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 左栏【要素】的「场景物件」和「头顶」（单元 3A，设计 §2）：分类、逐条列、单个和整类开关、点名字定位。
 //   显示什么只读 map.sceneObjects（core/map/scene-view.ts）；勾只记在本机。
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive } from 'vue'
 import { VIEW_CATEGORIES, withCategory, withItem, type ViewItem } from '../../core/map/scene-view'
 import { useMapStore } from '../../stores/map'
 import Checkbox from '../kit/Checkbox.vue'
@@ -24,16 +24,16 @@ function setGroup(g: { id: (typeof VIEW_CATEGORIES)[number]['id']; all: ViewItem
 const setOne = (i: ViewItem, on: boolean): void => map.setHidden(withItem(marks(), i, on))
 /** 点名字：不改勾选，定位过去并临时高亮这一件。 */
 function focus(i: ViewItem): void {
-  map.pickedObject = i.key
+  map.select('object', i.key)
   const s = i.shape, at = s.type === 'segment' ? { x: (s.c[0] + s.c[2]) / 2, y: (s.c[1] + s.c[3]) / 2 } : s.type === 'rect' ? { x: s.x + s.width / 2, y: s.y + s.height / 2 } : s.type === 'point' ? { x: s.x, y: s.y } : null
   if (at && map.current) nav.pendingFocus = { ...at, scene: map.current._id }
 }
-watch(() => [map.current?._id, map.level?._id, map.local?.sight], () => { map.pickedObject = null })
+const picked = computed(() => (map.selected?.kind === 'object' ? map.selected.id : null))
 const toggle = (id: string): void => { if (!open.delete(id)) open.add(id) }
 </script>
 
 <template>
-  <div v-if="groups.length" class="mn-objs" data-testid="map-objs" @keydown.esc="map.pickedObject = null">
+  <div v-if="groups.length" class="mn-objs" data-testid="map-objs" @keydown.esc="map.clearSelection()">
     <p class="mn-objs__head">场景物件</p>
     <template v-for="g in groups" :key="g.id">
       <p v-if="g.id === 'head'" class="mn-objs__head">头顶</p>
@@ -44,7 +44,7 @@ const toggle = (id: string): void => { if (!open.delete(id)) open.add(id) }
         <span class="mn-objs__count">{{ g.all.length }}</span>
       </div>
       <template v-if="open.has(g.id) || query.trim()">
-        <div v-for="i in g.rows" :key="i.key" class="mn-objs__row mn-objs__item" :class="{ 'is-picked': map.pickedObject === i.key }">
+        <div v-for="i in g.rows" :key="i.key" class="mn-objs__row mn-objs__item" :class="{ 'is-picked': picked === i.key }">
           <Checkbox :model-value="i.checked" :label="i.name" :data-testid="`map-objs-item-${i.key}`" @update:model-value="setOne(i, $event)" />
           <button class="mn-objs__name" type="button" @click="focus(i)">{{ i.name }}<span v-if="i.off" class="mn-objs__note">关着</span><span v-if="i.secret" class="mn-objs__note">秘密</span></button>
         </div>

@@ -182,3 +182,36 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
   const narrative = items.filter((i) => i.category === 'pin' || i.category === 'token' || named.has(i.key) || !!ask.held?.has(i.key))
   return { items, paint: items.filter((i) => i.checked), narrative }
 }
+
+/** 画布上这一点点到了哪几件（只在画出来的里面找），上面的在前。tolerance = 画布像素。 */
+export function hitObjects(items: readonly ViewItem[], x: number, y: number, tolerance: number): ViewItem[] {
+  const rank: Record<ViewCategory, number> = { token: 0, pin: 1, door: 2, secret: 2, window: 2, light: 3, sound: 4, drawing: 5, tile: 6, head: 7, region: 8, wall: 9 }
+  const toSegment = (ax: number, ay: number, bx: number, by: number): number => {
+    const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy, t = len ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len)) : 0
+    return Math.hypot(x - (ax + t * dx), y - (ay + t * dy))
+  }
+  const inPolygon = (points: number[]): boolean => {
+    let inside = false
+    for (let i = 0, j = points.length - 2; i < points.length; j = i, i += 2) {
+      const xi = points[i]!, yi = points[i + 1]!, xj = points[j]!, yj = points[j + 1]!
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+    }
+    return inside
+  }
+  const inArea = (shape: Row): boolean => Array.isArray(shape.points) ? inPolygon(shape.points as number[])
+    : typeof shape.radius === 'number' ? Math.hypot(x - num(shape.x), y - num(shape.y)) <= shape.radius
+      : x >= num(shape.x) && x <= num(shape.x) + num(shape.width) && y >= num(shape.y) && y <= num(shape.y) + num(shape.height)
+  return items.filter((i) => {
+    const s = i.shape
+    if (s.type === 'segment') return toSegment(...s.c) <= tolerance
+    if (s.type === 'point') return Math.hypot(x - s.x, y - s.y) <= tolerance * 1.5
+    if (s.type === 'rect') {
+      const a = (-s.rotation * Math.PI) / 180, cx = s.x + s.width / 2, cy = s.y + s.height / 2
+      const px = cx + (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a), py = cy + (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a)
+      return px >= s.x && px <= s.x + s.width && py >= s.y && py <= s.y + s.height
+    }
+    // 区域的孔洞不算点中
+    if (s.type === 'area') return s.shapes.some((shape) => !shape.hole && inArea(shape)) && !s.shapes.some((shape) => shape.hole === true && inArea(shape))
+    return false
+  }).sort((a, b) => rank[a.category] - rank[b.category])
+}

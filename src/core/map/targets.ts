@@ -24,7 +24,7 @@ export const TARGET_KINDS: readonly TargetKindDef[] = [
 ]
 export const kindDef = (kind: string): TargetKindDef | undefined => TARGET_KINDS.find((k) => k.kind === kind)
 
-const EMBEDDED_LABEL: Record<string, string> = { tiles: '图块', drawings: '手画', notes: '地图笔记标记', walls: '墙', regions: '区域' }
+const EMBEDDED_LABEL: Record<string, string> = { tiles: '图块', drawings: '手画', notes: '地图笔记标记', walls: '墙', regions: '区域', lights: '光源', sounds: '声音', tokens: '棋子', levels: '楼层' }
 export interface EmbeddedInfo { name: string; exists: boolean }
 
 /** 地图里一件嵌入物（图块、笔记图钉、墙、区域、手画）：在不在、叫什么。场景不在 / 这件已删 = exists:false（药丸变灰「找不到了」），不猜名字。 */
@@ -34,7 +34,9 @@ export function embeddedInfo(scene: unknown, field: string, id: string, noteName
   const hit = (scene[field] as unknown[]).find((x) => object(x) && x._id === id)
   if (!object(hit)) return { name: base, exists: false }
   if (field === 'notes') { const n = str(hit.entryId) ? noteName?.(str(hit.entryId)) : null; return { name: n ? `笔记图钉 · ${n}` : '笔记图钉', exists: true } }
-  if (field === 'regions') return { name: str(hit.name) || base, exists: true }
+  if (field === 'regions' || field === 'tokens') return { name: str(hit.name) || base, exists: true }
+  // 暗门叫「墙」：名字会进限知下的关联列表
+  if (field === 'walls') return { name: hit.door === 1 ? '门' : base, exists: true }
   if (field === 'tiles') { const t = object(hit.texture) ? str(hit.texture.src) : ''; const file = t ? decodeURIComponent(t.split('/').pop() ?? '').replace(/\.[a-z0-9]+$/i, '') : ''; return { name: file && !/^[0-9a-f]{20,}$/i.test(file) ? `图块 · ${file}` : base, exists: true }
   }
   return { name: base, exists: true }

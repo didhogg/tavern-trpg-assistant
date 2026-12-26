@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 场景文档原样造 */
 // sceneView：归层、版本、秘密、头顶、分类只算一次；限知下看不到的不在任何一份结果里。
 import { describe, expect, it } from 'vitest'
-import { categoryMark, sceneView, withAll, withItem } from '../../src/core/map/scene-view'
+import { categoryMark, hitObjects, sceneView, withAll, withItem } from '../../src/core/map/scene-view'
 
 const W = (id: string, more: Record<string, unknown> = {}): any => ({ _id: id, c: [0, 0, 10, 0], ...more })
 const trpg = (v: Record<string, unknown>) => ({ flags: { 'trpg-assistant': v } })
@@ -41,6 +41,14 @@ describe('sceneView', () => {
     expect(ids(view(false).narrative)).toEqual(['gob', 'named', 'pin', 'spy'])
     expect(ids(view(false, [], ['walls:door']).narrative)).toEqual(['door', 'gob', 'named', 'pin', 'spy'])
     expect(ids(view(false, [categoryMark('token')]).narrative)).toContain('gob')
+  })
+  it('点选：只点画出来的，门优先于墙；区域的孔洞点不中', () => {
+    const v = view(false, [categoryMark('wall')])
+    expect(hitObjects(v.paint, 5, 1, 3).map((i) => i.category)).toEqual(['token', 'pin', 'door', 'secret', 'window', 'wall', 'wall'])
+    expect(hitObjects(view(false).paint, 600, 600, 3)).toEqual([])
+    const holed: any = { key: 'regions:r', category: 'region', shape: { type: 'area', shapes: [{ x: 0, y: 0, width: 100, height: 100 }, { x: 40, y: 40, width: 20, height: 20, hole: true }] } }
+    expect(hitObjects([holed], 10, 10, 1).length).toBe(1)
+    expect(hitObjects([holed], 50, 50, 1).length).toBe(0)
   })
   it('全显不带头顶、全隐连头顶；单件开关在整类开着和关着时都对', () => {
     const all = sceneView(scene, { level: 'L1', limited: false, marks: new Set(withAll(new Set(), view(false).items, true)) })
