@@ -26,6 +26,12 @@ export interface SourceUse {
   as: 'base' | 'data' | 'notes' | 'table'
   scene?: string
   level?: string
+  /** VTT 来源才写（单元 3A §5.7）：root = 整张建出来的（只有它能被覆盖）；fragment = 拆出、搬出的部分；attachment = 额外挂上来的。没写 = 早先的存档。 */
+  origin?: 'root' | 'fragment' | 'attachment'
+  /** 只写在 root 上：这张整图的固定编号。覆盖不换；复制到别处换新号。一栋楼由几份 UVTT 拼成的写同一个。 */
+  instance?: string
+  /** 只写在 fragment 上：从哪张整图拆出来、原来是哪一层（覆盖时跟着换号）。 */
+  from?: { instance: string; level: string }
   /**
    * 这份来源里只有哪一部分属于这张图（FVTT 导出里的场景 _id）：同一份 FVTT 来源可以挂到好几张图（一批导入多张图），
    * 各张图只显示自己场景名下的内嵌集合（图钉、墙、灯…），不串。没写（旧导入）= 照旧，来源里全部子层都出。

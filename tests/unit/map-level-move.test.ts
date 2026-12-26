@@ -26,13 +26,14 @@ describe('搬层级', () => {
     const [a, b] = [m.scenes.find((s) => s._id === 'A')!, m.scenes.find((s) => s._id === 'B')!]
     expect(a.levels.map((l) => l._id)).toEqual(['L1'])
     expect(a.initialLevel).toBeNull()
-    expect(b.levels.map((l) => [l._id, l.sort])).toEqual([['M1', 3], ['L2', 4]])
+    expect(r.level).not.toBe('L2') // 搬到别的图一律给新层号
+    expect(b.levels.map((l) => [l._id, l.sort])).toEqual([['M1', 3], [r.level, 4]])
     expect(a.walls).toEqual([{ _id: 'w2', c: [0, 0, 2, 2], levels: ['L1'] }, { _id: 'w3', c: [0, 0, 3, 3], levels: [] }])
-    expect((b as { walls?: unknown }).walls).toEqual([{ _id: 'w1', c: [0, 0, 1, 1], levels: ['L2'] }, { _id: 'w2', c: [0, 0, 2, 2], levels: ['L2'] }])
-    expect(m.layers).toEqual([{ id: 'old', scene: 'B', level: 'L2', name: '旧层' }, { id: 'keep', scene: 'A', name: '整张' }])
-    expect(m.positions[0]).toMatchObject({ scene: 'B', level: 'L2' })
-    expect(m.sources[0]!.uses).toEqual([{ as: 'data', scene: 'B', level: 'L2', view: { towns: { visible: false } } }, { as: 'data', scene: 'A' }, { as: 'notes' }])
-    const newId = sourceLayerId(S, 'data:B:L2', 'towns')
+    expect((b as { walls?: unknown }).walls).toEqual([{ _id: 'w1', c: [0, 0, 1, 1], levels: [r.level] }, { _id: 'w2', c: [0, 0, 2, 2], levels: [r.level] }])
+    expect(m.layers).toEqual([{ id: 'old', scene: 'B', level: r.level, name: '旧层' }, { id: 'keep', scene: 'A', name: '整张' }])
+    expect(m.positions[0]).toMatchObject({ scene: 'B', level: r.level })
+    expect(m.sources[0]!.uses).toEqual([{ as: 'data', scene: 'B', level: r.level, view: { towns: { visible: false } } }, { as: 'data', scene: 'A' }, { as: 'notes' }])
+    const newId = sourceLayerId(S, `data:B:${r.level}`, 'towns')
     expect((b.flags as Record<string, { relatedPlaces: string[] }>)['trpg-assistant']!.relatedPlaces).toEqual([`${newId}/1`])
     expect(JSON.stringify(m.journal)).toContain(`${newId}/1`)
     expect(JSON.stringify(m)).not.toContain(oldId)
@@ -65,9 +66,9 @@ describe('搬层级', () => {
     expect(m.positions[0]).toEqual({ who: 'p', scene: 'C', level: 'K' })
     expect(m.sources[0]!.uses).toEqual([{ as: 'data', scene: 'C', level: 'K' }])
     expect(JSON.stringify(m.scenes[1])).toContain('scene:B')
-    const after = moveLevel(m, 'C', 'K', 'B', true).map as typeof raw
-    expect(after.scenes[1]!.levels.map((l) => l._id)).toEqual(['M1', 'K'])
-    expect(after.sources[0]!.uses).toEqual([{ as: 'data', scene: 'B', level: 'K' }])
+    const moved = moveLevel(m, 'C', 'K', 'B', true), after = moved.map as typeof raw
+    expect(after.scenes[1]!.levels.map((l) => l._id)).toEqual(['M1', moved.level])
+    expect(after.sources[0]!.uses).toEqual([{ as: 'data', scene: 'B', level: moved.level }])
     expect(() => pinToOnlyLevel({ ...raw, scenes: [{ ...raw.scenes[0]!, levels: [{ _id: 'K' }, { _id: 'K2' }] }, raw.scenes[1]!] }, 'C', 'B')).toThrow(/只有一层/)
   })
 })
@@ -94,7 +95,7 @@ describe('搬层：同名自动加序号与「会发生什么」的数字', () =
   it('只算不写：同编号物件冲突 = 红字原因（写明是哪一类）；只有一层 = 引导文字；能搬 = 带结果', () => {
     const clash = block(); (clash.scenes[1] as Record<string, unknown>).walls = [{ _id: 'w1', c: [0, 0, 9, 9], levels: ['M1'] }]
     const bad = levelMoveImpact(clash, 'A', 'L2', 'B')
-    expect(bad).toEqual({ ok: false, why: '目标图里已经有同编号的墙，无法搬过去' })
+    expect(bad).toEqual({ ok: false, why: '目标图里已经有同编号的东西，无法搬过去：墙 w1' })
     const one = levelMoveImpact(block(), 'B', 'M1', 'A')
     expect(one.ok).toBe(false)
     expect(!one.ok && one.why).toMatch(/只有这一层.*并入.*改上级或移至其他集/)

@@ -172,7 +172,7 @@ export function personRefs(doc: unknown): string[] {
 }
 
 /** 另存成新底本：整份换新编号（场景、图层、笔记、笔记文件夹），挂接和文件夹指向一并换过来；要素编号在新图层里不会撞，保留。 */
-export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: string; preset?: NotePreset } = {}): BaseDocs {
+export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: string; preset?: NotePreset; /** 整图固定编号的旧 → 新（同一批放入的图共用）。 */ instances?: ReadonlyMap<string, string> } = {}): BaseDocs {
   const ids = new Map<string, string>()
   // 同一批里别的图也带着的同一篇笔记 / 文件夹：编号由批次身份表先定好（note-batch.ts），这里不再各起各的
   for (const [old, now] of opts.preset?.notes ?? []) ids.set(old, now)
@@ -188,6 +188,10 @@ export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: str
   const noted = (props: unknown): { properties?: Doc } => (isObject(props) && 'note' in props ? { properties: { ...props, note: mapNote(props.note) } } : {})
   for (const l of d.layers) re(l.id)
   for (const s of d.sources) re(s.id)
+  // 整图的固定编号复制时换新的，跟着走的拆出记录按同一张表换；整图没一起带的照留（对不上 = 普通外来楼层）
+  const instances = new Map<string, string>(opts.instances)
+  for (const s of d.sources) for (const u of Array.isArray(s.uses) ? s.uses as unknown as SourceUse[] : []) if (u.instance && usedHere(u as unknown as Doc, d.scene._id) && !opts.instances?.has(u.instance)) instances.set(u.instance, newId())
+  const reinstance = (u: SourceUse): SourceUse => ({ ...u, ...(u.instance ? { instance: instances.get(u.instance) ?? u.instance } : {}), ...(u.from ? { from: { ...u.from, instance: instances.get(u.from.instance) ?? u.from.instance } } : {}) })
   // 场景里的官方地图笔记标记（Scene.notes 的 entryId / pageId）：entryId 跟着笔记换新，pageId 不变（页编号只在笔记里唯一）
   const pins = Array.isArray(d.scene.notes) ? { notes: d.scene.notes.map((p) => (isObject(p) && typeof p.entryId === 'string' && ids.has(p.entryId) ? { ...p, entryId: ids.get(p.entryId) } : p)) } : {}
   const scene = { ...structuredClone(d.scene), ...pins, _id: sceneId, ...(typeof d.scene.journal === 'string' ? { journal: mapNote(d.scene.journal) } : {}) }
@@ -220,7 +224,7 @@ export function reIdDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: str
   // 来源记录：换新编号，用途改挂新场景（楼层编号随场景原样保留），工程指向一并换；原件表（哈希、原路径）和读法原样，读取缓存照样共用
   const sources = d.sources.map((s) => {
     const c = rerefs(structuredClone(s) as unknown as SourceDoc, (id) => ids.get(id)) as unknown as Doc
-    const uses = (Array.isArray(c.uses) ? c.uses as Doc[] : []).filter((u) => usedHere(u, d.scene._id)).map((u) => u.as === 'table' ? { as: 'table', ...(u.scene === d.scene._id ? { scene: sceneId } : {}) } : remapBackup({ ...u, scene: sceneId } as unknown as SourceUse, (id) => ids.get(id)) as unknown as Doc)
+    const uses = (Array.isArray(c.uses) ? c.uses as Doc[] : []).filter((u) => usedHere(u, d.scene._id)).map((u) => u.as === 'table' ? { as: 'table', ...(u.scene === d.scene._id ? { scene: sceneId } : {}) } : remapBackup(reinstance({ ...u, scene: sceneId } as unknown as SourceUse), (id) => ids.get(id)) as unknown as Doc)
     const edits = isObject(c.edits) ? { edits: Object.fromEntries(Object.entries(c.edits).map(([k, e]) => [k, isObject(e) ? { ...e, ...noted(e.properties) } : e])) } : {}
     return { ...mapSourceNotes(c, (id) => ids.get(id) ?? id), ...edits, id: ids.get(String(s.id))!, uses, ...(typeof c.parent === 'string' && ids.has(c.parent) ? { parent: ids.get(c.parent) } : {}) }
   })
@@ -263,7 +267,7 @@ export interface Instance {
   /** 凭来源编号写成的图层编号，换回改写后的原编号（reIdDocs 给的是随机编号）。 */
   layers: PrefixPair[]
 }
-export function instanceOf(d: BaseDocs, newId: () => string, opts: { sceneId?: string; preset?: NotePreset } = {}): Instance {
+export function instanceOf(d: BaseDocs, newId: () => string, opts: { sceneId?: string; preset?: NotePreset; /** 整图固定编号的旧 → 新（同一批放入的图共用）。 */ instances?: ReadonlyMap<string, string> } = {}): Instance {
   const out = reIdDocs(d, newId, opts)
   const uses: PrefixPair[] = [], sources: PrefixPair[] = []
   d.sources.forEach((s, i) => {
@@ -294,6 +298,6 @@ export function finishInstance(x: Instance, extra: readonly PrefixPair[] = []): 
  * 用途键里带着场景编号（data:<场景>:<层>），场景换了新编号，用途前缀也按每一处用途单独换，不只换来源编号。
  * 作者原编号（场景 flags 里的库图身份）、图片 / 原件哈希、条目内容原样保留；传进来的 docs 不被改动。
  */
-export function instantiateDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: string; preset?: NotePreset } = {}): BaseDocs {
+export function instantiateDocs(d: BaseDocs, newId: () => string, opts: { sceneId?: string; preset?: NotePreset; /** 整图固定编号的旧 → 新（同一批放入的图共用）。 */ instances?: ReadonlyMap<string, string> } = {}): BaseDocs {
   return finishInstance(instanceOf(d, newId, opts))
 }

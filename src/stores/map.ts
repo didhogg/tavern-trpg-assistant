@@ -1,5 +1,6 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
+import { levelsOfObject, ownerKeys } from '../core/map/content/ownership'
 import { effectiveIcon } from '../core/map/icon-resolve'
 import { shownColor } from '../core/map/layer-draw'
 import { bookOfScene, noteBooks, sameBook, type Book } from '../core/map/book-origin'
@@ -555,8 +556,12 @@ export const useMapStore = defineStore('map', () => {
     const at = writeContext(), snapshot = structuredClone(raw.value) as Record<string, unknown>, was = JSON.stringify(snapshot), st = local.value, seen = st ? { scene: st.scene, atlas: st.atlas, lastScene: { ...st.lastScene } } : null
     const back = (): void => { write(() => snapshot); if (seen && local.value) Object.assign(local.value, { ...seen, lastScene: { ...seen.lastScene } }) }
     try { await fn() } catch (e) { if (writeContext() === at && JSON.stringify(raw.value) !== was) back(); throw e }
-    const done = JSON.stringify(raw.value)
-    if (done === was) return null
+    if (JSON.stringify(raw.value) === was) return null
+    return guardedBack(back)
+  }
+  /** 现在这份存档的撤销函数：之后换了战役、又改过、或只读，就拒绝并说明。 */
+  function guardedBack(back: () => void): () => void {
+    const at = writeContext(), done = JSON.stringify(raw.value)
     return () => {
       if (readOnly.value) throw new Error('只读，不能改')
       if (writeContext() !== at) throw new Error('已经换了战役或存档分支，不能撤销')
@@ -801,8 +806,10 @@ export const useMapStore = defineStore('map', () => {
     for (const id of ids) { const s = readMap(next).view.scenes.find((x) => x._id === id); if (s) next = replaceScene(next, await kernel({ kind: 'clean', data: s as Record<string, unknown> })) }
     return next
   }
+  /** 撤销提示：和 tracked 同一套保护——这之后又改过，就不整体换回去。写完以后立刻调用。 */
   const undoWith = (msg: string, snapshot: Record<string, unknown>, after?: () => void): void => {
-    useToastStore().undoable(msg, () => { if (readOnly.value) return; try { write(() => snapshot); after?.() } catch (e) { useToastStore().error(`撤销没成功：${e instanceof Error ? e.message : String(e)}`) } })
+    const undo = guardedBack(() => { write(() => snapshot); after?.() })
+    useToastStore().undoable(msg, () => { try { undo() } catch (e) { useToastStore().error(e instanceof Error ? e.message : String(e)) } })
   }
   const levelNameOf = (sceneId: string, levelId: string): string => levelsOf(sceneOrThrow(sceneId)).find((l) => l._id === levelId)?.name ?? ''
   /** 现在画布正看着这一层吗（搬走后要跟过去，不黑屏）。 */
@@ -828,7 +835,7 @@ export const useMapStore = defineStore('map', () => {
     const snapshot = structuredClone(raw.value) as Record<string, unknown>
     const levelName = levelNameOf(from, levelId), toName = sceneOrThrow(to).name
     const viewing = viewingLevel(from, levelId)
-    const r = moveLevel(raw.value, from, levelId, to)
+    const r = moveLevel(raw.value, from, levelId, to, false, undefined, await importApi.originalLevels(from))
     const next = await settleScenes(r.map, r.touched)
     const was = local.value ? { scene: local.value.scene, atlas: local.value.atlas, levels: { ...local.value.levels } } : null
     write(() => next)
@@ -857,7 +864,7 @@ export const useMapStore = defineStore('map', () => {
     const data: Record<string, unknown> = { _id, name, folder, sort: endSort(raw.value, folder, parent), flags: flagsFor(parent, null), ...(src.width ? { width: src.width, height: src.height } : {}), ...(isObject((src as Record<string, unknown>).grid) ? { grid: structuredClone((src as Record<string, unknown>).grid) } : {}) }
     const fresh = await kernel({ kind: 'create', data, background: null })
     // 新图建出来自带的那一层空层先去掉（编号是官方固定的，和原图第一层同号），只留搬过来的那一层
-    const r = moveLevel(addScene(raw.value, { ...fresh, levels: [] }), from, levelId, _id)
+    const r = moveLevel(addScene(raw.value, { ...fresh, levels: [] }), from, levelId, _id, false, undefined, await importApi.originalLevels(from))
     const scenes = (r.map.scenes as Record<string, unknown>[]).map((s) => (s._id === _id ? { ...s, initialLevel: r.level } : s))
     const next = await settleScenes({ ...r.map, scenes }, r.touched)
     const was = local.value ? { scene: local.value.scene, atlas: local.value.atlas, levels: { ...local.value.levels } } : null
@@ -876,7 +883,7 @@ export const useMapStore = defineStore('map', () => {
   async function mergeMap(from: string, into: string): Promise<{ level: string; warnings: string[]; renamed: { from: string; to: string } | null }> {
     const snapshot = structuredClone(raw.value) as Record<string, unknown>
     const fromName = sceneOrThrow(from).name, intoName = sceneOrThrow(into).name
-    const r = mergeMapPlan(raw.value, from, into)
+    const r = mergeMapPlan(raw.value, from, into, await importApi.originalLevels(from))
     const next = await settleScenes(r.map, [into, ...r.movedUp])
     const was = local.value ? { scene: local.value.scene, atlas: local.value.atlas, levels: { ...local.value.levels } } : null
     const viewing = current.value?._id === from
@@ -1690,10 +1697,12 @@ export const useMapStore = defineStore('map', () => {
   /** 整张图这个视角看得见的东西。 */
   const thingsOf = (sceneId: string): ReturnType<typeof sceneThings> => sceneThings(byId.value.get(sceneId), { limited: limitedNow() }, facesOf(sceneId))
   /** 这件东西是谁、怎么打开、改到哪里（core/map/scene-object.ts，只此一处）。 */
+  /** 场景原件里这一件写的楼层。 */
+  const levelsOfDoc = (ref: { scene: string; collection: string; id: string }): string[] => { const list = (byId.value.get(ref.scene) as unknown as Record<string, Array<Record<string, unknown>> | undefined> | undefined)?.[ref.collection]; const x = list?.find((o) => o._id === ref.id); return x ? levelsOfObject(x) : [] }
   function sceneObject(ref: { scene: string; collection: string; id: string }): ResolvedObject {
     const sources = mapSourcesRaw(), t = thingsOf(ref.scene).byKey.get(`${ref.collection}:${ref.id}`)
     const loaded = !unreadScenes.value.has(ref.scene)
-    return resolveSceneObject(ref, { userPin: !!t?.pinned, keys: (sourceKeys.value.get(objectKey(ref.scene, ref.collection, ref.id)) ?? []).map((x) => x.key), covered: coveredByVtt(sources, ref.scene), loaded })
+    return resolveSceneObject(ref, { userPin: !!t?.pinned, keys: ownerKeys(sources, (sourceKeys.value.get(objectKey(ref.scene, ref.collection, ref.id)) ?? []).map((x) => x.key), levelsOfDoc(ref)), covered: coveredByVtt(sources, ref.scene), loaded })
   }
   /** 带场景物件的来源还没读出来的那几张图。 */
   const unreadScenes = computed(() => new Set([

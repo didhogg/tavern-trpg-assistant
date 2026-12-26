@@ -4,6 +4,8 @@
 import { useKeyOf, type SourceDoc } from '../sources/records'
 import type { LayerSetting, SourceUse } from '../sources/types'
 import { baseSource } from './bases'
+import { isVttReader } from './ownership'
+import { docId } from '../ids'
 import type { ImportAnalysis } from './import'
 import type { ImportPlan, Ref } from './plan'
 
@@ -30,7 +32,14 @@ export function sourceUses(a: ImportAnalysis, plan: ImportPlan, ids: UseIds): Ma
   }
   /** 一份来源里好几张底图、只用其中几张：没用到的记「去掉」，免得一起画出来。 */
   const unused = (keys: readonly string[], source: string): Record<string, LayerSetting> => { const chosen = new Set(keys.filter((k) => baseSource(k) === source).map(ids.baseItem)); return Object.fromEntries((ids.basesOf?.(source) ?? []).filter((i) => !chosen.has(i)).map((i) => [i, { removed: true, purged: true }])) }
-  for (const m of plan.maps) if (m.fvtt) use(m.fvtt.source, { as: 'data', scene: ids.fvttMap(m.key), part: m.fvtt.scene })
+  /** VTT 原件：为这次新建的图放的 = 整图（root）；放到已有的图上 = 挂上去的（attachment）。别的格式不写。 */
+  const instances = new Map(plan.maps.map((m) => [m.key, docId()]))
+  const origin = (source: string, map: Ref | null): { origin?: 'root' | 'attachment'; instance?: string } => {
+    if (!isVttReader(a.docs.find((d) => d.id === source)?.reader)) return {}
+    const instance = map && 'key' in map ? instances.get(map.key) : undefined
+    return instance ? { origin: 'root', instance } : { origin: 'attachment' }
+  }
+  for (const m of plan.maps) if (m.fvtt) use(m.fvtt.source, { as: 'data', scene: ids.fvttMap(m.key), part: m.fvtt.scene, ...origin(m.fvtt.source, { key: m.key }) })
   for (const l of plan.levels) {
     const scene = ids.map(l.map)
     const level = ids.level({ key: l.key })
@@ -41,13 +50,13 @@ export function sourceUses(a: ImportAnalysis, plan: ImportPlan, ids: UseIds): Ma
       const view = { ...unused(l.bases!, baseSource(b)), ...(several ? { [ids.baseItem(b)]: { order: i, ...(of ? { backupOf: { source: baseSource(of), item: ids.baseItem(of) } } : {}) } } : {}) }
       use(baseSource(b), { as: 'base', scene, level, ...(Object.keys(view).length ? { view } : {}) })
     }
-    if (l.uvtt) { use(l.uvtt, { as: 'base', scene, level }); use(l.uvtt, { as: 'data', scene }) }
+    if (l.uvtt) { use(l.uvtt, { as: 'base', scene, level, ...origin(l.uvtt, l.map) }); use(l.uvtt, { as: 'data', scene, ...origin(l.uvtt, l.map) }) }
   }
   for (const put of plan.puts) {
     if (put.as === 'notes') use(put.source, { as: 'notes' }) // 日志进笔记库：原件跟着这条来源留在本战役
     if (put.as === 'table') use(put.source, { as: 'table', ...(put.map ? { scene: ids.map(put.map) } : {}) })
-    if (put.as === 'base') { const key = put.item === undefined ? put.source : `${put.source}#${put.item}`, mates = plan.puts.flatMap((x) => (x.as === 'base' && x.source === put.source && x.map.id === put.map.id && x.level.id === put.level.id ? [x.item === undefined ? x.source : `${x.source}#${x.item}`] : [])); const view = { ...unused(mates, put.source), ...(put.order !== undefined ? { [ids.baseItem(key)]: { order: put.order } } : {}) }; use(put.source, { as: 'base', scene: put.map.id, level: put.level.id, ...(Object.keys(view).length ? { view } : {}) }) }
-    if (put.as === 'data') use(put.source, { as: 'data', scene: ids.map(put.map), ...(put.level ? { level: ids.level(put.level) } : {}), ...(put.part ? { part: put.part } : {}), ...(put.place ? { place: put.place } : {}), ...(put.hide?.length ? { view: Object.fromEntries(put.hide.map((k) => [k, { removed: true, purged: true }])) } : {}) })
+    if (put.as === 'base') { const key = put.item === undefined ? put.source : `${put.source}#${put.item}`, mates = plan.puts.flatMap((x) => (x.as === 'base' && x.source === put.source && x.map.id === put.map.id && x.level.id === put.level.id ? [x.item === undefined ? x.source : `${x.source}#${x.item}`] : [])); const view = { ...unused(mates, put.source), ...(put.order !== undefined ? { [ids.baseItem(key)]: { order: put.order } } : {}) }; use(put.source, { as: 'base', ...origin(put.source, null), scene: put.map.id, level: put.level.id, ...(Object.keys(view).length ? { view } : {}) }) }
+    if (put.as === 'data') use(put.source, { as: 'data', scene: ids.map(put.map), ...origin(put.source, put.map), ...(put.level ? { level: ids.level(put.level) } : {}), ...(put.part ? { part: put.part } : {}), ...(put.place ? { place: put.place } : {}), ...(put.hide?.length ? { view: Object.fromEntries(put.hide.map((k) => [k, { removed: true, purged: true }])) } : {}) })
   }
   for (const c of a.docs.filter((x) => x.parent)) for (const u of uses.get(c.parent!) ?? []) if (u.as === 'data') use(c.id, u)
   return uses

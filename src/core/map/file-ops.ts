@@ -121,6 +121,8 @@ function reuse(raw: unknown, ref: { source: string; use: string }, to: Place, mo
     // 移：用途自己的设置（显示、样式…）带过去；加：新的一处从头开始，只带「用这份来源的哪一部分」
     const mine: SourceUse = { ...(mode === 'move' ? at : { as: at.as, ...(at.part ? { part: at.part } : {}), ...(at.as === 'base' && at.view ? { view: structuredClone(at.view) } : {}) }), scene: to.scene, ...(to.level ? { level: to.level } : {}) }
     if (!to.level) delete (mine as { level?: string }).level
+    // 覆盖资格不跟着走：到了别的图、或另放出来的一份，一律是挂上去的；同一张图里挪层身份不变
+    if ((rec.reader === 'fvtt' || rec.reader === 'uvtt') && (mode === 'also' || to.scene !== at.scene)) mine.origin = 'attachment'
     if (mode === 'move') pairs.push([layerPrefix(rec.id, at), layerPrefix(rec.id, mine)])
     if (independent) {
       const id = docId()

@@ -14,7 +14,7 @@ const vtt = new WeakMap<object, Map<string, SourceUse[]>>()
 function vttSources(sources: unknown): Map<string, SourceUse[]> {
   if (!Array.isArray(sources)) return new Map()
   let m = vtt.get(sources)
-  if (!m) { m = new Map(sources.flatMap((s): Array<[string, SourceUse[]]> => (isRow(s) && typeof s.id === 'string' && (s.reader === 'fvtt' || s.reader === 'uvtt') && Array.isArray(s.uses) ? [[s.id, s.uses.filter(isRow) as unknown as SourceUse[]]] : []))); vtt.set(sources, m) }
+  if (!m) { m = new Map(sources.flatMap((s): Array<[string, SourceUse[]]> => (isRow(s) && typeof s.id === 'string' && (s.reader === 'fvtt' || s.reader === 'uvtt') && Array.isArray(s.uses) ? [[s.id, s.uses.filter((u) => isRow(u) && u.origin !== 'attachment') as unknown as SourceUse[]]] : []))); vtt.set(sources, m) }
   return m
 }
 function legacy(sources: unknown, layerId: string): { scene: string; field: string } | null {

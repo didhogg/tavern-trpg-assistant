@@ -26,8 +26,9 @@ import { crsOf } from '../core/map/content/views'
 import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
 import type { ImageImport } from '../core/map/image-file'
 import { readGeoref, type Georef } from '../core/map/georef'
-import { nothingToWrite, planVtt, withoutSkipped } from '../core/map/content/vtt-plan'
-import { overwriteScene, replacedObjects } from '../core/map/content/vtt-overwrite'
+import { nothingToWrite, originOf, planVtt, withoutSkipped } from '../core/map/content/vtt-plan'
+import { overwriteScene, replaceScope } from '../core/map/content/vtt-overwrite'
+import { packOf, rootUses, type Origin, type Original } from '../core/map/content/ownership'
 import type { TargetRef } from '../core/map/refs'
 import { movedScenes, rekeyRefs, rekeySceneIds, type KeyPair } from '../core/map/feature-keys'
 import type { SceneDraft } from '../core/map/uvtt-scene'
@@ -100,6 +101,8 @@ interface Deps {
 const CANVAS = 4096
 
 /** 落地结果：临时编号 → 真编号（前端用它把预览里的节点对到建出来的图 / 层级）。 */
+/** 覆盖一张图的计划。 */
+export interface OverwritePlan { target: string; origin: Origin; original: Original; blocked?: string; warn?: string; replaced: TargetRef[]; seen: string }
 export interface PlaceResult { first: string | null; maps: Record<string, string>; levels: Record<string, string>; atlases: Record<string, string>; sources: string[]; dropped: string[]; /** 落地时发现的问题（例：图钉指的日志分不清是哪一份）：照实写，不阻止落地。 */ problems: string[]; /** 一起放进来的书：新笔记几篇。 */ notes?: number; /** 地图已写好、清理多余原件失败 = failed（不要重试导入）。 */ cleanup?: 'failed' }
 
 const isKey = (r: Ref): r is { key: string } => 'key' in r
@@ -230,40 +233,66 @@ export function useMapImport(d: Deps) {
   const check = (a: ImportAnalysis, plan: ImportPlan): string[] => validatePlan(a, plan, d.view.value)
 
   /**
-   * 覆盖前认出图上哪些物件是上一次来源带来的：场景文件 = 原件里的编号；UVTT = 对象上记着原件位置（ids = null，搬的时候现认）。
+   * 覆盖前认出原件里有什么：场景文件 = 原件里的物件和楼层编号；UVTT = 对象上记着原件位置、楼层看底图来源。
    * 早先版本导入的 UVTT 没记位置：UVTT 只会带来墙（含门窗）和灯，这两样整批换掉并在预览写明，别的一律当用户的留下。
    * 场景原件读不到 = 分不清哪些是用户的，不许覆盖（可以另存）。
    */
-  async function originalIds(target: string, isScene: boolean): Promise<{ ids: ReadonlySet<string> | null; blocked?: string; warn?: string }> {
+  async function originalOf(target: string, origin: Origin): Promise<{ original: Original; blocked?: string; warn?: string }> {
     const scene = d.byId.value.get(target) as unknown as Record<string, unknown> | undefined
-    if (!isScene) {
+    if (origin.kind === 'uvtt') {
       const objects = ['walls', 'lights'].flatMap((k) => (Array.isArray(scene?.[k]) ? scene[k] as Array<{ _id: string; flags?: Record<string, { kept?: unknown }> }> : []))
-      if (objects.some((x) => x.flags?.[MAP_FLAG]?.kept)) return { ids: null }
-      return { ids: new Set(objects.map((x) => x._id)), ...(objects.length ? { warn: '这张图是早先版本导入的，分不清哪些墙和灯是后来加的：现有的墙和灯会全部换掉，别的东西留下' } : {}) }
+      if (objects.some((x) => x.flags?.[MAP_FLAG]?.kept)) return { original: { ids: null, levels: null } }
+      return { original: { ids: new Set(objects.map((x) => x._id)), levels: null }, ...(objects.length ? { warn: '这张图是早先版本导入的，分不清哪些墙和灯是后来加的：现有的墙和灯会全部换掉，别的东西留下' } : {}) }
     }
-    for (const s of [...readSources(d.snapshot()).sources].reverse()) {
-      const use = s.reader === 'fvtt' ? s.uses.find((u) => u.scene === target && u.part) : undefined, f = use && s.files.find((x) => x.path === s.entry)
+    for (const { doc, use } of rootUses(readSources(d.snapshot()).sources, target, origin).reverse()) {
+      const f = doc.files.find((x) => x.path === doc.entry)
       if (!f) continue
       try {
-        const ids = new Set<string>()
+        const ids = new Set<string>(), levels = new Set<string>()
         const gather = (v: unknown): void => { if (Array.isArray(v)) v.forEach(gather); else if (v && typeof v === 'object') { const o = v as Record<string, unknown>; if (typeof o._id === 'string') ids.add(o._id); Object.values(o).forEach(gather) } }
         const find = (v: unknown): unknown => (Array.isArray(v) ? v.map(find).find(Boolean) : v && typeof v === 'object' ? ((v as { _id?: unknown })._id === use.part ? v : Object.values(v).map(find).find(Boolean)) : undefined)
-        gather(find(withSceneIds(JSON.parse(new TextDecoder().decode(await d.bytes(f))) as unknown)))
-        if (ids.size) return { ids }
+        const found = find(withSceneIds(JSON.parse(new TextDecoder().decode(await d.bytes(f))) as unknown)) as { levels?: unknown } | undefined
+        gather(found)
+        for (const l of Array.isArray(found?.levels) ? found.levels as Array<{ _id?: unknown }> : []) if (typeof l._id === 'string') levels.add(l._id)
+        // 早先版本的场景文件没有楼层表：整张图的楼层都算原件的
+        if (!levels.size) for (const l of (scene?.levels ?? []) as Array<{ _id: string }>) levels.add(l._id)
+        if (ids.size) return { original: { ids, levels } }
       } catch (e) { console.warn('[trpg-assistant] 读上一次的场景原件没成功', e) }
     }
-    return { ids: new Set(), blocked: '上一次导入的场景原件读不到，分不清哪些东西是后来加的，不能覆盖；可以另存为新' }
+    return { original: { ids: new Set(), levels: new Set() }, blocked: '上一次导入的场景原件读不到，分不清哪些东西是后来加的，不能覆盖；可以另存为新' }
   }
 
-  /** 预览里每张已导过的图能不能覆盖、覆盖要提醒什么（只读）。键 = 计划里新图的临时编号。 */
-  async function overwriteLimits(a: ImportAnalysis, p: ImportPlan): Promise<Record<string, { blocked?: string; warn?: string }>> {
-    const out: Record<string, { blocked?: string; warn?: string }> = {}
-    for (const x of planVtt(a, p, readSources(d.snapshot()).sources, new Set(d.view.value.scenes.map((s) => s._id)))) {
-      if (!x.existing) continue
-      const { blocked, warn } = await originalIds(x.existing, !!x.scene)
-      if (blocked || warn) out[x.map] = { ...(blocked ? { blocked } : {}), ...(warn ? { warn } : {}) }
+  /** 这张图上各整图（场景文件）原件里有哪些楼层；UVTT 看底图来源，不用读。 */
+  async function originalLevels(scene: string): Promise<Map<string, ReadonlySet<string>>> {
+    const out = new Map<string, ReadonlySet<string>>()
+    for (const doc of readSources(d.snapshot()).sources) for (const use of doc.uses) {
+      if (doc.reader !== 'fvtt' || use.scene !== scene || use.origin !== 'root' || !use.instance || !use.part) continue
+      const got = await originalOf(scene, { kind: 'fvtt', scene: use.part, ...(packOf(doc) ? { pack: packOf(doc)! } : {}) })
+      out.set(use.instance, got.original.levels ?? new Set())
     }
     return out
+  }
+  /** 这张图现在的样子（本身、挂着的来源和改动、图层、笔记和关联）：预览之后到确认前变过没有。 */
+  function stateOfTarget(target: string): string {
+    const map = d.snapshot() as Record<string, unknown>, on = (v: unknown): boolean => JSON.stringify(v).includes(target)
+    const list = (k: string): unknown[] => (Array.isArray(map[k]) ? map[k] as unknown[] : [])
+    return JSON.stringify([list('scenes').filter((s) => (s as { _id?: unknown })._id === target), ...['sources', 'layers', 'noteLinks', 'relLinks', 'positions'].map((k) => list(k).filter(on))])
+  }
+
+  /** 每张已导过的图覆盖起来是什么样：能不能、要提醒什么、换掉哪些（只读）。预览和确认用同一份。键 = 计划里新图的临时编号。 */
+  async function overwritePlans(a: ImportAnalysis, p: ImportPlan): Promise<Record<string, OverwritePlan>> {
+    const out: Record<string, OverwritePlan> = {}
+    for (const x of planVtt(a, p, readSources(d.snapshot()).sources, new Set(d.view.value.scenes.map((s) => s._id)))) {
+      const map = p.maps.find((m) => m.key === x.map), origin = map ? originOf(a, p, map) : null
+      if (!x.existing || !origin) continue
+      const got = x.unknown ? { original: { ids: new Set<string>(), levels: new Set<string>() }, blocked: '这张图是早先版本导入的，分不清是整张导入的还是后来挂上去的，不能覆盖；可以另存为新' } : await originalOf(x.existing, origin)
+      const replaced = got.blocked ? [] : replaceScope(d.snapshot() as Record<string, unknown>, x.existing, origin, got.original).objects.map((o): TargetRef => ({ kind: 'embedded', scene: x.existing!, field: o.collection, id: o.id }))
+      out[x.map] = { target: x.existing, origin, ...got, replaced, seen: stateOfTarget(x.existing) }
+    }
+    return out
+  }
+  async function overwriteLimits(a: ImportAnalysis, p: ImportPlan): Promise<Record<string, { blocked?: string; warn?: string; seen: string }>> {
+    return Object.fromEntries(Object.entries(await overwritePlans(a, p)).map(([k, v]) => [k, { ...(v.blocked ? { blocked: v.blocked } : {}), ...(v.warn ? { warn: v.warn } : {}), seen: v.seen }]))
   }
 
   /**
@@ -281,6 +310,13 @@ export function useMapImport(d: Deps) {
     // 和战役里同源的 VTT 图：默认跳过，这张不写
     const vtt = planVtt(a, plan, readSources(d.snapshot()).sources, new Set(d.view.value.scenes.map((s) => s._id)))
     const overwrite = vtt.filter((x) => x.action === 'overwrite' && x.existing)
+    // 预览里选了覆盖、确认前战役又变了（那张图改过、删了、又拆过层）：和预览对不上就停下，一个字不写
+    const plans = overwrite.length ? await overwritePlans(a, plan) : {}
+    for (const [key, choice] of Object.entries(plan.vtt ?? {})) {
+      if (choice !== 'overwrite') continue
+      const seen = plan.vttSeen?.[key]
+      if (!plans[key] || (seen !== undefined && seen !== plans[key].seen)) throw new Error('预览之后那张图又变了，这次什么都没写。请再看一次预览')
+    }
     plan = withoutSkipped(plan, vtt)
     const kept = vtt.flatMap((x) => (x.action === 'skip' && x.existing && x.scene ? [{ source: x.scene.source, was: x.scene.id, now: x.existing }] : []))
     // 全部跳过：一个字不写，这批新存的原件清掉
@@ -358,12 +394,7 @@ export function useMapImport(d: Deps) {
       const s = await spaceOf(svc, a, levelsFor(m), plan.puts.flatMap((x) => (x.as === 'data' && isKey(x.map) && x.map.key === m.key ? [x.source] : [])))
       if (s) space.set(m.key, s)
     }
-    const original = new Map<string, ReadonlySet<string> | null>()
-    for (const x of overwrite) {
-      const got = await originalIds(x.existing!, !!x.scene)
-      if (got.blocked) throw new Error(got.blocked)
-      original.set(x.map, got.ids)
-    }
+    for (const x of overwrite) if (plans[x.map]?.blocked) throw new Error(plans[x.map]!.blocked)
     // ── 写 ──
     const before = d.snapshot()
     const res: PlaceResult = res0
@@ -559,7 +590,7 @@ export function useMapImport(d: Deps) {
       // 覆盖原图：建好的新图搬进原来那张的编号里
       for (const x of overwrite) {
         const fresh = res.maps[x.map]!
-        d.write((map) => overwriteScene(map as Record<string, unknown>, { target: x.existing!, fresh, added: new Set(res.sources), original: original.get(x.map) ?? null, withNotes: plan.vttNotes }))
+        d.write((map) => overwriteScene(map as Record<string, unknown>, { target: x.existing!, fresh, added: new Set(res.sources), origin: plans[x.map]!.origin, original: plans[x.map]!.original, withNotes: plan.vttNotes }))
         res.maps[x.map] = x.existing!
         if (res.first === fresh) res.first = x.existing
       }
@@ -718,19 +749,12 @@ export function useMapImport(d: Deps) {
 
   /** 覆盖这些图会换掉的物件（预览里数笔记和关联用，只读）。 */
   async function replacedRefs(a: ImportAnalysis, p: ImportPlan): Promise<TargetRef[]> {
-    const out: TargetRef[] = []
-    for (const x of planVtt(a, p, readSources(d.snapshot()).sources, new Set(d.view.value.scenes.map((s) => s._id)))) {
-      if (x.action !== 'overwrite' || !x.existing) continue
-      const scene = d.byId.value.get(x.existing)
-      const got = await originalIds(x.existing, !!x.scene)
-      if (got.blocked) continue
-      for (const o of replacedObjects(scene, got.ids)) out.push({ kind: 'embedded', scene: x.existing, field: o.collection, id: o.id })
-    }
-    return out
+    const chosen = new Set(Object.entries(p.vtt ?? {}).flatMap(([k, v]) => (v === 'overwrite' ? [k] : [])))
+    return Object.entries(await overwritePlans(a, p)).flatMap(([k, v]) => (chosen.has(k) ? v.replaced : []))
   }
 
   return {
-    replacedRefs, overwriteLimits, importStep: progress, sweep: release, analyzeFiles, analyzeBatch, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
+    originalLevels, replacedRefs, overwriteLimits, importStep: progress, sweep: release, analyzeFiles, analyzeBatch, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
     cancelImport: () => { for (const c of running.values()) c.abort(new Error('已取消导入')) },
   }
 }

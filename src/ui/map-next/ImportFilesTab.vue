@@ -296,9 +296,10 @@ const problems = computed(() => view.value?.problems ?? [])
 const vttEntries = computed(() => (analysis.value && plan.value ? planVtt(analysis.value, plan.value, map.mapSources, new Set(map.scenes.map((s) => s._id))) : []))
 const repeats = computed(() => vttEntries.value.flatMap((x) => (x.existing && x.action !== 'create' ? [{ map: x.map, name: map.scenes.find((s) => s._id === x.existing)?.name ?? '', action: x.action }] : [])))
 /** 已导过的图能不能覆盖、覆盖要提醒什么。 */
-const limits = ref<Record<string, { blocked?: string; warn?: string }>>({})
+const limits = ref<Record<string, { blocked?: string; warn?: string; seen?: string }>>({})
 let limitsTurn = 0
-watch(() => repeats.value.map((x) => x.map).join(), async () => {
+// 战役里的图变了也重算：预览和确认看的是同一份样子
+watch([() => repeats.value.map((x) => x.map).join(), () => map.scenes, () => map.mapSources], async () => {
   const mine = ++limitsTurn, a = analysis.value, p = plan.value
   limits.value = {}
   if (!a || !p || !repeats.value.length) return
@@ -419,7 +420,7 @@ async function confirm(): Promise<void> {
   const a = analysis.value, p = plan.value
   if (!canConfirm.value) return
   // 哪几张表放笔记：照预览现在的勾选交下去
-  const files = a && p && !nothing.value ? { analysis: a, plan: { ...p, tableNotes: Object.fromEntries(tables.value.map((t) => [t.key, t.on && t.included])) } } : undefined
+  const files = a && p && !nothing.value ? { analysis: a, plan: { ...p, tableNotes: Object.fromEntries(tables.value.map((t) => [t.key, t.on && t.included])), vttSeen: Object.fromEntries(Object.entries(limits.value).flatMap(([k, v]) => (v.seen ? [[k, v.seen]] : []))) } } : undefined
   if (toShelf && packs.value.length && files) { failure.value = '导入到地图库一次只能选地图包，或者只选散文件；请分两次导入'; return }
   phase.value = 'placing'
   failure.value = ''

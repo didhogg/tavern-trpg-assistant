@@ -140,7 +140,8 @@ export function moveBase(raw: unknown, key: string, from: { scene: string; level
     // 同一份来源里没搬走的那几张，在新的一处都记「去掉」
     const view: Record<string, LayerSetting> = existing ? { ...(existing.view ?? {}) } : Object.fromEntries(all.filter((i) => i !== part.item).map((i) => [i, { removed: true, purged: true }]))
     if (Object.keys(own).length) view[part.item] = own as LayerSetting; else delete view[part.item]
-    const moved: SourceUse = { as: 'base', scene: to.scene, level: to.level, ...(Object.keys(view).length ? { view } : {}) }
+    const was = s.uses.find((u) => useKeyOf(u) === uk)?.origin, origin = was && to.scene !== from.scene ? 'attachment' as const : was
+    const moved: SourceUse = { as: 'base', scene: to.scene, level: to.level, ...(origin ? { origin } : {}), ...(Object.keys(view).length ? { view } : {}) }
     const stay = basePartsOn([s], from.scene, from.level, items).some((p) => p.item !== part.item)
     const uses = existing ? s.uses.map((u) => (u === existing ? moved : u)) : stay ? [...s.uses, moved] : s.uses.map((u) => (useKeyOf(u) === uk ? moved : u))
     return { ...s, uses: existing && !stay ? uses.filter((u) => useKeyOf(u) !== uk) : uses }

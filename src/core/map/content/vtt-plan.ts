@@ -2,6 +2,7 @@
 //   同源只认两种：场景文件看原场景编号（两边都写了包编号而且不同 = 不是同一张）；UVTT 看原件哈希，一组里有一份对得上就算。名字相同不算。
 //   只看战役里现在还有的图；同源好几张时认最近导入的那张。资料库的书另有自己的做法（单元 2），不归这里。
 import type { SourceDoc } from '../sources/records'
+import { entryHash, originScenes, packOf, type Origin } from './ownership'
 import type { ImportAnalysis } from './import'
 import type { ImportPlan, PlanMap, Ref } from './plan'
 
@@ -12,21 +13,17 @@ export interface VttEntry {
   map: string
   /** 战役里同源的那张；没有 = 新建。 */
   existing: string | null
+  /** existing 是早先的存档，认不出是不是整张导入的：不给覆盖。 */
+  unknown?: true
   action: 'create' | VttChoice
   /** 原场景编号（场景文件才有）：别的图指向它时按这个接。 */
   scene?: { source: string; id: string }
 }
 
-type Origin = { kind: 'fvtt'; scene: string; pack?: string } | { kind: 'uvtt'; hashes: ReadonlySet<string> }
-
-const packOf = (d: SourceDoc): string | undefined => {
-  const p = (d as { package?: { id?: unknown } }).package
-  return typeof p?.id === 'string' && p.id ? p.id : undefined
-}
-const entryHash = (d: SourceDoc): string | undefined => d.files.find((f) => f.path === d.entry)?.hash
 const fromLibrary = (d: SourceDoc): boolean => d.location?.kind === 'library'
 
-function originOf(a: ImportAnalysis, plan: ImportPlan, m: PlanMap): Origin | null {
+/** 这张待建的图来自哪份原件。 */
+export function originOf(a: ImportAnalysis, plan: ImportPlan, m: PlanMap): Origin | null {
   const docs = new Map(a.docs.map((d) => [d.id, d]))
   if (m.fvtt) {
     const d = docs.get(m.fvtt.source)
@@ -42,26 +39,13 @@ function originOf(a: ImportAnalysis, plan: ImportPlan, m: PlanMap): Origin | nul
   return hashes.size ? { kind: 'uvtt', hashes } : null
 }
 
-/** 战役里和它同源的图，最近导入的在前。 */
-function sameOrigin(o: Origin, sources: readonly SourceDoc[], scenes: ReadonlySet<string>): string[] {
-  const out: string[] = []
-  for (const d of [...sources].reverse()) {
-    if (fromLibrary(d)) continue
-    if (o.kind === 'fvtt') {
-      if (d.reader !== 'fvtt' || (o.pack && packOf(d) && packOf(d) !== o.pack)) continue
-    } else if (d.reader !== 'uvtt' || !o.hashes.has(entryHash(d) ?? '')) continue
-    for (const u of d.uses) if (u.scene && scenes.has(u.scene) && !out.includes(u.scene) && (o.kind === 'uvtt' || u.part === o.scene)) out.push(u.scene)
-  }
-  return out
-}
-
 /** 每张待建的 VTT 图做什么。有同源图默认跳过，plan.vtt 里是用户改过的选择。 */
 export function planVtt(a: ImportAnalysis, plan: ImportPlan, sources: readonly SourceDoc[], scenes: ReadonlySet<string>): VttEntry[] {
   return plan.maps.flatMap((m): VttEntry[] => {
     const o = originOf(a, plan, m)
     if (!o) return []
-    const existing = sameOrigin(o, sources, scenes)[0] ?? null
-    return [{ map: m.key, existing, action: existing ? plan.vtt?.[m.key] ?? 'skip' : 'create', ...(m.fvtt ? { scene: { source: m.fvtt.source, id: m.fvtt.scene } } : {}) }]
+    const found = originScenes(o, sources, scenes), existing = found.root[0] ?? found.unknown[0] ?? null
+    return [{ map: m.key, existing, action: existing ? plan.vtt?.[m.key] ?? 'skip' : 'create', ...(existing && !found.root.length ? { unknown: true as const } : {}), ...(m.fvtt ? { scene: { source: m.fvtt.source, id: m.fvtt.scene } } : {}) }]
   })
 }
 
