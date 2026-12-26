@@ -112,7 +112,7 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
 
   // ───────── 图片 / SVG / 视频 ─────────
   function show(el: HTMLImageElement | HTMLVideoElement, w: number, h: number, keep: boolean, at?: { size: { w: number; h: number }; m: PlayerFit }): void {
-    if (el instanceof HTMLImageElement) el.classList.add('mn-basepic') // 校准时的放大镜照这张图画
+    if (el instanceof HTMLImageElement) { el.classList.add('mn-basepic'); if (at) el.dataset.place = JSON.stringify(at) } // 校准时的放大镜照这张图画、照它的摆法
     layer = at ? pictureLayer(el, at.size, Z.base, at.m) : pictureLayer(el, { w, h }, Z.base)
     stage()!.map.addLayer(layer)
     pictureOn.value = true

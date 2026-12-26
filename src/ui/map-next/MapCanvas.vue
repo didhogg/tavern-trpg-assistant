@@ -157,7 +157,7 @@ onMounted(() => {
   const l = labels = labelLayer(s, { mode: () => labelMode.value, items: () => map.featureItems, points: f.points, blocked, hover: focusKey, selected: () => (map.selected && map.selected.kind !== 'party' ? map.selected.id : null),
     onDraw: (p) => { root.dataset.labels = JSON.stringify(p.map((x) => [x.kind, x.text, Math.round(x.x), Math.round(x.y), ...(x.px ? [x.px, x.color ?? ''] : [])])) } })
   const p = pins = scenePins(s, { onSelect: (id) => { if (picks.on.value) picks.pin(id); else map.select('pin', id) }, onMove: movePin })
-  parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value), partyLayer(s, root), selectLayer(s), l, p, f)
+  parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value, () => { touched = true }), partyLayer(s, root), selectLayer(s), l, p, f)
   s.onMove(report); s.onMove(() => { tip.value = null }); s.onRest(onRest); s.onWheel(() => { touched = true })
   s.map.on('pointerdrag', () => { touched = true })
   s.map.on('pointermove', onHover)

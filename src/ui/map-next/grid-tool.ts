@@ -29,7 +29,8 @@ export const ENTER_CELL = 48
 /** 六边形多一条「自动对齐」提示条，标尺要再让下一点。 */
 const HEX_TIP = 40
 
-interface Snap { kind: GridKind; calib: Calib | null; hex: HexCalib | null }
+/** left = 选「无网格」之前是哪一种（从无网格回来照离开前那一份）。 */
+interface Snap { kind: GridKind; left: GridKind; calib: Calib | null; hex: HexCalib | null }
 
 export interface GridToolDeps {
   active: () => boolean
@@ -44,6 +45,7 @@ export function useGridTool(d: GridToolDeps) {
   const map = useMapStore(), app = useAppStore(), toast = useToastStore()
   const img = computed<Img>(() => ({ w: map.current?.width ?? 0, h: map.current?.height ?? 0 }))
   const kind = ref<GridKind>('square')
+  let left: GridKind = 'square'
   const calib = ref<Calib | null>(null)
   const calibText = ref<CalibText | null>(null)
   const hex = shallowRef<HexCalib | null>(null)
@@ -58,7 +60,7 @@ export function useGridTool(d: GridToolDeps) {
   // ───────── 工具内撤销 ─────────
   const steps = shallowRef<Snap[]>([])
   const at = ref(0)
-  const snap = (): Snap => ({ kind: kind.value, calib: calib.value ? { ...calib.value } : null, hex: hex.value })
+  const snap = (): Snap => ({ kind: kind.value, left, calib: calib.value ? { ...calib.value } : null, hex: hex.value })
   const same = (a: Snap, b: Snap): boolean => JSON.stringify(a) === JSON.stringify(b)
   /** 一件事做完（拖完一次、改完一个数、换种类、自动对齐）记一步。 */
   function record(): void {
@@ -68,7 +70,7 @@ export function useGridTool(d: GridToolDeps) {
     at.value = steps.value.length - 1
   }
   function show(s: Snap): void {
-    kind.value = s.kind
+    kind.value = s.kind; left = s.left
     calib.value = s.calib ? { ...s.calib } : null
     calibText.value = calib.value ? textOf(calib.value, img.value) : null
     hex.value = s.hex
@@ -127,11 +129,15 @@ export function useGridTool(d: GridToolDeps) {
   function setKind(k: GridKind): void {
     if (k === kind.value) return
     if (auto.value === 'running') stopAuto()
-    const from = isHex.value && hex.value
+    if (k === 'none') { left = kind.value; kind.value = k; if (auto.value !== 'running') auto.value = 'idle'; record(); return }
+    // 从无网格回来：当作还在离开前那一种上——选回原来那种 = 数原样，选别的 = 从那一份换过去
+    const cur = kind.value === 'none' ? left : kind.value, curHex = cur === 'rows' || cur === 'cols'
+    if (k === cur) { kind.value = k; record(); return }
+    const from = curHex && hex.value
       ? { size: hex.value.exact.size, a: { x: hex.value.ax, y: hex.value.ay }, distance: hex.value.distance, units: hex.value.units, ox: hex.value.ox, oy: hex.value.oy }
       : calib.value ? { size: calib.value.size, a: anchorPt(calib.value), distance: calib.value.distance, units: calib.value.units, ox: calib.value.ox ?? 0, oy: calib.value.oy ?? 0 } : null
     if (from && (k === 'rows' || k === 'cols')) setHex(hexFrom(k === 'rows' ? (was === 3 ? 3 : 2) : (was === 5 ? 5 : 4), from))
-    if (from && k === 'square' && isHex.value) setCalib({ size: Math.min(2000, Math.max(10, Math.round(from.size))), ax: from.a.x, ay: from.a.y, distance: from.distance, units: from.units || '尺', ...(from.ox || from.oy ? { ox: from.ox, oy: from.oy } : {}) })
+    if (from && k === 'square' && curHex) setCalib({ size: Math.min(2000, Math.max(10, Math.round(from.size))), ax: from.a.x, ay: from.a.y, distance: from.distance, units: from.units || '尺', ...(from.ox || from.oy ? { ox: from.ox, oy: from.oy } : {}) })
     kind.value = k
     if (auto.value !== 'running') auto.value = 'idle'
     record()
@@ -250,7 +256,8 @@ export function useGridTool(d: GridToolDeps) {
       await map.flushGrid()
     } catch (e) { toast.push('error', `没能应用：${e instanceof Error ? e.message : String(e)}`); return }
     steps.value = [snap()]; at.value = 0
-    if (!map.undoToast('网格已校准', mark)) toast.push('success', '已应用网格校准')
+    const said = kind.value === 'none' ? '已改成无网格' : '网格已校准'
+    if (!map.undoToast(said, mark)) toast.push('success', said)
     d.exit()
   }
 

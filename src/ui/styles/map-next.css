@@ -1169,7 +1169,8 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-lens { position: absolute; z-index: 30; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .mn-lens[hidden] { display: none; }
 .mn-lens__view { position: relative; overflow: hidden; border-radius: 50%; background: var(--bg-sunk); box-shadow: 0 0 0 2px #fff, var(--shadow-2); }
-.mn-lens__view img { position: absolute; max-width: none; max-height: none; }
+.mn-lens__view img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; max-height: none; }
+.mn-lens__view[hidden] { display: none; }
 .mn-lens__view svg { position: absolute; inset: 0; fill: none; stroke: var(--primary); stroke-width: 1.5px; filter: drop-shadow(0 0 1px #fff); }
 .mn-lens__text { padding: 2px 7px; font-size: 12px; border-radius: var(--r-pill); background: var(--mn-ruler, rgba(43, 37, 32, 0.82)); color: var(--mn-ruler-ink, #fffaf2); white-space: nowrap; }
 /* 画图、校准时手指按住把手拖：画布这一块不交给浏览器当页面滚动（不然拖第一下就被掐成 pointercancel） */

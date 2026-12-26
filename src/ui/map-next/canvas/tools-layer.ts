@@ -25,7 +25,8 @@ const isTouch = (e: PointerEvent): boolean => e.pointerType === 'touch'
 /** 按住拖的一次动作：move 每动一下叫一次；end 时 commit = false 是被打断（指针取消）。 */
 interface Grip { id: number; from: Pt; start: Pt; moved: boolean; gate: number; move(p: Pt, e: PointerEvent): void; end(p: Pt, e: PointerEvent | null, commit: boolean): void }
 
-export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTilesLayer | null, icons: IconImages, iconTick: () => number): { destroy(): void } {
+/** moved = 工具替用户挪了视野（和用户自己挪过一样：画布高矮变了不许再缩回整张图）。 */
+export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTilesLayer | null, icons: IconImages, iconTick: () => number, moved: () => void): { destroy(): void } {
   const map = useMapStore(), tools = useMapTools(), scope = effectScope()
   const grid = gridLayer(stage), sheet = createSheet(stage, Z.tools), tile = tileHandles(stage, tiles)
   const view: ToolView = { drag: storeToRefs(tools).dragging, hot: shallowRef(null), bubble: shallowRef(null), box: shallowRef(null), corner: shallowRef(null) }
@@ -49,18 +50,18 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
       const { w, h } = stage.size(), W = w - pad.left - pad.right, H = h - pad.top - pad.bottom, tl = stage.toScreen({ x: b.x0, y: b.y0 }), br = stage.toScreen({ x: b.x1, y: b.y1 }), c = stage.center()
       if (br.x - tl.x > W || br.y - tl.y > H) { // 放不下：缩小到刚好露出来，不会放大
         const z = Math.min(stage.zoom(), Math.log2(Math.min(W / (b.x1 - b.x0), H / (b.y1 - b.y0)))), k = 2 ** z
-        stage.moveTo({ zoom: z, center: { x: (b.x0 + b.x1) / 2 + (pad.right - pad.left) / 2 / k, y: (b.y0 + b.y1) / 2 + (pad.bottom - pad.top) / 2 / k } })
+        moved(); stage.moveTo({ zoom: z, center: { x: (b.x0 + b.x1) / 2 + (pad.right - pad.left) / 2 / k, y: (b.y0 + b.y1) / 2 + (pad.bottom - pad.top) / 2 / k } })
         return
       }
       // 否则只做最小平移：哪边出了安全区就往回推多少
       const need = (lo: number, hi: number, min: number, max: number): number => (lo < min ? min - lo : hi > max ? max - hi : 0)
       const dx = need(tl.x, br.x, pad.left, w - pad.right), dy = need(tl.y, br.y, pad.top, h - pad.bottom)
-      if (dx || dy) stage.moveTo({ center: { x: c.x - dx / scale(), y: c.y - dy / scale() } })
+      if (dx || dy) moved(), stage.moveTo({ center: { x: c.x - dx / scale(), y: c.y - dy / scale() } })
     },
     enlarge(cell, under, to, box, pad) {
       if (!(cell > 0) || cell * scale() >= under) return false
       const z = Math.log2(to / cell), k = 2 ** z, { w, h } = stage.size()
-      stage.moveTo({ zoom: z, center: { x: box.x0 + (w / 2 - pad.left) / k, y: box.y0 + (h / 2 - pad.top) / k } })
+      moved(); stage.moveTo({ zoom: z, center: { x: box.x0 + (w / 2 - pad.left) / k, y: box.y0 + (h / 2 - pad.top) / k } })
       return true
     },
   })
