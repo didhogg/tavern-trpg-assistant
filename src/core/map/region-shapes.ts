@@ -1,17 +1,13 @@
-// 官方区域形状 → 一份多边形（单元 3A）：画、点选、量距离都读它。算法照官方 grid.getRectangle / getLine / getCone / getRing（按像素、不按格吸附）。
-//   先把实心形状并起来，再减掉 hole（两个实形状叠着的地方仍是实的）。形状重叠、挖洞用项目已有的 JSTS。
-import GeoJSONReader from 'jsts/org/locationtech/jts/io/GeoJSONReader.js'
-import GeoJSONWriter from 'jsts/org/locationtech/jts/io/GeoJSONWriter.js'
-import GeometryFactory from 'jsts/org/locationtech/jts/geom/GeometryFactory.js'
-import OverlayOp from 'jsts/org/locationtech/jts/operation/overlay/OverlayOp.js'
-import BufferOp from 'jsts/org/locationtech/jts/operation/buffer/BufferOp.js'
+// 官方区域形状 → 一份多边形（单元 3A）：画、点选、量距离都读它。单个形状照官方 grid.getRectangle / getLine / getCone / getRing（按像素、不按格吸附）。
+//   合并照官方 RegionDocument：按文件里的顺序分批，实形状并上去、hole 从当时的结果里减掉（开头的洞忽略，洞后面再来的实形状补得回来）；
+//   用官方同一份 Clipper（整数坐标 ×100、非零填充），不靠浮点容差。
+import ClipperLib from '../../../vendor/foundry/scripts/clipper/clipper.js'
 
 type Row = Record<string, unknown>
 type Ring = Array<[number, number]>
 /** 一组多边形；每个多边形第一圈是外圈，后面是洞。圈首尾相同。 */
 export type Polygons = Ring[][]
 
-const reader = new GeoJSONReader(new GeometryFactory()), writer = new GeoJSONWriter()
 const num = (v: unknown, d = 0): number => (Number.isFinite(Number(v)) ? Number(v) : d)
 const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
 const SEGMENTS = 64
@@ -61,27 +57,60 @@ function ringsOf(p: Row, cell: number): Polygons {
   return []
 }
 
-// JSTS 的类型声明不全：几何对象只在这个文件里当黑盒传
-type Geom = any // eslint-disable-line @typescript-eslint/no-explicit-any
-const geometryOf = (polygons: Polygons): Geom => reader.read({ type: 'MultiPolygon', coordinates: polygons })
-const merge = (a: Geom, b: Geom): Geom => (a ? OverlayOp.union(a, b) : b)
+const SCALE = 100 // 官方 CLIPPER_SCALING_FACTOR
+type Path = Array<{ X: number; Y: number }>
 
-function shapeGeometry(p: Row, cell: number): Geom {
-  if (String(p.type) === 'emanation' && isRow(p.base)) { const base = shapeGeometry(p.base, cell); return base ? BufferOp.bufferOp(base, num(p.radius)) : null }
-  // 自己交叉的手画多边形先整理成合法面，不然并、减会报错
-  return ringsOf(p, cell).reduce<Geom>((g, polygon) => merge(g, BufferOp.bufferOp(geometryOf([polygon]), 0)), null)
+/** 一圈换成整数路径，并统一朝向（非零填充下，朝向相反的两个形状叠着会互相抵消）。 */
+function pathOf(ring: Ring, outer: boolean): Path {
+  const path = ring.slice(0, -1).map(([x, y]) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('形状里有不是数字的坐标')
+    return { X: Math.round(x * SCALE), Y: Math.round(y * SCALE) }
+  })
+  if (ClipperLib.Clipper.Orientation(path) !== outer) path.reverse()
+  return path
 }
 
-export function areaPolygons(shapes: readonly unknown[], cell: number, to: (x: number, y: number) => [number, number]): Polygons {
-  let solid: Geom = null, holes: Geom = null
-  for (const s of shapes) {
-    if (!isRow(s)) continue
-    const g = shapeGeometry(s, cell)
-    if (!g || g.isEmpty()) continue
-    if (s.hole === true) holes = merge(holes, g); else solid = merge(solid, g)
+function combine(type: number, subject: Path[], clip: Path[]): Path[] {
+  const clipper = new ClipperLib.Clipper(), out: Path[] = []
+  if (subject.length) clipper.AddPaths(subject, ClipperLib.PolyType.ptSubject, true)
+  clipper.AddPaths(clip, ClipperLib.PolyType.ptClip, true)
+  if (!clipper.Execute(type, out, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero)) throw new Error('形状合并没算出来')
+  return out
+}
+
+function shapePaths(p: Row, cell: number): Path[] {
+  if (String(p.type) === 'emanation' && isRow(p.base)) {
+    const offset = new ClipperLib.ClipperOffset(2, SCALE / 4), out: Path[] = []
+    offset.AddPaths(shapePaths(p.base, cell), ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon)
+    offset.Execute(out, num(p.radius) * SCALE)
+    return out
   }
-  if (!solid) return []
-  const out = writer.write(holes ? OverlayOp.difference(solid, holes) : solid) as { type: string; coordinates: unknown }
-  const polygons = (out.type === 'Polygon' ? [out.coordinates] : out.type === 'MultiPolygon' ? out.coordinates : []) as Polygons
-  return polygons.filter((p) => p[0]?.length).map((p) => p.map((ring) => ring.map(([x, y]) => to(x, y))))
+  const rings = ringsOf(p, cell).flatMap((polygon) => polygon.map((ring, i) => pathOf(ring, i === 0)))
+  return rings.length ? combine(ClipperLib.ClipType.ctUnion, [], rings) : [] // 自己交叉的手画多边形在这里整理干净
+}
+
+function solve(shapes: readonly unknown[], cell: number): Polygons {
+  const list = shapes.filter(isRow)
+  let result: Path[] = [], i = list.findIndex((s) => s.hole !== true)
+  if (i < 0) return []
+  while (i < list.length) {
+    const hole = list[i]!.hole === true, batch: Path[] = []
+    for (; i < list.length && (list[i]!.hole === true) === hole; i++) for (const path of shapePaths(list[i]!, cell)) batch.push(path)
+    if (batch.length) result = combine(hole ? ClipperLib.ClipType.ctDifference : ClipperLib.ClipType.ctUnion, result, batch)
+  }
+  if (!result.length) return []
+  const clipper = new ClipperLib.Clipper(), tree = new ClipperLib.PolyTree()
+  clipper.AddPaths(result, ClipperLib.PolyType.ptSubject, true)
+  clipper.Execute(ClipperLib.ClipType.ctUnion, tree, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero)
+  const ring = (path: Path): Ring => closed(path.map(({ X, Y }): [number, number] => [X / SCALE, Y / SCALE]))
+  return (ClipperLib.JS.PolyTreeToExPolygons(tree) as Array<{ outer: Path; holes: Path[] }>).map((x) => [ring(x.outer), ...x.holes.map(ring)])
+}
+
+// 左栏勾一下就整层重算：同一份形状只合并一次
+const solved = new WeakMap<object, { cell: number; polygons: Polygons }>()
+
+export function areaPolygons(shapes: readonly unknown[], cell: number, to: (x: number, y: number) => [number, number]): Polygons {
+  let hit = solved.get(shapes)
+  if (hit?.cell !== cell) { hit = { cell, polygons: solve(shapes, cell) }; solved.set(shapes, hit) }
+  return hit.polygons.map((p) => p.map((ring) => ring.map(([x, y]) => to(x, y))))
 }

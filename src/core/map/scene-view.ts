@@ -186,7 +186,10 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
   }
   for (const r of rows(s.regions)) {
     if (!onLevel(r) || !inVersion(r) || own(r).template === true) continue
-    add('regions', r, 'region', str(r.name) || numbered('区域'), { type: 'area', polygons: areaPolygons(Array.isArray(r.shapes) ? r.shapes : [], size, (x, y) => [X(x), Y(y)]) }, {}, hidden(r))
+    // 一个区域算不出形状只算它自己的：照样列出、写明，别的不受影响
+    let polygons: Polygons = [], broken = ''
+    try { polygons = areaPolygons(Array.isArray(r.shapes) ? r.shapes : [], size, (x, y) => [X(x), Y(y)]) } catch (e) { broken = '（形状算不出）'; console.warn('[trpg-assistant] 区域形状算不出', r._id, e) }
+    add('regions', r, 'region', (str(r.name) || numbered('区域')) + broken, { type: 'area', polygons }, {}, hidden(r))
   }
   for (const n of rows(s.notes)) {
     if (!onLevel(n) || !inVersion(n)) continue
