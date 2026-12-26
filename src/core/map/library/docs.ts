@@ -12,6 +12,7 @@ import { remapBackup, type SourceDoc, mapSourceNotes, parseEditKey } from '../so
 import { rerefs, retable, tablesUsed } from '../note-table'
 import { readNoteLinks, readRelLinks, remapNoteLinks, remapRelLinks, rowsInScene, relRowsOn } from '../note-links'
 import { headBoxes } from '../note-kids'
+import { usesShowItem } from '../content/source-split'
 
 const idOf = (d: unknown): string => (isObject(d) ? String(d._id ?? d.id ?? '') : '')
 const list = (block: Doc, k: string): Doc[] => (Array.isArray(block[k]) ? (block[k] as unknown[]).filter(isObject) as Doc[] : [])
@@ -69,11 +70,12 @@ export function docsOfMap(block: Doc, sceneId: string, whole = false): BaseDocs 
   // 来源记录（F3）：用途挂在这张图上的（一条来源同时挂几张图时，每张图的底本各带一份同编号的记录，合成时按编号只认一份）
   const sources = list(block, 'sources').filter((s) => Array.isArray(s.uses) && (s.uses as unknown[]).some((u) => isObject(u) && u.scene === sceneId))
   // 挂在来源对象上的笔记记在来源记录对原对象的修改里（edits[…].properties.note），不在图层要素上：一起带走
-  // 几张图共用的一份原件（整本导入的图钉）：修改记着是哪张图上的，别的图的不算在这张头上
+  // 几张图共用的一份原件（整本导入的图钉）：修改记着是原件里哪张图上的（键的开头），这张图不画的那些不算在它头上。认法和画布同一条（usesShowItem）
   for (const s of sources) {
-    const others = (s.uses as unknown[]).flatMap((u) => (isObject(u) && typeof u.scene === 'string' && u.scene !== sceneId ? [`${u.scene}/`] : []))
+    const mine = (s.uses as SourceUse[]).filter((u) => u.scene === sceneId && u.as === 'data')
     for (const [key, e] of Object.entries(isObject(s.edits) ? s.edits : {})) {
-      if (others.length && others.some((head) => parseEditKey(key)?.item.startsWith(head))) continue
+      const item = parseEditKey(key)?.item ?? '', parent = item.includes('/') ? item.slice(0, item.indexOf('/')) : undefined
+      if (mine.length && !mine.some((u) => usesShowItem(u, { ...(parent ? { parent } : {}) }))) continue
       for (const id of noteRefs(isObject(e) && isObject(e.properties) ? e.properties.note : undefined)) addHold(holds, id)
     }
   }
