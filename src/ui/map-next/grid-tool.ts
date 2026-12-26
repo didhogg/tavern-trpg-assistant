@@ -11,7 +11,7 @@ import { useToastStore } from '../../stores/toast'
 import { readGridPicture } from './grid-picture'
 import { clearGridChoice, gridChoice, setGridChoice } from './local-prefs'
 import { ERR, REVEAL_PAD, UNITS_MAX, anchorPt, calibRevealBox, initialCalib, lineColor, moveAnchor, nextLineColor, nudge, previewSpec, sameCalib, textOf, toPatch, validate, withField, withFilenameGrid, type Calib, type CalibText, type Img, type LineColor, type View } from './tool-calibrate'
-import { cornerNearTopLeft, dragCorner, dragEnd, hexFrom, hexOfGrid, hexResult, hexTextOf, moveHex, nearestCorner, nudgeHex, rulerEnd, sameHex, specOf, validateHex, withHexField, type HexCalib, type HexText } from './tool-calibrate-hex'
+import { cornerBy, dragCorner, dragEnd, hexFrom, hexOfGrid, hexResult, hexTextOf, moveHex, nearestCorner, nudgeHex, rulerEnd, sameHex, specOf, validateHex, withHexField, type HexCalib, type HexText } from './tool-calibrate-hex'
 
 /** 顶栏种类下拉的四项。 */
 export type GridKind = 'square' | 'rows' | 'cols' | 'none'
@@ -26,6 +26,8 @@ export type AutoPhase = 'idle' | 'running' | 'found' | 'switched' | 'notfound' |
 /** 进工具时一格在屏幕上小于 40 像素就放大到 48，让把手分得开。 */
 export const ENTER_MIN_CELL = 40
 export const ENTER_CELL = 48
+/** 六边形多一条「自动对齐」提示条，标尺要再让下一点。 */
+const HEX_TIP = 40
 
 interface Snap { kind: GridKind; calib: Calib | null; hex: HexCalib | null }
 
@@ -33,7 +35,7 @@ export interface GridToolDeps {
   active: () => boolean
   narrow: () => boolean
   /** 进工具：标尺露出来、格子太小就放大。 */
-  focus(box: View, cell: number): void
+  focus(box: View, cell: number, pad: { top: number; left: number; bottom: number; right: number }): void
   fold(folded: boolean): void
   exit(): void
 }
@@ -196,7 +198,8 @@ export function useGridTool(d: GridToolDeps) {
       if (!live() || !hex.value) return
       if (!usable(found)) { auto.value = 'notfound'; return }
       const now = hex.value, rows = kind.value === 'rows'
-      const exact = detectedGrid(found, pic.size, size, was), a = cornerNearTopLeft(exact)
+      // ⊕ 留在原来那一带（画面只在进工具时挪过一次，跳走了就看不见了）
+      const exact = detectedGrid(found, pic.size, size, was), a = cornerBy({ ...now, exact }, { x: now.ax, y: now.ay })
       setHex({ ...now, exact, ax: a.x, ay: a.y })
       kind.value = exact.type < 4 ? 'rows' : 'cols'
       auto.value = (kind.value === 'rows') === rows ? 'found' : 'switched'
@@ -225,7 +228,7 @@ export function useGridTool(d: GridToolDeps) {
     // 标尺在地图左上角：不在视野里就平移过去，格子太小就放大，只在进入工具这一次；等下栏工作台占好位、画布尺寸稳了再量
     let box = calibRevealBox(square, img.value), cell = square.size
     if (hex.value) { const h = hex.value, end = rulerEnd(h); box = { x0: Math.min(h.ax, end.x), y0: Math.min(h.ay, end.y), x1: Math.max(h.ax, end.x), y1: Math.max(h.ay, end.y) }; cell = h.exact.size }
-    setTimeout(() => { if (d.active()) d.focus(box, cell) }, 240)
+    setTimeout(() => { if (d.active()) d.focus(box, cell, hex.value ? { ...REVEAL_PAD, top: REVEAL_PAD.top + HEX_TIP, bottom: REVEAL_PAD.bottom + HEX_TIP } : REVEAL_PAD) }, 240)
     switchTouched = false
     prevChoice = id ? gridChoice[id] : undefined
     if (id && !gridShown.value) setGridChoice(id, true) // 进入即预览：原来藏着也暂时显出来
@@ -252,7 +255,7 @@ export function useGridTool(d: GridToolDeps) {
   }
 
   return {
-    GRID_REVEAL_PAD: REVEAL_PAD, img, kind, setKind, isHex, calib, calibText, hex, hexText, errors, touched, canApply, preview, previewStyle, lineColorId, moreOpen, locked, gridShown,
+    img, kind, setKind, isHex, calib, calibText, hex, hexText, errors, touched, canApply, preview, previewStyle, lineColorId, moreOpen, locked, gridShown,
     setGridShown, setCalibField, setHexField, setCalib, setHex, dragAnchor, dragHexAnchor, dragHexEnd, dragHexCorner, record, undo, redo, key, reset, setLineColor, cycleLineColor, toggleMore,
     filenameGrid, applyFilenameGrid, auto, tipClosed, startAuto, stopAuto, revertAuto, closeTip, enter, leave, apply, nearestCorner,
   }

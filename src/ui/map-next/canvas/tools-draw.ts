@@ -86,6 +86,10 @@ export function rulerOf(c: Calib, img: { w: number; h: number }): Ruler {
 /** 输入那一半手里的临时状态：拖动中的几何、标尺上指着哪、读数气泡。 */
 export interface ToolView { drag: ShallowRef<{ key: string; geometry: Geometry } | null>; hot: ShallowRef<RulerHit | null>; bubble: ShallowRef<{ p: Pt; text: string } | null>; box: ShallowRef<[Pt, Pt] | null>; /** 六边形：亮着 ◉ 的那个格角。 */ corner: ShallowRef<Pt | null> }
 
+/** 把手里的图标：线条箭头、⊕。 */
+const stroke1 = (d: string): string => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`
+const CROSSHAIR = '<circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1.5v17M1.5 10h17" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/>'
+
 export function drawTools(stage: Stage, g: Sheet, view: ToolView, icons: IconImages): void {
   const map = useMapStore(), tools = useMapTools()
   const k = 2 ** stage.zoom(), scr = stage.toScreen
@@ -166,8 +170,6 @@ export function drawTools(stage: Stage, g: Sheet, view: ToolView, icons: IconIma
 
   /** 把手和刻度：屏幕上的小圆 + 图标。 */
   function handle(p: Pt, cls: string, inner: string, size: number): void { const el = document.createElement('div'); el.className = cls; el.style.width = el.style.height = `${size}px`; el.innerHTML = `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`; g.mark(p, el, true) }
-  const stroke1 = (d: string): string => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`
-  const CROSSHAIR = '<circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1.5v17M1.5 10h17" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/>'
 
   /** 六边形的标尺：尖朝上横排 4 格、平朝上竖排 4 格，一根直的尺子 + ⊕ + 末端把手；点出来的格角 ◉。 */
   function hexRuler(c: HexCalib): void {
