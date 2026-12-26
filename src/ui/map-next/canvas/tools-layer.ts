@@ -3,7 +3,9 @@
 import type { Geometry } from 'geojson'
 import { effectScope, shallowRef, watchEffect } from 'vue'
 import { boxHits, normRect, type MultiItem, type Rect } from '../../../core/map/batch'
-import type { Pt } from '../../../core/map/grid'
+import { cellSizeOf, type GridSpec, type Pt } from '../../../core/map/grid'
+import { cornerFarEnough, edgesAt, nearestCorner, rulerEnd, type HexCalib } from '../tool-calibrate-hex'
+import { lensOf } from './grid-lens'
 import { handlePoints } from '../../../core/map/tile-edit'
 import { useMapStore } from '../../../stores/map'
 import { resizeByHandle, resizeByRail, type Calib } from '../tool-calibrate'
@@ -26,7 +28,8 @@ interface Grip { id: number; from: Pt; start: Pt; moved: boolean; gate: number; 
 export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTilesLayer | null, icons: IconImages, iconTick: () => number): { destroy(): void } {
   const map = useMapStore(), tools = useMapTools(), scope = effectScope()
   const grid = gridLayer(stage), sheet = createSheet(stage, Z.tools), tile = tileHandles(stage, tiles)
-  const view: ToolView = { drag: storeToRefs(tools).dragging, hot: shallowRef(null), bubble: shallowRef(null), box: shallowRef(null) }
+  const view: ToolView = { drag: storeToRefs(tools).dragging, hot: shallowRef(null), bubble: shallowRef(null), box: shallowRef(null), corner: shallowRef(null) }
+  const lens = lensOf(stage, root)
   const scale = (): number => 2 ** stage.zoom()
   const sceneBox = (): { w: number; h: number } => ({ w: map.current?.width ?? 0, h: map.current?.height ?? 0 })
   const inScene = (p: Pt): Pt => { const { w, h } = sceneBox(); return w && h ? { x: Math.min(w, Math.max(0, p.x)), y: Math.min(h, Math.max(0, p.y)) } : p }
@@ -54,6 +57,12 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
       const dx = need(tl.x, br.x, pad.left, w - pad.right), dy = need(tl.y, br.y, pad.top, h - pad.bottom)
       if (dx || dy) stage.moveTo({ center: { x: c.x - dx / scale(), y: c.y - dy / scale() } })
     },
+    enlarge(cell, under, to, box, pad) {
+      if (!(cell > 0) || cell * scale() >= under) return false
+      const z = Math.log2(to / cell), k = 2 ** z, { w, h } = stage.size()
+      stage.moveTo({ zoom: z, center: { x: box.x0 + (w / 2 - pad.left) / k, y: box.y0 + (h / 2 - pad.top) / k } })
+      return true
+    },
   })
 
   // ───────── 单击、双击、悬停 ─────────
@@ -64,7 +73,8 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
   function onClick(e: Pointer, second: boolean): void {
     const at = stage.pointOf(e), p = inScene(at), oe = e.originalEvent, t = tools.active
     if (map.guide?.pick) { map.guide.pick(map.copyFlow ? tools.snapped(p, oe.altKey) : p); return } // 引导条正在等一个点：只交给它
-    if (!t || t === 'grid' || tools.spaceDown || Date.now() < quietUntil) return
+    if (t === 'grid') { if (isTouch(oe) && Date.now() >= quietUntil) tapCorner(at); return }
+    if (!t || tools.spaceDown || Date.now() < quietUntil) return
     if (selecting()) { // 点中哪条选哪条（要素在图块之上）；都没点中 = 取消选中
       if (tile.suppressed()) return
       const hit = hitAt(at, isTouch(oe)), tid = hit ? null : tile.pick(at)
@@ -89,7 +99,13 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     const copy = map.copyFlow
     if (copy?.stage === 'place' && !map.copyRelation?.same) { copy.hover = tools.snapped(p, alt); return } // 复制预览跟着光标走
     if (t === 'measure') { tools.measureHover(p); return }
-    if (t === 'grid') { const h = hitRuler(stage.toScreen(at), false); view.hot.value = h; root.dataset.cursor = !h ? '' : h === 'anchor' ? 'move' : h === 'hx' || h === 'rx' ? 'ew' : 'ns'; return }
+    if (t === 'grid') {
+      let h = hitRuler(stage.toScreen(at), false)
+      if (tools.grid.isHex && tools.grid.hex && (!h || h === 'corner')) { const v = cornerAt(at, 14); view.corner.value = v; h = v ? 'corner' : null }
+      view.hot.value = h
+      root.dataset.cursor = !h ? '' : h === 'anchor' || h === 'corner' ? 'move' : h === 'end' ? (tools.grid.kind === 'rows' ? 'ew' : 'ns') : h === 'hx' || h === 'rx' ? 'ew' : 'ns'
+      return
+    }
     if (t !== 'draw' || tools.dMode === 'select' || tools.dMode === 'tile') return
     const over = tools.dKind === 'point' ? hitMarker(map.pickItems, p, scale()) : null
     tools.hoverPointKey = over?.key ?? null
@@ -121,6 +137,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     stage.panning(true)
     g.end(e ? stage.fromScreen(stage.rel(e)) : g.start, e ?? null, e?.type === 'pointerup')
     view.drag.value = null; view.bubble.value = null; view.hot.value = null; view.box.value = null; tools.snapHit = false
+    lens.hide()
   }
 
   /** 选择：拖顶点 / 拖边的中点（拖起来才加一个顶点）/ 拖整条；拖的过程只预览，松手写一次。交回这一下有没有东西可拖。 */
@@ -181,6 +198,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
 
   /** 指着标尺的哪一块（屏幕坐标）：手柄 > 角点 > 导轨 > 粗尺本体（= 平移整张网格）。 */
   function hitRuler(q: Pt, touch: boolean): RulerHit | null {
+    if (tools.grid.kind !== 'square') return hitHex(q, touch)
     const c = tools.calib
     if (!c) return null
     const r = rulerOf(c, tools.img), [A, H, V, ex, ey] = [r.A, r.H, r.V, r.endX, r.endY].map(stage.toScreen) as [Pt, Pt, Pt, Pt, Pt], reach = touch ? 14 : 9
@@ -193,7 +211,65 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     if (inY(V, ey, RAIL / 2)) return 'ry'
     return inX(A, H, BAND / 2) || inY(A, V, BAND / 2) ? 'anchor' : null
   }
+  /** 六边形能拿的只有看得见的把手（末端、⊕、亮着的 ◉），手指各给 44 像素；鼠标还能拿尺子本身平移。 */
+  function hitHex(q: Pt, touch: boolean): RulerHit | null {
+    const c = tools.grid.hex
+    if (!c) return null
+    const A = stage.toScreen({ x: c.ax, y: c.ay }), E = stage.toScreen(rulerEnd(c)), reach = touch ? 22 : 13, v = view.corner.value
+    if (v && dist(stage.toScreen(v), q) <= reach) return 'corner'
+    if (dist(E, q) <= reach) return 'end'
+    if (dist(A, q) <= reach) return 'anchor'
+    if (touch) return null
+    const len = dist(A, E) || 1, t = ((q.x - A.x) * (E.x - A.x) + (q.y - A.y) * (E.y - A.y)) / (len * len), off = Math.abs((q.x - A.x) * (E.y - A.y) - (q.y - A.y) * (E.x - A.x)) / len
+    return t >= 0 && t <= 1 && off <= BAND ? 'anchor' : null
+  }
+  /** 图上这一点附近能亮 ◉ 的格角：离得够近、一格够大（屏幕上 28 像素起）、离 ⊕ 至少 2 格。 */
+  function cornerAt(p: Pt, reach: number): Pt | null {
+    const c = tools.grid.hex
+    if (!c || c.exact.size * scale() < 28) return null
+    const v = nearestCorner(c, p)
+    return dist(stage.toScreen(v), stage.toScreen(p)) <= reach && cornerFarEnough(c, v) ? v : null
+  }
+  /** 手指：轻点格角亮出 ◉，点空白收掉。 */
+  function tapCorner(at: Pt): void {
+    if (!tools.grid.isHex) return
+    view.corner.value = cornerAt(at, 22)
+  }
+  const CROSS: Pt[] = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]
+  /** 放大镜看的那一点，十字照它真实的几条边画。 */
+  function look(p: Pt, e: PointerEvent): void {
+    const g = tools.grid.preview
+    if (!g || g === 'none') return
+    const spec = g as GridSpec, size = cellSizeOf(spec)
+    lens.show(p, stage.rel(e), isTouch(e), { w: map.current?.width ?? 0, h: map.current?.height ?? 0 }, scale(), tools.grid.kind === 'square' ? CROSS : edgesAt(spec, p), `${Math.round(size * 10) / 10} px/格`)
+  }
+  function gripHex(e: PointerEvent): void {
+    const hit = hitHex(stage.rel(e), isTouch(e)), c = tools.grid.hex
+    if (!hit || !c) return
+    const c0: HexCalib = c, corner = view.corner.value, start = stage.fromScreen(stage.rel(e))
+    const origin = hit === 'end' ? rulerEnd(c) : hit === 'corner' ? corner! : { x: c.ax, y: c.ay }
+    let last = start, eff = origin
+    hold(e, true, 0, {
+      move(p, ev) {
+        const f = ev.ctrlKey || ev.metaKey ? 0.2 : 1
+        eff = { x: eff.x + (p.x - last.x) * f, y: eff.y + (p.y - last.y) * f }
+        const dx = (p.x - last.x) * f, dy = (p.y - last.y) * f
+        last = p
+        view.hot.value = hit
+        if (hit === 'anchor') tools.grid.dragHexAnchor(dx, dy)
+        else if (hit === 'end') tools.grid.dragHexEnd(c0, eff)
+        else tools.grid.dragHexCorner(c0, corner!, eff)
+        const now = tools.grid.hex!
+        const at = hit === 'anchor' ? { x: now.ax, y: now.ay } : hit === 'end' ? rulerEnd(now) : nearestCorner(now, eff)
+        if (hit === 'corner') view.corner.value = at
+        look(at, ev)
+      },
+      end: () => { quiet(); tools.grid.record() },
+    })
+    look(origin, e)
+  }
   function gripRuler(e: PointerEvent): void {
+    if (tools.grid.kind !== 'square') { if (tools.grid.isHex) gripHex(e); return }
     const hit = hitRuler(stage.rel(e), isTouch(e)), c = tools.calib
     if (!hit || !c) return
     const c0: Calib = { ...c }, r = rulerOf(c, tools.img), grab = stage.fromScreen(stage.rel(e)), axis = hit === 'hx' || hit === 'rx' ? 'x' : 'y'
@@ -204,14 +280,16 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
         const f = ev.ctrlKey || ev.metaKey ? 0.2 : 1, dx = (p.x - last.x) * f, dy = (p.y - last.y) * f // Ctrl / Cmd：灵敏度降为 1/5
         last = p
         view.hot.value = hit
-        if (hit === 'anchor') { tools.dragAnchor(dx, dy); return }
+        if (hit === 'anchor') { tools.dragAnchor(dx, dy); if (tools.calib) look(rulerOf(tools.calib, tools.img).A, ev); return }
         eff = { x: eff.x + dx, y: eff.y + dy }
         const next = hit === 'hx' || hit === 'hy' ? resizeByHandle(c0, axis, eff, r.n) : resizeByRail(c0, axis, grab, eff)
         tools.setCalib(next)
         view.bubble.value = { p, text: `${next.size} px` }
+        if (hit === 'hx' || hit === 'hy') { const now = rulerOf(next, tools.img); look(hit === 'hx' ? now.H : now.V, ev) }
       },
-      end: () => undefined,
+      end: () => tools.grid.record(),
     })
+    if (hit === 'anchor' || hit === 'hx' || hit === 'hy') look(hit === 'anchor' ? r.A : hit === 'hx' ? r.H : r.V, e)
   }
 
   const onDown = (e: PointerEvent): void => {
@@ -236,19 +314,20 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
       root.dataset.tool = tools.active ?? ''
       root.dataset.mode = tools.active === 'draw' ? tools.dMode : ''
       root.dataset.space = tools.spaceDown ? 'true' : ''
-      if (tools.active !== 'grid') root.dataset.cursor = ''
+      if (tools.active !== 'grid') { root.dataset.cursor = ''; view.corner.value = null }
     })
     watchEffect(() => { // 校准时画预览格线，平时画存档里的方格；「网格显示」关着都不画
       const g = map.grid, st = tools.previewStyle
       if (!tools.gridShown) grid.set(null, sceneBox(), false)
+      else if (tools.preview === 'none') grid.set(null, sceneBox(), false)
       else if (tools.preview) grid.set(tools.preview, sceneBox(), true, st.color, st.alpha)
-      else grid.set(g?.type === 1 ? g : null, sceneBox(), false, g?.color, g?.alpha)
+      else grid.set(g && g.type !== 0 ? g : null, sceneBox(), false, g?.color, g?.alpha)
     })
     watchEffect(() => { void [tools.viewTick, iconTick()]; drawTools(stage, sheet, view, icons) })
   })
   return { destroy() {
     scope.stop(); onUp(); offs.forEach((f) => f()); stage.map.un('pointermove', onHover)
     stage.host.removeEventListener('pointerleave', onLeave); stage.host.removeEventListener('pointerdown', onDown, true)
-    tools.registerBridge(null); tile.destroy(); sheet.destroy(); grid.destroy()
+    tools.registerBridge(null); lens.destroy(); tile.destroy(); sheet.destroy(); grid.destroy()
   } }
 }

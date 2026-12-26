@@ -6,6 +6,9 @@
 import { computed, ref } from 'vue'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
+import Switch from '../kit/Switch.vue'
+import { GRID_KINDS } from './grid-tool'
+import type { HexText } from './tool-calibrate-hex'
 import { BENCH_DEFAULT, BENCH_FOLDED, BENCH_MIN, benchMax, clampBench } from './layout'
 import { ERR_LABEL } from './texts'
 import { DRAW_KINDS } from './tool-draw'
@@ -27,7 +30,7 @@ const max = computed(() => benchMax(props.mainH))
 /** 默认高：多数工具 136；网格默认一行字段（≥580px 约 74px，再窄字段折两行约 112px）；[▸更多] 再加一行、有填错的再加一行出错文案。 */
 const GRID_ONE_ROW = 580
 // [▸更多] = 偏移行 + 方向键提示（宽画布上提示也要折到下一行）约 62；出错文案每行放两条，一条约 18
-const gridH = computed(() => { const n = Object.keys(tools.calibErrors).length; return (tools.env.canvasW >= GRID_ONE_ROW ? 74 : 112) + (tools.moreOpen ? 62 : 0) + (n ? 8 + 18 * Math.ceil(n / 2) : 0) })
+const gridH = computed(() => { if (tools.grid.kind === 'none') return 72; const n = Object.keys(tools.calibErrors).length; return (tools.env.canvasW >= GRID_ONE_ROW ? 74 : 112) + (tools.moreOpen ? 62 : 0) + (n ? 8 + 18 * Math.ceil(n / 2) : 0) })
 const gridMin = 72
 /** 画图底栏默认高：头栏 30 + 最满那一态（线 / 面）的行数 × 约 30。四态共用一个高度，选中对象时底栏不跳、画布不跟着伸缩；宽画布（≥600）3 行；窄一点类型 + 吸附、填充 + 边线都会折行，最多 5 行，封顶 200。 */
 const drawH = computed(() => Math.min(200, 30 + 12 + (tools.env.canvasW >= 600 ? 3 : 5) * 30))
@@ -52,6 +55,9 @@ const summary = computed(() => {
   if (tools.active === 'measure') return tools.mPts.length >= 2 ? `${tools.mSegs} 段 · ${tools.mText}` : '点击地图设起点'
   if (tools.active === 'draw' && tools.dMode === 'tile') return tt.pen.state === 'ready' ? `图块 · ${tt.pen.name} · 吸附${tools.snapOn ? '开' : '关'}` : '图块 · 还没选贴图'
   if (tools.active === 'draw') return tools.dMode === 'select' ? (map.multi.length >= 2 ? `已选 ${map.multi.length} 个` : '选择') : `${kindText.value} · ${tools.dType[tools.dKind]} · 吸附${tools.snapOn ? '开' : '关'}`
+  const kind = tools.grid.kind
+  if (kind === 'none') return '无网格'
+  if (kind !== 'square') return tools.hexText ? `${GRID_KINDS.find((k) => k.kind === kind)!.label} · ${tools.hexText.size} px/格` : ''
   const c = tools.calib
   return c ? `${c.size} px/格` : ''
 })
@@ -68,6 +74,8 @@ function key(e: KeyboardEvent): void {
   if (step) { e.preventDefault(); map.local.benchHeight = clampBench(height.value + step, props.mainH, minH.value) }
 }
 const field = (k: keyof CalibText, e: Event): void => tools.setCalibField(k, (e.target as HTMLInputElement).value)
+const hexField = (k: keyof HexText, e: Event): void => tools.grid.setHexField(k, (e.target as HTMLInputElement).value)
+const errLabel = (k: string): string => ERR_LABEL[k as keyof typeof ERR_LABEL]
 void BENCH_MIN
 </script>
 
@@ -104,20 +112,37 @@ void BENCH_MIN
       <!-- T2 画图：严格跟随顶栏子操作（不重复放 [选择/点/线/面]）；点 / 线 / 面 / 选择四态各摆自己的参数 -->
       <ToolDrawBody v-else-if="tools.active === 'draw'" />
       <!-- T4 网格：1 行（整图格数 × 每格 px · 比例）+ [▸更多]（偏移 X / Y） -->
-      <template v-else-if="tools.active === 'grid' && tools.calibText">
-        <div class="mn-bench__g1" data-testid="map-bench-grid">
-          <label class="mn-gf"><span>整图格数</span><input class="trpg-input mn-gf__n" :value="tools.calibText.cols" inputmode="decimal" :aria-invalid="tools.calibErrors.cols ? 'true' : undefined" aria-label="整图列数" data-testid="map-bench-cols" @input="field('cols', $event)" /><i>×</i><input class="trpg-input mn-gf__n" :value="tools.calibText.rows" inputmode="decimal" :aria-invalid="tools.calibErrors.rows ? 'true' : undefined" aria-label="整图行数" data-testid="map-bench-rows" @input="field('rows', $event)" /></label>
-          <label class="mn-gf"><span>每格</span><input class="trpg-input mn-gf__n" :value="tools.calibText.size" inputmode="numeric" :aria-invalid="tools.calibErrors.size ? 'true' : undefined" data-testid="map-bench-size" @input="field('size', $event)" /><span>px</span></label>
-          <label class="mn-gf"><span>比例</span><input class="trpg-input mn-gf__d" :value="tools.calibText.distance" inputmode="decimal" :aria-invalid="tools.calibErrors.distance ? 'true' : undefined" aria-label="每格代表距离" data-testid="map-bench-distance" @input="field('distance', $event)" /><input class="trpg-input mn-gf__u" :value="tools.calibText.units" list="mn-units" maxlength="6" :aria-invalid="tools.calibErrors.units ? 'true' : undefined" aria-label="单位" data-testid="map-bench-units" @input="field('units', $event)" /><datalist id="mn-units"><option v-for="u in UNITS" :key="u" :value="u" /></datalist></label>
+      <p v-else-if="tools.active === 'grid' && tools.grid.kind === 'none'" class="mn-bench__hint" data-testid="map-bench-grid-none">应用后这张图没有网格，测距和附近范围按图宽的百分比算</p>
+      <template v-else-if="tools.active === 'grid' && tools.grid.kind !== 'square' && tools.hexText">
+        <div class="mn-bench__g1" data-testid="map-bench-hex">
+          <label class="mn-gf"><span>每格</span><input class="trpg-input mn-gf__n" :value="tools.hexText.size" inputmode="decimal" :aria-invalid="tools.calibErrors.size ? 'true' : undefined" data-testid="map-bench-size" @input="hexField('size', $event)" @change="tools.grid.record()" /><span>px</span></label>
+          <label class="mn-gf"><span>比例</span><input class="trpg-input mn-gf__d" :value="tools.hexText.distance" inputmode="decimal" :aria-invalid="tools.calibErrors.distance ? 'true' : undefined" aria-label="每格代表距离" data-testid="map-bench-distance" @input="hexField('distance', $event)" @change="tools.grid.record()" /><input class="trpg-input mn-gf__u" :value="tools.hexText.units" list="mn-units" maxlength="6" :aria-invalid="tools.calibErrors.units ? 'true' : undefined" aria-label="单位" data-testid="map-bench-units" @input="hexField('units', $event)" @change="tools.grid.record()" /><datalist id="mn-units"><option v-for="u in UNITS" :key="u" :value="u" /></datalist></label>
+          <button class="mn-pod mn-pod--tool" type="button" :disabled="tools.grid.auto === 'running'" data-testid="map-bench-auto" @click="tools.grid.startAuto()">自动对齐</button>
           <button class="mn-link mn-gf__more" type="button" :aria-expanded="tools.moreOpen" data-testid="map-bench-more" @click="tools.toggleMore()">{{ tools.moreOpen ? '▾更多' : '▸更多' }}</button>
         </div>
         <div v-if="tools.moreOpen" class="mn-bench__g2" data-testid="map-bench-more-row">
-          <label class="mn-gf"><span>偏移 X</span><input class="trpg-input mn-gf__n" :value="tools.calibText.shiftX" inputmode="numeric" :aria-invalid="tools.calibErrors.shiftX ? 'true' : undefined" data-testid="map-bench-shiftx" @input="field('shiftX', $event)" /><span>px</span></label>
-          <label class="mn-gf"><span>偏移 Y</span><input class="trpg-input mn-gf__n" :value="tools.calibText.shiftY" inputmode="numeric" :aria-invalid="tools.calibErrors.shiftY ? 'true' : undefined" data-testid="map-bench-shifty" @input="field('shiftY', $event)" /><span>px</span></label>
+          <label class="mn-gf"><span>偏移 X</span><input class="trpg-input mn-gf__n" :value="tools.hexText.shiftX" inputmode="decimal" :aria-invalid="tools.calibErrors.shiftX ? 'true' : undefined" data-testid="map-bench-shiftx" @input="hexField('shiftX', $event)" @change="tools.grid.record()" /><span>px</span></label>
+          <label class="mn-gf"><span>偏移 Y</span><input class="trpg-input mn-gf__n" :value="tools.hexText.shiftY" inputmode="decimal" :aria-invalid="tools.calibErrors.shiftY ? 'true' : undefined" data-testid="map-bench-shifty" @input="hexField('shiftY', $event)" @change="tools.grid.record()" /><span>px</span></label>
+          <span class="mn-gf"><span>锁定格子形状</span><Switch :model-value="tools.grid.locked" label="锁定格子形状" data-testid="map-bench-lock" @update:model-value="tools.grid.locked = $event" /></span>
+          <button class="mn-pod mn-pod--tool" type="button" :disabled="!tools.calibTouched" data-testid="map-bench-reset" @click="tools.resetCalib()">重置初始</button>
+          <span class="mn-bench__hint">方向键 1px / Shift+方向键 5px / +/- 1px / Alt+/- 0.1px / Ctrl 慢拖</span>
+        </div>
+        <p v-if="Object.keys(tools.calibErrors).length" class="mn-bench__errs" data-testid="map-bench-errs"><em v-for="(msg, k) in tools.calibErrors" :key="k" class="mn-bench__err" :data-testid="`map-bench-${String(k).toLowerCase()}-err`">{{ errLabel(String(k)) }}：{{ msg }}</em></p>
+      </template>
+      <template v-else-if="tools.active === 'grid' && tools.calibText">
+        <div class="mn-bench__g1" data-testid="map-bench-grid">
+          <label class="mn-gf"><span>整图格数</span><input class="trpg-input mn-gf__n" :value="tools.calibText.cols" inputmode="decimal" :aria-invalid="tools.calibErrors.cols ? 'true' : undefined" aria-label="整图列数" data-testid="map-bench-cols" @input="field('cols', $event)" @change="tools.grid.record()" /><i>×</i><input class="trpg-input mn-gf__n" :value="tools.calibText.rows" inputmode="decimal" :aria-invalid="tools.calibErrors.rows ? 'true' : undefined" aria-label="整图行数" data-testid="map-bench-rows" @input="field('rows', $event)" @change="tools.grid.record()" /></label>
+          <label class="mn-gf"><span>每格</span><input class="trpg-input mn-gf__n" :value="tools.calibText.size" inputmode="numeric" :aria-invalid="tools.calibErrors.size ? 'true' : undefined" data-testid="map-bench-size" @input="field('size', $event)" @change="tools.grid.record()" /><span>px</span></label>
+          <label class="mn-gf"><span>比例</span><input class="trpg-input mn-gf__d" :value="tools.calibText.distance" inputmode="decimal" :aria-invalid="tools.calibErrors.distance ? 'true' : undefined" aria-label="每格代表距离" data-testid="map-bench-distance" @input="field('distance', $event)" @change="tools.grid.record()" /><input class="trpg-input mn-gf__u" :value="tools.calibText.units" list="mn-units" maxlength="6" :aria-invalid="tools.calibErrors.units ? 'true' : undefined" aria-label="单位" data-testid="map-bench-units" @input="field('units', $event)" @change="tools.grid.record()" /><datalist id="mn-units"><option v-for="u in UNITS" :key="u" :value="u" /></datalist></label>
+          <button class="mn-link mn-gf__more" type="button" :aria-expanded="tools.moreOpen" data-testid="map-bench-more" @click="tools.toggleMore()">{{ tools.moreOpen ? '▾更多' : '▸更多' }}</button>
+        </div>
+        <div v-if="tools.moreOpen" class="mn-bench__g2" data-testid="map-bench-more-row">
+          <label class="mn-gf"><span>偏移 X</span><input class="trpg-input mn-gf__n" :value="tools.calibText.shiftX" inputmode="numeric" :aria-invalid="tools.calibErrors.shiftX ? 'true' : undefined" data-testid="map-bench-shiftx" @input="field('shiftX', $event)" @change="tools.grid.record()" /><span>px</span></label>
+          <label class="mn-gf"><span>偏移 Y</span><input class="trpg-input mn-gf__n" :value="tools.calibText.shiftY" inputmode="numeric" :aria-invalid="tools.calibErrors.shiftY ? 'true' : undefined" data-testid="map-bench-shifty" @input="field('shiftY', $event)" @change="tools.grid.record()" /><span>px</span></label>
           <button class="mn-pod mn-pod--tool" type="button" :disabled="!tools.calibTouched" data-testid="map-bench-reset" @click="tools.resetCalib()">重置初始</button>
           <span class="mn-bench__hint">方向键 1px / Shift+方向键 5px / +/- 调格宽 / Ctrl 慢拖</span>
         </div>
-        <p v-if="Object.keys(tools.calibErrors).length" class="mn-bench__errs" data-testid="map-bench-errs"><em v-for="(msg, k) in tools.calibErrors" :key="k" class="mn-bench__err" :data-testid="`map-bench-${String(k).toLowerCase()}-err`">{{ ERR_LABEL[k] }}：{{ msg }}</em></p>
+        <p v-if="Object.keys(tools.calibErrors).length" class="mn-bench__errs" data-testid="map-bench-errs"><em v-for="(msg, k) in tools.calibErrors" :key="k" class="mn-bench__err" :data-testid="`map-bench-${String(k).toLowerCase()}-err`">{{ errLabel(String(k)) }}：{{ msg }}</em></p>
       </template>
     </div>
   </section>

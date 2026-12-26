@@ -29,7 +29,6 @@ export const TOOL_RO_GRID = '只读模式下无法校准网格（另一个窗口
 export const TOOL_DATA_DRAW = '添加底图后可画图'
 export const TOOL_DATA_GRID = '添加底图后可校准网格'
 /** 六边形网格 1B 不开放校准（设计只规定方格；文案待设计确认） */
-export const TOOL_HEX_GRID = '当前是六边形网格，暂不支持在此校准'
 export const SNAP_NEED_GRID = '当前地图未校准网格，无法开启吸附'
 export const DROP_STROKE = '已放弃未完成的绘制'
 export const DROP_GRID = '已放弃未应用的网格调整'

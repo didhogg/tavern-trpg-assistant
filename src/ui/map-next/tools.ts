@@ -10,19 +10,19 @@ import { noteRefs } from '../../core/map/journal'
 import { readPointIcon, type PointIcon } from '../../core/map/point-icon'
 import type { WriteResult } from '../../core/map/write-result'
 import { FEATURE_STYLE_KEY, featureCategory, featureName, readFeatureStyle, selectKindOf, type FeatureStyle, type LayerKind } from '../../core/map/layers'
-import { parseGridFromFilename, snapToGrid, type FilenameGrid, type Pt } from '../../core/map/grid'
-import { sourcesOn } from '../../core/map/sources/records'
+import { snapToGrid, type Pt } from '../../core/map/grid'
 import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { usePickStore } from '../../stores/pick'
 import { useToastStore } from '../../stores/toast'
-import { clearGridChoice, gridChoice, setGridChoice, setToolPrefs, toolPrefs } from './local-prefs'
-import { DROP_GRID, DROP_STROKE, SNAP_NEED_GRID, TOOL_DATA_DRAW, TOOL_DATA_GRID, TOOL_HEX_GRID, TOOL_NO_BASE, TOOL_RO_DRAW, TOOL_RO_GRID, TOOL_UNSUPPORTED, deletedText } from './texts'
+import { setToolPrefs, toolPrefs } from './local-prefs'
+import { DROP_GRID, DROP_STROKE, SNAP_NEED_GRID, TOOL_DATA_DRAW, TOOL_DATA_GRID, TOOL_NO_BASE, TOOL_RO_DRAW, TOOL_RO_GRID, TOOL_UNSUPPORTED, deletedText } from './texts'
 import { withoutVertex } from './tool-select'
 import { DRAW_TYPES, canFinish, cleanTypeName, defaultName, defaultStyle, kindOfGeometry, layerOfType, nearStart, snapDraw, toGeometry, typePrefix, usedCustomTypes, type DrawKind, type DrawMode } from './tool-draw'
 import { followColor } from '../../core/map/layer-draw'
 import { colorMap, PALETTE } from './vector'
-import { REVEAL_PAD, calibRevealBox, initialCalib, lineColor, moveAnchor, nextLineColor, nudge, previewSpec, sameCalib, textOf, toPatch, validate, withField, withFilenameGrid, type Calib, type CalibText, type Img, type LineColor, type View } from './tool-calibrate'
+import type { View } from './tool-calibrate'
+import { useGridTool } from './grid-tool'
 import { measureText } from './tool-measure'
 import { allSets, setById, toolDef, type ToolDef, type ToolId } from './tool-sets'
 import type { Hit } from './canvas/hits'
@@ -40,6 +40,8 @@ export interface CanvasBridge {
   under(e: { clientX: number; clientY: number }): { at: Pt; hit: Hit | null } | null
   /** 让这个场景像素框完整落在「画布内缩 pad 屏幕像素」的安全区里：已在就不动；不在就平移，放大太多放不下才温和缩小（不会放大）。 */
   reveal(box: { x0: number; y0: number; x1: number; y1: number }, pad: { top: number; left: number; bottom: number; right: number }): void
+  /** 一格在屏幕上小于 under 像素：放大到 to 像素，box 的左上角摆在安全区左上。交回放大了没有。 */
+  enlarge(cell: number, under: number, to: number, box: { x0: number; y0: number; x1: number; y1: number }, pad: { top: number; left: number; bottom: number; right: number }): boolean
 }
 type Avail = { ok: boolean; reason: string }
 type GateKind = 'scene' | 'level' | 'atlas' | 'pick'
@@ -55,7 +57,6 @@ export const useMapTools = defineStore('map-tools', () => {
   const sceneW = computed(() => map.current?.width ?? 0)
   /** 画图、网格要有定好大小的地图：图片底图，或者空间已经定了的（瓦片、视频底图，作者写了图幅、数据有经纬度）。 */
   const imageReady = computed(() => { const k = map.base.kind; return env.mode === 'base' && env.phase === 'ready' && ((k === 'image' || k === 'canvas') && !!map.current?.width && !!map.current.height) })
-  const hexGrid = computed(() => (map.grid?.type ?? 0) >= 2)
   function availability(t: ToolId): Avail {
     const no = (reason: string): Avail => ({ ok: false, reason })
     if (pick.onMap) return no('正在挑东西，先收尾或取消')
@@ -64,7 +65,6 @@ export const useMapTools = defineStore('map-tools', () => {
     if (t === 'measure') return env.viewportReady ? { ok: true, reason: '' } : no(TOOL_NO_BASE)
     if (map.readOnly) return no(t === 'draw' ? TOOL_RO_DRAW : TOOL_RO_GRID)
     if (!imageReady.value) return no(t === 'draw' ? TOOL_DATA_DRAW : TOOL_DATA_GRID)
-    if (t === 'grid' && hexGrid.value) return no(TOOL_HEX_GRID)
     return { ok: true, reason: '' }
   }
 
@@ -437,81 +437,19 @@ export const useMapTools = defineStore('map-tools', () => {
   }
 
   // ── T4 网格校准（零步骤：L 型标尺 + 精密导轨 + 预览网格 + 1 行底栏；设计 D03 T4 / D03-M3 第 5 条）
-  const calib = ref<Calib | null>(null)
-  const calib0 = ref<Calib | null>(null)
-  const calibText = ref<CalibText | null>(null)
-  /** 预览网格线色（校准会话内本机切换，进来默认橙红，不存档不进偏好）。 */
-  const lineColorId = ref<LineColor>('orange')
-  /** 底栏第 2 行（偏移 X/Y、[重置初始]）展开了没。 */
-  const moreOpen = ref(false)
-  const img = computed<Img>(() => ({ w: sceneW.value, h: map.current?.height ?? 0 }))
-  const calibErrors = computed(() => (calibText.value ? validate(calibText.value) : {}))
-  const calibTouched = computed(() => !!calib.value && !!calib0.value && !sameCalib(calib.value, calib0.value))
-  /** [应用校准●]：未校准的图随时可点（首次标定）；已校准的图没改任何参数时灰禁（title「尚未修改参数」）。 */
-  const canApply = computed(() => !!calib.value && (!map.gridOn || calibTouched.value) && Object.keys(calibErrors.value).length === 0)
-  /** 预览网格（T4 里画布按它画线；退出后回到存档里的网格）。 */
-  const preview = computed(() => (active.value === 'grid' && calib.value ? previewSpec(calib.value) : null))
-  const previewStyle = computed(() => lineColor(lineColorId.value))
-  const defaultShown = (): boolean => { const g = map.grid; return !!g && g.type !== 0 && (g.calibrated || g.visible) }
-  const gridShown = computed(() => { const id = map.current?._id; return id ? (gridChoice[id] ?? defaultShown()) : false })
-  let prevChoice: boolean | undefined
-  let switchTouched = false
-  function setGridShown(on: boolean): void { const id = map.current?._id; if (id) { switchTouched = true; setGridChoice(id, on) } }
-  function setCalibField(key: keyof CalibText, raw: string): void {
-    if (!calib.value || !calibText.value) return
-    const next = { ...calibText.value, [key]: raw }
-    calibText.value = next
-    if (!validate(next)[key]) { calib.value = withField(calib.value, key, raw, img.value); calibText.value = { ...textOf(calib.value, img.value), [key]: raw } }
-  }
-  const setCalib = (c: Calib): void => { calib.value = c; calibText.value = textOf(c, img.value) }
-  const dragAnchor = (dx: number, dy: number): void => { if (calib.value) setCalib(moveAnchor(calib.value, dx, dy)) }
-  const setLineColor = (id: LineColor): void => { lineColorId.value = id }
-  const cycleLineColor = (): void => { lineColorId.value = nextLineColor(lineColorId.value) }
-  const toggleMore = (): void => { moreOpen.value = !moreOpen.value }
-  /** [重置] / [重置初始]：回到刚进来时的数值，仍留在工具里。 */
-  const resetCalib = (): void => { if (calib0.value) setCalib({ ...calib0.value }) }
-  /** 底图原文件名里认出的规格（只在图未校准、还没动过参数时给；没有来源记录的图——手动新建等——不猜）。 */
-  const filenameGrid = computed<(FilenameGrid & { fileName: string }) | null>(() => {
-    const s = map.current, lv = map.level
-    if (active.value !== 'grid' || !s || !lv || map.gridOn || calibTouched.value) return null
-    const src = sourcesOn(map.mapSources, s._id, lv._id, 'base').find((x) => x.reader === 'image')
-    if (!src || !img.value.w || !img.value.h) return null
-    const g = parseGridFromFilename(src.name, img.value.w, img.value.h)
-    return g ? { ...g, fileName: src.name } : null
+  // ── T4 网格（状态和动作在 grid-tool.ts）
+  const gt = useGridTool({
+    active: () => active.value === 'grid',
+    narrow: () => env.narrow,
+    focus: (box, cell) => { const b = bridge.value; if (b && !b.enlarge(cell, 40, 48, box, GRID_PAD)) b.reveal(box, GRID_PAD) },
+    fold: (v) => { benchFolded.grid = v },
+    exit: () => forceExit(),
   })
-  function applyFilenameGrid(): void { const g = filenameGrid.value; if (g && calib.value) setCalib(withFilenameGrid(calib.value, g)) }
-  async function applyCalib(): Promise<void> {
-    if (!calib.value || !canApply.value || map.readOnly) return
-    try {
-      map.setGrid(toPatch(calib.value))
-      await map.flushGrid()
-    } catch (e) { toast.push('error', `没能应用：${e instanceof Error ? e.message : String(e)}`); return }
-    calib0.value = { ...calib.value }
-    toast.push('success', '已应用网格校准')
-    forceExit()
-  }
-  function enterGrid(): void {
-    const id = map.current?._id
-    const init = initialCalib(img.value, map.grid)
-    calib0.value = init
-    setCalib({ ...init })
-    // 标尺在地图左上角：不在视野（含安全边距）里就平移过去，只在进入工具这一次；等下栏工作台占好位、画布尺寸稳了再量
-    const box = calibRevealBox(init, img.value)
-    setTimeout(() => { if (active.value === 'grid') bridge.value?.reveal(box, REVEAL_PAD) }, 240)
-    lineColorId.value = 'orange'; moreOpen.value = false
-    switchTouched = false
-    prevChoice = id ? gridChoice[id] : undefined
-    if (id && !gridShown.value) setGridChoice(id, true) // 进入即预览：原来藏着也暂时显出来
-  }
-  function leaveGrid(): void {
-    const id = map.current?._id
-    if (id && !switchTouched) { if (prevChoice === undefined) clearGridChoice(id); else setGridChoice(id, prevChoice) }
-    calib.value = null; calib0.value = null; calibText.value = null; moreOpen.value = false
-  }
+  const GRID_PAD = gt.GRID_REVEAL_PAD
 
-    // ───────── 零弹窗退出与 2 秒轻提示（设计 D03 铁律 5、D03-M3 第 6 条） ─────────
+  // ───────── 零弹窗退出与 2 秒轻提示（设计 D03 铁律 5、D03-M3 第 6 条） ─────────
   /** 未闭合的画线 / 面点 = 'stroke'；网格校准有未应用的改动 = 'grid'；其余没有半成品（测距不写存档，不提示）。 */
-  const pendingKind = computed<'stroke' | 'grid' | null>(() => (strokeN.value > 0 ? 'stroke' : active.value === 'grid' && calibTouched.value ? 'grid' : null))
+  const pendingKind = computed<'stroke' | 'grid' | null>(() => (strokeN.value > 0 ? 'stroke' : active.value === 'grid' && gt.touched.value ? 'grid' : null))
   const notice = (msg: string): void => { toast.push('info', msg, { ms: 2000 }) }
   /** 被动丢弃（换工具 / 切图 / 点 [放置] / 切导航页）：直接退出，有半成品只闪一条 2 秒轻提示，不挡操作。 */
   function leavePassive(): void {
@@ -523,7 +461,7 @@ export const useMapTools = defineStore('map-tools', () => {
   // ───────── 进入 / 退出 ─────────
   function clearAll(): void {
     clearMeasure(); dPts.value = []; dRedo.value = []; sel.value = null; customOpen.value = false; freshTypes.point = []; freshTypes.line = []; freshTypes.area = []; snapHit.value = false; hoverPointKey.value = null; spaceDown.value = false
-    if (active.value === 'grid') leaveGrid()
+    if (active.value === 'grid') gt.leave()
   }
   function forceExit(): void {
     if (!active.value) return
@@ -540,7 +478,7 @@ export const useMapTools = defineStore('map-tools', () => {
     active.value = t
     map.local.ui.tool = t
     map.toolGate = gate
-    if (t === 'grid') enterGrid()
+    if (t === 'grid') gt.enter()
   }
   /** 药丸 / 快捷键 / 左下比例胶囊进工具；已在别的工具里就直接换（半成品被动丢弃，闪轻提示）。 */
   function select(t: ToolId): void {
@@ -561,7 +499,7 @@ export const useMapTools = defineStore('map-tools', () => {
     const t = active.value
     if (!t) return true
     if (kind !== 'level') { leavePassive(); return true }
-    if (t === 'grid') return true // T4：同图切楼层保持校准，预览网格叠到新楼层
+    if (t === 'grid') { gt.stopAuto(); return true } // T4：同图切楼层保持校准，预览网格叠到新楼层；在找的格线停掉
     if (t === 'measure') { clearMeasure(); return true }
     sel.value = null
     if (strokeN.value > 0) { dPts.value = []; dRedo.value = []; notice(DROP_STROKE) }
@@ -660,7 +598,7 @@ export const useMapTools = defineStore('map-tools', () => {
     if (k === 'Enter') {
       if (t === 'measure' && mPending.value) { finishMeasure(); return true }
       if (t === 'draw' && strokeN.value) { finishStroke(); return true }
-      if (t === 'grid') { if (canApply.value) void applyCalib(); return true }
+      if (t === 'grid') { if (gt.canApply.value) void gt.apply(); return true }
       return false
     }
     if (k === 'Backspace' || k === 'Delete') {
@@ -673,17 +611,16 @@ export const useMapTools = defineStore('map-tools', () => {
       const redo = e.shiftKey
       if (t === 'draw') { void (redo ? redoStep() : undoStep()); return true }
       if (t === 'measure') { if (redo) measureRedo(); else measureUndo(); return true }
-      return true // T4 忽略，防误撤背后的要素
+      if (redo) gt.redo(); else gt.undo() // T4：只退校准这几步，不动背后画的东西
+      return true
     }
     if (mod && k.toLowerCase() === 'y') {
+      if (t === 'grid') { gt.redo(); return true }
       if (t === 'draw') { void redoStep(); return true }
       if (t === 'measure') { measureRedo(); return true }
       return false
     }
-    if (t === 'grid' && !mod && calib.value) {
-      const next = nudge(calib.value, k, e.shiftKey)
-      if (next) { setCalib(next); return true }
-    }
+    if (t === 'grid' && !mod && gt.key(k, e.code, e.shiftKey, e.altKey)) return true
     return false
   }
 
@@ -703,7 +640,7 @@ export const useMapTools = defineStore('map-tools', () => {
     mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mSegs, canMeasureUndo, canMeasureRedo, setMeasureSnap, clearMeasure, measureHover, measureClick, measureBegin, measureDragEnd, measureUndo, measureRedo, finishMeasure,
     dMode, dKind, born, dragging, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, setSelStyle, snapOn, snapAvail, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
     sel, selVertex, boxMode, addMode, deleteMulti, editObject, editTile, duplicateFeatures, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing, lastOp,
-    calib, calib0, calibText, calibErrors, calibTouched, canApply, preview, previewStyle, lineColorId, moreOpen, img, filenameGrid, gridShown, setGridShown, setCalibField, setCalib, dragAnchor, setLineColor, cycleLineColor, toggleMore, resetCalib, applyFilenameGrid, applyCalib,
+    grid: gt, calib: gt.calib, calibText: gt.calibText, hexText: gt.hexText, calibErrors: gt.errors, calibTouched: gt.touched, canApply: gt.canApply, preview: gt.preview, previewStyle: gt.previewStyle, lineColorId: gt.lineColorId, moreOpen: gt.moreOpen, img: gt.img, filenameGrid: gt.filenameGrid, gridShown: gt.gridShown, setGridShown: gt.setGridShown, setCalibField: gt.setCalibField, setCalib: gt.setCalib, dragAnchor: gt.dragAnchor, setLineColor: gt.setLineColor, cycleLineColor: gt.cycleLineColor, toggleMore: gt.toggleMore, resetCalib: gt.reset, applyFilenameGrid: gt.applyFilenameGrid, applyCalib: gt.apply,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,
   }
 })

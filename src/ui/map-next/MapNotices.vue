@@ -30,6 +30,15 @@ const fnText = computed(() => {
   const n = (v: number): string => (Number.isInteger(v) ? String(v) : v.toFixed(1))
   return `${g.via === 'ppi' ? `${Math.round(g.size)} ppi` : `${n(g.cols)}×${n(g.rows)}`}（约 ${Math.round(g.size)} px/格）`
 })
+/** 六边形校准时的「自动对齐」提示条；切到方格时换回上面那条「文件名标注」，两条不同时出现。 */
+const autoTip = computed(() => {
+  const g = tools.grid
+  if (tools.active !== 'grid' || !g.isHex) return null
+  const phase = g.auto
+  if (phase === 'idle' && g.tipClosed) return null
+  const text = { idle: '可以自动找图上印的格线', running: '正在找格线…', found: '已经贴上格线。放大看看远处，对就应用', switched: `图上是${g.kind === 'rows' ? '尖朝上' : '平朝上'}的，已经换过来`, notfound: '没认出格线。拖 ⊕ 来对', unreadable: '这张底图读不了画面，自动找不了。拖 ⊕ 来对' }[phase]
+  return { phase, text }
+})
 /** 这一层画不出来的数据和各自的原因（和地图树 [!] 同一份判断，drawState）：不再一句「对不上」概括所有原因。 */
 const bad = computed(() => (map.current && map.level ? map.mismatchLevels.get(map.current._id)?.get(map.level._id) ?? [] : []))
 const reasons = computed(() => [...new Set(bad.value.map((b) => b.reason))])
@@ -73,7 +82,14 @@ const emptyBox = computed(() => (rb.pending.value.length > 0 || rb.run.busy) && 
 </script>
 
 <template>
-  <div v-if="dataOnly || repair || rb.pending.value.length || rb.errored.value.length || rb.missing.value.length || rb.run.busy || misaligned || strokeHint || measureHint || fnText" class="mn-notices" data-testid="map-notices">
+  <div v-if="dataOnly || repair || rb.pending.value.length || rb.errored.value.length || rb.missing.value.length || rb.run.busy || misaligned || strokeHint || measureHint || fnText || autoTip" class="mn-notices" data-testid="map-notices">
+    <p v-if="autoTip" class="mn-notice" :data-phase="autoTip.phase" data-testid="map-grid-auto"><Icon name="info" :size="14" /><span>{{ autoTip.text }}</span>
+      <button v-if="autoTip.phase === 'idle'" class="mn-notice__btn" type="button" data-testid="map-grid-auto-go" @click="tools.grid.startAuto()">自动对齐</button>
+      <button v-else-if="autoTip.phase === 'running'" class="mn-notice__btn" type="button" data-testid="map-grid-auto-stop" @click="tools.grid.stopAuto()">停止</button>
+      <button v-else-if="autoTip.phase === 'found' || autoTip.phase === 'switched'" class="mn-notice__btn" type="button" data-testid="map-grid-auto-revert" @click="tools.grid.revertAuto()">撤回</button>
+      <button v-else-if="autoTip.phase === 'notfound'" class="mn-notice__btn" type="button" data-testid="map-grid-auto-retry" @click="tools.grid.startAuto()">重试</button>
+      <button v-if="autoTip.phase === 'idle' || autoTip.phase === 'notfound' || autoTip.phase === 'unreadable'" class="mn-notice__btn" type="button" aria-label="关掉提示" data-testid="map-grid-auto-close" @click="tools.grid.closeTip()"><Icon name="x" :size="12" /></button>
+    </p>
     <p v-if="fnText" class="mn-notice" data-testid="map-notice-filename"><Icon name="info" :size="14" />检测到文件名标注 {{ fnText }}<button class="mn-notice__btn" type="button" data-testid="map-notice-filename-apply" @click="tools.applyFilenameGrid()">一键套用</button></p>
     <p v-if="strokeHint" class="mn-notice" data-testid="map-notice-stroke"><Icon name="info" :size="14" />{{ strokeHint }}</p>
     <p v-if="measureHint" class="mn-notice" data-testid="map-notice-measure"><Icon name="ruler" :size="14" />{{ measureHint }}<button v-if="!tools.snapAvail" class="mn-notice__btn" type="button" data-testid="map-notice-calibrate" @click="tools.select('grid')">去校准</button></p>

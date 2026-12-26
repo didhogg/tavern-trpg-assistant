@@ -1162,3 +1162,13 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-pin.is-selected .mn-pin__dot { transform: scale(1.25); filter: drop-shadow(0 0 4px var(--trpg-accent, #6aa9ff)); }
 .mn-pin.is-gone .mn-pin__dot { opacity: .45; filter: grayscale(1); }
 .mn-pin--note { height: 28px; }
+
+/* T4 六边形：格角把手和放大镜 */
+.mn-rcorner { display: grid; place-items: center; color: var(--mn-ruler-ink); background: var(--mn-ruler); border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); }
+.mn-rcorner.is-hot { background: rgba(43, 37, 32, 0.95); box-shadow: 0 0 0 2px #fff; }
+.mn-lens { position: absolute; z-index: 30; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.mn-lens[hidden] { display: none; }
+.mn-lens__view { position: relative; overflow: hidden; border-radius: 50%; background: var(--bg-sunk); box-shadow: 0 0 0 2px #fff, var(--shadow-2); }
+.mn-lens__view img { position: absolute; max-width: none; max-height: none; }
+.mn-lens__view svg { position: absolute; inset: 0; fill: none; stroke: var(--primary); stroke-width: 1.5px; filter: drop-shadow(0 0 1px #fff); }
+.mn-lens__text { padding: 2px 7px; font-size: 12px; border-radius: var(--r-pill); background: var(--mn-ruler, rgba(43, 37, 32, 0.82)); color: var(--mn-ruler-ink, #fffaf2); white-space: nowrap; }

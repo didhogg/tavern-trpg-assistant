@@ -2,7 +2,8 @@
 //   颜色和线宽在 CSS（类名 mn-*），这里只管几何；画在 sheet.ts 的透明画板上。
 import type { Geometry } from 'geojson'
 import type { ShallowRef } from 'vue'
-import { gridOrigin, type GridSpec, type Pt } from '../../../core/map/grid'
+import { cellCenter, cellCorners, cellSizeOf, gridOrigin, hexCellsIn, isHex, snapToGrid, type GridSpec, type Pt } from '../../../core/map/grid'
+import { HEX_SPAN, isRowsType, rulerDir, rulerEnd, type HexCalib } from '../tool-calibrate-hex'
 import { iconPxOf } from '../../../core/map/point-icon'
 import { handlePoints } from '../../../core/map/tile-edit'
 import { useMapStore } from '../../../stores/map'
@@ -18,21 +19,51 @@ import type { Sheet } from './sheet'
 import { paintLayer, Z, type Stage } from './stage'
 
 const dist = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y)
-type Lattice = Pick<GridSpec, 'size' | 'shiftX' | 'shiftY' | 'baseX' | 'baseY'>
+type Lattice = GridSpec
 
-/** 方格线：只画看得见的线，格子太密（小于 3 像素）不画。 */
+/** 一格在屏幕上不到 24 像素时逐渐变淡；再小：方格不到 12 像素只画每第 5 条，六边形不到 10 像素不画。 */
+const FADE_FROM = 24, SQUARE_THIN = 12, HEX_GONE = 10
+const faded = (cell: number, low: number): number => (cell >= FADE_FROM ? 1 : Math.max(0.35, 0.35 + (0.65 * (cell - low)) / (FADE_FROM - low)))
+
+/** 格线：只画看得见的那一片，一次画完。 */
 export function gridLayer(stage: Stage): { set(spec: Lattice | null, box: { w: number; h: number }, preview: boolean, color?: string, alpha?: number): void; destroy(): void } {
   let now: { spec: Lattice; w: number; h: number; color: string; alpha: number } | null = null
   const layer = paintLayer('mn-gridlines', Z.grid, (ctx, s) => {
-    if (!now || now.spec.size * s.k < 3) return
-    const { spec, w, h } = now, o = gridOrigin(spec), right = s.ox + w * s.k, bottom = s.oy + h * s.k
-    ctx.strokeStyle = now.color; ctx.globalAlpha = now.alpha; ctx.lineWidth = 1
+    if (!now) return
+    const { spec, w, h } = now, right = s.ox + w * s.k, bottom = s.oy + h * s.k, cell = cellSizeOf(spec) * s.k
+    ctx.strokeStyle = now.color; ctx.lineWidth = 1
+    if (isHex(spec)) { hexLines(ctx, s, now.spec, now.w, now.h, cell); return }
+    const step = cell < SQUARE_THIN ? spec.size * 5 : spec.size
+    if (step * s.k < 3) return
+    ctx.globalAlpha = now.alpha * faded(cell, SQUARE_THIN)
+    const o = gridOrigin(spec)
     ctx.beginPath()
-    const from = (origin: number, off: number): number => origin + Math.ceil((Math.max(0, -off / s.k) - origin) / spec.size) * spec.size // 从视野里的第一条开始
-    for (let x = from(o.x, s.ox); x <= w; x += spec.size) { const px = Math.round(s.ox + x * s.k) + 0.5; if (px > s.w) break; ctx.moveTo(px, Math.max(0, s.oy)); ctx.lineTo(px, Math.min(s.h, bottom)) }
-    for (let y = from(o.y, s.oy); y <= h; y += spec.size) { const py = Math.round(s.oy + y * s.k) + 0.5; if (py > s.h) break; ctx.moveTo(Math.max(0, s.ox), py); ctx.lineTo(Math.min(s.w, right), py) }
+    const from = (origin: number, off: number): number => origin + Math.ceil((Math.max(0, -off / s.k) - origin) / step) * step // 从视野里的第一条开始
+    for (let x = from(o.x, s.ox); x <= w; x += step) { const px = Math.round(s.ox + x * s.k) + 0.5; if (px > s.w) break; ctx.moveTo(px, Math.max(0, s.oy)); ctx.lineTo(px, Math.min(s.h, bottom)) }
+    for (let y = from(o.y, s.oy); y <= h; y += step) { const py = Math.round(s.oy + y * s.k) + 0.5; if (py > s.h) break; ctx.moveTo(Math.max(0, s.ox), py); ctx.lineTo(Math.min(s.w, right), py) }
     ctx.stroke()
   })
+  /** 六边形：每格画相邻三条边（三个方向各一条），拼起来每条边正好画一次。 */
+  function hexLines(ctx: CanvasRenderingContext2D, s: { k: number; ox: number; oy: number; w: number; h: number }, spec: GridSpec, w: number, h: number, cell: number): void {
+    if (cell < HEX_GONE) return
+    const box = { minX: Math.max(0, -s.ox / s.k), minY: Math.max(0, -s.oy / s.k), maxX: Math.min(w, (s.w - s.ox) / s.k), maxY: Math.min(h, (s.h - s.oy) / s.k) }
+    if (box.maxX <= box.minX || box.maxY <= box.minY) return
+    const cells = hexCellsIn(spec, box)
+    if (!cells) return
+    const c0 = { i: 0, j: 0 }, mid = cellCenter(spec, c0), ring = cellCorners(spec, c0).slice(0, 4).map((p) => ({ x: (p.x - mid.x) * s.k, y: (p.y - mid.y) * s.k }))
+    ctx.save()
+    ctx.beginPath(); ctx.rect(s.ox, s.oy, w * s.k, h * s.k); ctx.clip()
+    ctx.globalAlpha = now!.alpha * faded(cell, HEX_GONE)
+    ctx.beginPath()
+    for (const c of cells) {
+      const m = cellCenter(spec, c), x = s.ox + m.x * s.k, y = s.oy + m.y * s.k
+      if (x < -cell || y < -cell || x > s.w + cell || y > s.h + cell) continue
+      ctx.moveTo(x + ring[0]!.x, y + ring[0]!.y)
+      for (let n = 1; n < ring.length; n++) ctx.lineTo(x + ring[n]!.x, y + ring[n]!.y)
+    }
+    ctx.stroke()
+    ctx.restore()
+  }
   stage.map.addLayer(layer)
   return {
     set(spec, box, preview, color, alpha) {
@@ -44,7 +75,7 @@ export function gridLayer(stage: Stage): { set(spec: Lattice | null, box: { w: n
   }
 }
 
-export type RulerHit = 'anchor' | 'hx' | 'hy' | 'rx' | 'ry'
+export type RulerHit = 'anchor' | 'hx' | 'hy' | 'rx' | 'ry' | 'end' | 'corner'
 /** 标尺带宽、导轨宽、刻度长（屏幕像素）。 */
 export const BAND = 18, RAIL = 12, TICK = 10
 export interface Ruler { A: Pt; H: Pt; V: Pt; n: number; endX: Pt; endY: Pt }
@@ -53,7 +84,7 @@ export function rulerOf(c: Calib, img: { w: number; h: number }): Ruler {
   return { A, H, V, n, endX: { x: Math.max(H.x, img.w), y: A.y }, endY: { x: A.x, y: Math.max(V.y, img.h) } }
 }
 /** 输入那一半手里的临时状态：拖动中的几何、标尺上指着哪、读数气泡。 */
-export interface ToolView { drag: ShallowRef<{ key: string; geometry: Geometry } | null>; hot: ShallowRef<RulerHit | null>; bubble: ShallowRef<{ p: Pt; text: string } | null>; box: ShallowRef<[Pt, Pt] | null> }
+export interface ToolView { drag: ShallowRef<{ key: string; geometry: Geometry } | null>; hot: ShallowRef<RulerHit | null>; bubble: ShallowRef<{ p: Pt; text: string } | null>; box: ShallowRef<[Pt, Pt] | null>; /** 六边形：亮着 ◉ 的那个格角。 */ corner: ShallowRef<Pt | null> }
 
 export function drawTools(stage: Stage, g: Sheet, view: ToolView, icons: IconImages): void {
   const map = useMapStore(), tools = useMapTools()
@@ -62,7 +93,7 @@ export function drawTools(stage: Stage, g: Sheet, view: ToolView, icons: IconIma
   g.clear()
   if (tools.active === 'measure') measure()
   else if (tools.active === 'draw') { if (tools.dMode === 'select') selection(); else stroke() }
-  else if (tools.active === 'grid') ruler()
+  else if (tools.active === 'grid') { if (tools.grid.kind === 'square') ruler(); else if (tools.grid.isHex && tools.grid.hex) hexRuler(tools.grid.hex) }
   multi(); copies()
   if (view.box.value) { const [a, b] = view.box.value; g.area([[a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }]], 'mn-box') }
 
@@ -131,6 +162,26 @@ export function drawTools(stage: Stage, g: Sheet, view: ToolView, icons: IconIma
       const s = pxShape(p.geometry, (x, y) => [x, y])
       if (s.kind === 'area') g.area(s.parts, 'mn-copyprev mn-copyprev--area'); else if (s.kind === 'line') for (const l of s.parts) g.line(l, 'mn-copyprev mn-copyprev--line'); else for (const q of s.parts.flat()) g.dot(q, 7, 'mn-copyprev mn-copyprev--point')
     }
+  }
+
+  /** 把手和刻度：屏幕上的小圆 + 图标。 */
+  function handle(p: Pt, cls: string, inner: string, size: number): void { const el = document.createElement('div'); el.className = cls; el.style.width = el.style.height = `${size}px`; el.innerHTML = `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`; g.mark(p, el, true) }
+  const stroke1 = (d: string): string => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`
+  const CROSSHAIR = '<circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1.5v17M1.5 10h17" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/>'
+
+  /** 六边形的标尺：尖朝上横排 4 格、平朝上竖排 4 格，一根直的尺子 + ⊕ + 末端把手；点出来的格角 ◉。 */
+  function hexRuler(c: HexCalib): void {
+    const A = { x: c.ax, y: c.ay }, E = rulerEnd(c), d = rulerDir(c.exact), rows = isRowsType(c.exact.type), up = (px: number): number => px / k, hot = view.hot.value
+    const out = rows ? { x: d.y, y: -d.x } : { x: -d.y, y: d.x } // 尺子画在格线外侧：横排在上边、竖排在左边
+    const off = (p: Pt, px: number): Pt => ({ x: p.x + out.x * up(px), y: p.y + out.y * up(px) })
+    g.line([off(A, BAND / 2), off(E, BAND / 2)], 'mn-ruler', { 'stroke-width': `${BAND}px`, 'stroke-linecap': 'butt' })
+    for (let i = 0; i <= HEX_SPAN; i++) { const p = { x: A.x + ((E.x - A.x) * i) / HEX_SPAN, y: A.y + ((E.y - A.y) * i) / HEX_SPAN }; g.line([p, off(p, TICK)], 'mn-rtick', { 'stroke-width': '1.5px' }) }
+    handle(E, `mn-rhandle${hot === 'end' ? ' is-hot' : ''}`, stroke1(rows ? 'M4 10h9M10 6.5 13.5 10 10 13.5M16 5v10' : 'M10 4v9M6.5 10 10 13.5 13.5 10M5 16h10'), 20)
+    handle(A, 'mn-ranchor', CROSSHAIR, 14)
+    const v = view.corner.value
+    if (v && dist(snapToGrid(tools.grid.preview as GridSpec, v, 'vertex'), v) < 0.5) handle(v, `mn-rcorner${hot === 'corner' ? ' is-hot' : ''}`, '<circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="10" r="3" fill="currentColor"/>', 18)
+    const b = view.bubble.value
+    if (b) { const left = scr(b.p).x > stage.size().w - 90; g.mark(b.p, tag(b.text, `mn-tl--bubble${left ? ' is-left' : ''}`, left ? -14 : 14, -22)) }
   }
 
   /** 网格校准：L 型粗标尺 + 延伸导轨 + 角点和末端手柄，都画在格线外侧。 */

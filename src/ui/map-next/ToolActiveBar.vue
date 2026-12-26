@@ -4,7 +4,7 @@
 //   T4 整行（退出 + 网格显示 + 线色三点 + 重置 + 取消 + 应用校准 + 参数）按现有按钮宽度算约要 520px，放不进设计稿写的 460，所以 T4 的紧凑档阈值是 540（实测定）。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '../kit/Icon.vue'
-import Switch from '../kit/Switch.vue'
+import GridKindMenu from './GridKindMenu.vue'
 import { DRAW_MODES, canFinish } from './tool-draw'
 import { LINE_COLORS, lineColor } from './tool-calibrate'
 import { toolDef } from './tool-sets'
@@ -20,11 +20,12 @@ const roomy = computed(() => tools.env.canvasW >= 600)
 const scroller = ref<HTMLElement | null>(null)
 const can = ref({ left: false, right: false })
 let ro: ResizeObserver | undefined
-function measure(): void { const el = scroller.value; can.value = el ? { left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 } : { left: false, right: false } }
+// 右边还有没有看得见的东西：按最后一个按钮自己的框算（按钮为手指外扩的点击范围也会算进 scrollWidth，会误报）
+function measure(): void { const el = scroller.value, last = el?.lastElementChild; can.value = el ? { left: el.scrollLeft > 1, right: !!last && last.getBoundingClientRect().right - el.getBoundingClientRect().right > 1 } : { left: false, right: false } }
 function step(d: -1 | 1): void { scroller.value?.scrollBy({ left: d * 96, behavior: 'smooth' }) }
 onMounted(() => { ro = new ResizeObserver(measure); if (scroller.value) ro.observe(scroller.value); measure() })
 onBeforeUnmount(() => ro?.disconnect())
-watch(() => [tools.active, tools.strokeN > 0, tools.mPending, tools.mDone, tools.dMode, compact.value, tools.mText], async () => { await nextTick(); measure() })
+watch(() => [tools.active, tools.grid.kind, tools.strokeN > 0, tools.mPending, tools.mDone, tools.dMode, compact.value, tools.mText], async () => { await nextTick(); measure() })
 const uncalibrated = computed(() => !tools.snapAvail)
 const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : Object.keys(tools.calibErrors).length ? '有参数没填对，先改正' : '尚未修改参数'))
 </script>
@@ -82,16 +83,12 @@ const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : 
         <i class="mn-pill__gsep" />
         <button class="mn-pod mn-pod--tool" :class="{ 'is-on': tools.snapOn, 'is-dim': uncalibrated }" type="button" :aria-pressed="tools.snapOn" :title="uncalibrated ? '当前地图未校准网格，无法开启吸附' : tools.snapOn ? '吸附网格已开（按住 Alt 临时自由落点）' : '吸附网格已关（自由落点）'" aria-label="吸附网格" data-testid="map-draw-snap" @click="tools.toggleSnap()"><Icon name="magnet" :size="14" /><span v-if="!compact">吸附</span></button>
       </template>
-      <!-- T4 网格：零步骤，进来就是标尺 + 预览网格；顶栏只放显隐 / 线色 / 重置 / 取消 / 应用 -->
+      <!-- T4 网格：零步骤，进来就是标尺 + 预览网格；顶栏放种类 / 显隐 / 线色 / 重置 / 取消 / 应用 -->
       <template v-else-if="tools.active === 'grid'">
-        <span v-if="!compact" class="mn-pod mn-pod--label">网格显示</span>
-        <Switch v-if="!compact" :model-value="tools.gridShown" label="网格显示" data-testid="map-grid-show" @update:model-value="tools.setGridShown($event)" />
-        <button v-else class="mn-pod mn-pod--icon" type="button" :title="tools.gridShown ? '隐藏网格' : '显示网格'" :aria-label="tools.gridShown ? '隐藏网格' : '显示网格'" data-testid="map-grid-show" @click="tools.setGridShown(!tools.gridShown)"><Icon :name="tools.gridShown ? 'eye' : 'eye-slash'" :size="14" /></button>
+        <GridKindMenu :compact="compact" />
         <i class="mn-pill__gsep" />
-        <template v-if="!compact">
-          <span class="mn-pod mn-pod--label">线色</span>
-          <span class="mn-dots" role="group" aria-label="预览线色" data-testid="map-grid-colors"><button v-for="c in LINE_COLORS" :key="c.id" class="mn-dotbtn" :class="{ 'is-on': tools.lineColorId === c.id }" type="button" :style="{ '--dot': c.swatch }" :title="`预览线色：${c.label}`" :aria-label="`预览线色：${c.label}`" :aria-pressed="tools.lineColorId === c.id" :data-testid="`map-grid-color-${c.id}`" @click="tools.setLineColor(c.id)"><i /></button></span>
-        </template>
+        <button class="mn-pod mn-pod--icon" type="button" :title="tools.gridShown ? '隐藏网格' : '显示网格'" :aria-label="tools.gridShown ? '隐藏网格' : '显示网格'" :aria-pressed="tools.gridShown" data-testid="map-grid-show" @click="tools.setGridShown(!tools.gridShown)"><Icon :name="tools.gridShown ? 'eye' : 'eye-slash'" :size="14" /></button>
+        <span v-if="!compact" class="mn-dots" role="group" aria-label="预览线色" data-testid="map-grid-colors"><button v-for="c in LINE_COLORS" :key="c.id" class="mn-dotbtn" :class="{ 'is-on': tools.lineColorId === c.id }" type="button" :style="{ '--dot': c.swatch }" :title="`预览线色：${c.label}`" :aria-label="`预览线色：${c.label}`" :aria-pressed="tools.lineColorId === c.id" :data-testid="`map-grid-color-${c.id}`" @click="tools.setLineColor(c.id)"><i /></button></span>
         <button v-else class="mn-pod mn-pod--tool" type="button" :title="`预览线色：${lineColor(tools.lineColorId).label}（点一下换色）`" aria-label="预览线色" data-testid="map-grid-color" @click="tools.cycleLineColor()"><span class="mn-dotbtn is-on" :style="{ '--dot': lineColor(tools.lineColorId).swatch }"><i /></span><Icon name="caret-down" :size="9" /></button>
         <i class="mn-pill__gsep" />
         <template v-if="!compact">
