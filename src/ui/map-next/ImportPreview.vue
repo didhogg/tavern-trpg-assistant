@@ -180,7 +180,7 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
             <span class="mn-prev__name" :title="r.name">{{ r.name }}</span>
             <span v-if="r.kind === 'file'" class="mn-prev__tag" :data-testid="`import-where-${r.source}`">{{ whereText(r) }}</span>
             <span v-else-if="'pending' in r && r.pending && !notNew(r)" class="mn-prev__tag is-new">新建</span>
-            <span v-if="r.kind === 'map'" class="mn-prev__meta">{{ r.levels - mergedOf(r) }} 层{{ mergedOf(r) ? `（另有 ${mergedOf(r)} 份并成版本）` : '' }} · {{ r.files }} 份文件</span>
+            <span v-if="r.kind === 'map'" class="mn-prev__meta">{{ r.levels ? `${r.levels - mergedOf(r)} 层${mergedOf(r) ? `（另有 ${mergedOf(r)} 份并成版本）` : ''} · ` : '' }}{{ r.files }} 份文件</span>
             <span v-if="r.kind === 'map' && r.missing" class="mn-prev__limit is-missing" data-testid="import-missing-base">缺底图：{{ r.missing }}（地点照样能看，底图以后从「添加底图…」补）</span>
             <span v-if="r.kind === 'file' && notes[r.source]" class="mn-prev__note" :data-testid="`import-note-${r.source}`"><Icon name="info" :size="12" />{{ notes[r.source] }}</span>
             <span v-if="r.kind === 'file' && limitFor(r)" class="mn-prev__limit" :class="`is-${limitFor(r)!.kind}`" :data-testid="`import-limit-${r.source}`">
