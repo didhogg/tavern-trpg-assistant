@@ -2,6 +2,7 @@
 //   → 按计划落地（建地图集 / 图 / 层级、换底图、导入官方场景、导入日志，最后写来源记录）。落地全用地图 store 已有的动作；不另起存档结构。
 //   分配了才存（驾驶员 12-15）：计划里没分配到任何地图 / 层级 / 笔记库的来源不写存档，这一批新存的原件字节清掉。
 //   放到哪里沿用原来的归属规则：开着战役 = 只进当前战役；没开战役 = 地图库空间（进全局库要用户明确选，由外层入口决定 space）。
+import { withSceneIds } from '../core/map/sources/formats'
 import type { BookImport } from '../core/map/book-cut'
 import { planTables, tableFiles } from '../core/map/content/plan-tables'
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
@@ -229,13 +230,17 @@ export function useMapImport(d: Deps) {
   const check = (a: ImportAnalysis, plan: ImportPlan): string[] => validatePlan(a, plan, d.view.value)
 
   /**
-   * 覆盖前认出图上哪些物件是上一次来源带来的：场景文件 = 原件里的编号；UVTT = 对象上记着原件位置（null，搬的时候现认）。
-   * 认不出（原件读不到、早先版本导入没记位置）= 图上现有的全部算来源带来的，整张换掉。
+   * 覆盖前认出图上哪些物件是上一次来源带来的：场景文件 = 原件里的编号；UVTT = 对象上记着原件位置（ids = null，搬的时候现认）。
+   * 早先版本导入的 UVTT 没记位置：UVTT 只会带来墙（含门窗）和灯，这两样整批换掉并在预览写明，别的一律当用户的留下。
+   * 场景原件读不到 = 分不清哪些是用户的，不许覆盖（可以另存）。
    */
-  async function originalIds(target: string, isScene: boolean): Promise<ReadonlySet<string> | null> {
+  async function originalIds(target: string, isScene: boolean): Promise<{ ids: ReadonlySet<string> | null; blocked?: string; warn?: string }> {
     const scene = d.byId.value.get(target) as unknown as Record<string, unknown> | undefined
-    const all = (): ReadonlySet<string> => new Set(Object.values(scene ?? {}).flatMap((v) => (Array.isArray(v) ? v.flatMap((x) => (x && typeof x === 'object' && typeof (x as { _id?: unknown })._id === 'string' ? [(x as { _id: string })._id] : [])) : [])))
-    if (!isScene) return (scene?.walls as Array<{ flags?: Record<string, { kept?: unknown }> }> | undefined)?.some((w) => w.flags?.[MAP_FLAG]?.kept) || (scene?.lights as Array<{ flags?: Record<string, { kept?: unknown }> }> | undefined)?.some((w) => w.flags?.[MAP_FLAG]?.kept) ? null : all()
+    if (!isScene) {
+      const objects = ['walls', 'lights'].flatMap((k) => (Array.isArray(scene?.[k]) ? scene[k] as Array<{ _id: string; flags?: Record<string, { kept?: unknown }> }> : []))
+      if (objects.some((x) => x.flags?.[MAP_FLAG]?.kept)) return { ids: null }
+      return { ids: new Set(objects.map((x) => x._id)), ...(objects.length ? { warn: '这张图是早先版本导入的，分不清哪些墙和灯是后来加的：现有的墙和灯会全部换掉，别的东西留下' } : {}) }
+    }
     for (const s of [...readSources(d.snapshot()).sources].reverse()) {
       const use = s.reader === 'fvtt' ? s.uses.find((u) => u.scene === target && u.part) : undefined, f = use && s.files.find((x) => x.path === s.entry)
       if (!f) continue
@@ -243,11 +248,22 @@ export function useMapImport(d: Deps) {
         const ids = new Set<string>()
         const gather = (v: unknown): void => { if (Array.isArray(v)) v.forEach(gather); else if (v && typeof v === 'object') { const o = v as Record<string, unknown>; if (typeof o._id === 'string') ids.add(o._id); Object.values(o).forEach(gather) } }
         const find = (v: unknown): unknown => (Array.isArray(v) ? v.map(find).find(Boolean) : v && typeof v === 'object' ? ((v as { _id?: unknown })._id === use.part ? v : Object.values(v).map(find).find(Boolean)) : undefined)
-        gather(find(JSON.parse(new TextDecoder().decode(await d.bytes(f)))))
-        if (ids.size) return ids
-      } catch (e) { console.warn('[trpg-assistant] 读上一次的场景原件没成功，按整张换掉处理', e) }
+        gather(find(withSceneIds(JSON.parse(new TextDecoder().decode(await d.bytes(f))) as unknown)))
+        if (ids.size) return { ids }
+      } catch (e) { console.warn('[trpg-assistant] 读上一次的场景原件没成功', e) }
     }
-    return all()
+    return { ids: new Set(), blocked: '上一次导入的场景原件读不到，分不清哪些东西是后来加的，不能覆盖；可以另存为新' }
+  }
+
+  /** 预览里每张已导过的图能不能覆盖、覆盖要提醒什么（只读）。键 = 计划里新图的临时编号。 */
+  async function overwriteLimits(a: ImportAnalysis, p: ImportPlan): Promise<Record<string, { blocked?: string; warn?: string }>> {
+    const out: Record<string, { blocked?: string; warn?: string }> = {}
+    for (const x of planVtt(a, p, readSources(d.snapshot()).sources, new Set(d.view.value.scenes.map((s) => s._id)))) {
+      if (!x.existing) continue
+      const { blocked, warn } = await originalIds(x.existing, !!x.scene)
+      if (blocked || warn) out[x.map] = { ...(blocked ? { blocked } : {}), ...(warn ? { warn } : {}) }
+    }
+    return out
   }
 
   /**
@@ -343,7 +359,11 @@ export function useMapImport(d: Deps) {
       if (s) space.set(m.key, s)
     }
     const original = new Map<string, ReadonlySet<string> | null>()
-    for (const x of overwrite) original.set(x.map, await originalIds(x.existing!, !!x.scene))
+    for (const x of overwrite) {
+      const got = await originalIds(x.existing!, !!x.scene)
+      if (got.blocked) throw new Error(got.blocked)
+      original.set(x.map, got.ids)
+    }
     // ── 写 ──
     const before = d.snapshot()
     const res: PlaceResult = res0
@@ -702,13 +722,15 @@ export function useMapImport(d: Deps) {
     for (const x of planVtt(a, p, readSources(d.snapshot()).sources, new Set(d.view.value.scenes.map((s) => s._id)))) {
       if (x.action !== 'overwrite' || !x.existing) continue
       const scene = d.byId.value.get(x.existing)
-      for (const o of replacedObjects(scene, await originalIds(x.existing, !!x.scene))) out.push({ kind: 'embedded', scene: x.existing, field: o.collection, id: o.id })
+      const got = await originalIds(x.existing, !!x.scene)
+      if (got.blocked) continue
+      for (const o of replacedObjects(scene, got.ids)) out.push({ kind: 'embedded', scene: x.existing, field: o.collection, id: o.id })
     }
     return out
   }
 
   return {
-    replacedRefs, importStep: progress, sweep: release, analyzeFiles, analyzeBatch, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
+    replacedRefs, overwriteLimits, importStep: progress, sweep: release, analyzeFiles, analyzeBatch, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
     cancelImport: () => { for (const c of running.values()) c.abort(new Error('已取消导入')) },
   }
 }

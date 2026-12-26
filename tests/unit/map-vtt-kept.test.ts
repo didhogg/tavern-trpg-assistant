@@ -1,6 +1,8 @@
 // 官方类装不下的部分：比对和隔离是纯函数，这里用一份手写的「清洗结果」核对路径、归属和原值。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 场景原件是任意 JSON，和别的地图单测一样直接按路径读 */
 import { describe, expect, it } from 'vitest'
+import { fileResolver } from '../../src/core/map/tile-origin'
+import type { OriginalFile } from '../../src/core/map/sources/types'
 import { attachKept, isolateBehaviors, lostFields } from '../../src/core/map/vtt-kept'
 import { mapFvttRefs, fvttFileRefs } from '../../src/core/map/sources/readers/json'
 
@@ -41,5 +43,13 @@ describe('装不下的部分', () => {
     // 插件的行为参数、flags 原样
     expect(kept.walls[0].flags).toEqual(scene.walls[0].flags)
     expect(kept.regions).toEqual(scene.regions)
+  })
+})
+
+describe('按路径找原件', () => {
+  const f = (path: string): OriginalFile => ({ path, name: path.split('/').pop()!, asset: path, hash: path, mime: 'image/png', bytes: 1 }) as unknown as OriginalFile
+  it('一字不差的先认；忽略大小写只有一个才认；两个候选不猜', () => {
+    const find = fileResolver([f('maps/Hall.png'), f('maps/hall.png'), f('tiles/Rock.png'), f('a/x.png'), f('b/x.png')])
+    expect(['maps/Hall.png', 'maps/hall.png', 'maps/HALL.png', '/tiles/rock.png', 'elsewhere/rock.png', 'elsewhere/x.png'].map((r) => find(r)?.path)).toEqual(['maps/Hall.png', 'maps/hall.png', undefined, 'tiles/Rock.png', 'tiles/Rock.png', undefined])
   })
 })

@@ -18,13 +18,31 @@ export const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof
 
 /**
  * FVTT 场景导出：Foundry 文档自己的编号（_id，每个文档导出都有）+ 名字，且有场景才有的字段（楼层 / 墙 / 网格 + 底图）。单个或一组。
- * 没有 _id 的不是 Foundry 文档（例如别的工具自造的地图包碰巧也有 name / grid / width），不认。
+ * 官方「导出数据」的单个场景没有顶层 _id（toCompendium 删掉了），认它的 _stats 加场景才有的集合（墙、灯、网格）。
+ * 两样都没有的不是 Foundry 文档（例如别的工具自造的地图包碰巧也有 name / grid / width），不认。
  */
 export function fvttScenesOf(raw: unknown): Record<string, unknown>[] {
   const list = Array.isArray(raw) ? raw : [raw]
   return list.length && list.every(isFvttScene) ? list : []
 }
-export const isFvttScene = (v: unknown): v is Record<string, unknown> => isObj(v) && typeof v._id === 'string' && !!v._id && typeof v.name === 'string' && (Array.isArray(v.levels) || Array.isArray(v.walls) || (isObj(v.grid) && ('background' in v || 'img' in v || 'width' in v)))
+const isExportedScene = (v: Record<string, unknown>): boolean => v._id === undefined && isObj(v._stats) && (isObj(v._stats.exportSource) || typeof v._stats.coreVersion === 'string') && Array.isArray(v.walls) && Array.isArray(v.lights) && isObj(v.grid)
+export const isFvttScene = (v: unknown): v is Record<string, unknown> => isObj(v) && typeof v.name === 'string' && (isExportedScene(v) || (typeof v._id === 'string' && !!v._id && (Array.isArray(v.levels) || Array.isArray(v.walls) || (isObj(v.grid) && ('background' in v || 'img' in v || 'width' in v)))))
+
+/** 内容指纹（两段 FNV-1a，16 位）：只用来给没有原编号的导出件一个稳定编号，内容一样才一样。 */
+function contentId(v: unknown): string {
+  const text = JSON.stringify(v)
+  const hash = (seed: number): string => { let h = seed; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) } return (h >>> 0).toString(36).padStart(8, '0').slice(-8) }
+  return hash(2166136261) + hash(1540483477)
+}
+/** 导出件补上场景编号：原场景编号在 _stats.exportSource.uuid 末段；没写就按内容算。原件字节不改，每个读原件的地方过这一道。 */
+export function withSceneIds<T>(raw: T): T {
+  const one = (v: unknown): unknown => {
+    if (!isFvttScene(v) || typeof v._id === 'string') return v
+    const stats = v._stats as { exportSource?: { uuid?: unknown } }, uuid = typeof stats.exportSource?.uuid === 'string' ? stats.exportSource.uuid.split('.').pop() : ''
+    return { _id: uuid || contentId(v), ...v }
+  }
+  return (Array.isArray(raw) ? raw.map(one) : one(raw)) as T
+}
 /** FVTT 日志（JournalEntry）：有名字、有 pages 数组（v10 起的日志页）。 */
 const isFvttJournal = (v: unknown): v is Record<string, unknown> => isObj(v) && typeof v.name === 'string' && typeof v._id === 'string' && Array.isArray(v.pages)
 /** FVTT 冒险（Adventure 文档）：官方 Adventure 的嵌入集合字段（BaseAdventure 的 schema）。 */

@@ -4,18 +4,22 @@
 //   文件名只用来在同一批原件表里对文件，不拿它去证明「就是原来那张」；同名多份、路径对不上都不配，不猜。
 //   纯函数，不碰界面和存储；读来源的异步动作在 stores/map.ts。
 import { assetHashOf } from '../files/asset-ref'
-import { fvttFileRefs, refFileName } from './sources/readers/json'
+import { fvttFileRefs } from './sources/readers/json'
 import type { OriginalFile } from './sources/types'
 
 type Doc = Record<string, unknown>
 const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
 
-/** 同一批原件表里按「引用路径」找文件：先按完整路径，再按文件名（同名多份 = 分不清，不配）。vtt.ts 导入时用的同一条规则。 */
+/** 同一批原件表里按「引用路径」找文件：完整路径一字不差 → 忽略大小写只有一个 → 文件名同样两步。有两个候选 = 分不清，不配。vtt.ts 导入时用的同一条规则。 */
 export function fileResolver(files: readonly OriginalFile[]): (ref: string) => OriginalFile | undefined {
-  const byPath = new Map(files.map((f) => [f.path.replace(/^\/+/, '').toLowerCase(), f]))
-  const byName = new Map<string, OriginalFile[]>()
-  for (const f of files) byName.set(refFileName(f.path), [...(byName.get(refFileName(f.path)) ?? []), f])
-  return (ref) => byPath.get(ref.replace(/^\/+/, '').toLowerCase()) ?? (byName.get(refFileName(ref))?.length === 1 ? byName.get(refFileName(ref))![0] : undefined)
+  const lookup = (key: (p: string) => string): ((ref: string) => OriginalFile | null | undefined) => {
+    const exact = new Map<string, OriginalFile[]>(), loose = new Map<string, OriginalFile[]>()
+    for (const f of files) for (const [map, k] of [[exact, key(f.path)], [loose, key(f.path).toLowerCase()]] as const) map.set(k, [...(map.get(k) ?? []), f])
+    // null = 有两个以上候选，到此为止，不再换别的办法猜
+    return (ref) => { const hit = exact.get(key(ref)) ?? loose.get(key(ref).toLowerCase()); return hit ? (hit.length === 1 ? hit[0] : null) : undefined }
+  }
+  const byPath = lookup((p) => p.replace(/^\/+/, '')), byName = lookup((p) => p.split(/[\\/]/).pop() ?? p)
+  return (ref) => { const hit = byPath(ref); return (hit === undefined ? byName(ref) : hit) ?? undefined }
 }
 
 /** 本图自带的一张贴图：作者原来写在图块里的、导入时配上了原件的那些。 */

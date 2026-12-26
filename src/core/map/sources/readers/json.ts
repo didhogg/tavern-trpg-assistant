@@ -3,7 +3,7 @@
 //   UVTT 每个数组字段一项，对象编号 = 原数组下标。顶层其余字段原样进 root。
 import type { CatalogItem, RecordExtra, What } from '../types'
 import { parseUvtt } from '../../vendor/atlas-uvtt/parseUvtt'
-import { ADVENTURE_COLLECTIONS, fvttKindOf, isBareGeometry, isFvttScene, isObj } from '../formats'
+import { ADVENTURE_COLLECTIONS, fvttKindOf, isBareGeometry, isFvttScene, isObj, withSceneIds } from '../formats'
 import { sceneRectOf } from '../../scene-frame'
 import { inDegrees } from './degrees'
 import { flattenFields, guessedNaming } from './name-column'
@@ -106,7 +106,8 @@ export function readUvttJson(text: string): JsonRead {
  * 认领时按这些引用把同批选进来的图片认成 FVTT 来源的依赖（同 QGIS 工程认它引用的文件）；落地时同一份引用给场景配底图。
  * 世界外的地址（http、data:、本插件资产地址）不是批内文件，不算。
  */
-export function fvttBackgrounds(raw: unknown): Array<{ scene: string; level: string; src: string }> {
+export function fvttBackgrounds(input: unknown): Array<{ scene: string; level: string; src: string }> {
+  const raw = withSceneIds(input)
   const scenes = Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.scenes) ? raw.scenes : [raw]
   const out: Array<{ scene: string; level: string; src: string }> = []
   for (const s of scenes) {
@@ -149,7 +150,8 @@ export function mapFvttRefs(scene: Record<string, unknown>, fn: (where: FvttRefW
  * FVTT 场景写明引用的全部文件：清单见 mapFvttRefs。认领时同批选进来的这些文件都算这条 FVTT 来源的依赖（不单独成一层），
  *   落地时场景里的引用改指存下的那份。世界外的地址（http、data:、本插件资产地址）和 Foundry 自带的图标（icons/…）不是批内文件，不算。
  */
-export function fvttFileRefs(raw: unknown): Array<{ scene: string; where: FvttRefWhere; src: string }> {
+export function fvttFileRefs(input: unknown): Array<{ scene: string; where: FvttRefWhere; src: string }> {
+  const raw = withSceneIds(input)
   const scenes = Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.scenes) ? raw.scenes : [raw]
   const out: Array<{ scene: string; where: FvttRefWhere; src: string }> = []
   for (const s of scenes) {
@@ -201,7 +203,8 @@ function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], ob
  *   场景 → scenes（Scene 原样，编号 _id）；日志 → journal（JournalEntry 原样）；冒险 → 它的每个嵌入集合各一项（scenes、journal、actors…），冒险自己的字段进 root。
  *   每个场景 / 日志里带 _id 的内嵌集合（walls、lights、pages…）再各一项。名字字段 = Foundry 文档的 name（格式自己定义的名字）。
  */
-export function readFvtt(raw: unknown): JsonRead {
+export function readFvtt(input: unknown): JsonRead {
+  const raw = withSceneIds(input)
   const kind = fvttKindOf(raw)
   const items: CatalogItem[] = []
   const objects: JsonRead['objects'] = new Map()

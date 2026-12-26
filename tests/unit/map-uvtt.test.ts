@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_SCALE, gridOf } from '../../src/core/map/grid'
 import { MAP_FLAG } from '../../src/core/map/data'
-import { readUvtt, uvttCellSize, uvttFloorGroups, uvttScene, type UvttRead } from '../../src/core/map/uvtt-scene'
+import { readUvtt, uvttCellSize, uvttFloorGroups, uvttBuildings, uvttScene, type UvttRead } from '../../src/core/map/uvtt-scene'
 
 const DIR = '/Users/xxx/DND- reference（DO NO DELETE！）/地图数据/HouseOfRest/UVTT'
 const has = existsSync(DIR)
@@ -145,5 +145,26 @@ describe('UVTT 读取拒收', () => {
   it('坏 JSON / 缺尺寸：中文原因', () => {
     expect(() => readUvtt('{')).toThrow(/不是有效的 JSON/)
     expect(() => readUvtt('{"resolution":{}}')).toThrow(/地图大小/)
+  })
+})
+
+describe('哪几份是同一座楼', () => {
+  const of = (fileName: string, size = 4, ox = 0, walls = 1) => ({ fileName, map: { origin: { x: ox, y: 0 }, size: { x: size, y: size }, polylines: Array.from({ length: walls }, (_, i) => [{ x: i, y: 0 }, { x: i, y: 1 }]) } })
+  const groups = (...files: Array<ReturnType<typeof of>>): string[][] => uvttBuildings(files).map((b) => b.files.map((f) => f.fileName).sort()).sort()
+  it('开头同一个词、各带数字的两座不相干建筑不合', () => {
+    expect(groups(of('Forest Encounter 1'), of('Forest Temple 2'))).toEqual([['Forest Encounter 1'], ['Forest Temple 2']])
+  })
+  it('只有光秃数字：图幅和原点一样才合', () => {
+    expect(groups(of('Dungeon 1', 4, 0, 1), of('Dungeon 2', 6, 0, 2))).toEqual([['Dungeon 1'], ['Dungeon 2']])
+    expect(groups(of('Dungeon 1', 4, 0, 1), of('Dungeon 2', 4, 3, 2))).toEqual([['Dungeon 1'], ['Dungeon 2']])
+    expect(groups(of('Dungeon 1', 4, 0, 1), of('Dungeon 2', 4, 0, 2))).toEqual([['Dungeon 1', 'Dungeon 2']])
+  })
+  it('写明楼层的合，日夜版一起；图幅不同也行', () => {
+    expect(groups(of('Keep_Day_Lvl1'), of('Keep_Night_Lvl1'), of('Keep_Day_Lvl2', 6), of('Keep Roof', 3), of('Annex_Lvl1'))).toEqual([['Annex_Lvl1'], ['Keep Roof', 'Keep_Day_Lvl1', 'Keep_Day_Lvl2', 'Keep_Night_Lvl1']])
+    expect(groups(of('Inn 1F'), of('Inn 2F', 5))).toEqual([['Inn 1F', 'Inn 2F']])
+  })
+  it('没写楼层、形状又不同的两版不合；形状一样的合', () => {
+    expect(groups(of('Cave_Day', 4, 0, 1), of('Cave_Night', 4, 0, 2))).toEqual([['Cave_Day'], ['Cave_Night']])
+    expect(groups(of('Cave_Day'), of('Cave_Night'))).toEqual([['Cave_Day', 'Cave_Night']])
   })
 })

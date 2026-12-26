@@ -41,13 +41,13 @@ const props = defineProps<{
   /** 放进已有的图时，和图上现成地点对上了的文件。 */
   joined?: ReadonlySet<string>
   /** 战役里已经导过的场景图：地图临时编号 → 那张图叫什么、这次怎么办。 */
-  repeats?: ReadonlyArray<{ map: string; name: string; action: Choice }>
+  repeats?: ReadonlyArray<{ map: string; name: string; action: Choice; /** 不能覆盖的原因。 */ blocked?: string; /** 覆盖时要提醒的话。 */ warn?: string }>
 }>()
 const mergedOf = (r: Extract<PreviewRow, { kind: 'map' }>): number => ('key' in r.ref ? props.merged?.[r.ref.key] ?? 0 : 0)
 type Choice = 'skip' | 'copy' | 'overwrite'
-const repeatOf = (ref: Ref): { map: string; name: string; action: Choice } | undefined => ('key' in ref ? props.repeats?.find((x) => x.map === ref.key) : undefined)
+const repeatOf = (ref: Ref): NonNullable<typeof props.repeats>[number] | undefined => ('key' in ref ? props.repeats?.find((x) => x.map === ref.key) : undefined)
 const CHOICES: ReadonlyArray<{ id: Choice; label: string; all: string }> = [{ id: 'skip', label: '跳过', all: '全部跳过' }, { id: 'copy', label: '另存为新', all: '全部另存' }, { id: 'overwrite', label: '覆盖原图', all: '全部覆盖' }]
-const options = (name: string): Array<{ value: string; label: string }> => CHOICES.map((c) => ({ value: c.id, label: c.id === 'overwrite' ? `覆盖原图「${name}」` : c.label }))
+const options = (name: string, blocked?: string): Array<{ value: string; label: string }> => CHOICES.filter((c) => c.id !== 'overwrite' || !blocked).map((c) => ({ value: c.id, label: c.id === 'overwrite' ? `覆盖原图「${name}」` : c.label }))
 /** 这一行属于一张跳过或覆盖的图：不是新建。 */
 const notNew = (r: PreviewRow): boolean => { const x = r.kind === 'map' ? repeatOf(r.ref) : r.kind === 'level' ? repeatOf(r.map) : undefined; return !!x && x.action !== 'copy' }
 const emit = defineEmits<{
@@ -191,7 +191,8 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
           </template>
           <template v-if="r.kind === 'map' && repeatOf(r.ref)">
             <span class="mn-prev__tag">已导过「{{ repeatOf(r.ref)!.name }}」</span>
-            <SelectField :model-value="repeatOf(r.ref)!.action" label="怎么办" :options="options(repeatOf(r.ref)!.name)" :selected-label="options(repeatOf(r.ref)!.name).find((o) => o.value === repeatOf(r.ref)!.action)!.label" :disabled="readOnly" :data-testid="`import-repeat-${r.key}`" @update:model-value="emit('choose', repeatOf(r.ref)!.map, $event as Choice)" />
+            <SelectField :model-value="repeatOf(r.ref)!.action" label="怎么办" :options="options(repeatOf(r.ref)!.name, repeatOf(r.ref)!.blocked)" :selected-label="options(repeatOf(r.ref)!.name, repeatOf(r.ref)!.blocked).find((o) => o.value === repeatOf(r.ref)!.action)!.label" :disabled="readOnly" :data-testid="`import-repeat-${r.key}`" @update:model-value="emit('choose', repeatOf(r.ref)!.map, $event as Choice)" />
+            <span v-if="repeatOf(r.ref)!.blocked || (repeatOf(r.ref)!.action === 'overwrite' && repeatOf(r.ref)!.warn)" class="mn-prev__limit is-missing" data-testid="import-repeat-limit">{{ repeatOf(r.ref)!.blocked ?? repeatOf(r.ref)!.warn }}</span>
           </template>
           <MoreMenu v-if="r.kind === 'map' && r.pending && !readOnly" :label="`改落点：${r.name}`" :items="mapMenu(r)" text="改落点" :testid="`import-menu-${r.key}`" @select="onMenu" />
           <MoreMenu v-else-if="r.kind === 'file' && !readOnly" :label="`移动：${r.name}`" :items="fileMenu(r)" :testid="`import-menu-${r.key}`" @select="onMenu" />

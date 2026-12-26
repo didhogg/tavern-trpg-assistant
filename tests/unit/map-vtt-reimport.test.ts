@@ -148,3 +148,58 @@ describe('覆盖：新文件少了一层', () => {
     expect([out.layers[0].level, out.positions[0].level]).toEqual(['up', 'up'])
   })
 })
+
+describe('覆盖：分不清是谁的就不删', () => {
+  const uvtt = JSON.stringify({ resolution: { map_origin: { x: 0, y: 0 }, map_size: { x: 4, y: 4 }, pixels_per_grid: 100 }, line_of_sight: [[{ x: 1, y: 1 }, { x: 2, y: 1 }]], portals: [], lights: [], image: Buffer.from(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 1, 144, 0, 0, 1, 144, 8, 6, 0, 0, 0])).toString('base64') })
+  const planOf = async (b: B, inputs: Array<{ path: string; file: Blob }>): Promise<any> => { const a = (await b.map.analyzeBatch(inputs)).analysis!; const plan = b.map.buildPlan(a, { mode: 'new', atlas: b.map.atlasList[0] ? { id: b.map.atlasList[0]._id } : { name: '测' }, parent: null, name: '' }); return { a, plan } }
+  it('早先版本导入的 UVTT 图：只换墙和灯，用户放的图钉、模板、图块留下，预览写明', async () => {
+    const b = await bench({})
+    const first = await planOf(b, [file('old.dd2vtt', uvtt)])
+    await b.map.placePlan(first.a, first.plan, { open: false })
+    b.touch((m) => { const s = m.scenes[0]; for (const w of s.walls) delete w.flags; s.notes = [{ _id: 'mypin00000000001', x: 1, y: 1 }]; s.templates = [{ _id: 'mytemplate000001', x: 1, y: 1 }]; s.tiles = [{ _id: 'mytile0000000001', x: 1, y: 1, width: 2, height: 2 }] })
+    const again = await planOf(b, [file('old.dd2vtt', uvtt)])
+    const key = again.plan.maps[0].key
+    expect((await b.map.overwriteLimits(again.a, again.plan))[key]?.warn).toContain('墙和灯会全部换掉')
+    again.plan.vtt = { [key]: 'overwrite' }
+    await b.map.placePlan(again.a, again.plan, { open: false })
+    const s = (b.map.scenes[0] as Row)
+    expect([s.notes.map((x: Row) => x._id), s.templates.map((x: Row) => x._id), s.tiles.map((x: Row) => x._id), s.walls.length]).toEqual([['mypin00000000001'], ['mytemplate000001'], ['mytile0000000001'], 1])
+  })
+  it('场景原件读不到：不能覆盖，一个字不写；可以另存', async () => {
+    const b = await bench({})
+    const hall = scene('sceneHall0000001', '大厅')
+    const first = await planOf(b, [file('hall.json', hall)])
+    await b.map.placePlan(first.a, first.plan, { open: false })
+    await b.db.blobs.clear()
+    const again = await planOf(b, [file('hall.json', hall)])
+    const key = again.plan.maps[0].key
+    await b.db.blobs.clear()
+    expect((await b.map.overwriteLimits(again.a, again.plan))[key]?.blocked).toContain('读不到')
+    again.plan.vtt = { [key]: 'overwrite' }
+    const was = b.raw()
+    await expect(b.map.placePlan(again.a, again.plan, { open: false })).rejects.toThrow('读不到')
+    expect(b.raw()).toEqual(was)
+  })
+})
+
+const EXPORTED = 'work/map-samples/单元3-待看/v14-wgtnGM六边形/packs/_source'
+describe.skipIf(!existsSync(EXPORTED))('官方「导出数据」的场景 JSON（没有顶层编号）', () => {
+  const read = (n: string): { raw: Row; input: { path: string; file: Blob } } => { const text = readFileSync(`${EXPORTED}/${n}`, 'utf8'); return { raw: JSON.parse(text), input: file(n, text) } }
+  it('楼层、墙、灯、图块按原件逐项进来；再导认得是同一张；两张不混', async () => {
+    const b = await bench({}), inn = read('roadside-inn.json'), hold = read('hold.json')
+    const a = (await b.map.analyzeBatch([inn.input, hold.input])).analysis!
+    await b.map.placePlan(a, b.map.buildPlan(a, { mode: 'new', atlas: { name: '测' }, parent: null, name: '' }), { open: false })
+    for (const { raw } of [inn, hold]) {
+      const s = (b.map.scenes as Row[]).find((x) => x.name === raw.name)!
+      expect(s.levels.map((l: Row) => [l._id, l.name])).toEqual(raw.levels.map((l: Row) => [l._id, l.name]))
+      expect(s.walls.map((w: Row) => [w._id, w.c, w.door, w.levels])).toEqual(raw.walls.map((w: Row) => [w._id, w.c, w.door, w.levels]))
+      expect(s.lights.map((l: Row) => [l._id, l.x, l.y])).toEqual(raw.lights.map((l: Row) => [l._id, l.x, l.y]))
+      expect(s.tiles.map((x: Row) => x._id)).toEqual(raw.tiles.map((x: Row) => x._id))
+    }
+    const again = (await b.map.analyzeBatch([inn.input])).analysis!
+    const plan = b.map.buildPlan(again, { mode: 'new', atlas: { id: b.map.atlasList[0]!._id }, parent: null, name: '' })
+    const before = b.raw()
+    await b.map.placePlan(again, plan, { open: false })
+    expect(b.raw()).toEqual(before)
+  }, 60_000)
+})

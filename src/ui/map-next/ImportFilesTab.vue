@@ -295,10 +295,20 @@ const problems = computed(() => view.value?.problems ?? [])
 /** 战役里已经导过的场景图和这次的选择（core/map/content/vtt-plan.ts，确认时用的同一份判断）。 */
 const vttEntries = computed(() => (analysis.value && plan.value ? planVtt(analysis.value, plan.value, map.mapSources, new Set(map.scenes.map((s) => s._id))) : []))
 const repeats = computed(() => vttEntries.value.flatMap((x) => (x.existing && x.action !== 'create' ? [{ map: x.map, name: map.scenes.find((s) => s._id === x.existing)?.name ?? '', action: x.action }] : [])))
+/** 已导过的图能不能覆盖、覆盖要提醒什么。 */
+const limits = ref<Record<string, { blocked?: string; warn?: string }>>({})
+let limitsTurn = 0
+watch(() => repeats.value.map((x) => x.map).join(), async () => {
+  const mine = ++limitsTurn, a = analysis.value, p = plan.value
+  limits.value = {}
+  if (!a || !p || !repeats.value.length) return
+  const got = await map.overwriteLimits(a, p)
+  if (mine === limitsTurn) limits.value = got
+}, { immediate: true })
 const allSkipped = computed(() => !!plan.value && repeats.value.length > 0 && nothingToWrite(withoutSkipped(plan.value, vttEntries.value)))
 function onChoose(key: string | null, choice: 'skip' | 'copy' | 'overwrite'): void {
   const p = plan.value
-  if (p) plan.value = { ...p, vtt: { ...p.vtt, ...Object.fromEntries((key ? [key] : repeats.value.map((x) => x.map)).map((k) => [k, choice])) } }
+  if (p) plan.value = { ...p, vtt: { ...p.vtt, ...Object.fromEntries((key ? [key] : repeats.value.map((x) => x.map)).filter((k) => choice !== 'overwrite' || !limits.value[k]?.blocked).map((k) => [k, choice])) } }
 }
 /** 选了覆盖的图会换掉哪些物件：上面有笔记或关联时列出来（默认不删笔记）。 */
 const replaced = ref<TargetRef[]>([]), withNotes = ref(false)
@@ -548,7 +558,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
         <p v-if="analysis?.problems.length" class="trpg-field__hint mn-form__hint" data-testid="import-problems"><Icon name="info" :size="14" />{{ analysis.problems.join('；') }}</p>
         <ul v-if="problems.length" class="mn-import__issues" data-testid="import-issues"><li v-for="p in problems" :key="p" class="trpg-field__err"><Icon name="warning" :size="14" />{{ p }}</li></ul>
         <FlipPreview v-for="f in flips" :key="f.source" :flip="f" :name="nameOfSource(f.source)" :picture="pictureOf(f)" :points="flipPoints(f)" :read-only="map.readOnly || phase === 'placing'" @set="(on) => onFlip(f, on)" />
-        <ImportPreview v-if="view" :view="view" :tables="tables" :links="links" :picked="plan?.links" :into="!isNew" :joined="joined" :repeats="repeats" @choose="onChoose" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :archives="analysis.archives" :read-only="map.readOnly || phase === 'placing'" @table="onTable" @link="onLink" @retry="retryRead" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" @edit="onEdit" @alone="onAlone" @add-files="onAddFiles" />
+        <ImportPreview v-if="view" :view="view" :tables="tables" :links="links" :picked="plan?.links" :into="!isNew" :joined="joined" :repeats="repeats.map((x) => ({ ...x, ...limits[x.map] }))" @choose="onChoose" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :archives="analysis.archives" :read-only="map.readOnly || phase === 'placing'" @table="onTable" @link="onLink" @retry="retryRead" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" @edit="onEdit" @alone="onAlone" @add-files="onAddFiles" />
         <LossList v-if="replaced.length" v-model="withNotes" :what="{ refs: replaced }" />
         <p v-if="nothing && !tables.length" class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>
       </section>

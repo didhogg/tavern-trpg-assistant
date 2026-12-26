@@ -170,18 +170,29 @@ function environmentOf(file: UvttRead): VersionEnvironment {
 /** 几份的原点、图幅、墙线一模一样（名字里又没有层号）= 同一层的几版。 */
 export const sameShape = (maps: ReadonlyArray<Pick<UvttMap, 'origin' | 'size' | 'polylines'>>): boolean => new Set(maps.map((m) => JSON.stringify([m.origin, m.size, m.polylines]))).size === 1
 
+// 名字里哪些词是「第几层」、哪些是「哪一版」：去掉它们剩下的是主体名（通用的导出命名用词，不认具体作品）
+const SIZE_WORD = /^\d+x\d+$/i
+const SAYS_FLOOR = /^(?:(?:b|l|f|lvl|level|floor)\d+|\d+f|\d+(?:st|nd|rd|th)|basement|cellar|roofs?|attic|ground|upper|lower|floors?|levels?|lvl|storey|story)$/i
+const VERSION_WORD = /^(?:day|night|dawn|dusk|sunset|sunrise|winter|summer|spring|autumn|fall|rain|snow|fog|storm|grid|gridded|gridless|nogrid|lights?|nolights?|lit|unlit|baked|clean)$/i
+
+function nameParts(fileName: string): { subject: string; floor: boolean; number: boolean } {
+  const words = wordsOf(uvttSceneName(fileName)).map((w) => w.text).filter((w) => !SIZE_WORD.test(w))
+  const floor = words.some((w, i) => SAYS_FLOOR.test(w) && (!/^(?:floors?|levels?|lvl|storey|story)$/i.test(w) || /^\d+$/.test(words[i + 1] ?? words[i - 1] ?? '')))
+  const rest = words.filter((w) => !SAYS_FLOOR.test(w) && !VERSION_WORD.test(w))
+  return { subject: rest.filter((w) => !/^\d+$/.test(w)).join(' ').toLocaleLowerCase(), floor, number: rest.some((w) => /^\d+$/.test(w)) }
+}
+
 /** 一批里哪几份是同一张图（几层楼、几个版本）。files 已经限定在同一个文件夹、同样的每格像素。
- *  名字开头相同的几份：名字里都有层号，或者形状完全一样，才合在一起；没有依据的各建各的。 */
+ *  去掉层号和版别后主体名一样才考虑合：名字都写明楼层的合；形状完全一样（同一层的几版）的合；
+ *  只有光秃数字的还要图幅和原点一样；其余各建各的。 */
 export function uvttBuildings<T extends { fileName: string; map: Pick<UvttMap, 'origin' | 'size' | 'polylines'> }>(files: readonly T[]): Array<{ name: string; files: T[] }> {
-  const byFirst = new Map<string, T[]>()
-  for (const f of files) { const k = (wordsOf(uvttSceneName(f.fileName))[0]?.text ?? f.fileName).toLocaleLowerCase(); byFirst.set(k, [...(byFirst.get(k) ?? []), f]) }
-  return [...byFirst.values()].flatMap((list) => {
-    const alone = (): Array<{ name: string; files: T[] }> => list.map((f) => ({ name: uvttSceneName(f.fileName), files: [f] }))
-    if (list.length < 2) return alone()
-    const words = list.map((f) => wordsOf(uvttSceneName(f.fileName))), { lead, tail } = sharedWords(words)
-    const shared = [...words[0]!.slice(0, lead), ...words[0]!.slice(words[0]!.length - tail)]
-    const numbered = words.every((w) => labelOf(w.slice(lead, w.length - tail)).rank !== null) || (shared.some((w) => labelOf([w]).rank !== null) && words.every((w) => !labelOf(w.slice(lead, w.length - tail)).roof))
-    return numbered || sameShape(list.map((f) => f.map)) ? [{ name: uvttFloorGroups(list).sceneName, files: list }] : alone()
+  const bySubject = new Map<string, T[]>()
+  for (const f of files) { const k = nameParts(f.fileName).subject || f.fileName; bySubject.set(k, [...(bySubject.get(k) ?? []), f]) }
+  return [...bySubject.values()].flatMap((list) => {
+    const parts = list.map((f) => nameParts(f.fileName)), maps = list.map((f) => f.map)
+    const sameFrame = new Set(maps.map((m) => JSON.stringify([m.origin, m.size]))).size === 1
+    const together = list.length > 1 && (parts.every((p) => p.floor) || sameShape(maps) || (sameFrame && parts.every((p) => p.floor || p.number)))
+    return together ? [{ name: uvttFloorGroups(list).sceneName, files: list }] : list.map((f) => ({ name: uvttSceneName(f.fileName), files: [f] }))
   })
 }
 
