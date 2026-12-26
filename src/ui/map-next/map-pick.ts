@@ -11,7 +11,6 @@ import { usePickStore, type PickJob, type Picked } from '../../stores/pick'
 import { useToastStore } from '../../stores/toast'
 import { useUiStore } from '../../stores/ui'
 import { cardKeys, hitsAt } from './canvas/hits'
-import { tileRows } from './feature-model'
 import { useMapNav } from './nav'
 import { overlapTier } from './tool-select'
 import { useMapTools } from './tools'
@@ -46,8 +45,8 @@ export function usePickOnMap() {
   }
   const sceneName = (id: string): string => map.scenes.find((s) => s._id === id)?.name ?? '地图'
   const feature = (key: string): void => flip(featureHolder(key), map.featureLabel(key) || '未命名')
-  const tile = (id: string): void => flip(embedded('tiles', id), tileRows(map.sceneTiles, map.assetNameOf).find((t) => t.id === id)?.name ?? '图块')
-  const pin = (id: string): void => flip(embedded('notes', id), (map.current ? map.pinsOf(map.current._id).find((p) => p.id === id)?.name : '') || '笔记图钉')
+  /** 场景里的一件（图块、图钉、灯…）：「集合:编号」。 */
+  const thing = (key: string): void => { const i = key.indexOf(':'), field = key.slice(0, i), id = key.slice(i + 1); flip(embedded(field, id), map.thingState({ scene: map.current?._id ?? '', field, id }).name || '没有名字') }
   const scene = (id: string): void => flip({ kind: 'scene', scene: id }, sceneName(id))
   const level = (id: string, lv: string, name: string): void => flip({ kind: 'scene', scene: id, level: lv }, `${sceneName(id)} › ${name}`)
   /** 空白处、底图里画着的图形：选这个位置；再点一下它就不选。 */
@@ -67,11 +66,9 @@ export function usePickOnMap() {
     const { stack, order } = hitsAt(map, p, scale, touch), tier = cardKeys(order, overlapTier(stack)), hit = order[0]
     if (tier) map.overlapCard = { at: { x: pixel[0]!, y: pixel[1]! }, keys: tier }
     else if (hit?.kind === 'feature') feature(hit.id)
-    else if (hit?.kind === 'tile') tile(hit.id)
-    else if (hit?.kind === 'pin') pin(hit.id)
-    else if (hit?.holder?.kind === 'embedded') embedded(hit.holder.field, hit.holder.id)
+    else if (hit?.kind === 'thing') thing(hit.id)
     else if (pick.job?.spots) spot(p, scale)
     else if (hit) toast.info(BAKED)
   }
-  return { on, feature, tile, pin, scene, level, has, why, click, embedded }
+  return { on, feature, thing, scene, level, has, why, click, embedded }
 }

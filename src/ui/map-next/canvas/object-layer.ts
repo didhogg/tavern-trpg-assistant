@@ -8,6 +8,7 @@ import { mapMarkerScale } from '../../../core/map/vendor/atlas-lights/mapMarkerS
 import { LIGHT_GLYPH_PATHS } from '../../../core/map/vendor/atlas-lights/lightGlyphs'
 import { paintLayer, Z, type Stage } from './stage'
 import { paintDrawing } from './drawing-paint'
+import type { IconImages } from './icon-images'
 
 const COLOR = { wall: '#e8e2d0', window: '#7fc4e8', door: '#d9a441', secret: '#b783d6', sound: '#6fbf8f', region: '#7fa7d9', token: '#c9574b' } as const
 const BADGE = 22
@@ -16,7 +17,7 @@ const BADGE_BG = 0x262626
 
 export interface ObjectLayer { draw(items: readonly ViewItem[], selected: string | null): void; destroy(): void }
 
-export function objectLayer(stage: Stage, o: { resolve: (src: string) => Promise<string | null> }): ObjectLayer {
+export function objectLayer(stage: Stage, o: { resolve: (src: string) => Promise<string | null>; icons: Pick<IconImages, 'canvas'> }): ObjectLayer {
   let items: readonly ViewItem[] = [], selected: string | null = null
   const glyphs = { closed: new Path2D(DOOR_GLYPH_PATHS.closed), open: new Path2D(DOOR_GLYPH_PATHS.open) }
   // 贴图只取一次；取到了重画，取不到就一直画占位
@@ -53,7 +54,7 @@ export function objectLayer(stage: Stage, o: { resolve: (src: string) => Promise
       ctx.save(); ctx.translate(cx, cy); ctx.rotate((rotation * Math.PI) / 180); run(); ctx.restore()
     }
     // 下到上：区域、绘图、墙、门、灯声、棋子
-    const rank = (i: ViewItem): number => ({ region: 0, drawing: 1, wall: 2, window: 3, secret: 3, door: 4, sound: 5, light: 6, token: 7 } as Record<string, number>)[i.category] ?? 2
+    const rank = (i: ViewItem): number => ({ region: 0, drawing: 1, wall: 2, window: 3, secret: 3, door: 4, sound: 5, light: 6, token: 7, pin: 8 } as Record<string, number>)[i.category] ?? 2
     for (const i of [...items].sort((a, b) => rank(a) - rank(b))) {
       const picked = i.key === selected
       ctx.globalAlpha = i.secret ? 0.55 : 1
@@ -80,7 +81,12 @@ export function objectLayer(stage: Stage, o: { resolve: (src: string) => Promise
         }
       } else if (i.shape.type === 'point') {
         const [x, y] = at(i.shape.x, i.shape.y)
-        if (i.category === 'light' || i.category === 'sound') {
+        if (i.category === 'pin') {
+          // 来源带来的图钉：有图标画图标（和地点图标同一套），没有画圆点
+          const look = i.look, face = look ? o.icons.canvas(look.icon, look.px, look.color) : null, half = face && look ? look.px / 2 : 8
+          if (face) ctx.drawImage(face, x - half, y - half, half * 2, half * 2); else disc(x, y, half, COLOR.token)
+          if (picked) { ctx.beginPath(); ctx.arc(x, y, half + 4, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke() }
+        } else if (i.category === 'light' || i.category === 'sound') {
           const color = i.category === 'light' ? i.color ?? '#ffd27a' : COLOR.sound
           if (i.category === 'sound') disc(x, y, picked ? 9 : 7, i.off ? 'rgba(90,90,90,.8)' : color)
           else {

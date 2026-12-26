@@ -10,8 +10,8 @@ import type { useMapStore } from '../../../stores/map'
 import { hitStack, type HitStack } from '../tool-select'
 
 /** holder = 它自己的编号，笔记能写在它身上；没有（底图里画着的一个图形）= 只能在原地插图钉（稿 §3.2.1）。 */
-/** id = 叠选卡和选中用的那个：要素键、图块 / 图钉的编号、场景物件的「集合:编号」。 */
-export interface Hit { kind: 'feature' | 'svg' | 'tile' | 'pin' | 'object'; id: string; holder?: HolderRef }
+/** id = 叠选卡和打开用的那个：要素键、底图图形的编号、场景里的东西（thing）一律「集合:编号」。 */
+export interface Hit { kind: 'feature' | 'svg' | 'thing'; id: string; holder?: HolderRef }
 /** 右键、长按这个位置，能写在谁身上：单击会出叠选卡的，那几个都列；不然就是单击会选中的那一个。没有自己编号的（底图里画着的图形）、空地 = 空，只能在原地插图钉。 */
 export const writeOn = (order: readonly Hit[], tier: readonly string[] | null): HolderRef[] =>
   (tier ? order.filter((h) => tier.includes(h.id)) : order.slice(0, 1)).flatMap((h) => (h.holder ? [h.holder] : []))
@@ -34,6 +34,6 @@ export function hitsAt(map: ReturnType<typeof useMapStore>, p: Pt, scale: number
   const things = hitObjects(map.sceneObjects.paint.filter((i) => i.collection !== 'tiles' || tileIds.has(i.id)), p.x, p.y, 8 / scale, lightMarkerHitRadius(scale))
   return { stack, order: [
     ...stack.order.map((id): Hit => ({ kind: 'feature', id, holder: featureHolder(id) })), ...(svg ? [{ kind: 'svg' as const, id: svg.id }] : []),
-    ...things.filter((i) => i.collection !== 'levels').map((i): Hit => (i.collection === 'tiles' ? { kind: 'tile', id: i.id, holder: embedded('tiles', i.id) } : i.pinned ? { kind: 'pin', id: i.id, holder: embedded('notes', i.id) } : { kind: 'object', id: i.key, holder: embedded(i.collection, i.id) })),
+    ...things.filter((i) => i.collection !== 'levels').map((i): Hit => ({ kind: 'thing', id: i.key, holder: embedded(i.collection, i.id) })),
   ] }
 }

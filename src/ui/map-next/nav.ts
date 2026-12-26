@@ -82,8 +82,7 @@ export const useMapNav = defineStore('map-nav', () => {
   async function goFeature(hit: FeatureHit): Promise<boolean> {
     if (hit.layer === SCENE_NEARBY) {
       if (!go({ scene: hit.scene, level: hit.level ?? null }, 'search')) return false
-      const [collection, id] = hit.key.split(':')
-      if (collection === 'notes') map.select('pin', id!); else map.select('object', hit.key)
+      if (!map.openThing(hit.key, hit.scene)) { toast.push('error', '这个东西已经不在图上了'); return true }
       const item = map.sceneObjects.items.find((i) => i.key === hit.key), at = item ? nearestPointOf(item, 0, 0) : null
       if (at) map.focusOn(at)
       return true

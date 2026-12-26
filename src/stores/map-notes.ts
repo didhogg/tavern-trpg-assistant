@@ -1,5 +1,6 @@
 // 地图 store 的笔记段（UNIT 7；整改时从 stores/map.ts 拆出来，执行文档 P8-U7_笔记关联 §1）：存放处 C = map.journal[]（官方 JournalEntry）+ 笔记文件夹，
 // 加上参考图（ref-images.ts：要素 properties.images / 地图 Scene flags / 没挂接的笔记自己）。只在 useMapStore 的 setup 里调用一次，交回的动作并进 map store。
+import { legacyRefsOf } from '../core/map/content/legacy-objects'
 import { sceneThings, type PinFace } from '../core/map/scene-view'
 import { computed, shallowRef, type ComputedRef } from 'vue'
 import { sceneRectOf } from '../core/map/scene-frame'
@@ -93,7 +94,9 @@ export function useMapNotes(d: MapNotesDeps) {
     for (const l of m.values()) l.sort((a, b) => Number(a.kind === 'row') - Number(b.kind === 'row'))
     return m
   })
-  const originRows = (holder: HolderRef): HeldRow[] => (originAt.value.get(refKey(holder)) ?? []).map((o) => ({ note: o.id, page: null }))
+  /** 同一件东西的几种写法：来源带来的图钉、绘图，原件说明还按来源那一格找。 */
+  const kin = (holder: HolderRef): HolderRef[] => [holder, ...legacyRefsOf(rawMap().sources, holder)]
+  const originRows = (holder: HolderRef): HeldRow[] => kin(holder).flatMap((h) => originAt.value.get(refKey(h)) ?? []).map((o) => ({ note: o.id, page: null }))
   const made = new WeakMap<OriginNote, Note>()
   function originAsNote(o: OriginNote): Note {
     let n = made.get(o)
@@ -133,7 +136,7 @@ export function useMapNotes(d: MapNotesDeps) {
   /** 别处（关联、图钉、正文里插链接）要指着这几篇了：先存成真的。 */
   function keepNotes(ids: readonly string[]): void { if (ids.some(isOriginNote)) write((map) => realize(map as Row, ids)) }
   /** 这个地点上动过、删过的原件笔记，原件那几篇重新出现（真的那篇不自动删）。 */
-  const restorable = (holder: HolderRef): Array<{ source: string; key: string }> => (d.origins?.() ?? []).filter((o) => sourceNotes.value.get(o.source)?.[o.key] !== undefined && o.holders.some((h) => refKey(h) === refKey(holder))).map((o) => ({ source: o.source, key: o.key }))
+  const restorable = (holder: HolderRef): Array<{ source: string; key: string }> => (d.origins?.() ?? []).filter((o) => sourceNotes.value.get(o.source)?.[o.key] !== undefined && o.holders.some((h) => kin(holder).some((k) => refKey(h) === refKey(k)))).map((o) => ({ source: o.source, key: o.key }))
   function restoreOrigins(holder: HolderRef): () => void {
     guard()
     const list = restorable(holder)

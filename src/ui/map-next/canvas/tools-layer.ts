@@ -70,7 +70,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
   let quietUntil = 0
   const quiet = (ms = 80): void => { quietUntil = Date.now() + ms }
   /** 点中谁。已经选中的那一个勾了只看，也还点得到它，不然改到一半就拖不动了。 */
-  const hitAt = (p: Pt, touch: boolean): string | null => hitFeature(map.pickItems, p, scale(), touch) ?? (tools.sel && map.isBehind(tools.sel) && hitStack(map.featureItems, p, scale(), touch).order.includes(tools.sel) ? tools.sel : null)
+  const hitAt = (p: Pt, touch: boolean): string | null => hitFeature(map.pickItems, p, scale(), touch) ?? hitFeature(map.objectItems, p, scale(), touch) ?? (tools.sel && map.isBehind(tools.sel) && hitStack(map.featureItems, p, scale(), touch).order.includes(tools.sel) ? tools.sel : null)
   function onClick(e: Pointer, second: boolean): void {
     const at = stage.pointOf(e), p = inScene(at), oe = e.originalEvent, t = tools.active
     if (map.guide?.pick) { map.guide.pick(map.copyFlow ? tools.snapped(p, oe.altKey) : p); return } // 引导条正在等一个点：只交给它

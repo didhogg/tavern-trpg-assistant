@@ -203,3 +203,32 @@ describe.skipIf(!existsSync(EXPORTED))('官方「导出数据」的场景 JSON�
     expect(b.raw()).toEqual(before)
   }, 60_000)
 })
+
+describe('UVTT 哪几份是一栋：预览、落盘、重导同一个结果，和文件先后无关（§5.6）', () => {
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAMgAAADIAQAAAACFI5MzAAAAIUlEQVR42u3BAQ0AAADCoPdPbQ8HFAAAAAAAAAAAAAAA8GsnEAABwuN7HgAAAABJRU5ErkJggg=='
+  const one = (path: string, size = 4, ox = 0, wall = 1): { path: string; file: Blob } => file(path, { format: 0.3, resolution: { map_origin: { x: ox, y: 0 }, map_size: { x: size, y: size }, pixels_per_grid: 200 / size }, line_of_sight: [[{ x: ox + wall, y: 0 }, { x: ox + wall, y: 1 }]], objects_line_of_sight: [], portals: [], lights: [], environment: { baked_lighting: true, ambient_light: 'ffffffff' }, image: PNG })
+  const CASES: Array<[string, Array<ReturnType<typeof one>>, number[]]> = [
+    ['一栋三层', [one('a/Level 1.dd2vtt'), one('a/Level 2.dd2vtt', 4, 0, 2), one('a/Level 3.dd2vtt', 4, 0, 3)], [3]],
+    ['两层各两版', [one('a/Level 1 Day.dd2vtt'), one('a/Level 1 Night.dd2vtt'), one('a/Level 2 Day.dd2vtt', 4, 0, 2), one('a/Level 2 Night.dd2vtt', 4, 0, 2)], [2]],
+    ['不同目录分开', [one('a/Level 1.dd2vtt'), one('b/Level 2.dd2vtt', 4, 0, 2)], [1, 1]],
+    ['楼名不同分开', [one('a/Tavern Level 1.dd2vtt'), one('a/Castle Level 2.dd2vtt', 4, 0, 2)], [1, 1]],
+    ['层号相同又没写版别，分开', [one('a/Level 1.dd2vtt'), one('a/Lvl 1.dd2vtt', 4, 0, 2)], [1, 1]],
+    ['光秃数字，图幅原点一致才合', [one('a/1.dd2vtt'), one('a/2.dd2vtt', 4, 0, 2)], [2]],
+    ['光秃数字，原点不同分开', [one('a/1.dd2vtt'), one('a/2.dd2vtt', 4, 3, 2)], [1, 1]],
+  ]
+  it.each(CASES)('%s', async (_name, files, levels) => {
+    let first: string | null = null
+    for (const order of [files, [...files].reverse(), [...files.slice(1), files[0]!]]) {
+      const b = await bench({}), a = (await b.map.analyzeBatch(order)).analysis!
+      const plan = b.map.buildPlan(a, { mode: 'new', atlas: { name: '测' }, parent: null, name: '' })
+      expect(plan.maps, '预览几张图').toHaveLength(levels.length)
+      await put(b, order)
+      const shape = (b.raw().scenes as Row[]).map((s) => [s.name, s.levels.map((l: Row) => (l.flags?.['trpg-assistant']?.versions ?? [0]).length), s.walls.map((w: Row) => w.c).sort()]).sort((x, y) => String(x[0]).localeCompare(String(y[0])))
+      expect(shape.map((s) => (s[1] as number[]).length), '落盘几层').toEqual(levels)
+      expect(shape.flatMap((s) => s[1] as number[]).reduce((n, v) => n + v, 0), '每份文件都在').toBe(files.length)
+      // 不管先后，落出来一样
+      if (first === null) first = JSON.stringify(shape); else expect(JSON.stringify(shape)).toBe(first)
+      const was = await state(b); await put(b, order); expect(await state(b), '重导零写入').toEqual(was)
+    }
+  }, 30_000)
+})

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 极窄（<440px）下栏 = 原右栏下移，三态（设计 §4.5）：40px 摘要条 / 默认 36% 半展（顶部拉杠可拖高）/ 最高 65%。
+import { centreOf } from '../../core/map/scene-view'
 import { computed, nextTick, ref, watch } from 'vue'
 import { gridOf } from '../../core/map/grid'
 import { featureName } from '../../core/map/layers'
@@ -25,12 +26,13 @@ const tt = useTileTools()
 const picked = computed(() => {
   const s = map.selected
   if (!s || s.kind === 'party') return null
-  const h = s.id.includes('/') ? map.featureAt(s.id) : null, tile = s.kind === 'tile' ? map.sceneTiles.find((t) => t.id === s.id) : null, pin = s.kind === 'pin' && map.current ? map.pinsOf(map.current._id).find((p) => p.id === s.id) : null, svg = s.kind === 'svg' ? map.svgIndex?.entities.find((x) => x.id === s.id) : null
-  const name = h ? featureName(h.layer, h.feature) || '未命名' : tile ? tt.labelOf(tile) : pin ? pin.name : svg?.label
-  if (name === undefined) return null
-  const mid = tile ? centerOf(tile) : null, at = h ? map.featurePoint(s.id) : mid ? { x: mid[0], y: mid[1] } : pin ? { x: pin.x, y: pin.y } : svg ? { x: svg.box.x + svg.box.w / 2, y: svg.box.y + svg.box.h / 2 } : null, p = map.partyMarker
+  const what = map.paneOf(s), h = what?.kind === 'feature' ? map.featureAt(what.id) : null, tile = what?.kind === 'tile' ? map.sceneTiles.find((t) => t.id === what.id) : null, svg = what?.kind === 'svg' ? map.svgIndex?.entities.find((x) => x.id === what.id) : null
+  const item = what?.kind === 'pin' ? map.sceneObjects.items.find((i) => i.key === `notes:${what.id}`) : what?.kind === 'object' ? map.sceneObjects.items.find((i) => i.key === what.id) : null
+  const name = h ? featureName(h.layer, h.feature) || '未命名' : tile ? tt.labelOf(tile) : item ? item.name : svg?.label
+  if (!what || name === undefined) return null
+  const mid = tile ? centerOf(tile) : null, at = h ? map.featurePoint(what.id) : mid ? { x: mid[0], y: mid[1] } : item ? centreOf(item) : svg ? { x: svg.box.x + svg.box.w / 2, y: svg.box.y + svg.box.h / 2 } : null, p = map.partyMarker
   const dist = at && p && width.value > 0 ? distanceOnly({ kind: 'place', distancePercent: (Math.hypot(at.x - p.x, at.y - p.y) / width.value) * 100 }, { width: width.value, grid: grid.value }) : ''
-  return { key: s.id, name, dist, move: () => { if (h) map.moveToFeature(s.id); else if (at) map.placeParty(at) }, at }
+  return { key: s.id, name, dist, move: () => { if (h) map.moveToFeature(what.id); else if (at) map.placeParty(at) }, at }
 })
 /** 选中东西、拉开抽屉：第一眼是名字，往下拉才是队伍那一行。 */
 const body = ref<HTMLElement | null>(null)

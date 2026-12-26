@@ -53,7 +53,9 @@ let readBookKey = ''
 /** on = 现在要不要算：资料卡没停在【关联】时不算（要把全部笔记里的标签认一遍）。不给 = 一直算。 */
 export function useLinks(holder: () => HolderRef, on: () => boolean = () => true) {
   const map = useMapStore(), campaign = useCampaignStore(), roster = useRosterStore(), ui = useNotesUi(), lib = useRelLibrary(), catName = useCategoryNames(), space = useCampaignSpace()
-  const nativeOf = (h: HolderRef): Parameters<typeof map.libRefsOf>[0] | null => (h.kind === 'scene' ? { kind: 'scene', id: h.scene } : h.kind === 'feature' ? { kind: 'feature', key: `${h.layer}/${h.feature}` } : null)
+  const nativeOf = (h: HolderRef): Parameters<typeof map.libRefsOf>[0] | null => (h.kind === 'scene' ? { kind: 'scene', id: h.scene } : h.kind === 'feature' ? { kind: 'feature', key: `${h.layer}/${h.feature}` } : sourceKeyOf(h))
+  /** 来源带来的图钉、绘图：库引用记在来源那一格。 */
+  function sourceKeyOf(h: HolderRef): { kind: 'feature'; key: string } | null { const w = h.kind === 'embedded' ? map.sceneObject({ scene: h.scene, collection: h.field, id: h.id }).write : null; return w?.to === 'source' ? { kind: 'feature', key: w.key } : null }
 
   const layersBy = computed(() => { const m = new Map<string, MapLayer[]>(); for (const l of map.allLayers) { const a = m.get(l.scene); if (a) a.push(l); else m.set(l.scene, [l]) } return m })
   const layerAt = computed(() => new Map(map.allLayers.map((l) => [l.id, l.scene])))
@@ -143,7 +145,7 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     full: ui.full.value,
     rels: (h) => map.relsOf(h),
     bound: (h) => { const n = nativeOf(h); return n ? map.libRefsOf(n) : [] },
-    originUrls: (h) => map.originUrlsOf(h),
+    originUrls: (h) => [h, ...map.legacyRefs(h)].flatMap((x) => map.originUrlsOf(x)),
     held: (h) => map.heldOf(h).flatMap((x) => (x.scope === 'whole' ? [{ note: x.note }] : x.scope.map((page) => ({ note: x.note, page })))),
     pages: (note) => map.visibleById.get(note)?.pages.map((p) => p.id) ?? [],
     entries: (note, page) => map.visibleById.get(note)?.pages.find((p) => p.id === page)?.entries ?? null,
@@ -156,7 +158,7 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
     if (!on()) return []
     const h = holder()
     if (h.kind === 'entry') { ui.needLib(); for (const t of tagsOf(map.noteIndex)) entryOf(t) }
-    else if (h.kind === 'feature' || h.kind === 'scene') void readBookMaps()
+    else if (h.kind === 'feature' || h.kind === 'scene' || h.kind === 'embedded') void readBookMaps()
     return linksOf(h, ctx.value)
   })
   const parted = computed(() => {

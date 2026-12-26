@@ -20,10 +20,26 @@ function vttSources(sources: unknown): Map<string, SourceUse[]> {
 function legacy(sources: unknown, layerId: string): { scene: string; field: string } | null {
   const p = parseSourceLayerId(layerId), uses = p ? vttSources(sources).get(p.source) : undefined, field = p ? COLLECTION.exec(p.item)?.[1] : undefined
   if (!p || !uses || !field) return null
-  const scene = (uses.find((u) => sourceLayerId(p.source, useKeyOf(u), p.item) === layerId) ?? uses[0])?.scene
+  // 对不上用途就是认不出，不猜第一处
+  const scene = uses.find((u) => sourceLayerId(p.source, useKeyOf(u), p.item) === layerId)?.scene
   return scene ? { scene, field } : null
 }
-export const isLegacyObjectLayer = (sources: unknown, layerId: string): boolean => !!legacy(sources, layerId)
+/** 这个子层是不是只剩认旧键用：它那张图的场景原件里就有这些东西。挪 / 另放到别的图上的场景原件里没有，照普通数据图层。 */
+export function isLegacyObjectLayer(sources: unknown, layer: { id: string; features: ReadonlyArray<{ id: unknown }> }, scenes: unknown): boolean {
+  const hit = legacy(sources, layer.id)
+  if (!hit) return false
+  const scene = (Array.isArray(scenes) ? scenes as unknown[] : []).find((s) => isRow(s) && s._id === hit.scene) as Row | undefined
+  const docs = scene && Array.isArray(scene[hit.field]) ? new Set((scene[hit.field] as unknown[]).map((x) => (isRow(x) ? x._id : null))) : null
+  // 全删光了的那一层：看删掉的是不是这张图上的
+  const edits = layer.features.length ? null : legacyEdits(sources, hit.scene)
+  return !!docs && (layer.features.some((f) => docs.has(String(f.id))) || (!!edits && [...docs].some((id) => !!edits(hit.field, String(id))?.removed)))
+}
+/** 读出来的来源子层里，指着场景里这一件的要素键（正常只有一个）。 */
+export function legacyKeysOf(sources: unknown, layers: ReadonlyArray<{ id: string; features: ReadonlyArray<{ id: unknown }> }>, ref: { scene: string; collection: string; id: string }): string[] {
+  return layers.flatMap((l) => { const hit = legacy(sources, l.id); return hit && hit.scene === ref.scene && hit.field === ref.collection && l.features.some((f) => String(f.id) === ref.id) ? [`${l.id}/${ref.id}`] : [] })
+}
+/** 这张图挂着带场景物件的来源。 */
+export const coveredByVtt = (sources: unknown, scene: string): boolean => [...vttSources(sources).values()].some((uses) => uses.some((u) => u.as === 'data' && u.scene === scene))
 /** 指着旧数据层里一件的键 → 指着那个场景物件；别的原样交回。 */
 export function objectRefOf<T extends { kind: string }>(sources: unknown, ref: T): T | { kind: 'embedded'; scene: string; field: string; id: string } {
   const r = ref as unknown as { kind: string; layer?: string; feature?: string }

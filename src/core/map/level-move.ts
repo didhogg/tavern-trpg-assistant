@@ -13,7 +13,7 @@ import { docId } from './ids'
 import { rekeyRefs, rekeySpots } from './feature-keys'
 import { readRelLink } from './note-links'
 import { refKey, wholeOf } from './refs'
-import type { SourceDoc } from './sources/records'
+import { parseEditKey, type SourceDoc } from './sources/records'
 
 type Doc = Record<string, unknown>
 const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -104,6 +104,8 @@ export function moveLevel(raw: unknown, from: string, level: string, to: string,
   const objects: LevelFacts['objects'] = []
   /** 整个搬走的物件（几层都有的那种，原图上还留着一个，指着它的不动）。 */
   const went = new Set<string>()
+  /** 到了目标图的（连拆成两份的）：集合 → 编号。 */
+  const arrived = new Map<string, Set<string>>()
   let keptShared = 0, keptSplit = 0
   for (const k of embeddedKeys(src)) {
     const keep: Doc[] = [], move: Doc[] = []
@@ -117,6 +119,7 @@ export function moveLevel(raw: unknown, from: string, level: string, to: string,
       keptSplit++
     }
     if (!move.length) continue
+    arrived.set(k, new Set(move.map((o) => String(o._id))))
     const taken = new Set(((dst[k] as Doc[] | undefined) ?? []).map(idOf))
     if (move.some((o) => taken.has(idOf(o)))) throw new Error(`目标图里已经有同编号的${kindLabel(k)}，无法搬过去`)
     for (const o of move) if (!keep.some((x) => idOf(x) === idOf(o))) went.add(JSON.stringify([k, idOf(o)]))
@@ -151,7 +154,7 @@ export function moveLevel(raw: unknown, from: string, level: string, to: string,
     })
     return changed ? { ...s, uses } : x
   })
-  const next = { ...(raw as Doc), scenes, layers, positions, sources }
+  const next = { ...(raw as Doc), scenes, layers, positions, sources: followSources(sources, from, to, arrived) }
   const vs = versionsOf(lv as unknown as LevelData)
   const facts: LevelFacts = {
     versions: Math.max(1, vs.length),
@@ -162,6 +165,26 @@ export function moveLevel(raw: unknown, from: string, level: string, to: string,
   // 指着这一层、指着搬走的物件的：笔记挂接、手动关联、正文里的引用一起换
   const moved = rekeySpots(rewrite(next, pairs) as Doc, (scene, field, id) => (scene !== from ? undefined : field === 'levels' ? (id === level ? { scene: to, id: nid } : undefined) : went.has(JSON.stringify([field, id])) ? { scene: to, id } : undefined))
   return { map: moved, touched: [from, to], warnings, level: nid, renamed, facts }
+}
+
+/**
+ * 场景来源（FVTT）挂在整张图上，不跟着某一层走；可它带来的图钉、绘图搬走了，用户对它们的修改也记在来源里。
+ * 目标图另得一份独立的来源副本（和「同时放到别处」同一个做法：原件按哈希共用，两边各改各的）；
+ * 目标图上已经有同一份的，只把搬来的这几件的修改并进去。
+ */
+function followSources(sources: unknown[], from: string, to: string, arrived: ReadonlyMap<string, ReadonlySet<string>>): unknown[] {
+  let out = sources
+  for (const x of sources) {
+    if (!isObject(x) || x.reader !== 'fvtt' || !Array.isArray(x.uses)) continue
+    const s = x as unknown as SourceDoc, use = s.uses.find((u) => u.as === 'data' && u.scene === from && !u.level)
+    if (!use || !['notes', 'drawings'].some((k) => arrived.has(k))) continue
+    const part = use.part ?? from, same = (d: SourceDoc): boolean => d.reader === 'fvtt' && d.entry === s.entry && JSON.stringify(d.files?.map((f) => f.hash)) === JSON.stringify(s.files?.map((f) => f.hash)) && d.uses.some((u) => u.as === 'data' && u.scene === to && (u.part ?? to) === part)
+    const there = out.find((d) => isObject(d) && Array.isArray(d.uses) && same(d as unknown as SourceDoc)) as unknown as SourceDoc | undefined
+    if (!there) { out = [...out, { ...structuredClone(s), id: docId(), uses: [{ as: 'data', scene: to, part }] }]; continue }
+    const came = Object.fromEntries(Object.entries(s.edits ?? {}).filter(([k]) => { const e = parseEditKey(k), field = e?.item.slice(part.length + 1); return !!e && e.item.startsWith(`${part}/`) && !!arrived.get(field!)?.has(e.id) }))
+    if (Object.keys(came).length) out = out.map((d) => (d === (there as unknown) ? { ...there, edits: { ...there.edits, ...structuredClone(came) } } : d))
+  }
+  return out
 }
 
 /** 搬层前的「只算不写」：能不能搬、会带走和留下什么（和真搬是同一个 moveLevel，原因文字也是它抛的）。 */

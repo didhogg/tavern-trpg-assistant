@@ -167,4 +167,29 @@ describe('哪几份是同一座楼', () => {
     expect(groups(of('Cave_Day', 4, 0, 1), of('Cave_Night', 4, 0, 2))).toEqual([['Cave_Day'], ['Cave_Night']])
     expect(groups(of('Cave_Day'), of('Cave_Night'))).toEqual([['Cave_Day', 'Cave_Night']])
   })
+  // §5.6 工作二：没有楼名的
+  it('只写楼层、没有楼名：同目录同网格的是一栋；各种写法一样', () => {
+    for (const names of [['Level 1', 'Level 2', 'Level 3'], ['Lvl1', 'Lvl2', 'Lvl3'], ['1F', '2F', '3F'], ['Floor 1', 'Floor 2', 'Floor 3'], ['Basement', 'Level 1', 'Roof'], ['1st Floor', '2nd Floor', '3rd Floor']]) {
+      for (const order of [names, [...names].reverse(), [names[1]!, names[2]!, names[0]!]]) expect(groups(...order.map((n, i) => of(n, 4 + i))), names.join()).toEqual([[...names].sort()])
+    }
+  })
+  it('只写楼层和日夜：两层各两版', () => {
+    const names = ['Level 1 Day', 'Level 1 Night', 'Level 2 Day', 'Level 2 Night']
+    for (const order of [names, [...names].reverse(), [names[2]!, names[0]!, names[3]!, names[1]!]]) {
+      expect(groups(...order.map((n) => of(n)))).toEqual([names])
+      const plan = uvttFloorGroups(order.map((fileName) => ({ fileName }))).levels
+      expect(new Set(plan.map((p) => p.floor)).size).toBe(2)
+    }
+  })
+  it('有楼名的照楼名分；没有楼名、楼层又撞上的分开，不当成日夜版', () => {
+    expect(groups(of('Tavern Level 1'), of('Castle Level 2'))).toEqual([['Castle Level 2'], ['Tavern Level 1']])
+    expect(groups(of('Level 1'), of('Lvl 1'))).toEqual([['Level 1'], ['Lvl 1']])
+    expect(groups(of('Level 1'), of('Lvl 1'), of('Level 2'))).toEqual([['Level 1'], ['Level 2'], ['Lvl 1']])
+    expect(groups(of('Level 1'), of('Level 2'), of('Tavern Level 1'))).toEqual([['Level 1', 'Level 2'], ['Tavern Level 1']])
+  })
+  it('只有光秃数字、没有楼名：图幅和原点都一样才合', () => {
+    expect(groups(of('1', 4, 0, 1), of('2', 4, 0, 2))).toEqual([['1', '2']])
+    expect(groups(of('1', 4, 0, 1), of('2', 6, 0, 2))).toEqual([['1'], ['2']])
+    expect(groups(of('1', 4, 0, 1), of('2', 4, 3, 2))).toEqual([['1'], ['2']])
+  })
 })

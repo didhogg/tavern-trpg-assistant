@@ -1,4 +1,5 @@
 // 地点、区域、线、手画、绘图 → 右栏的一份说明。手画和导入一视同仁：能不能改只看这一层有没有名称、类型那一列。
+import type { HolderRef } from '../../../core/map/refs'
 import { computed, ref, watch, type ComputedRef } from 'vue'
 import { drawingFacts } from '../../../core/map/content/doc-geometry'
 import { folderOf } from '../../../core/map/folders'
@@ -26,7 +27,9 @@ import { useShared, why } from './shared'
 import type { DetailGroup, DetailRow, ObjectModel } from './object-model'
 
 export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
-  const from = (): From => ({ holder: { kind: 'feature', layer: key.slice(0, key.indexOf('/')), feature: key.slice(key.indexOf('/') + 1) }, name: hit.value ? featureName(hit.value.layer, hit.value.feature) || '未命名' : '' })
+  /** 来源带来的图钉、绘图：笔记和关联挂在场景里那一件上，改动仍写来源那一格。 */
+  const holder = (): HolderRef => map.objectRef({ kind: 'feature' as const, layer: key.slice(0, key.indexOf('/')), feature: key.slice(key.indexOf('/') + 1) }) as HolderRef
+  const from = (): From => ({ holder: holder(), name: hit.value ? featureName(hit.value.layer, hit.value.feature) || '未命名' : '' })
   const { map, tools, toast, said, change, tell, where } = useShared(from), nav = useMapNav(), hit = computed(() => map.featureAt(key))
 
   // 出处：从资料库带来的，指回书里那一节
@@ -49,7 +52,7 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
   }, { immediate: true })
 
   /** 这一层登记了秘密记号才有这一项（绘图、区域）。 */
-  const secretField = computed(() => hit.value?.layer.secretField ?? null), secret = computed(() => !!secretField.value && hit.value?.feature.properties[secretField.value] === true)
+  const secretField = computed(() => hit.value?.layer.secretField ?? (hit.value && holder().kind === 'embedded' ? 'hidden' : null)), secret = computed(() => !!secretField.value && hit.value?.feature.properties[secretField.value] === true)
   function act(k: string): void {
     if (k === 'delete') tools.deleteFeature(key)
     else if (k === 'restore-notes') { const h = hit.value; if (h) { try { const undo = map.restoreOrigins({ kind: 'feature', layer: h.layer.id, feature: String(h.feature.id) }); toast.push('info', '原件的说明回来了', { undo: () => { try { undo() } catch (e) { toast.push('error', why(e)) } } }) } catch (e) { toast.push('error', `没恢复成：${why(e)}`) } } }
@@ -126,7 +129,7 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
     const { layer, feature } = h, kind = kindOfGeometry(feature.geometry), name = featureName(layer, feature), raw = nameText(layer, feature), cat = featureCategory(layer, feature)
     const names = (v: string): string => categoryName(layer, v) ?? v, ro = map.readOnly ? { disabled: true, reason: RO_EDIT } : {}
     return {
-      key, holder: { kind: 'feature', layer: layer.id, feature: String(feature.id) }, at: map.featurePoint(key),
+      key, holder: holder(), at: map.featurePoint(key),
       icon: kind === 'point' ? 'point' : kind === 'line' ? 'line' : 'area',
       name: name || '未命名', ...(raw !== null && raw !== name ? { nameText: raw } : {}),
       ...(map.readOnly ? {} : { rename: (s: string) => { const mark = map.undoMark(); map.renameFeature(key, s); said(`已改名「${s}」`, mark) } }),

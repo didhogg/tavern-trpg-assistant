@@ -66,8 +66,7 @@ export function goToObject(h: { scene: string; field: string; id: string }, from
   if (!s) { toast.push('info', '这件东西所在的地图已经不在了', { ms: 3000 }); return false }
   away(() => {
     useUiStore().go('map')
-    const key = `${h.field}:${h.id}`, object = !!map.thingsOf(h.scene).byKey.get(key) && h.field !== 'tiles' && h.field !== 'notes'
-    map.goTo(h.scene, h.field === 'tiles' ? 'tile' : h.field === 'notes' ? 'pin' : object ? 'object' : 'embedded', object ? key : h.id, map.thingState(h).levels, by)
+    if (!map.openSceneObject(h.field, h.id, h.scene, by)) { toast.push('info', '这件东西已经不在图上了', { ms: 3000 }); return }
     const a = backAction(from, was)
     if (a) toast.push('info', '已在地图上定位', { actions: a, ms: 8000 })
   }, by)
@@ -133,7 +132,7 @@ export function goPlace(p: Place, from?: From): void {
   away(() => {
     useUiStore().go('map')
     if (map.current?._id !== scene) map.open(scene)
-    if (ids.length === 1) map.select('pin', ids[0]!); else { map.clearSelection(); lightPins(scene, ids) }
+    if (ids.length === 1) map.openSceneObject('notes', ids[0]!, scene); else { map.clearSelection(); lightPins(scene, ids) }
   })
 }
 /** 直接去到图上那一个并选中（正文里的区域链接）：弹窗收起来，能回来。 */

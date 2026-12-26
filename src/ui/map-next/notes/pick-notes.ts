@@ -1,4 +1,5 @@
 // 放笔记（稿 §5.5.2）：从一个东西上挑几篇放过来；从一篇笔记出发，挑它要放到哪几处；图钉换一篇。挑完一次写进去、一步撤销。
+import { useMapStore } from '../../../stores/map'
 import { markRaw, shallowRef } from 'vue'
 import { parseKey, readHolder, refKey, spotOf, type HolderRef, type TargetRef } from '../../../core/map/refs'
 import type { Unit } from '../../../core/map/note-rows'
@@ -19,16 +20,19 @@ export const PUT: MenuItem[] = [{ key: 'put:map', label: '地图、地点…' },
 export const landedNotes = shallowRef<{ holder: string; notes: string[] } | null>(null)
 
 const unitsOf = (l: readonly Picked[]): Unit[] => l.flatMap((p) => (p.to.kind === 'note' ? [{ note: p.to.note, page: p.to.page }] : []))
+/** 导入来的图钉（不是用户自己插的那种）。 */
+export const imported = (to: { scene: string; id: string }): boolean => ['source', 'scene'].includes(useMapStore().sceneObject({ scene: to.scene, collection: 'notes', id: to.id }).write.to) && useMapStore().thingState({ scene: to.scene, field: 'notes', id: to.id }).state === 'ok'
 /** 笔记为什么不能放到它上面；null = 能放。 */
-export function noPlace(to: TargetRef): string | null {
+export function noPlace(to: TargetRef, many: (pin: { scene: string; id: string }) => boolean = () => false): string | null {
   if (to.kind === 'ext') return '不在这个战役里'
   if (to.kind === 'scene' && spotOf(to)) return '放到这张地图上'
-  if (to.kind === 'embedded' && to.field === 'notes') return '图钉只放一篇，点旁边的空白处另放一个'
+  // 用户自己放的图钉只插一篇；导入来的图钉和别的东西一样能挂好几篇
+  if (to.kind === 'embedded' && to.field === 'notes' && !many(to)) return '图钉只放一篇，点旁边的空白处另放一个'
   return to.kind === 'entry' && (spotOf(to) || isBook(to.prop)) ? '笔记放不到书上' : null
 }
 
 /** 同上，问的是挑东西时的钥匙；空白处（新图钉）能放。 */
-export function noPut(key: string): string | null { const i = parseKey(key); return !i || i.kind === 'note' || i.kind === 'page' ? null : noPlace(i) }
+export function noPut(key: string, many?: Parameters<typeof noPlace>[1]): string | null { const i = parseKey(key); return !i || i.kind === 'note' || i.kind === 'page' ? null : noPlace(i, many) }
 
 export function usePutNotes(ui: Ui) {
   const map = ui.map, ops = useNoteOps(ui)
@@ -51,7 +55,7 @@ export function usePutNotes(ui: Ui) {
     const held = (t: TargetRef): boolean => { const h = readHolder(t); return !!h && map.heldRowsOf(h).some((r) => r.note === u.note && (r.page === null || r.page === u.page)) }
     const job: PickJob = {
       title: `把《${name}》放到…`, done: '放上去', many: true, spots: true,
-      state: (k) => { const no = noPut(k); if (no) return { no }; const i = parseKey(k); return i && i.kind !== 'note' && i.kind !== 'page' && held(i) ? 'here' : null },
+      state: (k) => { const no = noPut(k, imported); if (no) return { no }; const i = parseKey(k); return i && i.kind !== 'note' && i.kind !== 'page' && held(i) ? 'here' : null },
       lost: () => (map.visibleById.has(u.note) ? null : `《${name}》已经不在了`),
       finish: async (l) => {
         const holders = l.flatMap((p) => { const h = p.to.kind === 'note' || p.to.kind === 'spot' ? null : readHolder(p.to); return h ? [h] : [] }), spots = l.flatMap((p) => (p.to.kind === 'spot' ? [p.to] : []))

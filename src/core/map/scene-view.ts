@@ -2,6 +2,7 @@
 //   sceneThings = 整张图唯一的一份名单（叫什么、秘密、限知、编号、图钉名都在这里定）；sceneView 在它上面按楼层、版本、勾选过滤。
 //   左栏、画布、附近、搜索、笔记树、关联、右栏都问这两个，不各自认对象。限知下看不到的东西不在名单里。
 //   坐标 = 插件画布坐标（官方场景坐标减去参照层底图左上角，只减一次）。
+import type { PointIcon } from './point-icon'
 import { DOC_GEOMETRY } from './content/doc-geometry'
 import { applyLegacyDoc, type LegacyEditOf } from './content/legacy-objects'
 import { MAP_FLAG } from './data'
@@ -73,6 +74,8 @@ export interface ViewItem {
   /** 图钉指的笔记没了。 */
   gone?: boolean
   drawing?: DrawingPaint
+  /** 来源带来的图钉现在的图标；没有 = 画圆点。 */
+  look?: PinLook
 }
 
 /** 名单里的一件：还没按楼层、版本、勾选过滤。 */
@@ -80,7 +83,9 @@ export type SceneThing = Omit<ViewItem, 'checked' | 'mark' | 'scope'> & { versio
 /** 图钉现在叫什么；null = 它指着的笔记这个视角看不见。 */
 export type PinFace = (doc: Record<string, unknown>) => { name: string; gone: boolean } | null
 /** 名单里要向外面问的名字：图钉指着的笔记、图块贴图在资源库里的名字。同一个对象 = 同一种问法（名单按它缓存）。 */
-export interface Faces { pin?: PinFace; asset?: (src: string) => string | null; /** 旧数据层上做过的改动。 */ edit?: LegacyEditOf | null }
+export interface Faces { pin?: PinFace; asset?: (src: string) => string | null; /** 旧数据层上做过的改动。 */ edit?: LegacyEditOf | null; /** 来源带来的点现在用哪张图标（用户换的、分类的、原件自带的）；null = 只画圆点，undefined = 这里不管。 */ icon?: (collection: string, id: string) => PinLook | null | undefined }
+/** 点的图标、像素大小、颜色（和地点图标同一套）。 */
+export interface PinLook { icon: PointIcon; px: number; color: string }
 export interface SceneThings { list: SceneThing[]; byKey: ReadonlyMap<string, SceneThing>; /** 有这件、但这个视角看不见的。 */ hidden: ReadonlySet<string>; /** 以前在旧数据层上删掉的。 */ removed: ReadonlySet<string> }
 
 export interface ViewAsk {
@@ -263,6 +268,7 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
     add('notes', n, secret, () => ({ category: 'pin', name: face?.name || str(n.text).trim() || numbered('图钉'), shape: { type: 'point', x: X(n.x), y: Y(n.y) }, ...(own(n).pin === true ? { pinned: true } : art(n)), ...(face?.gone ? { gone: true } : {}) }))
   }
   if (faces.edit) for (const t of list) moveAndRename(t, faces.edit(t.collection, t.id))
+  if (faces.icon) for (const t of list) if (t.collection === 'notes' && !t.pinned) { const look = faces.icon('notes', t.id); if (look !== undefined) delete t.art; if (look) t.look = look }
   return { list, byKey: new Map(list.map((t) => [t.key, t])), hidden, removed }
 }
 

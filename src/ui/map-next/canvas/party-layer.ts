@@ -114,10 +114,11 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     const { stack, order } = hitsAt(map, p, k, touch(e))
     const tier = e.originalEvent.altKey ? null : cardKeys(order, overlapTier(stack))
     if (tier) { map.overlapCard = { at: { x: e.pixel[0]!, y: e.pixel[1]! }, keys: tier }; return }
-    const cur = e.originalEvent.altKey && map.selected && map.selected.kind !== 'party' ? order.findIndex((o) => o.id === map.selected!.id) : -1
+    const cur = e.originalEvent.altKey && map.selected && map.selected.kind !== 'party' ? order.findIndex((o) => (o.kind === 'thing' ? o.id === map.pickedThing : o.id === map.selected!.id)) : -1
     const hit = order[cur >= 0 ? Math.min(order.length - 1, cur + 1) : 0], h = hit?.kind === 'feature' ? map.featureAt(hit.id) : null
     if (h) map.select(selectKindOf(h.layer), hit!.id)
-    else if (hit && hit.kind !== 'feature') map.select(hit.kind, hit.id)
+    else if (hit?.kind === 'thing') map.openThing(hit.id)
+    else if (hit?.kind === 'svg') map.select('svg', hit.id)
     else if (map.selected) map.clearSelection()
   }
   function onDouble(e: Pointer): void {

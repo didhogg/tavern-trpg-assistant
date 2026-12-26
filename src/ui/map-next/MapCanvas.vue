@@ -90,7 +90,7 @@ const base = useBase(() => stage, { scene: () => props.scene, level: () => props
 const { slow, notice, attribution, blurHint, videoUi, videoToggle, load } = base
 
 // ───────── 内容 ─────────
-const icons = createIconImages((src) => app.svc().assets.url(src), () => { iconTick.value++; drawFeatures() })
+const icons = createIconImages((src) => app.svc().assets.url(src), () => { iconTick.value++; drawFeatures(); drawObjects() })
 /** 下面有底图时，导入的线和面只轻轻描一下；手画的照常。没有底图的画布上，数据就是全部内容，也照常画。 */
 const quietLayers = (): ReadonlySet<string> => new Set(baseOf(props.level).kind === 'image' || map.basesOn(props.scene._id, props.level._id).length > 0 ? map.sceneLayers.filter((l) => l.origin?.type === 'source').map((l) => l.id) : [])
 function drawFeatures(): void { feats?.draw(map.featureItems, colorMap(map.sceneLayers), { w: props.scene.width ?? 0, h: props.scene.height ?? 0 }, quietLayers()); labels?.refresh() }
@@ -98,7 +98,7 @@ function draw(): void { syncUnder(); syncTiles(); syncPins(); drawFeatures(); dr
 /** 场景里的贴图地址：只认本机存下的和网页链接；原来指着别处世界里的文件 = 读不到。 */
 const assetUrl = (src: string): Promise<string | null> => (/^(trpg-asset\/|https?:|data:|blob:)/.test(src) ? app.svc().assets.url(src) : Promise.resolve(null))
 /** 选中的物件没勾着也临时画出来（不改勾选）；限知下看不见的本来就不在结果里。 */
-const pickedObject = (): string | null => (map.selected?.kind === 'object' ? map.selected.id : null)
+const pickedObject = (): string | null => map.pickedThing
 function drawObjects(): void { const v = map.sceneObjects, key = pickedObject(), held = v.items.filter((i) => i.key === key && !i.checked); objects?.draw([...v.paint, ...held].filter((i) => i.collection !== 'tiles' && !i.pinned), key) }
 /** 场景图块：图块和贴图都没变，只是位置、大小变了就地更新；限知下秘密的不画；左栏「图块」取消勾选只留前景。 */
 let tilesSig = '', missTimer: ReturnType<typeof setTimeout> | undefined
@@ -175,14 +175,14 @@ onMounted(() => {
   s.onClick((e) => { if (tools.active || map.local?.ui.picking) return false; const [x, y] = e.pixel as [number, number], c = f.at({ x, y }); if (c?.cluster === undefined) return false; f.expand(c.cluster, s.pointOf(e)); return true }) // 数字圆：点一下放大拆开；正在放队伍、测距、画图时不拦，这一下是给它们的
   const l = labels = labelLayer(s, { mode: () => labelMode.value, items: () => map.featureItems, points: f.points, blocked, hover: focusKey, selected: () => (map.selected && map.selected.kind !== 'party' ? map.selected.id : null),
     onDraw: (p) => { root.dataset.labels = JSON.stringify(p.map((x) => [x.kind, x.text, Math.round(x.x), Math.round(x.y), ...(x.px ? [x.px, x.color ?? ''] : [])])) } })
-  objects = objectLayer(s, { resolve: assetUrl })
+  objects = objectLayer(s, { resolve: assetUrl, icons })
   parts.push(objects)
   const p = pins = scenePins(s, { onSelect: (id) => {
-    if (picks.on.value) { picks.pin(id); return }
+    if (picks.on.value) { picks.thing(`notes:${id}`); return }
     // 图钉下面还叠着别的东西：和别处一样出「这里有几个」
     const at = map.pinsOf(sceneId.value).find((x) => x.id === id), got = at ? hitsAt(map, at, s.screen().k).order.filter((h) => h.kind !== 'svg') : []
     if (at && got.length > 1) { const px = s.toScreen(at); map.overlapCard = { at: { x: px.x, y: px.y }, keys: got.map((h) => h.id) }; return }
-    map.select('pin', id)
+    map.openThing(`notes:${id}`)
   }, onMove: movePin })
   parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value, () => { touched = true }), partyLayer(s, root), selectLayer(s), l, p, f)
   s.onMove(report); s.onMove(() => { tip.value = null }); s.onRest(onRest); s.onWheel(() => { touched = true })

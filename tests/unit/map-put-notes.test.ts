@@ -54,6 +54,6 @@ it('标题前面的框：每个有字的标题一个，勾着的和没勾的分�
 })
 it('放笔记时能不能选：图钉只放一篇，地点、图块、地图、空白处照旧；书、楼层说得出为什么', async () => {
   const { noPut } = await import('../../src/ui/map-next/notes/pick-notes'), at = (field: string): string => refKey({ kind: 'embedded', scene: 'S', field, id: 'x' })
-  expect(noPut(at('notes'))).toBe('图钉只放一篇，点旁边的空白处另放一个'); expect([at('tiles'), refKey({ kind: 'feature', layer: 'L', feature: 'f' }), refKey({ kind: 'scene', scene: 'S' }), refKey(who), 'spot:S:1:2'].map(noPut)).toEqual([null, null, null, null, null])
+  expect(noPut(at('notes'))).toBe('图钉只放一篇，点旁边的空白处另放一个'); expect([at('tiles'), refKey({ kind: 'feature', layer: 'L', feature: 'f' }), refKey({ kind: 'scene', scene: 'S' }), refKey(who), 'spot:S:1:2'].map((k) => noPut(k))).toEqual([null, null, null, null, null])
   expect(noPut(refKey({ kind: 'scene', scene: 'S', level: 'L2' }))).toBe('放到这张地图上'); expect(noPut(refKey({ kind: 'entry', set: 'cn', prop: 'book', hash: 'PHB' }))).toBe('笔记放不到书上')
 }, 30_000)

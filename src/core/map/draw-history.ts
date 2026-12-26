@@ -8,7 +8,7 @@ import { rewrite } from './level-move'
 export type DrawTarget =
   /** index = 手画的点删掉前排第几（撤销放回原位，不改叠放次序）。 */
   | { type: 'feature'; layer: string; id: string; index?: number }
-  | { type: 'wall' | 'template'; scene: string; id: string }
+  | { type: 'wall' | 'template' | 'pin' | 'drawing'; scene: string; id: string }
   /** 场景图块（scene.tiles）；index = 删除前在集合里的位置（撤销删除放回原位，不改遮挡关系）。 */
   | { type: 'tile'; scene: string; id: string; index?: number }
   /** 一个来源的一处落点被分离成独立副本：pairs = 图层编号前缀 旧 → 新（地图块里写着旧编号的地方一起换）；before / after.sources = 涉及的来源记录原样。 */

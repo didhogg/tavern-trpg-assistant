@@ -13,18 +13,8 @@ import PickSubject from './PickSubject.vue'
 
 defineProps<{ mode: 'none' | 'blank' | 'base' }>()
 const map = useMapStore(), pick = usePickStore()
-/** 选中的是图上的要素（编号形如「图层/要素」）且还在这一层里，才切到详情。 */
-const detailKey = computed(() => { const s = map.selected; return s && s.kind !== 'party' && s.id.includes('/') && map.featureAt(s.id) ? s.id : null })
-/** 选中的是场景图块（官方 Tile）且还在这一层里。 */
-const tileId = computed(() => { const s = map.selected; return s && s.kind === 'tile' && map.sceneTiles.some((t) => t.id === s.id) ? s.id : null })
-/** 选中的是笔记图钉且还在这张图上（限知看不到的不算）。 */
-const pinId = computed(() => { const s = map.selected; return s && s.kind === 'pin' && map.current && map.pinsOf(map.current._id).some((p) => p.id === s.id) ? s.id : null })
-/** 选中的是 SVG 底图里的实体且索引还在。 */
-const svgId = computed(() => { const s = map.selected; return s && s.kind === 'svg' && map.svgIndex?.entities.some((x) => x.id === s.id) ? s.id : null })
-/** 选中的是场景物件（墙、灯、棋子…）且现在看得见。 */
-const objectId = computed(() => { const s = map.selected; return s && s.kind === 'object' && map.sceneObjects.items.some((i) => i.key === s.id) ? s.id : null })
-/** 选中的是哪一种；最多一种有值。 */
-const what = computed(() => { const one = (kind: 'feature' | 'tile' | 'pin' | 'svg' | 'object', id: string | null) => (id ? { kind, id } : null); return one('svg', svgId.value) ?? one('pin', pinId.value) ?? one('tile', tileId.value) ?? one('object', objectId.value) ?? one('feature', detailKey.value) })
+/** 选中的是哪一种，由 store 一处定。 */
+const what = computed(() => map.paneOf(map.selected))
 </script>
 
 <template>

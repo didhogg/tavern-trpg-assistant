@@ -5,7 +5,7 @@
 //     其余（指定页、人物、物品、条目、图块…、地图的追加笔记） → map.noteLinks[]
 //   换范围是一次明确的替换：旧位置同次清掉，不会两处都有，也不会解除后旧关系复活。
 //   用到临时页号（#序号）时，在同一次提交里先给原页补真编号、更新旧指向（journal.stabilizePages）。
-import { legacyHasNote, legacyRefsOf, objectRefOf } from './content/legacy-objects'
+import { legacyHasNote, legacyRefsOf, presentRef } from './content/legacy-objects'
 import { setFeatureProps } from './content/write'
 import { parseSourceLayerId } from './content/views'
 import { editKey } from './sources/records'
@@ -44,8 +44,12 @@ function nativeNow(block: Row, h: Extract<HolderRef, { kind: 'feature' }>, deps:
   return deps.nativeNotes(h)
 }
 
+/** 旧数据层那一件的键和它现在的场景对象是同一个持有者。 */
+const ownerOf = (block: Row, holder: HolderRef): HolderRef => presentRef(block, holder) as HolderRef
+
 /** 挂上 / 换范围 / 解除。原来就在这个东西上的，换了范围还在原来的位置；新挂的在最后。 */
-export function setHolderScope(block: Row, holder: HolderRef, note: string, scope: Scope, deps: AttachDeps): Row {
+export function setHolderScope(block: Row, given: HolderRef, note: string, scope: Scope, deps: AttachDeps): Row {
+  const holder = ownerOf(block, given)
   const was = rowsOf(block, holder, holder.kind === 'feature' ? nativeNow(block, holder, deps) : []), next = writeScope(block, holder, note, scope, deps)
   const i = was.findIndex((r) => r.note === note)
   if (i < 0 || scope === null) return next
@@ -125,7 +129,10 @@ function rowsOf(block: Row, holder: HolderRef, native: readonly string[]): HeldR
   const whole = new Set(all.filter((r) => r.page === null).map((r) => r.note)), seen = new Set<string>()
   return all.flatMap((r) => { const row = whole.has(r.note) ? { note: r.note, page: null } : r, k = `${row.note}|${row.page ?? ''}`; if (seen.has(k)) return []; seen.add(k); return [row] })
 }
-export const heldRows = (block: Row, holder: HolderRef, nativeNotes: AttachDeps['nativeNotes']): HeldRow[] => rowsOf(block, holder, holder.kind === 'feature' ? nativeNotes(holder) : legacyRefsOf(block.sources, holder).flatMap((old) => nativeNotes(old)))
+export const heldRows = (block: Row, given: HolderRef, nativeNotes: AttachDeps['nativeNotes']): HeldRow[] => {
+  const holder = ownerOf(block, given)
+  return rowsOf(block, holder, holder.kind === 'feature' ? nativeNotes(holder) : legacyRefsOf(block.sources, holder).flatMap((old) => nativeNotes(old)))
+}
 /** 一个持有者现在挂着哪些笔记（原生槽 + 扩展合并读取）：整篇 / 指定页。 */
 export function heldBy(block: Row, holder: HolderRef, nativeNotes: AttachDeps['nativeNotes']): Array<{ note: string; scope: 'whole' | string[] }> {
   const out = new Map<string, 'whole' | string[]>()
@@ -146,14 +153,15 @@ function writeRows(block: Row, holder: HolderRef, rows: readonly HeldRow[]): Row
   }
   // 这件东西在旧数据层那一件上直接写着的笔记，一起清掉（现在的先后都记在 noteLinks）
   for (const old of legacyRefsOf(next.sources, holder)) if (legacyHasNote(next.sources, old)) next = setFeatureProps(next, old.layer, [old.feature], { note: undefined })
-  const hk = refKey(holder), all = [...readNoteLinks(next.noteLinks).filter((l) => refKey(objectRefOf(next.sources, l.holder)) !== hk), ...links.map((r) => ({ holder, note: r.note, ...(r.page ? { page: r.page } : {}) }))]
+  const hk = refKey(holder), all = [...readNoteLinks(next.noteLinks).filter((l) => refKey(presentRef(next, l.holder) as HolderRef) !== hk), ...links.map((r) => ({ holder, note: r.note, ...(r.page ? { page: r.page } : {}) }))]
   return all.length || Array.isArray(next.noteLinks) ? { ...next, noteLinks: all } : next
 }
 /**
  * 同一个东西上的几篇排先后。order = 看得见的那几篇的新先后；没写到的（限知下看不见的）留在原来的位置。
  * 整本放着的日志，order 里写它的页就当成一篇篇排；排完还挨在一起、先后也没变的，仍旧记成整本。
  */
-export function orderHeld(block: Row, holder: HolderRef, order: readonly HeldRow[], deps: AttachDeps): Row {
+export function orderHeld(block: Row, given: HolderRef, order: readonly HeldRow[], deps: AttachDeps): Row {
+  const holder = ownerOf(block, given)
   const key = (r: HeldRow): string => `${r.note}|${r.page ?? ''}`, split = new Set(order.filter((r) => r.page !== null).map((r) => r.note)), pages = (note: string): string[] => { const n = list(block.journal).find((x) => x._id === note); return n ? pageOrderIn(n) : [] }
   const now = rowsOf(block, holder, holder.kind === 'feature' ? nativeNow(block, holder, deps) : []), open = now.flatMap((r) => (r.page === null && split.has(r.note) ? pages(r.note).map((page) => ({ note: r.note, page })) : [r]))
   const have = new Set(open.map(key)), want = new Set(order.map(key))
@@ -174,8 +182,8 @@ export function unitsOf(block: Row, rows: readonly HeldRow[]): HeldRow[] {
  * 一篇（整篇 page = null，或好几页的日志里的一页）放到一个东西上（on），或从它上面拿下来；别的几篇和先后不动。
  * 整本放着的只拿掉其中一篇：换成其余几页，日志本身不变（稿 §9.1）。放上去的排在最后；before = 排在哪一篇前面。
  */
-export function withUnit(block: Row, holder: HolderRef, u: HeldRow, on: boolean, deps: AttachDeps, before: HeldRow | null = null): Row {
-  const note = list(block.journal).find((n) => n._id === u.note)
+export function withUnit(block: Row, given: HolderRef, u: HeldRow, on: boolean, deps: AttachDeps, before: HeldRow | null = null): Row {
+  const holder = ownerOf(block, given), note = list(block.journal).find((n) => n._id === u.note)
   if (on && !note) throw new Error('笔记不存在')
   if (on && holder.kind === 'scene' && !list(block.scenes).some((s) => s._id === holder.scene)) throw new Error('这张地图已经不在了')
   let next = block, unit = u

@@ -107,8 +107,8 @@ const emptyText = computed(() => {
 })
 function pick(key: string, layerId: string): void {
   if (layerId === SCENE_NEARBY) {
-    const row = map.nearbyVisible.find((r) => r.key === key), [collection, id] = key.split(':')
-    if (collection === 'notes') map.select('pin', id!); else map.select('object', key)
+    const row = map.nearbyVisible.find((r) => r.key === key)
+    map.openThing(key)
     if (row?.location) map.focusOn(row.location)
     return
   }

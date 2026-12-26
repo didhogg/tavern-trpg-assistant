@@ -2,7 +2,7 @@
 //   一条关联两头算同一条：钥匙是两头排好序拼起来，从哪头加、从哪头改都一样。
 //   存在三种地方：map.relLinks（新加的都在这）；地点、地图自己的 relatedPlaces / links / images（以前加的，没写说明就留在原处）。
 //   只动要动的那几行：别的行，连读不懂的，都是原来那个对象。
-import { legacyRefsOf, objectRefOf, presentRef } from './content/legacy-objects'
+import { legacyEdits, legacyRefsOf, presentRef } from './content/legacy-objects'
 import { MAP_FLAG } from './data'
 import { layerSceneResolver, onTableLayer } from './layer-scene'
 import { putRawFeature, rawFeature, setFeatureProps } from './content/write'
@@ -57,9 +57,10 @@ const toOf = (l: RelLink): RelTo => (l.type === 'entity' ? l.to : l.type === 'ur
 
 interface Hit { rel: Rel; pair: string; row: RelLink; where: { native: HolderRef; field: Field; value: unknown } | { index: number } }
 /** 和这个东西有关的每一处，两头都查；次序 = 自己格子里的、别人格子里的、relLinks 的先后。 */
-function hitsOf(map: Row, env: RelEnv, h: HolderRef): Hit[] {
+function hitsOf(map: Row, env: RelEnv, given: HolderRef): Hit[] {
+  const h = presentRef(map, given) as HolderRef
   const me = new Set([h, ...legacyRefsOf(map.sources, h)].map(refKey)), out: Hit[] = []
-  const canon = (t: RelTo): RelTo => (t.kind === 'feature' ? objectRefOf(map.sources, t) as RelTo : t)
+  const canon = (t: RelTo): RelTo => (t.kind === 'feature' ? presentRef(map, t) as RelTo : t)
   const add = (row: RelLink, where: Hit['where']): void => {
     const to = canon(toOf(row)), holder = canon(row.holder as RelTo) as HolderRef, mine = me.has(refKey(row.holder)), back = !mine && row.type === 'entity' && me.has(refKey(wholeOf(row.to)))
     if (!mine && !back) return
@@ -292,7 +293,7 @@ export function aliveIn(map: Row): (r: TargetRef) => boolean {
   return (asked) => {
     const r = presentRef(map, asked)
     if (r.kind === 'scene') return scenesById.has(r.scene)
-    if (r.kind === 'embedded') return hasEmbedded(r.scene, r.field, r.id)
+    if (r.kind === 'embedded') return hasEmbedded(r.scene, r.field, r.id) && !legacyEdits(map.sources, r.scene)?.(r.field, r.id)?.removed
     if (r.kind !== 'feature') return r.kind !== 'ext'
     const src = parseSourceLayerId(r.layer)
     if (onTableLayer(r.layer) ? !src || !tableSources.has(src.source) : !scene(r.layer)) return false

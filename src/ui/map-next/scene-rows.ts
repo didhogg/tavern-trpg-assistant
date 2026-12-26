@@ -22,7 +22,7 @@ export function useSceneRows() {
     const hits = q && !c.label.includes(q) ? all.filter((i) => i.name.toLowerCase().includes(q)) : all
     if (!all.length || !hits.length) return []
     const key = catKey(c.id), shown = !!q || open(key)
-    const picked = map.selected?.kind === 'object' ? map.selected.id : null
+    const picked = map.pickedThing
     const leaf = (i: ViewItem, depth: number): SceneRow => ({ key: `obj:${i.key}`, kind: 'obj', depth, name: i.name, path: `场景物件 › ${c.label} › ${i.name}`, leaf: true, ...(picked === i.key ? { current: true } : {}), ...(i.unplaced || i.off || i.secret ? { hint: [i.unplaced ? '未归层' : '', i.off ? '关着' : '', i.secret ? '秘密' : ''].filter(Boolean).join(' · ') } : {}), obj: { category: c.id, all: [i], item: i } })
     const out: SceneRow[] = [{ key, kind: 'objcat', depth: 1, name: c.label, path: `场景物件 › ${c.label}`, open: shown, count: all.length, tri: state(all), obj: { category: c.id, all } }]
     if (!shown) return out
@@ -45,7 +45,7 @@ export function useSceneRows() {
   }
   /** 点名字：不改勾选，定位过去并临时高亮这一件。 */
   function focus(i: ViewItem): void {
-    map.select('object', i.key)
+    map.openThing(i.key)
     const at = centreOf(i)
     if (at && map.current) nav.pendingFocus = { ...at, scene: map.current._id }
   }

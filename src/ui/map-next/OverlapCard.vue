@@ -22,8 +22,8 @@ const rows = computed(() => (card.value?.keys ?? []).flatMap((key): Array<{ key:
   const geom = geomOfLayer({ kind: h.layer.kind, features: [h.feature] })
   return [{ key, name: featureName(h.layer, h.feature) || '未命名', layer: h.layer.name, color: shownColor(h.layer, h.feature, colors.value.get(h.layer.id) ?? ''), geom }]
 }))
-/** 卡上的键：场景物件是「集合:编号」，图块、图钉只给编号（和它们自己选中时一样）。 */
-const thing = (key: string) => map.sceneObjects.items.find((i) => i.key === key || (i.id === key && (i.collection === 'tiles' || !!i.pinned)))
+/** 卡上的键：场景里的东西是「集合:编号」。 */
+const thing = (key: string) => map.sceneObjects.items.find((i) => i.key === key)
 /** 卡让开楼层条和画布右下边（楼层条位置不动）：出来以后量一下，压到了就挪。 */
 const box = ref<HTMLElement | null>(null), nudge = ref({ x: 0, y: 0 })
 const style = computed(() => (card.value ? { left: `${card.value.at.x + 8 + nudge.value.x}px`, top: `${card.value.at.y + 8 + nudge.value.y}px` } : {}))
@@ -42,12 +42,8 @@ function choose(key: string): void {
   const h = map.featureAt(key)
   hoverRow.key = null
   map.closeOverlap()
-  const o = h ? undefined : thing(key)
-  if (picks.on.value) { if (h) picks.feature(key); else if (o?.collection === 'tiles') picks.tile(o.id); else if (o?.pinned) picks.pin(o.id); else if (o) picks.embedded(o.collection, o.id); return } // 正在挑：点了哪个就选哪个
-  if (h) map.select(selectKindOf(h.layer), key)
-  else if (o?.collection === 'tiles') map.select('tile', o.id)
-  else if (o?.pinned) map.select('pin', o.id)
-  else map.select('object', key)
+  if (picks.on.value) { if (h) picks.feature(key); else picks.thing(key); return } // 正在挑：点了哪个就选哪个
+  if (h) map.select(selectKindOf(h.layer), key); else map.openThing(key)
 }
 // 选中了别的 / 换图：卡收掉
 watch(() => [map.selected, map.current?._id], () => map.closeOverlap())

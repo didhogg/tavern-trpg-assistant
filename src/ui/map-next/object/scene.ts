@@ -1,5 +1,9 @@
 // 场景物件（墙、门、窗、灯、声、棋子、绘图、区域）→ 右栏的一份说明（单元 3A §5.1、设计 §6）。
 //   先从 sceneView 的结果里找：限知下看不到的东西这里就没有。详情只读原样列出，插件带的数据写明不运行。
+import { deleteAsking } from '../delete-asking'
+import { RO_EDIT } from '../texts'
+import { samePlace, useUnits } from './position'
+import { useShared } from './shared'
 import { applyLegacyDoc } from '../../../core/map/content/legacy-objects'
 import { computed, type ComputedRef } from 'vue'
 import { MAP_FLAG } from '../../../core/map/data'
@@ -13,20 +17,27 @@ const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.i
 const BLOCK: Record<number, string> = { 0: '不挡', 10: '有限', 20: '挡', 30: '近距', 40: '远距' }
 
 export function useSceneModel(key: string): ComputedRef<ObjectModel | null> {
-  const map = useMapStore()
+  const cut = key.indexOf(':'), collection = key.slice(0, cut) as 'notes' | 'drawings', id = key.slice(cut + 1), u = useUnits()
+  const { map, change, tell, off } = useShared(() => ({ holder: { kind: 'embedded', scene: map.current?._id ?? '', field: collection, id }, name: map.sceneObjects.items.find((i) => i.key === key)?.name ?? '' }))
   return computed(() => {
     const item = map.sceneObjects.items.find((i) => i.key === key), scene = map.current
     if (!item || !scene) return null
     const source = ((scene as unknown as Record<string, unknown>)[item.collection] as Row[] | undefined)?.find((x) => x._id === item.id) ?? {}
     // 属性照现在的样子（含以前改过的），「原件字段」照原件
     const raw = applyLegacyDoc(source, map.facesOf(scene._id).edit?.(item.collection, item.id))
+    // 只在场景里、没有来源的图钉和绘图：改它自己那一条；墙、灯这些只看
+    const w = map.sceneObject({ scene: scene._id, collection: item.collection, id: item.id }).write, mine = w.to === 'scene', secret = raw.hidden === true
     const at = centreOf(item), label = VIEW_CATEGORIES.find((c) => c.id === item.category)!.label
+    const where = (): DetailRow[] => (w.to === 'none' && w.why ? [{ key: 'why', label: '不能改', value: w.why }] : !mine || !at ? [] : [{ key: 'at', label: item.shape.type === 'point' ? '位置' : '中心', value: u.xy(at), unit: u.unit.value, ...(map.readOnly ? { locked: RO_EDIT } : { start: u.xy(at), save: (v: string) => { const to = u.place(v, at); return typeof to === 'string' ? to : samePlace(to, at) ? undefined : change('已移动', () => map.editSceneDoc(collection, id, { x: Number(raw.x) + to.x - at.x, y: Number(raw.y) + to.y - at.y })) } }) }])
     return {
       key: item.key, holder: { kind: 'embedded', scene: scene._id, field: item.collection, id: item.id }, at, name: item.name, type: label,
       icon: item.shape.type === 'segment' ? 'line' : item.shape.type === 'point' ? 'point' : 'area', into: [],
-      center: () => { if (at) map.focusOn(at) }, move: () => { if (at) map.placeParty(at) }, menu: () => [], act: () => undefined,
+      center: () => { if (at) map.focusOn(at) }, move: () => { if (at) map.placeParty(at) },
+      ...(mine && !map.readOnly ? { rename: async (n: string) => { const bad = await change(`已改名「${n.trim()}」`, () => map.editSceneDoc(collection, id, { text: n.trim() })); if (bad) throw new Error(bad) } } : {}),
+      menu: () => (mine ? [{ key: 'secret', label: secret ? '取消秘密' : '设为秘密', ...off() }, { key: 'delete', label: `删除「${item.name}」`, danger: true, sep: true, ...off() }] : []),
+      act: (k) => { if (k === 'secret') tell(change(secret ? '已取消秘密' : '已设为秘密', () => map.editSceneDoc(collection, id, { hidden: !secret }))); else if (k === 'delete') void deleteAsking([{ kind: 'embedded', scene: scene._id, field: collection, id }], `删除「${item.name}」？`, (withNotes) => { tell(change('已删除', () => map.editSceneDoc(collection, id, null, { withNotes }))) }) },
       // 限知：原件位置、插件原文都不给（暗门会从「这是一扇 portal」里露出来）
-      groups: () => [{ id: 'props', label: '属性', rows: rowsOf(item, raw).filter((r) => map.local?.sight !== 'limited' || !r.key.startsWith('kept')) }, ...(map.local?.sight === 'limited' ? [] : [...original(source), ...plugins(raw)])],
+      groups: () => [{ id: 'props', label: '属性', rows: [...where(), ...rowsOf(item, raw)].filter((r) => map.local?.sight !== 'limited' || !r.key.startsWith('kept')) }, ...(map.local?.sight === 'limited' ? [] : [...original(source), ...plugins(raw)])],
     } satisfies ObjectModel
   })
 }

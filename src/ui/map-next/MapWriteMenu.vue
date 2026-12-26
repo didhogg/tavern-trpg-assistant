@@ -30,7 +30,7 @@ function choose(key: string): void {
 }
 function select(h: HolderRef): void {
   if (h.kind === 'feature') { const key = `${h.layer}/${h.feature}`, f = map.featureAt(key); if (f) map.select(selectKindOf(f.layer), key) }
-  else if (h.kind === 'embedded' && h.field === 'tiles') map.select('tile', h.id)
+  else if (h.kind === 'embedded') map.openSceneObject(h.field, h.id, h.scene)
 }
 function closed(e: Event): void { e.preventDefault(); const f = after; after = null; f?.() }
 function keys(e: KeyboardEvent): void { hush(e); e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); open.value = false } }

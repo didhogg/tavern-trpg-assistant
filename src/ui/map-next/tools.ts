@@ -339,7 +339,7 @@ export const useMapTools = defineStore('map-tools', () => {
   // 右栏 / 附近列表 / 详情 [×] 改了选中：[选择] 态里底栏跟着（同一个选中，两个入口）
   watch(() => map.selected?.id ?? null, (id) => {
     if (active.value !== 'draw' || dMode.value !== 'select') return
-    const key = id && id.includes('/') && map.featureAt(id) ? id : null
+    const what = id ? map.paneOf(map.selected) : null, key = what?.kind === 'feature' ? what.id : null
     if (sel.value !== key) sel.value = key
   })
   /** 底栏现在该摆哪一种几何的参数：画点 / 线 / 面 = 当前几何；[选择] = 选中对象的几何，没选中 = null（只有吸附和提示）。 */
