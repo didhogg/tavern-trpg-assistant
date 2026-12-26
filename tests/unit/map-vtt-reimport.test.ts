@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { bench } from '../helpers/map-bench'
+import { overwriteScene } from '../../src/core/map/content/vtt-overwrite'
 import { zipSync } from 'fflate'
 
 // 单测里没有浏览器解码器：图片尺寸从 PNG 头读
@@ -132,5 +133,18 @@ describe.skipIf(!existsSync(HOUSE))('UVTT 再导（真原件）', () => {
     const was = await state(b)
     await put(b, [of(night)]); await put(b, [of(night), of(day)])
     expect(await state(b)).toEqual(was)
+  })
+})
+
+describe('覆盖：新文件少了一层', () => {
+  it('用户加在那层的墙、手画、队伍挪到留下的最近一层，一件不丢', () => {
+    const level = (id: string, bottom: number): Row => ({ _id: id, name: id, elevation: { bottom, top: bottom + 10 } })
+    const old = { _id: 'T', name: '旧', levels: [level('g', 0), level('up', 10), level('roof', 20)], walls: [{ _id: 'mine', c: [0, 0, 1, 1], levels: ['roof'] }, { _id: 'src', c: [2, 2, 3, 3], levels: ['g'] }], tokens: [{ _id: 'me', level: 'roof' }] }
+    const fresh = { _id: 'N', name: '新', levels: [level('g', 0), level('up', 10)], walls: [{ _id: 'src2', c: [4, 4, 5, 5] }] }
+    const map = { scenes: [old, fresh], layers: [{ id: 'hand', scene: 'T', level: 'roof' }], positions: [{ id: 'party', scene: 'T', level: 'roof' }], sources: [], journal: [], noteLinks: [], folders: [] }
+    const out = overwriteScene(map, { target: 'T', fresh: 'N', added: new Set(), original: new Set(['src']) }) as Row
+    const s = out.scenes[0]
+    expect([s.walls.map((w: Row) => [w._id, w.levels]), s.tokens.map((t: Row) => [t._id, t.level])]).toEqual([[['src2', undefined], ['mine', ['up']]], [['me', 'up']]])
+    expect([out.layers[0].level, out.positions[0].level]).toEqual(['up', 'up'])
   })
 })

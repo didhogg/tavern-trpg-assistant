@@ -5,6 +5,7 @@
 import { swapWhole, type KeyPair } from '../feature-keys'
 import { MAP_FLAG } from '../data'
 import { settleGone } from '../cut'
+import { layerPrefix, rewrite } from '../version-merge'
 import type { SourceDoc } from '../sources/records'
 
 type Row = Record<string, unknown>
@@ -52,13 +53,23 @@ export function overwriteScene(map: Row, o: Overwrite): Row {
   const all: KeyPair[] = [...pairs, [o.fresh, o.target]]
   const content = swapWhole(neu, all)
   const levels = new Set(rows(content.levels).map((l) => String(l._id)))
+  // 新文件没有了的楼层：用户放在那层的东西挪到留下的最近一层（按层底高度），不静默丢
+  const kept0 = rows(content.levels)
+  const bottom = (l: Row, list: Row[]): number => { const e = l.elevation as { bottom?: unknown } | undefined; return Number.isFinite(Number(e?.bottom)) ? Number(e!.bottom) : list.indexOf(l) }
+  const moved = new Map<string, string>()
+  for (const l of before) {
+    if (levels.has(String(l._id)) || !kept0.length) continue
+    const near = kept0.reduce((a, b) => (Math.abs(bottom(b, kept0) - bottom(l, before)) < Math.abs(bottom(a, kept0) - bottom(l, before)) ? b : a))
+    moved.set(String(l._id), String(near._id))
+  }
+  const home = (id: unknown): unknown => (typeof id === 'string' ? moved.get(id) ?? id : id)
   const kept: Row = {}
   for (const c of COLLECTIONS) {
-    const extra = rows(old[c]).filter((x) => isOwn(x, o.original)).flatMap((x): Row[] => {
-      if (!Array.isArray(x.levels) || !x.levels.length) return [x]
-      const stay = x.levels.filter((l) => levels.has(String(l)))
-      return stay.length ? [{ ...x, levels: stay }] : []
-    })
+    const extra = rows(old[c]).filter((x) => isOwn(x, o.original)).map((x): Row => ({
+      ...x,
+      ...(Array.isArray(x.levels) && x.levels.length ? { levels: [...new Set(x.levels.map(home))] } : {}),
+      ...(typeof x.level === 'string' ? { level: home(x.level) } : {}),
+    }))
     if (extra.length) kept[c] = [...rows(content[c]), ...extra]
   }
   const { parent: _fresh, ...flags } = mine(content), up = mine(old).parent
@@ -66,11 +77,17 @@ export function overwriteScene(map: Row, o: Overwrite): Row {
     ...content, ...kept, _id: o.target, name: old.name, folder: old.folder, sort: old.sort,
     flags: { ...(isRow(content.flags) ? content.flags : {}), [MAP_FLAG]: { ...flags, ...(up ? { parent: up } : {}) } },
   }
+  // 手画图层、队伍位置、用户自己挂的数据用途：原来在没了的楼层上的跟着挪
+  const relevel = (x: Row): Row => (x.scene === o.target && typeof x.level === 'string' && moved.has(x.level) ? { ...x, level: moved.get(x.level) } : x)
+  const renamed: Array<[string, string]> = []
   // 原来那份来源里指着这张图的用途拿掉；什么都不指了的来源记录一起走
   const sources = rows(map.sources).flatMap((s): Row[] => {
     const d = s as unknown as SourceDoc
     if (o.added.has(d.id)) return [swapWhole(s, all)]
-    if ((d.reader !== 'fvtt' && d.reader !== 'uvtt') || d.location?.kind === 'library') return [s]
+    if ((d.reader !== 'fvtt' && d.reader !== 'uvtt') || d.location?.kind === 'library') {
+      if (!d.uses.some((u) => u.as !== 'notes' && u.scene === o.target && u.level && moved.has(u.level))) return [s]
+      return [{ ...s, uses: d.uses.map((u) => { if (u.as === 'notes' || u.scene !== o.target || !u.level || !moved.has(u.level)) return u; const next = { ...u, level: moved.get(u.level)! }; renamed.push([layerPrefix(d.id, u), layerPrefix(d.id, next)]); return next }) }]
+    }
     const uses = d.uses.filter((u) => u.scene !== o.target)
     return uses.length === d.uses.length ? [s] : uses.length ? [{ ...s, uses }] : []
   })
@@ -79,8 +96,8 @@ export function overwriteScene(map: Row, o: Overwrite): Row {
     // 刚建的新图下面接的图，改接到原来那张
     scenes: scenes.flatMap((s) => (s._id === o.fresh ? [] : s._id === o.target ? [next] : [swapWhole(s, all)])).map((s) => (mine(s).parent === o.fresh ? { ...s, flags: { ...(s.flags as Row), [MAP_FLAG]: { ...mine(s), parent: o.target } } } : s)),
     sources,
-    ...(map.layers ? { layers: swapWhole(map.layers, all) } : {}),
-    ...(map.positions ? { positions: swapWhole(map.positions, all) } : {}),
+    ...(map.layers ? { layers: swapWhole(rows(map.layers).map(relevel), all) } : {}),
+    ...(map.positions ? { positions: swapWhole(rows(map.positions).map(relevel), all) } : {}),
   }
-  return settleGone(map, out, { withNotes: o.withNotes })
+  return settleGone(map, rewrite(out, renamed) as Row, { withNotes: o.withNotes })
 }

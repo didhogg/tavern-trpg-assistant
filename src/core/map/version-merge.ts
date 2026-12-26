@@ -11,9 +11,9 @@ type Doc = Record<string, unknown>
 const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
 const idOf = (v: unknown): string | null => (isObject(v) && typeof v._id === 'string' ? v._id : null)
 const embeddedKeys = (s: Doc): string[] => Object.keys(s).filter((k) => k !== 'levels' && Array.isArray(s[k]) && (s[k] as unknown[]).length > 0 && (s[k] as unknown[]).every((x) => isObject(x) && typeof x._id === 'string'))
-const layerPrefix = (source: string, use: SourceUse): string => `src.${source}.${encodeURIComponent(useKeyOf(use))}.`
+export const layerPrefix = (source: string, use: SourceUse): string => `src.${source}.${encodeURIComponent(useKeyOf(use))}.`
 
-function rewrite(v: unknown, pairs: ReadonlyArray<[string, string]>): unknown {
+export function rewrite(v: unknown, pairs: ReadonlyArray<[string, string]>): unknown {
   if (!pairs.length) return v
   if (typeof v === 'string') { let s = v; for (const [a, b] of pairs) if (s.includes(a)) s = s.split(a).join(b); return s }
   if (Array.isArray(v)) return v.map((x) => rewrite(x, pairs))
