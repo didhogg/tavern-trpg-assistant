@@ -2165,7 +2165,8 @@ export const useMapStore = defineStore('map', () => {
     const scenesOfBook = new Set(sources.value.filter((s) => s.location?.kind === 'library' && s.location.pack === book.set && ours(s.location.ref)).flatMap((s) => s.uses.flatMap((u) => (u.scene ? [u.scene] : []))))
     for (const id of new Set([...opts.newScenes, ...scenesOfBook])) await ensureSources(id)
     const pins = sourceLayerViews.value.flatMap((l) => (l.meta?.pinOrder?.corpus !== book.corpus || !l.scene ? [] : l.features.flatMap((f) => {
-      const ref = f.properties.libRef as { area?: unknown } | undefined
+      // 图上没有区块层的（作者把玩家版标成普通图的那种）：区块编号记在图钉原件自己身上
+      const ref = (f.properties.libRef ?? (f.properties.flags as Record<string, { libRef?: unknown }> | undefined)?.[MAP_FLAG]?.libRef) as { area?: unknown } | undefined
       return typeof ref?.area === 'string' ? [{ scene: l.scene!, layer: l.id, feature: f.id, area: ref.area, notes: noteRefs(f.properties.note) }] : []
     })))
     return noteApi.putBook(book.cut, { full: book.full, pins, maps, ...opts })
