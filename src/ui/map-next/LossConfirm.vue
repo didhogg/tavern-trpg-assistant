@@ -6,7 +6,7 @@ import { useModalStore } from '../../stores/modal'
 import Icon from '../kit/Icon.vue'
 import LossList from './LossList.vue'
 
-const props = defineProps<{ what: DeletionTarget; yes: string; run: (withNotes: boolean) => Promise<unknown> | unknown }>()
+const props = defineProps<{ what: DeletionTarget; yes: string; run: (withNotes: boolean) => Promise<unknown> | unknown; /** 连带删掉的东西，先写清。 */ also?: string }>()
 const modal = useModalStore()
 const failure = ref(''), busy = ref(false), ready = ref(false), withNotes = ref(false)
 async function go(): Promise<void> {
@@ -19,6 +19,7 @@ async function go(): Promise<void> {
 <template>
   <form class="mn-form" data-testid="loss-confirm" novalidate @submit.prevent="go">
     <p v-if="failure" class="trpg-field__err mn-form__fail" role="alert" data-testid="confirm-failure"><Icon name="warning" :size="14" />没有成功：{{ failure }}</p>
+    <p v-if="also" data-testid="loss-also">{{ also }}</p>
     <LossList v-model="withNotes" :what="what" @ready="(ok) => (ready = ok)" />
     <p class="trpg-field__hint">删完可以撤销。</p>
     <div class="mn-form__actions">

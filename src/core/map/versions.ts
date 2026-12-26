@@ -85,7 +85,7 @@ const nameError = (l: LevelData, name: string, except?: string): string | null =
  * 加一个版本：它成为最后一个并变成当前版本。这一层原来只有一个版本时先建清单（第一项 = 现有底图，名字 firstName 默认「版本 1」）。
  * 名字重了就抛错（界面就地提示）；不能加版本的层抛错（原因同 versionBlocker）。
  */
-export function addVersion(level: Doc, v: { name: string; src: string; playerImage?: string | null; firstName?: string }): { level: Doc; id: string } {
+export function addVersion(level: Doc, v: { name: string; src: string; playerImage?: string | null; firstName?: string; /** 从别的层带过来时沿用原编号（对象按它认版本）和明暗。 */ id?: string; environment?: Doc }): { level: Doc; id: string } {
   const l = level as unknown as LevelData
   const blocked = versionBlocker(l)
   if (blocked) throw new Error(blocked)
@@ -93,9 +93,9 @@ export function addVersion(level: Doc, v: { name: string; src: string; playerIma
   const name = v.name.trim()
   const clash = nameError(l, name) ?? (!existing.length && name.toLowerCase() === (v.firstName ?? '版本 1').trim().toLowerCase() ? `${l.name} 已有版本「${name}」` : null)
   if (clash) throw new Error(clash)
-  const id = docId()
+  const id = v.id && !existing.some((x) => x.id === v.id) ? v.id : docId()
   const items = existing.length ? rawItems(l) : [{ id: docId(), name: (v.firstName ?? '版本 1').trim() || '版本 1' }]
-  const added: Doc = { id, name, src: v.src, ...(v.playerImage ? { playerImage: v.playerImage } : {}) }
+  const added: Doc = { id, name, src: v.src, ...(v.playerImage ? { playerImage: v.playerImage } : {}), ...(v.environment ? { environment: v.environment } : {}) }
   return { level: withFlags(level, { versions: [...items, added], version: id }), id }
 }
 

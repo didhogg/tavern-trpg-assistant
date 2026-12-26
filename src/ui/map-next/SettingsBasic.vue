@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // D08 页签①「基本与层级」（2A）：地图名、所属地图集、上级地图；层级清单（高的在上，⋮⋮ 拖动排序）、换底图、设 / 换玩家版。
 //   改了就存，没有「确定」；失败在原地写原因。层级版本（2V，D08-V）：只有一张底图的层多一个 [＋版本]；≥2 个版本的层原位展开成小清单（单选圆点切换、行内改名、换图、玩家版、[×] 删除带撤销）。
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, markRaw, nextTick, reactive, ref, watch } from 'vue'
 import { atlasesOf, atlasOfScene } from '../../core/map/atlas'
 import { levelsOf, playerImageOf, type LevelData } from '../../core/map/data'
 import { currentVersionOf, shownPlayerOf, versionBlocker, versionsOf, type LevelVersion } from '../../core/map/versions'
@@ -10,6 +10,8 @@ import { parentChoices } from '../../core/map/tree'
 import { parentOf } from '../../core/map/data'
 import { scenesIn } from '../../core/map/atlas'
 import { useMapStore } from '../../stores/map'
+import { useModalStore } from '../../stores/modal'
+import LossConfirm from './LossConfirm.vue'
 import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
@@ -20,7 +22,7 @@ import PlayerPair from './PlayerPair.vue'
 import { openMergeVersion, openPlayerFromLevel } from './tree-dialogs'
 
 const props = defineProps<{ scene: string; focusLevel: string | null }>()
-const map = useMapStore()
+const modal = useModalStore(), map = useMapStore()
 const toast = useToastStore()
 const sc = computed(() => map.scenes.find((s) => s._id === props.scene)!)
 const ro = computed(() => map.readOnly)
@@ -121,7 +123,14 @@ async function commitVersionName(l: LevelData, v: LevelVersion): Promise<void> {
   try { await map.renameLevelVersion(props.scene, l._id, v.id, text) } catch (e) { verErr[v.id] = said(e) }
 }
 const resetVersionName = (v: LevelVersion): void => { delete verDraft[v.id]; delete verErr[v.id] }
-async function deleteVersion(l: LevelData, v: LevelVersion): Promise<void> { await guarded(() => map.removeLevelVersion(props.scene, l._id, v.id)) }
+/** 只属于这一版的物件和上面的笔记一起删：有要删的才弹窗。 */
+async function deleteVersion(l: LevelData, v: LevelVersion): Promise<void> {
+  await guarded(async () => {
+    const loss = map.versionLoss(props.scene, l._id, v.id)
+    if (!loss.refs.length) { await map.removeLevelVersion(props.scene, l._id, v.id); return }
+    modal.open({ key: 'delete-asking', title: `删除版本「${v.name || '未命名'}」？`, component: markRaw(LossConfirm), props: { what: { refs: loss.refs }, yes: '删除', also: `只属于这一版的一起删：${loss.counts.map((c) => `${c.name} ${c.count} 个`).join('、')}。`, run: (withNotes: boolean) => map.removeLevelVersion(props.scene, l._id, v.id, { withNotes }) }, variant: 'dialog', width: 440, height: 340 })
+  })
+}
 
 async function addLevel(): Promise<void> { await guarded(async () => { await map.addLevel(props.scene) }) }
 function startRename(l: LevelData): void { renaming.value = l._id; draft.value = l.name ?? ''; void nextTick(() => document.querySelector<HTMLInputElement>('[data-testid="set-level-rename"]')?.focus()) }

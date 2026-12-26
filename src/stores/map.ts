@@ -47,7 +47,8 @@ import { mapFvttRefs } from '../core/map/sources/readers/json'
 import { buildTree, breadcrumbOf, canSetParent, deleteImpactOf, descendantsOf as treeDescendants, effectiveParents, flattenTree, searchMaps, subtreeOf, type SortMode } from '../core/map/tree'
 import { sceneRowFacts } from '../core/map/tree-rows'
 import { deleteFile, fileRefOf, removeFile, removeTable, type Place } from '../core/map/file-ops'
-import { cutDead, deadBetween, lossOf, swapCut, type CutPatch, type Loss } from '../core/map/cut'
+import { cutDead, deadBetween, lossOf, settleGone, swapCut, type CutPatch, type Loss } from '../core/map/cut'
+import { planVersionDelete } from '../core/map/version-delete'
 import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withSceneFlag } from '../core/map/ops'
 import { levelMoveImpact, mergeMapBlocker, mergeMapPlan, moveLevel, splitImpact } from '../core/map/level-move'
 import { atlasOrderWith, atlasStepOrder, endSort, placeScene as placeSceneOp, stepSlot, type Slot, type Step, placeSceneAcross } from '../core/map/order'
@@ -680,12 +681,29 @@ export const useMapStore = defineStore('map', () => {
     writeLevelDoc(id, levelId, setCurrentVersion(l, versionId))
   }
   /** 删一个版本：立即删，6 秒内可撤销（撤销 = 这一层原样换回）。图片文件由全插件共用的回收入口认引用后回收，这里不删。 */
-  async function removeLevelVersion(id: string, levelId: string, versionId: string): Promise<void> {
+  /** 删这个版本会连带删掉什么（确认窗用；只算不写）。 */
+  function versionLoss(id: string, levelId: string, versionId: string): { refs: TargetRef[]; counts: Array<{ name: string; count: number }> } {
+    const scene = byId.value.get(id) as unknown as Record<string, unknown> | undefined
+    if (!scene) throw new Error('这张图不存在')
+    const plan = planVersionDelete(scene, levelId, versionId)
+    return { refs: plan.gone.map((g) => ({ kind: 'embedded', scene: id, field: g.collection, id: g.id })), counts: plan.counts }
+  }
+  async function removeLevelVersion(id: string, levelId: string, versionId: string, opts: { withNotes?: boolean } = {}): Promise<void> {
     versionWritable('删除版本')
-    const before = structuredClone(levelDocOrThrow(id, levelId))
-    const r = removeVersion(before, versionId)
-    writeLevelDoc(id, levelId, r.level)
-    useToastStore().undoable(`已删除版本「${r.removed.name || '未命名'}」`, () => { if (readOnly.value) return; try { writeLevelDoc(id, levelId, before) } catch (e) { useToastStore().error(`撤销没成功：${e instanceof Error ? e.message : String(e)}`) } })
+    const r = removeVersion(structuredClone(levelDocOrThrow(id, levelId)), versionId)
+    const before = structuredClone(raw.value) as Record<string, unknown>
+    const scene = (before.scenes as Record<string, unknown>[]).find((s) => s._id === id)
+    if (!scene) throw new Error('这张图不存在')
+    const plan = planVersionDelete(scene, levelId, versionId)
+    const next = { ...plan.scene, levels: (plan.scene.levels as Record<string, unknown>[]).map((l) => (l._id === levelId ? r.level : l)) }
+    const map = { ...before, scenes: (before.scenes as Record<string, unknown>[]).map((s) => (s._id === id ? next : s)) }
+    write(() => (plan.gone.length ? settleGone(before, map, opts) : map))
+    const after = JSON.stringify(raw.value)
+    useToastStore().undoable(`已删除版本「${r.removed.name || '未命名'}」`, () => {
+      if (readOnly.value) return
+      if (JSON.stringify(raw.value) !== after) { useToastStore().error('之后又改过地图，不能整步撤销'); return }
+      write(() => before)
+    })
   }
   // ───────── 玩家底图管理（D08 页签①，12-18 定案）：两个原子操作，一次写入 = 一步撤销 ─────────
   /** 完整底图 ⇄ 玩家底图对调（这一层，或这一层的某个版本）。 */
@@ -2359,7 +2377,7 @@ export const useMapStore = defineStore('map', () => {
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasListManual, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
-    open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
+    open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, versionLoss, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
     adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, discardFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, paneTop, areasAround, goTo, sceneOfLayer, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,

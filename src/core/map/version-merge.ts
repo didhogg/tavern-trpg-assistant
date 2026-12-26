@@ -2,7 +2,7 @@
 //   被合并层（from）的底图和玩家版变成目标层（into）的版本；它名下的东西全部改挂目标层（变成这层共用）：
 //   只属于它的墙 / 灯等物件、旧图层、位置、来源用途；旧图层编号处处换新（同「搬层级」的写法）；之后被合并层删掉。
 //   纯函数：交回新的地图块，整段一次写入，所以撤销也是一步（store 在写入前留一份快照）。
-import { mapBlockOf, pluginFlags, type LevelData } from './data'
+import { MAP_FLAG, mapBlockOf, pluginFlags, type LevelData } from './data'
 import { useKeyOf, type SourceDoc } from './sources/records'
 import type { SourceUse } from './sources/types'
 import { addVersion, currentVersionOf, setCurrentVersion, versionBlocker, versionsOf } from './versions'
@@ -66,7 +66,9 @@ export function mergeLevelAsVersion(raw: unknown, sceneId: string, from: string,
   // 版本：被合并层自己的版本（有就全带过来）或它唯一的那张底图，按顺序接在目标层后面；目标层现在显示的还是现在这个
   const showing = currentVersionOf(dst as unknown as LevelData)?.id ?? null
   const srcVersions = versionsOf(src as unknown as LevelData)
-  const incoming = srcVersions.length ? srcVersions.map((v) => ({ name: v.name, src: v.src!, player: v.player })) : [{ name: versionNameOfLevel(String(src.name ?? '')), src: String((src.background as Doc).src), player: (pluginFlags(src as unknown as LevelData).playerImage as string | undefined) ?? null }]
+  const incoming: Array<{ name: string; src: string; player: string | null; id?: string; environment?: Doc }> = srcVersions.length ? srcVersions.map((v) => ({ name: v.name, src: v.src!, player: v.player, id: v.id, environment: v.environment })) : [{ name: versionNameOfLevel(String(src.name ?? '')), src: String((src.background as Doc).src), player: (pluginFlags(src as unknown as LevelData).playerImage as string | undefined) ?? null }]
+  // 编号和目标层撞了才换新的；挂在原编号上的对象跟着换
+  const renumbered = new Map<string, string>()
   let level: Doc = dst
   const dstName = versionNameOfLevel(String(dst.name ?? ''))
   const added: string[] = []
@@ -74,7 +76,9 @@ export function mergeLevelAsVersion(raw: unknown, sceneId: string, from: string,
   for (const v of incoming) {
     let name = v.name, n = 2
     while (taken(name)) name = `${v.name} ${n++}`
-    level = addVersion(level, { name, src: v.src, playerImage: v.player, firstName: dstName }).level
+    const made = addVersion(level, { name, src: v.src, playerImage: v.player, firstName: dstName, id: v.id, environment: v.environment })
+    level = made.level
+    if (v.id && made.id !== v.id) renumbered.set(v.id, made.id)
     added.push(name)
   }
   const first = versionsOf(level as unknown as LevelData)[0]!.id
@@ -86,8 +90,14 @@ export function mergeLevelAsVersion(raw: unknown, sceneId: string, from: string,
   if (off(src) !== off(dst)) warnings.push('两层在整张图里的摆放位置不同：合并后版本一律用目标楼层的摆放')
   // 数据：只属于被合并层的改挂目标层；属于几层的把 from 换成 into（去重）
   const nextScene: Doc = { ...scene, levels: levels.filter((l) => idOf(l) !== from).map((l) => (idOf(l) === into ? level : l)), ...(scene.initialLevel === from ? { initialLevel: into } : {}) }
+  /** 原来在被合并层上的对象：版本归属换成新编号。 */
+  const reversion = (o: Doc): Doc => {
+    const flags = isObject(o.flags) ? o.flags : {}, mine = isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as Doc : {}
+    if (!renumbered.size || !Array.isArray(mine.versions) || !(o.level === from || (Array.isArray(o.levels) && o.levels.includes(from)))) return o
+    return { ...o, flags: { ...flags, [MAP_FLAG]: { ...mine, versions: mine.versions.map((v) => renumbered.get(v as string) ?? v) } } }
+  }
   for (const k of embeddedKeys(scene)) {
-    nextScene[k] = (scene[k] as Doc[]).map((o) => {
+    nextScene[k] = (scene[k] as Doc[]).map(reversion).map((o) => {
       if (o.level === from) return { ...o, level: into }
       const ls = Array.isArray(o.levels) ? (o.levels as unknown[]) : []
       return ls.includes(from) ? { ...o, levels: [...new Set(ls.map((x) => (x === from ? into : x)))] } : o
