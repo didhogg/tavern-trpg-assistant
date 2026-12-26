@@ -6,6 +6,8 @@ import { layersOn } from '../../../core/map/layers'
 import { linksOf, mentionersOf, tagsOf, type LinkItem, type LinksCtx } from '../../../core/map/links-of'
 import { sceneSecondary } from '../../../core/map/row-info'
 import { MAP_FLAG } from '../../../core/map/data'
+import { bookOfScene, pickOfBook, type Book } from '../../../core/map/book-origin'
+import { alikeName } from '../notes/area-link'
 import { extName, isPeople, parseExt, type ExtKind } from '../../../core/map/lineage'
 import { parseKey, refKey, type HolderRef, type KeyInfo } from '../../../core/map/refs'
 import { sceneTilesOf } from '../../../core/map/scene-frame'
@@ -94,34 +96,34 @@ export function useLinks(holder: () => HolderRef, on: () => boolean = () => true
   }
   // ───── 书里写的区域链接、地图插图：按区块编号找图钉、按图片找地图，现查不存 ─────
   const areaPins = computed(() => {
-    const out = new Map<string, Array<{ key: string; name: string }>>()
+    const out = new Map<string, Array<{ key: string; name: string; book: Book | null }>>()
+    const scene = new Map(map.scenes.map((s) => [s._id, s]))
     for (const l of map.allLayers) {
       if (!l.meta?.pinOrder) continue
       for (const f of l.features) {
         const ref = (f.properties.libRef ?? (f.properties.flags as Record<string, { libRef?: unknown }> | undefined)?.['trpg-assistant']?.libRef) as { area?: unknown } | undefined
         if (typeof ref?.area !== 'string') continue
-        const row = { key: refKey({ kind: 'feature', layer: l.id, feature: String(f.id) }), name: String(f.properties[l.fields.name ?? 'name'] ?? '') }
+        const row = { key: refKey({ kind: 'feature', layer: l.id, feature: String(f.id) }), name: String(f.properties[l.fields.name ?? 'name'] ?? ''), book: bookOfScene(scene.get(l.scene ?? '')) }
         const list = out.get(ref.area); if (list) list.push(row); else out.set(ref.area, [row])
       }
     }
     return out
   })
   const bookMaps = computed(() => {
-    const out = new Map<string, string>()
+    const out = new Map<string, Array<{ key: string; book: Book | null }>>()
     for (const s of map.scenes) {
       const lm = (s.flags as Record<string, { libraryMap?: { href?: { path?: string }; players?: Array<{ map?: string }> } }> | undefined)?.['trpg-assistant']?.libraryMap
-      for (const path of [lm?.href?.path, ...(lm?.players ?? []).map((p) => p.map?.replace(/^href:/, ''))]) if (path && !out.has(path)) out.set(path, refKey({ kind: 'scene', scene: s._id }))
+      for (const path of [lm?.href?.path, ...(lm?.players ?? []).map((p) => p.map?.replace(/^href:/, ''))]) if (path) { const row = { key: refKey({ kind: 'scene', scene: s._id }), book: bookOfScene(s) }, list = out.get(path); if (list) list.push(row); else out.set(path, [row]) }
     }
     return out
   })
-  const bare = (s: string): string => s.normalize('NFKC').replace(/[\s.。:,()]+/g, '').toLowerCase()
-  function entryOf(tag: string): string | null | undefined {
-    if (tag.startsWith('mapimg|')) return bookMaps.value.get(tag.slice(7)) ?? null
+  function entryOf(tag: string, note?: string): string | null | undefined {
+    const from = note ? map.noteBooks.get(note) ?? null : null
+    // 中文版和英文版插图路径一样、几本书区域编号撞号：和点链接用同一个函数认
+    if (tag.startsWith('mapimg|')) return pickOfBook(bookMaps.value.get(tag.slice(7)) ?? [], from, () => false)?.key ?? null
     if (!tag.startsWith('area|')) return lib.tagKey(tag)
-    const [, label = '', area = ''] = tag.split('|'), list = areaPins.value.get(area)
-    if (!list) return null
-    const said = bare(label)
-    return (list.find((x) => said && (bare(x.name).includes(said) || said.includes(bare(x.name)))) ?? list[0])!.key
+    const [, label = '', area = ''] = tag.split('|')
+    return pickOfBook(areaPins.value.get(area) ?? [], from, (x) => alikeName(x.name, label))?.key ?? null
   }
   /** 别的图上的图钉要读进来才认得出：看地点的关联时，把书里来的图补读一遍。 */
   let reading = false

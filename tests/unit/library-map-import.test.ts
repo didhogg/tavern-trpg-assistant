@@ -61,3 +61,25 @@ describe('importPicks', () => {
     expect(f.raw.analyzeFrom).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('整本导：先前导过一部分', () => {
+  const whole = { ...pick('A', ['1', '2']), whole: true }
+  const run = async (here: string[], outline: { vehicles: string[]; lost: boolean }) => {
+    const asked: unknown[] = [], f = fakeMap({ analyze: (_c, maps) => { asked.push(maps); return analysis(maps ?? ['1', '2', ...outline.vehicles]) } })
+    const linkBookMaps = vi.fn(async () => undefined)
+    Object.assign(f.raw, { scenes: [], bookHere: async () => ({ maps: new Set(here), noWalls: [] }), libraryBookOutline: async () => ({ ...outline, under: [['v', '1']] }), bookAtlas: () => (here.length ? 'OLD' : null), linkBookMaps, beforeImport: () => ({ rollback: () => undefined }) })
+    return { out: await importPicks(f.map, [whole], { atlas: { name: '新集' }, parent: null }), asked, targets: f.targets as Array<{ atlas: unknown }>, linkBookMaps }
+  }
+  it('缺的图连载具一起补，放回原来那个地图集，上下级补接', async () => {
+    const got = await run(['1'], { vehicles: ['v'], lost: false })
+    expect(got.asked).toEqual([['2', 'v'], ['@notes']])
+    expect(got.targets[0]!.atlas).toEqual({ id: 'OLD' })
+    expect(got.linkBookMaps).toHaveBeenCalledOnce()
+  })
+  it('删过的载具图（记录里还在）不再点名要', async () => {
+    expect((await run(['1', '2', 'v'], { vehicles: ['v'], lost: false })).asked).toEqual([['@notes']])
+  })
+  it('载具这次没取到：写明', async () => {
+    expect((await run(['1', '2'], { vehicles: [], lost: true })).out.problems).toContain('载具平面图这次没取到，联网后再导一次会补')
+  })
+})

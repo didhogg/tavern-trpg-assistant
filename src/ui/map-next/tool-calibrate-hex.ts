@@ -96,7 +96,7 @@ export function dragCorner(c: HexCalib, from: Pt, to: Pt, locked: boolean): HexC
   if (!(L > 0)) return c
   if (locked) return resizeHex(c, (c.exact.size * (t.x * d.x + t.y * d.y)) / L)
   const level = { stretchX: 1, stretchY: 1, rotation: c.exact.rotation }, q0 = turnIn(level, d), q = turnIn(level, t), near = c.exact.size / 2
-  let kx = Math.abs(q0.x) > near ? q.x / q0.x : 1, ky = Math.abs(q0.y) > near ? q.y / q0.y : 1
+  const kx = Math.abs(q0.x) > near ? q.x / q0.x : 1, ky = Math.abs(q0.y) > near ? q.y / q0.y : 1
   const rows = isRowsType(c.exact.type)
   if (!(kx > 0) || !(ky > 0)) return c
   const size = c.exact.size * (rows ? kx : ky)

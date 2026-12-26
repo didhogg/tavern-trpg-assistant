@@ -26,6 +26,13 @@ describe('书放进战役', () => {
     expect(ids(p)).toEqual(cut.notes.map((n) => n.id).filter((id) => id !== hall).sort())
     expect(p.attaches).toEqual([{ layer: 'L', feature: 'f001', notes: [village] }])
   })
+  it('下级先来、带下级的那篇后来：放进早就建好的那个文件夹，和一次导的一样', () => {
+    const once = plan({ sources: [source()] }, { full: true, pins: [] }), first = plan({ sources: [source()] }, { full: false, pins: [pin('002')] })
+    const rest = once.notes.filter((n) => n._id !== village)
+    const p = plan({ journal: rest, folders: once.folders, sources: [source()] }, { full: true, pins: [] })
+    expect(first.notes).toHaveLength(1)
+    expect(p.notes.map((n) => [n._id, n.folder])).toEqual(once.notes.filter((n) => n._id === village).map((n) => [n._id, n.folder]))
+  })
   it('删掉的不加回来；解除了挂接的不挂回去', () => {
     const gone = plan({ sources: [source({ [editKey('journal', hall)]: hall })] }, { full: true, pins: [pin('002')] })
     expect(ids(gone)).not.toContain(hall)

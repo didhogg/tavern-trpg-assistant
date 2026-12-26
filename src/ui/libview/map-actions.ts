@@ -113,18 +113,25 @@ export async function importPicks(map: MapStore, picks: readonly MapPick[], targ
   for (const pick of picks) {
     signal?.throwIfAborted()
     if (!pick.whole) { await one(pick, pick.maps, pick.maps); continue }
-    const here = await map.bookHere(pick.set, pick.prop, pick.corpus), missing = pick.maps.filter((m) => !here.maps.has(m))
+    const here = await map.bookHere(pick.set, pick.prop, pick.corpus), outline = await map.libraryBookOutline(pick.set, pick.prop, pick.corpus)
+    // 载具平面图不在书目里，也算这本书的图
+    const all = [...new Set([...pick.maps, ...outline.vehicles])], missing = all.filter((m) => !here.maps.has(m))
     // 一张都还没有 = 整本一次（连书目外跟着书的图）；有过一部分 = 只补缺的图，再补缺的笔记
-    if (missing.length && missing.length === pick.maps.length) { await one(pick, undefined, missing); continue }
+    if (missing.length && missing.length === all.length) { await one(pick, undefined, missing); continue }
+    if (outline.lost) out.problems.push('载具平面图这次没取到，联网后再导一次会补')
+    // 补的图进这本书原来在的地图集（选了现成的集照选的放），和一次导成的一样
+    if ('name' in target.atlas && !out.atlasId) out.atlasId = map.bookAtlas(pick.set, pick.prop, pick.corpus)
     // 分两步写（补图、补笔记）：后一步没成，前一步一起退回，什么都不留
     const back = missing.length ? map.beforeImport() : null, had = { ...out, failed: out.failed.length }
     if (missing.length) await one(pick, missing, missing)
+    if (missing.length) await map.linkBookMaps(pick.set, pick.prop, pick.corpus, outline.under, new Set(missing))
     const before = out.failed.length
     try { await one(pick, [NOTES_ONLY], []) } catch (e) { back?.rollback(); throw e }
     if (back && out.failed.length > before) { back.rollback(); Object.assign(out, { landed: had.landed, scenes: had.scenes, notes: had.notes, walls: had.walls, lights: had.lights, firstScene: had.firstScene, atlasId: had.atlasId }) }
     if (here.noWalls.length) {
-      const filled = await map.refillWalls(pick.set, pick.prop, pick.corpus, here.noWalls, signal).catch((e: unknown) => { if (signal?.aborted) throw e; out.problems.push(`墙和灯这次没补上：${e instanceof Error ? e.message : String(e)}`); return 0 })
-      if (filled) out.problems.push(`补上了 ${filled} 张图的墙和灯`)
+      const got = await map.refillWalls(pick.set, pick.prop, pick.corpus, here.noWalls, signal).catch((e: unknown) => { if (signal?.aborted) throw e; out.problems.push(`墙和灯这次没补上：${e instanceof Error ? e.message : String(e)}`); return null })
+      if (got?.filled) out.problems.push(`补上了 ${got.filled} 张图的墙和灯`)
+      if (got?.left) out.problems.push(`还有 ${got.left} 张图的墙和灯没取到，联网后再导一次会补`)
     }
   }
   return out

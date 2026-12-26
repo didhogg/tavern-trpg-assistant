@@ -109,6 +109,9 @@ export function createMapCommands() {
       const unmeasured = bare.filter((o) => !(o.width > 0))
       if (unmeasured.length) problems.push(`${unmeasured.length} 张图量不到尺寸：${unmeasured.slice(0, 3).map((o) => g.Renderer.stripTags(String(o.title ?? o.href?.path ?? ''))).join('、')}${unmeasured.length > 3 ? ' 等' : ''}`)
       // 作者取墙和灯时换着镜像试，全取不到也不报错（那张图就是没有墙）：同一个文件没有一个镜像取到 = 缺了
+      // 作者的下载器连失败的那次也记住，同一个小窗里不再联网：上次没取到的先忘掉，这次重新取
+      const { _loading: asked = {}, _loaded: had_ = {} } = (g.DataUtil ?? {}) as { _loading?: Record<string, unknown>; _loaded?: Record<string, unknown> }
+      for (const id of Object.keys(asked)) if (/plutonium-scenes/.test(id) && !had_[id]) delete asked[id]
       const failed = new Set<string>(), got_ = new Set<string>(), proto = g.XMLHttpRequest.prototype, open = proto.open
       proto.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: any[]) {
         const u = String(url)
@@ -131,6 +134,8 @@ export function createMapCommands() {
           const want = op.maps ? new Set(op.maps) : null
           const entries = Object.values(availableMaps as Record<string, Record<string, any>>).flatMap((x) => Object.values(x)).filter((e: any) => !want || want.has(authorMapKey(e) ?? ''))
           const out: MapCorpusResult['scenes'] = []
+          /** 指着书里没有的小节的区块：哪张图、哪几块。 */
+          const unbooked: string[] = []
           const importer = new P.ImporterMap(); await importer.pInit()
           for (const ent of entries) {
             const had = new Set(g.game.scenes.keys())
@@ -142,6 +147,8 @@ export function createMapCommands() {
               // 指着书里没有的小节的区块，作者不放图钉（它照自己的对照表跳过）：去掉这些再按次序对
               const vet = runInfo.vetAreaIdToFoundryJournalMeta as Record<string, unknown>
               const used = notes.length === regions.length ? regions : regions.filter((r) => r.area && vet[r.area])
+              const gone = notes.length === regions.length || ent.imageType === 'mapPlayer' ? [] : regions.flatMap((r) => (r.area && !vet[r.area] ? [r.area] : []))
+              if (gone.length) unbooked.push(`「${renamed.get(obj.name) ?? obj.name}」${gone.length} 块（${gone.slice(0, 5).join('、')}${gone.length > 5 ? ' 等' : ''}）`)
               if (notes.length && notes.length !== used.length) problems.push(`「${obj.name}」图钉 ${notes.length} 个、区块 ${regions.length} 个，个数对不上，图钉没有记下出处`)
               obj.notes = notes.map((n: any, i: number) => {
                 const area = notes.length === used.length ? used[i]?.area : undefined
@@ -155,6 +162,7 @@ export function createMapCommands() {
               out.push({ map: { key: authorMapKey(ent), id: ent.id ?? null, imageType: String(ent.imageType), name: ent.name ?? null, href: ent.href ?? null, parent: ent.mapParent ?? null, parentKey: authorMapKey(ent.mapParent) }, scene: obj })
             }
           }
+          if (unbooked.length) problems.push(`有区块对不上正文（书里没有那一节，所以没有笔记）：${unbooked.slice(0, 3).join('、')}${unbooked.length > 3 ? ` 等 ${unbooked.length} 张图` : ''}`)
           const bytes = await Promise.all([...files].map(async ([path, f]) => ({ path, bytes: await f.arrayBuffer(), type: f.type })))
           const got = new Set(entries.map((e: any) => authorMapKey(e)))
           return { scenes: out, files: bytes, problems, ...([...failed].some((f) => !got_.has(f)) ? { noWalls: out.filter((x) => !(x.scene.walls as unknown[] | undefined)?.length).map((x) => ({ key: x.map.key ?? '', name: String(x.scene.name ?? '') })) } : {}), missing: want ? [...want].filter((k) => !got.has(k)) : [] }

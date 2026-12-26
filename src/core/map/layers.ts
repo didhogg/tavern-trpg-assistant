@@ -100,6 +100,8 @@ export interface LayerMeta {
   pinOrder?: { corpus: string; ids: string[] }
   /** 书里地图的区块层：哪本书的、原件里一共几个。 */
   regionOf?: { corpus: string; total: number }
+  /** 图钉 ↔ 区块配对后现算：书里没有对应小节的区块。 */
+  noSection?: ReadonlySet<string>
   /** 读取器登记名、读取器自己的种类说法（GDAL vector / attributes、QGIS vector:ogr、UVTT array、FVTT Scene…）。 */
   reader: string
   readerKind: string
@@ -232,7 +234,7 @@ export const nameText = (l: MapLayer, f: MapFeature): string | null => (l.origin
 export const nameValue = (l: MapLayer, f: MapFeature): string | null => { const v = nameText(l, f); return v === null ? null : plainWiki(v) }
 /** 没有名称的对象：类型加「未命名」，不拿编号、序号充数。类型 = 它所在的文件夹（最里面有名字的那个），没有就看它是点、线还是面。 */
 const SHAPES: Record<string, string> = { Point: '地点', MultiPoint: '地点', LineString: '线', MultiLineString: '线', Polygon: '区域', MultiPolygon: '区域' }
-const unnamed = (l: MapLayer, f: MapFeature): string => `${folderPath(folderOf(l, f)).filter((x) => !isUncategorized(x)).at(-1)?.name ?? SHAPES[f.geometry?.type ?? ''] ?? '对象'}（未命名）`
+const unnamed = (l: MapLayer, f: MapFeature): string => l.meta?.noSection?.has(f.id) && typeof f.properties.area === 'string' ? `区块 ${f.properties.area}（书里没有这一节）` : `${folderPath(folderOf(l, f)).filter((x) => !isUncategorized(x)).at(-1)?.name ?? SHAPES[f.geometry?.type ?? ''] ?? '对象'}（未命名）`
 /** 这个对象的分类，写全（外层 › 里层）；没分类 = 空。右栏、图标页都用它。 */
 export const featureType = (l: MapLayer, f: MapFeature): string => folderLabel(folderOf(l, f))
 /** 显示名：名称字段的值；没有名称 = 类型加「未命名」。 */

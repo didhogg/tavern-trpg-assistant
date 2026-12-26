@@ -34,7 +34,18 @@ export function planBookPlace(block: Row, input: { cut: BookCut; full: boolean; 
   const { cut, full, pins, newScenes, source } = input
   const journal = new Map(list(block.journal).map((n) => [String(n._id), n])), folders = new Map(list(block.folders).map((f) => [String(f._id), f]))
   const recorded = new Set(readSources(block).sources.flatMap((s) => Object.keys(s.notes ?? {}).flatMap((k) => { const at = parseEditKey(k); return at?.item === RECORD ? [at.id] : [] })))
+  // 记着「这一节现在是哪一篇」：带到别的战役、放进地图库再放出来后，笔记编号换过
+  const now = new Map<string, string>()
+  for (const s of readSources(block).sources) for (const [k, v] of Object.entries(s.notes ?? {})) { const at = parseEditKey(k); if (at?.item === RECORD && journal.has(v)) now.set(at.id, v) }
   const byId = new Map(cut.notes.map((n) => [n.id, n])), boxById = new Map(cut.folders.map((f) => [f.id, f]))
+  /** 带来的文件夹编号也换过：从还在原处的笔记往上对（名字一层层都一样才算），补的篇放回同一个文件夹。 */
+  const boxNow = new Map<string, string>()
+  for (const [cutId, v] of now) {
+    const c = byId.get(cutId), own = c && boxById.get(c.folder), at = String(journal.get(v)?.folder ?? '')
+    for (let box = own && own.head === cutId && folders.get(at)?.name !== own.name ? boxById.get(own.parent ?? '') : own, f = folders.get(at); box && f && f.name === box.name; box = boxById.get(box.parent ?? ''), f = folders.get(String(f.folder ?? ''))) if (!folders.has(box.id) && !boxNow.has(box.id)) boxNow.set(box.id, String(f._id))
+  }
+  const boxId = (id: string): string => (folders.has(id) ? id : boxNow.get(id) ?? id)
+  const noteId = (id: string): string => (journal.has(id) ? id : now.get(id) ?? id)
   const drop = new Set<string>()
   for (const p of pins) {
     if (!cut.noteOf.has(p.area)) continue
@@ -48,27 +59,27 @@ export function planBookPlace(block: Row, input: { cut: BookCut; full: boolean; 
   // 要用到的文件夹：每篇往上一路到书那一层
   const need = new Map<string, CutFolder>()
   for (const n of create) for (let f = boxById.get(n.folder); f && !need.has(f.id); f = f.parent ? boxById.get(f.parent) : undefined) need.set(f.id, f)
-  /** 只导了带下级那篇自己、下级一篇没带：不建它的文件夹（空文件夹会被收掉），直接放在上一级。 */
-  const lonely = new Set([...need.values()].filter((f) => f.head && made.has(f.head) && !create.some((n) => n.id !== f.head && within(n.folder, f.id)) ).map((f) => f.id))
+  /** 只导了带下级那篇自己、下级一篇没带：不建它的文件夹（空文件夹会被收掉），直接放在上一级。文件夹早就有了（下级先来的）：照样放进去。 */
+  const lonely = new Set([...need.values()].filter((f) => f.head && !folders.has(boxId(f.id)) && made.has(f.head) && !create.some((n) => n.id !== f.head && within(n.folder, f.id)) ).map((f) => f.id))
   function within(folder: string, box: string): boolean { for (let f: string | null = folder; f; f = boxById.get(f)?.parent ?? null) if (f === box) return true; return false }
-  const home = (folder: string): string => (lonely.has(folder) ? boxById.get(folder)!.parent! : folder)
+  const home = (folder: string): string => boxId(lonely.has(folder) ? boxById.get(folder)!.parent! : folder)
   const boxSort = new Map(cut.folders.filter((f) => lonely.has(f.id)).map((f) => [f.head!, f.sort]))
 
   const rootTop = Math.max(0, ...list(block.folders).filter((f) => f.type === 'JournalEntry' && !f.folder).map((f) => Number(f.sort) || 0))
-  const newFolders = [...need.values()].filter((f) => !folders.has(f.id) && !lonely.has(f.id)).map((f) => {
-    const data = newFolderData(f.id, f.name, f.parent, f.parent ? f.sort : rootTop + 100)
-    return f.head ? { ...data, flags: { 'trpg-assistant': { note: f.head } } } : data
+  const newFolders = [...need.values()].filter((f) => !folders.has(boxId(f.id)) && !lonely.has(f.id)).map((f) => {
+    const data = newFolderData(f.id, f.name, f.parent && boxId(f.parent), f.parent ? f.sort : rootTop + 100)
+    return f.head ? { ...data, flags: { 'trpg-assistant': { note: noteId(f.head) } } } : data
   })
   // 以前单独放着的那篇，现在下级来了：还在原来的位置、没改过的挪进自己的文件夹
   const moves = newFolders.flatMap((f) => {
     const head = String(mine(f).note ?? ''), n = journal.get(head), box = boxById.get(String(f._id))!
-    return n && !mine(n).edited && String(n.folder ?? '') === (box.parent ?? '') ? [{ note: head, folder: box.id }] : []
+    return n && !mine(n).edited && String(n.folder ?? '') === (box.parent ? boxId(box.parent) : '') ? [{ note: head, folder: box.id }] : []
   })
   const data = (n: CutNote): Row => newNoteData(n.id, n.page, n.name, { folder: home(n.folder), entries: n.entries, sort: boxSort.get(n.id) ?? n.sort })
 
   const there = (id: string): boolean => made.has(id) || journal.has(id)
   const attaches = pins.flatMap((p) => {
-    const id = cut.noteOf.get(p.area)
+    const cutId = cut.noteOf.get(p.area), id = cutId && noteId(cutId)
     if (!id || !there(id)) return []
     const kept = p.notes.filter((x) => !drop.has(x)), swapped = kept.length !== p.notes.length
     // 挂的时机：新放进来的图、这次新建的篇、刚换掉空壳的；别的不动（用户解除过的不挂回去）

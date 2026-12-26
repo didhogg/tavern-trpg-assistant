@@ -129,7 +129,19 @@ export function docsOfMap(block: Doc, sceneId: string, whole = false): BaseDocs 
     notes: noteRows.filter((r) => kept.has(r.note)).map((r) => ({ holder: r.holder, note: r.note, ...(r.page ? { page: r.page } : {}) }) as Doc),
     rels: relRows.map((r) => ({ ...r }) as unknown as Doc),
   }
-  return { scene, layers, notes, nfolders: folders.filter((f) => want.has(idOf(f))), sources: [...sources, ...more], ...(links.notes.length || links.rels.length ? { links } : {}) }
+  const carried = [...sources, ...more], origins = originRecords(list(block, 'sources'), new Set(carried.map(idOf)), kept)
+  return { scene, layers, notes, nfolders: folders.filter((f) => want.has(idOf(f))), sources: [...carried, ...origins], ...(links.notes.length || links.rels.length ? { links } : {}) }
+}
+
+/** 整本导入的正文原件不挂在哪张图上：带走笔记时，记着「它出自哪本书」的那几条记录跟着走（只带这几条，不带删过哪些图）。 */
+function originRecords(sources: readonly Doc[], had: ReadonlySet<string>, notes: ReadonlySet<string>): Doc[] {
+  return sources.flatMap((s) => {
+    if (had.has(idOf(s)) || !isObject(s.notes)) return []
+    const own = Object.entries(s.notes).filter(([k, v]) => parseEditKey(k)?.item === 'journal' && notes.has(String(v)))
+    if (!own.length) return []
+    const { edits: _e, lost: _l, ...rest } = s
+    return [{ ...rest, notes: Object.fromEntries(own) }]
+  })
 }
 
 /** 同编号的笔记合成一篇：笔记本身取先到的，页按页编号取并集（同一页取先到的），原页序先到先排。 */

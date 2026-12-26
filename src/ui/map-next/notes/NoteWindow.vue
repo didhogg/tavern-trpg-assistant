@@ -60,7 +60,7 @@ const say = (what: string, e: unknown): void => { toast.push('error', `${what}�
 
 // ───── 哪一篇、哪一页 ─────
 const noteId = ref(props.openId ?? ''), pageId = ref(props.openPage ?? '')
-const { ui, look, act, spec } = usePills(() => (note.value ? { note: note.value.id, ...(page.value ? { page: page.value.id } : {}), name: title.value } : undefined))
+const { ui, look, act, spec } = usePills(() => (note.value ? { note: note.value.id, ...(page.value ? { page: page.value.id } : {}), name: title.value } : undefined), () => note.value?.id)
 const map = ui.map
 /** 这个视角看得到的这一篇；看不到、已经删了 = null。 */
 const note = computed(() => (noteId.value ? map.visibleById.get(noteId.value) ?? null : null))

@@ -37,7 +37,9 @@ export function attachPinAreas(layers: readonly MapLayer[]): PinAreas {
     for (const [id, i] of slot) { const r = byId.get(`#${i}`); if (r && !r.edited) { used.add(r.id); alias.set(`${regions.id}/${r.id}`, `${pins.id}/${id}`) } }
     changed.set(pins, { ...pins, features })
     const rest = regions.features.filter((f) => !used.has(f.id))
-    changed.set(regions, rest.length ? { ...regions, features: rest, count: rest.length } : null)
+    // 没配上图钉的那几块 = 书里没有它指的小节（名字现算用，不改数据）
+    const paired = new Set([...slot.values()].map((i) => `#${i}`)), noSection = new Set(rest.flatMap((r) => (paired.has(r.id) ? [] : [r.id])))
+    changed.set(regions, rest.length ? { ...regions, features: rest, count: rest.length, ...(noSection.size ? { meta: { ...regions.meta!, noSection } } : {}) } : null)
   }
   return { layers: changed.size ? layers.flatMap((l) => { const n = changed.get(l); return n === undefined ? [l] : n ? [n] : [] }) : [...layers], alias }
 }

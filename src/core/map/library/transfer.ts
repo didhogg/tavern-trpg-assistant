@@ -22,7 +22,11 @@ const unique = (rows: Doc[]) => [...new Map(rows.map((r) => [uid(r), r])).values
 /** 同一张表几张图都带着：只留一份，跟着图的那一处用途优先；别的来源后来的算数。 */
 export function oneEach(sources: readonly Doc[]): Doc[] {
   const out = new Map<string, Doc>(), follows = (s: Doc): boolean => Array.isArray(s.uses) && s.uses.some((u) => isObject(u) && typeof u.scene === 'string')
-  for (const s of sources) { const had = out.get(uid(s)); if (!had || !follows(had) || follows(s)) out.set(uid(s), s) }
+  for (const s of sources) {
+    const had = out.get(uid(s)), next = !had || !follows(had) || follows(s) ? s : had
+    // 几张图各带着同一份原件的一部分笔记记录：合起来
+    out.set(uid(s), had && (isObject(had.notes) || isObject(s.notes)) ? { ...next, notes: { ...(isObject(had.notes) ? had.notes : {}), ...(isObject(s.notes) ? s.notes : {}) } } : next)
+  }
   return [...out.values()]
 }
 export function installDocs(b: Doc, d: BaseDocs): Doc {

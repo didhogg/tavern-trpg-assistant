@@ -18,7 +18,7 @@ import type { PillHit, PillLook } from './views'
 
 const props = defineProps<{ note: string; page: string; readonly?: boolean; /** 挑笔记时标题前面的框。 */ heads?: Heads; /** 放在哪个东西上看的：正文里点名的就是它，写成普通字；点了别的走开，[回到 …] 回它。 */ on?: { holder: HolderRef; name: string } }>()
 const app = useAppStore(), toast = useToastStore()
-const { ui, look, act, spec } = usePills(() => props.on ?? (n.value ? { note: n.value.id, page: props.page, name: n.value.name } : undefined))
+const { ui, look, act, spec } = usePills(() => props.on ?? (n.value ? { note: n.value.id, page: props.page, name: n.value.name } : undefined), () => n.value?.id)
 const n = computed(() => ui.map.visibleById.get(props.note) ?? null), cur = computed(() => n.value?.pages.find((p) => p.id === props.page) ?? null)
 /** 给完整的，限知下由正文组件盖着。 */
 const whole = computed(() => (cur.value ? ui.map.noteById.get(props.note)?.pages.find((p) => p.id === props.page)?.entries ?? null : null))

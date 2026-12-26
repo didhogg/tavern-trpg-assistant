@@ -51,3 +51,13 @@ describe('图钉配区块', () => {
     expect(pinFaces(got.layers[0]!)!.features.map((f) => [f.id, f.geometry!.type, f.properties.name])).toEqual([['p0', 'Polygon', '房间p0'], ['p1', 'Polygon', '房间p1'], ['p2', 'Polygon', '房间p2']])
   })
 })
+
+describe('书里没有小节的区块', () => {
+  it('没有图钉的那几块名字写得出是哪一块；改过的、个数对不上的不这么说', async () => {
+    const { featureName } = await import('../../src/core/map/layers')
+    const bare = (i: number): MapFeature => ({ id: `#${i}`, geometry: square(i * 200, 0, 100), properties: { area: `17${'ABC'[i]}` } })
+    const got = attachPinAreas([layer('pins', [{ ...pin('p0', 50, 50), properties: { libRef: { area: '17A' } } }], { pinOrder: { corpus: 'C', ids: ['p0'] } }), { ...rooms([bare(0), bare(1), bare(2)]), fields: {} }])
+    const left = got.layers[1]!
+    expect(left.features.map((f) => featureName(left, f))).toEqual(['区块 17B（书里没有这一节）', '区块 17C（书里没有这一节）'])
+  })
+})

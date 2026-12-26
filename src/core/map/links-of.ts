@@ -38,8 +38,9 @@ export interface LinksCtx {
   entries: (note: string, page: string) => unknown
   /** 可能提到它的页（全量，会不会露出来由 entries 决定）。 */
   mentioners: (h: HolderRef) => ReadonlyArray<{ note: string; page: string }>
-  /** 作者标签认成哪一条资料：键 = 认到了，null = 不是条目或认不出，undefined = 还没认。 */
-  entryOf: (tag: string) => string | null | undefined
+  /** 作者标签认成哪一条资料：键 = 认到了，null = 不是条目或认不出，undefined = 还没认。
+   *  note = 这句话在哪一篇里（区域链接、书里插图只在那本书里认）。 */
+  entryOf: (tag: string, note?: string) => string | null | undefined
   /** 碰到还没认过的标签：交出去认。 */
   ask?: (tag: string) => void
   /** 对方现在看不看得见（限知下看不见的，连有这一条都不说）。 */
@@ -57,7 +58,7 @@ export function linksOf(h: HolderRef, ctx: LinksCtx): LinkItem[] {
   const me = refKey(h), out = new Map<string, LinkItem>()
   const at = (key: string): LinkItem => { let i = out.get(key); if (!i) { i = { key, mentions: [] }; out.set(key, i) } return i }
   const here = (i: LinkItem, spot: string | null): void => { if (spot && !i.here?.includes(spot)) (i.here ??= []).push(spot) }
-  const real = (k: string): string | null => { if (!k.startsWith('tag:')) return k; const e = ctx.entryOf(k.slice(4)); if (e === undefined) ctx.ask?.(k.slice(4)); return e ?? null }
+  const real = (k: string, note?: string): string | null => { if (!k.startsWith('tag:')) return k; const e = ctx.entryOf(k.slice(4), note); if (e === undefined) ctx.ask?.(k.slice(4)); return e ?? null }
   const say = (i: LinkItem, note: string, page: string, quotes: readonly string[]): void => { for (const quote of quotes.length ? quotes : ['']) if (!i.mentions.some((m) => m.note === note && m.page === page && m.quote === quote)) i.mentions.push({ note, page, quote }) }
   const noteAt = (note: string, page?: string): string => noteKey(note, ctx.pages(note).length > 1 ? page : undefined)
 
@@ -85,7 +86,7 @@ export function linksOf(h: HolderRef, ctx: LinksCtx): LinkItem[] {
     const entries = ctx.entries(x.note, page)
     if (!entries) continue
     for (const raw of mentionKeys(entries)) {
-      const k = real(raw), info = k ? parseKey(k) : null
+      const k = real(raw, x.note), info = k ? parseKey(k) : null
       if (!k) continue
       const key = info?.kind === 'note' ? noteAt(info.note, info.page) : k
       if (wholeKey(key) === me || mine.has(key) || !ctx.visible(key)) continue
@@ -96,11 +97,11 @@ export function linksOf(h: HolderRef, ctx: LinksCtx): LinkItem[] {
   for (const x of ctx.mentioners(h)) {
     const key = noteAt(x.note, x.page), entries = mine.has(key) ? null : ctx.entries(x.note, x.page)
     if (!entries || !ctx.visible(key)) continue
-    const is = (raw: string): boolean => { const k = real(raw); return !!k && wholeKey(k) === me }, hits = mentionKeys(entries).filter(is)
+    const is = (raw: string): boolean => { const k = real(raw, x.note); return !!k && wholeKey(k) === me }, hits = mentionKeys(entries).filter(is)
     if (!hits.length) continue
     const i = at(key)
     i.back = true
-    for (const k of hits) { const info = parseKey(real(k)!); here(i, info ? spotOf(info as TargetRef) : null) }
+    for (const k of hits) { const info = parseKey(real(k, x.note)!); here(i, info ? spotOf(info as TargetRef) : null) }
     say(i, x.note, x.page, quotesIn(entries, is))
   }
   if (ctx.gone) for (const i of out.values()) { const g = ctx.gone(i.key); if (g) i.gone = g }
@@ -119,8 +120,10 @@ export const tagsOf = (index: NoteIndex): string[] => [...index.backlinks.keys()
 export function mentionersOf(index: NoteIndex, h: HolderRef, entryOf?: LinksCtx['entryOf']): Array<{ note: string; page: string }> {
   // 资料看全部标签；地点、地图只看书里的区域链接和地图插图（认成哪一处由界面层现查）
   const mine = h.kind === 'entry' ? tagsOf(index) : h.kind === 'feature' || h.kind === 'scene' ? tagsOf(index).filter((t) => t.startsWith('area|') || t.startsWith('mapimg|')) : []
-  const me = refKey(h), keys = [me, ...(byWhole(index).get(me) ?? []), ...(entryOf ? mine.filter((t) => { const e = entryOf(t); return !!e && wholeKey(e) === me }).map((t) => `tag:${t}`) : [])]
-  const out = new Map<string, { note: string; page: string }>()
-  for (const k of keys) for (const c of index.incoming(k)) if (c.reason === 'mention' && c.at) out.set(c.source, c.at)
+  const me = refKey(h), out = new Map<string, { note: string; page: string }>()
+  const take = (k: string, only?: (note: string) => boolean): void => { for (const c of index.incoming(k)) if (c.reason === 'mention' && c.at && (!only || only(c.at.note))) out.set(c.source, c.at) }
+  for (const k of [me, ...(byWhole(index).get(me) ?? [])]) take(k)
+  // 同一个标签在不同书的笔记里指的不是同一处：一篇一篇认
+  if (entryOf) for (const t of mine) take(`tag:${t}`, (note) => { const e = entryOf(t, note); return !!e && wholeKey(e) === me })
   return [...out.values()]
 }

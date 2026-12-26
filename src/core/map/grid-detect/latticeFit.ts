@@ -150,7 +150,7 @@ function solveLattice(measurements: EdgeMeasurement[], weights: Float64Array, fr
     row[column++] = m.edge.ny;
     row[column++] = edgeShift(m.edge, 0, 0, 1);
     if (free.aspect) row[column++] = edgeShift(m.edge, 0, 0, 0, 1);
-    if (free.rotation) row[column++] = edgeShift(m.edge, 0, 0, 0, 0, 1);
+    if (free.rotation) row[column] = edgeShift(m.edge, 0, 0, 0, 0, 1);
     for (let r = 0; r < unknowns; r++) {
       atb[r] = atb[r]! + w * row[r]! * m.shift;
       for (let c = 0; c < unknowns; c++) ata[r]![c] = ata[r]![c]! + w * row[r]! * row[c]!;

@@ -21,21 +21,63 @@ export interface LibraryMapDeps {
   files: () => FileProvider
 }
 
-/** 这本书的载具平面图：在载具的图文文件里，出处是这本书的就跟着它进来。 */
-async function vehiclePlans(d: LibraryMapDeps, pack: string, book: string): Promise<unknown[]> {
-  const text = await d.files().get(getSource(pack), 'data/fluff-vehicles.json', { allowNetwork: false }) ?? await d.files().get(getSource(pack), 'data/fluff-vehicles.json', { allowNetwork: true, persist: false }).catch((e: unknown) => { console.warn('[trpg-assistant] 载具平面图这次没取到', e); return null })
-  if (!text) return []
-  const out: unknown[] = []
-  const walk = (v: unknown, vehicle: string): void => {
-    if (Array.isArray(v)) { for (const x of v) walk(x, vehicle); return }
-    if (!v || typeof v !== 'object') return
-    const o = v as { type?: unknown; imageType?: unknown; title?: unknown }
-    if (o.type === 'image' && (o.imageType === 'map' || o.imageType === 'mapPlayer')) out.push(o.imageType === 'map' ? { ...o, title: `${vehicle} · ${String(o.title ?? '平面图')}` } : o)
-    else for (const x of Object.values(o)) walk(x, vehicle)
-  }
-  for (const e of (JSON.parse(text) as { vehicleFluff?: Array<{ name?: string; source?: string }> }).vehicleFluff ?? []) if (e.source === book) walk(e, String(e.name ?? ''))
+function idsIn(data: unknown): Set<string> {
+  const out = new Set<string>()
+  const walk = (v: unknown): void => { if (Array.isArray(v)) { for (const x of v) walk(x) } else if (v && typeof v === 'object') { const id = (v as { id?: unknown }).id; if (typeof id === 'string') out.add(id); for (const x of Object.values(v)) walk(x) } }
+  walk(data)
   return out
 }
+/** 图片编号只在一艘载具里唯一：和书里、和前面几艘撞号的，换成按图片路径的编号，玩家版指的主图跟着换。 */
+export function ownIds(images: readonly unknown[], used: Set<string>): unknown[] {
+  type Img = { id?: unknown; href?: { path?: unknown; url?: unknown }; mapParent?: { id?: unknown } }
+  const renamed = new Map<string, string>()
+  for (const i of images as Img[]) {
+    if (typeof i.id !== 'string') continue
+    if (used.has(i.id)) renamed.set(i.id, `href:${String(i.href?.path ?? i.href?.url ?? i.id)}`)
+    used.add(renamed.get(i.id) ?? i.id)
+  }
+  const to = (id: unknown): string | undefined => (typeof id === 'string' ? renamed.get(id) : undefined)
+  return (images as Img[]).map((i) => ({ ...i, ...(to(i.id) ? { id: to(i.id) } : {}), ...(to(i.mapParent?.id) ? { mapParent: { ...i.mapParent, id: to(i.mapParent?.id) } } : {}) }))
+}
+
+/** 这本书的载具平面图：在载具的图文文件里，出处是这本书的就跟着它进来。 */
+async function vehiclePlans(d: LibraryMapDeps, pack: string, book: string, data: unknown): Promise<unknown[] | 'lost'> {
+  const text = await d.files().get(getSource(pack), 'data/fluff-vehicles.json', { allowNetwork: false }) ?? await d.files().get(getSource(pack), 'data/fluff-vehicles.json', { allowNetwork: true, persist: false }).catch((e: unknown) => { console.warn('[trpg-assistant] 载具平面图这次没取到', e); return null })
+  if (!text) return 'lost'
+  const used = idsIn(data), out: unknown[] = []
+  const walk = (v: unknown, vehicle: string, own: unknown[]): void => {
+    if (Array.isArray(v)) { for (const x of v) walk(x, vehicle, own); return }
+    if (!v || typeof v !== 'object') return
+    const o = v as { type?: unknown; imageType?: unknown; title?: unknown }
+    if (o.type === 'image' && (o.imageType === 'map' || o.imageType === 'mapPlayer')) own.push(o.imageType === 'map' ? { ...o, title: `${vehicle} · ${String(o.title ?? '平面图')}` } : o)
+    else for (const x of Object.values(o)) walk(x, vehicle, own)
+  }
+  for (const e of (JSON.parse(text) as { vehicleFluff?: Array<{ name?: string; source?: string }> }).vehicleFluff ?? []) if (e.source === book) { const own: unknown[] = []; walk(e, String(e.name ?? ''), own); out.push(...ownIds(own, used)) }
+  return out
+}
+export const VEHICLES_LOST = '载具平面图这次没取到，联网后再导一次会补'
+/** 正文里写着的图（主图、玩家版）各是哪个身份。 */
+function mapKeysIn(data: unknown): string[] {
+  const out: string[] = []
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) { for (const x of v) walk(x); return }
+    if (!v || typeof v !== 'object') return
+    const o = v as { type?: unknown; imageType?: unknown; id?: unknown; href?: unknown }
+    if (o.type === 'image' && (o.imageType === 'map' || o.imageType === 'mapPlayer')) { const k = authorMapKey(o); if (k) out.push(k) }
+    for (const x of Object.values(v)) walk(x)
+  }
+  walk(data)
+  return out
+}
+export interface BookOutline { /** 跟着这本书进来的载具平面图（书目里不列）。 */ vehicles: string[]; lost: boolean; /** 正文写明的上下级 [下级, 上级]。 */ under: Array<[string, string]> }
+/** 整本导之前看一眼：这本书连载具一共有哪些图、谁是谁的下级。 */
+export async function libraryBookOutline(d: LibraryMapDeps, pack: string, prop: 'adventure' | 'book', corpus: string): Promise<BookOutline> {
+  const { head, data } = await corpusForImport(d.lib(), pack, prop, corpus)
+  const got = await vehiclePlans(d, pack, String(head.source ?? head.id), data), own = mapKeysIn(data)
+  const vehicles = got === 'lost' ? [] : mapKeysIn(got).filter((k) => !own.includes(k))
+  return { vehicles, lost: got === 'lost', under: underOf(data, [...own, ...vehicles]) }
+}
+
 /** 中文版这本书的图，在英文版里叫什么（按图片路径对）：装了英文版就读本机的，没装现取一次、不存。
  *  不用配英文名 = null；要配却没取到 = 'lost'（作者按英文图名取墙，这样墙和灯就取不到，要写明、记下）。 */
 async function englishNames(d: LibraryMapDeps, pack: string, prop: string, corpus: string, signal?: AbortSignal): Promise<Record<string, string> | 'lost' | null> {
@@ -75,7 +117,10 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     const book = { cut, set: pack, prop: r.prop, corpus: String(head.id), file }
     if (r.maps?.length === 1 && r.maps[0] === NOTES_ONLY) return { inputs: [bookInput()], problems: [], under: [], book: { ...book, full: true } }
     const { session } = await d.kernel()
-    const vehicles = r.maps ? [] : await vehiclePlans(d, pack, String(head.source ?? head.id))
+    // 整本一起取载具图；点名要的图正文里没有，那就是载具图
+    const own = r.maps ? mapKeysIn(data) : []
+    const plans = !r.maps || r.maps.some((m) => !own.includes(m)) ? await vehiclePlans(d, pack, String(head.source ?? head.id), data) : []
+    const vehicles = plans === 'lost' ? [] : plans
     const toMap = vehicles.length ? [...data, { type: 'section', name: '载具平面图', entries: vehicles }] : data
     const names = await englishNames(d, pack, r.prop, String(head.id), signal)
     signal?.throwIfAborted()
@@ -88,7 +133,7 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
       if (!r.maps) return { inputs: [bookInput()], problems: got.problems, under: [], book: { ...book, full: true } }
       throw new Error(`《${String(head.name ?? head.id)}》要的图一张都没能导入${got.problems.length ? `（${got.problems.slice(0, 3).join('；')}）` : ''}`)
     }
-    const missing = got.missing?.length ? [`有 ${got.missing.length} 张图这一版资料里没给出，这次没导`] : []
+    const missing = [...(got.missing?.length ? [`有 ${got.missing.length} 张图这一版资料里没给出，这次没导`] : []), ...(plans === 'lost' ? [VEHICLES_LOST] : [])]
     // 一份 FVTT 场景数组：每个场景带上作者地图的身份（作者编号、主图 / 玩家版、玩家版指向的主图），放进场景 flags，导入后能回到库里这张图
     // 底图地址：作者 Plutonium 按它自己的图片站拼；插件里 5etools 的相对图片路径统一按库登记的图片根解析（和库的地图目录同一规则），候选地址一起记下
     const scenes = got.scenes.map(({ map, scene }) => {

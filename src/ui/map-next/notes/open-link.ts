@@ -19,7 +19,8 @@ import type { KeyInfo } from '../../../core/map/refs'
 
 const openTarget = (to: KeyInfo, from?: From): void => { if (to.kind === 'feature' || to.kind === 'embedded') openPlace(to, from); else openAt(to, from) }
 
-export function useOpenLink(from: () => From | undefined) {
+/** source = 这段字写在哪一篇笔记里（认它出自哪本书用）。 */
+export function useOpenLink(from: () => From | undefined, source?: () => string | undefined) {
   const toast = useToastStore()
   return async function onPill(raw: string): Promise<void> {
     const app = useAppStore(), map = useMapStore(), lib = useLibViewStore(), dice = useLibraryDiceStore()
@@ -53,12 +54,14 @@ export function useOpenLink(from: () => From | undefined) {
     if (seg.tag === 'area') {
       const [label = '', key = ''] = seg.content.split('|')
       // 书里写的是区域编号（不是本插件的要素键）：图上的图钉 → 阅读器的那一节
-      const k = parseAreaKey(key) ?? await placeOfArea(map, key, label)
+      const at = from(), note = source?.() ?? (at && 'note' in at ? at.note : undefined)
+      const book = note ? map.noteBooks.get(note) ?? null : null
+      const k = parseAreaKey(key) ?? await placeOfArea(map, key, label, book)
       if (!k) {
-        const section = await sectionOfArea(app, map, lib, key, label)
+        const section = await sectionOfArea(app, map, lib, key, label, book)
         // 那一节已经在战役里了：开那篇笔记，没有才开阅读器
         const own = section ? bookNoteOf(map.visibleNotes, map.noteFolders, section.set, section.prop, section.id, key) : null
-        if (own) openTarget({ kind: 'note', note: own }, from()); else if (section) openReader(section); else info(`找不到区域「${label}」：这本书的地图没导入，资料库里也没装这本书`)
+        if (own) openTarget({ kind: 'note', note: own }, from()); else if (section) openReader(section); else info(`找不到区域「${label}」：${!book && map.booksHere.length > 1 ? '战役里几本书都有这个编号，名字也对不上是哪一本' : '这本书的地图没导入，资料库里也没装这本书'}`)
         return
       }
       if (k.kind === 'feature') goToKey(`${k.layer}/${k.feature}`); else openTarget(k, from())

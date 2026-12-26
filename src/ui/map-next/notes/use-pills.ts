@@ -23,8 +23,8 @@ import type { PillLook } from './views'
 const ROLL_ICON: Record<string, string> = { dice: 'dice-five', autodice: 'dice-five', damage: 'sword', hit: 'target', d20: 'dice-five', initiative: 'lightning', chance: 'percent', recharge: 'timer', dc: 'seal-check', skill: 'seal-check', actSave: 'shield' }
 export interface Near { /** 同一段里，这颗前面、后面的药丸（近的在前）。 */ before: string[]; after: string[] }
 
-export function usePills(from: () => From | undefined) {
-  const ui = useNotesUi(), campaign = useCampaignStore(), app = useAppStore(), toast = useToastStore(), openLink = useOpenLink(from)
+export function usePills(from: () => From | undefined, source?: () => string | undefined) {
+  const ui = useNotesUi(), campaign = useCampaignStore(), app = useAppStore(), toast = useToastStore(), openLink = useOpenLink(from, source)
   /** 这个战役的规则体系给笔记登记了什么；没登记 = null。 */
   const spec = computed(() => (campaign.workspace ? systemNotes(app.svc().rules.get(campaign.workspace.ruleId)?.family) : null))
   const texts = usePillTextStore()
