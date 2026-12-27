@@ -8,7 +8,12 @@ import { reference, root } from './assets.mjs'
 const ORIGIN = 'http://kernel.test'
 const vendor = join(root, 'vendor/foundry')
 const vendorManifest = JSON.parse(await readFile(join(vendor, 'manifest.json'), 'utf8'))
-const bundle = async (entry, format) => (await build({ entryPoints: [join(root, entry)], bundle: true, write: false, format, logLevel: 'error' })).outputFiles[0].text
+// 小窗源码里有 vite 写法的 xxx.css?inline（样式当字符串引进来），esbuild 要自己认一下
+const inline = { name: 'inline-css', setup(b) {
+  b.onResolve({ filter: /\?inline$/ }, a => ({ path: resolve(a.resolveDir, a.path.replace(/\?inline$/, '')), namespace: 'inline' }))
+  b.onLoad({ filter: /.*/, namespace: 'inline' }, async a => ({ contents: await readFile(a.path, 'utf8'), loader: 'text' }))
+} }
+const bundle = async (entry, format) => (await build({ entryPoints: [join(root, entry)], bundle: true, write: false, format, logLevel: 'error', plugins: [inline] })).outputFiles[0].text
 const dist = { 'frame-early.js': await bundle('src/library/runtime/frame/early.ts', 'iife'), 'kernel-frame.js': await bundle('src/rules/kernel/frame/main.ts', 'esm') }
 const host = await build({ stdin: { contents: "export { startAuthorFrame } from './src/library/runtime/host.ts'; export { kernelHandlers } from './src/rules/kernel/host.ts'", resolveDir: root },
   bundle: true, write: false, format: 'iife', globalName: 'KernelHost', logLevel: 'error' })

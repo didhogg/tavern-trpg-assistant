@@ -1,6 +1,7 @@
 // 本身就是 JSON 的格式（P8-F F1）：GeoJSON（RFC 7946）、UVTT 一家（atlas-vtt 校验）。读法就是 JSON 本身，不另写解析。
 //   对象 = 原样的 JSON 片段；编号照格式自己的：GeoJSON 要素有 id 且不重复就用 id，否则用原顺序号「#序号」（原件不变，序号就稳）；
 //   UVTT 每个数组字段一项，对象编号 = 原数组下标。顶层其余字段原样进 root。
+import { toCurrentScene } from '../../content/foundry-migrate'
 import type { CatalogItem, RecordExtra, What } from '../types'
 import { parseUvtt } from '../../vendor/atlas-uvtt/parseUvtt'
 import { ADVENTURE_COLLECTIONS, fvttKindOf, isBareGeometry, isFvttScene, isObj, withSceneIds } from '../formats'
@@ -101,13 +102,27 @@ export function readUvttJson(text: string): JsonRead {
   return { items, objects, root, problems }
 }
 
+/** 读场景的三处用同一份：补编号，旧版写法换成当前写法（content/foundry-migrate.ts）。 */
+function current(input: unknown): { raw: unknown; problems: string[] } {
+  const raw = withSceneIds(input), problems: string[] = []
+  const scene = (s: unknown): unknown => {
+    if (!isFvttScene(s)) return s
+    const got = toCurrentScene(s)
+    problems.push(...got.problems)
+    return got.scene
+  }
+  if (Array.isArray(raw)) return { raw: raw.map(scene), problems }
+  if (isObj(raw) && Array.isArray(raw.scenes)) return { raw: { ...raw, scenes: raw.scenes.map(scene) }, problems }
+  return { raw: scene(raw), problems }
+}
+
 /**
  * FVTT 场景自己写明的底图（每个 Level 的 background.src；没有 Level 时场景的 background.src）。
  * 认领时按这些引用把同批选进来的图片认成 FVTT 来源的依赖（同 QGIS 工程认它引用的文件）；落地时同一份引用给场景配底图。
  * 世界外的地址（http、data:、本插件资产地址）不是批内文件，不算。
  */
 export function fvttBackgrounds(input: unknown): Array<{ scene: string; level: string; src: string }> {
-  const raw = withSceneIds(input)
+  const raw = current(input).raw
   const scenes = Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.scenes) ? raw.scenes : [raw]
   const out: Array<{ scene: string; level: string; src: string }> = []
   for (const s of scenes) {
@@ -151,7 +166,7 @@ export function mapFvttRefs(scene: Record<string, unknown>, fn: (where: FvttRefW
  *   落地时场景里的引用改指存下的那份。世界外的地址（http、data:、本插件资产地址）和 Foundry 自带的图标（icons/…）不是批内文件，不算。
  */
 export function fvttFileRefs(input: unknown): Array<{ scene: string; where: FvttRefWhere; src: string }> {
-  const raw = withSceneIds(input)
+  const raw = current(input).raw
   const scenes = Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.scenes) ? raw.scenes : [raw]
   const out: Array<{ scene: string; where: FvttRefWhere; src: string }> = []
   for (const s of scenes) {
@@ -204,7 +219,7 @@ function embedded(docs: Array<Record<string, unknown>>, items: CatalogItem[], ob
  *   每个场景 / 日志里带 _id 的内嵌集合（walls、lights、pages…）再各一项。名字字段 = Foundry 文档的 name（格式自己定义的名字）。
  */
 export function readFvtt(input: unknown): JsonRead {
-  const raw = withSceneIds(input)
+  const { raw, problems: converted } = current(input)
   const kind = fvttKindOf(raw)
   const items: CatalogItem[] = []
   const objects: JsonRead['objects'] = new Map()
@@ -214,11 +229,11 @@ export function readFvtt(input: unknown): JsonRead {
     objects.set(key, docs.map((d) => ({ id: d._id as string, value: d })))
   }
   const list = (Array.isArray(raw) ? raw : [raw]) as Array<Record<string, unknown>>
-  if (kind === 'Scene') { collection('scenes', 'Scene', list); embedded(list, items, objects, sceneWhat); return { items, objects, root: { documentName: 'Scene', ...(Array.isArray(raw) ? { list: true } : {}) }, problems: [] } }
+  if (kind === 'Scene') { collection('scenes', 'Scene', list); embedded(list, items, objects, sceneWhat); return { items, objects, root: { documentName: 'Scene', ...(Array.isArray(raw) ? { list: true } : {}) }, problems: converted } }
   if (kind === 'JournalEntry') { collection('journal', 'JournalEntry', list); embedded(list, items, objects, () => 'article'); return { items, objects, root: { documentName: 'JournalEntry', ...(Array.isArray(raw) ? { list: true } : {}) }, problems: [] } }
   if (kind === 'Adventure') {
     const adv = raw as Record<string, unknown>
-    const problems: string[] = []
+    const problems: string[] = [...converted]
     const root: Record<string, unknown> = { documentName: 'Adventure' }
     for (const [k, v] of Object.entries(adv)) {
       if ((ADVENTURE_COLLECTIONS as readonly string[]).includes(k) && Array.isArray(v)) {

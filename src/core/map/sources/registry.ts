@@ -83,7 +83,7 @@ export const READERS: readonly ReaderSpec[] = [
   // FVTT 场景 / 冒险：场景自己写明的底图图片归它当依赖（排在图片前面认）
   // 模组里没转成地图和笔记的记录，导入时直接指定这个读取器，不靠认
   { id: 'fvtt-pack', lib: 'Foundry 模组记录原样（库里的键和值）', version: '1', cacheVersion: 1, label: 'FVTT 模组其余资料', stableIds: true },
-  { id: 'fvtt', stableIds: true, lib: 'Foundry 文档原样 JSON（场景 / 日志 / 冒险）', version: '1', cacheVersion: 6, label: 'FVTT 场景 / 日志 / 冒险', relate: 'scenes', detect: { test: async (p) => !isUvttName(p.name) && !!fvttKindOf(await p.json()) } },
+  { id: 'fvtt', stableIds: true, lib: 'Foundry 文档原样 JSON（场景 / 日志 / 冒险）', version: '1', cacheVersion: 7, label: 'FVTT 场景 / 日志 / 冒险', relate: 'scenes', detect: { test: async (p) => !isUvttName(p.name) && !!fvttKindOf(await p.json()) } },
   // DND 5e 体系：作者 MapsUtil 的地图数据（区块多边形）。体系登记见 rules/system-modules.ts 的 dnd5e.mapSources.dataReaders
   { id: '5etools-maps', lib: '作者 MapsUtil.getImageData 返回（gendata-maps.json 同格式，原样 JSON）', version: '1', cacheVersion: 4, label: '5etools 地图数据', system: 'dnd5e', relate: 'entries', detect: { test: async (p) => isFiveToolsMaps(await p.json()) } },
   { id: 'uvtt', lib: 'atlas-vtt（校验）', version: 'vendored', cacheVersion: 2, label: 'Universal VTT', relate: 'document', detect: { test: (p) => isUvttName(p.name) } },
