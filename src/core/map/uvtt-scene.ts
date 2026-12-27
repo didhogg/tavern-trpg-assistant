@@ -73,11 +73,14 @@ function brightnessOf(color: string): number {
   return Math.round((0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5)) * 100) / 100
 }
 
+/** 没有自己名字的层叫什么：层号照作者写的（B 几 = 地下几层）；byNumber = 这一栋每一份都有层号或名字，否则整栋按次序。 */
+const floorTitle = (rank: number | null, place: number, byNumber: boolean): string => (!byNumber || rank === null ? t('levels.newName', { n: place + 1 }) : rank < 0 ? `地下 ${-rank} 层` : t('levels.newName', { n: rank }))
+
 /**
  * 几份 UVTT 怎么排成楼层：atlas floorNaming 的认法（共同开头 / 结尾是楼名，中间是层号和名字）。
  * 层号有重复（Day_Lvl1 / Night_Lvl1）= 同一层的几份：按层号分组，组里按名字排，名字 = 「第 N 层 · 那个词」。
  */
-export function uvttFloorGroups<T extends { fileName: string }>(files: readonly T[], opts: { unnumbered?: 'floors' | 'variants' } = {}): { sceneName: string; levels: Array<{ file: T; name: string; floor: number; /** 同一层几份时这一份的名字（Day / Night）；没有 = null。 */ variant?: string | null }> } {
+export function uvttFloorGroups<T extends { fileName: string }>(files: readonly T[], opts: { unnumbered?: 'floors' | 'variants' } = {}): { sceneName: string; levels: Array<{ file: T; name: string; floor: number; /** 同层几版合成一层时这层的名字。 */ base?: string; /** 同一层几份时这一份的名字（Day / Night）；没有 = null。 */ variant?: string | null }> } {
   if (files.length === 1) return { sceneName: uvttSceneName(files[0]!.fileName), levels: [{ file: files[0]!, name: t('levels.newName', { n: 1 }), floor: 0 }] }
   const naming = floorNaming(files)
   const words = files.map((f) => wordsOf(uvttSceneName(f.fileName)))
@@ -87,22 +90,27 @@ export function uvttFloorGroups<T extends { fileName: string }>(files: readonly 
   const floorWord = [...words[0]!.slice(0, lead), ...words[0]!.slice(words[0]!.length - tail)].map((w) => labelOf([w]).rank).find((r) => r !== null)
   const sameFloor = floorWord !== undefined && labels.every((l) => l.rank === null && !l.roof)
   const ranks = labels.map((l) => (sameFloor ? floorWord : l.rank))
+  // 版本名只留分得开的词：尺寸和几版都有的词去掉（「11x15 Disrepair Day NoLight」→「Day NoLight」）
+  const everywhere = new Set(words[0]!.map((w) => w.text.toLocaleLowerCase()).filter((w) => words.every((list) => list.some((x) => x.text.toLocaleLowerCase() === w))))
+  const own = (name: string): string => name.split(' ').filter((w) => !SIZE_WORD.test(w) && !everywhere.has(w.toLocaleLowerCase())).join(' ')
   const repeated = ranks.every((r) => r !== null) && new Set(ranks).size < ranks.length
   // 普通图片（不是 UVTT）名字里都没有层号、也没有地下室 / 屋顶字样：是同一层的几个版本（Bandit_Cave / _Night / _Gridless），同高
   if (opts.unnumbered === 'variants' && ranks.every((r) => r === null) && !labels.some((l) => l.roof)) {
     const names = files.map((f) => uvttSceneName(f.fileName))
     const order = files.map((_, i) => i).sort((a, b) => names[a]!.localeCompare(names[b]!, undefined, { numeric: true, sensitivity: 'base' }))
-    return { sceneName: naming.sceneName, levels: order.map((i) => ({ file: files[i]!, name: labels[i]!.name || t('levels.newName', { n: 1 }), floor: 0, variant: labels[i]!.name || null })) }
+    return { sceneName: naming.sceneName, levels: order.map((i) => ({ file: files[i]!, name: own(labels[i]!.name) || t('levels.newName', { n: 1 }), floor: 0, variant: own(labels[i]!.name) || null })) }
   }
-  if (!repeated) return { sceneName: naming.sceneName, levels: naming.floors.map((f, i) => ({ ...f, floor: i })) }
+  const byNumber = ranks.every((r, i) => r !== null || !!labels[i]!.name)
+  if (!repeated) return { sceneName: naming.sceneName, levels: naming.floors.map((f, i) => { const own = labels[files.indexOf(f.file)]!; return { ...f, name: own.name ? f.name : floorTitle(own.rank, i, byNumber), floor: i } }) }
   const distinct = [...new Set(ranks as number[])].sort((a, b) => a - b)
   const order = files.map((_, i) => i).sort((a, b) => ranks[a]! - ranks[b]! || labels[a]!.name.localeCompare(labels[b]!.name, undefined, { numeric: true, sensitivity: 'base' }))
   return {
     sceneName: naming.sceneName,
     levels: order.map((i) => {
       const floor = distinct.indexOf(ranks[i]!)
-      const base = t('levels.newName', { n: floor + 1 })
-      return { file: files[i]!, name: labels[i]!.name ? `${base} · ${labels[i]!.name}` : base, floor, variant: labels[i]!.name || null }
+      const base = floorTitle(ranks[i]!, floor, byNumber)
+      const variant = own(labels[i]!.name)
+      return { file: files[i]!, name: variant ? `${base} · ${variant}` : base, base, floor, variant: variant || null }
     }),
   }
 }
@@ -198,6 +206,18 @@ export function uvttBuildings<T extends { fileName: string; map: Pick<UvttMap, '
   })
 }
 
+/** 分在几个文件夹里的几份能不能合成一张图：文件夹之间是同一栋楼的几版（每个文件夹都有别的文件夹也有的层），同一层的几版图幅和原点一样、版别各不相同。 */
+export function uvttMergeable<T extends { fileName: string; map: Pick<UvttMap, 'origin' | 'size' | 'polylines'> }>(files: readonly T[], folderOf: (file: T) => string): boolean {
+  const seen = new Map<number, { frame: string; versions: Set<string> }>()
+  const { levels } = uvttFloorGroups(files, sameShape(files.map((f) => f.map)) ? { unnumbered: 'variants' } : {})
+  const shares = (folder: string): boolean => levels.some((a) => folderOf(a.file) === folder && levels.some((b) => b.floor === a.floor && folderOf(b.file) !== folder))
+  return [...new Set(files.map(folderOf))].every(shares) && levels.every((l) => {
+    const frame = JSON.stringify([l.file.map.origin, l.file.map.size]), version = nameParts(l.file.fileName).version, at = seen.get(l.floor)
+    if (!at) { seen.set(l.floor, { frame, versions: new Set([version]) }); return true }
+    return at.frame === frame && !at.versions.has(version) && !!at.versions.add(version)
+  })
+}
+
 /** 一组 UVTT → 一张官方场景草稿。images 交来每份的底图字节（atlas readImage 读出的）。 */
 export function uvttScene(files: readonly UvttRead[]): SceneDraft {
   const problem = floorsProblem(files.map((f) => ({ fileName: f.fileName, bytes: f.bytes, map: f.map, cellSize: f.cellSize })))
@@ -252,7 +272,7 @@ export function uvttScene(files: readonly UvttRead[]): SceneDraft {
         if (f.kind === 'light') { lightCells[id] = f.cells!; lights.push(doc); counts.lights++ } else { walls.push(doc); counts[`${f.kind}s`]++ }
       }
     }
-    const base = members.length > 1 ? t('levels.newName', { n: plan[i0]!.floor + 1 }) : plan[i0]!.name
+    const base = members.length > 1 ? plan[i0]!.base ?? t('levels.newName', { n: plan[i0]!.floor + 1 }) : plan[i0]!.name
     levels.push({ _id: levelId, name: base, sort: levels.length, background: { src: null, ...parts[0]!.offset } })
     images[levelId] = imageOf(i0)
     floors.push(plan[i0]!.floor)

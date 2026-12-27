@@ -13,7 +13,7 @@ import { tileFactOf } from './facts'
 import { boxOfGeoref, locate, type Eyes, type Shape } from './locate'
 import { relateTables } from './relate-tables'
 import { baseKey, basesIn } from './bases'
-import { uvttBuildings } from '../uvtt-scene'
+import { uvttBuildings, uvttMergeable } from '../uvtt-scene'
 import { sameFile } from '../sources/readers/fandom'
 import { type MapRelations, type Relation, type RelEnd, type RelNode } from './relations'
 
@@ -82,14 +82,26 @@ function documentsRelate(a: ImportAnalysis, docs: readonly SourceDoc[], out: Map
   for (const doc of docs) {
     const res = (a.loaded[doc.id]?.root as { resolution?: { pixels_per_grid?: unknown; map_origin?: { x: number; y: number }; map_size?: { x: number; y: number } } } | undefined)?.resolution
     const lines = (a.loaded[doc.id]?.objects.get('line_of_sight') ?? []).map((o) => o.value as Array<{ x: number; y: number }>)
-    const key = `${dirOf(doc.entry)}|${String(res?.pixels_per_grid ?? doc.id)}`
+    // 并排的几个文件夹放在一起认（同一栋楼的白天、夜晚常常分两个文件夹）；直接放在最外层的文件自成一组
+    const dir = dirOf(doc.entry), key = `${dir ? `${dirOf(dir)}/*` : ''}|${String(res?.pixels_per_grid ?? doc.id)}`
     groups.set(key, [...(groups.get(key) ?? []), { fileName: doc.name, doc, map: { origin: res?.map_origin ?? { x: 0, y: 0 }, size: res?.map_size ?? { x: 0, y: 0 }, polylines: lines } }])
   }
-  for (const list of groups.values()) for (const building of uvttBuildings(list)) {
+  type File = typeof groups extends Map<string, Array<infer F>> ? F : never
+  const folderOf = (f: File): string => dirOf(f.doc.entry)
+  const buildings: Array<{ name: string; files: File[]; parent: string }> = []
+  for (const [key, list] of groups) for (const one of uvttBuildings(list)) {
+    const parent = key.slice(0, key.indexOf('|')), folders = [...new Set(one.files.map(folderOf))]
+    if (folders.length < 2 || uvttMergeable(one.files, folderOf)) buildings.push({ ...one, parent })
+    else for (const folder of folders) for (const own of uvttBuildings(one.files.filter((f) => folderOf(f) === folder))) buildings.push({ ...own, parent })
+  }
+  const named = (b: (typeof buildings)[number]): string => (b.files.length > 1 ? b.name : stem(b.files[0]!.doc.name))
+  for (const building of buildings) {
+    // 几个文件夹里各建各的、名字又一样：带上文件夹名分开
+    const dir = folderOf(building.files[0]!), twin = buildings.some((o) => o !== building && o.parent === building.parent && named(o) === named(building) && folderOf(o.files[0]!) !== dir)
     const c = { out } as Ctx
     const first = building.files[0]!.doc
     const map: RelEnd = { source: first.id, item: 'map' }
-    node(c, { end: map, role: 'map', name: building.files.length > 1 ? building.name : stem(first.name) })
+    node(c, { end: map, role: 'map', name: twin ? `${named(building)} · ${dir.slice(dir.lastIndexOf('/') + 1)}` : named(building) })
     for (const { doc } of building.files) {
       const base: RelEnd = { source: doc.id, item: 'base' }
       node(c, { end: base, role: 'layer', name: stem(doc.name), seed: { level: { uvtt: doc.id } } })

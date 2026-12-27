@@ -148,6 +148,23 @@ describe('UVTT 读取拒收', () => {
   })
 })
 
+describe('楼层名照作者的层号（返修 J8）', () => {
+  const names = (...list: string[]): string[] => uvttFloorGroups(list.map((fileName) => ({ fileName: `${fileName}.uvtt` }))).levels.map((l) => l.name)
+  it('0 层起编号的照写；地下室写地下几层；从 1 起的不变', () => {
+    expect(names('TMRev_SA_Lvl0', 'TMRev_SA_Lvl1', 'TMRev_SA_Lvl2')).toEqual(['第 0 层', '第 1 层', '第 2 层'])
+    expect(names('keep_F1', 'keep_B1', 'keep_F2')).toEqual(['地下 1 层', '第 1 层', '第 2 层'])
+    expect(names('keep_B2', 'keep_B1')).toEqual(['地下 2 层', '地下 1 层'])
+    expect(names('inn_1', 'inn_2')).toEqual(['第 1 层', '第 2 层'])
+  })
+  it('有自己名字的照名字；有一份没层号也没名字，整栋按次序', () => {
+    expect(names('keep_Basement', 'keep_L1', 'keep_LvlR')).toEqual(['Basement', '第 1 层', 'LvlR'])
+    expect(names('hut', 'hut_3')).toEqual(['第 1 层', '第 2 层'])
+  })
+  it('同一层分几版的：层名照层号', () => {
+    expect(names('mill_Lvl0_Day', 'mill_Lvl0_Night', 'mill_Lvl1_Day', 'mill_Lvl1_Night')).toEqual(['第 0 层 · Day', '第 0 层 · Night', '第 1 层 · Day', '第 1 层 · Night'])
+  })
+})
+
 describe('哪几份是同一座楼', () => {
   const of = (fileName: string, size = 4, ox = 0, walls = 1) => ({ fileName, map: { origin: { x: ox, y: 0 }, size: { x: size, y: size }, polylines: Array.from({ length: walls }, (_, i) => [{ x: i, y: 0 }, { x: i, y: 1 }]) } })
   const groups = (...files: Array<ReturnType<typeof of>>): string[][] => uvttBuildings(files).map((b) => b.files.map((f) => f.fileName).sort()).sort()
