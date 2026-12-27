@@ -20,10 +20,11 @@ export interface OriginalFile {
  * 原件用作什么：一份原件可以有多种用途（同时当底图和数据，挂在不同的图 / 层级）。
  * notes（驾驶员 12-15）：日志这类独立内容进本战役笔记库（不挂地图，没有 scene / level）；日志原件靠这个用途留在战役里。
  *   地图只「指向」笔记（要素属性 note、场景里的 FVTT 地图笔记标记），不把笔记搬进地图。
+ * pack（单元 3 · B2）：模组包里没转成地图和笔记的其余资料，原样收着，不挂地图（没有 scene / level）；同包最后一张图删掉时一起删。
  * table（支线 2）：里面的列表当表看、当表改。一份来源只有一条；scene 只说明它跟着哪张图，没有 = 独立的表，不挂在任何图上。
  */
 export interface SourceUse {
-  as: 'base' | 'data' | 'notes' | 'table'
+  as: 'base' | 'data' | 'notes' | 'table' | 'pack'
   scene?: string
   level?: string
   /** VTT 来源才写（单元 3A §5.7）：root = 整张建出来的（只有它能被覆盖）；fragment = 拆出、搬出的部分；attachment = 额外挂上来的。没写 = 早先的存档。 */

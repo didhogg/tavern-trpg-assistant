@@ -10,7 +10,7 @@ import { buildRecords } from './records'
 import { buildPlaces, buildRows, buildTable, placeImages } from './tables'
 import { fandomRefs, sameFile } from '../readers/fandom'
 import { buildKml } from './kml'
-import { buildCityJson, buildFiveToolsMaps, buildFvtt, buildGeoJson, buildTileset, buildTopoJson, buildUvtt } from './json'
+import { buildCityJson, buildFiveToolsMaps, buildFvtt, buildFvttPack, buildGeoJson, buildTileset, buildTopoJson, buildUvtt } from './json'
 import { buildImage, buildPdf, buildSvg, buildVideo } from './media'
 import { buildFlatgeobuf, buildGltf, buildMesh, buildPmtiles, buildTileDir } from './models'
 import { buildQgis } from './qgis'
@@ -48,6 +48,7 @@ export const READER_IMPLS: Record<string, ReaderImpl> = {
   fvtt: { build: buildFvtt, take: true, deps: async (c, f) => { const want = new Set(fvttFileRefs(await c.json(f)).map((b) => refFileName(b.src))); return c.files.filter((x) => x.path !== f.path && want.has(refFileName(x.path))).map((x) => x.path) } },
   '5etools-maps': { build: buildFiveToolsMaps },
   uvtt: { build: buildUvtt },
+  'fvtt-pack': { build: buildFvttPack },
   kml: { build: buildKml },
   // GeoJSON 格式本身没有「依赖」的写法：不扫描属性值去认领文件。随批的图标等资源由用户在导入预览里明确「随附给」这份数据（plan.attach），或在图层设置里选了图标列后按列找
   geojson: { build: buildGeoJson },

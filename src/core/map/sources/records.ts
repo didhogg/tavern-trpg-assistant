@@ -18,6 +18,8 @@ export interface SourceDoc extends SourceRecord {
   files: OriginalFile[]
   /** 被工程引用的文件指回工程。 */
   parent?: string
+  /** 来自哪个模组包（清单 id）；uid = 包里那一条的记录号。 */
+  package?: { id: string; version?: string; title?: string; uid?: string }
   /** 对原对象的修改：键 = editKey(子层, 原编号)。 */
   edits?: Record<string, Doc>
   /** 原件笔记里动过的：键 = editKey(子层, 记录编号)，值 = 变成了哪篇笔记，或 DELETED（这里不再出现）。没动过的不记。 */
@@ -49,7 +51,7 @@ const sourceSchema = z.looseObject({
   entry: z.string().min(1),
   deps: z.array(z.string()),
   open: z.record(z.string(), z.unknown()),
-  uses: z.array(z.looseObject({ as: z.enum(['base', 'data', 'notes', 'table']), scene: z.string().optional(), level: z.string().optional(), view: z.record(z.string(), z.looseObject({})).optional() })),
+  uses: z.array(z.looseObject({ as: z.enum(['base', 'data', 'notes', 'table', 'pack']), scene: z.string().optional(), level: z.string().optional(), view: z.record(z.string(), z.looseObject({})).optional() })),
   view: z.record(z.string(), z.looseObject({})),
   name: z.string(),
   batch: z.string().min(1),
@@ -142,6 +144,16 @@ export function patchSource(raw: unknown, id: string, fn: (s: SourceDoc) => Sour
   return withSources(raw, next)
 }
 export const deleteSources = (raw: unknown, ids: readonly string[]): Doc => { const want = new Set(ids); return withSources(raw, listOf(raw).filter((x) => !want.has(idOf(x) ?? ''))) }
+/** 这次删图让哪个模组包一张图都不剩了：它的其余资料跟着删。本来就没带地图的包不受别的删除影响。 */
+function withoutOrphanPacks(before: readonly unknown[], after: readonly unknown[]): unknown[] {
+  const onMaps = (list: readonly unknown[]): Set<string> => new Set(list.flatMap((x) => {
+    const s = x as Partial<SourceDoc> | null
+    return s?.package?.id && Array.isArray(s.uses) && s.uses.some((u) => u.scene) ? [s.package.id] : []
+  }))
+  const now = onMaps(after), gone = new Set([...onMaps(before)].filter((id) => !now.has(id)))
+  return after.filter((x) => { const s = x as Partial<SourceDoc>; return !(s?.package?.id && gone.has(s.package.id) && s.uses?.every((u) => u.as === 'pack')) })
+}
+
 /**
  * 删一张图时：只用在这张图上的来源一起删，跟着它的表也是；还挂在别的图上的只去掉这张图的用途。
  * 表：同一份来源、或者一起导入的地点文件别的地图还在用的，改成跟着那张图。单独导入的表不受影响。
@@ -158,7 +170,7 @@ export function dropSceneSources(raw: unknown, scene: string): Doc {
     if (!(x.uses as SourceUse[]).some((u) => u.scene === scene)) out.push(x)
     else if (uses.length) out.push({ ...x, uses })
   }
-  return withSources(raw, out)
+  return withSources(raw, withoutOrphanPacks(listOf(raw), out))
 }
 /**
  * 换底图时：别的来源在这一层上的「底图」用途解除（只这一处；同一来源挂在别的图 / 别的层的不动）。

@@ -233,6 +233,18 @@ export function readFvtt(input: unknown): JsonRead {
   return { items, objects, root: {}, problems: ['不是认得的 FVTT 文档导出（场景 / 日志 / 冒险）'] }
 }
 
+/** 模组包的其余资料（content/foundry-inputs.ts 的 PackExtras）：每个合集一项，记录原样。 */
+export function readFvttPack(input: unknown): JsonRead {
+  const raw = input as { manifest?: unknown; packs?: Array<{ decl: { name?: unknown; label?: unknown; type?: unknown }; entries: Array<[string, unknown]> }> }
+  const items: CatalogItem[] = [], objects: JsonRead['objects'] = new Map()
+  for (const p of raw.packs ?? []) {
+    const key = String(p.decl.name ?? '')
+    items.push({ key, name: String(p.decl.label ?? key), kind: String(p.decl.type ?? ''), what: 'foreign', count: p.entries.length, detail: { naming: { field: 'label', by: 'format' } } })
+    objects.set(key, p.entries.map(([id, value]) => ({ id, value })))
+  }
+  return { items, objects, root: { manifest: raw.manifest }, problems: [] }
+}
+
 /** TopoJSON（规范 1.0）：每个命名对象一项；几何对象编号有 id 且不重复用 id，否则原顺序号；arcs / transform / bbox 原样进 root（拓扑不展开）。 */
 export function readTopoJson(raw: Record<string, unknown>): JsonRead {
   const items: CatalogItem[] = []

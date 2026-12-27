@@ -31,6 +31,7 @@ const lines = computed(() => {
   if (whole.value && l.places && !('file' in props.what && props.what.all)) out.push(`图上的 ${num(l.places)} 个地点一起删掉。`)
   if (whole.value && l.tables.length) out.push(`跟这张图一起导入的表一起删掉：${l.tables.map((t) => t.name).join('、')}。`)
   if (table.value && l.tables.length > 1) out.push(`这几张表在同一份文件里，一起删掉：${l.tables.map((t) => t.name).join('、')}。`)
+  if (l.extras) out.push('包内其余资料（角色、物品等原样存着的记录）一起删掉。')
   if (l.rels) out.push(`${num(l.rels)} 条关联自动断开。`)
   if (l.tableNotes.length) out.push(table.value ? `有 ${l.tableNotes.length} 篇笔记放着它，那一块会一起去掉，笔记里你写的字不动。` : `笔记${names(l.tableNotes)}里放着这些表，只去掉那一块，字不动。`)
   return out

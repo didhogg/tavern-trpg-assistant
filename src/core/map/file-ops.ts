@@ -275,6 +275,7 @@ export function putBlocker(raw: unknown, ref: FileRef, at: Place, to: PutTarget,
     const use = s?.uses.find((u) => useKeyOf(u) === ref.use)
     if (!use) return '这份文件在这里已经没有了'
     if (use.as === 'notes') return '这份文件是笔记，不能放到地图上'
+    if (use.as === 'pack') return '这是模组包里其余的资料，不能放到地图上'
     if (use.as === 'table') return mode === 'also' ? '一张表只有一份，不用在别处再放一份' : to.as !== 'data' ? '表只能当表放' : null
     if (use.as === 'data') return to.as !== 'data' ? '数据文件只能当数据放' : sourceBlocker(raw, ref, to, mode)
     return imageBlocker(raw, at, to, ref, mode)

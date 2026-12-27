@@ -175,6 +175,8 @@ export interface Loss {
   notes: HeldNote[]
   /** 会跟着没有的来源（里面的表、地点由 store 数）。 */
   sources: string[]
+  /** 跟着没有的来源里，有几份是模组包的其余资料。 */
+  extras: number
   /** 哪几篇笔记里放着这些表。 */
   tableNotes: Array<{ note: string; name: string; page: string }>
 }
@@ -188,6 +190,7 @@ export function lossOf(before: unknown, next: unknown, also: readonly TargetRef[
   const was = isObject(before) ? before : {}, now = isObject(next) ? next : {}, dead = deadBetween(was, now, also), gone = goneSources(was, now)
   return {
     rels: countRels(was, dead), notes: notesOn(was, dead), sources: [...gone],
+    extras: list(was.sources).filter((s) => isObject(s) && gone.has(String(s.id)) && list(s.uses).some((u) => isObject(u) && u.as === 'pack')).length,
     tableNotes: list(was.journal).flatMap((j) => (isObject(j) ? list(j.pages).flatMap((p) => (isObject(p) && tableBlocksIn(entriesOf(p)).some((b) => gone.has(b.source)) ? [{ note: String(j._id), name: String(p.name || j.name || ''), page: String(p._id) }] : [])) : [])),
   }
 }

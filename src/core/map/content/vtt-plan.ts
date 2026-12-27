@@ -91,7 +91,7 @@ export function planVtt(a: ImportAnalysis, plan: ImportPlan, map: Row, among: Re
   const then: Row = { ...was, scenes: rows(was.scenes).map((s) => { const off = dead.get(String(s._id)); return off?.size ? Object.fromEntries(Object.entries(s).map(([k, v]) => [k, Array.isArray(v) ? v.filter((x) => !off.has(`${k}|${String((x as Row | null)?._id)}`)) : v])) : s }) }
   const gone = plans.flatMap((p) => p.gone.map((g): TargetRef => ({ kind: 'embedded', scene: g.scene, field: g.collection, id: g.id })))
   return {
-    rows: out, ok, gone, loss: gone.length ? lossOf(was, then) : { rels: 0, notes: [], sources: [], tableNotes: [] },
+    rows: out, ok, gone, loss: gone.length ? lossOf(was, then) : { rels: 0, notes: [], sources: [], extras: 0, tableNotes: [] },
     seen: JSON.stringify([out.filter((r) => r.repeat).map((r) => [r.map, r.action, r.existing, r.why ?? '', r.clash ?? '']), plans.map((p) => p.seen), gone.length ? lossFacts(was, then) : null]),
   }
 }
