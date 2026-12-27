@@ -1,0 +1,310 @@
+// Foundry 模组的识别结果（单元 3 · A，开发指令 §2、§4）：作者的两棵树、明写的引用、媒体、去重、按选择给出要导的记录。
+//   纯 TS，只在内存里，不写战役、不换算旧版；B 照它落盘，C 照它显示。原文一个字段不动，树和引用只指过去。
+//   引用只认写明的：编号字段、整串的文档地址、正文里的 @UUID[…] 这类链接。不解析脚本，不按名字猜，接不上的留原文和原因。
+import { ADVENTURE_DOCS, COLLECTION_TYPE_MAP } from '../vendor/foundry-cli/hierarchy'
+import { assembleDocuments, type FoundryRecord } from '../sources/readers/foundry-docs'
+import { readPack, type PackContent, type PackRecord, type ReadPackOptions } from '../sources/readers/foundry-db'
+import { insidePath, splitRoots, type FoundryIssue, type PackageRoot } from '../sources/readers/foundry-root'
+import type { ImportInput } from './import'
+
+type Doc = Record<string, unknown>
+const isDoc = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
+const list = (v: unknown): Doc[] => (Array.isArray(v) ? v.filter(isDoc) : [])
+const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+
+export interface TreeNode { kind: 'group' | 'pack' | 'adventure' | 'folder' | 'doc' | 'page'; key: string; name: string; /** 指到的记录。 */ record?: string; children: TreeNode[] }
+/** from 的 field 处写着 raw，指到 to（+ 里面的 part：页、区域…）；接不上 = 没有 to，why 是原因。 */
+export interface FoundryLink { from: string; field: string; raw: string; to?: string; part?: string; why?: string }
+export type AssetState = 'found' | 'missing' | 'ambiguous' | 'core' | 'external' | 'url'
+export interface FoundryAsset { from: string; field: string; raw: string; state: AssetState; /** 包内文件。 */ path?: string }
+/** 一张工作地图 / 一篇工作笔记：record 是选用的那条，also 是内容一样的别处出处（各自的冒险、文件夹都在记录里）。 */
+export interface FoundryItem { record: string; name: string; also: string[] }
+export interface FoundryPackage {
+  root: PackageRoot
+  packs: Array<Pick<PackContent, 'decl' | 'kind' | 'path' | 'partial'>>
+  records: Map<string, FoundryRecord>
+  orphans: PackRecord[]
+  maps: FoundryItem[]; notes: FoundryItem[]
+  mapTree: TreeNode[]; noteTree: TreeNode[]
+  links: FoundryLink[]; assets: FoundryAsset[]
+  issues: FoundryIssue[]
+}
+
+// ───────── 找文档 ─────────
+const TYPES = 'ActiveEffect|Actor|Adventure|Cards|Item|JournalEntry|Macro|Playlist|RollTable|Scene'
+/** 整串就是一个文档地址（官方编号固定 16 位）。 */
+const WHOLE = new RegExp(`^(?:Compendium\\.[\\w-]+\\.[\\w-]+\\.(?:\\w+\\.)*[A-Za-z0-9]{16}|(?:${TYPES})\\.[A-Za-z0-9]{16}(?:\\.\\w+)*|\\.{1,3}(?:\\w+\\.)*[A-Za-z0-9]{16}(?:\\.\\w+)*)$`)
+const IN_TEXT = new RegExp(`@(UUID|Embed|Compendium|${TYPES})\\[([^\\]\\s#]+)[^\\]]*\\]|data-uuid="([^"]+)"`, 'g')
+const MEDIA = /\.(?:webp|png|jpe?g|gif|svg|avif|bmp|webm|mp4|m4v|ogv|ogg|oga|opus|mp3|wav|flac|m4a|aac)$/i
+const MEDIA_ATTR = /\b(?:src|poster|href)\s*=\s*(?:"([^"]+)"|'([^']+)')/gi
+const bare = (p: string): string => p.replace(/[?#].*$/, '')
+/** 嵌在文档里的一件：类型名 → 集合名。 */
+const PARTS: Record<string, string> = { JournalEntryPage: 'pages', JournalEntryCategory: 'categories', PlaylistSound: 'sounds', Region: 'regions', RegionBehavior: 'behaviors', Level: 'levels', Token: 'tokens', Tile: 'tiles', Note: 'notes', Drawing: 'drawings', Wall: 'walls', AmbientLight: 'lights', AmbientSound: 'sounds', MeasuredTemplate: 'templates', TableResult: 'results', Item: 'items', ActiveEffect: 'effects', Card: 'cards' }
+const partOf = (doc: Doc, rest: readonly string[]): Doc | undefined => {
+  let at: Doc | undefined = doc
+  for (let i = 0; at && i + 1 < rest.length; i += 2) at = rest[i] === 'ActorDelta' ? (isDoc(at.delta) ? at.delta : undefined) : list(at[PARTS[rest[i]!] ?? '']).find((x) => x._id === rest[i + 1])
+  return at
+}
+
+/** 内容是不是一样：键的先后不算，数组的先后、每个字段都算。 */
+export function sameContent(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => sameContent(x, b[i]))
+  if (!isDoc(a) || !isDoc(b)) return false
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((k) => k in b && sameContent(a[k], b[k]))
+}
+
+type Found = Pick<FoundryLink, 'to' | 'part' | 'why'>
+class Finder {
+  private readonly byId = new Map<string, FoundryRecord[]>()
+  /** 记录自己写明的导出前编号（flags.core.sourceId、_stats.exportSource）：图钉、棋子常常还指着那个编号。 */
+  private readonly byOrigin = new Map<string, FoundryRecord[]>()
+  constructor(private readonly root: PackageRoot, records: Iterable<FoundryRecord>) {
+    const add = (m: Map<string, FoundryRecord[]>, k: string, r: FoundryRecord): void => { const l = m.get(k); if (l) l.push(r); else m.set(k, [r]) }
+    for (const r of records) {
+      if (r.id) add(this.byId, `${r.type}.${r.id}`, r)
+      const flags = isDoc(r.value.flags) && isDoc(r.value.flags.core) ? r.value.flags.core : {}, stats = isDoc(r.value._stats) && isDoc(r.value._stats.exportSource) ? r.value._stats.exportSource : {}
+      for (const o of new Set([str(flags.sourceId), str(stats.uuid)])) if (o) add(this.byOrigin, o, r)
+    }
+  }
+  /** 几个候选：一个，或内容都一样 → 就是它；不一样 → 分不清，不猜。 */
+  private one(hits: readonly FoundryRecord[]): Found { return hits.every((h) => sameContent(h.value, hits[0]!.value)) ? { to: hits[0]!.uid } : { why: `有 ${hits.length} 条同号的，内容不一样，分不清是哪条` } }
+  /** 先同一本冒险，再同一个合集，再整个包；都没有才看导出前的编号。 */
+  id(type: string, id: string, from: FoundryRecord): Found {
+    const all = this.byId.get(`${type}.${id}`) ?? []
+    for (const near of [all.filter((r) => from.parent && r.parent === from.parent), all.filter((r) => r.pack === from.pack), all, this.byOrigin.get(`${type}.${id}`) ?? []]) if (near.length) return this.one(near)
+    return { why: '这个包里没有它指的那条' }
+  }
+  uuid(raw: string, from: FoundryRecord): Found {
+    if (raw.startsWith('.')) {
+      // 相对写法：「..区域」在本场景里；「...场景.Region.区域」是同一处的另一个场景
+      const p = raw.replace(/^\.+/, '').split('.')
+      if (raw.startsWith('...') && p.length % 2) return this.part(this.id(from.type, p[0]!, from), p.slice(1))
+      return { to: from.uid, part: p.join('.') }
+    }
+    const p = raw.split('.')
+    if (p[0] !== 'Compendium') return this.part(this.id(p[0]!, p[1] ?? '', from), p.slice(2))
+    const [, pkg, pack, ...rest] = p
+    if (pkg !== this.root.id) return { why: `在另一个包「${pkg}」里` }
+    const typed = rest.length > 1, id = rest[typed ? 1 : 0] ?? '', type = typed ? rest[0]! : ''
+    const hits = [...this.byId].flatMap(([k, l]) => (k.endsWith(`.${id}`) ? l.filter((r) => r.pack === pack && !r.parent && (!type || r.type === type)) : []))
+    return hits.length ? this.part(this.one(hits), typed ? rest.slice(2) : []) : { why: '这个包的那个合集里没有这一条' }
+  }
+  readonly get = new Map<string, FoundryRecord>()
+  part(hit: Found, rest: readonly string[]): Found {
+    if (!hit.to || !rest.length) return hit
+    const part = rest.join('.')
+    return partOf(this.get.get(hit.to)!.value, rest) ? { ...hit, part } : { ...hit, part, why: '那条在，里面没有它指的这一件' }
+  }
+}
+
+/** 走一遍文档里的每个字。path 只在用到时才拼。出处记录、权限、脚本不看。 */
+function eachText(v: unknown, path: Array<string | number>, visit: (s: string, path: Array<string | number>) => void): void {
+  if (typeof v === 'string') { if (v) visit(v, path); return }
+  if (Array.isArray(v)) { v.forEach((x, i) => { path.push(i); eachText(x, path, visit); path.pop() }); return }
+  if (!isDoc(v)) return
+  for (const [k, x] of Object.entries(v)) {
+    if (k === '_stats' || k === 'ownership' || k === 'permission' || k === 'sourceId' || k === 'origin' || k === 'command' || (k === 'source' && path.includes('behaviors'))) continue
+    path.push(k); eachText(x, path, visit); path.pop()
+  }
+}
+
+/** 场景里只写编号（不是整串地址）的几处。 */
+function idFields(r: FoundryRecord): Array<{ field: string; type: string; id: string; part?: [string, string] }> {
+  if (r.type !== 'Scene') return []
+  const s = r.value, out: ReturnType<typeof idFields> = []
+  const put = (field: string, type: string, id: unknown, kind?: string, sub?: unknown): void => { if (str(id)) out.push({ field, type, id: str(id), ...(kind && str(sub) ? { part: [kind, str(sub)] as [string, string] } : {}) }) }
+  put('journal', 'JournalEntry', s.journal, 'JournalEntryPage', s.journalEntryPage)
+  put('playlist', 'Playlist', s.playlist, 'PlaylistSound', s.playlistSound)
+  list(s.notes).forEach((n, i) => put(`notes.${i}.entryId`, 'JournalEntry', n.entryId, 'JournalEntryPage', n.pageId))
+  list(s.tokens).forEach((t, i) => put(`tokens.${i}.actorId`, 'Actor', t.actorId))
+  return out
+}
+
+// ───────── 找文件 ─────────
+/** 引用 → 包内文件：本包路径一字不差；忽略大小写只有一个；别的写法再看唯一的后半截、唯一的文件名。写明是别的包的不拿同名文件顶。 */
+function assetFinder(root: PackageRoot): (raw: string) => Pick<FoundryAsset, 'state' | 'path'> {
+  const paths = [...root.files.keys()], low = new Map<string, string[]>(), names = new Map<string, string[]>()
+  for (const p of paths) for (const [m, k] of [[low, p.toLowerCase()], [names, p.toLowerCase().split('/').pop()!]] as const) m.set(k, [...(m.get(k) ?? []), p])
+  const exact = (p: string): string[] => (root.files.has(p) ? [p] : low.get(p.toLowerCase()) ?? [])
+  const say = (hit: readonly string[]): Pick<FoundryAsset, 'state' | 'path'> => (hit.length === 1 ? { state: 'found', path: hit[0]! } : { state: hit.length ? 'ambiguous' : 'missing' })
+  return (raw) => {
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) return { state: 'url' }
+    let ref = bare(raw)
+    try { ref = decodeURIComponent(ref) } catch { /* 文件名里本来就有 %：照原样找 */ }
+    ref = ref.replace(/\\/g, '/').replace(/^(\.?\/)+/, '')
+    const inside = insidePath(root, ref)
+    if (inside !== null && inside !== ref) return say(exact(inside))
+    if (/^(?:icons|ui|sounds|cards|canvas|fonts|tours)\//.test(ref) && !exact(ref).length) return { state: 'core' }
+    if (/^(?:modules|systems)\//.test(ref)) return { state: 'external' }
+    const seg = ref.split('/')
+    for (let i = 0; i < seg.length - 1; i++) { const hit = exact(seg.slice(i).join('/')); if (hit.length) return say(hit) }
+    return say(names.get(seg.at(-1)!.toLowerCase()) ?? [])
+  }
+}
+
+// ───────── 作者的树 ─────────
+/** 一处容器（合集或冒险）里某一类文档的文件夹树。文件夹写了按字母排就按名字，否则按 sort，再按原来的先后。 */
+function folderTree(where: string, type: 'Scene' | 'JournalEntry', here: readonly FoundryRecord[], items: ReadonlyMap<string, FoundryItem>, issues: FoundryIssue[], root: string): TreeNode[] {
+  const folders = new Map(here.filter((r) => r.type === 'Folder' && r.value.type === type && r.id).map((r) => [r.id, r]))
+  const up = (r: FoundryRecord): string => str(r.value.folder) || (r.type === 'Folder' ? str(r.value.parent) : '')
+  const inside = new Map<string, FoundryRecord[]>()
+  for (const r of here) {
+    if (!(folders.get(r.id) === r || (r.type === type && items.has(r.uid)))) continue
+    let parent = up(r)
+    if (parent && !folders.has(parent)) { issues.push({ code: 'no-parent', root, pack: r.pack, key: r.key, field: 'folder', reason: `「${str(r.value.name)}」写的上级文件夹不在，放在「${where}」下` }); parent = '' }
+    if (r.type === 'Folder') for (let at = parent, seen = new Set([r.id]); at; at = up(folders.get(at)!)) {
+      if (!folders.has(at)) break
+      if (seen.has(at)) { if (at === r.id) { issues.push({ code: 'folder-loop', root, pack: r.pack, key: r.key, field: 'folder', reason: `文件夹「${str(r.value.name)}」绕了一圈又回到自己，从这里断开，放在「${where}」下` }); parent = '' } break }
+      seen.add(at)
+    }
+    inside.set(parent, [...(inside.get(parent) ?? []), r])
+  }
+  // 一整圈都断开的话只断一处：圈里第一个留在最上面，其余照原来的上级
+  const loops = [...folders.values()].filter((f) => up(f) && folders.has(up(f)) && (inside.get('') ?? []).includes(f)), kept = new Set<string>()
+  for (const f of loops) {
+    const ring = [f.id]; for (let at = up(f); at !== f.id; at = up(folders.get(at)!)) ring.push(at)
+    if (!ring.some((x) => kept.has(x))) { kept.add(f.id); continue }
+    inside.set('', inside.get('')!.filter((x) => x !== f)); inside.set(up(f), [...(inside.get(up(f)) ?? []), f])
+  }
+  const level = (id: string): TreeNode[] => {
+    const abc = folders.get(id)?.value.sorting === 'a', all = (inside.get(id) ?? []).map((r, i) => ({ r, i }))
+    all.sort((a, b) => Number(a.r.type !== 'Folder') - Number(b.r.type !== 'Folder') || (abc ? str(a.r.value.name).localeCompare(str(b.r.value.name)) : num(a.r.value.sort) - num(b.r.value.sort)) || a.i - b.i)
+    return all.map(({ r }) => (r.type === 'Folder' ? { kind: 'folder', key: r.uid, name: str(r.value.name), record: r.uid, children: level(r.id) }
+      : { kind: 'doc', key: r.uid, name: str(r.value.name), record: r.uid, children: list(r.value.pages).map((p, i) => ({ p, i })).sort((a, b) => num(a.p.sort) - num(b.p.sort) || a.i - b.i).map(({ p, i }) => ({ kind: 'page' as const, key: `${r.uid}/pages/${i}`, name: str(p.name), record: r.uid, children: [] })) }))
+  }
+  return level('')
+}
+
+/** 清单里的合集分组（packFolders）→ 合集 → 冒险 → 文件夹 → 文档。没有这类内容的合集不列。 */
+function treeOf(root: PackageRoot, type: 'Scene' | 'JournalEntry', records: ReadonlyMap<string, FoundryRecord>, found: readonly FoundryItem[], issues: FoundryIssue[]): TreeNode[] {
+  const items = new Map(found.map((x) => [x.record, x])), all = [...records.values()], packs = new Map<string, TreeNode>()
+  for (const d of root.packs) {
+    const mine = all.filter((r) => r.pack === d.name), books = mine.filter((r) => r.type === 'Adventure')
+    const children = [...books.map((b): TreeNode => ({ kind: 'adventure', key: b.uid, name: str(b.value.name), record: b.uid, children: folderTree(str(b.value.name), type, mine.filter((r) => r.parent === b.uid), items, issues, root.path) })),
+      ...folderTree(d.label, type, mine.filter((r) => !r.parent), items, issues, root.path)].filter((n) => n.kind !== 'adventure' || n.children.length)
+    if (children.length) packs.set(d.name, { kind: 'pack', key: d.name, name: d.label, children })
+  }
+  const taken = new Set<string>()
+  const group = (g: Doc, key: string): TreeNode[] => {
+    const inner = [...list(g.folders).flatMap((x, i) => group(x, `${key}.${i}`)), ...(Array.isArray(g.packs) ? g.packs : []).flatMap((n) => { const p = packs.get(String(n)); if (!p || taken.has(p.key)) return []; taken.add(p.key); return [p] })]
+    return inner.length ? [{ kind: 'group', key, name: str(g.name), children: inner }] : []
+  }
+  const groups = list(root.manifest.packFolders).flatMap((g, i) => group(g, `packFolders.${i}`))
+  return [...groups, ...[...packs.values()].filter((p) => !taken.has(p.key))]
+}
+
+// ───────── 一个模组 ─────────
+export function analyzeModule(root: PackageRoot, contents: readonly PackContent[]): FoundryPackage {
+  const issues: FoundryIssue[] = [], records = new Map<string, FoundryRecord>(), orphans: PackRecord[] = []
+  for (const c of contents) {
+    const got = assembleDocuments(c, root.path)
+    issues.push(...c.issues, ...got.issues); orphans.push(...got.orphans)
+    for (const r of got.records) records.set(r.uid, r)
+  }
+  const find = new Finder(root, records.values()), asset = assetFinder(root), links: FoundryLink[] = [], assets: FoundryAsset[] = [], linksOf = new Map<string, FoundryLink[]>()
+  for (const [k, r] of records) find.get.set(k, r)
+  for (const r of records.values()) {
+    const mine: FoundryLink[] = idFields(r).map((x) => ({ from: r.uid, field: x.field, raw: x.part ? `${x.id}.${x.part.join('.')}` : x.id, ...find.part(find.id(x.type, x.id, r), x.part ?? []) }))
+    const link = (field: string, raw: string): void => { mine.push({ from: r.uid, field, raw, ...find.uuid(raw, r) }) }
+    const file = (field: string, raw: string): void => { assets.push({ from: r.uid, field, raw, ...asset(raw) }) }
+    // 冒险自己的字段；它装着的文档各算各的
+    const own = r.type === 'Adventure' ? Object.fromEntries(Object.entries(r.value).filter(([k]) => !(ADVENTURE_DOCS as readonly string[]).includes(k))) : r.value
+    eachText(own, [], (s, path) => {
+      if (WHOLE.test(s)) return link(path.join('.'), s)
+      if (MEDIA.test(bare(s)) && !/[<>|\n]/.test(s)) return file(path.join('.'), s)
+      if (s.length < 8) return
+      for (const m of s.matchAll(IN_TEXT)) { const raw = m[3] ?? (m[1] === 'UUID' || m[1] === 'Embed' ? m[2]! : `${m[1]}.${m[2]!}`); link(path.join('.'), raw) }
+      if (s.includes('<')) for (const m of s.matchAll(MEDIA_ATTR)) { const raw = m[1] ?? m[2]!; if (MEDIA.test(bare(raw))) file(path.join('.'), raw) }
+    })
+    links.push(...mine); linksOf.set(r.uid, mine)
+  }
+  for (const x of links) if (x.why) { const r = records.get(x.from)!; issues.push({ code: 'link', root: root.path, pack: r.pack, key: r.key, field: x.field, reason: `「${x.raw}」没有接上：${x.why}` }) }
+  for (const x of assets) if (x.state !== 'found' && x.state !== 'core') { const r = records.get(x.from)!; issues.push({ code: `file-${x.state}`, root: root.path, pack: r.pack, key: r.key, field: x.field, path: x.raw, reason: { missing: '包里没有这个文件', ambiguous: '包里有几个同名文件，分不清是哪个', external: '在别的模组或系统里', url: '是网上的地址，不联网取' }[x.state] }) }
+
+  // 同号、内容一样、指的东西也一样 = 同一张；同号不同内容分别列
+  const sameTargets = (a: string, b: string): boolean => { const x = linksOf.get(a)!, y = linksOf.get(b)!; return x.length === y.length && x.every((l, i) => { const m = y[i]!; return l.field === m.field && l.raw === m.raw && !l.to === !m.to && l.part === m.part && (!l.to || l.to === m.to || (l.to === a && m.to === b) || sameContent(records.get(l.to)!.value, records.get(m.to!)!.value)) }) }
+  const itemsOf = (type: string): FoundryItem[] => {
+    const byId = new Map<string, FoundryItem[]>(), out: FoundryItem[] = []
+    for (const r of records.values()) {
+      if (r.type !== type) continue
+      const near = r.id ? byId.get(r.id) ?? [] : [], hit = near.find((x) => sameContent(records.get(x.record)!.value, r.value) && sameTargets(x.record, r.uid))
+      if (hit) { hit.also.push(r.uid); continue }
+      if (near.length) issues.push({ code: 'same-id', root: root.path, pack: r.pack, key: r.key, reason: `「${str(r.value.name)}」和「${near[0]!.name}」编号一样，内容不一样，分别列出` })
+      const item: FoundryItem = { record: r.uid, name: str(r.value.name), also: [] }
+      out.push(item); if (r.id) byId.set(r.id, [...near, item])
+    }
+    return out
+  }
+  const maps = itemsOf('Scene'), notes = itemsOf('JournalEntry')
+  for (const c of contents) if (c.kind !== 'none' && !c.records.length) issues.push({ code: 'empty-pack', root: root.path, pack: c.decl.name, path: c.path, reason: '这个合集是空的' })
+  if (!maps.length) issues.push({ code: 'no-maps', root: root.path, reason: contents.some((c) => c.partial) ? '有合集没读成，没有读到地图' : '这个模组里没有地图' })
+  return {
+    root, packs: contents.map(({ decl, kind, path, partial }) => ({ decl, kind, path, partial })), records, orphans, maps, notes, links, assets, issues,
+    mapTree: treeOf(root, 'Scene', records, maps, issues), noteTree: treeOf(root, 'JournalEntry', records, notes, issues),
+  }
+}
+
+/** 一批展开后的文件 → 各个模组的识别结果 + 照旧走原来那条路的散件。A 只在测试里走它，B 接进在线入口。 */
+export async function analyzeFoundry(inputs: readonly ImportInput[], opts: ReadPackOptions = {}): Promise<{ packages: FoundryPackage[]; loose: ImportInput[]; issues: FoundryIssue[] }> {
+  const { roots, loose, issues } = await splitRoots(inputs, opts.signal), packages: FoundryPackage[] = []
+  for (const root of roots) {
+    const contents: PackContent[] = []
+    for (const p of root.packs) { opts.signal?.throwIfAborted(); contents.push(await readPack(root, p, opts)) }
+    packages.push(analyzeModule(root, contents))
+  }
+  return { packages, loose, issues }
+}
+
+// ───────── 按选择给出要导的记录 ─────────
+export interface FoundryChoice { /** 选中的地图（FoundryItem.record）。 */ maps: 'all' | readonly string[]; /** 同时保留包内其余未用到的资料。 */ extras?: boolean }
+export interface FoundrySelection {
+  mode: 'all' | 'some'
+  maps: FoundryItem[]
+  /** 要保留的记录（冒险里没选中的不在）。 */
+  records: Set<string>
+  /** 要保留的包内文件。 */
+  files: Set<string>
+  /** 只选部分、没勾余料时，包里还有多少条没用到的（按类型；不含地图和文件夹）。 */
+  leftovers: Record<string, number>
+}
+/** 一张都没选 = 没有可写的东西（null）。 */
+export function selectDocuments(pkg: FoundryPackage, choice: FoundryChoice): FoundrySelection | null {
+  const want = choice.maps === 'all' ? null : new Set(choice.maps), maps = want ? pkg.maps.filter((m) => want.has(m.record)) : pkg.maps
+  if (want && !maps.length) return null
+  const all = maps.length === pkg.maps.length, kept = new Set<string>(), queue: string[] = []
+  const add = (uid: string): void => { if (!kept.has(uid)) { kept.add(uid); queue.push(uid) } }
+  if (all) for (const k of pkg.records.keys()) kept.add(k)
+  else {
+    const linksOf = new Map<string, FoundryLink[]>()
+    for (const l of pkg.links) if (l.to) { const x = linksOf.get(l.from); if (x) x.push(l); else linksOf.set(l.from, [l]) }
+    const folders = new Map([...pkg.records.values()].filter((r) => r.type === 'Folder').map((r) => [`${r.parent ?? r.pack}|${r.id}`, r]))
+    const run = (): void => {
+      for (let uid = queue.pop(); uid !== undefined; uid = queue.pop()) {
+        const r = pkg.records.get(uid)!, up = folders.get(`${r.parent ?? r.pack}|${str(r.value.folder) || (r.type === 'Folder' ? str(r.value.parent) : '')}`)
+        if (up) add(up.uid)
+        // 冒险只带自己的字段，不因为它再牵出别的
+        if (r.parent) kept.add(r.parent)
+        for (const l of linksOf.get(uid) ?? []) if (pkg.records.get(l.to!)!.type !== 'Scene') add(l.to!)
+      }
+    }
+    for (const m of maps) add(m.record)
+    run()
+    if (choice.extras) { for (const r of pkg.records.values()) if (r.type !== 'Scene' && !(r.type === 'Folder' && r.value.type === 'Scene')) add(r.uid); run() }
+  }
+  const leftovers: Record<string, number> = {}, files = new Set<string>()
+  for (const r of pkg.records.values()) if (!kept.has(r.uid) && r.type !== 'Scene' && r.type !== 'Folder') leftovers[r.type || r.collection] = (leftovers[r.type || r.collection] ?? 0) + 1
+  for (const a of pkg.assets) if (a.path && kept.has(a.from)) files.add(a.path)
+  return { mode: all ? 'all' : 'some', maps, records: kept, files, leftovers }
+}
+
+/** 要写下来的原文，一条主记录一份。冒险只装选中的那些，按原来的先后；全选时就是原件本身。 */
+export function* selectedOriginals(pkg: FoundryPackage, sel: FoundrySelection): Generator<{ record: FoundryRecord; value: Doc }> {
+  for (const r of pkg.records.values()) {
+    if (r.parent || !sel.records.has(r.uid)) continue
+    if (sel.mode === 'all' || r.type !== 'Adventure') { yield { record: r, value: r.value }; continue }
+    yield { record: r, value: Object.fromEntries(Object.entries(r.value).map(([k, v]) => [k, COLLECTION_TYPE_MAP[k] && (ADVENTURE_DOCS as readonly string[]).includes(k) && Array.isArray(v) ? v.filter((_, i) => sel.records.has(`${r.uid}/${k}/${i}`)) : v])) }
+  }
+}
