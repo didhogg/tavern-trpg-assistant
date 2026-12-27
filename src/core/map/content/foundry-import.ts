@@ -7,7 +7,6 @@ import { selectDocuments } from './foundry-package'
 import { packageInputs, packPath } from './foundry-inputs'
 import type { PackageFile } from '../sources/readers/foundry-root'
 import type { MapRelations, RelEnd } from './relations'
-import type { SourceDoc } from '../sources/records'
 import { docId } from '../ids'
 import { marked, type PackRef } from './foundry-relink'
 
@@ -177,13 +176,25 @@ export function packJournal(entries: readonly Doc[], records: readonly string[],
 /** 场景用到的文件清单（写进来源的原件表时用的路径）。 */
 export const sourcePaths = (bundle: PackBundle, part: PackPart): string[] => part.files.map((p) => packPath(bundle.id, p))
 
+type ExtrasJson = { manifest?: unknown; packs: Array<{ decl: { name?: unknown }; entries: Array<[string, unknown]> }> }
 /**
- * 同一份内容已经导过（同一个模组、同样的入口原文）：日志和其余资料沿用原来那条，不再写一遍。
- * hasNotes = 那条来源的笔记还在。
+ * 这次的「其余资料」是不是每一条都已经存着、内容一样（stored = 同一个包里存过的那几份原文）。
+ * 冒险记录只挑了部分时，里面装文档的格子是存过那份的子集，也算存着。
  */
-export function alreadyThere(doc: SourceDoc, existing: readonly SourceDoc[], as: 'notes' | 'pack', hasNotes: (source: string) => boolean): boolean {
-  const hash = (d: SourceDoc): string | undefined => d.files.find((f) => f.path === d.entry)?.hash
-  return existing.some((x) => x.package?.id === doc.package?.id && x.uses.some((u) => u.as === as) && hash(x) === hash(doc) && (as !== 'notes' || hasNotes(x.id)))
+export function extrasCovered(now: ExtrasJson, stored: readonly ExtrasJson[]): boolean {
+  const have = new Map<string, unknown[]>(), at = (p: ExtrasJson['packs'][number], key: string): string => `${String(p.decl.name)}|${key}`
+  for (const one of stored) for (const p of one.packs) for (const [k, v] of p.entries) have.set(at(p, k), [...(have.get(at(p, k)) ?? []), v])
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+  const inside = (a: unknown, b: unknown): boolean => {
+    if (same(a, b)) return true
+    if (!isDoc(a) || !isDoc(b)) return false
+    return Object.entries(a).every(([k, v]) => {
+      if (!(k in ADVENTURE_KINDS) || !Array.isArray(v) || !Array.isArray(b[k])) return same(v, b[k])
+      const old = new Set((b[k] as unknown[]).map((x) => JSON.stringify(x)))
+      return v.every((x) => old.has(JSON.stringify(x)))
+    })
+  }
+  return stored.length > 0 && now.packs.every((p) => p.entries.every(([k, v]) => (have.get(at(p, k)) ?? []).some((old) => inside(v, old))))
 }
 
 /** 挑图那棵树的一行：作者的分组 / 合集 / 冒险 / 文件夹，或一张图（map = 场景记录号）。只留带地图的枝。 */

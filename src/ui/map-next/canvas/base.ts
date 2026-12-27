@@ -2,7 +2,7 @@
 //   快切别的图时旧的晚到就丢（token）；换层只换内容，镜头不动。
 import type Layer from 'ol/layer/Layer.js'
 import { computed, ref, watch } from 'vue'
-import { baseOf } from '../../../core/map/base'
+import { isVideoSrc, baseOf } from '../../../core/map/base'
 import { tileFailureNote } from '../../../core/map/content/tile-failure'
 import { pluginFlags, type LevelData, type SceneData } from '../../../core/map/data'
 import { videoMimeType } from '../../../core/map/media-read'
@@ -59,6 +59,7 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
   /** 限知、而且这一层（当前版本）设了玩家底图 = 画玩家底图。 */
   const player = (): boolean => map.local?.sight === 'limited' && !!shownPlayerOf(d.level())
   /** 现在该画的底图是哪一份：变了才重新读。 */
+  const shown = (): string => (player() ? shownPlayerOf(d.level()) : shownBackgroundOf(d.level())) ?? ''
   const signature = computed(() => { const r = rasterSource(); return [lid(), map.basePartsOn(sid(), lid()).map((x) => `${x.key}>${x.backupOf ?? ''}>${JSON.stringify(x.use.view?.[x.item]?.style ?? null)}`), JSON.stringify(pluginFlags(d.level()).georef ?? null), r ? rasterRef(r) : '', bases('video').map((x) => x.id), player() ? `p:${shownPlayerOf(d.level())}` : `b:${shownBackgroundOf(d.level()) ?? ''}`].join('|') })
   /** 底图自己定范围的（瓦片、视频、栅格）：数据变了只重画，不动范围。 */
   const ownsExtent = (): boolean => !!(bases('tiles').length || bases('video').length || rasterSource())
@@ -346,7 +347,8 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
       if (t.length) await loadTiles(keep, mine)
       else if (v.length) await loadVideo(v[0]!.name, sourceVideo(v[0]!), keep, mine)
       else if (r) await loadRaster(r, keep, mine)
-      else if (base.kind === 'image' && base.video) await loadVideo(base.src.split('/').pop()!, levelVideo, keep, mine)
+      // 按实际要显示的那一份定怎么放（限知下可能换成玩家版，图和视频可以不一样）
+      else if (base.kind === 'image' && isVideoSrc(shown())) await loadVideo(shown().split('/').pop()!, levelVideo, keep, mine)
       else if (base.kind === 'image') await loadImage(keep, mine)
       else applyData(keep)
     } catch (e) { if (mine === token) fail('net-failed', [said(e)]) }

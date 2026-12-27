@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 场景文档原样造 */
 // sceneView：归层、版本、秘密、头顶、分类只算一次；限知下看不到的不在任何一份结果里。
 import { describe, expect, it } from 'vitest'
-import { categoryMark, hitObjects, sceneView, tileLayerList, underPictures, withAll, withItem } from '../../src/core/map/scene-view'
+import { categoryMark, doorBadgeSize, hitObjects, sceneView, tileLayerList, underPictures, withAll, withItem } from '../../src/core/map/scene-view'
 
 const W = (id: string, more: Record<string, unknown> = {}): any => ({ _id: id, c: [0, 0, 10, 0], ...more })
 const trpg = (v: Record<string, unknown>) => ({ flags: { 'trpg-assistant': v } })
@@ -85,6 +85,16 @@ describe('画线、门标、门扇图（单元 3C §3 的两张表）', () => {
     expect(drawn(false, [...off, ...on('wall')])).toEqual({ plain: '线', door: '线扇', secret: '线扇', window: '线' })
     expect(drawn(false, on('wall'))).toEqual({ plain: '线', door: '线标扇', secret: '线标扇', window: '线' })
   })
+  it('墙自己看自己的勾；门、窗的线要「墙」整类开着或墙一段不落都勾着', () => {
+    const walls = { ...two, walls: [...two.walls, W('plain2'), W('oneway', { dir: 1 })] }
+    const lines = (marks: string[]) => sceneView(walls, { level: 'L1', limited: false, marks: new Set(marks) }).paint.filter((i) => i.line).map((i) => i.id).sort()
+    const all = sceneView(walls, { level: 'L1', limited: false, marks: new Set() }).items, mark = (id: string) => all.find((i) => i.id === id)!.mark
+    expect(lines([...on('wall'), mark('plain')])).toEqual(['door', 'oneway', 'plain2', 'secret', 'window'])
+    expect(lines([...on('wall'), mark('oneway')])).not.toContain('oneway')
+    // 整类没开、墙逐段都勾上 = 勾了墙
+    expect(lines(['plain', 'plain2', 'oneway'].map((id) => `+${mark(id)}`))).toEqual(['door', 'oneway', 'plain', 'plain2', 'secret', 'window'])
+    expect(lines(['plain', 'plain2'].map((id) => `+${mark(id)}`))).toEqual(['plain', 'plain2'])
+  })
   it('限知：暗门当普通墙，没有门扇图和门标', () => {
     expect(drawn(true, [])).toEqual({ plain: '', door: '标扇', secret: '', window: '' })
     expect(drawn(true, on('wall'))).toEqual({ plain: '线', door: '线标扇', secret: '线', window: '线' })
@@ -93,8 +103,11 @@ describe('画线、门标、门扇图（单元 3C §3 的两张表）', () => {
     const v = sceneView(two, { level: 'L1', limited: false, marks: new Set() }), by = (id: string) => v.items.find((i) => i.id === id)!
     expect(hitObjects([by('window')], 5, 0, 2)).toEqual([])
     const bare = { ...by('door'), art: undefined }
-    expect([hitObjects([bare as never], 5, 9, 2, 10).length, hitObjects([bare as never], 9.5, 0, 2, 3).length]).toEqual([1, 0])
-    expect(hitObjects([by('door')], 9.5, 0, 2, 3)).toHaveLength(1)
+    // 这里 1 场景像素 = 4 屏幕像素：门标直径顶到 28，加 4 像素手指余量 = 半径 4.5
+    expect([hitObjects([bare as never], 5, 4, 2).length, hitObjects([bare as never], 5, 5, 2).length]).toEqual([1, 0])
+    expect(hitObjects([by('door')], 9.5, 0, 2)).toHaveLength(1)
+    // 跟地图缩放：0.4 格，屏幕上最小 10、最大 28
+    expect([doorBadgeSize(40, 0.1), doorBadgeSize(40, 0.5), doorBadgeSize(40, 3)]).toEqual([10, 20, 28])
   })
   it('认窗：视线近距就算（不要求勾渐弱、光不限）；远距和门不算；绘图带 interface', () => {
     const kind = (w: Record<string, unknown>) => sceneView({ ...two, walls: [W('w', w)] }, { level: 'L1', limited: false, marks: new Set() }).items[0]!.category

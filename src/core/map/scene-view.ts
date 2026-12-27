@@ -50,7 +50,7 @@ export interface ViewItem {
   secret: boolean
   /** 墙段：画不画线、画不画门标（画布照着画、照着点，不自己判断）。没有这两项 = 照勾选。 */
   line?: boolean
-  badge?: boolean
+  badge?: number
   /** 绘图原件写着画在光影上面（官方 interface）。 */
   interface?: boolean
   /** 区域自己的名字（画在区域里）；没起名的不写。 */
@@ -309,13 +309,15 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
   }
   // 这层点名的上层楼：默认不盖，一层一条
   namedLevels(s, at).above.forEach((l, n) => place({ key: `levels:${str(l._id)}`, collection: 'levels', id: str(l._id), category: 'head', name: str(l.name) || `上层 ${n + 1}`, shape: { type: 'picture' }, secret: false, levels: [] }, 'head'))
-  // 墙段怎么画（单元 3C §3）：勾了「墙」，墙、门、暗门、窗的线一起画；门标看自己的勾选；门扇图是地图画面，不看勾选
-  const walls = isChecked(ask.marks, 'wall', '')
+  // 墙段怎么画（单元 3C §3）：墙看自己的勾。门、暗门、窗的线要「墙」这一类开着，或墙一段不落都勾着（窗自己勾了也画）；门标看自己的勾选；门扇图是地图画面，不看勾选
+  const solid = items.filter((i) => i.category === 'wall' && !i.unplaced)
+  const walls = isChecked(ask.marks, 'wall', '') || (solid.length > 0 && solid.every((i) => i.checked))
+  const grid = num((isRow(s.grid) ? s.grid : {}).size) || 100
   for (const i of items) {
     if (i.shape.type !== 'segment') continue
     const door = i.category === 'door' || i.category === 'secret'
-    i.line = !i.unplaced && walls ? true : !door && i.checked
-    i.badge = door && i.checked
+    i.line = i.category !== 'wall' && !i.unplaced && walls ? true : !door && i.checked
+    if (door && i.checked) i.badge = grid * 0.4
   }
   // 附近和搜索只收有叙事意义的：图钉、有名区域、棋子，和用户挂了笔记的东西
   const narrative = items.filter((i) => i.category === 'pin' || i.category === 'token' || named.has(i.key) || !!ask.held?.has(i.key))
@@ -323,6 +325,9 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
 }
 
 /** 画布上这一点点到了哪几件（只在画出来的里面找），上面的在前。tolerance = 画布像素。 */
+/** 门标在屏幕上的直径：地图上 0.4 格，跟着缩放，最小 10、最大 28 像素（照 Foundry）。k = 场景一像素在屏幕上几像素。 */
+export const doorBadgeSize = (badge: number, k: number): number => Math.min(28, Math.max(10, badge * k))
+
 export function hitObjects(items: readonly ViewItem[], x: number, y: number, tolerance: number, lightReach = tolerance * 1.5): ViewItem[] {
   const rank: Record<ViewCategory, number> = { token: 0, pin: 1, door: 2, secret: 2, window: 2, light: 3, sound: 4, drawing: 5, tile: 6, head: 7, region: 8, wall: 9 }
   const toSegment = (ax: number, ay: number, bx: number, by: number): number => {
@@ -340,8 +345,8 @@ export function hitObjects(items: readonly ViewItem[], x: number, y: number, tol
   const inArea = (polygons: Polygons): boolean => polygons.some((rings) => rings.reduce((inside, ring) => inside !== inPolygon(ring.flat()), false))
   return items.filter((i) => {
     const s = i.shape
-    // 没画线时只能点门标或门扇图
-    if (s.type === 'segment') return (i.line !== false || !!i.art?.door) && toSegment(...s.c) <= tolerance || (i.badge === true && i.line === false && Math.hypot(x - (s.c[0] + s.c[2]) / 2, y - (s.c[1] + s.c[3]) / 2) <= lightReach)
+    // 线和门扇图按线段点；门标按画出来的大小点（tolerance = 屏幕 8 像素）
+    if (s.type === 'segment') return (i.line !== false || !!i.art?.door) && toSegment(...s.c) <= tolerance || (!!i.badge && tolerance > 0 && Math.hypot(x - (s.c[0] + s.c[2]) / 2, y - (s.c[1] + s.c[3]) / 2) <= (doorBadgeSize(i.badge, 8 / tolerance) / 2 + 4) * (tolerance / 8))
     if (s.type === 'point') return Math.hypot(x - s.x, y - s.y) <= (i.category === 'light' ? lightReach : Math.max(tolerance * 1.5, i.look ? (i.look.px / 2) * (tolerance / 8) : 0))
     if (s.type === 'rect') {
       const a = (-s.rotation * Math.PI) / 180, cx = s.x + s.width / 2, cy = s.y + s.height / 2

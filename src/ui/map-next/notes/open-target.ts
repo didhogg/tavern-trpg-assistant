@@ -132,7 +132,11 @@ export function goPlace(p: Place, from?: From): void {
   away(() => {
     useUiStore().go('map')
     if (map.current?._id !== scene) map.open(scene)
-    if (ids.length === 1) map.openSceneObject('notes', ids[0]!, scene); else { map.clearSelection(); lightPins(scene, ids) }
+    if (ids.length !== 1) { map.clearSelection(); lightPins(scene, ids); return }
+    map.openSceneObject('notes', ids[0]!, scene)
+    // 只有一个：选中之外画面也移过去
+    const pin = map.pinsOf(scene, { imported: true }).find((x) => x.id === ids[0])
+    if (pin) useMapNav().pendingFocus = { scene, x: pin.x, y: pin.y }
   })
 }
 /** 直接去到图上那一个并选中（正文里的区域链接）：弹窗收起来，能回来。 */

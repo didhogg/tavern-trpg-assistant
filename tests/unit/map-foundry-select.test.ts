@@ -99,4 +99,28 @@ describe('挑地图', () => {
   it('UVTT 第 2 版只提示暂不支持，不展开成散图', () => {
     expect(skipReasonOf('a/塔.uvtt2z')).toContain('暂不支持')
   })
+  it('同一篇日志两个冒险各放一份：两次各挑一边的图，笔记不变多，图钉指着已有的那篇', async () => {
+    const same = journal('公用')
+    const book = (n: string): Row => ({ _id: id(`${n}书`), name: `${n}书`, scenes: [{ ...scene(n, '公用'), notes: [{ _id: id(`${n}钉`), entryId: id('公用'), x: 1, y: 1 }] }], journal: [same] })
+    const files: Record<string, string> = {
+      'two/module.json': JSON.stringify({ id: 'two', title: '两本', version: '1', packs: [{ name: 'books', label: '冒险', type: 'Adventure', path: 'packs/books.db' }] }),
+      'two/packs/books.db': lines(book('东'), book('西')), 'two/img/东.webp': '东图', 'two/img/西.webp': '西图',
+    }
+    for (const k of ['东', '西']) files['two/packs/books.db'] = files['two/packs/books.db']!.replace(`modules/mod/img/${k}.webp`, `modules/two/img/${k}.webp`)
+    const b = await bench({})
+    const two = async () => (await b.map.analyzeBatch([{ path: 'two.zip', file: new File([zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))) as BlobPart], 'two.zip') }] as never)).analysis!
+    // 先挑后一本里的图（它带的是副本），再挑前一本的
+    await place(b, await pick(b, await two(), ['西']))
+    await place(b, await pick(b, await two(), ['东']))
+    const map = b.raw() as Row
+    expect(names(map.journal)).toEqual(['公用'])
+    expect((map.scenes as Row[]).map((s) => [s.name, s.notes[0].entryId]).sort()).toEqual([['东', map.journal[0]._id], ['西', map.journal[0]._id]].sort())
+  })
+  for (const extras of [false, true]) it(`整包导过，再挑一张重导、默认跳过（${extras ? '勾' : '不勾'}余料）：存档一个字不变`, async () => {
+    const b = await bench({})
+    await place(b, await load(b))
+    const was = JSON.stringify(b.raw())
+    await place(b, await pick(b, await load(b), ['乙'], extras))
+    expect(JSON.stringify(b.raw())).toBe(was)
+  })
 })

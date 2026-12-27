@@ -42,13 +42,14 @@ export function packageInputs(pkg: FoundryPackage, selection: FoundrySelection):
     for (const a of mine) if (a.path) refs[a.raw] = a.path
     return { uid, value: pkg.records.get(uid)!.value, files: [...new Set(mine.flatMap(pathsOf))].filter((p) => selection.files.has(p)), refs }
   }
+  // 同一篇放在几处的，不管这次挑到的是哪一处，都认合并好的那个编号：分几次挑不会多出一篇
   const take = (items: FoundryPackage['maps']): PackSource[] => items.flatMap((item) => {
     const all = [item.record, ...item.also].filter((u) => selection.records.has(u))
     if (!all.length) return []
-    for (const u of all) own.set(u, all[0]!)
-    return [source(all[0]!)]
+    for (const u of all) own.set(u, item.record)
+    return [source(item.record)]
   })
-  const scenes = take(selection.maps), notes = take(pkg.notes)
+  const scenes = take(selection.maps), notes = take(pkg.notes), listed = new Set([...scenes, ...notes].map((x) => x.uid))
 
   const value = (uid: string): unknown => {
     if (own.has(uid)) return pointer(own.get(uid)!)
@@ -65,13 +66,13 @@ export function packageInputs(pkg: FoundryPackage, selection: FoundrySelection):
     const l = byPack.get(r.pack) ?? []
     l.push([r.key, value(r.uid)]); byPack.set(r.pack, l)
   }
-  const listed = new Set([...scenes, ...notes].flatMap((s) => s.files))
+  const owned = new Set([...scenes, ...notes].flatMap((s) => s.files))
   return {
     package: { id: pkg.root.id, title: pkg.root.title, version: pkg.root.version },
     scenes, notes,
     extras: { manifest: pkg.root.manifest, packs: pkg.root.packs.flatMap((d) => (byPack.has(d.name) ? [{ decl: d.raw, entries: byPack.get(d.name)! }] : [])) },
-    files: [...selection.files].filter((p) => !listed.has(p)),
-    relations: { mapTree: pkg.mapTree, noteTree: pkg.noteTree, links: pkg.links.filter((l) => selection.records.has(l.from)) },
+    files: [...selection.files].filter((p) => !owned.has(p)),
+    relations: { mapTree: pkg.mapTree, noteTree: pkg.noteTree, links: pkg.links.filter((l) => selection.records.has(l.from) || listed.has(l.from)) },
   }
 }
 

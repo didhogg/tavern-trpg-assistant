@@ -28,6 +28,7 @@ export const MAP_BASE_KINDS: readonly BaseKind[] = [
   { id: 'tiles-mercator', label: '瓦片（网墨卡托）', spaces: ['px', 'lnglat'], test: (b) => b.kind === 'tiles' && b.tiles.projection === 'webmercator' && !!b.tiles.worldBounds },
 ]
 const VIDEO = /\.(webm|mp4|m4v|ogv|mov)(\?|#|$)/i
+export const isVideoSrc = (src: string): boolean => VIDEO.test(src)
 
 /** 这一层的底图是什么（有层级版本 = 当前版本的；official = 第一个版本，也就是官方 level.background.src 那一处）。 */
 export function baseOf(level: LevelData | null, opts: { official?: boolean } = {}): MapBase {

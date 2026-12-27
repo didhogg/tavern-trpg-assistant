@@ -17,7 +17,7 @@ import type { HostHint } from '../core/map/content/relate-tables'
 import { buildPlan } from '../core/map/content/build-tree'
 import { prepareInputs } from '../core/map/content/archive'
 import { analyzeFoundry, selectDocuments, type FoundryPackage } from '../core/map/content/foundry-package'
-import { alreadyThere, newEntries, packBundle, packJournal, sourcePaths, storedNotes, type PackBundle } from '../core/map/content/foundry-import'
+import { extrasCovered, newEntries, packBundle, packJournal, sourcePaths, storedNotes, type PackBundle } from '../core/map/content/foundry-import'
 import { marked, relinkPack } from '../core/map/content/foundry-relink'
 import { packPath } from '../core/map/content/foundry-inputs'
 import { levelReader, LEVEL_WORKER } from '../core/map/sources/foundry-db/client'
@@ -391,32 +391,49 @@ export function useMapImport(d: Deps) {
     const pack = a.packs?.get(source)
     return pack ? Object.fromEntries(Object.entries(pack.part.refs).map(([raw, path]) => [raw, packPath(pack.bundle.id, path)])) : {}
   }
-  /** 同一个模组里一样的那批日志已经在笔记库里：这次不放。没有要改的交回原计划。 */
-  function withoutRepeatedNotes(a: ImportAnalysis, plan: ImportPlan): ImportPlan {
-    if (!a.packs) return plan
-    const have = readSources(d.snapshot()).sources, block = blockNow()
-    const journal = (Array.isArray(block.journal) ? block.journal : []) as Array<{ flags?: Record<string, { sourceDoc?: unknown }> }>
-    const puts = plan.puts.filter((p) => !(p.as === 'notes' && a.packs!.has(p.source) && alreadyThere(a.docs.find((x) => x.id === p.source)!, have, 'notes', (id) => journal.some((j) => j.flags?.[MAP_FLAG]?.sourceDoc === id))))
+  /**
+   * 这次带的日志、其余资料里没有新东西的那几条：同一个包里每一条都已经存着、内容一样，文件也都在。
+   * 这些来源不写（整包导过以后再挑一张重导、默认跳过时，存档一个字不变）。
+   */
+  async function nothingNew(a: ImportAnalysis): Promise<ReadonlySet<string>> {
+    const out = new Set<string>()
+    for (const [id, { bundle, part }] of a.packs ?? []) {
+      if (part.kind === 'scene') continue
+      const as = part.kind === 'notes' ? 'notes' : 'pack'
+      const stored = readSources(d.snapshot()).sources.filter((s) => s.package?.id === bundle.id && s.uses.some((u) => u.as === as))
+      const paths = new Set(stored.flatMap((s) => s.files.map((f) => f.path)))
+      if (!stored.length || !sourcePaths(bundle, part).every((p) => paths.has(p))) continue
+      if (as === 'notes') {
+        const raw = JSON.parse(part.json) as Parameters<typeof storedNotes>[0], have = await notesAlready(bundle.id)
+        if ([...storedNotes(raw)].every(([uid, value]) => have.get(uid) === JSON.stringify(value))) out.add(id)
+      } else {
+        const texts = await Promise.all(stored.map(async (s) => { const file = s.files.find((f) => f.path === s.entry); return file ? JSON.parse(new TextDecoder().decode(await d.bytes(file))) as Parameters<typeof extrasCovered>[0] : null }))
+        if (extrasCovered(JSON.parse(part.json) as Parameters<typeof extrasCovered>[0], texts.filter((x) => !!x))) out.add(id)
+      }
+    }
+    return out
+  }
+  /** 日志已经都在笔记库里：这次不放。没有要改的交回原计划。 */
+  function withoutRepeatedNotes(plan: ImportPlan, old: ReadonlySet<string>): ImportPlan {
+    const puts = plan.puts.filter((p) => !(p.as === 'notes' && old.has(p.source)))
     return puts.length === plan.puts.length ? plan : { ...plan, puts }
   }
-  /** 这次要一起写的「其余资料」：同包有东西落地（或包里只有它），而且战役里还没有一样的一份。 */
-  function packExtras(a: ImportAnalysis, used: ReadonlySet<string>): string[] {
-    const have = readSources(d.snapshot()).sources
+  /** 这次要一起写的「其余资料」：同包有东西落地（或包里只有它），而且有新东西。 */
+  function packExtras(a: ImportAnalysis, used: ReadonlySet<string>, old: ReadonlySet<string>): string[] {
     return [...(a.packs ?? [])].flatMap(([id, x]) => {
-      if (x.part.kind !== 'extras') return []
+      if (x.part.kind !== 'extras' || old.has(id)) return []
       const mates = [...a.packs!].filter(([other, y]) => y.bundle === x.bundle && other !== id)
-      if (mates.length && !mates.some(([other]) => used.has(other))) return []
-      return alreadyThere(a.docs.find((y) => y.id === id)!, have, 'pack', () => true) ? [] : [id]
+      return mates.length && !mates.some(([other]) => used.has(other)) ? [] : [id]
     })
   }
   /**
    * 模组包确认时才存文件：一次解一份、存一份。存好的写进各来源的原件表和依赖，读取缓存按新依赖重建。
    * 存进去的记在这一批名下，没用上的和取消时照旧清掉。
    */
-  async function storePackFiles(a: ImportAnalysis, plan: ImportPlan, svc: MapContentService, signal?: AbortSignal): Promise<void> {
+  async function storePackFiles(a: ImportAnalysis, plan: ImportPlan, old: ReadonlySet<string>, svc: MapContentService, signal?: AbortSignal): Promise<void> {
     if (!a.packs) return
     const used = new Set([...plan.maps.flatMap((m) => (m.fvtt ? [m.fvtt.source] : [])), ...plan.puts.map((p) => p.source)])
-    const want = [...[...used].filter((id) => a.packs!.has(id)), ...packExtras(a, used)]
+    const want = [...[...used].filter((id) => a.packs!.has(id)), ...packExtras(a, used, old)]
     const todo = new Map(want.flatMap((id) => { const { bundle, part } = a.packs!.get(id)!; return sourcePaths(bundle, part).map((path, i) => [path, bundle.files.get(part.files[i]!)!] as const) }))
     const stored = new Map<string, OriginalFile>()
     let done = 0
@@ -476,7 +493,7 @@ export function useMapImport(d: Deps) {
     // 跳过的那张分不清是战役里哪一张：指向它的不接，原来写的编号留着，照实说
     const loose = vtt.filter((x) => x.action === 'skip' && !x.existing), said = (m: PlanMap): string => `「${m.name}」跳过了，又分不清是战役里的哪一张：这次新导入的图里指向它的上下级和传送没有接上`
     // 同一个模组里一样的日志已经在了：不再放一遍
-    const deduped = withoutRepeatedNotes(a, plan)
+    const old = await nothingNew(a), deduped = withoutRepeatedNotes(plan, old)
     const repeated = deduped !== plan
     plan = deduped
     // 全部跳过：一个字不写，这批新存的原件清掉
@@ -487,7 +504,7 @@ export function useMapImport(d: Deps) {
     const problems = check(a, plan)
     if (problems.length) throw new Error(`导入计划有问题：${problems.join('；')}`)
     // 模组包：这次要落地的来源用到的文件，现在才逐份解出来存好
-    await storePackFiles(a, plan, svc, opts.signal)
+    await storePackFiles(a, plan, old, svc, opts.signal)
     const doc = (id: string): SourceDoc => a.docs.find((x) => x.id === id)!
     const imageOf = (id: string): ImageImport => sourceCan(a, doc(id)).image!
     const isImage = (id: string): boolean => !!sourceCan(a, doc(id)).image
@@ -732,7 +749,7 @@ export function useMapImport(d: Deps) {
       }
       // 来源记录：每条来源的用途 = 它被分配到的地方；工程的依赖跟着工程的数据用途走；一处都没分配 = 不写
       const uses = sourceUses(a, plan, { map: mapId, level: levelId, fvttMap: (k) => res.maps[k]!, baseItem, basesOf })
-      for (const id of packExtras(a, new Set(uses.keys()))) uses.set(id, [{ as: 'pack' }])
+      for (const id of packExtras(a, new Set(uses.keys()), old)) uses.set(id, [{ as: 'pack' }])
       // 随附资源：交给某份来源的文件进它的原件表和依赖；资源自己没有别的去处就不单独成来源（不写存档）
       const placed = a.docs.filter((x) => uses.has(x.id)).map((x) => ({ ...withResources(a, plan, x), uses: uses.get(x.id)! }))
       const hosts = await d.pause(() => joinTables(svc, a, placed, before, new Set(Object.values(res.maps)), res))

@@ -1,6 +1,7 @@
 // 标注的一块画布（单元 3C §4）：墙线、门标、灯标、声音、区域、导入的图钉、画在光影上面的绘图。画什么、画不画线和门标只读 sceneView。
 //   墙线型照搬 Atlas（vendor/atlas-walls），线宽、虚线、点距按屏幕像素，任何缩放下一样。
 import type { ViewItem } from '../../../core/map/scene-view'
+import { doorBadgeSize } from '../../../core/map/scene-view'
 import { CASING, DOT_RADIUS, HOLLOW, kindDots, kindStrokes, WIDTH, type Blocks } from '../../../core/map/vendor/atlas-walls/wallKindLook'
 import { DOOR_GLYPH_PATHS } from '../../../core/map/vendor/atlas-walls/doorGlyphs'
 import { LIGHT_MARKER_GLYPH_SIZE, LIGHT_MARKER_RADIUS, lightColorNumber, readableTint } from '../../../core/map/vendor/atlas-lights/lightMarker'
@@ -54,8 +55,8 @@ export function marksLayer(stage: Stage, icons: Pick<IconImages, 'canvas'>): Obj
           line(a, b, color, i.category === 'window' ? 'movement' : i.category === 'secret' || i.kind === 'oneway' ? 'sight' : undefined, i.kind === 'terrain', i.category === 'secret')
         }
         if (i.badge) {
-          // 门标：有没有门扇图、门多短都画；大小和灯标同一个算法
-          const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, scale = mapMarkerScale(s.k) * s.k, r = LIGHT_MARKER_RADIUS * scale, size = LIGHT_MARKER_GLYPH_SIZE * scale
+          // 门标：有没有门扇图、门多短都画；大小跟地图走（doorBadgeSize），图案占的比例照灯标
+          const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, r = doorBadgeSize(i.badge, s.k) / 2, size = (r * LIGHT_MARKER_GLYPH_SIZE) / LIGHT_MARKER_RADIUS
           disc(x, y, r, i.category === 'secret' ? COLOR.secret : COLOR.door)
           if (picked) { ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke() }
           ctx.save(); ctx.translate(x - size / 2, y - size / 2); ctx.scale(size / 512, size / 512); ctx.fillStyle = '#1b1b1b'; ctx.fill(i.art?.door?.open ? glyphs.open : glyphs.closed); ctx.restore()
