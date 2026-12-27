@@ -183,7 +183,10 @@ export function useMapImport(d: Deps) {
     signal?.throwIfAborted()
     progress.value = null
     if (!prepared.inputs.length) return { analysis: null, packages: prepared.packages, refused: prepared.refused }
-    const a = await analyzeFiles(prepared.inputs, signal)
+    // 模组的识别还没接上（下一步）：这里先照旧全部取出来
+    const all: ImportInput[] = []
+    for (const x of prepared.inputs) { signal?.throwIfAborted(); all.push('file' in x ? x : { path: x.path, file: await x.blob() }) }
+    const a = await analyzeFiles(all, signal)
     return { analysis: { ...a, ...(prepared.refused.length ? { refused: prepared.refused } : {}), ...(prepared.archives.length ? { archives: prepared.archives } : {}) }, packages: prepared.packages, refused: prepared.refused }
   }
 

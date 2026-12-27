@@ -156,3 +156,28 @@ describe('内容校验（CRC-32）：长度不变的损坏也要拒收', () => {
     expect(out.refused).toMatchObject([{ path: 'outer.zip', code: 'corrupt' }])
   })
 })
+
+describe('模组压缩包：用到才解', () => {
+  const lim = { ...ARCHIVE_LIMITS, totalBytes: 100 }
+  const module = { 'm/module.json': '{"id":"m","packs":[]}', 'm/big.txt': 'x'.repeat(500), 'm/b.txt': 'y' }
+  const blobOfZip = (o: Record<string, string>): Blob => new Blob([zipSync(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, new TextEncoder().encode(v)])), { level: 0 }) as BlobPart])
+  it('不受合计展开上限；取到才解，内容一致；没有清单的照旧拒收', async () => {
+    const got = await prepareInputs([{ path: 'm.zip', file: blobOfZip(module) }], { limits: lim })
+    expect([got.refused, got.inputs.map((x) => x.path).sort()]).toEqual([[], ['m.zip/m/b.txt', 'm.zip/m/big.txt', 'm.zip/m/module.json']])
+    const big = got.inputs.find((x) => x.path.endsWith('big.txt'))!
+    expect('file' in big).toBe(false)
+    if (!('file' in big)) expect([big.size, await (await big.blob()).text()]).toEqual([500, 'x'.repeat(500)])
+    const plain = await prepareInputs([{ path: 'p.zip', file: blobOfZip({ 'big.txt': 'x'.repeat(500) }) }], { limits: lim })
+    expect(plain.refused.map((x) => x.code)).toEqual(['too-large'])
+    const one = await prepareInputs([{ path: 'm.zip', file: blobOfZip(module) }], { limits: { ...lim, entryBytes: 100 } })
+    expect(one.refused.map((x) => x.code)).toEqual(['too-large'])
+  })
+  it('内容损坏（长度不变）：取那一份时报出来', async () => {
+    const bytes = new Uint8Array(await blobOfZip(module).arrayBuffer())
+    bytes[bytes.indexOf('y'.charCodeAt(0), bytes.indexOf('x'.charCodeAt(0)) + 500)] = 'z'.charCodeAt(0)
+    const got = await prepareInputs([{ path: 'm.zip', file: new Blob([bytes as BlobPart]) }])
+    const b = got.inputs.find((x) => x.path.endsWith('b.txt'))!
+    if (!('file' in b)) await expect(b.blob()).rejects.toThrow('校验不过')
+    expect('file' in b).toBe(false)
+  })
+})

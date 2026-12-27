@@ -6,6 +6,7 @@
 import { BlobReader, unzipRaw, type ZipEntry } from 'unzipit'
 import { buf as crc32Buf } from 'crc-32'
 import type { ImportInput } from './import'
+import type { BatchFile } from '../sources/readers/foundry-root'
 
 /**
  * 展开限额。数值按本机真实大包实测定（work/p8-5b/b0/archive-measure.md）：单个压缩包展开后总量、单文件、条目数、嵌套层数、压缩比。
@@ -41,6 +42,8 @@ const unsafe = (name: string): boolean => /^([a-z]:|\/|\\)/i.test(name) || name.
 export interface ArchiveListing { entries: Array<{ path: string; size: number; compressed: number }>; total: number }
 type Opened = { ok: true; files: ZipEntry[]; listing: ArchiveListing } | { ok: false; refusal: Refusal }
 
+/** 里面有模组清单 = 模组包：文件用到才解，不受合计展开上限（单个文件上限、压缩比、路径、加密、嵌套照查）。 */
+const isModulePack = (names: readonly string[]): boolean => names.some((n) => n === 'module.json' || n.endsWith('/module.json'))
 /** 只看目录、不解压：条目数、声明的大小、加密、路径，门卫在这里先挡一道（解压时 unzipit 还会按声明的大小核对实际输出）。 */
 async function open(blob: Blob, limits: ArchiveLimits): Promise<Opened> {
   let all: ZipEntry[]
@@ -51,7 +54,7 @@ async function open(blob: Blob, limits: ArchiveLimits): Promise<Opened> {
   if (files.length > limits.entries) return { ok: false, refusal: { code: 'too-many', message: `压缩包里文件太多（${files.length} 个，上限 ${limits.entries}），没有展开` } }
   const total = files.reduce((s, x) => s + x.size, 0)
   const big = files.find((x) => x.size > limits.entryBytes)
-  if (big || total > limits.totalBytes) return { ok: false, refusal: { code: 'too-large', message: `压缩包太大（展开后超过 ${sizeText(big ? limits.entryBytes : limits.totalBytes)}），没有展开` } }
+  if (big || (total > limits.totalBytes && !isModulePack(files.map((x) => x.name)))) return { ok: false, refusal: { code: 'too-large', message: `压缩包太大（展开后超过 ${sizeText(big ? limits.entryBytes : limits.totalBytes)}），没有展开` } }
   if (files.some((x) => x.size >= limits.ratioFloor && x.compressedSize > 0 && x.size / x.compressedSize > limits.ratio)) return { ok: false, refusal: { code: 'ratio', message: '压缩包的压缩比异常（疑似压缩炸弹），没有展开' } }
   const seen = new Set<string>()
   for (const x of files) { const k = x.name.replace(/\\/g, '/').toLowerCase(); if (seen.has(k)) return { ok: false, refusal: { code: 'unsafe-path', message: '里面有重名的路径，整个包没有展开' } }; seen.add(k) }
@@ -103,8 +106,8 @@ export async function expandZip(blob: Blob, prefix: string, opts: { limits?: Arc
 
 // ───────── 一批输入 → 展开后的输入 ─────────
 export interface PreparedInputs {
-  /** 展开后交给识别的输入（普通压缩包已换成它里面的文件，路径 = 压缩包路径 + 包内路径）。 */
-  inputs: ImportInput[]
+  /** 展开后交给识别的输入（普通压缩包已换成它里面的文件，路径 = 压缩包路径 + 包内路径）。模组压缩包里的还没解，用到才取（splitRoots）。 */
+  inputs: BatchFile[]
   /** 地图包（trpg-map：.trpgsave，或内含 trpg-manifest.json 的压缩包）：不展开，原样交给地图包的读法与校验。 */
   packages: ImportInput[]
   /** 拒收的压缩包：整个包不展开，零写入。 */
@@ -133,19 +136,21 @@ export async function prepareInputs(list: readonly ImportInput[], opts: { limits
   }
   return out
 
-  async function expandNested(input: { path: string; file: Blob }, depth: number, used: Used): Promise<'package' | { ok: true; files: ImportInput[]; packages: ImportInput[] } | { ok: false; refusal: Refusal }> {
+  async function expandNested(input: { path: string; file: Blob }, depth: number, used: Used): Promise<'package' | { ok: true; files: BatchFile[]; packages: ImportInput[] } | { ok: false; refusal: Refusal }> {
     const seen = await inspectZip(input.file, limits)
     if (!seen.ok) return seen
     if (seen.listing.entries.some((x) => x.path === PACKAGE_MANIFEST)) return 'package'
     // 累计：这一层的条目数和展开字节加上外层已经展开的，超了照样拒收（嵌套不能绕开总量）
     if (used.entries + seen.listing.entries.length > limits.entries) return { ok: false, refusal: { code: 'too-many', message: `压缩包里文件太多（含里面套的共超过 ${limits.entries} 个），没有展开` } }
-    if (used.bytes + seen.listing.total > limits.totalBytes) return { ok: false, refusal: { code: 'too-large', message: `压缩包太大（含里面套的，展开后合计超过 ${sizeText(limits.totalBytes)}），没有展开` } }
+    const module = isModulePack(seen.listing.entries.map((x) => x.path))
+    if (!module && used.bytes + seen.listing.total > limits.totalBytes) return { ok: false, refusal: { code: 'too-large', message: `压缩包太大（含里面套的，展开后合计超过 ${sizeText(limits.totalBytes)}），没有展开` } }
     used.entries += seen.listing.entries.length
     used.bytes += seen.listing.total
+    if (module) return lazyModule(input)
     const got = await expandZip(input.file, `${input.path}/`, { limits, ...(opts.signal ? { signal: opts.signal } : {}), onProgress: (d, t) => opts.onStep?.(input.path, d, t) })
     if (!got.ok) return got
     // 里面的地图包先记在这一层的局部清单里：整个外层包成功才并入总清单；外层被拒收，里面的地图包不能留在候选里
-    const files: ImportInput[] = []
+    const files: BatchFile[] = []
     const packages: ImportInput[] = []
     for (const f of got.files) {
       // 压缩包里的地图包（.trpgsave）：和顶层同一条规则，不展开、不进普通识别
@@ -163,5 +168,26 @@ export async function prepareInputs(list: readonly ImportInput[], opts: { limits
       files.push({ path: f.path, file: f.blob })
     }
     return { ok: true, files, packages }
+  }
+
+  /** 模组压缩包：只记目录；取哪份解哪份，解出来照旧核 CRC。 */
+  async function lazyModule(input: { path: string; file: Blob }): Promise<{ ok: true; files: BatchFile[]; packages: ImportInput[] } | { ok: false; refusal: Refusal }> {
+    const got = await open(input.file, limits)
+    if (!got.ok) return got
+    return {
+      ok: true, packages: [],
+      files: got.files.map((e) => {
+        const path = `${input.path}/${e.name.replace(/\\/g, '/')}`
+        return {
+          path, size: e.size,
+          async blob() {
+            let b: Blob
+            try { b = await e.blob() } catch (error) { throw new Error(`压缩包里的「${path}」解不开，压缩包不完整`, { cause: error }) }
+            if (declaredCrc(e) !== await blobCrc32(b, opts.signal)) throw new Error(`压缩包里的「${path}」校验不过，压缩包不完整`)
+            return b
+          },
+        }
+      }),
+    }
   }
 }

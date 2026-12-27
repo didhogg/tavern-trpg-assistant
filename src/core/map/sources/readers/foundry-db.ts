@@ -13,7 +13,11 @@ export type LevelReader = (files: ReadonlyMap<string, Blob>, signal?: AbortSigna
 export interface ReadPackOptions { level?: LevelReader; signal?: AbortSignal }
 
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-const under = (files: ReadonlyMap<string, Blob>, dir: string): Map<string, Blob> => new Map([...files].flatMap(([p, b]) => (p.startsWith(`${dir}/`) && !p.slice(dir.length + 1).includes('/') ? [[p.slice(dir.length + 1), b] as const] : [])))
+const under = async (files: PackageRoot['files'], dir: string): Promise<Map<string, Blob>> => {
+  const out = new Map<string, Blob>()
+  for (const [p, f] of files) if (p.startsWith(`${dir}/`) && !p.slice(dir.length + 1).includes('/')) out.set(p.slice(dir.length + 1), await f.blob())
+  return out
+}
 
 export async function readPack(root: PackageRoot, decl: PackDecl, opts: ReadPackOptions = {}): Promise<PackContent> {
   const issues: FoundryIssue[] = [], at = { root: root.path, pack: decl.name }
@@ -25,10 +29,10 @@ export async function readPack(root: PackageRoot, decl: PackDecl, opts: ReadPack
   const spots = [...new Set([said1, `packs/${decl.name}`].map((p) => p.replace(/\/+$/, '').replace(/\.db$/i, '')))].map((p) => ({ dir: p, db: root.files.get(`${p}.db`) ? `${p}.db` : root.files.get(p) ? p : '', level: root.files.has(`${p}/CURRENT`) }))
   const spot = spots.find((s) => s.level || s.db)
   if (!spot) return no('no-db', '清单写了这个合集，但没找到它的数据文件', said1)
-  const oldFile = spot.db ? root.files.get(spot.db)! : null
+  const oldFile = spot.db ? await root.files.get(spot.db)!.blob() : null
   if (!spot.level) return old(spot.db, oldFile!)
 
-  const files = under(root.files, spot.dir), manifest = (await files.get('CURRENT')!.text()).trim()
+  const files = await under(root.files, spot.dir), manifest = (await files.get('CURRENT')!.text()).trim()
   if (!/^MANIFEST-\d+$/.test(manifest) || !files.has(manifest)) return no('broken-db', '新格式数据库缺文件，读不了（没有改用旁边的旧文件）', spot.dir)
   if (!opts.level) return no('no-reader', '新格式数据库（LevelDB）还没有接上读取，这个合集没有读', spot.dir)
   const records: PackRecord[] = []

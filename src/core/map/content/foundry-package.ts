@@ -4,7 +4,7 @@
 import { ADVENTURE_DOCS, COLLECTION_TYPE_MAP, HIERARCHY, TYPE_COLLECTION_MAP } from '../vendor/foundry-cli/hierarchy'
 import { assembleDocuments, type FoundryRecord } from '../sources/readers/foundry-docs'
 import { readPack, type PackContent, type PackRecord, type ReadPackOptions } from '../sources/readers/foundry-db'
-import { insidePath, splitRoots, type FoundryIssue, type PackageRoot } from '../sources/readers/foundry-root'
+import { insidePath, splitRoots, type BatchFile, type FoundryIssue, type PackageRoot } from '../sources/readers/foundry-root'
 import { fvttKindOf, isUvttName } from '../sources/formats'
 import type { ImportInput } from './import'
 
@@ -258,7 +258,7 @@ async function looseMaps(root: PackageRoot, ids: ReadonlySet<string>, signal?: A
     if (!/\.json$/i.test(path) || path === 'module.json') continue
     signal?.throwIfAborted()
     let v: unknown
-    try { v = JSON.parse((await b.text()).replace(/^\uFEFF/, '')) } catch { continue /* 不是 JSON：当普通文件收 */ }
+    try { v = JSON.parse((await (await b.blob()).text()).replace(/^\uFEFF/, '')) } catch { continue /* 不是 JSON：当普通文件收 */ }
     const about = new Set<string>()
     const scene = (x: unknown): boolean => { if (typeof x === 'string') { if (ids.has(x)) about.add(x); return false } return !!x && typeof x === 'object' && (fvttKindOf(x) === 'Scene' || (isDoc(x) && Array.isArray(x.walls)) || Object.values(x).some(scene)) }
     if (scene(v)) out.set(path, 'any'); else if (about.size) out.set(path, [...about])
@@ -358,7 +358,7 @@ export async function analyzeModule(root: PackageRoot, contents: readonly PackCo
 }
 
 /** 一批展开后的文件 → 各个模组的识别结果 + 照旧走原来那条路的散件。A 只在测试里走它，B 接进在线入口。 */
-export async function analyzeFoundry(inputs: readonly ImportInput[], opts: ReadPackOptions = {}): Promise<{ packages: FoundryPackage[]; loose: ImportInput[]; issues: FoundryIssue[] }> {
+export async function analyzeFoundry(inputs: readonly BatchFile[], opts: ReadPackOptions = {}): Promise<{ packages: FoundryPackage[]; loose: ImportInput[]; issues: FoundryIssue[] }> {
   const { roots, loose, issues } = await splitRoots(inputs, opts.signal), packages: FoundryPackage[] = []
   for (const root of roots) {
     const contents: PackContent[] = []

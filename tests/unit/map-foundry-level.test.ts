@@ -66,7 +66,7 @@ describe('真实新库逐条对官方解包', () => {
     const isListed = new Set([...p.maps, ...p.notes].map((m) => m.record)); for (const l of p.links) if (l.to && /^(Scene|JournalEntry)$/.test(rec(l.to).type)) expect(isListed.has(p.copies.get(l.to) ?? l.to)).toBe(true)
     // 选一张 + 余料：带走的文件里没有写着别的图的
     const extra = selectDocuments(p, { maps: [p.maps[0]!.record], extras: true })!, names = p.maps.slice(1).map((m) => JSON.stringify(m.name))
-    for (const f of extra.files) if (f.endsWith('.json')) { const t = await p.root.files.get(f)!.text(); expect(/"walls"\s*:/.test(t) || names.some((n) => new RegExp(`"(name|scene)"\\s*:\\s*${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(t)), f).toBe(false) }
+    for (const f of extra.files) if (f.endsWith('.json')) { const t = await (await p.root.files.get(f)!.blob()).text(); expect(/"walls"\s*:/.test(t) || names.some((n) => new RegExp(`"(name|scene)"\\s*:\\s*${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(t)), f).toBe(false) }
     expect(extra.withheld.length).toBeGreaterThan(100)
     const from = (b: string, f: RegExp) => p.links.filter((l) => f.test(l.field) && rec(l.from).parent === b)
     expect(books.map((b) => { const l = from(b.uid, /^notes\.\d+\.entryId$/); return [b.id, l.length, l.filter((x) => x.to && !x.why && rec(x.to).parent === b.uid).length] }).sort()).toEqual(want.pins)

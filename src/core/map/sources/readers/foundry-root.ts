@@ -17,26 +17,34 @@ export interface PackageRoot {
   /** 清单原文，一个字段不动。 */
   manifest: Doc
   packs: PackDecl[]
-  /** 包内相对路径 → 文件。 */
-  files: Map<string, Blob>
+  /** 包内相对路径 → 文件。文件夹和压缩包同一种：用到才取。 */
+  files: Map<string, PackageFile>
 }
-export interface SplitRoots { roots: PackageRoot[]; loose: ImportInput[]; issues: FoundryIssue[] }
+/** 一份包内文件：大小先知道，内容用到才给（压缩包里的到这时才解）。 */
+export interface PackageFile { size: number; blob(): Promise<Blob> }
+/** 批里的一份：已经在手上的，或还在压缩包里没解的。 */
+export type BatchFile = ImportInput | ({ path: string } & PackageFile)
+export interface SplitRoots { /** 不归任何模组的：这时已经取出来了。 */ roots: PackageRoot[]; loose: ImportInput[]; issues: FoundryIssue[] }
 
 export const ONLY_MANIFEST = '这里只拿到了清单，请拖入完整的模组文件夹或 ZIP。'
 const WORLD = '这是 Foundry 的世界存档，不导入；请拖入模组文件夹或 ZIP。'
 const dirOf = (p: string): string => p.slice(0, p.lastIndexOf('/') + 1)
-const blobOf = (f: ImportInput['file']): Blob => (f instanceof Blob ? f : new Blob([f]))
+const fileOf = (f: BatchFile): PackageFile => {
+  if (!('file' in f)) return f
+  const blob = f.file instanceof Blob ? f.file : new Blob([f.file])
+  return { size: blob.size, blob: async () => blob }
+}
 const plain = (p: string): string => p.replace(/\\/g, '/').replace(/^(\.?\/)+/, '')
 
-async function jsonOf(f: ImportInput): Promise<unknown> { try { return JSON.parse((await blobOf(f.file).text()).replace(/^\uFEFF/, '')) } catch { return undefined } }
+async function jsonOf(f: BatchFile): Promise<unknown> { try { return JSON.parse((await (await fileOf(f).blob()).text()).replace(/^\uFEFF/, '')) } catch { return undefined } }
 /** 模组清单：有包编号（id，旧写法 name），并且至少写了一样清单才有的东西。别的软件的 module.json 不算。 */
 const isModule = (v: unknown): v is Doc => isDoc(v) && !!(str(v.id) || str(v.name)) && (Array.isArray(v.packs) || ['title', 'compatibility', 'minimumCoreVersion', 'esmodules', 'scripts'].some((k) => k in v)) && !('system' in v && 'coreVersion' in v)
 const isWorld = (v: unknown): v is Doc => isDoc(v) && !!str(v.system) && ['coreVersion', 'compatibility', 'minimumCoreVersion', 'systemVersion'].some((k) => k in v)
 
-export async function splitRoots(inputs: readonly ImportInput[], signal?: AbortSignal): Promise<SplitRoots> {
+export async function splitRoots(inputs: readonly BatchFile[], signal?: AbortSignal): Promise<SplitRoots> {
   const issues: FoundryIssue[] = [], roots: PackageRoot[] = [], loose: ImportInput[] = []
   /** 目录 → 归谁（null = 排除）。 */
-  const owner = new Map<string, PackageRoot | null>(), skip = new Set<ImportInput>(), named = (n: string): ImportInput[] => inputs.filter((f) => f.path.slice(f.path.lastIndexOf('/') + 1) === n)
+  const owner = new Map<string, PackageRoot | null>(), skip = new Set<BatchFile>(), named = (n: string): BatchFile[] => inputs.filter((f) => f.path.slice(f.path.lastIndexOf('/') + 1) === n)
   for (const f of named('module.json')) {
     signal?.throwIfAborted()
     const path = dirOf(f.path), others = inputs.filter((x) => x !== f && x.path.startsWith(path)), v = await jsonOf(f)
@@ -63,8 +71,8 @@ export async function splitRoots(inputs: readonly ImportInput[], signal?: AbortS
     let dir = dirOf(f.path)
     while (dir && !owner.has(dir)) dir = dirOf(dir.slice(0, -1))
     const to = owner.get(dir)
-    if (to === undefined) loose.push(f)
-    else if (to) to.files.set(f.path.slice(to.path.length), blobOf(f.file))
+    if (to === undefined) loose.push('file' in f ? f : { path: f.path, file: await f.blob() })
+    else if (to) to.files.set(f.path.slice(to.path.length), fileOf(f))
   }
   return { roots, loose, issues }
 }
