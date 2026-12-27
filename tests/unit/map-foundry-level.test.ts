@@ -29,8 +29,7 @@ const PACKS: Array<[string, string, string]> = [
   ...['v10-HoloGrounds视频底图和声音', 'v11-DSA5声音/dsa5_introduction-HEAD', 'v12-ADayAt', 'v12到13-纽约街区/New-York-battlemaps-HEAD', 'v13-MAD凡达林只有数据/mad-phandelver', 'v14-ADayAt', 'v14-MAD凡达林只有数据/mad-phandelver', 'v14-Sablewood整本冒险带棋子', 'v14-Zeitgeist区域和声音/zeitgeist-battlemaps', 'v14-wgtnGM六边形', 'v14-官方RestoredKeep楼层'].map((x): [string, string, string] => [x.split('/')[0]!, join(SAMPLES, x), `${x.replaceAll('/', '_')}_packs_`]),
 ]
 describe('真实新库逐条对官方解包', () => {
-  it.each(PACKS)('%s：每个合集的完整文档、子对象次序和官方一样', async (name, dir, key) => {
-    if (!existsSync(dir)) { console.warn(`没有样本 ${name}，未验`); return }
+  for (const [name, dir, key] of PACKS) it.skipIf(!existsSync(dir))(`${name}：每个合集的完整文档、子对象次序和官方一样`, async () => {
     const { p, loose } = await read(dir); expect(loose).toBe(0); expect(p.packs.length).toBeGreaterThan(0)
     for (const pack of p.packs) {
       const want = official[`${key}${pack.path.split('/').pop()}`]!, top = [...p.records.values()].filter((r) => r.pack === pack.decl.name && !r.parent), scenes = [...p.records.values()].filter((r) => r.pack === pack.decl.name && r.type === 'Scene'), sum = (k: string): number => scenes.reduce((n, s) => n + ((s.value[k] as unknown[] | undefined)?.length ?? 0), 0)
@@ -44,7 +43,11 @@ describe('真实新库逐条对官方解包', () => {
     expect(p.orphans).toEqual([]); expect(p.issues.filter((x) => /missing-child|orphan|two-dbs|broken|damaged|no-reader|bad-/.test(x.code))).toEqual([])
   }, 60_000)
 
-  const DOTMM = join(REFERENCE, 'tychmaps-dotmm-VTT')
+  const DOTMM = join(REFERENCE, 'tychmaps-dotmm-VTT'), BIRDIES = join(REFERENCE, 'BirdiesNeverwinterProject')
+  it.skipIf(!existsSync(BIRDIES))('Birdies：选一张 + 余料，36 份 UVTT 一份不带、都列出来；全选都在', async () => {
+    const { p } = await read(BIRDIES), uvtt = [...p.root.files.keys()].filter((f) => f.endsWith('.dd2vtt')), s = selectDocuments(p, { maps: [p.maps[0]!.record], extras: true })!, all = selectDocuments(p, { maps: 'all' })!
+    expect(uvtt.length).toBeGreaterThan(0); expect(uvtt.filter((f) => s.files.has(f))).toEqual([]); expect(uvtt.every((f) => s.withheld.some((x) => x.path === f) && all.files.has(f))).toBe(true)
+  }, 60_000)
   it.skipIf(!existsSync(DOTMM))('DOTMM：112 张唯一、出处全留；作者的文件夹、图钉到页、宏都和官方解包的一致；选一张不夹带别的图', async () => {
     const want = official['tychmaps-dotmm-VTT_packs_adventure']!, { p } = await read(DOTMM), rec = (u: string) => p.records.get(u)!
     expect([p.maps.length, p.maps.reduce((n, m) => n + 1 + m.also.length, 0)]).toEqual([want.unique, want.scenes])
@@ -61,6 +64,10 @@ describe('真实新库逐条对官方解包', () => {
     expect(p.mapTree.flatMap((n) => n.children.map((c) => c.record))).toEqual([full[0]!.uid])
     expect(p.copies.size).toBe(p.maps.concat(p.notes).reduce((n, m) => n + m.also.length, 0)); for (const [u, to] of p.copies) expect(canon(rec(u).value)).toBe(canon(rec(to).value))
     const isListed = new Set([...p.maps, ...p.notes].map((m) => m.record)); for (const l of p.links) if (l.to && /^(Scene|JournalEntry)$/.test(rec(l.to).type)) expect(isListed.has(p.copies.get(l.to) ?? l.to)).toBe(true)
+    // 选一张 + 余料：带走的文件里没有写着别的图的
+    const extra = selectDocuments(p, { maps: [p.maps[0]!.record], extras: true })!, names = p.maps.slice(1).map((m) => JSON.stringify(m.name))
+    for (const f of extra.files) if (f.endsWith('.json')) { const t = await p.root.files.get(f)!.text(); expect(/"walls"\s*:/.test(t) || names.some((n) => new RegExp(`"(name|scene)"\\s*:\\s*${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(t)), f).toBe(false) }
+    expect(extra.withheld.length).toBeGreaterThan(100)
     const from = (b: string, f: RegExp) => p.links.filter((l) => f.test(l.field) && rec(l.from).parent === b)
     expect(books.map((b) => { const l = from(b.uid, /^notes\.\d+\.entryId$/); return [b.id, l.length, l.filter((x) => x.to && !x.why && rec(x.to).parent === b.uid).length] }).sort()).toEqual(want.pins)
     const macros = p.links.filter((l) => /behaviors\.\d+\.system\.uuid$/.test(l.field) && l.raw.startsWith('Macro.')); expect([macros.length, macros.filter((l) => l.to && rec(l.to).parent === rec(l.from).parent).length]).toEqual(want.macros)

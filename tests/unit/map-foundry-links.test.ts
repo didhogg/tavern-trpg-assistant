@@ -41,7 +41,7 @@ describe('引用', () => {
     const p = await one(module({ maps: { type: 'Scene', docs: [scene, S('s2', '廊', { regions: [{ _id: id('r2') }] })] }, notes: { type: 'JournalEntry', docs: [J('j', '守则', { pages: [{ _id: id('p'), text: { content: `<p>@UUID[Compendium.mod.maps.Scene.${id('s2')}#x]{廊} @Compendium[mod.notes.${id('j')}]{自己} @UUID[Compendium.other.pack.Item.${id('i')}]{外}</p><img src="modules/mod/a.webp">` } }] })] },
       actors: { type: 'Actor', docs: [{ _id: id('ac'), name: '守卫' }] }, macros: { type: 'Macro', docs: [{ _id: id('m'), name: '机关', command: `fromUuid("${u('Actor', 'ghost')}")` }] }, music: { type: 'Playlist', docs: [{ _id: id('pl'), name: '曲', sounds: [{ _id: id('so'), path: 'modules/mod/s.ogg' }] }] } }, {}, { 'm/a.webp': 'x', 'm/s.ogg': 'x' }))
     const at = p.links.filter((l) => l.to).map((l) => [l.field, p.records.get(l.to!)!.value.name, l.part ?? '', !!l.why])
-    expect(at).toEqual(expect.arrayContaining([['journal', '守则', '', false], ['playlist', '曲', `PlaylistSound.${id('so')}`, false], ['notes.0.entryId', '守则', `JournalEntryPage.${id('p')}`, false], ['notes.1.entryId', '守则', `JournalEntryPage.${id('nopage')}`, true], ['tokens.0.actorId', '守卫', '', false], ['regions.0.behaviors.0.system.uuid', '机关', '', false], ['regions.0.behaviors.1.system.destinations.0', '廊', `Region.${id('r2')}`, false], ['regions.0.behaviors.1.system.destinations.1', '厅', id('r'), false], ['tiles.0.flags.monks-active-tiles.actions.0.data.entity.id', '机关', '', false], ['pages.0.text.content', '廊', '', false], ['pages.0.text.content', '守则', '', false]])); expect(at).toHaveLength(11)
+    expect(at).toEqual(expect.arrayContaining([['journal', '守则', '', false], ['playlist', '曲', `PlaylistSound.${id('so')}`, false], ['notes.0.entryId', '守则', `JournalEntryPage.${id('p')}`, false], ['notes.1.entryId', '守则', `JournalEntryPage.${id('nopage')}`, true], ['tokens.0.actorId', '守卫', '', false], ['regions.0.behaviors.0.system.uuid', '机关', '', false], ['regions.0.behaviors.1.system.destinations.0', '廊', `Region.${id('r2')}`, false], ['regions.0.behaviors.1.system.destinations.1', '厅', `Region.${id('r')}`, false], ['tiles.0.flags.monks-active-tiles.actions.0.data.entity.id', '机关', '', false], ['pages.0.text.content', '廊', '', false], ['pages.0.text.content', '守则', '', false]])); expect(at).toHaveLength(11)
     expect(p.links.filter((l) => !l.to).map((l) => [l.field, l.why])).toEqual([['notes.2.entryId', '这个包里没有它指的那条'], ['pages.0.text.content', '在另一个包「other」里']])
     expect(p.assets.map((a) => a.path)).toEqual(['a.webp', 's.ogg'])
   })
@@ -56,6 +56,32 @@ describe('引用', () => {
     const src = (...l: string[]): Row[] => l.map((x) => ({ texture: { src: x } }))
     const p = await one(module({ maps: { type: 'Scene', docs: [S('s', '厅', { img: 'modules/mod/A/%E5%9B%BE.webp', tiles: src('modules/other/a/1.png', 'worlds/w/a/1.png', 'somewhere/only.png', 'x/dup.png', 'modules/mod/none.png', 'icons/svg/a.svg', 'https://a.test/1.png'), flags: { plugin: { effect: 'TB: _A.webm|_B.webp' } } })] } }, {}, { 'm/a/图.webp': 'x', 'm/a/1.png': 'x', 'm/z/only.png': 'x', 'm/b/dup.png': 'x', 'm/c/dup.png': 'x' }))
     expect(p.assets.map((a) => a.path ?? a.state)).toEqual(['a/图.webp', 'external', 'a/1.png', 'z/only.png', 'ambiguous', 'missing', 'core', 'url'])
+  })
+})
+
+describe('照官方写法认全', () => {
+  it('官方能上传的格式、样式里的 url()、正文里的 PDF 都认；缺的照样报；声音的名字里带扩展名不当文件', async () => {
+    const html = '<a href="modules/mod/h.pdf">讲义</a><div style="background: url(&quot;modules/mod/bg.apng&quot;)"></div><p style="background:url(modules/mod/gone.tiff)"></p>'
+    const p = await one(module({ notes: { type: 'JournalEntry', docs: [J('j', '页', { pages: [{ type: 'pdf', src: 'modules/mod/a.pdf' }, { text: { content: html } }, { src: 'modules/mod/m.glb' }, { src: 'modules/mod/t.TIFF' }] })] }, music: { type: 'Playlist', docs: [{ _id: id('p'), name: '曲', sounds: [{ name: 'intro.mid', path: 'modules/mod/intro.mid' }] }] } }, {}, { 'm/a.pdf': 'x', 'm/h.pdf': 'x', 'm/bg.apng': 'x', 'm/m.glb': 'x', 'm/t.TIFF': 'x', 'm/intro.mid': 'x' }))
+    expect(p.assets.map((a) => [a.raw.split('/').pop(), a.state])).toEqual([['a.pdf', 'found'], ['h.pdf', 'found'], ['bg.apng', 'found'], ['gone.tiff', 'missing'], ['m.glb', 'found'], ['t.TIFF', 'found'], ['intro.mid', 'found']])
+  })
+  it('同类的别种写法：Markdown、不带引号、srcset、单引号、&amp;、文件名带 # 号；地址后面多出半截的不算接上', async () => {
+    const p = await one(module({ notes: { type: 'JournalEntry', docs: [J('j', '页', { pages: [{ text: { markdown: '![图](modules/mod/md.png) [册](<modules/mod/a b.pdf>)' } }, { text: { content: `<img src=modules/mod/u.png><img srcset="modules/mod/s1.png 1x, modules/mod/s2.png 2x"><img src='modules/mod/q&amp;a.png'>` } }, { src: 'modules/mod/map#1.webp' }, { src: 'modules/mod/u.png?v=2' }, { text: { content: `<a data-uuid='JournalEntry.${id('j')}'>a</a> @UUID[JournalEntry.${id('j')}.JournalEntryPage]{b}` } }] })] } }, {}, Object.fromEntries(['md.png', 'a b.pdf', 'u.png', 's1.png', 's2.png', 'q&a.png', 'map#1.webp'].map((f) => [`m/${f}`, 'x']))))
+    expect(p.assets.map((a) => a.path ?? `${a.state} ${a.raw}`)).toEqual(['md.png', 'a b.pdf', 'u.png', 's1.png', 's2.png', 'q&a.png', 'map#1.webp', 'u.png'])
+    expect(p.links.map((l) => [!!l.to, !!l.why])).toEqual([[true, false], [true, true]])
+  })
+  it('随机棋子图的星号：在写明的目录里配上的全带，不跑到别的目录；一个都没有才报缺；按文件名认的标出来', async () => {
+    const tok = (src: string): Row => ({ actorId: id('a'), texture: { src } })
+    const p = await one(module({ maps: { type: 'Scene', docs: [S('s', '厅', { tokens: [tok('modules/mod/tok/gob*.webp'), tok('worlds/w/tok/*'), tok('modules/mod/tok/orc*'), tok('modules/other/tok/gob*.webp'), tok('worlds/w/x/door.png')] }), S('t', '廊')] } }, {}, { 'm/tok/gob1.webp': 'x', 'm/tok/Gob2.webp': 'x', 'm/tok/elf.png': 'x', 'm/tok/deep/gob3.webp': 'x', 'm/gob4.webp': 'x', 'm/other/door.png': 'x' }))
+    expect(p.assets.map((a) => [a.state, a.path ?? a.paths, a.by])).toEqual([['found', ['tok/gob1.webp', 'tok/Gob2.webp'], undefined], ['found', ['tok/gob1.webp', 'tok/Gob2.webp', 'tok/elf.png'], 'path-tail'], ['missing', undefined, undefined], ['external', undefined, undefined], ['found', 'other/door.png', 'file-name']])
+    expect([...selectDocuments(p, { maps: [p.maps[0]!.record] })!.files].sort()).toEqual(['other/door.png', 'tok/Gob2.webp', 'tok/elf.png', 'tok/gob1.webp'])
+  })
+  it('相对写法从写它的那一件算起：同篇的另一页、场景里另一个区域、另一张图的区域；指的不在就写断', async () => {
+    const links = (...l: string[]): Row => ({ text: { content: l.map((x) => `@UUID[${x}]{x}`).join(' ') } })
+    const go = (...d: string[]): Row => ({ behaviors: [{ _id: id('b'), system: { destinations: d } }] })
+    const p = await one(module({ notes: { type: 'JournalEntry', docs: [J('j', '页', { pages: [{ _id: id('p1'), ...links(`.${id('p2')}`, `.${id('gone')}`, `..JournalEntryPage.${id('p2')}`, `..${id('k')}`) }, { _id: id('p2') }] }), J('k', '另一篇')] }, maps: { type: 'Scene', docs: [S('s', '厅', { regions: [{ _id: id('r1'), ...go(`..${id('r2')}`, `..${id('no')}`, `...${id('t')}.Region.${id('r9')}`, `...${id('t')}.Region.${id('no')}`) }, { _id: id('r2') }] }), S('t', '廊', { regions: [{ _id: id('r9') }] })] } }))
+    const got = p.links.map((l) => [l.to && p.records.get(l.to)!.value.name, l.part, !!l.why])
+    expect(got).toEqual([['页', `JournalEntryPage.${id('p2')}`, false], ['页', `JournalEntryPage.${id('gone')}`, true], ['页', `JournalEntryPage.${id('p2')}`, false], ['另一篇', undefined, false], ['厅', `Region.${id('r2')}`, false], ['厅', `Region.${id('no')}`, true], ['廊', `Region.${id('r9')}`, false], ['廊', `Region.${id('no')}`, true]])
   })
 })
 
@@ -102,9 +128,12 @@ describe('包里的文件一个不落', () => {
     expect(p.maps).toHaveLength(2); expect([...p.files.program].sort()).toEqual(['lang/en.json', 'look.css', 'scripts/main.js', 'scripts/more.mjs']); expect(p.files.database).toEqual(['packs/maps.db'])
     expect([...all.files].sort()).toEqual([...rest, 'a.webp', 'b.webp'].sort()); expect(p.files.unused.map((x) => x.path).sort()).toEqual(rest); expect(p.files.unused.find((x) => x.path === 'a-night.webp')!.bytes).toBe(3)
   })
-  it('只选一张不带没被引用的；勾了余料都带上，但只有另一张图用的图片不带；散放的 JSON、UVTT 拿不准归谁，照带', async () => {
-    const p = await one(input(two)), a = p.maps.find((m) => m.name === '甲图')!.record, few = selectDocuments(p, { maps: [a] })!, more = selectDocuments(p, { maps: [a], extras: true })!
+  it('只选一张不带没被引用的；勾了余料带上别的，场景 JSON（套在别的文件里的也算）、写明是另一张图的、UVTT、没读成的数据库不带，逐份写原因；全选照收', async () => {
+    const held = ['m.dd2vtt', 'packs/old.db', 'raw/all.json', 'raw/ancient.json', 'raw/b.json', 'raw/traps-b.json'], more1 = { 'm/packs/old.db': lines(scene), 'm/raw/all.json': { from: 'x', scenes: [scene], macros: [] }, 'm/raw/traps-b.json': { traps: [{ scene: scene._id }] }, 'm/raw/traps-a.json': { traps: [{ scene: id('a') }] }, 'm/raw/note.json': { name: '日志', text: `见 @UUID[Scene.${id('b')}]` }, 'm/raw/broken.json': '{', 'm/raw/ancient.json': { name: '乙图', img: 'x.jpg', grid: 100, walls: [{ c: [0, 0, 1, 1], sense: 1 }], lights: [] } }
+    const p = await one(input(two, more1)), rest = ['README.md', 'a-night.webp', 'module.json', 'raw/broken.json', 'raw/note.json', 'raw/other.json', 'raw/traps-a.json', 's.ogg'], a = p.maps.find((m) => m.name === '甲图')!.record, few = selectDocuments(p, { maps: [a] })!, more = selectDocuments(p, { maps: [a], extras: true })!
     expect([...few.files]).toEqual(['a.webp']); expect(few.leftoverFiles).toBe(rest.length); expect([...more.files].sort()).toEqual([...rest, 'a.webp'].sort()); expect(more.leftoverFiles).toBe(0)
+    for (const s of [few, more]) { expect(s.withheld.map((x) => x.path).sort()).toEqual(held); expect(s.withheld.every((x) => x.reason && x.bytes > 0)).toBe(true) }
+    const all = selectDocuments(p, { maps: 'all' })!; expect(held.every((x) => all.files.has(x))).toBe(true); expect(all.withheld).toEqual([])
   })
   it('数据库没读成、只读出一部分、有没上级的记录：那份数据库文件自己留着', async () => {
     const bad = input({ maps: two.maps }).map((f) => (f.path.endsWith('maps.db') ? { ...f, file: new Blob([`${lines(two.maps.docs[0])}\nxx`]) } : f)), p = await one(bad)
