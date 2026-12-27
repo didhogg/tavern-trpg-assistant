@@ -1179,6 +1179,8 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 
 /* 左栏【要素】的场景物件（单元 3A） */
 
+/* 核对期间只标不可用、不真禁用：禁用会丢键盘焦点，Esc 就关不掉弹窗了 */
+.mn-prev__repeats .trpg-btn[aria-disabled='true'] { color: var(--disabled-text); cursor: not-allowed; }
 .mn-prev__repeats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: var(--sp-2) 0; }
 .mn-prev__row.is-repeat { flex-wrap: wrap; }
 .mn-prev__row.is-repeat .mn-prev__name { flex: 1 0 100%; }

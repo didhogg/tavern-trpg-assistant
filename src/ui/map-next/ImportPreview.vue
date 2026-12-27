@@ -166,7 +166,7 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
     <p v-for="z in archives" :key="z.path" class="mn-prev__lead" data-testid="import-archive"><Icon name="package" :size="14" />{{ z.path }}（压缩包 · 展开 {{ z.entries }} 份）</p>
     <div v-if="repeats?.length" class="mn-prev__repeats" data-testid="import-repeats">
       <span>{{ repeats.length }} 张已经导过</span>
-      <button v-for="c in CHOICES" :key="c.id" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="readOnly || (c.id === 'overwrite' && repeats.some((x) => x.checking))" :data-testid="`import-repeat-all-${c.id}`" @click="emit('choose', null, c.id)">{{ c.all }}</button>
+      <button v-for="c in CHOICES" :key="c.id" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="readOnly" :aria-disabled="c.id === 'overwrite' && repeats.some((x) => x.checking)" :data-testid="`import-repeat-all-${c.id}`" @click="emit('choose', null, c.id)">{{ c.all }}</button>
       <p v-if="repeats.some((x) => x.action === 'overwrite')" class="mn-prev__note"><Icon name="info" :size="12" />覆盖会换掉 {{ repeats.filter((x) => x.action === 'overwrite').length }} 张图的底图和物件。只替换原文件带来的底图和物件，它们上面的修改也会被替换。自己加的和从别处搬来的内容保留。只有新版里消失的物件才会断开关联。笔记默认保留。导入后可以撤销。</p>
     </div>
     <ul v-if="rows.length" class="mn-prev__tree">
