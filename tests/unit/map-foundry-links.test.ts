@@ -70,6 +70,32 @@ describe('去重', () => {
   })
 })
 
+describe('同一张图几处都有，挂在哪', () => {
+  const adv = (k: string, name: string, maps: string[], x: Row = {}): Row => book(k, name, { folders: [F('f', '夹', 'Scene'), F('e', '本来就空', 'Scene'), F('up', '外夹', 'Scene'), F('in', '里夹', 'Scene', { folder: id('up') })], scenes: maps.map((m, i) => S(m, `图${m}`, { folder: id(i % 2 ? 'in' : 'f') })), ...x })
+  it('挂到装着最多张不同地图的那一处，不看先后；因此变空的文件夹和冒险不列，本来就空的照留；副本一步查得到列出的那条', async () => {
+    const p = await one(module({ book: { type: 'Adventure', docs: [adv('A', '分册一', ['1', '2'], { folders: [F('f', '夹', 'Scene'), F('up', '外夹', 'Scene'), F('in', '里夹', 'Scene', { folder: id('up') })] }), adv('B', '全本', ['1', '2', '3']), adv('C', '分册二', ['3'])] } }))
+    expect(show(p.mapTree)).toBe('book(全本(夹(图1 图3) 本来就空 外夹(里夹(图2))) 分册二(本来就空 外夹(里夹)))')
+    const copies = p.maps.flatMap((m) => m.also.map((u) => [u, m.record])); expect(copies).toHaveLength(3); expect([...p.copies].sort()).toEqual(copies.sort())
+  })
+  it('一样多才按读到的先后；日志按日志数算，和地图各算各的；合集顶层也算一处', async () => {
+    const p = await one(module({ book: { type: 'Adventure', docs: [book('A', '甲册', { scenes: [S('1', '图'), S('2', '图二')], journal: [J('j', '守则')] }), book('B', '乙册', { scenes: [S('1', '图'), S('9', '图九')], journal: [J('j', '守则'), J('k', '附录')] })] }, loose: { type: 'JournalEntry', docs: [J('j', '守则'), J('k', '附录'), J('m', '补遗')] } }))
+    expect([show(p.mapTree), show(p.noteTree)]).toEqual(['book(甲册(图 图二) 乙册(图九))', 'loose(守则 附录 补遗)'])
+  })
+})
+
+describe('旧写法按名字写的链接', () => {
+  it('写明合集的在那个合集里、没写合集的在本包同类型里，一字不差恰好一条才接并标明；带点号、空格的名字也认；几条、没有、外包的写断；原文存全', async () => {
+    const text = '@Compendium[mod.items.Der Abhang]{a} @Compendium[mod.items.St. Goar v1.2]{b} @Compendium[mod.items.两把]{c} @Compendium[mod.items.der abhang]{d} @Compendium[other.items.Der Abhang]{e} @Item[Der Abhang]{f} @Actor[Der Abhang]{g} @Item[只在乙]{h} @UUID[Item.' + id('i1') + '#一 节]{i}'
+    const p = await one(module({ notes: { type: 'JournalEntry', docs: [J('j', '页', { pages: [{ text: { content: text } }] })] }, items: { type: 'Item', docs: [{ _id: id('i1'), name: 'Der Abhang' }, { _id: id('i2'), name: 'St. Goar v1.2' }, { _id: id('i3'), name: '两把' }, { _id: id('i4'), name: '两把' }] }, more: { type: 'Item', docs: [{ _id: id('i5'), name: '只在乙' }] } }))
+    expect(p.links.map((l) => [l.raw, l.to ? p.records.get(l.to)!.id : l.why, l.by])).toEqual([['@Compendium[mod.items.Der Abhang]', id('i1'), 'name'], ['@Compendium[mod.items.St. Goar v1.2]', id('i2'), 'name'], ['@Compendium[mod.items.两把]', expect.stringContaining('2 条'), undefined], ['@Compendium[mod.items.der abhang]', expect.stringContaining('没有'), undefined], ['@Compendium[other.items.Der Abhang]', expect.stringContaining('other'), undefined], ['@Item[Der Abhang]', id('i1'), 'name'], ['@Actor[Der Abhang]', expect.stringContaining('没有'), undefined], ['@Item[只在乙]', id('i5'), 'name'], [`Item.${id('i1')}#一 节`, id('i1'), undefined]])
+  })
+})
+
+it('没被任何资料引用的图片、音频、UVTT 列出路径和字节数，不改收取范围', async () => {
+  const p = await one(module({ maps: { type: 'Scene', docs: [S('s', '厅', { img: 'modules/mod/a.webp' })] } }, {}, { 'm/a.webp': 'x', 'm/b/night.webp': 'xyz', 'm/c.dd2vtt': '{}', 'm/s.ogg': 'xx', 'm/readme.md': 'x', 'm/x.js': 'x' }))
+  expect(p.unused).toEqual([{ path: 'b/night.webp', bytes: 3 }, { path: 'c.dd2vtt', bytes: 2 }, { path: 's.ogg', bytes: 2 }]); expect([...selectDocuments(p, { maps: 'all' })!.files]).toEqual(['a.webp'])
+})
+
 describe('选图三态', () => {
   const pack = (): ReturnType<typeof module> => module({ book: { type: 'Adventure', docs: [book('ad', '冒险', { folders: [F('f', '甲夹', 'Scene'), F('g', '乙夹', 'Scene'), F('jf', '日志夹', 'JournalEntry')], combats: [{ _id: id('c'), name: '遭遇' }],
     scenes: [S('a', '甲图', { folder: id('f'), notes: [{ entryId: id('j'), pageId: id('p1') }], img: 'modules/mod/a.webp', regions: [{ behaviors: [{ system: { destinations: [`Scene.${id('b')}.Region.${id('r')}`] } }] }] }), S('b', '乙图', { folder: id('g'), notes: [{ entryId: id('j'), pageId: id('p2') }], img: 'modules/mod/b.webp', regions: [{ _id: id('r') }] })],
@@ -108,6 +134,9 @@ describe.skipIf(!existsSync(SAMPLES))('真实旧库的引用', () => {
     }
     expect(hit).toBeGreaterThan(0); expect(miss).toBeGreaterThan(0)
     const actors = p.links.filter((l) => l.field.endsWith('actorId')); expect(actors).toHaveLength(10); expect(actors.every((l) => !l.to && l.why)).toBe(true)
+    // 正文里按名字写的那一条：@Compendium[包.合集.名字]，名字从原文件里自己找
+    const named = p.links.filter((l) => l.by === 'name'); expect(named).toHaveLength(1)
+    const [, pack, name] = /^@Compendium\[murkwurst-is-burning\.([^.]+)\.(.+)\]$/.exec(named[0]!.raw)!; expect([...last.values()].filter((j) => j.name === name).map((j) => j._id)).toEqual([p.records.get(named[0]!.to!)!.id]); expect(p.records.get(named[0]!.to!)!.pack).toBe(pack)
     for (const r of p.records.values()) if (r.type === 'Scene') for (const f of fvttFileRefs(r.value)) expect(p.assets.some((a) => a.from === r.uid && a.raw === f.src), f.src).toBe(true)
   }, 30_000)
 })

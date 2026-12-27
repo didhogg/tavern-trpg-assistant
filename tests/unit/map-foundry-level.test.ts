@@ -52,6 +52,12 @@ describe('真实新库逐条对官方解包', () => {
     // 树上每张图站的位置 = 它的文件夹链
     const walk = (l: readonly TreeNode[], at: string[]): Array<[string, string]> => l.flatMap((n) => (n.kind === 'doc' ? [[n.key, at.join('/')] as [string, string]] : walk(n.children, n.kind === 'folder' ? [...at, n.name] : at)))
     const placed = walk(p.mapTree, []); expect(placed.map((x) => x[0]).sort()).toEqual(p.maps.map((m) => m.record).sort()); for (const [u, at] of placed) expect(at).toBe(chain(rec(u).parent!, rec(u).value.folder).join('/'))
+    // 有一本装着全部 112 张：全挂在那本的文件夹里，别的分册不留空壳；副本一步查到列出的那条
+    const full = books.filter((b) => new Set(members(b.uid, 'Scene').map((s) => s.id)).size === want.unique); expect(full).toHaveLength(1)
+    expect(p.maps.every((m) => rec(m.record).parent === full[0]!.uid)).toBe(true); expect(placed.every((x) => x[1] !== '')).toBe(true)
+    expect(p.mapTree.flatMap((n) => n.children.map((c) => c.record))).toEqual([full[0]!.uid])
+    expect(p.copies.size).toBe(p.maps.concat(p.notes).reduce((n, m) => n + m.also.length, 0)); for (const [u, to] of p.copies) expect(canon(rec(u).value)).toBe(canon(rec(to).value))
+    const isListed = new Set([...p.maps, ...p.notes].map((m) => m.record)); for (const l of p.links) if (l.to && /^(Scene|JournalEntry)$/.test(rec(l.to).type)) expect(isListed.has(p.copies.get(l.to) ?? l.to)).toBe(true)
     const from = (b: string, f: RegExp) => p.links.filter((l) => f.test(l.field) && rec(l.from).parent === b)
     expect(books.map((b) => { const l = from(b.uid, /^notes\.\d+\.entryId$/); return [b.id, l.length, l.filter((x) => x.to && !x.why && rec(x.to).parent === b.uid).length] }).sort()).toEqual(want.pins)
     const macros = p.links.filter((l) => /behaviors\.\d+\.system\.uuid$/.test(l.field) && l.raw.startsWith('Macro.')); expect([macros.length, macros.filter((l) => l.to && rec(l.to).parent === rec(l.from).parent).length]).toEqual(want.macros)
@@ -86,6 +92,11 @@ describe('真实新库的关系', () => {
     const { p } = await read(at('v11-DSA5声音/dsa5_introduction-HEAD')), scenes = [...p.records.values()].filter((r) => r.type === 'Scene'), sounds = scenes.flatMap((s) => (s.value.sounds as Row[]).map((x) => [s.uid, x.path as string]))
     expect(sounds.length).toBeGreaterThan(0)
     for (const [u, path] of sounds) expect(p.assets.some((x) => x.from === u && x.raw === path && x.state === (/^modules\/dsa5-introduction\//.test(path!) ? 'found' : 'external')), path).toBe(true)
+    // 旧写法按名字写的：自己从原文里数，名字在写明的合集里恰好一条的都要接上
+    const texts: string[] = [], all = (v: any): void => { if (typeof v === 'string') texts.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(all) }, top = [...p.records.values()]; for (const r of top) all(r.value)
+    const wanted = texts.flatMap((t) => [...t.matchAll(/@Compendium\[dsa5-introduction\.([^.\]]+)\.([^\]]+)\]/g)]).filter((m) => !/^[A-Za-z0-9]{16}$/.test(m[2]!) && top.filter((r) => r.pack === m[1] && r.type !== 'Folder' && r.value.name === m[2]).length === 1)
+    const named = p.links.filter((l) => l.by === 'name' && l.raw.startsWith('@Compendium[')); expect(wanted.length).toBeGreaterThan(0); expect(named.map((l) => l.raw).sort()).toEqual(wanted.map((m) => m[0]).sort())
+    for (const l of named) expect(l.raw.endsWith(`.${String(p.records.get(l.to!)!.value.name)}]`)).toBe(true)
     const pins = p.links.filter((l) => /^notes\.\d+\.entryId$/.test(l.field)); expect(pins.length).toBeGreaterThan(0)
     for (const l of pins) if (l.to) expect(p.records.get(l.to)!.pack.includes('introductionen')).toBe(p.records.get(l.from)!.pack.includes('introductionen'))
   }, 60_000)
