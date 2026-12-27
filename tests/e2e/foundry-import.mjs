@@ -23,7 +23,7 @@ const SAMPLES = {
   fail: { folder: join(samples, 'v14-ADayAt'), shots: engine === 'webkit' ? [] : ['流畅档', '高画质', '窄屏'], walk: 'fail' },
   levels: { folder: join(samples, 'v14-Zeitgeist区域和声音'), shots: engine === 'webkit' ? [] : ['头顶盖灯'], walk: 'levels' },
   daynight: { file: process.env.UVTT_DIR && ['cave day', 'cave night', 'cave lit'].map((n) => join(process.env.UVTT_DIR, `${n}.dd2vtt`)), shots: [], walk: 'daynight' },
-  pl: { book: 'PL', shots: [], walk: 'pl' },
+  pl: { book: 'PL', shots: ['轮廓'], walk: 'pl' },
   view: { folder: join(samples, process.env.VIEW_SAMPLE ?? 'v14-Sablewood整本冒险带棋子'), shots: ['挑图', '挑两张', '画面', '其余资料', '原文', '图钉笔记', '出现在', '跳回地图', '勾掉灯标'], view: true },
 }
 /** 单元 3 · C2 光影走查。 */
@@ -257,8 +257,12 @@ const WALKS = {
     const all = Object.entries(seen), night = all.find(([n]) => /night/i.test(n))?.[1], day = all.find(([n]) => /day/i.test(n))?.[1], baked = all.find(([n]) => /lit/i.test(n))?.[1]
     check('夜晚比白天暗', !!night?.光层 && !!day && night.画面亮度 < day.画面亮度, seen)
     check('画进图里的那版：◐ 在、默认不叠光', !!baked && !baked.光层 && !!baked.开关, baked)
+    const pickVersion = async (re) => { await ev(`map.switchLevelVersion(map.current._id, map.level._id, ${JSON.stringify(scene.versions.find((v) => re.test(v.name)).id)})`); await page.waitForTimeout(3000) }
+    await pickVersion(/lit/i); const hint = (await lit(page)).title; await page.getByTestId('map-light-toggle').click(); await page.waitForTimeout(3000)
+    const opened = await lit(page); await pickVersion(/night/i); const nightNow = await lit(page)
+    check('点开画好的那版才叠光；别的版本的开关不变', hint.startsWith('这张图已经画好了光影') && opened.layer && nightNow.layer, { hint, opened, nightNow })
   },
-  async pl({ page, ev, T, check, out }) {
+  async pl({ page, ev, T, check, out, shot }) {
     await page.route((u) => /^https?:$/.test(u.protocol) && !/^(127\.0\.0\.1|localhost|host\.store)$/.test(u.hostname), (r) => {
       const p = decodeURIComponent(new URL(r.request().url()).pathname), i = p.search(/\/(adventure|book|covers)\//), f = i >= 0 && !p.includes('/data/') ? join(IMG, p.slice(i + 1)) : ''
       return f && existsSync(f) && /\.(webp|png|jpe?g)$/i.test(f) ? r.fulfill({ path: f, headers: { 'access-control-allow-origin': '*' } }) : r.continue() // 本机有的图不走网；数据和文件清单照常取
@@ -277,6 +281,25 @@ const WALKS = {
     const now = await lit(page)
     check('Map 1.1 有光、有 ◐', now.layer && now.toggle && !now.disabled, now)
     out.导入提示 = await ev(`S('toast').toasts.map((t) => t.message).join('|')`)
+    // 返修 J1、J3：点房间空地选中图钉、描出房间；同一处接着点过完一轮取消选中，双击不换
+    await ev(`(S('toast').toasts.splice(0), 1)`)
+    const spot = await ev(`(() => { const s = map.current, r = ${root$}, box = r.querySelector('[data-testid="map-light"]'), [ox, oy, k] = box.dataset.at.split(',').map(Number), h = r.querySelector('.mn-canvas__host').getBoundingClientRect(), cell = s.grid?.size || 100, off = (side) => Math.ceil((side * (s.padding ?? 0)) / cell) * cell
+      const busy = [...map.sceneObjects.paint.filter((i) => i.shape.type === 'point'), ...map.sceneObjects.paint.filter((i) => i.shape.type === 'segment').flatMap((i) => [{ shape: { x: (i.shape.c[0] + i.shape.c[2]) / 2, y: (i.shape.c[1] + i.shape.c[3]) / 2 } }])]
+      for (const room of map.objectItems.regions.filter((x) => x.own)) { const ring = room.polygons[0], cx = ring.reduce((n, p) => n + p[0], 0) / ring.length, cy = ring.reduce((n, p) => n + p[1], 0) / ring.length
+        for (const [dx, dy] of [[0, 0], [60, 40], [-60, -40], [40, -60]]) { const x = cx + dx, y = cy + dy, sx = h.left + ox + x * k, sy = h.top + oy + y * k
+          if (busy.every((b) => Math.hypot(b.shape.x - x, b.shape.y - y) * k > 40) && sx > h.left + 200 && sx < h.right - 200 && sy > h.top + 150 && sy < h.bottom - 150) return { x: sx, y: sy } } }
+      return null })()`)
+    if (!spot) { check('找得到房间里的空地', false); return }
+    const picked = () => ev(`[map.pickedThing, map.selected?.kind ?? null, !!map.overlapCard]`)
+    await page.mouse.click(spot.x, spot.y); await page.waitForTimeout(900)
+    const first = await picked(), ring = await page.evaluate(`document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('.mn-selring').length`)
+    check('点房间空地选中图钉、房间描边、不弹卡', String(first[0]).startsWith('notes:') && !first[2] && ring > 0, { first, ring })
+    await shot('轮廓')
+    const seen = [first[0]]
+    for (let i = 0; i < 6 && seen.at(-1); i++) { await page.waitForTimeout(700); await page.mouse.click(spot.x, spot.y); await page.waitForTimeout(500); seen.push((await picked())[0]) }
+    check('接着点同一处：过完一轮取消选中', seen.at(-1) === null && new Set(seen).size === seen.length, seen)
+    await page.waitForTimeout(700); await page.mouse.dblclick(spot.x, spot.y); await page.waitForTimeout(900)
+    check('双击的第二下不换下一个', (await picked())[0] === first[0], await picked())
   },
 }
 
