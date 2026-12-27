@@ -8,7 +8,9 @@ import { openSaveToShelf } from './tree-dialogs'
 import { atlasesOf, scenesIn } from '../../core/map/atlas'
 import type { ImportAnalysis } from '../../core/map/content/import'
 import { nothingToWrite, withoutSkipped, type VttBatch } from '../../core/map/content/vtt-plan'
-import { assign, basesInto, fileKind, rename, setPendingParent, unassign, type DropTarget } from '../../core/map/content/plan-edit'
+import PackPicker, { type PackPick } from './PackPicker.vue'
+import type { FoundryPackage } from '../../core/map/content/foundry-package'
+import { assign, basesInto, carryEdits, fileKind, rename, setPendingParent, unassign, type DropTarget } from '../../core/map/content/plan-edit'
 import type { ImportPlan, Ref } from '../../core/map/content/plan'
 import { levelHasBase, levelsOf } from '../../core/map/data'
 import { parseGridFromFilename } from '../../core/map/grid'
@@ -55,6 +57,23 @@ const phase = ref<'idle' | 'analyzing' | 'preview' | 'placing'>('idle')
 const failure = ref('')
 const analysis = shallowRef<ImportAnalysis | null>(null)
 const plan = shallowRef<ImportPlan | null>(null)
+/** 模组包挑地图：full = 全选那一份分析；picks = 改过的勾选。算完前确认键灰着，只认最后一次。 */
+const full = shallowRef<ImportAnalysis | null>(null), picks = shallowRef<ReadonlyMap<FoundryPackage, PackPick>>(new Map()), picking = ref(false)
+let pickTurn = 0
+const pickOf = (pkg: FoundryPackage): PackPick => picks.value.get(pkg) ?? { off: new Set(), extras: false }
+async function onPackPick(pkg: FoundryPackage, pick: PackPick): Promise<void> {
+  const from = full.value
+  if (!from) return
+  picks.value = new Map(picks.value).set(pkg, pick)
+  const turn = ++pickTurn
+  picking.value = true
+  try {
+    const got = await map.choosePacks(from, picks.value)
+    if (turn !== pickTurn || full.value !== from) return
+    analysis.value = got
+    replan(true)
+  } catch (e) { if (turn === pickTurn) failure.value = `没能按这个挑法重新算：${said(e)}` } finally { if (turn === pickTurn) picking.value = false }
+}
 /** 放进已有的图时：每份新资料在图上对上了几条（和落地同一个核对）。null = 还没核对 / 不是放进已有的图。 */
 const hits = shallowRef<ReadonlyMap<string, number> | null>(null), joining = ref(false)
 let joinTurn = 0
@@ -104,7 +123,8 @@ const whereText = computed(() => (isNew.value
   : `「${intoScene.value?.name ?? ''}」${intoLevel.value ? ` · ${intoLevel.value.name || '未命名层'}` : ' 整张图'}`))
 const atlasNameBad = computed(() => form.value.atlas === NEW_ATLAS_CHOICE && !form.value.newAtlasName.trim())
 
-function replan(): void {
+/** repicked = 换了挑图的勾选：改过的名字、上级、已导过的图怎么办带过来。 */
+function replan(repicked = false): void {
   const a = analysis.value
   if (!a) return
   try {
@@ -124,7 +144,9 @@ function replan(): void {
     // 从「添加底图…」进来、那一层还没有底图：瓦片包、链接直接当那一层的底图，不另加一层
     if (form.value.into !== NEW_MAP_CHOICE && form.value.level) p = basesInto(p, form.value.into, form.value.level, !!intoLevel.value && !levelHasBase(intoLevel.value) && !map.basesOn(form.value.into, form.value.level).length)
     // 用户在预览里挑过的（放不放笔记、上下翻）换了落点照样算数
-    const before = plan.value, kept = { ...p, ...(before?.tableNotes ? { tableNotes: before.tableNotes } : {}), ...(before?.links ? { links: before.links } : {}), ...(before?.vtt ? { vtt: before.vtt } : {}) }
+    const before = plan.value
+    if (repicked && before) p = carryEdits(before, p)
+    const kept = { ...p, ...(before?.tableNotes ? { tableNotes: before.tableNotes } : {}), ...(before?.links ? { links: before.links } : {}), ...(before?.vtt && !repicked ? { vtt: before.vtt } : {}) }
     plan.value = asChosen(a, before ? flipsOf(a, before).filter((f) => f.flipped).reduce((acc, f) => setFlip(acc, f, true), kept) : kept)
     failure.value = ''
   } catch (e) { failure.value = said(e) }
@@ -233,6 +255,7 @@ async function readInputs(inputs: ImportInput[]): Promise<void> {
     }
     pkgs.value = blocks
     analysis.value = r.analysis
+    full.value = r.analysis; picks.value = new Map(); picking.value = false; pickTurn++
     if (r.analysis) replan()
     phase.value = 'preview'
   } catch (e) {
@@ -346,7 +369,7 @@ const packMaps = computed(() => packs.value.reduce((n, b) => n + b.choice!.ids.l
 /** 散文件这一块会建几张图（放进已有的图时按加几层算）。 */
 /** 跳过的已导图不算。 */
 const fileMaps = computed(() => { const p = plan.value && withoutSkipped(plan.value, vttEntries.value); return p ? (p.maps.length || p.levels.length) : 0 })
-const canConfirm = computed(() => phase.value === 'preview' && overwriteReady.value && !joining.value && !map.readOnly && !packsBad.value && (packMaps.value > 0 || (!nothing.value && !allSkipped.value && !problems.value.length && !atlasNameBad.value)) && !(problems.value.length && !nothing.value))
+const canConfirm = computed(() => phase.value === 'preview' && !picking.value && overwriteReady.value && !joining.value && !map.readOnly && !packsBad.value && (packMaps.value > 0 || (!nothing.value && !allSkipped.value && !problems.value.length && !atlasNameBad.value)) && !(problems.value.length && !nothing.value))
 const mixed = computed(() => pkgs.value.length > 0 && !!analysis.value)
 /** 「将导入：1 张图、2 张表」，没有的不写。 */
 const summary = computed(() => { const maps = packMaps.value + (analysis.value && !nothing.value ? fileMaps.value : 0), sheets = analysis.value && !nothing.value ? tableCount.value : 0; return [maps ? `${maps} 张图` : '', sheets ? `${sheets} 张表` : ''].filter(Boolean).join('、') })
@@ -482,6 +505,7 @@ async function confirm(): Promise<void> {
 async function dropAnalysis(): Promise<void> {
   const a = analysis.value
   analysis.value = null; plan.value = null; hits.value = null; joinTurn++; joining.value = false
+  full.value = null; picks.value = new Map(); pickTurn++; picking.value = false
   if (a && !landed) { try { await map.discardAnalysis(a) } catch (e) { toast.push('error', `清理这次读到的文件没成功：${said(e)}`) } }
 }
 async function cancel(): Promise<void> {
@@ -575,6 +599,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
         <p v-if="analysis?.problems.length" class="trpg-field__hint mn-form__hint" data-testid="import-problems"><Icon name="info" :size="14" />{{ analysis.problems.join('；') }}</p>
         <ul v-if="problems.length" class="mn-import__issues" data-testid="import-issues"><li v-for="p in problems" :key="p" class="trpg-field__err"><Icon name="warning" :size="14" />{{ p }}</li></ul>
         <FlipPreview v-for="f in flips" :key="f.source" :flip="f" :name="nameOfSource(f.source)" :picture="pictureOf(f)" :points="flipPoints(f)" :read-only="map.readOnly || phase === 'placing'" @set="(on) => onFlip(f, on)" />
+        <PackPicker v-for="x in full?.picker?.packs ?? []" :key="x.bundle.id" :title="x.bundle.title" :pkg="x.pkg" :pick="pickOf(x.pkg)" :disabled="map.readOnly || phase !== 'preview'" @change="onPackPick(x.pkg, $event)" />
         <ImportPreview v-if="view" :view="view" :tables="tables" :links="links" :picked="plan?.links" :into="!isNew" :joined="joined" :repeats="repeatRows" @choose="onChoose" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :archives="analysis.archives" :read-only="map.readOnly || phase === 'placing'" @table="onTable" @link="onLink" @retry="retryRead" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" @edit="onEdit" @alone="onAlone" @add-files="onAddFiles" />
         <p v-if="changed" class="trpg-field__hint mn-form__hint" role="status" data-testid="import-changed"><Icon name="warning" :size="14" />要改动的内容变了，请重新核对</p>
         <LossList v-if="loss" v-model="withNotes" :what="{ refs: batch!.gone }" :loss="loss" />

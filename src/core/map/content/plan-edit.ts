@@ -422,3 +422,21 @@ export function basesInto(plan: ImportPlan, scene: string, level: string, empty:
   const puts = l.bases!.map((b, i) => ({ source: baseSource(b), as: 'base' as const, map: { id: scene }, level: { id: level }, ...(endOf(b).item !== undefined ? { item: endOf(b).item! } : {}), ...(several ? { order: i } : {}) }))
   return { ...plan, levels: plan.levels.filter((x) => x !== l), puts: [...puts, ...plan.puts.map((x) => (x.as === 'data' && x.level && isKey(x.level) && x.level.key === l.key ? { ...x, level: { id: level } } : x))] }
 }
+
+/**
+ * 换了挑图的勾选、计划重排以后，把用户在预览里改过的带过来：待建图的名字、上级，已经导过的图怎么办。
+ * 按「哪份来源的哪个场景」认同一张图（临时编号每次都是新的）；上级那张这次没挑 = 用重排出来的。
+ */
+export function carryEdits(before: ImportPlan, next: ImportPlan): ImportPlan {
+  const of = (m: ImportPlan['maps'][number]): string => (m.fvtt ? `${m.fvtt.source}|${m.fvtt.scene}` : '')
+  const old = new Map(before.maps.flatMap((m) => (of(m) ? [[of(m), m] as const] : []))), idOf = new Map(next.maps.flatMap((m) => (of(m) ? [[of(m), m.key] as const] : [])))
+  const keyIn = (k: string): string | undefined => { const m = before.maps.find((x) => x.key === k); return m ? idOf.get(of(m)) : undefined }
+  const maps = next.maps.map((m) => {
+    const was = old.get(of(m))
+    if (!was) return m
+    const parent = was.parent && 'key' in was.parent ? (keyIn(was.parent.key) ? { key: keyIn(was.parent.key)! } : m.parent) : was.parent
+    return { ...m, name: was.name, parent }
+  })
+  const vtt = before.vtt && Object.fromEntries(Object.entries(before.vtt).flatMap(([k, v]) => { const to = keyIn(k); return to ? [[to, v] as const] : [] }))
+  return { ...next, maps, ...(vtt ? { vtt } : {}) }
+}

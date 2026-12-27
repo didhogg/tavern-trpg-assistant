@@ -3,6 +3,7 @@
 //   这里不建场景、不写存档：只交回分析结果和「怎么放」的方案（纯数据），落地时 store 用已有的建图 / 加层 / 换底图动作 + 写来源记录。
 //   谁都不认得的文件也照样保存成一条「没有读取器」的来源（原件随存档 / 地图包带走），不丢、不冒充读出来了。
 import { packInputs, packRelations, type PackBundle, type PackSourceRef } from './foundry-import'
+import type { FoundryPackage } from './foundry-package'
 import type { BookImport } from '../book-cut'
 import type { Bounds } from '../layers'
 import { docId } from '../ids'
@@ -50,6 +51,8 @@ export interface ImportAnalysis {
   hints?: Record<string, PageHint>
   /** 模组包来的来源（来源编号 → 它是包里哪一部分）：确认时照它存文件。 */
   packs?: Map<string, PackSourceRef>
+  /** 能挑地图的模组包：原样解析好的包和全选时的那份打包（reselectPacks 用）；inputs = 这批散文件。 */
+  picker?: { packs: ReadonlyArray<{ pkg: FoundryPackage; bundle: PackBundle }>; inputs: readonly ImportInput[] }
   problems: string[]
 }
 
@@ -164,5 +167,39 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
   const eyes = typeof document === 'undefined' ? undefined : browserEyes(out, inputs, svc.reader(), signal)
   out.relations = await atStep('对位置', () => relationsOf(out, async (source, item) => ((await svc.withItem(loaded[source]!, item)).objects.get(item) ?? []).map((o) => o.value), eyes), signal)
   for (const bundle of origin.packs ?? []) packRelations(out.relations, bundle, (entry) => docs.find((x) => x.entry === entry)!.id)
+  return out
+}
+
+/**
+ * 换勾选（单元 3C §4）：full = 全选那一份分析。chosen 只给改过勾选的包（键 = full 里那份打包；null = 这个包一张不挑）。
+ * 场景来源原样留着；日志、其余资料两条编号不变、内容重算。新存的原件记进同一份 fresh。没改过的包 = 原样。
+ */
+export async function reselectPacks(svc: MapContentService, full: ImportAnalysis, chosen: ReadonlyMap<PackBundle, PackBundle | null>, signal?: AbortSignal): Promise<ImportAnalysis> {
+  if (!chosen.size || !full.packs) return full
+  const packs = new Map<string, PackSourceRef>(), docs: SourceDoc[] = [], redo: Array<{ at: number; json: string }> = []
+  for (const d of full.docs) {
+    const ref = full.packs.get(d.id)
+    if (!ref || !chosen.has(ref.bundle)) { docs.push(d); if (ref) packs.set(d.id, ref); continue }
+    const bundle = chosen.get(ref.bundle), part = bundle?.parts.find((p) => p.entry === ref.part.entry)
+    if (!bundle || !part) continue
+    packs.set(d.id, { bundle, part })
+    if (part.json !== ref.part.json) redo.push({ at: docs.length, json: part.json })
+    docs.push(d)
+  }
+  const kept = new Set(docs.map((d) => d.id)), only = <T>(o: Record<string, T> | undefined): Record<string, T> => Object.fromEntries(Object.entries(o ?? {}).filter(([id]) => kept.has(id)))
+  const files = [...full.files], states = new Map(full.states.map((s) => [s.id, s])), loaded = only(full.loaded), vtt = only(full.vtt), facts = only(full.facts)
+  for (const r of redo) {
+    signal?.throwIfAborted()
+    const got = await svc.reader().ingest([{ path: docs[r.at]!.entry, file: new Blob([r.json], { type: 'application/json' }) }], true)
+    full.fresh.push(...got.added)
+    const doc = docs[r.at] = { ...docs[r.at]!, files: got.files }, state = await svc.state(doc, docs, { build: true, ...(signal ? { signal } : {}) })
+    if (!state.read.ok) throw new Error(`「${doc.name}」没读成：${state.read.reason}`)
+    files.push(...got.files); states.set(doc.id, state); loaded[doc.id] = await svc.open(doc, docs); facts[doc.id] = await factOf(svc, state, loaded[doc.id])
+    if (vtt[doc.id]) vtt[doc.id] = { scenes: [], journal: loaded[doc.id]!.items.find((i) => i.key === 'journal')?.count ?? 0 }
+  }
+  const out: ImportAnalysis = { ...full, files, docs, states: docs.map((d) => states.get(d.id)!), loaded, vtt, facts, packs }
+  const eyes = typeof document === 'undefined' ? undefined : browserEyes(out, full.picker?.inputs ?? [], svc.reader(), signal)
+  out.relations = await relationsOf(out, async (source, item) => ((await svc.withItem(loaded[source]!, item)).objects.get(item) ?? []).map((o) => o.value), eyes)
+  for (const bundle of new Set([...packs.values()].map((x) => x.bundle))) packRelations(out.relations, bundle, (entry) => docs.find((x) => x.entry === entry)!.id)
   return out
 }

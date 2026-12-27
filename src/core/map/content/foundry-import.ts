@@ -185,3 +185,33 @@ export function alreadyThere(doc: SourceDoc, existing: readonly SourceDoc[], as:
   const hash = (d: SourceDoc): string | undefined => d.files.find((f) => f.path === d.entry)?.hash
   return existing.some((x) => x.package?.id === doc.package?.id && x.uses.some((u) => u.as === as) && hash(x) === hash(doc) && (as !== 'notes' || hasNotes(x.id)))
 }
+
+/** 挑图那棵树的一行：作者的分组 / 合集 / 冒险 / 文件夹，或一张图（map = 场景记录号）。只留带地图的枝。 */
+export interface PickNode { key: string; name: string; map?: string; levels: number; pins: number; notes: number; children: PickNode[] }
+export function packTree(pkg: FoundryPackage): PickNode[] {
+  const maps = new Set(pkg.maps.map((m) => m.record))
+  const walk = (list: readonly TreeNode[]): PickNode[] => list.flatMap((n): PickNode[] => {
+    if (n.kind === 'doc') {
+      const uid = n.record ? pkg.copies.get(n.record) ?? n.record : ''
+      if (!maps.has(uid)) return []
+      const v = pkg.records.get(uid)!.value, pins = (Array.isArray(v.notes) ? v.notes : []).filter(isDoc)
+      return [{ key: n.key, name: n.name, map: uid, levels: Array.isArray(v.levels) && v.levels.length ? v.levels.length : 1, pins: pins.length, notes: new Set(pins.map((p) => p.entryId).filter(Boolean)).size, children: [] }]
+    }
+    const children = walk(n.children)
+    return children.length ? [{ key: n.key, name: n.name, levels: 0, pins: 0, notes: 0, children }] : []
+  })
+  return walk(pkg.mapTree)
+}
+/** 记录的类型叫什么（挑图的余料行、其余资料页共用）。 */
+export const DOC_LABELS: Record<string, string> = { JournalEntry: '日志', Actor: '角色', Item: '物品', Macro: '宏', RollTable: '随机表', Playlist: '歌单', Cards: '牌组', Scene: '场景', Adventure: '冒险', Combat: '战斗', Folder: '文件夹', ChatMessage: '聊天记录', ActiveEffect: '效果' }
+export const docLabel = (type: string): string => DOC_LABELS[type] ?? type
+/** 只挑了 maps 这几张时，没带上的东西有哪些：「日志 3 · 角色 2」。 */
+export function leftoverLine(pkg: FoundryPackage, maps: readonly string[]): string {
+  const got = selectDocuments(pkg, { maps: [...maps] })
+  return got ? Object.entries(got.leftovers).map(([k, n]) => `${docLabel(k)} ${n}`).join(' · ') : ''
+}
+/** 已经在笔记库里的那几篇（同一模组、同一条记录、原文一样）：分几次挑图时不重复放。have = 记录号 → 原文。 */
+export function newEntries(entries: readonly Doc[], records: readonly string[], values: ReadonlyMap<string, Doc>, have: ReadonlyMap<string, string>): { entries: Doc[]; records: string[] } {
+  const keep = records.map((_, i) => i).filter((i) => have.get(records[i]!) !== JSON.stringify(values.get(records[i]!)))
+  return { entries: keep.map((i) => entries[i]!), records: keep.map((i) => records[i]!) }
+}

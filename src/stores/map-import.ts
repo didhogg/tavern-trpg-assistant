@@ -10,14 +10,14 @@ import { analyzeLocation, type LocationAccess } from '../core/map/content/locati
 import { browserNet, fetchBytes } from '../core/map/content/net'
 import { sniffImageMime } from '../core/files/images'
 import type { SourceLocation } from '../core/map/sources/types'
-import { analyzeImport, type ImportAnalysis, type ImportInput, type LibraryMapId } from '../core/map/content/import'
+import { analyzeImport, reselectPacks, type ImportAnalysis, type ImportInput, type LibraryMapId } from '../core/map/content/import'
 import { homeOf, imagesOf, sourceCan } from '../core/map/content/home'
 import { handTo, joinExisting, type ExistingHost } from '../core/map/content/join-existing'
 import type { HostHint } from '../core/map/content/relate-tables'
 import { buildPlan } from '../core/map/content/build-tree'
 import { prepareInputs } from '../core/map/content/archive'
-import { analyzeFoundry } from '../core/map/content/foundry-package'
-import { alreadyThere, packBundle, packJournal, sourcePaths } from '../core/map/content/foundry-import'
+import { analyzeFoundry, selectDocuments, type FoundryPackage } from '../core/map/content/foundry-package'
+import { alreadyThere, newEntries, packBundle, packJournal, sourcePaths, storedNotes, type PackBundle } from '../core/map/content/foundry-import'
 import { marked, relinkPack } from '../core/map/content/foundry-relink'
 import { packPath } from '../core/map/content/foundry-inputs'
 import { levelReader, LEVEL_WORKER } from '../core/map/sources/foundry-db/client'
@@ -196,11 +196,47 @@ export function useMapImport(d: Deps) {
     const a = await batch(signal, async (svc, on, sig, onFail) => {
       on('认模组包', 0, 1)
       const found = await analyzeFoundry(prepared.inputs, { level: d.level ?? levelReader(svc.fileUrl(LEVEL_WORKER)), ...(sig ? { signal: sig } : {}) })
-      const got = await analyzeImport(svc, found.loose, on, sig, onFail, { packs: found.packages.map((p) => packBundle(p)) })
+      const packs = found.packages.map((pkg) => ({ pkg, bundle: packBundle(pkg) }))
+      const got = await analyzeImport(svc, found.loose, on, sig, onFail, { packs: packs.map((x) => x.bundle) })
+      if (packs.length) got.picker = { packs, inputs: found.loose }
       // 没认成模组的原因（只有清单、世界存档…）照实写
       return { ...got, problems: [...found.issues.map((i) => i.reason), ...got.problems] }
     })
     return { analysis: { ...a, ...(prepared.refused.length ? { refused: prepared.refused } : {}), ...(prepared.archives.length ? { archives: prepared.archives } : {}) }, packages: prepared.packages, refused: prepared.refused }
+  }
+
+  /**
+   * 换勾选（单元 3C §4）：full = 全选那一份分析，picks = 改过勾选的包。交回新的一份：批次和场景来源编号不变。
+   * 预览看的、确认写的都是交回的这一份；换下来的原件记在同一批名下，取消或落地时照旧清掉。
+   */
+  async function choosePacks(full: ImportAnalysis, picks: ReadonlyMap<FoundryPackage, { off: ReadonlySet<string>; extras: boolean }>, signal?: AbortSignal): Promise<ImportAnalysis> {
+    const svc = d.svc()
+    if (!svc) throw new Error('这个环境没有地图读取后台线程')
+    const chosen = new Map<PackBundle, PackBundle | null>()
+    for (const { pkg, bundle } of full.picker?.packs ?? []) {
+      const pick = picks.get(pkg)
+      if (!pick?.off.size) continue
+      const maps = pkg.maps.filter((m) => !pick.off.has(m.record)).map((m) => m.record)
+      const selection = maps.length ? selectDocuments(pkg, { maps, extras: pick.extras }) : null
+      chosen.set(bundle, selection ? packBundle(pkg, selection) : null)
+    }
+    await sweeping
+    const out = await reselectPacks(svc, full, chosen, signal)
+    const mine = open.get(out.batch)
+    for (const f of out.files) mine?.add(f.hash)
+    return out
+  }
+  /** 这个模组里已经在笔记库的日志：记录号 → 存着的原文。分几次挑图时同一篇不重复放。 */
+  async function notesAlready(id: string): Promise<Map<string, string>> {
+    const block = blockNow(), journal = (Array.isArray(block.journal) ? block.journal : []) as Array<{ flags?: Record<string, { pack?: { id?: string; record?: string } }> }>
+    const live = new Set(journal.flatMap((j) => { const p = j.flags?.[MAP_FLAG]?.pack; return p?.id === id && p.record ? [p.record] : [] }))
+    const have = new Map<string, string>()
+    if (!live.size) return have
+    for (const s of readSources(d.snapshot()).sources) {
+      const file = s.package?.id === id && s.uses.some((u) => u.as === 'notes') ? s.files.find((f) => f.path === s.entry) : undefined
+      if (file) for (const [uid, value] of storedNotes(JSON.parse(new TextDecoder().decode(await d.bytes(file))))) if (live.has(uid)) have.set(uid, JSON.stringify(value))
+    }
+    return have
   }
 
   /**
@@ -482,8 +518,9 @@ export function useMapImport(d: Deps) {
     for (const put of plan.puts) if (put.as === 'notes') {
       const pack = a.packs?.get(put.source)
       if (pack) {
-        const x = a.docs.find((y) => y.id === put.source)!, raw = JSON.parse(pack.part.json) as { journal: Record<string, unknown>[] }
-        const got = packJournal(raw.journal, pack.bundle.notes, pack.bundle, (path) => x.files.find((f) => f.path === packPath(pack.bundle.id, path))?.asset)
+        const x = a.docs.find((y) => y.id === put.source)!, raw = JSON.parse(pack.part.json) as { records: string[]; journal: Record<string, unknown>[] }
+        const add = newEntries(raw.journal, pack.bundle.notes, storedNotes(raw), await notesAlready(pack.bundle.id))
+        const got = packJournal(add.entries, add.records, pack.bundle, (path) => x.files.find((f) => f.path === packPath(pack.bundle.id, path))?.asset)
         journal.push({ source: put.source, entries: got.entries, folders: got.folders })
         continue
       }
@@ -887,7 +924,7 @@ export function useMapImport(d: Deps) {
   }
 
   return {
-    originals, loadOriginals, vttBatch, vttGuess, checkPlan, claim, runPlan, importStep: progress, sweep: release, analyzeFiles, analyzeBatch, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
+    originals, loadOriginals, vttBatch, vttGuess, checkPlan, claim, runPlan, importStep: progress, sweep: release, analyzeFiles, analyzeBatch, choosePacks, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
     cancelImport: () => { for (const c of running.values()) c.abort(new Error('已取消导入')) },
   }
 }
