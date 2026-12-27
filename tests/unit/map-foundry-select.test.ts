@@ -4,6 +4,7 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { bench } from '../helpers/map-bench'
+import { skipReasonOf } from '../../src/core/map/content/skip-reasons'
 import { packTree } from '../../src/core/map/content/foundry-import'
 
 type Row = Record<string, any>
@@ -94,5 +95,8 @@ describe('挑地图', () => {
     const all = b.map.pinsOf(scene._id, { imported: true })
     expect(all.map((p) => p.note).sort()).toEqual(scene.notes.map((n: Row) => n.entryId).sort())
     expect(b.map.sceneObjects.paint.filter((i) => i.key.startsWith('notes:')).map((i) => [i.id, !!i.pinned]).sort()).toEqual(all.map((p) => [p.id, false]).sort())
+  })
+  it('UVTT 第 2 版只提示暂不支持，不展开成散图', () => {
+    expect(skipReasonOf('a/塔.uvtt2z')).toContain('暂不支持')
   })
 })
