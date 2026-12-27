@@ -25,7 +25,7 @@ import { createStage, type Pointer, type Screen, type Stage } from './canvas/sta
 import { toolsLayer } from './canvas/tools-layer'
 import { labelMode } from './label-mode'
 import type { LightLayer } from './canvas/light-layer'
-import { lightPrefs, lightState, type LightQuality } from './local-prefs'
+import { lightBlocked, lightPrefs, lightScene, lightState, type LightQuality } from './local-prefs'
 import { useMapNav } from './nav'
 import { openSettings } from './open-settings'
 import OverlapCard from './OverlapCard.vue'
@@ -108,13 +108,14 @@ function lightFailed(error: unknown): void {
   const at = lightLevel
   dropLight()
   if (at === 'high' || at === 'balanced') { lightState.lowered = at === 'high' ? 'balanced' : 'saver'; toast.push('info', `这张图太大，已改用${lightState.lowered === 'balanced' ? '均衡' : '流畅'}画质`) }
-  else lightState.unsupported = '这台设备画不出光影'
+  else lightState.failed = sceneId.value // 只关这一张，换图再试
   syncLight()
 }
 function syncLight(): void {
   if (!stage) return
+  lightScene(sceneId.value)
   const facts = map.sceneObjects.lighting
-  if (!facts || !lightPrefs.on || lightState.unsupported) { dropLight(); return }
+  if (!facts || !lightPrefs.on || lightBlocked(sceneId.value)) { dropLight(); return }
   const level = lightState.lowered ?? lightPrefs.quality, limited = map.local?.sight === 'limited'
   const picture = rootEl.value?.querySelector<HTMLImageElement | HTMLVideoElement>('.mn-basepic') ?? null
   const flicker = level !== 'saver' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -128,7 +129,11 @@ function syncLight(): void {
       if (!made) return
       if (mine !== lightSeq) { made.destroy(); return }
       light = made; lightSig = ''; syncLight()
-    }).catch((e) => { if (mine === lightSeq) lightFailed(e) })
+    }).catch((e) => {
+      if (mine !== lightSeq) return
+      // 设备本身画不了：直接灰，不降档、不弹提示
+      if (e instanceof Error && e.name === 'LightDeviceError') { console.warn('[trpg-assistant] 这台设备画不出光影', e); dropLight(); lightState.unsupported = true } else lightFailed(e)
+    })
     return
   }
   if (!light || sig === lightSig) return
@@ -264,7 +269,6 @@ watch(() => map.featureItems, () => {
 })
 watch(() => [map.sceneObjects, pickedObject()], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins(); syncLight() } })
 watch(() => [lightPrefs.on, lightPrefs.quality], ([, q], [, was]) => { if (q !== was) lightState.lowered = null; if (viewSet) syncLight() })
-watch(sceneId, () => { lightState.lowered = null })
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())
 watch(() => (map.selected?.kind === 'tile' ? map.selected.id : null), (id) => tiles?.select(id))
 watch(() => [map.selected?.kind === 'pin' ? map.selected.id : null, map.readOnly, map.local?.sight, (props.scene as { notes?: unknown }).notes, map.visibleNotes, picks.on.value], syncPins)

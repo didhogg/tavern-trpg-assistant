@@ -2413,11 +2413,11 @@ export const useMapStore = defineStore('map', () => {
   })
   /** 导入前记一笔：导完给一个整体撤销；之后又改过别的就不整体撤。 */
   function beforeImport(): ((message: string, actions?: ToastAction[]) => void) & { rollback: () => void } {
-    const before = structuredClone(stored.value), rollback = (): void => putStored(before)
+    const before = structuredClone(stored.value), rollback = (): void => putStored(before), toast = useToastStore() // 提示框开头就取：等收尾时当前 pinia 可能已经换了
     return Object.assign((message: string, actions?: ToastAction[]) => {
       // 整块都比：撤销是整块换回去，资料、关联、队伍后来动过也不能盖掉
       const sign = (): string => JSON.stringify(stored.value ?? {})
-      const after = sign(), toast = useToastStore()
+      const after = sign()
       toast.push('undo', message, { ...(actions ? { actions } : {}), undo: () => {
         if (sign() !== after) { toast.info('导入之后又有新的修改了，不能整个撤销'); return }
         try { rollback() } catch (e) { toast.error(`撤销没成功：${failMessage(e)}`) }

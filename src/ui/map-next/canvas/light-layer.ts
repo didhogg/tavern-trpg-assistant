@@ -1,6 +1,6 @@
 // 光影层（单元 3C §5）：一块透明的显卡画布正片叠底盖在受光的东西上面。引擎画明暗，这里只管画布、跟镜头和释放。
 //   整个文件按需加载（带着 pixi.js）。画不出来时这层是透明或全白的，画面和没有光影时一样。
-import { autoDetectRenderer, Container, Graphics, Matrix, Texture, type Renderer } from 'pixi.js'
+import { autoDetectRenderer, Container, Graphics, Matrix, RendererType, Texture, type Renderer, type WebGLRenderer } from 'pixi.js'
 import { toEngineScene } from '../../../core/map/scene-lighting'
 import type { SceneLightingFacts } from '../../../core/map/scene-view'
 import { LIGHTING_QUALITY } from '../../../core/map/vendor/atlas-lighting/app/lighting/lightingQuality'
@@ -27,19 +27,24 @@ function albedoOf(picture: HTMLImageElement | HTMLVideoElement | null): Texture 
   return Texture.from(canvas)
 }
 
+/** 只有显卡画布建不起来时错误叫这个名字：这台设备画不出；别的失败只算这一张图的。 */
+export const NO_DEVICE = 'LightDeviceError'
+
 /** 整页只建一个显卡画布反复用：建了又拆，WebKit 回收前照样算进上限，会挤掉页面上别人的画面。引擎和贴图每次照样释放。 */
 let shared: Promise<{ canvas: HTMLCanvasElement; renderer: Renderer }> | null = null
 function device(): NonNullable<typeof shared> {
   return (shared ??= (async () => {
     const canvas = document.createElement('canvas')
     canvas.style.cssText = 'position:absolute;left:0;top:0'
-    return { canvas, renderer: await autoDetectRenderer({ preference: 'webgl', canvas, width: 1, height: 1, resolution: window.devicePixelRatio || 1, autoDensity: true, backgroundAlpha: 0 }) }
-  })().catch((e) => { shared = null; throw e }))
+    const renderer = await autoDetectRenderer({ preference: 'webgl', canvas, width: 1, height: 1, resolution: window.devicePixelRatio || 1, autoDensity: true, backgroundAlpha: 0 })
+    if (renderer.type !== RendererType.WEBGL) { renderer.destroy(); throw new Error('没有 WebGL') } // 引擎只会用 WebGL 画
+    return { canvas, renderer }
+  })().catch((e) => { shared = null; throw Object.assign(new Error('显卡画布建不起来', { cause: e }), { name: NO_DEVICE }) }))
 }
 
 /** wanted：等显卡画布的工夫里又不要了（换了图、关了光影）就不建，交回 null。 */
 export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (error: unknown) => void, wanted: () => boolean): Promise<LightLayer | null> {
-  const { canvas, renderer } = await device()
+  const { canvas, renderer } = (await device()) as { canvas: HTMLCanvasElement; renderer: WebGLRenderer }
   if (!wanted()) return null
   const box = document.createElement('div')
   box.className = 'mn-light'; box.dataset.testid = 'map-light'; box.dataset.quality = quality
@@ -54,7 +59,7 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
   let raf = 0, dead = false, failed = false, losses = 0
   const fail = (error: unknown): void => { if (failed || dead) return; failed = true; queueMicrotask(() => onFail(error)) }
   const render = (): void => {
-    if (dead || failed || !screen) return
+    if (dead || failed || !screen || renderer.gl.isContextLost()) return
     try { renderer.render(root) } catch (e) { fail(e) }
     box.dataset.at = `${screen.ox},${screen.oy},${screen.k}` // 走查对位置用
     if (engine.failed) fail(new Error('光影引擎停了'))

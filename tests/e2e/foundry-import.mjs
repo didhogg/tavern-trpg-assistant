@@ -4,11 +4,13 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { existsSync } from 'node:fs'
 import { startStatic, root } from './library/static.mjs'
-import { engines, freshFromBase } from './library/chain-common.mjs'
+import { E2E_PORT, engines, freshFromBase } from './library/chain-common.mjs'
 
 const [engine, sample] = process.argv.slice(2)
 const samples = join(root, 'work/map-samples/单元3-待看')
+const IMG = '/Users/xxx/DND- reference（DO NO DELETE！）/5etools-img-main' // 只读：书里的图从本机取
 /** shots = 这份样本要拍哪几张（全部样本合起来不超过 15 张）。chrome 的 dotmm 走全程，webkit 只走导入和重开。 */
 const SAMPLES = {
   dotmm: { file: process.env.DOTMM_ZIP, shots: engine === 'webkit' ? ['画面', '重开'] : ['预览', '画面', '图钉笔记', '重开', '再导预览'], pin: true, reopen: true, again: true },
@@ -17,7 +19,11 @@ const SAMPLES = {
   sablewood: { folder: join(samples, 'v14-Sablewood整本冒险带棋子'), shots: ['笔记树', '图片页', '右栏图片页'], notes: true },
   marks: { folder: join(samples, process.env.VIEW_SAMPLE ?? 'v14-Zeitgeist区域和声音'), shots: ['灯标在', '勾掉灯标'], marks: true },
   video: { folder: join(samples, 'v10-HoloGrounds视频底图和声音'), shots: ['视频底图'], video: true },
-  light: { folder: join(samples, process.env.VIEW_SAMPLE ?? 'v14-ADayAt'), shots: engine === 'webkit' ? [] : ['夜景开', '近窗远窗', '夜景关'], light: true },
+  light: { folder: join(samples, process.env.VIEW_SAMPLE ?? 'v14-ADayAt'), shots: engine === 'webkit' ? [] : ['夜景开', '近窗远窗', '夜景关'], walk: 'light' },
+  fail: { folder: join(samples, 'v14-ADayAt'), shots: engine === 'webkit' ? [] : ['流畅档', '高画质', '窄屏'], walk: 'fail' },
+  levels: { folder: join(samples, 'v14-Zeitgeist区域和声音'), shots: engine === 'webkit' ? [] : ['头顶盖灯'], walk: 'levels' },
+  daynight: { file: process.env.UVTT_DIR && ['cave day', 'cave night', 'cave lit'].map((n) => join(process.env.UVTT_DIR, `${n}.dd2vtt`)), shots: [], walk: 'daynight' },
+  pl: { book: 'PL', shots: [], walk: 'pl' },
   view: { folder: join(samples, process.env.VIEW_SAMPLE ?? 'v14-Sablewood整本冒险带棋子'), shots: ['挑图', '挑两张', '画面', '其余资料', '原文', '图钉笔记', '出现在', '跳回地图', '勾掉灯标'], view: true },
 }
 /** 单元 3 · C2 光影走查。 */
@@ -92,15 +98,197 @@ async function lightWalk(page, ev, T, shot) {
   await ev(`(map.setSight('limited'), 1)`); await page.waitForTimeout(3000)
   check('限知也有光', (await T('map-light').count()) === 1 && (await T('map-light-toggle').count()) === 1)
 }
+/** 单元 3 · C2 的走查补项。 */
+const born = Date.now()
+const root$ = `document.querySelector('#trpg-assistant-root').shadowRoot`
+const lit = (page) => page.evaluate(`(() => { const r = ${root$}, box = r.querySelector('[data-testid="map-light"]'), b = r.querySelector('[data-testid="map-light-toggle"]'); return { layer: !!box, quality: box?.dataset.quality ?? '', toggle: !!b, disabled: !!b?.disabled, title: b?.title ?? '' } })()`)
+/** 画布中间那块（躲开工具条和缩放钮）。 */
+const snap = async (page, ev) => { await ev(`(S('toast').toasts.splice(0), 1)`); await page.waitForTimeout(600); const b = await page.locator('.mn-canvas__host').boundingBox(); return page.screenshot({ clip: { x: b.x + 70, y: b.y + 90, width: b.width - 160, height: b.height - 150 } }) }
+/** 两张图不一样的像素占比；inside = 只看这些像素（布尔数组的下标）。 */
+const differ = (page, a, b, mask, tolerance = 6) => page.evaluate(async ([a, b, mask, tolerance]) => {
+  const px = async (s) => { const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob()), c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d'); g.drawImage(bmp, 0, 0); return g.getImageData(0, 0, bmp.width, bmp.height).data }
+  const [x, y] = [await px(a), await px(b)]
+  const off = (i, p, q, t) => Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])) > t
+  const m = mask && [await px(mask[0]), await px(mask[1])]
+  let n = 0, total = 0
+  for (let i = 0; i < x.length; i += 4) { if (m && !off(i, m[0], m[1], 40)) continue; total++; if (off(i, x, y, tolerance)) n++ }
+  return { share: total ? n / total : 0, total }
+}, [a.toString('base64'), b.toString('base64'), mask?.map((v) => v.toString('base64')) ?? null, tolerance])
+const openScene = async (page, ev, id, ms = 5000) => { await ev(`(map.open(${JSON.stringify(id)}), map.setSight('full'), 1)`); await page.waitForTimeout(ms) }
+/** 把场景里的一点放到画面中间并放大到 zoom（走真滚轮）。 */
+const zoomTo = async (page, ev, p, zoom) => {
+  for (let i = 0; i < 14; i++) {
+    const at = await ev(`(() => { const s = map.current, r = ${root$}, box = r.querySelector('[data-testid="map-light"]'), [ox, oy, k] = box.dataset.at.split(',').map(Number), h = r.querySelector('.mn-canvas__host').getBoundingClientRect(), cell = s.grid?.size || 100, off = (side) => Math.ceil((side * (s.padding ?? 0)) / cell) * cell; return { x: h.left + ox + (${p.x} - off(s.width)) * k, y: h.top + oy + (${p.y} - off(s.height)) * k, k } })()`)
+    if (at.k >= zoom) break
+    await page.mouse.move(at.x, at.y); await page.mouse.wheel(0, -300); await page.waitForTimeout(350)
+  }
+  await page.waitForTimeout(1200)
+}
+const aligned = async (page, ev, check, label) => {
+  await page.waitForTimeout(900)
+  const off = await ev(`(() => { const r = ${root$}, box = r.querySelector('[data-testid="map-light"]'), img = r.querySelector('.mn-basepic'), host = r.querySelector('.mn-canvas__host'); if (!box || !img) return null; const [ox, oy, k] = box.dataset.at.split(',').map(Number), a = img.getBoundingClientRect(), h = host.getBoundingClientRect(), x = a.left - h.left, y = a.top - h.top, w = map.current.width * k, ht = map.current.height * k; return Math.max(Math.abs(x - ox), Math.abs(y - oy), Math.abs(x + a.width - ox - w), Math.abs(y + a.height - oy - ht)) })()`)
+  check(`对齐-${label}`, off !== null && off < 0.5, off === null ? '没有光层或底图' : Math.round(off * 1000) / 1000)
+}
+const darkScenes = (ev) => ev(`camp.workspace.data.map.scenes.map((s) => { const lights = (s.lights ?? []).filter((l) => !l.hidden && (l.config?.dim || l.config?.bright)); const moving = lights.filter((l) => ['torch', 'flame', 'pulse', 'energy'].includes(l.config?.animation?.type)); return { id: s._id, name: s.name, d: s.environment?.darknessLevel ?? 0, lights: lights.length, moving: moving.length, lamp: lights[0] && { x: lights[0].x, y: lights[0].y }, flame: moving[0] && { x: moving[0].x, y: moving[0].y }, levels: s.levels.map((l) => l._id), heads: (s.tiles ?? []).filter((t) => (t.elevation ?? 0) >= (s.foregroundElevation ?? 20) && !t.hidden).length, w: s.width, h: s.height, walls: (s.walls ?? []).length } })`)
+
+const WALKS = {
+  async fail({ page, ev, T, shot, check, out, booted }) {
+    const list = await darkScenes(ev), dark = list.filter((x) => x.d >= 0.4 && x.lights).sort((a, b) => b.moving - a.moving || b.lights - a.lights)
+    const night = dark[0], other = dark[1]
+    out.用的图 = { 夜景: night.name, 带动画的灯: night.moving, 另一张: other?.name }
+    await openScene(page, ev, night.id, 8000)
+    await zoomTo(page, ev, night.flame ?? night.lamp, 0.35)
+    const pickQuality = async (q) => {
+      const nav = page.locator('.trpg-window nav'); await nav.getByRole('button', { name: '设置' }).click()
+      await T('settings-map').or(T('settings-map-page')).first().waitFor(); if (await T('settings-map').count()) await T('settings-map').click()
+      await T(`light-quality-${q}`).click(); await nav.getByRole('button', { name: '地图' }).click(); await page.waitForTimeout(6000)
+    }
+    // 三档同一处各一张
+    for (const [q, name] of [['saver', '流畅档'], ['high', '高画质']]) {
+      await ev(`(map.open(${JSON.stringify(night.id)}), 1)`)
+      await pickQuality(q)
+      if (process.env.STEPS) console.error(`${Math.round((Date.now() - born) / 1000)}秒 画质 ${q}`, JSON.stringify(await lit(page)))
+      await shot(name)
+    }
+    await pickQuality('balanced')
+    // 减少动态效果：不闪（先证明平时会闪，这条才算数）
+    const twice = async () => { const a = await snap(page, ev); await page.waitForTimeout(700); return (await differ(page, a, await snap(page, ev), null, 0)).share }
+    const moving = await twice()
+    await page.emulateMedia({ reducedMotion: 'reduce' }); await T('map-light-toggle').click(); await T('map-light-toggle').click(); await page.waitForTimeout(5000)
+    const still = await twice()
+    check('减少动态效果不闪', still === 0 && moving > 0, { 平时两帧不同: moving, 减少动态时: still })
+    // 丢一次显卡上下文再恢复
+    await T('map-light-toggle').click(); const plain = await snap(page, ev); await T('map-light-toggle').click(); await page.waitForTimeout(5000)
+    const before = await snap(page, ev)
+    check('开光影和关掉画面不同（下面的比较才有意义）', (await differ(page, plain, before)).share > 0.2)
+    const lose = () => page.evaluate(`(() => { const c = ${root$}.querySelector('[data-testid="map-light"] canvas'); window.__ext = c.getContext('webgl2').getExtension('WEBGL_lose_context'); window.__ext.loseContext() })()`)
+    const restore = async () => { await page.evaluate(() => window.__ext.restoreContext()); await page.waitForTimeout(4000) }
+    await lose(); await page.waitForTimeout(1200)
+    check('丢上下文的那会儿画面照常（等于没有光影）', (await differ(page, plain, await snap(page, ev))).share === 0)
+    await restore()
+    const back = await differ(page, before, await snap(page, ev))
+    check('丢一次再恢复，光回来', back.share < 0.02 && (await lit(page)).quality === 'balanced', back.share)
+    await ev(`(S('toast').toasts.splice(0), 1)`)
+    await lose()
+    const said = await page.waitForFunction(`(() => { const t = [...document.querySelector('#trpg-assistant-root').shadowRoot.children].map((e) => e.__vue_app__).find(Boolean).config.globalProperties.$pinia._s.get('toast').toasts.map((x) => x.message).join('|'); return t.includes('改用') && t })()`, null, { timeout: 8000 }).then((h) => h.jsonValue(), () => '')
+    await page.waitForTimeout(4000)
+    const now = await lit(page), kept = await page.evaluate(() => JSON.parse(localStorage.getItem('trpg-assistant:map-light-v1') ?? '{}').quality ?? '默认')
+    check('连丢两次降一档并提示，选的画质不变', now.quality === 'saver' && said.includes('这张图太大，已改用流畅画质') && kept === 'balanced', { 现在: now.quality, 提示: said, 存的: kept })
+    // 流畅档也失败
+    await lose(); await restore(); await lose(); await page.waitForTimeout(3000)
+    const gone = await lit(page), same = await differ(page, plain, await snap(page, ev))
+    check('流畅也不行：光层撤掉、画面和关掉逐像素一样、◐ 灰', !gone.layer && gone.disabled && gone.title === '这张图画不出光影' && same.share === 0, { ...gone, 不同像素占比: same.share })
+    if (other) { await openScene(page, ev, other.id, 7000); const next = await lit(page); check('换一张图又有光（画质回到选的那档）', next.layer && !next.disabled && next.quality === 'balanced', next); await openScene(page, ev, night.id, 7000); const again = await lit(page); check('切回原来那张会再试', again.layer && !again.disabled && again.quality === 'balanced', again) }
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    // 显卡画布建不起来
+    await page.evaluate(() => localStorage.setItem('e2eNoGl', '1'))
+    await page.reload(); await booted()
+    if (!(await ev(`S('ui').windowOpen`))) await page.locator('.trpg-ball').click()
+    await page.locator('.trpg-window nav').getByRole('button', { name: '地图' }).click(); await openScene(page, ev, night.id, 7000)
+    const none = await lit(page), words = await ev(`S('toast').toasts.map((t) => t.message).join('|')`), picture = await page.locator('.mn-basepic').count()
+    check('没有 WebGL：直接灰、不弹降档、地图照常', !none.layer && none.disabled && none.title === '这台设备画不出光影' && !words.includes('改用') && picture > 0, { ...none, 提示: words, 底图: picture })
+    await page.evaluate(() => localStorage.removeItem('e2eNoGl'))
+    // 窄屏
+    await page.setViewportSize({ width: 390, height: 844 }); await page.reload(); await booted()
+    if (!(await ev(`S('ui').windowOpen`))) await page.locator('.trpg-ball').click()
+    await page.locator('.trpg-window nav').getByRole('button', { name: '地图' }).click(); await openScene(page, ev, night.id, 8000)
+    const boxes = await page.evaluate(`(() => { const r = document.querySelector('#trpg-assistant-root').shadowRoot; const of = (id) => { const e = r.querySelector('[data-testid="' + id + '"]'); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, w: b.width, h: b.height, t: b.top, b: b.bottom } }; return { toggle: of('map-light-toggle'), scale: of('map-scale'), grid: of('map-grid-toggle') } })()`)
+    const fit = boxes.toggle && boxes.scale && boxes.toggle.w > 0 && boxes.toggle.r <= 390 && boxes.scale.l >= 0 && boxes.scale.w > 40 && boxes.scale.r <= boxes.toggle.l + 1
+    check('窄屏：◐ 看得到、不挤掉比例尺', !!fit, boxes)
+    await shot('窄屏')
+    const had = (await lit(page)).layer; await T('map-light-toggle').click(); await page.waitForTimeout(1500)
+    check('窄屏：◐ 点得到', had && !(await lit(page)).layer)
+    await T('map-light-toggle').click()
+  },
+  async levels({ page, ev, T, shot, check, out }) {
+    const list = await darkScenes(ev)
+    const many = list.filter((x) => x.levels.length >= 2 && x.lights).sort((a, b) => b.levels.length - a.levels.length || b.lights - a.lights)
+    out.多层带灯的图 = many.length
+    if (!many.length) { check('样本里有多层带灯的图', false, list.filter((x) => x.levels.length >= 2).length); return }
+    const scene = many[0]
+    out.用的图 = { name: scene.name, 层: scene.levels.length, 灯: scene.lights }
+    await openScene(page, ev, scene.id, 8000)
+    for (const [i, level] of scene.levels.entries()) {
+      await ev(`(map.openLevel(${JSON.stringify(level)}), 1)`); await page.waitForTimeout(6000)
+      const now = await lit(page)
+      if (now.layer) await aligned(page, ev, check, `第${i + 1}层`); else out[`第${i + 1}层`] = '这层没有光影数据'
+    }
+    // 头顶：找一层勾上「头顶」后有图的
+    let found = null
+    for (const s of list.filter((x) => x.lights).sort((a, b) => b.heads - a.heads).slice(0, 8)) {
+      await openScene(page, ev, s.id, 2500)
+      for (const level of s.levels) {
+        await ev(`(map.openLevel(${JSON.stringify(level)}), 1)`)
+        const n = await ev(`map.sceneObjects.items.filter((i) => i.category === 'head').length`)
+        if (n && await ev(`!!map.sceneObjects.lighting`)) { found = { ...s, level, n }; break }
+      }
+      if (found) break
+    }
+    if (!found) { check('样本里有盖得住灯的头顶', false); return }
+    out.头顶用的图 = { name: found.name, 头顶件数: found.n }
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openScene(page, ev, found.id, 7000); await ev(`(map.openLevel(${JSON.stringify(found.level)}), 1)`); await page.waitForTimeout(6000)
+    const headOn = `(map.setHidden([...map.hiddenKeys, '+obj:head@' + map.level._id]), 1)`
+    const offNoHead = await (async () => { await T('map-light-toggle').click(); return snap(page, ev) })()
+    await ev(headOn); await page.waitForTimeout(3000)
+    const offHead = await snap(page, ev)
+    await T('map-light-toggle').click(); await page.waitForTimeout(6000)
+    const onHead = await snap(page, ev)
+    const under = await differ(page, offHead, onHead, [offNoHead, offHead]), all = await differ(page, offHead, onHead)
+    check('头顶那块不受光影影响', under.total > 500 && under.share < 0.1 && all.share > under.share, { 头顶像素: under.total, 头顶里变了的占比: under.share, 整块画面变了的占比: all.share })
+    await shot('头顶盖灯')
+  },
+  async daynight({ page, ev, check, out }) {
+    const scene = await ev(`(() => { const s = camp.workspace.data.map.scenes[0]; return { id: s._id, maps: camp.workspace.data.map.scenes.length, versions: (s.levels[0].flags?.['trpg-assistant']?.versions ?? []).map((v) => ({ id: v.id, name: v.name, env: v.environment })) } })()`)
+    out.版本 = scene
+    check('导成一张图三个版本', scene.maps === 1 && scene.versions.length === 3, scene.maps)
+    await openScene(page, ev, scene.id, 5000)
+    const seen = {}
+    for (const v of scene.versions) {
+      await ev(`map.switchLevelVersion(map.current._id, map.level._id, ${JSON.stringify(v.id)})`)
+      await page.waitForTimeout(5000)
+      const l = await lit(page), dark = await ev(`map.sceneObjects.lighting?.darkness ?? null`)
+      const b = await snap(page, ev)
+      const mean = await page.evaluate(async (s) => { const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob()), c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d'); g.drawImage(bmp, 0, 0); const d = g.getImageData(0, 0, bmp.width, bmp.height).data; let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2]; return Math.round(sum / (d.length / 4) / 3) }, b.toString('base64'))
+      seen[v.name] = { 暗度: dark, 光层: l.layer, 开关: l.toggle, 画面亮度: mean }
+    }
+    out.各版 = seen
+    const all = Object.entries(seen), night = all.find(([n]) => /night/i.test(n))?.[1], day = all.find(([n]) => /day/i.test(n))?.[1], baked = all.find(([n]) => /lit/i.test(n))?.[1]
+    check('夜晚比白天暗', !!night?.光层 && !!day && night.画面亮度 < day.画面亮度, seen)
+    check('画进图里的那版没有光层也没有 ◐', !!baked && !baked.光层 && !baked.开关, baked)
+  },
+  async pl({ page, ev, T, check, out }) {
+    await page.route((u) => /^https?:$/.test(u.protocol) && !/^(127\.0\.0\.1|localhost|host\.store)$/.test(u.hostname), (r) => {
+      const p = decodeURIComponent(new URL(r.request().url()).pathname), i = p.search(/\/(adventure|book|covers)\//), f = i >= 0 && !p.includes('/data/') ? join(IMG, p.slice(i + 1)) : ''
+      return f && existsSync(f) && /\.(webp|png|jpe?g)$/i.test(f) ? r.fulfill({ path: f, headers: { 'access-control-allow-origin': '*' } }) : r.continue() // 本机有的图不走网；数据和文件清单照常取
+    })
+    await ev(`(async () => { const r = await app.svc().backend.library.downloads.adventure('cn-official', 'PL'); await Promise.all(r.tasks.map((x) => app.svc().backend.library.tasks.wait(x.taskId))); return 1 })()`)
+    await page.getByRole('button', { name: /添加地图/ }).first().click(); await page.getByRole('tab', { name: '从资料库选取' }).click()
+    await T('lib-corpus').click(); await page.getByRole('option', { name: /拉莫迪亚|PL|Lamordia/ }).first().click(); await page.waitForTimeout(1500)
+    const rows = await page.evaluate(`[...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('[data-testid^="lib-pick-"]')].map((e) => [e.dataset.testid, e.closest('label').innerText])`)
+    const one = rows.find((r) => /1\.1/.test(r[1]))
+    out.可选 = rows.slice(0, 6).map((r) => r[1])
+    if (!one) { check('书里找得到 Map 1.1', false, rows.map((r) => r[1])); return }
+    await T(one[0]).check(); await T('lib-confirm').click()
+    await page.waitForFunction(() => !document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('.trpg-modal'), null, { timeout: 180_000 }); await page.waitForTimeout(8000)
+    const got = await ev(`(() => { const s = map.current; return { name: s.name, walls: (s.walls ?? []).length, lights: (s.lights ?? []).length, regions: (s.regions ?? []).length, darkness: s.environment?.darknessLevel ?? 0 } })()`)
+    check('Map 1.1：墙 312、灯 11、区域 2', got.walls === 312 && got.lights === 11 && got.regions === 2, got)
+    const now = await lit(page)
+    check('Map 1.1 有光、有 ◐', now.layer && now.toggle && !now.disabled, now)
+    out.导入提示 = await ev(`S('toast').toasts.map((t) => t.message).join('|')`)
+  },
+}
+
 const s = SAMPLES[sample], shots = process.env.SHOTS
 await mkdir(shots, { recursive: true })
 const store = await mkdtemp(join(tmpdir(), 'trpg-e2e-host-'))
-const { server, url } = await startStatic({ distDir: process.env.E2E_DIST })
+// 资料库装在浏览器里按网址认：从资料库导书要用统一端口
+const { server, url } = await startStatic({ distDir: process.env.E2E_DIST, ...(s.book ? { port: E2E_PORT } : {}) })
 const [, browser, options] = engines.find(([n]) => n === engine)
 const ctx = await browser.launchPersistentContext(freshFromBase(engine, `foundry-${engine}-${process.pid}`), { ...options, viewport: { width: 1440, height: 900 } })
 const out = { engine, sample }, failures = [], errorsSeen = []
 let shown = null
-const check = (name, ok, more) => { out[name] = more ?? ok; if (!ok) failures.push(name) }
+const check = (name, ok, more) => { out[name] = more ?? ok; if (!ok) failures.push(name); if (process.env.STEPS) console.error(`${Math.round((Date.now() - born) / 1000)}秒 ${ok ? '过' : '没过'} ${name}`) }
 try {
   // 宿主专用存储：页面发请求，这里落盘
   await ctx.route('http://host.store/**', async (route) => {
@@ -124,9 +312,10 @@ try {
     } } } }
   })
   // 光影走查：记下建过哪些显卡上下文
-  await ctx.addInitScript(() => { const all = window.__gl = []; const old = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...more) { const gl = old.call(this, kind, ...more); if (gl && /webgl/.test(kind) && !all.some((x) => x.gl === gl)) all.push({ gl, canvas: this }); return gl } })
+  await ctx.addInitScript(() => { const all = window.__gl = []; const old = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...more) { const gl = /webgl/.test(kind) && localStorage.getItem('e2eNoGl') ? null : old.call(this, kind, ...more); if (gl && /webgl/.test(kind) && !all.some((x) => x.gl === gl)) all.push({ gl, canvas: this }); return gl } })
   const page = shown = await ctx.newPage()
   page.setDefaultTimeout(60_000)
+  if (process.env.STEPS) { page.on('crash', () => console.error(`${Math.round((Date.now() - born) / 1000)}秒 页面崩溃`)); page.on('close', () => console.error(`${Math.round((Date.now() - born) / 1000)}秒 页面关掉`)) }
   const errors = errorsSeen
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && m.text().includes('trpg-assistant'))) errors.push(m.text().slice(0, 900)) })
@@ -165,6 +354,8 @@ try {
   await page.goto(url); await booted()
   await ev(`(async () => { await camp.startWith(s => s.backend.starter.startCampaign({ ...camp.owner, ruleId: 'dnd5e2014', name: '走查', codeSet: 'cn' })); await app.svc().backend.kernel.enter(camp.owner.ownerKey) })()`)
   await openMap()
+  if (s.book) await WALKS[s.walk]({ page, ev, T, shot, check, out, booted })
+  else {
   await load('首次'); await shot('预览')
   out.预览提示 = (await T('import-problems').count()) ? (await T('import-problems').innerText()).slice(0, 300) : ''
   if (s.view) {
@@ -188,7 +379,8 @@ try {
   out.结果 = { maps: first.maps, notes: first.notes, pins: first.pins, linked: first.linked, sources: first.sources }
   check('进了图', first.maps > 0)
   check('图钉都接上', !first.notes || !first.pins || first.linked === first.pins)
-  if (s.light) await lightWalk(page, ev, T, shot)
+  if (s.walk === 'light') await lightWalk(page, ev, T, shot)
+  else if (s.walk) await WALKS[s.walk]({ page, ev, T, shot, check, out, booted })
   out.宿主文件数 = (await readdir(store)).length
   // 打开几张带墙的图看底图、楼层、墙门
   if (s.open) {
@@ -315,6 +507,7 @@ try {
     }
   }
   out.报错 = [...new Set(errors)].slice(0, 8)
+  }
 } catch (error) {
   failures.push(String(error).split('\n')[0]); out.报错 = errorsSeen.slice(0, 8)
   await shown?.screenshot({ path: join(shots, `${sample}-${engine}-9卡住.png`) }).catch(() => undefined)

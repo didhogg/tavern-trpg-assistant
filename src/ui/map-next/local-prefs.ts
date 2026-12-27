@@ -42,5 +42,9 @@ export const lightPrefs = reactive<{ on: boolean; quality: LightQuality }>({
   quality: isObj(savedLight) && (savedLight.quality === 'saver' || savedLight.quality === 'high') ? savedLight.quality : 'balanced',
 })
 watch(lightPrefs, () => write(LIGHT_KEY, { on: lightPrefs.on, quality: lightPrefs.quality }), { deep: true })
-/** 这次打开里的状况，不存：画不出来的原因；撑不住时临时降到的画质。 */
-export const lightState = reactive<{ unsupported: string; lowered: LightQuality | null }>({ unsupported: '', lowered: null })
+/** 这次打开里的状况，不存：这台设备画不出（一直灰着）；这一张图画不出（换图再试）；撑不住时临时降到的画质。 */
+export const lightState = reactive<{ unsupported: boolean; failed: string; lowered: LightQuality | null; scene: string }>({ unsupported: false, failed: '', lowered: null, scene: '' })
+/** 现在看的是哪张图：换了图，上一张的降档和「画不出」作废。画布换图时整个重建，所以记在这里认。 */
+export function lightScene(scene: string): void { if (lightState.scene !== scene) Object.assign(lightState, { scene, failed: '', lowered: null }) }
+/** ◐ 灰着时写的原因；能画 = 空。 */
+export const lightBlocked = (scene: string): string => (lightState.unsupported ? '这台设备画不出光影' : lightState.failed === scene ? '这张图画不出光影' : '')
