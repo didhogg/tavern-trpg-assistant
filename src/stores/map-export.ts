@@ -2,7 +2,7 @@
 //   切法在 core/map/library/export.ts（纯函数），打包在 transfer.ts 的 packMaps（.trpgsave，format: 'trpg-map'）。
 import { foldersUsed } from '../core/map/atlas'
 import type { Ref } from 'vue'
-import { assertExportable, writeZip, type ZipSource } from '../core/files/zip'
+import { writeZip, type ZipSource } from '../core/files/zip'
 import { fileStoreOf } from '../core/files/file-store'
 import { readSources } from '../core/map/sources/records'
 import type { LoadedSource } from '../core/map/content/views'
@@ -77,7 +77,6 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string>; /** 
     const { sources } = readSources(raw())
     const files: Record<string, ZipSource> = Object.create(null)
     const store = fileStoreOf(app.svc().db)
-    let total = 0
     for (const [i, e] of entries.entries()) {
       const folder = `${i + 1}-${encodeURIComponent(e.name)}`
       const s = e.source ? sources.find((x) => x.id === e.source!.id) : undefined
@@ -87,11 +86,10 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string>; /** 
         const size = await store.size(f.hash)
         if (size === undefined) throw new Error('缺原始文件：' + f.path)
         const key = folder + '/' + f.path, hash = f.hash
-        if (!files[key]) { files[key] = async () => (await store.get(hash))!.bytes; total += size }
+        if (!files[key]) { files[key] = async () => (await store.get(hash))!.bytes }
       }
     }
     if (!Object.keys(files).length) throw new Error('没有可下载的原始文件')
-    assertExportable(total)
     return writeZip(files)
   }
 

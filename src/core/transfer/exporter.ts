@@ -1,7 +1,7 @@
 import type { TrpgDatabase } from '../db'
 import { TrpgError } from '../errors'
 import { collectAssetHashes } from '../files/assets'
-import { assertExportable, writeZip, type ZipSource } from '../files/zip'
+import { writeZip, type ZipSource } from '../files/zip'
 import { fileStoreOf } from '../files/file-store'
 import { loadSettings } from '../backup'
 import { FORMAT_VERSION } from '../../schemas/common'
@@ -140,14 +140,11 @@ export async function exportSaves(deps: ExportDeps, scope: ExportScope): Promise
   await assertShareable(deps.db, mapContent, roots, scope.type === 'backup' ? '完整备份' : '存档文件')
   const hashes = collectAssetHashes(roots)
   const store = fileStoreOf(deps.db)
-  let total = 0
   for (const hash of [...hashes].sort()) {
     const size = await store.size(hash)
     if (size === undefined) continue
-    total += size
     files[`blobs/${hash}`] = async () => (await store.get(hash))!.bytes
   }
-  assertExportable(total)
   files['trpg-manifest.json'] = JSON.stringify({
     format: scope.type === 'backup' ? 'trpg-backup' : 'trpg-save',
     formatVersion: FORMAT_VERSION,

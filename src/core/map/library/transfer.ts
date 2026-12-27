@@ -1,7 +1,7 @@
 import { foldersUsed } from '../atlas'
 import { applyLayer } from './layering'
 import { readMap } from '../data'
-import { assertExportable, openZip, writeZip, type ZipSource } from '../../files/zip'
+import { openZip, writeZip, type ZipSource } from '../../files/zip'
 import { fileStoreOf } from '../../files/file-store'
 import { blobSource, type BlobSource } from '../../transfer/blobSource'
 import { collectAssetHashes, collectOriginalHashes } from '../../files/assets'
@@ -100,15 +100,12 @@ export async function packMaps(db: TrpgDatabase, block: Doc, bundle: MapBundle, 
   // 内容里不许带密钥地址（P8-2：不分字段，场景、日志、来源都查）；原件自己写着密钥地址 = 不能安全拆开，不许带出去
   await assertShareable(db, [block, bundle], [block, bundle.objects], '地图包')
   const store = fileStoreOf(db)
-  let total = 0
   for (const hash of collectAssetHashes([block, bundle.objects])) {
     if (!images && !originals.has(hash)) continue
     const size = await store.size(hash)
     if (size === undefined) throw Error((originals.has(hash) ? '地图原件缺失 ' : '地图图片缺失 ') + hash)
-    total += size
     files['blobs/' + hash] = async () => (await store.get(hash))!.bytes
   }
-  assertExportable(total)
   return writeZip(files)
 }
 /** 包里地图块引用了哪些地图库版本（收之前先把本机书架里有的读进内存，「只导纯改动」的包要靠它们合成）。 */

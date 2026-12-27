@@ -7,7 +7,7 @@
 import type { TrpgDatabase } from '../db'
 import { TrpgError } from '../errors'
 import { assetHashOf } from '../files/asset-ref'
-import { assertExportable, openZip, writeZip, type ZipReader, type ZipSource } from '../files/zip'
+import { openZip, writeZip, type ZipReader, type ZipSource } from '../files/zip'
 import { blobSource, type BlobSource } from '../transfer/blobSource'
 import { fileStoreOf } from '../files/file-store'
 import { deleteUnreferencedBlobs } from '../files/blob-refs'
@@ -82,14 +82,11 @@ export async function exportAssetBundle(deps: { db: TrpgDatabase; now: () => num
   if (!cards.length && !Object.keys(builtinDiffs).length) throw new TrpgError('E_NOT_FOUND', '没有可以导出的素材')
   const out: Record<string, ZipSource> = { ...files }
   const store = fileStoreOf(deps.db)
-  let total = 0
   for (const h of new Set(cards.map((c) => assetHashOf(c.file?.src)).filter((x): x is string => !!x))) {
     const size = await store.size(h)
     if (size === undefined) continue
-    total += size
     out[`blobs/${h}`] = async () => (await store.get(h))!.bytes
   }
-  assertExportable(total)
   out['trpg-manifest.json'] = JSON.stringify({ format: 'trpg-assets', formatVersion: FORMAT_VERSION, appVersion: deps.appVersion, exportedAt: new Date(deps.now()).toISOString(), cards: cards.length })
   return { blob: await writeZip(out), filename: `素材导出_${stamp(deps.now())}.trpgassets`, count: cards.length }
 }

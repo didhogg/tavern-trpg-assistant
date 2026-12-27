@@ -1,7 +1,7 @@
 // 逐份写、逐份读（P8-rendering 单元 3 · B1）：内容逐字节一致；旧版导出的照常导入；一次只处理一份；坏一份整批不写。
 import { describe, expect, it, vi } from 'vitest'
 import { unzipSync, zipSync } from 'fflate'
-import { assertExportable, openZip, writeZip } from '../../src/core/files/zip'
+import { openZip, writeZip } from '../../src/core/files/zip'
 import { TrpgDatabase } from '../../src/core/db'
 import { fileStoreOf, HOST_FILE_MIN } from '../../src/core/files/file-store'
 import { AssetStore } from '../../src/core/assets/card-store'
@@ -44,9 +44,6 @@ describe('逐份打包', () => {
       expect(new TextDecoder().decode(got['c.txt'])).toBe('晚点才取')
     }
     expect((await openZip(one)).size('a/big.bin')).toBe(9 * 1024 * 1024)
-  })
-  it('超过能存的大小，动手前就说', () => {
-    expect(() => assertExportable(2_000_000_000, 1_000_000_000)).toThrow('太大，存不出来')
   })
 })
 

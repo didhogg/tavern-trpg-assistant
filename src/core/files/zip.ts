@@ -3,13 +3,6 @@ import { strToU8, Zip, ZipDeflate } from 'fflate'
 import { BlobReader, unzipRaw, type ZipEntry } from 'unzipit'
 import { TrpgError } from '../errors'
 
-/** 这个环境里单个文件能从页面存到本机的上限（字节）；超过就在动手前说明。B1 收尾量完再填。 */
-export const MAX_EXPORT_BYTES = Number.POSITIVE_INFINITY
-
-export function assertExportable(bytes: number, max = MAX_EXPORT_BYTES): void {
-  if (bytes > max) throw new TrpgError('E_QUOTA', `太大，存不出来：这次要导出约 ${Math.ceil(bytes / 1e6)} MB，单个文件最多 ${Math.floor(max / 1e6)} MB`)
-}
-
 /** 一份要打包的内容：文字、字节，或用到时才取的字节。 */
 export type ZipSource = string | Uint8Array | (() => Promise<Uint8Array>)
 
