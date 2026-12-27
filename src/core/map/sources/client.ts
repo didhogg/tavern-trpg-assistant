@@ -3,7 +3,9 @@ import type { ReaderRequest, TileRefSet } from './worker'
 import type { ClaimResult } from './worker-claim'
 import type { OriginalFile, SourceRecord } from './types'
 import type { RasterBand, WindowData } from './readers/gdal'
-import type { UnreadFile } from './worker-files'
+import { ingestFiles, type UnreadFile } from './worker-files'
+import { fileStoreOf, HOST_FILE_MIN } from '../../files/file-store'
+import type { TrpgDatabase } from '../../db'
 import type { Affine } from './align-check'
 import type { Drawn, LineMatch, Lines } from './align-match'
 import type { TilesSame } from './tiles-same'
@@ -37,7 +39,8 @@ export interface ReaderClient {
 
 export class ReaderError extends Error { constructor(message: string, readonly cancelled: boolean) { super(message) } }
 
-export function readerClient(workerUrl: URL, dbName: string): ReaderClient {
+/** local = 界面线程这边的用户库：有宿主存储时，要进宿主的文件在这里存、后台要读时在这里取。 */
+export function readerClient(workerUrl: URL, dbName: string, local?: TrpgDatabase): ReaderClient {
   let worker: Worker | null = null
   let ready: Promise<Worker> | null = null
   let seq = 0
@@ -48,8 +51,15 @@ export function readerClient(workerUrl: URL, dbName: string): ReaderClient {
       const w = new Worker(workerUrl, { type: 'module' })
       const timer = setTimeout(() => reject(new Error('地图读取后台线程 30 秒没有起来')), 30_000)
       w.onerror = (e) => { clearTimeout(timer); reject(new Error(`地图读取后台线程出错：${e.message}`)) }
-      w.onmessage = (e: MessageEvent<{ ready?: boolean; id?: number; ok?: unknown; err?: string; cancelled?: boolean; progress?: { stage: string; done: number; total: number } }>) => {
+      w.onmessage = (e: MessageEvent<{ ready?: boolean; id?: number; ok?: unknown; err?: string; cancelled?: boolean; progress?: { stage: string; done: number; total: number }; need?: string; n?: number }>) => {
         const m = e.data
+        if (m.need !== undefined) {
+          void (local ? fileStoreOf(local).get(m.need) : Promise.resolve(undefined)).then(
+            (got) => { if (got) w.postMessage({ have: m.n, bytes: got.bytes }, [got.bytes.buffer as ArrayBuffer]); else w.postMessage({ have: m.n, err: '资产库里没有这一份' }) },
+            (error: unknown) => w.postMessage({ have: m.n, err: error instanceof Error ? error.message : String(error) }),
+          )
+          return
+        }
         if (m.ready) { clearTimeout(timer); worker = w; resolve(w); return }
         const p = m.id === undefined ? undefined : waiting.get(m.id)
         if (!p) return
@@ -66,7 +76,18 @@ export function readerClient(workerUrl: URL, dbName: string): ReaderClient {
   }))
 
   return {
-    ingest: (files) => send({ op: 'ingest', dbName, files }),
+    async ingest(files) {
+      type Got = Awaited<ReturnType<ReaderClient['ingest']>>
+      const big = (x: { file: Blob | ArrayBuffer }): boolean => (x.file instanceof ArrayBuffer ? x.file.byteLength : x.file.size) >= HOST_FILE_MIN
+      if (!local || !fileStoreOf(local).host || !files.some(big)) return send<Got>({ op: 'ingest', dbName, files })
+      // 要进宿主的在界面线程逐份存，其余照旧后台存，结果按原次序合成一份
+      const small = files.filter((x) => !big(x))
+      const theirs: Got = small.length ? await send<Got>({ op: 'ingest', dbName, files: small }) : { files: [], added: [], unreadable: [] }
+      const mine = await ingestFiles(local, files.filter(big), Date.now())
+      const at = new Map(files.map((x, i) => [x.path, i]))
+      const order = <T extends { path: string }>(rows: T[]): T[] => rows.sort((a, b) => at.get(a.path)! - at.get(b.path)!)
+      return { files: order([...theirs.files, ...mine.files]), added: [...new Set([...theirs.added, ...mine.added])], unreadable: order([...theirs.unreadable, ...mine.unreadable]) }
+    },
     claim: (files) => send({ op: 'claim', dbName, files }),
     build(files, sources, source, onProgress, hints) {
       const job = ++seq

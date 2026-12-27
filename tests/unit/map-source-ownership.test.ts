@@ -267,7 +267,7 @@ describe('场景 JSON', () => {
     const note = await b.map.createNote({ name: '守夜记' }); b.map.attachScope(holder, note, 'whole')
     b.map.addRels({ kind: 'scene', scene: B2 }, [holder])
     const bytes = await b.map.exportCampaign([{ id: B2, base: true, notes: true, state: false }])
-    const c = await started(), pkg = await c.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave'))
+    const c = await started(), pkg = await c.map.readMapPackage(new File([bytes], 'x.trpgsave'))
     await c.map.placeMapPackage(pkg!, [B2])
     const to = (c.map.scenes[0] as Row)._id
     await stand(c, to)
@@ -393,7 +393,7 @@ describe('场景 JSON：来历', () => {
     expect((sceneOf(old, B0).levels as Row[])[0]!._id).not.toBe('b')
     expect(uses(old, B0)[0]!.from).toEqual({ instance: uses(old, A0)[0]!.instance, level: 'b' })
     const bytes = await old.map.exportCampaign([A0, B0].map((sid) => ({ id: sid, base: true, notes: true, state: false })))
-    const b = await started(), pkg = await b.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave'))
+    const b = await started(), pkg = await b.map.readMapPackage(new File([bytes], 'x.trpgsave'))
     await b.map.placeMapPackage(pkg!, [A0, B0])
     const A = idOfName(b, '大厅'), B2 = idOfName(b, '楼上')
     for (const sid of [A, B2]) { await stand(b, sid); for (const [k] of [...b.map.sourceErrors]) await b.map.rebuildSource(k) }
@@ -516,7 +516,7 @@ describe('场景 JSON：来历', () => {
     await put(b, [file('two.json', [hall({ flat: true }), hall({ flat: true, key: 'sceneOther000001', name: '别馆' })])])
     const ids = [idOfName(b, '别馆'), idOfName(b, '大厅')], bytes = await b.map.exportCampaign(ids.map((sid) => ({ id: sid, base: true, notes: true, state: false })))
     const c = await started(), sets: string[][] = []
-    for (let i = 0; i < 2; i++) { mine(c); const pkg = await c.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave')); sets.push((await c.map.placeMapPackage(pkg!, ids)).map((r) => r.map)) }
+    for (let i = 0; i < 2; i++) { mine(c); const pkg = await c.map.readMapPackage(new File([bytes], 'x.trpgsave')); sets.push((await c.map.placeMapPackage(pkg!, ids)).map((r) => r.map)) }
     const all = sets.flat(), inst = (sid: string): string => uses(c, sid).find((u) => u.origin === 'root')!.instance
     expect(new Set(all.map(inst)).size).toBe(4)
     for (const sid of all) { await stand(c, sid); for (const [k] of [...c.map.sourceErrors]) await c.map.rebuildSource(k) }
@@ -666,7 +666,7 @@ describe('复议反例', () => {
     await rename(b, A2, 'notes', id('pb'), '拆出后改的')
     const ids = order.map((i) => [A, C, A2][i]!)
     const bytes = await b.map.exportCampaign(ids.map((sid) => ({ id: sid, base: true, notes: true, state: false })))
-    const c = await started(), pkg = await c.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave'))
+    const c = await started(), pkg = await c.map.readMapPackage(new File([bytes], 'x.trpgsave'))
     await c.map.placeMapPackage(pkg!, ids)
     const [x, y, z] = ['大厅', '别馆', '楼上'].map((n) => idOfName(c, n)) as [string, string, string]
     const inst = (sid: string): string => usesOn(c, sid).find((u) => u.origin === 'root')!.instance
@@ -694,7 +694,7 @@ describe('复议反例', () => {
   it('随机 2 整个战役搬进空库（原场景号和新图号对调过）、再导覆盖：来源还找得到原件，能改、能再覆盖', async () => {
     const b = await started(); await put(b, two())
     const [A, C] = [idOfName(b, '大厅'), idOfName(b, '别馆')], bytes = await b.map.exportCampaign([A, C].map((sid) => ({ id: sid, base: true, notes: true, state: false })))
-    const c = await started(), pkg = await c.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave'))
+    const c = await started(), pkg = await c.map.readMapPackage(new File([bytes], 'x.trpgsave'))
     await c.map.placeMapPackage(pkg!, [A, C])
     const x = idOfName(c, '大厅')
     await put(c, H({ shift: 4, flat: true }), 'overwrite')
@@ -908,7 +908,7 @@ describe('返工验收', () => {
 
   const pack = async (b: B, ids: string[]): Promise<string[]> => {
     mine(b); const bytes = await b.map.exportCampaign(ids.map((sid) => ({ id: sid, base: true, notes: true, state: false })))
-    const pkg = await b.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave')), refs = (await b.map.placeMapPackage(pkg!, ids)) as Row[]
+    const pkg = await b.map.readMapPackage(new File([bytes], 'x.trpgsave')), refs = (await b.map.placeMapPackage(pkg!, ids)) as Row[]
     for (const r of refs) { await stand(b, r.map); for (const [k] of [...b.map.sourceErrors]) await b.map.rebuildSource(k).catch(() => b.map.rebuildSource(k)) }
     return ids.map((i) => refs.find((r) => r.from === i)!.map)
   }
@@ -968,14 +968,14 @@ describe('返工验收', () => {
   // ───── 同一条链上另外要守的 ─────
   it('混着地图包一起导：包里新放进来的同源副本不抢目标，覆盖的还是预览里那张', async () => {
     const { b, A } = await imported({ flat: true }), bytes = await b.map.exportCampaign([{ id: A, base: true, notes: true, state: false }])
-    const pkg = (await b.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave')))!, v = await view(b, H({ flat: true, shift: 3 }), () => 'overwrite')
+    const pkg = (await b.map.readMapPackage(new File([bytes], 'x.trpgsave')))!, v = await view(b, H({ flat: true, shift: 3 }), () => 'overwrite')
     mine(b); const r = await b.map.placeAll({ packages: [{ pkg, ids: [A] }], files: { analysis: v.a, plan: v.plan } })
     expect(contents(sceneOf(b, A)).walls).toEqual(contents(hall({ flat: true, shift: 3 })).walls)
     expect(contents(sceneOf(b, r.maps[0]!.map)).walls).toEqual(contents(hall({ flat: true })).walls)
   }, 60_000)
   it('混着地图包、预览过期：包也不写，一个字不动', async () => {
     const { b, A } = await imported({ flat: true }), bytes = await b.map.exportCampaign([{ id: A, base: true, notes: true, state: false }])
-    const pkg = (await b.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave')))!, v = await view(b, H({ flat: true, shift: 3 }), () => 'overwrite')
+    const pkg = (await b.map.readMapPackage(new File([bytes], 'x.trpgsave')))!, v = await view(b, H({ flat: true, shift: 3 }), () => 'overwrite')
     b.touch((m) => { m.scenes[0].walls[0].c = [7, 7, 8, 8] }); const before = b.raw()
     mine(b); await expect(b.map.placeAll({ packages: [{ pkg, ids: [A] }], files: { analysis: v.a, plan: v.plan } })).rejects.toThrow('又变了')
     same(b, before)
@@ -1076,7 +1076,7 @@ describe('返工验收', () => {
   }, 60_000)
   it('R1 混着地图包、准备时别处改了：包退掉，别处改的留住', async () => {
     const { b, A } = await imported({ flat: true }), bytes = await b.map.exportCampaign([{ id: A, base: true, notes: true, state: false }]), n = await b.map.createNote({ name: '守夜记' }); b.map.attachScope(pinOf(A), n, 'whole')
-    const pkg = (await b.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave')))!, v = await view(b, noPin(), () => 'overwrite')
+    const pkg = (await b.map.readMapPackage(new File([bytes], 'x.trpgsave')))!, v = await view(b, noPin(), () => 'overwrite')
     // 只改名、不导入应该是什么样：先真改一次记下来，再放回去
     const start = b.raw(); rename2(b, [n])(); const want = b.raw(); b.load(start)
     const edit = atStep(b, '准备', rename2(b, [n]))
@@ -1131,7 +1131,7 @@ describe('返工验收', () => {
     await expect(go()).rejects.toThrow(/已经导入过/)
   }, 60_000)
   it('R3 混着地图包、写到一半又提交一次：第一份完整，包也只进一份；失败后放开，还能重试', async () => {
-    const { b, A } = await imported({ flat: true }), bytes = await b.map.exportCampaign([{ id: A, base: true, notes: true, state: false }]), pkg = (await b.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave')))!
+    const { b, A } = await imported({ flat: true }), bytes = await b.map.exportCampaign([{ id: A, base: true, notes: true, state: false }]), pkg = (await b.map.readMapPackage(new File([bytes], 'x.trpgsave')))!
     const v = await view(b, H({ flat: true, shift: 3 }), () => 'copy'), go = (): Promise<unknown> => { mine(b); return b.map.tracked(() => b.map.placeAll({ packages: [{ pkg, ids: [A] }], files: { analysis: v.a, plan: v.plan } })) }
     atKernel(b, 1, () => { throw new Error('小窗没响应') }); const before = b.raw()
     await expect(go()).rejects.toThrow('小窗没响应'); same(b, before)

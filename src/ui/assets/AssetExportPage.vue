@@ -39,7 +39,7 @@ async function go(): Promise<void> {
   busy.value = true; error.value = ''
   try {
     const out = await exportAssetBundle({ db: svc.db, now: svc.now, appVersion: APP_VERSION }, opts.value)
-    downloadBytes(out.bytes, out.filename)
+    downloadBytes(out.blob, out.filename)
     toast.success(`已导出 ${out.count} 个素材`)
     modal.close(true)
   } catch (e) { error.value = `导出没成功：${e instanceof Error ? e.message : String(e)}` } finally { busy.value = false }

@@ -225,7 +225,7 @@ describe('导出地图包 → 重新导入：来源记录、各图的 part、作
       const maps = sourceDoc({ id: 'S-M', reader: '5etools-maps', entry: 'CoS.maps.1.json', deps: [], open: {}, uses: [{ as: 'data', scene: 'SC1' }], view: {}, location: { kind: 'library', pack: 'cn-official', ref: 'adventure:CoS' } } as never, [file], 'B1')
       const fv = sourceDoc({ id: 'S-F', reader: 'fvtt', entry: 'CoS.scenes.json', deps: [], open: {}, uses: [{ as: 'data', scene: 'SC1', part: 'kernel1' }, { as: 'data', scene: 'SC2', part: 'kernel2' }], view: {} } as never, [file2], 'B1')
       const block = { scenes: [{ _id: 'SC1', name: 'a' }, { _id: 'SC2', name: 'b' }], sources: [{ ...maps, uses: [{ as: 'data', scene: 'SC1' }] }, fv] }
-      const out = unpackMaps(await packMaps(db, block, { bases: [], versions: [], objects: [] }, 'test'))!
+      const out = (await unpackMaps(await packMaps(db, block, { bases: [], versions: [], objects: [] }, 'test')))!
       const got = readSources({ sources: out.block.sources as never }).sources
       expect(got.find((s) => s.id === 'S-F')!.uses.map((u) => u.part)).toEqual(['kernel1', 'kernel2'])
       const m = got.find((s) => s.id === 'S-M')!

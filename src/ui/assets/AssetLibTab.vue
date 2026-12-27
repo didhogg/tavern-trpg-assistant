@@ -277,7 +277,7 @@ function onHeadMenu(k: string): void {
 }
 async function importFile(f: File): Promise<void> {
   try {
-    const parsed = readAssetBundle(new Uint8Array(await f.arrayBuffer()))
+    const parsed = await readAssetBundle(f)
     const preview = await previewAssetImport(svc.db, parsed)
     modal.open({ key: 'asset-import', title: '导入素材 · 预览', component: markRaw(AssetImportPage), variant: 'dialog', width: 560, props: { fileName: f.name, parsed, preview, onDone: () => void b.refresh() } })
   } catch (e) { toast.error(`这个文件没法导入：${e instanceof Error ? e.message : String(e)}`) }

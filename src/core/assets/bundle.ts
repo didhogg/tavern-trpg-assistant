@@ -4,13 +4,13 @@
 //   内置图标不打包原始 SVG，只带用户对它们的改动差别（assets/builtin-diffs.json：改名 / 挪分类 / 设置 / 已删除），对方插件自带同样的图标。
 //   在线 / 资料库素材只带网址和出处，不带离线副本（缓存，对方打开时重新取）；本机素材带原件。
 //   冲突按「同一张卡」（卡片编号）判断，不按同一个文件；两张卡用同一文件不算冲突。默认「两张都留」。整批原子：失败整批退回。
-import { sha256Hex } from '../hash'
-import { strFromU8 } from 'fflate'
 import type { TrpgDatabase } from '../db'
 import { TrpgError } from '../errors'
 import { assetHashOf } from '../files/asset-ref'
-import { assertImage } from '../files/images'
-import { readJson, readZip, writeZip, type ZipFiles } from '../files/zip'
+import { assertExportable, openZip, writeZip, type ZipReader, type ZipSource } from '../files/zip'
+import { blobSource, type BlobSource } from '../transfer/blobSource'
+import { fileStoreOf } from '../files/file-store'
+import { deleteUnreferencedBlobs } from '../files/blob-refs'
 import { FORMAT_VERSION } from '../../schemas/common'
 import { normalizeCard, type AssetCard, type AssetCategory } from './records'
 import { useDef } from './registry/uses'
@@ -77,16 +77,21 @@ export async function assetFilesFor(db: TrpgDatabase, opts: AssetExportOptions):
 
 const stamp = (ms: number): string => { const d = new Date(ms); return `${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}` }
 
-export async function exportAssetBundle(deps: { db: TrpgDatabase; now: () => number; appVersion: string }, opts: AssetExportOptions): Promise<{ bytes: Uint8Array; filename: string; count: number }> {
+export async function exportAssetBundle(deps: { db: TrpgDatabase; now: () => number; appVersion: string }, opts: AssetExportOptions): Promise<{ blob: Blob; filename: string; count: number }> {
   const { files, cards, builtinDiffs } = await assetFilesFor(deps.db, opts)
   if (!cards.length && !Object.keys(builtinDiffs).length) throw new TrpgError('E_NOT_FOUND', '没有可以导出的素材')
-  const out: Record<string, Uint8Array | string> = { ...files }
+  const out: Record<string, ZipSource> = { ...files }
+  const store = fileStoreOf(deps.db)
+  let total = 0
   for (const h of new Set(cards.map((c) => assetHashOf(c.file?.src)).filter((x): x is string => !!x))) {
-    const blob = await deps.db.blobs.get(h)
-    if (blob) out[`blobs/${h}`] = blob.bytes
+    const size = await store.size(h)
+    if (size === undefined) continue
+    total += size
+    out[`blobs/${h}`] = async () => (await store.get(h))!.bytes
   }
+  assertExportable(total)
   out['trpg-manifest.json'] = JSON.stringify({ format: 'trpg-assets', formatVersion: FORMAT_VERSION, appVersion: deps.appVersion, exportedAt: new Date(deps.now()).toISOString(), cards: cards.length })
-  return { bytes: writeZip(out), filename: `素材导出_${stamp(deps.now())}.trpgassets`, count: cards.length }
+  return { blob: await writeZip(out), filename: `素材导出_${stamp(deps.now())}.trpgassets`, count: cards.length }
 }
 
 // ───────── 读 ─────────
@@ -95,7 +100,8 @@ export interface ParsedAssets {
   categories: AssetCategory[]
   /** 对内置图标的改动差别。 */
   builtinDiffs: DiffMap
-  blobs: Map<string, Uint8Array>
+  /** 只有名单；确认导入时逐份解、核、存。 */
+  blobs: Map<string, BlobSource>
   /** 记录读不懂、不会导入的素材。 */
   invalid: Array<{ name: string; why: string }>
   /** 内容和哈希对不上或打不开的文件：用到它的卡不导入。 */
@@ -125,9 +131,9 @@ function readCategory(raw: unknown): AssetCategory | null {
 }
 
 /** 从已经解开的 zip 里读素材部分（素材文件和完整备份共用）。文件坏了只标出来，不整体失败。 */
-export function parseAssetFiles(files: ZipFiles): ParsedAssets {
-  const rawCards = readJson(files, 'assets/cards.json')
-  const rawCats = readJson(files, 'assets/categories.json') ?? []
+export async function parseAssetFiles(files: ZipReader): Promise<ParsedAssets> {
+  const rawCards = await files.json('assets/cards.json')
+  const rawCats = await files.json('assets/categories.json') ?? []
   if (!Array.isArray(rawCards)) throw new TrpgError('E_BAD_CONTENT', '文件内容损坏：缺少素材清单')
   const cards: AssetCard[] = []
   const invalid: ParsedAssets['invalid'] = []
@@ -137,30 +143,31 @@ export function parseAssetFiles(files: ZipFiles): ParsedAssets {
     else cards.push(c)
   }
   const categories = (Array.isArray(rawCats) ? rawCats : []).map(readCategory).filter((x): x is AssetCategory => !!x)
-  const blobs = new Map<string, Uint8Array>()
+  const blobs = new Map<string, BlobSource>()
   const brokenFiles = new Set<string>()
-  for (const name of Object.keys(files).filter((n) => n.startsWith('blobs/') && !n.endsWith('/'))) {
+  for (const name of files.names.filter((n) => n.startsWith('blobs/'))) {
     const hash = name.slice('blobs/'.length)
-    const content = files[name]!
-    if (!/^[a-f0-9]{64}$/.test(hash) || sha256Hex(content) !== hash) { brokenFiles.add(hash); continue }
-    try { assertImage(hash, content) } catch { brokenFiles.add(hash); continue }
-    blobs.set(hash, content)
+    if (!/^[a-f0-9]{64}$/.test(hash)) { brokenFiles.add(hash); continue }
+    blobs.set(hash, blobSource(files, hash, false))
   }
-  const rawDiffs = readJson(files, 'assets/builtin-diffs.json')
+  const rawDiffs = await files.json('assets/builtin-diffs.json')
   const builtinDiffs: DiffMap = isObject(rawDiffs) ? Object.fromEntries(Object.entries(rawDiffs).filter(([id, d]) => id.startsWith('builtin:') && isObject(d)).map(([id, d]) => [id, d as DiffMap[string]])) : {}
   return { cards, categories, builtinDiffs, blobs, invalid, brokenFiles }
 }
 
 /** 读一个素材导出文件。 */
-export function readAssetBundle(bytes: Uint8Array): ParsedAssets & { appVersion: string } {
-  const files = readZip(bytes)
-  const mf = files['trpg-manifest.json']
-  if (!mf) throw new TrpgError('E_NO_MANIFEST', '无法识别：缺少说明文件，可能不是本扩展导出的文件')
-  let head: { format?: unknown; formatVersion?: unknown; appVersion?: unknown }
-  try { head = JSON.parse(strFromU8(mf)) as typeof head } catch { throw new TrpgError('E_BAD_CONTENT', '文件内容损坏：说明文件无法解析') }
+export async function readAssetBundle(input: Blob | Uint8Array): Promise<ParsedAssets & { appVersion: string }> {
+  const files = await openZip(input)
+  if (!files.has('trpg-manifest.json')) throw new TrpgError('E_NO_MANIFEST', '无法识别：缺少说明文件，可能不是本扩展导出的文件')
+  const head = await files.json('trpg-manifest.json') as { format?: unknown; formatVersion?: unknown; appVersion?: unknown }
   if (head.format !== 'trpg-assets') throw new TrpgError('E_UNKNOWN_FORMAT', head.format === 'trpg-save' || head.format === 'trpg-backup' ? '这是存档文件，请在存档页导入' : '无法识别：这不是素材导出文件')
   if (typeof head.formatVersion !== 'number' || head.formatVersion > FORMAT_VERSION) throw new TrpgError('E_NEWER_FORMAT', '这是更新版插件导出的，请先更新插件')
-  return { ...parseAssetFiles(files), appVersion: typeof head.appVersion === 'string' ? head.appVersion : '' }
+  const parsed = await parseAssetFiles(files)
+  // 素材包一般不大：识别时逐份读、核、放掉，只记坏的，预览里点名
+  for (const [hash, source] of parsed.blobs) {
+    try { await source.read() } catch (e) { if (!(e instanceof TrpgError)) throw e; parsed.blobs.delete(hash); parsed.brokenFiles.add(hash) }
+  }
+  return { ...parsed, appVersion: typeof head.appVersion === 'string' ? head.appVersion : '' }
 }
 
 // ───────── 预览与导入 ─────────
@@ -246,12 +253,36 @@ export interface ImportOutcome { /** 补进来的内置图标改动差别条数�
 export async function importAssetBundle(db: TrpgDatabase, p: ParsedAssets, o: { choices?: Record<string, Choice>; fallback?: Choice; now?: () => number; newId?: () => string } = {}): Promise<ImportOutcome> {
   const now = o.now ?? Date.now
   const newId = o.newId ?? (() => crypto.randomUUID())
-  const broken = new Set(brokenCards(p).map((c) => c.id))
-  return db.transaction('rw', [db.blobs, db.assetCards, db.assetCategories, db.meta], async () => {
+  // 先在事务外逐份解、核、存（只存会用到的：本机没有、且那张卡不跳过）
+  const files = fileStoreOf(db).batch()
+  const bad = new Set(p.brokenFiles)
+  try {
+    const want = new Set<string>()
+    for (const c of p.cards) {
+      const local = await db.assetCards.get(c.id)
+      if (local && (sameCard(c, local) || (o.choices?.[c.id] ?? o.fallback) === 'skip')) continue
+      for (const f of [c.file, c.copy]) { const h = f && assetHashOf(f.src); if (h) want.add(h) }
+    }
+    for (const h of want) {
+      const source = p.blobs.get(h)
+      if (!source) continue
+      if (await fileStoreOf(db).has(h)) continue
+      let got: { bytes: Uint8Array; mime: string }
+      try { got = await source.read() } catch (e) { if (!(e instanceof TrpgError)) throw e; bad.add(h); continue }
+      await files.put(got.bytes, got.mime, { hash: h, createdAt: now() })
+    }
+    const out = await write(new Set(brokenCards({ ...p, brokenFiles: bad }).map((c) => c.id)))
+    await files.commit()
+    return out
+  } catch (e) {
+    await files.rollback((hashes) => deleteUnreferencedBlobs(db, hashes, { pendingToo: true }))
+    throw e
+  }
+  function write(broken: Set<string>): Promise<ImportOutcome> { return db.transaction('rw', [db.blobs, db.assetCards, db.assetCategories, db.meta], async () => {
+    await files.assertPresent()
     const { map } = await mapCategories(db, p, true, newId)
     const known = new Set((await db.assetCategories.toArray()).map((r) => r.id))
     const out: ImportOutcome = { builtinDiffs: 0, added: 0, replaced: 0, skipped: 0, identical: 0, broken: broken.size, categories: [...map.values()].length, uncategorized: 0 }
-    const used = new Set<string>()
     const prepared: Array<{ card: AssetCard }> = []
     for (const c of p.cards) {
       if (broken.has(c.id)) continue
@@ -272,16 +303,11 @@ export async function importAssetBundle(db: TrpgDatabase, p: ParsedAssets, o: { 
       })
       if (lost) out.uncategorized++
       prepared.push({ card: normalizeCard(plain({ ...c, id, uses, updatedAt: now(), createdAt: c.createdAt || now() })) })
-      for (const f of [c.file, c.copy]) { const h = f && assetHashOf(f.src); if (h) used.add(h) }
-    }
-    for (const h of used) {
-      const bytes = p.blobs.get(h)
-      if (bytes && !(await db.blobs.get(h))) { const s = assertImage(h, bytes); await db.blobs.put({ hash: h, bytes, mime: s, size: bytes.length, createdAt: now() }) }
     }
     for (const x of prepared) await db.assetCards.put(x.card)
     out.builtinDiffs = await new BuiltinDiffStore(db).merge(p.builtinDiffs, (c) => (!c ? c : isDefaultId(c) ? c : map.get(c) ?? (known.has(c) ? c : null)))
     return out
-  })
+  }) }
 }
 
 /** 用途登记里没有的用途（新版插件导出、本机还不认识）：卡照收，界面里只在「全部」里看到；这里给界面一个提示用的清单。 */

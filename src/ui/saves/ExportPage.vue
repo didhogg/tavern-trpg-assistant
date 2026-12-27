@@ -43,7 +43,7 @@ async function refresh(): Promise<void> {
       count.value=refs.length
       if(refs.length){
         const bundle=await app.svc().mapLibrary.bundle(refs.map(r=>r.version))
-        const images=await app.svc().db.blobs.bulkGet([...collectAssetHashes(bundle.objects)])
+        const images=await app.svc().db.blobs.bulkGet([...collectAssetHashes(bundle.objects)]) // 只取 size
         mapSize.value=new Blob([JSON.stringify(bundle)]).size+images.reduce((n,b)=>n+(b?.size??0),0)
       }
     }
@@ -59,8 +59,8 @@ watch([mode,withMaps], refresh)
 async function doExport(): Promise<void> {
   working.value = true
   try {
-    const { bytes, filename: name } = await exportSaves(deps(), scope.value)
-    downloadBytes(bytes, name)
+    const { blob, filename: name } = await exportSaves(deps(), scope.value)
+    downloadBytes(blob, name)
     if (mode.value === 'backup') {
       await markBackupExported(app.svc().db, app.svc().now())
       await app.refreshBackup()

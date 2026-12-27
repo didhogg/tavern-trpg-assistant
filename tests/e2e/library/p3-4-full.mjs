@@ -307,7 +307,7 @@ for (const [name, type, options] of engines) {
       const h = globalThis.__h
       const before = await h.service.storedItem(house.house.set, house.house.prop, house.house.hash)
       const bytes = await h.exportSaves({ db: h.userDb, now: Date.now, appVersion: '1.0.0', library: h.backupLibrary }, { type: 'backup' })
-      const rec = h.readSaveFile(bytes.bytes)
+      const rec = await h.readSaveFile(bytes.blob)
       await h.custom.deleteHouseRule('cn', house.house, house.uniqueId).catch(() => null)
       await h.userDb.saves.clear()
       await h.userDb.workspaces.clear()

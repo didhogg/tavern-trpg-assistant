@@ -172,7 +172,7 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
     if (mine !== token) return
     let url: string | null = null
     if (r.state === 'missing') { failed('net-failed', r.reasons); return }
-    if (r.state === 'asset') url = await app.svc().assets.url(r.src)
+    if (r.state === 'asset') { const lent = app.svc().assets.borrow(r.src); cleanups.push(lent.release); url = await lent.url }
     else if (r.state === 'cached' || r.state === 'fetched') { if (objectUrl) URL.revokeObjectURL(objectUrl); url = objectUrl = URL.createObjectURL(r.blob) }
     if (mine !== token) return
     if (!url) { failed('file-missing'); return }

@@ -1,7 +1,8 @@
 import type { TrpgDatabase } from '../db'
 import { TrpgError } from '../errors'
 import { collectAssetHashes } from '../files/assets'
-import { writeZip } from '../files/zip'
+import { assertExportable, writeZip, type ZipSource } from '../files/zip'
+import { fileStoreOf } from '../files/file-store'
 import { loadSettings } from '../backup'
 import { FORMAT_VERSION } from '../../schemas/common'
 import type { SaveSlot, Workspace } from '../../schemas/campaign'
@@ -112,9 +113,9 @@ export async function estimateExport(deps: ExportDeps, scope: ExportScope): Prom
 }
 
 /** 生成 `.trpgsave`：单个存档，或完整备份（含自动存档与各卡当前数据，不含最近删除）。 */
-export async function exportSaves(deps: ExportDeps, scope: ExportScope): Promise<{ bytes: Uint8Array; filename: string }> {
+export async function exportSaves(deps: ExportDeps, scope: ExportScope): Promise<{ blob: Blob; filename: string }> {
   const saves = await collectSaves(deps.db, scope)
-  const files: Record<string, Uint8Array | string> = {}
+  const files: Record<string, ZipSource> = {}
   for (const save of saves) files[`saves/${save.id}.json`] = JSON.stringify(save)
   let workspaces: Workspace[] = []
   if (scope.type === 'backup') {
@@ -138,10 +139,15 @@ export async function exportSaves(deps: ExportDeps, scope: ExportScope): Promise
   const mapContent = [...saves.map((s) => (s.snapshot as { map?: unknown }).map), ...workspaces.map((w) => (w.data as { map?: unknown }).map), maps.bundle, maps.work]
   await assertShareable(deps.db, mapContent, roots, scope.type === 'backup' ? '完整备份' : '存档文件')
   const hashes = collectAssetHashes(roots)
+  const store = fileStoreOf(deps.db)
+  let total = 0
   for (const hash of [...hashes].sort()) {
-    const blob = await deps.db.blobs.get(hash)
-    if (blob) files[`blobs/${hash}`] = blob.bytes
+    const size = await store.size(hash)
+    if (size === undefined) continue
+    total += size
+    files[`blobs/${hash}`] = async () => (await store.get(hash))!.bytes
   }
+  assertExportable(total)
   files['trpg-manifest.json'] = JSON.stringify({
     format: scope.type === 'backup' ? 'trpg-backup' : 'trpg-save',
     formatVersion: FORMAT_VERSION,
@@ -153,5 +159,5 @@ export async function exportSaves(deps: ExportDeps, scope: ExportScope): Promise
   })
   const stamp = dateStamp(deps.now())
   const filename = scope.type === 'backup' ? `TRPG备份_${stamp}.trpgsave` : `${safeFileName(saves[0].name)}_${stamp}.trpgsave`
-  return { bytes: writeZip(files), filename }
+  return { blob: await writeZip(files), filename }
 }

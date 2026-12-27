@@ -181,7 +181,10 @@ export function useGridTool(d: GridToolDeps) {
   async function picture(scene: string, level: string): Promise<Awaited<ReturnType<typeof readGridPicture>>> {
     if (map.base.kind !== 'image') return null
     const r = await map.levelImage(scene, level, { player: false })
-    if (r.state === 'asset') { const url = await app.svc().assets.url(r.src); return url ? readGridPicture(url) : null }
+    if (r.state === 'asset') {
+      const lent = app.svc().assets.borrow(r.src)
+      try { const url = await lent.url; return url ? await readGridPicture(url) : null } finally { lent.release() }
+    }
     if (r.state !== 'cached' && r.state !== 'fetched') return null
     const url = URL.createObjectURL(r.blob)
     try { return await readGridPicture(url) } finally { URL.revokeObjectURL(url) }

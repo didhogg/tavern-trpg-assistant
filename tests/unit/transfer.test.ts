@@ -16,7 +16,7 @@ function deps(h: Harness) {
   return { db: h.db, now: h.clock, appVersion: '1.0.0' }
 }
 
-function recognizeSaveFile(_h: Harness, bytes: Uint8Array): RecognizedSaveFile {
+function recognizeSaveFile(_h: Harness, bytes: Blob | Uint8Array): Promise<RecognizedSaveFile> {
   return readSaveFile(bytes)
 }
 
@@ -31,9 +31,9 @@ describe('导出与导入单个存档', () => {
       await h.campaign.startNewCampaign(NEW)
       await h.campaign.updateData(OWNER.ownerKey, (d) => ({ ...d, gold: 7 }))
       const { workspace } = await h.campaign.saveCurrent(OWNER.ownerKey)
-      const { bytes, filename } = await exportSaves(deps(h), { type: 'save', saveId: workspace.currentSaveId! })
+      const { blob: bytes, filename } = await exportSaves(deps(h), { type: 'save', saveId: workspace.currentSaveId! })
       expect(filename).toMatch(/^龙金劫-2_\d{4}-\d{2}-\d{2}\.trpgsave$/)
-      const rec = recognizeSaveFile(h, bytes)
+      const rec = await recognizeSaveFile(h, bytes)
       expect(rec.type).toBe('save')
       expect(rec.saves).toHaveLength(1)
       const original = (await h.campaign.getSave(workspace.currentSaveId!))!
@@ -55,8 +55,8 @@ describe('导出与导入单个存档', () => {
       const h = await setup(db)
       const a = await h.campaign.startNewCampaign(NEW)
       const b = await h.campaign.branch(OWNER.ownerKey, '第二个')
-      const { bytes } = await exportSaves(deps(h), { type: 'backup' })
-      const rec = recognizeSaveFile(h, bytes)
+      const { blob: bytes } = await exportSaves(deps(h), { type: 'backup' })
+      const rec = await recognizeSaveFile(h, bytes)
       rec.saves[0] = { ...rec.saves[0], ruleId: 'unknown-rule' }
       const items = describeSaveFile(rec, (id) => id === 'dnd5e2014')
       expect(items.filter((i) => !i.selectable).map((i) => i.reason)).toEqual(['规则未安装'])
@@ -77,11 +77,11 @@ describe('导出与导入单个存档', () => {
 
   it('旧版文件：旧扩展包 .trpgpack、旧格式存档都明确拒绝；不是 zip、缺说明文件也报错', async () => {
     const manifest = (m: Record<string, unknown>) => writeZip({ 'trpg-manifest.json': JSON.stringify(m) })
-    expect(() => readSaveFile(manifest({ format: 'trpg-pack', formatVersion: 2 }))).toThrow('旧版的扩展包文件')
-    expect(() => readSaveFile(manifest({ format: 'trpg-save', formatVersion: 2 }))).toThrow('旧版扩展导出的存档')
-    expect(() => readSaveFile(manifest({ format: 'trpg-save', formatVersion: 99 }))).toThrow('更新版本')
-    expect(() => readSaveFile(new Uint8Array([1, 2, 3]))).toThrow('这不是')
-    expect(() => readSaveFile(writeZip({ 'a.txt': 'x' }))).toThrow('缺少说明文件')
+    await expect(readSaveFile(await manifest({ format: 'trpg-pack', formatVersion: 2 }))).rejects.toThrow('旧版的扩展包文件')
+    await expect(readSaveFile(await manifest({ format: 'trpg-save', formatVersion: 2 }))).rejects.toThrow('旧版扩展导出的存档')
+    await expect(readSaveFile(await manifest({ format: 'trpg-save', formatVersion: 99 }))).rejects.toThrow('更新版本')
+    await expect(readSaveFile(new Uint8Array([1, 2, 3]))).rejects.toThrow('这不是')
+    await expect(readSaveFile(await writeZip({ 'a.txt': 'x' }))).rejects.toThrow('缺少说明文件')
   })
 
   it('不存在或已删除的存档无法导出', async () => {
@@ -116,9 +116,9 @@ describe('完整备份', () => {
       await h.campaign.loadSave(OWNER, first[1].id) // 切走当前存档，使另一个可删除
       await h.campaign.deleteSave(first[0].id)
       await db.setMeta('settings', settingsSchema.parse({ reminderDays: 3 }))
-      const { bytes, filename } = await exportSaves(deps(h), { type: 'backup' })
+      const { blob: bytes, filename } = await exportSaves(deps(h), { type: 'backup' })
       expect(filename).toMatch(/^TRPG备份_\d{4}-\d{2}-\d{2}\.trpgsave$/)
-      const rec = recognizeSaveFile(h, bytes)
+      const rec = await recognizeSaveFile(h, bytes)
       expect(rec.type).toBe('backup')
       expect(rec.saves.some((s) => s.kind === 'auto')).toBe(true)
       expect(rec.saves.some((s) => s.id === first[0].id)).toBe(false)
@@ -130,8 +130,8 @@ describe('完整备份', () => {
   it('合并：只添加尚不存在的存档与当前数据，不改动已有内容与设置', async () => {
     await withDb(async (db) => {
       const h = await populated(db)
-      const { bytes } = await exportSaves(deps(h), { type: 'backup' })
-      const rec = recognizeSaveFile(h, bytes)
+      const { blob: bytes } = await exportSaves(deps(h), { type: 'backup' })
+      const rec = await recognizeSaveFile(h, bytes)
       const mine = await h.campaign.listManual({ ownerKey: OWNER.ownerKey, ruleId: 'dnd5e2014' }, 'card')
       await h.campaign.loadSave(OWNER, mine[1].id)
       await h.campaign.deleteSave(mine[0].id)
@@ -150,8 +150,8 @@ describe('完整备份', () => {
   it('覆盖：用备份替换全部存档与当前数据，并把覆盖前的当前数据写成"恢复备份前"自动存档', async () => {
     await withDb(async (db) => {
       const h = await populated(db)
-      const { bytes } = await exportSaves(deps(h), { type: 'backup' })
-      const rec = recognizeSaveFile(h, bytes)
+      const { blob: bytes } = await exportSaves(deps(h), { type: 'backup' })
+      const rec = await recognizeSaveFile(h, bytes)
       await h.campaign.updateData(OWNER.ownerKey, (d) => ({ ...d, gold: 555 }))
       await h.campaign.startNewCampaign({ ...NEW, name: '备份之后新建的' })
       await db.setMeta('settings', settingsSchema.parse({ reminderDays: 99 }))
@@ -171,8 +171,8 @@ describe('完整备份', () => {
   it('覆盖时不动属于未安装规则的存档', async () => {
     await withDb(async (db) => {
       const h = await populated(db)
-      const { bytes } = await exportSaves(deps(h), { type: 'backup' })
-      const rec = recognizeSaveFile(h, bytes)
+      const { blob: bytes } = await exportSaves(deps(h), { type: 'backup' })
+      const rec = await recognizeSaveFile(h, bytes)
       const keep = (await h.campaign.listManual({ ownerKey: OWNER.ownerKey, ruleId: 'dnd5e2014' }, 'card'))[0]
       await db.saves.put({ ...keep, id: 'orphan', ruleId: 'future-rule', name: '未来规则的存档' })
       await importSaves(importDeps(h), rec, { owner: OWNER, selectedIds: [], mode: 'overwrite' })
@@ -270,7 +270,7 @@ describe('存档导出不带出写着令牌的地图原件（P8-2 复验阻断�
         expect(err).toMatch(scope.type === 'backup' ? /完整备份/ : /存档文件/)
         expect(err).not.toContain(TOKEN)
       }
-      expect(new TextDecoder().decode((await h.db.blobs.get(hash))!.bytes)).toBe(text)
+      expect(new TextDecoder().decode((await h.db.blobs.get(hash))!.bytes!)).toBe(text)
     })
   })
 
@@ -282,15 +282,15 @@ describe('存档导出不带出写着令牌的地图原件（P8-2 复验阻断�
       const hash = await put(h, text)
       await h.campaign.updateData(OWNER.ownerKey, withOriginal(hash, 'plain.json'))
       const { workspace } = await h.campaign.saveCurrent(OWNER.ownerKey)
-      const { bytes } = await exportSaves(deps(h), { type: 'save', saveId: workspace.currentSaveId! })
+      const { blob: bytes } = await exportSaves(deps(h), { type: 'save', saveId: workspace.currentSaveId! })
       const backup = await exportSaves(deps(h), { type: 'backup' })
-      expect(backup.bytes.length).toBeGreaterThan(0)
+      expect(backup.blob.size).toBeGreaterThan(0)
       await withDb(async (db2) => {
         const h2 = await setup(db2)
-        const rec = readSaveFile(bytes)
+        const rec = await readSaveFile(bytes)
         const r = await importSaves(importDeps(h2), rec, { owner: OTHER_OWNER, selectedIds: rec.saves.map((s) => s.id) })
         expect(r.imported).toBe(1)
-        expect(new TextDecoder().decode((await h2.db.blobs.get(hash))!.bytes)).toBe(text)
+        expect(new TextDecoder().decode((await h2.db.blobs.get(hash))!.bytes!)).toBe(text)
       })
     })
   })

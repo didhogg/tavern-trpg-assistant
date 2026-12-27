@@ -27,8 +27,8 @@ describe('P3-3 存档文件 / 完整备份', () => {
       }))
       await campaign.saveCurrent(OWNER.ownerKey)
       const deps = { db, now: clock, appVersion: '1.0.0' }
-      const { bytes } = await exportSaves(deps, { type: 'save', saveId: save.id })
-      const rec = readSaveFile(bytes)
+      const { blob: bytes } = await exportSaves(deps, { type: 'save', saveId: save.id })
+      const rec = await readSaveFile(bytes)
       expect(rec.saves[0].snapshot.kernel).toBeTruthy()
       expect(rec.manifest.dependencies).toContainEqual({ set: REF.set, prop: REF.prop, hash: REF.hash, rule: 'dnd5e2014' })
       expect(rec.manifest.kernelVersions).toMatchObject([{ saveId: save.id, rule: 'dnd5e2014', official: 'official-1', brews: { 'cn-brew': 'brew-1' } }])
@@ -58,8 +58,8 @@ describe('P3-3 存档文件 / 完整备份', () => {
       const estimate = await estimateExport(deps, { type: 'backup' })
       expect(estimate.libraryBytes).toBeGreaterThan(0)
       expect(estimate.totalBytes).toBeGreaterThanOrEqual(estimate.libraryBytes)
-      const { bytes } = await exportSaves(deps, { type: 'backup' })
-      const rec = readSaveFile(bytes)
+      const { blob: bytes } = await exportSaves(deps, { type: 'backup' })
+      const rec = await readSaveFile(bytes)
       expect(rec.libraryFiles['brew/cn/test.json']).toContain('TEST')
       expect(rec.libraryFiles['scopes.json']).toBeTruthy()
       const result = await importSaves({
@@ -75,11 +75,11 @@ describe('P3-3 存档文件 / 完整备份', () => {
     await withDb(async (db) => {
       const { campaign } = await setup(db)
       const { save } = await campaign.startNewCampaign(NEW)
-      const bytes = writeZip({
+      const bytes = await writeZip({
         'trpg-manifest.json': JSON.stringify({ format: 'trpg-save', formatVersion: 3, appVersion: '1.0', exportedAt: '2026-11-08T00:00:00.000Z', ruleIds: ['dnd5e2014'] }),
         [`saves/${save.id}.json`]: JSON.stringify(save),
       })
-      const rec = readSaveFile(bytes)
+      const rec = await readSaveFile(bytes)
       expect(rec.type).toBe('save')
       expect(rec.manifest.dependencies).toEqual([])
       expect(rec.manifest.kernelVersions).toEqual([])

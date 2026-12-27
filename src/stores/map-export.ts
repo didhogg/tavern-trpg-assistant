@@ -2,7 +2,8 @@
 //   切法在 core/map/library/export.ts（纯函数），打包在 transfer.ts 的 packMaps（.trpgsave，format: 'trpg-map'）。
 import { foldersUsed } from '../core/map/atlas'
 import type { Ref } from 'vue'
-import { writeZip } from '../core/files/zip'
+import { assertExportable, writeZip, type ZipSource } from '../core/files/zip'
+import { fileStoreOf } from '../core/files/file-store'
 import { readSources } from '../core/map/sources/records'
 import type { LoadedSource } from '../core/map/content/views'
 import { featureTotal, mapCatalog } from '../core/map/content/catalog'
@@ -71,22 +72,25 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string>; /** 
    * 目录里几行内容的原件打包（.zip）：来源 = 它的原件表；存档里直接存的（图层出处、层级底图、瓦片、玩家版）= 它指着的资产库文件。
    * 缺的原件如实报错，不拿显示缓存冒充。
    */
-  async function exportEntryOriginals(entries: ReadonlyArray<{ name: string; source: { id: string } | null; refs?: unknown }>): Promise<Uint8Array> {
+  async function exportEntryOriginals(entries: ReadonlyArray<{ name: string; source: { id: string } | null; refs?: unknown }>): Promise<Blob> {
     const { sources } = readSources(raw())
-    const files: Record<string, Uint8Array> = Object.create(null)
+    const files: Record<string, ZipSource> = Object.create(null)
+    const store = fileStoreOf(app.svc().db)
+    let total = 0
     for (const [i, e] of entries.entries()) {
       const folder = `${i + 1}-${encodeURIComponent(e.name)}`
       const s = e.source ? sources.find((x) => x.id === e.source!.id) : undefined
       const list = s ? s.files.map((f) => ({ path: f.path.replaceAll('\\', '/'), hash: f.hash })) : [...collectAssetHashes(e.refs)].map((h, n) => ({ path: assetName(e.refs, h) ?? `${n + 1}`, hash: h }))
       for (const f of list) {
         if (f.path.split('/').some((x) => !x || x === '..' || x === '.')) throw new Error('原始文件路径无效')
-        const b = await app.svc().db.blobs.get(f.hash)
-        if (!b) throw new Error('缺原始文件：' + f.path)
-        const key = folder + '/' + f.path
-        if (!files[key]) files[key] = b.bytes
+        const size = await store.size(f.hash)
+        if (size === undefined) throw new Error('缺原始文件：' + f.path)
+        const key = folder + '/' + f.path, hash = f.hash
+        if (!files[key]) { files[key] = async () => (await store.get(hash))!.bytes; total += size }
       }
     }
     if (!Object.keys(files).length) throw new Error('没有可下载的原始文件')
+    assertExportable(total)
     return writeZip(files)
   }
 
@@ -111,7 +115,7 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string>; /** 
     const bundle = versions.length ? await app.svc().mapLibrary.bundle(versions) : { bases: [], versions: [], objects: [] }
     return { block, bundle }
   }
-  async function exportCampaign(picks: CampaignPick[]): Promise<Uint8Array> {
+  async function exportCampaign(picks: CampaignPick[]): Promise<Blob> {
     const { block, bundle } = await buildCampaign(picks)
     return packMaps(app.svc().db, block, bundle, APP_VERSION)
   }
@@ -136,7 +140,7 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string>; /** 
     const block: Doc = { refs: bases.map((b) => ({ map: b.map, version: latest.get(b.map)!, name: names.get(b.map) ?? '' })), folders: foldersUsed(list(w, 'folders'), usedFolders), ...(Object.keys(patches).length ? { patches } : {}) }
     return { block, bundle }
   }
-  async function exportShelf(maps: string[], opts: ShelfExportOpts): Promise<Uint8Array> {
+  async function exportShelf(maps: string[], opts: ShelfExportOpts): Promise<Blob> {
     const { block, bundle } = await buildShelf(maps, opts)
     return packMaps(app.svc().db, block, bundle, APP_VERSION, opts.images)
   }

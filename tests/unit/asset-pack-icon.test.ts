@@ -26,7 +26,7 @@ describe('包内图标：用的时候才提取成按哈希的普通文件', () =
       if (!r.ok) return
       expect(r.picked.src).toMatch(/^trpg-asset\/[0-9a-f]{64}\.png$/)
       const rec = await db.blobs.get(assetHashOf(r.picked.src)!)
-      expect(Array.from(rec!.bytes)).toEqual(Array.from(png(1))) // 原始字节，不转码
+      expect(Array.from(rec!.bytes!)).toEqual(Array.from(png(1))) // 原始字节，不转码
       const again = await center.pick('icon', { kind: 'stored', src, name: 'a', origin: { kind: 'local', label: 'a.png' } })
       expect(again.ok && again.picked.src).toBe(r.picked.src)
       expect((await db.blobs.toArray()).length).toBe(before + 1) // 只多一张，包里的 b.png 没被解出来

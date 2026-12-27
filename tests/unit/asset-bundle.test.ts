@@ -5,7 +5,8 @@ import { AssetCenter } from '../../src/core/assets/center'
 import { AssetManager } from '../../src/core/assets/manage'
 import { estimateAssetExport, exportAssetBundle, importAssetBundle, previewAssetImport, readAssetBundle, sameCard } from '../../src/core/assets/bundle'
 import { nodesOf } from '../helpers/categories'
-import { readZip, writeZip } from '../../src/core/files/zip'
+import { writeZip } from '../../src/core/files/zip'
+import { readZip } from '../helpers/zip'
 import { exportSaves } from '../../src/core/transfer/exporter'
 import { importSaves } from '../../src/core/transfer/importer'
 import { readSaveFile } from '../../src/core/transfer/saveFile'
@@ -32,7 +33,7 @@ describe('导出再导入（换电脑）', () => {
         expect(est).toMatchObject({ cards: 2, files: 1, online: 1, unreachable: [{ id: online.id, name: '在线' }] })
         const out = await exportAssetBundle(deps(a), ALL)
         expect(out.filename).toMatch(/^素材导出_\d{4}\.trpgassets$/)
-        const parsed = readAssetBundle(out.bytes)
+        const parsed = await readAssetBundle(out.blob)
         expect(parsed.cards.map((x) => x.name).sort()).toEqual(['在线', '甲'])
         expect(parsed.cards.find((x) => x.name === '在线')!.copy).toBeUndefined()
         expect(parsed.cards.find((x) => x.name === '在线')!.health).toBeUndefined()
@@ -62,7 +63,7 @@ describe('导出再导入（换电脑）', () => {
         expect((await estimateAssetExport(a, { ...ALL, range: { type: 'use', use: 'illustration' } })).cards).toBe(1)
         expect((await estimateAssetExport(a, { ...ALL, range: { type: 'ids', ids: [y.id] } })).cards).toBe(1)
         expect((await estimateAssetExport(a, { ...ALL, range: { type: 'category', use: 'illustration', category: null } })).cards).toBe(1)
-        const noFiles = readAssetBundle((await exportAssetBundle(deps(a), { ...ALL, withFiles: false })).bytes)
+        const noFiles = await readAssetBundle((await exportAssetBundle(deps(a), { ...ALL, withFiles: false })).blob)
         expect(noFiles.blobs.size).toBe(0)
         const pre = await previewAssetImport(b, noFiles)
         expect(pre.noFile).toBe(2)
@@ -80,7 +81,7 @@ describe('导入冲突：按同一张卡判断', () => {
         const ca = new AssetCenter(a)
         const cb = new AssetCenter(b)
         const card = await ca.store.create(mk('骷髅', 1), { file: { bytes: png(1) } })
-        const parsed = readAssetBundle((await exportAssetBundle(deps(a), ALL)).bytes)
+        const parsed = await readAssetBundle((await exportAssetBundle(deps(a), ALL)).blob)
         // 本机有同编号、被改过名字的一张
         await cb.store.create({ ...mk('骷髅', 1), id: card.id, name: '我改过的骷髅' }, { file: { bytes: png(1) } })
         // 另一张不同编号但同一文件的卡：不算冲突
@@ -120,7 +121,7 @@ describe('导入冲突：按同一张卡判断', () => {
         await ca.store.create({ ...mk('乙', 2), uses: [{ use: 'illustration', category: p2.id, settings: {} }, { use: 'token', category: 'default:token:enemy', settings: {} }] }, { file: { bytes: png(2) } })
         // 本机已有「地点」，编号不同
         const mine = await mb.createCategory('illustration', null, '地点', await nodesB())
-        const parsed = readAssetBundle((await exportAssetBundle(deps(a), ALL)).bytes)
+        const parsed = await readAssetBundle((await exportAssetBundle(deps(a), ALL)).blob)
         const pre = await previewAssetImport(b, parsed)
         expect(pre.newCategories).toBe(2) // 城镇、危险
         await importAssetBundle(b, parsed)
@@ -143,12 +144,12 @@ describe('坏文件、版本、整批原子', () => {
         const c = new AssetCenter(a)
         const good = await c.store.create(mk('好', 1), { file: { bytes: png(1) } })
         const bad = await c.store.create(mk('坏', 2), { file: { bytes: png(2) } })
-        const files = readZip((await exportAssetBundle(deps(a), ALL)).bytes)
+        const files = await readZip((await exportAssetBundle(deps(a), ALL)).blob)
         files[`blobs/${hashOf(bad.file!.src)}`] = png(99) // 内容换了，哈希对不上
         const cards = JSON.parse(new TextDecoder().decode(files['assets/cards.json']!)) as unknown[]
         cards.push({ name: '读不懂', id: 'x', source: { kind: 'nope' } })
         files['assets/cards.json'] = strToU8(JSON.stringify(cards))
-        const parsed = readAssetBundle(writeZip(files))
+        const parsed = await readAssetBundle(await writeZip(files))
         expect(parsed.invalid).toEqual([{ name: '读不懂', why: '来源不认识' }])
         const pre = await previewAssetImport(b, parsed)
         expect(pre.broken).toEqual([{ id: bad.id, name: '坏' }])
@@ -162,19 +163,19 @@ describe('坏文件、版本、整批原子', () => {
   })
   it('更新版插件导出的 / 存档文件 / 乱文件：各给明白的话', async () => {
     const files = (manifest: object) => writeZip({ 'trpg-manifest.json': JSON.stringify(manifest), 'assets/cards.json': '[]' })
-    expect(() => readAssetBundle(files({ format: 'trpg-assets', formatVersion: 999 }))).toThrow(/更新版插件/)
-    expect(() => readAssetBundle(files({ format: 'trpg-save', formatVersion: 4 }))).toThrow(/存档文件/)
-    expect(() => readAssetBundle(files({ format: 'whatever', formatVersion: 4 }))).toThrow(/不是素材导出文件/)
-    expect(() => readAssetBundle(new Uint8Array([1, 2, 3]))).toThrow()
+    await expect(readAssetBundle(await files({ format: 'trpg-assets', formatVersion: 999 }))).rejects.toThrow(/更新版插件/)
+    await expect(readAssetBundle(await files({ format: 'trpg-save', formatVersion: 4 }))).rejects.toThrow(/存档文件/)
+    await expect(readAssetBundle(await files({ format: 'whatever', formatVersion: 4 }))).rejects.toThrow(/不是素材导出文件/)
+    await expect(readAssetBundle(new Uint8Array([1, 2, 3]))).rejects.toThrow()
     // 旧版导出（版本更低）照常读
-    expect(readAssetBundle(files({ format: 'trpg-assets', formatVersion: 1 })).cards).toEqual([])
+    expect((await readAssetBundle(await files({ format: 'trpg-assets', formatVersion: 1 }))).cards).toEqual([])
   })
   it('存档读取入口见到素材文件：告诉用户去素材页导入', async () => {
     await withDb(async (a) => {
       const c = new AssetCenter(a)
       await c.store.create(mk('甲', 1), { file: { bytes: png(1) } })
       const out = await exportAssetBundle(deps(a), ALL)
-      expect(() => readSaveFile(out.bytes)).toThrow(/素材导出文件/)
+      await expect(readSaveFile(out.blob)).rejects.toThrow(/素材导出文件/)
     })
   })
   it('整批原子：写到一半失败，卡、文件、分类一个都不留', async () => {
@@ -183,7 +184,7 @@ describe('坏文件、版本、整批原子', () => {
         const c = new AssetCenter(a)
         await c.store.create(mk('甲', 1), { file: { bytes: png(1) } })
         await c.store.create(mk('乙', 2), { file: { bytes: png(2) } })
-        const parsed = readAssetBundle((await exportAssetBundle(deps(a), ALL)).bytes)
+        const parsed = await readAssetBundle((await exportAssetBundle(deps(a), ALL)).blob)
         const real = b.assetCards.put.bind(b.assetCards)
         let n = 0
         ;(b.assetCards as unknown as { put: unknown }).put = (...args: Parameters<typeof real>) => (++n === 2 ? Promise.reject(new Error('写失败')) : real(...args))
@@ -211,8 +212,8 @@ describe('完整备份带我的素材', () => {
         const cat = await m.createCategory('illustration', null, '地点', nodesOf('illustration', []))
         const card = await c.store.create({ ...mk('甲', 1), uses: [{ use: 'illustration', category: cat.id, settings: {} }] }, { file: { bytes: png(1) } })
         await c.store.create({ name: '在线', source: { kind: 'online', url: 'https://a.example/x.png' }, format: 'image', uses: [] }, { copy: { bytes: png(2) } })
-        const { bytes } = await exportSaves({ db: db1, now: h1.clock, appVersion: '1' }, { type: 'backup' })
-        const rec = readSaveFile(bytes)
+        const { blob: bytes } = await exportSaves({ db: db1, now: h1.clock, appVersion: '1' }, { type: 'backup' })
+        const rec = await readSaveFile(bytes)
         expect(rec.assets!.cards.map((x) => x.name).sort()).toEqual(['在线', '甲'])
         expect(rec.assets!.cards.find((x) => x.name === '在线')!.copy).toBeUndefined()
         expect(rec.blobs.has(hashOf(card.file!.src))).toBe(true)
@@ -222,13 +223,13 @@ describe('完整备份带我的素材', () => {
         expect(got.file!.src).toBe(card.file!.src)
         expect((await db2.assetCategories.toArray()).map((x) => x.name)).toEqual(['地点'])
         // 同一份备份再导入一次：不会重复出一份
-        const rec2 = readSaveFile(bytes)
+        const rec2 = await readSaveFile(bytes)
         const r2 = await importSaves({ db: db2, campaign: h2.campaign, now: h2.clock, hasRule: () => true }, rec2, { owner: OWNER, selectedIds: [], mode: 'merge' })
         expect(r2.assets).toMatchObject({ added: 0, identical: 2 })
         expect(await db2.assetCards.count()).toBe(2)
         // 单个存档不带素材
         const { workspace } = await h1.campaign.saveCurrent(OWNER.ownerKey)
-        const single = readSaveFile((await exportSaves({ db: db1, now: h1.clock, appVersion: '1' }, { type: 'save', saveId: workspace.currentSaveId! })).bytes)
+        const single = await readSaveFile((await exportSaves({ db: db1, now: h1.clock, appVersion: '1' }, { type: 'save', saveId: workspace.currentSaveId! })).blob)
         expect(single.assets).toBeUndefined()
         expect(single.blobs.has(hashOf(card.file!.src))).toBe(false)
         expect(sha256Hex(png(1))).toBe(hashOf(card.file!.src))

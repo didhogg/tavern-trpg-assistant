@@ -113,15 +113,15 @@ describe('版本', () => {
 })
 describe('带出去', () => {
   it('整个备份导出，在另一台导入：关联和挂接逐字一样', async () => {
-    let bytes: Uint8Array | null = null, version = '', want: BaseDocs['links']
+    let bytes: Blob | null = null, version = '', want: BaseDocs['links']
     await withDb(async (db) => {
       const h = await setup(db), lib = new MapLibrary(db), d = docsIn(block()); await h.campaign.startNewCampaign({ ...OWNER, ruleId: 'dnd5e2014', name: '甲' })
       await db.blobs.put({ hash: PIC, bytes: PNG, mime: 'image/png', size: PNG.length, createdAt: 1 })
       await lib.createVersion(S, docsIn(block(RELS.slice(0, 1)))); version = (await lib.createVersion(S, d)).id; want = d.links
-      bytes = (await exportSaves({ db, now: h.clock, appVersion: '1.0.0', mapLibrary: lib }, { type: 'backup' })).bytes
+      bytes = (await exportSaves({ db, now: h.clock, appVersion: '1.0.0', mapLibrary: lib }, { type: 'backup' })).blob
     })
     await withDb(async (db) => {
-      const h = await setup(db), lib = new MapLibrary(db), rec = readSaveFile(bytes!)
+      const h = await setup(db), lib = new MapLibrary(db), rec = await readSaveFile(bytes!)
       await importSaves({ db, campaign: h.campaign, now: h.clock, hasRule: () => true, mapLibrary: lib }, rec, { owner: OWNER, selectedIds: rec.saves.map((s) => s.id) })
       expect((await new MapLibrary(db).load(version))!.links).toEqual(want)
     })
@@ -129,7 +129,7 @@ describe('带出去', () => {
   it('地图库包：导出、导进来都带着；不带笔记的，关联照样带', async () => {
     await withDb(async (db) => {
       const lib = new MapLibrary(db), rels = RELS.filter((r) => r.type !== 'asset'), d = docsIn(block(rels)), v = await lib.createVersion(S, d), base = (await lib.base(S))!
-      const open = async (bundle: Awaited<ReturnType<MapLibrary['bundle']>>): Promise<Doc> => unpackMaps(await packMaps(db, { refs: [{ map: S, version: bundle.versions.at(-1)!.id, name: '酒馆' }], folders: [] }, bundle, '1.0.0'))!.block
+      const open = async (bundle: Awaited<ReturnType<MapLibrary['bundle']>>): Promise<Doc> => (await unpackMaps(await packMaps(db, { refs: [{ map: S, version: bundle.versions.at(-1)!.id, name: '酒馆' }], folders: [] }, bundle, '1.0.0')))!.block
       const all = await open(await lib.bundle([v.id])); expect(sorted(all.relLinks as Doc[])).toEqual(sorted(d.links!.rels)); expect(sorted(all.noteLinks as Doc[])).toEqual(sorted(d.links!.notes))
       const bare = await open(trimmedBundle([{ base, versions: [{ rec: v, docs: (await lib.load(v.id))! }] }])); expect(sorted(bare.relLinks as Doc[])).toEqual(sorted(d.links!.rels)); expect(bare.noteLinks ?? []).toEqual([])
     })

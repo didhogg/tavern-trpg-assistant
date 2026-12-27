@@ -3,6 +3,7 @@
 //   各战役同一份原件 + 同一读法 = 同一份缓存（只共用读取结果，不共用任何修改：修改在各战役自己的来源记录里）。
 //   按需：只读用到的来源（打开哪张图读哪张图上的）；读出来的对象冻结、不进响应式；最近用过的留在内存里，多了按先进先出丢。
 //   缓存没有 / 失效 → 从原件重建（同一个来源同时只建一次）；原件缺了 → 如实报，不拿别的东西冒充。
+import type { TrpgDatabase } from '../../db'
 import { markRaw } from 'vue'
 import { readerClient, type ReaderClient } from '../sources/client'
 import { SourceAccess } from '../sources/access'
@@ -69,12 +70,12 @@ export class MapContentService {
   /** 起过几次后台线程（验收：关窗重开不重复起）。 */
   workerStarts = 0
 
-  constructor(private readonly opts: { dbName: string; worker: URL; hasAsset: (hash: string) => Promise<boolean> }) {}
+  constructor(private readonly opts: { dbName: string; worker: URL; hasAsset: (hash: string) => Promise<boolean>; db?: TrpgDatabase }) {}
 
   /** 插件目录里随包带的文件（和后台线程放在一起，例如 sql.js 的 wasm）。 */
   fileUrl(path: string): URL { return new URL(path, this.opts.worker) }
   reader(): ReaderClient {
-    if (!this.client) { this.workerStarts++; this.client = readerClient(this.opts.worker, this.opts.dbName) }
+    if (!this.client) { this.workerStarts++; this.client = readerClient(this.opts.worker, this.opts.dbName, this.opts.db) }
     return this.client
   }
   private acc(): SourceAccess { return (this.access ??= new SourceAccess(this.opts.dbName)) }

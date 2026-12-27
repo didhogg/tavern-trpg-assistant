@@ -46,3 +46,11 @@ export interface TauriTavernHost {
   ready?: Promise<unknown>
   api?: Record<string, unknown>
 }
+
+/** TauriTavern 专用存储（api.extension.store）里本项目用到的四个方法。 */
+export interface HostBlobStore {
+  setBlob(o: { namespace: string; table: string; key: string; data: Blob }): Promise<unknown>
+  getBlob(o: { namespace: string; table: string; key: string }): Promise<Blob>
+  deleteBlob(o: { namespace: string; table: string; key: string }): Promise<unknown>
+  listBlobKeys(o: { namespace: string; table: string }): Promise<string[]>
+}

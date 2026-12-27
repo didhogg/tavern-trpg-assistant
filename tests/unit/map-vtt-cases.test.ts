@@ -68,7 +68,7 @@ describe.skipIf(!existsSync(HOUSE))('A4 版本与带走', () => {
     await put(a, [house(DAY), house(NIGHT)])
     const src = a.map.scenes[0] as Row
     const bytes = await a.map.exportCampaign([{ id: src._id, base: true, notes: true, state: false }])
-    const b = await bench({}), pkg = await b.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave'))
+    const b = await bench({}), pkg = await b.map.readMapPackage(new File([bytes], 'x.trpgsave'))
     await b.map.placeMapPackage(pkg!, [src._id])
     const got = b.map.scenes[0] as Row
     expect([list(got), lamps(got), got.walls.map((w: Row) => w.c)]).toEqual([list(src), lamps(src), src.walls.map((w: Row) => w.c)])
@@ -97,7 +97,7 @@ describe('A5 资源与失败', () => {
     const path = (b.map.scenes[0] as Row).sounds[0].path as string
     expect(path).toMatch(/^trpg-asset\/[0-9a-f]{64}\.ogg$/)
     const stored = await b.db.blobs.get(path.slice('trpg-asset/'.length, -'.ogg'.length))
-    expect(new Uint8Array(stored!.bytes)).toEqual(OGG)
+    expect(new Uint8Array(stored!.bytes!)).toEqual(OGG)
   })
   const two = (): In[] => [1, 2].flatMap((n) => [json(`s${n}.json`, scene(`scene0000000000${n}`, `图${n}`, { levels: [{ _id: 'level00000000001', name: '一层', background: { src: `maps/s${n}.png` } }] })), raw(`s${n}.png`, png(n))])
   it('批次里第二张失败：地图整段退回；原件留着好重导，取消时清干净', async () => {

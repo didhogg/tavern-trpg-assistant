@@ -7,7 +7,9 @@ import type { AssetCard, AssetCategory } from './assets/records'
 
 export interface BlobRecord {
   hash: string
-  bytes: Uint8Array
+  /** 存在浏览器库的字节；存在宿主数据文件夹的没有这一项、有 file（files/file-store.ts）。 */
+  bytes?: Uint8Array
+  file?: string
   mime: string
   size: number
   createdAt: number

@@ -12,7 +12,7 @@ import { tileUrl } from '../content/tiles'
 import { openMbtiles } from './mbtiles-read'
 import { claim } from './worker-claim'
 import { buildSource, Cancelled, type BuildCtx } from './worker-build'
-import { fileReads, ingestFiles, loadFile, type OriginalBytes } from './worker-files'
+import { fileReads, ingestFiles, loadFile, oneAtATime, remoteFile, type OriginalBytes } from './worker-files'
 import type { OriginalFile, SourceRecord } from './types'
 import { runDetection } from '../grid-detect/detectionJob'
 import type { GridPicture } from '../grid-detect/client'
@@ -151,7 +151,19 @@ async function handle(id: number, req: ReaderRequest): Promise<unknown> {
   }
 }
 
-self.onmessage = (e: MessageEvent<{ id: number } & ReaderRequest>) => {
+// 存在宿主的文件：向界面线程按哈希要，排队一次一份
+const needs = new Map<number, { ok: (b: Uint8Array) => void; fail: (e: Error) => void }>()
+let needSeq = 0
+remoteFile.read = oneAtATime((hash) => new Promise<Uint8Array>((ok, fail) => { const n = ++needSeq; needs.set(n, { ok, fail }); self.postMessage({ need: hash, n }) }))
+
+self.onmessage = (e: MessageEvent<({ id: number } & ReaderRequest) | { have: number; bytes?: Uint8Array; err?: string }>) => {
+  if ('have' in e.data) {
+    const waiter = needs.get(e.data.have)
+    needs.delete(e.data.have)
+    if (e.data.bytes) waiter?.ok(e.data.bytes)
+    else waiter?.fail(new Error(e.data.err ?? '没取到'))
+    return
+  }
   const { id, ...req } = e.data
   handle(id, req as ReaderRequest).then(
     (ok) => self.postMessage({ id, ok }),

@@ -1,4 +1,5 @@
 // 笔记里取图片 / 附件（P8-5E 设计 E10）：统一走素材库选择器 A02（用途「参考图」「附件」），不另开本机选文件。选好交回 Picked；附件要有本机文件（离线副本），只有网址的改成网页链接。
+import { fileStoreOf } from '../../../core/files/file-store'
 import { markRaw } from 'vue'
 import type { Picked } from '../../../core/assets/center'
 import { assetHashOf } from '../../../core/files/asset-ref'
@@ -24,7 +25,7 @@ export function fileOf(p: Picked): string | null {
 export const askWebLink = (title = ''): Promise<{ title: string; url: string } | null> => askChoice<{ title: string; url: string } | null>({ key: 'weblink-ask', title: '网页链接', component: raw(UrlPage), props: (answer) => ({ title, onAnswer: answer }) }, null)
 /** 把笔记里、对象上的一张图（一个文件）存到我的素材：只认本机有文件的。 */
 export async function saveToMine(c: { src: string; name: string; kind: 'image' | 'attachment' }, preview: string | null = null): Promise<void> {
-  const hash = assetHashOf(c.src), rec = hash ? await useAppStore().svc().db.blobs.get(hash) : undefined
+  const hash = assetHashOf(c.src), rec = hash ? await fileStoreOf(useAppStore().svc().db).get(hash) : undefined
   if (!rec) { useToastStore().push('error', '本机找不到这个文件，没法存', { ms: 3000 }); return }
   const ext = /\.([a-z0-9]+)$/i.exec(c.src)?.[1] ?? 'bin', name = c.name || '素材', use = c.kind === 'image' ? 'reference' : 'attachment'
   const file = { bytes: rec.bytes, mime: rec.mime, name: /\.[a-z0-9]+$/i.test(name) ? name : `${name}.${ext}` }

@@ -1,5 +1,8 @@
 import { createBackend, type Backend, type BackendOptions } from './backend'
 import { TrpgDatabase, DEFAULT_DB_NAME } from './db'
+import { fileStoreOf } from './files/file-store'
+import { sweepPendingFiles } from './files/blob-refs'
+import type { HostBlobStore } from '../host/types'
 import { CampaignService, type CampaignDeps } from './saves/campaign'
 import { backgroundSaves, type BackgroundSave } from './saves/background'
 import { WindowLock } from './windowLock'
@@ -59,17 +62,22 @@ export function createServices(opts: {
   rules?: RuleRegistry
   campaign?: Partial<CampaignDeps>
   backend?: Pick<BackendOptions, 'pluginRoot' | 'container' | 'libraryDbName'>
+  /** 宿主专用存储（TauriTavern）：有没有在起服务时定一次；不给 = 文件全部留在浏览器库。 */
+  hostFiles?: HostBlobStore | null
 } = {}): Services {
   const now = opts.now ?? Date.now
   const rules = opts.rules ?? createRuleRegistry()
   const db = new TrpgDatabase(opts.dbName ?? DEFAULT_DB_NAME)
+  const files = fileStoreOf(db)
+  files.host = opts.hostFiles ?? null
+  void sweepPendingFiles(db, now()).catch((error: unknown) => console.error('[trpg-assistant] 清理上次没收尾的文件失败', error))
   const backgroundSave = typeof Worker === 'undefined' || opts.now || opts.campaign
     ? undefined : backgroundSaves(opts.backend?.pluginRoot ?? new URL('../', import.meta.url), db.name)
   const campaign = new CampaignService(db, { rules, now, background: backgroundSave, ...opts.campaign })
   const backend = createBackend({ db, campaign, rules, now, backgroundSave, ...opts.backend })
   const missingPacks = new SaveMissingPacks({ db, checkSave: (id) => backend.kernelSave.checkSave(id), libraryVersion: async () => (await backend.library.currentView()).id })
   const mapContent = typeof Worker === 'undefined' ? undefined
-    : new MapContentService({ dbName: db.name, worker: new URL('dist/map-reader-worker.js', opts.backend?.pluginRoot ?? new URL('../', import.meta.url)), hasAsset: async (hash) => (await db.blobs.where('hash').equals(hash).count()) > 0 })
+    : new MapContentService({ dbName: db.name, db, worker: new URL('dist/map-reader-worker.js', opts.backend?.pluginRoot ?? new URL('../', import.meta.url)), hasAsset: async (hash) => (await db.blobs.where('hash').equals(hash).count()) > 0 })
   const assetCenter = new AssetCenter(db, { now, probe: probeImage })
   const assetRecovery = new AssetRecovery(assetCenter, db)
   const builtinDiffs = new BuiltinDiffStore(db)

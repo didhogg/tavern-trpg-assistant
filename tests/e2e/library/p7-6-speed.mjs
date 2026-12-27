@@ -92,11 +92,11 @@ try {
   const exported = await ev(`(async () => {
     const h = await import('/work/e2e-lib/harness.js'); const id = camp.workspace.currentSaveId
     const out = await h.exportSaves({ db: s.db, appVersion: 'e2e', now: () => Date.now() }, { type: 'save', saveId: id })
-    return [...out.bytes]
+    return [...new Uint8Array(await out.blob.arrayBuffer())]
   })()`)
   const reimported = await ev(`(async () => {
     const h = await import('/work/e2e-lib/harness.js')
-    const rec = h.readSaveFile(new Uint8Array(${JSON.stringify(exported)}))
+    const rec = await h.readSaveFile(new Uint8Array(${JSON.stringify(exported)}))
     const names = [...rec.blobs.keys()]
     await s.db.blobs.clear()
     await h.importSaves({ db: s.db, campaign: s.campaign, now: s.now, hasRule: (id) => s.rules.has(id) }, rec, { owner: camp.owner, selectedIds: rec.saves.map(x => x.id) })

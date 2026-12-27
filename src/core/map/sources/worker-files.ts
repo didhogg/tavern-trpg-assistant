@@ -3,8 +3,11 @@
 import type { TrpgDatabase } from '../../db'
 import { originalAssetPath, originalMime } from '../../files/asset-ref'
 import { sniffImageMime } from '../../files/images'
+import { fileStoreOf, hashFile } from '../../files/file-store'
+import { TrpgError } from '../../errors'
 import type { OriginalFile } from './types'
 
+const HEAD = 64 * 1024
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const d = await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>)
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('')
@@ -24,24 +27,27 @@ export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string;
   const out: OriginalFile[] = []
   const added = new Set<string>()
   const unreadable: UnreadFile[] = []
+  const store = fileStoreOf(db)
   for (const { path, file } of input) {
-    let bytes: Uint8Array
+    const data = file instanceof ArrayBuffer ? new Uint8Array(file) : file
+    const size = data instanceof Uint8Array ? data.length : data.size
+    let hash: string, head: Uint8Array
     // 读不到字节：写明是哪个文件、浏览器报的原话，和「格式不认」分开
-    try { bytes = new Uint8Array(file instanceof ArrayBuffer ? file : await file.arrayBuffer()) }
-    catch (error) { unreadable.push({ path, reason: error instanceof Error ? `${error.name}：${error.message}` : String(error) }); continue }
-    const hash = await sha256Hex(bytes)
+    try {
+      head = data instanceof Uint8Array ? data.subarray(0, HEAD) : new Uint8Array(await data.slice(0, HEAD).arrayBuffer())
+      hash = await hashFile(data)
+    } catch (error) { unreadable.push({ path, reason: error instanceof Error ? `${error.name}：${error.message}` : String(error) }); continue }
     const name = path.split('/').pop() ?? path
     const named = originalMime(name, file instanceof ArrayBuffer ? undefined : file.type || undefined)
     // 浏览器没给类型（压缩包里的文件）、扩展名又没登记（.jpeg）：按内容认图片
-    const mime = named === 'application/octet-stream' ? sniffImageMime(bytes) ?? named : named
+    const mime = named === 'application/octet-stream' ? sniffImageMime(head) ?? named : named
     try {
-      // 只问有没有，不把整份读出来（大瓦片包重导一次就白占一份内存）
-      if (!(await db.blobs.where('hash').equals(hash).count())) { await db.blobs.put({ hash, bytes, mime, size: bytes.length, createdAt: now }); added.add(hash) }
+      if ((await store.put(data, mime, { hash, createdAt: now })).created) added.add(hash)
     } catch (error) {
-      if (error instanceof Error && /Quota/i.test(error.name + error.message)) throw new StorageFullError(`浏览器存储空间不够，「${path}」没存进去（${bytes.length} 字节）`)
+      if (error instanceof TrpgError && error.code === 'E_QUOTA') throw new StorageFullError(`浏览器存储空间不够，「${path}」没存进去（${size} 字节）`)
       throw error
     }
-    out.push({ hash, name, path, size: bytes.length, mime, asset: originalAssetPath(hash, name) })
+    out.push({ hash, name, path, size, mime, asset: originalAssetPath(hash, name) })
   }
   return { files: out, added: [...added], unreadable }
 }
@@ -73,13 +79,27 @@ export const fileReads = { count: 0, bytes: 0, hits: 0 }
 const recent = new Map<string, OriginalBytes>()
 let idle: ReturnType<typeof setTimeout> | undefined
 export const releaseLoaded = (): void => { clearTimeout(idle); recent.clear() }
+/** 后台线程读不到宿主接口：存在宿主的那一份向界面线程要（worker.ts 装上），一次只要一份。 */
+export const remoteFile: { read?: (hash: string) => Promise<Uint8Array> } = {}
+/** 前一份回来了（成败都算）才要下一份。 */
+export function oneAtATime<T>(ask: (key: string) => Promise<T>): (key: string) => Promise<T> {
+  let turn: Promise<unknown> = Promise.resolve()
+  return (key) => {
+    const next = turn.then(() => ask(key))
+    turn = next.catch(() => undefined)
+    return next
+  }
+}
 export async function loadFile(db: TrpgDatabase, f: OriginalFile): Promise<OriginalBytes> {
   const hit = recent.get(f.hash)
   if (hit) { recent.delete(f.hash); recent.set(f.hash, hit); fileReads.hits++; return hit }
   const rec = await db.blobs.get(f.hash)
   if (!rec) throw new Error(`资产库里找不到原件「${f.path}」（${f.hash.slice(0, 12)}…）`)
-  fileReads.count++; fileReads.bytes += rec.bytes.byteLength
-  const got = new OriginalBytes(f.name, rec.mime, rec.bytes)
+  let bytes = rec.bytes
+  try { bytes ??= remoteFile.read ? await remoteFile.read(f.hash) : (await fileStoreOf(db).get(f.hash))!.bytes }
+  catch (error) { throw new Error(`原件「${f.path}」（${f.hash.slice(0, 12)}…）取不到：${error instanceof Error ? error.message : String(error)}`, { cause: error }) }
+  fileReads.count++; fileReads.bytes += bytes.byteLength
+  const got = new OriginalBytes(f.name, rec.mime, bytes)
   recent.set(f.hash, got)
   while (recent.size > 2) recent.delete(recent.keys().next().value as string)
   clearTimeout(idle); idle = setTimeout(releaseLoaded, 10_000) // 10 秒没人再要就放掉

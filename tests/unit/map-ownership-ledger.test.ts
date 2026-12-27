@@ -392,7 +392,7 @@ class Run {
     if (all) { await this.open(); this.L.maps = []; this.L.notes = []; this.L.seq = 0 }
     const copied = new Map<string, string>()
     setActivePinia(this.pinia)
-    const pkg = await this.b.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave')), refs = await this.b.map.placeMapPackage(pkg!, maps.map((m) => m.id)) as Row[]
+    const pkg = await this.b.map.readMapPackage(new File([bytes], 'x.trpgsave')), refs = await this.b.map.placeMapPackage(pkg!, maps.map((m) => m.id)) as Row[]
     // 整图换新的固定编号，一起带的拆出楼层跟着换；没一起带的留旧号
     const inst = new Map(maps.flatMap((m) => (m.root ? [[m.root.inst, ++this.L.inst] as const] : [])))
     for (const m of maps) {

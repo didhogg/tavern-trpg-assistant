@@ -9,6 +9,8 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { ASSET_PREFIX, assetHashOf } from '../files/asset-ref'
 import type { BlobRecord } from '../db'
+import { fileStoreOf, type FileBatch } from '../files/file-store'
+import { deleteUnreferencedBlobs } from '../files/blob-refs'
 import { sniffFile } from './registry/sniff'
 import { isQuotaError, TrpgError } from '../errors'
 import { normalizeCard, type AssetCard, type AssetCategory, type AssetFileRef } from './records'
@@ -38,8 +40,8 @@ export class AssetStore {
     const c = files.copy ? this.pack(files.copy) : null
     const at = this.now()
     const card = normalizeCard(plain({ ...draft, id: draft.id ?? this.newId(), ...(f ? { file: f.ref } : draft.file ? { file: draft.file } : {}), ...(c ? { copy: c.ref } : draft.copy ? { copy: draft.copy } : {}), createdAt: at, updatedAt: at }))
-    await this.guard(() => this.db.transaction('rw', [this.db.blobs, this.db.assetCards], async () => {
-      for (const x of [f, c]) if (x && !(await this.db.blobs.get(x.record.hash))) await this.db.blobs.put(x.record)
+    await this.withFiles([f, c], (files) => this.db.transaction('rw', [this.db.blobs, this.db.assetCards], async () => {
+      await files.assertPresent()
       await this.db.assetCards.add(card)
     }))
     return card
@@ -49,17 +51,33 @@ export class AssetStore {
   async update(id: string, fn: (card: AssetCard) => AssetCard, files: { file?: IncomingFile; copy?: IncomingFile } = {}): Promise<AssetCard> {
     const f = files.file ? this.pack(files.file) : null
     const c = files.copy ? this.pack(files.copy) : null
-    return this.guard(() => this.db.transaction('rw', [this.db.blobs, this.db.assetCards], async () => {
+    return this.withFiles([f, c], (files) => this.db.transaction('rw', [this.db.blobs, this.db.assetCards], async () => {
+      await files.assertPresent()
       const cur = await this.db.assetCards.get(id)
       if (!cur) throw new TrpgError('E_NOT_FOUND', '这个素材已经不在了')
       let next = fn(structuredClone(cur))
       if (f) next = { ...next, file: f.ref }
       if (c) next = { ...next, copy: c.ref }
       next = normalizeCard(plain({ ...next, id, updatedAt: this.now() }))
-      for (const x of [f, c]) if (x && !(await this.db.blobs.get(x.record.hash))) await this.db.blobs.put(x.record)
       await this.db.assetCards.put(next)
       return next
     }))
+  }
+
+  /** 文件先在事务外存好（宿主接口不能在事务里等），再写卡；写卡没成，这次新存的交给唯一删除口。 */
+  private async withFiles<T>(packed: Array<{ record: BlobRecord } | null>, write: (files: FileBatch) => Promise<T>): Promise<T> {
+    const files = fileStoreOf(this.db).batch()
+    return this.guard(async () => {
+      try {
+        for (const x of packed) if (x) await files.put(x.record.bytes!, x.record.mime, { hash: x.record.hash, createdAt: x.record.createdAt })
+        const out = await write(files)
+        await files.commit()
+        return out
+      } catch (e) {
+        await files.rollback((hashes) => deleteUnreferencedBlobs(this.db, hashes, { pendingToo: true }))
+        throw e
+      }
+    })
   }
 
   /** 本机存储满了：翻成人话（设计 §10.14 缺口 7），别的错原样抛。 */

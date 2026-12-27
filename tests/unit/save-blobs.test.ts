@@ -34,10 +34,10 @@ describe('.trpgsave 带图片', () => {
       const hash = sha256Hex(PNG)
       await from.db.blobs.put({ hash, bytes: PNG, mime: 'image/png', size: PNG.length, createdAt: 1 })
       await from.db.saves.put(save('s1', hash))
-      const { bytes } = await exportSaves({ db: from.db, now: from.now, appVersion: '99.0.0' }, { type: 'save', saveId: 's1' })
-      const rec = readSaveFile(bytes)
+      const { blob: bytes } = await exportSaves({ db: from.db, now: from.now, appVersion: '99.0.0' }, { type: 'save', saveId: 's1' })
+      const rec = await readSaveFile(bytes)
       expect(rec.type).toBe('save')
-      expect(rec.blobs.get(hash)).toEqual(PNG)
+      expect((await rec.blobs.get(hash)!.read()).bytes).toEqual(PNG)
       const result = await importSaves({ db: to.db, campaign: to.campaign, now: to.now, hasRule: (id) => to.rules.has(id) }, rec, { owner: { ownerKey: 'char:b.png', ownerLabel: '乙' }, selectedIds: ['s1'] })
       expect(result.imported).toBe(1)
       expect((await to.db.blobs.get(hash))?.bytes).toEqual(PNG)
@@ -54,16 +54,16 @@ describe('.trpgsave 带图片', () => {
     try {
       const hash = sha256Hex(PNG)
       await from.db.saves.put(save('s1', hash))
-      const { bytes } = await exportSaves({ db: from.db, now: from.now, appVersion: '99.0.0' }, { type: 'save', saveId: 's1' })
-      const rec = readSaveFile(bytes)
+      const { blob: bytes } = await exportSaves({ db: from.db, now: from.now, appVersion: '99.0.0' }, { type: 'save', saveId: 's1' })
+      const rec = await readSaveFile(bytes)
       expect(rec.blobs.size).toBe(0)
       const files: Record<string, Uint8Array | string> = {}
       const raw = bytes
       const { unzipSync } = await import('fflate')
-      const unzipped = unzipSync(raw)
+      const unzipped = unzipSync(new Uint8Array(await raw.arrayBuffer()))
       for (const [name, data] of Object.entries(unzipped)) files[name] = data
       files[`blobs/${hash}`] = new Uint8Array([1, 2, 3])
-      expect(() => readSaveFile(writeZip(files))).toThrow('哈希不一致')
+      await expect((await readSaveFile(await writeZip(files))).blobs.get(hash)!.read()).rejects.toThrow('哈希不一致')
     } finally {
       from.db.close()
       await from.db.delete()
@@ -81,17 +81,17 @@ describe('.trpgsave 带地图底本（P8-L0 补充第 2、3 条）', () => {
       const docs = { scene: { _id: 'S1', name: '城', levels: [{ _id: 'lv', name: '地面', background: { src: `trpg-asset/${hash}.png` } }] }, layers: [], notes: [], nfolders: [], sources: [] }
       const v = await from.mapLibrary.createVersion('S1', docs)
       await from.db.saves.put({ ...save('s1'), snapshot: { map: { refs: [{ map: 'S1', version: v.id }] } } })
-      const { bytes } = await exportSaves({ db: from.db, now: from.now, appVersion: '99.0.0', mapLibrary: from.mapLibrary }, { type: 'save', saveId: 's1' })
-      const rec = readSaveFile(bytes)
+      const { blob: bytes } = await exportSaves({ db: from.db, now: from.now, appVersion: '99.0.0', mapLibrary: from.mapLibrary }, { type: 'save', saveId: 's1' })
+      const rec = await readSaveFile(bytes)
       expect(rec.maps?.versions.map((x) => x.id)).toEqual([v.id])
-      expect(rec.blobs.get(hash)).toEqual(PNG)
+      expect((await rec.blobs.get(hash)!.read()).bytes).toEqual(PNG)
       const deps = { db: to.db, campaign: to.campaign, now: to.now, hasRule: (id: string) => to.rules.has(id), mapLibrary: to.mapLibrary }
       await importSaves(deps, rec, { owner: { ownerKey: 'char:b.png', ownerLabel: '乙' }, selectedIds: ['s1'] })
       expect((await to.mapLibrary.load(v.id))?.scene.name).toBe('城')
       await importSaves(deps, rec, { owner: { ownerKey: 'char:b.png', ownerLabel: '乙' }, selectedIds: ['s1'] })
       expect((await to.mapLibrary.base('S1'))?.versions).toEqual([v.id])
       // 不带地图导出：文件里没有 maps/
-      const bare = readSaveFile((await exportSaves({ db: from.db, now: from.now, appVersion: '99.0.0', mapLibrary: from.mapLibrary, withMaps: false }, { type: 'save', saveId: 's1' })).bytes)
+      const bare = await readSaveFile((await exportSaves({ db: from.db, now: from.now, appVersion: '99.0.0', mapLibrary: from.mapLibrary, withMaps: false }, { type: 'save', saveId: 's1' })).blob)
       expect(bare.maps).toBeUndefined()
     } finally {
       for (const s of [from, to]) { s.db.close(); await s.db.delete() }

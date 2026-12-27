@@ -1,5 +1,7 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
+import type { BlobSource } from '../core/transfer/blobSource'
+import { fileStoreOf } from '../core/files/file-store'
 import { carryEdits } from '../core/map/keep-edits'
 import { ownershipOf, type Ownership } from '../core/map/content/ownership'
 import { effectiveIcon } from '../core/map/icon-resolve'
@@ -121,7 +123,7 @@ interface PickRequest {
 }
 
 /** 读出来的地图包（M6）：块 + 原件图片 + 每张图的条目。 */
-export interface MapPackage { block: Record<string, unknown>; images: Map<string, Uint8Array>; items: Array<{ id: string; docs: BaseDocs }> }
+export interface MapPackage { block: Record<string, unknown>; images: Map<string, BlobSource>; items: Array<{ id: string; docs: BaseDocs }> }
 
 /** 删东西时带的选择：上面的笔记也删（默认不删；还放在别处的不删）。 */
 export interface DeleteOpts { withNotes?: boolean }
@@ -1282,12 +1284,11 @@ export const useMapStore = defineStore('map', () => {
   // ───────── 地图包（.trpgsave，format: trpg-map；设计 M6）：读出来 → 勾选 → 放入本战役 / 存到地图库 / 找回缺的原版 ─────────
   /** 读一个地图包：不是地图包（存档 / 备份）= null；不完整 / 损坏抛错。不写任何东西。 */
   async function readMapPackage(file: File): Promise<MapPackage | null> {
-    const bytes = new Uint8Array(await file.arrayBuffer())
     // 带「书架引用」的旧式地图包先把本机书架里有的版本读进来；不是这种包（读不出引用）就不用
     let versions: string[]
-    try { versions = refsInPackage(bytes) } catch { versions = [] }
+    try { versions = await refsInPackage(file) } catch { versions = [] }
     await lib.ensure(versions)
-    const got = unpackMaps(bytes, true, lib.lookup)
+    const got = await unpackMaps(file, true, lib.lookup)
     if (!got) return null
     const items = readMap(got.block).view.scenes.flatMap((s) => { const docs = docsOfMap(got.block, s._id); return docs ? [{ id: s._id, docs }] : [] })
     return { block: got.block, images: got.images, items }
@@ -2425,7 +2426,7 @@ export const useMapStore = defineStore('map', () => {
   const origins = useMapOrigins({ app, sources, attachedRows: tableApi.attachedRows })
   const noteApi = useMapNotes({ raw, readOnly, allLayers: heldLayers, scenes, write, edit, kernelFolder, kernelJournal, storeBytes: (b, t) => app.svc().assets.storeBytes(b, t), sight: () => sightOf(campaign.owner?.ownerKey ?? null), context: writeContext, origins: () => origins.originList.value, originPlaces: () => origins.originPlaces.value, hiddenPlaces: () => tableApi.hiddenPlaces.value })
   const importApi = useMapImport({
-    svc: () => app.svc().mapContent, bytes: async (f) => { const b = await app.svc().db.blobs.get(f.hash); if (!b) throw new Error(`资产库里找不到原始文件「${f.path}」`); return b.bytes },
+    svc: () => app.svc().mapContent, bytes: async (f) => { const b = await fileStoreOf(app.svc().db).get(f.hash); if (!b) throw new Error(`资产库里找不到原始文件「${f.path}」`); return b.bytes },
     byId, view, createAtlas, createFolder, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from, to) => noteApi.importJournal(t, from, to), putBook, tableNotes: addTableNotes, write, ensureSources, judgeLater, open,
     recordsOn: (scene) => src.sources.value.filter((s) => s.reader === 'records' && s.uses.some((u) => u.scene === scene)).flatMap((s) => { const l = src.loadedSources.value.get(s.id); return l ? [l] : [] }),
     lookAt: (id, levelId) => { if (local.value) local.value.levels[id] = levelId },

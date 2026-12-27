@@ -1,7 +1,8 @@
 // 地图包进出的两个底层动作（P8-3 M6 / M7）：原件进资产库、找回缺失的地图库原版。
 //   导出 / 导入的界面流程见 map-export.ts、map.ts readMapPackage / placeMapPackage（统一导出页与页签①）；旧的「合并进来 / 迁入书架 / 跨战役同步」整套已拆除。
 import { collectAssetHashes } from '../core/files/assets'
-import { blobMimeOf } from '../core/files/images'
+import { fileStoreOf } from '../core/files/file-store'
+import type { BlobSource } from '../core/transfer/blobSource'
 import { hashesOf } from '../core/map/library/records'
 import { unpackMaps } from '../core/map/library/transfer'
 import { refsOf, type Doc } from '../core/map/overlay'
@@ -24,20 +25,20 @@ export function useMapTransfers(d: Deps) {
    * 原件 / 图片按内容哈希进资产库（已有的不重复存）。交回这一次新存进去的哈希（整批失败要退回时，只清这些）。
    * into 给了 = 每存好一份立刻记进这份名单：写到第二份失败时函数抛错、拿不到返回值，但调用方手里的名单已经有第一份，退回时找得到。
    */
-  async function storeImages(images: ReadonlyMap<string, Uint8Array>, into: string[] = []): Promise<string[]> {
+  async function storeImages(images: ReadonlyMap<string, BlobSource>, into: string[] = []): Promise<string[]> {
     const db = app.svc().db
     const fresh: string[] = []
-    for (const [hash, bytes] of images)
-      if (!(await db.blobs.get(hash))) {
-        await db.blobs.put({ hash, bytes, mime: blobMimeOf(bytes), size: bytes.length, createdAt: app.svc().now() })
-        fresh.push(hash)
-        into.push(hash)
-      }
+    const store = fileStoreOf(db)
+    for (const [hash, source] of images) {
+      if (await store.has(hash)) continue
+      const got = await source.read()
+      if ((await store.put(got.bytes, got.mime, { hash, createdAt: app.svc().now() })).created) { fresh.push(hash); into.push(hash) }
+    }
     return fresh
   }
   /** 找回（M7 找回模式）：从地图包里把本战役缺的地图原版补进地图库，本战役自己的修改不动；补上之后旧图按「静默转独立图」接上。 */
   async function recoverMapFile(file: File): Promise<boolean> {
-    const input = unpackMaps(new Uint8Array(await file.arrayBuffer()), true)
+    const input = await unpackMaps(file, true)
     if (!input) return false
     const wanted = refsOf(camp.workspace?.data.map).filter((r) => !lib.lookup(r.version))
     if (!input.bundle.versions.some((v) => wanted.some((r) => r.map === v.map && r.version === v.id))) throw Error('文件里没有本战役缺少的地图原始版本')

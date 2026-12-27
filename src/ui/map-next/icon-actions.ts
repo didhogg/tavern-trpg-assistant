@@ -1,6 +1,7 @@
 // 地图点对象的自定义图标（P8-ASSET-1，设计 §10.10）：右栏对象详情左上的素材格点开菜单——选择图标… / 调整显示… / 看大图 / 存到我的素材… / 清除自定义图标。
 //   不用先点 [编辑]：换图标是一步完成、可撤销的动作（和人物页点头像出菜单一致）；改名、改类型仍走 [编辑]。
 //   手画点和导入点一视同仁（写入统一走 map.setFeatureIcon → editFeatureProps，进地图的 ↶↷ 撤销栈）；只有点有此入口。
+import { fileStoreOf } from '../../core/files/file-store'
 import { markRaw } from 'vue'
 import type { Picked } from '../../core/assets/center'
 import type { IncomingFile } from '../../core/assets/card-store'
@@ -110,7 +111,7 @@ export function useIconActions() {
     if (o?.kind === 'library' && o.set && o.prop && o.entry) source = { kind: 'library', set: o.set, prop: o.prop, entry: o.entry, href: o.href ?? '', role: o.role ?? 'art', candidates: o.candidates ?? [], ...(o.label ? { title: o.label } : {}) }
     else if (/^https?:/.test(ic.src)) source = { kind: 'online', url: ic.src }
     else {
-      const rec = hash ? await app.svc().db.blobs.get(hash) : undefined
+      const rec = hash ? await fileStoreOf(app.svc().db).get(hash) : undefined
       if (!rec) { toast.error('本机找不到这个文件，没法存'); return }
       file = { bytes: rec.bytes, mime: rec.mime, name: o?.label ?? `${hash!.slice(0, 8)}.${/\.([a-z0-9]+)$/i.exec(ic.src)?.[1] ?? 'bin'}` }
       source = o?.kind === 'builtin' && o.pack && o.id ? { kind: 'builtin', pack: o.pack, id: o.id } : { kind: 'local', ...(o?.label ? { fileName: o.label } : {}) }

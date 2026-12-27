@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BlobSource } from '../../core/transfer/blobSource'
 // D12「存到地图库」（设计 §5.4 M4）：单张 / 整集 / 多张同一页。绝不静默更新：有可更新的书架图就列出来让用户选「更新 / 另存为新地图 / 跳过」；
 //   默认不带队伍位置、棋子状态、跑团记录、当前视野（它们不属于一张图的内容）；取消 0 写入，失败整批回退并保留选择可重试。
 //   界面只说「更新」，不出现「版本」二字（版本专指层级版本）；数据层每次追加一份、旧的不删。
@@ -16,7 +17,7 @@ import SelectField from '../kit/SelectField.vue'
 import { NAME_MAX, NEW_ATLAS } from './new-blank'
 import { READ_ONLY_TIP } from './texts'
 
-const props = defineProps<{ scenes: string[]; /** 整集存时：campaign 地图集名（新建书架地图集默认用它）。 */ atlasName?: string; /** 从「导入到地图库」来：这些图现在在地图库草稿里，页面关掉（存好 / 取消）就从草稿清掉，写入口切回战役。 */ fromImport?: boolean; /** 地图包导入到地图库：这些图不在本战役里，内容从这里取。 */ source?: (id: string) => BaseDocs | null ; /** 这些图原来所在的地图集名（地图包里的集 / 导入草稿里的集）：给了就多一个默认项「按包里原来的地图集」。 */ originals?: Record<string, string>; /** 地图包导入到地图库：确认保存时才把选中的图用到的原件存进资产库（取消 / 没存成不留孤件）。 */ stage?: { images: ReadonlyMap<string, Uint8Array> }; /** 草稿导入时这次新存进资产库的原件：关掉页面时没人用的清掉。 */ fresh?: string[]; /** 草稿导入时这次新建的地图集：关掉页面时一起去掉。 */ draftAtlases?: string[]; /** 地图包里的文件夹：分组跟着存。 */ folders?: Doc[] }>()
+const props = defineProps<{ scenes: string[]; /** 整集存时：campaign 地图集名（新建书架地图集默认用它）。 */ atlasName?: string; /** 从「导入到地图库」来：这些图现在在地图库草稿里，页面关掉（存好 / 取消）就从草稿清掉，写入口切回战役。 */ fromImport?: boolean; /** 地图包导入到地图库：这些图不在本战役里，内容从这里取。 */ source?: (id: string) => BaseDocs | null ; /** 这些图原来所在的地图集名（地图包里的集 / 导入草稿里的集）：给了就多一个默认项「按包里原来的地图集」。 */ originals?: Record<string, string>; /** 地图包导入到地图库：确认保存时才把选中的图用到的原件存进资产库（取消 / 没存成不留孤件）。 */ stage?: { images: ReadonlyMap<string, BlobSource> }; /** 草稿导入时这次新存进资产库的原件：关掉页面时没人用的清掉。 */ fresh?: string[]; /** 草稿导入时这次新建的地图集：关掉页面时一起去掉。 */ draftAtlases?: string[]; /** 地图包里的文件夹：分组跟着存。 */ folders?: Doc[] }>()
 const map = useMapStore()
 const modal = useModalStore()
 const toast = useToastStore()

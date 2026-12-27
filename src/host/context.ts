@@ -1,4 +1,4 @@
-import type { EventHandler, StContext, TauriTavernHost } from './types'
+import type { EventHandler, HostBlobStore, StContext, TauriTavernHost } from './types'
 
 declare global {
   interface Window {
@@ -76,4 +76,10 @@ export function setTextareaValue(textarea: HTMLTextAreaElement, value: string): 
   if (!setter) throw new Error('无法获取输入框 value 写入器')
   setter.call(textarea, value)
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+/** 宿主专用存储：四个方法齐全才算有；没有就是没有（普通 SillyTavern）。 */
+export function hostBlobStore(host: TauriTavernHost | null | undefined): HostBlobStore | null {
+  const store = (host?.api as { extension?: { store?: Partial<HostBlobStore> } } | undefined)?.extension?.store
+  return store && (['setBlob', 'getBlob', 'deleteBlob', 'listBlobKeys'] as const).every((k) => typeof store[k] === 'function') ? store as HostBlobStore : null
 }

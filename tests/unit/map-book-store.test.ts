@@ -107,7 +107,7 @@ describe('带走再放回', () => {
   it('地图包放进新战役：再导整本不多出图；挂在图钉上的笔记不多出第二篇；和一次导的一样', async () => {
     const a = await bench(shelf()); await whole(a); const want = await resultOf(a)
     const bytes = await a.map.exportCampaign(a.raw().scenes.map((s: Row) => ({ id: s._id, base: true, notes: true, state: false })))
-    const b = await bench(shelf()), pkg = await b.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], '小书.trpgsave')); await b.map.placeMapPackage(pkg!, a.raw().scenes.map((s: Row) => s._id))
+    const b = await bench(shelf()), pkg = await b.map.readMapPackage(new File([bytes], '小书.trpgsave')); await b.map.placeMapPackage(pkg!, a.raw().scenes.map((s: Row) => s._id))
     expect(b.raw().scenes).toHaveLength(7); clean(await whole(b)); const got = await resultOf(b)
     expect(Object.keys(got.scenes).sort()).toEqual(Object.keys(want.scenes).sort()); expect(Object.keys(got.pins).filter((k) => !got.pins[k])).toEqual([])
     // 编号换过了：按图钉逐个比正文，再比全书正文一段不多一段不少

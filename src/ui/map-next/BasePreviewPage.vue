@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BorrowedUrl } from '../../core/files/asset-urls'
 // 底图预览页（设计 §5.4 M2；本战役管理、地图库、地图详情 [预览] 共用，栈内入页，返回回到原来那一行）：
 //   楼层 ≥2 才有楼层下拉；该层版本 ≥2 才有版本下拉；设了玩家版才有 [完整 | 玩家]。只在进这一页时才取图，列表和树里不预取大图。
 //   三种空态：加载（骨架）、读不出（原因 + 重试）、只有数据（无底图，无按钮）。切楼层 / 版本丢弃晚到的图。
@@ -32,7 +33,8 @@ const labelOf = (v: string, o: Array<{ value: string; label: string }>): string 
 const state = ref<{ kind: 'loading' } | { kind: 'ready'; url: string } | { kind: 'failed'; why: string } | { kind: 'none' }>({ kind: 'loading' })
 let seq = 0
 let blobUrl: string | null = null
-const release = (): void => { if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null } }
+let lent: BorrowedUrl | null = null
+const release = (): void => { if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null } lent?.release(); lent = null }
 async function load(): Promise<void> {
   const n = ++seq
   const d = doc.value
@@ -43,7 +45,7 @@ async function load(): Promise<void> {
     if (n !== seq) return
     release()
     if (r.state === 'none') state.value = { kind: 'none' }
-    else if (r.state === 'asset') { const url = await app.svc().assets.url(r.src); state.value = url ? { kind: 'ready', url } : { kind: 'failed', why: '本机里找不到这张底图的文件' } }
+    else if (r.state === 'asset') { lent = app.svc().assets.borrow(r.src); const url = await lent.url; if (n !== seq) return; state.value = url ? { kind: 'ready', url } : { kind: 'failed', why: '本机里找不到这张底图的文件' } }
     else if (r.state === 'cached' || r.state === 'fetched') { blobUrl = URL.createObjectURL(r.blob); state.value = { kind: 'ready', url: blobUrl } }
     else if (r.state === 'missing') state.value = { kind: 'failed', why: r.reasons.join('；') || '网络已断开或地址暂不可访问' }
     else state.value = { kind: 'none' }

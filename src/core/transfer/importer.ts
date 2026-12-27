@@ -1,6 +1,7 @@
 import type { TrpgDatabase } from '../db'
 import { uuid as defaultUuid } from '../ids'
-import { blobMimeOf } from '../files/images'
+import { fileStoreOf, type FileBatch } from '../files/file-store'
+import { deleteUnreferencedBlobs } from '../files/blob-refs'
 import type { CampaignService, Owner } from '../saves/campaign'
 import type { MapLibrary } from '../map/library/service'
 import { settingsSchema, type SaveSlot } from '../../schemas/campaign'
@@ -90,6 +91,19 @@ function withoutInlineImages(rec: RecognizedSaveFile, now: number): { saves: Sav
 }
 
 export async function importSaves(deps: ImportDeps, rec: RecognizedSaveFile, opts: { owner: Owner; selectedIds: string[]; mode?: 'merge' | 'overwrite' }): Promise<ImportResult> {
+  // 文件排在最前面逐份存：坏一份就停，这时【库】、地图底本、素材和存档都还没动
+  const files = fileStoreOf(deps.db).batch()
+  try {
+    const out = await writeImport(deps, rec, opts, files)
+    await files.commit()
+    return out
+  } catch (e) {
+    await files.rollback((hashes) => deleteUnreferencedBlobs(deps.db, hashes, { pendingToo: true }))
+    throw e
+  }
+}
+
+async function writeImport(deps: ImportDeps, rec: RecognizedSaveFile, opts: { owner: Owner; selectedIds: string[]; mode?: 'merge' | 'overwrite' }, files: FileBatch): Promise<ImportResult> {
   const { db, campaign } = deps
   const makeId = deps.uuid ?? defaultUuid
   const { saves, workspaces, images } = withoutInlineImages(rec, deps.now())
@@ -97,6 +111,13 @@ export async function importSaves(deps: ImportDeps, rec: RecognizedSaveFile, opt
   const selected = new Set(opts.selectedIds)
   let imported = 0
   const dependencies = rec.manifest.dependencies ?? []
+  const store = fileStoreOf(db)
+  for (const [hash, source] of rec.blobs) {
+    if (await store.has(hash)) continue
+    const got = await source.read()
+    await files.put(got.bytes, got.mime, { hash, createdAt: deps.now() })
+  }
+  for (const image of images) await files.put(image.bytes!, image.mime, { hash: image.hash, createdAt: image.createdAt })
   // 完整备份：先恢复【库】（自制/范围/房规），再恢复存档；官方数据不进备份，下面按依赖清单报缺。
   const library = rec.type === 'backup' && deps.library && Object.keys(rec.libraryFiles).length
     ? await deps.library.importFiles(rec.libraryFiles) : null
@@ -111,12 +132,7 @@ export async function importSaves(deps: ImportDeps, rec: RecognizedSaveFile, opt
   const dependenciesUnchecked = !deps.checkRefs
 
   return db.transaction('rw', [db.saves, db.workspaces, db.meta, db.blobs], async () => {
-    const createdAt = deps.now()
-    for (const [hash, bytes] of rec.blobs) {
-      if (await db.blobs.get(hash)) continue
-      await db.blobs.put({ hash, bytes, mime: blobMimeOf(bytes), size: bytes.length, createdAt })
-    }
-    for (const image of images) if (!(await db.blobs.get(image.hash))) await db.blobs.put(image)
+    await files.assertPresent()
     if (rec.type === 'save') {
       for (const save of usable.filter((s) => selected.has(s.id))) {
         const taken = await campaign.manualNames(opts.owner.ownerKey, save.ruleId)

@@ -4,6 +4,7 @@
 //   对每一行数据整行遍历，不按字段名挑，所以人物头像、笔记里的图、地图底图、玩家版、来源原件、棋子图等用同一套写法的都算。
 import type { TrpgDatabase } from '../db'
 import { collectAssetHashes, collectOriginalHashes } from './assets'
+import { fileStoreOf, PENDING } from './file-store'
 import { assetHashOf, assetHashesInText } from './asset-ref'
 
 export type BlobHolderKind = 'workspace' | 'save' | 'recent-deleted-save' | 'shelf-version' | 'shelf-draft' | 'settings' | 'asset-card'
@@ -81,15 +82,41 @@ export const guardTables = (db: TrpgDatabase) => [db.blobs, db.workspaces, db.sa
  * 调用方只传「它觉得可能没用」的候选；查的范围是上面全部持有者，任何一处查不了 = 事务失败 = 一个都不删。
  * 本单元只有「放弃地图导入」走这里；真正的「清理未使用文件」放在第二单元，另行报批。
  */
-export async function deleteUnreferencedBlobs(db: TrpgDatabase, hashes: readonly string[]): Promise<string[]> {
-  const want = [...new Set(hashes)]
+export async function deleteUnreferencedBlobs(db: TrpgDatabase, hashes: readonly string[], opts: { /** 这些就是自己待清单里的那批（本次失败退回、一小时后的清扫）：只有这两处给。 */ pendingToo?: boolean } = {}): Promise<string[]> {
+  let want = [...new Set(hashes)]
   if (!want.length) return []
-  return db.transaction('rw', guardTables(db), async () => {
+  const store = fileStoreOf(db)
+  const gone = await db.transaction('rw', guardTables(db), async () => {
+    // 待清单里的可能是另一个窗口正在导入的，别处的删除一律不动
+    if (!opts.pendingToo) { const busy = await pendingAmong(db, want); want = want.filter((h) => !busy.has(h)) }
     const used = await referencedAnywhere(db, want)
-    const drop = want.filter((h) => !used.has(h))
+    const drop = want.filter((h) => !used.has(h) && !store.isHeld(h))
+    for (const h of drop) {
+      const rec = await db.blobs.get(h)
+      // 宿主文件要出了事务才能删：先记进待清单，删成了才划掉。没有记录的记号（写到一半断的）原样留着
+      if (rec?.file) await db.setMeta(PENDING + h, 0)
+      else if (rec) await db.meta.delete(PENDING + h)
+    }
     if (drop.length) await db.blobs.bulkDelete(drop)
     return drop
   })
+  // 没有记录、只在待清单里的（存到一半断掉的宿主文件）也删
+  for (const h of await pendingAmong(db, want)) await store.removeFile(h)
+  return gone
+}
+
+async function pendingAmong(db: TrpgDatabase, hashes: readonly string[]): Promise<Set<string>> {
+  const keys = (await db.meta.where('key').anyOf(hashes.map((h) => PENDING + h)).primaryKeys()) as string[]
+  return new Set(keys.map((k) => k.slice(PENDING.length)))
+}
+
+/** 上次没收尾的导入、没删掉的宿主文件：一小时没动静的查一遍，没人用就删；有人用的只划掉记号。 */
+export async function sweepPendingFiles(db: TrpgDatabase, now = Date.now()): Promise<string[]> {
+  const stale = await fileStoreOf(db).stalePending(now)
+  if (!stale.length) return []
+  const used = await referencedAnywhere(db, stale)
+  await db.meta.bulkDelete([...used].map((h) => PENDING + h))
+  return deleteUnreferencedBlobs(db, stale.filter((h) => !used.has(h)), { pendingToo: true })
 }
 
 /** 这些哈希里，哪些还有人在用（导入放弃路径删临时文件前先问这里：用着的一个都不删）。 */
@@ -103,12 +130,14 @@ export async function referencedAnywhere(db: TrpgDatabase, hashes: readonly stri
 /** 全库核查：谁都没用的文件进候选，有人用的写明谁在用。只读。 */
 export async function scanBlobReferences(db: TrpgDatabase, progress?: ScanProgress): Promise<BlobReport> {
   const held = await holdersByHash(db, progress)
+  // 待清单里的（正在导入或刚断掉）不列
+  const busy = new Set(((await db.meta.where('key').startsWith(PENDING).primaryKeys()) as string[]).map((k) => k.slice(PENDING.length)))
   const candidates: BlobCandidate[] = []
   const kept: BlobKept[] = []
   await db.blobs.each((b) => {
     const holders = held.get(b.hash)
     if (holders?.length) kept.push({ hash: b.hash, size: b.size, holders })
-    else candidates.push({ hash: b.hash, size: b.size, mime: b.mime, createdAt: b.createdAt })
+    else if (!busy.has(b.hash)) candidates.push({ hash: b.hash, size: b.size, mime: b.mime, createdAt: b.createdAt })
   })
   // 还没有的引用来源如实写出来：没建、没法查的，不假装查过了（现在都查了）
   return { candidates, kept, unverified: [] }

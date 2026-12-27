@@ -2,6 +2,7 @@
 // 素材详情 A05（设计 §R10）：我加的素材和内置图标同一个版式、同一套操作。改动就地生效、6 秒可撤销（没有保存键）。
 //   名字 / 用途与分类（树形下拉）/ 用途设置（取景、占格、跟随配色…）/ 用在哪 / 在线素材恢复 / [⋯]（替换文件、另存、下载、导出、删除）。
 //   内置图标：改名、挪分类、改设置、删除都只记差别（不动自带文件）；「替换文件」灰显并写原因；来源行写明包与作者（有现成信息才有）。
+import { fileStoreOf } from '../../core/files/file-store'
 import { computed, markRaw, onMounted, ref, shallowRef } from 'vue'
 import type { CategoryNode } from '../../core/assets/registry/categories'
 import { activeUses, defaultSettings, useDef, type UseId } from '../../core/assets/registry/uses'
@@ -178,9 +179,9 @@ async function onMenu(k: string): Promise<void> {
     toast.undoable(`已另存一份「${made.name}」`, async () => { await center.store.remove(made.id); changed() })
   } else if (k === 'download') {
     const h = assetHashOf(c.file?.src ?? c.copy?.src)
-    const blob = h ? await svc.db.blobs.get(h) : undefined
+    const blob = h ? await fileStoreOf(svc.db).blob(h) : undefined
     if (!blob) { note.value = '本机找不到这个文件'; return }
-    downloadBytes(blob.bytes, `${c.name}${/\.[a-z0-9]+$/i.exec(c.file?.src ?? c.copy?.src ?? '')?.[0] ?? ''}`)
+    downloadBytes(blob, `${c.name}${/\.[a-z0-9]+$/i.exec(c.file?.src ?? c.copy?.src ?? '')?.[0] ?? ''}`)
   } else if (k === 'export') modal.push({ key: 'asset-export', title: '导出素材', component: markRaw(AssetExportPage), variant: 'dialog', width: 520, props: { initial: 'ids', ids: [c.id] } })
   else if (k === 'del') {
     const r = await svc.assetOps.remove([c.id])

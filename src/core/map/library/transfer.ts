@@ -1,9 +1,9 @@
 import { foldersUsed } from '../atlas'
 import { applyLayer } from './layering'
 import { readMap } from '../data'
-import { readJson, readZip, writeZip } from '../../files/zip'
-import { assertImage } from '../../files/images'
-import { sha256Hex } from '../../hash'
+import { assertExportable, openZip, writeZip, type ZipSource } from '../../files/zip'
+import { fileStoreOf } from '../../files/file-store'
+import { blobSource, type BlobSource } from '../../transfer/blobSource'
 import { collectAssetHashes, collectOriginalHashes } from '../../files/assets'
 import { snapshotHash } from '../../snapshot-hash'
 import { FORMAT_VERSION } from '../../../schemas/common'
@@ -72,7 +72,7 @@ export async function unsafeOriginals(db: TrpgDatabase, roots: unknown[]): Promi
   walk(roots)
   const out: Array<{ hash: string; name: string; links: string[] }> = []
   for (const hash of collectOriginalHashes(roots)) {
-    const blob = await db.blobs.get(hash)
+    const blob = await fileStoreOf(db).get(hash)
     const hit = blob ? secretLinksInBytes(blob.bytes) : []
     if (hit.length) out.push({ hash, name: names.get(hash) || hash, links: hit.map(shownUrl) })
   }
@@ -88,7 +88,7 @@ export async function assertShareable(db: TrpgDatabase, content: unknown[], root
 }
 /** images false = 不带底图与参考图文件（书架侧导出可取消勾选；收的那边缺的图显示成「图片缺失」）。 */
 export async function packMaps(db: TrpgDatabase, block: Doc, bundle: MapBundle, appVersion: string, images = true) {
-  const files: Record<string, string | Uint8Array> = {
+  const files: Record<string, ZipSource> = {
     'trpg-manifest.json': JSON.stringify({ format: 'trpg-map', formatVersion: FORMAT_VERSION, appVersion, exportedAt: new Date().toISOString(), ruleIds: [], ...(images ? {} : { withImages: false }) }),
     'maps/work.json': JSON.stringify({ map: block }),
     'maps/bundle.json': JSON.stringify(bundle),
@@ -99,27 +99,31 @@ export async function packMaps(db: TrpgDatabase, block: Doc, bundle: MapBundle, 
   const originals = collectOriginalHashes([block, bundle.objects])
   // 内容里不许带密钥地址（P8-2：不分字段，场景、日志、来源都查）；原件自己写着密钥地址 = 不能安全拆开，不许带出去
   await assertShareable(db, [block, bundle], [block, bundle.objects], '地图包')
+  const store = fileStoreOf(db)
+  let total = 0
   for (const hash of collectAssetHashes([block, bundle.objects])) {
     if (!images && !originals.has(hash)) continue
-    const blob = await db.blobs.get(hash)
-    if (!blob) throw Error((originals.has(hash) ? '地图原件缺失 ' : '地图图片缺失 ') + hash)
-    files['blobs/' + hash] = blob.bytes
+    const size = await store.size(hash)
+    if (size === undefined) throw Error((originals.has(hash) ? '地图原件缺失 ' : '地图图片缺失 ') + hash)
+    total += size
+    files['blobs/' + hash] = async () => (await store.get(hash))!.bytes
   }
+  assertExportable(total)
   return writeZip(files)
 }
 /** 包里地图块引用了哪些地图库版本（收之前先把本机书架里有的读进内存，「只导纯改动」的包要靠它们合成）。 */
-export function refsInPackage(bytes: Uint8Array): string[] {
-  const work = readJson(readZip(bytes), 'maps/work.json')
+export async function refsInPackage(input: Blob | Uint8Array): Promise<string[]> {
+  const work = await (await openZip(input)).json('maps/work.json')
   return isObject(work) ? refsOf(work.map).map((r) => r.version) : []
 }
 /** fallback：包里没带的版本到本机书架里找（「只导纯改动」：不带地图库原图）。 */
-export function unpackMaps(bytes: Uint8Array, allowSave = false, fallback?: BaseLookup) {
-  const files = readZip(bytes),
-    head = readJson(files, 'trpg-manifest.json')
+export async function unpackMaps(input: Blob | Uint8Array, allowSave = false, fallback?: BaseLookup) {
+  const files = await openZip(input),
+    head = await files.json('trpg-manifest.json')
   if (allowSave && isObject(head) && ['trpg-save', 'trpg-backup'].includes(String(head.format))) return null
   if (!isObject(head) || head.format !== 'trpg-map' || head.formatVersion !== FORMAT_VERSION) throw Error('请选当前版本导出的战役地图文件')
-  const work = readJson(files, 'maps/work.json'),
-    bundle = readJson(files, 'maps/bundle.json') as MapBundle
+  const work = await files.json('maps/work.json'),
+    bundle = await files.json('maps/bundle.json') as MapBundle
   if (!isObject(work) || !isObject(work.map) || !Array.isArray(bundle?.objects) || !Array.isArray(bundle.versions)) throw Error('缺少地图内容')
   const objects = new Map(
     bundle.objects.map((o) => {
@@ -161,16 +165,16 @@ export function unpackMaps(bytes: Uint8Array, allowSave = false, fallback?: Base
   }
   if (result.missing.length) throw Error('缺少引用的地图原始版本')
   if (readMap(result.block).problems.length) throw Error('地图结构不完整，请检查文件')
-  const images = new Map<string, Uint8Array>()
+  // 只核名单；内容在收进来时逐份解、核（blobSource）
+  const images = new Map<string, BlobSource>()
   const noImages = head.withImages === false
   const originals = collectOriginalHashes([result.block, bundle.objects])
   for (const hash of collectAssetHashes([result.block, bundle.objects])) {
-    const data = files['blobs/' + hash]
-    if (!data && noImages && !originals.has(hash)) continue
-    if (!data || sha256Hex(data) !== hash) throw Error(originals.has(hash) ? '地图原件缺失或校验失败' : '图片校验失败')
-    // 图片按图片校验；地图原件（来源记录登记的）是什么格式都可以，只按哈希校验内容
-    if (!originals.has(hash)) assertImage(hash, data)
-    images.set(hash, data)
+    if (!files.has('blobs/' + hash)) {
+      if (noImages && !originals.has(hash)) continue
+      throw Error(originals.has(hash) ? '地图原件缺失或校验失败' : '图片校验失败')
+    }
+    images.set(hash, blobSource(files, hash, originals.has(hash)))
   }
   return { block: result.block, images, versions, bundle }
 }

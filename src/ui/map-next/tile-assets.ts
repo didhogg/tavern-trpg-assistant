@@ -1,5 +1,6 @@
 // 图块与素材库的接线（P8-5D 步骤 4，设计 §9.3 / §9.4 / §10）：选贴图（A02「选择场景图块」）、换贴图（单件 / 本场景同图一批）、找回原贴图、存到我的素材、用在哪。
 //   只管「怎么选、怎么写」：选择页、确认窗、存入页都是现有弹窗；写入一律走 map.editTiles（一次确认 = 一步撤销，失败整批退回、如实提示）。
+import { fileStoreOf } from '../../core/files/file-store'
 import { markRaw } from 'vue'
 import type { Picked } from '../../core/assets/center'
 import type { CampaignUse, OwnUse } from '../../core/assets/catalog'
@@ -122,7 +123,7 @@ export function useTileAssets() {
     let source: AssetSource, file: IncomingFile | undefined
     if (/^https?:/.test(t.src)) source = { kind: 'online', url: t.src }
     else {
-      const rec = hash ? await app.svc().db.blobs.get(hash) : undefined
+      const rec = hash ? await fileStoreOf(app.svc().db).get(hash) : undefined
       if (!rec) { toast.error('本机找不到这张贴图的文件，没法存'); return }
       const name = tt.labelOf(t)
       file = { bytes: rec.bytes, mime: rec.mime, name: /\.[a-z0-9]+$/i.test(name) ? name : `${name}.${/\.([a-z0-9]+)$/i.exec(t.src)?.[1] ?? 'bin'}` }

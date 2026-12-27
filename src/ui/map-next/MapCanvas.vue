@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BorrowedUrl } from '../../core/files/asset-urls'
 // 画布宿主（规划 §4.9）：把 canvas/ 里的各层装到一起，管镜头（适应窗口、恢复上次、居中）和对外接口。画什么、怎么画都在 canvas/ 各文件里。
 //   入参 scene、level；事件 zoom、phase；暴露 zoomIn、zoomOut、fit。
 import { dimPins, litPins } from './lit-pins'
@@ -96,7 +97,15 @@ const quietLayers = (): ReadonlySet<string> => new Set(baseOf(props.level).kind 
 function drawFeatures(): void { feats?.draw(map.featureItems, colorMap(map.sceneLayers), { w: props.scene.width ?? 0, h: props.scene.height ?? 0 }, quietLayers()); labels?.refresh() }
 function draw(): void { syncUnder(); syncTiles(); syncPins(); drawFeatures(); drawObjects() }
 /** 场景里的贴图地址：只认本机存下的和网页链接；原来指着别处世界里的文件 = 读不到。 */
-const assetUrl = (src: string): Promise<string | null> => (/^(trpg-asset\/|https?:|data:|blob:)/.test(src) ? app.svc().assets.url(src) : Promise.resolve(null))
+/** 画布上用到的图按图借一次，画布卸载时还。 */
+const lent = new Map<string, BorrowedUrl>()
+let gone = false
+const assetUrl = (src: string): Promise<string | null> => {
+  if (gone || !/^(trpg-asset\/|https?:|data:|blob:)/.test(src)) return Promise.resolve(null)
+  let l = lent.get(src)
+  if (!l) { l = app.svc().assets.borrow(src); lent.set(src, l) }
+  return l.url
+}
 /** 选中的物件没勾着也临时画出来（不改勾选）；限知下看不见的本来就不在结果里。 */
 const pickedObject = (): string | null => map.pickedThing
 function drawObjects(): void { const v = map.sceneObjects, key = pickedObject(), held = v.items.filter((i) => i.key === key && !i.checked); objects?.draw([...v.paint, ...held].filter((i) => i.collection !== 'tiles' && !i.pinned), key); labels?.refresh() }
@@ -228,6 +237,10 @@ onBeforeUnmount(() => {
   unhover(); clearTimeout(saveTimer); refits.forEach(clearTimeout)
   for (const p of parts.splice(0)) p.destroy()
   dropTiles(); under?.destroy(); under = null; underSig = ''; base.destroy(); stage?.destroy()
+  gone = true
+  for (const l of lent.values()) l.release()
+  lent.clear()
+  app.svc().assets.releaseBytes()
   stage = null; feats = null; labels = null; pins = null; objects = null
 })
 </script>

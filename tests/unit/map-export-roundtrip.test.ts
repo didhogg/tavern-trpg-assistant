@@ -31,8 +31,8 @@ describe('地图包导出再读回', () => {
       // 不选「队伍位置」就不带
       expect(out.positions).toBeUndefined()
       // 读回：用什么都没有的书架（lookup 恒空）
-      const back = unpackMaps(zip, false, () => undefined)!
-      expect(back.images.get(H)).toEqual(bytes)
+      const back = (await unpackMaps(zip, false, () => undefined))!
+      expect((await back.images.get(H)!.read()).bytes).toEqual(bytes)
       const got = docsOfMap(back.block, 'S1')!
       expect((got.sources[0]!.edits as Doc)['towns/1']).toEqual({ properties: { name: '我改的名字' } })
       expect(got.layers[0]!.id).toBe('hand')

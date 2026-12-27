@@ -1,6 +1,6 @@
-/** 让浏览器把一段字节保存为文件。 */
-export function downloadBytes(bytes: Uint8Array, filename: string): void {
-  const blob = new Blob([bytes as BlobPart], { type: 'application/octet-stream' })
+/** 让浏览器把一段字节或一个 Blob 保存为文件。 */
+export function downloadBytes(data: Uint8Array | Blob, filename: string): void {
+  const blob = data instanceof Blob ? data : new Blob([data as BlobPart], { type: 'application/octet-stream' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

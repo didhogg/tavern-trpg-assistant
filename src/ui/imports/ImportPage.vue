@@ -15,7 +15,7 @@ const picker = ref<HTMLInputElement | null>(null)
 
 onMounted(async () => {
   try {
-    rec.value = readSaveFile(new Uint8Array(await props.file.arrayBuffer()))
+    rec.value = await readSaveFile(props.file)
   } catch (e) {
     if (!(e instanceof TrpgError)) console.error('[trpg-assistant] 识别文件失败', e)
     error.value = errorText(e)

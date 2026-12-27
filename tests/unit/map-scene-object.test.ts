@@ -283,7 +283,7 @@ describe('重开、导出再导入', () => {
     for (const t of list) { await stand(b, t.scene); b.map.renameFeature(oldKey(b, t), `改过 ${t.collection}`); if (t.collection === 'notes') { b.map.setFeatureIcon(oldKey(b, t), { src: 'https://x/fire.svg' } as never); b.map.reshapeFeature(oldKey(b, t), { type: 'Point', coordinates: [111, 222] } as never) } }
     for (const scene of new Set(list.map((t) => t.scene))) {
       const bytes = await b.map.exportCampaign([{ id: scene, base: true, notes: true, state: false }])
-      const c = await started(shelf), pkg = await c.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave'))
+      const c = await started(shelf), pkg = await c.map.readMapPackage(new File([bytes], 'x.trpgsave'))
       await c.map.placeMapPackage(pkg!, [scene])
       const to = (c.map.scenes[0] as Row)._id
       await stand(c, to)

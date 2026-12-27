@@ -5,6 +5,7 @@
 //     什么都读不到 = 交回 unreachable，由界面问「换一张 / 仍然使用」（仍然使用 = allowUnreachable）。
 //   · 头像类用途读不到图时不许「仍然使用」（进不了取景框）：由调用方按用途登记（cropFirst）决定是否传 allowUnreachable。
 //   · 内置图标用的时候把 SVG 写成本机文件，使用处自己带着文件（不依赖图标包还在）。
+import { fileStoreOf } from '../files/file-store'
 import { AssetStore, type IncomingFile } from './card-store'
 import { acquire, checkPublicUrl, type AcquireOptions } from './acquire'
 import { RecentStore } from './recent'
@@ -67,7 +68,7 @@ export class AssetCenter {
     const p = parsePackSrc(src)
     const hash = p ? assetHashOf(p.asset) : null
     if (!p || !hash) return null
-    const rec = await this.db.blobs.get(hash)
+    const rec = await fileStoreOf(this.db).get(hash)
     if (!rec) return null
     const bytes = unzipSync(new Uint8Array(rec.bytes))[p.path]
     return bytes ? { bytes, mime: '' } : null
@@ -76,7 +77,7 @@ export class AssetCenter {
   /** 本机文件地址（trpg-asset/…）对应的字节；不在本机 = null（存到我的素材时带上文件用）。 */
   async blobOf(src: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
     const hash = assetHashOf(src)
-    const rec = hash ? await this.db.blobs.get(hash) : undefined
+    const rec = hash ? await fileStoreOf(this.db).get(hash) : undefined
     return rec ? { bytes: new Uint8Array(rec.bytes), mime: rec.mime } : null
   }
 
@@ -87,7 +88,7 @@ export class AssetCenter {
     const sniffed = sniffFile(file.bytes, { ...(file.name ? { name: file.name } : {}), ...(file.mime ? { mime: file.mime } : {}) })
     if (sniffed.trusted === 'none') throw new Error('这个文件打不开，可能已经损坏，或者不是素材库认得的格式')
     const hash = bytesToHex(sha256(file.bytes))
-    if (!(await this.db.blobs.get(hash))) await this.db.blobs.put({ hash, bytes: file.bytes, mime: sniffed.mime, size: file.bytes.length, createdAt: this.now() })
+    await fileStoreOf(this.db).put(file.bytes, sniffed.mime, { hash, createdAt: this.now() })
     return { src: `${ASSET_PREFIX}${hash}.${sniffed.ext}`, mime: sniffed.mime, size: file.bytes.length, sniffed }
   }
 
@@ -121,7 +122,7 @@ export class AssetCenter {
           return fin({ src: stored.src, origin: { ...input.origin, kind: 'local' }, name: input.name, format: stored.sniffed.format, mime: stored.mime, ...(stored.sniffed.monochrome !== undefined ? { monochrome: stored.sniffed.monochrome } : {}) }, {})
         }
         const hash = /([0-9a-f]{64})/.exec(input.copy ?? input.src)?.[1]
-        const rec = hash ? await this.db.blobs.get(hash) : undefined
+        const rec = hash ? await fileStoreOf(this.db).get(hash) : undefined
         if (!rec && !/^https?:/.test(input.src)) return { ok: false, state: 'missing', why: '本机找不到这个文件' }
         const sn = rec ? sniffFile(rec.bytes, { mime: rec.mime }) : null
         return fin({ src: input.src, ...(input.copy ? { copy: input.copy } : {}), origin: input.origin, name: input.name, format: sn?.format ?? 'image', mime: rec?.mime ?? 'image/*', ...(sn?.monochrome !== undefined ? { monochrome: sn.monochrome } : {}) }, {})

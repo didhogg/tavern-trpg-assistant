@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BorrowedUrl } from '../../core/files/asset-urls'
 // 设置页里的小缩略图（D08 玩家底图管理）：只看本机已有的——本机文件直接显示，链接图只用读取缓存里已有的，不为了画缩略图联网（没有 = 灰底占位）。
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useAppStore } from '../../stores/app'
@@ -13,7 +14,8 @@ const app = useAppStore()
 const url = ref<string | null>(null)
 let objectUrl: string | null = null
 let token = 0
-const release = (): void => { if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null } }
+let lent: BorrowedUrl | null = null
+const release = (): void => { if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null } lent?.release(); lent = null }
 async function load(): Promise<void> {
   const mine = ++token
   try {
@@ -21,7 +23,7 @@ async function load(): Promise<void> {
     const r = props.doc ? await map.levelImageOf(props.doc, props.level, o) : await map.levelImage(props.scene, props.level, o)
     if (mine !== token) return
     release()
-    if (r.state === 'asset') url.value = await app.svc().assets.url(r.src)
+    if (r.state === 'asset') { lent = app.svc().assets.borrow(r.src); const got = await lent.url; if (mine === token) url.value = got }
     else if (r.state === 'cached' || r.state === 'fetched') { objectUrl = URL.createObjectURL(r.blob); url.value = objectUrl }
     else url.value = null
   } catch { if (mine === token) url.value = null }

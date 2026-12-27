@@ -151,7 +151,7 @@ describe('素材包：带内置图标的改动差别，不带原始 SVG；任意
       const z = await a.manager.createCategory('icon', y.id, '三层', await a.catalog.categoryNodes('icon'))
       await a.manager.moveToCategory([builtinCardId('phosphor', 'house')], 'icon', z.id)
       const out = await exportAssetBundle({ db: src, now: () => 1, appVersion: 't' }, { range: { type: 'all' }, withCategories: true, withFiles: true })
-      const parsed = readAssetBundle(out.bytes)
+      const parsed = await readAssetBundle(out.blob)
       expect(Object.keys(parsed.builtinDiffs).sort()).toEqual([castle, builtinCardId('phosphor', 'house')].sort())
       await withDb(async (dst) => {
         const b = await make(dst)

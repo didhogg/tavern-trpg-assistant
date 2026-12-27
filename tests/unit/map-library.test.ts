@@ -211,7 +211,7 @@ describe('战役地图数据包', () => {
       const block = composeMap({ refs: [ref], positions: [{ who: 'group:g', scene: 'S1' }], groups: [{ id: 'g', name: '第一组', members: ['p'] }], scenes: [{ _id: 'S2', name: '不选' }] }, () => docs()).block
       const b = sliceMaps(block, ['S1'], false, () => docs())
       const bundle = await lib.bundle([v.id])
-      const unpacked = unpackMaps(await packMaps(db, b, bundle, 'test'))!
+      const unpacked = (await unpackMaps(await packMaps(db, b, bundle, 'test')))!
       expect(unpacked.block.scenes).toHaveLength(1)
       expect(unpacked.block.positions ?? []).toHaveLength(0)
       expect(unpacked.block.groups ?? []).toHaveLength(0)
@@ -220,7 +220,7 @@ describe('战役地图数据包', () => {
       expect(state.positions).toEqual(block.positions)
       bundle.objects[0]!.data = { changed: true }
       const corrupted = await packMaps(db, b, bundle, 'test')
-      expect(() => unpackMaps(corrupted)).toThrow('校验失败')
+      await expect(unpackMaps(corrupted)).rejects.toThrow('校验失败')
     })
   })
   it('跨图合并保留目标编号，格式或尺寸不合不能写入，标明人物引用', () => {

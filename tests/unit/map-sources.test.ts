@@ -58,7 +58,7 @@ describe('原件入库', () => {
   it('读不到字节的文件（浏览器报 NotFoundError 之类）：单独列成访问失败，其余照常入库，不拖垮整批', async () => {
     const rows = new Map<string, unknown>()
     const db = { blobs: { where: () => ({ equals: (h: string) => ({ count: async () => (rows.has(h) ? 1 : 0) }) }), get: async (h: string) => rows.get(h), put: async (r: { hash: string }) => { rows.set(r.hash, r) } } } as unknown as TrpgDatabase
-    const gone = { arrayBuffer: async () => { throw Object.assign(new Error('The object can not be found here.'), { name: 'NotFoundError' }) } } as unknown as Blob
+    const gone = { size: 1, slice: () => gone, arrayBuffer: async () => { throw Object.assign(new Error('The object can not be found here.'), { name: 'NotFoundError' }) } } as unknown as Blob
     const out = await ingestFiles(db, [{ path: 'dir/.DS_Store', file: gone }, { path: 'dir/map.png', file: new Blob([new Uint8Array([1])]) }], 0)
     expect(out.files.map((f) => f.path)).toEqual(['dir/map.png'])
     expect(out.unreadable).toEqual([{ path: 'dir/.DS_Store', reason: 'NotFoundError：The object can not be found here.' }])
