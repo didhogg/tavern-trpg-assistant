@@ -98,7 +98,9 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       writeAsk.value = { x: e.clientX, y: e.clientY, on: writeOn(order, cardKeys(order, overlapTier(stack))), at: { scene: map.current!._id, x: Math.round(p.x), y: Math.round(p.y) } }
     },
   })
-  function onClick(e: Pointer): void {
+  /** 同一处接着点：面和线一个一个往大里换。 */
+  let turned: { x: number; y: number; where: string } | null = null
+  function onClick(e: Pointer, second = false): void {
     if (press.eat()) return
     if (picks.on.value) { picks.click(stage.pointOf(e), scale(), touch(e), e.pixel); return }
     if (tools.active || map.guide?.pick) return // 工具和「点图放下」的引导自己接管
@@ -113,9 +115,20 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     // 这个位置命中的全部东西，最该选的在前（hits.ts）。叠选卡只在点（或线）这一档有 ≥ 2 个时弹；Alt + 点击 = 选当前选中对象下面的那一个
     const { stack, order } = hitsAt(map, p, k, touch(e))
     const tier = e.originalEvent.altKey ? null : cardKeys(order, overlapTier(stack))
-    if (tier) { map.overlapCard = { at: { x: e.pixel[0]!, y: e.pixel[1]! }, keys: tier }; return }
-    const cur = e.originalEvent.altKey && map.selected && map.selected.kind !== 'party' ? order.findIndex((o) => (o.kind === 'thing' ? o.id === map.pickedThing : o.id === map.selected!.id)) : -1
-    const hit = order[cur >= 0 ? Math.min(order.length - 1, cur + 1) : 0], h = hit?.kind === 'feature' ? map.featureAt(hit.id) : null
+    if (tier) { turned = null; map.overlapCard = { at: { x: e.pixel[0]!, y: e.pixel[1]! }, keys: tier }; return }
+    const alt = e.originalEvent.altKey, where = `${map.current?._id}|${map.level?._id}`
+    const cur = map.selected && map.selected.kind !== 'party' ? order.findIndex((o) => (o.kind === 'thing' ? o.id === map.pickedThing : o.id === map.selected!.id)) : -1
+    let next = alt && cur >= 0 ? Math.min(order.length - 1, cur + 1) : 0
+    if (!alt && order.length && order[0]!.level !== 'point') {
+      const same = !!turned && turned.where === where && Math.hypot(turned.x - e.pixel[0]!, turned.y - e.pixel[1]!) < 6
+      if (same && cur >= 0) {
+        if (second) return // 双击的第二下不换
+        if (cur === order.length - 1) { turned = null; map.clearSelection(); return } // 过完一轮
+        next = cur + 1
+      }
+      turned = { x: e.pixel[0]!, y: e.pixel[1]!, where }
+    } else turned = null
+    const hit = order[next], h = hit?.kind === 'feature' ? map.featureAt(hit.id) : null
     if (h) map.select(selectKindOf(h.layer), hit!.id)
     else if (hit?.kind === 'thing') map.openThing(hit.id)
     else if (hit?.kind === 'svg') map.select('svg', hit.id)

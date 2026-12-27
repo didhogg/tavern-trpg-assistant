@@ -230,17 +230,18 @@ describe('点开一件：详情照原件列全，单位照场景', () => {
     expect(gone).toEqual([refKey(holder(`lights:${id('lampA')}`))])
     scope.stop()
   })
-  it('不同种类叠在一处：单击列出全部，先后照设计', async () => {
+  it('不同种类叠在一处：单击只列点那一档；点在前、线其次、面最后（返修 J3 改了旧规则）', async () => {
     const b = await open('full')
     const { withAll } = await import('../../src/core/map/scene-view')
     b.map.setHidden(withAll(b.map.hiddenKeys, b.map.sceneObjects.items, true, 'a'))
     const { cardKeys, hitsAt } = await import('../../src/ui/map-next/canvas/hits')
     const order = hitsAt(b.map, { x: O + 4, y: O + 4 }, 1).order
-    const rank = ['token', 'pin', 'door', 'window', 'secret', 'light', 'sound', 'drawing', 'tile', 'head', 'region', 'wall']
     const kinds = order.map((h) => b.map.sceneObjects.items.find((i: Row) => `${i.collection}:${i.id}` === `${(h.holder as Row).field}:${(h.holder as Row).id}`)!.category as string)
     expect(new Set(kinds).size).toBeGreaterThan(4)
-    expect(kinds.map((k) => rank.indexOf(k))).toEqual(kinds.map((k) => rank.indexOf(k)).sort((a, z) => a - z))
-    expect(cardKeys(order, null)).toHaveLength(order.length)
+    const levels = order.map((h) => h.level), rank = ['point', 'line', 'area']
+    expect(levels.map((l) => rank.indexOf(l))).toEqual(levels.map((l) => rank.indexOf(l)).sort((a, z) => a - z))
+    expect(cardKeys(order, null)).toEqual(order.filter((h) => h.level === 'point').map((h) => h.id))
+    expect(levels).toContain('area')
   })
 })
 

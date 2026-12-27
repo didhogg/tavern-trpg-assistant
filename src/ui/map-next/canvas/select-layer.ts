@@ -12,6 +12,7 @@ import { focusKey, hoverRow } from '../party-hover'
 import { pxShape } from '../tool-select'
 import { useMapTools } from '../tools'
 import { colorMap, POINT_EDGE, POINT_PX, pointLook, pointScale } from '../vector'
+import { roomsOf } from './hits'
 import { createSheet, type Sheet } from './sheet'
 import { Z, type Stage } from './stage'
 
@@ -47,8 +48,19 @@ export function selectLayer(stage: Stage): { destroy(): void } {
       if (s.kind === 'area') sheet.area(s.parts, cls); else if (s.kind === 'line') for (const p of s.parts) sheet.line(p, cls); else for (const p of s.parts.flat()) sheet.dot(p, 12, cls)
     }
   }
+  /** 来源图钉带着的房间：选中、指到时一起描边。 */
+  function room(sheet: Sheet, thing: string | null, classes: readonly string[]): void {
+    if (thing) for (const r of roomsOf(map)) if (r.thing === thing) for (const cls of classes) sheet.area(r.rings.map((ring) => ring.map(([x, y]) => ({ x, y }))), cls)
+  }
+  const thingOf = (key: string | null): string | null => {
+    if (!key) return null
+    if (key.startsWith('notes:')) return key
+    const i = key.lastIndexOf('/'), h = i > 0 ? map.objectRef({ kind: 'feature', layer: key.slice(0, i), feature: key.slice(i + 1) }) as { kind: string; field?: string; id?: string } : null
+    return h?.kind === 'embedded' ? `${h.field}:${h.id}` : null
+  }
   function drawSelected(): void {
     sel.clear()
+    room(sel, map.pickedThing, ['mn-selring mn-selring--outer', 'mn-selring mn-selring--inner'])
     const s = map.selected
     if (s?.kind === 'svg') { const b = map.svgIndex?.entities.find((x) => x.id === s.id)?.box; if (b) sel.area([[{ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y }, { x: b.x + b.w, y: b.y + b.h }, { x: b.x, y: b.y + b.h }]], 'mn-svgsel'); return }
     if (!s || s.kind === 'party' || !s.id.includes('/') || (tools.active === 'draw' && tools.dMode === 'select')) return // 画图的 [选择] 有自己的画法
@@ -76,13 +88,14 @@ export function selectLayer(stage: Stage): { destroy(): void } {
     const key = focusKey(), m = key ? markerOf(key) : undefined
     if (m) markFocused(pulse, m, m, 2 ** stage.zoom())
     if (key) outline(pulse, key, ['mn-pulse'], !!m)
+    room(pulse, thingOf(hoverRow.thing ?? key), ['mn-pulse'])
   }
   let z = 0
   const off = stage.onRest(() => { if (z === stage.zoom()) return; z = stage.zoom(); drawSelected(); drawPulse() }) // 点的大小跟着缩放档走
   scope.run(() => {
-    watch(() => [map.selected, map.featureItems, map.hiddenKeys, tools.active, tools.dMode, map.sceneLayers, map.svgIndex], drawSelected, { immediate: true, flush: 'post' })
+    watch(() => [map.selected, map.featureItems, map.objectItems, map.hiddenKeys, tools.active, tools.dMode, map.sceneLayers, map.svgIndex], drawSelected, { immediate: true, flush: 'post' })
     watch(() => [pick.onMap, pick.picked, map.featureItems, map.current?._id, map.level?._id, map.sceneTiles], drawPicked, { immediate: true, flush: 'post' })
-    watch(() => [hoverRow.key, hoverRow.cv, hoverRow.snap, map.featureItems], drawPulse, { immediate: true, flush: 'post' })
+    watch(() => [hoverRow.key, hoverRow.cv, hoverRow.snap, hoverRow.thing, map.featureItems, map.objectItems], drawPulse, { immediate: true, flush: 'post' })
   })
   return { destroy() { scope.stop(); off(); sel.destroy(); pulse.destroy(); chosen.destroy() } }
 }

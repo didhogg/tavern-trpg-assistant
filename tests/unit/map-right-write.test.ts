@@ -6,7 +6,7 @@ import { HOLD, writePress } from '../../src/ui/map-next/map-write'
 import { useMapNotes } from '../../src/stores/map-notes'
 
 type Row = Record<string, unknown>
-const F = 'trpg-assistant', spot = (id: string): Hit => ({ kind: 'feature', id: `L/${id}`, holder: { kind: 'feature', layer: 'L', feature: id } }), baked: Hit = { kind: 'svg', id: 'x' }, tile: Hit = { kind: 'thing', id: 'tiles:t', holder: { kind: 'embedded', scene: 'S', field: 'tiles', id: 't' } }
+const F = 'trpg-assistant', spot = (id: string): Hit => ({ kind: 'feature', id: `L/${id}`, holder: { kind: 'feature', layer: 'L', feature: id }, level: 'point' }), baked: Hit = { kind: 'svg', id: 'x', level: 'area' }, tile: Hit = { kind: 'thing', id: 'tiles:t', holder: { kind: 'embedded', scene: 'S', field: 'tiles', id: 't' }, level: 'area' }
 
 describe('点到谁', () => {
   it('单击会选中的那一个；叠着的一个一行；图里画着的、空地没有', () => {

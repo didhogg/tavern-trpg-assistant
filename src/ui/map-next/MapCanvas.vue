@@ -19,7 +19,7 @@ import { partyLayer, PIN_H, PIN_W } from './canvas/party-layer'
 import { scenePins, stackedTiles, underLayer, type SceneTilesLayer } from './canvas/scene-layer'
 import { objectLayer, type ObjectLayer } from './canvas/object-layer'
 import { hitObjects, tileLayerList, underPictures } from '../../core/map/scene-view'
-import { hitsAt } from './canvas/hits'
+import { cardKeys, hitsAt } from './canvas/hits'
 import { selectLayer } from './canvas/select-layer'
 import { createStage, type Pointer, type Screen, type Stage } from './canvas/stage'
 import { toolsLayer } from './canvas/tools-layer'
@@ -30,7 +30,7 @@ import { useMapNav } from './nav'
 import { openSettings } from './open-settings'
 import OverlapCard from './OverlapCard.vue'
 import MapWriteMenu from './MapWriteMenu.vue'
-import { focusKey } from './party-hover'
+import { focusKey, hoverRow } from './party-hover'
 import { useMapTools } from './tools'
 import { usePickOnMap } from './map-pick'
 import { colorMap, type Extent } from './vector'
@@ -215,7 +215,7 @@ function blocked(s: Screen): Array<{ minX: number; minY: number; maxX: number; m
 }
 // 悬停：80 毫秒后线和面描粗一点，180 毫秒后出名牌；移开立刻还原
 let hoverTimers: Array<ReturnType<typeof setTimeout>> = [], hovered: unknown = null, hoverFrame = 0
-function unhover(): void { cancelAnimationFrame(hoverFrame); hoverFrame = 0; hoverTimers.forEach(clearTimeout); hovered = null; tip.value = null; feats?.emphasize(null); if (host.value) host.value.style.cursor = '' }
+function unhover(): void { cancelAnimationFrame(hoverFrame); hoverFrame = 0; hoverTimers.forEach(clearTimeout); hovered = null; hoverRow.thing = null; tip.value = null; feats?.emphasize(null); if (host.value) host.value.style.cursor = '' }
 function onHover(e0: unknown): void {
   const e = e0 as Pointer, [x, y] = e.pixel as [number, number]
   if (e.dragging) { unhover(); return }
@@ -227,6 +227,7 @@ function onHover(e0: unknown): void {
     if ((got?.feature ?? null) === hovered) return
     unhover()
     hovered = got?.feature ?? null
+    hoverRow.thing = thing?.category === 'pin' ? thing.key : null // 指到来源图钉：房间一起亮
     if (!got) return
     if (got.cluster !== undefined && host.value) host.value.style.cursor = 'pointer'
     hoverTimers = [setTimeout(() => { if (over) feats?.emphasize(over.feature) }, 80), setTimeout(() => { if (got.name) tip.value = { x, y, text: got.name } }, 180)]
@@ -245,8 +246,8 @@ onMounted(() => {
   const p = pins = scenePins(s, { onSelect: (id) => {
     if (picks.on.value) { picks.thing(`notes:${id}`); return }
     // 图钉下面还叠着别的东西：和别处一样出「这里有几个」
-    const at = map.pinsOf(sceneId.value).find((x) => x.id === id), got = at ? hitsAt(map, at, s.screen().k).order.filter((h) => h.kind !== 'svg') : []
-    if (at && got.length > 1) { const px = s.toScreen(at); map.overlapCard = { at: { x: px.x, y: px.y }, keys: got.map((h) => h.id) }; return }
+    const at = map.pinsOf(sceneId.value).find((x) => x.id === id), keys = at ? cardKeys(hitsAt(map, at, s.screen().k).order, null) : null
+    if (at && keys) { const px = s.toScreen(at); map.overlapCard = { at: { x: px.x, y: px.y }, keys }; return }
     map.openThing(`notes:${id}`)
   }, onMove: movePin })
   parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value, () => { touched = true }), partyLayer(s, root), selectLayer(s), l, p, f)
