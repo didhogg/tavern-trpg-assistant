@@ -134,6 +134,20 @@ describe('模组落地', () => {
     expect(JSON.stringify(now.journal)).toBe(before)
   }, 60_000)
 
+  it('整包另存为新：旧的一套和新的一套各指各的', async () => {
+    const b = await bench({})
+    await place(b, await load(b))
+    const old = new Set((b.raw() as Row).scenes.map((s: Row) => s._id))
+    const a = await load(b), plan = b.map.buildPlan(a, { mode: 'new', atlas: { name: '' }, parent: null, name: '' } as never)
+    plan.vtt = Object.fromEntries(plan.maps.map((m) => [m.key, 'copy']))
+    await b.map.placePlan(a, plan, { open: false })
+    const all = (b.raw() as Row).scenes as Row[], sides = [all.filter((s) => old.has(s._id)), all.filter((s) => !old.has(s._id))]
+    for (const side of sides) {
+      const jia = side.find((s) => s.name.startsWith('甲'))!, yi = side.find((s) => s.name.startsWith('乙'))!
+      expect(jia.regions[0].behaviors[0].system.destinations[0]).toBe(`Scene.${yi._id}.Region.${id('那头')}`)
+    }
+  }, 60_000)
+
   it('撤销一步：地图、笔记、文件夹、来源全回到导入前；再导一次和第一次一样', async () => {
     const b = await bench({})
     const was = JSON.stringify(b.raw()), a = await load(b)

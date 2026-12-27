@@ -730,7 +730,9 @@ export function useMapImport(d: Deps) {
         for (const x of overwrite) { if (res.first === res.maps[x.map]) res.first = x.existing; res.maps[x.map] = x.existing! }
       }
       // 全部写好（覆盖的图也搬进原编号了）以后再改指
-      for (const bundle of new Set([...(a.packs?.values() ?? [])].map((x) => x.bundle))) d.write((map) => relinkPack(map as Record<string, unknown>, bundle))
+      const ids = (block: unknown): string[] => ((block as { journal?: Array<{ _id: string }> } | undefined)?.journal ?? []).map((j) => j._id), had = new Set(ids(before))
+      const fresh = new Set([...Object.values(res.maps), ...ids(blockNow()).filter((id) => !had.has(id))])
+      for (const bundle of new Set([...(a.packs?.values() ?? [])].map((x) => x.bundle))) d.write((map) => relinkPack(map as Record<string, unknown>, bundle, fresh))
     } catch (error) {
       d.restore(d.keeping(before))
       throw new Error(`导入没完成，地图已退回导入前的样子（原始文件还在，可以改了计划再导）：${error instanceof Error ? error.message : String(error)}`, { cause: error })

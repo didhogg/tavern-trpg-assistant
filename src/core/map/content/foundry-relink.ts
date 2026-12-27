@@ -60,8 +60,8 @@ function holder(source: unknown, doc: unknown, field: string): { at: Row; key: s
   return Array.isArray(now) || isRow(now) ? { at: now as Row, key } : null
 }
 
-/** block = 地图段。values = 记录号 → 原记录。没有要改的交回原对象。 */
-export function relinkPack(block: Row, pack: { id: string; refs: readonly PackRef[]; values: ReadonlyMap<string, Row> }): Row {
+/** block = 地图段。values = 记录号 → 原记录。fresh = 这一次新放进来的场景、日志编号。没有要改的交回原对象。 */
+export function relinkPack(block: Row, pack: { id: string; refs: readonly PackRef[]; values: ReadonlyMap<string, Row> }, fresh: ReadonlySet<string>): Row {
   const lists: Record<Kind, Row[]> = { Scene: Array.isArray(block.scenes) ? block.scenes as Row[] : [], JournalEntry: Array.isArray(block.journal) ? block.journal as Row[] : [] }
   const now: Record<Kind, Map<string, string>> = { Scene: new Map(), JournalEntry: new Map() }
   const taken: Record<Kind, Set<string>> = { Scene: new Set(), JournalEntry: new Set() }
@@ -71,8 +71,8 @@ export function relinkPack(block: Row, pack: { id: string; refs: readonly PackRe
   for (const r of pack.refs) { const l = from.get(r.from); if (l) l.push(r); else from.set(r.from, [r]) }
   for (const kind of ['Scene', 'JournalEntry'] as const) for (const doc of lists[kind]) {
     const m = markOf(doc)
-    // 同一条记录有几份（另存过）时指最后放进来的那份
-    if (m?.id === pack.id) { now[kind].set(m.record, String(doc._id)); recordOf[kind].set(String(doc._id), m.record) }
+    // 同一条记录有几份时：先指这次放进来的那份，没有就指原来（最早）那份，不指用户后来复制的
+    if (m?.id === pack.id) { if (!now[kind].has(m.record) || fresh.has(String(doc._id))) now[kind].set(m.record, String(doc._id)); recordOf[kind].set(String(doc._id), m.record) }
     else taken[kind].add(String(doc._id))
   }
   let changed = false
@@ -92,8 +92,8 @@ export function relinkPack(block: Row, pack: { id: string; refs: readonly PackRe
       const whole = !!own && (ref.raw === own.id || /(^|\.)(entryId|journal)$/.test(ref.field))
       const same = own?.id === id
       const was = links[key] ?? (whole ? own!.id : ref.raw), next = whole ? id : same ? ref.raw : retarget(ref, id)
-      // 现在指着的那份还在、又来自同一条记录：不动（用户另存的副本不抢指向）
-      if (was === next || (ref.to && recordOf[ref.type].get(whole ? was : idIn(was)?.id ?? '') === ref.to)) continue
+      // 早就在的那些：现在指着的那份还在、又来自同一条记录就不动。新放进来的写的是原始编号，要改到自己这一套
+      if (was === next || (!fresh.has(String(doc._id)) && ref.to && recordOf[ref.type].get(whole ? was : idIn(was)?.id ?? '') === ref.to)) continue
       const got = whole ? (cur === was ? next : cur) : cur.replace(new RegExp(`${escaped(was)}(?![A-Za-z0-9.])`, 'g'), () => next)
       if (got === cur) continue
       spot.at[spot.key] = got; links[key] = next; touched = true
