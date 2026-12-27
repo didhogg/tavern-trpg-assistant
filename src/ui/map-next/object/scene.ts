@@ -1,5 +1,6 @@
 // 场景物件（墙、门、窗、灯、声、棋子、绘图、区域）→ 右栏的一份说明（单元 3A §5.1、设计 §6）。
 //   先从 sceneView 的结果里找：限知下看不到的东西这里就没有。详情只读原样列出，插件带的数据写明不运行。
+import { FOUNDRY_ICON_NOTE, isFoundryIcon } from '../../../core/assets/builtin/foundry-icons'
 import { deleteAsking } from '../delete-asking'
 import { RO_EDIT } from '../texts'
 import { samePlace, useUnits } from './position'
@@ -93,7 +94,8 @@ function rowsOf(item: ViewItem, raw: Row): DetailRow[] {
     add('size', '大小', `${Number(raw.width) || 1}×${Number(raw.height) || 1} 格`)
     add('disposition', '态度', raw.disposition === 1 ? '友善' : raw.disposition === 0 ? '中立' : raw.disposition === -1 ? '敌对' : raw.disposition === -2 ? '秘密' : '')
     add('actor', '原生物', typeof raw.name === 'string' ? raw.name : '', '角色卡暂未接入')
-    add('image', '贴图', isRow(raw.texture) && typeof raw.texture.src === 'string' ? raw.texture.src : '')
+    const art = isRow(raw.texture) && typeof raw.texture.src === 'string' ? raw.texture.src : ''
+    add('image', '贴图', art, isFoundryIcon(art) ? FOUNDRY_ICON_NOTE : '')
     add('elevation', '高度', amount(raw.elevation, unit))
     const light = isRow(raw.light) ? raw.light : {}, sight = isRow(raw.sight) ? raw.sight : {}
     if (Number(light.bright) || Number(light.dim)) add('own-light', '自带光', `亮光 ${Number(light.bright) || 0} ${unit} · 微光 ${Number(light.dim) || 0} ${unit}${typeof light.color === 'string' ? ` · ${light.color}` : ''}`)

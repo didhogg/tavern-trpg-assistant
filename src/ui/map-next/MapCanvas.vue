@@ -4,6 +4,7 @@ import type { BorrowedUrl } from '../../core/files/asset-urls'
 //   入参 scene、level；事件 zoom、phase；暴露 zoomIn、zoomOut、fit。
 import { dimPins, litPins } from './lit-pins'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { foundryIconUrl, isFoundryIcon } from '../../core/assets/builtin/foundry-icons'
 import { baseOf } from '../../core/map/base'
 import type { LevelData, SceneData } from '../../core/map/data'
 import { useAppStore } from '../../stores/app'
@@ -145,6 +146,7 @@ function syncLight(): void {
 const lent = new Map<string, BorrowedUrl>()
 let gone = false
 const assetUrl = (src: string): Promise<string | null> => {
+  if (!gone && isFoundryIcon(src)) return foundryIconUrl(src) // Foundry 自带图标：用相近的代替
   if (gone || !/^(trpg-asset\/|https?:|data:|blob:)/.test(src)) return Promise.resolve(null)
   let l = lent.get(src)
   if (!l) { l = app.svc().assets.borrow(src); lent.set(src, l) }
