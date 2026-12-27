@@ -38,7 +38,7 @@ export function useMapTree(o: MapTreeCfg) {
   function show(key: string, flash = true): void { void nextTick(() => { const n = nodeOf(roots.value, key); if (!n) return; folds.openAll(abovesOf(n).map((x) => x.key)); tree.value?.reveal(key, flash) }) }
   const moves = useMapMoves(shelf, show), menus = useSpaceMenus(shelf, moves, o.close)
 
-  const target = (n: MapNode): MapTarget | null => (n.kind === 'atlas' ? (n.id === LOOSE_ID ? null : { kind: 'atlas', id: n.id }) : n.kind === 'scene' ? { kind: 'scene', id: n.id } : n.kind === 'level' ? { kind: 'level', id: n.id, scene: n.scene! } : null)
+  const target = (n: MapNode): MapTarget | null => (n.kind === 'chapter' ? { kind: 'folder', id: n.id } : n.kind === 'atlas' ? (n.id === LOOSE_ID ? null : { kind: 'atlas', id: n.id }) : n.kind === 'scene' ? { kind: 'scene', id: n.id } : n.kind === 'level' ? { kind: 'level', id: n.id, scene: n.scene! } : null)
   /** 地图库里的楼层只看不改：内容要放进战役再改。 */
   const editable = (n: MapNode): MapTarget | null => (o.edits() && !(n.kind === 'level' && shelf()) ? target(n) : null)
   const rows = computed((): Row[] => {

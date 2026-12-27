@@ -28,6 +28,10 @@ export function useSpaceMenus(shelf: () => boolean, moves: ReturnType<typeof use
     const it = (key: string, label: string, stop: boolean, reason = ''): MenuItem => ({ key: `m:${key}`, label, ...(reason ? { disabled: true, reason } : stop ? { disabled: true } : {}) })
     let children: MenuItem[]
     if (t.kind === 'level') { const l = moves.floors(t.scene), i = l.indexOf(t.id); children = [it('up', '上移', i <= 0), it('down', '下移', i === l.length - 1)] }
+    else if (t.kind === 'folder') {
+      const named = ops().order.value === 'name' ? NAME_ORDER_TIP : '', l = moves.folderPeers(t.id).map((f) => f._id), i = l.indexOf(t.id)
+      children = [it('up', '上移', i <= 0, named), it('down', '下移', i === l.length - 1, named), { key: 'm:to', label: '移到…', sep: true }]
+    }
     else {
       const named = ops().order.value === 'name' ? NAME_ORDER_TIP : '', list = t.kind === 'atlas' ? ops().atlasesManual.value : moves.inAtlas(t.id)
       const stop = (how: Step): boolean => (t.kind === 'atlas' ? !atlasStepOrder(ops().atlasesManual.value, t.id, how) : !stepSlot(moves.inAtlas(t.id), t.id, how)), alone = (t.kind === 'atlas' ? list.length : peersOf(moves.inAtlas(t.id), t.id).length) < 2
@@ -43,6 +47,7 @@ export function useSpaceMenus(shelf: () => boolean, moves: ReturnType<typeof use
   const REN = (): MenuItem => ({ key: 'rename', label: '改名', keys: 'F2', ...off() }), DEL = (label: string): MenuItem => ({ key: 'delete', label, keys: 'Delete', danger: true, sep: true, ...off() })
   function menuOf(t: MapTarget, main: MainAct | null = null): MenuItem[] {
     const first: MenuItem[] = main ? [{ key: 'main', ...main }] : []
+    if (t.kind === 'folder') return [...first, REN(), { ...arrange(t), sep: true }, DEL('删除…')]
     if (t.kind === 'atlas') return shelf()
       ? [...first, REN(), { key: 'edit', label: '编辑简介…', ...off() }, { key: 'import', label: '导入到此集…', ...off() }, ...(map.inCampaign ? [{ key: 'place', label: '整集放入本战役…', ...off() }] : []), { ...arrange(t), sep: true }, { key: 'export', label: '导出地图集…' }, DEL('删除地图集…')]
       : [...first, REN(), { key: 'edit', label: '编辑简介…', ...off() }, { key: 'import', label: '导入到此集…', ...off() }, { key: 'new', label: '新建空白地图…', ...off() }, { key: 'save', label: '将整集存到地图库…', ...off() }, { ...arrange(t), sep: true }, { key: 'export', label: '导出地图集…' }, DEL('删除地图集…')]
@@ -58,7 +63,7 @@ export function useSpaceMenus(shelf: () => boolean, moves: ReturnType<typeof use
 
   const view = () => ops().view.value
   const scenesOf = (atlas: string): string[] => scenesIn(view(), atlas === LOOSE_ID ? null : atlas).map((s) => s._id)
-  const nameOf = (t: MapTarget): string => (t.kind === 'atlas' ? ops().atlases.value.find((a) => a._id === t.id)?.name : view().scenes.find((s) => s._id === (t.kind === 'level' ? t.scene : t.id))?.name) ?? ''
+  const nameOf = (t: MapTarget): string => (t.kind === 'folder' ? view().folders.find((f) => f._id === t.id)?.name : t.kind === 'atlas' ? ops().atlases.value.find((a) => a._id === t.id)?.name : view().scenes.find((s) => s._id === (t.kind === 'level' ? t.scene : t.id))?.name) ?? ''
   /** 选中的图连同下级（放入、导出、存到地图库的预选）。 */
   const withKids = (id: string): string[] => [id, ...descendantsOf(view().scenes, id)]
   async function run(key: string, t: MapTarget): Promise<void> {
@@ -73,10 +78,11 @@ export function useSpaceMenus(shelf: () => boolean, moves: ReturnType<typeof use
     else if (key === 'import') openAddMap(lib ? { tab: 'import', target: 'shelf' } : t.kind === 'atlas' ? { atlas: t.id } : { scene: t.id })
     else if (key === 'new') { if (t.kind === 'atlas') openNewBlank({ atlas: t.id }); else { const s = view().scenes.find((x) => x._id === t.id); openNewBlank({ atlas: (s && atlasOfScene(view(), s)) ?? map.atlasId, parent: t.id }) } }
     else if (key === 'save') openSaveToShelf(picks, nameOf(t), t.kind === 'atlas' ? nameOf(t) : undefined)
+    else if (key === 'delete' && t.kind === 'folder') await moves.removeMiddle(t.id)
     else if (key === 'delete') { if (t.kind === 'atlas') await moves.removeAtlas(t.id); else openDelete(lib ? 'shelf-map' : 'campaign-map', t.id, nameOf(t)) }
     else if (key === 'move' || key === 'split') { if (t.kind === 'level') openLevelOp(key, t.scene, t.id) }
     else if (key.startsWith('merge:')) { if (t.kind === 'level') openMergeVersion(t.scene, t.id, key.slice(6)) }
-    else if (key === 'm:to') await moves.moveTo(t.id)
+    else if (key === 'm:to') await (t.kind === 'folder' ? moves.moveFolderTo(t.id) : moves.moveTo(t.id))
     else if (key === 'm:at') await moves.placeAt(t)
     else if (key === 'm:merge') openLevelOp('merge', t.id)
     else if (key.startsWith('m:')) await moves.step(t, key.slice(2) as Step)

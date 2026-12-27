@@ -38,6 +38,9 @@ export interface ShelfSaveDeps {
   shelfCreateAtlas: (name: string) => Promise<string>
   /** 删书架地图集：里面的图挪去 moveTo（null = 挪到未归类）。 */
   shelfRemoveAtlas: (id: string, moveTo: string | null) => Promise<void>
+  shelfRemoveFolder?: (id: string, how: 'keep' | 'delete') => Promise<void>
+  /** 书架上这个文件夹里装着哪几张图。 */
+  shelfFolderMaps?: (id: string) => string[]
 }
 
 /** original = 每张图原来所在的地图集名（地图包里的集 / 导入草稿里的集）：每个原集在书架上新建同名集（重名叫「名（2）」，不并进已有的集）；没有集名的放默认地图集。 */
@@ -214,5 +217,12 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
     await deps.shelfRemoveAtlas(id, home)
   }
 
-  return { loadShelf, shelfEntries, plan, apply, saveBeforeDelete, saveSavesBeforePurge, removeFromShelf, removeShelfAtlas }
+  /** 删书架上的中间文件夹：连图删 = 里面的图从书架移除（和删地图集同一套，不能撤销）。 */
+  async function removeShelfFolder(id: string, how: 'keep' | 'delete'): Promise<void> {
+    await loadShelf()
+    const maps = how === 'delete' ? deps.shelfFolderMaps!(id) : []
+    await deps.shelfRemoveFolder!(id, how)
+    for (const m of maps) await removeFromShelf(m)
+  }
+  return { loadShelf, shelfEntries, plan, apply, saveBeforeDelete, saveSavesBeforePurge, removeFromShelf, removeShelfAtlas, removeShelfFolder }
 }

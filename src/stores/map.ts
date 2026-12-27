@@ -59,7 +59,7 @@ import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, wi
 import { levelMoveImpact, mergeMapBlocker, mergeMapPlan, moveLevel, splitImpact } from '../core/map/level-move'
 import { atlasOrderWith, atlasStepOrder, endSort, placeScene as placeSceneOp, stepSlot, type Slot, type Step, placeSceneAcross } from '../core/map/order'
 import { georefFromPoints, georefFromRanges, readGeoref, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
-import { addFolder, atlasDeleteImpactOf, atlasOfFolder, atlasOfScene, atlasesOf, deleteAtlas, foldersUsed, moveSceneToAtlas, replaceFolder, scenesIn } from '../core/map/atlas'
+import { addFolder, atlasDeleteImpactOf, atlasOfFolder, atlasOfScene, atlasesOf, deleteAtlas, folderContents, foldersUsed, moveFolder as moveFolderOp, moveSceneToAtlas, removeFolder as removeFolderOp, replaceFolder, scenesIn } from '../core/map/atlas'
 import { searchItemsOf } from '../core/map/search-registry'
 import type { ImageImport } from '../core/map/image-file'
 import { buildNearby, directionFor, nearbyIndex, nearbyRadiusFraction, landing, type NearbyRow } from '../core/map/nearby'
@@ -127,7 +127,7 @@ export interface MapPackage { block: Record<string, unknown>; images: Map<string
 
 /** 删东西时带的选择：上面的笔记也删（默认不删；还放在别处的不删）。 */
 export interface DeleteOpts { withNotes?: boolean }
-export type DeletionTarget = { scene: string; withChildren?: boolean } | { atlas: string } | { file: string; at: Place; all?: boolean } | { table: string } | { refs: readonly TargetRef[] }
+export type DeletionTarget = { scene: string; withChildren?: boolean } | { atlas: string } | { folder: string } | { file: string; at: Place; all?: boolean } | { table: string } | { refs: readonly TargetRef[] }
 export interface DeletionLoss extends Loss { places: number; tables: Array<{ source: string; item: string; name: string; count: number | null }> }
 
 export const useMapStore = defineStore('map', () => {
@@ -600,6 +600,25 @@ export const useMapStore = defineStore('map', () => {
     const st = local.value
     if (st) { delete st.lastScene[id]; if (st.atlas === id) { st.atlas = moveTo ?? null } }
   }
+  /** 中间文件夹：挪到别处、删掉（how = 只删它 / 连里面的图）。 */
+  async function moveMapFolder(id: string, to: { folder: string; before: string | null }): Promise<void> {
+    if (readOnly.value) throw new Error('只读，不能改')
+    const { map, changed } = moveFolderOp(raw.value, id, to)
+    const next = await cleanScenes(map, changed)
+    if (JSON.stringify(next) !== JSON.stringify(raw.value)) write(() => next)
+    followAtlas()
+  }
+  async function removeMapFolder(id: string, how: 'keep' | 'delete', opts: DeleteOpts = {}): Promise<void> {
+    if (readOnly.value) throw new Error('只读，不能改')
+    const { map, changed } = removeFolderOp(raw.value, id, how, opts)
+    const next = await cleanScenes(map, changed)
+    write(() => next)
+    const st = local.value
+    if (st?.scene && !view.value.scenes.some((s) => s._id === st.scene)) st.scene = null
+    followAtlas()
+  }
+  /** 正看着的图跟着文件夹换了地图集：左栏跟过去。 */
+  function followAtlas(): void { const st = local.value, s = view.value.scenes.find((x) => x._id === st?.scene), at = s ? atlasOfScene(view.value, s) : null; if (st && at) st.atlas = at }
   /** 切「手动 / 按名称」（只改本机记的开关，不动数据）：本战役 / 地图库各一个。 */
   function setSceneOrder(which: 'campaign' | 'library', mode: SortMode): void { const st = which === 'library' ? mapViewOf(MAP_LIBRARY_KEY) : campaignLocal.value; if (st) st.atlasOrder = mode }
   function setAtlasOrder(order: SortMode): void { setSceneOrder(space.value === 'library' ? 'library' : 'campaign', order) }
@@ -1435,6 +1454,7 @@ export const useMapStore = defineStore('map', () => {
     let next: Record<string, unknown> = (isObject(was) ? was : {}) as Record<string, unknown>
     if ('scene' in what) next = what.withChildren ? deleteSceneTree(was, what.scene).map : deleteScene(was, what.scene).map
     else if ('atlas' in what) next = deleteAtlas(was, what.atlas, null).map
+    else if ('folder' in what) next = removeFolderOp(was, what.folder, 'delete').map
     else if ('table' in what) next = removeTable(was, what.table)
     else if ('file' in what) { const ref = fileRefOf(what.file); if (!ref) throw new Error('认不出这一行是什么文件'); next = what.all ? deleteFile(was, ref, what.at) : removeFile(was, ref, what.at) }
     const refs = 'refs' in what ? what.refs : [], loss = lossOf(was, next, refs), gone = new Set(loss.sources), dead = deadBetween((isObject(was) ? was : {}) as Record<string, unknown>, next, refs)
@@ -2378,7 +2398,7 @@ export const useMapStore = defineStore('map', () => {
   const findExt = computed(() => localIndex((isObject(raw.value) ? raw.value : {}) as Record<string, unknown>, lineage.value, peopleNames(campaign.workspace?.data?.kernel)))
   const whyAway = (ext: string): string => extWhy(ext, findExt.value, lineage.value)
   const shelf = useMapShelf({ kernelFolder, kernel, readOnly: () => readOnly.value, order: () => libraryOrder.value })
-  const shelfSave = useMapShelfSave({ raw: () => raw.value, lineage: refreshLineage, kernel: () => campaign.workspace?.data?.kernel, shelfScenes: () => shelf.shelfView.value.scenes, shelfAtlasOf: shelf.shelfAtlasOf, shelfAtlases: () => shelf.shelfAtlases.value, shelfFolders: () => shelf.shelfView.value.folders.filter((f) => f.type === 'Scene'), shelfAddFolders: (f) => shelf.shelfAddFolders(f), shelfDropFolders: (ids) => shelf.shelfDropFolders(ids), shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), shelfRemoveAtlas: (id, moveTo) => shelf.shelfRemoveAtlas(id, moveTo) })
+  const shelfSave = useMapShelfSave({ raw: () => raw.value, lineage: refreshLineage, kernel: () => campaign.workspace?.data?.kernel, shelfScenes: () => shelf.shelfView.value.scenes, shelfAtlasOf: shelf.shelfAtlasOf, shelfAtlases: () => shelf.shelfAtlases.value, shelfFolders: () => shelf.shelfView.value.folders.filter((f) => f.type === 'Scene'), shelfAddFolders: (f) => shelf.shelfAddFolders(f), shelfDropFolders: (ids) => shelf.shelfDropFolders(ids), shelfCreateAtlas: (n) => shelf.shelfCreateAtlas(n), shelfRemoveAtlas: (id, moveTo) => shelf.shelfRemoveAtlas(id, moveTo), shelfRemoveFolder: (id, how) => shelf.shelfRemoveFolder(id, how), shelfFolderMaps: (id) => folderContents(shelf.shelfView.value, id).scenes.map((s) => s._id) })
   const missingApi = useMapMissing({ composition, space, stored: () => stored.value ?? {}, patchCount: overlay.patchCount })
   /** 缺少原版的图在树里排在哪（P8-3 B1，驾驶员 12-16）：本战役改过它的集 / 上级就放回去；atlas = undefined = 不知道原来在哪个集。 */
   /** 这张图的 [新版] 要不要显示：有新版、且没点过「不再提醒这一版」。 */
@@ -2590,7 +2610,7 @@ export const useMapStore = defineStore('map', () => {
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, versionLoss, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
     adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, discardFresh, settleFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, paneTop, areasAround, goTo, sceneOfLayer, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
-    createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
+    createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, moveMapFolder, removeMapFolder, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     noteBooks: noteBooksNow, booksHere, placeBook: bookApi.placeBook, beforeImport, ...noteApi, saidColumns: origins.saidColumns, originsSettled: origins.originsSettled, originUrlsOf: origins.originUrlsOf, wikiSources: origins.wikiSources, setSourceWikiBase: src.setSourceWikiBase, packExtrasOf: src.packExtrasOf, packRecords: src.packRecords, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, sceneObjects, thingsOf, thingState, objectRef, legacyRefs, facesOf, sceneObject, openSceneObject, openThing, pickedThing, objectItems, paneOf, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
     attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, deleteTable: fileApi.deleteTable, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, sourceItems: (id: string) => src.loadedSources.value.get(id)?.items ?? null, rasterBandInfo: src.rasterBandInfo, rasterRenderTile: src.rasterRenderTile, rasterRefOf: src.rasterRefOf, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature, retryFeature: src.retryFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },

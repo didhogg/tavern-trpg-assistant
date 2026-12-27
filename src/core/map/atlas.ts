@@ -4,7 +4,7 @@
 import { dropSceneSources } from './sources/records'
 import { settleGone } from './cut'
 import { mapBlockOf, readMap, type FolderData, type MapView, type SceneData } from './data'
-import { descendantsOf, effectiveParents } from './tree'
+import { descendantsOf, effectiveParents, siblingCmp } from './tree'
 import { withSceneFlag } from './ops'
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -114,6 +114,77 @@ export function moveSceneToAtlas(raw: unknown, id: string, atlas: string, withCh
   })
 }
 
+// ───── 中间文件夹（地图集下面的那几层；本战役、地图库同一套） ─────
+/** 这个文件夹在树里装着什么：自己和子文件夹、挂在它们里面的图（连同这些图的子地图，树里就显示在这里）。 */
+export function folderContents(view: MapView, id: string): { folders: Set<string>; scenes: SceneData[] } {
+  const folders = new Set([id])
+  for (let grew = true; grew;) { grew = false; for (const f of sceneFolders(view)) if (f.folder && folders.has(f.folder) && !folders.has(f._id)) { folders.add(f._id); grew = true } }
+  const parents = effectiveParents(scenesIn(view, atlasOfFolder(view, id)))
+  const rootOf = (s: SceneData): SceneData => { let cur = s; for (let up = parents.get(cur._id); up; up = parents.get(cur._id)) cur = view.scenes.find((x) => x._id === up)!; return cur }
+  return { folders, scenes: scenesIn(view, atlasOfFolder(view, id)).filter((s) => folders.has(rootOf(s).folder ?? '')) }
+}
+
+const middle = (view: MapView, id: string): FolderData => {
+  const f = sceneFolders(view).find((x) => x._id === id && x.folder)
+  if (!f) throw new Error('找不到这个文件夹')
+  return f
+}
+/** 和它排在一起的子文件夹（手动次序）。 */
+export const siblingFolders = (view: MapView, parent: string): FolderData[] => sceneFolders(view).filter((f) => f.folder === parent).sort(siblingCmp('manual'))
+
+/** 挪文件夹：放进哪个地图集或文件夹、谁前面（null = 最后）。里面的图和子文件夹跟着走；换了地图集，挂在外面图下面的留给那张图。没有变化 = 原样。 */
+export function moveFolder(raw: unknown, id: string, to: { folder: string; before: string | null }): { map: Record<string, unknown>; changed: string[] } {
+  const view = readMap(raw).view, me = middle(view, id), inside = folderContents(view, id)
+  if (inside.folders.has(to.folder)) throw new Error('不能放进自己里面')
+  const atlas = atlasOfFolder(view, to.folder)
+  if (!atlas) throw new Error('目标文件夹不存在')
+  const rest = siblingFolders(view, to.folder).filter((f) => f._id !== id).map((f) => f._id), at = to.before ? rest.indexOf(to.before) : -1
+  const order = at < 0 ? [...rest, id] : [...rest.slice(0, at), id, ...rest.slice(at)]
+  const same = me.folder === to.folder && siblingFolders(view, to.folder).map((f) => f._id).join() === order.join()
+  const { block } = mapBlockOf(raw)
+  if (same) return { map: patch(raw, {}), changed: [] }
+  const folders = block.folders.map((f) => { const i = order.indexOf(idOf(f) ?? ''); return i < 0 ? f : { ...(f as Record<string, unknown>), ...(idOf(f) === id ? { folder: to.folder } : {}), sort: (i + 1) * 100 } })
+  let out = patch(raw, { folders })
+  if (atlas === atlasOfFolder(view, id)) return { map: out, changed: [] }
+  const mine = new Set(inside.scenes.map((s) => s._id)), parents = effectiveParents(scenesIn(view, atlasOfFolder(view, id)))
+  // 跟着走的图：文件夹编号不在这个文件夹里的（挂在里面某张图下面的子地图），改记成它上级所在的文件夹；
+  // 编号在这里、却挂在外面图下面的，改记成那张图的文件夹，留在原处
+  const home = (s: SceneData): string | undefined => { let cur: SceneData | undefined = s; while (cur && !(mine.has(cur._id) ? inside.folders.has(cur.folder ?? '') : !inside.folders.has(cur.folder ?? ''))) { const up: string | null | undefined = parents.get(cur._id); cur = up ? view.scenes.find((x) => x._id === up) : undefined } return cur?.folder ?? undefined }
+  const moved = mapScenes(out, (s, sid) => {
+    const scene = view.scenes.find((x) => x._id === sid)!
+    if (mine.has(sid) ? inside.folders.has(scene.folder ?? '') : !inside.folders.has(scene.folder ?? '')) return null
+    const folder = home(scene)
+    return folder ? { ...s, folder } : null
+  })
+  out = moved.map
+  return { map: out, changed: moved.changed }
+}
+
+/** 只删文件夹（里面的图和子文件夹上提一级，相对次序不变），或连里面的图一起删（照删地图集的规矩）。 */
+export function removeFolder(raw: unknown, id: string, how: 'keep' | 'delete', opts: { withNotes?: boolean } = {}): { map: Record<string, unknown>; changed: string[] } {
+  const view = readMap(raw).view, me = middle(view, id), parent = me.folder!
+  if (how === 'delete') { const inside = folderContents(view, id); return dropInside(raw, inside.folders, new Set(inside.scenes.map((s) => s._id)), opts) }
+  const { block } = mapBlockOf(raw)
+  // 子文件夹排到原来那个文件夹的位置
+  const order = siblingFolders(view, parent).flatMap((f) => (f._id === id ? siblingFolders(view, id).map((k) => k._id) : [f._id]))
+  const folders = block.folders.flatMap((f) => { const fid = idOf(f); if (fid === id) return []; const i = order.indexOf(fid ?? ''); return i < 0 ? [f] : [{ ...(f as Record<string, unknown>), folder: parent, sort: (i + 1) * 100 }] })
+  const moving = view.scenes.filter((s) => s.folder === id).sort(siblingCmp('manual')).map((s) => s._id)
+  const end = Math.max(0, ...view.scenes.filter((s) => s.folder === parent).map((s) => s.sort ?? 0))
+  return mapScenes(patch(raw, { folders }), (s, sid) => { const i = moving.indexOf(sid); return i < 0 ? null : { ...s, folder: parent, sort: end + (i + 1) * 100 } })
+}
+
+/** 连文件夹带图一起去掉：图上的位置、图层、来源一并清，笔记另外勾了才删。 */
+function dropInside(raw: unknown, gone: ReadonlySet<string>, ids: ReadonlySet<string>, opts: { withNotes?: boolean }): { map: Record<string, unknown>; changed: string[] } {
+  const { block } = mapBlockOf(raw)
+  const folders = block.folders.filter((f) => { const id = idOf(f); return !id || !gone.has(id) })
+  const scenes = block.scenes.filter((s) => { const id = idOf(s); return !id || !ids.has(id) })
+  const positions = block.positions.filter((p) => !(isObject(p) && typeof p.scene === 'string' && ids.has(p.scene)))
+  const layers = block.layers.filter((l) => !(isObject(l) && typeof l.scene === 'string' && ids.has(l.scene)))
+  let map: Record<string, unknown> = patch(raw, { folders, scenes, positions, layers })
+  for (const id of ids) map = dropSceneSources(map, id)
+  return { map: settleGone(raw, map, opts), changed: [] }
+}
+
 /** 删一个地图集会影响什么（确认块用）。 */
 export interface AtlasDeleteImpact { atlas: FolderData; scenes: SceneData[]; clearsPositions: string[] }
 export function atlasDeleteImpactOf(view: MapView, atlas: string): AtlasDeleteImpact | null {
@@ -139,12 +210,7 @@ export function deleteAtlas(raw: unknown, atlas: string, moveTo: string | null, 
   if (moveTo !== null) {
     return mapScenes(patch(raw, { folders }), (s, sid) => (ids.has(sid) ? { ...s, folder: moveTo } : null))
   }
-  const scenes = block.scenes.filter((s) => { const id = idOf(s); return !id || !ids.has(id) })
-  const positions = block.positions.filter((p) => !(isObject(p) && typeof p.scene === 'string' && ids.has(p.scene)))
-  const layers = block.layers.filter((l) => !(isObject(l) && typeof l.scene === 'string' && ids.has(l.scene)))
-  let map: Record<string, unknown> = patch(raw, { folders, scenes, positions, layers })
-  for (const id of ids) map = dropSceneSources(map, id)
-  return { map: settleGone(raw, map, opts), changed: [] }
+  return dropInside(raw, gone, ids, opts)
 }
 
 /**

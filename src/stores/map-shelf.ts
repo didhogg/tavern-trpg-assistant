@@ -4,7 +4,7 @@
 import { computed } from 'vue'
 import { useMapLibraryStore } from './map-library'
 import { atlasFolder, readMap, type FolderData, type SceneData } from '../core/map/data'
-import { addFolder, atlasesOf, atlasOfScene, deleteAtlas, replaceFolder } from '../core/map/atlas'
+import { addFolder, atlasesOf, atlasOfScene, deleteAtlas, moveFolder, removeFolder, replaceFolder } from '../core/map/atlas'
 import { composeMap, patchesOf, refsOf, splitMap, type Doc } from '../core/map/overlay'
 import { docId } from '../core/map/ids'
 import { type SortMode } from '../core/map/tree'
@@ -149,5 +149,14 @@ export function useMapShelf(deps: MapShelfDeps) {
     await shelfOrder(order)
     return true
   }
-  return { shelfAddFolders, shelfDropFolders, shelfPlaceScene, shelfStepScene, shelfPlaceAtlas, shelfStepAtlas, shelfAtlasesManual, shelfTracked, shelfPlaceAcross, shelfRename, shelfOrder, shelfView, shelfAtlases, shelfAtlasOf, shelfCreateAtlas, shelfEditAtlas, shelfRemoveAtlas }
+  async function shelfFolderWrite(op: () => { map: Record<string, unknown>; changed: string[] }): Promise<void> {
+    await ready()
+    const before = (shelfBlock.value?.scenes ?? []) as Doc[], { map: next, changed } = op()
+    const cleaned = await cleanScenes(next, changed), left = new Set((cleaned.scenes as Doc[]).map((s) => s._id)), gone = new Set(before.map((s) => s._id).filter((id) => !left.has(id)))
+    await writeShelf((full) => ({ ...full, scenes: (full.scenes as Doc[]).filter((s) => !gone.has(s._id)).map((s) => (cleaned.scenes as Doc[]).find((c) => c._id === s._id) ?? s), folders: cleaned.folders }))
+  }
+  const shelfMoveFolder = (id: string, to: { folder: string; before: string | null }): Promise<void> => shelfFolderWrite(() => moveFolder(shelfBlock.value ?? {}, id, to))
+  /** 只动整理记录；连图删时地图本身由 map-shelf-save 从书架移除。 */
+  const shelfRemoveFolder = (id: string, how: 'keep' | 'delete'): Promise<void> => shelfFolderWrite(() => removeFolder(shelfBlock.value ?? {}, id, how))
+  return { shelfMoveFolder, shelfRemoveFolder, shelfAddFolders, shelfDropFolders, shelfPlaceScene, shelfStepScene, shelfPlaceAtlas, shelfStepAtlas, shelfAtlasesManual, shelfTracked, shelfPlaceAcross, shelfRename, shelfOrder, shelfView, shelfAtlases, shelfAtlasOf, shelfCreateAtlas, shelfEditAtlas, shelfRemoveAtlas }
 }

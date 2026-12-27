@@ -23,6 +23,7 @@ const SAMPLES = {
   fail: { folder: join(samples, 'v14-ADayAt'), shots: engine === 'webkit' ? [] : ['流畅档', '高画质', '窄屏'], walk: 'fail' },
   levels: { folder: join(samples, 'v14-Zeitgeist区域和声音'), shots: engine === 'webkit' ? [] : ['头顶盖灯'], walk: 'levels' },
   daynight: { file: process.env.UVTT_DIR && ['cave day', 'cave night', 'cave lit'].map((n) => join(process.env.UVTT_DIR, `${n}.dd2vtt`)), shots: [], walk: 'daynight' },
+  folder: { file: process.env.UVTT_DIR && ['cave day'].map((n) => join(process.env.UVTT_DIR, `${n}.dd2vtt`)), shots: ['文件夹菜单'], walk: 'folder' },
   pl: { book: 'PL', shots: ['轮廓'], walk: 'pl' },
   view: { folder: join(samples, process.env.VIEW_SAMPLE ?? 'v14-Sablewood整本冒险带棋子'), shots: ['挑图', '挑两张', '画面', '其余资料', '原文', '图钉笔记', '出现在', '跳回地图', '勾掉灯标'], view: true },
 }
@@ -238,6 +239,35 @@ const WALKS = {
     const under = await differ(page, offHead, onHead, [offNoHead, offHead]), all = await differ(page, offHead, onHead)
     check('头顶那块不受光影影响', under.total > 500 && under.share < 0.1 && all.share > under.share, { 头顶像素: under.total, 头顶里变了的占比: under.share, 整块画面变了的占比: all.share })
     await shot('头顶盖灯')
+  },
+  // 返修 Y1：中间文件夹，真鼠标改名、拖动、删除、撤销
+  async folder({ page, ev, T, check, out, shot }) {
+    const made = await ev(`(async () => { const other = await map.createAtlas('乙集'); const m = camp.workspace.data.map, top = m.folders.find((f) => !f.folder && f._id !== other)._id
+      const box = (id, name, up) => ({ ...JSON.parse(JSON.stringify(m.folders.find((f) => f._id === top))), _id: id, name, folder: up, sort: 100 })
+      camp.updateData((data) => ({ ...data, map: { ...data.map, folders: [...data.map.folders, box('chapter000000001', '外层', top), box('chapter000000002', '里层', 'chapter000000001')], scenes: data.map.scenes.map((s) => ({ ...s, folder: 'chapter000000002' })) } }))
+      return { top, other } })()`)
+    await page.waitForTimeout(800)
+    const tree = page.getByTestId('map-tree'), row = (name) => tree.getByText(name, { exact: true }).first()
+    const folders = () => ev(`JSON.stringify(camp.workspace.data.map.folders.filter((f) => f.folder).map((f) => [f.name, f.folder]))`)
+    const sceneAt = () => ev(`camp.workspace.data.map.scenes[0].folder`)
+    if (!(await row('里层').count())) await T('map-tree-all').first().click().catch(() => undefined)
+    await row('外层').click({ button: 'right' }); await page.waitForTimeout(500)
+    const items = await page.evaluate(`[...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('[role="menuitem"]')].map((e) => e.innerText.split('\\n')[0])`)
+    check('中间文件夹有菜单', ['改名', '整理位置', '删除…'].every((x) => items.some((i) => i.startsWith(x))), items)
+    await shot('文件夹菜单')
+    await page.getByRole('menuitem', { name: /改名/ }).click(); await T('tv-rename').fill('改过名'); await page.keyboard.press('Enter'); await page.waitForTimeout(800)
+    check('改名', (await folders()).includes('改过名'), await folders())
+    const a = await row('里层').boundingBox(), b = await row('乙集').boundingBox()
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 }); await page.waitForTimeout(400); await page.mouse.up(); await page.waitForTimeout(1200)
+    check('真鼠标拖到别的地图集，里面的图跟着走', (await folders()).includes(`["里层","${made.other}"]`) && (await sceneAt()) === 'chapter000000002', await folders())
+    const before = await folders()
+    await ev(`(S('toast').toasts.splice(0), 1)`)
+    if (!(await row('里层').isVisible())) await T('map-tree-all').first().click()
+    await row('里层').click({ button: 'right' }); await page.getByRole('menuitem', { name: /删除/ }).click(); await T('delete-group-keep').check(); await T('delete-group-go').click(); await page.waitForTimeout(1200)
+    check('只删文件夹：图上提到地图集', (await sceneAt()) === made.other && !(await folders()).includes('里层'), await folders())
+    await page.getByRole('button', { name: '撤销' }).first().click(); await page.waitForTimeout(1500)
+    check('撤销后和删前一样', (await folders()) === before && (await sceneAt()) === 'chapter000000002', await folders())
+    out.树 = await tree.innerText()
   },
   async daynight({ page, ev, check, out }) {
     const scene = await ev(`(() => { const s = camp.workspace.data.map.scenes[0]; return { id: s._id, maps: camp.workspace.data.map.scenes.length, versions: (s.levels[0].flags?.['trpg-assistant']?.versions ?? []).map((v) => ({ id: v.id, name: v.name, env: v.environment })) } })()`)

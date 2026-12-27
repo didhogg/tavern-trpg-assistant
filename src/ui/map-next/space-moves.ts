@@ -2,7 +2,7 @@
 import { markRaw } from 'vue'
 import { useModalStore } from '../../stores/modal'
 import LossConfirm from './LossConfirm.vue'
-import { atlasOfScene, scenesIn } from '../../core/map/atlas'
+import { atlasOfScene, folderContents, scenesIn, siblingFolders } from '../../core/map/atlas'
 import { DEFAULT_ATLAS_NAME, levelsOf } from '../../core/map/data'
 import { atlasPositionChoices, positionChoices, type Step } from '../../core/map/order'
 import { useMapStore } from '../../stores/map'
@@ -16,7 +16,7 @@ import { openLevelOp } from './tree-dialogs'
 import { LOOSE_ID, kidsOf, mapModel, nodeOf } from './tree-model'
 
 /** 一行是什么：地图集、地图、楼层。 */
-export type MapTarget = { kind: 'atlas'; id: string } | { kind: 'scene'; id: string } | { kind: 'level'; id: string; scene: string }
+export type MapTarget = { kind: 'atlas'; id: string } | { kind: 'folder'; id: string } | { kind: 'scene'; id: string } | { kind: 'level'; id: string; scene: string }
 
 /** show：做完露出哪一行，闪一下。 */
 export function useMapMoves(shelf: () => boolean, show: (key: string) => void = () => {}) {
@@ -31,6 +31,7 @@ export function useMapMoves(shelf: () => boolean, show: (key: string) => void = 
   async function go(m: MapMove, said: string): Promise<void> {
     if (m.do === 'level') openLevelOp('move', m.scene, m.level, m.to)
     else if (m.do === 'floors') await once(said, () => map.orderLevels(m.scene, m.order))
+    else if (m.do === 'folder') await once(said, () => ops().moveFolder(m.id, m), `c:${m.id}`)
     else if (m.do === 'atlas') await once(said, () => ops().placeAtlas(m.id, m.before), `a:${m.id}`)
     else if (m.ask) await moveTo(m.id, m)
     else await once(said, () => ops().place(m.id, { ...m, withKids: true }), `s:${m.id}`)
@@ -50,10 +51,38 @@ export function useMapMoves(shelf: () => boolean, show: (key: string) => void = 
     const to = list.find((c) => c.key === got.key)!.node, slot: PlaceTo = got.key === start ? { ...from!, withKids } : { atlas: to.atlas, parent: to.kind === 'scene' ? to.id : null, before: null, withKids, ...(to.kind !== 'scene' && to.id !== LOOSE_ID ? { folder: to.id } : {}) }
     await once(`已把「${me.name}」移到「${to.name}」${to.atlas !== me.atlas && n ? (withKids ? `，连同 ${n} 张子地图` : `，${n} 张子地图留在原来的地图集`) : ''}`, () => ops().place(id, slot), me.key)
   }
+  /** 中间文件夹的「移到…」。 */
+  async function moveFolderTo(id: string): Promise<void> {
+    const s = shelf() ? shelfSpace.value : campSpace.value, roots = mapModel({ ...s, inside: 'none' }), me = nodeOf(roots, `c:${id}`)
+    if (!me) return
+    const list = moveChoices(roots, me)
+    const got = await askMoveTo({ title: '移到…', lead: `把「${me.name}」移到`, choices: list.map(({ node: _n, ...c }) => c) })
+    if (!got) return
+    const to = list.find((c) => c.key === got.key)!.node
+    await once(`已把「${me.name}」移到「${to.name}」`, () => ops().moveFolder(id, { folder: to.id, before: null }), me.key)
+  }
+  /** 和它排在一起的文件夹（手动次序）。 */
+  const folderPeers = (id: string) => { const v = ops().view.value, me = v.folders.find((f) => f._id === id); return me?.folder ? siblingFolders(v, me.folder) : [] }
+  async function removeMiddle(id: string): Promise<void> {
+    const me = ops().view.value.folders.find((f) => f._id === id)
+    if (!me) return
+    const inside = folderContents(ops().view.value, id), n = inside.scenes.length, lib = shelf()
+    const how = await askDeleteGroup({
+      title: `删除文件夹「${me.name}」？`, lead: `里面有 ${n} 张地图、${inside.folders.size - 1} 个子文件夹，怎么办？`, keep: '只删文件夹，图留下（上提一级）',
+      notes: lib ? ['已经放进战役的地图和历史存档不受影响。', '连里面的一起删，删了不能撤销。'] : ['不影响地图库、其他战役和历史存档。'], go: '删除文件夹',
+    })
+    if (!how) return
+    const said = `已删除文件夹「${me.name}」`
+    if (how === 'keep') await once(said, () => ops().removeFolder(id, 'keep'))
+    else if (lib) { await ops().removeFolder(id, 'delete'); toast.push('success', said) }
+    else if (!n) await once(said, () => ops().removeFolder(id, 'delete'))
+    else useModalStore().open({ key: 'folder-delete', title: `删除文件夹「${me.name}」和里面的图？`, component: markRaw(LossConfirm), props: { what: { folder: id }, yes: '删除', run: (withNotes: boolean) => once(said, () => map.removeMapFolder(id, 'delete', { withNotes })) }, variant: 'dialog', width: 440, height: 360 })
+  }
   const inAtlas = (id: string) => { const v = ops().view.value, s = v.scenes.find((x) => x._id === id); return s ? scenesIn(v, atlasOfScene(v, s)) : [] }
   const floors = (scene: string): string[] => { const s = map.mapView.scenes.find((x) => x._id === scene); return s ? levelsOf(s).map((l) => l._id) : [] }
   async function step(t: MapTarget, how: Step): Promise<void> {
-    if (t.kind === 'level') { const l = floors(t.scene), i = l.indexOf(t.id), j = i + (how === 'up' ? -1 : 1); if (l[j]) { [l[i], l[j]] = [l[j]!, l[i]!]; await once('已调整位置', () => map.orderLevels(t.scene, l), `l:${t.scene}:${t.id}`) } }
+    if (t.kind === 'folder') { const l = folderPeers(t.id), i = l.findIndex((f) => f._id === t.id), me = l[i]; if (me && l[i + (how === 'up' ? -1 : 1)]) await once('已调整位置', () => ops().moveFolder(t.id, { folder: me.folder!, before: how === 'up' ? l[i - 1]!._id : l[i + 2]?._id ?? null }), `c:${t.id}`) }
+    else if (t.kind === 'level') { const l = floors(t.scene), i = l.indexOf(t.id), j = i + (how === 'up' ? -1 : 1); if (l[j]) { [l[i], l[j]] = [l[j]!, l[i]!]; await once('已调整位置', () => map.orderLevels(t.scene, l), `l:${t.scene}:${t.id}`) } }
     else await once('已调整位置', () => (t.kind === 'atlas' ? ops().stepAtlas(t.id, how) : ops().stepScene(t.id, how)), `${t.kind === 'atlas' ? 'a' : 's'}:${t.id}`)
   }
   async function placeAt(t: MapTarget): Promise<void> {
@@ -68,6 +97,7 @@ export function useMapMoves(shelf: () => boolean, show: (key: string) => void = 
   async function rename(t: MapTarget, name: string): Promise<void> {
     if (t.kind === 'level') await once('已改名', () => map.renameLevel(t.scene, t.id, name), `l:${t.scene}:${t.id}`)
     else if (t.kind === 'atlas') await once('已改名', () => ops().editAtlas(t.id, { name }), `a:${t.id}`)
+    else if (t.kind === 'folder') await once('已改名', () => ops().editAtlas(t.id, { name }), `c:${t.id}`)
     else await once('已改名', () => ops().renameScene(t.id, name), `s:${t.id}`)
   }
   async function newAtlas(name: string): Promise<void> { show(`a:${await ops().createAtlas(name)}`) }
@@ -88,5 +118,5 @@ export function useMapMoves(shelf: () => boolean, show: (key: string) => void = 
     }
     if (lib && how === 'all') { await ops().removeAtlas(id, false); toast.push('success', said) } else await once(said, () => (n ? ops().removeAtlas(id, how === 'keep') : lib ? map.shelfRemoveAtlas(id, null) : map.removeAtlas(id, null)))
   }
-  return { ops, fail, once, go, moveTo, step, placeAt, rename, newAtlas, removeAtlas, inAtlas, floors }
+  return { ops, fail, once, go, moveTo, moveFolderTo, folderPeers, removeMiddle, step, placeAt, rename, newAtlas, removeAtlas, inAtlas, floors }
 }
