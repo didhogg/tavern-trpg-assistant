@@ -2,12 +2,37 @@
 export interface ObjectImages {
   /** 取到了的图；还没取到、取不到 = null（画占位）。 */
   get(src: string): HTMLImageElement | null
+  /** 染过色的那一份（正片叠底，透明处照样透明）。 */
+  tinted(src: string, tint: string): CanvasImageSource | null
+}
+
+/** 放不下就截掉尾巴加省略号；一个字都放不下 = 空串。 */
+export function fitText(ctx: CanvasRenderingContext2D, text: string, width: number): string {
+  if (ctx.measureText(text).width <= width) return text
+  const chars = [...text]
+  while (chars.length && ctx.measureText(`${chars.join('')}…`).width > width) chars.pop()
+  return chars.length ? `${chars.join('')}…` : ''
 }
 
 export function objectImages(resolve: (src: string) => Promise<string | null>, changed: () => void): ObjectImages {
   // 贴图只取一次；取到了重画，取不到就一直画占位
   const images = new Map<string, HTMLImageElement | null>()
-  return {
+  const colored = new Map<string, HTMLCanvasElement>()
+  const self: ObjectImages = {
+    tinted(src, tint) {
+      const img = self.get(src)
+      if (!img) return null
+      const key = `${tint}|${src}`
+      let cv = colored.get(key)
+      if (!cv) {
+        cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight
+        const c = cv.getContext('2d')!
+        c.drawImage(img, 0, 0); c.globalCompositeOperation = 'multiply'; c.fillStyle = tint; c.fillRect(0, 0, cv.width, cv.height)
+        c.globalCompositeOperation = 'destination-in'; c.drawImage(img, 0, 0)
+        colored.set(key, cv)
+      }
+      return cv
+    },
     get(src) {
       if (!images.has(src)) {
         images.set(src, null)
@@ -16,4 +41,5 @@ export function objectImages(resolve: (src: string) => Promise<string | null>, c
       return images.get(src) ?? null
     },
   }
+  return self
 }

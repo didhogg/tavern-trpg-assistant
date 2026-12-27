@@ -10,6 +10,7 @@ import { paintLayer, Z, type Stage } from './stage'
 import { paintDrawing } from './drawing-paint'
 import type { IconImages } from './icon-images'
 import { inWorld } from './world-layer'
+import { fitText } from './object-images'
 import type { ObjectLayer } from './object-layer'
 
 const COLOR = { wall: '#e8e2d0', window: '#7fc4e8', door: '#d9a441', secret: '#b783d6', sound: '#6fbf8f', region: '#7fa7d9', pin: '#c9574b' } as const
@@ -85,8 +86,16 @@ export function marksLayer(stage: Stage, icons: Pick<IconImages, 'canvas'>): Obj
       } else if (i.shape.type === 'area') {
         const path = new Path2D()
         for (const ring of i.shape.polygons.flat()) { ring.forEach(([x, y], n) => path[n ? 'lineTo' : 'moveTo'](...at(x, y))); path.closePath() }
-        ctx.save(); ctx.globalAlpha *= 0.18; ctx.fillStyle = COLOR.region; ctx.fill(path, 'evenodd'); ctx.restore()
-        ctx.lineWidth = picked ? 3 : 1.5; ctx.strokeStyle = COLOR.region; ctx.stroke(path)
+        const color = i.color ?? COLOR.region, outer = i.shape.polygons.flatMap((p) => p[0] ?? [])
+        ctx.save(); ctx.globalAlpha *= 0.18; ctx.fillStyle = color; ctx.fill(path, 'evenodd'); ctx.restore()
+        ctx.lineWidth = picked ? 3 : 1.5; ctx.strokeStyle = color; ctx.stroke(path)
+        if (i.label && outer.length) {
+          // 名字写在区域正中，宽不过区域
+          const xs = outer.map((p) => p[0]), ys = outer.map((p) => p[1]), [x, y] = at((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2)
+          ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+          const text = fitText(ctx, i.label, (Math.max(...xs) - Math.min(...xs)) * s.k - 8)
+          if (text) { ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(text, x, y); ctx.fillStyle = '#fff'; ctx.fillText(text, x, y) }
+        }
       }
     }
     ctx.globalAlpha = 1

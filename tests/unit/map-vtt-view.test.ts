@@ -104,6 +104,16 @@ describe('画线、门标、门扇图（单元 3C §3 的两张表）', () => {
   })
 })
 
+describe('区域和棋子的画面字段', () => {
+  it('区域带作者颜色和自己的名字；棋子带染色和透明度；没写的不带', () => {
+    const v = sceneView({ ...scene, walls: [], lights: [], notes: [], regions: [{ _id: 'r', name: '楼梯', color: '#ff0000', shapes: [] }, { _id: 'r2', name: '', shapes: [] }],
+      tokens: [{ _id: 't', x: 0, y: 0, alpha: 0.4, level: 'L1', texture: { src: 'https://x/t.png', tint: '#00ff00' } }, { _id: 't2', x: 0, y: 0, alpha: 1, level: 'L1' }] }, { level: 'L1', limited: false, marks: new Set() })
+    const by = (id: string) => v.items.find((i) => i.id === id)!
+    expect([by('r').color, by('r').label, by('r2').color, by('r2').label]).toEqual(['#ff0000', '楼梯', undefined, undefined])
+    expect([by('t').alpha, by('t').art!.tint, by('t2').alpha]).toEqual([0.4, '#00ff00', undefined])
+  })
+})
+
 describe('图块那一层画哪些', () => {
   const scene = {
     width: 1000, height: 1000, padding: 0, grid: { size: 100 },

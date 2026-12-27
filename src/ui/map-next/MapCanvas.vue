@@ -178,7 +178,7 @@ function onHover(e0: unknown): void {
   if (!hoverFrame) hoverFrame = requestAnimationFrame(() => {
     hoverFrame = 0
     const s = stage!.screen(), pin = { x: (x - s.ox) / s.k, y: (y - s.oy) / s.k }, over = feats?.at({ x, y }) ?? null
-    const thing = over ? null : hitObjects(map.sceneObjects.paint.filter((i) => i.category === 'pin' && !i.pinned), pin.x, pin.y, 8 / s.k)[0]
+    const thing = over ? null : hitObjects(map.sceneObjects.paint.filter((i) => i.category === 'token' || (i.category === 'pin' && !i.pinned)), pin.x, pin.y, 8 / s.k)[0]
     const got = over ?? (thing ? { feature: thing.key as unknown, name: thing.name, cluster: undefined } : null)
     if ((got?.feature ?? null) === hovered) return
     unhover()

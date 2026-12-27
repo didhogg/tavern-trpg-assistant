@@ -2,7 +2,7 @@
 import type { ViewItem } from '../../../core/map/scene-view'
 import { paintLayer, Z, type Stage } from './stage'
 import { paintDrawing } from './drawing-paint'
-import type { ObjectImages } from './object-images'
+import { fitText, type ObjectImages } from './object-images'
 import type { ObjectLayer } from './object-layer'
 
 /** 下到上：绘图、门扇、棋子。 */
@@ -16,7 +16,7 @@ export function worldLayer(stage: Stage, images: ObjectImages): ObjectLayer {
     const at = (x: number, y: number): [number, number] => [s.ox + x * s.k, s.oy + y * s.k]
     for (const i of items.filter(inWorld).sort((a, b) => rank(a) - rank(b))) {
       const picked = i.key === selected
-      ctx.globalAlpha = i.secret ? 0.55 : 1
+      ctx.globalAlpha = (i.secret ? 0.55 : 1) * (i.alpha ?? 1)
       if (i.drawing) paintDrawing(ctx, i, s.k, at, picked)
       else if (i.shape.type === 'segment') {
         // 门扇图沿墙段摆：长度 = 墙段长，厚度按原图比例；推拉门开着滑出去，平开门开着绕起点转 90 度
@@ -38,12 +38,13 @@ export function worldLayer(stage: Stage, images: ObjectImages): ObjectLayer {
           const w = width * s.k, h = height * s.k, fx = w / face.naturalWidth, fy = h / face.naturalHeight
           const both = art.fit === 'fill' ? null : art.fit === 'cover' ? Math.max(fx, fy) : art.fit === 'width' ? fx : art.fit === 'height' ? fy : Math.min(fx, fy)
           const dw = face.naturalWidth * (both ?? fx) * (art.scaleX ?? 1), dh = face.naturalHeight * (both ?? fy) * (art.scaleY ?? 1)
-          ctx.save(); ctx.scale(Math.sign(dw) || 1, Math.sign(dh) || 1); ctx.drawImage(face, -Math.abs(dw) / 2, -Math.abs(dh) / 2, Math.abs(dw), Math.abs(dh)); ctx.restore()
+          ctx.save(); ctx.scale(Math.sign(dw) || 1, Math.sign(dh) || 1); ctx.drawImage((art.tint ? images.tinted(art.src, art.tint) : null) ?? face, -Math.abs(dw) / 2, -Math.abs(dh) / 2, Math.abs(dw), Math.abs(dh)); ctx.restore()
           if (picked) { ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.strokeRect(-w / 2, -h / 2, w, h) }
         } else {
           ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = '#c9574b'; ctx.fill(); ctx.lineWidth = picked ? 3 : 1.5; ctx.strokeStyle = picked ? '#fff' : 'rgba(0,0,0,.7)'; ctx.stroke()
-          ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${Math.max(10, r * 0.55)}px sans-serif`
-          ctx.fillText(i.name.slice(0, 4), 0, 0)
+          // 缺图占位写全名，放不下省略；悬停看全
+          ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${Math.max(10, r * 0.4)}px sans-serif`
+          ctx.fillText(fitText(ctx, i.name, Math.max(width, height) * s.k), 0, 0)
         }
         ctx.restore()
       }

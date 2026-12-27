@@ -53,6 +53,10 @@ export interface ViewItem {
   badge?: boolean
   /** 绘图原件写着画在光影上面（官方 interface）。 */
   interface?: boolean
+  /** 区域自己的名字（画在区域里）；没起名的不写。 */
+  label?: string
+  /** 棋子的透明度（原件没写、或是 1 = 不带）。 */
+  alpha?: number
   /** 灯关着。 */
   off?: boolean
   /** 墙的小类。 */
@@ -238,7 +242,7 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
   })
   for (const n of docs('sounds')) add('sounds', n, own(n).secret === true, () => ({ category: 'sound', name: numbered('声音'), shape: { type: 'point', x: X(n.x), y: Y(n.y) }, radius: reach(n.radius), off: n.hidden === true }))
   // 棋子按 level（单数）归层
-  for (const t of docs('tokens')) add('tokens', t, concealed(t), () => ({ category: 'token', name: str(t.name) || numbered('棋子'), shape: { type: 'rect', x: X(t.x), y: Y(t.y), width: num(t.width, 1) * size, height: num(t.height, 1) * size, rotation: num(t.rotation) }, ...art(t) }), str(t.level) ? [str(t.level)] : [])
+  for (const t of docs('tokens')) add('tokens', t, concealed(t), () => ({ category: 'token', name: str(t.name) || numbered('棋子'), shape: { type: 'rect', x: X(t.x), y: Y(t.y), width: num(t.width, 1) * size, height: num(t.height, 1) * size, rotation: num(t.rotation) }, ...(num(t.alpha, 1) < 1 ? { alpha: Math.max(0, num(t.alpha, 1)) } : {}), ...art(t) }), str(t.level) ? [str(t.level)] : [])
   const tiles = new Map(rows(s.tiles).map((t) => [str(t._id), t])), same = new Map<string, number>()
   const tileName = (base: string): string => { if (!base) return numbered('图块'); const n = (same.get(base) ?? 0) + 1; same.set(base, n); return n > 1 ? `${base} #${n}` : base }
   for (const t of sceneTilesOf(s as never)) {
@@ -265,7 +269,7 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
     // 一个区域算不出形状只算它自己的：照样列出、写明，别的不受影响
     let polygons: Polygons = [], broken = ''
     try { polygons = areaPolygons(Array.isArray(r.shapes) ? r.shapes : [], size, (x, y) => [X(x), Y(y)]) } catch (e) { broken = '（形状算不出）'; console.warn('[trpg-assistant] 区域形状算不出', r._id, e) }
-    return { category: 'region', name: (str(r.name) || (template ? '测量模板' : numbered('区域'))) + broken, shape: { type: 'area', polygons }, ...(str(r.name).trim() ? { named: true } : {}), ...(template ? { template: true } : {}) }
+    return { category: 'region', name: (str(r.name) || (template ? '测量模板' : numbered('区域'))) + broken, shape: { type: 'area', polygons }, ...(str(r.name).trim() ? { named: true, label: str(r.name).trim() } : {}), ...(str(r.color) ? { color: str(r.color) } : {}), ...(template ? { template: true } : {}) }
   })
   for (const n of docs('notes')) {
     const secret = concealed(n), face = faces.pin?.(n)
