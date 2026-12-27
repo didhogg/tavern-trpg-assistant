@@ -38,6 +38,9 @@ describe('真实新库逐条对官方解包', () => {
       expect([top.length, scenes.length, sum('walls'), sum('lights')], pack.decl.name).toEqual([want.docs, want.scenes, want.walls, want.lights])
       expect(sha(top.map((r) => `${r.key}\n${canon(r.value)}`).sort().join('\n')), pack.decl.name).toBe(want.whole)
     }
+    // 文件一个不少：全选的 + 程序 + 读完的数据库 = 磁盘上这个包的全部文件，三份互不重叠
+    const disk = readdirSync(dir, { withFileTypes: true, recursive: true }).filter((e) => e.isFile() && !e.name.startsWith('.')).map((e) => join(e.parentPath, e.name).slice(dir.length + 1)).sort()
+    expect([...selectDocuments(p, { maps: 'all' })!.files, ...p.files.program, ...p.files.database].sort()).toEqual(disk); expect(p.files.program.filter((f) => !/\.(js|mjs|cjs|css|map|json)$/.test(f))).toEqual([])
     expect(p.orphans).toEqual([]); expect(p.issues.filter((x) => /missing-child|orphan|two-dbs|broken|damaged|no-reader|bad-/.test(x.code))).toEqual([])
   }, 60_000)
 
@@ -85,6 +88,7 @@ describe('真实新库的关系', () => {
     for (const k of twice) {
       expect(p.notes.filter((n) => p.records.get(n.record)!.id === k)).toHaveLength(count.get(k)!.size)
       const l = p.links.filter((x) => x.raw.startsWith(`JournalEntry.${k}`) && p.records.get(x.from)!.type === 'Scene'); expect(l.length).toBeGreaterThan(0); expect(l.every((x) => !x.to && /分不清/.test(x.why!))).toBe(true)
+      const m = p.maps.find((y) => y.record === l[0]!.from)!, s = selectDocuments(p, { maps: [m.record] })!; expect([...s.records].filter((u) => p.records.get(u)!.id === k), '几条候选都带上').toHaveLength(count.get(k)!.size)
     }
     const lost = p.assets.filter((x) => x.state === 'missing'); expect(lost.length).toBeGreaterThan(0); expect(lost.every((x) => !x.path && !!x.raw)).toBe(true)
   }, 60_000)

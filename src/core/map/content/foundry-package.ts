@@ -15,9 +15,9 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 
 export interface TreeNode { kind: 'group' | 'pack' | 'adventure' | 'folder' | 'doc' | 'page'; key: string; name: string; /** 指到的记录。 */ record?: string; children: TreeNode[] }
 /** from 的 field 处写着 raw，指到 to（+ 里面的 part：页、区域…）；接不上 = 没有 to，why 是原因。 */
-export interface FoundryLink { from: string; field: string; raw: string; to?: string; part?: string; why?: string; /** 不是按当前编号接的：original-id = 那条记录自己写的导出前编号；name = 链接里写的就是名字。 */ by?: 'original-id' | 'name' }
+export interface FoundryLink { from: string; field: string; raw: string; to?: string; part?: string; why?: string; /** 分不清时的几个候选：不接，只选部分地图时都带上。 */ maybe?: string[]; /** 不是按当前编号接的：original-id = 那条记录自己写的导出前编号；name = 链接里写的就是名字。 */ by?: 'original-id' | 'name' }
 export type AssetState = 'found' | 'missing' | 'ambiguous' | 'core' | 'external' | 'url'
-export interface FoundryAsset { from: string; field: string; raw: string; state: AssetState; /** 包内文件。 */ path?: string }
+export interface FoundryAsset { from: string; field: string; raw: string; state: AssetState; /** 包内文件。 */ path?: string; /** 同名、分不清时的几个候选。 */ maybe?: string[] }
 /** 一张工作地图 / 一篇工作笔记：record 是选用的那条，also 是内容一样的别处出处（各自的冒险、文件夹都在记录里）。 */
 export interface FoundryItem { record: string; name: string; also: string[] }
 export interface FoundryPackage {
@@ -30,8 +30,8 @@ export interface FoundryPackage {
   copies: Map<string, string>
   mapTree: TreeNode[]; noteTree: TreeNode[]
   links: FoundryLink[]; assets: FoundryAsset[]
-  /** 包里有、但没有任何资料引用的图片、音频、视频和 UVTT。 */
-  unused: Array<{ path: string; bytes: number }>
+  /** 包里的文件去了哪：program = 脚本、样式、界面翻译，不保存；database = 内容已经逐条读出来的数据库文件；unused = 没有任何资料引用的其余文件，原样保存，不另建图。 */
+  files: { program: string[]; database: string[]; unused: Array<{ path: string; bytes: number }> }
   issues: FoundryIssue[]
 }
 
@@ -41,7 +41,7 @@ const TYPES = 'ActiveEffect|Actor|Adventure|Cards|Item|JournalEntry|Macro|Playli
 const WHOLE = new RegExp(`^(?:Compendium\\.[\\w-]+\\.[\\w-]+\\.(?:\\w+\\.)*[A-Za-z0-9]{16}|(?:${TYPES})\\.[A-Za-z0-9]{16}(?:\\.\\w+)*|\\.{1,3}(?:\\w+\\.)*[A-Za-z0-9]{16}(?:\\.\\w+)*)$`)
 const IN_TEXT = new RegExp(`@(UUID|Embed|Compendium|${TYPES})\\[([^\\]]+)\\]|data-uuid="([^"]+)"`, 'g')
 const MEDIA = /\.(?:webp|png|jpe?g|gif|svg|avif|bmp|webm|mp4|m4v|ogv|ogg|oga|opus|mp3|wav|flac|m4a|aac)$/i
-const UVTT = /\.(?:dd2vtt|df2vtt|uvtt)$/i
+const PROGRAM = /\.(?:m?js|cjs|ts|css|less|s[ac]ss|map)$/i
 const ID = /^[A-Za-z0-9]{16}$/
 const MEDIA_ATTR = /\b(?:src|poster|href)\s*=\s*(?:"([^"]+)"|'([^']+)')/gi
 const bare = (p: string): string => p.replace(/[?#].*$/, '')
@@ -62,7 +62,8 @@ export function sameContent(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(b).length && keys.every((k) => k in b && sameContent(a[k], b[k]))
 }
 
-type Found = Pick<FoundryLink, 'to' | 'part' | 'why' | 'by'>
+type Found = Pick<FoundryLink, 'to' | 'part' | 'why' | 'by' | 'maybe'>
+const unclear = (hits: readonly FoundryRecord[], why: string): Found => ({ why: `${why}，分不清是哪条；只选部分地图时几条都会带上`, maybe: hits.map((h) => h.uid) })
 class Finder {
   private readonly byId = new Map<string, FoundryRecord[]>()
   /** 记录自己写明的导出前编号（flags.core.sourceId、_stats.exportSource）：图钉、棋子常常还指着那个编号。 */
@@ -76,14 +77,14 @@ class Finder {
     }
   }
   /** 几个候选：一个，或内容都一样 → 就是它；不一样 → 分不清，不猜。 */
-  private one(hits: readonly FoundryRecord[]): Found { return hits.every((h) => sameContent(h.value, hits[0]!.value)) ? { to: hits[0]!.uid } : { why: `有 ${hits.length} 条同号的，内容不一样，分不清是哪条` } }
+  private one(hits: readonly FoundryRecord[]): Found { return hits.every((h) => sameContent(h.value, hits[0]!.value)) ? { to: hits[0]!.uid } : unclear(hits, `有 ${hits.length} 条同号的，内容不一样`) }
   /** 先同一本冒险，再同一个合集，再整个包；都没有才看导出前的编号，恰好一条才接。 */
   id(type: string, id: string, from: FoundryRecord): Found {
     const all = this.byId.get(`${type}.${id}`) ?? []
     for (const near of [all.filter((r) => from.parent && r.parent === from.parent), all.filter((r) => r.pack === from.pack), all]) if (near.length) return this.one(near)
     const was = this.byOrigin.get(`${type}.${id}`) ?? []
     if (was.length === 1) return { to: was[0]!.uid, by: 'original-id' }
-    return was.length ? { why: `有 ${was.length} 条都写着原编号是它，分不清是哪条` } : { why: '这个包里没有它指的那条' }
+    return was.length ? unclear(was, `有 ${was.length} 条都写着原编号是它`) : { why: '这个包里没有它指的那条' }
   }
   uuid(raw: string, from: FoundryRecord): Found {
     if (raw.startsWith('.')) {
@@ -109,7 +110,7 @@ class Finder {
     if (WHOLE.test(plain)) { const hit = this.uuid(plain, from); if (hit.to || !ID.test(name)) return hit }
     const hits = [...this.get.values()].filter((r) => r.value.name === name && (p ? r.pack === p[2] && !r.parent && r.type !== 'Folder' : r.type === kind))
     if (hits.length === 1) return { to: hits[0]!.uid, by: 'name' }
-    return { why: hits.length ? `它写的地方有 ${hits.length} 条都叫这个名字` : '它写的地方没有这一条' }
+    return hits.length ? unclear(hits, `它写的地方有 ${hits.length} 条都叫这个名字`) : { why: '它写的地方没有这一条' }
   }
   readonly get = new Map<string, FoundryRecord>()
   part(hit: Found, rest: readonly string[]): Found {
@@ -144,11 +145,12 @@ function idFields(r: FoundryRecord): Array<{ field: string; type: string; id: st
 
 // ───────── 找文件 ─────────
 /** 引用 → 包内文件：本包路径一字不差；忽略大小写只有一个；别的写法再看唯一的后半截、唯一的文件名。写明是别的包的不拿同名文件顶。 */
-function assetFinder(root: PackageRoot): (raw: string) => Pick<FoundryAsset, 'state' | 'path'> {
+type Placed = Pick<FoundryAsset, 'state' | 'path' | 'maybe'>
+function assetFinder(root: PackageRoot): (raw: string) => Placed {
   const paths = [...root.files.keys()], low = new Map<string, string[]>(), names = new Map<string, string[]>()
   for (const p of paths) for (const [m, k] of [[low, p.toLowerCase()], [names, p.toLowerCase().split('/').pop()!]] as const) m.set(k, [...(m.get(k) ?? []), p])
   const exact = (p: string): string[] => (root.files.has(p) ? [p] : low.get(p.toLowerCase()) ?? [])
-  const say = (hit: readonly string[]): Pick<FoundryAsset, 'state' | 'path'> => (hit.length === 1 ? { state: 'found', path: hit[0]! } : { state: hit.length ? 'ambiguous' : 'missing' })
+  const say = (hit: readonly string[]): Placed => (hit.length === 1 ? { state: 'found', path: hit[0]! } : hit.length ? { state: 'ambiguous', maybe: [...hit] } : { state: 'missing' })
   return (raw) => {
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) return { state: 'url' }
     let ref = bare(raw)
@@ -219,6 +221,20 @@ function treeOf(root: PackageRoot, type: 'Scene' | 'JournalEntry', records: Read
   return [...groups, ...[...packs.values()].filter((p) => !taken.has(p.key))]
 }
 
+// ───────── 包里的文件 ─────────
+/** 程序文件（清单点名的，和脚本、样式这类扩展名）、读完的数据库、其余没人引用的。一个文件只归一处，加上引用到的正好是整个包。 */
+function filesOf(root: PackageRoot, contents: readonly PackContent[], orphans: readonly PackRecord[], assets: readonly FoundryAsset[]): FoundryPackage['files'] {
+  const m = root.manifest, said = [m.esmodules, m.scripts, m.styles, list(m.languages).map((l) => l.path)].flatMap((v) => (Array.isArray(v) ? v : [])).map((v) => str(isDoc(v) ? v.src : v)).filter(Boolean).map((v) => insidePath(root, v))
+  // 有找不到上级的记录 = 内容没全接上，那份数据库文件自己留着
+  const lost = new Set(orphans), read = new Set(contents.flatMap((c) => (c.records.some((r) => lost.has(r)) ? [] : c.read))), used = new Set(assets.flatMap((a) => (a.path ? [a.path] : a.maybe ?? [])))
+  const out: FoundryPackage['files'] = { program: [], database: [], unused: [] }
+  for (const [path, b] of root.files) {
+    if (used.has(path)) continue
+    if (read.has(path)) out.database.push(path); else if (PROGRAM.test(path) || said.includes(path)) out.program.push(path); else out.unused.push({ path, bytes: b.size })
+  }
+  return out
+}
+
 // ───────── 一个模组 ─────────
 export function analyzeModule(root: PackageRoot, contents: readonly PackContent[]): FoundryPackage {
   const issues: FoundryIssue[] = [], records = new Map<string, FoundryRecord>(), orphans: PackRecord[] = []
@@ -275,12 +291,12 @@ export function analyzeModule(root: PackageRoot, contents: readonly PackContent[
     }
     return settle(out)
   }
-  const maps = itemsOf('Scene'), notes = itemsOf('JournalEntry'), used = new Set(assets.map((x) => x.path))
+  const maps = itemsOf('Scene'), notes = itemsOf('JournalEntry')
   for (const c of contents) if (c.kind !== 'none' && !c.records.length) issues.push({ code: 'empty-pack', root: root.path, pack: c.decl.name, path: c.path, reason: '这个合集是空的' })
   if (!maps.length) issues.push({ code: 'no-maps', root: root.path, reason: contents.some((c) => c.partial) ? '有合集没读成，没有读到地图' : '这个模组里没有地图' })
   return {
     root, packs: contents.map(({ decl, kind, path, partial }) => ({ decl, kind, path, partial })), records, orphans, maps, notes, copies, links, assets, issues,
-    unused: [...root.files].filter(([p]) => (MEDIA.test(p) || UVTT.test(p)) && !used.has(p)).map(([path, b]) => ({ path, bytes: b.size })),
+    files: filesOf(root, contents, orphans, assets),
     mapTree: treeOf(root, 'Scene', records, maps, issues), noteTree: treeOf(root, 'JournalEntry', records, notes, issues),
   }
 }
@@ -307,6 +323,8 @@ export interface FoundrySelection {
   files: Set<string>
   /** 只选部分、没勾余料时，包里还有多少条没用到的（按类型；不含地图和文件夹）。 */
   leftovers: Record<string, number>
+  /** 同上，没有资料引用、这次没带的文件份数。 */
+  leftoverFiles: number
 }
 /** 一张都没选 = 没有可写的东西（null）。 */
 export function selectDocuments(pkg: FoundryPackage, choice: FoundryChoice): FoundrySelection | null {
@@ -317,7 +335,7 @@ export function selectDocuments(pkg: FoundryPackage, choice: FoundryChoice): Fou
   if (all) for (const k of pkg.records.keys()) kept.add(k)
   else {
     const linksOf = new Map<string, FoundryLink[]>()
-    for (const l of pkg.links) if (l.to) { const x = linksOf.get(l.from); if (x) x.push(l); else linksOf.set(l.from, [l]) }
+    for (const l of pkg.links) if (l.to || l.maybe) { const x = linksOf.get(l.from); if (x) x.push(l); else linksOf.set(l.from, [l]) }
     const folders = new Map([...pkg.records.values()].filter((r) => r.type === 'Folder').map((r) => [`${r.parent ?? r.pack}|${r.id}`, r]))
     const run = (): void => {
       for (let uid = queue.pop(); uid !== undefined; uid = queue.pop()) {
@@ -325,7 +343,7 @@ export function selectDocuments(pkg: FoundryPackage, choice: FoundryChoice): Fou
         if (up) add(up.uid)
         // 冒险只带自己的字段，不因为它再牵出别的
         if (r.parent) kept.add(r.parent)
-        for (const l of linksOf.get(uid) ?? []) if (pkg.records.get(l.to!)!.type !== 'Scene') add(l.to!)
+        for (const l of linksOf.get(uid) ?? []) for (const to of l.to ? [l.to] : l.maybe!) if (pkg.records.get(to)!.type !== 'Scene') add(to)
       }
     }
     for (const m of maps) add(m.record)
@@ -334,8 +352,10 @@ export function selectDocuments(pkg: FoundryPackage, choice: FoundryChoice): Fou
   }
   const leftovers: Record<string, number> = {}, files = new Set<string>()
   for (const r of pkg.records.values()) if (!kept.has(r.uid) && r.type !== 'Scene' && r.type !== 'Folder') leftovers[r.type || r.collection] = (leftovers[r.type || r.collection] ?? 0) + 1
-  for (const a of pkg.assets) if (a.path && kept.has(a.from)) files.add(a.path)
-  return { mode: all ? 'all' : 'some', maps, records: kept, files, leftovers }
+  for (const a of pkg.assets) if (kept.has(a.from)) for (const p of a.path ? [a.path] : a.maybe ?? []) files.add(p)
+  const rest = all || !!choice.extras
+  if (rest) for (const f of pkg.files.unused) files.add(f.path)
+  return { mode: all ? 'all' : 'some', maps, records: kept, files, leftovers, leftoverFiles: rest ? 0 : pkg.files.unused.length }
 }
 
 /** 要写下来的原文，一条主记录一份。冒险只装选中的那些，按原来的先后；全选时就是原件本身。 */

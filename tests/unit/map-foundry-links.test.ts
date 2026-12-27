@@ -91,9 +91,31 @@ describe('旧写法按名字写的链接', () => {
   })
 })
 
-it('没被任何资料引用的图片、音频、UVTT 列出路径和字节数，不改收取范围', async () => {
-  const p = await one(module({ maps: { type: 'Scene', docs: [S('s', '厅', { img: 'modules/mod/a.webp' })] } }, {}, { 'm/a.webp': 'x', 'm/b/night.webp': 'xyz', 'm/c.dd2vtt': '{}', 'm/s.ogg': 'xx', 'm/readme.md': 'x', 'm/x.js': 'x' }))
-  expect(p.unused).toEqual([{ path: 'b/night.webp', bytes: 3 }, { path: 'c.dd2vtt', bytes: 2 }, { path: 's.ogg', bytes: 2 }]); expect([...selectDocuments(p, { maps: 'all' })!.files]).toEqual(['a.webp'])
+describe('包里的文件一个不落', () => {
+  const scene = { ...S('b', '乙图', { img: 'modules/mod/b.webp' }) }
+  const input = (packs: Record<string, { type: string; docs: Row[] }>, more: Record<string, unknown> = {}): ReturnType<typeof module> => module(packs, { esmodules: ['scripts/main.js'], styles: ['look.css'], languages: [{ lang: 'en', path: 'lang/en.json' }] },
+    { 'm/scripts/main.js': 'x', 'm/scripts/more.mjs': 'x', 'm/look.css': 'x', 'm/lang/en.json': '{}', 'm/a.webp': 'x', 'm/b.webp': 'x', 'm/a-night.webp': 'xyz', 'm/m.dd2vtt': '{}', 'm/s.ogg': 'x', 'm/README.md': 'x', 'm/raw/b.json': scene, 'm/raw/other.json': { any: 1 }, ...more })
+  const two = { maps: { type: 'Scene', docs: [S('a', '甲图', { img: 'modules/mod/a.webp' }), scene] } }
+  const rest = ['README.md', 'a-night.webp', 'm.dd2vtt', 'module.json', 'raw/b.json', 'raw/other.json', 's.ogg']
+  it('全选 = 整包减去程序和读完的数据库，散放的 JSON、UVTT 不另建图；去掉了什么查得到；没被引用的带字节数', async () => {
+    const p = await one(input(two)), all = selectDocuments(p, { maps: 'all' })!
+    expect(p.maps).toHaveLength(2); expect([...p.files.program].sort()).toEqual(['lang/en.json', 'look.css', 'scripts/main.js', 'scripts/more.mjs']); expect(p.files.database).toEqual(['packs/maps.db'])
+    expect([...all.files].sort()).toEqual([...rest, 'a.webp', 'b.webp'].sort()); expect(p.files.unused.map((x) => x.path).sort()).toEqual(rest); expect(p.files.unused.find((x) => x.path === 'a-night.webp')!.bytes).toBe(3)
+  })
+  it('只选一张不带没被引用的；勾了余料都带上，但只有另一张图用的图片不带；散放的 JSON、UVTT 拿不准归谁，照带', async () => {
+    const p = await one(input(two)), a = p.maps.find((m) => m.name === '甲图')!.record, few = selectDocuments(p, { maps: [a] })!, more = selectDocuments(p, { maps: [a], extras: true })!
+    expect([...few.files]).toEqual(['a.webp']); expect(few.leftoverFiles).toBe(rest.length); expect([...more.files].sort()).toEqual([...rest, 'a.webp'].sort()); expect(more.leftoverFiles).toBe(0)
+  })
+  it('数据库没读成、只读出一部分、有没上级的记录：那份数据库文件自己留着', async () => {
+    const bad = input({ maps: two.maps }).map((f) => (f.path.endsWith('maps.db') ? { ...f, file: new Blob([`${lines(two.maps.docs[0])}\nxx`]) } : f)), p = await one(bad)
+    expect(p.files.database).toEqual([]); expect(selectDocuments(p, { maps: 'all' })!.files.has('packs/maps.db')).toBe(true)
+    const none = await one(input(two, { 'm/packs/maps/CURRENT': 'MANIFEST-000001\n' })); expect([none.files.database, none.files.unused.map((x) => x.path).filter((x) => x.startsWith('packs/')).sort()]).toEqual([[], ['packs/maps.db', 'packs/maps/CURRENT']])
+  })
+  it('分不清是哪条、哪个文件：链接不接，只选部分时几个候选都带上并写明；是地图的不替用户选', async () => {
+    const p = await one(module({ maps: { type: 'Scene', docs: [S('a', '甲图', { notes: [{ entryId: id('j') }], tiles: [{ texture: { src: 'x/dup.png' } }], flags: { x: `Scene.${id('z')}` } }), S('b', '乙图')] }, n1: { type: 'JournalEntry', docs: [J('j', '一'), J('u', '没人用')] }, n2: { type: 'JournalEntry', docs: [J('j', '二')] }, z1: { type: 'Scene', docs: [S('z', '图一')] }, z2: { type: 'Scene', docs: [S('z', '图二')] } }, {}, { 'm/b/dup.png': 'x', 'm/c/dup.png': 'xx' }))
+    const s = selectDocuments(p, { maps: [p.maps[0]!.record] })!, l = p.links.find((x) => x.field === 'notes.0.entryId')!
+    expect([l.to, l.maybe!.length, /都会带上/.test(l.why!)]).toEqual([undefined, 2, true]); expect(names(p, s.records)).toEqual(['一', '二', '甲图'].sort()); expect([...s.files].sort()).toEqual(['b/dup.png', 'c/dup.png'])
+  })
 })
 
 describe('选图三态', () => {
@@ -103,7 +125,7 @@ describe('选图三态', () => {
   const written = (p: FoundryPackage, s: NonNullable<ReturnType<typeof selectDocuments>>): Row => [...selectedOriginals(p, s)][0]!.value
   it('全选：原件本身，一字不差；全部逐个勾上等于全选；一张不选没有可写的', async () => {
     const p = await one(pack()), all = selectDocuments(p, { maps: 'all' })!, ticked = selectDocuments(p, { maps: p.maps.map((m) => m.record), extras: true })!
-    expect(all.records.size).toBe(p.records.size); expect(ticked).toEqual(all); expect(all.leftovers).toEqual({}); expect([...all.files].sort()).toEqual(['a.webp', 'b.webp', 'i.webp'])
+    expect(all.records.size).toBe(p.records.size); expect(ticked).toEqual(all); expect(all.leftovers).toEqual({}); expect([...all.files].sort()).toEqual(['a.webp', 'b.webp', 'i.webp', 'module.json'])
     expect(JSON.stringify(written(p, all))).toBe(JSON.stringify(JSON.parse(await (await pack().find((f) => f.path.endsWith('.db'))!.file as Blob).text())))
     expect(selectDocuments(p, { maps: [] })).toBeNull(); expect(selectDocuments(p, { maps: [], extras: true })).toBeNull()
   })
@@ -115,7 +137,7 @@ describe('选图三态', () => {
   })
   it('只选一张 + 余料：别的资料都带上，另一张图仍不在；取消余料、换选另一张都照新选择来，识别结果没被改动', async () => {
     const p = await one(pack()), was = JSON.stringify([...p.records]), first = p.maps[0]!.record, s = selectDocuments(p, { maps: [first], extras: true })!, v = written(p, s)
-    expect([v.scenes.length, v.journal.length, v.items.length, v.combats.length, s.leftovers]).toEqual([1, 3, 1, 1, {}]); expect([...s.files].sort()).toEqual(['a.webp', 'i.webp']); expect(JSON.stringify(v)).not.toMatch(/乙图|乙夹/)
+    expect([v.scenes.length, v.journal.length, v.items.length, v.combats.length, s.leftovers]).toEqual([1, 3, 1, 1, {}]); expect([...s.files].sort()).toEqual(['a.webp', 'i.webp', 'module.json']); expect(JSON.stringify(v)).not.toMatch(/乙图|乙夹/)
     expect(names(p, selectDocuments(p, { maps: [first] })!.records)).not.toContain('没用到'); expect(written(p, selectDocuments(p, { maps: [p.maps[1]!.record] })!).scenes[0].name).toBe('乙图')
     expect(JSON.stringify([...p.records])).toBe(was)
   })
