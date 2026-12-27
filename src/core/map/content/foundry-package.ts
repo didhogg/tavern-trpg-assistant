@@ -270,8 +270,10 @@ function filesOf(root: PackageRoot, contents: readonly PackContent[], orphans: r
   // 有找不到上级的记录 = 内容没全接上，那份数据库文件自己留着
   const lost = new Set(orphans), read = new Set(contents.flatMap((c) => (c.records.some((r) => lost.has(r)) ? [] : c.read))), used = new Set(assets.flatMap(pathsOf))
   const dbs = [...root.files.keys()].filter((p) => /(^|\/)CURRENT$/.test(p)).map((p) => p.slice(0, -7))
+  // 清单声明了、但没读成（或没读全）的合集：整个目录都算数据库（缺 CURRENT 的新库认不出来，也在这里拦住）
+  const failed = contents.filter((c) => c.kind === 'none' || c.partial).flatMap((c) => [c.decl.path ? insidePath(root, c.decl.path) : null, `packs/${c.decl.name}`]).flatMap((p) => (p ? [p.replace(/\/+$/, '').replace(/\.db$/i, '')] : []))
   const about = (p: string): { maps?: 'any' | string[]; reason?: string } => {
-    if (/\.db$/i.test(p) || dbs.some((d) => d && p.startsWith(d))) return { maps: 'any', reason: '没有逐条读出来的数据库，里面可能有没选中的地图' }
+    if (/\.db$/i.test(p) || dbs.some((d) => d && p.startsWith(d)) || failed.some((d) => d && p.startsWith(`${d}/`))) return { maps: 'any', reason: '没有逐条读出来的数据库，里面可能有没选中的地图' }
     if (isUvttName(p)) return { maps: 'any', reason: '散放的 UVTT 地图' }
     const maps = loose.get(p)
     return maps ? { maps, reason: maps === 'any' ? '散放的场景文件' : '写明是没选中的地图的' } : {}

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { zipSync, strToU8 } from 'fflate'
 import { prepareInputs } from '../../src/core/map/content/archive'
-import { analyzeFoundry } from '../../src/core/map/content/foundry-package'
+import { analyzeFoundry, selectDocuments } from '../../src/core/map/content/foundry-package'
 import { assembleDocuments } from '../../src/core/map/sources/readers/foundry-docs'
 import { readPack, type LevelReader } from '../../src/core/map/sources/readers/foundry-db'
 import { ONLY_MANIFEST, splitRoots } from '../../src/core/map/sources/readers/foundry-root'
@@ -101,4 +101,16 @@ describe.skipIf(!existsSync(SAMPLES))('真实旧库逐条对原文', () => {
 it('直接调用：认不出的集合原文留着', async () => {
   const { roots } = await splitRoots(files({ 'm/module.json': manifest(), 'm/a': 'x' })), got = await readPack(roots[0]!, roots[0]!.packs[0]!)
   const r = assembleDocuments({ ...got, records: [{ key: '!wonders!a', value: { _id: 'a', x: 1 } }] }); expect([r.records[0]!.value, codes(r.issues)]).toEqual([{ _id: 'a', x: 1 }, ['unknown-type']])
+})
+
+describe('清单声明了但没读成的合集目录', () => {
+  it('缺 CURRENT 的新库：只选部分时不带它的文件，写进 withheld；全选照收', async () => {
+    const m = manifest({ packs: [{ name: 'maps', label: '地图', type: 'Scene', path: 'packs/maps.db' }, { name: 'extra', label: '另一份', type: 'Scene', path: 'packs/extra' }] })
+    const scene = (n: string) => ({ _id: id(n), name: n, width: 100 })
+    const p = (await analyzeFoundry(files({ 'mod/module.json': m, 'mod/packs/maps.db': lines(scene('甲'), scene('乙')), 'mod/packs/extra/000003.ldb': 'x', 'mod/packs/extra/MANIFEST-000002': 'y' }))).packages[0]!
+    const some = selectDocuments(p, { maps: [p.maps[0]!.record], extras: true })!
+    expect([...some.files].filter((f) => f.startsWith('packs/extra/'))).toEqual([])
+    expect(some.withheld.map((w) => w.path).sort()).toEqual(['packs/extra/000003.ldb', 'packs/extra/MANIFEST-000002'])
+    expect([...selectDocuments(p, { maps: 'all' })!.files].filter((f) => f.startsWith('packs/extra/'))).toHaveLength(2)
+  })
 })
