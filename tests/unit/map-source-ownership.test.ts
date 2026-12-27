@@ -1019,13 +1019,29 @@ describe('返工验收', () => {
     expect((await b.map.vttBatch(v.a, v.plan)).rows[0]!.plan!.notes).toEqual(['会多出：第 3 层'])
     await commit(b, v); expect(sceneOf(b, A).levels).toHaveLength(3)
   }, 60_000)
-  it('有一行分不清、跳过了：别的照样导进来，分不清的那张不新建、不乱接，说明写在结果里', async () => {
+  it('有一行分不清、跳过了：别的照样导进来，分不清的那张不新建、不乱接', async () => {
     const b = await started()
     await commit(b, await view(b, [file('X_Lvl1.dd2vtt', dd(1)), file('X_Lvl2.dd2vtt', dd(2))], () => 'copy')); await commit(b, await view(b, [file('Y_Lvl1.dd2vtt', dd(1)), file('Y_Lvl2.dd2vtt', dd(3))], () => 'copy'))
     const keptX = whole(b, idOfName(b, 'X')), v = await view(b, [file('Z_Lvl1.dd2vtt', dd(1)), file('Z_Lvl2.dd2vtt', dd(4)), ...H({ flat: true })], (f) => (f === 'hall.json' ? 'copy' : 'skip'))
     expect(v.rows.filter((r) => r.repeat).map((r) => r.target)).toEqual([null])
     await commit(b, v)
     expect(scenes(b).map((s) => s.name).sort()).toEqual(['X', 'Y', '大厅']); expect(whole(b, idOfName(b, 'X'))).toBe(keptX)
+  }, 60_000)
+  it('场景编号一样、来自两个不同的包：不按最近的猜，跳过时说明没接上；同一个包的那张认得准', async () => {
+    const { b, A } = await imported({ flat: true }); await put(b, H({ flat: true }), 'copy')
+    const N = scenes(b).find((s) => s._id !== A)!._id
+    b.touch((m) => { for (const s of m.sources) s.package = { id: s.uses[0].scene === A ? 'pack-a' : 'pack-b' } })
+    const both = (): In[] => [file('two.json', [hall({ flat: true, shift: 3 }), hall({ flat: true, key: 'sceneOther000001', name: '别馆' })])]
+    const v = await view(b, both(), () => 'skip'), row = v.rows.find((r) => r.repeat)!
+    expect([row.target, row.blocked]).toEqual([null, expect.stringContaining('不同的包')])
+    const kept = [whole(b, A), whole(b, N)]; mine(b)
+    const res = await commit(b, v)
+    expect(res.problems.join()).toMatch(/「大厅」跳过了.*没有接上/)
+    expect([scenes(b).map((s) => s.name).sort(), whole(b, A), whole(b, N)]).toEqual([['别馆', '大厅', '大厅'], ...kept])
+    // 这次的文件写着包编号：只认同一个包的，哪怕另一张更晚导入
+    mine(b); const a = (await b.map.analyzeBatch(H({ flat: true, shift: 3 }) as never)).analysis! as any; a.docs[0].package = { id: 'pack-a' }
+    const plan = b.map.buildPlan(a, { mode: 'new', atlas: { id: b.map.atlasList[0]!._id }, parent: null, name: '' } as never)
+    expect((await b.map.vttBatch(a, plan)).rows.map((r) => [r.existing, r.why])).toEqual([[A, undefined]])
   }, 60_000)
   it('只挂一页的笔记：两张图各挂不同页，只去掉没了的那页；挂同一页、只没一处的留着', async () => {
     const b = await started(), other = file('other.json', hall({ flat: true, key: 'sceneOther000001', name: '别馆' })); await put(b, [...H({ flat: true }), other])
