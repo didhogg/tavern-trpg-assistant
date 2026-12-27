@@ -1,7 +1,8 @@
-import { $ as e, $t as t, At as n, Ft as r, b as i, c as a, f as o, g as s, h as c, l, m as u, n as d, nt as f, r as p, s as m, t as h, u as g, wt as _, x as v } from "./TileEventType-34OT22gt.js";
-import { H as y, M as b } from "./extent-D4JpcwEn.js";
+import { L as e, P as t, St as n, Vt as r, _t as i, ut as a } from "./Image-BcYup0Pn.js";
+import { H as o, M as s } from "./extent-D4JpcwEn.js";
+import { b as c, c as l, f as u, g as d, h as f, l as p, m, n as h, r as g, s as _, t as v, u as y, x as b } from "./TileEventType-D7qpeD6T.js";
 // node_modules/ol/tilegrid/WMTS.js
-var x = class extends a {
+var x = class extends l {
 	constructor(e) {
 		super({
 			extent: e.extent,
@@ -22,48 +23,48 @@ var x = class extends a {
 		return this.matrixIds_;
 	}
 };
-function S(e, t, n) {
-	let r = [], a = [], o = [], s = [], c = [], l = [];
-	n = n === void 0 ? [] : n;
-	let u = "TileMatrix", d = "Identifier", p = "ScaleDenominator", m = "TopLeftCorner", h = e.SupportedCRS, g = f(h);
+function S(t, n, r) {
+	let i = [], a = [], o = [], s = [], l = [], u = [];
+	r = r === void 0 ? [] : r;
+	let d = "TileMatrix", f = "Identifier", p = "ScaleDenominator", m = "TopLeftCorner", h = t.SupportedCRS, g = e(h);
 	if (!g) throw Error(`Unsupported projection: ${h}`);
 	let _ = g.getMetersPerUnit();
 	if (_ === void 0) throw Error(`Projection ${h} has no meters per unit`);
-	let v = g.getAxisOrientation().startsWith("ne"), y = e[u];
+	let v = g.getAxisOrientation().startsWith("ne"), y = t[d];
 	return y.sort(function(e, t) {
 		return t[p] - e[p];
-	}), y.forEach(function(t) {
-		let f;
-		if (f = n.length > 0 ? n.find(function(n) {
-			return t[d] == n[u] || !t[d].includes(":") && e[d] + ":" + t[d] === n[u];
-		}) : !0, f) {
-			a.push(t[d]);
-			let e = t[p] * 28e-5 / _, u = t.TileWidth, h = t.TileHeight;
-			if (v ? o.push([t[m][1], t[m][0]]) : o.push(t[m]), r.push(e), s.push(u == h ? u : [u, h]), c.push([t.MatrixWidth, t.MatrixHeight]), n.length > 0 && f !== !0) {
-				let e = f;
-				l.push(new i(e.MinTileCol, e.MaxTileCol, e.MinTileRow, e.MaxTileRow));
+	}), y.forEach(function(e) {
+		let n;
+		if (n = r.length > 0 ? r.find(function(n) {
+			return e[f] == n[d] || !e[f].includes(":") && t[f] + ":" + e[f] === n[d];
+		}) : !0, n) {
+			a.push(e[f]);
+			let t = e[p] * 28e-5 / _, d = e.TileWidth, h = e.TileHeight;
+			if (v ? o.push([e[m][1], e[m][0]]) : o.push(e[m]), i.push(t), s.push(d == h ? d : [d, h]), l.push([e.MatrixWidth, e.MatrixHeight]), r.length > 0 && n !== !0) {
+				let e = n;
+				u.push(new c(e.MinTileCol, e.MaxTileCol, e.MinTileRow, e.MaxTileRow));
 			}
 		}
 	}), new x({
-		extent: t,
+		extent: n,
 		origins: o,
-		resolutions: r,
+		resolutions: i,
 		matrixIds: a,
 		tileSizes: s,
-		sizes: l.length === 0 ? c : void 0,
-		tileRanges: l.length > 0 ? l : void 0
+		sizes: u.length === 0 ? l : void 0,
+		tileRanges: u.length > 0 ? u : void 0
 	});
 }
 // node_modules/ol/tileurlfunction.js
 function C(e, t) {
 	return (function(n, r, i) {
 		if (!n) return;
-		let a, s = n[0];
+		let a, o = n[0];
 		if (t) {
-			let e = t.getFullTileRange(s);
+			let e = t.getFullTileRange(o);
 			e && (a = e.getHeight() - 1);
 		}
-		return o(e, s, n[1], n[2], a);
+		return u(e, o, n[1], n[2], a);
 	});
 }
 function w(e, t) {
@@ -74,12 +75,12 @@ function w(e, t) {
 function T(e) {
 	return e.length === 1 ? e[0] : (function(t, n, r) {
 		if (!t) return;
-		let i = c(t);
-		return e[_(i, e.length)](t, n, r);
+		let i = f(t);
+		return e[a(i, e.length)](t, n, r);
 	});
 }
 // node_modules/ol/source/UrlTile.js
-var E = class e extends d {
+var E = class e extends h {
 	constructor(t) {
 		super({
 			attributions: t.attributions,
@@ -106,8 +107,8 @@ var E = class e extends d {
 		return this.urls;
 	}
 	handleTileChange(e) {
-		let t = e.target, r = y(t), i = t.getState(), a;
-		i == n.LOADING ? (this.tileLoadingKeys_[r] = !0, a = h.TILELOADSTART) : r in this.tileLoadingKeys_ && (delete this.tileLoadingKeys_[r], a = i == n.ERROR ? h.TILELOADERROR : i == n.LOADED ? h.TILELOADEND : void 0), a != null && this.dispatchEvent(new p(a, t));
+		let t = e.target, n = o(t), r = t.getState(), a;
+		r == i.LOADING ? (this.tileLoadingKeys_[n] = !0, a = v.TILELOADSTART) : n in this.tileLoadingKeys_ && (delete this.tileLoadingKeys_[n], a = r == i.ERROR ? v.TILELOADERROR : r == i.LOADED ? v.TILELOADEND : void 0), a != null && this.dispatchEvent(new g(a, t));
 	}
 	setTileLoadFunction(e) {
 		this.tileLoadFunction = e, this.changed();
@@ -116,7 +117,7 @@ var E = class e extends d {
 		this.tileUrlFunction = e, t === void 0 ? this.changed() : this.setKey(t);
 	}
 	setUrl(e) {
-		let t = g(e);
+		let t = y(e);
 		this.urls = t, this.setUrls(t);
 	}
 	setUrls(e) {
@@ -144,11 +145,11 @@ var E = class e extends d {
 			key: e.key,
 			attributionsCollapsible: e.attributionsCollapsible,
 			zDirection: e.zDirection
-		}), this.crossOrigin = e.crossOrigin === void 0 ? null : e.crossOrigin, this.referrerPolicy = e.referrerPolicy, this.tileClass = e.tileClass === void 0 ? v : e.tileClass, this.tileGridForProjection = {}, this.reprojectionErrorThreshold_ = e.reprojectionErrorThreshold, this.renderReprojectionEdges_ = !1;
+		}), this.crossOrigin = e.crossOrigin === void 0 ? null : e.crossOrigin, this.referrerPolicy = e.referrerPolicy, this.tileClass = e.tileClass === void 0 ? b : e.tileClass, this.tileGridForProjection = {}, this.reprojectionErrorThreshold_ = e.reprojectionErrorThreshold, this.renderReprojectionEdges_ = !1;
 	}
-	getGutterForProjection(t) {
+	getGutterForProjection(e) {
 		let n = this.getProjection();
-		return n && t && !e(n, t) ? 0 : this.getGutter();
+		return n && e && !t(n, e) ? 0 : this.getGutter();
 	}
 	getGutter() {
 		return 0;
@@ -157,35 +158,35 @@ var E = class e extends d {
 		let e = super.getKey();
 		return this.getInterpolate() || (e += ":disable-interpolation"), e;
 	}
-	getTileGridForProjection(t) {
+	getTileGridForProjection(e) {
 		let n = this.getProjection();
-		if (this.tileGrid && (!n || e(n, t))) return this.tileGrid;
-		let r = y(t);
-		return r in this.tileGridForProjection || (this.tileGridForProjection[r] = m(t)), this.tileGridForProjection[r];
+		if (this.tileGrid && (!n || t(n, e))) return this.tileGrid;
+		let r = o(e);
+		return r in this.tileGridForProjection || (this.tileGridForProjection[r] = _(e)), this.tileGridForProjection[r];
 	}
-	createTile_(e, r, i, a, o, s) {
+	createTile_(e, t, n, a, o, s) {
 		let c = [
 			e,
-			r,
-			i
-		], l = this.getTileCoordForTileUrlFunction(c, o), u = l ? this.tileUrlFunction(l, a, o) : void 0, d = new this.tileClass(c, u === void 0 ? n.EMPTY : n.IDLE, u === void 0 ? "" : u, {
+			t,
+			n
+		], l = this.getTileCoordForTileUrlFunction(c, o), u = l ? this.tileUrlFunction(l, a, o) : void 0, d = new this.tileClass(c, u === void 0 ? i.EMPTY : i.IDLE, u === void 0 ? "" : u, {
 			crossOrigin: this.crossOrigin,
 			referrerPolicy: this.referrerPolicy
 		}, this.tileLoadFunction, this.tileOptions);
-		return d.key = s, d.addEventListener(t.CHANGE, this.handleTileChange.bind(this)), d;
+		return d.key = s, d.addEventListener(r.CHANGE, this.handleTileChange.bind(this)), d;
 	}
-	getTile(t, n, r, i, a, o) {
-		let c = this.getProjection();
-		if (!c || !a || e(c, a)) return this.getTileInternal(t, n, r, i, c || a);
-		let l = [
-			t,
+	getTile(e, n, r, i, a, o) {
+		let s = this.getProjection();
+		if (!s || !a || t(s, a)) return this.getTileInternal(e, n, r, i, s || a);
+		let c = [
+			e,
 			n,
 			r
-		], u = this.getKey(), d = this.getTileGridForProjection(c), f = this.getTileGridForProjection(a), p = this.getTileCoordForTileUrlFunction(l, a) || l, m = new s(c, d, a, f, l, p, this.getTilePixelRatio(i), this.getGutter(), (e, t, n, r) => this.getTileInternal(e, t, n, r, c, o), this.reprojectionErrorThreshold_, this.renderReprojectionEdges_, this.tileOptions);
-		return m.key = u, m;
+		], l = this.getKey(), u = this.getTileGridForProjection(s), f = this.getTileGridForProjection(a), p = this.getTileCoordForTileUrlFunction(c, a) || c, m = new d(s, u, a, f, c, p, this.getTilePixelRatio(i), this.getGutter(), (e, t, n, r) => this.getTileInternal(e, t, n, r, s, o), this.reprojectionErrorThreshold_, this.renderReprojectionEdges_, this.tileOptions);
+		return m.key = l, m;
 	}
 	getTileInternal(e, t, n, r, i, a) {
-		let o = this.getKey(), s = u(this, o, e, t, n);
+		let o = this.getKey(), s = m(this, o, e, t, n);
 		if (a && a.containsKey(s)) return a.get(s);
 		let c = this.createTile_(e, t, n, r, i, o);
 		return a?.set(s, c), c;
@@ -193,16 +194,16 @@ var E = class e extends d {
 	setRenderReprojectionEdges(e) {
 		this.renderReprojectionEdges_ != e && (this.renderReprojectionEdges_ = e, this.changed());
 	}
-	setTileGridForProjection(e, t) {
-		let n = f(e);
-		if (n) {
-			let e = y(n);
-			e in this.tileGridForProjection || (this.tileGridForProjection[e] = t);
+	setTileGridForProjection(t, n) {
+		let r = e(t);
+		if (r) {
+			let e = o(r);
+			e in this.tileGridForProjection || (this.tileGridForProjection[e] = n);
 		}
 	}
 };
 function O(e, t) {
-	if (r) {
+	if (n) {
 		let n = e.getCrossOrigin(), r = "same-origin", i = "same-origin";
 		n === "anonymous" || n === "" ? (r = "cors", i = "omit") : n === "use-credentials" && (r = "cors", i = "include");
 		let a = {
@@ -228,7 +229,7 @@ function O(e, t) {
 var k = class extends D {
 	constructor(e) {
 		let t = e.requestEncoding === void 0 ? "KVP" : e.requestEncoding, n = e.tileGrid, r = e.urls;
-		r === void 0 && e.url !== void 0 && (r = g(e.url)), super({
+		r === void 0 && e.url !== void 0 && (r = y(e.url)), super({
 			attributions: e.attributions,
 			attributionsCollapsible: e.attributionsCollapsible,
 			cacheSize: e.cacheSize,
@@ -292,7 +293,7 @@ var k = class extends D {
 			Request: "GetTile",
 			Version: this.version_,
 			Format: this.format_
-		}), e = t == "KVP" ? l(e, n) : e.replace(/\{(\w+?)\}/g, function(e, t) {
+		}), e = t == "KVP" ? p(e, n) : e.replace(/\{(\w+?)\}/g, function(e, t) {
 			return t.toLowerCase() in n ? n[t.toLowerCase()] : e;
 		});
 		let r = this.tileGrid, i = this.dimensions_;
@@ -305,65 +306,65 @@ var k = class extends D {
 			};
 			Object.assign(s, i);
 			let c = e;
-			return c = t == "KVP" ? l(c, s) : c.replace(/\{(\w+?)\}/g, function(e, t) {
+			return c = t == "KVP" ? p(c, s) : c.replace(/\{(\w+?)\}/g, function(e, t) {
 				return encodeURIComponent(String(s[t]));
 			}), c;
 		});
 	}
 };
-function A(t, n) {
-	let r = t.Contents, i = r.Layer?.find(function(e) {
-		return e.Identifier == n.layer;
+function A(n, r) {
+	let i = n.Contents, a = i.Layer?.find(function(e) {
+		return e.Identifier == r.layer;
 	});
-	if (!i) return null;
-	let a = r.TileMatrixSet, o;
-	o = i.TileMatrixSetLink.length > 1 ? "matrixSet" in n ? i.TileMatrixSetLink.findIndex(function(e) {
-		return e.TileMatrixSet == n.matrixSet;
-	}) : "projection" in n ? i.TileMatrixSetLink.findIndex(function(t) {
-		let r = a.find(function(e) {
-			return e.Identifier == t.TileMatrixSet;
+	if (!a) return null;
+	let o = i.TileMatrixSet, c;
+	c = a.TileMatrixSetLink.length > 1 ? "matrixSet" in r ? a.TileMatrixSetLink.findIndex(function(e) {
+		return e.TileMatrixSet == r.matrixSet;
+	}) : "projection" in r ? a.TileMatrixSetLink.findIndex(function(n) {
+		let i = o.find(function(e) {
+			return e.Identifier == n.TileMatrixSet;
 		});
-		if (!r || !("SupportedCRS" in r)) return !1;
-		let i = r.SupportedCRS, o = f(i), s = f(n.projection);
-		return o && s ? e(o, s) : i == n.projection;
-	}) : 0 : 0, o < 0 && (o = 0);
-	let s = i.TileMatrixSetLink[o].TileMatrixSet, c = i.TileMatrixSetLink[o].TileMatrixSetLimits, l = i.Format[0];
-	"format" in n && (l = n.format), o = i.Style.findIndex(function(e) {
-		return "style" in n ? e.Title == n.style : e.isDefault;
-	}), o < 0 && (o = 0);
-	let u = i.Style[o].Identifier, d = {};
-	"Dimension" in i && i.Dimension.forEach(function(e, t, n) {
+		if (!i || !("SupportedCRS" in i)) return !1;
+		let a = i.SupportedCRS, s = e(a), c = e(r.projection);
+		return s && c ? t(s, c) : a == r.projection;
+	}) : 0 : 0, c < 0 && (c = 0);
+	let l = a.TileMatrixSetLink[c].TileMatrixSet, u = a.TileMatrixSetLink[c].TileMatrixSetLimits, d = a.Format[0];
+	"format" in r && (d = r.format), c = a.Style.findIndex(function(e) {
+		return "style" in r ? e.Title == r.style : e.isDefault;
+	}), c < 0 && (c = 0);
+	let f = a.Style[c].Identifier, p = {};
+	"Dimension" in a && a.Dimension.forEach(function(e, t, n) {
 		let r = e.Identifier, i = e.Default;
-		i === void 0 && (i = e.Value[0]), d[r] = i;
+		i === void 0 && (i = e.Value[0]), p[r] = i;
 	});
-	let p = r.TileMatrixSet.find(function(e) {
-		return e.Identifier == s;
+	let m = i.TileMatrixSet.find(function(e) {
+		return e.Identifier == l;
 	});
-	if (!p) return null;
-	let m, h = p.SupportedCRS;
-	if (h && (m = f(h)), "projection" in n) {
-		let t = f(n.projection);
-		t && (!m || e(t, m)) && (m = t);
-	}
 	if (!m) return null;
-	let g = !1, _ = m.getAxisOrientation().startsWith("ne"), v = p.TileMatrix[0], y = i.BoundingBox?.find((t) => {
-		let n = f(t.crs);
-		return n && e(n, m);
-	})?.extent ?? p.BoundingBox;
-	y && _ && (y = [
-		y[1],
-		y[0],
-		y[3],
-		y[2]
-	]);
-	let x = m.getExtent();
-	if (m.canWrapX() && x) {
-		let e = _ ? [v.TopLeftCorner[1], v.TopLeftCorner[0]] : v.TopLeftCorner, t = b(x) / (v.MatrixWidth * v.TileWidth);
-		g = Math.abs(e[0] - x[0]) < t;
+	let h, g = m.SupportedCRS;
+	if (g && (h = e(g)), "projection" in r) {
+		let n = e(r.projection);
+		n && (!h || t(n, h)) && (h = n);
 	}
-	let C = S(p, y, c), w = [], T = n.requestEncoding;
-	if (T = T === void 0 ? "" : T, "OperationsMetadata" in t && "GetTile" in t.OperationsMetadata) {
-		let e = t.OperationsMetadata.GetTile.DCP.HTTP.Get;
+	if (!h) return null;
+	let _ = !1, v = h.getAxisOrientation().startsWith("ne"), y = m.TileMatrix[0], b = a.BoundingBox?.find((n) => {
+		let r = e(n.crs);
+		return r && t(r, h);
+	})?.extent ?? m.BoundingBox;
+	b && v && (b = [
+		b[1],
+		b[0],
+		b[3],
+		b[2]
+	]);
+	let x = h.getExtent();
+	if (h.canWrapX() && x) {
+		let e = v ? [y.TopLeftCorner[1], y.TopLeftCorner[0]] : y.TopLeftCorner, t = s(x) / (y.MatrixWidth * y.TileWidth);
+		_ = Math.abs(e[0] - x[0]) < t;
+	}
+	let C = S(m, b, u), w = [], T = r.requestEncoding;
+	if (T = T === void 0 ? "" : T, "OperationsMetadata" in n && "GetTile" in n.OperationsMetadata) {
+		let e = n.OperationsMetadata.GetTile.DCP.HTTP.Get;
 		for (let t = 0, n = e.length; t < n; ++t) if (e[t].Constraint) {
 			let n = e[t].Constraint.find(function(e) {
 				return e.name == "GetEncoding";
@@ -372,20 +373,20 @@ function A(t, n) {
 			else break;
 		} else e[t].href && (T = "KVP", w.push(e[t].href));
 	}
-	return w.length === 0 && (T = "REST", i.ResourceURL.forEach(function(e) {
-		e.resourceType === "tile" && (l = e.format, w.push(e.template));
+	return w.length === 0 && (T = "REST", a.ResourceURL.forEach(function(e) {
+		e.resourceType === "tile" && (d = e.format, w.push(e.template));
 	})), {
 		urls: w,
-		layer: n.layer,
-		matrixSet: s,
-		format: l,
-		projection: m,
+		layer: r.layer,
+		matrixSet: l,
+		format: d,
+		projection: h,
 		requestEncoding: T,
 		tileGrid: C,
-		style: u,
-		dimensions: d,
-		wrapX: g,
-		crossOrigin: n.crossOrigin
+		style: f,
+		dimensions: p,
+		wrapX: _,
+		crossOrigin: r.crossOrigin
 	};
 }
 export { k as default, A as optionsFromCapabilities };
