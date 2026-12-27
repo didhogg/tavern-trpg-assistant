@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ONLY_FLOOR, toCurrentScene } from '../../src/core/map/content/foundry-migrate'
 import { sceneTilesOf } from '../../src/core/map/scene-frame'
+import { lostFields } from '../../src/core/map/vtt-kept'
 import { analyzeFoundry } from '../../src/core/map/content/foundry-package'
 import { folder, levelWorker, SAMPLES } from '../helpers/foundry-fixtures'
 
@@ -129,4 +130,12 @@ describe.skipIf(!process.env.DUMP || !existsSync(SAMPLES))('导出换算后的�
     writeFileSync(process.env.DUMP!, JSON.stringify(out))
     console.log('DUMPED', out.length)
   }, 300_000)
+})
+
+describe('官方类装不下的字段', () => {
+  it('读得到、存不下的兼容别名也算丢了，要记原值', () => {
+    const after: Row = { _id: 's' }
+    Object.defineProperty(after, 'backgroundColor', { get: () => '#999999', enumerable: false })
+    expect(lostFields({ _id: 's', backgroundColor: '#999999' }, after).map((x) => [x.path, x.value])).toEqual([['backgroundColor', '#999999']])
+  })
 })

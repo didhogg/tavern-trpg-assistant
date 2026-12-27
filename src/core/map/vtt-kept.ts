@@ -43,7 +43,8 @@ export function lostFields(before: Row, after: Row): Loss[] {
     if (isRow(a) && isRow(b)) {
       for (const [k, v] of Object.entries(a)) {
         const p = path ? `${path}.${k}` : k
-        if (k in b) walk(v, b[k], p, owner, k)
+        // 只认真会存下来的字段：官方给改过名的旧字段挂着读得到、存不下的兼容别名
+        if (Object.prototype.propertyIsEnumerable.call(b, k)) walk(v, b[k], p, owner, k)
         else if (k !== '_stats' && v !== undefined) out.push({ owner, path: p, value: v, why: '官方格式没有这个字段' })
       }
       return
