@@ -48,7 +48,7 @@ export function packBundle(pkg: FoundryPackage, selection: FoundrySelection = se
   const got = packageInputs(pkg, selection), id = got.package.id, title = got.package.title
   const at = (name: string): string => `modules/${id}/@import/${name.replace(/[\\/]/g, '_')}.json`
   const parts: PackPart[] = got.scenes.map((s) => ({ kind: 'scene', entry: at(s.uid), json: JSON.stringify(s.value), name: String(s.value.name ?? s.uid), uid: s.uid, files: s.files, refs: s.refs }))
-  if (got.notes.length) parts.push({ kind: 'notes', entry: at('notes'), json: JSON.stringify({ name: title, records: got.notes.map((n) => n.uid), journal: got.notes.map((n) => n.value) }), name: `${title} 日志`, files: [...new Set(got.notes.flatMap((n) => n.files))], refs: {} })
+  if (got.notes.length) parts.push({ kind: 'notes', entry: at('notes'), json: notesJson(title, got.notes), name: `${title} 日志`, files: [...new Set(got.notes.flatMap((n) => n.files))], refs: {} })
   parts.push({ kind: 'extras', entry: at('pack'), json: JSON.stringify(got.extras), name: `${title} 其余资料`, files: got.files, refs: {} })
 
   const noteIds = new Set(got.notes.map((n) => n.uid)), listed = (u: string): string => pkg.copies.get(u) ?? u
@@ -72,6 +72,32 @@ export function packBundle(pkg: FoundryPackage, selection: FoundrySelection = se
     notes: got.notes.map((n) => n.uid), pins, media,
     problems: [...kinds].map(([reason, n]) => `「${title}」${reason}${n > 1 ? `（${n} 处）` : ''}`),
   }
+}
+
+/**
+ * 日志来源的内容。几本冒险里常有同号的日志，一份来源里不许重号：后面的换一个固定的号（同一个包每次一样），原号记在 ids 里。
+ */
+function notesJson(name: string, notes: ReadonlyArray<{ uid: string; value: Doc }>): string {
+  const taken = new Set<string>(), ids: Record<string, unknown> = {}
+  const journal = notes.map((n, i) => {
+    const own = typeof n.value._id === 'string' ? n.value._id : ''
+    if (own && !taken.has(own)) { taken.add(own); return n.value }
+    ids[i] = n.value._id ?? null
+    const id = `same${String(i).padStart(12, '0')}`
+    taken.add(id)
+    return { ...n.value, _id: id }
+  })
+  return JSON.stringify({ name, records: notes.map((n) => n.uid), ids, journal })
+}
+
+/** 存下的日志来源 → 记录号 → 原文（换过的号换回去）。 */
+export function storedNotes(raw: { records: string[]; ids?: Record<string, unknown>; journal: Doc[] }): Map<string, Doc> {
+  return new Map(raw.records.map((uid, i) => {
+    const value = raw.journal[i]!
+    if (!raw.ids || !(i in raw.ids)) return [uid, value]
+    const { _id, ...rest } = value
+    return [uid, raw.ids[i] === null ? rest : { ...value, _id: raw.ids[i] }]
+  }))
 }
 
 export const packInputs = (b: PackBundle): ImportInput[] => b.parts.map((p) => ({ path: p.entry, file: new Blob([p.json], { type: 'application/json' }) }))

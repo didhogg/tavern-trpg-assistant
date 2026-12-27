@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { bench } from '../helpers/map-bench'
 import { useAppStore } from '../../src/stores/app'
+import { storedNotes } from '../../src/core/map/content/foundry-import'
 import { restorePackage } from '../../src/core/map/content/foundry-inputs'
 
 type Row = Record<string, any>
@@ -27,7 +28,7 @@ const tree: Record<string, string | Uint8Array> = {
     journal('没图钉的'),
     journal('图片页', { pages: [{ _id: id('ip'), name: '图', type: 'image', src: 'modules/mod/img/n.png' }] }),
   ),
-  'mod/packs/book.db': lines({ _id: id('书'), name: '书', folders: [{ _id: id('夹'), name: '第一章', type: 'JournalEntry', folder: null }], journal: [journal('书里的', { folder: id('夹') })] }),
+  'mod/packs/book.db': lines({ _id: id('书'), name: '书', folders: [{ _id: id('夹'), name: '第一章', type: 'JournalEntry', folder: null }], journal: [journal('书里的', { folder: id('夹') }), journal('另一本同号', { _id: id('没图钉的') })] }),
   'mod/packs/actors.db': lines({ _id: id('角色'), name: '角色', img: 'modules/mod/img/c.png', system: { hp: 3 } }),
   'mod/img/a.png': png(1), 'mod/img/b.png': png(2), 'mod/img/c.png': png(3), 'mod/img/n.png': png(4),
 }
@@ -49,7 +50,7 @@ describe('模组落地', () => {
     for (const s of map.scenes) expect(src(s)).toMatch(/^trpg-asset\/[0-9a-f]{64}\.png$/)
     expect(map.folders.filter((f: Row) => f.type === 'Scene').map((f: Row) => f.name)).toEqual(expect.arrayContaining(['大模组', '地图']))
     const notes = map.journal as Row[]
-    expect(notes.map((n) => n.name).sort()).toEqual(['书里的', '图片页', '没图钉的', '钉着的'])
+    expect(notes.map((n) => n.name).sort()).toEqual(['书里的', '另一本同号', '图片页', '没图钉的', '钉着的'])
     expect(notes.find((n) => n.name === '图片页')!.pages[0].src).toMatch(/^trpg-asset\//)
     const pinned = notes.find((n) => n.name === '钉着的')!
     const jia = map.scenes.find((s: Row) => s.name === '甲')
@@ -69,11 +70,12 @@ describe('模组落地', () => {
     const extras = await textOf(pack), values = new Map<string, Row>()
     for (const s of maps) values.set(s.package.uid, await textOf(s))
     const noteSource = await textOf(sources.find((s) => s.uses.some((u: Row) => u.as === 'notes'))!)
-    noteSource.records.forEach((uid: string, i: number) => values.set(uid, noteSource.journal[i]))
+    for (const [uid, value] of storedNotes(noteSource)) values.set(uid, value as Row)
     const all = restorePackage(extras, values) as Row[]
     expect(all.map((r) => r.name)).toEqual(['甲', '乙', '钉着的', '没图钉的', '图片页', '角色', '书'])
     expect(all.find((r) => r.name === '角色')!.system).toEqual({ hp: 3 })
-    expect(all.find((r) => r.name === '书')!.journal.map((j: Row) => j.name)).toEqual(['书里的'])
+    expect(all.find((r) => r.name === '书')!.journal.map((j: Row) => j.name)).toEqual(['书里的', '另一本同号'])
+    expect(all.find((r) => r.name === '书')!.journal[1]._id).toBe(id('没图钉的'))
 
     const before = JSON.stringify(map)
     const again = await load(b)
