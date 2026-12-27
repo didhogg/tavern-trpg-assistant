@@ -12,6 +12,7 @@
 //     player:<层>[:<版本>]     玩家版
 //   图层编号里带着「哪个来源、哪张图、哪一层」，所以数据换了位置，地图块里所有写着旧编号的地方（相关地点、笔记正文里的链接…）一起换成新编号（同搬层）。
 //   只算不写：`*Facts` / `*Blocker` 给确认窗用，和真正写的是同一份计算。
+import { relocated } from './content/ownership'
 import { backgroundOf, mapBlockOf, MAP_FLAG, pluginFlags, playerImageOf, type LevelData, type SceneData } from './data'
 import { currentVersionOf, addVersion, removeVersion, versionBlocker, versionNameFromFile, versionsOf } from './versions'
 import { replaceScene } from './ops'
@@ -119,10 +120,8 @@ function reuse(raw: unknown, ref: { source: string; use: string }, to: Place, mo
     const at = rec.uses.find((u) => useKeyOf(u) === ref.use)
     if (!at) continue
     // 移：用途自己的设置（显示、样式…）带过去；加：新的一处从头开始，只带「用这份来源的哪一部分」
-    const mine: SourceUse = { ...(mode === 'move' ? at : { as: at.as, ...(at.part ? { part: at.part } : {}), ...(at.as === 'base' && at.view ? { view: structuredClone(at.view) } : {}) }), scene: to.scene, ...(to.level ? { level: to.level } : {}) }
+    const mine = relocated(rec.reader, at, { ...(mode === 'move' ? at : { as: at.as, ...(at.part ? { part: at.part } : {}), ...(at.as === 'base' && at.view ? { view: structuredClone(at.view) } : {}) }), scene: to.scene, ...(to.level ? { level: to.level } : {}) }, mode === 'also')
     if (!to.level) delete (mine as { level?: string }).level
-    // 覆盖资格不跟着走：到了别的图、或另放出来的一份，一律是挂上去的；同一张图里挪层身份不变
-    if ((rec.reader === 'fvtt' || rec.reader === 'uvtt') && (mode === 'also' || to.scene !== at.scene)) mine.origin = 'attachment'
     if (mode === 'move') pairs.push([layerPrefix(rec.id, at), layerPrefix(rec.id, mine)])
     if (independent) {
       const id = docId()

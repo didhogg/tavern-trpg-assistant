@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 原件和存档原样读，不套类型 */
 // 单元 3A §5.7「来源归属」：17 条连续操作，走真的 store。预期从原件和操作前状态算，比内容不比条数。
+import { readdirSync, readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getActivePinia, setActivePinia, type Pinia } from 'pinia'
 import { nextTick } from 'vue'
@@ -49,8 +50,11 @@ async function put(b: B, inputs: In[], choose?: 'overwrite' | 'copy' | ((name: s
   const a = (await b.map.analyzeBatch(inputs as never)).analysis!
   const plan = b.map.buildPlan(a, { mode: 'new', atlas: b.map.atlasList[0] ? { id: b.map.atlasList[0]._id } : { name: '测' }, parent: null, name: '' } as never)
   if (choose) plan.vtt = Object.fromEntries(plan.maps.map((m: Row) => [m.key, typeof choose === 'function' ? choose(m.name) : choose])) as never
+  if (choose) await looked(b, a, plan)
   return b.map.placePlan(a, plan, { open: false })
 }
+/** 界面上看过一次预览：确认时交上预览那份计划的印记。 */
+async function looked(b: B, a: any, plan: any): Promise<void> { plan.vttSeen = Object.fromEntries(Object.entries(await b.map.overwritePlans(a, plan)).map(([k, v]) => [k, v.seen])) }
 /** 再导这批文件时，预览认哪张图、能不能覆盖。 */
 async function preview(b: B, inputs: In[]): Promise<{ targets: Array<string | null>; blocked: string[] }> {
   mine(b)
@@ -58,7 +62,7 @@ async function preview(b: B, inputs: In[]): Promise<{ targets: Array<string | nu
   const plan = b.map.buildPlan(a, { mode: 'new', atlas: { id: b.map.atlasList[0]!._id }, parent: null, name: '' } as never)
   const entries = planVtt(a, plan, readSources(b.raw()).sources, new Set((b.map.scenes as Row[]).map((s) => s._id as string)))
   plan.vtt = Object.fromEntries(entries.map((e) => [e.map, 'overwrite']))
-  const limits = await b.map.overwriteLimits(a, plan) as Record<string, { blocked?: string }>
+  const limits = await b.map.overwritePlans(a, plan)
   await b.map.discardAnalysis(a)
   return { targets: entries.map((e) => e.existing), blocked: Object.values(limits).flatMap((x) => (x.blocked ? [x.blocked] : [])) }
 }
@@ -386,11 +390,16 @@ describe('场景 JSON：来历', () => {
     expect(uses(b, A).map((u) => [u.origin, u.instance ?? u.from?.instance]).sort()).toEqual([['fragment', ic], ['root', ia]].sort())
     await overwrite(b, H({ shift: 3, flat: true }))
   }, 60_000)
-  it('19 搬走换了层号、导出再导入、再搬回来：换回原号，能编辑，能覆盖', async () => {
-    const { b, A } = await imported({ flat: true }), B2 = await split(b, A)
-    expect((sceneOf(b, B2).levels as Row[])[0]!._id).not.toBe('b')
+  it('19 搬走换了层号、真导出地图包、导进空库、再搬回来：换回原号，能编辑，能覆盖', async () => {
+    const { b: old, A: A0 } = await imported({ flat: true }), B0 = await split(old, A0)
+    expect((sceneOf(old, B0).levels as Row[])[0]!._id).not.toBe('b')
+    expect(uses(old, B0)[0]!.from).toEqual({ instance: uses(old, A0)[0]!.instance, level: 'b' })
+    const bytes = await old.map.exportCampaign([A0, B0].map((sid) => ({ id: sid, base: true, notes: true, state: false })))
+    const b = await started(), pkg = await b.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave'))
+    await b.map.placeMapPackage(pkg!, [A0, B0])
+    const A = idOfName(b, '大厅'), B2 = idOfName(b, '楼上')
+    for (const sid of [A, B2]) { await stand(b, sid); for (const [k] of [...b.map.sourceErrors]) await b.map.rebuildSource(k) }
     expect(uses(b, B2)[0]!.from).toEqual({ instance: uses(b, A)[0]!.instance, level: 'b' })
-    b.load(b.raw()); await stand(b, B2)
     await merge(b, B2, A)
     expect((sceneOf(b, A).levels as Row[]).map((l) => l._id).sort()).toEqual(['a', 'b'])
     await rename(b, A, 'notes', id('pb'), '搬回来改的')
@@ -447,7 +456,7 @@ describe('场景 JSON：来历', () => {
     const a = (await b.map.analyzeBatch(H({ shift: 3 }) as never)).analysis!
     const plan = b.map.buildPlan(a, { mode: 'new', atlas: { id: b.map.atlasList[0]!._id }, parent: null, name: '' } as never)
     plan.vtt = { [plan.maps[0]!.key]: 'overwrite' } as never
-    plan.vttSeen = Object.fromEntries(Object.entries(await b.map.overwriteLimits(a, plan) as Record<string, { seen: string }>).map(([k, v]) => [k, v.seen]))
+    await looked(b, a, plan)
     await act(b, A)
     mine(b)
     const before = b.raw()
@@ -482,6 +491,9 @@ describe('场景 JSON：来历', () => {
     const root = (sid: string): string => uses(b, sid).find((u) => u.origin === 'root')!.instance
     expect(root(A)).not.toBe(root(C))
     const [ia, ic] = [root(A), root(C)]
+    // 四处同号图钉各改各的名字，互相搬完一个都不串
+    const said: Array<[string, 'notes', string, string]> = [[A, 'notes', id('pa'), '大厅一层改的'], [C, 'notes', id('pa'), '别馆一层改的'], [A2, 'notes', id('pb'), '大厅二层改的'], [C2, 'notes', id('pb'), '别馆二层改的']]
+    for (const [sid, kind, oid, n] of said) await rename(b, sid, kind, oid, n)
     await merge(b, C2, A)
     await merge(b, A2, C)
     // 别人家的层进来：不占原号、带着各自的来历、原来那张图的固定编号不变
@@ -490,6 +502,7 @@ describe('场景 JSON：来历', () => {
       expect(uses(b, sid).filter((u) => u.origin === 'fragment').map((u) => u.from)).toEqual([{ instance: from, level: 'b' }])
     }
     expect([root(A), root(C)]).toEqual([ia, ic])
+    expect([await nameOf(b, A, 'notes', id('pa')), await nameOf(b, A, 'notes', id('pb')), await nameOf(b, C, 'notes', id('pa')), await nameOf(b, C, 'notes', id('pb'))]).toEqual(['大厅一层改的', '别馆二层改的', '别馆一层改的', '大厅二层改的'])
   }, 60_000)
   it('26 拆层后覆盖原图、删掉原图那一层、再把拆出的搬回来：认得回来，能编辑', async () => {
     const { b, A } = await imported({ flat: true }), B2 = await split(b, A)
@@ -500,20 +513,23 @@ describe('场景 JSON：来历', () => {
     await rename(b, A, 'notes', id('pb'), '认回来了')
     expect(await nameOf(b, A, 'notes', id('pb'))).toBe('认回来了')
   }, 60_000)
-  it('27 地图包放两次，各自拆层并回：副本之间不串', async () => {
-    const { b, A } = await imported({ flat: true })
-    const bytes = await b.map.exportCampaign([{ id: A, base: true, notes: true, state: false }])
-    const c = await started()
-    for (let i = 0; i < 2; i++) { mine(c); const pkg = await c.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave')); await c.map.placeMapPackage(pkg!, [A]) }
-    const [x, y] = scenes(c).map((s) => s._id as string)
-    const inst = (sid: string): string => uses(c, sid).find((u) => u.origin === 'root')!.instance
-    expect(inst(x!)).not.toBe(inst(y!))
-    const lvlB = (sid: string): string => levelNamed(c, sid, '二层')
-    await stand(c, x!); for (const [sid] of [...c.map.sourceErrors]) await c.map.rebuildSource(sid)
-    const x2 = await split(c, x!, lvlB(x!), '甲楼上')
-    expect(uses(c, x2)[0]!.from.instance).toBe(inst(x!))
-    await merge(c, x2, x!)
-    expect((sceneOf(c, x!).levels as Row[]).map((l) => l._id).sort()).toEqual(['a', 'b'])
+  it('27 两场景的地图包放两次，各自拆层并回：四张图的固定编号各不相同，改动不串', async () => {
+    const b = await started()
+    await put(b, [file('two.json', [hall({ flat: true }), hall({ flat: true, key: 'sceneOther000001', name: '别馆' })])])
+    const ids = [idOfName(b, '别馆'), idOfName(b, '大厅')], bytes = await b.map.exportCampaign(ids.map((sid) => ({ id: sid, base: true, notes: true, state: false })))
+    const c = await started(), sets: string[][] = []
+    for (let i = 0; i < 2; i++) { mine(c); const pkg = await c.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave')); sets.push((await c.map.placeMapPackage(pkg!, ids)).map((r) => r.map)) }
+    const all = sets.flat(), inst = (sid: string): string => uses(c, sid).find((u) => u.origin === 'root')!.instance
+    expect(new Set(all.map(inst)).size).toBe(4)
+    for (const sid of all) { await stand(c, sid); for (const [k] of [...c.map.sourceErrors]) await c.map.rebuildSource(k) }
+    const up = new Map<string, string>()
+    for (const [i, sid] of all.entries()) { up.set(sid, await split(c, sid, 'b', `楼上${i}`)); await rename(c, up.get(sid)!, 'notes', id('pb'), `第${i}份改的`); expect(uses(c, up.get(sid)!)[0]!.from).toEqual({ instance: inst(sid), level: 'b' }) }
+    for (const sid of all) await merge(c, up.get(sid)!, sid)
+    for (const [i, sid] of all.entries()) {
+      expect((sceneOf(c, sid).levels as Row[]).map((l) => l._id).sort()).toEqual(['a', 'b'])
+      expect(await nameOf(c, sid, 'notes', id('pb'))).toBe(`第${i}份改的`)
+      expect(uses(c, sid).map((u) => u.origin)).toEqual(['root'])
+    }
   }, 90_000)
 })
 
@@ -528,21 +544,23 @@ const fresh = async (shift: number): Promise<Row> => shape(scenes((await keep(sh
 
 /** 用户把原图里来源带来的墙全挪走：覆盖成功的话会回到原件。 */
 const spoil = (b: B, sid: string): void => b.touch((m) => { for (const w of m.scenes.find((x: Row) => x._id === sid).walls) if (w._id !== id('mywall')) w.c = [9, 9, 99, 99] })
+/** UVTT 每次覆盖层号都是新的：拆出去那层记的「原来是哪一层」跟着换（§5.7），除了这一格逐字比。 */
+const bar = (b: B, sid: string): string => JSON.stringify(JSON.parse(whole(b, sid)), (k, v) => (k === 'from' ? { instance: v.instance } : v))
 describe('UVTT', () => {
   it('1 拆层、再导覆盖：只换原图', async () => {
-    const { b, A, up } = await keep(), B2 = await split(b, A, up), other = whole(b, B2)
+    const { b, A, up } = await keep(), B2 = await split(b, A, up), other = bar(b, B2)
     expect.soft((await preview(b, K())).targets).toEqual([A])
     spoil(b, A); await overwrite(b, K())
-    expect.soft(whole(b, B2)).toBe(other)
+    expect.soft(bar(b, B2)).toBe(other)
     expect(shape(sceneOf(b, A))).toEqual(await fresh(0))
   }, 30_000)
   it('2 搬进自己的图、再导覆盖：自己的图逐字节不变', async () => {
     const { b, A, up } = await keep(), own = await ownMap(b)
     await move(b, A, up, own)
-    const kept = whole(b, own)
+    const kept = bar(b, own)
     expect.soft((await preview(b, K())).targets).toEqual([A])
     spoil(b, A); await overwrite(b, K())
-    expect.soft(whole(b, own)).toBe(kept)
+    expect.soft(bar(b, own)).toBe(kept)
     expect(shape(sceneOf(b, A))).toEqual(await fresh(0))
   }, 30_000)
   it('4 别处的楼层搬进来、再导覆盖：外来楼层和内容都在', async () => {
@@ -575,4 +593,192 @@ describe('UVTT', () => {
     expect.soft(whole(b, own)).toBe(kept)
     expect(shape(sceneOf(b, A))).toEqual(await fresh(0))
   }, 30_000)
+})
+
+// ───── §5.9 复议的 7 个反例：先红后绿 ─────
+describe('复议反例', () => {
+  const OTHER = 'sceneOther000001'
+  const two = (o: Parameters<typeof hall>[0] = {}): In[] => [file('two.json', [hall({ flat: true, ...o }), hall({ flat: true, ...o, key: OTHER, name: '别馆' })])]
+  const usesOn = (b: B, sid: string): Row[] => (b.raw().sources as Row[]).flatMap((s) => (s.uses as Row[]).filter((u) => u.scene === sid))
+  const wallOf = (b: B, sid: string, wid: string): Row | undefined => ((sceneOf(b, sid).walls ?? []) as Row[]).find((w) => w._id === wid)
+  it('反例 1 一个文件两个场景、图钉同号：改了乙图的，再拆甲图，乙图的改动一个不少', async () => {
+    const b = await started(); await put(b, two())
+    const A = idOfName(b, '大厅'), C = idOfName(b, '别馆')
+    await rename(b, C, 'notes', id('pb'), '乙图改的'); await rename(b, C, 'drawings', id('db'), '乙图绘图')
+    const kept = JSON.stringify(sceneOf(b, C))
+    const A2 = await split(b, A)
+    expect(await nameOf(b, C, 'notes', id('pb'))).toBe('乙图改的')
+    expect(await nameOf(b, C, 'drawings', id('db'))).toBe('乙图绘图')
+    expect(await nameOf(b, A2, 'notes', id('pb'))).toBe('图钉b')
+    await merge(b, A2, A)
+    expect(await nameOf(b, C, 'notes', id('pb'))).toBe('乙图改的')
+    expect(JSON.stringify(sceneOf(b, C))).toBe(kept)
+  }, 60_000)
+  it('反例 2 用户的墙和原件的图钉同号：覆盖后墙还在', async () => {
+    const { b, A } = await imported(), own = { _id: id('pa'), c: [3, 3, 33, 33], levels: ['a'] }
+    b.touch((m) => { m.scenes.find((s: Row) => s._id === A).walls.push(own) })
+    await overwrite(b, H({ shift: 3 }))
+    expect(wallOf(b, A, id('pa'))).toEqual(own)
+    expect((sceneOf(b, A).notes as Row[]).filter((n) => n._id === id('pa')).map((n) => n.x)).toEqual([113])
+  }, 30_000)
+  it('反例 3 原件没有楼层表、用户加了一层：覆盖后那层和上面的墙都在', async () => {
+    const plain = (d = 0): Row => { const { levels: _l, ...r } = hall({ shift: d, flat: true }); return { ...r, background: { src: 'https://img.test/a.png' }, ...Object.fromEntries(COLS.map((c) => [c, (r[c] as Row[]).map((x) => ({ ...x, levels: [] }))])) } }
+    const b = await started(); await put(b, [file('plain.json', plain())])
+    const A = idOfName(b, '大厅'), attic = { _id: id('attic'), name: '阁楼', sort: 5, background: { src: 'https://img.test/mine.png' } }, wall = { _id: id('mywall'), c: [1, 1, 2, 2], levels: [attic._id] }
+    b.touch((m) => { const s = m.scenes.find((x: Row) => x._id === A); s.levels.push(attic); s.walls.push(wall) })
+    await overwrite(b, [file('plain.json', plain(3))])
+    expect((sceneOf(b, A).levels as Row[]).find((l) => l._id === attic._id)).toEqual(attic)
+    expect(wallOf(b, A, wall._id)).toEqual(wall)
+    expect(wallOf(b, A, id('wa'))!.c).toEqual([13, 13, 103, 13])
+  }, 30_000)
+  it('反例 4 UVTT 原件没有墙灯、用户加了墙和灯：覆盖后都在', async () => {
+    const bare = (): In[] => [file('Bare_Lvl1.dd2vtt', { ...dd(1), line_of_sight: [], lights: [] })]
+    const b = await started(); await put(b, bare())
+    const s = scenes(b)[0]!, wall = { _id: id('mywall'), c: [1, 1, 2, 2], levels: [s.levels[0]._id] }, light = { _id: id('mylight'), x: 3, y: 4 }
+    b.touch((m) => { m.scenes[0].walls = [wall]; m.scenes[0].lights = [light] })
+    await overwrite(b, bare())
+    const after = sceneOf(b, s._id), level = after.levels[0]._id
+    expect(after.walls).toEqual([{ ...wall, levels: [level] }])
+    expect(after.lights).toEqual([light])
+  }, 30_000)
+  it('反例 5 原图的二层并进副本，再覆盖副本：撞号先拦下，写明是哪几件，零写入', async () => {
+    const { b, A } = await imported({ flat: true })
+    await put(b, H({ flat: true }), 'copy')
+    const C = scenes(b).find((s) => s._id !== A)!._id
+    await split(b, C, 'b', '副本的楼上')
+    await merge(b, await split(b, A, 'b', '原图的楼上'), C)
+    const before = b.raw(), p = await preview(b, H({ shift: 3, flat: true }))
+    expect(p.targets).toEqual([C])
+    expect(p.blocked.join()).toMatch(/同编号/)
+    expect(p.blocked.join()).toContain('图钉b')
+    await expect(put(b, H({ shift: 3, flat: true }), 'overwrite')).rejects.toThrow(/同编号/)
+    expect(b.raw()).toEqual(before)
+  }, 60_000)
+  it('反例 6 两层 UVTT 只更新二层的文件：覆盖后仍是两层，二层是新的', async () => {
+    const { b, A } = await keep(), next = [K()[0]!, file('Keep_Lvl2.dd2vtt', dd(2, 3))]
+    await overwrite(b, next)
+    const fresh = await started(); await put(fresh, next)
+    expect(scenes(b)).toHaveLength(1)
+    expect(shape(sceneOf(b, A))).toEqual(shape(scenes(fresh)[0]!))
+    expect(usesOn(b, A).filter((u) => u.as === 'base')).toHaveLength(2)
+  }, 30_000)
+  it.each([['甲乙拆', [0, 1, 2]], ['乙甲拆', [1, 0, 2]], ['拆乙甲', [2, 1, 0]]] as const)('反例 7 两场景文件，拆层后三张一起导出（%s）、导进空库：拆出的那张认得回原图', async (_n, order) => {
+    const b = await started(); await put(b, two())
+    const A = idOfName(b, '大厅'), C = idOfName(b, '别馆'), A2 = await split(b, A)
+    await rename(b, A2, 'notes', id('pb'), '拆出后改的')
+    const ids = order.map((i) => [A, C, A2][i]!)
+    const bytes = await b.map.exportCampaign(ids.map((sid) => ({ id: sid, base: true, notes: true, state: false })))
+    const c = await started(), pkg = await c.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave'))
+    await c.map.placeMapPackage(pkg!, ids)
+    const [x, y, z] = ['大厅', '别馆', '楼上'].map((n) => idOfName(c, n)) as [string, string, string]
+    const inst = (sid: string): string => usesOn(c, sid).find((u) => u.origin === 'root')!.instance
+    expect(inst(x)).not.toBe(inst(y))
+    expect(usesOn(c, z).find((u) => u.origin === 'fragment')!.from).toEqual({ instance: inst(x), level: 'b' })
+    for (const sid of [x, z]) { await stand(c, sid); for (const [k] of [...c.map.sourceErrors]) await c.map.rebuildSource(k) }
+    await merge(c, z, x)
+    expect((sceneOf(c, x).levels as Row[]).map((l) => l._id).sort()).toEqual(['a', 'b'])
+    expect(await nameOf(c, x, 'notes', id('pb'))).toBe('拆出后改的')
+    expect(usesOn(c, x).map((u) => u.origin)).toEqual(['root'])
+  }, 90_000)
+  // ───── 随机连续操作翻出来的（tests/unit/map-ownership-ledger.test.ts），最短的一串 ─────
+  it('随机 1 搬进来的外来楼层再搬回去：不给本图自己的来源多开一条记录，图钉和绘图还能改', async () => {
+    const b = await started(); await put(b, two())
+    const A = idOfName(b, '大厅'), C = idOfName(b, '别馆')
+    await split(b, A, 'b', '大厅的二层')
+    const there = await move(b, C, 'b', A)
+    expect(usesOn(b, A).map((u) => u.origin).sort()).toEqual(['fragment', 'root'])
+    await move(b, A, there, C)
+    expect(usesOn(b, C).map((u) => u.origin)).toEqual(['root'])
+    expect(usesOn(b, A).map((u) => u.origin)).toEqual(['root'])
+    await rename(b, C, 'drawings', id('db'), '搬回来改的')
+    expect(await nameOf(b, C, 'drawings', id('db'))).toBe('搬回来改的')
+  }, 30_000)
+  it('随机 2 整个战役搬进空库（原场景号和新图号对调过）、再导覆盖：来源还找得到原件，能改、能再覆盖', async () => {
+    const b = await started(); await put(b, two())
+    const [A, C] = [idOfName(b, '大厅'), idOfName(b, '别馆')], bytes = await b.map.exportCampaign([A, C].map((sid) => ({ id: sid, base: true, notes: true, state: false })))
+    const c = await started(), pkg = await c.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave'))
+    await c.map.placeMapPackage(pkg!, [A, C])
+    const x = idOfName(c, '大厅')
+    await put(c, H({ shift: 4, flat: true }), 'overwrite')
+    expect(usesOn(c, x).map((u) => [u.origin, u.part])).toEqual([['root', 'sceneHall0000001']])
+    await rename(c, x, 'notes', id('pa'), '覆盖后改的')
+    await overwrite(c, H({ shift: 5, flat: true }))
+    expect(contents(sceneOf(c, x))).toEqual(contents(hall({ shift: 5, flat: true })))
+  }, 60_000)
+  it('随机 3 只有一层的 UVTT 改了墙再覆盖：预览不误报「会去掉」，自己的东西不挪层', async () => {
+    const one = (shift = 0): In[] => [file('Shed_Lvl1.dd2vtt', dd(1, shift))]
+    const b = await started(); await put(b, one())
+    mine(b)
+    const a = (await b.map.analyzeBatch(one() as never)).analysis!, plan = b.map.buildPlan(a, { mode: 'new', atlas: { id: b.map.atlasList[0]!._id }, parent: null, name: '' } as never)
+    const p = Object.values(await b.map.overwritePlans(a, plan))[0]!
+    expect([p.dropped, p.notes, p.blocked]).toEqual([[], [], undefined])
+    await b.map.discardAnalysis(a)
+  }, 30_000)
+  it('随机 4 两层 UVTT 拆走二层、整栋覆盖、删掉新的二层、再把拆走的并回：认得回来，换成现在的层号', async () => {
+    const { b, A, up } = await keep(), B2 = await split(b, A, up)
+    await overwrite(b, K())
+    const now = (sceneOf(b, A).levels as Row[]).at(-1)!._id
+    expect(usesOn(b, B2).map((u) => u.from.level)).toEqual([now, now])
+    b.touch((m) => { const s = m.scenes.find((q: Row) => q._id === A); s.levels = s.levels.filter((l: Row) => l._id !== now); for (const k of ['walls', 'lights']) s[k] = s[k].filter((q: Row) => !q.levels.includes(now)); m.sources = m.sources.filter((q: Row) => !q.uses.some((u: Row) => u.scene === A && u.level === now)) })
+    await merge(b, B2, A)
+    expect((sceneOf(b, A).levels as Row[]).map((l) => l._id)).toContain(now)
+    expect(usesOn(b, A).every((u) => u.origin === 'root')).toBe(true)
+  }, 30_000)
+  it('随机 5 拆走二层、覆盖成没有二层的新文件、再把拆走的并回：当外来楼层，不冒充原件的', async () => {
+    const { b, A, up } = await keep(), B2 = await split(b, A, up), next = [K()[0]!, file('Keep_Lvl2.dd2vtt', dd(2, 3))]
+    await overwrite(b, next)
+    expect(usesOn(b, B2).every((u) => u.from === undefined)).toBe(true)
+    await merge(b, B2, A)
+    expect((sceneOf(b, A).levels as Row[])).toHaveLength(3)
+    expect(usesOn(b, A).filter((u) => u.origin === 'fragment').length).toBeGreaterThan(0)
+  }, 30_000)
+
+  it('随机 6 自己的楼层都搬走了、只剩搬进来的一层，再整张并走：整图记录不挂到别家的层上，那层仍归原主', async () => {
+    const { b, A } = await imported({ flat: true })
+    await put(b, [file('other.json', hall({ flat: true, key: OTHER, name: '别馆' }))])
+    const C = idOfName(b, '别馆')
+    await split(b, C, 'b', '别馆二层'); await split(b, A, 'b', '大厅二层')
+    b.touch((m) => { const s = m.scenes.find((q: Row) => q._id === C); for (const k of COLS) for (const x of s[k]) x._id = id(`z${String(x._id).slice(0, 2)}`) }) // 别馆一层换号，免得和大厅一层撞
+    spare(b, A)
+    const there = await move(b, A, 'a', C)
+    await split(b, C, 'a', '别馆一层')
+    expect((sceneOf(b, C).levels as Row[]).map((l) => l._id)).toEqual([there])
+    await merge(b, C, A)
+    expect(usesOn(b, A).map((u) => u.origin)).toEqual(['root'])
+    expect((sceneOf(b, A).levels as Row[]).map((l) => l._id)).toContain('a')
+    await rename(b, A, 'notes', id('pa'), '回来改的')
+    expect(await nameOf(b, A, 'notes', id('pa'))).toBe('回来改的')
+  }, 60_000)
+  it('随机 7 自己的楼层搬走了、还留着每层都有的东西，再并到别家：拦下写明，零写入', async () => {
+    const { levels: _l, ...bare } = hall({ flat: true }), plain = { ...bare, _id: OTHER, name: '平房', background: { src: 'https://img.test/a.png' }, ...Object.fromEntries(COLS.map((k) => [k, []])), notes: [{ _id: id('every'), x: 5, y: 5, text: '到处都有', levels: [] }] }
+    const { b, A } = await imported({ flat: true }); await put(b, [file('plain.json', plain)])
+    const P = idOfName(b, '平房')
+    await rename(b, P, 'notes', id('every'), '改过的名字')
+    await move(b, A, 'b', P); await split(b, P, sceneOf(b, P).levels[0]._id, '平房一层')
+    const before = b.raw()
+    await expect(merge(b, P, A)).rejects.toThrow(/自己的楼层已经搬走了.*到处都有/)
+    expect(b.raw()).toEqual(before)
+    expect(await nameOf(b, P, 'notes', id('every'))).toBe('改过的名字')
+  }, 60_000)
+  it('随机 8 拆走二层改名、原图换成没有那个图钉的新文件、去掉新二层再把旧的并回：当外来楼层，改的名字还在', async () => {
+    const { b, A } = await imported({ flat: true }), B2 = await split(b, A)
+    await rename(b, B2, 'notes', id('pb'), '旧二层改的')
+    const next = hall({ flat: true, shift: 3 }); next.notes = next.notes.filter((x: Row) => x._id !== id('pb'))
+    await overwrite(b, [file('hall.json', next)])
+    b.touch((m) => { const s = m.scenes.find((q: Row) => q._id === A); s.levels = s.levels.filter((l: Row) => l._id !== 'b'); for (const k of COLS) s[k] = s[k].filter((x: Row) => !x.levels.includes('b')) })
+    await merge(b, B2, A)
+    expect(usesOn(b, A).map((u) => u.origin).sort()).toEqual(['fragment', 'root'])
+    expect(await nameOf(b, A, 'notes', id('pb'))).toBe('旧二层改的')
+    await rename(b, A, 'notes', id('pb'), '并回后又改')
+    expect(await nameOf(b, A, 'notes', id('pb'))).toBe('并回后又改')
+  }, 60_000)
+
+  it('源码检查：归属只在 ownership.ts 判断，写身份的地方只有这几处', () => {
+    const files = ['src/core/map', 'src/stores'].flatMap((dir) => readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(ts|vue)$/.test(f)).map((f) => `${dir}/${f}`)).filter((f) => f !== 'src/core/map/content/ownership.ts')
+    const code = (f: string): string => readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
+    // journal.ts 的 origin 是笔记从哪来，不是来源归属
+    expect(files.filter((f) => f !== 'src/core/map/journal.ts' && /\.origin\s*[!=]==\s*'(root|fragment|attachment)'|![\w.]+\.origin\b(?![.!?])|\.instance\b|\.from\??\.(instance|level)\b|origin:\s*'(root|fragment|attachment)'/.test(code(f)))).toEqual([])
+    const writes = files.filter((f) => /\b(importedAs|relocated)\(/.test(code(f)))
+    expect(writes.sort()).toEqual(['src/core/map/base-combo.ts', 'src/core/map/content/plan-uses.ts', 'src/core/map/file-ops.ts'])
+  })
 })

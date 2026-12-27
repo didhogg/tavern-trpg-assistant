@@ -4,7 +4,7 @@
 import { useKeyOf, type SourceDoc } from '../sources/records'
 import type { LayerSetting, SourceUse } from '../sources/types'
 import { baseSource } from './bases'
-import { isVttReader } from './ownership'
+import { importedAs, isVttReader } from './ownership'
 import { docId } from '../ids'
 import type { ImportAnalysis } from './import'
 import type { ImportPlan, Ref } from './plan'
@@ -34,11 +34,7 @@ export function sourceUses(a: ImportAnalysis, plan: ImportPlan, ids: UseIds): Ma
   const unused = (keys: readonly string[], source: string): Record<string, LayerSetting> => { const chosen = new Set(keys.filter((k) => baseSource(k) === source).map(ids.baseItem)); return Object.fromEntries((ids.basesOf?.(source) ?? []).filter((i) => !chosen.has(i)).map((i) => [i, { removed: true, purged: true }])) }
   /** VTT 原件：为这次新建的图放的 = 整图（root）；放到已有的图上 = 挂上去的（attachment）。别的格式不写。 */
   const instances = new Map(plan.maps.map((m) => [m.key, docId()]))
-  const origin = (source: string, map: Ref | null): { origin?: 'root' | 'attachment'; instance?: string } => {
-    if (!isVttReader(a.docs.find((d) => d.id === source)?.reader)) return {}
-    const instance = map && 'key' in map ? instances.get(map.key) : undefined
-    return instance ? { origin: 'root', instance } : { origin: 'attachment' }
-  }
+  const origin = (source: string, map: Ref | null): ReturnType<typeof importedAs> | Record<string, never> => (isVttReader(a.docs.find((d) => d.id === source)?.reader) ? importedAs(map && 'key' in map ? instances.get(map.key) : undefined) : {})
   for (const m of plan.maps) if (m.fvtt) use(m.fvtt.source, { as: 'data', scene: ids.fvttMap(m.key), part: m.fvtt.scene, ...origin(m.fvtt.source, { key: m.key }) })
   for (const l of plan.levels) {
     const scene = ids.map(l.map)

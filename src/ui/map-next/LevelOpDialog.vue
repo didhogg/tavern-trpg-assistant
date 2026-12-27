@@ -58,6 +58,8 @@ const name = ref('')
 const atlasPick = ref<string>('')
 const parentPick = ref<string>(TOP)
 const touched = ref(false)
+// 这一层是谁的、能不能并回要看两张图的原件清单：先读好，「会发生什么」才和真搬时一样
+watch(pick, (to) => { void map.loadOriginals([props.scene, ...(to ? [to] : [])]) }, { immediate: true })
 onMounted(() => {
   if (props.mode !== 'split') return
   name.value = `${srcName.value} · ${levelName.value}`.slice(0, NAME_MAX)

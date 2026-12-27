@@ -2,6 +2,7 @@
 //   每份底图 = 挂在这一层的底图用途（SourceUse as = base）里的一个底图子层：一份文件可以有好几张（uMap 的底图和叠加层、WMTS）。
 //   重叠顺序（0 = 最上面）、是谁的备用（backupOf）记在这个子层的设置上。界面、画布都从 basePartsOn 问，不自己翻用途。
 //   关系只按来源编号 / 图 / 层级编号存，改文件名、复制、存回地图库、导出再导入都不会断。
+import { relocated } from './content/ownership'
 import { levelsOf, mapBlockOf, pluginFlags, backgroundOf, playerImageOf } from './data'
 import { versionsOf } from './versions'
 import { patchSource, settingOf, useKeyOf, type SourceDoc } from './sources/records'
@@ -140,8 +141,8 @@ export function moveBase(raw: unknown, key: string, from: { scene: string; level
     // 同一份来源里没搬走的那几张，在新的一处都记「去掉」
     const view: Record<string, LayerSetting> = existing ? { ...(existing.view ?? {}) } : Object.fromEntries(all.filter((i) => i !== part.item).map((i) => [i, { removed: true, purged: true }]))
     if (Object.keys(own).length) view[part.item] = own as LayerSetting; else delete view[part.item]
-    const was = s.uses.find((u) => useKeyOf(u) === uk)?.origin, origin = was && to.scene !== from.scene ? 'attachment' as const : was
-    const moved: SourceUse = { as: 'base', scene: to.scene, level: to.level, ...(origin ? { origin } : {}), ...(Object.keys(view).length ? { view } : {}) }
+    const was = s.uses.find((u) => useKeyOf(u) === uk)
+    const moved = relocated(s.reader, existing ?? was, { as: 'base', scene: to.scene, level: to.level, ...(Object.keys(view).length ? { view } : {}) }, false)
     const stay = basePartsOn([s], from.scene, from.level, items).some((p) => p.item !== part.item)
     const uses = existing ? s.uses.map((u) => (u === existing ? moved : u)) : stay ? [...s.uses, moved] : s.uses.map((u) => (useKeyOf(u) === uk ? moved : u))
     return { ...s, uses: existing && !stay ? uses.filter((u) => useKeyOf(u) !== uk) : uses }

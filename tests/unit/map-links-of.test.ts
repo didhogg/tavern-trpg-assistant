@@ -145,14 +145,14 @@ describe('删掉、复制、搬走', () => {
   })
   it('搬一层：撞号换了编号的那一层、搬走的图块，关联、挂接、正文都跟着', () => {
     const w = world(); w.noteLinks = [{ holder: TILE, note: 'N' }]; w.journal = [{ _id: 'N', name: 'N', pages: [{ _id: 'p', flags: { [F]: { entries: [linkTag('床', { kind: 'embedded', scene: A, field: 'tiles', id: T1 }), linkTag('楼上', { kind: 'embedded', scene: A, field: 'levels', id: L2 })] } } }] }]
-    const r = moveLevel(w, A, L2, B), rows = r.map.relLinks as Row[]; expect(r.level).not.toBe(L2)
+    const r = moveLevel(w, A, L2, B, new Map()), rows = r.map.relLinks as Row[]; expect(r.level).not.toBe(L2)
     expect(rows[1]).toEqual({ holder: { ...TILE, scene: B }, type: 'entity', to: BUBBLE, say: '床底下' }); expect(rows[2]).toEqual({ holder: f('b2', 'LB'), type: 'entity', to: { kind: 'scene', scene: B, level: r.level } }); expect(r.map.noteLinks).toEqual([{ holder: { ...TILE, scene: B }, note: 'N' }])
     expect(mentionKeys(r.map.journal)).toEqual([refKey({ ...TILE, scene: B }), refKey({ kind: 'scene', scene: B, level: r.level })])
   })
   it('整张并进另一张：指着原图的改指目标图，说明还在；变成自己指自己的没有了', () => {
     const w = world(), solo = 'sceneC0000000000'; w.scenes = [...w.scenes as Row[], { _id: solo, name: '丙', width: 10, height: 10, levels: [{ _id: L1, name: '一层' }], flags: { [F]: { relatedPlaces: ['LB/b1', `scene:${B}`] } } }]
     w.relLinks = [{ holder: WHO, type: 'entity', to: { kind: 'scene', scene: solo }, say: '常去' }, { holder: { kind: 'scene', scene: solo }, type: 'entity', to: { kind: 'scene', scene: B } }]; w.noteLinks = [{ holder: { kind: 'scene', scene: solo }, note: 'N' }]
-    const m = mergeMapPlan(w, solo, B).map; expect(m.relLinks).toEqual([{ holder: WHO, type: 'entity', to: { kind: 'scene', scene: B }, say: '常去' }]); expect(m.noteLinks).toEqual([{ holder: { kind: 'scene', scene: B }, note: 'N' }]); expect(keys(m, { kind: 'scene', scene: B }).sort()).toEqual([refKey(WHO), refKey(f('b1', 'LB'))].sort())
+    const m = mergeMapPlan(w, solo, B, new Map()).map; expect(m.relLinks).toEqual([{ holder: WHO, type: 'entity', to: { kind: 'scene', scene: B }, say: '常去' }]); expect(m.noteLinks).toEqual([{ holder: { kind: 'scene', scene: B }, note: 'N' }]); expect(keys(m, { kind: 'scene', scene: B }).sort()).toEqual([refKey(WHO), refKey(f('b1', 'LB'))].sort())
   })
 })
 

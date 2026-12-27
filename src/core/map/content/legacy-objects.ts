@@ -4,6 +4,7 @@
 import { mergeDiff, clone } from '../../saves/state'
 import { DELETED, editKey, parseEditKey, settingOf, useKeyOf, type SourceDoc } from '../sources/records'
 import type { SourceUse } from '../sources/types'
+import { claimsObjects } from './ownership'
 import { parseSourceLayerId, sourceLayerId } from './views'
 
 type Row = Record<string, unknown>
@@ -14,7 +15,7 @@ const vtt = new WeakMap<object, Map<string, SourceUse[]>>()
 function vttSources(sources: unknown): Map<string, SourceUse[]> {
   if (!Array.isArray(sources)) return new Map()
   let m = vtt.get(sources)
-  if (!m) { m = new Map(sources.flatMap((s): Array<[string, SourceUse[]]> => (isRow(s) && typeof s.id === 'string' && (s.reader === 'fvtt' || s.reader === 'uvtt') && Array.isArray(s.uses) ? [[s.id, s.uses.filter((u) => isRow(u) && u.origin !== 'attachment') as unknown as SourceUse[]]] : []))); vtt.set(sources, m) }
+  if (!m) { m = new Map(sources.flatMap((s): Array<[string, SourceUse[]]> => (isRow(s) && typeof s.id === 'string' && (s.reader === 'fvtt' || s.reader === 'uvtt') && Array.isArray(s.uses) ? [[s.id, s.uses.filter((u) => isRow(u) && claimsObjects(u)) as unknown as SourceUse[]]] : []))); vtt.set(sources, m) }
   return m
 }
 function legacy(sources: unknown, layerId: string): { scene: string; field: string } | null {
@@ -48,8 +49,6 @@ export function legacyKeyIndex<L extends { id: string; features: ReadonlyArray<{
   return out
 }
 export const objectKey = (scene: string, collection: string, id: string): string => `${scene}|${collection}|${id}`
-/** 这张图挂着带场景物件的来源。 */
-export const coveredByVtt = (sources: unknown, scene: string): boolean => [...vttSources(sources).values()].some((uses) => uses.some((u) => u.as === 'data' && u.scene === scene))
 /** 指着旧数据层里一件的键 → 指着那个场景物件；别的原样交回。 */
 export function objectRefOf<T extends { kind: string }>(sources: unknown, ref: T): T | { kind: 'embedded'; scene: string; field: string; id: string } {
   const r = ref as unknown as { kind: string; layer?: string; feature?: string }

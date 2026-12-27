@@ -1,6 +1,6 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
-import { levelsOfObject, ownerKeys } from '../core/map/content/ownership'
+import { ownershipOf, type Ownership } from '../core/map/content/ownership'
 import { effectiveIcon } from '../core/map/icon-resolve'
 import { shownColor } from '../core/map/layer-draw'
 import { bookOfScene, noteBooks, sameBook, type Book } from '../core/map/book-origin'
@@ -96,7 +96,7 @@ import { iconPxOf, readPointIcon, type PointIcon } from '../core/map/point-icon'
 import { docId } from '../core/map/ids'
 import { cellSizeOf, DEFAULT_SCALE, gridOf, gridState, snapToGrid, turnIn, withGrid, withGridState, type ExactGrid, type GridSpec } from '../core/map/grid'
 import { nearestPointOf, SCENE_NEARBY, sceneThings, sceneView, unlisted, upgradeMarks, type Faces, type PinLook } from '../core/map/scene-view'
-import { coveredByVtt, isLegacyObjectLayer, legacyEdits, legacyKeyIndex, legacyRefsOf, objectKey, presentRef } from '../core/map/content/legacy-objects'
+import { isLegacyObjectLayer, legacyEdits, legacyKeyIndex, legacyRefsOf, objectKey, presentRef } from '../core/map/content/legacy-objects'
 import { resolveSceneObject, type ResolvedObject } from '../core/map/scene-object'
 import type { FeatureHit } from './map-sources'
 import { readNoteLinks } from '../core/map/note-links'
@@ -815,13 +815,13 @@ export const useMapStore = defineStore('map', () => {
   /** 现在画布正看着这一层吗（搬走后要跟过去，不黑屏）。 */
   const viewingLevel = (sceneId: string, levelId: string): boolean => current.value?._id === sceneId && level.value?._id === levelId
   /** 搬 / 拆 / 并 前的「只算不写」（设计 A5「会发生什么」）：数字和拦截原因就是真搬时算的那一次。 */
-  const levelMoveImpactOf = (from: string, levelId: string, to: string) => levelMoveImpact(raw.value, from, levelId, to)
-  const splitImpactOf = (from: string, levelId: string) => splitImpact(raw.value, from, levelId)
+  const levelMoveImpactOf = (from: string, levelId: string, to: string) => levelMoveImpact(raw.value, from, levelId, to, importApi.originals.value)
+  const splitImpactOf = (from: string, levelId: string) => splitImpact(raw.value, from, levelId, importApi.originals.value)
   const mergeMapBlockerOf = (from: string, into: string): string | null => mergeMapBlocker(raw.value, from, into)
   function mergeMapImpactOf(from: string, into: string) {
     const why = mergeMapBlocker(raw.value, from, into)
     if (why) return { ok: false as const, why }
-    try { return { ok: true as const, plan: mergeMapPlan(raw.value, from, into) } } catch (e) { return { ok: false as const, why: e instanceof Error ? e.message : String(e) } }
+    try { return { ok: true as const, plan: mergeMapPlan(raw.value, from, into, importApi.originals.value) } } catch (e) { return { ok: false as const, why: e instanceof Error ? e.message : String(e) } }
   }
   /** 同一集同一上级下有没有叫这个名字的图（用户自己填的名字重名就拦；系统起的名字自动加（2））。 */
   function nameTakenUnder(atlas: string | null, parent: string | null, name: string): boolean {
@@ -833,9 +833,10 @@ export const useMapStore = defineStore('map', () => {
   /** 把一张图的一层搬到另一张已有的图。交回这一层在目标图里的编号、提示、自动改名；一次写入，6 秒内可撤销。 */
   async function moveLevelTo(from: string, levelId: string, to: string): Promise<{ level: string; warnings: string[]; renamed: { from: string; to: string } | null; followed: boolean }> {
     const snapshot = structuredClone(raw.value) as Record<string, unknown>
+    const originals = await importApi.loadOriginals([from, to])
     const levelName = levelNameOf(from, levelId), toName = sceneOrThrow(to).name
     const viewing = viewingLevel(from, levelId)
-    const r = moveLevel(raw.value, from, levelId, to, false, undefined, await importApi.originalLevels(from))
+    const r = moveLevel(raw.value, from, levelId, to, originals)
     const next = await settleScenes(r.map, r.touched)
     const was = local.value ? { scene: local.value.scene, atlas: local.value.atlas, levels: { ...local.value.levels } } : null
     write(() => next)
@@ -858,13 +859,14 @@ export const useMapStore = defineStore('map', () => {
     if (!name) throw new Error('新地图名称不能为空')
     if (name.length > 60) throw new Error('新地图名称最多 60 个字')
     if (nameTakenUnder(folder, parent, name)) throw new Error(`同一上级下已经有叫「${name}」的地图`)
+    const originals = await importApi.loadOriginals([from])
     const levelName = levelNameOf(from, levelId)
     const viewing = viewingLevel(from, levelId)
     const _id = docId()
     const data: Record<string, unknown> = { _id, name, folder, sort: endSort(raw.value, folder, parent), flags: flagsFor(parent, null), ...(src.width ? { width: src.width, height: src.height } : {}), ...(isObject((src as Record<string, unknown>).grid) ? { grid: structuredClone((src as Record<string, unknown>).grid) } : {}) }
     const fresh = await kernel({ kind: 'create', data, background: null })
     // 新图建出来自带的那一层空层先去掉（编号是官方固定的，和原图第一层同号），只留搬过来的那一层
-    const r = moveLevel(addScene(raw.value, { ...fresh, levels: [] }), from, levelId, _id, false, undefined, await importApi.originalLevels(from))
+    const r = moveLevel(addScene(raw.value, { ...fresh, levels: [] }), from, levelId, _id, originals)
     const scenes = (r.map.scenes as Record<string, unknown>[]).map((s) => (s._id === _id ? { ...s, initialLevel: r.level } : s))
     const next = await settleScenes({ ...r.map, scenes }, r.touched)
     const was = local.value ? { scene: local.value.scene, atlas: local.value.atlas, levels: { ...local.value.levels } } : null
@@ -882,8 +884,9 @@ export const useMapStore = defineStore('map', () => {
    */
   async function mergeMap(from: string, into: string): Promise<{ level: string; warnings: string[]; renamed: { from: string; to: string } | null }> {
     const snapshot = structuredClone(raw.value) as Record<string, unknown>
+    const originals = await importApi.loadOriginals([from, into])
     const fromName = sceneOrThrow(from).name, intoName = sceneOrThrow(into).name
-    const r = mergeMapPlan(raw.value, from, into, await importApi.originalLevels(from))
+    const r = mergeMapPlan(raw.value, from, into, originals)
     const next = await settleScenes(r.map, [into, ...r.movedUp])
     const was = local.value ? { scene: local.value.scene, atlas: local.value.atlas, levels: { ...local.value.levels } } : null
     const viewing = current.value?._id === from
@@ -915,7 +918,9 @@ export const useMapStore = defineStore('map', () => {
     return [...ids]
   })
   const src = useMapSources({ app, raw, wanted, positions: computed(() => view.value.positions), scenes, write, readOnly, areas: (pack, prop, corpus, areas) => areasInCorpus(libSvc(), pack, prop as CorpusProp, corpus, areas) })
-  const { areaAlias, sources, sourceErrors, sourceLayerViews, ensureSources, rebuildSource, tableLayers } = src
+  const { areaAlias, sources, sourceErrors, sourceLayerViews, rebuildSource, tableLayers } = src
+  /** 读这张图的来源；归属要看的场景原件清单一起读出来。 */
+  const ensureSources: typeof src.ensureSources = async (id, opts) => { await Promise.all([src.ensureSources(id, opts), importApi.loadOriginals([id])]) }
   /** 全部图层（所有图；新来源只含已打开目录的；没整层读的子层只有按编号取出的几个要素，count 是真实总数）。 */
   /** 限知：设了秘密的要素整个不出现（画布、搜索、附近、计数都读这一份）；没有秘密的图层原样不复制。 */
   const allLayers = computed(() => {
@@ -1697,12 +1702,18 @@ export const useMapStore = defineStore('map', () => {
   /** 整张图这个视角看得见的东西。 */
   const thingsOf = (sceneId: string): ReturnType<typeof sceneThings> => sceneThings(byId.value.get(sceneId), { limited: limitedNow() }, facesOf(sceneId))
   /** 这件东西是谁、怎么打开、改到哪里（core/map/scene-object.ts，只此一处）。 */
-  /** 场景原件里这一件写的楼层。 */
-  const levelsOfDoc = (ref: { scene: string; collection: string; id: string }): string[] => { const list = (byId.value.get(ref.scene) as unknown as Record<string, Array<Record<string, unknown>> | undefined> | undefined)?.[ref.collection]; const x = list?.find((o) => o._id === ref.id); return x ? levelsOfObject(x) : [] }
+  /** 每张图上的东西归谁（content/ownership.ts 的结果，按图缓存；存档或原件清单变了才重算）。 */
+  const ownersBy = computed(() => ({ map: raw.value as Record<string, unknown>, originals: importApi.originals.value, per: new Map<string, Ownership>() }))
+  function ownersOf(scene: string): Ownership {
+    const all = ownersBy.value
+    let o = all.per.get(scene)
+    if (!o) all.per.set(scene, o = ownershipOf(all.map, scene, all.originals))
+    return o
+  }
   function sceneObject(ref: { scene: string; collection: string; id: string }): ResolvedObject {
-    const sources = mapSourcesRaw(), t = thingsOf(ref.scene).byKey.get(`${ref.collection}:${ref.id}`)
+    const t = thingsOf(ref.scene).byKey.get(`${ref.collection}:${ref.id}`)
     const loaded = !unreadScenes.value.has(ref.scene)
-    return resolveSceneObject(ref, { userPin: !!t?.pinned, keys: ownerKeys(sources, (sourceKeys.value.get(objectKey(ref.scene, ref.collection, ref.id)) ?? []).map((x) => x.key), levelsOfDoc(ref)), covered: coveredByVtt(sources, ref.scene), loaded })
+    return resolveSceneObject(ref, { userPin: !!t?.pinned, owner: () => ownersOf(ref.scene).objectOwner(ref.collection, ref.id), keys: (sourceKeys.value.get(objectKey(ref.scene, ref.collection, ref.id)) ?? []).map((x) => x.key), loaded })
   }
   /** 带场景物件的来源还没读出来的那几张图。 */
   const unreadScenes = computed(() => new Set([

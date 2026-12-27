@@ -13,9 +13,8 @@ import { docId } from './ids'
 import { rekeyRefs, rekeySpots } from './feature-keys'
 import { readRelLink } from './note-links'
 import { refKey, wholeOf } from './refs'
-import { editKey, parseEditKey, type SourceDoc } from './sources/records'
-import type { SourceUse } from './sources/types'
-import { isVttReader } from './content/ownership'
+import type { SourceDoc } from './sources/records'
+import { leavingOf, moveSources, sameEdits, stranded, type Originals } from './content/ownership'
 
 type Doc = Record<string, unknown>
 const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -79,9 +78,9 @@ export interface LevelMove {
  * lastOk：并入时允许搬走最后一层（之后整张图删掉）。levelName：搬过去时给这一层起的名字（并入时用原地图的名字）；
  * 名字和目标图里已有的层同名 = 自动加（2）。
  * 搬到别的图一律给新层号；搬回它拆出来的那张整图时换回原号、交还改动、跨层的合回一件（单元 3A §5.7）。
- * original = 各整图原件里有哪些楼层（instance → 层号）；没给 = 整图上的层都算原件的。
+ * originals = 这张图上各份场景原件的清单；这一层是谁的、来源怎么跟着走，都由 content/ownership.ts 判断。
  */
-export function moveLevel(raw: unknown, from: string, level: string, to: string, lastOk = false, levelName?: string, original?: Originals): LevelMove {
+export function moveLevel(raw: unknown, from: string, level: string, to: string, originals: Originals, lastOk = false, levelName?: string): LevelMove {
   if (from === to) throw new Error('搬到的图就是它自己')
   const { block } = mapBlockOf(raw)
   const src = block.scenes.find((s) => idOf(s) === from) as Doc | undefined
@@ -93,14 +92,10 @@ export function moveLevel(raw: unknown, from: string, level: string, to: string,
   if (srcLevels.length <= 1 && !lastOk) throw new Error('这张图只有这一层：整张并进别的图用「并入…」，挪位置用改上级或移至其他集')
   const dstLevels = Array.isArray(dst.levels) ? (dst.levels as Doc[]) : []
   const list = Array.isArray((raw as Doc | undefined)?.sources) ? ((raw as Doc).sources as unknown[]) : []
-  const vtt = list.filter((x): x is Doc => isObject(x) && isVttReader(x.reader) && Array.isArray(x.uses)).map((x) => x as unknown as SourceDoc)
-  // 这一层是哪张整图的哪一层：先看拆出记录，再看整图记录（原件里有它）
-  const fragment = vtt.flatMap((d) => d.uses).find((u) => u.scene === from && u.level === level && u.origin === 'fragment' && u.from)?.from
-  const rooted = vtt.flatMap((d) => d.uses.flatMap((u) => (u.scene === from && u.origin === 'root' && u.instance && (original?.get(u.instance)?.has(level) ?? (d.reader !== 'uvtt' || d.uses.some((b) => b.as === 'base' && b.scene === from && b.level === level))) ? [{ instance: u.instance, level }] : [])))[0]
-  const came = fragment ?? rooted
-  const returning = !!came && !dstLevels.some((l) => idOf(l) === came.level) && vtt.some((d) => d.uses.some((u) => u.scene === to && u.origin === 'root' && u.instance === came.instance))
-  const nid = returning ? came.level : docId()
-  const warnings: string[] = []
+  // 这一层是哪张整图的哪一层；搬回那张整图时换回原号
+  const leaving = leavingOf(raw as Doc, from, level, to, originals)
+  const nid = leaving.home ? leaving.from!.level : docId()
+  const warnings: string[] = leaving.warn ? [leaving.warn] : []
   if ((src.width !== dst.width || src.height !== dst.height) && src.width && dst.width) warnings.push(`两张图尺寸不同（${String(src.width)}×${String(src.height)} → ${String(dst.width)}×${String(dst.height)}）：这一层的墙、灯等坐标原样保留，可能对不齐`)
   // 名字：同名自动加（2）、（3）…
   const taken = new Set(dstLevels.map((l) => String(l.name ?? '')))
@@ -114,9 +109,10 @@ export function moveLevel(raw: unknown, from: string, level: string, to: string,
   const nextDst: Doc = { ...dst, levels: [...dstLevels, { ...lv, _id: nid, name: finalName, sort: top + 1 }] }
   const objects: LevelFacts['objects'] = []
   /** 整个搬走的物件（几层都有的那种，原图上还留着一个，指着它的不动）。 */
-  const went = new Set<string>()
+  const went = new Map<string, Set<string>>()
   /** 到了目标图的（连拆成两份的）：集合 → 编号。 */
   const arrived = new Map<string, Set<string>>()
+  const gone = (field: string, id: string): boolean => !!went.get(field)?.has(id)
   let keptShared = 0, keptSplit = 0
   const clash: string[] = []
   for (const k of embeddedKeys(src)) {
@@ -132,7 +128,7 @@ export function moveLevel(raw: unknown, from: string, level: string, to: string,
     }
     if (!move.length) continue
     arrived.set(k, new Set(move.map((o) => String(o._id))))
-    for (const o of move) if (!keep.some((x) => idOf(x) === idOf(o))) went.add(JSON.stringify([k, idOf(o)]))
+    went.set(k, new Set(move.flatMap((o) => (keep.some((x) => idOf(x) === idOf(o)) ? [] : [String(o._id)]))))
     nextSrc[k] = keep
     const there = new Map(((dst[k] as Doc[] | undefined) ?? []).map((o) => [idOf(o), o]))
     /** 拆开时一分为二的那种：除了楼层以外内容和改动都一样，就合回一件。 */
@@ -140,14 +136,14 @@ export function moveLevel(raw: unknown, from: string, level: string, to: string,
     for (const o of move) {
       const old = there.get(idOf(o))
       if (!old) continue
-      const same = returning && !!old.levels && !!o.levels && bare(old) === bare(o) && editsOf(vtt, to, k, String(o._id), came.instance, 'root') === editsOf(vtt, from, k, String(o._id), came.instance, 'fragment')
+      const same = leaving.home && !!old.levels && !!o.levels && bare(old) === bare(o) && sameEdits(raw as Doc, to, { scene: from, level }, leaving, k, String(o._id))
       if (same) joined.set(String(o._id), { ...old, levels: [...new Set([...(old.levels as unknown[]), ...(o.levels as unknown[])])] })
       else clash.push(`${kindLabel(k)} ${String(o._id)}`)
     }
     nextDst[k] = [...((dst[k] as Doc[] | undefined) ?? []).map((o) => joined.get(String(o._id)) ?? o), ...move.filter((o) => !there.has(idOf(o)))]
     objects.push({ kind: k, label: kindLabel(k), n: move.length })
   }
-  if (clash.length) throw new Error(`目标图里已经有同编号${returning ? '、内容或改动不一样' : ''}的东西，无法搬过去：${clash.slice(0, 8).join('、')}${clash.length > 8 ? ` 等 ${clash.length} 件` : ''}`)
+  if (clash.length) throw new Error(`目标图里已经有同编号${leaving.home ? '、内容或改动不一样' : ''}的东西，无法搬过去：${clash.slice(0, 8).join('、')}${clash.length > 8 ? ` 等 ${clash.length} 件` : ''}`)
   const scenes = block.scenes.map((s) => (idOf(s) === from ? nextSrc : idOf(s) === to ? nextDst : s))
   const onLevel = (x: unknown): boolean => isObject(x) && x.scene === from && x.level === level
   const movedLayers = block.layers.filter(onLevel) as Doc[]
@@ -155,167 +151,38 @@ export function moveLevel(raw: unknown, from: string, level: string, to: string,
   keptShared += block.layers.filter((l) => isObject(l) && l.scene === from && !l.level).length
   const layers = block.layers.map((l) => (onLevel(l) ? { ...(l as Doc), scene: to, level: nid } : l))
   const positions = block.positions.map((p) => (onLevel(p) ? { ...(p as Doc), scene: to, level: nid } : p))
-  const moved_ = moveSources(list, { from, level, to, nid, whole: srcLevels.length === 1, came, returning, arrived, went })
-  const pairs = moved_.pairs, sourceUses = moved_.count
-  keptShared += moved_.kept
-  const next = { ...(raw as Doc), scenes, layers, positions, sources: moved_.sources }
+  const followed = moveSources(list, { from, level, to, now: nid, whole: srcLevels.length === 1, leaving, arrived, went })
+  keptShared += followed.kept
+  const next = { ...(raw as Doc), scenes, layers, positions, sources: followed.sources }
   const vs = versionsOf(lv as unknown as LevelData)
   const facts: LevelFacts = {
     versions: Math.max(1, vs.length),
     player: vs.length ? vs.some((v) => !!v.player) : !!playerImageOf(lv as unknown as LevelData),
     georef: pluginFlags(lv as unknown as LevelData).georef != null,
-    objects, layers: movedLayers.length, features, positions: block.positions.filter(onLevel).length, sources: sourceUses, keptShared, keptSplit,
+    objects, layers: movedLayers.length, features, positions: block.positions.filter(onLevel).length, sources: followed.count, keptShared, keptSplit,
   }
   // 指着这一层、指着搬走的物件的：笔记挂接、手动关联、正文里的引用一起换
-  const moved = rekeySpots(rewrite(next, pairs) as Doc, (scene, field, id) => (scene !== from ? undefined : field === 'levels' ? (id === level ? { scene: to, id: nid } : undefined) : went.has(JSON.stringify([field, id])) ? { scene: to, id } : undefined))
+  const moved = rekeySpots(rekeyRefs(rewrite(next, followed.pairs) as Doc, followed.keys), (scene, field, id) => (scene !== from ? undefined : field === 'levels' ? (id === level ? { scene: to, id: nid } : undefined) : gone(field, id) ? { scene: to, id } : undefined))
   return { map: moved, touched: [from, to], warnings, level: nid, renamed, facts }
 }
 
-export type Originals = ReadonlyMap<string, ReadonlySet<string>>
+export type { Originals }
 const bare = (o: Doc): string => { const { levels: _l, level: _v, ...rest } = o; return JSON.stringify(rest) }
-/** 这张图上这份整图（或它拆出来的记录）对这一件做过什么改动。 */
-function editsOf(vtt: readonly SourceDoc[], scene: string, field: string, id: string, instance: string, as: 'root' | 'fragment'): string {
-  for (const d of vtt) for (const u of d.uses) {
-    if (u.as !== 'data' || u.scene !== scene || u.origin !== as || (as === 'root' ? u.instance : u.from?.instance) !== instance) continue
-    const key = editKey(`${u.part ?? u.scene}/${field}`, id)
-    if (d.edits?.[key]) return JSON.stringify(d.edits[key])
-  }
-  return ''
-}
-
-interface Moving {
-  from: string; level: string; to: string; nid: string
-  /** 整张图并走（原图随后删掉）。 */
-  whole: boolean
-  came: { instance: string; level: string } | undefined
-  returning: boolean
-  arrived: ReadonlyMap<string, ReadonlySet<string>>
-  /** 整个搬走的（跨层拆成两份的不算）：[集合, 编号]。 */
-  went: ReadonlySet<string>
-}
-const PER_OBJECT = ['edits', 'notes', 'lost'] as const
-/** 这一条按对象记的东西里，只留（或去掉）这些对象的。 */
-const pickKeys = (v: unknown, keys: (field: string, id: string) => boolean): Doc => Object.fromEntries(Object.entries(isObject(v) ? v : {}).filter(([k]) => { const e = parseEditKey(k); return !!e && keys(e.item.slice(e.item.lastIndexOf('/') + 1), e.id) }))
-
-/**
- * 来源跟着走（单元 3A §5.7）。
- *   · 挂在这一层的用途换到目标图那一层；整张图的场景文件（Foundry）记录留在原图，另给目标图一条只记搬走那几件的拆出记录。
- *   · 搬回拆出它的整图：拆出记录把改动整件交还（没有改动 = 原记录里的也删掉），记录去掉。
- */
-function moveSources(list: unknown[], m: Moving): { sources: unknown[]; pairs: Array<[string, string]>; count: number; kept: number } {
-  const pairs: Array<[string, string]> = []
-  let count = 0, kept = 0
-  const added: SourceDoc[] = [], back: SourceDoc[] = []
-  const inMoved = (field: string, id: string): boolean => !!m.arrived.get(field)?.has(id)
-  const gone = (field: string, id: string): boolean => m.went.has(JSON.stringify([field, id]))
-  let out = list.flatMap((x): unknown[] => {
-    if (!isObject(x) || !Array.isArray(x.uses)) return [x]
-    const s = x as unknown as SourceDoc, isVtt = isVttReader(s.reader)
-    /** 这条记录里有挂在这一层的底图（UVTT 一层一份文件）：整条跟着层走。 */
-    const floor = s.reader === 'uvtt' && s.uses.some((u) => u.as === 'base' && u.scene === m.from && u.level === m.level)
-    let next: SourceDoc = s
-    const uses: SourceUse[] = []
-    for (const u of s.uses) {
-      if (u.as === 'notes') { uses.push(u); continue }
-      const here = u.scene === m.from && (u.level === m.level || (floor && !u.level))
-      if (!here) {
-        if (u.scene === m.from && !u.level) {
-          kept++
-          // 整张图的场景记录：给目标图另记一条只装搬走那几件的（整图记录本身不动）
-          if (s.reader === 'fvtt' && u.as === 'data' && u.origin !== 'attachment' && m.came && u.instance === m.came.instance) added.push(fragmentOf(s, u, m, inMoved))
-          if (s.reader === 'fvtt' && u.as === 'data' && !u.origin && ['notes', 'drawings'].some((k) => m.arrived.has(k))) added.push(fragmentOf(s, u, m, inMoved))
-          if (s.reader === 'fvtt' && u.as === 'data' && u.origin !== 'attachment') next = { ...next, ...without(s, gone) }
-        }
-        uses.push(u)
-        continue
-      }
-      count++
-      // 挪到某一层的整图场景记录：整图记录留在原图（不再分层），目标另记
-      if (s.reader === 'fvtt' && u.origin === 'root' && !m.whole) {
-        const { level: _l, ...rest } = u
-        uses.push(rest)
-        added.push(fragmentOf(s, u, m, inMoved))
-        next = { ...next, ...without(s, gone) }
-        continue
-      }
-      // 一条拆出记录装着几层、只搬走其中一层：这一层另记一条，只带它的那几件
-      if (s.reader === 'fvtt' && u.origin === 'fragment' && !m.returning && s.uses.filter((x) => x.as === 'data').length > 1) {
-        added.push(fragmentOf(s, u, { ...m, came: u.from }, inMoved))
-        next = { ...next, ...without(s, inMoved) }
-        continue
-      }
-      const { level: was, from: _f, instance: _i, ...rest } = u
-      let moved: SourceUse
-      if (m.returning && u.origin === 'fragment' && u.from?.instance === m.came!.instance) {
-        if (s.reader === 'fvtt') { back.push(s); next = { ...next, ...without(s, inMoved) }; continue }
-        moved = { ...rest, scene: m.to, ...(u.as === 'base' ? { level: m.nid } : {}), origin: 'root', instance: m.came!.instance }
-      } else {
-        const origin = isVtt && u.origin !== 'attachment' ? 'fragment' as const : u.origin
-        moved = { ...u, scene: m.to, level: m.nid, ...(origin ? { origin } : {}), ...(origin === 'fragment' && m.came ? { from: m.came } : {}) }
-        if (origin === 'fragment') delete moved.instance
-      }
-      pairs.push([layerPrefix(s.id, u), layerPrefix(s.id, moved)])
-      uses.push(moved)
-    }
-    return uses.length ? [{ ...next, uses }] : s.uses.length ? [] : [s]
-  })
-  // 交还改动：拆出记录说了算
-  for (const frag of back) {
-    const use = frag.uses.find((u) => u.scene === m.from && u.level === m.level)!, part = use.part ?? use.scene!
-    out = out.map((x) => {
-      const home = x as SourceDoc
-      if (!isObject(x) || home.reader !== 'fvtt' || !home.uses?.some((u) => u.scene === m.to && u.origin === 'root' && u.instance === m.came!.instance)) return x
-      const next: Doc = { ...(x as Doc) }
-      for (const k of PER_OBJECT) {
-        const merged: Doc = { ...pickKeys(home[k], (f, id) => !inMoved(f, id)), ...pickKeys(frag[k], (f, id) => inMoved(f, id)) }
-        // 子层整体的键（不是按对象记的）原样留着
-        const whole = Object.fromEntries(Object.entries(isObject(home[k]) ? home[k] as Doc : {}).filter(([key]) => !parseEditKey(key)?.item.startsWith(`${part}/`)))
-        const all = { ...whole, ...merged }
-        if (Object.keys(all).length) next[k] = all; else delete next[k]
-      }
-      return next
-    })
-  }
-  return { sources: fold([...out, ...added], m.to), pairs, count, kept }
-}
-/** 按对象记的几样里去掉这些对象的。 */
-const without = (s: SourceDoc, drop: (field: string, id: string) => boolean): Doc => Object.fromEntries(PER_OBJECT.flatMap((k) => (s[k] ? [[k, pickKeys(s[k], (f, id) => !drop(f, id))]] : [])))
-/** 同一张整图拆出来、落在同一张图上的几层，合用一条记录。 */
-function fold(list: unknown[], scene: string): unknown[] {
-  const at = new Map<string, number>(), out: unknown[] = []
-  for (const x of list) {
-    const s = x as SourceDoc & Doc
-    const first = isObject(x) && s.reader === 'fvtt' && s.uses.every((u) => u.scene === scene && u.origin === 'fragment' && u.from) ? s.uses[0]! : null
-    const key = first ? JSON.stringify([s.entry, s.files.map((f) => f.hash), first.from!.instance, first.part]) : null
-    const i = key ? at.get(key) : undefined
-    if (i === undefined) { if (key) at.set(key, out.length); out.push(x); continue }
-    const into = out[i] as SourceDoc & Doc
-    out[i] = { ...into, uses: [...into.uses, ...s.uses], ...Object.fromEntries(PER_OBJECT.flatMap((k) => (into[k] || s[k] ? [[k, { ...(into[k] as Doc | undefined), ...(s[k] as Doc | undefined) }]] : []))) }
-  }
-  return out
-}
-/** 给目标图的拆出记录：原件和依赖按哈希共用，按对象记的东西只带搬走的那几件。 */
-function fragmentOf(s: SourceDoc, u: SourceUse, m: Moving, inMoved: (field: string, id: string) => boolean): SourceDoc {
-  const copy = structuredClone(s) as SourceDoc & Doc
-  for (const k of PER_OBJECT) if (copy[k]) copy[k] = pickKeys(copy[k], inMoved) as never
-  const use: SourceUse = { as: 'data', scene: m.to, level: m.nid, part: u.part ?? m.from, origin: 'fragment', ...(m.came ? { from: m.came } : {}), ...(u.view ? { view: structuredClone(u.view) } : {}) }
-  return { ...copy, id: docId(), uses: [use] }
-}
 
 /** 搬层前的「只算不写」：能不能搬、会带走和留下什么（和真搬是同一个 moveLevel，原因文字也是它抛的）。 */
 export type LevelImpact = { ok: true; move: LevelMove } | { ok: false; why: string }
-export function levelMoveImpact(raw: unknown, from: string, level: string, to: string, lastOk = false, levelName?: string, original?: Originals): LevelImpact {
-  try { return { ok: true, move: moveLevel(raw, from, level, to, lastOk, levelName, original) } } catch (e) { return { ok: false, why: e instanceof Error ? e.message : String(e) } }
+export function levelMoveImpact(raw: unknown, from: string, level: string, to: string, originals: Originals, lastOk = false, levelName?: string): LevelImpact {
+  try { return { ok: true, move: moveLevel(raw, from, level, to, originals, lastOk, levelName) } } catch (e) { return { ok: false, why: e instanceof Error ? e.message : String(e) } }
 }
 
 /** 拆成独立地图前的「只算不写」：搬进一张同尺寸的临时空图，不会有尺寸 / 同名 / 同编号问题；只剩「这张图只有这一层」之类的拦截。 */
 const TMP_SCENE = '__split_preview__'
-export function splitImpact(raw: unknown, from: string, level: string): LevelImpact {
+export function splitImpact(raw: unknown, from: string, level: string, originals: Originals): LevelImpact {
   const { block } = mapBlockOf(raw)
   const src = block.scenes.find((s) => idOf(s) === from) as Doc | undefined
   if (!src) return { ok: false, why: '要拆的图不存在' }
   const tmp: Doc = { _id: TMP_SCENE, name: '', levels: [], flags: {}, ...(src.width ? { width: src.width, height: src.height } : {}) }
-  return levelMoveImpact({ ...(raw as Doc), scenes: [...block.scenes, tmp] }, from, level, TMP_SCENE)
+  return levelMoveImpact({ ...(raw as Doc), scenes: [...block.scenes, tmp] }, from, level, TMP_SCENE, originals)
 }
 
 /**
@@ -381,7 +248,7 @@ export interface MapMerge {
 }
 
 /** 并入：这张图整张都有的东西归到它唯一的那一层 → 整层搬进目标图（层名 = 原地图名，同名加（2））→ 它自己的关联并进目标 → 删掉这张图。 */
-export function mergeMapPlan(raw: unknown, from: string, into: string, original?: Originals): MapMerge {
+export function mergeMapPlan(raw: unknown, from: string, into: string, originals: Originals): MapMerge {
   const why = mergeMapBlocker(raw, from, into)
   if (why) throw new Error(why)
   const view = readMap(raw).view
@@ -391,11 +258,13 @@ export function mergeMapPlan(raw: unknown, from: string, into: string, original?
   const { block: b0 } = mapBlockOf(raw)
   const srcDoc = b0.scenes.find((s) => idOf(s) === from) as Doc
   const only = idOf((srcDoc.levels as Doc[])[0])!
+  const alone = stranded(raw as Doc, from, only, originals)
+  if (alone) throw new Error(`「${srcScene.name}」自己的楼层已经搬走了，剩下的这一层是别的图的；它自己还有每层都有的东西，放到别家的楼层上会认不出来：${alone}。可以先把它自己的楼层搬回来，或用「搬到…」只搬这一层`)
   const pinned0 = pinToOnlyLevel(raw, from, into)
   // 指着这张图本身的手动关联、笔记挂接、正文链接改指目标图（指着它某一层、某件东西的，由 moveLevel 换）
   const held = Object.fromEntries((['relLinks', 'noteLinks', 'journal'] as const).filter((k) => k in pinned0).map((k) => [k, pinned0[k]]))
   const pinned = { ...pinned0, ...rekeyRefs(held, [[`scene:${from}`, `scene:${into}`]], true) }
-  const r = moveLevel(pinned, from, only, into, true, srcScene.name, original)
+  const r = moveLevel(pinned, from, only, into, originals, true, srcScene.name)
   // 这张图自己身上的关联轻字段并进目标图（去重）；官方 Scene.journal 目标没有才带过去
   const mineOf = (s: unknown): Doc => { const f = isObject((s as Doc).flags) ? (s as Doc).flags as Doc : {}; return isObject(f[MAP_FLAG]) ? f[MAP_FLAG] as Doc : {} }
   const a = mineOf(srcDoc), dstDoc = b0.scenes.find((s) => idOf(s) === into) as Doc, b = mineOf(dstDoc)

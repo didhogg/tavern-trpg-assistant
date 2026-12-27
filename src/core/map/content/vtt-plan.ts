@@ -2,7 +2,7 @@
 //   同源只认两种：场景文件看原场景编号（两边都写了包编号而且不同 = 不是同一张）；UVTT 看原件哈希，一组里有一份对得上就算。名字相同不算。
 //   只看战役里现在还有的图；同源好几张时认最近导入的那张。资料库的书另有自己的做法（单元 2），不归这里。
 import type { SourceDoc } from '../sources/records'
-import { entryHash, originScenes, packOf, type Origin } from './ownership'
+import { candidatesOf, entryHash, packOf, type Origin } from './ownership'
 import type { ImportAnalysis } from './import'
 import type { ImportPlan, PlanMap, Ref } from './plan'
 
@@ -44,8 +44,8 @@ export function planVtt(a: ImportAnalysis, plan: ImportPlan, sources: readonly S
   return plan.maps.flatMap((m): VttEntry[] => {
     const o = originOf(a, plan, m)
     if (!o) return []
-    const found = originScenes(o, sources, scenes), existing = found.root[0] ?? found.unknown[0] ?? null
-    return [{ map: m.key, existing, action: existing ? plan.vtt?.[m.key] ?? 'skip' : 'create', ...(existing && !found.root.length ? { unknown: true as const } : {}), ...(m.fvtt ? { scene: { source: m.fvtt.source, id: m.fvtt.scene } } : {}) }]
+    const found = candidatesOf(o, sources, scenes), existing = found.known[0] ?? found.unknown[0] ?? null
+    return [{ map: m.key, existing, action: existing ? plan.vtt?.[m.key] ?? 'skip' : 'create', ...(existing && !found.known.length ? { unknown: true as const } : {}), ...(m.fvtt ? { scene: { source: m.fvtt.source, id: m.fvtt.scene } } : {}) }]
   })
 }
 

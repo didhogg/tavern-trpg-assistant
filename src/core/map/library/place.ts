@@ -2,6 +2,7 @@
 //   一批图 = 各自独立的一份副本（instantiateDocs：整份换新编号，作者编号 / 哈希原样）；
 //   批里的父子关系跟着换成新编号；批外的上级（不在这批里）放到用户选的落点上级（没选 = 集顶层）；
 //   落点同一集、同一上级下已有同名图时自动改名「深水城（2）」「深水城（3）」…，不拦截（页签②手动新建仍由界面拦）。
+import { renumberInstances } from '../content/ownership'
 import { isObject } from '../../saves/state'
 import { foldersUsed } from '../atlas'
 import { MAP_FLAG } from '../data'
@@ -43,11 +44,9 @@ const flagsOf = (scene: Doc): Doc => (isObject(scene.flags) && isObject(scene.fl
  */
 export function placeCopies(items: readonly PlaceItem[], target: PlaceTarget, existing: readonly Sibling[], newId: () => string, plan?: Map<PlaceItem, NotePlan['presets'][number]>): Placed[] {
   const own = plan ?? planFor(items, newId).presets
-  // 整图固定编号先按整批定好：整图和从它拆出的几张一起放入时，仍然对得上；同一张放两次各有各的
-  const rootsOf = (d: BaseDocs): string[] => d.sources.flatMap((x) => (Array.isArray(x.uses) ? x.uses as Array<{ instance?: unknown }> : []).flatMap((u) => (typeof u.instance === 'string' ? [u.instance] : [])))
-  const fresh = items.map((it) => new Map(rootsOf(it.docs).map((old) => [old, newId()])))
-  const batch = new Map<string, string>([...fresh].reverse().flatMap((m) => [...m]))
-  const parts = items.map((it, n) => ({ it, x: instanceOf(clonePlain(it.docs) as BaseDocs, newId, { preset: own.get(it), instances: new Map([...batch, ...fresh[n]!]) }) }))
+  // 整图固定编号先按整批换好：整图和从它拆出的几张一起放入时，仍然对得上；同一张放两次各有各的
+  const renumbered = renumberInstances(items.map((it) => ({ scene: String(it.docs.scene._id), sources: it.docs.sources })), newId)
+  const parts = items.map((it, n) => ({ it, x: instanceOf(clonePlain({ ...it.docs, sources: renumbered[n]! }) as BaseDocs, newId, { preset: own.get(it) }) }))
   // 来源对象的用途前缀（src.<来源>.<用途键>.）：一份来源挂在同一批的几张图上时，每张图里各带一份记录、各自换成不同的新来源编号。
   // 图 A 里写着指向图 B 的来源对象的关联，要换成 B 那份的新前缀：按「旧前缀只属于一张图」来认，分不清（同一张图放了几份）的不跨图换
   const owned = new Map<string, number[]>()

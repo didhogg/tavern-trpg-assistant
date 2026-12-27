@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { bench } from '../helpers/map-bench'
+import { incomingOf, planOverwrite, readOriginal } from '../../src/core/map/content/ownership'
 import { overwriteScene } from '../../src/core/map/content/vtt-overwrite'
 import { zipSync } from 'fflate'
 
@@ -20,6 +21,8 @@ async function put(b: B, inputs: Array<{ path: string; file: Blob }>, choose?: (
   const plan = b.map.buildPlan(a, { mode: 'new', atlas: b.map.atlasList[0] ? { id: b.map.atlasList[0]._id } : { name: '测' }, parent: null, name: '' })
   if (choose) plan.vtt = choose(Object.fromEntries(plan.maps.map((m: Row) => [m.name, m.key]))) as never
   if (withNotes) plan.vttNotes = true
+  // 界面上看过预览：确认时交上那份计划的印记
+  if (choose) plan.vttSeen = Object.fromEntries(Object.entries(await b.map.overwritePlans(a, plan)).map(([k, v]) => [k, v.seen]))
   return b.map.placePlan(a, plan, { open: false })
 }
 const state = async (b: B): Promise<[Row, string[]]> => [b.raw(), await b.blobs()]
@@ -142,7 +145,12 @@ describe('覆盖：新文件少了一层', () => {
     const old = { _id: 'T', name: '旧', levels: [level('g', 0), level('up', 10), level('roof', 20)], walls: [{ _id: 'mine', c: [0, 0, 1, 1], levels: ['roof'] }, { _id: 'src', c: [2, 2, 3, 3], levels: ['g'] }], tokens: [{ _id: 'me', level: 'roof' }] }
     const fresh = { _id: 'N', name: '新', levels: [level('g', 0), level('up', 10)], walls: [{ _id: 'src2', c: [4, 4, 5, 5] }] }
     const map = { scenes: [old, fresh], layers: [{ id: 'hand', scene: 'T', level: 'roof' }], positions: [{ id: 'party', scene: 'T', level: 'roof' }], sources: [], journal: [], noteLinks: [], folders: [] }
-    const out = overwriteScene(map, { target: 'T', fresh: 'N', added: new Set(), origin: { kind: 'fvtt', scene: 'T' }, original: { ids: new Set(['src']), levels: new Set(['g', 'up', 'roof']) } }) as Row
+    const doc = { id: 'rec', reader: 'fvtt', entry: 'hall.json', files: [{ path: 'hall.json', hash: 'h1' }], uses: [{ as: 'data', scene: 'T', part: 'P', origin: 'root', instance: 'I' }] }
+    const world = { ...map, sources: [doc] }
+    const plan = planOverwrite(world, 'T', new Map([['h1|P', readOriginal(JSON.stringify({ ...old, _id: 'P', walls: [old.walls[1]], tokens: [], grid: { size: 100 } }), 'P')]]), incomingOf(fresh, 'fvtt', 0))
+    expect(plan.dropped).toEqual([{ id: 'roof', name: 'roof' }])
+    expect(plan.notes).toEqual(['会去掉：roof；你放在上面的 4 件东西挪到「up」'])
+    const out = overwriteScene(world, { plan, fresh: 'N', added: new Set() }) as Row
     const s = out.scenes[0]
     expect([s.walls.map((w: Row) => [w._id, w.levels]), s.tokens.map((t: Row) => [t._id, t.level])]).toEqual([[['src2', undefined], ['mine', ['up']]], [['me', 'up']]])
     expect([out.layers[0].level, out.positions[0].level]).toEqual(['up', 'up'])
@@ -152,30 +160,40 @@ describe('覆盖：新文件少了一层', () => {
 describe('覆盖：分不清是谁的就不删', () => {
   const uvtt = JSON.stringify({ resolution: { map_origin: { x: 0, y: 0 }, map_size: { x: 4, y: 4 }, pixels_per_grid: 100 }, line_of_sight: [[{ x: 1, y: 1 }, { x: 2, y: 1 }]], portals: [], lights: [], image: Buffer.from(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 1, 144, 0, 0, 1, 144, 8, 6, 0, 0, 0])).toString('base64') })
   const planOf = async (b: B, inputs: Array<{ path: string; file: Blob }>): Promise<any> => { const a = (await b.map.analyzeBatch(inputs)).analysis!; const plan = b.map.buildPlan(a, { mode: 'new', atlas: b.map.atlasList[0] ? { id: b.map.atlasList[0]._id } : { name: '测' }, parent: null, name: '' }); return { a, plan } }
-  it('早先版本导入的 UVTT 图：只换墙和灯，用户放的图钉、模板、图块留下，预览写明', async () => {
+  it('早先版本导入的 UVTT 图（没记身份）：不能覆盖并写明，一个字不写', async () => {
     const b = await bench({})
     const first = await planOf(b, [file('old.dd2vtt', uvtt)])
     await b.map.placePlan(first.a, first.plan, { open: false })
-    b.touch((m) => { const s = m.scenes[0]; for (const w of s.walls) delete w.flags; s.notes = [{ _id: 'mypin00000000001', x: 1, y: 1 }]; s.templates = [{ _id: 'mytemplate000001', x: 1, y: 1 }]; s.tiles = [{ _id: 'mytile0000000001', x: 1, y: 1, width: 2, height: 2 }] })
-    const again = await planOf(b, [file('old.dd2vtt', uvtt)])
-    const key = again.plan.maps[0].key
-    expect((await b.map.overwriteLimits(again.a, again.plan))[key]?.warn).toContain('墙和灯会全部换掉')
-    again.plan.vtt = { [key]: 'overwrite' }
-    await b.map.placePlan(again.a, again.plan, { open: false })
-    const s = (b.map.scenes[0] as Row)
-    expect([s.notes.map((x: Row) => x._id), s.templates.map((x: Row) => x._id), s.tiles.map((x: Row) => x._id), s.walls.length]).toEqual([['mypin00000000001'], ['mytemplate000001'], ['mytile0000000001'], 1])
+    b.touch((m) => { for (const s of m.sources) for (const u of s.uses) { delete u.origin; delete u.instance } })
+    const again = await planOf(b, [file('old.dd2vtt', uvtt)]), key = again.plan.maps[0].key, was = b.raw()
+    const plan = (await b.map.overwritePlans(again.a, again.plan))[key]!
+    expect(plan.blocked).toContain('早先版本')
+    again.plan.vtt = { [key]: 'overwrite' }; again.plan.vttSeen = { [key]: plan.seen }
+    await expect(b.map.placePlan(again.a, again.plan, { open: false })).rejects.toThrow('早先版本')
+    expect(b.raw()).toEqual(was)
+  })
+  it('没看过预览就要覆盖：拒绝，一个字不写', async () => {
+    const b = await bench({})
+    const first = await planOf(b, [file('old.dd2vtt', uvtt)])
+    await b.map.placePlan(first.a, first.plan, { open: false })
+    const again = await planOf(b, [file('old.dd2vtt', uvtt)]), was = b.raw()
+    again.plan.vtt = { [again.plan.maps[0].key]: 'overwrite' }
+    await expect(b.map.placePlan(again.a, again.plan, { open: false })).rejects.toThrow('先核对过')
+    expect(b.raw()).toEqual(was)
   })
   it('场景原件读不到：不能覆盖，一个字不写；可以另存', async () => {
-    const b = await bench({})
+    let b = await bench({})
     const hall = scene('sceneHall0000001', '大厅')
     const first = await planOf(b, [file('hall.json', hall)])
     await b.map.placePlan(first.a, first.plan, { open: false })
-    await b.db.blobs.clear()
+    // 换一次开机：上次读过的清单不在了，原件也没了
+    const saved = b.raw(); b = await bench({}); b.load(saved)
     const again = await planOf(b, [file('hall.json', hall)])
     const key = again.plan.maps[0].key
     await b.db.blobs.clear()
-    expect((await b.map.overwriteLimits(again.a, again.plan))[key]?.blocked).toContain('读不到')
-    again.plan.vtt = { [key]: 'overwrite' }
+    const plan = (await b.map.overwritePlans(again.a, again.plan))[key]!
+    expect(plan.blocked).toContain('读不到')
+    again.plan.vtt = { [key]: 'overwrite' }; again.plan.vttSeen = { [key]: plan.seen }
     const was = b.raw()
     await expect(b.map.placePlan(again.a, again.plan, { open: false })).rejects.toThrow('读不到')
     expect(b.raw()).toEqual(was)

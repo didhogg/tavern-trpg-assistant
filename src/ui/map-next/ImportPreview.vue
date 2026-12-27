@@ -41,13 +41,13 @@ const props = defineProps<{
   /** 放进已有的图时，和图上现成地点对上了的文件。 */
   joined?: ReadonlySet<string>
   /** 战役里已经导过的场景图：地图临时编号 → 那张图叫什么、这次怎么办。 */
-  repeats?: ReadonlyArray<{ map: string; name: string; action: Choice; /** 不能覆盖的原因。 */ blocked?: string; /** 覆盖时要提醒的话。 */ warn?: string }>
+  repeats?: ReadonlyArray<{ map: string; name: string; action: Choice; /** 正在核对能不能覆盖：算完前不能选覆盖。 */ checking?: boolean; /** 不能覆盖的原因。 */ blocked?: string; /** 覆盖时要提醒的话。 */ warn?: string }>
 }>()
 const mergedOf = (r: Extract<PreviewRow, { kind: 'map' }>): number => ('key' in r.ref ? props.merged?.[r.ref.key] ?? 0 : 0)
 type Choice = 'skip' | 'copy' | 'overwrite'
 const repeatOf = (ref: Ref): NonNullable<typeof props.repeats>[number] | undefined => ('key' in ref ? props.repeats?.find((x) => x.map === ref.key) : undefined)
 const CHOICES: ReadonlyArray<{ id: Choice; label: string; all: string }> = [{ id: 'skip', label: '跳过', all: '全部跳过' }, { id: 'copy', label: '另存为新', all: '全部另存' }, { id: 'overwrite', label: '覆盖原图', all: '全部覆盖' }]
-const options = (name: string, blocked?: string): Array<{ value: string; label: string }> => CHOICES.filter((c) => c.id !== 'overwrite' || !blocked).map((c) => ({ value: c.id, label: c.id === 'overwrite' ? `覆盖原图「${name}」` : c.label }))
+const options = (x: { name: string; action: Choice; blocked?: string; checking?: boolean }): Array<{ value: string; label: string }> => CHOICES.filter((c) => c.id !== 'overwrite' || x.action === 'overwrite' || (!x.blocked && !x.checking)).map((c) => ({ value: c.id, label: c.id === 'overwrite' ? `覆盖原图「${x.name}」` : c.label }))
 /** 这一行属于一张跳过或覆盖的图：不是新建。 */
 const notNew = (r: PreviewRow): boolean => { const x = r.kind === 'map' ? repeatOf(r.ref) : r.kind === 'level' ? repeatOf(r.map) : undefined; return !!x && x.action !== 'copy' }
 const emit = defineEmits<{
@@ -166,7 +166,7 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
     <p v-for="z in archives" :key="z.path" class="mn-prev__lead" data-testid="import-archive"><Icon name="package" :size="14" />{{ z.path }}（压缩包 · 展开 {{ z.entries }} 份）</p>
     <div v-if="repeats?.length" class="mn-prev__repeats" data-testid="import-repeats">
       <span>{{ repeats.length }} 张已经导过</span>
-      <button v-for="c in CHOICES" :key="c.id" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="readOnly" :data-testid="`import-repeat-all-${c.id}`" @click="emit('choose', null, c.id)">{{ c.all }}</button>
+      <button v-for="c in CHOICES" :key="c.id" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="readOnly || (c.id === 'overwrite' && repeats.some((x) => x.checking))" :data-testid="`import-repeat-all-${c.id}`" @click="emit('choose', null, c.id)">{{ c.all }}</button>
       <p v-if="repeats.some((x) => x.action === 'overwrite')" class="mn-prev__note"><Icon name="info" :size="12" />覆盖会换掉原图的底图和物件：名字、上下级、手画、队伍和图上的笔记留下；挂在被换掉物件上的关联断开，笔记本身保留。导完可以撤销。</p>
     </div>
     <ul v-if="rows.length" class="mn-prev__tree">
@@ -191,8 +191,9 @@ const unplacedMenu = (f: PlanFile): MenuItem[] => [
           </template>
           <template v-if="r.kind === 'map' && repeatOf(r.ref)">
             <span class="mn-prev__tag">已导过「{{ repeatOf(r.ref)!.name }}」</span>
-            <SelectField :model-value="repeatOf(r.ref)!.action" label="怎么办" :options="options(repeatOf(r.ref)!.name, repeatOf(r.ref)!.blocked)" :selected-label="options(repeatOf(r.ref)!.name, repeatOf(r.ref)!.blocked).find((o) => o.value === repeatOf(r.ref)!.action)!.label" :disabled="readOnly" :data-testid="`import-repeat-${r.key}`" @update:model-value="emit('choose', repeatOf(r.ref)!.map, $event as Choice)" />
-            <span v-if="repeatOf(r.ref)!.blocked || (repeatOf(r.ref)!.action === 'overwrite' && repeatOf(r.ref)!.warn)" class="mn-prev__limit is-missing" data-testid="import-repeat-limit">{{ repeatOf(r.ref)!.blocked ?? repeatOf(r.ref)!.warn }}</span>
+            <SelectField :model-value="repeatOf(r.ref)!.action" label="怎么办" :options="options(repeatOf(r.ref)!)" :selected-label="options(repeatOf(r.ref)!).find((o) => o.value === repeatOf(r.ref)!.action)!.label" :disabled="readOnly" :data-testid="`import-repeat-${r.key}`" @update:model-value="emit('choose', repeatOf(r.ref)!.map, $event as Choice)" />
+            <span v-if="repeatOf(r.ref)!.checking" class="mn-prev__note" data-testid="import-repeat-checking">正在核对</span>
+            <span v-else-if="repeatOf(r.ref)!.blocked || (repeatOf(r.ref)!.action === 'overwrite' && repeatOf(r.ref)!.warn)" class="mn-prev__limit is-missing" data-testid="import-repeat-limit">{{ repeatOf(r.ref)!.blocked ?? repeatOf(r.ref)!.warn }}</span>
           </template>
           <MoreMenu v-if="r.kind === 'map' && r.pending && !readOnly" :label="`改落点：${r.name}`" :items="mapMenu(r)" text="改落点" :testid="`import-menu-${r.key}`" @select="onMenu" />
           <MoreMenu v-else-if="r.kind === 'file' && !readOnly" :label="`移动：${r.name}`" :items="fileMenu(r)" :testid="`import-menu-${r.key}`" @select="onMenu" />
