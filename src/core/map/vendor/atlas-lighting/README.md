@@ -14,6 +14,7 @@
   `app/vision/wallReach.ts` 的 `blocksFrom` 认它。官方的 `attenuation`（透过去的光变短）没做。
 - 不受墙挡的灯（Foundry `walls: false`）：`types.ts` 的 `EngineLight` 加 `noWalls`；追踪画法在 `TileCache.ts` 里不追踪，共用一张全白单通道图当瓦片；
   流畅画法由换算层给圆形的 `area`，`PolygonWorld.ts` 不再拿墙给这种锥光算影子边。
+- 灯光颜色层：`LightingEngine.ts` 加只读出口 `lightMap`（追踪画法的灯图），不改引擎的画法。
 
 ## 剪掉的
 界面文字表和各套游戏规则预设（见上面两个替身）。

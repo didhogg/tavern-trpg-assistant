@@ -1,11 +1,12 @@
 // 光影层（单元 3C §5）：一块透明的显卡画布正片叠底盖在受光的东西上面。引擎画明暗，这里只管画布、跟镜头和释放。
 //   整个文件按需加载（带着 pixi.js）。画不出来时这层是透明或全白的，画面和没有光影时一样。
 import { autoDetectRenderer, Container, Graphics, Matrix, RendererType, Texture, type Renderer, type WebGLRenderer } from 'pixi.js'
-import { toEngineScene } from '../../../core/map/scene-lighting'
+import { hasTint, toEngineScene } from '../../../core/map/scene-lighting'
 import type { SceneLightingFacts } from '../../../core/map/scene-view'
 import { LIGHTING_QUALITY } from '../../../core/map/vendor/atlas-lighting/app/lighting/lightingQuality'
 import { LightingEngine } from '../../../core/map/vendor/atlas-lighting/app/pixi/lighting/engine/LightingEngine'
 import type { LightQuality } from '../local-prefs'
+import { lightTint } from './light-tint'
 import { domLayer, Z, type Screen, type Stage } from './stage'
 
 export interface LightShow { facts: SceneLightingFacts; limited: boolean; flicker: boolean; /** 底图，只拿来算反光。 */ picture: HTMLImageElement | HTMLVideoElement | null }
@@ -54,12 +55,15 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
   const world = new Container(), floor = new Graphics(), root = new Container()
   world.addChild(floor, engine.layer); root.addChild(world)
   engine.setEnabled(true)
+  const tint = lightTint(renderer, engine)
+  let tinted = false
 
   let shown: LightShow | null = null, albedo: Texture | null = null, pictureOf: LightShow['picture'] = null, screen: Screen | null = null
   let raf = 0, dead = false, failed = false, losses = 0
   const fail = (error: unknown): void => { if (failed || dead) return; failed = true; queueMicrotask(() => onFail(error)) }
   const render = (): void => {
     if (dead || failed || !screen || renderer.gl.isContextLost()) return
+    tint.draw(screen, tinted)
     try { renderer.render(root) } catch (e) { fail(e) }
     box.dataset.at = `${screen.ox},${screen.oy},${screen.k}` // 走查对位置用
     if (engine.failed) fail(new Error('光影引擎停了'))
@@ -68,7 +72,7 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
     raf = 0
     if (dead || failed || document.hidden || !screen) return
     const { k, ox, oy, w, h } = screen
-    if (engine.animate(performance.now(), { minX: -ox / k, minY: -oy / k, maxX: (w - ox) / k, maxY: (h - oy) / k })) render()
+    if (engine.animate(performance.now(), { minX: -ox / k, minY: -oy / k, maxX: (w - ox) / k, maxY: (h - oy) / k })) { tint.changed(); render() }
     if (engine.failed) fail(new Error('光影引擎停了'))
     else if (engine.busy()) raf = requestAnimationFrame(tick)
   }
@@ -82,6 +86,7 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
       floor.clear().rect(0, 0, scene.bounds.width, scene.bounds.height).fill(0xffffff)
       engine.setMode(shown.limited ? 'player' : 'gm')
       engine.update({ ...scene, albedo })
+      tinted = hasTint(quality, scene.lights); tint.changed()
     } catch (e) { fail(e) }
     render(); kick()
   }
@@ -95,7 +100,9 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
     render(); kick()
   })
   stage.map.addLayer(layer)
-  const lost = (e: Event): void => { e.preventDefault(); if (++losses > 1) fail(new Error('显卡上下文反复丢失')) }
+  const tintLayer = domLayer(tint.box, Z.light, () => undefined) // 同一高度、后加：叠在明暗上面
+  stage.map.addLayer(tintLayer)
+  const lost = (e: Event): void => { e.preventDefault(); tint.hide(); if (++losses > 1) fail(new Error('显卡上下文反复丢失')) }
   const restored = (): void => { queueMicrotask(update) }
   canvas.addEventListener('webglcontextlost', lost); canvas.addEventListener('webglcontextrestored', restored)
   document.addEventListener('visibilitychange', kick)
@@ -111,7 +118,7 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
       cancelAnimationFrame(raf)
       canvas.removeEventListener('webglcontextlost', lost); canvas.removeEventListener('webglcontextrestored', restored)
       document.removeEventListener('visibilitychange', kick)
-      stage.map.removeLayer(layer); box.remove()
+      stage.map.removeLayer(layer); box.remove(); stage.map.removeLayer(tintLayer); tint.destroy()
       engine.destroy(); root.destroy({ children: true }); albedo?.destroy(true); albedo = null
       if (failed) { renderer.destroy(); shared = null } // 出过错的不再用
       else renderer.resize(1, 1) // 画面缓冲也缩掉

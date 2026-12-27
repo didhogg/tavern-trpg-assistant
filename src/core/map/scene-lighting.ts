@@ -1,5 +1,6 @@
 // 单元 3C §5.1：场景原件事实 → 光影引擎的东西。换算只在这里；半径、锥光、软边、封口用搬来的 Atlas 函数。纯函数，不引 pixi。
 import type { SceneLightingFacts } from './scene-view'
+import { LIGHTING_QUALITY } from './vendor/atlas-lighting/app/lighting/lightingQuality'
 import { worldTexel } from './vendor/atlas-lighting/app/lighting/lightingConstants'
 import { srgbToLinear } from './vendor/atlas-lighting/app/lighting/srgb'
 import { MAX_LIGHT_ZONES, MAX_ZONE_CORNERS } from './vendor/atlas-lighting/app/lighting/lightZones'
@@ -72,6 +73,11 @@ function corners(ring: ReadonlyArray<readonly [number, number]>): { x: number; y
   const last = ring.length - 1, open = last > 0 && ring[0]![0] === ring[last]![0] && ring[0]![1] === ring[last]![1] ? ring.slice(0, last) : ring
   const kept = open.length <= MAX_ZONE_CORNERS ? open : Array.from({ length: MAX_ZONE_CORNERS }, (_, i) => open[Math.floor((i * open.length) / MAX_ZONE_CORNERS)]!)
   return kept.map(([x, y]) => ({ x, y }))
+}
+
+/** 要不要叠颜色层：追踪画法、有光影层（lights 非空）、其中有真发光又带颜色的灯。 */
+export function hasTint(quality: keyof typeof LIGHTING_QUALITY, lights: readonly EngineLight[] | null): boolean {
+  return LIGHTING_QUALITY[quality].picture !== 'polygons' && !!lights?.some((l) => !l.darkness && l.intensity > 0 && Math.max(l.bright, l.dim) > 0 && Math.max(...l.color) > Math.min(...l.color))
 }
 
 export interface LightingScene extends EngineScene { /** 超上限被简化的地方（记进诊断）。 */ notes: string[] }

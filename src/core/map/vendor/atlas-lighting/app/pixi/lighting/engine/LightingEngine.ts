@@ -99,6 +99,11 @@ export class LightingEngine {
     return this.stopped;
   }
 
+  /** 追踪画法的灯图，只读（本插件加：灯光颜色层用）；流畅画法、还没建好时没有。 */
+  get lightMap(): { readonly texture: Texture; readonly world: readonly [number, number] } | null {
+    return this.world?.picture === 'traced' ? this.world.lightMap : null;
+  }
+
   hasWorld(): boolean {
     return !!this.world;
   }
