@@ -8,13 +8,14 @@ import { useLibraryDiceStore } from '../../../stores/library-dice'
 import { useMapStore } from '../../../stores/map'
 import { useToastStore } from '../../../stores/toast'
 import { splitInline } from '../../../library/inline-text'
-import { parseTarget } from '../../../core/map/note-tags'
+import { parseTarget, readFvtt } from '../../../core/map/note-tags'
+import { isMacroSource, macroSaid, scenesForMacro } from '../../../core/map/macro-link'
 import { ASSET_PREFIX } from '../../../core/files/asset-ref'
 import { resolveTagOnce } from '../../libview/useTags'
 import { openEntry, openReader } from '../../libview/open'
 import { openNote } from './open'
 import { extOf } from '../../../core/map/note-mentions'
-import { goToKey, infoOfPill, openPlace, openTarget as openAt, parseAreaKey, type From } from './open-target'
+import { goToKey, goToPlace, infoOfPill, openPlace, openTarget as openAt, parseAreaKey, type From } from './open-target'
 import type { KeyInfo } from '../../../core/map/refs'
 
 const openTarget = (to: KeyInfo, from?: From): void => { if (to.kind === 'feature' || to.kind === 'embedded') openPlace(to, from); else openAt(to, from) }
@@ -31,6 +32,14 @@ export function useOpenLink(from: () => From | undefined, source?: () => string 
       const bar = seg.content.lastIndexOf('|')
       const target = bar >= 0 ? seg.content.slice(bar + 1).trim() : ''
       if (/^https?:\/\//i.test(target)) { window.open(target, '_blank', 'noopener,noreferrer'); return }
+      const source_ = readFvtt(target) // 只有 Foundry 里才有的去处
+      if (source_ !== null) {
+        if (!isMacroSource(source_)) { info('这是 Foundry 里的内容，这里没有'); return }
+        const at = from(), note = source?.() ?? (at && 'note' in at ? at.note : undefined), label = seg.content.slice(0, Math.max(0, bar)).trim()
+        const found = note ? scenesForMacro((map.wholeMap ?? {}) as { journal?: unknown; scenes?: unknown }, note, label) : []
+        if (found.length === 1) goToPlace(`scene:${found[0]}`, at); else info(macroSaid(label, found.length))
+        return
+      }
       const t = parseTarget(target)
       if (!t) { info('这个链接读不懂，原样保留着'); return }
       const away = extOf(t)
