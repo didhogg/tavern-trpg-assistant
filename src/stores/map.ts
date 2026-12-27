@@ -1779,7 +1779,7 @@ export const useMapStore = defineStore('map', () => {
     }), new Set())
   })
   /** 右栏、下栏现在该出哪一份说明；没选中、已经不在、看不见 = null。来源带来的图钉、绘图用要素那一份。 */
-  function paneOf(s: { kind: string; id: string } | null | undefined): { kind: 'feature' | 'tile' | 'pin' | 'svg' | 'object'; id: string } | null {
+  function paneOf(s: { kind: string; id: string } | null | undefined): { kind: 'feature' | 'tile' | 'pin' | 'svg' | 'object'; id: string; /** 画法照原件的场景图钉：它指着的笔记由这个编号查。 */ pin?: string } | null {
     if (!s || s.kind === 'party') return null
     if (s.kind === 'svg') return svgIndex.value?.entities.some((x) => x.id === s.id) ? { kind: 'svg', id: s.id } : null
     if (s.kind === 'tile') return sceneTiles.value.some((t) => t.id === s.id) ? { kind: 'tile', id: s.id } : null
@@ -1787,7 +1787,8 @@ export const useMapStore = defineStore('map', () => {
     if (key && !here) return null
     if (here) {
       const { write: w } = sceneObject({ scene: current.value!._id, collection: here.collection, id: here.id })
-      return w.to === 'pin' ? { kind: 'pin', id: here.id } : w.to === 'source' ? { kind: 'feature', id: w.key } : { kind: 'object', id: here.key }
+      const pin = here.collection === 'notes' ? { pin: here.id } : {}
+      return w.to === 'pin' ? { kind: 'pin', id: here.id } : w.to === 'source' ? { kind: 'feature', id: w.key, ...pin } : { kind: 'object', id: here.key, ...pin }
     }
     return s.id.includes('/') && featureAt(s.id) ? { kind: 'feature', id: s.id } : null
   }

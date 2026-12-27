@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { bench } from '../helpers/map-bench'
 import { useAppStore } from '../../src/stores/app'
+import { pinnedNote } from '../../src/core/map/note-pane'
 import { storedNotes } from '../../src/core/map/content/foundry-import'
 import { restorePackage } from '../../src/core/map/content/foundry-inputs'
 
@@ -95,6 +96,28 @@ describe('模组落地', () => {
     expect(JSON.stringify(b.raw())).toBe(before)
 
     pointsHome(b, 'mod')
+  }, 60_000)
+
+  it('场景图钉指着的那篇：有页、没写页、笔记已删、限知看不到', async () => {
+    const b = await bench({})
+    await place(b, await load(b))
+    const scene = (): Row => (b.raw() as Row).scenes.find((s: Row) => s.name === '甲'), pin = (): Row => scene().notes[0]
+    const note = (b.raw() as Row).journal.find((n: Row) => n._id === pin().entryId)
+    const at = () => b.map.pinnedBy(scene()._id, pin()._id)
+    const own = () => pinnedNote(at()!, b.map.noteById, b.map.visibleById).own
+    b.map.open(scene()._id)
+    b.map.setSight('full')
+    expect(at()).toEqual({ note: note._id, page: note.pages[0]._id })
+    expect([own().gone, own().name]).toEqual([undefined, '钉着的'])
+    const set = (patch: Row): void => { const map = b.raw() as Row; b.load({ ...map, scenes: map.scenes.map((s: Row) => (s.name === '甲' ? { ...s, notes: [{ ...s.notes[0], ...patch }] } : s)) }) }
+    set({ pageId: null })
+    expect(at()).toEqual({ note: note._id, page: null })
+    expect(own().gone).toBeUndefined()
+    b.load({ ...(b.raw() as Row), journal: (b.raw() as Row).journal.filter((n: Row) => n._id !== note._id) })
+    expect(own().gone).toBe(true)
+    b.load({ ...(b.raw() as Row), journal: [...(b.raw() as Row).journal, { ...note, flags: { ...note.flags, 'trpg-assistant': { ...note.flags?.['trpg-assistant'], secret: true } } }] })
+    b.map.setSight('limited')
+    expect(at()).toBeNull()
   }, 60_000)
 
   it('撤销一步：地图、笔记、文件夹、来源全回到导入前；再导一次和第一次一样', async () => {

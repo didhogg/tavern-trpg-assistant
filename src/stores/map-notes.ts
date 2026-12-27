@@ -343,6 +343,13 @@ export function useMapNotes(d: MapNotesDeps) {
       return { name: label || (!mine ? '' : note && rawHas ? '笔记图钉' : '笔记图钉（笔记已删）'), gone: mine && !(note && rawHas) }
     }
   })
+  /** 导入的场景图钉指着哪一篇；限知下看不到那篇 = null（和本插件自己的图钉同一套判断）。 */
+  function pinnedBy(sceneId: string, id: string): { note: string; page: string | null } | null {
+    const sc = d.scenes.value.find((s) => s._id === sceneId) as Row | undefined
+    const p = (sc && Array.isArray(sc.notes) ? sc.notes as Row[] : []).find((x) => x._id === id)
+    if (!p || typeof p.entryId !== 'string' || !p.entryId || !pinFace.value(p)) return null
+    return { note: p.entryId, page: typeof p.pageId === 'string' && p.pageId ? p.pageId : null }
+  }
   function pinsOf(sceneId: string): Array<{ id: string; note: string | null; page: string | null; x: number; y: number; name: string; gone: boolean }> {
     const sc = d.scenes.value.find((s) => s._id === sceneId) as Row | undefined
     const out: Array<{ id: string; note: string | null; page: string | null; x: number; y: number; name: string; gone: boolean }> = []
@@ -797,7 +804,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
 
   return {
-    notes, dropBorn, markNotes, carryNotes, putNote, repointPin, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, underNote, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, originPlace, isOriginNote, isDataNote, keepNotes, restorable, restoreOrigins, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, pinFace, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
+    notes, dropBorn, markNotes, carryNotes, putNote, repointPin, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, underNote, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, originPlace, isOriginNote, isDataNote, keepNotes, restorable, restoreOrigins, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, pinnedBy, pinFace, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
     createNoteFolder, editNoteFolder, renameNoteFolder, putBook, bookDue, beforeEcho, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, lostName, storeImage,
   }
 }

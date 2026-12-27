@@ -28,7 +28,8 @@ const picked = computed(() => {
   if (!s || s.kind === 'party') return null
   const what = map.paneOf(s), h = what?.kind === 'feature' ? map.featureAt(what.id) : null, tile = what?.kind === 'tile' ? map.sceneTiles.find((t) => t.id === what.id) : null, svg = what?.kind === 'svg' ? map.svgIndex?.entities.find((x) => x.id === what.id) : null
   const item = what?.kind === 'pin' ? map.sceneObjects.items.find((i) => i.key === `notes:${what.id}`) : what?.kind === 'object' ? map.sceneObjects.items.find((i) => i.key === what.id) : null
-  const name = h ? featureName(h.layer, h.feature) || '未命名' : tile ? tt.labelOf(tile) : item ? item.name : svg?.label
+  const pinned = what?.pin ? map.sceneObjects.items.find((i) => i.key === `notes:${what.pin}`)?.name : undefined
+  const name = pinned ?? (h ? featureName(h.layer, h.feature) || '未命名' : tile ? tt.labelOf(tile) : item ? item.name : svg?.label)
   if (!what || name === undefined) return null
   const mid = tile ? centerOf(tile) : null, at = h ? map.featurePoint(what.id) : mid ? { x: mid[0], y: mid[1] } : item ? centreOf(item) : svg ? { x: svg.box.x + svg.box.w / 2, y: svg.box.y + svg.box.h / 2 } : null, p = map.partyMarker
   const dist = at && p && width.value > 0 ? distanceOnly({ kind: 'place', distancePercent: (Math.hypot(at.x - p.x, at.y - p.y) / width.value) * 100 }, { width: width.value, grid: grid.value }) : ''

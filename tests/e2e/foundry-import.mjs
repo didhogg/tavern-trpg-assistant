@@ -55,6 +55,12 @@ try {
   const pinia = `(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.children].map(e => e.__vue_app__).find(Boolean).config.globalProperties.$pinia)()`
   const ev = (code) => page.evaluate(`(async () => { const p = ${pinia}; const S = (n) => p._s.get(n); const camp = S('campaign'), map = S('map'), app = S('app'); return ${code} })()`)
   const T = (id) => page.getByTestId(id), shot = async (k) => { if (s.shots.includes(k)) await page.screenshot({ path: join(shots, `${sample}-${engine}-${k}.png`) }) }
+  /** 右栏「笔记」页签就地读到了正文（不是空态），右栏标题是那一页 / 那一篇的名字。 */
+  const readPinned = async (label, name) => {
+    await page.locator('.trpg-window').getByRole('tab', { name: '笔记' }).last().click(); await page.waitForTimeout(2500)
+    const got = await page.evaluate(() => { const r = document.querySelector('#trpg-assistant-root').shadowRoot; return { 正文: [...r.querySelectorAll('.nw-inline')].map((e) => e.innerText.trim()), 标题: r.querySelector('[data-testid="object-pane"] .ob-name, [data-testid="object-pane"] header')?.innerText ?? '' } })
+    check(label, got.正文.some((t) => t.length > 0) && got.标题.includes(name), { 图钉名: name, 标题: got.标题.slice(0, 80), 正文: got.正文.map((t) => t.slice(0, 40)) })
+  }
   const booted = async () => { await page.waitForFunction(`(() => { try { return !!(${pinia})._s.get('app')?.booted } catch { return false } })()`); await page.waitForTimeout(400) }
   const openMap = async () => {
     if (!(await page.evaluate(`${pinia}._s.get('ui').windowOpen`))) await page.locator('.trpg-ball').click()
@@ -100,14 +106,12 @@ try {
   }
   if (s.pin) {
     // 换到另一张带图钉的图，把图钉挪到画面中央，用鼠标点它
-    const pin = await ev(`(() => { const sc = map.scenes.filter(x => (x.notes ?? []).length && x._id !== map.current?._id)[0], n = sc.notes[0], g = sc.grid?.size ?? 100, pad = sc.padding ?? 0; const ox = Math.ceil(sc.width * pad / g) * g, oy = Math.ceil(sc.height * pad / g) * g; const note = camp.workspace.data.map.journal.find(j => j._id === n.entryId); return { scene: sc._id, x: n.x - ox, y: n.y - oy, note: note.name, page: note.pages.find(p => p._id === n.pageId)?.name ?? '' } })()`)
+    const pin = await ev(`(() => { const sc = map.scenes.filter(x => (x.notes ?? []).length && x._id !== map.current?._id)[0], n = sc.notes[0], g = sc.grid?.size ?? 100, pad = sc.padding ?? 0; const ox = Math.ceil(sc.width * pad / g) * g, oy = Math.ceil(sc.height * pad / g) * g; const note = camp.workspace.data.map.journal.find(j => j._id === n.entryId); return { scene: sc._id, x: n.x - ox, y: n.y - oy, text: n.text ?? '', note: note.name, page: note.pages.find(p => p._id === n.pageId)?.name ?? '' } })()`)
     await ev(`(map.open(${JSON.stringify(pin.scene)}), 1)`); await page.waitForTimeout(3000); await shot('换图')
     await ev(`(map.focusOn({ x: ${pin.x}, y: ${pin.y} }), 1)`); await page.waitForTimeout(2000)
     const box = await page.locator('.trpg-window canvas').first().boundingBox()
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await page.waitForTimeout(2500); await shot('图钉笔记')
-    await page.locator('.trpg-window').getByRole('tab', { name: '笔记' }).last().click(); await page.waitForTimeout(2000); await shot('图钉笔记')
-    const shown = await page.locator('.trpg-window').innerText()
-    check('点图钉看到笔记', shown.includes(pin.page || pin.note), { 要看到: pin.page || pin.note })
+    await readPinned('点图钉看到笔记', pin.text || pin.page || pin.note); await shot('图钉笔记')
   }
   if (s.notes) {
     await page.locator('.trpg-window').getByRole('tab', { name: '笔记' }).click(); await page.waitForTimeout(1000)
@@ -127,14 +131,13 @@ try {
     await page.locator('.trpg-window .nw').getByRole('button', { name: '关闭' }).click().catch(async () => page.locator('.trpg-window [aria-label="关闭"]').last().click()); await page.locator('.trpg-window .nw').waitFor({ state: 'detached', timeout: 10000 })
     // 右栏就地读：有图钉的那张图上点图钉。这里用没有图钉的也能读的办法：挂到当前图上看
     { // 原样导入的图钉：右栏「笔记」页签就地读得到
-      const o = await ev(`(() => { const m = camp.workspace.data.map; const sc = m.scenes.find(s => (s.notes ?? []).length), n = sc.notes[0]; const j = m.journal.find(x => x._id === n.entryId), p = j.pages.find(x => x._id === n.pageId); const g = sc.grid?.size ?? 100, pad = sc.padding ?? 0; return { scene: sc._id, x: n.x - Math.ceil(sc.width * pad / g) * g, y: n.y - Math.ceil(sc.height * pad / g) * g, note: j.name, page: p?.name ?? '', type: p?.type ?? '' } })()`)
+      const o = await ev(`(() => { const m = camp.workspace.data.map; const sc = m.scenes.find(s => (s.notes ?? []).length), n = sc.notes[0]; const j = m.journal.find(x => x._id === n.entryId), p = j.pages.find(x => x._id === n.pageId); const g = sc.grid?.size ?? 100, pad = sc.padding ?? 0; return { scene: sc._id, x: n.x - Math.ceil(sc.width * pad / g) * g, y: n.y - Math.ceil(sc.height * pad / g) * g, text: n.text ?? '', note: j.name, page: p?.name ?? '', type: p?.type ?? '' } })()`)
       await ev(`(map.open(${JSON.stringify(o.scene)}), 1)`); await page.waitForTimeout(2500)
       await ev(`(map.focusOn({ x: ${o.x}, y: ${o.y} }), 1)`); await page.waitForTimeout(2000)
       const b = await page.locator('.trpg-window canvas').first().boundingBox()
       await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(1500)
       await page.locator('.trpg-window').getByRole('tab', { name: '笔记' }).last().click(); await page.waitForTimeout(2500)
-      const read = await page.evaluate(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('.nw-inline')].map((e) => e.innerText.slice(0, 60)))
-      check('原样图钉的右栏读得到笔记', read.length > 0, { 图钉指着: `${o.note} / ${o.page}（${o.type}）`, 右栏: read })
+      await readPinned('原样图钉的右栏读得到笔记', o.text || o.page || o.note)
       await page.screenshot({ path: join(shots, `${sample}-${engine}-原样图钉.png`) })
     }
     // 这份样本没有图钉指着图片页：走查里临时把一个图钉改成本插件样式并指过去（只改这次假宿主里的数据），再点它

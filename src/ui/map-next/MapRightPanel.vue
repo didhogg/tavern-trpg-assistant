@@ -23,7 +23,7 @@ const what = computed(() => map.paneOf(map.selected))
     <PickSubject v-if="pick.onMap && pick.job?.who" :holder="pick.job.who.holder" :name="pick.job.who.name" />
     <CopyToMapPage v-else-if="map.copyFlow" />
     <BatchPage v-else-if="map.multi.length >= 2" />
-    <AnyPane v-else-if="what" :key="`${what.kind}:${what.id}`" :kind="what.kind" :id="what.id" />
+    <AnyPane v-else-if="what" :key="`${what.kind}:${what.id}`" :kind="what.kind" :id="what.id" :pin="what.pin" />
     <template v-else><MapNotesLine /><NearbyPanel :mode="mode" /></template>
   </div>
 </template>
