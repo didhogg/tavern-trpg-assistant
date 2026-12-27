@@ -21,7 +21,7 @@ import type { GridPicture } from '../grid-detect/client'
 export interface TileRefSet { source: SourceRecord; min: number; max: number; bounds: [number, number, number, number]; /** 瓦片目录的写法（散瓦片）；瓦片包没有。 */ dir?: { root: string; scheme: string }; /** 链接底图：按地址取。 */ service?: TileService }
 
 export type ReaderRequest =
-  | { op: 'ingest'; dbName: string; files: Array<{ path: string; file: Blob | ArrayBuffer }> }
+  | { op: 'ingest'; dbName: string; files: Array<{ path: string; file: Blob | ArrayBuffer }>; pending?: boolean }
   | { op: 'claim'; dbName: string; files: OriginalFile[] }
   | { op: 'build'; dbName: string; files: OriginalFile[]; sources: SourceRecord[]; source: string; hints?: Record<string, Record<string, unknown>> }
   | { op: 'raster'; dbName: string; files: OriginalFile[]; source: SourceRecord; x: number; y: number; w?: number; h?: number; band?: number }
@@ -77,7 +77,7 @@ let builds = 0
 
 async function handle(id: number, req: ReaderRequest): Promise<unknown> {
   switch (req.op) {
-    case 'ingest': return ingestFiles(open(req.dbName).db, req.files, Date.now())
+    case 'ingest': return ingestFiles(open(req.dbName).db, req.files, Date.now(), req.pending)
     case 'claim': return claim(open(req.dbName).db, req.files, gdalDir, sqlWasm)
     case 'build': {
       const { db, cache } = open(req.dbName)

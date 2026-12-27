@@ -102,6 +102,7 @@ async function go(): Promise<void> {
       out = await map.shelfSave.apply(items.value, rows.value, target, props.folders)
     } catch (e) { await map.discardFresh(stored); throw e }
     if (!out.length) await map.discardFresh(stored)
+    else await map.settleFresh(stored)
     const upd = out.filter((e) => e.kind === 'update').length
     toast.success(`已存到地图库：${out.length - upd ? `新增 ${out.length - upd} 张` : ''}${out.length - upd && upd ? '，' : ''}${upd ? `更新 ${upd} 张` : ''}`)
     modal.done()

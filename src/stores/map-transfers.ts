@@ -1,7 +1,7 @@
 // 地图包进出的两个底层动作（P8-3 M6 / M7）：原件进资产库、找回缺失的地图库原版。
 //   导出 / 导入的界面流程见 map-export.ts、map.ts readMapPackage / placeMapPackage（统一导出页与页签①）；旧的「合并进来 / 迁入书架 / 跨战役同步」整套已拆除。
 import { collectAssetHashes } from '../core/files/assets'
-import { fileStoreOf } from '../core/files/file-store'
+import { settlePending, fileStoreOf } from '../core/files/file-store'
 import type { BlobSource } from '../core/transfer/blobSource'
 import { hashesOf } from '../core/map/library/records'
 import { unpackMaps } from '../core/map/library/transfer'
@@ -32,7 +32,8 @@ export function useMapTransfers(d: Deps) {
     for (const [hash, source] of images) {
       if (await store.has(hash)) continue
       const got = await source.read()
-      if ((await store.put(got.bytes, got.mime, { hash, createdAt: app.svc().now() })).created) { fresh.push(hash); into.push(hash) }
+      if ((await store.put(got.bytes, got.mime, { hash, createdAt: app.svc().now(), keep: true })).created) { fresh.push(hash); into.push(hash) }
+      store.release(hash)
     }
     return fresh
   }
@@ -52,6 +53,7 @@ export function useMapTransfers(d: Deps) {
     await app.svc().mapLibrary.absorb({ versions, objects, bases: input.bundle.bases.filter((b) => versions.some((v) => v.map === b.map)) })
     await lib.ensure(versions.map((v) => v.id))
     await lib.refreshBases()
+    await settlePending(app.svc().db, [...needed])
     return true
   }
   return { storeImages, recoverMapFile }

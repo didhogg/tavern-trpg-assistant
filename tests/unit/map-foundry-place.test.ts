@@ -43,7 +43,10 @@ describe('模组落地', () => {
     const b = await bench({})
     const empty = JSON.stringify(b.raw() ?? {})
     const a = await load(b)
+    const pending = async (): Promise<number> => (await b.db.meta.where('key').startsWith('files.pending:').count())
+    expect(await pending()).toBeGreaterThan(0)
     const got = await place(b, a)
+    expect(await pending()).toBe(0)
     expect(got.problems.filter((p) => /没|失败/.test(p))).toEqual([])
     const map = b.raw() as Row
     expect(map.scenes.map((s: Row) => s.name).sort()).toEqual(['乙', '甲'])

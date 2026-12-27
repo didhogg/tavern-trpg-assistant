@@ -14,7 +14,7 @@ type Progress = (p: { stage: string; done: number; total: number }) => void
 
 export interface ReaderClient {
   /** added = 这一批新存进资产库的哈希（原来就有的不在里面）；unreadable = 读不到字节的文件（访问失败）。 */
-  ingest(files: Array<{ path: string; file: Blob | ArrayBuffer }>): Promise<{ files: OriginalFile[]; added: string[]; unreadable: UnreadFile[] }>
+  ingest(files: Array<{ path: string; file: Blob | ArrayBuffer }>, pending?: boolean): Promise<{ files: OriginalFile[]; added: string[]; unreadable: UnreadFile[] }>
   claim(files: OriginalFile[]): Promise<ClaimResult>
   /** 建缓存；返回 job 编号用来取消。 */
   build(files: OriginalFile[], sources: SourceRecord[], source: string, onProgress?: Progress, hints?: Record<string, Record<string, unknown>>): { job: number; done: Promise<{ key: string; ms: number }> }
@@ -76,14 +76,14 @@ export function readerClient(workerUrl: URL, dbName: string, local?: TrpgDatabas
   }))
 
   return {
-    async ingest(files) {
+    async ingest(files, pending = false) {
       type Got = Awaited<ReturnType<ReaderClient['ingest']>>
       const big = (x: { file: Blob | ArrayBuffer }): boolean => (x.file instanceof ArrayBuffer ? x.file.byteLength : x.file.size) >= HOST_FILE_MIN
-      if (!local || !files.some(big) || !await fileStoreOf(local).hostStore()) return send<Got>({ op: 'ingest', dbName, files })
+      if (!local || !files.some(big) || !await fileStoreOf(local).hostStore()) return send<Got>({ op: 'ingest', dbName, files, pending })
       // 要进宿主的在界面线程逐份存，其余照旧后台存，结果按原次序合成一份
       const small = files.filter((x) => !big(x))
-      const theirs: Got = small.length ? await send<Got>({ op: 'ingest', dbName, files: small }) : { files: [], added: [], unreadable: [] }
-      const mine = await ingestFiles(local, files.filter(big), Date.now())
+      const theirs: Got = small.length ? await send<Got>({ op: 'ingest', dbName, files: small, pending }) : { files: [], added: [], unreadable: [] }
+      const mine = await ingestFiles(local, files.filter(big), Date.now(), pending)
       const at = new Map(files.map((x, i) => [x.path, i]))
       const order = <T extends { path: string }>(rows: T[]): T[] => rows.sort((a, b) => at.get(a.path)! - at.get(b.path)!)
       return { files: order([...theirs.files, ...mine.files]), added: [...new Set([...theirs.added, ...mine.added])], unreadable: order([...theirs.unreadable, ...mine.unreadable]) }

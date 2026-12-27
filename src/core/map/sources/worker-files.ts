@@ -23,7 +23,8 @@ export interface UnreadFile { path: string; reason: string }
  * 以及这一批新存进去的哈希（资产库里原来没有的）——导入确认时没分配到任何地图上的、取消导入时的，只清这些，原来就有的不动。
  * 读不到字节的文件（被移动 / 删除、浏览器不给读，例如文件夹里的系统文件）单独列进 unreadable，其余照常入库：一个文件读不到不拖垮整批。
  */
-export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string; file: Blob | ArrayBuffer }>, now: number): Promise<{ files: OriginalFile[]; added: string[]; unreadable: UnreadFile[] }> {
+/** pending = 导入确认前先存的：记进待清单，成了由调用方划掉；强退的下次打开清。 */
+export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string; file: Blob | ArrayBuffer }>, now: number, pending = false): Promise<{ files: OriginalFile[]; added: string[]; unreadable: UnreadFile[] }> {
   const out: OriginalFile[] = []
   const added = new Set<string>()
   const unreadable: UnreadFile[] = []
@@ -42,7 +43,8 @@ export async function ingestFiles(db: TrpgDatabase, input: Array<{ path: string;
     // 浏览器没给类型（压缩包里的文件）、扩展名又没登记（.jpeg）：按内容认图片
     const mime = named === 'application/octet-stream' ? sniffImageMime(head) ?? named : named
     try {
-      if ((await store.put(data, mime, { hash, createdAt: now })).created) added.add(hash)
+      if ((await store.put(data, mime, { hash, createdAt: now, keep: pending })).created) added.add(hash)
+      if (pending) store.release(hash)
     } catch (error) {
       if (error instanceof TrpgError && error.code === 'E_QUOTA') throw new StorageFullError(`浏览器存储空间不够，「${path}」没存进去（${size} 字节）`)
       throw error

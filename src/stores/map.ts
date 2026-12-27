@@ -1,7 +1,7 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
 import type { BlobSource } from '../core/transfer/blobSource'
-import { fileStoreOf } from '../core/files/file-store'
+import { fileStoreOf, settlePending } from '../core/files/file-store'
 import { carryEdits } from '../core/map/keep-edits'
 import { ownershipOf, type Ownership } from '../core/map/content/ownership'
 import { effectiveIcon } from '../core/map/icon-resolve'
@@ -1303,7 +1303,9 @@ export const useMapStore = defineStore('map', () => {
     const docs = picked.map((i) => i.docs)
     const need = collectOriginalHashes(docs, collectAssetHashes(docs))
     await pause(async () => { await transfers.storeImages(new Map([...pkg.images].filter(([hash]) => need.has(hash))), fresh ?? []); await refreshLineage() })
-    return overlay.addCopies(picked, target, pkg.block)
+    const added = await overlay.addCopies(picked, target, pkg.block)
+    await settlePending(app.svc().db, [...need])
+    return added
   }
   /**
    * 一次确认写入：地图包（可以几个）+ 散文件的导入计划放在同一个事务里。任何一块失败 = 地图段整个退回导入前的样子、这次新存的原件字节一起清掉，
@@ -1345,7 +1347,7 @@ export const useMapStore = defineStore('map', () => {
       if (JSON.stringify(stored.value ?? {}) !== JSON.stringify(back)) writeStored(() => back)
       const snap = structuredClone(stored.value ?? {})
       const used = collectOriginalHashes(snap, collectAssetHashes(snap))
-      await deleteUnreferencedBlobs(app.svc().db, fresh.filter((h) => !used.has(h))).catch((u: unknown) => console.warn('[trpg-assistant] 退回导入时清理新存的原件没成功', u))
+      await deleteUnreferencedBlobs(app.svc().db, fresh.filter((h) => !used.has(h)), { pendingToo: true }).catch((u: unknown) => console.warn('[trpg-assistant] 退回导入时清理新存的原件没成功', u))
       throw e
     } finally { release?.(); stop() }
   }
@@ -1368,10 +1370,12 @@ export const useMapStore = defineStore('map', () => {
   }
 
   /** 这批新存的原件没人引用了就清掉（导入到地图库：取消 / 全部跳过 / 没存成）。有人在用的（已存进地图库、战役、存档……）整个引用核查里认出来、一个都不删。 */
+  /** 这批新存的原件已经写进地图库：划掉待清单记号。 */
+  const settleFresh = (hashes: readonly string[]): Promise<void> => settlePending(app.svc().db, hashes)
   async function discardFresh(hashes: readonly string[]): Promise<void> {
     if (!hashes.length) return
     await lib.flush().catch(() => undefined) // 草稿里这批图刚去掉：先等写完，核查才不会还看到旧引用
-    await deleteUnreferencedBlobs(app.svc().db, hashes).catch((u: unknown) => console.warn('[trpg-assistant] 清理没用上的新存原件没成功', u))
+    await deleteUnreferencedBlobs(app.svc().db, hashes, { pendingToo: true }).catch((u: unknown) => console.warn('[trpg-assistant] 清理没用上的新存原件没成功', u))
   }
 
   function beginShelfImport(): void {
@@ -2431,7 +2435,7 @@ export const useMapStore = defineStore('map', () => {
     recordsOn: (scene) => src.sources.value.filter((s) => s.reader === 'records' && s.uses.some((u) => u.scene === scene)).flatMap((s) => { const l = src.loadedSources.value.get(s.id); return l ? [l] : [] }),
     lookAt: (id, levelId) => { if (local.value) local.value.levels[id] = levelId },
     snapshot: () => structuredClone(stored.value), restore: (m) => putStored(m as Record<string, unknown> | undefined), gap, pause, keeping: (m) => (edited?.length ? keeping((m ?? {}) as Record<string, unknown>, 'stored') : m),
-    discard: async (hashes) => { await deleteUnreferencedBlobs(app.svc().db, hashes) }, setPlayerImage, addLevelVersion, setLevelVersionImage, setLevelVersionPlayer, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
+    discard: async (hashes) => { await deleteUnreferencedBlobs(app.svc().db, hashes, { pendingToo: true }) }, settle: (hashes) => settlePending(app.svc().db, hashes), setPlayerImage, addLevelVersion, setLevelVersionImage, setLevelVersionPlayer, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
     library: libraryMapAccess(corpusDeps),
   })
   const fileApi = useMapFiles({
@@ -2583,7 +2587,7 @@ export const useMapStore = defineStore('map', () => {
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasListManual, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, versionLoss, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
-    adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, discardFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
+    adoptMissingAsBlank, readMapPackage, placeMapPackage, placeAll, discardFresh, settleFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, paneTop, areasAround, goTo, sceneOfLayer, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     noteBooks: noteBooksNow, booksHere, placeBook: bookApi.placeBook, beforeImport, ...noteApi, saidColumns: origins.saidColumns, originsSettled: origins.originsSettled, originUrlsOf: origins.originUrlsOf, wikiSources: origins.wikiSources, setSourceWikiBase: src.setSourceWikiBase, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, sceneObjects, thingsOf, thingState, objectRef, legacyRefs, facesOf, sceneObject, openSceneObject, openThing, pickedThing, objectItems, paneOf, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,

@@ -216,6 +216,11 @@ export class FileBatch {
   }
 }
 
+/** 这批文件已经写进业务数据（有人引用了）：划掉待清单记号。 */
+export async function settlePending(db: TrpgDatabase, hashes: readonly string[]): Promise<void> {
+  if (hashes.length) await db.meta.bulkDelete(hashes.map((h) => PENDING + h))
+}
+
 const stores = new WeakMap<TrpgDatabase, FileStore>()
 export function fileStoreOf(db: TrpgDatabase): FileStore {
   let store = stores.get(db)

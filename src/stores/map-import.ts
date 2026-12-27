@@ -93,6 +93,8 @@ interface Deps {
   restore: (map: unknown) => void
   /** 从资产库删掉这些原件字节（只交这一批新存、且确认没人引用的）。 */
   discard: (hashes: readonly string[]) => Promise<void>
+  /** 这批原件已经写进存档：划掉待清单记号。 */
+  settle: (hashes: readonly string[]) => Promise<void>
   /** 设 / 清某层的玩家版（沿用现有玩家版字段）。 */
   setPlayerImage: (id: string, levelId: string, src: string | null, from?: LibraryMapId) => Promise<void>
   addLevelVersion: (id: string, levelId: string, image: { src: string; name: string }, name?: string) => Promise<string>
@@ -384,7 +386,7 @@ export function useMapImport(d: Deps) {
     for (const [path, file] of todo) {
       signal?.throwIfAborted()
       progress.value = { step: '存文件', done: done++, total: todo.size }
-      const got = await svc.reader().ingest([{ path, file: await file.blob() }])
+      const got = await svc.reader().ingest([{ path, file: await file.blob() }], true)
       a.fresh.push(...got.added)
       if (!got.files[0]) throw new Error(`「${path}」读不出来：${got.unreadable[0]?.reason ?? ''}`)
       stored.set(path, got.files[0])
@@ -737,7 +739,7 @@ export function useMapImport(d: Deps) {
     }
     // 没分配的：不进存档，这一批新存的原件字节清掉。地图这时已经写好了：清理失败只照实写进结果，不抛错（抛了调用方会当成没导入、再导一次就重复）
     open.delete(a.batch)
-    try { res.dropped = await release(a.fresh) } catch (error) {
+    try { res.dropped = await release(a.fresh); await d.settle(a.fresh.filter((h) => !res.dropped.includes(h))) } catch (error) {
         res.cleanup = 'failed'
         res.problems.push(`地图已经导入完成，但清理这批没用上的原始文件没成功（不影响地图，不要重新导入）：${error instanceof Error ? error.message : String(error)}`)
     }

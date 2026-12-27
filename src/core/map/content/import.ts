@@ -89,7 +89,7 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
   const given = (origin.packs ?? []).flatMap((bundle) => bundle.parts.map((part) => ({ bundle, part })))
   if (origin.packs?.length) inputs = [...inputs, ...origin.packs.flatMap(packInputs)]
   onStep?.('保存原始文件', 0, inputs.length)
-  const { files, added, unreadable } = await atStep('保存原始文件', () => svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file }))), signal)
+  const { files, added, unreadable } = await atStep('保存原始文件', () => svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file })), true), signal)
   seen.added = added
   signal?.throwIfAborted()
   // 一个都读不到：整批没法继续，写明是访问失败、哪些文件、浏览器原话
