@@ -217,6 +217,7 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
     if (mine !== token) { opened.release(); return }
     settle()
     video = opened
+    opened.element.classList.add('mn-basepic') // 光影层拿它取一帧算反光
     const pref = map.local?.video[sid()] ?? { loop: true, mute: true }, v = opened.element
     v.loop = pref.loop; v.muted = pref.mute; v.autoplay = false
     videoUi.value = { playing: false, blocked: false, loop: pref.loop, mute: pref.mute, expanded: false }

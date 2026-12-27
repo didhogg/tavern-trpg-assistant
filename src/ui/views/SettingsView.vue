@@ -6,11 +6,12 @@ import { useAppStore } from '../../stores/app'
 import Icon from '../kit/Icon.vue'
 import BackupSettings from './BackupSettings.vue'
 import LibSettings from '../libview/LibSettings.vue'
+import MapPrefs from './MapPrefs.vue'
 import ProbeList from './ProbeList.vue'
 import ThirdPartyLicenses from './ThirdPartyLicenses.vue'
 import { useOnShow } from '../kit/use-on-show'
 
-type Sub = 'backup' | 'library' | 'diag' | 'about' | 'licenses'
+type Sub = 'backup' | 'library' | 'map' | 'diag' | 'about' | 'licenses'
 const ctx = inject<StContext>('stCtx')
 const sub = ref<Sub | null>(null)
 const app = useAppStore()
@@ -19,10 +20,11 @@ useOnShow(() => void (app.booted && app.refreshSettings().catch((e) => console.e
 const ROWS: Array<{ id: Sub; title: string; line: string }> = [
   { id: 'backup', title: '备份与撤销', line: '多久提醒导出一次备份、撤销记录最多保留多少条' },
   { id: 'library', title: '库', line: '偏好、全局编辑 / 覆盖、日志' },
+  { id: 'map', title: '地图', line: '光影质量' },
   { id: 'diag', title: '诊断', line: '自检与兼容性测试，遇到问题时用来收集信息' },
   { id: 'about', title: '关于', line: `版本 ${APP_VERSION} · 开源许可与致谢` },
 ]
-const TITLES: Record<Sub, string> = { backup: '备份与撤销', library: '库', diag: '诊断', about: '关于', licenses: '第三方资源与许可' }
+const TITLES: Record<Sub, string> = { backup: '备份与撤销', library: '库', map: '地图', diag: '诊断', about: '关于', licenses: '第三方资源与许可' }
 </script>
 
 <template>
@@ -37,6 +39,7 @@ const TITLES: Record<Sub, string> = { backup: '备份与撤销', library: '库',
     <h2 class="trpg-pagehead">{{ TITLES[sub] }}</h2>
     <BackupSettings v-if="sub === 'backup'" />
     <LibSettings v-else-if="sub === 'library'" />
+    <MapPrefs v-else-if="sub === 'map'" />
     <div v-else-if="sub === 'diag'" class="trpg-diag" data-testid="diagnostics">
       <ProbeList v-if="ctx" :ctx="ctx" />
     </div>

@@ -5,6 +5,7 @@
 没带 `lightingBackBuffer.test.ts`：它要浏览器环境（jsdom），本项目没装，不为它加依赖；那一段在真浏览器走查里过。
 
 ## 改过的地方（其余一字未改）
+- `app/types/widgetIcons.ts`：本插件写的替身（只留类型名；原文件是一批控件图标，用不上，不搬）。
 - `app/i18n/index.ts`、`app/gameSystems/builtInPresets.ts`：本插件写的替身。前者是界面文字表，固定几个键；后者是游戏规则预设，空表。
   **P8-6 做棋子视野时要把原版 `builtInPresets` 接回来**（"目盲"之类状态怎么影响视野靠它）。
 - `app/pixi/lighting/engine/PolygonLightMap.ts`、`ZoneMap.ts`：构造参数 `texel` 去掉没人读的 `private readonly`（本项目开了 noUnusedLocals）。

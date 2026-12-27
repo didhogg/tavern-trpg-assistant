@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { lightPrefs, lightState } from './local-prefs'
 // 中央画布区（设计 D01、D04、D07、D28）。画布控件一个不少：工具丸、缩放柱、比例胶囊、[◎] 永远在原位，没有底图 / 没有地图时灰禁。
 //   none  = C1 战役完全没有地图 → 可点主方框「添加地图」
 //   blank = C5 空白图 → 静默方框「这张地图还没有底图」
@@ -56,6 +57,7 @@ const scaleKind = computed<ScaleKind>(() => {
 watchEffect(() => tools.setEnv({ mode: props.mode, phase: phase.value, viewportReady: viewportReady.value, hasVector: hasVec.value, canvasW: props.width, narrow: props.tier === 'narrow' }))
 /** 已校准的方格网格才有显隐可切（网格线只画方格）；没有就不出现这一段。 */
 const gridSeg = computed(() => { const g = map.current ? gridOf(map.current) : null; return !!g && g.calibrated && g.type !== 0 })
+const lit = computed(() => canvasOn.value && !!map.sceneObjects.lighting)
 const gridLink = computed(() => !tools.active && tools.availability('grid').ok)
 const scale = computed(() => scaleText(viewportReady.value ? zoom.value.factor : null, scaleKind.value, props.width))
 const short = computed(() => props.width < BREAK_SCALE_SHORT)
@@ -93,8 +95,9 @@ const zoomBtns = computed(() => [
       <MapFloorStrip v-if="map.levels.length >= 2" :levels="map.levels" :current="map.level._id" @pick="nav.go({ scene: map.current!._id, level: $event }, 'floor')" />
     </div>
     <div class="mn-scalebar">
-      <div class="mn-scale" :class="{ 'is-short': short, 'is-link': gridLink, 'is-joined': gridSeg }" :role="gridLink ? 'button' : undefined" :tabindex="gridLink ? 0 : undefined" :title="gridLink ? '校准网格（G）' : undefined" data-testid="map-scale" @click="gridLink && tools.select('grid')" @keydown.enter="gridLink && tools.select('grid')"><span>{{ scale }}</span></div>
+      <div class="mn-scale" :class="{ 'is-short': short, 'is-link': gridLink, 'is-joined': gridSeg || lit }" :role="gridLink ? 'button' : undefined" :tabindex="gridLink ? 0 : undefined" :title="gridLink ? '校准网格（G）' : undefined" data-testid="map-scale" @click="gridLink && tools.select('grid')" @keydown.enter="gridLink && tools.select('grid')"><span>{{ scale }}</span></div>
       <button v-if="gridSeg" class="mn-scale__grid" :class="{ 'is-on': tools.gridShown }" type="button" :aria-pressed="tools.gridShown" :title="tools.gridShown ? '隐藏网格' : '显示网格'" :aria-label="tools.gridShown ? '隐藏网格' : '显示网格'" data-testid="map-grid-toggle" @click="tools.setGridShown(!tools.gridShown)"><Icon name="grid-four" :size="14" /></button>
+      <button v-if="lit" class="mn-scale__grid mn-scale__light" :class="{ 'is-on': lightPrefs.on && !lightState.unsupported }" type="button" :disabled="!!lightState.unsupported" :aria-pressed="lightPrefs.on && !lightState.unsupported" :title="lightState.unsupported || (lightPrefs.on ? '关掉光影' : '打开光影')" :aria-label="lightPrefs.on ? '关掉光影' : '打开光影'" data-testid="map-light-toggle" @click="lightPrefs.on = !lightPrefs.on"><Icon name="circle-half" :size="14" /></button>
     </div>
     <ToolBench v-if="tier === 'narrow' && tools.active && tools.benchOpen" float :main-h="0" />
     <button class="mn-locate" type="button" :disabled="noBase || !map.partyMarker" :title="noBase ? NO_BASE_TIP : map.partyMarker ? '居中到队伍' : LOCATE_TIP" aria-label="居中" data-testid="map-locate" @click="map.locateParty()"><Icon name="crosshair-simple" :size="18" /></button>

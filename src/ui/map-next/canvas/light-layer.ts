@@ -1,0 +1,115 @@
+// 光影层（单元 3C §5）：一块透明的显卡画布正片叠底盖在受光的东西上面。引擎画明暗，这里只管画布、跟镜头和释放。
+//   整个文件按需加载（带着 pixi.js）。画不出来时这层是透明或全白的，画面和没有光影时一样。
+import { autoDetectRenderer, Container, Graphics, Matrix, Texture, type Renderer } from 'pixi.js'
+import { toEngineScene } from '../../../core/map/scene-lighting'
+import type { SceneLightingFacts } from '../../../core/map/scene-view'
+import { LIGHTING_QUALITY } from '../../../core/map/vendor/atlas-lighting/app/lighting/lightingQuality'
+import { LightingEngine } from '../../../core/map/vendor/atlas-lighting/app/pixi/lighting/engine/LightingEngine'
+import type { LightQuality } from '../local-prefs'
+import { domLayer, Z, type Screen, type Stage } from './stage'
+
+export interface LightShow { facts: SceneLightingFacts; limited: boolean; flicker: boolean; /** 底图，只拿来算反光。 */ picture: HTMLImageElement | HTMLVideoElement | null }
+export interface LightLayer { show(next: LightShow): void; destroy(): void }
+
+const ALBEDO_SIDE = 1024
+
+/** 缩小的底图；跨网站拿不到像素的图不用（引擎按中灰算反光）。 */
+function albedoOf(picture: HTMLImageElement | HTMLVideoElement | null): Texture | null {
+  if (!picture) return null
+  const video = picture instanceof HTMLVideoElement
+  const w = video ? picture.videoWidth : picture.naturalWidth, h = video ? picture.videoHeight : picture.naturalHeight
+  if (!w || !h) return null
+  const k = Math.min(1, ALBEDO_SIDE / Math.max(w, h)), canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  try { ctx.drawImage(picture, 0, 0, canvas.width, canvas.height); ctx.getImageData(0, 0, 1, 1) } catch (e) { console.info('[trpg-assistant] 底图像素读不到，反光按中灰算', e); return null }
+  return Texture.from(canvas)
+}
+
+/** 整页只建一个显卡画布反复用：建了又拆，WebKit 回收前照样算进上限，会挤掉页面上别人的画面。引擎和贴图每次照样释放。 */
+let shared: Promise<{ canvas: HTMLCanvasElement; renderer: Renderer }> | null = null
+function device(): NonNullable<typeof shared> {
+  return (shared ??= (async () => {
+    const canvas = document.createElement('canvas')
+    canvas.style.cssText = 'position:absolute;left:0;top:0'
+    return { canvas, renderer: await autoDetectRenderer({ preference: 'webgl', canvas, width: 1, height: 1, resolution: window.devicePixelRatio || 1, autoDensity: true, backgroundAlpha: 0 }) }
+  })().catch((e) => { shared = null; throw e }))
+}
+
+/** wanted：等显卡画布的工夫里又不要了（换了图、关了光影）就不建，交回 null。 */
+export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (error: unknown) => void, wanted: () => boolean): Promise<LightLayer | null> {
+  const { canvas, renderer } = await device()
+  if (!wanted()) return null
+  const box = document.createElement('div')
+  box.className = 'mn-light'; box.dataset.testid = 'map-light'; box.dataset.quality = quality
+  box.style.cssText = 'inset:0;pointer-events:none;mix-blend-mode:multiply'
+  box.append(canvas)
+  const engine = new LightingEngine(renderer, LIGHTING_QUALITY[quality], { paced: true })
+  const world = new Container(), floor = new Graphics(), root = new Container()
+  world.addChild(floor, engine.layer); root.addChild(world)
+  engine.setEnabled(true)
+
+  let shown: LightShow | null = null, albedo: Texture | null = null, pictureOf: LightShow['picture'] = null, screen: Screen | null = null
+  let raf = 0, dead = false, failed = false, losses = 0
+  const fail = (error: unknown): void => { if (failed || dead) return; failed = true; queueMicrotask(() => onFail(error)) }
+  const render = (): void => {
+    if (dead || failed || !screen) return
+    try { renderer.render(root) } catch (e) { fail(e) }
+    box.dataset.at = `${screen.ox},${screen.oy},${screen.k}` // 走查对位置用
+    if (engine.failed) fail(new Error('光影引擎停了'))
+  }
+  const tick = (): void => {
+    raf = 0
+    if (dead || failed || document.hidden || !screen) return
+    const { k, ox, oy, w, h } = screen
+    if (engine.animate(performance.now(), { minX: -ox / k, minY: -oy / k, maxX: (w - ox) / k, maxY: (h - oy) / k })) render()
+    if (engine.failed) fail(new Error('光影引擎停了'))
+    else if (engine.busy()) raf = requestAnimationFrame(tick)
+  }
+  const kick = (): void => { if (!raf && !dead && !failed) raf = requestAnimationFrame(tick) }
+  const update = (): void => {
+    if (!shown || dead || failed) return
+    try {
+      const { notes, ...scene } = toEngineScene(shown.facts)
+      if (notes.length) console.info('[trpg-assistant] 光影：', notes.join('；'))
+      if (!shown.flicker) scene.lights = scene.lights.map((l) => ({ ...l, animation: 'none' as const }))
+      floor.clear().rect(0, 0, scene.bounds.width, scene.bounds.height).fill(0xffffff)
+      engine.setMode(shown.limited ? 'player' : 'gm')
+      engine.update({ ...scene, albedo })
+    } catch (e) { fail(e) }
+    render(); kick()
+  }
+
+  const layer = domLayer(box, Z.light, (s) => {
+    if (dead || failed) return
+    if (!screen || screen.w !== s.w || screen.h !== s.h || renderer.resolution !== (window.devicePixelRatio || 1)) renderer.resize(Math.max(1, s.w), Math.max(1, s.h), window.devicePixelRatio || 1)
+    screen = s
+    world.position.set(s.ox, s.oy); world.scale.set(s.k)
+    engine.setView(new Matrix(1 / s.k, 0, 0, 1 / s.k, -s.ox / s.k, -s.oy / s.k), s.k)
+    render(); kick()
+  })
+  stage.map.addLayer(layer)
+  const lost = (e: Event): void => { e.preventDefault(); if (++losses > 1) fail(new Error('显卡上下文反复丢失')) }
+  const restored = (): void => { queueMicrotask(update) }
+  canvas.addEventListener('webglcontextlost', lost); canvas.addEventListener('webglcontextrestored', restored)
+  document.addEventListener('visibilitychange', kick)
+
+  return {
+    show(next) {
+      if (next.picture !== pictureOf) { const old = albedo; pictureOf = next.picture; albedo = albedoOf(next.picture); shown = next; update(); old?.destroy(true); return }
+      shown = next; update()
+    },
+    destroy() {
+      if (dead) return
+      dead = true
+      cancelAnimationFrame(raf)
+      canvas.removeEventListener('webglcontextlost', lost); canvas.removeEventListener('webglcontextrestored', restored)
+      document.removeEventListener('visibilitychange', kick)
+      stage.map.removeLayer(layer); box.remove()
+      engine.destroy(); root.destroy({ children: true }); albedo?.destroy(true); albedo = null
+      if (failed) { renderer.destroy(); shared = null } // 出过错的不再用
+      else renderer.resize(1, 1) // 画面缓冲也缩掉
+    },
+  }
+}

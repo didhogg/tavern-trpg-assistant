@@ -52,6 +52,9 @@
 | Atlas VTT 0.12.1（同上） | 六边形格线识别，2026-12-26（P8-rendering 单元 2）：`src/core/map/grid-detect/` 下 12 个识别文件（来自 `src/app/pixi/spectralEngine/`）和 7 个格子几何、画法辅助文件（来自 `src/app/grid/`），`tests/unit/grid-detect/` 下 5 个测试和样本生成器（来自 `tests/unit/spectralEngine/`）。算法未改；改动只有引用路径、建画布的方式、去掉从 Atlas 地图对象取画面的几个函数。`types.ts` 抄了两个类型定义。每个文件头写明来源和改动 | AGPL-3.0-only |
 | Atlas VTT 0.12.1（同上） | 墙线型与门标，2026-12-26（P8-rendering 单元 3A）：`src/core/map/vendor/atlas-walls/` 2 个文件（来自 `src/app/pixi/vision/wallKindLook.ts` 的纯几何部分、`src/app/lighting/doorGlyphs.ts`）和 `tests/unit/map-wall-look.test.ts`（断言来自上游对应测试）。绘制改为 Canvas2D。门标图形 closed-doors、open-gate 作者 Delapouite（https://game-icons.net），CC BY 3.0，去掉黑底、重新上色 | AGPL-3.0-only；图标 CC BY 3.0 |
 | Atlas VTT 0.12.1（同上） | 灯标，2026-12-26（P8-rendering 单元 3A）：`src/core/map/vendor/atlas-lights/`（来自 `src/app/pixi/lighting/lightMarker.ts` 的纯函数、`src/app/pixi/utils/mapMarkerScale.ts`、`src/app/lighting/lightGlyphs.ts` 的两个图形）和 `tests/unit/map-light-marker.test.ts`。绘制改为 Canvas2D。灯泡图形 light-bulb 作者 Lorc（https://game-icons.net），CC BY 3.0，去掉黑底、重新上色 | AGPL-3.0-only；图标 CC BY 3.0 |
+| Atlas VTT 0.12.1（同上） | 静态光影引擎，2026-12-27（P8-rendering 单元 3·C2）：`src/core/map/vendor/atlas-lighting/`（按原 `src/app/` 目录搬入引擎运行和换算用到的文件）和 `tests/unit/atlas-lighting/`。改过的地方（两个替身文件、按距离透光的墙、不受墙挡的灯等）逐条写在该目录的 `README.md`，改过的文件头有标注 | AGPL-3.0-only |
+| pixi.js 8.22.0（依赖 earcut、eventemitter3、gifuct-js、js-binary-schema-parser、ismobilejs、parse-svg-path、tiny-lru、@pixi/colord、@xmldom/xmldom、@webgpu/types、@types/earcut） | 光影的显卡绘制（只在图上需要叠光时加载） | MIT（earcut：ISC；tiny-lru、@webgpu/types：BSD-3-Clause） |
+| clipper2-ts 2.0.1-18 | 光影引擎里的多边形裁剪与合并 | BSL-1.0 |
 | pmtiles 4.5.0 | 本地 PMTiles 底图：读头与目录、Leaflet 栅格图层（`src/ui/map-next/tile-layers.ts`、`src/core/map/sources/pmtiles-read.ts`） | BSD-3-Clause |
 | proj4 2.23.0 | 坐标系换算：数据 / 配准的投影坐标 ↔ 经纬度（`src/core/map/crs.ts`） | MIT |
 | gdal3.js 2.8.1（GDAL 编译成 WebAssembly） | 地理栅格、GeoPackage、MBTiles、矢量数据的读取（`src/core/map/sources/readers/gdal.ts`） | LGPL-2.1-or-later |

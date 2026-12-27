@@ -24,6 +24,8 @@ import { selectLayer } from './canvas/select-layer'
 import { createStage, type Pointer, type Screen, type Stage } from './canvas/stage'
 import { toolsLayer } from './canvas/tools-layer'
 import { labelMode } from './label-mode'
+import type { LightLayer } from './canvas/light-layer'
+import { lightPrefs, lightState, type LightQuality } from './local-prefs'
 import { useMapNav } from './nav'
 import { openSettings } from './open-settings'
 import OverlapCard from './OverlapCard.vue'
@@ -96,7 +98,43 @@ watch(() => props.scene._id, () => icons.clear())
 /** 下面有底图时，导入的线和面只轻轻描一下；手画的照常。没有底图的画布上，数据就是全部内容，也照常画。 */
 const quietLayers = (): ReadonlySet<string> => new Set(baseOf(props.level).kind === 'image' || map.basesOn(props.scene._id, props.level._id).length > 0 ? map.sceneLayers.filter((l) => l.origin?.type === 'source').map((l) => l.id) : [])
 function drawFeatures(): void { feats?.draw(map.featureItems, colorMap(map.sceneLayers), { w: props.scene.width ?? 0, h: props.scene.height ?? 0 }, quietLayers()); labels?.refresh() }
-function draw(): void { syncUnder(); syncTiles(); syncPins(); drawFeatures(); drawObjects() }
+function draw(): void { syncUnder(); syncTiles(); syncPins(); drawFeatures(); drawObjects(); syncLight() }
+/** 光影层：这一层要叠光、开着、这台设备画得出来才有。画布和引擎按需加载，晚到的结果作废。 */
+let light: LightLayer | null = null, lightLevel: LightQuality | null = null, lightSig = '', lightSeq = 0
+function dropLight(): void { lightSeq++; light?.destroy(); light = null; lightLevel = null; lightSig = '' }
+/** 撑不住：降一档再来；流畅也不行就没光。用户选的画质不改。 */
+function lightFailed(error: unknown): void {
+  console.warn('[trpg-assistant] 光影画不出来', error)
+  const at = lightLevel
+  dropLight()
+  if (at === 'high' || at === 'balanced') { lightState.lowered = at === 'high' ? 'balanced' : 'saver'; toast.push('info', `这张图太大，已改用${lightState.lowered === 'balanced' ? '均衡' : '流畅'}画质`) }
+  else lightState.unsupported = '这台设备画不出光影'
+  syncLight()
+}
+function syncLight(): void {
+  if (!stage) return
+  const facts = map.sceneObjects.lighting
+  if (!facts || !lightPrefs.on || lightState.unsupported) { dropLight(); return }
+  const level = lightState.lowered ?? lightPrefs.quality, limited = map.local?.sight === 'limited'
+  const picture = rootEl.value?.querySelector<HTMLImageElement | HTMLVideoElement>('.mn-basepic') ?? null
+  const flicker = level !== 'saver' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const show = { facts, limited, flicker, picture }
+  const sig = `${limited}|${flicker}|${picture?.currentSrc ?? ''}|${JSON.stringify(facts)}`
+  if (lightLevel !== level) {
+    dropLight()
+    lightLevel = level
+    const mine = lightSeq, at = stage
+    void import('./canvas/light-layer').then((m) => m.lightLayer(at, level, (e) => { if (mine === lightSeq) lightFailed(e) }, () => mine === lightSeq)).then((made) => {
+      if (!made) return
+      if (mine !== lightSeq) { made.destroy(); return }
+      light = made; lightSig = ''; syncLight()
+    }).catch((e) => { if (mine === lightSeq) lightFailed(e) })
+    return
+  }
+  if (!light || sig === lightSig) return
+  lightSig = sig
+  light.show(show)
+}
 /** 场景里的贴图地址：只认本机存下的和网页链接；原来指着别处世界里的文件 = 读不到。 */
 /** 画布上用到的图按图借一次，画布卸载时还。 */
 const lent = new Map<string, BorrowedUrl>()
@@ -224,7 +262,9 @@ watch(() => map.featureItems, () => {
   if (!base.ownsExtent() && baseOf(props.level).kind !== 'image' && (!viewSet || phase.value === 'unsupported')) { base.applyData(false); return }
   if (viewSet && phase.value !== 'loading') draw()
 })
-watch(() => [map.sceneObjects, pickedObject()], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins() } })
+watch(() => [map.sceneObjects, pickedObject()], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins(); syncLight() } })
+watch(() => [lightPrefs.on, lightPrefs.quality], ([, q], [, was]) => { if (q !== was) lightState.lowered = null; if (viewSet) syncLight() })
+watch(sceneId, () => { lightState.lowered = null })
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())
 watch(() => (map.selected?.kind === 'tile' ? map.selected.id : null), (id) => tiles?.select(id))
 watch(() => [map.selected?.kind === 'pin' ? map.selected.id : null, map.readOnly, map.local?.sight, (props.scene as { notes?: unknown }).notes, map.visibleNotes, picks.on.value], syncPins)
@@ -242,7 +282,7 @@ onBeforeUnmount(() => {
   if (nav.cameraGetter === camera) nav.cameraGetter = null
   unhover(); clearTimeout(saveTimer); refits.forEach(clearTimeout)
   for (const p of parts.splice(0)) p.destroy()
-  dropTiles(); under?.destroy(); under = null; underSig = ''; base.destroy(); stage?.destroy()
+  dropLight(); dropTiles(); under?.destroy(); under = null; underSig = ''; base.destroy(); stage?.destroy()
   gone = true
   for (const l of lent.values()) l.release()
   lent.clear()

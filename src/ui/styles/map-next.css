@@ -332,6 +332,8 @@ button.mn-card:disabled span { color: inherit; }
 .mn-scale__grid { height: 26px; width: 30px; display: inline-grid; place-items: center; padding: 0; border: var(--border) solid var(--line); border-left-color: var(--line); border-radius: 0 var(--r-pill) var(--r-pill) 0; background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--text3); cursor: pointer; }
 .mn-scale__grid.is-on { color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, var(--surface)); }
 .mn-scale__grid:hover { background: var(--bg-hover); }
+.mn-scale__grid:has(+ .mn-scale__light) { border-radius: 0; border-right: 0; }
+.mn-scale__light:disabled { color: var(--text3); opacity: .5; cursor: not-allowed; }
 .mn-scale__grid.is-on:hover { background: color-mix(in srgb, var(--primary) 16%, var(--surface)); }
 .mn-scale.is-link:hover { background: var(--bg-hover); }
 

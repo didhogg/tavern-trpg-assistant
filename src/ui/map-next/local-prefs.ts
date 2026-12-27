@@ -32,3 +32,15 @@ export const gridChoice = reactive<Record<string, boolean>>(loadScene())
 watch(gridChoice, () => write(SCENE_KEY, { grid: gridChoice }), { deep: true })
 export const setGridChoice = (sceneId: string, on: boolean): void => { gridChoice[sceneId] = on }
 export const clearGridChoice = (sceneId: string): void => { delete gridChoice[sceneId] }
+
+/** 光影（单元 3C）：开关和画质只记在这台设备，不进存档。 */
+export type LightQuality = 'saver' | 'balanced' | 'high'
+const LIGHT_KEY = 'trpg-assistant:map-light-v1'
+const savedLight = read(LIGHT_KEY)
+export const lightPrefs = reactive<{ on: boolean; quality: LightQuality }>({
+  on: !(isObj(savedLight) && savedLight.on === false),
+  quality: isObj(savedLight) && (savedLight.quality === 'saver' || savedLight.quality === 'high') ? savedLight.quality : 'balanced',
+})
+watch(lightPrefs, () => write(LIGHT_KEY, { on: lightPrefs.on, quality: lightPrefs.quality }), { deep: true })
+/** 这次打开里的状况，不存：画不出来的原因；撑不住时临时降到的画质。 */
+export const lightState = reactive<{ unsupported: string; lowered: LightQuality | null }>({ unsupported: '', lowered: null })

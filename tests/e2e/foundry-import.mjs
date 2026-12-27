@@ -17,7 +17,80 @@ const SAMPLES = {
   sablewood: { folder: join(samples, 'v14-Sablewood整本冒险带棋子'), shots: ['笔记树', '图片页', '右栏图片页'], notes: true },
   marks: { folder: join(samples, process.env.VIEW_SAMPLE ?? 'v14-Zeitgeist区域和声音'), shots: ['灯标在', '勾掉灯标'], marks: true },
   video: { folder: join(samples, 'v10-HoloGrounds视频底图和声音'), shots: ['视频底图'], video: true },
+  light: { folder: join(samples, process.env.VIEW_SAMPLE ?? 'v14-ADayAt'), shots: engine === 'webkit' ? [] : ['夜景开', '近窗远窗', '夜景关'], light: true },
   view: { folder: join(samples, process.env.VIEW_SAMPLE ?? 'v14-Sablewood整本冒险带棋子'), shots: ['挑图', '挑两张', '画面', '其余资料', '原文', '图钉笔记', '出现在', '跳回地图', '勾掉灯标'], view: true },
+}
+/** 单元 3 · C2 光影走查。 */
+async function lightWalk(page, ev, T, shot) {
+  const asked = []
+  page.on('request', (r) => { if (/light-layer|LightingEngine/i.test(r.url())) asked.push(r.url().split('/').pop()) })
+  const picks = await ev(`(() => { const list = camp.workspace.data.map.scenes.map((s) => {
+      const d = s.environment?.darknessLevel ?? 0, walls = s.walls ?? [], lights = (s.lights ?? []).filter((l) => !l.hidden && (l.config?.dim || l.config?.bright))
+      const unit = s.grid?.distance || 5, cell = s.grid?.size || 100
+      const gap = (l, w) => { const [ax, ay, bx, by] = w.c, dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((l.x - ax) * dx + (l.y - ay) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(l.x - ax - dx * t, l.y - ay - dy * t) }
+      const windows = walls.filter((w) => w.light === 30 && w.threshold?.light > 0)
+      let near = null, best = Infinity, through = 0, stopped = 0
+      for (const l of lights) for (const w of windows) {
+        const g = gap(l, w), limit = (w.threshold.light * cell) / unit
+        if (g >= (l.config.dim * cell) / unit) continue
+        if (g < limit) { through++; if (l.config.dim >= 15 && g > 20 && g < best) { best = g; near = l } } else stopped++
+      }
+      return { id: s._id, name: s.name, d, lights: lights.length, windows: windows.length, through, stopped, gap: Math.round(best), lamp: (near ?? lights[0]) && { x: (near ?? lights[0]).x, y: (near ?? lights[0]).y }, pad: s.padding ?? 0, w: s.width, h: s.height, cell }
+    })
+    const dark = list.filter((s) => s.d >= 0.4 && s.lights).sort((a, b) => Math.min(b.through, b.stopped) - Math.min(a.through, a.stopped) || b.lights - a.lights)
+    return { night: dark[0], other: dark[1], plain: list.find((s) => !s.d && !s.lights), dark: dark.length } })()`)
+  out.挑的图 = picks
+  const { night, other, plain } = picks
+  if (!night) { check('样本里有夜景', false); return }
+  const open = async (id, ms = 4000) => { await ev(`(map.open(${JSON.stringify(id)}), map.setSight('full'), 1)`); await page.waitForTimeout(ms) }
+  if (plain) { asked.length = 0; await open(plain.id); check('无光图没请求引擎文件', !asked.length && !(await T('map-light').count()) && !(await T('map-light-toggle').count()), asked.slice(0, 3)) }
+  await open(night.id, 8000)
+  check('夜景有光层和开关', (await T('map-light').count()) === 1 && (await T('map-light-toggle').count()) === 1)
+  /** 光层认的屏幕换算和底图实际摆的地方差几个像素（左上、右上、左下三点）。 */
+  const aligned = async (label) => {
+    await page.waitForTimeout(800)
+    const got = await page.evaluate(() => { const r = document.querySelector('#trpg-assistant-root').shadowRoot, box = r.querySelector('[data-testid="map-light"]'), img = r.querySelector('.mn-basepic'), host = r.querySelector('.mn-canvas__host'); if (!box || !img) return null; const [ox, oy, k] = box.dataset.at.split(',').map(Number), a = img.getBoundingClientRect(), h = host.getBoundingClientRect(), w = img.naturalWidth || img.videoWidth; return { at: [ox, oy, k], img: [a.left - h.left, a.top - h.top, a.width, a.height], w } })
+    const scene = await ev(`({ w: map.current.width, h: map.current.height })`)
+    const off = got && Math.max(Math.abs(got.img[0] - got.at[0]), Math.abs(got.img[1] - got.at[1]), Math.abs(got.img[0] + got.img[2] - (got.at[0] + scene.w * got.at[2])), Math.abs(got.img[1] + got.img[3] - (got.at[1] + scene.h * got.at[2])))
+    check(`对齐-${label}`, off !== null && off < 1.5, off === null ? '没有光层或底图' : Math.round(off * 100) / 100)
+  }
+  await aligned('整图'); await shot('夜景开')
+  // 放大到灯和窗跟前
+  const lampAt = async () => page.evaluate(({ lamp, night }) => { const r = document.querySelector('#trpg-assistant-root').shadowRoot, [ox, oy, k] = r.querySelector('[data-testid="map-light"]').dataset.at.split(',').map(Number), h = r.querySelector('.mn-canvas__host').getBoundingClientRect(), off = (side) => Math.ceil((side * night.pad) / night.cell) * night.cell; return { x: h.left + ox + (lamp.x - off(night.w)) * k, y: h.top + oy + (lamp.y - off(night.h)) * k, k } }, { lamp: night.lamp, night })
+  for (let i = 0; i < 12; i++) { const at = await lampAt(); if (at.k >= 0.3) break; await page.mouse.move(at.x, at.y); await page.mouse.wheel(0, -300); await page.waitForTimeout(350) }
+  await ev(`(map.setHidden([...map.hiddenKeys, '+obj:window']), 1)`) // 这一张把窗线画出来，看得出哪边是窗
+  await page.waitForTimeout(1500); await aligned('放大'); await shot('近窗远窗')
+  await ev(`(map.setHidden([...map.hiddenKeys].filter((k) => k !== '+obj:window')), 1)`)
+  await T('map-light-toggle').click(); await page.waitForTimeout(800)
+  check('关掉后光层撤掉', (await T('map-light').count()) === 0)
+  await shot('夜景关')
+  await T('map-light-toggle').click(); await page.waitForTimeout(3000)
+  check('再开回来', (await T('map-light').count()) === 1)
+  // 光层不接鼠标：开着光影点门标，照样选中那扇门
+  const door = await ev(`(() => { const s = map.current, box = document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('[data-testid="map-light"]'), [ox, oy, k] = box.dataset.at.split(',').map(Number), h = document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('.mn-canvas__host').getBoundingClientRect(), cell = s.grid?.size || 100, off = (side) => Math.ceil((side * (s.padding ?? 0)) / cell) * cell
+    for (const w of s.walls) { if (w.door !== 1) continue; const x = h.left + ox + ((w.c[0] + w.c[2]) / 2 - off(s.width)) * k, y = h.top + oy + ((w.c[1] + w.c[3]) / 2 - off(s.height)) * k; if (x > h.left + 150 && x < h.right - 150 && y > h.top + 150 && y < h.bottom - 150) return { x, y, id: w._id } } return null })()`)
+  if (door) { await page.mouse.click(door.x, door.y); await page.waitForTimeout(1200); const got = await ev(`JSON.stringify([map.selected, map.pickedThing, !!map.overlapCard])`); check('开着光影能点中门', got.includes(door.id) || got.endsWith('true]'), got) } else check('开着光影能点中门', false, '画面里没找到门')
+  const ear = T('map-ear-left').first()
+  await ear.click(); await aligned('收左栏'); await ear.click(); await page.waitForTimeout(800)
+  // 三档画质：全局设置里改，马上生效；不写进存档
+  const before = await ev(`JSON.stringify(camp.workspace.data.map)`)
+  for (const q of ['saver', 'high', 'balanced']) {
+    const nav = page.locator('.trpg-window nav')
+    await nav.getByRole('button', { name: '设置' }).click()
+    if (await T('settings-map').count()) await T('settings-map').click()
+    await T(`light-quality-${q}`).click()
+    await nav.getByRole('button', { name: '地图' }).click(); await page.waitForTimeout(5000)
+    const got = await page.evaluate(() => document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('[data-testid="map-light"]')?.dataset.quality ?? '')
+    check(`画质-${q}`, got === q, got)
+  }
+  check('开关画质不进存档', before === (await ev(`JSON.stringify(camp.workspace.data.map)`)))
+  if (other) for (let i = 0; i < 5; i++) { await open(other.id, 1500); await open(night.id, 1500) }
+  await page.waitForTimeout(3000)
+  const gl = await page.evaluate(() => window.__gl.filter((x) => !x.gl.isContextLost()).map((x) => `${x.canvas.width}x${x.canvas.height}${x.canvas.isConnected ? '' : ' 离屏'}`))
+  check('切图 10 次后只剩一个在页面上的显卡上下文', gl.filter((x) => !x.includes('离屏')).length === 1, gl)
+  // 限知
+  await ev(`(map.setSight('limited'), 1)`); await page.waitForTimeout(3000)
+  check('限知也有光', (await T('map-light').count()) === 1 && (await T('map-light-toggle').count()) === 1)
 }
 const s = SAMPLES[sample], shots = process.env.SHOTS
 await mkdir(shots, { recursive: true })
@@ -50,6 +123,8 @@ try {
       listBlobKeys: async (o) => (await (await fetch('http://host.store/list')).json()).filter((k) => k.startsWith(`${o.namespace}~${o.table}~`)).map((k) => k.split('~')[2]),
     } } } }
   })
+  // 光影走查：记下建过哪些显卡上下文
+  await ctx.addInitScript(() => { const all = window.__gl = []; const old = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...more) { const gl = old.call(this, kind, ...more); if (gl && /webgl/.test(kind) && !all.some((x) => x.gl === gl)) all.push({ gl, canvas: this }); return gl } })
   const page = shown = await ctx.newPage()
   page.setDefaultTimeout(60_000)
   const errors = errorsSeen
@@ -113,6 +188,7 @@ try {
   out.结果 = { maps: first.maps, notes: first.notes, pins: first.pins, linked: first.linked, sources: first.sources }
   check('进了图', first.maps > 0)
   check('图钉都接上', !first.notes || !first.pins || first.linked === first.pins)
+  if (s.light) await lightWalk(page, ev, T, shot)
   out.宿主文件数 = (await readdir(store)).length
   // 打开几张带墙的图看底图、楼层、墙门
   if (s.open) {
