@@ -65,12 +65,12 @@ export function packBundle(pkg: FoundryPackage, selection: FoundrySelection = se
     const l = media.get(a.from) ?? []
     l.push({ field: a.field, raw: a.raw, path: a.path }); media.set(a.from, l)
   }
-  const kinds = new Map<string, number>()
-  for (const i of pkg.issues) kinds.set(i.reason, (kinds.get(i.reason) ?? 0) + 1)
+  const kinds = new Map<string, { reason: string; n: number }>()
+  for (const i of pkg.issues) { const k = kinds.get(i.code); if (k) k.n++; else kinds.set(i.code, { reason: i.reason, n: 1 }) }
   return {
     id, title, version: got.package.version, parts, files: pkg.root.files, noteTree: got.relations.noteTree, mapTree: got.relations.mapTree,
     notes: got.notes.map((n) => n.uid), pins, media,
-    problems: [...kinds].map(([reason, n]) => `「${title}」${reason}${n > 1 ? `（${n} 处）` : ''}`),
+    problems: [...kinds.values()].map(({ reason, n }) => `「${title}」${reason}${n > 1 ? `（同类共 ${n} 处）` : ''}`),
   }
 }
 

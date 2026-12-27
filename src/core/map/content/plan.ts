@@ -358,7 +358,8 @@ export function planView(a: ImportAnalysis, plan: ImportPlan, view: MapView): Pl
   for (const l of plan.levels) for (const id of new Set([l.base ?? l.uvtt, ...(l.bases ?? []).map(baseSource)])) if (id) add(id, { as: 'level', map: l.map, level: { key: l.key } })
   for (const at of plan.attach ?? []) for (const r of at.resources) add(r, { as: 'resource', to: at.to })
   for (const put of plan.puts) add(put.source, put.as === 'notes' ? { as: 'notes' } : put.as === 'table' ? { as: 'table', map: put.map } : put.as === 'extra' ? { as: 'base', map: put.map, level: put.level } : put.as === 'player' ? { as: 'map', map: put.map } : put.as === 'base' ? { as: 'base', map: put.map, level: put.level } : { as: 'data', map: put.map, level: put.level })
-  const top = a.docs.filter((d) => !d.parent)
+  // 模组包的其余资料跟着同包一起存，不在预览里单列
+  const top = a.docs.filter((d) => !d.parent && a.packs?.get(d.id)?.part.kind !== 'extras')
   const reasonOf = (id: string): { reason?: string } => { const why = can(id).none?.reason ?? (placedOf.has(id) ? a.relations?.left?.find((x) => x.base && x.end.source === id)?.why : leftWhy.get(id)); return why ? { reason: why } : {} }
   const files: PlanFile[] = top.map((d) => ({
     source: d.id, name: d.name, entry: d.entry, reader: d.reader, ...(a.facts?.[d.id] ? { fact: a.facts[d.id]! } : {}), category: cat(d.id), candidate: (!!can(d.id).media || !!can(d.id).table) && !!leftOf.get(d.id) && !leftOf.get(d.id)!.same, ...(plan.levels.some((l) => l.backups?.some((x) => baseSource(x.base) === d.id)) ? { backup: a.relations?.relations.find((r) => r.kind === 'backup' && r.from.source === d.id)?.unchecked ?? true as const } : {}), ...reasonOf(d.id),

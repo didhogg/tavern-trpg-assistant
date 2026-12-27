@@ -64,6 +64,10 @@ interface PkgBlock { pkg: MapPackage; file: File; choice: PackageChoice | null; 
 const pkgs = ref<PkgBlock[]>([])
 /** 拒收的压缩包、不能当地图包拆的存档备份：整个不导入，只在「读不了」里写原因。 */
 const refused = ref<Array<{ name: string; reason: string }>>([])
+/** 手机上一次导 500 MB 以上：提示一句，不拦。 */
+const bigOnPhone = ref(false)
+const BIG = 500 * 1024 * 1024
+const onPhone = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (max-width: 800px)').matches
 let lastInputs: ImportInput[] = []
 const addInput = ref<HTMLInputElement | null>(null)
 let abort: AbortController | null = null
@@ -211,6 +215,7 @@ async function readInputs(inputs: ImportInput[]): Promise<void> {
   lastInputs = inputs
   await dropAnalysis()
   pkgs.value = []; refused.value = []
+  bigOnPhone.value = onPhone() && inputs.reduce((n, x) => n + (x.file instanceof Blob ? x.file.size : x.file.byteLength), 0) >= BIG
   failure.value = ''; phase.value = 'analyzing'
   const ctl = (abort = new AbortController())
   try {
@@ -566,6 +571,7 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
           </template>
           <p class="mn-import__where" data-testid="import-where"><Icon name="map-pin" :size="14" />放到：{{ whereText }}</p>
         </div>
+        <p v-if="bigOnPhone" class="trpg-field__hint mn-form__hint" data-testid="import-big"><Icon name="info" :size="14" />这批文件较大，建议在电脑上导入。</p>
         <p v-if="analysis?.problems.length" class="trpg-field__hint mn-form__hint" data-testid="import-problems"><Icon name="info" :size="14" />{{ analysis.problems.join('；') }}</p>
         <ul v-if="problems.length" class="mn-import__issues" data-testid="import-issues"><li v-for="p in problems" :key="p" class="trpg-field__err"><Icon name="warning" :size="14" />{{ p }}</li></ul>
         <FlipPreview v-for="f in flips" :key="f.source" :flip="f" :name="nameOfSource(f.source)" :picture="pictureOf(f)" :points="flipPoints(f)" :read-only="map.readOnly || phase === 'placing'" @set="(on) => onFlip(f, on)" />
