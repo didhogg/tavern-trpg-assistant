@@ -1738,7 +1738,7 @@ export const useMapStore = defineStore('map', () => {
     if (!hit) return undefined
     const { layer: l, feature: f } = hit
     const e = effectiveIcon(l, f), st = readFeatureStyle(f.properties[FEATURE_STYLE_KEY])
-    return e ? { icon: e.icon, px: iconPxOf(st, e.level), color: shownColor(l, f, '#c9574b') } : null
+    return e ? { icon: e.icon, px: iconPxOf(st, e.level), color: shownColor(l, f, '#c9574b') } : st?.noIcon ? null : undefined // 没换过图标：原件自带的照画
   }
   function facesOf(scene: string): Faces {
     const all = facesBy.value

@@ -13,7 +13,7 @@ type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-expl
 
 /** 画布问名单要的那几样，照 store 的写法从场景算出来。 */
 function fake(scene: Row, level: string, rooms: Array<{ id: string; ring: Array<[number, number]> }> = []) {
-  const view = sceneView(scene, { level, limited: false, marks: new Set() }), tiles = sceneTilesOf(scene as never).filter((t) => !t.levels.length || t.levels.includes(level))
+  const view = sceneView(scene, { level, limited: false, marks: new Set(['+obj:region']) }), tiles = sceneTilesOf(scene as never).filter((t) => !t.levels.length || t.levels.includes(level))
   return {
     pickItems: { markers: [], streets: [], regions: [] }, sceneLayers: [], svgIndex: null, svgObjectOf: () => null, isBehind: () => false,
     sceneObjects: view, sceneTiles: tiles, sceneTilesAtPoint: (p: { x: number; y: number }) => tilesAt(tiles, p.x, p.y).map((t) => t.id),

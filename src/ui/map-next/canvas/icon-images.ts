@@ -3,6 +3,7 @@
 import { assetHashOf, parsePackSrc } from '../../../core/files/asset-ref'
 import type { PointIcon } from '../../../core/map/point-icon'
 import { viewBox } from '../../assets/crop'
+import { foundryIconUrl, isFoundryIcon } from '../../../core/assets/builtin/foundry-icons'
 import { maybeSvg, svgColored } from '../../assets/svg-color'
 import { POINT_EDGE } from '../vector'
 
@@ -19,7 +20,7 @@ export function createIconImages(resolveUrl: (src: string) => Promise<string | n
     const asked = cache.get(key), dropped = (): boolean => cache.get(key) !== asked
     for (const c of [icon.copy, icon.src].filter((s): s is string => !!s)) {
       try {
-        const at = assetHashOf(c) || parsePackSrc(c) ? await resolveUrl(c) : c
+        const at = isFoundryIcon(c) ? await foundryIconUrl(c) : assetHashOf(c) || parsePackSrc(c) ? await resolveUrl(c) : c
         if (!at) continue
         // 没写颜色的 SVG 按这个点的颜色画
         const url = color && maybeSvg(at, c) ? await svgColored(at, color) : at
