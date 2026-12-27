@@ -15,6 +15,8 @@ export function createIconImages(resolveUrl: (src: string) => Promise<string | n
   const cache = new Map<string, Entry>(), drawn = new Map<string, HTMLCanvasElement>()
   const keyOf = (icon: PointIcon): string => `${icon.copy ?? ''}|${icon.src}`
   async function load(icon: PointIcon, key: string, color: string): Promise<void> {
+    // 期间清过（换图、卸载）：回来的结果不要了
+    const asked = cache.get(key), dropped = (): boolean => cache.get(key) !== asked
     for (const c of [icon.copy, icon.src].filter((s): s is string => !!s)) {
       try {
         const at = assetHashOf(c) || parsePackSrc(c) ? await resolveUrl(c) : c
@@ -23,10 +25,11 @@ export function createIconImages(resolveUrl: (src: string) => Promise<string | n
         const url = color && maybeSvg(at, c) ? await svgColored(at, color) : at
         const img = new Image()
         await new Promise<void>((ok, no) => { img.onload = () => ok(); img.onerror = () => no(new Error('读不到')); img.src = url })
+        if (dropped()) return
         cache.set(key, { state: 'ok', img }); onChange(); return
       } catch { /* 试下一个地址；都不行就记成读不到，画圆点 */ }
     }
-    cache.set(key, { state: 'fail', at: now() })
+    if (!dropped()) cache.set(key, { state: 'fail', at: now() })
   }
   /** 现在能画的图；还在取 / 读不到 = null。第一次问会开始取。 */
   function get(icon: PointIcon, color = ''): HTMLImageElement | null {
@@ -62,6 +65,8 @@ export function createIconImages(resolveUrl: (src: string) => Promise<string | n
     drawn.set(key, out)
     return out
   }
-  return { get, canvas }
+  /** 换图、卸载时放掉；还要用的下次画时重新取。 */
+  const clear = (): void => { cache.clear(); drawn.clear() }
+  return { get, canvas, clear }
 }
 export const ICON_PAD = 2

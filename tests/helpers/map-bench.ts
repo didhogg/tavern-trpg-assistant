@@ -40,7 +40,7 @@ export function authorScenes(op: Row, out: Outside): Row {
       notes: regions.map((r: Row) => ({ _id: id16(), entryId: null, pageId: null, x: r.points?.[0]?.[0] ?? 1, y: r.points?.[0]?.[1] ?? 1, text: r.area, flags: { 'trpg-assistant': { libRef: { prop: op.prop, corpus: op.head.id, source: op.head.source, area: r.area, anchor: '' } } } })) }
     if (out.authored) {
       const root = i.foundrySceneRoot ?? {}, k = i.grid?.scale ?? 1
-      Object.assign(scene, { width: (i.width ?? 800) * k, height: (i.height ?? 600) * k, walls: (root.walls ?? []).map((w: Row) => ({ _id: id16(), ...w })), lights: (root.lights ?? []).map((l: Row) => ({ _id: id16(), ...l })) })
+      Object.assign(scene, { width: (i.width ?? 800) * k, height: (i.height ?? 600) * k, walls: out.walls ? (root.walls ?? []).map((w: Row) => ({ _id: id16(), ...w })) : [], lights: out.walls ? (root.lights ?? []).map((l: Row) => ({ _id: id16(), ...l })) : [], regions: out.walls ? (root.regions ?? []).map((r: Row) => ({ _id: id16(), ...r })) : [] })
       Object.assign(scene.levels[0]!, { textures: { offsetX: -(i.grid?.offsetX || 0), offsetY: -(i.grid?.offsetY || 0) } })
     }
     return { map: { key, id: i.id ?? null, imageType: i.imageType, name: scene.name, href: i.href, parent: i.mapParent ?? null, parentKey: authorMapKey(i.mapParent) }, scene }

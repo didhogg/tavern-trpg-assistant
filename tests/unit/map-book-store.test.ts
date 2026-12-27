@@ -130,6 +130,22 @@ describe('墙没取到', () => {
     const kept = async (x: B): Promise<Row> => Object.fromEntries((await Promise.all(x.raw().sources.filter((s: Row) => s.entry.endsWith('.scenes.json')).map(async (s: Row) => JSON.parse(new TextDecoder().decode((await x.db.blobs.where('hash').equals(s.files.find((f: Row) => f.path === s.entry).hash).first())!.bytes as Uint8Array)) as Row[]))).flat().map((x_: Row) => [x_.flags['trpg-assistant'].libraryMap.map, x_.walls.map((w: Row) => w.c)]))
     expect((await kept(b))['丙玩']).toHaveLength(1); expect(await kept(b)).toEqual(await kept(one))
   }, 30_000)
+  it('断网时记下；联网再导，墙、灯、区域都补上，撤销复原；已经有灯的照样补墙，改过的区域不动', async () => {
+    // 区域取自作者公开的场景数据：《拉莫迪亚计划》Map 1.1（plutonium-scenes foundry-maps-pl.json），墙、灯各取一条
+    const pl = { walls: [{ c: [5423, 5049, 2992, 5049] }], lights: [{ x: 1216, y: 4582, config: { bright: 0, dim: 30, color: '#ff0000' } }],
+      regions: [{ name: 'Region', color: '#a928cc', shapes: [{ type: 'rectangle', x: 7106, y: 1309, width: 187, height: 187 }] }, { name: 'Region (2)', color: '#cc2856', shapes: [{ type: 'rectangle', x: 4114, y: 2618, width: 187, height: 187 }] }] }
+    const only = (): Shelf => ({ 'cn-official|adventure|X': { head: head('X', '小书'), data: [{ type: 'section', id: '000', name: '第一章', entries: [img('甲', [], { foundrySceneRoot: pl })] }] } })
+    const b = await bench(only()); b.outside.authored = true; b.outside.walls = false
+    expect((await whole(b)).problems.join()).toContain('墙、灯、区域')
+    const bare = b.raw(); b.outside.walls = true
+    const back = b.map.beforeImport(); expect((await whole(b)).changed).toBe(true); back('补取')
+    const got = b.raw().scenes[0]
+    expect([got.walls.length, got.lights.length, got.regions.map((r: Row) => r.color)]).toEqual([1, 1, ['#a928cc', '#cc2856']])
+    void b.toast.runUndo(b.toast.toasts.filter((x) => x.undo).at(-1)!.id); expect(b.raw()).toEqual(bare)
+    b.touch((m) => { m.scenes[0].lights = [{ _id: 'lamp000000000000', x: 1, y: 1 }]; m.scenes[0].regions = [{ _id: 'mine000000000000', shapes: [] }] })
+    await whole(b); const now = b.raw().scenes[0]
+    expect([now.walls.length, now.lights, now.regions]).toEqual([1, [{ _id: 'lamp000000000000', x: 1, y: 1 }], [{ _id: 'mine000000000000', shapes: [] }]])
+  }, 30_000)
   it('用户自己画过墙的不盖', async () => {
     const b = await bench(shelf()); b.outside.walls = false; await whole(b); b.touch((m) => { m.scenes[0].walls = [{ _id: 'mine000000000000', c: [9, 9, 9, 9] }] }); const id = b.raw().scenes[0]._id
     b.outside.walls = true; await whole(b); expect(b.raw().scenes.find((s: Row) => s._id === id).walls).toEqual([{ _id: 'mine000000000000', c: [9, 9, 9, 9] }])

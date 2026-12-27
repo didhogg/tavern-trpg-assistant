@@ -92,6 +92,7 @@ const { slow, notice, attribution, blurHint, videoUi, videoToggle, load } = base
 
 // ───────── 内容 ─────────
 const icons = createIconImages((src) => app.svc().assets.url(src), () => { iconTick.value++; drawFeatures(); drawObjects() })
+watch(() => props.scene._id, () => icons.clear())
 /** 下面有底图时，导入的线和面只轻轻描一下；手画的照常。没有底图的画布上，数据就是全部内容，也照常画。 */
 const quietLayers = (): ReadonlySet<string> => new Set(baseOf(props.level).kind === 'image' || map.basesOn(props.scene._id, props.level._id).length > 0 ? map.sceneLayers.filter((l) => l.origin?.type === 'source').map((l) => l.id) : [])
 function drawFeatures(): void { feats?.draw(map.featureItems, colorMap(map.sceneLayers), { w: props.scene.width ?? 0, h: props.scene.height ?? 0 }, quietLayers()); labels?.refresh() }
@@ -151,7 +152,7 @@ function syncPins(): void { pins?.update(shownPins().map((p) => ({ id: p.id, x: 
 function takeLit(): void {
   const l = litPins.value
   if (!stage || !viewSet || !l || l.seen || l.scene !== sceneId.value) return
-  const at = map.pinsOf(l.scene).filter((p) => l.ids.has(p.id))
+  const at = map.pinsOf(l.scene, { imported: true }).filter((p) => l.ids.has(p.id))
   if (!at.length) return
   l.seen = true; touched = true
   tools.bridge?.reveal({ x0: Math.min(...at.map((p) => p.x)), y0: Math.min(...at.map((p) => p.y)), x1: Math.max(...at.map((p) => p.x)), y1: Math.max(...at.map((p) => p.y)) }, { top: 70, left: 60, bottom: 60, right: 60 })
@@ -245,6 +246,7 @@ onBeforeUnmount(() => {
   gone = true
   for (const l of lent.values()) l.release()
   lent.clear()
+  icons.clear()
   app.svc().assets.releaseUrls()
   stage = null; feats = null; labels = null; pins = null; objects = null
 })

@@ -123,6 +123,25 @@ describe.skipIf(!existsSync(HOME))('玩家版上的墙和灯', () => {
     expect(auto.walls![0]!.c).toEqual([240, 180, 490, 280])
   })
 
+  it('区域照墙的同一个换算：矩形、椭圆换两个角，多边形逐点换；作者没写的形状不猜、写明', async () => {
+    const { playerWalls } = await vi.importActual<typeof import('../../src/core/map/player-walls')>('../../src/core/map/player-walls')
+    const link = { scaleX: 1.5, scaleY: 0.5, offsetX: 30, offsetY: -40 }
+    const main: Row = { type: 'image', imageType: 'map', id: 'a', href: { url: 'a' }, grid: { scale: 2, offsetX: 10, offsetY: 20 } }
+    const region = (shape: Row): Row => ({ name: '区', color: '#cc2856', shapes: [shape] })
+    const run = (shape: Row) => {
+      const player: Row = { type: 'image', imageType: 'mapPlayer', id: 'b', href: { url: 'b' }, grid: { offsetX: 4, offsetY: 6 }, mapParent: { id: 'a', ...link }, foundrySceneRoot: { regions: [region(shape)] } }
+      const scene = (map: string, imageType: string, w: number, h: number, off: [number, number], regions: Row[]): Row => ({ name: map, width: w, height: h, walls: [], lights: [], regions, levels: [{ textures: { offsetX: -off[0], offsetY: -off[1] } }], flags: { 'trpg-assistant': { libraryMap: { map: map === 'a' ? authorMapKey(main) : authorMapKey(player), imageType, parentMap: imageType === 'mapPlayer' ? authorMapKey(main) : null } } } })
+      return playerWalls([scene('a', 'map', 1000, 800, [10, 20], []), scene('b', 'mapPlayer', 400, 400, [4, 6], [region(shape)])], [main, player])
+    }
+    const at = (shape: Row): Row => (run(shape).fill.get(authorMapKey(main)!)!.regions![0]!.shapes as unknown[])[0] as Row
+    // 和上面墙的控制点同一组：(96,194) → (350,100)，(196,294) → (650,200)
+    expect(at({ type: 'rectangle', x: 96, y: 194, width: 100, height: 100 })).toEqual({ type: 'rectangle', x: 350, y: 100, width: 300, height: 100 })
+    expect(at({ type: 'ellipse', x: 96, y: 194, radiusX: 100, radiusY: 100, rotation: 0 })).toEqual({ type: 'ellipse', x: 350, y: 100, radiusX: 300, radiusY: 100, rotation: 0 })
+    expect(at({ type: 'polygon', points: [96, 194, 196, 294] })).toEqual({ type: 'polygon', points: [350, 100, 650, 200] })
+    const odd = run({ type: 'cone', x: 96, y: 194 })
+    expect([[...odd.fill.keys()], odd.unaligned]).toEqual([[], ['a']])
+  })
+
   it('两张图不一样大、作者没给换算：不搬，写明', async () => {
     const { playerWalls } = await vi.importActual<typeof import('../../src/core/map/player-walls')>('../../src/core/map/player-walls')
     const data = [{ type: 'image', imageType: 'map', id: 'a', href: { url: 'a' } }, { type: 'image', imageType: 'mapPlayer', id: 'b', href: { url: 'b' }, mapParent: { id: 'a' } }]

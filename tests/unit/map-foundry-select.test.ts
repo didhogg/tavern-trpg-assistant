@@ -85,4 +85,14 @@ describe('挑地图', () => {
     undo!()
     expect(summary(b)).toEqual(first)
   })
+  it('导入图钉：左栏分组和定位要它，画布的图钉层不要（场景物件那层已经画了一遍）', async () => {
+    const b = await bench({})
+    await place(b, await pick(b, await load(b), ['甲']))
+    const scene = (b.raw() as Row).scenes[0]
+    b.map.open(scene._id); b.map.setSight('full')
+    expect(b.map.pinsOf(scene._id)).toEqual([])
+    const all = b.map.pinsOf(scene._id, { imported: true })
+    expect(all.map((p) => p.note).sort()).toEqual(scene.notes.map((n: Row) => n.entryId).sort())
+    expect(b.map.sceneObjects.paint.filter((i) => i.key.startsWith('notes:')).map((i) => [i.id, !!i.pinned]).sort()).toEqual(all.map((p) => [p.id, false]).sort())
+  })
 })

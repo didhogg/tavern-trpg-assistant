@@ -146,7 +146,7 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
       if (at.map && extra.includes(at.map)) return []
       return [at.map && borrowed.fill.has(at.map) && at.imageType !== 'mapPlayer' ? { ...s, ...borrowed.fill.get(at.map) } : s]
     })
-    const unaligned = borrowed.unaligned.map((name) => `「${name}」：玩家版的墙没有对齐依据，没放上`)
+    const unaligned = borrowed.unaligned.map((name) => `「${name}」：玩家版的墙、灯、区域没有对齐依据，没放上`)
     // 作者生成的图钉小圆图片（图钉图标）：和场景一起交进同一份分析——FVTT 场景引用的文件按依赖认领（不单成一层），落地时图钉改指存下的那份
     const pucks = got.files.map((f) => ({ path: f.path, file: new Blob([f.bytes], { type: f.type || 'image/webp' }) }))
     // 作者原样的地图数据（区块多边形、网格、玩家版指向…，作者 MapsUtil 的返回、gendata-maps.json 同一格式）：每张图一份，当原件存进战役——
@@ -157,6 +157,6 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
     const keys = got.scenes.map((x) => x.map.key).filter((k): k is string => !!k && !extra.includes(k))
     const whole = keys.length ? await authorMapsOf(d.lib(), pack, r.prop, String(head.id), keys) : null
     for (const [i, part] of (whole ? splitAuthorMaps(whole) : []).entries()) originals.push({ path: `${String(head.id)}.maps.${i + 1}.json`, file: new Blob([JSON.stringify(part.data)], { type: 'application/json' }) })
-    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing, ...unaligned, ...(got.noWalls?.length ? [`这次联网没取全墙和灯：${got.noWalls.slice(0, 3).map((x) => x.name).join('、')}${got.noWalls.length > 3 ? ' 等' : ''}现在没有墙，联网后再导一次会补取`] : [])], book: { ...book, full: !r.maps } }
+    return { inputs: [{ path: `${String(head.id)}.scenes.json`, file: new Blob([JSON.stringify(scenes)], { type: 'application/json' }) }, ...pucks, ...originals], problems: [...got.problems, ...missing, ...unaligned, ...(got.noWalls?.length ? [`这次联网没取全墙、灯、区域：${got.noWalls.slice(0, 3).map((x) => x.name).join('、')}${got.noWalls.length > 3 ? ' 等' : ''}现在没有墙，联网后再导一次会补取墙、灯、区域`] : [])], book: { ...book, full: !r.maps } }
   }
 }

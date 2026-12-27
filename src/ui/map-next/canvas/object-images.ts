@@ -4,6 +4,8 @@ export interface ObjectImages {
   get(src: string): HTMLImageElement | null
   /** 染过色的那一份（正片叠底，透明处照样透明）。 */
   tinted(src: string, tint: string): CanvasImageSource | null
+  /** 只留还用得到的这几张，别的放掉；还在取的回来也不再塞进来。 */
+  keep(used: ReadonlySet<string>): void
 }
 
 /** 放不下就截掉尾巴加省略号；一个字都放不下 = 空串。 */
@@ -18,7 +20,13 @@ export function objectImages(resolve: (src: string) => Promise<string | null>, c
   // 贴图只取一次；取到了重画，取不到就一直画占位
   const images = new Map<string, HTMLImageElement | null>()
   const colored = new Map<string, HTMLCanvasElement>()
+  const waiting = new Map<string, number>()
+  let turn = 0
   const self: ObjectImages = {
+    keep(used) {
+      for (const src of images.keys()) if (!used.has(src)) images.delete(src)
+      for (const key of colored.keys()) if (!used.has(key.slice(key.indexOf('|') + 1))) colored.delete(key)
+    },
     tinted(src, tint) {
       const img = self.get(src)
       if (!img) return null
@@ -36,7 +44,9 @@ export function objectImages(resolve: (src: string) => Promise<string | null>, c
     get(src) {
       if (!images.has(src)) {
         images.set(src, null)
-        void resolve(src).then((url) => { if (!url) return; const img = new Image(); img.onload = () => { images.set(src, img); changed() }; img.src = url }).catch(() => undefined)
+        const asked = ++turn
+        waiting.set(src, asked)
+        void resolve(src).then((url) => { if (!url || waiting.get(src) !== asked || !images.has(src)) return; const img = new Image(); img.onload = () => { if (waiting.get(src) !== asked || !images.has(src)) return; images.set(src, img); changed() }; img.src = url }).catch(() => undefined)
       }
       return images.get(src) ?? null
     },

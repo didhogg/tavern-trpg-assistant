@@ -13,7 +13,10 @@ export function objectLayer(stage: Stage, o: { resolve: (src: string) => Promise
   const images = objectImages(o.resolve, () => world?.redraw?.())
   const parts = [world = worldLayer(stage, images), marksLayer(stage, o.icons)]
   return {
-    draw: (items, selected) => { for (const p of parts) p.draw(items, selected) },
-    destroy: () => { for (const p of parts) p.destroy() },
+    draw: (items, selected) => {
+      images.keep(new Set(items.flatMap((i) => (i.art ? [i.art.src] : []))))
+      for (const p of parts) p.draw(items, selected)
+    },
+    destroy: () => { images.keep(new Set()); for (const p of parts) p.destroy() },
   }
 }

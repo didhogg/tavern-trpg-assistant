@@ -77,7 +77,7 @@ export function useNotePlaces() {
     }
   })
   const held = computed((): PlaceInput['held'] => attached.value.filter((a) => a.notes.length && (a.state === 'ok' || a.state === 'wait')).map(({ holder, notes }) => ({ holder, notes })))
-  const pins = computed((): PlaceInput['pins'] => map.scenes.flatMap((s) => map.pinsOf(s._id).flatMap((p) => {
+  const pins = computed((): PlaceInput['pins'] => map.scenes.flatMap((s) => map.pinsOf(s._id, { imported: true }).flatMap((p) => {
     if (!p.note || !map.visibleById.has(p.note)) return []
     // 只指着整本的：算第一篇
     const l = units(p.note, p.page), first = p.page === null ? l.slice(0, 1) : l

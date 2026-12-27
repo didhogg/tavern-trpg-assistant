@@ -350,12 +350,13 @@ export function useMapNotes(d: MapNotesDeps) {
     if (!p || typeof p.entryId !== 'string' || !p.entryId || !pinFace.value(p)) return null
     return { note: p.entryId, page: typeof p.pageId === 'string' && p.pageId ? p.pageId : null }
   }
-  function pinsOf(sceneId: string): Array<{ id: string; note: string | null; page: string | null; x: number; y: number; name: string; gone: boolean }> {
+  /** imported：导入地图自带的图钉也要（左栏分组、「出现在」、定位）；画布的图钉层和拖动不要，它们由场景物件那层画。 */
+  function pinsOf(sceneId: string, opts: { imported?: boolean } = {}): Array<{ id: string; note: string | null; page: string | null; x: number; y: number; name: string; gone: boolean }> {
     const sc = d.scenes.value.find((s) => s._id === sceneId) as Row | undefined
     const out: Array<{ id: string; note: string | null; page: string | null; x: number; y: number; name: string; gone: boolean }> = []
     if (!sc) return out
     for (const t of sceneThings(sc, { limited: (d.sight?.() ?? 'limited') === 'limited' }, { pin: pinFace.value }).list) {
-      if (!t.pinned || t.shape.type !== 'point') continue
+      if (!(t.pinned || (opts.imported && t.collection === 'notes')) || t.shape.type !== 'point') continue
       const p = (sc.notes as Row[]).find((x) => x._id === t.id)!
       out.push({ id: t.id, note: !t.gone && typeof p.entryId === 'string' ? p.entryId : null, page: typeof p.pageId === 'string' && p.pageId ? p.pageId : null, x: t.shape.x, y: t.shape.y, name: t.name, gone: !!t.gone })
     }
