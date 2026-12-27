@@ -24,7 +24,8 @@ describe('packageInputs', () => {
     const p = (await analyzeFoundry(tree())).packages[0]!, got = packageInputs(p, selectDocuments(p, { maps: 'all' })!)
     expect(restorePackage(got.extras, sources(got))).toEqual(originals(p, 'all'))
     expect(got.scenes.map((s) => s.value.name)).toEqual(['甲', '乙'])
-    expect(got.notes.map((s) => s.value.name).sort()).toEqual(['书里的', '图片页', '没图钉的', '钉着的'])
+    // 次序 = 作者的：按合集、合集里的先后
+    expect(got.notes.map((s) => s.value.name)).toEqual(['钉着的', '没图钉的', '图片页', '书里的'])
     expect(got.notes.length).toBe(p.notes.length)
     expect(got.notes.find((n) => n.value.name === '图片页')!.files).toEqual(['img/n.webp'])
     expect(got.scenes[0]!.refs).toEqual({ 'modules/mod/img/a.webp': 'img/a.webp' })
@@ -33,6 +34,20 @@ describe('packageInputs', () => {
     expect([...new Set([...every, ...got.files])].sort()).toEqual([...selectDocuments(p, { maps: 'all' })!.files].sort())
     expect(got.scenes.flatMap((s) => s.files)).not.toContain('img/unused.webp')
     expect(got.files).toEqual(expect.arrayContaining(['img/unused.webp', 'img/c.webp']))
+  })
+  it('作者的文件夹树和次序照原样；两个图钉指同一篇的不同页，那一篇只进一次', async () => {
+    const pages = ['一', '二'].map((n) => ({ _id: id(`${n}页`), name: n, type: 'text', text: { content: n } }))
+    const p = (await analyzeFoundry(files({ 'm/module.json': { id: 'm', title: 'M', version: '1', packs: [{ name: 'book', label: '冒险', type: 'Adventure', path: 'packs/b.db' }] }, 'm/packs/b.db': lines({ _id: id('书'), name: '书',
+      folders: [{ _id: id('章'), name: '第一章', type: 'JournalEntry', folder: null }, { _id: id('节'), name: '第一节', type: 'JournalEntry', folder: id('章') }],
+      scenes: [scene('甲', { notes: pages.map((x) => ({ _id: id(`钉${x.name}`), entryId: id('乙篇'), pageId: x._id })) })],
+      journal: [journal('乙篇', { folder: id('节'), pages }), journal('甲篇', { folder: id('章') }), journal('丙篇')] }) }))).packages[0]!
+    const got = packageInputs(p, selectDocuments(p, { maps: 'all', extras: true })!)
+    type Node = { kind: string; name: string; children?: Node[] }
+    const shape = (l: Node[]): unknown[] => l.map((x) => (x.children?.length ? [x.name, shape(x.children)] : x.name))
+    expect(shape(got.relations.noteTree as Node[])).toEqual([['冒险', [['书', [['第一章', [['第一节', [['乙篇', ['一', '二']]]], ['甲篇', ['页']]]], ['丙篇', ['页']]]]]]])
+    expect(got.notes.map((n) => n.value.name)).toEqual(['乙篇', '甲篇', '丙篇'])
+    expect(got.relations.links.filter((l) => l.field.endsWith('entryId')).map((l) => l.to)).toEqual([got.notes[0]!.uid, got.notes[0]!.uid])
+    expect((got.scenes[0]!.value.notes as Array<{ pageId: string }>).map((n) => n.pageId)).toEqual(pages.map((x) => x._id))
   })
   it('只选一张：只带它用到的日志，别的图不出现；勾余料带上其余日志；都能还原', async () => {
     const p = (await analyzeFoundry(tree())).packages[0]!, a = p.maps.find((m) => m.name === '甲')!.record

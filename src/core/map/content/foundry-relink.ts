@@ -65,12 +65,14 @@ export function relinkPack(block: Row, pack: { id: string; refs: readonly PackRe
   const lists: Record<Kind, Row[]> = { Scene: Array.isArray(block.scenes) ? block.scenes as Row[] : [], JournalEntry: Array.isArray(block.journal) ? block.journal as Row[] : [] }
   const now: Record<Kind, Map<string, string>> = { Scene: new Map(), JournalEntry: new Map() }
   const taken: Record<Kind, Set<string>> = { Scene: new Set(), JournalEntry: new Set() }
+  /** 本模组现在在战役里的每一份来自哪条记录。 */
+  const recordOf: Record<Kind, Map<string, string>> = { Scene: new Map(), JournalEntry: new Map() }
   const from = new Map<string, PackRef[]>()
   for (const r of pack.refs) { const l = from.get(r.from); if (l) l.push(r); else from.set(r.from, [r]) }
   for (const kind of ['Scene', 'JournalEntry'] as const) for (const doc of lists[kind]) {
     const m = markOf(doc)
     // 同一条记录有几份（另存过）时指最后放进来的那份
-    if (m?.id === pack.id) now[kind].set(m.record, String(doc._id))
+    if (m?.id === pack.id) { now[kind].set(m.record, String(doc._id)); recordOf[kind].set(String(doc._id), m.record) }
     else taken[kind].add(String(doc._id))
   }
   let changed = false
@@ -90,7 +92,8 @@ export function relinkPack(block: Row, pack: { id: string; refs: readonly PackRe
       const whole = !!own && (ref.raw === own.id || /(^|\.)(entryId|journal)$/.test(ref.field))
       const same = own?.id === id
       const was = links[key] ?? (whole ? own!.id : ref.raw), next = whole ? id : same ? ref.raw : retarget(ref, id)
-      if (was === next) continue
+      // 现在指着的那份还在、又来自同一条记录：不动（用户另存的副本不抢指向）
+      if (was === next || (ref.to && recordOf[ref.type].get(whole ? was : idIn(was)?.id ?? '') === ref.to)) continue
       const got = whole ? (cur === was ? next : cur) : cur.replace(new RegExp(`${escaped(was)}(?![A-Za-z0-9.])`, 'g'), () => next)
       if (got === cur) continue
       spot.at[spot.key] = got; links[key] = next; touched = true

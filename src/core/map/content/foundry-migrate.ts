@@ -136,16 +136,21 @@ function levels(s: Row, problems: string[]): Row {
   const id = typeof s._id === 'string' ? s._id : ''
   const bg = isRow(s.background) ? s.background : {}, src = bg.src ?? s.img
   const picture = written({ src: src ?? undefined, color: s.backgroundColor ?? undefined, tint: bg.tint ?? undefined, alphaThreshold: bg.alphaThreshold })
-  const textures = written({ offsetX: bg.offsetX, offsetY: bg.offsetY, anchorX: bg.anchorX, anchorY: bg.anchorY, fit: bg.fit, scaleX: bg.scaleX, scaleY: bg.scaleY, rotation: bg.rotation })
+  const textures = written({ anchorX: bg.anchorX, anchorY: bg.anchorY, fit: bg.fit, scaleX: bg.scaleX, scaleY: bg.scaleY, rotation: bg.rotation })
   const fog = isRow(s.fog) ? s.fog.overlay ?? s.fog.src : undefined
   const dress = written({ background: Object.keys(picture).length ? picture : undefined, textures: Object.keys(textures).length ? textures : undefined, foreground: typeof s.foreground === 'string' && s.foreground ? { src: s.foreground } : undefined, fog: typeof fog === 'string' && fog ? { src: fog } : undefined })
-  const bands = bandsOf(s, problems)
-  if (!bands) return { ...s, levels: [{ _id: ONLY_FLOOR, name: '一层', sort: 0, ...dress }] }
+  // 照官方：底图偏移是场景根上的 shiftX / shiftY（原件自己写了的不动）
+  const shift = written({ shiftX: 'shiftX' in s ? undefined : bg.offsetX, shiftY: 'shiftY' in s ? undefined : bg.offsetY })
+  const bands = bandsOf(s, problems), top = num(s.foregroundElevation)
+  if (!bands) return { ...s, ...shift, levels: [{ _id: ONLY_FLOOR, name: '一层', sort: 0, ...dress, ...(top ? { elevation: { top } } : {}) }] }
   // 场景自己的底图归写明的那个高度所在的层；没写就归最接近地面的一层
-  const ground = num(flag(s, 'levels').backgroundElevation) ?? 0
-  const home = floorsOf(bands, ground, ground)[0] ?? 0
+  const said = num(flag(s, 'levels').backgroundElevation), ground = said ?? 0
+  // 写了高度却不在任何一层里：归最近的一层，一样近取低的
+  const away = (i: number): number => Math.max(bands[i]!.bottom - ground, ground - bands[i]!.top, 0)
+  const nearest = [...bands.keys()].sort((a, b) => away(a) - away(b) || bands[a]!.bottom - bands[b]!.bottom)[0]!
+  const home = floorsOf(bands, ground, ground)[0] ?? (said === null ? 0 : nearest)
   const floors = bands.map((b, i) => ({ _id: floorId(id, i), name: b.name.trim() || `第 ${i + 1} 层`, sort: i, elevation: { bottom: b.bottom, top: b.top }, ...(i === home ? dress : {}) }))
-  const out: Row = { ...s, levels: floors }
+  const out: Row = { ...s, ...shift, levels: floors }
   for (const c of COLLECTIONS) {
     if (!Array.isArray(s[c])) continue
     out[c] = (s[c] as unknown[]).map((x) => {

@@ -4,7 +4,7 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ONLY_FLOOR, toCurrentScene } from '../../src/core/map/content/foundry-migrate'
-import { sceneTilesOf } from '../../src/core/map/scene-frame'
+import { sceneRectOf, sceneTilesOf } from '../../src/core/map/scene-frame'
 import { lostFields } from '../../src/core/map/vtt-kept'
 import { analyzeFoundry } from '../../src/core/map/content/foundry-package'
 import { folder, levelWorker, SAMPLES } from '../helpers/foundry-fixtures'
@@ -24,10 +24,16 @@ describe('旧写法', () => {
     expect(got.fog).toEqual({ exploration: false, mode: 0 })
     expect([got.img, got.gridType, kept(got)]).toEqual(['maps/a.webp', 2, ['grid']])
   })
-  it('只有 background 的：一层，偏移进 textures；编号每次一样；没写底图也给一层', () => {
+  it('只有 background 的：一层，偏移换到场景根的 shift；编号每次一样；没写底图也给一层', () => {
     const s = { _id: 'S000000000000002', name: '中', background: { src: 'b.webp', offsetX: 7, offsetY: -3 }, foreground: 'f.webp' }
-    expect(run(s).levels).toEqual([{ _id: ONLY_FLOOR, name: '一层', sort: 0, background: { src: 'b.webp' }, textures: { offsetX: 7, offsetY: -3 }, foreground: { src: 'f.webp' } }])
+    expect(run(s).levels).toEqual([{ _id: ONLY_FLOOR, name: '一层', sort: 0, background: { src: 'b.webp' }, foreground: { src: 'f.webp' } }])
+    expect([run(s).shiftX, run(s).shiftY, run({ ...s, shiftX: 0 }).shiftX]).toEqual([7, -3, 0])
     expect(run({ _id: 'S000000000000003', name: '空' }).levels).toHaveLength(1)
+    // 手算：留边 100、偏移 40/20 → 底图左上角在 (60,80)，(150,150) 落在底图的 (90,70)
+    const at = sceneRectOf(run({ _id: 'S000000000000005', name: '偏', width: 400, height: 400, padding: 0.25, grid: 100, background: { src: 'c.webp', offsetX: 40, offsetY: 20 } }) as never)
+    expect([150 - at.x, 150 - at.y]).toEqual([90, 70])
+    // 前景高度 = 单层的层顶
+    expect(run(old({ foregroundElevation: 35 })).levels[0].elevation).toEqual({ top: 35 })
   })
   it('墙：sense 写法三组数各换各的；没写 sound / move 按普通；改过的原值记下', () => {
     const got = run(old({ walls: [{ _id: 'w1', c: [0, 0, 1, 1], sense: 2, sound: 1, move: 1 }, { _id: 'w2', c: [0, 0, 1, 1], sense: 0 }, { _id: 'w3', c: [0, 0, 1, 1], light: 20, sight: 20, move: 20 }] }))
@@ -103,6 +109,23 @@ describe.skipIf(!existsSync(OLD) || !existsSync(NEW))('MAD v13 换算后对 v14�
     expect([shared.length, total]).toEqual([51, { walls: 14898, tiles: 218, sounds: 295, lights: 608, drawings: 1 }])
     // 差的 5 件是作者在新版里改过的，不是换算：4 段墙在 v13 里本来就是现在的写法（视线、光照 20），v14 改成 0；1 个图块作者转正并挪了位置
     expect(diff).toEqual({ walls: 4, tiles: 1 })
+    // 换算本身对不对（作者两版之间改了什么不归插件管）：换出来的值 v13 原件里都有出处
+    const at = (l: Row): number[] => [l.elevation?.bottom ?? 0, l.elevation?.top ?? 20], wrong: string[] = []
+    for (const id of shared) {
+      const raw = was.get(id)!, a = run(raw), add = (k: string): void => { wrong.push(`${raw.name} ${k}`) }
+      // 可用的楼层表照表；坏的（上下同值）照墙上写的高度分；都没有 = 单层，顶 = 前景高度
+      const sheet = ((raw.flags?.levels?.sceneLevels ?? []) as string[][]).map((r) => [Number(r[0]), Number(r[1])]).filter(([x, y]) => x !== y)
+      const walls = new Set(((raw.walls ?? []) as Row[]).map((w) => `${Number(w.flags?.['wall-height']?.bottom)},${Number(w.flags?.['wall-height']?.top)}`))
+      if (!(a.levels as Row[]).every((l, i) => (sheet.length ? `${at(l)}` === `${sheet[i]}` : a.levels.length > 1 ? walls.has(`${at(l)}`) : at(l)[1] === (raw.foregroundElevation || 20)))) add('层高')
+      if (`${[a.shiftX ?? 0, a.shiftY ?? 0]}` !== `${[raw.shiftX ?? raw.background?.offsetX ?? 0, raw.shiftY ?? raw.background?.offsetY ?? 0]}`) add('偏移')
+      if (a.grid?.size !== (raw.grid?.size ?? raw.grid) || a.grid?.distance !== (raw.grid?.distance ?? raw.gridDistance)) add('网格')
+      if ((a.environment?.darknessLevel ?? a.darkness ?? 0) !== (raw.environment?.darknessLevel ?? raw.darkness ?? 0)) add('明暗')
+      for (const c of [...Object.keys(facts), 'tokens', 'regions']) if (`${((a[c] ?? []) as Row[]).map((x) => x._id)}` !== `${((raw[c] ?? []) as Row[]).map((x) => x._id)}`) add(`${c} 增删`)
+    }
+    expect(wrong).toEqual([])
+    // 底图高度落在楼层之外或之间的两张真图：底图归最近的一层
+    const home = (name: string): number => at((run([...was.values()].find((s) => s.name === name)!).levels as Row[]).find((l) => l.background?.src)!)[0]!
+    expect([home('27. Empty Bridge'), home('29. The Nematode')]).toEqual([0, -10])
   }, 60_000)
 })
 

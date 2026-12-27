@@ -4,6 +4,7 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it, vi } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { bench } from '../helpers/map-bench'
+import type { MapContentService } from '../../src/core/map/content/service'
 import { useAppStore } from '../../src/stores/app'
 import { pinnedNote } from '../../src/core/map/note-pane'
 import { storedNotes } from '../../src/core/map/content/foundry-import'
@@ -120,6 +121,19 @@ describe('模组落地', () => {
     expect(at()).toBeNull()
   }, 60_000)
 
+  it('用户另存了被指着的笔记、场景后再导：没动过的图钉、链接、传送仍指原来那份', async () => {
+    const b = await bench({})
+    await place(b, await load(b))
+    const map = b.raw() as Row, again = (l: Row[], name: string): Row[] => [...l, { ...l.find((x) => x.name === name)!, _id: id(`副本${name}`) }]
+    b.load({ ...map, journal: again(map.journal, '钉着的'), scenes: again(map.scenes, '乙') })
+    await b.map.remove(map.scenes.find((s: Row) => s.name === '甲')._id)
+    const before = JSON.stringify((b.raw() as Row).journal)
+    await place(b, await load(b))
+    const now = b.raw() as Row, jia = now.scenes.find((s: Row) => s.name === '甲'), first = (name: string): string => map.scenes.concat(map.journal).find((x: Row) => x.name === name)._id
+    expect([jia.notes[0].entryId, jia.regions[0].behaviors[0].system.destinations[0]]).toEqual([first('钉着的'), `Scene.${first('乙')}.Region.${id('那头')}`])
+    expect(JSON.stringify(now.journal)).toBe(before)
+  }, 60_000)
+
   it('撤销一步：地图、笔记、文件夹、来源全回到导入前；再导一次和第一次一样', async () => {
     const b = await bench({})
     const was = JSON.stringify(b.raw()), a = await load(b)
@@ -164,13 +178,18 @@ describe('模组落地', () => {
     const b = await bench({})
     const was = JSON.stringify(b.raw() ?? null), before = await b.db.blobs.count()
     const a = await load(b)
-    const content = useAppStore().svc().mapContent!, reader = content.reader(), real = reader.ingest.bind(reader)
+    // 装在类上：服务对象中途可能重建，装在某一个实例上时故障装不上（这条曾时过时不过）
+    const proto = Object.getPrototypeOf(useAppStore().svc().mapContent!) as MapContentService, make = proto.reader
     let n = 0
-    vi.spyOn(content, 'reader').mockReturnValue({ ...reader, ingest: async (files) => { if (++n === 3) throw new Error('断电'); return real(files) } })
+    const spy = vi.spyOn(proto, 'reader').mockImplementation(function (this: MapContentService, ...args) {
+      const reader = make.apply(this, args), real = reader.ingest.bind(reader)
+      return { ...reader, ingest: async (files) => { if (++n === 3) throw new Error('断电'); return real(files) } }
+    })
     await expect(place(b, a)).rejects.toThrow('断电')
     expect(n).toBe(3)
     expect(JSON.stringify(b.raw() ?? null)).toBe(was)
     await b.map.discardAnalysis(a)
     expect(await b.db.blobs.count()).toBe(before)
+    spy.mockRestore()
   }, 60_000)
 })
