@@ -95,8 +95,9 @@ export class AssetUrls {
   releaseBytes(): void {
     for (const k of [...this.raw.keys()]) this.drop(k)
     this.packs.clear()
-    for (const k of [...this.returned]) this.revoke(k)
   }
+  /** 离开地图时：还回来、留着的大图地址全放掉。切楼层不调这个（留着的 2 份才有用）。 */
+  releaseUrls(): void { for (const k of [...this.returned]) this.revoke(k) }
 
   private readonly packs = new Map<string, Promise<Record<string, Uint8Array> | null>>()
   /** 原件包（KMZ）里的一个文件的原始字节（不转码）；包或文件不在 = null。一个包只解一次。 */

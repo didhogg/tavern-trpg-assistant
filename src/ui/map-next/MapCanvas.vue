@@ -240,7 +240,7 @@ onBeforeUnmount(() => {
   gone = true
   for (const l of lent.values()) l.release()
   lent.clear()
-  app.svc().assets.releaseBytes()
+  app.svc().assets.releaseUrls()
   stage = null; feats = null; labels = null; pins = null; objects = null
 })
 </script>

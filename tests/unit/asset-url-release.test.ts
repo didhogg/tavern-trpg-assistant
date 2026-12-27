@@ -24,9 +24,9 @@ describe('AssetUrls.borrow', () => {
   it('借两次还一次不释放；还清后离开地图才放大图，小图不放', () => run(async (urls, _db, revoked) => {
     const a = urls.borrow(src('a')), b = urls.borrow(src('a')), small = urls.borrow(src('e'))
     const first = await a.url; await small.url
-    a.release(); a.release(); urls.releaseBytes()
+    a.release(); a.release(); urls.releaseUrls()
     expect(revoked).toEqual([])
-    b.release(); small.release(); urls.releaseBytes()
+    b.release(); small.release(); urls.releaseUrls()
     expect(revoked).toEqual([first])
     const again = urls.borrow(src('a'))
     expect(await again.url).not.toBe(first)
@@ -36,11 +36,20 @@ describe('AssetUrls.borrow', () => {
     for (const c of 'abc') { const l = urls.borrow(src(c)); got.push((await l.url)!); l.release() }
     expect(revoked).toEqual([got[0]])
   }))
+  it('还两张、切楼层还在，离开地图才放', () => run(async (urls, _db, revoked) => {
+    const got: string[] = []
+    for (const c of 'ab') { const l = urls.borrow(src(c)); got.push((await l.url)!); l.release() }
+    urls.releaseBytes()
+    expect(revoked).toEqual([])
+    expect(await urls.borrow(src('a')).url).toBe(got[0])
+    urls.releaseUrls()
+    expect(revoked).toEqual([got[1]])
+  }))
   it('url() 拿过的不释放（先拿后借、先借后拿都一样）', () => run(async (urls, _db, revoked) => {
     const kept = await urls.url(src('a'))
     const a = urls.borrow(src('a')); a.release()
     const b = urls.borrow(src('b')); await urls.url(src('b')); b.release()
-    urls.releaseBytes()
+    urls.releaseUrls()
     expect(revoked).toEqual([])
     expect(await urls.url(src('a'))).toBe(kept)
   }))
@@ -48,7 +57,7 @@ describe('AssetUrls.borrow', () => {
     const a = urls.borrow(src('a'))
     a.release()
     const url = await a.url
-    urls.releaseBytes()
+    urls.releaseUrls()
     expect(revoked).toEqual([url])
   }))
   it('原件包解开的最多留 2 份', () => run(async (urls, db) => {

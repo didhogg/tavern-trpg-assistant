@@ -5,7 +5,7 @@ import { scheduleCatalogPrefetch } from '../../library/prefetch'
 import { ownerFromHost } from '../../core/ids'
 import { createServices, type Services } from '../../core/services'
 import { migrateAssets, type AssetScope } from '../../core/files/asset-migrate'
-import { eventName, getContext, hostBlobStore, onEvent, waitForTauriTavern } from '../../host/context'
+import { eventName, getContext, onEvent, tauriHostFiles } from '../../host/context'
 import type { StContext } from '../../host/types'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
@@ -58,8 +58,7 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
   }
   const off = onEvent(ctx, eventName(ctx, 'CHAT_CHANGED', 'chat_id_changed'), follow)
   try {
-    const host = await waitForTauriTavern().catch((error: unknown) => { console.error('[trpg-assistant] TauriTavern 接口没就绪', error); return null })
-    const services = createServices({ hostFiles: hostBlobStore(host) })
+    const services = createServices({ hostFiles: tauriHostFiles() })
     app.setServices(services)
     void requestPersistence(services.db).then(() => app.refreshBackup()).catch((error: unknown) => {
       console.error('[trpg-assistant] 读取备份设置失败', error)

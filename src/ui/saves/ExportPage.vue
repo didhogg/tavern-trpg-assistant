@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fileStoreOf } from '../../core/files/file-store'
 import { computed, onMounted, ref, watch } from 'vue'
 import { markBackupExported } from '../../core/backup'
 import { estimateExport, exportSaves, type ExportScope } from '../../core/transfer/exporter'
@@ -43,8 +44,9 @@ async function refresh(): Promise<void> {
       count.value=refs.length
       if(refs.length){
         const bundle=await app.svc().mapLibrary.bundle(refs.map(r=>r.version))
-        const images=await app.svc().db.blobs.bulkGet([...collectAssetHashes(bundle.objects)]) // 只取 size
-        mapSize.value=new Blob([JSON.stringify(bundle)]).size+images.reduce((n,b)=>n+(b?.size??0),0)
+        let images=0
+        for(const h of collectAssetHashes(bundle.objects)) images+=await fileStoreOf(app.svc().db).size(h)??0 // 一份一份问大小，不同时留着内容
+        mapSize.value=new Blob([JSON.stringify(bundle)]).size+images
       }
     }
     estimate.value = await estimateExport(deps(), scope.value)

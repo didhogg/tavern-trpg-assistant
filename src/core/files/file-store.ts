@@ -32,12 +32,36 @@ export async function hashFile(data: FileData): Promise<string> {
 
 export interface PutResult { hash: string; size: number; created: boolean }
 
+/** 宿主接口还没就绪时，一次读写最多等这么久。 */
+export const HOST_WAIT = 30_000
+
 export class FileStore {
   host: HostBlobStore | null = null
+  /** 有 TauriTavern 但接口还没就绪：读、存大文件都等它，等不到就报错，不改存浏览器库。 */
+  private pending: Promise<void> | null = null
+  hostWait = HOST_WAIT
   /** 正在导入、业务记录还没写进去的哈希：清理不许动。 */
   private readonly held = new Map<string, number>()
   private readonly queue = new Map<string, Promise<unknown>>()
   constructor(private readonly db: TrpgDatabase) {}
+
+  /** 起服务时定一次：null = 这个环境确定没有；Promise = 还在就绪中。 */
+  connect(host: HostBlobStore | null | Promise<HostBlobStore | null>): void {
+    if (!(host instanceof Promise)) { this.host = host; this.pending = null; return }
+    this.host = null
+    this.pending = host.then((got) => { this.host = got; this.pending = null })
+    this.pending.catch((error: unknown) => console.error('[trpg-assistant] TauriTavern 接口没就绪', error))
+  }
+
+  /** 现在能用的宿主存储；还在就绪中就等。null = 确定没有。 */
+  async hostStore(): Promise<HostBlobStore | null> {
+    if (!this.pending) return this.host
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([this.pending, new Promise((_, reject) => { timer = setTimeout(() => reject(new TrpgError('E_NOT_FOUND', 'TauriTavern 的文件接口还没就绪，稍后再试')), this.hostWait) })])
+    } finally { clearTimeout(timer) }
+    return this.host
+  }
 
   /** 同一个哈希的存和删排队做。 */
   private serial<T>(hash: string, run: () => Promise<T>): Promise<T> {
@@ -58,9 +82,10 @@ export class FileStore {
     })
   }
 
-  private need(): HostBlobStore {
-    if (!this.host) throw new TrpgError('E_NOT_FOUND', '这个文件存在 TauriTavern 的数据文件夹里，当前环境读不到')
-    return this.host
+  private async need(): Promise<HostBlobStore> {
+    const host = await this.hostStore()
+    if (!host) throw new TrpgError('E_NOT_FOUND', '这个文件存在 TauriTavern 的数据文件夹里，当前环境读不到')
+    return host
   }
 
   async has(hash: string): Promise<boolean> { return (await this.db.blobs.where(':id').equals(hash).count()) > 0 }
@@ -85,7 +110,7 @@ export class FileStore {
 
   private async hostBlob(rec: BlobRecord): Promise<Blob> {
     if (!rec.file) throw new TrpgError('E_BAD_CONTENT', `文件记录不完整：${rec.hash.slice(0, 12)}`)
-    return this.need().getBlob({ namespace: HOST_NAMESPACE, table: TABLE, key: rec.file })
+    return (await this.need()).getBlob({ namespace: HOST_NAMESPACE, table: TABLE, key: rec.file })
   }
 
   /**
@@ -100,10 +125,11 @@ export class FileStore {
       const created = await this.serial(hash, async () => {
         if (await this.has(hash)) return false
         const record: BlobRecord = { hash, mime, size, createdAt: o.createdAt ?? Date.now() }
-        if (this.host && size >= HOST_FILE_MIN) {
+        const host = size >= HOST_FILE_MIN ? await this.hostStore() : null
+        if (host) {
           record.file = `${await this.libraryId()}-${hash}`
           await this.db.setMeta(PENDING + hash, Date.now())
-          await this.host.setBlob({ namespace: HOST_NAMESPACE, table: TABLE, key: record.file, data: data instanceof Blob ? data : new Blob([data as BlobPart]) })
+          await host.setBlob({ namespace: HOST_NAMESPACE, table: TABLE, key: record.file, data: data instanceof Blob ? data : new Blob([data as BlobPart]) })
         } else {
           if (o.keep) await this.db.setMeta(PENDING + hash, Date.now())
           record.bytes = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer())
@@ -131,13 +157,15 @@ export class FileStore {
   async removeFile(hash: string): Promise<void> {
     await this.serial(hash, async () => {
       if (await this.has(hash)) return
-      if (this.host) {
+      let host: HostBlobStore | null
+      try { host = await this.hostStore() } catch { return } // 接口没就绪：记号留着下次删
+      if (host) {
         const at = { namespace: HOST_NAMESPACE, table: TABLE }, key = `${await this.libraryId()}-${hash}`
         try {
-          await this.host.deleteBlob({ ...at, key })
+          await host.deleteBlob({ ...at, key })
         } catch (error) {
           // 本来就没写成的文件删时也会报错：清单里没有它就可以划掉
-          if ((await this.host.listBlobKeys(at)).includes(key)) { console.error('[trpg-assistant] 宿主文件没删掉，留在待清单里', hash, error); return }
+          if ((await host.listBlobKeys(at)).includes(key)) { console.error('[trpg-assistant] 宿主文件没删掉，留在待清单里', hash, error); return }
         }
       }
       await this.db.meta.delete(PENDING + hash)

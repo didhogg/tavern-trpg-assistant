@@ -304,8 +304,11 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
   /** 瓦片下面垫着的图片底图；取不到就不垫，瓦片照画。 */
   async function underlay(mine: number): Promise<void> {
     const r = await map.levelImage(sid(), lid(), { player: player() }), sc = d.scene()
-    const url = r.state === 'asset' ? await app.svc().assets.url(r.src) : r.state === 'cached' || r.state === 'fetched' ? (objectUrl = URL.createObjectURL(r.blob)) : null
-    if (mine !== token || !url || !sc.width || !sc.height) return
+    if (mine !== token || !sc.width || !sc.height) return
+    const lent = r.state === 'asset' ? app.svc().assets.borrow(r.src) : null
+    if (lent) cleanups.push(lent.release)
+    const url = lent ? await lent.url : r.state === 'cached' || r.state === 'fetched' ? (objectUrl = URL.createObjectURL(r.blob)) : null
+    if (mine !== token || !url) { lent?.release(); return }
     const img = new Image(); img.alt = ''; img.draggable = false; img.src = url
     layer = pictureLayer(img, { w: sc.width, h: sc.height }, Z.base - 1)
     stage()!.map.addLayer(layer)

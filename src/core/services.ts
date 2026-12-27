@@ -63,13 +63,13 @@ export function createServices(opts: {
   campaign?: Partial<CampaignDeps>
   backend?: Pick<BackendOptions, 'pluginRoot' | 'container' | 'libraryDbName'>
   /** 宿主专用存储（TauriTavern）：有没有在起服务时定一次；不给 = 文件全部留在浏览器库。 */
-  hostFiles?: HostBlobStore | null
+  hostFiles?: HostBlobStore | null | Promise<HostBlobStore | null>
 } = {}): Services {
   const now = opts.now ?? Date.now
   const rules = opts.rules ?? createRuleRegistry()
   const db = new TrpgDatabase(opts.dbName ?? DEFAULT_DB_NAME)
   const files = fileStoreOf(db)
-  files.host = opts.hostFiles ?? null
+  files.connect(opts.hostFiles ?? null)
   void sweepPendingFiles(db, now()).catch((error: unknown) => console.error('[trpg-assistant] 清理上次没收尾的文件失败', error))
   const backgroundSave = typeof Worker === 'undefined' || opts.now || opts.campaign
     ? undefined : backgroundSaves(opts.backend?.pluginRoot ?? new URL('../', import.meta.url), db.name)

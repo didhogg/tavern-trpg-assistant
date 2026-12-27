@@ -83,3 +83,11 @@ export function hostBlobStore(host: TauriTavernHost | null | undefined): HostBlo
   const store = (host?.api as { extension?: { store?: Partial<HostBlobStore> } } | undefined)?.extension?.store
   return store && (['setBlob', 'getBlob', 'deleteBlob', 'listBlobKeys'] as const).every((k) => typeof store[k] === 'function') ? store as HostBlobStore : null
 }
+
+/** 起服务用：window 上没有 TauriTavern = 确定没有；有但还没就绪 = 交回一个一直等到就绪的 Promise（等多久由 FileStore 管）。 */
+export function tauriHostFiles(): HostBlobStore | null | Promise<HostBlobStore | null> {
+  const host = window.__TAURITAVERN__
+  if (!host) return null
+  const ready = host.ready ?? window.__TAURITAVERN_MAIN_READY__
+  return ready ? ready.then(() => hostBlobStore(host)) : hostBlobStore(host)
+}

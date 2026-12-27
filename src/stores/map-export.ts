@@ -45,7 +45,8 @@ export function useMapExport(deps: { raw: Ref<unknown>; space: Ref<string>; /** 
   const app = useAppStore()
   const lib = useMapLibraryStore()
   const raw = () => (isObject(deps.raw.value) ? deps.raw.value : {}) as Doc
-  const blobBytes = async (hashes: Set<string>): Promise<number> => (await app.svc().db.blobs.bulkGet([...hashes])).reduce((n, b) => n + (b?.size ?? 0), 0)
+  /** 一份一份问大小：浏览器库的记录带着内容，一次全取会把整批读进内存。 */
+  const blobBytes = async (hashes: Set<string>): Promise<number> => { let n = 0; for (const h of hashes) n += await fileStoreOf(app.svc().db).size(h) ?? 0; return n }
 
   /** 一张图的要素总数：和「文件与数据」同一个目录算（只开读取目录，不读对象）；有一项报不出 = 未知。 */
   async function featureCount(d: BaseDocs): Promise<number | '未知'> {

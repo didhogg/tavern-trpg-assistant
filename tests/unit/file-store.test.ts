@@ -13,6 +13,7 @@ import { readerClient } from '../../src/core/map/sources/client'
 import { ingestFiles, loadFile, oneAtATime } from '../../src/core/map/sources/worker-files'
 import { sha256Hex } from '../../src/core/hash'
 import { hostStore } from '../helpers/host-store'
+import { tauriHostFiles } from '../../src/host/context'
 const png = (n: number): Uint8Array => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n, n, n])
 
 type Host = Awaited<ReturnType<typeof hostStore>>
@@ -152,6 +153,35 @@ describe('三处导入：事务失败没有半份数据', () => {
     await importSaves(deps, rec(false), opts)
     expect([await db.blobs.count(), (await host.keys()).length]).toEqual([2, 2])
   }))
+})
+
+describe('宿主接口就绪得慢', () => {
+  it('超过旧的 5 秒线也接得上：读旧文件、存新文件都走宿主', () => withStore(async (db, host, store) => {
+    const old = (await store.put(bytes(HOST_FILE_MIN, 1), 'image/png')).hash
+    let ready!: () => void
+    const host$ = new Promise<typeof host>((ok) => { ready = () => ok(host) })
+    vi.stubGlobal('window', { __TAURITAVERN__: { ready: host$, api: { extension: { store: host } } } })
+    try {
+      const fresh = new TrpgDatabase(db.name), later$ = fileStoreOf(fresh)
+      later$.connect(tauriHostFiles())
+      expect(later$.hostWait).toBeGreaterThan(5_000)
+      const reading = later$.get(old), saving = later$.put(bytes(HOST_FILE_MIN, 2), 'image/png')
+      setTimeout(ready, 30)
+      expect((await reading)!.bytes).toEqual(bytes(HOST_FILE_MIN, 1))
+      expect((await fresh.blobs.get((await saving).hash))!.file).toBeTruthy()
+      fresh.close()
+    } finally { vi.unstubAllGlobals() }
+  }))
+  it('一直不就绪：明确报错，没有写进浏览器库；小文件照常存', () => withStore(async (db, _host, store) => {
+    store.connect(new Promise(() => undefined)); store.hostWait = 30
+    await expect(store.put(bytes(HOST_FILE_MIN), 'image/png')).rejects.toThrow('还没就绪')
+    expect([await db.blobs.count(), await db.meta.where('key').startsWith(PENDING).count()]).toEqual([0, 0])
+    expect((await store.put(bytes(10), 'image/png')).created).toBe(true)
+  }))
+  it('没有 TauriTavern = 确定没有', () => {
+    vi.stubGlobal('window', {})
+    try { expect(tauriHostFiles()).toBeNull() } finally { vi.unstubAllGlobals() }
+  })
 })
 
 describe('后台线程', () => {

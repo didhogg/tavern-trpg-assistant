@@ -79,7 +79,7 @@ export function readerClient(workerUrl: URL, dbName: string, local?: TrpgDatabas
     async ingest(files) {
       type Got = Awaited<ReturnType<ReaderClient['ingest']>>
       const big = (x: { file: Blob | ArrayBuffer }): boolean => (x.file instanceof ArrayBuffer ? x.file.byteLength : x.file.size) >= HOST_FILE_MIN
-      if (!local || !fileStoreOf(local).host || !files.some(big)) return send<Got>({ op: 'ingest', dbName, files })
+      if (!local || !files.some(big) || !await fileStoreOf(local).hostStore()) return send<Got>({ op: 'ingest', dbName, files })
       // 要进宿主的在界面线程逐份存，其余照旧后台存，结果按原次序合成一份
       const small = files.filter((x) => !big(x))
       const theirs: Got = small.length ? await send<Got>({ op: 'ingest', dbName, files: small }) : { files: [], added: [], unreadable: [] }
