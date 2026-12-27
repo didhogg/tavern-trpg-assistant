@@ -9,7 +9,8 @@ import { storedNotes } from '../../src/core/map/content/foundry-import'
 import { restorePackage } from '../../src/core/map/content/foundry-inputs'
 
 type Row = Record<string, any>
-const id = (k: string): string => k.padEnd(16, '0').slice(0, 16)
+/** 官方编号是 16 位字母数字：按名字算一个。 */
+const id = (k: string): string => [...k].map((c) => c.charCodeAt(0).toString(36)).join('').padEnd(16, '0').slice(0, 16)
 const lines = (...docs: unknown[]): string => docs.map((d) => JSON.stringify(d)).join('\n')
 const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))
 const png = (n: number): Uint8Array => new Uint8Array([...PNG, n])
@@ -20,11 +21,11 @@ const manifest = { id: 'mod', title: '大模组', version: '2.0', packs: [{ name
 const tree: Record<string, string | Uint8Array> = {
   'mod/module.json': JSON.stringify(manifest),
   'mod/packs/maps.db': lines(
-    scene('甲', 'img/a.png', { notes: [{ _id: id('pin1'), entryId: id('钉着的'), pageId: id('钉着的p'), x: 1, y: 2 }] }),
-    scene('乙', 'img/b.png'),
+    scene('甲', 'img/a.png', { notes: [{ _id: id('pin1'), entryId: id('钉着的'), pageId: id('钉着的p'), x: 1, y: 2 }], journal: id('图片页'), regions: [{ _id: id('门'), name: '门', shapes: [], behaviors: [{ _id: id('传'), type: 'teleportToken', system: { destinations: [`Scene.${id('乙')}.Region.${id('那头')}`] } }] }] }),
+    scene('乙', 'img/b.png', { regions: [{ _id: id('那头'), name: '那头', shapes: [], behaviors: [] }] }),
   ),
   'mod/packs/notes.db': lines(
-    journal('钉着的'),
+    journal('钉着的', { pages: [page('钉着的', { text: { format: 1, content: `<p>@UUID[Scene.${id('乙')}]{去乙} @UUID[JournalEntry.${id('没图钉的')}.JournalEntryPage.${id('没图钉的p')}]{看那页} @Compendium[mod.notes.${id('没图钉的')}]{旧} @JournalEntry[${id('没图钉的')}]{更旧}</p>` } })] }),
     journal('没图钉的'),
     journal('图片页', { pages: [{ _id: id('ip'), name: '图', type: 'image', src: 'modules/mod/img/n.png' }] }),
   ),
@@ -32,16 +33,24 @@ const tree: Record<string, string | Uint8Array> = {
   'mod/packs/actors.db': lines({ _id: id('角色'), name: '角色', img: 'modules/mod/img/c.png', system: { hp: 3 } }),
   'mod/img/a.png': png(1), 'mod/img/b.png': png(2), 'mod/img/c.png': png(3), 'mod/img/n.png': png(4),
 }
-const zip = (): File => new File([zipSync(Object.fromEntries(Object.entries(tree).map(([k, v]) => [k, typeof v === 'string' ? strToU8(v) : v]))) as BlobPart], 'mod.zip')
+/** as = 换一个模组编号另存的同一份内容。 */
+const zip = (as = 'mod'): File => new File([zipSync(Object.fromEntries(Object.entries(tree).map(([k, v]) => [k, typeof v !== 'string' ? v : strToU8(k.endsWith('module.json') ? v.replaceAll('"id":"mod"', `"id":"${as}"`) : v.replaceAll('modules/mod/', `modules/${as}/`).replaceAll('@Compendium[mod.', `@Compendium[${as}.`))]))) as BlobPart], 'mod.zip')
 type Bench = Awaited<ReturnType<typeof bench>>
-const load = async (b: Bench) => (await b.map.analyzeBatch([{ path: 'mod.zip', file: zip() }] as never)).analysis!
+const load = async (b: Bench, as?: string) => (await b.map.analyzeBatch([{ path: 'mod.zip', file: zip(as) }] as never)).analysis!
+/** 一个模组在战役里的那几份：每一处指向都指着自己这一份。 */
+function pointsHome(b: Bench, mod: string): void {
+  const map = b.raw() as Row, mine = (l: Row[]): Row[] => l.filter((x) => x.flags?.['trpg-assistant']?.pack?.id === mod)
+  const scenes = mine(map.scenes), notes = mine(map.journal), one = (l: Row[], n: string): Row => { const hit = l.filter((x) => x.name === n); expect(hit, `${mod} 的「${n}」`).toHaveLength(1); return hit[0]! }
+  const jia = one(scenes, '甲'), yi = one(scenes, '乙'), pinned = one(notes, '钉着的'), other = one(notes, '没图钉的')
+  expect([jia.notes[0].entryId, jia.journal, jia.regions[0].behaviors[0].system.destinations[0]]).toEqual([pinned._id, one(notes, '图片页')._id, `Scene.${yi._id}.Region.${id('那头')}`])
+  expect(pinned.pages[0].text.content).toBe(`<p>@UUID[Scene.${yi._id}]{去乙} @UUID[JournalEntry.${other._id}.JournalEntryPage.${id('没图钉的p')}]{看那页} @Compendium[${mod}.notes.${id('没图钉的')}]{旧} @JournalEntry[${other._id}]{更旧}</p>`.replace(`@Compendium[${mod}.notes.${id('没图钉的')}]`, other._id === id('没图钉的') ? `@Compendium[${mod}.notes.${id('没图钉的')}]` : `@UUID[JournalEntry.${other._id}]`))
+}
 const place = (b: Bench, a: Awaited<ReturnType<typeof load>>) => b.map.placePlan(a, b.map.buildPlan(a, { mode: 'new', atlas: { name: '' }, parent: null, name: '' } as never), { open: false })
 const src = (s: Row): string => s.levels[0].background.src
 
 describe('模组落地', () => {
   it('两张图按作者的树进战役；每一篇日志都是笔记；图钉指到那一篇；图片指到已存文件；其余资料原样收着；再导零写入；撤销复原', async () => {
     const b = await bench({})
-    const empty = JSON.stringify(b.raw() ?? {})
     const a = await load(b)
     const pending = async (): Promise<number> => (await b.db.meta.where('key').startsWith('files.pending:').count())
     expect(await pending()).toBeGreaterThan(0)
@@ -85,7 +94,35 @@ describe('模组落地', () => {
     await place(b, again)
     expect(JSON.stringify(b.raw())).toBe(before)
 
-    expect(empty).not.toContain('甲')
+    pointsHome(b, 'mod')
+  }, 60_000)
+
+  it('撤销一步：地图、笔记、文件夹、来源全回到导入前；再导一次和第一次一样', async () => {
+    const b = await bench({})
+    const was = JSON.stringify(b.raw()), a = await load(b)
+    const undo = await b.map.tracked(async () => { await place(b, a) })
+    const shape = (): unknown => { const m = b.raw() as Row; return [m.scenes.map((s: Row) => s.name).sort(), m.journal.map((n: Row) => n.name).sort(), m.folders.map((f: Row) => f.name).sort(), m.sources.map((s: Row) => s.name).sort()] }
+    const first = shape()
+    undo!()
+    expect(JSON.stringify(b.raw())).toBe(was)
+    await place(b, await load(b))
+    expect(shape()).toEqual(first)
+    pointsHome(b, 'mod')
+  }, 60_000)
+
+  it('内容相同、编号不同的两个模组先后导入：各指各的；删掉一张再导，图钉、链接、传送接回自己那份', async () => {
+    const b = await bench({})
+    await place(b, await load(b, 'other'))
+    await place(b, await load(b))
+    pointsHome(b, 'other')
+    pointsHome(b, 'mod')
+    for (const name of ['甲', '乙']) {
+      const gone = (b.raw() as Row).scenes.find((s: Row) => s.name === name && s.flags['trpg-assistant'].pack.id === 'mod')
+      await b.map.remove(gone._id)
+      await place(b, await load(b))
+      pointsHome(b, 'mod')
+      pointsHome(b, 'other')
+    }
   }, 60_000)
 
   it('删最后一张图：同包其余资料一起删，损失里数得出；前一张删掉时不动', async () => {

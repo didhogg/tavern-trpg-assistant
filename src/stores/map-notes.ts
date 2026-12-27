@@ -709,7 +709,7 @@ export function useMapNotes(d: MapNotesDeps) {
    */
   async function importFvttJournal(text: string, from?: string): Promise<number> { return (await importJournal(text, from)).count }
   /** 同上，交回「原编号 → 落地编号」（编号撞了换新编号时，场景里的 FVTT 地图笔记标记要跟着改指，见 stores/map-import.ts）。 */
-  async function importJournal(text: string, from?: string, to: { into?: readonly string[]; at?: string | null; folders?: readonly Row[] } = {}): Promise<{ count: number; ids: Record<string, string> }> {
+  async function importJournal(text: string, from?: string, to: { into?: readonly string[]; at?: string | null; folders?: readonly Row[]; /** 正文里的链接原样放着，由调用方按自己的关系改（模组导入）。 */ keepLinks?: boolean } = {}): Promise<{ count: number; ids: Record<string, string> }> {
     guard()
     if (to.at && !noteFolders.value.some((f) => f.id === to.at)) throw new Error('文件夹不存在')
     let data: unknown
@@ -756,7 +756,7 @@ export function useMapNotes(d: MapNotesDeps) {
     }
     stillHere(at)
     const moved = new Map(Object.entries(ids).filter(([a, b]) => a !== b))
-    write((map) => { const b = blockForWrite(map); return { ...b, folders: [...(Array.isArray(b.folders) ? b.folders as unknown[] : []), ...made], journal: [...(Array.isArray(b.journal) ? b.journal as unknown[] : []), ...out.map((j) => followIds(j, moved))] } })
+    write((map) => { const b = blockForWrite(map); return { ...b, folders: [...(Array.isArray(b.folders) ? b.folders as unknown[] : []), ...made], journal: [...(Array.isArray(b.journal) ? b.journal as unknown[] : []), ...(to.keepLinks ? out : out.map((j) => followIds(j, moved)))] } })
     return { count: out.length, ids }
   }
 

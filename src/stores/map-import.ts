@@ -17,7 +17,8 @@ import type { HostHint } from '../core/map/content/relate-tables'
 import { buildPlan } from '../core/map/content/build-tree'
 import { prepareInputs } from '../core/map/content/archive'
 import { analyzeFoundry } from '../core/map/content/foundry-package'
-import { alreadyThere, packBundle, type PackBundle, packJournal, repinScene, sourcePaths } from '../core/map/content/foundry-import'
+import { alreadyThere, packBundle, packJournal, sourcePaths } from '../core/map/content/foundry-import'
+import { marked, relinkPack } from '../core/map/content/foundry-relink'
 import { packPath } from '../core/map/content/foundry-inputs'
 import { levelReader, LEVEL_WORKER } from '../core/map/sources/foundry-db/client'
 import type { LevelReader } from '../core/map/sources/readers/foundry-db'
@@ -74,7 +75,7 @@ interface Deps {
   putBook: (book: BookImport, opts: { newScenes: ReadonlySet<string>; source: string; signal?: AbortSignal }) => Promise<{ notes: number; problems: string[] }>
   tableNotes: (list: ReadonlyArray<{ name: string; scene: string | null; source: string; item: string }>) => Promise<void>
   /** 日志进笔记库；from = 日志来自哪条来源（笔记上记下）。交回「原编号 → 落地编号」。 */
-  importJournal: (text: string, from?: string, to?: { into?: readonly string[]; folders?: readonly Record<string, unknown>[] }) => Promise<{ count: number; ids: Record<string, string> }>
+  importJournal: (text: string, from?: string, to?: { into?: readonly string[]; folders?: readonly Record<string, unknown>[]; keepLinks?: boolean }) => Promise<{ count: number; ids: Record<string, string> }>
   write: (fn: (map: unknown) => Record<string, unknown>) => void
   ensureSources: (sceneId: string) => Promise<void>
   /** 接下来要等外面：交回的函数在等完后调，这期间别处的改动就记下来（多调的不算）。 */
@@ -478,14 +479,11 @@ export function useMapImport(d: Deps) {
     // 场景草稿：建成图的场景，和只当玩家版用的场景（单选玩家版时它的来源里没有别的场景建图）
     for (const id of new Set([...plan.maps.flatMap((m) => (m.fvtt ? [m.fvtt.source] : [])), ...plan.puts.flatMap((x) => (x.as === 'player' ? [x.source] : []))])) fvtt.set(id, await fvttDrafts(a.docs.find((x) => x.id === id)!, await svc.withItem(a.loaded[id]!, 'scenes'), packRefs(a, id)))
     const journal: Array<{ source: string; entries: Record<string, unknown>[]; folders: Record<string, unknown>[] }> = []
-    /** 模组日志：记录号 → 这次交给笔记库的编号（图钉照它改指）。 */
-    const noteOf = new Map<PackBundle, Map<string, string>>()
     for (const put of plan.puts) if (put.as === 'notes') {
       const pack = a.packs?.get(put.source)
       if (pack) {
         const x = a.docs.find((y) => y.id === put.source)!, raw = JSON.parse(pack.part.json) as { journal: Record<string, unknown>[] }
         const got = packJournal(raw.journal, pack.bundle.notes, pack.bundle, (path) => x.files.find((f) => f.path === packPath(pack.bundle.id, path))?.asset)
-        noteOf.set(pack.bundle, got.idOf)
         journal.push({ source: put.source, entries: got.entries, folders: got.folders })
         continue
       }
@@ -501,10 +499,10 @@ export function useMapImport(d: Deps) {
       const at = mine[0]?.atlas, home = !at ? undefined : isKey(at) ? plan.atlases.find((x) => x.key === at.key)?.name : at.id === DEFAULT_ATLAS_ID ? undefined : d.view.value.folders.find((f) => f._id === at.id)?.name
       return (home === DEFAULT_ATLAS_NAME ? undefined : home) ?? doc(source).name.replace(/\.[^.]+$/, '')
     }
-    // 模组的图钉按作者写的关系指到那一篇
+    // 模组的场景记下来自哪条记录，指向别的图和日志的地方写完以后统一改指
     for (const [id, list] of fvtt) {
       const pack = a.packs?.get(id)
-      if (pack?.part.uid) fvtt.set(id, list.map((x) => ({ ...x, data: repinScene(x.data, pack.bundle.pins.get(pack.part.uid!), noteOf.get(pack.bundle) ?? new Map()) })))
+      if (pack?.part.uid) fvtt.set(id, list.map((x) => ({ ...x, data: marked(x.data, pack.bundle.id, pack.part.uid!) })))
     }
     // 场景 / 日志里内嵌的带密钥地址（不分字段：底图、玩家版、图块、图钉图片、正文里的图）：导入时取一次存成本机原件，草稿里改指本机原件；
     //   取不到或不是图片 = 这次整批不落地（不写带密钥的地址，也不留半张图）。原件本身不改（导出时另有一道：原件里写着密钥 = 不许带出去）
@@ -550,7 +548,7 @@ export function useMapImport(d: Deps) {
       // 日志先进笔记库：编号撞了会换新编号，后面建 FVTT 场景时把场景里的地图笔记标记（Note.entryId）改指到落地编号。
       // 对照表按来源各记一份：同批两份冒险内部编号相同时，各自的图钉只指回自己那份的日志（P8-2 第三步）。
       const noteIds = new Map<string, Record<string, string>>()
-      for (const { source, entries, folders: authored } of journal) if (entries.length) noteIds.set(source, (await d.importJournal(JSON.stringify(entries), source, { into: [homeOf(source)], folders: authored })).ids)
+      for (const { source, entries, folders: authored } of journal) if (entries.length) noteIds.set(source, (await d.importJournal(JSON.stringify(entries), source, { into: [homeOf(source)], folders: authored, ...(a.packs?.has(source) ? { keepLinks: true } : {}) })).ids)
       /** 图钉指的日志落地编号：先找同一来源（FVTT 冒险 / 同一份文件）；没有再找本批别的来源，只在恰好一份有这个编号时用；几份都有 = 分不清，不乱指。 */
       const landed = (scene: string, entry: string): string | undefined => {
         const own = noteIds.get(scene)?.[entry]
@@ -590,7 +588,7 @@ export function useMapImport(d: Deps) {
         if (m.fvtt) {
           const draft = fvtt.get(m.fvtt.source)!.find((x) => x.data._id === m.fvtt!.scene)
           if (!draft) throw new Error(`FVTT 场景「${m.name}」没读出来`)
-          ;[id] = await d.importScenes([repin(draft, m.fvtt.source)], target) as [string]
+          ;[id] = await d.importScenes([a.packs?.has(m.fvtt.source) ? draft : repin(draft, m.fvtt.source)], target) as [string]
           const native = a.vtt[m.fvtt.source]!.scenes.find((x) => x.id === m.fvtt!.scene)!.levels
           const got = levelsOf(d.byId.value.get(id)!)
           for (const l of mine.filter((x) => x.native)) res.levels[l.key] = (got.find((x) => x._id === l.native) ?? got[native.findIndex((x) => x.id === l.native)])!._id
@@ -637,7 +635,7 @@ export function useMapImport(d: Deps) {
         if (rest.length) { const first = levelsOf(d.byId.value.get(id)!)[0]; if (first) d.lookAt(id, first._id) }
       }
       // 场景编号被占用换了新编号（同一份再导一次）：这一批里图和图之间的传送点跟着换，不指回上一次导的那份
-      const own = new Map(plan.maps.flatMap((m) => (m.fvtt ? [[res.maps[m.key]!, m.fvtt.source] as const] : [])))
+      const own = new Map(plan.maps.flatMap((m) => (m.fvtt && !a.packs?.has(m.fvtt.source) ? [[res.maps[m.key]!, m.fvtt.source] as const] : [])))
       // 指向同批里跳过的那张的，接到战役里那张上
       const placedScenes = [...plan.maps.flatMap((m) => (m.fvtt ? [{ source: m.fvtt.source, was: m.fvtt.scene, now: res.maps[m.key]! }] : [])), ...kept]
       if (placedScenes.some((x) => x.was !== x.now)) {
@@ -731,6 +729,8 @@ export function useMapImport(d: Deps) {
         d.write((now) => overwriteAll(now as Record<string, unknown>, { items: overwrite.map((x) => ({ plan: last.rows.find((r) => r.map === x.map)!.plan!, fresh: res.maps[x.map]! })), added, withNotes: asked.vttNotes, loss: last.loss }))
         for (const x of overwrite) { if (res.first === res.maps[x.map]) res.first = x.existing; res.maps[x.map] = x.existing! }
       }
+      // 全部写好（覆盖的图也搬进原编号了）以后再改指
+      for (const bundle of new Set([...(a.packs?.values() ?? [])].map((x) => x.bundle))) d.write((map) => relinkPack(map as Record<string, unknown>, bundle))
     } catch (error) {
       d.restore(d.keeping(before))
       throw new Error(`导入没完成，地图已退回导入前的样子（原始文件还在，可以改了计划再导）：${error instanceof Error ? error.message : String(error)}`, { cause: error })

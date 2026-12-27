@@ -9,6 +9,7 @@ import type { PackageFile } from '../sources/readers/foundry-root'
 import type { MapRelations, RelEnd } from './relations'
 import type { SourceDoc } from '../sources/records'
 import { docId } from '../ids'
+import { marked, type PackRef } from './foundry-relink'
 
 type Doc = Record<string, unknown>
 const isDoc = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -36,8 +37,9 @@ export interface PackBundle {
   mapTree: TreeNode[]
   /** 日志记录号（按笔记来源里的次序）。 */
   notes: string[]
-  /** 场景记录号 → 图钉序号 → 指着的日志记录号。 */
-  pins: Map<string, Map<number, string>>
+  /** 指向地图和日志的引用，和写着它们的那几条原记录（foundry-relink.ts 用）。 */
+  refs: PackRef[]
+  values: Map<string, Doc>
   /** 日志记录号 → 里面写着图片地址的字段和要换成的文件。 */
   media: Map<string, Array<{ field: string; raw: string; path: string }>>
   /** 没读成、没接上的事，按种类合并。 */
@@ -52,13 +54,12 @@ export function packBundle(pkg: FoundryPackage, selection: FoundrySelection = se
   parts.push({ kind: 'extras', entry: at('pack'), json: JSON.stringify(got.extras), name: `${title} 其余资料`, files: got.files, refs: {} })
 
   const noteIds = new Set(got.notes.map((n) => n.uid)), listed = (u: string): string => pkg.copies.get(u) ?? u
-  const pins: PackBundle['pins'] = new Map()
-  for (const l of got.relations.links) {
-    const n = /^notes\.(\d+)\.entryId$/.exec(l.field)
-    if (!n || !l.to || !noteIds.has(listed(l.to))) continue
-    const mine = pins.get(l.from) ?? new Map<number, string>()
-    mine.set(Number(n[1]), listed(l.to)); pins.set(l.from, mine)
-  }
+  const values = new Map([...got.scenes, ...got.notes].map((x) => [x.uid, x.value]))
+  const refs: PackRef[] = got.relations.links.flatMap((l): PackRef[] => {
+    if (!values.has(l.from)) return []
+    const found = l.to ? pkg.records.get(l.to)!.type : /(^|\.)(Scene|JournalEntry)\./.exec(l.raw)?.[2] ?? (/(^|\.)(entryId|journal)$/.test(l.field) ? 'JournalEntry' : '')
+    return found === 'Scene' || found === 'JournalEntry' ? [{ from: l.from, field: l.field, raw: l.raw, type: found, ...(l.to ? { to: listed(l.to) } : {}) }] : []
+  })
   const media: PackBundle['media'] = new Map()
   for (const a of pkg.assets) {
     if (!noteIds.has(a.from) || !a.path || !selection.files.has(a.path)) continue
@@ -69,7 +70,7 @@ export function packBundle(pkg: FoundryPackage, selection: FoundrySelection = se
   for (const i of pkg.issues) { const k = kinds.get(i.code); if (k) k.n++; else kinds.set(i.code, { reason: i.reason, n: 1 }) }
   return {
     id, title, version: got.package.version, parts, files: pkg.root.files, noteTree: got.relations.noteTree, mapTree: got.relations.mapTree,
-    notes: got.notes.map((n) => n.uid), pins, media,
+    notes: got.notes.map((n) => n.uid), refs, values, media,
     problems: [...kinds.values()].map(({ reason, n }) => `「${title}」${reason}${n > 1 ? `（同类共 ${n} 处）` : ''}`),
   }
 }
@@ -134,12 +135,6 @@ export function packRelations(out: MapRelations, bundle: PackBundle, sourceOf: (
   walk(bundle.mapTree, top)
 }
 
-/** 落地前的场景草稿：图钉按 A 的关系指到那一篇（不按编号猜）。 */
-export function repinScene(data: Doc, pins: ReadonlyMap<number, string> | undefined, idOf: ReadonlyMap<string, string>): Doc {
-  if (!pins || !Array.isArray(data.notes)) return data
-  return { ...data, notes: (data.notes as unknown[]).map((n, i) => { const to = idOf.get(pins.get(i) ?? ''); return to && isDoc(n) ? { ...n, entryId: to } : n }) }
-}
-
 const setAt = (root: unknown, field: string, swap: (old: unknown) => unknown): void => {
   const path = field.split('.'), last = path.pop()!
   let at: unknown = root
@@ -149,10 +144,10 @@ const setAt = (root: unknown, field: string, swap: (old: unknown) => unknown): v
 
 /**
  * 笔记来源里读出来的日志 → 交笔记库的样子：同号的后几篇换新号、按作者的文件夹放、图片指到已存的文件。
- * address = 包内路径 → 已存文件的地址。交回的 idOf = 记录号 → 这一篇现在的编号（给图钉用）。
+ * address = 包内路径 → 已存文件的地址。每篇记下来自哪条记录（改指引用时按它找）。
  */
-export function packJournal(entries: readonly Doc[], records: readonly string[], bundle: PackBundle, address: (path: string) => string | undefined, taken: Set<string> = new Set()): { entries: Doc[]; folders: Doc[]; idOf: Map<string, string> } {
-  const idOf = new Map<string, string>(), folders: Doc[] = [], place = new Map<string, { folder: string; sort: number }>()
+export function packJournal(entries: readonly Doc[], records: readonly string[], bundle: PackBundle, address: (path: string) => string | undefined): { entries: Doc[]; folders: Doc[] } {
+  const taken = new Set<string>(), folders: Doc[] = [], place = new Map<string, { folder: string; sort: number }>()
   const has = (n: TreeNode): boolean => (n.kind === 'doc' ? records.includes(n.record!) : n.children.some(has))
   const walk = (list: readonly TreeNode[], parent: string | null): void => {
     list.forEach((n, i) => {
@@ -168,15 +163,15 @@ export function packJournal(entries: readonly Doc[], records: readonly string[],
   const out = entries.map((entry, i) => {
     const uid = records[i]!, copy = structuredClone(entry), own = typeof copy._id === 'string' ? copy._id : ''
     const id = own && !taken.has(own) ? own : docId()
-    taken.add(id); idOf.set(uid, id)
+    taken.add(id)
     for (const m of bundle.media.get(uid) ?? []) {
       const to = address(m.path)
       if (to) setAt(copy, m.field, (old) => (typeof old === 'string' ? old.split(m.raw).join(to) : old))
     }
     const at = place.get(uid)
-    return { ...copy, _id: id, ...(at ? { folder: at.folder, sort: at.sort } : {}) }
+    return marked({ ...copy, _id: id, ...(at ? { folder: at.folder, sort: at.sort } : {}) }, bundle.id, uid)
   })
-  return { entries: out, folders, idOf }
+  return { entries: out, folders }
 }
 
 /** 场景用到的文件清单（写进来源的原件表时用的路径）。 */
