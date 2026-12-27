@@ -6,16 +6,18 @@ import { useMapStore, type DeletionLoss, type DeletionTarget } from '../../store
 import Checkbox from '../kit/Checkbox.vue'
 import Icon from '../kit/Icon.vue'
 
-const props = defineProps<{ what: DeletionTarget }>()
+const props = defineProps<{ what: DeletionTarget; /** 调用处已经算好的（覆盖预览：和确认写入用的是同一份），不再另算。 */ loss?: DeletionLoss }>()
 const withNotes = defineModel<boolean>({ default: false })
 const emit = defineEmits<{ ready: [ok: boolean] }>()
 const map = useMapStore()
-const loss = ref<DeletionLoss | null>(null), failure = ref('')
+const counted = ref<DeletionLoss | null>(null), loss = computed(() => props.loss ?? counted.value), failure = ref('')
 let turn = 0
 watch(() => JSON.stringify(props.what), async () => {
   const mine = ++turn
-  loss.value = null; failure.value = ''; emit('ready', false)
-  try { const got = await map.deletionLoss(props.what); if (mine === turn) { loss.value = got; emit('ready', true) } } catch (e) { if (mine === turn) { failure.value = e instanceof Error ? e.message : String(e); emit('ready', true) } }
+  counted.value = null; failure.value = ''
+  if (props.loss) { emit('ready', true); return }
+  emit('ready', false)
+  try { const got = await map.deletionLoss(props.what); if (mine === turn) { counted.value = got; emit('ready', true) } } catch (e) { if (mine === turn) { failure.value = e instanceof Error ? e.message : String(e); emit('ready', true) } }
 }, { immediate: true })
 const table = computed(() => 'table' in props.what), whole = computed(() => !('refs' in props.what) && !table.value)
 const mine = computed(() => loss.value?.notes.filter((n) => !n.elsewhere) ?? [])

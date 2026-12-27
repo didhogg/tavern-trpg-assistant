@@ -178,6 +178,12 @@ export interface Loss {
   /** 哪几篇笔记里放着这些表。 */
   tableNotes: Array<{ note: string; name: string; page: string }>
 }
+/** 会断开、会删掉的东西的原样内容（预览给用户看过的，和确认时比对）：断开的行、写在自己格子里的、能删的笔记全文、还挂在哪。 */
+export function lossFacts(before: Row, next: Row): unknown {
+  const dead = deadBetween(before, next), p = cutDead(before, next, dead, { withNotes: true }).patch
+  const off = (s: { before: unknown; after: unknown } | null | undefined): unknown[] => { const left = new Set(list(s?.after).map((x) => JSON.stringify(x))); return list(s?.before).filter((x) => !left.has(JSON.stringify(x))) }
+  return [off(p?.rel), off(p?.links), (p?.cells ?? []).map((c) => [c.holder, Object.keys(c.fields).length ? c.fields : c.raw.before]), notesOn(before, dead), (p?.notes ?? []).map((n) => n.before)]
+}
 export function lossOf(before: unknown, next: unknown, also: readonly TargetRef[] = []): Loss {
   const was = isObject(before) ? before : {}, now = isObject(next) ? next : {}, dead = deadBetween(was, now, also), gone = goneSources(was, now)
   return {

@@ -1,5 +1,6 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
+import { carryEdits } from '../core/map/keep-edits'
 import { ownershipOf, type Ownership } from '../core/map/content/ownership'
 import { effectiveIcon } from '../core/map/icon-resolve'
 import { shownColor } from '../core/map/layer-draw'
@@ -377,13 +378,28 @@ export const useMapStore = defineStore('map', () => {
   }
   /** 写入按钮要不要等：地图库小窗还没就绪时锁着（有战役时不用等）。 */
   const editorPending = computed(() => kernelKey.value === MAP_LIBRARY_KEY && editorState.value !== 'ready')
+  /**
+   * 一次导入（或整理）从头到尾要等好几回外面（官方小窗、存图、读原件），等的时候别处可能又改了地图。
+   * 每次等之前、等完各看一眼，期间变了的就是别处改的，记下来：没做成要退回、或做成后撤销，都只退自己的，别处的留着。
+   */
+  interface Edited { stored: [Record<string, unknown>, Record<string, unknown>]; raw: [Record<string, unknown>, Record<string, unknown>] }
+  let edited: Edited[] | null = null, waiting = false
+  function gap(): () => void {
+    if (!edited || waiting) return () => undefined
+    const mine = edited, a = (stored.value ?? {}) as Record<string, unknown>, b = (raw.value ?? {}) as Record<string, unknown>
+    waiting = true
+    return () => { waiting = false; if (stored.value !== a && JSON.stringify(stored.value ?? {}) !== JSON.stringify(a)) mine.push({ stored: [a, stored.value ?? {}], raw: [b, (raw.value ?? {}) as Record<string, unknown>] }) }
+  }
+  async function pause<T>(run: () => Promise<T>): Promise<T> { const done = gap(); try { return await run() } finally { done() } }
+  const keeping = (base: Record<string, unknown>, which: 'stored' | 'raw'): Record<string, unknown> => (edited ?? []).reduce((b, e) => carryEdits(b, ...e[which]), base)
+  /** 开始记；已经在记（外层开的）就跟着外层。交回收尾函数。 */
+  function watchEdits(): () => void { if (edited) return () => undefined; edited = []; return () => { edited = null; waiting = false } }
+
   async function kernel<T extends MapSceneOp>(op: T): Promise<SceneData> {
-    const { session } = await kernelSession()
-    return await session.call('mapScene', op) as SceneData
+    return pause(async () => (await (await kernelSession()).session.call('mapScene', op)) as SceneData)
   }
   async function kernelFolder(op: MapFolderOp): Promise<Record<string, unknown>> {
-    const { session } = await kernelSession()
-    return await session.call('mapFolder', op) as Record<string, unknown>
+    return pause(async () => (await (await kernelSession()).session.call('mapFolder', op)) as Record<string, unknown>)
   }
   const stateRaw = (): unknown => raw.value
   /** 地图的唯一写入口：在合成块上改 → 拆回「引用 + 修正 + 本分支新建」再存（战役写当前数据；地图库空间写草稿）。改动永不回写底本。 */
@@ -554,8 +570,10 @@ export const useMapStore = defineStore('map', () => {
   async function tracked(fn: () => Promise<unknown>): Promise<(() => void) | null> {
     if (readOnly.value) throw new Error('只读，不能改')
     const at = writeContext(), snapshot = structuredClone(raw.value) as Record<string, unknown>, was = JSON.stringify(snapshot), st = local.value, seen = st ? { scene: st.scene, atlas: st.atlas, lastScene: { ...st.lastScene } } : null
-    const back = (): void => { write(() => snapshot); if (seen && local.value) Object.assign(local.value, { ...seen, lastScene: { ...seen.lastScene } }) }
-    try { await fn() } catch (e) { if (writeContext() === at && JSON.stringify(raw.value) !== was) back(); throw e }
+    const stop = watchEdits()
+    let base = snapshot
+    const back = (): void => { write(() => base); if (seen && local.value) Object.assign(local.value, { ...seen, lastScene: { ...seen.lastScene } }) }
+    try { await fn() } catch (e) { base = keeping(snapshot, 'raw'); if (writeContext() === at && JSON.stringify(raw.value) !== JSON.stringify(base)) back(); throw e } finally { base = keeping(snapshot, 'raw'); stop() }
     if (JSON.stringify(raw.value) === was) return null
     return guardedBack(back)
   }
@@ -1214,14 +1232,14 @@ export const useMapStore = defineStore('map', () => {
         importProgress.value = { step: '存底图', done: n, total: drafts.length }
         const srcs: Record<string, string> = {}
         for (const [key, img] of Object.entries(d.images)) {
-          const src = await app.svc().assets.storeBytes(img.bytes, img.type)
+          const src = await pause(() => app.svc().assets.storeBytes(img.bytes, img.type))
           if (!src) throw new Error(`这个图片类型还不能存：${img.type}（${img.name}）`)
           srcs[key] = src
         }
         // 场景里别处引用的文件（图钉图标、图块、棋子）：存进图片表，等于原引用路径的字符串改指存下的那份（只换整串相等的，不动别的）
         const swap = new Map<string, string>()
         for (const [ref, img] of Object.entries(d.files ?? {})) {
-          const src = img.asset ?? await app.svc().assets.storeBytes(img.bytes, img.type)
+          const src = img.asset ?? await pause(() => app.svc().assets.storeBytes(img.bytes, img.type))
           if (!src) throw new Error(`这个图片类型还不能存：${img.type}（${img.name}）`)
           swap.set(ref, src)
         }
@@ -1236,7 +1254,7 @@ export const useMapStore = defineStore('map', () => {
         for (const [lid, v] of Object.entries(d.versionImages ?? {})) {
           const list: Record<string, unknown>[] = [{ ...v.first }]
           for (const { image, ...o } of v.others) {
-            const src = await app.svc().assets.storeBytes(image.bytes, image.type)
+            const src = await pause(() => app.svc().assets.storeBytes(image.bytes, image.type))
             if (!src) throw new Error(`这个图片类型还不能存：${image.type}（${image.name}）`)
             list.push({ ...o, src })
           }
@@ -1282,8 +1300,7 @@ export const useMapStore = defineStore('map', () => {
     const picked = [...docsOfMaps(pkg.block, ids)].map(([map, docs]) => ({ map, version: 'package', docs }))
     const docs = picked.map((i) => i.docs)
     const need = collectOriginalHashes(docs, collectAssetHashes(docs))
-    await transfers.storeImages(new Map([...pkg.images].filter(([hash]) => need.has(hash))), fresh ?? [])
-    await refreshLineage()
+    await pause(async () => { await transfers.storeImages(new Map([...pkg.images].filter(([hash]) => need.has(hash))), fresh ?? []); await refreshLineage() })
     return overlay.addCopies(picked, target, pkg.block)
   }
   /**
@@ -1293,13 +1310,17 @@ export const useMapStore = defineStore('map', () => {
    */
   async function placeAll(batch: { packages: ReadonlyArray<{ pkg: MapPackage; ids: readonly string[]; /** newAtlas = 新建一个地图集放进去（也在这个事务里，失败一起退回）；都不给 = 按包里原来的地图集。 */ target?: { atlas?: string; newAtlas?: string; parent?: string | null } }>; files?: { analysis: ImportAnalysis; plan: ImportPlan } }): Promise<{ maps: MapRef[]; place: PlaceResult | null; /** 这一次新存进资产库的地图包原件（导入到地图库时，取消 / 没存成要靠它清掉）。 */ fresh: string[]; /** 这一次新建的地图集（导入到地图库时，草稿里的这些集用完要去掉）。 */ atlases: string[]; /** 放进来的每张图原来所在的地图集名（地图包里的集名；没有集 = 空）：导入到地图库时按它放，不拿草稿里为避重名改过的名字。 */ origins: Record<string, string> }> {
     versionWritable('导入地图')
+    const stop = watchEdits()
     const before = structuredClone(stored.value ?? {})
+    // 覆盖的原图只在导入以前就有的图里认：这一批地图包新放进来的副本不算
+    const among = new Set(scenes.value.map((s) => s._id))
     const fresh: string[] = []
     const folderIds = (): Set<string> => new Set(((stored.value as { folders?: Array<{ _id?: string; type?: string }> } | undefined)?.folders ?? []).filter((f) => f.type === 'Scene').map((f) => String(f._id)))
     const had = folderIds()
     const origins: Record<string, string> = {}
     try {
       const maps: MapRef[] = []
+      if (batch.files) await pause(() => importApi.checkPlan(batch.files!.analysis, batch.files!.plan))
       for (const p of batch.packages) {
         const t = p.target ?? {}
         const atlas = t.newAtlas ? await createAtlas(t.newAtlas) : t.atlas
@@ -1313,15 +1334,16 @@ export const useMapStore = defineStore('map', () => {
           origins[r.map] = folders.find((f) => f._id === top)?.name ?? ''
         }
       }
-      const place = batch.files ? await importApi.placePlan(batch.files.analysis, batch.files.plan, { open: false }) : null
+      const place = batch.files ? await importApi.placePlan(batch.files.analysis, batch.files.plan, { open: false, among }) : null
       return { maps, place, fresh, atlases: [...folderIds()].filter((id) => !had.has(id)), origins }
     } catch (e) {
-      writeStored(() => before)
+      const back = keeping(before, 'stored')
+      if (JSON.stringify(stored.value ?? {}) !== JSON.stringify(back)) writeStored(() => back)
       const snap = structuredClone(stored.value ?? {})
       const used = collectOriginalHashes(snap, collectAssetHashes(snap))
       await deleteUnreferencedBlobs(app.svc().db, fresh.filter((h) => !used.has(h))).catch((u: unknown) => console.warn('[trpg-assistant] 退回导入时清理新存的原件没成功', u))
       throw e
-    }
+    } finally { stop() }
   }
   /** 地图包里一张图的内容目录（和别处同一个算法；读取目录没打开的数量报未知）。 */
   const docsContent = (key: string, d: BaseDocs): MapCatalog => src.versionCatalog(`pkg:${key}`, d)
@@ -2331,8 +2353,7 @@ export const useMapStore = defineStore('map', () => {
 
   // ───────── 笔记库（UNIT 7，执行文档 P8-U7_笔记关联 §1；动作在 stores/map-notes.ts） ─────────
   async function kernelJournal(data: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const { session } = await kernelSession()
-    return await session.call('mapJournal', { kind: 'clean', data }) as Record<string, unknown>
+    return pause(async () => (await (await kernelSession()).session.call('mapJournal', { kind: 'clean', data })) as Record<string, unknown>)
   }
   const transfers = useMapTransfers({ raw, write, space, readOnly })
   // 当前战役的来源上下文（跨包身份：导出盖章 / 导入恢复）：只读数据库，不补编号、不写库
@@ -2405,7 +2426,7 @@ export const useMapStore = defineStore('map', () => {
     byId, view, createAtlas, createFolder, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from, to) => noteApi.importJournal(t, from, to), putBook, tableNotes: addTableNotes, write, ensureSources, judgeLater, open,
     recordsOn: (scene) => src.sources.value.filter((s) => s.reader === 'records' && s.uses.some((u) => u.scene === scene)).flatMap((s) => { const l = src.loadedSources.value.get(s.id); return l ? [l] : [] }),
     lookAt: (id, levelId) => { if (local.value) local.value.levels[id] = levelId },
-    snapshot: () => structuredClone(stored.value), restore: (m) => putStored(m as Record<string, unknown> | undefined),
+    snapshot: () => structuredClone(stored.value), restore: (m) => putStored(m as Record<string, unknown> | undefined), gap, keeping: (m) => (edited?.length ? keeping((m ?? {}) as Record<string, unknown>, 'stored') : m),
     discard: async (hashes) => { await deleteUnreferencedBlobs(app.svc().db, hashes) }, setPlayerImage, addLevelVersion, setLevelVersionImage, setLevelVersionPlayer, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
     library: libraryMapAccess(corpusDeps),
   })
@@ -2564,6 +2585,6 @@ export const useMapStore = defineStore('map', () => {
     noteBooks: noteBooksNow, booksHere, placeBook: bookApi.placeBook, beforeImport, ...noteApi, saidColumns: origins.saidColumns, originsSettled: origins.originsSettled, originUrlsOf: origins.originUrlsOf, wikiSources: origins.wikiSources, setSourceWikiBase: src.setSourceWikiBase, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, sceneObjects, thingsOf, thingState, objectRef, legacyRefs, facesOf, sceneObject, openSceneObject, openThing, pickedThing, objectItems, paneOf, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
     attachFiles: fileApi.attachFiles, basePartsOn: fileApi.basePartsOn, basePicks: fileApi.basePicks, pickBase: fileApi.pickBase, svgObjectOf, svgHidden, serviceTile: src.serviceTile, setBaseItem: fileApi.setBaseItem, fileBlocker: fileApi.blockerOf, fileRowKind: fileApi.rowKindOfKey, putFileTo: fileApi.putTo, removeFileBlocker: fileApi.removeBlockerOf, fileFacts: fileApi.factsOf, crossList: crossApi.list, crossRead: crossApi.read, crossCheck: crossApi.check, checkPackage: crossApi.checkPackage, crossCopy: crossApi.copyIn, crossRuleName: crossApi.ruleName, removeFileFrom: fileApi.removeFrom, deleteFileFrom: fileApi.deleteFrom, deleteTable: fileApi.deleteTable, prepareReplace: fileApi.prepareReplace, commitReplace: fileApi.commitReplace, commitAlso: fileApi.commitAlso, cancelReplace: fileApi.cancelReplace, alignPreview, guide, setAlignPreview: fileApi.setAlignPreview, alignInfo: fileApi.alignInfo, alignResult: fileApi.alignResult, applyAlign: fileApi.applyAlign, applyPixel: fileApi.applyPixel, clearAlign: fileApi.clearAlign, alignDataExtent: fileApi.dataExtentOf, placeText: fileApi.placeTextOf, basesOn: fileApi.basesOn, repairPlan: fileApi.repairPlan, applyRepair: fileApi.applyRepair, reorderBases: fileApi.reorderBases, splitBase: fileApi.splitBase, joinBase: fileApi.joinBase, adoptAsBase: fileApi.adoptAsBase,
     setLevelGeorefByRanges, setLevelGeorefByPoints, dataExtent: src.dataExtent, sourcePage: src.sourcePage, layerInfo: (layerId: string) => { const l = allLayers.value.find((x) => x.id === layerId); return l ? src.layerInfo(l) : null }, sourceObject: src.sourceObject, nativeGeometry: src.nativeGeometry, rasterWindow: src.rasterWindow, sourceItems: (id: string) => src.loadedSources.value.get(id)?.items ?? null, rasterBandInfo: src.rasterBandInfo, rasterRenderTile: src.rasterRenderTile, rasterRefOf: src.rasterRefOf, serviceTiles: src.serviceTiles, searchFeatures, ensureFeature: src.ensureFeature, retryFeature: src.retryFeature,  removedLayers: src.removedLayers, restoreLayer: src.restoreLayer, purgeLayer: src.purgeLayer, mapContent: src.catalog, openMapContent: src.openCatalog, versionContent: (v: string) => { const d = lib.lookup(v); return d ? src.versionCatalog(v, d) : null }, openVersionContent: async (v: string) => { await lib.ensure([v]); const d = lib.lookup(v); if (d) await src.openVersionCatalog(v, d) },
-    deletionLoss, tableLayers, ...tableApi, dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, behindKeys, setBehind, isBehind, pickItems, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureAreas, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
+    wholeMap: raw, deletionLoss, tableLayers, ...tableApi, dragPreview, liveChain, featureNotes, allLayers, sceneLayers, base, layerDraw, mismatchScenes, mismatchLevels, scenesOf, rowFacts, mapContents: src.catalogs, viewBounds, hiddenKeys, setHidden, resetHidden, behindKeys, setBehind, isBehind, pickItems, setNearbyView, cellPx, renameFeature, drawable, featureItems, featureAt, featurePoint, featureAreas, layerExport, addLayers, setFeatures, removeFeatures, removeLayer, editLayer, importScenes, setSceneView, setSceneSource, importProgress,
   }
 })

@@ -4,7 +4,7 @@
 import { rekeySpots, swapWhole } from '../feature-keys'
 import { mismatch, overwriteSources, SCENE_COLLECTIONS, type OverwritePlan } from './ownership'
 import { MAP_FLAG } from '../data'
-import { settleGone } from '../cut'
+import { lossOf, settleGone, type Loss } from '../cut'
 import { rewrite } from '../version-merge'
 
 type Row = Record<string, unknown>
@@ -12,17 +12,16 @@ const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.i
 const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.filter(isRow) : [])
 const mine = (s: Row): Row => { const f = isRow(s.flags) ? s.flags[MAP_FLAG] : undefined; return isRow(f) ? f : {} }
 
-export interface Overwrite {
+interface Overwrite {
   plan: OverwritePlan
   /** 刚按新文件建好的那张（搬完就没有了）。 */
   fresh: string
   /** 这次写进去的来源记录编号。 */
   added: ReadonlySet<string>
-  /** 被换掉的物件上的笔记一起删（默认只断开）。 */
-  withNotes?: boolean
 }
 
-export function overwriteScene(map: Row, o: Overwrite): Row {
+/** 换一张图的内容。交回换完的地图块，和「换之前」按新层号写的那份（最后统一算断开了谁用）。 */
+function overwriteScene(map: Row, before: Row, o: Overwrite): { map: Row; before: Row } {
   const { plan } = o, target = plan.target, scenes = rows(map.scenes)
   if (plan.blocked) throw new Error(plan.blocked)
   const old = scenes.find((s) => s._id === target), neu = scenes.find((s) => s._id === o.fresh)
@@ -52,7 +51,6 @@ export function overwriteScene(map: Row, o: Overwrite): Row {
   const { sources, renamed } = overwriteSources(rows(map.sources).map((x) => (o.added.has(String(x.id)) ? { ...x, uses: rows(x.uses).map((u) => (u.scene === o.fresh ? { ...u, scene: target } : u)) } : x)), plan, o.added)
   // 指着楼层本身的笔记、关联一起换号（换号前后都按新号比，免得当成删掉了）
   const respot = <T,>(v: T): T => rekeySpots(v, (scene, field, id) => (scene === target && field === 'levels' && plan.levels.has(id) ? { scene, id: home(id) } : undefined))
-  const was = respot(map)
   const out: Row = respot({
     ...map,
     // 刚建的新图下面接的图，改接到原来那张
@@ -61,5 +59,22 @@ export function overwriteScene(map: Row, o: Overwrite): Row {
     ...(map.layers ? { layers: swapWhole(rows(map.layers).map(relevel), [[o.fresh, target]]) } : {}),
     ...(map.positions ? { positions: swapWhole(rows(map.positions).map(relevel), [[o.fresh, target]]) } : {}),
   })
-  return settleGone(was, rewrite(out, renamed) as Row, { withNotes: o.withNotes })
+  return { map: rewrite(out, renamed) as Row, before: respot(before) }
+}
+
+export interface OverwriteBatch {
+  items: ReadonlyArray<{ plan: OverwritePlan; fresh: string }>
+  added: ReadonlySet<string>
+  /** 只有新版里消失的物件上的笔记一起删（默认只断开）。 */
+  withNotes?: boolean
+  /** 预览里给用户看过的损失：实际断开的和它不一样就不写。 */
+  loss: Pick<Loss, 'rels' | 'notes'>
+}
+/** 整批覆盖：每张图换一次内容，全部换完以后统一断开、统一删笔记（两张图共用的一篇，不看先后）。 */
+export function overwriteAll(map: Row, b: OverwriteBatch): Row {
+  if (new Set(b.items.map((x) => x.plan.target)).size !== b.items.length) throw new Error('这几份文件都要覆盖同一张图，请只留一份覆盖')
+  const end = b.items.reduce((at, x) => overwriteScene(at.map, at.before, { ...x, added: b.added }), { map, before: map })
+  const real = lossOf(end.before, end.map), say = (l: Pick<Loss, 'rels' | 'notes'>): string => JSON.stringify([l.rels, l.notes.map((n) => [n.note, n.page, n.elsewhere]).sort()])
+  if (say(real) !== say(b.loss)) throw new Error('实际会断开的笔记和关联跟预览里的不一样，没有覆盖')
+  return settleGone(end.before, end.map, { withNotes: b.withNotes })
 }

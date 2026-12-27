@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { bench } from '../helpers/map-bench'
 import { incomingOf, planOverwrite, readOriginal } from '../../src/core/map/content/ownership'
-import { overwriteScene } from '../../src/core/map/content/vtt-overwrite'
+import { overwriteAll } from '../../src/core/map/content/vtt-overwrite'
 import { zipSync } from 'fflate'
 
 // 单测里没有浏览器解码器：图片尺寸从 PNG 头读
@@ -22,7 +22,7 @@ async function put(b: B, inputs: Array<{ path: string; file: Blob }>, choose?: (
   if (choose) plan.vtt = choose(Object.fromEntries(plan.maps.map((m: Row) => [m.name, m.key]))) as never
   if (withNotes) plan.vttNotes = true
   // 界面上看过预览：确认时交上那份计划的印记
-  if (choose) plan.vttSeen = Object.fromEntries(Object.entries(await b.map.overwritePlans(a, plan)).map(([k, v]) => [k, v.seen]))
+  if (choose) plan.vttSeen = (await b.map.vttBatch(a, plan)).seen
   return b.map.placePlan(a, plan, { open: false })
 }
 const state = async (b: B): Promise<[Row, string[]]> => [b.raw(), await b.blobs()]
@@ -150,7 +150,7 @@ describe('覆盖：新文件少了一层', () => {
     const plan = planOverwrite(world, 'T', new Map([['h1|P', readOriginal(JSON.stringify({ ...old, _id: 'P', walls: [old.walls[1]], tokens: [], grid: { size: 100 } }), 'P')]]), incomingOf(fresh, 'fvtt', 0))
     expect(plan.dropped).toEqual([{ id: 'roof', name: 'roof' }])
     expect(plan.notes).toEqual(['会去掉：roof；你放在上面的 4 件东西挪到「up」'])
-    const out = overwriteScene(world, { plan, fresh: 'N', added: new Set() }) as Row
+    const out = overwriteAll(world, { items: [{ plan, fresh: 'N' }], added: new Set(), loss: { rels: 0, notes: [] } }) as Row
     const s = out.scenes[0]
     expect([s.walls.map((w: Row) => [w._id, w.levels]), s.tokens.map((t: Row) => [t._id, t.level])]).toEqual([[['src2', undefined], ['mine', ['up']]], [['me', 'up']]])
     expect([out.layers[0].level, out.positions[0].level]).toEqual(['up', 'up'])
@@ -166,9 +166,10 @@ describe('覆盖：分不清是谁的就不删', () => {
     await b.map.placePlan(first.a, first.plan, { open: false })
     b.touch((m) => { for (const s of m.sources) for (const u of s.uses) { delete u.origin; delete u.instance } })
     const again = await planOf(b, [file('old.dd2vtt', uvtt)]), key = again.plan.maps[0].key, was = b.raw()
-    const plan = (await b.map.overwritePlans(again.a, again.plan))[key]!
-    expect(plan.blocked).toContain('早先版本')
-    again.plan.vtt = { [key]: 'overwrite' }; again.plan.vttSeen = { [key]: plan.seen }
+    again.plan.vtt = { [key]: 'overwrite' }
+    const got = await b.map.vttBatch(again.a, again.plan)
+    expect(got.rows[0]!.why).toContain('早先版本')
+    again.plan.vttSeen = got.seen
     await expect(b.map.placePlan(again.a, again.plan, { open: false })).rejects.toThrow('早先版本')
     expect(b.raw()).toEqual(was)
   })
@@ -191,9 +192,10 @@ describe('覆盖：分不清是谁的就不删', () => {
     const again = await planOf(b, [file('hall.json', hall)])
     const key = again.plan.maps[0].key
     await b.db.blobs.clear()
-    const plan = (await b.map.overwritePlans(again.a, again.plan))[key]!
-    expect(plan.blocked).toContain('读不到')
-    again.plan.vtt = { [key]: 'overwrite' }; again.plan.vttSeen = { [key]: plan.seen }
+    again.plan.vtt = { [key]: 'overwrite' }
+    const got = await b.map.vttBatch(again.a, again.plan)
+    expect(got.rows[0]!.why).toContain('读不到')
+    again.plan.vttSeen = got.seen
     const was = b.raw()
     await expect(b.map.placePlan(again.a, again.plan, { open: false })).rejects.toThrow('读不到')
     expect(b.raw()).toEqual(was)

@@ -14,7 +14,7 @@ import { rekeyRefs, rekeySpots } from './feature-keys'
 import { readRelLink } from './note-links'
 import { refKey, wholeOf } from './refs'
 import type { SourceDoc } from './sources/records'
-import { leavingOf, moveSources, sameEdits, stranded, type Originals } from './content/ownership'
+import { leavingOf, misclaimed, moveSources, sameEdits, stranded, type Originals } from './content/ownership'
 
 type Doc = Record<string, unknown>
 const isObject = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -163,6 +163,8 @@ export function moveLevel(raw: unknown, from: string, level: string, to: string,
   }
   // 指着这一层、指着搬走的物件的：笔记挂接、手动关联、正文里的引用一起换
   const moved = rekeySpots(rekeyRefs(rewrite(next, followed.pairs) as Doc, followed.keys), (scene, field, id) => (scene !== from ? undefined : field === 'levels' ? (id === level ? { scene: to, id: nid } : undefined) : gone(field, id) ? { scene: to, id } : undefined))
+  const wrong = misclaimed(raw as Doc, moved, { from, to, arrived }, originals, String(dst.name ?? ''))
+  if (wrong) throw new Error(wrong)
   return { map: moved, touched: [from, to], warnings, level: nid, renamed, facts }
 }
 

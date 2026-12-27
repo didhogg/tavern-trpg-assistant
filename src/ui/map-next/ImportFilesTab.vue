@@ -7,7 +7,7 @@ import { computed, markRaw, onBeforeUnmount, onMounted, ref, shallowRef, watch }
 import { openSaveToShelf } from './tree-dialogs'
 import { atlasesOf, scenesIn } from '../../core/map/atlas'
 import type { ImportAnalysis } from '../../core/map/content/import'
-import { nothingToWrite, planVtt, withoutSkipped } from '../../core/map/content/vtt-plan'
+import { nothingToWrite, withoutSkipped, type VttBatch } from '../../core/map/content/vtt-plan'
 import { assign, basesInto, fileKind, rename, setPendingParent, unassign, type DropTarget } from '../../core/map/content/plan-edit'
 import type { ImportPlan, Ref } from '../../core/map/content/plan'
 import { levelHasBase, levelsOf } from '../../core/map/data'
@@ -21,8 +21,7 @@ import SelectField from '../kit/SelectField.vue'
 import Segmented from '../kit/Segmented.vue'
 import ImportPreview from './ImportPreview.vue'
 import LossList from './LossList.vue'
-import type { OverwritePlan } from '../../core/map/content/ownership'
-import type { TargetRef } from '../../core/map/refs'
+import type { DeletionLoss } from '../../stores/map'
 import FlipPreview from './FlipPreview.vue'
 import { flipsOf, setFlip, type Flip } from '../../core/map/content/plan-flip'
 import { baseSource } from '../../core/map/content/bases'
@@ -293,36 +292,46 @@ async function onParse(): Promise<void> {
 // ───────── 预览里的改动（只改内存计划） ─────────
 const view = computed(() => (analysis.value && plan.value ? map.planView(analysis.value, plan.value) : null))
 const problems = computed(() => view.value?.problems ?? [])
-/** 战役里已经导过的场景图和这次的选择（core/map/content/vtt-plan.ts，确认时用的同一份判断）。 */
-const vttEntries = computed(() => (analysis.value && plan.value ? planVtt(analysis.value, plan.value, map.mapSources, new Set(map.scenes.map((s) => s._id))) : []))
-const repeats = computed(() => vttEntries.value.flatMap((x) => (x.existing && x.action !== 'create' ? [{ map: x.map, name: map.scenes.find((s) => s._id === x.existing)?.name ?? '', action: x.action }] : [])))
-/** 每张已导过的图覆盖起来是什么样（store 算的那一份：能不能、会去掉什么、断开哪些；确认写入用的也是它）。空 = 还没算完。 */
-const plans = ref<Record<string, OverwritePlan>>({})
-let plansTurn = 0
-// 战役里的图、计划里的层变了都重算：预览和确认看的是同一份样子
-watch([() => repeats.value.map((x) => x.map).join(), () => plan.value?.levels, () => map.scenes, () => map.mapSources], async () => {
-  const mine = ++plansTurn, a = analysis.value, p = plan.value
-  plans.value = {}
-  if (!a || !p || !repeats.value.length) return
+/** 已经导过的场景图怎么办：整批只有 store 算的这一份（认到哪张、能不能覆盖、合起来断开什么、印记），确认写入用的也是它。null = 还没核对完。 */
+const batch = shallowRef<VttBatch | null>(null)
+let batchTurn = 0
+/** 没核对完时先列出哪几行导过。 */
+const vttEntries = computed(() => batch.value?.rows ?? (analysis.value && plan.value ? map.vttGuess(analysis.value, plan.value).rows : []))
+const repeats = computed(() => vttEntries.value.filter((x) => x.repeat))
+/** 用户自己的选择（勾不勾删笔记不算）。 */
+const asked = computed(() => JSON.stringify([plan.value?.vtt, plan.value?.maps.map((m) => m.key), plan.value?.levels.map((l) => [l.key, l.map, l.name, l.uvtt])]))
+const withNotes = ref(false)
+/** 用户看过以后，要改动的内容又变了。 */
+const changed = ref(false)
+let shown: { asked: string; seen: string } | null = null
+// 选择变了、战役里任何地方变了都重算；晚到的旧结果不算数
+watch([asked, () => map.wholeMap], async () => {
+  const mine = ++batchTurn, a = analysis.value, p = plan.value, key = asked.value
+  batch.value = null
+  if (!a || !p || !map.vttGuess(a, p).rows.some((x) => x.repeat)) { shown = null; changed.value = false; withNotes.value = false; return }
   try {
-    const got = await map.overwritePlans(a, p)
-    if (mine === plansTurn) plans.value = got
-  } catch (e) { if (mine === plansTurn) failure.value = said(e) }
+    const got = await map.vttBatch(a, p)
+    if (mine !== batchTurn) return
+    if (shown && shown.seen !== got.seen) { withNotes.value = false; changed.value = shown.asked === key }
+    shown = { asked: key, seen: got.seen }; batch.value = got
+  } catch (e) { if (mine === batchTurn) failure.value = said(e) }
 }, { immediate: true })
-/** 预览每一行用的：正在核对、不能覆盖的原因、要提醒的话。 */
-const repeatRows = computed(() => repeats.value.map((x) => { const p = plans.value[x.map]; return { ...x, checking: !p, ...(p?.blocked ? { blocked: p.blocked } : {}), ...(p?.notes.length ? { warn: p.notes.join('；') } : {}) } }))
-/** 选了覆盖的都核对完、都能覆盖，才许确认。 */
-const overwriteReady = computed(() => repeatRows.value.every((x) => x.action !== 'overwrite' || (!x.checking && !('blocked' in x))))
+/** 预览每一行用的：正在核对、不能覆盖的原因、几行撞到一张、要提醒的话。 */
+const repeatRows = computed(() => repeats.value.map((x) => ({
+  map: x.map, name: map.scenes.find((s) => s._id === x.existing)?.name ?? '', action: x.action === 'create' ? 'skip' as const : x.action, checking: !batch.value,
+  ...(x.why ? { blocked: x.why } : {}), ...(x.clash ? { clash: x.clash } : {}),
+  ...(x.partial || x.plan?.notes.length ? { warn: [...(x.partial ? ['部分文件相同，请核对要覆盖的地图'] : []), ...(x.plan?.notes ?? [])].join('；') } : {}),
+})))
+/** 整批核对完、选了覆盖的都能覆盖，才许确认。 */
+const overwriteReady = computed(() => !repeats.value.length || (!!batch.value && batch.value.ok))
 const allSkipped = computed(() => !!plan.value && repeats.value.length > 0 && nothingToWrite(withoutSkipped(plan.value, vttEntries.value)))
 function onChoose(key: string | null, choice: 'skip' | 'copy' | 'overwrite'): void {
-  const p = plan.value
-  if (p) plan.value = { ...p, vtt: { ...p.vtt, ...Object.fromEntries((key ? [key] : repeats.value.map((x) => x.map)).filter((k) => choice !== 'overwrite' || (!!plans.value[k] && !plans.value[k].blocked)).map((k) => [k, choice])) } }
+  const p = plan.value, can = (k: string): boolean => choice !== 'overwrite' || (!!batch.value && !batch.value.rows.find((r) => r.map === k)?.why)
+  if (p) plan.value = { ...p, vtt: { ...p.vtt, ...Object.fromEntries((key ? [key] : repeats.value.map((x) => x.map)).filter(can).map((k) => [k, choice])) } }
 }
-/** 选了覆盖的图里真没了的物件（新文件里还有的不算）：上面有笔记或关联时列出来（默认不删笔记）。 */
-const withNotes = ref(false)
-const gone = computed<TargetRef[]>(() => repeats.value.flatMap((x) => (x.action === 'overwrite' ? plans.value[x.map]?.gone ?? [] : [])).map((o) => ({ kind: 'embedded', scene: o.scene, field: o.collection, id: o.id })))
-watch(() => repeats.value.filter((x) => x.action === 'overwrite').map((x) => x.map).join(), () => { withNotes.value = false })
-watch(withNotes, (yes) => { if (plan.value && !!plan.value.vttNotes !== yes) plan.value = { ...plan.value, vttNotes: yes } })
+/** 会断开、能删哪几篇（整批一份）。 */
+const loss = computed<DeletionLoss | null>(() => (batch.value?.gone.length ? { ...batch.value.loss, places: 0, tables: [] } : null))
+watch(withNotes, (yes) => { if (yes) changed.value = false; if (plan.value && !!plan.value.vttNotes !== yes) plan.value = { ...plan.value, vttNotes: yes } })
 const tableCount = computed(() => tables.value.filter((t) => t.included).length)
 const nothing = computed(() => !plan.value || (!plan.value.maps.length && !plan.value.levels.length && !plan.value.puts.length))
 /** 要写的地图包块（没被「这一块不导入」去掉、至少选了一张图）。 */
@@ -421,7 +430,7 @@ async function confirm(): Promise<void> {
   const a = analysis.value, p = plan.value
   if (!canConfirm.value) return
   // 哪几张表放笔记：照预览现在的勾选交下去
-  const files = a && p && !nothing.value ? { analysis: a, plan: { ...p, tableNotes: Object.fromEntries(tables.value.map((t) => [t.key, t.on && t.included])), vttSeen: Object.fromEntries(Object.entries(plans.value).map(([k, v]) => [k, v.seen])) } } : undefined
+  const files = a && p && !nothing.value ? { analysis: a, plan: { ...p, tableNotes: Object.fromEntries(tables.value.map((t) => [t.key, t.on && t.included])), ...(batch.value ? { vttSeen: batch.value.seen } : {}) } } : undefined
   if (toShelf && packs.value.length && files) { failure.value = '导入到地图库一次只能选地图包，或者只选散文件；请分两次导入'; return }
   phase.value = 'placing'
   failure.value = ''
@@ -561,7 +570,8 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
         <ul v-if="problems.length" class="mn-import__issues" data-testid="import-issues"><li v-for="p in problems" :key="p" class="trpg-field__err"><Icon name="warning" :size="14" />{{ p }}</li></ul>
         <FlipPreview v-for="f in flips" :key="f.source" :flip="f" :name="nameOfSource(f.source)" :picture="pictureOf(f)" :points="flipPoints(f)" :read-only="map.readOnly || phase === 'placing'" @set="(on) => onFlip(f, on)" />
         <ImportPreview v-if="view" :view="view" :tables="tables" :links="links" :picked="plan?.links" :into="!isNew" :joined="joined" :repeats="repeatRows" @choose="onChoose" :notes="notes" :unreadable="unreadable" :merged="versionInfo.merged" :archives="analysis.archives" :read-only="map.readOnly || phase === 'placing'" @table="onTable" @link="onLink" @retry="retryRead" @rename="onRename" @reparent="onReparent" @move-file="onMove" @place="onPlace" @drop="onDrop1" @edit="onEdit" @alone="onAlone" @add-files="onAddFiles" />
-        <LossList v-if="gone.length" v-model="withNotes" :what="{ refs: gone }" />
+        <p v-if="changed" class="trpg-field__hint mn-form__hint" role="status" data-testid="import-changed"><Icon name="warning" :size="14" />要改动的内容变了，请重新核对</p>
+        <LossList v-if="loss" v-model="withNotes" :what="{ refs: batch!.gone }" :loss="loss" />
         <p v-if="nothing && !tables.length" class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>
       </section>
       <p v-else-if="!pkgs.length" class="trpg-field__hint mn-form__hint" data-testid="import-nothing"><Icon name="info" :size="14" />这批文件里没有能导入的地图资料。</p>

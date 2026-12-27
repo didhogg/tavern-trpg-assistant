@@ -203,6 +203,25 @@ export function stranded(map: Row, scene: string, level: string, originals: Orig
   return listed(SCENE_COLLECTIONS.flatMap((c) => rows(doc?.[c]).filter((x) => !levelsOfObject(x).length && own.objectOwner(c, String(x._id)).by !== 'user').map((x) => labelOf(c, x))))
 }
 
+/**
+ * 搬完以后还认得对不对：用户自己的、早先存档的、分不清的东西，到了目标图上会被当成目标原件里的那件（同集合同编号，那件多半是拆走了，图上现在看不见），
+ * 以后一覆盖就没了。after = 搬完的临时结果。交回为什么不能搬；没问题 = ''。来源记录认得的外来楼层不受影响。
+ */
+export function misclaimed(before: Row, after: Row, m: Pick<Moving, 'from' | 'to' | 'arrived'>, originals: Originals, name: string): string {
+  const was = ownershipOf(before, m.from, originals), now = ownershipOf(after, m.to, originals), doc = rows(after.scenes).find((s) => s._id === m.to), taken: string[] = [], unsure: string[] = []
+  for (const [c, ids] of m.arrived) for (const x of rows(doc?.[c])) {
+    const id = String(x._id)
+    if (!ids.has(id)) continue
+    const from = was.objectOwner(c, id).by, to = now.objectOwner(c, id).by
+    if (from === 'fragment' || from === 'root') continue
+    if (to === 'root') taken.push(`${labelOf(c, x)}（编号 ${id}）`)
+    else if (to === 'unclear' && now.root && now.root.index.state !== 'known') unsure.push(labelOf(c, x))
+  }
+  if (taken.length) return `「${name}」的原件里已经有同编号的东西，搬进去会被当成原件的，以后一覆盖就没了，没有搬：${listed(taken)}`
+  if (unsure.length) return `「${name}」当初导入的原件现在读不到，没法确认搬进去的东西会不会被当成原件的，没有搬：${listed(unsure)}`
+  return ''
+}
+
 /** 同一件东西拆开后，这张整图上的和拆出去那一层上的，改动一样不一样（并回时能不能合回一件）。 */
 export function sameEdits(map: Row, home: string, away: { scene: string; level: string }, leaving: Leaving, collection: string, id: string): boolean {
   const instance = leaving.from?.instance
@@ -311,30 +330,77 @@ function fold(list: unknown[], scene: string): unknown[] {
 }
 
 // ───────── 五、覆盖 ─────────
-/** 这次要导入的是哪份原件：场景文件认场景编号（加包编号），UVTT 认原件哈希。只用来找候选图。 */
-export type Origin = { kind: 'fvtt'; scene: string; pack?: string } | { kind: 'uvtt'; hashes: ReadonlySet<string> }
+/**
+ * 这次要导入的是哪份原件，只用来找候选图。场景文件认场景编号（加包编号）；UVTT 认一栋楼里每层是哪几份文件（同一层的日夜几版一组），
+ * 组和重复次数都算数，不去重。
+ */
+export type Origin = { kind: 'fvtt'; scene: string; pack?: string } | { kind: 'uvtt'; groups: ReadonlyArray<readonly string[]> }
 export const packOf = (d: SourceDoc): string | undefined => {
   const p = (d as { package?: { id?: unknown } }).package
   return typeof p?.id === 'string' && p.id ? p.id : undefined
 }
-function sameFile(o: Origin, d: SourceDoc, u: SourceUse): boolean {
-  if (d.location?.kind === 'library' || d.reader !== o.kind) return false
-  if (o.kind === 'uvtt') return o.hashes.has(entryHash(d) ?? '')
-  return u.part === o.scene && !(o.pack && packOf(d) && packOf(d) !== o.pack)
+export interface Match {
+  /** 战役里导过同一份（或其中几份文件）。 */
+  repeat: boolean
+  /** 能确定是哪一张；分不清 = null，不猜。 */
+  target: string | null
+  /** 有关的几张（分不清时写给用户看、算覆盖时先把它们的原件读好）。 */
+  near: string[]
+  /** 为什么不能覆盖。 */
+  why?: string
+  /** 只有一部分文件相同：能覆盖，但要用户核对。 */
+  partial?: true
 }
-/** 战役里用过这份原件的图，最近导入的在前。known = 整张建出来的；unknown = 早先存档、分不清。拆出来的和挂上来的都不算。 */
-export function candidatesOf(o: Origin, sources: readonly SourceDoc[], scenes: ReadonlySet<string>): { known: string[]; unknown: string[] } {
-  const known = new Set<string>(), unknown = new Set<string>()
-  for (const d of [...sources].reverse()) for (const u of d.uses) {
-    if (!u.scene || !scenes.has(u.scene) || !sameFile(o, d, u)) continue
-    if (u.origin === 'root') known.add(u.scene)
-    else if (!u.origin) unknown.add(u.scene)
+const sorted = (l: Iterable<string>): string[] => [...l].sort()
+const shapeOf = (groups: ReadonlyArray<readonly string[]>): string => JSON.stringify(sorted(groups.map((g) => JSON.stringify(sorted(g)))))
+const OLD = '这张图是早先版本导入的，分不清是整张导入的还是后来挂上去的，不能覆盖；可以另存为新'
+/** 战役里哪张图是这份原件整张建出来的。拆出来的、挂上来的都不是；scenes = 可以当候选的图；先后只看存档里的次序，不看这一批的。 */
+export function candidatesOf(o: Origin, sources: readonly SourceDoc[], scenes: ReadonlySet<string>, nameOf: (scene: string) => string): Match {
+  const uses = sources.filter((d) => d.location?.kind !== 'library' && d.reader === o.kind).flatMap((d) => d.uses.flatMap((u) => (u.scene && scenes.has(u.scene) ? [{ d, u, scene: u.scene }] : [])))
+  const uniq = (l: ReadonlyArray<{ scene: string }>): string[] => [...new Set(l.map((x) => x.scene).reverse())]
+  const names = (l: readonly string[]): string => l.map((s) => `「${nameOf(s)}」`).join('')
+  const lost = (near: string[], why: string): Match => ({ repeat: true, target: null, near, why: `${why}；可以跳过或另存为新` })
+  if (o.kind === 'fvtt') {
+    const same = uses.filter((x) => x.u.part === o.scene && (x.u.as === 'data' || x.u.as === 'base')), roots = same.filter((x) => x.u.origin === 'root')
+    const exact = roots.filter((x) => packOf(x.d) === o.pack), pool = exact.length ? exact : o.pack ? roots.filter((x) => !packOf(x.d)) : roots
+    if (new Set(pool.map((x) => packOf(x.d))).size > 1) return lost(uniq(pool), `${names(uniq(pool))}来自不同的包，场景编号却一样，分不清要覆盖哪一张`)
+    if (pool.length) return { repeat: true, target: uniq(pool)[0]!, near: uniq(pool) }
+    const old = same.filter((x) => !x.u.origin && !(o.pack && packOf(x.d) && packOf(x.d) !== o.pack))
+    return old.length ? { repeat: true, target: uniq(old)[0]!, near: uniq(old), why: OLD } : { repeat: false, target: null, near: [] }
   }
-  return { known: [...known], unknown: [...unknown].filter((s) => !known.has(s)) }
+  // UVTT：只数底图用途（每份文件另有一条数据用途，不能多算一次）
+  const bases = uses.filter((x) => x.u.as === 'base'), here = new Set(o.groups.flat()), hashOf = (d: SourceDoc): string => entryHash(d) ?? d.id
+  const standing = new Map<string, { scene: string; instances: Set<string>; levels: Map<string, string[]> }>()
+  for (const { d, u, scene } of bases) if (u.origin === 'root') {
+    const s = standing.get(scene) ?? { scene, instances: new Set<string>(), levels: new Map<string, string[]>() }
+    standing.delete(scene); standing.set(scene, s) // 最近导入的排最后
+    s.instances.add(u.instance ?? ''); s.levels.set(u.level ?? '', [...(s.levels.get(u.level ?? '') ?? []), hashOf(d)])
+  }
+  // 拆走的那几层：来历只指着一处的，算这栋楼原来有过的证据；拆出来的那张自己不是候选
+  for (const s of standing.values()) {
+    const away = new Map<string, { scenes: Set<string>; files: string[] }>()
+    for (const { d, u, scene } of bases) if (u.origin === 'fragment' && u.from && s.instances.has(u.from.instance) && !s.levels.has(u.from.level)) {
+      const a = away.get(u.from.level) ?? { scenes: new Set<string>(), files: [] }
+      a.scenes.add(scene); a.files.push(hashOf(d)); away.set(u.from.level, a)
+    }
+    for (const [level, a] of away) if (a.scenes.size === 1) s.levels.set(level, a.files)
+  }
+  const all = [...standing.values()].reverse().map((s) => ({ ...s, groups: [...s.levels.values()] })), want = shapeOf(o.groups)
+  const full = all.filter((s) => shapeOf(s.groups) === want), some = all.filter((s) => s.groups.flat().some((h) => here.has(h)))
+  const near = some.map((s) => s.scene), old = uniq(bases.filter((x) => !x.u.origin && here.has(hashOf(x.d))))
+  if (full.length) return { repeat: true, target: full[0]!.scene, near }
+  if (!some.length) return old.length ? { repeat: true, target: old[0]!, near: old, why: OLD } : { repeat: false, target: null, near: [] }
+  if (old.length) return lost([...near, ...old], `${names([...near, ...old])}都用着其中的文件，有的是早先版本导入的，分不清要覆盖哪一张`)
+  if (new Set(some.map((s) => shapeOf(s.groups))).size > 1) return lost(near, `${names(near)}都只有一部分文件和这次的相同，分不清要覆盖哪一张`)
+  const it = some[0]!, mates = (g: readonly string[], list: ReadonlyArray<readonly string[]>): Array<readonly string[]> => list.filter((x) => x.some((h) => g.includes(h)))
+  if (it.groups.some((g) => mates(g, o.groups).length > 1) || o.groups.some((g) => mates(g, it.groups).length > 1)) return lost(near, `和${names([it.scene])}只有一部分文件相同，楼层和版本的分法对不上`)
+  const left = it.groups.filter((g) => !mates(g, o.groups).length).length, fresh = o.groups.filter((g) => !mates(g, it.groups).length).length
+  if (left > fresh || it.groups.some((g) => { const m = mates(g, o.groups)[0]; return !!m && m.length < g.length })) return { repeat: true, target: it.scene, near, why: `这次只给了${names([it.scene])}原来的一部分文件，缺的不能当成要删掉，不能覆盖；可以跳过或另存为新` }
+  return { repeat: true, target: it.scene, near, partial: true }
 }
 
 /** 新文件里有什么。objects = null：对象编号是这次新生成的，不会和图上的撞（UVTT）。 */
-export interface Incoming { levels: ReadonlyArray<{ id: string; name: string; bottom: number | null }>; objects: ReadonlyMap<string, ReadonlySet<string>> | null; /** 预览里又给这张图添的楼层有几层。 */ more: number }
+export interface Incoming { levels: ReadonlyArray<{ id: string; name: string; bottom: number | null; /** 这一层是哪几份文件（UVTT；层号每次新生成，靠它认）。 */ files?: readonly string[] }>; objects: ReadonlyMap<string, ReadonlySet<string>> | null; /** 预览里又给这张图添的楼层有几层。 */ more: number }
 export function incomingOf(scene: Row, kind: Origin['kind'], more: number): Incoming {
   const got = idsIn(scene)
   return { levels: got.levels, objects: kind === 'uvtt' ? null : got.objects, more }
@@ -372,18 +438,18 @@ export interface OverwritePlan {
   /** 这张图当时的样子和算出来的结果：预览和确认对不上就停下。 */
   seen: string
 }
-/** 这张图现在的样子（本身、挂着的来源和改动、图层、笔记和关联、队伍）。 */
-function stateOf(map: Row, target: string): unknown {
-  const on = (v: unknown): boolean => JSON.stringify(v).includes(target)
-  return [rows(map.scenes).filter((s) => s._id === target), ...['sources', 'layers', 'noteLinks', 'relLinks', 'positions'].map((k) => rows(map[k]).filter(on))]
+/** 这张图现在的样子（本身、挂着的来源和改动、图层、队伍）。会断开的笔记和关联由整批的损失清单管（vtt-plan.ts），不相干的不算变。 */
+function stateOf(map: Row, target: string, instance: string): unknown {
+  const here = (k: string): Row[] => rows(map[k]).filter((x) => x.scene === target)
+  return [rows(map.scenes).filter((s) => s._id === target), docsOf(map.sources).filter((d) => d.uses.some((u) => u.scene === target || (!!instance && u.from?.instance === instance))), here('layers'), here('positions')]
 }
 
 export function planOverwrite(map: Row, target: string, originals: Originals, incoming: Incoming): OverwritePlan {
   const scene = rows(map.scenes).find((s) => s._id === target), own = ownershipOf(map, target, originals), before = rows(scene?.levels)
   const out: OverwritePlan = { target, instance: own.root?.instance ?? '', notes: [], records: [...new Set((own.root?.claims ?? []).map((c) => c.record))], replaced: { levels: [], objects: [] }, kept: { levels: [], objects: [] }, levels: new Map(), paired: new Map(), dropped: [], clash: [], gone: [], incoming, seen: '' }
-  const done = (blocked?: string): OverwritePlan => ({ ...out, ...(blocked ? { blocked } : {}), seen: JSON.stringify([stateOf(map, target), incoming.levels.map((l) => l.name), incoming.more, incoming.objects && [...incoming.objects].map(([c, ids]) => [c, [...ids]]), blocked ?? '']) })
+  const done = (blocked?: string): OverwritePlan => ({ ...out, ...(blocked ? { blocked } : {}), seen: JSON.stringify([stateOf(map, target, out.instance), incoming.levels.map((l) => [l.name, l.files ?? null]), incoming.more, incoming.objects && [...incoming.objects].map(([c, ids]) => [c, [...ids]]), blocked ?? '']) })
   if (!scene) return done('要覆盖的地图不在了')
-  if (!own.root) return done('这张图是早先版本导入的，分不清是整张导入的还是后来挂上去的，不能覆盖；可以另存为新')
+  if (!own.root) return done(OLD)
   if (own.root.index.state !== 'known') return done(`${own.root.index.state === 'unreadable' ? own.root.index.why : '原件读不到'}，分不清哪些东西是后来加的，不能覆盖；可以另存为新`)
   // 对象：归整图的换掉，别的留下
   const doubt: string[] = []
@@ -392,14 +458,18 @@ export function planOverwrite(map: Row, target: string, originals: Originals, in
     if (by === 'unclear' || by === 'legacy') doubt.push(labelOf(c, x))
     if (by === 'root') { out.replaced.objects.push(item); if (!again) out.gone.push(item) } else { out.kept.objects.push(item); if (again) out.clash.push(item) }
   }
-  // 楼层：新旧只在整图自己的楼层里配，先按编号、再按层名；用户自己的层同名也不碰
+  // 楼层：新旧只在整图自己的楼层里配，UVTT 先按是不是同一份文件，再按编号，再按层名；用户自己的层同名也不碰
   const mine = new Set(before.map((l) => String(l._id)).filter((id) => own.levelOwner(id).by === 'root'))
   out.replaced.levels = [...mine]; out.kept.levels = before.map((l) => String(l._id)).filter((id) => !mine.has(id))
   const levels = new Map<string, string>(), paired = new Map<string, string>()
   const free = (l: Row): boolean => mine.has(String(l._id)) && !paired.has(String(l._id))
   const pair = (hit: Row | undefined, id: string): void => { if (hit) { paired.set(String(hit._id), id); levels.set(String(hit._id), id) } }
-  const left = incoming.levels.filter((n) => { const hit = before.find((l) => l._id === n.id && free(l)); pair(hit, n.id); return !hit })
-  for (const n of left) pair(before.find((l) => l.name === n.name && free(l)), n.id)
+  const filesAt = (level: string): string[] => docsOf(map.sources).flatMap((d) => (d.uses.some((u) => u.as === 'base' && u.scene === target && u.origin === 'root' && u.level === level) ? [entryHash(d) ?? ''] : []))
+  const byFile = new Map(incoming.levels.flatMap((n): Array<[string, Row]> => { const hit = n.files?.length ? before.filter((l) => free(l) && filesAt(String(l._id)).some((h) => n.files!.includes(h))) : []; return hit.length === 1 ? [[n.id, hit[0]!]] : [] }))
+  for (const n of incoming.levels) { const hit = byFile.get(n.id); if (hit && free(hit)) { if (!n.files!.every((h) => filesAt(String(hit._id)).includes(h))) out.notes.push(`会更新：${n.name}`); pair(hit, n.id) } }
+  const matched = new Set(paired.values())
+  const left = incoming.levels.filter((n) => !matched.has(n.id)).filter((n) => { const hit = before.find((l) => l._id === n.id && free(l)); pair(hit, n.id); return !hit })
+  for (const n of left) { const hit = before.find((l) => l.name === n.name && free(l)); if (hit) { if (n.files) out.notes.push(`会更新：${n.name}`); pair(hit, n.id) } else out.notes.push(`会多出：${n.name || '没有名字的层'}`) }
   for (const id of out.kept.levels) if (incoming.levels.some((n) => n.id === id)) levels.set(id, docId())
   // 新文件里没有的原件楼层：去掉；用户放在那层的东西挪到最近一层（按层底高度，没写高度按先后）
   const height = (l: Row): number => { const v = isRow(l.elevation) ? l.elevation.bottom : undefined; return v !== null && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : before.indexOf(l) }
@@ -422,10 +492,11 @@ export function planOverwrite(map: Row, target: string, originals: Originals, in
 export function overwriteSources(sources: unknown, plan: OverwritePlan, added: ReadonlySet<string>): { sources: Row[]; renamed: Array<[string, string]> } {
   const renamed: Array<[string, string]> = []
   // 拆出去的那几层「原来是哪一层」：对上的换新号；UVTT 的层号每次新生成，按同一份文件认；新文件里已经没有那一层的，去掉来历（当普通外来楼层，不会并错）
-  const ids = new Set(plan.incoming.levels.map((l) => l.id)), byFile = new Map(docsOf(sources).filter((d) => added.has(d.id) && d.reader === 'uvtt').flatMap((d) => d.uses.flatMap((u): Array<[string, string]> => (u.as === 'base' && u.scene === plan.target && u.level ? [[entryHash(d) ?? '', u.level]] : []))))
+  const ids = new Set(plan.incoming.levels.map((l) => l.id)), used = new Set(plan.paired.values())
+  const sameFloor = (hash: string): string | undefined => { const hit = plan.incoming.levels.filter((l) => !used.has(l.id) && l.files?.includes(hash)); return hit.length === 1 ? hit[0]!.id : undefined }
   const refrom = (d: SourceDoc, u: SourceUse): SourceUse => {
     if (u.from?.instance !== plan.instance) return u
-    const now = plan.paired.get(u.from.level) ?? (ids.has(u.from.level) ? u.from.level : d.reader === 'uvtt' ? byFile.get(entryHash(d) ?? '') : undefined)
+    const now = plan.paired.get(u.from.level) ?? (ids.has(u.from.level) ? u.from.level : d.reader === 'uvtt' ? sameFloor(entryHash(d) ?? '') : undefined)
     if (now) return { ...u, from: { ...u.from, level: now } }
     const { from: _f, ...rest } = u
     return rest
@@ -453,7 +524,7 @@ export function overwriteSources(sources: unknown, plan: OverwritePlan, added: R
 // ───────── 六、复制时换号 ─────────
 /**
  * 一批图一起复制（地图库存放、地图包、别的战役）：先看整批，每张图只收挂在它自己上面的整图记录，各给一个新的固定编号；
- * 拆出去的几张按同一张表换。整图没一起带、或同一张整图放了几份分不清指哪份 = 留旧号，当普通外来楼层。
+ * 拆出去的几张按同一张表换。整图没一起带、或同一张整图放了几份分不清指哪份 = 去掉来历，当普通外来楼层：留着旧号会冒领原战役里的那一层。
  */
 export function renumberInstances(batch: ReadonlyArray<{ scene: string; sources: readonly Row[] }>, newId: () => string): Row[][] {
   const own = batch.map((b) => { const m = new Map<string, string>(); for (const d of docsOf(b.sources)) for (const u of d.uses) if (u.scene === b.scene && u.origin === 'root' && u.instance && !m.has(u.instance)) m.set(u.instance, newId()); return m })
@@ -465,7 +536,8 @@ export function renumberInstances(batch: ReadonlyArray<{ scene: string; sources:
       if (u.scene !== b.scene) return u
       const now = u.instance ? own[i]!.get(u.instance) : undefined, other = u.from ? all.get(u.from.instance) : undefined
       const came = u.from ? own[i]!.get(u.from.instance) ?? (other?.length === 1 ? other[0] : undefined) : undefined
-      return now || came ? { ...u, ...(now ? { instance: now } : {}), ...(came ? { from: { ...u.from!, instance: came } } : {}) } : u
+      const { from: _f, ...rest } = u
+      return now || u.from ? { ...rest, ...(now ? { instance: now } : {}), ...(came ? { from: { ...u.from!, instance: came } } : {}) } : u
     })
     return { ...s, uses }
   }))
