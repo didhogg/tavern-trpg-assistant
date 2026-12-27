@@ -5,7 +5,7 @@ import type { ViewItem } from '../../../core/map/scene-view'
 export type DrawingCtx = Pick<CanvasRenderingContext2D, 'save' | 'restore' | 'beginPath' | 'moveTo' | 'lineTo' | 'closePath' | 'fill' | 'stroke' | 'translate' | 'rotate' | 'fillText' | 'strokeText' | 'measureText'
   | 'globalAlpha' | 'fillStyle' | 'strokeStyle' | 'lineWidth' | 'lineJoin' | 'lineCap' | 'font' | 'textAlign' | 'textBaseline'>
 
-/** 描边按官方（Drawing._getTextStyle + PreciseText.getTextStyle）：宽 = max(字号/32, 2)，亮字描黑、暗字描白。 */
+/** 亮字描深边、暗字描浅边（官方 Drawing._getTextStyle 的分法）；边不透明、粗细跟屏幕上的字号走，深浅底上都看得清。 */
 const outline = (color: string): string => { const n = Number.parseInt(color.slice(1), 16); return Math.max((n >> 16) & 255, (n >> 8) & 255, n & 255) > 0.6 * 255 ? '#000000' : '#ffffff' }
 
 /** 按框宽换行：有空格的按词，没有空格的（中文、长串）按字。 */
@@ -36,11 +36,12 @@ export function paintDrawing(ctx: DrawingCtx, item: ViewItem, k: number, at: (x:
   const px = d.size * k
   if (d.text && d.box && px >= 2 && d.textAlpha > 0) {
     ctx.translate(...at(d.box.x, d.box.y)); ctx.rotate((d.box.rotation * Math.PI) / 180)
-    ctx.globalAlpha = alpha * d.textAlpha; ctx.fillStyle = d.textColor; ctx.font = `${px}px ${d.font ? `"${d.font.replace(/["\\]/g, '')}", ` : ''}sans-serif`
+    // 隐藏的绘图图形照旧变淡，文字和描边不跟着淡
+    ctx.globalAlpha = 1; ctx.fillStyle = d.textColor; ctx.font = `${px}px ${d.font ? `"${d.font.replace(/["\\]/g, '')}", ` : ''}sans-serif`
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    ctx.strokeStyle = outline(d.textColor); ctx.lineWidth = Math.max(Math.round(d.size / 32), 2) * k
+    ctx.strokeStyle = outline(d.textColor); ctx.lineWidth = Math.max(2, px / 8)
     const lines = wrap(ctx, d.text, Math.max(px, d.box.width * k)), step = px * 1.2
-    lines.forEach((line, n) => { const y = (n - (lines.length - 1) / 2) * step; ctx.strokeText(line, 0, y); ctx.fillText(line, 0, y) })
+    lines.forEach((line, n) => { const y = (n - (lines.length - 1) / 2) * step; ctx.globalAlpha = 1; ctx.strokeText(line, 0, y); ctx.globalAlpha = d.textAlpha; ctx.fillText(line, 0, y) })
   }
   ctx.restore()
 }

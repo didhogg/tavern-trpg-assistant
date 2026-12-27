@@ -21,9 +21,8 @@ import { paintLayer, Z, type Stage } from './stage'
 const dist = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y)
 type Lattice = GridSpec
 
-/** 一格在屏幕上不到 24 像素时逐渐变淡；再小：方格不到 12 像素只画每第 5 条，六边形不到 10 像素不画。 */
-const FADE_FROM = 24, SQUARE_THIN = 12, HEX_GONE = 10
-const faded = (cell: number, low: number): number => (cell >= FADE_FROM ? 1 : Math.max(0.35, 0.35 + (0.65 * (cell - low)) / (FADE_FROM - low)))
+/** 始终画真实的格子（方格、六边形一个规矩）：一格在屏幕上不到 24 像素逐渐变淡，不到 6 像素不画。返回深浅 0～1，0 = 不画。 */
+export const gridShade = (cell: number): number => (cell >= 24 ? 1 : cell < 6 ? 0 : 0.15 + (0.85 * (cell - 6)) / 18)
 
 /** 格线：只画看得见的那一片，一次画完。 */
 export function gridLayer(stage: Stage): { set(spec: Lattice | null, box: { w: number; h: number }, preview: boolean, color?: string, alpha?: number): void; destroy(): void } {
@@ -32,10 +31,11 @@ export function gridLayer(stage: Stage): { set(spec: Lattice | null, box: { w: n
     if (!now) return
     const { spec, w, h } = now, right = s.ox + w * s.k, bottom = s.oy + h * s.k, cell = cellSizeOf(spec) * s.k
     ctx.strokeStyle = now.color; ctx.lineWidth = 1
-    if (isHex(spec)) { hexLines(ctx, s, now.spec, now.w, now.h, cell); return }
-    const step = cell < SQUARE_THIN ? spec.size * 5 : spec.size
-    if (step * s.k < 3) return
-    ctx.globalAlpha = now.alpha * faded(cell, SQUARE_THIN)
+    const shade = gridShade(cell)
+    if (!shade) return
+    if (isHex(spec)) { hexLines(ctx, s, now.spec, now.w, now.h, cell, shade); return }
+    const step = spec.size
+    ctx.globalAlpha = now.alpha * shade
     const o = gridOrigin(spec)
     ctx.beginPath()
     const from = (origin: number, off: number): number => origin + Math.ceil((Math.max(0, -off / s.k) - origin) / step) * step // 从视野里的第一条开始
@@ -44,16 +44,15 @@ export function gridLayer(stage: Stage): { set(spec: Lattice | null, box: { w: n
     ctx.stroke()
   })
   /** 六边形：每格画相邻三条边（三个方向各一条），拼起来每条边正好画一次。 */
-  function hexLines(ctx: CanvasRenderingContext2D, s: { k: number; ox: number; oy: number; w: number; h: number }, spec: GridSpec, w: number, h: number, cell: number): void {
-    if (cell < HEX_GONE) return
+  function hexLines(ctx: CanvasRenderingContext2D, s: { k: number; ox: number; oy: number; w: number; h: number }, spec: GridSpec, w: number, h: number, cell: number, shade: number): void {
     const box = { minX: Math.max(0, -s.ox / s.k), minY: Math.max(0, -s.oy / s.k), maxX: Math.min(w, (s.w - s.ox) / s.k), maxY: Math.min(h, (s.h - s.oy) / s.k) }
     if (box.maxX <= box.minX || box.maxY <= box.minY) return
-    const cells = hexCellsIn(spec, box)
+    const cells = hexCellsIn(spec, box, 250000)
     if (!cells) return
     const c0 = { i: 0, j: 0 }, mid = cellCenter(spec, c0), ring = cellCorners(spec, c0).slice(0, 4).map((p) => ({ x: (p.x - mid.x) * s.k, y: (p.y - mid.y) * s.k }))
     ctx.save()
     ctx.beginPath(); ctx.rect(s.ox, s.oy, w * s.k, h * s.k); ctx.clip()
-    ctx.globalAlpha = now!.alpha * faded(cell, HEX_GONE)
+    ctx.globalAlpha = now!.alpha * shade
     ctx.beginPath()
     for (const c of cells) {
       const m = cellCenter(spec, c), x = s.ox + m.x * s.k, y = s.oy + m.y * s.k
