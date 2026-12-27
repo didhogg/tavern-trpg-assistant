@@ -86,7 +86,9 @@ describe.each(['full', 'limited'] as const)('各出口对照 · %s', (sight) => 
   })
   it('关联', async () => {
     await open(sight)
+    const mine = getActivePinia()!
     const { useLinks } = await import('../../src/ui/map-next/related/use-links')
+    setActivePinia(mine) // 别的台子残留的计时器会把当前 pinia 切走
     const scope = effectScope(), links = scope.run(() => useLinks(() => ({ kind: 'scene', scene: S })))!
     const got: string[] = [], gone: string[] = []
     const walk = (n: Row): void => { if (n.item) { got.push(n.item.key); if (n.gone) gone.push(n.item.key) } n.kids.forEach(walk) }
@@ -221,8 +223,10 @@ describe('点开一件：详情照原件列全，单位照场景', () => {
   })
   it('关联到灯、声音、棋子：在就不说被删，真删了才说', async () => {
     const b = await open('full')
+    const mine = getActivePinia()!
     const { useLinks } = await import('../../src/ui/map-next/related/use-links')
     b.touch((m: Row) => { m.scenes[0].lights = m.scenes[0].lights.filter((x: Row) => x._id !== id('lampA')) })
+    setActivePinia(mine) // 别的台子残留的计时器会把当前 pinia 切走
     const scope = effectScope(), links = scope.run(() => useLinks(() => ({ kind: 'scene', scene: S })))!
     const gone: string[] = []
     const walk = (n: Row): void => { if (n.item && n.gone) gone.push(n.item.key); n.kids.forEach(walk) }

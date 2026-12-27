@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { bench } from '../helpers/map-bench'
 import { skipReasonOf } from '../../src/core/map/content/skip-reasons'
-import { packTree } from '../../src/core/map/content/foundry-import'
+import { carryPicks, packTree } from '../../src/core/map/content/foundry-import'
 
 type Row = Record<string, any>
 const id = (k: string): string => [...k].map((c) => c.charCodeAt(0).toString(36)).join('').padEnd(16, '0').slice(0, 16)
@@ -53,6 +53,15 @@ describe('挑地图', () => {
     await place(b, full)
     const written = [...((b.raw() as Row).scenes as Row[])].sort((x, y) => (x.sort ?? 0) - (y.sort ?? 0))
     expect(written.map((x) => x.name)).toEqual(want)
+  })
+  it('补了文件重新读：勾选照场景带到新的那份上', async () => {
+    const b = await bench({}), one = await load(b), two = await load(b)
+    const [was] = one.picker!.packs, [now] = two.picker!.packs
+    const record = (p: typeof was, name: string): string => p!.pkg.maps.find((m) => p!.pkg.records.get(m.record)!.value.name === name)!.record
+    const got = carryPicks(one.picker!.packs, new Map([[was!.pkg, { off: new Set([record(was, '丙')]), extras: true }]]), two.picker!.packs)
+    expect([...got.get(now!.pkg)!.off]).toEqual([record(now, '丙')])
+    expect([got.get(now!.pkg)!.extras, got.size]).toEqual([true, 1])
+    expect(carryPicks(one.picker!.packs, new Map(), two.picker!.packs).size).toBe(0)
   })
   it('全选和不挑一样；勾了又勾回全选 = 原来那一份', async () => {
     const b = await bench({}), full = await load(b)

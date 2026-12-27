@@ -215,6 +215,16 @@ export function packTree(pkg: FoundryPackage): PickNode[] {
   })
   return walk(pkg.mapTree)
 }
+/** 同一批重新读过（补了文件）：改过的勾选按模组和场景编号带到新读出来的那份上。 */
+export function carryPicks(from: ReadonlyArray<{ pkg: FoundryPackage; bundle: PackBundle }>, picks: ReadonlyMap<FoundryPackage, { off: ReadonlySet<string>; extras: boolean }>, to: ReadonlyArray<{ pkg: FoundryPackage; bundle: PackBundle }>): Map<FoundryPackage, { off: Set<string>; extras: boolean }> {
+  const sceneId = (pkg: FoundryPackage, record: string): unknown => pkg.records.get(record)?.value._id
+  return new Map(to.flatMap((next) => {
+    const was = from.find((x) => x.bundle.title === next.bundle.title), pick = was && picks.get(was.pkg)
+    if (!pick) return []
+    const off = new Set([...pick.off].map((r) => sceneId(was.pkg, r)))
+    return [[next.pkg, { off: new Set(next.pkg.maps.filter((m) => off.has(sceneId(next.pkg, m.record))).map((m) => m.record)), extras: pick.extras }] as const]
+  }))
+}
 /** 记录的类型叫什么（挑图的余料行、其余资料页共用）。 */
 export const DOC_LABELS: Record<string, string> = { JournalEntry: '日志', Actor: '角色', Item: '物品', Macro: '宏', RollTable: '随机表', Playlist: '歌单', Cards: '牌组', Scene: '场景', Adventure: '冒险', Combat: '战斗', Folder: '文件夹', ChatMessage: '聊天记录', ActiveEffect: '效果' }
 export const docLabel = (type: string): string => DOC_LABELS[type] ?? type

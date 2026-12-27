@@ -156,7 +156,8 @@ const WALKS = {
     const moving = await twice()
     await page.emulateMedia({ reducedMotion: 'reduce' }); await T('map-light-toggle').click(); await T('map-light-toggle').click(); await page.waitForTimeout(5000)
     const still = await twice()
-    check('减少动态效果不闪', still === 0 && moving > 0, { 平时两帧不同: moving, 减少动态时: still })
+    // 显卡重画偶尔差一级颜色，肉眼看不出：不到千分之一的像素算没动，平时闪的要多出十倍以上
+    check('减少动态效果不闪', still < 0.001 && moving > Math.max(0.001, still * 10), { 平时两帧不同: moving, 减少动态时: still })
     // 丢一次显卡上下文再恢复
     await T('map-light-toggle').click(); const plain = await snap(page, ev); await T('map-light-toggle').click(); await page.waitForTimeout(5000)
     const before = await snap(page, ev)

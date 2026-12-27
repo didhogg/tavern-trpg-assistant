@@ -57,6 +57,12 @@ describe('灯的换算', () => {
     expect(light().cone).toBeUndefined()
     const down = light({ rotation: 0 }, { angle: 90 }).cone!, left = light({ rotation: 90 }, { angle: 90 }).cone!
     expect(JSON.stringify(down)).not.toBe(JSON.stringify(left))
+    // 官方 0 度朝下、顺时针：屏幕弧度里下 = π/2，左 = π
+    expect([down.facing, Math.abs(left.facing)].map((r) => Math.round((r * 180) / Math.PI))).toEqual([90, 180])
+  })
+  it('手画的墙角差一两个像素：补一段接上，光漏不过去', () => {
+    const { walls } = engine({ lights: [lamp('a')], walls: [wall('v', { c: [100, 0, 100, 400] }), wall('h', { c: [101, 400, 500, 400] })] })
+    expect(walls.length).toBeGreaterThan(2)
   })
   it('alpha 0 是白光，默认 0.5 保留原色；没写颜色用白', () => {
     const red = light({}, { color: '#ff0000' }).color, white = light({}, { color: '#ff0000', alpha: 0 }).color

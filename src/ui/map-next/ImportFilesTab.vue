@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { carryPicks } from '../../core/map/content/foundry-import'
 // D09 页签①「从文件导入」（设计 D09-1，2A）：页签内两段 [本地文件与文件夹 | 在线地址与地图服务]，解析后进同一个导入预览，一次确认落地。
 //   管线固定：analyzeFiles / analyzeFrom → buildPlan → planView / validatePlan → placePlan（stores/map-import.ts）。
 //   取消 = 中断读取 + discardAnalysis，0 写入；失败整批退回，输入保留可重试；战役只读时整页灰禁。
@@ -235,6 +236,7 @@ async function readInputs(inputs: ImportInput[]): Promise<void> {
   if (!inputs.length) { failure.value = '没有读到文件：请选择地图文件、压缩包或文件夹'; return }
   if (busy.value || map.readOnly) return
   lastInputs = inputs
+  const kept = full.value?.picker && picks.value.size ? { from: full.value.picker.packs, picks: picks.value } : null // 补文件、重读：勾选带过来
   await dropAnalysis()
   pkgs.value = []; refused.value = []
   bigOnPhone.value = onPhone() && inputs.reduce((n, x) => n + (x.file instanceof Blob ? x.file.size : x.file.byteLength), 0) >= BIG
@@ -258,6 +260,7 @@ async function readInputs(inputs: ImportInput[]): Promise<void> {
     full.value = r.analysis; picks.value = new Map(); picking.value = false; pickTurn++
     if (r.analysis) replan()
     phase.value = 'preview'
+    if (kept && r.analysis?.picker) for (const [pkg, pick] of carryPicks(kept.from, kept.picks, r.analysis.picker.packs)) void onPackPick(pkg, pick)
   } catch (e) {
     if (abort !== ctl) return // 这一批已经作废：晚到的错误不显示
     phase.value = 'idle'
@@ -361,6 +364,7 @@ function onChoose(key: string | null, choice: 'skip' | 'copy' | 'overwrite'): vo
 const loss = computed<DeletionLoss | null>(() => (batch.value?.gone.length ? { ...batch.value.loss, places: 0, tables: [] } : null))
 watch(withNotes, (yes) => { if (yes) changed.value = false; if (plan.value && !!plan.value.vttNotes !== yes) plan.value = { ...plan.value, vttNotes: yes } })
 const tableCount = computed(() => tables.value.filter((t) => t.included).length)
+const ALL_SKIPPED = '这几张图都已经导过、现在是「跳过」，没有要写入的东西。要再导一份，请改成「另存为新」。'
 const nothing = computed(() => !plan.value || (!plan.value.maps.length && !plan.value.levels.length && !plan.value.puts.length))
 /** 要写的地图包块（没被「这一块不导入」去掉、至少选了一张图）。 */
 const packs = computed(() => pkgs.value.filter((b) => !b.skip && !!b.choice && b.choice.ids.length > 0))
@@ -612,11 +616,12 @@ const folderSupported = typeof document !== 'undefined' && 'webkitdirectory' in 
 
     <input ref="addInput" class="mn-setf__picker" type="file" multiple tabindex="-1" aria-hidden="true" data-testid="import-add-input" @change="onAdded" />
     <div v-if="!soloPanel" class="mn-form__footer">
-      <p v-if="phase === 'preview' && summary" class="mn-form__sum" data-testid="import-sum">将导入：{{ summary }}</p>
+      <p v-if="phase === 'preview' && allSkipped && !packMaps" class="mn-form__sum" data-testid="import-why">{{ ALL_SKIPPED }}</p>
+      <p v-else-if="phase === 'preview' && summary" class="mn-form__sum" data-testid="import-sum">将导入：{{ summary }}</p>
       <div class="mn-form__actions">
         <button v-if="phase === 'preview'" class="trpg-btn trpg-btn--quiet mn-import__again" type="button" data-testid="import-again" @click="again">重新选择</button>
         <button class="trpg-btn" type="button" :disabled="phase === 'placing'" :title="phase === 'placing' ? '写入中不能取消；如果失败会整批退回，不会留下一半' : undefined" data-testid="import-cancel" @click="cancel">取消</button>
-        <button class="trpg-btn trpg-btn--primary" type="button" :disabled="!canConfirm || phase === 'placing'" :title="map.readOnly ? READ_ONLY_TIP : phase !== 'preview' ? '先选择要导入的文件' : undefined" data-testid="import-confirm" @click="confirm">{{ phase === 'placing' ? '正在导入…' : `确认导入${packMaps + (analysis && !nothing ? fileMaps : 0) ? `（${packMaps + (analysis && !nothing ? fileMaps : 0)} 张图）` : ''}` }}</button>
+        <button class="trpg-btn trpg-btn--primary" type="button" :disabled="!canConfirm || phase === 'placing'" :title="map.readOnly ? READ_ONLY_TIP : phase !== 'preview' ? '先选择要导入的文件' : allSkipped ? ALL_SKIPPED : undefined" data-testid="import-confirm" @click="confirm">{{ phase === 'placing' ? '正在导入…' : `确认导入${packMaps + (analysis && !nothing ? fileMaps : 0) ? `（${packMaps + (analysis && !nothing ? fileMaps : 0)} 张图）` : ''}` }}</button>
       </div>
     </div>
   </div>

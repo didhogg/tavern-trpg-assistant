@@ -426,7 +426,7 @@ describe('场景 JSON：来历', () => {
     ['并', async (b, A) => { const B2 = await split(b, A); return async () => { await merge(b, B2, A) } }],
     ['覆盖', async (b) => async () => { // 界面导入走的就是 tracked
     mine(b); const back = await b.map.tracked(async () => { await put(b, H({ shift: 3, flat: true }), 'overwrite') })
-    useToastStore().undoable('导入完成', () => { try { back!() } catch (e) { useToastStore().error((e as Error).message) } }) }],
+    mine(b); useToastStore().undoable('导入完成', () => { try { back!() } catch (e) { mine(b); useToastStore().error((e as Error).message) } }) }], // 别的台子残留的异步动作会把当前 pinia 切走
   ]
   it.each(STEPS)('21 真点撤销提示（%s），中间没改过：逐字还原', async (_name, step) => {
     const { b, A } = await imported({ flat: true }), act = await step(b, A), before = b.raw()
