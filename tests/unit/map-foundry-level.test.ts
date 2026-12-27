@@ -70,6 +70,27 @@ describe('真实新库逐条对官方解包', () => {
   }, 60_000)
 })
 
+describe('真实新库的关系', () => {
+  const at = (x: string): string => join(SAMPLES, x)
+  it.skipIf(!existsSync(at('v14-MAD凡达林只有数据')))('MAD：两个合集里同号、内容不同的日志分开列；场景指着它的分不清就不接，原值留着；没下载的附件据实报缺', async () => {
+    const { p } = await read(at('v14-MAD凡达林只有数据/mad-phandelver')), count = new Map<string, Set<string>>()
+    for (const r of p.records.values()) if (r.type === 'JournalEntry') count.set(r.id, (count.get(r.id) ?? new Set()).add(canon(r.value)))
+    const twice = [...count].filter(([, v]) => v.size > 1).map(([k]) => k); expect(twice.length).toBeGreaterThan(0)
+    for (const k of twice) {
+      expect(p.notes.filter((n) => p.records.get(n.record)!.id === k)).toHaveLength(count.get(k)!.size)
+      const l = p.links.filter((x) => x.raw.startsWith(`JournalEntry.${k}`) && p.records.get(x.from)!.type === 'Scene'); expect(l.length).toBeGreaterThan(0); expect(l.every((x) => !x.to && /分不清/.test(x.why!))).toBe(true)
+    }
+    const lost = p.assets.filter((x) => x.state === 'missing'); expect(lost.length).toBeGreaterThan(0); expect(lost.every((x) => !x.path && !!x.raw)).toBe(true)
+  }, 60_000)
+  it.skipIf(!existsSync(at('v11-DSA5声音')))('DSA5：场景的声音在别的包里，一个不漏地写明在外面，不拿包里同名的顶；中英两套合集各接各的日志', async () => {
+    const { p } = await read(at('v11-DSA5声音/dsa5_introduction-HEAD')), scenes = [...p.records.values()].filter((r) => r.type === 'Scene'), sounds = scenes.flatMap((s) => (s.value.sounds as Row[]).map((x) => [s.uid, x.path as string]))
+    expect(sounds.length).toBeGreaterThan(0)
+    for (const [u, path] of sounds) expect(p.assets.some((x) => x.from === u && x.raw === path && x.state === (/^modules\/dsa5-introduction\//.test(path!) ? 'found' : 'external')), path).toBe(true)
+    const pins = p.links.filter((l) => /^notes\.\d+\.entryId$/.test(l.field)); expect(pins.length).toBeGreaterThan(0)
+    for (const l of pins) if (l.to) expect(p.records.get(l.to)!.pack.includes('introductionen')).toBe(p.records.get(l.from)!.pack.includes('introductionen'))
+  }, 60_000)
+})
+
 describe('新库的坏情况和收尾', () => {
   const kv = (n: number): Array<[string, Row]> => Array.from({ length: n }, (_, i) => [`!scenes!${id(`s${i}x`)}`, { _id: id(`s${i}x`), name: `图${i}`, text: '重复的字'.repeat(300) }])
   async function made(compression: number | undefined, n = 60): Promise<Record<string, Uint8Array>> {
