@@ -94,7 +94,8 @@ export function buildPlan(input: MapRelations, target: AutoTarget, view: MapView
     const part = node.seed?.part
     if (!plan.puts.some((p) => p.as === 'data' && p.source === node.end.source && p.part === part && refKey(p.map) === refKey(map))) plan.puts.push({ source: node.end.source, as: 'data', map, level, ...(part ? { part } : {}), ...(at ? { place: at } : {}), ...(node.seed?.hide?.length ? { hide: [...node.seed.hide] } : {}) })
   }
-  for (const node of nodes.filter((x) => x.role === 'map')) {
+  // 图按来源写明的次序建（落地的先后照它）；没写次序的保持原样
+  for (const node of nodes.filter((x) => x.role === 'map').sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || 0)) {
     const main = node.mainOf && node.seed?.player ? existing(node.mainOf) : null
     if (main) { plan.puts.push({ source: node.end.source, as: 'player', scene: node.seed!.player!, map: { id: main } }); mapOf.set(endKey(node.end), { id: main }); continue }
     const mine = layers.filter((l) => toOf(l.end, 'base', 'floor').some((e) => endKey(e) === endKey(node.end)))

@@ -128,6 +128,8 @@ export function packRelations(out: MapRelations, bundle: PackBundle, sourceOf: (
       if (!has(n)) return
       if (n.kind !== 'doc') { walk(n.children, folder(`${bundle.id}/${n.key}`, n.name, (i + 1) * 100, up)); return }
       const end = endOf.get(scenes.get(n.record!)!)
+      const node = end && out.nodes.find((x) => x.end === end)
+      if (node) node.order = (i + 1) * 100 // 同一个文件夹里照作者的次序建
       if (end) out.relations.push({ kind: 'folder', from: end, to: up, sure: 'stated', why: '作者的文件夹' })
     })
   }

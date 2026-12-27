@@ -44,6 +44,16 @@ describe('挑地图', () => {
     const flat = (l: ReturnType<typeof packTree>): unknown[] => l.flatMap((n) => (n.map ? [[n.name, n.levels, n.pins, n.notes]] : flat(n.children)))
     expect(flat(packTree(full.picker!.packs[0]!.pkg))).toEqual([['甲', 1, 2, 2], ['乙', 1, 2, 2], ['丙', 1, 2, 2]])
   })
+  it('落地的先后照作者文件夹里的次序写（J7）：和记录的读取先后、部分挑选都无关', async () => {
+    const b = await bench({}), input = { ...tree, 'mod/packs/maps.db': lines({ ...scene('丙', '丙的'), sort: 300 }, { ...scene('甲', '甲的'), sort: 100 }, { ...scene('乙', '乙的'), sort: 200 }) }
+    const zipped = new File([zipSync(Object.fromEntries(Object.entries(input).map(([k, v]) => [k, strToU8(v)]))) as BlobPart], 'mod.zip')
+    const full = (await b.map.analyzeBatch([{ path: 'mod.zip', file: zipped }] as never)).analysis!
+    const want = packTree(full.picker!.packs[0]!.pkg).flatMap(function flat(n): string[] { return n.map ? [n.name] : n.children.flatMap(flat) })
+    expect(want).toEqual(['甲', '乙', '丙'])
+    await place(b, full)
+    const written = [...((b.raw() as Row).scenes as Row[])].sort((x, y) => (x.sort ?? 0) - (y.sort ?? 0))
+    expect(written.map((x) => x.name)).toEqual(want)
+  })
   it('全选和不挑一样；勾了又勾回全选 = 原来那一份', async () => {
     const b = await bench({}), full = await load(b)
     expect(await pick(b, full, ['甲', '乙', '丙'])).toBe(full)
