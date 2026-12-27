@@ -206,6 +206,9 @@ export function uvttBuildings<T extends { fileName: string; map: Pick<UvttMap, '
   })
 }
 
+/** 去掉层号和版别后的主体名；空 = 名字里只有层号、版别。 */
+export const uvttSubject = (fileName: string): string => nameParts(fileName).subject
+
 /** 分在几个文件夹里的几份能不能合成一张图：文件夹之间是同一栋楼的几版（每个文件夹都有别的文件夹也有的层），同一层的几版图幅和原点一样、版别各不相同。 */
 export function uvttMergeable<T extends { fileName: string; map: Pick<UvttMap, 'origin' | 'size' | 'polylines'> }>(files: readonly T[], folderOf: (file: T) => string): boolean {
   const seen = new Map<number, { frame: string; versions: Set<string> }>()

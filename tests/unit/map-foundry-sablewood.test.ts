@@ -64,7 +64,28 @@ async function restored(db: TrpgDatabase, map: Row, mod: string): Promise<unknow
   return restorePackage(await text(mine.find((s) => s.reader === 'fvtt-pack')!), values)
 }
 
+import { nothingToWrite, withoutSkipped } from '../../src/core/map/content/vtt-plan'
+import { hitObjects, sceneView } from '../../src/core/map/scene-view'
+
 describe.skipIf(!existsSync(DIR))('Sablewood', () => {
+  it('整包导过再导、默认跳过：判定和落地用同一个，没有要写的；改成另存就有', async () => {
+    const b = await bench({})
+    await place(b)
+    const a = (await b.map.analyzeBatch(await inputs() as never)).analysis!, plan = b.map.buildPlan(a, { mode: 'new', atlas: { name: '' }, parent: null, name: '' } as never)
+    const rows = (await b.map.vttBatch(a, plan)).rows, old = await b.map.nothingNew(a)
+    const left = (r: typeof rows): boolean => !nothingToWrite(b.map.withoutRepeatedNotes(withoutSkipped(plan, r), old))
+    expect([rows.length, left(rows), left(rows.map((x, i) => (i ? x : { ...x, action: 'copy' as const })))]).toEqual([9, false, true])
+    expect(!nothingToWrite(b.map.withoutRepeatedNotes(withoutSkipped(plan, rows), new Set()))).toBe(true) // 笔记有新内容时照样能写
+  }, 120_000)
+  it('自带图标的图钉照作者的大小：0 Lobby 写的 150，点图标边上也算点中', async () => {
+    const p = (await analyzeFoundry(await inputs(), { level: (await (await import('../helpers/foundry-fixtures')).levelWorker()).read })).packages[0]!
+    const lobby = p.maps.map((m) => p.records.get(m.record)!.value).find((v) => /Lobby/.test(String(v.name)))!
+    const view = sceneView(lobby as never, { level: (lobby.levels as Row[] | undefined)?.[0]?._id ?? '', limited: false, marks: new Set() })
+    const pins = view.items.filter((i) => i.category === 'pin' && i.art?.size === 150), at = pins[0]!.shape as { x: number; y: number }
+    expect(pins.length).toBeGreaterThan(0)
+    expect(hitObjects([pins[0]!], at.x + 70, at.y, 8, 0)).toHaveLength(1)
+    expect(hitObjects([pins[0]!], at.x + 90, at.y, 8, 0)).toHaveLength(0)
+  }, 120_000)
   it('9 张图、15 篇笔记、图片页指到已存文件、图钉到页；重开和整份存档导进空库后还原得回；只带几张图复制不带其余资料', async () => {
     const b = await bench({})
     await place(b)

@@ -66,7 +66,7 @@ export function marksLayer(stage: Stage, icons: Pick<IconImages, 'canvas'>): Obj
         const [x, y] = at(i.shape.x, i.shape.y)
         if (i.category === 'pin') {
           // 来源带来的图钉：有图标画图标（和地点图标同一套），没有画圆点
-          const look = i.look ?? (i.art && isFoundryIcon(i.art.src) ? { icon: { src: i.art.src, tint: !!i.art.tint }, px: 20, color: i.art.tint ?? '' } : null), face = look ? icons.canvas(look.icon, look.px, look.color) : null, half = face && look ? look.px / 2 : 8
+          const look = i.look ?? (i.art && isFoundryIcon(i.art.src) ? { icon: { src: i.art.src, tint: !!i.art.tint }, px: Math.max(16, (i.art.size ?? 40) * s.k), color: i.art.tint ?? '' } : null), face = look ? icons.canvas(look.icon, i.look ? look.px : Math.min(256, Math.ceil(look.px / 32) * 32), look.color) : null, half = face && look ? look.px / 2 : 8
           if (face) ctx.drawImage(face, x - half, y - half, half * 2, half * 2); else disc(x, y, half, COLOR.pin)
           if (picked) { ctx.beginPath(); ctx.arc(x, y, half + 4, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke() }
         } else if (i.category === 'light' || i.category === 'sound') {

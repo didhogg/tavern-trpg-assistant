@@ -324,7 +324,7 @@ async function onParse(): Promise<void> {
 const view = computed(() => (analysis.value && plan.value ? map.planView(analysis.value, plan.value) : null))
 const problems = computed(() => view.value?.problems ?? [])
 /** 已经导过的场景图怎么办：整批只有 store 算的这一份（认到哪张、能不能覆盖、合起来断开什么、印记），确认写入用的也是它。null = 还没核对完。 */
-const batch = shallowRef<VttBatch | null>(null)
+const batch = shallowRef<VttBatch | null>(null), oldNotes = shallowRef<ReadonlySet<string>>(new Set())
 let batchTurn = 0
 /** 没核对完时先列出哪几行导过。 */
 const vttEntries = computed(() => batch.value?.rows ?? (analysis.value && plan.value ? map.vttGuess(analysis.value, plan.value).rows : []))
@@ -341,8 +341,9 @@ watch([asked, () => map.wholeMap], async () => {
   batch.value = null
   if (!a || !p || !map.vttGuess(a, p).rows.some((x) => x.repeat)) { shown = null; changed.value = false; withNotes.value = false; return }
   try {
-    const got = await map.vttBatch(a, p)
+    const [got, old] = await Promise.all([map.vttBatch(a, p), map.nothingNew(a)])
     if (mine !== batchTurn) return
+    oldNotes.value = old
     if (shown && shown.seen !== got.seen) { withNotes.value = false; changed.value = shown.asked === key }
     shown = { asked: key, seen: got.seen }; batch.value = got
   } catch (e) { if (mine === batchTurn) failure.value = said(e) }
@@ -355,7 +356,7 @@ const repeatRows = computed(() => repeats.value.map((x) => ({
 })))
 /** 整批核对完、选了覆盖的都能覆盖，才许确认。 */
 const overwriteReady = computed(() => !repeats.value.length || (!!batch.value && batch.value.ok))
-const allSkipped = computed(() => !!plan.value && repeats.value.length > 0 && nothingToWrite(withoutSkipped(plan.value, vttEntries.value)))
+const allSkipped = computed(() => !!plan.value && repeats.value.length > 0 && nothingToWrite(map.withoutRepeatedNotes(withoutSkipped(plan.value, vttEntries.value), oldNotes.value)))
 function onChoose(key: string | null, choice: 'skip' | 'copy' | 'overwrite'): void {
   const p = plan.value, can = (k: string): boolean => choice !== 'overwrite' || (!!batch.value && !batch.value.rows.find((r) => r.map === k)?.why)
   if (p) plan.value = { ...p, vtt: { ...p.vtt, ...Object.fromEntries((key ? [key] : repeats.value.map((x) => x.map)).filter(can).map((k) => [k, choice])) } }

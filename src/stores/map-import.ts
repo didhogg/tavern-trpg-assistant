@@ -941,6 +941,7 @@ export function useMapImport(d: Deps) {
   }
 
   return {
+    nothingNew, withoutRepeatedNotes, // 哪些笔记早就有了：预览的确认键和落地用同一个判断
     originals, loadOriginals, vttBatch, vttGuess, checkPlan, claim, runPlan, importStep: progress, sweep: release, analyzeFiles, analyzeBatch, choosePacks, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
     cancelImport: () => { for (const c of running.values()) c.abort(new Error('已取消导入')) },
   }

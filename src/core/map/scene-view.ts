@@ -3,6 +3,7 @@
 //   左栏、画布、附近、搜索、笔记树、关联、右栏都问这两个，不各自认对象。限知下看不到的东西不在名单里。
 //   坐标 = 插件画布坐标（官方场景坐标减去参照层底图左上角，只减一次）。
 import type { PointIcon } from './point-icon'
+import { isFoundryIcon } from '../assets/builtin/foundry-icons'
 import { DOC_GEOMETRY } from './content/doc-geometry'
 import { applyLegacyDoc, type LegacyEditOf } from './content/legacy-objects'
 import { MAP_FLAG } from './data'
@@ -68,7 +69,7 @@ export interface ViewItem {
   /** 灯是黑暗光（官方 config.negative）。 */
   dark?: boolean
   /** 棋子贴图、门扇图的地址和贴图缩放、染色、摆法（门扇：种类、方向、翻面、开没开）。限知下的暗门不给。 */
-  art?: { src: string; scaleX?: number; scaleY?: number; tint?: string; fit?: string; door?: { type: string; direction: number; flip: boolean; open: boolean } }
+  art?: { src: string; /** 图钉在地图上多大（原件 iconSize，只有自带图标的图钉记）。 */ size?: number; scaleX?: number; scaleY?: number; tint?: string; fit?: string; door?: { type: string; direction: number; flip: boolean; open: boolean } }
   /** 写着的楼层一层都不存在：列出来（标「未归层」），勾了才画，不当成每层都有。 */
   unplaced?: boolean
   /** 画不画（勾没勾）。 */
@@ -290,6 +291,8 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
   })
   for (const n of docs('sounds')) add('sounds', n, own(n).secret === true, () => ({ category: 'sound', name: numbered('声音'), shape: { type: 'point', x: X(n.x), y: Y(n.y) }, radius: reach(n.radius), off: n.hidden === true }))
   // 棋子按 level（单数）归层
+  /** 自带图标的图钉照作者的大小画，没写用官方默认 40。 */
+  const pinArt = (n: Row): Partial<ViewItem> => { const a = art(n).art; return a && isFoundryIcon(a.src) ? { art: { ...a, size: num(n.iconSize, 40) } } : art(n) }
   for (const t of docs('tokens')) add('tokens', t, concealed(t), () => ({ category: 'token', name: str(t.name) || numbered('棋子'), shape: { type: 'rect', x: X(t.x), y: Y(t.y), width: num(t.width, 1) * size, height: num(t.height, 1) * size, rotation: num(t.rotation) }, ...(num(t.alpha, 1) < 1 ? { alpha: Math.max(0, num(t.alpha, 1)) } : {}), ...art(t) }), str(t.level) ? [str(t.level)] : [])
   const tiles = new Map(rows(s.tiles).map((t) => [str(t._id), t])), same = new Map<string, number>()
   const tileName = (base: string): string => { if (!base) return numbered('图块'); const n = (same.get(base) ?? 0) + 1; same.set(base, n); return n > 1 ? `${base} #${n}` : base }
@@ -322,7 +325,7 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
   for (const n of docs('notes')) {
     const secret = concealed(n), face = faces.pin?.(n)
     if (face === null) { hidden.add(`notes:${str(n._id)}`); continue }
-    add('notes', n, secret, () => ({ category: 'pin', name: face?.name || str(n.text).trim() || numbered('图钉'), shape: { type: 'point', x: X(n.x), y: Y(n.y) }, ...(own(n).pin === true ? { pinned: true } : art(n)), ...(face?.gone ? { gone: true } : {}) }))
+    add('notes', n, secret, () => ({ category: 'pin', name: face?.name || str(n.text).trim() || numbered('图钉'), shape: { type: 'point', x: X(n.x), y: Y(n.y) }, ...(own(n).pin === true ? { pinned: true } : pinArt(n)), ...(face?.gone ? { gone: true } : {}) }))
   }
   if (faces.edit) for (const t of list) moveAndRename(t, faces.edit(t.collection, t.id))
   if (faces.icon) for (const t of list) if (t.collection === 'notes' && !t.pinned) { const look = faces.icon('notes', t.id); if (look !== undefined) delete t.art; if (look) t.look = look }
@@ -395,7 +398,7 @@ export function hitObjects(items: readonly ViewItem[], x: number, y: number, tol
     const s = i.shape
     // 线和门扇图按线段点；门标按画出来的大小点（tolerance = 屏幕 8 像素）
     if (s.type === 'segment') return (i.line !== false || !!i.art?.door) && toSegment(...s.c) <= tolerance || (!!i.badge && tolerance > 0 && Math.hypot(x - (s.c[0] + s.c[2]) / 2, y - (s.c[1] + s.c[3]) / 2) <= (doorBadgeSize(i.badge, 8 / tolerance) / 2 + 4) * (tolerance / 8))
-    if (s.type === 'point') return Math.hypot(x - s.x, y - s.y) <= (i.category === 'light' ? lightReach : Math.max(tolerance * 1.5, i.look ? (i.look.px / 2) * (tolerance / 8) : 0))
+    if (s.type === 'point') return Math.hypot(x - s.x, y - s.y) <= (i.category === 'light' ? lightReach : Math.max(tolerance * 1.5, i.look ? (i.look.px / 2) * (tolerance / 8) : (i.art?.size ?? 0) / 2))
     if (s.type === 'rect') {
       const a = (-s.rotation * Math.PI) / 180, cx = s.x + s.width / 2, cy = s.y + s.height / 2
       const px = cx + (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a), py = cy + (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a)
