@@ -387,8 +387,9 @@ export const useMapStore = defineStore('map', () => {
   function gap(): () => void {
     if (!edited || waiting) return () => undefined
     const mine = edited, a = (stored.value ?? {}) as Record<string, unknown>, b = (raw.value ?? {}) as Record<string, unknown>
+    let done = false
     waiting = true
-    return () => { waiting = false; if (stored.value !== a && JSON.stringify(stored.value ?? {}) !== JSON.stringify(a)) mine.push({ stored: [a, stored.value ?? {}], raw: [b, (raw.value ?? {}) as Record<string, unknown>] }) }
+    return () => { if (done) return; done = true; waiting = false; if (stored.value !== a && JSON.stringify(stored.value ?? {}) !== JSON.stringify(a)) mine.push({ stored: [a, stored.value ?? {}], raw: [b, (raw.value ?? {}) as Record<string, unknown>] }) }
   }
   async function pause<T>(run: () => Promise<T>): Promise<T> { const done = gap(); try { return await run() } finally { done() } }
   const keeping = (base: Record<string, unknown>, which: 'stored' | 'raw'): Record<string, unknown> => (edited ?? []).reduce((b, e) => carryEdits(b, ...e[which]), base)
@@ -573,7 +574,7 @@ export const useMapStore = defineStore('map', () => {
     const stop = watchEdits()
     let base = snapshot
     const back = (): void => { write(() => base); if (seen && local.value) Object.assign(local.value, { ...seen, lastScene: { ...seen.lastScene } }) }
-    try { await fn() } catch (e) { base = keeping(snapshot, 'raw'); if (writeContext() === at && JSON.stringify(raw.value) !== JSON.stringify(base)) back(); throw e } finally { base = keeping(snapshot, 'raw'); stop() }
+    try { await fn() } catch (e) { base = keeping(snapshot, 'raw'); if (!(e as { untouched?: boolean } | null)?.untouched && writeContext() === at && JSON.stringify(raw.value) !== JSON.stringify(base)) back(); throw e } finally { base = keeping(snapshot, 'raw'); stop() }
     if (JSON.stringify(raw.value) === was) return null
     return guardedBack(back)
   }
@@ -1310,6 +1311,8 @@ export const useMapStore = defineStore('map', () => {
    */
   async function placeAll(batch: { packages: ReadonlyArray<{ pkg: MapPackage; ids: readonly string[]; /** newAtlas = 新建一个地图集放进去（也在这个事务里，失败一起退回）；都不给 = 按包里原来的地图集。 */ target?: { atlas?: string; newAtlas?: string; parent?: string | null } }>; files?: { analysis: ImportAnalysis; plan: ImportPlan } }): Promise<{ maps: MapRef[]; place: PlaceResult | null; /** 这一次新存进资产库的地图包原件（导入到地图库时，取消 / 没存成要靠它清掉）。 */ fresh: string[]; /** 这一次新建的地图集（导入到地图库时，草稿里的这些集用完要去掉）。 */ atlases: string[]; /** 放进来的每张图原来所在的地图集名（地图包里的集名；没有集 = 空）：导入到地图库时按它放，不拿草稿里为避重名改过的名字。 */ origins: Record<string, string> }> {
     versionWritable('导入地图')
+    // 散文件那一批先占住再写任何东西（包括地图包）；正在写的同一批在这里就拒绝
+    const release = batch.files ? importApi.claim(batch.files.analysis) : null
     const stop = watchEdits()
     const before = structuredClone(stored.value ?? {})
     // 覆盖的原图只在导入以前就有的图里认：这一批地图包新放进来的副本不算
@@ -1334,7 +1337,7 @@ export const useMapStore = defineStore('map', () => {
           origins[r.map] = folders.find((f) => f._id === top)?.name ?? ''
         }
       }
-      const place = batch.files ? await importApi.placePlan(batch.files.analysis, batch.files.plan, { open: false, among }) : null
+      const place = batch.files ? await importApi.runPlan(batch.files.analysis, batch.files.plan, { open: false, among }) : null
       return { maps, place, fresh, atlases: [...folderIds()].filter((id) => !had.has(id)), origins }
     } catch (e) {
       const back = keeping(before, 'stored')
@@ -1343,7 +1346,7 @@ export const useMapStore = defineStore('map', () => {
       const used = collectOriginalHashes(snap, collectAssetHashes(snap))
       await deleteUnreferencedBlobs(app.svc().db, fresh.filter((h) => !used.has(h))).catch((u: unknown) => console.warn('[trpg-assistant] 退回导入时清理新存的原件没成功', u))
       throw e
-    } finally { stop() }
+    } finally { release?.(); stop() }
   }
   /** 地图包里一张图的内容目录（和别处同一个算法；读取目录没打开的数量报未知）。 */
   const docsContent = (key: string, d: BaseDocs): MapCatalog => src.versionCatalog(`pkg:${key}`, d)
@@ -2426,7 +2429,7 @@ export const useMapStore = defineStore('map', () => {
     byId, view, createAtlas, createFolder, create, addLevel, setLevelImage, setLevelGeoref, renameLevel, importScenes, importJournal: (t, from, to) => noteApi.importJournal(t, from, to), putBook, tableNotes: addTableNotes, write, ensureSources, judgeLater, open,
     recordsOn: (scene) => src.sources.value.filter((s) => s.reader === 'records' && s.uses.some((u) => u.scene === scene)).flatMap((s) => { const l = src.loadedSources.value.get(s.id); return l ? [l] : [] }),
     lookAt: (id, levelId) => { if (local.value) local.value.levels[id] = levelId },
-    snapshot: () => structuredClone(stored.value), restore: (m) => putStored(m as Record<string, unknown> | undefined), gap, keeping: (m) => (edited?.length ? keeping((m ?? {}) as Record<string, unknown>, 'stored') : m),
+    snapshot: () => structuredClone(stored.value), restore: (m) => putStored(m as Record<string, unknown> | undefined), gap, pause, keeping: (m) => (edited?.length ? keeping((m ?? {}) as Record<string, unknown>, 'stored') : m),
     discard: async (hashes) => { await deleteUnreferencedBlobs(app.svc().db, hashes) }, setPlayerImage, addLevelVersion, setLevelVersionImage, setLevelVersionPlayer, storeBytes: (b, m) => app.svc().assets.storeBytes(b, m),
     library: libraryMapAccess(corpusDeps),
   })

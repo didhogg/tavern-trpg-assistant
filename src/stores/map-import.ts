@@ -70,8 +70,10 @@ interface Deps {
   importJournal: (text: string, from?: string, to?: { into?: readonly string[]; folders?: readonly Record<string, unknown>[] }) => Promise<{ count: number; ids: Record<string, string> }>
   write: (fn: (map: unknown) => Record<string, unknown>) => void
   ensureSources: (sceneId: string) => Promise<void>
-  /** 接下来要等外面：交回的函数在等完后调一次，这期间别处的改动就记下来。 */
+  /** 接下来要等外面：交回的函数在等完后调，这期间别处的改动就记下来（多调的不算）。 */
   gap: () => () => void
+  /** 等外面的一件事：做成、出错都收尾。 */
+  pause: <T>(run: () => Promise<T>) => Promise<T>
   /** 退回到这份底子时，把导入期间别处的改动留住。 */
   keeping: (base: unknown) => unknown
   /** 动过勾选的图加了新来源：里面默认不勾的，读完补记进这张图的勾选（stores/map.ts）。 */
@@ -319,11 +321,21 @@ export function useMapImport(d: Deps) {
     if (bad) throw new Error(bad.clash ?? bad.why ?? '这张图不能覆盖')
     return now
   }
-  /** 整批写之前先核一遍（混着地图包一起导时，包写进去以前就要核）。 */
-  async function checkPlan(a: ImportAnalysis, p: ImportPlan): Promise<void> {
-    if (!open.has(a.batch)) throw new Error('这一批已经导入过或取消了，请重新选择文件')
-    approve(p, await vttBatch(a, p))
+  /** 正在写的批次。 */
+  const placing = new Set<string>()
+  /**
+   * 取得这一批的写入资格（同步，在任何等待和写入以前）：已经导完、取消了的，或正在写的，直接拒绝。交回放开用的函数，谁拿到谁在最后放开。
+   * untouched = 这一次什么都没写过：外层不用退回，更不能把正在写的那一份退掉。
+   */
+  function claim(a: ImportAnalysis): () => void {
+    const no = (why: string): Error => Object.assign(new Error(why), { untouched: true })
+    if (!open.has(a.batch)) throw no('这一批已经导入过或取消了，请重新选择文件')
+    if (placing.has(a.batch)) throw no('这一批正在导入，不用再点一次')
+    placing.add(a.batch)
+    return () => { placing.delete(a.batch) }
   }
+  /** 整批写之前先核一遍（混着地图包一起导时，包写进去以前就要核）。 */
+  async function checkPlan(a: ImportAnalysis, p: ImportPlan): Promise<void> { approve(p, await vttBatch(a, p)) }
 
   /**
    * 第二步：按计划落地（日志进笔记库也算一个去处：原件留成来源记录，用途 notes）。校验 → 准备（只读：UVTT / FVTT 场景草稿、日志、空白画布范围）→ 按顺序写：
@@ -331,12 +343,20 @@ export function useMapImport(d: Deps) {
    * 中途任何一步出错 = 地图段整个退回导入前的样子（这次新建的地图集、图、层级、笔记一起退），原件留着可重试。
    * 成功后：没分配到任何地图 / 层级的来源不进存档，它这一批新存的原件字节清掉。
    */
-  async function placePlan(a: ImportAnalysis, plan: ImportPlan, opts: { open?: boolean; signal?: AbortSignal; /** 可以当原图的图；同一批地图包新放进来的不算。没给 = 现在的全部。 */ among?: ReadonlySet<string> } = {}): Promise<PlaceResult> {
+  interface PlaceOpts { open?: boolean; signal?: AbortSignal; /** 可以当原图的图；同一批地图包新放进来的不算。没给 = 现在的全部。 */ among?: ReadonlySet<string> }
+  async function placePlan(a: ImportAnalysis, plan: ImportPlan, opts: PlaceOpts = {}): Promise<PlaceResult> {
+    const release = claim(a)
+    try { return await runPlan(a, plan, opts) } finally { release() }
+  }
+  /** 真正写的那一段；调用前已经拿到这一批的资格（placePlan 自己拿，混着地图包时由 placeAll 在写包以前拿）。 */
+  async function runPlan(a: ImportAnalysis, plan: ImportPlan, opts: PlaceOpts): Promise<PlaceResult> {
+    // 从这里到开写以前都是只读准备：期间别处改的记下来，核对没过、读失败、提前返回也一样要留住
+    const waited = d.gap()
+    try { return await placeSteps(a, plan, opts, waited) } finally { waited() }
+  }
+  async function placeSteps(a: ImportAnalysis, plan: ImportPlan, opts: PlaceOpts, waited: () => void): Promise<PlaceResult> {
     const svc = d.svc()
     if (!svc) throw new Error('这个环境没有地图读取后台线程')
-    if (!open.has(a.batch)) throw new Error('这一批已经导入过或取消了，请重新选择文件')
-    // 从这里到真正开写之间别处改的，退回时要留住
-    const waited = d.gap()
     // 记书的那份原件不是地图资料：不参加分配，单独按笔记用途记下
     const bookDoc = a.book ? a.docs.find((x) => x.entry === a.book!.file) : undefined
     if (bookDoc) plan = { ...plan, puts: plan.puts.filter((x) => x.source !== bookDoc.id) }
@@ -425,9 +445,9 @@ export function useMapImport(d: Deps) {
       if (s) space.set(m.key, s)
     }
     if (plan.maps.length) for (const x of loose) { const m = asked.maps.find((y) => y.key === x.map)!; if (asked.maps.some((y) => plan.maps.some((z) => z.key === y.key) && ((y.parent && isKey(y.parent) && y.parent.key === m.key) || (x.scene && y.fvtt?.source === x.scene.source)))) res0.problems.push(said(m)) }
-    // 准备的这段时间里战役可能又变了：开写之前再核一遍，核完马上写，中间不等待
-    recheck()
+    // 准备的这段时间里战役可能又变了：先收好别处改的，再核一遍，核完马上写，中间不等待
     waited()
+    recheck()
     // ── 写 ──
     const before = d.snapshot()
     const res: PlaceResult = res0
@@ -560,8 +580,8 @@ export function useMapImport(d: Deps) {
       for (const scene of new Set(plan.puts.flatMap((x) => (x.as === 'data' && !isKey(x.map) ? [x.map.id] : [])))) {
         const sc = d.byId.value.get(scene), open = sc ? levelsOf(sc).filter((l) => readGeoref(pluginFlags(l).georef)?.source === OPEN_SPACE) : []
         if (!sc?.width || !sc.height || !open.length || !untouched(d.snapshot(), sc)) continue
-        const read = d.gap(), s = await spaceOf(svc, a, [], plan.puts.flatMap((x) => (x.as === 'data' && !isKey(x.map) && x.map.id === scene ? [x.source] : [])), { width: sc.width, height: sc.height })
-        read()
+        const size = { width: sc.width, height: sc.height }
+        const s = await d.pause(() => spaceOf(svc, a, [], plan.puts.flatMap((x) => (x.as === 'data' && !isKey(x.map) && x.map.id === scene ? [x.source] : [])), size))
         if (s?.georef?.crs) for (const l of open) await d.setLevelGeoref(scene, l._id, s.georef)
       }
       // 图片放到已有层级上当玩家版 / 新版本（B1-1）：只写那一层的玩家版字段 / 版本清单，图已在图片表里
@@ -587,8 +607,7 @@ export function useMapImport(d: Deps) {
       const uses = sourceUses(a, plan, { map: mapId, level: levelId, fvttMap: (k) => res.maps[k]!, baseItem, basesOf })
       // 随附资源：交给某份来源的文件进它的原件表和依赖；资源自己没有别的去处就不单独成来源（不写存档）
       const placed = a.docs.filter((x) => uses.has(x.id)).map((x) => ({ ...withResources(a, plan, x), uses: uses.get(x.id)! }))
-      const read = d.gap(), hosts = await joinTables(svc, a, placed, before, new Set(Object.values(res.maps)), res)
-      read()
+      const hosts = await d.pause(() => joinTables(svc, a, placed, before, new Set(Object.values(res.maps)), res))
       // 写之前核对：每个地图用途都指着真实存在的图和层级（临时编号不落存档）；进笔记库的、独立的表不挂图
       for (const s of placed) for (const u of s.uses.filter((x) => x.as !== 'notes' && !(x.as === 'table' && !x.scene))) {
         const sc = u.scene ? d.byId.value.get(u.scene) : undefined
@@ -773,7 +792,7 @@ export function useMapImport(d: Deps) {
   }
 
   return {
-    originals, loadOriginals, vttBatch, vttGuess, checkPlan, importStep: progress, sweep: release, analyzeFiles, analyzeBatch, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
+    originals, loadOriginals, vttBatch, vttGuess, checkPlan, claim, runPlan, importStep: progress, sweep: release, analyzeFiles, analyzeBatch, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
     cancelImport: () => { for (const c of running.values()) c.abort(new Error('已取消导入')) },
   }
 }

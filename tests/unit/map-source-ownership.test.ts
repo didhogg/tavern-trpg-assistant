@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getActivePinia, setActivePinia, type Pinia } from 'pinia'
-import { nextTick } from 'vue'
+import { nextTick, watch } from 'vue'
 import { bench } from '../helpers/map-bench'
 import { useAppStore } from '../../src/stores/app'
 import { useToastStore } from '../../src/stores/toast'
@@ -1054,5 +1054,89 @@ describe('返工验收', () => {
       const v = await view(b, noPin(), () => 'overwrite'); v.plan.vttNotes = true; await commit(b, v)
       expect((b.raw().journal as Row[])[0]!.pages.map((p: Row) => p.name)).toEqual(left)
     }
+  }, 60_000)
+
+  // ───── 返工指导 §7：最后三处 ─────
+  /** 导入走到某一步时，在下一次微任务里做一件别处的事（只做一次）。 */
+  const atStep = (b: B, step: string, act: () => unknown): Promise<unknown> => new Promise((ok, no) => {
+    mine(b); const off = watch(() => b.map.importStep?.step, (s) => { if (s !== step) return; off(); queueMicrotask(() => { mine(b); Promise.resolve(act()).then(ok, no) }) }, { flush: 'sync' })
+  })
+  const rename2 = (b: B, ids: string[]): (() => void) => () => { for (const [i, n] of ids.entries()) b.map.renameNoteAt(n, `等待时改的${i}`) }
+  it('R1 预览以后、开写以前别处改了笔记：旧确认拒绝，两篇的新标题和挂接都在，和改完那一刻一字不差；没多出撤销', async () => {
+    const { b, A } = await imported({ flat: true }), own = await ownMap(b)
+    const n = await b.map.createNote({ name: '守夜记' }), alone = await b.map.createNote({ name: '不相干的' }); b.map.attachScope(pinOf(A), n, 'whole')
+    const v = await view(b, noPin(), () => 'overwrite'); v.plan.vttNotes = true
+    let later!: Row; const toasts = useToastStore().toasts.length
+    const edit = atStep(b, '准备', () => { rename2(b, [n, alone])(); b.touch((m) => { m.scenes.find((s: Row) => s._id === own).walls[0].c = [5, 5, 6, 6] }); later = b.raw() })
+    await expect(b.map.tracked(() => b.map.placeAll({ packages: [], files: { analysis: v.a, plan: v.plan } }))).rejects.toThrow('又变了')
+    await edit
+    expect(b.raw()).toEqual(later)
+    expect((b.raw().journal as Row[]).map((j) => j.name)).toEqual(['等待时改的0', '等待时改的1'])
+    expect(b.map.heldRowsOf(pinOf(A))).toHaveLength(1); expect(useToastStore().toasts).toHaveLength(toasts)
+  }, 60_000)
+  it('R1 混着地图包、准备时别处改了：包退掉，别处改的留住', async () => {
+    const { b, A } = await imported({ flat: true }), bytes = await b.map.exportCampaign([{ id: A, base: true, notes: true, state: false }]), n = await b.map.createNote({ name: '守夜记' }); b.map.attachScope(pinOf(A), n, 'whole')
+    const pkg = (await b.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave')))!, v = await view(b, noPin(), () => 'overwrite')
+    // 只改名、不导入应该是什么样：先真改一次记下来，再放回去
+    const start = b.raw(); rename2(b, [n])(); const want = b.raw(); b.load(start)
+    const edit = atStep(b, '准备', rename2(b, [n]))
+    await expect(b.map.tracked(() => b.map.placeAll({ packages: [{ pkg, ids: [A] }], files: { analysis: v.a, plan: v.plan } }))).rejects.toThrow('又变了')
+    await edit; expect(b.raw()).toEqual(want)
+  }, 60_000)
+  it('R1 正常能过：另存期间别处改了另一张图，真的撤销后副本没了，那处改动还在', async () => {
+    const { b } = await imported({ flat: true }), own = await ownMap(b), v = await view(b, H({ flat: true, shift: 3 }), () => 'copy'), want = b.raw()
+    want.scenes.find((s: Row) => s._id === own).walls[0].c = [5, 5, 6, 6]
+    const edit = atStep(b, '准备', () => b.touch((m) => { m.scenes.find((s: Row) => s._id === own).walls[0].c = [5, 5, 6, 6] }))
+    const back = await b.map.tracked(() => b.map.placeAll({ packages: [], files: { analysis: v.a, plan: v.plan } })); await edit
+    expect(scenes(b)).toHaveLength(3); mine(b); back!()
+    expect(b.raw()).toEqual(want)
+  }, 60_000)
+
+  /** 两层同名「大厅层」，各放一段墙；bottoms = 层底高度（null = 原件没写）。 */
+  const twins = (ids: [string, string], bottoms: [number, number] | null, back = false, x = 0): In[] => {
+    const levels = ids.map((k, i) => ({ _id: k, name: '同名层', ...(bottoms ? { elevation: { bottom: bottoms[i], top: bottoms[i]! + 10 } } : {}) }))
+    return [file('twins.json', { ...hall({ flat: true }), name: '同名楼', levels: back ? levels.reverse() : levels, walls: ids.map((k, i) => ({ _id: id(`w${i}`), c: [i + x, 0, 9, 0], levels: [k] })), lights: [], tiles: [], notes: [], drawings: [] })]
+  }
+  it.each([['正序', false], ['反序', true]] as const)('R2 两层同名、新文件换了层号（%s）：不看先后，自己的墙留在底高 0 那层，预览写明去向，和落盘一样', async (_n, back) => {
+    const b = await started(); await put(b, twins(['a', 'b'], [0, 20])); const A = idOfName(b, '同名楼')
+    b.touch((m) => { m.scenes[0].walls.push({ _id: id('mywall'), c: [1, 1, 2, 2], levels: ['a'] }) })
+    const v = await view(b, twins(['xa', 'xb'], [0, 20], back, 5), () => 'overwrite'), plan = (await b.map.vttBatch(v.a, v.plan)).rows[0]!.plan!
+    expect([plan.blocked, plan.levels.get('a'), plan.levels.get('b')]).toEqual([undefined, 'xa', 'xb'])
+    expect(plan.notes.filter((x) => /去掉/.test(x)).join()).toMatch(/底高 0.*1 件.*底高 0/)
+    await commit(b, v)
+    const s = sceneOf(b, A)
+    expect(s.levels.map((l: Row) => [l._id, l.elevation.bottom]).sort()).toEqual([['xa', 0], ['xb', 20]])
+    expect((s.walls as Row[]).map((w) => [w._id, w.c, w.levels]).sort()).toEqual([[id('mywall'), [1, 1, 2, 2], ['xa']], [id('w0'), [5, 0, 9, 0], ['xa']], [id('w1'), [6, 0, 9, 0], ['xb']]])
+  }, 30_000)
+  it('R2 同名又没写高度（或一样近）：上面有自己的东西就拦下写明、零写入，另存能进；上面没有自己的东西照常覆盖；编号没变的照常配对', async () => {
+    const b = await started(); await put(b, twins(['a', 'b'], null)); const A = idOfName(b, '同名楼'), clean = b.raw()
+    b.touch((m) => { m.scenes[0].walls.push({ _id: id('mywall'), c: [1, 1, 2, 2], levels: ['a'] }) }); const before = b.raw()
+    const v = await view(b, twins(['xa', 'xb'], null), () => 'overwrite')
+    expect(v.rows[0]!.blocked).toMatch(/分不清.*同名层/); await expect(commit(b, v)).rejects.toThrow(/分不清/); same(b, before)
+    await commit(b, await view(b, twins(['a', 'b'], null, true, 5), () => 'overwrite'))
+    expect((sceneOf(b, A).walls as Row[]).find((w) => w._id === id('mywall'))!.levels).toEqual(['a'])
+    b.load(before); await commit(b, await view(b, twins(['xa', 'xb'], null), () => 'copy')); expect(scenes(b)).toHaveLength(2)
+    b.load(clean); await commit(b, await view(b, twins(['xa', 'xb'], null), () => 'overwrite')); expect(sceneOf(b, A).levels.map((l: Row) => l._id).sort()).toEqual(['xa', 'xb'])
+    // 高度写了，但两层一样近
+    const c = await started(); await put(c, twins(['a', 'b'], [10, 50])); c.touch((m) => { m.scenes[0].walls.push({ _id: id('mywall'), c: [1, 1, 2, 2], levels: ['a'] }) })
+    expect((await view(c, twins(['xa', 'xb'], [0, 20]), () => 'overwrite')).rows[0]!.blocked).toMatch(/分不清/)
+  }, 60_000)
+
+  it.each([['直接提交', false], ['界面那条路', true]] as const)('R3 同一批还没写完又提交一次（%s）：只写一份，另一次明确拒绝，不退掉第一份', async (_n, ui) => {
+    const { b } = await imported({ flat: true }), v = await view(b, H({ flat: true, shift: 3 }), () => 'copy'), had = (b.raw().sources as Row[]).length
+    const go = (): Promise<unknown> => { mine(b); return ui ? b.map.tracked(() => b.map.placeAll({ packages: [], files: { analysis: v.a, plan: v.plan } })) : b.map.placePlan(v.a, v.plan, { open: false }) }
+    const got = await Promise.allSettled([go(), go()])
+    expect(got.map((r) => r.status)).toEqual(['fulfilled', 'rejected']); expect(String((got[1] as PromiseRejectedResult).reason)).toMatch(/正在导入/)
+    expect(scenes(b)).toHaveLength(2); expect((b.raw().sources as Row[]).length).toBe(had + 1)
+    await expect(go()).rejects.toThrow(/已经导入过/)
+  }, 60_000)
+  it('R3 混着地图包、写到一半又提交一次：第一份完整，包也只进一份；失败后放开，还能重试', async () => {
+    const { b, A } = await imported({ flat: true }), bytes = await b.map.exportCampaign([{ id: A, base: true, notes: true, state: false }]), pkg = (await b.map.readMapPackage(new File([bytes as Uint8Array<ArrayBuffer>], 'x.trpgsave')))!
+    const v = await view(b, H({ flat: true, shift: 3 }), () => 'copy'), go = (): Promise<unknown> => { mine(b); return b.map.tracked(() => b.map.placeAll({ packages: [{ pkg, ids: [A] }], files: { analysis: v.a, plan: v.plan } })) }
+    atKernel(b, 1, () => { throw new Error('小窗没响应') }); const before = b.raw()
+    await expect(go()).rejects.toThrow('小窗没响应'); same(b, before)
+    let second!: Promise<unknown>; const again = atStep(b, '建地图', () => { second = go(); return second.catch((e: Error) => e.message) })
+    await go(); expect(await again).toMatch(/正在导入/)
+    expect(scenes(b)).toHaveLength(3)
   }, 60_000)
 })

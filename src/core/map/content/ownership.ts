@@ -469,21 +469,33 @@ export function planOverwrite(map: Row, target: string, originals: Originals, in
   for (const n of incoming.levels) { const hit = byFile.get(n.id); if (hit && free(hit)) { if (!n.files!.every((h) => filesAt(String(hit._id)).includes(h))) out.notes.push(`会更新：${n.name}`); pair(hit, n.id) } }
   const matched = new Set(paired.values())
   const left = incoming.levels.filter((n) => !matched.has(n.id)).filter((n) => { const hit = before.find((l) => l._id === n.id && free(l)); pair(hit, n.id); return !hit })
-  for (const n of left) { const hit = before.find((l) => l.name === n.name && free(l)); if (hit) { if (n.files) out.notes.push(`会更新：${n.name}`); pair(hit, n.id) } else out.notes.push(`会多出：${n.name || '没有名字的层'}`) }
+  // 剩下的按层名配：两边都只剩这一个叫这名字的才算；同名的分不出谁是谁，不看先后猜
+  const rest = before.filter(free), named = (l: Row): string => String(l.name ?? ''), sameName = (name: string): boolean => rest.filter((l) => named(l) === name).length === 1 && left.filter((n) => n.name === name).length === 1
+  for (const n of left) if (n.name && sameName(n.name)) { if (n.files) out.notes.push(`会更新：${n.name}`); pair(rest.find((l) => named(l) === n.name), n.id) }
+  const bottomOf = (l: Row): number | null => { const v = isRow(l.elevation) ? l.elevation.bottom : undefined; return v !== null && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : null }
+  /** 层名；有同名的带上底高，看得出是哪一层。 */
+  const say = (name: string, bottom: number | null, all: readonly string[]): string => `${name || '没有名字的层'}${bottom !== null && all.filter((x) => x === name).length > 1 ? `（底高 ${bottom}）` : ''}`
+  const olds = before.map(named), news = incoming.levels.map((n) => n.name), used = new Set(paired.values())
+  for (const n of left) if (!used.has(n.id)) out.notes.push(`会多出：${say(n.name, n.bottom, news)}`)
   for (const id of out.kept.levels) if (incoming.levels.some((n) => n.id === id)) levels.set(id, docId())
   // 新文件里没有的原件楼层：去掉；用户放在那层的东西挪到最近一层（按层底高度，没写高度按先后）
-  const height = (l: Row): number => { const v = isRow(l.elevation) ? l.elevation.bottom : undefined; return v !== null && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : before.indexOf(l) }
+  const lost: string[] = []
   for (const l of before) {
     const id = String(l._id)
     if (!mine.has(id) || paired.has(id)) continue
-    const far = (n: Incoming['levels'][number]): number => Math.abs((n.bottom ?? incoming.levels.indexOf(n)) - height(l))
+    const far = (n: Incoming['levels'][number]): number => Math.abs((n.bottom ?? incoming.levels.indexOf(n)) - (bottomOf(l) ?? before.indexOf(l)))
     const near = incoming.levels.reduce((a, b) => (far(b) < far(a) ? b : a))
+    // 两层一样近，或同名、又没写高度可比：往哪放说不准
+    const measured = bottomOf(l) !== null && incoming.levels.every((n) => n.bottom !== null), twin = olds.filter((x) => x === named(l)).length > 1 || news.filter((x) => x === named(l)).length > 1
+    const unsure = incoming.levels.length > 1 && (measured ? incoming.levels.filter((n) => far(n) === far(near)).length > 1 : twin)
     levels.set(id, near.id); out.dropped.push({ id, name: String(l.name ?? '') })
     const onIt = out.kept.objects.filter((k) => { const x = rows(scene[k.collection]).find((v) => v._id === k.id); return !!x && levelsOfObject(x).includes(id) }).length + ['layers', 'positions'].flatMap((k) => rows(map[k])).filter((x) => x.scene === target && x.level === id).length
-    out.notes.push(`会去掉：${String(l.name ?? '') || '没有名字的层'}${onIt ? `；你放在上面的 ${onIt} 件东西挪到「${near.name || '第一层'}」` : ''}`)
+    if (onIt && unsure) lost.push(`「${say(named(l), bottomOf(l), olds)}」上的 ${onIt} 件`)
+    out.notes.push(`会去掉：${say(named(l), bottomOf(l), olds)}${onIt && !unsure ? `；你放在上面的 ${onIt} 件东西挪到「${near.name ? say(near.name, near.bottom, news) : '第一层'}」` : ''}`)
   }
   out.levels = levels; out.paired = paired
   if (doubt.length) return done(`有些东西分不清归哪份来源，不能覆盖：${listed(doubt)}；可以另存为新`)
+  if (lost.length) return done(`你放在这几层上的东西，分不清该挪到新文件的哪一层，不能覆盖：${listed(lost)}；可以跳过或另存为新`)
   if (out.clash.length) return done(`图上有和新文件同编号的东西，覆盖后会混在一起，不能覆盖：${listed(out.clash.map((k) => labelOf(k.collection, rows(scene[k.collection]).find((x) => x._id === k.id)!)))}；可以另存为新`)
   return done()
 }
