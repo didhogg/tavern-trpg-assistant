@@ -1235,14 +1235,14 @@ export const useMapStore = defineStore('map', () => {
         importProgress.value = { step: '存底图', done: n, total: drafts.length }
         const srcs: Record<string, string> = {}
         for (const [key, img] of Object.entries(d.images)) {
-          const src = await pause(() => app.svc().assets.storeBytes(img.bytes, img.type))
+          const src = img.asset ?? await pause(() => app.svc().assets.storeBytes(img.bytes!, img.type))
           if (!src) throw new Error(`这个图片类型还不能存：${img.type}（${img.name}）`)
           srcs[key] = src
         }
         // 场景里别处引用的文件（图钉图标、图块、棋子）：存进图片表，等于原引用路径的字符串改指存下的那份（只换整串相等的，不动别的）
         const swap = new Map<string, string>()
         for (const [ref, img] of Object.entries(d.files ?? {})) {
-          const src = img.asset ?? await pause(() => app.svc().assets.storeBytes(img.bytes, img.type))
+          const src = img.asset ?? await pause(() => app.svc().assets.storeBytes(img.bytes!, img.type))
           if (!src) throw new Error(`这个图片类型还不能存：${img.type}（${img.name}）`)
           swap.set(ref, src)
         }

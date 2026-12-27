@@ -288,7 +288,7 @@ describe('FVTT 日志 / 冒险', () => {
 })
 
 describe('FVTT 场景自带网格 → 导入即已校准（D03-M3 T4 / D09 后端补齐）', () => {
-  const draftsOf = (scenes: Record<string, unknown>[]) => fvttDrafts(src({ reader: 'fvtt', entry: 'scenes.json', files: [file('scenes.json', 'f')] }), loaded([], { scenes: scenes.map((v) => ({ id: String(v._id), value: v })) }), async () => new Uint8Array())
+  const draftsOf = (scenes: Record<string, unknown>[]) => fvttDrafts(src({ reader: 'fvtt', entry: 'scenes.json', files: [file('scenes.json', 'f')] }), loaded([], { scenes: scenes.map((v) => ({ id: String(v._id), value: v })) }))
   it('有格宽、不是「无网格」：标 gridCalibrated，distance / units / shiftX / shiftY / color / alpha 与别的模块的 flags 原样', async () => {
     const scene = { _id: 'S1', name: '洞', grid: { type: 1, size: 140, distance: 10, units: 'm', color: '#112233', alpha: 0.4 }, shiftX: 12, shiftY: -4, flags: { other: { keep: 1 } } }
     const [d] = await draftsOf([scene])
@@ -309,7 +309,7 @@ describe('FVTT 场景自带网格 → 导入即已校准（D03-M3 T4 / D09 后�
 
 describe('FVTT 只有图块、没有整张背景的场景（5B0：有效场景能入库，对象与资源依赖原样）', () => {
   const tile = { _id: 't1', x: 100, y: 200, width: 300, height: 150, rotation: 30, alpha: 0.5, hidden: false, texture: { src: 'tex/floor.png' } }
-  const withDeps = (files: ReturnType<typeof file>[], scenes: Record<string, unknown>[]) => fvttDrafts(src({ reader: 'fvtt', entry: 'scenes.json', files: [file('scenes.json', 'f'), ...files] }), loaded([], { scenes: scenes.map((v) => ({ id: String(v._id), value: v })) }), async () => new Uint8Array([7]))
+  const withDeps = (files: ReturnType<typeof file>[], scenes: Record<string, unknown>[]) => fvttDrafts(src({ reader: 'fvtt', entry: 'scenes.json', files: [file('scenes.json', 'f'), ...files] }), loaded([], { scenes: scenes.map((v) => ({ id: String(v._id), value: v })) }))
   it('没有 background、levels 为空：照样出草稿；图块的位置 / 尺寸 / 旋转 / 透明度原样，图块用到的图片文件随场景存下，不写「底图没选进来」', async () => {
     const [d] = await withDeps([file('tex/floor.png', 'a')], [{ _id: 'S', name: '拼图场景', levels: [], walls: [], tiles: [tile] }])
     expect(d!.data.tiles).toEqual([tile])

@@ -103,11 +103,11 @@ describe('A5 资源与失败', () => {
   it('批次里第二张失败：地图整段退回；原件留着好重导，取消时清干净', async () => {
     const b = await bench({})
     const empty = await state(b)
-    // 拦类方法：拿实例要看「当前 pinia」，别的台子残留的计时器会把它切走
-    const { AssetUrls } = await import('../../src/core/files/asset-urls'), real = AssetUrls.prototype.storeBytes
     const { a, plan } = await planOf(b, two())
+    // 建第二张场景时失败（底图直接用已存文件，不再另走存图那一步）
+    const { useAppStore } = await import('../../src/stores/app'), { session } = await (useAppStore().svc() as any).backend.kernel.session(), real = session.call
     let n = 0
-    const spy = vi.spyOn(AssetUrls.prototype, 'storeBytes').mockImplementation(async function (this: any, ...args: any[]) { if (++n === 2) throw new Error('第二张写不下'); return (real as any).apply(this, args) })
+    const spy = vi.spyOn(session, 'call').mockImplementation(async (...args: any[]) => { if (args[0] === 'mapScene' && ++n === 2) throw new Error('第二张写不下'); return real(...args) })
     await expect(b.map.placePlan(a, plan, { open: false })).rejects.toThrow('第二张写不下')
     spy.mockRestore()
     expect(b.raw()).toEqual(empty[0])

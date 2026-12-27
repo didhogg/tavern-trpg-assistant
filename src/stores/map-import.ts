@@ -5,7 +5,7 @@
 import type { BookImport } from '../core/map/book-cut'
 import { planTables, tableFiles } from '../core/map/content/plan-tables'
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
-import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, mapBlockOf, backgroundOf, levelsOf, pluginFlags, type MapView, type SceneData } from '../core/map/data'
+import { DEFAULT_ATLAS_ID, DEFAULT_ATLAS_NAME, MAP_FLAG, mapBlockOf, backgroundOf, levelsOf, pluginFlags, type MapView, type SceneData } from '../core/map/data'
 import { analyzeLocation, type LocationAccess } from '../core/map/content/locations'
 import { browserNet, fetchBytes } from '../core/map/content/net'
 import { sniffImageMime } from '../core/files/images'
@@ -16,6 +16,11 @@ import { handTo, joinExisting, type ExistingHost } from '../core/map/content/joi
 import type { HostHint } from '../core/map/content/relate-tables'
 import { buildPlan } from '../core/map/content/build-tree'
 import { prepareInputs } from '../core/map/content/archive'
+import { analyzeFoundry } from '../core/map/content/foundry-package'
+import { alreadyThere, packBundle, type PackBundle, packJournal, repinScene, sourcePaths } from '../core/map/content/foundry-import'
+import { packPath } from '../core/map/content/foundry-inputs'
+import { levelReader, LEVEL_WORKER } from '../core/map/sources/foundry-db/client'
+import type { LevelReader } from '../core/map/sources/readers/foundry-db'
 import { fvttDrafts, fvttJournal, fvttJournalFolders, uvttDraft } from '../core/map/content/vtt'
 import type { MapContentService } from '../core/map/content/service'
 import { boundsOf } from '../core/map/layers'
@@ -48,6 +53,8 @@ import { planView, validatePlan, type AutoTarget, type ImportPlan, type PlanLeve
 export type { AutoTarget, ImportPlan, PlanView } from '../core/map/content/plan'
 
 interface Deps {
+  /** 读新版 Foundry 合集的办法；不给 = 起插件带的后台线程。 */
+  level?: LevelReader
   svc: () => MapContentService | undefined
   bytes: (f: OriginalFile) => Promise<Uint8Array>
   byId: ComputedRef<Map<string, SceneData>>
@@ -183,10 +190,13 @@ export function useMapImport(d: Deps) {
     signal?.throwIfAborted()
     progress.value = null
     if (!prepared.inputs.length) return { analysis: null, packages: prepared.packages, refused: prepared.refused }
-    // 模组的识别还没接上（下一步）：这里先照旧全部取出来
-    const all: ImportInput[] = []
-    for (const x of prepared.inputs) { signal?.throwIfAborted(); all.push('file' in x ? x : { path: x.path, file: await x.blob() }) }
-    const a = await analyzeFiles(all, signal)
+    const a = await batch(signal, async (svc, on, sig, onFail) => {
+      on('认模组包', 0, 1)
+      const found = await analyzeFoundry(prepared.inputs, { level: d.level ?? levelReader(svc.fileUrl(LEVEL_WORKER)), ...(sig ? { signal: sig } : {}) })
+      const got = await analyzeImport(svc, found.loose, on, sig, onFail, { packs: found.packages.map((p) => packBundle(p)) })
+      // 没认成模组的原因（只有清单、世界存档…）照实写
+      return { ...got, problems: [...found.issues.map((i) => i.reason), ...got.problems] }
+    })
     return { analysis: { ...a, ...(prepared.refused.length ? { refused: prepared.refused } : {}), ...(prepared.archives.length ? { archives: prepared.archives } : {}) }, packages: prepared.packages, refused: prepared.refused }
   }
 
@@ -337,6 +347,60 @@ export function useMapImport(d: Deps) {
     placing.add(a.batch)
     return () => { placing.delete(a.batch) }
   }
+  /** 场景来源引用的写法 → 它在原件表里的路径。 */
+  const packRefs = (a: ImportAnalysis, source: string): Record<string, string> => {
+    const pack = a.packs?.get(source)
+    return pack ? Object.fromEntries(Object.entries(pack.part.refs).map(([raw, path]) => [raw, packPath(pack.bundle.id, path)])) : {}
+  }
+  /** 同一个模组里一样的那批日志已经在笔记库里：这次不放。没有要改的交回原计划。 */
+  function withoutRepeatedNotes(a: ImportAnalysis, plan: ImportPlan): ImportPlan {
+    if (!a.packs) return plan
+    const have = readSources(d.snapshot()).sources, block = blockNow()
+    const journal = (Array.isArray(block.journal) ? block.journal : []) as Array<{ flags?: Record<string, { sourceDoc?: unknown }> }>
+    const puts = plan.puts.filter((p) => !(p.as === 'notes' && a.packs!.has(p.source) && alreadyThere(a.docs.find((x) => x.id === p.source)!, have, 'notes', (id) => journal.some((j) => j.flags?.[MAP_FLAG]?.sourceDoc === id))))
+    return puts.length === plan.puts.length ? plan : { ...plan, puts }
+  }
+  /** 这次要一起写的「其余资料」：同包有东西落地（或包里只有它），而且战役里还没有一样的一份。 */
+  function packExtras(a: ImportAnalysis, used: ReadonlySet<string>): string[] {
+    const have = readSources(d.snapshot()).sources
+    return [...(a.packs ?? [])].flatMap(([id, x]) => {
+      if (x.part.kind !== 'extras') return []
+      const mates = [...a.packs!].filter(([other, y]) => y.bundle === x.bundle && other !== id)
+      if (mates.length && !mates.some(([other]) => used.has(other))) return []
+      return alreadyThere(a.docs.find((y) => y.id === id)!, have, 'pack', () => true) ? [] : [id]
+    })
+  }
+  /**
+   * 模组包确认时才存文件：一次解一份、存一份。存好的写进各来源的原件表和依赖，读取缓存按新依赖重建。
+   * 存进去的记在这一批名下，没用上的和取消时照旧清掉。
+   */
+  async function storePackFiles(a: ImportAnalysis, plan: ImportPlan, svc: MapContentService, signal?: AbortSignal): Promise<void> {
+    if (!a.packs) return
+    const used = new Set([...plan.maps.flatMap((m) => (m.fvtt ? [m.fvtt.source] : [])), ...plan.puts.map((p) => p.source)])
+    const want = [...[...used].filter((id) => a.packs!.has(id)), ...packExtras(a, used)]
+    const todo = new Map(want.flatMap((id) => { const { bundle, part } = a.packs!.get(id)!; return sourcePaths(bundle, part).map((path, i) => [path, bundle.files.get(part.files[i]!)!] as const) }))
+    const stored = new Map<string, OriginalFile>()
+    let done = 0
+    for (const [path, file] of todo) {
+      signal?.throwIfAborted()
+      progress.value = { step: '存文件', done: done++, total: todo.size }
+      const got = await svc.reader().ingest([{ path, file: await file.blob() }])
+      a.fresh.push(...got.added)
+      if (!got.files[0]) throw new Error(`「${path}」读不出来：${got.unreadable[0]?.reason ?? ''}`)
+      stored.set(path, got.files[0])
+    }
+    for (const id of want) {
+      const at = a.docs.findIndex((x) => x.id === id), doc = a.docs[at]!, { bundle, part } = a.packs.get(id)!
+      const paths = sourcePaths(bundle, part), entry = doc.files.find((f) => f.path === doc.entry)!
+      a.docs[at] = { ...doc, files: [entry, ...paths.map((p) => stored.get(p)!)], deps: paths }
+    }
+    for (const id of want) {
+      const x = a.docs.find((y) => y.id === id)!, st = await svc.state(x, a.docs, { build: true })
+      if (!st.read.ok) throw new Error(`「${x.name}」没读成：${st.read.reason}`)
+      a.loaded[id] = await svc.open(x, a.docs)
+    }
+    progress.value = null
+  }
   /** 整批写之前先核一遍（混着地图包一起导时，包写进去以前就要核）。 */
   async function checkPlan(a: ImportAnalysis, p: ImportPlan): Promise<void> { approve(p, await vttBatch(a, p)) }
 
@@ -372,13 +436,19 @@ export function useMapImport(d: Deps) {
     const kept = vtt.flatMap((x) => (x.action === 'skip' && x.existing && x.scene ? [{ source: x.scene.source, was: x.scene.id, now: x.existing }] : []))
     // 跳过的那张分不清是战役里哪一张：指向它的不接，原来写的编号留着，照实说
     const loose = vtt.filter((x) => x.action === 'skip' && !x.existing), said = (m: PlanMap): string => `「${m.name}」跳过了，又分不清是战役里的哪一张：这次新导入的图里指向它的上下级和传送没有接上`
+    // 同一个模组里一样的日志已经在了：不再放一遍
+    const deduped = withoutRepeatedNotes(a, plan)
+    const repeated = deduped !== plan
+    plan = deduped
     // 全部跳过：一个字不写，这批新存的原件清掉
-    if (vtt.length && nothingToWrite(plan)) {
+    if ((vtt.length || repeated) && nothingToWrite(plan)) {
       await discardAnalysis(a)
       return { first: null, maps: {}, levels: {}, atlases: {}, sources: [], dropped: [], problems: [] }
     }
     const problems = check(a, plan)
     if (problems.length) throw new Error(`导入计划有问题：${problems.join('；')}`)
+    // 模组包：这次要落地的来源用到的文件，现在才逐份解出来存好
+    await storePackFiles(a, plan, svc, opts.signal)
     const doc = (id: string): SourceDoc => a.docs.find((x) => x.id === id)!
     const imageOf = (id: string): ImageImport => sourceCan(a, doc(id)).image!
     const isImage = (id: string): boolean => !!sourceCan(a, doc(id)).image
@@ -404,18 +474,35 @@ export function useMapImport(d: Deps) {
     for (const m of plan.maps) { const u = levelsFor(m).filter((l) => l.uvtt); if (u.length) uvtt.set(m.key, await uvttOf(a, u.map((l) => l.uvtt!))) }
     const fvtt = new Map<string, SceneDraft[]>()
     // 场景草稿：建成图的场景，和只当玩家版用的场景（单选玩家版时它的来源里没有别的场景建图）
-    for (const id of new Set([...plan.maps.flatMap((m) => (m.fvtt ? [m.fvtt.source] : [])), ...plan.puts.flatMap((x) => (x.as === 'player' ? [x.source] : []))])) fvtt.set(id, await fvttDrafts(doc(id), await svc.withItem(a.loaded[id]!, 'scenes'), d.bytes))
+    for (const id of new Set([...plan.maps.flatMap((m) => (m.fvtt ? [m.fvtt.source] : [])), ...plan.puts.flatMap((x) => (x.as === 'player' ? [x.source] : []))])) fvtt.set(id, await fvttDrafts(a.docs.find((x) => x.id === id)!, await svc.withItem(a.loaded[id]!, 'scenes'), packRefs(a, id)))
     const journal: Array<{ source: string; entries: Record<string, unknown>[]; folders: Record<string, unknown>[] }> = []
+    /** 模组日志：记录号 → 这次交给笔记库的编号（图钉照它改指）。 */
+    const noteOf = new Map<PackBundle, Map<string, string>>()
     for (const put of plan.puts) if (put.as === 'notes') {
+      const pack = a.packs?.get(put.source)
+      if (pack) {
+        const x = a.docs.find((y) => y.id === put.source)!, raw = JSON.parse(pack.part.json) as { journal: Record<string, unknown>[] }
+        const got = packJournal(raw.journal, pack.bundle.notes, pack.bundle, (path) => x.files.find((f) => f.path === packPath(pack.bundle.id, path))?.asset)
+        noteOf.set(pack.bundle, got.idOf)
+        journal.push({ source: put.source, entries: got.entries, folders: got.folders })
+        continue
+      }
       const l = await svc.withItem(a.loaded[put.source]!, 'journal')
       journal.push({ source: put.source, entries: fvttJournal(l), folders: l.items.some((i) => i.key === 'folders') ? fvttJournalFolders(await svc.withItem(l, 'folders')) : [] })
     }
     /** 日志收进和地图同名的文件夹；这份来源一次带来好几张图的，用地图集的名字；放进默认地图集的（几份冒险都在那里，分不清是哪份的）、没带图的，用文件名。 */
     const homeOf = (source: string): string => {
+      const pack = a.packs?.get(source)
+      if (pack) return pack.bundle.title
       const own = plan.maps.filter((m) => m.fvtt?.source === source), mine = own.length ? own : plan.maps
       if (mine.length === 1) return mine[0]!.name
       const at = mine[0]?.atlas, home = !at ? undefined : isKey(at) ? plan.atlases.find((x) => x.key === at.key)?.name : at.id === DEFAULT_ATLAS_ID ? undefined : d.view.value.folders.find((f) => f._id === at.id)?.name
       return (home === DEFAULT_ATLAS_NAME ? undefined : home) ?? doc(source).name.replace(/\.[^.]+$/, '')
+    }
+    // 模组的图钉按作者写的关系指到那一篇
+    for (const [id, list] of fvtt) {
+      const pack = a.packs?.get(id)
+      if (pack?.part.uid) fvtt.set(id, list.map((x) => ({ ...x, data: repinScene(x.data, pack.bundle.pins.get(pack.part.uid!), noteOf.get(pack.bundle) ?? new Map()) })))
     }
     // 场景 / 日志里内嵌的带密钥地址（不分字段：底图、玩家版、图块、图钉图片、正文里的图）：导入时取一次存成本机原件，草稿里改指本机原件；
     //   取不到或不是图片 = 这次整批不落地（不写带密钥的地址，也不留半张图）。原件本身不改（导出时另有一道：原件里写着密钥 = 不许带出去）
@@ -608,11 +695,12 @@ export function useMapImport(d: Deps) {
       }
       // 来源记录：每条来源的用途 = 它被分配到的地方；工程的依赖跟着工程的数据用途走；一处都没分配 = 不写
       const uses = sourceUses(a, plan, { map: mapId, level: levelId, fvttMap: (k) => res.maps[k]!, baseItem, basesOf })
+      for (const id of packExtras(a, new Set(uses.keys()))) uses.set(id, [{ as: 'pack' }])
       // 随附资源：交给某份来源的文件进它的原件表和依赖；资源自己没有别的去处就不单独成来源（不写存档）
       const placed = a.docs.filter((x) => uses.has(x.id)).map((x) => ({ ...withResources(a, plan, x), uses: uses.get(x.id)! }))
       const hosts = await d.pause(() => joinTables(svc, a, placed, before, new Set(Object.values(res.maps)), res))
       // 写之前核对：每个地图用途都指着真实存在的图和层级（临时编号不落存档）；进笔记库的、独立的表不挂图
-      for (const s of placed) for (const u of s.uses.filter((x) => x.as !== 'notes' && !(x.as === 'table' && !x.scene))) {
+      for (const s of placed) for (const u of s.uses.filter((x) => x.as !== 'notes' && x.as !== 'pack' && !(x.as === 'table' && !x.scene))) {
         const sc = u.scene ? d.byId.value.get(u.scene) : undefined
         if (!sc || (u.level && !levelsOf(sc).some((x) => x._id === u.level))) throw new Error(`「${s.name}」要挂的地图或层级没建出来`)
       }

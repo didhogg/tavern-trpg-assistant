@@ -2,6 +2,7 @@
 //   每条来源从原件建读取缓存 → 逐层写清 已保存 / 已读取 / 可显示 / 缺依赖 / 限制；然后由调用方（地图 store）按「放到哪里」落地。
 //   这里不建场景、不写存档：只交回分析结果和「怎么放」的方案（纯数据），落地时 store 用已有的建图 / 加层 / 换底图动作 + 写来源记录。
 //   谁都不认得的文件也照样保存成一条「没有读取器」的来源（原件随存档 / 地图包带走），不丢、不冒充读出来了。
+import { packInputs, packRelations, type PackBundle, type PackSourceRef } from './foundry-import'
 import type { BookImport } from '../book-cut'
 import type { Bounds } from '../layers'
 import { docId } from '../ids'
@@ -47,6 +48,8 @@ export interface ImportAnalysis {
   archives?: Array<{ path: string; entries: number }>
   /** 界面线程读到的东西（SVG 形状、视频尺寸、WMTS 说明），按来源编号：确认导入时带着新依赖再建一次缓存要用。 */
   hints?: Record<string, PageHint>
+  /** 模组包来的来源（来源编号 → 它是包里哪一部分）：确认时照它存文件。 */
+  packs?: Map<string, PackSourceRef>
   problems: string[]
 }
 
@@ -60,7 +63,7 @@ export interface VttContent { scenes: Array<{ id: string; name: string; levels: 
 export const NO_READER = 'none'
 
 /** 这一批从哪里来：来源位置记到每份来源上。认关系要用，所以分析开始时就给。 */
-export interface Origin { location?: SourceLocation; book?: BookImport }
+export interface Origin { location?: SourceLocation; book?: BookImport; /** 这批里的模组包：它们的来源直接给定，不走认格式。 */ packs?: readonly PackBundle[] }
 
 /** 导入出错时写明停在哪一步（保存原件 / 认格式 / 读取），原因照原话；取消不改写。 */
 async function atStep<T>(step: string, run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -83,6 +86,8 @@ export async function analyzeImport(svc: MapContentService, inputs: readonly Imp
 
 async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[], onStep: ((step: string, done: number, total: number) => void) | undefined, signal: AbortSignal | undefined, seen: { added: string[] }, origin: Origin = {}): Promise<ImportAnalysis> {
   const batch = docId()
+  const given = (origin.packs ?? []).flatMap((bundle) => bundle.parts.map((part) => ({ bundle, part })))
+  if (origin.packs?.length) inputs = [...inputs, ...origin.packs.flatMap(packInputs)]
   onStep?.('保存原始文件', 0, inputs.length)
   const { files, added, unreadable } = await atStep('保存原始文件', () => svc.reader().ingest(inputs.map((x) => ({ path: x.path, file: x.file }))), signal)
   seen.added = added
@@ -91,12 +96,19 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
   if (!files.length && unreadable.length) throw new Error(`「保存原始文件」这一步没成功：${unreadable.length} 个文件都读不到（访问失败，不是格式不支持）。${unreadable.slice(0, 3).map((u) => `「${u.path}」${u.reason}`).join('；')}`)
   const unreadNote = unreadable.map((u) => `读不到文件「${u.path}」（访问失败，不是格式不支持）：${u.reason}`)
   onStep?.('认格式', 0, 1)
-  const claim = await atStep('认格式', () => svc.reader().claim(files), signal)
+  const fromPack = new Set(given.map((x) => x.part.entry))
+  const claim = await atStep('认格式', () => svc.reader().claim(files.filter((x) => !fromPack.has(x.path))), signal)
   const records: SourceRecord[] = [...claim.sources, ...claim.unread.map((p): SourceRecord => ({ id: crypto.randomUUID(), reader: NO_READER, entry: p, deps: [], open: {}, uses: [], view: {} }))]
   // 工程引用的文件：既当工程的依赖，也各自一条来源，指回工程（不单独挂到图上，图上只显示工程的图层）
   const parentOf = new Map<string, string>()
   for (const s of records) if (s.reader === 'qgis') for (const d of s.deps) for (const x of records) if (x !== s && x.entry === d) parentOf.set(x.id, s.id)
   const docs = records.map((s) => sourceDoc(origin.location ? { ...s, location: origin.location } : s, files, batch, parentOf.has(s.id) ? { parent: parentOf.get(s.id)! } : {}))
+  const packs = new Map<string, PackSourceRef>()
+  for (const { bundle, part } of given) {
+    const id = crypto.randomUUID(), doc = sourceDoc({ id, reader: part.kind === 'extras' ? 'fvtt-pack' : 'fvtt', entry: part.entry, deps: [], open: {}, uses: [], view: {} }, files, batch, { name: part.name })
+    docs.push({ ...doc, package: { id: bundle.id, version: bundle.version, title: bundle.title, ...(part.uid ? { uid: part.uid } : {}) } })
+    packs.set(id, { bundle, part })
+  }
   // 只有界面线程读得到的（视频尺寸、SVG 形状、WMTS 说明）：建缓存时随请求带过去
   const hints: Record<string, PageHint> = {}
   for (const d of docs) {
@@ -147,9 +159,10 @@ async function analyzeCore(svc: MapContentService, inputs: readonly ImportInput[
   const facts: Record<string, ImportFact> = {}
   for (const st of states) if (!docs.find((x) => x.id === st.id)?.parent) facts[st.id] = await factOf(svc, st, loaded[st.id])
   signal?.throwIfAborted()
-  const out: ImportAnalysis = { batch, files, docs, states, loaded, vtt, facts, hints, fresh: added, ...(origin.book ? { book: origin.book } : {}), ...(unreadable.length ? { unreadable } : {}), problems: [...unreadNote, ...claim.problems] }
+  const out: ImportAnalysis = { batch, files, docs, states, loaded, vtt, facts, hints, fresh: added, ...(origin.book ? { book: origin.book } : {}), ...(unreadable.length ? { unreadable } : {}), problems: [...unreadNote, ...claim.problems, ...(origin.packs ?? []).flatMap((b) => b.problems)], ...(packs.size ? { packs } : {}) }
   onStep?.('对位置', 0, 1)
   const eyes = typeof document === 'undefined' ? undefined : browserEyes(out, inputs, svc.reader(), signal)
   out.relations = await atStep('对位置', () => relationsOf(out, async (source, item) => ((await svc.withItem(loaded[source]!, item)).objects.get(item) ?? []).map((o) => o.value), eyes), signal)
+  for (const bundle of origin.packs ?? []) packRelations(out.relations, bundle, (entry) => docs.find((x) => x.entry === entry)!.id)
   return out
 }

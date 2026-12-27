@@ -35,15 +35,15 @@ export interface Kept { file: string; path: string; why?: string }
 export interface SceneDraft {
   name: string
   data: Record<string, unknown>
-  /** 楼层编号 → 这层底图（存进图片表后写进 level.background.src）。 */
-  images: Record<string, { bytes: Uint8Array; type: string; name: string }>
+  /** 楼层编号 → 这层底图（存进图片表后写进 level.background.src）。asset = 原件已经存好，直接指过去；没有它才给字节。 */
+  images: Record<string, { bytes?: Uint8Array; asset?: string; type: string; name: string }>
   /** 输入的第 n 份文件落在第几层（同一层几份落在同一层）；落地时把来源用途对到楼层用。 */
   fileLevels?: number[]
   /** 同一层楼的其余版本（楼层编号 → 它们的名字和底图，第一个版本的底图在 images 里）：存图后写进这层的 flags 版本清单（versions.ts）。 */
   versionImages?: Record<string, { first: DraftVersion; others: Array<DraftVersion & { image: DraftImage }> }>
   /** 场景里别处引用的文件（图钉图标、图块、棋子：原引用路径 → 同批选进来的那份）：存进图片表后，场景里等于这个路径的引用改指存下的那份。 */
   /** asset = 原件已经按原扩展名存好（声音这类不是图片的）：直接指过去，不再当图片存。 */
-  files?: Record<string, { bytes: Uint8Array; type: string; name: string; asset?: string }>
+  files?: Record<string, { bytes?: Uint8Array; type: string; name: string; asset?: string }>
   /** 每层楼的第几层（同一层的几份同一个数）：官方 Level 高度按它往上叠。没有 = 不改高度。 */
   floors?: number[]
   /** 光源编号 → 照亮几格：dim / bright 要乘官方每格距离（grid.distance，洗过才知道），交结算小窗洗时换算。 */

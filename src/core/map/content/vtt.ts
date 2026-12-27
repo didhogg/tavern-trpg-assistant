@@ -36,11 +36,13 @@ export async function uvttDraft(docs: readonly SourceDoc[], bytes: Bytes): Promi
 }
 
 /** FVTT 场景来源（单独的场景导出 / 冒险里的场景）→ 场景草稿；楼层底图按文件名对同一批的图片。loaded 要已读出 scenes 这一项（MapContentService.withItem）。 */
-export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, bytes: Bytes): Promise<SceneDraft[]> {
+export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, refs: Readonly<Record<string, string>> = {}): Promise<SceneDraft[]> {
   // 场景引用的底图 = 认领时认成这条来源依赖的图片（json.ts fvttBackgrounds）
   const deps = d.files.filter((f) => f.path !== d.entry)
   // 引用先按完整路径对，再按文件名对（同名不同路径的几份 = 按文件名分不清，不乱配）：和图块「原件依据」（tile-origin.ts）同一条规则
-  const fileOf = fileResolver(deps)
+  const byName = fileResolver(deps)
+  // 模组包里的引用已经认好了（refs = 原文写法 → 原件表里的路径），不再按文件名猜
+  const fileOf = (ref: string): OriginalFile | undefined => { const at = refs[ref]; return at ? deps.find((f) => f.path === at) : byName(ref) }
   const out: SceneDraft[] = []
   for (const o of loaded.objects.get('scenes') ?? []) {
     const raw = structuredClone(o.value) as Record<string, unknown>
@@ -63,7 +65,7 @@ export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, bytes: Byte
     for (const { key, src } of srcs) {
       if (/^(trpg-asset\/|https?:|data:)/.test(src)) continue
       const img = fileOf(src)
-      if (img) draft.images[key] = { bytes: await bytes(img), type: img.mime, name: img.name }
+      if (img && /^(image|video)\//.test(img.mime)) draft.images[key] = { asset: img.asset, type: img.mime, name: img.name }
       else draft.notes.push(`底图 ${src} 是 FVTT 世界里的文件，没一起选进来，导入后在楼层上换底图`)
     }
     // 图钉图标、图块、棋子引用的文件：同批选进来了就存下、改指；没选进来照实写（引用原样留着，FVTT 里显示缺图）
@@ -71,7 +73,7 @@ export async function fvttDrafts(d: SourceDoc, loaded: LoadedSource, bytes: Byte
     for (const r of fvttFileRefs(raw).filter((x) => x.where !== 'background')) {
       if (draft.files?.[r.src]) continue
       const f = fileOf(r.src)
-      if (f) (draft.files ??= {})[r.src] = /^(image|video)\//.test(f.mime) ? { bytes: await bytes(f), type: f.mime, name: f.name } : { bytes: new Uint8Array(0), type: f.mime, name: f.name, asset: f.asset }
+      if (f) (draft.files ??= {})[r.src] = { type: f.mime, name: f.name, asset: f.asset }
       else missing.add(`${REF_NAMES[r.where]} ${r.src}`)
     }
     if (raw.playlist || raw.playlistSound) draft.notes.push('场景指着的播放列表目标不在这份文件里，编号原样保留')
