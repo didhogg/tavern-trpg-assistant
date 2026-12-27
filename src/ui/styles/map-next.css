@@ -596,6 +596,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-import__again { margin-right: auto; }
 .mn-prev { display: grid; gap: var(--sp-2); }
 .mn-prev__tree { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; border: var(--border) solid var(--line); border-radius: var(--r-md); }
+.mn-pick .mn-prev__tree { max-height: none; overflow: visible; border: 0; }
 .mn-prev__row { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 2px var(--sp-2) 2px calc(var(--sp-2) + var(--d, 0) * 16px); color: var(--text); font-size: var(--fs-sm); }
 .mn-prev__row.is-atlas { font-weight: var(--fw-medium); background: var(--bg-sunk); }
 .mn-prev__row.is-file { color: var(--text2); }

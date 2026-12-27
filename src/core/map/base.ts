@@ -1,6 +1,6 @@
 // 底图种类登记表 + 底图和数据对不对得上（P8 UNIT 3，执行文档 §2；驾驶员 12-12：对不上的数据不画、横幅报错、地图树感叹号）。
 // 一层楼的底图：官方 level.background.src = 图片；level.flags["trpg-assistant"].tiles = 瓦片（旧存档）。
-// 每种底图登记它能画哪种坐标；认不出的底图（例：视频、3D、以后的新格式）什么都不画。
+// 每种底图登记它能画哪种坐标；认不出的底图（例：3D、以后的新格式）什么都不画。视频底图按图片的地图空间走（video = true，画布改用视频元素）。
 import type { LevelData } from './data'
 import { backgroundOf, pluginFlags } from './data'
 import type { LevelTiles } from './layer-types'
@@ -12,7 +12,8 @@ import { crsConverter } from './crs'
 
 export type MapBase =
   | { kind: 'none' }
-  | { kind: 'image'; src: string; georef?: Georef }
+  /** video = 这张「图」是一段视频（场景自带的动态底图）：地图空间和图片一样，画布改用视频元素播。 */
+  | { kind: 'image'; src: string; georef?: Georef; video?: true }
   | { kind: 'tiles'; tiles: LevelTiles }
   /** 没有底图图片、但楼层有地理配准（F3：只有数据的导入）：空白画布按数据坐标画。 */
   | { kind: 'canvas'; georef: Georef }
@@ -35,9 +36,8 @@ export function baseOf(level: LevelData | null, opts: { official?: boolean } = {
   if (tiles && typeof tiles === 'object') return { kind: 'tiles', tiles: tiles as LevelTiles }
   const src = opts.official ? backgroundOf(level) : shownBackgroundOf(level) // 有层级版本 = 当前版本的底图（versions.ts）
   if (!src) { const g = readGeoref(pluginFlags(level).georef); return g ? { kind: 'canvas', georef: g } : { kind: 'none' } }
-  if (VIDEO.test(src)) return { kind: 'unknown', label: '视频底图' }
   const georef = readGeoref(pluginFlags(level).georef)
-  return { kind: 'image', src, ...(georef ? { georef } : {}) }
+  return { kind: 'image', src, ...(georef ? { georef } : {}), ...(VIDEO.test(src) ? { video: true as const } : {}) }
 }
 /**
  * 这一层实际的底图（把「底图在来源里」也算进去）：楼层本身没有底图图片、没有配准，但层上挂着瓦片 / 视频 / 栅格底图来源时，是一张像素平面（kind image、没有配准）；
@@ -54,6 +54,7 @@ const kindOf = (b: MapBase): BaseKind | null => MAP_BASE_KINDS.find((k) => k.tes
 export function baseLabel(b: MapBase): string {
   if (b.kind === 'none') return '没有底图'
   if (b.kind === 'unknown') return b.label
+  if (b.kind === 'image' && b.video) return '视频底图'
   return kindOf(b)?.label ?? (b.kind === 'tiles' ? `瓦片（${b.tiles.projection ?? '格子'}）` : '图片')
 }
 const SPACE_LABEL: Record<LayerSpace, string> = { px: '像素坐标', lnglat: '经纬度坐标' }

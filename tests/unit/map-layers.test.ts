@@ -3,7 +3,7 @@ import { areaPathOf } from '../../src/core/map/relations'
 import { describe, expect, it } from 'vitest'
 import { foldersOf } from '../../src/core/map/folders'
 import { deleteFeatures, deleteLayer, featureName, featureTo, layersOn, placeChain, putLayers, readLayers, setFeatureProps, type LayerInput } from '../../src/core/map/layers'
-import { baseOf, drawState } from '../../src/core/map/base'
+import { baseLabel, baseOf, drawState } from '../../src/core/map/base'
 import { deleteScene } from '../../src/core/map/ops'
 import { MAP_FLAG, type LevelData } from '../../src/core/map/data'
 import { lngLatToWorld, mercatorFrame, pixelToWorld, worldToLngLat, worldToPixel } from '../../src/core/map/mercator'
@@ -75,7 +75,7 @@ describe('区块上级链', () => {
 
 describe('底图和数据对不对得上', () => {
   const lv = (extra: Record<string, unknown>): LevelData => ({ _id: 'L', name: '1', ...extra }) as LevelData
-  it('没底图 = 不画不报错；图片画像素；网墨卡托瓦片画像素和经纬度；视频 / 格子瓦片 = 对不上', () => {
+  it('没底图 = 不画不报错；图片画像素；网墨卡托瓦片画像素和经纬度；格子瓦片 = 对不上；动态底图和图片一样', () => {
     expect(drawState(baseOf(lv({})), { space: 'px' }).state).toBe('no-base')
     expect(drawState(baseOf(lv({ background: { src: 'trpg-asset/x' } })), { space: 'px' }).state).toBe('ok')
     expect(drawState(baseOf(lv({ background: { src: 'trpg-asset/x' } })), { space: 'lnglat' }).state).toBe('mismatch')
@@ -85,7 +85,8 @@ describe('底图和数据对不对得上', () => {
     const merc = lv({ flags: { [MAP_FLAG]: { tiles: { template: '', minZoom: 1, maxZoom: 3, xMin: 0, yMin: 0, count: 1, projection: 'webmercator', worldBounds: { minX: 0.1, maxX: 0.2, minY: 0.3, maxY: 0.4 } } } } })
     expect(drawState(baseOf(merc), { space: 'lnglat' }).state).toBe('ok')
     expect(drawState(baseOf(lv({ flags: { [MAP_FLAG]: { tiles: { projection: 'grid' } } } })), { space: 'px' }).state).toBe('mismatch')
-    expect(drawState(baseOf(lv({ background: { src: 'https://x/a.webm' } })), { space: 'px' }).state).toBe('mismatch')
+    const video = baseOf(lv({ background: { src: 'https://x/a.webm' } }))
+    expect([video, drawState(video, { space: 'px' }).state, baseLabel(video)]).toEqual([{ kind: 'image', src: 'https://x/a.webm', video: true }, 'ok', '视频底图'])
   })
   it('网墨卡托换算来回一致', () => {
     const f = mercatorFrame({ maxZoom: 12, worldBounds: { minX: 0.1579, minY: 0.3842 } })

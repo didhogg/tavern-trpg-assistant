@@ -196,14 +196,23 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
     show(img, w, h, keep, at)
     if (r.state === 'asset') { void buildSvg(r.src, w, h, mine); hideSvg(r.src, img, mine) }
   }
-  async function loadVideo(s: ReturnType<typeof bases>[number], keep: boolean, mine: number): Promise<void> {
-    begin(mine)
+  /** 挂在这一层的视频底图来源。 */
+  const sourceVideo = (s: ReturnType<typeof bases>[number]) => async (): Promise<unknown> => {
     const file = s.files.find((f) => f.path === s.entry) ?? s.files[0]
-    const bytes = file ? await app.svc().assets.bytes(file.asset) : null
+    return file ? app.svc().assets.bytes(file.asset) : null
+  }
+  /** 场景自己的动态底图（level.background.src）：和图片底图同一个取法。 */
+  const levelVideo = async (): Promise<unknown> => {
+    const r = await map.levelImage(sid(), lid(), { player: player() })
+    return r.state === 'asset' ? app.svc().assets.bytes(r.src) : r.state === 'cached' || r.state === 'fetched' ? r.blob : null
+  }
+  async function loadVideo(name: string, read: () => Promise<unknown>, keep: boolean, mine: number): Promise<void> {
+    begin(mine)
+    const bytes = await read()
     if (mine !== token) return
-    if (!bytes) { fail('file-missing', [`「${s.name}」的原件读不到`]); return }
+    if (!bytes) { fail('file-missing', [`「${name}」的原件读不到`]); return }
     let opened: OpenedVideo
-    try { opened = await openVideoElement(document, bytes as BlobPart, videoMimeType(s.name)) } catch (e) { if (mine === token) fail('unsupported', [`这个视频这台设备播不了（${said(e)}）`]); return }
+    try { opened = await openVideoElement(document, bytes as BlobPart, videoMimeType(name)) } catch (e) { if (mine === token) fail('unsupported', [`这个视频这台设备播不了（${said(e)}）`]); return }
     if (mine !== token) { opened.release(); return }
     settle()
     video = opened
@@ -333,11 +342,12 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
     const mine = ++token
     drop()
     try {
-      const t = bases('tiles'), v = bases('video'), r = rasterSource()
+      const t = bases('tiles'), v = bases('video'), r = rasterSource(), base = baseOf(d.level())
       if (t.length) await loadTiles(keep, mine)
-      else if (v.length) await loadVideo(v[0]!, keep, mine)
+      else if (v.length) await loadVideo(v[0]!.name, sourceVideo(v[0]!), keep, mine)
       else if (r) await loadRaster(r, keep, mine)
-      else if (baseOf(d.level()).kind === 'image') await loadImage(keep, mine)
+      else if (base.kind === 'image' && base.video) await loadVideo(base.src.split('/').pop()!, levelVideo, keep, mine)
+      else if (base.kind === 'image') await loadImage(keep, mine)
       else applyData(keep)
     } catch (e) { if (mine === token) fail('net-failed', [said(e)]) }
   }

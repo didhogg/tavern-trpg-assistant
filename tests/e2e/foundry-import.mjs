@@ -1,5 +1,5 @@
 // 单元 3 · B2 浏览器走查（固定脚本）：真导入界面拖模组包 → 预览 → 确认 → 看图 → 重开 → 再导一次。
-//   node tests/e2e/foundry-import.mjs <chrome|webkit> <dotmm|mad|steves|sablewood>；E2E_DIST=构建目录，DOTMM_ZIP=DOTMM 压缩包，SHOTS=截图目录。
+//   node tests/e2e/foundry-import.mjs <chrome|webkit> <dotmm|mad|steves|sablewood|view>（view = 单元 3 · C 的查看走查）；E2E_DIST=构建目录，DOTMM_ZIP=DOTMM 压缩包，SHOTS=截图目录。
 //   假宿主带 api.extension.store，文件写进临时目录，跑完删。
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -15,6 +15,9 @@ const SAMPLES = {
   mad: { folder: join(samples, 'v13-MAD凡达林只有数据'), shots: ['图1', '图2'], open: 2 },
   steves: { folder: join(samples, 'v0.8-Steves场景'), shots: ['图1', '图2'], open: 2 },
   sablewood: { folder: join(samples, 'v14-Sablewood整本冒险带棋子'), shots: ['笔记树', '图片页', '右栏图片页'], notes: true },
+  marks: { folder: join(samples, process.env.VIEW_SAMPLE ?? 'v14-Zeitgeist区域和声音'), shots: ['灯标在', '勾掉灯标'], marks: true },
+  video: { folder: join(samples, 'v10-HoloGrounds视频底图和声音'), shots: ['视频底图'], video: true },
+  view: { folder: join(samples, process.env.VIEW_SAMPLE ?? 'v14-Sablewood整本冒险带棋子'), shots: ['挑图', '挑两张', '画面', '其余资料', '原文', '图钉笔记', '出现在', '跳回地图', '勾掉灯标'], view: true },
 }
 const s = SAMPLES[sample], shots = process.env.SHOTS
 await mkdir(shots, { recursive: true })
@@ -89,6 +92,21 @@ try {
   await openMap()
   await load('首次'); await shot('预览')
   out.预览提示 = (await T('import-problems').count()) ? (await T('import-problems').innerText()).slice(0, 300) : ''
+  if (s.view) {
+    // 挑 2 张带图钉的图：先全不勾，再勾两张，勾上余料
+    const picker = T('pack-picker').first()
+    await picker.scrollIntoViewIfNeeded(); await shot('挑图')
+    const rows = await picker.getByTestId('pack-pick-map').allInnerTexts()
+    out.可挑的图 = rows.map((t) => t.replace(/\s+/g, ' ').slice(0, 60))
+    const score = (t) => Number(/图钉 (\d+)/.exec(t)?.[1] ?? 0)
+    const two = rows.map((t, i) => [score(t), i]).sort((a, b) => b[0] - a[0]).slice(0, 2).map((x) => x[1])
+    await picker.getByTestId('pack-pick-all').click()
+    for (const i of two) await picker.getByTestId('pack-pick-map').nth(i).locator('input').click()
+    await picker.getByTestId('pack-pick-extras').click()
+    await page.waitForFunction(() => !document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('[data-testid="import-confirm"]').disabled, null, { timeout: 120_000 })
+    await picker.getByTestId('pack-pick-rest').scrollIntoViewIfNeeded(); await shot('挑两张')
+    out.已选 = await picker.getByTestId('pack-pick-count').innerText(); out.余料行 = await picker.getByTestId('pack-pick-rest').innerText()
+  }
   await confirm('首次')
   await page.waitForTimeout(3000); await shot('画面')
   const first = await facts()
@@ -102,6 +120,57 @@ try {
     for (const [i, id] of ids.entries()) {
       await ev(`(map.open(${JSON.stringify(id)}), 1)`); await page.waitForTimeout(4000); await shot(`图${i + 1}`)
       out[`图${i + 1}`] = await ev(`(() => { const s = map.current; return { name: s.name, levels: s.levels.length, walls: (s.walls ?? []).length } })()`)
+    }
+  }
+  if (s.view) {
+    check('只进了挑的两张', first.maps === 2, first.maps)
+    const info = await ev(`(() => { const m = camp.workspace.data.map; const sc = [...m.scenes].sort((a, b) => (b.notes ?? []).length - (a.notes ?? []).length)[0]; const g = sc.grid?.size ?? 100, pad = sc.padding ?? 0, ox = Math.ceil(sc.width * pad / g) * g, oy = Math.ceil(sc.height * pad / g) * g; const n = (sc.notes ?? [])[0]; const j = n && m.journal.find(x => x._id === n.entryId); return { scene: sc._id, name: sc.name, x: n ? n.x - ox : null, y: n ? n.y - oy : null, note: j?.name ?? '', page: j?.pages.find(p => p._id === n.pageId)?.name ?? j?.pages[0]?.name ?? '', text: n?.text ?? '', walls: (sc.walls ?? []).length, lights: (sc.lights ?? []).length, tokens: (sc.tokens ?? []).length, regions: (sc.regions ?? []).length, pins: (sc.notes ?? []).length } })()`)
+    out.看的图 = info
+    await ev(`(map.open(${JSON.stringify(info.scene)}), map.setSight('full'), 1)`); await page.waitForTimeout(5000); await shot('画面')
+    // 其余资料：地图树右键 → 地图设置 → 文件与数据
+    const win = page.locator('.trpg-window')
+    await win.getByTestId('map-tree').getByText(info.name, { exact: true }).first().click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '地图设置…' }).click()
+    await page.getByRole('tab', { name: '文件与数据' }).or(page.getByRole('button', { name: '文件与数据' })).first().click()
+    await T('set-pack-extras').scrollIntoViewIfNeeded(); await T('set-pack-extras-open').first().click()
+    await T('pack-extras').waitFor(); await page.waitForTimeout(2500); await shot('其余资料')
+    out.其余资料行 = (await T('pack-extras-tree').innerText()).replace(/\s+/g, ' ').slice(0, 200)
+    await T('pack-extras-tree').getByRole('treeitem').nth(1).click(); await T('pack-raw').waitFor(); await page.waitForTimeout(500); await shot('原文')
+    for (let i = 0; i < 3 && await T('map-settings').or(T('pack-extras')).or(T('pack-raw')).count(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400) }
+    for (let i = 0; i < 3 && await T('set-files').count(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400) }
+    // 点图钉 → 笔记 → 从笔记跳回地图
+    if (info.x !== null) {
+      await ev(`(map.focusOn({ x: ${info.x}, y: ${info.y} }), 1)`); await page.waitForTimeout(2000)
+      const box = await win.locator('canvas').first().boundingBox()
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await page.waitForTimeout(2000)
+      await readPinned('点图钉看到笔记', info.text || info.page || info.note); await shot('图钉笔记')
+      await page.keyboard.press('Escape'); await ev(`(map.focusOn({ x: 0, y: 0 }), 1)`)
+      await win.getByRole('tab', { name: '笔记' }).first().click(); await page.waitForTimeout(1500)
+      await win.locator('[aria-label="全部展开"], [title="全部展开"]').first().click(); await page.waitForTimeout(800)
+      await win.getByText(info.page || info.note, { exact: true }).first().click(); await page.waitForTimeout(2500); await shot('出现在')
+      const where = T('note-where')
+      out.出现在 = (await where.count()) ? (await where.first().innerText()).replace(/\s+/g, ' ').slice(0, 200) : '没有笔记窗口'
+      await where.first().locator('button.nw-name').first().click(); await page.waitForTimeout(3000); await shot('跳回地图')
+    } else out.图钉 = '这两张图没有图钉'
+  }
+  if (s.marks) {
+    // 灯最多的一张：看灯标、区域；左栏勾掉灯标
+    const info = await ev(`(() => { const m = camp.workspace.data.map; const sc = [...m.scenes].sort((a, b) => (b.lights ?? []).length - (a.lights ?? []).length)[0]; return { scene: sc._id, name: sc.name, walls: (sc.walls ?? []).length, lights: (sc.lights ?? []).length, regions: (sc.regions ?? []).length } })()`)
+    out.看的图 = info
+    await ev(`(map.open(${JSON.stringify(info.scene)}), map.setSight('full'), 1)`); await page.waitForTimeout(6000)
+    const win = page.locator('.trpg-window')
+    await win.getByRole('tab', { name: '要素' }).first().click(); await page.waitForTimeout(1200)
+    const box = (name) => win.getByTestId('map-feat-tree').getByRole('treeitem').filter({ hasText: new RegExp(`^\\s*${name}`) }).first().locator('input, [role="checkbox"]').first()
+    await box('光源').click(); await box('区域').click(); await page.waitForTimeout(2500); await shot('灯标在')
+    await box('光源').click(); await page.waitForTimeout(2000); await shot('勾掉灯标')
+  }
+  if (s.video) {
+    const info = await ev(`(() => { const m = camp.workspace.data.map; const where = (v, at) => typeof v === 'string' ? (/webm|mp4/i.test(v) ? [at + '=' + v.slice(-50)] : []) : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => where(x, at + '.' + k)) : []; const hits = m.scenes.map(s => ({ scene: s._id, name: s.name, at: where(s, '') })).filter(x => x.at.length); const base = hits.find(x => x.at.some(a => /background|levels/.test(a))) ?? hits[0]; return base ? { ...base, at: base.at.slice(0, 3), 带视频的图: hits.length } : null })()`)
+    out.视频图 = info
+    check('样本里有视频底图', !!info)
+    if (info) {
+      await ev(`(map.open(${JSON.stringify(info.scene)}), 1)`); await page.waitForTimeout(8000); await shot('视频底图')
+      out.画面里的视频 = await page.evaluate(() => [...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('video')].map((v) => ({ 宽: v.videoWidth, 在放: !v.paused })))
     }
   }
   if (s.pin) {

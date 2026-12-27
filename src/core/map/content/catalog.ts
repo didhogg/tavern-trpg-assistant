@@ -192,7 +192,7 @@ function levelBases(scene: SceneData, lv: LevelData, inp: CatalogInput, used: Se
   const versions = versionsOf(lv)
   const cur = versions.length ? currentVersionOf(lv) : null
   const uses = inp.sources.filter((s) => !s.parent).flatMap((s) => s.uses.filter((u) => u.as === 'base' && u.scene === scene._id && u.level === lv._id).map((u) => ({ s, u })))
-  const src = b.kind === 'image' ? b.src : undefined
+  const src = b.kind === 'image' && !b.video ? b.src : undefined
   const hashes = src ? collectAssetHashes(src) : new Set<string>()
   const match = uses.find(({ s }) => s.files.some((f) => hashes.has(f.hash)))
   if (b.kind !== 'none' && b.kind !== 'canvas') {
