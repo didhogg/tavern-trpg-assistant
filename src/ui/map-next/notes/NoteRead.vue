@@ -9,6 +9,7 @@ import { refKey, type HolderRef } from '../../../core/map/refs'
 import { useAppStore } from '../../../stores/app'
 import { useToastStore } from '../../../stores/toast'
 import NoteBody from './NoteBody.vue'
+import NotePic from './NotePic.vue'
 import { findKey } from './find'
 import type { Heads } from './heads'
 import { openNote, viewImage } from './open'
@@ -51,7 +52,7 @@ defineExpose({ find, now, edit })
       v-else-if="whole" ref="body" :key="`${n.id}:${page}`" :note="n.id" :heads="heads" :entries="whole" :covered="!ui.full.value" :write="write" :checkable="!!write" :look="plain" :image="image" :spec="spec"
       @state="state" @pill="pill" @card="(raw) => act(raw, null)" @image="(h) => viewImage(fullSrc(h.src), h.title)" @dblclick="dbl" @table="(at) => openNote({ note, page, at })" @row="(r, n) => openRow(r, n)" zoomable
     />
-    <img v-else-if="cur.src" class="nw-pic" :src="cur.src" alt="">
+    <NotePic v-else-if="cur.src" :src="cur.src" />
     <p v-else class="nw-gone">这篇读不出来，原样留着。</p>
   </div>
 </template>
