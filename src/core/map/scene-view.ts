@@ -88,7 +88,7 @@ export interface ViewItem {
 }
 
 /** 名单里的一件：还没按楼层、版本、勾选过滤。 */
-export type SceneThing = Omit<ViewItem, 'checked' | 'mark' | 'scope'> & { versions?: string[]; /** 区域有自己的名字。 */ named?: boolean; /** 测量模板：认得它，但不进场景物件名单。 */ template?: boolean; /** 图块：盖到第几层高度、是不是前景图。 */ tile?: { foreground: boolean; elevation: number } }
+export type SceneThing = Omit<ViewItem, 'checked' | 'mark' | 'scope'> & { /** 墙、灯、区域的原件（叠过旧改动），只给光影读。 */ doc?: Record<string, unknown>; versions?: string[]; /** 区域有自己的名字。 */ named?: boolean; /** 测量模板：认得它，但不进场景物件名单。 */ template?: boolean; /** 图块：盖到第几层高度、是不是前景图。 */ tile?: { foreground: boolean; elevation: number } }
 /** 图钉现在叫什么；null = 它指着的笔记这个视角看不见。 */
 export type PinFace = (doc: Record<string, unknown>) => { name: string; gone: boolean } | null
 /** 名单里要向外面问的名字：图钉指着的笔记、图块贴图在资源库里的名字。同一个对象 = 同一种问法（名单按它缓存）。 */
@@ -115,6 +115,53 @@ export interface SceneViewResult {
   paint: ViewItem[]
   /** 附近和顶栏搜索。 */
   narrative: ViewItem[]
+  /** 这一层画光影要的原件事实；null = 这张图不叠光（图里已经画好，或没有暗度也没有亮着的灯）。 */
+  lighting: SceneLightingFacts | null
+}
+
+/** 光影的原件事实（单元 3C §5）：谁亮、谁挡在这里定，换算成引擎的东西在 `scene-lighting.ts`。坐标同画布。 */
+export interface SceneLightingFacts {
+  width: number
+  height: number
+  /** 一格多少像素、代表多远。 */
+  cell: number
+  unit: number
+  darkness: number
+  /** 开着的全局光（和它管的暗度范围）。 */
+  global: { bright: boolean; min: number; max: number } | null
+  walls: Array<{ id: string; c: [number, number, number, number]; doc: Row }>
+  lights: Array<{ id: string; x: number; y: number; doc: Row }>
+  zones: Array<{ polygons: Polygons; mode: number; modifier: number }>
+}
+
+/** 官方 angle = 0 是关灯。 */
+const switchedOff = (l: Row): boolean => l.hidden === true || (isRow(l.config) && l.config.angle === 0)
+
+/** 按层、版本取（和左栏同一份名单）；不看勾选，灯和墙也不看秘密。秘密区域的局部明暗限知下不算。 */
+function lightingOf(s: Row, level: Row | undefined, version: string | null, limited: boolean, faces?: Faces): SceneLightingFacts | null {
+  const env = isRow(s.environment) ? s.environment : {}, own = level ? currentVersionOf(level as unknown as LevelData)?.environment : undefined
+  if (own?.baked === true) return null
+  const darkness = Math.max(0, Math.min(1, num(own?.darkness, num(env.darknessLevel))))
+  const g = isRow(env.globalLight) && env.globalLight.enabled === true ? env.globalLight : null, range = isRow(g?.darkness) ? g!.darkness as Row : {}
+  const at = str(level?._id), here = sceneThings(s, { limited: false }, faces).list.filter((t) => t.doc && !t.unplaced && (!t.levels.length || t.levels.includes(at)) && !(t.versions && version && !t.versions.includes(version)))
+  const out: SceneLightingFacts = { width: 0, height: 0, cell: 100, unit: 5, darkness, global: g ? { bright: g.bright === true, min: num(range.min), max: num(range.max, 1) } : null, walls: [], lights: [], zones: [] }
+  for (const t of here) {
+    const doc = t.doc!
+    if (t.collection === 'walls' && t.shape.type === 'segment') out.walls.push({ id: t.id, c: t.shape.c, doc })
+    else if (t.collection === 'lights' && t.shape.type === 'point') {
+      const config = isRow(doc.config) ? doc.config : {}, when = isRow(config.darkness) ? config.darkness : {}
+      if (!switchedOff(doc) && darkness >= num(when.min) && darkness <= num(when.max, 1) && Math.max(num(config.dim), num(config.bright)) > 0) out.lights.push({ id: t.id, x: t.shape.x, y: t.shape.y, doc })
+    } else if (t.collection === 'regions' && t.shape.type === 'area' && !(limited && t.secret)) {
+      for (const b of rows(doc.behaviors)) {
+        if (b.type !== 'adjustDarknessLevel' || b.disabled === true) continue
+        const system = isRow(b.system) ? b.system : {}
+        out.zones.push({ polygons: t.shape.polygons, mode: num(system.mode), modifier: num(system.modifier) })
+      }
+    }
+  }
+  if (!darkness && !out.lights.length && !out.zones.length) return null
+  const frame = sceneRectOf(s as never), grid = isRow(s.grid) ? s.grid : {}
+  return { ...out, width: frame.width, height: frame.height, cell: num(grid.size, 100), unit: num(grid.distance, 5) || 5 }
 }
 
 /** 附近里场景物件那一组的组号。 */
@@ -233,12 +280,12 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
       const label = kind === 'door' ? '门' : kind === 'window' ? '窗' : kind === 'secret' ? '暗门' : sub === 'oneway' ? '单向墙' : sub === 'terrain' ? '地形墙' : '普通墙'
       const anim = isRow(w.animation) ? w.animation : {}
       const door = (kind === 'door' || kind === 'secret') && str(anim.texture) ? { src: str(anim.texture), door: { type: str(anim.type) || 'swing', direction: num(anim.direction, 1), flip: anim.flip === true, open: w.ds === 1 } } : undefined
-      return { category: kind, name: numbered(label), shape: { type: 'segment', c: [X(x0), Y(y0), X(x1), Y(y1)] }, ...(sub ? { kind: sub } : {}), ...(door ? { art: door } : {}) }
+      return { doc: w, category: kind, name: numbered(label), shape: { type: 'segment', c: [X(x0), Y(y0), X(x1), Y(y1)] }, ...(sub ? { kind: sub } : {}), ...(door ? { art: door } : {}) }
     })
   }
   for (const l of docs('lights')) add('lights', l, own(l).secret === true, () => {
     const config = isRow(l.config) ? l.config : {}
-    return { category: 'light', name: numbered('光源'), shape: { type: 'point', x: X(l.x), y: Y(l.y) }, off: l.hidden === true, radius: reach(config.dim), bright: reach(config.bright), ...(str(config.color) ? { color: str(config.color) } : {}), ...(config.negative === true ? { dark: true } : {}) }
+    return { doc: l, category: 'light', name: numbered('光源'), shape: { type: 'point', x: X(l.x), y: Y(l.y) }, off: switchedOff(l), radius: reach(config.dim), bright: reach(config.bright), ...(str(config.color) ? { color: str(config.color) } : {}), ...(config.negative === true ? { dark: true } : {}) }
   })
   for (const n of docs('sounds')) add('sounds', n, own(n).secret === true, () => ({ category: 'sound', name: numbered('声音'), shape: { type: 'point', x: X(n.x), y: Y(n.y) }, radius: reach(n.radius), off: n.hidden === true }))
   // 棋子按 level（单数）归层
@@ -269,7 +316,7 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
     // 一个区域算不出形状只算它自己的：照样列出、写明，别的不受影响
     let polygons: Polygons = [], broken = ''
     try { polygons = areaPolygons(Array.isArray(r.shapes) ? r.shapes : [], size, (x, y) => [X(x), Y(y)]) } catch (e) { broken = '（形状算不出）'; console.warn('[trpg-assistant] 区域形状算不出', r._id, e) }
-    return { category: 'region', name: (str(r.name) || (template ? '测量模板' : numbered('区域'))) + broken, shape: { type: 'area', polygons }, ...(str(r.name).trim() ? { named: true, label: str(r.name).trim() } : {}), ...(str(r.color) ? { color: str(r.color) } : {}), ...(template ? { template: true } : {}) }
+    return { doc: r, category: 'region', name: (str(r.name) || (template ? '测量模板' : numbered('区域'))) + broken, shape: { type: 'area', polygons }, ...(str(r.name).trim() ? { named: true, label: str(r.name).trim() } : {}), ...(str(r.color) ? { color: str(r.color) } : {}), ...(template ? { template: true } : {}) }
   })
   for (const n of docs('notes')) {
     const secret = concealed(n), face = faces.pin?.(n)
@@ -297,7 +344,7 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
   const items: ViewItem[] = []
   const place = (t: SceneThing, category: ViewCategory): void => {
     const scope = category === 'head' ? at : undefined, mark = scope ? `${t.key}@${scope}` : t.key
-    const { versions: _v, template: _t, tile: _tile, named: _n, ...rest } = t
+    const { versions: _v, template: _t, tile: _tile, named: _n, doc: _d, ...rest } = t
     items.push({ ...rest, category, mark, ...(scope ? { scope } : {}), checked: t.unplaced ? ask.marks.has(`+${mark}`) : isChecked(ask.marks, category, mark, scope) })
   }
   const named = new Set<string>()
@@ -321,7 +368,7 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
   }
   // 附近和搜索只收有叙事意义的：图钉、有名区域、棋子，和用户挂了笔记的东西
   const narrative = items.filter((i) => i.category === 'pin' || i.category === 'token' || named.has(i.key) || !!ask.held?.has(i.key))
-  return { items, paint: items.filter((i) => (i.shape.type === 'segment' ? i.line || i.badge || (!!i.art?.door && !i.unplaced) : i.checked)), narrative }
+  return { items, paint: items.filter((i) => (i.shape.type === 'segment' ? i.line || i.badge || (!!i.art?.door && !i.unplaced) : i.checked)), narrative, lighting: lightingOf(s, level, version, ask.limited, ask.faces) }
 }
 
 /** 画布上这一点点到了哪几件（只在画出来的里面找），上面的在前。tolerance = 画布像素。 */

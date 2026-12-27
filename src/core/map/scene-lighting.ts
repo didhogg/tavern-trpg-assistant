@@ -1,0 +1,104 @@
+// 单元 3C §5.1：场景原件事实 → 光影引擎的东西。换算只在这里；半径、锥光、软边、封口用搬来的 Atlas 函数。纯函数，不引 pixi。
+import type { SceneLightingFacts } from './scene-view'
+import { worldTexel } from './vendor/atlas-lighting/app/lighting/lightingConstants'
+import { srgbToLinear } from './vendor/atlas-lighting/app/lighting/srgb'
+import { MAX_LIGHT_ZONES, MAX_ZONE_CORNERS } from './vendor/atlas-lighting/app/lighting/lightZones'
+import { sealedWalls } from './vendor/atlas-lighting/app/lighting/sealWalls'
+import type { EngineLight, EngineScene, EngineZone } from './vendor/atlas-lighting/app/pixi/lighting/engine/types'
+import type { LightAnimation } from './vendor/atlas-lighting/app/types/lightingTypes'
+import type { WallSegment } from './vendor/atlas-lighting/app/types/wallTypes'
+import { engineLight } from './vendor/atlas-lighting/app/vision/lightSources'
+import { SEES_ALL } from './vendor/atlas-lighting/app/vision/sight'
+import { tokenFacing } from './vendor/atlas-lighting/app/vision/visionCone'
+
+type Row = Record<string, unknown>
+const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
+const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d)
+
+/** 官方的白天、全暗两种环境色。 */
+const DAY = [0xee, 0xee, 0xee], NIGHT = [0x24, 0x24, 0x48]
+const ANIMATIONS: Record<string, LightAnimation> = { torch: 'torch', flame: 'candle', pulse: 'pulse', energy: 'magic' }
+const hex = (rgb: readonly number[]): string => `#${rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`
+const rgbOf = (color: unknown): number[] => { const s = typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : '#ffffff'; return [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)) }
+const towards = (from: readonly number[], to: readonly number[], k: number): number[] => from.map((v, i) => v + (to[i]! - v) * k)
+const toSrgb = (v: number): number => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)
+
+/** 这个暗度下的环境光：引擎是「线性颜色 × 亮度」，两个乘起来等于官方混出来的颜色。 */
+function ambientAt(darkness: number, global: SceneLightingFacts['global']): { ambient: number; ambientColor: string } {
+  let color = towards(DAY, NIGHT, darkness)
+  if (global && darkness >= global.min && darkness <= global.max) color = towards(color, [255, 255, 255], global.bright ? 1 : 0.25)
+  const linear = color.map((v) => srgbToLinear(v / 255)), ambient = Math.max(...linear)
+  return { ambient, ambientColor: hex(linear.map((v) => toSrgb(v / ambient))) }
+}
+
+/** light = 10（地形墙）当普通挡光墙：Atlas 的「过一道挡一道」作者没发布，实测换图慢 5 倍以上。P8-6 做棋子视野时另定。 */
+function wallOf(w: SceneLightingFacts['walls'][number], px: (d: number) => number): WallSegment {
+  const d = w.doc, light = num(d.light, 20), sight = num(d.sight, 20), dir = num(d.dir, 0), door = num(d.door, 0)
+  const blocks = light && sight ? undefined : light ? 'light' as const : sight ? 'sight' as const : 'movement' as const
+  const threshold = isRow(d.threshold) ? num(d.threshold.light, 0) : 0
+  return {
+    id: w.id, kind: 'wall', type: door === 1 ? 'door' : door === 2 ? 'secret-door' : 'solid',
+    p1: { x: w.c[0], y: w.c[1] }, p2: { x: w.c[2], y: w.c[3] },
+    ...(dir === 1 ? { direction: 'right' as const } : dir === 2 ? { direction: 'left' as const } : {}),
+    ...(door ? { closed: d.ds !== 1 } : {}),
+    ...(blocks ? { blocks } : {}),
+    ...((light === 30 || light === 40) && threshold > 0 ? { seeThrough: { near: light === 30, distance: px(threshold) } } : {}),
+  }
+}
+
+function lightOf(l: SceneLightingFacts['lights'][number], facts: SceneLightingFacts): EngineLight {
+  const config = isRow(l.doc.config) ? l.doc.config : {}
+  const angle = num(config.angle, 360), e = 2 * num(config.luminosity, 0.5) - 1
+  const animation = isRow(config.animation) ? String(config.animation.type ?? '') : ''
+  const made = engineLight({
+    key: `light:${l.id}`, x: l.x, y: l.y, rotation: tokenFacing(num(l.doc.rotation, 0)),
+    emission: {
+      bright: num(config.bright, 0), dim: num(config.dim, 0),
+      color: hex(towards([255, 255, 255], rgbOf(config.color), Math.max(0, Math.min(1, num(config.alpha, 0.5) * 2)))),
+      intensity: Math.max(0, e < 0 ? 1 + e : 1 + e / 2),
+      animation: ANIMATIONS[animation] ?? 'none',
+      ...(angle > 0 && angle < 360 ? { angle } : {}),
+      ...(config.negative === true ? { darkness: true } : {}),
+      ...(typeof config.priority === 'number' ? { priority: config.priority } : {}),
+    },
+  }, { unitDistance: facts.unit, cellSize: facts.cell })
+  if (l.doc.walls !== false) return made
+  // 不受墙挡：追踪画法跳过追踪；流畅画法要一个圆形的照射范围
+  return { ...made, noWalls: true, area: Array.from({ length: 64 }, (_, i) => ({ x: l.x + made.dim * Math.cos((i / 64) * 2 * Math.PI), y: l.y + made.dim * Math.sin((i / 64) * 2 * Math.PI) })) }
+}
+
+/** 一圈点换成引擎收的样子：去掉和起点重合的尾点，超过上限就抽稀。 */
+function corners(ring: ReadonlyArray<readonly [number, number]>): { x: number; y: number }[] {
+  const last = ring.length - 1, open = last > 0 && ring[0]![0] === ring[last]![0] && ring[0]![1] === ring[last]![1] ? ring.slice(0, last) : ring
+  const kept = open.length <= MAX_ZONE_CORNERS ? open : Array.from({ length: MAX_ZONE_CORNERS }, (_, i) => open[Math.floor((i * open.length) / MAX_ZONE_CORNERS)]!)
+  return kept.map(([x, y]) => ({ x, y }))
+}
+
+export interface LightingScene extends EngineScene { /** 超上限被简化的地方（记进诊断）。 */ notes: string[] }
+
+export function toEngineScene(facts: SceneLightingFacts): LightingScene {
+  const bounds = { width: facts.width, height: facts.height }, px = (d: number): number => (d * facts.cell) / facts.unit
+  const whole = ambientAt(facts.darkness, facts.global), zones: EngineZone[] = [], notes: string[] = []
+  const d = facts.darkness
+  for (const zone of facts.zones) {
+    const m = zone.modifier, at = zone.mode === 1 ? d * (1 - m) : zone.mode === 2 ? 1 - (1 - d) * (1 - m) : m
+    const light = ambientAt(Math.max(0, Math.min(1, at)), facts.global)
+    for (const [outer, ...holes] of zone.polygons) {
+      for (const [ring, level] of [[outer, light], ...holes.map((h) => [h, whole] as const)] as const) {
+        if (!ring || ring.length < 3) continue
+        if (ring.length > MAX_ZONE_CORNERS + 1) notes.push(`局部明暗的一块有 ${ring.length} 个角，抽稀到 ${MAX_ZONE_CORNERS}`)
+        zones.push({ polygon: corners(ring), ...level, soft: facts.cell / 2 })
+      }
+    }
+  }
+  if (zones.length > MAX_LIGHT_ZONES) notes.push(`局部明暗有 ${zones.length} 块，只画前 ${MAX_LIGHT_ZONES} 块`)
+  return {
+    bounds, albedo: null,
+    walls: sealedWalls(facts.walls.map((w) => wallOf(w, px)), worldTexel(bounds)),
+    lights: facts.lights.map((l) => lightOf(l, facts)),
+    sight: SEES_ALL, sightRadius: facts.cell / 2, cellSize: facts.cell,
+    ...whole,
+    ...(zones.length ? { zones: zones.slice(0, MAX_LIGHT_ZONES) } : {}),
+    notes,
+  }
+}
