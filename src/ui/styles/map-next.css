@@ -1191,3 +1191,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-pick__label { min-width: 0; }
 .mn-pick__fold { display: inline-flex; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .mn-pick__line { padding-left: 44px; }
+.mn-extras { min-height: 0; height: 100%; }
+.mn-extras__list { flex: 1; min-height: 0; overflow: auto; }
+.mn-extras__raw { margin: 0; padding: var(--sp-3); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }

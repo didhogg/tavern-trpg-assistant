@@ -215,3 +215,26 @@ export function newEntries(entries: readonly Doc[], records: readonly string[], 
   const keep = records.map((_, i) => i).filter((i) => have.get(records[i]!) !== JSON.stringify(values.get(records[i]!)))
   return { entries: keep.map((i) => entries[i]!), records: keep.map((i) => records[i]!) }
 }
+
+/** 「包内其余资料」页的一条记录和它所在的合集。 */
+export interface ExtraGroup { key: string; name: string; rows: Array<{ key: string; name: string; type: string; value: unknown }> }
+/**
+ * 存着的合集记录 → 页面上列的：已经变成地图、笔记的（只剩 { $record } 指向）不重复列；冒险里嵌着的角色、物品等逐条列。
+ */
+export function extraRecords(packs: ReadonlyArray<{ key: string; name: string; type: string; records: ReadonlyArray<{ id: string | number; value: unknown }> }>): ExtraGroup[] {
+  const pointed = (v: unknown): boolean => isDoc(v) && typeof v.$record === 'string' && Object.keys(v).length === 1
+  const called = (v: unknown, fallback: string): string => (isDoc(v) && typeof v.name === 'string' && v.name ? v.name : isDoc(v) && typeof v._id === 'string' ? v._id : fallback)
+  return packs.flatMap((p) => {
+    const rows = p.records.flatMap(({ id, value }) => {
+      if (pointed(value)) return []
+      const key = `${p.key}|${id}`
+      if (p.type !== 'Adventure' || !isDoc(value)) return [{ key, name: called(value, String(id)), type: p.type, value }]
+      const kids = Object.entries(ADVENTURE_KINDS).flatMap(([field, type]) => (Array.isArray(value[field]) ? (value[field] as unknown[]).flatMap((x, i) => (pointed(x) ? [] : [{ key: `${key}/${field}/${i}`, name: called(x, `${i + 1}`), type, value: x }])) : []))
+      const own = Object.fromEntries(Object.entries(value).filter(([k]) => !(k in ADVENTURE_KINDS)))
+      return [{ key, name: called(value, String(id)), type: p.type, value: own }, ...kids]
+    })
+    return rows.length ? [{ key: p.key, name: p.name, rows }] : []
+  })
+}
+/** 冒险记录里装着文档的那几格 → 类型。 */
+const ADVENTURE_KINDS: Record<string, string> = { actors: 'Actor', combats: 'Combat', items: 'Item', journal: 'JournalEntry', scenes: 'Scene', tables: 'RollTable', macros: 'Macro', cards: 'Cards', playlists: 'Playlist', folders: 'Folder' }

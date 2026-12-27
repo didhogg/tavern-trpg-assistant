@@ -26,11 +26,14 @@ import { normalizeWikiBase } from '../core/map/rich-text'
 import type { LayerSetting, SourceObject } from '../core/map/sources/types'
 import { clone, isObject, mergeDiff } from '../core/saves/state'
 import { levelsOf, type PositionData, type SceneData } from '../core/map/data'
+import { extraRecords, type ExtraGroup } from '../core/map/content/foundry-import'
 
 const FIXED = new Map(READERS.map((r) => [r.id, r.fixedItems ?? []]))
 const fixedOf = (reader: string): readonly string[] => FIXED.get(reader) ?? []
 
 interface Deps {
+  /** 现在是限知。 */
+  limited: () => boolean
   app: ReturnType<typeof useAppStore>
   raw: ComputedRef<unknown>
   /** 要读的图：当前图 + 位置所在的图和它的上级（位置链）。 */
@@ -108,6 +111,22 @@ export function useMapSources(d: Deps) {
   async function reopen(s: SourceDoc, open: () => Promise<LoadedSource>): Promise<LoadedSource> {
     const sign = signOf(s), old = loadedSources.value.get(s.id)
     try { const l = await open(); openedAs.set(s.id, sign); return l } catch (e) { if (old && e instanceof NeedsBuild) return old; throw e }
+  }
+
+  /** 和这张图同一次导入的「包内其余资料」；没有，再列同一个包、同一版本的（一份来源一组，不合并）。限知什么都不给。 */
+  function packExtrasOf(sceneId: string): Array<{ id: string; title: string; version: string; name: string }> {
+    if (d.limited()) return []
+    const mine = sources.value.filter((s) => s.uses.some((u) => u.scene === sceneId) && s.package)
+    const all = sources.value.filter((s) => s.reader === 'fvtt-pack' && s.package)
+    const same = all.filter((s) => mine.some((m) => m.batch === s.batch && m.package!.id === s.package!.id))
+    return (same.length ? same : all.filter((s) => mine.some((m) => m.package!.id === s.package!.id && m.package!.version === s.package!.version))).map((s) => ({ id: s.id, title: s.package!.title ?? s.package!.id, version: s.package!.version ?? '', name: s.name }))
+  }
+  async function packRecords(sourceId: string): Promise<ExtraGroup[]> {
+    const s = svc(), doc = sources.value.find((x) => x.id === sourceId)
+    if (!s || !doc || d.limited()) return []
+    let l = await s.open(doc, sources.value)
+    for (const item of l.items) l = await s.withItem(l, item.key)
+    return extraRecords(l.items.map((i) => ({ key: i.key, name: i.name, type: i.kind, records: l.objects.get(i.key) ?? [] })))
   }
 
   /** 打开一张图上挂着的来源：目录 → 要整层用的子层整层读 → 其余子层按编号取被修改 / 挂接 / 被位置指着的对象。 */
@@ -526,5 +545,5 @@ export function useMapSources(d: Deps) {
     }))
   }
 
-  return { bringTables, layerInfo, layerFiles, catalog, catalogs, areaAlias, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, tableLayers, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, rasterRefOf, serviceTiles, serviceTile, searchFeatures, ensureFeature, retryFeature, removedLayers, restoreLayer, purgeLayer, setSourceWikiBase }
+  return { bringTables, layerInfo, layerFiles, catalog, catalogs, areaAlias, openCatalog, versionCatalog, openVersionCatalog, dataExtent, sources, loadedSources, sourceErrors, sourceLayerViews, tableLayers, ensureSources, rebuildSource, sourcePage, sourceObject, nativeGeometry, rasterWindow, rasterBandInfo, rasterRenderTile, rasterRefOf, serviceTiles, serviceTile, searchFeatures, ensureFeature, retryFeature, removedLayers, restoreLayer, purgeLayer, setSourceWikiBase, packExtrasOf, packRecords }
 }

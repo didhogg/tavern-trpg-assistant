@@ -7,6 +7,7 @@ import type { CatalogAttention, CatalogEntry, MapCatalog } from '../../core/map/
 import { READERS } from '../../core/map/sources/registry'
 import { useModalStore } from '../../stores/modal'
 import BaseOrderPage from './BaseOrderPage.vue'
+import PackExtrasPage from './PackExtrasPage.vue'
 import WikiBasePage from './WikiBasePage.vue'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
@@ -217,6 +218,9 @@ function onMenu(key: string): void {
   else if (op === 'remove') openRemoveFile({ entryKey: e.key, name: e.name, at })
   else if (op === 'delete') openDeleteFile({ entryKey: e.key, name: e.name, role: kind, at, count: e.parts.reduce((s, p) => s + (p.count ?? 0), 0) || null })
 }
+/** 同一个模组包里没变成地图和笔记的资料（只读）。限知下没有这一段。 */
+const extras = computed(() => (props.shelfVersion ? [] : map.packExtrasOf(props.scene)))
+const openExtras = (x: { id: string; title: string; version: string; name: string }): void => { modal.push({ key: `pack-extras:${x.id}`, title: `${x.title} ${x.version}`.trim(), component: markRaw(PackExtrasPage), variant: 'dialog', width: 560, height: 640, props: { source: x.id } }) }
 const downloadAll = (): void => { void run(async () => { downloadBytes(await map.exportEntryOriginals((cat.value?.groups.flatMap((g) => g.entries) ?? []).map((e) => ({ name: e.name, source: e.source ? { id: e.source.id } : null, ...(e.refs ? { refs: e.refs } : {}) }))), `${map.scenes.find((s) => s._id === props.scene)?.name ?? '地图'}-原始文件.zip`) }) }
 const addFiles = (): void => openAddMap({ scene: props.scene, level: props.focusLevel })
 onMounted(() => { void nextTick(() => document.querySelector(`[data-group-level="${props.focusLevel}"]`)?.scrollIntoView({ block: 'nearest' })) })
@@ -279,5 +283,15 @@ onMounted(() => { void nextTick(() => document.querySelector(`[data-group-level=
         </ul>
       </li>
     </ul>
+    <div v-if="extras.length" class="mn-setf__extras" data-testid="set-pack-extras">
+      <p class="mn-setf__attn-head"><Icon name="package" :size="14" />包内其余资料</p>
+      <ul class="mn-setf__rows">
+        <li v-for="x in extras" :key="x.id" class="mn-setf__row">
+          <Icon name="package" :size="14" /><span class="mn-setf__name" :title="x.name">{{ x.title }}</span>
+          <span class="mn-setf__kind">{{ x.version ? `版本 ${x.version}` : '' }}{{ extras.length > 1 ? ` · ${x.name}` : '' }}</span>
+          <button class="trpg-btn trpg-btn--small" type="button" data-testid="set-pack-extras-open" @click="openExtras(x)">查看</button>
+        </li>
+      </ul>
+    </div>
   </div>
 </template>
