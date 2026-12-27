@@ -8,8 +8,8 @@ type Doc = Record<string, unknown>
 /** 一条有效记录。key = 库里的原键（旧库没有键，按同一种写法补：!集合!编号）；line = 旧库的行号。 */
 export interface PackRecord { key: string; value: Doc; line?: number }
 export interface PackContent { decl: PackDecl; kind: 'level' | 'nedb' | 'none'; /** 读的是包里哪个文件或目录。 */ path: string; records: PackRecord[]; /** 有没读全的地方。 */ partial: boolean; issues: FoundryIssue[] }
-/** 新库解码：文件名 → 字节（只读副本）；交回有效的键和值，读完或中断都自己收尾。 */
-export type LevelReader = (files: ReadonlyMap<string, Blob>, signal?: AbortSignal) => AsyncIterable<readonly [key: string, value: string]>
+/** 新库解码：文件名 → 字节（只读副本）；交回有效的键和值，读完或中断都自己收尾。读得下去、但有一段坏了 = warn。正式的在 ../foundry-db/client.ts。 */
+export type LevelReader = (files: ReadonlyMap<string, Blob>, signal?: AbortSignal, warn?: (reason: string) => void) => AsyncIterable<readonly [key: string, value: string]>
 export interface ReadPackOptions { level?: LevelReader; signal?: AbortSignal }
 
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -34,7 +34,7 @@ export async function readPack(root: PackageRoot, decl: PackDecl, opts: ReadPack
   const records: PackRecord[] = []
   let partial = false
   try {
-    for await (const [key, text] of opts.level(files, opts.signal)) {
+    for await (const [key, text] of opts.level(files, opts.signal, (reason) => { partial = true; issues.push({ ...at, code: 'damaged-db', path: spot.dir, reason: `数据库有一段坏了，读到的可能不全：${reason}` }) })) {
       opts.signal?.throwIfAborted()
       try { records.push({ key, value: JSON.parse(text) as Doc }) } catch (e) { partial = true; issues.push({ ...at, code: 'bad-record', key, path: spot.dir, reason: `这条记录读不出来：${said(e)}` }) }
     }

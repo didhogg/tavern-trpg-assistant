@@ -1,0 +1,336 @@
+{
+ "BirdiesNeverwinterProject_packs_BirdiesNeverwinterProject": {
+  "rows": 15791,
+  "raw": "e35993f69b856104",
+  "docs": 59,
+  "whole": "0644e5139ef85aa5",
+  "scenes": 38,
+  "walls": 10860,
+  "lights": 4871
+ },
+ "tychmaps-dotmm-VTT_packs_adventure": {
+  "rows": 9,
+  "raw": "7d1c68e8eecd8ba4",
+  "docs": 9,
+  "whole": "e193ba294b682973",
+  "scenes": 224,
+  "walls": 180164,
+  "lights": 6252,
+  "unique": 112,
+  "places": [
+   [
+    "4TwwMpaVIQhHD2Hp",
+    "bd104f954315c730"
+   ],
+   [
+    "AZajn6BOaqSjZurx",
+    "c0dae823043fb71f"
+   ],
+   [
+    "HwGLjey3s9kDi139",
+    "ea2b44dee2d92637"
+   ],
+   [
+    "KxOMCuFMDzJuAfuK",
+    "c0158b30eb7705fb"
+   ],
+   [
+    "LsOQZPq9M5F5WvMJ",
+    "e3b0c44298fc1c14"
+   ],
+   [
+    "OMjiL6qF8sDBygXc",
+    "e78e42cd2b9d4ce1"
+   ],
+   [
+    "YVgl8F5Zg7bCr11c",
+    "e3b0c44298fc1c14"
+   ],
+   [
+    "mWTETSPcLgFJNgS3",
+    "4c5e77d546b91918"
+   ],
+   [
+    "uNITFN2cRnThc62M",
+    "b5f80e2afb416d8f"
+   ]
+  ],
+  "pins": [
+   [
+    "4TwwMpaVIQhHD2Hp",
+    35,
+    0
+   ],
+   [
+    "AZajn6BOaqSjZurx",
+    50,
+    0
+   ],
+   [
+    "HwGLjey3s9kDi139",
+    31,
+    0
+   ],
+   [
+    "KxOMCuFMDzJuAfuK",
+    33,
+    0
+   ],
+   [
+    "LsOQZPq9M5F5WvMJ",
+    0,
+    0
+   ],
+   [
+    "OMjiL6qF8sDBygXc",
+    28,
+    0
+   ],
+   [
+    "YVgl8F5Zg7bCr11c",
+    0,
+    0
+   ],
+   [
+    "mWTETSPcLgFJNgS3",
+    206,
+    206
+   ],
+   [
+    "uNITFN2cRnThc62M",
+    29,
+    0
+   ]
+  ],
+  "macros": [
+   432,
+   216
+  ]
+ },
+ "v10-HoloGrounds视频底图和声音_packs_hologrounds-free-maps": {
+  "rows": 138,
+  "raw": "9eadab597c7b7326",
+  "docs": 14,
+  "whole": "76312a2ff395e664",
+  "scenes": 14,
+  "walls": 98,
+  "lights": 0
+ },
+ "v11-DSA5声音_dsa5_introduction-HEAD_packs_introductionbiests": {
+  "rows": 1110,
+  "raw": "9da8ba9e7d720e15",
+  "docs": 13,
+  "whole": "f51dc51ca9883755",
+  "scenes": 0,
+  "walls": 0,
+  "lights": 0
+ },
+ "v11-DSA5声音_dsa5_introduction-HEAD_packs_introductionenbiests": {
+  "rows": 1110,
+  "raw": "b4e5206406498dff",
+  "docs": 13,
+  "whole": "e2a19efb83ccc8b5",
+  "scenes": 0,
+  "walls": 0,
+  "lights": 0
+ },
+ "v11-DSA5声音_dsa5_introduction-HEAD_packs_introductionenjournal": {
+  "rows": 37,
+  "raw": "baedcc48621bd84b",
+  "docs": 17,
+  "whole": "c3b6625948316738",
+  "scenes": 0,
+  "walls": 0,
+  "lights": 0
+ },
+ "v11-DSA5声音_dsa5_introduction-HEAD_packs_introductionenmaps": {
+  "rows": 1642,
+  "raw": "deee504fc4c03839",
+  "docs": 4,
+  "whole": "3019bd110b6414bc",
+  "scenes": 4,
+  "walls": 1544,
+  "lights": 5
+ },
+ "v11-DSA5声音_dsa5_introduction-HEAD_packs_introductionjournal": {
+  "rows": 37,
+  "raw": "18e95507d0863a07",
+  "docs": 17,
+  "whole": "37dc14c81f7470c6",
+  "scenes": 0,
+  "walls": 0,
+  "lights": 0
+ },
+ "v11-DSA5声音_dsa5_introduction-HEAD_packs_introductionmaps": {
+  "rows": 1642,
+  "raw": "f8dcded47a39ea58",
+  "docs": 4,
+  "whole": "9b3402677cdbfd43",
+  "scenes": 4,
+  "walls": 1544,
+  "lights": 5
+ },
+ "v12-ADayAt_packs_a-day-at-free-maps": {
+  "rows": 38398,
+  "raw": "175d76e08dbcc7dd",
+  "docs": 147,
+  "whole": "9b1073345f10f9f4",
+  "scenes": 134,
+  "walls": 32943,
+  "lights": 4972
+ },
+ "v12-ADayAt_packs_a-day-at-free-maps-journal": {
+  "rows": 3,
+  "raw": "6832981377947697",
+  "docs": 2,
+  "whole": "0c8db4fcb7cca794",
+  "scenes": 0,
+  "walls": 0,
+  "lights": 0
+ },
+ "v12到13-纽约街区_New-York-battlemaps-HEAD_packs_scenes": {
+  "rows": 883,
+  "raw": "4e0e233d1dc45b0c",
+  "docs": 3,
+  "whole": "e7f179f891d7f60c",
+  "scenes": 3,
+  "walls": 618,
+  "lights": 244
+ },
+ "v13-MAD凡达林只有数据_mad-phandelver_packs_mad-phandelver-journals": {
+  "rows": 38,
+  "raw": "86c904b4b84f728b",
+  "docs": 1,
+  "whole": "9772ef1775c626c1",
+  "scenes": 0,
+  "walls": 0,
+  "lights": 0
+ },
+ "v13-MAD凡达林只有数据_mad-phandelver_packs_mad-phandelver-maps": {
+  "rows": 18068,
+  "raw": "55f358f7bcf37329",
+  "docs": 93,
+  "whole": "9662933027d8f436",
+  "scenes": 59,
+  "walls": 16557,
+  "lights": 703
+ },
+ "v13-MAD凡达林只有数据_mad-phandelver_packs_mad-phandelver-prefabs": {
+  "rows": 58,
+  "raw": "aa46830a55ac213f",
+  "docs": 21,
+  "whole": "e1df70dfc0b5ecd0",
+  "scenes": 0,
+  "walls": 0,
+  "lights": 0
+ },
+ "v14-ADayAt_packs_a-day-at-free-maps": {
+  "rows": 72058,
+  "raw": "fd815623c4bfd0ef",
+  "docs": 147,
+  "whole": "1c442f3564cec0cd",
+  "scenes": 135,
+  "walls": 59149,
+  "lights": 12416
+ },
+ "v14-ADayAt_packs_a-day-at-free-maps-journal": {
+  "rows": 3,
+  "raw": "03fc47d20af24272",
+  "docs": 2,
+  "whole": "9d1070c1ef766348",
+  "scenes": 0,
+  "walls": 0,
+  "lights": 0
+ },
+ "v14-MAD凡达林只有数据_mad-phandelver_packs_mad-phandelver-journals": {
+  "rows": 38,
+  "raw": "86c904b4b84f728b",
+  "docs": 1,
+  "whole": "9772ef1775c626c1",
+  "scenes": 0,
+  "walls": 0,
+  "lights": 0
+ },
+ "v14-MAD凡达林只有数据_mad-phandelver_packs_mad-phandelver-maps": {
+  "rows": 18334,
+  "raw": "ed3d4f5f079d8a91",
+  "docs": 93,
+  "whole": "15dc0654e34af82e",
+  "scenes": 59,
+  "walls": 16638,
+  "lights": 702
+ },
+ "v14-MAD凡达林只有数据_mad-phandelver_packs_mad-phandelver-prefabs": {
+  "rows": 58,
+  "raw": "a9c1c388b6f8c4d3",
+  "docs": 21,
+  "whole": "63a8c03cd7f00d86",
+  "scenes": 0,
+  "walls": 0,
+  "lights": 0
+ },
+ "v14-Sablewood整本冒险带棋子_packs_artieficr-the-sablewood-messengers": {
+  "rows": 1,
+  "raw": "42e9463770b72d96",
+  "docs": 1,
+  "whole": "c58ee9f9074ccf1d",
+  "scenes": 9,
+  "walls": 2,
+  "lights": 0,
+  "unique": 9
+ },
+ "v14-Zeitgeist区域和声音_zeitgeist-battlemaps_packs_macros": {
+  "rows": 6,
+  "raw": "0274ace04ffeed70",
+  "docs": 6,
+  "whole": "369e95a54e408223",
+  "scenes": 0,
+  "walls": 0,
+  "lights": 0
+ },
+ "v14-Zeitgeist区域和声音_zeitgeist-battlemaps_packs_maps": {
+  "rows": 13767,
+  "raw": "e6953596b593b0f5",
+  "docs": 13,
+  "whole": "cb935f21ac4511ab",
+  "scenes": 13,
+  "walls": 11932,
+  "lights": 605
+ },
+ "v14-wgtnGM六边形_packs_wgtngm-maps-module": {
+  "rows": 6074,
+  "raw": "e34dc8bed9dcd61a",
+  "docs": 16,
+  "whole": "bd1a2e24581662b5",
+  "scenes": 16,
+  "walls": 5325,
+  "lights": 539
+ },
+ "v14-wgtnGM六边形_packs_wgtngm-maps-module-docs": {
+  "rows": 2,
+  "raw": "b7fe8f89b9bf0084",
+  "docs": 1,
+  "whole": "108d84eeba8648e7",
+  "scenes": 0,
+  "walls": 0,
+  "lights": 0
+ },
+ "v14-wgtnGM六边形_packs_wgtngm-maps-module-macros": {
+  "rows": 3,
+  "raw": "e9dabb6cbe97e4f5",
+  "docs": 3,
+  "whole": "5c9a465c214df3f3",
+  "scenes": 0,
+  "walls": 0,
+  "lights": 0
+ },
+ "v14-官方RestoredKeep楼层_packs_scenes": {
+  "rows": 1174,
+  "raw": "17c8368f5ac94695",
+  "docs": 1,
+  "whole": "3215800dbfe46c32",
+  "scenes": 1,
+  "walls": 915,
+  "lights": 148
+ }
+}

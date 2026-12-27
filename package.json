@@ -29,6 +29,7 @@
     "@dice-roller/rpg-dice-roller": "^5.5.1",
     "@geoman-io/leaflet-geoman-free": "^2.20.8",
     "@gltf-transform/core": "4.5.1",
+    "@jsprismarine/leveldb": "0.30.1",
     "@loaders.gl/core": "4.5.5",
     "@loaders.gl/gis": "4.5.5",
     "@noble/hashes": "^2.4.0",

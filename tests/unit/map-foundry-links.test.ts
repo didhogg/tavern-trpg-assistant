@@ -50,6 +50,7 @@ describe('引用', () => {
     const p = await one(module({ book: { type: 'Adventure', docs: [adv('A', '甲说'), adv('B', '乙说')] }, maps: { type: 'Scene', docs: [S('lone', '单图', { notes: [{ entryId: id('j') }, { entryId: id('was') }, { entryId: id('two') }] })] }, notes: { type: 'JournalEntry', docs: [J('n', '改过号的', { flags: { core: { sourceId: `JournalEntry.${id('was')}` } } }), J('n1', '一', { flags: { core: { sourceId: `JournalEntry.${id('two')}` } } }), J('n2', '二', { flags: { core: { sourceId: `JournalEntry.${id('two')}` } } })] } }))
     const go = (n: string): unknown[] => p.links.filter((l) => p.records.get(l.from)!.value.name === n).map((l) => (l.to ? p.records.get(l.to)!.value.name : l.why))
     expect([go('图A'), go('图B')]).toEqual([['甲说'], ['乙说']]); expect(go('单图')).toEqual([expect.stringContaining('分不清'), '改过号的', expect.stringContaining('分不清')])
+    expect(p.links.filter((l) => l.by).map((l) => [l.field, l.raw, l.by]), '写明是按原编号接的，原来的目标值留着').toEqual([['notes.1.entryId', id('was'), 'original-id']])
   })
   it('文件：本包路径、大小写、整段后半截、唯一文件名认得；别的包的同名文件不顶替；同名几份不猜', async () => {
     const src = (...l: string[]): Row[] => l.map((x) => ({ texture: { src: x } }))
@@ -103,7 +104,7 @@ describe.skipIf(!existsSync(SAMPLES))('真实旧库的引用', () => {
     let hit = 0, miss = 0
     for (const s of scenes.values()) for (const [i, n] of (s.notes as Row[]).entries()) {
       const l = p.links.find((x) => p.records.get(x.from)!.id === s._id && x.field === `notes.${i}.entryId`)!, want = last.has(n.entryId) ? [last.get(n.entryId)!] : by(n.entryId)
-      expect(l.to ? p.records.get(l.to)!.id : undefined).toBe(want.length === 1 ? want[0]!._id : undefined); if (l.to) hit++; else { miss++; expect(l.why).toBeTruthy() }
+      expect(l.to ? p.records.get(l.to)!.id : undefined).toBe(want.length === 1 ? want[0]!._id : undefined); expect(l.raw).toBe(n.entryId); if (l.to) { hit++; expect(l.by).toBe(last.has(n.entryId) ? undefined : 'original-id') } else { miss++; expect(l.why).toBeTruthy() }
     }
     expect(hit).toBeGreaterThan(0); expect(miss).toBeGreaterThan(0)
     const actors = p.links.filter((l) => l.field.endsWith('actorId')); expect(actors).toHaveLength(10); expect(actors.every((l) => !l.to && l.why)).toBe(true)

@@ -15,7 +15,7 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 
 export interface TreeNode { kind: 'group' | 'pack' | 'adventure' | 'folder' | 'doc' | 'page'; key: string; name: string; /** 指到的记录。 */ record?: string; children: TreeNode[] }
 /** from 的 field 处写着 raw，指到 to（+ 里面的 part：页、区域…）；接不上 = 没有 to，why 是原因。 */
-export interface FoundryLink { from: string; field: string; raw: string; to?: string; part?: string; why?: string }
+export interface FoundryLink { from: string; field: string; raw: string; to?: string; part?: string; why?: string; /** 当前编号里没有，按那条记录自己写的导出前编号接上的。 */ by?: 'original-id' }
 export type AssetState = 'found' | 'missing' | 'ambiguous' | 'core' | 'external' | 'url'
 export interface FoundryAsset { from: string; field: string; raw: string; state: AssetState; /** 包内文件。 */ path?: string }
 /** 一张工作地图 / 一篇工作笔记：record 是选用的那条，also 是内容一样的别处出处（各自的冒险、文件夹都在记录里）。 */
@@ -56,7 +56,7 @@ export function sameContent(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(b).length && keys.every((k) => k in b && sameContent(a[k], b[k]))
 }
 
-type Found = Pick<FoundryLink, 'to' | 'part' | 'why'>
+type Found = Pick<FoundryLink, 'to' | 'part' | 'why' | 'by'>
 class Finder {
   private readonly byId = new Map<string, FoundryRecord[]>()
   /** 记录自己写明的导出前编号（flags.core.sourceId、_stats.exportSource）：图钉、棋子常常还指着那个编号。 */
@@ -66,16 +66,18 @@ class Finder {
     for (const r of records) {
       if (r.id) add(this.byId, `${r.type}.${r.id}`, r)
       const flags = isDoc(r.value.flags) && isDoc(r.value.flags.core) ? r.value.flags.core : {}, stats = isDoc(r.value._stats) && isDoc(r.value._stats.exportSource) ? r.value._stats.exportSource : {}
-      for (const o of new Set([str(flags.sourceId), str(stats.uuid)])) if (o) add(this.byOrigin, o, r)
+      for (const o of new Set([str(flags.sourceId), str(stats.uuid)])) if (o.startsWith(`${r.type}.`)) add(this.byOrigin, o, r)
     }
   }
   /** 几个候选：一个，或内容都一样 → 就是它；不一样 → 分不清，不猜。 */
   private one(hits: readonly FoundryRecord[]): Found { return hits.every((h) => sameContent(h.value, hits[0]!.value)) ? { to: hits[0]!.uid } : { why: `有 ${hits.length} 条同号的，内容不一样，分不清是哪条` } }
-  /** 先同一本冒险，再同一个合集，再整个包；都没有才看导出前的编号。 */
+  /** 先同一本冒险，再同一个合集，再整个包；都没有才看导出前的编号，恰好一条才接。 */
   id(type: string, id: string, from: FoundryRecord): Found {
     const all = this.byId.get(`${type}.${id}`) ?? []
-    for (const near of [all.filter((r) => from.parent && r.parent === from.parent), all.filter((r) => r.pack === from.pack), all, this.byOrigin.get(`${type}.${id}`) ?? []]) if (near.length) return this.one(near)
-    return { why: '这个包里没有它指的那条' }
+    for (const near of [all.filter((r) => from.parent && r.parent === from.parent), all.filter((r) => r.pack === from.pack), all]) if (near.length) return this.one(near)
+    const was = this.byOrigin.get(`${type}.${id}`) ?? []
+    if (was.length === 1) return { to: was[0]!.uid, by: 'original-id' }
+    return was.length ? { why: `有 ${was.length} 条都写着原编号是它，分不清是哪条` } : { why: '这个包里没有它指的那条' }
   }
   uuid(raw: string, from: FoundryRecord): Found {
     if (raw.startsWith('.')) {

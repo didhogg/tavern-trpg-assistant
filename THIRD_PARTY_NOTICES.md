@@ -73,3 +73,5 @@
 | Clipper 6.4.2（Angus Johnson；JavaScript 版 Timo；仓库里随结算小窗带的那份 `vendor/foundry/scripts/clipper/clipper.js`，没改） | 场景区域形状的合并与挖洞，和 Foundry 用同一份算法（`src/core/map/region-shapes.ts`，P8-rendering 单元 3A） | BSL-1.0 |
 | Foundry CLI（foundryvtt/foundryvtt-cli，提交 99a5ecf436ccf076f0156ed0a7f9f77e3a21b803） | 读 Foundry 模组的合集，2026-12-27（P8-rendering 单元 3 · A）：`src/core/map/vendor/foundry-cli/hierarchy.ts`（来自 `lib/package.mjs` 的集合定义、`keyJoin` 和按父键拼回子记录的走法）。改成同步、从内存取、不补默认值；上游仓库没有测试文件 | MIT（许可原文见同目录 `LICENSE`） |
 | @seald-io/nedb 4.1.2 | 读旧版 Foundry 合集（.db），2026-12-27（P8-rendering 单元 3 · A）：`src/core/map/vendor/nedb/recover.ts`（来自 `lib/persistence.js` 的 `treatRawData`、`lib/model.js` 的 `deserialize`）和 `tests/unit/map-nedb-recover.test.ts`（断言来自上游 `test/persistence.test.js`）。只移植只读恢复，坏行和没编号的行改为交回行号，日期保持原写法；没有安装整个库 | MIT（许可原文见同目录 `LICENSE`） |
+| @jsprismarine/leveldb 0.30.1（连同它自带的 @jsprismarine/errors 0.30.1） | 读新版 Foundry 合集（LevelDB），2026-12-27（P8-rendering 单元 3 · A）：只打进后台线程 `dist/foundry-db-worker.js`，遇到新库才加载，只读。没有修改；它要用的 Node 模块由 `src/core/map/sources/foundry-db/node/` 的替身提供 | MIT OR MPL-2.0，本项目按 MIT 使用 |
+| buffer 5.7.1、fflate | 同上，供那个后台线程使用（二进制读写、解压缩过的数据块） | MIT |

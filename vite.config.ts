@@ -3,6 +3,7 @@ import vue from '@vitejs/plugin-vue'
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { build as bundle } from 'esbuild'
 import { fileURLToPath } from 'node:url'
+import { foundryDbBundle } from './tools/foundry-db-bundle.mjs'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8')) as { version: string }
 
@@ -30,6 +31,11 @@ export default defineConfig({
         define: { 'process.env.NODE_DEBUG': 'false' },
       })
     },
+  }, {
+    name: 'foundry-db-worker',
+    apply: 'build',
+    // 读新版 Foundry 合集（LevelDB）的后台线程：单独一次打包，Node 模块的替身只在这里换；遇到新库才加载。
+    async writeBundle(options) { await bundle({ ...foundryDbBundle(), outdir: options.dir! }) },
   }, {
     name: 'pdf-worker',
     apply: 'build',
