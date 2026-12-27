@@ -115,7 +115,7 @@ export interface SceneViewResult {
   paint: ViewItem[]
   /** 附近和顶栏搜索。 */
   narrative: ViewItem[]
-  /** 这一层画光影要的原件事实；null = 这张图不叠光（图里已经画好，或没有暗度也没有亮着的灯）。 */
+  /** 这一层画光影要的原件事实；null = 这张图不叠光（没有暗度也没有亮着的灯）。 */
   lighting: SceneLightingFacts | null
 }
 
@@ -127,6 +127,8 @@ export interface SceneLightingFacts {
   cell: number
   unit: number
   darkness: number
+  /** 图里已经画好光影：照样能叠，默认不叠。 */
+  baked: boolean
   /** 开着的全局光（和它管的暗度范围）。 */
   global: { bright: boolean; min: number; max: number } | null
   walls: Array<{ id: string; c: [number, number, number, number]; doc: Row }>
@@ -140,11 +142,10 @@ const switchedOff = (l: Row): boolean => l.hidden === true || (isRow(l.config) &
 /** 按层、版本取（和左栏同一份名单）；不看勾选，灯和墙也不看秘密。秘密区域的局部明暗限知下不算。 */
 function lightingOf(s: Row, level: Row | undefined, version: string | null, limited: boolean, faces?: Faces): SceneLightingFacts | null {
   const env = isRow(s.environment) ? s.environment : {}, own = level ? currentVersionOf(level as unknown as LevelData)?.environment : undefined
-  if (own?.baked === true) return null
   const darkness = Math.max(0, Math.min(1, num(own?.darkness, num(env.darknessLevel))))
   const g = isRow(env.globalLight) && env.globalLight.enabled === true ? env.globalLight : null, range = isRow(g?.darkness) ? g!.darkness as Row : {}
   const at = str(level?._id), here = sceneThings(s, { limited: false }, faces).list.filter((t) => t.doc && !t.unplaced && (!t.levels.length || t.levels.includes(at)) && !(t.versions && version && !t.versions.includes(version)))
-  const out: SceneLightingFacts = { width: 0, height: 0, cell: 100, unit: 5, darkness, global: g ? { bright: g.bright === true, min: num(range.min), max: num(range.max, 1) } : null, walls: [], lights: [], zones: [] }
+  const out: SceneLightingFacts = { width: 0, height: 0, cell: 100, unit: 5, darkness, baked: own?.baked === true, global: g ? { bright: g.bright === true, min: num(range.min), max: num(range.max, 1) } : null, walls: [], lights: [], zones: [] }
   for (const t of here) {
     const doc = t.doc!
     if (t.collection === 'walls' && t.shape.type === 'segment') out.walls.push({ id: t.id, c: t.shape.c, doc })

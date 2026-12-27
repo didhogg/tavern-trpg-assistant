@@ -17,10 +17,12 @@ const light = (over: Over = {}, config: Over = {}) => engine({ lights: [lamp('a'
 const oneWall = (over: Over) => engine({ lights: [lamp('a')], walls: [wall('w', over)] }).walls.find((w) => w.id === 'w')!
 
 describe('哪些灯亮、哪些墙挡：scene-view', () => {
-  it('没有暗度也没有亮灯 = 不叠光；图里画好的那一版不叠光', () => {
+  it('没有暗度也没有亮灯 = 不叠光；图里画好的那一版照常交出、记着已画好', () => {
     expect(facts(scene({ environment: { darknessLevel: 0 } }))).toBeNull()
     expect(facts(scene({ environment: { darknessLevel: 0 }, lights: [lamp('a')] }))).not.toBeNull()
-    expect(facts(scene({ lights: [lamp('a')] }, { flags: { 'trpg-assistant': { versions: [{ id: 'v1', name: '夜', environment: { darkness: 0.5, baked: true } }] } } }))).toBeNull()
+    expect(facts(scene({ lights: [lamp('a')] }, { flags: { 'trpg-assistant': { versions: [{ id: 'v1', name: '夜', environment: { darkness: 0.5, baked: true } }] } } }))!.baked).toBe(true)
+    expect(facts(scene({ lights: [lamp('a')] }))!.baked).toBe(false)
+    expect(facts(scene({}, { flags: { 'trpg-assistant': { versions: [{ id: 'v1', name: '画好', environment: { darkness: 0, baked: true } }] } } }))).toBeNull()
   })
   it('当前版本的暗度盖过场景的', () => {
     expect(facts(scene({}, { flags: { 'trpg-assistant': { versions: [{ id: 'v1', name: '昏', environment: { darkness: 0.25, baked: false } }] } } }))!.darkness).toBe(0.25)

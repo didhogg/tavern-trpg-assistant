@@ -255,7 +255,7 @@ const WALKS = {
     out.各版 = seen
     const all = Object.entries(seen), night = all.find(([n]) => /night/i.test(n))?.[1], day = all.find(([n]) => /day/i.test(n))?.[1], baked = all.find(([n]) => /lit/i.test(n))?.[1]
     check('夜晚比白天暗', !!night?.光层 && !!day && night.画面亮度 < day.画面亮度, seen)
-    check('画进图里的那版没有光层也没有 ◐', !!baked && !baked.光层 && !baked.开关, baked)
+    check('画进图里的那版：◐ 在、默认不叠光', !!baked && !baked.光层 && !!baked.开关, baked)
   },
   async pl({ page, ev, T, check, out }) {
     await page.route((u) => /^https?:$/.test(u.protocol) && !/^(127\.0\.0\.1|localhost|host\.store)$/.test(u.hostname), (r) => {

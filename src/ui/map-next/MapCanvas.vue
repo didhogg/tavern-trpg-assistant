@@ -26,7 +26,7 @@ import { createStage, type Pointer, type Screen, type Stage } from './canvas/sta
 import { toolsLayer } from './canvas/tools-layer'
 import { labelMode } from './label-mode'
 import type { LightLayer } from './canvas/light-layer'
-import { lightBlocked, lightPrefs, lightScene, lightState, type LightQuality } from './local-prefs'
+import { lightBlocked, lightKey, lightPrefs, lightScene, lightState, type LightQuality } from './local-prefs'
 import { useMapNav } from './nav'
 import { openSettings } from './open-settings'
 import OverlapCard from './OverlapCard.vue'
@@ -116,7 +116,7 @@ function syncLight(): void {
   if (!stage) return
   lightScene(sceneId.value)
   const facts = map.sceneObjects.lighting
-  if (!facts || !lightPrefs.on || lightBlocked(sceneId.value)) { dropLight(); return }
+  if (!facts || !lightPrefs[lightKey(facts)] || lightBlocked(sceneId.value)) { dropLight(); return }
   const level = lightState.lowered ?? lightPrefs.quality, limited = map.local?.sight === 'limited'
   const picture = rootEl.value?.querySelector<HTMLImageElement | HTMLVideoElement>('.mn-basepic') ?? null
   const flicker = level !== 'saver' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -271,7 +271,7 @@ watch(() => map.featureItems, () => {
   if (viewSet && phase.value !== 'loading') draw()
 })
 watch(() => [map.sceneObjects, pickedObject()], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins(); syncLight() } })
-watch(() => [lightPrefs.on, lightPrefs.quality], ([, q], [, was]) => { if (q !== was) lightState.lowered = null; if (viewSet) syncLight() })
+watch(() => [lightPrefs.quality, lightPrefs.on, lightPrefs.baked] as const, ([q], [was]) => { if (q !== was) lightState.lowered = null; if (viewSet) syncLight() })
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())
 watch(() => (map.selected?.kind === 'tile' ? map.selected.id : null), (id) => tiles?.select(id))
 watch(() => [map.selected?.kind === 'pin' ? map.selected.id : null, map.readOnly, map.local?.sight, (props.scene as { notes?: unknown }).notes, map.visibleNotes, picks.on.value], syncPins)
