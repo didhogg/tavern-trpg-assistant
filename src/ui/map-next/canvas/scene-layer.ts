@@ -18,7 +18,19 @@ export interface SceneTilesLayer {
   destroy(): void
 }
 
-export function sceneTilesLayer(stage: Stage, tiles: readonly SceneTile[], o: { level: string; limited: boolean; resolve: (src: string) => Promise<string | null> }): SceneTilesLayer {
+/** 普通图块在光下面，头顶的在光上面：两层合成一个用。 */
+export function stackedTiles(stage: Stage, tiles: ReadonlyArray<SceneTile & { head?: true }>, o: { level: string; limited: boolean; resolve: (src: string) => Promise<string | null> }): SceneTilesLayer {
+  const parts = [false, true].flatMap((head) => { const mine = tiles.filter((t) => !!t.head === head); return mine.length ? [{ head, layer: sceneTilesLayer(stage, mine, { ...o, z: head ? Z.head : Z.tiles }) }] : [] })
+  return {
+    missing: () => { const all = parts.map((p) => p.layer.missing()); return { srcs: [...new Set(all.flatMap((m) => m.srcs))], tiles: all.reduce((n, m) => n + m.tiles, 0) } },
+    select: (id) => { for (const p of parts) p.layer.select(id) },
+    update: (next: ReadonlyArray<SceneTile & { head?: true }>) => { for (const p of parts) p.layer.update(next.filter((t) => !!t.head === p.head)) },
+    preview: (id, over) => { for (const p of parts) p.layer.preview(id, over) },
+    destroy: () => { for (const p of parts) p.layer.destroy() },
+  }
+}
+
+export function sceneTilesLayer(stage: Stage, tiles: readonly SceneTile[], o: { level: string; limited: boolean; resolve: (src: string) => Promise<string | null>; z?: number }): SceneTilesLayer {
   const root = document.createElement('div')
   root.className = 'mn-scenetiles'
   root.style.isolation = 'isolate' // 图块自带的叠放序号只在这一层里排，不然会盖到墙门、网格上面
@@ -46,7 +58,7 @@ export function sceneTilesLayer(stage: Stage, tiles: readonly SceneTile[], o: { 
     else void o.resolve(t.src).then((u) => { if (!u) { miss(); return } img.onerror = miss; img.src = u; if (tint) { const size = t.fit === 'fill' ? '100% 100%' : t.fit === 'cover' ? 'cover' : 'contain'; for (const [k, v] of [['mask-image', `url("${u}")`], ['mask-size', size], ['mask-position', 'center'], ['mask-repeat', 'no-repeat']]) { tint.style.setProperty(k!, v!); tint.style.setProperty(`-webkit-${k}`, v!) } } if (img instanceof HTMLVideoElement) void img.play().catch(() => undefined) /* 系统不许自动播放：停在第一帧 */ }).catch(miss)
     return { t, el, img, over: null as Over | null }
   })
-  const layer = domLayer(root, Z.tiles, ({ k, ox, oy }) => {
+  const layer = domLayer(root, o.z ?? Z.tiles, ({ k, ox, oy }) => {
     for (const r of rows) {
       const t = { ...r.t, ...r.over }, s = r.el.style
       s.width = `${t.width * k}px`; s.height = `${t.height * k}px`

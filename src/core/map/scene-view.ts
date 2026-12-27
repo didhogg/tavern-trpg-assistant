@@ -22,7 +22,7 @@ const own = (x: Row): Row => { const f = isRow(x.flags) ? x.flags[MAP_FLAG] : un
 export type ViewCategory = 'door' | 'window' | 'secret' | 'token' | 'tile' | 'pin' | 'drawing' | 'wall' | 'light' | 'sound' | 'region' | 'head'
 /** 左栏的分类次序、名字、默认开不开（设计 §2）。 */
 export const VIEW_CATEGORIES: ReadonlyArray<{ id: ViewCategory; label: string; on: boolean }> = [
-  { id: 'door', label: '门', on: true }, { id: 'window', label: '窗', on: true }, { id: 'secret', label: '暗门', on: true }, { id: 'token', label: '棋子', on: true },
+  { id: 'door', label: '门', on: true }, { id: 'window', label: '窗', on: false }, { id: 'secret', label: '暗门', on: true }, { id: 'token', label: '棋子', on: true },
   { id: 'tile', label: '图块', on: true }, { id: 'pin', label: '图钉', on: true }, { id: 'drawing', label: '绘图', on: true }, { id: 'wall', label: '墙', on: false },
   { id: 'light', label: '光源', on: false }, { id: 'sound', label: '声音', on: false }, { id: 'region', label: '区域', on: false }, { id: 'head', label: '头顶', on: false },
 ]
@@ -48,6 +48,11 @@ export interface ViewItem {
   shape: ViewShape
   /** 全知下提示「这是秘密」（限知下秘密根本不在结果里）。 */
   secret: boolean
+  /** 墙段：画不画线、画不画门标（画布照着画、照着点，不自己判断）。没有这两项 = 照勾选。 */
+  line?: boolean
+  badge?: boolean
+  /** 绘图原件写着画在光影上面（官方 interface）。 */
+  interface?: boolean
   /** 灯关着。 */
   off?: boolean
   /** 墙的小类。 */
@@ -143,11 +148,11 @@ export function upgradeMarks(marks: ReadonlySet<string>, scene: string): Readonl
   return next
 }
 
-/** 墙按现有字段认种类：暗门、门、窗（UVTT 第一代那套阻挡组合）、其余是墙。 */
+/** 墙按现有字段认种类：暗门、门、窗（不是门、视线「近距」30；「远距」40 不算）、其余是墙。 */
 export function wallKind(w: Row): 'secret' | 'door' | 'window' | 'wall' {
   if (w.door === 2) return 'secret'
   if (w.door === 1) return 'door'
-  return w.light === 30 && w.sight === 30 && isRow(w.threshold) && w.threshold.attenuation === true ? 'window' : 'wall'
+  return w.sight === 30 ? 'window' : 'wall'
 }
 const wallSub = (w: Row): 'plain' | 'terrain' | 'oneway' => (num(w.dir) ? 'oneway' : [w.move, w.sight, w.light, w.sound].includes(10) ? 'terrain' : 'plain')
 
@@ -249,7 +254,7 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
     const own = typeof user.color === 'string' ? user.color : null
     const fillAlpha = num(user.fillOpacity, num(d.fillAlpha, 0.5)), filled = num(d.fillType) !== 0 || (own !== null && num(user.fillOpacity) > 0)
     const w = num(sh.width, num(sh.radius) * 2), h = num(sh.height, num(sh.radius) * 2)
-    return { category: 'drawing', name: str(d.text).trim() || numbered('绘图'), shape, drawing: {
+    return { category: 'drawing', name: str(d.text).trim() || numbered('绘图'), shape, ...(d.interface === true ? { interface: true } : {}), drawing: {
       stroke: own ?? colour(d.strokeColor, '#d0d0d0'), strokeWidth: user.borderStyle === 'none' ? 0 : num(d.strokeWidth, 8), strokeAlpha: num(d.strokeAlpha, 1),
       fill: filled ? own ?? colour(d.fillColor, colour(d.strokeColor, '#d0d0d0')) : null, fillAlpha,
       ...(str(d.text).trim() ? { text: str(d.text), box: { x: X(d.x) + w / 2, y: Y(d.y) + h / 2, width: w, rotation: num(d.rotation) } } : {}), size: num(d.fontSize, 48), textColor: colour(d.textColor, '#ffffff'), textAlpha: num(d.textAlpha, 1), ...(str(d.fontFamily) ? { font: str(d.fontFamily) } : {}),
@@ -300,9 +305,17 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
   }
   // 这层点名的上层楼：默认不盖，一层一条
   namedLevels(s, at).above.forEach((l, n) => place({ key: `levels:${str(l._id)}`, collection: 'levels', id: str(l._id), category: 'head', name: str(l.name) || `上层 ${n + 1}`, shape: { type: 'picture' }, secret: false, levels: [] }, 'head'))
+  // 墙段怎么画（单元 3C §3）：勾了「墙」，墙、门、暗门、窗的线一起画；门标看自己的勾选；门扇图是地图画面，不看勾选
+  const walls = isChecked(ask.marks, 'wall', '')
+  for (const i of items) {
+    if (i.shape.type !== 'segment') continue
+    const door = i.category === 'door' || i.category === 'secret'
+    i.line = !i.unplaced && walls ? true : !door && i.checked
+    i.badge = door && i.checked
+  }
   // 附近和搜索只收有叙事意义的：图钉、有名区域、棋子，和用户挂了笔记的东西
   const narrative = items.filter((i) => i.category === 'pin' || i.category === 'token' || named.has(i.key) || !!ask.held?.has(i.key))
-  return { items, paint: items.filter((i) => i.checked), narrative }
+  return { items, paint: items.filter((i) => (i.shape.type === 'segment' ? i.line || i.badge || (!!i.art?.door && !i.unplaced) : i.checked)), narrative }
 }
 
 /** 画布上这一点点到了哪几件（只在画出来的里面找），上面的在前。tolerance = 画布像素。 */
@@ -323,7 +336,8 @@ export function hitObjects(items: readonly ViewItem[], x: number, y: number, tol
   const inArea = (polygons: Polygons): boolean => polygons.some((rings) => rings.reduce((inside, ring) => inside !== inPolygon(ring.flat()), false))
   return items.filter((i) => {
     const s = i.shape
-    if (s.type === 'segment') return toSegment(...s.c) <= tolerance
+    // 没画线时只能点门标或门扇图
+    if (s.type === 'segment') return (i.line !== false || !!i.art?.door) && toSegment(...s.c) <= tolerance || (i.badge === true && i.line === false && Math.hypot(x - (s.c[0] + s.c[2]) / 2, y - (s.c[1] + s.c[3]) / 2) <= lightReach)
     if (s.type === 'point') return Math.hypot(x - s.x, y - s.y) <= (i.category === 'light' ? lightReach : Math.max(tolerance * 1.5, i.look ? (i.look.px / 2) * (tolerance / 8) : 0))
     if (s.type === 'rect') {
       const a = (-s.rotation * Math.PI) / 180, cx = s.x + s.width / 2, cy = s.y + s.height / 2
@@ -358,16 +372,17 @@ export function nearestPointOf(item: ViewItem, x: number, y: number): { x: numbe
  * 图块那一层这一刻画哪些：照 sceneView 的结果（归层、版本、秘密已经过滤）。普通图块跟左栏「图块」整类开关；
  *   画不画只看各件的 checked；本层前景图和到了层顶的图块、点名勾上的上层楼归「头顶」。
  */
-export function tileLayerList(scene: unknown, items: readonly ViewItem[]): SceneTile[] {
+export function tileLayerList(scene: unknown, items: readonly ViewItem[]): Array<SceneTile & { /** 归「头顶」的：画在光影上面。 */ head?: true }> {
   const shown = new Set(items.filter((i) => i.collection === 'tiles' && i.checked).map((i) => i.id))
-  const out = sceneTilesOf(scene as never).filter((t) => shown.has(t.id))
+  const above = new Set(items.filter((i) => i.collection === 'tiles' && i.category === 'head').map((i) => i.id))
+  const out: Array<SceneTile & { head?: true }> = sceneTilesOf(scene as never).filter((t) => shown.has(t.id)).map((t) => (above.has(t.id) ? { ...t, head: true as const } : t))
   const levels = isRow(scene) ? rows(scene.levels) : [], frame = sceneRectOf(scene as never)
   for (const i of items) {
     if (i.collection !== 'levels' || !i.checked) continue
     const l = levels.find((x) => x._id === i.id), src = l ? shownBackgroundOf(l as unknown as LevelData) : null
     if (!src) continue
     const p = levelPicture(scene as never, i.id, undefined)
-    out.push({ id: `level:${i.id}`, x: p.x, y: p.y, width: p.width || frame.width, height: p.height || frame.height, px: p.px, py: p.py, rotation: p.rotation, alpha: 1, hidden: false, src, fit: 'fill', mirrorX: p.mirrorX, mirrorY: p.mirrorY, kind: 'foreground', order: [Number.MAX_SAFE_INTEGER, out.length], levels: [] })
+    out.push({ id: `level:${i.id}`, x: p.x, y: p.y, width: p.width || frame.width, height: p.height || frame.height, px: p.px, py: p.py, rotation: p.rotation, alpha: 1, hidden: false, src, fit: 'fill', mirrorX: p.mirrorX, mirrorY: p.mirrorY, kind: 'foreground', order: [Number.MAX_SAFE_INTEGER, out.length], levels: [], head: true })
   }
   return out
 }

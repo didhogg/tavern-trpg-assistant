@@ -150,7 +150,8 @@ export function paintLayer(className: string, zIndex: number, paint: (ctx: Canva
   })
 }
 /** 画布里各层的上下次序。 */
-export const Z = { base: 0, tiles: 100, grid: 200, features: 300, ring: 400, select: 410, pulse: 420, labels: 430, tools: 440, handles: 450 } as const
+/** 下到上：底图、图块、受光物件、光（3C2）、头顶、标注、网格……光以上的不受明暗影响。 */
+export const Z = { base: 0, tiles: 100, objects: 150, light: 160, head: 170, marks: 180, grid: 200, features: 300, ring: 400, select: 410, pulse: 420, labels: 430, tools: 440, handles: 450 } as const
 
 /** 钉在画布上的网页元素（图钉）：at = 元素左上角离这一点的屏幕偏移。按住它不会拖动画布、也不算点了画布。 */
 export function pinned(stage: Stage, el: HTMLElement, p: Pt, at: [number, number]): { move(p: Pt): void; remove(): void } {

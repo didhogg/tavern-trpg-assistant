@@ -16,7 +16,7 @@ import { featureLayer, type FeatureLayer } from './canvas/feature-layer'
 import { createIconImages } from './canvas/icon-images'
 import { labelLayer } from './canvas/label-layer'
 import { partyLayer, PIN_H, PIN_W } from './canvas/party-layer'
-import { scenePins, sceneTilesLayer, underLayer, type SceneTilesLayer } from './canvas/scene-layer'
+import { scenePins, stackedTiles, underLayer, type SceneTilesLayer } from './canvas/scene-layer'
 import { objectLayer, type ObjectLayer } from './canvas/object-layer'
 import { hitObjects, tileLayerList, underPictures } from '../../core/map/scene-view'
 import { hitsAt } from './canvas/hits'
@@ -108,7 +108,12 @@ const assetUrl = (src: string): Promise<string | null> => {
 }
 /** 选中的物件没勾着也临时画出来（不改勾选）；限知下看不见的本来就不在结果里。 */
 const pickedObject = (): string | null => map.pickedThing
-function drawObjects(): void { const v = map.sceneObjects, key = pickedObject(), held = v.items.filter((i) => i.key === key && !i.checked); objects?.draw([...v.paint, ...held].filter((i) => i.collection !== 'tiles' && !i.pinned), key); labels?.refresh() }
+function drawObjects(): void {
+  const v = map.sceneObjects, key = pickedObject(), picked = v.items.find((i) => i.key === key)
+  // 左栏点名字选中的：没画着的临时亮出来（墙段连线和门标一起）
+  const held = picked && (picked.shape.type === 'segment' ? picked.line === false && !picked.badge : !picked.checked) ? [{ ...picked, ...(picked.shape.type === 'segment' ? { line: true } : {}) }] : []
+  objects?.draw([...v.paint.filter((i) => !held.length || i.key !== key), ...held].filter((i) => i.collection !== 'tiles' && !i.pinned), key); labels?.refresh()
+}
 /** 场景图块：图块和贴图都没变，只是位置、大小变了就地更新；限知下秘密的不画；左栏「图块」取消勾选只留前景。 */
 let tilesSig = '', missTimer: ReturnType<typeof setTimeout> | undefined
 function dropTiles(): void { clearTimeout(missTimer); tiles?.destroy(); tiles = null; tilesSig = ''; map.sceneMissing = { tiles: 0, srcs: [] } }
@@ -122,12 +127,12 @@ function syncUnder(): void {
 function syncTiles(): void {
   if (!stage) return
   const limited = map.local?.sight === 'limited', list = tileLayerList(props.scene, map.sceneObjects.items)
-  const sig = `${props.level._id}|${limited}|${list.map((t) => `${t.id}:${t.src}`).join(',')}`
+  const sig = `${props.level._id}|${limited}|${list.map((t) => `${t.id}:${t.src}:${!!t.head}`).join(',')}`
   if (sig === tilesSig && tiles) { tiles.update(list); return }
   dropTiles()
   if (!list.length) return
   tilesSig = sig
-  const mine = tiles = sceneTilesLayer(stage, list, { level: props.level._id, limited, resolve: assetUrl })
+  const mine = tiles = stackedTiles(stage, list, { level: props.level._id, limited, resolve: assetUrl })
   mine.select(map.selected?.kind === 'tile' ? map.selected.id : null)
   missTimer = setTimeout(() => { const m = mine.missing(); if (tiles !== mine || !m.tiles) return; map.sceneMissing = m; notice.value = `这个场景有 ${m.tiles} 个图块的贴图读不到（${m.srcs.length} 种），画成虚线框，其余照常显示。` }, 1500)
 }

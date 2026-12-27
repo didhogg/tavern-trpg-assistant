@@ -24,8 +24,8 @@ describe('sceneView', () => {
   it('归层、版本和默认勾选', () => {
     const v = view(false)
     expect(ids(v.items)).toEqual(['L2', 'blank', 'door', 'gob', 'hush', 'named', 'off', 'on', 'pin', 'plain', 'secret', 'spy', 'terrain', 'window'])
-    // 墙、光源、区域、头顶默认不画
-    expect(ids(v.paint)).toEqual(['door', 'gob', 'pin', 'secret', 'spy', 'window'])
+    // 窗、墙、光源、区域、头顶默认不画
+    expect(ids(v.paint)).toEqual(['door', 'gob', 'pin', 'secret', 'spy'])
     expect(v.items.find((i) => i.id === 'terrain')!.kind).toBe('terrain')
     expect(v.items.find((i) => i.id === 'off')).toMatchObject({ off: true, secret: false })
     expect(v.items.find((i) => i.id === 'on')).toMatchObject({ radius: 400, bright: 200 })
@@ -66,6 +66,41 @@ describe('sceneView', () => {
     expect(on([categoryMark('door'), '+walls:door'])).toContain('door')
     expect(on(['walls:door'])).not.toContain('door')
     expect(on(['+walls:plain'])).toContain('plain')
+  })
+})
+
+describe('画线、门标、门扇图（单元 3C §3 的两张表）', () => {
+  const leaf = { texture: 'https://x/leaf.png' }
+  const two = { ...scene, walls: [W('plain'), W('door', { door: 1, animation: leaf }), W('secret', { door: 2, animation: leaf }), W('window', { sight: 30 })], lights: [], tokens: [], notes: [], regions: [], drawings: [{ _id: 'under', x: 0, y: 0, shape: { type: 'r', width: 9, height: 9 } }, { _id: 'over', x: 0, y: 0, shape: { type: 'r', width: 9, height: 9 }, interface: true }] }
+  /** 每段：画线 / 门标 / 门扇图；不在画布名单里 = 空串。 */
+  const drawn = (limited: boolean, marks: string[]): Record<string, string> => {
+    const v = sceneView(two, { level: 'L1', limited, marks: new Set(marks) })
+    return Object.fromEntries(['plain', 'door', 'secret', 'window'].map((id) => { const i = v.paint.find((x) => x.id === id); return [id, i ? [i.line && '线', i.badge && '标', i.art && '扇'].filter(Boolean).join('') : ''] }))
+  }
+  const off = ['door', 'secret'].map((c) => categoryMark(c as never)), on = (...c: string[]): string[] => c.map((x) => categoryMark(x as never))
+  it('都没勾只有门扇图；门、暗门只画门标；窗默认不勾；勾墙四种线一起画、门标仍看自己', () => {
+    expect(drawn(false, off)).toEqual({ plain: '', door: '扇', secret: '扇', window: '' })
+    expect(drawn(false, [])).toEqual({ plain: '', door: '标扇', secret: '标扇', window: '' })
+    expect(drawn(false, [...off, ...on('window')])).toEqual({ plain: '', door: '扇', secret: '扇', window: '线' })
+    expect(drawn(false, [...off, ...on('wall')])).toEqual({ plain: '线', door: '线扇', secret: '线扇', window: '线' })
+    expect(drawn(false, on('wall'))).toEqual({ plain: '线', door: '线标扇', secret: '线标扇', window: '线' })
+  })
+  it('限知：暗门当普通墙，没有门扇图和门标', () => {
+    expect(drawn(true, [])).toEqual({ plain: '', door: '标扇', secret: '', window: '' })
+    expect(drawn(true, on('wall'))).toEqual({ plain: '线', door: '线标扇', secret: '线', window: '线' })
+  })
+  it('点得中的只有画出来的：没画线时点门标或门扇图，什么都没画点不中', () => {
+    const v = sceneView(two, { level: 'L1', limited: false, marks: new Set() }), by = (id: string) => v.items.find((i) => i.id === id)!
+    expect(hitObjects([by('window')], 5, 0, 2)).toEqual([])
+    const bare = { ...by('door'), art: undefined }
+    expect([hitObjects([bare as never], 5, 9, 2, 10).length, hitObjects([bare as never], 9.5, 0, 2, 3).length]).toEqual([1, 0])
+    expect(hitObjects([by('door')], 9.5, 0, 2, 3)).toHaveLength(1)
+  })
+  it('认窗：视线近距就算（不要求勾渐弱、光不限）；远距和门不算；绘图带 interface', () => {
+    const kind = (w: Record<string, unknown>) => sceneView({ ...two, walls: [W('w', w)] }, { level: 'L1', limited: false, marks: new Set() }).items[0]!.category
+    expect([kind({ sight: 30 }), kind({ sight: 30, light: 0 }), kind({ light: 30, sight: 30, threshold: { attenuation: true } }), kind({ sight: 40 }), kind({ sight: 30, door: 1 })]).toEqual(['window', 'window', 'window', 'wall', 'door'])
+    const d = sceneView(two, { level: 'L1', limited: false, marks: new Set() }).items.filter((i) => i.category === 'drawing')
+    expect(d.map((i) => [i.id, !!i.interface])).toEqual([['under', false], ['over', true]])
   })
 })
 
