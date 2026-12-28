@@ -1,7 +1,7 @@
 // 状态与效果的唯一操作层（P8-6A）：操作目标一律明确给人物编号，不认"现在打开的是谁"。
 // 写入仍走人物那一条路（正在看的这个人走人物页的撤销栈，别人直接经存档层写、给撤销）；纯计算在 core/status.ts。
 // 以后地图上没转成人物的棋子在这里接第二种目标，不另写一套开关。
-import { dismissEdits, entryEdits, levelEdits, statusEdits, type LibStatus, type StatusSheet, type StatusSource } from '../core/status'
+import { dismissEdits, entryEdits, levelEdits, statusEdits, type ActiveRow, type LibStatus, type StatusSheet } from '../core/status'
 import type { EntryRef } from '../library/scopes'
 import { addProps } from '../rules/kernel/card-types'
 import type { SheetEdit } from '../rules/kernel/frame/commands-sheet'
@@ -12,6 +12,13 @@ import { useRosterStore } from './roster'
 import { useToastStore } from './toast'
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+/** 库条目原文 → 第一句（来源小窗里那一句说明）。 */
+export function brief(entries: unknown): string {
+  if (typeof entries === 'string') return entries.replace(/\{@\w+ ([^{}|]*)[^{}]*\}/g, '$1').split('。')[0]!.slice(0, 80)
+  if (Array.isArray(entries)) { for (const x of entries) { const t = brief(x); if (t) return t } return '' }
+  const o = entries as { entries?: unknown; items?: unknown } | null | undefined
+  return o && typeof o === 'object' ? brief(o.entries ?? o.items) : ''
+}
 
 export function useStatusService() {
   const app = useAppStore()
@@ -60,12 +67,12 @@ export function useStatusService() {
     for (const prop of addProps(library.rule, 'conditions') ?? []) {
       const byName = new Map<string, LibStatus>()
       for (const row of await app.svc().backend.library.scoped.query(library, prop)) {
-        const item = row.item as { name?: unknown; ENG_name?: unknown; source?: unknown } | null
+        const item = row.item as { name?: unknown; ENG_name?: unknown; source?: unknown; entries?: unknown } | null
         const name = String(item?.name ?? '')
         if (!name) continue
         const had = byName.get(name)
         if (had) had.refs.push(row.ref as EntryRef)
-        else byName.set(name, { prop, name, english: String(item?.ENG_name ?? name), source: String(row.source ?? item?.source ?? ''), refs: [row.ref as EntryRef] })
+        else byName.set(name, { prop, name, english: String(item?.ENG_name ?? name), source: String(row.source ?? item?.source ?? ''), refs: [row.ref as EntryRef], brief: brief(item?.entries) })
       }
       out.push(...byName.values())
     }
@@ -77,6 +84,7 @@ export function useStatusService() {
     toggleStatus: (actorId: string, statusId: string, name: string, on: boolean) => apply(actorId, `${on ? '加上' : '去掉'}状态「${name}」`, statusEdits(statusId, on)),
     setLevel: (actorId: string, statusId: string, name: string, level: number) => apply(actorId, `${name}设为 ${level} 级`, levelEdits(statusId, level)),
     toggleEntry: async (actorId: string, entry: LibStatus, on: boolean) => apply(actorId, `${on ? '加上' : '停用'}「${entry.name}」`, entryEdits(await read(actorId), entry, on)),
-    dismiss: (actorId: string, name: string, source: StatusSource) => apply(actorId, `去掉「${name}」`, dismissEdits(source)),
+    /** 点 ×、添加窗口里再点一下、掩护点「无」都走这一个：这几行能关的来源一次全关，一步撤销。 */
+    dismiss: (actorId: string, ...rows: ActiveRow[]) => apply(actorId, `去掉「${rows.map((r) => r.name).join('、')}」`, rows.flatMap(dismissEdits)),
   }
 }

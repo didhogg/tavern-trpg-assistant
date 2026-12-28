@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 效果页（照 Tidy5e tabs/ActorEffectsTab.svelte；12-08 重做：效果表换成背包 / 法术 / 特性同一套公共表格 DocTable）：
-//   顶上唯一的 ＋ 添加（状态与效果窗口）；下面四块都能折叠：当前状态（和页头同一个状态栏，换行全列）、临时效果、被动效果、未生效
+//   顶上唯一的 ＋ 添加（状态与效果窗口）；下面四块都能折叠：当前状态（和页头同一个状态栏，换行全列）、临时效果、被动效果、已停用（没装备、被压制的不列）
 //   （列 来源 · 持续；行 开关 · 📖 展开看改动和说明 · ⋯ 看来源 / 启用停用 / 编辑 / 收藏 / 复制 / 删除）。
 // 写入经人物 store（可撤销），界面不算规则。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 人物效果数据没有类型声明 */
@@ -18,12 +18,16 @@ import type { DocGroup, DocRow } from './table/rows'
 import { shownName, shownRef } from './table/rows'
 import { openEntry } from '../libview/open'
 import { openFields } from './edit-open'
+import { useStatusNames } from '../../stores/status-names'
 import { effectGroups, type EffectRow } from './view-tabs'
-import { changeLine, effectTargets } from './effect-targets'
+import { changeLines, effectTargets } from './effect-targets'
 import type { ShownFieldInfo } from '../../rules/kernel/people'
 
 const person = usePersonStore()
 const status = useStatusRows()
+const names = useStatusNames()
+/** 「当前状态」只放官方状态、力竭、专注；疾病、自定义、装备和法术的效果在下面的表里。 */
+const nowRows = computed(() => status.rows.value.filter((r) => r.kind !== 'effect' && (!query.value.trim() || r.name.includes(query.value.trim()))))
 const statusOpen = ref(true)
 const ro = computed(() => person.readOnly)
 const query = ref('')
@@ -41,10 +45,10 @@ const modes = computed(() => (info.value?.modes ?? []).map((m) => ({ value: Stri
 const plain = (html: unknown): string => String(html ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim()
 function describe(e: EffectRow): string {
   const r = raw(e)
-  const changes = ((r.changes ?? []) as any[]).map((c) => `· ${changeLine({ key: String(c.key ?? ''), mode: String(c.type ?? 'add'), value: String(c.value ?? '') }, targets.value, modes.value)}`)
+  const changes = changeLines(r.changes, targets.value, modes.value).map((l) => `· ${l}`)
   const text = plain(r.description)
   const statuses = ((r.statuses ?? []) as string[]).filter((s) => s !== 'concentrating')
-  const status = statuses.length ? [`带来状态：${statuses.map((s) => String(person.glossary?.statuses.find((x) => x.id === s)?.name ?? s)).join('、')}`] : []
+  const status = statuses.length ? [`带来状态：${statuses.map((s) => String(names.statuses.find((x) => x.id === s)?.name ?? s)).join('、')}`] : []
   return [...(text ? [text] : []), ...(changes.length ? ['改动：', ...changes] : ['这条效果没有改动，只是一个记录。']), ...status].join('\n')
 }
 
@@ -52,19 +56,17 @@ function describe(e: EffectRow): string {
 const EMPTY: Record<string, string> = {
   temporary: '没有临时效果。点右上角的「添加」加状态、疾病或自己写一条。',
   passive: '没有被动效果。装备、种族带来的会出现在这里。',
-  inactive: '没有停用或被压制的效果。',
+  inactive: '没有停用的效果。',
 }
 const match = (e: EffectRow): boolean => { const n = query.value.trim().toLowerCase(); return !n || e.name.toLowerCase().includes(n) || e.source.toLowerCase().includes(n) }
 const rowOf = (e: EffectRow): DocRow => ({
-  id: e.id, name: e.name, subtitle: raw(e).suppressed ? '被规则压制，现在不生效' : '', type: 'effect', source: e.source || '手动', description: describe(e),
+  id: e.id, name: e.name, subtitle: '', type: 'effect', source: e.source || '手动', description: describe(e),
   item: { system: {} }, labels: {}, ctx: { duration: e.duration }, children: [],
 })
 const groups = computed<DocGroup[]>(() => person.sheet
   ? effectGroups(person.sheet).map((g) => ({ key: g.key, label: g.label, type: null, slot: null, pips: [], usesSlots: false, dataset: { info: g.info }, rows: g.rows.filter(match).map(rowOf) }))
   : [])
 const rows = computed(() => new Map((person.sheet ? effectGroups(person.sheet) : []).flatMap((g) => g.rows).map((e) => [e.id, e])))
-/** 装备、种族带着的被动效果：这里是锁（点了看来源），要停用走 ⋯。 */
-const carried = computed(() => new Set(person.sheet ? effectGroups(person.sheet).find((g) => g.key === 'passive')!.rows.filter((e) => e.parentId).map((e) => e.id) : []))
 function seeSource(e: EffectRow): void {
   const ref = shownRef(person.sheet!, e.parentId!), name = shownName(person.sheet!, e.parentId!)
   if (ref) openEntry(ref as never, name)
@@ -117,8 +119,8 @@ function onMenu(r: DocRow, key: string): void {
     </div>
     <TableBar v-model:query="query" v-model:expand="expand" :controls="null" placeholder="搜效果（名字、来源）" testid="ps-eff" />
     <section class="dt-grp" :data-collapsed="!statusOpen || undefined" data-testid="ps-eff-now">
-      <header class="dt-head"><button type="button" class="dt-fold" :aria-expanded="statusOpen" data-testid="ps-eff-now-fold" @click="statusOpen = !statusOpen"><Icon name="caret-right" :size="12" /><b>当前状态</b><small>{{ status.rows.value.length }}</small></button></header>
-      <StatusBar v-if="statusOpen" wrap :rows="status.rows.value.filter((r) => !query.trim() || r.name.includes(query.trim()))" :readonly="ro" :busy="status.busy.value" @dismiss="status.dismiss" @level="status.level" @see="status.see" />
+      <header class="dt-head"><button type="button" class="dt-fold" :aria-expanded="statusOpen" data-testid="ps-eff-now-fold" @click="statusOpen = !statusOpen"><Icon name="caret-right" :size="12" /><b>当前状态</b><small>{{ nowRows.length }}</small></button></header>
+      <StatusBar v-if="statusOpen" wrap :rows="nowRows" :readonly="ro" :busy="status.busy.value" :about="status.about" :can-see="status.canSee" @dismiss="status.dismiss" @level="status.level" @see="status.see" />
     </section>
     <DocTable
       domain="effect" :groups="groups" :expand="expand" testid="ps-eff" tab="effects"
@@ -126,7 +128,6 @@ function onMenu(r: DocRow, key: string): void {
       <template #toggle="{ row }">
         <template v-if="rows.get(row.id)">
           <button v-if="isConc(rows.get(row.id)!)" class="dt-act" type="button" data-on aria-label="打断专注" title="专注中（点了打断专注）" :disabled="ro" @click="breakConc(rows.get(row.id)!)"><Icon name="sparkle" :size="15" /></button>
-          <button v-else-if="carried.has(row.id)" class="dt-act" type="button" :aria-label="`${row.name}是东西带着的，看来源`" title="装备、种族带着的；点了看来源，停用在 ⋯ 里" data-testid="ps-eff-lock" @click="seeSource(rows.get(row.id)!)"><Icon name="lock" :size="15" /></button>
           <Switch v-else :model-value="!rows.get(row.id)!.disabled" :label="`${row.name}生效`" :disabled="ro || !rows.get(row.id)!.toggleable" @update:model-value="(v: boolean) => toggleEffect(rows.get(row.id)!, v)" />
         </template>
       </template>

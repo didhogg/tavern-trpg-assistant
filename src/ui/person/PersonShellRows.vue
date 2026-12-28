@@ -18,7 +18,7 @@ const add = (): void => { if (person.id) openStatusPicker(person.id) }
 
 <template>
   <div class="ps-shell-rows">
-    <StatusBar :rows="status.rows.value" :readonly="person.readOnly" :busy="status.busy.value" @dismiss="status.dismiss" @level="status.level" @see="status.see">
+    <StatusBar :rows="status.rows.value" :readonly="person.readOnly" :busy="status.busy.value" :about="status.about" :can-see="status.canSee" @dismiss="status.dismiss" @level="status.level" @see="status.see">
       <template #end>
         <button
           v-if="!person.readOnly" class="trpg-icon-btn ps-shell-add" type="button" aria-label="添加状态与效果" title="添加状态与效果"

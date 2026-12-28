@@ -18,8 +18,12 @@ export interface ShellEffect {
   statusId: string | null
   /** 这条效果带着的全部状态（昏迷带失能、倒地这类）。 */
   statuses: string[]
-  /** 怎么从这里去掉：关状态 / 停用 / 打断专注；null = 是别的东西带来的，只能看来源。 */
+  /** 怎么从这里去掉：关状态 / 停用这条效果（不删装备）/ 打断专注；null = 系统自己算的，关了也会回来。 */
   dismiss: 'status' | 'disable' | 'break' | null
+  /** 常驻被动（装备、种族带着的，或手动建的没有时限的）：状态栏上排最后、颜色浅。 */
+  passive: boolean
+  /** 系统按什么自动开关的（生命 = 浴血，负重 = 超重）。 */
+  auto: 'hp' | 'load' | 'system' | null
 }
 export interface SpellSlot {
   key: string
@@ -66,32 +70,35 @@ function ownStatus(effect: any, statuses: string[]): string | null {
     return (registered && effect.id === registered) || effect.id === g.dnd5e.utils.staticID(`dnd5e${id}`)
   }) ?? null
 }
-/** 系统自己按生命、负重开关的效果（浴血、超重），手动关了也会回来。 */
-const automatic = (effect: any): boolean => Object.values<string>(g.CONFIG.ActiveEffect?.documentClass?.ID ?? {}).includes(effect.id)
-  && effect.id !== g.CONFIG.ActiveEffect.documentClass.ID.EXHAUSTION
+/** 系统自己按生命、负重开关的效果（浴血、超重），手动关了也会回来。力竭不算（它按人物记的等级走）。 */
+function automatic(effect: any): ShellEffect['auto'] {
+  const ids: Record<string, string> = g.CONFIG.ActiveEffect?.documentClass?.ID ?? {}
+  const key = Object.keys(ids).find((k) => ids[k] === effect.id && k !== 'EXHAUSTION')
+  return key === undefined ? null : key === 'BLOODIED' ? 'hp' : key === 'ENCUMBERED' ? 'load' : 'system'
+}
 
-/** 装备、种族这些东西一直带着的被动效果：状态栏上带锁列出，只能看来源。名单和给 AI 的读数不算它们。 */
-const carried = (effects: any[], shown: ReadonlySet<unknown>): Array<{ effect: any; kind: EffectKind }> =>
-  effects.filter((e) => !shown.has(e) && e.active && !e.isConcealed && e.parent?.documentName === 'Item').map((effect) => ({ effect, kind: 'effect' as const }))
+/** 常驻被动：一直带着、没有时限的效果。状态栏上列出；名单和给 AI 的读数不算它们。 */
+const carried = (effects: any[], shown: ReadonlySet<unknown>): Array<{ effect: any; kind: EffectKind; passive: boolean }> =>
+  effects.filter((e) => !shown.has(e) && e.active && !e.isConcealed).map((effect) => ({ effect, kind: 'effect' as const, passive: true }))
 
 export function shellEffects(actor: any, effects: any[], entries: unknown[]): ShellEffect[] {
   const live = activeEffects(effects)
-  return [...live, ...carried(effects, new Set(live.map((r) => r.effect)))].flatMap(({ effect, kind }) => {
+  return [...live.map((r) => ({ ...r, passive: false })), ...carried(effects, new Set(live.map((r) => r.effect)))].flatMap(({ effect, kind, passive }) => {
     const statuses = [...(effect.statuses ?? [])] as string[]
     if (kind === 'status' && statuses.length === 1 && statuses[0] === 'exhaustion') return []
     const item = effect.parent?.documentName === 'Item' ? effect.parent : null
-    const own = effect.parent === actor || item?.parent === actor
     const marked = !!effectMark(effect)?.kind
-    const primary = kind === 'status' && own && !item && !marked && !automatic(effect) ? ownStatus(effect, statuses) : null
+    const auto = automatic(effect)
+    const primary = kind === 'status' && !item && !marked && !auto ? ownStatus(effect, statuses) : null
     const concItem = kind === 'concentration' ? effect.getFlag('dnd5e', 'item') : null
     const spell = concItem?.id ? actor.items.get(concItem.id) ?? concItem.data : null
-    const dismiss = !own || automatic(effect) ? null : kind === 'concentration' ? 'break' as const : item ? null : primary ? 'status' as const : 'disable' as const
     return [{
       id: effect.id, itemId: item?.id ?? null, kind, statusId: primary, statuses,
       name: spell?.name ? itemText(spell, entries).name : kind === 'concentration' && !concItem ? plugin('专注') : effectName(effect),
       source: item ? itemText(item, entries).name : null,
       duration: effectDurationNote(effect),
-      dismiss,
+      dismiss: auto ? null : kind === 'concentration' ? 'break' as const : primary ? 'status' as const : 'disable' as const,
+      passive, auto,
     }]
   })
 }

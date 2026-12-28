@@ -1,6 +1,7 @@
 // P6-R 法术位 / 效果 / 背景页从官方显示数据里取要显示的东西（行动 / 背包 / 法术 / 特性的表格见 table/rows.ts）：只取字段、不算数（view.ts 的延续）。
 // 分组、组名、每行的说明文字都是 dnd5e 官方角色表准备好的（过唯一中文出口）；写入只写字段，见各页。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方显示数据没有类型声明，界面只读字段 */
+import { upstairs, type StatusSheet } from '../../core/status'
 import type { PersonSheet } from '../../stores/person'
 
 const parts = (s: PersonSheet): Record<string, any> => s.view?.parts ?? {}
@@ -11,22 +12,27 @@ export interface EffectRow { id: string; parentId: string | null; name: string; 
 /** 效果沿用官方分组，持续备注只显示保存时填的值。 */
 export function effectGroups(s: PersonSheet): Array<{ key: string; label: string; info: string; rows: EffectRow[] }> {
   const durationNotes = new Map(list<any>(s.shown?.effects).map(e => [`${e.itemId ?? ''}:${e.id}`, e.durationNote]))
+  const raw = list<any>(s.effects)
   // 插件自己记号的效果（疾病、库条目、自定义）官方按「没有持续 = 被动」分，这里归到临时
-  const marked = new Set(list<any>(s.effects).filter((e) => e.mark?.kind).map((e) => String(e.id)))
+  const marked = new Set(raw.filter((e) => e.mark?.kind).map((e) => String(e.id)))
+  // 没装备、没同调、被规则压制的整行不列；已经在「当前状态」里的不重复列
+  const hidden = new Set([...raw.filter((e) => e.suppressed).map((e) => String(e.id)), ...upstairs(s as StatusSheet)])
   const out: Record<string, EffectRow[]> = { temporary: [], passive: [], inactive: [] }
   for (const [key, c] of Object.entries(parts(s).effects?.effects ?? {}) as Array<[string, any]>) {
     if (c.hidden) continue
     for (const e of list<any>(c.effects)) {
       const id = String(e.id)
-      const at = key === 'passive' && marked.has(id) ? 'temporary' : key === 'temporary' || key === 'passive' ? key : 'inactive'
+      if (hidden.has(id)) continue
+      const at = e.disabled ? 'inactive' : key === 'temporary' || marked.has(id) ? 'temporary' : 'passive'
       out[at]!.push({
         id, parentId: e.parentId ?? null, name: String(e.name ?? ''), source: String(e.source?.name ?? e.source ?? ''),
         duration: String(durationNotes.get(`${e.parentId ?? ''}:${e.id}`) ?? ''), disabled: !!e.disabled, toggleable: e.toggleable !== false,
       })
     }
   }
-  return [{ key: 'temporary', label: '临时效果' }, { key: 'passive', label: '被动效果' }, { key: 'inactive', label: '未生效' }].map((g) => ({ ...g, info: '', rows: out[g.key]! }))
+  return [{ key: 'temporary', label: '临时效果' }, { key: 'passive', label: '被动效果' }, { key: 'inactive', label: '已停用' }].map((g) => ({ ...g, info: '', rows: out[g.key]! }))
 }
+
 // ---- 背景 ----
 /** 人物特征（官方传记页给的那几项：阵营、瞳色、身高……）。 */
 export const characteristics = (s: PersonSheet): Array<{ path: string; label: string; value: string }> =>

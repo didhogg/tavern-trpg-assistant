@@ -29,13 +29,21 @@ function onWheel(event: WheelEvent): void {
   event.preventDefault()
   el.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientWidth : 1)
 }
+/** 状态栏：左右键自己滑（WebKit 窄屏不一定替滚动区滑）。 */
+function onKey(event: KeyboardEvent): void {
+  const el = track.value
+  const step = event.key === 'ArrowRight' ? 80 : event.key === 'ArrowLeft' ? -80 : 0
+  if (!el || !props.wheel || !step) return
+  event.preventDefault()
+  el.scrollLeft += step
+}
 </script>
 
 <template>
   <div class="ps-shell-rail">
     <b>{{ label }}</b>
     <div class="ps-shell-overflow" :data-left="left || undefined" :data-right="right || undefined">
-      <div ref="track" class="ps-shell-track" role="group" :aria-label="label" tabindex="0" @scroll="sync" @wheel="onWheel">
+      <div ref="track" class="ps-shell-track" role="group" :aria-label="label" tabindex="0" @scroll="sync" @wheel="onWheel" @keydown="onKey">
         <div ref="content" class="ps-shell-track-content"><slot /></div>
       </div>
     </div>

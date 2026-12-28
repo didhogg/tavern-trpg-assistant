@@ -32,3 +32,7 @@ export function changeLine(c: ChangeText, targets: TargetOption[], modes: Array<
   const mode = modes.find((m) => m.value === c.mode)?.label ?? c.mode
   return `${target} ${mode} ${c.value}`.trim()
 }
+
+/** 一条效果的改动写成话（一条一行）：效果页展开和状态药丸小窗共用。 */
+export const changeLines = (changes: unknown, targets: Parameters<typeof changeLine>[1], modes: Parameters<typeof changeLine>[2]): string[] =>
+  (Array.isArray(changes) ? changes as Array<{ key?: unknown; type?: unknown; value?: unknown }> : []).map((c) => changeLine({ key: String(c.key ?? ''), mode: String(c.type ?? 'add'), value: String(c.value ?? '') }, targets, modes))

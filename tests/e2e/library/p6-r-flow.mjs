@@ -144,6 +144,12 @@ try {
   await shot('08-race-changed')
   await page.locator('.trpg-modal__close').click(); await settle(page, 500)
 
+  // 只给名字和类型的新条目也能建成（真内核；官方放物品时直接读 system）
+  await page.evaluate(async (P) => { const person = eval(P)._s.get('person'); for (const type of ['feat', 'loot']) await person.create('只给名字和类型', [{ name: `只有名字-${type}`, type }]) }, pinia)
+  await settle(page, 3000)
+  const bare = await page.evaluate(`(${pinia})._s.get('person').sheet.items.filter((i) => i.name.startsWith('只有名字-')).length`)
+  check('只给名字和类型能建成', bare === 2, String(bare))
+
   // ⑩ 连续撤销到底（把加人也撤掉）：列表里没有这个人，界面不报错；不留读不出来的卡
   const steps = await page.evaluate(async (P) => (await eval(P)._s.get('app').svc().backend.kernelSave.read(eval(P)._s.get('campaign').owner.ownerKey)).undo.length, pinia)
   for (let i = 0; i < steps; i++) { if (!(await page.getByTestId('ps-undo').count())) break; await undo() }

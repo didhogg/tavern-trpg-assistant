@@ -1,7 +1,7 @@
 // P8-6A 第 1 次交付：状态与效果的纯逻辑和内核读数（去掉手动来源、别的来源还在；疾病只开停同一条）。
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { activeRows, dismissEdits, entryEdits, entryEffect, locked, manualOn, officialOf, type LibStatus, type StatusMeta, type StatusSheet } from '../../src/core/status'
-import { shellEffects } from '../../src/rules/kernel/frame/shell-rows'
+import { activeRows, closable, dismissEdits, entryEdits, entryEffect, namedStatuses, officialOf, remains, upstairs, type LibStatus, type StatusMeta, type StatusSheet } from '../../src/core/status'
+import { activeEffects, shellEffects } from '../../src/rules/kernel/frame/shell-rows'
 
 const STATUSES: StatusMeta[] = [
   { id: 'prone', name: '倒地', hud: true, special: null, condition: true },
@@ -15,7 +15,7 @@ beforeAll(() => {
   g.CONFIG = {
     specialStatusEffects: { CONCENTRATING: 'concentrating' },
     statusEffects: Object.fromEntries(STATUSES.map((s) => [s.id, { _id: reg(s.id), id: s.id }])),
-    ActiveEffect: { documentClass: { ID: { BLOODIED: 'auto-bloodied', EXHAUSTION: reg('exhaustion') } } },
+    ActiveEffect: { documentClass: { ID: { BLOODIED: 'auto-bloodied', ENCUMBERED: 'auto-load', EXHAUSTION: reg('exhaustion') } } },
     DND5E: { conditionTypes: {} },
   }
   g.dnd5e = { utils: { staticID: (v: string) => `static-${v}` }, dataModels: { activeEffect: {} } }
@@ -28,27 +28,28 @@ const item = { documentName: 'Item', id: 'i1', name: '毒刃', parent: actor, fl
 const fx = (over: Record<string, unknown>) => ({ active: true, isConcealed: false, isTemporary: false, parent: actor, statuses: new Set<string>(), flags: {}, name: 'x', _source: {}, ...over })
 
 describe('内核状态行', () => {
-  it('手动的状态能关；物品带来的、系统自动的只能看；带记号的停用', () => {
+  it('手动的走官方开关；装备带来的停用那条效果；系统自动算的关不了；疾病停用', () => {
     const rows = shellEffects(actor, [
       fx({ id: reg('poisoned'), statuses: new Set(['poisoned']), name: 'Poisoned' }),
       fx({ id: 'w', parent: item, statuses: new Set(['poisoned']), name: 'Venom' }),
       fx({ id: 'auto-bloodied', statuses: new Set(['bloodied']), name: 'Bloodied' }),
       fx({ id: 'd', name: '腐热症', flags: { 'tavern-trpg': { kind: 'disease' } } }),
     ], [])
-    expect(rows.map((r) => [r.id, r.dismiss, r.statusId])).toEqual([
-      [reg('poisoned'), 'status', 'poisoned'], ['w', null, null], ['auto-bloodied', null, null], ['d', 'disable', null],
+    expect(rows.map((r) => [r.id, r.dismiss, r.statusId, r.auto])).toEqual([
+      [reg('poisoned'), 'status', 'poisoned', null], ['w', 'disable', null, null], ['auto-bloodied', null, null, 'hp'], ['d', 'disable', null, null],
     ])
   })
-  it('装备带着的被动效果带锁上状态栏，只能看来源', () => {
-    const rows = shellEffects(actor, [fx({ id: 'cloak', parent: item, name: '防护' })], [])
-    expect(rows.map((r) => [r.id, r.itemId, r.dismiss])).toEqual([['cloak', 'i1', null]])
+  it('装备的和手动建的常驻效果记成被动、能停用；名单读数不算它们', () => {
+    const all = [fx({ id: 'cloak', parent: item, name: '防护' }), fx({ id: 'mine', name: '自己写的' })]
+    expect(shellEffects(actor, all, []).map((r) => [r.id, r.itemId, r.dismiss, r.passive])).toEqual([['cloak', 'i1', 'disable', true], ['mine', null, 'disable', true]])
+    expect(activeEffects(all)).toEqual([])
+  })
+  it('停用的、没装备（不生效）的都不上状态栏', () => {
+    expect(shellEffects(actor, [fx({ id: 'q', active: false, parent: item }), fx({ id: 'd', active: false, flags: { 'tavern-trpg': { kind: 'disease' } } })], [])).toEqual([])
   })
   it('昏迷这种一条带多个状态的，仍能按昏迷关掉', () => {
     const [row] = shellEffects(actor, [fx({ id: reg('unconscious'), statuses: new Set(['unconscious', 'prone']), name: 'Unconscious' })], [])
     expect([row!.dismiss, row!.statusId, row!.statuses]).toEqual(['status', 'unconscious', ['unconscious', 'prone']])
-  })
-  it('没有持续时间的普通效果不上状态栏，停用的也不上', () => {
-    expect(shellEffects(actor, [fx({ id: 'p' }), fx({ id: 'q', active: false, flags: { 'tavern-trpg': { kind: 'disease' } } })], [])).toEqual([])
   })
 })
 
@@ -56,29 +57,51 @@ const shell = (over: Partial<NonNullable<StatusSheet['shellRows']>['effects'][nu
 
 describe('状态栏的行', () => {
   const sheet: StatusSheet = { system: { attributes: { exhaustion: 2 } }, shellRows: { effects: [
+    shell({ id: 'cloak', kind: 'effect', name: '防护', itemId: 'i2', source: '防护斗篷', dismiss: 'disable', passive: true }),
+    shell({ id: 'rot', kind: 'effect', name: '腐热症', dismiss: 'disable' }),
     shell({ id: 'm', statusId: 'poisoned', statuses: ['poisoned'], dismiss: 'status' }),
-    shell({ id: 'w', itemId: 'i1', source: '毒刃', statuses: ['poisoned'] }),
+    shell({ id: 'w', itemId: 'i1', source: '毒刃', statuses: ['poisoned'], dismiss: 'disable' }),
     shell({ id: 'u', statusId: 'unconscious', statuses: ['unconscious', 'prone'], dismiss: 'status' }),
-  ] } }
+    shell({ id: 'b', statuses: ['bloodied'], auto: 'hp' }),
+  ] }, effects: [{ id: 'ex', statuses: ['exhaustion'] }] }
   const rows = activeRows(sheet, STATUSES)
-  it('同一状态几个来源收成一行；去掉手动那条只写官方开关，别的来源不动', () => {
-    const poisoned = rows.find((r) => r.statusId === 'poisoned')!
-    expect(poisoned.sources.map((s) => [s.label, s.dismiss])).toEqual([['手动', 'status'], ['毒刃', null]])
-    expect(dismissEdits(poisoned.sources[0]!)).toEqual([{ kind: 'status', statusId: 'poisoned', active: false }])
-    expect(dismissEdits(poisoned.sources[1]!)).toEqual([])
-    expect(manualOn(rows, 'poisoned')).toBe(true)
-    expect(locked(poisoned)).toBe(false)
+  const of = (id: string) => rows.find((r) => r.statusId === id)!
+  it('一件装备带两条被动效果只出一个药丸、用装备名，× 两条一起关', () => {
+    const two = activeRows({ shellRows: { effects: ['x', 'y'].map((id) => shell({ id, kind: 'effect', name: `Bonus ${id}`, itemId: 'i2', source: '防护斗篷', dismiss: 'disable', passive: true })) } }, STATUSES)
+    expect(two.map((r) => r.name)).toEqual(['防护斗篷'])
+    expect(dismissEdits(two[0]!).map((e) => (e as { effectId: string }).effectId)).toEqual(['x', 'y'])
   })
-  it('昏迷顺带的倒地只能看来源', () => {
-    const prone = rows.find((r) => r.statusId === 'prone')!
-    expect(prone.sources).toMatchObject([{ label: '昏迷', dismiss: null }])
-    expect(locked(prone)).toBe(true)
-    expect(manualOn(rows, 'prone')).toBe(false)
+  it('状态在前、常驻被动排最后', () => {
+    expect(rows.at(-1)!.name).toBe('防护斗篷')
+    expect(rows.map((r) => r.passive)).toEqual(rows.map((_, i) => i === rows.length - 1))
+    expect(rows.findIndex((r) => r.name === '腐热症')).toBe(rows.length - 2)
+  })
+  it('手动加装备两处中毒：点一次全关，合成一批改动，装备不动', () => {
+    expect(of('poisoned').sources.map((s) => s.label)).toEqual(['手动', '毒刃'])
+    expect(dismissEdits(of('poisoned'))).toEqual([
+      { kind: 'status', statusId: 'poisoned', active: false },
+      { kind: 'effect', effectId: 'w', itemId: 'i1', path: 'disabled', value: true },
+    ])
+    expect(remains(of('poisoned'))).toBe('')
+  })
+  it('只由昏迷带出来的倒地、按生命自动的浴血：没有可关的，带原因', () => {
+    expect([closable(of('prone')), dismissEdits(of('prone')), of('prone').sources[0]!.why]).toEqual([false, [], '来自昏迷'])
+    expect([closable(of('bloodied')), of('bloodied').sources[0]!.why]).toEqual([false, '按生命自动'])
+  })
+  it('手动倒地加昏迷带的倒地：能关手动那份，关完提示还在', () => {
+    const both = activeRows({ shellRows: { effects: [
+      shell({ id: 'p', statusId: 'prone', statuses: ['prone'], dismiss: 'status' }),
+      shell({ id: 'u', statusId: 'unconscious', statuses: ['unconscious', 'prone'], dismiss: 'status' }),
+    ] } }, STATUSES).find((r) => r.statusId === 'prone')!
+    expect(dismissEdits(both)).toEqual([{ kind: 'status', statusId: 'prone', active: false }])
+    expect(remains(both)).toBe('倒地还在，来自昏迷')
   })
   it('力竭按人物的等级出一行，× 是清零', () => {
     const ex = rows.find((r) => r.kind === 'level')!
-    expect(ex.level).toBe(2)
-    expect(dismissEdits(ex.sources[0]!)).toEqual([{ kind: 'set', path: 'system.attributes.exhaustion', value: 0 }])
+    expect([ex.level, dismissEdits(ex)]).toEqual([2, [{ kind: 'set', path: 'system.attributes.exhaustion', value: 0 }]])
+  })
+  it('效果页下面的表不重复列手动状态、系统自动和力竭；装备那条两边都有', () => {
+    expect([...upstairs(sheet)].sort()).toEqual(['b', 'ex', 'm', 'u'])
   })
 })
 
@@ -99,5 +122,14 @@ describe('库条目', () => {
     expect(officialOf(e, STATUSES)?.id).toBe('prone')
     expect(officialOf({ ...e, english: 'Sewer Plague', name: '倒地' }, STATUSES)).toBeNull()
     expect(officialOf({ ...e, prop: 'disease' }, STATUSES)).toBeNull()
+  })
+})
+
+describe('名字', () => {
+  it('用库条目的叫法，内核名和英文名仍搜得到；没有条目的用内核的', () => {
+    const lib: LibStatus = { prop: 'condition', name: '倒地', english: 'Prone', source: 'PHB', refs: [] }
+    const [prone, poisoned] = namedStatuses([{ ...STATUSES[0]!, name: '伏地' }, STATUSES[1]!], [lib])
+    expect([prone!.name, prone!.other]).toEqual(['倒地', ['伏地', 'prone', 'Prone']])
+    expect([poisoned!.name, poisoned!.entry]).toEqual(['中毒', null])
   })
 })
