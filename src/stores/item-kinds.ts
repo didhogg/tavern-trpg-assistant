@@ -13,7 +13,12 @@ export interface KindEnsureOpts { batchSize?: number; yield?: () => Promise<void
 export const kindsCacheKey = (library: unknown, generation: number): string => JSON.stringify({ library, generation })
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-const defaultYield = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+/** 批之间让出一帧（页面还能响应点击 / 搜索；只让 0ms 定时器时测试和用户在长批次后仍可能点不进去）。 */
+const defaultYield = (): Promise<void> => new Promise((resolve) => {
+  const raf = (globalThis as { requestAnimationFrame?: (cb: () => void) => number }).requestAnimationFrame
+  if (raf) raf(() => setTimeout(resolve, 0))
+  else setTimeout(resolve, 0)
+})
 
 interface ActiveJob { key: string; cancelled: boolean; promise: Promise<void> }
 

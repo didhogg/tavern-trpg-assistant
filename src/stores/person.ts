@@ -70,11 +70,27 @@ export const usePersonStore = defineStore('person', () => {
    */
   // P7-8 ③：这一队是玩家在人物页上的操作（读页、改、从库加的一问一答…），一律算前台：名单后台装人、预热都先让路（roster.prioritize）。
   // background = 预热自己借这条队排练读人物页，不算前台。
-  let queue: Promise<unknown> = Promise.resolve()
-  const serial = <T>(task: () => Promise<T>, opts: { background?: boolean } = {}): Promise<T> => {
-    const job = opts.background ? task : () => roster.prioritize(task)
-    const run = queue.then(job, job); queue = run.then(() => undefined, () => undefined); return run
+  interface QueuedTask { task: () => Promise<unknown>; background: boolean; resolve: (v: unknown) => void; reject: (e: unknown) => void }
+  const tasks: QueuedTask[] = []
+  let running = false
+  // 一次只跑一件（同一时间只碰一个小窗）；前台任务（玩家点击 / 读写人物）优先跳到还在排队的后台任务前面，
+  // 后台（例如加物品窗口的大类分批计算）只在前台没排队时继续，不会让「加进背包」等全部算完。
+  const drain = (): void => {
+    if (running) return
+    const idx = tasks.findIndex((t) => !t.background)
+    const next = idx >= 0 ? tasks.splice(idx, 1)[0] : tasks.shift()
+    if (!next) return
+    running = true
+    const job = next.background ? next.task : () => roster.prioritize(next.task)
+    Promise.resolve().then(job).then(
+      (v) => { running = false; next.resolve(v); drain() },
+      (e) => { running = false; next.reject(e); drain() },
+    )
   }
+  const serial = <T>(task: () => Promise<T>, opts: { background?: boolean } = {}): Promise<T> => new Promise<T>((resolve, reject) => {
+    tasks.push({ task, background: !!opts.background, resolve: resolve as (v: unknown) => void, reject })
+    drain()
+  })
   const backend = () => app.svc().backend.people
   const cache = personCache({ views: () => app.svc().backend.views, ownerKey: () => campaign.owner?.ownerKey ?? null })
   const ownerKey = (): string | null => campaign.owner?.ownerKey ?? null
@@ -271,7 +287,7 @@ export const usePersonStore = defineStore('person', () => {
   async function pickKinds(refs: EntryRef[]): Promise<Array<string | null>> {
     const key = ownerKey()
     if (!key || !refs.length) return refs.map(() => null)
-    try { return await serial(() => app.svc().backend.importFlow.kinds(key, JSON.parse(JSON.stringify(refs)) as EntryRef[])) } catch { return refs.map(() => null) }
+    try { return await serial(() => app.svc().backend.importFlow.kinds(key, JSON.parse(JSON.stringify(refs)) as EntryRef[]), { background: true }) } catch { return refs.map(() => null) }
   }
   /** 降级预览：会收回的物品（已过显示出口）、生命上限 / 总等级前后；只算不存（后端算完按存档退回），没算成 = null。 */
   async function levelPreview(classId: string, delta: number): Promise<{ removed: Array<{ id: string; type: string; name: string }>; hp: { from: number; to: number }; level: { from: number; to: number } } | null> {
