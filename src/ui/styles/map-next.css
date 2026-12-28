@@ -1183,11 +1183,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 /* 左栏【要素】的场景物件（单元 3A） */
 
 /* 核对期间只标不可用、不真禁用：禁用会丢键盘焦点，Esc 就关不掉弹窗了 */
-.mn-prev__repeats .trpg-btn[aria-disabled='true'] { color: var(--disabled-text); cursor: not-allowed; }
-.mn-prev__repeats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: var(--sp-2) 0; }
-.mn-prev__row.is-repeat { flex-wrap: wrap; }
-.mn-prev__row.is-repeat .mn-prev__name { flex: 1 0 100%; }
-.mn-prev__row.is-repeat .trpg-select, .mn-prev__row.is-repeat [data-testid^="import-repeat-"] { min-width: 150px; }
 /* 模组包挑地图（单元 3C） */
 .mn-pick { display: flex; flex-direction: column; gap: var(--sp-1); }
 .mn-pick__head, .mn-pick__rest, .mn-pick__label { display: flex; align-items: center; gap: var(--sp-2); cursor: pointer; }
@@ -1197,3 +1192,16 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-extras { min-height: 0; height: 100%; }
 .mn-extras__list { flex: 1; min-height: 0; overflow: auto; }
 .mn-extras__raw { margin: 0; padding: var(--sp-3); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+/* 重复导入的那一页 */
+.mn-again { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; }
+.mn-again__body { display: flex; flex-direction: column; gap: var(--sp-3); overflow-y: auto; }
+.mn-again__lead { margin: 0; font-weight: 600; }
+.mn-again__list { margin: 0; padding: 0; list-style: none; max-height: 160px; overflow-y: auto; }
+.mn-again__list li { display: flex; justify-content: space-between; gap: var(--sp-2); padding: 2px 0; }
+.mn-again__list li span { color: var(--ink-soft); }
+.mn-again__opt { display: flex; gap: var(--sp-2); align-items: flex-start; border: 1px solid var(--line); border-radius: var(--radius, 8px); padding: var(--sp-3); cursor: pointer; }
+.mn-again__opt.is-on { border-color: var(--accent); }
+.mn-again__opt > span { display: flex; flex-direction: column; gap: 2px; }
+.mn-again__opt > span > span { color: var(--ink-soft); }
+.mn-again__foot { display: flex; justify-content: flex-end; gap: var(--sp-2); flex: none; }
+.mn-again-rest { display: contents; }

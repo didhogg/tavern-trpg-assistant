@@ -173,11 +173,9 @@ class Run {
     const a = (await this.b.map.analyzeBatch(files as never)).analysis!
     return { a, plan: this.b.map.buildPlan(a, { mode: 'new', atlas: this.b.map.atlasList[0] ? { id: this.b.map.atlasList[0]._id } : { name: '测' }, parent: null, name: '' } as never) as any }
   }
-  /** 看一遍预览，带上印记。 */
-  async look(a: any, plan: any): Promise<any> { setActivePinia(this.pinia); const got = await this.b.map.vttBatch(a, plan); plan.vttSeen = got.seen; return got }
   async bring(kind: FileKind, v: Version): Promise<string> {
     const f = make(kind, v), had = new Set(this.raw().scenes.map((s: Row) => s._id)), { a, plan } = await this.analyze(f.files)
-    plan.vtt = Object.fromEntries(plan.maps.map((m: Row) => [m.key, 'copy']))
+    plan.again = 'copy'
     const res = await this.b.map.placePlan(a, plan, { open: false })
     const made = plan.maps.map((m: Row) => res.maps[m.key]) as string[]
     for (const sid of made) expect(had.has(sid), '另存要是新图').toBe(false)
@@ -186,25 +184,23 @@ class Run {
   }
   version(): Version { return { shift: 1 + this.int(5), ...(this.int(4) === 0 ? { short: true } : {}), ...(this.int(4) === 0 ? { moved: true } : {}), ...(this.int(3) === 0 ? { bare: true } : {}) } }
   /**
-   * 这份原件该认到哪张图（只看输入文件和账本）：
-   *   场景文件 = 同一个原场景号里最近导入的那张整图；
-   *   UVTT = 每层是哪份文件整组相同的那栋（同样的几份副本取最近的）；没有整组相同的，只有一栋沾边、而且交得不比原来少才认；别的都是分不清。
+   * 这批原件各该认到哪张图（指令 §3，只看输入和账本）：先认同一份（场景编号；UVTT 任一层同一份文件），再认同地图集里同名；
+   * 一张旧图只配一次，好几张认存档里排最后的那张。
    */
-  expects(inc: Incoming): { to: Mapp | null; how: 'new' | 'ok' | 'unsure' | 'short' } {
-    const roots = this.L.maps.filter((m) => m.root).sort((x, y) => y.root!.seq - x.root!.seq)
-    if (!inc.uvtt) { const hit = roots.find((m) => m.root!.part === inc.part); return { to: hit ?? null, how: hit ? 'ok' : 'new' } }
-    const tags = (m: Mapp): string[] => {
-      const own = m.levels.filter((l) => l.by === 'root').map((l) => l.tag), away = new Map<string, Array<[string, string]>>()
-      for (const o of this.L.maps) for (const l of o.levels) if (l.by === 'frag' && l.from?.inst === m.root!.inst && !m.levels.some((x) => x.by === 'root' && x.id === l.from!.lvl)) away.set(l.from.lvl, [...(away.get(l.from.lvl) ?? []), [o.id, l.tag]])
-      return [...own, ...[...away.values()].filter((x) => x.length === 1).map((x) => x[0]![1])].sort()
+  expects(before: Row, coming: ReadonlyArray<{ key: string; inc: Incoming; name: string; atlas: unknown }>): Map<string, Mapp> {
+    const have = [...before.scenes as Row[]].reverse().map((s) => ({ s, m: find(this.L, s._id) })), hits = new Map<string, Mapp>(), taken = new Set<string>()
+    const atlasOf = (s: Row): unknown => { let at = (before.folders as Row[]).find((x) => x._id === s.folder); while (at?.folder) at = (before.folders as Row[]).find((x) => x._id === at!.folder); return at?._id }
+    const tiers: Array<(c: (typeof coming)[number], h: (typeof have)[number]) => boolean> = [
+      (c, h) => !c.inc.uvtt && !!h.m.root && !h.m.root.uvtt && h.m.root.part === c.inc.part,
+      (c, h) => c.inc.uvtt && h.m.levels.some((l) => l.by === 'root' && c.inc.levels.some((n) => n.tag === l.tag)),
+      (c, h) => h.s.name.trim() === c.name.trim() && atlasOf(h.s) === c.atlas,
+    ]
+    for (const same of tiers) for (const c of coming) {
+      if (hits.has(c.key)) continue
+      const h = have.find((x) => !taken.has(x.s._id) && same(c, x))
+      if (h) { taken.add(h.s._id); hits.set(c.key, h.m) }
     }
-    const want = inc.levels.map((l) => l.tag).sort(), all = roots.filter((m) => m.root!.uvtt).map((m) => ({ m, t: tags(m) }))
-    const full = all.find((x) => x.t.join() === want.join())
-    if (full) return { to: full.m, how: 'ok' }
-    const some = all.filter((x) => x.t.some((k) => want.includes(k)))
-    if (!some.length) return { to: null, how: 'new' }
-    if (new Set(some.map((x) => x.t.join())).size > 1) return { to: null, how: 'unsure' }
-    return { to: some[0]!.m, how: some[0]!.t.length > want.length ? 'short' : 'ok' }
+    return hits
   }
   async overwrite(): Promise<string> {
     const all = this.L.maps.filter((m) => m.root), held = all.filter((m) => m.items.some((x) => x.held.length && x.id === id('pb') && m.levels.some((l) => l.by === 'root' && x.at.includes(l.id))))
@@ -221,77 +217,27 @@ class Run {
     }
     const { a, plan } = await this.analyze(f.files), before = this.raw()
     const fileOf = (m: Row): string => a.docs.find((d: Row) => d.id === m.fvtt?.source)?.entry
-    const rows = plan.maps.map((m: Row) => ({ key: m.key as string, inc: way === 1 ? f.maps[fileOf(m) === 'v0.json' ? 0 : 1]! : f.maps.find((x) => !m.fvtt || x.part === m.fvtt.scene)! })).map((r: { key: string; inc: Incoming }) => ({ ...r, ...this.expects(r.inc) })) as Array<{ key: string; inc: Incoming; to: Mapp | null; how: string }>
-    plan.vtt = Object.fromEntries(rows.map((r) => [r.key, r.how === 'new' ? 'skip' : 'overwrite']))
-    const label = `覆盖${rows.map((r) => `「${r.to?.title ?? r.how}」`).join('')}${JSON.stringify(v)}`
-    const got = await this.look(a, plan), of = (key: string): Row => got.rows.find((x: Row) => x.map === key)
-    for (const r of rows) expect([of(r.key).repeat, of(r.key).existing], `${label}：认到哪张`).toEqual([r.how !== 'new', r.to?.id ?? null])
-    const refuse = async (why: RegExp, tail: string): Promise<string> => {
-      setActivePinia(this.pinia); await expect(this.b.map.placePlan(a, plan, { open: false }), label).rejects.toThrow(why)
-      expect(this.raw(), `${label}：拦下零写入`).toEqual(before); return `${label}：${tail}拦下`
-    }
-    if (rows.some((r) => r.how === 'unsure')) return refuse(/分不清/, '分不清')
-    if (rows.some((r) => r.how === 'short')) return refuse(/一部分文件/, '交得少')
-    const fresh = rows.filter((r) => r.how === 'new'), hits = rows.filter((r) => r.how === 'ok')
-    if (!hits.length) { // 哪张都不是：只会新建
-      setActivePinia(this.pinia); const res = await this.b.map.placePlan(a, plan, { open: false })
-      for (const r of fresh) this.L.maps.push(this.adopt(r.inc, res.maps[r.key]!, ++this.L.inst))
-      return `重导 ${kind}：新建`
-    }
-    if (new Set(hits.map((r) => r.to!.id)).size < hits.length) return refuse(/只留一份/, '撞目标')
-    const next = copy(this.L), jobs = hits.map((r) => {
-      const m = find(next, r.to!.id), { inc } = r
-      const stay = m.items.filter((x) => !x.src || x.at.some((k) => m.levels.find((l) => l.id === k)?.by === 'frag')), out = m.items.filter((x) => !stay.includes(x))
-      // 新旧楼层：UVTT 先按同一份文件，再编号、再名字，只在原件自己的层里配
-      const roots = m.levels.filter((l) => l.by === 'root'), pair = new Map<string, number>()
-      const match = (ok: (l: Lvl, n: Incoming['levels'][number]) => boolean): void => inc.levels.forEach((n, i) => { if ([...pair.values()].includes(i)) return; const hit = roots.find((l) => ok(l, n) && !pair.has(l.id)); if (hit) pair.set(hit.id, i) })
-      match((l, n) => inc.uvtt && l.tag === n.tag); match((l, n) => l.id === n.id); match((l, n) => l.name === n.name)
-      return { ...r, m, stay, out, pair, lost: roots.filter((l) => !pair.has(l.id)), bad: stay.some((x) => inc.items.some((y) => y.id && y.c === x.c && y.id === x.id)), gone: out.filter((x) => !inc.items.some((y) => y.id && y.c === x.c && y.id === x.id)) }
-    })
-    if (jobs.some((x) => x.bad)) return refuse(/同编号/, '撞号')
-    for (const x of jobs) {
-      expect(of(x.key).why, label).toBeUndefined()
-      expect(of(x.key).plan.dropped.map((y: Row) => y.id).sort(), `${label}：会去掉哪层`).toEqual(x.lost.map((l) => l.id).sort())
-    }
-    const gone = jobs.flatMap((x) => x.gone.map((y) => ({ at: `${x.m.id}|${y.c}|${y.id}`, y })))
-    expect(got.gone.map((x: Row) => `${x.scene}|${x.field}|${x.id}`).sort(), `${label}：真没了的`).toEqual(gone.map((x) => x.at).sort())
-    // 挂在真没了的东西上、别处没挂的笔记：勾了才删
-    const lost = new Set(gone.flatMap((x) => x.y.held)), elsewhere = new Set(next.maps.flatMap((m) => m.items.filter((y) => !gone.some((g) => g.y === y)).flatMap((y) => y.held))), only = [...lost].filter((h) => !elsewhere.has(h)), wipe = this.int(2) === 0
-    expect(got.loss.notes.filter((n: Row) => !n.elsewhere).map((n: Row) => n.name).sort(), `${label}：能删哪几篇`).toEqual(only.map((h) => h.split('#')[0]).sort())
-    plan.vttNotes = wipe
+    plan.again = 'overwrite'
+    const rows = plan.maps.map((m: Row) => ({ key: m.key as string, name: m.name as string, atlas: m.atlas.id, inc: way === 1 ? f.maps[fileOf(m) === 'v0.json' ? 0 : 1]! : f.maps.find((x) => !m.fvtt || x.part === m.fvtt.scene)! })) as Array<{ key: string; name: string; atlas: unknown; inc: Incoming }>
+    const hits = this.expects(before, rows), label = `覆盖${rows.map((r) => `「${hits.get(r.key)?.title ?? '新图'}」`).join('')}${JSON.stringify(v)}`
     setActivePinia(this.pinia)
-    if (only.length && this.int(2) === 0) { // 看完预览以后，要删的那篇又写了几个字
-      const at = gone.find((x) => x.y.held.includes(only[0]!))!, nid = before.noteLinks.find((l: Row) => l.holder.scene === at.at.split('|')[0] && l.holder.field === at.y.c && l.holder.id === at.y.id).note
-      this.b.touch((r) => { r.journal.find((j: Row) => j._id === nid).sort += 1 }); await nextTick()
-      const later = this.raw(); setActivePinia(this.pinia)
-      await expect(this.b.map.placePlan(a, plan, { open: false }), label).rejects.toThrow(/又变了/); expect(this.raw(), `${label}：旧确认零写入`).toEqual(later)
-      return `${label}：旧确认拦下`
-    }
+    expect(this.b.map.againOf(a, plan).hits.map((h) => [h.key, h.target]).sort(), `${label}：认到哪张`).toEqual([...hits].map(([k, m]) => [k, m.id]).sort())
     const undo = this.b.map.beforeImport(), res = await this.b.map.placePlan(a, plan, { open: false })
     if (this.int(3) === 0) { undo.rollback(); expect(this.raw(), `${label}：撤销逐字还原`).toEqual(before); return `${label}：撤销` }
-    if (wipe) next.notes = next.notes.filter((h) => !only.includes(h))
-    for (const { m, inc, stay, out, pair, lost: off } of jobs) {
-      const s = this.sceneOf(m.id), now = inc.levels.map((n) => n.id ?? s.levels.find((x: Row) => x.name === n.name && !m.levels.some((l) => l.id === x._id))?._id as string)
-      const levels = inc.levels.map((n, i): Lvl => ({ id: now[i]!, name: n.id === 'defaultLevel0000' ? s.levels.find((x: Row) => x._id === n.id).name : n.name, by: 'root', from: { inst: m.root!.inst, lvl: now[i]! }, tag: n.tag, orig: origOf(inc) }))
-      const items = inc.items.map((x): Item => { const y = this.item(x, s, levels); return { ...y, held: out.find((o) => o.c === y.c && o.id === y.id)?.held ?? [] } })
-      for (const x of stay) x.at = [...new Set(x.at.map((k) => {
-        if (pair.has(k)) return now[pair.get(k)!]!
-        if (!off.some((l) => l.id === k)) return k
-        // 那层没了：挪到新文件的某一层（是哪一层由层底高度定，这里只认必须是新文件的层）
-        const at = (s[x.c] as Row[]).find((y) => y._id === x.id)?.levels?.[0]; expect(now, `${label}：东西挪到留下的层`).toContain(at); return at as string
-      }))]
-      m.root!.orig = origOf(inc); m.root!.seq = ++next.seq
-      m.items = [...items, ...stay]; m.levels = [...levels, ...m.levels.filter((l) => l.by !== 'root')]
-      // 拆出去的那几层记的「原来是哪一层」
-      for (const o of next.maps) for (const l of o.levels) if (l.by === 'frag' && l.from?.inst === m.root!.inst) {
-        const i = pair.get(l.from.lvl) ?? inc.levels.findIndex((n, k) => (n.id ? n.id === l.from!.lvl : n.tag === l.tag && ![...pair.values()].includes(k)))
-        l.from = i >= 0 ? { inst: l.from.inst, lvl: now[i]! } : null
-      }
+    const next = copy(this.L)
+    for (const r of rows) {
+      const old = hits.get(r.key)
+      if (!old) { next.maps.push(this.adopt(r.inc, res.maps[r.key]!, ++this.L.inst)); continue }
+      expect(res.maps[r.key], `${label}：覆盖后编号不变`).toBe(old.id)
+      const fresh = this.adopt(r.inc, old.id, ++this.L.inst)
+      expect(fresh.title, `${label}：覆盖后名字不变`).toBe(old.title)
+      // 同集合同编号的东西还在：原来挂的笔记还挂着；没了的只解开，笔记一篇不删
+      fresh.items = fresh.items.map((x) => ({ ...x, held: old.items.find((o) => o.c === x.c && o.id === x.id)?.held ?? [] }))
+      next.maps[next.maps.findIndex((m) => m.id === old.id)] = fresh
     }
-    this.L = next
-    for (const r of fresh) this.L.maps.push(this.adopt(r.inc, res.maps[r.key]!, ++this.L.inst))
-    this.same(before, jobs.map((x) => x.m.id), label)
-    return `${label}${wipe && only.length ? '：连笔记删' : jobs.length > 1 ? '：两张一起' : ''}`
+    next.seq = this.L.seq; next.inst = this.L.inst; this.L = next
+    this.same(before, [...hits.values()].map((m) => m.id), label)
+    return `${label}${hits.size > 1 ? '：两张一起' : ''}`
   }
   /** 真点提示条上的撤销，或者留着。 */
   async undoing(before: Row, was: Ledger, label: string): Promise<string> {
@@ -396,7 +342,8 @@ class Run {
     // 整图换新的固定编号，一起带的拆出楼层跟着换；没一起带的留旧号
     const inst = new Map(maps.flatMap((m) => (m.root ? [[m.root.inst, ++this.L.inst] as const] : [])))
     for (const m of maps) {
-      const c = structuredClone(m); for (const x of c.items) x.held = x.held.map((h) => { const k = copied.get(h) ?? `${h.split('#')[0]}#${++this.serial}`; copied.set(h, k); return k })
+      // 战役里已经有的那篇（名字正文一样）直接接上，不多出第二篇；搬进空库才是新的一篇
+      const c = structuredClone(m); for (const x of c.items) for (const h of x.held) copied.set(h, h)
       if (c.root) c.root.seq = ++this.L.seq
       c.id = refs.find((r) => r.from === m.id)!.map; c.title = this.sceneOf(c.id).name
       if (c.root) c.root.inst = inst.get(c.root.inst)!
@@ -407,7 +354,7 @@ class Run {
     }
     // 导进来的来源要点一次「重新读取」；碰上后台那次只读的还没结束会接到它的错，再点一次
     for (const [k] of [...this.b.map.sourceErrors]) await this.b.map.rebuildSource(k).catch((e: Error) => { if (!/不在缓存里/.test(e.message)) throw e; return this.b.map.rebuildSource(k) })
-    this.L.notes.push(...copied.values())
+    if (all) this.L.notes.push(...copied.keys())
     const label = `${all ? '整个导出、导进空库' : '复制'}：${maps.map((m) => m.title).join('、')}`
     if (!all) this.same(before, [], label)
     return label

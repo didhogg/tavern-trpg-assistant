@@ -3,10 +3,12 @@
 //   复制过来是独立的一份，以后各改各的，不会同步，不覆盖已有地图。态 A 选哪一次保存 → 态 B 选图 + 落点 + 检查结果 → 结果视图。
 //   只读：不走读档（不写自动存档、不换当前数据）；取消 0 写入；失败整批退回、原地红字、再点 = 重试（只产生一份）；成功 6 秒提示条带 [撤销]（整批一步）。
 //   窄屏（容器宽 < 520）：检查结果折成一行，按钮吸底；点存档整页换到态 B（本来就是一窗下钻）。
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { againView, type Again, type AgainView } from '../../core/map/content/again'
+import ImportAgainPage from './ImportAgainPage.vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, shallowRef } from 'vue'
 import { atlasesOf, atlasOfScene, scenesIn } from '../../core/map/atlas'
 import { readMap, type SceneData } from '../../core/map/data'
-import { alreadyHere, hasAnyPick, type CopyCheck, type PickCampaign, type PickGroups, type PickSave, type SourceMaps } from '../../core/map/library/campaign-copy'
+import { hasAnyPick, type CopyCheck, type PickCampaign, type PickGroups, type PickSave, type SourceMaps } from '../../core/map/library/campaign-copy'
 import { sourceKeyOf } from '../../core/map/library/save'
 import type { MapRef } from '../../core/map/overlay'
 import { useMapStore } from '../../stores/map'
@@ -87,7 +89,8 @@ const space = computed<MapSpace>(() => {
   return { kind: 'package', atlases: folders.value.map((f) => ({ id: f._id, name: f.name })), scenes: by, all: scenes.value, folders: fromView.value.folders, order: 'name', catalogOf: (id) => { const it = sv?.items.find((x) => x.id === id); return it && sv ? map.docsContent(`xc:${sv.saveId}:${id}`, it.docs) : null } }
 })
 const count = computed(() => selected.value.size)
-const usedIds = computed(() => (source.value ? alreadyHere(source.value, [...selected.value], map.scenes) : []))
+/** 战役里已经有其中的图时换成问话页。 */
+const asking = shallowRef<AgainView | null>(null)
 const tagOf = (s: { flags?: unknown }): string => { const k = sourceKeyOf(s as Record<string, unknown>); return k && map.scenes.some((x) => sourceKeyOf(x as unknown as Record<string, unknown>) === k) ? '本战役已有' : '' }
 
 // 落点（和页签③同一套）
@@ -135,13 +138,19 @@ const placed = ref<MapRef[]>([])
 const doneAtlas = ref('')
 const blocker = computed(() => (map.readOnly ? '插件在另一个窗口里已打开，这个窗口只能查看，不能复制地图' : ''))
 const canGo = computed(() => !blocker.value && !busy.value && read.value === 'ok' && count.value > 0 && !nameErr.value)
-async function go(): Promise<void> {
+async function go(again?: Again): Promise<void> {
   const src = source.value
   if (!canGo.value || !src) return
   busy.value = true; failure.value = ''
   try {
     const atlas = chosenAtlas.value
-    const refs = await map.crossCopy(src, [...selected.value], { atlas: atlas === NEW ? 'new' : atlas, newName: (newAtlasName.value || defaultName.value).trim(), parent: parentOk.value && parentChoice.value !== TOP ? parentChoice.value : null })
+    const target = { auto: !touchedTarget.value, atlas: atlas === NEW ? 'new' : atlas, newName: (newAtlasName.value || defaultName.value).trim(), parent: parentOk.value && parentChoice.value !== TOP ? parentChoice.value : null }
+    if (!again) {
+      const hits = map.crossAgain(src, [...selected.value], target)
+      if (hits.length) { asking.value = againView(map.wholeMap, hits, selected.value.size, atlas === NEW ? { name: target.newName || src.campaignName } : { id: atlas, auto: target.auto }); return }
+    }
+    asking.value = null
+    const refs = await map.crossCopy(src, [...selected.value], { ...target, ...(again ? { again } : {}) })
     placed.value = refs
     doneAtlas.value = atlas === NEW ? (newAtlasName.value || defaultName.value).trim() : atlasOptions.value.find((o) => o.value === atlas)?.label ?? ''
     view.value = 'done'
@@ -157,6 +166,8 @@ const cancel = (): void => { if (modal.depth > 1) modal.pop(); else modal.close(
 
 <template>
   <div ref="root" class="mn-cross" :class="{ 'is-narrow': narrow }" data-testid="map-add-campaign">
+    <ImportAgainPage v-if="asking" :view="asking" :busy="busy" @go="go" @back="asking = null" />
+    <div v-show="!asking" class="mn-again-rest">
     <!-- 态 A：选来源 -->
     <template v-if="view === 'pick'">
       <p class="mn-cross__lead" data-testid="cross-lead">从哪一次保存里复制地图？复制过来是独立的一份，以后各改各的，不会同步。</p>
@@ -217,7 +228,6 @@ const cancel = (): void => { if (modal.depth > 1) modal.pop(); else modal.close(
         <div v-if="blocker" class="lib-banner" data-testid="cross-blocked"><Icon name="info" :size="16" /><span>{{ blocker }}</span></div>
         <input v-model="search" class="trpg-input" type="search" placeholder="搜地图…" aria-label="搜地图" autocomplete="off" data-testid="cross-map-search" />
         <MapManageTree class="mn-shelfpick__tree" :space="space" mode="select" v-model:query="search" :selected="selected" :tag-of="tagOf" @update:selected="selected = $event" />
-        <div v-if="usedIds.length" class="lib-banner" data-testid="cross-reuse"><Icon name="info" :size="16" /><span>当前战役里已有从这里复制的「{{ scenes.filter((s) => usedIds.includes(s._id)).map((s) => s.name).join('、') }}」，这次会作为新地图放入，名字自动加「（2）」。</span></div>
         <p class="lib-muted" data-testid="cross-count">已选 {{ count }} 张（父子关系一起保留）</p>
         <div class="mn-importlib__target">
           <SelectField :model-value="chosenAtlas" label="放到地图集" :options="atlasOptions" :selected-label="labelOf(chosenAtlas, atlasOptions)" :disabled="!!blocker" data-testid="cross-atlas" @update:model-value="setAtlas($event ?? NEW)" />
@@ -242,7 +252,7 @@ const cancel = (): void => { if (modal.depth > 1) modal.pop(); else modal.close(
         <p v-if="failure" class="trpg-field__err mn-form__fail" role="alert" data-testid="cross-failure"><Icon name="warning" :size="14" />没有复制成功：{{ failure }}</p>
         <div class="mn-importlib__foot">
           <button class="trpg-btn" type="button" data-testid="cross-cancel" @click="cancel">取消</button>
-          <button class="trpg-btn trpg-btn--primary" type="button" data-testid="cross-go" :disabled="!canGo" :title="blocker || undefined" @click="go">{{ busy ? '正在复制…' : count ? `复制进本战役（${count} 张）` : '复制进本战役' }}</button>
+          <button class="trpg-btn trpg-btn--primary" type="button" data-testid="cross-go" :disabled="!canGo" :title="blocker || undefined" @click="go()">{{ busy ? '正在复制…' : count ? `复制进本战役（${count} 张）` : '复制进本战役' }}</button>
         </div>
       </template>
     </template>
@@ -258,5 +268,6 @@ const cancel = (): void => { if (modal.depth > 1) modal.pop(); else modal.close(
         <button class="trpg-btn trpg-btn--primary" type="button" data-testid="cross-view" @click="placed[0] && openMap(placed[0].map)">查看地图</button>
       </div>
     </template>
+    </div>
   </div>
 </template>

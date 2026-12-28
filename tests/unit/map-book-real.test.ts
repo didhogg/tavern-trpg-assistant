@@ -12,7 +12,7 @@ import { outlineOf } from '../../src/core/map/book-plan'
 type Row = Record<string, any>
 type B = Awaited<ReturnType<typeof bench>>
 const X = { set: 'en-official', prop: 'adventure' as const, corpus: '' }
-const put = async (b: B, ask: Row, atlas: string) => { const old = b.map.atlasList.find((a) => a.name === atlas); return importPicks(b.map, [{ maps: [], ...ask } as never], { atlas: old ? { id: old._id } : { name: atlas }, parent: null }) }
+const put = async (b: B, ask: Row, atlas: string) => { const old = b.map.atlasList.find((a) => a.name === atlas); return importPicks(b.map, [{ maps: [], ...ask } as never], { atlas: old ? { id: old._id } : { name: atlas }, parent: null, again: 'overwrite' }) }
 const whole = (b: B, book: Row, atlas: string) => put(b, { ...book, whole: true }, atlas)
 const some = (b: B, maps: string[], book: Row, atlas: string) => put(b, { ...book, maps }, atlas)
 const clean = (out: Row): void => { expect(out.failed).toEqual([]) }
@@ -27,7 +27,6 @@ describe.skipIf(!existsSync(HOME))('真书：分次和一次一样', () => {
     const b = await bench(on), kid = [...o.parent][0] ?? [o.order[0]!, o.order[0]!], mains = o.order.filter((k) => !o.players.has(k))
     for (const m of new Set([mains.at(-1)!, kid[0], kid[1], mains[0]!])) clean(await some(b, [m], at, id))
     clean(await whole(b, at, id)); expect(await resultOf(b)).toEqual(want)
-    const was = b.raw(); expect((await whole(b, at, id)).changed).toBe(false); expect(b.raw()).toEqual(was)
   }, 60_000)
   it('上级写了不止一张的：不替用户接，那几张图的那一处都在【关联】里找得到', async () => {
     const id = 'CoS', book = real(id)!, at = { ...X, corpus: id }, o = outlineOf(book.data), b = await bench({ 'en-official|adventure|CoS': book }); expect(o.unsure.size).toBeGreaterThan(0)

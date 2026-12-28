@@ -72,7 +72,7 @@ export function picksOf(rows: readonly MapRow[], picked: ReadonlySet<string>, wi
 }
 /** 哪本书 = 哪套资料、哪种、哪个编号（中文版、英文版是两本）。 */
 export const bookKey = (b: Book): string => `${b.set}|${b.prop}:${b.corpus}`
-export interface ImportTarget { atlas: { id: string } | { name: string }; parent: string | null }
+export interface ImportTarget { atlas: { id: string } | { name: string }; parent: string | null; /** 和现有的图重复时怎么办。 */ again?: 'copy' | 'overwrite'; auto?: boolean }
 export interface ImportOutcome {
   /** 存档有没有变（没变就没有可撤销的）。 */
   changed: boolean
@@ -101,7 +101,7 @@ export async function importPicks(map: MapStore, picks: readonly MapPick[], targ
   for (const pick of picks) {
     signal?.throwIfAborted()
     try {
-      const got = await map.placeBook({ set: pick.set, prop: pick.prop, corpus: pick.corpus, maps: pick.maps, ...(pick.whole ? { whole: true } : {}) }, { atlas: out.atlasId ? { id: out.atlasId } : target.atlas, parent: target.parent }, signal)
+      const got = await map.placeBook({ set: pick.set, prop: pick.prop, corpus: pick.corpus, maps: pick.maps, ...(pick.whole ? { whole: true } : {}), ...(target.again ? { again: target.again } : {}), ...(target.auto ? { auto: true } : {}) }, { atlas: out.atlasId ? { id: out.atlasId } : target.atlas, parent: target.parent }, signal)
       out.changed ||= got.changed
       out.landed += got.landed.length
       out.failed.push(...got.missing.map((m) => ({ pick, map: m, reason: NOT_GIVEN })))

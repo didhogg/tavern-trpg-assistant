@@ -33,10 +33,9 @@ describe('书放进战役', () => {
     expect(first.notes).toHaveLength(1)
     expect(p.notes.map((n) => [n._id, n.folder])).toEqual(once.notes.filter((n) => n._id === village).map((n) => [n._id, n.folder]))
   })
-  it('删掉的不加回来；解除了挂接的不挂回去', () => {
+  it('删掉的再导就回来；还在的不重建，没有新进来的图时解除过的不挂回去', () => {
     const gone = plan({ sources: [source({ [editKey('journal', hall)]: hall })] }, { full: true, pins: [pin('002')] })
-    expect(ids(gone)).not.toContain(hall)
-    expect(gone.attaches.filter((a) => a.feature === 'f002')).toEqual([])
+    expect(ids(gone)).toContain(hall)
     const all = plan({ sources: [source()] }, { full: true, pins: [] })
     const kept = plan({ journal: all.notes, folders: all.folders, sources: [source()] }, { full: true, pins: [pin('001')], fresh: [] })
     expect(kept.notes).toEqual([])

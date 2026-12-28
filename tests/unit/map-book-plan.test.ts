@@ -1,6 +1,6 @@
 // 总规矩：同一本书，先导哪几张、分几次，最后都和一次导成的一样；用户删过、摆过的照用户的。
 import { describe, expect, it } from 'vitest'
-import { bookNames, linksDue, outlineOf, planBook, sortsDue, type BookHere, type PlacedMap } from '../../src/core/map/book-plan'
+import { bookNames, linksDue, outlineOf, planBook, sortsDue, type PlacedMap } from '../../src/core/map/book-plan'
 
 const img = (id: string, areas: string[] = [], over: Record<string, unknown> = {}) => ({ type: 'image', imageType: 'map', id, href: { type: 'internal', path: `${id}.webp` }, mapRegions: areas.map((area) => ({ area })), ...over })
 const player = (id: string, main: string) => img(id, [], { imageType: 'mapPlayer', mapParent: { id: main } })
@@ -23,28 +23,11 @@ describe('整本的上下级', () => {
   })
 })
 
-const none: BookHere = { scenes: new Map(), known: new Set(), merged: new Set(), noWalls: [] }
-const here = (scenes: Record<string, string[]>, more: { known?: string[]; noWalls?: string[] } = {}): BookHere => ({ scenes: new Map(Object.entries(scenes)), known: new Set([...Object.keys(scenes), ...(more.known ?? [])]), merged: new Set(), noWalls: more.noWalls ?? [] })
-describe('这次要做什么', () => {
-  const o = outlineOf(book()), whole = { whole: true, maps: [] }
-  it('整本：缺哪张补哪张；都齐 = 什么都不做', () => {
-    expect(planBook(o, none, whole).create).toEqual(o.order)
-    expect(planBook(o, here({ 丁: ['x'] }), whole).create).toEqual(['甲', '乙', '陷阱', '丙', '丙玩'])
-    expect(planBook(o, here(Object.fromEntries(o.order.filter((k) => !o.players.has(k)).map((k) => [k, [k]])), { known: ['丙玩'] }), whole)).toEqual({ create: [], refill: [], unsure: [], apart: [] })
-  })
-  it('删掉的图不回来，它的玩家版也不回来；主图有两张时玩家版不乱放、说出来', () => {
-    expect(planBook(o, here({}, { known: ['丙'] }), whole).create).not.toContain('丙玩')
-    const two = planBook(o, here({ 丙: ['a', 'b'] }), whole)
-    expect([two.create.includes('丙玩'), two.unsure]).toEqual([false, ['丙玩']])
-  })
-  it('先单勾过玩家版：主图这次才来就带上它；主图早在了就不替用户并，说出来', () => {
-    expect(planBook(o, here({ 丙玩: ['p'] }), whole).create).toContain('丙玩')
-    const old = planBook(o, here({ 丙玩: ['p'], 丙: ['m'] }), whole)
-    expect([old.create.includes('丙玩'), old.apart]).toEqual([false, ['丙玩']])
-  })
-  it('点名再选：照样新建；只补还在的图的墙，玩家版看主图在不在', () => {
-    expect(planBook(o, here({ 丙: ['a'] }), { whole: false, maps: ['丙'] })).toEqual({ create: ['丙'], refill: [], unsure: [], apart: [] })
-    expect(planBook(o, here({ 丙: ['a'] }, { known: ['丙玩', '丁'], noWalls: ['丙', '丙玩', '丁'] }), whole).refill).toEqual(['丙', '丙玩'])
+describe('这次要放哪几张', () => {
+  const o = outlineOf(book())
+  it('整本 = 书里全部；点名 = 这几张', () => {
+    expect(planBook(o, { whole: true, maps: [] })).toEqual(o.order)
+    expect(planBook(o, { whole: false, maps: ['丙', '丙'] })).toEqual(['丙'])
   })
 })
 

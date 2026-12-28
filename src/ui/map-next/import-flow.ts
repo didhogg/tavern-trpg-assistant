@@ -90,6 +90,8 @@ export interface AddIntent {
   /** 页签④ 「从资料库选取」带进来的预选（【库】包页 / 详情 / 阅读器「导入到地图…」）；from = 取消 / 完成后回哪里（library = 回弹出它的库页，map = 地图页）。 */
   library?: { picks: MapPick[]; atlasName: string; from: 'library' | 'map'; fromPack?: boolean; /** 整本导：不出勾选，直接开始。 */ whole?: boolean }
   atlas?: string | null
+  /** 用户是在这个地图集上点的导入（不是页面顺手带上当前地图集）。 */
+  atlasPicked?: boolean
   parent?: string | null
   scene?: string | null
   level?: string | null

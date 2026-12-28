@@ -1,5 +1,5 @@
 // 把切好的书放进战役前算一遍：建哪些笔记和文件夹、哪个图钉挂哪一篇（纯函数）。
-//   只补缺的：已经有的不动；记在来源里、现在找不到的 = 用户删掉的，不加回来。
+//   笔记库里还有的接上同一篇、不改正文；没有了的重新建。
 import { newFolderData, newNoteData } from './journal'
 import type { BookCut, CutFolder, CutNote } from './book-cut'
 import { editKey, parseEditKey, readSources } from './sources/records'
@@ -33,7 +33,6 @@ function hollow(n: Row): boolean {
 export function planBookPlace(block: Row, input: { cut: BookCut; full: boolean; pins: readonly BookPin[]; newScenes: ReadonlySet<string>; source: string }): BookPlan {
   const { cut, full, pins, newScenes, source } = input
   const journal = new Map(list(block.journal).map((n) => [String(n._id), n])), folders = new Map(list(block.folders).map((f) => [String(f._id), f]))
-  const recorded = new Set(readSources(block).sources.flatMap((s) => Object.keys(s.notes ?? {}).flatMap((k) => { const at = parseEditKey(k); return at?.item === RECORD ? [at.id] : [] })))
   // 记着「这一节现在是哪一篇」：带到别的战役、放进地图库再放出来后，笔记编号换过
   const now = new Map<string, string>()
   for (const s of readSources(block).sources) for (const [k, v] of Object.entries(s.notes ?? {})) { const at = parseEditKey(k); if (at?.item === RECORD && journal.has(v)) now.set(at.id, v) }
@@ -53,7 +52,7 @@ export function planBookPlace(block: Row, input: { cut: BookCut; full: boolean; 
   }
   const targets = new Set(pins.filter((p) => newScenes.has(p.scene)).flatMap((p) => cut.noteOf.get(p.area) ?? []))
   const want = full ? cut.notes : cut.notes.filter((n) => targets.has(n.id))
-  const create = want.filter((n) => !journal.has(n.id) && !recorded.has(n.id))
+  const create = want.filter((n) => !journal.has(noteId(n.id)))
   const made = new Set(create.map((n) => n.id))
 
   // 要用到的文件夹：每篇往上一路到书那一层
@@ -86,6 +85,7 @@ export function planBookPlace(block: Row, input: { cut: BookCut; full: boolean; 
     if (kept.includes(id) || !(newScenes.has(p.scene) || made.has(id) || swapped)) return swapped ? [{ layer: p.layer, feature: p.feature, notes: kept }] : []
     return [{ layer: p.layer, feature: p.feature, notes: [...kept, id] }]
   })
-  const record = [...new Set([...create, ...want.filter((n) => journal.has(n.id) && !recorded.has(n.id))].map((n) => n.id))].map((id) => ({ source, key: editKey(RECORD, id), value: id }))
+  // 这次建的、这次认到的那几节记在这次的来源上：现在是哪一篇
+  const record = want.filter((n) => made.has(n.id) || journal.has(noteId(n.id))).map((n) => ({ source, key: editKey(RECORD, n.id), value: noteId(n.id) }))
   return { folders: newFolders, notes: create.map(data), moves, attaches, drop: [...drop], record }
 }

@@ -19,7 +19,7 @@ const X = { set: 'cn-official', prop: 'adventure' as const, corpus: 'X' }
 const pick = async (b: B, ask: Row, signal?: AbortSignal, atlas = '小书') => {
   // 和选图那一页一样：这个地图集已经有了就放进去
   const old = b.map.atlasList.find((a) => a.name === atlas)
-  return importPicks(b.map, [{ maps: [], ...ask } as never], { atlas: old ? { id: old._id } : { name: atlas }, parent: null } as never, signal)
+  return importPicks(b.map, [{ maps: [], ...ask } as never], { atlas: old ? { id: old._id } : { name: atlas }, parent: null, again: 'overwrite' } as never, signal)
 }
 const whole = (b: B, book: Row = X, atlas?: string) => pick(b, { ...book, whole: true }, undefined, atlas)
 const some = (b: B, maps: string[], book: Row = X, atlas?: string) => pick(b, { ...book, maps }, undefined, atlas)
@@ -76,33 +76,6 @@ describe('几本书撞号', () => {
   }, 30_000)
 })
 
-describe('再导一次', () => {
-  it('都齐了：存档一个字不变、资产库不多一份、没有可撤销的', async () => {
-    const b = await bench(shelf()); await whole(b); const was = b.raw(), blobs = await b.blobs(), out = await whole(b)
-    expect([out.changed, out.failed, out.problems]).toEqual([false, [], []]); expect(b.raw()).toEqual(was); expect(await b.blobs()).toEqual(blobs)
-  }, 30_000)
-  it('改名、挪位置、改正文、设秘密、删图、删笔记、解除挂接：再导都不动', async () => {
-    const b = await bench(shelf()); await whole(b)
-    const key = (s: Row): string => s.flags['trpg-assistant'].libraryMap.map, find = (m: Row, k: string): Row => m.scenes.find((s: Row) => key(s) === k)
-    const pins = (await resultOf(b)).pins, freed = b.map.allLayers.find((l) => l.meta?.pinOrder && l.scene === find(b.raw(), '乙')._id)!
-    await b.map.rename(find(b.raw(), '甲')._id, '我的甲'); await b.map.remove(find(b.raw(), '船1')._id)
-    b.map.attachScope({ kind: 'feature', layer: freed.id, feature: String(freed.features[0]!.id) }, String([pins['cn-official|adventure|X|乙#s1']].flat()[0]), null)
-    b.touch((m) => {
-      find(m, '丁').flags['trpg-assistant'].parent = undefined
-      const [one, two, three] = m.journal; one.pages[0].flags['trpg-assistant'].entries = ['我写的']; two.name = '我起的'; two.folder = null; two.flags = { ...two.flags, 'trpg-assistant': { ...two.flags?.['trpg-assistant'], secret: true } }; void three
-    })
-    const last = b.raw().journal.at(-1)._id; b.map.deleteNote(last)
-    const was = b.raw(), out = await whole(b)
-    expect(out.failed).toEqual([]); expect(b.raw()).toEqual(was)
-  }, 30_000)
-  it('已经有了还点名再选一张：另放一张新的，笔记共用', async () => {
-    const b = await bench(shelf()); await whole(b); const notes = b.raw().journal; clean(await some(b, ['乙']))
-    expect(b.raw().scenes).toHaveLength(8); expect(b.raw().journal).toEqual(notes)
-    const two = b.map.allLayers.filter((l) => l.meta?.pinOrder && l.features.some((f) => JSON.stringify(f.properties).includes('"s1"')) && l.features.length === 1)
-    expect(new Set(two.map((l) => JSON.stringify(l.features[0]!.properties.note))).size).toBe(1)
-  }, 30_000)
-})
-
 describe('带走再放回', () => {
   it('地图包放进新战役：再导整本不多出图；挂在图钉上的笔记不多出第二篇；和一次导的一样', async () => {
     const a = await bench(shelf()); await whole(a); const want = await resultOf(a)
@@ -114,41 +87,16 @@ describe('带走再放回', () => {
     const text = (r: Row, k: string): unknown => [r.pins[k]].flat().map((id: string) => r.notes[id].pages)
     for (const k of Object.keys(want.pins)) expect(text(got, k)).toEqual(text(want, k))
     const all = (r: Row): string[] => Object.values(r.notes as Row).map((n: Row) => JSON.stringify([n.at, n.name, n.pages])).sort()
-    expect(all(got)).toEqual(all(want)); const was = b.raw(); expect((await whole(b)).changed).toBe(false); expect(b.raw()).toEqual(was)
+    expect(all(got)).toEqual(all(want))
   }, 30_000)
 })
 
 describe('墙没取到', () => {
-  it('写明；再导只补空着的，补完和一次取全的一样；还是断着就不动', async () => {
-    const one = await bench(shelf()); await whole(one); const want = await resultOf(one)
-    const b = await bench(shelf()); b.outside.walls = false; await whole(b); const bare = b.raw()
-    const still = await whole(b); expect(still.changed).toBe(false); expect(b.raw()).toEqual(bare)
-    b.outside.walls = true; const out = await whole(b)
-    expect(out.changed).toBe(true); expect(out.problems.join()).toContain('补上了'); expect(await resultOf(b)).toEqual(want)
-    const was = b.raw(); expect((await whole(b)).changed).toBe(false); expect(b.raw()).toEqual(was)
-    // 玩家版的墙只在原件里：也补上了
-    const kept = async (x: B): Promise<Row> => Object.fromEntries((await Promise.all(x.raw().sources.filter((s: Row) => s.entry.endsWith('.scenes.json')).map(async (s: Row) => JSON.parse(new TextDecoder().decode((await x.db.blobs.where('hash').equals(s.files.find((f: Row) => f.path === s.entry).hash).first())!.bytes as Uint8Array)) as Row[]))).flat().map((x_: Row) => [x_.flags['trpg-assistant'].libraryMap.map, x_.walls.map((w: Row) => w.c)]))
-    expect((await kept(b))['丙玩']).toHaveLength(1); expect(await kept(b)).toEqual(await kept(one))
-  }, 30_000)
-  it('断网时记下；联网再导，墙、灯、区域都补上，撤销复原；已经有灯的照样补墙，改过的区域不动', async () => {
-    // 区域取自作者公开的场景数据：《拉莫迪亚计划》Map 1.1（plutonium-scenes foundry-maps-pl.json），墙、灯各取一条
-    const pl = { walls: [{ c: [5423, 5049, 2992, 5049] }], lights: [{ x: 1216, y: 4582, config: { bright: 0, dim: 30, color: '#ff0000' } }],
-      regions: [{ name: 'Region', color: '#a928cc', shapes: [{ type: 'rectangle', x: 7106, y: 1309, width: 187, height: 187 }] }, { name: 'Region (2)', color: '#cc2856', shapes: [{ type: 'rectangle', x: 4114, y: 2618, width: 187, height: 187 }] }] }
-    const only = (): Shelf => ({ 'cn-official|adventure|X': { head: head('X', '小书'), data: [{ type: 'section', id: '000', name: '第一章', entries: [img('甲', [], { foundrySceneRoot: pl })] }] } })
-    const b = await bench(only()); b.outside.authored = true; b.outside.walls = false
-    expect((await whole(b)).problems.join()).toContain('墙、灯、区域')
-    const bare = b.raw(); b.outside.walls = true
-    const back = b.map.beforeImport(); expect((await whole(b)).changed).toBe(true); back('补取')
-    const got = b.raw().scenes[0]
-    expect([got.walls.length, got.lights.length, got.regions.map((r: Row) => r.color)]).toEqual([1, 1, ['#a928cc', '#cc2856']])
-    void b.toast.runUndo(b.toast.toasts.filter((x) => x.undo).at(-1)!.id); expect(b.raw()).toEqual(bare)
-    b.touch((m) => { m.scenes[0].lights = [{ _id: 'lamp000000000000', x: 1, y: 1 }]; m.scenes[0].regions = [{ _id: 'mine000000000000', shapes: [] }] })
-    await whole(b); const now = b.raw().scenes[0]
-    expect([now.walls.length, now.lights, now.regions]).toEqual([1, [{ _id: 'lamp000000000000', x: 1, y: 1 }], [{ _id: 'mine000000000000', shapes: [] }]])
-  }, 30_000)
-  it('用户自己画过墙的不盖', async () => {
-    const b = await bench(shelf()); b.outside.walls = false; await whole(b); b.touch((m) => { m.scenes[0].walls = [{ _id: 'mine000000000000', c: [9, 9, 9, 9] }] }); const id = b.raw().scenes[0]._id
-    b.outside.walls = true; await whole(b); expect(b.raw().scenes.find((s: Row) => s._id === id).walls).toEqual([{ _id: 'mine000000000000', c: [9, 9, 9, 9] }])
+  it('写明；联网后再导一次选覆盖就有了', async () => {
+    const b = await bench(shelf()); b.outside.walls = false
+    expect((await whole(b)).problems.join()).toContain('选覆盖')
+    b.outside.walls = true; await whole(b)
+    expect(b.raw().scenes).toHaveLength(7); expect(b.raw().scenes.every((x: Row) => x.walls.length > 0)).toBe(true)
   }, 30_000)
 })
 
@@ -190,7 +138,7 @@ describe('载具图', () => {
   }, 30_000)
   it('中文自制包：没有对应的英文数据文件，不当成没取到墙', async () => {
     const on = { 'cn-brew|adventure|B': shelf()['en-brew|adventure|B']! }, b = await bench(on); b.outside.file = () => { throw new Error('没有登记文件清单地址') }
-    const at = { ...BREW, set: 'cn-brew' }, out = await whole(b, at, 'b'); clean(out); expect(out.problems).toEqual([]); const was = b.raw(); expect((await whole(b, at, 'b')).changed).toBe(false); expect(b.raw()).toEqual(was)
+    const at = { ...BREW, set: 'cn-brew' }, out = await whole(b, at, 'b'); clean(out); expect(out.problems).toEqual([])
   }, 30_000)
   it('官方：没下载到写明，再导补上；读不懂的另说；没有这个文件不提', async () => {
     const b = await bench(shelf()); b.outside.file = (_s, p) => { if (p.includes('vehicles')) throw new Error('断网'); return null }

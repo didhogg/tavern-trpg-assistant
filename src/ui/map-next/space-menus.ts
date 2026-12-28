@@ -75,7 +75,7 @@ export function useSpaceMenus(shelf: () => boolean, moves: ReturnType<typeof use
     if (map.readOnly) return
     if (key === 'place') openAddMap({ tab: 'shelf', shelfPicks: picks })
     else if (key === 'edit') openEditAtlas(t.id, lib)
-    else if (key === 'import') openAddMap(lib ? { tab: 'import', target: 'shelf' } : t.kind === 'atlas' ? { atlas: t.id } : { scene: t.id })
+    else if (key === 'import') openAddMap(lib ? { tab: 'import', target: 'shelf' } : t.kind === 'atlas' ? { atlas: t.id, atlasPicked: true } : { scene: t.id })
     else if (key === 'new') { if (t.kind === 'atlas') openNewBlank({ atlas: t.id }); else { const s = view().scenes.find((x) => x._id === t.id); openNewBlank({ atlas: (s && atlasOfScene(view(), s)) ?? map.atlasId, parent: t.id }) } }
     else if (key === 'save') openSaveToShelf(picks, nameOf(t), t.kind === 'atlas' ? nameOf(t) : undefined)
     else if (key === 'delete' && t.kind === 'folder') await moves.removeMiddle(t.id)

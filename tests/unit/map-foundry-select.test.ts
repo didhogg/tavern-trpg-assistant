@@ -135,11 +135,4 @@ describe('挑地图', () => {
     expect(names(map.journal)).toEqual(['公用'])
     expect((map.scenes as Row[]).map((s) => [s.name, s.notes[0].entryId]).sort()).toEqual([['东', map.journal[0]._id], ['西', map.journal[0]._id]].sort())
   })
-  for (const extras of [false, true]) it(`整包导过，再挑一张重导、默认跳过（${extras ? '勾' : '不勾'}余料）：存档一个字不变`, async () => {
-    const b = await bench({})
-    await place(b, await load(b))
-    const was = JSON.stringify(b.raw())
-    await place(b, await pick(b, await load(b), ['乙'], extras))
-    expect(JSON.stringify(b.raw())).toBe(was)
-  })
 })

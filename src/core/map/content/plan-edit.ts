@@ -437,6 +437,5 @@ export function carryEdits(before: ImportPlan, next: ImportPlan): ImportPlan {
     const parent = was.parent && 'key' in was.parent ? (keyIn(was.parent.key) ? { key: keyIn(was.parent.key)! } : m.parent) : was.parent
     return { ...m, name: was.name, parent }
   })
-  const vtt = before.vtt && Object.fromEntries(Object.entries(before.vtt).flatMap(([k, v]) => { const to = keyIn(k); return to ? [[to, v] as const] : [] }))
-  return { ...next, maps, ...(vtt ? { vtt } : {}) }
+  return { ...next, maps, ...(before.again ? { again: before.again } : {}) }
 }

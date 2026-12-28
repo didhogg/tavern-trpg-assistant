@@ -20,7 +20,7 @@ const house = (n: string): In => raw(n, readFileSync(`${HOUSE}/${n}`, 'utf8'))
 const png = (seed: number): Uint8Array<ArrayBuffer> => { const b = new Uint8Array(40); b.set([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]); const v = new DataView(b.buffer); v.setUint32(16, 1000); v.setUint32(20, 800); v.setUint32(30, seed); return b }
 const scene = (id: string, name: string, more: Row = {}): Row => ({ _id: id, name, width: 1000, height: 800, padding: 0, grid: { type: 1, size: 100 }, levels: [{ _id: 'level00000000001', name: '一层', background: { src: `https://img.test/${id}.png` } }], walls: [], lights: [], sounds: [], tiles: [], tokens: [], drawings: [], regions: [], notes: [], flags: {}, ...more })
 const planOf = async (b: B, inputs: In[]): Promise<{ a: any; plan: any }> => { const a = (await b.map.analyzeBatch(inputs)).analysis!; return { a, plan: b.map.buildPlan(a, { mode: 'new', atlas: b.map.atlasList[0] ? { id: b.map.atlasList[0]._id } : { name: '测' }, parent: null, name: '' }) } }
-const put = async (b: B, inputs: In[], choose?: 'copy' | 'overwrite'): Promise<any> => { const { a, plan } = await planOf(b, inputs); if (choose) plan.vtt = Object.fromEntries(plan.maps.map((m: Row) => [m.key, choose])); if (choose) plan.vttSeen = (await b.map.vttBatch(a, plan)).seen; return b.map.placePlan(a, plan, { open: false }) }
+const put = async (b: B, inputs: In[], choose?: 'copy' | 'overwrite'): Promise<any> => { const { a, plan } = await planOf(b, inputs); if (choose) plan.again = choose; return b.map.placePlan(a, plan, { open: false }) }
 const state = async (b: B): Promise<[Row, string[]]> => [b.raw(), await b.blobs()]
 const F = 'trpg-assistant'
 
@@ -39,6 +39,24 @@ describe.skipIf(!existsSync(HOUSE))('A3 混工程与取消', () => {
     const walls = Object.fromEntries((b.map.scenes as Row[]).map((s) => [s.name, s.walls.length]))
     expect(walls['OtherKeep_UVTT_Lvl1']).toBe(other.line_of_sight[0].length - 1)
     expect(walls['HouseOfRest_UVTT']).toBeGreaterThan(walls['OtherKeep_UVTT_Lvl1']!)
+  }, 60_000)
+})
+
+describe.skipIf(!existsSync(HOUSE))('重复导入：真原件', () => {
+  it('HouseOfRest：再导认得出；覆盖后编号不变、撤掉的墙回来；另存多一张、原图不动', async () => {
+    const b = await bench({})
+    await put(b, [house(DAY)])
+    const ids = (): string[] => b.raw().scenes.map((s: Row) => s._id), first = ids(), walls = b.raw().scenes[0].walls.length
+    expect(walls).toBeGreaterThan(0)
+    b.touch((m) => { m.scenes[0].walls = [] })
+    const { a, plan } = await planOf(b, [house(DAY)])
+    expect(b.map.againOf(a, plan).hits.map((h) => h.target)).toEqual(first)
+    await b.map.discardAnalysis(a)
+    await put(b, [house(DAY)], 'overwrite')
+    expect([ids(), b.raw().scenes[0].walls.length]).toEqual([first, walls])
+    const kept = JSON.stringify(b.raw().scenes[0])
+    await put(b, [house(DAY)], 'copy')
+    expect([ids().length, JSON.stringify(b.raw().scenes[0])]).toEqual([2, kept])
   }, 60_000)
 })
 

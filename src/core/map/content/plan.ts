@@ -75,7 +75,7 @@ export type PlanPut =
  *   没有「按引用关系自动认领」：GeoJSON 这类没有依赖写法的格式，不扫描属性去猜哪些文件属于它。to / resources 都是这批里的来源编号。
  */
 export interface PlanAttach { to: string; resources: string[] }
-export interface ImportPlan { atlases: PlanAtlas[]; folders?: PlanFolder[]; maps: PlanMap[]; levels: PlanLevel[]; puts: PlanPut[]; attach?: PlanAttach[]; /** 用户改过勾选的表（plan-tables.ts 的键）：true = 放一篇笔记。只在预览里用，不进存档。 */ tableNotes?: Record<string, boolean>; /** 用户改过的关联（table-links.ts 的键 → 目标；'' = 不连）。只在预览里用，连上的落进来源记录。 */ links?: Record<string, string>; /** 和战役里同源的 VTT 图怎么办（地图临时编号 → 选择；没写 = 跳过，见 vtt-plan.ts）。 */ vtt?: Record<string, 'skip' | 'copy' | 'overwrite'>; /** 覆盖时被换掉物件上的笔记一起删（默认只断开）。 */ vttNotes?: boolean; /** 预览看到的要覆盖的图的样子（地图临时编号 → 指纹）：确认时变了就停下。 */ vttSeen?: string }
+export interface ImportPlan { atlases: PlanAtlas[]; folders?: PlanFolder[]; maps: PlanMap[]; levels: PlanLevel[]; puts: PlanPut[]; attach?: PlanAttach[]; /** 用户改过勾选的表（plan-tables.ts 的键）：true = 放一篇笔记。只在预览里用，不进存档。 */ tableNotes?: Record<string, boolean>; /** 用户改过的关联（table-links.ts 的键 → 目标；'' = 不连）。只在预览里用，连上的落进来源记录。 */ links?: Record<string, string>; /** 和战役里现在的图重复时怎么办（没写 = 另存一份）。只在预览里用。 */ again?: 'copy' | 'overwrite'; atlasAuto?: boolean }
 
 /** 几份文件名共同的开头（按 - _ 空格 . 分词）当地图名的建议；没有共同开头就用第一个。只是可改的默认名，不拿来判断它们是不是一套。 */
 export function commonName(names: readonly string[]): string {

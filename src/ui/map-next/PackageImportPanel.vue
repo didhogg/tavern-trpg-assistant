@@ -4,7 +4,9 @@
 //   不另做导入页、不另做冲突报告页。
 //   默认落点 =「按包里原来的地图集」（5B0，设计 §3）：每个原集在本战役新建一个同名集，重名「名（2）」，绝不并进已有的集；选已有集 / 新建一个集时全部放进去、父子关系保留。
 //   embedded = 嵌在统一导入预览里（和散文件同一次确认、同一个事务）：这里只管勾选、落点和检查结果，把选择交给外层；确认按钮由外层给。
-import { computed, ref, watch } from 'vue'
+import { againView, type Again, type AgainView } from '../../core/map/content/again'
+import ImportAgainPage from './ImportAgainPage.vue'
+import { computed, ref, watch, shallowRef } from 'vue'
 import { atlasesOf, atlasOfScene, scenesIn } from '../../core/map/atlas'
 import { sourceKeyOf } from '../../core/map/library/save'
 import { docsOfMaps } from '../../core/map/library/docs'
@@ -88,7 +90,9 @@ const noParent = computed(() => scenes.value.filter((s) => selected.value.has(s.
 function alsoPick(ids: string[]): void { selected.value = new Set([...selected.value, ...ids]) }
 const hasNotes = computed(() => !!sameAtlas.value.length || !!noParent.value.length || !!check.value?.dangling.length || !!check.value?.missingFiles.length)
 
-async function go(): Promise<void> {
+/** 战役里已经有其中的图时换成问话页。 */
+const asking = shallowRef<AgainView | null>(null)
+async function go(again?: Again): Promise<void> {
   if (!canGo.value) return
   busy.value = true; failure.value = ''
   const ids = [...selected.value]
@@ -101,8 +105,14 @@ async function go(): Promise<void> {
       openSaveToShelf(ids, '地图包', undefined, false, (id) => docs.get(id) ?? null, { originals, stage: { images: props.pkg.images }, folders: (props.pkg.block.folders ?? []) as Doc[] })
       return
     }
+    const target = targetOf()
+    if (!again) {
+      const hits = map.packageAgain(props.pkg, ids, target)
+      if (hits.length) { asking.value = againView(map.wholeMap, hits, ids.length, target.atlas ? { id: target.atlas } : { name: target.newAtlas ?? props.file.name.replace(/\.[^.]+$/, '') }); return }
+    }
+    asking.value = null
     // 地图集（新建的也算）和图在同一个事务里：失败整批退回，不留空地图集
-    const { maps: placed } = await map.placeAll({ packages: [{ pkg: props.pkg, ids, target: targetOf() }] })
+    const { maps: placed } = await map.placeAll({ packages: [{ pkg: props.pkg, ids, target: { ...target, ...(again ? { again } : {}) } }] })
     const first = placed[0]?.map
     modal.close(true)
     toast.push('success', `已导入 ${placed.length} 张地图（本战役独立的一份）${map.awaySaid(placed)}`, first ? { actions: [{ label: '去看地图', run: () => { ui.go('map'); void map.open(first) } }], ms: 6000 } : undefined)
@@ -120,6 +130,8 @@ async function doRecover(): Promise<void> {
 
 <template>
   <div class="mn-form mn-pkg" data-testid="map-import-package">
+    <ImportAgainPage v-if="asking" :view="asking" :busy="busy" @go="go" @back="asking = null" />
+    <div v-show="!asking" class="mn-again-rest">
     <p v-if="failure" class="trpg-field__err mn-form__fail" role="alert" data-testid="pkg-failure"><Icon name="warning" :size="14" />没有导入成功（本战役没有改动，可以重试）：{{ failure }}</p>
     <div v-if="recover" class="lib-banner" data-testid="pkg-recover-note"><Icon name="info" :size="16" /><span>找回模式：只补缺的部分，已有修改保留。</span></div>
     <template v-if="recover">
@@ -145,8 +157,9 @@ async function doRecover(): Promise<void> {
       <p v-if="!embedded" class="trpg-field__hint mn-form__hint"><Icon name="info" :size="14" />{{ toShelf ? '下一步选存到哪个地图集；地图库里已有的会列出来让你选更新、另存或跳过。' : '放入后是本战役独立的一份，文件按内容只存一份，不重复占空间。' }}</p>
       <div v-if="!embedded || toShelf" class="mn-form__actions">
         <button class="trpg-btn" type="button" data-testid="pkg-cancel" @click="emit('cancel')">取消</button>
-        <button class="trpg-btn trpg-btn--primary" type="button" :disabled="!canGo" data-testid="pkg-go" @click="go">{{ busy ? '正在导入…' : toShelf ? `下一步（${count} 张）` : `放入本战役（${count} 张）` }}</button>
+        <button class="trpg-btn trpg-btn--primary" type="button" :disabled="!canGo" data-testid="pkg-go" @click="go()">{{ busy ? '正在导入…' : toShelf ? `下一步（${count} 张）` : `放入本战役（${count} 张）` }}</button>
       </div>
     </template>
+    </div>
   </div>
 </template>

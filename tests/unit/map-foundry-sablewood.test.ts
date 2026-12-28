@@ -36,9 +36,9 @@ async function inputs(as?: string): Promise<ImportInput[]> {
   }))
 }
 type Bench = Awaited<ReturnType<typeof bench>>
-async function place(b: Bench, as?: string): Promise<void> {
+async function place(b: Bench, as?: string, atlas = '', again?: 'overwrite'): Promise<void> {
   const a = (await b.map.analyzeBatch(await inputs(as) as never)).analysis!
-  await b.map.placePlan(a, b.map.buildPlan(a, { mode: 'new', atlas: { name: '' }, parent: null, name: '' } as never), { open: false })
+  await b.map.placePlan(a, { ...b.map.buildPlan(a, { mode: 'new', atlas: { name: atlas }, parent: null, name: '' } as never), ...(again ? { again } : {}) }, { open: false })
 }
 const packId = (x: Row): string | undefined => x.flags?.['trpg-assistant']?.pack?.id
 /** 一个模组的图钉、正文链接指着谁：不许指到别的模组上；指到图和日志的要在自己这份里。 */
@@ -64,19 +64,9 @@ async function restored(db: TrpgDatabase, map: Row, mod: string): Promise<unknow
   return restorePackage(await text(mine.find((s) => s.reader === 'fvtt-pack')!), values)
 }
 
-import { nothingToWrite, withoutSkipped } from '../../src/core/map/content/vtt-plan'
 import { hitObjects, sceneView } from '../../src/core/map/scene-view'
 
 describe.skipIf(!existsSync(DIR))('Sablewood', () => {
-  it('整包导过再导、默认跳过：判定和落地用同一个，没有要写的；改成另存就有', async () => {
-    const b = await bench({})
-    await place(b)
-    const a = (await b.map.analyzeBatch(await inputs() as never)).analysis!, plan = b.map.buildPlan(a, { mode: 'new', atlas: { name: '' }, parent: null, name: '' } as never)
-    const rows = (await b.map.vttBatch(a, plan)).rows, old = await b.map.nothingNew(a)
-    const left = (r: typeof rows): boolean => !nothingToWrite(b.map.withoutRepeatedNotes(withoutSkipped(plan, r), old))
-    expect([rows.length, left(rows), left(rows.map((x, i) => (i ? x : { ...x, action: 'copy' as const })))]).toEqual([9, false, true])
-    expect(!nothingToWrite(b.map.withoutRepeatedNotes(withoutSkipped(plan, rows), new Set()))).toBe(true) // 笔记有新内容时照样能写
-  }, 120_000)
   it('自带图标的图钉照作者的大小：0 Lobby 写的 150，点图标边上也算点中', async () => {
     const p = (await analyzeFoundry(await inputs(), { level: (await (await import('../helpers/foundry-fixtures')).levelWorker()).read })).packages[0]!
     const lobby = p.maps.map((m) => p.records.get(m.record)!.value).find((v) => /Lobby/.test(String(v.name)))!
@@ -123,16 +113,16 @@ describe.skipIf(!existsSync(DIR))('Sablewood', () => {
     expect((copy.scenes as Row[]).flatMap((s) => s.notes ?? []).every((x) => ids.has(x.entryId))).toBe(true)
   }, 120_000)
 
-  it('改了清单编号的另一份先导、原包后导：各指各的；删掉一张有图钉的再导，接回自己那份', async () => {
+  it('改了清单编号的另一份先导、原包后导：各指各的；删掉一张有图钉的再导选覆盖，接回自己那份', async () => {
     const b = await bench({})
-    await place(b, 'other-mod')
+    await place(b, 'other-mod', '另一套')
     await place(b)
     const mod = packId((b.raw() as Row).scenes.at(-1))!
     const check = (): void => { for (const m of ['other-mod', mod]) { const got = links(b.raw() as Row, m); expect([got.pins, got.foreign]).toEqual([16, []]); expect(got.home).toBeGreaterThan(16) } }
     check()
     const lobby = (b.raw() as Row).scenes.find((s: Row) => packId(s) === mod && s.notes?.length === 2)
     await b.map.remove(lobby._id)
-    await place(b)
+    await place(b, undefined, '', 'overwrite')
     check()
   }, 120_000)
 })

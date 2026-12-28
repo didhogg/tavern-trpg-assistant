@@ -3,6 +3,8 @@
 //   这里只交「要哪些、放哪儿」（libview/map-actions.ts importPicks → map.placeBook），整本、点名、补缺都是同一条；
 //   列目录不取图，没有缩略图；取消 = 中断读取，0 写入；出错整批退回，保留勾选与落点可重试。
 //   从【库】带预选进来（态 B）只显示预选那几张，[更改所选] 才展开完整选择。
+import { againView, type Again, type AgainView } from '../../core/map/content/again'
+import ImportAgainPage from './ImportAgainPage.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { atlasesOf, scenesIn } from '../../core/map/atlas'
 import { sameBook } from '../../core/map/book-origin'
@@ -48,6 +50,8 @@ const asWhole = ref(false)
 const NEW = '__new__'
 const TOP = '__top__'
 const atlasChoice = ref(NEW)
+/** 页面自己默认选的现成地图集（用户没改 = 不算指定）。 */
+let defaultAtlas = ''
 const newAtlasName = ref(pre.value?.atlasName ?? '')
 const parentChoice = ref(TOP)
 let ctl: AbortController | null = null
@@ -86,13 +90,12 @@ onMounted(async () => {
   await (pre.value ? loadPicked() : loadFull())
   if (pre.value?.whole) {
     const same = atlases.value.find((a) => a.name === defaultName.value) // 导过的再点一次：还放在那个同名地图集里
-    if (same) atlasChoice.value = same._id
+    if (same) atlasChoice.value = defaultAtlas = same._id
     await confirm(); return
   }
   if (pre.value) {
     for (const pick of pre.value.picks) for (const r of rowsOf(pick)) { picked.value.add(r.key); withPlayer.value[r.key] = true }
     picked.value = new Set(picked.value)
-    await markUsed()
   }
 })
 // 资料库设置读出来（或读失败）后再来读目录；预选进来只读预选那几本，不等它
@@ -126,9 +129,6 @@ const labelOf = (v: string, list: Array<{ value: string; label: string }>): stri
 const pickedRows = computed(() => allRows.value.filter((r) => picked.value.has(r.key)))
 const count = computed(() => pickedRows.value.reduce((n, r) => n + 1 + (r.players.length && withPlayer.value[r.key] !== false ? r.players.length : 0), 0))
 const playerCount = computed(() => pickedRows.value.reduce((n, r) => n + (r.players.length && withPlayer.value[r.key] !== false ? r.players.length : 0), 0))
-const reimport = computed(() => (pre.value && pickedRows.value.length === 1 ? usedNames.value[pickedRows.value[0]!.key] : null))
-const usedNames = ref<Record<string, string>>({})
-async function markUsed(): Promise<void> { for (const r of pickedRows.value) { const u = (await map.libraryMapUses(r.map.ref)).uses.find((x) => x.where === 'campaign'); if (u) usedNames.value[r.key] = r.name } }
 /** 要整本的那几本：只认「全部章节、没有搜索」下点的全选；之后去掉哪张或哪份玩家版，就回到点名的几张。 */
 const wholeBooks = ref<Set<string>>(new Set())
 const notWhole = (r: MapRow): void => { if (wholeBooks.value.delete(corpusKey(r))) wholeBooks.value = new Set(wholeBooks.value) }
@@ -160,16 +160,32 @@ function picksOfSelection(only?: ImportOutcome['failed']): MapPick[] {
   return picksOf(allRows.value, picked.value, withPlayer.value, wholeBooks.value, only)
 }
 
-async function confirm(only?: ImportOutcome['failed']): Promise<void> {
+/** 战役里已经有其中的图时换成问话页。 */
+const asking = shallowRef<{ view: AgainView; title: string; only?: ImportOutcome['failed'] } | null>(null)
+/** 上次导入用的选择：只给「重试失败项」接着用。 */
+let chosen: Again | undefined
+async function askAgain(only?: ImportOutcome['failed']): Promise<boolean> {
+  const atlas = atlasChoice.value === NEW ? { name: (newAtlasName.value || defaultName.value).trim() } : { id: atlasChoice.value }
+  const names = new Map(allRows.value.flatMap((r) => [[r.map.ref.map, r.name] as const, ...r.players.map((p) => [p.ref.map, r.name] as const)]))
+  const got = await Promise.all(picksOfSelection(only).map((p) => map.bookAgain({ set: p.set, prop: p.prop, corpus: p.corpus, maps: p.maps, ...(p.whole ? { whole: true } : {}) }, names, atlas)))
+  const hits = got.flatMap((x) => x.hits)
+  if (!hits.length) return false
+  asking.value = { view: againView(map.wholeMap, hits, got.reduce((n, x) => n + x.total, 0), { ...atlas, auto: atlasChoice.value === defaultAtlas }), title: defaultName.value, ...(only ? { only } : {}) }
+  return true
+}
+function answer(again: Again): void { const only = asking.value?.only; asking.value = null; void confirm(only, again) }
+async function confirm(only?: ImportOutcome['failed'], again?: Again): Promise<void> {
   if (blocker.value || phase.value === 'placing') return
   const offer = map.beforeImport()
   if (pre.value?.whole && loadError.value) return
   failure.value = ''
+  if (!only && !again) try { if (await askAgain()) return } catch (e) { failure.value = e instanceof Error ? e.message : String(e); return }
+  chosen = again
   phase.value = 'placing'
   ctl = new AbortController()
   try {
     const atlas = atlasChoice.value === NEW ? { name: (newAtlasName.value || defaultName.value).trim() } : { id: atlasChoice.value }
-    const target = { atlas: result.value?.atlasId && only ? { id: result.value.atlasId } : atlas, parent: atlasChoice.value === NEW || parentChoice.value === TOP ? null : parentChoice.value }
+    const target = { atlas: result.value?.atlasId && only ? { id: result.value.atlasId } : atlas, parent: atlasChoice.value === NEW || parentChoice.value === TOP ? null : parentChoice.value, ...(chosen ? { again: chosen, auto: atlasChoice.value === defaultAtlas } : {}) }
     const picks = picksOfSelection(only), whole = picks.length > 0 && picks.every((p) => p.whole)
     asWhole.value = whole
     const out = await importPicks(map, picks, target, ctl.signal)
@@ -192,8 +208,8 @@ function summary(out: ImportOutcome): string {
   const lost = out.failed.map((f) => allRows.value.find((r) => ofPick(r, f.pick) && (r.map.ref.map === f.map || r.players.some((p) => p.ref.map === f.map)))?.name).filter((x): x is string => !!x)
   // 没标题的图，作者拿网址里的文件名当名字：还原成人看的字
   const names = [...new Set(lost.map((x) => { try { return decodeURIComponent(x) } catch { return x } }))]
-  const said = [...(names.length ? [`${names.length} 张图没导进来（${names.slice(0, 5).join('、')}${names.length > 5 ? ' 等' : ''}），再导一次会补`] : []), ...out.problems.filter((p) => /没取|没补上|还是没取到|补上了|对不上|没有自动放|读不懂|量不到|书目里|没成功|没给出/.test(p) && !(names.length && /量不到/.test(p)))]
-  if (!out.landed && !out.notes) return [out.failed.length || out.problems.some((p) => /没取到|没补上/.test(p)) ? '这次没有新东西进来' : '这本书的图和笔记都已经在本战役里了', ...said].join('；')
+  const said = [...(names.length ? [`${names.length} 张图没导进来（${names.slice(0, 5).join('、')}${names.length > 5 ? ' 等' : ''}），可以再导一次`] : []), ...out.problems.filter((p) => /没取|没补上|还是没取到|补上了|对不上|没有自动放|读不懂|量不到|书目里|没成功|没给出/.test(p) && !(names.length && /量不到/.test(p)))]
+  if (!out.landed && !out.notes) return [out.failed.length || out.problems.some((p) => /没取到|没补上/.test(p)) ? '这次没有新东西进来' : '这次没有新东西进来', ...said].join('；')
   return [`已导入：${[...(out.scenes ? [`${out.scenes} 张图`] : []), ...(out.notes ? [`${out.notes} 篇笔记`] : [])].join('、') || '缺的部分已补上'}`, ...(out.walls || out.lights ? ['另存下墙和灯，现在还不画'] : []), ...said].join('；')
 }
 function finish(out: ImportOutcome, offer?: ReturnType<typeof map.beforeImport>): void {
@@ -209,7 +225,7 @@ function finish(out: ImportOutcome, offer?: ReturnType<typeof map.beforeImport>)
   else if (pre.value?.from === 'library' || asWhole.value) toast.push('success', msg, { actions: see, ms: 6000 })
 }
 function cancel(): void { ctl?.abort(); if (modal.depth > 1) modal.pop(); else modal.close(true) }
-function retryFailed(): void { if (result.value) void confirm(result.value.failed) }
+function retryFailed(): void { if (result.value) void confirm(result.value.failed, chosen) }
 async function reload(): Promise<void> { await load(); if (!loadError.value) await confirm() }
 const gotoImported = (): void => { if (result.value) finish(result.value) }
 const step = computed(() => map.importStep)
@@ -218,6 +234,8 @@ function stop(): void { ctl?.abort(); cancel() }
 
 <template>
   <div class="mn-importlib" data-testid="map-add-library">
+    <ImportAgainPage v-if="asking" :view="asking.view" :title="asking.title" @go="answer" @back="asking = null" />
+    <div v-show="!asking" class="mn-again-rest">
     <template v-if="phase === 'done' && result && result.failed.length">
       <div class="lib-banner lib-banner--warn" data-testid="lib-import-result"><Icon name="warning" :size="16" /><span>已导入 {{ result.landed }} 张地图，{{ result.failed.length }} 张未能导入</span></div>
       <ul class="mn-importlib__fail"><li v-for="f in result.failed" :key="`${f.pick.corpus}:${f.map}`">{{ f.pick.corpusName }} · {{ f.map.replace('href:', '') }}：{{ f.reason }}</li></ul>
@@ -237,7 +255,6 @@ function stop(): void { ctl?.abort(); cancel() }
       <div v-if="!listing && !loadError" class="lib-skel" aria-busy="true"><i /><i style="width:80%" /><i style="width:60%" /></div>
       <template v-else-if="listing">
         <div v-if="pre && !expanded" class="lib-banner" data-testid="lib-preselected"><Icon name="info" :size="16" /><span>已预选 {{ pickedRows.length }} 张地图{{ playerCount ? `（含 ${playerCount} 份玩家版）` : '' }}</span><button class="trpg-btn" type="button" data-testid="lib-change" @click="expanded = true">更改所选</button></div>
-        <div v-if="reimport" class="lib-banner" data-testid="lib-reimport"><Icon name="info" :size="16" /><span>当前战役中已导入过这张地图（{{ reimport }}），本次将作为新地图独立放入。</span></div>
         <div v-if="expanded && fullLoading" class="lib-skel" aria-busy="true"><i /><i style="width:80%" /></div>
         <div v-if="expanded" class="mn-importlib__filters">
           <SelectField v-model="corpusChoice" label="资料" :options="options" :selected-label="labelOf(corpusChoice, options)" data-testid="lib-corpus" />
@@ -271,5 +288,6 @@ function stop(): void { ctl?.abort(); cancel() }
         <div class="mn-importlib__foot"><button class="trpg-btn" type="button" data-testid="lib-cancel" @click="cancel">取消</button><button class="trpg-btn trpg-btn--primary" type="button" data-testid="lib-confirm" :disabled="!!blocker || (!count && !pre?.whole) || !!atlasNameErr || phase === 'placing'" :title="blocker ?? undefined" @click="confirm()">{{ phase === 'placing' ? '正在导入…' : `确认导入（${count} 张）` }}</button></div>
       </template>
     </template>
+    </div>
   </div>
 </template>

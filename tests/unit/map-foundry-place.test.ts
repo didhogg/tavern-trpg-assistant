@@ -47,11 +47,11 @@ function pointsHome(b: Bench, mod: string): void {
   expect([jia.notes[0].entryId, jia.journal, jia.regions[0].behaviors[0].system.destinations[0]]).toEqual([pinned._id, one(notes, '图片页')._id, `Scene.${yi._id}.Region.${id('那头')}`])
   expect(pinned.pages[0].text.content).toBe(`<p>@UUID[Scene.${yi._id}]{去乙} @UUID[JournalEntry.${other._id}.JournalEntryPage.${id('没图钉的p')}]{看那页} @Compendium[${mod}.notes.${id('没图钉的')}]{旧} @JournalEntry[${other._id}]{更旧}</p>`.replace(`@Compendium[${mod}.notes.${id('没图钉的')}]`, other._id === id('没图钉的') ? `@Compendium[${mod}.notes.${id('没图钉的')}]` : `@UUID[JournalEntry.${other._id}]`))
 }
-const place = (b: Bench, a: Awaited<ReturnType<typeof load>>) => b.map.placePlan(a, b.map.buildPlan(a, { mode: 'new', atlas: { name: '' }, parent: null, name: '' } as never), { open: false })
+const place = (b: Bench, a: Awaited<ReturnType<typeof load>>, again?: 'overwrite', atlas = '') => b.map.placePlan(a, { ...b.map.buildPlan(a, { mode: 'new', atlas: { name: atlas }, parent: null, name: '' } as never), ...(again ? { again } : {}) }, { open: false })
 const src = (s: Row): string => s.levels[0].background.src
 
 describe('模组落地', () => {
-  it('两张图按作者的树进战役；每一篇日志都是笔记；图钉指到那一篇；图片指到已存文件；其余资料原样收着；再导零写入；撤销复原', async () => {
+  it('两张图按作者的树进战役；每一篇日志都是笔记；图钉指到那一篇；图片指到已存文件；其余资料原样收着；撤销复原', async () => {
     const b = await bench({})
     const a = await load(b)
     const pending = async (): Promise<number> => (await b.db.meta.where('key').startsWith('files.pending:').count())
@@ -91,10 +91,6 @@ describe('模组落地', () => {
     expect(all.find((r) => r.name === '书')!.journal.map((j: Row) => j.name)).toEqual(['书里的', '另一本同号'])
     expect(all.find((r) => r.name === '书')!.journal[1]._id).toBe(id('没图钉的'))
 
-    const before = JSON.stringify(map)
-    const again = await load(b)
-    await place(b, again)
-    expect(JSON.stringify(b.raw())).toBe(before)
 
     pointsHome(b, 'mod')
   }, 60_000)
@@ -121,16 +117,17 @@ describe('模组落地', () => {
     expect(at()).toBeNull()
   }, 60_000)
 
-  it('用户另存了被指着的笔记、场景后再导：没动过的图钉、链接、传送仍指原来那份', async () => {
+
+  it('用户另存了被指着的笔记、场景后再导选覆盖：笔记仍指原来那篇、不多一篇；传送指到被覆盖的那张（存档里排最后的同源图）', async () => {
     const b = await bench({})
     await place(b, await load(b))
     const map = b.raw() as Row, again = (l: Row[], name: string): Row[] => [...l, { ...l.find((x) => x.name === name)!, _id: id(`副本${name}`) }]
     b.load({ ...map, journal: again(map.journal, '钉着的'), scenes: again(map.scenes, '乙') })
     await b.map.remove(map.scenes.find((s: Row) => s.name === '甲')._id)
     const before = JSON.stringify((b.raw() as Row).journal)
-    await place(b, await load(b))
+    await place(b, await load(b), 'overwrite')
     const now = b.raw() as Row, jia = now.scenes.find((s: Row) => s.name === '甲'), first = (name: string): string => map.scenes.concat(map.journal).find((x: Row) => x.name === name)._id
-    expect([jia.notes[0].entryId, jia.regions[0].behaviors[0].system.destinations[0]]).toEqual([first('钉着的'), `Scene.${first('乙')}.Region.${id('那头')}`])
+    expect([jia.notes[0].entryId, jia.regions[0].behaviors[0].system.destinations[0]]).toEqual([first('钉着的'), `Scene.${id('副本乙')}.Region.${id('那头')}`])
     expect(JSON.stringify(now.journal)).toBe(before)
   }, 60_000)
 
@@ -139,7 +136,7 @@ describe('模组落地', () => {
     await place(b, await load(b))
     const old = new Set((b.raw() as Row).scenes.map((s: Row) => s._id))
     const a = await load(b), plan = b.map.buildPlan(a, { mode: 'new', atlas: { name: '' }, parent: null, name: '' } as never)
-    plan.vtt = Object.fromEntries(plan.maps.map((m) => [m.key, 'copy']))
+    plan.again = 'copy'
     await b.map.placePlan(a, plan, { open: false })
     const all = (b.raw() as Row).scenes as Row[], sides = [all.filter((s) => old.has(s._id)), all.filter((s) => !old.has(s._id))]
     for (const side of sides) {
@@ -161,16 +158,17 @@ describe('模组落地', () => {
     pointsHome(b, 'mod')
   }, 60_000)
 
+
   it('内容相同、编号不同的两个模组先后导入：各指各的；删掉一张再导，图钉、链接、传送接回自己那份', async () => {
     const b = await bench({})
-    await place(b, await load(b, 'other'))
+    await place(b, await load(b, 'other'), undefined, '另一套')
     await place(b, await load(b))
     pointsHome(b, 'other')
     pointsHome(b, 'mod')
     for (const name of ['甲', '乙']) {
       const gone = (b.raw() as Row).scenes.find((s: Row) => s.name === name && s.flags['trpg-assistant'].pack.id === 'mod')
       await b.map.remove(gone._id)
-      await place(b, await load(b))
+      await place(b, await load(b), 'overwrite')
       pointsHome(b, 'mod')
       pointsHome(b, 'other')
     }

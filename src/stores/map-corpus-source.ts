@@ -43,7 +43,7 @@ export function ownIds(images: readonly unknown[], used: Set<string>): unknown[]
 
 /** 载具平面图取到哪一步：ok 有 / none 这本书没有 / lost 这次没下载到（再导会补）/ broken 数据读不懂（再导也补不上）。 */
 export type VehicleState = 'ok' | 'none' | 'lost' | 'broken'
-export const vehicleNote = (s: VehicleState): string | null => (s === 'lost' ? '载具平面图这次没取到，联网后再导一次会补' : s === 'broken' ? '载具平面图的数据读不懂，这次没带上' : null)
+export const vehicleNote = (s: VehicleState): string | null => (s === 'lost' ? '载具平面图这次没取到，联网后再导一次（已经导过的选覆盖）' : s === 'broken' ? '载具平面图的数据读不懂，这次没带上' : null)
 type VehicleFluff = { name?: string; source?: string }
 /** 这套资料里的载具图文：官方的在一个单独的数据文件里（有文件清单的才去取）；自制包的跟着包一起装好了，从装好的条目里拿，不联网。 */
 async function vehicleFluff(d: LibraryMapDeps, pack: string, book: string): Promise<VehicleFluff[] | 'lost' | 'broken'> {
@@ -127,6 +127,7 @@ export function libraryMapAccess(d: LibraryMapDeps): NonNullable<LocationAccess[
       throw new Error(`《${String(head.name ?? head.id)}》要的图一张都没能导入${got.problems.length ? `（${got.problems.slice(0, 3).join('；')}）` : ''}`)
     }
     const missing = got.missing?.length ? [`有 ${got.missing.length} 张图这一版资料里没给出，这次没导`] : []
+    if (got.noWalls?.length) missing.push(`有 ${got.noWalls.length} 张图的墙、灯、区域没取到，联网后再导一次，选覆盖`)
     // 同名的图照整本书的先后加（2），不看这次导了哪几张
     const said = bookNames(got.names ?? [], (vehicles.length ? outlineOf(toMap) : own).parent)
     // 一份 FVTT 场景数组：每个场景带上作者地图的身份（作者编号、主图 / 玩家版、玩家版指向的主图），放进场景 flags，导入后能回到库里这张图

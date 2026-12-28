@@ -1,5 +1,5 @@
 // 一本书放进战役：先从整本书算出「应该有什么」（图、玩家版跟谁、谁是谁的下级、先后），再对照战役里已有的，算出这次要新建、要补的。
-//   全是纯计算。不管先导哪几张、分几次、中途断没断，都从同一份整本的结果出发，所以最后一样；用户删掉的、摆过的照用户的。
+//   全是纯计算。上下级、先后、同名编号都从整本出发，先导哪几张都一样。
 import { authorMapKey } from '../../library/map-identity'
 import { settle, type Relation } from './content/relations'
 
@@ -64,40 +64,9 @@ function parentsOf(images: readonly Img[]): Pick<BookOutline, 'parent' | 'unsure
   return { parent, unsure }
 }
 
-export interface BookHere {
-  /** 图的身份 → 战役里是它的那几张（主图；不算玩家版）。 */
-  scenes: ReadonlyMap<string, readonly string[]>
-  /** 有过的（含并进主图的玩家版、导过又删掉的）。 */
-  known: ReadonlySet<string>
-  /** 现在并在主图上的玩家版。 */
-  merged: ReadonlySet<string>
-  /** 上次没取到墙和灯的。 */
-  noWalls: readonly string[]
-}
-export interface BookTodo { create: string[]; refill: string[]; /** 主图在战役里有不止一张，玩家版分不清放哪张的。 */ unsure: string[]; /** 单独成了一张图、主图上没有的玩家版：可能是用户从主图上拿掉的，不替他并回去。 */ apart: string[] }
-
-/** whole = 整本（只补缺的）；不是整本 = 点名的这几张，已有的也另放一张新的。 */
-export function planBook(o: BookOutline, here: BookHere, intent: { whole: boolean; maps: readonly string[] }): BookTodo {
-  const canon = (k: string): string => o.alias.get(k) ?? k
-  if (!intent.whole) return { create: [...new Set(intent.maps.map(canon))], refill: [], unsure: [], apart: [] }
-  const known = new Set([...here.known].map(canon)), count = new Map<string, number>()
-  for (const [k, ids] of here.scenes) count.set(canon(k), (count.get(canon(k)) ?? 0) + ids.length)
-  const unsure: string[] = [], apart: string[] = [], merged = new Set([...here.merged].map(canon))
-  const create = o.order.filter((k) => {
-    const main = o.players.get(k)
-    if (known.has(k)) {
-      // 只勾过玩家版（单独成了一张图），主图这次才来：主图照样带上它的玩家版，那张单独的留着
-      if (main && count.get(k) && !merged.has(k)) { if (!known.has(main)) return true; if (count.get(main)) apart.push(k) }
-      return false
-    }
-    if (!main || !known.has(main)) return true
-    // 主图是以前导的：只剩一张才知道放哪；用户删了主图的，玩家版也不带回来
-    const n = count.get(main) ?? 0
-    if (n > 1) unsure.push(k)
-    return n === 1
-  })
-  const alive = (k: string): boolean => !!count.get(o.players.get(k) ?? k)
-  return { create, refill: [...new Set(here.noWalls.map(canon))].filter(alive), unsure, apart }
+/** 整本 = 书里全部的图；点名 = 这几张。战役里已有没有，落地时另认（content/again.ts）。 */
+export function planBook(o: BookOutline, intent: { whole: boolean; maps: readonly string[] }): string[] {
+  return intent.whole ? [...o.order] : [...new Set(intent.maps.map((k) => o.alias.get(k) ?? k))]
 }
 
 export interface PlacedMap { id: string; key: string; atlas: string | null; parent: string | null }
