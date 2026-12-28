@@ -14,6 +14,7 @@ import { useUiStore } from '../../../stores/ui'
 import { useBrowse } from '../../assets/browse/use-browse'
 import Icon from '../../kit/Icon.vue'
 import Segmented from '../../kit/Segmented.vue'
+import { wantTokens } from '../want-layer'
 import TokenFace from './TokenFace.vue'
 import { locateToken } from './open-token'
 import { armed, startDrag, type PlaceSource } from './placing'
@@ -96,7 +97,7 @@ const skinSource = (it: (typeof skins.items.value)[number]): PlaceSource => ({
   },
 })
 onMounted(() => { if (map.local?.ui.leftTab === 'tokens' && tab.value === 'lib') void loadEntries() })
-const toFeatures = (): void => { if (map.local) map.local.ui.leftTab = 'features' }
+const toFeatures = (): void => { wantTokens.value = true; if (map.local) map.local.ui.leftTab = 'features' }
 const onMapCount = computed(() => (map.current?.tokens as unknown[] | undefined)?.length ?? 0)
 </script>
 

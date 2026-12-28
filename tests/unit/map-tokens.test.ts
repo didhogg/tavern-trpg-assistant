@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { bench } from '../helpers/map-bench'
 import { useAppStore } from '../../src/stores/app'
 import { tokenFlags } from '../../src/core/map/token-data'
+import { sceneView } from '../../src/core/map/scene-view'
 
 const scene = (id: string, tokens: unknown[] = []) => ({ _id: id, name: id, width: 1000, height: 800, padding: 0, grid: { type: 1, size: 100, distance: 5, units: 'ft' }, levels: [{ _id: 'defaultLevel0000', name: '一层', sort: 0 }], tokens, walls: [], notes: [], tiles: [], drawings: [], regions: [], lights: [], sounds: [], flags: {} })
 const SCENE_A = 'sceneaaaaaaaaaaa', SCENE_B = 'scenebbbbbbbbbbb'
@@ -18,6 +19,7 @@ async function table(more: Record<string, unknown> = {}) {
     edit: async (_k: string, actor: string, list: unknown[]) => { edits.push({ actor, edits: list }); return { outcome: { status: 'complete' } } },
   }
   b.load({ scenes: [scene(SCENE_A), scene(SCENE_B)], layers: [], folders: [], journal: [], sources: [], positions: [], groups: [], noteLinks: [], relLinks: [], ...more })
+  ;(b.data().kernel as any).actors = ['p1', 'p9'].map((id) => ({ id, name: `名-${id}`, adjustments: {} }))
   b.map.open(SCENE_A)
   const { useMapTokensStore } = await import('../../src/stores/map-tokens')
   const { useRosterStore } = await import('../../src/stores/roster')
@@ -112,5 +114,85 @@ describe('和人物卡的关系', () => {
     add.mockImplementationOnce(async () => { t.b.map.open(SCENE_B); await t.tokens.placePerson('p9', { x: 50, y: 50 }); return 'p9' })
     expect(await t.tokens.convert(SCENE_A, ID, '哨兵', 'npc')).toEqual({ actorId: 'p9', linked: false })
     expect(add).toHaveBeenCalledTimes(2)
+  })
+})
+
+/** 内核人物那一头的台子：生命值记在这里，edit 照着改；写入顺序和真的一样是异步的。 */
+function hpDesk(t: Awaited<ReturnType<typeof table>>, start: number) {
+  const hp = { value: start, max: 20, effectiveMax: 20, temp: 0 }, sent: any[][] = [], fail = { next: false }
+  const people = (useAppStore().svc().backend as any).people
+  people.sheet = async () => ({ status: 'complete', result: { flags: {}, effects: [], shellRows: { effects: [] }, system: { attributes: { hp: { ...hp } } } } })
+  people.edit = async (_k: string, _a: string, edits: any[]) => {
+    await new Promise((r) => setTimeout(r, 5))
+    if (fail.next) { fail.next = false; return { outcome: { status: 'failed', error: '台子故意失败' } } }
+    sent.push(edits)
+    for (const e of edits) if (e.path === 'system.attributes.hp.value') hp.value = e.value
+    return { outcome: { status: 'complete' } }
+  }
+  vi.spyOn(t.b.campaign, 'backendWrite').mockImplementation(async (f: any) => f('bench'))
+  return { hp, sent, fail }
+}
+const actorsOf = (t: Awaited<ReturnType<typeof table>>): any[] => (t.b.data().kernel as any).actors
+const trash = (t: Awaited<ReturnType<typeof table>>, id: string) => t.b.campaign.updateData((d: any) => ({ ...d, kernel: { ...d.kernel, actors: d.kernel.actors.map((a: any) => (a.id === id ? { ...a, adjustments: { trashed: true } } : a)) } }))
+
+describe('快审返工', () => {
+  it('连点两下 -1 就扣 2：有卡的和没卡的都一样', async () => {
+    const t = await table()
+    const desk = hpDesk(t, 10)
+    const person = (await t.tokens.placePerson('p1', { x: 150, y: 150 }))!
+    await Promise.all([t.tokens.setHp(SCENE_A, person, { delta: -1 }), t.tokens.setHp(SCENE_A, person, { delta: -1 })])
+    expect(desk.hp.value).toBe(8)
+    const blank = (await t.tokens.placeBlank({ x: 350, y: 150 }))!
+    await t.tokens.setHp(SCENE_A, blank, { value: 7, max: 7 })
+    await Promise.all([t.tokens.setHp(SCENE_A, blank, { delta: -1 }), t.tokens.setHp(SCENE_A, blank, { delta: -1 })])
+    expect(tokenFlags(t.on(SCENE_A).find((x) => x._id === blank)).runtime?.hp?.value).toBe(5)
+  })
+  it('人删进回收站以后撤销、重做，棋子不绑回他', async () => {
+    const t = await table()
+    const id = (await t.tokens.placePerson('p1', { x: 150, y: 150 }))!
+    await t.tokens.moveTo(SCENE_A, id, { x: 450, y: 150 })
+    const after = await t.tokens.beforeRemovePeople(['p1'])
+    trash(t, 'p1'); await after()
+    await t.b.map.undoDraw(); await t.b.map.undoDraw()
+    expect(tokenFlags(t.on(SCENE_A)[0]).personId).toBeUndefined()
+    await t.b.map.redoDraw(); await t.b.map.redoDraw()
+    expect(tokenFlags(t.on(SCENE_A)[0]).personId).toBeUndefined()
+  })
+  it('撤销撤回一枚旧棋子时，别处已经另有他的棋子：这枚按独立的回来', async () => {
+    const t = await table()
+    const first = (await t.tokens.placePerson('p1', { x: 150, y: 150 }))!
+    await t.tokens.remove(SCENE_A, first)
+    t.b.map.open(SCENE_B); await t.tokens.placePerson('p1', { x: 50, y: 50 })
+    t.b.map.open(SCENE_A)
+    // 历史里只留“撤下”那一步可撤：先撤“放到 B”，再撤“撤下”，再重做“放到 B”
+    await t.b.map.undoDraw(); await t.b.map.undoDraw(); await t.b.map.redoDraw(); await t.b.map.redoDraw()
+    const linked = [...t.on(SCENE_A), ...t.on(SCENE_B)].filter((x) => tokenFlags(x).personId === 'p1')
+    expect(linked.length).toBeLessThanOrEqual(1)
+  })
+  it('带状态失败：不关联、棋子原样；“立即关联”先补带再绑，不重复建卡', async () => {
+    const effects = [{ id: 'e1', name: '祝福', duration: '10 轮' }]
+    const t = await table({ scenes: [scene(SCENE_A, [{ _id: 'importedtoken001', name: '哨兵', x: 100, y: 100, width: 1, height: 1, flags: { 'trpg-assistant': { runtime: { hp: { value: 7, max: 12, temp: 3 }, effects } } } }])] })
+    const desk = hpDesk(t, 1)
+    const add = vi.spyOn(t.roster, 'addBlank').mockResolvedValue('p9')
+    desk.fail.next = true
+    expect(await t.tokens.convert(SCENE_A, 'importedtoken001', '哨兵', 'npc')).toEqual({ actorId: 'p9', linked: false })
+    expect(tokenFlags(t.on(SCENE_A)[0])).toEqual({ runtime: { hp: { value: 7, max: 12, temp: 3 }, effects } })
+    expect(await t.tokens.finishConvert(SCENE_A, 'importedtoken001', 'p9', '哨兵')).toBe(true)
+    expect(add).toHaveBeenCalledTimes(1)
+    const set = Object.fromEntries(desk.sent[0]!.filter((e) => e.kind === 'set').map((e) => [e.path, e.value]))
+    expect([set['system.attributes.hp.max'], set['system.attributes.hp.value'], set['system.attributes.hp.temp']]).toEqual([12, 7, 3])
+    expect(desk.sent[0]!.find((e) => e.kind === 'effectCreate').data.duration).toEqual({ value: 10, units: 'rounds' })
+    expect(tokenFlags(t.on(SCENE_A)[0])).toEqual({ personId: 'p9' })
+  })
+  it('没单独改过名的跟着人物卡现在的名字；改过的只改这一枚', async () => {
+    const t = await table()
+    const id = (await t.tokens.placePerson('p1', { x: 150, y: 150 }))!
+    actorsOf(t)[0].name = '改了名的人'
+    const token = () => t.on(SCENE_A)[0]
+    expect(t.tokens.nameOf(token())).toBe('改了名的人')
+    expect(sceneView(t.b.raw().scenes[0], { level: 'defaultLevel0000', limited: false, marks: new Set(), faces: { person: t.tokens.personName } }).items.find((i) => i.id === id)?.name).toBe('改了名的人')
+    await t.tokens.setFlags(SCENE_A, id, null, { named: true }, { name: '蒙面人' })
+    expect(t.tokens.nameOf(token())).toBe('蒙面人')
+    expect(actorsOf(t)[0].name).toBe('改了名的人')
   })
 })

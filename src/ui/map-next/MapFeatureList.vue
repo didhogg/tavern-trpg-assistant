@@ -31,7 +31,7 @@ import { GEOM_ICON, behindOf, catHiddenKey, flatRows, type FeatureRow, type Flat
 import LayerSettingsPage from './LayerSettingsPage.vue'
 import { catKey, useSceneRows, type ObjRow } from './scene-rows'
 import { VIEW_CATEGORIES, withAll, type ViewItem } from '../../core/map/scene-view'
-import { wantLayer } from './want-layer'
+import { wantLayer, wantTokens } from './want-layer'
 import FeatureDisplayPage from './FeatureDisplayPage.vue'
 import { hoverRow } from './party-hover'
 import { openDataTable } from './open-b2'
@@ -383,6 +383,7 @@ const hover = (r: Row | null): void => { hoverRow.key = r?.flat?.kind === 'item'
 const keep = { save: () => tree.value?.scroll.get() ?? 0, back: (v: unknown) => void nextTick(() => tree.value?.scroll.set(v as number)) }
 const first = (): void => { const r = rows.value.find((x) => x.flat && x.hits); if (r) openRow(r) }
 const item = (r: Row): Item | null => (r.flat?.kind === 'item' ? r.flat : null), layer = (r: Row): Extract<FlatRow, { kind: 'layer' }> | null => (r.flat?.kind === 'layer' ? r.flat : null), cat = (r: Row): CatRow | null => (r.flat?.kind === 'cat' ? r.flat : null)
+watch(wantTokens, (w) => { if (!w) return; wantTokens.value = false; open.add(catKey('token')); void nextTick(() => tree.value?.reveal(catKey('token'), false)) }, { immediate: true })
 // 画布上选了场景物件、图块、图钉：左栏展开到那一行
 watch(() => map.pickedThing, (key) => {
   const i = key ? map.sceneObjects.items.find((x) => x.key === key) : null

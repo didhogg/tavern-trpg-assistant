@@ -104,7 +104,8 @@ import { resolveSceneObject, type ResolvedObject } from '../core/map/scene-objec
 import type { FeatureHit } from './map-sources'
 import { readNoteLinks } from '../core/map/note-links'
 import { OBJECT_KEYS, embeddedIndex, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
-import { applyLinkPatch, type LinkPatch } from '../core/map/token-data'
+import { applyLinkPatch, freePersons, type LinkPatch } from '../core/map/token-data'
+import { useMapTokensStore } from './map-tokens'
 import { emptyHistory, groupOf, pushStep, redoStep, rewriteHistory, splitsOf, undoStep, type DrawHistory, type DrawStep, type DrawTarget } from '../core/map/draw-history'
 import { applySplit, isolateLayer, scaleSceneSourceEdits } from '../core/map/content/source-split'
 import { WriteError, unchanged, written, type WriteResult } from '../core/map/write-result'
@@ -1731,7 +1732,9 @@ export const useMapStore = defineStore('map', () => {
   const heldOn = (scene: string): Set<string> => new Set(readNoteLinks((raw.value as { noteLinks?: unknown } | undefined)?.noteLinks).flatMap((l) => { const h = objectRef(l.holder); return h.kind === 'embedded' && h.scene === scene ? [`${h.field}:${h.id}`] : [] }))
   /** 名单向外面问的东西：图钉、图块的名字，和旧数据层上做过的改动。每张图一份（名单按它缓存）。 */
   const sourceKeys = computed(() => legacyKeyIndex(mapSourcesRaw(), allLayers.value))
-  const facesBy = computed(() => ({ pin: noteApi.pinFace.value, sources: mapSourcesRaw(), keys: sourceKeys.value, per: new Map<string, Faces>() }))
+  /** 人物编号 → 名字（人物记录里现在的）；只有名字变了才重算画面。 */
+  const personNames = computed(() => JSON.stringify(((campaign.workspace?.data.kernel as { actors?: Array<{ id: string; name?: string }> } | undefined)?.actors ?? []).map((a) => [a.id, a.name ?? ''])))
+  const facesBy = computed(() => ({ people: new Map(JSON.parse(personNames.value) as Array<[string, string]>), pin: noteApi.pinFace.value, sources: mapSourcesRaw(), keys: sourceKeys.value, per: new Map<string, Faces>() }))
   /** 来源带来的图钉现在的图标：和右栏、选图标那一页同一个算法。 */
   const iconIn = (all: { keys: typeof sourceKeys.value }, scene: string) => (collection: string, id: string): PinLook | null | undefined => {
     const hit = all.keys.get(objectKey(scene, collection, id))?.[0]
@@ -1743,7 +1746,7 @@ export const useMapStore = defineStore('map', () => {
   function facesOf(scene: string): Faces {
     const all = facesBy.value
     let f = all.per.get(scene)
-    if (!f) all.per.set(scene, f = { pin: all.pin, asset: (src) => tileOrigin.assetNameOf(src), edit: legacyEdits(all.sources, scene), icon: iconIn(all, scene) })
+    if (!f) all.per.set(scene, f = { person: (id: string) => all.people.get(id) || undefined, pin: all.pin, asset: (src) => tileOrigin.assetNameOf(src), edit: legacyEdits(all.sources, scene), icon: iconIn(all, scene) })
     return f
   }
   const viewOfScene = (scene: unknown, levelId: string, marks: ReadonlySet<string>, sceneId: string): ReturnType<typeof sceneView> => sceneView(scene, { level: levelId, limited: limitedNow(), marks, held: heldOn(sceneId), faces: facesOf(sceneId) })
@@ -2271,6 +2274,7 @@ export const useMapStore = defineStore('map', () => {
   async function writeTokens(changes: ReadonlyArray<{ scene: string; id: string; token: Record<string, unknown> | null }>, links?: LinkPatch, opts: DeleteOpts = {}): Promise<void> {
     if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     if (!changes.length) return
+    changes = guardPersons(changes)
     const ids = [...new Set(changes.map((c) => c.scene))]
     const apply = (scene: string) => (sc: Record<string, unknown>): Record<string, unknown> => changes.filter((c) => c.scene === scene).reduce((acc, c) => withEmbedded(acc, 'tokens', c.id, c.token), sc)
     if (ids.length === 1 && !links) { await commitScene(ids[0]!, apply(ids[0]!), changes.map((c) => ({ field: 'tokens' as const, type: 'token' as const, id: c.id })), opts); return }
@@ -2283,6 +2287,13 @@ export const useMapStore = defineStore('map', () => {
     const parts = changes.map((c, i): DrawStep => ({ target: { type: 'token', scene: c.scene, id: c.id }, before: before[i]!, after: embeddedOf(sceneOrThrow(c.scene), 'tokens', c.id) }))
     if (links) parts.push({ target: { type: 'token-links' }, before: { patch: links }, after: { patch: links } })
     rememberStep(groupOf(parts))
+  }
+  /** 1 个人物 1 枚棋子，撤销和重做也一样（core/map/token-data.ts freePersons）。 */
+  function guardPersons<T extends { scene: string; id: string; token: Record<string, unknown> | null }>(incoming: ReadonlyArray<T>): T[] {
+    const tokens = useMapTokensStore()
+    const out = freePersons(raw.value, incoming, tokens.personAlive, tokens.stateFor)
+    if (out.dropped.length) useToastStore().info('原来的人物已经不在（或已另有棋子），这枚按独立棋子处理')
+    return incoming.map((c, i) => ({ ...c, token: out.tokens[i] as T['token'] }))
   }
   /** 写场景前的共同检查：只读 / 没打开图 = 报明白，不悄悄返回。 */
   function sceneForWrite(): SceneData {
@@ -2324,7 +2335,12 @@ export const useMapStore = defineStore('map', () => {
     const swap = (map: unknown, parts: DrawStep[], dir: 'before' | 'after'): Record<string, unknown> => parts.reduce((acc, st) => {
       const value = st[dir], t = st.target
       if (t.type === 'split') return applySplit(acc, st, dir)
-      if (t.type === 'token-links') return applyLinkPatch(acc as Record<string, unknown>, st.after!.patch as LinkPatch, dir === 'before' ? 'back' : 'forward')
+      if (t.type === 'token-links') {
+        const patch = st.after!.patch as LinkPatch
+        // 重做“绑到某人”时他已经不在：挂接也不搬过去
+        if (dir === 'after' && [...patch.noteLinks.add, ...patch.relLinks.add].some((l) => l.holder.kind === 'actor' && !useMapTokensStore().personAlive(l.holder.actor))) return acc as Record<string, unknown>
+        return applyLinkPatch(acc as Record<string, unknown>, patch, dir === 'before' ? 'back' : 'forward')
+      }
       if (t.type === 'rels' && value?.cut) return swapCut(acc as Record<string, unknown>, value.cut as CutPatch, dir)
       if (t.type === 'rels') return withRows(acc as Record<string, unknown>, putBackRows((acc as Record<string, unknown>).relLinks, st[dir === 'before' ? 'after' : 'before']?.relLinks, value?.relLinks))
       if (t.type === 'rekey') return rekeyRefs(acc as Record<string, unknown>, dir === 'before' ? inversePairs(t.pairs) : t.pairs)
@@ -2342,7 +2358,10 @@ export const useMapStore = defineStore('map', () => {
       if (sync.length) write((map) => swap(map, sync, which))
       const scenes = new Set(embedded.map((x) => (x.target as { scene: string }).scene))
       for (const sc of scenes) {
-        const mine = embedded.filter((x) => (x.target as { scene: string }).scene === sc)
+        const inScene = embedded.filter((x) => (x.target as { scene: string }).scene === sc)
+        const back = inScene.filter((x) => x.target.type === 'token')
+        const safe = guardPersons(back.map((x) => ({ scene: sc, id: (x.target as { id: string }).id, token: (x[which] ?? null) as Record<string, unknown> | null })))
+        const mine = inScene.map((x) => { const i = back.indexOf(x); return i < 0 ? x : { ...x, [which]: safe[i]!.token } as DrawStep })
         await edit(sc, (scene) => mine.reduce((acc, st) => {
           if (st.target.type === 'grid') return withGridState(acc, st[which]!)
           const t = st.target as { type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing' | 'token'; id: string; index?: number }

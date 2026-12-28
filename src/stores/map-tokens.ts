@@ -9,7 +9,7 @@ import { docId } from '../core/map/ids'
 import { gridOf } from '../core/map/grid'
 import { sceneRectOf } from '../core/map/scene-frame'
 import { clampPlacement, snapPlacement, tokenFootprint } from '../core/map/space-place'
-import { allTokens, assertPersonFree, attached, detached, findPersonToken, moveLinks, newToken, numberedName, tokenFlags, tokenRef, withTokenFlags, type TokenAppearance, type TokenDoc, type TokenRuntime, type TokenSpot, type TokenTrpgFlags } from '../core/map/token-data'
+import { allTokens, assertPersonFree, attached, detached, findPersonToken, moveLinks, newToken, numberedName, tokenFlags, tokenRef, shownTokenName, withTokenFlags, type TokenAppearance, type TokenDoc, type TokenRuntime, type TokenSpot, type TokenTrpgFlags } from '../core/map/token-data'
 import { applyRuntimeEdits, runtimeSheet } from '../core/map/token-status'
 import { systemTokens } from '../rules/system-modules'
 import { peopleProp } from '../rules/kernel/card-types'
@@ -17,6 +17,7 @@ import type { SheetEdit } from '../rules/kernel/frame/commands-sheet'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { useMapStore } from './map'
+import { usePersonStore } from './person'
 import { useRosterStore } from './roster'
 import { useStatusNames } from './status-names'
 import { useStatusService } from './status-service'
@@ -25,6 +26,14 @@ import { useToastStore } from './toast'
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 export const DEFAULT_TOKEN_FLAG = 'flags.tavern-trpg.token'
 type Row = Record<string, unknown>
+export type HpChange = { delta?: number; value?: number; max?: number; temp?: number }
+interface SheetHp { attributes?: { hp?: { value?: number | null; max?: number | null; effectiveMax?: number | null; temp?: number | null } } }
+const UNITS: Record<string, string> = { 轮: 'rounds', 回合: 'turns', 秒: 'seconds', 分钟: 'minutes', 小时: 'hours', 天: 'days', 月: 'months', 年: 'years' }
+/** 棋子上记的持续是一句话（“10 轮”），带回人物时拆回数和单位。 */
+function durationOf(text: string | undefined): { value: number; units: string } | null {
+  const m = /(\d+)\s*(轮|回合|秒|分钟|小时|天|月|年)/.exec(text ?? '')
+  return m ? { value: Number(m[1]), units: UNITS[m[2]!]! } : null
+}
 export interface TokenHp { value: number; max: number; temp: number }
 export interface Point { x: number; y: number }
 
@@ -39,6 +48,17 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     return s as unknown as Row
   }
   const rowOf = (actorId: string) => roster.rows.find((r) => r.id === actorId) ?? null
+  const actorsNow = (): Array<{ id: string; name?: string; adjustments?: Record<string, unknown> }> | undefined => (campaign.workspace?.data.kernel as { actors?: Array<{ id: string; name?: string; adjustments?: Record<string, unknown> }> } | undefined)?.actors
+  /** 这个人还在不在（回收站里的不算在）。 */
+  const personAlive = (actorId: string): boolean => actorsNow()?.some((a) => a.id === actorId && a.adjustments?.trashed !== true) ?? true
+  const personName = (actorId: string): string | undefined => actorsNow()?.find((a) => a.id === actorId)?.name || rowOf(actorId)?.name || undefined
+  const nameOf = (token: unknown): string => shownTokenName(token, personName)
+  /** 删人之前记下的状态；撤销把他的棋子带回来时用。 */
+  const lastState = new Map<string, TokenRuntime>()
+  function stateFor(actorId: string): TokenRuntime {
+    const hp = rowOf(actorId)?.hp
+    return lastState.get(actorId) ?? (hp?.max ? { hp: { value: hp.value ?? 0, max: hp.max } } : {})
+  }
   const spot = (scene: string, id: string): TokenSpot | null => allTokens(map.wholeMap).find((s) => !s.folded && s.scene === scene && s.token._id === id) ?? null
   function must(scene: string, id: string): TokenDoc {
     const s = spot(scene, id)
@@ -124,7 +144,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   async function placePerson(actorId: string, at: Point, snap = true): Promise<string | null> {
     const scene = map.current?._id, level = map.level?._id
     if (!scene) return null
-    const found = findPersonToken(map.wholeMap, actorId), name = rowOf(actorId)?.name ?? '人物'
+    const found = findPersonToken(map.wholeMap, actorId), name = personName(actorId) ?? '人物'
     if (found && !found.folded) {
       const token = { ...found.token, ...placeAt(scene, at, boxOf(found.token), snap), ...(level ? { level } : {}) }
       const id = token._id
@@ -137,7 +157,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     if (found?.folded) { toast.info(`「${name}」现在收在队伍标记里，先展开或带过来`); return null }
     const { appearance, src } = await personAppearance(actorId)
     const id = docId(), box = { width: appearance.width ?? 1, height: appearance.height ?? 1 }
-    assertPersonFree(map.wholeMap, actorId)
+    try { assertPersonFree(map.wholeMap, actorId) } catch (e) { toast.info(said(e)); return null }
     const token = newToken({ id, name, ...placeAt(scene, at, box, snap), ...box, level, src, disposition: dispositionOf(actorId), flags: { personId: actorId, ...(Object.keys(appearance).length ? { appearance } : {}) } })
     return (await commit(`已放上「${name}」`, [{ scene, id, token }])) ? (map.openThing(`tokens:${id}`), id) : null
   }
@@ -221,26 +241,48 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   // ───────── 血量和状态 ─────────
   function hpOf(token: TokenDoc): TokenHp | null {
     const flags = tokenFlags(token)
-    if (flags.personId) { const hp = rowOf(flags.personId)?.hp; return hp && hp.max !== null ? { value: hp.value ?? 0, max: hp.effectiveMax ?? hp.max, temp: hp.temp ?? 0 } : null }
+    if (flags.personId) {
+      const person = usePersonStore()
+      const hp = (person.id === flags.personId ? (person.sheet?.system as SheetHp | undefined)?.attributes?.hp : null) ?? rowOf(flags.personId)?.hp
+      return hp && hp.max !== null && hp.max !== undefined ? { value: hp.value ?? 0, max: hp.effectiveMax ?? hp.max, temp: hp.temp ?? 0 } : null
+    }
     const hp = flags.runtime?.hp
     return hp ? { value: hp.value, max: hp.max, temp: hp.temp ?? 0 } : null
   }
   /** 没有人物卡的棋子：改自己记的那份。 */
   const setRuntime = (scene: string, id: string, label: string | null, patch: (r: TokenRuntime) => TokenRuntime): Promise<boolean> =>
     update(scene, id, label, (t) => withTokenFlags(t, { runtime: patch(tokenFlags(t).runtime ?? {}) }))
-  async function setHp(scene: string, id: string, next: { value?: number; max?: number; temp?: number }): Promise<boolean> {
-    const t = must(scene, id), personId = tokenFlags(t).personId, now = hpOf(t), name = String(t.name ?? '棋子')
-    const value = next.value !== undefined ? Math.max(0, Math.round(next.value)) : now?.value ?? 0
+  /** 改生命一个接一个做，每次按最新的值算：连点两下 -1 就是扣 2。右栏和底栏共用。 */
+  let hpQueue: Promise<unknown> = Promise.resolve()
+  function setHp(scene: string, id: string, next: HpChange): Promise<boolean> {
+    const run = hpQueue.then(() => writeHp(scene, id, next))
+    hpQueue = run.catch(() => undefined)
+    return run
+  }
+  async function writeHp(scene: string, id: string, next: HpChange): Promise<boolean> {
+    const t = must(scene, id), personId = tokenFlags(t).personId, name = nameOf(t)
+    let now = hpOf(t)
+    if (personId) {
+      try {
+        const hp = ((await useStatusService().read(personId)).system as SheetHp | undefined)?.attributes?.hp
+        if (hp && hp.max != null) now = { value: hp.value ?? 0, max: hp.effectiveMax ?? hp.max, temp: hp.temp ?? 0 }
+      } catch (e) { toast.error(`没读出${name}现在的生命：${said(e)}`); return false }
+    }
+    const wanted = next.delta !== undefined ? (now ? now.value + next.delta : undefined) : next.value
+    const value = wanted !== undefined ? Math.max(0, Math.round(wanted)) : now?.value ?? 0
+    const temp = next.temp !== undefined ? Math.max(0, Math.round(next.temp)) : undefined
+    const label = temp !== undefined ? `${name}临时生命改为 ${temp}` : `${name}生命改为 ${Math.min(value, now?.max ?? value)}`
     if (personId) {
       const edits: SheetEdit[] = [
-        ...(next.value !== undefined ? [{ kind: 'set' as const, path: 'system.attributes.hp.value', value: Math.min(value, now?.max ?? value) }] : []),
-        ...(next.temp !== undefined ? [{ kind: 'set' as const, path: 'system.attributes.hp.temp', value: Math.max(0, Math.round(next.temp)) }] : []),
+        ...(wanted !== undefined ? [{ kind: 'set' as const, path: 'system.attributes.hp.value', value: Math.min(value, now?.max ?? value) }] : []),
+        ...(temp !== undefined ? [{ kind: 'set' as const, path: 'system.attributes.hp.temp', value: temp }] : []),
       ]
-      return useStatusService().apply(personId, `${name}生命改为 ${value}`, edits)
+      return useStatusService().apply(personId, label, edits)
     }
-    return setRuntime(scene, id, `${name}生命改为 ${value}`, (r) => {
+    return setRuntime(scene, id, label, (r) => {
       const max = next.max !== undefined ? Math.max(1, Math.round(next.max)) : r.hp?.max ?? Math.max(1, value)
-      return { ...r, hp: { value: Math.min(next.max !== undefined && !r.hp ? max : value, max), max, ...((next.temp ?? r.hp?.temp) ? { temp: next.temp ?? r.hp?.temp } : {}) } }
+      const keep = temp ?? r.hp?.temp
+      return { ...r, hp: { value: Math.min(next.max !== undefined && !r.hp ? max : value, max), max, ...(keep ? { temp: keep } : {}) } }
     })
   }
   /** 状态栏 / 添加窗口用的读数和写入（没有人物卡的棋子）。 */
@@ -272,7 +314,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     if (!actorId) return false
     let state: TokenRuntime
     try { state = await personState(actorId) } catch (e) { toast.error(`没读出人物现在的状态，没有解除：${said(e)}`); return false }
-    const done = await update(scene, id, '已解除同步（原人物的笔记仍留在人物卡）', (t) => detached(t, state))
+    const done = await update(scene, id, '已解除同步（原人物的笔记仍留在人物卡）', (t) => ({ ...detached(t, state), name: nameOf(t) }))
     return done
   }
   /** 关联已有人物：采用人物现在的状态；棋子上的笔记和关联并进人物。对方已有棋子 = 不做，交回那一枚的位置。 */
@@ -289,25 +331,43 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     return !!ref && !!rule && ref.prop === peopleProp(rule)
   }
   /**
-   * 转成人物 / 建为新人物：先建人物拿到编号，再带上当前血量、状态和样子，最后绑定。
-   * 建人物失败 = 棋子不变；建好了绑定失败 = 交回人物编号，让界面给「关联」，不重复建。
+   * 转成人物 / 建为新人物：先建人物拿到编号，再带上当前血量、状态和样子，带成了才绑定。
+   * 建人物失败 = 棋子不变；带状态或绑定失败 = 棋子原样，交回人物编号，让界面给「立即关联」，不重复建卡。
    */
   async function convert(scene: string, id: string, name: string, category: 'party' | 'npc' | 'enemy'): Promise<{ actorId: string | null; linked: boolean }> {
-    const t = must(scene, id), flags = tokenFlags(t)
-    const actorId = flags.entryRef && canConvert(t) ? await roster.addOneFromTemplate(flags.entryRef, name, category) : await roster.addBlank(name, category)
+    const t = must(scene, id), ref = tokenFlags(t).entryRef
+    const actorId = ref && canConvert(t) ? await roster.addOneFromTemplate(ref, name, category) : await roster.addBlank(name, category)
     if (!actorId) return { actorId: null, linked: false }
-    const service = useStatusService(), runtime = flags.runtime ?? {}
+    return { actorId, linked: await finishConvert(scene, id, actorId, name) }
+  }
+  /** 已经带过状态的人物：只差绑定时不再带第二遍。 */
+  const brought = new Set<string>()
+  async function finishConvert(scene: string, id: string, actorId: string, name: string): Promise<boolean> {
+    try {
+      const t = must(scene, id)
+      if (!brought.has(actorId)) {
+        if (!(await useStatusService().apply(actorId, `${name}带上棋子现在的状态`, carried(t, name)))) return false
+        brought.add(actorId)
+      }
+      return (await link(scene, id, actorId)).ok
+    } catch (e) { toast.error(`人物已经建好，但没关联上：${said(e)}`); return false }
+  }
+  /** 棋子身上要带给新人物的东西。 */
+  function carried(t: TokenDoc, name: string): SheetEdit[] {
+    const flags = tokenFlags(t), runtime = flags.runtime ?? {}, hp = runtime.hp
     const src = (t.texture as { src?: string } | undefined)?.src
-    const edits: SheetEdit[] = [
+    return [
       { kind: 'set', path: 'name', value: name },
-      ...(runtime.hp ? [{ kind: 'set' as const, path: 'system.attributes.hp.value', value: runtime.hp.value }] : []),
+      ...(hp ? [{ kind: 'set' as const, path: 'system.attributes.hp.max', value: hp.max }, { kind: 'set' as const, path: 'system.attributes.hp.value', value: hp.value }] : []),
+      ...(hp?.temp ? [{ kind: 'set' as const, path: 'system.attributes.hp.temp', value: hp.temp }] : []),
       ...(runtime.statuses ?? []).map((statusId): SheetEdit => ({ kind: 'status', statusId, active: true })),
       ...(runtime.statusLevels?.exhaustion ? [{ kind: 'set' as const, path: 'system.attributes.exhaustion', value: runtime.statusLevels.exhaustion }] : []),
-      ...(runtime.effects ?? []).map((e): SheetEdit => ({ kind: 'effectCreate', data: { name: e.name, disabled: !!e.disabled, ...(e.description ? { description: `<p>${e.description}</p>` } : {}), flags: { 'tavern-trpg': { manual: true, ...(e.kind === 'disease' ? { kind: 'disease', sourceRef: e.sourceRef } : {}) } } } })),
+      ...(runtime.effects ?? []).map((e): SheetEdit => {
+        const duration = durationOf(e.duration)
+        return { kind: 'effectCreate', data: { name: e.name, disabled: !!e.disabled, ...(duration ? { duration } : {}), ...(e.description ? { description: `<p>${e.description}</p>` } : {}), flags: { 'tavern-trpg': { manual: true, ...(e.kind === 'disease' ? { kind: 'disease', sourceRef: e.sourceRef } : {}) } } } }
+      }),
       ...(flags.appearance || src ? [{ kind: 'set' as const, path: DEFAULT_TOKEN_FLAG, value: { ...(flags.appearance ?? {}), ...(src ? { src } : {}), width: Number(t.width ?? 1), height: Number(t.height ?? 1) } }] : []),
     ]
-    await service.apply(actorId, `${name}带上棋子现在的状态`, edits)
-    try { return { actorId, linked: (await link(scene, id, actorId)).ok } } catch (e) { toast.error(`人物已经建好，但没关联上：${said(e)}`); return { actorId, linked: false } }
   }
 
   /**
@@ -318,13 +378,19 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     const found: Array<{ spot: TokenSpot; state: TokenRuntime }> = []
     for (const actorId of actorIds) {
       const s = findPersonToken(map.wholeMap, actorId)
-      if (s && !s.folded) found.push({ spot: s, state: await personState(actorId) })
+      if (!s || s.folded) continue
+      const state = await personState(actorId)
+      lastState.set(actorId, state)
+      found.push({ spot: s, state })
     }
     return async () => {
-      for (const { spot: s, state } of found) await commit(null, [{ scene: s.scene, id: s.token._id, token: detached(s.token, state) }])
+      for (const { spot: s, state } of found) {
+        const now = spot(s.scene, s.token._id)?.token ?? s.token
+        await commit(null, [{ scene: s.scene, id: s.token._id, token: { ...detached(now, state), name: nameOf(s.token) } }])
+      }
       if (found.length) toast.info(`原人物已移除，它的棋子留在图上，不再同步`)
     }
   }
 
-  return { family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, hpOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, beforeRemovePeople }
+  return { personAlive, personName, nameOf, stateFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, hpOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, beforeRemovePeople }
 })

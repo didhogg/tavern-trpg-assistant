@@ -18,7 +18,7 @@ if (!roster.rows.length && !roster.loading) void roster.load()
 
 const many = computed(() => tokens.members.length >= 2)
 const one = computed(() => (many.value ? null : tokens.selected))
-const name = computed(() => (many.value ? `已选 ${tokens.members.length} 枚` : String(one.value?.token.name ?? '')))
+const name = computed(() => (many.value ? `已选 ${tokens.members.length} 枚` : tokens.nameOf(one.value?.token)))
 const folded = ref(false)
 const hpOpen = ref(false)
 watch(() => one.value?.id, () => { hpOpen.value = false })

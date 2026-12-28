@@ -19,7 +19,7 @@ export interface TokenAppearance {
   width?: number; height?: number
 }
 /** 锁定用官方的 token.locked，不另记。 */
-export interface TokenTrpgFlags { personId?: string; entryRef?: EntryRef; secret?: boolean; runtime?: TokenRuntime; appearance?: TokenAppearance }
+export interface TokenTrpgFlags { personId?: string; /** 有人物卡的棋子单独改过名；没有 = 显示人物卡现在的名字。 */ named?: boolean; entryRef?: EntryRef; secret?: boolean; runtime?: TokenRuntime; appearance?: TokenAppearance }
 
 export type TokenDoc = Record<string, unknown> & { _id: string }
 type Row = Record<string, unknown>
@@ -109,6 +109,29 @@ export function applyLinkPatch(map: Row, patch: LinkPatch, dir: 'forward' | 'bac
   if (patch.noteLinks.remove.length || patch.noteLinks.add.length) out.noteLinks = swap(map.noteLinks, f ? patch.noteLinks.remove : patch.noteLinks.add, f ? patch.noteLinks.add : patch.noteLinks.remove)
   if (patch.relLinks.remove.length || patch.relLinks.add.length) out.relLinks = swap(map.relLinks, f ? patch.relLinks.remove : patch.relLinks.add, f ? patch.relLinks.add : patch.relLinks.remove)
   return out
+}
+
+/** 棋子现在叫什么：有人物卡、没单独改过名的跟着人物卡。 */
+export function shownTokenName(token: unknown, personName: (id: string) => string | undefined): string {
+  const flags = tokenFlags(token), own = isRow(token) && typeof token.name === 'string' ? token.name : ''
+  return (flags.personId && !flags.named ? personName(flags.personId) : undefined) ?? own
+}
+
+/**
+ * 写回棋子之前（改、撤销、重做都过这里）：人物已经不在（含回收站），或别处已经有他的棋子，这一枚不许带着人物编号回来，按独立棋子处理。
+ * map = 写之前的地图段；incoming 里的这些编号不算“别处”。
+ */
+export function freePersons<T extends Row | null>(map: unknown, incoming: ReadonlyArray<{ scene: string; id: string; token: T }>, alive: (personId: string) => boolean, stateOf: (personId: string) => TokenRuntime): { tokens: Array<T | TokenDoc>; dropped: string[] } {
+  const touched = new Set(incoming.map((c) => `${c.scene}/${c.id}`)), dropped: string[] = []
+  const taken = new Set(allTokens(map).filter((s) => !touched.has(`${s.scene}/${s.token._id}`)).flatMap((s) => tokenFlags(s.token).personId ?? []))
+  const tokens = incoming.map((c) => {
+    const person = c.token ? tokenFlags(c.token).personId : undefined
+    if (!c.token || !person) return c.token
+    if (alive(person) && !taken.has(person)) { taken.add(person); return c.token }
+    dropped.push(person)
+    return detached(c.token as unknown as TokenDoc, stateOf(person))
+  })
+  return { tokens, dropped }
 }
 
 /** 解除同步 / 人物没了：清掉人物编号，把当时的状态记在棋子自己身上。外观、位置不动。 */

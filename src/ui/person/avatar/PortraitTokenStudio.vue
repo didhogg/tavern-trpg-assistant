@@ -95,8 +95,9 @@ function clean(): TokenAppearance {
 async function applyTo(scene: string, id: string, look: TokenAppearance, fallback: string): Promise<boolean> {
   const t = tokens.spot(scene, id)?.token
   if (!t) return false
-  const src = look.src ?? fallback, side = look.width ?? 1
-  if (side !== Number(t.width ?? 1) && !(await tokens.resize(scene, id, side))) return false
+  // 占格没改就不动（1×2 这样的导入棋子不会被改成方的）
+  const src = look.src ?? fallback, side = look.width ?? 1, changed = side !== (saved.value.width ?? 1) || !onToken && side !== Number(t.width ?? 1)
+  if (changed && !(await tokens.resize(scene, id, side))) return false
   const { width: _w, height: _h, src: _s, ...face } = look
   return tokens.setFlags(scene, id, '已换棋子图', { appearance: Object.keys(face).length ? face : undefined }, { texture: { ...((t.texture ?? {}) as object), src: src || null } })
 }

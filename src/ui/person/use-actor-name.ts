@@ -10,7 +10,7 @@ export function useActorName(actorId: () => string): ComputedRef<string> {
   const roster = useRosterStore()
   return computed(() => {
     const token = tokenTarget(actorId())
-    if (token) return String(useMapTokensStore().spot(token.scene, token.id)?.token.name ?? '')
+    if (token) return useMapTokensStore().nameOf(useMapTokensStore().spot(token.scene, token.id)?.token)
     return String((person.id === actorId() ? person.sheet?.name : roster.rows.find((r) => r.id === actorId())?.name) ?? '')
   })
 }

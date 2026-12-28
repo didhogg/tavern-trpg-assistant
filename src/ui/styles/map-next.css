@@ -1218,15 +1218,18 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 @media (pointer: coarse) { .mn-tok__turn { width: 36px; height: 36px; } }
 
 /* P8-6A 棋子右栏（220 宽要排得下） */
-.mn-tk__head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3) var(--sp-1); }
+.mn-tk__head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; }
 .mn-tk__face { flex: none; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--bg-side); color: var(--text); font-weight: 600; }
 .mn-tk__face img { width: 100%; height: 100%; object-fit: cover; }
 .mn-tk__title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .mn-tk__name { width: 100%; min-width: 0; border: 0; border-bottom: 1px solid transparent; background: transparent; color: var(--text); font: inherit; font-weight: 600; padding: 0; }
 .mn-tk__name:not([readonly]):focus { border-bottom-color: var(--primary); outline: none; }
 .mn-tk-muted { color: var(--text2); font-size: var(--fs-xs); }
-.mn-tk__main { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: var(--sp-1) var(--sp-3); }
-.mn-tk__body { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+.mn-tk__main { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: var(--sp-1) 0; }
+/* 左右和上面的队伍卡对齐：右边 2px 和 .ob-body 一致，滚动条在右栏本来的留白里 */
+.mn-tk__body.ob-body { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) 2px var(--sp-3) 0; }
+.mn-tk__body .ps-status { flex: none; min-width: 0; min-height: 0; margin: 0; padding: 0; }
+.mn-tkhp__temp { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; color: var(--text2); font-size: var(--fs-xs); }
 .mn-tk__body > * { flex: none; }
 .mn-tk__stats { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin: 0; }
 .mn-tk__row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }

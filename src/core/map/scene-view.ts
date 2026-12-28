@@ -2,6 +2,7 @@
 //   sceneThings = 整张图唯一的一份名单（叫什么、秘密、限知、编号、图钉名都在这里定）；sceneView 在它上面按楼层、版本、勾选过滤。
 //   左栏、画布、附近、搜索、笔记树、关联、右栏都问这两个，不各自认对象。限知下看不到的东西不在名单里。
 //   坐标 = 插件画布坐标（官方场景坐标减去参照层底图左上角，只减一次）。
+import { shownTokenName } from './token-data'
 import type { PointIcon } from './point-icon'
 import { isFoundryIcon } from '../assets/builtin/foundry-icons'
 import { DOC_GEOMETRY } from './content/doc-geometry'
@@ -101,7 +102,9 @@ export type SceneThing = Omit<ViewItem, 'checked' | 'mark' | 'scope'> & { /** �
 /** 图钉现在叫什么；null = 它指着的笔记这个视角看不见。 */
 export type PinFace = (doc: Record<string, unknown>) => { name: string; gone: boolean } | null
 /** 名单里要向外面问的名字：图钉指着的笔记、图块贴图在资源库里的名字。同一个对象 = 同一种问法（名单按它缓存）。 */
-export interface Faces { pin?: PinFace; asset?: (src: string) => string | null; /** 旧数据层上做过的改动。 */ edit?: LegacyEditOf | null; /** 来源带来的点现在用哪张图标（用户换的、分类的、原件自带的）；null = 只画圆点，undefined = 这里不管。 */ icon?: (collection: string, id: string) => PinLook | null | undefined }
+export interface Faces {
+  /** 人物现在的名字（有人物卡的棋子没单独改名时用它）。 */
+  person?: (id: string) => string | undefined; pin?: PinFace; asset?: (src: string) => string | null; /** 旧数据层上做过的改动。 */ edit?: LegacyEditOf | null; /** 来源带来的点现在用哪张图标（用户换的、分类的、原件自带的）；null = 只画圆点，undefined = 这里不管。 */ icon?: (collection: string, id: string) => PinLook | null | undefined }
 /** 点的图标、像素大小、颜色（和地点图标同一套）。 */
 export interface PinLook { icon: PointIcon; px: number; color: string }
 export interface SceneThings { list: SceneThing[]; byKey: ReadonlyMap<string, SceneThing>; /** 有这件、但这个视角看不见的。 */ hidden: ReadonlySet<string>; /** 以前在旧数据层上删掉的。 */ removed: ReadonlySet<string> }
@@ -312,7 +315,7 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
   // 棋子按 level（单数）归层
   /** 自带图标的图钉照作者的大小画，没写用官方默认 40。 */
   const pinArt = (n: Row): Partial<ViewItem> => { const a = art(n).art; return a && isFoundryIcon(a.src) ? { art: { ...a, size: num(n.iconSize, 40) } } : art(n) }
-  for (const t of docs('tokens')) add('tokens', t, concealed(t), () => ({ category: 'token', name: str(t.name) || numbered('棋子'), shape: { type: 'rect', x: X(t.x), y: Y(t.y), width: num(t.width, 1) * size, height: num(t.height, 1) * size, rotation: num(t.rotation) }, ...(num(t.alpha, 1) < 1 ? { alpha: Math.max(0, num(t.alpha, 1)) } : {}), ...(isStock(t) ? {} : art(t)), ...tokenFace(t) }), str(t.level) ? [str(t.level)] : [])
+  for (const t of docs('tokens')) add('tokens', t, concealed(t), () => ({ category: 'token', name: shownTokenName(t, (id) => faces.person?.(id)) || numbered('棋子'), shape: { type: 'rect', x: X(t.x), y: Y(t.y), width: num(t.width, 1) * size, height: num(t.height, 1) * size, rotation: num(t.rotation) }, ...(num(t.alpha, 1) < 1 ? { alpha: Math.max(0, num(t.alpha, 1)) } : {}), ...(isStock(t) ? {} : art(t)), ...tokenFace(t) }), str(t.level) ? [str(t.level)] : [])
   const tiles = new Map(rows(s.tiles).map((t) => [str(t._id), t])), same = new Map<string, number>()
   const tileName = (base: string): string => { if (!base) return numbered('图块'); const n = (same.get(base) ?? 0) + 1; same.set(base, n); return n > 1 ? `${base} #${n}` : base }
   for (const t of sceneTilesOf(s as never)) {

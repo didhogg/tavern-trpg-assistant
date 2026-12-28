@@ -17,7 +17,7 @@ const tokens = useMapTokensStore(), map = useMapStore(), modal = useModalStore()
 void names.load().catch((e: unknown) => console.warn('[trpg-assistant] 状态名单没读出来', e))
 const token = computed(() => tokens.spot(props.scene, props.id)?.token ?? null)
 const fromLibrary = computed(() => !!token.value && tokens.canConvert(token.value))
-const name = ref(String(token.value?.name ?? ''))
+const name = ref(tokens.nameOf(token.value))
 const category = ref<CategoryId>('npc')
 const busy = ref(false), made = ref<string | null>(null)
 const brought = computed(() => {
@@ -48,7 +48,7 @@ async function create(): Promise<void> {
 async function relink(): Promise<void> {
   if (busy.value || !made.value) return
   busy.value = true
-  try { if ((await tokens.link(props.scene, props.id, made.value)).ok) finished(made.value) } finally { busy.value = false }
+  try { if (await tokens.finishConvert(props.scene, props.id, made.value, name.value.trim())) finished(made.value) } finally { busy.value = false }
 }
 </script>
 

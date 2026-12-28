@@ -30,7 +30,7 @@ if (!roster.rows.length && !roster.loading) void roster.load()
 const token = computed(() => tokens.spot(props.scene, props.id)?.token ?? null)
 const flags = computed(() => tokenFlags(token.value))
 const row = computed(() => (flags.value.personId ? roster.rows.find((r) => r.id === flags.value.personId) ?? null : null))
-const name = computed(() => String(token.value?.name ?? ''))
+const name = computed(() => tokens.nameOf(token.value))
 const kind = computed(() => {
   if (flags.value.personId) return CATEGORIES.find((c) => c.id === row.value?.category)?.label ?? '人物'
   const ref = flags.value.entryRef
@@ -61,7 +61,9 @@ function act(key: string): void {
 function rename(e: Event): void {
   const box = e.target as HTMLInputElement, next = box.value.trim()
   if (!next || next === name.value) { box.value = name.value; return }
-  void tokens.setOfficial(props.scene, props.id, '已改名', { name: next })
+  const person = flags.value.personId
+  if (person) void tokens.setFlags(props.scene, props.id, '已改名', { named: next === tokens.personName(person) ? undefined : true }, { name: next })
+  else void tokens.setOfficial(props.scene, props.id, '已改名', { name: next })
 }
 const set = (label: string, fields: Record<string, unknown>): void => { void tokens.setOfficial(props.scene, props.id, label, fields) }
 const secret = computed({ get: () => !!flags.value.secret || token.value?.hidden === true, set: (on: boolean) => void tokens.setSecret(props.scene, props.id, on) })
@@ -72,6 +74,8 @@ const centre = (): void => {
 }
 
 const size = computed(() => Number(token.value?.width ?? 1))
+const tall = computed(() => Number(token.value?.height ?? 1))
+const square = computed(() => size.value === tall.value)
 const rotation = computed(() => Math.round(Number(token.value?.rotation ?? 0)))
 const texture = computed(() => (token.value?.texture ?? {}) as { src?: string; scaleX?: number; scaleY?: number })
 const zoom = computed(() => Math.abs(Number(texture.value.scaleX ?? 1)))
@@ -88,7 +92,7 @@ const origin = computed(() => String((token.value?._stats as { compendiumSource?
       <button v-if="!ro" type="button" class="mn-tk__skin" aria-label="换棋子图" title="换棋子图" data-testid="token-skin" @click="openPortraitStudio(name, { scene, id })"><TokenFace big :src="(token.texture as { src?: string } | undefined)?.src" :name="name" /><Icon name="pencil-simple" :size="10" /></button>
       <TokenFace v-else big :src="(token.texture as { src?: string } | undefined)?.src" :name="name" />
       <div class="mn-tk__title">
-        <input class="mn-tk__name" type="text" :value="name" :readonly="ro || !!flags.personId" :title="flags.personId ? '名字跟人物卡一致，在人物卡里改' : '改名'" aria-label="棋子名字" data-testid="token-name" @change="rename" @keydown.enter="($event.target as HTMLInputElement).blur()">
+        <input class="mn-tk__name" type="text" :value="name" :readonly="ro" :title="flags.personId ? '改名只改这一枚棋子，不动人物卡' : '改名'" aria-label="棋子名字" data-testid="token-name" @change="rename" @keydown.enter="($event.target as HTMLInputElement).blur()">
         <span class="mn-tk-muted">{{ kind }}</span>
       </div>
       <MoreMenu :label="name" :items="menu" testid="token-menu" @select="act" />
@@ -113,13 +117,13 @@ const origin = computed(() => String((token.value?._stats as { compendiumSource?
       <TokenHp :scene="scene" :id="id" />
       <div class="mn-tk__row"><b>状态与效果</b><button v-if="!ro" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" aria-label="添加状态与效果" data-testid="token-status-add" @click="openStatusPicker(flags.personId ?? tokenKey(scene, id))"><Icon name="plus" :size="14" /></button></div>
       <p v-if="status.error.value" class="mn-tk-muted" role="alert">状态没读出来：{{ status.error.value }}</p>
-      <StatusBar v-else wrap :rows="status.rows.value" :readonly="ro" :about="status.about" :can-see="status.canSee" @dismiss="status.dismiss" @level="status.level" @see="status.see" />
+      <StatusBar v-else :rows="status.rows.value" :readonly="ro" :about="status.about" :can-see="status.canSee" @dismiss="status.dismiss" @level="status.level" @see="status.see" />
       <div class="mn-tk__row"><span>秘密</span><Switch v-model="secret" label="秘密" :disabled="ro" /></div>
       <div class="mn-tk__row"><span>锁定位置</span><Switch v-model="locked" label="锁定位置" :disabled="ro" /></div>
       <button type="button" class="trpg-btn trpg-btn--small" data-testid="token-centre" @click="centre">居中</button>
       <details class="mn-tk__fold" data-testid="token-look">
-        <summary>大小与外观 <span class="mn-tk-muted">{{ size }}×{{ size }} · {{ rotation }}°</span></summary>
-        <label class="mn-tk__row">占格<select class="trpg-input" :value="size" :disabled="ro" data-testid="token-size" @change="tokens.resize(scene, id, Number(($event.target as HTMLSelectElement).value))"><option v-for="n in SIZES.includes(size) ? SIZES : [...SIZES, size]" :key="n" :value="n">{{ n }}×{{ n }}</option></select></label>
+        <summary>大小与外观 <span class="mn-tk-muted">{{ size }}×{{ tall }} · {{ rotation }}°</span></summary>
+        <label class="mn-tk__row">占格<select class="trpg-input" :value="square ? size : ''" :disabled="ro" data-testid="token-size" @change="tokens.resize(scene, id, Number(($event.target as HTMLSelectElement).value))"><option v-if="!square" value="" disabled>{{ size }}×{{ tall }}</option><option v-for="n in SIZES.includes(size) || !square ? SIZES : [...SIZES, size]" :key="n" :value="n">{{ n }}×{{ n }}</option></select></label>
         <label class="mn-tk__row">图片缩放<input type="range" min="0.5" max="2.5" step="0.05" :value="zoom" :disabled="ro" @change="set('已缩放图片', { texture: { ...texture, scaleX: Number(($event.target as HTMLInputElement).value) * Math.sign(texture.scaleX || 1), scaleY: Number(($event.target as HTMLInputElement).value) * Math.sign(texture.scaleY || 1) } })"></label>
         <label class="mn-tk__row">朝向<input class="trpg-input" type="number" min="0" max="359" step="15" :value="rotation" :disabled="ro" data-testid="token-rotation" @change="set('已转向', { rotation: ((Number(($event.target as HTMLInputElement).value) % 360) + 360) % 360 })"></label>
         <div class="mn-tk__row">框形<Segmented :model-value="look.shape ?? 'round'" label="框形" :options="[{ value: 'round', label: '圆' }, { value: 'square', label: '方' }, { value: 'none', label: '无框' }]" @update:model-value="setLook({ shape: $event })" /></div>
