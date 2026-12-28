@@ -9,7 +9,8 @@ const shown = useAssetDisplay(() => (props.look.src ? { src: props.look.src, ...
 const size = ref<{ w: number; h: number } | null>(null), broken = ref(false)
 watch(() => props.look.src, () => { size.value = null; broken.value = false })
 const loaded = (e: Event): void => { const img = e.target as HTMLImageElement; size.value = { w: img.naturalWidth, h: img.naturalHeight } }
-const letter = computed(() => !props.look.src || broken.value)
+// 读不到的图 useAssetDisplay 直接交回空地址、<img> 根本不出现，看它的状态
+const letter = computed(() => !props.look.src || broken.value || shown.state.value === 'unreadable' || shown.state.value === 'file-missing')
 const video = computed(() => /\.(webm|mp4|m4v|ogv|mov)(\?|#|$)|^data:video\//i.test(props.look.src))
 const box = computed(() => ({
   borderColor: props.look.ring ?? 'transparent',

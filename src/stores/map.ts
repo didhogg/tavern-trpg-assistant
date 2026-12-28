@@ -106,7 +106,7 @@ import { resolveSceneObject, type ResolvedObject } from '../core/map/scene-objec
 import type { FeatureHit } from './map-sources'
 import { readNoteLinks } from '../core/map/note-links'
 import { OBJECT_KEYS, embeddedIndex, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
-import { applyLinkPatch, detached, freePersons, type LinkPatch } from '../core/map/token-data'
+import { applyLinkPatch, freePersons, independent, type LinkPatch } from '../core/map/token-data'
 import { personOf } from '../core/map/party-effective'
 import { settleLostPeople, type GonePerson } from '../core/map/token-gone'
 import { isTrashed, useRosterStore } from './roster'
@@ -164,7 +164,7 @@ export const useMapStore = defineStore('map', () => {
   })
   const goneNow = (personId: string): GonePerson | null => {
     const tokens = useMapTokensStore()
-    return tokens.personAlive(personId) ? null : { state: tokens.stateFor(personId) }
+    return tokens.personAlive(personId) ? null : tokens.goneFor(personId)
   }
   /** 把战役地图里没了的人的棋子改成独立的（stores/map-tokens.ts settleGonePeople）：直接写，不进撤销历史。交回改没改。 */
   async function settlePeople(gone: (personId: string) => GonePerson | null): Promise<boolean> {
@@ -2296,7 +2296,7 @@ export const useMapStore = defineStore('map', () => {
   /** 1 个人物 1 枚棋子，撤销和重做也一样（core/map/token-data.ts freePersons）。 */
   function guardPersons<T extends { scene: string; id: string; token: Record<string, unknown> | null }>(incoming: ReadonlyArray<T>, party?: PartyPatch): T[] {
     const tokens = useMapTokensStore()
-    const out = freePersons(party ? applyParty(raw.value as Record<string, unknown>, party) : raw.value, incoming, tokens.personAlive, tokens.stateFor)
+    const out = freePersons(party ? applyParty(raw.value as Record<string, unknown>, party) : raw.value, incoming, tokens.personAlive, tokens.goneFor)
     if (out.dropped.length) useToastStore().info('原来的人物已经不在（或已另有棋子），这枚按独立棋子处理')
     return incoming.map((c, i) => ({ ...c, token: out.tokens[i] as T['token'] }))
   }
@@ -2320,7 +2320,7 @@ export const useMapStore = defineStore('map', () => {
         const now = markerOf(raw.value, p.who)
         value = now && standing(now.scene, now.level) ? { ...now, ...(now.folded ? { folded: now.folded.filter((t) => !returning.has(personOf(t) ?? '')) } : {}) } : null
       }
-      return value?.folded?.length ? { who: p.who, value: { ...value, folded: value.folded.map((t) => { const person = personOf(t); return person && !tokens.personAlive(person) ? detached(t, tokens.stateFor(person)) : t }) } } : { who: p.who, value }
+      return value?.folded?.length ? { who: p.who, value: { ...value, folded: value.folded.map((t) => { const person = personOf(t); return person && !tokens.personAlive(person) ? independent(t, tokens.goneFor(person)) : t }) } } : { who: p.who, value }
     })
     if (lost) useToastStore().info('原来的图或楼层已经不在，队伍标记没有放回去')
     return { ...patch, positions }

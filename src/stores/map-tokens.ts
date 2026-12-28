@@ -12,7 +12,7 @@ import { clampPlacement, snapPlacement, tokenFootprint } from '../core/map/space
 import { bringHere, fold, gatherAll, markerOf, mergeTeam, personOf, tokenCentre, placeTeam, renameTeam, splitTeam, takeOut, teamState, teamsOf, unfold, type PartyChange, type Team, type Where } from '../core/map/party-effective'
 import { allTokens, assertPersonFree, attached, findPersonToken, moveLinks, newToken, numberedName, tokenFlags, tokenRef, shownTokenName, withTokenFlags, type TokenAppearance, type TokenDoc, type TokenRuntime, type TokenSpot, type TokenTrpgFlags } from '../core/map/token-data'
 import { independent, type GonePerson } from '../core/map/token-gone'
-import { tokenLook, usableImage, type TokenLook } from '../core/map/token-look'
+import { ownImage, tokenLook, usableImage, type TokenLook } from '../core/map/token-look'
 import { MAP_FLAG } from '../core/map/data'
 import { editsOfRuntime, runtimeOfPerson } from '../core/map/token-state'
 import { applyRuntimeEdits, runtimeSheet } from '../core/map/token-status'
@@ -79,7 +79,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     const src = usableImage(actor?.doc?.img ?? row?.img)
     return { state: runtimeOfPerson(actor, row), ...(actor?.name || row?.name ? { name: actor?.name || row!.name } : {}), ...(src ? { src } : {}) }
   }
-  const stateFor = (actorId: string): TokenRuntime => (goneMap().get(actorId) ?? personThen(actorId, undefined)).state
+  const goneFor = (actorId: string): GonePerson => goneMap().get(actorId) ?? personThen(actorId, undefined)
   /**
    * 写着 personId、而这个人不在名单里或在回收站的棋子（含收着的）变成独立的。一次写完，不进地图撤销历史。
    * before = 这次写入之前的名单（当时的状态从那里取）；读档时没有。campaign 在写完、读档、打开战役之后调，别处不许自己接。
@@ -328,7 +328,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
    */
   function applyLook(scene: string, id: string, change: { face?: TokenAppearance; src: string; size?: number }): Promise<boolean> {
     const t = must(scene, id), flags = tokenFlags(t), had = withoutBase(flags.appearance)
-    const texture = (t.texture ?? {}) as Row, src = String(texture.src ?? '')
+    const texture = (t.texture ?? {}) as Row, src = ownImage(t)
     const resized = change.size !== undefined && (change.size !== Number(t.width ?? 1) || change.size !== Number(t.height ?? 1)) ? sizeFields(scene, t, change.size) : {}
     const restyled = change.src !== src || (change.face !== undefined && (flags.appearance === undefined || JSON.stringify(change.face) !== JSON.stringify(had)))
     if (!restyled && !Object.keys(resized).length) return Promise.resolve(true)
@@ -466,7 +466,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   /** 棋子身上要带给新人物的东西。 */
   function carried(t: TokenDoc, name: string): SheetEdit[] {
     const flags = tokenFlags(t)
-    const src = (t.texture as { src?: string } | undefined)?.src
+    const src = ownImage(t)
     return [
       { kind: 'set', path: 'name', value: name },
       ...editsOfRuntime(flags.runtime ?? {}),
@@ -474,5 +474,5 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     ]
   }
 
-  return { entryFacts, applyLook, restoreLook, lookOf, personLook, avatarOf, personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, stateFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, hpOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
+  return { entryFacts, applyLook, restoreLook, lookOf, personLook, avatarOf, personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, goneFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, hpOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
 })

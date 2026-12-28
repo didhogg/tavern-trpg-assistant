@@ -48,6 +48,9 @@ export function tokenLook(token: Looked, person?: string | null): TokenLook {
   }
 }
 
+/** 这枚棋子自己有没有图、是哪张（官方默认人影不算）。判断「有没有图」只用这一个。 */
+export const ownImage = (token: object): string => tokenLook(token as Looked).src
+
 /**
  * 有框的图怎么摆：铺满框；竖图顶边对齐、横图居中；位移和缩放从这个默认位置算起。
  * 坐标以框中心为原点，框宽高 w × h。地图画布、盖上去的动图、头像小圆、换皮窗口同一个算式。

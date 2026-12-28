@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 右栏里的一枚棋子（P8-6A 设计稿 §5.4②）：底部快捷栏能做的这里全能做。没有的数据不占行。
+import { ownImage } from '../../../core/map/token-look'
 import { computed, ref } from 'vue'
 import { refKey, type HolderRef } from '../../../core/map/refs'
 import { tokenFlags, type TokenAppearance } from '../../../core/map/token-data'
@@ -81,7 +82,7 @@ const texture = computed(() => (token.value?.texture ?? {}) as { src?: string; s
 const zoom = computed(() => Math.abs(Number(texture.value.scaleX ?? 1)))
 const look = computed(() => flags.value.appearance ?? {})
 /** 框形、框色、底色：和换皮窗口走同一个动作（记下改之前的样子，「恢复默认」放得回去）。 */
-const setLook = (patch: TokenAppearance): void => { const { base: _b, ...had } = look.value; void tokens.applyLook(props.scene, props.id, { face: { ...had, ...patch }, src: String(texture.value.src ?? '') }) }
+const setLook = (patch: TokenAppearance): void => { const { base: _b, ...had } = look.value; void tokens.applyLook(props.scene, props.id, { face: { ...had, ...patch }, src: ownImage(token.value!) }) }
 const SIZES = [0.5, 1, 2, 3, 4]
 const RINGS = [{ value: '', label: '按态度' }, { value: '#4f9d5d', label: '绿' }, { value: '#c9574b', label: '红' }, { value: '#c9a13b', label: '黄' }, { value: '#4a7fb5', label: '蓝' }, { value: '#e8e4da', label: '白' }]
 const origin = computed(() => String((token.value?._stats as { compendiumSource?: unknown } | undefined)?.compendiumSource ?? ''))

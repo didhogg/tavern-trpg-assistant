@@ -1,20 +1,12 @@
 // 人物没了，他的棋子变成独立的（P8-6A 返工 §5.1）。纯函数：谁没了、当时什么样由调用方给。
 import { mapBlockOf } from './data'
 import { applyParty, takeOut } from './party-effective'
-import { detached, tokenFlags, withFace, type TokenDoc, type TokenRuntime } from './token-data'
+import { independent, tokenFlags, type GonePerson, type TokenDoc } from './token-data'
+export { independent, type GonePerson }
 
 type Row = Record<string, unknown>
 const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
 const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.filter(isRow) : [])
-
-/** 人物没了那一刻记下的：状态、名字、头像。 */
-export interface GonePerson { state: TokenRuntime; name?: string; src?: string }
-
-/** 一枚棋子脱开人物：血量状态记到自己身上，名字和脸留着。 */
-export function independent(token: TokenDoc, person: GonePerson): TokenDoc {
-  const flags = tokenFlags(token), out = detached(token, person.state)
-  return withFace(!flags.named && person.name ? { ...out, name: person.name } : out, person.src ?? '')
-}
 
 /** gone(personId) 交回那个人（没了才交回）。没有要处理的 = changed false，地图原样。 */
 export function settleLostPeople(map: Row, gone: (personId: string) => GonePerson | null): { map: Row; changed: boolean } {

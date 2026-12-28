@@ -2,6 +2,7 @@
 // 绝对 1 人物卡对 1 棋子：名册里每个人物全战役最多一枚——场景的 tokens[] 和收拢记录 positions[].folded[] 一起查，拖入 / 关联 / 恢复全走这里。
 import type { EntryRef } from '../../library/scopes'
 import { MAP_FLAG, mapBlockOf } from './data'
+import { ownImage } from './token-look'
 import { mergeNoteLinks, mergeRelLinks, readNoteLinks, readRelLink, readRelLinks, type NoteLink, type RelLink } from './note-links'
 import { refKey, type HolderRef, type TargetRef } from './refs'
 
@@ -124,7 +125,7 @@ export function shownTokenName(token: unknown, personName: (id: string) => strin
  * 写回棋子之前（改、撤销、重做都过这里）：人物已经不在（含回收站），或别处已经有他的棋子，这一枚不许带着人物编号回来，按独立棋子处理。
  * map = 写之前的地图段；incoming 里的这些编号不算“别处”。
  */
-export function freePersons<T extends Row | null>(map: unknown, incoming: ReadonlyArray<{ scene: string; id: string; token: T }>, alive: (personId: string) => boolean, stateOf: (personId: string) => TokenRuntime): { tokens: Array<T | TokenDoc>; dropped: string[] } {
+export function freePersons<T extends Row | null>(map: unknown, incoming: ReadonlyArray<{ scene: string; id: string; token: T }>, alive: (personId: string) => boolean, personOf: (personId: string) => GonePerson): { tokens: Array<T | TokenDoc>; dropped: string[] } {
   const touched = new Set(incoming.map((c) => `${c.scene}/${c.id}`)), dropped: string[] = []
   const taken = new Set(allTokens(map).filter((s) => !touched.has(`${s.scene}/${s.token._id}`)).flatMap((s) => tokenFlags(s.token).personId ?? []))
   const tokens = incoming.map((c) => {
@@ -132,17 +133,26 @@ export function freePersons<T extends Row | null>(map: unknown, incoming: Readon
     if (!c.token || !person) return c.token
     if (alive(person) && !taken.has(person)) { taken.add(person); return c.token }
     dropped.push(person)
-    return detached(c.token as unknown as TokenDoc, stateOf(person))
+    return independent(c.token as unknown as TokenDoc, personOf(person))
   })
   return { tokens, dropped }
 }
 
 /** 脱开人物以后读不到头像了：没单独设过图的把当时的头像写进去（记着的改之前样子里也补上），脸不丢。 */
-export function withFace<T extends Row>(token: T, src: string): T {
+export function withFace<T extends object>(token: T, src: string): T {
   if (!src) return token
-  const texture = isRow(token.texture) ? token.texture : {}, appearance = tokenFlags(token).appearance, base = appearance?.base
-  const out: T = texture.src ? token : { ...token, texture: { ...texture, src } }
-  return base && !base.texture?.src ? withTokenFlags(out, { appearance: { ...appearance, base: { ...base, texture: { ...(base.texture ?? {}), src } } } }) : out
+  const t = token as T & { texture?: unknown }, appearance = tokenFlags(token).appearance, base = appearance?.base
+  const put = (texture: unknown): Row => ({ ...(isRow(texture) ? texture : {}), src })
+  const out = (ownImage(token) ? token : { ...token, texture: put(t.texture) }) as Row
+  if (!base || ownImage({ texture: base.texture, flags: { [MAP_FLAG]: base.appearance ? { appearance: base.appearance } : {} } })) return out as T
+  return withTokenFlags(out, { appearance: { ...appearance, base: { ...base, texture: put(base.texture) } } }) as T
+}
+/** 人物没了那一刻记下的：状态、名字、头像。 */
+export interface GonePerson { state: TokenRuntime; name?: string; src?: string }
+/** 一枚棋子脱开人物：血量状态记到自己身上，名字和脸留着。 */
+export function independent(token: TokenDoc, person: GonePerson): TokenDoc {
+  const out = detached(token, person.state)
+  return withFace(!tokenFlags(token).named && person.name ? { ...out, name: person.name } : out, person.src ?? '')
 }
 /** 解除同步 / 人物没了：清掉人物编号，把当时的状态记在棋子自己身上。外观、位置不动。 */
 export const detached = (token: TokenDoc, state: TokenRuntime): TokenDoc => withTokenFlags(token, { personId: undefined, runtime: state })

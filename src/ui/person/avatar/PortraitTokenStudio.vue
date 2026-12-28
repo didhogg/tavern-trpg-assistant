@@ -15,7 +15,7 @@ import Segmented from '../../kit/Segmented.vue'
 import AvatarCrop from './AvatarCrop.vue'
 import AvatarLink from './AvatarLink.vue'
 import { MAP_FLAG } from '../../../core/map/data'
-import { tokenLook } from '../../../core/map/token-look'
+import { ownImage, tokenLook } from '../../../core/map/token-look'
 import TokenFace from '../../map-next/token/TokenFace.vue'
 import { IMAGE_ACCEPT, PORTRAIT_FLAG, portraitSource, readImageFile, shownAvatar } from './portrait'
 
@@ -45,7 +45,7 @@ const saved = computed<TokenAppearance>(() => {
   if (onToken) {
     const t = spot.value?.token
     if (!t) return {}
-    const src = (t.texture as { src?: string } | undefined)?.src
+    const src = ownImage(t)
     return { ...(tokenFlags(t).appearance ?? {}), ...(src ? { src } : {}), width: Number(t.width ?? 1), height: Number(t.height ?? 1) }
   }
   return ((person.sheet?.flags as { 'tavern-trpg'?: { token?: TokenAppearance } } | undefined)?.['tavern-trpg']?.token) ?? {}
