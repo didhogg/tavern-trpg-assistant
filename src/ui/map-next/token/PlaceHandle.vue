@@ -19,5 +19,5 @@ onBeforeUnmount(() => seen?.disconnect())
 </script>
 
 <template>
-  <span ref="root" class="mn-place" data-place title="按住拖到地图上"><Icon name="dots-six-vertical" :size="12" class="mn-place__grip" /><slot><TokenFace v-if="look" :look="look" /></slot></span>
+  <span ref="root" class="mn-drag" data-place title="按住拖到地图上"><Icon name="dots-six-vertical" :size="12" class="mn-drag__grip" /><slot><TokenFace v-if="look" :look="look" /></slot></span>
 </template>

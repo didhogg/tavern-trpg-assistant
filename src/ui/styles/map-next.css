@@ -1319,7 +1319,11 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-tk__face video { display: block; }
 
 /* 能拖到图上的行（P8-6A §5.9）：拖动点一直在、浅色，指上去变深 */
-.mn-place { display: inline-flex; align-items: center; gap: 2px; flex: none; cursor: grab; -webkit-user-select: none; user-select: none; }
-.mn-place__grip { color: var(--text3); opacity: .6; }
-.tv-row:hover .mn-place__grip, .mn-tks__row:hover .mn-place__grip { opacity: 1; color: var(--text); }
-.rl .tv-row:has(.mn-place) .tv-name { cursor: grab; }
+.mn-drag { display: inline-flex; align-items: center; gap: 2px; flex: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+.mn-drag__grip { color: var(--text3); }
+.tv-row:hover .mn-drag__grip, .mn-tks__row:hover .mn-drag__grip { opacity: 1; color: var(--text); }
+.rl .tv-row:has(.mn-drag) .tv-name { cursor: grab; }
+/* 关联行窄：圆棋子小一号；名字放不下 5 个字就整个换到下一行，不一个字一个字地折（设计 §5.9 第 11 条） */
+.rl .mn-drag { gap: 0; }
+.rl .mn-drag .mn-tk__face--small { width: 24px; height: 24px; }
+.rl .tv-row:has(.mn-drag) .tv-name { display: inline-block; min-width: min(5em, 100%); vertical-align: top; }
