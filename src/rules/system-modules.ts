@@ -98,7 +98,13 @@ export interface SystemNotesSpec {
 }
 
 /** 能直接拖上地图的资料条目类别，和从一条资料里读棋子起始数值的办法（读不出的留空）。 */
+/** 资料棋子能按什么筛。取出的是代号；中文名从 names 指的地方取（种族格式里哪一项 / 类别名 / 原样）。 */
+export interface TokenFacet { id: string; label: string; names: 'entry' | 'raw' | { raceField: string }; values: (item: Record<string, unknown>) => string[] }
+/** 能按什么排、按什么取范围。number = 可以取「从几到几」。 */
+export interface TokenSort { id: string; label: string; range?: boolean; key?: (item: Record<string, unknown>) => number | null; text?: (n: number) => string }
 export interface SystemTokenSpec {
+  facets: readonly TokenFacet[]
+  sorts: readonly TokenSort[]
   entries: ReadonlyArray<{ prop: string; label: string; disposition: number }>
   stats: (item: Record<string, unknown>) => { hp?: number; ac?: number; speed?: string; size?: number }
   /** 一组移动方式（方式键 → 数值）写成卡片上那一句；一个都没有 = 不写。 */
@@ -154,8 +160,35 @@ function dnd5eSpeed(speeds: Record<string, unknown> | null | undefined): string 
   const best = ['fly', 'swim', 'climb', 'burrow'].map((key) => ({ key, n: feet(speeds?.[key]) ?? 0 })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]
   return best ? `${moveName(best.key)} ${best.n} 尺` : walk === 0 ? '0 尺' : undefined
 }
+/** 5etools 原样：cr 字符串或 { cr }；"1/8" 按数值。 */
+function dnd5eCr(item: Record<string, unknown>): number | null {
+  const raw = (item.cr as { cr?: unknown } | undefined)?.cr ?? item.cr
+  const m = /^(\d+)(?:\/(\d+))?$/.exec(String(raw ?? ''))
+  return m ? Number(m[1]) / Number(m[2] ?? 1) : null
+}
+const letters = (v: unknown): string[] => (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === 'string')
+/** 生物类型：字符串、{ type: 字符串 } 或 { type: { choose } }。 */
+function dnd5eTypes(item: Record<string, unknown>): string[] {
+  const t = item.type as string | { type?: unknown } | undefined
+  if (typeof t === 'string') return [t]
+  const inner = t?.type as string | { choose?: unknown } | undefined
+  return typeof inner === 'string' ? [inner] : letters(inner?.choose)
+}
+const SIZE_ORDER = ['F', 'D', 'T', 'S', 'M', 'L', 'H', 'G', 'C', 'V']
 const DND5E_TOKENS: SystemTokenSpec = {
   speed: dnd5eSpeed,
+  facets: [
+    { id: 'kind', label: '类别', names: 'entry', values: () => [] },
+    { id: 'type', label: '生物类型', names: { raceField: 'creatureTypes' }, values: dnd5eTypes },
+    { id: 'size', label: '体型', names: { raceField: 'size' }, values: (item) => letters(item.size) },
+    { id: 'source', label: '来源', names: 'raw', values: () => [] },
+  ],
+  sorts: [
+    { id: 'name', label: '名称' },
+    { id: 'cr', label: '挑战等级', range: true, key: dnd5eCr, text: (n) => (n > 0 && n < 1 ? `1/${Math.round(1 / n)}` : String(n)) },
+    { id: 'size', label: '体型', key: (item) => { const at = SIZE_ORDER.indexOf(letters(item.size)[0] ?? ''); return at < 0 ? null : at } },
+    { id: 'source', label: '来源' },
+  ],
   entries: [{ prop: 'monster', label: '生物', disposition: -1 }, { prop: 'vehicle', label: '载具', disposition: 0 }, { prop: 'object', label: '物件', disposition: 0 }],
   stats: (item) => {
     // 5etools 原样：hp { average | special }；ac [数 | {ac}] 或数；speed 数 | { walk, fly, … }；size 字母或字母数组

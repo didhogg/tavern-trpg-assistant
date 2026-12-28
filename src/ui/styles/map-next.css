@@ -82,10 +82,10 @@ button.mn-card:disabled span { color: inherit; }
 .mn-stage { position: relative; flex: 1 1 0; min-height: 140px; overflow: hidden; }
 .mn-glass { background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(8px); border: var(--border) solid var(--line); }
 .mn-pill { position: absolute; z-index: 4; top: 8px; left: 10px; max-width: calc(100% - 64px); height: 34px; display: flex; align-items: center; overflow: hidden; border-radius: var(--r-pill); box-shadow: 0 2px 10px rgb(var(--shadow-rgb) / 8%); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(8px); border: var(--border) solid var(--line); }
-.mn-pill.is-collapsed { width: 74px; }
+.mn-pill.is-collapsed { width: auto; }
 .mn-shell[data-tier='narrow'] .mn-pill { max-width: calc(100% - 56px); }
 .mn-shell[data-tier='narrow'] .mn-pill.is-collapsed { width: 48px; height: 32px; }
-.mn-pill__open { flex: 1; height: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 var(--sp-2); border: 0; background: transparent; color: var(--text); font-size: var(--fs-sm); }
+.mn-pill__open { flex: 1; height: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 var(--sp-3); border: 0; background: transparent; color: var(--text); font-size: var(--fs-sm); white-space: nowrap; }
 .mn-pill__body { display: flex; align-items: center; height: 100%; min-width: 0; padding: 0 1px; animation: mn-pill-in 200ms cubic-bezier(0.22, 1, 0.36, 1); }
 /* 工具项：高 26（在 34 的外胶囊里上下各留 3px），微深轻底托；悬停加深；1A 未开放项降对比但保留图标+文字+底托 */
 .mn-pod { flex: none; height: 26px; min-width: 24px; padding: 0 4px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: var(--r-pill); background: var(--bg-sunk); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent); color: var(--text); font-size: var(--fs-sm); white-space: nowrap; }
@@ -1278,8 +1278,20 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 /* P8-6A 左栏【棋子】和落位框 */
 .mn-tks { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; flex: 1; padding: var(--sp-2) var(--sp-2) 0; }
 .mn-tks__top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
-.mn-tks__tabs { align-self: stretch; }
-.mn-tks__tabs button { flex: 1; min-width: 0; }
+.mn-tks__tabs { align-self: stretch; flex: none; }
+/* 排序和筛选一行 */
+.mn-tks__ctl { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.mn-tks__sort { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--sp-1); }
+.mn-tks__sort select { flex: 1; min-width: 0; }
+.mn-tks__ctl .trpg-btn { flex: none; white-space: nowrap; }
+.mn-tks__pop { z-index: 100003; box-sizing: border-box; display: grid; gap: var(--sp-2); width: min(240px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow-y: auto; padding: var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text); box-shadow: var(--shadow-2); font-size: var(--fs-sm); }
+.mn-tks__pop > .mn-link { justify-self: end; }
+.mn-tks__pop fieldset { margin: 0; padding: var(--sp-1) 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
+.mn-tks__pop legend { padding: 0; font-weight: var(--fw-semibold); }
+.mn-tks__facet { display: grid; grid-template-columns: 1fr 1fr; gap: 2px var(--sp-2); }
+.mn-tks__facet legend { grid-column: 1 / -1; }
+.mn-tks__range { display: flex; align-items: center; gap: var(--sp-1); }
+.mn-tks__range select { flex: 1; min-width: 0; }
 .mn-tks__list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding-bottom: var(--sp-3); }
 .mn-tks__list > * { flex: none; }
 .mn-tks__row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; padding: var(--sp-1); border-radius: var(--r-sm); cursor: grab; -webkit-user-select: none; user-select: none; }
@@ -1291,14 +1303,26 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-tks__hint { margin: var(--sp-2); }
 .mn-tk__face--small { width: 28px; height: 28px; font-size: var(--fs-xs); }
 .mn-tok-ghost { display: flex; align-items: center; justify-content: center; border: 2px dashed var(--primary); border-radius: 50%; background: rgb(var(--shadow-rgb) / 30%); color: #fff; font-weight: 600; pointer-events: none; }
-.mn-tok-arm { position: absolute; left: 50%; top: var(--sp-2); transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: var(--sp-2); max-width: calc(100% - 16px); padding: var(--sp-1) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-2); white-space: nowrap; }
+.mn-tok-arm { position: absolute; left: 50%; top: 50px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: var(--sp-2); width: max-content; max-width: calc(100% - 16px); padding: var(--sp-1) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-2); white-space: nowrap; }
+.mn-tok-arm__text { display: inline-flex; min-width: 0; }
+.mn-tok-arm__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mn-tok-arm small { color: var(--text2); }
+.mn-tok-arm .trpg-btn { flex: none; }
 
 /* P8-6A 棋子快捷栏：高度跟内容走 */
 .mn-tkbench { flex: none; height: auto; }
 .mn-tkbench.is-folded { height: 30px; }
 .mn-tkbench__body.mn-bench__body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
-.mn-tkbench__body .is-on { border-color: var(--primary); color: var(--primary-text); }
-.mn-tkbench__hp { flex-basis: 100%; max-width: 320px; }
+/* 一行图标按钮：上图标、下小字；开着的换底色和图标，不只靠颜色 */
+.mn-tkbench__body.mn-bench__body { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; }
+.mn-tkbtn { flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 48px; min-height: 40px; padding: 2px 6px; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--text); font: inherit; font-size: 11px; white-space: nowrap; cursor: pointer; }
+.mn-tkbtn:hover:not(:disabled) { background: var(--bg-hover); }
+.mn-tkbtn:disabled { opacity: 0.55; cursor: default; }
+.mn-tkbtn.is-on { border-color: var(--primary); background: var(--primary-tint); color: var(--primary-text); font-weight: var(--fw-semibold); }
+.mn-shell[data-tier='narrow'] .mn-tkbtn span { display: none; }
+.mn-shell[data-tier='narrow'] .mn-tkbtn { min-width: 36px; }
+@media (pointer: coarse) { .mn-tkbtn { min-width: 44px; min-height: 44px; } }
+.mn-tkbench__pop { z-index: 100003; box-sizing: border-box; width: min(260px, calc(100vw - 16px)); padding: var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text); box-shadow: var(--shadow-2); font-size: var(--fs-sm); }
 .mn-tk__skin { position: relative; flex: none; padding: 0; border: 0; background: transparent; color: var(--text); cursor: pointer; }
 .mn-tk__skin > svg { position: absolute; right: -2px; bottom: -2px; padding: 2px; border-radius: 50%; background: var(--surface); }
 .mn-tkbench__select.trpg-input { width: auto; min-height: 0; }

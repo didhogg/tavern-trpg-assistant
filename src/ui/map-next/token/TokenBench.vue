@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 棋子的底部快捷栏（P8-6A §5.4①）：和工具工作台同一套外壳、同一个停靠位；真工具开着时让给工具，不把棋子塞进 tools.active。
-import { computed, ref, watch } from 'vue'
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
+import { computed, inject, ref, watch } from 'vue'
 import { activeRows } from '../../../core/status'
 import { useMapStore } from '../../../stores/map'
 import { useMapTokensStore } from '../../../stores/map-tokens'
@@ -14,6 +15,7 @@ import { useTokenStatus } from './use-token-status'
 /** pane = 放在右栏里那一份（多选用），不带收起。 */
 defineProps<{ float?: boolean; pane?: boolean }>()
 const map = useMapStore(), tokens = useMapTokensStore(), roster = useRosterStore()
+const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
 if (!roster.rows.length && !roster.loading) void roster.load()
 
 const many = computed(() => tokens.members.length >= 2)
@@ -48,17 +50,23 @@ function close(): void { if (many.value) tokens.clearMulti(); else map.clearSele
     </header>
     <div v-if="!folded || pane" class="mn-bench__body mn-tkbench__body">
       <template v-if="one">
-        <button v-if="hp" type="button" class="trpg-btn trpg-btn--small" :aria-expanded="hpOpen" data-testid="token-bench-hp" @click="hpOpen = !hpOpen">生命 {{ hp.value }}/{{ hp.max }}</button>
-        <button v-if="!ro" type="button" class="trpg-btn trpg-btn--small" data-testid="token-bench-status" :title="marks.map((r) => r.name).join('、')" @click="openStatusPicker(target())">状态{{ marks.length ? ` ${marks.length}` : "" }}</button>
+        <PopoverRoot v-if="hp" v-model:open="hpOpen">
+          <PopoverTrigger as-child>
+            <button type="button" class="mn-tkbtn" :aria-label="`生命 ${hp.value}/${hp.max}`" :title="`生命 ${hp.value}/${hp.max}`" data-testid="token-bench-hp"><Icon name="heart" :size="18" /><span>{{ hp.value }}/{{ hp.max }}</span></button>
+          </PopoverTrigger>
+          <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
+            <PopoverContent class="mn-tkbench__pop" side="top" :side-offset="6" :collision-padding="8" data-testid="token-bench-hp-pop"><TokenHp :scene="one.scene" :id="one.id" /></PopoverContent>
+          </PopoverPortal>
+        </PopoverRoot>
+        <button v-if="!ro" type="button" class="mn-tkbtn" :aria-label="marks.length ? `状态：${marks.map((r) => r.name).join('、')}` : '状态'" :title="marks.map((r) => r.name).join('、') || '状态'" data-testid="token-bench-status" @click="openStatusPicker(target())"><Icon name="tag" :size="18" /><span>{{ marks.length ? `状态 ${marks.length}` : '状态' }}</span></button>
       </template>
       <select v-if="many && tokens.manyFree" class="trpg-input mn-tkbench__select" aria-label="态度" value="" :disabled="ro" @change="tokens.dispositionMany(Number(($event.target as HTMLSelectElement).value)); ($event.target as HTMLSelectElement).value = ''"><option value="" disabled>态度…</option><option :value="1">友善</option><option :value="0">中立</option><option :value="-1">敌对</option><option :value="-2">未知</option></select>
-      <button v-if="!many || tokens.manyFree" type="button" class="trpg-btn trpg-btn--small" :class="{ 'is-on': secret }" :aria-pressed="secret" :disabled="ro" data-testid="token-bench-secret" @click="toggleSecret">秘密</button>
-      <button type="button" class="trpg-btn trpg-btn--small" :class="{ 'is-on': locked }" :aria-pressed="locked" :disabled="ro" data-testid="token-bench-lock" @click="toggleLock">锁定</button>
-      <button v-if="one && !one.flags.personId" type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-bench-copy" @click="tokens.duplicate(one.scene, one.id)">复制</button>
-      <button v-if="many && tokens.multiTeam" type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-bench-fold" @click="tokens.foldMulti()">收拢</button>
-      <button v-if="many && tokens.multiTeam" type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-bench-remove" @click="remove">撤下</button>
-      <button v-if="!many || tokens.manyFree" type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-bench-remove" @click="remove">{{ removeWord }}</button>
-      <div v-if="hpOpen && one" class="mn-tkbench__hp"><TokenHp :scene="one.scene" :id="one.id" /></div>
+      <button v-if="!many || tokens.manyFree" type="button" class="mn-tkbtn" :class="{ 'is-on': secret }" :aria-pressed="secret" aria-label="秘密" :title="secret ? '现在是秘密，点一下取消' : '设为秘密'" :disabled="ro" data-testid="token-bench-secret" @click="toggleSecret"><Icon :name="secret ? 'eye-slash' : 'eye'" :size="18" /><span>秘密</span></button>
+      <button type="button" class="mn-tkbtn" :class="{ 'is-on': locked }" :aria-pressed="locked" aria-label="锁定" :title="locked ? '位置锁着，点一下解开' : '锁定位置'" :disabled="ro" data-testid="token-bench-lock" @click="toggleLock"><Icon :name="locked ? 'lock' : 'lock-open'" :size="18" /><span>锁定</span></button>
+      <button v-if="one && !one.flags.personId" type="button" class="mn-tkbtn" aria-label="复制" title="复制一枚" :disabled="ro" data-testid="token-bench-copy" @click="tokens.duplicate(one.scene, one.id)"><Icon name="copy" :size="18" /><span>复制</span></button>
+      <button v-if="many && tokens.multiTeam" type="button" class="mn-tkbtn" aria-label="收拢" title="收拢" :disabled="ro" data-testid="token-bench-fold" @click="tokens.foldMulti()"><Icon name="users" :size="18" /><span>收拢</span></button>
+      <button v-if="many && tokens.multiTeam" type="button" class="mn-tkbtn" aria-label="撤下" title="撤下" :disabled="ro" data-testid="token-bench-remove" @click="remove"><Icon name="sign-out" :size="18" /><span>撤下</span></button>
+      <button v-if="!many || tokens.manyFree" type="button" class="mn-tkbtn" :aria-label="removeWord" :title="removeWord" :disabled="ro" data-testid="token-bench-remove" @click="remove"><Icon :name="removeWord === '撤下' ? 'sign-out' : 'trash'" :size="18" /><span>{{ removeWord }}</span></button>
     </div>
   </section>
 </template>

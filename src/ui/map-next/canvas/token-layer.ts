@@ -186,7 +186,17 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     const cancel = document.createElement('button')
     cancel.type = 'button'; cancel.className = 'trpg-btn trpg-btn--small'; cancel.textContent = '取消'
     cancel.addEventListener('click', () => { armed.value = null })
-    banner.append(`轻点地图放下「${a.label}」`, cancel)
+    // 画布窄时字缩短；名字太长用省略号，[取消] 一直看得见。按住 Alt 临时反过来吸附
+    const narrow = root.clientWidth < 520, text = document.createElement('span'), name = document.createElement('span'), tail = document.createElement('span')
+    text.className = 'mn-tok-arm__text'; name.className = 'mn-tok-arm__name'; name.textContent = a.label; tail.textContent = '」'
+    text.append(narrow ? '点地图放下「' : '轻点地图放下「', name, tail)
+    banner.append(text)
+    if (!narrow && tools.snapAvail && matchMedia('(pointer: fine)').matches) {
+      const alt = document.createElement('small')
+      alt.textContent = tools.snapOn ? '按住 Alt 不吸附' : '按住 Alt 吸附网格'
+      banner.append(alt)
+    }
+    banner.append(cancel)
     banner.addEventListener('pointerdown', (e) => e.stopPropagation())
     root.append(banner)
   }
