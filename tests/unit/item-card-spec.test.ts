@@ -39,3 +39,110 @@ describe('法术卡登记', () => {
     expect(MENU_OFF.weapon).toBeUndefined()
   })
 })
+
+// 第 2 批第 2 步：六类物品登记表（按官方页画没画这一格筛字段，always 照样摆，空栏连标题不出现；小窗 quick）。
+import { DETAIL_SECTIONS, quickSections, sectionOpen } from '../../src/ui/person/item-card-spec'
+import type { SectionProbe } from '../../src/ui/person/item-card-spec'
+
+describe('六类物品登记表', () => {
+  const probe = (shown: string[], noChoice: string[] = []): SectionProbe => ({
+    onPage: (path) => shown.includes(path),
+    hasChoices: (path) => !noChoice.includes(path),
+  })
+  const sections = (type: string, system: Record<string, unknown>, shown: string[], noChoice?: string[]) => visibleSections(type, system, null, probe(shown, noChoice))
+  const titles = (type: string, system: Record<string, unknown>, shown: string[], noChoice?: string[]) => sections(type, system, shown, noChoice).map((s) => s.title)
+  const pathsOf = (type: string, system: Record<string, unknown>, shown: string[], title: string, noChoice?: string[]) => sections(type, system, shown, noChoice).find((s) => s.title === title)?.paths
+
+  it('盾牌：有护甲值和力量要求、没有敏捷上限；魔法栏默认折起', () => {
+    const shown = ['type.value', 'type.baseItem', 'proficient', 'properties', 'armor.value', 'strength', 'identifier']
+    expect(titles('equipment', {}, shown)).toEqual(['装备', '护甲', '魔法、同调与次数', '高级（内部编号，一般不用改）'])
+    expect(pathsOf('equipment', {}, shown, '护甲')).toEqual(['armor.value', 'strength'])
+    const magic = sections('equipment', {}, shown).find((s) => s.title === '魔法、同调与次数')!
+    expect(magic.paths).toEqual(['rarities', 'attunement', 'armor.magicalBonus', 'uses.max', 'uses.recovery'])
+    expect(sectionOpen(magic, probe(shown))).toBe(false)
+  })
+
+  it('戒指：官方页没有护甲值，护甲栏整栏不出现，魔法栏默认展开', () => {
+    const shown = ['type.value', 'type.baseItem', 'proficient', 'properties', 'identifier']
+    expect(titles('equipment', {}, shown)).toEqual(['装备', '魔法、同调与次数', '高级（内部编号，一般不用改）'])
+    const magic = sections('equipment', {}, shown).find((s) => s.title === '魔法、同调与次数')!
+    expect(sectionOpen(magic, probe(shown))).toBe(true)
+  })
+
+  it('药水：没有弹药伤害栏；次数与魔法栏的字段照样摆出来', () => {
+    const shown = ['type.value', 'type.subtype', 'properties', 'identifier']
+    expect(titles('consumable', {}, shown)).toEqual(['消耗品', '次数', '魔法与同调', '高级（内部编号，一般不用改）'])
+    expect(pathsOf('consumable', {}, shown, '次数')).toEqual(['uses.max', 'uses.recovery', 'uses.autoDestroy'])
+    expect(pathsOf('consumable', {}, shown, '魔法与同调')).toEqual(['rarities', 'attunement', 'magicalBonus'])
+  })
+
+  it('毒药：细分类有选项时留下；宝石（战利品）没有细分类也不摆属性', () => {
+    const shown = ['type.value', 'type.subtype', 'properties', 'identifier']
+    expect(pathsOf('consumable', {}, shown, '消耗品', ['type.subtype'])).not.toContain('type.subtype')
+    expect(pathsOf('consumable', {}, shown, '消耗品')).toContain('type.subtype')
+    const gemShown = ['type.value', 'identifier']
+    expect(titles('loot', {}, gemShown)).toEqual(['战利品', '高级（内部编号，一般不用改）'])
+    expect(pathsOf('loot', {}, gemShown, '战利品')).toEqual(['type.value', 'rarities'])
+  })
+
+  it('弹药：没勾弹药类属性就没有弹药类型；有弹药类型时射程栏仍只在有射程字段时出现', () => {
+    const base = ['type.value', 'type.baseItem', 'proficient', 'mastery', 'properties', 'damage.base.number', 'damage.base.denomination', 'damage.base.bonus', 'identifier']
+    expect(pathsOf('weapon', {}, base, '弹药与射程')).toBeUndefined()
+    expect(pathsOf('weapon', {}, [...base, 'ammunition.type'], '弹药与射程')).toEqual(['ammunition.type'])
+  })
+
+  it('长弓：伤害并成一行，射程并成一行；没有触及、没有两用伤害时不出现', () => {
+    const shown = ['type.value', 'type.baseItem', 'proficient', 'mastery', 'properties', 'ammunition.type', 'range.value', 'range.long', 'range.units',
+      'damage.base.number', 'damage.base.denomination', 'damage.base.bonus', 'damage.base.types', 'damage.base.modifiers', 'damage.base.custom.enabled', 'damage.base.custom.formula', 'identifier']
+    expect(titles('weapon', {}, shown)).toEqual(['武器', '伤害', '弹药与射程', '魔法、同调与次数', '高级（内部编号，一般不用改）'])
+    const dmg = sections('weapon', {}, shown).find((s) => s.title === '伤害')!
+    expect(dmg.rows).toEqual([{ label: '伤害', paths: ['damage.base.number', 'damage.base.denomination', 'damage.base.bonus'] }])
+    expect(pathsOf('weapon', {}, shown, '伤害')).toEqual(['damage.base.number', 'damage.base.denomination', 'damage.base.bonus', 'damage.base.types', 'damage.base.modifiers', 'damage.base.custom.enabled', 'damage.base.custom.formula'])
+    const range = sections('weapon', {}, shown).find((s) => s.title === '弹药与射程')!
+    expect(range.rows).toEqual([{ label: '射程', paths: ['range.value', 'range.long', 'range.units'] }])
+    expect(pathsOf('weapon', {}, shown, '弹药与射程')).toEqual(['ammunition.type', 'range.value', 'range.long', 'range.units'])
+  })
+
+  it('投掷匕首：有射程和伤害；没有触及/两用伤害时对应字段不摆', () => {
+    const shown = ['type.value', 'type.baseItem', 'proficient', 'mastery', 'properties', 'range.value', 'range.long', 'range.units',
+      'damage.base.number', 'damage.base.denomination', 'damage.base.bonus', 'damage.base.types', 'identifier']
+    expect(pathsOf('weapon', {}, shown, '弹药与射程')).toEqual(['range.value', 'range.long', 'range.units'])
+    expect(pathsOf('weapon', {}, shown, '伤害')).toEqual(['damage.base.number', 'damage.base.denomination', 'damage.base.bonus', 'damage.base.types'])
+    expect(titles('weapon', {}, shown)).not.toContain('两用伤害')
+  })
+
+  it('容器：容量栏一行最多装重、一行最大容积；小窗只留 quick 的几条', () => {
+    const shown = ['properties', 'capacity.count', 'capacity.weight.value', 'capacity.weight.units', 'capacity.volume.value', 'capacity.volume.units', 'identifier']
+    expect(titles('container', {}, shown)).toEqual(['容器', '容量', '魔法与同调', '高级（内部编号，一般不用改）'])
+    const cap = sections('container', {}, shown).find((s) => s.title === '容量')!
+    expect(cap.rows).toEqual([
+      { label: '最多装重', paths: ['capacity.weight.value', 'capacity.weight.units'] },
+      { label: '最大容积', paths: ['capacity.volume.value', 'capacity.volume.units'] },
+    ])
+    const quick = quickSections('container', {}, null, probe(shown))
+    expect(quick.map((s) => s.title)).toEqual(['容器', '容量', '魔法与同调'])
+    expect(quick.find((s) => s.title === '容量')!.paths).toEqual(['capacity.count', 'capacity.weight.value', 'capacity.weight.units'])
+    expect(quick.find((s) => s.title === '容量')!.rows).toEqual([{ label: '最多装重', paths: ['capacity.weight.value', 'capacity.weight.units'] }])
+  })
+
+  it('小窗 quick：武器伤害少 custom/modifiers，稀有度和已同调藏起来，高级小窗没有', () => {
+    const shown = ['type.value', 'type.baseItem', 'proficient', 'mastery', 'properties', 'ammunition.type', 'range.value', 'range.long', 'range.units', 'range.reach',
+      'damage.base.number', 'damage.base.denomination', 'damage.base.bonus', 'damage.base.types', 'damage.base.modifiers', 'damage.base.custom.enabled', 'damage.base.custom.formula',
+      'damage.versatile.number', 'damage.versatile.denomination', 'damage.versatile.bonus', 'damage.versatile.modifiers', 'damage.versatile.custom.enabled', 'damage.versatile.custom.formula', 'identifier']
+    const quick = quickSections('weapon', {}, null, probe(shown))
+    expect(quick.map((s) => s.title)).toEqual(['武器', '伤害', '两用伤害', '弹药与射程', '魔法、同调与次数'])
+    expect(quick.find((s) => s.title === '武器')!.paths).toEqual(['type.baseItem', 'properties'])
+    expect(quick.find((s) => s.title === '伤害')!.paths).toEqual(['damage.base.number', 'damage.base.denomination', 'damage.base.bonus', 'damage.base.types'])
+    expect(quick.find((s) => s.title === '两用伤害')!.paths).toEqual(['damage.versatile.number', 'damage.versatile.denomination', 'damage.versatile.bonus'])
+    expect(quick.find((s) => s.title === '魔法、同调与次数')!.paths).toEqual(['attunement', 'magicalBonus', 'uses.max', 'uses.recovery'])
+  })
+
+  it('法术、特性的登记和改之前一致', () => {
+    expect(visibleSections('spell', { properties: ['material'] }, null).map((s) => s.title)).toEqual(['法术', '材料', '施放', '准备', '高级（内部编号，一般不用改）'])
+    expect(visibleSections('feat', {}, {}).map((s) => s.title)).toEqual(['特性', '次数', '高级（内部编号，一般不用改）'])
+    expect(DETAIL_SECTIONS.feat.flatMap((s) => s.paths)).toEqual(expect.arrayContaining(['type.value', 'requirements', 'uses.max', 'uses.recovery', 'identifier']))
+    expect(DETAIL_SECTIONS.spell.flatMap((s) => s.paths)).toEqual(expect.arrayContaining(['level', 'school', 'properties', 'activation.*', 'range.*', 'duration.*', 'target.*', 'method', 'prepared', 'sourceItem', 'ability']))
+    expect(DETAIL_SECTIONS.spell.some((s) => s.quick !== undefined || s.always !== undefined || s.rows !== undefined)).toBe(false)
+    expect(DETAIL_SECTIONS.feat.some((s) => s.quick !== undefined || s.always !== undefined || s.rows !== undefined)).toBe(false)
+  })
+})
