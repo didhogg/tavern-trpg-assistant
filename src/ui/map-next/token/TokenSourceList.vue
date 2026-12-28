@@ -4,7 +4,6 @@
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import type { EntryRef } from '../../../library/scopes'
 import { findPersonToken } from '../../../core/map/token-data'
-import type { Pt } from '../../../core/map/grid'
 import { useAppStore } from '../../../stores/app'
 import { useCampaignStore } from '../../../stores/campaign'
 import { useMapStore } from '../../../stores/map'
@@ -16,6 +15,8 @@ import Icon from '../../kit/Icon.vue'
 import Segmented from '../../kit/Segmented.vue'
 import { wantTokens } from '../want-layer'
 import TokenFace from './TokenFace.vue'
+import PlaceHandle from './PlaceHandle.vue'
+import { placeSource } from './place-source'
 import { MAP_FLAG } from '../../../core/map/data'
 import { tokenLook, type TokenLook } from '../../../core/map/token-look'
 import { locateToken } from './open-token'
@@ -34,9 +35,9 @@ const match = (name: string): boolean => name.toLowerCase().includes(query.value
 
 /** 点一下：进「轻点画布放下」，窄屏顺手收起左栏。 */
 function arm(source: PlaceSource): void { armed.value = source; emit('picked') }
-const press = (e: PointerEvent, source: PlaceSource, onTap: () => void = () => arm(source)): void => { if (!ro.value) startDrag(e, source, onTap) }
+const press = (e: PointerEvent, source: () => PlaceSource, onTap?: () => void): void => { if (ro.value) return; const s = source(); startDrag(e, s, onTap ?? (() => arm(s))) }
 /** 回车 / 空格和点一下一样。 */
-const keyed = (source: PlaceSource): void => { if (!ro.value) arm(source) }
+const keyed = (source: () => PlaceSource): void => { if (!ro.value) arm(source()) }
 
 // ───── 名册 ─────
 /** 还没放上图的库条目、素材：按「本插件放的棋子」的默认样子画。 */
@@ -44,7 +45,8 @@ const plain = (name: string, src?: string): TokenLook => tokenLook({ name, textu
 const people = computed(() => roster.rows.filter((r) => !isTrashed(r) && r.category === tab.value && match(r.name)))
 const spots = computed(() => new Map(people.value.map((r) => [r.id, findPersonToken(map.wholeMap, r.id)])))
 const where = (id: string): string => { const s = spots.value.get(id); return !s ? '' : s.folded ? '收在队伍里' : s.scene === map.current?._id ? '本图' : String(map.scenes.find((x) => x._id === s.scene)?.name ?? '别的图') }
-const personSource = (id: string, name: string): PlaceSource => ({ label: name, size: Number(spots.value.get(id)?.token.width ?? 1), run: (at: Pt, snap: boolean) => tokens.placePerson(id, at, snap) })
+/** 只读、没开图时不给拖（press / keyed 先挡掉），这里取到的一定能放。 */
+const personSource = (id: string, name: string): PlaceSource => placeSource({ kind: 'actor', actor: id }, { name })!
 function tapPerson(id: string, name: string): void {
   const s = spots.value.get(id)
   if (s) { locateToken(s); emit('picked') } else arm(personSource(id, name))
@@ -81,7 +83,7 @@ const found = computed(() => { const q = query.value.trim().toLowerCase(); retur
 const shown = ref(80)
 watch([query, kind, tab], () => { shown.value = 80 })
 function scrolled(e: Event): void { const el = e.target as HTMLElement; if (el.scrollTop + el.clientHeight > el.scrollHeight - 200) { if (tab.value === 'lib') shown.value += 80; if (tab.value === 'temp') void skins.more() } }
-const entrySource = (r: LibRow): PlaceSource => ({ label: r.name, size: r.size, run: (at: Pt, snap: boolean) => tokens.placeEntry(r.ref, r.name, at, snap) })
+const entrySource = (r: LibRow): PlaceSource => placeSource({ kind: 'entry', ...r.ref }, { name: r.name, size: r.size })!
 
 // ───── 临时 ─────
 const skins = useBrowse({ tab: computed(() => 'token') as never, scope: 'token-source' })
@@ -117,8 +119,8 @@ const onMapCount = computed(() => (map.current?.tokens as unknown[] | undefined)
 
     <div class="mn-tks__list" data-testid="token-source-list" @scroll.passive="scrolled">
       <template v-if="tab === 'npc' || tab === 'enemy'">
-        <button v-for="r in people" :key="r.id" type="button" class="mn-tks__row" :disabled="ro" data-testid="token-source-person" @pointerdown="press($event, personSource(r.id, r.name), () => tapPerson(r.id, r.name))" @keydown.enter.prevent="tapPerson(r.id, r.name)" @dragstart.prevent>
-          <TokenFace :look="tokens.personLook(r.id)" /><span class="mn-tks__name">{{ r.name }}</span><span class="mn-tk-muted">{{ where(r.id) }}</span>
+        <button v-for="r in people" :key="r.id" type="button" class="mn-tks__row" :disabled="ro" data-testid="token-source-person" @pointerdown="press($event, () => personSource(r.id, r.name), () => tapPerson(r.id, r.name))" @keydown.enter.prevent="tapPerson(r.id, r.name)" @dragstart.prevent>
+          <PlaceHandle><TokenFace :look="tokens.personLook(r.id)" /></PlaceHandle><span class="mn-tks__name">{{ r.name }}</span><span class="mn-tk-muted">{{ where(r.id) }}</span>
         </button>
         <p v-if="!people.length" class="mn-tk-muted mn-tks__hint">{{ roster.loading ? '正在读…' : query ? '没有找到。' : `名册里还没有${tab === 'npc' ? ' NPC' : '敌人'}。` }} <button v-if="!roster.loading && !query" type="button" class="mn-link" @click="ui.go('people')">去人物页</button></p>
       </template>
@@ -126,16 +128,16 @@ const onMapCount = computed(() => (map.current?.tokens as unknown[] | undefined)
         <Segmented v-model="kind" label="类别" :options="kinds" />
         <p v-if="failed" role="alert">资料没读出来：{{ failed }}</p>
         <p v-else-if="loading" class="mn-tk-muted" aria-busy="true">正在读资料…</p>
-        <button v-for="r in found.slice(0, shown)" :key="r.key" type="button" class="mn-tks__row" :disabled="ro" data-testid="token-source-entry" @pointerdown="press($event, entrySource(r))" @keydown.enter.prevent="keyed(entrySource(r))" @dragstart.prevent>
-          <TokenFace :look="plain(r.name)" /><span class="mn-tks__name">{{ r.name }}</span><span class="mn-tk-muted">{{ r.note }}</span>
+        <button v-for="r in found.slice(0, shown)" :key="r.key" type="button" class="mn-tks__row" :disabled="ro" data-testid="token-source-entry" @pointerdown="press($event, () => entrySource(r))" @keydown.enter.prevent="keyed(() => entrySource(r))" @dragstart.prevent>
+          <PlaceHandle :entry="r.ref" :name="r.name" /><span class="mn-tks__name">{{ r.name }}</span><span class="mn-tk-muted">{{ r.note }}</span>
         </button>
         <p v-if="!loading && !failed && !found.length" class="mn-tk-muted mn-tks__hint">没有找到。</p>
       </template>
       <template v-else>
-        <button type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-source-blank" @pointerdown="press($event, blank)" @keydown.enter.prevent="keyed(blank)">＋ 新建空白临时棋子</button>
+        <button type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-source-blank" @pointerdown="press($event, () => blank)" @keydown.enter.prevent="keyed(() => blank)">＋ 新建空白临时棋子</button>
         <p v-if="failed || skins.error.value" role="alert">{{ failed || skins.error.value }}</p>
         <div class="mn-tks__grid">
-          <button v-for="it in skins.items.value" :key="it.key" type="button" class="mn-tks__skin" :disabled="ro || !!it.disabled" :title="it.name" data-testid="token-source-skin" @pointerdown="press($event, skinSource(it))" @keydown.enter.prevent="keyed(skinSource(it))" @dragstart.prevent>
+          <button v-for="it in skins.items.value" :key="it.key" type="button" class="mn-tks__skin" :disabled="ro || !!it.disabled" :title="it.name" data-testid="token-source-skin" @pointerdown="press($event, () => skinSource(it))" @keydown.enter.prevent="keyed(() => skinSource(it))" @dragstart.prevent>
             <TokenFace big :look="plain(it.name, it.srcs[0])" :copy="it.copy" /><span>{{ it.name }}</span>
           </button>
         </div>

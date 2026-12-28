@@ -1317,3 +1317,9 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-party__face .mn-tk__face { width: 34px; height: 34px; }
 .mn-tk__face { position: relative; box-sizing: border-box; border: 2px solid transparent; overflow: hidden; }
 .mn-tk__face video { display: block; }
+
+/* 能拖到图上的行（P8-6A §5.9）：拖动点一直在、浅色，指上去变深 */
+.mn-place { display: inline-flex; align-items: center; gap: 2px; flex: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+.mn-place__grip { color: var(--text3); opacity: .6; }
+.tv-row:hover .mn-place__grip, .mn-tks__row:hover .mn-place__grip { opacity: 1; color: var(--text); }
+.rl .tv-row:has(.mn-place) .tv-name { cursor: grab; }

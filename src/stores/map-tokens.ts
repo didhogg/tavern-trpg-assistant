@@ -174,7 +174,8 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   const dispositionOf = (actorId: string): number => ({ party: 1, npc: 0, enemy: -1 })[rowOf(actorId)?.category ?? 'npc'] ?? 0
 
   /** 名册人物：图上已经有 = 搬过来（同一枚），没有才新建。交回棋子编号。 */
-  async function placePerson(actorId: string, at: Point, snap = true): Promise<string | null> {
+  /** open = 放完选中它（左栏放的照旧选中；右栏放的停在原来那一页）。 */
+  async function placePerson(actorId: string, at: Point, snap = true, open = true): Promise<string | null> {
     const scene = map.current?._id, level = map.level?._id
     if (!scene) return null
     const found = findPersonToken(map.wholeMap, actorId), name = personName(actorId) ?? '人物'
@@ -184,7 +185,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
       const moved = found.scene === scene
         ? await commit(`已把「${name}」搬过来`, [{ scene, id, token }])
         : await commit(`已把「${name}」搬过来`, [{ scene: found.scene, id, token: null }, { scene, id, token }], moveLinks(map.wholeMap, tokenRef(found.scene, id), tokenRef(scene, id)))
-      if (moved) map.openThing(`tokens:${id}`)
+      if (moved && open) map.openThing(`tokens:${id}`)
       return moved ? id : null
     }
     const box = await freshPerson(actorId)
@@ -193,13 +194,15 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
       const token = { ...found.token, ...placeAt(scene, at, boxOf(found.token), snap) }
       const step = takeOut(map.wholeMap, [actorId], { scene, ...(level ? { level } : {}), token })
       try { await map.writeParty(step, `已放下「${name}」`) } catch (e) { toast.error(`没改成：${said(e)}`); return null }
-      map.openThing(`tokens:${token._id}`)
+      if (open) map.openThing(`tokens:${token._id}`)
       return token._id
     }
     try { assertPersonFree(map.wholeMap, actorId) } catch (e) { toast.info(said(e)); return null }
     const token = { ...box, ...placeAt(scene, at, boxOf(box), snap), ...(level ? { level } : {}) }
     const id = token._id
-    return (await commit(`已放上「${name}」`, [{ scene, id, token }])) ? (map.openThing(`tokens:${id}`), id) : null
+    if (!(await commit(`已放上「${name}」`, [{ scene, id, token }]))) return null
+    if (open) map.openThing(`tokens:${id}`)
+    return id
   }
   /** 给人物做一枚新棋子（位置另定）。 */
   async function freshPerson(actorId: string): Promise<TokenDoc> {
@@ -272,8 +275,13 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
       return path ? images.urls(ref.set, /^https?:/.test(path) ? { type: 'external', url: path } : { type: 'internal', path })[0] ?? '' : ''
     } catch (e) { console.warn('[trpg-assistant] 棋子图地址没算出来', e); return '' }
   }
+  /** 还没放的资料条目：占几格、作者的棋子图（画拖动用的圆棋子和落位框）。 */
+  async function entryFacts(ref: EntryRef): Promise<{ size: number; art: string } | null> {
+    const item = await entryItem(ref)
+    return item && specs.value ? { size: specs.value.stats(item).size ?? 1, art: await entryArt(ref, item) } : null
+  }
   /** 资料库直拖：每拖一次一枚，名字自动编号，起始血量等按规则体系登记的读。 */
-  async function placeEntry(ref: EntryRef, label: string, at: Point, snap = true): Promise<string | null> {
+  async function placeEntry(ref: EntryRef, label: string, at: Point, snap = true, open = true): Promise<string | null> {
     const scene = map.current?._id, level = map.level?._id, spec = specs.value
     if (!scene || !spec) return null
     let item: Row | null
@@ -282,7 +290,9 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     const id = docId(), name = numberedName(map.wholeMap, ref, label), src = item ? await entryArt(ref, item) : ''
     const runtime: TokenRuntime = { ...(stats.hp !== undefined ? { hp: { value: stats.hp, max: stats.hp } } : {}), ...(stats.ac !== undefined ? { ac: stats.ac } : {}), ...(stats.speed ? { speed: stats.speed } : {}) }
     const token = newToken({ id, name, ...placeAt(scene, at, box, snap), ...box, level, src, disposition: spec.entries.find((e) => e.prop === ref.prop)?.disposition ?? 0, flags: { entryRef: { set: ref.set, prop: ref.prop, hash: ref.hash }, ...(Object.keys(runtime).length ? { runtime } : {}) } })
-    return (await commit(`已放上「${name}」`, [{ scene, id, token }])) ? (map.openThing(`tokens:${id}`), id) : null
+    if (!(await commit(`已放上「${name}」`, [{ scene, id, token }]))) return null
+    if (open) map.openThing(`tokens:${id}`)
+    return id
   }
   async function placeBlank(at: Point, src = '', snap = true): Promise<string | null> {
     const scene = map.current?._id, level = map.level?._id
@@ -464,5 +474,5 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     ]
   }
 
-  return { applyLook, restoreLook, lookOf, personLook, avatarOf, personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, stateFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, hpOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
+  return { entryFacts, applyLook, restoreLook, lookOf, personLook, avatarOf, personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, stateFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, hpOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
 })

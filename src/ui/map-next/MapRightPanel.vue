@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 右栏 / 极窄下栏里的内容（设计 D01、D20、§4.5）：队伍卡永远在最上面，选没选东西都是完整的一张；它下面平时 = 附近区，点了画布上的对象 = 对象详情顶替附近区（点空白 / [×] 回来）。
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
 import { useMapStore } from '../../stores/map'
 import { usePickStore } from '../../stores/pick'
 import BatchPage from './BatchPage.vue'
@@ -12,8 +12,11 @@ import PartyCard from './PartyCard.vue'
 import PickSubject from './PickSubject.vue'
 import TokenBench from './token/TokenBench.vue'
 import { useMapTokensStore } from '../../stores/map-tokens'
+import { MAP_PANE } from './token/place-source'
 
-defineProps<{ mode: 'none' | 'blank' | 'base' }>()
+const props = defineProps<{ mode: 'none' | 'blank' | 'base'; /** 放在极窄下栏里。 */ sheet?: boolean }>()
+// 右栏里的【关联】【笔记】能把东西拖上图（P8-6A §5.9）；别的页面没有这个记号
+provide(MAP_PANE, { sheet: !!props.sheet })
 const map = useMapStore(), tokens = useMapTokensStore(), pick = usePickStore()
 /** 选中的是哪一种，由 store 一处定。 */
 const what = computed(() => map.paneOf(map.selected))

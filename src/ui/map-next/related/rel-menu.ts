@@ -15,8 +15,12 @@ export function toOf(i: LinkItem): RelTo | null {
   const k = parseKey(i.key)
   return !k || k.kind === 'note' || k.kind === 'page' || k.kind === 'ext' ? null : k
 }
-/** why = 不能改的原因（只读窗口）；空串 = 能改。 */
-export function relMenu(i: LinkItem, why: string): MenuItem[] {
+/** why = 不能改的原因（只读窗口）；空串 = 能改。place = 这一行能放到图上（菜单第一项）。 */
+export function relMenu(i: LinkItem, why: string, place = false): MenuItem[] {
+  const first: MenuItem[] = place ? [{ key: 'place', label: '放到图上' }] : []
+  return [...first, ...editMenu(i, why)]
+}
+function editMenu(i: LinkItem, why: string): MenuItem[] {
   if (isNoteLink(i)) return []
   const no = why ? { disabled: true, reason: why } : {}
   if (i.added) return [{ key: 'say', label: '改说明', keys: 'F2', typing: true, ...no }, { key: 'secret', label: '设为秘密', checked: !!i.added.secret, ...no }, { key: 'delete', label: '去掉', keys: 'Delete', danger: true, sep: true, ...no }]

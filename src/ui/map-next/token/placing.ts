@@ -51,6 +51,8 @@ export function startDrag(down: PointerEvent, source: PlaceSource, onTap: () => 
     if (e && e.pointerId !== down.pointerId) return
     window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); window.removeEventListener('keydown', key, true)
     drop()
+    // 拖过了就不再当一次点击（名字、药丸上的点击是「打开资料」）
+    if (on) { const eat = (c: Event): void => { c.stopPropagation(); c.preventDefault() }; window.addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => window.removeEventListener('click', eat, true), 0) }
     if (!e || e.type !== 'pointerup') return
     if (!on) { if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) onTap(); return }
     if (stage && inside(e)) void source.run(stage.fromScreen(stage.rel(e)), tools.snapOn && !e.altKey)
