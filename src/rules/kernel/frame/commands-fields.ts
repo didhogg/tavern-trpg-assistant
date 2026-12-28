@@ -65,16 +65,21 @@ export function fieldText(v: unknown): FrameText | null {
 const labelled = (table: any): Array<[string, unknown]> => Object.entries<any>(table ?? {}).map(([v, x]) => [v, typeof x === 'string' ? x : x?.label ?? x?.name ?? v])
 /** 基础物品选项（官方物品页 _getBaseItemOptions）：这类物品的官方基础物品键 → 作者编号（baseItemIds，和特质页同一份），名字走显示出口按作者编号取本战役语言。进窗口前先备好（fieldInfo）。 */
 let baseIdsNow = new Map<string, AuthorId>()
-function baseItemOptions(doc: any): Array<[string, unknown]> {
+function baseItemOptions(doc: any, cell?: FormCell): Array<[string, unknown]> {
   const C = g.CONFIG.DND5E
   const table = doc?.type === 'equipment' ? { ...C.armorIds, ...C.shieldIds } : C[`${doc?.type}Ids`]
   if (!table || typeof table !== 'object') return []
-  const rows = Object.keys(table).filter((key) => baseIdsNow.has(key)).map((key): [string, unknown] => [key, named(key, baseIdsNow.get(key)!)])
+  let rows = Object.keys(table).filter((key) => baseIdsNow.has(key)).map((key): [string, unknown] => [key, named(key, baseIdsNow.get(key)!)])
+  // 官方页 _getBaseItemOptions 按这件物品的细分类只列同类的：官方页拼出来的选项就是这一份清单，有就以它为准筛一遍（名字仍走作者编号取中文）
+  if (cell?.options?.length) {
+    const allow = new Set(cell.options.map(([value]) => value))
+    rows = rows.filter(([key]) => allow.has(String(key)))
+  }
   if (!rows.length) return []
   const own = String(doc?.system?._source?.type?.baseItem ?? doc?.system?.type?.baseItem ?? '')
   return [['', 'DND5E.None'], ...(own && !(own in table) ? [[own, own] as [string, unknown]] : []), ...rows]
 }
-const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string, doc?: any) => Array<[string | number, unknown]> }> = [
+const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string, doc?: any, cell?: FormCell) => Array<[string | number, unknown]> }> = [
   // base-config-sheet：advantageModeOptions
   { path: /\.roll\.mode$/, options: () => [[-1, 'DND5E.Disadvantage'], [0, 'DND5E.Normal'], [1, 'DND5E.Advantage']] },
   // ability-config：豁免只有不熟练 / 熟练两档
@@ -99,7 +104,7 @@ const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string, doc?: any) =>
   // 物品自己的次数恢复（system.uses.recovery 一行一条）：周期 / 方式和动作里的同一份官方表
   { path: /^system\.uses\.recovery\.period$/, options: () => recoveryPeriodOptions() },
   { path: /^system\.uses\.recovery\.type$/, options: () => recoveryTypeOptions() },
-  { path: /^system\.type\.baseItem$/, options: (_p, doc) => baseItemOptions(doc) },
+  { path: /^system\.type\.baseItem$/, options: (_p, doc, cell) => baseItemOptions(doc, cell) },
   // 武器弹药类型：官方武器详情模板 details-weapon.hbs 用 CONFIG.consumableTypes.ammo.subtypes 当选项
   { path: /^system\.ammunition\.type$/, options: () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.consumableTypes?.ammo?.subtypes)] },
   { path: /^system\.attunement$/, options: () => [['', 'DND5E.AttunementNone'], ...labelled(g.CONFIG.DND5E.attunementTypes)] },
@@ -166,6 +171,9 @@ const PARTIAL_LABELS: Array<{ path: RegExp; key: string }> = [
   { path: /^system\.uses\.max$/, key: 'DND5E.USES.FIELDS.uses.max.label' },
   { path: /^system\.uses\.spent$/, key: 'DND5E.USES.FIELDS.uses.spent.label' },
   { path: /^system\.uses\.recovery$/, key: 'DND5E.USES.FIELDS.uses.recovery.label' },
+  { path: /^system\.(?:activities\.[^.]+\.)?uses\.recovery\.period$/, key: 'DND5E.USES.FIELDS.uses.recovery.FIELDS.period.label' },
+  { path: /^system\.(?:activities\.[^.]+\.)?uses\.recovery\.type$/, key: 'DND5E.USES.FIELDS.uses.recovery.FIELDS.type.label' },
+  { path: /^system\.(?:activities\.[^.]+\.)?uses\.recovery\.formula$/, key: 'DND5E.USES.FIELDS.uses.recovery.FIELDS.formula.label' },
   { path: new RegExp(`${DMG}\\.number$`), key: 'DND5E.Number' },
   { path: new RegExp(`${DMG}\\.denomination$`), key: 'DND5E.Die' },
   { path: new RegExp(`${DMG}\\.bonus$`), key: 'DND5E.Bonus' },
@@ -207,9 +215,9 @@ let formNow: OfficialForm = new Map()
 const officialChoices = (cell: FormCell | undefined): Array<{ value: string; label: FrameText }> | undefined =>
   cell?.options?.length ? cell.options.map(([value, label]) => ({ value, label: label ? systemText(label) : asData(value) })) : undefined
 const officialLabel = (cell: FormCell | undefined): FrameText | null => (cell?.label ? systemText(cell.label) : null)
-const registered = (path: string, doc?: any): Array<{ value: string; label: FrameText }> | undefined => {
+const registered = (path: string, doc?: any, cell?: FormCell): Array<{ value: string; label: FrameText }> | undefined => {
   const hit = FIELD_OPTIONS.find((r) => r.path.test(path))
-  const opts = hit?.options(path, doc)
+  const opts = hit?.options(path, doc, cell)
   if (!opts?.length) return undefined
   return opts.map(([value, label]) => ({ value: String(value), label: (typeof label === 'string' ? fieldText(label) : isFrameText(label) ? label : null) ?? asData(String(value)) }))
 }
@@ -284,9 +292,9 @@ function node(field: any, path: string, source: any, depth: number, doc: any): F
     const fields = recordFields(field.element.fields, '', path, doc)
     if (!fields.length) return null
     const onPage = pageHas(path, doc)
-    return { ...base, kind: 'records', fields, ...(activityRef(path) ? { keepOrder: true } : {}), ...(onPage !== undefined ? { onPage } : {}), blank: field.element.getInitialValue?.() ?? {}, value: (Array.isArray(source) ? source : []).map((r: any) => JSON.parse(JSON.stringify(r))) }
+    return { ...base, kind: 'records', fields, ...(activityRef(path) || path === 'system.uses.recovery' ? { keepOrder: true } : {}), ...(onPage !== undefined ? { onPage } : {}), blank: field.element.getInitialValue?.() ?? {}, value: (Array.isArray(source) ? source : []).map((r: any) => JSON.parse(JSON.stringify(r))) }
   }
-  const extra = registered(path, doc) ?? officialChoices(cell)
+  const extra = registered(path, doc, cell) ?? officialChoices(cell)
   const kind = extra && field instanceof F.SetField ? 'multi' : extra && (field instanceof F.StringField || field instanceof F.NumberField) ? 'select' : kindOf(field)
   if (!kind) return null
   // 官方不存的字段（persisted: false）是算出来的：只读，值取算好的

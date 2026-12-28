@@ -103,6 +103,7 @@ describe('自定义物品：窗口状态与防重复', () => {
     expect(loot.draft).toHaveBeenCalledWith({ type: 'loot' }, {})
     expect(loot.state.kind).toBe('loot')
     expect(loot.state.subtype).toBe('')
+    expect(loot.state.subtypeLabel).toBe('')
     expect(loot.state.subtypeOptions[0]).toEqual({ value: '', label: '不选' })
     stop?.(); stop = null
     const weapon = mountNewItem({ type: 'weapon' })

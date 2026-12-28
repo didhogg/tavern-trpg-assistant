@@ -75,7 +75,7 @@ export function buildNewItemData(f: NewItemFormState): { name: string; type: str
 // 自定义物品小窗（第 2 批）：大类 + 细分类，按类型的设置直接嵌 FieldEditor（同一份登记表、同一个字段编辑器）；
 // 只填名字就能加；能从现成物品改、去资料库新建，返回时填的还在；关窗问一句，加入一次一条撤销。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方物品数据与字段表没有类型声明 */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { ShownField, ShownFieldInfo } from '../../../rules/kernel/people'
 import { usePersonStore } from '../../../stores/person'
 import { useModalStore } from '../../../stores/modal'
@@ -111,7 +111,7 @@ const rarity = ref('')
 const weight = ref<number | string>('')
 const price = ref<number | string>('')
 const desc = ref('')
-const info = ref<ShownFieldInfo | null>(null)
+const info = shallowRef<ShownFieldInfo | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
 const busy = ref(false)
@@ -143,7 +143,7 @@ const subtypeOptions = computed(() => {
   if (!base.length) return []
   return kind.value === 'weapon' ? base : [{ value: '', label: '不选' }, ...base]
 })
-const subtypeLabel = computed(() => subtypeOptions.value.find((o) => o.value === subtype.value)?.label ?? '')
+const subtypeLabel = computed(() => (subtype.value ? subtypeOptions.value.find((o) => o.value === subtype.value)?.label ?? '' : ''))
 const rarityOptions = computed(() => [{ value: '', label: '无' }, ...(rarityLeaf.value?.choices ?? []).map((c) => ({ value: String(c.value), label: String(c.label) }))])
 const sections = computed(() => quickSections(kind.value, {}, null))
 const weightUnit = computed(() => named(person.glossary, 'weightUnits', 'lb'))
