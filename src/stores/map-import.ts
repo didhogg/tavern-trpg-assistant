@@ -17,6 +17,7 @@ import type { HostHint } from '../core/map/content/relate-tables'
 import { buildPlan } from '../core/map/content/build-tree'
 import { prepareInputs } from '../core/map/content/archive'
 import { analyzeFoundry, selectDocuments, type FoundryPackage } from '../core/map/content/foundry-package'
+import { importedHp, withImportedHp } from '../core/map/token-data'
 import { extrasCovered, newEntries, packBundle, packJournal, sourcePaths, storedNotes, type PackBundle } from '../core/map/content/foundry-import'
 import { marked, relinkPack } from '../core/map/content/foundry-relink'
 import { packPath } from '../core/map/content/foundry-inputs'
@@ -603,7 +604,8 @@ export function useMapImport(d: Deps) {
         if (m.fvtt) {
           const draft = fvtt.get(m.fvtt.source)!.find((x) => x.data._id === m.fvtt!.scene)
           if (!draft) throw new Error(`FVTT 场景「${m.name}」没读出来`)
-          ;[id] = await d.importScenes([a.packs?.has(m.fvtt.source) ? draft : repin(draft, m.fvtt.source)], target) as [string]
+          const pack = a.packs?.get(m.fvtt.source)?.bundle, ready = { ...draft, data: withImportedHp(draft.data as Record<string, unknown>, (t) => pack?.tokenHp.get(`${m.fvtt!.scene}/${String(t._id)}`) ?? importedHp(t, null)) as typeof draft.data }
+          ;[id] = await d.importScenes([a.packs?.has(m.fvtt.source) ? ready : repin(ready, m.fvtt.source)], target) as [string]
           const native = a.vtt[m.fvtt.source]!.scenes.find((x) => x.id === m.fvtt!.scene)!.levels
           const got = levelsOf(d.byId.value.get(id)!)
           for (const l of mine.filter((x) => x.native)) res.levels[l.key] = (got.find((x) => x._id === l.native) ?? got[native.findIndex((x) => x.id === l.native)])!._id

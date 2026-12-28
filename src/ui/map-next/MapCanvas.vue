@@ -23,6 +23,8 @@ import { hitObjects, tileLayerList, underPictures } from '../../core/map/scene-v
 import { cardKeys, hitsAt } from './canvas/hits'
 import { selectLayer } from './canvas/select-layer'
 import { createStage, type Pointer, type Screen, type Stage } from './canvas/stage'
+import { tokenLayer } from './canvas/token-layer'
+import { useMapTokensStore } from '../../stores/map-tokens'
 import { toolsLayer } from './canvas/tools-layer'
 import { labelMode } from './label-mode'
 import type { LightLayer } from './canvas/light-layer'
@@ -68,6 +70,8 @@ function onRest(): void {
   saveTimer = setTimeout(() => { const cam = camera(); if (cam && map.local) map.local.cameras[sceneId.value] = cam }, 250)
 }
 /** 第一次（或没有要保留的视角）：恢复上次镜头，没有就适应窗口；换层 keep = 保持中心和缩放。 */
+let holdCorner = false, holding: ReturnType<typeof setTimeout> | undefined
+watch(() => !useMapTools().active && (!!useMapTokensStore().selected || useMapTokensStore().members.length >= 2), () => { holdCorner = true; clearTimeout(holding); holding = setTimeout(() => { holdCorner = false }, 400) }, { flush: 'pre' })
 function setHome(box: Extent, margin: number, keep: boolean, range?: (fit: number) => { min: number; max: number }): void {
   if (!stage) return
   stage.map.updateSize() // 先认到容器真实尺寸，再算适应窗口
@@ -252,12 +256,27 @@ onMounted(() => {
     if (at && keys) { const px = s.toScreen(at); map.overlapCard = { at: { x: px.x, y: px.y }, keys }; return }
     map.openThing(`notes:${id}`)
   }, onMove: movePin })
-  parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value, () => { touched = true }), partyLayer(s, root), selectLayer(s), l, p, f)
+  parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value, () => { touched = true }), partyLayer(s, root), tokenLayer(s, root), selectLayer(s), l, p, f)
   s.onMove(report); s.onMove(() => { tip.value = null }); s.onRest(onRest); s.onWheel(() => { touched = true })
   s.map.on('pointerdrag', () => { touched = true })
   s.map.on('pointermove', onHover)
   host.value.addEventListener('pointerleave', unhover)
-  const ro = new ResizeObserver(() => { s.map.updateSize(); if (!touched && viewSet) fit(false); report() })
+  // 棋子快捷栏出来、收起时画布变高矮：画面左上角对着的地图位置不动；会盖住选中的棋子才往上推（P8-6A）
+  // OpenLayers 自己也在看尺寸、比这里先认到新的高度，所以旧高度要自己记着
+  let was = { w: host.value.clientWidth, h: host.value.clientHeight }
+  const ro = new ResizeObserver(() => {
+    const before = was
+    s.map.updateSize()
+    was = { w: host.value?.clientWidth ?? before.w, h: host.value?.clientHeight ?? before.h }
+    if (holdCorner && viewSet) {
+      const { k, ox, oy, w, h } = s.screen(), mid = { x: (w / 2 - ox) / k, y: (h / 2 - oy) / k }
+      const corner = { x: mid.x - before.w / 2 / k, y: mid.y - before.h / 2 / k }
+      const shape = map.sceneObjects.items.find((i) => i.key === map.pickedThing)?.shape
+      const below = shape?.type === 'rect' ? Math.max(0, shape.y + shape.height + 12 / k - (corner.y + h / k)) : 0
+      s.moveTo({ center: { x: corner.x + w / 2 / k, y: corner.y + h / 2 / k + below } }, false)
+    } else if (!touched && viewSet) fit(false)
+    report()
+  })
   ro.observe(host.value)
   parts.push({ destroy: () => ro.disconnect() })
   void load()

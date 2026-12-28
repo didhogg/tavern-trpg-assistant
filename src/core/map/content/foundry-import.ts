@@ -1,6 +1,7 @@
 // 模组包接进现有导入流程（单元 3 · B2，执行规划 §4）。包的业务判断都在这里，store 只管存文件、调现有动作。
 //   一张地图一条场景来源（读取器 fvtt）；全部日志一条来源；其余资料一条来源（读取器 fvtt-pack，不靠认）。
 //   来源里是原文；图片地址、笔记文件夹、撞号换号只在落地时改内存里的副本。
+import { importedHp, type TokenRuntime } from '../token-data'
 import type { ImportInput } from './import'
 import type { FoundryPackage, FoundrySelection, TreeNode } from './foundry-package'
 import { selectDocuments } from './foundry-package'
@@ -27,6 +28,8 @@ export interface PackPart {
   refs: Record<string, string>
 }
 export interface PackBundle {
+  /** `场景编号/棋子编号` → 起始生命值。 */
+  tokenHp: Map<string, NonNullable<TokenRuntime['hp']>>
   id: string
   title: string
   version: string
@@ -67,7 +70,11 @@ export function packBundle(pkg: FoundryPackage, selection: FoundrySelection = se
   }
   const kinds = new Map<string, { reason: string; n: number }>()
   for (const i of pkg.issues) { const k = kinds.get(i.code); if (k) k.n++; else kinds.set(i.code, { reason: i.reason, n: 1 }) }
+  // 棋子起始生命值：包里的角色有就记下（场景里的棋子只写角色编号）
+  const actors = new Map([...pkg.records.values()].filter((r) => r.type === 'Actor' && r.id).map((r) => [r.id, r.value]))
+  const tokenHp = new Map(got.scenes.flatMap((s) => (Array.isArray(s.value.tokens) ? s.value.tokens as Doc[] : []).flatMap((t) => { const hp = importedHp(t, actors.get(String(t.actorId ?? ''))); return hp ? [[`${String(s.value._id)}/${String(t._id)}`, hp] as const] : [] })))
   return {
+    tokenHp,
     id, title, version: got.package.version, parts, files: pkg.root.files, noteTree: got.relations.noteTree, mapTree: got.relations.mapTree,
     notes: got.notes.map((n) => n.uid), refs, values, media,
     problems: [...kinds.values()].map(({ reason, n }) => `「${title}」${reason}${n > 1 ? `（同类共 ${n} 处）` : ''}`),

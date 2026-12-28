@@ -25,7 +25,7 @@ import { svgUrl } from './tiles'
 import { useAdd } from './use-add'
 import TileUsagePage from '../map-next/TileUsagePage.vue'
 
-const props = defineProps<{ use: UseId; onPick: (picked: Picked) => void; inCampaign?: () => CampaignUse[]; /** 本图自带（当前地图原件带的图标；有才出现「本图自带」）。 */ inOwn?: () => OwnUse[]; readOnly?: boolean; /** 写入失败时红字的开头（图标没换成 / 没有用上）。 */ failPrefix?: string }>()
+const props = defineProps<{ use: UseId; onPick: (picked: Picked) => void; inCampaign?: () => CampaignUse[]; /** 本图自带（当前地图原件带的图标；有才出现「本图自带」）。 */ inOwn?: () => OwnUse[]; readOnly?: boolean; /** 调用方自己还要截取（头像）：选完不再先弹一次「调整显示」。 */ noCrop?: boolean; /** 写入失败时红字的开头（图标没换成 / 没有用上）。 */ failPrefix?: string }>()
 const app = useAppStore()
 const modal = useModalStore()
 const toast = useToastStore()
@@ -94,7 +94,7 @@ async function doUse(it: CatalogItem | null = selected.value, allowUnreachable =
   } catch (e) { msg.value = `${props.failPrefix ?? '没有用上'}：${e instanceof Error ? e.message : String(e)}` } finally { busy.value = false }
 }
 function finish(picked: Picked): void {
-  if (def.cropFirst && !picked.unreachable) {
+  if (def.cropFirst && !props.noCrop && !picked.unreachable) {
     modal.push({ key: 'asset-crop', title: `调整显示 · 作为${def.label}`, component: markRaw(AssetCropPage), variant: 'dialog', width: 520, props: { source: { src: picked.src, ...(picked.copy ? { copy: picked.copy } : {}) }, shape: def.shape, ...(picked.settings.view ? { view: picked.settings.view } : {}), tint: false, onApply: (v: unknown) => { leave(); props.onPick({ ...picked, settings: { ...picked.settings, view: v } }) } } })
     return
   }

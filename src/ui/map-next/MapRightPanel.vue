@@ -10,9 +10,11 @@ import NearbyPanel from './NearbyPanel.vue'
 import AnyPane from './object/AnyPane.vue'
 import PartyCard from './PartyCard.vue'
 import PickSubject from './PickSubject.vue'
+import TokenBench from './token/TokenBench.vue'
+import { useMapTokensStore } from '../../stores/map-tokens'
 
 defineProps<{ mode: 'none' | 'blank' | 'base' }>()
-const map = useMapStore(), pick = usePickStore()
+const map = useMapStore(), tokens = useMapTokensStore(), pick = usePickStore()
 /** 选中的是哪一种，由 store 一处定。 */
 const what = computed(() => map.paneOf(map.selected))
 </script>
@@ -23,6 +25,7 @@ const what = computed(() => map.paneOf(map.selected))
     <PickSubject v-if="pick.onMap && pick.job?.who" :holder="pick.job.who.holder" :name="pick.job.who.name" />
     <CopyToMapPage v-else-if="map.copyFlow" />
     <BatchPage v-else-if="map.multi.length >= 2" />
+    <TokenBench v-else-if="tokens.members.length >= 2" pane />
     <AnyPane v-else-if="what" :key="`${what.kind}:${what.id}`" :kind="what.kind" :id="what.id" :pin="what.pin" />
     <template v-else><MapNotesLine /><NearbyPanel :mode="mode" /></template>
   </div>

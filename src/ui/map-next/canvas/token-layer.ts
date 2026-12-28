@@ -1,0 +1,193 @@
+// 棋子的手势和选中装饰（P8-6A 设计稿 §5.5）：按住拖动、松手吸附；选中的那一枚外缘一个旋转手柄；选中或指着时写名字和血条。
+//   画棋子本身在 world-layer；单击选中、叠选卡、长按菜单仍走 party-layer——这里拖的时候只把画布平移关掉，不拦事件。
+import { effectScope, watch } from 'vue'
+import { hitObjects, type ViewItem } from '../../../core/map/scene-view'
+import { sceneRectOf } from '../../../core/map/scene-frame'
+import { useMapStore } from '../../../stores/map'
+import { useMapTokensStore } from '../../../stores/map-tokens'
+import { usePickOnMap } from '../map-pick'
+import { hoverRow } from '../party-hover'
+import { useMapTools } from '../tools'
+import { armed, stageNow } from '../token/placing'
+import { pinned, type Stage } from './stage'
+
+type Rect = { x: number; y: number; width: number; height: number; rotation: number }
+const rectOf = (i: ViewItem): Rect => i.shape as Rect
+
+export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void } {
+  const map = useMapStore(), tools = useMapTools(), tokens = useMapTokensStore(), picks = usePickOnMap(), scope = effectScope()
+  const shown = (): ViewItem[] => map.sceneObjects.paint.filter((i) => i.collection === 'tokens' && i.shape.type === 'rect')
+  const busy = (): boolean => !!tools.active || tools.placing || !!map.local?.ui.picking || picks.on.value || !!map.guide?.pick
+  const selectedKey = (): string | null => (map.pickedThing?.startsWith('tokens:') ? map.pickedThing : null)
+
+  // ───────── 选中和指着的装饰 ─────────
+  const marks = new Map<string, { el: HTMLElement; at: ReturnType<typeof pinned> }>()
+  /** 拖或转的过程中只预览：这一枚画在哪、转到几度。 */
+  let preview: { key: string; x: number; y: number; rotation: number } | null = null
+  /** 整批拖的位移。 */
+  let shift: { dx: number; dy: number } | null = null
+  function box(i: ViewItem): Rect {
+    const r = rectOf(i)
+    if (shift && tokens.multi.includes(i.id) && !i.locked) return { ...r, x: r.x + shift.dx, y: r.y + shift.dy }
+    return preview?.key === i.key ? { ...r, x: preview.x, y: preview.y, rotation: preview.rotation } : r
+  }
+  function sync(): void {
+    const want = new Map(shown().filter((i) => tokens.multi.includes(i.id) || i.key === selectedKey() || i.key === hoverRow.thing || i.key === preview?.key).map((i) => [i.key, i]))
+    for (const [key, m] of marks) if (!want.has(key)) { m.at.remove(); marks.delete(key) }
+    const k = 2 ** stage.zoom()
+    for (const [key, i] of want) {
+      const r = box(i), w = r.width * k, h = r.height * k
+      let m = marks.get(key)
+      if (!m) {
+        const el = document.createElement('div')
+        el.className = 'mn-tok'
+        el.innerHTML = '<span class="mn-tok__ring"></span><span class="mn-tok__name"></span><span class="mn-tok__hp"><i></i></span>'
+        m = { el, at: pinned(stage, el, { x: r.x, y: r.y }, [0, 0]) }
+        // 装饰层不接事件：点和拖都落到下面的画布上
+        ;(el.parentElement ?? el).style.pointerEvents = 'none'
+        marks.set(key, m)
+      }
+      m.at.move({ x: r.x, y: r.y })
+      m.el.style.width = `${w}px`; m.el.style.height = `${h}px`
+      m.el.classList.toggle('is-selected', key === selectedKey() || tokens.multi.includes(i.id))
+      m.el.classList.toggle('is-ghost', preview?.key === key)
+      m.el.dataset.testid = 'map-token-mark'
+      m.el.dataset.token = i.id
+      ;(m.el.querySelector('.mn-tok__ring') as HTMLElement).style.transform = `rotate(${r.rotation}deg)`
+      m.el.querySelector('.mn-tok__name')!.textContent = i.name
+      const found = map.current ? tokens.spot(map.current._id, i.id) : null, hp = found ? tokens.hpOf(found.token) : null
+      const bar = m.el.querySelector('.mn-tok__hp') as HTMLElement
+      bar.hidden = !hp
+      if (hp) (bar.firstElementChild as HTMLElement).style.width = `${Math.round((Math.max(0, hp.value) / Math.max(1, hp.max)) * 100)}%`
+      let turn = m.el.querySelector('.mn-tok__turn') as HTMLElement | null
+      const can = key === selectedKey() && !i.locked && !map.readOnly && !busy()
+      if (can && !turn) {
+        turn = document.createElement('button')
+        turn.className = 'mn-tok__turn'
+        turn.setAttribute('type', 'button'); turn.setAttribute('aria-label', '拖着转朝向')
+        turn.dataset.testid = 'map-token-turn'
+        turn.textContent = '↻'
+        turn.addEventListener('pointerdown', (e) => startTurn(e, i))
+        m.el.append(turn)
+      } else if (!can && turn) turn.remove()
+    }
+  }
+
+  // ───────── 拖动和旋转 ─────────
+  let stop: (() => void) | null = null
+  /** 按住以后跟着指针走；超过 4 像素才算拖。 */
+  function follow(down: PointerEvent, move: (e: PointerEvent) => void, done: (e: PointerEvent, commit: boolean) => void): void {
+    stop?.()
+    const from = stage.rel(down)
+    let on = false
+    stage.panning(false)
+    const onMove = (e: PointerEvent): void => {
+      if (e.pointerId !== down.pointerId) return
+      const q = stage.rel(e)
+      if (!on && Math.hypot(q.x - from.x, q.y - from.y) < 4) return
+      on = true
+      move(e); sync()
+    }
+    const end = (e?: PointerEvent): void => {
+      if (e && e.pointerId !== down.pointerId) return
+      window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); window.removeEventListener('keydown', onKey, true)
+      stop = null
+      stage.panning(true)
+      if (on && e) done(e, e.type === 'pointerup')
+      else { preview = null; sync() }
+    }
+    const onKey = (e: KeyboardEvent): void => { if (e.key !== 'Escape') return; e.stopPropagation(); end() }
+    stop = () => end()
+    window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end); window.addEventListener('keydown', onKey, true)
+  }
+  const onDown = (e: PointerEvent): void => {
+    if (e.button > 0 || e.shiftKey || tools.spaceDown || map.readOnly || busy() || !map.current) return
+    if ((e.target as HTMLElement).closest?.('.mn-tok__turn, .ol-overlay-container button')) return
+    const p = stage.fromScreen(stage.rel(e)), hit = hitObjects(shown(), p.x, p.y, 4 / 2 ** stage.zoom())[0]
+    if (!hit || hit.locked) return
+    const scene = map.current._id, start = rectOf(hit), grab = { x: p.x - start.x - start.width / 2, y: p.y - start.y - start.height / 2 }
+    const centreAt = (ev: PointerEvent): { x: number; y: number } => { const q = stage.fromScreen(stage.rel(ev)); return { x: q.x - grab.x, y: q.y - grab.y } }
+    // 拖的是多选里的一枚：整批平移，位移按这一枚吸附后的落点算
+    if (tokens.multi.includes(hit.id)) {
+      const offset = (ev: PointerEvent): { dx: number; dy: number } => {
+        const found = tokens.spot(scene, hit.id), frame = sceneRectOf(map.current as never)
+        if (!found) return { dx: 0, dy: 0 }
+        const at = tokens.placeAt(scene, centreAt(ev), { width: Number(found.token.width ?? 1), height: Number(found.token.height ?? 1) }, tools.snapOn && !ev.altKey)
+        return { dx: at.x - frame.x - start.x, dy: at.y - frame.y - start.y }
+      }
+      follow(e, (ev) => { shift = offset(ev) }, (ev, commit) => {
+        const to = offset(ev)
+        if (!commit) { shift = null; sync(); return }
+        void tokens.moveMany(to.dx, to.dy).then(() => { shift = null; sync() })
+      })
+      return
+    }
+    follow(e, (ev) => {
+      const found = tokens.spot(scene, hit.id)
+      if (!found) return
+      const at = tokens.placeAt(scene, centreAt(ev), { width: Number(found.token.width ?? 1), height: Number(found.token.height ?? 1), ...(typeof found.token.shape === 'number' ? { shape: found.token.shape } : {}) }, tools.snapOn && !ev.altKey)
+      const frame = sceneRectOf(map.current as never)
+      preview = { key: hit.key, x: at.x - frame.x, y: at.y - frame.y, rotation: start.rotation }
+    }, (ev, commit) => {
+      if (!commit) { preview = null; sync(); return }
+      void tokens.moveTo(scene, hit.id, centreAt(ev), tools.snapOn && !ev.altKey).then((ok) => { preview = null; sync(); if (ok) map.openThing(hit.key) })
+    })
+  }
+  function startTurn(e: PointerEvent, item: ViewItem): void {
+    e.preventDefault(); e.stopPropagation()
+    const scene = map.current?._id
+    if (!scene) return
+    const r = rectOf(item), centre = { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+    // 手柄在右侧：指向它的方向就是当前朝向；按 15 度一档，按住 Alt 随意转
+    const angle = (ev: PointerEvent): number => {
+      const q = stage.fromScreen(stage.rel(ev)), deg = (Math.atan2(q.y - centre.y, q.x - centre.x) * 180) / Math.PI
+      return Math.round((((ev.altKey ? deg : Math.round(deg / 15) * 15) % 360) + 360) % 360)
+    }
+    follow(e, (ev) => { preview = { key: item.key, x: r.x, y: r.y, rotation: angle(ev) } }, (ev, commit) => {
+      if (!commit) { preview = null; sync(); return }
+      void tokens.setOfficial(scene, item.id, '已转向', { rotation: angle(ev) }).then(() => { preview = null; sync() })
+    })
+  }
+
+  // ───────── 点一下放下 ─────────
+  stageNow.value = stage
+  let banner: HTMLElement | null = null
+  function syncBanner(): void {
+    banner?.remove(); banner = null
+    const a = armed.value
+    if (!a) return
+    banner = document.createElement('div'); banner.className = 'mn-tok-arm'; banner.dataset.testid = 'map-token-arm'
+    const cancel = document.createElement('button')
+    cancel.type = 'button'; cancel.className = 'trpg-btn trpg-btn--small'; cancel.textContent = '取消'
+    cancel.addEventListener('click', () => { armed.value = null })
+    banner.append(`轻点地图放下「${a.label}」`, cancel)
+    banner.addEventListener('pointerdown', (e) => e.stopPropagation())
+    root.append(banner)
+  }
+  const offClick = stage.onClick((e) => {
+    const a = armed.value
+    if (!a) return
+    armed.value = null
+    void a.run(stage.pointOf(e), tools.snapOn && !(e.originalEvent as PointerEvent).altKey)
+  })
+  const onEsc = (e: KeyboardEvent): void => { if (e.key === 'Escape' && armed.value) { e.stopPropagation(); e.preventDefault(); armed.value = null } }
+  window.addEventListener('keydown', onEsc, true)
+
+  stage.host.addEventListener('pointerdown', onDown)
+  const off = stage.onMove(sync)
+  scope.run(() => {
+    watch(armed, syncBanner, { immediate: true })
+    watch(() => map.current?._id, () => { armed.value = null })
+    watch(() => tokens.multi, sync, { flush: 'post' })
+    watch(() => [map.sceneObjects, selectedKey(), hoverRow.thing, tools.active, map.readOnly], sync, { immediate: true, flush: 'post' })
+    // 限知下看不见的（刚切过去、刚设成秘密）：选中立刻清掉
+    watch(() => [map.local?.sight, map.sceneObjects], () => { const key = selectedKey(); if (key && map.local?.sight === 'limited' && !map.sceneObjects.items.some((i) => i.key === key)) map.clearSelection() })
+  })
+  root.dataset.tokens = ''
+  return { destroy() {
+    stop?.(); scope.stop(); off(); offClick(); banner?.remove(); window.removeEventListener('keydown', onEsc, true); stage.host.removeEventListener('pointerdown', onDown)
+    if (stageNow.value === stage) stageNow.value = null
+    for (const m of marks.values()) m.at.remove()
+    marks.clear()
+  } }
+}

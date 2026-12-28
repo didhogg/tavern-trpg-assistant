@@ -14,6 +14,10 @@ import SelectField from '../kit/SelectField.vue'
 import Switch from '../kit/Switch.vue'
 import { effectTargets } from './effect-targets'
 import { useActorName } from './use-actor-name'
+import { useAppStore } from '../../stores/app'
+import { useCampaignStore } from '../../stores/campaign'
+import { tokenTarget } from '../../stores/status-service'
+import { useToastStore } from '../../stores/toast'
 
 /** effectId 给了 = 编辑这条（itemId = 它挂在哪件物品上）；不给 = 新建。actorId = 写给这个人（不给 = 正在看的这个人）。 */
 const props = defineProps<{ effectId?: string; itemId?: string | null; actorId?: string; initialName?: string; closeAll?: boolean }>()
@@ -21,6 +25,7 @@ const person = usePersonStore()
 const modal = useModalStore()
 const service = useStatusService()
 const write = (label: string, edits: SheetEdit[]): Promise<boolean> => (props.actorId ? service.apply(props.actorId, label, edits) : person.edit(label, edits))
+const toast = useToastStore()
 const actorName = useActorName(() => props.actorId ?? person.id ?? '')
 const info = ref<ShownFieldInfo | null>(null)
 /* eslint-disable @typescript-eslint/no-explicit-any -- 人物效果数据没有类型声明 */
@@ -38,9 +43,21 @@ const form = reactive({
   units: String(current.value?.durationSource?.units ?? 'rounds'),
   disabled: Boolean(current.value?.disabled),
 })
-if (!form.changes.length && isNew) form.changes.push({ key: '', mode: 'add', value: '' })
+/** 没有人物卡的棋子：只记名字、说明、持续，没有「改什么」（P8-6A）。 */
+const bare = !!props.actorId && !!tokenTarget(props.actorId)
+if (!form.changes.length && isNew && !bare) form.changes.push({ key: '', mode: 'add', value: '' })
 const busy = ref(false)
-onMounted(async () => { info.value = await person.fields({ path: 'system' }) })
+const app = useAppStore(), campaign = useCampaignStore()
+const UNITS = [{ value: 'rounds', label: '轮' }, { value: 'minutes', label: '分钟' }, { value: 'hours', label: '小时' }, { value: 'days', label: '天' }]
+onMounted(async () => {
+  if (bare) { info.value = { tree: [], modes: [], durationUnits: UNITS } as unknown as ShownFieldInfo; return }
+  const who = props.actorId, key = campaign.owner?.ownerKey
+  if (!who || who === person.id || !key) { info.value = await person.fields({ path: 'system' }); return }
+  // 从地图给没打开着的人物新建
+  const out = await app.svc().backend.people.fields(key, who, { path: 'system' })
+  if (out.status === 'complete') info.value = out.result as unknown as ShownFieldInfo
+  else toast.error(`读不出能改的项：${out.error ?? out.status}`)
+})
 
 /** 能改的项：官方存的数字 / 公式字段，名字 = 上一层名字 · 本项名字（effect-targets.ts）；已有改动里的键不在列表里也要能显示。 */
 const targets = computed(() => effectTargets(info.value?.tree, person.glossary, form.changes.map((c) => c.key)))
@@ -82,7 +99,7 @@ async function save(): Promise<void> {
           <div v-if="!isNew" class="pf-row"><span class="pf-label">停用</span><div class="pf-control"><Switch v-model="form.disabled" label="停用这条效果" /></div></div>
         </div>
       </section>
-      <section class="pf-card" data-testid="ae-changes">
+      <section v-if="!bare" class="pf-card" data-testid="ae-changes">
         <h4>改什么<small>可以不填，只当记号</small></h4>
         <div v-for="(c, i) in form.changes" :key="i" class="pf-change">
           <Combobox v-model="c.key" label="改哪一项" :options="targets" :max="400" placeholder="搜：AC、力量、豁免、先攻…" />

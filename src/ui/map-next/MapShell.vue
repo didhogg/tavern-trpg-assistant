@@ -14,6 +14,8 @@ import { useMapNav } from './nav'
 import { wantRow } from './notes/tree-state'
 import { wantLayer } from './want-layer'
 import ToolBench from './ToolBench.vue'
+import TokenBench from './token/TokenBench.vue'
+import { useMapTokensStore } from '../../stores/map-tokens'
 import { useMapTools } from './tools'
 import { useModalStore } from '../../stores/modal'
 import { dragRange, drawerWidth, sheetHeight, sideLayout, toolCollapsed, type SheetState } from './layout'
@@ -90,6 +92,10 @@ function togglePill(): void {
   else l.toolCollapsedWide = !pillCollapsed.value
 }
 
+const tokens = useMapTokensStore()
+/** 选着棋子、没开工具：出棋子快捷栏。 */
+const tokenBar = computed(() => !!tokens.selected || tokens.members.length >= 2)
+
 // 极窄下栏三态
 // 极窄悬浮工作台展开期间，下栏临时折成 40px 摘要条（不写记忆）：退出工具 / 收起小窗后自动恢复；用户亲手展开下栏就不再强折
 const squeeze = computed(() => tier.value === 'narrow' && !!tools.active && tools.benchOpen)
@@ -121,6 +127,7 @@ const rightStyle = computed(() => ({ width: sides.value.rightW + 'px' }))
         <div ref="mainEl" class="mn-main">
           <MapStage :tier="tier" :width="sides.canvasW" :mode="mode" :tool-collapsed="pillCollapsed" @toggle-tools="togglePill" />
           <ToolBench v-if="tier !== 'narrow' && tools.active" :main-h="mainH" />
+          <TokenBench v-else-if="tier !== 'narrow' && tokenBar" />
           <button v-if="tier === 'wide'" class="mn-ear mn-ear--left" :class="sides.leftOpen ? 'is-open' : 'is-closed'" type="button" :aria-label="sides.leftOpen ? '收起左栏' : '展开左栏'" data-testid="map-ear-left" @click="toggleLeft"><Icon :name="sides.leftOpen ? 'caret-left' : 'caret-right'" :size="10" /></button>
           <button v-else class="mn-ear mn-ear--left is-closed" type="button" aria-label="展开地图清单" data-testid="map-ear-left" @click="drawer = true"><Icon name="caret-right" :size="10" /></button>
           <button v-if="tier !== 'narrow'" class="mn-ear mn-ear--right" :class="sides.rightOpen ? 'is-open' : 'is-closed'" type="button" :aria-label="sides.rightOpen ? '收起右栏' : '展开右栏'" data-testid="map-ear-right" @click="toggleRight"><Icon :name="sides.rightOpen ? 'caret-right' : 'caret-left'" :size="10" /></button>

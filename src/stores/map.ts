@@ -104,6 +104,7 @@ import { resolveSceneObject, type ResolvedObject } from '../core/map/scene-objec
 import type { FeatureHit } from './map-sources'
 import { readNoteLinks } from '../core/map/note-links'
 import { OBJECT_KEYS, embeddedIndex, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
+import { applyLinkPatch, type LinkPatch } from '../core/map/token-data'
 import { emptyHistory, groupOf, pushStep, redoStep, rewriteHistory, splitsOf, undoStep, type DrawHistory, type DrawStep, type DrawTarget } from '../core/map/draw-history'
 import { applySplit, isolateLayer, scaleSceneSourceEdits } from '../core/map/content/source-split'
 import { WriteError, unchanged, written, type WriteResult } from '../core/map/write-result'
@@ -2263,6 +2264,26 @@ export const useMapStore = defineStore('map', () => {
   const deleteTiles = (ids: readonly string[], opts: DeleteOpts = {}): Promise<WriteResult> => editTiles(ids.map((id) => ({ id, patch: null })), opts)
   const tileOf = (id: string): Record<string, unknown> | null => (current.value ? embeddedOf(current.value, 'tiles', id) : null)
 
+  /**
+   * 棋子的唯一写入口（stores/map-tokens.ts 用）：一次动作 = 一步撤销。
+   * 只改一张图且不动关联的走 commitScene（删掉时笔记挂接和关联跟着断）；跨图搬动、绑人物换持有者的在这里一起提交。
+   */
+  async function writeTokens(changes: ReadonlyArray<{ scene: string; id: string; token: Record<string, unknown> | null }>, links?: LinkPatch, opts: DeleteOpts = {}): Promise<void> {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
+    if (!changes.length) return
+    const ids = [...new Set(changes.map((c) => c.scene))]
+    const apply = (scene: string) => (sc: Record<string, unknown>): Record<string, unknown> => changes.filter((c) => c.scene === scene).reduce((acc, c) => withEmbedded(acc, 'tokens', c.id, c.token), sc)
+    if (ids.length === 1 && !links) { await commitScene(ids[0]!, apply(ids[0]!), changes.map((c) => ({ field: 'tokens' as const, type: 'token' as const, id: c.id })), opts); return }
+    const before = changes.map((c) => embeddedOf(sceneOrThrow(c.scene), 'tokens', c.id))
+    const at = writeContext()
+    const cleaned: SceneData[] = []
+    for (const id of ids) cleaned.push(await kernel({ kind: 'clean', data: apply(id)(structuredClone(sceneOrThrow(id) as Record<string, unknown>)) }))
+    if (writeContext() !== at) throw new Error('这期间切换了战役或存档分支，这次没有写入')
+    write((map) => { const next = cleaned.reduce<Record<string, unknown>>((acc, sc) => replaceScene(acc, sc), map as Record<string, unknown>); return links ? applyLinkPatch(next, links) : next })
+    const parts = changes.map((c, i): DrawStep => ({ target: { type: 'token', scene: c.scene, id: c.id }, before: before[i]!, after: embeddedOf(sceneOrThrow(c.scene), 'tokens', c.id) }))
+    if (links) parts.push({ target: { type: 'token-links' }, before: { patch: links }, after: { patch: links } })
+    rememberStep(groupOf(parts))
+  }
   /** 写场景前的共同检查：只读 / 没打开图 = 报明白，不悄悄返回。 */
   function sceneForWrite(): SceneData {
     if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
@@ -2274,7 +2295,7 @@ export const useMapStore = defineStore('map', () => {
    * 改一张图里的内嵌物（墙 / 模板 / 图块）：fn 在场景原样的副本上改，交官方场景类洗（校验不过 = invalid，原样不动），洗过才一次写入；
    * 每件事各记一份改前改后的原样，合成一步历史（删除记下原位置，撤销放回原位，不改遮挡关系）。
    */
-  async function commitScene(sceneId: string, fn: (scene: Record<string, unknown>) => Record<string, unknown>, items: ReadonlyArray<{ field: 'walls' | 'regions' | 'tiles' | 'notes' | 'drawings'; type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing'; id: string }>, opts: DeleteOpts = {}): Promise<void> {
+  async function commitScene(sceneId: string, fn: (scene: Record<string, unknown>) => Record<string, unknown>, items: ReadonlyArray<{ field: 'walls' | 'regions' | 'tiles' | 'notes' | 'drawings' | 'tokens'; type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing' | 'token'; id: string }>, opts: DeleteOpts = {}): Promise<void> {
     const beforeScene = sceneOrThrow(sceneId)
     const before = items.map((it) => ({ it, item: embeddedOf(beforeScene, it.field, it.id), index: embeddedIndex(beforeScene, it.field, it.id) }))
     let relStep: DrawStep | null = null
@@ -2297,12 +2318,13 @@ export const useMapStore = defineStore('map', () => {
     const flat = (st: DrawStep): DrawStep[] => (st.target.type === 'group' ? (st.parts ?? []).flatMap(flat) : [st])
     const all = flat(step)
     const ordered = which === 'before' ? [...all].reverse() : all
-    const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey' || x.target.type === 'rels' || x.target.type === 'table-ref' || x.target.type === 'table-name')
-    const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'template' || x.target.type === 'pin' || x.target.type === 'drawing' || x.target.type === 'tile' || x.target.type === 'grid')
+    const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey' || x.target.type === 'rels' || x.target.type === 'table-ref' || x.target.type === 'table-name' || x.target.type === 'token-links')
+    const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'template' || x.target.type === 'pin' || x.target.type === 'drawing' || x.target.type === 'tile' || x.target.type === 'grid' || x.target.type === 'token')
     // 同步的件换一遍（which 的方向）：只动这一步里记着的那几件，别处的数据原样
     const swap = (map: unknown, parts: DrawStep[], dir: 'before' | 'after'): Record<string, unknown> => parts.reduce((acc, st) => {
       const value = st[dir], t = st.target
       if (t.type === 'split') return applySplit(acc, st, dir)
+      if (t.type === 'token-links') return applyLinkPatch(acc as Record<string, unknown>, st.after!.patch as LinkPatch, dir === 'before' ? 'back' : 'forward')
       if (t.type === 'rels' && value?.cut) return swapCut(acc as Record<string, unknown>, value.cut as CutPatch, dir)
       if (t.type === 'rels') return withRows(acc as Record<string, unknown>, putBackRows((acc as Record<string, unknown>).relLinks, st[dir === 'before' ? 'after' : 'before']?.relLinks, value?.relLinks))
       if (t.type === 'rekey') return rekeyRefs(acc as Record<string, unknown>, dir === 'before' ? inversePairs(t.pairs) : t.pairs)
@@ -2323,8 +2345,8 @@ export const useMapStore = defineStore('map', () => {
         const mine = embedded.filter((x) => (x.target as { scene: string }).scene === sc)
         await edit(sc, (scene) => mine.reduce((acc, st) => {
           if (st.target.type === 'grid') return withGridState(acc, st[which]!)
-          const t = st.target as { type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing'; id: string; index?: number }
-          const field = t.type === 'wall' ? 'walls' : t.type === 'template' ? 'regions' : t.type === 'pin' ? 'notes' : t.type === 'drawing' ? 'drawings' : 'tiles'
+          const t = st.target as { type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing' | 'token'; id: string; index?: number }
+          const field = t.type === 'wall' ? 'walls' : t.type === 'template' ? 'regions' : t.type === 'pin' ? 'notes' : t.type === 'drawing' ? 'drawings' : t.type === 'token' ? 'tokens' : 'tiles'
           return withEmbedded(acc, field, t.id, st[which], t.type === 'tile' ? t.index : undefined)
         }, scene))
       }
@@ -2601,7 +2623,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, undoCell, toCell,
+    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

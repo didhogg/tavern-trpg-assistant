@@ -7,6 +7,7 @@ import { addProps } from '../rules/kernel/card-types'
 import type { SheetEdit } from '../rules/kernel/frame/commands-sheet'
 import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
+import { useMapTokensStore } from './map-tokens'
 import { usePersonStore } from './person'
 import { useRosterStore } from './roster'
 import { useToastStore } from './toast'
@@ -20,6 +21,13 @@ export function brief(entries: unknown): string {
   return o && typeof o === 'object' ? brief(o.entries ?? o.items) : ''
 }
 
+/** 没有人物卡的棋子当作状态的操作目标时的写法。 */
+export const tokenKey = (scene: string, id: string): string => `token:${scene}:${id}`
+export function tokenTarget(target: string): { scene: string; id: string } | null {
+  const [kind, scene, id] = target.split(':')
+  return kind === 'token' && scene && id ? { scene, id } : null
+}
+
 export function useStatusService() {
   const app = useAppStore()
   const campaign = useCampaignStore()
@@ -28,9 +36,11 @@ export function useStatusService() {
   const toast = useToastStore()
   const people = () => app.svc().backend.people
 
-  /** 写到指定的人身上；交回写成没有。 */
+  /** 写到指定的人身上；交回写成没有。actorId 也可以是没有人物卡的棋子（`token:场景:棋子`），那样只记在棋子自己身上。 */
   async function apply(actorId: string, label: string, edits: SheetEdit[]): Promise<boolean> {
     if (!edits.length) return false
+    const token = tokenTarget(actorId)
+    if (token) return useMapTokensStore().applyStatus(token.scene, token.id, label, edits)
     if (person.id === actorId) return person.edit(label, edits)
     if (campaign.readOnly) { toast.error('插件在另一个窗口里已打开，这个窗口只能查看'); return false }
     try {
@@ -50,6 +60,8 @@ export function useStatusService() {
 
   /** 指定人物现在的读数（正在看的直接用页面上那份）。 */
   async function read(actorId: string): Promise<StatusSheet> {
+    const token = tokenTarget(actorId)
+    if (token) return useMapTokensStore().statusSheet(token.scene, token.id)
     if (person.id === actorId && person.sheet) return person.sheet as StatusSheet
     const key = campaign.owner?.ownerKey
     if (!key) throw new Error('当前没有打开的战役')

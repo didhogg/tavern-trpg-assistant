@@ -11,6 +11,7 @@ import { useLibViewStore } from '../../stores/libview'
 import { CATEGORIES, categoryOf, useRosterStore, type CategoryId } from '../../stores/roster'
 import Icon from '../kit/Icon.vue'
 import { openCurrentMissing } from '../saves/open-missing'
+import { useMapNav } from '../map-next/nav'
 import HeldEnd from '../map-next/object/HeldEnd.vue'
 import HeldPane from '../map-next/object/HeldPane.vue'
 import TabRow from '../map-next/object/TabRow.vue'
@@ -36,6 +37,9 @@ import AiEye from '../ai/AiEye.vue'
 import AiTabMark from '../ai/AiTabMark.vue'
 
 const person = usePersonStore()
+const mapNav = useMapNav()
+/** 回到点开这张卡时的那张图、那一层、那个镜头和选中。 */
+function backToMap(): void { const at = mapNav.fromToken; mapNav.fromToken = null; useUiStore().go('map'); if (at) mapNav.backTo(at) }
 const roster = useRosterStore()
 const modal = useModalStore()
 const ui = useUiStore()
@@ -146,6 +150,7 @@ class="ps" data-testid="person-page" :data-party="party || undefined"
     :style="{ '--ps-bar-h': `${barHeight}px`, '--ps-view-h': `${viewHeight}px` }">
     <div ref="barEl" class="ps-bar" data-testid="ps-bar">
       <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="ps-back" @click="person.close()"><Icon name="caret-left" :size="14" />人物</button>
+      <button v-if="mapNav.fromToken" class="trpg-btn trpg-btn--small" type="button" data-testid="ps-back-map" @click="backToMap">返回地图</button>
       <b class="ps-bar-name">{{ name }}</b>
       <PersonSwitcher />
       <AiEye v-if="person.id" :target="`actor/${person.id}`" :name="name" />

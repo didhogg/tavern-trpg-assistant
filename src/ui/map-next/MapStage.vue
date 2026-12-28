@@ -21,6 +21,8 @@ import { useMapNav } from './nav'
 import MapToolPill from './MapToolPill.vue'
 import VersionMenu from './VersionMenu.vue'
 import ToolBench from './ToolBench.vue'
+import TokenBench from './token/TokenBench.vue'
+import { useMapTokensStore } from '../../stores/map-tokens'
 import { useMapTools } from './tools'
 import { scaleText, type ScaleKind, type Tier, BREAK_SCALE_SHORT } from './layout'
 import { openAddMap } from './add-map'
@@ -32,6 +34,7 @@ defineEmits<{ toggleTools: [] }>()
 const map = useMapStore(), pick = usePickStore()
 const nav = useMapNav()
 const tools = useMapTools()
+const tokens = useMapTokensStore()
 const canvasOn = computed(() => props.mode === 'base' && !!map.current && !!map.level)
 const canvas = ref<InstanceType<typeof MapCanvas> | null>(null)
 const phase = ref<'loading' | 'ready' | 'file-missing' | 'net-failed' | 'unsupported'>('loading')
@@ -103,6 +106,7 @@ const zoomBtns = computed(() => [
       <button v-if="lit" class="mn-scale__grid mn-scale__light" :class="{ 'is-on': shining }" type="button" :disabled="!!blocked" :aria-pressed="shining" :title="lightHint" :aria-label="shining ? '关掉光影' : '打开光影'" data-testid="map-light-toggle" @click="lightPrefs[which] = !lightPrefs[which]"><Icon name="circle-half" :size="14" /></button>
     </div>
     <ToolBench v-if="tier === 'narrow' && tools.active && tools.benchOpen" float :main-h="0" />
+    <TokenBench v-else-if="tier === 'narrow' && !tools.active && (tokens.selected || tokens.members.length >= 2)" float />
     <button class="mn-locate" type="button" :disabled="noBase || !map.partyMarker" :title="noBase ? NO_BASE_TIP : map.partyMarker ? '居中到队伍' : LOCATE_TIP" aria-label="居中" data-testid="map-locate" @click="map.locateParty()"><Icon name="crosshair-simple" :size="18" /></button>
   </div>
 </template>

@@ -3,6 +3,7 @@
 //   场景物件只在画出来的里面找；要素已经单独列出的旧键不重复。
 import type { Pt } from '../../../core/map/grid'
 import { featureHolder } from '../../../core/map/note-places'
+import { tokenFlags } from '../../../core/map/token-data'
 import { hitObjects, type ViewItem } from '../../../core/map/scene-view'
 import { tileCorners } from '../../../core/map/scene-frame'
 import { lightMarkerHitRadius } from '../../../core/map/vendor/atlas-lights/lightMarker'
@@ -55,7 +56,11 @@ export function hitsAt(map: ReturnType<typeof useMapStore>, p: Pt, scale: number
   if (mine && !stack.markers.includes(mine) && !stack.lines.includes(mine) && !stack.regions.includes(mine)) { stack.markers.push(mine); stack.order.unshift(mine) }
   const svg = mine ? null : svgHit
   const scene = map.current?._id ?? ''
-  const embedded = (field: string, id: string): HolderRef => ({ kind: 'embedded', scene, field, id })
+  // 有人物卡的棋子，笔记和关联记在人物身上
+  const embedded = (field: string, id: string): HolderRef => {
+    const person = field === 'tokens' ? tokenFlags((map.current as { tokens?: Array<{ _id?: string }> } | null)?.tokens?.find((t) => t._id === id)).personId : undefined
+    return person ? { kind: 'actor', actor: person } : { kind: 'embedded', scene, field, id }
+  }
   // 图块照实际旋转后的矩形、只认画着的；透明的、铺满场景八成以上的不算点中
   const size = map.current as { width?: number; height?: number } | null, whole = (size?.width ?? 0) * (size?.height ?? 0)
   const tileIds = new Set(map.sceneTilesAtPoint(p))

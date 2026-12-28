@@ -39,9 +39,17 @@ export type ViewShape =
 /** 绘图原件写的外观（线宽、字号是场景像素）。 */
 export interface DrawingPaint { stroke: string; strokeWidth: number; strokeAlpha: number; fill: string | null; fillAlpha: number; text?: string; size: number; textColor: string; textAlpha: number; font?: string; /** 文字框：中心、宽、顺时针度数。 */ box?: { x: number; y: number; width: number; rotation: number } }
 
+/** 棋子的框：只有插件记了外观、或没有贴图的棋子才有；导入原件自带贴图的照原样画。 */
+export interface TokenFace { ring: string | null; back: string | null; shape: 'round' | 'square' | 'none'; view?: { x: number; y: number; scale: number } }
+/** 阵营框色（官方 TOKEN_DISPOSITIONS：1 友善、0 中立、-1 敌对、-2 秘密）。 */
+const DISPOSITION_RING: Record<string, string> = { '1': '#4f9d5d', '0': '#c9a13b', '-1': '#c9574b', '-2': '#7a5aa8' }
+
 export interface ViewItem {
   /** `集合:编号`。改分类、改名、换楼层都不变。 */
   key: string
+  face?: TokenFace
+  /** 棋子锁定位置（官方 token.locked）。 */
+  locked?: boolean
   collection: 'walls' | 'lights' | 'sounds' | 'tokens' | 'tiles' | 'drawings' | 'regions' | 'notes' | 'levels'
   id: string
   category: ViewCategory
@@ -271,6 +279,17 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
   const docs = (c: ViewItem['collection']): Row[] => rows(s[c]).flatMap((raw) => { const e = faces.edit?.(c, str(raw._id)); if (e?.removed) { removed.add(`${c}:${str(raw._id)}`); return [] } return [applyLegacyDoc(raw, e)] })
   const art = (t: Row): Partial<ViewItem> => { const x = isRow(t.texture) ? t.texture : {}; return str(x.src) ? { art: { src: str(x.src), scaleX: num(x.scaleX, 1), scaleY: num(x.scaleY, 1), fit: str(x.fit) || 'contain', ...(str(x.tint) && str(x.tint).toLowerCase() !== '#ffffff' ? { tint: str(x.tint) } : {}) } } : {} }
 
+  /** 官方场景类给没贴图的棋子补的默认人影 = 没有图，照名字首字画。 */
+  const isStock = (t: Row): boolean => isRow(t.texture) && str(t.texture.src).endsWith('icons/svg/mystery-man.svg')
+  const tokenFace = (t: Row): Partial<ViewItem> => {
+    const look = own(t).appearance as { shape?: TokenFace['shape']; ring?: string | null; back?: string | null; view?: TokenFace['view'] } | undefined
+    const bare = !(isRow(t.texture) && str(t.texture.src)) || isStock(t)
+    return {
+      ...(t.locked === true ? { locked: true } : {}),
+      ...(look || bare ? { face: { shape: look?.shape ?? 'round', ring: look?.ring ?? DISPOSITION_RING[String(num(t.disposition, 0))] ?? DISPOSITION_RING['0']!, back: look?.back ?? (bare ? '#3f3a36' : null), ...(look?.view ? { view: look.view } : {}) } } : {}),
+    }
+  }
+
   for (const w of docs('walls')) {
     if (!Array.isArray(w.c)) continue
     add('walls', w, own(w).secret === true, () => {
@@ -293,7 +312,7 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
   // 棋子按 level（单数）归层
   /** 自带图标的图钉照作者的大小画，没写用官方默认 40。 */
   const pinArt = (n: Row): Partial<ViewItem> => { const a = art(n).art; return a && isFoundryIcon(a.src) ? { art: { ...a, size: num(n.iconSize, 40) } } : art(n) }
-  for (const t of docs('tokens')) add('tokens', t, concealed(t), () => ({ category: 'token', name: str(t.name) || numbered('棋子'), shape: { type: 'rect', x: X(t.x), y: Y(t.y), width: num(t.width, 1) * size, height: num(t.height, 1) * size, rotation: num(t.rotation) }, ...(num(t.alpha, 1) < 1 ? { alpha: Math.max(0, num(t.alpha, 1)) } : {}), ...art(t) }), str(t.level) ? [str(t.level)] : [])
+  for (const t of docs('tokens')) add('tokens', t, concealed(t), () => ({ category: 'token', name: str(t.name) || numbered('棋子'), shape: { type: 'rect', x: X(t.x), y: Y(t.y), width: num(t.width, 1) * size, height: num(t.height, 1) * size, rotation: num(t.rotation) }, ...(num(t.alpha, 1) < 1 ? { alpha: Math.max(0, num(t.alpha, 1)) } : {}), ...(isStock(t) ? {} : art(t)), ...tokenFace(t) }), str(t.level) ? [str(t.level)] : [])
   const tiles = new Map(rows(s.tiles).map((t) => [str(t._id), t])), same = new Map<string, number>()
   const tileName = (base: string): string => { if (!base) return numbered('图块'); const n = (same.get(base) ?? 0) + 1; same.set(base, n); return n > 1 ? `${base} #${n}` : base }
   for (const t of sceneTilesOf(s as never)) {

@@ -33,19 +33,29 @@ export function worldLayer(stage: Stage, images: ObjectImages): ObjectLayer {
         const [cx, cy] = at(x + width / 2, y + height / 2)
         ctx.save(); ctx.translate(cx, cy); ctx.rotate((rotation * Math.PI) / 180)
         const r = (Math.min(width, height) * s.k) / 2, art = i.art, face = art ? images.get(art.src) : null
+        const w = width * s.k, h = height * s.k
+        /** 框的外形：圆 = 内切圆，方 = 外框。 */
+        const outline = (): void => { ctx.beginPath(); if (i.face?.shape === 'square') ctx.rect(-r, -r, r * 2, r * 2); else ctx.arc(0, 0, r, 0, Math.PI * 2) }
+        const framed = !!i.face && i.face.shape !== 'none'
+        if (framed && i.face!.back) { outline(); ctx.fillStyle = i.face!.back; ctx.fill() }
         if (art && face) {
           // 按原图比例放进格子（fit），再乘贴图缩放
-          const w = width * s.k, h = height * s.k, fx = w / face.naturalWidth, fy = h / face.naturalHeight
-          const both = art.fit === 'fill' ? null : art.fit === 'cover' ? Math.max(fx, fy) : art.fit === 'width' ? fx : art.fit === 'height' ? fy : Math.min(fx, fy)
-          const dw = face.naturalWidth * (both ?? fx) * (art.scaleX ?? 1), dh = face.naturalHeight * (both ?? fy) * (art.scaleY ?? 1)
-          ctx.save(); ctx.scale(Math.sign(dw) || 1, Math.sign(dh) || 1); ctx.drawImage((art.tint ? images.tinted(art.src, art.tint) : null) ?? face, -Math.abs(dw) / 2, -Math.abs(dh) / 2, Math.abs(dw), Math.abs(dh)); ctx.restore()
-          if (picked) { ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.strokeRect(-w / 2, -h / 2, w, h) }
+          const fx = w / face.naturalWidth, fy = h / face.naturalHeight
+          const both = art.fit === 'fill' ? null : art.fit === 'cover' || framed ? Math.max(fx, fy) : art.fit === 'width' ? fx : art.fit === 'height' ? fy : Math.min(fx, fy)
+          const zoom = i.face?.view?.scale ?? 1
+          const dw = face.naturalWidth * (both ?? fx) * (art.scaleX ?? 1) * zoom, dh = face.naturalHeight * (both ?? fy) * (art.scaleY ?? 1) * zoom
+          ctx.save()
+          if (framed) { outline(); ctx.clip() }
+          ctx.translate((i.face?.view?.x ?? 0) * w, (i.face?.view?.y ?? 0) * h)
+          ctx.scale(Math.sign(dw) || 1, Math.sign(dh) || 1); ctx.drawImage((art.tint ? images.tinted(art.src, art.tint) : null) ?? face, -Math.abs(dw) / 2, -Math.abs(dh) / 2, Math.abs(dw), Math.abs(dh)); ctx.restore()
         } else {
-          ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = '#c9574b'; ctx.fill(); ctx.lineWidth = picked ? 3 : 1.5; ctx.strokeStyle = picked ? '#fff' : 'rgba(0,0,0,.7)'; ctx.stroke()
-          // 缺图占位写全名，放不下省略；悬停看全
-          ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${Math.max(10, r * 0.4)}px sans-serif`
-          ctx.fillText(fitText(ctx, i.name, Math.max(width, height) * s.k), 0, 0)
+          if (!framed) { ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = '#c9574b'; ctx.fill() }
+          // 没有图：名字首字
+          ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${Math.max(10, r * 0.9)}px sans-serif`
+          ctx.fillText(fitText(ctx, [...i.name][0] ?? '', w), 0, 0)
         }
+        if (framed && i.face!.ring) { outline(); ctx.lineWidth = Math.max(1.5, r * 0.12); ctx.strokeStyle = i.face!.ring; ctx.stroke() }
+        if (picked) { ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.strokeRect(-w / 2, -h / 2, w, h) }
         ctx.restore()
       }
     }

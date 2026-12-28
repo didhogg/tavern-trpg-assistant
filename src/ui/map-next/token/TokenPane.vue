@@ -1,0 +1,144 @@
+<script setup lang="ts">
+// 右栏里的一枚棋子（P8-6A 设计稿 §5.4②）：底部快捷栏能做的这里全能做。没有的数据不占行。
+import { computed, ref } from 'vue'
+import { refKey, type HolderRef } from '../../../core/map/refs'
+import { tokenFlags } from '../../../core/map/token-data'
+import { useMapStore } from '../../../stores/map'
+import { useMapTokensStore } from '../../../stores/map-tokens'
+import { CATEGORIES, useRosterStore } from '../../../stores/roster'
+import { tokenKey } from '../../../stores/status-service'
+import Icon from '../../kit/Icon.vue'
+import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
+import Segmented from '../../kit/Segmented.vue'
+import Switch from '../../kit/Switch.vue'
+import StatusBar from '../../person/StatusBar.vue'
+import { openPortraitStudio } from '../../person/avatar/open-studio'
+import { openStatusPicker } from '../../person/status-open'
+import HeldEnd from '../object/HeldEnd.vue'
+import HeldPane from '../object/HeldPane.vue'
+import TabRow from '../object/TabRow.vue'
+import { useHeld } from '../object/use-held'
+import { linkPerson, openConvert, openPersonFromMap, openTokenCard } from './open-token'
+import TokenFace from './TokenFace.vue'
+import TokenHp from './TokenHp.vue'
+import { useTokenStatus } from './use-token-status'
+
+const props = defineProps<{ scene: string; id: string }>()
+const map = useMapStore(), tokens = useMapTokensStore(), roster = useRosterStore()
+if (!roster.rows.length && !roster.loading) void roster.load()
+
+const token = computed(() => tokens.spot(props.scene, props.id)?.token ?? null)
+const flags = computed(() => tokenFlags(token.value))
+const row = computed(() => (flags.value.personId ? roster.rows.find((r) => r.id === flags.value.personId) ?? null : null))
+const name = computed(() => String(token.value?.name ?? ''))
+const kind = computed(() => {
+  if (flags.value.personId) return CATEGORIES.find((c) => c.id === row.value?.category)?.label ?? '人物'
+  const ref = flags.value.entryRef
+  if (ref) return `资料库 · ${tokens.specs?.entries.find((e) => e.prop === ref.prop)?.label ?? '条目'}`
+  return '棋子'
+})
+const ro = computed(() => map.readOnly)
+
+const holder = (): HolderRef => (flags.value.personId ? { kind: 'actor', actor: flags.value.personId } : { kind: 'embedded', scene: props.scene, field: 'tokens', id: props.id })
+const held = useHeld(holder, () => name.value)
+const tab = ref<'control' | 'notes' | 'related'>('control')
+const tabs = computed(() => [{ id: 'control' as const, label: '控制' }, ...held.tabs.value])
+
+const status = useTokenStatus(() => flags.value.personId ?? tokenKey(props.scene, props.id))
+const ac = computed(() => (flags.value.personId ? row.value?.ac : flags.value.runtime?.ac) ?? null)
+const speed = computed(() => (flags.value.personId ? (row.value?.speed != null ? `${row.value.speed} 尺` : null) : flags.value.runtime?.speed) ?? null)
+
+const menu = computed<MenuItem[]>(() => [
+  ...(flags.value.personId ? [] : [{ key: 'copy', label: '复制一枚', disabled: ro.value }]),
+  { key: 'top', label: '置顶', disabled: ro.value }, { key: 'bottom', label: '置底', disabled: ro.value },
+  { key: 'remove', label: flags.value.personId ? '撤下' : '删除', danger: true, sep: true, disabled: ro.value },
+])
+function act(key: string): void {
+  if (key === 'copy') void tokens.duplicate(props.scene, props.id)
+  else if (key === 'remove') void tokens.remove(props.scene, props.id)
+  else void tokens.restack(props.scene, props.id, key as 'top' | 'bottom')
+}
+function rename(e: Event): void {
+  const box = e.target as HTMLInputElement, next = box.value.trim()
+  if (!next || next === name.value) { box.value = name.value; return }
+  void tokens.setOfficial(props.scene, props.id, '已改名', { name: next })
+}
+const set = (label: string, fields: Record<string, unknown>): void => { void tokens.setOfficial(props.scene, props.id, label, fields) }
+const secret = computed({ get: () => !!flags.value.secret || token.value?.hidden === true, set: (on: boolean) => void tokens.setSecret(props.scene, props.id, on) })
+const locked = computed({ get: () => token.value?.locked === true, set: (on: boolean) => set(on ? '已锁定位置' : '已解锁', { locked: on }) })
+const centre = (): void => {
+  const shape = map.sceneObjects.items.find((i) => i.key === `tokens:${props.id}`)?.shape
+  if (shape?.type === 'rect') map.focusOn({ x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 })
+}
+
+const size = computed(() => Number(token.value?.width ?? 1))
+const rotation = computed(() => Math.round(Number(token.value?.rotation ?? 0)))
+const texture = computed(() => (token.value?.texture ?? {}) as { src?: string; scaleX?: number; scaleY?: number })
+const zoom = computed(() => Math.abs(Number(texture.value.scaleX ?? 1)))
+const look = computed(() => flags.value.appearance ?? {})
+const setLook = (patch: Record<string, unknown>): void => { void tokens.setFlags(props.scene, props.id, '已改外观', { appearance: { ...look.value, ...patch } }) }
+const SIZES = [0.5, 1, 2, 3, 4]
+const RINGS = [{ value: '', label: '按态度' }, { value: '#4f9d5d', label: '绿' }, { value: '#c9574b', label: '红' }, { value: '#c9a13b', label: '黄' }, { value: '#4a7fb5', label: '蓝' }, { value: '#e8e4da', label: '白' }]
+const origin = computed(() => String((token.value?._stats as { compendiumSource?: unknown } | undefined)?.compendiumSource ?? ''))
+</script>
+
+<template>
+  <section v-if="token" class="ob mn-tk" data-testid="token-pane" :data-notes-drop="refKey(holder())">
+    <header class="mn-tk__head">
+      <button v-if="!ro" type="button" class="mn-tk__skin" aria-label="换棋子图" title="换棋子图" data-testid="token-skin" @click="openPortraitStudio(name, { scene, id })"><TokenFace big :src="(token.texture as { src?: string } | undefined)?.src" :name="name" /><Icon name="pencil-simple" :size="10" /></button>
+      <TokenFace v-else big :src="(token.texture as { src?: string } | undefined)?.src" :name="name" />
+      <div class="mn-tk__title">
+        <input class="mn-tk__name" type="text" :value="name" :readonly="ro || !!flags.personId" :title="flags.personId ? '名字跟人物卡一致，在人物卡里改' : '改名'" aria-label="棋子名字" data-testid="token-name" @change="rename" @keydown.enter="($event.target as HTMLInputElement).blur()">
+        <span class="mn-tk-muted">{{ kind }}</span>
+      </div>
+      <MoreMenu :label="name" :items="menu" testid="token-menu" @select="act" />
+    </header>
+    <div class="mn-tk__main">
+      <button v-if="flags.personId" type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" data-testid="token-open-person" @click="openPersonFromMap(flags.personId!)">打开人物卡</button>
+      <template v-else-if="flags.entryRef">
+        <button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" data-testid="token-open-entry" @click="openTokenCard(scene, id)">查看资料卡</button>
+        <button v-if="tokens.canConvert(token) && !ro" type="button" class="trpg-btn trpg-btn--small" data-testid="token-to-person" @click="openConvert(scene, id)">转成人物…</button>
+      </template>
+      <template v-else-if="!ro">
+        <button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" data-testid="token-link" @click="linkPerson(scene, id)">关联人物…</button>
+        <button type="button" class="trpg-btn trpg-btn--small" data-testid="token-new-person" @click="openConvert(scene, id)">建为新人物…</button>
+      </template>
+    </div>
+    <TabRow v-model="tab" :tabs="tabs" :label="tabs.map((x) => x.label).join('、')">
+      <template #end><HeldEnd v-if="tab !== 'control'" :held="held" :page="tab" /></template>
+    </TabRow>
+    <HeldPane v-if="tab !== 'control'" class="ob-body" :held="held" :page="tab" />
+    <div v-else class="ob-body mn-tk__body" role="tabpanel">
+      <p v-if="ac !== null || speed" class="mn-tk__stats"><span v-if="ac !== null">护甲 <b>{{ ac }}</b></span><span v-if="speed">速度 <b>{{ speed }}</b></span></p>
+      <TokenHp :scene="scene" :id="id" />
+      <div class="mn-tk__row"><b>状态与效果</b><button v-if="!ro" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" aria-label="添加状态与效果" data-testid="token-status-add" @click="openStatusPicker(flags.personId ?? tokenKey(scene, id))"><Icon name="plus" :size="14" /></button></div>
+      <p v-if="status.error.value" class="mn-tk-muted" role="alert">状态没读出来：{{ status.error.value }}</p>
+      <StatusBar v-else wrap :rows="status.rows.value" :readonly="ro" :about="status.about" :can-see="status.canSee" @dismiss="status.dismiss" @level="status.level" @see="status.see" />
+      <div class="mn-tk__row"><span>秘密</span><Switch v-model="secret" label="秘密" :disabled="ro" /></div>
+      <div class="mn-tk__row"><span>锁定位置</span><Switch v-model="locked" label="锁定位置" :disabled="ro" /></div>
+      <button type="button" class="trpg-btn trpg-btn--small" data-testid="token-centre" @click="centre">居中</button>
+      <details class="mn-tk__fold" data-testid="token-look">
+        <summary>大小与外观 <span class="mn-tk-muted">{{ size }}×{{ size }} · {{ rotation }}°</span></summary>
+        <label class="mn-tk__row">占格<select class="trpg-input" :value="size" :disabled="ro" data-testid="token-size" @change="tokens.resize(scene, id, Number(($event.target as HTMLSelectElement).value))"><option v-for="n in SIZES.includes(size) ? SIZES : [...SIZES, size]" :key="n" :value="n">{{ n }}×{{ n }}</option></select></label>
+        <label class="mn-tk__row">图片缩放<input type="range" min="0.5" max="2.5" step="0.05" :value="zoom" :disabled="ro" @change="set('已缩放图片', { texture: { ...texture, scaleX: Number(($event.target as HTMLInputElement).value) * Math.sign(texture.scaleX || 1), scaleY: Number(($event.target as HTMLInputElement).value) * Math.sign(texture.scaleY || 1) } })"></label>
+        <label class="mn-tk__row">朝向<input class="trpg-input" type="number" min="0" max="359" step="15" :value="rotation" :disabled="ro" data-testid="token-rotation" @change="set('已转向', { rotation: ((Number(($event.target as HTMLInputElement).value) % 360) + 360) % 360 })"></label>
+        <div class="mn-tk__row">框形<Segmented :model-value="look.shape ?? 'round'" label="框形" :options="[{ value: 'round', label: '圆' }, { value: 'square', label: '方' }, { value: 'none', label: '无框' }]" @update:model-value="setLook({ shape: $event })" /></div>
+        <label class="mn-tk__row">态度<select class="trpg-input" :value="Number(token.disposition ?? 0)" :disabled="ro" @change="set('已改态度', { disposition: Number(($event.target as HTMLSelectElement).value) })"><option :value="1">友善</option><option :value="0">中立</option><option :value="-1">敌对</option><option :value="-2">未知</option></select></label>
+        <label class="mn-tk__row">框色<select class="trpg-input" :value="look.ring ?? ''" :disabled="ro" @change="setLook({ ring: ($event.target as HTMLSelectElement).value || null })"><option v-for="c in RINGS" :key="c.value" :value="c.value">{{ c.label }}</option></select></label>
+        <label class="mn-tk__row">不透明度<input type="range" min="0.2" max="1" step="0.05" :value="Number(token.alpha ?? 1)" :disabled="ro" @change="set('已改透明度', { alpha: Number(($event.target as HTMLInputElement).value) })"></label>
+      </details>
+      <details class="mn-tk__fold" data-testid="token-identity">
+        <summary>身份与来源</summary>
+        <p class="mn-tk-muted">{{ flags.personId ? `和人物卡「${row?.name ?? name}」同步` : flags.entryRef ? '从资料库放的，血量和状态只记在这一枚上' : '没有关联人物，血量和状态只记在这一枚上' }}</p>
+        <p v-if="origin" class="mn-tk-muted">导入原件来源：{{ origin }}</p>
+        <div v-if="!ro" class="mn-tk__main">
+          <template v-if="flags.personId"><button v-if="row?.category !== 'party'" type="button" class="trpg-btn trpg-btn--small" data-testid="token-unlink" @click="tokens.unlink(scene, id)">解除同步</button></template>
+          <template v-else>
+            <button type="button" class="trpg-btn trpg-btn--small" @click="linkPerson(scene, id)">关联已有人物…</button>
+            <button type="button" class="trpg-btn trpg-btn--small" data-testid="token-copy" @click="tokens.duplicate(scene, id)">复制</button>
+          </template>
+        </div>
+      </details>
+    </div>
+  </section>
+</template>

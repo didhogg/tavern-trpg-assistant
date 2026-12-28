@@ -1205,3 +1205,74 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-again__opt > span > span { color: var(--ink-soft); }
 .mn-again__foot { display: flex; justify-content: flex-end; gap: var(--sp-2); flex: none; }
 .mn-again-rest { display: contents; }
+
+/* P8-6A 棋子：选中 / 指着时的框、名字、血条和旋转手柄（不接事件，只有手柄接） */
+.mn-tok { position: relative; pointer-events: none; }
+.mn-tok__ring { position: absolute; inset: -3px; border-radius: 4px; border: 2px solid transparent; }
+.mn-tok.is-selected .mn-tok__ring { border-color: var(--primary); box-shadow: 0 0 0 1px rgb(var(--shadow-rgb) / 45%); }
+.mn-tok.is-ghost .mn-tok__ring { border-style: dashed; border-color: var(--primary); }
+.mn-tok__name { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; border-radius: var(--r-pill); background: rgb(var(--shadow-rgb) / 72%); color: #fff; font-size: var(--fs-xs); }
+.mn-tok__hp { position: absolute; left: 8%; right: 8%; top: calc(100% + 1px); height: 4px; border-radius: 2px; background: rgb(var(--shadow-rgb) / 55%); overflow: hidden; }
+.mn-tok__hp i { display: block; height: 100%; background: #4f9d5d; }
+.mn-tok__turn { position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); width: 24px; height: 24px; padding: 0; border: var(--border) solid var(--line); border-radius: 50%; background: var(--surface); color: var(--text); cursor: grab; pointer-events: auto; touch-action: none; }
+@media (pointer: coarse) { .mn-tok__turn { width: 36px; height: 36px; } }
+
+/* P8-6A 棋子右栏（220 宽要排得下） */
+.mn-tk__head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3) var(--sp-1); }
+.mn-tk__face { flex: none; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--bg-side); color: var(--text); font-weight: 600; }
+.mn-tk__face img { width: 100%; height: 100%; object-fit: cover; }
+.mn-tk__title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mn-tk__name { width: 100%; min-width: 0; border: 0; border-bottom: 1px solid transparent; background: transparent; color: var(--text); font: inherit; font-weight: 600; padding: 0; }
+.mn-tk__name:not([readonly]):focus { border-bottom-color: var(--primary); outline: none; }
+.mn-tk-muted { color: var(--text2); font-size: var(--fs-xs); }
+.mn-tk__main { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: var(--sp-1) var(--sp-3); }
+.mn-tk__body { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+.mn-tk__body > * { flex: none; }
+.mn-tk__stats { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin: 0; }
+.mn-tk__row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
+.mn-tk__row .trpg-input { width: auto; min-width: 0; max-width: 8em; }
+.mn-tk__row input[type="range"] { flex: 1; min-width: 80px; }
+.mn-tk__fold > summary { cursor: pointer; }
+.mn-tk__fold > * + * { margin-top: var(--sp-2); }
+.mn-tkhp { display: flex; flex-direction: column; gap: var(--sp-1); }
+.mn-tkhp__line { display: flex; align-items: baseline; gap: var(--sp-1); flex-wrap: wrap; }
+.mn-tkhp__max.trpg-input { width: 4em; min-height: 0; padding: 0 var(--sp-1); }
+.mn-tkhp__bar { height: 6px; border-radius: 3px; background: rgb(var(--shadow-rgb) / 30%); overflow: hidden; }
+.mn-tkhp__bar i { display: block; height: 100%; background: #c9574b; }
+.mn-tkhp__steps { display: flex; align-items: center; gap: var(--sp-1); }
+.mn-tkhp__steps .trpg-input { flex: 1; min-width: 0; width: 3em; padding-inline: var(--sp-1); text-align: center; }
+.mn-tkhp__steps .trpg-btn { flex: none; padding-inline: var(--sp-2); }
+.mn-convert { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); }
+.mn-convert p, .mn-convert__list { margin: 0; }
+.mn-convert__row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.mn-convert__row .trpg-input { flex: 1; min-width: 0; }
+.mn-convert__foot { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+
+/* P8-6A 左栏【棋子】和落位框 */
+.mn-tks { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; flex: 1; padding: var(--sp-2) var(--sp-2) 0; }
+.mn-tks__top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.mn-tks__tabs { align-self: stretch; }
+.mn-tks__tabs button { flex: 1; min-width: 0; }
+.mn-tks__list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding-bottom: var(--sp-3); }
+.mn-tks__list > * { flex: none; }
+.mn-tks__row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; padding: var(--sp-1); border-radius: var(--r-sm); cursor: grab; -webkit-user-select: none; user-select: none; }
+.mn-tks__row:hover { background: var(--bg-hover); }
+.mn-tks__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-tks__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: var(--sp-2); }
+.mn-tks__skin { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-xs); padding: var(--sp-1); border-radius: var(--r-sm); cursor: grab; -webkit-user-select: none; user-select: none; }
+.mn-tks__skin > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-tks__hint { margin: var(--sp-2); }
+.mn-tk__face--small { width: 28px; height: 28px; font-size: var(--fs-xs); }
+.mn-tok-ghost { display: flex; align-items: center; justify-content: center; border: 2px dashed var(--primary); border-radius: 50%; background: rgb(var(--shadow-rgb) / 30%); color: #fff; font-weight: 600; pointer-events: none; }
+.mn-tok-arm { position: absolute; left: 50%; top: var(--sp-2); transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: var(--sp-2); max-width: calc(100% - 16px); padding: var(--sp-1) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-2); white-space: nowrap; }
+
+/* P8-6A 棋子快捷栏：高度跟内容走 */
+.mn-tkbench { flex: none; height: auto; }
+.mn-tkbench.is-folded { height: 30px; }
+.mn-tkbench__body.mn-bench__body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.mn-tkbench__body .is-on { border-color: var(--primary); color: var(--primary-text); }
+.mn-tkbench__hp { flex-basis: 100%; max-width: 320px; }
+.mn-tk__skin { position: relative; flex: none; padding: 0; border: 0; background: transparent; color: var(--text); cursor: pointer; }
+.mn-tk__skin > svg { position: absolute; right: -2px; bottom: -2px; padding: 2px; border-radius: 50%; background: var(--surface); }
+.mn-tkbench__select.trpg-input { width: auto; min-height: 0; }
+.mn-tkbench--pane { border: 0; background: transparent; box-shadow: none; }

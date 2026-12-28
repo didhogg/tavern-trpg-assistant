@@ -1,3 +1,4 @@
+import { useMapTokensStore } from './map-tokens'
 import { useRelPeopleStore } from './rel-people'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
@@ -270,7 +271,17 @@ export const useRosterStore = defineStore('people', () => {
 
   const move = (ids: string[], category: CategoryId) => run(`已把${nameOf(ids)}移到${CATEGORIES.find((c) => c.id === category)?.label}`, 1, async (k) => { await backend().adjust(k, ids, { category }) })
   const pin = (ids: string[], on: boolean) => run(`${on ? '已置顶' : '已取消置顶'}${nameOf(ids)}`, 1, async (k) => { await backend().adjust(k, ids, { pinned: on ? true : null }) })
-  const trashed = (ids: string[], on: boolean) => run(`${on ? '已删除' : '已恢复'}${nameOf(ids)}${on ? '（可在回收站找回）' : ''}`, 1, async (k) => { await backend().adjust(k, ids, { trashed: on ? true : null }) })
+  async function trashed(ids: string[], on: boolean): Promise<boolean> {
+    const loosen = on ? await tokensOfRemoved(ids) : null
+    if (on && !loosen) return false
+    const ok = await run(`${on ? '已删除' : '已恢复'}${nameOf(ids)}${on ? '（可在回收站找回）' : ''}`, 1, async (k) => { await backend().adjust(k, ids, { trashed: on ? true : null }) })
+    if (ok) await loosen?.()
+    return ok
+  }
+  /** 人要没了：先记下他棋子该留的状态；读不出来就先不删。 */
+  async function tokensOfRemoved(ids: string[]): Promise<(() => Promise<void>) | null> {
+    try { return await useMapTokensStore().beforeRemovePeople(ids) } catch (e) { toast.error(`没读出棋子要留的状态，这次没有删：${e instanceof Error ? e.message : String(e)}`); return null }
+  }
   const commitGroup = (message: string, action: (key: string) => Promise<void>) => run(message, 1, action)
 
   /** 复制：一人一次（每次都是存档里的一步，撤销就退几步）；名字由后端按取名规则给（「盖尔 2」「地精 4」…）。 */
@@ -301,6 +312,16 @@ export const useRosterStore = defineStore('people', () => {
     if (ok) lastAdded.value = { label, count }
     return ok
   }
+  /** 从一条资料建一个人物（棋子「转成人物」用）；交回新人物编号。 */
+  async function addOneFromTemplate(ref: EntryRef, name: string, category: CategoryId): Promise<string | null> {
+    let id: string | null = null
+    const ok = await run(`已加入 ${name}`, 1, async (k) => {
+      const out = await backend().fromTemplate(k, ref, 1, { category })
+      if (!out.kernel) throw new Error((out.made as { error?: string }).error ?? '资料不全，建不出这个人物')
+      id = (out.made as { actors?: Array<{ id: string }> }).actors?.[0]?.id ?? null
+    })
+    return ok ? id : null
+  }
   async function undoAdded(): Promise<void> { lastAdded.value = null; await undoSteps(1) }
   /** 空白人物（P6-R，照 DiceCloud）：一份默认的玩家角色，之后在详情页里填；返回新人物编号。 */
   async function addBlank(name: string, category: CategoryId): Promise<string | null> {
@@ -326,8 +347,10 @@ export const useRosterStore = defineStore('people', () => {
   async function purge(ids: string[], opts: { withNotes?: boolean } = {}): Promise<boolean> {
     const yes = await askConfirm({ title: '彻底删除', message: `彻底删除${nameOf(ids)}？删除后不在回收站里，只能用提示条的「撤销」马上找回。`, confirmLabel: '彻底删除', danger: true })
     if (!yes) return false
+    const loosen = await tokensOfRemoved(ids)
+    if (!loosen) return false
     const cut = useRelPeopleStore().before(ids, opts), ok = await run(`已彻底删除${nameOf(ids)}`, 1, async (k) => { await backend().purge(k, ids); selected.value = [] })
-    if (ok) cut()
+    if (ok) { await loosen(); cut() }
     return ok
   }
 
@@ -346,6 +369,6 @@ export const useRosterStore = defineStore('people', () => {
 
   return {
     patchAdjustments, rows, difficulty, loaded, loading, error, view, sort, query, selecting, selected, visible, peersOf, counts, elsewhere, trash,
-    lastAdded, addFromTemplate, addBlank, undoAdded, start, load, loadActor, prioritize, whenIdle, waitForContext, ensure, refresh, backToList, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge, commitGroup,
+    lastAdded, addFromTemplate, addOneFromTemplate, addBlank, undoAdded, start, load, loadActor, prioritize, whenIdle, waitForContext, ensure, refresh, backToList, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge, commitGroup,
   }
 })

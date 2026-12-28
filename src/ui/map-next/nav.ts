@@ -142,5 +142,7 @@ export const useMapNav = defineStore('map-nav', () => {
   function setFailure(scene: string, level: string, f: CanvasFailure | null): void { if (f) failures.set(failKey(scene, level), f); else failures.delete(failKey(scene, level)) }
   const failureOf = (scene: string, level: string): CanvasFailure | null => failures.get(failKey(scene, level)) ?? null
 
-  return { mark, backTo, goAtlas, goFeature, pendingFocus, retryN, retry, history, token, cameraGetter, cameraRequest, failures, go, back, forward, hasBack, hasForward, backName, forwardName, setFailure, failureOf, sync }
+  /** 从棋子打开人物卡时记下的位置；人物页顶上的「返回地图」用它。 */
+  const fromToken = shallowRef<NavEntry | null>(null)
+  return { fromToken, mark, backTo, goAtlas, goFeature, pendingFocus, retryN, retry, history, token, cameraGetter, cameraRequest, failures, go, back, forward, hasBack, hasForward, backName, forwardName, setFailure, failureOf, sync }
 })

@@ -118,7 +118,7 @@ try {
     const x = c.getContext('2d'); x.fillStyle = '#c00'; x.fillRect(0, 0, 150, 150); x.fillStyle = '#00c'; x.fillRect(150, 0, 150, 150)
     return [...new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/png'))).arrayBuffer())]
   }))
-  await page.getByTestId('ps-portrait').click(); await page.getByTestId('avatar-menu').waitFor(); await shot('07a-avatar-menu')
+  await page.getByTestId('ps-portrait-gear').click(); await page.getByTestId('avatar-menu').waitFor(); await shot('07a-avatar-menu')
   check('头像菜单：上传 / 贴链接，没头像时没有移除', (await page.getByTestId('avatar-upload').count()) === 1 && (await page.getByTestId('avatar-link').count()) === 1 && (await page.getByTestId('avatar-remove').count()) === 0)
   const chooser = page.waitForEvent('filechooser'); await page.getByTestId('avatar-upload').click()
   await (await chooser).setFiles({ name: 'two.png', mimeType: 'image/png', buffer: png })
@@ -127,7 +127,7 @@ try {
   await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2); await page.mouse.down()
   await page.mouse.move(stage.x + stage.width / 2 + 120, stage.y + stage.height / 2, { steps: 6 }); await page.mouse.up(); await shot('07b-avatar-crop')
   const t0 = Date.now(); await page.getByTestId('avatar-apply').click()
-  await page.getByTestId('avatar-crop').waitFor({ state: 'detached' }); const applyMs = Date.now() - t0; await settle(page, 600); await shot('07c-avatar-set')
+  await page.getByTestId('avatar-crop').waitFor({ state: 'detached' }); const applyMs = Date.now() - t0; await closeModal(); await settle(page, 600); await shot('07c-avatar-set')
   const red = await page.evaluate(async () => {
     const img = document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('[data-testid=ps-portrait] img')
     if (!img || !/^(data:image\/|blob:)/.test(img.src)) return null
@@ -146,10 +146,10 @@ try {
     return { inline: text.includes('data:image'), path, blob: path ? !!(await s.db.blobs.get(path.slice(11, 75))) : false }
   })
   check('头像存成图片表地址、存档里没有内嵌图片', !stored.inline && !!stored.path && stored.blob, JSON.stringify(stored))
-  await page.getByTestId('ps-portrait').click(); await page.getByTestId('avatar-recrop').click()
+  await page.getByTestId('ps-portrait-gear').click(); await page.getByTestId('avatar-recrop').click()
   await page.getByTestId('avatar-crop').locator('.av-stage').waitFor(); await settle(page, 300)
-  check('重新截取：不用重新选图', await page.getByTestId('avatar-apply').isEnabled()); await closeModal()
-  await page.getByTestId('ps-portrait').click(); await page.getByTestId('avatar-link').click()
+  check('重新截取：不用重新选图', await page.getByTestId('avatar-apply').isEnabled()); await closeModal(); await closeModal()
+  await page.getByTestId('ps-portrait-gear').click(); await page.getByTestId('avatar-link').click()
   await page.getByTestId('avatar-url').fill('不是网址'); await page.getByTestId('avatar-read').click(); await settle(page, 300)
   check('贴链接：不是网址时写原因、不进截取框', /http/.test(await page.getByTestId('avatar-link-page').innerText()) && (await page.getByTestId('avatar-crop').count()) === 0); await shot('07d-avatar-link')
   // 弹窗外壳（驾驶员 11-25）：人物弹窗只盖详情区，不盖左侧栏；弹窗开着侧栏照常能点（切页弹窗藏起来，切回来还在）
@@ -164,7 +164,7 @@ try {
   await page.locator('.trpg-side').getByRole('button', { name: '人物' }).click(); await settle(page, 400)
   check('弹窗开着时点侧栏能切页；切回人物页弹窗原样还在', hidden && await page.getByTestId('avatar-link-page').isVisible() && (await page.getByTestId('avatar-url').inputValue()) === '不是网址', JSON.stringify({ hidden }))
   await closeModal()
-  await page.getByTestId('ps-portrait').click(); await page.getByTestId('avatar-remove').click(); await settle(page, 1200)
+  await page.getByTestId('ps-portrait-gear').click(); await page.getByTestId('avatar-remove').click(); await settle(page, 1200); await closeModal()
   check('移除头像：回到默认人像', (await page.getByTestId('ps-portrait').locator('img').count()) === 0)
 
   // ---- 顶栏人物切换：怪物 ----

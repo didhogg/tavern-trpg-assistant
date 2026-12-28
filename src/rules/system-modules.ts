@@ -96,6 +96,12 @@ export interface SystemNotesSpec {
   foundry?: (code: string) => string | null
 }
 
+/** 能直接拖上地图的资料条目类别，和从一条资料里读棋子起始数值的办法（读不出的留空）。 */
+export interface SystemTokenSpec {
+  entries: ReadonlyArray<{ prop: string; label: string; disposition: number }>
+  stats: (item: Record<string, unknown>) => { hp?: number; ac?: number; speed?: string; size?: number }
+}
+
 export interface SystemModuleSpec {
   family: string
   modules: ReadonlyArray<SystemModuleId>
@@ -105,6 +111,8 @@ export interface SystemModuleSpec {
   mapSources?: ReadonlyArray<SystemMapSource>
   /** 笔记里的药丸和卡片。没登记 = 笔记里只有通用的那几种。 */
   notes?: SystemNotesSpec
+  /** 地图上直接从资料库拖的棋子。没登记 = 左栏【资料】不出现。 */
+  tokens?: SystemTokenSpec
   /** 素材库的默认分类与旧分类映射（返修 §0.3-3）：分类由体系登记，素材系统不再自己带「队伍 / NPC / 敌人」。 */
   assets?: SystemAssets
 }
@@ -129,6 +137,24 @@ const DND5E_ASSETS: SystemAssets = {
   ],
   // 旧默认「敌人 › 某生物类型」= 现在「生物 › 同一生物类型」（类型值同一份资料）；队伍 / NPC / 敌人本身 / 其他无法确定等价，保留为旧分类
   legacy: [{ from: '^default:(portrait|token):enemy:(.+)$', to: 'sys:dnd5e:$1:creature:$2' }],
+}
+
+/** 5etools 的体型字母 → 占几格。 */
+const DND5E_SPACE: Record<string, number> = { T: 0.5, S: 1, M: 1, L: 2, H: 3, G: 4 }
+const DND5E_TOKENS: SystemTokenSpec = {
+  entries: [{ prop: 'monster', label: '生物', disposition: -1 }, { prop: 'vehicle', label: '载具', disposition: 0 }, { prop: 'object', label: '物件', disposition: 0 }],
+  stats: (item) => {
+    // 5etools 原样：hp { average | special }；ac [数 | {ac}] 或数；speed 数 | { walk, fly, … }；size 字母或字母数组
+    const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+    const hpRaw = item.hp as { average?: unknown; special?: unknown } | number | undefined
+    const hp = typeof hpRaw === 'object' && hpRaw ? num(hpRaw.average) ?? (/^\d+$/.test(String(hpRaw.special ?? '')) ? Number(hpRaw.special) : undefined) : num(hpRaw)
+    const first = Array.isArray(item.ac) ? item.ac[0] : item.ac
+    const ac = num(first) ?? num((first as { ac?: unknown } | undefined)?.ac)
+    const sp = item.speed as number | Record<string, unknown> | undefined
+    const feet = typeof sp === 'number' ? sp : num(sp?.walk) ?? num((sp?.walk as { number?: unknown } | undefined)?.number)
+    const size = DND5E_SPACE[String((Array.isArray(item.size) ? item.size[0] : item.size) ?? '')]
+    return { ...(hp !== undefined ? { hp } : {}), ...(ac !== undefined ? { ac } : {}), ...(feet !== undefined ? { speed: `${feet} 尺` } : {}), ...(size !== undefined ? { size } : {}) }
+  },
 }
 
 const DND5E_TABS: readonly PersonTabSpec[] = [
@@ -200,6 +226,7 @@ const REGISTRY: Record<string, SystemModuleSpec> = {
     modules: ['people', 'diceCheck', 'map'],
     mapSources: [{ kind: 'library', formats: ['5etools'], dataReaders: ['5etools-maps'] }],
     people: { tabs: DND5E_TABS },
+    tokens: DND5E_TOKENS,
     assets: DND5E_ASSETS,
     notes: { ...DND5E_NOTES, foundry: foundryCode(DND5E_NOTES) },
     ai: { sources: ['people'], people: DND5E_AI_PEOPLE, presets: DND5E_PRESETS, starter: 'balanced', partDefaults: { fluff: 'names', overLevel: 'names' }, holderLevel: dnd5eHolderLevel },
@@ -243,6 +270,7 @@ export function familyHasLibraryMaps(family: string | null | undefined): boolean
 }
 
 /** 这个体系在笔记里登记的药丸和卡片；没登记 = null（笔记里只有通用的那几种）。 */
+export const systemTokens = (family: string | null | undefined): SystemTokenSpec | null => systemSpec(family)?.tokens ?? null
 export const systemNotes = (family: string | null | undefined): SystemNotesSpec | null => systemSpec(family)?.notes ?? null
 
 /** 一个体系登记了的全部地图数据读取器。 */

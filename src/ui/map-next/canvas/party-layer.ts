@@ -6,6 +6,7 @@ import { featureTo, selectKindOf } from '../../../core/map/layers'
 import { radiusToDisplay } from '../../../core/map/nearby-radius'
 import { useMapStore } from '../../../stores/map'
 import { useToastStore } from '../../../stores/toast'
+import { useMapTokensStore } from '../../../stores/map-tokens'
 import { ICONS } from '../../kit/icons'
 import { useMapNav } from '../nav'
 import { calibratedGrid, radiusUnit, unitValueText } from '../nearby-view'
@@ -14,6 +15,8 @@ import { hoverRow } from '../party-hover'
 import { snapPlace } from '../party-snap'
 import { hitFeature, hitMarker, overlapTier } from '../tool-select'
 import { usePickOnMap } from '../map-pick'
+import { openTokenCard } from '../token/open-token'
+import { armed } from '../token/placing'
 import { cardKeys, hitsAt, writeOn } from './hits'
 import { writeAsk, writePress } from '../map-write'
 import { useMapTools } from '../tools'
@@ -39,7 +42,7 @@ function pinElement(): HTMLElement {
 }
 
 export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void } {
-  const map = useMapStore(), tools = useMapTools(), nav = useMapNav(), toast = useToastStore(), picks = usePickOnMap(), scope = effectScope()
+  const map = useMapStore(), tools = useMapTools(), nav = useMapNav(), toast = useToastStore(), tokens = useMapTokensStore(), picks = usePickOnMap(), scope = effectScope()
   const ring = createSheet(stage, Z.ring)
   const scale = (): number => 2 ** stage.zoom()
 
@@ -95,7 +98,8 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     ask: (e, finger) => {
       const p = stage.fromScreen(stage.rel(e)), { stack, order } = hitsAt(map, p, scale(), finger)
       map.closeOverlap()
-      writeAsk.value = { x: e.clientX, y: e.clientY, on: writeOn(order, cardKeys(order, overlapTier(stack))), at: { scene: map.current!._id, x: Math.round(p.x), y: Math.round(p.y) } }
+      const token = order[0]?.id.startsWith('tokens:') ? order[0].id.slice(7) : undefined
+      writeAsk.value = { x: e.clientX, y: e.clientY, on: writeOn(order, cardKeys(order, overlapTier(stack))), at: { scene: map.current!._id, x: Math.round(p.x), y: Math.round(p.y) }, ...(token ? { token } : {}) }
     },
   })
   /** 同一处接着点：面和线一个一个往大里换。 */
@@ -103,13 +107,19 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   function onClick(e: Pointer, second = false): void {
     if (press.eat()) return
     if (picks.on.value) { picks.click(stage.pointOf(e), scale(), touch(e), e.pixel); return }
-    if (tools.active || map.guide?.pick) return // 工具和「点图放下」的引导自己接管
+    if (tools.active || map.guide?.pick || armed.value) return // 工具、「点图放下」的引导、放棋子自己接管
     const p = stage.pointOf(e), k = scale()
     if (map.local?.ui.picking) {
       if (map.pickRequest) { map.acceptPick(p, 1 / k); return }
       const s = candidate(p, e.originalEvent.altKey)
       settle(s.point, s.at, '放置')
       return
+    }
+    // 多选着棋子：点棋子加减，点别处取消多选
+    if (tokens.multi.length) {
+      const top = hitsAt(map, p, k, touch(e)).order[0]
+      if (top?.id.startsWith('tokens:')) { tokens.toggleMulti(top.id.slice(7)); return }
+      tokens.clearMulti()
     }
     map.closeOverlap(); dimPins()
     // 这个位置命中的全部东西，最该选的在前（hits.ts）。叠选卡只在点（或线）这一档有 ≥ 2 个时弹；Alt + 点击 = 选当前选中对象下面的那一个
@@ -136,6 +146,11 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   }
   function onDouble(e: Pointer): void {
     if (tools.active === 'measure' || tools.active === 'draw' || map.local?.ui.picking || picks.on.value) return
+    // 双击棋子 = 点右栏的第一个主按钮（打开人物卡 / 资料卡）
+    if (!tools.active) {
+      const top = hitsAt(map, stage.pointOf(e), scale(), touch(e)).order[0]
+      if (top?.id.startsWith('tokens:')) { if (map.current) openTokenCard(map.current._id, top.id.slice(7)); return }
+    }
     const p = stage.pointOf(e), key = tools.active ? null : hitFeature(map.pickItems, p, scale(), touch(e)), h = key ? map.featureAt(key) : null
     if (h) {
       const targets = featureTo(h.feature).filter((id) => map.scenes.some((s) => s._id === id))
