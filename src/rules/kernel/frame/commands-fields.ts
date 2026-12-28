@@ -11,7 +11,7 @@ import { nameText } from './registry-keys'
 import { itemText } from './sheet-texts'
 import { isFrameText, type FrameText } from '../shown'
 import type { FieldEffect } from '../person-views'
-import { activityField, activityRef, activityTypes } from './activities'
+import { activityField, activityRef, activityTypes, draftActivity } from './activities'
 import { ACTIVITY_OPTIONS } from './activity-options'
 
 const g = globalThis as any
@@ -318,6 +318,14 @@ export function fieldEffects(a: any, path: string): FieldEffect[] {
 
 export function createFieldCommands(operate: Operate, actor: ActorGetter) {
   return {
+    activityDraftFields: (actorId: string, itemId: string, type: string) => operate([], async () => {
+      const item = actor(actorId).items.get(itemId)
+      if (!item) throw Error(`没有这件物品：${itemId}`)
+      const { doc, path } = draftActivity(item, type)
+      formNow = await officialForm(doc, activityRef(path)?.id)
+      const tree = node(activityField(doc, path), path, getProp(doc._source, path), 0, doc)
+      return { tree, effects: [], attribution: null, derived: null, modes: [] }
+    }),
     /** 一块字段的编辑信息（见文件头）。path 以 system. / name / img 开头；itemId 给了就是这件物品上的字段。 */
     fieldInfo: (actorId: string, target: { itemId?: string; path: string }) => operate([], async () => {
       const a = actor(actorId)

@@ -1,5 +1,7 @@
 // 小窗里各指令共用的作者入口：初始化、作者编号、英文编号、来源。都只转调作者函数。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 作者程序是没有类型的 JS，这里只做转调 */
+import { installItemPropertyTemplates } from '../../item-property-template'
+
 export const A = globalThis as any
 
 let initialised: Promise<void> | null = null
@@ -19,6 +21,7 @@ function bindCopyPages(): void {
 /** 作者页面启动时做的初始化（B0 已验证的顺序）。 */
 export function init(): Promise<void> {
   initialised ??= (async () => {
+    installItemPropertyTemplates(A.Renderer)
     A.Renderer.get().setBaseUrl('')
     bindCopyPages()
     await A.PrereleaseUtil.pInit()

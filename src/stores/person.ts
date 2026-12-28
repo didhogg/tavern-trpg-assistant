@@ -60,8 +60,8 @@ export const usePersonStore = defineStore('person', () => {
   let replaying = false
   let attrSeq = 0
   const activeParts = shallowRef<string[]>(DEFAULT_PARTS)
-  const loadedParts = shallowRef(new Set<string>())
-  const partsReady = computed(() => activeParts.value.every(part => loadedParts.value.has(part)))
+  const missingParts = (parts: string[]) => parts.filter(part => sheet.value?.view?.parts?.[part] === undefined)
+  const partsReady = computed(() => !missingParts(activeParts.value).length)
   let seq = 0
   /**
    * 这一页对后端的操作排成一队，一个做完再做下一个：预览后取消会让后端在结算小窗里把这个人删掉再按存档建回，
@@ -101,9 +101,9 @@ export const usePersonStore = defineStore('person', () => {
       if (n !== seq) return
       glossary.value = names
       if (got.status === 'complete') {
-        loadedParts.value = new Set(parts)
         sheet.value = got.result as PersonSheet
-        cache.remember(who, parts, got.result)
+        await readParts(activeParts.value, key, who, n)
+        if (n === seq && sheet.value) cache.remember(who, Object.keys(sheet.value.view.parts), sheet.value)
       }
       else { sheet.value = null; error.value = got.error ?? `读取人物失败（${got.status}）` }
     } catch (e) {
@@ -115,42 +115,43 @@ export const usePersonStore = defineStore('person', () => {
 
   function open(who: string): void {
     seq++
-    id.value = who; sheet.value = null; loadedParts.value = new Set(); attrPanel.value = null; attrError.value = null; attrSeq++; undoSteps.value = []; redoSteps.value = []; session.value = null
+    activeParts.value = DEFAULT_PARTS
+    id.value = who; sheet.value = null; partsError.value = null; attrPanel.value = null; attrError.value = null; attrSeq++; undoSteps.value = []; redoSteps.value = []; session.value = null
     // 上次读数（指纹对得上才有，P7-6）先显示；现读回来后替换
-    void cache.cached(who).then((hit) => { if (hit && id.value === who && !sheet.value) { sheet.value = hit.result as PersonSheet; loadedParts.value = new Set(hit.parts) } })
+    void cache.cached(who).then((hit) => { if (hit && id.value === who && !sheet.value) sheet.value = hit.result as PersonSheet })
     void reload()
   }
   function close(): void {
     seq++; id.value = null; sheet.value = null; error.value = null; loading.value = false; attrPanel.value = null; attrError.value = null; attrSeq++; undoSteps.value = []; redoSteps.value = []; session.value = null
     activeParts.value = DEFAULT_PARTS
-    loadedParts.value = new Set()
   }
   watch(() => campaign.contextVersion, () => { close(); glossary.value = null })
 
   function selectParts(parts: string[]): Promise<void> {
     activeParts.value = parts
     partsError.value = null
-    const selected = id.value
-    return serial(() => roster.prioritize(async () => {
-      const key = ownerKey(), who = id.value, n = seq
-      const missing = parts.filter(part => !loadedParts.value.has(part))
-      if (!key || !who || who !== selected || parts !== activeParts.value || !sheet.value || !missing.length) return
-      try {
-        const out = await backend().sheet(key, who, { kind: 'parts', parts: missing })
-        if (n !== seq || !sheet.value) return
-        if (out.status !== 'complete') throw new Error(out.error ?? '读取分页失败')
-        // 分部准备函数写进共用 itemContext 的东西（容器容量等）按物品编号并进已有的显示数据
-        const known: Record<string, Record<string, unknown>> = sheet.value.view.base?.itemContext ?? {}
-        const added: Record<string, Record<string, unknown>> = (out.result as { itemContext?: Record<string, Record<string, unknown>> }).itemContext ?? {}
-        const itemContext = Object.fromEntries([...new Set([...Object.keys(known), ...Object.keys(added)])].map((id) => [id, { ...known[id], ...added[id] }]))
-        const view = { ...sheet.value.view, base: sheet.value.view.base ? { ...sheet.value.view.base, itemContext } : sheet.value.view.base, parts: { ...sheet.value.view.parts, ...out.result.parts } }
-        sheet.value = { ...sheet.value, view }
-        loadedParts.value = new Set([...loadedParts.value, ...missing])
-        if (!loading.value) cache.remember(who, loadedParts.value, sheet.value)
-      } catch (e) {
-        if (n === seq && parts === activeParts.value) partsError.value = message(e)
-      }
-    }))
+    return serial(() => readParts(parts))
+  }
+
+  // 重读时已经在队列里，直接补一次；切页时则由队列调度。
+  async function readParts(parts: string[], key = ownerKey(), who = id.value, n = seq): Promise<void> {
+    const missing = missingParts(parts)
+    if (!key || !who || parts !== activeParts.value || partsError.value || !sheet.value || !missing.length) return
+    try {
+      const out = await backend().sheet(key, who, { kind: 'parts', parts: missing })
+      if (n !== seq || !sheet.value) return
+      if (out.status !== 'complete') throw new Error(out.error ?? '读取分页失败')
+      // 分部准备函数写进共用 itemContext 的东西（容器容量等）按物品编号并进已有的显示数据
+      const known: Record<string, Record<string, unknown>> = sheet.value.view.base?.itemContext ?? {}
+      const added: Record<string, Record<string, unknown>> = (out.result as { itemContext?: Record<string, Record<string, unknown>> }).itemContext ?? {}
+      const itemContext = Object.fromEntries([...new Set([...Object.keys(known), ...Object.keys(added)])].map((id) => [id, { ...known[id], ...added[id] }]))
+      const view = { ...sheet.value.view, base: sheet.value.view.base ? { ...sheet.value.view.base, itemContext } : sheet.value.view.base, parts: { ...sheet.value.view.parts, ...out.result.parts } }
+      sheet.value = { ...sheet.value, view }
+      if (parts === activeParts.value && !partsReady.value) throw Error('未读到当前分页的数据')
+      if (!loading.value) cache.remember(who, Object.keys(view.parts), sheet.value)
+    } catch (e) {
+      if (n === seq && parts === activeParts.value) partsError.value = message(e)
+    }
   }
 
   function loadLevels(): Promise<void> {
@@ -390,7 +391,8 @@ export const usePersonStore = defineStore('person', () => {
     return { outcome: r.ok ? { status: 'complete' } : { status: 'error', error: r.error } }
   })
   const { specialTraits, traitChoices, previewChallenge, evalFormula, prepareInfo } = personReads({ ownerKey, id: () => id.value, serial, backend, off: () => (sheet.value?.off ?? []) as OffRow[] })
-  async function fields(target: { itemId?: string; path: string }): Promise<ShownFieldInfo | null> {
+  async function fields(target: { itemId?: string; path: string; draftInfo?: ShownFieldInfo }): Promise<ShownFieldInfo | null> {
+    if (target.draftInfo) return structuredClone(target.draftInfo)
     const key = ownerKey()
     if (!key || !id.value) return null
     const who = id.value
@@ -398,6 +400,16 @@ export const usePersonStore = defineStore('person', () => {
     if (out.status !== 'complete') { toast.error(`读不出这一块：${out.error ?? out.status}`); return null }
     return out.result as ShownFieldInfo
   }
+  async function activityDraftFields(itemId: string, type: string): Promise<ShownFieldInfo | null> {
+    const key = ownerKey(), who = id.value
+    if (!key || !who) return null
+    try {
+      const info = await serial(() => backend().activityDraftFields(key, who, itemId, type))
+      if (id.value !== who || ownerKey() !== key) return null
+      if (!info?.tree) toast.error('没有读到新动作的字段')
+      return info
+    } catch (e) { toast.error(`读不出新动作：${message(e)}`); return null }
+  }
 
-  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }
+  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, activityDraftFields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }
 })

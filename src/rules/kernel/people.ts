@@ -10,7 +10,7 @@ import type { EntryRef } from '../../library/scopes'
 import type { KernelActor, KernelChange } from '../../schemas/kernel'
 import type { SheetEdit } from './frame/commands-sheet'
 import type { Displayed, FrameText } from './shown'
-import type { SheetRequest, TraitState } from './person-views'
+import type { SheetRequest, ShownFieldInfo, TraitState } from './person-views'
 export type { FieldEffect, FieldInfo, ShownField, ShownFieldInfo, SpecialTraits, TraitChoices } from './person-views'
 import { executed, type KernelSession } from './host'
 import { stopwatch } from '../../core/stopwatch'
@@ -103,6 +103,9 @@ export class KernelPeople {
   /** 编辑窗口：一块字段的官方定义 + 改到它的效果 + 官方明细（people-sheet.ts readFields）。 */
   fields(ownerKey: string, actorId: string, target: { itemId?: string; path: string }) {
     return readFields(this.ctx(), ownerKey, actorId, target)
+  }
+  activityDraftFields(ownerKey: string, actorId: string, itemId: string, type: string) {
+    return readShown<ShownFieldInfo>(this.ctx(), ownerKey, 'activityDraftFields', actorId, itemId, type)
   }
   /** 属性值面板：六属性账本（只读）。 */
   attributePanel(ownerKey: string, actorId: string) {
