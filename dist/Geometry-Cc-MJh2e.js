@@ -1,4 +1,4 @@
-import { B as e, R as t } from "./__vite-browser-external-Djg7L3Lf.js";
+import { d as e, p as t } from "./__vite-browser-external-VjcEsiHP.js";
 // node_modules/pixi.js/lib/extensions/Extensions.mjs
 var n = /* @__PURE__ */ ((e) => (e.Application = "application", e.WebGLPipes = "webgl-pipes", e.WebGLPipesAdaptor = "webgl-pipes-adaptor", e.WebGLSystem = "webgl-system", e.WebGLLoader = "webgl-loader", e.WebGPUPipes = "webgpu-pipes", e.WebGPUPipesAdaptor = "webgpu-pipes-adaptor", e.WebGPUSystem = "webgpu-system", e.WebGPULoader = "webgpu-loader", e.CanvasSystem = "canvas-system", e.CanvasPipesAdaptor = "canvas-pipes-adaptor", e.CanvasPipes = "canvas-pipes", e.CanvasLoader = "canvas-loader", e.Asset = "asset", e.LoadParser = "load-parser", e.ResolveParser = "resolve-parser", e.CacheParser = "cache-parser", e.DetectionParser = "detection-parser", e.MaskEffect = "mask-effect", e.BlendMode = "blend-mode", e.TextureSource = "texture-source", e.TextureUploaderWebGL = "texture-uploader-webgl", e.TextureUploaderWebGPU = "texture-uploader-webgpu", e.Environment = "environment", e.ShapeBuilder = "shape-builder", e.Batcher = "batcher", e))(n || {}), r = (e) => {
 	if (typeof e == "function" || typeof e == "object" && e.extension) {
@@ -64,7 +64,7 @@ var n = /* @__PURE__ */ ((e) => (e.Application = "application", e.WebGLPipes = "
 	mixin(e, ...t) {
 		for (let n of t) Object.defineProperties(e.prototype, Object.getOwnPropertyDescriptors(n));
 	}
-}, o = (/* @__PURE__ */ e((/* @__PURE__ */ t(((e, t) => {
+}, o = (/* @__PURE__ */ t((/* @__PURE__ */ e(((e, t) => {
 	var n = Object.prototype.hasOwnProperty, r = "~";
 	function i() {}
 	Object.create && (i.prototype = Object.create(null), new i().__proto__ || (r = !1));

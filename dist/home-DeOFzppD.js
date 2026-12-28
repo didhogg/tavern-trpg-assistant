@@ -1,5 +1,5 @@
-import { R as e, l as t, r as n, z as r } from "./__vite-browser-external-Djg7L3Lf.js";
-import { _t as i, ct as a, dt as o, ft as s, gt as c, lt as l, mt as u, nt as d, pt as f, yt as p, z as m } from "./tokens-DEIKY9eI.js";
+import { d as e, f as t, l as n, r } from "./__vite-browser-external-VjcEsiHP.js";
+import { A as i, E as a, I as o, N as s, O as c, P as l, T as u, j as d, k as f, r as p, y as m } from "./data-OTiWca5F.js";
 // src/core/errors.ts
 var h = class extends Error {
 	code;
@@ -9481,7 +9481,7 @@ var tt = (e) => typeof e._page == "string" ? [e._page] : Object.entries(e).flatM
 			for (let t of e) n(t, r + 1);
 			return;
 		}
-		if (!d(e)) return;
+		if (!m(e)) return;
 		let i = [e.url, e.href].find((e) => typeof e == "string" && /^https?:\/\//i.test(e.trim())), a = [
 			e.title,
 			e.label,
@@ -9902,7 +9902,7 @@ function Pt(e, t = []) {
 	}
 	return t;
 }
-var Ft = (e) => Q(e.flags) && Q(e.flags["trpg-assistant"]) ? e.flags[m].entries : void 0;
+var Ft = (e) => Q(e.flags) && Q(e.flags["trpg-assistant"]) ? e.flags[p].entries : void 0;
 function It(e, t) {
 	return jt(e).flatMap((e) => jt(e.pages).flatMap((n) => Pt(Ft(n)).some((e) => e.source === t) ? [{
 		note: String(e._id ?? ""),
@@ -10035,11 +10035,11 @@ function rn(e) {
 	}
 	return t;
 }
-function an(e, n) {
-	return t(e).flatMap((e) => {
-		if (e.kind === "text") return $t(e.text, n);
-		let t = Gt[e.tag];
-		if (t && e.content) return an(e.content, n.includes(t) ? n : [...n, t]);
+function an(e, t) {
+	return n(e).flatMap((e) => {
+		if (e.kind === "text") return $t(e.text, t);
+		let n = Gt[e.tag];
+		if (n && e.content) return an(e.content, t.includes(n) ? t : [...t, n]);
 		if (e.tag === "trpgHidden") {
 			let [t, n] = e.content.split("|");
 			return [{
@@ -10056,7 +10056,7 @@ function an(e, n) {
 				raw: `{@${e.tag}${e.content ? ` ${e.content}` : ""}}`,
 				text: null
 			}
-		}, n)];
+		}, t)];
 	});
 }
 var on = (e) => rn(an(e, []));
@@ -11190,7 +11190,7 @@ var Sr = /^(div|article|aside|header|footer|main|section|figure|details|center|n
 			} }
 		}] : [...i, ...this.lines(a)];
 	}
-}, Nr = /(?:^|\s)secret(?:\s|$)/, Pr = /<section\b[^>]*\bclass\s*=\s*["'][^"']*\bsecret\b/i, Fr = (e) => e.map((e) => e.type === "hardBreak" ? " " : e.type === "pill" ? n(String(e.attrs?.raw), e.attrs?.text) : e.text ?? "").join("").trim();
+}, Nr = /(?:^|\s)secret(?:\s|$)/, Pr = /<section\b[^>]*\bclass\s*=\s*["'][^"']*\bsecret\b/i, Fr = (e) => e.map((e) => e.type === "hardBreak" ? " " : e.type === "pill" ? r(String(e.attrs?.raw), e.attrs?.text) : e.text ?? "").join("").trim();
 function Ir(e) {
 	let t = [];
 	for (let n of e.content ?? []) for (let e of n.content ?? []) {
@@ -11259,7 +11259,7 @@ function Hr(e, t) {
 	}), zr.size > Br && zr.delete(zr.keys().next().value), i;
 }
 var Ur = (e) => {
-	let t = dr(e.flags) ? e.flags[m] : null;
+	let t = dr(e.flags) ? e.flags[p] : null;
 	return dr(t) ? t : {};
 };
 function Wr(e, t) {
@@ -12287,59 +12287,59 @@ function Da(e) {
 		return null;
 	}
 }
-var Oa = f({
-	hash: i().min(1),
-	name: i(),
-	path: i().min(1),
-	size: u(),
-	mime: i(),
-	asset: i()
-}), ka = o("kind", [
-	f({ kind: s("asset") }),
-	f({
-		kind: s("url"),
-		url: i().min(1),
-		auth: f({ ref: i().min(1) }).optional()
+var Oa = i({
+	hash: l().min(1),
+	name: l(),
+	path: l().min(1),
+	size: d(),
+	mime: l(),
+	asset: l()
+}), ka = c("kind", [
+	i({ kind: f("asset") }),
+	i({
+		kind: f("url"),
+		url: l().min(1),
+		auth: i({ ref: l().min(1) }).optional()
 	}),
-	f({
-		kind: s("service"),
-		protocol: i().min(1),
-		url: i().min(1),
-		auth: f({ ref: i().min(1) }).optional(),
-		options: c(i(), p()).optional()
+	i({
+		kind: f("service"),
+		protocol: l().min(1),
+		url: l().min(1),
+		auth: i({ ref: l().min(1) }).optional(),
+		options: s(l(), o()).optional()
 	}),
-	f({
-		kind: s("library"),
-		pack: i().min(1),
-		ref: i().min(1)
+	i({
+		kind: f("library"),
+		pack: l().min(1),
+		ref: l().min(1)
 	})
-]), Aa = f({
-	id: i().min(1),
+]), Aa = i({
+	id: l().min(1),
 	location: ka.optional(),
-	reader: i().min(1),
-	entry: i().min(1),
-	deps: l(i()),
-	open: c(i(), p()),
-	uses: l(f({
-		as: a([
+	reader: l().min(1),
+	entry: l().min(1),
+	deps: a(l()),
+	open: s(l(), o()),
+	uses: a(i({
+		as: u([
 			"base",
 			"data",
 			"notes",
 			"table",
 			"pack"
 		]),
-		scene: i().optional(),
-		level: i().optional(),
-		view: c(i(), f({})).optional()
+		scene: l().optional(),
+		level: l().optional(),
+		view: s(l(), i({})).optional()
 	})),
-	view: c(i(), f({})),
-	name: i(),
-	batch: i().min(1),
-	files: l(Oa),
-	parent: i().optional(),
-	edits: c(i(), f({})).optional(),
-	notes: c(i(), i().min(1)).optional(),
-	lost: c(i(), f({ name: i() })).optional()
+	view: s(l(), i({})),
+	name: l(),
+	batch: l().min(1),
+	files: a(Oa),
+	parent: l().optional(),
+	edits: s(l(), i({})).optional(),
+	notes: s(l(), l().min(1)).optional(),
+	lost: s(l(), i({ name: l() })).optional()
 }), ja = (e) => !!e && typeof e == "object" && !Array.isArray(e);
 function Ma(e) {
 	let t = ja(e) && Array.isArray(e.sources) ? e.sources : [], n = [], r = [];
@@ -12763,7 +12763,7 @@ function xo(e) {
 	return bo.find((t) => t.test.test(e))?.reason ?? "不认识的格式，不是地图资料";
 }
 // src/core/map/content/home.ts
-var So = /* @__PURE__ */ r({
+var So = /* @__PURE__ */ t({
 	declaredGeometry: () => Co,
 	georefFromGdal: () => ko,
 	homeOf: () => Eo,

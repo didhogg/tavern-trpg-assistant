@@ -1,9 +1,9 @@
 import { i as e, n as t } from "./stage-DINrrMtC.js";
-import { $ as n, A as r, B as i, D as a, E as o, F as s, H as c, I as l, J as u, K as d, M as f, N as p, P as m, Q as h, R as g, S as _, U as v, V as y, X as b, Y as x, _ as S, a as C, at as w, b as T, c as E, d as D, et as O, g as k, i as A, it as j, j as M, k as N, l as ee, m as te, n as P, nt as F, o as ne, p as re, r as I, rt as ie, s as ae, t as L, tt as oe, u as se, v as ce, w as R, x as le, y as ue, z as de } from "./Geometry-BD928KKt.js";
-import { n as fe, r as pe, t as z } from "./canvasUtils-BRjJhEXG.js";
-import { C as me, D as he, E as ge, O as _e, S as ve, T as ye, _ as be, a as xe, b as Se, c as Ce, d as we, f as Te, g as Ee, h as De, i as Oe, k as ke, l as Ae, m as je, n as Me, o as B, p as Ne, r as Pe, t as Fe, u as Ie, v as Le, w as Re, x as ze, y as Be } from "./RenderTargetSystem-bQiGrk8T.js";
-import { t as Ve } from "./getTextureBatchBindGroup-B_L3wKtg.js";
-import { a as He, c as Ue, d as We, f as Ge, i as Ke, l as qe, m as Je, n as Ye, o as Xe, p as Ze, r as Qe, s as $e, t as et, u as tt } from "./getTexelRangeRects-Bo7yOjGy.js";
+import { $ as n, A as r, B as i, D as a, E as o, F as s, H as c, I as l, J as u, K as d, M as f, N as p, P as m, Q as h, R as g, S as _, U as v, V as y, X as b, Y as x, _ as S, a as C, at as w, b as T, c as E, d as D, et as O, g as k, i as A, it as j, j as M, k as N, l as ee, m as te, n as P, nt as F, o as ne, p as re, r as I, rt as ie, s as ae, t as L, tt as oe, u as se, v as ce, w as R, x as le, y as ue, z as de } from "./Geometry-Cc-MJh2e.js";
+import { n as fe, r as pe, t as z } from "./canvasUtils-DtKA-TUN.js";
+import { C as me, D as he, E as ge, O as _e, S as ve, T as ye, _ as be, a as xe, b as Se, c as Ce, d as we, f as Te, g as Ee, h as De, i as Oe, k as ke, l as Ae, m as je, n as Me, o as B, p as Ne, r as Pe, t as Fe, u as Ie, v as Le, w as Re, x as ze, y as Be } from "./RenderTargetSystem-CTsrw5Wj.js";
+import { t as Ve } from "./getTextureBatchBindGroup-BqjURqB-.js";
+import { a as He, c as Ue, d as We, f as Ge, i as Ke, l as qe, m as Je, n as Ye, o as Xe, p as Ze, r as Qe, s as $e, t as et, u as tt } from "./getTexelRangeRects-Dl40C9N1.js";
 // node_modules/pixi.js/lib/assets/loader/parsers/LoaderParser.mjs
 var nt = /* @__PURE__ */ ((e) => (e[e.Low = 0] = "Low", e[e.Normal = 1] = "Normal", e[e.High = 2] = "High", e))(nt || {});
 // node_modules/pixi.js/lib/utils/path.mjs
@@ -8519,7 +8519,7 @@ var Rc = class extends xe {
 	},
 	test: () => !0,
 	load: async () => {
-		await import("./browserAll-DoK9yb6i.js");
+		await import("./browserAll-Dbupwsia.js");
 	}
 }, Bc = {
 	extension: {
@@ -8529,7 +8529,7 @@ var Rc = class extends xe {
 	},
 	test: () => typeof self < "u" && self.WorkerGlobalScope !== void 0,
 	load: async () => {
-		await import("./webworkerAll-wBjGxIsg.js");
+		await import("./webworkerAll-CCM0eRs_.js");
 	}
 }, Vc;
 function Hc(e) {
@@ -8579,7 +8579,7 @@ async function Kc(e) {
 	for (let i = 0; i < t.length; i++) {
 		let a = t[i];
 		if (a === "webgpu" && await Wc()) {
-			let { WebGPURenderer: t } = await import("./WebGPURenderer-GjF5IKDV.js");
+			let { WebGPURenderer: t } = await import("./WebGPURenderer-DBiY_P67.js");
 			n = t, r = {
 				...e,
 				...e.webgpu
@@ -8587,7 +8587,7 @@ async function Kc(e) {
 			break;
 		}
 		if (a === "webgl" && Hc(e.failIfMajorPerformanceCaveat ?? xe.defaultOptions.failIfMajorPerformanceCaveat)) {
-			let { WebGLRenderer: t } = await import("./WebGLRenderer-C8KVSTkZ.js");
+			let { WebGLRenderer: t } = await import("./WebGLRenderer-C56PYJWo.js");
 			n = t, r = {
 				...e,
 				...e.webgl
@@ -8595,7 +8595,7 @@ async function Kc(e) {
 			break;
 		}
 		if (a === "canvas") {
-			let { CanvasRenderer: t } = await import("./CanvasRenderer-CFG0IYka.js");
+			let { CanvasRenderer: t } = await import("./CanvasRenderer-Ci2xKXkH.js");
 			n = t, r = {
 				...e,
 				...e.canvasOptions
