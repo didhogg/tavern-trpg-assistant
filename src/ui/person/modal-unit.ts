@@ -8,5 +8,5 @@ import ModalHistory from './ModalHistory.vue'
 export function openUnit(page: ModalPage): void {
   const modal = useModalStore()
   if (!modal.visible) usePersonStore().beginSession()
-  modal.open({ ...page, header: markRaw(ModalHistory) })
+  modal.open({ ...page, header: markRaw(ModalHistory), inheritHeader: true })
 }

@@ -13,6 +13,8 @@ export interface ModalPage {
   props?: Record<string, unknown>
   /** 标题栏右侧的附加内容（如包详情的状态按钮与「⋯」）。 */
   header?: Component
+  /** 栈底页显式允许没有自己标题组件的子页沿用。 */
+  inheritHeader?: boolean
   /** 弹窗外观，只看栈底页。 */
   variant?: ModalVariant
   /** 抽屉宽度（px；不写 = 440）；`dialog` 变体写了就是居中弹窗的宽（U5R：窄屏变底部整页）。窗口更窄时取 100%。 */
