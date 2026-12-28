@@ -12,7 +12,7 @@ import { itemText } from './sheet-texts'
 import { isFrameText, type FrameText } from '../shown'
 import type { FieldEffect } from '../person-views'
 import { activityField, activityRef, activityTypes, draftActivity } from './activities'
-import { ACTIVITY_OPTIONS } from './activity-options'
+import { ACTIVITY_OPTIONS, recoveryPeriodOptions, recoveryTypeOptions } from './activity-options'
 
 const g = globalThis as any
 
@@ -44,6 +44,8 @@ export interface FieldNode {
   blank?: unknown
   /** records：每条的字段按官方顺序摆（不按「文字、公式在前」重排）。 */
   keepOrder?: boolean
+  /** 六类物品字段：官方编辑页画没画这一格（undefined = 官方页详情没拼出来，界面当作都显示）。 */
+  onPage?: boolean
   children?: FieldNode[]
 }
 
@@ -90,6 +92,13 @@ const FIELD_OPTIONS: Array<{ path: RegExp; options: (path: string, doc?: any) =>
   // 物品详情（物品卡）：官方物品页的选项来自各类物品的详情模板（details-<类型>.hbs），取官方配置表，按物品类型挑表
   { path: /^system\.type\.value$/, options: (_p, doc) => labelled(({ weapon: g.CONFIG.DND5E.weaponTypes, equipment: g.CONFIG.DND5E.equipmentTypes, consumable: g.CONFIG.DND5E.consumableTypes, tool: g.CONFIG.DND5E.toolTypes, loot: g.CONFIG.DND5E.lootTypes, feat: g.CONFIG.DND5E.featureTypes } as Record<string, unknown>)[doc?.type] ?? {}) },
   { path: /^system\.type\.subtype$/, options: (_p, doc) => labelled((({ consumable: g.CONFIG.DND5E.consumableTypes, loot: g.CONFIG.DND5E.lootTypes, feat: g.CONFIG.DND5E.featureTypes } as Record<string, any>)[doc?.type])?.[doc?.system?.type?.value]?.subtypes) },
+  // 物品稀有度（存成数组 system.rarities）：官方设置窗口给 CONFIG.DND5E.itemRarity
+  { path: /^system\.rarities$/, options: () => labelled(g.CONFIG.DND5E.itemRarity) },
+  // 六类物品的属性（system.properties）：官方物品页只列这件物品合法的那一组（doc.system.validProperties）
+  { path: /^system\.properties$/, options: (_p, doc) => ITEM_DRAFT_TYPES.has(doc?.type) ? [...(doc?.system?.validProperties ?? [])].map((key: any): [string, unknown] => [String(key), g.CONFIG.DND5E.itemProperties?.[key]?.label ?? String(key)]) : [] },
+  // 物品自己的次数恢复（system.uses.recovery 一行一条）：周期 / 方式和动作里的同一份官方表
+  { path: /^system\.uses\.recovery\.period$/, options: () => recoveryPeriodOptions() },
+  { path: /^system\.uses\.recovery\.type$/, options: () => recoveryTypeOptions() },
   { path: /^system\.type\.baseItem$/, options: (_p, doc) => baseItemOptions(doc) },
   // 武器弹药类型：官方武器详情模板 details-weapon.hbs 用 CONFIG.consumableTypes.ammo.subtypes 当选项
   { path: /^system\.ammunition\.type$/, options: () => [['', 'DND5E.None'], ...labelled(g.CONFIG.DND5E.consumableTypes?.ammo?.subtypes)] },
@@ -170,7 +179,16 @@ const PARTIAL_LABELS: Array<{ path: RegExp; key: string }> = [
 ]
 const partialLabel = (path: string): FrameText | null => { const hit = PARTIAL_LABELS.find((x) => x.path.test(path)); return hit ? keyText(hit.key) : null }
 /** 结构数组字段（官方 ArrayField 里套 SchemaField）：只登记过的路径才摆成「一行一条」，别处原样不动。 */
-const RECORD_PATHS = [/^system\.attributes\.ac\.formulas$/]
+const RECORD_PATHS = [/^system\.attributes\.ac\.formulas$/, /^system\.uses\.recovery$/]
+/** 六类物品（武器 / 装备 / 消耗品 / 工具 / 容器 / 战利品）：只有它们写 onPage、按各自合法属性给选项。 */
+const ITEM_DRAFT_TYPES = new Set(['weapon', 'equipment', 'consumable', 'tool', 'container', 'loot'])
+/** 六类物品的官方页格子表：详情部分拼出来了（有 system.identifier）才写 onPage。 */
+function pageHas(path: string, doc: any): boolean | undefined {
+  if (!ITEM_DRAFT_TYPES.has(doc?.type) || !path.startsWith('system.') || activityRef(path)) return undefined
+  if (!formNow.has('system.identifier')) return undefined
+  for (const key of formNow.keys()) if (key === path || key.startsWith(`${path}.`)) return true
+  return false
+}
 /** 三态字段的选项：不限 / 必须 / 不能，名字取官方语言键（<字段所在的语言前缀>.<键>.required / .excluded）。 */
 function triChoices(path: string, key: string): Array<{ value: string; label: FrameText }> {
   const prefix = `DND5E.ARMORCLASS.FIELDS.${path.replace(/^system\./, '')}.element.${key}`
@@ -265,7 +283,8 @@ function node(field: any, path: string, source: any, depth: number, doc: any): F
     if (activityRef(path) && '_id' in field.element.fields) return null
     const fields = recordFields(field.element.fields, '', path, doc)
     if (!fields.length) return null
-    return { ...base, kind: 'records', fields, ...(activityRef(path) ? { keepOrder: true } : {}), blank: field.element.getInitialValue?.() ?? {}, value: (Array.isArray(source) ? source : []).map((r: any) => JSON.parse(JSON.stringify(r))) }
+    const onPage = pageHas(path, doc)
+    return { ...base, kind: 'records', fields, ...(activityRef(path) ? { keepOrder: true } : {}), ...(onPage !== undefined ? { onPage } : {}), blank: field.element.getInitialValue?.() ?? {}, value: (Array.isArray(source) ? source : []).map((r: any) => JSON.parse(JSON.stringify(r))) }
   }
   const extra = registered(path, doc) ?? officialChoices(cell)
   const kind = extra && field instanceof F.SetField ? 'multi' : extra && (field instanceof F.StringField || field instanceof F.NumberField) ? 'select' : kindOf(field)
@@ -273,7 +292,8 @@ function node(field: any, path: string, source: any, depth: number, doc: any): F
   // 官方不存的字段（persisted: false）是算出来的：只读，值取算好的
   const derived = field.options?.persisted === false
   const value = derived ? getProp(doc, path) : source
-  const out: FieldNode = { ...base, kind, value: value instanceof Set ? [...value] : value ?? null, ...(derived ? { derived: true } : {}) }
+  const onPage = pageHas(path, doc)
+  const out: FieldNode = { ...base, kind, value: value instanceof Set ? [...value] : value ?? null, ...(derived ? { derived: true } : {}), ...(onPage !== undefined ? { onPage } : {}) }
   if (extra) { out.choices = extra; if (field instanceof F.NumberField) out.numeric = true }
   else if (kind === 'select') out.choices = choicesOf(field)
   if (kind === 'multi' && !extra) out.choices = choicesOf(field.element)
@@ -316,14 +336,48 @@ export function fieldEffects(a: any, path: string): FieldEffect[] {
     }))
 }
 
+/** 物品 / 动作的编辑窗先备基础物品编号，再让官方编辑窗在内存里拼整页，按同一套整理字段树（fieldInfo 和草稿共用）。 */
+async function itemTree(doc: any, path: string, field: any, activityId?: string | null): Promise<FieldNode | null> {
+  if (/^(weapon|equipment|tool)$/.test(doc.type)) baseIdsNow = await baseItemIds().catch((e: unknown) => { console.warn('[trpg-assistant] 基础物品编号没读出来，基础物品先不给下拉', e); return new Map<string, AuthorId>() })
+  formNow = await officialForm(doc, activityId)
+  return node(field, path, getProp(doc._source, path), 0, doc)
+}
+/** 合并界面上还没保存的值：嵌套对象逐层合，数组整个替换。 */
+const plainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null)
+function mergeDraft(base: unknown, patch: unknown): any {
+  if (!plainObject(base) || !plainObject(patch)) return patch === undefined ? base : patch
+  const out: Record<string, unknown> = { ...base }
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) continue
+    out[k] = plainObject(out[k]) && plainObject(v) ? mergeDraft(out[k], v) : v
+  }
+  return out
+}
+
 export function createFieldCommands(operate: Operate, actor: ActorGetter) {
   return {
     activityDraftFields: (actorId: string, itemId: string, type: string) => operate([], async () => {
       const item = actor(actorId).items.get(itemId)
       if (!item) throw Error(`没有这件物品：${itemId}`)
       const { doc, path } = draftActivity(item, type)
-      formNow = await officialForm(doc, activityRef(path)?.id)
-      const tree = node(activityField(doc, path), path, getProp(doc._source, path), 0, doc)
+      const tree = await itemTree(doc, path, activityField(doc, path), activityRef(path)?.id)
+      return { tree, effects: [], attribution: null, derived: null, modes: [] }
+    }),
+    /** 只读字段表（第 2 批）：物品卡 / 自定义物品小窗的字段。itemId = 这件物品的副本，type = 空白物品副本；system 是界面上还没保存的值。绝不写到真实物品。 */
+    itemDraftFields: (actorId: string, target: { itemId: string } | { type: string }, system: Record<string, unknown>) => operate([], async () => {
+      const a = actor(actorId)
+      let data: Record<string, unknown>
+      if ('itemId' in target) {
+        const item = a.items.get(target.itemId)
+        if (!item) throw Error(`没有这件物品：${target.itemId}`)
+        data = item.toObject()
+      } else {
+        const id = g.foundry?.utils?.randomID?.() ?? String(crypto.randomUUID()).replace(/-/g, '').slice(0, 16)
+        data = new g.CONFIG.Item.documentClass({ _id: id, name: '草稿', type: target.type }, { parent: a }).toObject()
+      }
+      data.system = mergeDraft(data.system ?? {}, system ?? {})
+      const doc = new g.CONFIG.Item.documentClass(data, { parent: a })
+      const tree = await itemTree(doc, 'system', doc.system?.schema)
       return { tree, effects: [], attribution: null, derived: null, modes: [] }
     }),
     /** 一块字段的编辑信息（见文件头）。path 以 system. / name / img 开头；itemId 给了就是这件物品上的字段。 */
@@ -332,14 +386,11 @@ export function createFieldCommands(operate: Operate, actor: ActorGetter) {
       const doc = target.itemId ? a.items.get(target.itemId) : a
       if (!doc) throw Error(`没有这件物品：${target.itemId}`)
       const { path } = target
-      if (target.itemId && /^(weapon|equipment|tool)$/.test(doc.type)) baseIdsNow = await baseItemIds().catch((e: unknown) => { console.warn('[trpg-assistant] 基础物品编号没读出来，基础物品先不给下拉', e); return new Map<string, AuthorId>() })
       // 落在某条动作里的路径，字段定义取这条动作自己的官方模型（activities.ts）；其余照旧
       const field = activityField(doc, path) ?? (path === 'system' ? doc.system?.schema : path.startsWith('system.') ? doc.system?.schema?.getField(path.slice(7)) : doc.schema?.getField(path))
       if (!field) throw Error(`官方没有这个字段：${path}`)
-      const source = getProp(doc._source, path)
-      // 物品 / 动作的编辑窗：先让官方编辑窗在内存里拼整页，格子名和选项按官方页面给（official-form.ts）
-      formNow = target.itemId ? await officialForm(doc, activityRef(path)?.id) : new Map()
-      const tree = node(field, path, source, 0, doc)
+      // 物品 / 动作的编辑窗：先让官方编辑窗在内存里拼整页，格子名和选项按官方页面给（official-form.ts）；人物字段不用拼页
+      const tree = target.itemId ? await itemTree(doc, path, field, activityRef(path)?.id) : (formNow = new Map(), node(field, path, getProp(doc._source, path), 0, doc))
       // 改到这一块的效果（人物身上生效的全部效果；物品上的字段不看效果）
       // Foundry 14：改动在 system.changes，写 type 字符串；改法清单与名字取官方 ActiveEffect.CHANGE_TYPES（核心 + 登记的，带语言键）
       const effects = target.itemId ? [] : fieldEffects(a, path)

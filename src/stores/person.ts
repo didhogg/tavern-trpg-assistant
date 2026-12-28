@@ -20,6 +20,7 @@ import { personCache } from './person-cache'
 import { personHitDice } from './person-hit-dice'
 import { useDiceStore } from './dice'
 import { useToastStore } from './toast'
+import { plainData } from '../core/plain'
 /* eslint-disable @typescript-eslint/no-explicit-any -- 读数是结算小窗交回的官方数据（dnd5e 数据模型 + 官方角色表显示数据），界面只取字段显示 */
 /** 人物读数：原始数值 / 编号（改字段用）+ view（dnd5e 官方角色表的显示数据，已过唯一中文出口）。 */
 export type PersonSheet = Record<string, any> & { system: any; view: { sheet: string; base: any; parts: Record<string, any> } }
@@ -410,6 +411,17 @@ export const usePersonStore = defineStore('person', () => {
       return info
     } catch (e) { toast.error(`读不出新动作：${message(e)}`); return null }
   }
+  /** 物品的只读字段表（第 2 批，物品卡详情 / 自定义物品小窗）：不写存档；响应式值先转普通数据再进小窗。 */
+  async function itemDraftFields(target: { itemId: string } | { type: string }, system: Record<string, unknown>): Promise<ShownFieldInfo | null> {
+    const key = ownerKey(), who = id.value
+    if (!key || !who) return null
+    try {
+      const info = await serial(() => backend().itemDraftFields(key, who, plainData(target), plainData(system)))
+      if (id.value !== who || ownerKey() !== key) return null
+      if (!info?.tree) toast.error('没有读到物品的字段')
+      return info
+    } catch (e) { toast.error(`读不出物品字段：${message(e)}`); return null }
+  }
 
-  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, activityDraftFields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }
+  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, activityDraftFields, itemDraftFields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }
 })
