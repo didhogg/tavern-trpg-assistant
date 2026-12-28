@@ -391,7 +391,8 @@ export const usePersonStore = defineStore('person', () => {
     return { outcome: r.ok ? { status: 'complete' } : { status: 'error', error: r.error } }
   })
   const { specialTraits, traitChoices, previewChallenge, evalFormula, prepareInfo } = personReads({ ownerKey, id: () => id.value, serial, backend, off: () => (sheet.value?.off ?? []) as OffRow[] })
-  async function fields(target: { itemId?: string; path: string }): Promise<ShownFieldInfo | null> {
+  async function fields(target: { itemId?: string; path: string; draftInfo?: ShownFieldInfo }): Promise<ShownFieldInfo | null> {
+    if (target.draftInfo) return structuredClone(target.draftInfo)
     const key = ownerKey()
     if (!key || !id.value) return null
     const who = id.value
@@ -399,6 +400,16 @@ export const usePersonStore = defineStore('person', () => {
     if (out.status !== 'complete') { toast.error(`读不出这一块：${out.error ?? out.status}`); return null }
     return out.result as ShownFieldInfo
   }
+  async function activityDraftFields(itemId: string, type: string): Promise<ShownFieldInfo | null> {
+    const key = ownerKey(), who = id.value
+    if (!key || !who) return null
+    try {
+      const info = await serial(() => backend().activityDraftFields(key, who, itemId, type))
+      if (id.value !== who || ownerKey() !== key) return null
+      if (!info?.tree) toast.error('没有读到新动作的字段')
+      return info
+    } catch (e) { toast.error(`读不出新动作：${message(e)}`); return null }
+  }
 
-  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }
+  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, activityDraftFields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }
 })

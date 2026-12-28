@@ -45,6 +45,17 @@ export function activityTypes(item: any, text: (key: unknown) => FrameText | nul
   return keys.filter((k) => cfg[k]?.documentClass).map((k) => ({ value: k, label: text(cfg[k].documentClass.metadata?.title), img: cfg[k].documentClass.metadata?.img ?? null }))
 }
 
+/** 官方动作模型给默认值；只把新动作放进内存副本，绝不调用文档 update/create。 */
+export function draftActivity(item: any, type: string): { doc: any; path: string } {
+  const Cls = g.CONFIG.DND5E.activityTypes[type]?.documentClass
+  if (!item.system?.activities || !Cls || !activityTypes(item, () => null).some(t => t.value === type)) throw Error(`这件物品不能添加此动作：${type}`)
+  const source = item.toObject()
+  const doc = new item.constructor(source, { parent: item.parent })
+  const act = new Cls({ type }, { parent: doc })
+  source.system.activities = { ...source.system.activities, [act.id]: act.toObject() }
+  return { doc: new item.constructor(source, { parent: item.parent }), path: `system.activities.${act.id}` }
+}
+
 /** 物品上的动作改动：新建一条指定类型的（可带初始数据）、删除、复制。 */
 export type ActivityEdit =
   | { kind: 'activity'; itemId: string; op: 'create'; type: string; data?: Record<string, unknown> }

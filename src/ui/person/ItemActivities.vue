@@ -2,9 +2,10 @@
 // 物品卡「活动」页签（驾驶员 12-06 批准方案 A）：这一件物品自己的动作 —— 列表 · ＋添加动作（先选类型）· 编辑（标识 / 激活 / 效果三页，字段由官方动作模型给）· 复制 · 收藏 · 删除。
 // 改、加、删都经物品卡给的 commit（和卡里暂存的改动一起写一次、一条撤销）；动作的字段、类型清单、选项都是后端按官方给的，这里只摆控件。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方物品数据没有类型声明 */
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import type { SheetEdit } from '../../rules/kernel/frame/commands-sheet'
+import type { ShownFieldInfo } from '../../rules/kernel/people'
 import { askConfirm } from '../kit/confirm'
 import Icon from '../kit/Icon.vue'
 import MoreMenu from '../kit/MoreMenu.vue'
@@ -36,7 +37,9 @@ const page = ref<ActivityPage>('identity')
 const editor = ref<InstanceType<typeof FieldEditor> | null>(null)
 const types = ref<Array<{ value: string; label: any }>>([])
 const busy = ref(false)
-const editName = computed(() => String(rows.value.find((r) => r.id === editId.value)?.name ?? ''))
+const draft = shallowRef<{ type: string; info: ShownFieldInfo; path: string } | null>(null)
+const target = computed(() => ({ itemId: props.itemId, path: draft.value?.path ?? `system.activities.${editId.value}`, draftInfo: draft.value?.info }))
+const editName = computed(() => String(draft.value ? types.value.find(t => t.value === draft.value?.type)?.label ?? '' : rows.value.find((r) => r.id === editId.value)?.name ?? ''))
 
 const favId = (id: string): string => `.Item.${props.itemId}.Activity.${id}`
 const favs = (): Array<{ type: string; id: string; sort?: number }> => (person.sheet?.system.favorites ?? []) as never
@@ -47,6 +50,7 @@ async function toggleFav(id: string, name: string): Promise<void> {
 }
 
 function go(to: 'list' | 'types' | 'edit', id: string | null = null): void {
+  if (to !== 'edit' || id) draft.value = null
   view.value = to
   editId.value = id
   page.value = 'identity'
@@ -57,15 +61,15 @@ async function openTypes(): Promise<void> {
   types.value = ((info?.activityTypes ?? []) as any[]).map((t) => ({ value: String(t.value), label: t.label }))
   go('types')
 }
-/** 新建一条：写进去，再按「多出来的那个编号」直接进它的编辑页。 */
+/** 先读内存草稿；离开不会写入。 */
 async function create(type: string): Promise<void> {
   if (busy.value) return
   busy.value = true
   try {
-    const before = new Set(Object.keys(raw.value))
-    if (!(await props.commit([{ kind: 'activity', itemId: props.itemId, op: 'create', type }], `给${props.itemName}添加了动作`))) return
-    const made = Object.keys(raw.value).find((id) => !before.has(id))
-    go(made ? 'edit' : 'list', made ?? null)
+    const info = await person.activityDraftFields(props.itemId, type)
+    if (view.value !== 'types' || !info?.tree) return
+    draft.value = { type, info, path: info.tree.path }
+    go('edit')
   } finally { busy.value = false }
 }
 async function copy(id: string, name: string): Promise<void> {
@@ -82,6 +86,21 @@ async function remove(id: string, name: string): Promise<void> {
 async function saveEdit(): Promise<void> {
   if (busy.value) return
   const edits = editor.value?.buildEdits() ?? []
+  const current = draft.value
+  if (current) {
+    const data: Record<string, unknown> = {}
+    const prefix = `${current.path}.`
+    for (const edit of edits) {
+      if (edit.kind !== 'item' || !edit.path.startsWith(prefix)) continue
+      const keys = edit.path.slice(prefix.length).split('.')
+      const key = keys.pop()!
+      const parent = keys.reduce<Record<string, unknown>>((node, part) => (node[part] ??= {}) as Record<string, unknown>, data)
+      parent[key] = edit.value
+    }
+    busy.value = true
+    try { if (await props.commit([{ kind: 'activity', itemId: props.itemId, op: 'create', type: current.type, data }], `给${props.itemName}添加了动作`)) go('list') } finally { busy.value = false }
+    return
+  }
   if (!edits.length) { go('list'); return }
   busy.value = true
   try { if (await props.commit(edits, `调整了${props.itemName}的动作「${editName.value}」`)) go('list') } finally { busy.value = false }
@@ -131,7 +150,7 @@ const plain = (v: unknown): string => String(v ?? '')
       <div class="ic-tabs ia-pages" role="tablist" aria-label="动作内容">
         <button v-for="p in ACTIVITY_PAGES" :key="p.key" type="button" role="tab" class="ic-tab" :aria-selected="page === p.key" :data-testid="`ia-page-${p.key}`" @click="page = p.key">{{ p.label }}</button>
       </div>
-      <FieldEditor :key="editId ?? ''" ref="editor" embedded :target="{ itemId, path: `system.activities.${editId}` }" :title="editName" :sections="ACTIVITY_SECTIONS" :page="page" hide-parts />
+      <FieldEditor :key="target.path" ref="editor" embedded :target="target" :title="editName" :sections="ACTIVITY_SECTIONS" :page="page" hide-parts />
       <div class="ia-foot">
         <small v-if="editor?.pending" class="pf-count">改了 {{ editor.pending }} 处</small>
         <button class="trpg-btn" type="button" @click="go('list')">返回（不保存）</button>
