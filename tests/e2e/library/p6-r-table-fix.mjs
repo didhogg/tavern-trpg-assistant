@@ -191,8 +191,9 @@ try {
   const t0 = Date.now()
   await page.getByRole('menuitem', { name: '从库添加' }).click(); await settle(page, 800)
   await page.getByTestId('item-pick').waitFor()
-  check('② 背包：选择页写着「只看武器」', /只看「武器」|正在按分类筛选/.test(await page.getByTestId('ip-scope').innerText()))
-  await page.waitForFunction(() => /只看「武器」/.test(document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('[data-testid=ip-scope]')?.textContent ?? ''), null, { timeout: 60000 })
+  // 第 2 批 §5.1：组头 ＋ 进来改为「大类」预选武器，不再用「只看武器」提示；算好前显示整理中，好了自动缩到武器
+  await page.waitForFunction(() => /武器/.test([...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('[data-testid=ip-kind]')].pop()?.textContent ?? ''), null, { timeout: 60000 })
+  check('② 背包：选择页大类预选「武器」', /武器/.test(await page.getByTestId('ip-kind').innerText()))
   const took = Date.now() - t0
   await page.getByTestId('ip-search').fill('匕首'); await settle(page, 700)
   const dag = await page.getByTestId('ip-row').count()
