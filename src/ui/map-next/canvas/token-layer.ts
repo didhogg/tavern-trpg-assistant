@@ -1,6 +1,7 @@
 // 棋子的手势和选中装饰（P8-6A 设计稿 §5.5）：按住拖动、松手吸附；选中的那一枚外缘一个旋转手柄；选中或指着时写名字和血条。
 //   画棋子本身在 world-layer；单击选中、叠选卡、长按菜单仍走 party-layer——这里拖的时候只把画布平移关掉，不拦事件。
 import { hpShares } from '../../../core/map/token-hp'
+import { facingOf, facingPoint, snapTurn } from '../../../core/map/facing'
 import { effectScope, watch } from 'vue'
 import { hitObjects, type ViewItem } from '../../../core/map/scene-view'
 import { sceneRectOf } from '../../../core/map/scene-frame'
@@ -9,7 +10,7 @@ import { useMapTokensStore } from '../../../stores/map-tokens'
 import { usePickOnMap } from '../map-pick'
 import { hoverRow } from '../party-hover'
 import { useMapTools } from '../tools'
-import { tokenLabels, tokenMarks } from '../token/labels'
+import { tokenLabels, tokenMarks, turning } from '../token/labels'
 import { armed, stageNow } from '../token/placing'
 import { pinned, type Stage } from './stage'
 
@@ -25,7 +26,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   // ───────── 选中和指着的装饰 ─────────
   const marks = new Map<string, { el: HTMLElement; at: ReturnType<typeof pinned> }>()
   /** 拖或转的过程中只预览：这一枚画在哪、转到几度。 */
-  let preview: { key: string; x: number; y: number; rotation: number } | null = null
+  let preview: { key: string; x: number; y: number; rotation: number; facing?: number } | null = null
   /** 整批拖的位移。 */
   let shift: { dx: number; dy: number } | null = null
   function box(i: ViewItem): Rect {
@@ -68,17 +69,29 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       const bar = m.el.querySelector('.mn-tok__hp') as HTMLElement
       bar.hidden = !hp || !showBar
       if (hp) { const w = hpShares(hp); (bar.firstElementChild as HTMLElement).style.width = `${w.value}%`; (bar.lastElementChild as HTMLElement).style.width = `${w.temp}%` }
+      // 朝向手柄：贴在外圈正前方的小箭头，只给选中、能转的那一枚
       let turn = m.el.querySelector('.mn-tok__turn') as HTMLElement | null
       const can = key === selectedKey() && !i.locked && !map.readOnly && !busy()
+      const facing = preview?.key === key && preview.facing !== undefined ? preview.facing : i.facing ?? 0
       if (can && !turn) {
         turn = document.createElement('button')
         turn.className = 'mn-tok__turn'
-        turn.setAttribute('type', 'button'); turn.setAttribute('aria-label', '拖着转朝向')
+        turn.setAttribute('type', 'button'); turn.setAttribute('aria-label', '拖着转朝向'); turn.title = '拖着转朝向，按住 Alt 随意转'
         turn.dataset.testid = 'map-token-turn'
-        turn.textContent = '↻'
-        turn.addEventListener('pointerdown', (e) => startTurn(e, i))
+        turn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 15 1.5 3.5 8 6.5l6.5-3z"/></svg><span></span>'
+        // 按棋子编号现取位置和朝向：按钮建好以后棋子可能挪过
+        turn.addEventListener('pointerdown', (e) => startTurn(e, key))
         m.el.append(turn)
-      } else if (!can && turn) turn.remove()
+      } else if (!can && turn) { turn.remove(); turn = null }
+      if (turn) {
+        const at = facingPoint({ x: w / 2, y: h / 2 }, facing, Math.min(w, h) / 2 + 11)
+        turn.style.left = `${at.x}px`; turn.style.top = `${at.y}px`
+        ;(turn.firstElementChild as HTMLElement).style.transform = `rotate(${facing}deg)`
+        const read = turn.lastElementChild as HTMLElement
+        read.textContent = `${Math.round(facing)}°`; read.hidden = preview?.key !== key || preview.facing === undefined
+      }
+      // 箭头在下方时名字和血条让开
+      m.el.classList.toggle('is-arrow-below', !!turn && (facing <= 45 || facing >= 315))
     }
   }
 
@@ -103,7 +116,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       stop = null
       stage.panning(true)
       if (on && e) done(e, e.type === 'pointerup')
-      else { preview = null; sync() }
+      else { preview = null; turning.value = null; sync() }
     }
     const onKey = (e: KeyboardEvent): void => { if (e.key !== 'Escape') return; e.stopPropagation(); end() }
     stop = () => end()
@@ -142,19 +155,23 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       void tokens.moveTo(scene, hit.id, centreAt(ev), tools.snapFor(ev.altKey)).then((ok) => { preview = null; sync(); if (ok) map.openThing(hit.key) })
     })
   }
-  function startTurn(e: PointerEvent, item: ViewItem): void {
+  function startTurn(e: PointerEvent, key: string): void {
     e.preventDefault(); e.stopPropagation()
-    const scene = map.current?._id
-    if (!scene) return
+    const scene = map.current?._id, item = shown().find((i) => i.key === key), found = scene && item ? tokens.spot(scene, item.id) : null
+    if (!scene || !item || !found) return
     const r = rectOf(item), centre = { x: r.x + r.width / 2, y: r.y + r.height / 2 }
-    // 手柄在右侧：指向它的方向就是当前朝向；按 15 度一档，按住 Alt 随意转
-    const angle = (ev: PointerEvent): number => {
-      const q = stage.fromScreen(stage.rel(ev)), deg = (Math.atan2(q.y - centre.y, q.x - centre.x) * 180) / Math.PI
-      return Math.round((((ev.altKey ? deg : Math.round(deg / 15) * 15) % 360) + 360) % 360)
-    }
-    follow(e, (ev) => { preview = { key: item.key, x: r.x, y: r.y, rotation: angle(ev) } }, (ev, commit) => {
-      if (!commit) { preview = null; sync(); return }
-      void tokens.setOfficial(scene, item.id, '已转向', { rotation: angle(ev) }).then(() => { preview = null; sync() })
+    const pointer = (ev: PointerEvent): number => facingOf(centre, stage.fromScreen(stage.rel(ev)))
+    // 按下那一刻指针和箭头差多少，拖的时候扣掉，按下不跳
+    const off = pointer(e) - (item.facing ?? 0), locked = (found.token as { lockRotation?: unknown }).lockRotation === true
+    const angle = (ev: PointerEvent): number => snapTurn(pointer(ev) - off, ev.altKey)
+    const done = (): void => { preview = null; turning.value = null; sync() }
+    follow(e, (ev) => {
+      const to = angle(ev), art = locked ? 0 : to
+      preview = { key, x: r.x, y: r.y, rotation: art, facing: to }
+      turning.value = { key, rotation: art }
+    }, (ev, commit) => {
+      if (!commit) { done(); return }
+      void tokens.setOfficial(scene, item.id, '已转向', { rotation: angle(ev) }).then(done)
     })
   }
 

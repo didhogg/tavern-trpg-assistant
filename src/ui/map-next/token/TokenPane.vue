@@ -72,6 +72,7 @@ function rename(e: Event): void {
 const set = (label: string, fields: Record<string, unknown>): void => { void tokens.setOfficial(props.scene, props.id, label, fields) }
 const secret = computed({ get: () => !!flags.value.secret || token.value?.hidden === true, set: (on: boolean) => void tokens.setSecret(props.scene, props.id, on) })
 const locked = computed({ get: () => token.value?.locked === true, set: (on: boolean) => set(on ? '已锁定位置' : '已解锁', { locked: on }) })
+const turns = computed({ get: () => token.value?.lockRotation !== true, set: (on: boolean) => void tokens.setTurns(props.scene, props.id, on) })
 const centre = (): void => {
   const shape = map.sceneObjects.items.find((i) => i.key === `tokens:${props.id}`)?.shape
   if (shape?.type === 'rect') map.focusOn({ x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 })
@@ -152,6 +153,7 @@ const origin = computed(() => String((token.value?._stats as { compendiumSource?
       <label class="mn-tk__row">占格<select class="trpg-input" :value="square ? size : ''" :disabled="ro" data-testid="token-size" @change="tokens.resize(scene, id, Number(($event.target as HTMLSelectElement).value))"><option v-if="!square" value="" disabled>{{ size }}×{{ tall }}</option><option v-for="n in SIZES.includes(size) || !square ? SIZES : [...SIZES, size]" :key="n" :value="n">{{ n }}×{{ n }}</option></select></label>
       <label class="mn-tk__row">图片缩放<input type="range" min="0.5" max="2.5" step="0.05" :value="zoom" :disabled="ro" @change="set('已缩放图片', { texture: { ...texture, scaleX: Number(($event.target as HTMLInputElement).value) * Math.sign(texture.scaleX || 1), scaleY: Number(($event.target as HTMLInputElement).value) * Math.sign(texture.scaleY || 1) } })"></label>
       <label class="mn-tk__row">朝向<input class="trpg-input" type="number" min="0" max="359" step="15" :value="rotation" :disabled="ro" data-testid="token-rotation" @change="set('已转向', { rotation: ((Number(($event.target as HTMLInputElement).value) % 360) + 360) % 360 })"></label>
+      <div class="mn-tk__row"><span>图片跟着转</span><Switch v-model="turns" label="图片跟着转" :disabled="ro" /></div>
       <div class="mn-tk__row">框形<Segmented :model-value="token ? tokens.lookOf(token).shape : 'round'" label="框形" :options="[{ value: 'round', label: '圆' }, { value: 'square', label: '方' }, { value: 'none', label: '无框' }]" @update:model-value="setLook({ shape: $event as 'round' })" /></div>
       <label class="mn-tk__row">态度<select class="trpg-input" :value="Number(token.disposition ?? 0)" :disabled="ro" @change="set('已改态度', { disposition: Number(($event.target as HTMLSelectElement).value) })"><option :value="1">友善</option><option :value="0">中立</option><option :value="-1">敌对</option><option :value="-2">未知</option></select></label>
       <label class="mn-tk__row">框色<select class="trpg-input" :value="look.ring ?? ''" :disabled="ro" @change="setLook({ ring: ($event.target as HTMLSelectElement).value || null })"><option v-for="c in RINGS" :key="c.value" :value="c.value">{{ c.label }}</option></select></label>

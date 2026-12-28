@@ -2,6 +2,7 @@
 //   sceneThings = 整张图唯一的一份名单（叫什么、秘密、限知、编号、图钉名都在这里定）；sceneView 在它上面按楼层、版本、勾选过滤。
 //   左栏、画布、附近、搜索、笔记树、关联、右栏都问这两个，不各自认对象。限知下看不到的东西不在名单里。
 //   坐标 = 插件画布坐标（官方场景坐标减去参照层底图左上角，只减一次）。
+import { artRotation } from './facing'
 import { tokenLook } from './token-look'
 import { tokenFootprint } from './space-place'
 import { gridOf } from './grid'
@@ -51,6 +52,8 @@ export interface ViewItem {
   face?: TokenFace
   /** 棋子锁定位置（官方 token.locked）。 */
   locked?: boolean
+  /** 棋子朝哪（官方 rotation）。图转不转另看 shape.rotation。 */
+  facing?: number
   collection: 'walls' | 'lights' | 'sounds' | 'tokens' | 'tiles' | 'drawings' | 'regions' | 'notes' | 'levels'
   id: string
   category: ViewCategory
@@ -320,7 +323,7 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
   const tokenBox = (t: Row): { width: number; height: number } => { const f = tokenFootprint({ x: 0, y: 0, width: num(t.width, 1), height: num(t.height, 1), ...(typeof t.shape === 'number' ? { shape: t.shape } : {}) }, net); return { width: f.width, height: f.height } }
   /** 自带图标的图钉照作者的大小画，没写用官方默认 40。 */
   const pinArt = (n: Row): Partial<ViewItem> => { const a = art(n).art; return a && isFoundryIcon(a.src) ? { art: { ...a, size: num(n.iconSize, 40) } } : art(n) }
-  for (const t of docs('tokens')) add('tokens', t, concealed(t), () => ({ category: 'token', name: shownTokenName(t, (id) => faces.person?.(id)) || numbered('棋子'), shape: { type: 'rect', x: X(t.x), y: Y(t.y), ...tokenBox(t), rotation: num(t.rotation) }, ...(num(t.alpha, 1) < 1 ? { alpha: Math.max(0, num(t.alpha, 1)) } : {}), ...tokenFace(t) }), str(t.level) ? [str(t.level)] : [])
+  for (const t of docs('tokens')) add('tokens', t, concealed(t), () => ({ category: 'token', name: shownTokenName(t, (id) => faces.person?.(id)) || numbered('棋子'), shape: { type: 'rect', x: X(t.x), y: Y(t.y), ...tokenBox(t), rotation: artRotation(t) }, facing: num(t.rotation), ...(num(t.alpha, 1) < 1 ? { alpha: Math.max(0, num(t.alpha, 1)) } : {}), ...tokenFace(t) }), str(t.level) ? [str(t.level)] : [])
   const tiles = new Map(rows(s.tiles).map((t) => [str(t._id), t])), same = new Map<string, number>()
   const tileName = (base: string): string => { if (!base) return numbered('图块'); const n = (same.get(base) ?? 0) + 1; same.set(base, n); return n > 1 ? `${base} #${n}` : base }
   for (const t of sceneTilesOf(s as never)) {

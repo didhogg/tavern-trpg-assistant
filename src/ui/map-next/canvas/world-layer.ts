@@ -1,4 +1,6 @@
 // 受光的一块画布（单元 3C §4）：普通绘图、门扇图、棋子。光影盖在它上面。画什么只读 sceneView 的结果。
+import { watch } from 'vue'
+import { turning } from '../token/labels'
 import { BARE_BACK, coverRect } from '../../../core/map/token-look'
 import { isVideo, tokenMedia } from './token-media'
 import type { ViewItem } from '../../../core/map/scene-view'
@@ -32,7 +34,7 @@ export function worldLayer(stage: Stage, images: ObjectImages, resolve: (src: st
         if (d.flip) ctx.scale(1, -1)
         ctx.drawImage(leaf, 0, -wide / 2, long, wide); ctx.restore()
       } else if (i.shape.type === 'rect') {
-        const { x, y, width, height, rotation } = i.shape
+        const { x, y, width, height } = i.shape, rotation = turning.value?.key === i.key ? turning.value.rotation : i.shape.rotation
         const [cx, cy] = at(x + width / 2, y + height / 2)
         ctx.save(); ctx.translate(cx, cy); ctx.rotate((rotation * Math.PI) / 180)
         const r = (Math.min(width, height) * s.k) / 2, art = i.art, face = art ? images.get(art.src) : null
@@ -76,9 +78,10 @@ export function worldLayer(stage: Stage, images: ObjectImages, resolve: (src: st
     ctx.globalAlpha = 1
   })
   stage.map.addLayer(layer)
+  const unturn = watch(turning, () => { layer.changed(); media.place() })
   return {
     draw(next, pick) { items = next; selected = pick; layer.changed(); media.sync(next) },
     redraw: () => layer.changed(),
-    destroy() { media.destroy(); stage.map.removeLayer(layer) },
+    destroy() { unturn(); media.destroy(); stage.map.removeLayer(layer) },
   }
 }

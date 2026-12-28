@@ -1,5 +1,6 @@
 // 棋子名字和血条（设计稿 P8-6A §5.5）：平时不写，指着或选中的才写；两个总开关默认关。
 //   本机观看偏好，存法照 label-mode.ts：不写存档、不进撤销。导入的棋子也听这两个开关，不照原件的 displayName / displayBars。
+import { shallowRef } from 'vue'
 import { reactive } from 'vue'
 
 const KEYS = { name: 'trpg-assistant.map.tokenNames', hp: 'trpg-assistant.map.tokenBars' } as const
@@ -20,3 +21,6 @@ export function tokenMarks<T extends { key: string; inView: boolean }>(list: rea
     return [{ ...i, focused: on, name: on || tokenLabels.name, bar: on || tokenLabels.hp }]
   })
 }
+
+/** 正在拖着转的那一枚：图层照它临时画（只改预览，不写存档）。rotation = 图画多少度。 */
+export const turning = shallowRef<{ key: string; rotation: number } | null>(null)

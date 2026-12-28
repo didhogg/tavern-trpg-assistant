@@ -1,5 +1,6 @@
 // 棋子的数据（P8-6A 开发指令 §3.1）：官方字段照用官方的，插件字段只在 token.flags["trpg-assistant"]。纯函数，读写存档里的原样 map 段。
 // 绝对 1 人物卡对 1 棋子：名册里每个人物全战役最多一枚——场景的 tokens[] 和收拢记录 positions[].folded[] 一起查，拖入 / 关联 / 恢复全走这里。
+import { lockByShape } from './facing'
 import type { EntryRef } from '../../library/scopes'
 import { MAP_FLAG, mapBlockOf } from './data'
 import { ownImage } from './token-look'
@@ -22,7 +23,7 @@ export interface TokenAppearance {
   base?: { texture: Record<string, unknown> | null; appearance: TokenAppearance | null }
 }
 /** 锁定用官方的 token.locked，不另记。 */
-export interface TokenTrpgFlags { personId?: string; /** 有人物卡的棋子单独改过名；没有 = 显示人物卡现在的名字。 */ named?: boolean; entryRef?: EntryRef; secret?: boolean; runtime?: TokenRuntime; appearance?: TokenAppearance }
+export interface TokenTrpgFlags { personId?: string; /** 有人物卡的棋子单独改过名；没有 = 显示人物卡现在的名字。 */ named?: boolean; entryRef?: EntryRef; secret?: boolean; runtime?: TokenRuntime; appearance?: TokenAppearance; /** 用户亲手改过「图片跟着转」：换框形不再替他换。 */ turnSet?: boolean }
 
 export type TokenDoc = Record<string, unknown> & { _id: string }
 type Row = Record<string, unknown>
@@ -77,7 +78,7 @@ export interface NewToken {
 export function newToken(t: NewToken): TokenDoc {
   return {
     _id: t.id, name: t.name, x: Math.round(t.x), y: Math.round(t.y), elevation: 0, ...(t.level ? { level: t.level } : {}),
-    width: t.width ?? 1, height: t.height ?? 1, rotation: 0, hidden: false, actorLink: false, disposition: t.disposition ?? 0,
+    width: t.width ?? 1, height: t.height ?? 1, rotation: 0, lockRotation: lockByShape(t.flags?.appearance?.shape), hidden: false, actorLink: false, disposition: t.disposition ?? 0,
     ...(t.src ? { texture: { src: t.src } } : {}), // 本插件放的棋子一律带 appearance（没改过 = 空对象）：样子函数靠它认「我们放的」
     flags: { [MAP_FLAG]: { ...(t.flags ?? {}), appearance: t.flags?.appearance ?? {} } },
   }

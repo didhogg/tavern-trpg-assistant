@@ -1,5 +1,6 @@
 // 会动的棋子（动图、视频）：画布只画得出第一帧，所以在棋子位置上另盖一个元素来播（P8-6A）。
 // 只播、不接事件；换图、棋子没了就拆掉释放。播不了 = 拆掉，露出画布上的静止画面。
+import { turning } from '../token/labels'
 import { coverRect } from '../../../core/map/token-look'
 import type { ViewItem } from '../../../core/map/scene-view'
 import { pinned, type Stage } from './stage'
@@ -11,7 +12,7 @@ export const isVideo = (src: string): boolean => VIDEO.test(src)
 
 interface Held { el: HTMLDivElement; media: HTMLImageElement | HTMLVideoElement; src: string; at: ReturnType<typeof pinned>; item: ViewItem; dead: boolean }
 
-export function tokenMedia(stage: Stage, resolve: (src: string) => Promise<string | null>, changed: () => void): { sync(items: readonly ViewItem[]): void; /** 这张图播不了。 */ failed(src: string): boolean; destroy(): void } {
+export function tokenMedia(stage: Stage, resolve: (src: string) => Promise<string | null>, changed: () => void): { sync(items: readonly ViewItem[]): void; /** 这张图播不了。 */ failed(src: string): boolean; place(): void; destroy(): void } {
   const broken = new Set<string>()
   const held = new Map<string, Held>()
   let items: readonly ViewItem[] = []
@@ -45,7 +46,7 @@ export function tokenMedia(stage: Stage, resolve: (src: string) => Promise<strin
     for (const h of held.values()) {
       const i = h.item
       if (i.shape.type !== 'rect') continue
-      const { x, y, width, height, rotation } = i.shape, square = i.face?.shape === 'square', framed = !!i.face && i.face.shape !== 'none'
+      const { x, y, width, height } = i.shape, rotation = turning.value?.key === i.key ? turning.value.rotation : i.shape.rotation, square = i.face?.shape === 'square', framed = !!i.face && i.face.shape !== 'none'
       const side = Math.min(width, height), w = (framed ? side : width) * k, hh = (framed ? side : height) * k
       h.at.move({ x: x + (width - (framed ? side : width)) / 2, y: y + (height - (framed ? side : height)) / 2 })
       h.el.style.width = `${w}px`; h.el.style.height = `${hh}px`
@@ -75,6 +76,7 @@ export function tokenMedia(stage: Stage, resolve: (src: string) => Promise<strin
       place()
     },
     failed: (src) => broken.has(src),
+    place,
     destroy() { off?.(); for (const key of [...held.keys()]) drop(key) },
   }
 }
