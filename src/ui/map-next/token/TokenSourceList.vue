@@ -9,6 +9,7 @@ import { useAppStore } from '../../../stores/app'
 import { useCampaignStore } from '../../../stores/campaign'
 import { useMapStore } from '../../../stores/map'
 import { useMapTokensStore } from '../../../stores/map-tokens'
+import { useModalStore } from '../../../stores/modal'
 import { isTrashed, useRosterStore } from '../../../stores/roster'
 import { useUiStore } from '../../../stores/ui'
 import { useBrowse } from '../../assets/browse/use-browse'
@@ -141,8 +142,12 @@ let skinsStarted = false
 watch(tab, (t) => {
   query.value = ''
   if (t === 'lib') void loadEntries()
-  if (t === 'temp' && !skinsStarted) { skinsStarted = true; void skins.start() }
+  if (t === 'temp') readSkins()
 })
+/** 第一次读全套，以后只重读这一页：在别处刚存进素材库的图，回来就看得到。 */
+function readSkins(): void { if (!skinsStarted) { skinsStarted = true; void skins.start() } else void skins.reload() }
+const modal = useModalStore()
+watch(() => modal.isOpen, (open) => { if (!open && tab.value === 'temp') readSkins() })
 watch(query, (q) => { if (tab.value === 'temp') skins.q.value = q })
 const blank: PlaceSource = { label: '临时棋子', size: 1, run: (at, snap) => tokens.placeBlank(at, '', snap) }
 const skinSource = (it: (typeof skins.items.value)[number]): PlaceSource => ({

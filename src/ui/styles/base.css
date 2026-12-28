@@ -14,7 +14,8 @@ button { cursor: pointer; }
 :where(input[type='checkbox'], input[type='radio'], input[type='range'], input[type='number'], select, progress) { accent-color: var(--primary); }
 /* 下拉：去掉系统的蓝色箭头和蓝色焦点底，箭头自己画 */
 :where(select:not([multiple])) { -webkit-appearance: none; -moz-appearance: none; appearance: none; min-width: 0; padding-right: 22px; border: var(--border) solid var(--line-ctrl); border-radius: var(--r-sm); background-color: var(--surface); background-image: linear-gradient(45deg, transparent 50%, var(--text2) 50%), linear-gradient(135deg, var(--text2) 50%, transparent 50%); background-position: right 11px center, right 7px center; background-size: 4px 4px; background-repeat: no-repeat; }
-select.trpg-input { padding-right: 24px; }
+/* .trpg-input 的 background 简写会把箭头一起清掉，这里写回来 */
+select.trpg-input { padding-right: 24px; background-image: linear-gradient(45deg, transparent 50%, var(--text2) 50%), linear-gradient(135deg, var(--text2) 50%, transparent 50%); background-position: right 11px center, right 7px center; background-size: 4px 4px; background-repeat: no-repeat; }
 /* 滑杆：轨道和圆钮自己画，两个内核一个样 */
 :where(input[type='range']) { -webkit-appearance: none; appearance: none; height: 22px; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
 :where(input[type='range']):disabled { opacity: 0.5; cursor: default; }
