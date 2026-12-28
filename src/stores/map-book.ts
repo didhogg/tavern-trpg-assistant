@@ -20,7 +20,7 @@ import { libraryVehicles, vehicleNote, type LibraryMapDeps } from './map-corpus-
 import type { PlaceResult } from './map-import'
 
 type Row = Record<string, unknown>
-export interface BookAsk { set: string; prop: CorpusProp; corpus: string; maps: readonly string[]; whole?: boolean; /** 和战役里现有的图重复时怎么办。 */ again?: 'copy' | 'overwrite'; auto?: boolean }
+export interface BookAsk { set: string; prop: CorpusProp; corpus: string; maps: readonly string[]; whole?: boolean; /** 和战役里现有的图重复时怎么办。 */ again?: 'copy' | 'overwrite'; auto?: boolean; /** 点下导入那一刻的地图块。 */ since?: unknown }
 export interface BookTarget { atlas: { id: string } | { name: string }; parent: string | null }
 export interface BookOutcome {
   /** 存档有没有变（没变 = 都齐了，或什么都没进来）。 */
@@ -46,12 +46,13 @@ interface Deps {
   edit: (id: string, change: (s: Row) => Row) => Promise<void>
   snapshot: () => Row | undefined
   restore: (map: Row | undefined) => void
+  watchEdits: () => () => void; pause: <T>(run: () => Promise<T>) => Promise<T>
   notesDue: (cut: BookCut, opts: { full: boolean; pins: readonly BookPin[] }) => boolean
   importApi: () => {
     analyzeFrom: (at: SourceLocation, onStep?: undefined, signal?: AbortSignal) => Promise<ImportAnalysis>
     buildPlan: (a: ImportAnalysis, target: AutoTarget) => ImportPlan
     validatePlan: (a: ImportAnalysis, plan: ImportPlan) => string[]
-    placePlan: (a: ImportAnalysis, plan: ImportPlan, opts: { open?: boolean; signal?: AbortSignal }) => Promise<PlaceResult>
+    placePlan: (a: ImportAnalysis, plan: ImportPlan, opts: { open?: boolean; signal?: AbortSignal; since?: unknown }) => Promise<PlaceResult>
     discardAnalysis: (a: ImportAnalysis) => Promise<number>
     libraryInputs: (pack: string, ref: string, signal?: AbortSignal) => Promise<ImportInput[]>
   }
@@ -102,6 +103,7 @@ export function useMapBook(d: Deps) {
 
   /** 放一本书。失败抛错（存档已退回开始之前）。 */
   async function placeBook(ask: BookAsk, target: BookTarget, signal?: AbortSignal): Promise<BookOutcome> {
+    const since = ask.since ?? d.snapshot()
     const { head, data } = await corpusForImport(d.corpus.lib(), ask.set, ask.prop, ask.corpus)
     const book: Book = { set: ask.set, prop: ask.prop, corpus: String(head.id) }, whole = !!ask.whole
     const own = outlineOf(data), wantsVehicle = whole || ask.maps.some((m) => !own.order.includes(m) && !own.alias.has(m))
@@ -116,12 +118,13 @@ export function useMapBook(d: Deps) {
     if (!create.length && !notes) return out
 
     const api = d.importApi(), before = d.snapshot()
+    const stop = d.watchEdits()
     let a: ImportAnalysis | null = null
     try {
       // 先把要的都取齐，再写
       if (create.length || notes) {
         const maps = !create.length ? [NOTES_ONLY] : whole && create.length === o.order.length ? undefined : create
-        a = await api.analyzeFrom({ kind: 'library', pack: book.set, ref: corpusRef(ask.prop, book.corpus, maps) }, undefined, signal)
+        a = await d.pause(() => api.analyzeFrom({ kind: 'library', pack: book.set, ref: corpusRef(ask.prop, book.corpus, maps) }, undefined, signal))
         if (a.book) a.book = { ...a.book, full: whole }
       }
       const fresh = new Set<string>()
@@ -130,7 +133,7 @@ export function useMapBook(d: Deps) {
         const linked = came.length ? linkPlan(api.buildPlan(a, { mode: 'new', atlas: target.atlas, parent: target.parent, name: '' }), a, book, o) : { plan: { atlases: [], maps: [], levels: [], puts: [] } as ImportPlan, later: [] }
         const plan = { ...uniqueMapNames(linked.plan, d.view.value), ...(ask.again ? { again: ask.again, atlasAuto: ask.auto } : {}) }, bad = api.validatePlan(a, plan)
         if (bad.length) throw new Error(bad.join('；'))
-        const res = await api.placePlan(a, plan, { open: false, ...(signal ? { signal } : {}) })
+        const res = await api.placePlan(a, plan, { open: false, since, ...(signal ? { signal } : {}) })
         for (const id of Object.values(res.maps)) fresh.add(id)
         for (const [child, up] of linked.later) { const parent = res.maps[up]; if (parent) await d.edit(child, (s) => { const f = (s.flags ?? {}) as Row; return { ...s, flags: { ...f, [MAP_FLAG]: { ...(f[MAP_FLAG] as Row | undefined), parent } } } }) }
         if (fresh.size) await settleOrder(book, o, fresh)
@@ -146,15 +149,16 @@ export function useMapBook(d: Deps) {
       // 退回以后没人用的才清，别处共用的不动
       if (a) await api.discardAnalysis(a).catch((x: unknown) => console.warn('[trpg-assistant] 退回导入后清理新存的原件没成功', x))
       throw e
-    }
+    } finally { stop() }
   }
   /** 这次要放的图和战役里现有的哪几张重复（问用户那一页用）。names = 图的身份 → 书里写的名字；atlas = 要放进去的地图集。 */
-  async function bookAgain(ask: BookAsk, names: ReadonlyMap<string, string>, atlas: BookTarget['atlas']): Promise<{ hits: Hit[]; total: number }> {
+  async function bookAgain(ask: BookAsk, names: ReadonlyMap<string, string>, atlas: BookTarget['atlas']): Promise<{ hits: Hit[]; total: number; missing?: string }> {
     const { head, data } = await corpusForImport(d.corpus.lib(), ask.set, ask.prop, ask.corpus)
     const o = outlineOf(data), keys = planBook(o, { whole: !!ask.whole, maps: ask.maps })
     // 并在主图上的玩家版不另算一张
     const coming: Coming[] = keys.filter((k) => !keys.includes(o.players.get(k) ?? '')).map((k) => ({ key: k, name: names.get(k) ?? '', atlas, mark: { library: [`${ask.set}|${ask.prop}|${String(head.id).toLowerCase()}|${k}`], pack: null, loose: [], files: [] } }))
-    return { hits: matchAgain(d.snapshot(), coming), total: coming.length }
+    const hits = matchAgain(d.snapshot(), coming)
+    return { hits, total: coming.length, missing: coming.find((c) => !hits.some((h) => h.key === c.key))?.name }
   }
   return { placeBook, bookAgain, pinsOf, mapsIn }
 }

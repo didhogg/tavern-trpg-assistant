@@ -170,7 +170,7 @@ async function askAgain(only?: ImportOutcome['failed']): Promise<boolean> {
   const got = await Promise.all(picksOfSelection(only).map((p) => map.bookAgain({ set: p.set, prop: p.prop, corpus: p.corpus, maps: p.maps, ...(p.whole ? { whole: true } : {}) }, names, atlas)))
   const hits = got.flatMap((x) => x.hits)
   if (!hits.length) return false
-  asking.value = { view: againView(map.wholeMap, hits, got.reduce((n, x) => n + x.total, 0), { ...atlas, auto: atlasChoice.value === defaultAtlas }), title: defaultName.value, ...(only ? { only } : {}) }
+  asking.value = { view: againView(map.wholeMap, hits, got.reduce((n, x) => n + x.total, 0), { ...atlas, auto: atlasChoice.value === defaultAtlas, missing: got.find((x) => x.missing)?.missing }), title: defaultName.value, ...(only ? { only } : {}) }
   return true
 }
 function answer(again: Again): void { const only = asking.value?.only; asking.value = null; void confirm(only, again) }
@@ -209,7 +209,7 @@ function summary(out: ImportOutcome): string {
   // 没标题的图，作者拿网址里的文件名当名字：还原成人看的字
   const names = [...new Set(lost.map((x) => { try { return decodeURIComponent(x) } catch { return x } }))]
   const said = [...(names.length ? [`${names.length} 张图没导进来（${names.slice(0, 5).join('、')}${names.length > 5 ? ' 等' : ''}），可以再导一次`] : []), ...out.problems.filter((p) => /没取|没补上|还是没取到|补上了|对不上|没有自动放|读不懂|量不到|书目里|没成功|没给出/.test(p) && !(names.length && /量不到/.test(p)))]
-  if (!out.landed && !out.notes) return [out.failed.length || out.problems.some((p) => /没取到|没补上/.test(p)) ? '这次没有新东西进来' : '这次没有新东西进来', ...said].join('；')
+  if (!out.landed && !out.notes) return ['这次没有新东西进来', ...said].join('；')
   return [`已导入：${[...(out.scenes ? [`${out.scenes} 张图`] : []), ...(out.notes ? [`${out.notes} 篇笔记`] : [])].join('、') || '缺的部分已补上'}`, ...(out.walls || out.lights ? ['另存下墙和灯，现在还不画'] : []), ...said].join('；')
 }
 function finish(out: ImportOutcome, offer?: ReturnType<typeof map.beforeImport>): void {

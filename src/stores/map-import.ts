@@ -31,7 +31,7 @@ import { crsOf } from '../core/map/content/views'
 import { collectAssetHashes, collectOriginalHashes } from '../core/files/assets'
 import type { ImageImport } from '../core/map/image-file'
 import { readGeoref, type Georef } from '../core/map/georef'
-import { comingOfPlan, matchAgain, placeAgain, sameNotes, swapIn, type Hit } from '../core/map/content/again'
+import { comingOfPlan, matchAgain, placeAgain, sameNotes, stillSame, swapIn, type Hit } from '../core/map/content/again'
 import { originalsNeeded, readOriginal, type OriginalIndex, type Originals } from '../core/map/content/ownership'
 import { movedScenes, rekeyRefs, rekeySceneIds, type KeyPair } from '../core/map/feature-keys'
 import type { SceneDraft } from '../core/map/uvtt-scene'
@@ -332,7 +332,10 @@ export function useMapImport(d: Deps) {
     const coming = comingOfPlan(a, p)
     return { hits: matchAgain(among, coming), total: coming.length }
   }
-  const againFresh = (p: ImportPlan, hits: readonly Hit[], again: 'copy' | 'overwrite'): string | null => placeAgain(p, blockNow(), hits, again).fresh
+  const againMade = (p: ImportPlan, hits: readonly Hit[]): { copy: string[]; overwrite: string[] } => {
+    const of = (again: 'copy' | 'overwrite'): string[] => placeAgain(p, blockNow(), hits, again).plan.atlases.map((x) => x.name)
+    return { copy: of('copy'), overwrite: of('overwrite') }
+  }
 
   /** 正在写的批次。 */
   const placing = new Set<string>()
@@ -424,7 +427,7 @@ export function useMapImport(d: Deps) {
    * 中途任何一步出错 = 地图段整个退回导入前的样子（这次新建的地图集、图、层级、笔记一起退），原件留着可重试。
    * 成功后：没分配到任何地图 / 层级的来源不进存档，它这一批新存的原件字节清掉。
    */
-  interface PlaceOpts { open?: boolean; signal?: AbortSignal; /** 认重复只看这一份（同一批地图包新放进来的不算）。没给 = 现在的地图块。 */ against?: unknown }
+  interface PlaceOpts { open?: boolean; signal?: AbortSignal; /** 点下导入那一刻的地图块：要覆盖的图此后改过就停下。 */ since?: unknown; /** 认重复只看这一份（同一批地图包新放进来的不算）。没给 = 现在的地图块。 */ against?: unknown }
   async function placePlan(a: ImportAnalysis, plan: ImportPlan, opts: PlaceOpts = {}): Promise<PlaceResult> {
     const release = claim(a)
     try { return await runPlan(a, plan, opts) } finally { release() }
@@ -540,6 +543,8 @@ export function useMapImport(d: Deps) {
     // 准备的这段时间里战役可能又变了：先收好别处改的，按现在的战役认一遍，认完马上写，中间不等待
     waited()
     const again = plan.again ?? 'copy', { hits } = againOf(a, plan, opts.against ?? blockNow())
+    // 点下导入以后、开写以前改了要覆盖的那张：停下，后改的留住
+    if (again === 'overwrite' && opts.since) stillSame(opts.since, blockNow(), againOf(a, plan, opts.since).hits.map((h) => h.target))
     const placedAgain = placeAgain(plan, blockNow(), hits, again)
     plan = placedAgain.plan
     // ── 写 ──
@@ -896,7 +901,7 @@ export function useMapImport(d: Deps) {
   }
 
   return {
-    originals, loadOriginals, againOf, againFresh, claim, runPlan, importStep: progress, sweep: release, analyzeFiles, analyzeBatch, choosePacks, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
+    originals, loadOriginals, againOf, againMade, claim, runPlan, importStep: progress, sweep: release, analyzeFiles, analyzeBatch, choosePacks, analyzeFrom, libraryInputs, buildPlan: auto, planView: preview, validatePlan: check, placePlan, previewJoin, flipPoints, placeFile, placeAnalyzedImage, discardAnalysis,
     cancelImport: () => { for (const c of running.values()) c.abort(new Error('已取消导入')) },
   }
 }

@@ -9,7 +9,7 @@ import { docId } from '../core/map/ids'
 import { isObject } from '../core/saves/state'
 import { detachRefs, patchesOf, refsOf, type Composed, type Doc, type MapRef } from '../core/map/overlay'
 import { placeAtlases, placeCopies, planFor, uniqueName, type PlaceItem } from '../core/map/library/place'
-import { atlasNameOf, atlasNames, beside, homeAtlas, matchAgain, markOf, sameNotes, swapIn, type Again, type Hit } from '../core/map/content/again'
+import { atlasNameOf, atlasNames, beside, homeAtlas, matchAgain, markOf, sameNotes, stillSame, swapIn, type Again, type Hit } from '../core/map/content/again'
 import { docsOfMaps, mergeNotes } from '../core/map/library/docs'
 import { oneEach } from '../core/map/library/transfer'
 import { countPeople, externalizeLanded, restoreExt, type Lineage } from '../core/map/lineage'
@@ -34,7 +34,9 @@ export interface MapOverlayDeps {
 }
 
 /** 放到哪：atlas = 已有的地图集；newAtlas = 新建一个叫这个的；都不给 = 按来源原来的地图集。 */
-export interface CopyInto { auto?: boolean; atlas?: string; newAtlas?: string; parent?: string | null; again?: Again }
+/** 认到哪些图、会新建哪些地图集：问话页照这个写。 */
+export interface AgainIn { hits: Hit[]; made: { copy: string[]; overwrite: string[] } }
+export interface CopyInto { auto?: boolean; since?: unknown; atlas?: string; newAtlas?: string; parent?: string | null; again?: Again }
 const plain = <T>(v: T): T => structuredClone(v)
 /** 场景上只表示「摆在哪」的字段：不算改动、不进查重、存回时用书架那边的。 */
 const PLACEMENT = new Set(['folder', 'sort'])
@@ -65,8 +67,8 @@ export function useMapOverlay(deps: MapOverlayDeps) {
    * 批里的父子关系保留；落点同一集同一上级下同名时自动改名「名（2）」。交回每张新图的 { map: 新图编号, version: 来自书架哪个版本 }。
    */
   async function addFromLibrary(items: { map: string; version: string }[], target: CopyInto = {}): Promise<MapRef[]> {
-    const { picked, from } = await shelfItems(items)
-    return addCopies(picked, target, from)
+    const since = structuredClone(deps.raw.value), { picked, from } = await shelfItems(items)
+    return addCopies(picked, { since, ...target }, from)
   }
   async function shelfItems(items: { map: string; version: string }[]): Promise<{ picked: PlaceItem[]; from: Doc }> {
     await Promise.all([lib.ensure(items.map((i) => i.version)), deps.freshLineage?.()])
@@ -83,9 +85,9 @@ export function useMapOverlay(deps: MapOverlayDeps) {
   }
 
   /** 这些要放进来的图和战役里现有的哪几张重复（问用户那一页用；写入时还会按当时的战役再认一次）。 */
-  function copiesAgain(given: readonly PlaceItem[], target: CopyInto, from: Doc): Hit[] {
+  function hitsOf(given: readonly PlaceItem[], target: CopyInto, from: Doc, among: unknown = block()): Hit[] {
     const view = readMap(from).view
-    return matchAgain(block(), given.map((it, i) => {
+    return matchAgain(among, given.map((it, i) => {
       const own = view.folders.find((f) => f._id === atlasOfScene(view, it.docs.scene as never))?.name ?? ''
       return { key: String(i), name: String(it.docs.scene.name ?? ''), mark: markOf(it.docs.scene, it.docs.sources), atlas: target.atlas ? { id: target.atlas } : { name: target.newAtlas?.trim() || own } }
     }))
@@ -98,11 +100,10 @@ export function useMapOverlay(deps: MapOverlayDeps) {
    * 一批地图条目放进本战役 = 各自独立的一份（书架来的、地图包来的同一条路）：整份换新编号、父子关系保留、同名自动（2）。
    * from = 带着地图集文件夹的那份地图块（书架整理记录 / 地图包的地图块）：没给 target.atlas 时，按原来的地图集各新建一个同名集（编号换新、重名「（2）」，不并进已有的集）。
    */
-  function addCopies(given: PlaceItem[], into: CopyInto, source: Doc): MapRef[] {
-    if (!given.length) return []
+  /** 这批放到哪（和现有的图重复时按另存 / 覆盖改落点）。 */
+  function landing(given: PlaceItem[], into: CopyInto, source: Doc, before: unknown, hits: readonly Hit[], again: Again) {
     let picked = given, from = source, target: { atlas?: string; parent?: string | null } = into
     let newName = into.newAtlas?.trim(), loose = false
-    const before = block(), hits = copiesAgain(given, into, source), again = into.again ?? 'copy'
     if (hits.length && again === 'overwrite') {
       // 缺的补进原来的地图集；认到的全在未归类里、又有缺的，才新建一个
       const home = homeAtlas(before, hits)
@@ -122,6 +123,23 @@ export function useMapOverlay(deps: MapOverlayDeps) {
       picked = given.map((it) => ({ ...it, docs: { ...it.docs, scene: { ...it.docs.scene, folder: 'trpg-new-atlas' } } }))
       target = { parent: null }
     }
+    return { picked, from, target, loose }
+  }
+  /** 问话页要的：认到哪些图；这次会新建出哪几个地图集（和落盘同一个算法，另存、覆盖各算一次）。 */
+  function copiesAgain(given: readonly PlaceItem[], into: CopyInto, source: Doc): AgainIn {
+    const before = block(), view = readMap(before).view, hits = hitsOf(given, into, source)
+    const of = (again: Again): string[] => {
+      const l = landing([...given], into, source, before, hits, again)
+      return l.loose ? [] : placeAtlases(l.picked, l.from, view.folders.filter((f) => f.type === 'Scene'), docId, l.target.atlas).folders.filter((f) => !f.folder).map((f) => String(f.name))
+    }
+    return { hits, made: { copy: of('copy'), overwrite: of('overwrite') } }
+  }
+  function addCopies(given: PlaceItem[], into: CopyInto, source: Doc): MapRef[] {
+    if (!given.length) return []
+    const before = block(), hits = hitsOf(given, into, source), again = into.again ?? 'copy'
+    // 点下导入以后、开写以前改了要覆盖的那张：也停下
+    if (again === 'overwrite' && into.since) stillSame(into.since, before, hitsOf(given, into, source, into.since).map((h) => h.target))
+    const { picked, from, target, loose } = landing(given, into, source, before, hits, again)
     // 没指定地图集 = 按包里原来的地图集：每个原集在本战役新建一个同名集（重名「（2）」，编号一律换新，绝不并进已有的集）
     const view = readMap(block()).view
     const existing = view.scenes.map((s) => ({ name: s.name, atlas: atlasOfScene(view, s), parent: parentOf(s) }))

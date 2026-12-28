@@ -86,8 +86,8 @@ async function go(again?: Again): Promise<void> {
     const parent = parentOk.value && parentChoice.value !== TOP ? parentChoice.value : null
     const into = chosenAtlas.value === NEW ? { newAtlas: (newAtlasName.value || defaultName.value).trim(), parent } : { atlas: chosenAtlas.value, parent, auto: !touchedTarget.value }
     if (!again) {
-      const { picked: coming, from } = await map.shelfItems(items), hits = map.copiesAgain(coming, into, from)
-      if (hits.length) { asking.value = againView(map.wholeMap, hits, items.length, into.atlas ? { id: into.atlas, auto: into.auto } : { name: into.newAtlas }); return }
+      const { picked: coming, from } = await map.shelfItems(items), { hits, made } = map.copiesAgain(coming, into, from)
+      if (hits.length) { asking.value = againView(map.wholeMap, hits, items.length, into.atlas ? { id: into.atlas, auto: into.auto } : {}, made); return }
     }
     asking.value = null; phase.value = 'placing'
     const placed = await map.addFromLibrary(items, { ...into, ...(again ? { again } : {}) })

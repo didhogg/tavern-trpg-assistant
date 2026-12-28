@@ -98,10 +98,11 @@ export interface ImportOutcome {
  */
 export async function importPicks(map: MapStore, picks: readonly MapPick[], target: ImportTarget, signal?: AbortSignal): Promise<ImportOutcome> {
   const out: ImportOutcome = { changed: false, landed: 0, failed: [], firstScene: null, atlasId: 'id' in target.atlas ? target.atlas.id : null, problems: [], notes: 0, scenes: 0, walls: 0, lights: 0 }
+  const since: unknown = JSON.parse(JSON.stringify(map.wholeMap ?? null))
   for (const pick of picks) {
     signal?.throwIfAborted()
     try {
-      const got = await map.placeBook({ set: pick.set, prop: pick.prop, corpus: pick.corpus, maps: pick.maps, ...(pick.whole ? { whole: true } : {}), ...(target.again ? { again: target.again } : {}), ...(target.auto ? { auto: true } : {}) }, { atlas: out.atlasId ? { id: out.atlasId } : target.atlas, parent: target.parent }, signal)
+      const got = await map.placeBook({ set: pick.set, prop: pick.prop, corpus: pick.corpus, maps: pick.maps, ...(pick.whole ? { whole: true } : {}), ...(target.again ? { again: target.again } : {}), ...(target.auto ? { auto: true } : {}), since }, { atlas: out.atlasId ? { id: out.atlasId } : target.atlas, parent: target.parent }, signal)
       out.changed ||= got.changed
       out.landed += got.landed.length
       out.failed.push(...got.missing.map((m) => ({ pick, map: m, reason: NOT_GIVEN })))

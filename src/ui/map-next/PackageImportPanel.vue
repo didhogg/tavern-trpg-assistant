@@ -107,8 +107,8 @@ async function go(again?: Again): Promise<void> {
     }
     const target = targetOf()
     if (!again) {
-      const hits = map.packageAgain(props.pkg, ids, target)
-      if (hits.length) { asking.value = againView(map.wholeMap, hits, ids.length, target.atlas ? { id: target.atlas } : { name: target.newAtlas ?? props.file.name.replace(/\.[^.]+$/, '') }); return }
+      const { hits, made } = map.packageAgain(props.pkg, ids, target)
+      if (hits.length) { asking.value = againView(map.wholeMap, hits, ids.length, target.atlas ? { id: target.atlas } : {}, made); return }
     }
     asking.value = null
     // 地图集（新建的也算）和图在同一个事务里：失败整批退回，不留空地图集

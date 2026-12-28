@@ -164,7 +164,7 @@ describe('别的战役、地图包：同一套判断', () => {
 
   it('有时认得出；覆盖后图数、编号、上下级、链接都不变，整个地图块里没有临时编号', async () => {
     const { b, src, ids } = await mine()
-    expect(b.map.crossAgain(src as never, ids, { atlas: 'new', newName: '我的集', parent: null }).map((h) => [h.name, h.how])).toEqual([['东', 'name'], ['西', 'name']])
+    expect(b.map.crossAgain(src as never, ids, { atlas: 'new', newName: '我的集', parent: null }).hits.map((h) => [h.name, h.how])).toEqual([['东', 'name'], ['西', 'name']])
     const libbed = { ...src, items: src.items.map((i: Row, k: number) => ({ ...i, docs: { ...i.docs, scene: { ...i.docs.scene, flags: { 'trpg-assistant': { ...i.docs.scene.flags['trpg-assistant'], libraryMap: { set: 's', prop: 'adventure', corpus: 'c', map: `m${k}` } } } } } })) }
     b.load({ ...m(b), scenes: m(b).scenes.map((s: Row) => ({ ...s, flags: { 'trpg-assistant': { ...s.flags['trpg-assistant'], libraryMap: { set: 's', prop: 'adventure', corpus: 'c', map: `m${ids.indexOf(s._id)}` } } } })) })
     await copy(b, libbed, ids, 'overwrite')
@@ -191,10 +191,10 @@ describe('别的战役、地图包：同一套判断', () => {
     const { b } = await mine()
     const blob = await packMaps(b.db, structuredClone(m(b)) as never, { bases: [], versions: [], objects: [] }, 'test')
     const to = await bench(shelf()), pkg = (await to.map.readMapPackage(new File([blob], 'x.trpgsave')))!, ids = pkg.items.map((i) => i.id)
-    expect(to.map.packageAgain(pkg, ids, {})).toEqual([])
+    expect(to.map.packageAgain(pkg, ids, {}).hits).toEqual([])
     await to.map.placeAll({ packages: [{ pkg, ids }] })
     const first = structuredClone(to.raw()) as Row
-    expect(to.map.packageAgain(pkg, ids, {}).map((h) => h.name)).toEqual(['东', '西'])
+    expect(to.map.packageAgain(pkg, ids, {}).hits.map((h) => h.name)).toEqual(['东', '西'])
     await to.map.placeAll({ packages: [{ pkg, ids, target: { again: 'overwrite' } }] })
     expect((to.raw() as Row).scenes.map((s: Row) => s._id)).toEqual(first.scenes.map((s: Row) => s._id))
     expect((to.raw() as Row).journal.map((n: Row) => n._id)).toEqual(first.journal.map((n: Row) => n._id))

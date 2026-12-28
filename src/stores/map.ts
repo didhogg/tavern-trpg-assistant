@@ -80,7 +80,6 @@ import { docsOfMap, docsOfMaps } from '../core/map/library/docs'
 import type { MapCatalog } from '../core/map/content/catalog'
 import type { BaseDocs, MapRef } from '../core/map/overlay'
 import { useMapOverlay, type CopyInto } from './map-overlay'
-import type { Hit } from '../core/map/content/again'
 import { useMapMissing } from './map-missing'
 import { useMapShelfSave } from './map-shelf-save'
 import { useMapShelf } from './map-shelf'
@@ -1315,7 +1314,7 @@ export const useMapStore = defineStore('map', () => {
   }
   const packageItems = (pkg: MapPackage, ids: readonly string[]) => [...docsOfMaps(pkg.block, ids)].map(([map, docs]) => ({ map, version: 'package', docs }))
   /** 地图包里选定的图和战役里现有的哪几张重复。 */
-  const packageAgain = (pkg: MapPackage, ids: readonly string[], target: CopyInto = {}): Hit[] => overlay.copiesAgain(packageItems(pkg, ids), target, pkg.block)
+  const packageAgain = (pkg: MapPackage, ids: readonly string[], target: CopyInto = {}) => overlay.copiesAgain(packageItems(pkg, ids), target, pkg.block)
   /**
    * 地图包里选定的图放进本战役：只把选中的图用到的原件存进资产库（没选的图的图片不存，不留孤件），再各自独立的一份放入（同名自动加（2），父子关系保留）。
    * 不指定地图集 = 按包里原来的地图集各新建一个同名集（不并进已有的集）。fresh 给了 = 把这一次新存的哈希记进去（整批失败要退回时清）。
@@ -1340,7 +1339,7 @@ export const useMapStore = defineStore('map', () => {
     // 散文件那一批先占住再写任何东西（包括地图包）；正在写的同一批在这里就拒绝
     const release = batch.files ? importApi.claim(batch.files.analysis) : null
     const stop = watchEdits()
-    const before = structuredClone(stored.value ?? {})
+    const before = structuredClone(stored.value ?? {}), since = structuredClone(raw.value)
     const fresh: string[] = []
     const folderIds = (): Set<string> => new Set(((stored.value as { folders?: Array<{ _id?: string; type?: string }> } | undefined)?.folders ?? []).filter((f) => f.type === 'Scene').map((f) => String(f._id)))
     const had = folderIds()
@@ -1349,7 +1348,7 @@ export const useMapStore = defineStore('map', () => {
       const maps: MapRef[] = []
       for (const p of batch.packages) {
         const t = p.target ?? {}
-        const got = await placeMapPackage(p.pkg, p.ids, t, fresh)
+        const got = await placeMapPackage(p.pkg, p.ids, { since, ...t }, fresh)
         maps.push(...got)
         const folders = (Array.isArray(p.pkg.block.folders) ? p.pkg.block.folders : []) as Array<{ _id?: string; name?: string; type?: string }>
         for (const r of got) {
@@ -1359,7 +1358,7 @@ export const useMapStore = defineStore('map', () => {
           origins[r.map] = folders.find((f) => f._id === top)?.name ?? ''
         }
       }
-      const place = batch.files ? await importApi.runPlan(batch.files.analysis, batch.files.plan, { open: false, against: before }) : null
+      const place = batch.files ? await importApi.runPlan(batch.files.analysis, batch.files.plan, { open: false, against: before, since }) : null
       return { maps, place, fresh, atlases: [...folderIds()].filter((id) => !had.has(id)), origins }
     } catch (e) {
       const back = keeping(before, 'stored')
@@ -2428,7 +2427,7 @@ export const useMapStore = defineStore('map', () => {
   }
   const bookApi = useMapBook({
     corpus: corpusDeps, view, scenes, layers: src.sourceLayerViews, byId, ensureSources, edit,
-    snapshot: () => structuredClone(stored.value), restore: putStored,
+    snapshot: () => structuredClone(stored.value), restore: (m) => putStored(edited?.length ? keeping((m ?? {}) as Record<string, unknown>, 'stored') : m), watchEdits, pause, // 退回只退自己写的
     notesDue: (cut, opts) => noteApi.bookDue(cut, opts), importApi: () => importApi,
   })
   /** 导入前记一笔：导完给一个整体撤销；之后又改过别的就不整体撤。 */

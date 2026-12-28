@@ -146,8 +146,8 @@ async function go(again?: Again): Promise<void> {
     const atlas = chosenAtlas.value
     const target = { auto: !touchedTarget.value, atlas: atlas === NEW ? 'new' : atlas, newName: (newAtlasName.value || defaultName.value).trim(), parent: parentOk.value && parentChoice.value !== TOP ? parentChoice.value : null }
     if (!again) {
-      const hits = map.crossAgain(src, [...selected.value], target)
-      if (hits.length) { asking.value = againView(map.wholeMap, hits, selected.value.size, atlas === NEW ? { name: target.newName || src.campaignName } : { id: atlas, auto: target.auto }); return }
+      const { hits, made } = map.crossAgain(src, [...selected.value], target)
+      if (hits.length) { asking.value = againView(map.wholeMap, hits, selected.value.size, atlas === NEW ? {} : { id: atlas, auto: target.auto }, made); return }
     }
     asking.value = null
     const refs = await map.crossCopy(src, [...selected.value], { ...target, ...(again ? { again } : {}) })

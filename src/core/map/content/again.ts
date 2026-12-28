@@ -104,17 +104,20 @@ export function beside(block: unknown, target: string, name: string): { atlas: s
 /** 问用户那一页上写什么。into = 这次原本要放到哪（已有的地图集编号，或要新建的名字）。 */
 export interface AgainView { total: number; same: Array<{ name: string; atlas: string }>; named: Array<{ name: string; atlas: string }>; missing: number; copy: { beside: true } | { to: string } | { fresh: string }; home: string | null; fresh: string }
 export const atlasNameOf = (block: unknown, id: string): string => (id ? readMap(block).view.folders.find((f) => f._id === id)?.name ?? '' : '未归类')
-export function againView(block: unknown, hits: readonly Hit[], total: number, into: { id?: string; name?: string; auto?: boolean }): AgainView {
+/** made = 落地时真会新建的地图集名（另存、覆盖各一份）；没给的按要放的地方推。 */
+export function againView(block: unknown, hits: readonly Hit[], total: number, into: { id?: string; name?: string; auto?: boolean; missing?: string }, made?: { copy: readonly string[]; overwrite: readonly string[] }): AgainView {
   const atlasName = (id: string): string => atlasNameOf(block, id), given = into.auto ? undefined : into.id
   const of = (how: Hit['how']): AgainView['same'] => hits.filter((h) => h.how === how).map((h) => ({ name: h.name, atlas: atlasName(h.atlas) }))
-  const home = homeAtlas(block, hits), fresh = uniqueName((into.auto && hits[0] ? atlasName(hits[0].atlas) : into.name?.trim()) || '新地图集', atlasNames(block))
-  return { total, same: of('same'), named: of('name'), missing: total - hits.length, copy: given ? { to: atlasName(given) } : total === 1 ? { beside: true } : { fresh }, home: home && atlasName(home), fresh }
+  const home = homeAtlas(block, hits), named = (x: string | undefined): string => uniqueName(x?.trim() || '新地图集', atlasNames(block))
+  const copy = made ? made.copy.join('」「') : named(into.auto && hits[0] ? atlasName(hits[0].atlas) : into.name)
+  const fresh = made ? made.overwrite.join('」「') : named(into.id ? into.missing : into.name)
+  return { total, same: of('same'), named: of('name'), missing: total - hits.length, copy: given ? { to: atlasName(given) } : total === 1 ? { beside: true } : copy ? { fresh: copy } : { to: atlasName('') }, home: home && atlasName(home), fresh }
 }
 
-/** 有重复时，按用户选的做法改导入计划里「放到哪」。没有重复原样交回。fresh = 另存进的新地图集叫什么（窗口上写的就是它）。 */
+/** 有重复时，按用户选的做法改导入计划里「放到哪」。没有重复原样交回。 */
 /** loose = 新图放原图旁、而原图在「未归类」：放好后要从临时的地图集里拿出来。 */
-export function placeAgain(plan: ImportPlan, block: unknown, hits: readonly Hit[], again: Again): { plan: ImportPlan; fresh: string | null; loose?: boolean } {
-  if (!hits.length) return { plan, fresh: null }
+export function placeAgain(plan: ImportPlan, block: unknown, hits: readonly Hit[], again: Again): { plan: ImportPlan; loose?: boolean } {
+  if (!hits.length) return { plan }
   // 地图集只是页面默认选的（不是用户指定的）：另存照样整套进新地图集、单张放原图旁
   if (again === 'copy' && plan.atlasAuto && !plan.atlases.length) {
     const to = { key: 'again' }, view = readMap(block).view
@@ -138,11 +141,11 @@ export function placeAgain(plan: ImportPlan, block: unknown, hits: readonly Hit[
     const only = plan.maps.length === 1 && 'key' in plan.maps[0]!.atlas ? plan.maps[0]! : null
     if (only) {
       const near = beside(block, hits[0]!.target, only.name), { folder: _f, ...rest } = only
-      if (!near.atlas) return { plan: { ...plan, atlases: renamed, folders: [], maps: [{ ...rest, name: near.name }] }, fresh: null, loose: true }
+      if (!near.atlas) return { plan: { ...plan, atlases: renamed, folders: [], maps: [{ ...rest, name: near.name }] }, loose: true }
       const map: PlanMap = { ...rest, name: near.name, atlas: { id: near.atlas }, parent: near.parent ? { id: near.parent } : null, ...(near.folder ? { folder: { id: near.folder } } : {}) }
-      return { plan: { ...plan, atlases: [], folders: [], maps: [map] }, fresh: null }
+      return { plan: { ...plan, atlases: [], folders: [], maps: [map] } }
     }
-    return { plan: { ...plan, atlases: renamed }, fresh: renamed[0]?.name ?? null }
+    return { plan: { ...plan, atlases: renamed } }
   }
   const home = homeAtlas(block, hits), matched = new Set(hits.map((h) => h.key)), missing = plan.maps.filter((m) => !matched.has(m.key))
   // 认到的全在未归类里、又有缺的：缺的放进一个正式的新地图集（一张都不缺就照原计划放，换进旧编号后空集自然去掉）
@@ -170,7 +173,7 @@ export function placeAgain(plan: ImportPlan, block: unknown, hits: readonly Hit[
     const { folder, ...rest } = m
     return { ...rest, atlas: to ?? rest.atlas, ...(folder && !matched.has(m.key) && missing.length ? { folder: folderRef(folder) } : {}) }
   })
-  return { plan: { ...plan, atlases, folders, maps }, fresh: atlases[0]?.name ?? null }
+  return { plan: { ...plan, atlases, folders, maps } }
 }
 
 /** 笔记凭什么认：书节编号（来源上记着）、包记录号、导出前的编号；都没有 = 手写的，名字和正文一字不差才算。 */
@@ -219,6 +222,11 @@ function renumber<T>(raw: T, pairs: ReadonlyArray<readonly [string, string]>): T
   return walk(raw) as T
 }
 
+/** 要覆盖的图（图本身和它的图层）从 since 到现在改过没有：改过就停下，后改的留住。别处的改动不算。 */
+export function stillSame(since: unknown, now: unknown, targets: readonly string[]): void {
+  const state = (block: unknown, id: string): string => { const b = isRow(block) ? block : {}; return JSON.stringify([rows(b.scenes).find((s) => s._id === id), rows(b.layers).filter((l) => l.scene === id)]) }
+  if (targets.some((t) => state(since, t) !== state(now, t))) throw new Error('要覆盖的地图刚才又变了，这次没有导入')
+}
 /**
  * 整张换掉。before = 导入以前的地图块；after = 新图（临时编号 fresh）已经照常放好的地图块。
  * 留下：编号、名字、地图集、文件夹、次序、上级、下级、挂在这张图上的笔记 / 关联 / 资料表、队伍位置。其余全用新的；没了的旧物件照删除时的规矩解绑，笔记不删。
@@ -230,9 +238,7 @@ export function swapIn(before: unknown, after: unknown, pairs: ReadonlyArray<rea
   const oldScenes = new Map(rows(was.scenes).map((s) => [String(s._id), s])), oldSources = new Set(rows(was.sources).map((s) => s.id))
   const byId = new Map(rows(now.scenes).map((s) => [String(s._id), s]))
   for (const [fresh, target] of pairs) if (!byId.has(fresh) || !byId.has(target)) throw new Error('要覆盖的地图刚才又变了（已经不在了），这次没有导入')
-  // 开写以后又改了要覆盖的那张（图本身和它的图层）：停下整批退回，后改的留住
-  const state = (block: Row, id: string): string => JSON.stringify([rows(block.scenes).find((s) => s._id === id), rows(block.layers).filter((l) => l.scene === id)])
-  if (pairs.some(([, t]) => state(was, t) !== state(now, t))) throw new Error('要覆盖的地图刚才又变了，这次没有导入')
+  stillSame(was, now, pairs.map(([, t]) => t))
   // 旧图的图层、来源用途先撤掉（资料表的用途留着；一处用途都不剩的来源才去掉）
   const sources = rows(now.sources).flatMap((s) => {
     if (!oldSources.has(s.id) || !rows(s.uses).length) return [s]

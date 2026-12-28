@@ -420,13 +420,15 @@ const notes = computed<Record<string, string>>(() => {
 /** 战役里已经有其中的图时换成这一页问一次（另存 / 覆盖）；null = 没在问。 */
 const asking = shallowRef<{ view: AgainView; title: string } | null>(null)
 function askAgain(files: { analysis: ImportAnalysis; plan: ImportPlan } | undefined): boolean {
+  const auto = form.value.atlas === defaultAtlas
   const mine = files ? map.againOf(files.analysis, files.plan) : { hits: [], total: 0 }
-  const theirs = packs.value.map((b) => ({ hits: map.packageAgain(b.pkg, b.choice!.ids, b.choice!.target ?? {}), total: b.choice!.ids.length }))
+  const theirs = packs.value.map((b) => ({ ...map.packageAgain(b.pkg, b.choice!.ids, b.choice!.target ?? {}), total: b.choice!.ids.length }))
   const hits = [...mine.hits, ...theirs.flatMap((x) => x.hits)]
   if (!hits.length) return false
-  const p = files?.plan, pack = packs.value[0]?.choice?.target, here = p?.maps[0]?.atlas
-  const into = p ? (p.atlases[0] ? { name: p.atlases[0].name } : here && 'id' in here ? { id: here.id, auto: form.value.atlas === defaultAtlas } : {}) : pack?.atlas ? { id: pack.atlas } : { name: pack?.newAtlas ?? packs.value[0]!.file.name.replace(/\.[^.]+$/, '') }
-  asking.value = { view: againView(map.wholeMap, hits, mine.total + theirs.reduce((n, x) => n + x.total, 0), into), title: p?.atlases[0]?.name ?? '' }
+  const made = [...(files ? [map.againMade({ ...files.plan, atlasAuto: auto }, mine.hits)] : []), ...theirs.map((x) => x.made)]
+  const here = files?.plan.maps[0]?.atlas, pack = packs.value[0]?.choice?.target
+  const into = here && 'id' in here ? { id: here.id, auto } : !files && pack?.atlas ? { id: pack.atlas } : {}
+  asking.value = { view: againView(map.wholeMap, hits, mine.total + theirs.reduce((n, x) => n + x.total, 0), into, { copy: made.flatMap((x) => x.copy), overwrite: made.flatMap((x) => x.overwrite) }), title: files?.plan.atlases[0]?.name ?? '' }
   return true
 }
 async function confirm(again?: Again): Promise<void> {
