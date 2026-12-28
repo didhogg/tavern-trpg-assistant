@@ -284,7 +284,7 @@ const CardPane = markRaw(EntryPage)
           </button>
         </div>
       </div>
-      <div class="lib-count">{{ rows ? `共 ${shown.length} 条` : '正在读取…' }}<button v-if="newInLibrary && (!itemMode || shown.length)" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet tp-newlib" :disabled="person.readOnly" data-testid="ip-new-in-library" @click="openNewOwn(kind)"><Icon name="plus" :size="13" />找不到？去库里新建{{ words.what }}</button></div>
+      <div class="lib-count"><span class="tp-count-text">{{ rows ? `共 ${shown.length} 条` : '正在读取…' }}</span><button v-if="newInLibrary && (!itemMode || shown.length)" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet tp-newlib" :disabled="person.readOnly" data-testid="ip-new-in-library" @click="openNewOwn(kind)"><Icon name="plus" :size="13" />找不到？去库里新建{{ words.what }}</button></div>
     </div>
     <div v-if="wide || viewing" class="tp-card">
       <button v-if="!wide" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet tp-back" data-testid="ip-back-list" @click="backToList"><Icon name="caret-left" :size="14" />回到列表</button>

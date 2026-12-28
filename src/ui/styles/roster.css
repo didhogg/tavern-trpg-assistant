@@ -172,6 +172,8 @@
 .tp-card { min-height: 0; overflow: auto; }
 .tp-row[data-picked] { background: var(--primary-tint); box-shadow: inset 3px 0 0 var(--accent); }
 .tp-item-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.tp-count-text { white-space: nowrap; }
+.tp--items .lib-count { flex-wrap: wrap; row-gap: var(--sp-1); }
 .tp-row-meta { display: block; margin-top: 2px; color: var(--text2); font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
 /* 选种族：基础条目当族头，亚种缩进；父条目不是另一条可选记录。 */
 .tp-family { font-weight: var(--fw-semibold); }
