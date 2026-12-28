@@ -7,10 +7,12 @@ import { pinned, type Stage } from './stage'
 const VIDEO = /\.(webm|mp4|m4v|ogv|mov)(\?|#|$)|^data:video\//i
 const MOVING = /\.gif(\?|#|$)|^data:image\/gif/i
 export const animated = (src: string): boolean => VIDEO.test(src) || MOVING.test(src)
+export const isVideo = (src: string): boolean => VIDEO.test(src)
 
 interface Held { el: HTMLDivElement; media: HTMLImageElement | HTMLVideoElement; src: string; at: ReturnType<typeof pinned>; item: ViewItem; dead: boolean }
 
-export function tokenMedia(stage: Stage, resolve: (src: string) => Promise<string | null>): { sync(items: readonly ViewItem[]): void; destroy(): void } {
+export function tokenMedia(stage: Stage, resolve: (src: string) => Promise<string | null>, changed: () => void): { sync(items: readonly ViewItem[]): void; /** 这张图播不了。 */ failed(src: string): boolean; destroy(): void } {
+  const broken = new Set<string>()
   const held = new Map<string, Held>()
   let items: readonly ViewItem[] = []
   const drop = (key: string): void => {
@@ -27,7 +29,7 @@ export function tokenMedia(stage: Stage, resolve: (src: string) => Promise<strin
     else { media.alt = ''; media.draggable = false }
     const h: Held = { el, media, src, item: i, dead: false, at: pinned(stage, el, { x: 0, y: 0 }, [0, 0]) }
     ;(el.parentElement ?? el).style.pointerEvents = 'none'
-    const give = (): void => { h.dead = true; el.hidden = true }
+    const give = (): void => { h.dead = true; el.hidden = true; broken.add(src); changed() }
     media.addEventListener('error', give)
     media.addEventListener(media instanceof HTMLVideoElement ? 'loadedmetadata' : 'load', () => place())
     void resolve(src).then((url) => {
@@ -72,6 +74,7 @@ export function tokenMedia(stage: Stage, resolve: (src: string) => Promise<strin
       }
       place()
     },
+    failed: (src) => broken.has(src),
     destroy() { off?.(); for (const key of [...held.keys()]) drop(key) },
   }
 }

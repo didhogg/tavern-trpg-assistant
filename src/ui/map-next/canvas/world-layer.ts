@@ -1,6 +1,6 @@
 // 受光的一块画布（单元 3C §4）：普通绘图、门扇图、棋子。光影盖在它上面。画什么只读 sceneView 的结果。
 import { BARE_BACK, coverRect } from '../../../core/map/token-look'
-import { tokenMedia } from './token-media'
+import { isVideo, tokenMedia } from './token-media'
 import type { ViewItem } from '../../../core/map/scene-view'
 import { paintLayer, Z, type Stage } from './stage'
 import { paintDrawing } from './drawing-paint'
@@ -13,7 +13,7 @@ const rank = (i: ViewItem): number => (i.drawing ? 0 : i.shape.type === 'segment
 export const inWorld = (i: ViewItem): boolean => (i.drawing ? !i.interface : i.category === 'token' || !!i.art?.door)
 
 export function worldLayer(stage: Stage, images: ObjectImages, resolve: (src: string) => Promise<string | null>): ObjectLayer {
-  const media = tokenMedia(stage, resolve)
+  const media = tokenMedia(stage, resolve, () => layer.changed())
   let items: readonly ViewItem[] = [], selected: string | null = null
   const layer = paintLayer('mn-world', Z.objects, (ctx, s) => {
     const at = (x: number, y: number): [number, number] => [s.ox + x * s.k, s.oy + y * s.k]
@@ -40,7 +40,8 @@ export function worldLayer(stage: Stage, images: ObjectImages, resolve: (src: st
         /** 框的外形：圆 = 内切圆，方 = 外框。 */
         const outline = (): void => { ctx.beginPath(); if (i.face?.shape === 'square') ctx.rect(-r, -r, r * 2, r * 2); else ctx.arc(0, 0, r, 0, Math.PI * 2) }
         const framed = !!i.face && i.face.shape !== 'none'
-        const loading = !!art && !face && !images.failed(art.src)
+        // 视频画布画不了，盖在上面的那一层在播；播不了才画首字
+        const loading = !!art && !face && (isVideo(art.src) ? !media.failed(art.src) : !images.failed(art.src))
         // 有框的：底色；图还在加载时只画框和底，不闪首字
         const back = i.face?.back ?? (framed && !face ? BARE_BACK : null)
         if (framed && back) { outline(); ctx.fillStyle = back; ctx.fill() }

@@ -44,7 +44,7 @@ const hint = computed(() => LABEL_MODES.find((m) => m.id === labelMode.value)?.h
         <span class="mn-set__label">一直显示棋子血条</span>
         <Switch :model-value="tokenLabels.hp" label="一直显示棋子血条" @update:model-value="setTokenLabel('hp', $event)" />
       </section>
-      <p class="mn-set__samples">关着时，指着或选中棋子才显示。</p>
+      <p class="mn-set__note">关着时，指着或选中棋子才显示。</p>
       <div class="mn-set__row">
         <button class="mn-feat__reset" type="button" :disabled="labelMode === 'auto' && !tokenLabels.name && !tokenLabels.hp" data-testid="map-display-reset" @click="reset"><Icon name="arrow-counter-clockwise" :size="13" />恢复默认显示</button>
       </div>
