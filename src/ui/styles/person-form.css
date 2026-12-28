@@ -98,6 +98,22 @@
 .coin-status { color: var(--text2); }
 .coin-error { color: var(--danger-text); }
 .coin-fields + .coin-error { margin-top: var(--sp-1); }
+.coin-recipients { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-2); align-items: start; }
+.coin-recipients > span { align-self: center; }
+.coin-chips { display: flex; flex-wrap: wrap; align-content: start; gap: var(--sp-1); max-height: calc(2 * (var(--hit, 32px) + var(--sp-1))); overflow: auto; }
+.coin-chips .trpg-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.coin-chips svg { flex: none; }
+.coin-modes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: var(--sp-1) var(--sp-3); }
+.coin-modes label { grid-column: 1; display: flex; gap: var(--sp-1); align-items: baseline; cursor: pointer; }
+.coin-modes small { color: var(--text2); max-width: 15ch; overflow-wrap: anywhere; }
+.coin-transfer-list { max-height: 11rem; overflow: auto; }
+.coin-transfer-list p { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }
+.coin-transfer-list span { font-variant-numeric: tabular-nums; }
+.coin-pick > .tv-top { padding: var(--sp-3); }
+.coin-pick-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 var(--sp-3) var(--sp-3); }
+.coin-pick-avatar { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+.coin-pick-count { color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.coin-pick .pk-row { gap: var(--sp-1) var(--sp-2); }
 .pf-autofill { font-size: var(--fs-sm); color: var(--text2); }
 .pf-gap { flex: 1; }
 .pf-count { color: var(--text2); font-size: var(--fs-xs); }

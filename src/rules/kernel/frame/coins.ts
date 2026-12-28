@@ -13,7 +13,7 @@ export interface CoinPreview {
   rows: CoinRow[]; changed: boolean; shortfall?: Coins
   change?: { missing: string[]; broken: Coins; used: Coins; returned: Coins }
   shortage?: { key: string; need: number; have: number }
-  split?: { perShare: Coins; extra: { purse: Purse; amounts: Coins }[]; total: Coins }
+  split?: { perShare: Coins; extra: { purse: Purse; amounts: Coins }[]; total: Coins; eachTotal: Coins | null }
 }
 
 type Patch = Record<string, Coins | number>
@@ -24,7 +24,7 @@ const g = globalThis as typeof globalThis & {
   CurrencyUtil: { doSimplifyCoins: (amounts: Coins, options: object) => Coins }
   dnd5e: { applications: {
     CurrencyManager: { convertCurrency: (doc: Wallet) => Promise<unknown> }
-    Award: { awardCurrency: (amounts: Coins, docs: Wallet[], config: { each: boolean; origin: Wallet }) => Promise<void> }
+    Award: { awardCurrency: (amounts: Coins, docs: Wallet[], config: { each: boolean; origin?: Wallet }) => Promise<void> }
   } }
 }
 
@@ -122,20 +122,29 @@ export async function runCoins(request: CoinRequest, resolve: (purse: Purse) => 
   if (!Object.keys(amounts).length) throw Error('请至少填一种钱币的数量')
   if (request.op === 'transfer') {
     const shares = docs.length - 1
-    const required = Object.fromEntries(Object.entries(amounts).map(([k, n]) => [k, safe(n * (request.each ? shares : 1))]))
+    const multiplied = Object.fromEntries(Object.entries(amounts).map(([k, n]) => [k, n * shares]))
+    const eachTotal = Object.values(multiplied).every(Number.isSafeInteger) ? multiplied : null
+    if (request.each && !eachTotal) throw Error('每份金额乘以份数超出安全整数范围')
+    const required = request.each ? eachTotal! : amounts
     const award = (wallets: Wallet[]) => Award.awardCurrency({ ...amounts }, wallets.slice(1), { each: request.each, origin: wallets[0] })
-    const perShare = nonzero(entries(keys, k => Math.floor((required[k] ?? 0) / shares)))
-    const split: NonNullable<CoinPreview['split']> = { total: required, perShare, extra: [] }
-    for (const [key, need] of Object.entries(required)) if (before[0][key] < need) {
-      if (apply) throw Error(`${key.toUpperCase()} 不够：要 ${need}，现有 ${before[0][key]}`)
-      return results(copies, { shortage: { key, need, have: before[0][key] }, split })
+    const lacking = Object.entries(required).find(([key, need]) => before[0][key] < need)
+    if (apply && lacking) throw Error(`${lacking[0].toUpperCase()} 不够：要 ${lacking[1]}，现有 ${before[0][lacking[0]]}`)
+    if (!lacking) await award(copies)
+    let shared: Coins[]
+    if (!request.each && !lacking) shared = copies.slice(1).map((doc, i) => entries(keys, k => safe(doc.system.currency[k]) - before[i + 1][k]))
+    else {
+      const empty = entries(keys, () => 0), targets = purses.slice(1).map(() => draft(empty))
+      await Award.awardCurrency({ ...amounts }, targets, { each: false })
+      shared = targets.map(doc => doc.system.currency)
     }
-    await award(copies)
+    const perShare = nonzero(entries(keys, k => shared.reduce((min, row) => Math.min(min, row[k]), Infinity)))
+    const extra = shared.flatMap((row, i) => {
+      const extra = nonzero(entries(keys, k => row[k] - (perShare[k] ?? 0)))
+      return Object.keys(extra).length ? [{ purse: purses[i + 1], amounts: extra }] : []
+    })
+    const split = { total: required, eachTotal, perShare, extra }
+    if (lacking) return results(copies, { shortage: { key: lacking[0], need: lacking[1], have: before[0][lacking[0]] }, split })
     const result = results(copies, { split }) // validates all destinations before a live write
-    for (const row of result.rows.slice(1)) {
-      const excess = nonzero(entries(keys, k => row.after[k] - row.before[k] - (perShare[k] ?? 0)))
-      if (Object.keys(excess).length) split.extra.push({ purse: row.purse, amounts: excess })
-    }
     if (apply) await award(docs)
     return verified(result)
   }
