@@ -53,6 +53,10 @@ const aiBlocks = (at?: string): string[] => (person.id ? AI_ZONES.filter((z) => 
 const aiAll = computed(() => aiBlocks())
 const tabLabel = (id: string): string => TABS.find((t) => t.id === id)?.label ?? id
 const tab = ref<string>('action')
+const currentParts = computed(() => [...(TABS.find(t => t.id === tab.value)?.parts ?? [])])
+const syncParts = () => { void person.selectParts(currentParts.value.slice()) }
+const currentPartsReady = computed(() => currentParts.value.every(part => person.sheet?.view?.parts?.[part] !== undefined))
+watch(() => person.id, syncParts, { flush: 'sync' })
 const tabsEl = ref<HTMLElement | null>(null)
 const bodyEl = ref<HTMLElement | null>(null)
 const barEl = ref<HTMLElement | null>(null)
@@ -62,6 +66,7 @@ const viewHeight = ref(0)
 let observer: ResizeObserver | undefined
 
 onMounted(() => {
+  syncParts()
   scroller.value = barEl.value?.closest<HTMLElement>('.trpg-content') ?? null
   const update = (): void => {
     barHeight.value = barEl.value?.offsetHeight ?? 0
@@ -95,7 +100,7 @@ function jumpToTabs(focus = false): void {
 
 function pick(id: string): void {
   tab.value = id
-  void person.selectParts([...(TABS.find(t => t.id === id)?.parts ?? [])])
+  syncParts()
   void nextTick(() => jumpToTabs())
 }
 const sideOpen = ref(ui.layout !== 'narrow')
@@ -197,7 +202,7 @@ class="ps" data-testid="person-page" :data-party="party || undefined"
         <section class="ps-tab" role="tabpanel" :data-testid="`ps-panel-${tab}`">
           <span v-if="aiBlocks(tab).length" class="ps-tab-ai" data-testid="ps-tab-ai"><AiEye :target="aiBlocks(tab)" :name="`${name}·${tabLabel(tab)}`" /></span>
           <p v-if="person.partsError" class="pp-error" role="alert">{{ person.partsError }} <button type="button" class="trpg-btn trpg-btn--small" @click="pick(tab)">重试</button></p>
-          <p v-else-if="!person.partsReady" role="status">正在读取{{ TABS.find(t => t.id === tab)?.label }}…</p>
+          <p v-else-if="!currentPartsReady" role="status">正在读取{{ tabLabel(tab) }}…</p>
           <ActionsTab v-else-if="tab === 'action'" />
           <AttributesTab v-else-if="tab === 'attr'" />
           <BagTab v-else-if="tab === 'bag'" />
