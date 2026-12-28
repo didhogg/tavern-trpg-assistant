@@ -1,6 +1,7 @@
 // 状态在人物和没人物卡的棋子之间搬（P8-6A 返工 §5.4）：解除同步、人物没了、转成人物都只走这两个函数。纯函数。
 import type { SheetEdit } from '../../rules/kernel/frame/commands-sheet'
 import type { TokenEffect, TokenRuntime } from './token-data'
+import { automaticKind, DND5E_EFFECT_IDS } from '../../rules/kernel/auto-effects'
 
 type Row = Record<string, unknown>
 const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -38,7 +39,8 @@ export function runtimeOfPerson(actor: { doc?: unknown } | undefined, line: Pers
   const temp = num(own.temp) ?? num(line?.hp?.temp)
   const statuses = new Set<string>(), effects: TokenEffect[] = []
   const lit = (e: Row): void => { if (e.disabled !== true) for (const id of Array.isArray(e.statuses) ? e.statuses : []) if (typeof id === 'string' && id !== 'exhaustion') statuses.add(id) }
-  for (const e of rows(doc?.effects)) {
+  // 按血量、负重自动挂的不带：没有人物卡的棋子不会自己消掉它
+  for (const e of rows(doc?.effects).filter((x) => !automaticKind(x._id, DND5E_EFFECT_IDS))) {
     const mark = ownMark(e), timed = durationText(e.duration)
     if (!mark) lit(e)
     // 官方状态自己那条只记状态编号；手动加的、有持续时间的另记一条

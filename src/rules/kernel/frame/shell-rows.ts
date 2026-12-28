@@ -1,5 +1,6 @@
 // 只读人物现行效果和引擎已算好的法术位，名字交公共显示出口。
 /* eslint-disable @typescript-eslint/no-explicit-any -- Foundry 文档对象无类型声明 */
+import { automaticKind } from '../auto-effects'
 import { asData, fromEntry, joined, plugin, type FrameText } from '../shown'
 import { nameText } from './registry-keys'
 import { itemText } from './sheet-texts'
@@ -70,12 +71,8 @@ function ownStatus(effect: any, statuses: string[]): string | null {
     return (registered && effect.id === registered) || effect.id === g.dnd5e.utils.staticID(`dnd5e${id}`)
   }) ?? null
 }
-/** 系统自己按生命、负重开关的效果（浴血、超重），手动关了也会回来。力竭不算（它按人物记的等级走）。 */
-function automatic(effect: any): ShellEffect['auto'] {
-  const ids: Record<string, string> = g.CONFIG.ActiveEffect?.documentClass?.ID ?? {}
-  const key = Object.keys(ids).find((k) => ids[k] === effect.id && k !== 'EXHAUSTION')
-  return key === undefined ? null : key === 'BLOODIED' ? 'hp' : key === 'ENCUMBERED' ? 'load' : 'system'
-}
+/** 系统自己按生命、负重开关的效果（浴血、超重），手动关了也会回来；认法见 ../auto-effects.ts。 */
+const automatic = (effect: any): ShellEffect['auto'] => automaticKind(effect.id, g.CONFIG.ActiveEffect?.documentClass?.ID ?? {})
 
 /** 常驻被动：一直带着、没有时限的效果。状态栏上列出；名单和给 AI 的读数不算它们。 */
 const carried = (effects: any[], shown: ReadonlySet<unknown>): Array<{ effect: any; kind: EffectKind; passive: boolean }> =>
