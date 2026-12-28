@@ -81,7 +81,7 @@ const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : 
           <button class="mn-pod mn-pod--icon" type="button" :disabled="!tools.canRedo" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" data-testid="map-draw-redo" @click="tools.redoStep()"><Icon name="arrow-clockwise" :size="14" /></button>
         </template>
         <i class="mn-pill__gsep" />
-        <button class="mn-pod mn-pod--tool" :class="{ 'is-on': tools.snapOn, 'is-dim': uncalibrated }" type="button" :aria-pressed="tools.snapOn" :title="uncalibrated ? '当前地图未校准网格，无法开启吸附' : tools.snapOn ? '吸附网格已开（按住 Alt 临时自由落点）' : '吸附网格已关（自由落点）'" aria-label="吸附网格" data-testid="map-draw-snap" @click="tools.toggleSnap()"><Icon name="magnet" :size="14" /><span v-if="!compact">吸附</span></button>
+        <button class="mn-pod mn-pod--tool" :class="{ 'is-on': tools.snapOn, 'is-dim': uncalibrated }" type="button" :aria-pressed="tools.snapOn" :title="uncalibrated ? '当前地图未校准网格，无法开启吸附' : tools.snapOn ? '吸附网格已开（按住 Alt 临时放开）' : '吸附网格已关（按住 Alt 临时吸上）'" aria-label="吸附网格" data-testid="map-draw-snap" @click="tools.toggleSnap()"><Icon name="magnet" :size="14" /><span v-if="!compact">吸附</span></button>
       </template>
       <!-- T4 网格：零步骤，进来就是标尺 + 预览网格；顶栏放种类 / 显隐 / 线色 / 重置 / 取消 / 应用 -->
       <template v-else-if="tools.active === 'grid'">

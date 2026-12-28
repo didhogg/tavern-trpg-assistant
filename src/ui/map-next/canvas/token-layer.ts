@@ -121,7 +121,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       const offset = (ev: PointerEvent): { dx: number; dy: number } => {
         const found = tokens.spot(scene, hit.id), frame = sceneRectOf(map.current as never)
         if (!found) return { dx: 0, dy: 0 }
-        const at = tokens.placeAt(scene, centreAt(ev), { width: Number(found.token.width ?? 1), height: Number(found.token.height ?? 1) }, tools.snapOn && !ev.altKey)
+        const at = tokens.placeAt(scene, centreAt(ev), { width: Number(found.token.width ?? 1), height: Number(found.token.height ?? 1) }, tools.snapFor(ev.altKey))
         return { dx: at.x - frame.x - start.x, dy: at.y - frame.y - start.y }
       }
       follow(e, (ev) => { shift = offset(ev) }, (ev, commit) => {
@@ -134,12 +134,12 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     follow(e, (ev) => {
       const found = tokens.spot(scene, hit.id)
       if (!found) return
-      const at = tokens.placeAt(scene, centreAt(ev), { width: Number(found.token.width ?? 1), height: Number(found.token.height ?? 1), ...(typeof found.token.shape === 'number' ? { shape: found.token.shape } : {}) }, tools.snapOn && !ev.altKey)
+      const at = tokens.placeAt(scene, centreAt(ev), { width: Number(found.token.width ?? 1), height: Number(found.token.height ?? 1), ...(typeof found.token.shape === 'number' ? { shape: found.token.shape } : {}) }, tools.snapFor(ev.altKey))
       const frame = sceneRectOf(map.current as never)
       preview = { key: hit.key, x: at.x - frame.x, y: at.y - frame.y, rotation: start.rotation }
     }, (ev, commit) => {
       if (!commit) { preview = null; sync(); return }
-      void tokens.moveTo(scene, hit.id, centreAt(ev), tools.snapOn && !ev.altKey).then((ok) => { preview = null; sync(); if (ok) map.openThing(hit.key) })
+      void tokens.moveTo(scene, hit.id, centreAt(ev), tools.snapFor(ev.altKey)).then((ok) => { preview = null; sync(); if (ok) map.openThing(hit.key) })
     })
   }
   function startTurn(e: PointerEvent, item: ViewItem): void {
@@ -177,7 +177,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     const a = armed.value
     if (!a) return
     armed.value = null
-    void a.run(stage.pointOf(e), tools.snapOn && !(e.originalEvent as PointerEvent).altKey)
+    void a.run(stage.pointOf(e), tools.snapFor((e.originalEvent as PointerEvent).altKey))
   })
   const onEsc = (e: KeyboardEvent): void => { if (e.key === 'Escape' && armed.value) { e.stopPropagation(); e.preventDefault(); armed.value = null } }
   window.addEventListener('keydown', onEsc, true)

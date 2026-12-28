@@ -207,6 +207,8 @@ export const useMapTools = defineStore('map-tools', () => {
     snapPref.value = on
   }
   const toggleSnap = (): void => setSnap(!snapOn.value)
+  /** 放棋子这一下吸不吸：按住 Alt 临时反过来（开着放开，关着吸上）；没校准网格一律不吸。 */
+  const snapFor = (alt: boolean): boolean => snapAvail.value && snapPref.value !== alt
   function setDrawMode(m: DrawMode): void {
     if (dMode.value === m) return
     if (strokeN.value > 0) notice(DROP_STROKE)
@@ -631,7 +633,7 @@ export const useMapTools = defineStore('map-tools', () => {
   return {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
     mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mSegs, canMeasureUndo, canMeasureRedo, setMeasureSnap, clearMeasure, measureHover, measureClick, measureBegin, measureDragEnd, measureUndo, measureRedo, finishMeasure,
-    dMode, dKind, born, dragging, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, setSelStyle, snapOn, snapAvail, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
+    dMode, dKind, born, dragging, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, setSelStyle, snapOn, snapAvail, snapFor, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
     sel, selVertex, boxMode, addMode, deleteMulti, editObject, editTile, duplicateFeatures, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing,
     grid: gt, calib: gt.calib, calibText: gt.calibText, hexText: gt.hexText, calibErrors: gt.errors, calibTouched: gt.touched, canApply: gt.canApply, preview: gt.preview, previewStyle: gt.previewStyle, lineColorId: gt.lineColorId, moreOpen: gt.moreOpen, img: gt.img, filenameGrid: gt.filenameGrid, gridShown: gt.gridShown, setGridShown: gt.setGridShown, setCalibField: gt.setCalibField, setCalib: gt.setCalib, dragAnchor: gt.dragAnchor, setLineColor: gt.setLineColor, cycleLineColor: gt.cycleLineColor, toggleMore: gt.toggleMore, resetCalib: gt.reset, applyFilenameGrid: gt.applyFilenameGrid, applyCalib: gt.apply,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,

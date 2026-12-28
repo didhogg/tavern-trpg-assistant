@@ -31,7 +31,7 @@ export function startDrag(down: PointerEvent, source: PlaceSource, onTap: () => 
   function draw(e: PointerEvent): void {
     const scene = map.current
     if (!stage || !scene || !inside(e)) { drop(); return }
-    const at = stage.fromScreen(stage.rel(e)), box = { width: source.size, height: source.size }, foot = tokenFootprint({ x: 0, y: 0, ...box }, gridOf(scene)), top = tokens.placeAt(scene._id, at, box, tools.snapOn && !e.altKey), frame = sceneRectOf(scene as never)
+    const at = stage.fromScreen(stage.rel(e)), box = { width: source.size, height: source.size }, foot = tokenFootprint({ x: 0, y: 0, ...box }, gridOf(scene)), top = tokens.placeAt(scene._id, at, box, tools.snapFor(e.altKey)), frame = sceneRectOf(scene as never)
     const p = { x: top.x - frame.x, y: top.y - frame.y }, k = 2 ** stage.zoom()
     if (!ghost) {
       el = document.createElement('div'); el.className = 'mn-tok-ghost'; el.dataset.testid = 'map-token-ghost'; el.textContent = [...source.label][0] ?? ''
@@ -55,7 +55,7 @@ export function startDrag(down: PointerEvent, source: PlaceSource, onTap: () => 
     if (on) { const eat = (c: Event): void => { c.stopPropagation(); c.preventDefault() }; window.addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => window.removeEventListener('click', eat, true), 0) }
     if (!e || e.type !== 'pointerup') return
     if (!on) { if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) onTap(); return }
-    if (stage && inside(e)) void source.run(stage.fromScreen(stage.rel(e)), tools.snapOn && !e.altKey)
+    if (stage && inside(e)) void source.run(stage.fromScreen(stage.rel(e)), tools.snapFor(e.altKey))
   }
   const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); end() } }
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end); window.addEventListener('keydown', key, true)
