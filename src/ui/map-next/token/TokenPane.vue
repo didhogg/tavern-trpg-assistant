@@ -18,6 +18,7 @@ import { openStatusPicker } from '../../person/status-open'
 import HeldEnd from '../object/HeldEnd.vue'
 import HeldPane from '../object/HeldPane.vue'
 import TabRow from '../object/TabRow.vue'
+import { usePaneScroll, vObTop } from '../object/pane-scroll'
 import { useHeld } from '../object/use-held'
 import { linkPerson, openConvert, openPersonFromMap, openTokenCard } from './open-token'
 import TokenFace from './TokenFace.vue'
@@ -85,11 +86,14 @@ const look = computed(() => flags.value.appearance ?? {})
 const setLook = (patch: TokenAppearance): void => { const { base: _b, ...had } = look.value; void tokens.applyLook(props.scene, props.id, { face: { ...had, ...patch }, src: ownImage(token.value!) }) }
 const SIZES = [0.5, 1, 2, 3, 4]
 const RINGS = [{ value: '', label: '按态度' }, { value: '#4f9d5d', label: '绿' }, { value: '#c9574b', label: '红' }, { value: '#c9a13b', label: '黄' }, { value: '#4a7fb5', label: '蓝' }, { value: '#e8e4da', label: '白' }]
+const root = ref<HTMLElement | null>(null)
+usePaneScroll(root)
 const origin = computed(() => String((token.value?._stats as { compendiumSource?: unknown } | undefined)?.compendiumSource ?? ''))
 </script>
 
 <template>
-  <section v-if="token" class="ob mn-tk" data-testid="token-pane" :data-notes-drop="refKey(holder())">
+  <section v-if="token" ref="root" class="ob mn-tk" data-testid="token-pane" :data-notes-drop="refKey(holder())">
+    <div v-ob-top class="ob-top">
     <header class="mn-tk__head">
       <button v-if="!ro" type="button" class="mn-tk__skin" aria-label="换棋子图" title="换棋子图" data-testid="token-skin" @click="openPortraitStudio(name, { scene, id })"><TokenFace big :look="tokens.lookOf(token)" /><Icon name="pencil-simple" :size="10" /></button>
       <TokenFace v-else big :look="tokens.lookOf(token)" />
@@ -113,6 +117,7 @@ const origin = computed(() => String((token.value?._stats as { compendiumSource?
     <TabRow v-model="tab" :tabs="tabs" :label="tabs.map((x) => x.label).join('、')">
       <template #end><HeldEnd v-if="tab !== 'control'" :held="held" :page="tab" /></template>
     </TabRow>
+    </div>
     <HeldPane v-if="tab !== 'control'" class="ob-body" :held="held" :page="tab" />
     <div v-else class="ob-body mn-tk__body" role="tabpanel">
       <p v-if="ac !== null || speed" class="mn-tk__stats"><span v-if="ac !== null">护甲 <b>{{ ac }}</b></span><span v-if="speed">速度 <b>{{ speed }}</b></span></p>

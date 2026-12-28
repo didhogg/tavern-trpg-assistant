@@ -1,5 +1,4 @@
 /* 右栏里的一个东西（稿 §5.1）：名字、页签停住，内容滚。页签那一行五处共用。 */
-.mn-right > .ob { flex: 1 1 260px; min-height: 260px; }
 .ob { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 /* 滚动条放在右栏本来就有的留白里，内容不变窄 */
 .ob-body { flex: 1 1 auto; min-height: 0; overflow: hidden scroll; margin-right: -10px; padding: var(--sp-2) 2px var(--sp-3) 0; outline: none; }
@@ -137,8 +136,13 @@
 .mn-sheet > .mn-sheet__body { container-type: size; }
 /* 分界线放在队伍卡底下，一打开从名字开始，看不到半截线 */
 .mn-sheet__body .mn-party + .ob { padding-top: 0; border-top: 0; } .mn-sheet__body .mn-party:has(+ .ob) { padding-bottom: var(--sp-3); border-bottom: 2px solid var(--line-ctrl); }
-.mn-sheet__body > .mn-right:has(> .ob) { height: auto; min-height: 100%; padding-bottom: 0; }
+.mn-sheet__body > .mn-right:has(> .ob) { padding-bottom: 0; }
 .mn-sheet__body .mn-right > .ob { flex: none; height: 100cqh; min-height: 0; }
 /* 右上角是收起的 ⌄：✕、队伍那一行给它让开 */
 .mn-sheet__body .ob-head { padding-top: 4px; } .mn-sheet__body .ob-close.mn-iconbtn { margin-right: var(--fold); } .mn-sheet__body .mn-party .mn-right__head { padding-right: var(--fold); }
 @media (pointer: coarse) { .ob-back.mn-iconbtn { width: 32px; height: 44px; min-height: 44px; } .ob-close.mn-iconbtn { width: 44px; height: 44px; } .ob-head { grid-template-columns: 32px auto minmax(0, 1fr) auto; } .ob-acts .trpg-btn, .ob-name.is-edit, .dp-edit .trpg-btn { min-height: 44px; } .ob-text > .ob-name { min-height: 44px; display: flex; align-items: center; } .ob-head > .ob-icon { margin-top: 0; } .ob-head > :is(.ob-shape, .ob-thumb) { margin-top: 10px; } }
+/* 在右栏里：头吸顶，内容不另起滚动区；里面原来吸顶的行排在头下面 */
+.mn-right .ob-top { position: sticky; z-index: 5; top: calc(var(--ob-pad) * -1); background: var(--ob-bg, var(--bg-side)); }
+.mn-right .ob-body { flex: none; overflow: visible; margin-right: 0; }
+.mn-right .ob-body :is(.rl-tabs, .np-top.tv-top, .dp-tabs) { top: calc(var(--ob-top, 0px) - var(--ob-pad)); }
+.mn-right .ob-body .rl > .tv-top { top: calc(var(--ob-top, 0px) - var(--ob-pad) + 32px); }

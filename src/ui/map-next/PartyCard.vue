@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 右栏「队伍」卡（P8-6A 设计稿 §5.3）：折叠、[坐标|棋子]、队员头像、只在做得到时出现的按钮、卡片内原地编队。
 //   谁在哪只问 core/map/party-effective.ts；写入只走 stores/map-tokens.ts 和 map store 的 placeParty / clearParty。
-import { computed, onMounted, ref, watch } from 'vue'
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import { levelsOf } from '../../core/map/data'
 import { useCampaignStore } from '../../stores/campaign'
 import { useMapStore } from '../../stores/map'
@@ -15,6 +16,7 @@ import TokenFace from './token/TokenFace.vue'
 import { useMapTools } from './tools'
 
 const props = defineProps<{ mode: 'none' | 'blank' | 'base' }>()
+const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
 const map = useMapStore(), tokens = useMapTokensStore(), roster = useRosterStore(), campaign = useCampaignStore(), toast = useToastStore(), tools = useMapTools()
 
 onMounted(() => void roster.backToList())
@@ -97,7 +99,7 @@ const placeMark = (): void => { if (writable.value) map.startPicking() }
 function clear(): void { try { map.clearParty() } catch (e) { toast.info(e instanceof Error ? e.message : String(e)) } }
 
 // ───────── 编队 ─────────
-const grouping = ref(false), splitting = ref(false), menuOf = ref<string | null>(null), renaming = ref<string | null>(null)
+const grouping = ref(false), splitting = ref(false), menuOf = ref<string | null>(null), renaming = ref<string | null>(null), draft = ref('')
 const splitName = ref(''), picked = ref<string[]>([])
 const nameOfMember = (id: string): string => map.members.find((m) => m.id === id)?.name ?? id
 function startSplit(): void { splitName.value = `小队${tokens.teams.length}`; picked.value = []; splitting.value = true }
@@ -106,6 +108,7 @@ async function doSplit(): Promise<void> {
 }
 const mainCount = computed(() => tokens.teams[0]!.ids.length)
 function gather(): void {
+  grouping.value = false
   if (tokens.hasMainMarker()) void tokens.gatherTeams()
   else arm('汇合处', (at) => tokens.gatherTeams(at))
 }
@@ -154,35 +157,44 @@ function rename(groupWho: string, value: string): void { renaming.value = null; 
             <button v-if="state.here.length >= 2" class="trpg-btn mn-small" type="button" :disabled="!writable || !!markerElsewhere" data-testid="map-party-collapse" @click="tokens.foldTeam(who)">收拢本层</button>
             <button v-if="state.folded.length" class="trpg-btn mn-small" type="button" :disabled="!writable" data-testid="map-party-expand" @click="tokens.unfoldTeam(who)">展开</button>
           </template>
-          <button v-if="count" class="trpg-btn mn-small" type="button" :aria-expanded="grouping" :disabled="paused" data-testid="map-party-groups" @click="grouping = !grouping">编队<Icon :name="grouping ? 'caret-up' : 'caret-down'" :size="12" /></button>
+          <PopoverRoot v-if="count" v-model:open="grouping">
+            <PopoverTrigger as-child>
+              <button class="trpg-btn mn-small" type="button" :disabled="paused" data-testid="map-party-groups">编队<Icon :name="grouping ? 'caret-up' : 'caret-down'" :size="12" /></button>
+            </PopoverTrigger>
+            <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
+              <!-- 正在改名或填分队表单时点外面不关，填的东西不丢 -->
+              <PopoverContent class="mn-party__pop" side="bottom" align="end" :side-offset="6" :collision-padding="8" @interact-outside="(e: Event) => { if (splitting || renaming) e.preventDefault() }">
+              <div class="mn-party__groups" data-testid="map-party-grouping">
+                <template v-if="!splitting">
+                  <div v-for="t in tokens.teams" :key="t.who" class="mn-party__group">
+                    <input v-if="renaming === t.who" v-model="draft" class="trpg-input" type="text" aria-label="小队名字" data-testid="map-party-rename" @change="rename(t.who, draft)" @keydown.enter="rename(t.who, draft)" @keydown.esc.stop="renaming = null">
+                    <b v-else>{{ t.name }}</b>
+                    <span class="mn-party__names">{{ t.ids.map(nameOfMember).join('、') }}</span>
+                    <button v-if="t.who !== 'party'" class="trpg-icon-btn" type="button" aria-label="小队操作" :aria-expanded="menuOf === t.who" data-testid="map-party-group-menu" @click="menuOf = menuOf === t.who ? null : t.who"><Icon name="dots-three" :size="16" /></button>
+                    <div v-if="menuOf === t.who" class="mn-party__menu">
+                      <button type="button" class="trpg-btn mn-small" data-testid="map-party-group-rename" @click="draft = t.name; renaming = t.who; menuOf = null">改名</button>
+                      <button type="button" class="trpg-btn mn-small" :disabled="map.readOnly" data-testid="map-party-group-merge" @click="menuOf = null; tokens.mergeGroup(t.who.slice(6))">并回主队</button>
+                    </div>
+                  </div>
+                  <div class="mn-right__acts">
+                    <button class="trpg-btn mn-small" type="button" :disabled="map.readOnly || mainCount < 2" data-testid="map-party-split" @click="startSplit">分出小队</button>
+                    <button v-if="tokens.teams.length > 1 || state.here.length || state.away.length" class="trpg-btn mn-small" type="button" :disabled="!writable" data-testid="map-party-gather" @click="gather">全部汇合</button>
+                  </div>
+                </template>
+                <form v-else class="mn-party__split" @submit.prevent="doSplit">
+                  <label class="mn-tk__row">名字<input v-model="splitName" class="trpg-input" type="text" data-testid="map-party-split-name"></label>
+                  <label v-for="id in tokens.teams[0]!.ids" :key="id" class="mn-party__pick"><input v-model="picked" type="checkbox" :value="id">{{ nameOfMember(id) }}</label>
+                  <div class="mn-right__acts">
+                    <button class="trpg-btn mn-small" type="button" @click="splitting = false">取消</button>
+                    <button class="trpg-btn mn-small trpg-btn--primary" type="submit" :disabled="!picked.length || picked.length >= mainCount" data-testid="map-party-split-go">分出</button>
+                  </div>
+                </form>
+              </div>
+              </PopoverContent>
+            </PopoverPortal>
+          </PopoverRoot>
         </div>
         <p v-if="style === 'token' && state.here.length >= 2 && markerElsewhere" class="mn-tk-muted" data-testid="map-party-marker-note">{{ markerElsewhere }}</p>
-        <div v-if="grouping && count" class="mn-party__groups" data-testid="map-party-grouping">
-          <template v-if="!splitting">
-            <div v-for="t in tokens.teams" :key="t.who" class="mn-party__group">
-              <input v-if="renaming === t.who" class="trpg-input" type="text" :value="t.name" aria-label="小队名字" data-testid="map-party-rename" @change="rename(t.who, ($event.target as HTMLInputElement).value)" @keydown.esc="renaming = null">
-              <b v-else>{{ t.name }}</b>
-              <span class="mn-party__names">{{ t.ids.map(nameOfMember).join('、') }}</span>
-              <button v-if="t.who !== 'party'" class="trpg-icon-btn" type="button" aria-label="小队操作" :aria-expanded="menuOf === t.who" data-testid="map-party-group-menu" @click="menuOf = menuOf === t.who ? null : t.who"><Icon name="dots-three" :size="16" /></button>
-              <div v-if="menuOf === t.who" class="mn-party__menu">
-                <button type="button" class="trpg-btn mn-small" data-testid="map-party-group-rename" @click="renaming = t.who; menuOf = null">改名</button>
-                <button type="button" class="trpg-btn mn-small" :disabled="map.readOnly" data-testid="map-party-group-merge" @click="menuOf = null; tokens.mergeGroup(t.who.slice(6))">并回主队</button>
-              </div>
-            </div>
-            <div class="mn-right__acts">
-              <button class="trpg-btn mn-small" type="button" :disabled="map.readOnly || mainCount < 2" data-testid="map-party-split" @click="startSplit">分出小队</button>
-              <button v-if="tokens.teams.length > 1 || state.here.length || state.away.length" class="trpg-btn mn-small" type="button" :disabled="!writable" data-testid="map-party-gather" @click="gather">全部汇合</button>
-            </div>
-          </template>
-          <form v-else class="mn-party__split" @submit.prevent="doSplit">
-            <label class="mn-tk__row">名字<input v-model="splitName" class="trpg-input" type="text" data-testid="map-party-split-name"></label>
-            <label v-for="id in tokens.teams[0]!.ids" :key="id" class="mn-party__pick"><input v-model="picked" type="checkbox" :value="id">{{ nameOfMember(id) }}</label>
-            <div class="mn-right__acts">
-              <button class="trpg-btn mn-small" type="button" @click="splitting = false">取消</button>
-              <button class="trpg-btn mn-small trpg-btn--primary" type="submit" :disabled="!picked.length || picked.length >= mainCount" data-testid="map-party-split-go">分出</button>
-            </div>
-          </form>
-        </div>
       </template>
     </div>
   </section>

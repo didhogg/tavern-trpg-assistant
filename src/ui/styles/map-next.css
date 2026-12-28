@@ -151,10 +151,10 @@ button.mn-card:disabled span { color: inherit; }
 .mn-left__scroll { flex: 1; min-height: 0; overflow: auto; padding-bottom: var(--sp-3); }
 /* 苹果内核的滚动条浮在内容上面，盖住最右边 17 像素：贴着右边的 ⇅、⋯ 看得见，点下去却点在滚动条上，整栏还会跳走。
    这几处换成占自己位置的细条，不压任何按钮；位置一直留着，内容多少都不左右跳。 */
-:is(.trpg-root, .mn-shell, .trpg-modal) :is(.mn-left__scroll, .mn-near__list, .mn-manage__body, .mn-set__body) { overflow-y: scroll; }
-:is(.mn-left__scroll, .mn-near__list, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar { width: 8px; height: 8px; }
-:is(.mn-left__scroll, .mn-near__list, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar-track { background: transparent; }
-:is(.mn-left__scroll, .mn-near__list, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: var(--line-ctrl); background-clip: padding-box; }
+:is(.trpg-root, .mn-shell, .trpg-modal) :is(.mn-left__scroll, .mn-near__list, .mn-manage__body, .mn-set__body, .mn-right) { overflow-y: scroll; }
+:is(.mn-left__scroll, .mn-near__list, .mn-right, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar { width: 8px; height: 8px; }
+:is(.mn-left__scroll, .mn-near__list, .mn-right, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar-track { background: transparent; }
+:is(.mn-left__scroll, .mn-near__list, .mn-right, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: var(--line-ctrl); background-clip: padding-box; }
 .mn-left__head { margin: var(--sp-3) var(--sp-3) 2px; font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text2); }
 .mn-left ul { list-style: none; margin: 0; padding: 0; }
 .mn-left__row { width: 100%; min-height: 32px; display: flex; align-items: center; gap: var(--sp-2); padding: 4px var(--sp-3); border: 0; background: transparent; color: var(--text); text-align: left; font-size: var(--fs-sm); }
@@ -165,9 +165,11 @@ button.mn-card:disabled span { color: inherit; }
 .mn-left__row[aria-current='true'] { background: var(--primary-tint); font-weight: var(--fw-semibold); }
 
 /* 右栏 / 下栏里的队伍块 */
-.mn-right { display: flex; flex-direction: column; gap: var(--sp-3); height: 100%; min-height: 0; padding: var(--sp-3); font-size: var(--fs-sm); }
+/* 右栏整个是一个滚动区，里面各块按内容高、互不挤压（§8.1）。--ob-pad = 吸顶行要抵掉的上留白 */
+.mn-right { --ob-pad: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-3); height: 100%; min-height: 0; padding: var(--sp-3) 4px var(--sp-3) var(--sp-3); overflow-x: hidden; overflow-y: auto; font-size: var(--fs-sm); }
 .mn-right > * { flex: none; }
-.mn-right > .mn-near { flex: 1 1 auto; min-height: 0; }
+.mn-right .mn-near__list { flex: none; overflow: visible; }
+.mn-sheet__body > .mn-right { --ob-pad: 0px; height: auto; min-height: 100%; overflow: visible; }
 .mn-right__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
 .mn-right__title { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--fw-semibold); }
 .mn-right__where { margin: 0; color: var(--text2); overflow-wrap: anywhere; } /* 写全，放不下往下折：最里面那几个字最有用，不能截掉 */
@@ -1301,7 +1303,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-party__hp i[data-low] { background: var(--danger, #c0392b); }
 .mn-party__at { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mn-party__groups, .mn-party__split { display: grid; gap: var(--sp-2); }
-.mn-party__groups { padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.mn-party__pop { z-index: 100003; box-sizing: border-box; width: min(260px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow-y: auto; padding: var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text); box-shadow: var(--shadow-2); font-size: var(--fs-sm); }
 .mn-party__group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .mn-party__group .trpg-input { width: 7em; }
 .mn-party__names { flex: 1 1 4em; min-width: 0; color: var(--text2); }
