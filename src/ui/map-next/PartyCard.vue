@@ -131,7 +131,7 @@ function rename(groupWho: string, value: string): void { renaming.value = null; 
         <ul v-if="style === 'token' && people.length" class="mn-party__faces">
           <li v-for="p in people" :key="p.id">
             <button type="button" class="mn-party__face" :title="p.name" :aria-label="`${p.name}，${p.at}`" data-testid="map-party-person" @pointerdown="onFace($event, p)" @keydown.enter="p.here ? map.openSceneObject('tokens', p.here.token._id, p.here.scene) : writable && (armed = personSource(p))">
-              <TokenFace :src="p.img" :name="p.name" />
+              <TokenFace :look="tokens.personLook(p.id)" />
               <span v-if="p.ratio !== null" class="mn-party__hp"><i :style="{ width: `${p.ratio * 100}%` }" :data-low="p.ratio <= 0.5 || undefined"></i></span>
               <span class="mn-party__at">{{ p.at }}</span>
             </button>

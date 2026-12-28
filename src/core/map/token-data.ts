@@ -75,7 +75,8 @@ export function newToken(t: NewToken): TokenDoc {
   return {
     _id: t.id, name: t.name, x: Math.round(t.x), y: Math.round(t.y), elevation: 0, ...(t.level ? { level: t.level } : {}),
     width: t.width ?? 1, height: t.height ?? 1, rotation: 0, hidden: false, actorLink: false, disposition: t.disposition ?? 0,
-    ...(t.src ? { texture: { src: t.src } } : {}), flags: { [MAP_FLAG]: { ...(t.flags ?? {}) } },
+    ...(t.src ? { texture: { src: t.src } } : {}), // 本插件放的棋子一律带 appearance（没改过 = 空对象）：样子函数靠它认「我们放的」
+    flags: { [MAP_FLAG]: { ...(t.flags ?? {}), appearance: t.flags?.appearance ?? {} } },
   }
 }
 

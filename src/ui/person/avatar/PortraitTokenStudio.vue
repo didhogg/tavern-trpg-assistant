@@ -14,6 +14,9 @@ import { useAssetDisplay } from '../../assets/display'
 import Segmented from '../../kit/Segmented.vue'
 import AvatarCrop from './AvatarCrop.vue'
 import AvatarLink from './AvatarLink.vue'
+import { MAP_FLAG } from '../../../core/map/data'
+import { tokenLook } from '../../../core/map/token-look'
+import TokenFace from '../../map-next/token/TokenFace.vue'
 import { IMAGE_ACCEPT, PORTRAIT_FLAG, portraitSource, readImageFile, shownAvatar } from './portrait'
 
 const props = defineProps<{ scene?: string; id?: string; file?: File }>()
@@ -50,13 +53,20 @@ const saved = computed<TokenAppearance>(() => {
 const draft = ref<TokenAppearance>({})
 const reset = (): void => { draft.value = structuredClone(JSON.parse(JSON.stringify(saved.value)) as TokenAppearance) }
 watch(() => JSON.stringify(saved.value), reset, { immediate: true })
-/** 预览用的图：自己设的，没设 = 头像。 */
-const shownSrc = computed(() => draft.value.src ?? avatarSrc.value)
-const picture = useAssetDisplay(() => (shownSrc.value ? { src: shownSrc.value } : null))
+const name = computed(() => (onToken ? tokens.nameOf(spot.value?.token) : String(person.sheet?.name ?? '')))
+/** 这枚棋子有没有框这一格：没有 = 导入原件照原图，动了形状、框色、底色、取景才写上。 */
+const framedBefore = computed(() => !onToken || !!tokenFlags(spot.value?.token).appearance)
+const touched = computed(() => [draft.value.shape, draft.value.ring, draft.value.back, draft.value.view].some((v) => v !== undefined))
+/** 预览和地图同一个函数（token-look.ts）。 */
+const look = computed(() => {
+  const d = draft.value, t = spot.value?.token
+  const personId = onToken ? tokenFlags(t).personId : person.id
+  const disposition = onToken ? t?.disposition : ({ party: 1, npc: 0, enemy: -1 } as Record<string, number>)[person.row?.category ?? 'npc']
+  const appearance = framedBefore.value || touched.value ? d : undefined
+  return tokenLook({ name: name.value, disposition, texture: { src: d.src }, flags: { [MAP_FLAG]: { appearance } } }, onToken ? (personId ? tokens.avatarOf(personId) : null) : avatarSrc.value)
+})
 const view = computed(() => draft.value.view ?? { x: 0, y: 0, scale: 1 })
-const shape = computed(() => draft.value.shape ?? 'round')
 const size = computed(() => draft.value.width ?? 1)
-const name = computed(() => String(onToken ? spot.value?.token.name ?? '' : person.sheet?.name ?? ''))
 const set = (patch: TokenAppearance): void => { draft.value = { ...draft.value, ...patch } }
 const clampZoom = (z: number): number => Math.min(4, Math.max(0.5, Math.round(z * 100) / 100))
 const zoom = (z: number): void => set({ view: { ...view.value, scale: clampZoom(z) } })
@@ -134,10 +144,7 @@ async function save(): Promise<void> {
       <div class="av-studio__cols">
         <div class="av-studio__left">
           <div class="av-studio__stage" :style="{ width: `${BOX}px`, height: `${BOX}px` }" role="application" aria-label="取景框：拖动挪位置，滚轮缩放" data-testid="token-studio-stage" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @wheel.prevent="zoom(view.scale * Math.exp(-$event.deltaY * 0.0015))">
-            <span class="av-studio__face" :data-shape="shape" :style="{ background: draft.back ?? 'transparent', borderColor: shape === 'none' ? 'transparent' : draft.ring ?? 'var(--line)' }">
-              <img v-if="picture.url.value" :src="picture.url.value" alt="" draggable="false" :style="{ objectFit: shape === 'none' ? 'contain' : 'cover', transform: `translate(${view.x * 100}%, ${view.y * 100}%) scale(${view.scale})` }">
-              <b v-else>{{ [...name][0] }}</b>
-            </span>
+            <TokenFace class="av-studio__face" big :look="look" />
           </div>
           <div class="av-studio__zoom">
             <button type="button" class="trpg-icon-btn" aria-label="缩小" @click="zoom(view.scale / 1.2)">−</button>
@@ -154,7 +161,7 @@ async function save(): Promise<void> {
             <button type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-studio-link" @click="linking = !linking">链接…</button>
           </div>
           <form v-if="linking" class="av-studio__row" @submit.prevent="useLink"><input v-model="link" class="trpg-input" type="url" aria-label="图片链接" placeholder="https://" data-testid="token-studio-url"><button type="submit" class="trpg-btn trpg-btn--small">用</button></form>
-          <div class="av-studio__row">形状<Segmented :model-value="shape" label="形状" :options="[{ value: 'round', label: '圆' }, { value: 'square', label: '方' }, { value: 'none', label: '无框' }]" @update:model-value="set({ shape: $event as 'round' })" /></div>
+          <div class="av-studio__row">形状<Segmented :model-value="look.shape" label="形状" :options="[{ value: 'round', label: '圆' }, { value: 'square', label: '方' }, { value: 'none', label: '无框' }]" @update:model-value="set({ shape: $event as 'round' })" /></div>
           <label class="av-studio__row">框色<select class="trpg-input" :value="draft.ring ?? ''" data-testid="token-studio-ring" @change="set({ ring: ($event.target as HTMLSelectElement).value || null })"><option value="">按阵营</option><option v-for="c in RINGS" :key="c.value" :value="c.value">{{ c.label }}</option></select></label>
           <div class="av-studio__row">底色<Segmented :model-value="draft.back ? 'solid' : 'clear'" label="底色" :options="[{ value: 'clear', label: '透明' }, { value: 'solid', label: '纯色' }]" @update:model-value="set({ back: $event === 'solid' ? '#3f3a36' : null })" /><input v-if="draft.back" type="color" :value="draft.back" aria-label="底色颜色" @input="set({ back: ($event.target as HTMLInputElement).value })"></div>
           <label class="av-studio__row">占格<select class="trpg-input" :value="size" data-testid="token-studio-size" @change="set({ width: Number(($event.target as HTMLSelectElement).value), height: Number(($event.target as HTMLSelectElement).value) })"><option v-for="n in [0.5, 1, 2, 3, 4]" :key="n" :value="n">{{ n }} × {{ n }}</option></select></label>

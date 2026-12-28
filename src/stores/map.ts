@@ -1,5 +1,6 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
+import { usableImage } from '../core/map/token-look'
 import type { BlobSource } from '../core/transfer/blobSource'
 import { fileStoreOf, settlePending } from '../core/files/file-store'
 import { carryEdits } from '../core/map/keep-edits'
@@ -1717,8 +1718,11 @@ export const useMapStore = defineStore('map', () => {
   /** 名单向外面问的东西：图钉、图块的名字，和旧数据层上做过的改动。每张图一份（名单按它缓存）。 */
   const sourceKeys = computed(() => legacyKeyIndex(mapSourcesRaw(), allLayers.value))
   /** 人物编号 → 名字（人物记录里现在的）；只有名字变了才重算画面。 */
-  const personNames = computed(() => JSON.stringify(((campaign.workspace?.data.kernel as { actors?: Array<{ id: string; name?: string }> } | undefined)?.actors ?? []).map((a) => [a.id, a.name ?? ''])))
-  const facesBy = computed(() => ({ people: new Map(JSON.parse(personNames.value) as Array<[string, string]>), pin: noteApi.pinFace.value, sources: mapSourcesRaw(), keys: sourceKeys.value, per: new Map<string, Faces>() }))
+  const personNames = computed(() => {
+    const rows = new Map(useRosterStore().rows.map((r) => [r.id, r.img]))
+    return JSON.stringify(((campaign.workspace?.data.kernel as { actors?: Array<{ id: string; name?: string; doc?: { img?: unknown } }> } | undefined)?.actors ?? []).map((a) => [a.id, a.name ?? '', usableImage(a.doc?.img ?? rows.get(a.id))]))
+  })
+  const facesBy = computed(() => ({ people: new Map((JSON.parse(personNames.value) as Array<[string, string, string]>).map(([id, name, img]) => [id, { name, img }])), pin: noteApi.pinFace.value, sources: mapSourcesRaw(), keys: sourceKeys.value, per: new Map<string, Faces>() }))
   /** 来源带来的图钉现在的图标：和右栏、选图标那一页同一个算法。 */
   const iconIn = (all: { keys: typeof sourceKeys.value }, scene: string) => (collection: string, id: string): PinLook | null | undefined => {
     const hit = all.keys.get(objectKey(scene, collection, id))?.[0]
@@ -1730,7 +1734,7 @@ export const useMapStore = defineStore('map', () => {
   function facesOf(scene: string): Faces {
     const all = facesBy.value
     let f = all.per.get(scene)
-    if (!f) all.per.set(scene, f = { person: (id: string) => all.people.get(id) || undefined, pin: all.pin, asset: (src) => tileOrigin.assetNameOf(src), edit: legacyEdits(all.sources, scene), icon: iconIn(all, scene) })
+    if (!f) all.per.set(scene, f = { person: (id: string) => all.people.get(id)?.name || undefined, avatar: (id: string) => all.people.get(id)?.img || undefined, pin: all.pin, asset: (src) => tileOrigin.assetNameOf(src), edit: legacyEdits(all.sources, scene), icon: iconIn(all, scene) })
     return f
   }
   const viewOfScene = (scene: unknown, levelId: string, marks: ReadonlySet<string>, sceneId: string): ReturnType<typeof sceneView> => sceneView(scene, { level: levelId, limited: limitedNow(), marks, held: heldOn(sceneId), faces: facesOf(sceneId) })

@@ -1,5 +1,6 @@
 // 会动的棋子（动图、视频）：画布只画得出第一帧，所以在棋子位置上另盖一个元素来播（P8-6A）。
 // 只播、不接事件；换图、棋子没了就拆掉释放。播不了 = 拆掉，露出画布上的静止画面。
+import { coverRect } from '../../../core/map/token-look'
 import type { ViewItem } from '../../../core/map/scene-view'
 import { pinned, type Stage } from './stage'
 
@@ -28,6 +29,7 @@ export function tokenMedia(stage: Stage, resolve: (src: string) => Promise<strin
     ;(el.parentElement ?? el).style.pointerEvents = 'none'
     const give = (): void => { h.dead = true; el.hidden = true }
     media.addEventListener('error', give)
+    media.addEventListener(media instanceof HTMLVideoElement ? 'loadedmetadata' : 'load', () => place())
     void resolve(src).then((url) => {
       if (held.get(i.key) !== h) return
       if (!url) { give(); return }
@@ -49,9 +51,12 @@ export function tokenMedia(stage: Stage, resolve: (src: string) => Promise<strin
       h.el.style.border = framed && i.face!.ring ? `${Math.max(1.5, (w / 2) * 0.12)}px solid ${i.face!.ring}` : '0'
       h.el.style.transform = `rotate(${rotation}deg)`
       h.el.style.opacity = String((i.secret ? 0.55 : 1) * (i.alpha ?? 1))
-      h.media.style.objectFit = framed ? 'cover' : 'contain'
-      const view = i.face?.view
-      h.media.style.transform = `translate(${(view?.x ?? 0) * 100}%, ${(view?.y ?? 0) * 100}%) scale(${(view?.scale ?? 1) * (i.art?.scaleX ?? 1)}, ${(view?.scale ?? 1) * (i.art?.scaleY ?? 1)})`
+      const natural = h.media instanceof HTMLVideoElement ? [h.media.videoWidth, h.media.videoHeight] : [h.media.naturalWidth, h.media.naturalHeight]
+      if (framed && natural[0] && natural[1]) {
+        const inner = w - 2 * parseFloat(h.el.style.border || '0'), at = coverRect(natural[0], natural[1], inner, inner, i.face!.view)
+        Object.assign(h.media.style, { position: 'absolute', left: `${inner / 2 + at.x}px`, top: `${inner / 2 + at.y}px`, width: `${at.width}px`, height: `${at.height}px`, maxWidth: 'none', objectFit: 'fill' })
+      } else Object.assign(h.media.style, { position: '', left: '', top: '', width: '', height: '', objectFit: framed ? 'cover' : 'contain' })
+      h.media.style.transform = `scale(${i.art?.scaleX ?? 1}, ${i.art?.scaleY ?? 1})`
     }
   }
   const off = stage.onMove(place)

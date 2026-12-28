@@ -2,6 +2,7 @@
 //   sceneThings = 整张图唯一的一份名单（叫什么、秘密、限知、编号、图钉名都在这里定）；sceneView 在它上面按楼层、版本、勾选过滤。
 //   左栏、画布、附近、搜索、笔记树、关联、右栏都问这两个，不各自认对象。限知下看不到的东西不在名单里。
 //   坐标 = 插件画布坐标（官方场景坐标减去参照层底图左上角，只减一次）。
+import { tokenLook } from './token-look'
 import { tokenFootprint } from './space-place'
 import { gridOf } from './grid'
 import { shownTokenName } from './token-data'
@@ -44,9 +45,6 @@ export interface DrawingPaint { stroke: string; strokeWidth: number; strokeAlpha
 
 /** 棋子的框：只有插件记了外观、或没有贴图的棋子才有；导入原件自带贴图的照原样画。 */
 export interface TokenFace { ring: string | null; back: string | null; shape: 'round' | 'square' | 'none'; view?: { x: number; y: number; scale: number } }
-/** 阵营框色（官方 TOKEN_DISPOSITIONS：1 友善、0 中立、-1 敌对、-2 秘密）。 */
-const DISPOSITION_RING: Record<string, string> = { '1': '#4f9d5d', '0': '#c9a13b', '-1': '#c9574b', '-2': '#7a5aa8' }
-
 export interface ViewItem {
   /** `集合:编号`。改分类、改名、换楼层都不变。 */
   key: string
@@ -106,7 +104,7 @@ export type PinFace = (doc: Record<string, unknown>) => { name: string; gone: bo
 /** 名单里要向外面问的名字：图钉指着的笔记、图块贴图在资源库里的名字。同一个对象 = 同一种问法（名单按它缓存）。 */
 export interface Faces {
   /** 人物现在的名字（有人物卡的棋子没单独改名时用它）。 */
-  person?: (id: string) => string | undefined; pin?: PinFace; asset?: (src: string) => string | null; /** 旧数据层上做过的改动。 */ edit?: LegacyEditOf | null; /** 来源带来的点现在用哪张图标（用户换的、分类的、原件自带的）；null = 只画圆点，undefined = 这里不管。 */ icon?: (collection: string, id: string) => PinLook | null | undefined }
+  person?: (id: string) => string | undefined; /** 人物现在的头像。 */ avatar?: (id: string) => string | undefined; pin?: PinFace; asset?: (src: string) => string | null; /** 旧数据层上做过的改动。 */ edit?: LegacyEditOf | null; /** 来源带来的点现在用哪张图标（用户换的、分类的、原件自带的）；null = 只画圆点，undefined = 这里不管。 */ icon?: (collection: string, id: string) => PinLook | null | undefined }
 /** 点的图标、像素大小、颜色（和地点图标同一套）。 */
 export interface PinLook { icon: PointIcon; px: number; color: string }
 export interface SceneThings { list: SceneThing[]; byKey: ReadonlyMap<string, SceneThing>; /** 有这件、但这个视角看不见的。 */ hidden: ReadonlySet<string>; /** 以前在旧数据层上删掉的。 */ removed: ReadonlySet<string> }
@@ -284,14 +282,16 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
   const docs = (c: ViewItem['collection']): Row[] => rows(s[c]).flatMap((raw) => { const e = faces.edit?.(c, str(raw._id)); if (e?.removed) { removed.add(`${c}:${str(raw._id)}`); return [] } return [applyLegacyDoc(raw, e)] })
   const art = (t: Row): Partial<ViewItem> => { const x = isRow(t.texture) ? t.texture : {}; return str(x.src) ? { art: { src: str(x.src), scaleX: num(x.scaleX, 1), scaleY: num(x.scaleY, 1), fit: str(x.fit) || 'contain', ...(str(x.tint) && str(x.tint).toLowerCase() !== '#ffffff' ? { tint: str(x.tint) } : {}) } } : {} }
 
-  /** 官方场景类给没贴图的棋子补的默认人影 = 没有图，照名字首字画。 */
-  const isStock = (t: Row): boolean => isRow(t.texture) && str(t.texture.src).endsWith('icons/svg/mystery-man.svg')
+  /** 棋子的图和框：只听 token-look.ts。没框的导入原件照它自己的贴图设置画。 */
   const tokenFace = (t: Row): Partial<ViewItem> => {
-    const look = own(t).appearance as { shape?: TokenFace['shape']; ring?: string | null; back?: string | null; view?: TokenFace['view'] } | undefined
-    const bare = !(isRow(t.texture) && str(t.texture.src)) || isStock(t)
+    const person = (own(t).personId as string | undefined) ?? ''
+    const look = tokenLook(t, person ? faces.avatar?.(person) : undefined)
+    const texture = isRow(t.texture) ? t.texture : {}
+    const mine = str(texture.src) === look.src
     return {
       ...(t.locked === true ? { locked: true } : {}),
-      ...(look || bare ? { face: { shape: look?.shape ?? 'round', ring: look?.ring ?? DISPOSITION_RING[String(num(t.disposition, 0))] ?? DISPOSITION_RING['0']!, back: look?.back ?? (bare ? '#3f3a36' : null), ...(look?.view ? { view: look.view } : {}) } } : {}),
+      ...(look.src ? (mine ? art(t) : { art: { src: look.src, scaleX: 1, scaleY: 1, fit: 'cover' } }) : {}),
+      ...(look.framed ? { face: { shape: look.shape, ring: look.ring, back: look.back, ...(look.view ? { view: look.view } : {}) } } : {}),
     }
   }
 
@@ -320,7 +320,7 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
   const tokenBox = (t: Row): { width: number; height: number } => { const f = tokenFootprint({ x: 0, y: 0, width: num(t.width, 1), height: num(t.height, 1), ...(typeof t.shape === 'number' ? { shape: t.shape } : {}) }, net); return { width: f.width, height: f.height } }
   /** 自带图标的图钉照作者的大小画，没写用官方默认 40。 */
   const pinArt = (n: Row): Partial<ViewItem> => { const a = art(n).art; return a && isFoundryIcon(a.src) ? { art: { ...a, size: num(n.iconSize, 40) } } : art(n) }
-  for (const t of docs('tokens')) add('tokens', t, concealed(t), () => ({ category: 'token', name: shownTokenName(t, (id) => faces.person?.(id)) || numbered('棋子'), shape: { type: 'rect', x: X(t.x), y: Y(t.y), ...tokenBox(t), rotation: num(t.rotation) }, ...(num(t.alpha, 1) < 1 ? { alpha: Math.max(0, num(t.alpha, 1)) } : {}), ...(isStock(t) ? {} : art(t)), ...tokenFace(t) }), str(t.level) ? [str(t.level)] : [])
+  for (const t of docs('tokens')) add('tokens', t, concealed(t), () => ({ category: 'token', name: shownTokenName(t, (id) => faces.person?.(id)) || numbered('棋子'), shape: { type: 'rect', x: X(t.x), y: Y(t.y), ...tokenBox(t), rotation: num(t.rotation) }, ...(num(t.alpha, 1) < 1 ? { alpha: Math.max(0, num(t.alpha, 1)) } : {}), ...tokenFace(t) }), str(t.level) ? [str(t.level)] : [])
   const tiles = new Map(rows(s.tiles).map((t) => [str(t._id), t])), same = new Map<string, number>()
   const tileName = (base: string): string => { if (!base) return numbered('图块'); const n = (same.get(base) ?? 0) + 1; same.set(base, n); return n > 1 ? `${base} #${n}` : base }
   for (const t of sceneTilesOf(s as never)) {

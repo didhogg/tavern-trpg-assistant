@@ -2,6 +2,8 @@
 export interface ObjectImages {
   /** 取到了的图；还没取到、取不到 = null（画占位）。 */
   get(src: string): HTMLImageElement | null
+  /** 取过了、取不到。 */
+  failed(src: string): boolean
   /** 染过色的那一份（正片叠底，透明处照样透明）。 */
   tinted(src: string, tint: string): CanvasImageSource | null
   /** 只留还用得到的这几张，别的放掉；还在取的回来也不再塞进来。 */
@@ -18,12 +20,14 @@ export function fitText(ctx: CanvasRenderingContext2D, text: string, width: numb
 
 export function objectImages(resolve: (src: string) => Promise<string | null>, changed: () => void): ObjectImages {
   // 贴图只取一次；取到了重画，取不到就一直画占位
-  const images = new Map<string, HTMLImageElement | null>()
+  const images = new Map<string, HTMLImageElement | null>(), broken = new Set<string>()
   const colored = new Map<string, HTMLCanvasElement>()
   const waiting = new Map<string, number>()
   let turn = 0
   const self: ObjectImages = {
+    failed: (src) => broken.has(src),
     keep(used) {
+      for (const src of broken) if (!used.has(src)) broken.delete(src)
       for (const src of images.keys()) if (!used.has(src)) images.delete(src)
       for (const key of colored.keys()) if (!used.has(key.slice(key.indexOf('|') + 1))) colored.delete(key)
     },
@@ -46,7 +50,8 @@ export function objectImages(resolve: (src: string) => Promise<string | null>, c
         images.set(src, null)
         const asked = ++turn
         waiting.set(src, asked)
-        void resolve(src).then((url) => { if (!url || waiting.get(src) !== asked || !images.has(src)) return; const img = new Image(); img.onload = () => { if (waiting.get(src) !== asked || !images.has(src)) return; images.set(src, img); changed() }; img.src = url }).catch(() => undefined)
+        const lost = (): void => { if (waiting.get(src) === asked && images.has(src)) { broken.add(src); changed() } }
+        void resolve(src).then((url) => { if (!url) { lost(); return } if (waiting.get(src) !== asked || !images.has(src)) return; const img = new Image(); img.onload = () => { if (waiting.get(src) !== asked || !images.has(src)) return; images.set(src, img); changed() }; img.onerror = lost; img.src = url }).catch(lost)
       }
       return images.get(src) ?? null
     },

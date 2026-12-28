@@ -10,9 +10,10 @@ import { gridOf } from '../core/map/grid'
 import { sceneRectOf } from '../core/map/scene-frame'
 import { clampPlacement, snapPlacement, tokenFootprint } from '../core/map/space-place'
 import { bringHere, fold, gatherAll, markerOf, mergeTeam, personOf, tokenCentre, placeTeam, renameTeam, splitTeam, takeOut, teamState, teamsOf, unfold, type PartyChange, type Team, type Where } from '../core/map/party-effective'
-import { allTokens, assertPersonFree, attached, detached, findPersonToken, moveLinks, newToken, numberedName, tokenFlags, tokenRef, shownTokenName, withTokenFlags, type TokenAppearance, type TokenDoc, type TokenRuntime, type TokenSpot, type TokenTrpgFlags } from '../core/map/token-data'
-import type { GonePerson } from '../core/map/token-gone'
-import { shownAvatar } from '../ui/person/avatar/portrait'
+import { allTokens, assertPersonFree, attached, findPersonToken, moveLinks, newToken, numberedName, tokenFlags, tokenRef, shownTokenName, withTokenFlags, type TokenAppearance, type TokenDoc, type TokenRuntime, type TokenSpot, type TokenTrpgFlags } from '../core/map/token-data'
+import { independent, type GonePerson } from '../core/map/token-gone'
+import { tokenLook, usableImage, type TokenLook } from '../core/map/token-look'
+import { MAP_FLAG } from '../core/map/data'
 import { editsOfRuntime, runtimeOfPerson } from '../core/map/token-state'
 import { applyRuntimeEdits, runtimeSheet } from '../core/map/token-status'
 import { systemTokens } from '../rules/system-modules'
@@ -32,7 +33,7 @@ export const DEFAULT_TOKEN_FLAG = 'flags.tavern-trpg.token'
 type Row = Record<string, unknown>
 export type HpChange = { delta?: number; value?: number; max?: number; temp?: number }
 interface SheetHp { attributes?: { hp?: { value?: number | null; max?: number | null; effectiveMax?: number | null; temp?: number | null } } }
-type Actor = { id: string; name?: string; adjustments?: Record<string, unknown>; doc?: unknown }
+type Actor = { id: string; name?: string; adjustments?: Record<string, unknown>; doc?: { img?: unknown; flags?: { 'tavern-trpg'?: { token?: TokenAppearance } } } }
 export interface TokenHp { value: number; max: number; temp: number }
 export interface Point { x: number; y: number }
 
@@ -52,12 +53,22 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   const personAlive = (actorId: string): boolean => actorsNow()?.some((a) => a.id === actorId && a.adjustments?.trashed !== true) ?? true
   const personName = (actorId: string): string | undefined => actorsNow()?.find((a) => a.id === actorId)?.name || rowOf(actorId)?.name || undefined
   const nameOf = (token: unknown): string => shownTokenName(token, personName)
+  // ───────── 样子（token-look.ts） ─────────
+  const avatarOf = (actorId: string): string => usableImage(actorsNow()?.find((a) => a.id === actorId)?.doc?.img ?? rowOf(actorId)?.img)
+  const lookOf = (token: TokenDoc): TokenLook => { const id = tokenFlags(token).personId; return tokenLook({ ...token, name: nameOf(token) }, id ? avatarOf(id) : null) }
+  /** 名册里的人：图上有他的棋子照那一枚，没有照他的默认棋子图和头像。 */
+  function personLook(actorId: string): TokenLook {
+    const spot = findPersonToken(map.wholeMap, actorId)
+    if (spot) return lookOf(spot.token)
+    const own = actorsNow()?.find((a) => a.id === actorId)?.doc?.flags?.['tavern-trpg']?.token ?? {}
+    return tokenLook({ name: personName(actorId) ?? '', disposition: dispositionOf(actorId), texture: { src: own.src }, flags: { [MAP_FLAG]: { appearance: own } } }, avatarOf(actorId))
+  }
   // ───────── 人物没了的唯一收口（返工 §5.1） ─────────
   /** 没了的人当时什么样：撤销旧的地图步骤把他的棋子带回来时也用这一份。 */
   const gone = new Map<string, GonePerson>()
   function personThen(actorId: string, before: readonly Actor[] | undefined): GonePerson {
     const actor = before?.find((a) => a.id === actorId) ?? actorsNow()?.find((a) => a.id === actorId), row = rowOf(actorId)
-    const src = shownAvatar(row?.img)
+    const src = usableImage(actor?.doc?.img ?? row?.img)
     return { state: runtimeOfPerson(actor, row), ...(actor?.name || row?.name ? { name: actor?.name || row!.name } : {}), ...(src ? { src } : {}) }
   }
   const stateFor = (actorId: string): TokenRuntime => (gone.get(actorId) ?? personThen(actorId, undefined)).state
@@ -144,12 +155,13 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
 
   // ───────── 放到图上 ─────────
   /** 人物的默认棋子样子（头像与 Token 窗口存的）；没设过就用头像套圆框。 */
-  async function personAppearance(actorId: string): Promise<{ appearance: TokenAppearance; src: string }> {
+  async function personAppearance(actorId: string): Promise<{ appearance: TokenAppearance; src: string; width?: number; height?: number }> {
     const key = campaign.owner?.ownerKey
     const out = key ? await app.svc().backend.people.sheet(key, actorId, { kind: 'page', parts: [] }) : null
     const flags = out?.status === 'complete' ? (out.result as unknown as { flags?: { 'tavern-trpg'?: { token?: TokenAppearance } } }).flags : undefined
     const own = flags?.['tavern-trpg']?.token ?? {}
-    return { appearance: own, src: own.src ?? rowOf(actorId)?.img ?? '' }
+    const { src, width, height, ...appearance } = own
+    return { appearance, src: src ?? '', ...(width ? { width } : {}), ...(height ? { height } : {}) }
   }
   const dispositionOf = (actorId: string): number => ({ party: 1, npc: 0, enemy: -1 })[rowOf(actorId)?.category ?? 'npc'] ?? 0
 
@@ -183,8 +195,8 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   }
   /** 给人物做一枚新棋子（位置另定）。 */
   async function freshPerson(actorId: string): Promise<TokenDoc> {
-    const { appearance, src } = await personAppearance(actorId)
-    return newToken({ id: docId(), name: personName(actorId) ?? '人物', x: 0, y: 0, width: appearance.width ?? 1, height: appearance.height ?? 1, src, disposition: dispositionOf(actorId), flags: { personId: actorId, ...(Object.keys(appearance).length ? { appearance } : {}) } })
+    const { appearance, src, width = 1, height = 1 } = await personAppearance(actorId)
+    return newToken({ id: docId(), name: personName(actorId) ?? '人物', x: 0, y: 0, width, height, src, disposition: dispositionOf(actorId), flags: { personId: actorId, appearance } })
   }
 
   // ───────── 队伍 ─────────
@@ -374,7 +386,8 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     const actorId = tokenFlags(must(scene, id)).personId
     if (!actorId) return false
     const state = personState(actorId)
-    const done = await update(scene, id, '已解除同步（原人物的笔记仍留在人物卡）', (t) => ({ ...detached(t, state), name: nameOf(t) }))
+    const face = avatarOf(actorId)
+    const done = await update(scene, id, '已解除同步（原人物的笔记仍留在人物卡）', (t) => independent(t, { state, name: nameOf(t), ...(face ? { src: face } : {}) }))
     return done
   }
   /** 关联已有人物：采用人物现在的状态；棋子上的笔记和关联并进人物。对方已有棋子 = 不做，交回那一枚的位置。 */
@@ -423,5 +436,5 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     ]
   }
 
-  return { personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, stateFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, hpOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
+  return { lookOf, personLook, avatarOf, personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, stateFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, hpOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
 })

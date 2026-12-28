@@ -16,6 +16,8 @@ import Icon from '../../kit/Icon.vue'
 import Segmented from '../../kit/Segmented.vue'
 import { wantTokens } from '../want-layer'
 import TokenFace from './TokenFace.vue'
+import { MAP_FLAG } from '../../../core/map/data'
+import { tokenLook, type TokenLook } from '../../../core/map/token-look'
 import { locateToken } from './open-token'
 import { armed, startDrag, type PlaceSource } from './placing'
 
@@ -37,6 +39,8 @@ const press = (e: PointerEvent, source: PlaceSource, onTap: () => void = () => a
 const keyed = (source: PlaceSource): void => { if (!ro.value) arm(source) }
 
 // ───── 名册 ─────
+/** 还没放上图的库条目、素材：按「本插件放的棋子」的默认样子画。 */
+const plain = (name: string, src?: string): TokenLook => tokenLook({ name, texture: { src }, flags: { [MAP_FLAG]: { appearance: {} } } })
 const people = computed(() => roster.rows.filter((r) => !isTrashed(r) && r.category === tab.value && match(r.name)))
 const spots = computed(() => new Map(people.value.map((r) => [r.id, findPersonToken(map.wholeMap, r.id)])))
 const where = (id: string): string => { const s = spots.value.get(id); return !s ? '' : s.folded ? '收在队伍里' : s.scene === map.current?._id ? '本图' : String(map.scenes.find((x) => x._id === s.scene)?.name ?? '别的图') }
@@ -114,7 +118,7 @@ const onMapCount = computed(() => (map.current?.tokens as unknown[] | undefined)
     <div class="mn-tks__list" data-testid="token-source-list" @scroll.passive="scrolled">
       <template v-if="tab === 'npc' || tab === 'enemy'">
         <button v-for="r in people" :key="r.id" type="button" class="mn-tks__row" :disabled="ro" data-testid="token-source-person" @pointerdown="press($event, personSource(r.id, r.name), () => tapPerson(r.id, r.name))" @keydown.enter.prevent="tapPerson(r.id, r.name)" @dragstart.prevent>
-          <TokenFace :src="r.img" :name="r.name" /><span class="mn-tks__name">{{ r.name }}</span><span class="mn-tk-muted">{{ where(r.id) }}</span>
+          <TokenFace :look="tokens.personLook(r.id)" /><span class="mn-tks__name">{{ r.name }}</span><span class="mn-tk-muted">{{ where(r.id) }}</span>
         </button>
         <p v-if="!people.length" class="mn-tk-muted mn-tks__hint">{{ roster.loading ? '正在读…' : query ? '没有找到。' : `名册里还没有${tab === 'npc' ? ' NPC' : '敌人'}。` }} <button v-if="!roster.loading && !query" type="button" class="mn-link" @click="ui.go('people')">去人物页</button></p>
       </template>
@@ -123,7 +127,7 @@ const onMapCount = computed(() => (map.current?.tokens as unknown[] | undefined)
         <p v-if="failed" role="alert">资料没读出来：{{ failed }}</p>
         <p v-else-if="loading" class="mn-tk-muted" aria-busy="true">正在读资料…</p>
         <button v-for="r in found.slice(0, shown)" :key="r.key" type="button" class="mn-tks__row" :disabled="ro" data-testid="token-source-entry" @pointerdown="press($event, entrySource(r))" @keydown.enter.prevent="keyed(entrySource(r))" @dragstart.prevent>
-          <TokenFace :name="r.name" /><span class="mn-tks__name">{{ r.name }}</span><span class="mn-tk-muted">{{ r.note }}</span>
+          <TokenFace :look="plain(r.name)" /><span class="mn-tks__name">{{ r.name }}</span><span class="mn-tk-muted">{{ r.note }}</span>
         </button>
         <p v-if="!loading && !failed && !found.length" class="mn-tk-muted mn-tks__hint">没有找到。</p>
       </template>
@@ -132,7 +136,7 @@ const onMapCount = computed(() => (map.current?.tokens as unknown[] | undefined)
         <p v-if="failed || skins.error.value" role="alert">{{ failed || skins.error.value }}</p>
         <div class="mn-tks__grid">
           <button v-for="it in skins.items.value" :key="it.key" type="button" class="mn-tks__skin" :disabled="ro || !!it.disabled" :title="it.name" data-testid="token-source-skin" @pointerdown="press($event, skinSource(it))" @keydown.enter.prevent="keyed(skinSource(it))" @dragstart.prevent>
-            <TokenFace big :src="it.srcs[0]" :copy="it.copy" :name="it.name" /><span>{{ it.name }}</span>
+            <TokenFace big :look="plain(it.name, it.srcs[0])" :copy="it.copy" /><span>{{ it.name }}</span>
           </button>
         </div>
         <p v-if="!skins.loading.value && !skins.items.value.length" class="mn-tk-muted mn-tks__hint">素材库里还没有棋子图。</p>

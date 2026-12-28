@@ -1311,4 +1311,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-party .mn-right__acts { flex-wrap: wrap; }
 .mn-party__faces { gap: var(--sp-1); }
 .mn-party__face { width: 44px; }
-.mn-party__face .mn-tk__face { width: 34px; height: 34px; background: var(--surface); border: 1px solid var(--line-ctrl); }
+.mn-party__face .mn-tk__face { width: 34px; height: 34px; }
+.mn-tk__face { position: relative; box-sizing: border-box; border: 2px solid transparent; }
+.mn-tk__face video { display: block; }

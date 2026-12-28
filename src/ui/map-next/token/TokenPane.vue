@@ -89,8 +89,8 @@ const origin = computed(() => String((token.value?._stats as { compendiumSource?
 <template>
   <section v-if="token" class="ob mn-tk" data-testid="token-pane" :data-notes-drop="refKey(holder())">
     <header class="mn-tk__head">
-      <button v-if="!ro" type="button" class="mn-tk__skin" aria-label="换棋子图" title="换棋子图" data-testid="token-skin" @click="openPortraitStudio(name, { scene, id })"><TokenFace big :src="(token.texture as { src?: string } | undefined)?.src" :name="name" /><Icon name="pencil-simple" :size="10" /></button>
-      <TokenFace v-else big :src="(token.texture as { src?: string } | undefined)?.src" :name="name" />
+      <button v-if="!ro" type="button" class="mn-tk__skin" aria-label="换棋子图" title="换棋子图" data-testid="token-skin" @click="openPortraitStudio(name, { scene, id })"><TokenFace big :look="tokens.lookOf(token)" /><Icon name="pencil-simple" :size="10" /></button>
+      <TokenFace v-else big :look="tokens.lookOf(token)" />
       <div class="mn-tk__title">
         <input class="mn-tk__name" type="text" :value="name" :readonly="ro" :title="flags.personId ? '改名只改这一枚棋子，不动人物卡' : '改名'" aria-label="棋子名字" data-testid="token-name" @change="rename" @keydown.enter="($event.target as HTMLInputElement).blur()">
         <span class="mn-tk-muted">{{ kind }}</span>

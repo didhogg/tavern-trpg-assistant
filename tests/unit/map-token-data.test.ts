@@ -19,8 +19,8 @@ describe('绝对 1 人物卡对 1 棋子', () => {
   })
   it('解除同步记下当时状态；关联丢掉自己记的那份', () => {
     const solo = detached(tok('a', { personId: 'p1', secret: true }), { hp: { value: 3, max: 9 } })
-    expect(tokenFlags(solo)).toEqual({ secret: true, runtime: { hp: { value: 3, max: 9 } } })
-    expect(tokenFlags(attached(solo, 'p9'))).toEqual({ secret: true, personId: 'p9' })
+    expect(tokenFlags(solo)).toEqual({ secret: true, appearance: {}, runtime: { hp: { value: 3, max: 9 } } })
+    expect(tokenFlags(attached(solo, 'p9'))).toEqual({ secret: true, appearance: {}, personId: 'p9' })
     expect(attached(solo, 'p9').actorLink).toBe(false)
   })
   it('同种怪物取最小没用过的号（全战役）', () => {

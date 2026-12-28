@@ -1,4 +1,5 @@
 // 受光的一块画布（单元 3C §4）：普通绘图、门扇图、棋子。光影盖在它上面。画什么只读 sceneView 的结果。
+import { BARE_BACK, coverRect } from '../../../core/map/token-look'
 import { tokenMedia } from './token-media'
 import type { ViewItem } from '../../../core/map/scene-view'
 import { paintLayer, Z, type Stage } from './stage'
@@ -39,21 +40,31 @@ export function worldLayer(stage: Stage, images: ObjectImages, resolve: (src: st
         /** 框的外形：圆 = 内切圆，方 = 外框。 */
         const outline = (): void => { ctx.beginPath(); if (i.face?.shape === 'square') ctx.rect(-r, -r, r * 2, r * 2); else ctx.arc(0, 0, r, 0, Math.PI * 2) }
         const framed = !!i.face && i.face.shape !== 'none'
-        if (framed && i.face!.back) { outline(); ctx.fillStyle = i.face!.back; ctx.fill() }
+        const loading = !!art && !face && !images.failed(art.src)
+        // 有框的：底色；图还在加载时只画框和底，不闪首字
+        const back = i.face?.back ?? (framed && !face ? BARE_BACK : null)
+        if (framed && back) { outline(); ctx.fillStyle = back; ctx.fill() }
         if (art && face) {
-          // 按原图比例放进格子（fit），再乘贴图缩放
-          const fx = w / face.naturalWidth, fy = h / face.naturalHeight
-          const both = art.fit === 'fill' ? null : art.fit === 'cover' || framed ? Math.max(fx, fy) : art.fit === 'width' ? fx : art.fit === 'height' ? fy : Math.min(fx, fy)
-          const zoom = i.face?.view?.scale ?? 1
-          const dw = face.naturalWidth * (both ?? fx) * (art.scaleX ?? 1) * zoom, dh = face.naturalHeight * (both ?? fy) * (art.scaleY ?? 1) * zoom
+          const drawn = (art.tint ? images.tinted(art.src, art.tint) : null) ?? face
           ctx.save()
-          if (framed) { outline(); ctx.clip() }
-          ctx.translate((i.face?.view?.x ?? 0) * w, (i.face?.view?.y ?? 0) * h)
-          ctx.scale(Math.sign(dw) || 1, Math.sign(dh) || 1); ctx.drawImage((art.tint ? images.tinted(art.src, art.tint) : null) ?? face, -Math.abs(dw) / 2, -Math.abs(dh) / 2, Math.abs(dw), Math.abs(dh)); ctx.restore()
-        } else {
-          if (!framed) { ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = '#c9574b'; ctx.fill() }
-          // 没有图：名字首字
-          ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${Math.max(10, r * 0.9)}px sans-serif`
+          if (framed) {
+            // 有框的铺满框（token-look.ts coverRect：和小头像、换皮窗口同一个算式）
+            outline(); ctx.clip()
+            const at = coverRect(face.naturalWidth, face.naturalHeight, r * 2, r * 2, i.face!.view)
+            ctx.translate(at.x + at.width / 2, at.y + at.height / 2)
+            ctx.scale(Math.sign(art.scaleX ?? 1) || 1, Math.sign(art.scaleY ?? 1) || 1)
+            ctx.drawImage(drawn, -at.width / 2, -at.height / 2, at.width, at.height)
+          } else {
+            // 按原图比例放进格子（fit），再乘贴图缩放
+            const fx = w / face.naturalWidth, fy = h / face.naturalHeight
+            const both = art.fit === 'fill' ? null : art.fit === 'cover' ? Math.max(fx, fy) : art.fit === 'width' ? fx : art.fit === 'height' ? fy : Math.min(fx, fy)
+            const dw = face.naturalWidth * (both ?? fx) * (art.scaleX ?? 1), dh = face.naturalHeight * (both ?? fy) * (art.scaleY ?? 1)
+            ctx.scale(Math.sign(dw) || 1, Math.sign(dh) || 1); ctx.drawImage(drawn, -Math.abs(dw) / 2, -Math.abs(dh) / 2, Math.abs(dw), Math.abs(dh))
+          }
+          ctx.restore()
+        } else if (!loading) {
+          // 没有图、加载不出来：名字首字
+          ctx.fillStyle = framed ? '#fff' : BARE_BACK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${Math.max(10, r * 0.9)}px sans-serif`
           ctx.fillText(fitText(ctx, [...i.name][0] ?? '', w), 0, 0)
         }
         if (framed && i.face!.ring) { outline(); ctx.lineWidth = Math.max(1.5, r * 0.12); ctx.strokeStyle = i.face!.ring; ctx.stroke() }
