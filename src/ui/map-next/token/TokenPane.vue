@@ -43,12 +43,14 @@ const ro = computed(() => map.readOnly)
 
 const holder = (): HolderRef => (flags.value.personId ? { kind: 'actor', actor: flags.value.personId } : { kind: 'embedded', scene: props.scene, field: 'tokens', id: props.id })
 const held = useHeld(holder, () => name.value)
-const tab = ref<'control' | 'notes' | 'related'>('control')
-const tabs = computed(() => [{ id: 'control' as const, label: '控制' }, ...held.tabs.value])
+const tab = ref<'control' | 'look' | 'notes' | 'related'>('control')
+const tabs = computed(() => [{ id: 'control' as const, label: '控制' }, { id: 'look' as const, label: '外观' }, ...held.tabs.value])
+/** 笔记、关联这两页和地图对象是同一份。 */
+const heldTab = computed(() => (tab.value === 'notes' || tab.value === 'related' ? tab.value : null))
 
 const status = useTokenStatus(() => flags.value.personId ?? tokenKey(props.scene, props.id))
 const ac = computed(() => (flags.value.personId ? row.value?.ac : flags.value.runtime?.ac) ?? null)
-const speed = computed(() => (flags.value.personId ? (row.value?.speed != null ? `${row.value.speed} 尺` : null) : flags.value.runtime?.speed) ?? null)
+const speed = computed(() => (flags.value.personId ? tokens.speedOf(row.value) : flags.value.runtime?.speed ?? null))
 
 const menu = computed<MenuItem[]>(() => [
   ...(flags.value.personId ? [] : [{ key: 'copy', label: '复制一枚', disabled: ro.value }]),
@@ -113,32 +115,27 @@ const origin = computed(() => String((token.value?._stats as { compendiumSource?
         <button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" data-testid="token-link" @click="linkPerson(scene, id)">关联人物…</button>
         <button type="button" class="trpg-btn trpg-btn--small" data-testid="token-new-person" @click="openConvert(scene, id)">建为新人物…</button>
       </template>
+      <button type="button" class="trpg-btn trpg-btn--small" data-testid="token-centre" @click="centre"><Icon name="crosshair" :size="14" />居中</button>
     </div>
     <TabRow v-model="tab" :tabs="tabs" :label="tabs.map((x) => x.label).join('、')">
-      <template #end><HeldEnd v-if="tab !== 'control'" :held="held" :page="tab" /></template>
+      <template #end><HeldEnd v-if="heldTab" :held="held" :page="heldTab" /></template>
     </TabRow>
     </div>
-    <HeldPane v-if="tab !== 'control'" class="ob-body" :held="held" :page="tab" />
-    <div v-else class="ob-body mn-tk__body" role="tabpanel">
-      <p v-if="ac !== null || speed" class="mn-tk__stats"><span v-if="ac !== null">护甲 <b>{{ ac }}</b></span><span v-if="speed">速度 <b>{{ speed }}</b></span></p>
-      <TokenHp :scene="scene" :id="id" />
-      <div class="mn-tk__row"><b>状态与效果</b><button v-if="!ro" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" aria-label="添加状态与效果" data-testid="token-status-add" @click="openStatusPicker(flags.personId ?? tokenKey(scene, id))"><Icon name="plus" :size="14" /></button></div>
-      <p v-if="status.error.value" class="mn-tk-muted" role="alert">状态没读出来：{{ status.error.value }}</p>
-      <StatusBar v-else :rows="status.rows.value" :readonly="ro" :about="status.about" :can-see="status.canSee" @dismiss="status.dismiss" @level="status.level" @see="status.see" />
-      <div class="mn-tk__row"><span>秘密</span><Switch v-model="secret" label="秘密" :disabled="ro" /></div>
-      <div class="mn-tk__row"><span>锁定位置</span><Switch v-model="locked" label="锁定位置" :disabled="ro" /></div>
-      <button type="button" class="trpg-btn trpg-btn--small" data-testid="token-centre" @click="centre">居中</button>
-      <details class="mn-tk__fold" data-testid="token-look">
-        <summary>大小与外观 <span class="mn-tk-muted">{{ size }}×{{ tall }} · {{ rotation }}°</span></summary>
-        <label class="mn-tk__row">占格<select class="trpg-input" :value="square ? size : ''" :disabled="ro" data-testid="token-size" @change="tokens.resize(scene, id, Number(($event.target as HTMLSelectElement).value))"><option v-if="!square" value="" disabled>{{ size }}×{{ tall }}</option><option v-for="n in SIZES.includes(size) || !square ? SIZES : [...SIZES, size]" :key="n" :value="n">{{ n }}×{{ n }}</option></select></label>
-        <label class="mn-tk__row">图片缩放<input type="range" min="0.5" max="2.5" step="0.05" :value="zoom" :disabled="ro" @change="set('已缩放图片', { texture: { ...texture, scaleX: Number(($event.target as HTMLInputElement).value) * Math.sign(texture.scaleX || 1), scaleY: Number(($event.target as HTMLInputElement).value) * Math.sign(texture.scaleY || 1) } })"></label>
-        <label class="mn-tk__row">朝向<input class="trpg-input" type="number" min="0" max="359" step="15" :value="rotation" :disabled="ro" data-testid="token-rotation" @change="set('已转向', { rotation: ((Number(($event.target as HTMLInputElement).value) % 360) + 360) % 360 })"></label>
-        <div class="mn-tk__row">框形<Segmented :model-value="token ? tokens.lookOf(token).shape : 'round'" label="框形" :options="[{ value: 'round', label: '圆' }, { value: 'square', label: '方' }, { value: 'none', label: '无框' }]" @update:model-value="setLook({ shape: $event as 'round' })" /></div>
-        <label class="mn-tk__row">态度<select class="trpg-input" :value="Number(token.disposition ?? 0)" :disabled="ro" @change="set('已改态度', { disposition: Number(($event.target as HTMLSelectElement).value) })"><option :value="1">友善</option><option :value="0">中立</option><option :value="-1">敌对</option><option :value="-2">未知</option></select></label>
-        <label class="mn-tk__row">框色<select class="trpg-input" :value="look.ring ?? ''" :disabled="ro" @change="setLook({ ring: ($event.target as HTMLSelectElement).value || null })"><option v-for="c in RINGS" :key="c.value" :value="c.value">{{ c.label }}</option></select></label>
-        <label class="mn-tk__row">不透明度<input type="range" min="0.2" max="1" step="0.05" :value="Number(token.alpha ?? 1)" :disabled="ro" @change="set('已改透明度', { alpha: Number(($event.target as HTMLInputElement).value) })"></label>
-      </details>
-      <details class="mn-tk__fold" data-testid="token-identity">
+    <HeldPane v-if="heldTab" class="ob-body" :held="held" :page="heldTab" />
+    <div v-else-if="tab === 'control'" class="ob-body mn-tk__body" role="tabpanel">
+      <p v-if="ac !== null || speed" class="mn-tk__block mn-tk__stats"><span v-if="ac !== null">护甲 <b>{{ ac }}</b></span><span v-if="speed">速度 <b>{{ speed }}</b></span></p>
+      <div class="mn-tk__block"><TokenHp :scene="scene" :id="id" /></div>
+      <div class="mn-tk__block">
+        <p v-if="status.error.value" class="mn-tk-muted" role="alert">状态没读出来：{{ status.error.value }}</p>
+        <StatusBar v-else :rows="status.rows.value" :readonly="ro" :about="status.about" :can-see="status.canSee" @dismiss="status.dismiss" @level="status.level" @see="status.see">
+          <template #end><button v-if="!ro" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet mn-tk__add" aria-label="添加状态与效果" title="添加状态与效果" data-testid="token-status-add" @click="openStatusPicker(flags.personId ?? tokenKey(scene, id))"><Icon name="plus" :size="14" /></button></template>
+        </StatusBar>
+      </div>
+      <div class="mn-tk__block mn-tk__pair">
+        <span class="mn-tk__switch">秘密<Switch v-model="secret" label="秘密" :disabled="ro" /></span>
+        <span class="mn-tk__switch">锁定位置<Switch v-model="locked" label="锁定位置" :disabled="ro" /></span>
+      </div>
+      <details class="mn-tk__block mn-tk__fold" data-testid="token-identity">
         <summary>身份与来源</summary>
         <p class="mn-tk-muted">{{ flags.personId ? `和人物卡「${row?.name ?? name}」同步` : flags.entryRef ? '从资料库放的，血量和状态只记在这一枚上' : '没有关联人物，血量和状态只记在这一枚上' }}</p>
         <p v-if="origin" class="mn-tk-muted">导入原件来源：{{ origin }}</p>
@@ -150,6 +147,15 @@ const origin = computed(() => String((token.value?._stats as { compendiumSource?
           </template>
         </div>
       </details>
+    </div>
+    <div v-else class="ob-body mn-tk__body" role="tabpanel" data-testid="token-look">
+      <label class="mn-tk__row">占格<select class="trpg-input" :value="square ? size : ''" :disabled="ro" data-testid="token-size" @change="tokens.resize(scene, id, Number(($event.target as HTMLSelectElement).value))"><option v-if="!square" value="" disabled>{{ size }}×{{ tall }}</option><option v-for="n in SIZES.includes(size) || !square ? SIZES : [...SIZES, size]" :key="n" :value="n">{{ n }}×{{ n }}</option></select></label>
+      <label class="mn-tk__row">图片缩放<input type="range" min="0.5" max="2.5" step="0.05" :value="zoom" :disabled="ro" @change="set('已缩放图片', { texture: { ...texture, scaleX: Number(($event.target as HTMLInputElement).value) * Math.sign(texture.scaleX || 1), scaleY: Number(($event.target as HTMLInputElement).value) * Math.sign(texture.scaleY || 1) } })"></label>
+      <label class="mn-tk__row">朝向<input class="trpg-input" type="number" min="0" max="359" step="15" :value="rotation" :disabled="ro" data-testid="token-rotation" @change="set('已转向', { rotation: ((Number(($event.target as HTMLInputElement).value) % 360) + 360) % 360 })"></label>
+      <div class="mn-tk__row">框形<Segmented :model-value="token ? tokens.lookOf(token).shape : 'round'" label="框形" :options="[{ value: 'round', label: '圆' }, { value: 'square', label: '方' }, { value: 'none', label: '无框' }]" @update:model-value="setLook({ shape: $event as 'round' })" /></div>
+      <label class="mn-tk__row">态度<select class="trpg-input" :value="Number(token.disposition ?? 0)" :disabled="ro" @change="set('已改态度', { disposition: Number(($event.target as HTMLSelectElement).value) })"><option :value="1">友善</option><option :value="0">中立</option><option :value="-1">敌对</option><option :value="-2">未知</option></select></label>
+      <label class="mn-tk__row">框色<select class="trpg-input" :value="look.ring ?? ''" :disabled="ro" @change="setLook({ ring: ($event.target as HTMLSelectElement).value || null })"><option v-for="c in RINGS" :key="c.value" :value="c.value">{{ c.label }}</option></select></label>
+      <label class="mn-tk__row">不透明度<input type="range" min="0.2" max="1" step="0.05" :value="Number(token.alpha ?? 1)" :disabled="ro" @change="set('已改透明度', { alpha: Number(($event.target as HTMLInputElement).value) })"></label>
     </div>
   </section>
 </template>

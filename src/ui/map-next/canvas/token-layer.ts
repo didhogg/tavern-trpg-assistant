@@ -1,5 +1,6 @@
 // 棋子的手势和选中装饰（P8-6A 设计稿 §5.5）：按住拖动、松手吸附；选中的那一枚外缘一个旋转手柄；选中或指着时写名字和血条。
 //   画棋子本身在 world-layer；单击选中、叠选卡、长按菜单仍走 party-layer——这里拖的时候只把画布平移关掉，不拦事件。
+import { hpShares } from '../../../core/map/token-hp'
 import { effectScope, watch } from 'vue'
 import { hitObjects, type ViewItem } from '../../../core/map/scene-view'
 import { sceneRectOf } from '../../../core/map/scene-frame'
@@ -46,7 +47,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       if (!m) {
         const el = document.createElement('div')
         el.className = 'mn-tok'
-        el.innerHTML = '<span class="mn-tok__ring"></span><span class="mn-tok__name"></span><span class="mn-tok__hp"><i></i></span>'
+        el.innerHTML = '<span class="mn-tok__ring"></span><span class="mn-tok__name"></span><span class="mn-tok__hp"><i></i><b></b></span>'
         m = { el, at: pinned(stage, el, { x: r.x, y: r.y }, [0, 0]) }
         // 装饰层不接事件：点和拖都落到下面的画布上
         ;(el.parentElement ?? el).style.pointerEvents = 'none'
@@ -66,7 +67,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       const found = map.current ? tokens.spot(map.current._id, i.id) : null, hp = found ? tokens.hpOf(found.token) : null
       const bar = m.el.querySelector('.mn-tok__hp') as HTMLElement
       bar.hidden = !hp || !showBar
-      if (hp) (bar.firstElementChild as HTMLElement).style.width = `${Math.round((Math.max(0, hp.value) / Math.max(1, hp.max)) * 100)}%`
+      if (hp) { const w = hpShares(hp); (bar.firstElementChild as HTMLElement).style.width = `${w.value}%`; (bar.lastElementChild as HTMLElement).style.width = `${w.temp}%` }
       let turn = m.el.querySelector('.mn-tok__turn') as HTMLElement | null
       const can = key === selectedKey() && !i.locked && !map.readOnly && !busy()
       if (can && !turn) {

@@ -4,6 +4,7 @@
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { levelsOf } from '../../core/map/data'
+import { hpShares } from '../../core/map/token-hp'
 import { useCampaignStore } from '../../stores/campaign'
 import { useMapStore } from '../../stores/map'
 import { useMapTokensStore } from '../../stores/map-tokens'
@@ -44,8 +45,8 @@ const people = computed(() => team.value.ids.map((id) => {
   const folded = state.value.folded.find((s) => tokens.personOf(s.token) === id)
   const away = state.value.away.find((s) => tokens.personOf(s.token) === id)
   const at = here ? '本层' : folded ? '收拢' : away ? (away.scene === map.current?._id ? levelName(away.scene, away.token.level) || '别层' : '别的图') : '未放'
-  const ratio = hp?.max ? Math.max(0, Math.min(1, (hp.value ?? 0) / (hp.effectiveMax ?? hp.max))) : null
-  return { id, name: member?.name ?? id, img: member?.img ?? null, at, here: here ?? away, ratio }
+  const bar = hp?.max ? hpShares({ value: hp.value ?? 0, max: hp.effectiveMax ?? hp.max, temp: hp.temp ?? 0 }) : null
+  return { id, name: member?.name ?? id, img: member?.img ?? null, at, here: here ?? away, bar }
 }))
 
 const where = computed(() => {
@@ -135,7 +136,7 @@ function rename(groupWho: string, value: string): void { renaming.value = null; 
           <li v-for="p in people" :key="p.id">
             <button type="button" class="mn-party__face" :title="p.name" :aria-label="`${p.name}，${p.at}`" data-testid="map-party-person" @pointerdown="onFace($event, p)" @keydown.enter="p.here ? map.openSceneObject('tokens', p.here.token._id, p.here.scene) : writable && (armed = personSource(p))">
               <TokenFace :look="tokens.personLook(p.id)" />
-              <span v-if="p.ratio !== null" class="mn-party__hp"><i :style="{ width: `${p.ratio * 100}%` }" :data-low="p.ratio <= 0.5 || undefined"></i></span>
+              <span v-if="p.bar" class="mn-party__hp"><i :style="{ width: `${p.bar.value}%` }"></i><b :style="{ width: `${p.bar.temp}%` }"></b></span>
               <span class="mn-party__at">{{ p.at }}</span>
             </button>
           </li>

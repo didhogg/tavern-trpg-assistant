@@ -58,7 +58,7 @@ function close(): void { if (many.value) tokens.clearMulti(); else map.clearSele
       <button v-if="many && tokens.multiTeam" type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-bench-fold" @click="tokens.foldMulti()">收拢</button>
       <button v-if="many && tokens.multiTeam" type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-bench-remove" @click="remove">撤下</button>
       <button v-if="!many || tokens.manyFree" type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-bench-remove" @click="remove">{{ removeWord }}</button>
-      <div v-if="hpOpen && one" class="mn-tkbench__hp"><TokenHp :scene="one.scene" :id="one.id" compact /></div>
+      <div v-if="hpOpen && one" class="mn-tkbench__hp"><TokenHp :scene="one.scene" :id="one.id" /></div>
     </div>
   </section>
 </template>

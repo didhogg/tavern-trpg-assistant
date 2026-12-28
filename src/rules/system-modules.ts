@@ -1,4 +1,5 @@
 import type { AiPartMode, AiPool, AiSendMode } from '../ai/settings'
+import { REFERENCES } from './dnd5e-notes.generated'
 import { dnd5eHolderLevel } from './dnd5e-ai'
 import type { SystemAssets } from '../core/assets/registry/categories'
 import { foundryCode } from './dnd5e-foundry'
@@ -100,6 +101,8 @@ export interface SystemNotesSpec {
 export interface SystemTokenSpec {
   entries: ReadonlyArray<{ prop: string; label: string; disposition: number }>
   stats: (item: Record<string, unknown>) => { hp?: number; ac?: number; speed?: string; size?: number }
+  /** 一组移动方式（方式键 → 数值）写成卡片上那一句；一个都没有 = 不写。 */
+  speed: (speeds: Record<string, unknown> | null | undefined) => string | undefined
 }
 
 export interface SystemModuleSpec {
@@ -141,7 +144,18 @@ const DND5E_ASSETS: SystemAssets = {
 
 /** 5etools 的体型字母 → 占几格。 */
 const DND5E_SPACE: Record<string, number> = { T: 0.5, S: 1, M: 1, L: 2, H: 3, G: 4 }
+/** 走路以外的移动方式叫什么：取官方规则条目名（「飞行速度」去掉「速度」）。 */
+const moveName = (key: string): string => REFERENCES.find((r) => r.tag === `${key}speed`)?.raw.replace(/^\{@variantrule /, '').replace(/速度\|.*$/, '') ?? key
+/** 走得动就只写走路；走不动、又有别的方式 = 写最快的那一种。 */
+function dnd5eSpeed(speeds: Record<string, unknown> | null | undefined): string | undefined {
+  const feet = (v: unknown): number | undefined => { const n = typeof v === 'object' && v ? (v as { number?: unknown }).number : v; return typeof n === 'number' && Number.isFinite(n) ? n : undefined }
+  const walk = feet(speeds?.walk)
+  if (walk) return `${walk} 尺`
+  const best = ['fly', 'swim', 'climb', 'burrow'].map((key) => ({ key, n: feet(speeds?.[key]) ?? 0 })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]
+  return best ? `${moveName(best.key)} ${best.n} 尺` : walk === 0 ? '0 尺' : undefined
+}
 const DND5E_TOKENS: SystemTokenSpec = {
+  speed: dnd5eSpeed,
   entries: [{ prop: 'monster', label: '生物', disposition: -1 }, { prop: 'vehicle', label: '载具', disposition: 0 }, { prop: 'object', label: '物件', disposition: 0 }],
   stats: (item) => {
     // 5etools 原样：hp { average | special }；ac [数 | {ac}] 或数；speed 数 | { walk, fly, … }；size 字母或字母数组
@@ -151,9 +165,9 @@ const DND5E_TOKENS: SystemTokenSpec = {
     const first = Array.isArray(item.ac) ? item.ac[0] : item.ac
     const ac = num(first) ?? num((first as { ac?: unknown } | undefined)?.ac)
     const sp = item.speed as number | Record<string, unknown> | undefined
-    const feet = typeof sp === 'number' ? sp : num(sp?.walk) ?? num((sp?.walk as { number?: unknown } | undefined)?.number)
+    const speed = dnd5eSpeed(typeof sp === 'number' ? { walk: sp } : sp)
     const size = DND5E_SPACE[String((Array.isArray(item.size) ? item.size[0] : item.size) ?? '')]
-    return { ...(hp !== undefined ? { hp } : {}), ...(ac !== undefined ? { ac } : {}), ...(feet !== undefined ? { speed: `${feet} 尺` } : {}), ...(size !== undefined ? { size } : {}) }
+    return { ...(hp !== undefined ? { hp } : {}), ...(ac !== undefined ? { ac } : {}), ...(speed ? { speed } : {}), ...(size !== undefined ? { size } : {}) }
   },
 }
 

@@ -15,6 +15,7 @@ import { independent, type GonePerson } from '../core/map/token-gone'
 import { ownImage, tokenLook, usableImage, type TokenLook } from '../core/map/token-look'
 import { MAP_FLAG } from '../core/map/data'
 import { editsOfRuntime, runtimeOfPerson } from '../core/map/token-state'
+import { takeDamage, takeHeal } from '../core/map/token-hp'
 import { applyRuntimeEdits, runtimeSheet } from '../core/map/token-status'
 import { systemTokens } from '../rules/system-modules'
 import { peopleProp } from '../rules/kernel/card-types'
@@ -31,7 +32,7 @@ import { useToastStore } from './toast'
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 export const DEFAULT_TOKEN_FLAG = 'flags.tavern-trpg.token'
 type Row = Record<string, unknown>
-export type HpChange = { delta?: number; value?: number; max?: number; temp?: number }
+export type HpChange = { delta?: number; value?: number; max?: number; temp?: number; damage?: number; heal?: number }
 interface SheetHp { attributes?: { hp?: { value?: number | null; max?: number | null; effectiveMax?: number | null; temp?: number | null } } }
 const withoutBase = (appearance: TokenAppearance | undefined): TokenAppearance => { const { base: _b, ...rest } = appearance ?? {}; return rest }
 type Actor = { id: string; name?: string; adjustments?: Record<string, unknown>; doc?: { img?: unknown; flags?: { 'tavern-trpg'?: { token?: TokenAppearance } } } }
@@ -77,7 +78,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   function personThen(actorId: string, before: readonly Actor[] | undefined): GonePerson {
     const actor = before?.find((a) => a.id === actorId) ?? actorsNow()?.find((a) => a.id === actorId), row = rowOf(actorId)
     const src = usableImage(actor?.doc?.img ?? row?.img)
-    return { state: runtimeOfPerson(actor, row), ...(actor?.name || row?.name ? { name: actor?.name || row!.name } : {}), ...(src ? { src } : {}) }
+    return { state: runtimeOfPerson(actor, lineOf(row)), ...(actor?.name || row?.name ? { name: actor?.name || row!.name } : {}), ...(src ? { src } : {}) }
   }
   const goneFor = (actorId: string): GonePerson => goneMap().get(actorId) ?? personThen(actorId, undefined)
   /**
@@ -373,6 +374,10 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   }
 
   // ───────── 血量和状态 ─────────
+  /** 人物这一行的速度写法：和资料库棋子同一个算法。 */
+  const speedOf = (row: { speed?: number | null; moves?: Record<string, number> } | null | undefined): string | null =>
+    specs.value ? specs.value.speed(row?.moves ?? (row?.speed != null ? { walk: row.speed } : null)) ?? null : row?.speed != null ? `${row.speed} 尺` : null
+  const lineOf = <T extends { speed?: number | null; moves?: Record<string, number> }>(row: T | null | undefined) => (row ? { ...row, speed: speedOf(row) } : row)
   function hpOf(token: TokenDoc): TokenHp | null {
     const flags = tokenFlags(token)
     if (flags.personId) {
@@ -402,10 +407,13 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
         if (hp && hp.max != null) now = { value: hp.value ?? 0, max: hp.effectiveMax ?? hp.max, temp: hp.temp ?? 0 }
       } catch (e) { toast.error(`没读出${name}现在的生命：${said(e)}`); return false }
     }
-    const wanted = next.delta !== undefined ? (now ? now.value + next.delta : undefined) : next.value
+    const hurt = next.damage !== undefined && now ? takeDamage(now, next.damage) : null
+    const wanted = hurt ? hurt.value : next.heal !== undefined ? (now ? takeHeal(now, next.heal) : undefined) : next.delta !== undefined ? (now ? now.value + next.delta : undefined) : next.value
     const value = wanted !== undefined ? Math.max(0, Math.round(wanted)) : now?.value ?? 0
-    const temp = next.temp !== undefined ? Math.max(0, Math.round(next.temp)) : undefined
-    const label = temp !== undefined ? `${name}临时生命改为 ${temp}` : `${name}生命改为 ${Math.min(value, now?.max ?? value)}`
+    const temp = next.temp !== undefined ? Math.max(0, Math.round(next.temp)) : hurt?.absorbed ? hurt.temp : undefined
+    const label = hurt ? `${name}受到 ${Math.round(next.damage!)} 点伤害${hurt.absorbed ? `（临时 ${hurt.absorbed}，生命 ${now!.value - hurt.value}）` : ''}`
+      : next.heal !== undefined ? `${name}恢复 ${value - (now?.value ?? 0)} 点生命`
+        : temp !== undefined ? `${name}临时生命改为 ${temp}` : `${name}生命改为 ${Math.min(value, now?.max ?? value)}`
     if (personId) {
       const edits: SheetEdit[] = [
         ...(wanted !== undefined ? [{ kind: 'set' as const, path: 'system.attributes.hp.value', value: Math.min(value, now?.max ?? value) }] : []),
@@ -428,7 +436,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
 
   // ───────── 和人物卡的关系 ─────────
   /** 人物现在的状态记成棋子自己的一份（解除同步用）：从存档里这个人的完整数据取。 */
-  const personState = (actorId: string): TokenRuntime => runtimeOfPerson(actorsNow()?.find((a) => a.id === actorId), rowOf(actorId))
+  const personState = (actorId: string): TokenRuntime => runtimeOfPerson(actorsNow()?.find((a) => a.id === actorId), lineOf(rowOf(actorId)))
   async function unlink(scene: string, id: string): Promise<boolean> {
     const actorId = tokenFlags(must(scene, id)).personId
     if (!actorId) return false
@@ -474,5 +482,5 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     ]
   }
 
-  return { entryFacts, applyLook, restoreLook, lookOf, personLook, avatarOf, personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, goneFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, hpOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
+  return { entryFacts, applyLook, restoreLook, lookOf, personLook, avatarOf, personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, goneFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, hpOf, speedOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
 })

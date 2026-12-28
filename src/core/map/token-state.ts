@@ -13,7 +13,7 @@ export const plainText = (html: unknown): string => String(html ?? '').replace(/
 const htmlOf = (text: string): string => text.split('\n').map((line) => `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`).join('')
 
 /** 名单里那一行读得到的几格。 */
-export interface PersonLine { hp?: { value?: number | null; max?: number | null; effectiveMax?: number | null; temp?: number | null } | null; ac?: number | null; speed?: number | null }
+export interface PersonLine { hp?: { value?: number | null; max?: number | null; effectiveMax?: number | null; temp?: number | null } | null; ac?: number | null; speed?: number | string | null }
 
 const durationText = (d: unknown): string => (isRow(d) && d.value ? `${String(d.value)} ${UNIT_WORD[String(d.units)] ?? String(d.units ?? '')}`.trim() : '')
 function durationOf(text: string | undefined): { value: number; units: string } | null {
@@ -58,7 +58,7 @@ export function runtimeOfPerson(actor: { doc?: unknown } | undefined, line: Pers
   const exhaustion = num(attributes.exhaustion)
   return {
     ...(max ? { hp: { value: value ?? max, max, ...(temp ? { temp } : {}) } } : {}),
-    ...(line?.ac != null ? { ac: line.ac } : {}), ...(line?.speed != null ? { speed: `${line.speed} 尺` } : {}),
+    ...(line?.ac != null ? { ac: line.ac } : {}), ...(line?.speed != null ? { speed: typeof line.speed === 'number' ? `${line.speed} 尺` : line.speed } : {}),
     ...(statuses.size ? { statuses: [...statuses] } : {}), ...(exhaustion ? { statusLevels: { exhaustion } } : {}), ...(effects.length ? { effects } : {}),
   }
 }
