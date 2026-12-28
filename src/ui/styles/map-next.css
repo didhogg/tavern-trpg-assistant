@@ -1223,7 +1223,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-tok__hp b { display: block; height: 100%; background: var(--accent); }
 .mn-tok__turn { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; cursor: grab; pointer-events: auto; touch-action: none; }
 .mn-tok__turn svg { width: 18px; height: 18px; fill: var(--primary); stroke: var(--surface); stroke-width: 1.5; stroke-linejoin: round; }
-.mn-tok__turn span { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); padding: 0 5px; border-radius: var(--r-pill); background: rgb(var(--shadow-rgb) / 80%); color: #fff; font-size: var(--fs-xs); white-space: nowrap; pointer-events: none; }
+.mn-tok__turn span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 0 5px; border-radius: var(--r-pill); background: rgb(var(--shadow-rgb) / 80%); color: #fff; font-size: var(--fs-xs); white-space: nowrap; pointer-events: none; }
 .mn-tok__turn span[hidden] { display: none; }
 .mn-tok.is-arrow-below .mn-tok__name { top: calc(100% + 30px); }
 .mn-tok.is-arrow-below .mn-tok__hp { top: calc(100% + 25px); }
@@ -1314,7 +1314,10 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-tkbench.is-folded { height: 30px; }
 .mn-tkbench__body.mn-bench__body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
 /* 一行图标按钮：上图标、下小字；开着的换底色和图标，不只靠颜色 */
+.mn-tkbench { container: tkbench / inline-size; }
 .mn-tkbench__body.mn-bench__body { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; }
+/* 按这一条自己的宽度：窄了六颗平分，一颗都不切掉 */
+@container tkbench (max-width: 420px) { .mn-tkbench__body .mn-tkbtn { flex: 1 1 0; min-width: 0; padding-inline: 0; } .mn-tkbench__body.mn-bench__body { gap: 2px; padding-inline: 4px; } }
 .mn-tkbtn { flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 48px; min-height: 40px; padding: 2px 6px; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--text); font: inherit; font-size: 11px; white-space: nowrap; cursor: pointer; }
 .mn-tkbtn:hover:not(:disabled) { background: var(--bg-hover); }
 .mn-tkbtn:disabled { opacity: 0.55; cursor: default; }
@@ -1380,8 +1383,9 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-teamtok__face { position: absolute; inset: 0; }
 .mn-teamtok__face .mn-tk__face { width: 100%; height: 100%; border-width: 0; font-size: 45cqh; }
 .mn-teamtok__ring[data-many] .mn-teamtok__face { inset: auto; width: 62%; height: 62%; }
-.mn-teamtok__ring[data-many] .mn-teamtok__face:nth-child(1) { left: 4%; top: 6%; }
-.mn-teamtok__ring[data-many] .mn-teamtok__face:nth-child(2) { right: 4%; top: 6%; }
+.mn-teamtok__ring[data-many] .mn-teamtok__face:nth-child(1) { left: 2%; top: 19%; }
+.mn-teamtok__ring[data-many] .mn-teamtok__face:nth-child(2) { right: 2%; top: 19%; }
+.mn-teamtok__ring[data-many]:has(> :nth-child(3)) .mn-teamtok__face:not(:nth-child(3)) { top: 5%; }
 .mn-teamtok__ring[data-many] .mn-teamtok__face:nth-child(3) { left: 19%; bottom: 2%; }
 .mn-teamtok__ring[data-many] .mn-tk__face { border: 1px solid var(--surface); font-size: 28cqh; }
 .mn-teamtok__count { position: absolute; right: -4px; bottom: -4px; min-width: 16px; padding: 0 3px; box-sizing: border-box; border-radius: var(--r-pill); background: var(--primary); color: #fff; font-size: 11px; line-height: 16px; text-align: center; }

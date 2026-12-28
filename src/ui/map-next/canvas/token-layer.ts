@@ -88,6 +88,8 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
         turn.style.left = `${at.x}px`; turn.style.top = `${at.y}px`
         ;(turn.firstElementChild as HTMLElement).style.transform = `rotate(${facing}deg)`
         const read = turn.lastElementChild as HTMLElement
+        // 角度写在箭头外侧，朝哪边都不盖住棋子
+        const out = facingPoint({ x: 0, y: 0 }, facing, 1); read.style.transform = `translate(-50%, -50%) translate(${out.x * 32}px, ${out.y * 24}px)`
         read.textContent = `${Math.round(facing)}°`; read.hidden = preview?.key !== key || preview.facing === undefined
       }
       // 箭头在下方时名字和血条让开
