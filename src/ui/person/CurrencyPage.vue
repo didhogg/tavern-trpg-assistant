@@ -4,12 +4,12 @@
 import { computed } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
-import { named } from './view'
+import { coinName } from './view'
 
 const person = usePersonStore()
 const modal = useModalStore()
 const coins = computed(() => Object.entries((person.sheet?.view?.parts?.inventory?.currency ?? person.sheet?.system.currency ?? {}) as Record<string, number>)
-  .map(([key, value]) => ({ key, value: Number(value ?? 0), label: named(person.glossary, 'currencies', key) })))
+  .map(([key, value]) => ({ key, value: Number(value ?? 0), label: coinName(person.glossary, key) })))
 async function convert(): Promise<void> {
   await person.convertCurrency()
   modal.done()

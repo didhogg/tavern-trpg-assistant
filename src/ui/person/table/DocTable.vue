@@ -9,7 +9,7 @@ import Icon from '../../kit/Icon.vue'
 import MoreMenu from '../../kit/MoreMenu.vue'
 import Cell from './Cell.vue'
 import { openEntry } from '../../libview/open'
-import { named, signed } from '../view'
+import { coinName, named, signed } from '../view'
 import { useRowDrag } from './use-row-drag'
 import { COLUMNS, DETAIL_ACTIVITIES, GROW_COL, ROW_ACTIONS, columnsFor, gridOf, nameRemFor, tableRuler, type ColKey, type Domain, type RowAction } from './spec'
 import { flatRows, floatPinned, pinsOf, reorderEdits, type DocGroup, type DocRow } from './rows'
@@ -170,7 +170,7 @@ function facts(r: DocRow): string[] {
   const out = [`数量 ${s.quantity ?? 1}`]
   const w = Number(r.ctx?.totalWeight)
   if (Number.isFinite(w) && w) out.push(`重量 ${Math.round(w * 100) / 100} ${named(person.glossary, 'weightUnits', s.weight?.units)}`.trim())
-  if (s.price && Number(s.price.value)) out.push(`价格 ${s.price.value} ${named(person.glossary, 'currencies', s.price.denomination)}`)
+  if (s.price && Number(s.price.value)) out.push(`价格 ${s.price.value} ${coinName(person.glossary, s.price.denomination)}`)
   if (Number(s.magicalBonus)) out.push(`魔法加值 ${signed(Number(s.magicalBonus))}`)
   if (s.equipped) out.push('已装备')
   if (s.attuned) out.push('已同调')

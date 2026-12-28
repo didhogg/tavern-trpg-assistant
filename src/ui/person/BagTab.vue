@@ -6,7 +6,7 @@ import { computed } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import Icon from '../kit/Icon.vue'
 import { openAttune, openCurrency, openFields, openNewItem, openPick } from './edit-open'
-import { named } from './view'
+import { coinName, named } from './view'
 import DocTable from './table/DocTable.vue'
 import NumIn from './table/NumIn.vue'
 import SelectBar from './table/SelectBar.vue'
@@ -27,12 +27,9 @@ const units = computed(() => {
   return u ? named(person.glossary, 'weightUnits', u) : ''
 })
 const att = computed(() => person.sheet?.system.attributes?.attunement ?? null)
-/** 五种钱币（官方背包部分给的顺序与数；全名查官方货币表，界面只写设计 §6 的短名，读屏仍念全名）。 */
+/** 五种钱币：官方背包部分给顺序和数，币名查体系表。 */
 const coins = computed(() => Object.entries((person.sheet?.view?.parts?.inventory?.currency ?? person.sheet?.system.currency ?? {}) as Record<string, number>)
-  .map(([k, v]) => {
-    const label = named(person.glossary, 'currencies', k)
-    return { key: k, value: Number(v ?? 0), label, short: label.replace(/^铂金/, '白金').replace(/币$/, '') }
-  }))
+  .map(([k, v]) => ({ key: k, value: Number(v ?? 0), label: coinName(person.glossary, k) })))
 /** 负重条两道刻度：位置取官方 encumbrance.stops，提示数字取 thresholds；上限不是有限数或刻度是 0 不画。 */
 const encTicks = computed(() => {
   const e = enc.value as Record<string, unknown> | null
@@ -81,7 +78,7 @@ function onUseRow(row: DocRow, activityId?: string): void {
     <div class="ps-bag-top" data-testid="ps-bag-top">
       <div class="ps-top-row ps-top-coins">
         <span class="ps-coins" role="group" aria-label="钱币">
-          <label v-for="c in coins" :key="c.key" class="ps-coin" :style="{ '--len': String(c.value).length }" :data-coin="c.key" :aria-label="`${c.label} ${c.key.toUpperCase()}`"><small aria-hidden="true" :title="c.label">{{ c.short }}</small><NumIn :value="c.value" :label="c.label" :disabled="ro" @set="(v) => setCoin(c.key, c.label, v)" /></label>
+          <label v-for="c in coins" :key="c.key" class="ps-coin" :style="{ '--len': String(c.value).length }" :data-coin="c.key"><small aria-hidden="true">{{ c.label }}</small><NumIn :value="c.value" :label="c.label" :disabled="ro" @set="(v) => setCoin(c.key, coinName(person.glossary, c.key, 'short'), v)" /></label>
         </span>
         <button class="trpg-btn trpg-btn--small trpg-btn--quiet ps-coin-manage" type="button" :disabled="ro" title="钱币管理" aria-label="钱币管理" data-testid="ps-coin-manage" @click="openCurrency"><Icon name="coins" :size="16" /><span class="ps-coin-manage__text">钱币管理</span></button>
       </div>

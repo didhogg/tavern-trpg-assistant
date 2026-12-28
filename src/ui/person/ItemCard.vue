@@ -9,7 +9,7 @@ import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
 import type { SheetEdit } from '../../rules/kernel/frame/commands-sheet'
-import { named } from './view'
+import { coinName, named } from './view'
 import { shownName } from './table/rows'
 import FieldEditor from './FieldEditor.vue'
 import ItemActivities from './ItemActivities.vue'
@@ -66,7 +66,7 @@ const hasUses = computed(() => Number(s.value.uses?.max) > 0 || (typeof s.value.
 const needsAttune = computed(() => !!s.value.attunement)
 const boxes = computed(() => ((person.sheet?.items ?? []) as any[]).filter((c) => c.type === 'container' && c.id !== props.itemId).map((c) => ({ id: String(c.id), name: shownName(person.sheet!, String(c.id)) || String(c.name ?? '') })))
 const weightUnit = computed(() => named(person.glossary, 'weightUnits', s.value.weight?.units))
-const coin = computed(() => named(person.glossary, 'currencies', s.value.price?.denomination))
+const coin = computed(() => coinName(person.glossary, s.value.price?.denomination))
 const acts = computed<string[]>(() => Object.keys(s.value.activities ?? {}))
 const busy = ref(false)
 /** 正在编辑某条动作：卡自己的底栏先收起，免得有两个「保存」。 */

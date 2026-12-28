@@ -7,6 +7,8 @@ import type { ImportQuestion } from '../../../rules/kernel/import-flow'
 import Segmented from '../../kit/Segmented.vue'
 import SelectField from '../../kit/SelectField.vue'
 import { useDiceStore } from '../../../stores/dice'
+import { usePersonStore } from '../../../stores/person'
+import { coinName } from '../view'
 
 type Form = Extract<ImportQuestion['form'], { type: 'equipment' }>
 type Equip = Form['groups'][number]['choices'][number]['entries'][number]
@@ -20,6 +22,8 @@ const slots = reactive<Record<string, string>>({})
 const gold = ref<number | null>(null)
 /** 掷起始金币：作者骰子程序按作者给的骰式掷（同掷骰面板）；结果填进金币数，可以再改。 */
 const dice = useDiceStore()
+const person = usePersonStore()
+const goldName = computed(() => coinName(person.glossary, 'gp'))
 const rolling = ref(false)
 const rolled = ref('')
 async function rollGold(): Promise<void> {
@@ -54,7 +58,7 @@ function candidateOptions(e: Equip | undefined) {
 }
 /** 「任选一件」是哪一类（作者的类别名，已过显示出口）。 */
 const slotKind = (entries: Equip[]): string => { const names = entries.find((e) => e.kind === 'category')?.typeNames ?? []; return names.length ? `（${names.join('或')}）` : '' }
-const coins = (cp: number) => (cp % 100 === 0 ? `${cp / 100} 金币` : cp % 10 === 0 ? `${cp / 10} 银币` : `${cp} 铜币`)
+const coins = (cp: number) => `${cp} ${coinName(person.glossary, 'cp')}`
 function entryText(e: Equip): string {
   const n = e.quantity > 1 ? `${e.quantity}× ` : ''
   if (e.kind === 'value') return coins(e.cp ?? 0)
@@ -74,7 +78,7 @@ watch(answer, (a) => emit('answer', a), { immediate: true })
 
 <template>
   <div class="ask-form ask-equip">
-    <Segmented v-if="f.gold" v-model="mode" label="起始装备还是起始金币" :options="[{ value: 'std', label: '标准起始装备' }, { value: 'gold', label: `改拿起始金币（${f.gold.replace('*', '×')} 金币）` }]" />
+    <Segmented v-if="f.gold" v-model="mode" :label="`起始装备还是起始${goldName}`" :options="[{ value: 'std', label: '标准起始装备' }, { value: 'gold', label: `改拿起始${goldName}（${f.gold.replace('*', '×')}）` }]" />
     <template v-if="mode === 'std'">
       <section v-for="(grp, g) in f.groups" :key="g" class="ask-group">
         <div class="ask-equip-choices" role="radiogroup" :aria-label="`第 ${g + 1} 组`">
@@ -94,10 +98,10 @@ watch(answer, (a) => emit('answer', a), { immediate: true })
       </section>
     </template>
     <div v-else class="ask-gold">
-      <label>起始金币<input v-model.number="gold" class="trpg-input ask-num" type="number" min="0" :disabled="busy" aria-label="起始金币数" data-testid="ask-gold"></label>
+      <label>起始{{ goldName }}<input v-model.number="gold" class="trpg-input ask-num" type="number" min="0" :disabled="busy" :aria-label="`起始${goldName}数量`" data-testid="ask-gold"></label>
       <button class="trpg-btn" type="button" :disabled="busy || rolling" data-testid="ask-gold-roll" @click="rollGold">{{ rolling ? '掷骰中…' : `掷 ${f.gold?.replace('*', '×')}` }}</button>
       <small v-if="rolled" class="ask-note" role="status" data-testid="ask-gold-rolled">{{ rolled }}</small>
-      <small class="ask-note">选了金币就不拿上面的起始装备；掷出来的数可以再改。</small>
+      <small class="ask-note">选了{{ goldName }}就不拿上面的起始装备；掷出来的数可以再改。</small>
     </div>
   </div>
 </template>

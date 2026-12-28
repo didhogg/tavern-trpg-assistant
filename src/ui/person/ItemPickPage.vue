@@ -26,7 +26,7 @@ import { GATE_MODES, gateText, useGateMode } from './multiclass-gate'
 import { openItemCard, openNewOwn } from './edit-open'
 import ItemPickFilters from './ItemPickFilters.vue'
 import { activeFilterCount, applyPickFilters, DEFAULT_PICK_FILTERS, pickRarityOptions, pickSubtypeOptions, reconcilePickFilters, rowSideText, rowSubText, type CoinNames, type PickFilters, type PickOption } from './item-pick-filter'
-import { named } from './view'
+import { coinName, named } from './view'
 import { categoryLabel } from './status-spec'
 import type { PickScope } from './pick-scope'
 import { originKeys, refKeys } from './table/rows'
@@ -65,7 +65,7 @@ const itemMode = computed(() => props.kind === 'items')
 /** 物品的筛选和排序状态（不记到下次）：从某组的 ＋ 进来时，大类先选那一组。 */
 const filters = ref<PickFilters>({ ...DEFAULT_PICK_FILTERS, kind: itemMode.value ? (props.scope?.kind ?? '') : '' })
 const rarityNames = computed<Record<string, string>>(() => (person.glossary?.tables?.itemRarity ?? {}) as Record<string, string>)
-const coinLabels = computed<CoinNames>(() => ({ gp: named(person.glossary, 'currencies', 'gp'), sp: named(person.glossary, 'currencies', 'sp'), cp: named(person.glossary, 'currencies', 'cp') }))
+const coinLabels = computed<CoinNames>(() => ({ gp: coinName(person.glossary, 'gp'), sp: coinName(person.glossary, 'sp'), cp: coinName(person.glossary, 'cp') }))
 const weightUnitLabel = computed(() => named(person.glossary, 'weightUnits', 'lb') || 'lb')
 const itemKinds = useItemKindsStore()
 const kindsKey = computed(() => (itemMode.value && libView.campaignLib ? kindsCacheKey(libView.campaignLib, Number(app.svc().backend.library.service.generation ?? 0)) : ''))

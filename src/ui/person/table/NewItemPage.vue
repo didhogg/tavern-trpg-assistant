@@ -87,7 +87,7 @@ import FieldEditor from '../FieldEditor.vue'
 import { openItemCard, openNewOwn, openPick } from '../edit-open'
 import { DETAIL_STRUCTURAL, itemTabs, quickSections } from '../item-card-spec'
 import { NEW_ITEM_LEAVE_KEY, itemLeave } from '../item-leave'
-import { named } from '../view'
+import { coinName, named } from '../view'
 
 export type CustomItemAfterAdd = (itemId: string, name: string) => { hidden: boolean; clear: () => void } | null
 
@@ -147,7 +147,7 @@ const subtypeLabel = computed(() => (subtype.value ? subtypeOptions.value.find((
 const rarityOptions = computed(() => [{ value: '', label: '无' }, ...(rarityLeaf.value?.choices ?? []).map((c) => ({ value: String(c.value), label: String(c.label) }))])
 const sections = computed(() => quickSections(kind.value, {}, null))
 const weightUnit = computed(() => named(person.glossary, 'weightUnits', 'lb'))
-const coinUnit = computed(() => named(person.glossary, 'currencies', 'gp'))
+const coinUnit = computed(() => coinName(person.glossary, 'gp'))
 const qtyNum = computed(() => Math.max(1, Math.trunc(Number(qty.value) || 1)))
 const normalizeQty = (): void => { qty.value = qtyNum.value }
 const bumpQty = (d: number): void => { qty.value = Math.max(1, qtyNum.value + d) }

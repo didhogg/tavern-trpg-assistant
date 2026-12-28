@@ -4,7 +4,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方显示数据没有类型声明，界面只读字段 */
 import { computed } from 'vue'
 import { usePersonStore } from '../../../stores/person'
-import { named, signed } from '../view'
+import { coinName, named, signed } from '../view'
 import { useItemWrites } from '../bag-actions'
 import NumIn from './NumIn.vue'
 import { filterZeroDiceDamages } from '../actions-groups'
@@ -45,7 +45,7 @@ const range = computed(() => {
 const price = computed(() => {
   const p = sys.value.price
   if (!p || p.value === null || p.value === undefined || p.value === '' || Number(p.value) === 0) return ''
-  return `${p.value} ${named(g.value, 'currencies', p.denomination)}`
+  return `${p.value} ${coinName(g.value, p.denomination)}`
 })
 const weight = computed(() => {
   const t = Number(c.value.totalWeight ?? sys.value.weight?.value)
