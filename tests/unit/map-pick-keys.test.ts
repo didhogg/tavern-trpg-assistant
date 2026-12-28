@@ -3,8 +3,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const spy = { deleteFeatures: vi.fn(), undoDraw: vi.fn(async () => {}), undoPosition: vi.fn(), clearSelection: vi.fn(), closeOverlap: vi.fn() }
-const map = reactive({ ...spy, selected: { kind: 'feature', id: 'p/a', scene: 's' }, multi: [] as unknown[], readOnly: false, overlapCard: null as unknown, local: { ui: { picking: false, tool: null }, posHistory: [{}] }, drawHistory: { past: [{}], future: [{}] }, base: { kind: 'image' }, current: { _id: 's', width: 100 }, featureAt: () => ({ layer: { id: 'p' }, feature: { id: 'a', properties: {} } }), toolGate: null, sceneLayers: [], allLayers: [] })
+const spy = { deleteFeatures: vi.fn(), undoDraw: vi.fn(async () => {}), clearSelection: vi.fn(), closeOverlap: vi.fn() }
+const map = reactive({ ...spy, selected: { kind: 'feature', id: 'p/a', scene: 's' }, multi: [] as unknown[], readOnly: false, overlapCard: null as unknown, local: { ui: { picking: false, tool: null } }, drawHistory: { past: [{}], future: [{}] }, base: { kind: 'image' }, current: { _id: 's', width: 100 }, featureAt: () => ({ layer: { id: 'p' }, feature: { id: 'a', properties: {} } }), toolGate: null, sceneLayers: [], allLayers: [] })
 vi.mock('../../src/stores/map', () => ({ useMapStore: () => map }))
 const { useMapTools } = await import('../../src/ui/map-next/tools')
 const { usePickStore } = await import('../../src/stores/pick')

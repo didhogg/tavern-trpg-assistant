@@ -1,6 +1,8 @@
 // 地图库 → 本战役的几个动作（P8-3 第三单元）：从书架放入（独立的一份）、地图包放入、旧存档里「书架引用 + 补丁」打开时转独立图。
 //   不再有书架引用 / 补丁 / 发布 / 存回合并 / 采用新版（旧的强绑定写入已拆除）；存到地图库见 map-shelf-save.ts，旧档转换见 core/map/overlay.ts detachRefs。
 //   写战役都经 map store 的 write（合成块上改）或 writeStored（直接改存的 map 段，只给旧档转换用）。
+import { useCampaignStore } from './campaign'
+import { partyIdsOf } from '../core/map/token-carry'
 import type { ComputedRef } from 'vue'
 import { useMapLibraryStore } from './map-library'
 import { TrpgError } from '../core/errors'
@@ -198,7 +200,7 @@ export function useMapOverlay(deps: MapOverlayDeps) {
         ...(copies.some((c) => c.docs.links?.notes.length) ? { noteLinks: mergeNoteLinks(readNoteLinks(b.noteLinks), copies.flatMap((c) => readNoteLinks(c.docs.links?.notes))) } : {}),
         ...(copies.some((c) => c.docs.links?.rels.length) ? { relLinks: mergeRelLinks(readRelLinks(b.relLinks), copies.flatMap((c) => readRelLinks(c.docs.links?.rels))) } : {}),
       }, here, deps.names?.())
-      return swapIn(b, next, pairs, loose ? copies.map((c) => idOf(c.docs.scene)) : [])
+      return swapIn(b, next, pairs, loose ? copies.map((c) => idOf(c.docs.scene)) : [], partyIdsOf(useCampaignStore().workspace?.data.kernel))
     })
     const landed = new Map(pairs)
     return out.map((r) => ({ ...r, map: landed.get(r.map) ?? r.map }))

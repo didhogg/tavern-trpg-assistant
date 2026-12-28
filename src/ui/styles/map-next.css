@@ -1279,3 +1279,36 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-tk__skin > svg { position: absolute; right: -2px; bottom: -2px; padding: 2px; border-radius: 50%; background: var(--surface); }
 .mn-tkbench__select.trpg-input { width: auto; min-height: 0; }
 .mn-tkbench--pane { border: 0; background: transparent; box-shadow: none; }
+
+/* P8-6A 队伍卡 */
+.mn-party__fold { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: var(--fw-semibold); cursor: pointer; }
+.mn-party__seg, .mn-party__teams { display: flex; gap: 2px; min-width: 0; }
+.mn-party__seg button, .mn-party__teams button { min-height: 28px; padding: 0 var(--sp-3); border: 1px solid var(--line-ctrl); background: var(--surface); color: var(--text2); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.mn-party__seg button:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); }
+.mn-party__seg button:last-child { border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.mn-party__seg button.is-on, .mn-party__teams button.is-on { border-color: var(--primary); color: var(--primary-text); font-weight: var(--fw-semibold); }
+.mn-party__teams { flex-wrap: wrap; }
+.mn-party__teams button { border-radius: var(--r-pill); }
+/* 人多时最多两行，里面滚动 */
+.mn-party__faces { display: flex; flex-wrap: wrap; gap: var(--sp-2); max-height: 156px; margin: 0; padding: 0; overflow: hidden auto; list-style: none; }
+.mn-party__face { display: grid; justify-items: center; gap: 2px; width: 46px; padding: 2px 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--text2); font: inherit; font-size: var(--fs-xs); cursor: pointer; touch-action: pan-y; }
+.mn-party__face:hover { background: var(--bg-hover); }
+.mn-party__hp { width: 30px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.mn-party__hp i { display: block; height: 100%; background: var(--primary); }
+.mn-party__hp i[data-low] { background: var(--danger, #c0392b); }
+.mn-party__at { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-party__groups, .mn-party__split { display: grid; gap: var(--sp-2); }
+.mn-party__groups { padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.mn-party__group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.mn-party__group .trpg-input { width: 7em; }
+.mn-party__names { flex: 1 1 4em; min-width: 0; color: var(--text2); }
+.mn-party__menu { display: flex; justify-content: flex-end; gap: var(--sp-1); width: 100%; }
+.mn-party__pick { display: flex; align-items: center; gap: var(--sp-2); min-height: 28px; }
+
+/* 会动的棋子 */
+.mn-tokmedia { overflow: hidden; box-sizing: border-box; }
+.mn-tokmedia img, .mn-tokmedia video { display: block; width: 100%; height: 100%; }
+.mn-party .mn-right__acts { flex-wrap: wrap; }
+.mn-party__faces { gap: var(--sp-1); }
+.mn-party__face { width: 44px; }
+.mn-party__face .mn-tk__face { width: 34px; height: 34px; background: var(--surface); border: 1px solid var(--line-ctrl); }

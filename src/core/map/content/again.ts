@@ -1,5 +1,6 @@
 // 重复导入（指令《重复导入重做》§3）：战役里现在还有没有同一张、覆盖时缺的补到哪、整张换掉。纯函数，五个入口共用。
 //   只看地图块里现在还在的图；「导过又删掉」的记录一概不读。
+import { keepPartyTokens } from '../token-carry'
 import { atlasOfScene } from '../atlas'
 import { settleGone } from '../cut'
 import { MAP_FLAG, readMap } from '../data'
@@ -229,9 +230,9 @@ export function stillSame(since: unknown, now: unknown, targets: readonly string
 }
 /**
  * 整张换掉。before = 导入以前的地图块；after = 新图（临时编号 fresh）已经照常放好的地图块。
- * 留下：编号、名字、地图集、文件夹、次序、上级、下级、挂在这张图上的笔记 / 关联 / 资料表、队伍位置。其余全用新的；没了的旧物件照删除时的规矩解绑，笔记不删。
+ * 留下：编号、名字、地图集、文件夹、次序、上级、下级、挂在这张图上的笔记 / 关联 / 资料表、队伍位置、队员棋子（party）。其余全用新的；没了的旧物件照删除时的规矩解绑，笔记不删。
  */
-export function swapIn(before: unknown, after: unknown, pairs: ReadonlyArray<readonly [fresh: string, target: string]>, loose: readonly string[] = []): Row {
+export function swapIn(before: unknown, after: unknown, pairs: ReadonlyArray<readonly [fresh: string, target: string]>, loose: readonly string[] = [], party: ReadonlySet<string> = new Set()): Row {
   const was = isRow(before) ? before : {}, now = isRow(after) ? after : {}
   if (!pairs.length && !loose.length) return now
   const targets = new Set(pairs.map(([, t]) => t)), freshOf = new Map(pairs.map(([f, t]) => [t, f]))
@@ -248,7 +249,7 @@ export function swapIn(before: unknown, after: unknown, pairs: ReadonlyArray<rea
   const scenes = rows(now.scenes).flatMap((s) => {
     const id = String(s._id)
     if (targets.has(id)) {
-      const old = oldScenes.get(id)!, neu = byId.get(freshOf.get(id)!)!
+      const old = oldScenes.get(id)!, neu = keepPartyTokens(old, byId.get(freshOf.get(id)!)!, party)
       const { parent: _p, ...flags } = mine(neu), up = mine(old).parent
       return [{ ...neu, name: old.name, folder: old.folder, sort: old.sort, flags: { ...(neu.flags as Row), [MAP_FLAG]: { ...flags, ...(up ? { parent: up } : {}) } } }]
     }

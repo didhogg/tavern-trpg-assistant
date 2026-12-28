@@ -1,45 +1,188 @@
 <script setup lang="ts">
-// 右栏「队伍」卡（设计 D20-B + M4 第 3 条）：[map-pin] 队伍（N人） · 移动：自由落点（1B 只有这 1 项，静态）· 在：位置链 · [居中][放置][清除]。
-//   [放置] = 进入「点地图放置」工具态（顶左药丸换成放置条）；[清除] 直接清除不弹窗，Ctrl+Z 撤销；只读态灰禁并写原因。
-import { computed } from 'vue'
+// 右栏「队伍」卡（P8-6A 设计稿 §5.3）：折叠、[坐标|棋子]、队员头像、只在做得到时出现的按钮、卡片内原地编队。
+//   谁在哪只问 core/map/party-effective.ts；写入只走 stores/map-tokens.ts 和 map store 的 placeParty / clearParty。
+import { computed, onMounted, ref, watch } from 'vue'
+import { levelsOf } from '../../core/map/data'
+import { useCampaignStore } from '../../stores/campaign'
 import { useMapStore } from '../../stores/map'
+import { useMapTokensStore } from '../../stores/map-tokens'
+import { useRosterStore } from '../../stores/roster'
+import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
-import { NOT_PLACED, NOT_PLACED_BLANK, NO_MAPS_WHERE, RO_CLEAR, RO_PLACE, LOCATE_TIP } from './texts'
+import { NOT_PLACED, NOT_PLACED_BLANK, NO_MAPS_WHERE, RO_CLEAR, RO_PLACE } from './texts'
+import { armed, startDrag, type PlaceSource } from './token/placing'
+import TokenFace from './token/TokenFace.vue'
 import { useMapTools } from './tools'
 
 const props = defineProps<{ mode: 'none' | 'blank' | 'base' }>()
-const map = useMapStore()
-const tools = useMapTools()
+const map = useMapStore(), tokens = useMapTokensStore(), roster = useRosterStore(), campaign = useCampaignStore(), toast = useToastStore(), tools = useMapTools()
+
+onMounted(() => void roster.backToList())
+watch(() => campaign.workspace, () => void roster.backToList())
+
 const count = computed(() => map.members.length)
-const placed = computed(() => !!map.party?.point)
+const open = computed(() => !map.local?.partyFolded)
+const toggle = (): void => { if (map.local) map.local.partyFolded = open.value }
+/** 名册里一个队员都没有时只有「坐标」可用（放的是自己的位置）。 */
+const style = computed(() => map.local?.partyMode[map.current?._id ?? ''] ?? (count.value ? 'token' : 'mark'))
+const setStyle = (v: 'mark' | 'token'): void => { const id = map.current?._id; if (map.local && id) map.local.partyMode[id] = v }
+
+const who = computed(() => (tokens.teams.some((t) => t.who === map.focused.who) ? map.focused.who : tokens.teams[0]!.who))
+const team = computed(() => tokens.teams.find((t) => t.who === who.value)!)
+const state = computed(() => tokens.stateOfTeam(who.value))
+const paused = computed(() => !!tools.active)
+const writable = computed(() => props.mode === 'base' && !map.readOnly && !map.placeBlocker && !paused.value)
+const blocked = computed(() => (map.readOnly ? RO_PLACE : map.placeBlocker ?? ''))
+
+const sceneName = (scene: string): string => map.scenes.find((s) => s._id === scene)?.name ?? '别的图'
+const levelName = (scene: string, level: unknown): string => { const s = map.scenes.find((x) => x._id === scene); return (s && levelsOf(s).find((l) => l._id === level)?.name) || '' }
+const people = computed(() => team.value.ids.map((id) => {
+  const member = map.members.find((m) => m.id === id), hp = roster.rows.find((r) => r.id === id)?.hp
+  const here = state.value.here.find((s) => tokens.personOf(s.token) === id)
+  const folded = state.value.folded.find((s) => tokens.personOf(s.token) === id)
+  const away = state.value.away.find((s) => tokens.personOf(s.token) === id)
+  const at = here ? '本层' : folded ? '收拢' : away ? (away.scene === map.current?._id ? levelName(away.scene, away.token.level) || '别层' : '别的图') : '未放'
+  const ratio = hp?.max ? Math.max(0, Math.min(1, (hp.value ?? 0) / (hp.effectiveMax ?? hp.max))) : null
+  return { id, name: member?.name ?? id, img: member?.img ?? null, at, here: here ?? away, ratio }
+}))
+
 const where = computed(() => {
   if (props.mode === 'none') return NO_MAPS_WHERE
-  if ((map.party && placed.value) || map.dragPreview) { const c = map.liveChain; if (c.length) return [...c].reverse().join(' › ') }
+  if (map.party?.point || map.dragPreview) { const c = map.liveChain; if (c.length) return [...c].reverse().join(' › ') }
   return props.mode === 'blank' ? NOT_PLACED_BLANK : NOT_PLACED
 })
-const placeTip = computed(() => (map.readOnly ? RO_PLACE : map.placeBlocker ?? '点地图放置队伍位置'))
-/** 工具使用时，这一块整体置灰（画布上也不显示队伍位置）；退出工具后回来。 */
-const paused = computed(() => !!tools.active)
-const canPlace = computed(() => props.mode === 'base' && !map.readOnly && !map.placeBlocker && !paused.value)
-const clearTip = computed(() => (map.readOnly ? RO_CLEAR : '清除队伍位置'))
-const canClear = computed(() => placed.value && !map.readOnly && !paused.value)
-function place(): void { if (canPlace.value) map.startPicking() }
-function clear(): void { if (!canClear.value) return; try { map.clearParty() } catch { /* 工具锁定等拒绝已由按钮灰禁说明 */ } }
+/** 这个编组整个不在当前图：给「带到这里」「去那里」。 */
+const elsewhere = computed(() => {
+  const s = state.value, scene = map.current?._id
+  if (!scene || s.here.length || (s.marker && s.marker.scene === scene)) return false
+  return s.away.every((x) => x.scene !== scene) && (!!s.marker || s.away.length > 0)
+})
+const nobody = computed(() => state.value.none.length > 0 && !state.value.here.length && !state.value.folded.length && !state.value.away.length)
+const markerElsewhere = computed(() => {
+  const m = state.value.marker
+  if (!m || state.value.markerHere) return ''
+  return `标记在 ${sceneName(m.scene)} ${levelName(m.scene, m.level)}，可以先分出小队`
+})
+
+const arm = (label: string, run: PlaceSource['run']): void => { armed.value = { label, size: 1, run } }
+const personSource = (p: { id: string; name: string }): PlaceSource => ({ label: p.name, size: 1, run: (at, snap) => tokens.placePerson(p.id, at, snap) })
+function go(scene: string, level: unknown, point?: { x: number; y: number }): void {
+  map.open(scene)
+  if (typeof level === 'string') map.openLevel(level)
+  if (point) map.focusOn(point)
+}
+/** 点头像：在图上 = 定位并选中；没放或收着 = 点地图放下。拖头像到图上 = 放下或搬过来。 */
+function onFace(e: PointerEvent, p: (typeof people.value)[number]): void {
+  const tap = (): void => {
+    if (p.here) { if (!map.openSceneObject('tokens', p.here.token._id, p.here.scene)) toast.info('这枚棋子现在看不到'); else { const c = tokens.centreOf(p.here.scene, p.here.token); map.focusOn(c) } return }
+    if (writable.value) armed.value = personSource(p)
+  }
+  if (!writable.value) { tap(); return }
+  startDrag(e, personSource(p), tap)
+}
+function centre(): void {
+  const s = state.value, first = s.here[0]
+  if (s.markerHere && s.marker?.point) { map.focusOn(s.marker.point); return }
+  if (first) map.focusOn(tokens.centreOf(first.scene, first.token))
+}
+function goThere(): void {
+  const s = state.value, first = s.away[0]
+  if (s.marker) go(s.marker.scene, s.marker.level, s.marker.point)
+  else if (first) go(first.scene, first.token.level, tokens.centreOf(first.scene, first.token))
+}
+const bring = (): void => arm(team.value.name, (at) => tokens.bringTeam(who.value, at))
+const placeAll = (): void => arm(team.value.name, (at) => tokens.placeTeamAt(who.value, at))
+const placeMark = (): void => { if (writable.value) map.startPicking() }
+function clear(): void { try { map.clearParty() } catch (e) { toast.info(e instanceof Error ? e.message : String(e)) } }
+
+// ───────── 编队 ─────────
+const grouping = ref(false), splitting = ref(false), menuOf = ref<string | null>(null), renaming = ref<string | null>(null)
+const splitName = ref(''), picked = ref<string[]>([])
+const nameOfMember = (id: string): string => map.members.find((m) => m.id === id)?.name ?? id
+function startSplit(): void { splitName.value = `小队${tokens.teams.length}`; picked.value = []; splitting.value = true }
+async function doSplit(): Promise<void> {
+  if (await tokens.splitParty(picked.value, splitName.value.trim() || `小队${tokens.teams.length}`)) splitting.value = false
+}
+const mainCount = computed(() => tokens.teams[0]!.ids.length)
+function gather(): void {
+  if (tokens.hasMainMarker()) void tokens.gatherTeams()
+  else arm('汇合处', (at) => tokens.gatherTeams(at))
+}
+function rename(groupWho: string, value: string): void { renaming.value = null; void tokens.renameGroup(groupWho.slice(6), value) }
 </script>
 
 <template>
   <section class="mn-party" data-testid="map-party">
     <div class="mn-party__body" :class="{ 'is-paused': paused }" :aria-disabled="paused">
       <div class="mn-right__head">
-        <span class="mn-right__title"><Icon name="map-pin" :size="16" />队伍（{{ count }}人）</span>
-        <span class="mn-chip" data-testid="map-move-mode">移动：自由落点</span>
+        <button class="mn-party__fold" type="button" :aria-expanded="open" data-testid="map-party-fold" @click="toggle"><Icon :name="open ? 'caret-down' : 'caret-right'" :size="14" />队伍（{{ count }}人）</button>
+        <button v-if="!open" class="trpg-btn mn-small" type="button" :disabled="paused || (!state.markerHere && !state.here.length)" data-testid="map-party-center" @click="centre">居中</button>
       </div>
-      <p class="mn-right__where" :class="{ 'is-live': !!map.dragPreview?.at }" data-testid="map-where">在：{{ where }}</p>
-      <div class="mn-right__acts">
-        <button class="trpg-btn mn-small" type="button" :disabled="!placed || mode !== 'base' || paused" :title="placed ? '居中到队伍' : LOCATE_TIP" data-testid="map-party-center" @click="map.locateParty()">居中</button>
-        <button class="trpg-btn mn-small" :class="{ 'trpg-btn--primary': canPlace && !placed }" type="button" :disabled="!canPlace" :title="placeTip" data-testid="map-party-place" @click="place">放置</button>
-        <button class="trpg-btn mn-small" type="button" :disabled="!canClear" :title="clearTip" data-testid="map-party-clear" @click="clear">清除</button>
-      </div>
+      <template v-if="open">
+        <div class="mn-party__seg" role="group" aria-label="队伍画法">
+          <button type="button" :class="{ 'is-on': style === 'mark' }" :aria-pressed="style === 'mark'" data-testid="map-party-mode-mark" @click="setStyle('mark')">坐标</button>
+          <button type="button" :class="{ 'is-on': style === 'token' }" :aria-pressed="style === 'token'" data-testid="map-party-mode-token" @click="setStyle('token')">棋子</button>
+        </div>
+        <div v-if="tokens.teams.length > 1" class="mn-party__teams" role="tablist">
+          <button v-for="t in tokens.teams" :key="t.who" type="button" role="tab" :aria-selected="t.who === who" :class="{ 'is-on': t.who === who }" data-testid="map-party-team" @click="map.choose(t.who)">{{ t.name }}（{{ t.ids.length }}）</button>
+        </div>
+        <p v-if="style === 'mark' || elsewhere" class="mn-right__where" :class="{ 'is-live': !!map.dragPreview?.at }" data-testid="map-where">在：{{ where !== NOT_PLACED ? where : state.away[0] ? sceneName(state.away[0].scene) : where }}</p>
+        <ul v-if="style === 'token' && people.length" class="mn-party__faces">
+          <li v-for="p in people" :key="p.id">
+            <button type="button" class="mn-party__face" :title="p.name" :aria-label="`${p.name}，${p.at}`" data-testid="map-party-person" @pointerdown="onFace($event, p)" @keydown.enter="p.here ? map.openSceneObject('tokens', p.here.token._id, p.here.scene) : writable && (armed = personSource(p))">
+              <TokenFace :src="p.img" :name="p.name" />
+              <span v-if="p.ratio !== null" class="mn-party__hp"><i :style="{ width: `${p.ratio * 100}%` }" :data-low="p.ratio <= 0.5 || undefined"></i></span>
+              <span class="mn-party__at">{{ p.at }}</span>
+            </button>
+          </li>
+        </ul>
+        <p v-if="!count" class="mn-tk-muted">名册的「队伍」分类里还没有人。</p>
+        <div class="mn-right__acts">
+          <template v-if="elsewhere">
+            <button class="trpg-btn mn-small trpg-btn--primary" type="button" :disabled="!writable" :title="blocked" data-testid="map-party-bring" @click="bring">带到这里</button>
+            <button class="trpg-btn mn-small" type="button" :disabled="paused" data-testid="map-party-go" @click="goThere">去那里</button>
+          </template>
+          <template v-else-if="style === 'mark'">
+            <button class="trpg-btn mn-small" type="button" :disabled="!state.marker || mode !== 'base' || paused" data-testid="map-party-center" @click="map.locateParty()">居中</button>
+            <button class="trpg-btn mn-small" :class="{ 'trpg-btn--primary': writable && !state.marker }" type="button" :disabled="!writable" :title="blocked || '点地图放置队伍位置'" data-testid="map-party-place" @click="placeMark">放置</button>
+            <button v-if="state.marker && !state.marker.folded?.length" class="trpg-btn mn-small" type="button" :disabled="map.readOnly || paused" :title="map.readOnly ? RO_CLEAR : '清除队伍位置'" data-testid="map-party-clear" @click="clear">清除</button>
+          </template>
+          <template v-else>
+            <button v-if="nobody" class="trpg-btn mn-small trpg-btn--primary" type="button" :disabled="!writable" :title="blocked" data-testid="map-party-place-all" @click="placeAll">放置整队</button>
+            <button v-if="state.markerHere || state.here.length" class="trpg-btn mn-small" type="button" :disabled="paused" data-testid="map-party-center" @click="centre">居中</button>
+            <button v-if="state.here.length >= 2" class="trpg-btn mn-small" type="button" :disabled="!writable || !!markerElsewhere" data-testid="map-party-collapse" @click="tokens.foldTeam(who)">收拢本层</button>
+            <button v-if="state.folded.length" class="trpg-btn mn-small" type="button" :disabled="!writable" data-testid="map-party-expand" @click="tokens.unfoldTeam(who)">展开</button>
+          </template>
+          <button v-if="count" class="trpg-btn mn-small" type="button" :aria-expanded="grouping" :disabled="paused" data-testid="map-party-groups" @click="grouping = !grouping">编队<Icon :name="grouping ? 'caret-up' : 'caret-down'" :size="12" /></button>
+        </div>
+        <p v-if="style === 'token' && state.here.length >= 2 && markerElsewhere" class="mn-tk-muted" data-testid="map-party-marker-note">{{ markerElsewhere }}</p>
+        <div v-if="grouping && count" class="mn-party__groups" data-testid="map-party-grouping">
+          <template v-if="!splitting">
+            <div v-for="t in tokens.teams" :key="t.who" class="mn-party__group">
+              <input v-if="renaming === t.who" class="trpg-input" type="text" :value="t.name" aria-label="小队名字" data-testid="map-party-rename" @change="rename(t.who, ($event.target as HTMLInputElement).value)" @keydown.esc="renaming = null">
+              <b v-else>{{ t.name }}</b>
+              <span class="mn-party__names">{{ t.ids.map(nameOfMember).join('、') }}</span>
+              <button v-if="t.who !== 'party'" class="trpg-icon-btn" type="button" aria-label="小队操作" :aria-expanded="menuOf === t.who" data-testid="map-party-group-menu" @click="menuOf = menuOf === t.who ? null : t.who"><Icon name="dots-three" :size="16" /></button>
+              <div v-if="menuOf === t.who" class="mn-party__menu">
+                <button type="button" class="trpg-btn mn-small" data-testid="map-party-group-rename" @click="renaming = t.who; menuOf = null">改名</button>
+                <button type="button" class="trpg-btn mn-small" :disabled="map.readOnly" data-testid="map-party-group-merge" @click="menuOf = null; tokens.mergeGroup(t.who.slice(6))">并回主队</button>
+              </div>
+            </div>
+            <div class="mn-right__acts">
+              <button class="trpg-btn mn-small" type="button" :disabled="map.readOnly || mainCount < 2" data-testid="map-party-split" @click="startSplit">分出小队</button>
+              <button v-if="tokens.teams.length > 1 || state.here.length || state.away.length" class="trpg-btn mn-small" type="button" :disabled="!writable" data-testid="map-party-gather" @click="gather">全部汇合</button>
+            </div>
+          </template>
+          <form v-else class="mn-party__split" @submit.prevent="doSplit">
+            <label class="mn-tk__row">名字<input v-model="splitName" class="trpg-input" type="text" data-testid="map-party-split-name"></label>
+            <label v-for="id in tokens.teams[0]!.ids" :key="id" class="mn-party__pick"><input v-model="picked" type="checkbox" :value="id">{{ nameOfMember(id) }}</label>
+            <div class="mn-right__acts">
+              <button class="trpg-btn mn-small" type="button" @click="splitting = false">取消</button>
+              <button class="trpg-btn mn-small trpg-btn--primary" type="submit" :disabled="!picked.length || picked.length >= mainCount" data-testid="map-party-split-go">分出</button>
+            </div>
+          </form>
+        </div>
+      </template>
     </div>
   </section>
 </template>

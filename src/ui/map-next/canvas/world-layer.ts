@@ -1,4 +1,5 @@
 // 受光的一块画布（单元 3C §4）：普通绘图、门扇图、棋子。光影盖在它上面。画什么只读 sceneView 的结果。
+import { tokenMedia } from './token-media'
 import type { ViewItem } from '../../../core/map/scene-view'
 import { paintLayer, Z, type Stage } from './stage'
 import { paintDrawing } from './drawing-paint'
@@ -10,7 +11,8 @@ const rank = (i: ViewItem): number => (i.drawing ? 0 : i.shape.type === 'segment
 /** 这块画不画它。 */
 export const inWorld = (i: ViewItem): boolean => (i.drawing ? !i.interface : i.category === 'token' || !!i.art?.door)
 
-export function worldLayer(stage: Stage, images: ObjectImages): ObjectLayer {
+export function worldLayer(stage: Stage, images: ObjectImages, resolve: (src: string) => Promise<string | null>): ObjectLayer {
+  const media = tokenMedia(stage, resolve)
   let items: readonly ViewItem[] = [], selected: string | null = null
   const layer = paintLayer('mn-world', Z.objects, (ctx, s) => {
     const at = (x: number, y: number): [number, number] => [s.ox + x * s.k, s.oy + y * s.k]
@@ -63,8 +65,8 @@ export function worldLayer(stage: Stage, images: ObjectImages): ObjectLayer {
   })
   stage.map.addLayer(layer)
   return {
-    draw(next, pick) { items = next; selected = pick; layer.changed() },
+    draw(next, pick) { items = next; selected = pick; layer.changed(); media.sync(next) },
     redraw: () => layer.changed(),
-    destroy() { stage.map.removeLayer(layer) },
+    destroy() { media.destroy(); stage.map.removeLayer(layer) },
   }
 }

@@ -20,8 +20,16 @@ export function openPersonFromMap(actorId: string): void {
 }
 export function locateToken(spot: TokenSpot): void {
   const map = useMapStore()
-  if (spot.folded) { useToastStore().info('它现在收在队伍标记里'); return }
   useUiStore().go('map')
+  if (spot.folded) {
+    // 收着的：去它的标记那里
+    const mark = (map.wholeMap as { positions?: Array<{ who: string; level?: string; point?: { x: number; y: number } }> }).positions?.find((p) => p.who === spot.folded)
+    map.open(spot.scene)
+    if (mark?.level) map.openLevel(mark.level)
+    if (mark?.point) map.focusOn(mark.point)
+    useToastStore().info('它现在收在队伍标记里')
+    return
+  }
   if (!map.openSceneObject('tokens', spot.token._id, spot.scene)) useToastStore().info('这枚棋子现在看不到')
 }
 /** 棋子的主按钮和画布双击是同一件事。 */

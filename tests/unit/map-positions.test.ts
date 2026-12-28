@@ -3,7 +3,7 @@ import { drawItems, readLayers } from '../../src/core/map/layers'
 import { MAP_FLAG, readMap } from '../../src/core/map/data'
 import { positionChain } from '../../src/core/map/position-chain'
 import { buildNearby, landing, nearbyIndex } from '../../src/core/map/nearby'
-import { applyChange, expand, groupsOf, inverse, merge, split, subjectsOf } from '../../src/core/map/positions'
+import { subjectsOf } from '../../src/core/map/positions'
 import { sanitizeMapView } from '../../src/stores/map-view'
 
 const point = { x: 50, y: 50 }
@@ -37,26 +37,11 @@ it('位置链只顺上级和父图中指向本图的落点，缺失时停在父�
   expect(positionChain(scenes,layers,party)).toEqual(['客栈','港区','城','大陆'])
   expect(positionChain(scenes,layers,{ who:'party',scene:'室内' })).toEqual(['室内','港区','城','大陆'])
 })
-it('合队跟名单，展开间距，拆队、个人优先、合并与逆操作', () => {
-  const team = subjectsOf(members,[],[party])[0]
-  expect(subjectsOf(members.slice(1),[],[party])[0].members).toHaveLength(2)
-  const expanded = expand(team,36,200,200)
-  expect(expanded.positions[0].point?.y).toBe(14)
-  const group = { id: 'b', name: 'B', members: ['甲','乙'] }
-  const next = split(team, group, { scene:'室内' })
-  const before = { positions: [party] }
-  const raw = applyChange(before, next)
-  expect(applyChange(raw, inverse(next, [party], [], before))).toEqual(before)
-  const positions = readMap(raw).view.positions
-  const subjects = subjectsOf(members,groupsOf(raw),[...positions, expanded.positions[0]])
-  expect(subjects.map(s => s.members.map(m => m.id))).toEqual([['丙'],['甲'],['乙']])
-  const join = merge(subjects,subjects.map(s => s.who),party)
-  expect(groupsOf(applyChange(raw,join))).toEqual([])
-  expect(readMap(applyChange(raw,inverse(next,[party],[]))).view.positions).toEqual([party])
+it('名单分队：小队没有自己的标记时看主队的，主队在前', () => {
+  const group = { id: 'b', name: 'B', members: ['乙'] }
+  expect(subjectsOf(members, [group], [party]).map(s => [s.who, s.members.map(m => m.id), s.position?.scene])).toEqual([['party', ['甲', '丙'], '城'], ['group:b', ['乙'], '城']])
 })
-it('本机坏值回退，撤销只留最近十步', () => {
-  const entry = { focus: 'party', change: inverse(expand(subjectsOf(members,[],[party])[0],1,100,100),[party],[]) }
-  const view = sanitizeMapView({ focus: 'x', snapPlaces: false, ringWhileAdjusting: 0, posHistory: [null,...Array(12).fill(entry)] })
-  expect(view).toMatchObject({ focus: 'party', snapPlaces: false, ringWhileAdjusting: true })
-  expect(view.posHistory).toHaveLength(10)
+it('本机坏值回退', () => {
+  const view = sanitizeMapView({ focus: 'x', snapPlaces: false, ringWhileAdjusting: 0, partyMode: { 城: 'mark', 坏: 'x' }, partyFolded: 1 })
+  expect(view).toMatchObject({ focus: 'party', snapPlaces: false, ringWhileAdjusting: true, partyMode: { 城: 'mark' }, partyFolded: false })
 })

@@ -35,6 +35,7 @@ const choice = ref<Again>('copy')
           <span v-else-if="view.home">{{ view.total }} 张全部归到原来的地图集「{{ view.home }}」：{{ view.total - view.missing }} 张原地换新，{{ view.missing }} 张补进去</span>
           <span v-else>认到的 {{ view.total - view.missing }} 张在未归类里原地换新，其余 {{ view.missing }} 张放进新地图集「{{ view.fresh }}」</span>
           <span>改过的墙和灯、物件、手画图层会被换掉；直接挂在地图上的笔记和资料表保留</span>
+          <span>队员棋子留在原位；其他棋子换成新图的</span>
           <span>自己挂在旧图钉上的笔记会留在笔记库，要重新挂</span></span>
       </label>
     </div>

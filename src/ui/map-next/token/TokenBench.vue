@@ -55,6 +55,8 @@ function close(): void { if (many.value) tokens.clearMulti(); else map.clearSele
       <button v-if="!many || tokens.manyFree" type="button" class="trpg-btn trpg-btn--small" :class="{ 'is-on': secret }" :aria-pressed="secret" :disabled="ro" data-testid="token-bench-secret" @click="toggleSecret">秘密</button>
       <button type="button" class="trpg-btn trpg-btn--small" :class="{ 'is-on': locked }" :aria-pressed="locked" :disabled="ro" data-testid="token-bench-lock" @click="toggleLock">锁定</button>
       <button v-if="one && !one.flags.personId" type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-bench-copy" @click="tokens.duplicate(one.scene, one.id)">复制</button>
+      <button v-if="many && tokens.multiTeam" type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-bench-fold" @click="tokens.foldMulti()">收拢</button>
+      <button v-if="many && tokens.multiTeam" type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-bench-remove" @click="remove">撤下</button>
       <button v-if="!many || tokens.manyFree" type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-bench-remove" @click="remove">{{ removeWord }}</button>
       <div v-if="hpOpen && one" class="mn-tkbench__hp"><TokenHp :scene="one.scene" :id="one.id" compact /></div>
     </div>

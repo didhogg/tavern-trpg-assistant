@@ -2,6 +2,8 @@
 //   → 按计划落地（建地图集 / 图 / 层级、换底图、导入官方场景、导入日志，最后写来源记录）。落地全用地图 store 已有的动作；不另起存档结构。
 //   分配了才存（驾驶员 12-15）：计划里没分配到任何地图 / 层级 / 笔记库的来源不写存档，这一批新存的原件字节清掉。
 //   放到哪里沿用原来的归属规则：开着战役 = 只进当前战役；没开战役 = 地图库空间（进全局库要用户明确选，由外层入口决定 space）。
+import { useCampaignStore } from './campaign'
+import { partyIdsOf } from '../core/map/token-carry'
 import type { BookImport } from '../core/map/book-cut'
 import { planTables, tableFiles } from '../core/map/content/plan-tables'
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
@@ -732,7 +734,7 @@ export function useMapImport(d: Deps) {
       const loose = placedAgain.loose ? Object.values(res.maps) : []
       if (loose.length) d.write((now) => swapIn(before, now, [], loose))
       if (again === 'overwrite' && hits.length) {
-        d.write((now) => swapIn(before, now, hits.map((h) => [res.maps[h.key]!, h.target] as const)))
+        d.write((now) => swapIn(before, now, hits.map((h) => [res.maps[h.key]!, h.target] as const), [], partyIdsOf(useCampaignStore().workspace?.data.kernel)))
         for (const h of hits) { if (res.first === res.maps[h.key]) res.first = h.target; res.maps[h.key] = h.target }
       }
       if (a.book && bookDoc) {

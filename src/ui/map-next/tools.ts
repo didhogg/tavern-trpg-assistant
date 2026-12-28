@@ -539,9 +539,7 @@ export const useMapTools = defineStore('map-tools', () => {
     }
     if (mod && k.toLowerCase() === 'z') {
       if (e.shiftKey) { if (map.drawHistory.future.length) { void redoDrawing().then(dropStaleSelection); return true } return false }
-      const draw = map.drawHistory.past.length > 0, party = (map.local?.posHistory.length ?? 0) > 0
-      if (draw && (lastOp.value === 'draw' || !party)) { void map.undoDraw().then(dropStaleSelection); return true }
-      if (party) { try { map.undoPosition() } catch { /* 只读等拒绝：不响应 */ } return true }
+      if (map.drawHistory.past.length) { void map.undoDraw().then(dropStaleSelection); return true }
       return false
     }
     if (mod && k.toLowerCase() === 'y' && map.drawHistory.future.length) { void redoDrawing().then(dropStaleSelection); return true }
@@ -625,10 +623,6 @@ export const useMapTools = defineStore('map-tools', () => {
 
   /** 点地图放置队伍中（M4 第 3 条：放置也是一种工具激活态，药丸原位换成放置条）。 */
   const placing = computed(() => !!map.local?.ui.picking)
-  /** 平时 Ctrl+Z 撤销哪一边：谁最近多了一步就撤谁（要素编辑栈和队伍位置栈是两份历史）。 */
-  const lastOp = ref<'draw' | 'party'>('draw')
-  watch(() => map.drawHistory.past.length, (n, o) => { if (n > o) lastOp.value = 'draw' })
-  watch(() => map.local?.posHistory.length ?? 0, (n, o) => { if (n > o) lastOp.value = 'party' })
   /** 工具激活时队伍锁定（可见不可拖）；M4 的队伍图章据此半透明并忽略拖动。 */
   const partyLocked = computed(() => !!active.value)
   const setEnv = (v: Partial<typeof env>): void => { Object.assign(env, v) }
@@ -638,7 +632,7 @@ export const useMapTools = defineStore('map-tools', () => {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
     mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mSegs, canMeasureUndo, canMeasureRedo, setMeasureSnap, clearMeasure, measureHover, measureClick, measureBegin, measureDragEnd, measureUndo, measureRedo, finishMeasure,
     dMode, dKind, born, dragging, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, setSelStyle, snapOn, snapAvail, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
-    sel, selVertex, boxMode, addMode, deleteMulti, editObject, editTile, duplicateFeatures, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing, lastOp,
+    sel, selVertex, boxMode, addMode, deleteMulti, editObject, editTile, duplicateFeatures, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing,
     grid: gt, calib: gt.calib, calibText: gt.calibText, hexText: gt.hexText, calibErrors: gt.errors, calibTouched: gt.touched, canApply: gt.canApply, preview: gt.preview, previewStyle: gt.previewStyle, lineColorId: gt.lineColorId, moreOpen: gt.moreOpen, img: gt.img, filenameGrid: gt.filenameGrid, gridShown: gt.gridShown, setGridShown: gt.setGridShown, setCalibField: gt.setCalibField, setCalib: gt.setCalib, dragAnchor: gt.dragAnchor, setLineColor: gt.setLineColor, cycleLineColor: gt.cycleLineColor, toggleMore: gt.toggleMore, resetCalib: gt.reset, applyFilenameGrid: gt.applyFilenameGrid, applyCalib: gt.apply,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,
   }

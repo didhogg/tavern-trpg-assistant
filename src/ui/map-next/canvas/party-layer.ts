@@ -48,7 +48,13 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
 
   // ───────── 队伍图钉 ─────────
   let pin: { el: HTMLElement; move(p: Pt): void; remove(): void } | null = null, dragging = false
-  const place = (): Pt | null => (map.partyMarker && !tools.active ? map.partyMarker : null)
+  /** 棋子画法下：队员就在图上、标记里也没收着人时，不再另画一根图钉。 */
+  const covered = (): boolean => {
+    if ((map.local?.partyMode[map.current?._id ?? ''] ?? 'token') === 'mark') return false
+    const s = tokens.stateOfTeam(map.focused.who)
+    return !s.folded.length && s.here.length > 0
+  }
+  const place = (): Pt | null => (map.partyMarker && !tools.active && !covered() ? map.partyMarker : null)
   /** 被吸中的点走统一的「临时聚焦」；右栏「在：…」实时回显。at 空 = 取消。 */
   function showSnap(at?: string): void {
     const on = !!at && map.pickItems.markers.some((x) => x.key === at)
@@ -175,7 +181,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
 
   scope.run(() => {
     watchEffect(() => { root.classList.toggle('is-placing', tools.placing && !map.pickRequest); root.classList.toggle('is-placing-pick', tools.placing && !!map.pickRequest) })
-    watch(() => [map.partyMarker, map.selected, tools.active, map.readOnly, tools.placing, map.current?._id, map.level?._id], syncPin, { immediate: true, flush: 'post' })
+    watch(() => [map.partyMarker, map.wholeMap, map.local?.partyMode[map.current?._id ?? ''], map.selected, tools.active, map.readOnly, tools.placing, map.current?._id, map.level?._id], syncPin, { immediate: true, flush: 'post' })
     watch(() => [map.partyMarker, tools.active, map.radius, map.adjusting, map.fadeRing, map.cellPx, map.current?._id], syncRing, { immediate: true, flush: 'post' })
     // 参考圈一直留到选中别的或切图
     watch(() => map.current?._id, () => { map.adjusting = false; map.fadeRing = false; map.radiusPreview = null })

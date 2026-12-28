@@ -42,10 +42,11 @@ describe('放、搬、撤销', () => {
     await t.b.map.undoDraw()
     expect([t.on(SCENE_A).map((x) => x._id), t.on(SCENE_B).length]).toEqual([[id], 0])
   })
-  it('收在队伍标记里的人物也算有棋子：不另建', async () => {
-    const t = await table({ positions: [{ who: 'party', scene: SCENE_B, x: 0, y: 0, folded: [{ _id: 'foldedtoken00001', name: '甲', flags: { 'trpg-assistant': { personId: 'p1' } } }] }] })
-    expect(await t.tokens.placePerson('p1', { x: 150, y: 150 })).toBeNull()
-    expect(t.on(SCENE_A)).toEqual([])
+  it('收在队伍标记里的人物也算有棋子：拖到图上是把那一枚放下，不另建', async () => {
+    const t = await table({ positions: [{ who: 'party', scene: SCENE_B, point: { x: 0, y: 0 }, folded: [{ _id: 'foldedtoken00001', name: '甲', x: 0, y: 0, width: 1, height: 1, flags: { 'trpg-assistant': { personId: 'p1' } } }] }] })
+    expect(await t.tokens.placePerson('p1', { x: 150, y: 150 })).toBe('foldedtoken00001')
+    expect(t.on(SCENE_A).map((x) => x._id)).toEqual(['foldedtoken00001'])
+    expect((t.b.raw() as any).positions[0].folded).toBeUndefined()
   })
   it('临时棋子可复制、有人物卡的不能；锁定整批搬不动它', async () => {
     const t = await table()

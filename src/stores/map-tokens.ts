@@ -9,6 +9,7 @@ import { docId } from '../core/map/ids'
 import { gridOf } from '../core/map/grid'
 import { sceneRectOf } from '../core/map/scene-frame'
 import { clampPlacement, snapPlacement, tokenFootprint } from '../core/map/space-place'
+import { bringHere, fold, gatherAll, markerOf, mergeTeam, personOf, tokenCentre, placeTeam, renameTeam, splitTeam, takeOut, teamState, teamsOf, unfold, type PartyChange, type Team, type Where } from '../core/map/party-effective'
 import { allTokens, assertPersonFree, attached, detached, findPersonToken, moveLinks, newToken, numberedName, tokenFlags, tokenRef, shownTokenName, withTokenFlags, type TokenAppearance, type TokenDoc, type TokenRuntime, type TokenSpot, type TokenTrpgFlags } from '../core/map/token-data'
 import { applyRuntimeEdits, runtimeSheet } from '../core/map/token-status'
 import { systemTokens } from '../rules/system-modules'
@@ -154,13 +155,75 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
       if (moved) map.openThing(`tokens:${id}`)
       return moved ? id : null
     }
-    if (found?.folded) { toast.info(`「${name}」现在收在队伍标记里，先展开或带过来`); return null }
-    const { appearance, src } = await personAppearance(actorId)
-    const id = docId(), box = { width: appearance.width ?? 1, height: appearance.height ?? 1 }
+    const box = await freshPerson(actorId)
+    if (found?.folded) {
+      // 收着的人拖到图上 = 从标记里拿出来放下
+      const token = { ...found.token, ...placeAt(scene, at, boxOf(found.token), snap) }
+      const step = takeOut(map.wholeMap, [actorId], { scene, ...(level ? { level } : {}), token })
+      try { await map.writeParty(step, `已放下「${name}」`) } catch (e) { toast.error(`没改成：${said(e)}`); return null }
+      map.openThing(`tokens:${token._id}`)
+      return token._id
+    }
     try { assertPersonFree(map.wholeMap, actorId) } catch (e) { toast.info(said(e)); return null }
-    const token = newToken({ id, name, ...placeAt(scene, at, box, snap), ...box, level, src, disposition: dispositionOf(actorId), flags: { personId: actorId, ...(Object.keys(appearance).length ? { appearance } : {}) } })
+    const token = { ...box, ...placeAt(scene, at, boxOf(box), snap), ...(level ? { level } : {}) }
+    const id = token._id
     return (await commit(`已放上「${name}」`, [{ scene, id, token }])) ? (map.openThing(`tokens:${id}`), id) : null
   }
+  /** 给人物做一枚新棋子（位置另定）。 */
+  async function freshPerson(actorId: string): Promise<TokenDoc> {
+    const { appearance, src } = await personAppearance(actorId)
+    return newToken({ id: docId(), name: personName(actorId) ?? '人物', x: 0, y: 0, width: appearance.width ?? 1, height: appearance.height ?? 1, src, disposition: dispositionOf(actorId), flags: { personId: actorId, ...(Object.keys(appearance).length ? { appearance } : {}) } })
+  }
+
+  // ───────── 队伍 ─────────
+  const partyIds = (): string[] => map.members.map((m) => m.id)
+  const teams = computed<Team[]>(() => teamsOf(map.wholeMap, partyIds()))
+  const teamBy = (who: string): Team => teams.value.find((t) => t.who === who) ?? teams.value[0]!
+  const stateOfTeam = (who: string) => teamState(map.wholeMap, teamBy(who), map.current?._id, map.level?._id)
+  async function step(label: string, make: () => PartyChange): Promise<boolean> {
+    try { await map.writeParty(make(), label); return true } catch (e) { toast.error(`没改成：${said(e)}`); return false }
+  }
+  const spotHere = (at: Point): Where => {
+    const scene = map.current?._id
+    if (!scene) throw new Error('请先打开地图')
+    return { scene, ...(map.level?._id ? { level: map.level._id } : {}), point: at }
+  }
+  /** 收拢本层：当前图当前层展开着的队员。 */
+  const foldTeam = (who: string): Promise<boolean> => step('已收拢', () => fold(map.wholeMap, who, stateOfTeam(who).here))
+  const unfoldTeam = (who: string): Promise<boolean> => step('已展开', () => unfold(map.wholeMap, who))
+  /** 放置整队：标记放到 at，没放过的人围着展开。 */
+  async function placeTeamAt(who: string, at: Point): Promise<boolean> {
+    let fresh: TokenDoc[]
+    try { fresh = await Promise.all(stateOfTeam(who).none.map(freshPerson)) } catch (e) { toast.error(`没读出队员的样子：${said(e)}`); return false }
+    return step('已放置整队', () => placeTeam(map.wholeMap, who, spotHere(at), fresh))
+  }
+  const bringTeam = (who: string, at: Point): Promise<boolean> => step('已带到这里', () => bringHere(map.wholeMap, teamBy(who), spotHere(at)))
+  const splitParty = (ids: readonly string[], name: string): Promise<boolean> => step(`已分出「${name}」`, () => splitTeam(map.wholeMap, partyIds(), { id: docId(), name, members: [...ids] }))
+  const mergeGroup = (groupId: string): Promise<boolean> => step('已并回主队', () => mergeTeam(map.wholeMap, groupId))
+  const renameGroup = (groupId: string, name: string): Promise<boolean> => step('小队已改名', () => renameTeam(map.wholeMap, groupId, name))
+  /** 全部汇合；主队还没有标记时由调用方给 at（画布坐标）。 */
+  const gatherTeams = (at?: Point): Promise<boolean> => step('已全部汇合', () => gatherAll(map.wholeMap, partyIds(), at ? spotHere(at) : undefined))
+  const hasMainMarker = (): boolean => !!markerOf(map.wholeMap, 'party')?.point
+  /** 一枚棋子中心的画布坐标。 */
+  const centreOf = (sceneId: string, token: TokenDoc): Point => tokenCentre(sceneOf(sceneId), token)
+  /** 多选里全是同一编组展开着的队员时，是哪个编组；否则 null。 */
+  const multiTeam = computed<Team | null>(() => {
+    const ids = members.value.map((m) => m.flags.personId ?? '')
+    return ids.length ? teams.value.find((t) => ids.every((id) => t.ids.includes(id))) ?? null : null
+  })
+  async function foldMulti(): Promise<boolean> {
+    const team = multiTeam.value, scene = map.current?._id
+    if (!team || !scene) return false
+    const spots = members.value.flatMap((m) => { const x = spot(scene, m.id); return x ? [x] : [] })
+    const done = await step('已收拢', () => fold(map.wholeMap, team.who, spots))
+    if (done) clearMulti()
+    return done
+  }
+  // 名单里改了分类、不再是队员的：图上的棋子照旧同步；收着的先放到标记旁边
+  watch(() => {
+    const folded = allTokens(map.wholeMap).filter((x) => x.folded).map((x) => tokenFlags(x.token).personId ?? '')
+    return folded.filter((id) => { const r = rowOf(id); return !!r && r.category !== 'party' && personAlive(id) }).join('|')
+  }, (ids) => { if (ids && !map.readOnly) void step('不在队伍里的人已放到标记旁边', () => takeOut(map.wholeMap, ids.split('|'))) }, { immediate: true })
 
   async function entryItem(ref: EntryRef): Promise<Row | null> {
     const key = campaign.owner?.ownerKey
@@ -378,13 +441,19 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     const found: Array<{ spot: TokenSpot; state: TokenRuntime }> = []
     for (const actorId of actorIds) {
       const s = findPersonToken(map.wholeMap, actorId)
-      if (!s || s.folded) continue
+      if (!s) continue
       const state = await personState(actorId)
       lastState.set(actorId, state)
       found.push({ spot: s, state })
     }
     return async () => {
-      for (const { spot: s, state } of found) {
+      const stowed = found.filter((f) => f.spot.folded)
+      if (stowed.length) {
+        const out = takeOut(map.wholeMap, stowed.map((f) => tokenFlags(f.spot.token).personId!))
+        out.tokens = out.tokens.map((c) => { const f = stowed.find((x) => x.spot.token._id === c.id); return f && c.token ? { ...c, token: { ...detached(c.token, f.state), name: nameOf(f.spot.token) } } : c })
+        try { await map.writeParty(out) } catch (e) { toast.error(`收着的棋子没放出来：${said(e)}`) }
+      }
+      for (const { spot: s, state } of found.filter((f) => !f.spot.folded)) {
         const now = spot(s.scene, s.token._id)?.token ?? s.token
         await commit(null, [{ scene: s.scene, id: s.token._id, token: { ...detached(now, state), name: nameOf(s.token) } }])
       }
@@ -392,5 +461,5 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     }
   }
 
-  return { personAlive, personName, nameOf, stateFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, hpOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, beforeRemovePeople }
+  return { personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, stateFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, hpOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, beforeRemovePeople }
 })
