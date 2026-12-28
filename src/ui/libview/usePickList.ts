@@ -81,8 +81,9 @@ export function usePickList(propOf: (lib: CampaignLibrary) => string | string[],
   // 搜索后当前这条不在结果里：自动换成结果里的第一条
   watch(shown, (list) => { if (!list.some((r) => pickKey(r.row) === picked.value)) picked.value = list[0] ? pickKey(list[0].row) : null }, { immediate: true })
   const { range, toTop } = useVirtual(scrollEl, computed(() => shown.value.length))
-  // 搜索、来源、新的筛选 / 排序条件一变，列表回到顶部（新条件筛掉选中项时，下面 watch(shown) 自动换第一条）
-  watch([q, source, shown], toTop)
+  // 搜索、来源一变，列表回到顶部（新条件筛掉选中项时，下面 watch(shown) 自动换第一条）
+  watch([q, source], toTop)
+  if (arrange) watch(shown, toTop)
   const visible = computed(() => shown.value.slice(range.value.start, range.value.end))
   const ref_ = computed<EntryRef | null>(() => current.value?.row.ref ?? null)
   return { rows, error, q, source, sources, picked, load, shown, current, range, visible, ref_, lib }

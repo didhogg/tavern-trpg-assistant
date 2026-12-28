@@ -7,13 +7,16 @@ import { addProps, type AddKind } from '../../rules/kernel/card-types'
 import { usePersonStore } from '../../stores/person'
 import { useUiStore } from '../../stores/ui'
 import { useWarmupStore } from '../../stores/warmup'
+import { useAppStore } from '../../stores/app'
+import { useLibViewStore } from '../../stores/libview'
+import { useItemKindsStore, kindsCacheKey, type KindRow } from '../../stores/item-kinds'
 import { useModalStore } from '../../stores/modal'
 import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 import ErrorBanner from '../libview/ErrorBanner.vue'
 import EntryPage from '../libview/EntryPage.vue'
-import { pickKey, useNarrowPick, usePickList, type PickKeep } from '../libview/usePickList'
+import { pickKey, useNarrowPick, usePickList, type PickItem, type PickKeep } from '../libview/usePickList'
 import ImportAsk from './ask/ImportAsk.vue'
 import RacePickRows from './RacePickRows.vue'
 import { raceKeyOf, raceParentOf } from './race-family'
@@ -21,6 +24,9 @@ import type { EntryRef } from '../../library/scopes'
 import type { MulticlassGate } from '../../rules/kernel/person-views'
 import { GATE_MODES, gateText, useGateMode } from './multiclass-gate'
 import { openItemCard, openNewOwn } from './edit-open'
+import ItemPickFilters from './ItemPickFilters.vue'
+import { activeFilterCount, applyPickFilters, DEFAULT_PICK_FILTERS, pickRarityOptions, pickSubtypeOptions, reconcilePickFilters, rowSideText, rowSubText, type CoinNames, type PickFilters, type PickOption } from './item-pick-filter'
+import { named } from './view'
 import { categoryLabel } from './status-spec'
 import type { PickScope } from './pick-scope'
 import { originKeys, refKeys } from './table/rows'
@@ -53,6 +59,25 @@ function rowMeta(item: Record<string, unknown> | null | undefined): string {
   return [hd, names.length ? `主属性 ${names.join(' / ')}` : ''].filter(Boolean).join(' · ')
 }
 const person = usePersonStore()
+const app = useAppStore()
+const libView = useLibViewStore()
+const itemMode = computed(() => props.kind === 'items')
+/** 物品的筛选和排序状态（不记到下次）：从某组的 ＋ 进来时，大类先选那一组。 */
+const filters = ref<PickFilters>({ ...DEFAULT_PICK_FILTERS, kind: itemMode.value ? (props.scope?.kind ?? '') : '' })
+const rarityNames = computed<Record<string, string>>(() => (person.glossary?.tables?.itemRarity ?? {}) as Record<string, string>)
+const coinLabels = computed<CoinNames>(() => ({ gp: named(person.glossary, 'currencies', 'gp'), sp: named(person.glossary, 'currencies', 'sp'), cp: named(person.glossary, 'currencies', 'cp') }))
+const weightUnitLabel = computed(() => named(person.glossary, 'weightUnits', 'lb') || 'lb')
+const itemKinds = useItemKindsStore()
+const kindsKey = computed(() => (itemMode.value && libView.campaignLib ? kindsCacheKey(libView.campaignLib, Number(app.svc().backend.library.service.generation ?? 0)) : ''))
+const kindsReady = computed(() => kindsKey.value !== '' && itemKinds.isReady(kindsKey.value))
+const kindsWorking = computed(() => kindsKey.value !== '' && itemKinds.isWorking(kindsKey.value))
+const kindsError = computed(() => (kindsKey.value !== '' ? itemKinds.errorOf(kindsKey.value) : null))
+function kindOfItem(r: PickItem): string | null { return kindsReady.value ? itemKinds.kindOf(pickKey(r.row)) : null }
+const arrange = computed(() => (list: PickItem[]) => {
+  if (!itemMode.value) return list
+  const ready = kindsReady.value
+  return applyPickFilters(list, ready ? filters.value : { ...filters.value, kind: '' }, ready ? kindOfItem : () => null, rarityNames.value)
+})
 /** 这一类东西人物页上不再有「新建」，选择页里给「去库里新建」（走库里同一套新建条目流程，存好回到这里选）：登记哪些类。法术是复杂条目，不做快捷新建（驾驶员 12-07）。 */
 const NEW_IN_LIBRARY: AddKind[] = ['spells', 'items']
 const newInLibrary = computed(() => NEW_IN_LIBRARY.includes(props.kind) && !props.choose)
@@ -69,14 +94,14 @@ const ui = useUiStore()
 const scrollEl = ref<HTMLElement | null>(null)
 const wide = computed(() => ui.layout === 'wide')
 /** 组头「＋ 从库添加」带来的分类限制（只看这一组那一类；点「看全部」去掉）。 */
-const scope = ref<PickScope | null>(props.scope ?? null)
+const scope = ref<PickScope | null>(itemMode.value ? null : (props.scope ?? null))
 const allow = shallowRef<Set<string> | null>(null)
 const scoping = ref(false)
 const { rows, error, q, source, sources, picked, load, shown, current, range, visible, ref_, lib } = usePickList((library) => {
   const prop = addProps(library.rule, props.kind)
   if (!prop) throw new Error(`这个规则没有${WORDS[props.kind].what}类条目`)
   return prop
-}, scrollEl, WORDS[props.kind].what, props.keep, allow)
+}, scrollEl, WORDS[props.kind].what, props.keep, allow, itemMode.value ? arrange : undefined)
 watch([rows, scope], async ([list, sc]) => {
   if (!list || !sc) { allow.value = null; return }
   if (sc.level !== undefined) { allow.value = new Set(list.filter((r) => Number((r.row.item as { level?: unknown } | null)?.level) === sc.level).map((r) => pickKey(r.row))); return }
@@ -87,6 +112,51 @@ watch([rows, scope], async ([list, sc]) => {
   scoping.value = false
   allow.value = kinds.some((k) => k) ? new Set(list.filter((_, i) => kinds[i] === sc.kind).map((r) => pickKey(r.row))) : null
 }, { immediate: true })
+/** 物品：窗口一开就在后台分批算大类（缓存按战役资料库设置 + library.generation 认）；算好前先列全部。 */
+const itemRows = computed<KindRow[]>(() => (rows.value ?? []).map((r) => ({ key: pickKey(r.row), ref: r.row.ref })))
+watch([itemRows, kindsKey], ([list, key]) => {
+  if (!itemMode.value || !key || !list.length) return
+  void itemKinds.ensure(key, list, (refs) => person.pickKinds(refs))
+}, { immediate: true })
+const bagKinds = computed(() => ((person.sheet?.view?.parts?.inventory?.sections ?? []) as Array<{ label?: unknown; groups?: { type?: unknown } }>).filter((s) => s.groups?.type).map((s) => ({ key: String(s.groups?.type), label: String(s.label ?? s.groups?.type) })))
+const kindOptions = computed<PickOption[]>(() => [{ value: '', label: '全部' }, ...bagKinds.value.map((k) => ({ value: k.key, label: k.label }))])
+const optionBase = computed(() => {
+  const list = rows.value ?? []
+  const bySource = source.value === 'all' ? list : list.filter((r) => r.row.source === source.value)
+  if (!kindsReady.value) return bySource
+  return filters.value.kind ? bySource.filter((r) => kindOfItem(r) === filters.value.kind) : bySource
+})
+const subtypeOptions = computed(() => pickSubtypeOptions(optionBase.value))
+const rarityOptions = computed(() => pickRarityOptions(optionBase.value, rarityNames.value))
+const rarityNameByKey = computed(() => new Map(pickRarityOptions(rows.value ?? [], rarityNames.value).map((o) => [o.value, o.label])))
+const kindLabelOf = (key: string): string => kindOptions.value.find((o) => o.value === key)?.label ?? key
+const sourceLabel = computed(() => sources.value.find((s) => s.value === source.value)?.label ?? source.value)
+watch([() => filters.value.kind, () => source.value, kindsReady], () => {
+  if (!itemMode.value || !rows.value?.length) return
+  if (filters.value.kind && !kindsReady.value) return
+  const list = source.value === 'all' ? (rows.value ?? []) : (rows.value ?? []).filter((r) => r.row.source === source.value)
+  const next = reconcilePickFilters(filters.value, list, kindOfItem, rarityNames.value)
+  if (next.subtype !== filters.value.subtype || next.rarity !== filters.value.rarity) filters.value = next
+})
+const hasAnyItemFilter = computed(() => q.value.trim() !== '' || source.value !== 'all' || activeFilterCount(filters.value) > 0)
+const conditionLabels = computed(() => {
+  const out: string[] = []
+  if (q.value.trim()) out.push(`搜索「${q.value.trim()}」`)
+  if (source.value !== 'all') out.push(`来源「${sourceLabel.value}」`)
+  if (filters.value.kind) out.push(`大类「${kindLabelOf(filters.value.kind)}」`)
+  if (filters.value.subtype) out.push(`细分类「${filters.value.subtype}」`)
+  if (filters.value.rarity) out.push(`稀有度「${rarityNameByKey.value.get(filters.value.rarity) ?? filters.value.rarity}」`)
+  if (filters.value.magic !== 'any') out.push(filters.value.magic === 'include' ? '只看魔法' : '排除魔法')
+  if (filters.value.attune !== 'any') out.push(filters.value.attune === 'include' ? '只看需同调' : '排除需同调')
+  return out
+})
+/** 清空筛选：清掉搜索、来源和全部条件，不改排序。 */
+function clearFilters(): void {
+  q.value = ''
+  source.value = 'all'
+  filters.value = { ...DEFAULT_PICK_FILTERS, sort: filters.value.sort, desc: filters.value.desc }
+}
+
 /** 族头不是可选项；自动选到基础条目时，改选当前显示的第一个亚种。 */
 watch(shown, () => {
   if (props.kind !== 'races' || !current.value || !rows.value) return
@@ -169,7 +239,8 @@ const CardPane = markRaw(EntryPage)
 
 <template>
   <ImportAsk v-if="asking" v-show="askShown" :entry-ref="asking.ref" :name="asking.name" :replace="replace" :embedded="editAfter" @shown="askShown = true" @back="asking = null" @done="afterEdited" />
-  <div v-if="!asking || !askShown" class="tp" :data-viewing="viewing || undefined" data-testid="item-pick">
+  <div v-if="!asking || !askShown" class="tp" :class="{ 'tp--items': itemMode }" :data-viewing="viewing || undefined" data-testid="item-pick">
+    <ItemPickFilters v-if="itemMode" v-model:query="q" v-model:source="source" v-model:filters="filters" :sources="sources" :kind-options="kindOptions" :subtype-options="subtypeOptions" :rarity-options="rarityOptions" :kinds-ready="kindsReady" :kinds-working="kindsWorking && !kindsReady && !kindsError" :kinds-error="kindsError" :search-placeholder="`搜中英文名（如 ${words.eg}）`" :search-label="`搜${words.what}的中英文名`" :autofocus="true" @clear="clearFilters" />
     <div v-show="wide || !viewing" class="tp-list">
       <p v-if="title" class="tp-title" data-testid="ip-title">{{ title }}</p>
       <div v-if="gate" class="tp-gate-mode" role="radiogroup" aria-label="兼职要求怎么管" data-testid="ip-gate-mode">
@@ -177,7 +248,7 @@ const CardPane = markRaw(EntryPage)
         <button v-for="m in GATE_MODES" :key="m.value" type="button" class="trpg-btn trpg-btn--small" role="radio" :aria-checked="gateMode === m.value" :title="m.tip" :data-testid="`ip-gate-${m.value}`" @click="setGateMode(m.value)">{{ m.label }}</button>
       </div>
       <p v-if="scope" class="tp-scope" data-testid="ip-scope">{{ scoping ? '正在按分类筛选…' : `只看「${scope.label}」` }}<button type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" data-testid="ip-scope-clear" @click="scope = null">看全部</button></p>
-      <div class="lib-filter tp-search">
+      <div v-if="!itemMode" class="lib-filter tp-search">
         <input v-model="q" class="trpg-input" type="search" :placeholder="`搜中英文名（如 ${words.eg}）`" :aria-label="`搜${words.what}的中英文名`" data-autofocus data-testid="ip-search" />
         <SelectField v-if="sources.length > 2" v-model="source" :options="sources" label="按来源筛选" data-testid="ip-source" />
       </div>
@@ -185,20 +256,34 @@ const CardPane = markRaw(EntryPage)
       <div v-else-if="!rows" class="lib-skel" aria-busy="true"><i /><i style="width:80%" /></div>
       <div v-else ref="scrollEl" class="lib-mscroll" :data-tall="(gate || kind === 'classes') || undefined">
         <div v-if="!shown.length" class="lib-state">
-          <h3 v-if="waitingNew && q === query" data-testid="ip-waiting">刚存的「{{ query }}」正在整理进库，马上出现…</h3>
-          <h3 v-else>{{ q.trim() ? `没找到「${q.trim()}」` : `库里开着的包里没有${words.what}` }}</h3>
-          <p class="tp-hint">库里没有？到【库】页新建，再回来选。</p>
-          <button v-if="q || source !== 'all'" type="button" class="trpg-btn trpg-btn--small" @click="q = ''; source = 'all'">清空筛选</button>
+          <template v-if="itemMode">
+            <h3 v-if="waitingNew && q === query" data-testid="ip-waiting">刚存的「{{ query }}」正在整理进库，马上出现…</h3>
+            <template v-else>
+              <h3 data-testid="ip-empty">没有符合的物品</h3>
+              <p v-if="conditionLabels.length" class="tp-hint" data-testid="ip-conditions">正在用的条件：{{ conditionLabels.join('、') }}</p>
+              <p v-else class="tp-hint">库里开着的包里没有物品。</p>
+              <div class="tp-empty-actions">
+                <button v-if="hasAnyItemFilter" type="button" class="trpg-btn trpg-btn--small" data-testid="ip-empty-clear" @click="clearFilters">清空筛选</button>
+                <button type="button" class="trpg-btn trpg-btn--small" :disabled="person.readOnly" data-testid="ip-empty-newlib" @click="openNewOwn(kind)"><Icon name="plus" :size="13" />去库里新建物品</button>
+              </div>
+            </template>
+          </template>
+          <template v-else>
+            <h3 v-if="waitingNew && q === query" data-testid="ip-waiting">刚存的「{{ query }}」正在整理进库，马上出现…</h3>
+            <h3 v-else>{{ q.trim() ? `没找到「${q.trim()}」` : `库里开着的包里没有${words.what}` }}</h3>
+            <p class="tp-hint">库里没有？到【库】页新建，再回来选。</p>
+            <button v-if="q || source !== 'all'" type="button" class="trpg-btn trpg-btn--small" @click="q = ''; source = 'all'">清空筛选</button>
+          </template>
         </div>
         <RacePickRows v-else-if="kind === 'races'" :rows="shown" :all="rows" :picked="picked" :query="q" :source="source" :wide="wide" @pick="tap" />
         <div v-else class="lib-list" role="group" :aria-label="`${words.what}搜索结果`" :style="{ paddingTop: `${range.padTop}px`, paddingBottom: `${range.padBottom}px` }">
-          <button v-for="r in visible" :key="pickKey(r.row)" class="lib-list__row tp-row" type="button" :aria-pressed="pickKey(r.row) === picked" :data-picked="pickKey(r.row) === picked || undefined" data-testid="ip-row" @click="tap(pickKey(r.row))">
-            <span class="lib-name">{{ r.name }}<small v-if="kind === 'conditions'" class="tp-owned" data-testid="ip-category">{{ categoryLabel(r.row.ref.prop) }}</small><small v-if="isOwned(r.row.ref)" class="tp-owned" data-testid="ip-owned">已有</small><small v-if="rowMeta(r.row.item as Record<string, unknown>)" class="tp-row-meta">{{ rowMeta(r.row.item as Record<string, unknown>) }}</small><small v-if="gateWhy(pickKey(r.row))" class="tp-gate" :data-blocked="blocked(pickKey(r.row)) || undefined" :title="gateWhy(pickKey(r.row))" data-testid="ip-gate">{{ blocked(pickKey(r.row)) ? '✖ 不满足兼职要求：' : '⚠ 兼职要求：' }}{{ gateWhy(pickKey(r.row)) }}</small></span><span class="lib-src lib-end">{{ r.row.source ?? '' }}</span>
+          <button v-for="r in visible" :key="pickKey(r.row)" class="lib-list__row tp-row" :class="{ 'tp-row--item': itemMode }" type="button" :aria-pressed="pickKey(r.row) === picked" :data-picked="pickKey(r.row) === picked || undefined" data-testid="ip-row" @click="tap(pickKey(r.row))">
+            <span class="lib-name">{{ r.name }}<template v-if="itemMode"><small class="tp-row-meta" data-testid="ip-row-sub">{{ rowSubText(r, filters, rarityNames) }}</small></template><template v-else><small v-if="kind === 'conditions'" class="tp-owned" data-testid="ip-category">{{ categoryLabel(r.row.ref.prop) }}</small><small v-if="isOwned(r.row.ref)" class="tp-owned" data-testid="ip-owned">已有</small><small v-if="rowMeta(r.row.item as Record<string, unknown>)" class="tp-row-meta">{{ rowMeta(r.row.item as Record<string, unknown>) }}</small><small v-if="gateWhy(pickKey(r.row))" class="tp-gate" :data-blocked="blocked(pickKey(r.row)) || undefined" :title="gateWhy(pickKey(r.row))" data-testid="ip-gate">{{ blocked(pickKey(r.row)) ? '✖ 不满足兼职要求：' : '⚠ 兼职要求：' }}{{ gateWhy(pickKey(r.row)) }}</small></template></span><span class="lib-src lib-end">{{ itemMode ? rowSideText(r, filters, { coins: coinLabels, weightUnit: weightUnitLabel }) : (r.row.source ?? '') }}</span>
             <Icon v-if="!wide" name="caret-right" :size="14" class="tp-go" />
           </button>
         </div>
       </div>
-      <div class="lib-count">{{ rows ? `共 ${shown.length} 条` : '正在读取…' }}<button v-if="newInLibrary" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet tp-newlib" :disabled="person.readOnly" data-testid="ip-new-in-library" @click="openNewOwn(kind)"><Icon name="plus" :size="13" />找不到？去库里新建{{ words.what }}</button></div>
+      <div class="lib-count">{{ rows ? `共 ${shown.length} 条` : '正在读取…' }}<button v-if="newInLibrary && (!itemMode || shown.length)" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet tp-newlib" :disabled="person.readOnly" data-testid="ip-new-in-library" @click="openNewOwn(kind)"><Icon name="plus" :size="13" />找不到？去库里新建{{ words.what }}</button></div>
     </div>
     <div v-if="wide || viewing" class="tp-card">
       <button v-if="!wide" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet tp-back" data-testid="ip-back-list" @click="backToList"><Icon name="caret-left" :size="14" />回到列表</button>
