@@ -6,12 +6,15 @@ import { computed, markRaw, onMounted, ref } from 'vue'
 import { usageOfCard, type UsageReport } from '../../core/assets/usage'
 import { iconDependencies } from '../../core/map/icon-resolve'
 import { tileUsages } from '../../core/map/tile-usage'
+import { tokenImageUsages, type PersonImage, type TokenUsage } from '../../core/map/token-usage'
 import { tileCorners } from '../../core/map/scene-frame'
 import { assetHashOf } from '../../core/files/asset-ref'
 import { featureName, selectKindOf } from '../../core/map/layers'
 import { useAppStore } from '../../stores/app'
 import { useCampaignStore } from '../../stores/campaign'
 import { useMapStore } from '../../stores/map'
+import { useMapTokensStore } from '../../stores/map-tokens'
+import { tokenFlags } from '../../core/map/token-data'
 import { useModalStore } from '../../stores/modal'
 import { useUiStore } from '../../stores/ui'
 import { openLoadConfirm } from '../saves/actions'
@@ -21,6 +24,7 @@ const props = defineProps<{ cardId: string; readOnly?: boolean }>()
 const app = useAppStore()
 const campaign = useCampaignStore()
 const map = useMapStore()
+const tokens = useMapTokensStore()
 const ui = useUiStore()
 const modal = useModalStore()
 const svc = app.svc()
@@ -33,6 +37,8 @@ const objects = ref<Array<{ key: string; layer: string; name: string; scene?: st
 /** 这份文件当图块贴图的摆放（按场景 + 楼层；当前战役里查得到的）。 */
 const tilePlaces = ref<Array<{ scene: string; sceneName: string; level: string; levelName: string; count: number; firstId: string }>>([])
 
+/** 当前战役里画着这张图的棋子、默认棋子图设成它的人物。 */
+const tokenPlaces = ref<TokenUsage[]>([]), tokenPersons = ref<Array<{ id: string; name: string }>>([])
 interface Row { label: string; id?: string; owner?: string; count: number }
 const group = (kind: string): Row[] => report.value?.groups.find((g) => g.kind === kind)?.holders ?? []
 const mine = computed(() => campaign.owner?.ownerKey ?? '')
@@ -46,8 +52,11 @@ const otherSettings = computed(() => group('settings').filter((r) => !r.label.in
 
 /** 当前打开的这张地图上，用到这份文件的点（能定位的只有这些）。 */
 function scanMap(hash: string | null): void {
-  objects.value = []; tilePlaces.value = []
+  objects.value = []; tilePlaces.value = []; tokenPlaces.value = []; tokenPersons.value = []
   if (!hash) return
+  const found = tokenImageUsages(map.wholeMap, (campaign.workspace?.data.kernel as { actors?: PersonImage[] } | undefined)?.actors ?? [], hash)
+  tokenPlaces.value = map.local?.sight === 'limited' ? found.tokens.filter((t) => !tokenFlags(tokens.spot(t.scene, t.id)?.token).secret) : found.tokens
+  tokenPersons.value = found.persons
   try { tilePlaces.value = tileUsages(map.scenes as never, { limited: map.local?.sight === 'limited' }).filter((u) => assetHashOf(u.src) === hash).flatMap((u) => u.places) } catch { tilePlaces.value = [] }
   try {
     for (const layer of map.allLayers) for (const f of layer.features) {
@@ -84,6 +93,13 @@ function locateTile(p: { scene: string; level: string; firstId: string }): void 
     if (t) { const c = tileCorners(t); map.focusOn({ x: (c[0]![0] + c[2]![0]) / 2, y: (c[0]![1] + c[2]![1]) / 2 }) }
   }, true)
 }
+function locateToken(t: TokenUsage): void {
+  modal.closeThen(async () => {
+    ui.go('map')
+    if (map.current?._id !== t.scene) await map.open(t.scene)
+    map.openThing(`tokens:${t.id}`)
+  }, true)
+}
 function locate(o: { key: string; scene?: string }): void {
   modal.closeThen(async () => {
     ui.go('map')
@@ -116,8 +132,10 @@ const title = computed(() => (report.value?.hash ? `这份文件用在 ${total.v
       <section class="as-usage__sec"><h4>当前战役（{{ current.reduce((n, r) => n + r.count, 0) }}）</h4>
         <ul v-if="objects.length"><li v-for="o in objects" :key="o.key"><span>图层{{ o.layer ? `「${o.layer}」` : '' }} · 对象「{{ o.name }}」图标</span><button class="trpg-btn trpg-btn--small" type="button" data-testid="usage-locate" @click="locate(o)">定位</button></li></ul>
         <ul v-if="tilePlaces.length" data-testid="usage-tiles"><li v-for="p in tilePlaces" :key="`${p.scene}:${p.level}`"><span>地图「{{ p.sceneName || '未命名' }}」{{ p.levelName ? ` · ${p.levelName}` : '' }} · 图块 {{ p.count }} 件</span><button class="trpg-btn trpg-btn--small" type="button" data-testid="usage-locate-tile" @click="locateTile(p)">定位</button></li></ul>
-        <p v-if="current.length" class="as-edit__hint">{{ objects.length || tilePlaces.length ? '这里列的是这份战役当前地图数据里查到的对象；其余的（存档里的旧数据）只能查到「用到了」。' : '在这份战役数据里用到了；具体在哪张地图，要打开那张地图才能看。' }}</p>
-        <p v-else-if="!objects.length && !tilePlaces.length" class="as-edit__hint">没有</p>
+        <ul v-if="tokenPlaces.length" data-testid="usage-tokens"><li v-for="t in tokenPlaces" :key="`${t.scene}:${t.id}`"><span>地图「{{ t.sceneName }}」 · 棋子「{{ t.name }}」{{ t.folded ? '（收在队伍里）' : '' }}</span><button v-if="!t.folded" class="trpg-btn trpg-btn--small" type="button" data-testid="usage-locate-token" @click="locateToken(t)">定位</button></li></ul>
+        <ul v-if="tokenPersons.length" data-testid="usage-token-persons"><li v-for="p in tokenPersons" :key="p.id"><span>人物「{{ p.name }}」的默认棋子图</span></li></ul>
+        <p v-if="current.length" class="as-edit__hint">{{ objects.length || tilePlaces.length || tokenPlaces.length || tokenPersons.length ? '这里列的是这份战役当前地图数据里查到的对象；其余的（存档里的旧数据）只能查到「用到了」。' : '在这份战役数据里用到了；具体在哪张地图，要打开那张地图才能看。' }}</p>
+        <p v-else-if="!objects.length && !tilePlaces.length && !tokenPlaces.length && !tokenPersons.length" class="as-edit__hint">没有</p>
       </section>
       <section v-if="otherWorkspace.length" class="as-usage__sec"><h4>别的战役的当前数据（{{ otherWorkspace.length }}）</h4><ul><li v-for="r in otherWorkspace" :key="r.label"><span>{{ r.label }}</span></li></ul></section>
       <section v-if="saveRows.length" class="as-usage__sec"><h4>其他存档（{{ saveRows.length }}）</h4>
