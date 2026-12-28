@@ -32,6 +32,9 @@ const ITEM_ADVANCED: CardSection = { ...ADVANCED, quick: [], always: ALWAYS }
 const damagePaths = (base: string, types = true): string[] => ['number', 'denomination', 'bonus', ...(types ? ['types'] : []), 'modifiers', 'custom.enabled', 'custom.formula'].map((k) => `${base}.${k}`)
 const damageRow = (base: string, label: string): { label: string; paths: string[] } => ({ label, paths: [`${base}.number`, `${base}.denomination`, `${base}.bonus`] })
 
+/** 物品卡详情 / 自定义物品小窗：这几格一变就重新取字段表（相对 system 的路径）。 */
+export const DETAIL_STRUCTURAL = ['type.value', 'properties', 'damage.base.custom.enabled', 'damage.versatile.custom.enabled']
+
 export const DETAIL_SECTIONS: Record<string, CardSection[]> = {
   weapon: [
     itemSection({ title: '武器', paths: ['type.value', 'type.baseItem', 'proficient', 'mastery', 'properties'], quick: ['type.baseItem', 'properties'] }),

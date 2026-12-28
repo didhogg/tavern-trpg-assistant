@@ -21,7 +21,7 @@ import HeldPane from '../map-next/object/HeldPane.vue'
 import TabRow from '../map-next/object/TabRow.vue'
 import { useHeld, type HeldPage } from '../map-next/object/use-held'
 import { itemLeave } from './item-leave'
-import { HEAD_PATHS, KIND_COUNTER, KIND_NOUN, itemTabs, visibleSections, type HeadKey, type ItemTab } from './item-card-spec'
+import { DETAIL_STRUCTURAL, HEAD_PATHS, KIND_COUNTER, KIND_NOUN, itemTabs, visibleSections, type HeadKey, type ItemTab } from './item-card-spec'
 
 const props = defineProps<{ itemId: string; startTab?: ItemTab }>()
 const person = usePersonStore()
@@ -47,6 +47,8 @@ const pending = computed(() => headEdits.value.length + (nameChanged.value ? 1 :
 
 const type = computed(() => String(item.value?.type ?? ''))
 const sections = computed(() => visibleSections(type.value, s.value, person.sheet?.view?.base?.itemContext?.[props.itemId]))
+/** 改了细分类 / 属性 / 自定义伤害：把界面上还没保存的值交给后端内存副本重取字段表（不写存档）。 */
+const restructure = (system: Record<string, unknown>) => person.itemDraftFields({ itemId: props.itemId }, system)
 /** 这一类物品有哪几个页签（登记表 item-card-spec.ts ITEM_TABS）。 */
 const tabs = computed(() => itemTabs(type.value))
 const TAB_NAMES: Record<ItemTab, string> = { desc: '说明', detail: '详情', acts: '活动', effects: '效果' }
@@ -147,7 +149,7 @@ onBeforeUnmount(() => { if (itemLeave.get(props.itemId) === leave) itemLeave.del
         </section>
         <section v-show="tab === 'detail'" role="tabpanel" data-testid="ic-detail">
           <p v-if="kind" class="ps-drawer-note ic-kind" data-testid="ic-kind">这{{ KIND_COUNTER[type] ?? '件' }}{{ KIND_NOUN[type] ?? '物品' }}属于「{{ kind }}」类，这里只列这一类才有的设置。</p>
-          <FieldEditor v-if="sections.length" ref="detailEd" embedded :target="{ itemId, path: 'system' }" :title="shown" :sections="sections" />
+          <FieldEditor v-if="sections.length" ref="detailEd" embedded :target="{ itemId, path: 'system' }" :title="shown" :sections="sections" :structural="DETAIL_STRUCTURAL" :restructure="restructure" />
           <p v-else class="ps-drawer-note">这一类物品没有可调的详情字段。</p>
         </section>
         <section v-if="tabs.includes('acts')" v-show="tab === 'acts'" role="tabpanel">
