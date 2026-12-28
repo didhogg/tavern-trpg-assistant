@@ -1,4 +1,3 @@
-import { useMapTokensStore } from './map-tokens'
 import { useRelPeopleStore } from './rel-people'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
@@ -272,15 +271,8 @@ export const useRosterStore = defineStore('people', () => {
   const move = (ids: string[], category: CategoryId) => run(`已把${nameOf(ids)}移到${CATEGORIES.find((c) => c.id === category)?.label}`, 1, async (k) => { await backend().adjust(k, ids, { category }) })
   const pin = (ids: string[], on: boolean) => run(`${on ? '已置顶' : '已取消置顶'}${nameOf(ids)}`, 1, async (k) => { await backend().adjust(k, ids, { pinned: on ? true : null }) })
   async function trashed(ids: string[], on: boolean): Promise<boolean> {
-    const loosen = on ? await tokensOfRemoved(ids) : null
-    if (on && !loosen) return false
     const ok = await run(`${on ? '已删除' : '已恢复'}${nameOf(ids)}${on ? '（可在回收站找回）' : ''}`, 1, async (k) => { await backend().adjust(k, ids, { trashed: on ? true : null }) })
-    if (ok) await loosen?.()
     return ok
-  }
-  /** 人要没了：先记下他棋子该留的状态；读不出来就先不删。 */
-  async function tokensOfRemoved(ids: string[]): Promise<(() => Promise<void>) | null> {
-    try { return await useMapTokensStore().beforeRemovePeople(ids) } catch (e) { toast.error(`没读出棋子要留的状态，这次没有删：${e instanceof Error ? e.message : String(e)}`); return null }
   }
   const commitGroup = (message: string, action: (key: string) => Promise<void>) => run(message, 1, action)
 
@@ -347,10 +339,8 @@ export const useRosterStore = defineStore('people', () => {
   async function purge(ids: string[], opts: { withNotes?: boolean } = {}): Promise<boolean> {
     const yes = await askConfirm({ title: '彻底删除', message: `彻底删除${nameOf(ids)}？删除后不在回收站里，只能用提示条的「撤销」马上找回。`, confirmLabel: '彻底删除', danger: true })
     if (!yes) return false
-    const loosen = await tokensOfRemoved(ids)
-    if (!loosen) return false
     const cut = useRelPeopleStore().before(ids, opts), ok = await run(`已彻底删除${nameOf(ids)}`, 1, async (k) => { await backend().purge(k, ids); selected.value = [] })
-    if (ok) { await loosen(); cut() }
+    if (ok) cut()
     return ok
   }
 

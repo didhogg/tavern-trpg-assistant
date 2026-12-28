@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { useMapTokensStore } from './map-tokens'
 import { computed, ref, shallowRef } from 'vue'
 import { isQuotaError, QUOTA_MESSAGE, TrpgError } from '../core/errors'
 import type { OwnerInfo } from '../core/ids'
@@ -14,6 +15,10 @@ const PERSIST_DELAY = 500
 const RETRY_DELAY = 10_000
 
 /** 当前战役的状态入口：界面只读这里的状态、只调这里的 action（U2 §3）。 */
+type KernelPerson = { id: string; adjustments?: Record<string, unknown> }
+const actorsOf = (ws: Workspace | null): KernelPerson[] => (ws?.data.kernel as { actors?: KernelPerson[] } | undefined)?.actors ?? []
+const standing = (a: KernelPerson): boolean => a.adjustments?.trashed !== true
+
 export const useCampaignStore = defineStore('campaign', () => {
   let services: Services | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -81,6 +86,12 @@ export const useCampaignStore = defineStore('campaign', () => {
     }, changedContext ? 0 : 400)
   }
 
+  /** 打开战役、读档、切分支之后：图上有写着人物的棋子才去核一遍。 */
+  function settleOnOpen(): void {
+    const map = workspace.value?.data.map
+    if (!readOnly.value && map && JSON.stringify(map).includes('"personId"')) void useMapTokensStore().settleGonePeople()
+  }
+
   /** 当前存档的名称等信息（页头芯片与存档抽屉显示）。 */
   async function refreshCurrentSave(): Promise<void> {
     const seq = ++adoptSeq
@@ -100,6 +111,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     readOnly.value = s.lock.readOnly
     adoptDisk(who ? await s.campaign.getWorkspace(who.ownerKey) : null)
     ready.value = true
+    settleOnOpen()
   }
 
   /** 切换聊天后换成另一个归属的当前数据（先把未写入的改动写掉）。 */
@@ -112,6 +124,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     owner.value = who
     adoptDisk(next)
     contextVersion.value++
+    settleOnOpen()
   }
 
   async function flush(): Promise<void> {
@@ -239,6 +252,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     await flush()
     const result = await svc().campaign.branch(owner.value.ownerKey, name)
     adopt(result.workspace)
+    settleOnOpen()
     return result.save
   }
 
@@ -248,6 +262,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     await flush()
     adopt(await svc().campaign.loadSave(owner.value, saveId, opts))
     contextVersion.value++
+    settleOnOpen()
   }
 
   /** 只读地查看（预览启用或停用的结果）：先把未写入的改动写掉，保证看到的是最新数据。 */
@@ -271,6 +286,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     const run = writes.then(async () => {
       await flush()
       if (contextVersion.value !== version) throw new TrpgError('E_REVISION_CONFLICT', '战役已切换，请重试')
+      const before = actorsOf(workspace.value)
       let committed: { workspace?: Workspace; clean?: boolean } | undefined
       try {
         const result = await action(key)
@@ -279,7 +295,12 @@ export const useCampaignStore = defineStore('campaign', () => {
       } finally {
         if (contextVersion.value === version && !pendingData) {
           const current = committed?.workspace?.ownerKey === key ? committed.workspace : await svc().campaign.getWorkspace(key)
-          if (contextVersion.value === version && !pendingData) adopt(current, committed?.clean ? false : undefined)
+          if (contextVersion.value === version && !pendingData) {
+            adopt(current, committed?.clean ? false : undefined)
+            // 人物少了（撤销、回退、进回收站、彻底删除都经过这里）：他的棋子变独立。不在本次排队里等地图写入
+            const alive = new Set(actorsOf(workspace.value).filter(standing).map((a) => a.id))
+            if (before.filter(standing).some((a) => !alive.has(a.id))) void useMapTokensStore().settleGonePeople(before)
+          }
         }
       }
     })

@@ -107,6 +107,7 @@ import { readNoteLinks } from '../core/map/note-links'
 import { OBJECT_KEYS, embeddedIndex, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
 import { applyLinkPatch, detached, freePersons, type LinkPatch } from '../core/map/token-data'
 import { personOf } from '../core/map/party-effective'
+import { settleLostPeople, type GonePerson } from '../core/map/token-gone'
 import { isTrashed, useRosterStore } from './roster'
 import { useMapTokensStore } from './map-tokens'
 import { emptyHistory, groupOf, pushStep, redoStep, rewriteHistory, splitsOf, undoStep, type DrawHistory, type DrawStep, type DrawTarget } from '../core/map/draw-history'
@@ -154,7 +155,27 @@ export const useMapStore = defineStore('map', () => {
   // 底本版本 + 本分支修正 + 本分支新建 → 地图块（P8-L0 §3）；没引用底本的旧存档原样交回，和以前一模一样
   const composition = computed(() => composeMap(stored.value, lib.lookup))
   watch(() => refsOf(stored.value).map((r) => r.version).join('|'), () => { void lib.ensure(refsOf(stored.value).map((r) => r.version)) }, { immediate: true })
-  const composed = computed(() => (stored.value === undefined ? undefined : composition.value.block))
+  /** 人物已经没了的棋子：只读窗口不写，画面上照样当独立棋子。 */
+  const composed = computed(() => {
+    if (stored.value === undefined) return undefined
+    const block = composition.value.block
+    return campaign.readOnly && space.value === 'campaign' ? settleLostPeople(block, goneNow).map : block
+  })
+  const goneNow = (personId: string): GonePerson | null => {
+    const tokens = useMapTokensStore()
+    return tokens.personAlive(personId) ? null : { state: tokens.stateFor(personId) }
+  }
+  /** 把战役地图里没了的人的棋子改成独立的（stores/map-tokens.ts settleGonePeople）：直接写，不进撤销历史。交回改没改。 */
+  async function settlePeople(gone: (personId: string) => GonePerson | null): Promise<boolean> {
+    if (campaign.readOnly || !campaign.workspace) return false
+    const missing = refsOf(campaign.workspace.data.map as Record<string, unknown> | undefined).map((r) => r.version).filter((v) => !lib.lookup(v))
+    if (missing.length) await lib.ensure(missing)
+    const data = campaign.workspace?.data
+    if (!data?.map) return false
+    const out = settleLostPeople(composeMap(data.map as Record<string, unknown>, lib.lookup).block, gone)
+    if (out.changed) campaign.updateData((d) => ({ ...d, map: splitMap(out.map, lib.lookup, patchesOf(d.map)) }))
+    return out.changed
+  }
   const sourceLayers = computed(() => composed.value?.layers)
   const sourceJournal = computed(() => composed.value?.journal)
   // 浏览旧图不写存档，第一次地图改动才一起落盘。
@@ -2665,7 +2686,7 @@ export const useMapStore = defineStore('map', () => {
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasListManual, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, versionLoss, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
-    adoptMissingAsBlank, readMapPackage, placeMapPackage, packageAgain, placeAll, discardFresh, settleFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, writeParty, locateParty, focusOn, search, canSetParent: canParent,
+    adoptMissingAsBlank, readMapPackage, placeMapPackage, packageAgain, placeAll, discardFresh, settleFresh, docsContent, deleteImpact, remove, shelfSave, settlePeople, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, writeParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, paneTop, areasAround, goTo, sceneOfLayer, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, moveMapFolder, removeMapFolder, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     noteBooks: noteBooksNow, booksHere, placeBook: bookApi.placeBook, bookAgain: bookApi.bookAgain, beforeImport, ...noteApi, saidColumns: origins.saidColumns, originsSettled: origins.originsSettled, originUrlsOf: origins.originUrlsOf, wikiSources: origins.wikiSources, setSourceWikiBase: src.setSourceWikiBase, packExtrasOf: src.packExtrasOf, packRecords: src.packRecords, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, sceneObjects, thingsOf, thingState, objectRef, legacyRefs, facesOf, sceneObject, openSceneObject, openThing, pickedThing, objectItems, paneOf, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,

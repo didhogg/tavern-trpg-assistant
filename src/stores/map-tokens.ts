@@ -11,6 +11,8 @@ import { sceneRectOf } from '../core/map/scene-frame'
 import { clampPlacement, snapPlacement, tokenFootprint } from '../core/map/space-place'
 import { bringHere, fold, gatherAll, markerOf, mergeTeam, personOf, tokenCentre, placeTeam, renameTeam, splitTeam, takeOut, teamState, teamsOf, unfold, type PartyChange, type Team, type Where } from '../core/map/party-effective'
 import { allTokens, assertPersonFree, attached, detached, findPersonToken, moveLinks, newToken, numberedName, tokenFlags, tokenRef, shownTokenName, withTokenFlags, type TokenAppearance, type TokenDoc, type TokenRuntime, type TokenSpot, type TokenTrpgFlags } from '../core/map/token-data'
+import type { GonePerson } from '../core/map/token-gone'
+import { shownAvatar } from '../ui/person/avatar/portrait'
 import { editsOfRuntime, runtimeOfPerson } from '../core/map/token-state'
 import { applyRuntimeEdits, runtimeSheet } from '../core/map/token-status'
 import { systemTokens } from '../rules/system-modules'
@@ -50,11 +52,25 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   const personAlive = (actorId: string): boolean => actorsNow()?.some((a) => a.id === actorId && a.adjustments?.trashed !== true) ?? true
   const personName = (actorId: string): string | undefined => actorsNow()?.find((a) => a.id === actorId)?.name || rowOf(actorId)?.name || undefined
   const nameOf = (token: unknown): string => shownTokenName(token, personName)
-  /** 删人之前记下的状态；撤销把他的棋子带回来时用。 */
-  const lastState = new Map<string, TokenRuntime>()
-  function stateFor(actorId: string): TokenRuntime {
-    const hp = rowOf(actorId)?.hp
-    return lastState.get(actorId) ?? (hp?.max ? { hp: { value: hp.value ?? 0, max: hp.max } } : {})
+  // ───────── 人物没了的唯一收口（返工 §5.1） ─────────
+  /** 没了的人当时什么样：撤销旧的地图步骤把他的棋子带回来时也用这一份。 */
+  const gone = new Map<string, GonePerson>()
+  function personThen(actorId: string, before: readonly Actor[] | undefined): GonePerson {
+    const actor = before?.find((a) => a.id === actorId) ?? actorsNow()?.find((a) => a.id === actorId), row = rowOf(actorId)
+    const src = shownAvatar(row?.img)
+    return { state: runtimeOfPerson(actor, row), ...(actor?.name || row?.name ? { name: actor?.name || row!.name } : {}), ...(src ? { src } : {}) }
+  }
+  const stateFor = (actorId: string): TokenRuntime => (gone.get(actorId) ?? personThen(actorId, undefined)).state
+  /**
+   * 写着 personId、而这个人不在名单里或在回收站的棋子（含收着的）变成独立的。一次写完，不进地图撤销历史。
+   * before = 这次写入之前的名单（当时的状态从那里取）；读档时没有。campaign 在写完、读档、打开战役之后调，别处不许自己接。
+   */
+  function settleGonePeople(before?: readonly Actor[]): Promise<void> {
+    // 同步记下没了的人当时什么样，晚一点读就没了
+    for (const a of before ?? []) if (a.adjustments?.trashed !== true && !personAlive(a.id)) gone.set(a.id, personThen(a.id, before))
+    return map.settlePeople((personId) => (personAlive(personId) ? null : gone.get(personId) ?? personThen(personId, before)))
+      .then((changed) => { if (changed) toast.info('原人物已移除，它的棋子留在图上，不再同步') })
+      .catch((e: unknown) => { toast.error(`人物没了的棋子没处理好：${said(e)}`) })
   }
   const spot = (scene: string, id: string): TokenSpot | null => allTokens(map.wholeMap).find((s) => !s.folded && s.scene === scene && s.token._id === id) ?? null
   function must(scene: string, id: string): TokenDoc {
@@ -407,33 +423,5 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     ]
   }
 
-  /**
-   * 人物进回收站 / 彻底删除之前调：先取当前状态；交回的函数在删成之后调，把那枚棋子变成独立的（外观、位置、当前状态留着）。
-   * 取状态失败就抛错，棋子不动。恢复人物不会反向覆盖这枚棋子。
-   */
-  async function beforeRemovePeople(actorIds: readonly string[]): Promise<() => Promise<void>> {
-    const found: Array<{ spot: TokenSpot; state: TokenRuntime }> = []
-    for (const actorId of actorIds) {
-      const s = findPersonToken(map.wholeMap, actorId)
-      if (!s) continue
-      const state = personState(actorId)
-      lastState.set(actorId, state)
-      found.push({ spot: s, state })
-    }
-    return async () => {
-      const stowed = found.filter((f) => f.spot.folded)
-      if (stowed.length) {
-        const out = takeOut(map.wholeMap, stowed.map((f) => tokenFlags(f.spot.token).personId!))
-        out.tokens = out.tokens.map((c) => { const f = stowed.find((x) => x.spot.token._id === c.id); return f && c.token ? { ...c, token: { ...detached(c.token, f.state), name: nameOf(f.spot.token) } } : c })
-        try { await map.writeParty(out) } catch (e) { toast.error(`收着的棋子没放出来：${said(e)}`) }
-      }
-      for (const { spot: s, state } of found.filter((f) => !f.spot.folded)) {
-        const now = spot(s.scene, s.token._id)?.token ?? s.token
-        await commit(null, [{ scene: s.scene, id: s.token._id, token: { ...detached(now, state), name: nameOf(s.token) } }])
-      }
-      if (found.length) toast.info(`原人物已移除，它的棋子留在图上，不再同步`)
-    }
-  }
-
-  return { personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, stateFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, hpOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, beforeRemovePeople }
+  return { personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, stateFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, hpOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
 })

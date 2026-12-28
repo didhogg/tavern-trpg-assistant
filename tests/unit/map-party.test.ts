@@ -171,18 +171,6 @@ describe('队伍的不变量', () => {
     await vi.waitFor(() => expect(t.on(A).map((x) => tokenFlags(x).personId)).toEqual(['p2']), { timeout: 8000 })
     expect(markerOf(t.raw(), PARTY)!.folded).toHaveLength(3)
   })
-  it('收着的人进回收站：棋子放出来变独立，撤销不绑回去', async () => {
-    const t = await placed()
-    await t.tokens.foldTeam(PARTY)
-    vi.spyOn((await import('../../src/stores/status-service')).useStatusService(), 'read').mockResolvedValue({ system: {}, effects: [], shellRows: { effects: [] }, flags: {} } as never)
-    const after = await t.tokens.beforeRemovePeople(['p1'])
-    t.b.campaign.updateData((d: any) => ({ ...d, kernel: { ...d.kernel, actors: d.kernel.actors.map((a: any) => (a.id === 'p1' ? { ...a, adjustments: { trashed: true } } : a)) } }))
-    await after()
-    expect(markerOf(t.raw(), PARTY)!.folded).toHaveLength(3)
-    expect(t.on(A).map((x) => [x.name, tokenFlags(x).personId])).toEqual([['名-p1', undefined]])
-    await t.b.map.undoDraw(); await t.b.map.undoDraw()
-    expect(allTokens(t.raw()).filter((x) => tokenFlags(x.token).personId === 'p1')).toEqual([])
-  })
 })
 
 describe('地图被整张处理时', () => {

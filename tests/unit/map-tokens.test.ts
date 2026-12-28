@@ -98,15 +98,6 @@ describe('和人物卡的关系', () => {
     expect((done as any).taken.token._id).toBe(other)
     expect(t.b.raw().noteLinks).toEqual(links(ID).noteLinks)
   })
-  it('人物要删了：删成以后棋子变独立；没删成（不调回调）棋子不动', async () => {
-    const t = await table()
-    const id = (await t.tokens.placePerson('p1', { x: 150, y: 150 }))!
-    const after = await t.tokens.beforeRemovePeople(['p1'])
-    expect(tokenFlags(t.on(SCENE_A)[0]).personId).toBe('p1')
-    await after()
-    expect(t.on(SCENE_A)[0]._id).toBe(id)
-    expect(tokenFlags(t.on(SCENE_A)[0]).personId).toBeUndefined()
-  })
   it('转人物两种失败：建不出来棋子不变；建出来了绑定失败交回人物编号、不重复建', async () => {
     const t = await table(imported())
     const add = vi.spyOn(t.roster, 'addBlank').mockResolvedValueOnce(null)
@@ -152,8 +143,7 @@ describe('快审返工', () => {
     const t = await table()
     const id = (await t.tokens.placePerson('p1', { x: 150, y: 150 }))!
     await t.tokens.moveTo(SCENE_A, id, { x: 450, y: 150 })
-    const after = await t.tokens.beforeRemovePeople(['p1'])
-    trash(t, 'p1'); await after()
+    trash(t, 'p1'); await t.tokens.settleGonePeople()
     await t.b.map.undoDraw(); await t.b.map.undoDraw()
     expect(tokenFlags(t.on(SCENE_A)[0]).personId).toBeUndefined()
     await t.b.map.redoDraw(); await t.b.map.redoDraw()
