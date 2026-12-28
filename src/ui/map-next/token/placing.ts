@@ -2,7 +2,9 @@
 // 点一下（中窄屏、触屏）= 进「轻点画布放下」一次性状态，放完就退。落位算法只用 map-tokens.placeAt。
 import { shallowRef } from 'vue'
 import type { Pt } from '../../../core/map/grid'
+import { gridOf } from '../../../core/map/grid'
 import { sceneRectOf } from '../../../core/map/scene-frame'
+import { tokenFootprint } from '../../../core/map/space-place'
 import { useMapStore } from '../../../stores/map'
 import { useMapTokensStore } from '../../../stores/map-tokens'
 import type { Stage } from '../canvas/stage'
@@ -19,24 +21,24 @@ export function startDrag(down: PointerEvent, source: PlaceSource, onTap: () => 
   if (down.button > 0) return
   const stage = stageNow.value, map = useMapStore(), tokens = useMapTokensStore(), tools = useMapTools()
   const from = { x: down.clientX, y: down.clientY }
-  let on = false, ghost: ReturnType<typeof pinned> | null = null, box: HTMLElement | null = null
+  let on = false, ghost: ReturnType<typeof pinned> | null = null, el: HTMLElement | null = null
   const inside = (e: PointerEvent): boolean => {
     if (!stage) return false
     const r = stage.host.getBoundingClientRect()
     return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
   }
-  const drop = (): void => { ghost?.remove(); ghost = null; box = null }
+  const drop = (): void => { ghost?.remove(); ghost = null; el = null }
   function draw(e: PointerEvent): void {
     const scene = map.current
     if (!stage || !scene || !inside(e)) { drop(); return }
-    const at = stage.fromScreen(stage.rel(e)), top = tokens.placeAt(scene._id, at, { width: source.size, height: source.size }, tools.snapOn && !e.altKey), frame = sceneRectOf(scene as never)
-    const p = { x: top.x - frame.x, y: top.y - frame.y }, side = source.size * Number((scene as { grid?: { size?: number } }).grid?.size ?? 100) * 2 ** stage.zoom()
+    const at = stage.fromScreen(stage.rel(e)), box = { width: source.size, height: source.size }, foot = tokenFootprint({ x: 0, y: 0, ...box }, gridOf(scene)), top = tokens.placeAt(scene._id, at, box, tools.snapOn && !e.altKey), frame = sceneRectOf(scene as never)
+    const p = { x: top.x - frame.x, y: top.y - frame.y }, k = 2 ** stage.zoom()
     if (!ghost) {
-      box = document.createElement('div'); box.className = 'mn-tok-ghost'; box.dataset.testid = 'map-token-ghost'; box.textContent = [...source.label][0] ?? ''
-      ghost = pinned(stage, box, p, [0, 0])
-      ;(box.parentElement ?? box).style.pointerEvents = 'none'
+      el = document.createElement('div'); el.className = 'mn-tok-ghost'; el.dataset.testid = 'map-token-ghost'; el.textContent = [...source.label][0] ?? ''
+      ghost = pinned(stage, el, p, [0, 0])
+      ;(el.parentElement ?? el).style.pointerEvents = 'none'
     }
-    box!.style.width = `${side}px`; box!.style.height = `${side}px`
+    el!.style.width = `${foot.width * k}px`; el!.style.height = `${foot.height * k}px`
     ghost.move(p)
   }
   const move = (e: PointerEvent): void => {
