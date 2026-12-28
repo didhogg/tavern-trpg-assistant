@@ -11,6 +11,8 @@ export interface TokenLook {
   ring: string | null
   back: string | null
   view?: TokenView
+  /** 图自己的缩放和镜像（官方 texture.scaleX / Y）；都是 1 时不给。 */
+  scale?: [number, number]
   letter: string
   framed: boolean
 }
@@ -33,6 +35,7 @@ export function tokenLook(token: Looked, person?: string | null): TokenLook {
   // 导入原件的图可能是包里的相对路径：照原样画，只把认得出的默认人影当没有
   const own = !appearance && typeof texture === 'string' && !texture.endsWith('mystery-man.svg') && !texture.startsWith('systems/') ? texture : usableImage(texture)
   const src = own || usableImage(person)
+  const fit = (own ? token.texture : {}) as { scaleX?: unknown; scaleY?: unknown }, scale: [number, number] = [Number(fit.scaleX ?? 1) || 1, Number(fit.scaleY ?? 1) || 1]
   const shape = appearance?.shape ?? (appearance || !src ? 'round' : 'none')
   const framed = shape !== 'none'
   return {
@@ -40,6 +43,7 @@ export function tokenLook(token: Looked, person?: string | null): TokenLook {
     ring: framed ? appearance?.ring ?? ringOf(token.disposition) : null,
     back: appearance?.back ?? (framed && !src ? BARE_BACK : null),
     ...(appearance?.view ? { view: appearance.view } : {}),
+    ...(scale[0] !== 1 || scale[1] !== 1 ? { scale } : {}),
     letter: [...String(token.name ?? '')][0] ?? '',
   }
 }

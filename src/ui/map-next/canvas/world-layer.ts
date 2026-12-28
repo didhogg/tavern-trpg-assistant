@@ -52,7 +52,7 @@ export function worldLayer(stage: Stage, images: ObjectImages, resolve: (src: st
             outline(); ctx.clip()
             const at = coverRect(face.naturalWidth, face.naturalHeight, r * 2, r * 2, i.face!.view)
             ctx.translate(at.x + at.width / 2, at.y + at.height / 2)
-            ctx.scale(Math.sign(art.scaleX ?? 1) || 1, Math.sign(art.scaleY ?? 1) || 1)
+            ctx.scale(art.scaleX ?? 1, art.scaleY ?? 1)
             ctx.drawImage(drawn, -at.width / 2, -at.height / 2, at.width, at.height)
           } else {
             // 按原图比例放进格子（fit），再乘贴图缩放

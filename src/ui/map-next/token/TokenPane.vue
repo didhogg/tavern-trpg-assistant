@@ -2,7 +2,7 @@
 // 右栏里的一枚棋子（P8-6A 设计稿 §5.4②）：底部快捷栏能做的这里全能做。没有的数据不占行。
 import { computed, ref } from 'vue'
 import { refKey, type HolderRef } from '../../../core/map/refs'
-import { tokenFlags } from '../../../core/map/token-data'
+import { tokenFlags, type TokenAppearance } from '../../../core/map/token-data'
 import { useMapStore } from '../../../stores/map'
 import { useMapTokensStore } from '../../../stores/map-tokens'
 import { CATEGORIES, useRosterStore } from '../../../stores/roster'
@@ -80,7 +80,8 @@ const rotation = computed(() => Math.round(Number(token.value?.rotation ?? 0)))
 const texture = computed(() => (token.value?.texture ?? {}) as { src?: string; scaleX?: number; scaleY?: number })
 const zoom = computed(() => Math.abs(Number(texture.value.scaleX ?? 1)))
 const look = computed(() => flags.value.appearance ?? {})
-const setLook = (patch: Record<string, unknown>): void => { void tokens.setFlags(props.scene, props.id, '已改外观', { appearance: { ...look.value, ...patch } }) }
+/** 框形、框色、底色：和换皮窗口走同一个动作（记下改之前的样子，「恢复默认」放得回去）。 */
+const setLook = (patch: TokenAppearance): void => { const { base: _b, ...had } = look.value; void tokens.applyLook(props.scene, props.id, { face: { ...had, ...patch }, src: String(texture.value.src ?? '') }) }
 const SIZES = [0.5, 1, 2, 3, 4]
 const RINGS = [{ value: '', label: '按态度' }, { value: '#4f9d5d', label: '绿' }, { value: '#c9574b', label: '红' }, { value: '#c9a13b', label: '黄' }, { value: '#4a7fb5', label: '蓝' }, { value: '#e8e4da', label: '白' }]
 const origin = computed(() => String((token.value?._stats as { compendiumSource?: unknown } | undefined)?.compendiumSource ?? ''))
@@ -126,7 +127,7 @@ const origin = computed(() => String((token.value?._stats as { compendiumSource?
         <label class="mn-tk__row">占格<select class="trpg-input" :value="square ? size : ''" :disabled="ro" data-testid="token-size" @change="tokens.resize(scene, id, Number(($event.target as HTMLSelectElement).value))"><option v-if="!square" value="" disabled>{{ size }}×{{ tall }}</option><option v-for="n in SIZES.includes(size) || !square ? SIZES : [...SIZES, size]" :key="n" :value="n">{{ n }}×{{ n }}</option></select></label>
         <label class="mn-tk__row">图片缩放<input type="range" min="0.5" max="2.5" step="0.05" :value="zoom" :disabled="ro" @change="set('已缩放图片', { texture: { ...texture, scaleX: Number(($event.target as HTMLInputElement).value) * Math.sign(texture.scaleX || 1), scaleY: Number(($event.target as HTMLInputElement).value) * Math.sign(texture.scaleY || 1) } })"></label>
         <label class="mn-tk__row">朝向<input class="trpg-input" type="number" min="0" max="359" step="15" :value="rotation" :disabled="ro" data-testid="token-rotation" @change="set('已转向', { rotation: ((Number(($event.target as HTMLInputElement).value) % 360) + 360) % 360 })"></label>
-        <div class="mn-tk__row">框形<Segmented :model-value="look.shape ?? 'round'" label="框形" :options="[{ value: 'round', label: '圆' }, { value: 'square', label: '方' }, { value: 'none', label: '无框' }]" @update:model-value="setLook({ shape: $event })" /></div>
+        <div class="mn-tk__row">框形<Segmented :model-value="token ? tokens.lookOf(token).shape : 'round'" label="框形" :options="[{ value: 'round', label: '圆' }, { value: 'square', label: '方' }, { value: 'none', label: '无框' }]" @update:model-value="setLook({ shape: $event as 'round' })" /></div>
         <label class="mn-tk__row">态度<select class="trpg-input" :value="Number(token.disposition ?? 0)" :disabled="ro" @change="set('已改态度', { disposition: Number(($event.target as HTMLSelectElement).value) })"><option :value="1">友善</option><option :value="0">中立</option><option :value="-1">敌对</option><option :value="-2">未知</option></select></label>
         <label class="mn-tk__row">框色<select class="trpg-input" :value="look.ring ?? ''" :disabled="ro" @change="setLook({ ring: ($event.target as HTMLSelectElement).value || null })"><option v-for="c in RINGS" :key="c.value" :value="c.value">{{ c.label }}</option></select></label>
         <label class="mn-tk__row">不透明度<input type="range" min="0.2" max="1" step="0.05" :value="Number(token.alpha ?? 1)" :disabled="ro" @change="set('已改透明度', { alpha: Number(($event.target as HTMLInputElement).value) })"></label>

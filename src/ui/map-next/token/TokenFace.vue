@@ -18,10 +18,11 @@ const box = computed(() => ({
   color: letter.value && props.look.framed ? '#fff' : undefined,
 }))
 const art = computed(() => {
-  if (!props.look.framed) return { objectFit: 'contain' as const }
+  const transform = props.look.scale ? `scale(${props.look.scale[0]}, ${props.look.scale[1]})` : undefined
+  if (!props.look.framed) return { objectFit: 'contain' as const, transform }
   if (!size.value) return { visibility: 'hidden' as const }
   const at = coverRect(size.value.w, size.value.h, 100, 100, props.look.view)
-  return { position: 'absolute' as const, left: `${50 + at.x}%`, top: `${50 + at.y}%`, width: `${at.width}%`, height: `${at.height}%`, maxWidth: 'none' }
+  return { position: 'absolute' as const, left: `${50 + at.x}%`, top: `${50 + at.y}%`, width: `${at.width}%`, height: `${at.height}%`, maxWidth: 'none', transform }
 })
 </script>
 
