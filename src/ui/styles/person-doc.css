@@ -121,13 +121,20 @@
 /* 背包页顶部：钱币 + 同调一行、添加一行（驾驶员 12-06 B1，顺序：工具条 → 钱币同调 → 添加 → 负重 → 表） */
 /* 页签右上角的 AI 眼睛没开时是空的，不占位（不然第一张卡比下面窄 8px） */
 .ps-tab-ai:empty { display: none; }
-/* 背包顶部状态卡（第 2 批 §6）： Container 查询按人物内容区宽度；默认窄排、>=760 宽排。 */
+/* 背包顶部状态卡（第 2 批 §6）： 永远两行——钱币 + 管理、负重 + 同调（驾驶员 12-29：窄了也不许按钮单独夹在两块中间）；窄时钱币框变小、管理只留图标，按人物内容区宽度变。 */
 .ps-bag-top { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--bg-sunk); }
-.ps-top-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); min-width: 0; }
-.ps-top-coins .ps-coins { flex: 1 1 100%; }
-.ps-top-coins .ps-coin-manage { margin-left: auto; }
-.ps-top-load .ps-enc { flex: 1 1 100%; margin: 0; padding: 0; border: 0; background: none; }
-.ps-top-load .ps-attune-btn { margin-left: auto; }
+.ps-top-row { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.ps-top-coins .ps-coins { flex: 1 1 auto; min-width: 0; gap: var(--sp-1) var(--sp-2); }
+/* 钱币框按数字长短分宽度，大数字不截 */
+.ps-top-coins .ps-coin { flex: 1 1 auto; }
+.ps-top-coins .ps-num-in { flex: 1 0 auto; width: calc(var(--len, 1) * 1ch + 12px); min-width: 32px; max-width: 5.6em; padding-inline: 1px; }
+.ps-top-coins .ps-coin-manage { flex: none; margin-left: auto; padding-inline: var(--sp-1); }
+.ps-coin-manage__text { display: none; }
+.ps-top-load .ps-enc { flex: 1 1 auto; min-width: 0; gap: var(--sp-2); margin: 0; padding: 0; border: 0; background: none; }
+.ps-top-load .ps-enc-bar { min-width: 40px; }
+.ps-top-load .ps-attune-btn { flex: none; margin-left: auto; padding-inline: var(--sp-1); white-space: nowrap; }
+.ps-top-load .ps-enc + .ps-attune-btn { position: relative; margin-left: var(--sp-2); }
+.ps-top-load .ps-enc + .ps-attune-btn::before { content: ''; position: absolute; left: calc(var(--sp-2) * -1); top: 20%; bottom: 20%; width: 1px; background: var(--line); }
 .ps-coin small { white-space: nowrap; }
 .ps-attune-btn { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .ps-attune-btn[data-over] { color: var(--danger-text); }
@@ -140,12 +147,20 @@
 .ps-bag-break { flex-basis: 100%; height: 0; }
 .ps-enc-tick { position: absolute; top: -1px; bottom: -1px; width: 10px; margin-left: -5px; display: grid; place-items: center; pointer-events: auto; }
 .ps-enc-tick::after { content: ''; width: 2px; height: 100%; background: var(--text2); opacity: .75; }
-@container pstab (max-width: 430px) { .ps-top-coins .ps-coins { gap: var(--sp-1) 6px; } .ps-top-coins .ps-num-in { width: 46px; padding-inline: 2px; } }
+/* 手机宽度：币名放到数字上面，五种还是一排 */
+@container pstab (max-width: 420px) {
+  .ps-top-coins .ps-coins { gap: var(--sp-1); }
+  .ps-top-coins .ps-coin { flex-direction: column; align-items: stretch; gap: 0; text-align: center; }
+  .ps-top-coins .ps-coin-manage { align-self: end; }
+}
+@container pstab (min-width: 600px) {
+  .ps-coin-manage__text { display: inline; }
+  .ps-top-coins .ps-coin { flex: 0 1 auto; }
+  .ps-top-coins .ps-num-in { flex: none; min-width: 4.6em; }
+  .ps-top-row { gap: var(--sp-3); }
+}
 @container pstab (min-width: 760px) {
   .ps-bag .dt-bar > .dt-search { flex: 1 1 200px; max-width: none; }
-  .ps-top-row { flex-wrap: nowrap; }
-  .ps-top-coins .ps-coins { flex: 0 1 auto; }
-  .ps-top-load .ps-enc { flex: 1 1 auto; }
 }
 .cur-list { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--sp-2); }
 .cur-list li { display: flex; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-sm); }
