@@ -246,6 +246,8 @@
 .tp-tri[data-state='include'] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .tp-tri[data-state='exclude'] { border-color: var(--danger-line); color: var(--danger-text); background: var(--danger-bg); }
 .tp-dir { flex: none; }
+.tp-sort-cell { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.tp-sort-cell > :first-child { flex: 1 1 auto; min-width: 0; }
 .tp-filter-err { margin: 0; color: var(--danger-text); font-size: var(--fs-xs); }
 .tp-filter-note { margin: 0; color: var(--text2); font-size: var(--fs-xs); }
 .tp-empty-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

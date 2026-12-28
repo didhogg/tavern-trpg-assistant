@@ -66,7 +66,7 @@ export function rarityInfo(raw: unknown, rarityNames: Record<string, string>): R
   if (lower === 'varies') return { key: 'varies', label: '不定', rank: specialBefore }
   if (lower === 'unknown (magic)' || lower === 'unknown(magic)' || text === '未知（魔法）' || text === '未知(魔法)') return { key: 'unknownMagic', label: '未知（魔法）', rank: specialBefore + 1 }
   if (lower === 'unknown' || text === '未知') return { key: 'unknown', label: '未知', rank: specialBefore + 2 }
-  const own = byNorm.get(normalizeKey(text))
+  const own = byNorm.get(normalizeKey(text)) ?? official.find((k) => rarityNames[k] === text)
   if (own) return { key: own, label: rarityNames[own] ?? own, rank: official.indexOf(own) }
   return { key: `raw:${text}`, label: text, rank: specialBefore + 4 }
 }

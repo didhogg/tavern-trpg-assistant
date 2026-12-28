@@ -286,8 +286,10 @@ export const usePersonStore = defineStore('person', () => {
   /** 库里这些物品导入后各是哪一类官方物品（背包「＋ 从库添加」按组过滤用）：和 refs 一一对应，读不出的那行是 null。 */
   async function pickKinds(refs: EntryRef[]): Promise<Array<string | null>> {
     const key = ownerKey()
-    if (!key || !refs.length) return refs.map(() => null)
-    try { return await serial(() => app.svc().backend.importFlow.kinds(key, JSON.parse(JSON.stringify(refs)) as EntryRef[]), { background: true }) } catch { return refs.map(() => null) }
+    if (!refs.length) return []
+    if (!key) throw new Error('战役还没打开，物品大类没算出来')
+    // 整批出错照实抛给调用方（item-kinds.ts 写原因、下次再算）；吞成 null 会被当成「算好了」，按大类一筛就一条都没有
+    return await serial(() => app.svc().backend.importFlow.kinds(key, JSON.parse(JSON.stringify(refs)) as EntryRef[]), { background: true })
   }
   /** 降级预览：会收回的物品（已过显示出口）、生命上限 / 总等级前后；只算不存（后端算完按存档退回），没算成 = null。 */
   async function levelPreview(classId: string, delta: number): Promise<{ removed: Array<{ id: string; type: string; name: string }>; hp: { from: number; to: number }; level: { from: number; to: number } } | null> {

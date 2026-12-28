@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 表格工具条（照 Tidy5e shared/ItemsActionBar.svelte）：搜索（× 清除）· 排序（官方 listControls.sorting）· 分组方式（官方 listControls.grouping）
-// · 全部展开 / 收起（ExpandCollapseButton）· 右边插槽放这一页的新建 / 从库里加 · 第二行 官方筛选开关（listControls.filters，判断在小窗官方 _filterChildren）。\n// 第 2 批 §6：actions 插槽紧跟在搜索框后面，只有背包页用它放两个添加按钮；别的页不传，外观不变。
+// · 全部展开 / 收起（ExpandCollapseButton）· 右边插槽放这一页的新建 / 从库里加 · 第二行 官方筛选开关（listControls.filters，判断在小窗官方 _filterChildren）。
+// 第 2 批 §6：actions 插槽紧跟在搜索框后面，只有背包页用它放两个添加按钮；别的页不传，外观不变。
 import { computed, ref } from 'vue'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu from '../../kit/MoreMenu.vue'

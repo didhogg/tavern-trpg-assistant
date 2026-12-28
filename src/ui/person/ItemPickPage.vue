@@ -93,24 +93,16 @@ const isOwned = (r: EntryRef | null | undefined): boolean => !!r && refKeys(r).s
 const ui = useUiStore()
 const scrollEl = ref<HTMLElement | null>(null)
 const wide = computed(() => ui.layout === 'wide')
-/** 组头「＋ 从库添加」带来的分类限制（只看这一组那一类；点「看全部」去掉）。 */
+/** 法术组头「＋ 从库添加」带来的环数限制（点「看全部」去掉）；物品的大类走顶部筛选条。 */
 const scope = ref<PickScope | null>(itemMode.value ? null : (props.scope ?? null))
 const allow = shallowRef<Set<string> | null>(null)
-const scoping = ref(false)
 const { rows, error, q, source, sources, picked, load, shown, current, range, visible, ref_, lib } = usePickList((library) => {
   const prop = addProps(library.rule, props.kind)
   if (!prop) throw new Error(`这个规则没有${WORDS[props.kind].what}类条目`)
   return prop
 }, scrollEl, WORDS[props.kind].what, props.keep, allow, itemMode.value ? arrange : undefined)
-watch([rows, scope], async ([list, sc]) => {
-  if (!list || !sc) { allow.value = null; return }
-  if (sc.level !== undefined) { allow.value = new Set(list.filter((r) => Number((r.row.item as { level?: unknown } | null)?.level) === sc.level).map((r) => pickKey(r.row))); return }
-  if (!sc.kind) { allow.value = null; return }
-  // 物品：库里物品导入后是哪一类官方物品，由作者自己的判断算（后端 pickKinds）；一条都读不出来就不限制（不让列表变空）
-  scoping.value = true
-  const kinds = await person.pickKinds(list.map((r) => r.row.ref))
-  scoping.value = false
-  allow.value = kinds.some((k) => k) ? new Set(list.filter((_, i) => kinds[i] === sc.kind).map((r) => pickKey(r.row))) : null
+watch([rows, scope], ([list, sc]) => {
+  allow.value = list && sc?.level !== undefined ? new Set(list.filter((r) => Number((r.row.item as { level?: unknown } | null)?.level) === sc.level).map((r) => pickKey(r.row))) : null
 }, { immediate: true })
 /** 物品：窗口一开就在后台分批算大类（缓存按战役资料库设置 + library.generation 认）；算好前先列全部。 */
 const itemRows = computed<KindRow[]>(() => (rows.value ?? []).map((r) => ({ key: pickKey(r.row), ref: r.row.ref })))
@@ -247,7 +239,7 @@ const CardPane = markRaw(EntryPage)
         <span>兼职要求</span>
         <button v-for="m in GATE_MODES" :key="m.value" type="button" class="trpg-btn trpg-btn--small" role="radio" :aria-checked="gateMode === m.value" :title="m.tip" :data-testid="`ip-gate-${m.value}`" @click="setGateMode(m.value)">{{ m.label }}</button>
       </div>
-      <p v-if="scope" class="tp-scope" data-testid="ip-scope">{{ scoping ? '正在按分类筛选…' : `只看「${scope.label}」` }}<button type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" data-testid="ip-scope-clear" @click="scope = null">看全部</button></p>
+      <p v-if="scope" class="tp-scope" data-testid="ip-scope">{{ `只看「${scope.label}」` }}<button type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" data-testid="ip-scope-clear" @click="scope = null">看全部</button></p>
       <div v-if="!itemMode" class="lib-filter tp-search">
         <input v-model="q" class="trpg-input" type="search" :placeholder="`搜中英文名（如 ${words.eg}）`" :aria-label="`搜${words.what}的中英文名`" data-autofocus data-testid="ip-search" />
         <SelectField v-if="sources.length > 2" v-model="source" :options="sources" label="按来源筛选" data-testid="ip-source" />

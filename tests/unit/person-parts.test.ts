@@ -66,3 +66,9 @@ it('补读只尝试一次，显示失败原因；不需要读数的页签仍可�
   expect(person.partsReady).toBe(true)
   expect(person.partsError).toBeNull()
 })
+
+it('物品大类整批算失败照实抛出，不吞成一排「算不出」（吞了会被当成算好、按大类筛出空列表）', async () => {
+  setup()
+  vi.spyOn(useAppStore(), 'svc').mockReturnValue({ backend: { importFlow: { kinds: () => Promise.reject(new Error('小窗没开')) } } } as never)
+  await expect(usePersonStore().pickKinds([{ set: 'cn-official', prop: 'item', hash: 'x' }] as never)).rejects.toThrow('小窗没开')
+})

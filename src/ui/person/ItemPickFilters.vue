@@ -34,9 +34,11 @@ const uiValue = (v: string): string => (v === '' ? ALL : v)
 const fromUi = (v: unknown): string => { const s = String(v ?? ''); return s === ALL ? '' : s }
 const subtypeDisplay = computed(() => [{ value: ALL, label: '全部' }, ...props.subtypeOptions.map((o) => ({ value: o.value, label: o.count === undefined ? o.label : `${o.label}（${o.count}）` }))])
 const rarityDisplay = computed(() => [{ value: ALL, label: '全部' }, ...props.rarityOptions.map((o) => ({ value: o.value, label: o.label }))])
-const kindDisplay = computed(() => (props.kindsReady ? props.kindOptions.map((o) => ({ value: uiValue(o.value), label: o.label })) : [{ value: uiValue(filters.value.kind), label: '整理中…' }]))
+/** 大类还不能用时写什么：在算 / 没算出来。 */
+const waiting = computed(() => (props.kindsError ? '没算出来' : '整理中…'))
+const kindDisplay = computed(() => (props.kindsReady ? props.kindOptions.map((o) => ({ value: uiValue(o.value), label: o.label })) : [{ value: uiValue(filters.value.kind), label: waiting.value }]))
 // 当前选中文字自己算出来交给 SelectField：reka 的 SelectValue 在选项/选中值异步变化时不会重算文字，会一直停在“请选择”或旧文字。
-const kindSelected = computed(() => (props.kindsReady ? (props.kindOptions.find((o) => o.value === filters.value.kind)?.label ?? '全部') : '整理中…'))
+const kindSelected = computed(() => (props.kindsReady ? (props.kindOptions.find((o) => o.value === filters.value.kind)?.label ?? '全部') : waiting.value))
 const subtypeSelected = computed(() => {
   if (!filters.value.subtype) return '全部'
   const hit = props.subtypeOptions.find((o) => o.value === filters.value.subtype)
@@ -94,12 +96,11 @@ const triTitle = (key: 'magic' | 'attune'): string => {
           <button class="tp-tri" type="button" :data-state="triState('magic')" :aria-pressed="triState('magic') !== 'any'" :title="triTitle('magic')" data-testid="ip-magic" @click="cycle('magic')"><Icon v-if="triState('magic') === 'include'" name="check" :size="12" /><Icon v-else-if="triState('magic') === 'exclude'" name="minus" :size="12" />魔法</button>
           <button class="tp-tri" type="button" :data-state="triState('attune')" :aria-pressed="triState('attune') !== 'any'" :title="triTitle('attune')" data-testid="ip-attune" @click="cycle('attune')"><Icon v-if="triState('attune') === 'include'" name="check" :size="12" /><Icon v-else-if="triState('attune') === 'exclude'" name="minus" :size="12" />需同调</button>
         </div>
-        <SelectField :model-value="filters.sort" :options="PICK_SORTS" :selected-label="sortSelected" label="排序方式" data-testid="ip-sort" @update:model-value="(v) => patch({ sort: String(v ?? 'name') as PickFilters['sort'] })" />
-        <button class="trpg-icon-btn tp-dir" type="button" :aria-label="filters.desc ? '改为升序' : '改为降序'" :title="filters.desc ? '降序（点了改升序）' : '升序（点了改降序）'" data-testid="ip-sort-dir" @click="patch({ desc: !filters.desc })"><Icon :name="filters.desc ? 'sort-descending' : 'sort-ascending'" :size="16" /></button>
+        <div class="tp-sort-cell"><SelectField :model-value="filters.sort" :options="PICK_SORTS" :selected-label="sortSelected" label="排序方式" data-testid="ip-sort" @update:model-value="(v) => patch({ sort: String(v ?? 'name') as PickFilters['sort'] })" /><button class="trpg-icon-btn tp-dir" type="button" :aria-label="filters.desc ? '改为升序' : '改为降序'" :title="filters.desc ? '降序（点了改升序）' : '升序（点了改降序）'" data-testid="ip-sort-dir" @click="patch({ desc: !filters.desc })"><Icon :name="filters.desc ? 'sort-descending' : 'sort-ascending'" :size="16" /></button></div>
         <button v-if="hasAny" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="ip-clear" @click="emit('clear')">清空筛选</button>
       </div>
     </template>
-    <p v-if="kindsError" class="tp-filter-err" role="alert" data-testid="ip-kind-error">{{ kindsError }}</p>
+    <p v-if="kindsError" class="tp-filter-err" role="alert" data-testid="ip-kind-error">物品大类没算出来（{{ kindsError }}），其他筛选照常用；关掉再打开会重算。</p>
     <p v-else-if="kindsWorking" class="tp-filter-note" role="status" data-testid="ip-kinds-working">正在按大类整理…</p>
   </div>
 </template>

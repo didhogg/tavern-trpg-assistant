@@ -66,6 +66,7 @@ describe('加物品筛选：稀有度与排序', () => {
   it('稀有度转换成官方键与中文名；显示名一样的并成一项；特殊值有中文名', () => {
     expect(rarityInfo('very rare', RARITY)).toMatchObject({ key: 'veryRare', label: '极珍稀' })
     expect(rarityInfo('veryRare', RARITY)).toMatchObject({ key: 'veryRare', label: '极珍稀' })
+    expect(rarityInfo(RARITY.veryRare, RARITY)).toMatchObject({ key: 'veryRare' })
     expect(rarityInfo('none', RARITY).label).toBe('无稀有度')
     expect(rarityInfo('varies', RARITY).label).toBe('不定')
     expect(rarityInfo('unknown', RARITY).label).toBe('未知')
