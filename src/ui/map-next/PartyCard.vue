@@ -51,10 +51,11 @@ const where = computed(() => {
   if (map.party?.point || map.dragPreview) { const c = map.liveChain; if (c.length) return [...c].reverse().join(' › ') }
   return props.mode === 'blank' ? NOT_PLACED_BLANK : NOT_PLACED
 })
-/** 这个编组整个不在当前图：给「带到这里」「去那里」。 */
+/** 这个编组整个在别的图：给「带到这里」「去那里」。一个人都没放过（只剩个坐标标记）按「还没放」算。 */
 const elsewhere = computed(() => {
   const s = state.value, scene = map.current?._id
   if (!scene || s.here.length || (s.marker && s.marker.scene === scene)) return false
+  if (style.value === 'token' && !s.folded.length && !s.away.length) return false
   return s.away.every((x) => x.scene !== scene) && (!!s.marker || s.away.length > 0)
 })
 const nobody = computed(() => state.value.none.length > 0 && !state.value.here.length && !state.value.folded.length && !state.value.away.length)

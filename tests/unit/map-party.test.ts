@@ -223,3 +223,46 @@ describe('地图被整张处理时', () => {
     expect((t.b.data().kernel as any).actors).toHaveLength(5)
   })
 })
+
+describe('删掉图、楼层以后撤销', () => {
+  const noGhost = (t: Awaited<ReturnType<typeof table>>) => {
+    const scenes = new Map<string, any>(t.raw().scenes.map((s: any) => [s._id, s]))
+    for (const p of t.raw().positions) {
+      expect(scenes.has(p.scene)).toBe(true)
+      if (p.level) expect(scenes.get(p.scene).levels.map((l: any) => l._id)).toContain(p.level)
+    }
+  }
+  it('删图：标记不回到没了的图上，收着的人算未放', async () => {
+    const t = await table()
+    t.b.map.open(B); await nextTick()
+    await t.tokens.placeTeamAt(PARTY, { x: 500, y: 500 })
+    await t.tokens.foldTeam(PARTY)
+    t.b.map.placeParty({ x: 700, y: 500 })
+    await vi.waitFor(() => expect(markerOf(t.raw(), PARTY)!.point).toEqual({ x: 700, y: 500 }), { timeout: 8000 })
+    t.b.map.open(A)
+    await t.b.map.remove(B)
+    expect(markerOf(t.raw(), PARTY)).toBeNull()
+    for (let i = 0; i < 3; i++) { await t.b.map.undoDraw(); noGhost(t) }
+    for (let i = 0; i < 3; i++) { await t.b.map.redoDraw(); noGhost(t) }
+  })
+  it('删楼层：标记和棋子都不回到没了的那一层', async () => {
+    const t = await placed()
+    await twoUpstairs(t)
+    await t.tokens.foldTeam(PARTY)
+    await t.b.map.removeLevel(A, L1)
+    for (let i = 0; i < 4; i++) {
+      await t.b.map.undoDraw(); noGhost(t)
+      expect(t.on(A).filter((x) => x.level === L1)).toEqual([])
+    }
+    expect(new Set(t.who()).size).toBe(t.who().length)
+  })
+  it('带过来以后原图删了：撤销不丢人、不留半份', async () => {
+    const t = await placed()
+    t.b.map.open(B); await nextTick()
+    await t.tokens.bringTeam(PARTY, { x: 300, y: 300 })
+    await t.b.map.remove(A)
+    await t.b.map.undoDraw()
+    noGhost(t)
+    expect([markerOf(t.raw(), PARTY)!.scene, t.who()]).toEqual([B, IDS])
+  })
+})

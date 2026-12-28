@@ -2275,10 +2275,41 @@ export const useMapStore = defineStore('map', () => {
     if (out.dropped.length) useToastStore().info('原来的人物已经不在（或已另有棋子），这枚按独立棋子处理')
     return incoming.map((c, i) => ({ ...c, token: out.tokens[i] as T['token'] }))
   }
-  /** 标记里收着的棋子同样不许带着已经不在的人物回来。 */
-  function guardFolded(patch: PartyPatch): PartyPatch {
+  /** 这张图（和这一层）还在不在。 */
+  function standing(scene: unknown, level: unknown): boolean {
+    const found = readMap(raw.value).view.scenes.find((x) => x._id === scene)
+    return !!found && (typeof level !== 'string' || levelsOf(found).some((l) => l._id === level))
+  }
+  /**
+   * 队伍标记的写回（写、撤销、重做都过这里）：
+   *   标记所在的图或楼层已经没了 = 不写回；这个编组现在另有好好的标记就留着它（这次要放回图上的人从里面拿掉），没有 = 收着的人算未放。
+   *   收着的棋子同样不许带着已经不在的人物回来。
+   */
+  function guardFolded(patch: PartyPatch, returning: ReadonlySet<string> = new Set()): PartyPatch {
     const tokens = useMapTokensStore()
-    return { ...patch, positions: patch.positions.map((p) => (p.value?.folded?.length ? { who: p.who, value: { ...p.value, folded: p.value.folded.map((t) => { const person = personOf(t); return person && !tokens.personAlive(person) ? detached(t, tokens.stateFor(person)) : t }) } } : p)) }
+    let lost = false
+    const positions = patch.positions.map((p) => {
+      let value = p.value
+      if (value && !standing(value.scene, value.level)) {
+        lost = true
+        const now = markerOf(raw.value, p.who)
+        value = now && standing(now.scene, now.level) ? { ...now, ...(now.folded ? { folded: now.folded.filter((t) => !returning.has(personOf(t) ?? '')) } : {}) } : null
+      }
+      return value?.folded?.length ? { who: p.who, value: { ...value, folded: value.folded.map((t) => { const person = personOf(t); return person && !tokens.personAlive(person) ? detached(t, tokens.stateFor(person)) : t }) } } : { who: p.who, value }
+    })
+    if (lost) useToastStore().info('原来的图或楼层已经不在，队伍标记没有放回去')
+    return { ...patch, positions }
+  }
+  /**
+   * 撤销 / 重做前先看棋子放回哪里：图或楼层没了的那几枚整枚不动（两头都不改，不会从现在的地方消失），挂接也不跟着搬。
+   * 交回能做的步骤。
+   */
+  function reachable(steps: readonly DrawStep[], which: 'before' | 'after'): DrawStep[] {
+    const token = (x: DrawStep) => (x.target.type === 'token' ? x.target : null)
+    const gone = new Set(steps.flatMap((x) => { const t = token(x), to = x[which]; return t && to && !standing(t.scene, to.level) ? [t.id] : [] }))
+    const out = steps.filter((x) => { const t = token(x); return !t || (!gone.has(t.id) && standing(t.scene, undefined)) })
+    if (gone.size) useToastStore().info('原来的图或楼层已经不在，那上面的棋子没有放回去')
+    return gone.size ? out.filter((x) => x.target.type !== 'token-links') : out
   }
   /** 写场景前的共同检查：只读 / 没打开图 = 报明白，不悄悄返回。 */
   function sceneForWrite(): SceneData {
@@ -2312,7 +2343,7 @@ export const useMapStore = defineStore('map', () => {
   /** 把一步换回去（撤销用 before，重做用 after）。一组：撤销倒着换回、重做顺着换上；同步的件一次写入（要么全换要么都不动），图块一次一张图。 */
   async function applyStep(step: DrawStep, which: 'before' | 'after'): Promise<void> {
     const flat = (st: DrawStep): DrawStep[] => (st.target.type === 'group' ? (st.parts ?? []).flatMap(flat) : [st])
-    const all = flat(step)
+    const all = reachable(flat(step), which)
     const ordered = which === 'before' ? [...all].reverse() : all
     const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey' || x.target.type === 'rels' || x.target.type === 'table-ref' || x.target.type === 'table-name' || x.target.type === 'token-links' || x.target.type === 'party')
     const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'template' || x.target.type === 'pin' || x.target.type === 'drawing' || x.target.type === 'tile' || x.target.type === 'grid' || x.target.type === 'token')
@@ -2320,7 +2351,7 @@ export const useMapStore = defineStore('map', () => {
     const swap = (map: unknown, parts: DrawStep[], dir: 'before' | 'after'): Record<string, unknown> => parts.reduce((acc, st) => {
       const value = st[dir], t = st.target
       if (t.type === 'split') return applySplit(acc, st, dir)
-      if (t.type === 'party') return applyParty(acc as Record<string, unknown>, guardFolded(value!.patch as PartyPatch))
+      if (t.type === 'party') return applyParty(acc as Record<string, unknown>, guardFolded(value!.patch as PartyPatch, new Set(embedded.flatMap((x) => { const to = x.target.type === 'token' ? x[dir] : null, person = to ? personOf(to as never) : undefined; return person ? [person] : [] }))))
       if (t.type === 'token-links') {
         const patch = st.after!.patch as LinkPatch
         // 重做“绑到某人”时他已经不在：挂接也不搬过去
