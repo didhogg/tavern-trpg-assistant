@@ -1207,11 +1207,14 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-again-rest { display: contents; }
 
 /* P8-6A 棋子：选中 / 指着时的框、名字、血条和旋转手柄（不接事件，只有手柄接） */
+.mn-set__switch { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .mn-tok { position: relative; pointer-events: none; }
 .mn-tok__ring { position: absolute; inset: -3px; border-radius: 4px; border: 2px solid transparent; }
 .mn-tok.is-selected .mn-tok__ring { border-color: var(--primary); box-shadow: 0 0 0 1px rgb(var(--shadow-rgb) / 45%); }
 .mn-tok.is-ghost .mn-tok__ring { border-style: dashed; border-color: var(--primary); }
 .mn-tok__name { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; border-radius: var(--r-pill); background: rgb(var(--shadow-rgb) / 72%); color: #fff; font-size: var(--fs-xs); }
+.mn-tok.is-plain .mn-tok__ring { display: none; }
+.mn-tok__name[hidden], .mn-tok__hp[hidden] { display: none; }
 .mn-tok__hp { position: absolute; left: 8%; right: 8%; top: calc(100% + 1px); height: 4px; border-radius: 2px; background: rgb(var(--shadow-rgb) / 55%); overflow: hidden; }
 .mn-tok__hp i { display: block; height: 100%; background: #4f9d5d; }
 .mn-tok__turn { position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); width: 24px; height: 24px; padding: 0; border: var(--border) solid var(--line); border-radius: 50%; background: var(--surface); color: var(--text); cursor: grab; pointer-events: auto; touch-action: none; }

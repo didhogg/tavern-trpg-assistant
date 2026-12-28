@@ -233,10 +233,10 @@ function onHover(e0: unknown): void {
     if ((got?.feature ?? null) === hovered) return
     unhover()
     hovered = got?.feature ?? null
-    hoverRow.thing = thing?.category === 'pin' ? thing.key : null // 指到来源图钉：房间一起亮
+    hoverRow.thing = thing?.key ?? null // 指到来源图钉：房间一起亮；指到棋子：写名字和血条
     if (!got) return
     if (got.cluster !== undefined && host.value) host.value.style.cursor = 'pointer'
-    hoverTimers = [setTimeout(() => { if (over) feats?.emphasize(over.feature) }, 80), setTimeout(() => { if (got.name) tip.value = { x, y, text: got.name } }, 180)]
+    hoverTimers = [setTimeout(() => { if (over) feats?.emphasize(over.feature) }, 80), setTimeout(() => { if (got.name && thing?.category !== 'token') tip.value = { x, y, text: got.name } }, 180)]
   })
 }
 

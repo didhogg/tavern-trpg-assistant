@@ -8,6 +8,7 @@ import { useMapTokensStore } from '../../../stores/map-tokens'
 import { usePickOnMap } from '../map-pick'
 import { hoverRow } from '../party-hover'
 import { useMapTools } from '../tools'
+import { tokenLabels, tokenMarks } from '../token/labels'
 import { armed, stageNow } from '../token/placing'
 import { pinned, type Stage } from './stage'
 
@@ -32,10 +33,14 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     return preview?.key === i.key ? { ...r, x: preview.x, y: preview.y, rotation: preview.rotation } : r
   }
   function sync(): void {
-    const want = new Map(shown().filter((i) => tokens.multi.includes(i.id) || i.key === selectedKey() || i.key === hoverRow.thing || i.key === preview?.key).map((i) => [i.key, i]))
+    const focused = new Set(shown().filter((i) => tokens.multi.includes(i.id) || i.key === selectedKey() || i.key === hoverRow.thing || i.key === preview?.key).map((i) => i.key))
+    // 开着总开关时只画屏幕里看得见的
+    const a = stage.fromScreen({ x: 0, y: 0 }), b = stage.fromScreen({ x: root.clientWidth, y: root.clientHeight })
+    const inView = (r: Rect): boolean => r.x + r.width >= a.x && r.x <= b.x && r.y + r.height >= a.y && r.y <= b.y
+    const want = new Map(tokenMarks(shown().map((i) => ({ key: i.key, item: i, inView: inView(rectOf(i)) })), focused).map((m) => [m.key, m]))
     for (const [key, m] of marks) if (!want.has(key)) { m.at.remove(); marks.delete(key) }
     const k = 2 ** stage.zoom()
-    for (const [key, i] of want) {
+    for (const [key, { item: i, name, bar: showBar, focused: framed }] of want) {
       const r = box(i), w = r.width * k, h = r.height * k
       let m = marks.get(key)
       if (!m) {
@@ -51,13 +56,16 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       m.el.style.width = `${w}px`; m.el.style.height = `${h}px`
       m.el.classList.toggle('is-selected', key === selectedKey() || tokens.multi.includes(i.id))
       m.el.classList.toggle('is-ghost', preview?.key === key)
-      m.el.dataset.testid = 'map-token-mark'
+      m.el.dataset.testid = framed ? 'map-token-mark' : 'map-token-label'
       m.el.dataset.token = i.id
       ;(m.el.querySelector('.mn-tok__ring') as HTMLElement).style.transform = `rotate(${r.rotation}deg)`
-      m.el.querySelector('.mn-tok__name')!.textContent = i.name
+      const label = m.el.querySelector('.mn-tok__name') as HTMLElement
+      label.textContent = i.name
+      label.hidden = !name
+      m.el.classList.toggle('is-plain', !framed)
       const found = map.current ? tokens.spot(map.current._id, i.id) : null, hp = found ? tokens.hpOf(found.token) : null
       const bar = m.el.querySelector('.mn-tok__hp') as HTMLElement
-      bar.hidden = !hp
+      bar.hidden = !hp || !showBar
       if (hp) (bar.firstElementChild as HTMLElement).style.width = `${Math.round((Math.max(0, hp.value) / Math.max(1, hp.max)) * 100)}%`
       let turn = m.el.querySelector('.mn-tok__turn') as HTMLElement | null
       const can = key === selectedKey() && !i.locked && !map.readOnly && !busy()
@@ -179,6 +187,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     watch(armed, syncBanner, { immediate: true })
     watch(() => map.current?._id, () => { armed.value = null })
     watch(() => tokens.multi, sync, { flush: 'post' })
+    watch(() => [tokenLabels.name, tokenLabels.hp], sync, { flush: 'post' })
     watch(() => [map.sceneObjects, selectedKey(), hoverRow.thing, tools.active, map.readOnly], sync, { immediate: true, flush: 'post' })
     // 限知下看不见的（刚切过去、刚设成秘密）：选中立刻清掉
     watch(() => [map.local?.sight, map.sceneObjects], () => { const key = selectedKey(); if (key && map.local?.sight === 'limited' && !map.sceneObjects.items.some((i) => i.key === key)) map.clearSelection() })
