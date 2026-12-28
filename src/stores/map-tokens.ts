@@ -4,13 +4,14 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import type { EntryRef } from '../library/scopes'
 import { getSource } from '../library/sources'
-import { activeRows, type StatusMeta } from '../core/status'
+import type { StatusMeta } from '../core/status'
 import { docId } from '../core/map/ids'
 import { gridOf } from '../core/map/grid'
 import { sceneRectOf } from '../core/map/scene-frame'
 import { clampPlacement, snapPlacement, tokenFootprint } from '../core/map/space-place'
 import { bringHere, fold, gatherAll, markerOf, mergeTeam, personOf, tokenCentre, placeTeam, renameTeam, splitTeam, takeOut, teamState, teamsOf, unfold, type PartyChange, type Team, type Where } from '../core/map/party-effective'
 import { allTokens, assertPersonFree, attached, detached, findPersonToken, moveLinks, newToken, numberedName, tokenFlags, tokenRef, shownTokenName, withTokenFlags, type TokenAppearance, type TokenDoc, type TokenRuntime, type TokenSpot, type TokenTrpgFlags } from '../core/map/token-data'
+import { editsOfRuntime, runtimeOfPerson } from '../core/map/token-state'
 import { applyRuntimeEdits, runtimeSheet } from '../core/map/token-status'
 import { systemTokens } from '../rules/system-modules'
 import { peopleProp } from '../rules/kernel/card-types'
@@ -29,12 +30,7 @@ export const DEFAULT_TOKEN_FLAG = 'flags.tavern-trpg.token'
 type Row = Record<string, unknown>
 export type HpChange = { delta?: number; value?: number; max?: number; temp?: number }
 interface SheetHp { attributes?: { hp?: { value?: number | null; max?: number | null; effectiveMax?: number | null; temp?: number | null } } }
-const UNITS: Record<string, string> = { 轮: 'rounds', 回合: 'turns', 秒: 'seconds', 分钟: 'minutes', 小时: 'hours', 天: 'days', 月: 'months', 年: 'years' }
-/** 棋子上记的持续是一句话（“10 轮”），带回人物时拆回数和单位。 */
-function durationOf(text: string | undefined): { value: number; units: string } | null {
-  const m = /(\d+)\s*(轮|回合|秒|分钟|小时|天|月|年)/.exec(text ?? '')
-  return m ? { value: Number(m[1]), units: UNITS[m[2]!]! } : null
-}
+type Actor = { id: string; name?: string; adjustments?: Record<string, unknown>; doc?: unknown }
 export interface TokenHp { value: number; max: number; temp: number }
 export interface Point { x: number; y: number }
 
@@ -49,7 +45,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     return s as unknown as Row
   }
   const rowOf = (actorId: string) => roster.rows.find((r) => r.id === actorId) ?? null
-  const actorsNow = (): Array<{ id: string; name?: string; adjustments?: Record<string, unknown> }> | undefined => (campaign.workspace?.data.kernel as { actors?: Array<{ id: string; name?: string; adjustments?: Record<string, unknown> }> } | undefined)?.actors
+  const actorsNow = (): Actor[] | undefined => (campaign.workspace?.data.kernel as { actors?: Actor[] } | undefined)?.actors
   /** 这个人还在不在（回收站里的不算在）。 */
   const personAlive = (actorId: string): boolean => actorsNow()?.some((a) => a.id === actorId && a.adjustments?.trashed !== true) ?? true
   const personName = (actorId: string): string | undefined => actorsNow()?.find((a) => a.id === actorId)?.name || rowOf(actorId)?.name || undefined
@@ -356,27 +352,12 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   }
 
   // ───────── 和人物卡的关系 ─────────
-  /** 人物现在的状态记成棋子自己的一份（解除同步、人物进回收站时用）。 */
-  async function personState(actorId: string): Promise<TokenRuntime> {
-    const row = rowOf(actorId), sheet = await useStatusService().read(actorId)
-    const names = useStatusNames()
-    await names.load()
-    const lines = activeRows(sheet, names.statuses).filter((r) => !r.passive)
-    const statuses = lines.flatMap((r) => (r.kind === 'status' && r.statusId ? [r.statusId] : []))
-    const exhaustion = lines.find((r) => r.statusId === 'exhaustion')?.level
-    const effects = lines.filter((r) => r.kind === 'effect' || r.kind === 'concentration').map((r) => ({ id: docId(), name: r.name, kind: 'custom' as const, ...(r.duration ? { duration: r.duration } : {}) }))
-    const hp = row?.hp
-    return {
-      ...(hp && hp.max ? { hp: { value: hp.value ?? 0, max: hp.effectiveMax ?? hp.max, ...(hp.temp ? { temp: hp.temp } : {}) } } : {}),
-      ...(row?.ac != null ? { ac: row.ac } : {}), ...(row?.speed != null ? { speed: `${row.speed} 尺` } : {}),
-      ...(statuses.length ? { statuses } : {}), ...(exhaustion ? { statusLevels: { exhaustion } } : {}), ...(effects.length ? { effects } : {}),
-    }
-  }
+  /** 人物现在的状态记成棋子自己的一份（解除同步用）：从存档里这个人的完整数据取。 */
+  const personState = (actorId: string): TokenRuntime => runtimeOfPerson(actorsNow()?.find((a) => a.id === actorId), rowOf(actorId))
   async function unlink(scene: string, id: string): Promise<boolean> {
     const actorId = tokenFlags(must(scene, id)).personId
     if (!actorId) return false
-    let state: TokenRuntime
-    try { state = await personState(actorId) } catch (e) { toast.error(`没读出人物现在的状态，没有解除：${said(e)}`); return false }
+    const state = personState(actorId)
     const done = await update(scene, id, '已解除同步（原人物的笔记仍留在人物卡）', (t) => ({ ...detached(t, state), name: nameOf(t) }))
     return done
   }
@@ -417,18 +398,11 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   }
   /** 棋子身上要带给新人物的东西。 */
   function carried(t: TokenDoc, name: string): SheetEdit[] {
-    const flags = tokenFlags(t), runtime = flags.runtime ?? {}, hp = runtime.hp
+    const flags = tokenFlags(t)
     const src = (t.texture as { src?: string } | undefined)?.src
     return [
       { kind: 'set', path: 'name', value: name },
-      ...(hp ? [{ kind: 'set' as const, path: 'system.attributes.hp.max', value: hp.max }, { kind: 'set' as const, path: 'system.attributes.hp.value', value: hp.value }] : []),
-      ...(hp?.temp ? [{ kind: 'set' as const, path: 'system.attributes.hp.temp', value: hp.temp }] : []),
-      ...(runtime.statuses ?? []).map((statusId): SheetEdit => ({ kind: 'status', statusId, active: true })),
-      ...(runtime.statusLevels?.exhaustion ? [{ kind: 'set' as const, path: 'system.attributes.exhaustion', value: runtime.statusLevels.exhaustion }] : []),
-      ...(runtime.effects ?? []).map((e): SheetEdit => {
-        const duration = durationOf(e.duration)
-        return { kind: 'effectCreate', data: { name: e.name, disabled: !!e.disabled, ...(duration ? { duration } : {}), ...(e.description ? { description: `<p>${e.description}</p>` } : {}), flags: { 'tavern-trpg': { manual: true, ...(e.kind === 'disease' ? { kind: 'disease', sourceRef: e.sourceRef } : {}) } } } }
-      }),
+      ...editsOfRuntime(flags.runtime ?? {}),
       ...(flags.appearance || src ? [{ kind: 'set' as const, path: DEFAULT_TOKEN_FLAG, value: { ...(flags.appearance ?? {}), ...(src ? { src } : {}), width: Number(t.width ?? 1), height: Number(t.height ?? 1) } }] : []),
     ]
   }
@@ -442,7 +416,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     for (const actorId of actorIds) {
       const s = findPersonToken(map.wholeMap, actorId)
       if (!s) continue
-      const state = await personState(actorId)
+      const state = personState(actorId)
       lastState.set(actorId, state)
       found.push({ spot: s, state })
     }

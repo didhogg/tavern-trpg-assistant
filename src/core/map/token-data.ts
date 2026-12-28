@@ -5,7 +5,7 @@ import { MAP_FLAG, mapBlockOf } from './data'
 import { mergeNoteLinks, mergeRelLinks, readNoteLinks, readRelLink, readRelLinks, type NoteLink, type RelLink } from './note-links'
 import { refKey, type HolderRef, type TargetRef } from './refs'
 
-export interface TokenEffect { id: string; name: string; kind?: 'disease' | 'custom'; disabled?: boolean; duration?: string; description?: string; sourceRef?: EntryRef }
+export interface TokenEffect { id: string; name: string; kind?: 'disease' | 'status' | 'custom'; disabled?: boolean; duration?: string; description?: string; sourceRef?: EntryRef }
 /** 没有人物卡的棋子自己记的状态（只作记号，不算规则）。 */
 export interface TokenRuntime {
   hp?: { value: number; max: number; temp?: number }; ac?: number; speed?: string

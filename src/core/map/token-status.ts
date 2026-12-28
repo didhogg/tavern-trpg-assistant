@@ -3,9 +3,7 @@
 import type { SheetEdit } from '../../rules/kernel/frame/commands-sheet'
 import type { StatusMeta, StatusSheet } from '../status'
 import type { TokenEffect, TokenRuntime } from './token-data'
-
-const UNIT_WORD: Record<string, string> = { rounds: '轮', turns: '回合', seconds: '秒', minutes: '分钟', hours: '小时', days: '天', months: '月', years: '年' }
-const plain = (html: unknown): string => String(html ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&amp;/g, '&').trim()
+import { UNIT_WORD, plainText } from './token-state'
 
 export function runtimeSheet(runtime: TokenRuntime): StatusSheet {
   const statuses = runtime.statuses ?? [], effects = runtime.effects ?? []
@@ -39,7 +37,7 @@ export function applyRuntimeEdits(runtime: TokenRuntime, edits: readonly SheetEd
     } else if (e.kind === 'effectCreate') {
       const d = e.data as { name?: string; description?: string; duration?: { value?: number | null; units?: string }; flags?: { 'tavern-trpg'?: { kind?: string; sourceRef?: TokenEffect['sourceRef'] } } }
       const mark = d.flags?.['tavern-trpg'], duration = d.duration?.value ? `${d.duration.value} ${UNIT_WORD[d.duration.units ?? ''] ?? d.duration.units ?? ''}`.trim() : ''
-      effects.push({ id: newId(), name: String(d.name ?? ''), kind: mark?.kind === 'disease' ? 'disease' : 'custom', ...(duration ? { duration } : {}), ...(d.description ? { description: plain(d.description) } : {}), ...(mark?.sourceRef ? { sourceRef: mark.sourceRef } : {}) })
+      effects.push({ id: newId(), name: String(d.name ?? ''), kind: mark?.kind === 'disease' ? 'disease' : mark?.kind === 'status' ? 'status' : 'custom', ...(duration ? { duration } : {}), ...(d.description ? { description: plainText(d.description) } : {}), ...(mark?.sourceRef ? { sourceRef: mark.sourceRef } : {}) })
     } else throw new Error('这枚棋子没有人物卡，记不了这一项')
   }
   const { statuses: _s, statusLevels: _l, effects: _e, ...rest } = runtime
