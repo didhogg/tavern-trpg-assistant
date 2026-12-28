@@ -37,6 +37,14 @@
 .pf-hint { color: var(--text2); font-size: var(--fs-xs); line-height: var(--lh-ui); }
 .pf-control { min-width: 0; }
 .pf-control > .trpg-input { width: 100%; }
+/* 一行多个控件（伤害的骰数 / 骰面 / 加值、射程、容量）：每个控件自己的 aria-label，窄屏换行不横向滚动 */
+.pf-row--multi { align-items: start; }
+.pf-row-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.pf-row-controls > * { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.pf-row-controls > .pf-num { width: 5.5em; }
+.pf-row-controls > .pf-chips, .pf-row-controls > .pf-tags { min-width: 0; }
+.pf-row-controls > .trpg-select-trigger { max-width: 100%; }
+.trpg-window[data-layout='narrow'] .pf-row-controls { flex-wrap: wrap; }
 .pf-xp-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); }
 .pf-xp-input > span { color: var(--text2); font-size: var(--fs-sm); }
 .pf--embedded { height: auto; }

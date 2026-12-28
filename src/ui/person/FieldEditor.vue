@@ -7,13 +7,21 @@ import type { FieldEffect, ShownField, ShownFieldInfo } from '../../rules/kernel
 import type { SheetEdit } from '../../rules/kernel/frame/commands-sheet'
 import { usePersonStore } from '../../stores/person'
 import { useModalStore } from '../../stores/modal'
+import { useToastStore } from '../../stores/toast'
+import { plainData } from '../../core/plain'
 import Icon from '../kit/Icon.vue'
+import FieldControl from './FieldControl.vue'
 import FieldTree from './FieldTree.vue'
 import HpComposition from './HpComposition.vue'
 import StatComposition from './StatComposition.vue'
 
+interface EditSection {
+  title?: string; paths?: string[]; slot?: string; page?: string; rest?: boolean; skip?: string[]; fold?: boolean
+  always?: string[]; quick?: string[]; rows?: Array<{ label: string; paths: string[] }>; openWhen?: (has: (path: string) => boolean) => boolean
+}
+
 const props = defineProps<{
-  target: { itemId?: string; path: string }
+  target: { itemId?: string; path: string; draftInfo?: ShownFieldInfo }
   title: string
   /** 窗口顶上的一句说明（这一块管什么、不管什么）。 */
   hint?: string
@@ -34,7 +42,11 @@ const props = defineProps<{
   /** 「底值」折进一个叫这个名字的折叠区（默认收起）。 */
   foldBase?: string
   /** 按这个分栏摆（技能窗口）：每栏 = 标题 + 要摆的字段（路径结尾，按这个顺序）；slot = 这一栏由外面插槽放；栏与栏之间一条淡色细线。不给就是原来的一整块「底值」。 */
-  sections?: Array<{ title?: string; paths?: string[]; slot?: string; /** 属于哪一页（配合 page：只摆这一页的栏） */ page?: string; /** 没被别的栏认领的字段都放这一栏（动作的「效果」页：各类型的字段不同，官方模型给什么就摆什么） */ rest?: boolean; /** rest 栏里不摆的字段（路径结尾） */ skip?: string[]; /** 这一栏默认折起来 */ fold?: boolean }>
+  sections?: EditSection[]
+  /** 这几格一变就重新取字段表（相对路径）。 */
+  structural?: string[]
+  /** 怎么重新取：交现在的值，拿回新的字段表。 */
+  restructure?: (system: Record<string, unknown>) => Promise<ShownFieldInfo | null>
   /** 配合 sections 里的 page：只显示这一页的栏（其余仍在、暂存的改动不丢）。 */
   page?: string
   /** 不画「组成」（官方算出来、不存的数）：动作编辑页里那些算出来的数没有可看的意义。 */
@@ -48,6 +60,7 @@ const props = defineProps<{
 }>()
 const person = usePersonStore()
 const modal = useModalStore()
+const toast = useToastStore()
 const info = ref<ShownFieldInfo | null>(null)
 const loading = ref(true)
 const busy = ref(false)
@@ -74,13 +87,50 @@ const addable = computed(() => !!adding.value && Number.isFinite(Number(adding.v
 const htmlToText = (html: string): string => html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim()
 const textToHtml = (text: string): string => text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')}</p>`).join('')
 
+function initialOf(n: ShownField): unknown {
+  return n.kind === 'html' ? htmlToText(String(n.value ?? '')) : n.kind === 'select' ? String(n.value ?? '') : n.kind === 'number' ? (n.value ?? '') : n.kind === 'multi' || n.kind === 'tags' ? [...((n.value as unknown[]) ?? [])].map(String) : n.kind === 'records' ? ((n.value as Array<Record<string, unknown>>) ?? []).map((r) => ({ ...r })) : n.value ?? (n.kind === 'boolean' ? false : '')
+}
 function collect(n: ShownField): void {
   if (n.children) { n.children.forEach(collect); return }
   if (n.derived) return
   kinds.set(n.path, n)
-  const v = n.kind === 'html' ? htmlToText(String(n.value ?? '')) : n.kind === 'select' ? String(n.value ?? '') : n.kind === 'number' ? (n.value ?? '') : n.kind === 'multi' || n.kind === 'tags' ? [...((n.value as unknown[]) ?? [])].map(String) : n.kind === 'records' ? ((n.value as Array<Record<string, unknown>>) ?? []).map((r) => ({ ...r })) : n.value ?? (n.kind === 'boolean' ? false : '')
+  const v = initialOf(n)
   original.set(n.path, JSON.stringify(v))
   draft[n.path] = v
+}
+/** 换上一张新的字段表（restructure / 草稿新值）：已有的用户填的值和原来的值都保留，新出现的字段按表里的值放进来；失效选项清空、多选去掉新选项里没有的。 */
+function applyFresh(fresh: ShownFieldInfo): void {
+  if (!fresh.tree) return
+  const tree = prune(fresh.tree)
+  if (!tree) return
+  const had = new Set(kinds.keys())
+  const next = new Map<string, ShownField>()
+  const walk = (n: ShownField): void => {
+    if (n.children) { n.children.forEach(walk); return }
+    if (n.derived) return
+    next.set(n.path, n)
+  }
+  walk(tree)
+  for (const p of had) if (!next.has(p)) { kinds.delete(p); original.delete(p); delete draft[p] }
+  for (const [path, n] of next) {
+    if (had.has(path)) {
+      kinds.set(path, n)
+      const cur = draft[path]
+      if (n.kind === 'select' && n.choices?.length && !n.choices.some((c) => String(c.value) === String(cur ?? ''))) draft[path] = ''
+      else if ((n.kind === 'multi' || n.kind === 'tags') && n.choices?.length) {
+        const allow = new Set(n.choices.map((c) => String(c.value)))
+        draft[path] = (Array.isArray(cur) ? cur.map(String) : []).filter((x) => allow.has(x))
+      }
+    } else {
+      kinds.set(path, n)
+      const v = initialOf(n)
+      original.set(path, JSON.stringify(v))
+      draft[path] = v
+    }
+  }
+  info.value = { ...(info.value ?? {}), ...fresh, tree } as ShownFieldInfo
+  // 换表时被清掉 / 筛掉的失效选项不算用户又改了一格，别为它再取一次表
+  lastStructural = snapshotStructural()
 }
 /** 读这一块的字段（打开时读一次；之后人物被写过——保存、撤销重做、用回自动——再读一次，暂存的改动作废）。 */
 async function load(): Promise<void> {
@@ -91,10 +141,46 @@ async function load(): Promise<void> {
   info.value = await person.fields(props.target)
   if (info.value?.tree) info.value = { ...info.value, tree: prune(info.value.tree) }
   if (info.value?.tree) collect(info.value.tree)
+  lastStructural = snapshotStructural()
   loading.value = false
 }
+/** 用草稿打开的（没有真实物品：新物品、新动作草稿）：人物数据刷新时不许重读，不然填了一半的表单会被清空。 */
+const isDraft = computed(() => props.target.draftInfo !== undefined)
 onMounted(load)
-watch(() => person.sheet, () => { if (!loading.value && !busy.value) void load() })
+watch(() => person.sheet, () => { if (!isDraft.value && !loading.value && !busy.value) void load() })
+/** 草稿的字段表被外面换掉（例如自定义物品小窗换了大类）：换上新表，已填的值照常保留。 */
+watch(() => props.target.draftInfo, (fresh) => { if (fresh?.tree && !loading.value) applyFresh(fresh) })
+/** 把扁平的相对路径整理成嵌套对象（restructure 的入参）。 */
+function nest(flat: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [path, value] of Object.entries(flat)) {
+    const parts = path.split('.')
+    let o = out
+    for (const part of parts.slice(0, -1)) o = (o[part] ??= {}) as Record<string, unknown>
+    o[parts.at(-1)!] = value
+  }
+  return out
+}
+const structuralPaths = computed(() => (props.structural ?? []).map((p) => `${props.target.path}.${p}`))
+const snapshotStructural = (): string[] => structuralPaths.value.map((p) => JSON.stringify(draft[p] ?? null))
+let lastStructural: string[] = []
+let structureSeq = 0
+async function runRestructure(): Promise<void> {
+  const fn = props.restructure
+  if (!fn) return
+  const seq = ++structureSeq
+  let fresh: ShownFieldInfo | null
+  try { fresh = await fn(plainData(nest(patch()))) } catch (e) { if (seq === structureSeq) toast.error(`重新读取字段失败：${e instanceof Error ? e.message : String(e)}`); return }
+  if (seq !== structureSeq) return
+  if (!fresh?.tree) { toast.error('重新读取字段失败'); return }
+  applyFresh(fresh)
+}
+watch(() => structuralPaths.value.map((p) => JSON.stringify(draft[p] ?? null)), (now) => {
+  if (!props.restructure || loading.value) return
+  if (now.length === lastStructural.length && now.every((v, i) => v === lastStructural[i])) return
+  lastStructural = now
+  void runRestructure()
+})
 
 /** 组成：官方算出来、不存的数（有值的才列）。 */
 const parts = computed(() => {
@@ -115,13 +201,99 @@ const sectionAuto = (i: number): string[] => (sectionNodes.value[i]?.children ??
 const revertSection = (i: number, title?: string): void => { void person.revert(`${props.title}${title ? `的${title}` : ''}用回自动`, sectionAuto(i)) }
 /** 字段路径 = 基准路径 + 「.」+ 给的相对路径（整段相等，不是「结尾一样」：不然 max 会把 attack.roll.max 也认进来）；相对路径以「.*」结尾 = 这一组下面所有能改的字段（如伤害 damage.base.*）。 */
 const matches = (n: ShownField, suffix: string, base: string = props.target.path): boolean => (suffix.endsWith('.*') ? n.path.startsWith(`${base}.${suffix.slice(0, -1)}`) : n.path === `${base}.${suffix}`)
+/** 物品详情（六类）：字段按官方页画没画（onPage）、有没有选项筛；栏空了连标题一起不出现。其他窗口完全照旧。 */
+const isItemDetail = computed(() => (props.sections ?? []).some((sec) => sec.quick !== undefined))
+const visibleNode = (n: ShownField, sec?: EditSection): boolean => {
+  if (!isItemDetail.value) return true
+  if (sec?.always?.some((a) => matches(n, a))) return true
+  if (n.onPage === false) return false
+  if (n.kind === 'select' && !(n.choices?.length)) return false
+  return true
+}
+const effectiveSections = computed<EditSection[]>(() => {
+  void loading.value
+  const all = [...kinds.values()]
+  return (props.sections ?? []).flatMap((sec) => {
+    if (sec.slot) return [sec]
+    if (sec.paths) {
+      let paths = sec.paths
+      if (isItemDetail.value) paths = paths.filter((p) => all.some((n) => matches(n, p) && visibleNode(n, sec)))
+      const rows = sec.rows?.map((r) => ({ ...r, paths: r.paths.filter((p) => paths.includes(p)) })).filter((r) => r.paths.length)
+      if (isItemDetail.value && !paths.length) return []
+      return [{ ...sec, paths, ...(rows ? { rows } : {}) }]
+    }
+    return [sec]
+  })
+})
 /** 分栏：每栏的字段节点（只摆能改的，按给的顺序）。 */
 const sectionNodes = computed<Array<ShownField | null>>(() => {
   void loading.value
   const all = [...kinds.values()]
-  const claimed = (n: ShownField): boolean => (props.sections ?? []).some((sec) => sec.paths?.some((sx) => matches(n, sx)))
-  return (props.sections ?? []).map((sec, i) => sec.paths ? { path: `section-${i}`, label: null, hint: null, children: sec.paths.flatMap((sx) => all.filter((n) => matches(n, sx))) } as ShownField
-    : sec.rest ? { path: `section-${i}`, label: null, hint: null, children: all.filter((n) => !claimed(n) && !(sec.skip ?? []).some((sx) => matches(n, sx))) } as ShownField : null)
+  const secs = effectiveSections.value
+  const claimed = (n: ShownField): boolean => secs.some((sec) => sec.paths?.some((sx) => matches(n, sx)))
+  return secs.map((sec, i) => sec.paths ? (() => {
+    const seen = new Set<string>()
+    const children = sec.paths.flatMap((sx) => all.filter((n) => matches(n, sx) && visibleNode(n, sec))).filter((n) => !seen.has(n.path) && !!seen.add(n.path))
+    return { path: `section-${i}`, label: null, hint: null, children } as ShownField
+  })()
+    : sec.rest ? { path: `section-${i}`, label: null, hint: null, children: all.filter((n) => !claimed(n) && !(sec.skip ?? []).some((sx) => matches(n, sx)) && visibleNode(n, sec)) } as ShownField : null)
+})
+interface SectionBlock { row?: boolean; label?: string; node?: ShownField; children?: ShownField[] }
+/** 每栏摆出来的块：rows 并成一行，没并进来的照旧一个一行；顺序照登记表 paths 的先后。 */
+const sectionBlocks = computed<SectionBlock[][]>(() => {
+  void loading.value
+  return effectiveSections.value.map((sec, i) => {
+    const children = sectionNodes.value[i]?.children ?? []
+    if (!sec.rows?.length) return children.length ? [{ node: sectionNodes.value[i]! }] : []
+    const emitted = new Set<number>()
+    const blocks: SectionBlock[] = []
+    let buf: ShownField[] = []
+    const flush = (): void => {
+      if (!buf.length) return
+      blocks.push({ node: { path: `section-${i}-part-${blocks.length}`, label: null, hint: null, children: buf } as ShownField })
+      buf = []
+    }
+    for (const path of sec.paths ?? []) {
+      const ri = sec.rows.findIndex((r) => r.paths.includes(path))
+      if (ri >= 0) {
+        if (emitted.has(ri)) continue
+        flush(); emitted.add(ri)
+        const row = sec.rows[ri]!
+        const nodes = [...new Map(row.paths.flatMap((rp) => children.filter((n) => matches(n, rp))).map((n) => [n.path, n] as const)).values()]
+        if (nodes.length) blocks.push({ row: true, label: row.label, children: nodes })
+      } else {
+        for (const n of children.filter((x) => matches(x, path))) if (!buf.some((x) => x.path === n.path)) buf.push(n)
+      }
+    }
+    flush()
+    return blocks
+  })
+})
+/** 默认折起来的栏什么时候展开（官方页有没有画这一格；详情页没拼出来时按显示算）。 */
+const opensByDefault = (sec: EditSection): boolean => {
+  if (!sec.openWhen) return false
+  return sec.openWhen((path) => {
+    const n = [...kinds.values()].find((x) => matches(x, path))
+    return !!n && n.onPage !== false
+  })
+}
+/** 现在真正摆出来的字段路径：没摆出来的改动不算数、不写入、也不数。 */
+const shownPaths = computed<Set<string>>(() => {
+  void loading.value
+  const out = new Set<string>()
+  if (props.table) {
+    for (const row of tableRows.value) for (const c of row.cells) for (const n of c.node?.children ?? []) out.add(n.path)
+    return out
+  }
+  if (props.sections) {
+    effectiveSections.value.forEach((sec, i) => {
+      if (props.page && sec.page && sec.page !== props.page) return
+      for (const n of sectionNodes.value[i]?.children ?? []) out.add(n.path)
+    })
+    return out
+  }
+  for (const p of kinds.keys()) out.add(p)
+  return out
 })
 /** 一览表：每个技能一行，每列一个字段节点；按调用方给的名字表排顺序。 */
 const tableRows = computed(() => {
@@ -162,9 +334,22 @@ function valueOf(path: string): { ok: boolean; value?: unknown } {
   if (n.kind === 'html') return { ok: true, value: textToHtml(String(v ?? '')) }
   // 响应式代理不能跨小窗传（DataCloneError）：转成普通数据再交
   if (n.kind === 'records') return { ok: true, value: Array.isArray(v) ? JSON.parse(JSON.stringify(v)) : [] }
+  if (n.kind === 'multi' || n.kind === 'tags') return { ok: true, value: Array.isArray(v) ? v.map((x) => String(x)) : [] }
   return { ok: true, value: v }
 }
-const changedPaths = computed(() => [...kinds.keys()].filter((p) => JSON.stringify(draft[p]) !== original.get(p)))
+const changedPaths = computed(() => [...kinds.keys()].filter((p) => shownPaths.value.has(p) && JSON.stringify(draft[p]) !== original.get(p)))
+/** 摆出来且改过的 `{ 相对路径: 值 }`（自定义物品小窗用；值的转换和保存一样走 valueOf）。 */
+function patch(): Record<string, unknown> {
+  const base = props.target.path
+  const out: Record<string, unknown> = {}
+  for (const path of changedPaths.value) {
+    const got = valueOf(path)
+    if (!got.ok) continue
+    const key = path === base ? '' : path.startsWith(`${base}.`) ? path.slice(base.length + 1) : path
+    if (key) out[key] = got.value
+  }
+  return out
+}
 const pending = computed(() => changedPaths.value.length + Object.keys(ops).length + added.value.length + (nameChanged.value ? 1 : 0))
 /** 暂存的改动整理成这个人物上的一批编辑（保存时交给 person.edit；内嵌时由外面合并）。 */
 function buildEdits(): SheetEdit[] {
@@ -194,7 +379,7 @@ async function save(): Promise<void> {
     if (!edits.length || await person.edit(`改了${props.title}`, edits)) modal.done()
   } finally { busy.value = false }
 }
-defineExpose({ buildEdits, pending })
+defineExpose({ buildEdits, pending, patch })
 </script>
 
 <template>
@@ -254,15 +439,27 @@ defineExpose({ buildEdits, pending })
           </div>
         </div>
         <div v-else-if="sections" class="pf-sections" data-testid="pf-sections">
-          <template v-for="(sec, i) in sections" :key="i">
+          <template v-for="(sec, i) in effectiveSections" :key="i">
             <section v-if="sec.slot" v-show="!page || sec.page === page" class="pf-sec" :data-slot="sec.slot"><h4 v-if="sec.title" class="pf-sec-title">{{ sec.title }}</h4><slot :name="sec.slot" /></section>
-            <details v-else-if="sec.fold && sectionNodes[i]?.children?.length" v-show="!page || sec.page === page" class="pf-sec pf-sec-fold" :data-sec="i">
+            <details v-else-if="sec.fold && sectionNodes[i]?.children?.length" v-show="!page || sec.page === page" class="pf-sec pf-sec-fold" :data-sec="i" :open="opensByDefault(sec) || undefined">
               <summary class="pf-sec-title"><Icon name="caret-right" :size="12" /><span>{{ sec.title }}</span></summary>
-              <FieldTree :node="sectionNodes[i]!" :read-only="person.readOnly" />
+              <template v-for="(b, bi) in sectionBlocks[i]" :key="bi">
+                <div v-if="b.row" class="pf-row pf-row--multi" data-kind="row">
+                  <span class="pf-label">{{ b.label }}</span>
+                  <div class="pf-control pf-row-controls"><FieldControl v-for="n in b.children" :key="n.path" :node="n" :read-only="person.readOnly" /></div>
+                </div>
+                <FieldTree v-else-if="b.node" :node="b.node" :read-only="person.readOnly" />
+              </template>
             </details>
             <section v-else-if="sectionNodes[i]?.children?.length" v-show="!page || sec.page === page" class="pf-sec" :data-sec="i">
               <h4 v-if="sec.title || sectionAuto(i).length" class="pf-sec-title"><span>{{ sec.title }}</span><button v-if="sectionAuto(i).length" class="trpg-icon-btn pf-sec-revert" type="button" :disabled="person.readOnly" :aria-label="`${sec.title ?? '这一项'}用回自动`" title="这一栏用回自动" :data-testid="`pf-sec-revert-${i}`" @click="revertSection(i, sec.title)"><Icon name="arrow-counter-clockwise" :size="14" /></button></h4>
-              <FieldTree :node="sectionNodes[i]!" :read-only="person.readOnly" />
+              <template v-for="(b, bi) in sectionBlocks[i]" :key="bi">
+                <div v-if="b.row" class="pf-row pf-row--multi" data-kind="row">
+                  <span class="pf-label">{{ b.label }}</span>
+                  <div class="pf-control pf-row-controls"><FieldControl v-for="n in b.children" :key="n.path" :node="n" :read-only="person.readOnly" /></div>
+                </div>
+                <FieldTree v-else-if="b.node" :node="b.node" :read-only="person.readOnly" />
+              </template>
             </section>
           </template>
         </div>
