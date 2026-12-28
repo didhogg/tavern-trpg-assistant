@@ -2,8 +2,6 @@
 // 分组、组名、每行的说明文字都是 dnd5e 官方角色表准备好的（过唯一中文出口）；写入只写字段，见各页。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方显示数据没有类型声明，界面只读字段 */
 import type { PersonSheet } from '../../stores/person'
-import type { Glossary } from '../../rules/kernel/people'
-import { shownName } from './table/rows'
 
 const parts = (s: PersonSheet): Record<string, any> => s.view?.parts ?? {}
 const list = <T>(v: unknown): T[] => Array.isArray(v) ? v as T[] : v && typeof v === 'object' ? Object.values(v) as T[] : []
@@ -13,37 +11,22 @@ export interface EffectRow { id: string; parentId: string | null; name: string; 
 /** 效果沿用官方分组，持续备注只显示保存时填的值。 */
 export function effectGroups(s: PersonSheet): Array<{ key: string; label: string; info: string; rows: EffectRow[] }> {
   const durationNotes = new Map(list<any>(s.shown?.effects).map(e => [`${e.itemId ?? ''}:${e.id}`, e.durationNote]))
-  return Object.entries(parts(s).effects?.effects ?? {}).filter(([, c]: [string, any]) => !c.hidden).map(([key, c]: [string, any]) => ({
-    key, label: String(c.label ?? ''), info: String(c.info ?? ''),
-    rows: list<any>(c.effects).map((e) => ({
-      id: String(e.id), parentId: e.parentId ?? null, name: String(e.name ?? ''), source: String(e.source?.name ?? e.source ?? ''),
-      duration: String(durationNotes.get(`${e.parentId ?? ''}:${e.id}`) ?? ''), disabled: !!e.disabled, toggleable: e.toggleable !== false,
-    })),
-  }))
-}
-export function conditions(s: PersonSheet): Array<{ id: string; name: string; on: boolean; level: number | null; ref: string }> {
-  return list<any>(parts(s).effects?.conditions).map((c) => ({ id: String(c.id), name: String(c.name ?? ''), on: c.level !== undefined ? Number(c.level) > 0 : !c.disabled, level: c.level !== undefined ? Number(c.level) : null, ref: String(c.reference ?? '') }))
-}
-
-/** 状态区的一格：官方角色表的「状况」在前（名字用角色表给的，和页头同一个叫法），官方其余状态（燃烧、失血、飞行……）在后。 */
-export interface StatusRow { id: string; name: string; on: boolean; level: number | null; group: 'condition' | 'other'; /** 这个状态是某件物品（例：从库加的「目盲」）带来的：关它要去效果表里停用 / 删那条。 */ viaItem: { id: string; name: string } | null }
-export function statusRows(s: PersonSheet, g: Glossary | null): StatusRow[] {
-  const active = new Set<string>((s.statuses ?? []) as string[])
-  const via = new Map<string, { id: string; name: string }>()
-  const raw = new Map<string, any>(list<any>(s.effects).map((e) => [String(e.id), e]))
-  // 某件物品（例：从库加的「目盲」特性）带着的、正在生效的效果里的状态：官方效果表不列这种状态效果，所以直接读人物的效果记录（from = 它挂在哪件物品上）
-  for (const e of raw.values()) if (e.from?.itemId && !e.disabled) for (const st of list<string>(e.statuses)) via.set(st, { id: String(e.from.itemId), name: shownName(s, String(e.from.itemId)) || String(e.from.name ?? '') })
-  const conds = conditions(s)
-  const out: StatusRow[] = conds.map((c) => ({ id: c.id, name: c.name, on: c.on || active.has(c.id), level: c.level, group: 'condition', viaItem: via.get(c.id) ?? null }))
-  const have = new Set(out.map((r) => r.id))
-  // 其余：术语表里官方状态面板（token HUD）列出的；专注有自己的机制（法术页），不在这里
-  for (const st of g?.statuses ?? []) {
-    if (have.has(st.id) || st.hud === false || st.special === 'CONCENTRATING') continue
-    out.push({ id: st.id, name: String(st.name), on: active.has(st.id), level: null, group: 'other', viaItem: via.get(st.id) ?? null })
+  // 插件自己记号的效果（疾病、库条目、自定义）官方按「没有持续 = 被动」分，这里归到临时
+  const marked = new Set(list<any>(s.effects).filter((e) => e.mark?.kind).map((e) => String(e.id)))
+  const out: Record<string, EffectRow[]> = { temporary: [], passive: [], inactive: [] }
+  for (const [key, c] of Object.entries(parts(s).effects?.effects ?? {}) as Array<[string, any]>) {
+    if (c.hidden) continue
+    for (const e of list<any>(c.effects)) {
+      const id = String(e.id)
+      const at = key === 'passive' && marked.has(id) ? 'temporary' : key === 'temporary' || key === 'passive' ? key : 'inactive'
+      out[at]!.push({
+        id, parentId: e.parentId ?? null, name: String(e.name ?? ''), source: String(e.source?.name ?? e.source ?? ''),
+        duration: String(durationNotes.get(`${e.parentId ?? ''}:${e.id}`) ?? ''), disabled: !!e.disabled, toggleable: e.toggleable !== false,
+      })
+    }
   }
-  return out
+  return [{ key: 'temporary', label: '临时效果' }, { key: 'passive', label: '被动效果' }, { key: 'inactive', label: '未生效' }].map((g) => ({ ...g, info: '', rows: out[g.key]! }))
 }
-
 // ---- 背景 ----
 /** 人物特征（官方传记页给的那几项：阵营、瞳色、身高……）。 */
 export const characteristics = (s: PersonSheet): Array<{ path: string; label: string; value: string }> =>

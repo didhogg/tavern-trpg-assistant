@@ -15,7 +15,9 @@ import { effectTargets } from './effect-targets'
 
 export type EffectKind = 'temporary' | 'passive' | 'inactive'
 /** effectId 给了 = 编辑这条（itemId = 它挂在哪件物品上）；不给 = 新建（kind = 组头「＋」是哪一组）。 */
-const props = defineProps<{ effectId?: string; itemId?: string | null; kind?: EffectKind }>()
+/** save = 写到哪（不给 = 正在看的这个人）；embedded = 嵌在添加面板里，做完交回 done、不关窗；mark = 新建时记在效果上的记号。 */
+const props = defineProps<{ effectId?: string; itemId?: string | null; kind?: EffectKind; embedded?: boolean; mark?: string; saveTo?: (label: string, edits: SheetEdit[]) => Promise<boolean> }>()
+const emit = defineEmits<{ done: [] }>()
 const INTRO: Record<EffectKind, string> = {
   temporary: '有时限的效果，比如祝福术的加值、主持人给的临时奖励。持续只是备注，不会自己倒数，到时候在表里停用或删掉。',
   passive: '一直生效的效果，比如装备、种族带来的加值。没有持续时间。',
@@ -23,6 +25,8 @@ const INTRO: Record<EffectKind, string> = {
 }
 const person = usePersonStore()
 const modal = useModalStore()
+const write = (label: string, edits: SheetEdit[]): Promise<boolean> => (props.saveTo ? props.saveTo(label, edits) : person.edit(label, edits))
+const finish = (): void => { if (props.embedded) emit('done'); else modal.done() }
 const info = ref<ShownFieldInfo | null>(null)
 /* eslint-disable @typescript-eslint/no-explicit-any -- 人物效果数据没有类型声明 */
 const current = computed<any>(() => props.effectId ? ((person.sheet?.effects ?? []) as any[]).find((e) => e.id === props.effectId) ?? null : null)
@@ -62,14 +66,14 @@ async function save(): Promise<void> {
     const descChanged = form.desc.trim() !== initialDesc
     const description = form.desc.trim().split('\n').map((l) => `<p>${l.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`).join('')
     if (!props.effectId) {
-      const data = { name: form.name.trim(), system: { changes }, disabled: form.disabled, ...(duration.value ? { duration } : {}), ...(form.desc.trim() ? { description } : {}), flags: { 'tavern-trpg': { manual: true } } }
-      if (await person.edit(`加了效果「${data.name}」`, [{ kind: 'effectCreate', ...(props.itemId ? { itemId: props.itemId } : {}), data }])) modal.done()
+      const data = { name: form.name.trim(), system: { changes }, disabled: form.disabled, ...(duration.value ? { duration } : {}), ...(form.desc.trim() ? { description } : {}), flags: { 'tavern-trpg': { manual: true, ...(props.mark ? { kind: props.mark } : {}) } } }
+      if (await write(`加了效果「${data.name}」`, [{ kind: 'effectCreate', ...(props.itemId ? { itemId: props.itemId } : {}), data }])) finish()
       return
     }
     const at = props.itemId ? { itemId: props.itemId } : {}
     const set = (path: string, value: unknown): SheetEdit => ({ kind: 'effect', effectId: props.effectId!, ...at, path, value })
     const edits = [set('name', form.name.trim()), set('system.changes', changes), set('disabled', form.disabled), set('duration', duration), ...(descChanged ? [set('description', description)] : [])]
-    if (await person.edit(`改了效果「${form.name.trim()}」`, edits)) modal.done()
+    if (await write(`改了效果「${form.name.trim()}」`, edits)) finish()
   } finally { busy.value = false }
 }
 </script>
@@ -101,7 +105,7 @@ async function save(): Promise<void> {
     </div>
     <div class="pf-foot">
       <span class="pf-gap" />
-      <button class="trpg-btn" type="button" @click="modal.done()">取消</button>
+      <button class="trpg-btn" type="button" @click="finish">取消</button>
       <button class="trpg-btn trpg-btn--primary" type="submit" :disabled="!ok || busy || person.readOnly" data-testid="ae-save">{{ effectId ? '保存' : '加上' }}</button>
     </div>
   </form>

@@ -38,7 +38,9 @@ export const PLAY_STATE: RegExp[] = [
 export interface ChangedField { path: string; kind: 'state' | 'setting' }
 
 /** 小窗交回的编号名字（未过出口）；Glossary = 过了唯一显示出口的成品：tables[登记表名][编号] = 名字，statuses = 能开关的状态。 */
-interface FrameGlossary { tables: Record<string, Record<string, FrameText>>; statuses: Array<{ id: string; name: FrameText; img: string | null; manualCondition: boolean; hud: boolean; special: string | null }> }
+interface FrameGlossary { tables: Record<string, Record<string, FrameText>>; statuses: Array<{ id: string; name: FrameText; img: string | null; manualCondition: boolean; hud: boolean; special: string | null
+  /** condition = 官方「状况」表里的正式状况；group = 同组只能有一个（掩护）；levels = 能叠几级（力竭）。 */
+  condition?: boolean; group?: string | null; levels?: number | null; coverBonus?: number | null }> }
 export type Glossary = Displayed<FrameGlossary> & { untranslated?: string[] }
 
 export type { LoadedActor, Roster, RosterCategory, RosterDifficulty, RosterRow } from './people-roster'

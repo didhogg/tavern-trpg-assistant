@@ -185,6 +185,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
           id: e.id, name: e.name, img: e.img, description: e.description ?? '', disabled: e.disabled, suppressed: e.isSuppressed ?? false,
           origin: e.origin ?? null, from: e.parent?.documentName === 'Item' ? { itemId: e.parent.id, name: e.parent.name } : null,
           statuses: [...(e.statuses ?? [])], duration: plain(e.duration), durationSource: plain(e._source?.duration ?? null), changes: plain(e.system?.changes ?? e.changes ?? []),
+          mark: plain(e.flags?.['tavern-trpg'] ?? null),
         })),
         // 界面显示的文字：标好来路，主线交唯一显示出口（kernel/display.ts）换成本战役语言；数值与编号照上面原样
       }
@@ -343,7 +344,9 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       if (coins.length) (tables as Record<string, unknown>).currencies = Object.fromEntries(coins.map((key) => [key, valueText(key, coins)]))
       // 状态清单按运行时最终的列表（dnd5e 开机后才把自己的状态加进去）；名字找不到语言键的照样列出、记为没翻到，不悄悄丢掉
       const statuses = (g.CONFIG.statusEffects ?? []).flatMap((s: any) => typeof s?.name === 'string'
-        ? [{ id: s.id, name: nameText(s.name, statusKey(s.id)) ?? fromAuthor(s.name, null), img: s.img ?? null, manualCondition: manualCondition(s.id), hud: s.hud !== false, special: Object.entries(g.CONFIG.specialStatusEffects ?? {}).find(([, id]) => id === s.id)?.[0] ?? null }] : [])
+        ? [{ id: s.id, name: nameText(s.name, statusKey(s.id)) ?? fromAuthor(s.name, null), img: s.img ?? null, manualCondition: manualCondition(s.id), hud: s.hud !== false,
+          condition: !!g.CONFIG.DND5E.conditionTypes?.[s.id] && !g.CONFIG.DND5E.conditionTypes[s.id].pseudo,
+          group: s.exclusiveGroup ?? null, levels: g.CONFIG.DND5E.conditionTypes?.[s.id]?.levels ?? null, coverBonus: s.coverBonus ?? null, special: Object.entries(g.CONFIG.specialStatusEffects ?? {}).find(([, id]) => id === s.id)?.[0] ?? null }] : [])
       return { tables, statuses }
     }),
 

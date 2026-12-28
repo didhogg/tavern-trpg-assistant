@@ -38,17 +38,10 @@
 .ps-conds { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-3); }
 .ps-cond { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: 0 var(--sp-3); border: var(--border) solid var(--line-ctrl); border-radius: var(--r-pill); background: var(--surface); color: var(--text); font-size: var(--fs-sm); cursor: pointer; }
 .ps-cond[aria-pressed='true'], .ps-cond--level[data-on] { background: var(--text); border-color: var(--text); color: var(--surface); }
-/* 状态卡：分「状况 / 其它」两小组；名字旁 ⓘ = 看库里这一条的规则原文；物品带来的状态（灰、点不动，提示里说去哪关） */
-.ps-conds-group { padding-bottom: var(--sp-2); }
-.ps-conds-group + .ps-conds-group { border-top: var(--border) solid var(--line); }
-.ps-conds-label { margin: 0; padding: var(--sp-3) var(--sp-3) 0; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text2); }
-.ps-conds-group .ps-conds { padding-top: var(--sp-2); padding-bottom: var(--sp-1); }
+/* 添加状态窗口里的药丸；名字旁 ⓘ = 看原文 */
 .ps-cond-wrap { display: inline-flex; align-items: center; gap: 2px; }
 .ps-cond-info { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text2); cursor: pointer; }
 .ps-cond-info:hover, .ps-cond-info:focus-visible { color: var(--text); background: var(--surface-2, var(--line)); }
-.ps-cond[data-via] { cursor: not-allowed; }
-.ps-conds-none { margin: 0; padding: var(--sp-2) var(--sp-3) var(--sp-3); }
-.ps-conds-add { white-space: nowrap; }
 .ps-cond--level { cursor: default; padding-right: 4px; }
 .ps-cond--level .trpg-stepper { background: var(--surface); }
 .ps-cond--level .trpg-stepper__btn { min-width: 26px; min-height: 26px; }
@@ -81,20 +74,6 @@ textarea.ps-auto-box { resize: none; overflow: hidden; min-height: 72px; }
 .ps-textpick > .trpg-input { flex: 1 1 100%; }
 .ps-textpick > .trpg-combo { flex: 1 1 100%; }
 .ps-text-hint { color: var(--text2); font-size: var(--fs-xs); line-height: 1.5; }
-.ps-notes { display: grid; gap: var(--sp-2); }
-.ps-notes-empty { padding: var(--sp-3); margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-.ps-notes-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
-.ps-note { border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); }
-.ps-note[data-open] { border-color: var(--line-ctrl); }
-.ps-note-head { display: flex; align-items: center; gap: var(--sp-1); padding-right: var(--sp-1); }
-.ps-note-toggle { flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); border: 0; background: none; text-align: left; cursor: pointer; color: var(--text); }
-.ps-note-title { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ps-note-title[data-blank], .ps-note-preview[data-blank] { color: var(--text3); font-weight: var(--fw-regular); }
-.ps-note-pin { color: var(--accent); flex: none; }
-.ps-note-date { flex: none; color: var(--text2); font-size: var(--fs-xs); }
-.ps-note-preview { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text2); font-size: var(--fs-sm); }
-.ps-note-body { display: grid; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-3); }
-.ps-note-meta { color: var(--text3); font-size: var(--fs-xs); }
 .ps-initial { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); color: var(--text2); font-size: var(--fs-sm); }
 .ps-narrow-only { display: none; color: var(--text2); font-size: var(--fs-xs); }
 
@@ -103,7 +82,6 @@ textarea.ps-auto-box { resize: none; overflow: hidden; min-height: 72px; }
 @container pstab (max-width: 640px) {
   [data-wide] { display: none; }
   .ps-narrow-only { display: block; }
-  .ps-note-preview { display: none; }
 }
 @container pstab (max-width: 420px) {
   .ps-initial { display: none; }

@@ -249,7 +249,8 @@ export const useRosterStore = defineStore('people', () => {
     try { return await pending } finally { if (writing === pending) writing = null }
   }
 
-  async function run(message: string, steps: number, action: (key: string) => Promise<void>, refreshList = true): Promise<boolean> {
+  /** then = 写成之后顺手做的一步；它交回的函数在撤销时一起调。 */
+  async function run(message: string, steps: number, action: (key: string) => Promise<void>, refreshList = true, then?: () => () => void): Promise<boolean> {
     const key = ownerKey()
     if (!key) return false
     if (campaign.readOnly) { toast.error(readOnlyReason); return false }
@@ -260,8 +261,9 @@ export const useRosterStore = defineStore('people', () => {
       await refresh()
       return false
     }
+    const back = then?.()
     if (refreshList) await refresh()
-    toast.undoable(message, () => undoSteps(steps))
+    toast.undoable(message, async () => { await undoSteps(steps); back?.() })
     return true
   }
   const nameOf = (ids: string[]): string => ids.length === 1 ? `「${rows.value.find((r) => r.id === ids[0])?.name ?? ''}」` : `${ids.length} 个人物`
@@ -275,14 +277,16 @@ export const useRosterStore = defineStore('people', () => {
   async function copy(ids: string[]): Promise<boolean> {
     let failed = ''
     let made = 0
+    const pairs: Array<[string, string]> = []
     const ok = await run(`已复制${nameOf(ids)}`, ids.length, async (k) => {
       for (const id of ids) {
         const out = await backend().copy(k, id)
-        if (out.kernel) made++
+        const fresh = (out.result as { id?: string } | undefined)?.id
+        if (out.kernel) { made++; if (fresh) pairs.push([id, fresh]) }
         else failed = (out.result as { error?: string }).error ?? '资料不全，建不出这个人物'
       }
       if (!made) throw new Error(failed)
-    })
+    }, true, () => useRelPeopleStore().carry(pairs))
     if (ok && failed) toast.error(`有人物没复制成功：${failed}`)
     return ok
   }

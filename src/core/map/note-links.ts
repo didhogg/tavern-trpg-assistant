@@ -161,3 +161,17 @@ export function mergeRelLinks(base: readonly RelLink[], add: readonly RelLink[])
   }
   return out
 }
+
+/** 复制人物：新人挂上原来那人挂着的同一批笔记（笔记本身不复制）。没挂着笔记 = 原样交回。 */
+export function copyActorNotes(block: Record<string, unknown>, pairs: ReadonlyArray<readonly [from: string, to: string]>): Record<string, unknown> {
+  const links = Array.isArray(block.noteLinks) ? block.noteLinks as Array<{ holder?: { kind?: unknown; actor?: unknown } }> : []
+  const added = pairs.flatMap(([from, to]) => links.filter((l) => l.holder?.kind === 'actor' && l.holder.actor === from).map((l) => ({ ...l, holder: { kind: 'actor', actor: to } })))
+  return added.length ? { ...block, noteLinks: [...links, ...added] } : block
+}
+/** 撤销复制：那几个新人身上的挂接一起拿掉。 */
+export function dropActorNotes(block: Record<string, unknown>, actors: ReadonlySet<string>): Record<string, unknown> {
+  if (!Array.isArray(block.noteLinks)) return block
+  const links = block.noteLinks as Array<{ holder?: { kind?: unknown; actor?: unknown } }>
+  const kept = links.filter((l) => !(l.holder?.kind === 'actor' && actors.has(String(l.holder.actor))))
+  return kept.length === links.length ? block : { ...block, noteLinks: kept }
+}

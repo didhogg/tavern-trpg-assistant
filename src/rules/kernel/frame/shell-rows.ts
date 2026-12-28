@@ -14,8 +14,12 @@ export interface ShellEffect {
   name: FrameText
   source: FrameText | null
   duration: FrameText | null
+  /** 手动开关过的那个状态编号（关它走官方 toggleStatusEffect）。 */
   statusId: string | null
-  removable: boolean
+  /** 这条效果带着的全部状态（昏迷带失能、倒地这类）。 */
+  statuses: string[]
+  /** 怎么从这里去掉：关状态 / 停用 / 打断专注；null = 是别的东西带来的，只能看来源。 */
+  dismiss: 'status' | 'disable' | 'break' | null
 }
 export interface SpellSlot {
   key: string
@@ -43,33 +47,51 @@ export function manualCondition(id: string): boolean {
     && id !== 'exhaustion'
 }
 
+/** 插件自己记在效果上的记号（疾病、库里没对上官方状态的条目）。 */
+export const effectMark = (effect: any): { kind?: string; sourceRef?: unknown; manual?: boolean } | null => effect.flags?.['tavern-trpg'] ?? null
+
 export function activeEffects(effects: any[]): Array<{ effect: any; kind: EffectKind }> {
   return effects.flatMap<{ effect: any; kind: EffectKind }>((effect) => {
     if (!effect.active || effect.isConcealed) return []
     if (effect.statuses?.has(g.CONFIG.specialStatusEffects.CONCENTRATING)) return [{ effect, kind: 'concentration' as const }]
     if (effect.statuses?.size) return [{ effect, kind: 'status' as const }]
-    return effect.isTemporary ? [{ effect, kind: 'effect' as const }] : []
+    return effect.isTemporary || effectMark(effect)?.kind ? [{ effect, kind: 'effect' as const }] : []
   })
 }
 
+/** 这条效果本身是哪个状态（官方按固定编号建的那一条）。 */
+function ownStatus(effect: any, statuses: string[]): string | null {
+  return statuses.find((id) => {
+    const registered = g.CONFIG.statusEffects[id]?._id
+    return (registered && effect.id === registered) || effect.id === g.dnd5e.utils.staticID(`dnd5e${id}`)
+  }) ?? null
+}
+/** 系统自己按生命、负重开关的效果（浴血、超重），手动关了也会回来。 */
+const automatic = (effect: any): boolean => Object.values<string>(g.CONFIG.ActiveEffect?.documentClass?.ID ?? {}).includes(effect.id)
+  && effect.id !== g.CONFIG.ActiveEffect.documentClass.ID.EXHAUSTION
+
+/** 装备、种族这些东西一直带着的被动效果：状态栏上带锁列出，只能看来源。名单和给 AI 的读数不算它们。 */
+const carried = (effects: any[], shown: ReadonlySet<unknown>): Array<{ effect: any; kind: EffectKind }> =>
+  effects.filter((e) => !shown.has(e) && e.active && !e.isConcealed && e.parent?.documentName === 'Item').map((effect) => ({ effect, kind: 'effect' as const }))
+
 export function shellEffects(actor: any, effects: any[], entries: unknown[]): ShellEffect[] {
-  return activeEffects(effects).flatMap(({ effect, kind }) => {
-    const statuses = [...(effect.statuses ?? [])]
+  const live = activeEffects(effects)
+  return [...live, ...carried(effects, new Set(live.map((r) => r.effect)))].flatMap(({ effect, kind }) => {
+    const statuses = [...(effect.statuses ?? [])] as string[]
     if (kind === 'status' && statuses.length === 1 && statuses[0] === 'exhaustion') return []
     const item = effect.parent?.documentName === 'Item' ? effect.parent : null
     const own = effect.parent === actor || item?.parent === actor
-    const id = statuses.length === 1 ? statuses[0] : undefined
-    const registeredId = id && g.CONFIG.statusEffects[id]?._id
-    const statusId = kind === 'status' && own && !item && id && manualCondition(id)
-      && (effect.id === registeredId || effect.id === g.dnd5e.utils.staticID(`dnd5e${id}`)) ? id as string : null
+    const marked = !!effectMark(effect)?.kind
+    const primary = kind === 'status' && own && !item && !marked && !automatic(effect) ? ownStatus(effect, statuses) : null
     const concItem = kind === 'concentration' ? effect.getFlag('dnd5e', 'item') : null
     const spell = concItem?.id ? actor.items.get(concItem.id) ?? concItem.data : null
+    const dismiss = !own || automatic(effect) ? null : kind === 'concentration' ? 'break' as const : item ? null : primary ? 'status' as const : 'disable' as const
     return [{
-      id: effect.id, itemId: item?.id ?? null, kind, statusId,
+      id: effect.id, itemId: item?.id ?? null, kind, statusId: primary, statuses,
       name: spell?.name ? itemText(spell, entries).name : kind === 'concentration' && !concItem ? plugin('专注') : effectName(effect),
       source: item ? itemText(item, entries).name : null,
       duration: effectDurationNote(effect),
-      removable: kind === 'status' ? !!statusId : own,
+      dismiss,
     }]
   })
 }

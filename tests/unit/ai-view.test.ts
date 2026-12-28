@@ -41,10 +41,10 @@ describe('给界面的视图（读）', () => {
       skipped: ['actor/a1/attacks'], calibration: null,
     })
     const st = Object.fromEntries(v.blocks.map((b) => [b.id, b.status]))
-    expect(st).toMatchObject({ 'actor/a1/core': 'constant', 'actor/a1/spells': 'triggered', 'actor/a1/skills': 'squeezed', 'actor/a1/traits': 'waiting', 'actor/a1/attacks': 'skipped', 'actor/a1/note': 'off', 'actor/a1/features': 'empty', 'roster/party': 'constant' })
+    expect(st).toMatchObject({ 'actor/a1/core': 'constant', 'actor/a1/spells': 'triggered', 'actor/a1/skills': 'squeezed', 'actor/a1/traits': 'waiting', 'actor/a1/attacks': 'skipped', 'actor/a1/features': 'empty', 'roster/party': 'constant' })
     expect(v.blocks.find((b) => b.id === 'actor/a1/bio')).toMatchObject({ status: 'missing', reason: '导出失败' })
     const a1 = v.nodes.find((n) => n.id === 'actor/a1')!
-    expect(a1).toMatchObject({ check: 'mixed', mode: 'mixed', tokens: 80, triggered: 1, squeezed: 1, missing: 1, blocks: spec.ai!.people!.length })
+    expect(a1).toMatchObject({ check: 'on', mode: 'mixed', tokens: 80, triggered: 1, squeezed: 1, missing: 1, blocks: spec.ai!.people!.length })
     expect(v.nodes.find((n) => n.id === 'people/party/core')).toMatchObject({ check: 'on', mode: 'constant', own: 'constant', blocks: 1 })
     expect(v.run).toMatchObject({ triggered: 1, squeezed: 1 })
     // 合计：实际要送 = 常驻 + 本轮触发（没提到的不算进去）；每种状态几块

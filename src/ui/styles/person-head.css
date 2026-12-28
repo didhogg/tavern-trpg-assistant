@@ -221,11 +221,6 @@
 .ps-slot-dot:disabled { cursor: default; }
 .ps-slot-dot[data-on]::before { background: var(--primary); }
 .ps-slot-dot[data-extra]::before { outline: var(--border) solid var(--accent); outline-offset: 2px; }
-.ps-add-conditions { padding: var(--sp-3); }
-.ps-add-conditions .ps-cond { min-height: var(--hit-touch); }
-.ps-add-conditions .ps-cond small { margin-inline-start: var(--sp-1); }
-.ps-add-conditions-search { margin-bottom: var(--sp-2); }
-.ps-add-conditions-foot { margin-top: var(--sp-3); display: flex; justify-content: end; }
 @media (pointer: coarse) {
   .ps-shell-effect .trpg-icon-btn, .ps-shell-add, .ps-slot-dot { width: var(--hit-touch); min-height: var(--hit-touch); }
 }
@@ -242,3 +237,28 @@
 @media (pointer: coarse) { .ps-level-switch button { min-height: var(--hit-touch); } }
 /* 灵感：头像下面短休 / 长休之后、生命骰之前；点亮时金边（同原来的灵感按钮） */
 .ps-rests .ps-insp-btn[aria-pressed='true'] { border-color: var(--accent); color: var(--accent-text); background: var(--bg-sunk); }
+/* P8-6A 状态栏（一行左右滑；效果页换行全列）和添加状态与效果窗口 */
+.ps-status-name { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted; }
+.ps-status[data-wrap] { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-3); }
+.ps-status[data-wrap] .ps-shell-effect { min-height: 32px; }
+.trpg-window[data-layout='wide'] .sp { grid-template-columns: minmax(360px, 1fr) 1fr; }
+.sp-head { flex: none; display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+.sp .tp-search { grid-template-columns: minmax(0, 1fr) auto; padding: 0; }
+.sp .tp-search .trpg-select-trigger { width: auto; max-width: 12em; }
+.sp-tabs { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.sp-tabs .trpg-btn { padding-inline: var(--sp-2); }
+.sp-tabs [aria-selected='true'] { background: var(--text); border-color: var(--text); color: var(--surface); }
+.sp-sec { flex: none; }
+.sp-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.sp-fold { display: flex; align-items: center; gap: var(--sp-1); width: 100%; min-height: 32px; padding: 0 var(--sp-3); border: 0; border-top: var(--border) solid var(--line); background: none; color: var(--text2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); cursor: pointer; }
+.sp .ps-conds { padding-block: var(--sp-2); }
+.sp .ps-conds[data-rows] { flex-direction: column; align-items: stretch; gap: var(--sp-1); }
+.sp .ps-conds[data-rows] .ps-cond { flex: 1; justify-content: flex-start; border-radius: var(--r-sm); }
+@media (pointer: coarse) { .sp .ps-cond { min-height: var(--hit-touch); } }
+.sp-plain { padding: var(--sp-4); }
+.sp .tp-back { margin: var(--sp-2); }
+.ps-eff-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+.ps-held { padding: var(--sp-2) var(--sp-3); }
+.ps-held-add { display: flex; justify-content: flex-end; }
+.ps-tab-n { margin-inline-start: var(--sp-1); color: var(--text2); }
+.sp .ps-cond--level[data-on] { background: var(--surface); color: var(--text); border-color: var(--text); border-width: 2px; }

@@ -81,11 +81,6 @@ export async function openNewOwn(kind: AddKind): Promise<void> {
   openStart(library.codeSet, mine ? { id: mine.id, name: packTitle(mine) } : null, type, ({ name }) => openPick(kind, undefined, undefined, undefined, name))
 }
 
-/** 已经知道是哪一条（升级：这个人的职业）：直接一问一答导入（作者「导入到人物」整路，第一题选到第几级）。 */
-export function openImport(entryRef: unknown, name: string, title: string, level?: number): void {
-  useModalStore().open({ key: 'person-import', title, component: markRaw(ImportAsk), props: { entryRef, name, closeOnBack: true, level }, variant: 'dialog', width: 760, height: 680 })
-}
-
 /** 已知要换成哪一条（子职业比较的“选这一个”）：直接进作者导入；旧条目走 ImportAsk 的替换预览。 */
 export function openImportReplace(entryRef: unknown, name: string, replace?: { id: string; name: string }, title?: string): void {
   useModalStore().open({

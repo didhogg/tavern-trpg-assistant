@@ -23,25 +23,13 @@ export function aiSheetPlan(zones: readonly AiPeopleZone[]): AiSheetPlan {
 
 export const personTitle = (name: string, label: string): string => `【人物·${name}·${label}】`
 
-interface JournalNote { title?: unknown; text?: unknown }
-
-/** 笔记（个人调整 adjustments.journal，每条标题 + 正文）。 */
-export function noteText(adjustments: Record<string, unknown> | undefined): string {
-  const journal = Array.isArray(adjustments?.journal) ? (adjustments.journal as JournalNote[]) : []
-  return journal.flatMap((n) => {
-    const title = typeof n.title === 'string' ? n.title.trim() : ''
-    const text = typeof n.text === 'string' ? n.text.trim() : ''
-    return title || text ? [[title && `### ${title}`, text].filter(Boolean).join('\n')] : []
-  }).join('\n\n')
-}
-
 /** 导出结果 → 各分块的文字（空的分块不出）。页头（名字、种族职业等级一行）并进 head 那块的最前面。 */
-export function personBlocks(out: AiSheetOut, zones: readonly AiPeopleZone[], adjustments?: Record<string, unknown>): PersonBlock[] {
+export function personBlocks(out: AiSheetOut, zones: readonly AiPeopleZone[]): PersonBlock[] {
   const plan = aiSheetPlan(zones)
   const blocks: PersonBlock[] = []
   for (const z of zones) {
     const key = z.status ? plan.status : z.sheet
-    let text = z.note ? noteText(adjustments) : out.sections.filter((s) => s.key === key).map((s) => s.text).join('\n\n')
+    let text = out.sections.filter((s) => s.key === key).map((s) => s.text).join('\n\n')
     if (z.sheet && z.sheet === plan.head && out.head) text = text ? `${out.head}\n\n${text}` : out.head
     if (text.trim()) blocks.push({ zone: z.id, label: z.label, title: personTitle(out.name, z.label), text: text.trim() })
   }

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { aiSheetPlan, noteText, personBlocks, rosterListText } from '../../src/ai/people-text'
+import { aiSheetPlan, personBlocks, rosterListText } from '../../src/ai/people-text'
 import type { RosterRow } from '../../src/rules/kernel/people-roster'
 import { systemSpec } from '../../src/rules/system-modules'
 
@@ -32,21 +32,15 @@ describe('分块（体系登记 ai.people）', () => {
     expect(plan.status).toBe('status')
   })
 
-  it('导出 → 各块：页头在核心数值最前；空的不出；当前状况、笔记各自成块；标题带人名和块名', () => {
+  it('导出 → 各块：页头在核心数值最前；空的不出；当前状况各自成块；标题带人名和块名', () => {
     const plan = aiSheetPlan(zones)
     const blocks = personBlocks({
       name: '盖尔', head: '# 盖尔\n> 人类 · 法师 3', unknown: [],
       sections: [{ key: plan.head, text: '## 战斗\n- AC 19' }, { key: 'GGSE.Spells', text: '## 法术\n1 环 2/4' }, { key: 'status', text: '- **状态:** 目盲' }],
-    }, zones, { journal: [{ title: '约定', text: '月圆前带回银钥匙' }, { title: '', text: '' }] })
-    expect(blocks.map((b) => b.zone)).toEqual(['core', 'spells', 'status', 'note'])
+    }, zones)
+    expect(blocks.map((b) => b.zone)).toEqual(['core', 'spells', 'status'])
     expect(blocks[0].text.startsWith('# 盖尔')).toBe(true)
     expect(blocks[0].title).toBe('【人物·盖尔·核心数值】')
-    expect(blocks[3].text).toBe('### 约定\n月圆前带回银钥匙')
-  })
-
-  it('笔记：没有就是空', () => {
-    expect(noteText(undefined)).toBe('')
-    expect(noteText({ journal: 'bad' })).toBe('')
   })
 })
 

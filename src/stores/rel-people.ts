@@ -5,7 +5,7 @@ import { defineStore } from 'pinia'
 import { computed, watch } from 'vue'
 import { useCampaignStore } from './campaign'
 import { cutDead, deadBetween, swapCut, type CutPatch } from '../core/map/cut'
-import { readNoteLinks, readRelLinks } from '../core/map/note-links'
+import { copyActorNotes, dropActorNotes, readNoteLinks, readRelLinks } from '../core/map/note-links'
 import type { TargetRef } from '../core/map/refs'
 
 type Row = Record<string, unknown>
@@ -49,5 +49,16 @@ export const useRelPeopleStore = defineStore('rel-people', () => {
       campaign.updateData((d) => ({ ...d, map: swapCut(mapNow(), x.patch, 'before') }))
     }
   })
-  return { before }
+  /** 复制人物之后挂上同一批笔记；交回撤销复制时要一起调的那一步。 */
+  function carry(pairs: ReadonlyArray<readonly [string, string]>): () => void {
+    const at = where.value, map = mapNow(), next = copyActorNotes(map, pairs)
+    if (next === map) return () => {}
+    campaign.updateData((d) => ({ ...d, map: next }))
+    return () => {
+      if (where.value !== at || campaign.readOnly) return
+      const now = mapNow(), back = dropActorNotes(now, new Set(pairs.map(([, to]) => to)))
+      if (back !== now) campaign.updateData((d) => ({ ...d, map: back }))
+    }
+  }
+  return { before, carry }
 })

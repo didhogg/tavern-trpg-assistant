@@ -30,7 +30,6 @@ import SpellsTab from './SpellsTab.vue'
 import FeaturesTab from './FeaturesTab.vue'
 import EffectsTab from './EffectsTab.vue'
 import BioTab from './BioTab.vue'
-import NotesTab from './NotesTab.vue'
 import { tools } from './view'
 import { systemSpec } from '../../rules/system-modules'
 import AiEye from '../ai/AiEye.vue'
@@ -132,9 +131,11 @@ function openActionsSettings(): void {
 }
 const toolRows = computed(() => (person.sheet ? tools(person.sheet) : []))
 // 侧栏照 Tidy5e（CharacterSheetQuadroneSidebarRuntime 默认 [收藏, 技能与特质]，先显示收藏）
-const sideTab = ref<'favs' | 'skills' | 'notes' | 'related'>('favs')
-const held = useHeld(() => ({ kind: 'actor', actor: person.id ?? '' }), () => name.value, () => !!person.id && sideOpen.value)
-const sideTabs = computed(() => [{ id: 'favs' as const, label: '收藏' }, { id: 'skills' as const, label: '技能' }, ...(person.id ? held.tabs.value : [])])
+const sideTab = ref<'favs' | 'skills'>('favs')
+const held = useHeld(() => ({ kind: 'actor', actor: person.id ?? '' }), () => name.value, () => !!person.id)
+const sideTabs = [{ id: 'favs' as const, label: '收藏' }, { id: 'skills' as const, label: '技能' }]
+const heldCount = (id: string): number => held.tabs.value.find((t) => t.id === id)?.count ?? 0
+const heldPage = computed(() => (tab.value === 'notes' || tab.value === 'related' ? tab.value : null))
 const missing = computed(() => person.row?.missing ?? [])
 // 缺包（P7-7 ⑤）：点【去下载】弹出当前战役缺的包，勾选后在后台下载
 </script>
@@ -176,12 +177,12 @@ class="ps" data-testid="person-page" :data-party="party || undefined"
             <button type="button" role="tab" :aria-selected="tab === t.id" :data-testid="`ps-tab-${t.id}`" @click="pick(t.id)">{{ t.label }}<AiTabMark :zones="aiBlocks(t.id)" :all="aiAll" /></button>
             <button class="ps-tab-gear" type="button" aria-label="行动页设置" title="行动页设置" data-testid="ps-action-gear" @click="openActionsSettings"><Icon name="gear" :size="13" /></button>
           </span>
-          <button v-else type="button" role="tab" :aria-selected="tab === t.id" :data-testid="`ps-tab-${t.id}`" @click="pick(t.id)">{{ t.label }}<AiTabMark :zones="aiBlocks(t.id)" :all="aiAll" /></button>
+          <button v-else type="button" role="tab" :aria-selected="tab === t.id" :data-testid="`ps-tab-${t.id}`" @click="pick(t.id)">{{ t.label }}<small v-if="heldCount(t.id)" class="ps-tab-n">{{ heldCount(t.id) }}</small><AiTabMark :zones="aiBlocks(t.id)" :all="aiAll" /></button>
         </template>
       </div>
       <div ref="bodyEl" class="ps-body" :data-side="sideOpen || undefined">
         <aside v-if="sideOpen" class="ps-side" data-testid="ps-side">
-          <TabRow v-model="sideTab" :tabs="sideTabs" label="侧栏"><template #end><HeldEnd :held="held" :page="sideTab" /></template></TabRow>
+          <TabRow v-model="sideTab" :tabs="sideTabs" label="侧栏" />
           <template v-if="sideTab === 'skills'">
             <SkillsCard compact testid="ps-side-skills-card" list-testid="ps-side-skills" />
             <section v-if="toolRows.length" class="sk" data-compact data-testid="ps-side-tools">
@@ -189,7 +190,6 @@ class="ps" data-testid="person-page" :data-party="party || undefined"
               <SkillList :rows="toolRows" :passive="false" kind="tools" />
             </section>
           </template>
-          <HeldPane v-else-if="(sideTab === 'notes' || sideTab === 'related') && person.id" :held="held" :page="sideTab" />
           <template v-else>
             <FavoritesList />
           </template>
@@ -205,7 +205,10 @@ class="ps" data-testid="person-page" :data-party="party || undefined"
           <FeaturesTab v-else-if="tab === 'feat'" />
           <EffectsTab v-else-if="tab === 'effect'" />
           <BioTab v-else-if="tab === 'bio'" />
-          <NotesTab v-else-if="tab === 'note'" />
+          <div v-else-if="heldPage && person.id" class="ps-held">
+            <div class="ps-held-add"><HeldEnd :held="held" :page="heldPage" /></div>
+            <HeldPane :held="held" :page="heldPage" />
+          </div>
         </section>
       </div>
     </template>

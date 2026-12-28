@@ -25,7 +25,7 @@ export interface SystemPeopleSpec {
 /**
  * 人物给 AI 的一块（开关树上每个人下面的分区）。驾驶员 12-11 定：人物文字用作者整机 GG Sheet Export 的导出，
  * 按导出自己的「## 小标题」切块——sheet = 那个小标题的作者语言键（不认字）；head = 导出页头（名字、种族职业等级一行）并进这块；
- * bio = 背景页其余几栏补进这块；status = 当前状况（状况 / 效果 / 力竭）；note = 手记（存档里的个人调整）。
+ * bio = 背景页其余几栏补进这块；status = 当前状况（状况 / 效果 / 力竭）。
  */
 export interface AiPeopleZone {
   id: string
@@ -34,7 +34,6 @@ export interface AiPeopleZone {
   head?: true
   bio?: true
   status?: true
-  note?: true
   /** 这一块在人物页的哪里（T6 原位眼睛按这个找）：分页编号（people.tabs 的 id），或 'head' = 页头。 */
   at: string
 }
@@ -136,7 +135,7 @@ const DND5E_TABS: readonly PersonTabSpec[] = [
   { id: 'action', label: '行动', parts: ['actions'] }, { id: 'attr', label: '属性', parts: ['features'] },
   { id: 'bag', label: '背包', parts: ['inventory'] }, { id: 'spell', label: '法术', parts: ['spells'] },
   { id: 'feat', label: '特性', parts: ['features'] }, { id: 'effect', label: '效果', parts: ['effects'] },
-  { id: 'bio', label: '背景', parts: ['biography'] }, { id: 'note', label: '手记', parts: [] },
+  { id: 'bio', label: '背景', parts: ['biography'] }, { id: 'notes', label: '笔记', parts: [] }, { id: 'related', label: '关联', parts: [] },
 ]
 
 const DND5E_AI_PEOPLE: readonly AiPeopleZone[] = [
@@ -150,7 +149,6 @@ const DND5E_AI_PEOPLE: readonly AiPeopleZone[] = [
   { id: 'inventory', label: '物品', sheet: 'GGSE.Inventory', at: 'bag' },
   { id: 'bio', label: '背景', sheet: 'GGSE.Biography', bio: true, at: 'bio' },
   { id: 'status', label: '当前状况', status: true, at: 'effect' },
-  { id: 'note', label: '手记', note: true, at: 'note' },
 ]
 
 /** D4 四套预设（只用现有数据）。规则节点：people / people/<分组> / people/<分组>/<分区>（含 list = 名单）/ entry。 */
@@ -158,7 +156,7 @@ const LISTS = { 'people/party/list': 'constant', 'people/npc/list': 'constant', 
 const DND5E_PRESETS: readonly AiPresetSpec[] = [
   {
     id: 'balanced', label: '均衡跑团', hint: '各分类名单与队伍核心数值、当前状况常驻，其余提到才送',
-    rules: { ...LISTS, 'people/party': 'mention', 'people/party/core': 'constant', 'people/party/status': 'constant', 'people/party/note': 'off', 'people/npc': 'mention', 'people/enemy': 'mention', entry: 'mention' },
+    rules: { ...LISTS, 'people/party': 'mention', 'people/party/core': 'constant', 'people/party/status': 'constant', 'people/npc': 'mention', 'people/enemy': 'mention', entry: 'mention' },
     pool: 'save', kinds: [],
   },
   {
@@ -168,14 +166,14 @@ const DND5E_PRESETS: readonly AiPresetSpec[] = [
   },
   {
     id: 'explore', label: '开放探索', hint: '名单与队伍核心、特性、背景常驻，资料含开着的库',
-    rules: { ...LISTS, 'people/party': 'mention', 'people/party/core': 'constant', 'people/party/status': 'constant', 'people/party/features': 'constant', 'people/party/bio': 'constant', 'people/party/note': 'off', 'people/npc': 'mention', 'people/enemy': 'mention', entry: 'mention' },
+    rules: { ...LISTS, 'people/party': 'mention', 'people/party/core': 'constant', 'people/party/status': 'constant', 'people/party/features': 'constant', 'people/party/bio': 'constant', 'people/npc': 'mention', 'people/enemy': 'mention', entry: 'mention' },
     pool: 'save+library', kinds: ['spell', 'monster'],
   },
   {
-    id: 'full', label: '人物详表全开', hint: '队伍除手记外全部常驻，NPC 与敌人核心、攻击、特性、状况提到才送',
+    id: 'full', label: '人物详表全开', hint: '队伍全部常驻，NPC 与敌人核心、攻击、特性、状况提到才送',
     rules: {
       ...LISTS,
-      'people/party': 'constant', 'people/party/note': 'off',
+      'people/party': 'constant',
       'people/npc': 'off', 'people/npc/core': 'mention', 'people/npc/attacks': 'mention', 'people/npc/features': 'mention', 'people/npc/status': 'mention',
       'people/enemy': 'off', 'people/enemy/core': 'mention', 'people/enemy/attacks': 'mention', 'people/enemy/features': 'mention', 'people/enemy/status': 'mention',
       entry: 'mention',

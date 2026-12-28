@@ -78,23 +78,17 @@ try {
 
   // ⑤ 效果页：状态开关、添加效果（改力量 +1）、停用
   await page.getByTestId('ps-tab-effect').click(); await page.getByTestId('ps-effects').waitFor(); await settle(page, 500)
-  await page.getByTestId('ps-cond-poisoned').click(); await settle(page, 1500)
-  check('⑤ 点「中毒」→ 状态开着', (await page.getByTestId('ps-cond-poisoned').getAttribute('aria-pressed')) === 'true')
-  // 照 Tidy5e：效果组头「＋」新建这一组的效果（被动 = 一直有效）
-  await page.getByTestId('ps-eff-passive').getByTestId('ps-group-add').click(); await settle(page, 300); await page.getByRole('menuitem', { name: '新建效应' }).click(); await page.getByTestId('effect-page').waitFor(); await page.getByTestId('ae-name').waitFor(); await settle(page, 800)
+  await page.getByTestId('ps-eff-add-status').click(); await page.getByTestId('status-picker').waitFor(); await settle(page, 800)
+  await page.getByTestId('sp-item-poisoned').locator('button.ps-cond').click(); await settle(page, 1500)
+  check('⑤ 点「中毒」→ 状态开着', (await page.getByTestId('sp-item-poisoned').locator('button.ps-cond').getAttribute('aria-pressed')) === 'true')
+  // 自定义效果在同一个窗口的「自定义」里建
+  await page.getByTestId('sp-tab-custom').click(); await page.getByTestId('effect-page').waitFor(); await page.getByTestId('ae-name').waitFor(); await settle(page, 800)
   await page.getByTestId('ae-name').fill('巨力腰带（测试）')
   await page.getByTestId('ae-changes').getByRole('combobox').first().click(); await page.keyboard.type('力量'); await settle(page, 600)
   await page.locator('.trpg-select-content [role=option]').filter({ hasText: /属性值/ }).first().click()
-  await page.getByTestId('ae-value').fill('1'); await page.getByTestId('ae-save').click(); await page.getByTestId('effect-page').waitFor({ state: 'detached' }); await settle(page, 1500)
+  await page.getByTestId('ae-value').fill('1'); await page.getByTestId('ae-save').click(); await settle(page, 1500); await page.getByTestId('sp-done').click()
   await shot('04-effects')
   check('⑤ 添加效果：效果页出现「巨力腰带（测试）」', /巨力腰带（测试）/.test(await page.getByTestId('ps-effects').innerText()))
-
-  // ⑥ 笔记：新建一条、直接打字（常驻文字框，没有保存按钮）
-  await page.getByTestId('ps-tab-note').click(); await page.getByTestId('ps-notes').waitFor()
-  await page.getByTestId('ps-notes-add').click(); await settle(page, 1500)
-  await page.getByTestId('ps-note-body-input').fill('在矿坑入口遇到地精伏击。'); await page.getByTestId('ps-note-title-input').focus(); await settle(page, 1500)
-  check('⑥ 笔记写进去了', /地精伏击/.test(await page.getByTestId('ps-notes').innerText()) || /地精伏击/.test(await page.getByTestId('ps-note-body-input').inputValue()))
-  await shot('05-notes')
 
   // ⑦ 背景：写外貌
   await page.getByTestId('ps-tab-bio').click(); await page.getByTestId('ps-bio').waitFor()
