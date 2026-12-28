@@ -1,7 +1,7 @@
 // 整张地图被复制、存库、导出、覆盖时棋子怎么走（P8-6A 设计稿 §2.2 那张表）。纯函数。
 import { categoryOf } from '../../rules/kernel/people-roster'
 import { usableImage } from './token-look'
-import { tokenFlags, withTokenFlags, type TokenDoc } from './token-data'
+import { tokenFlags, withFace, withTokenFlags, type TokenDoc } from './token-data'
 
 type Row = Record<string, unknown>
 const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -25,8 +25,9 @@ export function portableTokens(tokens: unknown, kernel: unknown, keepParty: bool
     if (!keepParty && party.has(flags.personId)) return []
     const name = flags.named ? undefined : names.get(flags.personId)
     // 带出去以后读不到这个人的头像了：没单独设过图的，把头像写进棋子，脸不丢
-    const texture = (t.texture ?? {}) as { src?: string }, face = texture.src ? '' : usableImage(actorsOf(kernel).find((a) => a.id === flags.personId)?.doc?.img)
-    return [{ ...withTokenFlags(t as TokenDoc, { personId: undefined, named: undefined }), ...(name ? { name } : {}), ...(face ? { texture: { ...texture, src: face } } : {}) }]
+    const face = usableImage(actorsOf(kernel).find((a) => a.id === flags.personId)?.doc?.img)
+    const solo = withTokenFlags(t as TokenDoc, { personId: undefined, named: undefined })
+    return [withFace(name ? { ...solo, name } : solo, face)]
   })
 }
 /** 整个地图段带出去之前过一遍。keepParty(图编号) = 这张图带着运行记录。 */

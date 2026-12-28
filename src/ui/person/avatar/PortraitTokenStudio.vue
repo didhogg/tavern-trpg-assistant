@@ -51,11 +51,13 @@ const saved = computed<TokenAppearance>(() => {
   return ((person.sheet?.flags as { 'tavern-trpg'?: { token?: TokenAppearance } } | undefined)?.['tavern-trpg']?.token) ?? {}
 })
 const draft = ref<TokenAppearance>({})
-const reset = (): void => { draft.value = structuredClone(JSON.parse(JSON.stringify(saved.value)) as TokenAppearance) }
+/** 点了「恢复默认」还没保存。 */
+const restoring = ref(false)
+const reset = (): void => { restoring.value = false; draft.value = structuredClone(JSON.parse(JSON.stringify(saved.value)) as TokenAppearance) }
 watch(() => JSON.stringify(saved.value), reset, { immediate: true })
 const name = computed(() => (onToken ? tokens.nameOf(spot.value?.token) : String(person.sheet?.name ?? '')))
 /** 这枚棋子有没有框这一格：没有 = 导入原件照原图，动了形状、框色、底色、取景才写上。 */
-const framedBefore = computed(() => !onToken || !!tokenFlags(spot.value?.token).appearance)
+const framedBefore = computed(() => !onToken || (restoring.value ? !!saved.value.base?.appearance : !!tokenFlags(spot.value?.token).appearance))
 const touched = computed(() => [draft.value.shape, draft.value.ring, draft.value.back, draft.value.view].some((v) => v !== undefined))
 /** 预览和地图同一个函数（token-look.ts）。 */
 const look = computed(() => {
@@ -67,7 +69,18 @@ const look = computed(() => {
 })
 const view = computed(() => draft.value.view ?? { x: 0, y: 0, scale: 1 })
 const size = computed(() => draft.value.width ?? 1)
-const set = (patch: TokenAppearance): void => { draft.value = { ...draft.value, ...patch } }
+const set = (patch: TokenAppearance): void => { restoring.value = false; draft.value = { ...draft.value, ...patch } }
+/** 占格单独改，不算改样子。 */
+const setSize = (n: number): void => { draft.value = { ...draft.value, width: n, height: n } }
+/** 点了「恢复默认」：图上的棋子 = 放回改之前的样子（保存时生效，占格不动）；人物的默认棋子图 = 清掉。 */
+function restoreDefault(): void {
+  if (!onToken) { draft.value = {}; return }
+  const base = saved.value.base
+  if (!base) { reset(); return }
+  const src = base.texture?.src, { width, height } = draft.value
+  draft.value = { ...(base.appearance ?? {}), ...(typeof src === 'string' ? { src } : {}), ...(width ? { width } : {}), ...(height ? { height } : {}) }
+  restoring.value = true
+}
 const clampZoom = (z: number): number => Math.min(4, Math.max(0.5, Math.round(z * 100) / 100))
 const zoom = (z: number): void => set({ view: { ...view.value, scale: clampZoom(z) } })
 const BOX = 200
@@ -76,7 +89,7 @@ function down(e: PointerEvent): void { if (e.button !== 0) return; (e.currentTar
 function move(e: PointerEvent): void { if (drag) set({ view: { x: drag.vx + (e.clientX - drag.x) / BOX, y: drag.vy + (e.clientY - drag.y) / BOX, scale: view.value.scale } }) }
 const up = (): void => { drag = null }
 const failed = ref(''), busy = ref(false), link = ref(''), linking = ref(false)
-const useSrc = (src: string | undefined): void => { const { src: _old, view: _view, ...rest } = draft.value; draft.value = { ...rest, ...(src ? { src } : {}) } }
+const useSrc = (src: string | undefined): void => { restoring.value = false; const { src: _old, view: _view, ...rest } = draft.value; draft.value = { ...rest, ...(src ? { src } : {}) } }
 async function tokenFile(e: Event): Promise<void> {
   const file = fileOf(e)
   if (!file) return
@@ -101,26 +114,27 @@ function clean(): TokenAppearance {
     ...(v && (v.x || v.y || v.scale !== 1) ? { view: v } : {}), ...((d.width ?? 1) !== 1 ? { width: d.width } : {}), ...((d.height ?? 1) !== 1 ? { height: d.height } : {}),
   }
 }
-/** 把这份样子套到图上的一枚上。 */
-async function applyTo(scene: string, id: string, look: TokenAppearance, fallback: string): Promise<boolean> {
-  const t = tokens.spot(scene, id)?.token
-  if (!t) return false
-  // 占格没改就不动（1×2 这样的导入棋子不会被改成方的）
-  const src = look.src ?? fallback, side = look.width ?? 1, changed = side !== (saved.value.width ?? 1) || !onToken && side !== Number(t.width ?? 1)
-  if (changed && !(await tokens.resize(scene, id, side))) return false
-  const { width: _w, height: _h, src: _s, ...face } = look
-  return tokens.setFlags(scene, id, '已换棋子图', { appearance: Object.keys(face).length ? face : undefined }, { texture: { ...((t.texture ?? {}) as object), src: src || null } })
+/** 把这份样子套到图上的一枚上：一次写入（map-tokens applyLook）。占格没改就不动（1×2 这样的导入棋子不会被改成方的）。 */
+function applyTo(scene: string, id: string, look: TokenAppearance, framed: boolean): Promise<boolean> {
+  const { width, height: _h, src, base: _b, ...face } = look, resized = !onToken || (width ?? 1) !== (saved.value.width ?? 1)
+  return tokens.applyLook(scene, id, { ...(framed ? { face } : {}), src: src ?? '', ...(resized ? { size: width ?? 1 } : {}) })
 }
 async function save(): Promise<void> {
   if (busy.value || ro.value) return
   busy.value = true; failed.value = ''
   try {
     const look = clean()
-    if (onToken) { if (await applyTo(props.scene!, props.id!, look, '')) modal.done(); return }
+    if (onToken) {
+      const done = restoring.value
+        ? await tokens.restoreLook(props.scene!, props.id!, size.value === (saved.value.width ?? 1) ? undefined : size.value)
+        : await applyTo(props.scene!, props.id!, look, framedBefore.value || touched.value)
+      if (done) modal.done()
+      return
+    }
     const ok = await person.edit('改了默认棋子图', [{ kind: 'set', path: DEFAULT_TOKEN_FLAG, remove: true }, ...(Object.keys(look).length ? [{ kind: 'set' as const, path: DEFAULT_TOKEN_FLAG, value: look }] : [])])
     if (!ok) { failed.value = '没存成，见上方提示'; return }
     const there = onMap.value
-    if (alsoMap.value && there && !there.folded) await applyTo(there.scene, there.token._id, look, avatarSrc.value)
+    if (alsoMap.value && there && !there.folded) await applyTo(there.scene, there.token._id, look, true)
     modal.done()
   } finally { busy.value = false }
 }
@@ -164,8 +178,8 @@ async function save(): Promise<void> {
           <div class="av-studio__row">形状<Segmented :model-value="look.shape" label="形状" :options="[{ value: 'round', label: '圆' }, { value: 'square', label: '方' }, { value: 'none', label: '无框' }]" @update:model-value="set({ shape: $event as 'round' })" /></div>
           <label class="av-studio__row">框色<select class="trpg-input" :value="draft.ring ?? ''" data-testid="token-studio-ring" @change="set({ ring: ($event.target as HTMLSelectElement).value || null })"><option value="">按阵营</option><option v-for="c in RINGS" :key="c.value" :value="c.value">{{ c.label }}</option></select></label>
           <div class="av-studio__row">底色<Segmented :model-value="draft.back ? 'solid' : 'clear'" label="底色" :options="[{ value: 'clear', label: '透明' }, { value: 'solid', label: '纯色' }]" @update:model-value="set({ back: $event === 'solid' ? '#3f3a36' : null })" /><input v-if="draft.back" type="color" :value="draft.back" aria-label="底色颜色" @input="set({ back: ($event.target as HTMLInputElement).value })"></div>
-          <label class="av-studio__row">占格<select class="trpg-input" :value="size" data-testid="token-studio-size" @change="set({ width: Number(($event.target as HTMLSelectElement).value), height: Number(($event.target as HTMLSelectElement).value) })"><option v-for="n in [0.5, 1, 2, 3, 4]" :key="n" :value="n">{{ n }} × {{ n }}</option></select></label>
-          <button type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" @click="draft = {}">恢复默认</button>
+          <label class="av-studio__row">占格<select class="trpg-input" :value="size" data-testid="token-studio-size" @change="setSize(Number(($event.target as HTMLSelectElement).value))"><option v-for="n in [0.5, 1, 2, 3, 4]" :key="n" :value="n">{{ n }} × {{ n }}</option></select></label>
+          <button type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet" data-testid="token-studio-restore" @click="restoreDefault">恢复默认</button>
           <input ref="tokenInput" type="file" :accept="IMAGE_ACCEPT" hidden data-testid="token-studio-file" @change="tokenFile">
         </div>
       </div>

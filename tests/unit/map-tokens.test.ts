@@ -6,6 +6,7 @@ import { bench } from '../helpers/map-bench'
 import { useAppStore } from '../../src/stores/app'
 import { tokenFlags } from '../../src/core/map/token-data'
 import { sceneView } from '../../src/core/map/scene-view'
+import { tokenLook } from '../../src/core/map/token-look'
 
 const scene = (id: string, tokens: unknown[] = []) => ({ _id: id, name: id, width: 1000, height: 800, padding: 0, grid: { type: 1, size: 100, distance: 5, units: 'ft' }, levels: [{ _id: 'defaultLevel0000', name: '一层', sort: 0 }], tokens, walls: [], notes: [], tiles: [], drawings: [], regions: [], lights: [], sounds: [], flags: {} })
 const SCENE_A = 'sceneaaaaaaaaaaa', SCENE_B = 'scenebbbbbbbbbbb'
@@ -185,5 +186,60 @@ describe('快审返工', () => {
     await t.tokens.setFlags(SCENE_A, id, null, { named: true }, { name: '蒙面人' })
     expect(t.tokens.nameOf(token())).toBe('蒙面人')
     expect(actorsOf(t)[0].name).toBe('改了名的人')
+  })
+})
+
+describe('换皮：一次写入、一步撤销、恢复默认放回改之前的样子', () => {
+  const imported = () => ({ scenes: [scene(SCENE_A, [{ _id: 'importedtoken001', name: '哨兵', x: 100, y: 100, width: 2, height: 2, disposition: -1, texture: { src: 'https://img.test/orig.webp', scaleX: 1.5 } }])] })
+  const ID = 'importedtoken001'
+  const raw = (t: Awaited<ReturnType<typeof table>>) => JSON.parse(JSON.stringify(t.on(SCENE_A)[0]))
+  it('换图加框又改占格，撤销一步全回来', async () => {
+    const t = await table(imported()), before = raw(t), depth = t.b.map.drawHistory.past.length
+    expect(await t.tokens.applyLook(SCENE_A, ID, { face: { ring: '#4a7fb5' }, src: 'https://img.test/new.png', size: 3 })).toBe(true)
+    expect([raw(t).width, raw(t).texture.src, tokenFlags(t.on(SCENE_A)[0]).appearance?.ring]).toEqual([3, 'https://img.test/new.png', '#4a7fb5'])
+    expect(t.b.map.drawHistory.past.length).toBe(depth + 1)
+    await t.b.map.undoDraw()
+    expect(raw(t)).toEqual(before)
+  })
+  it('导入的换图加框后恢复：图和“没有 appearance”都回来；占格不跟着变', async () => {
+    const t = await table(imported())
+    await t.tokens.applyLook(SCENE_A, ID, { face: { shape: 'square' }, src: 'https://img.test/new.png' })
+    await t.tokens.restoreLook(SCENE_A, ID)
+    expect(raw(t).texture).toEqual({ src: 'https://img.test/orig.webp', scaleX: 1.5 })
+    expect(tokenFlags(t.on(SCENE_A)[0]).appearance).toBeUndefined()
+    expect([raw(t).width, raw(t).height]).toEqual([2, 2])
+  })
+  it('导入的只换图：不加框', async () => {
+    const t = await table(imported())
+    await t.tokens.applyLook(SCENE_A, ID, { src: 'https://img.test/new.png' })
+    expect(tokenLook(t.on(SCENE_A)[0])).toMatchObject({ framed: false, src: 'https://img.test/new.png' })
+  })
+  it('资料库怪物换两次皮后恢复：回到资料库的图和圆框', async () => {
+    const t = await table()
+    const id = (await t.tokens.placeBlank({ x: 150, y: 150 }, 'https://img.test/lib.png'))!
+    await t.tokens.applyLook(SCENE_A, id, { face: { shape: 'square' }, src: 'https://img.test/a.png' })
+    await t.tokens.applyLook(SCENE_A, id, { face: { shape: 'none' }, src: 'https://img.test/b.png' })
+    await t.tokens.restoreLook(SCENE_A, id)
+    expect(tokenFlags(t.on(SCENE_A)[0]).appearance).toEqual({})
+    expect(tokenLook(t.on(SCENE_A)[0])).toMatchObject({ src: 'https://img.test/lib.png', framed: true, shape: 'round' })
+  })
+  it('没改过的点恢复默认不写', async () => {
+    const t = await table(imported()), depth = t.b.map.drawHistory.past.length
+    expect(await t.tokens.restoreLook(SCENE_A, ID)).toBe(true)
+    expect(t.b.map.drawHistory.past.length).toBe(depth)
+  })
+})
+
+describe('恢复默认同时改占格', () => {
+  it('还是一步撤销', async () => {
+    const t = await table({ scenes: [scene(SCENE_A, [])] })
+    const id = (await t.tokens.placeBlank({ x: 150, y: 150 }, 'https://img.test/lib.png'))!
+    await t.tokens.applyLook(SCENE_A, id, { face: { shape: 'square' }, src: 'https://img.test/a.png' })
+    const before = JSON.stringify(t.on(SCENE_A)[0]), depth = t.b.map.drawHistory.past.length
+    await t.tokens.restoreLook(SCENE_A, id, 2)
+    expect([t.on(SCENE_A)[0].width, tokenLook(t.on(SCENE_A)[0]).src]).toEqual([2, 'https://img.test/lib.png'])
+    expect(t.b.map.drawHistory.past.length).toBe(depth + 1)
+    await t.b.map.undoDraw()
+    expect(JSON.stringify(t.on(SCENE_A)[0])).toBe(before)
   })
 })

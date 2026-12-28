@@ -17,6 +17,8 @@ export interface TokenAppearance {
   /** null = 透明 */ back?: string | null
   view?: { x: number; y: number; scale: number }
   width?: number; height?: number
+  /** 图上的棋子第一次改样子之前的两样（没有的 = null）；「恢复默认」照这个放回去。不带进人物的默认棋子图。 */
+  base?: { texture: Record<string, unknown> | null; appearance: TokenAppearance | null }
 }
 /** 锁定用官方的 token.locked，不另记。 */
 export interface TokenTrpgFlags { personId?: string; /** 有人物卡的棋子单独改过名；没有 = 显示人物卡现在的名字。 */ named?: boolean; entryRef?: EntryRef; secret?: boolean; runtime?: TokenRuntime; appearance?: TokenAppearance }
@@ -135,6 +137,13 @@ export function freePersons<T extends Row | null>(map: unknown, incoming: Readon
   return { tokens, dropped }
 }
 
+/** 脱开人物以后读不到头像了：没单独设过图的把当时的头像写进去（记着的改之前样子里也补上），脸不丢。 */
+export function withFace<T extends Row>(token: T, src: string): T {
+  if (!src) return token
+  const texture = isRow(token.texture) ? token.texture : {}, appearance = tokenFlags(token).appearance, base = appearance?.base
+  const out: T = texture.src ? token : { ...token, texture: { ...texture, src } }
+  return base && !base.texture?.src ? withTokenFlags(out, { appearance: { ...appearance, base: { ...base, texture: { ...(base.texture ?? {}), src } } } }) : out
+}
 /** 解除同步 / 人物没了：清掉人物编号，把当时的状态记在棋子自己身上。外观、位置不动。 */
 export const detached = (token: TokenDoc, state: TokenRuntime): TokenDoc => withTokenFlags(token, { personId: undefined, runtime: state })
 /** 关联人物：采用人物现在的状态，棋子自己记的那份丢掉。 */

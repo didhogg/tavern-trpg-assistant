@@ -1,7 +1,7 @@
 // 人物没了，他的棋子变成独立的（P8-6A 返工 §5.1）。纯函数：谁没了、当时什么样由调用方给。
 import { mapBlockOf } from './data'
 import { applyParty, takeOut } from './party-effective'
-import { detached, tokenFlags, type TokenDoc, type TokenRuntime } from './token-data'
+import { detached, tokenFlags, withFace, type TokenDoc, type TokenRuntime } from './token-data'
 
 type Row = Record<string, unknown>
 const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -12,13 +12,8 @@ export interface GonePerson { state: TokenRuntime; name?: string; src?: string }
 
 /** 一枚棋子脱开人物：血量状态记到自己身上，名字和脸留着。 */
 export function independent(token: TokenDoc, person: GonePerson): TokenDoc {
-  const flags = tokenFlags(token), texture = isRow(token.texture) ? token.texture : {}
-  const out = detached(token, person.state)
-  return {
-    ...out,
-    ...(!flags.named && person.name ? { name: person.name } : {}),
-    ...(!texture.src && person.src ? { texture: { ...texture, src: person.src } } : {}),
-  }
+  const flags = tokenFlags(token), out = detached(token, person.state)
+  return withFace(!flags.named && person.name ? { ...out, name: person.name } : out, person.src ?? '')
 }
 
 /** gone(personId) 交回那个人（没了才交回）。没有要处理的 = changed false，地图原样。 */
