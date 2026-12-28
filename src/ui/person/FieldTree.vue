@@ -7,7 +7,7 @@ import Icon from '../kit/Icon.vue'
 import FieldControl from './FieldControl.vue'
 
 defineOptions({ name: 'FieldTree' })
-const props = defineProps<{ node: ShownField; depth?: number; readOnly?: boolean; names?: Record<string, string>; foldHints?: boolean; noSegment?: boolean }>()
+const props = defineProps<{ node: ShownField; depth?: number; readOnly?: boolean; names?: Record<string, string>; foldHints?: boolean; noSegment?: boolean; needIssues?: Record<string, string> }>()
 /** 官方没给名字的分组（每个属性、每个技能）：按路径最后一段查调用方给的名字表。 */
 const groupName = (n: ShownField): string | null => (n.label ? String(n.label) : props.names?.[n.path.split('.').pop() ?? ''] ?? null)
 
@@ -24,16 +24,16 @@ const id = (path: string): string => `pf-${path.replace(/[^\w]/g, '-')}`
     <template v-for="n in leaves" :key="n.path">
       <div class="pf-row" :data-kind="n.kind" :data-path="n.path">
         <label class="pf-label" :for="id(n.path)">{{ n.label ?? n.path.split('.').pop() }}<small v-if="n.hint && !foldHints" class="pf-hint">{{ n.hint }}</small><details v-else-if="n.hint" class="pf-hintfold"><summary aria-label="说明" title="说明"><Icon name="info" :size="13" /></summary><small class="pf-hint" data-testid="pf-hint">{{ n.hint }}</small></details></label>
-        <div class="pf-control"><FieldControl :id="id(n.path)" :node="n" :read-only="readOnly" :no-segment="noSegment" /></div>
+        <div class="pf-control"><FieldControl :id="id(n.path)" :node="n" :read-only="readOnly" :no-segment="noSegment" /><small v-if="needIssues?.[n.path]" class="pf-need-warn" data-testid="pf-need-warn">{{ needIssues[n.path] }}</small></div>
       </div>
     </template>
     <template v-for="grp in groups" :key="grp.path">
       <details v-if="groupName(grp)" class="pf-group" :open="openByDefault" :data-depth="depth ?? 0" :data-path="grp.path">
         <summary class="pf-group-title"><Icon name="caret-right" :size="12" />{{ groupName(grp) }}</summary>
-        <FieldTree :node="grp" :depth="(depth ?? 0) + 1" :read-only="readOnly" :names="names" :fold-hints="foldHints" :no-segment="noSegment" />
+        <FieldTree :node="grp" :depth="(depth ?? 0) + 1" :read-only="readOnly" :names="names" :fold-hints="foldHints" :no-segment="noSegment" :need-issues="needIssues" />
       </details>
       <section v-else class="pf-group" data-plain :data-depth="depth ?? 0">
-        <FieldTree :node="grp" :depth="(depth ?? 0) + 1" :read-only="readOnly" :names="names" :fold-hints="foldHints" :no-segment="noSegment" />
+        <FieldTree :node="grp" :depth="(depth ?? 0) + 1" :read-only="readOnly" :names="names" :fold-hints="foldHints" :no-segment="noSegment" :need-issues="needIssues" />
       </section>
     </template>
   </div>

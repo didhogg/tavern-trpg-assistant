@@ -20,14 +20,17 @@ export interface CardSection {
   rows?: Array<{ label: string; paths: string[] }>
   /** 默认折起来的栏，什么时候改成默认展开（has = 官方页有没有画这个字段）。 */
   openWhen?: (has: (path: string) => boolean) => boolean
+  /** 这些字段要有某项属性才起作用（字段相对路径 → 属性键）：改成有值时自动勾上，取消后给提示。 */
+  needs?: Record<string, string>
 }
 
 /** 六类物品的登记助手：统一带「官方页不画也照样摆」的路径。 */
 const ALWAYS = ['rarities', 'attunement', 'magicalBonus', 'armor.magicalBonus', 'uses.max', 'uses.recovery', 'uses.autoDestroy']
-const itemSection = (sec: Omit<CardSection, 'always'>): CardSection => ({ ...sec, always: ALWAYS })
+const NEEDS = { attunement: 'mgc', magicalBonus: 'mgc', 'armor.magicalBonus': 'mgc' }
+const itemSection = (sec: Omit<CardSection, 'always' | 'needs'>): CardSection => ({ ...sec, always: ALWAYS, needs: NEEDS })
 /** 内部编号这一栏玩家一般不用动：折起来，写明是什么（驾驶员 12-07：识别符对玩家毫无意义，不摆在正文里）。 */
 const ADVANCED: CardSection = { title: '高级（内部编号，一般不用改）', paths: ['identifier'], fold: true }
-const ITEM_ADVANCED: CardSection = { ...ADVANCED, quick: [], always: ALWAYS }
+const ITEM_ADVANCED: CardSection = { ...ADVANCED, quick: [], always: ALWAYS, needs: NEEDS }
 /** 伤害栏的七个字段（武器基础 / 两用、消耗品弹药伤害共用）。 */
 const damagePaths = (base: string, types = true): string[] => ['number', 'denomination', 'bonus', ...(types ? ['types'] : []), 'modifiers', 'custom.enabled', 'custom.formula'].map((k) => `${base}.${k}`)
 const damageRow = (base: string, label: string): { label: string; paths: string[] } => ({ label, paths: [`${base}.number`, `${base}.denomination`, `${base}.bonus`] })
@@ -58,7 +61,7 @@ export const DETAIL_SECTIONS: Record<string, CardSection[]> = {
     ITEM_ADVANCED,
   ],
   tool: [
-    itemSection({ title: '工具', paths: ['type.value', 'type.baseItem', 'properties', 'proficient', 'ability', 'bonus'], quick: ['type.baseItem', 'ability', 'bonus'] }),
+    itemSection({ title: '工具', paths: ['type.value', 'type.baseItem', 'properties', 'proficient', 'ability', 'bonus'], quick: ['type.baseItem', 'properties', 'ability', 'bonus'] }),
     itemSection({ title: '魔法、同调与次数', paths: ['rarities', 'attunement', 'attuned', 'uses.max', 'uses.recovery'], fold: true, quick: ['attunement', 'uses.max', 'uses.recovery'] }),
     ITEM_ADVANCED,
   ],

@@ -38,7 +38,8 @@ const SECTIONS = [
 ]
 
 let active: { stop: () => void } | null = null
-afterEach(() => { active?.stop(); active = null })
+const stopActive = (): void => { if (active) active.stop(); active = null }
+afterEach(stopActive)
 
 async function settle(): Promise<void> { for (let i = 0; i < 4; i++) { await Promise.resolve(); await nextTick() } }
 
@@ -131,5 +132,47 @@ describe('FieldEditor 结构变化与 patch', () => {
     person.sheet = { name: '刷新后', items: [], view: { parts: {} } } as never
     await settle()
     expect(fields).toHaveBeenCalledTimes(2)
+  }, 30_000)
+})
+
+describe('FieldEditor 同调 / 魔法加值要靠魔法（needs）', () => {
+  const magicInfo = (): Row => info([
+    leaf('type.value', 'select', 'ring', { choices: [{ value: 'ring', label: '戒指' }], onPage: true }),
+    leaf('properties', 'multi', [], { choices: [{ value: 'mgc', label: '魔法' }, { value: 'foc', label: '法器' }], onPage: true }),
+    leaf('attunement', 'select', '', { choices: [{ value: '', label: '无需同调' }, { value: 'required', label: '需同调' }], onPage: true }),
+    leaf('magicalBonus', 'formula', '', { onPage: true }),
+    leaf('armor.magicalBonus', 'formula', '', { onPage: true }),
+  ])
+  const SECTIONS_NEEDS = [{ title: '魔法、同调与次数', paths: ['properties', 'attunement', 'magicalBonus', 'armor.magicalBonus'], quick: ['properties', 'attunement', 'magicalBonus', 'armor.magicalBonus'], needs: { attunement: 'mgc', magicalBonus: 'mgc', 'armor.magicalBonus': 'mgc' } }]
+  const mountMagic = () => mountEditor({ target: { itemId: 'item1', path: 'system' }, title: '物品', sections: SECTIONS_NEEDS, structural: ['type.value', 'properties'], restructure: vi.fn(async () => magicInfo()) }, magicInfo())
+
+  it('选需同调自动勾上魔法；填魔法加值也是；取消魔法后不清值，出现提示', async () => {
+    const a = mountMagic(); await settle()
+    expect(a.state.draft['system.properties']).toEqual([])
+    a.state.draft['system.attunement'] = 'required'
+    await settle()
+    expect(a.state.draft['system.properties']).toContain('mgc')
+    expect(a.state.needIssues['system.attunement']).toBeUndefined()
+    a.state.draft['system.properties'] = []
+    await settle()
+    expect(a.state.draft['system.attunement']).toBe('required')
+    expect(a.state.needIssues['system.attunement']).toBe('没勾「魔法」，这一项不起作用')
+    stopActive()
+
+    const b = mountMagic(); await settle()
+    b.state.draft['system.magicalBonus'] = '2'
+    await settle()
+    expect(b.state.draft['system.properties']).toContain('mgc')
+    b.state.draft['system.properties'] = []
+    await settle()
+    expect(b.state.draft['system.magicalBonus']).toBe('2')
+    expect(b.state.needIssues['system.magicalBonus']).toBe('没勾「魔法」，这一项不起作用')
+    stopActive()
+
+    const c = mountMagic(); await settle()
+    c.state.draft['system.armor.magicalBonus'] = '1'
+    await settle()
+    expect(c.state.draft['system.properties']).toContain('mgc')
+    expect(c.state.needIssues['system.armor.magicalBonus']).toBeUndefined()
   }, 30_000)
 })

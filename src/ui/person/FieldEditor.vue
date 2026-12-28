@@ -17,7 +17,7 @@ import StatComposition from './StatComposition.vue'
 
 interface EditSection {
   title?: string; paths?: string[]; slot?: string; page?: string; rest?: boolean; skip?: string[]; fold?: boolean
-  always?: string[]; quick?: string[]; rows?: Array<{ label: string; paths: string[] }>; openWhen?: (has: (path: string) => boolean) => boolean
+  always?: string[]; quick?: string[]; rows?: Array<{ label: string; paths: string[] }>; openWhen?: (has: (path: string) => boolean) => boolean; needs?: Record<string, string>
 }
 
 const props = defineProps<{
@@ -131,6 +131,7 @@ function applyFresh(fresh: ShownFieldInfo): void {
   info.value = { ...(info.value ?? {}), ...fresh, tree } as ShownFieldInfo
   // 换表时被清掉 / 筛掉的失效选项不算用户又改了一格，别为它再取一次表
   lastStructural = snapshotStructural()
+  lastNeeds = needsSnapshot()
 }
 /** 读这一块的字段（打开时读一次；之后人物被写过——保存、撤销重做、用回自动——再读一次，暂存的改动作废）。 */
 async function load(): Promise<void> {
@@ -142,6 +143,7 @@ async function load(): Promise<void> {
   if (info.value?.tree) info.value = { ...info.value, tree: prune(info.value.tree) }
   if (info.value?.tree) collect(info.value.tree)
   lastStructural = snapshotStructural()
+  lastNeeds = needsSnapshot()
   loading.value = false
 }
 /** 用草稿打开的（没有真实物品：新物品、新动作草稿）：人物数据刷新时不许重读，不然填了一半的表单会被清空。 */
@@ -181,6 +183,50 @@ watch(() => structuralPaths.value.map((p) => JSON.stringify(draft[p] ?? null)), 
   lastStructural = now
   void runRestructure()
 })
+
+/** 需要某项属性才起作用的字段（登记表 needs：字段相对路径 → 属性键）。 */
+const needsList = computed(() => {
+  const out: Array<{ path: string; prop: string }> = []
+  for (const sec of props.sections ?? []) for (const [rel, prop] of Object.entries(sec.needs ?? {})) {
+    const path = `${props.target.path}.${rel}`
+    if (!out.some((x) => x.path === path)) out.push({ path, prop })
+  }
+  return out
+})
+const propsPath = computed(() => `${props.target.path}.properties`)
+const propNode = computed(() => kinds.get(propsPath.value) ?? null)
+const canCheckProp = (prop: string): boolean => !!propNode.value?.choices?.some((c) => String(c.value) === prop)
+const chosenProps = (): string[] => (Array.isArray(draft[propsPath.value]) ? (draft[propsPath.value] as unknown[]).map(String) : [])
+const hasProp = (prop: string): boolean => chosenProps().includes(prop)
+const hasFieldValue = (v: unknown): boolean => (typeof v === 'string' ? v.trim() !== '' : v !== null && v !== undefined)
+const propLabel = (prop: string): string => String(propNode.value?.choices?.find((c) => String(c.value) === prop)?.label ?? prop)
+const needIssues = computed<Record<string, string>>(() => {
+  const out: Record<string, string> = {}
+  for (const { path, prop } of needsList.value) {
+    if (!canCheckProp(prop) || hasProp(prop) || !hasFieldValue(draft[path])) continue
+    out[path] = `没勾「${propLabel(prop)}」，这一项不起作用`
+  }
+  return out
+})
+const needsSnapshot = (): string[] => needsList.value.map(({ path }) => JSON.stringify(draft[path] ?? null))
+let lastNeeds: string[] = []
+watch(() => needsList.value.map(({ path }) => JSON.stringify(draft[path] ?? null)), (now) => {
+  if (loading.value) return
+  const changed = needsList.value.filter((_, i) => now[i] !== lastNeeds[i] && hasFieldValue(draft[needsList.value[i]!.path]))
+  lastNeeds = now
+  for (const { prop } of changed) {
+    if (!canCheckProp(prop) || hasProp(prop)) continue
+    draft[propsPath.value] = [...chosenProps(), prop]
+  }
+})
+/** 并成一行的格子的占位字（只让每一格看得出填什么；数量和骰面不写）。 */
+function placeholderOf(n: ShownField): string {
+  const rel = n.path.startsWith(`${props.target.path}.`) ? n.path.slice(props.target.path.length + 1) : n.path
+  if (rel.endsWith('.bonus')) return '加值'
+  if (rel === 'range.value') return '常规'
+  if (rel === 'range.long') return '最远'
+  return ''
+}
 
 /** 组成：官方算出来、不存的数（有值的才列）。 */
 const parts = computed(() => {
@@ -446,9 +492,9 @@ defineExpose({ buildEdits, pending, patch })
               <template v-for="(b, bi) in sectionBlocks[i]" :key="bi">
                 <div v-if="b.row" class="pf-row pf-row--multi" data-kind="row">
                   <span class="pf-label">{{ b.label }}</span>
-                  <div class="pf-control pf-row-controls"><FieldControl v-for="n in b.children" :key="n.path" :node="n" :read-only="person.readOnly" /></div>
+                  <div class="pf-control pf-row-controls"><span v-for="n in b.children" :key="n.path" class="pf-inline-cell"><FieldControl :node="n" :read-only="person.readOnly" :placeholder="placeholderOf(n)" /><small v-if="needIssues[n.path]" class="pf-need-warn" data-testid="pf-need-warn">{{ needIssues[n.path] }}</small></span></div>
                 </div>
-                <FieldTree v-else-if="b.node" :node="b.node" :read-only="person.readOnly" />
+                <FieldTree v-else-if="b.node" :node="b.node" :read-only="person.readOnly" :need-issues="needIssues" />
               </template>
             </details>
             <section v-else-if="sectionNodes[i]?.children?.length" v-show="!page || sec.page === page" class="pf-sec" :data-sec="i">
@@ -456,9 +502,9 @@ defineExpose({ buildEdits, pending, patch })
               <template v-for="(b, bi) in sectionBlocks[i]" :key="bi">
                 <div v-if="b.row" class="pf-row pf-row--multi" data-kind="row">
                   <span class="pf-label">{{ b.label }}</span>
-                  <div class="pf-control pf-row-controls"><FieldControl v-for="n in b.children" :key="n.path" :node="n" :read-only="person.readOnly" /></div>
+                  <div class="pf-control pf-row-controls"><span v-for="n in b.children" :key="n.path" class="pf-inline-cell"><FieldControl :node="n" :read-only="person.readOnly" :placeholder="placeholderOf(n)" /><small v-if="needIssues[n.path]" class="pf-need-warn" data-testid="pf-need-warn">{{ needIssues[n.path] }}</small></span></div>
                 </div>
-                <FieldTree v-else-if="b.node" :node="b.node" :read-only="person.readOnly" />
+                <FieldTree v-else-if="b.node" :node="b.node" :read-only="person.readOnly" :need-issues="needIssues" />
               </template>
             </section>
           </template>

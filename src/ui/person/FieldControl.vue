@@ -10,7 +10,7 @@ import TagPill from '../kit/TagPill.vue'
 import RecordsField from './RecordsField.vue'
 import AdjustInput from './AdjustInput.vue'
 
-const props = defineProps<{ node: ShownField; id?: string; readOnly?: boolean; noSegment?: boolean }>()
+const props = defineProps<{ node: ShownField; id?: string; readOnly?: boolean; noSegment?: boolean; placeholder?: string }>()
 /** 编辑窗口的暂存值（FieldEditor 提供，各层共用同一份）。 */
 const draft = inject<Record<string, unknown>>('pfDraft', {})
 const fieldId = computed(() => props.id ?? `pf-${props.node.path.replace(/[^\w]/g, '-')}`)
@@ -38,7 +38,7 @@ const removeTag = (path: string, v: string): void => { draft[path] = asList(draf
 </script>
 
 <template>
-  <input v-if="node.kind === 'number'" :id="fieldId" v-model="draft[node.path]" class="trpg-input pf-num" type="number" :min="node.min" :max="node.max" :step="node.step ?? (node.integer ? 1 : 'any')" :placeholder="node.nullable ? '不填' : ''" :aria-label="aria" :disabled="readOnly">
+  <input v-if="node.kind === 'number'" :id="fieldId" v-model="draft[node.path]" class="trpg-input pf-num" type="number" :min="node.min" :max="node.max" :step="node.step ?? (node.integer ? 1 : 'any')" :placeholder="placeholder ?? (node.nullable ? '不填' : '')" :aria-label="aria" :disabled="readOnly">
   <Switch v-else-if="node.kind === 'boolean'" :id="fieldId" v-model="(draft[node.path] as boolean)" :label="aria" :disabled="readOnly" />
   <Segmented v-else-if="node.kind === 'select' && segmented(node)" :model-value="selIn(node, draft[node.path])" :label="aria" :options="options(node)" @update:model-value="draft[node.path] = selOut($event)" />
   <SelectField v-else-if="node.kind === 'select'" :model-value="selIn(node, draft[node.path])" :label="aria" :options="options(node)" :disabled="readOnly" @update:model-value="draft[node.path] = selOut($event)" />
@@ -52,5 +52,5 @@ const removeTag = (path: string, v: string): void => { draft[path] = asList(draf
   </div>
   <textarea v-else-if="node.kind === 'html'" :id="fieldId" v-model="(draft[node.path] as string)" class="trpg-input pf-text" rows="5" :aria-label="aria" :disabled="readOnly" />
   <AdjustInput v-else-if="node.stepper" :id="fieldId" :model-value="String(draft[node.path] ?? '')" :label="aria" :disabled="readOnly" @update:model-value="draft[node.path] = $event" />
-  <input v-else :id="fieldId" v-model="draft[node.path]" class="trpg-input" :class="{ 'pf-formula': node.kind === 'formula' }" :aria-label="aria" :disabled="readOnly">
+  <input v-else :id="fieldId" v-model="draft[node.path]" class="trpg-input" :class="{ 'pf-formula': node.kind === 'formula' }" :placeholder="placeholder ?? ''" :aria-label="aria" :disabled="readOnly">
 </template>

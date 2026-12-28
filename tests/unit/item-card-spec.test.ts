@@ -137,6 +137,18 @@ describe('六类物品登记表', () => {
     expect(quick.find((s) => s.title === '魔法、同调与次数')!.paths).toEqual(['attunement', 'magicalBonus', 'uses.max', 'uses.recovery'])
   })
 
+
+  it('同调和魔法加值记着要靠 mgc；工具小窗也能勾魔法（properties 在 quick 里）', () => {
+    const needs = (type: string) => sections(type, {}, ['type.value', 'type.baseItem', 'properties', 'proficiency', 'mastery', 'ability', 'bonus', 'attunement', 'magicalBonus', 'armor.magicalBonus', 'uses.max', 'uses.recovery', 'identifier'])
+      .flatMap((s) => Object.entries(s.needs ?? {}))
+    for (const type of ['weapon', 'equipment', 'consumable', 'tool', 'container']) {
+      const map = Object.fromEntries(needs(type))
+      expect(map).toMatchObject({ attunement: 'mgc', magicalBonus: 'mgc', 'armor.magicalBonus': 'mgc' })
+    }
+    const toolQuick = quickSections('tool', {}, null, probe(['type.value', 'type.baseItem', 'properties', 'proficient', 'ability', 'bonus', 'attunement', 'uses.max', 'uses.recovery', 'identifier']))
+    expect(toolQuick.find((s) => s.title === '工具')!.paths).toEqual(['type.baseItem', 'properties', 'ability', 'bonus'])
+  })
+
   it('法术、特性的登记和改之前一致', () => {
     expect(visibleSections('spell', { properties: ['material'] }, null).map((s) => s.title)).toEqual(['法术', '材料', '施放', '准备', '高级（内部编号，一般不用改）'])
     expect(visibleSections('feat', {}, {}).map((s) => s.title)).toEqual(['特性', '次数', '高级（内部编号，一般不用改）'])

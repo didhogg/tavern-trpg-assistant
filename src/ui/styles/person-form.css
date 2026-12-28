@@ -41,11 +41,12 @@
 .pf-row--multi { align-items: start; }
 .pf-row-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
 .pf-row-controls > * { flex: 0 1 auto; min-width: 0; max-width: 100%; }
-.pf-row-controls > .pf-num { flex: 0 0 5.5em; width: 5.5em; }
-.pf-row-controls > .pf-chips, .pf-row-controls > .pf-tags { min-width: 0; }
-.pf-row-controls > .trpg-input:not(.pf-num) { flex: 1 1 4em; width: 0; min-width: 4em; }
-.pf-row-controls > .trpg-input { width: auto; flex: 0 1 auto; }
-.pf-row-controls > .trpg-select-trigger { width: auto; flex: 0 1 auto; min-width: 5.5em; max-width: 100%; }
+.pf-row-controls > .pf-inline-cell { display: grid; gap: 2px; flex: 0 1 auto; min-width: 0; }
+.pf-inline-cell > .pf-num { flex: 0 0 5.5em; width: 5.5em; }
+.pf-inline-cell > .trpg-input:not(.pf-num) { flex: 1 1 4em; width: 4em; min-width: 4em; }
+.pf-inline-cell > .trpg-select-trigger { width: auto; flex: 0 1 auto; min-width: 5.5em; max-width: 100%; }
+.pf-row-controls > .pf-inline-cell:has(> .trpg-input:not(.pf-num)) { flex: 1 1 4em; }
+.pf-row-controls .pf-need-warn, .pf-control > .pf-need-warn { display: block; color: var(--danger-text); font-size: var(--fs-xs); line-height: var(--lh-ui); }
 .trpg-window[data-layout='narrow'] .pf-row-controls { flex-wrap: wrap; }
 .pf-xp-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); }
 .pf-xp-input > span { color: var(--text2); font-size: var(--fs-sm); }
