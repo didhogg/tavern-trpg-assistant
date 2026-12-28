@@ -161,19 +161,17 @@ describe('快审返工', () => {
     const linked = [...t.on(SCENE_A), ...t.on(SCENE_B)].filter((x) => tokenFlags(x).personId === 'p1')
     expect(linked.length).toBeLessThanOrEqual(1)
   })
-  it('带状态失败：不关联、棋子原样；“立即关联”先补带再绑，不重复建卡', async () => {
+  it('建人物时一次带齐状态，绑定只是绑定；建不成棋子原样', async () => {
     const effects = [{ id: 'e1', name: '祝福', duration: '10 轮' }]
     const t = await table({ scenes: [scene(SCENE_A, [{ _id: 'importedtoken001', name: '哨兵', x: 100, y: 100, width: 1, height: 1, flags: { 'trpg-assistant': { runtime: { hp: { value: 7, max: 12, temp: 3 }, effects } } } }])] })
-    const desk = hpDesk(t, 1)
-    const add = vi.spyOn(t.roster, 'addBlank').mockResolvedValue('p9')
-    desk.fail.next = true
-    expect(await t.tokens.convert(SCENE_A, 'importedtoken001', '哨兵', 'npc')).toEqual({ actorId: 'p9', linked: false })
+    const add = vi.spyOn(t.roster, 'addBlank').mockResolvedValueOnce(null).mockResolvedValue('p9')
+    expect(await t.tokens.convert(SCENE_A, 'importedtoken001', '哨兵', 'npc')).toEqual({ actorId: null, linked: false })
     expect(tokenFlags(t.on(SCENE_A)[0])).toEqual({ runtime: { hp: { value: 7, max: 12, temp: 3 }, effects } })
-    expect(await t.tokens.finishConvert(SCENE_A, 'importedtoken001', 'p9', '哨兵')).toBe(true)
-    expect(add).toHaveBeenCalledTimes(1)
-    const set = Object.fromEntries(desk.sent[0]!.filter((e) => e.kind === 'set').map((e) => [e.path, e.value]))
-    expect([set['system.attributes.hp.max'], set['system.attributes.hp.value'], set['system.attributes.hp.temp']]).toEqual([12, 7, 3])
-    expect(desk.sent[0]!.find((e) => e.kind === 'effectCreate').data.duration).toEqual({ value: 10, units: 'rounds' })
+    expect(await t.tokens.convert(SCENE_A, 'importedtoken001', '哨兵', 'npc')).toEqual({ actorId: 'p9', linked: true })
+    const edits = add.mock.calls[1]![2] as any[]
+    const set = Object.fromEntries(edits.filter((e) => e.kind === 'set').map((e) => [e.path, e.value]))
+    expect([set.name, set['system.attributes.hp.max'], set['system.attributes.hp.value'], set['system.attributes.hp.temp']]).toEqual(['哨兵', 12, 7, 3])
+    expect(edits.find((e) => e.kind === 'effectCreate').data.duration).toEqual({ value: 10, units: 'rounds' })
     expect(tokenFlags(t.on(SCENE_A)[0])).toEqual({ personId: 'p9' })
   })
   it('没单独改过名的跟着人物卡现在的名字；改过的只改这一枚', async () => {

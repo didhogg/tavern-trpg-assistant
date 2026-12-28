@@ -65,22 +65,29 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     return tokenLook({ name: personName(actorId) ?? '', disposition: dispositionOf(actorId), texture: { src: own.src }, flags: { [MAP_FLAG]: { appearance: own } } }, avatarOf(actorId))
   }
   // ───────── 人物没了的唯一收口（返工 §5.1） ─────────
-  /** 没了的人当时什么样：撤销旧的地图步骤把他的棋子带回来时也用这一份。 */
-  const gone = new Map<string, GonePerson>()
+  /** 没了的人当时什么样：撤销旧的地图步骤把他的棋子带回来时也用这一份。各战役的人物编号会重复：换战役、读档、切分支就清掉。 */
+  const remembered = new Map<string, GonePerson>()
+  let rememberedFor = ''
+  function goneMap(): Map<string, GonePerson> {
+    const now = `${campaign.owner?.ownerKey}|${campaign.contextVersion}`
+    if (now !== rememberedFor) { rememberedFor = now; remembered.clear() }
+    for (const id of remembered.keys()) if (personAlive(id)) remembered.delete(id)
+    return remembered
+  }
   function personThen(actorId: string, before: readonly Actor[] | undefined): GonePerson {
     const actor = before?.find((a) => a.id === actorId) ?? actorsNow()?.find((a) => a.id === actorId), row = rowOf(actorId)
     const src = usableImage(actor?.doc?.img ?? row?.img)
     return { state: runtimeOfPerson(actor, row), ...(actor?.name || row?.name ? { name: actor?.name || row!.name } : {}), ...(src ? { src } : {}) }
   }
-  const stateFor = (actorId: string): TokenRuntime => (gone.get(actorId) ?? personThen(actorId, undefined)).state
+  const stateFor = (actorId: string): TokenRuntime => (goneMap().get(actorId) ?? personThen(actorId, undefined)).state
   /**
    * 写着 personId、而这个人不在名单里或在回收站的棋子（含收着的）变成独立的。一次写完，不进地图撤销历史。
    * before = 这次写入之前的名单（当时的状态从那里取）；读档时没有。campaign 在写完、读档、打开战役之后调，别处不许自己接。
    */
   function settleGonePeople(before?: readonly Actor[]): Promise<void> {
     // 同步记下没了的人当时什么样，晚一点读就没了
-    for (const a of before ?? []) if (a.adjustments?.trashed !== true && !personAlive(a.id)) gone.set(a.id, personThen(a.id, before))
-    return map.settlePeople((personId) => (personAlive(personId) ? null : gone.get(personId) ?? personThen(personId, before)))
+    for (const a of before ?? []) if (a.adjustments?.trashed !== true && !personAlive(a.id)) goneMap().set(a.id, personThen(a.id, before))
+    return map.settlePeople((personId) => (personAlive(personId) ? null : goneMap().get(personId) ?? personThen(personId, before)))
       .then((changed) => { if (changed) toast.info('原人物已移除，它的棋子留在图上，不再同步') })
       .catch((e: unknown) => { toast.error(`人物没了的棋子没处理好：${said(e)}`) })
   }
@@ -434,26 +441,17 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     return !!ref && !!rule && ref.prop === peopleProp(rule)
   }
   /**
-   * 转成人物 / 建为新人物：先建人物拿到编号，再带上当前血量、状态和样子，带成了才绑定。
-   * 建人物失败 = 棋子不变；带状态或绑定失败 = 棋子原样，交回人物编号，让界面给「立即关联」，不重复建卡。
+   * 转成人物 / 建为新人物：建人物和带上血量、状态、样子是同一次写入（撤一次人物就没了，棋子照带齐的那份变独立），建好才绑定。
+   * 建不成 = 什么都没建、棋子不变；绑定失败 = 交回人物编号，让界面给「立即关联」，不重复建卡。
    */
   async function convert(scene: string, id: string, name: string, category: 'party' | 'npc' | 'enemy'): Promise<{ actorId: string | null; linked: boolean }> {
-    const t = must(scene, id), ref = tokenFlags(t).entryRef
-    const actorId = ref && canConvert(t) ? await roster.addOneFromTemplate(ref, name, category) : await roster.addBlank(name, category)
+    const t = must(scene, id), ref = tokenFlags(t).entryRef, edits = carried(t, name)
+    const actorId = ref && canConvert(t) ? await roster.addOneFromTemplate(ref, name, category, edits) : await roster.addBlank(name, category, edits)
     if (!actorId) return { actorId: null, linked: false }
-    return { actorId, linked: await finishConvert(scene, id, actorId, name) }
+    return { actorId, linked: await finishConvert(scene, id, actorId) }
   }
-  /** 已经带过状态的人物：只差绑定时不再带第二遍。 */
-  const brought = new Set<string>()
-  async function finishConvert(scene: string, id: string, actorId: string, name: string): Promise<boolean> {
-    try {
-      const t = must(scene, id)
-      if (!brought.has(actorId)) {
-        if (!(await useStatusService().apply(actorId, `${name}带上棋子现在的状态`, carried(t, name)))) return false
-        brought.add(actorId)
-      }
-      return (await link(scene, id, actorId)).ok
-    } catch (e) { toast.error(`人物已经建好，但没关联上：${said(e)}`); return false }
+  async function finishConvert(scene: string, id: string, actorId: string): Promise<boolean> {
+    try { return (await link(scene, id, actorId)).ok } catch (e) { toast.error(`人物已经建好，但没关联上：${said(e)}`); return false }
   }
   /** 棋子身上要带给新人物的东西。 */
   function carried(t: TokenDoc, name: string): SheetEdit[] {

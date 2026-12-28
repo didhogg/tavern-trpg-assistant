@@ -60,8 +60,73 @@ async function table() {
       expect(t.texture.src).toMatch(/img\.test/)
     }
   }
-  return { b, tokens, roster, people, raw, on, depth, independent, drop, setUndo: (f: any) => { onUndo = f } }
+  return { b, tokens, roster, people, raw, on, depth, independent, drop, setUndo: (f: any) => { onUndo = f }, setDisk: (ws: any) => { disk = ws } }
 }
+
+/** 照着内核的做法：带着改动一次建好一个人（名单多一个）；撤销一次就没了。 */
+function converting(t: Awaited<ReturnType<typeof table>>) {
+  const svc = useAppStore().svc() as any
+  let next = 7
+  const born = (edits: any[]) => {
+    const doc: any = { system: { attributes: { hp: {} } }, effects: [], flags: {} }
+    let name = ''
+    for (const e of edits) {
+      if (e.kind === 'effectCreate') doc.effects.push(e.data)
+      else if (e.path === 'name') name = e.value
+      else if (e.path.startsWith('system.attributes.hp.')) doc.system.attributes.hp[e.path.split('.').pop()] = e.value
+    }
+    return { id: `kernel${next++}`, name, adjustments: {}, doc }
+  }
+  const add = async (edits: any[]) => {
+    const actor = born(edits), ws = structuredClone(t.b.campaign.workspace) as any
+    ws.data.kernel.actors.push(actor)
+    t.setDisk(ws)
+    t.setUndo(async () => t.drop(actor.id)())
+    return { kernel: ws.data.kernel, made: { actors: [{ id: actor.id }] }, built: { id: actor.id }, workspace: ws }
+  }
+  svc.backend.people.build = async (_k: string, _p: any, _a: any, edits: any[]) => add(edits)
+  svc.backend.people.fromTemplate = async (_k: string, _r: any, _n: number, _a: any, edits: any[]) => add(edits)
+}
+const sick = { hp: { value: 3, max: 7 }, effects: [{ id: 'e1', name: '奥术枯萎病', kind: 'disease' as const }] }
+
+describe('转成人物是一步', () => {
+  it.each([
+    ['空白临时棋子', undefined],
+    ['资料库怪物', { set: 'cn', prop: 'monster', hash: 'goblin' }],
+  ])('%s 3/7 带病：转成人物，撤销一次，棋子独立、还是 3/7、病还在', async (_n, entryRef) => {
+    const t = await table()
+    converting(t)
+    ;(t.b.campaign.workspace as any).ruleId = 'dnd5e2014'
+    const id = (await t.tokens.placeBlank({ x: 750, y: 550 }))!
+    await t.tokens.setFlags(A, id, '备好', { runtime: sick, ...(entryRef ? { entryRef } : {}) })
+    const done = await t.tokens.convert(A, id, '地精', 'enemy')
+    expect(done.linked).toBe(true)
+    await t.people.undo()
+    const token = t.on().find((x) => x._id === id)
+    expect(tokenFlags(token).personId).toBeUndefined()
+    expect(tokenFlags(token).runtime?.hp).toMatchObject({ value: 3, max: 7 })
+    expect(tokenFlags(token).runtime?.effects?.map((e) => [e.name, e.kind])).toEqual([['奥术枯萎病', 'disease']])
+  })
+})
+
+describe('两个战役里人物编号一样', () => {
+  it('甲里没了的人不把状态和脸带给乙里同号的棋子', async () => {
+    const t = await table()
+    await t.people.undo() // 甲：p1 没了，记下了他当时的样子
+    t.independent()
+    // 换到乙：同样的编号 p1，早就不在名单里
+    const ws = structuredClone(t.b.campaign.workspace) as any
+    ws.data.map.scenes[0].tokens = [{ _id: 'tokenofotherone', name: '乙的人', x: 0, y: 0, width: 1, height: 1, flags: { 'trpg-assistant': { personId: 'p1', appearance: {} } } }]
+    t.roster.rows = [] as never
+    ;(useAppStore().svc() as any).campaign = new Proxy({}, { get: (_x, k) => (k === 'then' ? undefined : k === 'loadSave' ? async () => ws : async () => null) })
+    await t.b.campaign.load('乙')
+    await new Promise((r) => setTimeout(r, 0))
+    const token = t.on()[0]
+    expect(tokenFlags(token).personId).toBeUndefined()
+    expect(tokenFlags(token).runtime).toEqual({})
+    expect(token.texture?.src).toBeUndefined()
+  })
+})
 
 describe('人物没了，棋子变独立', () => {
   it('人物页撤销；不占地图撤销步数', async () => {

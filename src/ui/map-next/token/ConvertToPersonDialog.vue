@@ -48,7 +48,7 @@ async function create(): Promise<void> {
 async function relink(): Promise<void> {
   if (busy.value || !made.value) return
   busy.value = true
-  try { if (await tokens.finishConvert(props.scene, props.id, made.value, name.value.trim())) finished(made.value) } finally { busy.value = false }
+  try { if (await tokens.finishConvert(props.scene, props.id, made.value)) finished(made.value) } finally { busy.value = false }
 }
 </script>
 

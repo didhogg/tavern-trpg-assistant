@@ -241,10 +241,23 @@ export class KernelPeople {
     for (const id of ids) await this.deps.runtime.restore(ownerKey, id, await this.saved(ownerKey, id))
   }
 
+  /** 新人物写进存档之前先套上要带的改动（棋子「转成人物」）：和建人物是同一次写入、同一步撤销。套不上 = 删掉小窗里的人，交回原因。 */
+  private async dress(ownerKey: string, ids: string[], edits: SheetEdit[]): Promise<string | null> {
+    const paths = edits.flatMap((e) => (e.kind === 'set' ? [e.path] : []))
+    for (const id of edits.length ? ids : []) {
+      if (paths.some(isTracked)) await this.deps.runtime.noteEdit(ownerKey, id, paths)
+      const out = await this.call(ownerKey, 'edit', id, edits).catch((e: unknown) => ({ status: 'error', error: e instanceof Error ? e.message : String(e) }))
+      if (!executed(out.status)) { await this.cancel(ownerKey, ids); return out.error ?? `带上棋子的状态没成：${out.status}` }
+    }
+    return null
+  }
+
   /** 加人：分步建卡。adjustments = 列表信息（分类等）。 */
-  async build(ownerKey: string, plan: Parameters<KernelRuntime['buildCharacter']>[1], adjustments: Record<string, unknown> = {}) {
+  async build(ownerKey: string, plan: Parameters<KernelRuntime['buildCharacter']>[1], adjustments: Record<string, unknown> = {}, edits: SheetEdit[] = []) {
     const built = await this.deps.runtime.buildCharacter(ownerKey, plan)
     if (built.status !== 'complete' || !built.id) return { built, kernel: null }
+    const failed = await this.dress(ownerKey, [built.id], edits)
+    if (failed) return { built: { ...built, status: 'error', error: failed }, kernel: null }
     return { built, kernel: await this.enroll(ownerKey, [built.id], adjustments) }
   }
   /** 建卡选项：选中的条目现在要玩家选哪些事（官方候选）+ 额外必选项（子职业 / 专长 / 可选特性，带候选）；预览不进存档。 */
@@ -252,7 +265,7 @@ export class KernelPeople {
   /** 起始装备选项：选中的职业 / 背景写着的起始装备（每组选项、类别候选、金币骰式）；预览不进存档。 */
   startingEquipment(ownerKey: string, plan: Parameters<KernelRuntime['startingEquipment']>[1]) { return this.deps.runtime.startingEquipment(ownerKey, plan) }
   /** 加人：从模板（库里的怪物 / NPC）加入，count 份。 */
-  async fromTemplate(ownerKey: string, ref: EntryRef, count = 1, adjustments: Record<string, unknown> = {}) {
+  async fromTemplate(ownerKey: string, ref: EntryRef, count = 1, adjustments: Record<string, unknown> = {}, edits: SheetEdit[] = []) {
     const made = await this.deps.runtime.createActors(ownerKey, Array.from({ length: Math.max(1, count) }, () => ref))
     if (made.status !== 'complete' || !made.actors) return { made, kernel: null }
     const ids = made.actors.map((a: { id: string }) => a.id)
@@ -262,6 +275,8 @@ export class KernelPeople {
       const names = nextNames(base, ids.length, ((await this.deps.saves.read(ownerKey))?.actors ?? []).map((a) => a.name))
       for (let i = 0; i < ids.length; i++) await this.call(ownerKey, 'renameActor', ids[i], names[i])
     }
+    const failed = await this.dress(ownerKey, ids, edits)
+    if (failed) return { made: { ...made, status: 'error', error: failed }, kernel: null }
     return { made, kernel: await this.enroll(ownerKey, ids, adjustments) }
   }
   /** 复制一个人：同样的引用 / 选择 / 状态差别，换新种子重建（读档时编号不会和原来的人撞）；B′ 人物拷贝完整数据换新编号。 */

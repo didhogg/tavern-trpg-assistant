@@ -1,4 +1,5 @@
 import { useRelPeopleStore } from './rel-people'
+import type { SheetEdit } from '../rules/kernel/frame/commands-sheet'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import type { EntryRef } from '../library/scopes'
@@ -305,10 +306,11 @@ export const useRosterStore = defineStore('people', () => {
     return ok
   }
   /** 从一条资料建一个人物（棋子「转成人物」用）；交回新人物编号。 */
-  async function addOneFromTemplate(ref: EntryRef, name: string, category: CategoryId): Promise<string | null> {
+  /** edits = 写进存档之前先套上的改动（和建人物是同一步）。 */
+  async function addOneFromTemplate(ref: EntryRef, name: string, category: CategoryId, edits: SheetEdit[] = []): Promise<string | null> {
     let id: string | null = null
     const ok = await run(`已加入 ${name}`, 1, async (k) => {
-      const out = await backend().fromTemplate(k, ref, 1, { category })
+      const out = await backend().fromTemplate(k, ref, 1, { category }, edits)
       if (!out.kernel) throw new Error((out.made as { error?: string }).error ?? '资料不全，建不出这个人物')
       id = (out.made as { actors?: Array<{ id: string }> }).actors?.[0]?.id ?? null
     })
@@ -316,11 +318,11 @@ export const useRosterStore = defineStore('people', () => {
   }
   async function undoAdded(): Promise<void> { lastAdded.value = null; await undoSteps(1) }
   /** 空白人物（P6-R，照 DiceCloud）：一份默认的玩家角色，之后在详情页里填；返回新人物编号。 */
-  async function addBlank(name: string, category: CategoryId): Promise<string | null> {
+  async function addBlank(name: string, category: CategoryId, edits: SheetEdit[] = []): Promise<string | null> {
     let id: string | null = null
     const current = scope
     const ok = await run(`已新建 ${name}`, 1, async (k) => {
-      const out = await backend().build(k, { name, items: [] }, { category })
+      const out = await backend().build(k, { name, items: [] }, { category }, edits)
       if (!out.kernel || !out.built.id) throw new Error(out.built.error ?? '空白人物没建出来')
       if (current !== scope) return
       id = out.built.id
