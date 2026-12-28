@@ -171,6 +171,9 @@
 .tp-search .trpg-select-trigger { width: 100%; min-width: 0; }
 .tp-card { min-height: 0; overflow: auto; }
 .tp-row[data-picked] { background: var(--primary-tint); box-shadow: inset 3px 0 0 var(--accent); }
+.tp-item-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.tp-count-text { white-space: nowrap; }
+.tp--items .lib-count { flex-wrap: wrap; row-gap: var(--sp-1); }
 .tp-row-meta { display: block; margin-top: 2px; color: var(--text2); font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
 /* 选种族：基础条目当族头，亚种缩进；父条目不是另一条可选记录。 */
 .tp-family { font-weight: var(--fw-semibold); }
@@ -222,3 +225,31 @@
 /* 选择页：人物已经有的同一条（法术）标「已有」 */
 .tp-owned { display: inline-block; margin-left: var(--sp-2); padding: 0 var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-sm); color: var(--text2); font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-regular); vertical-align: middle; }
 .tp-newlib { margin-left: auto; }
+
+/* 第 2 批加物品筛选条（§5）：横跨整个窗口顶部；宽屏三行、窄屏第一行搜索 + [筛选 N] 原地展开 */
+.tp--items { grid-template-rows: auto minmax(0, 1fr) auto; }
+.tp-filters { grid-column: 1 / -1; display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-2); border-bottom: var(--border) solid var(--line); background: var(--surface); }
+.tp-filter-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; }
+.tp-filter-row--search .tp-search-wrap { flex: 1 1 220px; }
+.tp-search-wrap { position: relative; display: flex; align-items: center; color: var(--text2); min-width: 0; }
+.tp-search-wrap > svg { position: absolute; left: var(--sp-2); pointer-events: none; }
+.tp-search-wrap > .trpg-input { width: 100%; padding-left: 30px; }
+.tp-filters .trpg-select-trigger { width: auto; min-width: 7.5em; max-width: 100%; }
+.tp-filters .tp-sort .trpg-select-trigger { min-width: 8.5em; }
+.tp-filter-row .tp-gap { flex: 1 1 auto; }
+.tp-filter-row--narrow .tp-search-wrap { flex: 1 1 140px; }
+.tp-filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); align-items: center; }
+.tp-filter-grid .trpg-select-trigger { width: 100%; min-width: 0; }
+.tp-tri-group { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.tp-tri { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 var(--sp-3); border: var(--border) solid var(--line-ctrl); border-radius: var(--r-pill); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.tp-tri:hover { border-color: var(--accent); }
+.tp-tri[data-state='include'] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.tp-tri[data-state='exclude'] { border-color: var(--danger-line); color: var(--danger-text); background: var(--danger-bg); }
+.tp-dir { flex: none; }
+.tp-sort-cell { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.tp-sort-cell > :first-child { flex: 1 1 auto; min-width: 0; }
+.tp-filter-err { margin: 0; color: var(--danger-text); font-size: var(--fs-xs); }
+.tp-filter-note { margin: 0; color: var(--text2); font-size: var(--fs-xs); }
+.tp-empty-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.trpg-window[data-layout='narrow'] .tp-filters { padding: var(--sp-2) var(--sp-3); }
+.trpg-window[data-layout='narrow'] .tp-tri, .trpg-window[data-layout='narrow'] .tp-filter-row .trpg-btn { min-height: 44px; }

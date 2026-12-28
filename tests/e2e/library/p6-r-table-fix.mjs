@@ -187,12 +187,13 @@ try {
   const wgrp = bagGrp('武器')
   await wgrp.getByTestId('ps-group-add').click(); await settle(page, 300)
   const bitems = await page.getByRole('menuitem').allInnerTexts()
-  check('② 背包组头的「＋」：从库添加 / 新建物品', bitems.includes('从库添加') && bitems.includes('新建物品'), J(bitems))
+  check('② 背包组头的「＋」：从库添加 / 自定义物品', bitems.includes('从库添加') && bitems.includes('自定义物品'), J(bitems))
   const t0 = Date.now()
   await page.getByRole('menuitem', { name: '从库添加' }).click(); await settle(page, 800)
   await page.getByTestId('item-pick').waitFor()
-  check('② 背包：选择页写着「只看武器」', /只看「武器」|正在按分类筛选/.test(await page.getByTestId('ip-scope').innerText()))
-  await page.waitForFunction(() => /只看「武器」/.test(document.querySelector('#trpg-assistant-root').shadowRoot.querySelector('[data-testid=ip-scope]')?.textContent ?? ''), null, { timeout: 60000 })
+  // 第 2 批 §5.1：组头 ＋ 进来改为「大类」预选武器，不再用「只看武器」提示；算好前显示整理中，好了自动缩到武器
+  await page.waitForFunction(() => /武器/.test([...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('[data-testid=ip-kind]')].pop()?.textContent ?? ''), null, { timeout: 60000 })
+  check('② 背包：选择页大类预选「武器」', /武器/.test(await page.getByTestId('ip-kind').innerText()))
   const took = Date.now() - t0
   await page.getByTestId('ip-search').fill('匕首'); await settle(page, 700)
   const dag = await page.getByTestId('ip-row').count()
@@ -202,8 +203,8 @@ try {
   await page.screenshot({ path: `${shots}/7-bag-scope.png` })
   await closeModals(); await settle(page, 400)
   await bagGrp('武器').getByTestId('ps-group-add').click(); await settle(page, 300)
-  await page.getByRole('menuitem', { name: '新建物品' }).click(); await settle(page, 800)
-  check('② 背包：新建物品小窗默认选中「武器」这一类', await page.getByTestId('new-kind-weapon').getAttribute('aria-checked') === 'true')
+  await page.getByRole('menuitem', { name: '自定义物品' }).click(); await page.getByTestId('new-item').waitFor(); await settle(page, 800)
+  check('② 背包：自定义物品小窗默认选中「武器」这一类', await page.getByTestId('new-kind').inputValue() === 'weapon')
   await closeModals(); await settle(page, 400)
   // 背包置顶
   await page.getByTestId('ps-bag-table').getByRole('button', { name: /^匕首 的更多操作/ }).first().click(); await settle(page, 300)

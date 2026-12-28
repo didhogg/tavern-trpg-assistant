@@ -23,13 +23,17 @@ export const CASTING_OPTIONS: Record<string, () => Row[]> = {
   'target\\.template\\.units': () => labelled(g.CONFIG.DND5E.movementUnits),
 }
 
+/** 恢复周期 / 恢复方式：物品自己的次数（system.uses.recovery）和动作里的次数（system.activities.<编号>.uses.recovery）共用这一份官方表。 */
+export const recoveryPeriodOptions = (): Row[] => [...Object.entries<any>(g.CONFIG.DND5E.limitedUsePeriods).filter(([, c]) => !c.deprecated).map(([v, c]): Row => [v, c.label]), ['recharge', 'DND5E.USES.Recovery.Recharge.Label']]
+export const recoveryTypeOptions = (): Row[] => [['recoverAll', 'DND5E.USES.Recovery.Type.RecoverAll'], ['loseAll', 'DND5E.USES.Recovery.Type.LoseAll'], ['formula', 'DND5E.USES.Recovery.Type.Formula']]
+
 export const ACTIVITY_OPTIONS: OptionRule[] = [
   ...Object.entries(CASTING_OPTIONS).map(([tail, options]): OptionRule => ({ path: at(tail), options })),
   { path: at('attack\\.abilities'), options: () => abilities() },
   { path: at('(damage\\.parts|healing)\\.scaling\\.mode'), options: () => [['', 'DND5E.DAMAGE.Scaling.None'], ...Object.entries<any>(g.CONFIG.DND5E.damageScalingModes).map(([v, c]): Row => [v, c.label])] },
   { path: at('consumption\\.targets\\.scaling\\.mode'), options: () => [['', 'DND5E.CONSUMPTION.Scaling.None'], ['amount', 'DND5E.CONSUMPTION.Scaling.Amount']] },
-  { path: at('uses\\.recovery\\.period'), options: () => [...Object.entries<any>(g.CONFIG.DND5E.limitedUsePeriods).filter(([, c]) => !c.deprecated).map(([v, c]): Row => [v, c.label]), ['recharge', 'DND5E.USES.Recovery.Recharge.Label']] },
-  { path: at('uses\\.recovery\\.type'), options: () => [['recoverAll', 'DND5E.USES.Recovery.Type.RecoverAll'], ['loseAll', 'DND5E.USES.Recovery.Type.LoseAll'], ['formula', 'DND5E.USES.Recovery.Type.Formula']] },
+  { path: at('uses\\.recovery\\.period'), options: recoveryPeriodOptions },
+  { path: at('uses\\.recovery\\.type'), options: recoveryTypeOptions },
   // forward-sheet：转发给这件物品里的哪条动作
   { path: at('activity\\.id'), options: (p, doc) => [...(doc?.system?.activities ?? [])].filter((a: any) => a.type !== 'forward' && a.id !== activityRef(p)?.id).map((a: any): Row => [a.id, a.name || a.constructor?.metadata?.title || a.id]) },
 ]

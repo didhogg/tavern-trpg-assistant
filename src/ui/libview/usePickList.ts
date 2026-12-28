@@ -32,7 +32,8 @@ export const subclassOf = (sub: Record<string, unknown>, cls: Record<string, unk
   String(sub.className ?? '') === String(cls.name ?? '') && String(sub.classSource ?? '').toLowerCase() === String(cls.source ?? '').toLowerCase()
 
 /** allow：另一个只看某一类的限制（人物页组头「＋ 从库添加」按这一组过滤；null = 不限制），按 pickKey 认。 */
-export function usePickList(propOf: (lib: CampaignLibrary) => string | string[], scrollEl: Ref<HTMLElement | null>, what: string, keep?: PickKeep, allow?: Ref<Set<string> | null>) {
+/** arrange：接在搜索和来源之后，再筛一遍、排个序（人物加物品的筛选条传进来）；不传时和现在一样。 */
+export function usePickList(propOf: (lib: CampaignLibrary) => string | string[], scrollEl: Ref<HTMLElement | null>, what: string, keep?: PickKeep, allow?: Ref<Set<string> | null>, arrange?: Ref<(rows: PickItem[]) => PickItem[]>) {
   const app = useAppStore()
   const campaign = useCampaignStore()
   const lib = useLibViewStore()
@@ -67,19 +68,22 @@ export function usePickList(propOf: (lib: CampaignLibrary) => string | string[],
   })
   const shown = computed(() => {
     const n = q.value.trim().toLowerCase()
-    return (rows.value ?? []).filter(({ name, row }) => {
+    const filtered = (rows.value ?? []).filter(({ name, row }) => {
       if (source.value !== 'all' && row.source !== source.value) return false
       if (allow?.value && !allow.value.has(pickKey(row))) return false
       if (!n) return true
       const english = (row.item as { ENG_name?: unknown } | null)?.ENG_name
       return name.toLowerCase().includes(n) || (typeof english === 'string' && english.toLowerCase().includes(n))
     })
+    return arrange?.value ? arrange.value(filtered) : filtered
   })
   const current = computed(() => shown.value.find((r) => pickKey(r.row) === picked.value) ?? null)
   // 搜索后当前这条不在结果里：自动换成结果里的第一条
   watch(shown, (list) => { if (!list.some((r) => pickKey(r.row) === picked.value)) picked.value = list[0] ? pickKey(list[0].row) : null }, { immediate: true })
   const { range, toTop } = useVirtual(scrollEl, computed(() => shown.value.length))
+  // 搜索、来源一变，列表回到顶部（新条件筛掉选中项时，下面 watch(shown) 自动换第一条）
   watch([q, source], toTop)
+  if (arrange) watch(shown, toTop)
   const visible = computed(() => shown.value.slice(range.value.start, range.value.end))
   const ref_ = computed<EntryRef | null>(() => current.value?.row.ref ?? null)
   return { rows, error, q, source, sources, picked, load, shown, current, range, visible, ref_, lib }

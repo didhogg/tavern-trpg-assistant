@@ -20,6 +20,7 @@ import { personCache } from './person-cache'
 import { personHitDice } from './person-hit-dice'
 import { useDiceStore } from './dice'
 import { useToastStore } from './toast'
+import { plainData } from '../core/plain'
 /* eslint-disable @typescript-eslint/no-explicit-any -- 读数是结算小窗交回的官方数据（dnd5e 数据模型 + 官方角色表显示数据），界面只取字段显示 */
 /** 人物读数：原始数值 / 编号（改字段用）+ view（dnd5e 官方角色表的显示数据，已过唯一中文出口）。 */
 export type PersonSheet = Record<string, any> & { system: any; view: { sheet: string; base: any; parts: Record<string, any> } }
@@ -69,11 +70,27 @@ export const usePersonStore = defineStore('person', () => {
    */
   // P7-8 ③：这一队是玩家在人物页上的操作（读页、改、从库加的一问一答…），一律算前台：名单后台装人、预热都先让路（roster.prioritize）。
   // background = 预热自己借这条队排练读人物页，不算前台。
-  let queue: Promise<unknown> = Promise.resolve()
-  const serial = <T>(task: () => Promise<T>, opts: { background?: boolean } = {}): Promise<T> => {
-    const job = opts.background ? task : () => roster.prioritize(task)
-    const run = queue.then(job, job); queue = run.then(() => undefined, () => undefined); return run
+  interface QueuedTask { task: () => Promise<unknown>; background: boolean; resolve: (v: unknown) => void; reject: (e: unknown) => void }
+  const tasks: QueuedTask[] = []
+  let running = false
+  // 一次只跑一件（同一时间只碰一个小窗）；前台任务（玩家点击 / 读写人物）优先跳到还在排队的后台任务前面，
+  // 后台（例如加物品窗口的大类分批计算）只在前台没排队时继续，不会让「加进背包」等全部算完。
+  const drain = (): void => {
+    if (running) return
+    const idx = tasks.findIndex((t) => !t.background)
+    const next = idx >= 0 ? tasks.splice(idx, 1)[0] : tasks.shift()
+    if (!next) return
+    running = true
+    const job = next.background ? next.task : () => roster.prioritize(next.task)
+    Promise.resolve().then(job).then(
+      (v) => { running = false; next.resolve(v); drain() },
+      (e) => { running = false; next.reject(e); drain() },
+    )
   }
+  const serial = <T>(task: () => Promise<T>, opts: { background?: boolean } = {}): Promise<T> => new Promise<T>((resolve, reject) => {
+    tasks.push({ task, background: !!opts.background, resolve: resolve as (v: unknown) => void, reject })
+    drain()
+  })
   const backend = () => app.svc().backend.people
   const cache = personCache({ views: () => app.svc().backend.views, ownerKey: () => campaign.owner?.ownerKey ?? null })
   const ownerKey = (): string | null => campaign.owner?.ownerKey ?? null
@@ -233,8 +250,8 @@ export const usePersonStore = defineStore('person', () => {
     if ('ms' in r && r.ms) console.debug('[trpg-assistant] 取下/装回用时', JSON.stringify(r.ms))
     return { outcome: r.ok ? { status: 'complete' } : { status: 'error', error: r.problems?.[0]?.reason ?? r.error } }
   })
-  /** 按一份物品数据新建条目（复制 / 新建空白条目，照 Tidy5e item.clone、createItem）：小窗现成的加条目命令收数据，走官方成长；一条撤销。 */
-  const create = (label: string, data: Array<Record<string, unknown>>) => write(label, (k) => backend().act(k, id.value!, 'addToActor', id.value!, data.map((d) => ({ prop: String(d.type ?? 'item'), entry: null, data: d }))))
+  /** 按一份物品数据新建条目（复制 / 新建空白条目，照 Tidy5e item.clone、createItem）：小窗现成的加条目命令收数据，走官方成长；一条撤销。quiet = 自己弹提示条（不弹默认撤销条）。 */
+  const create = (label: string, data: Array<Record<string, unknown>>, opts: { quiet?: boolean } = {}) => write(label, (k) => backend().act(k, id.value!, 'addToActor', id.value!, data.map((d) => ({ prop: String(d.type ?? 'item'), entry: null, data: d }))), false, opts.quiet === true)
   /** 官方物品小操作（拆分堆叠 / 法术做成卷轴 / 钱币换算）：小窗现成命令，一条撤销。 */
   const splitStack = (label: string, itemId: string, n: number) => write(label, (k) => backend().act(k, id.value!, 'splitStack', id.value!, itemId, n))
   const createScroll = (label: string, itemId: string, name: string) => write(label, (k) => backend().act(k, id.value!, 'createScroll', id.value!, itemId, name))
@@ -269,8 +286,10 @@ export const usePersonStore = defineStore('person', () => {
   /** 库里这些物品导入后各是哪一类官方物品（背包「＋ 从库添加」按组过滤用）：和 refs 一一对应，读不出的那行是 null。 */
   async function pickKinds(refs: EntryRef[]): Promise<Array<string | null>> {
     const key = ownerKey()
-    if (!key || !refs.length) return refs.map(() => null)
-    try { return await serial(() => app.svc().backend.importFlow.kinds(key, JSON.parse(JSON.stringify(refs)) as EntryRef[])) } catch { return refs.map(() => null) }
+    if (!refs.length) return []
+    if (!key) throw new Error('战役还没打开，物品大类没算出来')
+    // 整批出错照实抛给调用方（item-kinds.ts 写原因、下次再算）；吞成 null 会被当成「算好了」，按大类一筛就一条都没有
+    return await serial(() => app.svc().backend.importFlow.kinds(key, JSON.parse(JSON.stringify(refs)) as EntryRef[]), { background: true })
   }
   /** 降级预览：会收回的物品（已过显示出口）、生命上限 / 总等级前后；只算不存（后端算完按存档退回），没算成 = null。 */
   async function levelPreview(classId: string, delta: number): Promise<{ removed: Array<{ id: string; type: string; name: string }>; hp: { from: number; to: number }; level: { from: number; to: number } } | null> {
@@ -410,6 +429,15 @@ export const usePersonStore = defineStore('person', () => {
       return info
     } catch (e) { toast.error(`读不出新动作：${message(e)}`); return null }
   }
+  /** 物品的只读字段表（第 2 批，物品卡详情 / 自定义物品小窗）：不写存档；响应式值先转普通数据再进小窗。失败抛出原因，由调用方显示或保留旧字段。 */
+  async function itemDraftFields(target: { itemId: string } | { type: string }, system: Record<string, unknown>): Promise<ShownFieldInfo | null> {
+    const key = ownerKey(), who = id.value
+    if (!key || !who) return null
+    const info = await serial(() => backend().itemDraftFields(key, who, plainData(target), plainData(system)))
+    if (id.value !== who || ownerKey() !== key) return null
+    if (!info?.tree) throw new Error('没有读到物品的字段')
+    return info
+  }
 
-  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, activityDraftFields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }
+  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, activityDraftFields, itemDraftFields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }
 })

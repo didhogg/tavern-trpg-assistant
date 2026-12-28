@@ -107,6 +107,10 @@ export class KernelPeople {
   activityDraftFields(ownerKey: string, actorId: string, itemId: string, type: string) {
     return readShown<ShownFieldInfo>(this.ctx(), ownerKey, 'activityDraftFields', actorId, itemId, type)
   }
+  /** 物品的只读字段表（第 2 批）：itemId = 这件物品的副本，type = 空白物品副本；system = 界面上还没保存的值。不写存档。 */
+  itemDraftFields(ownerKey: string, actorId: string, target: { itemId: string } | { type: string }, system: Record<string, unknown>) {
+    return readShown<ShownFieldInfo>(this.ctx(), ownerKey, 'itemDraftFields', actorId, target, system)
+  }
   /** 属性值面板：六属性账本（只读）。 */
   attributePanel(ownerKey: string, actorId: string) {
     return readAttributePanel(this.ctx(), ownerKey, actorId)

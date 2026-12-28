@@ -37,6 +37,17 @@
 .pf-hint { color: var(--text2); font-size: var(--fs-xs); line-height: var(--lh-ui); }
 .pf-control { min-width: 0; }
 .pf-control > .trpg-input { width: 100%; }
+/* 一行多个控件（伤害的骰数 / 骰面 / 加值、射程、容量）：每个控件自己的 aria-label，窄屏换行不横向滚动 */
+.pf-row--multi { align-items: start; }
+.pf-row-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.pf-row-controls > * { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.pf-row-controls > .pf-inline-cell { display: grid; gap: 2px; flex: 0 1 auto; min-width: 0; }
+.pf-inline-cell > .pf-num { flex: 0 0 5.5em; width: 5.5em; }
+.pf-inline-cell > .trpg-input:not(.pf-num) { flex: 1 1 4em; width: 4em; min-width: 4em; }
+.pf-inline-cell > .trpg-select-trigger { width: auto; flex: 0 1 auto; min-width: 5.5em; max-width: 100%; }
+.pf-row-controls > .pf-inline-cell:has(> .trpg-input:not(.pf-num)) { flex: 1 1 4em; }
+.pf-row-controls .pf-need-warn, .pf-control > .pf-need-warn { display: block; color: var(--danger-text); font-size: var(--fs-xs); line-height: var(--lh-ui); }
+.trpg-window[data-layout='narrow'] .pf-row-controls { flex-wrap: wrap; }
 .pf-xp-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); }
 .pf-xp-input > span { color: var(--text2); font-size: var(--fs-sm); }
 .pf--embedded { height: auto; }
@@ -251,3 +262,34 @@
 .rest-foot { flex-direction: column; align-items: stretch; }
 .rest-reroll { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .rest-reroll .trpg-select-trigger { inline-size: auto; min-inline-size: 0; }
+
+/* 自定义物品小窗（第 2 批）：名称 / 大类 / 细分类 / 数量 / 稀有度，按类型设置嵌 FieldEditor，重量价格说明折起，两个出口在底栏 */
+.np-form { display: grid; gap: var(--sp-3); align-content: start; }
+.np-field { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--fs-sm); }
+.np-field--wide { grid-template-columns: 5.5em minmax(0, 1fr); }
+.np-field--skel .lib-skel { min-height: 32px; }
+.np-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-4); }
+.np-grid .np-field { grid-template-columns: 4.5em minmax(0, 1fr); }
+.np-qty { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; gap: 2px; min-width: 0; }
+.np-step { display: grid; place-items: center; min-height: 32px; padding: 0; border: var(--border) solid var(--line); border-radius: var(--r-xs); background: var(--surface); color: var(--text); cursor: pointer; }
+.np-step:hover:not(:disabled) { border-color: var(--accent); }
+.np-step:disabled { opacity: .45; cursor: default; }
+.np-qty-input { text-align: center; font-variant-numeric: tabular-nums; min-width: 0; }
+.np-type { display: grid; gap: var(--sp-2); padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }
+.np-type .pf--embedded .pf-body { padding: 0; }
+.np-type .pf-sec { padding-block: var(--sp-2); }
+.np-skel { min-height: 72px; }
+.np-error { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); }
+.np-error p { margin: 0; }
+.np-more { padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }
+.np-more > summary { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; cursor: pointer; list-style: none; color: var(--text2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.np-more > summary::-webkit-details-marker { display: none; }
+.np-more > summary svg { transition: transform var(--dur-fast) var(--ease-std); }
+.np-more[open] > summary svg { transform: rotate(90deg); }
+.np-more-body { display: grid; gap: var(--sp-2); padding: var(--sp-2) 0; }
+.np-toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-sm); }
+.np-foot { flex-wrap: wrap; }
+.trpg-window[data-layout='narrow'] .np-grid { grid-template-columns: minmax(0, 1fr); }
+.trpg-window[data-layout='narrow'] .np-field, .trpg-window[data-layout='narrow'] .np-grid .np-field { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.trpg-window[data-layout='narrow'] .np-foot { padding: var(--sp-3); }
+.trpg-window[data-layout='narrow'] .np-foot .trpg-btn { min-height: 44px; }

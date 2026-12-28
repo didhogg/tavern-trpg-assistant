@@ -12,46 +12,69 @@ export interface CardSection {
   when?: (system: any) => boolean
   /** 这一栏里按条件不摆的字段（路径）：例 不能准备的施法方式没有「准备状态」。ctx = 官方每件物品的显示上下文（preparation.applicable = 这件法术能准备）。 */
   omit?: (system: any, ctx: any) => string[]
+  /** 官方页不画也照样摆的（路径）。 */
+  always?: string[]
+  /** 自定义物品小窗里只摆这几个；不给 = 和物品卡一样；空数组 = 小窗里没有这一栏。 */
+  quick?: string[]
+  /** 几个字段并成一行：label = 这一行的名字。没并进来的照旧一个一行。 */
+  rows?: Array<{ label: string; paths: string[] }>
+  /** 默认折起来的栏，什么时候改成默认展开（has = 官方页有没有画这个字段）。 */
+  openWhen?: (has: (path: string) => boolean) => boolean
+  /** 这些字段要有某项属性才起作用（字段相对路径 → 属性键）：改成有值时自动勾上，取消后给提示。 */
+  needs?: Record<string, string>
 }
 
-const MAGIC = (...extra: string[]): CardSection => ({ title: '魔法', paths: ['attunement', 'attuned', ...extra], fold: true })
+/** 六类物品的登记助手：统一带「官方页不画也照样摆」的路径。 */
+const ALWAYS = ['rarities', 'attunement', 'magicalBonus', 'armor.magicalBonus', 'uses.max', 'uses.recovery', 'uses.autoDestroy']
+const NEEDS = { attunement: 'mgc', magicalBonus: 'mgc', 'armor.magicalBonus': 'mgc' }
+const itemSection = (sec: Omit<CardSection, 'always' | 'needs'>): CardSection => ({ ...sec, always: ALWAYS, needs: NEEDS })
 /** 内部编号这一栏玩家一般不用动：折起来，写明是什么（驾驶员 12-07：识别符对玩家毫无意义，不摆在正文里）。 */
 const ADVANCED: CardSection = { title: '高级（内部编号，一般不用改）', paths: ['identifier'], fold: true }
-const DAMAGE = (title: string, base: string): CardSection => ({ title, paths: [`${base}.*`] })
+const ITEM_ADVANCED: CardSection = { ...ADVANCED, quick: [], always: ALWAYS, needs: NEEDS }
+/** 伤害栏的七个字段（武器基础 / 两用、消耗品弹药伤害共用）。 */
+const damagePaths = (base: string, types = true): string[] => ['number', 'denomination', 'bonus', ...(types ? ['types'] : []), 'modifiers', 'custom.enabled', 'custom.formula'].map((k) => `${base}.${k}`)
+const damageRow = (base: string, label: string): { label: string; paths: string[] } => ({ label, paths: [`${base}.number`, `${base}.denomination`, `${base}.bonus`] })
+
+/** 物品卡详情 / 自定义物品小窗：这几格一变就重新取字段表（相对 system 的路径）。 */
+export const DETAIL_STRUCTURAL = ['type.value', 'properties', 'damage.base.custom.enabled', 'damage.versatile.custom.enabled']
 
 export const DETAIL_SECTIONS: Record<string, CardSection[]> = {
   weapon: [
-    { title: '武器', paths: ['type.value', 'type.baseItem', 'proficient', 'mastery', 'properties'] },
-    { title: '弹药与射程', paths: ['ammunition.type', 'range.value', 'range.long', 'range.reach', 'range.units'] },
-    DAMAGE('伤害', 'damage.base'),
-    DAMAGE('两用伤害', 'damage.versatile'),
-    MAGIC('magicalBonus'),
-    ADVANCED,
+    itemSection({ title: '武器', paths: ['type.value', 'type.baseItem', 'proficient', 'mastery', 'properties'], quick: ['type.baseItem', 'properties'] }),
+    itemSection({ title: '伤害', paths: damagePaths('damage.base'), rows: [damageRow('damage.base', '伤害')], quick: ['damage.base.number', 'damage.base.denomination', 'damage.base.bonus', 'damage.base.types'] }),
+    itemSection({ title: '两用伤害', paths: damagePaths('damage.versatile', false), rows: [damageRow('damage.versatile', '两用伤害')], quick: ['damage.versatile.number', 'damage.versatile.denomination', 'damage.versatile.bonus'] }),
+    itemSection({ title: '弹药与射程', paths: ['ammunition.type', 'range.value', 'range.long', 'range.units', 'range.reach'], rows: [{ label: '射程', paths: ['range.value', 'range.long', 'range.units'] }], quick: ['ammunition.type', 'range.value', 'range.long', 'range.units', 'range.reach'] }),
+    itemSection({ title: '魔法、同调与次数', paths: ['rarities', 'attunement', 'attuned', 'magicalBonus', 'uses.max', 'uses.recovery'], fold: true, quick: ['attunement', 'magicalBonus', 'uses.max', 'uses.recovery'] }),
+    ITEM_ADVANCED,
   ],
   equipment: [
-    { title: '装备', paths: ['type.value', 'type.baseItem', 'proficient', 'properties'] },
-    { title: '护甲', paths: ['armor.value', 'armor.dex', 'strength'] },
-    MAGIC('armor.magicalBonus'),
-    ADVANCED,
+    itemSection({ title: '装备', paths: ['type.value', 'type.baseItem', 'proficient', 'properties'], quick: ['type.baseItem', 'properties'] }),
+    itemSection({ title: '护甲', paths: ['armor.value', 'armor.dex', 'strength'], quick: ['armor.value', 'armor.dex', 'strength'] }),
+    itemSection({ title: '魔法、同调与次数', paths: ['rarities', 'attunement', 'attuned', 'armor.magicalBonus', 'uses.max', 'uses.recovery'], fold: true, openWhen: (has) => !has('armor.value'), quick: ['attunement', 'armor.magicalBonus', 'uses.max', 'uses.recovery'] }),
+    ITEM_ADVANCED,
   ],
   consumable: [
-    { title: '消耗品', paths: ['type.value', 'type.subtype', 'properties'] },
-    { title: '弹药伤害', paths: ['damage.replace', 'damage.base.*'] },
-    MAGIC('magicalBonus'),
-    ADVANCED,
+    itemSection({ title: '消耗品', paths: ['type.value', 'type.subtype', 'properties'], quick: ['type.subtype', 'properties'] }),
+    itemSection({ title: '次数', paths: ['uses.max', 'uses.recovery', 'uses.autoDestroy'], quick: ['uses.max', 'uses.recovery', 'uses.autoDestroy'] }),
+    itemSection({ title: '弹药伤害', paths: ['damage.replace', ...damagePaths('damage.base')], rows: [damageRow('damage.base', '伤害')], quick: ['damage.replace', 'damage.base.number', 'damage.base.denomination', 'damage.base.bonus', 'damage.base.types'] }),
+    itemSection({ title: '魔法与同调', paths: ['rarities', 'attunement', 'attuned', 'magicalBonus'], fold: true, quick: ['attunement', 'magicalBonus'] }),
+    ITEM_ADVANCED,
   ],
   tool: [
-    { title: '工具', paths: ['type.value', 'type.baseItem', 'properties', 'proficient', 'ability', 'bonus'] },
-    MAGIC(),
-    ADVANCED,
+    itemSection({ title: '工具', paths: ['type.value', 'type.baseItem', 'properties', 'proficient', 'ability', 'bonus'], quick: ['type.baseItem', 'properties', 'ability', 'bonus'] }),
+    itemSection({ title: '魔法、同调与次数', paths: ['rarities', 'attunement', 'attuned', 'uses.max', 'uses.recovery'], fold: true, quick: ['attunement', 'uses.max', 'uses.recovery'] }),
+    ITEM_ADVANCED,
   ],
   container: [
-    { title: '容器', paths: ['properties'] },
-    { title: '容量', paths: ['capacity.count', 'capacity.volume.value', 'capacity.volume.units', 'capacity.weight.value', 'capacity.weight.units'] },
-    MAGIC(),
-    ADVANCED,
+    itemSection({ title: '容器', paths: ['properties'], quick: ['properties'] }),
+    itemSection({ title: '容量', paths: ['capacity.count', 'capacity.weight.value', 'capacity.weight.units', 'capacity.volume.value', 'capacity.volume.units'], rows: [{ label: '最多装重', paths: ['capacity.weight.value', 'capacity.weight.units'] }, { label: '最大容积', paths: ['capacity.volume.value', 'capacity.volume.units'] }], quick: ['capacity.count', 'capacity.weight.value', 'capacity.weight.units'] }),
+    itemSection({ title: '魔法与同调', paths: ['rarities', 'attunement', 'attuned'], fold: true, quick: ['attunement'] }),
+    ITEM_ADVANCED,
   ],
-  loot: [{ title: '战利品', paths: ['type.value', 'type.subtype', 'properties'] }, ADVANCED],
+  loot: [
+    itemSection({ title: '战利品', paths: ['type.value', 'properties', 'rarities'], quick: [] }),
+    ITEM_ADVANCED,
+  ],
   // 法术：照 Tidy5e ItemSpellDetailsTab / 官方 details-spell.hbs（识别符折进高级；施放 = 官方的施放时间 / 射程 / 持续 / 目标四组）
   spell: [
     { title: '法术', paths: ['level', 'school', 'properties'] },
@@ -70,11 +93,39 @@ export const DETAIL_SECTIONS: Record<string, CardSection[]> = {
 const hasProperty = (system: any, key: string): boolean => (Array.isArray(system?.properties) ? system.properties : [...(system?.properties ?? [])]).includes(key)
 /** 这一类有物品卡（登记在上面的 DETAIL_SECTIONS）：「编辑」「调整动作」开卡，没有的开通用的字段窗口。 */
 export const hasCard = (type: string): boolean => type in DETAIL_SECTIONS
-/** 这件物品现在要摆的详情栏：按每栏的 when / omit 筛（登记表里声明条件，模板里不写类型判断）。 */
-export function visibleSections(type: string, system: any, ctx: any): CardSection[] {
+/** 字段表交给登记表判断「这一格摆不摆」的两样：官方页画没画（undefined = 详情页没拼出来，当作显示）、有没有可选项。 */
+export interface SectionProbe {
+  onPage?: (path: string) => boolean | undefined
+  hasChoices?: (path: string) => boolean
+}
+/**
+ * 这件物品现在要摆的详情栏：按每栏的 when / omit 筛（登记表里声明条件，模板里不写类型判断）。
+ * 给了 probe：一个字段摆不摆按登记表 → always → onPage === false 就不摆 → 有没有选项；空栏连标题一起不出现。
+ */
+export function visibleSections(type: string, system: any, ctx: any, probe?: SectionProbe): CardSection[] {
   return (DETAIL_SECTIONS[type] ?? []).filter((sec) => !sec.when || sec.when(system)).map((sec) => {
     const off = new Set(sec.omit?.(system, ctx) ?? [])
-    return off.size ? { ...sec, paths: sec.paths.filter((p) => !off.has(p)) } : sec
+    let paths = sec.paths.filter((p) => !off.has(p))
+    if (probe) {
+      const always = new Set(sec.always ?? [])
+      paths = paths.filter((p) => always.has(p) || probe.onPage?.(p) !== false)
+      if (probe.hasChoices) paths = paths.filter((p) => probe.hasChoices!(p))
+    }
+    const rows = sec.rows?.map((r) => ({ ...r, paths: r.paths.filter((p) => paths.includes(p)) })).filter((r) => r.paths.length)
+    return { ...sec, paths, ...(rows ? { rows } : {}) }
+  }).filter((sec) => !probe || sec.paths.length > 0)
+}
+/** 这一栏默认展不展开（openWhen 的 has = 官方页有没有画这个字段；详情页没拼出来时按显示算）。 */
+export function sectionOpen(sec: CardSection, probe?: SectionProbe): boolean {
+  return sec.openWhen ? sec.openWhen((path) => probe?.onPage?.(path) !== false) : false
+}
+/** 自定义物品小窗里要摆的栏：每栏只留 quick（不给 = 和物品卡一样；空数组 = 小窗里没有这一栏）。 */
+export function quickSections(type: string, system: any, ctx: any, probe?: SectionProbe): CardSection[] {
+  return visibleSections(type, system, ctx, probe).flatMap((sec) => {
+    const paths = (sec.quick ?? sec.paths).filter((p) => sec.paths.includes(p))
+    if (!paths.length) return []
+    const rows = sec.rows?.map((r) => ({ ...r, paths: r.paths.filter((p) => paths.includes(p)) })).filter((r) => r.paths.length)
+    return [{ ...sec, paths, ...(rows ? { rows } : {}) }]
   })
 }
 /** 详情页开头那句说明里这一类叫什么（没登记 = 物品）。 */
