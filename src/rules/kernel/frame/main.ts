@@ -3,6 +3,7 @@
 // ③ 按官方 Game.initialize 启动，省去画布、键鼠、音视频与界面渲染。规则计算全部是 dnd5e / Plutonium 原代码。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方全局对象没有类型声明。 */
 import { CHANNEL, FRAME_PARAM, type FrameCall, type FrameReady, type FrameResult } from '../../../library/runtime/protocol'
+import { installItemPropertyTemplates } from '../../../library/item-property-template'
 import { request } from './request'
 import { assembleWorld, type KernelInput } from './world'
 import { createServer, type ChangeRecord } from './server'
@@ -71,6 +72,8 @@ async function boot(input: KernelInput): Promise<unknown> {
   if (input.display) g.game.settings.storage.get('client').setItem('core.uiConfig', FOLLOW_SYSTEM_COLOR_SCHEME)
   await loadClassic(`systems/${data.system.id}/dnd5e.js`)
   for (const m of data.modules) for (const path of m.esmodules ?? []) await loadKernelModule(new URL(path, location.href))
+  // Bundle.js 把导入器实际用的 Renderer 放在 globalThis；在 Foundry 的启动钩子跑之前接上。
+  if (data.modules.some((m: any) => m.id === 'plutonium')) installItemPropertyTemplates(g.Renderer)
   // 登记表的原值（语言键）要在 dnd5e 的 i18nInit 翻译之前记下：名字表靠它分清名字和编号（registry-keys.ts）
   Hooks.once('init', captureRegistryKeys)
   Hooks.once('setup', () => {
