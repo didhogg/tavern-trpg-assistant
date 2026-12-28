@@ -256,7 +256,7 @@ export const usePersonStore = defineStore('person', () => {
   const splitStack = (label: string, itemId: string, n: number) => write(label, (k) => backend().act(k, id.value!, 'splitStack', id.value!, itemId, n))
   const createScroll = (label: string, itemId: string, name: string) => write(label, (k) => backend().act(k, id.value!, 'createScroll', id.value!, itemId, name))
   const duplicate = (label: string, itemId: string, name: string) => write(label, (k) => backend().act(k, id.value!, 'duplicateItem', id.value!, itemId, name))
-  const convertCurrency = () => write('钱币换算成最少枚数', (k) => backend().act(k, id.value!, 'convertCurrency', id.value!))
+  const convertCurrency = () => write('钱币换算成最少枚数', (k) => backend().applyCoins(k, { op: 'convert', purse: { actorId: id.value! } }))
   /** 拿掉一件条目（官方退回它带来的成长再删）。 */
   const remove = (label: string, itemId: string, opts: { withNotes?: boolean } = {}) => write(label, (k) => backend().remove(k, id.value!, itemId), false, false, opts)
   /**

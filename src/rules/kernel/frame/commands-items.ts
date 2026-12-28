@@ -163,11 +163,5 @@ export function createItemCommands(operate: Operate, actor: ActorGetter) {
       return { created: copy?.id ?? null, actor: actorState(actor(actorId)) }
     }, [actorId]),
 
-    /** 钱币换算成最少枚数（官方 CurrencyManager.convertCurrency）。 */
-    convertCurrency: (actorId: string) => operate([], async () => {
-      const a = actor(actorId)
-      await g.dnd5e.applications.CurrencyManager.convertCurrency(a)
-      return { currency: a.system.currency }
-    }, [actorId]),
   }
 }

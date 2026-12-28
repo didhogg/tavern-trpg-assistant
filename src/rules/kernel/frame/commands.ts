@@ -7,6 +7,7 @@ const g = globalThis as any
 
 import { unsupportedFor, type UnsupportedItem } from './writings'
 import { createItemCommands } from './commands-items'
+import { createCoinCommands } from './coins'
 import { authorConverters } from './author-classes'
 import { createCombatCommands } from './commands-combat'
 import { createMonsterCommands } from './commands-monsters'
@@ -216,6 +217,7 @@ export const KERNEL_COMMANDS = {
   warmImport: () => warmItems(),
   ...IMPORT_COMMANDS,
   ...ITEM_COMMANDS,
+  ...createCoinCommands(operate, id => g.game.actors.get(id)),
   ...restCommands(operate, actor),
   ...COMBAT_COMMANDS,
   ...MONSTER_COMMANDS,

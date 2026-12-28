@@ -9,6 +9,7 @@ import { actorIdOf } from '../../core/saves/split'
 import type { EntryRef } from '../../library/scopes'
 import type { KernelActor, KernelChange } from '../../schemas/kernel'
 import type { SheetEdit } from './frame/commands-sheet'
+import { coinActorIds, type CoinPreview, type CoinPurses, type CoinRequest } from './frame/coins'
 import type { Displayed, FrameText } from './shown'
 import type { SheetRequest, ShownFieldInfo, TraitState } from './person-views'
 export type { FieldEffect, FieldInfo, ShownField, ShownFieldInfo, SpecialTraits, TraitChoices } from './person-views'
@@ -174,7 +175,8 @@ export class KernelPeople {
   async actMany(ownerKey: string, actorIds: string[], fn: string, ...args: unknown[]) {
     const ids = [...new Set(actorIds)]
     const revision = await this.rev(ownerKey)
-    await this.load(ownerKey, ids)
+    const loaded = await this.load(ownerKey, ids)
+    if (ids.some(id => !loaded.some(a => a.id === id && a.status === 'complete'))) throw Error('操作涉及的人物没有准备好或已不在战役中')
     const rollback = () => this.cancel(ownerKey, ids).catch(error => console.warn('[trpg-assistant] 操作失败后未能恢复人物', error))
     const outcome = await this.call(ownerKey, fn, ...args).catch(async error => { await rollback(); throw error })
     const changes = (outcome.changes ?? []) as KernelChange[]
@@ -185,6 +187,21 @@ export class KernelPeople {
   awardExperience(ownerKey: string, actorIds: string[], amount: number, each: boolean) {
     const ids = [...new Set(actorIds)]
     return this.actMany(ownerKey, ids, 'awardExperienceTo', ids, amount, each)
+  }
+  async coinPurses(ownerKey: string, ids: string[], actorId: string): Promise<CoinPurses> {
+    const loaded = await this.load(ownerKey, ids)
+    return this.readCoins(ownerKey, 'coinPurses', loaded.filter(a => a.status === 'complete').map(a => a.id), actorId)
+  }
+  async previewCoins(ownerKey: string, request: CoinRequest): Promise<CoinPreview> {
+    const ids = coinActorIds(request), loaded = await this.load(ownerKey, ids)
+    if (ids.some(id => !loaded.some(a => a.id === id && a.status === 'complete'))) throw Error('找不到这个钱包')
+    return this.readCoins(ownerKey, 'previewCoins', request)
+  }
+  applyCoins(ownerKey: string, request: CoinRequest) { return this.actMany(ownerKey, coinActorIds(request), 'applyCoins', request) }
+  private async readCoins<T>(ownerKey: string, fn: string, ...args: unknown[]): Promise<T> {
+    const outcome = await this.call(ownerKey, fn, ...args)
+    if (!executed(outcome.status)) throw Error(outcome.error ?? '没能读到钱币')
+    return outcome.result as T
   }
 
   /** 从库里给人物加条目（物品等；驾驶员 11-23 批）：结算内核的加条目，成功就写进存档成一条可撤销的改动；没成功按存档退回。 */
