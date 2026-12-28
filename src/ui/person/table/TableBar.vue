@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 表格工具条（照 Tidy5e shared/ItemsActionBar.svelte）：搜索（× 清除）· 排序（官方 listControls.sorting）· 分组方式（官方 listControls.grouping）
-// · 全部展开 / 收起（ExpandCollapseButton）· 右边插槽放这一页的新建 / 从库里加 · 第二行 官方筛选开关（listControls.filters，判断在小窗官方 _filterChildren）。
+// · 全部展开 / 收起（ExpandCollapseButton）· 右边插槽放这一页的新建 / 从库里加 · 第二行 官方筛选开关（listControls.filters，判断在小窗官方 _filterChildren）。\n// 第 2 批 §6：actions 插槽紧跟在搜索框后面，只有背包页用它放两个添加按钮；别的页不传，外观不变。
 import { computed, ref } from 'vue'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu from '../../kit/MoreMenu.vue'
@@ -41,6 +41,7 @@ const groupLabel = computed(() => groupings.value.find((o) => o.key === grouping
       <input v-model="query" class="trpg-input" type="search" :placeholder="placeholder" :aria-label="placeholder" :data-testid="`${testid}-search`">
       <button v-if="query" class="trpg-icon-btn" type="button" aria-label="清除搜索" @click="query = ''"><Icon name="x" :size="12" /></button>
     </span>
+    <slot name="actions" />
     <MoreMenu v-if="sorts.length > 1" :label="'排序方式'" :text="sortLabel" :items="sorts" @select="sort = $event" />
     <MoreMenu v-if="groupings.length > 1" :label="'分组方式'" :text="groupLabel" :items="groupings" @select="grouping = $event" />
     <button v-if="selectable" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :aria-pressed="selecting" :data-on="selecting || undefined" :data-testid="`${testid}-select`" @click="selecting = !selecting"><Icon name="check-circle" :size="14" />选择</button>

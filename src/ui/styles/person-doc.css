@@ -95,7 +95,7 @@
 .ps-attune-count[data-over] { color: var(--danger-text); }
 .ps-enc { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); font-size: var(--fs-sm); }
 .ps-enc > svg { color: var(--text2); flex: none; }
-.ps-enc-bar { flex: 1 1 auto; height: 7px; }
+.ps-enc-bar { position: relative; flex: 1 1 auto; height: 7px; }
 .ps-enc[data-level='over'] .ps-enc-bar i { background: var(--danger-text); }
 .ps-cap[data-over] .ps-cap-bar i { background: var(--danger-text); }
 .ps-cap[data-over] small { color: var(--danger-text); }
@@ -119,11 +119,31 @@
 .dt-filter-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 2px; padding: 0 4px; border-radius: var(--r-pill); background: var(--primary); color: var(--on-primary); font-size: 11px; }
 
 /* 背包页顶部：钱币 + 同调一行、添加一行（驾驶员 12-06 B1，顺序：工具条 → 钱币同调 → 添加 → 负重 → 表） */
-.ps-money { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--bg-sunk); }
-.ps-coin small b { font-weight: 600; margin-left: 2px; }
+/* 背包顶部状态卡（第 2 批 §6）： Container 查询按人物内容区宽度；默认窄排、>=760 宽排。 */
+.ps-bag-top { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--bg-sunk); }
+.ps-top-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); min-width: 0; }
+.ps-top-coins .ps-coins { flex: 1 1 100%; }
+.ps-top-coins .ps-coin-manage { margin-left: auto; }
+.ps-top-load .ps-enc { flex: 1 1 100%; margin: 0; }
+.ps-top-load .ps-attune-btn { margin-left: auto; }
+.ps-coin small { white-space: nowrap; }
 .ps-attune-btn { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .ps-attune-btn[data-over] { color: var(--danger-text); }
-.ps-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
+.ps-bag .trpg-btn { min-height: 28px; }
+.ps-bag .dt-bar .trpg-btn--small { padding-inline: var(--sp-2); }
+.ps-bag .trpg-icon-btn { min-width: 28px; min-height: 28px; }
+.ps-bag .dt-filter { min-height: 28px; }
+@media (pointer: coarse) { .ps-bag .trpg-btn, .ps-bag .trpg-icon-btn, .ps-bag .dt-filter { min-height: var(--hit-touch); } .ps-bag .trpg-icon-btn { min-width: var(--hit-touch); } }
+.ps-bag .dt-bar > .dt-search { flex: 1 1 100%; max-width: none; }
+.ps-bag-break { flex-basis: 100%; height: 0; }
+.ps-enc-tick { position: absolute; top: -1px; bottom: -1px; width: 10px; margin-left: -5px; display: grid; place-items: center; pointer-events: auto; }
+.ps-enc-tick::after { content: ''; width: 2px; height: 100%; background: var(--text2); opacity: .75; }
+@container pstab (min-width: 760px) {
+  .ps-bag .dt-bar > .dt-search { flex: 1 1 200px; max-width: none; }
+  .ps-top-row { flex-wrap: nowrap; }
+  .ps-top-coins .ps-coins { flex: 0 1 auto; }
+  .ps-top-load .ps-enc { flex: 1 1 auto; }
+}
 .cur-list { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--sp-2); }
 .cur-list li { display: flex; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-sm); }
 .att-count { display: flex; align-items: center; gap: var(--sp-1); margin: 0 0 var(--sp-2); font-weight: 600; }
