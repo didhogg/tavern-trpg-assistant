@@ -8,7 +8,7 @@ import { useLibViewStore } from '../../src/stores/libview'
 import { findPersonToken, tokenFlags } from '../../src/core/map/token-data'
 import { useMapTokensStore } from '../../src/stores/map-tokens'
 import { useRosterStore } from '../../src/stores/roster'
-import { placeSource } from '../../src/ui/map-next/token/place-source'
+import { placeSource, refOfPill } from '../../src/ui/map-next/token/place-source'
 import { relMenu } from '../../src/ui/map-next/related/rel-menu'
 
 const A = 'sceneaaaaaaaaaaa'
@@ -84,5 +84,20 @@ describe('能不能放', () => {
     const item = { key: 'x', mentions: [], added: { to: {}, secret: false } } as never
     expect(relMenu(item, '', true)[0]).toMatchObject({ key: 'place', label: '放到图上' })
     expect(relMenu(item, '').some((m) => m.key === 'place')).toBe(false)
+  })
+})
+
+describe('正文里的名字', () => {
+  it('本插件链接直接认；书里的作者标签认出条目后能放', async () => {
+    const t = await table()
+    ;(useAppStore().svc() as any).backend.library.links = { resolveTag: async (_c: string, tag: string) => ({ located: { kind: 'entry', set: 'cn-official', prop: tag === 'creature' ? 'monster' : 'spell', hash: 'h' } }) }
+    useLibViewStore().campaignLib = { rule: 'dnd5e2014', codeSet: 'cn' } as never
+    for (const [raw, ok] of [['{@creature 红标帮恶霸|LMoP}', true], ['{@spell 火球术}', false]] as const) {
+      expect(refOfPill(raw)).toBeNull()
+      await vi.waitFor(() => { if (!refOfPill(raw)) throw new Error('还没认出来') })
+      await vi.waitFor(() => { placeSource(refOfPill(raw)); if (ok && !placeSource(refOfPill(raw))) throw new Error('还没读出来') })
+      expect(!!placeSource(refOfPill(raw))).toBe(ok)
+    }
+    expect(t.tokens.specs).toBeTruthy()
   })
 })

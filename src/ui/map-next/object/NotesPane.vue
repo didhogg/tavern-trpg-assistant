@@ -1,7 +1,6 @@
 <script setup lang="ts">
 // 【笔记】（稿 §5.1.5）：放在这个东西上的，一篇一块，全文直接显示。地图右栏、人物页、物品卡、资料卡、地图设置同一个。
-import { infoOfPill } from '../notes/open-target'
-import { MAP_PANE, placeSource } from '../token/place-source'
+import { MAP_PANE, placeSource, refOfPill } from '../token/place-source'
 import { startDrag, type PlaceSource } from '../token/placing'
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { hitRanges } from '../../../core/map/journal'
@@ -139,13 +138,15 @@ defineExpose({ find })
 
 // ───── 正文里的名字拖上图（P8-6A §5.9）：只有地图右栏里看正文时给 ─────
 const pane = inject(MAP_PANE, null)
+function markDraggable(el: HTMLElement): void { el.title = '按住拖到地图上'; el.style.cursor = 'grab' }
 function pillSource(e: Event): { el: HTMLElement; source: PlaceSource } | null {
   const el = pane ? (e.target as HTMLElement).closest<HTMLElement>('.nw-pill[data-raw]') : null
-  const source = el ? placeSource(infoOfPill(el.dataset.raw ?? ''), { keep: true }) : null
+  // 作者标签第一次指上去才认：认好了补上手形和提示
+  const source = el ? placeSource(refOfPill(el.dataset.raw ?? '', () => { const got = placeSource(refOfPill(el.dataset.raw ?? ''), { keep: true }); if (got) markDraggable(el) }), { keep: true }) : null
   return el && source ? { el, source } : null
 }
 function pillDown(e: PointerEvent): void { const got = pillSource(e); if (got) startDrag(e, got.source, () => {}) }
-function pillOver(e: PointerEvent): void { const got = pillSource(e); if (got) { got.el.title = '按住拖到地图上'; got.el.style.cursor = 'grab' } }
+function pillOver(e: PointerEvent): void { const got = pillSource(e); if (got) markDraggable(got.el) }
 </script>
 
 <template>

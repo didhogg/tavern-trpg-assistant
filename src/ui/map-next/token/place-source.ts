@@ -9,6 +9,10 @@ import type { Pt } from '../../../core/map/grid'
 import { useMapStore } from '../../../stores/map'
 import { useMapTokensStore } from '../../../stores/map-tokens'
 import { useNotesUi } from '../notes/use-notes'
+import { infoOfPill } from '../notes/open-target'
+import { splitInline } from '../../../library/inline-text'
+import { useAppStore } from '../../../stores/app'
+import { useLibViewStore } from '../../../stores/libview'
 import type { PlaceSource } from './placing'
 
 export type PlaceRef = { kind: 'entry'; set: string; prop: string; hash: string } | { kind: 'actor'; actor: string }
@@ -24,6 +28,25 @@ export function loadFacts(ref: { set: string; prop: string; hash: string }): voi
   asked.add(key)
   void useMapTokensStore().entryFacts({ set: ref.set, prop: ref.prop, hash: ref.hash }).then((got) => { if (got) facts.set(key, got) })
     .catch((e: unknown) => { asked.delete(key); console.warn('[trpg-assistant] 棋子图和占格没读出来', e) })
+}
+/**
+ * 正文里一颗名字指着什么：本插件的链接直接读；作者标签（书里的 {@creature …} 之类）问作者函数认。
+ * 认标签要读资料库：没认出来之前交回 null，认好了下一次就有（ready 在认好时调一次）。
+ */
+const tagged = new Map<string, KeyInfo | null>()
+export function refOfPill(raw: string, ready: () => void = () => {}): KeyInfo | null {
+  const direct = infoOfPill(raw)
+  if (direct) return direct
+  const seg = splitInline(raw)[0], lib = useLibViewStore().campaignLib
+  if (!seg || seg.kind !== 'tag' || !lib) return null
+  const key = `${lib.codeSet}|${raw}`
+  if (tagged.has(key)) return tagged.get(key)!
+  tagged.set(key, null)
+  void useAppStore().svc().backend.library.links.resolveTag(lib.codeSet, seg.tag, seg.content).then((got) => {
+    const at = got?.located
+    if (at && at.kind === 'entry') { tagged.set(key, { kind: 'entry', set: at.set, prop: at.prop, hash: at.hash }); ready() }
+  }).catch((e: unknown) => { tagged.delete(key); console.warn('[trpg-assistant] 正文里的名字没认出来', e) })
+  return null
 }
 /** 还没放上图的资料条目长什么样：和放上去以后一个样。 */
 export function entryLook(ref: { set: string; prop: string; hash: string }, name: string): TokenLook {
