@@ -151,11 +151,11 @@ export class KernelPeople {
     return pending
   }
 
-  private async commit(ownerKey: string, changes: KernelChange[]) {
+  private async commit(ownerKey: string, changes: KernelChange[], transaction?: { revision: number; ids: string[] }) {
     if (!changes.length) return null
-    try { return await this.deps.saves.apply(ownerKey, changes, await this.rev(ownerKey)) }
+    try { return await this.deps.saves.apply(ownerKey, changes, transaction?.revision ?? await this.rev(ownerKey)) }
     catch (error) {
-      const ids = [...new Set(changes.map(actorIdOf).filter((id): id is string => !!id))]
+      const ids = transaction?.ids ?? [...new Set(changes.map(actorIdOf).filter((id): id is string => !!id))]
       await this.cancel(ownerKey, ids).catch(restoreError => console.warn('[trpg-assistant] 写入失败后未能恢复人物', restoreError))
       throw error
     }
@@ -170,13 +170,21 @@ export class KernelPeople {
     return { outcome, kernel: saved?.kernel ?? null, workspace: saved?.workspace }
   }
 
-  /** 经验一次发给几个人（一条撤销）：小窗官方发放经验；没成功按存档把这几个人退回。 */
-  async awardExperience(ownerKey: string, actorIds: string[], amount: number, each: boolean) {
-    const outcome = await this.call(ownerKey, 'awardExperienceTo', actorIds, amount, each)
+  /** 多人一条撤销；小窗出错时不能靠 changes 判断谁已经改过。 */
+  async actMany(ownerKey: string, actorIds: string[], fn: string, ...args: unknown[]) {
+    const ids = [...new Set(actorIds)]
+    const revision = await this.rev(ownerKey)
+    await this.load(ownerKey, ids)
+    const rollback = () => this.cancel(ownerKey, ids).catch(error => console.warn('[trpg-assistant] 操作失败后未能恢复人物', error))
+    const outcome = await this.call(ownerKey, fn, ...args).catch(async error => { await rollback(); throw error })
     const changes = (outcome.changes ?? []) as KernelChange[]
-    if (!executed(outcome.status)) { if (changes.length) await this.cancel(ownerKey, actorIds); return { outcome, kernel: null } }
-    const saved = await this.commit(ownerKey, changes)
+    if (!executed(outcome.status)) { await rollback(); return { outcome, kernel: null } }
+    const saved = await this.commit(ownerKey, changes, { revision, ids })
     return { outcome, kernel: saved?.kernel ?? null, workspace: saved?.workspace }
+  }
+  awardExperience(ownerKey: string, actorIds: string[], amount: number, each: boolean) {
+    const ids = [...new Set(actorIds)]
+    return this.actMany(ownerKey, ids, 'awardExperienceTo', ids, amount, each)
   }
 
   /** 从库里给人物加条目（物品等；驾驶员 11-23 批）：结算内核的加条目，成功就写进存档成一条可撤销的改动；没成功按存档退回。 */
@@ -245,7 +253,12 @@ export class KernelPeople {
   removePreview(ownerKey: string, actorId: string, itemId: string) { return readRemovePreview({ ...this.ctx(), cancel: (k, ids) => this.cancel(k, ids) }, ownerKey, actorId, itemId) }
   /** 取消：小窗里这些人按存档退回。 */
   async cancel(ownerKey: string, ids: string[]) {
-    for (const id of ids) await this.deps.runtime.restore(ownerKey, id, await this.saved(ownerKey, id))
+    const errors: unknown[] = []
+    for (const id of ids) {
+      try { await this.deps.runtime.restore(ownerKey, id, await this.saved(ownerKey, id)) }
+      catch (error) { errors.push(error) }
+    }
+    if (errors.length) throw new AggregateError(errors, '未能恢复全部人物')
   }
 
   /** 加人：分步建卡。adjustments = 列表信息（分类等）。 */
