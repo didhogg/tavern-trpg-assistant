@@ -264,7 +264,7 @@ export const usePersonStore = defineStore('person', () => {
   async function coinPurses(ids: string[]) {
     const context = coinContext(), [key, who] = context, targets = [...new Set(ids)]
     if (!key || !who) return null
-    const info = await serial(() => stillHere(context) ? backend().coinPurses(key, targets, who) : null)
+    const info = await serial(async () => stillHere(context) ? backend().coinPurses(key, targets, who) : null)
     return stillHere(context) ? info : null
   }
   async function previewCoins(request: CoinRequest | null): Promise<CoinPreview | null> {
@@ -275,7 +275,7 @@ export const usePersonStore = defineStore('person', () => {
     await new Promise(resolve => setTimeout(resolve, 150))
     if (!current()) return null
     try {
-      const result = await serial(() => current() ? backend().previewCoins(key, plain) : null)
+      const result = await serial(async () => current() ? backend().previewCoins(key, plain) : null)
       return current() ? result : null
     } catch (error) { if (current()) throw error; return null }
   }

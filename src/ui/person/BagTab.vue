@@ -80,7 +80,7 @@ function onUseRow(row: DocRow, activityId?: string): void {
         <span class="ps-coins" role="group" aria-label="钱币">
           <label v-for="c in coins" :key="c.key" class="ps-coin" :style="{ '--len': String(c.value).length }" :data-coin="c.key"><small aria-hidden="true">{{ c.label }}</small><NumIn :value="c.value" :label="c.label" :disabled="ro" @set="(v) => setCoin(c.key, coinName(person.glossary, c.key, 'short'), v)" /></label>
         </span>
-        <button class="trpg-btn trpg-btn--small trpg-btn--quiet ps-coin-manage" type="button" :disabled="ro" title="钱币管理" aria-label="钱币管理" data-testid="ps-coin-manage" @click="openCurrency"><Icon name="coins" :size="16" /><span class="ps-coin-manage__text">钱币管理</span></button>
+        <button class="trpg-btn trpg-btn--small trpg-btn--quiet ps-coin-manage" type="button" title="钱币管理" aria-label="钱币管理" data-testid="ps-coin-manage" @click="openCurrency"><Icon name="coins" :size="16" /><span class="ps-coin-manage__text">钱币管理</span></button>
       </div>
       <div v-if="enc || (att && att.max)" class="ps-top-row ps-top-load">
         <div v-if="enc" class="ps-enc" data-testid="ps-enc" :data-level="enc.encumbered ? 'over' : undefined">

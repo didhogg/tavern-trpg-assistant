@@ -161,8 +161,6 @@
 @container pstab (min-width: 760px) {
   .ps-bag .dt-bar > .dt-search { flex: 1 1 200px; max-width: none; }
 }
-.cur-list { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--sp-2); }
-.cur-list li { display: flex; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-sm); }
 .att-count { display: flex; align-items: center; gap: var(--sp-1); margin: 0 0 var(--sp-2); font-weight: 600; }
 .att-count[data-over] { color: var(--danger-text); }
 .att-h { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-sm); color: var(--text2); }

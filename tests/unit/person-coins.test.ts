@@ -22,11 +22,12 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 it('防抖只问最后一笔，已发出的旧预览回来也不交给界面', async () => {
   vi.useFakeTimers()
-  const wait = Promise.withResolvers<CoinPreview>()
+  let resolveOld!: (value: CoinPreview) => void
+  const wait = new Promise<CoinPreview>(resolve => { resolveOld = resolve })
   const backend = vi.fn(async (_key: string, request: CoinRequest) => {
     const data = structuredClone(request)
     if (data.op !== 'add') throw Error('expected add')
-    return data.amounts.gp === 2 ? wait.promise : plan(data.amounts.gp)
+    return data.amounts.gp === 2 ? wait : plan(data.amounts.gp)
   })
   const { person } = setup({ previewCoins: backend })
   const first = person.previewCoins(reactive(req(1)))
@@ -37,7 +38,7 @@ it('防抖只问最后一笔，已发出的旧预览回来也不交给界面', a
   expect(backend).toHaveBeenCalledTimes(1)
   const last = person.previewCoins(reactive(req(3)))
   await vi.advanceTimersByTimeAsync(150)
-  wait.resolve(plan(2))
+  resolveOld(plan(2))
   await expect(first).resolves.toBeNull()
   await expect(inFlight).resolves.toBeNull()
   await expect(last).resolves.toEqual(plan(3))
