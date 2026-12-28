@@ -3,7 +3,8 @@
 import { MAP_FLAG } from './data'
 import type { TokenAppearance } from './token-data'
 
-export interface TokenView { x: number; y: number; scale: number }
+import { clampTokenView, type TokenView } from './token-view'
+export type { TokenView }
 export interface TokenLook {
   /** 要画的图；空 = 画首字。 */
   src: string
@@ -57,6 +58,8 @@ export const ownImage = (token: object): string => tokenLook(token as Looked).sr
  */
 export function coverRect(imageWidth: number, imageHeight: number, w: number, h: number, view?: TokenView): { x: number; y: number; width: number; height: number } {
   const fit = Math.max(w / imageWidth, h / imageHeight), dw = imageWidth * fit, dh = imageHeight * fit
-  const top = imageHeight > imageWidth ? -h / 2 : -dh / 2, zoom = view?.scale ?? 1
-  return { x: (-dw / 2) * zoom + (view?.x ?? 0) * w, y: top * zoom + (view?.y ?? 0) * h, width: dw * zoom, height: dh * zoom }
+  // 读到旧的越界值也不露空（token-view.ts）
+  const v = view ? clampTokenView(view, { w: imageWidth, h: imageHeight }, true) : undefined
+  const top = imageHeight > imageWidth ? -h / 2 : -dh / 2, zoom = v?.scale ?? 1
+  return { x: (-dw / 2) * zoom + (v?.x ?? 0) * w, y: top * zoom + (v?.y ?? 0) * h, width: dw * zoom, height: dh * zoom }
 }

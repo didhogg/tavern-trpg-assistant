@@ -294,7 +294,7 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
     return {
       ...(t.locked === true ? { locked: true } : {}),
       ...(look.src ? (mine ? art(t) : { art: { src: look.src, scaleX: 1, scaleY: 1, fit: 'cover' } }) : {}),
-      ...(look.framed ? { face: { shape: look.shape, ring: look.ring, back: look.back, ...(look.view ? { view: look.view } : {}) } } : {}),
+      ...(look.framed || look.view ? { face: { shape: look.shape, ring: look.ring, back: look.back, ...(look.view ? { view: look.view } : {}) } } : {}),
     }
   }
 

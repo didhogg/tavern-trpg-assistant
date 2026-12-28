@@ -39,7 +39,9 @@ describe('样子', () => {
   it('裁法：竖图顶边对齐，横图居中；位移和缩放从默认位置算起', () => {
     expect(coverRect(100, 200, 100, 100)).toEqual({ x: -50, y: -50, width: 100, height: 200 })
     expect(coverRect(200, 100, 100, 100)).toEqual({ x: -100, y: -50, width: 200, height: 100 })
-    expect(coverRect(100, 200, 100, 100, { x: 0.1, y: 0, scale: 1 })).toEqual({ x: -40, y: -50, width: 100, height: 200 })
+    expect(coverRect(100, 200, 100, 100, { x: 0, y: -0.1, scale: 1 })).toEqual({ x: -50, y: -60, width: 100, height: 200 })
+    // 拖不出框（§8.7）：这个方向本来就刚好盖满，横着挪不动
+    expect(coverRect(100, 200, 100, 100, { x: 0.1, y: 0, scale: 1 })).toEqual({ x: -50, y: -50, width: 100, height: 200 })
     expect(coverRect(100, 100, 100, 100, { x: 0, y: 0, scale: 2 })).toEqual({ x: -100, y: -100, width: 200, height: 200 })
   })
 })

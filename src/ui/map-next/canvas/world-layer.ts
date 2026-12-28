@@ -2,6 +2,7 @@
 import { watch } from 'vue'
 import { turning } from '../token/labels'
 import { BARE_BACK, coverRect } from '../../../core/map/token-look'
+import { bareRect } from '../../../core/map/token-view'
 import { isVideo, tokenMedia } from './token-media'
 import type { ViewItem } from '../../../core/map/scene-view'
 import { paintLayer, Z, type Stage } from './stage'
@@ -62,7 +63,11 @@ export function worldLayer(stage: Stage, images: ObjectImages, resolve: (src: st
             const fx = w / face.naturalWidth, fy = h / face.naturalHeight
             const both = art.fit === 'fill' ? null : art.fit === 'cover' ? Math.max(fx, fy) : art.fit === 'width' ? fx : art.fit === 'height' ? fy : Math.min(fx, fy)
             const dw = face.naturalWidth * (both ?? fx) * (art.scaleX ?? 1), dh = face.naturalHeight * (both ?? fy) * (art.scaleY ?? 1)
-            ctx.scale(Math.sign(dw) || 1, Math.sign(dh) || 1); ctx.drawImage(drawn, -Math.abs(dw) / 2, -Math.abs(dh) / 2, Math.abs(dw), Math.abs(dh))
+            const at = bareRect(Math.abs(dw), Math.abs(dh), w, h, i.face?.view)
+            // 取过景的按格子裁：和素材预览、换皮窗口看到的是同一块
+            if (i.face?.view) { ctx.beginPath(); ctx.rect(-w / 2, -h / 2, w, h); ctx.clip() }
+            ctx.translate(at.x + at.width / 2, at.y + at.height / 2)
+            ctx.scale(Math.sign(dw) || 1, Math.sign(dh) || 1); ctx.drawImage(drawn, -at.width / 2, -at.height / 2, at.width, at.height)
           }
           ctx.restore()
         } else if (!loading) {

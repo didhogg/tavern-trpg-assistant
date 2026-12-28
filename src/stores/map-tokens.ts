@@ -298,12 +298,14 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     if (open) map.openThing(`tokens:${id}`)
     return id
   }
-  async function placeBlank(at: Point, src = '', snap = true): Promise<string | null> {
+  /** look = 素材卡上给这张图设过的样子（形状、框色、取景、占格）。 */
+  async function placeBlank(at: Point, src = '', snap = true, look: TokenAppearance = {}): Promise<string | null> {
     const scene = map.current?._id, level = map.level?._id
     if (!scene) return null
     const n = allTokens(map.wholeMap).filter((s) => /^临时棋子 \d+$/.test(String(s.token.name))).length + 1
     const id = docId(), name = `临时棋子 ${n}`
-    const token = newToken({ id, name, ...placeAt(scene, at, { width: 1, height: 1 }, snap), level, src })
+    const { width = 1, height = 1, ...appearance } = look
+    const token = newToken({ id, name, ...placeAt(scene, at, { width, height }, snap), width, height, level, src, flags: { appearance } })
     return (await commit(`已放上「${name}」`, [{ scene, id, token }])) ? (map.openThing(`tokens:${id}`), id) : null
   }
 

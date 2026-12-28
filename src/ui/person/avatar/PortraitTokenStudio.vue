@@ -17,6 +17,8 @@ import AvatarLink from './AvatarLink.vue'
 import { MAP_FLAG } from '../../../core/map/data'
 import { ownImage, tokenLook } from '../../../core/map/token-look'
 import TokenFace from '../../map-next/token/TokenFace.vue'
+import { pickedLook } from '../../map-next/token/picked-look'
+import { clampTokenView } from '../../../core/map/token-view'
 import { IMAGE_ACCEPT, PORTRAIT_FLAG, portraitSource, readImageFile, shownAvatar } from './portrait'
 
 const props = defineProps<{ scene?: string; id?: string; file?: File }>()
@@ -71,7 +73,16 @@ const view = computed(() => draft.value.view ?? { x: 0, y: 0, scale: 1 })
 const size = computed(() => draft.value.width ?? 1)
 const set = (patch: TokenAppearance): void => { restoring.value = false; draft.value = { ...draft.value, ...patch } }
 /** 占格单独改，不算改样子。 */
-const setSize = (n: number): void => { draft.value = { ...draft.value, width: n, height: n } }
+const setSize = (n: number): void => { sizeTouched = true; draft.value = { ...draft.value, width: n, height: n } }
+/** 占格用户亲手改过没有：没改过的，换图时跟着新图的设置走。 */
+let sizeTouched = false
+/** 从素材库换图：带上素材卡给这张图设过的样子。 */
+async function usePicked(p: Picked): Promise<void> {
+  const next = await pickedLook(p), { shape: _s, ring: _r, back: _b, view: _v, src: _old, width, height, ...rest } = draft.value
+  const { width: w, height: h, ...face } = next, size = sizeTouched ? { width, height } : { width: w, height: h }
+  restoring.value = false
+  draft.value = { ...rest, ...face, src: p.src, ...(size.width ? { width: size.width } : {}), ...(size.height ? { height: size.height } : {}) }
+}
 /** 点了「恢复默认」：图上的棋子 = 放回改之前的样子（保存时生效，占格不动）；人物的默认棋子图 = 清掉。 */
 function restoreDefault(): void {
   if (!onToken) { draft.value = {}; return }
@@ -81,12 +92,24 @@ function restoreDefault(): void {
   draft.value = { ...(base.appearance ?? {}), ...(typeof src === 'string' ? { src } : {}), ...(width ? { width } : {}), ...(height ? { height } : {}) }
   restoring.value = true
 }
-const clampZoom = (z: number): number => Math.min(4, Math.max(0.5, Math.round(z * 100) / 100))
-const zoom = (z: number): void => set({ view: { ...view.value, scale: clampZoom(z) } })
+/** 图的原始大小（取景框里那张读到了才有）；限制范围要用。 */
+let natural = { w: 1, h: 1 }
+const measure = (e: Event): void => { const img = e.target as HTMLImageElement; if (img.naturalWidth) { natural = { w: img.naturalWidth, h: img.naturalHeight }; keep() } }
+const bounded = (v: { x: number; y: number; scale: number }) => clampTokenView(v, natural, look.value.framed)
+const setView = (v: { x: number; y: number; scale: number }): void => set({ view: bounded(v) })
+/** 换框形、换图以后，已经越界的取景收回来。 */
+function keep(): void {
+  const v = draft.value.view
+  if (!v) return
+  const next = bounded(v)
+  if (next.x !== v.x || next.y !== v.y || next.scale !== v.scale) set({ view: next })
+}
+watch(() => look.value.framed, keep)
+const zoom = (z: number): void => setView({ ...view.value, scale: Math.round(z * 100) / 100 })
 const BOX = 200
 let drag: { x: number; y: number; vx: number; vy: number } | null = null
-function down(e: PointerEvent): void { if (e.button !== 0) return; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, vx: view.value.x, vy: view.value.y } }
-function move(e: PointerEvent): void { if (drag) set({ view: { x: drag.vx + (e.clientX - drag.x) / BOX, y: drag.vy + (e.clientY - drag.y) / BOX, scale: view.value.scale } }) }
+function down(e: PointerEvent): void { if (e.button !== 0) return; e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, vx: view.value.x, vy: view.value.y } }
+function move(e: PointerEvent): void { if (drag) setView({ x: drag.vx + (e.clientX - drag.x) / BOX, y: drag.vy + (e.clientY - drag.y) / BOX, scale: view.value.scale }) }
 const up = (): void => { drag = null }
 const failed = ref(''), busy = ref(false), link = ref(''), linking = ref(false)
 const useSrc = (src: string | undefined): void => { restoring.value = false; const { src: _old, view: _view, ...rest } = draft.value; draft.value = { ...rest, ...(src ? { src } : {}) } }
@@ -157,7 +180,7 @@ async function save(): Promise<void> {
     <template v-else>
       <div class="av-studio__cols">
         <div class="av-studio__left">
-          <div class="av-studio__stage" :style="{ width: `${BOX}px`, height: `${BOX}px` }" role="application" aria-label="取景框：拖动挪位置，滚轮缩放" data-testid="token-studio-stage" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @wheel.prevent="zoom(view.scale * Math.exp(-$event.deltaY * 0.0015))">
+          <div class="av-studio__stage" :style="{ width: `${BOX}px`, height: `${BOX}px` }" role="application" aria-label="取景框：拖动挪位置，滚轮缩放" data-testid="token-studio-stage" @load.capture="measure" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @wheel.prevent="zoom(view.scale * Math.exp(-$event.deltaY * 0.0015))">
             <TokenFace class="av-studio__face" big :look="look" />
           </div>
           <div class="av-studio__zoom">
@@ -171,7 +194,7 @@ async function save(): Promise<void> {
           <button v-if="!onToken" type="button" class="trpg-btn trpg-btn--small" data-testid="token-studio-avatar" @click="useSrc(undefined)">沿用当前头像</button>
           <div class="av-studio__row">
             <button type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-studio-upload" @click="tokenInput?.click()">上传…</button>
-            <button type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-studio-library" @click="library('token', (p) => useSrc(p.src))">素材库…</button>
+            <button type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-studio-library" @click="library('token', (p) => void usePicked(p))">素材库…</button>
             <button type="button" class="trpg-btn trpg-btn--small" :disabled="ro" data-testid="token-studio-link" @click="linking = !linking">链接…</button>
           </div>
           <form v-if="linking" class="av-studio__row" @submit.prevent="useLink"><input v-model="link" class="trpg-input" type="url" aria-label="图片链接" placeholder="https://" data-testid="token-studio-url"><button type="submit" class="trpg-btn trpg-btn--small">用</button></form>

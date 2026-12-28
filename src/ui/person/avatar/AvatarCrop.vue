@@ -19,6 +19,8 @@ const FRAME_W = Math.round(FRAME * PORTRAIT_ASPECT)
 const error = ref('')
 const busy = ref(false)
 const source = ref<string | null>(null)
+/** 画在截取框里的地址：原图是图片表地址时换出来的那个能显示的（存回去仍用原地址）。 */
+const shown = ref('')
 const img = ref<LoadedImage | null>(null)
 /** 截取框中心（原图像素）与框的高（原图像素；宽 = 高 × 头像比例）。 */
 const cx = ref(0); const cy = ref(0); const side = ref(1)
@@ -60,8 +62,9 @@ async function open(src: string, start?: CropRect): Promise<void> {
   busy.value = true; error.value = ''
   try {
     // 重新截取时原图是图片表地址：先换成能读的地址再读，存回去时仍用原来那行地址
-    const loaded = await loadImage((await app.svc().assets.url(src)) ?? src)
-    source.value = src; img.value = loaded
+    const readable = (await app.svc().assets.url(src)) ?? src
+    const loaded = await loadImage(readable)
+    source.value = src; shown.value = readable; img.value = loaded
     place(loaded.bakeable && start ? start : centeredRect(loaded.width, loaded.height))
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
@@ -135,7 +138,7 @@ async function apply(): Promise<void> {
       @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"
       @wheel.prevent="wheel" @keydown="key"
     >
-      <img :src="source!" alt="" draggable="false" :style="imgStyle">
+      <img :src="shown" alt="" draggable="false" :style="imgStyle">
       <span class="av-frame" :style="{ width: `${FRAME_W}px`, height: `${FRAME}px` }" />
     </div>
     <p v-else-if="busy" class="ps-drawer-note">正在读取图片…</p>

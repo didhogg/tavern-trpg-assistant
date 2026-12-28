@@ -21,6 +21,7 @@ import AssetNamePage from './AssetNamePage.vue'
 import AssetViewPage from './AssetViewPage.vue'
 import AssetBrowser from './browse/AssetBrowser.vue'
 import { useBrowse } from './browse/use-browse'
+import { useCampaignStore } from '../../stores/campaign'
 import { svgUrl } from './tiles'
 import { useAdd } from './use-add'
 import TileUsagePage from '../map-next/TileUsagePage.vue'
@@ -33,6 +34,7 @@ const svc = app.svc()
 const center = svc.assetCenter
 const add = useAdd()
 const def = useDef(props.use)!
+const campaign = useCampaignStore()
 const b = useBrowse({ tab: toRef(() => props.use) as never, scope: `picker:${props.use}`, ...(props.inCampaign ? { campaign: props.inCampaign } : {}), ...(props.inOwn ? { own: props.inOwn } : {}), picker: true })
 const myDepth = modal.depth
 const selected = ref<CatalogItem | null>(null)
@@ -74,7 +76,7 @@ function onMenu(k: string, it: CatalogItem): void {
   if (k === 'big') modal.push({ key: 'asset-view', title: it.name, component: markRaw(AssetViewPage), variant: 'dialog', width: 560, props: { source: it.svg ? { src: svgUrl(it.svg) } : { src: it.srcs[0] ?? '', ...(it.copy ? { copy: it.copy } : {}) }, name: it.name } })
   else if (k === 'where') modal.push({ key: 'tile-usage', title: '用在哪', component: markRaw(TileUsagePage), variant: 'dialog', width: 520, height: 520, props: { src: it.input.kind === 'stored' ? it.input.src : '', name: it.name } })
   else if (k === 'save') void saveItems([it])
-  else if (k === 'detail' && it.card) modal.push({ key: `asset-detail:${it.card.id}`, title: it.name, component: markRaw(AssetDetailPage), variant: 'dialog', width: 560, height: 640, props: { id: it.card.id, readOnly: true } })
+  else if (k === 'detail' && it.card) modal.push({ key: `asset-detail:${it.card.id}`, title: it.name, component: markRaw(AssetDetailPage), variant: 'dialog', width: 560, height: 640, props: { id: it.card.id, readOnly: !!props.readOnly || campaign.readOnly, onChanged: () => void b.reload() } })
 }
 async function doUse(it: CatalogItem | null = selected.value, allowUnreachable = false): Promise<void> {
   if (!it || it.disabled || busy.value) return

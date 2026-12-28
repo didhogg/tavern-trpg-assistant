@@ -2,6 +2,7 @@
 // 只播、不接事件；换图、棋子没了就拆掉释放。播不了 = 拆掉，露出画布上的静止画面。
 import { turning } from '../token/labels'
 import { coverRect } from '../../../core/map/token-look'
+import { bareRect } from '../../../core/map/token-view'
 import type { ViewItem } from '../../../core/map/scene-view'
 import { pinned, type Stage } from './stage'
 
@@ -51,6 +52,7 @@ export function tokenMedia(stage: Stage, resolve: (src: string) => Promise<strin
       h.at.move({ x: x + (width - (framed ? side : width)) / 2, y: y + (height - (framed ? side : height)) / 2 })
       h.el.style.width = `${w}px`; h.el.style.height = `${hh}px`
       h.el.style.borderRadius = framed && !square ? '50%' : '0'
+      h.el.style.overflow = framed || i.face?.view ? 'hidden' : ''
       h.el.style.border = framed && i.face!.ring ? `${Math.max(1.5, (w / 2) * 0.12)}px solid ${i.face!.ring}` : '0'
       h.el.style.transform = `rotate(${rotation}deg)`
       h.el.style.opacity = String((i.secret ? 0.55 : 1) * (i.alpha ?? 1))
@@ -58,6 +60,9 @@ export function tokenMedia(stage: Stage, resolve: (src: string) => Promise<strin
       if (framed && natural[0] && natural[1]) {
         const inner = w - 2 * parseFloat(h.el.style.border || '0'), at = coverRect(natural[0], natural[1], inner, inner, i.face!.view)
         Object.assign(h.media.style, { position: 'absolute', left: `${inner / 2 + at.x}px`, top: `${inner / 2 + at.y}px`, width: `${at.width}px`, height: `${at.height}px`, maxWidth: 'none', objectFit: 'fill' })
+      } else if (!framed && i.face?.view && natural[0] && natural[1]) {
+        const fit = Math.min(w / natural[0], hh / natural[1]), at = bareRect(natural[0] * fit, natural[1] * fit, w, hh, i.face.view)
+        Object.assign(h.media.style, { position: 'absolute', left: `${w / 2 + at.x}px`, top: `${hh / 2 + at.y}px`, width: `${at.width}px`, height: `${at.height}px`, maxWidth: 'none', objectFit: 'fill' })
       } else Object.assign(h.media.style, { position: '', left: '', top: '', width: '', height: '', objectFit: framed ? 'cover' : 'contain' })
       h.media.style.transform = `scale(${i.art?.scaleX ?? 1}, ${i.art?.scaleY ?? 1})`
     }

@@ -19,6 +19,7 @@ import { emptyFilter, facetValues, filterCount, filterRows, sortRows, type Filte
 import { choices, firstList, type Shape } from '../../../library/format-choices'
 import { addProp } from '../../../rules/kernel/card-types'
 import { libView, nameDesc } from './source-view'
+import { pickedLook } from './picked-look'
 import { wantTokens } from '../want-layer'
 import TokenFace from './TokenFace.vue'
 import PlaceHandle from './PlaceHandle.vue'
@@ -147,7 +148,7 @@ const blank: PlaceSource = { label: '临时棋子', size: 1, run: (at, snap) => 
 const skinSource = (it: (typeof skins.items.value)[number]): PlaceSource => ({
   label: it.name, size: 1, run: async (at, snap) => {
     const got = await app.svc().assetCenter.pick('token', it.input)
-    if (got.ok) await tokens.placeBlank(at, got.picked.src, snap)
+    if (got.ok) await tokens.placeBlank(at, got.picked.src, snap, await pickedLook(got.picked))
     else failed.value = got.why
   },
 })
