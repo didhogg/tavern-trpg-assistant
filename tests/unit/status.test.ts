@@ -1,6 +1,6 @@
 // P8-6A 第 1 次交付：状态与效果的纯逻辑和内核读数（去掉手动来源、别的来源还在；疾病只开停同一条）。
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { activeRows, closable, dismissEdits, entryEdits, entryEffect, namedStatuses, officialOf, remains, upstairs, type LibStatus, type StatusMeta, type StatusSheet } from '../../src/core/status'
+import { activeRows, closable, dismissEdits, entryEdits, entryEffect, namedStatuses, officialOf, pickerBar, pickerTag, remains, upstairs, type LibStatus, type StatusMeta, type StatusSheet } from '../../src/core/status'
 import { activeEffects, shellEffects } from '../../src/rules/kernel/frame/shell-rows'
 
 const STATUSES: StatusMeta[] = [
@@ -131,5 +131,32 @@ describe('名字', () => {
     const [prone, poisoned] = namedStatuses([{ ...STATUSES[0]!, name: '伏地' }, STATUSES[1]!], [lib])
     expect([prone!.name, prone!.other]).toEqual(['倒地', ['伏地', 'prone', 'Prone']])
     expect([poisoned!.name, poisoned!.entry]).toEqual(['中毒', null])
+  })
+})
+
+describe('添加窗口的底栏', () => {
+  const statuses: StatusMeta[] = ['prone', 'poisoned', 'unconscious', 'incapacitated', 'bloodied', 'exhaustion', 'half', 'three'].map((id) => ({ id, name: id, hud: true, special: null, ...(id === 'half' || id === 'three' ? { group: 'cover' } : {}), ...(id === 'exhaustion' ? { levels: 6 } : {}) }))
+  const disease: LibStatus = { prop: 'disease', name: '热病', english: 'Fever', source: 'DMG', refs: [{ set: 's', prop: 'disease', hash: 'h' }] }
+  const bar = (effects: ReturnType<typeof shell>[], id: string | null, extra: Partial<StatusSheet> = {}, entry: LibStatus | null = null) => {
+    const sheet: StatusSheet = { shellRows: { effects }, ...extra }
+    return pickerBar(sheet, activeRows(sheet, statuses), statuses, { statusId: id, entry })
+  }
+  const manual = shell({ id: 'm', statusId: 'poisoned', statuses: ['poisoned'], dismiss: 'status' })
+  const worn = shell({ id: 'w', itemId: 'i1', source: '诅咒之戒', statuses: ['poisoned'], dismiss: 'disable' })
+  const sleep = shell({ id: 'u', name: '昏迷', statusId: 'unconscious', statuses: ['unconscious', 'incapacitated'], dismiss: 'status' })
+  it('还没有的：加', () => { expect(bar([], 'prone')).toEqual({ kind: 'add' }) })
+  it('手动加上的：已加上 · 去掉', () => { const b = bar([manual], 'poisoned'); expect([b.kind, pickerTag(b)]).toEqual(['manual', '已加上']) })
+  it('装备带来的：写来源和还在的东西', () => { expect(bar([worn], 'poisoned')).toMatchObject({ kind: 'brought', from: ['诅咒之戒'], keeps: ['诅咒之戒'] }) })
+  it('手动和装备都有', () => { expect(bar([manual, worn], 'poisoned')).toMatchObject({ kind: 'mixed', from: ['手动', '诅咒之戒'] }) })
+  it('只由别的状态带出来的：指向那个状态', () => { expect(bar([sleep], 'incapacitated')).toEqual({ kind: 'derived', from: 'unconscious', via: 'unconscious' }) })
+  it('系统自动算的：只写原因', () => { expect(bar([shell({ id: 'b', statuses: ['bloodied'], auto: 'hp' })], 'bloodied')).toEqual({ kind: 'auto', why: '按生命自动' }) })
+  it('有等级的：当前级和上限', () => { expect(bar([], 'exhaustion', { system: { attributes: { exhaustion: 2 } } })).toEqual({ kind: 'level', level: 2, max: 6 }) })
+  it('换一种掩护：说清换掉哪个', () => { expect(bar([shell({ id: 'h', statusId: 'half', statuses: ['half'], dismiss: 'status' })], 'three')).toEqual({ kind: 'swap', replaces: ['half'] }) })
+  it('停用过的疾病：重新启用；开着的：去掉那一行', () => {
+    const effect = (disabled: boolean) => ({ effects: [{ id: 'd', disabled, mark: { kind: 'disease', sourceRef: disease.refs[0]! } }] })
+    expect(bar([], null, effect(true), disease)).toEqual({ kind: 'disabled' })
+    const on = bar([shell({ id: 'd', kind: 'effect', name: '热病', dismiss: 'disable' })], null, effect(false), disease)
+    expect([on.kind, on.kind === 'manual' && on.row?.sources[0]?.effectId]).toEqual(['manual', 'd'])
+    expect(bar([], null, {}, disease)).toEqual({ kind: 'add' })
   })
 })

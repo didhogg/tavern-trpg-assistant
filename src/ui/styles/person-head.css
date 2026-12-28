@@ -251,20 +251,19 @@
 .sp-sec { flex: none; }
 .sp-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .sp-fold { display: flex; align-items: center; gap: var(--sp-1); width: 100%; min-height: 32px; padding: 0 var(--sp-3); border: 0; border-top: var(--border) solid var(--line); background: none; color: var(--text2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); cursor: pointer; }
-.sp .ps-conds { padding-block: var(--sp-2); }
-.sp .ps-conds[data-rows] { flex-direction: column; align-items: stretch; gap: var(--sp-1); }
-.sp .ps-conds[data-rows] .ps-cond { flex: 1; justify-content: flex-start; border-radius: var(--r-sm); }
-@media (pointer: coarse) { .sp .ps-cond { min-height: var(--hit-touch); } }
 .sp-plain { padding: var(--sp-4); }
 .sp .tp-back { margin: var(--sp-2); }
 .ps-eff-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
 .ps-held { padding: var(--sp-2) var(--sp-3); }
 .ps-held-add { display: flex; justify-content: flex-end; }
 .ps-tab-n { margin-inline-start: var(--sp-1); color: var(--text2); }
-.sp .ps-cond--level[data-on] { background: var(--surface); color: var(--text); border-color: var(--text); border-width: 2px; }
 .ps-status-card .ps-status-name { font-size: inherit; }
 .ps-shell-effect .ps-status-name { text-decoration: none; }
 .ps-shell-effect[data-passive] { background: var(--surface); color: var(--text2); }
 .sp-title { margin: 0; padding: var(--sp-3) var(--sp-4) 0; }
 /* 效果表：默认窗口比公共表格"钉住按钮"的宽度窄，这里照样钉住，开关和 ⋯ 一直看得见 */
 .ps-effects .dt-tbl .dt-acts, .ps-effects .dt-tbl .dt-acts-col { position: sticky; }
+.sp .lib-list { flex: none; }
+.sp-note { color: var(--text2); font-size: var(--fs-sm); }
+.sp-jump { padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.ps-eff-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

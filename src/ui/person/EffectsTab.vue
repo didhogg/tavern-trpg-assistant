@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 效果页（照 Tidy5e tabs/ActorEffectsTab.svelte；12-08 重做：效果表换成背包 / 法术 / 特性同一套公共表格 DocTable）：
-//   顶上唯一的 ＋ 添加（状态与效果窗口）；下面四块都能折叠：当前状态（和页头同一个状态栏，换行全列）、临时效果、被动效果、已停用（没装备、被压制的不列）
+//   顶上「从库里加」（状态与效果窗口）和「新建效果」并排；下面四块都能折叠：当前状态（和页头同一个状态栏，换行全列）、临时效果、被动效果、已停用（没装备、被压制的不列）
 //   （列 来源 · 持续；行 开关 · 📖 展开看改动和说明 · ⋯ 看来源 / 启用停用 / 编辑 / 收藏 / 复制 / 删除）。
 // 写入经人物 store（可撤销），界面不算规则。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 人物效果数据没有类型声明 */
@@ -9,7 +9,7 @@ import { usePersonStore } from '../../stores/person'
 import Icon from '../kit/Icon.vue'
 import Switch from '../kit/Switch.vue'
 import StatusBar from './StatusBar.vue'
-import { openEffectEditor } from './effect-open'
+import { openEffectEditor, openNewEffect } from './effect-open'
 import { openStatusPicker } from './status-open'
 import { useStatusRows } from './use-status-rows'
 import DocTable from './table/DocTable.vue'
@@ -54,7 +54,7 @@ function describe(e: EffectRow): string {
 
 // ---- 效果表：官方分组 → 公共表格的分组 / 行 ----
 const EMPTY: Record<string, string> = {
-  temporary: '没有临时效果。点右上角的「添加」加状态、疾病或自己写一条。',
+  temporary: '没有临时效果。点右上角的「从库里加」加状态和疾病，或「新建效果」自己写一条。',
   passive: '没有被动效果。装备、种族带来的会出现在这里。',
   inactive: '没有停用的效果。',
 }
@@ -75,6 +75,7 @@ function seeSource(e: EffectRow): void {
 const emptyText = (g: DocGroup): string => query.value.trim() ? '没有符合搜索的效果。' : EMPTY[g.key] ?? String(g.dataset?.info ?? '')
 watch(expand, (v) => { if (v !== null) statusOpen.value = v })
 const add = (): void => { if (person.id) openStatusPicker(person.id) }
+const createNew = (): void => { if (person.id) openNewEffect(person.id) }
 
 const toggleEffect = (e: EffectRow, on: boolean): void => { void person.edit(`${on ? '启用' : '停用'}效果「${e.name}」`, [{ kind: 'effect', effectId: e.id, ...at(e), path: 'disabled', value: !on }]) }
 const breakConc = (e: EffectRow): void => { void person.edit('打断专注', [{ kind: 'effectDelete', effectId: e.id, ...at(e) }]) }
@@ -115,7 +116,10 @@ function onMenu(r: DocRow, key: string): void {
   <div class="ps-effects" data-testid="ps-effects">
     <div class="ps-eff-head">
       <b>效果</b>
-      <button class="trpg-btn trpg-btn--primary trpg-btn--small" type="button" :disabled="ro || !person.glossary" data-testid="ps-eff-add-status" @click="add"><Icon name="plus" :size="14" />添加</button>
+      <span class="ps-eff-acts">
+        <button class="trpg-btn trpg-btn--primary trpg-btn--small" type="button" :disabled="ro || !person.glossary" data-testid="ps-eff-add-status" @click="add"><Icon name="plus" :size="14" />从库里加</button>
+        <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro || !person.glossary" data-testid="ps-eff-new" @click="createNew"><Icon name="plus" :size="14" />新建效果</button>
+      </span>
     </div>
     <TableBar v-model:query="query" v-model:expand="expand" :controls="null" placeholder="搜效果（名字、来源）" testid="ps-eff" />
     <section class="dt-grp" :data-collapsed="!statusOpen || undefined" data-testid="ps-eff-now">

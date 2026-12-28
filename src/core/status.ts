@@ -26,6 +26,8 @@ export interface StatusSource {
   statusId: string | null
   /** 这里去不掉的原因。 */
   why?: string
+  /** 顺带带出它的那个状态编号（昏迷带出失能：via = unconscious）。 */
+  via?: string
 }
 export interface ActiveRow {
   key: string
@@ -77,7 +79,7 @@ export function activeRows(sheet: StatusSheet, statuses: readonly StatusMeta[]):
       r.duration ??= e.duration
       // 一条效果顺带的状态（昏迷带来倒地）：从这里只能看来源，要去掉得关那一条本身
       const from = meta.get(e.statusId ?? '')?.name ?? e.name
-      r.sources.push(e.statusId && e.statusId !== id ? { ...source, label: from, dismiss: null, statusId: null, why: `来自${from}` } : source)
+      r.sources.push(e.statusId && e.statusId !== id ? { ...source, label: from, dismiss: null, statusId: null, why: `来自${from}`, via: e.statusId } : source)
     }
   }
   const order = (r: ActiveRow): number => (r.kind === 'status' || r.kind === 'level' ? 0 : r.kind === 'concentration' ? 1 : r.passive ? 3 : 2)
@@ -151,4 +153,52 @@ export function upstairs(sheet: StatusSheet): Set<string> {
   const ids = (sheet.shellRows?.effects ?? []).filter((e) => e.dismiss === 'status' || e.kind === 'concentration' || e.auto).map((e) => e.id)
   const worn = (sheet.effects ?? []).filter((e) => !e.from && e.statuses?.length === 1 && e.statuses[0] === 'exhaustion').map((e) => e.id)
   return new Set([...ids, ...worn])
+}
+
+// ───── 添加窗口的底栏 ─────
+/** 选中一条以后底栏是哪一种（设计稿 §5.8 第 3 条的表）；界面只照着画。 */
+export type PickerBar =
+  | { kind: 'add' }
+  | { kind: 'swap'; replaces: string[] }
+  | { kind: 'manual'; row: ActiveRow | null }
+  | { kind: 'brought' | 'mixed'; row: ActiveRow; from: string[]; keeps: string[] }
+  | { kind: 'derived'; from: string; via: string }
+  | { kind: 'auto'; why: string }
+  | { kind: 'level'; level: number; max: number }
+  | { kind: 'disabled' }
+/** 选中的那一条：内核登记的状态给 statusId，其余（库里的疾病、自制状态）给 entry。 */
+export interface PickerTarget { statusId: string | null; entry: LibStatus | null }
+export function pickerBar(sheet: StatusSheet, rows: readonly ActiveRow[], statuses: readonly StatusMeta[], target: PickerTarget): PickerBar {
+  const id = target.statusId
+  if (!id) {
+    const had = target.entry ? entryEffect(sheet, target.entry) : null
+    if (!had) return { kind: 'add' }
+    if (had.disabled) return { kind: 'disabled' }
+    return { kind: 'manual', row: rows.find((r) => r.sources.some((s) => s.effectId === had.id)) ?? null }
+  }
+  const meta = statuses.find((s) => s.id === id)
+  if (levelPath(id)) return { kind: 'level', level: levelOf(sheet, id), max: meta?.levels ?? 6 }
+  const row = statusRow(rows, id)
+  if (!row) {
+    const replaces = meta?.group ? statuses.filter((s) => s.id !== id && s.group === meta.group && statusRow(rows, s.id)).map((s) => s.name) : []
+    return replaces.length ? { kind: 'swap', replaces } : { kind: 'add' }
+  }
+  const open = row.sources.filter((s) => !!s.dismiss)
+  if (!open.length) {
+    const d = row.sources.find((s) => s.via)
+    return d ? { kind: 'derived', from: d.label, via: d.via! } : { kind: 'auto', why: row.sources[0]!.why ?? row.sources[0]!.label }
+  }
+  const others = open.filter((s) => s.label !== MANUAL)
+  if (!others.length) return { kind: 'manual', row }
+  const unique = (list: string[]): string[] => [...new Set(list)]
+  return { kind: others.length === open.length ? 'brought' : 'mixed', row, from: unique(open.map((s) => s.label)), keeps: unique(others.filter((s) => s.itemId).map((s) => s.label)) }
+}
+/** 列表行尾的小字。 */
+export function pickerTag(bar: PickerBar): string {
+  if (bar.kind === 'manual') return '已加上'
+  if (bar.kind === 'brought' || bar.kind === 'mixed') return bar.from.join('、')
+  if (bar.kind === 'derived') return `来自${bar.from}`
+  if (bar.kind === 'auto') return bar.why
+  if (bar.kind === 'level') return bar.level ? `${bar.level} 级` : ''
+  return bar.kind === 'disabled' ? '已停用' : ''
 }

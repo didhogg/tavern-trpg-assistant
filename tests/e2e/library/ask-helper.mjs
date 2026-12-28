@@ -32,7 +32,7 @@ export async function answerImport(page, { level, prefer = {}, preferNo = [], on
   }
   for (let n = 1; n <= 30; n++) {
     await idle()
-    const beforeCount = await page.locator('.ask-count').innerText().catch(() => '')
+    const count = page.locator('.ask-count'), beforeCount = (await count.count()) ? await count.innerText() : ''
     if (!(await ask.count())) { log.push({ done: 'written' }); break }
     if (await page.getByTestId('ask-ready').count()) {
       await onReady?.()

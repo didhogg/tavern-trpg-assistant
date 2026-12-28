@@ -79,14 +79,14 @@ try {
   // ⑤ 效果页：状态开关、添加效果（改力量 +1）、停用
   await page.getByTestId('ps-tab-effect').click(); await page.getByTestId('ps-effects').waitFor(); await settle(page, 500)
   await page.getByTestId('ps-eff-add-status').click(); await page.getByTestId('status-picker').waitFor(); await settle(page, 800)
-  await page.getByTestId('sp-item-poisoned').locator('button.ps-cond').click(); await settle(page, 1500)
-  check('⑤ 点「中毒」→ 状态开着', (await page.getByTestId('sp-item-poisoned').locator('button.ps-cond').getAttribute('aria-pressed')) === 'true')
-  // 自定义效果在同一个窗口的「自定义」里建
-  await page.getByTestId('sp-tab-custom').click(); await page.getByTestId('effect-page').waitFor(); await page.getByTestId('ae-name').waitFor(); await settle(page, 800)
+  await page.getByTestId('sp-item-poisoned').click(); await page.getByTestId('sp-add').click(); await settle(page, 1500)
+  check('⑤ 点「中毒」按「加给」→ 状态开着', (await page.getByTestId('sp-item-poisoned').getByTestId('sp-tag').innerText()).includes('已加上'))
+  // 自定义效果从窗口里「新建效果」换页
+  await page.getByTestId('sp-new').click(); await page.getByTestId('ae-name').waitFor(); await settle(page, 800)
   await page.getByTestId('ae-name').fill('巨力腰带（测试）')
   await page.getByTestId('ae-changes').getByRole('combobox').first().click(); await page.keyboard.type('力量'); await settle(page, 600)
   await page.locator('.trpg-select-content [role=option]').filter({ hasText: /属性值/ }).first().click()
-  await page.getByTestId('ae-value').fill('1'); await page.getByTestId('ae-save').click(); await settle(page, 1500); await page.getByTestId('sp-done').click()
+  await page.getByTestId('ae-value').fill('1'); await page.getByTestId('ae-save').click(); await page.getByTestId('status-picker').waitFor({ state: 'detached' }); await settle(page, 1500)
   await shot('04-effects')
   check('⑤ 添加效果：效果页出现「巨力腰带（测试）」', /巨力腰带（测试）/.test(await page.getByTestId('ps-effects').innerText()))
 
