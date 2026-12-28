@@ -9,7 +9,7 @@ import { docId } from '../core/map/ids'
 import { gridOf } from '../core/map/grid'
 import { sceneRectOf } from '../core/map/scene-frame'
 import { clampPlacement, snapPlacement, tokenFootprint } from '../core/map/space-place'
-import { bringHere, fold, gatherAll, markerOf, mergeTeam, personOf, tokenCentre, placeTeam, renameTeam, splitTeam, takeOut, teamState, teamsOf, unfold, type PartyChange, type Team, type Where } from '../core/map/party-effective'
+import { bringHere, fold, gatherAll, markerOf, mergeTeam, personOf, tokenCentre, placeTeamHere, renameTeam, splitTeam, takeOut, teamState, teamsOf, unfold, type PartyChange, type Team, type Where } from '../core/map/party-effective'
 import { allTokens, assertPersonFree, attached, findPersonToken, moveLinks, newToken, numberedName, tokenFlags, tokenRef, shownTokenName, withTokenFlags, type TokenAppearance, type TokenDoc, type TokenRuntime, type TokenSpot, type TokenTrpgFlags } from '../core/map/token-data'
 import { independent, type GonePerson } from '../core/map/token-gone'
 import { ownImage, tokenLook, usableImage, type TokenLook } from '../core/map/token-look'
@@ -228,13 +228,15 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   /** 收拢本层：当前图当前层展开着的队员。 */
   const foldTeam = (who: string): Promise<boolean> => step('已收拢', () => fold(map.wholeMap, who, stateOfTeam(who).here))
   const unfoldTeam = (who: string): Promise<boolean> => step('已展开', () => unfold(map.wholeMap, who))
-  /** 放置整队：标记放到 at，没放过的人围着展开。 */
-  async function placeTeamAt(who: string, at: Point): Promise<boolean> {
+  /** 放到本图：图上的、收着的、没放过的一起围着 at 展开。stow = 收拢着带来（一个都没放过时给他们新做棋子收进标记）。 */
+  async function teamTo(who: string, at: Point, stow: boolean): Promise<boolean> {
+    const state = stateOfTeam(who), untouched = !state.here.length && !state.away.length && !state.folded.length
     let fresh: TokenDoc[]
-    try { fresh = await Promise.all(stateOfTeam(who).none.map(freshPerson)) } catch (e) { toast.error(`没读出队员的样子：${said(e)}`); return false }
-    return step('已放置整队', () => placeTeam(map.wholeMap, who, spotHere(at), fresh))
+    try { fresh = !stow || untouched ? await Promise.all(state.none.map(freshPerson)) : [] } catch (e) { toast.error(`没读出队员的样子：${said(e)}`); return false }
+    return stow ? step('已带到这里', () => bringHere(map.wholeMap, teamBy(who), spotHere(at), fresh)) : step('已放置整队', () => placeTeamHere(map.wholeMap, teamBy(who), spotHere(at), fresh))
   }
-  const bringTeam = (who: string, at: Point): Promise<boolean> => step('已带到这里', () => bringHere(map.wholeMap, teamBy(who), spotHere(at)))
+  const placeTeamAt = (who: string, at: Point): Promise<boolean> => teamTo(who, at, false)
+  const bringTeam = (who: string, at: Point): Promise<boolean> => teamTo(who, at, true)
   const splitParty = (ids: readonly string[], name: string): Promise<boolean> => step(`已分出「${name}」`, () => splitTeam(map.wholeMap, partyIds(), { id: docId(), name, members: [...ids] }))
   const mergeGroup = (groupId: string): Promise<boolean> => step('已并回主队', () => mergeTeam(map.wholeMap, groupId))
   const renameGroup = (groupId: string, name: string): Promise<boolean> => step('小队已改名', () => renameTeam(map.wholeMap, groupId, name))

@@ -26,8 +26,7 @@ watch(() => campaign.workspace, () => void roster.backToList())
 const count = computed(() => map.members.length)
 const open = computed(() => !map.local?.partyFolded)
 const toggle = (): void => { if (map.local) map.local.partyFolded = open.value }
-/** 名册里一个队员都没有时只有「坐标」可用（放的是自己的位置）。 */
-const style = computed(() => map.local?.partyMode[map.current?._id ?? ''] ?? (count.value ? 'token' : 'mark'))
+const style = computed(() => map.partyStyle)
 const setStyle = (v: 'mark' | 'token'): void => { const id = map.current?._id; if (map.local && id) map.local.partyMode[id] = v }
 
 const who = computed(() => (tokens.teams.some((t) => t.who === map.focused.who) ? map.focused.who : tokens.teams[0]!.who))
@@ -98,6 +97,8 @@ const bring = (): void => arm(team.value.name, (at) => tokens.bringTeam(who.valu
 const placeAll = (): void => arm(team.value.name, (at) => tokens.placeTeamAt(who.value, at))
 const placeMark = (): void => { if (writable.value) map.startPicking() }
 function clear(): void { try { map.clearParty() } catch (e) { toast.info(e instanceof Error ? e.message : String(e)) } }
+/** 本队有东西可撤：图上有人、标记里收着人，或放过标记。 */
+const deployed = computed(() => !!state.value.marker || state.value.here.length > 0 || state.value.away.length > 0 || state.value.folded.length > 0)
 
 // ───────── 编队 ─────────
 const grouping = ref(false), splitting = ref(false), menuOf = ref<string | null>(null), renaming = ref<string | null>(null), draft = ref('')
@@ -143,20 +144,25 @@ function rename(groupWho: string, value: string): void { renaming.value = null; 
         </ul>
         <p v-if="!count" class="mn-tk-muted">名册的「队伍」分类里还没有人。</p>
         <div class="mn-right__acts">
-          <template v-if="elsewhere">
-            <button class="trpg-btn mn-small trpg-btn--primary" type="button" :disabled="!writable" :title="blocked" data-testid="map-party-bring" @click="bring">带到这里</button>
+          <template v-if="style === 'mark'">
+            <button class="trpg-btn mn-small" type="button" :disabled="(!state.marker && !state.here.length) || mode !== 'base' || paused" data-testid="map-party-center" @click="map.locateParty()">居中</button>
+            <button class="trpg-btn mn-small" :class="{ 'trpg-btn--primary': writable && !state.marker && !state.here.length }" type="button" :disabled="!writable" :title="blocked || '点地图放置队伍位置'" data-testid="map-party-place" @click="placeMark">放置</button>
+            <button v-if="deployed" class="trpg-btn mn-small" type="button" :disabled="map.readOnly || paused" :title="map.readOnly ? RO_CLEAR : '撤下本队在图上的和收着的'" data-testid="map-party-clear" @click="clear">清除</button>
+            <button v-if="elsewhere" class="trpg-btn mn-small" type="button" :disabled="paused" data-testid="map-party-go" @click="goThere">去那里</button>
+          </template>
+          <template v-else-if="elsewhere">
+            <button class="trpg-btn mn-small trpg-btn--primary" type="button" :disabled="!writable" :title="blocked" data-testid="map-party-place-all" @click="placeAll">放到本图</button>
+            <button class="trpg-btn mn-small" type="button" :disabled="!writable" :title="blocked" data-testid="map-party-bring" @click="bring">收拢带来</button>
             <button class="trpg-btn mn-small" type="button" :disabled="paused" data-testid="map-party-go" @click="goThere">去那里</button>
           </template>
-          <template v-else-if="style === 'mark'">
-            <button class="trpg-btn mn-small" type="button" :disabled="!state.marker || mode !== 'base' || paused" data-testid="map-party-center" @click="map.locateParty()">居中</button>
-            <button class="trpg-btn mn-small" :class="{ 'trpg-btn--primary': writable && !state.marker }" type="button" :disabled="!writable" :title="blocked || '点地图放置队伍位置'" data-testid="map-party-place" @click="placeMark">放置</button>
-            <button v-if="state.marker && !state.marker.folded?.length" class="trpg-btn mn-small" type="button" :disabled="map.readOnly || paused" :title="map.readOnly ? RO_CLEAR : '清除队伍位置'" data-testid="map-party-clear" @click="clear">清除</button>
-          </template>
           <template v-else>
-            <button v-if="nobody" class="trpg-btn mn-small trpg-btn--primary" type="button" :disabled="!writable" :title="blocked" data-testid="map-party-place-all" @click="placeAll">放置整队</button>
+            <template v-if="nobody">
+              <button class="trpg-btn mn-small trpg-btn--primary" type="button" :disabled="!writable" :title="blocked" data-testid="map-party-place-all" @click="placeAll">放到本图</button>
+              <button class="trpg-btn mn-small" type="button" :disabled="!writable" :title="blocked" data-testid="map-party-bring" @click="bring">收拢带来</button>
+            </template>
+            <button v-if="state.folded.length" class="trpg-btn mn-small trpg-btn--primary" type="button" :disabled="!writable" data-testid="map-party-expand" @click="tokens.unfoldTeam(who)">展开</button>
             <button v-if="state.markerHere || state.here.length" class="trpg-btn mn-small" type="button" :disabled="paused" data-testid="map-party-center" @click="centre">居中</button>
             <button v-if="state.here.length >= 2" class="trpg-btn mn-small" type="button" :disabled="!writable || !!markerElsewhere" data-testid="map-party-collapse" @click="tokens.foldTeam(who)">收拢本层</button>
-            <button v-if="state.folded.length" class="trpg-btn mn-small" type="button" :disabled="!writable" data-testid="map-party-expand" @click="tokens.unfoldTeam(who)">展开</button>
           </template>
           <PopoverRoot v-if="count" v-model:open="grouping">
             <PopoverTrigger as-child>
@@ -179,7 +185,8 @@ function rename(groupWho: string, value: string): void { renaming.value = null; 
                   </div>
                   <div class="mn-right__acts">
                     <button class="trpg-btn mn-small" type="button" :disabled="map.readOnly || mainCount < 2" data-testid="map-party-split" @click="startSplit">分出小队</button>
-                    <button v-if="tokens.teams.length > 1 || state.here.length || state.away.length" class="trpg-btn mn-small" type="button" :disabled="!writable" data-testid="map-party-gather" @click="gather">全部汇合</button>
+                    <button v-if="style === 'token' && deployed" class="trpg-btn mn-small" type="button" :disabled="!writable" data-testid="map-party-withdraw" @click="grouping = false; clear()">撤下地图</button>
+              <button v-if="tokens.teams.length > 1 || state.here.length || state.away.length" class="trpg-btn mn-small" type="button" :disabled="!writable" data-testid="map-party-gather" @click="gather">全部汇合</button>
                   </div>
                 </template>
                 <form v-else class="mn-party__split" @submit.prevent="doSplit">

@@ -1348,3 +1348,17 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .rl .mn-drag { gap: 0; }
 .rl .mn-drag .mn-tk__face--small { width: 24px; height: 24px; }
 .rl .tv-row:has(.mn-drag) .tv-name { display: inline-block; min-width: min(5em, 100%); vertical-align: top; }
+/* 收拢的一队：一格大小的圆，里面叠头像 */
+.mn-teamtok { position: relative; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--primary); background: var(--surface); box-shadow: var(--shadow-2); cursor: pointer; touch-action: none; }
+.mn-teamtok.is-selected { outline: 3px solid var(--focus); outline-offset: 1px; }
+.mn-teamtok.is-lifted { cursor: grabbing; opacity: 0.85; }
+.mn-teamtok__ring { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; container-type: size; }
+.mn-teamtok__face { position: absolute; inset: 0; }
+.mn-teamtok__face .mn-tk__face { width: 100%; height: 100%; border-width: 0; font-size: 45cqh; }
+.mn-teamtok__ring[data-many] .mn-teamtok__face { inset: auto; width: 62%; height: 62%; }
+.mn-teamtok__ring[data-many] .mn-teamtok__face:nth-child(1) { left: 4%; top: 6%; }
+.mn-teamtok__ring[data-many] .mn-teamtok__face:nth-child(2) { right: 4%; top: 6%; }
+.mn-teamtok__ring[data-many] .mn-teamtok__face:nth-child(3) { left: 19%; bottom: 2%; }
+.mn-teamtok__ring[data-many] .mn-tk__face { border: 1px solid var(--surface); font-size: 28cqh; }
+.mn-teamtok__count { position: absolute; right: -4px; bottom: -4px; min-width: 16px; padding: 0 3px; box-sizing: border-box; border-radius: var(--r-pill); background: var(--primary); color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
+.mn-teamtok__name { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; border-radius: var(--r-pill); background: rgb(var(--shadow-rgb) / 72%); color: #fff; font-size: var(--fs-xs); pointer-events: none; }

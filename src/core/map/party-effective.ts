@@ -5,7 +5,7 @@
 import { PARTY, mapBlockOf, type MapGroup, type PositionData } from './data'
 import { gridOf } from './grid'
 import { sceneRectOf } from './scene-frame'
-import { clampPlacement, findPlacementCells, staticBlockingWalls, tokenFootprint, type TokenBox } from './space-place'
+import { findPlacementCells, staticBlockingWalls, tokenFootprint, type TokenBox } from './space-place'
 import { allTokens, tokenFlags, type TokenDoc, type TokenSpot } from './token-data'
 
 type Row = Record<string, unknown>
@@ -151,46 +151,65 @@ export function unfold(map: unknown, who: string): PartyChange {
   out.crowded = placed.crowded
   return out
 }
-/** 放置整队：标记放到 where，没放过的人（fresh = 给他们新做的棋子）围着展开。收拢着的人还收着。 */
-export function placeTeam(map: unknown, who: string, where: Where, fresh: readonly TokenDoc[]): PartyChange {
-  const out = change()
-  out.party.positions.push({ who, value: marker(who, where, foldedOf(markerOf(map, who))) })
-  const placed = around(map, where, fresh)
-  out.tokens = placed.tokens.map((t) => ({ scene: where.scene, id: t._id, token: t }))
-  out.crowded = placed.crowded
-  return out
-}
 /** 一批队员（不管在哪）收进 who 的标记，标记放到 where。没放过的人还是没放。 */
 function collect(map: unknown, ids: readonly string[]): { tokens: TokenDoc[]; removed: TokenChange[] } {
   const spots = allTokens(map), mine = spots.filter((s) => ids.includes(personOf(s.token) ?? ''))
   return { tokens: mine.map((s) => s.token), removed: mine.filter((s) => !s.folded).map((s) => ({ scene: s.scene, id: s.token._id, token: null })) }
 }
-/** 带到这里：整个编组以收拢状态放到当前图当前层，原来的棋子一起收走。 */
-export function bringHere(map: unknown, team: Team, where: Where): PartyChange {
+/** 别的编组标记里还收着本队的人（改过名单）：从那边拿出来。 */
+function strays(map: unknown, team: Team): PartyPatch['positions'] {
+  const mine = (t: TokenDoc): boolean => team.ids.includes(personOf(t) ?? '')
+  return (rows(mapBlockOf(map).block.positions) as Marker[]).filter((p) => p.who !== team.who && foldedOf(p).some(mine)).map((p) => ({ who: p.who, value: withFolded(p, foldedOf(p).filter((t) => !mine(t))) }))
+}
+/** 本队标记里不归本队的人（改过名单）：标记挪走时他们还跟着。 */
+const guests = (map: unknown, team: Team): TokenDoc[] => foldedOf(markerOf(map, team.who)).filter((t) => !team.ids.includes(personOf(t) ?? ''))
+
+/** 收拢带来：整个编组以收拢状态放到当前图当前层，原来的棋子一起收走。fresh = 一个都没放过时给他们新做的棋子。 */
+export function bringHere(map: unknown, team: Team, where: Where, fresh: readonly TokenDoc[] = []): PartyChange {
   const out = change(), got = collect(map, team.ids)
-  // 别的编组标记里还收着本队的人（改过名单）：从那边拿出来
-  for (const p of rows(mapBlockOf(map).block.positions) as Marker[]) {
-    if (p.who === team.who || !foldedOf(p).some((t) => team.ids.includes(personOf(t) ?? ''))) continue
-    out.party.positions.push({ who: p.who, value: withFolded(p, foldedOf(p).filter((t) => !team.ids.includes(personOf(t) ?? ''))) })
-  }
-  const others = foldedOf(markerOf(map, team.who)).filter((t) => !team.ids.includes(personOf(t) ?? ''))
-  out.party.positions.push({ who: team.who, value: marker(team.who, where, [...others, ...got.tokens]) })
+  out.party.positions.push(...strays(map, team), { who: team.who, value: marker(team.who, where, [...guests(map, team), ...got.tokens, ...fresh]) })
   out.tokens = got.removed
   return out
 }
-/** 拖标记 / 换个地方放标记：收拢的人跟着走；同一张图同一层里展开的人整体平移；别处的人不动。 */
-export function moveMarker(map: unknown, team: Team, where: Where): PartyChange {
-  const out = change(), m = markerOf(map, team.who)
-  out.party.positions.push({ who: team.who, value: marker(team.who, where, foldedOf(m)) })
-  if (!m?.point || m.scene !== where.scene || (m.level && where.level && m.level !== where.level)) return out
-  const dx = where.point.x - m.point.x, dy = where.point.y - m.point.y
-  if (!dx && !dy) return out
-  const scene = sceneRow(map, where.scene), frame = sceneRectOf(scene as never), grid = gridOf(scene)
-  out.tokens = teamState(map, team, where.scene, where.level).here.map((s) => {
-    const t = s.token, kept = clampPlacement({ x: Number(t.x) - frame.x + dx, y: Number(t.y) - frame.y + dy }, boxOf(t), grid, frame)
-    return { scene: s.scene, id: t._id, token: { ...t, x: Math.round(kept.x + frame.x), y: Math.round(kept.y + frame.y) } }
-  })
+/** 整队放到本图（棋子画法）：图上的、收着的、没放过的（fresh）一起围着落点展开，别处不留。 */
+export function placeTeamHere(map: unknown, team: Team, where: Where, fresh: readonly TokenDoc[] = []): PartyChange {
+  const out = change(), got = collect(map, team.ids), all = [...got.tokens, ...fresh]
+  out.party.positions.push(...strays(map, team), { who: team.who, value: marker(team.who, where, guests(map, team)) })
+  if (!all.length) return out
+  const placed = around(map, where, all)
+  // 本图上原来就有的是改位置，别的图上的要先删掉
+  out.tokens = [...got.removed.filter((x) => x.scene !== where.scene), ...placed.tokens.map((t) => ({ scene: where.scene, id: t._id, token: t }))]
+  out.crowded = placed.crowded
   return out
+}
+/** 拖水滴（坐标画法）：本层本队展开着的人收拢，跟着水滴到新位置；别层、别图的人和别的小队不动。 */
+export function moveMarker(map: unknown, team: Team, where: Where): PartyChange {
+  const out = change(), m = markerOf(map, team.who), here = teamState(map, team, where.scene, where.level).here
+  if (foldedOf(m).length && m && (m.scene !== where.scene || (m.level && where.level && m.level !== where.level))) throw new Error('这个编组在别处还收着人，先去那边展开，或分出小队')
+  out.party.positions.push({ who: team.who, value: marker(team.who, where, [...foldedOf(m), ...here.map((s) => s.token)]) })
+  out.tokens = here.map((s) => ({ scene: s.scene, id: s.token._id, token: null }))
+  return out
+}
+/** 拖队伍棋子（棋子画法）：只挪标记，收着的人跟着；展开着的人不动。 */
+export function shiftMarker(map: unknown, who: string, where: Where): PartyChange {
+  const out = change()
+  out.party.positions.push({ who, value: marker(who, where, foldedOf(markerOf(map, who))) })
+  return out
+}
+/** 撤下本队：所有图上的和收着的都撤掉；人物卡、别的小队不动。 */
+export function withdraw(map: unknown, team: Team): PartyChange {
+  const out = change(), got = collect(map, team.ids), keep = guests(map, team), m = markerOf(map, team.who)
+  out.party.positions.push(...strays(map, team))
+  if (m) out.party.positions.push({ who: team.who, value: keep.length ? withFolded(m, keep) : null })
+  out.tokens = got.removed
+  return out
+}
+/** 水滴画在哪（现算，不写数据）：本层有展开的队员 = 他们和收着那一堆的中心；没有 = 标记。 */
+export function teamPin(map: unknown, team: Team, scene: string | undefined, level: string | undefined): Point | null {
+  const s = teamState(map, team, scene, level), at = s.markerHere && s.marker?.point ? s.marker.point : null
+  if (!s.here.length) return at
+  const spots = s.here.map((x) => tokenCentre(sceneRow(map, x.scene), x.token))
+  return mean(at && foldedOf(s.marker).length ? [...spots, at] : spots)
 }
 /** 分出小队：只改名单；分出的人里收拢着的，在原标记旁边放小队自己的标记。 */
 export function splitTeam(map: unknown, members: readonly string[], group: MapGroup): PartyChange {

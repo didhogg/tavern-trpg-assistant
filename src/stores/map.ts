@@ -68,7 +68,7 @@ import { clampRadius, maxRadius, radiusOf } from '../core/map/nearby-radius'
 import { defaultHidden, effectiveHidden, withShown } from '../core/map/visibility'
 import { positionChain } from '../core/map/position-chain'
 import { groupsOf, subjectsOf, type Destination, type Member, type Point } from '../core/map/positions'
-import { applyParty, markerOf, moveMarker, partyBefore, teamsOf, type PartyChange, type PartyPatch, type Where } from '../core/map/party-effective'
+import { applyParty, bringHere, markerOf, moveMarker, partyBefore, placeTeamHere, shiftMarker, teamPin, teamState, teamsOf, withdraw, type PartyChange, type PartyPatch, type Where } from '../core/map/party-effective'
 import { useToastStore, type ToastAction } from './toast'
 import { collectNotes, noteIndex } from '../core/map/feature-notes'
 import { useMapPlaces } from './map-places'
@@ -1566,18 +1566,32 @@ export const useMapStore = defineStore('map', () => {
     if (step.crowded) useToastStore().push('info', '周围没有足够的空格，有人叠着放了')
   }
   const reportParty = (e: unknown): void => { useToastStore().error(`没改成：${failMessage(e)}`) }
-  function placeParty(point: Point, at?: string, who = focused.value.who) {
-    const teams = teamsOf(raw.value, members.value.map((m) => m.id))
-    const team = teams.find((t) => t.who === who) ?? teams[0]!
-    void writeParty(moveMarker(raw.value, team, markable(point, at))).catch(reportParty)
+  const teamNamed = (who: string) => { const teams = teamsOf(raw.value, members.value.map((m) => m.id)); return teams.find((t) => t.who === who) ?? teams[0]! }
+  const partyDone = (who: string): void => {
     if (local.value) local.value.focus = who
     clearSelection()
     if (!request.value) stopPicking()
   }
+  /** 整队去那里（[放置]、「移到这里」）：棋子画法且有人展开着 = 围着落点展开；否则收拢着过去。 */
+  function placeParty(point: Point, at?: string, who = focused.value.who) {
+    const team = teamNamed(who), where = markable(point, at), s = teamState(raw.value, team, where.scene, where.level)
+    const spread = partyStyle.value === 'token' && (s.here.length > 0 || s.away.length > 0)
+    void writeParty(spread ? placeTeamHere(raw.value, team, where) : bringHere(raw.value, team, where)).catch(reportParty)
+    partyDone(who)
+  }
+  /** 拖水滴。 */
+  function dragParty(point: Point, at?: string, who = focused.value.who) {
+    void writeParty(moveMarker(raw.value, teamNamed(who), markable(point, at))).catch(reportParty)
+    partyDone(who)
+  }
+  /** 拖队伍棋子。 */
+  function dragTeamToken(who: string, point: Point) {
+    void writeParty(shiftMarker(raw.value, who, markable(point))).catch(reportParty)
+    if (local.value) local.value.focus = who
+  }
+  /** 撤下当前这一队（坐标画法的 [清除]、编队里的 [撤下地图]）。 */
   function clearParty() {
-    const who = focused.value.who
-    if ((markerOf(raw.value, who)?.folded?.length ?? 0) > 0) throw new Error('标记里还收着人，先展开')
-    void writeParty({ tokens: [], party: { positions: [{ who, value: null }], groups: [] } }).catch(reportParty)
+    void writeParty(withdraw(raw.value, teamNamed(focused.value.who)), '已撤下本队').catch(reportParty)
     stopPicking()
     clearSelection()
   }
@@ -1638,6 +1652,10 @@ export const useMapStore = defineStore('map', () => {
   const partyScene = computed(() => (party.value ? byId.value.get(party.value.scene) ?? null : null))
   const partyLevel = computed(() => (partyScene.value && party.value?.level ? levelsOf(partyScene.value).find((l) => l._id === party.value!.level) ?? null : null))
   /** 当前画布上要画的我的位置（同一张图、同一层、有点）。 */
+  /** 队伍在本图怎么画。名册里一个队员都没有时只有「坐标」（放的是自己的位置）。 */
+  const partyStyle = computed<'mark' | 'token'>(() => local.value?.partyMode[current.value?._id ?? ''] ?? (members.value.length ? 'token' : 'mark'))
+  /** 坐标画法的水滴在哪。 */
+  const partyPin = computed(() => (partyStyle.value === 'mark' ? teamPin(raw.value, teamNamed(focused.value.who), current.value?._id, level.value?._id) : null))
   const partyMarker = computed(() => {
     const p = party.value
     if (!p?.point || p.scene !== current.value?._id) return null
@@ -1742,8 +1760,9 @@ export const useMapStore = defineStore('map', () => {
   const sceneObjects = computed(() => {
     const seen = viewOfScene(current.value, level.value?._id ?? '', hiddenKeys.value, current.value?._id ?? '')
     // 队伍选了「坐标」画法：队员棋子不画、点不到（要素列表里照样有），只改画法不动数据
-    if (local.value?.partyMode[current.value?._id ?? ''] !== 'mark') return seen
-    const ids = new Set(members.value.map((m) => m.id))
+    if (partyStyle.value !== 'mark') return seen
+    // 只藏当前这一队：别的小队照常显示
+    const ids = new Set(teamNamed(focused.value.who).ids)
     const hide = new Set(((current.value?.tokens ?? []) as Array<Record<string, unknown>>).filter((t) => ids.has(personOf(t as never) ?? '')).map((t) => `tokens:${String(t._id)}`))
     return hide.size ? { ...seen, paint: seen.paint.filter((i) => !hide.has(i.key)) } : seen
   })
@@ -2690,7 +2709,7 @@ export const useMapStore = defineStore('map', () => {
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasListManual, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, versionLoss, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
-    adoptMissingAsBlank, readMapPackage, placeMapPackage, packageAgain, placeAll, discardFresh, settleFresh, docsContent, deleteImpact, remove, shelfSave, settlePeople, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, writeParty, locateParty, focusOn, search, canSetParent: canParent,
+    adoptMissingAsBlank, readMapPackage, placeMapPackage, packageAgain, placeAll, discardFresh, settleFresh, docsContent, deleteImpact, remove, shelfSave, settlePeople, shelfImport, beginShelfImport, endShelfImport, placeParty, dragParty, dragTeamToken, partyStyle, partyPin, clearParty, writeParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, paneTop, areasAround, goTo, sceneOfLayer, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, moveMapFolder, removeMapFolder, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     noteBooks: noteBooksNow, booksHere, placeBook: bookApi.placeBook, bookAgain: bookApi.bookAgain, beforeImport, ...noteApi, saidColumns: origins.saidColumns, originsSettled: origins.originsSettled, originUrlsOf: origins.originUrlsOf, wikiSources: origins.wikiSources, setSourceWikiBase: src.setSourceWikiBase, packExtrasOf: src.packExtrasOf, packRecords: src.packRecords, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, sceneObjects, thingsOf, thingState, objectRef, legacyRefs, facesOf, sceneObject, openSceneObject, openThing, pickedThing, objectItems, paneOf, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,
