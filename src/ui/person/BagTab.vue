@@ -6,7 +6,6 @@
 import { computed } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import Icon from '../kit/Icon.vue'
-import MoreMenu from '../kit/MoreMenu.vue'
 import { openAttune, openCurrency, openFields, openNewItem, openPick } from './edit-open'
 import { named } from './view'
 import DocTable from './table/DocTable.vue'
@@ -15,7 +14,7 @@ import SelectBar from './table/SelectBar.vue'
 import TableBar from './table/TableBar.vue'
 import { CUSTOM_GROUPING } from './table/use-table'
 import { useTable } from './table/use-table'
-import type { DocGroup, DocRow } from './table/rows'
+import { flatRows, type DocGroup, type DocRow } from './table/rows'
 import { canUseDocRow, openActionWorkflow, quickRollDocRow } from '../workflow/entry'
 
 const person = usePersonStore()
@@ -33,15 +32,17 @@ const att = computed(() => person.sheet?.system.attributes?.attunement ?? null)
 const coins = computed(() => Object.entries((person.sheet?.view?.parts?.inventory?.currency ?? person.sheet?.system.currency ?? {}) as Record<string, number>)
   .map(([k, v]) => ({ key: k, value: Number(v ?? 0), label: named(person.glossary, 'currencies', k) })))
 const setCoin = (k: string, label: string, v: number): void => { void person.edit(`${label}改为 ${v}`, [{ kind: 'set', path: `system.currency.${k}`, value: v }]) }
-/** 新建物品的类型 = 官方背包分组的类型（武器 / 装备 / 消耗品 / 工具 / 容器 / 战利品）。 */
-const kinds = computed(() => ((person.sheet?.view?.parts?.inventory?.sections ?? []) as any[]).filter((s) => s.groups?.type).map((s) => ({ key: String(s.groups.type), label: String(s.label ?? s.groups.type) })))
-/** 组头最右上角的「＋」：从库添加（只看这一组那一类）/ 新建这一类（g.type = 官方背包分组的类型；容器里面那一组、自定义分组没有类型 = 没有＋）。 */
-const addIn = (g: DocGroup, how: 'lib' | 'new'): void => {
-  if (!g.type) return
-  if (how === 'new') openNewItem(g.type)
-  else openPick('items', undefined, undefined, undefined, undefined, undefined, { label: g.label, kind: g.type })
+/** 自定义物品加好后把新物品编号交回来：看它是不是被当前搜索 / 官方筛选藏起来了；藏起来了给「清除筛选」。 */
+function afterCustomAdd(itemId: string): { hidden: boolean; clear: () => void } {
+  const visible = t.groups.value.some((g) => flatRows(g.rows).some((r) => r.id === itemId))
+  return { hidden: !visible, clear: () => { t.query.value = ''; t.filters.value = [] } }
 }
-const createKind = (type: string): void => openNewItem(type)
+/** 组头最右上角的「＋」：从库添加（只看这一组那一类）/ 自定义物品（预选这一组；没有类型的组用战利品）。 */
+const addIn = (g: DocGroup, how: 'lib' | 'new'): void => {
+  if (how === 'new') { openNewItem(g.type ?? undefined, afterCustomAdd); return }
+  if (!g.type) { openPick('items'); return }
+  openPick('items', undefined, undefined, undefined, undefined, undefined, { label: g.label, kind: g.type })
+}
 function onQuickRoll(row: DocRow, kind: 'hit' | 'save' | 'damage'): void {
   quickRollDocRow({ actorId: person.id ?? '', actorName: person.sheet?.name ?? '', row, kind })
 }
@@ -66,8 +67,8 @@ function onUseRow(row: DocRow, activityId?: string): void {
     </div>
     <div class="ps-add" data-testid="ps-bag-addbar">
       <button class="trpg-btn trpg-btn--primary trpg-btn--small" type="button" :disabled="ro" data-testid="ps-bag-add" @click="openPick('items')"><Icon name="plus" :size="14" />从库里加物品</button>
+      <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-new-item" @click="openNewItem('loot', afterCustomAdd)"><Icon name="plus" :size="14" />自定义物品</button>
       <button v-if="t.grouping.value === CUSTOM_GROUPING" class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-new-section" @click="t.sectionName()"><Icon name="plus" :size="14" />新分组</button>
-      <MoreMenu label="新建物品" text="新建物品" :items="kinds.map((k) => ({ key: k.key, label: `新建${k.label}`, disabled: ro }))" @select="createKind" />
     </div>
     <div v-if="enc" class="ps-enc" data-testid="ps-enc" :data-level="enc.encumbered ? 'over' : undefined">
       <Icon name="scales" :size="16" />
@@ -76,7 +77,7 @@ function onUseRow(row: DocRow, activityId?: string): void {
       <button class="trpg-icon-btn" type="button" aria-label="改负重" :disabled="ro" @click="openFields('负重', { path: 'system.attributes.encumbrance' }, { hint: '负重由物品重量和力量算出；这里改额外加值和上限的倍数。' })"><Icon name="gear" :size="14" /></button>
     </div>
     <p v-if="!t.groups.value.length" class="ps-drawer-note">{{ t.query.value ? '没有符合的物品。' : '背包是空的。从库里加，或点「新建物品」。' }}</p>
-    <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" creatable create-label="新建物品" :addable="(g) => !!g.type" :selecting="t.selecting.value" :selected="t.selected.value" :can-use="canUseDocRow" testid="ps-bag-table" @add="addIn" @section="t.section" @pick="t.pick" @pick-group="t.pickGroup" @rename-section="t.sectionName" @remove-section="t.sectionRemove" @quick-roll="onQuickRoll" @use="onUseRow" />
+    <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" creatable create-label="自定义物品" :addable="() => true" :selecting="t.selecting.value" :selected="t.selected.value" :can-use="canUseDocRow" testid="ps-bag-table" @add="addIn" @section="t.section" @pick="t.pick" @pick-group="t.pickGroup" @rename-section="t.sectionName" @remove-section="t.sectionRemove" @quick-roll="onQuickRoll" @use="onUseRow" />
     <SelectBar v-if="t.selecting.value" :selected="t.selected.value" @cancel="t.stopSelecting" />
   </div>
 </template>

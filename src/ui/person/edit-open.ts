@@ -13,7 +13,7 @@ import ItemPickPage from './ItemPickPage.vue'
 import CurrencyPage from './CurrencyPage.vue'
 import AttunePage from './AttunePage.vue'
 import ItemCard from './ItemCard.vue'
-import { itemLeave } from './item-leave'
+import { itemLeave, NEW_ITEM_LEAVE_KEY } from './item-leave'
 import NewItemPage from './table/NewItemPage.vue'
 import NewFeaturePage from './table/NewFeaturePage.vue'
 import { kindPhrase } from './item-card-spec'
@@ -56,16 +56,20 @@ export function openCombat(): void {
 /** 从库里给人物加东西（物品 / 法术 / 专长），和「从模板加入」同一个两栏页。 */
 /** heading = 弹窗标题换成这一句（如「为德鲁伊（2 级）选子职业」）；query = 打开时搜索框里先填的（刚新建的自制条目）。 */
 /** scope = 组头「＋ 从库添加」带来的分类限制（只看这一组那一类，选择页上能点「看全部」去掉）。 */
-export function openPick(kind: AddKind, replace?: { id: string; name: string }, keep?: PickKeep, heading?: string, query?: string, gate?: boolean, scope?: PickScope): void {
+/** editAfter = 自定义物品的「从现成物品改」：选好加进来后直接换成新物品的物品卡（停在详情）。 */
+function pickPage(kind: AddKind, replace?: { id: string; name: string }, keep?: PickKeep, heading?: string, query?: string, gate?: boolean, scope?: PickScope, editAfter = false): Parameters<ReturnType<typeof useModalStore>['open']>[0] {
   const title = heading ?? (replace ? `换掉「${replace.name}」` : { items: '加物品', spells: '加法术', feats: '加专长', conditions: '加状态或疾病', deities: '选神祇', races: '选种族', backgrounds: '选背景', classes: '加职业', subclasses: '选子职业' }[kind])
-  useModalStore().open({ key: `person-pick:${kind}:${query ?? ''}:${scope?.label ?? ''}`, title, component: markRaw(ItemPickPage), props: { kind, replace, keep, query, gate, scope }, variant: 'dialog', width: 920, height: 680 })
+  return { key: `person-pick:${kind}:${query ?? ''}:${scope?.label ?? ''}`, title, component: markRaw(ItemPickPage), props: { kind, replace, keep, query, gate, scope, editAfter }, variant: 'dialog', width: 920, height: 680 }
+}
+export function openPick(kind: AddKind, replace?: { id: string; name: string }, keep?: PickKeep, heading?: string, query?: string, gate?: boolean, scope?: PickScope, editAfter = false): void {
+  useModalStore().open(pickPage(kind, replace, keep, heading, query, gate, scope, editAfter))
 }
 
 /**
  * 新建自制职业 / 种族 / 背景 / 法术（驾驶员 11-25 评测：不另开入口；12-07 法术页不再有快捷新建，选择页里走这条）：进【我的库】同一个新建条目流程（选起点 → 编辑器 → 预览兼保存，选存进哪个包），
  * 类别按本战役规则定好；存好回到这里的选条目页、搜索框填好刚存的名字，点「用这条」走和官方条目同一条作者导入。
  */
-export async function openNewOwn(kind: AddKind): Promise<void> {
+export async function openNewOwn(kind: AddKind, opts: { replace?: boolean } = {}): Promise<void> {
   const app = useAppStore()
   const key = useCampaignStore().owner?.ownerKey
   if (!key) return
@@ -78,7 +82,13 @@ export async function openNewOwn(kind: AddKind): Promise<void> {
   const packId = await custom.suggestedPack(library.codeSet)
   const mine = (await custom.packs(library.codeSet)).find((p) => p.id === packId)
   await useLibViewStore().loadPairs(app.svc())
-  openStart(library.codeSet, mine ? { id: mine.id, name: packTitle(mine) } : null, type, ({ name }) => openPick(kind, undefined, undefined, undefined, name))
+  openStart(library.codeSet, mine ? { id: mine.id, name: packTitle(mine) } : null, type, ({ name }) => {
+    const page = pickPage(kind, undefined, undefined, undefined, name)
+    const m = useModalStore()
+    // 自定义物品小窗：存好后小窗换成加物品页（下面的半填表单不留着）；其余入口照旧推进一页
+    if (opts.replace) m.replace(page)
+    else m.open(page)
+  })
 }
 
 /** 已知要换成哪一条（子职业比较的“选这一个”）：直接进作者导入；旧条目走 ImportAsk 的替换预览。 */
@@ -114,6 +124,9 @@ export function openItemCard(itemId: string, startTab?: 'desc' | 'detail' | 'act
 export function openNewFeature(place?: string): void {
   useModalStore().open({ key: `person-new-feature:${place ?? ''}`, title: '新建特性', component: markRaw(NewFeaturePage), props: { place }, variant: 'dialog', width: 520, height: 520 })
 }
-export function openNewItem(type?: string): void {
-  useModalStore().open({ key: `person-new-item:${type ?? ''}`, title: '新建物品', component: markRaw(NewItemPage), props: { type }, variant: 'dialog', width: 520, height: 480 })
+export function openNewItem(type?: string, afterAdd?: (itemId: string, name: string) => { hidden: boolean; clear: () => void } | null): void {
+  useModalStore().open({
+    key: `person-new-item:${type ?? ''}`, title: '自定义物品', component: markRaw(NewItemPage), props: { type, afterAdd }, variant: 'dialog', width: 560, height: 720, fit: true,
+    canLeave: (again: () => void) => itemLeave.get(NEW_ITEM_LEAVE_KEY)?.(again) ?? true,
+  })
 }

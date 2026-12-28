@@ -234,8 +234,8 @@ export const usePersonStore = defineStore('person', () => {
     if ('ms' in r && r.ms) console.debug('[trpg-assistant] 取下/装回用时', JSON.stringify(r.ms))
     return { outcome: r.ok ? { status: 'complete' } : { status: 'error', error: r.problems?.[0]?.reason ?? r.error } }
   })
-  /** 按一份物品数据新建条目（复制 / 新建空白条目，照 Tidy5e item.clone、createItem）：小窗现成的加条目命令收数据，走官方成长；一条撤销。 */
-  const create = (label: string, data: Array<Record<string, unknown>>) => write(label, (k) => backend().act(k, id.value!, 'addToActor', id.value!, data.map((d) => ({ prop: String(d.type ?? 'item'), entry: null, data: d }))))
+  /** 按一份物品数据新建条目（复制 / 新建空白条目，照 Tidy5e item.clone、createItem）：小窗现成的加条目命令收数据，走官方成长；一条撤销。quiet = 自己弹提示条（不弹默认撤销条）。 */
+  const create = (label: string, data: Array<Record<string, unknown>>, opts: { quiet?: boolean } = {}) => write(label, (k) => backend().act(k, id.value!, 'addToActor', id.value!, data.map((d) => ({ prop: String(d.type ?? 'item'), entry: null, data: d }))), false, opts.quiet === true)
   /** 官方物品小操作（拆分堆叠 / 法术做成卷轴 / 钱币换算）：小窗现成命令，一条撤销。 */
   const splitStack = (label: string, itemId: string, n: number) => write(label, (k) => backend().act(k, id.value!, 'splitStack', id.value!, itemId, n))
   const createScroll = (label: string, itemId: string, name: string) => write(label, (k) => backend().act(k, id.value!, 'createScroll', id.value!, itemId, name))
@@ -411,16 +411,14 @@ export const usePersonStore = defineStore('person', () => {
       return info
     } catch (e) { toast.error(`读不出新动作：${message(e)}`); return null }
   }
-  /** 物品的只读字段表（第 2 批，物品卡详情 / 自定义物品小窗）：不写存档；响应式值先转普通数据再进小窗。 */
+  /** 物品的只读字段表（第 2 批，物品卡详情 / 自定义物品小窗）：不写存档；响应式值先转普通数据再进小窗。失败抛出原因，由调用方显示或保留旧字段。 */
   async function itemDraftFields(target: { itemId: string } | { type: string }, system: Record<string, unknown>): Promise<ShownFieldInfo | null> {
     const key = ownerKey(), who = id.value
     if (!key || !who) return null
-    try {
-      const info = await serial(() => backend().itemDraftFields(key, who, plainData(target), plainData(system)))
-      if (id.value !== who || ownerKey() !== key) return null
-      if (!info?.tree) toast.error('没有读到物品的字段')
-      return info
-    } catch (e) { toast.error(`读不出物品字段：${message(e)}`); return null }
+    const info = await serial(() => backend().itemDraftFields(key, who, plainData(target), plainData(system)))
+    if (id.value !== who || ownerKey() !== key) return null
+    if (!info?.tree) throw new Error('没有读到物品的字段')
+    return info
   }
 
   return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, activityDraftFields, itemDraftFields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }

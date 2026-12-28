@@ -7,6 +7,8 @@ import { addProps, type AddKind } from '../../rules/kernel/card-types'
 import { usePersonStore } from '../../stores/person'
 import { useUiStore } from '../../stores/ui'
 import { useWarmupStore } from '../../stores/warmup'
+import { useModalStore } from '../../stores/modal'
+import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 import ErrorBanner from '../libview/ErrorBanner.vue'
@@ -18,7 +20,7 @@ import { raceKeyOf, raceParentOf } from './race-family'
 import type { EntryRef } from '../../library/scopes'
 import type { MulticlassGate } from '../../rules/kernel/person-views'
 import { GATE_MODES, gateText, useGateMode } from './multiclass-gate'
-import { openNewOwn } from './edit-open'
+import { openItemCard, openNewOwn } from './edit-open'
 import { categoryLabel } from './status-spec'
 import type { PickScope } from './pick-scope'
 import { originKeys, refKeys } from './table/rows'
@@ -27,8 +29,8 @@ import { originKeys, refKeys } from './table/rows'
  * choose：只选一条交回（职业流程里选子职业）——主按钮发 chosen，不进问答；later = 另给一个「稍后再选」按钮的字。
  * title：列表上方一句说明（如「为德鲁伊（2 级）选子职业」）。
  */
-const props = withDefaults(defineProps<{ kind?: AddKind; replace?: { id: string; name: string }; keep?: PickKeep; choose?: boolean; later?: string; title?: string; backText?: string; query?: string; gate?: boolean; scope?: PickScope }>(),
-  { kind: 'items', replace: undefined, keep: undefined, choose: false, gate: false, later: undefined, title: undefined, backText: undefined, query: undefined, scope: undefined })
+const props = withDefaults(defineProps<{ kind?: AddKind; replace?: { id: string; name: string }; keep?: PickKeep; choose?: boolean; later?: string; title?: string; backText?: string; query?: string; gate?: boolean; scope?: PickScope; editAfter?: boolean }>(),
+  { kind: 'items', replace: undefined, keep: undefined, choose: false, gate: false, later: undefined, title: undefined, backText: undefined, query: undefined, scope: undefined, editAfter: false })
 const emit = defineEmits<{ chosen: [ref: EntryRef, name: string]; later: []; back: [] }>()
 const WORDS: Record<AddKind, { what: string; verb: string; eg: string }> = {
   items: { what: '物品', verb: '加进背包', eg: '治疗药水' }, conditions: { what: '状态或疾病', verb: '加给这个人', eg: '目盲' }, deities: { what: '神祇', verb: '选这位神', eg: '提尔' }, spells: { what: '法术', verb: '加进法术书', eg: '火焰箭' }, feats: { what: '专长', verb: '加给这个人', eg: '警觉' },
@@ -36,6 +38,10 @@ const WORDS: Record<AddKind, { what: string; verb: string; eg: string }> = {
   subclasses: { what: '子职业', verb: '选这个子职业', eg: '冠军' },
 }
 const words = computed(() => WORDS[props.kind])
+const modal = useModalStore()
+const toast = useToastStore()
+/** 「加进来再改」的按钮字（自定义物品：从现成物品改）。 */
+const verb = computed(() => (props.editAfter ? '加进来再改' : words.value.verb))
 /** 职业行补生命骰、主属性（B3）：只读库条目自己的 system，不新增库字段。 */
 function rowMeta(item: Record<string, unknown> | null | undefined): string {
   if (props.kind !== 'classes' || !item) return ''
@@ -48,7 +54,7 @@ function rowMeta(item: Record<string, unknown> | null | undefined): string {
 }
 const person = usePersonStore()
 /** 这一类东西人物页上不再有「新建」，选择页里给「去库里新建」（走库里同一套新建条目流程，存好回到这里选）：登记哪些类。法术是复杂条目，不做快捷新建（驾驶员 12-07）。 */
-const NEW_IN_LIBRARY: AddKind[] = ['spells']
+const NEW_IN_LIBRARY: AddKind[] = ['spells', 'items']
 const newInLibrary = computed(() => NEW_IN_LIBRARY.includes(props.kind) && !props.choose)
 /** 法术 / 状态：人物已经有的同一条（按库条目的编号对）；选择页上标「已有」，免得一条法术加两遍。 */
 const owned = computed(() => {
@@ -121,12 +127,40 @@ useWarmupStore().ensureImport()
 const asking = shallowRef<{ ref: EntryRef; name: string } | null>(null)
 /** 问答页露面没有（P7-8 ①：作者没问题、直接写入的不换页，选择页按钮显示「正在加…」）。 */
 const askShown = ref(false)
+/** editAfter：选好加进来时先记下现有物品编号，加成功后等新物品出现在人物里再打开卡。 */
+const beforeAdd = shallowRef<Set<string> | null>(null)
 function add(): void {
   const cur = current.value
   if (!cur || person.readOnly || asking.value) return
   if (props.choose) { emit('chosen', cur.row.ref, String(cur.name)); return }
+  if (props.editAfter) beforeAdd.value = new Set(((person.sheet?.items ?? []) as Array<{ id: string }>).map((i) => String(i.id)))
   askShown.value = false
   asking.value = { ref: cur.row.ref, name: String(cur.name) }
+}
+/** 等新物品出现在 person.sheet.items 里（importConfirm 写完不等人物重读），最多 10 秒；等不到 = null。 */
+async function waitNewItem(before: Set<string>, ms: number): Promise<string | null> {
+  const start = Date.now()
+  for (;;) {
+    const made = ((person.sheet?.items ?? []) as Array<{ id: string }>).find((i) => !before.has(String(i.id)))
+    if (made) return String(made.id)
+    if (Date.now() - start >= ms) return null
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+}
+let waitingEdit = false
+async function afterEdited(): Promise<void> {
+  if (!props.editAfter || waitingEdit) return
+  waitingEdit = true
+  try {
+    const id = await waitNewItem(beforeAdd.value ?? new Set<string>(), 10_000)
+    if (id) {
+      modal.popToRoot()
+      openItemCard(id, 'detail', true)
+    } else {
+      toast.success('已加进背包')
+      modal.close(true)
+    }
+  } finally { waitingEdit = false }
 }
 /** 窄屏：点一条先进资料页，资料页上才确认（驾驶员 11-25 评测：不跳过资料直接加；和从库里加人同一份走法）。 */
 const { viewing, tap, backToList } = useNarrowPick(wide, picked, scrollEl)
@@ -134,7 +168,7 @@ const CardPane = markRaw(EntryPage)
 </script>
 
 <template>
-  <ImportAsk v-if="asking" v-show="askShown" :entry-ref="asking.ref" :name="asking.name" :replace="replace" @shown="askShown = true" @back="asking = null" />
+  <ImportAsk v-if="asking" v-show="askShown" :entry-ref="asking.ref" :name="asking.name" :replace="replace" :embedded="editAfter" @shown="askShown = true" @back="asking = null" @done="afterEdited" />
   <div v-if="!asking || !askShown" class="tp" :data-viewing="viewing || undefined" data-testid="item-pick">
     <div v-show="wide || !viewing" class="tp-list">
       <p v-if="title" class="tp-title" data-testid="ip-title">{{ title }}</p>
@@ -176,7 +210,7 @@ const CardPane = markRaw(EntryPage)
       <span class="tp-gap" />
       <small v-if="picked && blocked(picked)" class="tp-gate-why" data-testid="ip-gate-why">{{ gateWhy(picked) }}；严格档不能选</small>
       <button v-if="later" class="trpg-btn" type="button" data-testid="ip-later" @click="emit('later')">{{ later }}</button>
-      <button v-if="wide || viewing" class="trpg-btn trpg-btn--primary" type="button" :disabled="!ref_ || person.readOnly || blocked(picked)" data-testid="ip-add" :aria-busy="!!asking || undefined" @click="add"><Icon :name="choose ? 'check' : 'plus'" :size="14" />{{ asking ? '正在加…' : words.verb }}</button>
+      <button v-if="wide || viewing" class="trpg-btn trpg-btn--primary" type="button" :disabled="!ref_ || person.readOnly || blocked(picked)" data-testid="ip-add" :aria-busy="!!asking || undefined" @click="add"><Icon :name="choose ? 'check' : 'plus'" :size="14" />{{ asking ? '正在加…' : verb }}</button>
     </div>
   </div>
 </template>
