@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 // 表格五处修订（12-08）的纯函数：置顶排最前、拖动落点、旧存档里记错方式的契约魔法法术、行按钮登记里没有 ▲▼。
 import { describe, expect, it } from 'vitest'
 import { floatPinned, reorderEdits, type DocGroup, type DocRow } from '../../src/ui/person/table/rows'
@@ -50,5 +51,28 @@ describe('旧存档里记错方式的契约魔法法术', () => {
   })
   it('来源职业不是契约魔法（术士）时不动', () => {
     expect(misfiledSpells({ items: [cls('full'), spell('s1', {})] })).toEqual([])
+  })
+})
+
+describe('行尾按钮不留空格（§7.6 / §8 6d）', () => {
+  it('新顺序：背包 attune, use, favorite, equip, expand, menu；法术 prepare, use, favorite, expand, menu；行动 / 特性 / 效果不变', () => {
+    expect(ROW_ACTIONS.inventory).toEqual(['attune', 'use', 'favorite', 'equip', 'expand', 'menu'])
+    expect(ROW_ACTIONS.spell).toEqual(['prepare', 'use', 'favorite', 'expand', 'menu'])
+    expect(ROW_ACTIONS.action).toEqual(['use', 'favorite', 'expand', 'menu'])
+    expect(ROW_ACTIONS.feature).toEqual(['use', 'favorite', 'expand', 'menu'])
+    expect(ROW_ACTIONS.effect).toEqual(['toggle', 'expand', 'menu'])
+  })
+  it('每行都有的按钮排在右边，渲染模板和样式里没有占位元素 dt-act-gap', () => {
+    const doc = readFileSync('src/ui/person/table/DocTable.vue', 'utf8')
+    const css = readFileSync('src/ui/styles/person-doc.css', 'utf8')
+    expect(doc).not.toContain('dt-act-gap')
+    expect(css).not.toContain('dt-act-gap')
+    // 每行都有的 ☆ 📖 ⋯ 排在可选按钮（同调 / 用 / 准备）右边
+    for (const domain of ['action', 'feature', 'spell', 'inventory'] as const) {
+      const list = ROW_ACTIONS[domain]
+      expect(list.indexOf('favorite')).toBeGreaterThan(list.indexOf('use'))
+      expect(list.indexOf('expand')).toBeGreaterThan(list.indexOf('favorite'))
+      expect(list.indexOf('menu')).toBeGreaterThan(list.indexOf('expand'))
+    }
   })
 })

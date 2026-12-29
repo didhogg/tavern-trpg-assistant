@@ -40,7 +40,7 @@
 .dt-name-cap .ps-cap small { font-size: 10px; }
 .dt-cell { flex: none; display: flex; align-items: center; justify-content: center; gap: 2px; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; text-align: center; min-width: 0; }
 .dt-acts { flex: none; display: flex; align-items: center; gap: 0; }
-.dt-act, .dt-act-gap { flex: none; width: 1.9rem; height: 28px; }
+.dt-act { flex: none; width: 1.9rem; height: 28px; }
 .dt-act { display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-xs); background: none; color: var(--text3); cursor: pointer; }
 .dt-act:hover:not(:disabled) { color: var(--text); background: var(--surface); }
 .dt-act[data-on] { color: var(--primary); }

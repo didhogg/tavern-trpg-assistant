@@ -102,8 +102,8 @@ export type RowAction = 'use' | 'favorite' | 'prepare' | 'attune' | 'equip' | 'e
 export const ROW_ACTIONS: Record<Domain, RowAction[]> = {
   action: ['use', 'favorite', 'expand', 'menu'],
   feature: ['use', 'favorite', 'expand', 'menu'],
-  inventory: ['use', 'favorite', 'attune', 'equip', 'expand', 'menu'],
-  spell: ['use', 'favorite', 'prepare', 'expand', 'menu'],
+  inventory: ['attune', 'use', 'favorite', 'equip', 'expand', 'menu'],
+  spell: ['prepare', 'use', 'favorite', 'expand', 'menu'],
   // 效果：开关（专注效果是「打断专注」按钮）由效果页通过插槽给，不是官方物品那几个按钮
   effect: ['toggle', 'expand', 'menu'],
 }

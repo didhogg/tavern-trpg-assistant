@@ -495,7 +495,6 @@ function concealedDescription(r: DocRow): string {
                   <button v-else-if="a === 'prepare'" class="dt-act" type="button" :data-on="e.r.ctx.preparation.cls === 'active' || undefined" :aria-pressed="e.r.ctx.preparation.cls === 'active'" :aria-label="`${e.r.ctx.preparation.title}：${e.r.name}`" :title="e.r.ctx.preparation.title" :disabled="ro || e.r.ctx.preparation.disabled" @click="menu.run(e.r, 'prepare')"><Icon name="check-circle" :size="15" /></button>
                   <slot v-else-if="a === 'toggle'" name="toggle" :row="e.r" />
                 </template>
-                <span v-else-if="a !== 'menu'" class="dt-act-gap" aria-hidden="true" />
               </template>
               <MoreMenu :label="e.r.name" :items="rowMenu ? rowMenu(e.r) : menu.entries(e.r, { tab })" @select="onMenu(e.r, $event)" />
             </span>
