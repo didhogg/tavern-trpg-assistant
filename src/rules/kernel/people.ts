@@ -9,6 +9,7 @@ import { actorIdOf } from '../../core/saves/split'
 import type { EntryRef } from '../../library/scopes'
 import type { KernelActor, KernelChange } from '../../schemas/kernel'
 import type { SheetEdit } from './frame/commands-sheet'
+import { coinActorIds, type CoinPreview, type CoinPurses, type CoinRequest } from './frame/coins'
 import type { Displayed, FrameText } from './shown'
 import type { SheetRequest, ShownFieldInfo, TraitState } from './person-views'
 export type { FieldEffect, FieldInfo, ShownField, ShownFieldInfo, SpecialTraits, TraitChoices } from './person-views'
@@ -151,11 +152,11 @@ export class KernelPeople {
     return pending
   }
 
-  private async commit(ownerKey: string, changes: KernelChange[]) {
+  private async commit(ownerKey: string, changes: KernelChange[], transaction?: { revision: number; ids: string[] }) {
     if (!changes.length) return null
-    try { return await this.deps.saves.apply(ownerKey, changes, await this.rev(ownerKey)) }
+    try { return await this.deps.saves.apply(ownerKey, changes, transaction?.revision ?? await this.rev(ownerKey)) }
     catch (error) {
-      const ids = [...new Set(changes.map(actorIdOf).filter((id): id is string => !!id))]
+      const ids = transaction?.ids ?? [...new Set(changes.map(actorIdOf).filter((id): id is string => !!id))]
       await this.cancel(ownerKey, ids).catch(restoreError => console.warn('[trpg-assistant] 写入失败后未能恢复人物', restoreError))
       throw error
     }
@@ -170,13 +171,37 @@ export class KernelPeople {
     return { outcome, kernel: saved?.kernel ?? null, workspace: saved?.workspace }
   }
 
-  /** 经验一次发给几个人（一条撤销）：小窗官方发放经验；没成功按存档把这几个人退回。 */
-  async awardExperience(ownerKey: string, actorIds: string[], amount: number, each: boolean) {
-    const outcome = await this.call(ownerKey, 'awardExperienceTo', actorIds, amount, each)
+  /** 多人一条撤销；小窗出错时不能靠 changes 判断谁已经改过。 */
+  async actMany(ownerKey: string, actorIds: string[], fn: string, ...args: unknown[]) {
+    const ids = [...new Set(actorIds)]
+    const revision = await this.rev(ownerKey)
+    const loaded = await this.load(ownerKey, ids)
+    if (ids.some(id => !loaded.some(a => a.id === id && a.status === 'complete'))) throw Error('操作涉及的人物没有准备好或已不在战役中')
+    const rollback = () => this.cancel(ownerKey, ids).catch(error => console.warn('[trpg-assistant] 操作失败后未能恢复人物', error))
+    const outcome = await this.call(ownerKey, fn, ...args).catch(async error => { await rollback(); throw error })
     const changes = (outcome.changes ?? []) as KernelChange[]
-    if (!executed(outcome.status)) { if (changes.length) await this.cancel(ownerKey, actorIds); return { outcome, kernel: null } }
-    const saved = await this.commit(ownerKey, changes)
+    if (!executed(outcome.status)) { await rollback(); return { outcome, kernel: null } }
+    const saved = await this.commit(ownerKey, changes, { revision, ids })
     return { outcome, kernel: saved?.kernel ?? null, workspace: saved?.workspace }
+  }
+  awardExperience(ownerKey: string, actorIds: string[], amount: number, each: boolean) {
+    const ids = [...new Set(actorIds)]
+    return this.actMany(ownerKey, ids, 'awardExperienceTo', ids, amount, each)
+  }
+  async coinPurses(ownerKey: string, ids: string[], actorId: string): Promise<CoinPurses> {
+    const loaded = await this.load(ownerKey, ids)
+    return this.readCoins(ownerKey, 'coinPurses', loaded.filter(a => a.status === 'complete').map(a => a.id), actorId)
+  }
+  async previewCoins(ownerKey: string, request: CoinRequest): Promise<CoinPreview> {
+    const ids = coinActorIds(request), loaded = await this.load(ownerKey, ids)
+    if (ids.some(id => !loaded.some(a => a.id === id && a.status === 'complete'))) throw Error('找不到这个钱包')
+    return this.readCoins(ownerKey, 'previewCoins', request)
+  }
+  applyCoins(ownerKey: string, request: CoinRequest) { return this.actMany(ownerKey, coinActorIds(request), 'applyCoins', request) }
+  private async readCoins<T>(ownerKey: string, fn: string, ...args: unknown[]): Promise<T> {
+    const outcome = await this.call(ownerKey, fn, ...args)
+    if (!executed(outcome.status)) throw Error(outcome.error ?? '没能读到钱币')
+    return outcome.result as T
   }
 
   /** 从库里给人物加条目（物品等；驾驶员 11-23 批）：结算内核的加条目，成功就写进存档成一条可撤销的改动；没成功按存档退回。 */
@@ -245,7 +270,12 @@ export class KernelPeople {
   removePreview(ownerKey: string, actorId: string, itemId: string) { return readRemovePreview({ ...this.ctx(), cancel: (k, ids) => this.cancel(k, ids) }, ownerKey, actorId, itemId) }
   /** 取消：小窗里这些人按存档退回。 */
   async cancel(ownerKey: string, ids: string[]) {
-    for (const id of ids) await this.deps.runtime.restore(ownerKey, id, await this.saved(ownerKey, id))
+    const errors: unknown[] = []
+    for (const id of ids) {
+      try { await this.deps.runtime.restore(ownerKey, id, await this.saved(ownerKey, id)) }
+      catch (error) { errors.push(error) }
+    }
+    if (errors.length) throw new AggregateError(errors, '未能恢复全部人物')
   }
 
   /** 新人物写进存档之前先套上要带的改动（棋子「转成人物」）：和建人物是同一次写入、同一步撤销。套不上 = 删掉小窗里的人，交回原因。 */

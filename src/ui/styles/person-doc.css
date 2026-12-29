@@ -124,10 +124,11 @@
 /* 背包顶部状态卡（第 2 批 §6）： 永远两行——钱币 + 管理、负重 + 同调（驾驶员 12-29：窄了也不许按钮单独夹在两块中间）；窄时钱币框变小、管理只留图标，按人物内容区宽度变。 */
 .ps-bag-top { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--bg-sunk); }
 .ps-top-row { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-.ps-top-coins .ps-coins { flex: 1 1 auto; min-width: 0; gap: var(--sp-1) var(--sp-2); }
+.ps-top-coins .ps-coins { flex: 1 1 auto; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-1); }
 /* 钱币框按数字长短分宽度，大数字不截 */
-.ps-top-coins .ps-coin { flex: 1 1 auto; }
-.ps-top-coins .ps-num-in { flex: 1 0 auto; width: calc(var(--len, 1) * 1ch + 12px); min-width: 32px; max-width: 5.6em; padding-inline: 1px; }
+.ps-top-coins .ps-coin { flex-direction: column; min-width: 0; align-items: stretch; text-align: center; gap: 0; }
+.ps-top-coins .ps-coin small { white-space: normal; text-wrap: balance; }
+.ps-top-coins .ps-num-in { box-sizing: border-box; width: 100%; min-width: 0; padding-inline: 1px; }
 .ps-top-coins .ps-coin-manage { flex: none; margin-left: auto; padding-inline: var(--sp-1); }
 .ps-coin-manage__text { display: none; }
 .ps-top-load .ps-enc { flex: 1 1 auto; min-width: 0; gap: var(--sp-2); margin: 0; padding: 0; border: 0; background: none; }
@@ -147,23 +148,19 @@
 .ps-bag-break { flex-basis: 100%; height: 0; }
 .ps-enc-tick { position: absolute; top: -1px; bottom: -1px; width: 10px; margin-left: -5px; display: grid; place-items: center; pointer-events: auto; }
 .ps-enc-tick::after { content: ''; width: 2px; height: 100%; background: var(--text2); opacity: .75; }
-/* 手机宽度：币名放到数字上面，五种还是一排 */
-@container pstab (max-width: 420px) {
-  .ps-top-coins .ps-coins { gap: var(--sp-1); }
-  .ps-top-coins .ps-coin { flex-direction: column; align-items: stretch; gap: 0; text-align: center; }
-  .ps-top-coins .ps-coin-manage { align-self: end; }
-}
 @container pstab (min-width: 600px) {
   .ps-coin-manage__text { display: inline; }
-  .ps-top-coins .ps-coin { flex: 0 1 auto; }
-  .ps-top-coins .ps-num-in { flex: none; min-width: 4.6em; }
   .ps-top-row { gap: var(--sp-3); }
+}
+@container pstab (min-width: 720px) {
+  .ps-top-coins .ps-coins { display: flex; flex-wrap: nowrap; gap: var(--sp-2); }
+  .ps-top-coins .ps-coin { flex-direction: row; align-items: center; gap: 2px; }
+  .ps-top-coins .ps-coin small { white-space: nowrap; }
+  .ps-top-coins .ps-num-in { width: max(4em, calc(var(--len, 1) * 1ch + 8px)); }
 }
 @container pstab (min-width: 760px) {
   .ps-bag .dt-bar > .dt-search { flex: 1 1 200px; max-width: none; }
 }
-.cur-list { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--sp-2); }
-.cur-list li { display: flex; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-sm); }
 .att-count { display: flex; align-items: center; gap: var(--sp-1); margin: 0 0 var(--sp-2); font-weight: 600; }
 .att-count[data-over] { color: var(--danger-text); }
 .att-h { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-sm); color: var(--text2); }

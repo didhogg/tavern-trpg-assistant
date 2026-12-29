@@ -8,6 +8,7 @@ import type { MulticlassGate } from '../rules/kernel/person-views'
 import type { ShownAttributePanel } from '../rules/kernel/person-views'
 import type { EntryRef } from '../library/scopes'
 import type { SheetEdit } from '../rules/kernel/frame/commands-sheet'
+import type { CoinPreview, CoinRequest } from '../rules/kernel/frame/coins'
 import type { OffRow } from '../rules/kernel/frame/off'
 import type { KernelChange } from '../schemas/kernel'
 import type { AskAnswer } from '../rules/kernel/author-ask-types'
@@ -256,7 +257,42 @@ export const usePersonStore = defineStore('person', () => {
   const splitStack = (label: string, itemId: string, n: number) => write(label, (k) => backend().act(k, id.value!, 'splitStack', id.value!, itemId, n))
   const createScroll = (label: string, itemId: string, name: string) => write(label, (k) => backend().act(k, id.value!, 'createScroll', id.value!, itemId, name))
   const duplicate = (label: string, itemId: string, name: string) => write(label, (k) => backend().act(k, id.value!, 'duplicateItem', id.value!, itemId, name))
-  const convertCurrency = () => write('钱币换算成最少枚数', (k) => backend().act(k, id.value!, 'convertCurrency', id.value!))
+  const coinWriteError = ref('')
+  let coinPreviewSeq = 0
+  const coinContext = () => [ownerKey(), id.value, campaign.contextVersion] as const
+  const stillHere = (context: ReturnType<typeof coinContext>) => coinContext().every((v, i) => v === context[i])
+  async function coinPurses(ids: string[]) {
+    const context = coinContext(), [key, who] = context, targets = [...new Set(ids)]
+    if (!key || !who) return null
+    const info = await serial(async () => stillHere(context) ? backend().coinPurses(key, targets, who) : null)
+    return stillHere(context) ? info : null
+  }
+  async function previewCoins(request: CoinRequest | null): Promise<CoinPreview | null> {
+    const context = coinContext(), [key, who] = context, n = ++coinPreviewSeq
+    if (!key || !who || !request) return null
+    const plain = plainData(request)
+    const current = () => n === coinPreviewSeq && stillHere(context)
+    await new Promise(resolve => setTimeout(resolve, 150))
+    if (!current()) return null
+    try {
+      const result = await serial(async () => current() ? backend().previewCoins(key, plain) : null)
+      return current() ? result : null
+    } catch (error) { if (current()) throw error; return null }
+  }
+  function applyCoins(request: CoinRequest, label: string) {
+    const context = coinContext(), plain = plainData(request)
+    coinWriteError.value = ''
+    return write(label, async (key) => {
+      try {
+        if (!stillHere(context)) throw Error('战役或人物已切换，请重试')
+        const done = await backend().applyCoins(key, plain)
+        if (!done.kernel && done.outcome?.status === 'complete') throw Error('钱币没有变化')
+        coinWriteError.value = done.outcome?.error ?? ''
+        return done
+      } catch (error) { coinWriteError.value = message(error); throw error }
+    })
+  }
+  const convertCurrency = () => id.value ? applyCoins({ op: 'convert', purse: { actorId: id.value } }, '钱币换算成最少枚数') : Promise.resolve(false)
   /** 拿掉一件条目（官方退回它带来的成长再删）。 */
   const remove = (label: string, itemId: string, opts: { withNotes?: boolean } = {}) => write(label, (k) => backend().remove(k, id.value!, itemId), false, false, opts)
   /**
@@ -439,5 +475,5 @@ export const usePersonStore = defineStore('person', () => {
     return info
   }
 
-  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, convertCurrency, duplicate, remove, removePreview, adjust, fields, activityDraftFields, itemDraftFields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }
+  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, coinPurses, previewCoins, applyCoins, coinWriteError, convertCurrency, duplicate, remove, removePreview, adjust, fields, activityDraftFields, itemDraftFields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }
 })

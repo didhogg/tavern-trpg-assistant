@@ -84,6 +84,39 @@
 .pf-group[data-depth='1'] > .pf-group-title, .pf-group[data-depth='2'] > .pf-group-title { font-weight: var(--fw-regular); color: var(--text2); }
 .pf-foot { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-5); border-top: var(--border) solid var(--line); background: var(--surface); }
 .pf-foot-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); width: 100%; }
+
+.coin-body { gap: var(--sp-3); }
+.coin-wallet { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--sp-3); }
+.coin-fields { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-1); }
+.coin-fields label { display: grid; align-content: end; min-width: 0; gap: var(--sp-1); text-align: center; }
+.coin-label { color: var(--text2); font-size: var(--fs-sm); text-wrap: balance; }
+.coin-fields .trpg-input { width: 100%; min-width: 0; box-sizing: border-box; padding-inline: 3px; text-align: center; font-variant-numeric: tabular-nums; }
+.coin-fields .trpg-input[aria-invalid='true'] { border-color: var(--danger-text); }
+.coin-fields small { color: var(--text2); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.coin-result { display: grid; gap: var(--sp-1); padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }
+.coin-result p, .coin-status, .coin-error { margin: 0; overflow-wrap: anywhere; }
+.coin-status { color: var(--text2); }
+.coin-error { color: var(--danger-text); }
+.coin-fields + .coin-error { margin-top: var(--sp-1); }
+.coin-recipients { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-2); align-items: start; }
+.coin-recipients > span { align-self: center; }
+.coin-chips { display: flex; flex-wrap: wrap; align-content: start; gap: var(--sp-1); max-height: calc(2 * (var(--hit, 32px) + var(--sp-1))); overflow: auto; }
+.coin-chips .trpg-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.coin-chips svg { flex: none; }
+.coin-body > .trpg-seg { width: 100%; }
+.coin-body > .trpg-seg button { flex: 1; }
+.coin-modes { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); }
+.coin-modes label { grid-column: 1; display: flex; gap: var(--sp-1); align-items: baseline; cursor: pointer; }
+.coin-modes small { align-self: center; color: var(--text2); text-align: right; overflow-wrap: anywhere; }
+.coin-transfer-list { max-height: 11rem; overflow: auto; }
+.coin-transfer-list p { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }
+.coin-transfer-list span { font-variant-numeric: tabular-nums; }
+.coin-pick > .tv-top { padding: var(--sp-3); }
+.coin-pick-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 var(--sp-3) var(--sp-3); }
+.coin-pick .pp-avatar, .coin-pick-bag { flex: none; width: 24px; height: 28px; }
+.coin-pick-bag { display: grid; place-items: center; color: var(--text2); }
+.coin-pick-count { color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.coin-pick .pk-row { gap: var(--sp-1) var(--sp-2); }
 .pf-autofill { font-size: var(--fs-sm); color: var(--text2); }
 .pf-gap { flex: 1; }
 .pf-count { color: var(--text2); font-size: var(--fs-xs); }

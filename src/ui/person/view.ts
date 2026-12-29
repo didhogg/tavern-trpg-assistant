@@ -14,6 +14,13 @@ export const isNpc = (s: PersonSheet): boolean => s.view?.base?.isNPC === true
 /** 名字表里一个编号的名字；没有就原样。 */
 export const named = (g: Glossary | null, table: string, code: unknown): string => code == null || code === '' ? '' : (g?.tables[table]?.[String(code)] as string | undefined) ?? String(code)
 
+export function coinName(g: Glossary | null, code: unknown, style: 'full' | 'short' = 'full'): string {
+  if (code == null || code === '') return ''
+  const key = String(code).toLowerCase(), abbr = key.toUpperCase()
+  const label = named(g, 'currencies', key)
+  return label.toUpperCase() === abbr ? abbr : style === 'short' ? label : `${label} ${abbr}`
+}
+
 /** 职业与等级（玩家角色）：名字取官方显示数据里的物品名，等级取原始数据。 */
 export function classes(s: PersonSheet): Array<{ id: string; name: string; levels: number | null }> {
   const levels = new Map<string, number | null>((s.items ?? []).filter((i: any) => i.type === 'class').map((i: any) => [i.id, i.system?.levels ?? null]))
