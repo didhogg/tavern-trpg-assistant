@@ -78,15 +78,15 @@ export const useMapStairsStore = defineStore('map-stairs', () => {
     return { at: centres[0]!, options }
   })
 
-  /** 这一点（存档坐标）有没有本层的棋子盖着。 */
-  function covered(at: { x: number; y: number }): boolean {
+  /** 这一点（存档坐标）有没有本层的棋子挨着；reach = 图标自己占多大（场景像素）。 */
+  function covered(at: { x: number; y: number }, reach = 0): boolean {
     const s = scene.value
     if (!s) return false
     const f = frame(), size = gridOf(s as never)?.size || 100
     return ((s.tokens ?? []) as TokenDoc[]).some((t) => {
       if (map.level && t.level && t.level !== map.level._id) return false
       const c = tokenCentre(s as never, t)
-      return Math.hypot(c.x + f.x - at.x, c.y + f.y - at.y) < (Math.max(Number(t.width ?? 1), Number(t.height ?? 1)) * size) / 2
+      return Math.hypot(c.x + f.x - at.x, c.y + f.y - at.y) < (Math.max(Number(t.width ?? 1), Number(t.height ?? 1)) * size) / 2 + reach
     })
   }
 

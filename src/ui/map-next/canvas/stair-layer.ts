@@ -17,7 +17,7 @@ export function stairLayer(stage: Stage): { destroy(): void } {
     for (const p of stairs.passages) {
       const m = middleOf(p.polygons), x = s.ox + (m.x - f.x) * s.k, y = s.oy + (m.y - f.y) * s.k
       if (x < -20 || y < -20 || x > s.w + 20 || y > s.h + 20) continue
-      if (stairs.covered(m)) continue // 棋子正站在图标上：让棋子露着
+      if (stairs.covered(m, 11 / s.k)) continue // 棋子正站在图标上：让棋子露着
       ctx.save(); ctx.translate(x, y)
       ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fillStyle = 'rgba(40,34,28,.82)'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#f8f1e0'; ctx.stroke()
       ctx.scale(0.62, 0.62); ctx.translate(-12, -12); ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(path)
