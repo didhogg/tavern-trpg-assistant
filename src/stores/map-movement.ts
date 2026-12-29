@@ -21,7 +21,7 @@ import { pathCost, spaceCells, type DiagonalRule, type PathCost } from '../core/
 import { routeSearch, type RouteSearch } from '../core/map/route'
 import { followRoute, trailOf } from '../core/map/party-follow'
 import { cellCenter, gridOf, type GridSpec } from '../core/map/grid'
-import { occupiedCells, tokenFootprint } from '../core/map/space-place'
+import { findPlacementCells, occupiedCells, staticBlockingWalls, tokenFootprint } from '../core/map/space-place'
 import { tokenCentre } from '../core/map/party-effective'
 import { allTokens, tokenFlags, type LinkPatch, type TokenDoc } from '../core/map/token-data'
 import { blockedSide } from '../core/map/wall-props'
@@ -313,22 +313,51 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const inOrder = team.ids.flatMap((id) => here.find((s) => tokenFlags(s.token).personId === id)?.token ?? [])
     return inOrder.length < 2 ? null : { leader: tokenFlags(inOrder[0]!).personId === personId, followers: inOrder.slice(1) }
   }
-  /** 领队这一趟带着谁走：沿他走过的路排在身后；被挡住的停下。 */
+  /** 领队这一趟带着谁走：沿他走过的路排在身后，落点有人就再往后退；被挡住的停下。 */
   function followPlans(lead: Plan, opts: MoveOpts): { plans: Plan[]; lagged: Plan[] } {
-    const team = leading(tokenFlags(lead.token).personId), g = gridOf(map.current)
+    const team = leading(tokenFlags(lead.token).personId), g = gridOf(map.current), scene = map.current
     const out = { plans: [] as Plan[], lagged: [] as Plan[] }
-    if (!team?.leader) return out
+    if (!team?.leader || !scene) return out
     const trail = trailOf(lead.path, g?.size ?? 100)
     const line = team.followers.filter((t) => t.locked !== true)
-    const stood = line.map((t) => tokenCentre(map.current, t))
+    const stood = line.map((t) => tokenCentre(scene, t))
+    const boxAt = (centre: Pt, box: Box) => { const f = sizeOfBox(box); return { ...box, x: centre.x - f.width / 2, y: centre.y - f.height / 2 } }
+    const cellsOf = (centre: Pt, box: Box): string[] => occupiedCells(boxAt(centre, box), g).map((c) => `${c.i},${c.j}`)
+    // 占着地方的：领队走到的地方、这一趟不动的每一枚（队员按排位一个个定）
+    const moving = new Set([lead.token._id, ...line.map((t) => t._id)])
+    const level = levelId()
+    const still = ((scene as { tokens?: TokenDoc[] }).tokens ?? []).filter((t) => !moving.has(t._id) && (!level || !t.level || t.level === level))
+    const used = new Set([...still.flatMap((t) => cellsOf(tokenCentre(scene, t), boxOf(t))), ...cellsOf(lead.path.at(-1)!, lead.box)])
+    const taken: Array<Box & Pt> = [...still.map((t) => boxAt(tokenCentre(scene, t), boxOf(t))), boxAt(lead.path.at(-1)!, lead.box)]
+    const free = (centre: Pt, box: Box): boolean => cellsOf(centre, box).every((c) => !used.has(c))
+    const hold = (centre: Pt, box: Box): void => { for (const c of cellsOf(centre, box)) used.add(c); taken.push(boxAt(centre, box)) }
     line.forEach((token, i) => {
+      const box = boxOf(token), from = tokenCentre(scene, token), mode = modeOf(token)
       const route = followRoute(trail, i + 1, stood)
-      if (!route) return
-      const box = boxOf(token), from = tokenCentre(map.current, token), mode = modeOf(token), want = centreOfDrop(route.at(-1)!, box, opts.snap)
-      const r = opts.tactical ? walk(from, [...route.slice(0, -1), want], box, mode, opts) : { path: [from, want], by: null }
-      const p: Plan = { subject: subjectOf(token), token, box, path: r.path, want, mode, ...(opts.tactical ? measure(r.path, box, mode) : { cost: null, distance: null, units: '', band: null }), by: r.by }
-      out.plans.push(p)
-      if (r.by) out.lagged.push(p)
+      const planned = (points: readonly Pt[], want: Pt): Plan => {
+        const r = opts.tactical ? walk(from, [...points.slice(0, -1), want], box, mode, opts) : { path: [from, want], by: null }
+        return { subject: subjectOf(token), token, box, path: r.path, want, mode, ...(opts.tactical ? measure(r.path, box, mode) : { cost: null, distance: null, units: '', band: null }), by: r.by }
+      }
+      // 本来该到的地方；有人就沿领队的路往后一格一格退
+      const tries: Array<readonly Pt[]> = route ? [route, ...Array.from({ length: Math.max(0, Math.min(route.length - 1, trail.length - i - 2)) }, (_, k) => trail.slice(0, trail.length - i - 2 - k))] : []
+      let pick: Plan | null = null
+      for (const points of tries) {
+        const want = centreOfDrop(points.at(-1)!, box, opts.snap)
+        if (!free(want, box)) continue
+        pick = planned(points, want)
+        break
+      }
+      // 路上站满了（或路太短轮不到他、他又和别人叠着）：在附近找走得到的空格
+      if (!pick && (route || !free(from, box))) {
+        const frame = sceneRectOf(scene as never), near = route ? route.at(-1)! : from
+        const [at] = findPlacementCells(near, 1, [box], staticBlockingWalls(scene, level, frame), g, frame, taken)
+        if (at && !at.crowded) { const f = sizeOfBox(box); pick = planned([near, at], { x: at.x + f.width / 2, y: at.y + f.height / 2 }) }
+        else if (route) pick = planned(route, centreOfDrop(route.at(-1)!, box, opts.snap))
+      }
+      if (!pick) { hold(from, box); return }
+      out.plans.push(pick)
+      hold(pick.path.at(-1)!, box)
+      if (pick.by) out.lagged.push(pick)
     })
     return out
   }
