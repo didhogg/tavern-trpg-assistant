@@ -196,8 +196,10 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     for (const to of targets) {
       const start = path.at(-1)!, r = sweep(blockers.value, start, to, radius)
       if (!r.by) { path.push(to); continue }
-      const cell = snap ? centreOfDrop(r.at, box, true) : r.at
-      const stop = clearTo(blockers.value, start, cell, radius) ? cell : r.at
+      // 停在格子上：离停点最近那一格在墙里时，往来路退半格再吸一次；都不行才停在半格上
+      const len = Math.hypot(r.at.x - start.x, r.at.y - start.y) || 1, half = (map.gridOn?.size ?? 0) / 2
+      const cells = snap && half ? [r.at, { x: r.at.x - (r.at.x - start.x) / len * half, y: r.at.y - (r.at.y - start.y) / len * half }].map((p) => centreOfDrop(p, box, true)) : []
+      const stop = cells.find((c) => clearTo(blockers.value, start, c, radius)) ?? r.at
       if (Math.hypot(stop.x - start.x, stop.y - start.y) > 0.5) path.push({ x: stop.x, y: stop.y, ...(to.up ? { up: to.up } : {}) })
       return { path, by: r.by }
     }

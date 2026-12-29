@@ -146,6 +146,11 @@ describe('落定和 6C', () => {
     await t.go('p', 750, 750, false)
     expect([t.at('p'), t.movement.lastMove!.intent]).toEqual([[700, 700], 'place'])
   })
+  it('大棋子被墙挡住也停在格子上', async () => {
+    const t = await table([wall('w', [0, 600, 1000, 600])], [pawn('big', 100, 800, { width: 2, height: 2 })])
+    await t.go('big', 200, 300)
+    expect(t.at('big')).toEqual([100, 600])
+  })
   it('谁在哪看、什么挡视线；别处改位置也算一次移动（只有终点）', async () => {
     const t = await table([...gate(1), wall('glass', [600, 0, 600, 100], { sight: 0, light: 0 })], [pawn('p', 100, 200, { rotation: 90, elevation: 10 })])
     expect(t.movement.observers()).toMatchObject([{ sceneId: A, levelId: L1, at: { x: 150, y: 250 }, elevation: 10, rotation: 90, subject: { kind: 'token' } }])
