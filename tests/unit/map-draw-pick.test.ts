@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- 存档原样读，不套类型 */
 // 画图·选择里点中谁（6C-1b §1）：灯、点 → 线、墙 → 图块 → 面（小的在前）。要素走真实写入路径。
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'

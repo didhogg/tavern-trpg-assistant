@@ -25,21 +25,50 @@ export function createSheet(stage: Stage, zIndex: number): Sheet {
   marks.style.cssText = 'position:absolute;left:0;top:0'
   svg.append(g); box.append(svg, marks)
   let items: Item[] = [], base: Screen | null = null
-  // 小数留一位：路径短一点，屏幕上看不出差别
-  const r1 = (v: number): number => Math.round(v * 10) / 10
-  const layer = domLayer(box, zIndex, (s) => {
-    if (!base || base.k !== s.k || Math.abs(s.ox - base.ox) > 4000 || Math.abs(s.oy - base.oy) > 4000) { base = s; for (const i of items) i.place((p) => ({ x: s.ox + p.x * s.k, y: s.oy + p.y * s.k }), s.k) }
-    const dx = s.ox - base.ox, dy = s.oy - base.oy
+  // 任何一帧都不许有没形状的元素（6C-1b §2）：加的时候就按当前画面写好；清掉的先留着，同一种的下一条接着用，这一轮没用上的才拿走
+  const spare = new Map<string, SVGElement[]>()
+  let sweeping = false
+  const onto = (s: Screen) => (p: Pt): Pt => ({ x: s.ox + p.x * s.k, y: s.oy + p.y * s.k })
+  const stale = (s: Screen): boolean => !base || base.k !== s.k || Math.abs(s.ox - base.ox) > 4000 || Math.abs(s.oy - base.oy) > 4000
+  function settle(s: Screen): void {
+    if (stale(s)) { base = s; for (const i of items) i.place(onto(s), s.k) }
+    const dx = s.ox - base!.ox, dy = s.oy - base!.oy
     g.setAttribute('transform', `translate(${dx} ${dy})`)
     marks.style.transform = `translate(${dx}px, ${dy}px)`
-  })
+  }
+  // 小数留一位：路径短一点，屏幕上看不出差别
+  const r1 = (v: number): number => Math.round(v * 10) / 10
+  const layer = domLayer(box, zIndex, settle)
   stage.map.addLayer(layer)
-  const add = (i: Item): void => { items.push(i); base = null; layer.changed() }
-  const shape = (tag: 'path' | 'circle', cls: string, css: Css = {}): SVGElement => { const el = document.createElementNS(NS, tag); el.setAttribute('class', cls); for (const [k, v] of Object.entries(css)) el.style.setProperty(k, v); g.append(el); return el }
+  function add(i: Item): void {
+    items.push(i)
+    const s = stage.screen()
+    if (stale(s)) settle(s)
+    else i.place(onto(base!), base!.k)
+    layer.changed()
+  }
+  const keys = new WeakMap<SVGElement, string>()
+  function shape(tag: 'path' | 'circle', cls: string, css: Css = {}): SVGElement {
+    const key = `${tag} ${cls}`
+    let el = spare.get(key)?.shift()
+    if (el) el.removeAttribute('style')
+    else { el = document.createElementNS(NS, tag); el.setAttribute('class', cls); keys.set(el, key) }
+    for (const [k, v] of Object.entries(css)) el.style.setProperty(k, v)
+    g.append(el) // 挪到最后：先后照画的次序
+    return el
+  }
   const d = (pts: readonly Pt[], at: (p: Pt) => Pt): string => pts.map((p, i) => { const q = at(p); return `${i ? 'L' : 'M'}${r1(q.x)} ${r1(q.y)}` }).join('')
   const round = (el: SVGElement, p: Pt, r: (k: number) => number): void => add({ place: (at, k) => { const q = at(p); el.setAttribute('cx', String(q.x)); el.setAttribute('cy', String(q.y)); el.setAttribute('r', String(r(k))) } })
   return {
-    clear() { if (!items.length) return; items = []; g.replaceChildren(); marks.replaceChildren(); layer.changed() },
+    clear() {
+      if (!items.length) return
+      items = []
+      spare.clear()
+      for (const el of Array.from(g.children) as SVGElement[]) { const key = keys.get(el)!, list = spare.get(key); if (list) list.push(el); else spare.set(key, [el]) }
+      marks.replaceChildren()
+      if (!sweeping) { sweeping = true; queueMicrotask(() => { sweeping = false; for (const list of spare.values()) for (const el of list) el.remove(); spare.clear() }) }
+      layer.changed()
+    },
     line(pts, cls, css) { const el = shape('path', cls, { fill: 'none', ...css }); add({ place: (at) => el.setAttribute('d', d(pts, at)) }) },
     area(rings, cls, css) { const el = shape('path', cls, css); el.setAttribute('fill-rule', 'evenodd'); add({ place: (at) => el.setAttribute('d', rings.map((r) => `${d(r, at)}Z`).join('')) }) },
     dot(p, r, cls, css) { round(shape('circle', cls, css), p, () => r) },
