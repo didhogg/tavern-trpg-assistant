@@ -288,4 +288,3 @@
 .av-studio__zoom input { flex: 1; min-width: 0; }
 .av-studio__row .trpg-input { width: auto; }
 .av-studio__foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
-.av-studio__also { display: flex; align-items: center; gap: var(--sp-1); margin-right: auto; }

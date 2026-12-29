@@ -64,7 +64,7 @@ export function placeSource(ref: KeyInfo | PlaceRef | null | undefined, o: { kee
   if (ref.kind === 'actor') {
     const name = o.name ?? tokens.personName(ref.actor)
     if (!name || !tokens.personAlive(ref.actor)) return null
-    return { label: name, get size() { return Number(findPersonToken(map.wholeMap, ref.actor)?.token.width ?? 1) }, run: (at: Pt, snap: boolean) => tokens.placePerson(ref.actor, at, snap, !o.keep) }
+    return { label: name, get size() { return Number(findPersonToken(map.wholeMap, ref.actor)?.token.width ?? tokens.wornBy(ref.actor).width ?? 1) }, run: (at: Pt, snap: boolean) => tokens.placePerson(ref.actor, at, snap, !o.keep) }
   }
   if (ref.kind !== 'entry' || !tokens.specs?.entries.some((e) => e.prop === ref.prop)) return null
   const entry = { set: ref.set, prop: ref.prop, hash: ref.hash }

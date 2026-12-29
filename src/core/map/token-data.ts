@@ -148,7 +148,7 @@ export function withFace<T extends object>(token: T, src: string): T {
   return withTokenFlags(out, { appearance: { ...appearance, base: { ...base, texture: put(base.texture) } } }) as T
 }
 /** 人物没了那一刻记下的：状态、名字、头像。 */
-export interface GonePerson { state: TokenRuntime; name?: string; src?: string }
+export interface GonePerson { state: TokenRuntime; name?: string; src?: string; /** 他身上记的棋子样子（没设过 = 空对象）；不认识这个人 = 不给。 */ look?: TokenAppearance }
 /** 一枚棋子脱开人物：血量状态记到自己身上，名字和脸留着。 */
 export function independent(token: TokenDoc, person: GonePerson): TokenDoc {
   const out = detached(token, person.state)

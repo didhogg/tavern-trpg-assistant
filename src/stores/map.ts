@@ -107,9 +107,10 @@ import { resolveSceneObject, type ResolvedObject } from '../core/map/scene-objec
 import type { FeatureHit } from './map-sources'
 import { readNoteLinks } from '../core/map/note-links'
 import { OBJECT_KEYS, embeddedIndex, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
-import { applyLinkPatch, freePersons, independent, type LinkPatch } from '../core/map/token-data'
+import { applyLinkPatch, freePersons, independent, type LinkPatch, tokenFlags } from '../core/map/token-data'
 import { personOf } from '../core/map/party-effective'
 import { settleLostPeople, type GonePerson } from '../core/map/token-gone'
+import { wearLook, wearMap } from '../core/map/token-wear'
 import { isTrashed, useRosterStore } from './roster'
 import { useMapTokensStore } from './map-tokens'
 import { emptyHistory, groupOf, pushStep, redoStep, rewriteHistory, splitsOf, undoStep, type DrawHistory, type DrawStep, type DrawTarget } from '../core/map/draw-history'
@@ -183,7 +184,13 @@ export const useMapStore = defineStore('map', () => {
   // 浏览旧图不写存档，第一次地图改动才一起落盘。
   const converted = computed(() => Array.isArray(sourceLayers.value) && (sourceJournal.value === undefined || Array.isArray(sourceJournal.value))
     ? collectNotes(sourceLayers.value, sourceJournal.value ?? []) : null)
-  const raw = computed(() => converted.value ? { ...composed.value, ...converted.value } : composed.value)
+  // 有人物卡的棋子，样子从人物身上现取（core/map/token-wear.ts）：画布、各栏、占地、碰撞读到的是同一份
+  const looksKey = computed(() => JSON.stringify(((campaign.workspace?.data.kernel as { actors?: Array<{ id: string; doc?: { flags?: { 'tavern-trpg'?: { token?: unknown } } } }> } | undefined)?.actors ?? []).map((a) => [a.id, a.doc?.flags?.['tavern-trpg']?.token ?? {}])))
+  const looks = computed(() => new Map(JSON.parse(looksKey.value) as Array<[string, Record<string, unknown>]>))
+  const raw = computed(() => {
+    const block = converted.value ? { ...composed.value, ...converted.value } : composed.value
+    return block && space.value === 'campaign' ? wearMap(block as Record<string, unknown>, looks.value) as typeof block : block
+  })
   const featureNotes = computed(() => noteIndex(converted.value?.journal ?? []))
   const read = computed(() => readMap(raw.value))
   const view = computed(() => read.value.view)
@@ -2341,7 +2348,13 @@ export const useMapStore = defineStore('map', () => {
   /** 1 个人物 1 枚棋子，撤销和重做也一样（core/map/token-data.ts freePersons）。 */
   function guardPersons<T extends { scene: string; id: string; token: Record<string, unknown> | null }>(incoming: ReadonlyArray<T>, party?: PartyPatch): T[] {
     const tokens = useMapTokensStore()
-    const out = freePersons(party ? applyParty(raw.value as Record<string, unknown>, party) : raw.value, incoming, tokens.personAlive, tokens.goneFor)
+    // 带着已经没了的人回来的旧棋子：先换上他当时的样子，脱开以后图和占格才不丢
+    const worn = incoming.map((c) => {
+      const id = c.token ? tokenFlags(c.token).personId : undefined, look = id && !tokens.personAlive(id) ? tokens.goneFor(id).look : undefined
+      const scene = look ? byId.value.get(c.scene) : undefined
+      return look ? { ...c, token: wearLook(c.token!, look, scene ? gridOf(scene as never) : null) as T['token'] } : c
+    })
+    const out = freePersons(party ? applyParty(raw.value as Record<string, unknown>, party) : raw.value, worn, tokens.personAlive, tokens.goneFor)
     if (out.dropped.length) useToastStore().info('原来的人物已经不在（或已另有棋子），这枚按独立棋子处理')
     return incoming.map((c, i) => ({ ...c, token: out.tokens[i] as T['token'] }))
   }

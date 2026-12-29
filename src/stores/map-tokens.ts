@@ -35,6 +35,14 @@ type Row = Record<string, unknown>
 export type HpChange = { delta?: number; value?: number; max?: number; temp?: number; damage?: number; heal?: number }
 interface SheetHp { attributes?: { hp?: { value?: number | null; max?: number | null; effectiveMax?: number | null; temp?: number | null } } }
 const withoutBase = (appearance: TokenAppearance | undefined): TokenAppearance => { const { base: _b, ...rest } = appearance ?? {}; return rest }
+/** 存到人物身上的样子：默认值不写，格式固定（好比对有没有变）。 */
+function tidyLook(d: TokenAppearance): TokenAppearance {
+  const v = d.view
+  return {
+    ...(d.src ? { src: d.src } : {}), ...(d.shape && d.shape !== 'round' ? { shape: d.shape } : {}), ...(d.ring ? { ring: d.ring } : {}), ...(d.back ? { back: d.back } : {}),
+    ...(v && (v.x || v.y || v.scale !== 1) ? { view: v } : {}), ...((d.width ?? 1) !== 1 ? { width: d.width } : {}), ...((d.height ?? 1) !== 1 ? { height: d.height } : {}),
+  }
+}
 type Actor = { id: string; name?: string; adjustments?: Record<string, unknown>; doc?: { img?: unknown; flags?: { 'tavern-trpg'?: { token?: TokenAppearance } } } }
 export interface TokenHp { value: number; max: number; temp: number }
 export interface Point { x: number; y: number }
@@ -57,6 +65,14 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   const nameOf = (token: unknown): string => shownTokenName(token, personName)
   // ───────── 样子（token-look.ts） ─────────
   const avatarOf = (actorId: string): string => usableImage(actorsNow()?.find((a) => a.id === actorId)?.doc?.img ?? rowOf(actorId)?.img)
+  /** 人物身上记的棋子样子；没设过 = 空对象（跟着头像）。 */
+  const wornBy = (actorId: string): TokenAppearance => withoutBase(actorsNow()?.find((a) => a.id === actorId)?.doc?.flags?.['tavern-trpg']?.token)
+  /** 写人物棋子样子的唯一入口（null = 恢复默认）：人物开没开着都能写，走改生命那条路，一步撤销。 */
+  async function setPersonLook(actorId: string, look: TokenAppearance | null, label = '已换棋子图'): Promise<boolean> {
+    const next = look ? tidyLook(look) : {}
+    if (JSON.stringify(next) === JSON.stringify(tidyLook(wornBy(actorId)))) return true
+    return useStatusService().apply(actorId, label, [{ kind: 'set', path: DEFAULT_TOKEN_FLAG, remove: true }, ...(Object.keys(next).length ? [{ kind: 'set' as const, path: DEFAULT_TOKEN_FLAG, value: next }] : [])])
+  }
   const lookOf = (token: TokenDoc): TokenLook => { const id = tokenFlags(token).personId; return tokenLook({ ...token, name: nameOf(token) }, id ? avatarOf(id) : null) }
   /** 名册里的人：图上有他的棋子照那一枚，没有照他的默认棋子图和头像。 */
   function personLook(actorId: string): TokenLook {
@@ -78,7 +94,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   function personThen(actorId: string, before: readonly Actor[] | undefined): GonePerson {
     const actor = before?.find((a) => a.id === actorId) ?? actorsNow()?.find((a) => a.id === actorId), row = rowOf(actorId)
     const src = usableImage(actor?.doc?.img ?? row?.img)
-    return { state: runtimeOfPerson(actor, lineOf(row)), ...(actor?.name || row?.name ? { name: actor?.name || row!.name } : {}), ...(src ? { src } : {}) }
+    return { state: runtimeOfPerson(actor, lineOf(row)), ...(actor?.name || row?.name ? { name: actor?.name || row!.name } : {}), ...(src ? { src } : {}), ...(actor ? { look: withoutBase(actor.doc?.flags?.['tavern-trpg']?.token) } : {}) }
   }
   const goneFor = (actorId: string): GonePerson => goneMap().get(actorId) ?? personThen(actorId, undefined)
   /**
@@ -163,15 +179,6 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   }
 
   // ───────── 放到图上 ─────────
-  /** 人物的默认棋子样子（头像与 Token 窗口存的）；没设过就用头像套圆框。 */
-  async function personAppearance(actorId: string): Promise<{ appearance: TokenAppearance; src: string; width?: number; height?: number }> {
-    const key = campaign.owner?.ownerKey
-    const out = key ? await app.svc().backend.people.sheet(key, actorId, { kind: 'page', parts: [] }) : null
-    const flags = out?.status === 'complete' ? (out.result as unknown as { flags?: { 'tavern-trpg'?: { token?: TokenAppearance } } }).flags : undefined
-    const own = flags?.['tavern-trpg']?.token ?? {}
-    const { src, width, height, ...appearance } = own
-    return { appearance, src: src ?? '', ...(width ? { width } : {}), ...(height ? { height } : {}) }
-  }
   const dispositionOf = (actorId: string): number => ({ party: 1, npc: 0, enemy: -1 })[rowOf(actorId)?.category ?? 'npc'] ?? 0
 
   /** 名册人物：图上已经有 = 搬过来（同一枚），没有才新建。交回棋子编号。 */
@@ -205,10 +212,10 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     if (open) map.openThing(`tokens:${id}`)
     return id
   }
-  /** 给人物做一枚新棋子（位置另定）。 */
+  /** 给人物做一枚新棋子（位置另定）：样子不抄，只带现在的占格好摆位置。 */
   async function freshPerson(actorId: string): Promise<TokenDoc> {
-    const { appearance, src, width = 1, height = 1 } = await personAppearance(actorId)
-    return newToken({ id: docId(), name: personName(actorId) ?? '人物', x: 0, y: 0, width, height, src, disposition: dispositionOf(actorId), flags: { personId: actorId, appearance } })
+    const { width = 1, height = 1 } = wornBy(actorId)
+    return newToken({ id: docId(), name: personName(actorId) ?? '人物', x: 0, y: 0, width, height, disposition: dispositionOf(actorId), flags: { personId: actorId } })
   }
 
   // ───────── 队伍 ─────────
@@ -326,7 +333,10 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     const centre = { x: Number(t.x) - frame.x + box.width / 2, y: Number(t.y) - frame.y + box.height / 2 }
     return { width: size, height: size, ...placeAt(scene, centre, { ...boxOf(t), width: size, height: size }, false) }
   }
-  const resize = (scene: string, id: string, size: number): Promise<boolean> => setOfficial(scene, id, '已改占格', sizeFields(scene, must(scene, id), size))
+  const resize = (scene: string, id: string, size: number): Promise<boolean> => {
+    const t = must(scene, id), person = tokenFlags(t).personId
+    return person ? setPersonLook(person, { ...wornBy(person), width: size, height: size }, '已改占格') : setOfficial(scene, id, '已改占格', sizeFields(scene, t, size))
+  }
   /**
    * 换皮：样子、图、占格一次写完，一步撤销；中心不动。
    * face = 形状、框色、底色、取景（不给 = 没选过框：导入的棋子保持不加框）；src = 单独设的图（'' = 不单独设）；size 不给 = 占格不动。
@@ -335,6 +345,11 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   const setTurns = (scene: string, id: string, on: boolean): Promise<boolean> => setFlags(scene, id, on ? '图片跟着朝向转' : '图片保持正的', { turnSet: true }, { lockRotation: !on })
   function applyLook(scene: string, id: string, change: { face?: TokenAppearance; src: string; size?: number }): Promise<boolean> {
     const t = must(scene, id), flags = tokenFlags(t), had = withoutBase(flags.appearance)
+    if (flags.personId) {
+      // 有人物卡的：改的是人物身上那一份
+      const { src: _s, shape: _h, ring: _r, back: _b, view: _v, ...box } = wornBy(flags.personId), face = change.face ?? had
+      return setPersonLook(flags.personId, { ...box, ...face, src: change.src, ...(change.size !== undefined ? { width: change.size, height: change.size } : {}) })
+    }
     const texture = (t.texture ?? {}) as Row, src = ownImage(t)
     const resized = change.size !== undefined && (change.size !== Number(t.width ?? 1) || change.size !== Number(t.height ?? 1)) ? sizeFields(scene, t, change.size) : {}
     const restyled = change.src !== src || (change.face !== undefined && (flags.appearance === undefined || JSON.stringify(change.face) !== JSON.stringify(had)))
@@ -349,7 +364,8 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   }
   /** 恢复默认：把改样子之前的图和框原样放回；没改过的不写。占格不跟着变（同时改了占格的给 size，还是一步）。 */
   function restoreLook(scene: string, id: string, size?: number): Promise<boolean> {
-    const t = must(scene, id), base = tokenFlags(t).appearance?.base
+    const t = must(scene, id), base = tokenFlags(t).appearance?.base, person = tokenFlags(t).personId
+    if (person) return setPersonLook(person, null, '已恢复默认样子')
     const resized = size !== undefined && (size !== Number(t.width ?? 1) || size !== Number(t.height ?? 1)) ? sizeFields(scene, t, size) : {}
     if (!base) return Object.keys(resized).length ? setOfficial(scene, id, '已改占格', resized) : Promise.resolve(true)
     return update(scene, id, '已恢复默认样子', (now) => {
@@ -484,9 +500,9 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     return [
       { kind: 'set', path: 'name', value: name },
       ...editsOfRuntime(flags.runtime ?? {}),
-      ...(flags.appearance || src ? [{ kind: 'set' as const, path: DEFAULT_TOKEN_FLAG, value: { ...withoutBase(flags.appearance), ...(src ? { src } : {}), width: Number(t.width ?? 1), height: Number(t.height ?? 1) } }] : []),
+      ...(flags.appearance || src || Number(t.width ?? 1) !== 1 || Number(t.height ?? 1) !== 1 ? [{ kind: 'set' as const, path: DEFAULT_TOKEN_FLAG, value: tidyLook({ ...(flags.appearance ? withoutBase(flags.appearance) : src ? { shape: 'none' as const } : {}), ...(src ? { src } : {}), width: Number(t.width ?? 1), height: Number(t.height ?? 1) }) }] : []),
     ]
   }
 
-  return { entryFacts, applyLook, restoreLook, lookOf, personLook, avatarOf, personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, goneFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, setTurns, hpOf, speedOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
+  return { setPersonLook, wornBy, entryFacts, applyLook, restoreLook, lookOf, personLook, avatarOf, personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, goneFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, setTurns, hpOf, speedOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
 })

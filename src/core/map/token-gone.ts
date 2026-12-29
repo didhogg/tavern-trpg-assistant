@@ -2,6 +2,8 @@
 import { mapBlockOf } from './data'
 import { applyParty, takeOut } from './party-effective'
 import { independent, tokenFlags, type GonePerson, type TokenDoc } from './token-data'
+import { gridOf } from './grid'
+import { wearLook } from './token-wear'
 export { independent, type GonePerson }
 
 type Row = Record<string, unknown>
@@ -12,6 +14,8 @@ const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.filter(isRow) : [])
 export function settleLostPeople(map: Row, gone: (personId: string) => GonePerson | null): { map: Row; changed: boolean } {
   const block = mapBlockOf(map).block as unknown as Row
   const lost = (t: Row): boolean => { const id = tokenFlags(t).personId; return !!id && !!gone(id) }
+  // 脱开人物之前先把他身上的样子整份写回棋子
+  const free = (t: TokenDoc, scene: Row): TokenDoc => { const person = gone(tokenFlags(t).personId!)!; return independent(person.look ? wearLook(t, person.look, gridOf(scene)) : t, person) }
   const stowed = rows(block.positions).flatMap((p) => rows(p.folded)).filter(lost).map((t) => tokenFlags(t).personId!)
   if (!stowed.length && !rows(block.scenes).some((s) => rows(s.tokens).some(lost))) return { map, changed: false }
   let next: Row = map
@@ -23,6 +27,6 @@ export function settleLostPeople(map: Row, gone: (personId: string) => GonePerso
   }
   return {
     changed: true,
-    map: { ...next, scenes: rows(next.scenes).map((s) => (rows(s.tokens).some(lost) ? { ...s, tokens: rows(s.tokens).map((t) => (lost(t) ? independent(t as TokenDoc, gone(tokenFlags(t).personId!)!) : t)) } : s)) },
+    map: { ...next, scenes: rows(next.scenes).map((s) => (rows(s.tokens).some(lost) ? { ...s, tokens: rows(s.tokens).map((t) => (lost(t) ? free(t as TokenDoc, s) : t)) } : s)) },
   }
 }

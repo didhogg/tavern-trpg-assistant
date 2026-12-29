@@ -1,12 +1,12 @@
 <script setup lang="ts">
-// 头像与 Token 窗口（P8-6A §5.6）。人物页开：两个页签，Token 页存成这个人的默认棋子图（flags.tavern-trpg.token）。
-// 地图上点棋子头像开：只有 Token 页，只改那一枚。存的是原图加取景参数，动图照样动。
+// 头像与 Token 窗口（P8-6A §5.6）。人物页开：两个页签，Token 页改这个人的棋子样子（flags.tavern-trpg.token，人物和图上是同一份）。
+// 地图上点棋子头像开：只有 Token 页；有人物卡的改的是同一份，没有的只改那一枚。存的是原图加取景参数，动图照样动。
 import { computed, markRaw, ref, watch } from 'vue'
-import { findPersonToken, tokenFlags, type TokenAppearance } from '../../../core/map/token-data'
+import { tokenFlags, type TokenAppearance } from '../../../core/map/token-data'
 import type { Picked } from '../../../core/assets/center'
 import { useAppStore } from '../../../stores/app'
 import { useMapStore } from '../../../stores/map'
-import { DEFAULT_TOKEN_FLAG, useMapTokensStore } from '../../../stores/map-tokens'
+import { useMapTokensStore } from '../../../stores/map-tokens'
 import { useModalStore } from '../../../stores/modal'
 import { usePersonStore } from '../../../stores/person'
 import AssetPickerPage from '../../assets/AssetPickerPage.vue'
@@ -59,7 +59,7 @@ const reset = (): void => { restoring.value = false; draft.value = structuredClo
 watch(() => JSON.stringify(saved.value), reset, { immediate: true })
 const name = computed(() => (onToken ? tokens.nameOf(spot.value?.token) : String(person.sheet?.name ?? '')))
 /** 这枚棋子有没有框这一格：没有 = 导入原件照原图，动了形状、框色、底色、取景才写上。 */
-const framedBefore = computed(() => !onToken || (restoring.value ? !!saved.value.base?.appearance : !!tokenFlags(spot.value?.token).appearance))
+const framedBefore = computed(() => !onToken || !!tokenFlags(spot.value?.token).personId || (restoring.value ? !!saved.value.base?.appearance : !!tokenFlags(spot.value?.token).appearance))
 const touched = computed(() => [draft.value.shape, draft.value.ring, draft.value.back, draft.value.view].some((v) => v !== undefined))
 /** 预览和地图同一个函数（token-look.ts）。 */
 const look = computed(() => {
@@ -86,6 +86,7 @@ async function usePicked(p: Picked): Promise<void> {
 /** 点了「恢复默认」：图上的棋子 = 放回改之前的样子（保存时生效，占格不动）；人物的默认棋子图 = 清掉。 */
 function restoreDefault(): void {
   if (!onToken) { draft.value = {}; return }
+  if (tokenFlags(spot.value?.token).personId) { draft.value = {}; restoring.value = true; return }
   const base = saved.value.base
   if (!base) { reset(); return }
   const src = base.texture?.src, { width, height } = draft.value
@@ -127,8 +128,6 @@ function useLink(): void {
 }
 const RINGS = [{ value: '#4f9d5d', label: '绿' }, { value: '#c9574b', label: '红' }, { value: '#c9a13b', label: '黄' }, { value: '#4a7fb5', label: '蓝' }, { value: '#e8e4da', label: '白' }]
 
-const onMap = computed(() => (!onToken && person.id ? findPersonToken(map.wholeMap, person.id) : null))
-const alsoMap = ref(false)
 /** 存进去的样子：默认值不写。 */
 function clean(): TokenAppearance {
   const d = draft.value, v = d.view
@@ -137,9 +136,9 @@ function clean(): TokenAppearance {
     ...(v && (v.x || v.y || v.scale !== 1) ? { view: v } : {}), ...((d.width ?? 1) !== 1 ? { width: d.width } : {}), ...((d.height ?? 1) !== 1 ? { height: d.height } : {}),
   }
 }
-/** 把这份样子套到图上的一枚上：一次写入（map-tokens applyLook）。占格没改就不动（1×2 这样的导入棋子不会被改成方的）。 */
+/** 把这份样子套到图上的一枚上（map-tokens applyLook）：有人物卡的写到人物，没有的写到这一枚。占格没改就不动。 */
 function applyTo(scene: string, id: string, look: TokenAppearance, framed: boolean): Promise<boolean> {
-  const { width, height: _h, src, base: _b, ...face } = look, resized = !onToken || (width ?? 1) !== (saved.value.width ?? 1)
+  const { width, height: _h, src, base: _b, ...face } = look, resized = (width ?? 1) !== (saved.value.width ?? 1)
   return tokens.applyLook(scene, id, { ...(framed ? { face } : {}), src: src ?? '', ...(resized ? { size: width ?? 1 } : {}) })
 }
 async function save(): Promise<void> {
@@ -154,10 +153,7 @@ async function save(): Promise<void> {
       if (done) modal.done()
       return
     }
-    const ok = await person.edit('改了默认棋子图', [{ kind: 'set', path: DEFAULT_TOKEN_FLAG, remove: true }, ...(Object.keys(look).length ? [{ kind: 'set' as const, path: DEFAULT_TOKEN_FLAG, value: look }] : [])])
-    if (!ok) { failed.value = '没存成，见上方提示'; return }
-    const there = onMap.value
-    if (alsoMap.value && there && !there.folded) await applyTo(there.scene, there.token._id, look, true)
+    if (!person.id || !(await tokens.setPersonLook(person.id, look, '改了棋子图'))) { failed.value = '没存成，见上方提示'; return }
     modal.done()
   } finally { busy.value = false }
 }
@@ -208,7 +204,6 @@ async function save(): Promise<void> {
       </div>
       <p v-if="failed" role="alert">{{ failed }}</p>
       <footer class="av-studio__foot">
-        <label v-if="onMap" class="av-studio__also"><input v-model="alsoMap" type="checkbox" data-testid="token-studio-also">图上的棋子也换</label>
         <button type="button" class="trpg-btn trpg-btn--quiet" @click="modal.done()">取消</button>
         <button type="button" class="trpg-btn trpg-btn--primary" :disabled="ro || busy" data-testid="token-studio-save" @click="save">保存</button>
       </footer>

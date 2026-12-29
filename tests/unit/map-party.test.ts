@@ -64,7 +64,7 @@ describe('队伍的不变量', () => {
     const t = await placed()
     await twoUpstairs(t)
     const [first] = t.on(A)
-    await t.tokens.setOfficial(A, first._id, null, { rotation: 90, width: 2, height: 2 })
+    await t.tokens.setOfficial(A, first._id, null, { rotation: 90 }) // 占格归人物身上，不在这里改
     const upstairs = spotOf(t.on(A).filter((x) => x.level === L2))
     expect(await t.tokens.foldTeam(PARTY)).toBe(true)
     expect(t.state().folded).toHaveLength(2)
@@ -72,7 +72,7 @@ describe('队伍的不变量', () => {
     expect(t.who()).toEqual(IDS)
     expect(await t.tokens.unfoldTeam(PARTY)).toBe(true)
     const back = t.on(A).find((x) => x._id === first._id)
-    expect([back.rotation, back.width, back.level]).toEqual([90, 2, L1])
+    expect([back.rotation, back.level]).toEqual([90, L1])
     expect(spotOf(t.on(A).filter((x) => x.level === L2))).toEqual(upstairs)
   })
   it('标记在别处时不能收拢本层', async () => {
