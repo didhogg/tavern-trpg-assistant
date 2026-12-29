@@ -18,7 +18,7 @@ import { COLUMNS, DETAIL_ACTIVITIES, GROW_COL, ROW_ACTIONS, columnsFor, gridOf, 
 import { flatRows, floatPinned, pinsOf, reorderEdits, type DocGroup, type DocRow, type DocSubGroup } from './rows'
 import { foldAll, isGroupFolded, isSubFolded, revealMatches as revealFoldMatches, subFoldKey, toggleFold, type FoldState } from './bag-fold'
 import { canOpenLibrary, isContainer, isUnidentified } from './bag-rules'
-import { bagIcon, bagIconTitle, subtitleUnder } from './bag-display'
+import { bagIcon, bagIconTitle, subtitleDedup } from './bag-display'
 import { containerCoinRows } from './bag-container'
 import { useItemMenu } from './item-menu'
 import { hasCard, kindPhrase } from '../item-card-spec'
@@ -307,6 +307,25 @@ interface EntryBox { kind: 'box'; key: string; box: 'head' | 'empty' | 'foot'; r
 interface EntrySub { kind: 'sub'; key: string; sub: DocSubGroup; collapsed: boolean; ids: string[] }
 type Entry = EntryRow | EntrySub | EntryBox
 const boxInset = (indent: number): Record<string, string> => ({ paddingLeft: `calc(var(--sp-3) + ${(indent + 1) * 1.25}rem)` })
+/** 名字下小字去重（§7 规则 4）：按行所在组、细分类 / 行动页小标题、以及本页有的时间 / 成分 / 恢复栏文字去掉重复。 */
+function rowSubtitle(r: DocRow, g: DocGroup, depth: number, subLabel?: string): string {
+  const colsHere = cols(g, depth)
+  const labels = (r.labels ?? {}) as Record<string, unknown>
+  const ctx = (r.ctx ?? {}) as Record<string, unknown>
+  const origins: string[] = []
+  if (g.source?.name) origins.push(g.source.name)
+  if (r.subHeader) origins.push(...String(r.subHeader).split(/[•·]/).map((x) => x.trim()).filter(Boolean))
+  const time = colsHere.includes('time') ? String(labels.activation ?? '') : ''
+  const comp = labels.components as { vsm?: unknown; all?: Array<{ abbr?: unknown }> } | undefined
+  const components = colsHere.includes('components')
+    ? String(comp?.vsm ?? (Array.isArray(comp?.all) ? comp.all.map((x) => String(x?.abbr ?? '')).join('、') : ''))
+    : ''
+  const rec = ctx.recovery
+  const recovery = colsHere.includes('recovery')
+    ? (Array.isArray(rec) && rec.length ? rec.map(String).join('、') : String(labels.recovery ?? ''))
+    : ''
+  return subtitleDedup(r.subtitle, { group: g.label, ...(subLabel ? { sub: subLabel } : {}), origins, time, components, recovery })
+}
 const entriesOf = (g: DocGroup): Entry[] => {
   const out: Entry[] = []
   let lastSub = ''
@@ -335,11 +354,11 @@ const entriesOf = (g: DocGroup): Entry[] => {
       out.push({ kind: 'sub', key: `sub:${sk}`, sub, collapsed, ids: flatRows(sub.rows).map((r) => r.id) })
       if (!collapsed) {
         const scope = `${g.key}::${sub.key}`
-        walk(sub.rows.map((r) => ({ ...r, subtitle: subtitleUnder(r.subtitle, sub.label) })), 0, 0, scope, null) // 不缩进：和「按类型」同一个位置
+        walk(sub.rows.map((r) => ({ ...r, subtitle: rowSubtitle(r, g, 0, sub.label) })), 0, 0, scope, null) // 不缩进：和「按类型」同一个位置
       }
     }
   } else {
-    walk(g.rows, 0, 0, g.key, null)
+    walk(g.rows.map((r) => ({ ...r, subtitle: rowSubtitle(r, g, 0) })), 0, 0, g.key, null)
   }
   return out
 }
@@ -461,7 +480,7 @@ function concealedDescription(r: DocRow): string {
               <span v-if="nameCapacity(e.r, grp)" class="dt-name-cap" data-testid="ps-name-cap"><Cell col="capacity" :row="e.r" :domain="domain" @quick-roll="emit('quickRoll', e.r, $event)" /></span>
             </div>
             </div>
-            <span v-for="k in cols(grp, e.r.depth)" :key="k" class="dt-cell" :data-col="k"><Cell :col="k" :row="e.r" :domain="domain" :fold-zero-dice="foldZeroDice" :blank-empty="mixedBlank(grp)" @quick-roll="emit('quickRoll', e.r, $event)" /></span>
+            <span v-for="k in cols(grp, e.r.depth)" :key="k" class="dt-cell" :data-col="k"><Cell :col="k" :row="e.r" :domain="domain" :fold-zero-dice="foldZeroDice" :blank-empty="mixedBlank(grp)" :has-recovery-col="cols(grp, e.r.depth).includes('recovery')" @quick-roll="emit('quickRoll', e.r, $event)" /></span>
             <span class="dt-acts">
               <template v-for="a in actsFor(grp)" :key="a">
                 <template v-if="a !== 'menu' && shown(e.r, a)">

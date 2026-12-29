@@ -265,8 +265,13 @@ export class KernelPeople {
   restOptions(ownerKey: string, actorId: string, kind: RestKind) { return readRestOptions({ saves: this.deps.saves, runtime: this.deps.runtime, call: (k, fn, ...args) => this.call(k, fn, ...args) }, ownerKey, actorId, kind) }
   /** 大操作先预览：小窗执行，交回结果 + 存档前后对照；之后 confirm 写入或 cancel 退回。fn = rest / levelUpApply / useItem / cast … */
   async attempt(ownerKey: string, actorId: string, fn: string, ...args: unknown[]) {
-    const outcome = await this.call(ownerKey, fn, ...args)
+    let outcome = await this.call(ownerKey, fn, ...args)
     const changes = (outcome.changes ?? []) as KernelChange[]
+    // 行动向导两步（准备 / 整机）里标了来路的文字（物品中文名）过唯一显示出口；其余命令原样交回
+    if ((fn === 'workflowPrepare' || fn === 'actionRun') && executed(outcome.status)) {
+      const shown = await (await this.deps.runtime.displayFor(ownerKey, [])).show(outcome.result)
+      outcome = { ...outcome, result: shown.value }
+    }
     const preview = changes.length ? await this.deps.saves.preview(ownerKey, changes) : null
     return { outcome, changes, preview, actorId }
   }

@@ -43,7 +43,7 @@ function fill(p: 'dawn' | 'dusk') {
       <span>本次经过</span>
       <span v-for="p in ALL_PERIODS" :key="p" class="rest-period">
         <label><input type="checkbox" :checked="periods.includes(p)" :disabled="disabled" @change="setPeriod(p, ($event.target as HTMLInputElement).checked)">{{ periodNames[p] }}</label>
-        <small v-if="available.includes(p)" class="rest-period-tag">有待充能</small>
+        <small v-if="available.includes(p)" class="rest-period-tag">有次数要恢复</small>
       </span>
     </div>
     <div class="rest-fields rest-times">

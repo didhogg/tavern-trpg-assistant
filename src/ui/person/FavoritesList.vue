@@ -19,6 +19,15 @@ const person = usePersonStore()
 const ro = computed(() => person.readOnly)
 const rows = computed<any[]>(() => (person.sheet?.view?.parts?.sidebar?.favorites ?? []) as any[])
 const plain = (t: unknown): string => String(t ?? '').replace(/&bull;/g, '·').replace(/<[^>]+>/g, '').trim()
+/** 次数栏（§7）：喝掉就没的（single）不写 1 / 1；附带法术这行不写法杖剩余（悬停能看到）。 */
+function showFavUses(f: any): boolean {
+  if (!f.uses?.max) return false
+  const ctx = ctxOf(f)
+  if (ctx?.single === true) return false
+  const it = itemOf(f)
+  if (it?.type === 'spell' && it?.system?.linkedActivity) return false
+  return true
+}
 
 function setUses(f: any, v: number): void {
   const max = Number(f.uses?.max ?? 0)
@@ -85,7 +94,7 @@ function favUse(f: any): { costs: any[]; showPrice: boolean; recovery: string[] 
       </span>
       <span class="ps-fav-val">
         <span v-if="f.type === 'item' && f.itemId && f.quantity !== undefined && f.quantity !== null" class="ps-fav-qty"><small>数量</small><NumIn :value="Number(f.quantity)" :label="`${plain(f.title)}数量`" step :disabled="ro" data-testid="ps-fav-qty" @set="(v) => setQty(f, v)" /></span>
-        <span v-if="f.uses?.max" class="ps-uses"><NumIn :value="Number(f.uses.value ?? 0)" :max="Number(f.uses.max)" :label="`${plain(f.title)}剩余`" :disabled="ro" @set="(v) => setUses(f, v)" /><small>/ {{ f.uses.max }}</small></span>
+        <span v-if="showFavUses(f)" class="ps-uses" :title="Array.isArray(ctxOf(f)?.recovery) && ctxOf(f).recovery.length ? ctxOf(f).recovery.join('、') : undefined"><NumIn :value="Number(f.uses.value ?? 0)" :max="Number(f.uses.max)" :label="`${plain(f.title)}剩余`" :disabled="ro" @set="(v) => setUses(f, v)" /><small>/ {{ f.uses.max }}</small></span>
         <b v-else-if="f.modifier !== undefined && f.modifier !== null && f.modifier !== ''" class="ps-mod">{{ typeof f.modifier === 'number' ? signed(f.modifier) : f.modifier }}<small v-if="f.passive" class="ps-fav-passive">({{ f.passive }})</small></b>
         <span v-else-if="f.save?.dc" class="ps-stack"><small>{{ f.save.ability }}</small><b>{{ f.save.dc }}</b></span>
         <b v-else-if="f.value !== undefined && f.value !== null && f.value !== ''">{{ f.value }}</b>

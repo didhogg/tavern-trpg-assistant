@@ -346,3 +346,9 @@
 .ps-source-open { padding: 0; border: 0; background: none; color: var(--primary-text); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .dt-source-pips { flex-wrap: wrap; }
 @media (pointer: coarse) { .dt-source-name { min-height: var(--hit-touch); } }
+/* 次数栏（§7）：剩 / 总 紧挨着不断行，100 / 100 放得下；没恢复栏时掷骰恢复的小字在下面 */
+.ps-uses-wrap { display: inline-flex; flex-direction: column; align-items: center; gap: 0; line-height: 1.15; }
+.ps-uses { display: inline-flex; align-items: baseline; gap: 2px; white-space: nowrap; }
+.ps-uses .ps-num-in { width: 2.9em; }
+.ps-uses small { white-space: nowrap; }
+.ps-uses-sub { color: var(--text3); font-size: 10px; white-space: nowrap; }

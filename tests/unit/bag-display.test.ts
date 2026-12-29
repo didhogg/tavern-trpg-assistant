@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { bagIcon, bagIconTitle, subtitleUnder } from '../../src/ui/person/table/bag-display'
+import { bagIcon, bagIconTitle, subtitleDedup, subtitleUnder } from '../../src/ui/person/table/bag-display'
+import { recoveryTexts } from '../../src/rules/kernel/frame/activity-cost'
+import { afterAll, beforeAll, vi } from 'vitest'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方物品数据没有类型声明 */
 const item = (type: string, system: any = {}, extra: any = {}) => ({
@@ -35,5 +37,30 @@ describe('细分类小标题下的小字', () => {
     expect(subtitleUnder('军用近战 · 动作', '军用近战')).toBe('动作')
     expect(subtitleUnder('戒指盒', '戒指')).toBe('戒指盒')
     expect(subtitleUnder('动作', '其他')).toBe('动作')
+  })
+})
+
+beforeAll(() => { vi.stubGlobal('CONFIG', { DND5E: { limitedUsePeriods: { lr: { label: '长休' }, sr: { label: '短休' }, day: { label: '日' }, dawn: { label: '黎明' }, dusk: { label: '黄昏' } } } }); vi.stubGlobal('game', { i18n: { localize: (x: string) => x, has: () => false, translations: {}, _fallback: {} } }) })
+afterAll(() => { vi.unstubAllGlobals() })
+
+describe('名字下小字去重（§7 规则 4 / §8 6b）', () => {
+  it('四页各一条：背包动作没了、法杖组火焰法杖没了、行动页剩简易近战、没有那一栏时不去', () => {
+    expect(subtitleDedup('动作', { time: '动作' })).toBe('')
+    expect(subtitleDedup('火焰法杖 • 动作', { group: '火焰法杖', time: '动作' })).toBe('')
+    expect(subtitleDedup('简易近战 • 动作', { time: '动作' })).toBe('简易近战')
+    expect(subtitleDedup('V、S', { components: 'V, S' })).toBe('')
+    expect(subtitleDedup('长休', { time: '动作' })).toBe('长休')
+    expect(subtitleDedup('长休', { recovery: '长休' })).toBe('')
+    expect(subtitleDedup('物品附带 · 火焰法杖', { origins: ['物品附带', '火焰法杖'] })).toBe('')
+    expect(subtitleDedup('戒指 • 动作', { sub: '戒指', time: '动作' })).toBe('')
+  })
+  it('恢复文字里不出现 LR / SR，也不再叫充能', () => {
+    const all = recoveryTexts({ recovery: [
+      { period: 'lr', type: 'recoverAll' }, { period: 'sr', type: 'recoverAll' }, { period: 'day', type: 'recoverAll' },
+      { period: 'dawn', type: 'formula', formula: '1d6 + 4' }, { period: 'dusk', type: 'loseAll' },
+      { period: 'recharge', formula: '5' }, { period: 'recharge', formula: '6' }, { period: 'recharge' },
+    ] })
+    expect(all.join('、')).not.toMatch(/\bLR\b|\bSR\b|充能/)
+    expect(all).toEqual(['长休', '短休', '每天', '黎明 +1d6 + 4', '黄昏清空', '5–6 恢复', '6 恢复', '掷骰恢复'])
   })
 })

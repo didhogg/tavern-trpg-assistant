@@ -6,7 +6,7 @@ export type ColKey = 'charges' | 'uses' | 'roll' | 'formula' | 'range' | 'target
 
 /** 列：名字 · 宽度（rem，Tidy5e widthRems）。 */
 export const COLUMNS: Record<ColKey, { label: string; rem: number }> = {
-  charges: { label: '次数', rem: 4 }, uses: { label: '次数', rem: 4 }, roll: { label: '命中', rem: 3.5 }, formula: { label: '公式', rem: 5.5 },
+  charges: { label: '次数', rem: 5.5 }, uses: { label: '次数', rem: 5.5 }, roll: { label: '命中', rem: 3.5 }, formula: { label: '公式', rem: 5.5 },
   range: { label: '射程', rem: 5 }, target: { label: '目标', rem: 5 }, time: { label: '时间', rem: 4 }, recovery: { label: '恢复', rem: 6.25 },
   featureSource: { label: '来源', rem: 6.25 }, price: { label: '价格', rem: 5.5 }, quantity: { label: '数量', rem: 6 }, weight: { label: '重量', rem: 5 },
   capacity: { label: '容量', rem: 7 }, components: { label: '成分', rem: 5.625 }, school: { label: '学派', rem: 2.5 }, source: { label: '来源', rem: 8 },

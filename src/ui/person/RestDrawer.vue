@@ -148,7 +148,7 @@ async function confirm() {
     for (const [k, rolls] of Object.entries(res.rolls)) {
       if (k.startsWith('health:')) continue
       const label = k.split(':')[1] === 'other' ? '其他恢复' : itemName(k.split(':')[1]!)
-      details.push(`充能 ${label}：${rolls.map((r) => `d${r.faces}=${r.value}`).join('、')}`)
+      details.push(`恢复 ${label}：${rolls.map((r) => `d${r.faces}=${r.value}`).join('、')}`)
     }
     for (const row of res.rows) {
       if (plan.value.skip.includes(row.key)) continue
@@ -178,7 +178,7 @@ async function confirm() {
     if (seq >= 0 && modal.top?.key === key) modal.done()
   } finally { saving.value = false }
 }
-const rollScopeOptions = [{ value: 'all', label: '全部骰' }, { value: 'health', label: '仅回血' }, { value: 'recovery', label: '仅充能' }]
+const rollScopeOptions = [{ value: 'all', label: '全部骰' }, { value: 'health', label: '仅回血' }, { value: 'recovery', label: '仅恢复次数' }]
 </script>
 
 <template>
