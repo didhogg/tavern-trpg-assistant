@@ -342,7 +342,14 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   /** 压着图上的棋子时：停下的那几枚照样拖得动，别的棋子让影子和门先接。 */
   function onTap(el: HTMLElement, run: () => void): void {
     let through = false
-    el.addEventListener('pointerdown', (e) => { const hit = tokenAt(e); through = !!hit && !!movement.stuck?.moved.includes(hit.id); if (!through) e.stopPropagation() })
+    el.addEventListener('pointerdown', (e) => { 
+      const hit = tokenAt(e), me = el.getBoundingClientRect(), r = hit && rectOf(hit), p = stage.rel(e)
+      const mid = r && stage.toScreen({ x: r.x + r.width / 2, y: r.y + r.height / 2 })
+      // 离谁的中心近算谁的
+      const nearer = !!mid && Math.hypot(p.x - mid.x, p.y - mid.y) < Math.hypot(e.clientX - me.x - me.width / 2, e.clientY - me.y - me.height / 2)
+      through = nearer && !!movement.stuck?.moved.includes(hit!.id)
+      if (!through) e.stopPropagation()
+    })
     el.addEventListener('click', () => { if (!through) run(); through = false })
   }
   function syncStuck(): void {
