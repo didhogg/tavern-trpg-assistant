@@ -16,7 +16,7 @@ import { asSeen } from '../../../core/map/wall-props'
 import { regionCosts } from '../../../core/map/move-cost'
 import { useMapTools } from '../tools'
 import { useLightTool } from '../light-tool'
-import { lightRows } from './light-rows'
+import { lightRows, zoneRows } from './light-rows'
 
 type Row = Record<string, unknown>
 const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -47,7 +47,7 @@ export function useSceneModel(key: string): ComputedRef<ObjectModel | null> {
       menu: () => (mine ? [{ key: 'secret', label: secret ? '取消秘密' : '设为秘密', ...off() }, { key: 'delete', label: `删除「${item.name}」`, danger: true, sep: true, ...off() }] : []),
       act: (k) => { if (k === 'secret') tell(change(secret ? '已取消秘密' : '已设为秘密', () => map.editSceneDoc(collection, id, { hidden: !secret }))); else if (k === 'delete') void deleteAsking([{ kind: 'embedded', scene: scene._id, field: collection, id }], `删除「${item.name}」？`, (withNotes) => { tell(change('已删除', () => map.editSceneDoc(collection, id, null, { withNotes }))) }) },
       // 限知：原件位置、插件原文都不给（暗门会从「这是一扇 portal」里露出来）
-      groups: () => [{ id: 'props', label: '属性', ...(item.collection === 'walls' || item.collection === 'lights' ? { edit: true } : {}), rows: [...where(), ...((item.collection === 'lights' && lightRows(item.id, unitOf((map.current as unknown as Row | undefined)?.grid))) || rowsOf(item, raw))].filter((r) => map.local?.sight !== 'limited' || !r.key.startsWith('kept')) }, ...(map.local?.sight === 'limited' ? [] : [...original(source), ...plugins(raw)])],
+      groups: () => [{ id: 'props', label: '属性', ...(item.collection === 'walls' || item.collection === 'lights' ? { edit: true } : {}), rows: [...where(), ...((item.collection === 'lights' && lightRows(item.id, unitOf((map.current as unknown as Row | undefined)?.grid))) || [...((item.collection === 'regions' && zoneRows(item.id)) || []), ...rowsOf(item, raw)])].filter((r) => map.local?.sight !== 'limited' || !r.key.startsWith('kept')) }, ...(map.local?.sight === 'limited' ? [] : [...original(source), ...plugins(raw)])],
     } satisfies ObjectModel
   })
 }
@@ -119,6 +119,7 @@ function rowsOf(item: ViewItem, doc: Row): DetailRow[] {
   if (item.collection === 'regions') {
     const behaviors = Array.isArray(raw.behaviors) ? raw.behaviors.filter(isRow) : []
     for (const [i, b] of behaviors.entries()) {
+      if (b.type === 'adjustDarknessLevel') continue // 明暗区另有能改的两项
       const system = isRow(b.system) ? b.system : {}, to = [...(Array.isArray(system.destinations) ? system.destinations : []), system.destination].filter((x): x is string => typeof x === 'string' && !!x)
       add(`behavior${i}`, '行为', String(b.name || b.type || ''), to.length ? `通往 ${to.map((u) => map.scenes.find((s) => u.includes(s._id))?.name ?? '这张图还没导入').join('、')}；这个阶段踩上去不会传送` : '这个阶段不运行')
     }

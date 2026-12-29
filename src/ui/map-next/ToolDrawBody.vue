@@ -7,6 +7,7 @@ import Icon from '../kit/Icon.vue'
 import ToolSnap from './ToolSnap.vue'
 import ToolWallEdit from './ToolWallEdit.vue'
 import ToolLightEdit from './ToolLightEdit.vue'
+import ToolZoneBar from './ToolZoneBar.vue'
 import { useLightTool } from './light-tool'
 import { useWallSelect } from './wall-select'
 import ToolColors from './ToolColors.vue'
@@ -30,6 +31,9 @@ const map = useMapStore()
 const walls = useWallSelect()
 const lamp = useLightTool()
 const lightPanel = computed(() => tools.dMode === 'light' || (tools.dMode === 'select' && !!lamp.selectedId))
+const zoneSel = computed(() => tools.dMode === 'select' && !!lamp.selectedZone)
+/** 正在画明暗区。 */
+const zonePen = computed(() => !sel.value && !!kind.value && tools.setTypes(kind.value).some((t) => t.darkness && t.name === typeName.value))
 const wallSel = computed(() => tools.dMode === 'select' && walls.ids.length > 0)
 /** 墙和要素混着选：只给收窄按钮。 */
 const mixed = computed(() => tools.dMode === 'select' && map.multi.length >= 2 && map.multi.some((x) => x.kind === 'wall') && !walls.ids.length)
@@ -103,6 +107,7 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
 <template>
   <!-- 已选一批（设计 §3.2 / §11）：只列大家都有的外观项 -->
   <ToolLightEdit v-if="lightPanel" />
+  <ToolZoneBar v-else-if="zoneSel" />
   <ToolWallEdit v-else-if="wallSel" />
   <div v-else-if="mixed" class="mn-bench__row" data-testid="map-bench-mixed">
     <span class="mn-bench__hint">{{ countsText(map.plan.counts) }}</span>
@@ -201,7 +206,8 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
       </div>
       <p v-if="wall && tools.wallPen.note" class="mn-bench__hint" role="alert" data-testid="map-bench-wallnote">{{ tools.wallPen.note }}</p>
     </template>
-    <template v-if="kind && !wall">
+    <ToolZoneBar v-if="zonePen" />
+    <template v-if="kind && !wall && !zonePen">
       <div v-if="kind === 'point'" class="mn-bench__row" data-testid="map-bench-appearance">
         <b>外观</b>
         <template v-if="tools.penFollow && tools.penLook === 'dot'">

@@ -32,14 +32,15 @@ export const CUSTOM_LAYER: Record<DrawKind, LayerKind> = { point: 'place', line:
  */
 export type TypeSet = 'common' | 'tactic' | 'custom'
 export const TYPE_SETS: Record<TypeSet, { label: string; hint: string }> = { common: { label: '常用', hint: '道路、河流、区块…' }, tactic: { label: '战术', hint: '墙、门、地形…' }, custom: { label: '自定', hint: '本战役自建的类型' } }
-export interface PickedType extends DrawType { difficult?: boolean; /** 画出来的是墙（这个种类），不是要素。 */ wall?: WallPreset }
+export interface PickedType extends DrawType { difficult?: boolean; /** 画出来的是明暗区（官方 Region），不是要素。 */ darkness?: boolean; /** 画出来的是墙（这个种类），不是要素。 */ wall?: WallPreset }
 const DIFFICULT = '困难地形'
+const DARK_ZONE = '明暗区'
 const walls = (ids: readonly WallPreset[]): PickedType[] => ids.map((id) => ({ name: WALL_PRESETS.find((w) => w.id === id)!.label, layer: 'custom', wall: id }))
 export const TACTIC_TYPES: Record<DrawKind, readonly PickedType[]> = {
   point: [],
   line: walls(WALL_PRESETS.map((w) => w.id)),
   // 墙只在线里（围房间就画线、点回起点收成一圈）；面里只放真正是一块地的
-  area: [{ name: DIFFICULT, layer: 'custom', difficult: true }],
+  area: [{ name: DIFFICULT, layer: 'custom', difficult: true }, { name: DARK_ZONE, layer: 'custom', darkness: true }],
 }
 export const setsOf = (kind: DrawKind): TypeSet[] => (['common', 'tactic', 'custom'] as const).filter((s) => s !== 'tactic' || TACTIC_TYPES[kind].length > 0)
 export const typesOf = (kind: DrawKind, set: TypeSet, customs: readonly string[]): readonly PickedType[] => (set === 'common' ? DRAW_TYPES[kind] : set === 'tactic' ? TACTIC_TYPES[kind] : customs.map((name) => ({ name, layer: CUSTOM_LAYER[kind] })))

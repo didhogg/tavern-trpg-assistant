@@ -458,6 +458,7 @@ export const useMapTools = defineStore('map-tools', () => {
     const t = picked(kind)
     if (!t) { toast.push('info', '先新建一个类型，再画'); return null }
     const type = t.name, cat = t.layer
+    if (t.darkness) { void useLightTool().addZone(pts).then((id) => { if (id) { setDrawMode('select'); map.clearMulti(); map.openSceneObject('regions', id) } }); return null }
     try {
       const key = map.drawFeature(cat, toGeometry(kind, pts), { name: defaultName(typePrefix(type), namesIn(cat)), category: type, [FEATURE_STYLE_KEY]: styleOf(kind), ...(t.difficult ? { [DRAWN_KEY]: true } : {}) })
       map.select(cat, key)
@@ -818,6 +819,7 @@ export const useMapTools = defineStore('map-tools', () => {
     }
     if (!t) return dailyKey(e, k, mod)
     if (t === 'draw' && useTileTools().onKey(e)) return true // 图块：Delete、[ ]、Ctrl+D、方向键
+    if (t === 'draw' && dMode.value === 'select' && useLightTool().selectedZone && (k === 'Delete' || k === 'Backspace')) { void useLightTool().removeZone(); return true }
     if (t === 'draw' && dMode.value === 'select' && useLightTool().selectedId && (k === 'Delete' || k === 'Backspace')) { void useLightTool().remove(); return true }
     if (t === 'draw' && dMode.value === 'select' && useWallSelect().ids.length) { // 选中的墙
       const walls = useWallSelect()

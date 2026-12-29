@@ -94,7 +94,10 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
       const top = hitFeature({ ...map.pickItems, regions: [] }, at, scale(), isTouch(oe)), wallId = top ? null : walls.wallAt(at, isTouch(oe), oe.altKey)
       if (wallId) { tools.selectFeature(null); wallPick.select(wallId); return }
       const hit = hitAt(at, isTouch(oe)), tid = hit ? null : tile.pick(at)
-      if (tid) tools.selectTile(tid); else tools.selectFeature(hit)
+      if (tid) { tools.selectTile(tid); return }
+      const zone = hit ? null : lamps.zoneAt(at) // 面排在最后
+      if (zone) { tools.selectFeature(null); lamps.selectZone(zone); return }
+      tools.selectFeature(hit)
       return
     }
     if (second || (t === 'draw' && (tools.dMode === 'tile' || tools.dMode === 'light'))) return // 双击的第二下由双击收尾；放图块归手柄那一层

@@ -62,6 +62,7 @@ const title = computed(() => {
   if (tools.dMode === 'tile') return '图块 · 准备放置'
   if (tools.dMode === 'light') return '灯光 · 准备放置'
   if (tools.dMode === 'select' && lamp.selectedId) return '正在调整 · 灯'
+  if (tools.dMode === 'select' && lamp.selectedZone) return '正在调整 · 明暗区'
   // 标题行写明作用范围（设计 §3.2）：接下来画 / 正在调整某某 / 已选 N 个，三者互不串写
   if (tools.dMode === 'select' && walls.ids.length) return wallName.value
   if (tools.dMode === 'select' && map.multi.length >= 2) return `已选 ${map.multi.length} 个 · ${countsText(map.plan.counts)}`
@@ -109,7 +110,7 @@ void BENCH_MIN
       <template v-if="tools.active === 'draw'">
         <!-- 选择态：删除放在撤销 / 重做左边，中间一条极细竖线隔开（第 1 行统一管「对象与面板操作」：删除 | 撤销 重做 | 收起） -->
         <template v-if="tools.dMode === 'select'">
-          <button class="mn-bench__del" type="button" :disabled="(!tools.sel && !tt.selTile && !delCount && !lamp.selectedId) || ((!!delCount || !!lamp.selectedId) && map.readOnly)" :title="tools.sel || tt.selTile || delCount || lamp.selectedId ? '删除选中的对象 (Delete)' : '先选中一个对象'" aria-label="删除" data-testid="map-bench-delete" @click.stop="lamp.selectedId ? lamp.remove() : delCount ? walls.remove() : tt.selTile ? tt.remove(tt.selTile.id) : tools.deleteSelected()"><Icon name="trash" :size="14" /><span v-if="!float">删除{{ delCount > 1 ? ` ${delCount} 段` : '' }}</span></button>
+          <button class="mn-bench__del" type="button" :disabled="(!tools.sel && !tt.selTile && !delCount && !lamp.selectedId && !lamp.selectedZone) || ((!!delCount || !!lamp.selectedId || !!lamp.selectedZone) && map.readOnly)" :title="tools.sel || tt.selTile || delCount || lamp.selectedId || lamp.selectedZone ? '删除选中的对象 (Delete)' : '先选中一个对象'" aria-label="删除" data-testid="map-bench-delete" @click.stop="lamp.selectedZone ? lamp.removeZone() : lamp.selectedId ? lamp.remove() : delCount ? walls.remove() : tt.selTile ? tt.remove(tt.selTile.id) : tools.deleteSelected()"><Icon name="trash" :size="14" /><span v-if="!float">删除{{ delCount > 1 ? ` ${delCount} 段` : '' }}</span></button>
           <button v-if="delCount && !map.readOnly" class="mn-iconbtn" type="button" title="复制 (Ctrl+D)" aria-label="复制" data-testid="map-wall-copy" @click.stop="walls.copy()"><Icon name="copy" :size="14" /></button>
           <i class="mn-bench__vsep" aria-hidden="true" />
         </template>

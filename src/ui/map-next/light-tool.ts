@@ -8,6 +8,7 @@ import { useToastStore } from '../../stores/toast'
 import { gridOf } from '../../core/map/grid'
 import { docId } from '../../core/map/ids'
 import { sceneRectOf } from '../../core/map/scene-frame'
+import { newZone, withZone, zoneOf, type ZoneState } from '../../core/map/dark-zones'
 import { newLight, presetIdOf, withPreset, type LightDoc } from '../../core/map/light-edits'
 import type { LightPreset } from '../../core/map/sight-types'
 import { systemExplore } from '../../rules/system-modules'
@@ -48,5 +49,26 @@ export const useLightTool = defineStore('light-tool', () => {
     map.clearSelection()
     return true
   }
-  return { presets, penId, pen, units, pxPerUnit, preview, lights, selectedId, selected, presetOfSelected, change, write, usePreset, make, remove }
+  /** 画明暗区时挑好的暗度。 */
+  const zonePen = ref(0.85)
+  const regions = computed(() => ((map.current as unknown as { regions?: Array<Record<string, unknown> & { _id: string }> } | null)?.regions ?? []))
+  const zoneDoc = computed(() => { const id = map.pickedThing?.startsWith('regions:') ? map.pickedThing.slice(8) : null, r = id ? regions.value.find((x) => x._id === id) : undefined; return r && zoneOf(r) ? r : null })
+  const selectedZone = computed(() => zoneOf(zoneDoc.value))
+  async function writeZone(put: Array<Record<string, unknown> & { _id: string }>, gone: string[] = [], canvas = false): Promise<boolean> {
+    if (map.readOnly) return false
+    try { await map.applySceneBatch('regions', { put, remove: gone }, { canvas }); return true } catch (e) { toast.push('error', `没能保存：${e instanceof Error ? e.message : String(e)}`); return false }
+  }
+  const changeZone = (patch: Partial<ZoneState>): Promise<boolean> => (zoneDoc.value ? writeZone([withZone(zoneDoc.value, patch)]) : Promise.resolve(false))
+  async function addZone(points: ReadonlyArray<{ x: number; y: number }>): Promise<string | null> {
+    const n = regions.value.filter((r) => zoneOf(r)).length + 1
+    const made = newZone({ region: docId(), behavior: docId() }, points, zonePen.value, `明暗区 ${n}`, (map.current?.levels?.length ?? 0) > 1 ? map.level?._id ?? null : null)
+    return await writeZone([made], [], true) ? made._id : null
+  }
+  async function removeZone(): Promise<boolean> {
+    const r = zoneDoc.value
+    if (!r || !await writeZone([], [r._id])) return false
+    map.clearSelection()
+    return true
+  }
+  return { zonePen, regions, zoneDoc, selectedZone, changeZone, addZone, removeZone, presets, penId, pen, units, pxPerUnit, preview, lights, selectedId, selected, presetOfSelected, change, write, usePreset, make, remove }
 })

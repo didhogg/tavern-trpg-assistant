@@ -2,12 +2,19 @@
 import { effectScope, watch } from 'vue'
 import { useMapStore } from '../../../stores/map'
 import { withReach, type LightDoc } from '../../../core/map/light-edits'
+import { zoneOf } from '../../../core/map/dark-zones'
 import type { Pt } from '../../../core/map/grid'
 import { useMapTools } from '../tools'
 import { useLightTool } from '../light-tool'
 import { paintLayer, Z, type Stage } from './stage'
 
 type Hold = (e: PointerEvent, take: boolean, gate: number, g: { move(q: Pt, ev: PointerEvent): void; end(q: Pt, ev: PointerEvent | null, commit: boolean): void }) => void
+/** 本层画着的明暗区的轮廓（画布坐标）。 */
+function zoneRings(map: ReturnType<typeof useMapStore>, tool: ReturnType<typeof useLightTool>): Array<{ id: string; rings: Array<ReadonlyArray<readonly [number, number]>> }> {
+  const dark = new Set(tool.regions.filter((r) => zoneOf(r)).map((r) => r._id))
+  return map.sceneObjects.items.flatMap((i) => (i.collection === 'regions' && dark.has(i.id) && i.shape.type === 'area' ? [{ id: i.id, rings: i.shape.polygons.map((rings) => rings[0] ?? []) }] : []))
+}
+const inRing = (p: Pt, ring: ReadonlyArray<readonly [number, number]>): boolean => ring.reduce((inside, a, i) => { const b = ring[(i + 1) % ring.length]!; return (a[1] > p.y) !== (b[1] > p.y) && p.x < ((b[0] - a[0]) * (p.y - a[1])) / (b[1] - a[1]) + a[0] ? !inside : inside }, false)
 const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d)
 const config = (l: LightDoc): Record<string, unknown> => (l.config ?? {}) as Record<string, unknown>
 /** 官方朝向：0 = 朝下，顺时针；换成屏幕弧度。 */
@@ -27,6 +34,9 @@ export function lightGestures(stage: Stage, hold: Hold, scale: () => number, inS
   const map = useMapStore(), tools = useMapTools(), tool = useLightTool()
   const near = (p: Pt, touch: boolean): LightDoc | null => tool.lights.find((l) => Math.hypot(l.x - p.x, l.y - p.y) <= (touch ? 22 : 14) / scale()) ?? null
   const selectLight = (id: string): void => { map.clearMulti(); map.openSceneObject('lights', id) }
+  /** 点在哪块明暗区里（后画的在上面）。 */
+  const zoneAt = (p: Pt): string | null => [...zoneRings(map, tool)].reverse().find((z) => z.rings.some((r) => inRing(p, r)))?.id ?? null
+  const selectZone = (id: string): void => { map.clearMulti(); map.openSceneObject('regions', id) }
   async function place(made: LightDoc): Promise<void> {
     if (!await tool.write([made])) return
     tools.setDrawMode('select')
@@ -67,12 +77,12 @@ export function lightGestures(stage: Stage, hold: Hold, scale: () => number, inS
     })
     return true
   }
-  return { near, selectLight, onDown }
+  return { near, selectLight, onDown, zoneAt, selectZone }
 }
 
 export function lightEditLayer(stage: Stage): { destroy(): void } {
   const map = useMapStore(), tools = useMapTools(), tool = useLightTool(), scope = effectScope()
-  const active = (): boolean => tools.active === 'draw' && (tools.dMode === 'light' || (tools.dMode === 'select' && !!tool.selectedId))
+  const active = (): boolean => tools.active === 'draw' && (tools.dMode === 'light' || (tools.dMode === 'select' && (!!tool.selectedId || !!tool.selectedZone)))
   const layer = paintLayer('mn-light-edit', Z.tools, (ctx, s) => {
     if (!active()) return
     const at = (p: Pt): [number, number] => [s.ox + p.x * s.k, s.oy + p.y * s.k]
@@ -80,6 +90,11 @@ export function lightEditLayer(stage: Stage): { destroy(): void } {
       ctx.setLineDash(dash); ctx.beginPath(); ctx.arc(...at(p), r, 0, Math.PI * 2)
       if (fill) { ctx.fillStyle = fill; ctx.fill() }
       ctx.lineWidth = width; ctx.strokeStyle = stroke; ctx.stroke(); ctx.setLineDash([])
+    }
+    const picked = tools.dMode === 'select' && tool.zoneDoc ? zoneRings(map, tool).find((z) => z.id === tool.zoneDoc!._id) : undefined
+    for (const ring of picked?.rings ?? []) {
+      ctx.beginPath(); ring.forEach((q, i) => { const [x, y] = at({ x: q[0], y: q[1] }); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y) }); ctx.closePath()
+      ctx.lineWidth = 3; ctx.strokeStyle = '#8A3529'; ctx.setLineDash([8, 5]); ctx.stroke(); ctx.setLineDash([])
     }
     const shown = tools.dMode === 'light' ? tool.lights : []
     for (const l of shown) circle(l, 7, '#3b332a', l.hidden === true ? '#9a9288' : String(config(l).color ?? '#ffd27a'))
@@ -97,6 +112,6 @@ export function lightEditLayer(stage: Stage): { destroy(): void } {
     if (!map.readOnly) for (const h of handles(l, px)) circle(h.at, 6, '#8A3529', '#fff', 2)
   })
   stage.map.addLayer(layer)
-  scope.run(() => watch([() => tools.active, () => tools.dMode, () => tool.lights, () => tool.selectedId, () => tool.preview, () => tool.pxPerUnit], () => layer.changed(), { flush: 'post' }))
+  scope.run(() => watch([() => tools.active, () => tools.dMode, () => tool.lights, () => tool.selectedId, () => tool.preview, () => tool.pxPerUnit, () => tool.zoneDoc], () => layer.changed(), { flush: 'post' }))
   return { destroy() { scope.stop(); stage.map.removeLayer(layer) } }
 }

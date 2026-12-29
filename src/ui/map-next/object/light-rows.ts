@@ -1,6 +1,7 @@
 // 右栏里一盏灯的每一项（6C-1 §4）：改哪个字段写哪个，灯的其他设置原样。手机上只用右栏也能改完。
 import { useLightTool } from '../light-tool'
 import { useMapStore } from '../../../stores/map'
+import { withZone, zoneOf } from '../../../core/map/dark-zones'
 import { currentVersionOf } from '../../../core/map/versions'
 import { animationOf, LIGHT_ANIMATIONS, LIGHT_WHEN, whenOf, withAnimation, type LightAnimationId, type LightDoc } from '../../../core/map/light-edits'
 import { RO_EDIT } from '../texts'
@@ -52,5 +53,18 @@ export function lightRows(id: string, unit: string): DetailRow[] | null {
     flag('walls', '受墙阻挡', light.walls !== false, (v) => void set({ walls: v })),
     flag('vision', '提供视野', light.vision === true, (v) => void set({ vision: v })),
     ...(typeof baked === 'boolean' ? [{ key: 'baked', label: '光已画在底图里', value: baked ? '是' : '否' }] : []),
+  ]
+}
+
+const HOW = ['设为', '调亮', '调暗']
+/** 明暗区的两项：方式和数。不是明暗区 = null。 */
+export function zoneRows(id: string): DetailRow[] | null {
+  const tool = useLightTool(), map = useMapStore(), region = tool.regions.find((r) => r._id === id), zone = zoneOf(region)
+  if (!region || !zone) return null
+  const put = (patch: Parameters<typeof withZone>[1]) => map.applySceneBatch('regions', { put: [withZone(region, patch)], remove: [] })
+  const value = String(Math.round(zone.modifier * 100))
+  return [
+    { key: 'zone-mode', label: '明暗方式', value: HOW[zone.mode] ?? HOW[0]!, ...(map.readOnly ? { locked: RO_EDIT } : { menu: { label: '换', items: HOW.map((label, i) => ({ key: String(i), label })), run: (k: string) => void put({ mode: Number(k) }) } }) },
+    { key: 'zone-value', label: '暗度', value, unit: '%', ...(map.readOnly ? { locked: RO_EDIT } : { start: value, save: async (s: string) => { const v = Number(s.trim()); if (!s.trim() || !(v >= 0 && v <= 100)) return '写一个 0 到 100 的数'; await put({ modifier: v / 100 }); return undefined } }) },
   ]
 }

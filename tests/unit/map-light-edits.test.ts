@@ -5,6 +5,7 @@ import { bench } from '../helpers/map-bench'
 import { animationOf, newLight, presetIdOf, whenOf, withAnimation, withPreset, withReach } from '../../src/core/map/light-edits'
 import { systemExplore } from '../../src/rules/system-modules'
 import { toEngineScene } from '../../src/core/map/scene-lighting'
+import { newZone, withZone, zoneOf } from '../../src/core/map/dark-zones'
 
 const A = 'sceneaaaaaaaaaaa'
 const presets = systemExplore('dnd5e')!.lights
@@ -58,5 +59,24 @@ describe('写进场景', () => {
   it('高处的灯把高度交给引擎', async () => {
     const t = await table()
     expect(toEngineScene(t.facts()).lights[0]!.z).toBe(10)
+  })
+})
+
+describe('明暗区', () => {
+  const zone = (mode: number, modifier: number) => ({ _id: 'zoneaaaaaaaaaaaa', name: '导入的', color: '#000000', shapes: [{ type: 'rectangle', x: 100, y: 100, width: 200, height: 200 }], elevation: { bottom: 0, top: 10 }, behaviors: [{ _id: 'b1', type: 'other', system: {} }, { _id: 'b2', type: 'adjustDarknessLevel', disabled: false, system: { mode, modifier, keep: 1 } }] })
+  it('改数只动那一个行为，方式和别的字段原样', () => {
+    const before = zone(2, 0.5), next = withZone(before, { modifier: 0.25 })
+    expect(next).toEqual({ ...before, behaviors: [before.behaviors[0], { ...before.behaviors[1], system: { mode: 2, modifier: 0.25, keep: 1 } }] })
+    expect(zoneOf(next)).toEqual({ mode: 2, modifier: 0.25 })
+    expect(zoneOf({ behaviors: [] })).toBeNull()
+  })
+  it('画一块：画布坐标换成存档坐标，光影拿得到，撤销就没了', async () => {
+    const t = await table(), made = newZone({ region: 'zonebbbbbbbbbbbb', behavior: 'behaviorbbbbbbbb' }, [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }], 1, '明暗区 1', null)
+    await t.b.map.applySceneBatch('regions', { put: [made], remove: [] }, { canvas: true })
+    expect((t.b.raw().scenes[0] as any).regions[0].shapes[0].points).not.toEqual(made.shapes && [0, 0, 200, 0, 200, 200]) // eslint-disable-line @typescript-eslint/no-explicit-any
+    const [got] = t.facts().zones
+    expect([got!.mode, got!.modifier, [...new Set(got!.polygons[0]![0]!.map(String))].sort()]).toEqual([0, 1, ['0,0', '200,0', '200,200']])
+    await t.b.map.undoDraw()
+    expect(t.facts().zones).toEqual([])
   })
 })
