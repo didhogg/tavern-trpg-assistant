@@ -2,7 +2,8 @@
 import { defineStore } from 'pinia'
 import { useMapStore } from './map'
 import { useToastStore } from './toast'
-import { asSeen, onLevel, wallProps } from '../core/map/wall-props'
+import { asSeen, onLevel, wallProps, wallSegment } from '../core/map/wall-props'
+import { sceneRectOf } from '../core/map/scene-frame'
 import { chainWalls, cutOpening, deleteDoor, flipped, moveJoint, presetData, type Opening, type Pt, type Wall, type WallEdit, type WallPreset } from '../core/map/wall-edits'
 import { docId } from '../core/map/ids'
 
@@ -24,8 +25,10 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   }
   const grid = (): { size: number; distance: number } => { const g = (map.current as { grid?: { size?: number; distance?: number } } | null)?.grid; return { size: g?.size || 100, distance: g?.distance || 5 } }
   const limited = (): boolean => map.local?.sight === 'limited'
-  /** 这一层的墙（原样）。 */
-  const walls = (): Wall[] => (((map.current as { walls?: Wall[] } | null)?.walls ?? []).filter((w) => onLevel(w, map.level?._id)))
+  /** 画布坐标和存档坐标差一个留白偏移（scene-frame.ts）：这里进出都换好，别处只认画布坐标。 */
+  const shifted = (w: Wall, sign: 1 | -1): Wall => { const f = sceneRectOf(map.current as never); return { ...w, c: [w.c[0]! + sign * f.x, w.c[1]! + sign * f.y, w.c[2]! + sign * f.x, w.c[3]! + sign * f.y] } }
+  /** 这一层的墙（画布坐标，别的字段原样）。 */
+  const walls = (): Wall[] => ((map.current as { walls?: Wall[] } | null)?.walls ?? []).filter((w) => onLevel(w, map.level?._id) && wallSegment(w)).map((w) => shifted(w, -1))
   /** 挂着笔记或关联的墙：它们不参与自动接回。 */
   function noted(): Set<string> {
     const out = new Set<string>(), scene = map.current?._id
@@ -44,7 +47,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     if (map.readOnly) { toast.error('这个窗口只能查看，不能改墙'); return false }
     if (!change.create.length && !change.update.length && !change.remove.length) return false
     const mark = map.undoMark()
-    try { await map.applyWallBatch(change) } catch (e) { toast.error(`墙没改成：${e instanceof Error ? e.message : String(e)}`); return false }
+    try { await map.applyWallBatch({ create: change.create.map((w) => shifted(w, 1)), update: change.update.map((w) => shifted(w, 1)), remove: change.remove }) } catch (e) { toast.error(`墙没改成：${e instanceof Error ? e.message : String(e)}`); return false }
     map.undoToast(label, mark)
     return true
   }

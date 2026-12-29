@@ -5,9 +5,9 @@ import { bench } from '../helpers/map-bench'
 import { useMapMovementStore } from '../../src/stores/map-movement'
 
 const A = 'sceneaaaaaaaaaaa'
-async function table() {
+async function table(padding = 0) {
   const b = await bench({})
-  b.load({ scenes: [{ _id: A, name: A, width: 1000, height: 800, padding: 0, grid: { type: 1, size: 100, distance: 5 }, levels: [{ _id: 'defaultLevel0000', name: '一层', background: { src: 'a.png' } }], tokens: [], walls: [] }], layers: [], folders: [], journal: [], sources: [], positions: [], groups: [], noteLinks: [], relLinks: [] })
+  b.load({ scenes: [{ _id: A, name: A, width: 1000, height: 800, padding, grid: { type: 1, size: 100, distance: 5 }, levels: [{ _id: 'defaultLevel0000', name: '一层', background: { src: 'a.png' } }], tokens: [], walls: [] }], layers: [], folders: [], journal: [], sources: [], positions: [], groups: [], noteLinks: [], relLinks: [] })
   b.map.open(A)
   const walls = (): Array<Record<string, unknown> & { _id: string; c: number[] }> => b.raw().scenes[0].walls
   return { b, movement: useMapMovementStore(), walls }
@@ -36,6 +36,16 @@ describe('画房', () => {
     expect(t.b.map.drawHistory.past).toHaveLength(0)
     for (let n = 0; n < 5; n++) await t.b.map.redoDraw()
     expect(t.walls()).toHaveLength(6)
+  })
+  it('带留白边的导入图：画在哪就在哪，存档按官方坐标', async () => {
+    const t = await table(0.25)
+    await t.movement.drawWalls([p(100, 100), p(400, 100)], 'wall')
+    const at = t.b.map.sceneObjects.items.find((i) => i.collection === 'walls')!.shape as { c: number[] }
+    expect(at.c).toEqual([100, 100, 400, 100])
+    expect(t.walls()[0]!.c).not.toEqual([100, 100, 400, 100])
+    expect(t.movement.walls()[0]!.c).toEqual([100, 100, 400, 100])
+    await t.movement.cut(t.walls()[0]!._id, p(250, 100), 'door', 1)
+    expect(t.movement.walls().map((w) => w.c[1])).toEqual([100, 100, 100])
   })
   it('改种类、换边、改阻挡：别的字段原样；限知下对暗门不说漏', async () => {
     const t = await table()
