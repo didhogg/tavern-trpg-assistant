@@ -52,6 +52,8 @@ export interface EngineLight {
   moving?: true;
   /** 本插件加的：这盏灯不受墙挡（Foundry `walls: false`）。 */
   noWalls?: true;
+  /** 本插件加的：灯离场景零面多高（高度单位），用来和墙的高度区间比；不写 = 0。 */
+  z?: number;
 }
 
 /** An area with ambient light of its own (`LightZone`), in world pixels; inside `polygon` the rule counts its level. */

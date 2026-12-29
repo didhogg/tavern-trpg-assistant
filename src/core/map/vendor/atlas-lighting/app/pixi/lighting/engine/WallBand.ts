@@ -59,7 +59,7 @@ export class WallBand {
 
   /** Draws the band around the walls of `walls` that stop light. */
   build(walls: readonly WallSegment[]): void {
-    const blocking = splitBlocking(walls, 'light');
+    const blocking = splitBlocking(walls.filter((wall) => !wall.band), 'light'); // 本插件改（墙高）：矮墙不裁灯图，高处的灯从上面照过去
     // Limited walls (off: `LIMITED_WALLS`) count as walls that stop light both ways.
     this.fill(this.twoWay, [...blocking.twoWay, ...blocking.limited.map(segOf)]);
     this.fill(this.oneWay, blocking.oneWay.map(blockingOnLeft));

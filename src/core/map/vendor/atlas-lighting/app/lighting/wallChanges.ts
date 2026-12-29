@@ -3,7 +3,8 @@ import type { Rect } from './segments';
 
 function sameWall(a: WallSegment, b: WallSegment): boolean {
   return a.p1.x === b.p1.x && a.p1.y === b.p1.y && a.p2.x === b.p2.x && a.p2.y === b.p2.y
-    && a.type === b.type && (a.closed ?? true) === (b.closed ?? true) && a.direction === b.direction && a.blocks === b.blocks && !!a.limited === !!b.limited;
+    && a.type === b.type && (a.closed ?? true) === (b.closed ?? true) && a.direction === b.direction && a.blocks === b.blocks && !!a.limited === !!b.limited
+    && a.band?.[0] === b.band?.[0] && a.band?.[1] === b.band?.[1]; // 本插件改（墙高）
 }
 
 function boxOf(wall: WallSegment, pad: number): Rect {

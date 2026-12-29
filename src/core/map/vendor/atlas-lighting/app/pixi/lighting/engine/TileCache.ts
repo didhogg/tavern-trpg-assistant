@@ -4,7 +4,7 @@ import type { WallSegment } from '../../../types/wallTypes';
 import { LIGHT_REACH, wallRadius } from '../../../lighting/lightingConstants';
 import { placeLight } from '../../../lighting/lightPlacement';
 import { areaBounds } from '../../../lighting/lightArea';
-import { segOf, solidSegments, splitBlocking, type BlockingWalls, type Rect } from '../../../lighting/segments';
+import { segOf, solidSegments, splitBlocking, wallsAt, type BlockingWalls, type Rect } from '../../../lighting/segments';
 import { blocksFrom, type MapBounds } from '../../../vision/visibility';
 import { CapsuleField } from './CapsuleField';
 import { createTarget, renderInto } from './gpu';
@@ -209,8 +209,12 @@ export class TileCache {
     this.white = null;
   }
 
-  private begin(light: EngineLight, blocking: BlockingWalls, walls: readonly WallSegment[]): Build | null {
-    if (light.surface) return this.beginArea(light, light.surface, blocking, walls);
+  private begin(light: EngineLight, all: BlockingWalls, everyWall: readonly WallSegment[]): Build | null {
+    // 本插件改（墙高）：这盏灯只认它这个高度上的墙；带高度的双面墙不在共用场里，和单向墙一起走这盏灯的小场
+    const walls = wallsAt(everyWall, light.z);
+    const blocking = walls === everyWall ? all : splitBlocking(walls, 'light');
+    const banded = walls.some((wall) => wall.band) ? splitBlocking(walls.filter((wall) => wall.band), 'light').twoWay : [];
+    if (light.surface) return this.beginArea(light, light.surface, blocking, walls, banded);
     const { texel } = this.field;
     const placed = placeLight(light.x, light.y, light.flame, solidSegments(blocking), texel);
     if (!placed) return null;
@@ -218,12 +222,12 @@ export class TileCache {
     if (!rect) return null;
     const blockingOneWay = blocking.oneWay.filter((wall) => blocksFrom(wall, placed, 'light'));
     let oneWay: CapsuleField | null = null;
-    if (blockingOneWay.length > 0) {
+    if (blockingOneWay.length + banded.length > 0) {
       if (light.moving) {
         oneWay = this.movingOneWay ??= new CapsuleField(this.renderer, rect, texel, wallRadius(texel), 'uOneWay');
         oneWay.cover(rect);
       } else oneWay = new CapsuleField(this.renderer, rect, texel, wallRadius(texel), 'uOneWay');
-      oneWay.build(blockingOneWay.map(segOf));
+      oneWay.build([...blockingOneWay.map(segOf), ...banded]);
     }
     const limited = blocking.limited.length > 0;
     // What limited walls stop is taken out on the field's own texels.
@@ -237,16 +241,16 @@ export class TileCache {
    * (`twoWayWalls`): the area may lie on both. Limited walls, which no trace can count, are not
    * taken out of it (they are switched off, `LIMITED_WALLS`).
    */
-  private beginArea(light: EngineLight, surface: NonNullable<EngineLight['surface']>, blocking: BlockingWalls, walls: readonly WallSegment[]): Build | null {
+  private beginArea(light: EngineLight, surface: NonNullable<EngineLight['surface']>, blocking: BlockingWalls, walls: readonly WallSegment[], banded: ReturnType<typeof splitBlocking>['twoWay']): Build | null {
     const { texel } = this.field;
     const reach = light.dim * LIGHT_REACH;
     const [x, y, width, height] = areaBounds(surface);
     const rect = this.boxRect(x - reach, y - reach, x + width + reach, y + height + reach);
     if (!rect) return null;
     let oneWay: CapsuleField | null = null;
-    if (blocking.oneWay.length > 0) {
+    if (blocking.oneWay.length + banded.length > 0) {
       oneWay = new CapsuleField(this.renderer, rect, texel, wallRadius(texel), 'uOneWay');
-      oneWay.build(blocking.oneWay.map(segOf));
+      oneWay.build([...blocking.oneWay.map(segOf), ...banded]);
     }
     const job = this.tracer.beginArea([light.x, light.y], { corners: surface, bright: light.bright, dim: light.dim, reach, blur: areaBlur(light.dim, texel) }, rect, oneWay);
     return { light, job, placed: { x: light.x, y: light.y, flame: 0 }, walls, limited: false };
@@ -314,7 +318,7 @@ function destroyTile(tile: Tile | null): void {
 
 /** Whether two lights trace the same tile: an area light's by its area, its reach and its bright range, which weigh its rays. */
 function sameShape(a: EngineLight, b: EngineLight): boolean {
-  return a.x === b.x && a.y === b.y && a.dim === b.dim && a.flame === b.flame && a.surface === b.surface && (!a.surface || a.bright === b.bright);
+  return a.x === b.x && a.y === b.y && a.dim === b.dim && a.flame === b.flame && a.surface === b.surface && (a.z ?? 0) === (b.z ?? 0) && (!a.surface || a.bright === b.bright);
 }
 
 function touches(rect: Rect | null, changed: readonly Rect[] | 'all'): boolean {

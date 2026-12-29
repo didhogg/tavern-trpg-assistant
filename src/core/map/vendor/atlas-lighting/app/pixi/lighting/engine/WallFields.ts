@@ -78,9 +78,11 @@ export class WallFields {
 
   rebuild(walls: readonly WallSegment[]): void {
     const light = splitBlocking(walls, 'light');
-    this.tiles.build(light.twoWay);
+    // 本插件改（墙高）：带高度的墙不进所有灯共用的场，由每盏灯按自己的高度放进它那张小场（TileCache）
+    const banded = walls.some((wall) => wall.band);
+    this.tiles.build(banded ? splitBlocking(walls.filter((wall) => !wall.band), 'light').twoWay : light.twoWay);
     // Limited walls are walls for all but the tiles, like one-way ones.
-    this.hasOneWay = light.oneWay.length > 0 || light.limited.length > 0;
+    this.hasOneWay = banded || light.oneWay.length > 0 || light.limited.length > 0;
     this.hasLimited = light.limited.length > 0;
     this.zoneSegments = this.hasLimited && light.oneWay.length > 0 ? solidSegments(light) : null;
     this.zoneStale = true;

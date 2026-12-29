@@ -1,3 +1,4 @@
+import { wallsAt } from '../lighting/segments';
 import type { WallSegment } from '../types/wallTypes';
 import { areaLightReach, kindOf, lightReach, type LightReach } from './sight';
 import { sameCone } from './visionCone';
@@ -10,6 +11,7 @@ interface Entry {
   y: number;
   dim: number;
   surface: EngineLight['surface'];
+  z: number;
   walls: readonly WallSegment[];
   reach: LightReach;
   /** It was worked out with its reflection. */
@@ -49,21 +51,22 @@ export class LightReaches {
       const cached = this.entries.get(key);
       // A darkness gives nothing back.
       const reflects = !!this.reflection && !light.darkness;
-      const traced = cached && cached.walls === walls && cached.x === x && cached.y === y && cached.dim === dim && sameCone(cached.reach.cone, light.cone)
+      const traced = cached && cached.walls === walls && cached.z === (light.z ?? 0) && cached.x === x && cached.y === y && cached.dim === dim && sameCone(cached.reach.cone, light.cone)
         && cached.surface === surface && !(surface && resampled) && !reflectionChanged;
-      if (!traced) next.set(key, { x, y, dim, surface, walls, reach: this.trace(light, walls, reflects), reflected: reflects });
+      if (!traced) next.set(key, { x, y, dim, surface, z: light.z ?? 0, walls, reach: this.trace(light, walls, reflects), reflected: reflects });
       else if (cached.reach.bright === bright && sameKind(cached.reach, light) && cached.reflected === reflects) next.set(key, cached);
       else {
         const { origin, polygon, parts } = cached.reach;
         const kept: LightReach = { origin, dim, polygon, ...(parts && { parts }), bright, ...kindOf(light) };
-        next.set(key, { ...cached, reach: reflects ? { ...kept, reflection: reflectionParts(kept, walls, this.reflection!) } : kept, reflected: reflects });
+        next.set(key, { ...cached, reach: reflects ? { ...kept, reflection: reflectionParts(kept, wallsAt(walls, light.z), this.reflection!) } : kept, reflected: reflects });
       }
     }
     this.entries = next;
     return [...next.values()].map((entry) => entry.reach);
   }
 
-  private trace(light: EngineLight, walls: readonly WallSegment[], reflects: boolean): LightReach {
+  private trace(light: EngineLight, everyWall: readonly WallSegment[], reflects: boolean): LightReach {
+    const walls = wallsAt(everyWall, light.z); // 本插件改（墙高）
     const { x, y, bright, dim, surface } = light;
     const reach = surface ? areaLightReach({ x, y }, surface, dim, walls, this.sampling, bright, light) : lightReach({ x, y }, dim, walls, bright, light);
     return reflects ? { ...reach, reflection: reflectionParts(reach, walls, this.reflection!) } : reach;

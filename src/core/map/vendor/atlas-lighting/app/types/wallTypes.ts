@@ -33,6 +33,8 @@ export interface WallSegment extends OnLevels {
   chainId?: string;               // Groups segments from same draw action
   /** 本插件加的：按距离透光的墙（Foundry 的窗）。near = true：光源离墙不到 distance 才透；false：比 distance 远才透。不写 = 一直挡。只在内存里，不进存档。 */
   seeThrough?: { near: boolean; distance: number } | undefined;
+  /** 本插件加的（墙高，6C）：这面墙只占这个高度区间（场景的高度单位）；不写 = 整层高。灯高于墙顶或低于墙底就照得过去。 */
+  band?: readonly [bottom: number, top: number];
 }
 
 /** Input for creating a wall (without auto-generated id/kind) */

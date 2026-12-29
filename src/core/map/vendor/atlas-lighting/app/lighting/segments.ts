@@ -43,6 +43,11 @@ export function keptByParts(wall: WallSegment): Pick<WallSegment, 'chainId' | 'd
   };
 }
 
+/** 本插件加的（墙高）：高度为 z 的灯会照到的墙；灯到了墙顶（含）、或低于墙底的那些不挡它；正好在墙底算挡着（地面灯对地面矮墙）。一面带高度的墙都没有时原样交回。 */
+export function wallsAt<T extends Pick<WallSegment, 'band'>>(walls: readonly T[], z = 0): readonly T[] {
+  return walls.some((wall) => wall.band) ? walls.filter((wall) => !wall.band || (z >= wall.band[0] && z < wall.band[1])) : walls;
+}
+
 /** Open doors and walls shrunk to a point stop nothing, not even a token. */
 export function stopsNothing(wall: WallSegment): boolean {
   const openDoor = (wall.type === 'door' || wall.type === 'secret-door') && !(wall.closed ?? true);
