@@ -126,7 +126,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   // ───────── 多选 ─────────
   /** 多选的棋子（当前这张图）；少于 2 枚时底栏按单枚走。 */
   const multi = ref<string[]>([])
-  watch(() => [map.current?._id, map.wholeMap], () => { if (multi.value.length) multi.value = multi.value.filter((id) => !!map.current && !!spot(map.current._id, id)) })
+  watch([() => map.current?._id, () => map.wholeMap], () => { if (multi.value.length) multi.value = multi.value.filter((id) => !!map.current && !!spot(map.current._id, id)) })
   watch(() => map.current?._id, () => { multi.value = [] })
   watch(() => map.pickedThing, (key) => { if (key && !key.startsWith('tokens:')) multi.value = [] })
   function setMulti(ids: readonly string[]): void {

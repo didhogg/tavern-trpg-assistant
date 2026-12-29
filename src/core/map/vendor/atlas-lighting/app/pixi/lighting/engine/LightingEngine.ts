@@ -197,6 +197,11 @@ export class LightingEngine {
     return this.world?.picture === 'traced' ? this.world.building() : false;
   }
 
+  /** （本插件加）只剩火光在跳。 */
+  onlyFlicker(): boolean {
+    return this.world?.picture === 'traced' && this.world.onlyFlicker();
+  }
+
   busy(): boolean {
     return this.world?.busy() ?? false;
   }

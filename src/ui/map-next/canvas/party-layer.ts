@@ -286,8 +286,8 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
 
   scope.run(() => {
     watchEffect(() => { root.classList.toggle('is-placing', tools.placing && !map.pickRequest); root.classList.toggle('is-placing-pick', tools.placing && !!map.pickRequest) })
-    watch(() => [map.partyPin, map.wholeMap, map.partyStyle, map.focused.who, map.selected, tools.active, map.readOnly, tools.placing, map.current?._id, map.level?._id], () => { syncPin(); syncTeams() }, { immediate: true, flush: 'post' })
-    watch(() => [map.partyMarker, map.partyPin, map.partyStyle, tools.active, map.radius, map.adjusting, map.fadeRing, map.cellPx, map.current?._id], syncRing, { immediate: true, flush: 'post' })
+    watch([() => map.partyPin, () => map.wholeMap, () => map.partyStyle, () => map.focused.who, () => map.selected, () => tools.active, () => map.readOnly, () => tools.placing, () => map.current?._id, () => map.level?._id], () => { syncPin(); syncTeams() }, { immediate: true, flush: 'post' })
+    watch([() => map.partyMarker, () => map.partyPin, () => map.partyStyle, () => tools.active, () => map.radius, () => map.adjusting, () => map.fadeRing, () => map.cellPx, () => map.current?._id], syncRing, { immediate: true, flush: 'post' })
     // 参考圈一直留到选中别的或切图
     watch(() => map.current?._id, () => { map.adjusting = false; map.fadeRing = false; map.radiusPreview = null })
     watch(() => map.selected, (s) => { if (s && s.kind !== 'party') map.fadeRing = false })

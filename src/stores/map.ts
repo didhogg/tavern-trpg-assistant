@@ -2559,7 +2559,7 @@ export const useMapStore = defineStore('map', () => {
     try { lineage.value = readLineage((await app.svc().db.saves.toArray()).map(readSave), ws) } catch (e) { console.warn('[trpg-assistant] 读战役来源上下文失败，跨包身份不盖章、不恢复', e); lineage.value = null }
     return lineage.value
   }
-  watch(() => [campaign.workspace?.ownerKey, campaign.workspace?.currentSaveId, campaign.workspace?.campaignId] as const, () => { void refreshLineage() }, { immediate: true })
+  watch([() => campaign.workspace?.ownerKey, () => campaign.workspace?.currentSaveId, () => campaign.workspace?.campaignId], () => { void refreshLineage() }, { immediate: true })
   const overlay = useMapOverlay({ raw, composition, write, writeStored, stored: () => stored.value ?? {}, lineage: () => lineage.value, freshLineage: refreshLineage, names: () => peopleNames(campaign.workspace?.data?.kernel) })
   /** 断链为什么连不上（关联、正文、提示条同一句）。 */
   const findExt = computed(() => localIndex((isObject(raw.value) ? raw.value : {}) as Record<string, unknown>, lineage.value, peopleNames(campaign.workspace?.data?.kernel)))

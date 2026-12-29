@@ -113,7 +113,7 @@ export const useAiStore = defineStore('ai', () => {
     rosterList: (cat) => ((ROSTER_CATEGORIES as readonly string[]).includes(cat) ? rosterListText(cat as (typeof ROSTER_CATEGORIES)[number], roster.rows) : null),
   })
   delivery.attach()
-  watch(() => [settings.value, campaign.owner?.ownerKey, campaign.workspace?.data, roster.rows], () => delivery.schedule(), { immediate: true })
+  watch([() => settings.value, () => campaign.owner?.ownerKey, () => campaign.workspace?.data, () => roster.rows], () => delivery.schedule(), { immediate: true })
 
   // ───────── 给界面的统一入口（P11-1 T4，执行文档 §4.7）：读 = view；写 = 下面几个，全部经 write / batch 进存档 ─────────
 

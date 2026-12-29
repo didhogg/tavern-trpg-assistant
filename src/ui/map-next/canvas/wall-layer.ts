@@ -51,6 +51,6 @@ export function wallLayer(stage: Stage): { destroy(): void } {
     }
   })
   stage.map.addLayer(layer)
-  scope.run(() => watch(() => [tools.active, tools.dMode, tools.showWalls, map.sceneObjects.items, map.current, pick.walls, pick.dot, pick.cut, pick.preview, map.local?.sight], () => layer.changed(), { flush: 'post' }))
+  scope.run(() => watch([() => tools.active, () => tools.dMode, () => tools.showWalls, () => map.sceneObjects.items, () => map.current, () => pick.walls, () => pick.dot, () => pick.cut, () => pick.preview, () => map.local?.sight], () => layer.changed(), { flush: 'post' }))
   return { destroy() { scope.stop(); stage.map.removeLayer(layer) } }
 }

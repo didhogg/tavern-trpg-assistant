@@ -515,15 +515,15 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     watch(armed, syncBanner, { immediate: true })
     watch(pathPick, syncPick)
     watch(() => movement.stuck, syncStuck, { immediate: true })
-    watch(() => [map.current?._id, map.level?._id, selectedKey(), tools.active], () => { if (pathPick.value && (tools.active || selectedKey() !== `tokens:${pathPick.value.id}`)) pathPick.value = null })
+    watch([() => map.current?._id, () => map.level?._id, () => selectedKey(), () => tools.active], () => { if (pathPick.value && (tools.active || selectedKey() !== `tokens:${pathPick.value.id}`)) pathPick.value = null })
     watch(() => map.current?._id, () => { armed.value = null; closePile() })
     watch(onTop, sync, { flush: 'post' })
     watch(flashed, sync, { flush: 'post' })
     watch(() => tokens.multi, sync, { flush: 'post' })
     watch(() => [tokenLabels.name, tokenLabels.hp], sync, { flush: 'post' })
-    watch(() => [map.sceneObjects, selectedKey(), hoverRow.thing, tools.active, map.readOnly], sync, { immediate: true, flush: 'post' })
+    watch([() => map.sceneObjects, () => selectedKey(), () => hoverRow.thing, () => tools.active, () => map.readOnly], sync, { immediate: true, flush: 'post' })
     // 限知下看不见的（刚切过去、刚设成秘密）：选中立刻清掉
-    watch(() => [map.local?.sight, map.sceneObjects], () => { const key = selectedKey(); if (key && map.local?.sight === 'limited' && !map.sceneObjects.items.some((i) => i.key === key)) map.clearSelection() })
+    watch([() => map.local?.sight, () => map.sceneObjects], () => { const key = selectedKey(); if (key && map.local?.sight === 'limited' && !map.sceneObjects.items.some((i) => i.key === key)) map.clearSelection() })
   })
   root.dataset.tokens = ''
   return { destroy() {

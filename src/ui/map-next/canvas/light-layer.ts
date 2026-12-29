@@ -10,6 +10,9 @@ import { lightTint } from './light-tint'
 import { domLayer, Z, type Screen, type Stage } from './stage'
 
 export interface LightShow { facts: SceneLightingFacts; limited: boolean; flicker: boolean; /** 底图，只拿来算反光。 */ picture: HTMLImageElement | HTMLVideoElement | null }
+/** 只有火光在跳时多久看一次该不该画（毫秒）。火光最快每 33 毫秒跳一次。 */
+const FLICKER_CHECK = 16
+
 export interface LightLayer { show(next: LightShow): void; /** 看不见的时候停下（收起窗口、切到别的页），看得见再接着。 */ run(on: boolean): void; destroy(): void }
 
 const ALBEDO_SIDE = 1024
@@ -75,9 +78,15 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
     // 颜色：灯块一批批画出来时隔一会儿跟一次，画完再画最后一次；火光跳动不重画
     if (stale && (!engine.building() || performance.now() - tintAt > 300)) { stale = engine.building(); tintAt = performance.now(); tint.redraw(tinted) }
     if (engine.failed) fail(new Error('光影引擎停了'))
-    else if (engine.busy()) raf = requestAnimationFrame(tick)
+    else if (engine.busy()) {
+      // 只剩火光在跳时隔一会儿来看一次：高刷新率的屏幕每秒 120 帧，每帧都来问会带着整页一直刷新
+      if (engine.onlyFlicker() && !stale) nap = setTimeout(() => { nap = undefined; tick() }, FLICKER_CHECK)
+      else raf = requestAnimationFrame(tick)
+    }
   }
-  const kick = (): void => { if (!raf && !dead && !failed && running) raf = requestAnimationFrame(tick) }
+  let nap: ReturnType<typeof setTimeout> | undefined
+  const rest = (): void => { cancelAnimationFrame(raf); raf = 0; clearTimeout(nap); nap = undefined }
+  const kick = (): void => { if (!raf && !dead && !failed && running) { clearTimeout(nap); nap = undefined; raf = requestAnimationFrame(tick) } }
   const update = (): void => {
     if (!shown || dead || failed) return
     try {
@@ -117,12 +126,12 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
     run(on) {
       if (on === running) return
       running = on
-      if (on) { render(); kick() } else { cancelAnimationFrame(raf); raf = 0 }
+      if (on) { render(); kick() } else rest()
     },
     destroy() {
       if (dead) return
       dead = true
-      cancelAnimationFrame(raf)
+      rest()
       canvas.removeEventListener('webglcontextlost', lost); canvas.removeEventListener('webglcontextrestored', restored)
       document.removeEventListener('visibilitychange', kick)
       stage.map.removeLayer(layer); box.remove(); stage.map.removeLayer(tintLayer); tint.destroy()

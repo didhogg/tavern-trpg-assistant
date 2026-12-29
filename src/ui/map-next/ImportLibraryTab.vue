@@ -99,7 +99,7 @@ onMounted(async () => {
   }
 })
 // 资料库设置读出来（或读失败）后再来读目录；预选进来只读预选那几本，不等它
-watch(() => [lib.campaignLib, lib.loading] as const, () => { if (!fullLoaded && !fullLoading.value && !(pre.value && !expanded.value)) void loadFull() })
+watch([() => lib.campaignLib, () => lib.loading], () => { if (!fullLoaded && !fullLoading.value && !(pre.value && !expanded.value)) void loadFull() })
 onBeforeUnmount(() => ctl?.abort())
 
 // 没有可选的图时按原因分开说（设计 D16-E 文案表）：资料没装 / 这本没下载 / 没整理完 / 读取失败 / 确无地图；列表有图但被筛光了才写「没有符合的地图」

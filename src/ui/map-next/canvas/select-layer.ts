@@ -93,9 +93,9 @@ export function selectLayer(stage: Stage): { destroy(): void } {
   let z = 0
   const off = stage.onRest(() => { if (z === stage.zoom()) return; z = stage.zoom(); drawSelected(); drawPulse() }) // 点的大小跟着缩放档走
   scope.run(() => {
-    watch(() => [map.selected, map.featureItems, map.objectItems, map.hiddenKeys, tools.active, tools.dMode, map.sceneLayers, map.svgIndex], drawSelected, { immediate: true, flush: 'post' })
-    watch(() => [pick.onMap, pick.picked, map.featureItems, map.current?._id, map.level?._id, map.sceneTiles], drawPicked, { immediate: true, flush: 'post' })
-    watch(() => [hoverRow.key, hoverRow.cv, hoverRow.snap, hoverRow.thing, map.featureItems, map.objectItems], drawPulse, { immediate: true, flush: 'post' })
+    watch([() => map.selected, () => map.featureItems, () => map.objectItems, () => map.hiddenKeys, () => tools.active, () => tools.dMode, () => map.sceneLayers, () => map.svgIndex], drawSelected, { immediate: true, flush: 'post' })
+    watch([() => pick.onMap, () => pick.picked, () => map.featureItems, () => map.current?._id, () => map.level?._id, () => map.sceneTiles], drawPicked, { immediate: true, flush: 'post' })
+    watch([() => hoverRow.key, () => hoverRow.cv, () => hoverRow.snap, () => hoverRow.thing, () => map.featureItems, () => map.objectItems], drawPulse, { immediate: true, flush: 'post' })
   })
   return { destroy() { scope.stop(); off(); sel.destroy(); pulse.destroy(); chosen.destroy() } }
 }

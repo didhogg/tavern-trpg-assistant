@@ -42,7 +42,7 @@ export function doorLayer(stage: Stage): { tap(door: ViewItem): void; close(): v
     bubble = pinned(stage, el, { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, [0, -18])
     el.querySelector('button')?.focus({ preventScroll: true })
   }
-  const stop = watch(() => [map.current?._id, map.level?._id, map.local?.sight], close)
+  const stop = watch([() => map.current?._id, () => map.level?._id, () => map.local?.sight], close)
   const tap = (door: ViewItem): void => {
     close()
     if (door.doorState === 2) ask(door)

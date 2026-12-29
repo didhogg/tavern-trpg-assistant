@@ -46,7 +46,7 @@ function choose(key: string): void {
   if (h) map.select(selectKindOf(h.layer), key); else map.openThing(key)
 }
 // 选中了别的 / 换图：卡收掉
-watch(() => [map.selected, map.current?._id], () => map.closeOverlap())
+watch([() => map.selected, () => map.current?._id], () => map.closeOverlap())
 const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape' && card.value) { e.preventDefault(); hoverRow.key = null; map.closeOverlap() } }
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); hoverRow.key = null })

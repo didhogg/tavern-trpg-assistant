@@ -20,7 +20,7 @@ import { useNotesUi } from './notes/use-notes'
 
 const map = useMapStore(), tokens = useMapTokensStore(), movement = useMapMovementStore(), ui = useNotesUi(), portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined), open = ref(false)
 watch(writeAsk, (a) => { open.value = false; if (a) void nextTick(() => { open.value = true }) })
-watch(() => [map.current?._id, map.level?._id], () => { open.value = false })
+watch([() => map.current?._id, () => map.level?._id], () => { open.value = false })
 const nameOf = (h: HolderRef): string => { const v = ui.view(h); return v.name || v.label }
 const items = computed<MenuItem[]>(() => {
   const a = writeAsk.value, why = map.readOnly ? '这个窗口只能查看，不能修改' : '', no = (w: string): Partial<MenuItem> => (w ? { disabled: true, reason: w } : {})

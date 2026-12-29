@@ -30,7 +30,7 @@ export function useStatusRows() {
   const lib = useLibViewStore()
   const items = reactive<Record<string, string>>({})
   const asked = new Set<string>()
-  watch(() => [rows.value, lib.campaignLib] as const, ([list, campaignLib]) => {
+  watch([() => rows.value, () => lib.campaignLib], ([list, campaignLib]) => {
     for (const id of list.flatMap((r) => r.sources.flatMap((s) => (s.itemId ? [s.itemId] : [])))) {
       const ref = person.sheet ? shownRef(person.sheet, id) : null
       if (!ref || !campaignLib || asked.has(id)) continue

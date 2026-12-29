@@ -34,7 +34,7 @@ provide('noteCardDepth', depth + 1)
 const entry = shallowRef<{ item: Row; ref: { set: string; prop: string; hash: string } } | 'loading' | 'gone'>('loading')
 const isEntry = computed(() => props.data.type === 'statblock')
 let seq = 0
-watch(() => [isEntry.value ? JSON.stringify([props.data.prop, props.data.hash, props.data.tag, props.data.name, props.data.source]) : '', lib.campaignLib, app.svc().backend.library.service.generation] as const, async ([k]) => {
+watch([() => isEntry.value ? JSON.stringify([props.data.prop, props.data.hash, props.data.tag, props.data.name, props.data.source]) : '', () => lib.campaignLib, () => app.svc().backend.library.service.generation], async ([k]) => {
   if (!k) return
   const me = ++seq
   try {

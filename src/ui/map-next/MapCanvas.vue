@@ -298,12 +298,12 @@ watch(() => map.featureItems, () => {
   if (!base.ownsExtent() && baseOf(props.level).kind !== 'image' && (!viewSet || phase.value === 'unsupported')) { base.applyData(false); return }
   if (viewSet && phase.value !== 'loading') draw()
 })
-watch(() => [map.sceneObjects, pickedObject()], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins() } })
+watch([() => map.sceneObjects, () => pickedObject()], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins() } })
 watch(() => map.sceneObjects, () => { if (viewSet) syncLight() }) // 点选不重算光影
 watch(() => [lightPrefs.quality, lightPrefs.on, lightPrefs.baked] as const, ([q], [was]) => { if (q !== was) lightState.lowered = null; if (viewSet) syncLight() })
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())
 watch(() => (map.selected?.kind === 'tile' ? map.selected.id : null), (id) => tiles?.select(id))
-watch(() => [map.selected?.kind === 'pin' ? map.selected.id : null, map.readOnly, map.local?.sight, (props.scene as { notes?: unknown }).notes, map.visibleNotes, picks.on.value], syncPins)
+watch([() => map.selected?.kind === 'pin' ? map.selected.id : null, () => map.readOnly, () => map.local?.sight, () => (props.scene as { notes?: unknown }).notes, () => map.visibleNotes, () => picks.on.value], syncPins)
 watch(() => [(props.scene as { tiles?: unknown }).tiles, map.local?.sight], () => { if (viewSet) syncTiles() })
 // 历史前进后退恢复镜头；搜索选中、居中队伍、看某个对象
 watch(() => nav.cameraRequest?.n, () => { const r = nav.cameraRequest; if (stage && r && Number.isFinite(r.zoom)) { touched = true; stage.moveTo({ center: r, zoom: r.zoom }, false) } })

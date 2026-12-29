@@ -152,7 +152,7 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
   const stopNames = watch(() => campaign.workspace?.ruleId, (id) => { const notes = id ? systemNotes(app.svc().rules.get(id)?.family) : null; setPillNames(pillNames(notes)); setSystemCodes(notes?.foundry ?? null) }, { immediate: true, flush: 'sync' })
   // 笔记里的标签显示什么字问作者的取字函数：正文换了（或资料库读进来了）把没问过的问掉，搜索、复制、导出读到的才和网站一样
   const pillTexts = usePillTextStore(pinia), lib = useLibViewStore(pinia)
-  const stopPills = watch(() => [(campaign.workspace?.data?.map as { journal?: unknown } | undefined)?.journal, lib.campaignLib?.codeSet] as const, ([journal, codeSet]) => {
+  const stopPills = watch([() => (campaign.workspace?.data?.map as { journal?: unknown } | undefined)?.journal, () => lib.campaignLib?.codeSet], ([journal, codeSet]) => {
     if (!journal) return
     const text = JSON.stringify(journal)
     if (!text.includes('{@')) return

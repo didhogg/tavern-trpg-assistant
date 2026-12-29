@@ -231,6 +231,11 @@ export class LightingWorld {
     return this.tiles.busy();
   }
 
+  /** （本插件加）只剩火光在跳：不用每帧都来问。 */
+  onlyFlicker(): boolean {
+    return this.animated() && !(this.cascades && (this.bounceDirty || this.cascades.building)) && !this.tiles.busy();
+  }
+
   /** Tiles or bounce still to build, or animated lights: keep calling `animate`. */
   busy(): boolean {
     return (!!this.cascades && (this.bounceDirty || this.cascades.building)) || this.animated() || this.tiles.busy();

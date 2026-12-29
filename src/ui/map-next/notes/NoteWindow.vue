@@ -285,7 +285,7 @@ const gen = ref(0)
 async function toBook(): Promise<void> { const id = noteId.value; if (!(await settle())) return; modal.closeThen(() => showBook(id!), true) }
 /** 这一本被拆开、撤销又合回去：页编号不变，跟着正看的那一页走。 */
 let last = ''
-watch(() => [page.value?.id, map.visibleNotes] as const, ([id]) => {
+watch([() => page.value?.id, () => map.visibleNotes], ([id]) => {
   if (id && (!last || id === last || pages.value.some((p) => p.id === last))) { last = id; return }
   if (!last || !noteId.value) return
   const l = map.visibleNotes.filter((n) => n.pages.some((p) => p.id === last)); if (l.length === 1) { pageId.value = last; noteId.value = l[0]!.id }
