@@ -22,3 +22,9 @@
 
 ## 剪掉的
 界面文字表和各套游戏规则预设（见上面两个替身）。
+
+## P8-6B 移动
+
+- `app/online/movement/wallCollision.ts`：整份搬用（撞墙扫掠）。
+- `app/grid/gridDistance.ts`：整份搬用（三种对角线和六角步数），两个类型引用换成本地最小声明。
+- 走格累加困难地形的做法照 `app/grid/movementCost.ts` 改写在 `core/map/path-cost.ts`（倍率由区域给，不是固定两倍）。

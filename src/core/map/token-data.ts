@@ -10,6 +10,8 @@ export interface TokenEffect { id: string; name: string; kind?: 'disease' | 'sta
 /** 没有人物卡的棋子自己记的状态（只作记号，不算规则）。 */
 export interface TokenRuntime {
   hp?: { value: number; max: number; temp?: number }; ac?: number; speed?: string
+  /** 各移动方式的尺数（资料里读来的数）。 */
+  moves?: Record<string, number>
   statuses?: string[]; statusLevels?: Record<string, number>; effects?: TokenEffect[]
 }
 export interface TokenAppearance {

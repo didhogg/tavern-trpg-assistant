@@ -2487,12 +2487,17 @@ export const useMapStore = defineStore('map', () => {
     return { rekeyed: pairs }
   }
   /** 撤销一步（没有可撤的 = 没变化）。失败 = 抛 WriteError，历史原样不动。交回被换掉的图层编号前缀（调用方手里的键要跟着换）。 */
+  /** 正在撤销 / 重做：这期间地图的变化不是新的移动。 */
+  const stepping = shallowRef(false)
   async function undoDraw(): Promise<{ rekeyed: Array<[string, string]> }> {
     if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     const r = undoStep(drawHistory.value)
     if (!r) return { rekeyed: [] }
-    try { await applyStep(r.step, 'before') } catch (e) { throw new WriteError('failed', `没能撤销，原样没动：${failMessage(e)}`) }
-    drawHistory.value = r.history
+    stepping.value = true
+    try {
+      try { await applyStep(r.step, 'before') } catch (e) { throw new WriteError('failed', `没能撤销，原样没动：${failMessage(e)}`) }
+      drawHistory.value = r.history
+    } finally { stepping.value = false }
     return afterStep(r, false)
   }
   /** 只退 / 只重做某一步改格子（资料表自己的 ↶ ↷）。那一步不在最后时单独换回去，战役的撤销记录里同时拿掉，不会两边各退一次。
@@ -2513,8 +2518,11 @@ export const useMapStore = defineStore('map', () => {
     if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     const r = redoStep(drawHistory.value)
     if (!r) return { rekeyed: [] }
-    try { await applyStep(r.step, 'after') } catch (e) { throw new WriteError('failed', `没能重做，原样没动：${failMessage(e)}`) }
-    drawHistory.value = r.history
+    stepping.value = true
+    try {
+      try { await applyStep(r.step, 'after') } catch (e) { throw new WriteError('failed', `没能重做，原样没动：${failMessage(e)}`) }
+      drawHistory.value = r.history
+    } finally { stepping.value = false }
     return afterStep(r, true)
   }
   /** 有网格时把点吸到格心（队伍原地展开按格排，UNIT 1 留的接线）。 */
@@ -2742,7 +2750,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, canvasWanted, blankPlane, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, undoCell, toCell,
+    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, canvasWanted, blankPlane, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, moveToFeature, 
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

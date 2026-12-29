@@ -1,7 +1,9 @@
 // 移动与墙门的唯一协调入口（P8-6B §1）。规则在 core/map/ 的纯函数里，写入走 map store 的窄接口，这里只做“谁、什么、一步撤销”。
 import { defineStore } from 'pinia'
-import { computed } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { useMapStore } from './map'
+import { useMapTokensStore } from './map-tokens'
+import { useRosterStore } from './roster'
 import { useToastStore } from './toast'
 import { asSeen, onLevel, wallProps, wallSegment } from '../core/map/wall-props'
 import { sceneRectOf } from '../core/map/scene-frame'
@@ -12,6 +14,19 @@ import { DRAWN_KEY, regionCosts, type TerrainArea } from '../core/map/move-cost'
 import { areaPolygons } from '../core/map/region-shapes'
 import { toScenePx } from '../core/map/base'
 import { isFeatureHidden } from '../core/map/layer-draw'
+import { terrainMultiplierAt } from '../core/map/move-cost'
+import { chosenMove, moveOptions, speedBand, type MoveOption, type SpeedBand } from '../core/map/movement'
+import { blockersOf, bodyRadius, clearTo, sweep, type Blocker } from '../core/map/wall-collision'
+import { pathCost, type DiagonalRule, type PathCost } from '../core/map/path-cost'
+import { cellCenter, gridOf, type GridSpec } from '../core/map/grid'
+import { occupiedCells, tokenFootprint } from '../core/map/space-place'
+import { tokenCentre } from '../core/map/party-effective'
+import { tokenFlags, type TokenDoc } from '../core/map/token-data'
+import { blockedSide } from '../core/map/wall-props'
+import { MAP_FLAG } from '../core/map/data'
+import type { Blocked, MoveActorResult, MoveIntent, MoveNotice, MoveResult, MoveSubject, Observer } from '../core/map/move-state'
+
+const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 export const useMapMovementStore = defineStore('map-movement', () => {
   const map = useMapStore(), toast = useToastStore()
@@ -26,6 +41,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     if (map.readOnly) { toast.error('这个窗口只能查看，不能开关门'); return false }
     const mark = map.undoMark()
     try { await map.editWall(id, { ds }) } catch (e) { toast.error(`门没改成：${e instanceof Error ? e.message : String(e)}`); return false }
+    notify({ kind: 'door' })
     map.undoToast(ds === 2 ? '门锁上了' : ds === 1 ? '门开了' : now.ds === 2 ? '门解锁了' : '门关上了', mark)
     return true
   }
@@ -54,6 +70,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     if (!change.create.length && !change.update.length && !change.remove.length) return false
     const mark = map.undoMark()
     try { await map.applyWallBatch({ create: change.create.map((w) => shifted(w, 1)), update: change.update.map((w) => shifted(w, 1)), remove: change.remove }) } catch (e) { toast.error(`墙没改成：${e instanceof Error ? e.message : String(e)}`); return false }
+    notify({ kind: 'walls' })
     map.undoToast(label, mark)
     // “墙”这一类平时不显示：自己画的、改过的这几段留在画面上，不然关掉工具就像没画；别的墙照旧听左栏
     const mine = new Set([...change.create, ...change.update].map((w) => w._id))
@@ -124,5 +141,241 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     return out
   })
 
-  return { terrain, setDoor, wallById, walls, drawWalls, cut, moveCorner, removeWall, setKind, flip, setBlock }
+  // ───────── 移动方式和步速（指令 §3） ─────────
+  const tokens = useMapTokensStore(), roster = useRosterStore()
+  const spec = computed(() => tokens.specs?.movement ?? null)
+  function movesOf(token: TokenDoc): Record<string, number> | null {
+    const flags = tokenFlags(token)
+    if (!flags.personId) return flags.runtime?.moves ?? null
+    const row = roster.rows.find((r) => r.id === flags.personId)
+    return row?.moves ?? (row?.speed != null ? { [spec.value?.modes[0]?.id ?? '']: row.speed } : null)
+  }
+  const optionsOf = (token: TokenDoc): MoveOption[] => moveOptions(spec.value, movesOf(token))
+  const modeOf = (token: TokenDoc): MoveOption | null => chosenMove(optionsOf(token), spec.value, token.movementAction)
+  const here = (id: string): TokenDoc | null => (map.current ? tokens.spot(map.current._id, id)?.token ?? null : null)
+  /** 这几枚都有的移动方式（多选一起换）。 */
+  function sharedOptions(ids: readonly string[]): MoveOption[] {
+    const lists = ids.flatMap((id) => { const t = here(id); return t ? [optionsOf(t)] : [] })
+    return (lists[0] ?? []).filter((o) => lists.every((l) => l.some((x) => x.id === o.id)))
+  }
+  /** 换移动方式（官方 token.movementAction）：几枚一起改，一步撤销。 */
+  async function setMode(ids: readonly string[], mode: string): Promise<boolean> {
+    const scene = map.current?._id
+    const changes = ids.flatMap((id) => { const t = here(id); return t && scene && modeOf(t)?.id !== mode ? [{ scene, id, token: { ...t, movementAction: mode } }] : [] })
+    if (!changes.length) return true
+    try { const mark = map.undoMark(); await map.writeTokens(changes); map.undoToast('换了移动方式', mark); return true } catch (e) { toast.error(`没改成：${said(e)}`); return false }
+  }
+
+  // ───────── 两种移动 ─────────
+  const style = computed((): 'free' | 'tactical' => map.local?.moveStyle[map.current?._id ?? ''] ?? (walls().length ? 'tactical' : 'free'))
+  function setStyle(v: 'free' | 'tactical'): void { const id = map.current?._id; if (map.local && id) map.local.moveStyle[id] = v }
+  /** 这一层挡路的墙（画布坐标）。墙、图、楼层、限知变了才重建。 */
+  const blockers = computed((): Blocker[] => (map.current ? blockersOf(walls(), map.level?._id, limited()) : []))
+  const diagonals = computed((): DiagonalRule => {
+    const flag = (map.current as { flags?: Record<string, { diagonals?: unknown }> } | null)?.flags?.[MAP_FLAG]?.diagonals
+    return flag === 'alternating' || flag === 'euclidean' ? flag : 'equidistant'
+  })
+
+  type Box = { width: number; height: number; shape?: number }
+  const boxOf = (t: TokenDoc): Box => ({ width: Number(t.width ?? 1), height: Number(t.height ?? 1), ...(typeof t.shape === 'number' ? { shape: t.shape } : {}) })
+  /** 中心在这一点时脚下的倍率：占地各格里取最大的。 */
+  const multiplier = (g: GridSpec, box: Box, mode: MoveOption | null) => (centre: Pt): number => {
+    const f = tokenFootprint({ x: 0, y: 0, ...box }, g)
+    const cells = occupiedCells({ x: centre.x - f.width / 2, y: centre.y - f.height / 2, ...box }, g)
+    return Math.max(1, ...cells.map((c) => terrainMultiplierAt(terrain.value, cellCenter(g, c), mode?.id ?? spec.value?.modes[0]?.id ?? '', mode?.airborne ?? false)))
+  }
+  const sizeOfBox = (box: Box) => tokenFootprint({ x: 0, y: 0, ...box }, gridOf(map.current))
+  /** 想让中心落在 want：吸附、夹进图里以后的中心。 */
+  function centreOfDrop(want: Pt, box: Box, snap: boolean): Pt {
+    const scene = map.current!, frame = sceneRectOf(scene as never), at = tokens.placeAt(scene._id, want, box, snap), f = sizeOfBox(box)
+    return { x: at.x - frame.x + f.width / 2, y: at.y - frame.y + f.height / 2 }
+  }
+
+  /** 沿着这些点走：撞上就停在墙前（能吸到格子就吸到格子上）。 */
+  function walk(from: Pt, targets: readonly Pt[], box: Box, snap: boolean): { path: Pt[]; by: Blocker | null } {
+    const radius = bodyRadius(sizeOfBox(box)), path = [from]
+    for (const to of targets) {
+      const start = path.at(-1)!, r = sweep(blockers.value, start, to, radius)
+      if (!r.by) { path.push(to); continue }
+      const cell = snap ? centreOfDrop(r.at, box, true) : r.at
+      const stop = clearTo(blockers.value, start, cell, radius) ? cell : r.at
+      if (Math.hypot(stop.x - start.x, stop.y - start.y) > 0.5) path.push(stop)
+      return { path, by: r.by }
+    }
+    return { path, by: null }
+  }
+
+  interface PlanCore {
+    path: Pt[]
+    /** 松手时想去的地方（[直接过去] 用）。 */
+    want: Pt
+    cost: PathCost | null
+    mode: MoveOption | null
+    /** 花掉的尺数（地图单位）。没网格 = null。 */
+    distance: number | null
+    units: string
+    band: SpeedBand | null
+    by: Blocker | null
+  }
+  type Plan = PlanCore & { subject: MoveSubject; token: TokenDoc; box: Box }
+  function measure(path: readonly Pt[], box: Box, mode: MoveOption | null): Pick<PlanCore, 'cost' | 'distance' | 'units' | 'band'> {
+    const g = map.gridOn
+    if (!g) return { cost: null, distance: null, units: '', band: null }
+    const cost = pathCost(g, path, diagonals.value, multiplier(g, box, mode), mode?.surcharge ?? false), distance = Math.round(cost.cost * g.distance * 10) / 10
+    return { cost, distance, units: g.units, band: mode ? speedBand(distance, mode.feet) : null }
+  }
+  /**
+   * 一枚棋子按这些点走会怎样（只算不写）。points = 拐点 + 落点（画布坐标的中心）。
+   * tactical = 墙和关着的门挡路、算步数；free = 随便放（不撞墙、不算步速）。
+   */
+  function plan(id: string, points: readonly Pt[], opts: { tactical: boolean; snap: boolean }): Plan | null {
+    const token = here(id)
+    if (!token || !points.length) return null
+    const box = boxOf(token), from = tokenCentre(map.current, token), mode = modeOf(token)
+    const want = centreOfDrop(points.at(-1)!, box, opts.snap)
+    if (!opts.tactical) return { subject: subjectOf(token), token, box, path: [from, want], want, mode, cost: null, distance: null, units: '', band: null, by: null }
+    const r = walk(from, [...points.slice(0, -1), want], box, opts.snap)
+    return { subject: subjectOf(token), token, box, path: r.path, want, mode, ...measure(r.path, box, mode), by: r.by }
+  }
+  const subjectOf = (t: TokenDoc): MoveSubject => { const person = tokenFlags(t).personId; return { kind: 'token', tokenId: t._id, ...(person ? { personId: person } : {}) } }
+
+  // ───────── 落定、账目、出路 ─────────
+  let serial = 0
+  const lastMove = shallowRef<MoveResult | null>(null)
+  const listeners = new Set<(n: MoveNotice) => void>()
+  const notify = (n: MoveNotice): void => { for (const fn of listeners) fn(n) }
+  /** 6C 听这里：移动落定、开关门、改墙、换层、撤销重做。拖动预览不发。 */
+  const onNotice = (fn: (n: MoveNotice) => void): (() => void) => { listeners.add(fn); return () => listeners.delete(fn) }
+  const moveOfStep = new WeakMap<object, MoveResult>()
+  const levelId = (): string | null => map.level?._id ?? null
+  const spotAt = (at: Pt, elevation: number) => ({ sceneId: map.current!._id, levelId: levelId(), at, elevation })
+
+  function actorOf(p: Plan): MoveActorResult {
+    const end = p.path.at(-1)!, elevation = Number(p.token.elevation ?? 0)
+    return {
+      subject: p.subject, from: spotAt(p.path[0]!, elevation), to: spotAt(end, elevation), path: [...p.path], cells: p.cost?.cells ?? 0, cost: p.cost?.cost ?? 0, difficultExtra: p.cost?.extra ?? 0,
+      ...(p.mode ? { mode: p.mode.id } : {}), ...(p.by ? { blocked: blockedOf(p.by) } : {}),
+    }
+  }
+  const blockedOf = (b: Blocker): Blocked => ({ wallId: b.id, kind: b.door ? (b.ds === 2 ? 'locked-door' : 'door') : 'wall' })
+  /** 挡住了写什么、给哪些出路。限知下暗门和墙是同一句“前方受阻”。 */
+  function exits(blocked: Plan[]): { text: string; actions: Array<{ label: string; run: () => void }> } | null {
+    const first = blocked[0]
+    if (!first?.by) return null
+    const who = blocked.length > 1 ? `${blocked.length} 枚棋子` : tokens.nameOf(first.token), b = first.by
+    const what = b.door ? (b.ds === 2 ? '前面的门锁着' : '前面的门关着') : limited() ? '前方受阻' : '被墙挡住了'
+    const actions = [{ label: '直接过去', run: () => void teleport(blocked.map((p) => ({ id: (p.subject as { tokenId: string }).tokenId, at: p.want }))) }]
+    if (b.door) actions.push({ label: b.ds === 2 ? '解锁并打开' : '开门', run: () => void setDoor(b.id, 1) })
+    return { text: `${who}：${what}`, actions }
+  }
+  /** 一批一起落定：一次写入、一步撤销；交出账目；有人被挡住给出路。 */
+  async function commitPlans(plans: readonly Plan[], intent: MoveIntent): Promise<MoveResult | null> {
+    const scene = map.current
+    if (!scene) return null
+    if (map.readOnly) { toast.error('这个窗口只能查看，不能移动棋子'); return null }
+    const frame = sceneRectOf(scene as never)
+    const moved = plans.filter((p) => p.path.length > 1 && Math.hypot(p.path.at(-1)!.x - p.path[0]!.x, p.path.at(-1)!.y - p.path[0]!.y) > 0.5)
+    const stopped = exits(plans.filter((p) => p.by))
+    if (!moved.length) { if (stopped) toast.push('info', stopped.text, { actions: stopped.actions, ms: 8000 }); return null }
+    const changes = moved.map((p) => {
+      const end = p.path.at(-1)!, f = sizeOfBox(p.box)
+      return { scene: scene._id, id: p.token._id, token: { ...p.token, x: Math.round(end.x - f.width / 2 + frame.x), y: Math.round(end.y - f.height / 2 + frame.y) } }
+    })
+    const result: MoveResult = { id: ++serial, intent, actors: moved.map(actorOf) }
+    const mark = map.undoMark()
+    quiet = true
+    try { await map.writeTokens(changes) } catch (e) { toast.error(`没移动成：${said(e)}`); return null } finally { quiet = false; seen = signature() }
+    const step = map.undoMark()
+    if (step && step !== mark) moveOfStep.set(step, result)
+    lastMove.value = result
+    notify({ kind: 'move', move: result })
+    map.undoToast(stopped?.text ?? (moved.length > 1 ? `移动了 ${moved.length} 枚棋子` : '棋子已移动'), mark, stopped ? { actions: stopped.actions } : {})
+    return result
+  }
+  /** 直接过去 / 传送：不撞墙、不记步数，账里只有终点。 */
+  function teleport(list: ReadonlyArray<{ id: string; at: Pt }>): Promise<MoveResult | null> {
+    const plans = list.flatMap(({ id, at }) => { const p = plan(id, [at], { tactical: false, snap: true }); return p ? [{ ...p, path: [p.path[0]!, p.want] }] : [] })
+    return commitPlans(plans, 'teleport')
+  }
+  /** 拖一枚或几枚到落点：几枚各走各的、各自停。 */
+  function moveTokens(list: ReadonlyArray<{ id: string; points: readonly Pt[] }>, opts: { tactical: boolean; snap: boolean }): Promise<MoveResult | null> {
+    return commitPlans(list.flatMap((x) => plan(x.id, x.points, opts) ?? []), opts.tactical ? 'move' : 'place')
+  }
+
+  // ───────── 收拢的队伍（按一格算，速度取最慢的队员） ─────────
+  const ONE: Box = { width: 1, height: 1 }
+  function teamMode(who: string): MoveOption | null {
+    const list = tokens.stateOfTeam(who).folded.flatMap((s) => optionsOf(s.token).filter((o) => o.id === spec.value?.modes[0]?.id))
+    return list.sort((a, b) => a.feet - b.feet)[0] ?? null
+  }
+  function planTeam(who: string, points: readonly Pt[], opts: { tactical: boolean; snap: boolean }): (Omit<PlanCore, never> & { from: Pt }) | null {
+    const marker = tokens.stateOfTeam(who).marker
+    if (!marker?.point || !map.current || !points.length) return null
+    const from = marker.point, want = centreOfDrop(points.at(-1)!, ONE, opts.snap), mode = teamMode(who)
+    if (!opts.tactical) return { from, path: [from, want], want, mode, cost: null, distance: null, units: '', band: null, by: null }
+    const r = walk(from, [...points.slice(0, -1), want], ONE, opts.snap)
+    return { from, path: r.path, want, mode, ...measure(r.path, ONE, mode), by: r.by }
+  }
+  async function moveTeam(who: string, points: readonly Pt[], opts: { tactical: boolean; snap: boolean }): Promise<void> {
+    const p = planTeam(who, points, opts)
+    if (!p) return
+    const end = p.path.at(-1)!, b = p.by
+    const stopped = b ? { text: `队伍：${b.door ? (b.ds === 2 ? '前面的门锁着' : '前面的门关着') : limited() ? '前方受阻' : '被墙挡住了'}`, actions: [{ label: '直接过去', run: () => void moveTeam(who, [p.want], { tactical: false, snap: opts.snap }) }, ...(b.door ? [{ label: b.ds === 2 ? '解锁并打开' : '开门', run: () => void setDoor(b.id, 1) }] : [])] } : null
+    if (Math.hypot(end.x - p.from.x, end.y - p.from.y) <= 0.5) { if (stopped) toast.push('info', stopped.text, { actions: stopped.actions, ms: 8000 }); return }
+    const mark = map.undoMark()
+    quiet = true
+    try { map.dragTeamToken(who, end); await Promise.resolve() } finally { quiet = false; seen = signature() }
+    const subject: MoveSubject = { kind: 'party-marker', who, memberIds: tokens.stateOfTeam(who).folded.flatMap((s) => tokenFlags(s.token).personId ?? []) }
+    const result: MoveResult = { id: ++serial, intent: opts.tactical ? 'move' : 'place', actors: [{ subject, from: spotAt(p.from, 0), to: spotAt(end, 0), path: [...p.path], cells: p.cost?.cells ?? 0, cost: p.cost?.cost ?? 0, difficultExtra: p.cost?.extra ?? 0, ...(p.mode ? { mode: p.mode.id } : {}), ...(b ? { blocked: blockedOf(b) } : {}) }] }
+    lastMove.value = result
+    notify({ kind: 'move', move: result })
+    if (stopped) map.undoToast(stopped.text, mark, { actions: stopped.actions })
+  }
+
+  // ───────── 给 6C（指令 §5） ─────────
+  /** 谁在哪看：当前图当前层的每枚棋子和收拢的队伍标记。 */
+  function observers(): Observer[] {
+    const scene = map.current
+    if (!scene) return []
+    const level = levelId()
+    const own = ((scene as { tokens?: TokenDoc[] }).tokens ?? []).filter((t) => !level || !t.level || t.level === level)
+      .map((t): Observer => ({ subject: subjectOf(t), sceneId: scene._id, levelId: level, at: tokenCentre(scene, t), elevation: Number(t.elevation ?? 0), rotation: Number(t.rotation ?? 0) }))
+    const folded = tokens.teams.flatMap((team): Observer[] => {
+      const s = tokens.stateOfTeam(team.who)
+      return s.markerHere && s.marker?.point && s.folded.length ? [{ subject: { kind: 'party-marker', who: team.who, memberIds: s.folded.flatMap((x) => tokenFlags(x.token).personId ?? []) }, sceneId: scene._id, levelId: level, at: s.marker.point, elevation: 0, rotation: 0 }] : []
+    })
+    return [...own, ...folded]
+  }
+  /** 什么挡视线：这一层每面墙的视线、光线、挡哪一侧、门开没开（同一个墙读取器，不按限知改）。 */
+  const sightWalls = () => walls().map((w) => { const p = wallProps(w); return { id: w._id, c: w.c as [number, number, number, number], sight: p.sight, light: p.light, side: blockedSide(w), open: p.door > 0 && p.ds === 1 } })
+
+  /** 别处改了位置（放置、传送、整队换图……）：也算一次移动，只有终点。 */
+  let quiet = false, seen = ''
+  const signature = (): string => JSON.stringify(observers().map((o) => [o.subject.kind === 'token' ? o.subject.tokenId : o.subject.who, o.sceneId, o.levelId, Math.round(o.at.x), Math.round(o.at.y), o.elevation]))
+  watch(() => `${map.current?._id}|${map.level?._id}`, () => { seen = signature(); notify({ kind: 'level' }) }, { immediate: true })
+  watch(() => map.wholeMap, () => {
+    if (quiet || map.stepping) return
+    const now = signature()
+    if (now === seen) return
+    const before = new Map((JSON.parse(seen || '[]') as unknown[][]).map((r) => [r[0], r]))
+    seen = now
+    const actors = observers().flatMap((o): MoveActorResult[] => {
+      const id = o.subject.kind === 'token' ? o.subject.tokenId : o.subject.who, was = before.get(id)
+      if (was && was[3] === Math.round(o.at.x) && was[4] === Math.round(o.at.y) && was[5] === o.elevation) return []
+      const to = { sceneId: o.sceneId, levelId: o.levelId, at: o.at, elevation: o.elevation }
+      return [{ subject: o.subject, from: was ? { ...to, at: { x: Number(was[3]), y: Number(was[4]) }, elevation: Number(was[5]) } : to, to, path: [o.at], cells: 0, cost: 0, difficultExtra: 0 }]
+    })
+    if (actors.length) { lastMove.value = { id: ++serial, intent: 'teleport', actors }; notify({ kind: 'move', move: lastMove.value }) }
+  }, { flush: 'post' })
+  watch(() => map.drawHistory, (now, was) => {
+    const undone = was.past.length && now.future.at(-1) === was.past.at(-1) ? was.past.at(-1)! : null
+    const redone = was.future.length && now.past.at(-1) === was.future.at(-1) ? was.future.at(-1)! : null
+    const step = undone ?? redone
+    if (step) { seen = signature(); notify({ kind: undone ? 'undo' : 'redo', move: moveOfStep.get(step) ?? null }) }
+  }, { flush: 'sync' })
+
+  return {
+    terrain, setDoor, wallById, walls, drawWalls, cut, moveCorner, removeWall, setKind, flip, setBlock,
+    movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, teleport, commitPlans, lastMove, onNotice, observers, sightWalls,
+  }
 })

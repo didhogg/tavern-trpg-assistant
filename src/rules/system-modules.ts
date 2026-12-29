@@ -4,6 +4,7 @@ import { dnd5eHolderLevel } from './dnd5e-ai'
 import type { SystemAssets } from '../core/assets/registry/categories'
 import { foundryCode } from './dnd5e-foundry'
 import { ABILITIES, DAMAGE_TYPES, SKILLS, TOOLS } from './dnd5e-notes.generated'
+import type { MovementSpec } from '../core/map/movement'
 
 /**
  * 规则体系模块登记表（按 rule.family 归组）：
@@ -108,7 +109,9 @@ export interface SystemTokenSpec {
   facets: readonly TokenFacet[]
   sorts: readonly TokenSort[]
   entries: ReadonlyArray<{ prop: string; label: string; disposition: number }>
-  stats: (item: Record<string, unknown>) => { hp?: number; ac?: number; speed?: string; size?: number }
+  stats: (item: Record<string, unknown>) => { hp?: number; ac?: number; speed?: string; moves?: Record<string, number>; size?: number }
+  /** 移动方式（P8-6B）：没登记 = 只量距离。 */
+  movement?: MovementSpec
   /** 一组移动方式（方式键 → 数值）写成卡片上那一句；一个都没有 = 不写。 */
   speed: (speeds: Record<string, unknown> | null | undefined) => string | undefined
 }
@@ -176,6 +179,13 @@ function dnd5eTypes(item: Record<string, unknown>): string[] {
   const inner = t?.type as string | { choose?: unknown } | undefined
   return typeof inner === 'string' ? [inner] : letters(inner?.choose)
 }
+/** 官方 CONFIG.DND5E.movementTypes：jump 标着隐藏不列；爬、游没有专门速度时按走路算、每格多花一格。 */
+const DND5E_MOVES: MovementSpec = {
+  modes: [
+    { id: 'walk', label: '走路', icon: 'walk' }, { id: 'burrow', label: '掘地', icon: 'burrow' }, { id: 'climb', label: '攀爬', icon: 'climb', walkFallback: true },
+    { id: 'fly', label: '飞行', icon: 'fly', airborne: true }, { id: 'swim', label: '游泳', icon: 'swim', walkFallback: true },
+  ],
+}
 const SIZE_ORDER = ['F', 'D', 'T', 'S', 'M', 'L', 'H', 'G', 'C', 'V']
 const DND5E_TOKENS: SystemTokenSpec = {
   speed: dnd5eSpeed,
@@ -192,6 +202,7 @@ const DND5E_TOKENS: SystemTokenSpec = {
     { id: 'source', label: '来源' },
   ],
   sheet: '5e',
+  movement: DND5E_MOVES,
   entries: [{ prop: 'monster', label: '生物', disposition: -1 }, { prop: 'vehicle', label: '载具', disposition: 0 }, { prop: 'object', label: '物件', disposition: 0 }],
   stats: (item) => {
     // 5etools 原样：hp { average | special }；ac [数 | {ac}] 或数；speed 数 | { walk, fly, … }；size 字母或字母数组
@@ -201,9 +212,12 @@ const DND5E_TOKENS: SystemTokenSpec = {
     const first = Array.isArray(item.ac) ? item.ac[0] : item.ac
     const ac = num(first) ?? num((first as { ac?: unknown } | undefined)?.ac)
     const sp = item.speed as number | Record<string, unknown> | undefined
-    const speed = dnd5eSpeed(typeof sp === 'number' ? { walk: sp } : sp)
+    const speeds = typeof sp === 'number' ? { walk: sp } : sp
+    const speed = dnd5eSpeed(speeds)
+    // 原文里一种方式可能是数，也可能是 { number, condition }
+    const moves = Object.fromEntries(Object.entries(speeds ?? {}).flatMap(([k, v]) => { const n = num(v) ?? num((v as { number?: unknown } | null)?.number); return n !== undefined && DND5E_MOVES.modes.some((m) => m.id === k) ? [[k, n] as const] : [] }))
     const size = DND5E_SPACE[String((Array.isArray(item.size) ? item.size[0] : item.size) ?? '')]
-    return { ...(hp !== undefined ? { hp } : {}), ...(ac !== undefined ? { ac } : {}), ...(speed ? { speed } : {}), ...(size !== undefined ? { size } : {}) }
+    return { ...(hp !== undefined ? { hp } : {}), ...(ac !== undefined ? { ac } : {}), ...(speed ? { speed } : {}), ...(Object.keys(moves).length ? { moves } : {}), ...(size !== undefined ? { size } : {}) }
   },
 }
 
