@@ -1,0 +1,62 @@
+// 放灯、改灯、换预设（6C-1 §4）：走真实写入路径；导入灯的别的字段一个不少。
+import 'fake-indexeddb/auto'
+import { describe, expect, it } from 'vitest'
+import { bench } from '../helpers/map-bench'
+import { animationOf, newLight, presetIdOf, whenOf, withAnimation, withPreset, withReach } from '../../src/core/map/light-edits'
+import { systemExplore } from '../../src/rules/system-modules'
+import { toEngineScene } from '../../src/core/map/scene-lighting'
+
+const A = 'sceneaaaaaaaaaaa'
+const presets = systemExplore('dnd5e')!.lights
+const preset = (label: string) => presets.find((p) => p.label === label)!
+const imported = { _id: 'lampaaaaaaaaaaaa', x: 300, y: 300, elevation: 10, rotation: 90, walls: false, vision: true, hidden: false, flags: { other: { a: 1 }, 'trpg-assistant': { kept: [1] } }, future: 'x', config: { bright: 5, dim: 10, color: '#ffffff', coloration: 3, saturation: 0.2, attenuation: 0.7, animation: { type: 'fog', speed: 7, intensity: 3 }, darkness: { min: 0, max: 1 } } }
+async function table() {
+  const b = await bench({})
+  b.load({ scenes: [{ _id: A, name: A, width: 1000, height: 800, padding: 0.25, grid: { type: 1, size: 100, distance: 5, units: 'ft' }, environment: { darknessLevel: 1 }, levels: [{ _id: 'defaultLevel0000', name: '一层', background: { src: 'a.png' } }], tokens: [], walls: [], lights: [structuredClone(imported)] }], layers: [], folders: [], journal: [], sources: [], positions: [], groups: [], noteLinks: [], relLinks: [] })
+  b.map.open(A)
+  const lights = (): any[] => b.raw().scenes[0].lights // eslint-disable-line @typescript-eslint/no-explicit-any
+  return { b, lights, facts: () => b.map.sceneObjects.lighting! }
+}
+
+describe('预设和字段', () => {
+  it('换预设：半径、颜色、角度、动画换掉，位置、高度、别的字段原样', () => {
+    const next = withPreset(structuredClone(imported), preset('牛眼提灯'), 'ft')
+    expect(next).toMatchObject({ x: 300, y: 300, elevation: 10, rotation: 90, walls: false, vision: true, future: 'x', config: { bright: 60, dim: 120, angle: 53, color: '#ffd28a', coloration: 3, saturation: 0.2, attenuation: 0.7, animation: { speed: 7, intensity: 3 } } })
+    expect(presetIdOf(next, presets, 'ft')).toBe('dnd5e-bullseye-lantern')
+    expect(presetIdOf({ ...next, config: { ...next.config, dim: 100 } }, presets, 'ft')).toBeNull()
+  })
+  it('米制图按 5 尺 = 1.5 米；蜡烛亮度 0.9 读回来一样', () => {
+    const l = newLight('a', { x: 0, y: 0 }, preset('蜡烛'), 'm')
+    expect([(l.config as any).bright, (l.config as any).dim]).toEqual([1.5, 3]) // eslint-disable-line @typescript-eslint/no-explicit-any
+  })
+  it('阴燃：官方字段写火焰，标记里记真身；换回别的就删标记', () => {
+    const s = withAnimation(structuredClone(imported), 'smoulder') as any // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect([s.config.animation.type, s.flags['trpg-assistant'].animation, animationOf(s), s.flags['trpg-assistant'].kept]).toEqual(['flame', 'smoulder', 'smoulder', [1]])
+    const t = withAnimation(s, 'torch') as any // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect([animationOf(t), 'animation' in t.flags['trpg-assistant']]).toEqual(['torch', false])
+  })
+  it('拖出半径：亮光按原比例跟着；什么时候亮读得出', () => {
+    expect((withReach(newLight('a', { x: 0, y: 0 }, preset('火把'), 'ft'), 30).config as any)).toMatchObject({ dim: 30, bright: 15 }) // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(whenOf({ config: { darkness: { min: 0.5, max: 1 } } })).toBe('dusk')
+    expect(whenOf({ config: { darkness: { min: 0.2, max: 0.4 } } })).toBe('custom')
+  })
+})
+
+describe('写进场景', () => {
+  it('放、改、删各一步撤销；画布坐标换成存档坐标；导入的灯没动过', async () => {
+    const t = await table(), before = JSON.stringify(t.lights())
+    const made = newLight('newlampaaaaaaaaa', { x: 400, y: 200 }, preset('火把'), 'ft')
+    await t.b.map.applySceneBatch('lights', { put: [made], remove: [] }, { canvas: true })
+    expect(t.facts().lights.find((l) => l.id === made._id)).toMatchObject({ x: 400, y: 200 })
+    expect(toEngineScene(t.facts()).lights.find((l) => l.key === 'light:newlampaaaaaaaaa')).toMatchObject({ dim: 800, bright: 400, animation: 'torch' })
+    await t.b.map.undoDraw()
+    expect(JSON.stringify(t.lights())).toBe(before)
+    await t.b.map.redoDraw()
+    await t.b.map.applySceneBatch('lights', { put: [], remove: [made._id] })
+    expect(JSON.stringify(t.lights())).toBe(before)
+  })
+  it('高处的灯把高度交给引擎', async () => {
+    const t = await table()
+    expect(toEngineScene(t.facts()).lights[0]!.z).toBe(10)
+  })
+})

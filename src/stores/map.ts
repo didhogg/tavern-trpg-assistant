@@ -101,6 +101,7 @@ import type { PlaceResult } from './map-import'
 import { iconPxOf, readPointIcon, type PointIcon } from '../core/map/point-icon'
 import { docId } from '../core/map/ids'
 import type { WallEdit } from '../core/map/wall-edits'
+import { shiftDoc } from '../core/map/shift-doc'
 import { envState, withEnv, type EnvPatch, type EnvState } from '../core/map/scene-environment'
 import { cellSizeOf, DEFAULT_SCALE, gridOf, gridState, snapToGrid, turnIn, withGrid, withGridState, type ExactGrid, type GridSpec } from '../core/map/grid'
 import { nearestPointOf, SCENE_NEARBY, sceneThings, sceneView, unlisted, upgradeMarks, type Faces, type PinLook } from '../core/map/scene-view'
@@ -2283,6 +2284,16 @@ export const useMapStore = defineStore('map', () => {
     if (!ids.length) return
     await commitScene(s._id, (sc) => put.reduce((acc, w) => withEmbedded(acc, 'walls', w._id, w), change.remove.reduce((acc, id) => withEmbedded(acc, 'walls', id, null), flatten(sc))), ids.map((id) => ({ field: 'walls' as const, type: 'wall' as const, id })))
   }
+  /** 灯和区域的成批写入（6C-1 §4）：一次一步撤销。canvas = 给的坐标按画布算（新放的东西），这里换成存档坐标。 */
+  async function applySceneBatch(field: 'lights' | 'regions', change: { put: ReadonlyArray<Record<string, unknown> & { _id: string }>; remove: readonly string[] }, at: { canvas?: boolean } = {}): Promise<void> {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
+    const s = sceneForWrite()
+    const f = at.canvas ? sceneRectOf(flatten(s) as never) : { x: 0, y: 0 }
+    const put = change.put.map((d) => (at.canvas ? shiftDoc(field, d, f) : d)), ids = [...change.remove, ...put.map((d) => d._id)]
+    if (!ids.length) return
+    const type = field === 'lights' ? 'light' as const : 'template' as const
+    await commitScene(s._id, (sc) => put.reduce((acc, d) => withEmbedded(acc, field, d._id, d), change.remove.reduce((acc, id) => withEmbedded(acc, field, id, null), at.canvas ? flatten(sc) : sc)), ids.map((id) => ({ field, type, id })))
+  }
   /** 范围模板（官方 Region + 插件模板标记）。 */
   async function addTemplate(shape: TemplateShape, name: string): Promise<string> {
     const s = current.value
@@ -2434,7 +2445,7 @@ export const useMapStore = defineStore('map', () => {
    * 改一张图里的内嵌物（墙 / 模板 / 图块）：fn 在场景原样的副本上改，交官方场景类洗（校验不过 = invalid，原样不动），洗过才一次写入；
    * 每件事各记一份改前改后的原样，合成一步历史（删除记下原位置，撤销放回原位，不改遮挡关系）。
    */
-  async function commitScene(sceneId: string, fn: (scene: Record<string, unknown>) => Record<string, unknown>, items: ReadonlyArray<{ field: 'walls' | 'regions' | 'tiles' | 'notes' | 'drawings' | 'tokens'; type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing' | 'token'; id: string }>, opts: DeleteOpts = {}): Promise<void> {
+  async function commitScene(sceneId: string, fn: (scene: Record<string, unknown>) => Record<string, unknown>, items: ReadonlyArray<{ field: 'walls' | 'regions' | 'tiles' | 'notes' | 'drawings' | 'tokens' | 'lights'; type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing' | 'token' | 'light'; id: string }>, opts: DeleteOpts = {}): Promise<void> {
     const beforeScene = sceneOrThrow(sceneId)
     const before = items.map((it) => ({ it, item: embeddedOf(beforeScene, it.field, it.id), index: embeddedIndex(beforeScene, it.field, it.id) }))
     let relStep: DrawStep | null = null
@@ -2458,7 +2469,7 @@ export const useMapStore = defineStore('map', () => {
     const all = reachable(flat(step), which)
     const ordered = which === 'before' ? [...all].reverse() : all
     const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey' || x.target.type === 'rels' || x.target.type === 'table-ref' || x.target.type === 'table-name' || x.target.type === 'token-links' || x.target.type === 'party')
-    const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'template' || x.target.type === 'pin' || x.target.type === 'drawing' || x.target.type === 'tile' || x.target.type === 'grid' || x.target.type === 'environment' || x.target.type === 'token')
+    const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'light' || x.target.type === 'template' || x.target.type === 'pin' || x.target.type === 'drawing' || x.target.type === 'tile' || x.target.type === 'grid' || x.target.type === 'environment' || x.target.type === 'token')
     // 同步的件换一遍（which 的方向）：只动这一步里记着的那几件，别处的数据原样
     const swap = (map: unknown, parts: DrawStep[], dir: 'before' | 'after'): Record<string, unknown> => parts.reduce((acc, st) => {
       const value = st[dir], t = st.target
@@ -2494,8 +2505,8 @@ export const useMapStore = defineStore('map', () => {
         await edit(sc, (scene) => mine.reduce((acc, st) => {
           if (st.target.type === 'grid') return withGridState(acc, st[which]!)
           if (st.target.type === 'environment') return withEnv(acc, st.target.level, st[which] as unknown as EnvState)
-          const t = st.target as { type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing' | 'token'; id: string; index?: number }
-          const field = t.type === 'wall' ? 'walls' : t.type === 'template' ? 'regions' : t.type === 'pin' ? 'notes' : t.type === 'drawing' ? 'drawings' : t.type === 'token' ? 'tokens' : 'tiles'
+          const t = st.target as { type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing' | 'token' | 'light'; id: string; index?: number }
+          const field = t.type === 'wall' ? 'walls' : t.type === 'light' ? 'lights' : t.type === 'template' ? 'regions' : t.type === 'pin' ? 'notes' : t.type === 'drawing' ? 'drawings' : t.type === 'token' ? 'tokens' : 'tiles'
           return withEmbedded(acc, field, t.id, st[which], t.type === 'tile' ? t.index : undefined)
         }, scene))
       }
@@ -2780,7 +2791,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, setEnvironment, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
+    grid, gridOn, setGrid, setEnvironment, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, moveToFeature, 
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

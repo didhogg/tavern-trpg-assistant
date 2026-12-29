@@ -8,7 +8,7 @@ import { rewrite } from './level-move'
 export type DrawTarget =
   /** index = 手画的点删掉前排第几（撤销放回原位，不改叠放次序）。 */
   | { type: 'feature'; layer: string; id: string; index?: number }
-  | { type: 'wall' | 'template' | 'pin' | 'drawing' | 'token'; scene: string; id: string }
+  | { type: 'wall' | 'template' | 'pin' | 'drawing' | 'token' | 'light'; scene: string; id: string }
   /** 棋子绑人物时，笔记挂接和关联跟着换了持有者：before = after = { patch }（token-data.ts LinkPatch），撤销反着换。 */
   | { type: 'token-links' }
   /** 队伍标记和编组：before / after = { patch }（party-effective.ts PartyPatch）。 */

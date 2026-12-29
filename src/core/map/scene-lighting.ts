@@ -1,5 +1,6 @@
 // 单元 3C §5.1：场景原件事实 → 光影引擎的东西。换算只在这里；半径、锥光、软边、封口用搬来的 Atlas 函数。纯函数，不引 pixi。
 import type { SceneLightingFacts } from './scene-view'
+import { animationOf } from './light-edits'
 import { LIGHTING_QUALITY } from './vendor/atlas-lighting/app/lighting/lightingQuality'
 import { worldTexel } from './vendor/atlas-lighting/app/lighting/lightingConstants'
 import { srgbToLinear } from './vendor/atlas-lighting/app/lighting/srgb'
@@ -18,7 +19,6 @@ const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.
 
 /** 官方的白天、全暗两种环境色。 */
 const DAY = [0xee, 0xee, 0xee], NIGHT = [0x24, 0x24, 0x48]
-const ANIMATIONS: Record<string, LightAnimation> = { torch: 'torch', flame: 'candle', pulse: 'pulse', energy: 'magic' }
 const hex = (rgb: readonly number[]): string => `#${rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`
 const rgbOf = (color: unknown): number[] => { const s = typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : '#ffffff'; return [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)) }
 const towards = (from: readonly number[], to: readonly number[], k: number): number[] => from.map((v, i) => v + (to[i]! - v) * k)
@@ -60,22 +60,23 @@ function wallOf(w: SceneLightingFacts['walls'][number], px: (d: number) => numbe
 function lightOf(l: SceneLightingFacts['lights'][number], facts: SceneLightingFacts): EngineLight {
   const config = isRow(l.doc.config) ? l.doc.config : {}
   const angle = num(config.angle, 360), e = 2 * num(config.luminosity, 0.5) - 1
-  const animation = isRow(config.animation) ? String(config.animation.type ?? '') : ''
+  const z = num(l.doc.elevation, 0)
   const made = engineLight({
     key: `light:${l.id}`, x: l.x, y: l.y, rotation: tokenFacing(num(l.doc.rotation, 0)),
     emission: {
       bright: num(config.bright, 0), dim: num(config.dim, 0),
       color: hex(towards([255, 255, 255], rgbOf(config.color), Math.max(0, Math.min(1, num(config.alpha, 0.5) * 2)))),
       intensity: Math.max(0, e < 0 ? 1 + e : 1 + e / 2),
-      animation: ANIMATIONS[animation] ?? 'none',
+      animation: animationOf(l.doc) as LightAnimation,
       ...(angle > 0 && angle < 360 ? { angle } : {}),
       ...(config.negative === true ? { darkness: true } : {}),
       ...(typeof config.priority === 'number' ? { priority: config.priority } : {}),
     },
   }, { unitDistance: facts.unit, cellSize: facts.cell })
-  if (l.doc.walls !== false) return made
+  const lifted = z ? { ...made, z } : made
+  if (l.doc.walls !== false) return lifted
   // 不受墙挡：追踪画法跳过追踪；流畅画法要一个圆形的照射范围
-  return { ...made, noWalls: true, area: Array.from({ length: 64 }, (_, i) => ({ x: l.x + made.dim * Math.cos((i / 64) * 2 * Math.PI), y: l.y + made.dim * Math.sin((i / 64) * 2 * Math.PI) })) }
+  return { ...lifted, noWalls: true, area: Array.from({ length: 64 }, (_, i) => ({ x: l.x + made.dim * Math.cos((i / 64) * 2 * Math.PI), y: l.y + made.dim * Math.sin((i / 64) * 2 * Math.PI) })) }
 }
 
 /** 一圈点换成引擎收的样子：去掉和起点重合的尾点，超过上限就抽稀。 */
