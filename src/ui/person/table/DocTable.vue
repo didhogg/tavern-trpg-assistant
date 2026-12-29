@@ -282,7 +282,7 @@ const iconTitle = (r: DocRow): string => bagIconTitle(r.item, rarityNames.value)
 const showCell = (r: DocRow, col: ColKey): boolean => !twoLine.value || !twoLineSkip(r, col, String(r.subtitle ?? ''))
 const cellLabel = (r: DocRow, col: ColKey): string => (twoLine.value ? inlineCellLabel(r, col) : '')
 /** 两行式第二行从名字那里起头：让开竖线、勾选框、缩进和图标。 */
-const lineInset = (r: DocRow & { depth: number; indent: number }): Record<string, string> => ({ paddingLeft: `calc(34px${props.manual && !r.depth ? ' + 18px' : ''}${props.selecting ? ' + 22px' : ''}${r.indent ? ` + ${r.indent * 1.25}rem + 8px` : ''})` })
+const lineInset = (r: DocRow & { depth: number; indent: number }): Record<string, string> => ({ paddingLeft: `calc(34px${!props.selecting || !r.depth ? ' + 18px' : ''}${props.selecting ? ' + 22px' : ''}${r.indent ? ` + ${r.indent * 1.25}rem + 8px` : ''})` })
 /** 行空白处点一下 = 展开（背包）；名字仍打开库资料；按钮和输入框不触发展开。 */
 function onRowClick(e: MouseEvent, r: DocRow): void {
   if (props.domain !== 'inventory') return
@@ -304,7 +304,7 @@ interface EntryRow { kind: 'row'; key: string; r: DocRow & { depth: number; inde
 interface EntryBox { kind: 'box'; key: string; box: 'head' | 'empty' | 'foot'; row: DocRow; indent: number }
 interface EntrySub { kind: 'sub'; key: string; sub: DocSubGroup; collapsed: boolean; ids: string[] }
 type Entry = EntryRow | EntrySub | EntryBox
-const boxInset = (indent: number): Record<string, string> => ({ paddingLeft: `calc(var(--sp-3) + ${indent * 1.25}rem)` })
+const boxInset = (indent: number): Record<string, string> => ({ paddingLeft: `calc(var(--sp-3) + ${(indent + 1) * 1.25}rem)` })
 const entriesOf = (g: DocGroup): Entry[] => {
   const out: Entry[] = []
   let lastSub = ''

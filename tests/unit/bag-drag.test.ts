@@ -35,6 +35,12 @@ describe('背包拖动落点（指针坐标）', () => {
     expect(resolveInventoryDrop({ x: 100, y: 52 }, item('sword'), rows, table)).toBeNull()
   })
 
+  it('落在容器自己的钱币行、放入行上：什么都不写，不当成取出', () => {
+    const line = box(245, 20)
+    expect(resolveInventoryDrop({ x: 100, y: 250 }, item('potion'), rows, table)).toEqual({ kind: 'takeout' })
+    expect(resolveInventoryDrop({ x: 100, y: 250 }, item('potion'), rows, table, [line])).toBeNull()
+  })
+
   it('容器标题行中间 50%：放入容器；自己 / 子孙容器是禁止；行上下边 25% 仍算排序', () => {
     const into = resolveInventoryDrop({ x: 120, y: 70 }, item('sword'), rows, table)
     expect(into).toEqual({ kind: 'container', containerId: 'bag', name: '次元袋', forbidden: false })

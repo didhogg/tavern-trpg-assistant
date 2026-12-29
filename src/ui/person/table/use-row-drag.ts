@@ -45,7 +45,10 @@ export function resolveInventoryDrop(
   item: DragItem,
   rows: readonly DropRow[],
   tableBox?: DropBox,
+  /** 容器展开后的钱币行、空提示、放入行：不是落点，落在上面什么都不写。 */
+  lines: readonly DropBox[] = [],
 ): DropMark {
+  if (lines.some((b) => inBox(b, point.x, point.y))) return null
   const hit = rows.find((r) => inBox(r.box, point.x, point.y))
   if (hit) {
     const h = vertical(hit)
@@ -86,6 +89,7 @@ const scrollerOf = (el: Element): HTMLElement | null => {
   return null
 }
 
+const readBoxLines = (root: HTMLElement): DropBox[] => [...root.querySelectorAll<HTMLElement>('li.dt-box-line')].map((li) => { const r = li.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom } })
 /** 背包当前表里所有可见行的几何信息（从 DOM 量，供纯函数算落点）。 */
 function readDropRows(root: HTMLElement): DropRow[] {
   const out: DropRow[] = []
@@ -132,7 +136,7 @@ export function useRowDrag(
     const frame = root.querySelector<HTMLElement>('.dt-frame') ?? root
     const fr = frame.getBoundingClientRect()
     const tableBox = fr.width > 0 && fr.height > 0 ? { left: fr.left, right: fr.right, top: fr.top, bottom: fr.bottom } : undefined
-    const drop = resolveInventoryDrop({ x: lastX, y: lastY }, inventory, readDropRows(root), tableBox)
+    const drop = resolveInventoryDrop({ x: lastX, y: lastY }, inventory, readDropRows(root), tableBox, readBoxLines(root))
     drag.value = { ...d, drop, to: drop?.kind === 'reorder' ? drop.to : d.from }
   }
   const update = (): void => {

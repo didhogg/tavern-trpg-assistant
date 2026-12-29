@@ -5,7 +5,7 @@ import {
 
 // 第 4 批第 6 步：容器检查（自己、子孙、已删都拒绝）、放入候选与位置、一次放多件一步撤销。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方物品数据没有类型声明 */
-const mk = (id: string, type: string, name: string, system: any = {}) => ({ id, name, type, system: { quantity: 1, ...system } })
+const mk = (id: string, type: string, name: string, system: any = {}) => ({ id, name, type, system: { quantity: 1, container: null, ...system } })
 
 const items = [
   mk('sword', 'weapon', '长剑'),
@@ -82,5 +82,10 @@ describe('一次放多件：一个 edit 一条撤销', () => {
     expect(calls[0]!.edits).toEqual(putEdits(['ring', 'gem'], 'chest'))
     expect(calls[0]!.label).toContain('2 件')
     expect(calls[0]!.label).toContain('木箱')
+  })
+  it('放入候选只有实物：法术、特性、职业不列', () => {
+    const other = ['spell', 'feat', 'class'].map((type) => ({ id: type, name: type, type, system: {} }))
+    expect(putCandidates([...items, ...other], 'chest').map((i) => i.type)).not.toEqual(expect.arrayContaining(['spell']))
+    expect(putCandidates([...items, ...other], 'chest').some((i) => ['spell', 'feat', 'class'].includes(String(i.type)))).toBe(false)
   })
 })

@@ -70,11 +70,13 @@ export function locationLabel(items: any[], itemId: string, nameOf?: (item: any)
   return path.map(name).join(' › ')
 }
 
-/** [＋ 放入现有物品] 的候选：不列自己、自己的祖先（装着自己的容器）、已经在里面的。 */
+/** 能装进容器的实物：官方只有实物带 system.container 这一格；法术、特性、职业没有。 */
+export const isPhysicalItem = (item: any): boolean => !!item?.system && typeof item.system === 'object' && 'container' in item.system
+/** [＋ 放入现有物品] 的候选：只列实物；不列自己、自己的祖先（装着自己的容器）、已经在里面的。 */
 export function putCandidates(items: any[], containerId: string): any[] {
   const target = itemMap(items).get(String(containerId))
   if (!target) return []
-  return (items ?? []).filter((it) => it && String(it.id) !== String(containerId) && checkContainerMove(items, String(it.id), String(containerId)) === 'ok')
+  return (items ?? []).filter((it) => it && isPhysicalItem(it) && String(it.id) !== String(containerId) && checkContainerMove(items, String(it.id), String(containerId)) === 'ok')
 }
 
 /** ⋯ 菜单“放到哪个容器…”能选的目标容器：排除自己、在自己里面的容器、已删的（已在里面可留着，选了等于不动）。 */
