@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { TrpgDatabase } from '../../src/core/db'
 import { KernelSaveService, type KernelRefChecker } from '../../src/core/saves/kernel'
 import { defaultCampaignLibrary, entryUnit } from '../../src/library/scopes'
 import { kernelCampaignSchema, type KernelActorState, type KernelCampaign, type KernelChange } from '../../src/schemas/kernel'
@@ -79,6 +80,34 @@ describe('P3-3 存档内核段', () => {
       const loaded = await kernel.read(OWNER.ownerKey)
       expect(loaded?.actors[0]).toMatchObject({ id: 'actor1', choices: { prepared: ['fireball'] }, adjustments: { note: '玩家自己的备注' }, dice: [3, 1] })
       expect(hp(loaded!)).toBe(10)
+    })
+  })
+
+  it('反复问当前战役只读一次整份数据；这里写、别的窗口写、写到一半撤回，读到的都对', async () => {
+    await withDb(async (db) => {
+      const { campaign: service, clock } = await setup(db)
+      await service.startNewCampaign(NEW)
+      const kernel = new KernelSaveService({ db, campaign: service, rules: makeRegistry(), now: clock, checkRefs: async (refs) => refs.map((ref) => ({ ok: true as const, ref })) })
+      await kernel.bind(OWNER.ownerKey, campaign())
+      const read = vi.spyOn(service, 'getWorkspace'), note = async () => (await kernel.read(OWNER.ownerKey))!.actors[0]!.adjustments.note
+      for (let i = 0; i < 10; i++) { await kernel.campaignView(OWNER.ownerKey); await kernel.libraryOf(OWNER.ownerKey) }
+      expect(read).toHaveBeenCalledTimes(1)
+      const set = (note: string) => (d: Record<string, unknown>) => { const k = structuredClone(d.kernel) as KernelCampaign; k.actors[0]!.adjustments.note = note; k.revision++; return { ...d, kernel: k } }
+      await service.updateData(OWNER.ownerKey, set('这里改的'))
+      expect(await note()).toBe('这里改的')
+      const other = new TrpgDatabase(db.name)
+      const row = (await other.workspaces.get(OWNER.ownerKey))!
+      await other.workspaces.put({ ...row, data: set('别的窗口改的')(row.data) as typeof row.data, updatedAt: (row.updatedAt ?? 0) + 5 })
+      await new Promise((r) => setTimeout(r, 20))
+      expect(await note()).toBe('别的窗口改的')
+      await db.transaction('rw', db.workspaces, async () => {
+        const ws = (await db.workspaces.get(OWNER.ownerKey))!
+        await db.workspaces.put({ ...ws, data: set('撤回的')(ws.data) as typeof ws.data, updatedAt: (ws.updatedAt ?? 0) + 9 })
+        await kernel.read(OWNER.ownerKey)
+        throw new Error('撤回')
+      }).catch(() => undefined)
+      expect(await note()).toBe('别的窗口改的')
+      other.close()
     })
   })
 

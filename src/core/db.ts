@@ -99,7 +99,15 @@ export class TrpgDatabase extends Dexie {
         return next ? { mapRefs: next } : undefined
       })
     }
+    // 当前战役一有写入就记一笔：本窗口写（钩子）、别的窗口和后台线程写（Dexie 的跨页通知）
+    const touched = (): void => { this.workspaceWrites++ }
+    this.workspaces.hook('creating', touched); this.workspaces.hook('updating', touched); this.workspaces.hook('deleting', touched)
+    const part = `idb://${this.name}/workspaces/`
+    Dexie.on('storagemutated', (parts) => { if (parts[part] || parts[part + ':dels']) touched() })
   }
+
+  /** 当前战役写过几次（只增；自己这一页算的）。没变 = 上次读出来的还能用，不用把整份战役连地图重读一遍。 */
+  workspaceWrites = 0
 
   async getMeta<T>(key: string): Promise<T | undefined> {
     return (await this.meta.get(key))?.value as T | undefined

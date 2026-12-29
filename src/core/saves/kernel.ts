@@ -1,5 +1,6 @@
 // P3-3b：在 M1 存档上增加结算内核段。人物只存引用/选择/状态差别；战斗在战役层只存一份；
 // 变更计划先预览，确认后按修订号写入，可撤销；读档检查缺什么，不删数据。
+import Dexie from 'dexie'
 import type { TrpgDatabase } from '../db'
 import { TrpgError } from '../errors'
 import type { CampaignService } from './campaign'
@@ -99,6 +100,8 @@ import { libraryKey } from './view'
 import { KernelParseMemo, parseKernel } from './kernel-parse'
 export { libraryKey }
 
+interface Light { kernel: KernelCampaign | null; campaignId: string | undefined; library: unknown; title: string }
+
 export class KernelSaveService {
   constructor(private readonly deps: KernelSaveDeps) {}
 
@@ -121,17 +124,35 @@ export class KernelSaveService {
   private readonly memo = new KernelParseMemo()
   private parseOf(ownerKey: string, ws: Workspace): KernelCampaign | null { return this.memo.of(ownerKey, ws) }
 
+  /**
+   * 工作副本里结算这一段（不含地图）。结算小窗每做一个动作都要问一次；整份战役带地图有十几 MB，
+   * 没有新写入就用上次读出来的（db.workspaceWrites）。只记最近一个战役。
+   */
+  private light: { ownerKey: string; at: number; value: Promise<Light> } | null = null
+  private segment(ownerKey: string): Promise<Light> {
+    const load = async (): Promise<Light> => {
+      const ws = await this.workspace(ownerKey)
+      return { kernel: this.parseOf(ownerKey, ws), campaignId: ws.campaignId, library: ws.data.library, title: ws.ownerLabel }
+    }
+    // 在别人的事务里读到的可能还会撤回，不记
+    if (Dexie.currentTransaction) return load()
+    const at = this.deps.db.workspaceWrites
+    if (this.light?.ownerKey === ownerKey && this.light.at === at) return this.light.value
+    const mine = { ownerKey, at, value: load() }
+    this.light = mine
+    mine.value.catch(() => { if (this.light === mine) this.light = null })
+    return mine.value
+  }
+
   async read(ownerKey: string): Promise<KernelCampaign | null> {
-    const ws = await this.workspace(ownerKey)
-    return this.parseOf(ownerKey, ws)
+    return (await this.segment(ownerKey)).kernel
   }
 
   /** 读一次工作副本，交回结算内核段、选书设置、战役名（结算小窗每次取战役用；以前分三次各读一遍工作副本）。 */
   async campaignView(ownerKey: string): Promise<{ kernel: KernelCampaign | null; library: KernelLibrary | null; title: string }> {
-    const ws = await this.workspace(ownerKey)
-    const kernel = this.parseOf(ownerKey, ws)
-    const library = kernel ? await this.libraryAt(ws.campaignId ?? await this.deps.campaign.campaignIdOf(ownerKey), ws.data.library ?? kernel.library) : null
-    return { kernel, library, title: ws.ownerLabel }
+    const { kernel, campaignId, library: own, title } = await this.segment(ownerKey)
+    const library = kernel ? await this.libraryAt(campaignId ?? await this.deps.campaign.campaignIdOf(ownerKey), own ?? kernel.library) : null
+    return { kernel, library, title }
   }
 
   /** 绑定战役规则与结算内核；规则必须和当前战役一致。 */
@@ -151,10 +172,9 @@ export class KernelSaveService {
    * 存档快照里的 library 只是保存时同步的一份副本（导出、换设备导入时当初值），读档时不读回。
    */
   async libraryOf(ownerKey: string): Promise<KernelLibrary> {
-    const ws = await this.workspace(ownerKey)
-    const kernel = this.parseOf(ownerKey, ws)
+    const { kernel, campaignId, library } = await this.segment(ownerKey)
     if (!kernel) throw new TrpgError('E_NO_KERNEL', '这个战役还没有绑定结算内核')
-    return this.libraryAt(ws.campaignId ?? await this.deps.campaign.campaignIdOf(ownerKey), ws.data.library ?? kernel.library)
+    return this.libraryAt(campaignId ?? await this.deps.campaign.campaignIdOf(ownerKey), library ?? kernel.library)
   }
 
   /** 某个存档所在战役的选书设置（读档检查用）；算不出战役的旧自动存档用它自己快照里的副本。 */

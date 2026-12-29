@@ -55,6 +55,11 @@ export interface Services {
   mapContent?: MapContentService
 }
 
+/** 后台线程写完、回话之前先记一笔：接着读的人一定读到新的（跨线程通知可能晚到）。 */
+const noted = (db: TrpgDatabase, save: BackgroundSave): BackgroundSave => async (ownerKey, action) => {
+  try { return await save(ownerKey, action) } finally { if (action.kind !== 'dirty') db.workspaceWrites++ }
+}
+
 /** 创建一套服务；界面与测试都经它取得数据库、存档服务与后端（【库】、结算内核、内核存档）。 */
 export function createServices(opts: {
   dbName?: string
@@ -72,7 +77,7 @@ export function createServices(opts: {
   files.connect(opts.hostFiles ?? null)
   void sweepPendingFiles(db, now()).catch((error: unknown) => console.error('[trpg-assistant] 清理上次没收尾的文件失败', error))
   const backgroundSave = typeof Worker === 'undefined' || opts.now || opts.campaign
-    ? undefined : backgroundSaves(opts.backend?.pluginRoot ?? new URL('../', import.meta.url), db.name)
+    ? undefined : noted(db, backgroundSaves(opts.backend?.pluginRoot ?? new URL('../', import.meta.url), db.name))
   const campaign = new CampaignService(db, { rules, now, background: backgroundSave, ...opts.campaign })
   const backend = createBackend({ db, campaign, rules, now, backgroundSave, ...opts.backend })
   const missingPacks = new SaveMissingPacks({ db, checkSave: (id) => backend.kernelSave.checkSave(id), libraryVersion: async () => (await backend.library.currentView()).id })
