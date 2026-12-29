@@ -53,6 +53,9 @@ export function useItemMenu() {
     out.push({ key: 'edit', label: hasCard(r.type) ? `编辑${kindPhrase(r.type)}` : '编辑', disabled: ro })
     if (hasCard(r.type)) out.push({ key: 'acts', label: '调整动作', disabled: ro })
     if (r.ctx?.uses?.hasRecharge) out.push({ key: 'charge', label: r.ctx.uses.isOnCooldown ? '充能（恢复）' : '消耗充能', disabled: ro })
+    // 背包第 4 批：收藏和同调在展开区和 ⋯ 里都点得到（别的页的菜单不变）
+    if (opts.tab === 'bag' && !npc) out.push({ key: 'fav', label: isFav(r) ? '取消收藏' : '收藏', disabled: ro })
+    if (opts.tab === 'bag' && s.attunement && !isUnidentified(r.item)) out.push({ key: 'attune', label: s.attuned ? '取消同调' : '同调', disabled: ro })
     if (npc && 'quantity' in s) out.push({ key: 'gear', label: (s.properties ?? []).includes('gear') ? '取消随身装备' : '标为随身装备', disabled: ro })
     if ('container' in s) out.push({ key: 'place', label: '放到哪个容器…', disabled: ro })
     out.push({ key: 'duplicate', label: '复制一份', disabled: ro })

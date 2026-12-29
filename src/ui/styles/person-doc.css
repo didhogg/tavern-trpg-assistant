@@ -29,6 +29,19 @@
 .dt-box svg { transition: transform var(--dur-fast) var(--ease-std); }
 .dt-box[aria-expanded='true'] svg { transform: rotate(90deg); }
 .dt-name { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.dt-name-line { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.dt-ico { color: var(--text2); }
+.dt-rarity { flex: none; font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--rarity-color, var(--text2)); white-space: nowrap; }
+/* 背包稀有度颜色：纸色和深色底都从现有色板变量混出，保证正文对比度 */
+.dt-tbl { --rarity-common: var(--text2); --rarity-uncommon: var(--success-text); --rarity-rare: var(--primary-text); --rarity-veryrare: color-mix(in srgb, var(--warn-text) 72%, var(--text)); --rarity-legendary: color-mix(in srgb, var(--accent-text) 58%, var(--primary-text)); --rarity-artifact: color-mix(in srgb, var(--danger-text) 55%, var(--accent-text)); --rarity-unknown: var(--text2); }
+.dt-row[data-rarity='common'] { --rarity-color: var(--rarity-common); }
+.dt-row[data-rarity='uncommon'] { --rarity-color: var(--rarity-uncommon); }
+.dt-row[data-rarity='rare'] { --rarity-color: var(--rarity-rare); }
+.dt-row[data-rarity='veryrare'] { --rarity-color: var(--rarity-veryrare); }
+.dt-row[data-rarity='legendary'] { --rarity-color: var(--rarity-legendary); }
+.dt-row[data-rarity='artifact'] { --rarity-color: var(--rarity-artifact); }
+.dt-row[data-rarity='unknown'] { --rarity-color: var(--rarity-unknown); }
+.dt-tbl .dt-row[data-rarity] .dt-title { color: var(--rarity-color); }
 .dt-title { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-md); font-weight: var(--fw-medium); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dt-title:hover { color: var(--primary-text); }
 .dt-qty { margin-left: var(--sp-1); color: var(--text2); font-weight: var(--fw-regular); font-size: var(--fs-xs); }
@@ -172,6 +185,24 @@
 @container pstab (min-width: 760px) {
   .ps-bag .dt-bar > .dt-search { flex: 1 1 200px; max-width: none; }
 }
+/* 背包两行式（第 4 批 §2）：表头只留组名和 ＋；每行第一行图标名字稀有度 + 按钮，第二行副标题和全部栏（放不下就折行），不出横向滚动条 */
+.ps-bag .dt-tbl[data-two-line] .dt-frame { overflow-x: hidden; }
+.ps-bag .dt-tbl[data-two-line] .dt-head { display: flex; align-items: center; }
+.ps-bag .dt-tbl[data-two-line] .dt-head .dt-who--head { position: static; flex: 1 1 auto; background: transparent; padding: 0 var(--sp-2) 0 var(--sp-1); }
+.ps-bag .dt-tbl[data-two-line] .dt-head .dt-cols { margin-left: auto; display: flex; align-items: center; }
+.ps-bag .dt-tbl[data-two-line] .dt-head .dt-cols > span:not(.dt-acts-col) { display: none; }
+.ps-bag .dt-tbl[data-two-line] .dt-head .dt-acts-col { position: static; background: transparent; align-self: center; padding-right: var(--sp-2); }
+.ps-bag .dt-tbl[data-two-line] .dt-main { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; min-height: 0; padding: 6px var(--sp-2) 6px var(--sp-3); }
+.ps-bag .dt-tbl[data-two-line] .dt-main--clickable { cursor: pointer; }
+.ps-bag .dt-tbl[data-two-line] .dt-main .dt-who { order: 1; flex: 1 1 60%; position: static; background: transparent; padding: 0; min-width: 0; }
+.ps-bag .dt-tbl[data-two-line] .dt-main .dt-name > small { display: none; }
+.ps-bag .dt-tbl[data-two-line] .dt-main .dt-acts { order: 2; position: static; margin-left: auto; background: transparent; padding: 0; }
+.ps-bag .dt-tbl[data-two-line] .dt-two-sub { order: 3; flex: 0 1 auto; color: var(--text2); font-size: var(--fs-xs); min-width: 0; overflow-wrap: anywhere; }
+.ps-bag .dt-tbl[data-two-line] .dt-main .dt-cell { order: 4; flex: none; justify-content: flex-start; text-align: left; overflow: visible; white-space: nowrap; }
+.ps-bag .dt-tbl[data-two-line] .dt-cell-lbl { margin-right: 2px; color: var(--text2); font-weight: var(--fw-regular); }
+.ps-bag .dt-tbl[data-two-line] .dt-detail { width: 100%; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.ps-bag .dt-tbl[data-two-line] .dt-detail-foot .trpg-btn { min-height: 40px; }
+.ps-bag .dt-tbl[data-two-line] .dt-act, .ps-bag .dt-tbl[data-two-line] .dt-box { min-width: 40px; min-height: 40px; }
 .att-count { display: flex; align-items: center; gap: var(--sp-1); margin: 0 0 var(--sp-2); font-weight: 600; }
 .att-count[data-over] { color: var(--danger-text); }
 .att-h { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-sm); color: var(--text2); }

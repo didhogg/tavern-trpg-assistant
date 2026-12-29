@@ -11,8 +11,9 @@ import Cell from './Cell.vue'
 import { openEntry } from '../../libview/open'
 import { coinName, named, signed } from '../view'
 import { useRowDrag } from './use-row-drag'
-import { COLUMNS, DETAIL_ACTIVITIES, GROW_COL, ROW_ACTIONS, columnsFor, gridOf, nameRemFor, tableRuler, type ColKey, type Domain, type RowAction } from './spec'
+import { COLUMNS, DETAIL_ACTIVITIES, GROW_COL, NAME_MIN_REM, ROW_ACTIONS, columnsFor, gridOf, nameRemFor, tableRuler, type ColKey, type Domain, type RowAction } from './spec'
 import { flatRows, floatPinned, pinsOf, reorderEdits, type DocGroup, type DocRow, type DocSubGroup } from './rows'
+import { bagIcon, bagIconTitle, bagRarity, bagTwoLine, inlineCellLabel, rarityTone, twoLineSkip } from './bag-display'
 import { foldAll, isGroupFolded, isSubFolded, revealMatches as revealFoldMatches, subFoldKey, toggleFold, type FoldState } from './bag-fold'
 import { canOpenLibrary, isUnidentified } from './bag-rules'
 import { useItemMenu } from './item-menu'
@@ -54,7 +55,13 @@ const ro = computed(() => person.readOnly)
 /** 左右滑：边上有没有被藏起来的列（给固定列加一道阴影当提示）。 */
 const scroller = ref<HTMLElement | null>(null)
 const edge = ref({ left: false, right: false })
-const measure = (): void => { const el = scroller.value; if (el) edge.value = { left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 } }
+const frameW = ref(0)
+const measure = (): void => {
+  const el = scroller.value
+  if (!el) return
+  frameW.value = el.clientWidth
+  edge.value = { left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 }
+}
 let obs: ResizeObserver | null = null
 onMounted(() => { if (!scroller.value) return; obs = new ResizeObserver(measure); obs.observe(scroller.value); if (scroller.value.firstElementChild) obs.observe(scroller.value.firstElementChild); measure() })
 onBeforeUnmount(() => obs?.disconnect())
@@ -152,11 +159,34 @@ const extraRem = (g: DocGroup): number => (g.usesSlots ? g.pips.length * 1.15 + 
 /** 这一组（depth 0 是组头和普通行，1 是容器里的东西）的列模板：表头和行共用，名字列宽度在整张表的尺子上（sheetStyle）。 */
 const grid = (g: DocGroup, depth = 0) => gridOf(cols(g, depth), actsRem(g), depth ? undefined : GROW_COL[props.domain])
 const gridStyle = (g: DocGroup, depth = 0): Record<string, string> => ({ gridTemplateColumns: grid(g, depth).template })
+/** 两行式：按 .dt-frame 实际宽度算，放不下全部栏就整张背包表换两行（不出横向滚动条）。别的页永不换。 */
+const remPx = (): number => {
+  try { return Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16 } catch { return 16 }
+}
+const requiredRem = computed(() => Math.max(0, ...props.groups.map((g) => grid(g).fixedRem + extraRem(g))) + NAME_MIN_REM)
+const twoLine = computed(() => bagTwoLine(props.domain, requiredRem.value, frameW.value, remPx()))
+const rarityNames = computed<Record<string, string>>(() => ((person.glossary?.tables?.itemRarity ?? {}) as Record<string, string>))
+const rarityOf = (r: DocRow) => bagRarity(r.item, rarityNames.value)
+const rowTone = (r: DocRow): string | undefined => { const info = rarityOf(r); return info ? rarityTone(info) : undefined }
+const iconName = (r: DocRow): string => bagIcon(r.item)
+const iconTitle = (r: DocRow): string => bagIconTitle(r.item, rarityNames.value)
+const showCell = (r: DocRow, col: ColKey): boolean => !twoLine.value || !twoLineSkip(r, col, String(r.subtitle ?? ''))
+const cellLabel = (r: DocRow, col: ColKey): string => (twoLine.value ? inlineCellLabel(r, col) : '')
+/** 行空白处点一下 = 展开（背包）；名字仍打开库资料；按钮和输入框不触发展开。 */
+function onRowClick(e: MouseEvent, r: DocRow): void {
+  if (props.domain !== 'inventory') return
+  const target = e.target as HTMLElement | null
+  if (target?.closest('button, a, input, select, textarea, label, [role="button"], [role="menu"], .trpg-more')) return
+  opened.value = toggle(opened.value, r.id)
+}
 /** 整张表一把尺子：所有组、所有层的名字列一样宽，一起左右滑（驾驶员 12-07：各分类名字列不能一个宽一个窄）。 */
-const sheetStyle = computed(() => tableRuler(props.groups.flatMap((g) => [
-  { fixedRem: grid(g).fixedRem, extraRem: extraRem(g) },
-  ...(g.rows.some((r) => r.children.length) ? [{ fixedRem: grid(g, 1).fixedRem, extraRem: 0 }] : []),
-]), GROW_COL[props.domain] ? nameRemFor(Math.max(0, ...props.groups.flatMap((g) => flatRows(g.rows)).map((r) => nameUnits(r.name)))) : undefined))
+const sheetStyle = computed(() => ({
+  ...tableRuler(props.groups.flatMap((g) => [
+    { fixedRem: grid(g).fixedRem, extraRem: extraRem(g) },
+    ...(g.rows.some((r) => r.children.length) ? [{ fixedRem: grid(g, 1).fixedRem, extraRem: 0 }] : []),
+  ]), GROW_COL[props.domain] ? nameRemFor(Math.max(0, ...props.groups.flatMap((g) => flatRows(g.rows)).map((r) => nameUnits(r.name)))) : undefined),
+  ...(twoLine.value ? { minWidth: '0' } : {}),
+}))
 /** 名字的宽度（按汉字算：汉字 1，其余字符约半个）；名字列宽按本表最长的一个定。 */
 const nameUnits = (name: string): number => [...name].reduce((n, c) => n + (/[\u2e80-\u9fff\uff00-\uffef]/.test(c) ? 1 : 0.55), 0)
 interface EntryRow { kind: 'row'; key: string; r: DocRow & { depth: number; indent: number; head: boolean; subStart: boolean; scope: string } }
@@ -227,7 +257,7 @@ function concealedDescription(r: DocRow): string {
 </script>
 
 <template>
-  <div class="dt dt-tbl" :data-testid="testid">
+  <div class="dt dt-tbl" :data-testid="testid" :data-two-line="twoLine || undefined">
     <div ref="scroller" class="dt-frame" role="region" aria-label="表格，列多放不下时可以左右滑动" tabindex="0" :data-more-left="edge.left || undefined" :data-more-right="edge.right || undefined" @scroll.passive="measure">
     <div class="dt-sheet" :style="sheetStyle">
     <section v-for="grp in view" :key="grp.key" class="dt-grp" :data-collapsed="isGroupFolded(fold, grp.key) || undefined" :data-testid="`${testid}-${grp.key}`">
@@ -262,28 +292,33 @@ function concealedDescription(r: DocRow): string {
         </template>
         <template v-else>
         <li v-if="e.r.subStart" class="dt-subgrp" data-testid="ps-subgrp"><span class="dt-subgrp__label">{{ e.r.subHeader }}</span></li>
-        <li v-if="e.r.head" class="dt-subhead" aria-hidden="true" :style="gridStyle(grp, e.r.depth)">
+        <li v-if="e.r.head && !twoLine" class="dt-subhead" aria-hidden="true" :style="gridStyle(grp, e.r.depth)">
           <span class="dt-subhead-name dt-who" :style="{ paddingLeft: `${e.r.indent * 1.25}rem` }">里面的东西</span>
           <span class="dt-cols"><span v-for="k in cols(grp, e.r.depth)" :key="k">{{ COLUMNS[k].label }}</span><span class="dt-acts-col" /></span>
         </li>
-        <li class="dt-row" :data-open="opened.has(e.r.id) || undefined" :data-depth="e.r.indent || undefined" :data-unprepared="unprepared(e.r) || undefined" :data-pinned="(!e.r.depth && pins.has(e.r.id)) || undefined" :data-drag-row="canDrag(e.r, e.r.depth, e.r.scope) || undefined" :data-drag="dragMark(e.r.scope, e.r)" data-testid="ps-row" :data-id="e.r.id">
-          <div class="dt-main" :style="gridStyle(grp, e.r.depth)">
+        <li class="dt-row" :data-open="opened.has(e.r.id) || undefined" :data-depth="e.r.indent || undefined" :data-rarity="rowTone(e.r) || undefined" :data-unprepared="unprepared(e.r) || undefined" :data-pinned="(!e.r.depth && pins.has(e.r.id)) || undefined" :data-drag-row="canDrag(e.r, e.r.depth, e.r.scope) || undefined" :data-drag="dragMark(e.r.scope, e.r)" data-testid="ps-row" :data-id="e.r.id">
+          <div class="dt-main" :class="{ 'dt-main--two': twoLine, 'dt-main--clickable': domain === 'inventory' }" :style="twoLine ? undefined : gridStyle(grp, e.r.depth)" @click="onRowClick($event, e.r)">
             <div class="dt-who">
             <span v-if="canDrag(e.r, e.r.depth, e.r.scope)" class="dt-grip" role="button" tabindex="0" :aria-label="`拖动调整「${e.r.name}」的位置（也可以按上下键）`" title="按住上下拖，换位置" data-testid="ps-row-grip" @pointerdown="!ro && dragger.start($event, e.r.scope, dragIndex(e.r.scope, e.r))" @pointermove="dragger.move" @pointerup="dragger.end($event, true)" @pointercancel="dragger.end($event, false)" @keydown="dragger.drag.value ? ($event.key === 'Escape' && dragger.cancel()) : gripKey($event, e.r.scope, e.r)"><i /></span>
             <span v-else-if="manual && !e.r.depth" class="dt-grip dt-grip--none" aria-hidden="true" />
             <label v-if="selecting" class="dt-pick"><input type="checkbox" :checked="selected.has(e.r.id)" :aria-label="`选中${e.r.name}`" data-testid="ps-row-pick" @change="emit('pick', e.r.id)"></label>
             <span v-if="e.r.indent" class="dt-indent" :style="{ width: `${e.r.indent * 1.25}rem` }" aria-hidden="true"><Icon name="arrow-elbow-down-right" :size="12" /></span>
             <button v-if="e.r.children.length" class="dt-box" type="button" :aria-expanded="fold.boxes.has(e.r.id)" :aria-label="`${fold.boxes.has(e.r.id) ? '收起' : '展开'}${e.r.name}里的东西`" @click="toggleBox(e.r.id)"><Icon name="caret-right" :size="12" /></button>
+            <span v-else-if="domain === 'inventory'" class="dt-initial dt-ico" :title="iconTitle(e.r)" data-testid="ps-row-icon"><Icon :name="iconName(e.r)" :size="15" /></span>
             <span v-else class="dt-initial" aria-hidden="true">{{ e.r.name.slice(0, 1) }}</span>
             <Icon v-if="!e.r.depth && pins.has(e.r.id)" name="push-pin-fill" :size="12" class="dt-pin" data-testid="ps-row-pinned" aria-label="已置顶" />
             <div class="dt-name">
-              <button v-if="canOpenLibrary(e.r.item, !!e.r.ref)" class="dt-title dt-title--link" type="button" :title="`查看「${e.r.name}」的库资料`" data-testid="ps-open-lib" @click="onMenu(e.r, 'lib')">{{ e.r.name }}<small v-if="Number(e.r.item?.system?.quantity) > 1" class="dt-qty">×{{ e.r.item.system.quantity }}</small></button>
-              <span v-else class="dt-title dt-title--text" :title="e.r.name">{{ e.r.name }}<small v-if="Number(e.r.item?.system?.quantity) > 1" class="dt-qty">×{{ e.r.item.system.quantity }}</small></span>
+              <span class="dt-name-line">
+                <button v-if="canOpenLibrary(e.r.item, !!e.r.ref)" class="dt-title dt-title--link" type="button" :title="`查看「${e.r.name}」的库资料`" data-testid="ps-open-lib" @click="onMenu(e.r, 'lib')">{{ e.r.name }}<small v-if="Number(e.r.item?.system?.quantity) > 1" class="dt-qty">×{{ e.r.item.system.quantity }}</small></button>
+                <span v-else class="dt-title dt-title--text" :title="e.r.name">{{ e.r.name }}<small v-if="Number(e.r.item?.system?.quantity) > 1" class="dt-qty">×{{ e.r.item.system.quantity }}</small></span>
+                <span v-if="domain === 'inventory' && rarityOf(e.r)" class="dt-rarity" :data-tone="rowTone(e.r)" data-testid="ps-row-rarity">{{ rarityOf(e.r)?.label }}</span>
+              </span>
               <small v-if="e.r.subtitle">{{ e.r.subtitle }}</small>
               <span v-if="nameCapacity(e.r, grp)" class="dt-name-cap" data-testid="ps-name-cap"><Cell col="capacity" :row="e.r" :domain="domain" @quick-roll="emit('quickRoll', e.r, $event)" /></span>
             </div>
             </div>
-            <span v-for="k in cols(grp, e.r.depth)" :key="k" class="dt-cell" :data-col="k"><Cell :col="k" :row="e.r" :domain="domain" :fold-zero-dice="foldZeroDice" :blank-empty="mixedBlank(grp)" @quick-roll="emit('quickRoll', e.r, $event)" /></span>
+            <span v-if="twoLine && e.r.subtitle" class="dt-two-sub">{{ e.r.subtitle }}</span>
+            <span v-for="k in cols(grp, e.r.depth)" v-show="showCell(e.r, k)" :key="k" class="dt-cell" :data-col="k"><b v-if="cellLabel(e.r, k)" class="dt-cell-lbl">{{ cellLabel(e.r, k) }}</b><Cell :col="k" :row="e.r" :domain="domain" :fold-zero-dice="foldZeroDice" :blank-empty="mixedBlank(grp)" @quick-roll="emit('quickRoll', e.r, $event)" /></span>
             <span class="dt-acts">
               <template v-for="a in actsFor(grp)" :key="a">
                 <template v-if="a !== 'menu' && shown(e.r, a)">
@@ -314,6 +349,10 @@ function concealedDescription(r: DocRow): string {
               </li>
             </ul>
             <div class="dt-detail-foot">
+              <template v-if="domain === 'inventory'">
+                <button v-if="!npc" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-detail-fav" @click="menu.run(e.r, 'fav')">{{ menu.isFav(e.r) ? '取消收藏' : '收藏' }}</button>
+                <button v-if="shown(e.r, 'attune')" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-detail-attune" @click="menu.run(e.r, 'attune')">{{ e.r.item.system.attuned ? '取消同调' : '同调' }}</button>
+              </template>
               <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust" @click="onMenu(e.r, 'edit')">{{ hasCard(e.r.type) ? `调整${kindPhrase(e.r.type)}` : '编辑' }}</button>
               <button v-if="hasCard(e.r.type)" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust-acts" @click="onMenu(e.r, 'acts')">调整动作</button>
             </div>
