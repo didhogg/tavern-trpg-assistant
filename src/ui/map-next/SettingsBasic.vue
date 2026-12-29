@@ -4,6 +4,9 @@
 import { computed, markRaw, nextTick, reactive, ref, watch } from 'vue'
 import { atlasesOf, atlasOfScene } from '../../core/map/atlas'
 import { levelsOf, playerImageOf, type LevelData } from '../../core/map/data'
+import { floorOf } from '../../core/map/floor-height'
+import { gridOf } from '../../core/map/grid'
+import { isFeet } from '../../core/map/movement'
 import { currentVersionOf, shownPlayerOf, versionBlocker, versionsOf, type LevelVersion } from '../../core/map/versions'
 import { baseLabel, baseOf } from '../../core/map/base'
 import { parentChoices } from '../../core/map/tree'
@@ -132,6 +135,13 @@ async function deleteVersion(l: LevelData, v: LevelVersion): Promise<void> {
   })
 }
 
+const heightUnit = computed(() => { const u = gridOf(sc.value as never)?.units ?? ''; return isFeet(u) ? '尺' : u })
+/** 改一头；空着 = 不写。没改成就把框里还原。 */
+async function setHeight(id: string, end: 'bottom' | 'top', e: Event): Promise<void> {
+  const el = e.target as HTMLInputElement, was = floorOf(sc.value, id), v = el.value.trim() === '' ? null : Number(el.value)
+  await guarded(() => map.setFloorHeight(props.scene, id, { ...was, [end]: v }))
+  el.value = String(floorOf(sc.value, id)[end] ?? (end === 'bottom' ? 0 : ''))
+}
 async function addLevel(): Promise<void> { await guarded(async () => { await map.addLevel(props.scene) }) }
 function startRename(l: LevelData): void { renaming.value = l._id; draft.value = l.name ?? ''; void nextTick(() => document.querySelector<HTMLInputElement>('[data-testid="set-level-rename"]')?.focus()) }
 async function commitRename(): Promise<void> {
@@ -243,6 +253,11 @@ void toast
             <input v-model="draft" class="trpg-input mn-lv__edit" type="text" :maxlength="NAME_MAX" aria-label="层级名称" data-testid="set-level-rename" @keydown.enter.prevent="commitRename" @keydown.esc.stop.prevent="renaming = null" @blur="commitRename" />
           </template>
           <strong v-else class="mn-lv__name">{{ l.name || '（未命名层）' }}</strong>
+          <span class="mn-lv__height" :data-testid="`set-height-${l._id}`">
+            <span>高度 底</span><input class="trpg-input" type="number" :value="floorOf(sc, l._id).bottom ?? 0" :disabled="ro" :aria-label="`${l.name} 的底高`" :data-testid="`set-height-bottom-${l._id}`" @change="setHeight(l._id, 'bottom', $event)" @keydown.stop @keyup.stop>
+            <span>~ 顶</span><input class="trpg-input" type="number" :value="floorOf(sc, l._id).top ?? ''" :disabled="ro" :aria-label="`${l.name} 的顶高`" :data-testid="`set-height-top-${l._id}`" @change="setHeight(l._id, 'top', $event)" @keydown.stop @keyup.stop>
+            <span>{{ heightUnit }}</span>
+          </span>
           <template v-if="versionsOf(l).length >= 2">
             <span class="mn-lv__meta" :data-testid="`set-versions-count-${l._id}`">共 {{ versionsOf(l).length }} 个版本（本层要素与笔记各版本共用）</span>
           </template>
