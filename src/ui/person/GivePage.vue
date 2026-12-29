@@ -100,7 +100,7 @@ watch(request, async (req) => {
   const n = ++previewSeq
   previewError.value = ''
   if (!req || !active.value) { preview.value = null; previewLoading.value = false; return }
-  preview.value = null; previewLoading.value = true
+  previewLoading.value = true // 上一次的结果留着，算好再换，页面不跳
   try {
     const got = await person.previewGive(req)
     if (n !== previewSeq) return
@@ -113,23 +113,22 @@ watch(request, async (req) => {
 }, { immediate: true })
 watch([toId, qty], () => { saveError.value = '' })
 
-const warnings = computed<string[]>(() => {
+/** 交出的物品那一块：容器连里面的一起给（和交给谁无关，换人时不闪）。 */
+const inside = ref<Record<string, string>>({})
+watch(preview, (p) => {
+  if (!p) return
+  inside.value = Object.fromEntries(p.containers.flatMap((c) => {
+    const what = [c.count ? `${c.count} 件东西` : '', c.hasCoins ? '钱币' : ''].filter(Boolean).join('和')
+    return what ? [[c.itemId, `连里面${c.count ? ' ' : '的'}${what}一起给`]] : []
+  }))
+})
+/** 交出以后那一块：对物品的影响。 */
+const effects = computed<string[]>(() => {
   const p = preview.value
   if (!p) return []
-  const out: string[] = []
-  if (p.willUnequip && p.willUnattune) out.push('交出后会卸下，并解除同调')
-  else if (p.willUnequip) out.push('交出后会卸下')
-  else if (p.willUnattune) out.push('交出后会解除同调')
-  for (const c of p.containers) {
-    if (c.count && c.hasCoins) out.push(`连里面 ${c.count} 件东西和钱币一起给`)
-    else if (c.count) out.push(`连里面 ${c.count} 件东西一起给`)
-    else if (c.hasCoins) out.push('连里面的钱币一起给')
-  }
-  if (p.notes || p.links) {
-    const parts = [p.notes ? `${p.notes} 篇笔记` : '', p.links ? `${p.links} 项关联` : ''].filter(Boolean)
-    out.push(`${parts.join('、')}跟着走`)
-  }
-  return out
+  const off = [p.willUnequip ? '会卸下' : '', p.willUnattune ? (p.willUnequip ? '并解除同调' : '会解除同调') : ''].filter(Boolean).join('，')
+  const along = [p.notes ? `${p.notes} 篇笔记` : '', p.links ? `${p.links} 项关联` : ''].filter(Boolean).join('、')
+  return [off, along ? `${along}跟着走` : ''].filter(Boolean)
 })
 const ready = computed(() => active.value && !itemsGone.value && !!toId.value && !!preview.value && !previewLoading.value && !saving.value && !person.readOnly)
 const confirmLabel = computed(() => saving.value ? '正在保存…' : toId.value && toName.value ? `交给${toName.value}` : '交给…')
@@ -165,24 +164,8 @@ function enter(event: KeyboardEvent): void {
     <div class="pf-body">
       <p v-if="!active" class="pf-error coin-error" role="alert" data-testid="give-gone">战役已切换，或这个人物已不在</p>
       <p v-else-if="itemsGone" class="pf-error coin-error" role="alert" data-testid="give-gone">要交出的物品已经不在了</p>
-      <template v-if="roots.length">
-        <div v-if="single" class="pf-row give-item">
-          <span class="give-item__name"><Icon :name="bagIcon(single)" :size="16" />{{ nameOf(String(single.id)) }}</span>
-          <span class="pf-intro" data-testid="give-have">{{ fromName }} 有 {{ singleQty }} {{ giveCounter(single) }}</span>
-        </div>
-        <ul v-else class="give-items" data-testid="give-items">
-          <li v-for="item in roots" :key="String(item.id)"><Icon :name="bagIcon(item)" :size="15" /><span>{{ nameOf(String(item.id)) }}</span><small>×{{ Math.max(1, Number(item.system?.quantity ?? 1)) }}</small></li>
-        </ul>
-        <div v-if="canPickQty" class="pf-name">
-          <span>给几个</span>
-          <span class="give-qty"><NumIn :value="qty" :min="1" :max="singleQty" step label="给几个" :disabled="saving || !active" @set="(v) => (qty = v)" /><button class="trpg-btn trpg-btn--small" type="button" :disabled="saving || !active" data-testid="give-all" @click="qty = singleQty">全部</button></span>
-        </div>
-        <ul v-if="warnings.length" class="give-notes" data-testid="give-warnings">
-          <li v-for="(w, i) in warnings" :key="i">{{ w }}</li>
-        </ul>
-      </template>
-
-      <div class="pf-card coin-pick give-pick">
+      <section class="pf-card coin-pick give-pick">
+        <h4>交给谁</h4>
         <TreeTop v-model:query="query" placeholder="搜人物…" :sort="order" :all-open="folds.allOpen.value" testid="give-pick" @sort="order = $event" @all="folds.toggleAll" />
         <div class="coin-pick-scroll">
           <p v-if="!actors.length" class="coin-status" data-testid="give-none">战役里还没有别的人物</p>
@@ -200,18 +183,42 @@ function enter(event: KeyboardEvent): void {
             </template>
           </TreeView>
         </div>
-      </div>
+      </section>
 
-      <p v-if="previewError" class="pf-error coin-error" role="alert">{{ previewError }}</p>
-      <p v-else-if="previewLoading" class="coin-status" role="status">正在算…</p>
-      <div v-else-if="preview" class="coin-result coin-transfer-list" aria-live="polite" data-testid="give-result">
-        <p v-for="row in preview.rows" :key="row.itemId">
-          <b v-if="preview.rows.length > 1">{{ nameOf(row.itemId) }}</b>
-          <span>{{ fromName }} {{ row.fromBefore }} → {{ row.fromAfter }}</span>
-          <span>{{ toName }} {{ row.toBefore }} → {{ row.toAfter }}</span>
-        </p>
-        <p :class="{ 'pf-error': preview.weight.over }" data-testid="give-weight">负重 {{ toName }} {{ fmt(preview.weight.before) }} → {{ fmt(preview.weight.after) }} {{ unitLabel }}<template v-if="preview.weight.over">（超重了）</template></p>
-      </div>
+      <section v-if="roots.length" class="pf-card give-block" :class="{ 'give-block--many': !single }">
+        <h4>交出的物品<small v-if="!single">{{ roots.length }} 件</small></h4>
+        <ul class="give-items" data-testid="give-items">
+          <li v-for="item in roots" :key="String(item.id)">
+            <Icon :name="bagIcon(item)" :size="16" />
+            <span class="give-items__name">{{ nameOf(String(item.id)) }}<small v-if="inside[String(item.id)]" data-testid="give-inside">{{ inside[String(item.id)] }}</small></span>
+            <span v-if="canPickQty" class="give-qty"><NumIn :value="qty" :min="1" :max="singleQty" step label="给几个" :disabled="saving || !active" @set="(v) => (qty = v)" /><span data-testid="give-have">/ {{ singleQty }} {{ giveCounter(item) }}</span><button class="trpg-btn trpg-btn--small" type="button" :disabled="saving || !active" data-testid="give-all" @click="qty = singleQty">全部</button></span>
+            <span v-else class="give-qty">{{ Math.max(1, Number(item.system?.quantity ?? 1)) }} {{ giveCounter(item) }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="pf-card give-block" :class="{ 'give-block--many': !single }" aria-live="polite">
+        <h4>交出以后</h4>
+        <div class="give-after">
+          <p v-if="previewError" class="pf-error coin-error" role="alert">{{ previewError }}</p>
+          <p v-else-if="!preview" class="coin-status" role="status">{{ previewLoading ? '正在算…' : '先选交给谁' }}</p>
+          <div v-else class="give-after__in" data-testid="give-result" :aria-busy="previewLoading">
+            <div v-if="preview.rows.length > 1" class="give-scroll"><table class="give-table">
+              <thead><tr><th scope="col"><span class="trpg-sr-only">物品</span></th><th scope="col">{{ fromName }}</th><th scope="col">{{ preview.to.name }}</th></tr></thead>
+              <tbody><tr v-for="row in preview.rows" :key="row.itemId"><th scope="row">{{ nameOf(row.itemId) }}</th><td>{{ row.fromBefore }} → {{ row.fromAfter }}</td><td>{{ row.toBefore }} → {{ row.toAfter }}</td></tr></tbody>
+            </table></div>
+            <dl class="give-lines">
+              <template v-if="preview.rows.length === 1">
+                <dt>{{ fromName }}</dt><dd>{{ preview.rows[0]!.fromBefore }} → {{ preview.rows[0]!.fromAfter }} {{ giveCounter(single) }}</dd>
+                <dt>{{ preview.to.name }}</dt><dd>{{ preview.rows[0]!.toBefore }} → {{ preview.rows[0]!.toAfter }} {{ giveCounter(single) }}</dd>
+              </template>
+              <dt>{{ preview.to.name }}负重</dt>
+              <dd :class="{ 'coin-error': preview.weight.over }" data-testid="give-weight">{{ fmt(preview.weight.before) }} → {{ fmt(preview.weight.after) }}{{ preview.weight.max === null ? '' : ` / ${fmt(preview.weight.max)}` }} {{ unitLabel }}<template v-if="preview.weight.over">，超重了</template></dd>
+            </dl>
+            <ul v-if="effects.length" class="give-effects" data-testid="give-warnings"><li v-for="(w, i) in effects" :key="i">{{ w }}</li></ul>
+          </div>
+        </div>
+      </section>
       <p v-if="person.readOnly" class="coin-status">插件在另一个窗口里已打开，这个窗口只能查看。</p>
       <p v-if="saveError" class="pf-error coin-error" role="alert" data-testid="give-error">{{ saveError }}</p>
     </div>
