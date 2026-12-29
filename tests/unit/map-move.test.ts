@@ -6,7 +6,7 @@ import { bench } from '../helpers/map-bench'
 import { gridOf } from '../../src/core/map/grid'
 import { moveOptions, chosenMove } from '../../src/core/map/movement'
 import { pathCost } from '../../src/core/map/path-cost'
-import { blockersOf, bodyRadius, clearTo, sweep } from '../../src/core/map/wall-collision'
+import { blockersOf, clearTo, sweep } from '../../src/core/map/wall-collision'
 import { rulerOf } from '../../src/ui/map-next/token/ruler'
 import { terrainMultiplierAt, regionCosts } from '../../src/core/map/move-cost'
 import { systemTokens } from '../../src/rules/system-modules'
@@ -38,34 +38,38 @@ const blockers = (walls: any[], limited = false) => blockersOf(walls, L1, limite
 describe('撞墙', () => {
   it('关门挡、开门过；锁门报锁门；限知暗门开着也是墙', () => {
     const from = { x: 150, y: 250 }, to = { x: 450, y: 250 }
-    expect(sweep(blockers(gate(0)), from, to, 40).by?.door).toBe(1)
-    expect(sweep(blockers(gate(0)), from, to, 40).at.x).toBeCloseTo(260, 0)
-    expect(sweep(blockers(gate(1)), from, to, 40).by).toBeNull()
+    expect(sweep(blockers(gate(0)), from, to).by?.door).toBe(1)
+    expect(sweep(blockers(gate(0)), from, to).at.x).toBeCloseTo(298, 0)
+    expect(sweep(blockers(gate(1)), from, to).by).toBeNull()
     const secret = [wall('s', [300, 0, 300, 1000], { door: 2, ds: 1 })]
-    expect(clearTo(blockers(secret), from, to, 40)).toBe(true)
-    expect(sweep(blockers(secret, true), from, to, 40).by?.door).toBe(0)
+    expect(clearTo(blockers(secret), from, to)).toBe(true)
+    expect(sweep(blockers(secret, true), from, to).by?.door).toBe(0)
   })
   it('单向墙两边不同；一楼的墙不挡二楼', () => {
     const one = [wall('o', [300, 0, 300, 1000], { dir: 1 })], a = { x: 150, y: 250 }, b = { x: 450, y: 250 }
-    expect([clearTo(blockers(one), a, b, 40), clearTo(blockers(one), b, a, 40)].sort()).toEqual([false, true])
-    expect(clearTo(blockersOf([wall('f', [300, 0, 300, 1000], { levels: ['other'] })], L1, false), a, b, 40)).toBe(true)
+    expect([clearTo(blockers(one), a, b), clearTo(blockers(one), b, a)].sort()).toEqual([false, true])
+    expect(clearTo(blockersOf([wall('f', [300, 0, 300, 1000], { levels: ['other'] })], L1, false), a, b)).toBe(true)
   })
-  it('一格的过得了一格门，两格的过不去、也不能从墙上穿', () => {
+  it('只看中心点：两格的棋子也过得了一格门；贴着墙走、斜穿墙角缝都行，离线 2 像素为止', async () => {
     const open = blockers(gate(1))
-    expect(bodyRadius({ width: 100, height: 100 })).toBeLessThan(50)
-    expect(clearTo(open, { x: 150, y: 250 }, { x: 450, y: 250 }, bodyRadius({ width: 100, height: 100 }))).toBe(true)
-    expect(clearTo(open, { x: 150, y: 250 }, { x: 450, y: 250 }, bodyRadius({ width: 200, height: 200 }))).toBe(false)
+    expect(clearTo(open, { x: 150, y: 250 }, { x: 450, y: 250 })).toBe(true)
+    expect(clearTo(open, { x: 297, y: 0 }, { x: 297, y: 900 })).toBe(true)
+    const stop = sweep(open, { x: 150, y: 500 }, { x: 450, y: 500 }).at.x
+    expect([stop > 297, stop <= 298.001]).toEqual([true, true])
+    const t = await table(gate(1), [pawn('big', 100, 150, { width: 2, height: 2 })])
+    await t.go('big', 500, 250)
+    expect(t.at('big')[0]).toBeGreaterThan(300)
   })
   it('压在墙上的起点能走出来', () => {
-    const r = sweep(blockers([wall('w', [300, 0, 300, 1000])]), { x: 290, y: 500 }, { x: 100, y: 500 }, 40)
+    const r = sweep(blockers([wall('w', [300, 0, 300, 1000])]), { x: 290, y: 500 }, { x: 100, y: 500 })
     expect(r.by).toBeNull()
   })
   it('离墙 30 像素：越不过去；走开、沿墙走、走近都行；正压在线上两边都能走', () => {
     const list = blockers([wall('w', [300, 0, 300, 1000])]), from = { x: 270, y: 500 }
-    const over = sweep(list, from, { x: 450, y: 500 }, 40)
+    const over = sweep(list, from, { x: 450, y: 500 })
     expect([over.by?.id.startsWith('w'), over.at.x < 300]).toEqual([true, true])
-    for (const to of [{ x: 100, y: 500 }, { x: 270, y: 900 }, { x: 295, y: 500 }]) expect(sweep(list, from, to, 40).by).toBeNull()
-    for (const x of [150, 450]) expect(sweep(list, { x: 300, y: 500 }, { x, y: 500 }, 40).by).toBeNull()
+    for (const to of [{ x: 100, y: 500 }, { x: 270, y: 900 }, { x: 295, y: 500 }]) expect(sweep(list, from, to).by).toBeNull()
+    for (const x of [150, 450]) expect(sweep(list, { x: 300, y: 500 }, { x, y: 500 }).by).toBeNull()
   })
   it('随机起点 3000 次（一半贴着墙）：起点不在线上时，走过的直线不越过任何一面挡路墙；线上起点走不动也有出路', () => {
     let seed = 7
@@ -80,7 +84,7 @@ describe('撞墙', () => {
       const near = { x: x0 + (x1 - x0) * t - (y1 - y0) / len * off, y: y0 + (y1 - y0) * t + (x1 - x0) / len * off }
       const from = i % 2 || i % 3 === 0 ? near : { x: rnd() * 600, y: rnd() * 600 }
       const ends = i % 3 === 0 ? Array.from({ length: 16 }, (_, k) => ({ x: from.x + Math.cos(k * Math.PI / 8) * 50, y: from.y + Math.sin(k * Math.PI / 8) * 50 })) : [{ x: rnd() * 600, y: rnd() * 600 }]
-      const got = ends.map((to) => sweep(list, from, to, 40))
+      const got = ends.map((to) => sweep(list, from, to))
       for (const r of got) for (const b of list) {
         if (dist(from, b.seg) < 1) continue
         const a = { x: b.seg[0], y: b.seg[1] }, c = { x: b.seg[2], y: b.seg[3] }

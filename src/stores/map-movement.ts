@@ -16,7 +16,7 @@ import { toScenePx } from '../core/map/base'
 import { isFeatureHidden } from '../core/map/layer-draw'
 import { terrainMultiplierAt } from '../core/map/move-cost'
 import { chosenMove, isFeet, moveOptions, speedBand, type MoveOption, type SpeedBand } from '../core/map/movement'
-import { blockersOf, bodyRadius, clearTo, sweep, type Blocker } from '../core/map/wall-collision'
+import { blockersOf, clearTo, sweep, type Blocker } from '../core/map/wall-collision'
 import { pathCost, spaceCells, type DiagonalRule, type PathCost } from '../core/map/path-cost'
 import { followRoute, trailOf } from '../core/map/party-follow'
 import { cellCenter, gridOf, type GridSpec } from '../core/map/grid'
@@ -199,14 +199,14 @@ export const useMapMovementStore = defineStore('map-movement', () => {
 
   /** 沿着这些点走：撞上就停在墙前（能吸到格子就吸到格子上）。 */
   function walk(from: Way, targets: readonly Way[], box: Box, snap: boolean): { path: Way[]; by: Blocker | null } {
-    const radius = bodyRadius(sizeOfBox(box)), path = [from]
+    const path = [from]
     for (const to of targets) {
-      const start = path.at(-1)!, r = sweep(blockers.value, start, to, radius)
+      const start = path.at(-1)!, r = sweep(blockers.value, start, to)
       if (!r.by) { path.push(to); continue }
       // 停在格子上：离停点最近那一格在墙里时，往来路退半格再吸一次；都不行才停在半格上
       const len = Math.hypot(r.at.x - start.x, r.at.y - start.y) || 1, half = (map.gridOn?.size ?? 0) / 2
       const cells = snap && half ? [r.at, { x: r.at.x - (r.at.x - start.x) / len * half, y: r.at.y - (r.at.y - start.y) / len * half }].map((p) => centreOfDrop(p, box, true)) : []
-      const stop = cells.find((c) => clearTo(blockers.value, start, c, radius)) ?? r.at
+      const stop = cells.find((c) => clearTo(blockers.value, start, c)) ?? r.at
       if (Math.hypot(stop.x - start.x, stop.y - start.y) > 0.5) path.push({ x: stop.x, y: stop.y, ...(to.up ? { up: to.up } : {}) })
       return { path, by: r.by }
     }
