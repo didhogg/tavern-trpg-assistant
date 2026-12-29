@@ -1,6 +1,6 @@
 // 光影层（单元 3C §5）：一块透明的显卡画布正片叠底盖在受光的东西上面。引擎画明暗，这里只管画布、跟镜头和释放。
 //   整个文件按需加载（带着 pixi.js）。画不出来时这层是透明或全白的，画面和没有光影时一样。
-import { autoDetectRenderer, Container, Graphics, Matrix, RendererType, Texture, type Renderer, type WebGLRenderer } from 'pixi.js'
+import { autoDetectRenderer, Container, Graphics, Matrix, RendererType, Texture, Ticker, type Renderer, type WebGLRenderer } from 'pixi.js'
 import { hasTint, toEngineScene } from '../../../core/map/scene-lighting'
 import type { SceneLightingFacts } from '../../../core/map/scene-view'
 import { LIGHTING_QUALITY } from '../../../core/map/vendor/atlas-lighting/app/lighting/lightingQuality'
@@ -42,6 +42,8 @@ function device(): NonNullable<typeof shared> {
     canvas.style.cssText = 'position:absolute;left:0;top:0'
     const renderer = await autoDetectRenderer({ preference: 'webgl', canvas, width: 1, height: 1, resolution: window.devicePixelRatio || 1, autoDensity: true, backgroundAlpha: 0 })
     if (renderer.type !== RendererType.WEBGL) { renderer.destroy(); throw new Error('没有 WebGL') } // 引擎只会用 WebGL 画
+    // Pixi 建好渲染器就开一个每帧都醒的计时器，只为隔一阵清一次不用的贴图；它会带着整个酒馆页面一直刷新，关了图也不停。停掉，改由下面隔一会儿叫一次
+    Ticker.system.autoStart = false; Ticker.system.stop()
     return { canvas, renderer }
   })().catch((e) => { shared = null; throw Object.assign(new Error('显卡画布建不起来', { cause: e }), { name: NO_DEVICE }) }))
 }
@@ -55,6 +57,7 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
   box.style.cssText = 'inset:0;pointer-events:none;mix-blend-mode:multiply'
   box.append(canvas)
   const engine = new LightingEngine(renderer, LIGHTING_QUALITY[quality], { paced: true })
+  const housekeeping = setInterval(() => Ticker.system.update(performance.now()), 10_000)
   const world = new Container(), floor = new Graphics(), root = new Container()
   world.addChild(floor, engine.layer); root.addChild(world)
   engine.setEnabled(true)
@@ -132,6 +135,7 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
       if (dead) return
       dead = true
       rest()
+      clearInterval(housekeeping)
       canvas.removeEventListener('webglcontextlost', lost); canvas.removeEventListener('webglcontextrestored', restored)
       document.removeEventListener('visibilitychange', kick)
       stage.map.removeLayer(layer); box.remove(); stage.map.removeLayer(tintLayer); tint.destroy()
