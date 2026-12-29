@@ -147,7 +147,8 @@ function planGive(request: GiveRequest, from: any, to: any): Plan {
   const wholeIds: string[] = [], partialIds: string[] = []
   let willUnequip = false, willUnattune = false
   for (const row of rows) {
-    const moved = row.whole ? [row.item, ...row.descendants] : [row.item]
+    // 只给一部分：留下的那叠装备、同调都不变，不提示
+    const moved = row.whole ? [row.item, ...row.descendants] : []
     for (const item of moved) {
       if (item.system?.equipped) willUnequip = true
       if (item.system?.attuned) willUnattune = true

@@ -245,6 +245,16 @@ describe('交给…：真内核命令 previewGive / giveItems', () => {
     expect(JSON.stringify(got)).not.toContain('advancementOrigin')
   })
 
+  it('装备着的一叠只给一部分：自己留下的照样装备着，不提示会卸下', async () => {
+    const source = new LiveActor('alice', '爱丽丝', [sword('sw')]), target = new LiveActor('bonnie', '邦妮', [])
+    await source.items.get('sw')!.update({ 'system.quantity': 3 })
+    const cmd = commandsOf({ alice: source, bonnie: target }), request = { from: 'alice', to: 'bonnie', items: [{ itemId: 'sw', quantity: 1 }] }
+    const preview = (await cmd.previewGive(request)).result
+    expect([preview.willUnequip, preview.willUnattune]).toEqual([false, false])
+    expect((await cmd.giveItems(request)).status).toBe('complete')
+    expect([source.list()[0]!.system.quantity, source.list()[0]!.system.equipped]).toEqual([2, true])
+  })
+
   it('装备着又同调的：到对方那里都没了，次数、改名、未鉴定、库引用、说明、自带效果还在', async () => {
     const source = new LiveActor('alice', '爱丽丝', [sword('sw')])
     const target = new LiveActor('bonnie', '邦妮', [])

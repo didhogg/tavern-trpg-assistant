@@ -101,6 +101,28 @@ describe('整件交给别人：笔记、关联、正文链接跟着走，撤销 
     expect(campaign.workspace!.data.map).toEqual(before)
   })
 
+  it('交出之后又在别处、在新主人那件上加了笔记关联：撤销时一条都不丢', async () => {
+    const { campaign, rel } = setup()
+    rel.moved([[itemRef(FROM, OLD), itemRef(TO, NEW)]])
+    const later = { holder: { kind: 'actor', actor: 'carol' }, note: 'note000000000003' }, onNew = { holder: itemRef(TO, NEW), note: 'note000000000004' }
+    campaign.updateData((d: any) => ({ ...d, map: { ...d.map, noteLinks: [...d.map.noteLinks, later, onNew] } }))
+    campaign.workspace = { ...campaign.workspace!, data: { ...campaign.workspace!.data, kernel: kernelBefore() } } as any
+    await nextTick(); await nextTick()
+    const map = campaign.workspace!.data.map as any
+    const got = readNoteLinks(map.noteLinks).map((l) => JSON.stringify([l.holder, l.note])).sort()
+    expect(got).toEqual([...readNoteLinks(fixture().noteLinks), later, { ...onNew, holder: itemRef(FROM, OLD) }].map((l: any) => JSON.stringify([l.holder, l.note])).sort())
+    expect(readRelLinks(map.relLinks)).toHaveLength(4)
+  })
+
+  it('交出时没有笔记，之后加在新主人那件上：撤销后回到原物品上', async () => {
+    const { campaign, rel } = setup({ ...fixture(), noteLinks: [], relLinks: [], journal: [] } as any)
+    rel.moved([[itemRef(FROM, OLD), itemRef(TO, NEW)]])
+    campaign.updateData((d: any) => ({ ...d, map: { ...d.map, noteLinks: [{ holder: itemRef(TO, NEW), note: 'note000000000004' }] } }))
+    campaign.workspace = { ...campaign.workspace!, data: { ...campaign.workspace!.data, kernel: kernelBefore() } } as any
+    await nextTick(); await nextTick()
+    expect(readNoteLinks((campaign.workspace!.data.map as any).noteLinks).map((l) => l.holder)).toEqual([itemRef(FROM, OLD)])
+  })
+
   it('只给一部分：不留笔记、关联、正文不动；整件的才跟着走', async () => {
     const before = fixture(), { campaign, rel } = setup()
     rel.moved([]) // 一部分：person.giveItems 只把 wholeIds 交给 moved

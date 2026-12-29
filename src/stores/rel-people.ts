@@ -64,7 +64,7 @@ export const useRelPeopleStore = defineStore('rel-people', () => {
       done.push({ at, refs: lost, patch: r.patch })
     }
   }
-  const movedDone: Array<{ at: string; pairs: Array<[ItemRef, ItemRef]>; patches: LinkPatch[]; linksBefore: { noteLinks: unknown; relLinks: unknown } }> = []
+  const movedDone: Array<{ at: string; pairs: Array<[ItemRef, ItemRef]>; patches: LinkPatch[]; linksBefore: { noteLinks: unknown; relLinks: unknown }; linksAfter: string }> = []
   /**
    * 整件交给别人（存档写成之后调）：挂在这些物品上的笔记、关联（两头）改指新主人那件；只换编号不动文字。
    * 撤销让原物品回来时自动换回去；重做时重新写一遍会再按新编号换一次。
@@ -84,9 +84,9 @@ export const useRelPeopleStore = defineStore('rel-people', () => {
       }
     }
     map = retargetItemLinks(map, valid)
-    if (!patches.length && map === original) return
-    campaign.updateData((d) => ({ ...d, map }))
-    movedDone.push({ at, pairs: valid, patches, linksBefore: { noteLinks: original.noteLinks, relLinks: original.relLinks } })
+    // 现在没有笔记也记一笔：之后加在新主人那件上的，撤销时要跟着回来
+    if (patches.length || map !== original) campaign.updateData((d) => ({ ...d, map }))
+    movedDone.push({ at, pairs: valid, patches, linksBefore: { noteLinks: original.noteLinks, relLinks: original.relLinks }, linksAfter: JSON.stringify([map.noteLinks, map.relLinks]) })
   }
   // 又回来了（撤销删除 / 撤销交给）：断开的那几处接回去，后断的先接
   watch(() => campaign.workspace?.data.kernel, () => {
@@ -101,15 +101,18 @@ export const useRelPeopleStore = defineStore('rel-people', () => {
       if (x.at !== where.value || campaign.readOnly || !x.pairs.every(([from]) => has(now, from))) continue
       movedDone.splice(i, 1)
       let map = mapNow()
-      // 挂接 / 关联整份回到写之前那两份（顺序也一模一样；连续两次交给按撤销的后进先出）
-      if (x.patches.length) {
-        const { noteLinks, relLinks, ...rest } = map
+      const untouched = JSON.stringify([map.noteLinks, map.relLinks]) === x.linksAfter
+      if (x.patches.length && untouched) {
+        // 交出之后没人动过：整份换回去，连顺序都一样
+        const { noteLinks: _n, relLinks: _r, ...rest } = map
         map = { ...rest, ...(x.linksBefore.noteLinks === undefined ? {} : { noteLinks: x.linksBefore.noteLinks }), ...(x.linksBefore.relLinks === undefined ? {} : { relLinks: x.linksBefore.relLinks }) }
-        if (noteLinks === undefined && x.linksBefore.noteLinks === undefined) delete map.noteLinks
-        if (relLinks === undefined && x.linksBefore.relLinks === undefined) delete map.relLinks
+      } else if (!untouched) {
+        // 之后又加过、删过别的：只反着换当时动过的那几行；后来加在新主人那件上的，那件没了就跟着回来
+        for (const patch of [...x.patches].reverse()) map = applyLinkPatch(map, patch, 'back')
+        for (const [from, to] of x.pairs) if (!has(now, to)) map = applyLinkPatch(map, moveLinks(map, to, from))
       }
       map = retargetItemLinks(map, x.pairs.map(([a, b]) => [b, a] as [ItemRef, ItemRef]))
-      campaign.updateData((d) => ({ ...d, map }))
+      if (map !== mapNow()) campaign.updateData((d) => ({ ...d, map }))
     }
   })
   /** 复制人物之后挂上同一批笔记；交回撤销复制时要一起调的那一步。 */
