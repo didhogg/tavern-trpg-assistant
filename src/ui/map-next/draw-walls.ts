@@ -17,8 +17,8 @@ export function createWallPen(map: ReturnType<typeof useMapStore>, movement: () 
     /** 连续绘制：按类型集各记各的，战术默认勾。 */
     continuous: { common: false, tactic: true, custom: false } as Record<TypeSet, boolean>,
     snapEnds: true,
-    /** 单向墙挡哪边：线 = 左 / 右；面 = 从外面进不来 / 从里面出不去。 */
-    side: { line: 'left' as 'left' | 'right', area: 'out' as 'out' | 'in' },
+    /** 单向墙挡哪边（按画的方向）。 */
+    side: 'left' as 'left' | 'right',
     /** 门画好后：关着 / 锁着。 */
     locked: false,
   })

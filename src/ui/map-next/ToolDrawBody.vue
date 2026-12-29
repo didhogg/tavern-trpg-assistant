@@ -71,11 +71,11 @@ const pickSet = (v?: string): void => { if (kind.value && v) tools.setTypeSet(ki
 const wall = computed(() => tools.wallPreset)
 const opening = computed(() => wall.value === 'door' || wall.value === 'secret' || wall.value === 'window')
 /** 画法只给线和围墙。 */
-const shapes = computed(() => !opening.value && (kind.value === 'line' || (kind.value === 'area' && !!wall.value)))
+const shapes = computed(() => !opening.value && kind.value === 'line')
 const SHAPES = [{ id: 'line', label: '折线' }, { id: 'free', label: '手绘' }] as const
-const SIDES = computed(() => (kind.value === 'area' ? [{ id: 'out', label: '从外面进不来' }, { id: 'in', label: '从里面出不去' }] : [{ id: 'left', label: '左' }, { id: 'right', label: '右' }]))
-const side = computed(() => (kind.value === 'area' ? tools.wallPen.options.side.area : tools.wallPen.options.side.line))
-const pickSide = (v: string): void => { if (kind.value === 'area') tools.wallPen.options.side.area = v as 'out' | 'in'; else tools.wallPen.options.side.line = v as 'left' | 'right' }
+const SIDES = [{ id: 'left', label: '左' }, { id: 'right', label: '右' }] as const
+const side = computed(() => tools.wallPen.options.side)
+const pickSide = (v: 'left' | 'right'): void => { tools.wallPen.options.side = v }
 const difficult = computed(() => !!kind.value && tools.setTypes(kind.value).some((t) => t.difficult && t.name === typeName.value))
 const typeName = computed(() => (kind.value ? tools.dType[kind.value] : ''))
 const style = computed<FeatureStyle>(() => (sel.value ? sel.value.style : kind.value ? tools.dStyle[kind.value] : {}))

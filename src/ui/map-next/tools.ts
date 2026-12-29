@@ -214,8 +214,8 @@ export const useMapTools = defineStore('map-tools', () => {
   /** 画法：折线 / 手绘（线和围墙）。 */
   const dShape = ref<'line' | 'free'>('line')
   /** 这一笔画的是哪种墙；不是在画墙 = null。 */
-  const wallPreset = computed<WallPreset | null>(() => (active.value === 'draw' && (dMode.value === 'line' || dMode.value === 'area') ? picked(dKind.value)?.wall ?? null : null))
-  const freeDraw = computed(() => dShape.value === 'free' && !isOpening(wallPreset.value) && active.value === 'draw' && (dMode.value === 'line' || (dMode.value === 'area' && !!wallPreset.value)))
+  const wallPreset = computed<WallPreset | null>(() => (active.value === 'draw' && dMode.value === 'line' ? picked('line')?.wall ?? null : null))
+  const freeDraw = computed(() => dShape.value === 'free' && !isOpening(wallPreset.value) && active.value === 'draw' && dMode.value === 'line')
   /** 刚画完墙进了【选择】：墙仍全部画着。 */
   const wallsStay = ref(false)
   const showWalls = computed(() => active.value === 'draw' && (!!wallPreset.value || (dMode.value === 'select' && wallsStay.value)))
@@ -402,7 +402,7 @@ export const useMapTools = defineStore('map-tools', () => {
     if (pts.length < 2 || o.owner !== (useCampaignStore().owner?.ownerKey ?? '')) { dPts.value = []; dRedo.value = []; wallPen.clear(); return pts.length < 2 }
     writing = true
     try {
-      const side = o.preset !== 'oneway' ? undefined : dKind.value === 'area' ? { area: wallPen.options.side.area } : { line: wallPen.options.side.line }
+      const side = o.preset === 'oneway' ? wallPen.options.side : undefined
       if (!await useMapMovementStore().drawWalls(pts, o.preset, { at: o, ...(side ? { side } : {}) })) return false
       dPts.value = []; dRedo.value = []; wallPen.clear()
       if (wallPen.options.continuous[dSet[dKind.value]]) blink(pts)

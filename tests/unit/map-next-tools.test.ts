@@ -264,7 +264,7 @@ describe('T2 自由要素类型与外观（设计 c22835b4）', () => {
     expect(setsOf('area')).toEqual(['common', 'tactic', 'custom'])
     expect(setsOf('line')).toEqual(['common', 'tactic', 'custom'])
     expect(typesOf('line', 'tactic', []).map((t) => t.wall)).toEqual(['wall', 'door', 'secret', 'window', 'terrain', 'oneway', 'ethereal'])
-    expect(typesOf('area', 'tactic', []).map((t) => [t.name, t.wall ?? null, !!t.difficult])).toEqual([['实墙', 'wall', false], ['地形墙', 'terrain', false], ['单向墙', 'oneway', false], ['可穿过的墙', 'ethereal', false], ['困难地形', null, true]])
+    expect(typesOf('area', 'tactic', []).map((t) => [t.name, t.wall ?? null, !!t.difficult])).toEqual([['困难地形', null, true]])
     expect(typesOf('line', 'common', ['国界']).map((t) => t.name)).toEqual(['道路', '河流', '边界', '通道'])
     expect(typesOf('line', 'custom', ['国界', '门']).map((t) => [t.name, t.layer])).toEqual([['国界', 'custom'], ['门', 'custom']])
   })
