@@ -14,6 +14,7 @@ import { useRowDrag } from './use-row-drag'
 import { COLUMNS, DETAIL_ACTIVITIES, GROW_COL, ROW_ACTIONS, columnsFor, gridOf, nameRemFor, tableRuler, type ColKey, type Domain, type RowAction } from './spec'
 import { flatRows, floatPinned, pinsOf, reorderEdits, type DocGroup, type DocRow, type DocSubGroup } from './rows'
 import { foldAll, isGroupFolded, isSubFolded, revealMatches as revealFoldMatches, subFoldKey, toggleFold, type FoldState } from './bag-fold'
+import { canOpenLibrary, isUnidentified } from './bag-rules'
 import { useItemMenu } from './item-menu'
 import { hasCard, kindPhrase } from '../item-card-spec'
 
@@ -89,7 +90,7 @@ const shown = (r: DocRow, a: string): boolean => {
   if (a === 'favorite') return !npc.value
   if (a === 'expand' || a === 'toggle') return true
   if (a === 'equip') return 'equipped' in s
-  if (a === 'attune') return !!s.attunement && s.identified !== false
+  if (a === 'attune') return !!s.attunement && !isUnidentified(r.item)
   if (a === 'prepare') return !!r.ctx?.preparation?.applicable
   return false
 }
@@ -190,7 +191,7 @@ const entriesOf = (g: DocGroup): Entry[] => {
 }
 function onMenu(r: DocRow, key: string): void {
   if (props.rowMenu) { emit('rowMenu', r, key); return }
-  if (key === 'lib') { if (r.ref) openEntry(r.ref as never, r.name); return }
+  if (key === 'lib') { if (canOpenLibrary(r.item, !!r.ref)) openEntry(r.ref as never, r.name); return }
   if (key === 'section') { emit('section', r); return }
   menu.run(r, key)
 }
@@ -206,15 +207,22 @@ const detailActivities = (r: DocRow): DetailActivityItem[] => {
 function facts(r: DocRow): string[] {
   const s = r.item?.system ?? {}
   if (!('quantity' in s)) return []
+  const concealed = isUnidentified(r.item)
   const out = [`数量 ${s.quantity ?? 1}`]
   const w = Number(r.ctx?.totalWeight)
   if (Number.isFinite(w) && w) out.push(`重量 ${Math.round(w * 100) / 100} ${named(person.glossary, 'weightUnits', s.weight?.units)}`.trim())
-  if (s.price && Number(s.price.value)) out.push(`价格 ${s.price.value} ${coinName(person.glossary, s.price.denomination)}`)
-  if (Number(s.magicalBonus)) out.push(`魔法加值 ${signed(Number(s.magicalBonus))}`)
+  if (!concealed && s.price && Number(s.price.value)) out.push(`价格 ${s.price.value} ${coinName(person.glossary, s.price.denomination)}`)
+  if (!concealed && Number(s.magicalBonus)) out.push(`魔法加值 ${signed(Number(s.magicalBonus))}`)
   if (s.equipped) out.push('已装备')
-  if (s.attuned) out.push('已同调')
-  else if (s.attunement && s.identified !== false) out.push('需要同调')
+  if (!concealed) {
+    if (s.attuned) out.push('已同调')
+    else if (s.attunement) out.push('需要同调')
+  }
   return out
+}
+/** 未鉴定物品展开时只看它自己的未鉴定说明，不看原文。 */
+function concealedDescription(r: DocRow): string {
+  return plain(r.item?.system?.unidentified?.description?.value) || '鉴定后才能查看说明。'
 }
 </script>
 
@@ -269,7 +277,7 @@ function facts(r: DocRow): string[] {
             <span v-else class="dt-initial" aria-hidden="true">{{ e.r.name.slice(0, 1) }}</span>
             <Icon v-if="!e.r.depth && pins.has(e.r.id)" name="push-pin-fill" :size="12" class="dt-pin" data-testid="ps-row-pinned" aria-label="已置顶" />
             <div class="dt-name">
-              <button v-if="e.r.ref" class="dt-title dt-title--link" type="button" :title="`查看「${e.r.name}」的库资料`" data-testid="ps-open-lib" @click="onMenu(e.r, 'lib')">{{ e.r.name }}<small v-if="Number(e.r.item?.system?.quantity) > 1" class="dt-qty">×{{ e.r.item.system.quantity }}</small></button>
+              <button v-if="canOpenLibrary(e.r.item, !!e.r.ref)" class="dt-title dt-title--link" type="button" :title="`查看「${e.r.name}」的库资料`" data-testid="ps-open-lib" @click="onMenu(e.r, 'lib')">{{ e.r.name }}<small v-if="Number(e.r.item?.system?.quantity) > 1" class="dt-qty">×{{ e.r.item.system.quantity }}</small></button>
               <span v-else class="dt-title dt-title--text" :title="e.r.name">{{ e.r.name }}<small v-if="Number(e.r.item?.system?.quantity) > 1" class="dt-qty">×{{ e.r.item.system.quantity }}</small></span>
               <small v-if="e.r.subtitle">{{ e.r.subtitle }}</small>
               <span v-if="nameCapacity(e.r, grp)" class="dt-name-cap" data-testid="ps-name-cap"><Cell col="capacity" :row="e.r" :domain="domain" @quick-roll="emit('quickRoll', e.r, $event)" /></span>
@@ -294,11 +302,12 @@ function facts(r: DocRow): string[] {
           </div>
           <div v-if="opened.has(e.r.id)" class="dt-detail">
             <p v-if="facts(e.r).length" class="dt-facts" data-testid="ps-facts"><b>这一件</b>{{ facts(e.r).join(' · ') }}</p>
-            <EntryPage v-if="e.r.ref" :entry-ref="e.r.ref as never" body-only />
+            <EntryPage v-if="canOpenLibrary(e.r.item, !!e.r.ref)" :entry-ref="e.r.ref as never" body-only />
+            <p v-else-if="isUnidentified(e.r.item)" class="dt-desc" data-testid="ps-unidentified-desc">{{ concealedDescription(e.r) }}</p>
             <p v-else-if="e.r.description" class="dt-desc" data-testid="ps-shown-desc">{{ e.r.description }}</p>
             <p v-else-if="plain(e.r.item?.system?.description?.value)" class="dt-desc">{{ plain(e.r.item.system.description.value) }}</p>
             <p v-else class="ps-drawer-note">这一项没有说明文字。</p>
-            <ul v-if="DETAIL_ACTIVITIES[domain] && detailActivities(e.r).length" class="dt-activities" aria-label="活动">
+            <ul v-if="DETAIL_ACTIVITIES[domain] && !isUnidentified(e.r.item) && detailActivities(e.r).length" class="dt-activities" aria-label="活动">
               <li v-for="(a, i) in detailActivities(e.r)" :key="a.id ?? i">
                 <b>{{ a.name }}</b><span v-if="a.labels?.activation">{{ a.labels.activation }}</span><span v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</span><span v-if="a.labels?.save">{{ a.labels.save }}</span><span v-if="a.labels?.range">{{ a.labels.range }}</span><span v-if="a.labels?.target">{{ a.labels.target }}</span>
                 <button v-if="canUse?.(e.r) && a.id && a.canUse !== false" class="dt-act dt-act--use dt-act--use-sub" type="button" :aria-label="`${e.r.type === 'spell' ? '施放' : '使用'}${e.r.name}：${a.name}`" :disabled="ro" data-testid="ps-act-detail-use" @click.stop="emit('use', e.r, a.id)">{{ e.r.type === 'spell' ? '施' : '用' }}</button>

@@ -7,9 +7,10 @@ import SectionNamePage from './SectionNamePage.vue'
 import { customGroups, docGroups, flatRows, listControls, refine, sectionOf, sectionNamesOf, withSections, type DocGroup, type DocRow } from './rows'
 import { HIDDEN_FILTERS } from './spec'
 import { attachInventoryColumns } from './bag-columns'
+import { DEFAULT_BAG_FILTERS, bagFilterActiveCount, bagFilterOptions, refineBag, type BagFilters } from './bag-filter'
 import { bagGroupingOptions, inventoryContainerGroups, inventoryTypeGroups, subtypeOfGroups } from './bag-groups'
 import { readBagPrefs, writeBagPrefs } from './bag-prefs'
-import { toggleSelected } from './bag-select'
+import { pruneSelection, toggleSelected } from './bag-select'
 import { useBatch } from './batch'
 
 /** 背包多出来的一种分组方式（玩家自己起名的分组）；官方只有 按类型 / 不分组。 */
@@ -25,7 +26,9 @@ export function useTable(part: string) {
   const grouping = ref(saved.grouping)
   const expand = ref<boolean | null>(null)
   const filters = ref<string[]>([])
+  const bagFilters = ref<BagFilters>({ ...DEFAULT_BAG_FILTERS })
   const passing = ref<Set<string> | null>(null)
+  const rarityNames = computed<Record<string, string>>(() => ((person.glossary?.tables?.itemRarity ?? {}) as Record<string, string>))
   /** 选择模式：开了之后行前出现勾选框，底下出现批量操作条。 */
   const selecting = ref(false)
   const selected = ref(new Set<string>())
@@ -36,6 +39,17 @@ export function useTable(part: string) {
     const hidden = HIDDEN_FILTERS[part] ?? []
     const grouped = part === 'inventory' ? bagGroupingOptions(lc) : lc.grouping
     return { ...lc, grouping: grouped, filters: hidden.length ? lc.filters.filter((f) => !hidden.includes(f.key)) : lc.filters }
+  })
+  /** 背包下拉选项（只列背包里真有的）；换大类 / 物品变化后把不存在的已选值清掉。 */
+  const bagOptions = computed(() => (part === 'inventory' && person.sheet ? bagFilterOptions(person.sheet, bagFilters.value, rarityNames.value) : { kinds: [], subtypes: [], rarities: [] }))
+  watch(bagOptions, (o) => {
+    if (part !== 'inventory' || !o.kinds.length) return
+    const f = bagFilters.value
+    const next = { ...f }
+    if (next.kind && !o.kinds.some((k) => k.value === next.kind)) { next.kind = ''; next.subtype = ''; next.rarity = '' }
+    if (next.subtype && !o.subtypes.some((k) => k.value === next.subtype)) next.subtype = ''
+    if (next.rarity && !o.rarities.some((k) => k.value === next.rarity)) next.rarity = ''
+    if (JSON.stringify(next) !== JSON.stringify(f)) bagFilters.value = next
   })
   // 记住背包选过的分组方式和排序方式（本机，不进存档）；读回来的值不在可选项里就回到默认。
   watch(controls, (c) => {
@@ -66,10 +80,22 @@ export function useTable(part: string) {
       } else {
         g = withSections(docGroups(person.sheet, part, key || undefined))
       }
-      return refine(attachInventoryColumns(g), query.value, sortKey.value, passing.value)
+      return refineBag(attachInventoryColumns(g), query.value, sortKey.value, passing.value, bagFilters.value, rarityNames.value)
     }
     const g = withSections(docGroups(person.sheet, part, grouping.value || undefined))
     return refine(g, query.value, sortKey.value, passing.value)
+  })
+  const hasActiveFilters = computed(() => filters.value.length > 0 || (part === 'inventory' && bagFilterActiveCount(bagFilters.value) > 0))
+  function clearFilters(): void {
+    filters.value = []
+    if (part === 'inventory') bagFilters.value = { ...DEFAULT_BAG_FILTERS }
+  }
+  // 多选：换搜索 / 筛选后，看不见的自动取消勾选。
+  watch(groups, (gs) => {
+    if (!selected.value.size) return
+    const visible = new Set(gs.flatMap((g) => flatRows(g.rows).map((r) => r.id)))
+    const next = pruneSelection(selected.value, visible)
+    if (next.size !== selected.value.size) selected.value = next
   })
   const total = computed(() => groups.value.reduce((n, g) => n + g.rows.length, 0))
   function section(r: DocRow): void {
@@ -92,5 +118,5 @@ export function useTable(part: string) {
   function pickGroup(g: DocGroup): void { selected.value = toggleSelected(selected.value, ids(g)) }
   function pickIds(rows: string[]): void { selected.value = toggleSelected(selected.value, rows) }
   function stopSelecting(): void { selecting.value = false; selected.value = new Set() }
-  return { query, sort, sortKey, grouping, expand, filters, controls, groups, total, section, create, sectionName, sectionRemove, selecting, selected, pick, pickGroup, pickIds, groupAll, stopSelecting }
+  return { query, sort, sortKey, grouping, expand, filters, bagFilters, bagOptions, rarityNames, hasActiveFilters, clearFilters, controls, groups, total, section, create, sectionName, sectionRemove, selecting, selected, pick, pickGroup, pickIds, groupAll, stopSelecting }
 }

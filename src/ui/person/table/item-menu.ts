@@ -14,6 +14,7 @@ import SplitPage from './SplitPage.vue'
 import PlacePage from './PlacePage.vue'
 import { openFields, openItemCard } from '../edit-open'
 import { PINS_PATH, pinsOf, type DocRow } from './rows'
+import { canOpenLibrary, isUnidentified } from './bag-rules'
 import { MENU_OFF } from './spec'
 import { hasCard, kindPhrase } from '../item-card-spec'
 
@@ -48,7 +49,7 @@ export function useItemMenu() {
     const ro = person.readOnly
     const npc = person.sheet?.view?.base?.isNPC === true
     const out: MenuEntry[] = []
-    if (r.ref) out.push({ key: 'lib', label: '查看资料' })
+    if (canOpenLibrary(r.item, !!r.ref)) out.push({ key: 'lib', label: '查看资料' })
     out.push({ key: 'edit', label: hasCard(r.type) ? `编辑${kindPhrase(r.type)}` : '编辑', disabled: ro })
     if (hasCard(r.type)) out.push({ key: 'acts', label: '调整动作', disabled: ro })
     if (r.ctx?.uses?.hasRecharge) out.push({ key: 'charge', label: r.ctx.uses.isOnCooldown ? '充能（恢复）' : '消耗充能', disabled: ro })
@@ -58,7 +59,7 @@ export function useItemMenu() {
     if (Number(s.quantity) > 1) out.push({ key: 'split', label: '拆分堆叠…', disabled: ro })
     if (r.type === 'spell' && !s.linkedActivity) out.push({ key: 'scroll', label: '做成卷轴', disabled: ro })
     if (r.type === 'spell' && s.linkedActivity) out.push({ key: 'activity', label: '活动设置', disabled: ro })
-    if (s.identified === false) out.push({ key: 'identify', label: '鉴定', disabled: ro })
+    if (isUnidentified(r.item)) out.push({ key: 'identify', label: '鉴定', disabled: ro })
     if (!npc && r.type !== 'facility') out.push({ key: 'actionList', label: inActions(r) ? '从行动页拿掉' : '显示到行动页', disabled: ro })
     out.push({ key: 'section', label: '移到自定义分组…', disabled: ro })
     if (opts.tab) out.push({ key: `pin:${opts.tab}`, label: pinsOf(person.sheet!, opts.tab).includes(r.id) ? '取消置顶' : '置顶', disabled: ro })

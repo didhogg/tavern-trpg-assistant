@@ -5,3 +5,7 @@ export function toggleSelected(current: ReadonlySet<string>, ids: string[]): Set
   for (const id of ids) { if (all) next.delete(id); else next.add(id) }
   return next
 }
+/** 换搜索 / 筛选后只留看得见的（看不见的自动取消勾选）。 */
+export function pruneSelection(current: ReadonlySet<string>, visible: ReadonlySet<string>): Set<string> {
+  return new Set([...current].filter((id) => visible.has(id)))
+}

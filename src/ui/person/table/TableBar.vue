@@ -7,7 +7,7 @@ import Icon from '../../kit/Icon.vue'
 import MoreMenu from '../../kit/MoreMenu.vue'
 import type { ListControls } from './rows'
 
-const props = defineProps<{ controls: ListControls | null; placeholder: string; testid: string; /** 给了才有「选择」按钮（背包的批量操作）。 */ selectable?: boolean }>()
+const props = withDefaults(defineProps<{ controls: ListControls | null; placeholder: string; testid: string; /** 给了才有「选择」按钮（背包的批量操作）。 */ selectable?: boolean; /** 背包用自己的筛选条（BagFilterPanel）时，这里不再画官方筛选按钮和面板；别的页默认照旧。 */ filtersUi?: boolean }>(), { filtersUi: true })
 const query = defineModel<string>('query', { default: '' })
 const sort = defineModel<string>('sort', { default: '' })
 const grouping = defineModel<string>('grouping', { default: '' })
@@ -49,12 +49,12 @@ const groupLabel = computed(() => groupings.value.find((o) => o.key === grouping
     <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :aria-label="expand ? '全部收起' : '全部展开'" :data-testid="`${testid}-expand`" @click="expand = !expand">
       <Icon :name="expand ? 'arrows-in-line-vertical' : 'arrows-out-line-vertical'" :size="14" />{{ expand ? '全部收起' : '全部展开' }}
     </button>
-    <button v-if="controls?.filters.length" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :aria-expanded="showFilters" :data-on="filters.length || undefined" :data-testid="`${testid}-filters`" @click="showFilters = !showFilters">
+    <button v-if="filtersUi && controls?.filters.length" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :aria-expanded="showFilters" :data-on="filters.length || undefined" :data-testid="`${testid}-filters`" @click="showFilters = !showFilters">
       <Icon name="funnel" :size="14" />筛选<b v-if="filters.length" class="dt-filter-count">{{ filters.length }}</b>
     </button>
     <span class="dt-bar-gap" />
     <slot />
-    <div v-if="controls?.filters.length && (showFilters || filters.length)" class="dt-filters" role="group" aria-label="筛选（点一下只看这类，再点排除这类）">
+    <div v-if="filtersUi && controls?.filters.length && (showFilters || filters.length)" class="dt-filters" role="group" aria-label="筛选（点一下只看这类，再点排除这类）">
       <button v-for="f in controls.filters" :key="f.key" class="dt-filter" type="button" :data-state="stateOf(f.key) ?? undefined" :aria-pressed="stateOf(f.key) === 'on'" :title="stateOf(f.key) === 'off' ? `已排除${f.label}（再点取消）` : stateOf(f.key) === 'on' ? `只看${f.label}（再点改为排除）` : `只看${f.label}`" :data-testid="`${testid}-filter-${f.key}`" @click="cycle(f.key)">
         <Icon v-if="stateOf(f.key) === 'off'" name="x" :size="11" />{{ f.label }}
       </button>

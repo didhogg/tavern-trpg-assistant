@@ -111,7 +111,7 @@ export const ROW_ACTIONS: Record<Domain, RowAction[]> = {
 export const DETAIL_ACTIVITIES: Record<Domain, boolean> = { action: true, feature: true, spell: true, inventory: true, effect: false }
 
 /** 工具条里某一页要藏起来的官方筛选键（登记表；现在没有要藏的，背包的 动作 / 附赠动作 / 反应 筛选已还原）。 */
-export const HIDDEN_FILTERS: Record<string, string[]> = {}
+export const HIDDEN_FILTERS: Record<string, string[]> = { inventory: ['equipped', 'mgc'] }
 
 /** 某类东西的 ⋯ 菜单里不出现的项（登记；键 = item-menu.ts 的菜单项键）。官方 canDuplicate 对法术放行，但法术栏里同一条出现两份没有意义
  *  （要另一份改过的，去库里「复制成我的」再加进来；驾驶员 12-07）；职业 / 子职业也不能复制（官方一样）。 */

@@ -8,6 +8,9 @@ export const itemSystem = (item: any): any => item?.system ?? {}
 /** 未鉴定：只认物品自己的 system.identified === false（全知 / 限知一样）。 */
 export const isUnidentified = (item: any): boolean => itemSystem(item).identified === false
 
+/** 能不能点开库资料：未鉴定一律不给入口。 */
+export const canOpenLibrary = (item: any, hasRef: boolean): boolean => !!hasRef && !isUnidentified(item)
+
 /** 物品是不是容器（只看 type）。 */
 export const isContainer = (item: any): boolean => String(item?.type ?? '') === 'container'
 
