@@ -25,8 +25,9 @@ import { hasCard, kindPhrase } from '../item-card-spec'
 import UseButton from '../UseButton.vue'
 import PoolPips from '../PoolPips.vue'
 import SourceName from '../SourceName.vue'
+import ActivityRows from '../ActivityRows.vue'
 import { useItemWrites } from '../bag-actions'
-import { activitiesShowOwnOne, itemRowUseState, useButtonParts } from '../use-button-text'
+import { itemRowUseState, useButtonParts } from '../use-button-text'
 
 const props = withDefaults(defineProps<{
   domain: Domain
@@ -376,6 +377,8 @@ const detailActivities = (r: DocRow): DetailActivityItem[] => {
   }
   return Array.isArray(r.ctx?.activities) ? (r.ctx.activities as DetailActivityItem[]) : []
 }
+/** 展开区顺序（§7.5）：这一件 → 动作栏 → 资料原文 → 底部按钮；未鉴定的不显示动作。 */
+const showActions = (r: DocRow): boolean => DETAIL_ACTIVITIES[props.domain] && !isUnidentified(r.item) && detailActivities(r).length > 0
 /** 展开最上面的「这一件」：人物手里这一件现在的数值（取这件物品自己的字段，改过就跟着变；库原文在下面）。 */
 function facts(r: DocRow): string[] {
   const s = r.item?.system ?? {}
@@ -499,20 +502,25 @@ function concealedDescription(r: DocRow): string {
           </div>
           <div v-if="opened.has(e.r.id)" class="dt-detail">
             <p v-if="facts(e.r).length" class="dt-facts" data-testid="ps-facts"><b>这一件</b>{{ facts(e.r).join(' · ') }}</p>
-            <EntryPage v-if="canOpenLibrary(e.r.item, !!e.r.ref)" :entry-ref="e.r.ref as never" body-only />
-            <p v-else-if="isUnidentified(e.r.item)" class="dt-desc" data-testid="ps-unidentified-desc">{{ concealedDescription(e.r) }}</p>
-            <p v-else-if="e.r.description" class="dt-desc" data-testid="ps-shown-desc">{{ e.r.description }}</p>
-            <p v-else-if="plain(e.r.item?.system?.description?.value)" class="dt-desc">{{ plain(e.r.item.system.description.value) }}</p>
-            <p v-else class="ps-drawer-note">这一项没有说明文字。</p>
-            <ul v-if="DETAIL_ACTIVITIES[domain] && !isUnidentified(e.r.item) && detailActivities(e.r).length" class="dt-activities" aria-label="活动">
-              <li v-for="(a, i) in detailActivities(e.r)" :key="a.id ?? i">
-                <b>{{ a.name }}</b><span v-if="a.labels?.activation">{{ a.labels.activation }}</span><span v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</span><span v-if="a.labels?.save">{{ a.labels.save }}</span><span v-if="a.labels?.range">{{ a.labels.range }}</span><span v-if="a.labels?.target">{{ a.labels.target }}</span>
-                <UseButton v-if="canUse?.(e.r) && a.id && a.canUse !== false" :verb="e.r.type === 'spell' ? '施' : '用'" :name="`${e.r.name}：${a.name}`" :costs="(a as any).costs ?? []" :recovery="e.r.ctx?.linked?.uses ? e.r.ctx.linked.recovery : e.r.ctx?.recovery" :show-own-one="activitiesShowOwnOne(detailActivities(e.r) as any)" sub :disabled="ro" testid="ps-act-detail-use" @click="emit('use', e.r, a.id)" />
-              </li>
-            </ul>
+            <ActivityRows
+              v-if="showActions(e.r)" :item-id="e.r.id" :item-name="e.r.name" :item-type="e.r.type"
+              :actions="detailActivities(e.r) as never" :can-use="canUse ? !!canUse(e.r) : true" :readonly="ro"
+              :fold-zero-dice="foldZeroDice" prefix-name use-testid="ps-act-detail-use" @use="(a) => emit('use', e.r, a.id)">
+              <template #head-actions>
+                <button v-if="hasCard(e.r.type)" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust-acts" @click="onMenu(e.r, 'acts')">调整动作</button>
+              </template>
+            </ActivityRows>
+            <b v-if="showActions(e.r)" class="dt-desc-title">说明</b>
+            <div class="dt-detail-text">
+              <EntryPage v-if="canOpenLibrary(e.r.item, !!e.r.ref)" :entry-ref="e.r.ref as never" body-only />
+              <p v-else-if="isUnidentified(e.r.item)" class="dt-desc" data-testid="ps-unidentified-desc">{{ concealedDescription(e.r) }}</p>
+              <p v-else-if="e.r.description" class="dt-desc" data-testid="ps-shown-desc">{{ e.r.description }}</p>
+              <p v-else-if="plain(e.r.item?.system?.description?.value)" class="dt-desc">{{ plain(e.r.item.system.description.value) }}</p>
+              <p v-else class="ps-drawer-note">这一项没有说明文字。</p>
+            </div>
             <div class="dt-detail-foot">
               <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust" @click="onMenu(e.r, 'edit')">{{ hasCard(e.r.type) ? `调整${kindPhrase(e.r.type)}` : '编辑' }}</button>
-              <button v-if="hasCard(e.r.type)" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust-acts" @click="onMenu(e.r, 'acts')">调整动作</button>
+              <button v-if="hasCard(e.r.type) && !showActions(e.r)" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust-acts" @click="onMenu(e.r, 'acts')">调整动作</button>
             </div>
           </div>
         </li>

@@ -352,3 +352,53 @@
 .ps-uses .ps-num-in { width: 2.9em; }
 .ps-uses small { white-space: nowrap; }
 .ps-uses-sub { color: var(--text3); font-size: 10px; white-space: nowrap; }
+/* 展开区动作栏（§7.5）：一个框（和分组同色），表头条同分组标题，行最低 44px、行间一条细线、悬停浅底；
+   命中/豁免、伤害是带边小按钮，[用]/[施] 有底色，[调整动作] 最轻。窄容器里先把命中/豁免和伤害换到名字下一行，按钮留在右边。 */
+.dt-detail .ar { margin-top: var(--sp-2); }
+.ar { container-type: inline-size; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); overflow: hidden; }
+.ar-head { display: grid; align-items: center; min-height: 32px; padding: 0 var(--sp-2); background: var(--bg-side); color: var(--text3); font-size: var(--fs-xs); }
+.ar-title { grid-area: name; display: flex; align-items: center; gap: var(--sp-1); color: var(--text); font-size: var(--fs-sm); }
+.ar-title b { font-weight: var(--fw-semibold); }
+.ar-title small { color: var(--text3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.ar-col { text-align: center; }
+.ar-col-hit { grid-area: hit; } .ar-col-dmg { grid-area: dmg; }
+.ar-head-ops { grid-area: ops; justify-self: end; display: flex; align-items: center; justify-content: flex-end; }
+.ar-rows { list-style: none; margin: 0; padding: 0; }
+.ar-row { display: grid; align-items: center; column-gap: var(--sp-2); min-height: 44px; padding: 4px var(--sp-2); border-top: var(--border) solid var(--line); }
+.ar-row:hover { background: var(--bg-hover); }
+.ar-name { grid-area: name; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.ar-name-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ar-name-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; }
+.ar-name-text { color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.ar-unavailable { color: var(--text3); font-size: var(--fs-xs); }
+.ar-sub { color: var(--text2); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-uses { display: inline-flex; align-items: baseline; gap: 2px; white-space: nowrap; color: var(--text2); font-size: var(--fs-xs); }
+.ar-uses .ps-num-in { width: 2.9em; font-size: var(--fs-sm); }
+.ar-cell { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.ar-hit { grid-area: hit; } .ar-dmg { grid-area: dmg; }
+.ar-ops { grid-area: ops; justify-self: end; display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.ar .ps-formula { max-width: 100%; }
+.ar[data-hit="1"][data-dmg="1"] .ar-head,
+.ar[data-hit="1"][data-dmg="1"] .ar-row { grid-template-columns: minmax(0, 1fr) 4.8rem 7rem auto; grid-template-areas: "name hit dmg ops"; }
+.ar[data-hit="1"]:not([data-dmg="1"]) .ar-head,
+.ar[data-hit="1"]:not([data-dmg="1"]) .ar-row { grid-template-columns: minmax(0, 1fr) 4.8rem auto; grid-template-areas: "name hit ops"; }
+.ar[data-dmg="1"]:not([data-hit="1"]) .ar-head,
+.ar[data-dmg="1"]:not([data-hit="1"]) .ar-row { grid-template-columns: minmax(0, 1fr) 7rem auto; grid-template-areas: "name dmg ops"; }
+.ar:not([data-hit="1"]):not([data-dmg="1"]) .ar-head,
+.ar:not([data-hit="1"]):not([data-dmg="1"]) .ar-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name ops"; }
+@container (max-width: 520px) {
+  .ar-col { display: none; }
+  .ar[data-hit="1"][data-dmg="1"] .ar-head,
+  .ar[data-hit="1"][data-dmg="1"] .ar-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name ops" "hit ops" "dmg ops"; }
+  .ar[data-hit="1"]:not([data-dmg="1"]) .ar-head,
+  .ar[data-hit="1"]:not([data-dmg="1"]) .ar-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name ops" "hit ops"; }
+  .ar[data-dmg="1"]:not([data-hit="1"]) .ar-head,
+  .ar[data-dmg="1"]:not([data-hit="1"]) .ar-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name ops" "dmg ops"; }
+  .ar:not([data-hit="1"]):not([data-dmg="1"]) .ar-head,
+  .ar:not([data-hit="1"]):not([data-dmg="1"]) .ar-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name ops"; }
+  .ar-cell { align-items: flex-start; }
+  .ar-head { grid-template-areas: "name ops"; }
+}
+.dt-detail .dt-desc-title { display: block; margin: var(--sp-4) 0 var(--sp-1); color: var(--text2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.dt-detail-text { max-width: 42em; }
+.ic .ar { margin-top: var(--sp-2); }
