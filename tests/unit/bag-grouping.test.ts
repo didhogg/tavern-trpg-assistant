@@ -105,6 +105,9 @@ describe('按细分类两层', () => {
     expect(isSubFolded(shown, ringKey)).toBe(false)
     expect(visibleSubgroups(equip, shown).map((s) => s.label)).toEqual(['戒指', '魔杖', '其他'])
     expect(isGroupFolded(foldAll(sub, true), equip.key)).toBe(false)
+    // 容器外壳也自动展开（fold.boxes = 展开着的容器）
+    const withBox = revealMatches([{ ...sub[0]!, rows: sub[0]!.rows.map((r) => r.children.length ? r : { ...r, children: [{ ...r, id: 'child', children: [] }] }) }], { groups: new Set(), subs: new Set(), boxes: new Set() })
+    expect(withBox.boxes.has('w1')).toBe(true)
   })
 
   it('细分类全选：没全选就全勾上，再点一次全取消', () => {

@@ -33,6 +33,6 @@ export function revealMatches(groups: DocGroup[], st: FoldState): FoldState {
   return {
     groups: new Set([...st.groups].filter((k) => !groupKeys.has(k))),
     subs: new Set([...st.subs].filter((k) => !subKeys.has(k))),
-    boxes: new Set([...st.boxes].filter((k) => !boxKeys.has(k))),
+    boxes: new Set([...st.boxes, ...boxKeys]),
   }
 }

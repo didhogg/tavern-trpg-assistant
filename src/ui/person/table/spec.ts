@@ -83,13 +83,14 @@ export const GROW_MIN_REM = 9
 export const nameRemFor = (longest: number): number => Math.max(NAME_MIN_REM, Math.ceil(longest * 1.05) + 4)
 /** 整张表的尺子（所有组、所有层共用一把）：fixedRem = 各组里名字列以外最宽的那个；extraRem = 组头里最多要给名字列加的宽度（法术位圆点）。
  *  名字列 = 窗口宽 − 最宽那组的其余部分（宽窗口时名字吃掉多出来的空位，窄了就停在最小宽度，整张表一起左右滑）。 */
-export function tableRuler(groups: Array<{ fixedRem: number; extraRem: number }>, nameRem?: number): Record<string, string> {
+export function tableRuler(groups: Array<{ fixedRem: number; extraRem: number }>, nameRem?: number, innerBorderPx = 0): Record<string, string> {
   const fixed = Math.max(0, ...groups.map((g) => g.fixedRem))
   const extra = Math.max(0, ...groups.map((g) => g.extraRem))
+  const border = innerBorderPx ? ` - ${innerBorderPx}px` : ''
   return {
     '--dt-name-min': `min(${(nameRem ?? NAME_MIN_REM) + extra}rem, ${NAME_MAX_SHARE}cqw)`,
     // 登记了吃宽度的列（GROW_COL）：名字列就是够用的宽度，剩下的归那一列；没登记：名字列吃剩余宽度
-    '--dt-name': nameRem === undefined ? `max(var(--dt-name-min), calc(100cqw - ${fixed}rem))` : 'var(--dt-name-min)',
+    '--dt-name': nameRem === undefined ? `max(var(--dt-name-min), calc(100cqw - ${fixed}rem${border}))` : 'var(--dt-name-min)',
     minWidth: `calc(var(--dt-name-min) + ${fixed}rem)`,
   }
 }

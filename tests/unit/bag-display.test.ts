@@ -89,9 +89,11 @@ describe('两行式的栏与名字', () => {
     expect(twoLineSkip(emptyRing, 'roll', emptyRing.subtitle)).toBe(true)
     expect(twoLineSkip(emptyRing, 'formula', emptyRing.subtitle)).toBe(true)
     expect(twoLineSkip(emptyRing, 'price', emptyRing.subtitle)).toBe(true)
-    // 数量、重量一直在
+    // 数量一直在；重量有值才写（空的不写）
     expect(twoLineSkip(emptyRing, 'quantity', emptyRing.subtitle)).toBe(false)
-    expect(twoLineSkip(emptyRing, 'weight', emptyRing.subtitle)).toBe(false)
+    expect(twoLineSkip(emptyRing, 'weight', emptyRing.subtitle)).toBe(true)
+    const heavy = row(item('weapon', { weight: { value: 3, units: 'lb' } }, { name: '重剑' }), { subtitle: '', ctx: { totalWeight: 3 } })
+    expect(twoLineSkip(heavy, 'weight', heavy.subtitle)).toBe(false)
     // 列名和登记表一致
     expect(COLUMNS.charges.label).toBe('次数')
     expect(COLUMNS.roll.label).toBe('命中')

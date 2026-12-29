@@ -41,7 +41,7 @@ function textOf(row: DocRow, col: ColKey): string {
 
 /** 这一行在这一列是不是空的（未鉴定的次数、命中、公式、价格一律算空，不靠栏泄露）。 */
 export function isBlankCell(row: DocRow, col: ColKey): boolean {
-  if (col === 'quantity' || col === 'weight') return false
+  if (col === 'quantity') return false
   if (col === 'uses' || col === 'charges') {
     if (isUnidentified(row.item)) return true
     const u = row.ctx?.uses

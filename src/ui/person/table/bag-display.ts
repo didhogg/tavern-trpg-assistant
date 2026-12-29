@@ -7,18 +7,15 @@ import { isBlankCell } from './bag-columns'
 import type { ColKey, Domain } from './spec'
 import type { DocRow } from './rows'
 
-/** 细分类 → Phosphor 图标名（登记；查不到落大类）。 */
+/** 细分类 → Phosphor 图标名（键 = 官方 CONFIG.DND5E 的细分类；没登记的落大类）。 */
 export const SUBTYPE_ICONS: Record<string, string> = {
   'weapon:simpleM': 'sword', 'weapon:simpleR': 'target', 'weapon:martialM': 'sword', 'weapon:martialR': 'target',
-  'equipment:light': 'shield', 'equipment:medium': 'shield', 'equipment:heavy': 'shield', 'equipment:shield': 'shield',
-  'equipment:ring': 'diamond', 'equipment:rod': 'magic-wand', 'equipment:staff': 'magic-wand', 'equipment:wand': 'magic-wand',
-  'equipment:clothing': 't-shirt', 'equipment:boots': 'boot', 'equipment:gloves': 'hand-fist', 'equipment:helm': 'crown',
-  'equipment:hat': 'crown', 'equipment:cloak': 't-shirt', 'equipment:amulet': 'diamond', 'equipment:belt': 't-shirt', 'equipment:bracers': 'shield',
-  'consumable:potion': 'flask', 'consumable:poison': 'pill', 'consumable:scroll': 'scroll', 'consumable:food': 'bread', 'consumable:ammo': 'target',
-  'consumable:wand': 'magic-wand', 'consumable:rod': 'magic-wand',
-  'tool:artisan': 'hammer', 'tool:game': 'dice-five', 'tool:music': 'music-note', 'tool:thieves': 'key', 'tool:vehicle': 'gear',
-  'loot:gem': 'diamond', 'loot:art': 'image', 'loot:material': 'package', 'loot:treasure': 'crown',
-  'container:backpack': 'backpack', 'container:bag': 'bag', 'container:chest': 'archive',
+  'equipment:light': 'shield', 'equipment:medium': 'shield', 'equipment:heavy': 'shield', 'equipment:natural': 'shield', 'equipment:shield': 'shield',
+  'equipment:clothing': 't-shirt', 'equipment:ring': 'diamond', 'equipment:rod': 'magic-wand', 'equipment:wand': 'magic-wand', 'equipment:trinket': 'star', 'equipment:wondrous': 'star', 'equipment:vehicle': 'gear',
+  'consumable:ammo': 'target', 'consumable:food': 'bread', 'consumable:poison': 'pill', 'consumable:potion': 'flask', 'consumable:scroll': 'scroll',
+  'consumable:rod': 'magic-wand', 'consumable:wand': 'magic-wand', 'consumable:trinket': 'star', 'consumable:wondrous': 'star',
+  'tool:art': 'hammer', 'tool:game': 'dice-five', 'tool:music': 'music-note',
+  'loot:art': 'image', 'loot:gem': 'diamond', 'loot:material': 'package', 'loot:treasure': 'crown', 'loot:trade': 'coins',
 }
 /** 大类 → 兜底图标名。 */
 export const KIND_ICONS: Record<string, string> = {
@@ -72,9 +69,9 @@ export function bagTwoLine(domain: Domain, requiredRem: number, frameWidthPx: nu
   return frameWidthPx < requiredRem * remPx
 }
 
-/** 两行式第二行这一栏写不写：空的不写；副标题已经有动作就不重复写时间；数量和重量一直在。 */
+/** 两行式第二行这一栏写不写：空的不写；副标题已经有动作就不重复写时间；数量一直在。 */
 export function twoLineSkip(row: DocRow, col: ColKey, subtitle: string): boolean {
-  if (col === 'quantity' || col === 'weight') return false
+  if (col === 'quantity') return false
   if (col === 'time') {
     const act = String(row.labels?.activation ?? '').trim()
     if (act && subtitle.includes(act)) return true

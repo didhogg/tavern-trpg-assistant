@@ -2,12 +2,13 @@
 // 背包页（第 2 批 §6 顶部精修）：状态卡（钱币原地改 / 钱币管理 · 负重条带刻度 · ⚙ 改上限 · 同调 当前 / 上限）→ 搜索 →
 // 两个添加按钮（自定义物品 / 从库添加）→ 排序那一行 → 物品表。组头最右上角 ＋（从库添加 / 自定义物品）。数据全取官方；写入经人物 store。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方显示数据没有类型声明 */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import Icon from '../kit/Icon.vue'
 import { openAttune, openCurrency, openFields, openNewItem, openPick } from './edit-open'
 import { coinName, named } from './view'
 import BagFilterPanel from './table/BagFilterPanel.vue'
+import { bagFilterActiveCount } from './table/bag-filter'
 import DocTable from './table/DocTable.vue'
 import NumIn from './table/NumIn.vue'
 import SelectBar from './table/SelectBar.vue'
@@ -19,6 +20,9 @@ import { canUseDocRow, openActionWorkflow, quickRollDocRow } from '../workflow/e
 
 const person = usePersonStore()
 const t = useTable('inventory')
+/** 筛选面板平时收着；按钮上写着用了几条。 */
+const filterOpen = ref(false)
+const filterCount = computed(() => bagFilterActiveCount(t.bagFilters.value) + t.filters.value.length)
 const ro = computed(() => person.readOnly)
 const enc = computed(() => person.sheet?.system.attributes?.encumbrance ?? null)
 /** 负重条的百分比：官方 encumbrance.pct（已按 0 到 100 夹好），界面不再自己算。 */
@@ -105,8 +109,12 @@ function onUseRow(row: DocRow, activityId?: string): void {
         <button v-if="t.grouping.value === CUSTOM_GROUPING" class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-new-section" @click="t.sectionName()"><Icon name="plus" :size="14" />新分组</button>
         <span class="ps-bag-break" aria-hidden="true" />
       </template>
+      <template #filter>
+        <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :aria-expanded="filterOpen" :data-on="filterCount || undefined" data-testid="ps-bag-filters" @click="filterOpen = !filterOpen"><Icon name="funnel" :size="14" />筛选<b v-if="filterCount" class="dt-filter-count">{{ filterCount }}</b></button>
+        <button v-if="filterCount" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" data-testid="ps-bag-filter-clear" @click="t.clearFilters">清空筛选</button>
+      </template>
     </TableBar>
-    <BagFilterPanel v-model:state="t.bagFilters.value" v-model:filters="t.filters.value" :options="t.bagOptions.value" :controls="t.controls.value" @clear="t.clearFilters" />
+    <BagFilterPanel v-if="filterOpen" v-model:state="t.bagFilters.value" v-model:filters="t.filters.value" :options="t.bagOptions.value" :controls="t.controls.value" />
     <p v-if="!t.groups.value.length" class="ps-drawer-note">{{ t.query.value || t.hasActiveFilters.value ? '没有符合的物品。' : '背包是空的。点「从库添加」，或自己写一件「自定义物品」。' }}</p>
     <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" :reveal-matches="t.query.value.trim() !== '' || t.hasActiveFilters.value" creatable create-label="自定义物品" :addable="() => true" :selecting="t.selecting.value" :selected="t.selected.value" :can-use="canUseDocRow" testid="ps-bag-table" @add="addIn" @section="t.section" @pick="t.pick" @pick-group="t.pickGroup" @pick-ids="t.pickIds" @rename-section="t.sectionName" @remove-section="t.sectionRemove" @quick-roll="onQuickRoll" @use="onUseRow" />
     <SelectBar v-if="t.selecting.value" :selected="t.selected.value" @cancel="t.stopSelecting" />

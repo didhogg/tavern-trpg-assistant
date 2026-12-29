@@ -52,6 +52,7 @@ const groupLabel = computed(() => groupings.value.find((o) => o.key === grouping
     <button v-if="filtersUi && controls?.filters.length" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :aria-expanded="showFilters" :data-on="filters.length || undefined" :data-testid="`${testid}-filters`" @click="showFilters = !showFilters">
       <Icon name="funnel" :size="14" />筛选<b v-if="filters.length" class="dt-filter-count">{{ filters.length }}</b>
     </button>
+    <slot name="filter" />
     <span class="dt-bar-gap" />
     <slot />
     <div v-if="filtersUi && controls?.filters.length && (showFilters || filters.length)" class="dt-filters" role="group" aria-label="筛选（点一下只看这类，再点排除这类）">
