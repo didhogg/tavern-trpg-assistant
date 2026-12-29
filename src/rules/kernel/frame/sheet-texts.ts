@@ -46,6 +46,18 @@ export function locate(entries: unknown[], hash: string, itemName: string): Entr
 }
 
 /**
+ * 物品附带的法术取自官方法术库，没有作者编号：用作者自己的编号构造表，按官方文档上写的规则年份（system.source.rules）和英文名算出是哪一条。
+ * 只认官方活动生成的（flags.dnd5e.cachedFor）；出口按编号找不到就当没有，照旧显示。
+ */
+export function linkedSpellAuthor(i: any): { propDroppable: string; source: string; hash: string } | null {
+  if (i?.type !== 'spell' || i.flags?.plutonium || !i.flags?.dnd5e?.cachedFor) return null
+  const rules = String(i.system?.source?.rules ?? ''), P = g.Parser, U = g.UrlUtil
+  const source = rules === '2024' ? P?.SRC_XPHB : rules === '2014' ? P?.SRC_PHB : null
+  const build = U?.URL_TO_HASH_BUILDER?.[U?.PG_SPELLS]
+  return source && i.name && typeof build === 'function' ? { propDroppable: 'spell', source: String(source), hash: String(build({ name: String(i.name), source })) } : null
+}
+
+/**
  * 物品 / 特性名：带作者编号的按编号取本战役库名（并交编号给出口配库条目）；
  * 怪物动作等（作者只记了名字编号）按编号在条目里定位，取本战役语言版同一处；都没有就按原文位置找（zhAt）。
  */
@@ -73,6 +85,8 @@ export function itemText(i: any, entries: unknown[]): { name: FrameText; author?
     // 都取不到（作者自己生成、库里没有的，如徒手打击）：dnd5e 语言包里同样英文原文的键，再按作者程序字串编号（uiText）
     return { name: follower ? fromEntry(i.name, namedOr(i.name, author, nameText(String(i.name ?? ''), null) ?? uiText(String(i.name ?? '')))) : named(i.name, author), author }
   }
+  const linked = linkedSpellAuthor(i)
+  if (linked) return { name: renamed ? asData(String(i.name ?? '')) : namedOr(i.name, linked, nameText(String(i.name ?? ''), null) ?? fromEntry(i.name, uiText(String(i.name ?? '')))), author: linked }
   if (renamed) return { name: asData(String(i.name ?? '')) }
   const at = typeof f?.hash === 'string' ? locate(entries, f.hash, String(i.name ?? '')) : null
   if (at) return { name: fromEntry(i.name, undefined, at) }

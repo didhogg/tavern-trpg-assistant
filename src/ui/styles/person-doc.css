@@ -371,6 +371,7 @@
 .db-head-actions { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; }
 .db--grid .db-toggle, .db--grid .db-title { grid-column: 1; justify-self: start; }
 .db--grid .db-head-actions { grid-column: -2 / -1; justify-self: end; margin-left: 0; }
+.db-head-actions .trpg-btn--quiet { padding-right: 0; } /* 没有底色的按钮：让字的右边和下面 [用] 的右边对齐 */
 .db-body { min-width: 0; }
 .db--grid .db-layout > .db-body { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
 @media (pointer: coarse) { .db-toggle { min-height: var(--hit-touch); } }
@@ -413,6 +414,8 @@
   .ar .ar-hit { grid-column: 2; flex-direction: row; align-items: center; }
   .ar .ar-dmg, .ar[data-hit="1"] .ar-dmg { grid-column: 3; }
   .ar .ar-cell > .ps-dim { display: none; }
+  .ar .ar-row:not(:has(.ar-hit > *)) .ar-hit { display: none; }
+  .ar .ar-row:not(:has(.ar-hit > *)) .ar-dmg { grid-column: 2 / 4; } /* 没有命中和豁免：伤害靠到最左 */
 }
 /* 展开区里的说明（§2）：上下两块之间留 --sp-3；说明左右 --sp-2，资料原文的库页内边距归零，不影响资料库自己的页面 */
 .dt-detail .db + .db { margin-top: var(--sp-3); }
