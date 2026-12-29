@@ -10,12 +10,17 @@ import { midList, nearestMid, nearestVertex, vertexList, withInserted, withVerte
 import { paintLayer, Z, type Stage } from './stage'
 
 type Hold = (e: PointerEvent, take: boolean, gate: number, g: { move(q: Pt, ev: PointerEvent): void; end(q: Pt, ev: PointerEvent | null, commit: boolean): void }) => void
+/** 限知下藏着的灯不画也点不中。 */
+function lampsShown(map: ReturnType<typeof useMapStore>, tool: ReturnType<typeof useLightTool>): LightDoc[] {
+  if (map.local?.sight !== 'limited') return tool.lights
+  const seen = new Set(map.sceneObjects.items.filter((i) => i.collection === 'lights').map((i) => i.id))
+  return tool.lights.filter((l) => seen.has(l._id))
+}
 /** 本层画着的明暗区的轮廓（画布坐标）。 */
 function zoneRings(map: ReturnType<typeof useMapStore>, tool: ReturnType<typeof useLightTool>): Array<{ id: string; rings: Array<ReadonlyArray<readonly [number, number]>> }> {
   const dark = new Set(tool.regions.filter((r) => zoneOf(r)).map((r) => r._id))
   return map.sceneObjects.items.flatMap((i) => (i.collection === 'regions' && dark.has(i.id) && i.shape.type === 'area' ? [{ id: i.id, rings: i.shape.polygons.map((rings) => rings[0] ?? []) }] : []))
 }
-const inRing = (p: Pt, ring: ReadonlyArray<readonly [number, number]>): boolean => ring.reduce((inside, a, i) => { const b = ring[(i + 1) % ring.length]!; return (a[1] > p.y) !== (b[1] > p.y) && p.x < ((b[0] - a[0]) * (p.y - a[1])) / (b[1] - a[1]) + a[0] ? !inside : inside }, false)
 const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d)
 const config = (l: LightDoc): Record<string, unknown> => (l.config ?? {}) as Record<string, unknown>
 /** 官方朝向：0 = 朝下，顺时针；换成屏幕弧度。 */
@@ -38,10 +43,10 @@ function handles(l: LightDoc, px: number): Array<{ id: 'bright' | 'dim' | 'angle
 
 export function lightGestures(stage: Stage, hold: Hold, scale: () => number, inScene: (p: Pt) => Pt, quiet: () => void) {
   const map = useMapStore(), tools = useMapTools(), tool = useLightTool()
-  const near = (p: Pt, touch: boolean): LightDoc | null => tool.lights.find((l) => Math.hypot(l.x - p.x, l.y - p.y) <= (touch ? 22 : 14) / scale()) ?? null
+  const near = (p: Pt, touch: boolean): LightDoc | null => lampsShown(map, tool).find((l) => Math.hypot(l.x - p.x, l.y - p.y) <= (touch ? 22 : 14) / scale()) ?? null
   const selectLight = (id: string): void => { map.clearMulti(); map.openSceneObject('lights', id) }
-  /** 点在哪块明暗区里（后画的在上面）。 */
-  const zoneAt = (p: Pt): string | null => [...zoneRings(map, tool)].reverse().find((z) => z.rings.some((r) => inRing(p, r)))?.id ?? null
+  /** 点得中的场景区域。 */
+  const areas = () => zoneRings(map, tool)
   const selectZone = (id: string): void => { map.clearMulti(); map.openSceneObject('regions', id) }
   async function place(made: LightDoc): Promise<void> {
     if (!await tool.write([made])) return
@@ -87,29 +92,44 @@ export function lightGestures(stage: Stage, hold: Hold, scale: () => number, inS
     const l = tool.selected
     if (!l || map.readOnly) return false
     const handle = handles(l, tool.pxPerUnit).find((h) => Math.hypot(h.at.x - p.x, h.at.y - p.y) <= reach)
-    const body = !handle && Math.hypot(l.x - p.x, l.y - p.y) <= reach
-    if (!handle && !body) return false
+    if (!handle && Math.hypot(l.x - p.x, l.y - p.y) > reach) return false
+    drag(e, l, handle ?? null)
+    return true
+  }
+  /** 按在没选中的灯上：点一下 = 选中；按住拖 = 选中并搬走。 */
+  function grab(e: PointerEvent, id: string): void {
+    const l = tool.lights.find((x) => x._id === id)
+    if (l) drag(e, l, null)
+  }
+  function drag(e: PointerEvent, l: LightDoc, handle: ReturnType<typeof handles>[number] | null): void {
     let next: LightDoc | null = null
     hold(e, true, 4, {
       move(q) {
+        if (tool.selectedId !== l._id) { tools.selectFeature(null); selectLight(l._id) }
         const d = Math.hypot(q.x - l.x, q.y - l.y), dir = Math.atan2(q.y - l.y, q.x - l.x), unit = Math.round((d / tool.pxPerUnit) * 2) / 2
-        if (body) next = { ...l, x: Math.round(inScene(q).x), y: Math.round(inScene(q).y) }
+        const body = !handle
+        if (body && !map.readOnly) next = { ...l, x: Math.round(inScene(q).x), y: Math.round(inScene(q).y) }
+        else if (body) return
         else if (handle!.id === 'dim') next = { ...l, config: { ...config(l), dim: unit } }
         else if (handle!.id === 'bright') next = { ...l, config: { ...config(l), bright: unit } }
         else if (handle!.id === 'turn') next = { ...l, rotation: Math.round(((dir * 180) / Math.PI - 90 + 360) % 360) }
         else { const half = Math.abs(Math.atan2(Math.sin(dir - facing(l)), Math.cos(dir - facing(l)))); next = { ...l, config: { ...config(l), angle: Math.max(10, Math.min(360, Math.round((half * 360) / Math.PI))) } } }
         tool.preview = next
       },
-      end(_q, _ev, commit) { tool.preview = null; quiet(); if (commit && next) void tool.write([next]) },
+      end(_q, _ev, commit) {
+        tool.preview = null; quiet()
+        if (!commit) return
+        if (tool.selectedId !== l._id) { tools.selectFeature(null); selectLight(l._id) }
+        if (next) void tool.write([next])
+      },
     })
-    return true
   }
-  return { near, selectLight, onDown, zoneAt, selectZone }
+  return { near, selectLight, onDown, grab, areas, selectZone }
 }
 
 export function lightEditLayer(stage: Stage): { destroy(): void } {
   const map = useMapStore(), tools = useMapTools(), tool = useLightTool(), scope = effectScope()
-  const active = (): boolean => tools.active === 'draw' && (tools.dMode === 'light' || (tools.dMode === 'select' && (!!tool.selectedId || !!tool.selectedZone)))
+  const active = (): boolean => tools.active === 'draw' && (tools.dMode === 'light' || tools.dMode === 'select')
   const layer = paintLayer('mn-light-edit', Z.tools, (ctx, s) => {
     if (!active()) return
     const at = (p: Pt): [number, number] => [s.ox + p.x * s.k, s.oy + p.y * s.k]
@@ -131,7 +151,7 @@ export function lightEditLayer(stage: Stage): { destroy(): void } {
       circle(grip, 9, '#fff', '#8A3529', 2)
       ctx.beginPath(); ctx.moveTo(gx - 4, gy); ctx.lineTo(gx + 4, gy); ctx.moveTo(gx, gy - 4); ctx.lineTo(gx, gy + 4); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke()
     }
-    const shown = tools.dMode === 'light' ? tool.lights : []
+    const shown = lampsShown(map, tool)
     for (const l of shown) circle(l, 7, '#3b332a', l.hidden === true ? '#9a9288' : String(config(l).color ?? '#ffd27a'))
     const l = tool.preview ?? (tools.dMode === 'select' ? tool.selected : null)
     if (!l) return

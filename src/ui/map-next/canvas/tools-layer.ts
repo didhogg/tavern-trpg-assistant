@@ -14,12 +14,13 @@ import { useMapStore } from '../../../stores/map'
 import { useMapTokensStore } from '../../../stores/map-tokens'
 import { hitObjects } from '../../../core/map/scene-view'
 import { resizeByHandle, resizeByRail, type Calib } from '../tool-calibrate'
-import { hitFeature, hitMarker, hitStack, midList, nearestMid, nearestVertex, shifted, vertexList, withInserted, withVertex, type Mid, type Ref } from '../tool-select'
+import { hitMarker, midList, nearestMid, nearestVertex, shifted, vertexList, withInserted, withVertex, type Mid, type Ref } from '../tool-select'
 import { useMapTools } from '../tools'
 import type { IconImages } from './icon-images'
 import type { SceneTilesLayer } from './scene-layer'
 import { storeToRefs } from 'pinia'
 import { hitsAt } from './hits'
+import { pickAt } from './draw-pick'
 import { createSheet } from './sheet'
 import { Z, type Pointer, type Stage } from './stage'
 import { tileHandles } from './tile-handles'
@@ -79,8 +80,11 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
   const walls = wallGestures(stage, (...args) => hold(...args), scale, inScene, () => quiet())
   let quietUntil = 0
   const quiet = (ms = 80): void => { quietUntil = Date.now() + ms }
-  /** 点中谁。已经选中的那一个勾了只看，也还点得到它，不然改到一半就拖不动了。 */
-  const hitAt = (p: Pt, touch: boolean): string | null => hitFeature(map.pickItems, p, scale(), touch) ?? hitFeature(map.objectItems, p, scale(), touch) ?? (tools.sel && map.isBehind(tools.sel) && hitStack(map.featureItems, p, scale(), touch).order.includes(tools.sel) ? tools.sel : null)
+  /** 点中谁（draw-pick.ts）：按下、点击、Shift 加选都问它。已经选中的那一个勾了只看，也还点得到，不然改到一半就拖不动了。 */
+  const pick = (p: Pt, touch: boolean, alt = false) => pickAt({
+    items: [map.pickItems, map.objectItems], behind: tools.sel && map.isBehind(tools.sel) ? map.featureItems : null,
+    lamp: (q, t) => lamps.near(q, t)?._id ?? null, wall: walls.wallAt, tile: tile.pick, regions: lamps.areas(),
+  }, p, scale(), touch, alt)
   function onClick(e: Pointer, second: boolean): void {
     const at = stage.pointOf(e), p = inScene(at), oe = e.originalEvent, t = tools.active
     if (map.guide?.pick) { map.guide.pick(map.copyFlow ? tools.snapped(p, oe.altKey) : p); return } // 引导条正在等一个点：只交给它
@@ -88,16 +92,13 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     if (!t || tools.spaceDown || Date.now() < quietUntil) return
     if (selecting()) { // 点中哪条选哪条（要素在图块之上）；都没点中 = 取消选中
       if (tile.suppressed() || Date.now() < quietUntil) return
-      const lamp = lamps.near(at, isTouch(oe))
-      if (lamp) { tools.selectFeature(null); lamps.selectLight(lamp._id); return }
-      // 命中次序：灯、点、线 > 墙 > 面
-      const top = hitFeature({ ...map.pickItems, regions: [] }, at, scale(), isTouch(oe)), wallId = top ? null : walls.wallAt(at, isTouch(oe), oe.altKey)
-      if (wallId) { tools.selectFeature(null); wallPick.select(wallId); return }
-      const hit = hitAt(at, isTouch(oe)), tid = hit ? null : tile.pick(at)
-      if (tid) { tools.selectTile(tid); return }
-      const zone = hit ? null : lamps.zoneAt(at) // 面排在最后
-      if (zone) { tools.selectFeature(null); lamps.selectZone(zone); return }
-      tools.selectFeature(hit)
+      const got = pick(at, isTouch(oe), oe.altKey)
+      if (got?.kind === 'tile') { tools.selectTile(got.id); return }
+      if (got?.kind === 'feature') { tools.selectFeature(got.id); return }
+      tools.selectFeature(null)
+      if (got?.kind === 'lamp') lamps.selectLight(got.id)
+      else if (got?.kind === 'wall') wallPick.select(got.id)
+      else if (got?.kind === 'region') lamps.selectZone(got.id)
       return
     }
     if (second || (t === 'draw' && (tools.dMode === 'tile' || tools.dMode === 'light'))) return // 双击的第二下由双击收尾；放图块归手柄那一层
@@ -171,8 +172,11 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     if (cur) { vertex = nearestVertex(vertexList(cur.geometry, cur.toPx), p, k, touch)?.ref ?? null; if (!vertex && cur.fromPx) mid = nearestMid(midList(cur.geometry, cur.toPx), p, k, touch) }
     const onHandle = !!vertex || !!mid
     if (!onHandle) {
-      key = hitAt(p, touch)
-      if (!key) return false
+      // 点中的不是要素就不抢：灯接过来拖，别的交给点击
+      const got = pick(p, touch)
+      if (got?.kind === 'lamp') { lamps.grab(e, got.id); return true }
+      if (got?.kind !== 'feature') return false
+      key = got.id
       if (key !== tools.sel) tools.selectFeature(key)
     }
     const f = tools.selFrame(key!), id = key!
@@ -211,10 +215,8 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
         if (view.box.value) { const r = normRect(start, q), inBox = tokensIn(r); if (inBox.length) { tokens.setMulti(add ? [...tokens.multi, ...(tokens.selected ? [tokens.selected.id] : []), ...inBox] : inBox); return } }
         else if (add) { const at = hitObjects(tokenItems(), start.x, start.y, 4 / 2 ** stage.zoom())[0]; if (at) { tokens.toggleMulti(at.id); return } }
         if (view.box.value) { const r = normRect(start, q); map.addMulti([...boxHits(map.pickItems, r).map((id) => ({ kind: 'feature' as const, id })), ...tilesIn(r), ...wallsIn(r)]); return }
-        const wallId = add && !hitFeature({ ...map.pickItems, regions: [] }, start, scale(), touch) ? walls.wallAt(start, touch) : null
-        if (wallId) { map.toggleMulti({ kind: 'wall', id: wallId }); return }
-        const key = add ? hitAt(start, touch) : null, tid = add && !key ? tile.pick(start) : null
-        if (key) map.toggleMulti({ kind: 'feature', id: key }); else if (tid) map.toggleMulti({ kind: 'tile', id: tid })
+        const got = add ? pick(start, touch) : null
+        if (got && (got.kind === 'wall' || got.kind === 'feature' || got.kind === 'tile')) map.toggleMulti({ kind: got.kind, id: got.id })
       },
     })
   }
@@ -326,7 +328,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     if (!map.guide && (!tools.active || selecting()) && (e.shiftKey || tools.boxMode || tools.addMode)) { gripBox(e); return }
     if (selecting()) {
       wallDouble = stage.fromScreen(stage.rel(e))
-      if (!lamps.onDown(e) && !walls.onDown(e) && !tile.onDown(e, (p) => !!hitAt(p, isTouch(e)))) gripFeature(e)
+      if (!lamps.onDown(e) && !walls.onDown(e) && !tile.onDown(e, (p) => { const got = pick(p, isTouch(e)); return !!got && got.kind !== 'tile' && got.kind !== 'region' })) gripFeature(e)
       return
     }
     if (tools.active === 'grid') { gripRuler(e); return }
