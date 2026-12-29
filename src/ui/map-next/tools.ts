@@ -65,7 +65,9 @@ export const useMapTools = defineStore('map-tools', () => {
     if (env.phase === 'unsupported' && !env.hasVector) return no(TOOL_UNSUPPORTED)
     if (t === 'measure') return env.viewportReady ? { ok: true, reason: '' } : no(TOOL_NO_BASE)
     if (map.readOnly) return no(t === 'draw' ? TOOL_RO_DRAW : t === 'walls' ? '这个窗口只能查看，不能改墙' : TOOL_RO_GRID)
-    if (!imageReady.value) return no(t === 'draw' || t === 'walls' ? TOOL_DATA_DRAW : TOOL_DATA_GRID)
+    // 墙只要场景有宽高就能画：底图文件缺了也照样能改墙
+    if (t === 'walls') return map.current?.width && map.current.height ? { ok: true, reason: '' } : no(TOOL_DATA_DRAW)
+    if (!imageReady.value) return no(t === 'draw' ? TOOL_DATA_DRAW : TOOL_DATA_GRID)
     return { ok: true, reason: '' }
   }
 
