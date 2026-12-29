@@ -186,7 +186,7 @@ function drawObjects(): void {
   const v = map.sceneObjects, key = pickedObject(), picked = v.items.find((i) => i.key === key)
   // 左栏点名字选中的：没画着的临时亮出来（墙段连线和门标一起）
   const held = picked && (picked.shape.type === 'segment' ? picked.line === false && !picked.badge : !picked.checked) ? [{ ...picked, ...(picked.shape.type === 'segment' ? { line: true } : {}) }] : []
-  objects?.draw([...v.paint.filter((i) => !held.length || i.key !== key), ...held].filter((i) => i.collection !== 'tiles' && !i.pinned), key); labels?.refresh()
+  objects?.draw([...v.paint.filter((i) => !held.length || i.key !== key), ...held].filter((i) => i.collection !== 'tiles' && !i.pinned && !map.sensed.has(i.key)), key); labels?.refresh()
 }
 /** 场景图块：图块和贴图都没变，只是位置、大小变了就地更新；限知下秘密的不画；左栏「图块」取消勾选只留前景。 */
 let tilesSig = '', missTimer: ReturnType<typeof setTimeout> | undefined
@@ -316,7 +316,7 @@ watch(() => map.featureItems, () => {
   if (!base.ownsExtent() && baseOf(props.level).kind !== 'image' && (!viewSet || phase.value === 'unsupported')) { base.applyData(false); return }
   if (viewSet && phase.value !== 'loading') draw()
 })
-watch([() => map.sceneObjects, () => pickedObject()], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins() } })
+watch([() => map.sceneObjects, () => pickedObject(), () => map.sensed], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins() } })
 watch(() => map.sceneObjects, () => { if (viewSet) syncLight() }) // 点选不重算光影
 watch(() => sight.view, () => { if (viewSet) syncLight(); else cover() })
 watch([() => lightPrefs.quality, () => lightPrefs.on, () => lightPrefs.baked], ([q], [was]) => { if (q !== was) lightState.lowered = null; if (viewSet) syncLight() })
