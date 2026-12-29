@@ -22,7 +22,7 @@ export type DrawTarget =
   /** 应用网格校准：before / after = 网格那几项（grid.ts gridState），挪过的官方对象由它推回。 */
   | { type: 'grid'; scene: string }
   /** 昼夜、全局照明、环境光颜色：before / after = 那一层的 scene-environment.ts EnvState。 */
-  | { type: 'environment'; scene: string; level: string | null }
+  | { type: 'environment'; scene: string; level: string | null; /** 暗度记在哪个版本上（null = 整张图）。 */ version: string | null }
   /** 楼层高度：before / after = floor-height.ts FloorHeight。 */
   | { type: 'floor'; scene: string; level: string }
   /** 整层（复制到别的地图时为此新建的图层）：before = null（原来没有这层）/ after = 整层原样；撤销 = 把这层连同里面的东西去掉。 */

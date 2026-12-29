@@ -20,5 +20,6 @@ const typed = (e: Event): void => { const v = Math.max(0, Math.min(100, Number((
     <b>里面</b>
     <span class="mn-seg mn-seg--wrap" role="group" aria-label="明暗区时段"><button v-for="t in times" :key="t.id" class="mn-seg__b" :class="{ 'is-on': mode === 0 && Math.abs(value - t.darkness) < 0.005 }" type="button" :disabled="map.readOnly" :data-testid="`map-zone-${t.id}`" @click="pick(t.darkness)">{{ t.label }}</button></span>
     <label class="mn-gf"><span>{{ HOW[mode] ?? HOW[0] }}</span><input class="trpg-input mn-bench__num" type="number" min="0" max="100" :value="Math.round(value * 100)" :disabled="map.readOnly" data-testid="map-zone-value" @change="typed" @keydown.stop @keyup.stop><span>%</span></label>
+    <span v-if="zone && !map.readOnly" class="mn-bench__hint">{{ tool.zoneRing ? '拖角改形状，拖边中间的小点加一个角，拖中间的十字整块搬' : '这块不是单个多边形，只能改明暗或删掉' }}</span>
   </div>
 </template>

@@ -6,6 +6,7 @@ import { zoneOf } from '../../../core/map/dark-zones'
 import type { Pt } from '../../../core/map/grid'
 import { useMapTools } from '../tools'
 import { useLightTool } from '../light-tool'
+import { midList, nearestMid, nearestVertex, vertexList, withInserted, withVertex } from '../tool-select'
 import { paintLayer, Z, type Stage } from './stage'
 
 type Hold = (e: PointerEvent, take: boolean, gate: number, g: { move(q: Pt, ev: PointerEvent): void; end(q: Pt, ev: PointerEvent | null, commit: boolean): void }) => void
@@ -20,6 +21,11 @@ const config = (l: LightDoc): Record<string, unknown> => (l.config ?? {}) as Rec
 /** 官方朝向：0 = 朝下，顺时针；换成屏幕弧度。 */
 const facing = (l: LightDoc): number => ((num(l.rotation, 0) + 90) * Math.PI) / 180
 const on = (l: LightDoc, r: number, angle: number): Pt => ({ x: l.x + r * Math.cos(angle), y: l.y + r * Math.sin(angle) })
+
+const same = (x: number, y: number): [number, number] => [x, y]
+const polygonOf = (ring: ReadonlyArray<readonly number[]>): { type: 'Polygon'; coordinates: number[][][] } => ({ type: 'Polygon', coordinates: [ring.map((p) => [p[0]!, p[1]!])] })
+/** 整块搬的柄：形状中间。 */
+const gripOf = (ring: ReadonlyArray<readonly number[]>): Pt => { const n = ring.length - 1; return { x: ring.slice(0, n).reduce((s, p) => s + p[0]!, 0) / n, y: ring.slice(0, n).reduce((s, p) => s + p[1]!, 0) / n } }
 
 /** 选中灯身上的柄。 */
 function handles(l: LightDoc, px: number): Array<{ id: 'bright' | 'dim' | 'angle' | 'turn'; at: Pt }> {
@@ -42,6 +48,26 @@ export function lightGestures(stage: Stage, hold: Hold, scale: () => number, inS
     tools.setDrawMode('select')
     selectLight(made._id)
   }
+  /** 选中的明暗区：拖中间的柄整块搬，拖角改形状，拖边的中点加一个角。别处按下不归它。 */
+  function gripZone(e: PointerEvent, ring: ReadonlyArray<readonly number[]>, p: Pt, touch: boolean): boolean {
+    const shape = polygonOf(ring), k = scale(), grip = gripOf(ring), whole = Math.hypot(grip.x - p.x, grip.y - p.y) <= (touch ? 20 : 12) / k
+    const corner = whole ? null : nearestVertex(vertexList(shape, same), p, k, touch), mid = whole || corner ? null : nearestMid(midList(shape, same), p, k, touch)
+    if (!whole && !corner && !mid) return false
+    let next: ReadonlyArray<readonly number[]> | null = null
+    hold(e, true, 4, {
+      move(q, ev) {
+        if (whole) { const dx = q.x - p.x, dy = q.y - p.y; next = ring.map((v) => [v[0]! + dx, v[1]! + dy]) }
+        else {
+          const at = tools.snapped(inScene(q), ev.altKey), to = [at.x, at.y]
+          const made = corner ? withVertex(shape, corner.ref, to) : withInserted(shape, mid!.ref, to).geometry
+          next = (made as { coordinates: number[][][] }).coordinates[0]!
+        }
+        tool.zonePreview = next
+      },
+      end(_q, _ev, commit) { tool.zonePreview = null; quiet(); if (commit && next) void tool.reshapeZone(next) },
+    })
+    return true
+  }
   /** 在画图里按下：交回 true = 这一下归灯。 */
   function onDown(e: PointerEvent): boolean {
     const p = stage.fromScreen(stage.rel(e)), touch = e.pointerType === 'touch', reach = (touch ? 20 : 10) / scale()
@@ -57,6 +83,7 @@ export function lightGestures(stage: Stage, hold: Hold, scale: () => number, inS
       })
       return true
     }
+    if (tool.zoneRing && !map.readOnly) return gripZone(e, tool.zoneRing, p, touch)
     const l = tool.selected
     if (!l || map.readOnly) return false
     const handle = handles(l, tool.pxPerUnit).find((h) => Math.hypot(h.at.x - p.x, h.at.y - p.y) <= reach)
@@ -92,9 +119,17 @@ export function lightEditLayer(stage: Stage): { destroy(): void } {
       ctx.lineWidth = width; ctx.strokeStyle = stroke; ctx.stroke(); ctx.setLineDash([])
     }
     const picked = tools.dMode === 'select' && tool.zoneDoc ? zoneRings(map, tool).find((z) => z.id === tool.zoneDoc!._id) : undefined
-    for (const ring of picked?.rings ?? []) {
-      ctx.beginPath(); ring.forEach((q, i) => { const [x, y] = at({ x: q[0], y: q[1] }); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y) }); ctx.closePath()
+    for (const ring of tool.zonePreview ? [tool.zonePreview] : picked?.rings ?? []) {
+      ctx.beginPath(); ring.forEach((q, i) => { const [x, y] = at({ x: q[0]!, y: q[1]! }); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y) }); ctx.closePath()
       ctx.lineWidth = 3; ctx.strokeStyle = '#8A3529'; ctx.setLineDash([8, 5]); ctx.stroke(); ctx.setLineDash([])
+    }
+    const shaping = picked && !map.readOnly ? tool.zonePreview ?? tool.zoneRing : null
+    if (shaping) {
+      const shape = polygonOf(shaping), grip = gripOf(shaping), [gx, gy] = at(grip)
+      for (const m of midList(shape, same)) circle(m.pt, 3.5, '#8A3529', '#fff', 1.5)
+      for (const v of vertexList(shape, same)) circle(v.pt, 6, '#8A3529', '#fff', 2)
+      circle(grip, 9, '#fff', '#8A3529', 2)
+      ctx.beginPath(); ctx.moveTo(gx - 4, gy); ctx.lineTo(gx + 4, gy); ctx.moveTo(gx, gy - 4); ctx.lineTo(gx, gy + 4); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke()
     }
     const shown = tools.dMode === 'light' ? tool.lights : []
     for (const l of shown) circle(l, 7, '#3b332a', l.hidden === true ? '#9a9288' : String(config(l).color ?? '#ffd27a'))
@@ -112,6 +147,6 @@ export function lightEditLayer(stage: Stage): { destroy(): void } {
     if (!map.readOnly) for (const h of handles(l, px)) circle(h.at, 6, '#8A3529', '#fff', 2)
   })
   stage.map.addLayer(layer)
-  scope.run(() => watch([() => tools.active, () => tools.dMode, () => tool.lights, () => tool.selectedId, () => tool.preview, () => tool.pxPerUnit, () => tool.zoneDoc], () => layer.changed(), { flush: 'post' }))
+  scope.run(() => watch([() => tools.active, () => tools.dMode, () => tool.lights, () => tool.selectedId, () => tool.preview, () => tool.pxPerUnit, () => tool.zoneDoc, () => tool.zonePreview], () => layer.changed(), { flush: 'post' }))
   return { destroy() { scope.stop(); stage.map.removeLayer(layer) } }
 }

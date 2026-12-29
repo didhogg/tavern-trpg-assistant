@@ -6,7 +6,8 @@ import { nextTick } from 'vue'
 import { getActivePinia, setActivePinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
 import { bench } from '../helpers/map-bench'
-import { destinationOf, landingOf, passagesOf } from '../../src/core/map/stairs'
+import { atHeight, destinationOf, inside, landingOf, middleOf, passagesOf } from '../../src/core/map/stairs'
+import { toCurrentScene } from '../../src/core/map/content/foundry-migrate'
 import { useAppStore } from '../../src/stores/app'
 import { useMapStairsStore } from '../../src/stores/map-stairs'
 import { useMapTokensStore } from '../../src/stores/map-tokens'
@@ -92,6 +93,71 @@ describe('停下出按钮', () => {
     t.b.map.setSight('limited'); await nextTick()
     await t.select('a')
     expect(t.labels()).toEqual(['↑ 上楼', '走过去'])
+  })
+})
+
+describe('高度', () => {
+  it('通道写了高度：飞在上面不出按钮，落回来又出', async () => {
+    const at = async (elevation: number) => { const t = await table([token('a', 100, { elevation })], [region('r', rect(100, 100), [change()], { elevation: { bottom: 0, top: 10, topInclusive: true } })]); await t.select('a'); return t.labels() }
+    expect([await at(0), await at(10), await at(11), await at(40)]).toEqual([['↑ 上到 二层'], ['↑ 上到 二层'], [], []])
+  })
+  it('顶上那一点看 topInclusive；没写高度多高都算', () => {
+    const p = (band?: object) => ({ region: 'r', polygons: [], ways: [], ...(band ? { band } : {}) }) as never
+    expect([atHeight(p({ bottom: 0, top: 10, closed: false }), 10), atHeight(p({ bottom: 0, top: 10, closed: true }), 10), atHeight(p({ bottom: 0, top: 10, closed: true }), -1), atHeight(p(), 999)]).toEqual([false, true, false, true])
+  })
+})
+
+describe('落点', () => {
+  it('弯的、中间有洞的区域，落点也在里面', () => {
+    const land = (shapes: unknown[]) => { const got = landingOf([{ _id: B, grid: { size: 100 }, levels: [{ _id: L1 }], regions: [{ _id: 'x', shapes }] }], { scene: B, region: 'x' }, L1)!; const m = middleOf(got.polygons); return inside(got.polygons, m.x, m.y) }
+    const bent = { type: 'polygon', points: [0, 0, 1000, 0, 1000, 200, 200, 200, 200, 1000, 0, 1000] }
+    expect([land([bent]), land([rect(0, 0, 900, 900), { ...rect(300, 300, 300, 300), hole: true }]), land([rect(0, 0)])]).toEqual([true, true, true])
+  })
+})
+
+describe('旧 Levels 插件画的楼梯', () => {
+  const draw = (mode: number, more = {}, extra = {}) => ({ _id: `d${mode}`, x: 100, y: 100, shape: { type: 'r', width: 100, height: 100 }, flags: { levels: { drawingMode: mode, rangeBottom: 0, rangeTop: 9, ...more } }, ...extra })
+  const levels = [{ _id: L1, elevation: { bottom: 0, top: 9 } }, { _id: L2, elevation: { bottom: 10, top: 19 } }, { _id: 'L3', elevation: { bottom: 20, top: 29 } }]
+  const go = (d: unknown, level: string, limited = false) => passagesOf({ _id: A, levels, drawings: [d] }, level, limited).flatMap((p) => p.ways.map((w) => (w as { level: string }).level))
+  it('双向、只下、只上、电梯；洞、锁着的、限知下藏起来的不算', () => {
+    expect([go(draw(2), L1), go(draw(2), L2), go(draw(2), 'L3')]).toEqual([[L2], [L1], []])
+    expect([go(draw(21), L1), go(draw(21), L2), go(draw(22), L1), go(draw(22), L2)]).toEqual([[], [L1], [L2], []])
+    const lift = draw(3, { rangeTop: 29, elevatorFloors: '0,一楼|10,二楼|20,三楼' })
+    expect([go(lift, L1), go(lift, L2)]).toEqual([[L2, 'L3'], [L1, 'L3']])
+    expect([go(draw(1), L1), go(draw(2, { stairLocked: true }), L1), go(draw(2, {}, { hidden: true }), L1, true), go(draw(2, {}, { hidden: true }), L1)]).toEqual([[], [], [], [L2]])
+  })
+  it('走真按钮：换层、离地高度不变、一步撤销', async () => {
+    const t = await table([token('a', 100)], [])
+    const raw = t.b.raw() as any
+    raw.scenes[0].drawings = [draw(2)]; raw.scenes[0].levels[0].elevation.top = 9
+    t.b.load(raw); t.b.map.open(A); t.b.map.openLevel(L1); await nextTick()
+    await t.select('a')
+    expect(t.labels()).toEqual(['↑ 上到 二层'])
+    await t.stairs.go(t.stairs.spot!.options[0]!)
+    expect(t.at(A)).toEqual([['a', 100, 100, L2, 10]])
+    await t.b.map.undoDraw()
+    expect(t.at(A)).toEqual([['a', 100, 100, L1, 0]])
+  })
+})
+
+// 样本只读：旧 Levels 插件的真实地图，走导入时同一个转换。
+const STEVES = 'work/map-samples/单元3-待看/v0.8-Steves场景/steves-scenes/packs'
+describe.skipIf(!existsSync(STEVES))('旧 Levels 真实地图', () => {
+  it('每处双向楼梯，下面那层能上、上面那层能下', () => {
+    const scenes = readdirSync(STEVES, { withFileTypes: true }).filter((f) => f.isFile()).flatMap((f) => readFileSync(`${STEVES}/${f.name}`, 'utf8').split('\n').flatMap((l) => { try { return [JSON.parse(l) as any] } catch { return [] } }))
+    const missed: string[] = []
+    let both = 0
+    for (const s of scenes) {
+      const stairs = (s.drawings ?? []).filter((d: any) => Number(d.flags?.levels?.drawingMode) === 2)
+      if (!stairs.length) continue
+      const made = toCurrentScene(s).scene as any
+      for (const d of stairs) {
+        const ways = made.levels.flatMap((l: any) => passagesOf({ ...made, drawings: made.drawings.filter((x: any) => x._id === d._id), regions: [] }, l._id, false).flatMap((p) => p.ways))
+        if (ways.length === 2) both++; else missed.push(`${s.name}｜${d.text}｜${JSON.stringify(d.flags.levels)}｜${ways.length}`)
+      }
+    }
+    console.log(`旧 Levels 楼梯：两头都通 ${both} 处；不通 ${missed.length} 处\n${missed.join('\n')}`)
+    expect(both).toBeGreaterThan(20)
   })
 })
 

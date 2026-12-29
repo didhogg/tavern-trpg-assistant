@@ -48,8 +48,8 @@ const GRID_ONE_ROW = 580
 // [▸更多] = 偏移行 + 方向键提示（宽画布上提示也要折到下一行）约 62；出错文案每行放两条，一条约 18
 const gridH = computed(() => { if (tools.grid.kind === 'none') return 72; const n = Object.keys(tools.calibErrors).length; return (tools.env.canvasW >= GRID_ONE_ROW ? 74 : 112) + (tools.moreOpen ? 62 : 0) + (n ? 8 + 18 * Math.ceil(n / 2) : 0) })
 const gridMin = 72
-/** 画图底栏默认高：头栏 30 + 最满那一态（线 / 面）的行数 × 约 30。四态共用一个高度，选中对象时底栏不跳、画布不跟着伸缩；宽画布（≥600）3 行；窄一点类型 + 吸附、填充 + 边线都会折行，最多 5 行，封顶 200。 */
-const drawH = computed(() => Math.min(200, 30 + 12 + (tools.env.canvasW >= 600 ? 3 : 5) * 30))
+/** 画图底栏默认高：头栏 30 + 最满那一态（线 / 面）的行数 × 约 30。四态共用一个高度，选中对象时底栏不跳、画布不跟着伸缩；宽画布（≥600）4 行（战术线多一行墙高）；窄一点类型 + 吸附、填充 + 边线都会折行，最多 5 行，封顶 210。 */
+const drawH = computed(() => Math.min(210, 30 + 12 + (tools.env.canvasW >= 600 ? 4 : 5) * 35))
 const defaultH = computed(() => (tools.active === 'grid' ? gridH.value : tools.active === 'draw' ? drawH.value : BENCH_DEFAULT))
 const minH = computed(() => (tools.active === 'grid' ? gridMin : tools.active === 'draw' ? 72 : BENCH_MIN))
 const height = computed(() => (folded.value ? BENCH_FOLDED : clampBench(map.local?.benchHeight ?? defaultH.value, props.mainH, minH.value)))

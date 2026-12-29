@@ -14,11 +14,16 @@ export interface EnvState { darkness: number; global: boolean; color: string | n
 export type EnvPatch = Partial<EnvState>
 
 const levelOf = (scene: Doc, level: string | null): Doc | null => (Array.isArray(scene.levels) ? (scene.levels as Doc[]).find((l) => l._id === level) ?? null : null)
-/** 这一层当前版本自己带的暗度（没有 = null）。 */
-function versionDarkness(scene: Doc, level: string | null): { id: string; darkness: number } | null {
-  const l = levelOf(scene, level), v = l ? currentVersionOf(l as unknown as LevelData) : null, d = v?.environment?.darkness
+/** 这一层自己带暗度的那个版本（没有 = null）。at = 认定某个版本（撤销用）；不给 = 现在这个。 */
+function versionDarkness(scene: Doc, level: string | null, at?: string | null): { id: string; darkness: number } | null {
+  if (at === null) return null
+  const l = levelOf(scene, level) as unknown as LevelData | null
+  const v = !l ? null : at === undefined ? currentVersionOf(l) : ((pluginFlags(l) as { versions?: Array<{ id: string; environment?: Doc }> }).versions ?? []).find((x) => x.id === at) ?? null
+  const d = v?.environment?.darkness
   return v && typeof d === 'number' ? { id: v.id, darkness: d } : null
 }
+/** 暗度现在记在哪个版本上；null = 记在整张图上。撤销要写回同一处。 */
+export const darknessHome = (scene: Doc, level: string | null): string | null => versionDarkness(scene, level)?.id ?? null
 
 export function envState(scene: Doc, level: string | null): EnvState {
   const env = obj(scene.environment), own = versionDarkness(scene, level), color = obj(obj(scene.flags)[MAP_FLAG]).ambientColor
@@ -29,10 +34,10 @@ export function envState(scene: Doc, level: string | null): EnvState {
   }
 }
 
-export function withEnv(scene: Doc, level: string | null, patch: EnvPatch): Doc {
+export function withEnv(scene: Doc, level: string | null, patch: EnvPatch, at?: string | null): Doc {
   let out = scene
   if (patch.darkness !== undefined) {
-    const own = versionDarkness(out, level), darkness = clamp(patch.darkness)
+    const own = versionDarkness(out, level, at), darkness = clamp(patch.darkness)
     if (own) out = {
       ...out,
       levels: (out.levels as Doc[]).map((l) => {

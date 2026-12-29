@@ -5,7 +5,7 @@ import { bench } from '../helpers/map-bench'
 import { animationOf, newLight, presetIdOf, whenOf, withAnimation, withPreset, withReach } from '../../src/core/map/light-edits'
 import { systemExplore } from '../../src/rules/system-modules'
 import { toEngineScene } from '../../src/core/map/scene-lighting'
-import { newZone, withZone, zoneOf } from '../../src/core/map/dark-zones'
+import { newZone, withOutline, withZone, zoneOf, zoneOutline } from '../../src/core/map/dark-zones'
 
 const A = 'sceneaaaaaaaaaaa'
 const presets = systemExplore('dnd5e')!.lights
@@ -69,6 +69,12 @@ describe('明暗区', () => {
     expect(next).toEqual({ ...before, behaviors: [before.behaviors[0], { ...before.behaviors[1], system: { mode: 2, modifier: 0.25, keep: 1 } }] })
     expect(zoneOf(next)).toEqual({ mode: 2, modifier: 0.25 })
     expect(zoneOf({ behaviors: [] })).toBeNull()
+    // 改形状：长方形也能改，区域别的字段原样；圆和带洞的不给改
+    const ring = zoneOutline(before)!, shaped = withOutline(before, ring.map(([x, y]) => [x + 10, y]))
+    expect(ring).toEqual([[100, 100], [300, 100], [300, 300], [100, 300], [100, 100]])
+    expect(shaped).toEqual({ ...before, shapes: [{ type: 'polygon', points: [110, 100, 310, 100, 310, 300, 110, 300] }] })
+    expect(zoneOutline(shaped)).toEqual([[110, 100], [310, 100], [310, 300], [110, 300], [110, 100]])
+    expect([zoneOutline({ shapes: [{ type: 'circle', x: 0, y: 0, radius: 5 }] }), zoneOutline({ shapes: [...shaped.shapes, { type: 'polygon', hole: true, points: [0, 0, 1, 0, 1, 1] }] })]).toEqual([null, null])
   })
   it('画一块：画布坐标换成存档坐标，光影拿得到，撤销就没了', async () => {
     const t = await table(), made = newZone({ region: 'zonebbbbbbbbbbbb', behavior: 'behaviorbbbbbbbb' }, [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }], 1, '明暗区 1', null)

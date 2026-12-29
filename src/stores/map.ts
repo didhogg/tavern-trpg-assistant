@@ -103,7 +103,7 @@ import { docId } from '../core/map/ids'
 import type { WallEdit } from '../core/map/wall-edits'
 import { shiftDoc } from '../core/map/shift-doc'
 import { floorOf, withFloor, type FloorHeight } from '../core/map/floor-height'
-import { envState, withEnv, type EnvPatch, type EnvState } from '../core/map/scene-environment'
+import { darknessHome, envState, withEnv, type EnvPatch, type EnvState } from '../core/map/scene-environment'
 import { cellSizeOf, DEFAULT_SCALE, gridOf, gridState, snapToGrid, turnIn, withGrid, withGridState, type ExactGrid, type GridSpec } from '../core/map/grid'
 import { nearestPointOf, SCENE_NEARBY, sceneThings, sceneView, unlisted, upgradeMarks, type Faces, type PinLook } from '../core/map/scene-view'
 import { isLegacyObjectLayer, legacyEdits, legacyKeyIndex, legacyRefsOf, objectKey, presentRef } from '../core/map/content/legacy-objects'
@@ -1745,10 +1745,10 @@ export const useMapStore = defineStore('map', () => {
   async function setEnvironment(patch: EnvPatch): Promise<void> {
     const s = current.value
     if (!s || readOnly.value) return
-    const at = level.value?._id ?? null, before = envState(s as unknown as Record<string, unknown>, at)
+    const at = level.value?._id ?? null, before = envState(s as unknown as Record<string, unknown>, at), version = darknessHome(s as unknown as Record<string, unknown>, at)
     if (Object.entries(patch).every(([k, v]) => before[k as keyof EnvState] === v)) return
     await edit(s._id, (sc) => withEnv(sc, at, patch))
-    rememberStep({ target: { type: 'environment', scene: s._id, level: at }, before: { ...before }, after: { ...envState(sceneOrThrow(s._id) as Record<string, unknown>, at) } })
+    rememberStep({ target: { type: 'environment', scene: s._id, level: at, version }, before: { ...before }, after: { ...envState(sceneOrThrow(s._id) as Record<string, unknown>, at) } })
   }
   /** [取消调整] / 放弃离开：丢掉草稿，画布回到存档里的网格（不写存档）。 */
   function discardGrid(): void { gridDraft.value = null }
@@ -2515,7 +2515,7 @@ export const useMapStore = defineStore('map', () => {
         await edit(sc, (scene) => mine.reduce((acc, st) => {
           if (st.target.type === 'grid') return withGridState(acc, st[which]!)
           if (st.target.type === 'floor') return withFloor(acc, st.target.level, st[which] as unknown as FloorHeight)
-          if (st.target.type === 'environment') return withEnv(acc, st.target.level, st[which] as unknown as EnvState)
+          if (st.target.type === 'environment') return withEnv(acc, st.target.level, st[which] as unknown as EnvState, st.target.version)
           const t = st.target as { type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing' | 'token' | 'light'; id: string; index?: number }
           const field = t.type === 'wall' ? 'walls' : t.type === 'light' ? 'lights' : t.type === 'template' ? 'regions' : t.type === 'pin' ? 'notes' : t.type === 'drawing' ? 'drawings' : t.type === 'token' ? 'tokens' : 'tiles'
           return withEmbedded(acc, field, t.id, st[which], t.type === 'tile' ? t.index : undefined)

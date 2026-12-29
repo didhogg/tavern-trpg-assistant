@@ -8,7 +8,7 @@ import { useToastStore } from '../../stores/toast'
 import { gridOf } from '../../core/map/grid'
 import { docId } from '../../core/map/ids'
 import { sceneRectOf } from '../../core/map/scene-frame'
-import { newZone, withZone, zoneOf, type ZoneState } from '../../core/map/dark-zones'
+import { newZone, withOutline, withZone, zoneOf, zoneOutline, type ZoneState } from '../../core/map/dark-zones'
 import { newLight, presetIdOf, withPreset, type LightDoc } from '../../core/map/light-edits'
 import type { LightPreset } from '../../core/map/sight-types'
 import { systemExplore } from '../../rules/system-modules'
@@ -58,6 +58,20 @@ export const useLightTool = defineStore('light-tool', () => {
     if (map.readOnly) return false
     try { await map.applySceneBatch('regions', { put, remove: gone }, { canvas }); return true } catch (e) { toast.push('error', `没能保存：${e instanceof Error ? e.message : String(e)}`); return false }
   }
+  /** 选中的明暗区能改形状的那一圈（画布坐标，首尾相同）；圆、带洞的 = null。 */
+  const zoneRing = computed((): Array<[number, number]> | null => {
+    const ring = zoneOutline(zoneDoc.value)
+    if (!ring || !map.current) return null
+    const f = sceneRectOf(map.asWritten(map.current as never) as never)
+    return ring.map(([x, y]) => [x - f.x, y - f.y])
+  })
+  /** 拖着的预览（画布坐标）。 */
+  const zonePreview = shallowRef<ReadonlyArray<readonly number[]> | null>(null)
+  const reshapeZone = (ring: ReadonlyArray<readonly number[]>): Promise<boolean> => {
+    if (!zoneDoc.value || !map.current) return Promise.resolve(false)
+    const f = sceneRectOf(map.asWritten(map.current as never) as never)
+    return writeZone([withOutline(zoneDoc.value, ring.map((p) => [p[0]! + f.x, p[1]! + f.y]))])
+  }
   const changeZone = (patch: Partial<ZoneState>): Promise<boolean> => (zoneDoc.value ? writeZone([withZone(zoneDoc.value, patch)]) : Promise.resolve(false))
   async function addZone(points: ReadonlyArray<{ x: number; y: number }>): Promise<string | null> {
     const n = regions.value.filter((r) => zoneOf(r)).length + 1
@@ -70,5 +84,5 @@ export const useLightTool = defineStore('light-tool', () => {
     map.clearSelection()
     return true
   }
-  return { zonePen, regions, zoneDoc, selectedZone, changeZone, addZone, removeZone, presets, penId, pen, units, pxPerUnit, preview, lights, selectedId, selected, presetOfSelected, change, write, usePreset, make, remove }
+  return { zonePen, regions, zoneDoc, selectedZone, zoneRing, zonePreview, reshapeZone, changeZone, addZone, removeZone, presets, penId, pen, units, pxPerUnit, preview, lights, selectedId, selected, presetOfSelected, change, write, usePreset, make, remove }
 })

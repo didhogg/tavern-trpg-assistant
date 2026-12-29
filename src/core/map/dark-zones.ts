@@ -30,3 +30,23 @@ export function newZone(ids: { region: string; behavior: string }, points: Reado
     behaviors: [{ _id: ids.behavior, type: TYPE, disabled: false, system: { mode: 0, modifier: darkness } }],
   }
 }
+
+type Ring = Array<[number, number]>
+/** 能在图上改形状的那一圈（存档坐标，首尾相同）：区域只有一个实的多边形或没转过的长方形时才有；圆、扇形、带洞的 = null，只能改数和删。 */
+export function zoneOutline(region: Doc | null | undefined): Ring | null {
+  const shapes = Array.isArray(region?.shapes) ? (region!.shapes as unknown[]).filter(isObj) : [], one = shapes[0]
+  if (shapes.length !== 1 || !one || one.hole === true) return null
+  if (one.type === 'polygon' && Array.isArray(one.points) && one.points.length >= 6) {
+    const p = one.points as number[], ring = Array.from({ length: p.length >> 1 }, (_, i): [number, number] => [p[i * 2]!, p[i * 2 + 1]!])
+    const [a, z] = [ring[0]!, ring.at(-1)!]
+    return a[0] === z[0] && a[1] === z[1] ? ring : [...ring, a]
+  }
+  const num = (v: unknown): number => (typeof v === 'number' ? v : 0), { x, y, width: w, height: h } = one
+  if (one.type === 'rectangle' && num(w) > 0 && num(h) > 0 && !num(one.rotation) && !num(one.anchorX) && !num(one.anchorY)) return [[num(x), num(y)], [num(x) + num(w), num(y)], [num(x) + num(w), num(y) + num(h)], [num(x), num(y) + num(h)], [num(x), num(y)]]
+  return null
+}
+/** 换成这一圈（长方形改过形状就成了多边形）；区域别的字段原样。 */
+export function withOutline<T extends Doc>(region: T, ring: ReadonlyArray<readonly number[]>): T {
+  const { x: _x, y: _y, width: _w, height: _h, rotation: _r, anchorX: _a, anchorY: _b, ...shape } = (region.shapes as Doc[])[0]!
+  return { ...region, shapes: [{ ...shape, type: 'polygon', points: ring.slice(0, -1).flatMap((p) => [Math.round(p[0]!), Math.round(p[1]!)]) }] }
+}

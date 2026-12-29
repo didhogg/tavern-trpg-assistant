@@ -2,6 +2,7 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { bench } from '../helpers/map-bench'
+import { withEnv } from '../../src/core/map/scene-environment'
 
 const A = 'sceneaaaaaaaaaaa'
 async function table(environment: Record<string, unknown> = {}, level: Record<string, unknown> = {}) {
@@ -48,5 +49,14 @@ describe('昼夜', () => {
     expect([t.scene().levels[0].flags['trpg-assistant'].versions[0].environment, t.scene().environment.darknessLevel]).toEqual([{ darkness: 0.4, baked: false }, 0.1])
     await t.b.map.undoDraw()
     expect(t.scene().levels[0].flags['trpg-assistant'].versions[0].environment.darkness).toBe(0.9)
+  })
+  it('撤销写回当时那个版本：换到别的版本再写，不会串', () => {
+    /* eslint-disable @typescript-eslint/no-explicit-any -- 存档原样读 */
+    const versions = [{ id: 'v1', environment: { darkness: 0.4 } }, { id: 'v2', environment: { darkness: 0.2 } }]
+    const s = { environment: { darknessLevel: 0.1 }, levels: [{ _id: 'L', flags: { 'trpg-assistant': { versions, version: 'v2' } } }] }
+    const back = withEnv(s, 'L', { darkness: 0.9 }, 'v1') as any
+    expect([back.levels[0].flags['trpg-assistant'].versions.map((v: any) => v.environment.darkness), back.environment.darknessLevel]).toEqual([[0.9, 0.2], 0.1])
+    const whole = withEnv(s, 'L', { darkness: 0.7 }, null) as any
+    expect([whole.levels[0].flags['trpg-assistant'].versions, whole.environment.darknessLevel]).toEqual([versions, 0.7])
   })
 })

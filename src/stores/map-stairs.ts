@@ -5,8 +5,9 @@ import { computed, ref, watch } from 'vue'
 import { useMapStore } from './map'
 import { useMapMovementStore } from './map-movement'
 import { useMapTokensStore } from './map-tokens'
-import { inside, landingOf, middleOf, passagesOf, type Passage, type Way } from '../core/map/stairs'
+import { atHeight, inside, landingOf, middleOf, passagesOf, type Passage, type Way } from '../core/map/stairs'
 import { levelsOf } from '../core/map/data'
+import { groundOf } from '../core/map/elevation'
 import { sceneRectOf } from '../core/map/scene-frame'
 import { gridOf } from '../core/map/grid'
 import { findPlacementCells, staticBlockingWalls } from '../core/map/space-place'
@@ -69,13 +70,14 @@ export const useMapStairsStore = defineStore('map-stairs', () => {
   const spot = computed((): StairSpot | null => {
     if (!scene.value || map.readOnly || map.ui?.tool || !passages.value.length) return null
     const f = frame()
-    const centres = marker.value ? [marker.value.point] : walkers.value.map((w) => tokenCentre(scene.value as never, w.token))
+    // 收拢的队伍站在本层地面上；棋子按自己的高度算，飞在通道上面的不出
+    const centres = marker.value ? [{ ...marker.value.point, z: groundOf(scene.value, map.level?._id) }] : walkers.value.map((w) => ({ ...tokenCentre(scene.value as never, w.token), z: Number(w.token.elevation) || 0 }))
     if (!centres.length) return null
     // 几枚都在同一块里才出
-    const here = passages.value.filter((p) => centres.every((c) => inside(p.polygons, c.x + f.x, c.y + f.y)))
+    const here = passages.value.filter((p) => centres.every((c) => atHeight(p, c.z) && inside(p.polygons, c.x + f.x, c.y + f.y)))
     if (!here.length) return null
     const options = here.flatMap((p) => p.ways.map((way, i) => ({ key: `${p.region}:${i}`, way, ...labelOf(way) })))
-    return { at: centres[0]!, options }
+    return { at: { x: centres[0]!.x, y: centres[0]!.y }, options }
   })
 
   /** 这一点（存档坐标）有没有本层的棋子挨着；reach = 图标自己占多大（场景像素）。 */
