@@ -3,7 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方物品数据没有类型声明 */
 import { COLUMNS, columnsFor, columnsForGroup, type ColKey } from './spec'
 import { isUnidentified } from './bag-rules'
-import type { DocGroup, DocRow } from './rows'
+import { flatRows, type DocGroup, type DocRow } from './rows'
 
 const isBlank = (v: unknown): boolean => v === null || v === undefined || String(v).trim() === ''
 
@@ -63,8 +63,9 @@ export function visibleInventoryColumns(rows: DocRow[]): ColKey[] {
 /** 给每个背包分组挂上算好的栏和「是不是混着几类」（只在 refine 前算，搜索 / 筛选不影响栏）。 */
 export function attachInventoryColumns(groups: DocGroup[]): DocGroup[] {
   return groups.map((g) => {
-    const types = [...new Set(g.rows.map((r) => String(r.type ?? '')).filter(Boolean))]
-    const cols = visibleInventoryColumns(g.rows)
+    const source = g.columnsFromTree ? flatRows(g.rows) : g.rows
+    const types = [...new Set(source.map((r) => String(r.type ?? '')).filter(Boolean))]
+    const cols = visibleInventoryColumns(source)
     return { ...g, columns: cols, mixed: types.length > 1 }
   })
 }

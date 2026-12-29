@@ -291,6 +291,11 @@
 .ps-misfiled > span { flex: 1 1 18rem; min-width: 0; }
 .dt-subgrp { border-top: var(--border) solid var(--line); background: var(--bg-sunk); padding: 3px 0; }
 .dt-subgrp__label { position: sticky; left: 0; display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--sp-3); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text2); white-space: nowrap; }
+.dt-subgroup-main { display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2) 0 calc(var(--sp-1) + 1.25rem); min-height: 36px; }
+.dt-subgroup-main > b { font-weight: var(--fw-semibold); font-size: var(--fs-sm); }
+.dt-subgroup-main > small { color: var(--text3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.dt-subgroup-main .dt-box { width: 24px; height: 24px; }
+.dt-subgroup-main .dt-pick { margin-left: auto; }
 .ps-roll-chip { border: var(--border) solid var(--line-ctrl); border-radius: var(--r-xs); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; padding: 2px var(--sp-2); cursor: pointer; max-width: 100%; }
 .ps-roll-chip:hover { border-color: var(--primary); color: var(--primary-text); background: var(--bg-hover); }
 .ps-roll-chip.ps-stack { display: inline-flex; flex-direction: column; align-items: center; padding: 1px var(--sp-2); line-height: 1.05; }

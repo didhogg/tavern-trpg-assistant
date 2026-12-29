@@ -19,7 +19,7 @@ export interface DocRow {
 export interface DocSubGroup { key: string; label: string; rows: DocRow[]; /** 没有细分类归「其他」（排最后）。 */ other?: boolean }
 export interface DocGroup { key: string; label: string; type: string | null; slot: string | null; pips: Array<{ n: number; filled: boolean; label: string }>; usesSlots: boolean; rows: DocRow[]; dataset: any; /** 自定义分组（名字是玩家起的；可改名、删除、空着也留着）。 */ custom?: boolean
   /** 背包：这一组算好的栏与「混着几类」（useTable 在搜索 / 筛选前挂上）。 */
-  columns?: import('./spec').ColKey[]; mixed?: boolean
+  columns?: import('./spec').ColKey[]; mixed?: boolean; columnsFromTree?: boolean
   /** 背包按细分类：大类里嵌的一层细分类（容器不加这一层）。 */
   subgroups?: DocSubGroup[] }
 export interface ListControls { label: string; sorting: Array<{ key: string; label: string }>; grouping: Array<{ key: string; label: string }>; filters: Array<{ key: string; label: string }> }
@@ -35,32 +35,97 @@ export function listControls(s: PersonSheet, part: string): ListControls | null 
   return { label: String(lc.label ?? ''), sorting: opt(lc.sorting), grouping: opt(lc.grouping), filters: opt(lc.filters) }
 }
 
-/** 一页的分组表。grouping = 分组键（官方 listControls.grouping 的 key；没有分组定义的页按官方 sections 自带的物品）。 */
-export function docGroups(s: PersonSheet, part: string, grouping?: string): DocGroup[] {
-  const p = parts(s)[part] ?? {}
+/** 背包的整棵物品树：容器归属按 contentIds + system.container 拼，遇到套娃 / 孤儿 / 互相指来指去也安全（每件只出现一次，不死循环）。 */
+export interface InventoryTree {
+  row: (id: string) => DocRow
+  parentOf: Map<string, string>
+  childrenOf: Map<string, string[]>
+  roots: string[]
+  inventoryIds: Set<string>
+  sections: any[]
+  ordered: string[]
+}
+export function inventoryTree(s: PersonSheet): InventoryTree {
+  const p = parts(s)['inventory'] ?? {}
   const ic: Record<string, any> = s.view?.base?.itemContext ?? {}
   const raw = new Map<string, any>((s.items ?? []).map((i: any) => [i.id, i]))
   const sections = list<any>(p.sections)
   const viewItems = new Map<string, any>()
   for (const sec of sections) for (const it of list<any>(sec.items)) viewItems.set(it.id, it)
   for (const it of list<any>(p.containers)) viewItems.set(it.id, it)
-  // 容器里的东西：官方分区不列它们，小窗按官方容器页的做法给了每个容器里面有哪些（ctx.contentIds，frame/sheet-view.ts containerContents）
-  const contained = new Set<string>(Object.values(ic).flatMap((c: any) => (Array.isArray(c?.contentIds) ? c.contentIds : []) as string[]))
+  const contentIds = new Set<string>(Object.values(ic).flatMap((c: any) => (Array.isArray(c?.contentIds) ? c.contentIds : []) as string[]))
+  const sectionTypes = new Set(sections.map((sec) => String(sec.groups?.type ?? '')).filter(Boolean))
+  const inventoryIds = new Set<string>()
+  for (const id of viewItems.keys()) inventoryIds.add(id)
+  for (const id of contentIds) if (raw.has(id) || viewItems.has(id)) inventoryIds.add(id)
+  for (const [id, it] of raw) if (sectionTypes.has(String(it.type ?? ''))) inventoryIds.add(id)
+  const ordered = [...new Set([...viewItems.keys(), ...contentIds, ...raw.keys()])].filter((id) => inventoryIds.has(id))
+  const parentOf = new Map<string, string>()
+  const childrenOf = new Map<string, string[]>()
+  const isContainerId = (id: string): boolean => String(raw.get(id)?.type ?? '') === 'container'
+  const attach = (childId: string, parentId: string): void => {
+    if (childId === parentId || !inventoryIds.has(childId) || !inventoryIds.has(parentId)) return
+    if (!isContainerId(parentId) || parentOf.has(childId)) return
+    for (let cur: string | undefined = parentId; cur; cur = parentOf.get(cur)) if (cur === childId) return
+    parentOf.set(childId, parentId)
+    childrenOf.set(parentId, [...(childrenOf.get(parentId) ?? []), childId])
+  }
+  for (const id of ordered) {
+    if (!isContainerId(id)) continue
+    const kids = Array.isArray(ic[id]?.contentIds) ? ic[id].contentIds as unknown[] : []
+    for (const rawKid of kids) attach(String(rawKid), id)
+  }
+  for (const id of ordered) {
+    if (parentOf.has(id)) continue
+    const cid = String(raw.get(id)?.system?.container ?? '')
+    if (cid) attach(id, cid)
+  }
+  const roots = ordered.filter((id) => !parentOf.has(id))
   const row = (id: string): DocRow => {
     const it = viewItems.get(id) ?? {}
     const r = raw.get(id) ?? {}
     return {
       id, name: String(it.name ?? (shownName(s, id) || r.name) ?? ''), ref: it.ref ?? shownRef(s, id), subtitle: String(ic[id]?.subtitle ?? ''), type: String(r.type ?? ''), source: shownSource(s, id), description: shownDescription(s, id),
       item: r, labels: it.labels ?? {}, ctx: ic[id] ?? {},
-      // 容器里的东西挂在容器下（Tidy5e InlineContainerView）
-      children: part === 'inventory' ? (Array.isArray(ic[id]?.contentIds) ? ic[id].contentIds as string[] : []).map(row) : [],
+      children: (childrenOf.get(id) ?? []).map(row),
     }
   }
-  const top = [...viewItems.keys()].filter((k) => !(part === 'inventory' && contained.has(k)))
+  return { row, parentOf, childrenOf, roots, inventoryIds, sections, ordered }
+}
+
+/** 一页的分组表。grouping = 分组键（官方 listControls.grouping 的 key；没有分组定义的页按官方 sections 自带的物品）。 */
+export function docGroups(s: PersonSheet, part: string, grouping?: string): DocGroup[] {
+  const p = parts(s)[part] ?? {}
+  const ic: Record<string, any> = s.view?.base?.itemContext ?? {}
+  const sections = list<any>(p.sections)
   const head = (sec: any, rows: DocRow[]): DocGroup => ({
     key: String(sec.slot ?? sec.id ?? sec.label), label: String(sec.label ?? ''), type: sec.groups?.type ? String(sec.groups.type) : null,
     slot: sec.usesSlots || sec.slot ? String(sec.slot ?? '') : null, pips: list<any>(sec.pips), usesSlots: !!sec.usesSlots, rows, dataset: sec.dataset ?? {},
   })
+  if (part === 'inventory') {
+    const tree = inventoryTree(s)
+    const key = grouping ?? list<any>(p.listControls?.grouping)[0]?.key
+    const grouped = key ? sections.filter((sec) => sec.groups && sec.groups[key] !== undefined) : []
+    if (grouped.length) {
+      return grouped.sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0))
+        .map((sec) => head(sec, tree.roots.filter((id) => ic[id]?.groups?.[key] === sec.groups[key]).map(tree.row)))
+        .filter((g) => g.rows.length)
+    }
+    return sections.map((sec) => head(sec, list<any>(sec.items).map((it) => tree.row(String(it.id))))).filter((g) => g.rows.length || g.usesSlots)
+  }
+  const raw = new Map<string, any>((s.items ?? []).map((i: any) => [i.id, i]))
+  const viewItems = new Map<string, any>()
+  for (const sec of sections) for (const it of list<any>(sec.items)) viewItems.set(it.id, it)
+  for (const it of list<any>(p.containers)) viewItems.set(it.id, it)
+  const row = (id: string): DocRow => {
+    const it = viewItems.get(id) ?? {}
+    const r = raw.get(id) ?? {}
+    return {
+      id, name: String(it.name ?? (shownName(s, id) || r.name) ?? ''), ref: it.ref ?? shownRef(s, id), subtitle: String(ic[id]?.subtitle ?? ''), type: String(r.type ?? ''), source: shownSource(s, id), description: shownDescription(s, id),
+      item: r, labels: it.labels ?? {}, ctx: ic[id] ?? {}, children: [],
+    }
+  }
+  const top = [...viewItems.keys()]
   const key = grouping ?? list<any>(p.listControls?.grouping)[0]?.key
   const grouped = key ? sections.filter((sec) => sec.groups && sec.groups[key] !== undefined) : []
   if (grouped.length) {
@@ -117,7 +182,14 @@ export function reorderEdits(rows: Array<{ id: string; sort: number }>, from: nu
 /** 置顶：置顶的行在本组里排最前（不管用哪种排序；驾驶员 12-08：置顶就是排到这个分类的第一个，不在页头另摆一排标签）。 */
 export function floatPinned(groups: DocGroup[], pins: ReadonlySet<string>): DocGroup[] {
   if (!pins.size) return groups
-  return groups.map((g) => g.rows.some((r) => pins.has(r.id)) ? { ...g, rows: [...g.rows.filter((r) => pins.has(r.id)), ...g.rows.filter((r) => !pins.has(r.id))] } : g)
+  const float = (rows: DocRow[]): DocRow[] => rows.some((r) => pins.has(r.id)) ? [...rows.filter((r) => pins.has(r.id)), ...rows.filter((r) => !pins.has(r.id))] : rows
+  return groups.map((g) => {
+    if (g.subgroups) {
+      const subgroups = g.subgroups.map((sub) => ({ ...sub, rows: float(sub.rows) }))
+      return { ...g, subgroups, rows: subgroups.flatMap((sub) => sub.rows) }
+    }
+    return g.rows.some((r) => pins.has(r.id)) ? { ...g, rows: float(g.rows) } : g
+  })
 }
 /** 搜索（名字含这几个字，容器里的也算）+ 官方筛选（passing = 小窗按官方判断交回的通过编号）+ 排序（a = 按名字；其余 = 官方顺序）。只是显示，不改数据。 */
 export function refine(groups: DocGroup[], query: string, sort: string, passing: Set<string> | null = null): DocGroup[] {
