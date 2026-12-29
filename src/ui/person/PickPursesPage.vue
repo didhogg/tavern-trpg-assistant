@@ -77,7 +77,7 @@ function esc(e: KeyboardEvent) { e.preventDefault(); e.stopPropagation(); pick.c
     <div class="coin-pick-scroll">
       <p v-if="!nodes.length || (loaded() && !nodes.some(n => n.purse && currency(n.key)))" class="coin-status">战役里还没有别的人物，也没有容器</p>
       <p v-else-if="query.trim() && !rows.length" class="coin-status">没有找到「{{ query.trim() }}」</p>
-      <TreeView v-if="rows.length" :rows="rows" label="收款钱包" testid="pick-purses-tree" @open="row => openRow(row.node)" @toggle="row => toggle(row.key)" :keys="(event, row) => { if (event.key !== ' ' || (event.target as Element).closest('button,input')) return false; openRow(row.node); return true }">
+      <TreeView v-if="rows.length" :rows="rows" label="收款钱包" testid="pick-purses-tree" :keys="(event, row) => { if (event.key !== ' ' || (event.target as Element).closest('button,input')) return false; openRow(row.node); return true }" @open="row => openRow(row.node)" @toggle="row => toggle(row.key)">
         <template #before="{ row }">
           <PickBox v-if="row.node.purse" :pick="pickPurse(row.node.purse, row.name)" />
           <GroupCheck v-else :selected="count(row.key)" :total="members(row.key).filter(n => !pick.why(n.key)).length" :label="row.name" @change="on => flipPurseGroup(pick, members(row.key), on)" />

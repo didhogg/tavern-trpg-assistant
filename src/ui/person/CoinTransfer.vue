@@ -29,7 +29,8 @@ const split = computed(() => props.result?.split)
   </div>
   <div v-if="result?.shortage" class="coin-result"><p class="coin-error" role="alert">{{ coinName(result.shortage.key, true) }}不够：要 {{ result.shortage.need }}，现有 {{ result.shortage.have }}</p></div>
   <div v-else-if="result?.rows.length" class="coin-result coin-transfer-list" aria-live="polite" data-testid="coin-transfer-result">
-    <p v-for="row in result.rows" :key="purseKey(row.purse)"><b>{{ walletName(row.purse) }}</b>
+    <p v-for="row in result.rows" :key="purseKey(row.purse)">
+      <b>{{ walletName(row.purse) }}</b>
       <span v-for="k in row.changed" :key="k">{{ row.before[k] }} → {{ row.after[k] }} {{ coinName(k) }}</span>
       <span v-if="!row.changed.length">不变</span>
     </p>
