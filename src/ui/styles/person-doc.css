@@ -33,6 +33,9 @@
 .dt-title:hover { color: var(--primary-text); }
 .dt-qty { margin-left: var(--sp-1); color: var(--text2); font-weight: var(--fw-regular); font-size: var(--fs-xs); }
 .dt-name > small { color: var(--text2); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-name-cap { display: block; max-width: 12rem; }
+.dt-name-cap .ps-cap { padding: 0; }
+.dt-name-cap .ps-cap small { font-size: 10px; }
 .dt-cell { flex: none; display: flex; align-items: center; justify-content: center; gap: 2px; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; text-align: center; min-width: 0; }
 .dt-acts { flex: none; display: flex; align-items: center; gap: 0; }
 .dt-act, .dt-act-gap { flex: none; width: 1.9rem; height: 28px; }

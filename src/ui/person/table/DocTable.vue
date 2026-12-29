@@ -116,7 +116,10 @@ const unprepared = (r: DocRow): boolean => !!r.ctx?.preparation?.applicable && !
 /** 这一组实际占位的行按钮：菜单一定有，其他按钮至少一行用得上才占位（表头、每一行、收列的宽度账用同一份）。 */
 const actsFor = (g: DocGroup): RowAction[] => acts.value.filter((a) => a === 'menu' || g.rows.some((r) => shown(r, a) || r.children.some((c) => shown(c, a))))
 // 容器里的东西用自己的一组列（Tidy5e containerContents 分区：价格 · 数量 · 重量），不跟着「容器」组只有容量一列
-const cols = (g: DocGroup, depth = 0): ColKey[] => columnsFor(props.domain, depth ? 'contents' : g.type)
+// 背包：组里的栏按组里装的是哪几类东西算（useTable 在筛选前挂好），别的页仍按登记的大类。
+const cols = (g: DocGroup, depth = 0): ColKey[] => (depth ? columnsFor(props.domain, 'contents') : (props.domain === 'inventory' && g.columns ? g.columns : columnsFor(props.domain, g.type)))
+const mixedBlank = (g: DocGroup): boolean => props.domain === 'inventory' && !!g.mixed
+const nameCapacity = (r: DocRow, g: DocGroup): boolean => props.domain === 'inventory' && String(r.type ?? '') === 'container' && !cols(g, 0).includes('capacity')
 /** 行按钮一栏的宽度（rem）：表头那一格和每一行的按钮同一个数；行动行有 [用]/[施] 时留多 1rem。 */
 const actsRem = (g: DocGroup): number => {
   const list = actsFor(g)
@@ -223,9 +226,10 @@ function facts(r: DocRow): string[] {
               <button v-if="r.ref" class="dt-title dt-title--link" type="button" :title="`查看「${r.name}」的库资料`" data-testid="ps-open-lib" @click="onMenu(r, 'lib')">{{ r.name }}<small v-if="Number(r.item?.system?.quantity) > 1" class="dt-qty">×{{ r.item.system.quantity }}</small></button>
               <span v-else class="dt-title dt-title--text" :title="r.name">{{ r.name }}<small v-if="Number(r.item?.system?.quantity) > 1" class="dt-qty">×{{ r.item.system.quantity }}</small></span>
               <small v-if="r.subtitle">{{ r.subtitle }}</small>
+              <span v-if="nameCapacity(r, grp)" class="dt-name-cap" data-testid="ps-name-cap"><Cell col="capacity" :row="r" :domain="domain" @quick-roll="emit('quickRoll', r, $event)" /></span>
             </div>
             </div>
-            <span v-for="k in cols(grp, r.depth)" :key="k" class="dt-cell" :data-col="k"><Cell :col="k" :row="r" :domain="domain" :fold-zero-dice="foldZeroDice" @quick-roll="emit('quickRoll', r, $event)" /></span>
+            <span v-for="k in cols(grp, r.depth)" :key="k" class="dt-cell" :data-col="k"><Cell :col="k" :row="r" :domain="domain" :fold-zero-dice="foldZeroDice" :blank-empty="mixedBlank(grp)" @quick-roll="emit('quickRoll', r, $event)" /></span>
             <span class="dt-acts">
               <template v-for="a in actsFor(grp)" :key="a">
                 <template v-if="a !== 'menu' && shown(r, a)">

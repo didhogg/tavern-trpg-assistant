@@ -39,6 +39,27 @@ export function columnsFor(domain: Domain, groupType: string | null): ColKey[] {
   const keys = Object.keys(part) as ColKey[]
   return [...keys].sort((a, b) => part[a]! - part[b]!)
 }
+/** 背包一组里混着几类东西时：取各类的栏并在一起，顺序固定按武器那一排（次数 时间 命中 公式 价格 数量 重量）；
+ *  次数（charges / uses）只占一栏；混着别的类时容器的容量不单开一栏（写在容器名字下面）。别的页仍按 columnsFor 不变。 */
+export function columnsForGroup(domain: Domain, groupTypes: Array<string | null | undefined>): ColKey[] {
+  const types = [...new Set(groupTypes.map((t) => t ?? '').filter(Boolean))]
+  if (domain !== 'inventory' || types.length <= 1) return columnsFor(domain, types[0] ?? null)
+  const raw = types.flatMap((t) => columnsFor(domain, t))
+  const family = (k: ColKey): string => COLUMNS[k].label
+  const byFamily = new Map<string, ColKey>()
+  for (const k of raw) {
+    if (k === 'capacity') continue
+    const f = family(k)
+    // 同一显示栏（次数）：武器带 charges 时保留 charges，其余行用同一个格照样能看重数
+    if (!byFamily.has(f) || k === 'charges') byFamily.set(f, k)
+  }
+  const order = columnsFor('inventory', 'weapon').map(family)
+  const rank = (k: ColKey): number => {
+    const i = order.indexOf(family(k))
+    return i >= 0 ? i : order.length + raw.indexOf(k)
+  }
+  return [...byFamily.values()].sort((a, b) => rank(a) - rank(b))
+}
 /** 名字列至少留多宽（含首字小方块；驾驶员 12-07：名字不能被「…」吃掉，列多了让列左右滑，不挤名字）。 */
 export const NAME_MIN_REM = 13
 /** 两头钉住（左边名字、右边按钮）最多占窗口多宽：名字列的最小宽度不超过这个比例，剩下的留给能滑动的列（驾驶员 12-07：窄了几乎看不到滑动区）。 */

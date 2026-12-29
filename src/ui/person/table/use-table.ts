@@ -6,6 +6,7 @@ import SectionPage from './SectionPage.vue'
 import SectionNamePage from './SectionNamePage.vue'
 import { customGroups, docGroups, flatRows, listControls, refine, sectionOf, sectionNamesOf, withSections, type DocGroup, type DocRow } from './rows'
 import { HIDDEN_FILTERS } from './spec'
+import { attachInventoryColumns } from './bag-columns'
 import { useBatch } from './batch'
 
 /** 背包多出来的一种分组方式（玩家自己起名的分组）；官方只有 按类型 / 不分组。 */
@@ -40,7 +41,7 @@ export function useTable(part: string) {
     // 自定义分组：先取官方「不分组」的那一组（全部东西），再按分组名拆开
     const flat = custom ? (listControls(person.sheet, part)?.grouping.find((o) => o.key !== 'type')?.key ?? undefined) : undefined
     const g = custom ? customGroups(docGroups(person.sheet, part, flat), sectionNamesOf(person.sheet)) : withSections(docGroups(person.sheet, part, grouping.value || undefined))
-    return refine(g, query.value, sortKey.value, passing.value)
+    return refine(part === 'inventory' ? attachInventoryColumns(g) : g, query.value, sortKey.value, passing.value)
   })
   const total = computed(() => groups.value.reduce((n, g) => n + g.rows.length, 0))
   function section(r: DocRow): void {

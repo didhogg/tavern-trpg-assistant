@@ -11,7 +11,7 @@ import { filterZeroDiceDamages } from '../actions-groups'
 import type { ColKey, Domain } from './spec'
 import type { DocRow } from './rows'
 
-const props = defineProps<{ col: ColKey; row: DocRow; domain?: Domain; foldZeroDice?: boolean }>()
+const props = defineProps<{ col: ColKey; row: DocRow; domain?: Domain; foldZeroDice?: boolean; /** 混合分组里这件没有的格子留空，不写横线。 */ blankEmpty?: boolean }>()
 const emit = defineEmits<{ quickRoll: [kind: 'hit' | 'save' | 'damage'] }>()
 const person = usePersonStore()
 const w = useItemWrites()
@@ -71,39 +71,39 @@ const school = computed(() => sys.value.school ? named(g.value, 'spellSchools', 
     <span v-if="conceal" class="ps-dim">?</span>
     <span v-else-if="uses && 'recharge' in uses" class="ps-recharge" :data-cooldown="uses.cooldown || undefined" :title="uses.cooldown ? '在充能中（掷充能骰在后续版本）' : '已充能'">{{ uses.recharge || '充能' }}</span>
     <span v-else-if="uses && 'max' in uses" class="ps-uses"><NumIn :value="uses.value" :max="uses.max" :label="`${row.name}剩余次数`" :disabled="ro" @set="(v) => w.uses(row.name, row.id, v, (uses as { max: number }).max)" /><small>/ {{ uses.max }}</small></span>
-    <span v-else class="ps-dim">—</span>
+    <span v-else-if="!blankEmpty" class="ps-dim">—</span>
   </template>
   <template v-else-if="col === 'roll'">
     <button v-if="rollable && roll?.hit" type="button" class="ps-roll-chip ps-mod" data-testid="ps-act-roll-hit" :title="`掷命中 (${roll.hit})`" @click.stop="emit('quickRoll', 'hit')">{{ roll.hit }}</button>
     <b v-else-if="roll?.hit" class="ps-mod">{{ roll.hit }}</b>
     <button v-else-if="rollable && roll && roll.dc !== ''" type="button" class="ps-roll-chip ps-stack" data-testid="ps-act-roll-save" :title="`发起多人${roll.ability}豁免 (DC ${roll.dc})`" @click.stop="emit('quickRoll', 'save')"><small>{{ roll.ability }}</small><b>{{ roll.dc }}</b></button>
     <span v-else-if="roll" class="ps-stack"><small>{{ roll.ability }}</small><b>{{ roll.dc }}</b></span>
-    <span v-else class="ps-dim">—</span>
+    <span v-else-if="!blankEmpty" class="ps-dim">—</span>
   </template>
   <template v-else-if="col === 'formula'">
     <button v-if="rollable && damageDisplay.shown.length" type="button" class="ps-roll-chip ps-formula" data-testid="ps-act-roll-dmg" :title="`掷公式：${damageDisplay.shown.join('、')}`" @click.stop="emit('quickRoll', 'damage')">{{ damageDisplay.shown.slice(0, 2).join(' · ') }}<small v-if="damageDisplay.shown.length > 2"> +{{ damageDisplay.shown.length - 2 }}</small></button>
     <span v-else-if="damageDisplay.shown.length" class="ps-formula" :title="damageDisplay.shown.join('、')">{{ damageDisplay.shown.slice(0, 2).join(' · ') }}<small v-if="damageDisplay.shown.length > 2"> +{{ damageDisplay.shown.length - 2 }}</small></span>
     <span v-else-if="damageDisplay.folded" class="ps-dim" data-testid="ps-act-folded-0d" title="当前等级该段伤害为 0 骰，随等级提升生效">—</span>
-    <span v-else class="ps-dim">—</span>
+    <span v-else-if="!blankEmpty" class="ps-dim">—</span>
   </template>
-  <span v-else-if="col === 'range'" :class="{ 'ps-dim': !range }">{{ range || '—' }}</span>
-  <span v-else-if="col === 'target'" :class="{ 'ps-dim': !L.target }">{{ L.target || '—' }}</span>
-  <span v-else-if="col === 'time'" :class="{ 'ps-dim': !L.activation }">{{ L.activation || '—' }}</span>
-  <span v-else-if="col === 'recovery'" :class="{ 'ps-dim': !L.recovery }">{{ L.recovery || '—' }}</span>
-  <span v-else-if="col === 'featureSource'" :class="{ 'ps-dim': !(row.source || sys.requirements) }">{{ row.source || sys.requirements || '—' }}</span>
-  <span v-else-if="col === 'price'" :class="{ 'ps-dim': conceal || !price }">{{ conceal ? '未鉴定' : price || '—' }}</span>
+  <span v-else-if="col === 'range'" v-show="range || !blankEmpty" :class="{ 'ps-dim': !range }">{{ range || '—' }}</span>
+  <span v-else-if="col === 'target'" v-show="L.target || !blankEmpty" :class="{ 'ps-dim': !L.target }">{{ L.target || '—' }}</span>
+  <span v-else-if="col === 'time'" v-show="L.activation || !blankEmpty" :class="{ 'ps-dim': !L.activation }">{{ L.activation || '—' }}</span>
+  <span v-else-if="col === 'recovery'" v-show="L.recovery || !blankEmpty" :class="{ 'ps-dim': !L.recovery }">{{ L.recovery || '—' }}</span>
+  <span v-else-if="col === 'featureSource'" v-show="row.source || sys.requirements || !blankEmpty" :class="{ 'ps-dim': !(row.source || sys.requirements) }">{{ row.source || sys.requirements || '—' }}</span>
+  <span v-else-if="col === 'price'" v-show="conceal || price || !blankEmpty" :class="{ 'ps-dim': conceal || !price }">{{ conceal ? '未鉴定' : price || '—' }}</span>
   <NumIn v-else-if="col === 'quantity'" :value="Number(sys.quantity ?? 1)" step :label="`${row.name}数量`" :disabled="ro" @set="(v) => w.quantity(row.name, row.id, v)" />
-  <span v-else-if="col === 'weight'" :class="{ 'ps-dim': !weight }">{{ weight || '—' }}</span>
+  <span v-else-if="col === 'weight'" v-show="weight || !blankEmpty" :class="{ 'ps-dim': !weight }">{{ weight || '—' }}</span>
   <template v-else-if="col === 'capacity'">
     <span v-if="capacity" class="ps-cap" :data-over="capacity.over || undefined" :title="`${capacity.value} / ${capacity.max} ${capacity.units}`.trim()"><span class="ps-cap-bar"><i :style="{ width: `${capacity.pct}%` }" /></span><small>{{ capacity.value }} / {{ capacity.max }}{{ capacity.units ? ` ${capacity.units}` : '' }}</small></span>
-    <span v-else class="ps-dim">—</span>
+    <span v-else-if="!blankEmpty" class="ps-dim">—</span>
   </template>
   <template v-else-if="col === 'components'">
     <span v-if="components.length" class="ps-comps"><span v-for="x in components" :key="x.abbr" class="ps-comp" :data-special="x.special || undefined">{{ x.abbr }}</span></span>
-    <span v-else class="ps-dim">—</span>
+    <span v-else-if="!blankEmpty" class="ps-dim">—</span>
   </template>
-  <span v-else-if="col === 'school'" class="ps-school" :title="school">{{ school ? school.slice(0, 2) : '—' }}</span>
-  <span v-else-if="col === 'source'" :class="{ 'ps-dim': !row.source }">{{ row.source || '手动' }}</span>
-  <span v-else-if="col === 'duration'" :class="{ 'ps-dim': !row.ctx?.duration }">{{ row.ctx?.duration || '—' }}</span>
-  <span v-else class="ps-dim">—</span>
+  <span v-else-if="col === 'school'" v-show="school || !blankEmpty" class="ps-school" :title="school">{{ school ? school.slice(0, 2) : '—' }}</span>
+  <span v-else-if="col === 'source'" v-show="row.source || !blankEmpty" :class="{ 'ps-dim': !row.source }">{{ row.source || '手动' }}</span>
+  <span v-else-if="col === 'duration'" v-show="row.ctx?.duration || !blankEmpty" :class="{ 'ps-dim': !row.ctx?.duration }">{{ row.ctx?.duration || '—' }}</span>
+  <span v-else-if="!blankEmpty" class="ps-dim">—</span>
 </template>

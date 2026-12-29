@@ -16,7 +16,12 @@ export interface DocRow {
   /** 组内紧凑子分类标题（仅行动页「按类别（含来源）」等视图使用）。 */
   subHeader?: string
 }
-export interface DocGroup { key: string; label: string; type: string | null; slot: string | null; pips: Array<{ n: number; filled: boolean; label: string }>; usesSlots: boolean; rows: DocRow[]; dataset: any; /** 自定义分组（名字是玩家起的；可改名、删除、空着也留着）。 */ custom?: boolean }
+export interface DocSubGroup { key: string; label: string; rows: DocRow[]; /** 没有细分类归「其他」（排最后）。 */ other?: boolean }
+export interface DocGroup { key: string; label: string; type: string | null; slot: string | null; pips: Array<{ n: number; filled: boolean; label: string }>; usesSlots: boolean; rows: DocRow[]; dataset: any; /** 自定义分组（名字是玩家起的；可改名、删除、空着也留着）。 */ custom?: boolean
+  /** 背包：这一组算好的栏与「混着几类」（useTable 在搜索 / 筛选前挂上）。 */
+  columns?: import('./spec').ColKey[]; mixed?: boolean
+  /** 背包按细分类：大类里嵌的一层细分类（容器不加这一层）。 */
+  subgroups?: DocSubGroup[] }
 export interface ListControls { label: string; sorting: Array<{ key: string; label: string }>; grouping: Array<{ key: string; label: string }>; filters: Array<{ key: string; label: string }> }
 
 const list = <T>(v: unknown): T[] => Array.isArray(v) ? v as T[] : v && typeof v === 'object' ? Object.values(v) as T[] : []
