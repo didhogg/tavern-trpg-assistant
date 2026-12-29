@@ -234,8 +234,9 @@
 /* 背包选择模式（SelectBar / 行前勾选框）与空分组 */
 .sel-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--bg-sunk); box-shadow: 0 -2px 8px rgb(0 0 0 / 12%); }
 .sel-count { margin-right: var(--sp-2); }
-.dt-pick { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
-.dt-pick--group { min-height: 32px; }
+/* 选择模式：大类、细分类、每一行的框都用全插件同一种勾选框，排在最左边同一条竖线上 */
+.dt-tbl .dt-pick { flex: none; width: 24px; min-width: 24px; justify-content: center; gap: 0; }
+.dt-pick--head { margin-left: calc(var(--sp-3) - var(--sp-1)); }
 .dt-empty { margin: var(--sp-1) var(--sp-3) var(--sp-2); }
 .ps-fav-open { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .ps-fav-qty { display: inline-flex; align-items: center; gap: var(--sp-1); }
@@ -330,7 +331,7 @@
 .dt-subgroup-fold > b { flex: none; font-weight: var(--fw-medium); }
 .dt-subgroup-fold > small { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; }
 .dt-subgroup-fold > i { flex: 1; height: 0; margin-left: 4px; border-top: var(--border) solid var(--line); }
-.dt-subgroup-main > .dt-pick { min-height: 0; height: 26px; margin-left: 16px; }
+.dt-subgroup-main > .dt-pick { min-height: 0; height: 26px; }
 .dt-subgroup-fold:hover { color: var(--primary-text); }
 @media (pointer: coarse) { .dt-subgroup-fold, .dt-subgroup-main > .dt-pick { height: 40px; } }
 .ps-roll-chip { border: var(--border) solid var(--line-ctrl); border-radius: var(--r-xs); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; padding: 2px var(--sp-2); cursor: pointer; max-width: 100%; }

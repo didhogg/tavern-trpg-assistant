@@ -6,6 +6,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usePersonStore } from '../../../stores/person'
 import EntryPage from '../../libview/EntryPage.vue'
 import Icon from '../../kit/Icon.vue'
+import Checkbox from '../../kit/Checkbox.vue'
+import GroupCheck from '../../kit/GroupCheck.vue'
 import MoreMenu from '../../kit/MoreMenu.vue'
 import Cell from './Cell.vue'
 import { openEntry } from '../../libview/open'
@@ -99,7 +101,6 @@ const toggleGroup = (key: string): void => { fold.value = toggleFold(fold.value,
 const toggleBox = (key: string): void => { fold.value = toggleFold(fold.value, 'boxes', key) }
 const toggleSub = (key: string): void => { fold.value = toggleFold(fold.value, 'subs', key) }
 const toggle = (set: Set<string>, key: string): Set<string> => { const n = new Set(set); if (n.has(key)) n.delete(key); else n.add(key); return n }
-const allPicked = (ids: string[]): boolean => ids.length > 0 && ids.every((id) => props.selected.has(id))
 
 /** 行按钮（每行 ⋯ 前面的小按钮）：照 row-actions 登记，只放这件物品适用的。 */
 const acts = computed(() => ROW_ACTIONS[props.domain])
@@ -360,10 +361,10 @@ function concealedDescription(r: DocRow): string {
     <section v-for="grp in view" :key="grp.key" class="dt-grp" :data-collapsed="isGroupFolded(fold, grp.key) || undefined" :data-testid="`${testid}-${grp.key}`">
       <header class="dt-head" :style="gridStyle(grp)">
         <div class="dt-who dt-who--head">
+        <GroupCheck v-if="selecting" class="dt-pick dt-pick--head" :selected="grp.rows.filter((r) => selected.has(r.id)).length" :total="grp.rows.length" :label="grp.label" data-testid="ps-group-pick" @change="emit('pickGroup', grp)" />
         <button class="dt-fold" type="button" :aria-expanded="!isGroupFolded(fold, grp.key)" :aria-label="`${isGroupFolded(fold, grp.key) ? '展开' : '收起'}${grp.label}`" @click="toggleGroup(grp.key)">
           <Icon name="caret-right" :size="12" /><b>{{ grp.label }}</b><small>{{ grp.rows.length }}</small>
         </button>
-        <label v-if="selecting" class="dt-pick dt-pick--group" :title="`全选${grp.label}`"><input type="checkbox" :checked="grp.rows.length > 0 && grp.rows.every((r) => selected.has(r.id))" :disabled="!grp.rows.length" :aria-label="`全选${grp.label}`" data-testid="ps-group-pick" @change="emit('pickGroup', grp)"></label>
         <MoreMenu v-if="grp.custom" :label="`分组「${grp.label}」`" :items="[{ key: 'rename', label: '改名', disabled: ro }, { key: 'remove', label: '删除分组（里面的东西放回默认分组）', danger: true, disabled: ro }]" @select="(k: string) => (k === 'rename' ? emit('renameSection', grp.label) : emit('removeSection', grp.label))" />
         <slot name="group" :group="grp" />
         </div>
@@ -381,7 +382,7 @@ function concealedDescription(r: DocRow): string {
         <template v-if="e.kind === 'sub'">
         <li class="dt-subgroup-row" data-testid="ps-subgroup" :data-collapsed="e.collapsed || undefined">
           <div class="dt-subgroup-main">
-            <label v-if="selecting" class="dt-pick" :title="`全选${e.sub.label}`"><input type="checkbox" :checked="allPicked(e.ids)" :disabled="!e.ids.length" :aria-label="`全选${e.sub.label}`" data-testid="ps-subgroup-pick" @change="emit('pickIds', e.ids)"></label>
+            <GroupCheck v-if="selecting" class="dt-pick" :selected="e.ids.filter((x) => selected.has(x)).length" :total="e.ids.length" :label="e.sub.label" data-testid="ps-subgroup-pick" @change="emit('pickIds', e.ids)" />
             <button class="dt-subgroup-fold" type="button" :aria-expanded="!e.collapsed" :aria-label="`${e.collapsed ? '展开' : '收起'}${e.sub.label}`" data-testid="ps-subgroup-fold" @click="toggleSub(subFoldKey(grp.key, e.sub.key))"><Icon name="caret-right" :size="10" /><b>{{ e.sub.label }}</b><small>{{ e.sub.rows.length }}</small><i aria-hidden="true" /></button>
           </div>
         </li>
@@ -410,8 +411,8 @@ function concealedDescription(r: DocRow): string {
           <div class="dt-main" :style="gridStyle(grp, e.r.depth)">
             <div class="dt-who">
             <span v-if="canDrag(e.r, e.r.depth, e.r.scope)" class="dt-grip" role="button" tabindex="0" :aria-label="domain === 'inventory' ? `拖动「${e.r.name}」换位置或放进容器（也可以按上下键）` : `拖动调整「${e.r.name}」的位置（也可以按上下键）`" :title="domain === 'inventory' ? '按住拖到别处或容器上；按上下键换位置' : '按住上下拖，换位置'" data-testid="ps-row-grip" @pointerdown="!ro && startDrag($event, e.r)" @pointermove="dragger.move" @pointerup="dragger.end($event, true)" @pointercancel="dragger.end($event, false)" @keydown="dragger.drag.value ? ($event.key === 'Escape' && dragger.cancel()) : gripKey($event, e.r.scope, e.r, e.r.parent)"><i /></span>
-            <span v-else-if="domain === 'inventory' ? !e.r.depth : (manual && !e.r.depth)" class="dt-grip dt-grip--none" aria-hidden="true" />
-            <label v-if="selecting" class="dt-pick"><input type="checkbox" :checked="selected.has(e.r.id)" :aria-label="`选中${e.r.name}`" data-testid="ps-row-pick" @change="emit('pick', e.r.id)"></label>
+            <span v-else-if="selecting ? false : domain === 'inventory' ? !e.r.depth : (manual && !e.r.depth)" class="dt-grip dt-grip--none" aria-hidden="true" />
+            <Checkbox v-if="selecting" class="dt-pick" :model-value="selected.has(e.r.id)" :label="`选中${e.r.name}`" data-testid="ps-row-pick" @update:model-value="emit('pick', e.r.id)" />
             <span v-if="e.r.indent" class="dt-indent" :style="{ width: `${e.r.indent * 1.25}rem` }" aria-hidden="true"><Icon name="arrow-elbow-down-right" :size="12" /></span>
             <button v-if="hasBox(e.r)" class="dt-box" type="button" :aria-expanded="fold.boxes.has(e.r.id)" :aria-label="`${fold.boxes.has(e.r.id) ? '收起' : '展开'}${e.r.name}里的东西`" :data-testid="domain === 'inventory' ? 'ps-box-toggle' : undefined" @click="toggleBox(e.r.id)"><Icon name="caret-right" :size="12" /></button>
             <span v-else-if="domain === 'inventory'" class="dt-initial" :title="bagIconTitle(e.r.item)" data-testid="ps-row-icon"><Icon :name="bagIcon(e.r.item)" :size="15" /></span>

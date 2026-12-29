@@ -261,9 +261,9 @@ try {
         const al = await page.evaluate(() => {
           const g = [...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('[data-testid=ps-bag-table] .dt-grp')].find(x => x.querySelector('.dt-fold b')?.textContent.trim() === '装备')
           const sub = [...g.querySelectorAll('.dt-subgroup-row')].at(-1), row = [...g.querySelectorAll('li[data-testid=ps-row]')].at(-1)
-          return { h: sub.offsetHeight, a: sub.querySelector('input').getBoundingClientRect().left, b: row.querySelector('.dt-pick input').getBoundingClientRect().left }
+          return { h: sub.offsetHeight, a: sub.querySelector('.trpg-groupcheck__box').getBoundingClientRect().left, b: row.querySelector('.trpg-check__box').getBoundingClientRect().left, c: g.querySelector('.dt-head .trpg-groupcheck__box').getBoundingClientRect().left, fold: g.querySelector('.dt-head .dt-fold').getBoundingClientRect().left }
         })
-        assert.ok(al.h < 32 && Math.abs(al.a - al.b) <= 2, `选择模式小标题：${JSON.stringify(al)}`)
+        assert.ok(al.h < 32 && Math.abs(al.a - al.b) <= 2 && Math.abs(al.c - al.b) <= 2 && al.c < al.fold, `选择模式小标题：${JSON.stringify(al)}`)
         await id('ps-bag-select').click(); await equipGrp.getByTestId('ps-subgroup-fold').first().click(); await delay(200)
         assert.equal(await equipGrp.getByTestId('ps-row').count(), rowsBefore)
         if (side) { await page.locator('.ps-side-toggle').click(); await delay(300) }

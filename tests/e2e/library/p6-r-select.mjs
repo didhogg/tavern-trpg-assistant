@@ -107,9 +107,9 @@ try {
   await undo()
   check('一次撤销：收藏回到原来', (await S('(s.system.favorites ?? []).length')) === favs0)
   const grpPick = table.getByTestId('ps-group-pick').first()
-  await grpPick.check(); await settle(page, 300)
+  await grpPick.click(); await settle(page, 300)
   const firstGroupRows = await table.locator('.dt-grp').first().getByTestId('ps-row').count()
-  check('「全选本组」：这一组的行都勾上了', (await table.locator('.dt-grp').first().getByTestId('ps-row-pick').evaluateAll((els) => els.filter((e) => e.checked).length)) === firstGroupRows, `组内 ${firstGroupRows} 行`)
+  check('「全选本组」：这一组的行都勾上了', (await table.locator('.dt-grp').first().getByTestId('ps-row-pick').evaluateAll((els) => els.filter((e) => e.querySelector('input').checked).length)) === firstGroupRows, `组内 ${firstGroupRows} 行`)
   await page.getByTestId('sel-cancel').click(); await settle(page, 400)
   check('点「取消」：勾选框和批量操作条都没了', (await table.getByTestId('ps-row-pick').count()) === 0 && (await page.getByTestId('sel-bar').count()) === 0)
 
