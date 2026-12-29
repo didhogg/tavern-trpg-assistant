@@ -5,9 +5,9 @@ import { useMapStore } from './map'
 import { useMapTokensStore } from './map-tokens'
 import { useRosterStore } from './roster'
 import { useToastStore } from './toast'
-import { asSeen, onLevel, wallProps, wallSegment } from '../core/map/wall-props'
+import { asSeen, onLevel, wallKind, wallProps, wallSegment } from '../core/map/wall-props'
 import { sceneRectOf } from '../core/map/scene-frame'
-import { chainWalls, cutOpening, deleteDoor, flipped, moveJoint, orientOneway, placeOpening, presetData, type Opening, type Pt, type Wall, type WallEdit, type WallPreset } from '../core/map/wall-edits'
+import { chainWalls, cutOpening, deleteDoor, deleteWindow, flipped, mergeAt, moveJoint, orientOneway, placeOpening, presetData, splitWall, type Opening, type Pt, type Wall, type WallEdit, type WallPreset } from '../core/map/wall-edits'
 import { docId } from '../core/map/ids'
 import { withItem } from '../core/map/scene-view'
 import { DRAWN_KEY, regionCosts, type TerrainArea } from '../core/map/move-cost'
@@ -135,12 +135,12 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     if (!made) { toast.push('info', '拖到这里会让一段墙缩没，换个地方'); return Promise.resolve(false) }
     return commit(made, '挪了拐点')
   }
-  /** 删一段：门按“接回 / 变回墙 / 直接删”（wall-edits.deleteDoor），墙直接删。 */
+  /** 删一段：门按“接回 / 变回墙 / 直接删”，窗按“接回 / 换成实墙 / 删”（wall-edits），墙直接删。 */
   function removeWall(id: string): Promise<boolean> {
     const wall = walls().find((w) => w._id === id)
     if (!wall) return Promise.resolve(false)
-    const door = wallProps(asSeen(wall, limited())).door
-    return commit(door ? deleteDoor(walls(), id, noted()) : change([], [], [id]), door ? '删掉了门' : '删掉了一段墙')
+    const seen = asSeen(wall, limited()), door = wallProps(seen).door, win = !door && wallKind(seen) === 'window'
+    return commit(door ? deleteDoor(walls(), id, noted()) : win ? deleteWindow(walls(), id, noted()) : change([], [], [id]), door ? '删掉了门' : win ? '删掉了窗' : '删掉了一段墙')
   }
   function patch(id: string, more: (w: Wall) => Record<string, unknown>, label: string): Promise<boolean> {
     const wall = walls().find((w) => w._id === id)
@@ -150,6 +150,60 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   const setKind = (id: string, preset: WallPreset) => patch(id, () => presetData(preset, grid().distance), '换了墙的种类')
   const flip = (id: string) => patch(id, (w) => ({ dir: flipped(w).dir }), '换了挡路的一边')
   const setBlock = (id: string, key: 'move' | 'sight' | 'light' | 'sound', on: boolean) => patch(id, () => ({ [key]: on ? 20 : 0 }), '改了墙的阻挡')
+
+  // ───── 【选择】里成批做的事：一次一步撤销 ─────
+  const picked = (ids: readonly string[]): Wall[] => { const want = new Set(ids); return walls().filter((w) => want.has(w._id)) }
+  /** 只写真的变了的那几段。 */
+  const patchMany = (ids: readonly string[], more: (w: Wall) => Record<string, unknown>, label: string): Promise<boolean> =>
+    commit(change(picked(ids).flatMap((w) => { const next = { ...w, ...more(w) }; return JSON.stringify(next) === JSON.stringify(w) ? [] : [next] })), ids.length > 1 ? `${label}（${ids.length} 段）` : label)
+  const setPreset = (ids: readonly string[], preset: WallPreset) => patchMany(ids, () => presetData(preset, grid().distance), '换了墙的种类')
+  /** 挡不挡移动 / 视线、光、声音的五档。选了近距、远距而这段没写距离：补两格，写过的不动。 */
+  const setSense = (ids: readonly string[], key: 'move' | 'sight' | 'light' | 'sound', value: number) => patchMany(ids, (w) => {
+    const near = (value === 30 || value === 40) && (key === 'sight' || key === 'light'), old = (w.threshold ?? {}) as Record<string, unknown>
+    return { [key]: value, ...(near && old[key] == null ? { threshold: { attenuation: true, ...old, [key]: 2 * grid().distance } } : {}) }
+  }, '改了墙的阻挡')
+  const flipWalls = (ids: readonly string[]) => patchMany(ids, (w) => (wallProps(w).dir ? { dir: flipped(w).dir } : {}), '换了挡路的一边')
+  const setDoors = (ids: readonly string[], ds: 0 | 1 | 2) => patchMany(ids, (w) => (wallProps(asSeen(w, limited())).door ? { ds } : {}), ds === 2 ? '门锁上了' : ds === 1 ? '门开了' : '门关上了')
+  /** 从切口断开；给了 to = 顺手把切口拖到那儿（拉出一个拐点）。 */
+  function split(id: string, at: Pt, to?: Pt): Promise<boolean> {
+    const wall = walls().find((w) => w._id === id)
+    if (!wall) return Promise.resolve(false)
+    const made = splitWall(wall, at, docId)
+    if ('error' in made) { toast.push('info', '切口太靠端头了'); return Promise.resolve(false) }
+    if (!to) return commit(made, '断开了墙')
+    const two = [...made.update, ...made.create], corner = made.create[0]!, joint = corner.c[0] === wall.c[0] && corner.c[1] === wall.c[1] ? { x: corner.c[2]!, y: corner.c[3]! } : { x: corner.c[0]!, y: corner.c[1]! }
+    const moved = moveJoint(two, joint, to)
+    if (!moved) { toast.push('info', '拖到这里会让一段墙缩没，换个地方'); return Promise.resolve(false) }
+    const after = new Map(moved.update.map((w) => [w._id, w]))
+    return commit({ create: made.create.map((w) => after.get(w._id) ?? w), update: made.update.map((w) => after.get(w._id) ?? w), remove: [] }, '拉出了一个拐点')
+  }
+  const MERGE_WHY = { junction: '这里不是正好两段，并不了', differs: '两边设置不一样（种类、阻挡、楼层或朝向），没有并', noted: '两边都挂着笔记或关联，没有并' } as const
+  function merge(at: Pt): Promise<boolean> {
+    const made = mergeAt(walls(), at, noted())
+    if ('error' in made) { toast.push('info', MERGE_WHY[made.error]); return Promise.resolve(false) }
+    return commit(made, '并成了一段')
+  }
+  /** 删几段：门窗两边的墙不在这批里 = 照单段删的规矩接回；其余直接删。 */
+  function removeWalls(ids: readonly string[]): Promise<boolean> {
+    if (ids.length === 1) return removeWall(ids[0]!)
+    let now = walls()
+    const gone = new Set(ids), out = change(), touched = new Map<string, Wall>()
+    for (const id of ids) {
+      const wall = now.find((w) => w._id === id)
+      if (!wall) continue
+      const seen = asSeen(wall, limited()), door = wallProps(seen).door, win = !door && wallKind(seen) === 'window'
+      // 邻居也在删的：不接回，直接删
+      const step = door || win ? (door ? deleteDoor : deleteWindow)(now.filter((w) => w._id === id || !gone.has(w._id)), id, noted()) : change([], [], [id])
+      const edit = step.update.some((w) => gone.has(w._id)) ? change([], [], [id]) : step
+      for (const w of edit.update) touched.set(w._id, w)
+      for (const r of edit.remove) { out.remove.push(r); touched.delete(r) }
+      now = now.filter((w) => !edit.remove.includes(w._id)).map((w) => touched.get(w._id) ?? w)
+    }
+    out.update = [...touched.values()]
+    return commit(out, `删掉了 ${ids.length} 段墙`)
+  }
+  /** 复制：偏一格放一份，新编号，笔记不带。 */
+  const copyWalls = (ids: readonly string[]) => { const d = grid().size; return commit(change([], picked(ids).map((w) => ({ ...structuredClone(w), _id: docId(), c: w.c.map((n) => n + d) }))), '复制了墙') }
 
   /** 这一层的困难地形（画布坐标）。限知下秘密的区域照样算步数，只是不画斜纹（shown=false）。 */
   const terrain = computed((): Array<TerrainArea & { shown: boolean }> => {
@@ -700,7 +754,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   }, { flush: 'sync' })
 
   return {
-    terrain, setDoor, wallById, walls, wallsAt, drawWalls, addOpening, cut, moveCorner, removeWall, setKind, flip, setBlock,
+    terrain, setDoor, wallById, walls, wallsAt, drawWalls, addOpening, cut, moveCorner, removeWall, setKind, flip, setBlock, setPreset, setSense, flipWalls, setDoors, split, merge, removeWalls, copyWalls,
     autoRoute, follow, leading, followPlans, movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, sendHere, heightStep, aboveOf, setElevations, rise, setAbove, toLevel, teleport, commitPlans, spread, stuck, unstick, lastMove, onNotice, observers, sightWalls,
   }
 })
