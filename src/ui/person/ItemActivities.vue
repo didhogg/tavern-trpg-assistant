@@ -12,6 +12,8 @@ import MoreMenu from '../kit/MoreMenu.vue'
 import FieldEditor from './FieldEditor.vue'
 import { ACTIVITY_PAGES, ACTIVITY_SECTIONS, type ActivityPage } from './activity-spec'
 import { openActionWorkflow } from '../workflow/entry'
+import UseButton from './UseButton.vue'
+import { activitiesShowOwnOne } from './use-button-text'
 
 const props = defineProps<{ itemId: string; itemName: string; commit: (extra: SheetEdit[], label: string) => Promise<boolean> }>()
 const emit = defineEmits<{ editing: [on: boolean] }>()
@@ -25,7 +27,7 @@ const shownById = computed(() => new Map(((person.sheet?.view?.base?.itemContext
 /** 这件物品的全部动作，按官方排序。 */
 const rows = computed<any[]>(() => Object.values(raw.value).sort((a: any, b: any) => (a.sort ?? 0) - (b.sort ?? 0)).map((a: any) => {
   const shown = shownById.value.get(String(a.id))
-  return { id: String(a.id), name: shown?.name || '（未命名）', labels: shown?.labels ?? {}, hidden: !!shown?.hidden, canUse: shown?.canUse !== false }
+  return { id: String(a.id), name: shown?.name || '（未命名）', labels: shown?.labels ?? {}, hidden: !!shown?.hidden, canUse: shown?.canUse !== false, costs: shown?.costs ?? [], type: shown?.type ?? String(a.type ?? '') }
 }))
 function useAct(id: string): void {
   if (!person.id) return
@@ -125,7 +127,7 @@ const plain = (v: unknown): string => String(v ?? '')
       <ul v-if="rows.length" class="ic-acts">
         <li v-for="a in rows" :key="a.id" :data-act="a.id">
           <button class="ic-act-name ia-open" type="button" :aria-label="`编辑动作${plain(a.name)}`" :disabled="ro" data-testid="ia-open" @click="go('edit', a.id)"><b>{{ a.name }}</b><small v-if="a.labels?.activation">{{ a.labels.activation }}</small><small v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</small><small v-if="a.labels?.save">{{ a.labels.save }}</small><small v-if="a.hidden">（现在不可用）</small></button>
-          <button v-if="!a.hidden && a.canUse" class="dt-act dt-act--use" type="button" :aria-label="`${item?.type === 'spell' ? '施放' : '使用'}${plain(a.name)}`" :disabled="ro" data-testid="ia-use" @click.stop="useAct(a.id)">{{ item?.type === 'spell' ? '施' : '用' }}</button>
+          <UseButton v-if="!a.hidden && a.canUse" :verb="item?.type === 'spell' ? '施' : '用'" :name="plain(a.name)" :costs="a.costs" :recovery="person.sheet?.view?.base?.itemContext?.[props.itemId]?.recovery ?? []" :show-own-one="activitiesShowOwnOne(rows)" :disabled="ro" data-testid="ia-use" @click.stop="useAct(a.id)" />
           <button class="dt-act" type="button" :data-on="isFav(a.id) || undefined" :aria-pressed="isFav(a.id)" :aria-label="isFav(a.id) ? `取消收藏动作${plain(a.name)}` : `收藏动作${plain(a.name)}`" :title="isFav(a.id) ? '已收藏到侧栏（点了取消）' : '收藏到侧栏'" :disabled="ro" data-testid="ia-fav" @click="toggleFav(a.id, plain(a.name))"><Icon :name="isFav(a.id) ? 'star-fill' : 'star'" :size="15" /></button>
           <MoreMenu :label="`动作${plain(a.name)}`" :items="menu(a.id)" testid="ia-menu" @select="onMenu(a.id, plain(a.name), $event)" />
         </li>

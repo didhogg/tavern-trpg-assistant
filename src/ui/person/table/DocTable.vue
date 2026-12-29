@@ -22,6 +22,8 @@ import { bagIcon, bagIconTitle, subtitleUnder } from './bag-display'
 import { containerCoinRows } from './bag-container'
 import { useItemMenu } from './item-menu'
 import { hasCard, kindPhrase } from '../item-card-spec'
+import UseButton from '../UseButton.vue'
+import { activitiesShowOwnOne, itemRowUseState, useButtonParts } from '../use-button-text'
 
 const props = withDefaults(defineProps<{
   domain: Domain
@@ -256,10 +258,25 @@ const actsFor = (g: DocGroup): RowAction[] => acts.value.filter((a) => a === 'me
 const cols = (g: DocGroup, depth = 0): ColKey[] => (depth ? columnsFor(props.domain, 'contents') : (props.domain === 'inventory' && g.columns ? g.columns : columnsFor(props.domain, g.type)))
 const mixedBlank = (g: DocGroup): boolean => props.domain === 'inventory' && !!g.mixed
 const nameCapacity = (r: DocRow, g: DocGroup): boolean => props.domain === 'inventory' && String(r.type ?? '') === 'container' && !cols(g, 0).includes('capacity')
-/** 行按钮一栏的宽度（rem）：表头那一格和每一行的按钮同一个数；行动行有 [用]/[施] 时留多 1rem。 */
+/** 行上的 [用]/[施] 按钮：取这件物品能用没隐藏的动作算花费、够不够、恢复说明（§5.2）。 */
+const rowUse = (r: DocRow) => itemRowUseState(r.item, r.ctx)
+/** 整张表里最宽的那颗 [用]/[施] 带几个价格：没有价格 1.1，一个约 2.7，两个约 4（§5.2 宽度）。 */
+const useExtraRem = computed(() => {
+  let max = 0
+  for (const grp of props.groups) {
+    for (const r of flatRows(grp.rows)) {
+      const st = rowUse(r)
+      const parts = useButtonParts({ verb: '施', costs: st.costs, hidePrice: !st.showPrice })
+      const n = parts.named ? 1 : parts.prices.length
+      if (n) max = Math.max(max, n)
+    }
+  }
+  return max >= 2 ? 4 : max === 1 ? 2.7 : 1.1
+})
+/** 行按钮一栏的宽度（rem）：表头那一格和每一行的按钮同一个数；有 [用]/[施] 时按整张表最宽的按钮留（表头和行共用一个数）。 */
 const actsRem = (g: DocGroup): number => {
   const list = actsFor(g)
-  return (list.length - 1) * 1.9 + 2.5 + (list.includes('use') ? 1.1 : 0)
+  return (list.length - 1) * 1.9 + 2.5 + (list.includes('use') ? useExtraRem.value : 0)
 }
 /** 组头里的法术位圆点（Tidy5e 组头 SpellSlotTracker）占的宽度，加给名字列。 */
 const extraRem = (g: DocGroup): number => (g.usesSlots ? g.pips.length * 1.15 + 6 : 0) + (props.manual || props.domain === 'inventory' ? 1.5 : 0)
@@ -429,7 +446,7 @@ function concealedDescription(r: DocRow): string {
             <span class="dt-acts">
               <template v-for="a in actsFor(grp)" :key="a">
                 <template v-if="a !== 'menu' && shown(e.r, a)">
-                  <button v-if="a === 'use'" class="dt-act dt-act--use" type="button" :aria-label="`${e.r.type === 'spell' ? '施放' : '使用'}${e.r.name}`" :title="e.r.type === 'spell' ? '进入自动化施放流程' : '进入自动化使用流程'" :disabled="ro" data-testid="ps-row-use" @click.stop="emit('use', e.r)">{{ e.r.type === 'spell' ? '施' : '用' }}</button>
+                  <UseButton v-if="a === 'use'" :verb="e.r.type === 'spell' ? '施' : '用'" :name="e.r.name" :costs="rowUse(e.r).costs" :hide-price="!rowUse(e.r).showPrice" :recovery="rowUse(e.r).recovery" :show-own-one="rowUse(e.r).showOwnOne" :disabled="ro" testid="ps-row-use" @click="emit('use', e.r)" />
                   <button v-else-if="a === 'favorite'" class="dt-act" type="button" :data-on="menu.isFav(e.r) || undefined" :aria-pressed="menu.isFav(e.r)" :aria-label="menu.isFav(e.r) ? `取消收藏${e.r.name}` : `收藏${e.r.name}`" :title="menu.isFav(e.r) ? '已收藏到侧栏（点了取消）' : '收藏到侧栏'" :disabled="ro" data-testid="ps-row-fav" @click="menu.run(e.r, 'fav')"><Icon :name="menu.isFav(e.r) ? 'star-fill' : 'star'" :size="15" /></button>
                   <button v-else-if="a === 'expand'" class="dt-act" type="button" :data-on="opened.has(e.r.id) || undefined" :aria-expanded="opened.has(e.r.id)" :aria-label="`${opened.has(e.r.id) ? '收起' : '展开'}${e.r.name}的资料`" :title="opened.has(e.r.id) ? '收起资料' : '展开资料'" data-testid="ps-row-expand" @click="opened = toggle(opened, e.r.id)"><Icon name="book-open" :size="15" /></button>
                   <button v-else-if="a === 'equip'" class="dt-act" type="button" :data-on="e.r.item.system.equipped || undefined" :aria-pressed="!!e.r.item.system.equipped" :aria-label="e.r.item.system.equipped ? `卸下${e.r.name}` : `装备${e.r.name}`" :title="e.r.item.system.equipped ? '已装备（点了卸下）' : '未装备（点了装备）'" :disabled="ro" @click="menu.run(e.r, 'equip')"><Icon name="hand-fist" :size="15" /></button>
@@ -452,7 +469,7 @@ function concealedDescription(r: DocRow): string {
             <ul v-if="DETAIL_ACTIVITIES[domain] && !isUnidentified(e.r.item) && detailActivities(e.r).length" class="dt-activities" aria-label="活动">
               <li v-for="(a, i) in detailActivities(e.r)" :key="a.id ?? i">
                 <b>{{ a.name }}</b><span v-if="a.labels?.activation">{{ a.labels.activation }}</span><span v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</span><span v-if="a.labels?.save">{{ a.labels.save }}</span><span v-if="a.labels?.range">{{ a.labels.range }}</span><span v-if="a.labels?.target">{{ a.labels.target }}</span>
-                <button v-if="canUse?.(e.r) && a.id && a.canUse !== false" class="dt-act dt-act--use dt-act--use-sub" type="button" :aria-label="`${e.r.type === 'spell' ? '施放' : '使用'}${e.r.name}：${a.name}`" :disabled="ro" data-testid="ps-act-detail-use" @click.stop="emit('use', e.r, a.id)">{{ e.r.type === 'spell' ? '施' : '用' }}</button>
+                <UseButton v-if="canUse?.(e.r) && a.id && a.canUse !== false" :verb="e.r.type === 'spell' ? '施' : '用'" :name="`${e.r.name}：${a.name}`" :costs="(a as any).costs ?? []" :recovery="e.r.ctx?.linked?.uses ? e.r.ctx.linked.recovery : e.r.ctx?.recovery" :show-own-one="activitiesShowOwnOne(detailActivities(e.r) as any)" sub :disabled="ro" testid="ps-act-detail-use" @click="emit('use', e.r, a.id)" />
               </li>
             </ul>
             <div class="dt-detail-foot">

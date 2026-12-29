@@ -12,6 +12,8 @@ import NumIn from './table/NumIn.vue'
 import { signed } from './view'
 import { openFields, openItemCard } from './edit-open'
 import { canUseActivity, canUseRawItem, openActionWorkflow } from '../workflow/entry'
+import UseButton from './UseButton.vue'
+import { itemRowUseState } from './use-button-text'
 
 const person = usePersonStore()
 const ro = computed(() => person.readOnly)
@@ -62,6 +64,15 @@ function useFav(f: any): void {
     activityId: f.type === 'activity' && f.activityId ? String(f.activityId) : undefined,
   })
 }
+/** 收藏行的 [施]/[用] 花费：动作取那条动作的；物品取这一行（和表格同一套）。 */
+function favUse(f: any): { costs: any[]; showPrice: boolean; recovery: string[] } {
+  const ctx = ctxOf(f) ?? {}
+  if (f.type === 'activity' && f.activityId) {
+    const act = (Array.isArray(ctx.allActivities) ? ctx.allActivities : []).find((a: any) => String(a.id) === String(f.activityId))
+    return { costs: act?.costs ?? [], showPrice: true, recovery: ctx.linked?.uses ? (ctx.linked.recovery ?? []) : (ctx.recovery ?? []) }
+  }
+  return itemRowUseState(itemOf(f), ctx)
+}
 </script>
 
 <template>
@@ -85,7 +96,7 @@ function useFav(f: any): void {
           @contextmenu.prevent="openCheckMenu({ actorId: person.id, kind: f.type, key: f.id }, $event)"
         ><Icon name="dice-five" :size="14" /></button>
         <Switch v-if="f.toggle?.applicable" :model-value="!!f.toggle.value" :label="`${plain(f.title)}开关`" :disabled="ro" @update:model-value="(v: boolean) => toggle(f, v)" />
-        <button v-if="canUseFav(f)" class="dt-act dt-act--use ps-fav-use" type="button" :aria-label="`${itemOf(f)?.type === 'spell' ? '施放' : '使用'}${plain(f.title)}`" :disabled="ro" data-testid="ps-fav-use" @click.stop="useFav(f)">{{ itemOf(f)?.type === 'spell' ? '施' : '用' }}</button>
+        <UseButton v-if="canUseFav(f)" class="ps-fav-use" :verb="itemOf(f)?.type === 'spell' ? '施' : '用'" :name="plain(f.title)" :costs="favUse(f).costs" :hide-price="!favUse(f).showPrice" :recovery="favUse(f).recovery" :disabled="ro" data-testid="ps-fav-use" @click.stop="useFav(f)" />
       </span>
       <button class="trpg-icon-btn ps-fav-x" type="button" :aria-label="`取消收藏${plain(f.title)}`" :disabled="ro" @click="unfav(f)"><Icon name="x" :size="12" /></button>
     </li>
