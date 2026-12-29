@@ -34,18 +34,16 @@ const ro = computed(() => map.readOnly)
     <b>换成</b>
     <span v-if="custom" class="mn-bench__hint" data-testid="map-bench-wall-custom">自定义组合</span>
     <span class="mn-seg mn-seg--wrap" role="group" aria-label="换成"><button v-for="p in WALL_PRESETS" :key="p.id" class="mn-seg__b" :class="{ 'is-on': preset === p.id }" type="button" :disabled="ro" :aria-pressed="preset === p.id" :data-testid="`map-wall-kind-${p.id}`" @click="movement.setPreset(pick.ids, p.id)">{{ p.label }}</button></span>
+    <ToolSnap />
   </div>
   <div class="mn-bench__row" data-testid="map-bench-wall-blocks">
     <b>挡住</b>
     <span class="mn-gf"><span>移动</span><Switch :model-value="moveOn !== false" :disabled="ro" label="挡移动" data-testid="map-wall-block-move" @update:model-value="movement.setSense(pick.ids, 'move', $event ? 20 : 0)" /></span>
     <span v-for="s in SENSES" :key="s.key" class="mn-gf"><span>{{ s.label }}</span><SelectField :model-value="sense(s.key)" :options="LEVELS" :disabled="ro" :label="`挡${s.label}`" placeholder="多个值" class="mn-bench__set" :data-testid="`map-wall-block-${s.key}`" @update:model-value="$event !== undefined && movement.setSense(pick.ids, s.key, Number($event))" /></span>
-  </div>
-  <div class="mn-bench__row">
     <template v-if="doors.length">
       <b>状态</b>
       <span class="mn-seg" role="group" aria-label="门的状态"><button v-for="o in STATES" :key="o.v" class="mn-seg__b" :class="{ 'is-on': state === o.v }" type="button" :disabled="ro" :aria-pressed="state === o.v" :data-testid="`map-wall-state-${o.v}`" @click="movement.setDoors(pick.ids, o.v)">{{ o.label }}</button></span>
     </template>
     <button v-if="directed" class="mn-pod mn-pod--tool" type="button" :disabled="ro" data-testid="map-wall-flip" @click="movement.flipWalls(pick.ids)">⇄ {{ pick.ids.length > 1 ? '各自换一边' : '换一边挡' }}</button>
-    <ToolSnap />
   </div>
 </template>

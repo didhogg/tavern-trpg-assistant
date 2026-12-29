@@ -79,13 +79,13 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     return ((scene as { walls?: Wall[] }).walls ?? []).filter((w) => onLevel(w, at.level) && wallSegment(w)).map((w) => ({ ...w, c: [w.c[0]! - f.x, w.c[1]! - f.y, w.c[2]! - f.x, w.c[3]! - f.y] }))
   }
   /** 一次改动 = 一步撤销，出带撤销的提示条。change 用画布坐标；scene = 写到哪张图。 */
-  async function commit(change: WallEdit, label: string, scene?: string): Promise<boolean> {
+  async function commit(change: WallEdit, label: string | null, scene?: string): Promise<boolean> {
     if (map.readOnly) { toast.error('这个窗口只能查看，不能改墙'); return false }
     if (!change.create.length && !change.update.length && !change.remove.length) return false
     const mark = map.undoMark()
     try { await map.applyWallBatch(change, { canvas: true, ...(scene ? { scene } : {}) }) } catch (e) { toast.error(`墙没改成：${e instanceof Error ? e.message : String(e)}`); return false }
     notify({ kind: 'walls' })
-    map.undoToast(label, mark)
+    if (label) map.undoToast(label, mark) // 画墙、放门窗不弹横幅，撤销用 Ctrl+Z
     // “墙”这一类平时不显示：自己画的、改过的这几段留在画面上，不然关掉工具就像没画；别的墙照旧听左栏
     const mine = new Set([...change.create, ...change.update].map((w) => w._id))
     const hidden = map.sceneObjects.items.filter((i) => i.collection === 'walls' && mine.has(i.id) && !i.checked)
@@ -105,7 +105,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     let made = chainWalls(points, preset, distanceOf(o.at), docId, onlyLevel(o.at))
     if (o.side) made = orientOneway(made, o.side)
     if (o.locked) made = made.map((w) => (wallProps(w).door ? { ...w, ds: 2 } : w))
-    return commit(change([], made), made.length > 1 ? `画了 ${made.length} 段墙` : '画了一段墙', o.at?.scene)
+    return commit(change([], made), null, o.at?.scene)
   }
   /** 在图上放门窗：at = 写到哪张图哪一层；tolerance = 场景像素；grid = 切口停在格线上。 */
   interface DoorPlace { at: WallAt; tolerance: number; grid?: boolean }
@@ -115,7 +115,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   }
   /** 影子：和真正写进去的是同一个计算。null = 附近没有墙。 */
   const previewDoorway = (ask: DoorAsk, kind: Opening, o: DoorPlace): Doorway | null => doorway(wallsAt(o.at), ask, kind, doorOptions(o, () => 'preview'))
-  async function writeDoorway(made: Doorway | null, kind: Opening, o: { at: WallAt; locked?: boolean }, label?: string): Promise<{ id: string } | { error: DoorWhy | 'failed' } | null> {
+  async function writeDoorway(made: Doorway | null, o: { at: WallAt; locked?: boolean }, label?: string): Promise<{ id: string } | { error: DoorWhy | 'failed' } | null> {
     if (!made) return null
     if ('error' in made) return { error: made.error }
     const level = onlyLevel(o.at), { from, to } = made.door
@@ -125,12 +125,12 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     // “画好后锁着”只管门那一截；单独的门补上所在楼层
     const fix = (w: Wall): Wall => ({ ...w, ...(o.locked && w === piece && wallProps(w).door ? { ds: 2 } : {}), ...(level && !w.levels && made.edit.create.includes(w) ? { levels: [level] } : {}) })
     const edit = { ...made.edit, create: made.edit.create.map(fix), update: made.edit.update.map(fix) }
-    return (await commit(edit, label ?? (kind === 'window' ? '开了一扇窗' : '开了一扇门'), o.at.scene)) ? { id: piece?._id ?? '' } : { error: 'failed' }
+    return (await commit(edit, label ?? null, o.at.scene)) ? { id: piece?._id ?? '' } : { error: 'failed' }
   }
-  const addDoorway = (ask: DoorAsk, kind: Opening, o: DoorPlace & { locked?: boolean }) => writeDoorway(doorway(wallsAt(o.at), ask, kind, doorOptions(o, docId)), kind, o)
+  const addDoorway = (ask: DoorAsk, kind: Opening, o: DoorPlace & { locked?: boolean }) => writeDoorway(doorway(wallsAt(o.at), ask, kind, doorOptions(o, docId)), o)
   /** 拖门的圆点：previewResize 和 resizeDoor 是同一个计算。 */
   const previewResize = (id: string, fixed: Pt, to: Pt, o: DoorPlace): Doorway | null => resizeDoorway(wallsAt(o.at), id, fixed, to, doorOptions(o, () => 'preview'))
-  const resizeDoor = (id: string, fixed: Pt, to: Pt, o: DoorPlace) => writeDoorway(resizeDoorway(wallsAt(o.at), id, fixed, to, doorOptions(o, docId)), 'door', o, '改了门的宽度')
+  const resizeDoor = (id: string, fixed: Pt, to: Pt, o: DoorPlace) => writeDoorway(resizeDoorway(wallsAt(o.at), id, fixed, to, doorOptions(o, docId)), o, '改了门的宽度')
   function moveCorner(from: Pt, to: Pt): Promise<boolean> {
     const made = moveJoint(walls(), from, to)
     if (!made) { toast.push('info', '拖到这里会让一段墙缩没，换个地方'); return Promise.resolve(false) }

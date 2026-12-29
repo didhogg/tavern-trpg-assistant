@@ -108,6 +108,23 @@ describe('几小段合成一扇、拖门的圆点', () => {
     }
     expect(resizeDoorway(placed, door._id, p(200, 0), p(300, 90), opt())).toBeNull()
   })
+  it('墙绕一圈接回来：往门这一侧拖，不会反着走把整圈墙拿掉', () => {
+    // 一圈房间，左上角还接出去一段（岔口）
+    const walls = [...line([[0, 0], [600, 0], [600, 600], [0, 600], [0, 0]]), ...line([[0, 0], [-200, 0]])]
+    const placed = put(walls, ok(run(walls, { from: p(100, 0), to: p(200, 0) })).edit), door = placed.find((w) => w.door)!
+    const got = resizeDoorway(placed, door._id, p(200, 0), p(5, 60), opt())
+    if (got && 'edit' in got) expect(length(put(placed, got.edit))).toBeGreaterThan(2500)
+    const wide = put(placed, ok(resizeDoorway(placed, door._id, p(200, 0), p(40, 3), opt())).edit)
+    expect([doors(wide), length(wide)]).toEqual([['40,0,200,0'], 2600])
+  })
+  it('旁边是另一扇门、或者门在岔口上：拖窄只补墙，不拉长隔壁的门、不丢接头', () => {
+    const two = [...line([[0, 0], [100, 0]]), ...line([[100, 0], [200, 0]], 'door'), ...line([[200, 0], [300, 0]], 'door')]
+    const a = put(two, ok(resizeDoorway(two, two[1]!._id, p(100, 0), p(150, 0), opt())).edit)
+    expect(shape(a)).toEqual(['0,0,100,0|0', '100,0,150,0|1', '150,0,200,0|0', '200,0,300,0|1'])
+    const fork = [...line([[0, 0], [100, 0]]), ...line([[100, 0], [200, 0]], 'door'), ...line([[200, 0], [300, 0]]), ...line([[200, 0], [200, 100]])]
+    const b = put(fork, ok(resizeDoorway(fork, fork[1]!._id, p(100, 0), p(150, 0), opt())).edit)
+    expect(shape(b)).toEqual(['0,0,100,0|0', '100,0,150,0|1', '150,0,200,0|0', '200,0,200,100|0', '200,0,300,0|0'])
+  })
 })
 
 const sample = 'work/p8-6b/ref/cragmaw-walls.json'

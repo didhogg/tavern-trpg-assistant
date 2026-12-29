@@ -149,7 +149,9 @@ export function doorway(walls: readonly Wall[], ask: DoorAsk, kind: Opening, o: 
       // 切口停在格线上
       const snap = (v: number): number => { const { p, link } = pointAt(run, v), cut = cutPoint(link.w, p, o.grid); return cut ? link.s + dist(link.from, cut) : v }
       const a = snap(s0), b = snap(s1)
-      if (b - a > 1) [s0, s1] = [a, b]
+      // 弯墙上两个切口各停各的，直门会变得很窄：窄过原来的一大截就不吸附
+      const straight = (x: number, y: number): number => dist(pointAt(run, x).p, pointAt(run, y).p)
+      if (b - a > 1 && straight(a, b) >= Math.min(w, straight(s0, s1) * 1.2) * 0.75) [s0, s1] = [a, b]
     }
     if (run.total <= s1 - s0) return replace(run, 0, run.total, kind, o, true)
     if (!run.closed) {
@@ -157,6 +159,12 @@ export function doorway(walls: readonly Wall[], ask: DoorAsk, kind: Opening, o: 
       if ((s0 < -spare && run.head) || (s1 > run.total + spare && run.tail)) return { error: 'junction', ghost: { from: round(pointAt(run, s0).p), to: round(pointAt(run, s1).p) } }
       if (s0 < 0) [s0, s1] = [0, len]
       if (s1 > run.total) [s0, s1] = [run.total - len, run.total]
+    }
+    // 急弯上量够一格路、直门却很窄：往两边多拿一点（不越过墙头和岔口）
+    for (let i = 0; i < 12 && dist(pointAt(run, s0).p, pointAt(run, s1).p) < w * 0.6; i++) {
+      const a = s0 - w * 0.05, b = s1 + w * 0.05
+      if (run.closed ? b - a >= run.total / 2 : a < 0 || b > run.total) break
+      s0 = a; s1 = b
     }
     return replace(run, s0, s1, kind, o, false)
   }
@@ -209,9 +217,17 @@ export function resizeDoorway(walls: readonly Wall[], id: string, fixed: Pt, to:
   const virtual = '\u0000door', plain: Wall = { ...structuredClone(beside), _id: virtual, c: [...door.c] }
   const now = walls.map((w) => (w._id === id ? plain : w)), known = record(now)
   if (!nearestOn(now, known, to, o.tolerance).length) return null
-  const run = runThrough(now, known, virtual), p = locate(run, fixed), q = locate(run, to)
+  const run = runThrough(now, known, virtual), own = run.links.find((l) => l.w._id === virtual)!
+  // 只从不动的那一头往门这一侧量：墙绕一圈接回来时，不能反着走把整圈拿掉
+  const ahead = dist(own.from, fixed) <= dist(own.to, fixed), base = ahead ? own.s : own.s + own.len
+  const side = (ahead ? run.links.filter((l) => l.s >= own.s - 1e-6) : run.links.filter((l) => l.s <= own.s + 1e-6))
+  const beyond = run.closed ? run.links.filter((l) => !side.includes(l)).map((l) => ({ ...l, s: l.s + (ahead ? run.total : -run.total) })) : []
+  const q = locate({ ...run, links: [...side, ...beyond] }, to)
   if (q.d > o.tolerance) return null
-  const made = replace(run, Math.min(p.s, q.s), Math.max(p.s, q.s), kind, o, true)
+  const s0 = Math.min(base, q.s), s1 = Math.max(base, q.s)
+  // 沿墙要绕远路才到得了：不是在拉宽这扇门
+  if (s1 - s0 > Math.max(own.len, dist(fixed, to)) * 2) return { error: 'unclear', ghost: { from: round(fixed), to: round(to) } }
+  const made = replace(run, s0, s1, kind, o, true)
   if ('error' in made) return made
   const at = (w: Wall, p: Pt): boolean => (w.c[0] === p.x && w.c[1] === p.y) || (w.c[2] === p.x && w.c[3] === p.y)
   const written = [...made.edit.create, ...made.edit.update]
@@ -223,7 +239,8 @@ export function resizeDoorway(walls: readonly Wall[], id: string, fixed: Pt, to:
   const remnant = rest.find((w) => !fresh.has(w._id) && signature(w) === signature(beside))
   if (remnant) {
     const after = [...walls.filter((w) => w._id !== id && !gone.has(w._id) && !rest.some((r) => r._id === w._id)), ...rest]
-    const near = after.find((w) => w !== remnant && !o.noted.has(w._id) && signature(w) === signature(remnant) && collinear(w, remnant) && [0, 2].some((i) => at(remnant, { x: w.c[i]!, y: w.c[i + 1]! })))
+    const many = (x: number, y: number): boolean => after.filter((w) => at(w, { x, y })).length > 2 // 岔口：接头要留着
+    const near = after.find((w) => w !== remnant && !wallProps(w).door && wallKind(w) !== 'window' && !o.noted.has(w._id) && signature(w) === signature(remnant) && collinear(w, remnant) && [0, 2].some((i) => at(remnant, { x: w.c[i]!, y: w.c[i + 1]! }) && !many(w.c[i]!, w.c[i + 1]!)))
     if (near) {
       const shared = [0, 2].find((i) => at(remnant, { x: near.c[i]!, y: near.c[i + 1]! }))!
       const far = remnant.c[0] === near.c[shared] && remnant.c[1] === near.c[shared + 1] ? [remnant.c[2]!, remnant.c[3]!] : [remnant.c[0]!, remnant.c[1]!]
