@@ -132,7 +132,7 @@ function rename(groupWho: string, value: string): void { renaming.value = null; 
           <button type="button" :class="{ 'is-on': style === 'mark' }" :aria-pressed="style === 'mark'" data-testid="map-party-mode-mark" @click="setStyle('mark')">坐标</button>
           <button type="button" :class="{ 'is-on': style === 'token' }" :aria-pressed="style === 'token'" data-testid="map-party-mode-token" @click="setStyle('token')">棋子</button>
         </div>
-        <div v-if="style === 'token' && mode === 'base'" class="mn-party__seg" role="group" aria-label="拖棋子的方式">
+        <div v-if="mode === 'base'" class="mn-party__seg" role="group" aria-label="拖棋子的方式">
           <button type="button" :class="{ 'is-on': movement.style === 'free' }" :aria-pressed="movement.style === 'free'" title="随便放：不管墙" data-testid="map-move-free" @click="movement.setStyle('free')">自由拖动</button>
           <button type="button" :class="{ 'is-on': movement.style === 'tactical' }" :aria-pressed="movement.style === 'tactical'" title="墙和关着的门挡路，边拖边写步数" data-testid="map-move-tactical" @click="movement.setStyle('tactical')">战术移动</button>
         </div>

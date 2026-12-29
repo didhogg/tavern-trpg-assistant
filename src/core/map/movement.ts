@@ -27,6 +27,8 @@ export function moveOptions(spec: MovementSpec | null | undefined, moves: Record
 export function chosenMove(options: readonly MoveOption[], spec: MovementSpec | null | undefined, action: unknown): MoveOption | null {
   return options.find((o) => o.id === action) ?? options.find((o) => o.id === spec?.modes[0]?.id) ?? [...options].sort((a, b) => b.feet - a.feet)[0] ?? null
 }
+/** 步速是尺：地图单位是尺才能拿来比。 */
+export const isFeet = (units: string): boolean => ['ft', 'feet', 'foot', '尺', '英尺'].includes(units.trim().toLowerCase())
 /** 走了多远（尺）对这个步速：一倍以内、疾走（两倍以内）、超步速。 */
 export type SpeedBand = 'normal' | 'dash' | 'over'
 export const speedBand = (used: number, feet: number): SpeedBand => (used <= feet + 1e-6 ? 'normal' : used <= feet * 2 + 1e-6 ? 'dash' : 'over')

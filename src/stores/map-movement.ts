@@ -15,14 +15,14 @@ import { areaPolygons } from '../core/map/region-shapes'
 import { toScenePx } from '../core/map/base'
 import { isFeatureHidden } from '../core/map/layer-draw'
 import { terrainMultiplierAt } from '../core/map/move-cost'
-import { chosenMove, moveOptions, speedBand, type MoveOption, type SpeedBand } from '../core/map/movement'
+import { chosenMove, isFeet, moveOptions, speedBand, type MoveOption, type SpeedBand } from '../core/map/movement'
 import { blockersOf, bodyRadius, clearTo, sweep, type Blocker } from '../core/map/wall-collision'
 import { pathCost, spaceCells, type DiagonalRule, type PathCost } from '../core/map/path-cost'
 import { followRoute, trailOf } from '../core/map/party-follow'
 import { cellCenter, gridOf, type GridSpec } from '../core/map/grid'
 import { occupiedCells, tokenFootprint } from '../core/map/space-place'
 import { tokenCentre } from '../core/map/party-effective'
-import { tokenFlags, type LinkPatch, type TokenDoc } from '../core/map/token-data'
+import { allTokens, tokenFlags, type LinkPatch, type TokenDoc } from '../core/map/token-data'
 import { blockedSide } from '../core/map/wall-props'
 import { carried, groundOf } from '../core/map/elevation'
 import { applyLinkPatch, moveLinks, tokenRef } from '../core/map/token-data'
@@ -171,8 +171,14 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   // ───────── 两种移动 ─────────
   const style = computed((): 'free' | 'tactical' => map.local?.moveStyle[map.current?._id ?? ''] ?? (walls().length ? 'tactical' : 'free'))
   function setStyle(v: 'free' | 'tactical'): void { const id = map.current?._id; if (map.local && id) map.local.moveStyle[id] = v }
-  /** 这一层挡路的墙（画布坐标）。墙、图、楼层、限知变了才重建。 */
-  const blockers = computed((): Blocker[] => (map.current ? blockersOf(walls(), map.level?._id, limited()) : []))
+  /** 这一层挡路的墙（画布坐标）。墙、图、楼层、限知变了才重建：内容一样就交出原来那一个。 */
+  let built: { key: string; list: Blocker[] } = { key: '', list: [] }
+  const blockers = computed((): Blocker[] => {
+    const list = map.current ? blockersOf(walls(), map.level?._id, limited()) : []
+    const key = `${map.current?._id}|${map.level?._id}|${limited()}|${JSON.stringify(list)}`
+    if (key !== built.key) built = { key, list }
+    return built.list
+  })
   const diagonals = computed((): DiagonalRule => map.gridOn?.diagonals ?? 'equidistant')
 
   type Box = { width: number; height: number; shape?: number }
@@ -181,7 +187,8 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   const multiplier = (g: GridSpec, box: Box, mode: MoveOption | null) => (centre: Pt): number => {
     const f = tokenFootprint({ x: 0, y: 0, ...box }, g)
     const cells = occupiedCells({ x: centre.x - f.width / 2, y: centre.y - f.height / 2, ...box }, g)
-    return Math.max(1, ...cells.map((c) => terrainMultiplierAt(terrain.value, cellCenter(g, c), mode?.id ?? spec.value?.modes[0]?.id ?? '', mode?.airborne ?? false)))
+    const under = cells.map((c) => terrainMultiplierAt(terrain.value, cellCenter(g, c), mode?.id ?? spec.value?.modes[0]?.id ?? '', mode?.airborne ?? false))
+    return under.length ? Math.max(...under) : 1
   }
   const sizeOfBox = (box: Box) => tokenFootprint({ x: 0, y: 0, ...box }, gridOf(map.current))
   /** 想让中心落在 want：吸附、夹进图里以后的中心。 */
@@ -225,7 +232,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const g = map.gridOn
     if (!g) return { cost: null, distance: null, units: '', band: null }
     const cost = pathCost(g, path, diagonals.value, multiplier(g, box, mode), mode?.surcharge ?? false, path.map((p) => (p.up ?? 0) / (g.distance || 5))), distance = Math.round(cost.cost * g.distance * 10) / 10
-    return { cost, distance, units: g.units, band: mode ? speedBand(distance, mode.feet) : null }
+    return { cost, distance, units: g.units, band: mode && isFeet(g.units) ? speedBand(distance, mode.feet) : null }
   }
   /**
    * 一枚棋子按这些点走会怎样（只算不写）。points = 拐点 + 落点（画布坐标的中心）。
@@ -244,6 +251,27 @@ export const useMapMovementStore = defineStore('map-movement', () => {
 
   // ───────── 自动跟随（§2.7） ─────────
   const follow = computed({ get: (): boolean => !!map.local?.follow, set: (v: boolean) => { if (map.local) map.local.follow = v } })
+  /** 跟随到此为止：原来开着才提示。 */
+  function endFollow(): void {
+    if (!follow.value) return
+    follow.value = false
+    toast.push('info', '自动跟随已关')
+  }
+  /** 一个人的棋子现在在哪张图哪一层（收着的不算）。 */
+  const placeOf = computed(() => new Map(allTokens((map.wholeMap ?? {}) as never).flatMap((x): Array<[string, string]> => {
+    const person = tokenFlags(x.token).personId
+    return person && !x.folded ? [[person, `${x.scene}|${x.token.level ?? ''}`]] : []
+  })))
+  /** 各图各层上两人以上的队，排在最前的那个就是那里的领队。 */
+  const leads = computed((): Array<[string, string]> => tokens.teams.flatMap((team) => {
+    const at = new Map<string, string[]>()
+    for (const id of team.ids) { const where = placeOf.value.get(id); if (where) at.set(where, [...(at.get(where) ?? []), id]) }
+    return [...at].flatMap(([where, ids]): Array<[string, string]> => (ids.length > 1 ? [[ids[0]!, where]] : []))
+  }))
+  // 领队换图、换层（移到…、高度尺、放到别的图，不管从哪里来）：跟随结束。只写这一处；撤销重做不算。
+  watch(leads, (_, was) => {
+    if (!map.stepping && was.some(([id, where]) => { const now = placeOf.value.get(id); return !!now && now !== where })) endFollow()
+  }, { flush: 'sync' })
   /** 能当领队的那一队：本层展开着两人以上。领队 = 名单里排在最前的。 */
   function leading(personId: string | undefined): { followers: TokenDoc[]; leader: boolean } | null {
     const team = personId ? tokens.teams.find((t) => t.ids.includes(personId)) : undefined
@@ -340,7 +368,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     if (follow.value && plans.length === 1) {
       const team = leading(tokenFlags(plans[0]!.token).personId)
       if (team?.leader) { const more = followPlans(plans[0]!, opts); return commitPlans([...plans, ...more.plans], intent, more.lagged) }
-      if (team) follow.value = false
+      if (team) endFollow()
     }
     return commitPlans(plans, intent)
   }

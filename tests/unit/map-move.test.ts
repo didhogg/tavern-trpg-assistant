@@ -7,7 +7,7 @@ import { gridOf } from '../../src/core/map/grid'
 import { moveOptions, chosenMove } from '../../src/core/map/movement'
 import { pathCost } from '../../src/core/map/path-cost'
 import { blockersOf, bodyRadius, clearTo, sweep } from '../../src/core/map/wall-collision'
-import { movePath, moveWallsOf, reaches } from '../../src/core/map/vendor/atlas-lighting/app/online/movement/wallCollision'
+import { rulerOf } from '../../src/ui/map-next/token/ruler'
 import { terrainMultiplierAt, regionCosts } from '../../src/core/map/move-cost'
 import { systemTokens } from '../../src/rules/system-modules'
 import type { MoveNotice } from '../../src/core/map/move-state'
@@ -60,27 +60,57 @@ describe('撞墙', () => {
     const r = sweep(blockers([wall('w', [300, 0, 300, 1000])]), { x: 290, y: 500 }, { x: 100, y: 500 }, 40)
     expect(r.by).toBeNull()
   })
-  it('随机墙图 2000 次：停下的地方不在墙里、路线不穿挡路的墙，和 Atlas 原函数一致', () => {
+  it('离墙 30 像素：越不过去；走开、沿墙走、走近都行；正压在线上两边都能走', () => {
+    const list = blockers([wall('w', [300, 0, 300, 1000])]), from = { x: 270, y: 500 }
+    const over = sweep(list, from, { x: 450, y: 500 }, 40)
+    expect([over.by?.id.startsWith('w'), over.at.x < 300]).toEqual([true, true])
+    for (const to of [{ x: 100, y: 500 }, { x: 270, y: 900 }, { x: 295, y: 500 }]) expect(sweep(list, from, to, 40).by).toBeNull()
+    for (const x of [150, 450]) expect(sweep(list, { x: 300, y: 500 }, { x, y: 500 }, 40).by).toBeNull()
+  })
+  it('随机起点 3000 次（一半贴着墙）：起点不在线上时，走过的直线不越过任何一面挡路墙；线上起点走不动也有出路', () => {
     let seed = 7
     const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647
-    for (let i = 0; i < 2000; i++) {
-      const walls = Array.from({ length: 6 }, (_, k) => wall(`r${k}`, [rnd() * 1000, rnd() * 1000, rnd() * 1000, rnd() * 1000].map(Math.round)))
-      const from = { x: rnd() * 1000, y: rnd() * 1000 }, to = { x: rnd() * 1000, y: rnd() * 1000 }, list = blockers(walls)
-      const r = sweep(list, from, to, 40)
-      const active = list.filter((b) => { const [x0, y0, x1, y1] = b.seg, dx = x1 - x0, dy = y1 - y0, t = Math.max(0, Math.min(1, ((from.x - x0) * dx + (from.y - y0) * dy) / (dx * dx + dy * dy))); return Math.hypot(from.x - x0 - dx * t, from.y - y0 - dy * t) >= 39.99 })
-      const atlas = moveWallsOf(active.map((b) => b.seg), 40)
-      expect(reaches(atlas, from, r.at)).toBe(true)
-      expect(r.by === null).toBe(reaches(atlas, from, to))
-      if (!r.by) expect(movePath(atlas, from, to).at(-1)).toEqual(to)
+    type P = { x: number; y: number }
+    const side = (a: P, b: P, p: P) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+    const dist = (p: P, [x0, y0, x1, y1]: number[]) => { const dx = x1! - x0!, dy = y1! - y0!, t = Math.max(0, Math.min(1, ((p.x - x0!) * dx + (p.y - y0!) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p.x - x0! - dx * t, p.y - y0! - dy * t) }
+    const crossed: string[] = [], stuck: string[] = []
+    for (let i = 0; i < 3000; i++) {
+      const list = blockers(Array.from({ length: 6 }, (_, k) => wall(`r${k}`, [rnd() * 600, rnd() * 600, rnd() * 600, rnd() * 600].map(Math.round))))
+      const [x0, y0, x1, y1] = list[0]!.seg, t = rnd(), len = Math.hypot(x1 - x0, y1 - y0) || 1, off = i % 3 === 0 ? 0 : 2 + rnd() * 36
+      const near = { x: x0 + (x1 - x0) * t - (y1 - y0) / len * off, y: y0 + (y1 - y0) * t + (x1 - x0) / len * off }
+      const from = i % 2 || i % 3 === 0 ? near : { x: rnd() * 600, y: rnd() * 600 }
+      const ends = i % 3 === 0 ? Array.from({ length: 16 }, (_, k) => ({ x: from.x + Math.cos(k * Math.PI / 8) * 50, y: from.y + Math.sin(k * Math.PI / 8) * 50 })) : [{ x: rnd() * 600, y: rnd() * 600 }]
+      const got = ends.map((to) => sweep(list, from, to, 40))
+      for (const r of got) for (const b of list) {
+        if (dist(from, b.seg) < 1) continue
+        const a = { x: b.seg[0], y: b.seg[1] }, c = { x: b.seg[2], y: b.seg[3] }
+        if (side(a, c, from) * side(a, c, r.at) < 0 && side(from, r.at, a) * side(from, r.at, c) < 0) crossed.push(`${i}`)
+      }
+      if (i % 3 === 0 && got.every((r) => Math.hypot(r.at.x - from.x, r.at.y - from.y) <= 1 && !r.by)) stuck.push(`${i}`)
+    }
+    expect([crossed, stuck]).toEqual([[], []])
+  })
+  it('关着的斜门，吸附关着连拖三次都过不去', async () => {
+    for (const lean of [3, 17, 25, 40, 61]) {
+      const t = await table([wall('door', [500 - lean, 0, 500 + lean, 1000], { door: 1 })], [pawn('p', 200, 447)])
+      for (let k = 0; k < 3; k++) await t.movement.moveTokens([{ id: 'p'.padEnd(16, '0'), points: [{ x: 800, y: 500 + lean }] }], { tactical: true, snap: false })
+      const [x, y] = t.at('p')
+      expect((x + 50) - (500 - lean + (2 * lean * (y + 50)) / 1000)).toBeLessThan(0)
     }
   })
-  it('墙、图、楼层没变时不重建', async () => {
+  it('离墙近时限知暗门也过不去', async () => {
+    const t = await table([wall('s', [500, 0, 500, 1000], { door: 2, ds: 1 })], [pawn('p', 420, 200)])
+    t.b.map.setSight('limited')
+    await t.go('p', 750, 250)
+    expect(t.at('p')[0] + 50).toBeLessThan(500)
+  })
+  it('墙、图、楼层、限知没变时不重建，改一面墙后重建', async () => {
     const t = await table(gate(), [pawn('p', 100, 200)])
     const first = t.movement.blockers
     await t.go('p', 150, 650)
-    expect(t.movement.blockers.length).toBe(first.length)
-    const same = t.movement.blockers
-    expect(t.movement.blockers).toBe(same)
+    expect(t.movement.blockers).toBe(first)
+    await t.movement.setDoor('door'.padEnd(16, '0'), 1)
+    expect(t.movement.blockers).not.toBe(first)
   })
 })
 
@@ -98,6 +128,20 @@ describe('步数', () => {
     const t = await table([], [pawn('big', 100, 100, { width: 2, height: 2 })], { regions: [{ _id: 'mud0000000000000', shapes: [{ type: 'rectangle', x: 500, y: 200, width: 100, height: 100 }], behaviors: [{ type: 'modifyMovementCost', system: { difficulties: { walk: 2 } } }] }] })
     const p = t.movement.plan('big'.padEnd(16, '0'), [{ x: 700, y: 200 }], { tactical: true, snap: true })!
     expect(p.cost!.extra).toBeGreaterThan(0)
+  })
+  it('导入区域倍率小于 1 照用；占地各格取最大', async () => {
+    const half = { regions: [{ _id: 'road000000000000', shapes: [{ type: 'rectangle', x: 0, y: 0, width: 1000, height: 100 }], behaviors: [{ type: 'modifyMovementCost', system: { difficulties: { walk: 0.5 } } }] }] }
+    const t = await table([], [pawn('p', 0, 0), pawn('big', 0, 0, { width: 2, height: 2 })], half)
+    const cost = (id: string, x: number, y: number) => t.movement.plan(id.padEnd(16, '0'), [{ x, y }], { tactical: true, snap: true })!.cost!
+    expect([cost('p', 450, 50).cells, cost('p', 450, 50).cost]).toEqual([4, 2])
+    expect(cost('big', 500, 100).extra).toBe(0)
+  })
+  it('地图单位不是尺：只写距离，不写步速、不变色', async () => {
+    for (const [units, label, band] of [['mi', '70 mi', null], ['feet', '70/30 尺 · 超步速', 'over'], ['英尺', '70/30 尺 · 超步速', 'over']] as const) {
+      const t = await table([], [pawn('p', 0, 0)], { grid: { type: 1, size: 100, distance: 10, units } })
+      const p = t.movement.plan('p'.padEnd(16, '0'), [{ x: 750, y: 50 }], { tactical: true, snap: true })!
+      expect([rulerOf(p, 'walk').label, p.band]).toEqual([label, band])
+    }
   })
 })
 

@@ -1,7 +1,7 @@
 // 拖棋子时画在图上的尺子、拐点键、手机上点着走的状态（P8-6B §3.3）。只管画面，不写数据。
 import { shallowRef } from 'vue'
 import type { Pt } from '../../../core/map/grid'
-import type { SpeedBand, MoveOption } from '../../../core/map/movement'
+import { isFeet, type SpeedBand, type MoveOption } from '../../../core/map/movement'
 import type { PathCost } from '../../../core/map/path-cost'
 
 export interface RulerLine { path: Pt[]; want: Pt; band: SpeedBand | null; blocked: boolean; label: string }
@@ -16,9 +16,9 @@ export const pathPick = shallowRef<{ id: string; points: Array<Pt & { up?: numbe
 interface Measured { path: Array<Pt & { up?: number }>; want: Pt; band: SpeedBand | null; by: unknown; distance: number | null; units: string; mode: MoveOption | null; cost: PathCost | null }
 /** 尺子上写什么。first = 体系的默认移动方式（它不写方式名）。 */
 export function rulerOf(p: Measured, first: string | undefined): RulerLine {
-  const unit = p.units === 'ft' ? '尺' : p.units
+  const feet = isFeet(p.units), unit = feet ? '尺' : p.units
   const words: string[] = []
-  if (p.distance !== null) words.push(p.mode ? `${p.mode.id === first ? '' : `${p.mode.label} `}${p.distance}/${p.mode.feet} ${unit}` : `${p.distance} ${unit}`)
+  if (p.distance !== null) words.push(p.mode && feet ? `${p.mode.id === first ? '' : `${p.mode.label} `}${p.distance}/${p.mode.feet} ${unit}` : `${p.distance} ${unit}`)
   if (p.band === 'dash') words.push('需疾走')
   if (p.band === 'over') words.push('超步速')
   if (p.cost && p.cost.extra > 0) words.push('含困难地形')

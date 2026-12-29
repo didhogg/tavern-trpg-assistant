@@ -6,7 +6,6 @@ import { bench } from '../helpers/map-bench'
 import { MAP_FLAG } from '../../src/core/map/data'
 import { allTokens, tokenFlags } from '../../src/core/map/token-data'
 import { followRoute, trailOf } from '../../src/core/map/party-follow'
-import { blockersOf, sweep } from '../../src/core/map/wall-collision'
 import { useAppStore } from '../../src/stores/app'
 import { useMapMovementStore } from '../../src/stores/map-movement'
 import { useMapTokensStore } from '../../src/stores/map-tokens'
@@ -79,17 +78,24 @@ describe('永远不卡死', () => {
     const last = t.b.toast.toasts.at(-1)!
     expect([last.message.includes('前方受阻'), JSON.stringify(t.b.toast.toasts.map((x) => [x.message, x.actions?.map((a) => a.label)])).includes('门')]).toEqual([true, false])
   })
-  it('随机墙图里从任意起点（含压在墙上）出发，总有方向走得开，或者直接过去', () => {
-    let seed = 11
-    const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647
-    for (let i = 0; i < 500; i++) {
-      const list = blockersOf(Array.from({ length: 5 }, (_, k) => wall(`r${k}`, [rnd() * 600, rnd() * 600, rnd() * 600, rnd() * 600].map(Math.round))), L1, false)
-      // 起点特意放在某面墙上
-      const on = list[0]!.seg, from = i % 2 ? { x: (on[0] + on[2]) / 2, y: (on[1] + on[3]) / 2 } : { x: rnd() * 600, y: rnd() * 600 }
-      const moved = Array.from({ length: 16 }, (_, k) => sweep(list, from, { x: from.x + Math.cos(k * Math.PI / 8) * 50, y: from.y + Math.sin(k * Math.PI / 8) * 50 }, 40)).some((r) => Math.hypot(r.at.x - from.x, r.at.y - from.y) > 1)
-      // 被几面墙紧紧围住时由 [直接过去] 兜底（上面两条）
-      expect(moved || list.length > 1).toBe(true)
-    }
+  it('被几面墙紧紧围住：走不动时给 [直接过去]，点了能动', async () => {
+    const t = await table([wall('n', [200, 230, 300, 230]), wall('s', [200, 270, 300, 270]), wall('w', [230, 200, 230, 300]), wall('e', [270, 200, 270, 300])])
+    await t.place()
+    const before = t.where('p2')
+    await go(t, 'p2', [{ x: 750, y: 750 }])
+    const last = t.b.toast.toasts.at(-1)!
+    expect(last.actions!.map((x: { label: string }) => x.label)).toContain('直接过去')
+    last.actions![0]!.run()
+    await vi.waitFor(() => expect(t.where('p2')).not.toEqual(before))
+    expect(t.where('p2')).toEqual([700, 700])
+  })
+  it('收拢的队伍贴着锁门也过不去', async () => {
+    const t = await table([wall('door', [500, 0, 500, 1000], { door: 1, ds: 2 })])
+    await t.place()
+    await t.tokens.foldTeam('party')
+    await t.movement.moveTeam('party', [{ x: 475, y: 250 }], { tactical: false, snap: false })
+    const p = t.movement.planTeam('party', [{ x: 750, y: 250 }], { tactical: true, snap: true })!
+    expect([p.by !== null, p.path.at(-1)!.x < 500]).toEqual([true, true])
   })
 })
 
@@ -149,6 +155,35 @@ describe('自动跟随', () => {
   })
 })
 
+describe('跟随该结束的都结束', () => {
+  const ready = async () => { const t = await table(); await t.place(); t.movement.follow = true; return t }
+  const said = (t: Awaited<ReturnType<typeof table>>) => t.b.toast.toasts.some((x) => x.message === '自动跟随已关')
+  it('领队用移到…换图', async () => {
+    const t = await ready()
+    t.b.map.open(B)
+    await t.movement.sendHere([{ scene: A, id: t.idOf('p1') }], { x: 450, y: 450 })
+    expect([t.movement.follow, said(t)]).toEqual([false, true])
+  })
+  it('领队换层', async () => {
+    const t = await ready()
+    ;(t.raw().scenes[0].levels as unknown[]).push({ _id: 'level00000000002', name: '二层' })
+    await t.movement.toLevel([t.idOf('p1')], 'level00000000002')
+    expect([t.movement.follow, said(t)]).toEqual([false, true])
+  })
+  it('单拖别的队员：提示一次', async () => {
+    const t = await ready()
+    await go(t, 'p2', [{ x: 950, y: 750 }])
+    expect([t.movement.follow, said(t)]).toEqual([false, true])
+  })
+  it('领队在原地走、队员换图：照跟', async () => {
+    const t = await ready()
+    await go(t, 'p1', [{ x: 150, y: 750 }])
+    t.b.map.open(B)
+    await t.movement.sendHere([{ scene: A, id: t.idOf('p3') }], { x: 450, y: 450 })
+    expect([t.movement.follow, said(t)]).toEqual([true, false])
+  })
+})
+
 describe('收拢的队伍给 6C 的账', () => {
   it('走一趟有账；撤销时写清撤的是哪一次', async () => {
     const t = await table()
@@ -183,6 +218,9 @@ describe('位置不分裂', () => {
       async () => { await t.tokens.placePerson(IDS[rnd(3)]!, at()) },
       async () => { await t.movement.moveTeam('party', [at()], { tactical: !!rnd(2), snap: true }) },
       async () => { await t.b.map.undoDraw() },
+      async () => { await t.b.map.redoDraw() },
+      async () => { const found = allTokens(t.raw()).filter((x) => !x.folded && tokenFlags(x.token).personId); const one = found[rnd(found.length || 1)]; if (one) await t.movement.sendHere([{ scene: one.scene, id: one.token._id }], at()) },
+      async () => { const found = allTokens(t.raw()).filter((x) => !x.folded && x.scene === t.b.map.current?._id && tokenFlags(x.token).personId); const one = found[rnd(found.length || 1)]; if (one) await t.movement.teleport([{ id: one.token._id, at: at() }]) },
     ]
     for (let i = 0; i < 500; i++) { await ops[rnd(ops.length)]!(); t.once() }
     expect(allTokens(t.raw()).length).toBeGreaterThan(0)
