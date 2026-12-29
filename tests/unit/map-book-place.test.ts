@@ -9,7 +9,7 @@ const cut = cutBook({ set: 's', prop: 'adventure', corpus: 'X', name: '书', dat
 const village = cut.noteOf.get('001')!, hall = cut.noteOf.get('002')!
 const source = (notes: Record<string, string> = {}) => ({ id: 'bk', reader: 'json', entry: 'X.book.json', deps: [], open: {}, uses: [{ as: 'notes' }], view: {}, name: 'X', batch: 'b', files: [{ hash: 'h', name: 'X.book.json', path: 'X.book.json', size: 1, mime: 'application/json', asset: 'a' }], notes })
 const pin = (area: string, notes: string[] = [], scene = 'S'): BookPin => ({ scene, layer: 'L', feature: `f${area}`, area, notes })
-const plan = (block: Record<string, unknown>, o: { full: boolean; pins: BookPin[]; fresh?: string[] }) => planBookPlace(block, { cut, full: o.full, pins: o.pins, newScenes: new Set(o.fresh ?? ['S']), source: 'bk' })
+const plan = (block: Record<string, unknown>, o: { full: boolean; pins: BookPin[]; fresh?: string[] }) => planBookPlace(block, { cut, full: o.full, pins: o.pins, maps: [], newScenes: new Set(o.fresh ?? ['S']), source: 'bk' })
 const ids = (p: ReturnType<typeof plan>) => p.notes.map((n) => n._id).sort()
 
 describe('书放进战役', () => {
@@ -47,5 +47,33 @@ describe('书放进战役', () => {
     expect(p.drop).toEqual(['old'])
     expect(p.attaches).toEqual([{ layer: 'L', feature: 'f002', notes: [hall] }])
     expect(plan({ journal: [shell(true)], sources: [source()] }, { full: true, pins: [pin('002', ['old'])], fresh: [] }).drop).toEqual([])
+  })
+})
+
+describe('整图说明（支线 BUG-3）：图直接在哪一节里，就把那一节挂到整张图上', () => {
+  const pages = [{ type: 'section', id: '000', name: '章', entries: [{ type: 'entries', id: '001', name: '巢穴', entries: ['总览', { type: 'gallery', images: [
+    { type: 'image', id: 'm1', imageType: 'map', href: { type: 'internal', path: 'a.webp' }, mapRegions: [{ area: '002' }] },
+    { type: 'image', imageType: 'mapPlayer', href: { type: 'internal', path: 'a-player.webp' } }] }, { type: 'entries', id: '002', name: '1 洞口', entries: ['洞口'] }] }] }]
+  const book = cutBook({ set: 's', prop: 'adventure', corpus: 'Y', name: '书', data: pages, contents: [{ name: '章', headers: ['巢穴'] }] })
+  const home = book.noteOf.get('001')!
+  const run = (block: Record<string, unknown>, maps: Array<{ map: string; scene: string }>, fresh: string[], full = false) => planBookPlace(block, { cut: book, full, pins: [], maps, newScenes: new Set(fresh), source: 'bk' })
+  const at = [{ map: 'm1', scene: 'S' }, { map: 'href:a-player.webp', scene: 'P' }]
+  const scenes = (s: Record<string, unknown> = {}) => ({ scenes: [{ _id: 'S', ...s }, { _id: 'P' }], sources: [source()] })
+
+  it('DM 版和玩家版都挂；只挑单张图时那一节的笔记也进来', () => {
+    const p = run(scenes(), at, ['S', 'P'])
+    expect(p.notes.map((n) => n._id)).toEqual([home])
+    expect(p.scenes).toEqual([{ scene: 'S', note: home }, { scene: 'P', note: home }])
+  })
+  it('已经有整图说明的不换；没有新放进来的图时不挂回去', () => {
+    expect(run(scenes({ journal: 'mine' }), at.slice(0, 1), ['S']).scenes).toEqual([])
+    const all = run({ sources: [source()] }, [], [], true)
+    const kept = run({ ...scenes(), journal: all.notes, folders: all.folders }, at, [], true)
+    expect(kept.scenes).toEqual([])
+    const linked = { ...scenes(), journal: all.notes, folders: all.folders, noteLinks: [{ note: 'mine', holder: { kind: 'scene', scene: 'S' } }] }
+    expect(run(linked, at.slice(0, 1), ['S']).scenes).toEqual([])
+  })
+  it('认不出这张图的一节 = 不挂', () => {
+    expect(run(scenes(), [{ map: 'other', scene: 'S' }], ['S']).scenes).toEqual([])
   })
 })

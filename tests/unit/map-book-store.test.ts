@@ -86,7 +86,9 @@ describe('带走再放回', () => {
     // 编号换过了：按图钉逐个比正文，再比全书正文一段不多一段不少
     const text = (r: Row, k: string): unknown => [r.pins[k]].flat().map((id: string) => r.notes[id].pages)
     for (const k of Object.keys(want.pins)) expect(text(got, k)).toEqual(text(want, k))
-    const all = (r: Row): string[] => Object.values(r.notes as Row).map((n: Row) => JSON.stringify([n.at, n.name, n.pages])).sort()
+    // 整图说明跟着包走；它指向没带走的笔记的链接按打包的老规矩记成“包外的”，这里认回原编号再比
+    const home = (s: string): string => s.replace(/ext%3A[^|}"\\]+/g, (m) => JSON.parse(decodeURIComponent(decodeURIComponent(m).slice(4)))[3])
+    const all = (r: Row): string[] => Object.values(r.notes as Row).map((n: Row) => home(JSON.stringify([n.at, n.name, n.pages]))).sort()
     expect(all(got)).toEqual(all(want))
   }, 30_000)
 })

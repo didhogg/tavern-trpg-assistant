@@ -251,7 +251,8 @@ export function swapIn(before: unknown, after: unknown, pairs: ReadonlyArray<rea
     if (targets.has(id)) {
       const old = oldScenes.get(id)!, neu = keepPartyTokens(old, byId.get(freshOf.get(id)!)!, party)
       const { parent: _p, ...flags } = mine(neu), up = mine(old).parent
-      return [{ ...neu, name: old.name, folder: old.folder, sort: old.sort, flags: { ...(neu.flags as Row), [MAP_FLAG]: { ...flags, ...(up ? { parent: up } : {}) } } }]
+      const whole = old.journal ? { journal: old.journal, journalEntryPage: old.journalEntryPage ?? null } : {}
+      return [{ ...neu, ...whole, name: old.name, folder: old.folder, sort: old.sort, flags: { ...(neu.flags as Row), [MAP_FLAG]: { ...flags, ...(up ? { parent: up } : {}) } } }]
     }
     return pairs.some(([f]) => f === id) ? [] : [loose.includes(id) ? { ...s, folder: null } : s]
   })

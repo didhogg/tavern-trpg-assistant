@@ -35,7 +35,8 @@ describe.skipIf(!existsSync(HOME))('真书：分次和一次一样', () => {
     for (const [child, ups] of o.unsure) {
       const holder = { kind: 'scene', scene: byKey.get(child)! } as const, links = effectScope().run(() => useLinks(() => holder))!; await new Promise((r) => setTimeout(r, 0))
       const seen = new Set(links.items.value.flatMap((i) => { const k = parseKey(i.key); return k?.kind === 'feature' ? [layer.get(k.layer)] : [] }))
-      expect([...seen].sort()).toEqual(ups.map((u) => byKey.get(u)).sort())
+      // 整图说明里提到的别处地点也会列出来，所以只要求上级图都在
+      expect([...seen]).toEqual(expect.arrayContaining(ups.map((u) => byKey.get(u))))
       expect((b.map.scenes.find((s) => s._id === holder.scene) as Row).flags['trpg-assistant'].parent).toBeUndefined()
     }
   }, 60_000)

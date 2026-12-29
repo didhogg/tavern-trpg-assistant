@@ -97,14 +97,17 @@ export function linksOf(h: HolderRef, ctx: LinksCtx): LinkItem[] {
   }
   // 别处的笔记提到了这里
   for (const x of ctx.mentioners(h)) {
-    const key = noteAt(x.note, x.page), entries = mine.has(key) ? null : ctx.entries(x.note, x.page)
-    if (!entries || !ctx.visible(key)) continue
+    const key = noteAt(x.note, x.page), held = mine.has(key), entries = ctx.entries(x.note, x.page)
+    if (!entries || (!held && !ctx.visible(key))) continue
     const is = (raw: string): boolean => { const k = real(raw, x.note); return !!k && wholeKey(k) === me }, hits = mentionKeys(entries).filter(is)
     if (!hits.length) continue
-    const i = at(key)
-    i.back = true
-    for (const k of hits) { const info = parseKey(real(k, x.note)!); here(i, info ? spotOf(info as TargetRef) : null) }
-    say(i, x.note, x.page, quotesIn(entries, is))
+    // 已经挂在这里的那篇不再当“提到这里的”列一遍
+    if (!held) {
+      const i = at(key)
+      i.back = true
+      for (const k of hits) { const info = parseKey(real(k, x.note)!); here(i, info ? spotOf(info as TargetRef) : null) }
+      say(i, x.note, x.page, quotesIn(entries, is))
+    }
     // 书把这张图印在某一处的正文里：那一处所在的图也列出来（上级图不止一张、没有自动接的，在这里找得到）
     if (h.kind === 'scene' && hits.some((k) => k.startsWith('tag:mapimg|'))) for (const p of ctx.spotsOf?.(x.note) ?? []) if (p.scene !== h.scene && ctx.visible(p.key)) say(at(p.key), x.note, x.page, quotesIn(entries, is))
   }

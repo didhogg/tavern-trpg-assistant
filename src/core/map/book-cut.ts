@@ -1,5 +1,6 @@
 // 一本书的正文按目录切成笔记（纯函数）：书目列的、区块指着的小节各一篇；有正文又有小节 = 带下级的一篇；只有小节 = 文件夹。
 //   每篇编号只由「哪套资料、哪本书、哪一节」算出来，同一节永远是同一篇；标题同名的很多，不按标题算。
+import { authorMapKey } from '../../library/map-identity'
 import { headingText, readerToc, type TocNode } from '../../library/reader-content'
 
 type Row = Record<string, unknown>
@@ -15,6 +16,8 @@ export interface BookCut {
   notes: CutNote[]
   /** 正文里的小节编号 → 装着它的那一篇（图钉照它挂）。 */
   noteOf: Map<string, string>
+  /** 库里的地图编号 → 正文里直接装着那张图的那一篇（整张图的说明）。 */
+  mapNote: Map<string, string>
   /** 书目写了、正文里没有的。 */
   missing: string[]
 }
@@ -71,7 +74,7 @@ export function cutBook(book: BookInput): BookCut {
   const areas = areasOf(book.data), toc = readerToc(book.data, book.contents as Parameters<typeof readerToc>[1])
   const key = (kind: string, at: string): string => stableId(`${book.set}|${book.prop}|${book.corpus}|${kind}|${at}`)
   const top = key('f', '')
-  const out: BookCut = { top, folders: [{ id: top, name: plainName(book.name) || book.corpus, parent: null, sort: 0 }], notes: [], noteOf: new Map(), missing: toc.missing.map((m) => m.name) }
+  const out: BookCut = { top, folders: [{ id: top, name: plainName(book.name) || book.corpus, parent: null, sort: 0 }], notes: [], noteOf: new Map(), mapNote: new Map(), missing: toc.missing.map((m) => m.name) }
   const usedKeys = new Set<string>()
 
   toc.chapters.forEach((chapter, ix) => {
@@ -107,6 +110,8 @@ export function cutBook(book: BookInput): BookCut {
         if (Array.isArray(v)) return v.flatMap((x, i) => (cut.has(x) ? take(x, `${path}.${i}`) : [carry(x, `${path}.${i}`)]))
         if (!object(v)) return v
         if (typeof v.id === 'string') ids.push(v.id)
+        const map = v.type === 'image' ? authorMapKey(v) : null
+        if (map && !out.mapNote.has(map)) out.mapNote.set(map, note)
         return Object.fromEntries(Object.entries(v).map(([k, x]) => {
           if (!cut.has(x)) return [k, carry(x, `${path}.${k}`)]
           const lines = take(x, `${path}.${k}`)
@@ -133,5 +138,6 @@ export function cutBook(book: BookInput): BookCut {
   // 指着只当文件夹的那一节（没有那一篇）的编号不留
   const made = new Set(out.notes.map((n) => n.id))
   for (const [id, n] of out.noteOf) if (!made.has(n)) out.noteOf.delete(id)
+  for (const [id, n] of out.mapNote) if (!made.has(n)) out.mapNote.delete(id)
   return out
 }

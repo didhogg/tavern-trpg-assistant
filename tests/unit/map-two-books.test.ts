@@ -64,19 +64,19 @@ describe('出处记录跟着图走', () => {
     expect(noteBooks(moved.sources as never).get(landed)).toEqual(A)
     const target = installDocs({}, moved)
     const pin: BookPin = { scene: String(moved.scene._id), layer: 'L', feature: 'f', area: '001', notes: [] }
-    const plan = planBookPlace(target, { cut, full: true, pins: [pin], newScenes: new Set([pin.scene]), source: 'bk2' })
+    const plan = planBookPlace(target, { cut, full: true, pins: [pin], maps: [], newScenes: new Set([pin.scene]), source: 'bk2' })
     expect(plan.notes.map((x) => x._id)).not.toContain(village)
     expect(plan.attaches).toEqual([{ layer: 'L', feature: 'f', notes: [landed] }])
   })
   it('带过去以后再导整本：补的篇放回带来的那个文件夹，不另起同名的', () => {
     const more = [{ type: 'section', id: '000', name: '章', entries: [{ type: 'entries', id: '001', name: '村', entries: ['村子', { type: 'image', mapRegions: [{ area: '001' }, { area: '002' }, { area: '003' }] }, { type: 'entries', id: '002', name: '堂', entries: ['堂里'] }] }, { type: 'entries', id: '003', name: '井', entries: ['井里'] }] }]
     const big = cutBook({ set: 'cn', prop: 'adventure', corpus: 'AA', name: '书', data: more, contents: [{ name: '章', headers: ['村', '井'] }] })
-    const once = planBookPlace({ sources: [] }, { cut: big, full: true, pins: [], newScenes: new Set(), source: 'bk' }), path = (fs: Array<Record<string, unknown>>, id: unknown): string => { const f = fs.find((x) => x._id === id); return f ? `${path(fs, f.folder)}/${String(f.name)}` : '' }
+    const once = planBookPlace({ sources: [] }, { cut: big, full: true, pins: [], maps: [], newScenes: new Set(), source: 'bk' }), path = (fs: Array<Record<string, unknown>>, id: unknown): string => { const f = fs.find((x) => x._id === id); return f ? `${path(fs, f.folder)}/${String(f.name)}` : '' }
     for (const kept of ['002', '003', '001']) {
-      const id = big.noteOf.get(kept)!, part = planBookPlace({ sources: [] }, { cut: big, full: false, pins: [{ scene: 'S', layer: 'L', feature: 'f', area: kept, notes: [] }], newScenes: new Set(['S']), source: 'bk' })
+      const id = big.noteOf.get(kept)!, part = planBookPlace({ sources: [] }, { cut: big, full: false, pins: [{ scene: 'S', layer: 'L', feature: 'f', area: kept, notes: [] }], maps: [], newScenes: new Set(['S']), source: 'bk' })
       const re = (x: unknown): string | null => (x ? `n-${String(x)}` : null)
       const here = { folders: part.folders.map((f) => ({ ...f, _id: re(f._id), folder: re(f.folder) })), journal: part.notes.map((n) => ({ ...n, _id: re(n._id), folder: re(n.folder) })), sources: [bookSource({ [editKey('journal', id)]: re(id)! })] }
-      const p = planBookPlace(here, { cut: big, full: true, pins: [], newScenes: new Set(), source: 'bk2' }), all = [...here.folders, ...p.folders], moved = new Map(p.moves.map((m) => [m.note, m.folder]))
+      const p = planBookPlace(here, { cut: big, full: true, pins: [], maps: [], newScenes: new Set(), source: 'bk2' }), all = [...here.folders, ...p.folders], moved = new Map(p.moves.map((m) => [m.note, m.folder]))
       const got = [...here.journal, ...p.notes].map((n) => `${path(all, moved.get(String(n._id)) ?? n.folder)}/${String((n as { name?: unknown }).name)}`).sort()
       expect(got).toEqual(once.notes.map((n) => `${path(once.folders, n.folder)}/${String(n.name)}`).sort())
       expect(all.filter((f) => !f.folder)).toHaveLength(1)

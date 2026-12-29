@@ -770,7 +770,7 @@ export function useMapNotes(d: MapNotesDeps) {
 
   /** 这本书的正文还有没有要写的（只算不写）：都齐了 = 不用动存档。 */
   function bookDue(cut: BookCut, opts: { full: boolean; pins: readonly BookPin[] }): boolean {
-    const p = planBookPlace(rawMap(), { cut, ...opts, newScenes: new Set(), source: '' })
+    const p = planBookPlace(rawMap(), { cut, ...opts, maps: [], newScenes: new Set(), source: '' })
     return [p.folders, p.notes, p.moves, p.attaches, p.drop, p.record].some((x) => x.length)
   }
   /** 把切好的书放进笔记：缺的建上、图钉挂上、哪一节变成哪篇记在来源上，一次写完。pins = 这个战役里这本书的全部图钉。 */
@@ -790,6 +790,8 @@ export function useMapNotes(d: MapNotesDeps) {
       const journal = [...(Array.isArray(b.journal) ? b.journal as Row[] : []).filter((n) => !gone.has(String(n._id))).map((n) => (move.has(String(n._id)) ? { ...n, folder: move.get(String(n._id)), sort: 0 } : n)), ...notes]
       b = { ...b, folders: [...(Array.isArray(b.folders) ? b.folders as unknown[] : []), ...folders], journal }
       for (const a of plan.attaches) b = setFeatureProps(b, a.layer, [a.feature], { note: a.notes.length ? a.notes : undefined }) as Row
+      const whole = new Map(plan.scenes.map((x) => [x.scene, x.note]))
+      if (whole.size) b = { ...b, scenes: (b.scenes as Row[]).map((s) => (whole.has(String(s._id)) ? { ...s, journal: whole.get(String(s._id)), journalEntryPage: null } : s)) }
       return setSourceNotes(b, [...plan.record, ...opts.maps.map((m) => ({ source: opts.source, key: editKey('map', m.map), value: m.scene }))]) as Row
     })
     const missing = cut.missing.length ? [`书目里写了、正文里没有的小节 ${cut.missing.length} 个：${cut.missing.slice(0, 5).join('、')}${cut.missing.length > 5 ? ' 等' : ''}`] : []
