@@ -25,6 +25,7 @@ import { writeAsk, writePress } from '../map-write'
 import { useMapTools } from '../tools'
 import { createSheet } from './sheet'
 import { draggable, pinned, Z, type Pointer, type Stage } from './stage'
+import { doorAt, doorLayer } from './door-layer'
 
 export const PIN_W = 28, PIN_H = 36
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -155,13 +156,15 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   // ───────── 输入 ─────────
   const touch = (e: Pointer): boolean => e.originalEvent.pointerType === 'touch'
   // 右键、长按：点到谁就给谁写，或者在这个位置写（稿 §3.2.1）。点到谁和单击问的是同一份
+  const doors = doorLayer(stage)
+  const door = (p: Pt, finger: boolean) => doorAt(map.sceneObjects.paint, p.x, p.y, scale(), finger)
   const press = writePress(stage.host, {
     free: () => !!map.current && !tools.active && !tools.placing && !map.local?.ui.picking && !picks.on.value && !map.guide?.pick && !dragging,
     ask: (e, finger) => {
       const p = stage.fromScreen(stage.rel(e)), { stack, order } = hitsAt(map, p, scale(), finger)
-      map.closeOverlap()
-      const token = order[0]?.id.startsWith('tokens:') ? order[0].id.slice(7) : undefined
-      writeAsk.value = { x: e.clientX, y: e.clientY, on: writeOn(order, cardKeys(order, overlapTier(stack))), at: { scene: map.current!._id, x: Math.round(p.x), y: Math.round(p.y) }, ...(token ? { token } : {}) }
+      map.closeOverlap(); doors.close()
+      const token = order[0]?.id.startsWith('tokens:') ? order[0].id.slice(7) : undefined, gate = door(p, finger)?.id
+      writeAsk.value = { x: e.clientX, y: e.clientY, on: writeOn(order, cardKeys(order, overlapTier(stack))), at: { scene: map.current!._id, x: Math.round(p.x), y: Math.round(p.y) }, ...(token ? { token } : {}), ...(gate ? { door: gate } : {}) }
     },
   })
   /** 同一处接着点：面和线一个一个往大里换。 */
@@ -177,6 +180,10 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       settle(s.point, s.at, '放置')
       return
     }
+    // 点门标 = 开关门（贴着门的棋子不挡它）；Alt + 点照旧当普通点选
+    doors.close()
+    const gate = e.originalEvent.altKey ? null : door(p, touch(e))
+    if (gate) { map.closeOverlap(); if (!second) doors.tap(gate); return }
     // 多选着棋子：点棋子加减，点别处取消多选
     if (tokens.multi.length) {
       const top = hitsAt(map, p, k, touch(e)).order[0]
@@ -208,6 +215,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   }
   function onDouble(e: Pointer): void {
     if (tools.active === 'measure' || tools.active === 'draw' || map.local?.ui.picking || picks.on.value) return
+    if (!tools.active && door(stage.pointOf(e), touch(e))) return // 连点门不放大
     // 双击棋子 = 点右栏的第一个主按钮（打开人物卡 / 资料卡）
     if (!tools.active) {
       const top = hitsAt(map, stage.pointOf(e), scale(), touch(e)).order[0]
@@ -227,7 +235,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     const e = e0 as Pointer
     if (e.dragging || dragging) return
     const p = stage.pointOf(e), picking = map.local?.ui.picking && !map.pickRequest && !tools.active
-    point(!tools.active && !map.local?.ui.picking ? hitMarker(map.pickItems, p, scale(), touch(e))?.key ?? null : null)
+    point(!tools.active && !map.local?.ui.picking ? door(p, touch(e))?.key ?? hitMarker(map.pickItems, p, scale(), touch(e))?.key ?? null : null)
     showSnap(picking ? candidate(p, e.originalEvent.altKey).at : undefined)
   }
   const onLeave = (): void => { if (!dragging) showSnap(); point(null) }
@@ -244,7 +252,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     watch(() => map.selected, (s) => { if (s && s.kind !== 'party') map.fadeRing = false })
   })
   return { destroy() {
-    press.off(); writeAsk.value = null; scope.stop(); offs.forEach((f) => f()); stage.map.un('pointermove', onMove); stage.host.removeEventListener('pointerleave', onLeave)
+    press.off(); doors.destroy(); writeAsk.value = null; scope.stop(); offs.forEach((f) => f()); stage.map.un('pointermove', onMove); stage.host.removeEventListener('pointerleave', onLeave)
     offZoom(); for (const who of [...folded.keys()]) dropTeam(who)
     pin?.remove(); pin = null; hoverRow.snap = null; hoverRow.cv = null; ring.destroy(); root.classList.remove('is-placing', 'is-placing-pick')
   } }

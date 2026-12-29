@@ -17,6 +17,7 @@ import { levelPicture, sceneRectOf, sceneTilesOf, type SceneTile } from './scene
 import { foregroundElevation } from './tile-edit'
 import { currentVersionOf, shownBackgroundOf } from './versions'
 import type { LevelData } from './data'
+import { asSeen, blockedSide, WALL_SUB_NAMES, wallKind, wallProps, wallSub, type WallSub } from './wall-props'
 
 type Row = Record<string, unknown>
 const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -73,7 +74,11 @@ export interface ViewItem {
   /** 灯关着。 */
   off?: boolean
   /** 墙的小类。 */
-  kind?: 'plain' | 'terrain' | 'oneway'
+  kind?: WallSub
+  /** 门的状态（只看原始 ds，和有没有门扇图无关）。 */
+  doorState?: 0 | 1 | 2
+  /** 单向墙挡哪一侧（单位向量）。 */
+  blockedSide?: { x: number; y: number }
   /** 灯、声的照亮 / 传声半径（画布像素）。 */
   radius?: number
   bright?: number
@@ -163,7 +168,7 @@ function lightingOf(s: Row, level: Row | undefined, version: string | null, limi
   const out: SceneLightingFacts = { width: 0, height: 0, cell: 100, unit: 5, darkness, baked: own?.baked === true, global: g ? { bright: g.bright === true, min: num(range.min), max: num(range.max, 1) } : null, walls: [], lights: [], zones: [] }
   for (const t of here) {
     const doc = t.doc!
-    if (t.collection === 'walls' && t.shape.type === 'segment') out.walls.push({ id: t.id, c: t.shape.c, doc })
+    if (t.collection === 'walls' && t.shape.type === 'segment') out.walls.push({ id: t.id, c: t.shape.c, doc: asSeen(doc, limited) })
     else if (t.collection === 'lights' && t.shape.type === 'point') {
       const config = isRow(doc.config) ? doc.config : {}, when = isRow(config.darkness) ? config.darkness : {}
       if (!switchedOff(doc) && darkness >= num(when.min) && darkness <= num(when.max, 1) && Math.max(num(config.dim), num(config.bright)) > 0) out.lights.push({ id: t.id, x: t.shape.x, y: t.shape.y, doc })
@@ -215,13 +220,7 @@ export function upgradeMarks(marks: ReadonlySet<string>, scene: string): Readonl
   return next
 }
 
-/** 墙按现有字段认种类：暗门、门、窗（不是门、视线「近距」30；「远距」40 不算）、其余是墙。 */
-export function wallKind(w: Row): 'secret' | 'door' | 'window' | 'wall' {
-  if (w.door === 2) return 'secret'
-  if (w.door === 1) return 'door'
-  return w.sight === 30 ? 'window' : 'wall'
-}
-const wallSub = (w: Row): 'plain' | 'terrain' | 'oneway' => (num(w.dir) ? 'oneway' : [w.move, w.sight, w.light, w.sound].includes(10) ? 'terrain' : 'plain')
+export { wallKind }
 
 const toPoints = (ring: ReadonlyArray<ReadonlyArray<number>>, x: (v: unknown) => number, y: (v: unknown) => number): Array<[number, number]> => ring.map((p) => [x(p[0]), y(p[1])])
 const colour = (v: unknown, d: string): string => (typeof v === 'string' && v ? v : d)
@@ -298,18 +297,16 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
     }
   }
 
-  for (const w of docs('walls')) {
-    if (!Array.isArray(w.c)) continue
-    add('walls', w, own(w).secret === true, () => {
-      const [x0, y0, x1, y1] = w.c as number[]
-      let kind = wallKind(w)
-      // 限知下暗门就是一段墙：分类、名字、计数都并进墙里，看不出来
-      if (limited && kind === 'secret') kind = 'wall'
-      const sub = kind === 'wall' ? wallSub(w) : undefined
-      const label = kind === 'door' ? '门' : kind === 'window' ? '窗' : kind === 'secret' ? '暗门' : sub === 'oneway' ? '单向墙' : sub === 'terrain' ? '地形墙' : '普通墙'
-      const anim = isRow(w.animation) ? w.animation : {}
-      const door = (kind === 'door' || kind === 'secret') && str(anim.texture) ? { src: str(anim.texture), door: { type: str(anim.type) || 'swing', direction: num(anim.direction, 1), flip: anim.flip === true, open: w.ds === 1 } } : undefined
-      return { doc: w, category: kind, name: numbered(label), shape: { type: 'segment', c: [X(x0), Y(y0), X(x1), Y(y1)] }, ...(sub ? { kind: sub } : {}), ...(door ? { art: door } : {}) }
+  for (const raw of docs('walls')) {
+    if (!Array.isArray(raw.c)) continue
+    add('walls', raw, own(raw).secret === true, () => {
+      // 限知下暗门就是一段普通墙：分类、名字、计数、门标、详情都看不出来（wall-props.ts）
+      const w = asSeen(raw, limited), [x0, y0, x1, y1] = w.c as number[]
+      const kind = wallKind(w), sub = kind === 'wall' ? wallSub(w) : undefined, side = blockedSide(w)
+      const label = kind === 'door' ? '门' : kind === 'window' ? '窗' : kind === 'secret' ? '暗门' : WALL_SUB_NAMES[sub!]
+      const anim = isRow(w.animation) ? w.animation : {}, gate = kind === 'door' || kind === 'secret'
+      const door = gate && str(anim.texture) ? { src: str(anim.texture), door: { type: str(anim.type) || 'swing', direction: num(anim.direction, 1), flip: anim.flip === true, open: w.ds === 1 } } : undefined
+      return { doc: w, category: kind, name: numbered(label), shape: { type: 'segment', c: [X(x0), Y(y0), X(x1), Y(y1)] }, ...(sub ? { kind: sub } : {}), ...(gate ? { doorState: wallProps(w).ds } : {}), ...(side ? { blockedSide: side } : {}), ...(door ? { art: door } : {}) }
     })
   }
   for (const l of docs('lights')) add('lights', l, own(l).secret === true, () => {

@@ -1390,3 +1390,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-teamtok__ring[data-many] .mn-tk__face { border: 1px solid var(--surface); font-size: 28cqh; }
 .mn-teamtok__count { position: absolute; right: -4px; bottom: -4px; min-width: 16px; padding: 0 3px; box-sizing: border-box; border-radius: var(--r-pill); background: var(--primary); color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
 .mn-teamtok__name { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; border-radius: var(--r-pill); background: rgb(var(--shadow-rgb) / 72%); color: #fff; font-size: var(--fs-xs); pointer-events: none; }
+/* 锁着的门点一下：门上方的小气泡（P8-6B） */
+.mn-door-bubble { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 8px; white-space: nowrap; border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text); box-shadow: var(--shadow-2); font-size: var(--fs-sm); transform: translate(-50%, -100%); }
+.mn-door-bubble > span { display: inline-flex; align-items: center; gap: 4px; }

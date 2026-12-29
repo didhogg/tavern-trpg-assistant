@@ -2,6 +2,7 @@
 // 坐标一律是插件画布坐标（= 场景坐标减底图左上角）；box = 棋子外框左上角 + 宽高（格数）+ 官方六角外形编号。
 // 只看真实占地：贴图放大、旋转、镜像都不改它。
 import { cellAt, cellBox, cellCenter, cellSizeOf, gridOrigin, isHex, type Cell, type GridSpec, type Pt } from './grid'
+import { blocksMove, onLevel, wallSegment } from './wall-props'
 
 export interface TokenBox { x: number; y: number; width: number; height: number; /** 官方 TOKEN_SHAPES：0/1 椭圆、2/3 梯形、4/5 矩形。 */ shape?: number }
 export interface Bounds { width: number; height: number }
@@ -97,11 +98,9 @@ const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.i
 export function staticBlockingWalls(scene: unknown, levelId: string | null, offset: Pt = { x: 0, y: 0 }): Segment[] {
   if (!isRow(scene) || !Array.isArray(scene.walls)) return []
   return (scene.walls as unknown[]).flatMap((w): Segment[] => {
-    if (!isRow(w) || !Array.isArray(w.c) || w.c.length !== 4 || !w.c.every((n) => typeof n === 'number' && Number.isFinite(n))) return []
-    if (levelId && Array.isArray(w.levels) && w.levels.length && !w.levels.includes(levelId)) return []
-    if ((w.move ?? 20) !== 20 || (Number(w.door) > 0 && w.ds === 1)) return []
-    const [a, b, c, d] = w.c as number[]
-    return [{ c: [a! - offset.x, b! - offset.y, c! - offset.x, d! - offset.y] }]
+    if (!isRow(w) || !onLevel(w, levelId) || !blocksMove(w)) return []
+    const c = wallSegment(w)
+    return c ? [{ c: [c[0] - offset.x, c[1] - offset.y, c[2] - offset.x, c[3] - offset.y] }] : []
   })
 }
 

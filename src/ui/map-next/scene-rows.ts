@@ -4,11 +4,12 @@ import { centreOf, VIEW_CATEGORIES, withCategory, withItem, type ViewCategory, t
 import { useMapStore } from '../../stores/map'
 import type { TreeRow } from '../kit/tree/types'
 import { useMapNav } from './nav'
+import { WALL_SUB_NAMES } from '../../core/map/wall-props'
 
 export interface ObjRow { category: ViewCategory; /** 整类（或墙的一小类）的这些件。 */ all: ViewItem[]; /** 单件。 */ item?: ViewItem; /** 墙的小类只能整组勾单件。 */ sub?: boolean }
 export type SceneRow = TreeRow & { obj?: ObjRow; tri?: 'on' | 'off' | 'mixed' }
 
-const WALL_SUBS = [['plain', '普通墙'], ['terrain', '地形墙'], ['oneway', '单向墙']] as const
+const WALL_SUBS = (['plain', 'terrain', 'oneway', 'ethereal'] as const).map((id) => [id, WALL_SUB_NAMES[id]] as const)
 export const catKey = (c: string): string => `objcat:${c}`
 const subKey = (s: string): string => `objsub:${s}`
 const state = (rows: readonly ViewItem[]): 'on' | 'off' | 'mixed' => (rows.every((r) => r.checked) ? 'on' : rows.some((r) => r.checked) ? 'mixed' : 'off')

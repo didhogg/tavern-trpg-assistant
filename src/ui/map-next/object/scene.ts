@@ -12,6 +12,7 @@ import { currentVersionOf } from '../../../core/map/versions'
 import { centreOf, VIEW_CATEGORIES, type ViewItem } from '../../../core/map/scene-view'
 import { useMapStore } from '../../../stores/map'
 import type { DetailRow, ObjectModel } from './object-model'
+import { asSeen } from '../../../core/map/wall-props'
 
 type Row = Record<string, unknown>
 const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -49,15 +50,17 @@ const yes = (v: unknown): string => (typeof v === 'boolean' ? (v ? '是' : '否'
 const amount = (v: unknown, unit = ''): string => (typeof v === 'number' && Number.isFinite(v) ? `${v}${unit ? ` ${unit}` : ''}` : '')
 const animationOf = (v: unknown): string => (isRow(v) && typeof v.type === 'string' && v.type ? [v.type, typeof v.speed === 'number' ? `速度 ${v.speed}` : '', typeof v.intensity === 'number' ? `强度 ${v.intensity}` : ''].filter(Boolean).join(' · ') : '')
 
-function rowsOf(item: ViewItem, raw: Row): DetailRow[] {
+function rowsOf(item: ViewItem, doc: Row): DetailRow[] {
   const map = useMapStore(), out: DetailRow[] = []
+  // 限知下的暗门在详情里也只是一面普通墙
+  const raw = item.collection === 'walls' ? asSeen(doc, map.local?.sight === 'limited') : doc
   const add = (k: string, label: string, value: string, note = ''): void => { if (value) out.push({ key: k, label, value, ...(note ? { note } : {}) }) }
   const unit = unitOf((map.current as unknown as Row | undefined)?.grid)
   const levels = Array.isArray(raw.levels) ? raw.levels : typeof raw.level === 'string' ? [raw.level] : []
   const names = (map.current?.levels ?? []) as Array<{ _id: string; name?: string }>
   add('level', '楼层', levels.length ? levels.map((l) => names.find((x) => x._id === l)?.name ?? '不存在的楼层').join('、') : '每层都有')
   if (item.collection === 'walls') {
-    if (item.category === 'door' || item.category === 'secret') add('state', '状态', raw.ds === 1 ? '开着' : raw.ds === 2 ? '锁着' : '关着', '这个阶段不能开关')
+    if (item.category === 'door' || item.category === 'secret') add('state', '状态', raw.ds === 1 ? '开着' : raw.ds === 2 ? '锁着' : '关着', '在地图上点门开关')
     for (const [k, label] of [['move', '移动'], ['sight', '视线'], ['light', '光'], ['sound', '声音']] as const) if (typeof raw[k] === 'number') add(k, `挡${label}`, BLOCK[raw[k] as number] ?? String(raw[k]))
     if (Number(raw.dir)) add('dir', '方向', raw.dir === 1 ? '单向（左）' : '单向（右）')
     const threshold = isRow(raw.threshold) ? raw.threshold : {}
