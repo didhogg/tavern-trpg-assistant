@@ -14,7 +14,9 @@ import { tokenKey } from '../../../stores/status-service'
 import Icon from '../../kit/Icon.vue'
 import { openStatusPicker } from '../../person/status-open'
 import TokenHp from './TokenHp.vue'
-import { pathPick } from './ruler'
+import { heightOpen, pathPick } from './ruler'
+import HeightControl from './HeightControl.vue'
+import HeightRuler from './HeightRuler.vue'
 import { useTokenStatus } from './use-token-status'
 
 /** pane = 放在右栏里那一份（多选用），不带收起。 */
@@ -38,6 +40,8 @@ const hp = computed(() => (one.value ? tokens.hpOf(one.value.token) : null))
 const summary = computed(() => (one.value ? [hp.value ? `HP ${hp.value.value}/${hp.value.max}` : '', marks.value.map((r) => r.name).join('、')].filter(Boolean).join(' · ') : ''))
 const ro = computed(() => map.readOnly)
 const sendOpen = ref(false)
+const heightWord = computed(() => { if (many.value) return '高度'; const t = one.value?.token; if (!t) return '高度'; const v = movement.aboveOf(t); return v ? `${v} 尺` : '地面' })
+watch(() => ids.value.join(), () => { heightOpen.value = false })
 /** 战役里的图按地图列表的顺序和层级全列出来，多层图每层一行。 */
 const targets = computed(() => (sendOpen.value ? flattenTree(buildTree(map.scenes, map.campaignOrder)).flatMap(({ scene, depth }) => {
   const levels = levelsOf(scene)
@@ -93,6 +97,17 @@ function close(): void { if (many.value) tokens.clearMulti(); else map.clearSele
         <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
           <PopoverContent class="mn-tkbench__pop mn-tkbench__modes" side="top" :side-offset="6" :collision-padding="8" data-testid="token-bench-move-pop">
             <button v-for="o in modes" :key="o.id" type="button" class="trpg-btn trpg-btn--small" :class="{ 'trpg-btn--primary': o.id === mode.id }" :aria-pressed="o.id === mode.id" :disabled="ro" :data-testid="`token-mode-${o.id}`" @click="modeOpen = false; movement.setMode(ids, o.id)"><Icon :name="o.icon" :size="14" />{{ o.label }} {{ o.feet }} 尺</button>
+          </PopoverContent>
+        </PopoverPortal>
+      </PopoverRoot>
+      <PopoverRoot v-if="ids.length" v-model:open="heightOpen">
+        <PopoverTrigger as-child>
+          <button type="button" class="mn-tkbtn" :aria-label="`高度 ${heightWord}`" title="高度" data-testid="token-bench-height"><Icon name="elevation" :size="18" /><span>{{ heightWord }}</span></button>
+        </PopoverTrigger>
+        <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
+          <PopoverContent class="mn-tkbench__pop" side="top" :side-offset="6" :collision-padding="8" data-testid="token-bench-height-pop">
+            <HeightControl :ids="ids" />
+            <HeightRuler :ids="ids" />
           </PopoverContent>
         </PopoverPortal>
       </PopoverRoot>

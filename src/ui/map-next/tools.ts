@@ -1,5 +1,8 @@
 // 地图工具中枢（设计 D02 / D03 / D03-M3）：当前工具、三个工具的内存状态、零弹窗退出与 2 秒轻提示、快捷键、可用性。
 // 只管状态与动作；画布上怎么画在 canvas/，药丸 / 工作台是组件。队伍锁拖：工具激活 = map.local.ui.tool 非空，store 的 movePosition 直接拒绝。
+import { groundOf } from '../../core/map/elevation'
+import { hitObjects } from '../../core/map/scene-view'
+import { useMapTokensStore } from '../../stores/map-tokens'
 import { walkKey } from './token/keyboard-walk'
 import { deleteAsking } from './delete-asking'
 import type { TargetRef } from '../../core/map/refs'
@@ -104,7 +107,13 @@ export const useMapTools = defineStore('map-tools', () => {
   function setMeasureSnap(v: MSnap): void { if (v !== 'free' && !snapAvail.value) { toast.push('info', SNAP_NEED_GRID); return } mSnap.value = v }
   function mSnapPt(p: Pt): Pt { const g = gridOn.value; return mSnapEff.value === 'free' || !g ? p : snapToGrid(g, p, mSnapEff.value) }
   const mLive = computed<Pt[]>(() => (!mDone.value && hover.value && mPts.value.length ? [...mPts.value, hover.value] : mPts.value))
-  const mText = computed(() => measureText(mLive.value, gridOn.value, sceneW.value, mDist.value))
+  /** 这一点压在哪枚棋子上，取它的高度；没压着 = 这一层地面。 */
+  function heightAt(p: Pt): number {
+    const hit = hitObjects(map.sceneObjects.paint.filter((i) => i.collection === 'tokens'), p.x, p.y, 0)[0]
+    const token = hit && map.current ? useMapTokensStore().spot(map.current._id, hit.id)?.token : null
+    return token ? Number(token.elevation ?? 0) : groundOf(map.current, map.level?._id)
+  }
+  const mText = computed(() => measureText(mLive.value, gridOn.value, sceneW.value, mDist.value, mLive.value.length > 1 ? { from: heightAt(mLive.value[0]!), to: heightAt(mLive.value.at(-1)!) } : null))
   /** 正在打点（还没定格）：顶栏换成 [↶][↷] [取消][结束●]。12-18：直线 / 折线合并成一把尺子——点 A 再点 B 立刻出读数，继续点就累加，双击 / Enter / [结束] 定格。 */
   const mPending = computed(() => active.value === 'measure' && mPts.value.length > 0 && !mDone.value)
   /** 已量出的段数（定格后 = 点数 − 1；打点中不含跟着鼠标的那一段）。 */

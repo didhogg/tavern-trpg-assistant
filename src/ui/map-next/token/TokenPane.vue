@@ -1,5 +1,7 @@
 <script setup lang="ts">
 // 右栏里的一枚棋子（P8-6A 设计稿 §5.4②）：底部快捷栏能做的这里全能做。没有的数据不占行。
+import HeightControl from './HeightControl.vue'
+import HeightRuler from './HeightRuler.vue'
 import { ownImage } from '../../../core/map/token-look'
 import { artLocked } from '../../../core/map/facing'
 import { computed, ref } from 'vue'
@@ -48,6 +50,7 @@ const kind = computed(() => {
   return '棋子'
 })
 const ro = computed(() => map.readOnly)
+const showRuler = ref(false)
 const movement = useMapMovementStore()
 const modes = computed(() => (token.value ? movement.optionsOf(token.value) : []))
 const mode = computed(() => (token.value ? movement.modeOf(token.value) : null))
@@ -140,6 +143,8 @@ const origin = computed(() => String((token.value?._stats as { compendiumSource?
     <HeldPane v-if="heldTab" class="ob-body" :held="held" :page="heldTab" />
     <div v-else-if="tab === 'control'" class="ob-body mn-tk__body" role="tabpanel">
       <p v-if="ac !== null || speed || mode" class="mn-tk__block mn-tk__stats"><span v-if="ac !== null">护甲 <b>{{ ac }}</b></span><label v-if="modes.length > 1">速度 <select class="trpg-input mn-tk__speed" :value="mode?.id" :disabled="ro" aria-label="移动方式" data-testid="token-speed" @change="movement.setMode([id], ($event.target as HTMLSelectElement).value)"><option v-for="o in modes" :key="o.id" :value="o.id">{{ o.label }} {{ o.feet }} 尺</option></select></label><span v-else-if="mode" data-testid="token-speed">速度 <b>{{ mode.label }} {{ mode.feet }} 尺</b></span><span v-else-if="speed">速度 <b>{{ speed }}</b></span></p>
+      <HeightControl :ids="[id]" @ruler="showRuler = !showRuler" />
+      <HeightRuler v-if="showRuler" :ids="[id]" />
       <div class="mn-tk__block"><TokenHp :scene="scene" :id="id" /></div>
       <div class="mn-tk__block">
         <p v-if="status.error.value" class="mn-tk-muted" role="alert">状态没读出来：{{ status.error.value }}</p>

@@ -7,43 +7,50 @@ export interface PathCost { /** 走过的格数（按对角线规则）。 */ ce
 const UNIT = { type: 'square' as const, size: 1 }
 
 /**
- * points = 棋子中心依次经过的点。multiplierAt = 中心在那一点时脚下的倍率（整个占地取最大由调用方管）。
- * surcharge = 这种方式没有专门速度：每格多花一格。
+ * 一段立体距离的格数（指令 §3.1⑦）。a、b = 平面两个方向的格数（六角格时 a = 平面步数、b = 0），c = 高度格数；
+ * walked = 这条路前面已经攒的“斜步数”（5-10-5 跨拐点接着数，照官方 SquareGrid._measurePath 的 ALTERNATING_1）。
  */
-export function pathCost(grid: GridSpec, points: readonly Pt[], rule: DiagonalRule, multiplierAt: (p: Pt) => number, surcharge = false): PathCost {
-  let cells = 0, extra = 0
-  if (isHex(grid)) {
-    const step = cellSizeOf(grid) / 4
-    let last = points[0] ? cellAt(grid, points[0]) : null
-    for (let k = 1; k < points.length; k++) {
-      const a = points[k - 1]!, b = points[k]!, n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step))
+export function spaceCells(a: number, b: number, c: number, rule: DiagonalRule, walked = 0): { cells: number; walked: number } {
+  if (rule === 'euclidean') return { cells: Math.hypot(a, b, c), walked }
+  const [x, y, z] = [Math.abs(a), Math.abs(b), Math.abs(c)].sort((m, n) => n - m) as [number, number, number]
+  if (rule === 'equidistant') return { cells: x, walked }
+  const next = walked + y + z / 2
+  return { cells: x + Math.floor(next / 2 + 1e-9) - Math.floor(walked / 2 + 1e-9), walked: next }
+}
+/**
+ * points = 棋子中心依次经过的点。multiplierAt = 中心在那一点时脚下的倍率（整个占地取最大由调用方管）。
+ * surcharge = 这种方式没有专门速度：每格多花一格。heights = 每个点的高度（格），不给 = 一直不变。
+ */
+export function pathCost(grid: GridSpec, points: readonly Pt[], rule: DiagonalRule, multiplierAt: (p: Pt) => number, surcharge = false, heights: readonly number[] = []): PathCost {
+  let cells = 0, extra = 0, walked = 0
+  const hex = isHex(grid), size = cellSizeOf(grid)
+  let last = hex && points[0] ? cellAt(grid, points[0]) : null
+  for (let k = 1; k < points.length; k++) {
+    const a = points[k - 1]!, b = points[k]!, up = (heights[k] ?? 0) - (heights[k - 1] ?? 0)
+    const along = (t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
+    /** 这一段脚下经过的各点的倍率。 */
+    const under: number[] = []
+    let planar: number[]
+    if (hex) {
+      const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (size / 4)))
       for (let s = 1; s <= n; s++) {
-        const c = cellAt(grid, { x: a.x + (b.x - a.x) * s / n, y: a.y + (b.y - a.y) * s / n })
+        const c = cellAt(grid, along(s / n))
         if (last && c.i === last.i && c.j === last.j) continue
         last = c
-        cells += 1
-        extra += multiplierAt(cellCenter(grid, c)) - 1
+        under.push(multiplierAt(cellCenter(grid, c)))
       }
+      planar = [under.length, 0]
+    } else {
+      const from = cellAt(grid, a), to = cellAt(grid, b)
+      planar = [Math.abs(to.j - from.j), Math.abs(to.i - from.i)]
+      const steps = Math.max(planar[0]!, planar[1]!)
+      for (let s = 1; s <= steps; s++) under.push(multiplierAt(along(s / steps)))
     }
-  } else {
-    const walked = points.map((p) => { const c = cellAt(grid, p); return { x: c.j, y: c.i } })
-    let before = 0, diagonals = 0
-    for (let k = 1; k < walked.length; k++) {
-      const a = walked[k - 1]!, b = walked[k]!, dx = b.x - a.x, dy = b.y - a.y, steps = Math.max(Math.abs(dx), Math.abs(dy))
-      const total = pathLengthInCells(UNIT, walked.slice(0, k + 1), rule), share = total - before
-      before = total
-      if (!steps) continue
-      let at = a
-      for (let s = 1; s <= steps; s++) {
-        const next = { x: a.x + Math.round(dx * s / steps), y: a.y + Math.round(dy * s / steps) }, diagonal = next.x !== at.x && next.y !== at.y
-        const one = rule === 'alternating' ? (diagonal && diagonals % 2 === 1 ? 2 : 1) : share / steps
-        if (diagonal) diagonals++
-        at = next
-        const from = points[k - 1]!, to = points[k]!
-        extra += one * (multiplierAt({ x: from.x + (to.x - from.x) * s / steps, y: from.y + (to.y - from.y) * s / steps }) - 1)
-      }
-    }
-    cells = before
+    const r = spaceCells(planar[0]!, planar[1]!, up, rule, walked)
+    walked = r.walked
+    cells += r.cells
+    if (under.length) extra += r.cells * (under.reduce((n, m) => n + m - 1, 0) / under.length)
+    else if (r.cells) extra += r.cells * (multiplierAt(b) - 1)
   }
   return { cells, cost: cells + extra + (surcharge ? cells : 0), extra }
 }

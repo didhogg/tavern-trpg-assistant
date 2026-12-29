@@ -17,7 +17,7 @@ import { isFeatureHidden } from '../core/map/layer-draw'
 import { terrainMultiplierAt } from '../core/map/move-cost'
 import { chosenMove, moveOptions, speedBand, type MoveOption, type SpeedBand } from '../core/map/movement'
 import { blockersOf, bodyRadius, clearTo, sweep, type Blocker } from '../core/map/wall-collision'
-import { pathCost, type DiagonalRule, type PathCost } from '../core/map/path-cost'
+import { pathCost, spaceCells, type DiagonalRule, type PathCost } from '../core/map/path-cost'
 import { followRoute, trailOf } from '../core/map/party-follow'
 import { cellCenter, gridOf, type GridSpec } from '../core/map/grid'
 import { occupiedCells, tokenFootprint } from '../core/map/space-place'
@@ -191,23 +191,25 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   }
 
   /** 沿着这些点走：撞上就停在墙前（能吸到格子就吸到格子上）。 */
-  function walk(from: Pt, targets: readonly Pt[], box: Box, snap: boolean): { path: Pt[]; by: Blocker | null } {
+  function walk(from: Way, targets: readonly Way[], box: Box, snap: boolean): { path: Way[]; by: Blocker | null } {
     const radius = bodyRadius(sizeOfBox(box)), path = [from]
     for (const to of targets) {
       const start = path.at(-1)!, r = sweep(blockers.value, start, to, radius)
       if (!r.by) { path.push(to); continue }
       const cell = snap ? centreOfDrop(r.at, box, true) : r.at
       const stop = clearTo(blockers.value, start, cell, radius) ? cell : r.at
-      if (Math.hypot(stop.x - start.x, stop.y - start.y) > 0.5) path.push(stop)
+      if (Math.hypot(stop.x - start.x, stop.y - start.y) > 0.5) path.push({ x: stop.x, y: stop.y, ...(to.up ? { up: to.up } : {}) })
       return { path, by: r.by }
     }
     return { path, by: null }
   }
 
+  /** 路上的一点；up = 走到这里时比起步高了多少（地图单位）。 */
+  type Way = Pt & { up?: number }
   interface PlanCore {
-    path: Pt[]
+    path: Way[]
     /** 松手时想去的地方（[直接过去] 用）。 */
-    want: Pt
+    want: Way
     cost: PathCost | null
     mode: MoveOption | null
     /** 花掉的尺数（地图单位）。没网格 = null。 */
@@ -217,21 +219,21 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     by: Blocker | null
   }
   type Plan = PlanCore & { subject: MoveSubject; token: TokenDoc; box: Box }
-  function measure(path: readonly Pt[], box: Box, mode: MoveOption | null): Pick<PlanCore, 'cost' | 'distance' | 'units' | 'band'> {
+  function measure(path: readonly Way[], box: Box, mode: MoveOption | null): Pick<PlanCore, 'cost' | 'distance' | 'units' | 'band'> {
     const g = map.gridOn
     if (!g) return { cost: null, distance: null, units: '', band: null }
-    const cost = pathCost(g, path, diagonals.value, multiplier(g, box, mode), mode?.surcharge ?? false), distance = Math.round(cost.cost * g.distance * 10) / 10
+    const cost = pathCost(g, path, diagonals.value, multiplier(g, box, mode), mode?.surcharge ?? false, path.map((p) => (p.up ?? 0) / (g.distance || 5))), distance = Math.round(cost.cost * g.distance * 10) / 10
     return { cost, distance, units: g.units, band: mode ? speedBand(distance, mode.feet) : null }
   }
   /**
    * 一枚棋子按这些点走会怎样（只算不写）。points = 拐点 + 落点（画布坐标的中心）。
    * tactical = 墙和关着的门挡路、算步数；free = 随便放（不撞墙、不算步速）。
    */
-  function plan(id: string, points: readonly Pt[], opts: { tactical: boolean; snap: boolean }): Plan | null {
+  function plan(id: string, points: readonly Way[], opts: { tactical: boolean; snap: boolean }): Plan | null {
     const token = here(id)
     if (!token || !points.length) return null
     const box = boxOf(token), from = tokenCentre(map.current, token), mode = modeOf(token)
-    const want = centreOfDrop(points.at(-1)!, box, opts.snap)
+    const up = points.at(-1)!.up ?? 0, want: Way = { ...centreOfDrop(points.at(-1)!, box, opts.snap), ...(up ? { up } : {}) }
     if (!opts.tactical) return { subject: subjectOf(token), token, box, path: [from, want], want, mode, cost: null, distance: null, units: '', band: null, by: null }
     const r = walk(from, [...points.slice(0, -1), want], box, opts.snap)
     return { subject: subjectOf(token), token, box, path: r.path, want, mode, ...measure(r.path, box, mode), by: r.by }
@@ -278,9 +280,9 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   const spotAt = (at: Pt, elevation: number) => ({ sceneId: map.current!._id, levelId: levelId(), at, elevation })
 
   function actorOf(p: Plan): MoveActorResult {
-    const end = p.path.at(-1)!, elevation = Number(p.token.elevation ?? 0)
+    const end = p.path.at(-1)!, elevation = Number(p.token.elevation ?? 0), after = elevation + (end.up ?? 0)
     return {
-      subject: p.subject, from: spotAt(p.path[0]!, elevation), to: spotAt(end, elevation), path: [...p.path], cells: p.cost?.cells ?? 0, cost: p.cost?.cost ?? 0, difficultExtra: p.cost?.extra ?? 0,
+      subject: p.subject, from: spotAt({ x: p.path[0]!.x, y: p.path[0]!.y }, elevation), to: spotAt({ x: end.x, y: end.y }, after), path: p.path.map((w) => ({ x: w.x, y: w.y })), cells: p.cost?.cells ?? 0, cost: p.cost?.cost ?? 0, difficultExtra: p.cost?.extra ?? 0,
       ...(p.mode ? { mode: p.mode.id } : {}), ...(p.by ? { blocked: blockedOf(p.by) } : {}),
     }
   }
@@ -301,13 +303,13 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     if (!scene) return null
     if (map.readOnly) { toast.error('这个窗口只能查看，不能移动棋子'); return null }
     const frame = sceneRectOf(scene as never)
-    const moved = plans.filter((p) => p.path.length > 1 && Math.hypot(p.path.at(-1)!.x - p.path[0]!.x, p.path.at(-1)!.y - p.path[0]!.y) > 0.5)
+    const moved = plans.filter((p) => p.path.length > 1 && (!!p.path.at(-1)!.up || Math.hypot(p.path.at(-1)!.x - p.path[0]!.x, p.path.at(-1)!.y - p.path[0]!.y) > 0.5))
     const behind = lagged.length ? { text: `${lagged.map((p) => tokens.nameOf(p.token)).join('、')}没跟上`, actions: [{ label: '叫过来', run: () => void teleport(lagged.map((p) => ({ id: (p.subject as { tokenId: string }).tokenId, at: p.want }))) }] } : null
     const stopped = behind ?? exits(plans.filter((p) => p.by))
     if (!moved.length) { if (stopped) toast.push('info', stopped.text, { actions: stopped.actions, ms: 8000 }); return null }
     const changes = moved.map((p) => {
       const end = p.path.at(-1)!, f = sizeOfBox(p.box)
-      return { scene: scene._id, id: p.token._id, token: { ...p.token, x: Math.round(end.x - f.width / 2 + frame.x), y: Math.round(end.y - f.height / 2 + frame.y) } }
+      return { scene: scene._id, id: p.token._id, token: { ...p.token, x: Math.round(end.x - f.width / 2 + frame.x), y: Math.round(end.y - f.height / 2 + frame.y), ...(end.up ? { elevation: Number(p.token.elevation ?? 0) + end.up } : {}) } }
     })
     const result: MoveResult = { id: ++serial, intent, actors: moved.map(actorOf) }
     const mark = map.undoMark()
@@ -321,12 +323,12 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     return result
   }
   /** 直接过去 / 传送：不撞墙、不记步数，账里只有终点。 */
-  function teleport(list: ReadonlyArray<{ id: string; at: Pt }>): Promise<MoveResult | null> {
+  function teleport(list: ReadonlyArray<{ id: string; at: Way }>): Promise<MoveResult | null> {
     const plans = list.flatMap(({ id, at }) => { const p = plan(id, [at], { tactical: false, snap: true }); return p ? [{ ...p, path: [p.path[0]!, p.want] }] : [] })
     return commitPlans(plans, 'teleport')
   }
   /** 拖一枚或几枚到落点：几枚各走各的、各自停。 */
-  function moveTokens(list: ReadonlyArray<{ id: string; points: readonly Pt[] }>, opts: { tactical: boolean; snap: boolean }): Promise<MoveResult | null> {
+  function moveTokens(list: ReadonlyArray<{ id: string; points: readonly Way[] }>, opts: { tactical: boolean; snap: boolean }): Promise<MoveResult | null> {
     const plans = list.flatMap((x) => plan(x.id, x.points, opts) ?? []), intent = opts.tactical ? 'move' : 'place'
     // 单独挪领队 = 带着队走；单独挪别的队员 = 这次跟随到此为止
     if (follow.value && plans.length === 1) {
@@ -365,6 +367,55 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     lastMove.value = result
     notify({ kind: 'move', move: result })
     if (stopped) map.undoToast(stopped.text, mark, { actions: stopped.actions })
+  }
+
+  // ───────── 高度（指令 §3.1） ─────────
+  /** 升降一步 = 地图一格的距离；没网格的图按 5。 */
+  const heightStep = computed(() => map.gridOn?.distance || 5)
+  const groundHere = (t: TokenDoc): number => groundOf(map.current, typeof t.level === 'string' ? t.level : levelId())
+  /** 离这一层地面多高。 */
+  const aboveOf = (t: TokenDoc): number => Number(t.elevation ?? 0) - groundHere(t)
+  /**
+   * 改高度：几枚一次写、一步撤销；锁着的不动。merge = 连着按键、点 ±、滚轮时并成一步。
+   * 原地升降也算一次移动（按移动方式算步数）。
+   */
+  async function setElevations(ids: readonly string[], next: (token: TokenDoc) => number, merge = true): Promise<boolean> {
+    const scene = map.current
+    if (!scene || map.readOnly) return false
+    const found = ids.flatMap((id) => { const t = here(id); return t && t.locked !== true ? [t] : [] })
+    const changed = found.flatMap((token) => { const to = Math.round(next(token) * 100) / 100; return Number.isFinite(to) && to !== Number(token.elevation ?? 0) ? [{ token, to }] : [] })
+    if (!changed.length) return false
+    const g = map.gridOn
+    const actors = changed.map(({ token, to }): MoveActorResult => {
+      const at = tokenCentre(scene, token), from = Number(token.elevation ?? 0), mode = modeOf(token)
+      const cells = g ? spaceCells(0, 0, (to - from) / (g.distance || 5), diagonals.value).cells : 0
+      return { subject: subjectOf(token), from: spotAt(at, from), to: spotAt(at, to), path: [at], cells, cost: cells * (mode?.surcharge ? 2 : 1), difficultExtra: 0, ...(mode ? { mode: mode.id } : {}) }
+    })
+    const mark = map.undoMark()
+    quiet = true
+    try { await map.writeTokens(changed.map(({ token, to }) => ({ scene: scene._id, id: token._id, token: { ...token, elevation: to } }))) } catch (e) { toast.error(`没改成：${said(e)}`); return false } finally { quiet = false; seen = signature() }
+    if (merge) map.mergeSteps(mark, `elevation:${scene._id}:${[...ids].sort().join()}`)
+    const result: MoveResult = { id: ++serial, intent: style.value === 'tactical' ? 'move' : 'place', actors }
+    const step = map.undoMark()
+    if (step && step !== mark) moveOfStep.set(step, result)
+    lastMove.value = result
+    notify({ kind: 'move', move: result })
+    return true
+  }
+  const rise = (ids: readonly string[], feet: number): Promise<boolean> => setElevations(ids, (t) => Number(t.elevation ?? 0) + feet)
+  /** 设成离地这么高；0 = 落地。 */
+  const setAbove = (ids: readonly string[], above: number): Promise<boolean> => setElevations(ids, (t) => groundHere(t) + above, false)
+
+  /** 只换楼层、绝对高度不变（高度尺里“已经到上一层的高度”那一步）。 */
+  async function toLevel(ids: readonly string[], level: string): Promise<boolean> {
+    const scene = map.current
+    const found = ids.flatMap((id) => { const t = here(id); return t && t.locked !== true ? [t] : [] })
+    if (!scene || !found.length || map.readOnly) return false
+    const mark = map.undoMark()
+    try { await map.writeTokens(found.map((token) => ({ scene: scene._id, id: token._id, token: { ...token, level } }))) } catch (e) { toast.error(`没移动成：${said(e)}`); return false }
+    map.openLevel(level)
+    map.undoToast('换到上一层了', mark)
+    return true
   }
 
   // ───────── 移到别的层或别的图（§3.3 第 5 条） ─────────
@@ -457,6 +508,6 @@ export const useMapMovementStore = defineStore('map-movement', () => {
 
   return {
     terrain, setDoor, wallById, walls, drawWalls, cut, moveCorner, removeWall, setKind, flip, setBlock,
-    follow, leading, followPlans, movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, sendHere, teleport, commitPlans, lastMove, onNotice, observers, sightWalls,
+    follow, leading, followPlans, movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, sendHere, heightStep, aboveOf, setElevations, rise, setAbove, toLevel, teleport, commitPlans, lastMove, onNotice, observers, sightWalls,
   }
 })

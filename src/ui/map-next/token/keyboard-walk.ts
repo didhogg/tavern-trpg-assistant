@@ -5,7 +5,7 @@ import { useMapStore } from '../../../stores/map'
 import { useMapMovementStore } from '../../../stores/map-movement'
 import { useMapTokensStore } from '../../../stores/map-tokens'
 import { armed, stageNow } from './placing'
-import { pathPick } from './ruler'
+import { pathPick, rulers } from './ruler'
 
 type Target = { kind: 'tokens'; ids: string[] } | { kind: 'party'; who: string }
 
@@ -40,9 +40,30 @@ function keepInView(at: Pt): void {
   if (p.x < w * 0.15 || p.x > w * 0.85 || p.y < h * 0.15 || p.y > h * 0.85) useMapStore().focusOn(at)
 }
 
+let hint: ReturnType<typeof setTimeout> | undefined
+/** E / Q 原地升降：棋子旁短暂写一下现在多高，免得误触没发现。 */
+async function riseKey(ids: string[], feet: number): Promise<void> {
+  const map = useMapStore(), movement = useMapMovementStore(), tokens = useMapTokensStore()
+  if (!(await movement.rise(ids, feet))) return
+  const token = tokens.spot(map.current!._id, ids[0]!)?.token
+  if (!token) return
+  const at = tokens.centreOf(map.current!._id, token), above = movement.aboveOf(token), unit = map.gridOn?.units === 'ft' || !map.gridOn ? '尺' : map.gridOn.units
+  const label = above ? `${above > 0 ? '升到' : '降到'} ${Math.abs(above)} ${unit}` : '回到地面'
+  rulers.value = [{ path: [at], want: at, band: null, blocked: false, label }]
+  clearTimeout(hint)
+  hint = setTimeout(() => { rulers.value = [] }, 1400)
+}
+
 let chain: Promise<unknown> = Promise.resolve(), waiting = 0
 /** 返回 true = 这个键归走格。 */
 export function walkKey(e: KeyboardEvent): boolean {
+  if ((e.code === 'KeyE' || e.code === 'KeyQ') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const target = walkTarget()
+    if (target?.kind !== 'tokens') return false
+    const feet = (e.shiftKey ? 1 : useMapMovementStore().heightStep) * (e.code === 'KeyE' ? 1 : -1)
+    chain = chain.then(() => riseKey(target.ids, feet))
+    return true
+  }
   const dir = DIRS[e.code]
   if (!dir || e.ctrlKey || e.metaKey || !walkTarget()) return false
   // 按住不放时最多排一步，松手就停

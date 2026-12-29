@@ -8,10 +8,12 @@ export interface RulerLine { path: Pt[]; want: Pt; band: SpeedBand | null; block
 export const rulers = shallowRef<readonly RulerLine[]>([])
 /** 正在拖棋子或队伍：这时右键是打拐点，不出菜单。 */
 export const draggingToken = shallowRef(false)
+/** 高度尺开着没有（下栏按钮和画布角标开的是同一个）。 */
+export const heightOpen = shallowRef(false)
 /** 手机上点底栏 [移动] 以后：点地图选落点，可以加路点。null = 没在选。 */
-export const pathPick = shallowRef<{ id: string; points: Pt[]; target: Pt | null } | null>(null)
+export const pathPick = shallowRef<{ id: string; points: Array<Pt & { up?: number }>; target: Pt | null; /** 终点比现在高多少。 */ up?: number } | null>(null)
 
-interface Measured { path: Pt[]; want: Pt; band: SpeedBand | null; by: unknown; distance: number | null; units: string; mode: MoveOption | null; cost: PathCost | null }
+interface Measured { path: Array<Pt & { up?: number }>; want: Pt; band: SpeedBand | null; by: unknown; distance: number | null; units: string; mode: MoveOption | null; cost: PathCost | null }
 /** 尺子上写什么。first = 体系的默认移动方式（它不写方式名）。 */
 export function rulerOf(p: Measured, first: string | undefined): RulerLine {
   const unit = p.units === 'ft' ? '尺' : p.units
@@ -20,6 +22,8 @@ export function rulerOf(p: Measured, first: string | undefined): RulerLine {
   if (p.band === 'dash') words.push('需疾走')
   if (p.band === 'over') words.push('超步速')
   if (p.cost && p.cost.extra > 0) words.push('含困难地形')
+  const up = p.path.at(-1)?.up ?? 0
+  if (up) words.push(`${up > 0 ? '升' : '降'} ${Math.abs(up)}`)
   return { path: p.path, want: p.want, band: p.band, blocked: !!p.by, label: words.join(' · ') }
 }
 
@@ -27,11 +31,12 @@ export function rulerOf(p: Measured, first: string | undefined): RulerLine {
  * 拖的过程中的拐点键：空格或右键打一个、退格删一个。返回摘掉监听的函数。
  * 右键在左键按着时不发 pointerdown，只能从 pointermove 的 buttons 里看。
  */
-export function dragKeys(point: () => void, back: () => void): () => void {
+export function dragKeys(point: () => void, back: () => void, rise?: (dir: 1 | -1, fine: boolean) => void): () => void {
   let held = false
   const key = (e: KeyboardEvent): void => {
     if (e.code === 'Space') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) point() }
     else if (e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); back() }
+    else if (rise && (e.code === 'KeyE' || e.code === 'KeyQ') && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); rise(e.code === 'KeyE' ? 1 : -1, e.shiftKey) }
   }
   const button = (e: PointerEvent): void => { const down = (e.buttons & 2) !== 0; if (down && !held) point(); held = down }
   const menu = (e: Event): void => { e.preventDefault(); e.stopPropagation() }

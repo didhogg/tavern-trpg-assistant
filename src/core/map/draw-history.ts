@@ -52,6 +52,24 @@ export function pushStep(h: DrawHistory, step: DrawStep, max = MAX_STEPS): DrawH
   while (past.length > max) past.shift()
   return { past, future: [] }
 }
+/** 连着按同一类键要并成一步：停了这么久就另算。 */
+export const MERGE_MS = 1000
+export interface MergeMark { key: string; at: number }
+const sameTarget = (a: DrawStep, b: DrawStep): boolean => JSON.stringify(a.target) === JSON.stringify(b.target)
+/**
+ * 把刚记下的那一步并进前一步（指令 §3.1⑥：连着按 E / Q、点 ±、滚轮）。
+ * 只有前后两步改的是同一批东西、同一个 key、间隔不到 MERGE_MS，且中间没记过别的步才并；并出来的 before 取前一步的。
+ */
+export function mergeLast(h: DrawHistory, prev: { step: DrawStep; mark: MergeMark } | null, mark: MergeMark): DrawHistory {
+  const last = h.past.at(-1), before = h.past.at(-2)
+  if (!prev || !last || before !== prev.step || prev.mark.key !== mark.key || mark.at - prev.mark.at >= MERGE_MS) return h
+  const flat = (s: DrawStep): DrawStep[] => (s.target.type === 'group' ? s.parts ?? [] : [s])
+  const a = flat(before), b = flat(last)
+  if (a.length !== b.length || !a.every((x) => b.some((y) => sameTarget(x, y)))) return h
+  const parts = a.map((x) => ({ ...b.find((y) => sameTarget(x, y))!, before: x.before }))
+  const step: DrawStep = parts.length === 1 ? parts[0]! : { ...last, parts }
+  return { past: [...h.past.slice(0, -2), step], future: h.future }
+}
 /** 撤销：交回要换回的原样（target + before）和新历史。 */
 export function undoStep(h: DrawHistory, max = MAX_STEPS): { step: DrawStep; history: DrawHistory } | null {
   const step = h.past[h.past.length - 1]

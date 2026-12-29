@@ -8,3 +8,12 @@ export function groundOf(scene: unknown, levelId: string | null | undefined): nu
 }
 /** 换层时保留离地高度。 */
 export const carried = (elevation: unknown, from: number, to: number): number => (Number(elevation) || 0) - from + to
+/** 画布角标上写的：高于地面 ↑15，低于 ↓10，在地面不写。 */
+export const badgeText = (above: number): string => (above > 0 ? `↑${above}` : above < 0 ? `↓${-above}` : '')
+/** 高度数字框（照官方 token HUD）：纯数字 = 设成它；+10 / -5 = 在现在基础上加减；=-5 = 设成负数。认不出 = null（框里还原）。 */
+export function readHeight(text: string, now: number): number | null {
+  const t = text.trim().replace(/−/g, '-')
+  if (!/^(=-?|[+-])?\d+(\.\d+)?$/.test(t)) return null
+  if (t.startsWith('=')) return Number(t.slice(1))
+  return /^[+-]/.test(t) ? now + Number(t) : Number(t)
+}

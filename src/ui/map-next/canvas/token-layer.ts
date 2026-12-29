@@ -15,7 +15,8 @@ import { useMapTools } from '../tools'
 import { tokenLabels, tokenMarks, turning } from '../token/labels'
 import { armed, stageNow } from '../token/placing'
 import { pinned, type Stage } from './stage'
-import { dragKeys, pathPick, rulerOf, rulers } from '../token/ruler'
+import { dragKeys, heightOpen, pathPick, rulerOf, rulers } from '../token/ruler'
+import { badgeText } from '../../../core/map/elevation'
 
 type Rect = { x: number; y: number; width: number; height: number; rotation: number }
 const rectOf = (i: ViewItem): Rect => i.shape as Rect
@@ -70,6 +71,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       label.hidden = !name
       m.el.classList.toggle('is-plain', !framed)
       const found = map.current ? tokens.spot(map.current._id, i.id) : null, hp = found ? tokens.hpOf(found.token) : null
+      altitude(m.el, i, r)
       const bar = m.el.querySelector('.mn-tok__hp') as HTMLElement
       bar.hidden = !hp || !showBar
       if (hp) { const w = hpShares(hp); (bar.firstElementChild as HTMLElement).style.width = `${w.value}%`; (bar.lastElementChild as HTMLElement).style.width = `${w.temp}%` }
@@ -104,7 +106,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   // ───────── 拖动和旋转 ─────────
   let stop: (() => void) | null = null
   /** 按住以后跟着指针走；超过 4 像素才算拖。 */
-  function follow(down: PointerEvent, move: (e: PointerEvent) => void, done: (e: PointerEvent, commit: boolean) => void, keys?: { point(e: PointerEvent): void; back(): void }): void {
+  function follow(down: PointerEvent, move: (e: PointerEvent) => void, done: (e: PointerEvent, commit: boolean) => void, keys?: { point(e: PointerEvent): void; back(): void; rise(feet: number): void }): void {
     stop?.()
     const from = stage.rel(down)
     let on = false
@@ -113,7 +115,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       if (e.pointerId !== down.pointerId) return
       const q = stage.rel(e)
       if (!on && Math.hypot(q.x - from.x, q.y - from.y) < 4) return
-      if (!on && keys) off = dragKeys(() => { if (last) { keys.point(last); move(last); sync() } }, () => { if (last) { keys.back(); move(last); sync() } })
+      if (!on && keys) off = dragKeys(() => { if (last) { keys.point(last); move(last); sync() } }, () => { if (last) { keys.back(); move(last); sync() } }, (dir, fine) => { if (last) { keys.rise(dir * (fine ? 1 : movement.heightStep)); move(last); sync() } })
       on = true
       last = e
       move(e); sync()
@@ -138,6 +140,28 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     const tactical = movement.style === 'tactical' && !ev.altKey
     return { tactical, snap: movement.style === 'tactical' && ev.altKey ? false : tools.snapFor(ev.altKey) }
   }
+  /** 高度：离地时影子往外移、变淡变大，低于地面一圈内阴影；角标点开高度尺。缩得很小时角标收起。 */
+  function altitude(el: HTMLElement, i: ViewItem, r: { width: number; height: number }): void {
+    const token = tokens.spot(map.current!._id, i.id)?.token, above = token ? movement.aboveOf(token) : 0
+    const px = Math.min(r.width, r.height) * 2 ** stage.zoom(), lift = Math.min(1, Math.abs(above) / 60)
+    el.classList.toggle('is-flying', above > 0)
+    el.classList.toggle('is-sunk', above < 0)
+    el.style.setProperty('--lift', String(lift))
+    let badge = el.querySelector('.mn-tok__alt') as HTMLButtonElement | null
+    if (!above || px < 32) { badge?.remove(); return }
+    if (!badge) {
+      badge = document.createElement('button')
+      badge.type = 'button'; badge.className = 'mn-tok__alt'; badge.dataset.testid = 'map-token-alt'; badge.innerHTML = '<span></span>'
+      badge.addEventListener('pointerdown', (e) => e.stopPropagation())
+      badge.addEventListener('click', (e) => { e.stopPropagation(); if (map.readOnly) return; map.openThing(badge!.dataset.key!); heightOpen.value = true })
+      el.append(badge)
+    }
+    badge.dataset.key = i.key
+    badge.disabled = map.readOnly
+    badge.setAttribute('aria-label', `高度 ${above} 尺`)
+    badge.firstElementChild!.textContent = badgeText(above)
+  }
+
   const ruler = (p: NonNullable<ReturnType<typeof movement.plan>>) => rulerOf(p, tokens.specs?.movement?.modes[0]?.id)
 
   // ───────── 手机上点着走（底栏 [移动]） ─────────
@@ -146,7 +170,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     strip?.remove(); strip = null
     const pick = pathPick.value
     if (!pick) { rulers.value = []; return }
-    const points = [...pick.points, ...(pick.target ? [pick.target] : [])]
+    const points = [...pick.points, ...(pick.target ? [{ ...pick.target, up: pick.up ?? 0 }] : [])]
     const p = points.length ? movement.plan(pick.id, points, { tactical: movement.style === 'tactical', snap: tools.snapOn }) : null
     rulers.value = p ? [ruler(p)] : []
     strip = document.createElement('div'); strip.className = 'mn-tok-arm mn-tok-path'; strip.dataset.testid = 'map-token-path'
@@ -157,11 +181,17 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       b.type = 'button'; b.className = `trpg-btn trpg-btn--small${primary ? ' trpg-btn--primary' : ''}`; b.textContent = label; b.disabled = !on; b.dataset.testid = id
       b.addEventListener('click', run); strip!.append(b)
     }
-    button('加路点', 'map-path-point', !!pick.target, () => { pathPick.value = { id: pick.id, points: [...pick.points, pick.target!], target: null } })
-    button('退一点', 'map-path-back', points.length > 0, () => { pathPick.value = { id: pick.id, points: pick.target ? pick.points : pick.points.slice(0, -1), target: null } })
-    button('确认移动', 'map-path-go', points.length > 0, () => {
+    const up = pick.up ?? 0, step = movement.heightStep, token = tokens.spot(map.current!._id, pick.id)?.token
+    button('▼', 'map-path-down', true, () => { pathPick.value = { ...pick, up: up - step } })
+    const high = document.createElement('span'); high.className = 'mn-tok-arm__text'; high.dataset.testid = 'map-path-height'; high.textContent = `${(token ? movement.aboveOf(token) : 0) + up} 尺`; strip.append(high)
+    button('▲', 'map-path-up', true, () => { pathPick.value = { ...pick, up: up + step } })
+    button('加路点', 'map-path-point', !!pick.target, () => { pathPick.value = { ...pick, points: [...pick.points, { ...pick.target!, up }], target: null } })
+    button('退一点', 'map-path-back', points.length > 0, () => { pathPick.value = { ...pick, points: pick.target ? pick.points : pick.points.slice(0, -1), target: null } })
+    // 只升降、不挪地方也能确认
+    const go = points.length ? points : up && token ? [{ ...tokens.centreOf(map.current!._id, token), up }] : []
+    button('确认移动', 'map-path-go', go.length > 0, () => {
       pathPick.value = null
-      void movement.moveTokens([{ id: pick.id, points }], { tactical: movement.style === 'tactical', snap: tools.snapOn })
+      void movement.moveTokens([{ id: pick.id, points: go }], { tactical: movement.style === 'tactical', snap: tools.snapOn })
     }, true)
     button('取消', 'map-path-cancel', true, () => { pathPick.value = null })
     strip.addEventListener('pointerdown', (e) => e.stopPropagation())
@@ -196,10 +226,11 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
         return { dx: at.x - frame.x - start.x, dy: at.y - frame.y - start.y }
       }
       // 拐点记成相对位移：每一枚照着同样的弯走
-      const bends: Array<{ dx: number; dy: number }> = []
+      const bends: Array<{ dx: number; dy: number; up: number }> = []
+      let up = 0
       const listOf = (to: { dx: number; dy: number }) => shown().filter((i) => tokens.multi.includes(i.id) && !i.locked).map((i) => {
         const r = rectOf(i), cx = r.x + r.width / 2, cy = r.y + r.height / 2
-        return { id: i.id, points: [...bends, to].map((d) => ({ x: cx + d.dx, y: cy + d.dy })) }
+        return { id: i.id, points: [...bends, { ...to, up }].map((d) => ({ x: cx + d.dx, y: cy + d.dy, up: d.up })) }
       })
       follow(e, (ev) => {
         shift = offset(ev)
@@ -210,20 +241,21 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
         if (!commit) { shift = null; sync(); return }
         // 几枚各走各的、各自停
         void movement.moveTokens(listOf(to), dragOpts(ev)).then(() => { shift = null; sync() })
-      }, { point: (ev) => { bends.push(offset(ev)) }, back: () => { bends.pop() } })
+      }, { point: (ev) => { bends.push({ ...offset(ev), up }) }, back: () => { bends.pop() }, rise: (feet) => { up += feet } })
       return
     }
-    const bends: Array<{ x: number; y: number }> = []
+    const bends: Array<{ x: number; y: number; up: number }> = []
+    let up = 0
     follow(e, (ev) => {
-      const opts = dragOpts(ev), p = movement.plan(hit.id, [...bends, centreAt(ev)], opts)
+      const opts = dragOpts(ev), p = movement.plan(hit.id, [...bends, { ...centreAt(ev), up }], opts)
       if (!p) return
       const end = p.path.at(-1)!
       preview = { key: hit.key, x: end.x - start.width / 2, y: end.y - start.height / 2, rotation: start.rotation }
       rulers.value = opts.tactical ? [ruler(p)] : []
     }, (ev, commit) => {
       if (!commit) { preview = null; sync(); return }
-      void movement.moveTokens([{ id: hit.id, points: [...bends, centreAt(ev)] }], dragOpts(ev)).then((ok) => { preview = null; sync(); if (ok) map.openThing(hit.key) })
-    }, { point: (ev) => { bends.push(centreAt(ev)) }, back: () => { bends.pop() } })
+      void movement.moveTokens([{ id: hit.id, points: [...bends, { ...centreAt(ev), up }] }], dragOpts(ev)).then((ok) => { preview = null; sync(); if (ok) map.openThing(hit.key) })
+    }, { point: (ev) => { bends.push({ ...centreAt(ev), up }) }, back: () => { bends.pop() }, rise: (feet) => { up += feet } })
   }
   function startTurn(e: PointerEvent, key: string): void {
     e.preventDefault(); e.stopPropagation()
