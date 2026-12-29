@@ -60,6 +60,7 @@ function onUse(a: ActivityRowData): void {
 
 <template>
   <div class="ar" data-testid="activity-rows" :data-hit="cols.hitSave ? '1' : undefined" :data-dmg="cols.damage ? '1' : undefined">
+    <div class="ar-grid">
     <div class="ar-head">
       <div class="ar-title"><b>动作</b><small>{{ actions.length }}</small></div>
       <span v-if="cols.hitSave" class="ar-col ar-col-hit">命中/豁免</span>
@@ -108,5 +109,6 @@ function onUse(a: ActivityRowData): void {
         </div>
       </li>
     </ul>
+    </div>
   </div>
 </template>

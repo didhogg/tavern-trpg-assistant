@@ -344,12 +344,14 @@
 .dt-source-anchor { display: inline-flex; min-width: 0; }
 .dt-source-name { padding: 0 var(--sp-1); font-weight: var(--fw-semibold); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .ps-source-open { padding: 0; border: 0; background: none; color: var(--primary-text); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-.dt-source-pips { flex-wrap: wrap; }
+.ps-pips.ps-slot-pips.dt-source-pips { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; max-width: 100%; gap: 3px; }
+/* 鼠标：10 颗加数字正好放进名字这一栏，不伸到旁边的列上；触屏保留大一点的点，放不下就折行 */
+@media (pointer: fine) { .ps .ps-spells .dt-source-pips .ps-slot-dot, .ps .ps-spells .dt-source-pips .ps-slot-dot::before { width: 10px; height: 14px; } .ps .ps-spells .dt-source-pips .ps-slot-dot::before { height: 10px; } }
 @media (pointer: coarse) { .dt-source-name { min-height: var(--hit-touch); } }
 /* 次数栏（§7）：剩 / 总 紧挨着不断行，100 / 100 放得下；没恢复栏时掷骰恢复的小字在下面 */
 .ps-uses-wrap { display: inline-flex; flex-direction: column; align-items: center; gap: 0; line-height: 1.15; }
 .ps-uses { display: inline-flex; align-items: baseline; gap: 2px; white-space: nowrap; }
-.ps-uses .ps-num-in { width: 2.9em; }
+.ps-uses .ps-num-in { width: 2.3em; text-align: right; }
 .ps-uses small { white-space: nowrap; }
 .ps-uses-sub { color: var(--text3); font-size: 10px; white-space: nowrap; }
 /* 展开区动作栏（§7.5）：一个框（和分组同色），表头条同分组标题，行最低 44px、行间一条细线、悬停浅底；
@@ -357,47 +359,50 @@
 .dt-detail .ar { margin-top: var(--sp-2); }
 .ar { container-type: inline-size; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); overflow: hidden; }
 .ar-head { display: grid; align-items: center; min-height: 32px; padding: 0 var(--sp-2); background: var(--bg-side); color: var(--text3); font-size: var(--fs-xs); }
-.ar-title { grid-area: name; display: flex; align-items: center; gap: var(--sp-1); color: var(--text); font-size: var(--fs-sm); }
+.ar-title { display: flex; align-items: center; gap: var(--sp-1); color: var(--text); font-size: var(--fs-sm); }
 .ar-title b { font-weight: var(--fw-semibold); }
 .ar-title small { color: var(--text3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .ar-col { text-align: center; }
-.ar-col-hit { grid-area: hit; } .ar-col-dmg { grid-area: dmg; }
-.ar-head-ops { grid-area: ops; justify-self: end; display: flex; align-items: center; justify-content: flex-end; }
+.ar-head-ops { justify-self: end; display: flex; align-items: center; justify-content: flex-end; }
 .ar-rows { list-style: none; margin: 0; padding: 0; }
 .ar-row { display: grid; align-items: center; column-gap: var(--sp-2); min-height: 44px; padding: 4px var(--sp-2); border-top: var(--border) solid var(--line); }
 .ar-row:hover { background: var(--bg-hover); }
-.ar-name { grid-area: name; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.ar-name { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.ar .ar-icon { display: inline-grid; } /* 窄表里行首图标会收起，动作栏的图标留着：命中和伤害要和名字对齐 */
 .ar-name-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ar-name-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; }
 .ar-name-text { color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-medium); }
 .ar-unavailable { color: var(--text3); font-size: var(--fs-xs); }
 .ar-sub { color: var(--text2); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ar-uses { display: inline-flex; align-items: baseline; gap: 2px; white-space: nowrap; color: var(--text2); font-size: var(--fs-xs); }
-.ar-uses .ps-num-in { width: 2.9em; font-size: var(--fs-sm); }
+.ar-uses .ps-num-in { width: 2.3em; text-align: right; font-size: var(--fs-sm); }
 .ar-cell { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.ar-hit { grid-area: hit; } .ar-dmg { grid-area: dmg; }
-.ar-ops { grid-area: ops; justify-self: end; display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.ar-ops { justify-self: end; display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .ar .ps-formula { max-width: 100%; }
-.ar[data-hit="1"][data-dmg="1"] .ar-head,
-.ar[data-hit="1"][data-dmg="1"] .ar-row { grid-template-columns: minmax(0, 1fr) 4.8rem 7rem auto; grid-template-areas: "name hit dmg ops"; }
-.ar[data-hit="1"]:not([data-dmg="1"]) .ar-head,
-.ar[data-hit="1"]:not([data-dmg="1"]) .ar-row { grid-template-columns: minmax(0, 1fr) 4.8rem auto; grid-template-areas: "name hit ops"; }
-.ar[data-dmg="1"]:not([data-hit="1"]) .ar-head,
-.ar[data-dmg="1"]:not([data-hit="1"]) .ar-row { grid-template-columns: minmax(0, 1fr) 7rem auto; grid-template-areas: "name dmg ops"; }
-.ar:not([data-hit="1"]):not([data-dmg="1"]) .ar-head,
-.ar:not([data-hit="1"]):not([data-dmg="1"]) .ar-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name ops"; }
+/* 表头和每一行共用同一组列（subgrid），[用] 有宽有窄也上下对齐 */
+.ar-grid { display: grid; column-gap: var(--sp-2); grid-template-columns: minmax(0, 1fr) auto; }
+.ar[data-hit="1"][data-dmg="1"] .ar-grid { grid-template-columns: minmax(0, 1fr) 4.8rem 7rem auto; }
+.ar[data-hit="1"]:not([data-dmg="1"]) .ar-grid { grid-template-columns: minmax(0, 1fr) 4.8rem auto; }
+.ar[data-dmg="1"]:not([data-hit="1"]) .ar-grid { grid-template-columns: minmax(0, 1fr) 7rem auto; }
+.ar-head, .ar-rows, .ar-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.ar-name, .ar-title { grid-column: 1; } .ar-ops, .ar-head-ops { grid-column: -2 / -1; }
+.ar-hit, .ar-col-hit { grid-column: 2; }
+.ar-dmg, .ar-col-dmg { grid-column: 2; }
+.ar[data-hit="1"] .ar-dmg, .ar[data-hit="1"] .ar-col-dmg { grid-column: 3; }
+.ar-head > *, .ar-row > * { grid-row: 1; }
+/* 窄：命中 / 豁免和伤害并排放到名字下一行，和名字左边对齐，按钮留在右边 */
 @container (max-width: 520px) {
   .ar-col { display: none; }
-  .ar[data-hit="1"][data-dmg="1"] .ar-head,
-  .ar[data-hit="1"][data-dmg="1"] .ar-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name ops" "hit ops" "dmg ops"; }
-  .ar[data-hit="1"]:not([data-dmg="1"]) .ar-head,
-  .ar[data-hit="1"]:not([data-dmg="1"]) .ar-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name ops" "hit ops"; }
-  .ar[data-dmg="1"]:not([data-hit="1"]) .ar-head,
-  .ar[data-dmg="1"]:not([data-hit="1"]) .ar-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name ops" "dmg ops"; }
-  .ar:not([data-hit="1"]):not([data-dmg="1"]) .ar-head,
-  .ar:not([data-hit="1"]):not([data-dmg="1"]) .ar-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name ops"; }
-  .ar-cell { align-items: flex-start; }
-  .ar-head { grid-template-areas: "name ops"; }
+  .ar .ar-grid { display: block; }
+  .ar .ar-rows { display: block; }
+  .ar .ar-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .ar .ar-row { grid-template-columns: 26px auto auto minmax(0, 1fr) auto; row-gap: 4px; }
+  .ar .ar-name { grid-column: 1 / 5; }
+  .ar .ar-ops { grid-column: 5; grid-row: 1 / 3; }
+  .ar .ar-cell { grid-row: 2; align-items: flex-start; }
+  .ar .ar-hit { grid-column: 2; flex-direction: row; align-items: center; }
+  .ar .ar-dmg, .ar[data-hit="1"] .ar-dmg { grid-column: 3; }
+  .ar .ar-cell > .ps-dim { display: none; }
 }
 .dt-detail .dt-desc-title { display: block; margin: var(--sp-4) 0 var(--sp-1); color: var(--text2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
 .dt-detail-text { max-width: 42em; }

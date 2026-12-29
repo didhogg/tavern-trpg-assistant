@@ -131,16 +131,3 @@ export function activitiesShowOwnOne(acts: ActivityLike[]): boolean {
   const list = acts.filter((a) => !a.hidden && a.canUse !== false)
   return new Set(list.map((a) => costSignature((a.costs ?? []) as UseCost[]))).size > 1
 }
-
-/** 整张表里最宽的那颗按钮有几个价格（一个约 2.7、两个约 4；没有价格用原来的 1.1）。 */
-export function maxPriceTokens(rows: Array<{ costs?: UseCost[] | null; hidePrice?: boolean; named?: boolean }>): number {
-  let max = 0
-  for (const r of rows) {
-    if (r.hidePrice) continue
-    const parts = useButtonParts({ verb: '施', costs: r.costs ?? [] })
-    if (parts.named) { max = Math.max(max, 1); continue }
-    const n = parts.prices.length
-    if (n) max = Math.max(max, n)
-  }
-  return max
-}

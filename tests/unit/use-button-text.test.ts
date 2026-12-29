@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  activitiesShowOwnOne, buttonHint, buttonLabel, isBlocked, itemRowUseState, maxPriceTokens, useButtonParts,
+  activitiesShowOwnOne, buttonHint, buttonLabel, isBlocked, itemRowUseState, useButtonParts,
   type UseCost,
 } from '../../src/ui/person/use-button-text'
 
@@ -82,10 +82,5 @@ describe('行上 / 展开区几条动作汇总', () => {
     const st = itemRowUseState(item, ctx)
     expect(st.costs.map((c) => c.amount)).toEqual([4])
     expect(isBlocked(st.costs)).toBe(true)
-  })
-  it('宽度：0 个价格 0，1 个价格 1，2 个价格 2', () => {
-    expect(maxPriceTokens([{ costs: [] }])).toBe(0)
-    expect(maxPriceTokens([{ costs: [cost({ amount: 3 })] }])).toBe(1)
-    expect(maxPriceTokens([{ costs: [cost({ amount: 2 }), cost({ amount: 1 })] }])).toBe(2)
   })
 })
