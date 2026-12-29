@@ -1,5 +1,6 @@
 // 地图工具中枢（设计 D02 / D03 / D03-M3）：当前工具、三个工具的内存状态、零弹窗退出与 2 秒轻提示、快捷键、可用性。
 // 只管状态与动作；画布上怎么画在 canvas/，药丸 / 工作台是组件。队伍锁拖：工具激活 = map.local.ui.tool 非空，store 的 movePosition 直接拒绝。
+import { walkKey } from './token/keyboard-walk'
 import { deleteAsking } from './delete-asking'
 import type { TargetRef } from '../../core/map/refs'
 import type { Geometry } from 'geojson'
@@ -590,6 +591,7 @@ export const useMapTools = defineStore('map-tools', () => {
       return false
     }
     const t = active.value
+    if (!t && walkKey(e)) return true
     if (!mod && !e.altKey) {
       const low = k.length === 1 ? k.toLowerCase() : ''
       const hot = low ? ({ m: 'measure', d: 'draw', g: 'grid', w: 'walls' } as Record<string, ToolId>)[low] : undefined

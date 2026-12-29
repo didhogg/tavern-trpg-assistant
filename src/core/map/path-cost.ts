@@ -1,5 +1,5 @@
 // 一条路走了几格、花了多少（P8-6B §2.4）。纯函数。步数用 Atlas gridDistance（三种对角线）；逐格累加困难地形照 Atlas movementCost 的走法，倍率由区域给。
-import { cellAt, cellCenter, cellSizeOf, isHex, type GridSpec, type Pt } from './grid'
+import { cellAt, cellCenter, cellSizeOf, isHex, pathCells, type GridSpec, type Pt } from './grid'
 import { pathLengthInCells, type DiagonalRule } from './vendor/atlas-lighting/app/grid/gridDistance'
 
 export type { DiagonalRule }
@@ -46,4 +46,11 @@ export function pathCost(grid: GridSpec, points: readonly Pt[], rule: DiagonalRu
     cells = before
   }
   return { cells, cost: cells + extra + (surcharge ? cells : 0), extra }
+}
+
+/** 测距用：方格按对角线规则数，六角按直线。points = 画布坐标。 */
+export function ruledCells(grid: GridSpec, points: readonly Pt[]): number {
+  if (isHex(grid)) return pathCells(grid, points)
+  const size = cellSizeOf(grid)
+  return pathLengthInCells(UNIT, points.map((p) => ({ x: p.x / size, y: p.y / size })), grid.diagonals ?? 'equidistant')
 }

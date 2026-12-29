@@ -1,18 +1,19 @@
 // T1 测距的纯计算（设计 D03 T1、D03-M3 第 3 条）。不虚构尺数：没校准只说「占图宽 X.X%」。
-import { cellDistance, formatCellDistance, pathCells, type GridSpec, type Pt } from '../../core/map/grid'
+import { formatCellDistance, type GridSpec, type Pt } from '../../core/map/grid'
+import { ruledCells } from '../../core/map/path-cost'
 
 export const pathPx = (pts: readonly Pt[]): number => { let n = 0; for (let k = 1; k < pts.length; k++) n += Math.hypot(pts[k]!.x - pts[k - 1]!.x, pts[k]!.y - pts[k - 1]!.y); return n }
 export const widthPercent = (px: number, sceneW: number): string => (sceneW > 0 ? `占图宽 ${((px / sceneW) * 100).toFixed(1)}%` : '比例未校准')
 
-/** 读数：已校准 =「≈ 45 尺（9.0 格）」或无单位「9.0 格」；没校准 =「占图宽 12.4%」。distance = 体系规则（5e 对角线）算好的距离，没有就按直线。 */
+/** 读数：已校准 =「≈ 45 尺（9.0 格）」或无单位「9.0 格」；没校准 =「占图宽 12.4%」。distance = 体系规则算好的距离，没有就按这张图的对角线规则。 */
 export function measureText(pts: readonly Pt[], grid: GridSpec | null, sceneW: number, distance?: number): string {
   if (pts.length < 2) return ''
-  if (grid) return formatCellDistance(pathCells(grid, pts), grid, distance)
+  if (grid) return formatCellDistance(ruledCells(grid, pts), grid, distance)
   return widthPercent(pathPx(pts), sceneW)
 }
 /** 分段读数（折线 ≥2 段时标在各段中点）：比总读数短，不带「≈」。 */
 export function segmentText(a: Pt, b: Pt, grid: GridSpec | null, sceneW: number): string {
-  if (grid) return formatCellDistance(cellDistance(grid, a, b), grid).replace(/^≈ /, '')
+  if (grid) return formatCellDistance(ruledCells(grid, [a, b]), grid).replace(/^≈ /, '')
   const px = Math.hypot(b.x - a.x, b.y - a.y)
   return `${((px / Math.max(1, sceneW)) * 100).toFixed(1)}%`
 }

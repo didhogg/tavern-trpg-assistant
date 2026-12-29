@@ -3,6 +3,7 @@
 //   宽 / 中窄：停靠在画布正下方（不盖画布）；展开默认 136px（T1 默认收起），上沿可拖高，双击还原；收起条固定 30px。
 //   T4 网格：默认只一行字段（宽画布约 74px），[▸更多] 才露第 2 行偏移 X / Y；画布窄到一行放不下时字段自己折行，默认高度跟着加。
 //   极窄（<440）：画布内底部悬浮小窗（float），收起 = 整个收进药丸的 [详情]。
+import type { DiagonalRule } from '../../core/map/path-cost'
 import { computed, ref } from 'vue'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
@@ -83,6 +84,7 @@ const field = (k: keyof CalibText, e: Event): void => tools.setCalibField(k, (e.
 const hexField = (k: keyof HexText, e: Event): void => tools.grid.setHexField(k, (e.target as HTMLInputElement).value)
 const errLabel = (k: string): string => ERR_LABEL[k as keyof typeof ERR_LABEL]
 void BENCH_MIN
+function diagonals(e: Event): void { map.setGrid({ diagonals: (e.target as HTMLSelectElement).value as DiagonalRule }); tools.grid.record() }
 </script>
 
 <template>
@@ -144,6 +146,7 @@ void BENCH_MIN
           <button class="mn-link mn-gf__more" type="button" :aria-expanded="tools.moreOpen" data-testid="map-bench-more" @click="tools.toggleMore()">{{ tools.moreOpen ? '▾更多' : '▸更多' }}</button>
         </div>
         <div v-if="tools.moreOpen" class="mn-bench__g2" data-testid="map-bench-more-row">
+          <label class="mn-gf"><span>对角线</span><select class="trpg-input mn-gf__diag" :value="map.gridOn?.diagonals ?? 'equidistant'" aria-label="斜着走怎么算" data-testid="map-bench-diagonals" @change="diagonals($event)"><option value="equidistant">5-5-5</option><option value="alternating">5-10-5 交替</option><option value="euclidean">直线</option></select></label>
           <label class="mn-gf"><span>偏移 X</span><input class="trpg-input mn-gf__n" :value="tools.calibText.shiftX" inputmode="numeric" :aria-invalid="tools.calibErrors.shiftX ? 'true' : undefined" data-testid="map-bench-shiftx" @input="field('shiftX', $event)" @change="tools.grid.record()" /><span>px</span></label>
           <label class="mn-gf"><span>偏移 Y</span><input class="trpg-input mn-gf__n" :value="tools.calibText.shiftY" inputmode="numeric" :aria-invalid="tools.calibErrors.shiftY ? 'true' : undefined" data-testid="map-bench-shifty" @input="field('shiftY', $event)" @change="tools.grid.record()" /><span>px</span></label>
           <button class="mn-pod mn-pod--tool" type="button" :disabled="!tools.calibTouched" data-testid="map-bench-reset" @click="tools.resetCalib()">重置初始</button>

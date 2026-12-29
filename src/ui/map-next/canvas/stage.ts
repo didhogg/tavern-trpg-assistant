@@ -1,6 +1,7 @@
 // 画布舞台（P8-5-R 第 4 步，规划 §4.9）：建 OpenLayers 地图，管坐标、镜头、缩放范围和「视野变了」的通知。别的画布文件只经它碰镜头。
 //   坐标：场景像素 x 向右、y 向下；OpenLayers 的 y 向上，所以内部一律 [x, -y]，换算只在这里。
 //   缩放级：2 的缩放级次方 = 屏幕像素 ÷ 场景像素（镜头记录、聚合都按它）；OpenLayers 用「一个屏幕像素多少场景像素」，正好是倒数。
+import { walkTarget } from '../token/keyboard-walk'
 import Kinetic from 'ol/Kinetic.js'
 import OlMap from 'ol/Map.js'
 import Overlay from 'ol/Overlay.js'
@@ -38,7 +39,7 @@ export function createStage(host: HTMLElement, keysFree: () => boolean) {
   const map = new OlMap({ target: host, keyboardEventTarget: host, controls: [], view: viewOf({}), moveTolerance: 3, interactions: defaults({ altShiftDragRotate: false, pinchRotate: false, doubleClickZoom: false, mouseWheelZoom: false, shiftDragZoom: false, dragPan: false, keyboard: false }) })
   const pan = new DragPan({ kinetic: new Kinetic(-0.005, 0.05, 100) })
   map.addInteraction(pan)
-  map.addInteraction(new KeyboardPan({ condition: (e) => keysFree() && noModifierKeys(e) }))
+  map.addInteraction(new KeyboardPan({ condition: (e) => keysFree() && noModifierKeys(e) && !walkTarget() }))
   map.addInteraction(new KeyboardZoom({ condition: (e) => keysFree() && !(e.originalEvent as KeyboardEvent).ctrlKey && !(e.originalEvent as KeyboardEvent).metaKey }))
   const moved = new Set<() => void>(), rested = new Set<() => void>()
   let min = -20, max = 20, need = -20, bounds: Extent | null = null, ranged = { min: -20, max: 20 }

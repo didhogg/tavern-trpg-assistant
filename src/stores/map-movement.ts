@@ -22,9 +22,10 @@ import { followRoute, trailOf } from '../core/map/party-follow'
 import { cellCenter, gridOf, type GridSpec } from '../core/map/grid'
 import { occupiedCells, tokenFootprint } from '../core/map/space-place'
 import { tokenCentre } from '../core/map/party-effective'
-import { tokenFlags, type TokenDoc } from '../core/map/token-data'
+import { tokenFlags, type LinkPatch, type TokenDoc } from '../core/map/token-data'
 import { blockedSide } from '../core/map/wall-props'
-import { MAP_FLAG } from '../core/map/data'
+import { carried, groundOf } from '../core/map/elevation'
+import { applyLinkPatch, moveLinks, tokenRef } from '../core/map/token-data'
 import type { Blocked, MoveActorResult, MoveIntent, MoveNotice, MoveResult, MoveSubject, Observer } from '../core/map/move-state'
 
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -172,10 +173,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   function setStyle(v: 'free' | 'tactical'): void { const id = map.current?._id; if (map.local && id) map.local.moveStyle[id] = v }
   /** 这一层挡路的墙（画布坐标）。墙、图、楼层、限知变了才重建。 */
   const blockers = computed((): Blocker[] => (map.current ? blockersOf(walls(), map.level?._id, limited()) : []))
-  const diagonals = computed((): DiagonalRule => {
-    const flag = (map.current as { flags?: Record<string, { diagonals?: unknown }> } | null)?.flags?.[MAP_FLAG]?.diagonals
-    return flag === 'alternating' || flag === 'euclidean' ? flag : 'equidistant'
-  })
+  const diagonals = computed((): DiagonalRule => map.gridOn?.diagonals ?? 'equidistant')
 
   type Box = { width: number; height: number; shape?: number }
   const boxOf = (t: TokenDoc): Box => ({ width: Number(t.width ?? 1), height: Number(t.height ?? 1), ...(typeof t.shape === 'number' ? { shape: t.shape } : {}) })
@@ -369,6 +367,52 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     if (stopped) map.undoToast(stopped.text, mark, { actions: stopped.actions })
   }
 
+  // ───────── 移到别的层或别的图（§3.3 第 5 条） ─────────
+  /**
+   * 把这几枚搬到现在打开的图和楼层上，第一枚落在 at，其余保持相对位置。离地高度保留，笔记关联跟着走，一步撤销。
+   * 是传送：不撞墙、不记步数。
+   */
+  async function sendHere(list: ReadonlyArray<{ scene: string; id: string }>, at: Pt, snap = true): Promise<boolean> {
+    const scene = map.current
+    if (!scene) return false
+    if (map.readOnly) { toast.error('这个窗口只能查看，不能移动棋子'); return false }
+    const found = list.flatMap((x) => { const t = tokens.spot(x.scene, x.id); return t && t.token.locked !== true ? [{ from: x.scene, token: t.token }] : [] })
+    const first = found[0]
+    if (!first) { toast.info(list.length ? '位置锁着，先解开' : '这枚棋子已经不在了'); return false }
+    const level = levelId(), frame = sceneRectOf(scene as never), origin = tokenCentre(map.scenes.find((s) => s._id === first.from), first.token)
+    let whole = map.wholeMap as Record<string, unknown>
+    const links: LinkPatch = { noteLinks: { remove: [], add: [] }, relLinks: { remove: [], add: [] } }
+    const changes: Array<{ scene: string; id: string; token: Record<string, unknown> | null }> = []
+    const actors: MoveActorResult[] = []
+    for (const { from, token } of found) {
+      const source = map.scenes.find((s) => s._id === from), was = tokenCentre(source, token)
+      const top = tokens.placeAt(scene._id, { x: at.x + was.x - origin.x, y: at.y + was.y - origin.y }, boxOf(token), snap)
+      const elevation = carried(token.elevation, groundOf(source, token.level as string | undefined), groundOf(scene, level))
+      const next: TokenDoc = { ...token, ...top, elevation, ...(level ? { level } : {}) }
+      if (from !== scene._id) {
+        changes.push({ scene: from, id: token._id, token: null })
+        const patch = moveLinks(whole, tokenRef(from, token._id), tokenRef(scene._id, token._id))
+        whole = applyLinkPatch(whole, patch)
+        links.noteLinks.remove.push(...patch.noteLinks.remove); links.noteLinks.add.push(...patch.noteLinks.add)
+        links.relLinks.remove.push(...patch.relLinks.remove); links.relLinks.add.push(...patch.relLinks.add)
+      }
+      changes.push({ scene: scene._id, id: token._id, token: next })
+      const f = sizeOfBox(boxOf(token)), end = { x: top.x - frame.x + f.width / 2, y: top.y - frame.y + f.height / 2 }
+      actors.push({ subject: subjectOf(token), from: { sceneId: from, levelId: typeof token.level === 'string' ? token.level : null, at: was, elevation: Number(token.elevation ?? 0) }, to: spotAt(end, elevation), path: [end], cells: 0, cost: 0, difficultExtra: 0 })
+    }
+    const mark = map.undoMark()
+    quiet = true
+    const moved = found.some((x) => x.from !== scene._id)
+    try { await map.writeTokens(changes, moved ? links : undefined) } catch (e) { toast.error(`没移动成：${said(e)}`); return false } finally { quiet = false; seen = signature() }
+    const result: MoveResult = { id: ++serial, intent: 'teleport', actors }
+    const step = map.undoMark()
+    if (step && step !== mark) moveOfStep.set(step, result)
+    lastMove.value = result
+    notify({ kind: 'move', move: result })
+    map.undoToast(found.length > 1 ? `移过来 ${found.length} 枚棋子` : `已把「${tokens.nameOf(first.token)}」移过来`, mark)
+    return true
+  }
+
   // ───────── 给 6C（指令 §5） ─────────
   /** 谁在哪看：当前图当前层的每枚棋子和收拢的队伍标记。 */
   function observers(): Observer[] {
@@ -413,6 +457,6 @@ export const useMapMovementStore = defineStore('map-movement', () => {
 
   return {
     terrain, setDoor, wallById, walls, drawWalls, cut, moveCorner, removeWall, setKind, flip, setBlock,
-    follow, leading, followPlans, movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, teleport, commitPlans, lastMove, onNotice, observers, sightWalls,
+    follow, leading, followPlans, movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, sendHere, teleport, commitPlans, lastMove, onNotice, observers, sightWalls,
   }
 })

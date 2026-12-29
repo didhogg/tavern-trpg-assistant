@@ -1,5 +1,8 @@
 <script setup lang="ts">
 // 棋子的底部快捷栏（P8-6A §5.4①）：和工具工作台同一套外壳、同一个停靠位；真工具开着时让给工具，不把棋子塞进 tools.active。
+import { buildTree, flattenTree } from '../../../core/map/tree'
+import { levelsOf } from '../../../core/map/data'
+import { armed } from './placing'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, inject, ref, watch } from 'vue'
 import { activeRows } from '../../../core/status'
@@ -34,6 +37,19 @@ const marks = computed(() => (one.value ? status.rows.value.filter((r) => !r.pas
 const hp = computed(() => (one.value ? tokens.hpOf(one.value.token) : null))
 const summary = computed(() => (one.value ? [hp.value ? `HP ${hp.value.value}/${hp.value.max}` : '', marks.value.map((r) => r.name).join('、')].filter(Boolean).join(' · ') : ''))
 const ro = computed(() => map.readOnly)
+const sendOpen = ref(false)
+/** 战役里的图按地图列表的顺序和层级全列出来，多层图每层一行。 */
+const targets = computed(() => (sendOpen.value ? flattenTree(buildTree(map.scenes, map.campaignOrder)).flatMap(({ scene, depth }) => {
+  const levels = levelsOf(scene)
+  return levels.length > 1 ? levels.map((l) => ({ scene: scene._id, level: l._id, name: `${scene.name} · ${l.name}`, depth })) : [{ scene: scene._id, level: levels[0]?._id ?? '', name: scene.name, depth }]
+}) : []))
+function sendTo(scene: string, level: string): void {
+  const from = map.current!._id, list = ids.value.map((id) => ({ scene: from, id })), label = many.value ? `${list.length} 枚棋子` : tokens.nameOf(one.value!.token)
+  sendOpen.value = false
+  map.open(scene)
+  if (level) map.openLevel(level)
+  armed.value = { label, size: 1, run: (at, snap) => movement.sendHere(list, at, snap) }
+}
 const movement = useMapMovementStore(), modeOpen = ref(false)
 const ids = computed(() => (many.value ? tokens.members.map((m) => m.id) : one.value ? [one.value.id] : []))
 /** 多选只列大家都有的方式；速度写第一枚的。 */
@@ -77,6 +93,19 @@ function close(): void { if (many.value) tokens.clearMulti(); else map.clearSele
         <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
           <PopoverContent class="mn-tkbench__pop mn-tkbench__modes" side="top" :side-offset="6" :collision-padding="8" data-testid="token-bench-move-pop">
             <button v-for="o in modes" :key="o.id" type="button" class="trpg-btn trpg-btn--small" :class="{ 'trpg-btn--primary': o.id === mode.id }" :aria-pressed="o.id === mode.id" :disabled="ro" :data-testid="`token-mode-${o.id}`" @click="modeOpen = false; movement.setMode(ids, o.id)"><Icon :name="o.icon" :size="14" />{{ o.label }} {{ o.feet }} 尺</button>
+          </PopoverContent>
+        </PopoverPortal>
+      </PopoverRoot>
+      <PopoverRoot v-if="!ro && !locked && ids.length" v-model:open="sendOpen">
+        <PopoverTrigger as-child>
+          <button type="button" class="mn-tkbtn" aria-label="移到别层或别图" title="移到别层或别图" data-testid="token-bench-send"><Icon name="arrow-elbow-down-right" :size="18" /><span>移到…</span></button>
+        </PopoverTrigger>
+        <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
+          <PopoverContent class="mn-tkbench__pop mn-tkbench__send" side="top" :side-offset="6" :collision-padding="8" data-testid="token-bench-send-pop">
+            <p class="mn-tk-muted">选一张图，再点图上要放的地方</p>
+            <template v-for="row in targets" :key="`${row.scene}:${row.level}`">
+              <button type="button" class="mn-tkbench__to" :style="{ paddingLeft: `${8 + row.depth * 14}px` }" data-testid="token-send-to" @click="sendTo(row.scene, row.level)">{{ row.name }}</button>
+            </template>
           </PopoverContent>
         </PopoverPortal>
       </PopoverRoot>

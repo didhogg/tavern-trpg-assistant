@@ -1400,3 +1400,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-tk__speed { width: auto; min-height: 28px; padding-block: 0; }
 .mn-bench--float [data-testid="token-bench-move"] span { display: none; }
 .mn-tok-path { flex-wrap: wrap; justify-content: center; max-width: calc(100% - 16px); }
+.mn-tkbench__send { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow: auto; min-width: 200px; }
+.mn-tkbench__to { text-align: left; padding: 6px 8px; border: 0; background: none; border-radius: 6px; color: inherit; font: inherit; cursor: pointer; }
+.mn-tkbench__to:hover { background: var(--bg-sunk); }
+.mn-gf__diag { width: auto; }

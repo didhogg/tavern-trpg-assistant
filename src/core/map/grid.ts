@@ -15,6 +15,8 @@ import { baseOffset, sceneRectOf, shiftOfScene } from './scene-frame'
 import { defineHex, Orientation, pointToCube, round, type HexOffset } from 'honeycomb-grid'
 import { MAP_FLAG } from './data'
 
+import type { DiagonalRule } from './vendor/atlas-lighting/app/grid/gridDistance'
+
 export type GridType = 0 | 1 | 2 | 3 | 4 | 5
 /** 网格种类登记（界面顺序 = 官方编号顺序）。 */
 export const GRID_TYPES: readonly { type: GridType; label: string }[] = [
@@ -43,6 +45,8 @@ export interface GridSpec {
   calibrated: boolean
   /** 带小数的六边形格子；没有 = 照官方那几格。 */
   exact?: ExactGrid
+  /** 方格斜着走怎么算（P8-6B）：没有 = 5-5-5。 */
+  diagonals?: DiagonalRule
 }
 export interface Pt { x: number; y: number }
 export interface Cell { i: number; j: number }
@@ -80,6 +84,7 @@ export function gridOf(scene: unknown): GridSpec | null {
     type,
     size,
     ...(exact ? { exact } : {}),
+    ...(flags.diagonals === 'alternating' || flags.diagonals === 'euclidean' || flags.diagonals === 'equidistant' ? { diagonals: flags.diagonals } : {}),
     distance: num(g.distance, 5),
     units: typeof g.units === 'string' ? g.units : '',
     shiftX: shift.x, shiftY: shift.y,
@@ -119,9 +124,9 @@ export function withGrid(scene: Record<string, unknown>, change: Omit<Partial<Gr
   // 底图不动、网格变：官方对象按底图左上角的新旧差一起挪，才还贴着底图（改偏移会挪，有留边时改格子大小、网格类型也会挪）
   const was = sceneRectOf(scene), now = sceneRectOf(next)
   Object.assign(next, moveObjects(scene, now.x - was.x, now.y - was.y))
-  if (patch.visible !== undefined || patch.calibrated !== undefined || patch.exact !== undefined) {
+  if (patch.visible !== undefined || patch.calibrated !== undefined || patch.exact !== undefined || patch.diagonals !== undefined) {
     const flags = isObject(scene.flags) ? { ...scene.flags } : {}
-    const own: Record<string, unknown> = { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as object : {}), ...(patch.visible !== undefined ? { gridVisible: patch.visible } : {}), ...(patch.calibrated !== undefined ? { gridCalibrated: patch.calibrated } : {}) }
+    const own: Record<string, unknown> = { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as object : {}), ...(patch.visible !== undefined ? { gridVisible: patch.visible } : {}), ...(patch.calibrated !== undefined ? { gridCalibrated: patch.calibrated } : {}), ...(patch.diagonals !== undefined ? { diagonals: patch.diagonals } : {}) }
     if (patch.exact) own.exactGrid = { ...patch.exact }
     else if (patch.exact === null) delete own.exactGrid
     flags[MAP_FLAG] = own
@@ -133,7 +138,7 @@ export function withGrid(scene: Record<string, unknown>, change: Omit<Partial<Gr
 /** 撤销「应用校准」要记的那几项（存档里的原样值）。 */
 export function gridState(scene: Record<string, unknown>): Record<string, unknown> {
   const flags = isObject(scene.flags) && isObject(scene.flags[MAP_FLAG]) ? scene.flags[MAP_FLAG] as Record<string, unknown> : {}
-  return structuredClone({ grid: scene.grid, shiftX: scene.shiftX, shiftY: scene.shiftY, exactGrid: flags.exactGrid, calibrated: flags.gridCalibrated })
+  return structuredClone({ grid: scene.grid, shiftX: scene.shiftX, shiftY: scene.shiftY, exactGrid: flags.exactGrid, calibrated: flags.gridCalibrated, diagonals: flags.diagonals })
 }
 /** 把那几项换回去；官方对象按底图左上角的差跟着挪回（和 withGrid 同一个算法，别处后来的改动不动）。 */
 export function withGridState(scene: Record<string, unknown>, state: Record<string, unknown>): Record<string, unknown> {
@@ -143,6 +148,7 @@ export function withGridState(scene: Record<string, unknown>, state: Record<stri
   const own: Record<string, unknown> = { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as object : {}) }
   if (state.exactGrid === undefined) delete own.exactGrid; else own.exactGrid = structuredClone(state.exactGrid)
   if (state.calibrated === undefined) delete own.gridCalibrated; else own.gridCalibrated = state.calibrated
+  if (state.diagonals === undefined) delete own.diagonals; else own.diagonals = state.diagonals
   flags[MAP_FLAG] = own
   next.flags = flags
   const was = sceneRectOf(scene), now = sceneRectOf(next)
