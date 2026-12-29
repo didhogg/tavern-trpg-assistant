@@ -1412,8 +1412,9 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 @media (pointer: coarse) { .mn-tok__alt { pointer-events: auto; } }
 .mn-tok.is-sunk::before { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 calc(var(--px) * .1) calc(var(--px) * .03) rgba(0,0,0,.6), 0 0 0 1px rgba(248,241,224,.5); }
 /* 叠着几枚（左上角；右上角是高度）。看着小，点得到的范围大 */
-.mn-tok__count { position: absolute; top: -8px; left: -8px; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--surface); border-radius: var(--r-pill); background: var(--primary); color: #fff; font-size: var(--fs-xs); font-weight: 600; line-height: 18px; pointer-events: auto; cursor: pointer; }
-.mn-tok__count::after { content: ''; position: absolute; top: 50%; left: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); }
+.mn-tok__count { position: absolute; top: -12px; left: -12px; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--surface); border-radius: var(--r-pill); background: var(--primary); color: #fff; font-size: var(--fs-xs); font-weight: 600; line-height: 18px; pointer-events: auto; cursor: pointer; }
+/* 点按范围 40px，朝棋子外面长：不盖住棋子中心，点棋子、按住拖照旧 */
+.mn-tok__count::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 40px; height: 40px; }
 .mn-pile-at { position: absolute; z-index: 7; }
 .mn-pile { box-sizing: border-box; width: max-content; min-width: 170px; max-width: min(260px, calc(100vw - 24px)); max-height: min(50vh, 320px); overflow-y: auto; padding: var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-2); font-size: var(--fs-sm); }
 .mn-pile__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
