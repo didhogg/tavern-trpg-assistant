@@ -1,6 +1,6 @@
-// 画墙、抠门窗、删门、拖拐点（P8-6B §2.2）。纯函数：几何用 Atlas（vendor/atlas-lighting），官方墙的字段由这里原样带着走。
+// 画墙、删门删窗、断开并回、拖拐点（P8-6B §2.2、墙门并进画图 §4.3）。纯函数：几何用 Atlas（vendor/atlas-lighting），官方墙的字段由这里原样带着走。
 //   交回“要新建 / 要改 / 要删哪几段”，写入和撤销由 map store 一次办完。
-import { doorSpan, shareAlong, simplifyStroke } from './vendor/atlas-lighting/app/pixi/lighting/wallEdits'
+import { shareAlong, simplifyStroke } from './vendor/atlas-lighting/app/pixi/lighting/wallEdits'
 import { endsAt, sameJoint, wallEndNear } from './vendor/atlas-lighting/app/pixi/lighting/wallEnds'
 import { removeDoor } from './vendor/atlas-lighting/app/pixi/lighting/wallJoints'
 import type { WallSegment } from './vendor/atlas-lighting/app/types/wallTypes'
@@ -77,45 +77,6 @@ export function nearestWall(walls: readonly Wall[], p: Pt, tolerance: number): {
 }
 
 export type Opening = 'door' | 'secret' | 'window'
-export const OPENINGS: ReadonlyArray<{ id: Opening; label: string }> = [{ id: 'door', label: '门' }, { id: 'secret', label: '暗门' }, { id: 'window', label: '窗' }]
-/** 门洞会落在墙上的哪一段（悬停预览和真抠用同一个）；放不下 = null。 */
-export function openingSpan(wall: Wall, at: Pt, width: number): { from: Pt; to: Pt; start: number; end: number } | null {
-  const a = atlasOf(wall)
-  if (!a) return null
-  const length = Math.hypot(a.p2.x - a.p1.x, a.p2.y - a.p1.y)
-  if (length < width * 0.5) return null
-  const [start, end] = doorSpan(length, shareAlong(a, at) ?? 0.5, width)
-  const on = (t: number): Pt => round({ x: a.p1.x + t * (a.p2.x - a.p1.x), y: a.p1.y + t * (a.p2.y - a.p1.y) })
-  return { from: on(start), to: on(end), start, end }
-}
-/** 在墙上抠一个门洞 / 窗洞：两边和门窗都带着原墙的全部字段，只改门窗那几项和端点。原编号留给最长的那一截（挂着的笔记跟着它）。 */
-export function cutOpening(wall: Wall, at: Pt, width: number, kind: Opening, cellDistance: number, newId: () => string): WallEdit | { error: string } {
-  if (wallProps(wall).door) return { error: '这里已经是门了' }
-  const span = openingSpan(wall, at, width)
-  if (!span) return { error: '墙段太短，抠不下' }
-  return replaceSpan(wall, span, kind, cellDistance, newId)
-}
-/** 把墙上 [start, end] 这一截换成门窗（端点 from / to）；两边还是原墙。 */
-function replaceSpan(wall: Wall, span: { from: Pt; to: Pt; start: number; end: number }, kind: Opening, cellDistance: number, newId: () => string): WallEdit {
-  const [x0, y0, x1, y1] = wall.c as [number, number, number, number]
-  const change = kind === 'window'
-    ? (({ sight, light, threshold }) => ({ sight, light, threshold }))(presetData('window', cellDistance))
-    : { door: kind === 'door' ? 1 : 2, ds: 0 }
-  const pieces: Array<{ c: number[]; more: Record<string, unknown> }> = [
-    ...(span.start > 0 ? [{ c: [x0, y0, span.from.x, span.from.y], more: {} }] : []),
-    { c: cOf(span.from, span.to), more: change },
-    ...(span.end < 1 ? [{ c: [span.to.x, span.to.y, x1, y1], more: {} }] : []),
-  ]
-  const length = (c: number[]): number => Math.hypot(c[2]! - c[0]!, c[3]! - c[1]!)
-  const walls = pieces.filter((p) => !Object.keys(p.more).length), keep = walls.length ? walls.reduce((a, b) => (length(b.c) > length(a.c) ? b : a)) : pieces[0]!
-  const out = none()
-  for (const p of pieces) {
-    const made: Wall = { ...structuredClone(wall), ...p.more, c: p.c, _id: p === keep ? wall._id : newId() }
-    ;(p === keep ? out.update : out.create).push(made)
-  }
-  return out
-}
-
 const shareLevel = (a: Wall, b: Wall): boolean => { const x = wallProps(a).levels, y = wallProps(b).levels; return !x.length || !y.length || x.some((l) => y.includes(l)) }
 /** 两段墙除了端点和门窗状态以外是不是完全一样（一样才接回一段）。 */
 export function signature(w: Wall): string {

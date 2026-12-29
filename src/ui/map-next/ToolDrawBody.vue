@@ -5,6 +5,8 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { BORDER_STYLES, FILL_OPACITIES, STROKE_STYLES, STROKE_WIDTHS, type FeatureStyle } from '../../core/map/layers'
 import Icon from '../kit/Icon.vue'
 import ToolSnap from './ToolSnap.vue'
+import ToolWallEdit from './ToolWallEdit.vue'
+import { useWallSelect } from './wall-select'
 import ToolColors from './ToolColors.vue'
 import PointSize from './ToolPointSize.vue'
 import { TYPE_NAME_MAX, TYPE_SETS, setsOf, swatches, type TypeSet } from './tool-draw'
@@ -23,6 +25,11 @@ import { countsText } from '../../core/map/batch'
 
 const tools = useMapTools()
 const map = useMapStore()
+const walls = useWallSelect()
+const wallSel = computed(() => tools.dMode === 'select' && walls.ids.length > 0)
+/** 墙和要素混着选：只给收窄按钮。 */
+const mixed = computed(() => tools.dMode === 'select' && map.multi.length >= 2 && map.multi.some((x) => x.kind === 'wall') && !walls.ids.length)
+const keep = (wall: boolean): void => { const rest = map.multi.filter((x) => (x.kind === 'wall') === wall); if (rest.length === 1) { map.clearMulti(); if (rest[0]!.kind === 'wall') walls.select(rest[0]!.id); else tools.selectFeature(rest[0]!.id) } else map.setMulti(rest) }
 const toast = useToastStore()
 const tt = useTileTools()
 const ta = useTileAssets()
@@ -91,7 +98,13 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
 
 <template>
   <!-- 已选一批（设计 §3.2 / §11）：只列大家都有的外观项 -->
-  <template v-if="multiSel">
+  <ToolWallEdit v-if="wallSel" />
+  <div v-else-if="mixed" class="mn-bench__row" data-testid="map-bench-mixed">
+    <span class="mn-bench__hint">{{ countsText(map.plan.counts) }}</span>
+    <button class="mn-pod mn-pod--tool" type="button" data-testid="map-bench-only-walls" @click="keep(true)">只留墙</button>
+    <button class="mn-pod mn-pod--tool" type="button" data-testid="map-bench-only-features" @click="keep(false)">只留要素</button>
+  </div>
+  <template v-else-if="multiSel">
     <div class="mn-bench__row" data-testid="map-bench-multi">
       <b>颜色</b>
       <ToolColors :palette="swatches('point')" :color="multiColor" @pick="pickMulti" />

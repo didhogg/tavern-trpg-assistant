@@ -13,17 +13,17 @@ async function table(padding = 0) {
   return { b, movement: useMapMovementStore(), walls }
 }
 const p = (x: number, y: number) => ({ x, y })
+const place = { at: { scene: A, level: 'defaultLevel0000' }, tolerance: 12 }
+const putDoor = async (t: Awaited<ReturnType<typeof table>>, at: { x: number; y: number }, kind: 'door' | 'window' = 'door') => { const r = await t.movement.addDoorway({ at }, kind, place); return !!r && 'id' in r }
 
 describe('画房', () => {
-  it('四面墙 → 抠门、抠窗 → 拖墙角 → 删门 → 撤销到空白', async () => {
+  it('四面墙 → 放门、放窗 → 拖墙角 → 删门 → 撤销到空白', async () => {
     const t = await table()
     expect(await t.movement.drawWalls([p(100, 100), p(600, 100), p(600, 500), p(100, 500), p(100, 100)], 'wall')).toBe(true)
     expect(t.walls()).toHaveLength(4)
-    const top = t.walls().find((w) => w.c[1] === 100 && w.c[3] === 100)!._id
-    expect(await t.movement.cut(top, p(350, 100), 'door', 1)).toBe(true)
+    expect(await putDoor(t, p(350, 100))).toBe(true)
     expect(t.walls()).toHaveLength(6)
-    const bottom = t.walls().find((w) => w.c[1] === 500 && w.c[3] === 500)!._id
-    expect(await t.movement.cut(bottom, p(350, 500), 'window', 1)).toBe(true)
+    expect(await putDoor(t, p(350, 500), 'window')).toBe(true)
     expect(t.walls().filter((w) => w.sight === 30)).toHaveLength(1)
     expect(await t.movement.moveCorner(p(600, 500), p(700, 600))).toBe(true)
     expect(t.walls().filter((w) => w.c.join().includes('700,600'))).toHaveLength(2)
@@ -44,22 +44,14 @@ describe('画房', () => {
     expect(at.c).toEqual([100, 100, 400, 100])
     expect(t.walls()[0]!.c).not.toEqual([100, 100, 400, 100])
     expect(t.movement.walls()[0]!.c).toEqual([100, 100, 400, 100])
-    await t.movement.cut(t.walls()[0]!._id, p(250, 100), 'door', 1)
+    await putDoor(t, p(250, 100))
     expect(t.movement.walls().map((w) => w.c[1])).toEqual([100, 100, 100])
   })
-  it('改种类、换边、改阻挡：别的字段原样；限知下对暗门不说漏', async () => {
+  it('限知下对暗门不说漏：往上放门只说设置不一样', async () => {
     const t = await table()
     await t.movement.drawWalls([p(0, 0), p(300, 0)], 'secret')
-    const id = t.walls()[0]!._id
-    await t.movement.setBlock(id, 'sight', false)
-    expect(t.walls()[0]).toMatchObject({ door: 2, sight: 0, light: 20 })
     t.b.map.setSight('limited')
-    expect(await t.movement.cut(id, p(150, 0), 'door', 1)).toBe(false)
-    expect(JSON.stringify(t.b.toast.toasts)).not.toContain('已经是门')
-    t.b.map.setSight('full')
-    await t.movement.setKind(id, 'oneway')
-    await t.movement.flip(id)
-    expect(t.walls()[0]).toMatchObject({ door: 0, dir: 2, c: [0, 0, 300, 0] })
+    expect(await t.movement.addDoorway({ at: p(150, 0) }, 'door', place)).toEqual({ error: 'differs' })
   })
 })
 

@@ -9,11 +9,9 @@ import { DRAW_MODES } from './tool-draw'
 import { LINE_COLORS, lineColor } from './tool-calibrate'
 import { toolDef } from './tool-sets'
 import { useMapTools } from './tools'
-import { useWallTool } from './wall-tool'
 
 defineProps<{ narrow: boolean }>()
 const tools = useMapTools()
-const wall = useWallTool()
 const def = computed(() => toolDef(tools.active!))
 const GRID_FULL = 540
 const compact = computed(() => tools.env.canvasW < (tools.active === 'grid' ? GRID_FULL : 460))
@@ -84,13 +82,6 @@ const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : 
         </template>
         <i class="mn-pill__gsep" />
         <button class="mn-pod mn-pod--tool" :class="{ 'is-on': tools.snapOn, 'is-dim': uncalibrated }" type="button" :aria-pressed="tools.snapOn" :title="uncalibrated ? '当前地图未校准网格，无法开启吸附' : tools.snapOn ? '吸附网格已开（按住 Alt 临时放开）' : '吸附网格已关（按住 Alt 临时吸上）'" aria-label="吸附网格" data-testid="map-draw-snap" @click="tools.toggleSnap()"><Icon name="magnet" :size="14" /><span v-if="!compact">吸附</span></button>
-      </template>
-      <!-- 墙门：模式和种类在下面的工作台，这里只放正在画的提示和撤销 -->
-      <template v-else-if="tools.active === 'walls'">
-        <span class="mn-read" data-testid="map-wall-read">{{ wall.chain.length ? '接着点下一处' : { line: '点地图起笔', free: '按住拖一笔', cut: '点一面墙抠门窗', edit: '点墙或门来改' }[wall.mode] }}</span>
-        <template v-if="wall.chain.length">
-          <button class="mn-pod mn-pod--tool is-primary" type="button" data-testid="map-wall-done-top" @click="wall.finish()">完成</button>
-        </template>
       </template>
       <!-- T4 网格：零步骤，进来就是标尺 + 预览网格；顶栏放种类 / 显隐 / 线色 / 重置 / 取消 / 应用 -->
       <template v-else-if="tools.active === 'grid'">

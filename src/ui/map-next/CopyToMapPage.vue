@@ -16,7 +16,7 @@ const GEOM: Record<CopyGeom, string> = { point: '点', line: '线', area: '面' 
 const NEW = 'new'
 
 const counts = computed(() => {
-  const c = { point: 0, line: 0, area: 0, tile: 0 }
+  const c = { point: 0, line: 0, area: 0, tile: 0, wall: 0 }
   for (const it of flow.value?.snap ?? []) c[it.geom] += 1
   return c
 })

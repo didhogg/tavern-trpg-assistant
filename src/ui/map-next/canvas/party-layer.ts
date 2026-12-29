@@ -255,7 +255,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     else if (map.selected) map.clearSelection()
   }
   function onDouble(e: Pointer): void {
-    if (tools.active === 'measure' || tools.active === 'draw' || tools.active === 'walls' || map.local?.ui.picking || picks.on.value) return
+    if (tools.active === 'measure' || tools.active === 'draw' || map.local?.ui.picking || picks.on.value) return
     if (!tools.active && door(stage.pointOf(e), touch(e))) return // 连点门不放大
     // 双击棋子 = 点右栏的第一个主按钮（打开人物卡 / 资料卡）
     if (!tools.active) {

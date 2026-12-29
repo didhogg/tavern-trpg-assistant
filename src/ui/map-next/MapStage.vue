@@ -43,7 +43,7 @@ const canvas = ref<InstanceType<typeof MapCanvas> | null>(null)
 const phase = ref<'loading' | 'ready' | 'file-missing' | 'net-failed' | 'unsupported'>('loading')
 const zoom = ref({ factor: 1, canIn: false, canOut: false })
 // 空白图上要画图、画墙、放棋子时临时铺画布；画布收起时状态回到“读取中”，下次装好再算就绪
-watchEffect(() => { map.canvasWanted = tools.active === 'draw' || tools.active === 'walls' || !!armed.value })
+watchEffect(() => { map.canvasWanted = tools.active === 'draw' || !!armed.value })
 watch(canvasOn, (on) => { if (!on) phase.value = 'loading' })
 const hasVec = computed(() => { const i = map.featureItems; return i.regions.length + i.streets.length + i.markers.length > 0 })
 /** 视口可缩放：底图就绪 / 仅数据矢量已居中 / 底图失败但画布仍有可画要素。 */

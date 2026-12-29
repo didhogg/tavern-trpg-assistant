@@ -9,14 +9,6 @@ import { nearestWall, snapToEnd, type Opening, type WallPreset } from '../../cor
 import type { TypeSet } from './tool-draw'
 
 export const isOpening = (p: WallPreset | null): p is Opening => p === 'door' || p === 'secret' || p === 'window'
-export const OPENING_WHY = {
-  junction: '这里有岔口，门要避开它',
-  opening: '这里已经有门窗，用【选择】改',
-  noted: '这段墙挂着笔记，先解除或换个地方',
-  differs: '这几段墙的设置不一样',
-  apart: '两头要在同一串墙上',
-  unclear: '这样放会和墙叠在一起，沿着墙拖，或换个地方',
-} as const
 /** 起笔时记下的：这一笔画的是什么、写到哪个战役的哪张图哪一层。写入只认这份，不读“当前”。 */
 export interface Origin extends WallAt { owner: string; preset: WallPreset }
 

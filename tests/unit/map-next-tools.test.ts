@@ -13,7 +13,7 @@ import { BUILTIN_SETS, MIN_ONE_TOOL, blankPrefs, copySet, createSet, deleteSet, 
 const grid = (o: Partial<GridSpec> = {}): GridSpec => ({ type: 1, size: 50, distance: 5, units: '尺', shiftX: 0, shiftY: 0, visible: true, calibrated: true, ...o })
 
 describe('工具集', () => {
-  it('内置两个集都是 画图→网格→测距→墙门 固定顺序', () => { expect(BUILTIN_SETS.map((s) => s.tools.join())).toEqual(['draw,grid,measure,walls', 'draw,grid,measure,walls']) })
+  it('内置两个集都是 画图→网格→测距 固定顺序', () => { expect(BUILTIN_SETS.map((s) => s.tools.join())).toEqual(['draw,grid,measure', 'draw,grid,measure']) })
   it('名称：空 / 内置名 / 重名都拦，trim 后可用', () => {
     let p = createSet(blankPrefs(), '  我的地城  ')
     expect(p.customToolSets[0]!.name).toBe('我的地城')
@@ -31,7 +31,7 @@ describe('工具集', () => {
     const id = p.customToolSets[0]!.id
     expect(p.customToolSets[0]!.name).toBe('通用 副本')
     expect(p.activeToolSetId).toBe(id)
-    p = toggleTool(p, id, 'draw').prefs; p = toggleTool(p, id, 'grid').prefs; p = toggleTool(p, id, 'walls').prefs
+    p = toggleTool(p, id, 'draw').prefs; p = toggleTool(p, id, 'grid').prefs
     const last = toggleTool(p, id, 'measure')
     expect(last.error).toBe(MIN_ONE_TOOL)
     expect(last.prefs.customToolSets[0]!.tools).toEqual(['measure'])
@@ -41,6 +41,10 @@ describe('工具集', () => {
     expect(moveTool(p, id, 'measure', -1)).toBe(p)
     expect(deleteSet(p, id).activeToolSetId).toBe('general')
     expect(copySet(copySet(blankPrefs(), 'general'), 'general').customToolSets.map((s) => s.name)).toEqual(['通用 副本', '通用 副本 2'])
+  })
+  it('旧工具集里的墙门读成画图，重复的去掉', () => {
+    const got = sanitizePrefs({ activeToolSetId: 'custom:a', customToolSets: [{ id: 'custom:a', name: '旧的', tools: ['walls', 'measure', 'draw'] }, { id: 'custom:b', name: '只有墙门', tools: ['walls'] }] })
+    expect(got.customToolSets.map((x) => x.tools)).toEqual([['draw', 'measure'], ['draw']])
   })
   it('本机坏数据逐项丢弃', () => {
     const p = sanitizePrefs({ activeToolSetId: 'custom:nope', customToolSets: [{ id: 'custom:a', name: '好', tools: ['draw', 'x', 'draw'] }, { id: 'custom:b', name: '通用', tools: ['draw'] }, { id: 'bad', name: 'z', tools: ['draw'] }, { id: 'custom:c', name: '空', tools: [] }, 5] })

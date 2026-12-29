@@ -260,7 +260,7 @@ onMounted(() => {
     map.openThing(`notes:${id}`)
   }, onMove: movePin })
   parts.push(rulerLayer(stage))
-  parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value, () => { touched = true }), partyLayer(s, root), tokenLayer(s, root), selectLayer(s), wallLayer(s, root), terrainLayer(s), l, p, f)
+  parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value, () => { touched = true }), partyLayer(s, root), tokenLayer(s, root), selectLayer(s), wallLayer(s), terrainLayer(s), l, p, f)
   s.onMove(report); s.onMove(() => { tip.value = null }); s.onRest(onRest); s.onWheel(() => { touched = true })
   s.map.on('pointerdrag', () => { touched = true })
   s.map.on('pointermove', onHover)

@@ -335,6 +335,7 @@ const rows = computed((): Row[] => {
     const src = i.collection === 'notes' || i.collection === 'drawings' ? sourceKey(i) : null
     if (src) return { ...r, ...(map.multi.length > 1 ? { current: inMulti('feature', src) } : {}), ...chosenNow, ...(map.readOnly ? {} : { rename: true }), menu: () => itemMenu(src), flat: null, src }
     if (picks.on.value) return { ...r, ...chosenNow, flat: null }
+    if (i.collection === 'walls' && !map.readOnly) return { ...r, menu: () => [{ key: 'edit-wall', label: '在图上编辑' }], flat: null }
     return { ...r, flat: null }
   }
   // 场景物件：分类照设计的次序；头顶单独一组
@@ -374,6 +375,7 @@ function check(r: Row, on: boolean): void {
 }
 function onMenu(k: string, r: Row | null): void {
   const f = r?.flat
+  if (k === 'edit-wall') { const i = r?.obj?.item; if (i) tools.editWall(i.id); return }
   if (r?.src) { if (k === 'icon') pickThing(r.obj!.item!); onItemMenu(r.src, null, k); return }
   if (!r) openAddMap({ atlas: map.atlasId }); else if (f?.kind === 'layer') onLayerMenu(f.row.id, k); else if (f?.kind === 'cat') onCatMenu(f, k); else if (f?.kind === 'item') onItemMenu(f.item.key, f.layerId, k); else if (f?.kind === 'tile') onTileMenu(f.id, k); else if (f?.kind === 'tiles') flipBehind(tilesKey.value)
 }

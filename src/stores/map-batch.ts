@@ -72,13 +72,15 @@ export function useMapBatch(d: Deps) {
   function seedItem(): MultiItem | null {
     const s = d.selected.value
     if (!s || s.kind === 'party' || s.kind === 'svg') return null
+    if (s.kind === 'object') return s.id.startsWith('walls:') ? { kind: 'wall', id: s.id.slice(6) } : null
     return s.kind === 'tile' ? { kind: 'tile', id: s.id } : s.id.includes('/') ? { kind: 'feature', id: s.id } : null
   }
   /** 加选 / 减选一件（Shift + 单击、左栏 Ctrl/⌘ + 单击、[加入选择]）。 */
   function toggleMulti(item: MultiItem): void {
     const seed = !multi.value.length ? seedItem() : null
     multi.value = toggleItem(seed ? [seed] : multi.value, item)
-    if (multi.value.length === 1) d.select(multi.value[0]!.kind === 'tile' ? 'tile' : 'feature', multi.value[0]!.id)
+    const only = multi.value.length === 1 ? multi.value[0]! : null
+    if (only) { if (only.kind === 'wall') d.select('object', `walls:${only.id}`); else d.select(only.kind, only.id) }
   }
   /** 框选的结果并进已选。 */
   function addMulti(items: readonly MultiItem[]): void {
@@ -92,6 +94,7 @@ export function useMapBatch(d: Deps) {
   const visibleTile = (id: string): Record<string, unknown> | null => { const t = d.tileOf(id); return t && !(d.limited() && t.hidden === true) ? t : null }
   const facts = computed<SelFact[]>(() => multi.value.flatMap((item): SelFact[] => {
     if (item.kind === 'tile') return visibleTile(item.id) ? [{ item, geom: 'tile', hasCategory: false, imported: false }] : []
+    if (item.kind === 'wall') return (d.current.value as { walls?: Array<{ _id: string }> } | null)?.walls?.some((w) => w._id === item.id) ? [{ item, geom: 'wall', hasCategory: false, imported: false }] : []
     const h = d.featureAt(item.id)
     const g = h ? geomOf(h.feature.geometry) : null
     return h && g ? [{ item, geom: g, layerId: h.layer.id, layerName: h.layer.name, hasCategory: !!h.layer.fields.category, imported: !!parseSourceLayerId(h.layer.id) }] : []
@@ -103,7 +106,7 @@ export function useMapBatch(d: Deps) {
   const moveTargets = computed<Array<{ id: string; name: string }>>(() => {
     const s = d.current.value
     if (!s) return []
-    const movable = facts.value.filter((f) => f.geom !== 'tile' && !f.imported)
+    const movable = facts.value.filter((f) => f.geom !== 'tile' && f.geom !== 'wall' && !f.imported)
     const geoms = new Set(movable.map((f) => f.geom))
     if (geoms.size !== 1) return []
     const g = [...geoms][0] as CopyGeom
@@ -180,6 +183,7 @@ export function useMapBatch(d: Deps) {
   /** 删除所选（要素和图块一起：一次提交、一步撤销；图块写失败 = 要素还没写、整批没动；要素提交前核对不过 = 已写的图块换回）。 */
   async function batchDelete(opts: { withNotes?: boolean } = {}): Promise<WriteResult> {
     gate()
+    if (facts.value.some((f) => f.geom === 'wall')) throw new WriteError('invalid', '墙和别的一起选着：先点 [只留墙] 或 [只留要素]')
     const feats = facts.value.filter((f) => f.geom !== 'tile')
     const tiles = facts.value.filter((f) => f.geom === 'tile').map((f) => f.item.id)
     const sceneId = d.current.value?._id

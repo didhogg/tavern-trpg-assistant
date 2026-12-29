@@ -2,7 +2,9 @@
 //   按下时先问工具（抢在画布平移之前）；工具不要的才轮到平移和单击。
 import type { Geometry } from 'geojson'
 import { effectScope, shallowRef, watchEffect } from 'vue'
-import { boxHits, normRect, type MultiItem, type Rect } from '../../../core/map/batch'
+import { boxHits, normRect, segHitsRect, type MultiItem, type Rect } from '../../../core/map/batch'
+import { wallGestures } from './wall-edit'
+import { useWallSelect } from '../wall-select'
 import { cellSizeOf, type GridSpec, type Pt } from '../../../core/map/grid'
 import { cornerFarEnough, edgesAt, nearestCorner, rulerEnd, type HexCalib } from '../tool-calibrate-hex'
 import { lensOf } from './grid-lens'
@@ -69,6 +71,10 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
   })
 
   // ───────── 单击、双击、悬停 ─────────
+  const wallPick = useWallSelect()
+  /** 双击在哪（双击事件不带位置）。 */
+  let wallDouble: Pt | null = null
+  const walls = wallGestures(stage, (...args) => hold(...args), scale, inScene, () => quiet())
   let quietUntil = 0
   const quiet = (ms = 80): void => { quietUntil = Date.now() + ms }
   /** 点中谁。已经选中的那一个勾了只看，也还点得到它，不然改到一半就拖不动了。 */
@@ -77,9 +83,12 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     const at = stage.pointOf(e), p = inScene(at), oe = e.originalEvent, t = tools.active
     if (map.guide?.pick) { map.guide.pick(map.copyFlow ? tools.snapped(p, oe.altKey) : p); return } // 引导条正在等一个点：只交给它
     if (t === 'grid') { if (isTouch(oe) && Date.now() >= quietUntil) tapCorner(at); return }
-    if (!t || t === 'walls' || tools.spaceDown || Date.now() < quietUntil) return // 墙门工具有自己的一层（wall-layer.ts）
+    if (!t || tools.spaceDown || Date.now() < quietUntil) return
     if (selecting()) { // 点中哪条选哪条（要素在图块之上）；都没点中 = 取消选中
-      if (tile.suppressed()) return
+      if (tile.suppressed() || Date.now() < quietUntil) return
+      // 命中次序：点、线 > 墙 > 面
+      const top = hitFeature({ ...map.pickItems, regions: [] }, at, scale(), isTouch(oe)), wallId = top ? null : walls.wallAt(at, isTouch(oe), oe.altKey)
+      if (wallId) { tools.selectFeature(null); wallPick.select(wallId); return }
       const hit = hitAt(at, isTouch(oe)), tid = hit ? null : tile.pick(at)
       if (tid) tools.selectTile(tid); else tools.selectFeature(hit)
       return
@@ -94,6 +103,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
   function onDouble(): void {
     if (tools.spaceDown) return
     if (tools.active === 'measure') tools.finishMeasure()
+    else if (selecting()) { const at = wallDouble; if (at) walls.chain(at, false) }
     else if (tools.active === 'draw' && tools.dMode !== 'select' && tools.dMode !== 'tile') tools.finishStroke()
   }
   function onHover(e0: unknown): void {
@@ -109,6 +119,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
       root.dataset.cursor = !h ? '' : h === 'anchor' || h === 'corner' ? 'move' : h === 'end' ? (tools.grid.kind === 'rows' ? 'ew' : 'ns') : h === 'hx' || h === 'rx' ? 'ew' : 'ns'
       return
     }
+    if (selecting()) { wallDouble = at; walls.hover(p, alt); return }
     if (t !== 'draw' || tools.dMode === 'select' || tools.dMode === 'tile') return
     const over = tools.dKind === 'point' ? hitMarker(map.pickItems, p, scale()) : null
     tools.hoverPointKey = over?.key ?? null
@@ -192,12 +203,15 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
         // 框里有棋子 = 选棋子；Shift 点在棋子上 = 加减
         if (view.box.value) { const r = normRect(start, q), inBox = tokensIn(r); if (inBox.length) { tokens.setMulti(add ? [...tokens.multi, ...(tokens.selected ? [tokens.selected.id] : []), ...inBox] : inBox); return } }
         else if (add) { const at = hitObjects(tokenItems(), start.x, start.y, 4 / 2 ** stage.zoom())[0]; if (at) { tokens.toggleMulti(at.id); return } }
-        if (view.box.value) { const r = normRect(start, q); map.addMulti([...boxHits(map.pickItems, r).map((id) => ({ kind: 'feature' as const, id })), ...tilesIn(r)]); return }
+        if (view.box.value) { const r = normRect(start, q); map.addMulti([...boxHits(map.pickItems, r).map((id) => ({ kind: 'feature' as const, id })), ...tilesIn(r), ...wallsIn(r)]); return }
+        const wallId = add && !hitFeature({ ...map.pickItems, regions: [] }, start, scale(), touch) ? walls.wallAt(start, touch) : null
+        if (wallId) { map.toggleMulti({ kind: 'wall', id: wallId }); return }
         const key = add ? hitAt(start, touch) : null, tid = add && !key ? tile.pick(start) : null
         if (key) map.toggleMulti({ kind: 'feature', id: key }); else if (tid) map.toggleMulti({ kind: 'tile', id: tid })
       },
     })
   }
+  const wallsIn = (r: Rect): MultiItem[] => walls.reachable().flatMap((w) => (segHitsRect(r, [w.c[0]!, w.c[1]!], [w.c[2]!, w.c[3]!]) ? [{ kind: 'wall' as const, id: w._id }] : []))
   const tokenItems = () => map.sceneObjects.paint.filter((i) => i.collection === 'tokens' && i.shape.type === 'rect')
   const tokensIn = (r: Rect): string[] => tokenItems().flatMap((i) => { const s = i.shape as { x: number; y: number; width: number; height: number }; return s.x + s.width >= r.x0 && s.x <= r.x1 && s.y + s.height >= r.y0 && s.y <= r.y1 ? [i.id] : [] })
   function tilesIn(r: Rect): MultiItem[] {
@@ -303,7 +317,11 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
   const onDown = (e: PointerEvent): void => {
     if (tools.spaceDown || e.button > 0 || grip) return
     if (!map.guide && (!tools.active || selecting()) && (e.shiftKey || tools.boxMode || tools.addMode)) { gripBox(e); return }
-    if (selecting()) { if (!tile.onDown(e, (p) => !!hitAt(p, isTouch(e)))) gripFeature(e); return }
+    if (selecting()) {
+      wallDouble = stage.fromScreen(stage.rel(e))
+      if (!walls.onDown(e) && !tile.onDown(e, (p) => !!hitAt(p, isTouch(e)))) gripFeature(e)
+      return
+    }
     if (tools.active === 'grid') { gripRuler(e); return }
     // 手绘：按住画一笔
     if (tools.freeDraw) {

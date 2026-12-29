@@ -1,6 +1,7 @@
-// 抠门、删门、拖拐点（P8-6B §2.2）：原墙的字段一个不少。
+// 放门、删门、拖拐点（P8-6B §2.2）：原墙的字段一个不少。
 import { describe, expect, it } from 'vitest'
-import { chainWalls, cutOpening, deleteDoor, moveJoint, presetData, type Wall, type WallEdit } from '../../src/core/map/wall-edits'
+import { doorway } from '../../src/core/map/wall-door'
+import { chainWalls, deleteDoor, moveJoint, presetData, type Wall, type WallEdit } from '../../src/core/map/wall-edits'
 
 let n = 0
 const id = () => `new${++n}`
@@ -8,27 +9,23 @@ const extra = { move: 20, sight: 10, light: 20, sound: 20, dir: 0, threshold: { 
 const wall = (_id: string, c: number[], more: Record<string, unknown> = {}): Wall => ({ _id, c, door: 0, ds: 0, ...structuredClone(extra), ...more })
 const apply = (walls: Wall[], e: WallEdit): Wall[] => [...walls.filter((w) => !e.remove.includes(w._id)).map((w) => e.update.find((u) => u._id === w._id) ?? w), ...e.create]
 const none = new Set<string>()
+const place = (walls: Wall[], at: { x: number; y: number }, kind: 'door' | 'window' = 'door'): WallEdit => { const r = doorway(walls, { at }, kind, { tolerance: 12, width: 100, distance: 5, noted: none, limited: false, grid: null, newId: id }); if (!r || 'error' in r) throw new Error(r?.error ?? 'empty'); return r.edit }
 
-describe('抠门窗', () => {
-  it('切成两段加一扇门，三段都带着原墙的全部字段，原编号留给最长的一截', () => {
-    const w = wall('a', [0, 0, 1000, 0]), e = cutOpening(w, { x: 300, y: 4 }, 100, 'door', 5, id) as WallEdit
-    const all = apply([w], e).sort((a, b) => a.c[0]! - b.c[0]!)
+describe('放门窗时原墙的字段', () => {
+  it('切成两段加一扇门，三段都带着原墙的全部字段，原编号留给长的一截', () => {
+    const w = wall('a', [0, 0, 1000, 0]), all = apply([w], place([w], { x: 300, y: 4 })).sort((a, b) => a.c[0]! - b.c[0]!)
     expect(all.map((x) => [x.c, x.door])).toEqual([[[0, 0, 250, 0], 0], [[250, 0, 350, 0], 1], [[350, 0, 1000, 0], 0]])
     expect(all[2]!._id).toBe('a')
     for (const x of all) { const { _id: _a, c: _b, door: _c, ds: _d, ...rest } = x; expect(rest).toEqual(extra) }
   })
-  it('抠窗只改视线、光和阈值', () => {
-    const e = cutOpening(wall('a', [0, 0, 1000, 0]), { x: 500, y: 0 }, 100, 'window', 5, id) as WallEdit
+  it('开窗只改视线、光和阈值', () => {
+    const e = place([wall('a', [0, 0, 1000, 0])], { x: 500, y: 0 }, 'window')
     expect(e.create.concat(e.update).find((x) => x.sight === 30)).toMatchObject({ light: 30, move: 20, door: 0, future: 'x', threshold: { sight: 10, light: 10, attenuation: true } })
-  })
-  it('墙太短、已经是门：说一声，不写', () => {
-    expect(cutOpening(wall('a', [0, 0, 30, 0]), { x: 10, y: 0 }, 100, 'door', 5, id)).toEqual({ error: '墙段太短，抠不下' })
-    expect(cutOpening(wall('a', [0, 0, 300, 0], { door: 1 }), { x: 10, y: 0 }, 100, 'door', 5, id)).toEqual({ error: '这里已经是门了' })
   })
 })
 
 describe('删门', () => {
-  const cut = () => { const w = wall('a', [0, 0, 1000, 0]), e = cutOpening(w, { x: 500, y: 0 }, 100, 'door', 5, id) as WallEdit; const all = apply([w], e); return { all, door: all.find((x) => x.door === 1)!._id } }
+  const cut = () => { const w = wall('a', [0, 0, 1000, 0]), all = apply([w], place([w], { x: 500, y: 0 })); return { all, door: all.find((x) => x.door === 1)!._id } }
   it('两边完全一样：接回原来那一段', () => {
     const { all, door } = cut(), after = apply(all, deleteDoor(all, door, none))
     expect(after).toHaveLength(1)

@@ -7,6 +7,14 @@ import { chainWalls, collinear, cutPoint, presetData, signature, type Opening, t
 import { wallKind, wallProps, wallSegment } from './wall-props'
 
 export type DoorWhy = 'junction' | 'opening' | 'noted' | 'differs' | 'apart' | 'unclear'
+export const DOOR_WHY: Record<DoorWhy, string> = {
+  junction: '这里有岔口，门要避开它',
+  opening: '这里已经有门窗，用【选择】改',
+  noted: '这段墙挂着笔记，先解除或换个地方',
+  differs: '这几段墙的设置不一样',
+  apart: '两头要在同一串墙上',
+  unclear: '这样放会和墙叠在一起，沿着墙拖，或换个地方',
+}
 /** path = 会被拿掉的那一截墙（顺着走）；单独的门没有。 */
 export type Doorway = { edit: WallEdit; door: { from: Pt; to: Pt }; path?: Pt[] } | { error: DoorWhy; ghost: { from: Pt; to: Pt } }
 /** at = 点一下；from/to = 按住拖或两点；run = 选中的几段合成一扇。 */

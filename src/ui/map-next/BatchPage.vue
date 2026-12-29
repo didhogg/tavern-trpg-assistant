@@ -19,6 +19,9 @@ const toast = useToastStore()
 const icons = useIconActions()
 const plan = computed(() => map.plan)
 const total = computed(() => plan.value.total)
+/** 选里有墙：墙在画图下栏改；这里只给删除（全是墙时）。 */
+const hasWalls = computed(() => plan.value.counts.wall > 0)
+const onlyWalls = computed(() => plan.value.counts.wall === total.value)
 const ro = computed(() => map.readOnly)
 const err = ref('')
 /** 类型下拉：选中的东西所在各层的全部类别，加这几种几何画图常用的；同名的只列一次，写的时候各层换成自己的编号。 */
@@ -61,6 +64,10 @@ const note = (p: OpPlan): string => usageText(p)
     </div>
     <p class="mn-batch__counts" data-testid="map-batch-counts">{{ countsText(plan.counts) }}</p>
     <p v-if="ro" class="mn-batch__hint" data-testid="map-batch-ro">{{ RO_EDIT }}。这里只能看数量，不能改。</p>
+    <template v-else-if="hasWalls">
+      <p class="mn-batch__hint" data-testid="map-batch-walls">{{ onlyWalls ? '种类、阻挡和方向在画图下栏改。' : '墙和别的一起选着：在画图下栏点 [只留墙] 或 [只留要素]。' }}</p>
+      <div v-if="onlyWalls" class="mn-batch__row"><button class="trpg-btn mn-small trpg-btn--danger" type="button" data-testid="map-batch-delete-walls" @click="del">删除 {{ total }} 段墙</button></div>
+    </template>
     <template v-else>
       <div class="mn-batch__row" data-testid="map-batch-category-row">
         <b>改类型 / 分类</b>

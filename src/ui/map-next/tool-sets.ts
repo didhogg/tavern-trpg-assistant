@@ -1,13 +1,12 @@
-// 工具集（设计 D02-C / D03-M3 第 7 条）：三个已实装工具的登记、内置集（只读）、自定义集的增删改与本机偏好。
+// 工具集（设计 D02-C / D03-M3 第 7 条）：已实装工具的登记、内置集（只读）、自定义集的增删改与本机偏好。
 // 只存两个全局字段：activeToolSetId 与 customToolSets（驾驶员 12-17 裁决），不进战役存档。
-export type ToolId = 'draw' | 'grid' | 'measure' | 'walls'
+export type ToolId = 'draw' | 'grid' | 'measure'
 export interface ToolDef { id: ToolId; label: string; icon: string; key: string; desc: string }
-/** 登记顺序 = 药丸里从左到右的固定顺序：画图 → 网格 → 测距 → 墙门（不画未实装的空按钮）。 */
+/** 登记顺序 = 药丸里从左到右的固定顺序：画图 → 网格 → 测距（不画未实装的空按钮）；墙门在画图里，快捷键 W。 */
 export const TOOLS: readonly ToolDef[] = [
   { id: 'draw', label: '画图', icon: 'pencil-simple', key: 'D', desc: '绘制点标记、线要素与面区域' },
   { id: 'grid', label: '网格', icon: 'grid-four', key: 'G', desc: '对齐网格与校准比例尺' },
   { id: 'measure', label: '测距', icon: 'ruler', key: 'M', desc: '测量距离与格数（直线、折线共用一把尺）' },
-  { id: 'walls', label: '墙门', icon: 'wall', key: 'W', desc: '画墙、抠门窗、改墙' },
 ]
 export const toolDef = (id: ToolId): ToolDef => TOOLS.find((t) => t.id === id)!
 
@@ -38,7 +37,8 @@ export function sanitizePrefs(raw: unknown): ToolPrefs {
       if (!isObj(s) || typeof s.id !== 'string' || !s.id.startsWith('custom:') || typeof s.name !== 'string' || seen.has(s.id)) continue
       const name = s.name.trim()
       if (!name || name.length > SET_NAME_MAX || (RESERVED_NAMES as readonly string[]).includes(name) || out.customToolSets.some((x) => x.name === name)) continue
-      const tools = Array.isArray(s.tools) ? s.tools.filter((t): t is ToolId => ORDER.includes(t as ToolId)) : []
+      // 旧的“墙门”工具并进了画图
+      const tools = Array.isArray(s.tools) ? s.tools.map((t) => (t === 'walls' ? 'draw' : t)).filter((t): t is ToolId => ORDER.includes(t as ToolId)) : []
       const uniq = tools.filter((t, i) => tools.indexOf(t) === i)
       if (!uniq.length) continue
       seen.add(s.id)

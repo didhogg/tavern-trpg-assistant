@@ -23,10 +23,10 @@ import { setToolPrefs, toolPrefs } from './local-prefs'
 import { DROP_GRID, DROP_STROKE, SNAP_NEED_GRID, TOOL_DATA_DRAW, TOOL_DATA_GRID, TOOL_NO_BASE, TOOL_RO_DRAW, TOOL_RO_GRID, TOOL_UNSUPPORTED, deletedText } from './texts'
 import { withoutVertex } from './tool-select'
 import { DRAW_TYPES, setsOf, typesOf, canFinish, cleanTypeName, defaultName, defaultStyle, kindOfGeometry, layerOfType, nearStart, snapDraw, toGeometry, typePrefix, usedCustomTypes, type DrawKind, type DrawMode, type PickedType, type TypeSet } from './tool-draw'
-import { createWallPen, isOpening, OPENING_WHY } from './draw-walls'
+import { createWallPen, isOpening } from './draw-walls'
 import { useCampaignStore } from '../../stores/campaign'
 import { strokePoints, type Opening, type WallPreset } from '../../core/map/wall-edits'
-import type { DoorAsk } from '../../core/map/wall-door'
+import { DOOR_WHY, type DoorAsk, type DoorWhy } from '../../core/map/wall-door'
 import type { WallAt } from '../../stores/map-movement'
 import { useMapMovementStore } from '../../stores/map-movement'
 import { DRAWN_KEY } from '../../core/map/move-cost'
@@ -39,7 +39,7 @@ import { allSets, setById, toolDef, type ToolDef, type ToolId } from './tool-set
 import type { Hit } from './canvas/hits'
 import { dimPins } from './lit-pins'
 import { useTileTools } from './tile-tools'
-import { useWallTool } from './wall-tool'
+import { useWallSelect } from './wall-select'
 
 export interface CanvasBridge {
   /** 视口中心（场景像素）。 */
@@ -73,14 +73,15 @@ export const useMapTools = defineStore('map-tools', () => {
     const no = (reason: string): Avail => ({ ok: false, reason })
     if (pick.onMap) return no('正在挑东西，先收尾或取消')
     // 空白图也能画：点开工具时临时铺一块画布（场景自带的尺寸和格子）
-    if (env.mode === 'blank' && (t === 'draw' || t === 'walls')) return map.readOnly ? no(t === 'draw' ? TOOL_RO_DRAW : '这个窗口只能查看，不能改墙') : map.current?.width && map.current.height ? { ok: true, reason: '' } : no(TOOL_NO_BASE)
+    if (env.mode === 'blank' && t === 'draw') return map.readOnly ? no(TOOL_RO_DRAW) : map.current?.width && map.current.height ? { ok: true, reason: '' } : no(TOOL_NO_BASE)
     if (env.mode !== 'base') return no(TOOL_NO_BASE)
-    if (env.phase === 'unsupported' && !env.hasVector) return no(TOOL_UNSUPPORTED)
+    // 墙只要场景有宽高就能画：底图缺了、放不出也照样能改墙（别的类型在落笔时说明）
+    const sized = !!(map.current?.width && map.current.height)
+    if (env.phase === 'unsupported' && !env.hasVector && !(t === 'draw' && sized)) return no(TOOL_UNSUPPORTED)
     if (t === 'measure') return env.viewportReady ? { ok: true, reason: '' } : no(TOOL_NO_BASE)
-    if (map.readOnly) return no(t === 'draw' ? TOOL_RO_DRAW : t === 'walls' ? '这个窗口只能查看，不能改墙' : TOOL_RO_GRID)
-    // 墙只要场景有宽高就能画：底图文件缺了也照样能改墙
-    if (t === 'walls') return map.current?.width && map.current.height ? { ok: true, reason: '' } : no(TOOL_DATA_DRAW)
-    if (!imageReady.value) return no(t === 'draw' ? TOOL_DATA_DRAW : TOOL_DATA_GRID)
+    if (map.readOnly) return no(t === 'draw' ? TOOL_RO_DRAW : TOOL_RO_GRID)
+    if (t === 'draw') return sized ? { ok: true, reason: '' } : no(TOOL_DATA_DRAW)
+    if (!imageReady.value) return no(TOOL_DATA_GRID)
     return { ok: true, reason: '' }
   }
 
@@ -95,7 +96,7 @@ export const useMapTools = defineStore('map-tools', () => {
   const spaceDown = ref(false)
   /** 视口变了（缩放 / 平移）的计数：画布上依赖屏幕尺寸的标注（分段名牌、命名条）据此重算。 */
   const viewTick = ref(0)
-  const benchFolded = reactive<Record<ToolId, boolean>>({ measure: true, draw: false, grid: false, walls: false })
+  const benchFolded = reactive<Record<ToolId, boolean>>({ measure: true, draw: false, grid: false })
   const benchOpen = computed(() => !!active.value && !benchFolded[active.value])
   const toggleBench = (): void => { if (active.value) benchFolded[active.value] = !benchFolded[active.value] }
 
@@ -346,7 +347,7 @@ export const useMapTools = defineStore('map-tools', () => {
     else ask = { at: pt.p }
     const made = useMapMovementStore().previewDoorway(ask, kind, doorPlace(at, !!(drag?.alt ?? pt?.alt)))
     if (!made) return null
-    return 'error' in made ? { ...made.ghost, taken: [], why: OPENING_WHY[made.error] } : { ...made.door, taken: made.path ?? [], why: '' }
+    return 'error' in made ? { ...made.ghost, taken: [], why: DOOR_WHY[made.error] } : { ...made.door, taken: made.path ?? [], why: '' }
   })
   async function writeOpening(ask: DoorAsk, alt: boolean): Promise<void> {
     const o = wallPen.origin.value
@@ -355,7 +356,7 @@ export const useMapTools = defineStore('map-tools', () => {
     try {
       const got = await useMapMovementStore().addDoorway(ask, o.preset, { ...doorPlace(o, alt), locked: wallPen.options.locked })
       if (!got) return
-      if ('error' in got) { if (got.error !== 'failed') wallPen.note.value = OPENING_WHY[got.error]; return }
+      if ('error' in got) { if (got.error !== 'failed') wallPen.note.value = DOOR_WHY[got.error]; return }
       dPts.value = []; dRedo.value = []; wallPen.clear(); afterWall(got.id)
     } finally { writing = false }
   }
@@ -378,6 +379,16 @@ export const useMapTools = defineStore('map-tools', () => {
     wallPen.begin(preset); dPts.value = []
     void writeOpening({ from: penPoint(from, alt, lastZoom), to: penPoint(to, alt, lastZoom) }, alt)
   }
+  let lastWall: WallPreset = 'wall'
+  watch(wallPreset, (p) => { if (p && dMode.value === 'line') lastWall = p })
+  function startWalls(): void {
+    if (active.value !== 'draw') select('draw')
+    if (active.value !== 'draw') return
+    setDrawMode('line'); setTypeSet('line', 'tactic')
+    const type = setTypes('line').find((x) => x.wall === lastWall)
+    if (type) setType('line', type.name)
+  }
+  const wallNote = (why: DoorWhy): void => { toast.push('info', DOOR_WHY[why]) }
   const canFinishStroke = computed(() => (wallPreset.value ? pendingWall() : canFinish(dKind.value, strokeN.value)))
   /** 连续绘制时刚画好的那一笔闪一下亮边。 */
   const flash = shallowRef<Pt[] | null>(null)
@@ -431,6 +442,7 @@ export const useMapTools = defineStore('map-tools', () => {
     const wall = wallPreset.value
     if (wall) { wallClick(raw, { ...o, zoom: o.zoom ?? lastZoom }, wall); return }
     if (freeDraw.value) return
+    if (env.mode === 'base' && !imageReady.value) { toast.push('info', `${TOOL_DATA_DRAW}；现在只能画战术类型的墙`); return }
     if (!picked(dKind.value)) { toast.push('info', '先新建一个类型，再画'); return } // 自定这一集还空着
     const p = snapped(raw, o.alt)
     if (dKind.value === 'point') { finished(write('point', [p]), [p]); return }
@@ -581,6 +593,10 @@ export const useMapTools = defineStore('map-tools', () => {
   async function deleteMulti(): Promise<void> {
     const n = map.multi.length
     if (map.readOnly || n < 2) return
+    if (map.multi.some((x) => x.kind === 'wall')) { // 一批墙走墙自己的删法；混着选的不给删
+      if (map.multi.every((x) => x.kind === 'wall')) await useWallSelect().remove()
+      return
+    }
     const scene = map.current?._id ?? '', refs = map.multi.map((m): TargetRef => (m.kind === 'tile' ? { kind: 'embedded', scene, field: 'tiles', id: m.id } : { kind: 'feature', layer: m.id.slice(0, m.id.indexOf('/')), feature: m.id.slice(m.id.indexOf('/') + 1) }))
     const run = async (withNotes: boolean): Promise<void> => {
       const mark = map.undoMark()
@@ -600,6 +616,15 @@ export const useMapTools = defineStore('map-tools', () => {
     selectFeature(key)
     const p = map.featurePoint(key)
     if (p) map.focusOn(p)
+  }
+  /** 进入「画图 · 选择」并选中这段墙（右栏 [在图上编辑]、左栏行 [⋯]）：本层的墙全部画出来。 */
+  function editWall(id: string): void {
+    if (map.readOnly) return
+    if (active.value !== 'draw') select('draw')
+    if (active.value !== 'draw') return
+    setDrawMode('select')
+    wallsStay.value = true
+    useWallSelect().select(id)
   }
   /** 进入「画图 · 选择」并选中这件图块（左栏图块行 [⋯] → 编辑 / 再用 / 删除）。 */
   function editTile(id: string): void {
@@ -659,7 +684,6 @@ export const useMapTools = defineStore('map-tools', () => {
   function clearAll(): void {
     clearMeasure(); wallPen.clear(); wallsStay.value = false; dPts.value = []; dRedo.value = []; sel.value = null; customOpen.value = false; freshTypes.point = []; freshTypes.line = []; freshTypes.area = []; snapHit.value = false; hoverPointKey.value = null; spaceDown.value = false
     if (active.value === 'grid') gt.leave()
-    if (active.value === 'walls') useWallTool().reset()
   }
   function forceExit(): void {
     if (!active.value) return
@@ -704,7 +728,6 @@ export const useMapTools = defineStore('map-tools', () => {
     if (t === 'grid') { gt.stopAuto(); return true } // T4：同图切楼层保持校准，预览网格叠到新楼层；在找的格线停掉
     if (t === 'measure') { clearMeasure(); return true }
     sel.value = null
-    if (t === 'walls') useWallTool().reset()
     if (strokeN.value > 0) { dPts.value = []; dRedo.value = []; notice(DROP_STROKE) }
     return true
   }
@@ -749,24 +772,6 @@ export const useMapTools = defineStore('map-tools', () => {
     if (mod && k.toLowerCase() === 'y' && map.drawHistory.future.length) { void redoDrawing().then(dropStaleSelection); return true }
     return false
   }
-  /** 墙门工具的键：Esc 先放下没落的点、再取消选中、最后退出；撤销重做走整张图的历史。 */
-  function wallKey(e: KeyboardEvent, k: string, mod: boolean): boolean {
-    const wall = useWallTool()
-    if (mod && (k.toLowerCase() === 'z' || k.toLowerCase() === 'y')) {
-      wall.finish()
-      if (e.shiftKey || k.toLowerCase() === 'y') { if (map.drawHistory.future.length) void redoDrawing() } else if (map.drawHistory.past.length) void map.undoDraw()
-      return true
-    }
-    if (e.code === 'Space' && !mod) { spaceDown.value = true; return true }
-    if (k === 'Escape') { if (wall.chain.length) wall.finish(); else if (wall.selected) { wall.selected = null; map.clearSelection() } else forceExit(); return true }
-    if (k === 'Enter') { if (!wall.chain.length) return false; wall.finish(); return true }
-    if (k === 'Backspace' || k === 'Delete') {
-      if (k === 'Backspace' && wall.chain.length) void wall.back()
-      else if (wall.selected) void wall.removeSelected()
-      return true // Backspace 归工具：WebKit 里放过去会触发浏览器「后退」
-    }
-    return false
-  }
   /** 返回 true = 我处理了（调用方不必再管）。 */
   function onKey(e: KeyboardEvent): boolean {
     if (e.defaultPrevented || modal.isOpen || typing(e)) return false
@@ -788,18 +793,28 @@ export const useMapTools = defineStore('map-tools', () => {
     if (!t && walkKey(e)) return true
     if (!mod && !e.altKey) {
       const low = k.length === 1 ? k.toLowerCase() : ''
-      const hot = low ? ({ m: 'measure', d: 'draw', g: 'grid', w: 'walls' } as Record<string, ToolId>)[low] : undefined
+      const hot = low ? ({ m: 'measure', d: 'draw', g: 'grid' } as Record<string, ToolId>)[low] : undefined
       if (hot) {
         if (!visibleTools.value.some((x) => x.id === hot) || !availability(hot).ok) return false
         if (t === hot) exit(); else select(hot)
+        return true
+      }
+      if (low === 'w') { // W = 画墙（线 · 战术 · 上次那种），再按退出；选着棋子、没开工具时 W 仍是往上走
+        if (!visibleTools.value.some((x) => x.id === 'draw') || !availability('draw').ok) return false
+        if (t === 'draw' && dMode.value === 'line' && wallPreset.value) exit(); else startWalls()
         return true
       }
       if (low === 'v' && t === 'draw') { setDrawMode('select'); return true }
       if (low === 't' && t === 'draw' && !map.readOnly) { setDrawMode('tile'); return true }
     }
     if (!t) return dailyKey(e, k, mod)
-    if (t === 'walls') return wallKey(e, k, mod)
     if (t === 'draw' && useTileTools().onKey(e)) return true // 图块：Delete、[ ]、Ctrl+D、方向键
+    if (t === 'draw' && dMode.value === 'select' && useWallSelect().ids.length) { // 选中的墙
+      const walls = useWallSelect()
+      if (mod && !e.shiftKey && k.toLowerCase() === 'd') { e.preventDefault(); void walls.copy(); return true }
+      if (k === 'Delete' || k === 'Backspace') { void walls.remove(); return true }
+      if (k === 'Escape') { walls.select(null); return true }
+    }
     if (t === 'draw' && dMode.value === 'select' && mod && !e.shiftKey && k.toLowerCase() === 'd') { // 复制选中的要素（一批也行）：原地偏移一格或 20 像素
       e.preventDefault()
       const keys = map.multi.length >= 2 ? map.multi.filter((x) => x.kind === 'feature').map((x) => x.id) : sel.value ? [sel.value] : []
@@ -855,8 +870,8 @@ export const useMapTools = defineStore('map-tools', () => {
   return {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
     mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mSegs, canMeasureUndo, canMeasureRedo, setMeasureSnap, clearMeasure, measureHover, measureClick, measureBegin, measureDragEnd, measureUndo, measureRedo, finishMeasure,
-    dMode, dKind, born, dragging, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, dSet, setTypes, setType, setTypeSet, wallPen, wallPreset, dShape, freeDraw, showWalls, penPoint, drawFreehand, openingGhost, pointer, doorDrag, dragDraw, dragOpening, canFinishStroke, flash, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, setSelStyle, snapOn, snapAvail, snapFor, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
-    sel, selVertex, boxMode, addMode, deleteMulti, editObject, editTile, duplicateFeatures, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing,
+    dMode, dKind, born, dragging, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, dSet, setTypes, setType, setTypeSet, wallPen, wallPreset, dShape, freeDraw, showWalls, penPoint, drawFreehand, openingGhost, pointer, doorDrag, dragDraw, dragOpening, wallNote, canFinishStroke, flash, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, setSelStyle, snapOn, snapAvail, snapFor, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
+    sel, selVertex, boxMode, addMode, deleteMulti, editObject, editWall, editTile, duplicateFeatures, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing,
     grid: gt, calib: gt.calib, calibText: gt.calibText, hexText: gt.hexText, calibErrors: gt.errors, calibTouched: gt.touched, canApply: gt.canApply, preview: gt.preview, previewStyle: gt.previewStyle, lineColorId: gt.lineColorId, moreOpen: gt.moreOpen, img: gt.img, filenameGrid: gt.filenameGrid, gridShown: gt.gridShown, setGridShown: gt.setGridShown, setCalibField: gt.setCalibField, setCalib: gt.setCalib, dragAnchor: gt.dragAnchor, setLineColor: gt.setLineColor, cycleLineColor: gt.cycleLineColor, toggleMore: gt.toggleMore, resetCalib: gt.reset, applyFilenameGrid: gt.applyFilenameGrid, applyCalib: gt.apply,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,
   }
