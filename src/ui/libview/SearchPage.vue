@@ -199,7 +199,7 @@ const aiOn = (h: ScopedSearchHit): boolean => {
       </div>
     </details>
     <div v-if="pills.length || mapPill" class="lib-pills" role="group" aria-label="类别">
-      <button class="trpg-pill" type="button" :aria-pressed="cat === 'all'" @click="cat = 'all'">全部<small>{{ visibleHits.length + mapMatched.length }}</small></button>
+      <button class="trpg-pill" type="button" :aria-pressed="cat === 'all'" @click="cat = 'all'">全部<small>{{ visibleHits.length + (onlyProps ? 0 : mapMatched.length) }}</small></button>
       <button v-if="mapPill" class="trpg-pill" type="button" :aria-pressed="cat === MAPCAT" data-testid="pill-map" @click="cat = MAPCAT">地图<small>{{ mapPill }}</small></button>
       <button v-for="p in pills" :key="p.key" class="trpg-pill" type="button" :aria-pressed="cat === p.key" @click="cat = p.key">{{ p.label }}<small>{{ p.n }}</small></button>
     </div>
