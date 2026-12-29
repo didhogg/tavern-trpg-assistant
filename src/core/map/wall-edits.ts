@@ -120,12 +120,12 @@ export function placeOpening(walls: readonly Wall[], a: Pt, b: Pt, kind: Opening
     const at = (t: number): Pt => round({ x: l.x.p1.x + t * (l.x.p2.x - l.x.p1.x), y: l.x.p1.y + t * (l.x.p2.y - l.x.p1.y) })
     return replaceSpan(l.w, { from: at(start), to: at(end), start, end }, kind, cellDistance, newId)
   }
-  // 单独的一扇：两头要么都不挨墙，要么都正好接在墙端上（补缺口）；中间不许压着、穿过任何墙
+  // 单独的一扇：接在墙端上算“接上”（补缺口、先接一头）；点在墙身上不行；中间不许压着、穿过任何墙
   const ends = lines.flatMap((l) => [l.x.p1, l.x.p2])
   const endAt = (p: Pt): Pt | null => ends.find((e) => Math.hypot(e.x - p.x, e.y - p.y) <= tolerance) ?? null
   const touches = (p: Pt): boolean => lines.some((l) => on(l, p).d <= tolerance)
   const from = endAt(a), to = endAt(b)
-  if (!(from && to) && (touches(a) || touches(b))) return { error: 'unclear' }
+  if ((!from && touches(a)) || (!to && touches(b))) return { error: 'unclear' }
   const p1 = from ?? a, p2 = to ?? b, length = Math.hypot(p2.x - p1.x, p2.y - p1.y)
   if (length < 1) return { error: 'unclear' }
   const margin = (tolerance * 1.5) / length, step = Math.max(margin / 4, 0.001)

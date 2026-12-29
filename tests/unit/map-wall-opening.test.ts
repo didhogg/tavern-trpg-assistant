@@ -31,7 +31,19 @@ describe('在墙上画门窗', () => {
     const got = ok(place(gap, [201, 2], [299, -2]))
     expect([got.create.map((w) => w.c), got.update]).toEqual([[[200, 0, 300, 0]], []])
   })
-  it('跨两段、一头贴墙一头悬空、横穿墙 = 不写', () => {
+  it('只有一头接墙端、另一头悬空也写（对面的墙还没画）', () => {
+    const half = chainWalls([p(0, 0), p(200, 0)], 'wall', 5, id)
+    const got = ok(place(half, [203, 3], [300, 0]))
+    expect([got.create.map((w) => w.c), got.update]).toEqual([[[200, 0, 300, 0]], []])
+  })
+  it('从端点沿墙往回画 = 换掉那一截，不叠第二层；往回叠过头 = 不写', () => {
+    const half = chainWalls([p(0, 0), p(200, 0)], 'wall', 5, id)
+    const got = apply(half, ok(place(half, [200, 0], [100, 3])))
+    expect(got.map((w) => `${w.c.join(',')}|${w.door}`).sort()).toEqual(['0,0,100,0|0', '100,0,200,0|1'])
+    expect(place(half, [200, 0], [-100, 0])).toEqual({ error: 'unclear' })
+    expect(place(half, [200, 0], [150, 100])).not.toHaveProperty('error')
+  })
+  it('跨两段、点在墙身上另一头悬空、横穿墙 = 不写', () => {
     const walls = room()
     for (const [a, b] of [[[550, 0], [600, 50]], [[300, 0], [300, 100]], [[300, -100], [300, 100]], [[100, 2], [100, 30]]] as Array<[[number, number], [number, number]]>) expect(place(walls, a, b)).toEqual({ error: 'unclear' })
   })
