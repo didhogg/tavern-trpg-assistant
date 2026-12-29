@@ -73,7 +73,7 @@ export function walkKey(e: KeyboardEvent): boolean {
   chain = chain.then(async () => {
     const map = useMapStore(), movement = useMapMovementStore(), tokens = useMapTokensStore(), target = walkTarget(), g = map.gridOn
     if (!target) return
-    const opts = { tactical: movement.style === 'tactical' && !free, snap: !!g }
+    const opts = { tactical: movement.style === 'tactical' && !free, snap: !!g, route: false }
     if (target.kind === 'party') {
       const at = tokens.stateOfTeam(target.who).marker?.point
       if (at) { await movement.moveTeam(target.who, [stepFrom(g, at, dir)], opts); const now = tokens.stateOfTeam(target.who).marker?.point; if (now) keepInView(now) }

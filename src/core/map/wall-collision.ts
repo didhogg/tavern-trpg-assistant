@@ -26,6 +26,25 @@ const ON_LINE = 1
 /** 中心最近到多近：停点写进存档要取整（最多偏 0.71 像素），偏完还得在线外、在原来那一边。 */
 const KEEP_OFF = 2
 
+const BUCKET = 256
+const indexes = new WeakMap<readonly Blocker[], Map<string, Blocker[]>>()
+/** 离这一段直线够近、可能挡着它的墙（按格子分桶；结果和查全部一样，找路时一秒要查几万次）。 */
+function around(blockers: readonly Blocker[], from: Point, to: Point): readonly Blocker[] {
+  if (blockers.length < 48) return blockers
+  const span = (a: number, b: number): [number, number] => [Math.floor((Math.min(a, b) - KEEP_OFF) / BUCKET), Math.floor((Math.max(a, b) + KEEP_OFF) / BUCKET)]
+  let index = indexes.get(blockers)
+  if (!index) {
+    index = new Map()
+    for (const b of blockers) {
+      const [x0, x1] = span(b.seg[0], b.seg[2]), [y0, y1] = span(b.seg[1], b.seg[3])
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const key = `${x},${y}`, list = index.get(key); if (list) list.push(b); else index.set(key, [b]) }
+    }
+    indexes.set(blockers, index)
+  }
+  const [x0, x1] = span(from.x, to.x), [y0, y1] = span(from.y, to.y), out = new Set<Blocker>()
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (const b of index.get(`${x},${y}`) ?? []) out.add(b)
+  return [...out]
+}
 /** 从 from 起步时要算的墙。 */
 function facing(blockers: readonly Blocker[], from: Point): Blocker[] {
   return blockers.filter((b) => (!b.side || (from.x - b.seg[0]) * b.side.x + (from.y - b.seg[1]) * b.side.y > 0) && distanceTo(from, b.seg) >= ON_LINE)
@@ -34,7 +53,7 @@ const lerp = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) *
 
 /** 直线走一段：走得到 = by 空；撞上 = 停在墙前最远处，by 是挡着的那一面。 */
 export function sweep(blockers: readonly Blocker[], from: Point, to: Point): { at: Point; by: Blocker | null } {
-  const list = facing(blockers, from), walls = moveWallsOf(list.map((b) => b.seg), KEEP_OFF)
+  const list = facing(around(blockers, from, to), from), walls = moveWallsOf(list.map((b) => b.seg), KEEP_OFF)
   if (!list.length || reaches(walls, from, to)) return { at: to, by: null }
   let ok = 0, hit = 1
   for (let i = 0; i < 32; i++) { const mid = (ok + hit) / 2; if (reaches(walls, from, lerp(from, to, mid))) ok = mid; else hit = mid }
@@ -42,4 +61,4 @@ export function sweep(blockers: readonly Blocker[], from: Point, to: Point): { a
   return { at: lerp(from, to, ok), by: list.find((b) => !reaches(moveWallsOf([b.seg], KEEP_OFF), from, stop)) ?? list[0]! }
 }
 /** 走不走得到（整段直线）。 */
-export const clearTo = (blockers: readonly Blocker[], from: Point, to: Point): boolean => reaches(moveWallsOf(facing(blockers, from).map((b) => b.seg), KEEP_OFF), from, to)
+export const clearTo = (blockers: readonly Blocker[], from: Point, to: Point): boolean => reaches(moveWallsOf(facing(around(blockers, from, to), from).map((b) => b.seg), KEEP_OFF), from, to)

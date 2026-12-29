@@ -136,6 +136,7 @@ function rename(groupWho: string, value: string): void { renaming.value = null; 
           <button type="button" :class="{ 'is-on': movement.style === 'free' }" :aria-pressed="movement.style === 'free'" title="随便放：不管墙" data-testid="map-move-free" @click="movement.setStyle('free')">自由拖动</button>
           <button type="button" :class="{ 'is-on': movement.style === 'tactical' }" :aria-pressed="movement.style === 'tactical'" title="墙和关着的门挡路，边拖边写步数" data-testid="map-move-tactical" @click="movement.setStyle('tactical')">战术移动</button>
         </div>
+        <label v-if="mode === 'base' && movement.style === 'tactical'" class="mn-party__pick" data-testid="map-move-route"><input v-model="movement.autoRoute" type="checkbox">被墙挡住时自动绕路</label>
         <div v-if="tokens.teams.length > 1" class="mn-party__teams" role="tablist">
           <button v-for="t in tokens.teams" :key="t.who" type="button" role="tab" :aria-selected="t.who === who" :class="{ 'is-on': t.who === who }" data-testid="map-party-team" @click="map.choose(t.who)">{{ t.name }}（{{ t.ids.length }}）</button>
         </div>

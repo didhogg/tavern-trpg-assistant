@@ -127,9 +127,14 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
           move: (q, e) => {
             lastAt = q
             const tactical = movement.style === 'tactical' && !e.altKey
-            const p = tactical ? movement.planTeam(who, [...bends, q], { tactical, snap: tools.snapOn }) : null
-            rulers.value = p ? [rulerOf(p, tokens.specs?.movement?.modes[0]?.id)] : []
-            at.move(p ? p.path.at(-1)! : q)
+            const look = (): void => {
+              const p = tactical ? movement.planTeam(who, [...bends, q], { tactical, snap: tools.snapOn, deadline: performance.now() + 8 }) : null
+              rulers.value = p ? [rulerOf(p, tokens.specs?.movement?.modes[0]?.id)] : []
+              at.move(p ? p.path.at(-1)! : q)
+              // 绕路没找完：下一帧接着找（指针又动了、松手了就不找了）
+              if (p?.pending) requestAnimationFrame(() => { if (holding === who && lastAt === q) look() })
+            }
+            look()
           },
           end: (q, e, cancelled) => {
             holding = ''; el.classList.remove('is-lifted'); offKeys?.(); offKeys = null; rulers.value = []

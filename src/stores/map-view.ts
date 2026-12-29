@@ -11,6 +11,8 @@ export interface MapViewState {
   partyMode: Record<string, 'mark' | 'token'>
   /** 这张图拖棋子算哪种（P8-6B）：没选过 = 有墙的图算战术移动。 */
   moveStyle: Record<string, 'free' | 'tactical'>
+  /** 战术移动里被墙挡住时自动绕路。 */
+  route: boolean
   /** 领队移动时其余队员自动跟随。 */
   follow: boolean
   /** 队伍卡折起来了。 */
@@ -97,7 +99,7 @@ export interface NearbyView { radius?: number; off?: string[]; fold?: string[] }
 const STORAGE_KEY = 'trpg-assistant:map-view-v1'
 
 const blankUi = (): MapUiState => ({ leftTab: null, queries: {}, collapsed: [], peek: false, scroll: {}, tool: null, workbench: null, folded: false, picking: false, selected: null, detailTab: {}, hidden: {}, behind: {}, lenses: {}, lens: {}, batch: {}, nearby: {} })
-const blank = (): MapViewState => ({ focus: 'party', snapPlaces: true, ringWhileAdjusting: true, partyMode: {}, moveStyle: {}, follow: false, partyFolded: false, scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, video: {}, sight: 'full', left: null, right: null, bottom: null, leftWidth: null, rightWidth: null, benchHeight: null, toolCollapsedWide: null, toolCollapsedNarrow: null, sheetState: null, sheetRatio: null, ui: blankUi(), space: 'campaign', skipNewer: {}, skipMigrate: false })
+const blank = (): MapViewState => ({ focus: 'party', snapPlaces: true, ringWhileAdjusting: true, partyMode: {}, moveStyle: {}, route: true, follow: false, partyFolded: false, scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, video: {}, sight: 'full', left: null, right: null, bottom: null, leftWidth: null, rightWidth: null, benchHeight: null, toolCollapsedWide: null, toolCollapsedNarrow: null, sheetState: null, sheetRatio: null, ui: blankUi(), space: 'campaign', skipNewer: {}, skipMigrate: false })
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 function strings<T>(v: unknown, keep: (x: unknown) => x is T): Record<string, T> {
@@ -147,6 +149,7 @@ function sanitize(raw: unknown): MapViewState {
   out.partyMode = strings(raw.partyMode, (x): x is 'mark' | 'token' => x === 'mark' || x === 'token')
   out.moveStyle = strings(raw.moveStyle, (x): x is 'free' | 'tactical' => x === 'free' || x === 'tactical')
   out.follow = raw.follow === true
+  out.route = raw.route !== false
   out.partyFolded = raw.partyFolded === true
   if (typeof raw.scene === 'string') out.scene = raw.scene
   if (typeof raw.atlas === 'string') out.atlas = raw.atlas

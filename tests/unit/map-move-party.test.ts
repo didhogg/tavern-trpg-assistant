@@ -49,7 +49,7 @@ describe('拐点和预览', () => {
     const points = [{ x: 350, y: 750 }, { x: 650, y: 750 }, { x: 650, y: 250 }]
     const p = t.movement.plan(t.idOf('p3'), points, { tactical: true, snap: true })!
     expect([p.by, p.path.length]).toEqual([null, 4])
-    expect(t.movement.plan(t.idOf('p3'), [{ x: 650, y: 250 }], { tactical: true, snap: true })!.by).not.toBeNull()
+    expect(t.movement.plan(t.idOf('p3'), [{ x: 650, y: 250 }], { tactical: true, snap: true, route: false })!.by).not.toBeNull()
     expect(JSON.stringify(t.raw())).toBe(was)
     const r = (await go(t, 'p3', points))!
     expect([t.where('p3'), r.actors[0]!.path.length]).toEqual([[600, 200], 4])

@@ -18,6 +18,7 @@ import { terrainMultiplierAt } from '../core/map/move-cost'
 import { chosenMove, isFeet, moveOptions, speedBand, type MoveOption, type SpeedBand } from '../core/map/movement'
 import { blockersOf, clearTo, sweep, type Blocker } from '../core/map/wall-collision'
 import { pathCost, spaceCells, type DiagonalRule, type PathCost } from '../core/map/path-cost'
+import { routeSearch, type RouteSearch } from '../core/map/route'
 import { followRoute, trailOf } from '../core/map/party-follow'
 import { cellCenter, gridOf, type GridSpec } from '../core/map/grid'
 import { occupiedCells, tokenFootprint } from '../core/map/space-place'
@@ -197,24 +198,54 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     return { x: at.x - frame.x + f.width / 2, y: at.y - frame.y + f.height / 2 }
   }
 
-  /** 沿着这些点走：撞上就停在墙前（能吸到格子就吸到格子上）。 */
-  function walk(from: Way, targets: readonly Way[], box: Box, snap: boolean): { path: Way[]; by: Blocker | null } {
+  /** 路上的一点；up = 走到这里时比起步高了多少（地图单位）。 */
+  type Way = Pt & { up?: number }
+  /** tactical = 撞墙算步数；route = false 时不绕路（键盘走格）；deadline = 拖的过程中找路到这个时刻先停。 */
+  interface MoveOpts { tactical: boolean; snap: boolean; route?: boolean; deadline?: number }
+
+  // ───────── 自动绕路（§11.2） ─────────
+  const autoRoute = computed({ get: (): boolean => map.local?.route !== false, set: (v: boolean) => { if (map.local) map.local.route = v } })
+  /** 同样的起点终点接着用同一次搜索：画的那条就是走的那条。墙、地形、网格一变全丢。 */
+  let searches: { for: unknown[]; byKey: Map<string, RouteSearch> } = { for: [], byKey: new Map() }
+  function searchOf(from: Pt, to: Pt, box: Box, mode: MoveOption | null): RouteSearch {
+    const now = [blockers.value, terrain.value, diagonals.value, map.gridOn, map.current?._id]
+    if (now.some((v, i) => v !== searches.for[i]) || searches.byKey.size > 200) searches = { for: now, byKey: new Map() }
+    const f = sizeOfBox(box), key = [from.x, from.y, to.x, to.y, f.width, f.height, mode?.id].join()
+    let search = searches.byKey.get(key)
+    if (!search) {
+      const g = map.gridOn, frame = sceneRectOf(map.current as never)
+      search = routeSearch({ from, to, grid: g, cell: Math.max(1, Math.min(f.width, f.height)), rule: diagonals.value, blockers: blockers.value, width: frame.width, height: frame.height, multiplier: g ? multiplier(g, box, mode) : () => 1 })
+      searches.byKey.set(key, search)
+    }
+    return search
+  }
+
+  /** 沿着这些点走：直线走不通就绕（开着自动绕路时）；绕不过去停在墙前（能吸到格子就吸到格子上）。 */
+  function walk(from: Way, targets: readonly Way[], box: Box, mode: MoveOption | null, opts: MoveOpts): { path: Way[]; by: Blocker | null; pending?: boolean } {
     const path = [from]
+    let pending = false
     for (const to of targets) {
-      const start = path.at(-1)!, r = sweep(blockers.value, start, to)
-      if (!r.by) { path.push(to); continue }
+      const start = path.at(-1)!
+      if (clearTo(blockers.value, start, to)) { path.push(to); continue }
+      if (autoRoute.value && opts.route !== false) {
+        const found = searchOf({ x: start.x, y: start.y }, { x: to.x, y: to.y }, box, mode).run(opts.deadline)
+        if (found === undefined) pending = true
+        else if (found) {
+          path.push(...found.slice(1, -1).map((p) => ({ ...p, ...(start.up ? { up: start.up } : {}) })), to)
+          continue
+        }
+      }
+      const r = sweep(blockers.value, start, to)
       // 停在格子上：离停点最近那一格在墙里时，往来路退半格再吸一次；都不行才停在半格上
       const len = Math.hypot(r.at.x - start.x, r.at.y - start.y) || 1, half = (map.gridOn?.size ?? 0) / 2
-      const cells = snap && half ? [r.at, { x: r.at.x - (r.at.x - start.x) / len * half, y: r.at.y - (r.at.y - start.y) / len * half }].map((p) => centreOfDrop(p, box, true)) : []
+      const cells = opts.snap && half ? [r.at, { x: r.at.x - (r.at.x - start.x) / len * half, y: r.at.y - (r.at.y - start.y) / len * half }].map((p) => centreOfDrop(p, box, true)) : []
       const stop = cells.find((c) => clearTo(blockers.value, start, c)) ?? r.at
       if (Math.hypot(stop.x - start.x, stop.y - start.y) > 0.5) path.push({ x: stop.x, y: stop.y, ...(to.up ? { up: to.up } : {}) })
-      return { path, by: r.by }
+      return { path, by: r.by, ...(pending ? { pending } : {}) }
     }
     return { path, by: null }
   }
 
-  /** 路上的一点；up = 走到这里时比起步高了多少（地图单位）。 */
-  type Way = Pt & { up?: number }
   interface PlanCore {
     path: Way[]
     /** 松手时想去的地方（[直接过去] 用）。 */
@@ -226,6 +257,8 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     units: string
     band: SpeedBand | null
     by: Blocker | null
+    /** 绕路还没找完，这一次画的是直线。 */
+    pending?: boolean
   }
   type Plan = PlanCore & { subject: MoveSubject; token: TokenDoc; box: Box }
   function measure(path: readonly Way[], box: Box, mode: MoveOption | null): Pick<PlanCore, 'cost' | 'distance' | 'units' | 'band'> {
@@ -238,14 +271,14 @@ export const useMapMovementStore = defineStore('map-movement', () => {
    * 一枚棋子按这些点走会怎样（只算不写）。points = 拐点 + 落点（画布坐标的中心）。
    * tactical = 墙和关着的门挡路、算步数；free = 随便放（不撞墙、不算步速）。
    */
-  function plan(id: string, points: readonly Way[], opts: { tactical: boolean; snap: boolean }): Plan | null {
+  function plan(id: string, points: readonly Way[], opts: MoveOpts): Plan | null {
     const token = here(id)
     if (!token || !points.length) return null
     const box = boxOf(token), from = tokenCentre(map.current, token), mode = modeOf(token)
     const up = points.at(-1)!.up ?? 0, want: Way = { ...centreOfDrop(points.at(-1)!, box, opts.snap), ...(up ? { up } : {}) }
     if (!opts.tactical) return { subject: subjectOf(token), token, box, path: [from, want], want, mode, cost: null, distance: null, units: '', band: null, by: null }
-    const r = walk(from, [...points.slice(0, -1), want], box, opts.snap)
-    return { subject: subjectOf(token), token, box, path: r.path, want, mode, ...measure(r.path, box, mode), by: r.by }
+    const r = walk(from, [...points.slice(0, -1), want], box, mode, opts)
+    return { subject: subjectOf(token), token, box, path: r.path, want, mode, ...measure(r.path, box, mode), by: r.by, ...(r.pending ? { pending: true } : {}) }
   }
   const subjectOf = (t: TokenDoc): MoveSubject => { const person = tokenFlags(t).personId; return { kind: 'token', tokenId: t._id, ...(person ? { personId: person } : {}) } }
 
@@ -281,7 +314,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     return inOrder.length < 2 ? null : { leader: tokenFlags(inOrder[0]!).personId === personId, followers: inOrder.slice(1) }
   }
   /** 领队这一趟带着谁走：沿他走过的路排在身后；被挡住的停下。 */
-  function followPlans(lead: Plan, opts: { tactical: boolean; snap: boolean }): { plans: Plan[]; lagged: Plan[] } {
+  function followPlans(lead: Plan, opts: MoveOpts): { plans: Plan[]; lagged: Plan[] } {
     const team = leading(tokenFlags(lead.token).personId), g = gridOf(map.current)
     const out = { plans: [] as Plan[], lagged: [] as Plan[] }
     if (!team?.leader) return out
@@ -292,7 +325,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
       const route = followRoute(trail, i + 1, stood)
       if (!route) return
       const box = boxOf(token), from = tokenCentre(map.current, token), mode = modeOf(token), want = centreOfDrop(route.at(-1)!, box, opts.snap)
-      const r = opts.tactical ? walk(from, [...route.slice(0, -1), want], box, opts.snap) : { path: [from, want], by: null }
+      const r = opts.tactical ? walk(from, [...route.slice(0, -1), want], box, mode, opts) : { path: [from, want], by: null }
       const p: Plan = { subject: subjectOf(token), token, box, path: r.path, want, mode, ...(opts.tactical ? measure(r.path, box, mode) : { cost: null, distance: null, units: '', band: null }), by: r.by }
       out.plans.push(p)
       if (r.by) out.lagged.push(p)
@@ -362,7 +395,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     return commitPlans(plans, 'teleport')
   }
   /** 拖一枚或几枚到落点：几枚各走各的、各自停。 */
-  function moveTokens(list: ReadonlyArray<{ id: string; points: readonly Way[] }>, opts: { tactical: boolean; snap: boolean }): Promise<MoveResult | null> {
+  function moveTokens(list: ReadonlyArray<{ id: string; points: readonly Way[] }>, opts: MoveOpts): Promise<MoveResult | null> {
     const plans = list.flatMap((x) => plan(x.id, x.points, opts) ?? []), intent = opts.tactical ? 'move' : 'place'
     // 单独挪领队 = 带着队走；单独挪别的队员 = 这次跟随到此为止
     if (follow.value && plans.length === 1) {
@@ -379,17 +412,17 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const list = tokens.stateOfTeam(who).folded.flatMap((s) => optionsOf(s.token).filter((o) => o.id === spec.value?.modes[0]?.id))
     return list.sort((a, b) => a.feet - b.feet)[0] ?? null
   }
-  function planTeam(who: string, points: readonly Pt[], opts: { tactical: boolean; snap: boolean }): (Omit<PlanCore, never> & { from: Pt }) | null {
+  function planTeam(who: string, points: readonly Pt[], opts: MoveOpts): (Omit<PlanCore, never> & { from: Pt }) | null {
     const marker = tokens.stateOfTeam(who).marker
     if (!marker?.point || !map.current || !points.length) return null
     const from = marker.point, want = centreOfDrop(points.at(-1)!, ONE, opts.snap), mode = teamMode(who)
     if (!opts.tactical) return { from, path: [from, want], want, mode, cost: null, distance: null, units: '', band: null, by: null }
-    const r = walk(from, [...points.slice(0, -1), want], ONE, opts.snap)
-    return { from, path: r.path, want, mode, ...measure(r.path, ONE, mode), by: r.by }
+    const r = walk(from, [...points.slice(0, -1), want], ONE, mode, opts)
+    return { from, path: r.path, want, mode, ...measure(r.path, ONE, mode), by: r.by, ...(r.pending ? { pending: true } : {}) }
   }
   /** 收拢的队伍标记没有自己的高度：站在这一层地面上。 */
   const markerGround = (): number => groundOf(map.current, levelId())
-  async function moveTeam(who: string, points: readonly Pt[], opts: { tactical: boolean; snap: boolean }): Promise<void> {
+  async function moveTeam(who: string, points: readonly Pt[], opts: MoveOpts): Promise<void> {
     const p = planTeam(who, points, opts)
     if (!p) return
     const end = p.path.at(-1)!, b = p.by
@@ -562,6 +595,6 @@ export const useMapMovementStore = defineStore('map-movement', () => {
 
   return {
     terrain, setDoor, wallById, walls, drawWalls, cut, moveCorner, removeWall, setKind, flip, setBlock,
-    follow, leading, followPlans, movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, sendHere, heightStep, aboveOf, setElevations, rise, setAbove, toLevel, teleport, commitPlans, lastMove, onNotice, observers, sightWalls,
+    autoRoute, follow, leading, followPlans, movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, sendHere, heightStep, aboveOf, setElevations, rise, setAbove, toLevel, teleport, commitPlans, lastMove, onNotice, observers, sightWalls,
   }
 })

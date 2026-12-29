@@ -18,6 +18,9 @@ import { pinned, type Stage } from './stage'
 import { dragKeys, heightOpen, pathPick, rulerOf, rulers } from '../token/ruler'
 import { badgeText } from '../../../core/map/elevation'
 
+/** 拖的过程中找绕路，每帧最多这么久（毫秒）。 */
+const ROUTE_MS = 8
+
 type Rect = { x: number; y: number; width: number; height: number; rotation: number }
 const rectOf = (i: ViewItem): Rect => i.shape as Rect
 
@@ -110,8 +113,8 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
 
   // ───────── 拖动和旋转 ─────────
   let stop: (() => void) | null = null
-  /** 按住以后跟着指针走；超过 4 像素才算拖。 */
-  function follow(down: PointerEvent, move: (e: PointerEvent) => void, done: (e: PointerEvent, commit: boolean) => void, keys?: { point(e: PointerEvent): void; back(): void; rise(feet: number): void }): void {
+  /** 按住以后跟着指针走；超过 4 像素才算拖。move 交回 true = 绕路还没找完，下一帧接着找。 */
+  function follow(down: PointerEvent, move: (e: PointerEvent) => boolean | void, done: (e: PointerEvent, commit: boolean) => void, keys?: { point(e: PointerEvent): void; back(): void; rise(feet: number): void }): void {
     stop?.()
     const from = stage.rel(down)
     let on = false
@@ -120,16 +123,23 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       if (e.pointerId !== down.pointerId) return
       const q = stage.rel(e)
       if (!on && Math.hypot(q.x - from.x, q.y - from.y) < 4) return
-      if (!on && keys) off = dragKeys(() => { if (last) { keys.point(last); move(last); sync() } }, () => { if (last) { keys.back(); move(last); sync() } }, (dir, fine) => { if (last) { keys.rise(dir * (fine ? 1 : movement.heightStep)); move(last); sync() } })
+      if (!on && keys) off = dragKeys(() => { if (last) { keys.point(last); drive() } }, () => { if (last) { keys.back(); drive() } }, (dir, fine) => { if (last) { keys.rise(dir * (fine ? 1 : movement.heightStep)); drive() } })
       on = true
       last = e
-      move(e); sync()
+      drive()
+    }
+    let frame = 0
+    const drive = (): void => {
+      cancelAnimationFrame(frame)
+      if (last && move(last)) frame = requestAnimationFrame(drive)
+      sync()
     }
     let last: PointerEvent | null = null, off: (() => void) | null = null
     const end = (e?: PointerEvent): void => {
       if (e && (e.pointerId !== down.pointerId || (e.type === 'pointerup' && e.button > 0))) return
       window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); window.removeEventListener('keydown', onKey, true)
       stop = null
+      cancelAnimationFrame(frame)
       stage.panning(true)
       off?.(); off = null
       if (keys) rulers.value = []
@@ -248,8 +258,10 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       })
       follow(e, (ev) => {
         shift = offset(ev)
-        const opts = dragOpts(ev)
-        rulers.value = opts.tactical ? listOf(shift).flatMap((x) => { const p = movement.plan(x.id, x.points, opts); return p ? [ruler(p)] : [] }) : []
+        const opts = { ...dragOpts(ev), deadline: performance.now() + ROUTE_MS }
+        const plans = opts.tactical ? listOf(shift).flatMap((x) => movement.plan(x.id, x.points, opts) ?? []) : []
+        rulers.value = plans.map(ruler)
+        return plans.some((p) => p.pending)
       }, (ev, commit) => {
         const to = offset(ev)
         if (!commit) { shift = null; sync(); return }
@@ -261,11 +273,12 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     const bends: Array<{ x: number; y: number; up: number }> = []
     let up = 0
     follow(e, (ev) => {
-      const opts = dragOpts(ev), p = movement.plan(hit.id, [...bends, { ...centreAt(ev), up }], opts)
+      const opts = { ...dragOpts(ev), deadline: performance.now() + ROUTE_MS }, p = movement.plan(hit.id, [...bends, { ...centreAt(ev), up }], opts)
       if (!p) return
       const end = p.path.at(-1)!
       preview = { key: hit.key, x: end.x - start.width / 2, y: end.y - start.height / 2, rotation: start.rotation }
       rulers.value = opts.tactical ? [ruler(p)] : []
+      return p.pending
     }, (ev, commit) => {
       if (!commit) { preview = null; sync(); return }
       void movement.moveTokens([{ id: hit.id, points: [...bends, { ...centreAt(ev), up }] }], dragOpts(ev)).then((ok) => { preview = null; sync(); if (ok) map.openThing(hit.key) })
