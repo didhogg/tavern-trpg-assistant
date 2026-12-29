@@ -1399,3 +1399,4 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-tkbench__modes .trpg-btn { justify-content: flex-start; gap: var(--sp-2); }
 .mn-tk__speed { width: auto; min-height: 28px; padding-block: 0; }
 .mn-bench--float [data-testid="token-bench-move"] span { display: none; }
+.mn-tok-path { flex-wrap: wrap; justify-content: center; max-width: calc(100% - 16px); }

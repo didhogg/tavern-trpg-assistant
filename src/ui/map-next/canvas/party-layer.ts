@@ -26,6 +26,7 @@ import { useMapTools } from '../tools'
 import { createSheet } from './sheet'
 import { draggable, pinned, Z, type Pointer, type Stage } from './stage'
 import { doorAt, doorLayer } from './door-layer'
+import { dragKeys, draggingToken, rulerOf, rulers } from '../token/ruler'
 
 export const PIN_W = 28, PIN_H = 36
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -91,6 +92,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   }
 
   // ───────── 队伍棋子：棋子画法下收拢的每一队一枚（坐标画法里当前这一队画水滴，别的队照常） ─────────
+  let bends: Pt[] = [], lastAt: Pt | null = null, offKeys: (() => void) | null = null
   const folded = new Map<string, { el: HTMLElement; app: App; at: ReturnType<typeof pinned>; point: Pt; sig: string }>()
   const dropTeam = (who: string): void => { const t = folded.get(who); if (!t) return; t.app.unmount(); t.at.remove(); folded.delete(who) }
   let holding = ''
@@ -118,13 +120,22 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
         draggable(stage, el, {
           where: () => made.point, enabled: () => !map.readOnly && !tools.placing && !picks.on.value,
           tap: () => { if (picks.on.value) return; map.clearSelection(); map.choose(who); map.select('party', who) },
-          start: () => { holding = who; el.classList.add('is-lifted') },
-          move: (q) => at.move(q),
+          start: () => {
+            holding = who; el.classList.add('is-lifted'); bends = []
+            offKeys = dragKeys(() => { if (lastAt) bends.push(lastAt) }, () => { bends.pop() })
+          },
+          move: (q, e) => {
+            lastAt = q
+            const tactical = movement.style === 'tactical' && !e.altKey
+            const p = tactical ? movement.planTeam(who, [...bends, q], { tactical, snap: tools.snapOn }) : null
+            rulers.value = p ? [rulerOf(p, tokens.specs?.movement?.modes[0]?.id)] : []
+            at.move(p ? p.path.at(-1)! : q)
+          },
           end: (q, e, cancelled) => {
-            holding = ''; el.classList.remove('is-lifted')
+            holding = ''; el.classList.remove('is-lifted'); offKeys?.(); offKeys = null; rulers.value = []
             if (!cancelled) {
               const tactical = movement.style === 'tactical' && !e.altKey
-              void movement.moveTeam(who, [q], { tactical, snap: movement.style === 'tactical' && e.altKey ? false : tools.snapFor(e.altKey) }).catch((err: unknown) => toast.push('error', `没能移动队伍：${said(err)}`))
+              void movement.moveTeam(who, [...bends, q], { tactical, snap: movement.style === 'tactical' && e.altKey ? false : tools.snapFor(e.altKey) }).catch((err: unknown) => toast.push('error', `没能移动队伍：${said(err)}`))
             }
             syncTeams()
           },
@@ -158,7 +169,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   const doors = doorLayer(stage)
   const door = (p: Pt, finger: boolean) => doorAt(map.sceneObjects.paint, p.x, p.y, scale(), finger)
   const press = writePress(stage.host, {
-    free: () => !!map.current && !tools.active && !tools.placing && !map.local?.ui.picking && !picks.on.value && !map.guide?.pick && !dragging,
+    free: () => !!map.current && !tools.active && !tools.placing && !map.local?.ui.picking && !picks.on.value && !map.guide?.pick && !dragging && !draggingToken.value,
     ask: (e, finger) => {
       const p = stage.fromScreen(stage.rel(e)), { stack, order } = hitsAt(map, p, scale(), finger)
       map.closeOverlap(); doors.close()

@@ -11,10 +11,13 @@ import { tokenKey } from '../../../stores/status-service'
 import Icon from '../../kit/Icon.vue'
 import { openStatusPicker } from '../../person/status-open'
 import TokenHp from './TokenHp.vue'
+import { pathPick } from './ruler'
 import { useTokenStatus } from './use-token-status'
 
 /** pane = 放在右栏里那一份（多选用），不带收起。 */
-defineProps<{ float?: boolean; pane?: boolean }>()
+const props = defineProps<{ float?: boolean; pane?: boolean }>()
+/** 手机上按住拖的时候点不到底栏：给一个点着走的入口。 */
+const touch = computed(() => !!props.float || matchMedia('(pointer: coarse)').matches)
 const map = useMapStore(), tokens = useMapTokensStore(), roster = useRosterStore()
 const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
 if (!roster.rows.length && !roster.loading) void roster.load()
@@ -66,6 +69,7 @@ function close(): void { if (many.value) tokens.clearMulti(); else map.clearSele
         </PopoverRoot>
         <button v-if="!ro" type="button" class="mn-tkbtn" :aria-label="marks.length ? `状态：${marks.map((r) => r.name).join('、')}` : '状态'" :title="marks.map((r) => r.name).join('、') || '状态'" data-testid="token-bench-status" @click="openStatusPicker(target())"><Icon name="tag" :size="18" /><span>{{ marks.length ? `状态 ${marks.length}` : '状态' }}</span></button>
       </template>
+      <button v-if="touch && one && !ro && !locked" type="button" class="mn-tkbtn" :class="{ 'is-on': pathPick?.id === one.id }" aria-label="移动" title="点地图选路走过去" data-testid="token-bench-go" @click="pathPick = pathPick ? null : { id: one.id, points: [], target: null }"><Icon name="route" :size="18" /><span>移动</span></button>
       <PopoverRoot v-if="mode" v-model:open="modeOpen">
         <PopoverTrigger as-child>
           <button type="button" class="mn-tkbtn" :aria-label="`移动方式 ${mode.label} ${mode.feet}`" :title="`移动方式：${mode.label} ${mode.feet} 尺`" data-testid="token-bench-move"><Icon :name="mode.icon" :size="18" /><span>{{ mode.label }} {{ mode.feet }}</span></button>

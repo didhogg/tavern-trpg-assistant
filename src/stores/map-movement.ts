@@ -18,6 +18,7 @@ import { terrainMultiplierAt } from '../core/map/move-cost'
 import { chosenMove, moveOptions, speedBand, type MoveOption, type SpeedBand } from '../core/map/movement'
 import { blockersOf, bodyRadius, clearTo, sweep, type Blocker } from '../core/map/wall-collision'
 import { pathCost, type DiagonalRule, type PathCost } from '../core/map/path-cost'
+import { followRoute, trailOf } from '../core/map/party-follow'
 import { cellCenter, gridOf, type GridSpec } from '../core/map/grid'
 import { occupiedCells, tokenFootprint } from '../core/map/space-place'
 import { tokenCentre } from '../core/map/party-effective'
@@ -239,6 +240,34 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   }
   const subjectOf = (t: TokenDoc): MoveSubject => { const person = tokenFlags(t).personId; return { kind: 'token', tokenId: t._id, ...(person ? { personId: person } : {}) } }
 
+  // ───────── 自动跟随（§2.7） ─────────
+  const follow = computed({ get: (): boolean => !!map.local?.follow, set: (v: boolean) => { if (map.local) map.local.follow = v } })
+  /** 能当领队的那一队：本层展开着两人以上。领队 = 名单里排在最前的。 */
+  function leading(personId: string | undefined): { followers: TokenDoc[]; leader: boolean } | null {
+    const team = personId ? tokens.teams.find((t) => t.ids.includes(personId)) : undefined
+    if (!team) return null
+    const here = tokens.stateOfTeam(team.who).here
+    const inOrder = team.ids.flatMap((id) => here.find((s) => tokenFlags(s.token).personId === id)?.token ?? [])
+    return inOrder.length < 2 ? null : { leader: tokenFlags(inOrder[0]!).personId === personId, followers: inOrder.slice(1) }
+  }
+  /** 领队这一趟带着谁走：沿他走过的路排在身后；被挡住的停下。 */
+  function followPlans(lead: Plan, opts: { tactical: boolean; snap: boolean }): { plans: Plan[]; lagged: Plan[] } {
+    const team = leading(tokenFlags(lead.token).personId), g = gridOf(map.current)
+    const out = { plans: [] as Plan[], lagged: [] as Plan[] }
+    if (!team?.leader) return out
+    const trail = trailOf(lead.path, g?.size ?? 100)
+    team.followers.filter((t) => t.locked !== true).forEach((token, i) => {
+      const route = followRoute(trail, i + 1)
+      if (!route) return
+      const box = boxOf(token), from = tokenCentre(map.current, token), mode = modeOf(token), want = centreOfDrop(route.at(-1)!, box, opts.snap)
+      const r = opts.tactical ? walk(from, [...route.slice(0, -1), want], box, opts.snap) : { path: [from, want], by: null }
+      const p: Plan = { subject: subjectOf(token), token, box, path: r.path, want, mode, ...(opts.tactical ? measure(r.path, box, mode) : { cost: null, distance: null, units: '', band: null }), by: r.by }
+      out.plans.push(p)
+      if (r.by) out.lagged.push(p)
+    })
+    return out
+  }
+
   // ───────── 落定、账目、出路 ─────────
   let serial = 0
   const lastMove = shallowRef<MoveResult | null>(null)
@@ -269,13 +298,14 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     return { text: `${who}：${what}`, actions }
   }
   /** 一批一起落定：一次写入、一步撤销；交出账目；有人被挡住给出路。 */
-  async function commitPlans(plans: readonly Plan[], intent: MoveIntent): Promise<MoveResult | null> {
+  async function commitPlans(plans: readonly Plan[], intent: MoveIntent, lagged: readonly Plan[] = []): Promise<MoveResult | null> {
     const scene = map.current
     if (!scene) return null
     if (map.readOnly) { toast.error('这个窗口只能查看，不能移动棋子'); return null }
     const frame = sceneRectOf(scene as never)
     const moved = plans.filter((p) => p.path.length > 1 && Math.hypot(p.path.at(-1)!.x - p.path[0]!.x, p.path.at(-1)!.y - p.path[0]!.y) > 0.5)
-    const stopped = exits(plans.filter((p) => p.by))
+    const behind = lagged.length ? { text: `${lagged.map((p) => tokens.nameOf(p.token)).join('、')}没跟上`, actions: [{ label: '叫过来', run: () => void teleport(lagged.map((p) => ({ id: (p.subject as { tokenId: string }).tokenId, at: p.want }))) }] } : null
+    const stopped = behind ?? exits(plans.filter((p) => p.by))
     if (!moved.length) { if (stopped) toast.push('info', stopped.text, { actions: stopped.actions, ms: 8000 }); return null }
     const changes = moved.map((p) => {
       const end = p.path.at(-1)!, f = sizeOfBox(p.box)
@@ -299,7 +329,14 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   }
   /** 拖一枚或几枚到落点：几枚各走各的、各自停。 */
   function moveTokens(list: ReadonlyArray<{ id: string; points: readonly Pt[] }>, opts: { tactical: boolean; snap: boolean }): Promise<MoveResult | null> {
-    return commitPlans(list.flatMap((x) => plan(x.id, x.points, opts) ?? []), opts.tactical ? 'move' : 'place')
+    const plans = list.flatMap((x) => plan(x.id, x.points, opts) ?? []), intent = opts.tactical ? 'move' : 'place'
+    // 单独挪领队 = 带着队走；单独挪别的队员 = 这次跟随到此为止
+    if (follow.value && plans.length === 1) {
+      const team = leading(tokenFlags(plans[0]!.token).personId)
+      if (team?.leader) { const more = followPlans(plans[0]!, opts); return commitPlans([...plans, ...more.plans], intent, more.lagged) }
+      if (team) follow.value = false
+    }
+    return commitPlans(plans, intent)
   }
 
   // ───────── 收拢的队伍（按一格算，速度取最慢的队员） ─────────
@@ -376,6 +413,6 @@ export const useMapMovementStore = defineStore('map-movement', () => {
 
   return {
     terrain, setDoor, wallById, walls, drawWalls, cut, moveCorner, removeWall, setKind, flip, setBlock,
-    movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, teleport, commitPlans, lastMove, onNotice, observers, sightWalls,
+    follow, leading, followPlans, movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, teleport, commitPlans, lastMove, onNotice, observers, sightWalls,
   }
 })

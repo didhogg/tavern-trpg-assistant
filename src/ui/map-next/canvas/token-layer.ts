@@ -15,6 +15,7 @@ import { useMapTools } from '../tools'
 import { tokenLabels, tokenMarks, turning } from '../token/labels'
 import { armed, stageNow } from '../token/placing'
 import { pinned, type Stage } from './stage'
+import { dragKeys, pathPick, rulerOf, rulers } from '../token/ruler'
 
 type Rect = { x: number; y: number; width: number; height: number; rotation: number }
 const rectOf = (i: ViewItem): Rect => i.shape as Rect
@@ -103,7 +104,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   // ───────── 拖动和旋转 ─────────
   let stop: (() => void) | null = null
   /** 按住以后跟着指针走；超过 4 像素才算拖。 */
-  function follow(down: PointerEvent, move: (e: PointerEvent) => void, done: (e: PointerEvent, commit: boolean) => void): void {
+  function follow(down: PointerEvent, move: (e: PointerEvent) => void, done: (e: PointerEvent, commit: boolean) => void, keys?: { point(e: PointerEvent): void; back(): void }): void {
     stop?.()
     const from = stage.rel(down)
     let on = false
@@ -112,14 +113,19 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       if (e.pointerId !== down.pointerId) return
       const q = stage.rel(e)
       if (!on && Math.hypot(q.x - from.x, q.y - from.y) < 4) return
+      if (!on && keys) off = dragKeys(() => { if (last) { keys.point(last); move(last); sync() } }, () => { if (last) { keys.back(); move(last); sync() } })
       on = true
+      last = e
       move(e); sync()
     }
+    let last: PointerEvent | null = null, off: (() => void) | null = null
     const end = (e?: PointerEvent): void => {
-      if (e && e.pointerId !== down.pointerId) return
+      if (e && (e.pointerId !== down.pointerId || (e.type === 'pointerup' && e.button > 0))) return
       window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); window.removeEventListener('keydown', onKey, true)
       stop = null
       stage.panning(true)
+      off?.(); off = null
+      if (keys) rulers.value = []
       if (on && e) done(e, e.type === 'pointerup')
       else { preview = null; turning.value = null; sync() }
     }
@@ -132,8 +138,44 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     const tactical = movement.style === 'tactical' && !ev.altKey
     return { tactical, snap: movement.style === 'tactical' && ev.altKey ? false : tools.snapFor(ev.altKey) }
   }
+  const ruler = (p: NonNullable<ReturnType<typeof movement.plan>>) => rulerOf(p, tokens.specs?.movement?.modes[0]?.id)
+
+  // ───────── 手机上点着走（底栏 [移动]） ─────────
+  let strip: HTMLElement | null = null
+  function syncPick(): void {
+    strip?.remove(); strip = null
+    const pick = pathPick.value
+    if (!pick) { rulers.value = []; return }
+    const points = [...pick.points, ...(pick.target ? [pick.target] : [])]
+    const p = points.length ? movement.plan(pick.id, points, { tactical: movement.style === 'tactical', snap: tools.snapOn }) : null
+    rulers.value = p ? [ruler(p)] : []
+    strip = document.createElement('div'); strip.className = 'mn-tok-arm mn-tok-path'; strip.dataset.testid = 'map-token-path'
+    const text = document.createElement('span'); text.className = 'mn-tok-arm__text'; text.textContent = pick.target ? '' : '点地图选要走到的地方'
+    if (text.textContent) strip.append(text)
+    const button = (label: string, id: string, on: boolean, run: () => void, primary = false): void => {
+      const b = document.createElement('button')
+      b.type = 'button'; b.className = `trpg-btn trpg-btn--small${primary ? ' trpg-btn--primary' : ''}`; b.textContent = label; b.disabled = !on; b.dataset.testid = id
+      b.addEventListener('click', run); strip!.append(b)
+    }
+    button('加路点', 'map-path-point', !!pick.target, () => { pathPick.value = { id: pick.id, points: [...pick.points, pick.target!], target: null } })
+    button('退一点', 'map-path-back', points.length > 0, () => { pathPick.value = { id: pick.id, points: pick.target ? pick.points : pick.points.slice(0, -1), target: null } })
+    button('确认移动', 'map-path-go', points.length > 0, () => {
+      pathPick.value = null
+      void movement.moveTokens([{ id: pick.id, points }], { tactical: movement.style === 'tactical', snap: tools.snapOn })
+    }, true)
+    button('取消', 'map-path-cancel', true, () => { pathPick.value = null })
+    strip.addEventListener('pointerdown', (e) => e.stopPropagation())
+    root.append(strip)
+  }
+  const offPick = stage.onClick((e) => {
+    const pick = pathPick.value
+    if (!pick) return false
+    pathPick.value = { ...pick, target: stage.pointOf(e) }
+    return true
+  })
+
   const onDown = (e: PointerEvent): void => {
-    if (e.button > 0 || e.shiftKey || tools.spaceDown || map.readOnly || busy() || !map.current) return
+    if (e.button > 0 || e.shiftKey || tools.spaceDown || map.readOnly || busy() || pathPick.value || !map.current) return
     if ((e.target as HTMLElement).closest?.('.mn-tok__turn, .ol-overlay-container button')) return
     const p = stage.fromScreen(stage.rel(e)), hit = hitObjects(shown(), p.x, p.y, 4 / 2 ** stage.zoom())[0]
     if (!hit) return
@@ -153,25 +195,35 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
         const at = tokens.placeAt(scene, centreAt(ev), { width: Number(found.token.width ?? 1), height: Number(found.token.height ?? 1) }, tools.snapFor(ev.altKey))
         return { dx: at.x - frame.x - start.x, dy: at.y - frame.y - start.y }
       }
-      follow(e, (ev) => { shift = offset(ev) }, (ev, commit) => {
+      // 拐点记成相对位移：每一枚照着同样的弯走
+      const bends: Array<{ dx: number; dy: number }> = []
+      const listOf = (to: { dx: number; dy: number }) => shown().filter((i) => tokens.multi.includes(i.id) && !i.locked).map((i) => {
+        const r = rectOf(i), cx = r.x + r.width / 2, cy = r.y + r.height / 2
+        return { id: i.id, points: [...bends, to].map((d) => ({ x: cx + d.dx, y: cy + d.dy })) }
+      })
+      follow(e, (ev) => {
+        shift = offset(ev)
+        const opts = dragOpts(ev)
+        rulers.value = opts.tactical ? listOf(shift).flatMap((x) => { const p = movement.plan(x.id, x.points, opts); return p ? [ruler(p)] : [] }) : []
+      }, (ev, commit) => {
         const to = offset(ev)
         if (!commit) { shift = null; sync(); return }
         // 几枚各走各的、各自停
-        const list = shown().filter((i) => tokens.multi.includes(i.id) && !i.locked).map((i) => { const r = rectOf(i); return { id: i.id, points: [{ x: r.x + r.width / 2 + to.dx, y: r.y + r.height / 2 + to.dy }] } })
-        void movement.moveTokens(list, dragOpts(ev)).then(() => { shift = null; sync() })
-      })
+        void movement.moveTokens(listOf(to), dragOpts(ev)).then(() => { shift = null; sync() })
+      }, { point: (ev) => { bends.push(offset(ev)) }, back: () => { bends.pop() } })
       return
     }
+    const bends: Array<{ x: number; y: number }> = []
     follow(e, (ev) => {
-      const found = tokens.spot(scene, hit.id)
-      if (!found) return
-      const at = tokens.placeAt(scene, centreAt(ev), { width: Number(found.token.width ?? 1), height: Number(found.token.height ?? 1), ...(typeof found.token.shape === 'number' ? { shape: found.token.shape } : {}) }, tools.snapFor(ev.altKey))
-      const frame = sceneRectOf(map.current as never)
-      preview = { key: hit.key, x: at.x - frame.x, y: at.y - frame.y, rotation: start.rotation }
+      const opts = dragOpts(ev), p = movement.plan(hit.id, [...bends, centreAt(ev)], opts)
+      if (!p) return
+      const end = p.path.at(-1)!
+      preview = { key: hit.key, x: end.x - start.width / 2, y: end.y - start.height / 2, rotation: start.rotation }
+      rulers.value = opts.tactical ? [ruler(p)] : []
     }, (ev, commit) => {
       if (!commit) { preview = null; sync(); return }
-      void movement.moveTokens([{ id: hit.id, points: [centreAt(ev)] }], dragOpts(ev)).then((ok) => { preview = null; sync(); if (ok) map.openThing(hit.key) })
-    })
+      void movement.moveTokens([{ id: hit.id, points: [...bends, centreAt(ev)] }], dragOpts(ev)).then((ok) => { preview = null; sync(); if (ok) map.openThing(hit.key) })
+    }, { point: (ev) => { bends.push(centreAt(ev)) }, back: () => { bends.pop() } })
   }
   function startTurn(e: PointerEvent, key: string): void {
     e.preventDefault(); e.stopPropagation()
@@ -224,13 +276,15 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     armed.value = null
     void a.run(stage.pointOf(e), tools.snapFor((e.originalEvent as PointerEvent).altKey))
   })
-  const onEsc = (e: KeyboardEvent): void => { if (e.key === 'Escape' && armed.value) { e.stopPropagation(); e.preventDefault(); armed.value = null } }
+  const onEsc = (e: KeyboardEvent): void => { if (e.key === 'Escape' && (armed.value || pathPick.value)) { e.stopPropagation(); e.preventDefault(); armed.value = null; pathPick.value = null } }
   window.addEventListener('keydown', onEsc, true)
 
   stage.host.addEventListener('pointerdown', onDown)
   const off = stage.onMove(sync)
   scope.run(() => {
     watch(armed, syncBanner, { immediate: true })
+    watch(pathPick, syncPick)
+    watch(() => [map.current?._id, map.level?._id, selectedKey(), tools.active], () => { if (pathPick.value && (tools.active || selectedKey() !== `tokens:${pathPick.value.id}`)) pathPick.value = null })
     watch(() => map.current?._id, () => { armed.value = null })
     watch(() => tokens.multi, sync, { flush: 'post' })
     watch(() => [tokenLabels.name, tokenLabels.hp], sync, { flush: 'post' })
@@ -240,7 +294,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   })
   root.dataset.tokens = ''
   return { destroy() {
-    stop?.(); scope.stop(); off(); offClick(); banner?.remove(); window.removeEventListener('keydown', onEsc, true); stage.host.removeEventListener('pointerdown', onDown)
+    stop?.(); scope.stop(); off(); offClick(); offPick(); banner?.remove(); strip?.remove(); pathPick.value = null; rulers.value = []; window.removeEventListener('keydown', onEsc, true); stage.host.removeEventListener('pointerdown', onDown)
     if (stageNow.value === stage) stageNow.value = null
     for (const m of marks.values()) m.at.remove()
     marks.clear()

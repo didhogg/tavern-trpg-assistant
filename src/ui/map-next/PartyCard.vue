@@ -26,6 +26,7 @@ watch(() => campaign.workspace, () => void roster.backToList())
 
 const movement = useMapMovementStore()
 const count = computed(() => map.members.length)
+const leader = computed(() => team.value.ids.find((id) => state.value.here.some((s) => tokens.personOf(s.token) === id)) ?? '')
 const open = computed(() => !map.local?.partyFolded)
 const toggle = (): void => { if (map.local) map.local.partyFolded = open.value }
 const style = computed(() => map.partyStyle)
@@ -144,10 +145,11 @@ function rename(groupWho: string, value: string): void { renaming.value = null; 
             <button type="button" class="mn-party__face" :title="p.name" :aria-label="`${p.name}，${p.at}`" data-testid="map-party-person" @pointerdown="onFace($event, p)" @keydown.enter="p.here ? map.openSceneObject('tokens', p.here.token._id, p.here.scene) : writable && (armed = personSource(p))">
               <TokenFace :look="tokens.personLook(p.id)" />
               <span v-if="p.bar" class="mn-party__hp"><i :style="{ width: `${p.bar.value}%` }"></i><b :style="{ width: `${p.bar.temp}%` }"></b></span>
-              <span class="mn-party__at">{{ p.at }}</span>
+              <span class="mn-party__at"><Icon v-if="movement.follow && p.id === leader" name="star-fill" :size="10" />{{ p.at }}</span>
             </button>
           </li>
         </ul>
+        <label v-if="style === 'token' && state.here.length >= 2" class="mn-party__pick" data-testid="map-party-follow"><input v-model="movement.follow" type="checkbox">领队移动时自动跟随</label>
         <p v-if="!count" class="mn-tk-muted">名册的「队伍」分类里还没有人。</p>
         <div class="mn-right__acts">
           <template v-if="style === 'mark'">
