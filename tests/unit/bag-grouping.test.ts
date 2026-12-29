@@ -158,7 +158,7 @@ describe('按容器分组', () => {
     expect(bagAttached.columns).toEqual(['price', 'quantity', 'weight'])
     expect(bagAttached.mixed).toBe(true)
     const chestAttached = attached.find((g) => g.label === 'chest')!
-    expect(chestAttached.columns).toEqual(['price', 'quantity', 'weight'])
+    expect(chestAttached.columns).toEqual(['uses', 'time', 'price', 'quantity', 'weight']) // 麻绳是工具，栏和工具组一样
   })
 
   it('容器互相指来指去也不死循环，每件只出现一次', () => {

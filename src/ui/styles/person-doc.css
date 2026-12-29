@@ -29,20 +29,8 @@
 .dt-box svg { transition: transform var(--dur-fast) var(--ease-std); }
 .dt-box[aria-expanded='true'] svg { transform: rotate(90deg); }
 .dt-name { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.dt-name-line { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex-wrap: wrap; }
-.dt-ico { color: var(--text2); }
-.ps-bag .dt-ico { display: grid; }
-.dt-rarity { flex: none; font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--rarity-color, var(--text2)); white-space: nowrap; }
-/* 背包稀有度颜色：用玩家熟悉的绿 / 蓝 / 紫 / 橙，和正文色混一点，纸色和深色底都看得清 */
-.dt-tbl { --rarity-common: var(--text2); --rarity-uncommon: var(--success-text); --rarity-rare: color-mix(in srgb, #3b7cc4 72%, var(--text)); --rarity-veryrare: color-mix(in srgb, #8f5cc2 72%, var(--text)); --rarity-legendary: color-mix(in srgb, #c9741c 74%, var(--text)); --rarity-artifact: var(--danger-text); --rarity-unknown: var(--text2); }
-.dt-row[data-rarity='common'] { --rarity-color: var(--rarity-common); }
-.dt-row[data-rarity='uncommon'] { --rarity-color: var(--rarity-uncommon); }
-.dt-row[data-rarity='rare'] { --rarity-color: var(--rarity-rare); }
-.dt-row[data-rarity='veryrare'] { --rarity-color: var(--rarity-veryrare); }
-.dt-row[data-rarity='legendary'] { --rarity-color: var(--rarity-legendary); }
-.dt-row[data-rarity='artifact'] { --rarity-color: var(--rarity-artifact); }
-.dt-row[data-rarity='unknown'] { --rarity-color: var(--rarity-unknown); }
-.dt-tbl .dt-row[data-rarity] .dt-title { color: var(--rarity-color); }
+/* 背包的小图标窄屏也留着（别的页窄屏收起首字方块） */
+.ps-bag .dt-initial { display: grid; }
 .dt-title { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-md); font-weight: var(--fw-medium); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dt-title:hover { color: var(--primary-text); }
 .dt-qty { margin-left: var(--sp-1); color: var(--text2); font-weight: var(--fw-regular); font-size: var(--fs-xs); }
@@ -185,36 +173,6 @@
 @container pstab (min-width: 760px) {
   .ps-bag .dt-bar > .dt-search { flex: 1 1 200px; max-width: none; }
 }
-/* 背包两行式（第 4 批 §2）：表头只留组名和 ＋；每行第一行图标名字稀有度 + 按钮，第二行副标题和全部栏（放不下就折行），不出横向滚动条 */
-.ps-bag .dt-tbl[data-two-line] .dt-frame { overflow-x: hidden; }
-.ps-bag .dt-tbl[data-two-line] .dt-head { display: flex; align-items: center; }
-.ps-bag .dt-tbl[data-two-line] .dt-head .dt-who--head { position: static; flex: 1 1 auto; background: transparent; padding: 0 var(--sp-2) 0 var(--sp-1); }
-.ps-bag .dt-tbl[data-two-line] .dt-head .dt-cols { margin-left: auto; display: flex; align-items: center; }
-.ps-bag .dt-tbl[data-two-line] .dt-head .dt-cols > span:not(.dt-acts-col) { display: none; }
-.ps-bag .dt-tbl[data-two-line] .dt-head .dt-acts-col { position: static; background: transparent; align-self: center; padding-right: var(--sp-2); }
-.ps-bag .dt-tbl[data-two-line] .dt-main { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; min-height: 0; padding: 6px var(--sp-2) 6px var(--sp-3); }
-.ps-bag .dt-tbl[data-two-line] .dt-main--clickable { cursor: pointer; }
-.ps-bag .dt-tbl[data-two-line] .dt-main .dt-who { order: 1; flex: 1 1 140px; position: static; background: transparent; padding: 0; min-width: 0; }
-.ps-bag .dt-tbl[data-two-line] .dt-main .dt-name > small { display: none; }
-.ps-bag .dt-tbl[data-two-line] .dt-main .dt-acts { order: 2; position: static; margin-left: auto; background: transparent; padding: 0; }
-/* 两行式第一行只留 [用]（装备）⋯：收藏、同调收进展开区和 ⋯，点行空白也能展开（手机一行放得下）；其它页不受影响 */
-.ps-bag .dt-tbl[data-two-line] .dt-acts [data-testid='ps-row-fav'], .ps-bag .dt-tbl[data-two-line] .dt-acts [data-testid='ps-row-attune'], .ps-bag .dt-tbl[data-two-line] .dt-acts [data-testid='ps-row-expand'] { display: none; }
-.ps-bag .dt-tbl[data-two-line] .dt-two-line { order: 3; flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; min-width: 0; }
-.ps-bag .dt-tbl[data-two-line] .dt-two-sub { flex: 0 1 auto; color: var(--text2); font-size: var(--fs-xs); min-width: 0; overflow-wrap: anywhere; }
-.ps-bag .dt-tbl[data-two-line] .dt-two-line .dt-cell { flex: none; justify-content: flex-start; text-align: left; overflow: visible; white-space: nowrap; }
-.ps-bag .dt-tbl[data-two-line] .dt-cell-lbl { margin-right: 2px; color: var(--text2); font-weight: var(--fw-regular); }
-.ps-bag .dt-tbl[data-two-line] .dt-detail { width: 100%; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
-.ps-bag .dt-tbl[data-two-line] .dt-detail-foot .trpg-btn { min-height: 40px; }
-/* 第二行：各项用点隔开；数量靠右，[−1＋] 一直看得见 */
-.ps-bag .dt-tbl[data-two-line] .dt-two-line .dt-cell { font-size: var(--fs-xs); }
-.ps-bag .dt-tbl[data-two-line] .dt-two-sub ~ .dt-cell:not([data-col='quantity'])::before { content: '·'; margin-right: 4px; color: var(--text3); }
-.ps-bag .dt-tbl[data-two-line] .dt-two-line .dt-cell[data-col='quantity'] { order: 1; margin-left: auto; }
-.ps-bag .dt-tbl[data-two-line] .dt-two-line .ps-num-btn { opacity: 1; }
-.ps-bag .dt-tbl[data-two-line] .dt-two-line .ps-num-btn:disabled { opacity: .35 !important; }
-.ps-bag .dt-tbl[data-two-line] .dt-two-line .ps-num-in { width: 2em; }
-/* 手机和触屏：按钮够手指点 */
-@container (max-width: 400px) { .ps-bag .dt-tbl[data-two-line] .dt-act, .ps-bag .dt-tbl[data-two-line] .dt-box { min-width: 40px; min-height: 40px; } .ps-bag .dt-tbl[data-two-line] .ps-num-btn { min-width: 32px; min-height: 36px; } }
-@media (pointer: coarse) { .ps-bag .dt-tbl[data-two-line] .dt-act, .ps-bag .dt-tbl[data-two-line] .dt-box { min-width: 40px; min-height: 40px; } .ps-bag .dt-tbl[data-two-line] .ps-num-btn { min-width: 32px; min-height: 36px; } }
 .att-count { display: flex; align-items: center; gap: var(--sp-1); margin: 0 0 var(--sp-2); font-weight: 600; }
 .att-count[data-over] { color: var(--danger-text); }
 .att-h { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-sm); color: var(--text2); }
@@ -343,7 +301,7 @@
 .dt-drag-hint[data-kind='forbidden'] { border-color: var(--danger-text); color: var(--danger-text); }
 .dt-drag-hint[data-kind='out'] { border-color: var(--line-ctrl, var(--line)); color: var(--text); }
 /* 容器展开区：里面还没有物品 / 放入现有物品 / 钱币条（第 4 批 §5） */
-.dt-box-line { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2); background: var(--bg-sunk); border-top: var(--border) solid var(--line); font-size: var(--fs-sm); }
+.dt-box-line { position: sticky; left: 0; width: calc(100cqw - 2px); box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2); background: var(--bg-sunk); border-top: var(--border) solid var(--line); font-size: var(--fs-sm); }
 .dt-box-empty .ps-drawer-note { margin: 0; }
 .dt-box-coins { flex-wrap: wrap; }
 .dt-box-coin-label { color: var(--text2); font-size: var(--fs-xs); }
@@ -364,7 +322,7 @@
 .ps-misfiled > span { flex: 1 1 18rem; min-width: 0; }
 .dt-subgrp { border-top: var(--border) solid var(--line); background: var(--bg-sunk); padding: 3px 0; }
 .dt-subgrp__label { position: sticky; left: 0; display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--sp-3); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text2); white-space: nowrap; }
-.dt-subgroup-main { display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2) 0 calc(var(--sp-1) + 1.25rem); min-height: 36px; }
+.dt-subgroup-main { position: sticky; left: 0; width: calc(100cqw - 2px); box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2) 0 calc(var(--sp-1) + 1.25rem); min-height: 36px; }
 .dt-subgroup-main > b { font-weight: var(--fw-semibold); font-size: var(--fs-sm); }
 .dt-subgroup-main > small { color: var(--text3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .dt-subgroup-main .dt-box { width: 24px; height: 24px; }

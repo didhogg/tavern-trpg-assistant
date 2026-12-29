@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { columnsFor, columnsForGroup } from '../../src/ui/person/table/spec'
-import { attachInventoryColumns, visibleInventoryColumns } from '../../src/ui/person/table/bag-columns'
+import { attachInventoryColumns } from '../../src/ui/person/table/bag-columns'
 import { refine, type DocGroup, type DocRow } from '../../src/ui/person/table/rows'
 
 // 第 4 批第 1 步：背包一组的栏只看组里装的是哪几类东西（登记只在 spec.ts 的 PARTITIONS）。
@@ -32,39 +32,23 @@ describe('背包各种分组的栏规则', () => {
     expect(columnsForGroup('inventory', ['equipment', 'tool'])).toEqual(columnsFor('inventory', 'equipment'))
   })
 
-  it('整组都空的栏不显示；数量、重量一直在；未鉴定不靠栏名泄露次数和公式', () => {
-    const rings = [
-      row('r1', 'equipment', { rarities: ['uncommon'], type: { value: 'ring' } }),
-      row('r2', 'equipment', { type: { value: 'ring' } }),
-      row('r3', 'equipment', { type: { value: 'ring' } }),
-    ]
-    expect(visibleInventoryColumns(rings)).toEqual(['quantity', 'weight'])
-    const sword = row('s', 'weapon', { uses: { max: 3, spent: 1 } }, {
-      labels: { activation: '动作', damages: [{ formula: '1d8' }] },
-      ctx: { uses: { hasUses: true, max: 3, value: 2 }, toHit: 5 },
-    })
-    expect(visibleInventoryColumns([sword])).toEqual(['charges', 'time', 'roll', 'formula', 'quantity', 'weight'])
-    const hidden = row('h', 'weapon', { identified: false, uses: { max: 3, spent: 1 }, price: { value: 50, denomination: 'gp' } }, {
-      labels: { activation: '动作', damages: [{ formula: '1d8' }] },
-      ctx: { uses: { hasUses: true, max: 3, value: 2 }, toHit: 5 },
-    })
-    expect(visibleInventoryColumns([hidden])).toEqual(['time', 'quantity', 'weight'])
-    const identified = row('i', 'weapon', { uses: { max: 3, spent: 1 }, price: { value: 50, denomination: 'gp' } }, {
-      labels: { activation: '动作', damages: [{ formula: '1d8' }] },
-      ctx: { uses: { hasUses: true, max: 3, value: 2 }, toHit: 5 },
-    })
-    expect(visibleInventoryColumns([identified])).toEqual(['charges', 'time', 'roll', 'formula', 'price', 'quantity', 'weight'])
+  it('整组都空的栏也照样在：同一类的组，栏永远和登记的一样', () => {
+    const ring = attachInventoryColumns([group('g', 'equipment', [row('r', 'equipment', { type: { value: 'ring' } })])])[0]!
+    expect(ring.columns).toEqual(columnsFor('inventory', 'equipment'))
+    const hidden = attachInventoryColumns([group('g', 'weapon', [row('h', 'weapon', { identified: false })])])[0]!
+    expect(hidden.columns).toEqual(columnsFor('inventory', 'weapon'))
+    expect(attachInventoryColumns([group('g', 'weapon', [])])[0]!.columns).toEqual(columnsFor('inventory', 'weapon'))
   })
 
   it('搜索、筛选只动行不动栏：栏挂在分组上，refine 后不变', () => {
     const weapon = row('w', 'weapon', { uses: { max: 3, spent: 1 } }, { labels: { activation: '动作', damages: [{ formula: '1d8' }] }, ctx: { uses: { hasUses: true, max: 3, value: 2 }, toHit: 4 } })
     const ring = row('r', 'equipment', { type: { value: 'ring' } })
     const attached = attachInventoryColumns([group('all', null, [weapon, ring])])
-    expect(attached[0]!.columns).toEqual(['charges', 'time', 'roll', 'formula', 'quantity', 'weight'])
+    expect(attached[0]!.columns).toEqual(['charges', 'time', 'roll', 'formula', 'price', 'quantity', 'weight'])
     const searched = refine(attached, 'r', 'm')
     expect(searched[0]!.columns).toEqual(attached[0]!.columns)
     const onlyRing = attachInventoryColumns([group('g', null, [ring])])
-    expect(onlyRing[0]!.columns).toEqual(['quantity', 'weight'])
+    expect(onlyRing[0]!.columns).toEqual(columnsFor('inventory', 'equipment'))
     const filtered = refine(attached, '', 'm', new Set(['r']))
     expect(filtered[0]!.columns).toEqual(attached[0]!.columns)
   })

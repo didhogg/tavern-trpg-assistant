@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_BAG_FILTERS, bagFilterActiveCount, bagFilterOptions, bagItemPasses, cycleFilterKey, cycleTriState, refineBag,
 } from '../../src/ui/person/table/bag-filter'
-import { attachInventoryColumns, visibleInventoryColumns } from '../../src/ui/person/table/bag-columns'
+import { attachInventoryColumns } from '../../src/ui/person/table/bag-columns'
 import { canOpenLibrary } from '../../src/ui/person/table/bag-rules'
 import { pruneSelection } from '../../src/ui/person/table/bag-select'
 import { docGroups, flatRows, type DocGroup, type DocRow } from '../../src/ui/person/table/rows'
@@ -109,18 +109,16 @@ describe('未鉴定不泄露 + 鉴定后全出来', () => {
     labels: { activation: '动作', damages: [{ formula: '2d6' }] },
     ctx: { uses: { hasUses: true, max: 3, value: 3 }, toHit: 7, save: {}, totalWeight: 3, capacity: null },
   })
-  it('筛选不命中，栏不显示次数 / 命中 / 公式 / 价格；资料入口也藏起来', () => {
+  it('筛选不命中，资料入口也藏起来；鉴定后全部回来', () => {
     const it = hidden.item
     expect(bagItemPasses(it, { ...DEFAULT_BAG_FILTERS, rarity: 'rare' }, rarityNames)).toBe(false)
     expect(bagItemPasses(it, { ...DEFAULT_BAG_FILTERS, magic: 'include' }, rarityNames)).toBe(false)
     expect(bagItemPasses(it, { ...DEFAULT_BAG_FILTERS, attune: 'include' }, rarityNames)).toBe(false)
     expect(bagItemPasses(it, { ...DEFAULT_BAG_FILTERS, unidentified: 'include' }, rarityNames)).toBe(true)
-    expect(visibleInventoryColumns([hidden])).toEqual(['time', 'quantity', 'weight'])
     expect(canOpenLibrary(it, true)).toBe(false)
     expect(canOpenLibrary(it, false)).toBe(false)
     // 鉴定后全部回来
     it.system.identified = true
-    expect(visibleInventoryColumns([hidden])).toEqual(['charges', 'time', 'roll', 'formula', 'price', 'quantity', 'weight'])
     expect(bagItemPasses(it, { ...DEFAULT_BAG_FILTERS, rarity: 'rare' }, rarityNames)).toBe(true)
     expect(bagItemPasses(it, { ...DEFAULT_BAG_FILTERS, magic: 'include' }, rarityNames)).toBe(true)
     expect(bagItemPasses(it, { ...DEFAULT_BAG_FILTERS, attune: 'include' }, rarityNames)).toBe(true)
