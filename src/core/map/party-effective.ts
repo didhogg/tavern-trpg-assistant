@@ -18,7 +18,7 @@ export interface Marker extends PositionData { folded?: TokenDoc[] }
 export interface Team { who: string; name: string; ids: string[] }
 export interface TokenChange { scene: string; id: string; token: TokenDoc | null }
 /** 标记和编组要换成什么（null = 删掉）。 */
-export interface PartyPatch { positions: Array<{ who: string; value: Marker | null }>; groups: Array<{ id: string; value: MapGroup | null }> }
+export interface PartyPatch { positions: Array<{ who: string; value: Marker | null }>; groups: Array<{ id: string; value: MapGroup | null }>; /** 各队选的领队（人物编号；null = 去掉）。 */ leaders?: Array<{ who: string; value: string | null }> }
 export interface PartyChange { tokens: TokenChange[]; party: PartyPatch; /** 有人只能叠着放。 */ crowded?: boolean }
 
 const change = (): PartyChange => ({ tokens: [], party: { positions: [], groups: [] } })
@@ -34,6 +34,11 @@ export function applyParty(map: Row, patch: PartyPatch): Row {
     const gone = new Set(patch.groups.map((g) => g.id))
     next = { ...next, groups: [...rows(next.groups).filter((g) => !gone.has(String(g.id))), ...patch.groups.flatMap((g) => (g.value ? [g.value] : []))] }
   }
+  if (patch.leaders?.length) {
+    const leaders = { ...leadersOf(next) }
+    for (const { who, value } of patch.leaders) { if (value) leaders[who] = value; else delete leaders[who] }
+    next = { ...next, leaders }
+  }
   return next
 }
 /** 撤销要换回去的那一份（在写之前算）。 */
@@ -42,9 +47,22 @@ export function partyBefore(map: unknown, patch: PartyPatch): PartyPatch {
   return {
     positions: patch.positions.map(({ who }) => ({ who, value: (rows(block.positions).find((p) => p.who === who) as Marker | undefined) ?? null })),
     groups: patch.groups.map(({ id }) => ({ id, value: (rows(block.groups).find((g) => g.id === id) as MapGroup | undefined) ?? null })),
+    ...(patch.leaders ? { leaders: patch.leaders.map(({ who }) => ({ who, value: leadersOf(block)[who] ?? null })) } : {}),
   }
 }
 
+const leadersOf = (map: unknown): Record<string, string> => { const v = (mapBlockOf(map).block as Row).leaders; return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, string> : {} }
+export const chosenLeader = (map: unknown, who: string): string | null => leadersOf(map)[who] ?? null
+export function setLeader(map: unknown, who: string, personId: string): PartyChange {
+  const out = change()
+  if (chosenLeader(map, who) !== personId) out.party.leaders = [{ who, value: personId }]
+  return out
+}
+/** 这一处谁带队：选的那个人；他不在场 = 名单里从他往后第一个在场的；没选过 = 名单里第一个在场的。 */
+export function leaderAmong(map: unknown, team: Team, present: (id: string) => boolean): string | undefined {
+  const at = Math.max(0, team.ids.indexOf(chosenLeader(map, team.who) ?? ''))
+  return [...team.ids.slice(at), ...team.ids.slice(0, at)].find(present)
+}
 export const markerOf = (map: unknown, who: string): Marker | null => (rows(mapBlockOf(map).block.positions).find((p) => p.who === who) as Marker | undefined) ?? null
 const foldedOf = (m: Marker | null): TokenDoc[] => (rows(m?.folded) as TokenDoc[])
 export const personOf = (t: TokenDoc): string | undefined => tokenFlags(t).personId

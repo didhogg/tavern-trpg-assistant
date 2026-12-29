@@ -20,6 +20,7 @@ import { blockersOf, clearTo, sweep, type Blocker } from '../core/map/wall-colli
 import { pathCost, spaceCells, type DiagonalRule, type PathCost } from '../core/map/path-cost'
 import { routeSearch, type RouteSearch } from '../core/map/route'
 import { followRoute, trailOf } from '../core/map/party-follow'
+import { leaderAmong } from '../core/map/party-effective'
 import { cellCenter, gridOf, type GridSpec } from '../core/map/grid'
 import { findPlacementCells, occupiedCells, staticBlockingWalls, tokenFootprint } from '../core/map/space-place'
 import { tokenCentre } from '../core/map/party-effective'
@@ -295,11 +296,11 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const person = tokenFlags(x.token).personId
     return person && !x.folded ? [[person, `${x.scene}|${x.token.level ?? ''}`]] : []
   })))
-  /** 各图各层上两人以上的队，排在最前的那个就是那里的领队。 */
+  /** 各图各层上两人以上的队，那里现在由谁带。 */
   const leads = computed((): Array<[string, string]> => tokens.teams.flatMap((team) => {
     const at = new Map<string, string[]>()
     for (const id of team.ids) { const where = placeOf.value.get(id); if (where) at.set(where, [...(at.get(where) ?? []), id]) }
-    return [...at].flatMap(([where, ids]): Array<[string, string]> => (ids.length > 1 ? [[ids[0]!, where]] : []))
+    return [...at].flatMap(([where, ids]): Array<[string, string]> => (ids.length > 1 ? [[leaderAmong(map.wholeMap, team, (id) => ids.includes(id))!, where]] : []))
   }))
   // 领队换图、换层（移到…、高度尺、放到别的图，不管从哪里来）：跟随结束。只写这一处；撤销重做不算。
   watch(leads, (_, was) => {
@@ -311,7 +312,9 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     if (!team) return null
     const here = tokens.stateOfTeam(team.who).here
     const inOrder = team.ids.flatMap((id) => here.find((s) => tokenFlags(s.token).personId === id)?.token ?? [])
-    return inOrder.length < 2 ? null : { leader: tokenFlags(inOrder[0]!).personId === personId, followers: inOrder.slice(1) }
+    if (inOrder.length < 2) return null
+    const lead = leaderAmong(map.wholeMap, team, (id) => inOrder.some((t) => tokenFlags(t).personId === id))
+    return { leader: lead === personId, followers: inOrder.filter((t) => tokenFlags(t).personId !== lead) }
   }
   /** 领队这一趟带着谁走：沿他走过的路排在身后，落点有人就再往后退；被挡住的停下。 */
   function followPlans(lead: Plan, opts: MoveOpts): { plans: Plan[]; lagged: Plan[] } {

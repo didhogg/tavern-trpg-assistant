@@ -1358,6 +1358,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-party__names { flex: 1 1 4em; min-width: 0; color: var(--text2); }
 .mn-party__menu { display: flex; justify-content: flex-end; gap: var(--sp-1); width: 100%; }
 .mn-party__pick { display: flex; align-items: center; gap: var(--sp-2); min-height: 28px; }
+.mn-party__lead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-2); }
 
 /* 会动的棋子 */
 .mn-tokmedia { overflow: hidden; box-sizing: border-box; }

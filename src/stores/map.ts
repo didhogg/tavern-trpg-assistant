@@ -2331,7 +2331,7 @@ export const useMapStore = defineStore('map', () => {
   async function writeTokens(changes: ReadonlyArray<{ scene: string; id: string; token: Record<string, unknown> | null }>, links?: LinkPatch, opts: DeleteOpts & { party?: PartyPatch } = {}): Promise<void> {
     if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     // 队伍动作：标记、编组和棋子一次写入、一步撤销
-    const party = opts.party && (opts.party.positions.length || opts.party.groups.length) ? guardFolded(opts.party) : undefined
+    const party = opts.party && (opts.party.positions.length || opts.party.groups.length || opts.party.leaders?.length) ? guardFolded(opts.party) : undefined
     if (!changes.length && !party) return
     changes = guardPersons(changes, party)
     const ids = [...new Set(changes.map((c) => c.scene))]
