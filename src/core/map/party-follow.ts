@@ -10,8 +10,13 @@ export function trailOf(path: readonly Pt[], step: number): Pt[] {
   }
   return out
 }
-/** 第 n 个跟随者（从 1 数）要走的点：沿领队的路停在领队身后第 n 格。路太短轮不到他 = null（原地不动）。 */
-export function followRoute(trail: readonly Pt[], n: number): Pt[] | null {
-  const at = trail.length - 1 - n
-  return at >= 0 ? trail.slice(0, at + 1) : null
+/**
+ * 第 n 个跟随者（从 1 数）要走的点：沿领队的路停在领队身后第 n 格。
+ * 路太短轮不到他（键盘一格一格走）= 往前面那位队员原来站的地方补位，一个接一个。line = 跟随者们走之前的位置，按排位。
+ */
+export function followRoute(trail: readonly Pt[], n: number, line: readonly Pt[] = []): Pt[] | null {
+  const steps = trail.length - 1, at = steps - n
+  if (at >= 0) return trail.slice(0, at + 1)
+  const ahead = line[n - steps - 1]
+  return steps > 0 && ahead ? [ahead] : null
 }

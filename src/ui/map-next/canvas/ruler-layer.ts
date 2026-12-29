@@ -1,12 +1,13 @@
 // 拖棋子的尺子（P8-6B §3.3 第 2 条）：走得到的路、超速换线型、撞墙停在哪。颜色跟着插件的象牙白、赭金、朱红。
 import { effectScope, watch } from 'vue'
+import { useMapStore } from '../../../stores/map'
 import { rulers } from '../token/ruler'
 import { paintLayer, Z, type Stage } from './stage'
 
 const LINE = { normal: '#f3ead6', dash: '#c99a3a', over: '#b0432f' } as const
 
 export function rulerLayer(stage: Stage): { destroy(): void } {
-  const scope = effectScope()
+  const scope = effectScope(), map = useMapStore()
   const layer = paintLayer('mn-ruler', Z.tools + 1, (ctx, s) => {
     const at = (p: { x: number; y: number }): [number, number] => [s.ox + p.x * s.k, s.oy + p.y * s.k]
     for (const r of rulers.value) {
@@ -24,10 +25,11 @@ export function rulerLayer(stage: Stage): { destroy(): void } {
       }
       if (!r.label) continue
       ctx.font = '600 13px system-ui, sans-serif'
-      const w = ctx.measureText(r.label).width + 14
-      ctx.fillStyle = 'rgba(40,28,18,.86)'; ctx.fillRect(ex - w / 2, ey - 40, w, 22)
+      // 抬到棋子上方，不压着它
+      const w = ctx.measureText(r.label).width + 14, up = Math.max(20, (map.gridOn?.size ?? 100) * s.k / 2) + 26
+      ctx.fillStyle = 'rgba(40,28,18,.86)'; ctx.fillRect(ex - w / 2, ey - up, w, 22)
       ctx.fillStyle = band === 'over' ? '#ffb7a6' : band === 'dash' ? '#f0cf86' : '#f8f1e0'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-      ctx.fillText(r.label, ex, ey - 29)
+      ctx.fillText(r.label, ex, ey - up + 11)
     }
   })
   stage.map.addLayer(layer)

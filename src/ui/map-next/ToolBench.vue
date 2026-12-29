@@ -84,7 +84,6 @@ const field = (k: keyof CalibText, e: Event): void => tools.setCalibField(k, (e.
 const hexField = (k: keyof HexText, e: Event): void => tools.grid.setHexField(k, (e.target as HTMLInputElement).value)
 const errLabel = (k: string): string => ERR_LABEL[k as keyof typeof ERR_LABEL]
 void BENCH_MIN
-function diagonals(e: Event): void { map.setGrid({ diagonals: (e.target as HTMLSelectElement).value as DiagonalRule }); tools.grid.record() }
 </script>
 
 <template>
@@ -146,7 +145,7 @@ function diagonals(e: Event): void { map.setGrid({ diagonals: (e.target as HTMLS
           <button class="mn-link mn-gf__more" type="button" :aria-expanded="tools.moreOpen" data-testid="map-bench-more" @click="tools.toggleMore()">{{ tools.moreOpen ? '▾更多' : '▸更多' }}</button>
         </div>
         <div v-if="tools.moreOpen" class="mn-bench__g2" data-testid="map-bench-more-row">
-          <label class="mn-gf"><span>对角线</span><select class="trpg-input mn-gf__diag" :value="map.gridOn?.diagonals ?? 'equidistant'" aria-label="斜着走怎么算" data-testid="map-bench-diagonals" @change="diagonals($event)"><option value="equidistant">5-5-5</option><option value="alternating">5-10-5 交替</option><option value="euclidean">直线</option></select></label>
+          <label class="mn-gf"><span>对角线</span><select class="trpg-input mn-gf__diag" :value="tools.grid.diagonals" aria-label="斜着走怎么算" data-testid="map-bench-diagonals" @change="tools.grid.setDiagonals(($event.target as HTMLSelectElement).value as DiagonalRule)"><option value="equidistant">5-5-5</option><option value="alternating">5-10-5 交替</option><option value="euclidean">直线</option></select></label>
           <label class="mn-gf"><span>偏移 X</span><input class="trpg-input mn-gf__n" :value="tools.calibText.shiftX" inputmode="numeric" :aria-invalid="tools.calibErrors.shiftX ? 'true' : undefined" data-testid="map-bench-shiftx" @input="field('shiftX', $event)" @change="tools.grid.record()" /><span>px</span></label>
           <label class="mn-gf"><span>偏移 Y</span><input class="trpg-input mn-gf__n" :value="tools.calibText.shiftY" inputmode="numeric" :aria-invalid="tools.calibErrors.shiftY ? 'true' : undefined" data-testid="map-bench-shifty" @input="field('shiftY', $event)" @change="tools.grid.record()" /><span>px</span></label>
           <button class="mn-pod mn-pod--tool" type="button" :disabled="!tools.calibTouched" data-testid="map-bench-reset" @click="tools.resetCalib()">重置初始</button>

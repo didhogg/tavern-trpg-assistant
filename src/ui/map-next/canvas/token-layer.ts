@@ -147,7 +147,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   }
   /** 高度：离地时影子往外移、变淡变大，低于地面一圈内阴影；角标点开高度尺。缩得很小时角标收起。 */
   function altitude(el: HTMLElement, i: ViewItem, r: { width: number; height: number }): void {
-    const token = tokens.spot(map.current!._id, i.id)?.token, above = token ? movement.aboveOf(token) : 0
+    const token = tokens.spot(map.current!._id, i.id)?.token, above = token && preview?.key !== i.key ? movement.aboveOf(token) : 0 // 正在拖的那枚：高度写在尺子上，不再画角标和影子
     const px = Math.min(r.width, r.height) * 2 ** stage.zoom(), lift = Math.min(1, Math.abs(above) / 60)
     el.classList.toggle('is-flying', above > 0)
     el.classList.toggle('is-sunk', above < 0)
@@ -157,8 +157,15 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     if (!badge) {
       badge = document.createElement('button')
       badge.type = 'button'; badge.className = 'mn-tok__alt'; badge.dataset.testid = 'map-token-alt'; badge.innerHTML = '<span></span>'
-      badge.addEventListener('pointerdown', (e) => e.stopPropagation())
-      badge.addEventListener('click', (e) => { e.stopPropagation(); if (map.readOnly) return; map.openThing(badge!.dataset.key!); heightOpen.value = true })
+      // 角标压着棋子（自己的或旁边的）：按住照样能拖，没挪动才算点角标；飞着的棋子不能因为角标拖不动
+      // 选中棋子会重画角标，等不到 click，所以看松手的位置；click 只管键盘
+      const openRuler = (): void => { if (map.readOnly) return; map.openThing(badge!.dataset.key!); setTimeout(() => { heightOpen.value = true }) }
+      badge.addEventListener('pointerdown', (e) => {
+        if (e.button > 0) return
+        if (!tokenAt(e)) e.stopPropagation()
+        window.addEventListener('pointerup', (u) => { if (u.pointerId === e.pointerId && Math.hypot(u.clientX - e.clientX, u.clientY - e.clientY) < 4) openRuler() }, { once: true })
+      })
+      badge.addEventListener('click', (e) => { e.stopPropagation(); if (!e.detail) openRuler() })
       el.append(badge)
     }
     badge.dataset.key = i.key
@@ -209,10 +216,12 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     return true
   })
 
+  /** 指针底下是哪一枚棋子。 */
+  function tokenAt(e: PointerEvent): ViewItem | undefined { const p = stage.fromScreen(stage.rel(e)); return hitObjects(shown(), p.x, p.y, 4 / 2 ** stage.zoom())[0] }
   const onDown = (e: PointerEvent): void => {
     if (e.button > 0 || e.shiftKey || tools.spaceDown || map.readOnly || busy() || pathPick.value || !map.current) return
-    if ((e.target as HTMLElement).closest?.('.mn-tok__turn, .ol-overlay-container button')) return
-    const p = stage.fromScreen(stage.rel(e)), hit = hitObjects(shown(), p.x, p.y, 4 / 2 ** stage.zoom())[0]
+    if ((e.target as HTMLElement).closest?.('.mn-tok__turn, .ol-overlay-container button:not(.mn-tok__alt)')) return
+    const p = stage.fromScreen(stage.rel(e)), hit = tokenAt(e)
     if (!hit) return
     if (hit.locked) {
       // 锁着不算卡死：拖它时告诉为什么，给一个解开

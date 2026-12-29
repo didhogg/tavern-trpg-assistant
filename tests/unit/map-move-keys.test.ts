@@ -54,6 +54,17 @@ describe('键盘走格', () => {
 })
 
 describe('移到别层和别图', () => {
+  it('那张图已经有同编号的棋子（复制出来的图）：两枚都在，不盖掉', async () => {
+    const t = await table()
+    t.place()
+    t.b.map.open(B)
+    await t.movement.sendHere([{ scene: A, id: id('a') }], { x: 150, y: 150 })
+    t.b.map.open(A)
+    await t.b.map.writeTokens([{ scene: A, id: id('a'), token: { ...t.on(B)[0], name: '原来就在的' } }])
+    t.b.map.open(B)
+    expect(await t.movement.sendHere([{ scene: A, id: id('a') }], { x: 550, y: 550 })).toBe(true)
+    expect([t.on(B).length, new Set(t.on(B).map((x) => x._id)).size]).toEqual([2, 2])
+  })
   it('离地高度保留、相对位置保留、笔记关联跟着走、一步撤销', async () => {
     const t = await table()
     t.place()

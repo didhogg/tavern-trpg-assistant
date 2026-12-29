@@ -32,8 +32,19 @@ const ticks = computed(() => {
 })
 const others = computed(() => map.sceneObjects.paint.filter((i) => i.collection === 'tokens' && !props.ids.includes(i.id)).flatMap((i) => {
   const t = tokenOf(i.id), v = t ? movement.aboveOf(t) : 0
-  return v ? [{ id: i.id, name: i.name || tokens.nameOf(t!), v, out: v > centre.value + half.value ? '↑' : v < centre.value - half.value ? '↓' : '' }] : []
+  return v ? [{ name: i.name || tokens.nameOf(t!), v }] : []
 }))
+/** 同一高度的写在一行；超出范围的从最近的往外排，不叠在一起。 */
+const rows = computed(() => {
+  const at = new Map<number, string[]>()
+  for (const o of others.value) at.set(o.v, [...(at.get(o.v) ?? []), o.name])
+  const top = centre.value + half.value, low = centre.value - half.value
+  const list = [...at].map(([v, names]) => ({ v, text: names.join('、'), out: v > top ? '↑' : v < low ? '↓' : '' }))
+  const far = (mark: string) => list.filter((x) => x.out === mark).sort((a, b) => Math.abs(a.v - centre.value) - Math.abs(b.v - centre.value))
+  const up = far('↑'), down = far('↓')
+  return list.map((x) => ({ ...x, y: x.out === '↑' ? -22 * up.indexOf(x) - 12 : x.out === '↓' ? H + 22 * down.indexOf(x) + 14 : yOf(x.v) }))
+})
+const room = computed(() => ({ marginTop: `${8 + 22 * rows.value.filter((x) => x.out === '↑').length}px`, marginBottom: `${8 + 22 * rows.value.filter((x) => x.out === '↓').length}px` }))
 /** 升到了上一层地面的高度：提示一下，不自动换层。 */
 const upstairs = computed(() => {
   const scene = map.current, t = first.value
@@ -91,10 +102,10 @@ const nudge = (dir: 1 | -1, e: MouseEvent): void => void movement.rise(props.ids
 <template>
   <div class="mn-altr" data-testid="token-height-ruler">
     <p v-if="locked" class="mn-tk-muted">{{ map.readOnly ? '这个窗口只能查看' : '位置锁着，先解开才能改高度' }}</p>
-    <div ref="rail" class="mn-altr__rail" data-testid="token-height-rail" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="cancel" @wheel="wheel">
+    <div ref="rail" class="mn-altr__rail" :style="room" data-testid="token-height-rail" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="cancel" @wheel="wheel">
       <div v-for="t in ticks" :key="t" class="mn-altr__tick" :class="{ 'is-ground': t === 0 }" :style="{ top: `${yOf(t)}px` }"><i>{{ t === 0 ? '地面' : t }}</i></div>
       <span class="mn-altr__dot" :style="{ top: `${yOf(value)}px` }" data-testid="token-height-dot"></span>
-      <button v-for="o in others" :key="o.id" type="button" class="mn-altr__other" :style="{ top: `${yOf(o.v)}px` }" :title="`和${o.name}一样高`" :disabled="locked" data-testid="token-height-other" @pointerdown.stop @click="movement.setAbove(ids, o.v)">{{ o.out }}{{ o.name }} {{ o.v }}</button>
+      <button v-for="o in rows" :key="o.v" type="button" class="mn-altr__other" :style="{ top: `${o.y}px` }" :title="`和${o.text}一样高`" :disabled="locked" data-testid="token-height-other" @pointerdown.stop @click="movement.setAbove(ids, o.v)">{{ o.text }} {{ o.v }}{{ o.out ? ` ${o.out}` : '' }}</button>
     </div>
     <div class="mn-alt">
       <button type="button" class="trpg-btn trpg-btn--small" :disabled="locked" aria-label="降一格" data-testid="token-height-down" @click="nudge(-1, $event)">−</button>

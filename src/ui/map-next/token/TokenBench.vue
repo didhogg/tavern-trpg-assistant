@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 棋子的底部快捷栏（P8-6A §5.4①）：和工具工作台同一套外壳、同一个停靠位；真工具开着时让给工具，不把棋子塞进 tools.active。
+import { askMoveTo } from '../../kit/tree/ask'
 import { buildTree, flattenTree } from '../../../core/map/tree'
 import { levelsOf } from '../../../core/map/data'
 import { armed } from './placing'
@@ -44,17 +45,23 @@ const ids = computed(() => (many.value ? tokens.members.map((m) => m.id) : one.v
 /** 多选只列大家都有的方式；速度写第一枚的。 */
 const modes = computed(() => (many.value ? movement.sharedOptions(ids.value) : one.value ? movement.optionsOf(one.value.token) : []))
 const mode = computed(() => { const t = many.value ? tokens.members[0]?.token : one.value?.token, own = t ? movement.modeOf(t) : null; return modes.value.find((o) => o.id === own?.id) ?? modes.value[0] ?? null })
-const sendOpen = ref(false)
 const heightWord = computed(() => { if (many.value) return '高度'; const t = one.value?.token; if (!t) return '高度'; const v = movement.aboveOf(t); return v ? `${v} 尺` : '地面' })
-watch(() => ids.value.join(), () => { heightOpen.value = false })
-/** 战役里的图按地图列表的顺序和层级全列出来，多层图每层一行。 */
-const targets = computed(() => (sendOpen.value ? flattenTree(buildTree(map.scenes, map.campaignOrder)).flatMap(({ scene, depth }) => {
-  const levels = levelsOf(scene)
-  return levels.length > 1 ? levels.map((l) => ({ scene: scene._id, level: l._id, name: `${scene.name} · ${l.name}`, depth })) : [{ scene: scene._id, level: levels[0]?._id ?? '', name: scene.name, depth }]
-}) : []))
+/** 下栏那颗和画布角标开的是同一个浮层；多选时右栏里也有一份，各开各的，不然两个一起弹、互相抢点。 */
+const paneHeight = ref(false)
+const heightShown = computed({ get: () => (props.pane ? paneHeight.value : heightOpen.value), set: (v: boolean) => { if (props.pane) paneHeight.value = v; else heightOpen.value = v } })
+watch(() => ids.value.join(), () => { heightShown.value = false })
+/** 移到别层别图：用全插件同一个「移到…」小窗（带搜索），图按地图列表的顺序和层级，多层图每层一行。 */
+async function askSend(): Promise<void> {
+  const here = `${map.current?._id}:${map.level?._id ?? ''}`
+  const choices = flattenTree(buildTree(map.scenes, map.campaignOrder)).flatMap(({ scene, depth }) => {
+    const levels = levelsOf(scene), many = levels.length > 1
+    return (many ? levels : [levels[0]]).map((l) => { const key = `${scene._id}:${l?._id ?? ''}`; return { key, label: many ? `${scene.name} · ${l!.name}` : scene.name, depth, icon: 'map-trifold', ...(key === here ? { here: true } : {}) } })
+  })
+  const got = await askMoveTo({ title: '移到…', lead: `把${many.value ? `${ids.value.length} 枚棋子` : `「${name.value}」`}移到哪张图，选好再点图上要放的地方`, choices, go: '去放' })
+  if (got) { const cut = got.key.indexOf(':'); sendTo(got.key.slice(0, cut), got.key.slice(cut + 1)) }
+}
 function sendTo(scene: string, level: string): void {
   const from = map.current!._id, list = ids.value.map((id) => ({ scene: from, id })), label = many.value ? `${list.length} 枚棋子` : tokens.nameOf(one.value!.token)
-  sendOpen.value = false
   map.open(scene)
   if (level) map.openLevel(level)
   armed.value = { label, size: 1, run: (at, snap) => movement.sendHere(list, at, snap) }
@@ -100,31 +107,19 @@ function close(): void { if (many.value) tokens.clearMulti(); else map.clearSele
           </PopoverContent>
         </PopoverPortal>
       </PopoverRoot>
-      <PopoverRoot v-if="ids.length" v-model:open="heightOpen">
+      <PopoverRoot v-if="ids.length" v-model:open="heightShown">
         <PopoverTrigger as-child>
           <button type="button" class="mn-tkbtn" :aria-label="`高度 ${heightWord}`" title="高度" data-testid="token-bench-height"><Icon name="elevation" :size="18" /><span>{{ heightWord }}</span></button>
         </PopoverTrigger>
         <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
           <PopoverContent class="mn-tkbench__pop" side="top" :side-offset="6" :collision-padding="8" data-testid="token-bench-height-pop">
-            <!-- 一枚：高度尺自带 − 数字 ＋ 落地那一行；几枚：加上“一起升降、设成一样高” -->
+            <!-- 一枚：高度尺自带 − 数字 ＋ 落地那一行；几枚：只有“一起升降、设成一样高”，不放尺子，免得一拖就把大家拉平 -->
             <HeightControl v-if="many" :ids="ids" />
-            <HeightRuler :ids="ids" />
+            <HeightRuler v-else :ids="ids" />
           </PopoverContent>
         </PopoverPortal>
       </PopoverRoot>
-      <PopoverRoot v-if="!ro && !locked && ids.length" v-model:open="sendOpen">
-        <PopoverTrigger as-child>
-          <button type="button" class="mn-tkbtn" aria-label="移到别层或别图" title="移到别层或别图" data-testid="token-bench-send"><Icon name="arrow-elbow-down-right" :size="18" /><span>移到…</span></button>
-        </PopoverTrigger>
-        <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
-          <PopoverContent class="mn-tkbench__pop mn-tkbench__send" side="top" :side-offset="6" :collision-padding="8" data-testid="token-bench-send-pop">
-            <p class="mn-tk-muted">选一张图，再点图上要放的地方</p>
-            <template v-for="row in targets" :key="`${row.scene}:${row.level}`">
-              <button type="button" class="mn-tkbench__to" :style="{ paddingLeft: `${8 + row.depth * 14}px` }" data-testid="token-send-to" @click="sendTo(row.scene, row.level)">{{ row.name }}</button>
-            </template>
-          </PopoverContent>
-        </PopoverPortal>
-      </PopoverRoot>
+      <button v-if="!ro && !locked && ids.length" type="button" class="mn-tkbtn" aria-label="移到别层或别图" title="移到别层或别图" data-testid="token-bench-send" @click="askSend"><Icon name="arrow-elbow-down-right" :size="18" /><span>移到…</span></button>
       <select v-if="many && tokens.manyFree" class="trpg-input mn-tkbench__select" aria-label="态度" value="" :disabled="ro" @change="tokens.dispositionMany(Number(($event.target as HTMLSelectElement).value)); ($event.target as HTMLSelectElement).value = ''"><option value="" disabled>态度…</option><option :value="1">友善</option><option :value="0">中立</option><option :value="-1">敌对</option><option :value="-2">未知</option></select>
       <button v-if="!many || tokens.manyFree" type="button" class="mn-tkbtn" :class="{ 'is-on': secret }" :aria-pressed="secret" aria-label="秘密" :title="secret ? '现在是秘密，点一下取消' : '设为秘密'" :disabled="ro" data-testid="token-bench-secret" @click="toggleSecret"><Icon :name="secret ? 'eye-slash' : 'eye'" :size="18" /><span>秘密</span></button>
       <button type="button" class="mn-tkbtn" :class="{ 'is-on': locked }" :aria-pressed="locked" aria-label="锁定" :title="locked ? '位置锁着，点一下解开' : '锁定位置'" :disabled="ro" data-testid="token-bench-lock" @click="toggleLock"><Icon :name="locked ? 'lock' : 'lock-open'" :size="18" /><span>锁定</span></button>

@@ -258,8 +258,10 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const out = { plans: [] as Plan[], lagged: [] as Plan[] }
     if (!team?.leader) return out
     const trail = trailOf(lead.path, g?.size ?? 100)
-    team.followers.filter((t) => t.locked !== true).forEach((token, i) => {
-      const route = followRoute(trail, i + 1)
+    const line = team.followers.filter((t) => t.locked !== true)
+    const stood = line.map((t) => tokenCentre(map.current, t))
+    line.forEach((token, i) => {
+      const route = followRoute(trail, i + 1, stood)
       if (!route) return
       const box = boxOf(token), from = tokenCentre(map.current, token), mode = modeOf(token), want = centreOfDrop(route.at(-1)!, box, opts.snap)
       const r = opts.tactical ? walk(from, [...route.slice(0, -1), want], box, opts.snap) : { path: [from, want], by: null }
@@ -307,7 +309,9 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const frame = sceneRectOf(scene as never)
     const moved = plans.filter((p) => p.path.length > 1 && (!!p.path.at(-1)!.up || Math.hypot(p.path.at(-1)!.x - p.path[0]!.x, p.path.at(-1)!.y - p.path[0]!.y) > 0.5))
     const behind = lagged.length ? { text: `${lagged.map((p) => tokens.nameOf(p.token)).join('、')}没跟上`, actions: [{ label: '叫过来', run: () => void teleport(lagged.map((p) => ({ id: (p.subject as { tokenId: string }).tokenId, at: p.want }))) }] } : null
-    const stopped = behind ?? exits(plans.filter((p) => p.by))
+    // 领队自己也被挡住：他的出路和 [叫过来] 都给
+    const own = exits(plans.filter((p) => p.by && !lagged.includes(p)))
+    const stopped = own && behind ? { text: `${own.text}；${behind.text}`, actions: [...own.actions, ...behind.actions] } : own ?? behind
     if (!moved.length) { if (stopped) toast.push('info', stopped.text, { actions: stopped.actions, ms: 8000 }); return null }
     const changes = moved.map((p) => {
       const end = p.path.at(-1)!, f = sizeOfBox(p.box)
@@ -324,9 +328,9 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     map.undoToast(stopped?.text ?? (moved.length > 1 ? `移动了 ${moved.length} 枚棋子` : '棋子已移动'), mark, stopped ? { actions: stopped.actions } : {})
     return result
   }
-  /** 直接过去 / 传送：不撞墙、不记步数，账里只有终点。 */
+  /** 直接过去 / 传送：不撞墙、不记步数，账里只有终点。落点在松手时已经按当时的吸附算好，不再吸一次。 */
   function teleport(list: ReadonlyArray<{ id: string; at: Way }>): Promise<MoveResult | null> {
-    const plans = list.flatMap(({ id, at }) => { const p = plan(id, [at], { tactical: false, snap: true }); return p ? [{ ...p, path: [p.path[0]!, p.want] }] : [] })
+    const plans = list.flatMap(({ id, at }) => { const p = plan(id, [at], { tactical: false, snap: false }); return p ? [{ ...p, path: [p.path[0]!, p.want] }] : [] })
     return commitPlans(plans, 'teleport')
   }
   /** 拖一枚或几枚到落点：几枚各走各的、各自停。 */
@@ -355,6 +359,8 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const r = walk(from, [...points.slice(0, -1), want], ONE, opts.snap)
     return { from, path: r.path, want, mode, ...measure(r.path, ONE, mode), by: r.by }
   }
+  /** 收拢的队伍标记没有自己的高度：站在这一层地面上。 */
+  const markerGround = (): number => groundOf(map.current, levelId())
   async function moveTeam(who: string, points: readonly Pt[], opts: { tactical: boolean; snap: boolean }): Promise<void> {
     const p = planTeam(who, points, opts)
     if (!p) return
@@ -363,9 +369,12 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     if (Math.hypot(end.x - p.from.x, end.y - p.from.y) <= 0.5) { if (stopped) toast.push('info', stopped.text, { actions: stopped.actions, ms: 8000 }); return }
     const mark = map.undoMark()
     quiet = true
-    try { map.dragTeamToken(who, end); await Promise.resolve() } finally { quiet = false; seen = signature() }
+    try { await map.dragTeamToken(who, end) } finally { quiet = false; seen = signature() }
+    const step = map.undoMark()
+    if (!step || step === mark) return // 没写成，原因已经提示过
     const subject: MoveSubject = { kind: 'party-marker', who, memberIds: tokens.stateOfTeam(who).folded.flatMap((s) => tokenFlags(s.token).personId ?? []) }
-    const result: MoveResult = { id: ++serial, intent: opts.tactical ? 'move' : 'place', actors: [{ subject, from: spotAt(p.from, 0), to: spotAt(end, 0), path: [...p.path], cells: p.cost?.cells ?? 0, cost: p.cost?.cost ?? 0, difficultExtra: p.cost?.extra ?? 0, ...(p.mode ? { mode: p.mode.id } : {}), ...(b ? { blocked: blockedOf(b) } : {}) }] }
+    const result: MoveResult = { id: ++serial, intent: opts.tactical ? 'move' : 'place', actors: [{ subject, from: spotAt(p.from, markerGround()), to: spotAt(end, markerGround()), path: [...p.path], cells: p.cost?.cells ?? 0, cost: p.cost?.cost ?? 0, difficultExtra: p.cost?.extra ?? 0, ...(p.mode ? { mode: p.mode.id } : {}), ...(b ? { blocked: blockedOf(b) } : {}) }] }
+    moveOfStep.set(step, result)
     lastMove.value = result
     notify({ kind: 'move', move: result })
     if (stopped) map.undoToast(stopped.text, mark, { actions: stopped.actions })
@@ -396,10 +405,14 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const mark = map.undoMark()
     quiet = true
     try { await map.writeTokens(changed.map(({ token, to }) => ({ scene: scene._id, id: token._id, token: { ...token, elevation: to } }))) } catch (e) { toast.error(`没改成：${said(e)}`); return false } finally { quiet = false; seen = signature() }
+    const depth = map.drawHistory.past.length, earlier = mark ? moveOfStep.get(mark) : undefined
     if (merge) map.mergeSteps(mark, `elevation:${scene._id}:${[...ids].sort().join()}`)
     const result: MoveResult = { id: ++serial, intent: style.value === 'tactical' ? 'move' : 'place', actors }
     const step = map.undoMark()
-    if (step && step !== mark) moveOfStep.set(step, result)
+    // 并成一步的：撤销时一次退到头，账也从第一次起步的高度算
+    const merged = map.drawHistory.past.length < depth
+    const startOf = (a: MoveActorResult): MoveActorResult => ({ ...a, from: earlier?.actors.find((x) => JSON.stringify(x.subject) === JSON.stringify(a.subject))?.from ?? a.from })
+    if (step && step !== mark) moveOfStep.set(step, merged ? { ...result, actors: actors.map(startOf) } : result)
     lastMove.value = result
     notify({ kind: 'move', move: result })
     return true
@@ -413,9 +426,18 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const scene = map.current
     const found = ids.flatMap((id) => { const t = here(id); return t && t.locked !== true ? [t] : [] })
     if (!scene || !found.length || map.readOnly) return false
-    const mark = map.undoMark()
-    try { await map.writeTokens(found.map((token) => ({ scene: scene._id, id: token._id, token: { ...token, level } }))) } catch (e) { toast.error(`没移动成：${said(e)}`); return false }
+    const mark = map.undoMark(), from = levelId()
+    quiet = true
+    try { await map.writeTokens(found.map((token) => ({ scene: scene._id, id: token._id, token: { ...token, level } }))) } catch (e) { toast.error(`没移动成：${said(e)}`); return false } finally { quiet = false; seen = signature() }
     map.openLevel(level)
+    const actors = found.map((token): MoveActorResult => {
+      const at = tokenCentre(scene, token), elevation = Number(token.elevation ?? 0), base = { sceneId: scene._id, at, elevation }
+      return { subject: subjectOf(token), from: { ...base, levelId: typeof token.level === 'string' ? token.level : from }, to: { ...base, levelId: level }, path: [at], cells: 0, cost: 0, difficultExtra: 0 }
+    })
+    const result: MoveResult = { id: ++serial, intent: 'teleport', actors }, step = map.undoMark()
+    if (step && step !== mark) moveOfStep.set(step, result)
+    lastMove.value = result
+    notify({ kind: 'move', move: result })
     map.undoToast('换到上一层了', mark)
     return true
   }
@@ -441,17 +463,19 @@ export const useMapMovementStore = defineStore('map-movement', () => {
       const source = map.scenes.find((s) => s._id === from), was = tokenCentre(source, token)
       const top = tokens.placeAt(scene._id, { x: at.x + was.x - origin.x, y: at.y + was.y - origin.y }, boxOf(token), snap)
       const elevation = carried(token.elevation, groundOf(source, token.level as string | undefined), groundOf(scene, level))
-      const next: TokenDoc = { ...token, ...top, elevation, ...(level ? { level } : {}) }
+      // 复制出来的图里可能有同编号的棋子：换个编号，不盖掉它
+      const id = from !== scene._id && tokens.spot(scene._id, token._id) ? docId() : token._id
+      const next: TokenDoc = { ...token, _id: id, ...top, elevation, ...(level ? { level } : {}) }
       if (from !== scene._id) {
         changes.push({ scene: from, id: token._id, token: null })
-        const patch = moveLinks(whole, tokenRef(from, token._id), tokenRef(scene._id, token._id))
+        const patch = moveLinks(whole, tokenRef(from, token._id), tokenRef(scene._id, id))
         whole = applyLinkPatch(whole, patch)
         links.noteLinks.remove.push(...patch.noteLinks.remove); links.noteLinks.add.push(...patch.noteLinks.add)
         links.relLinks.remove.push(...patch.relLinks.remove); links.relLinks.add.push(...patch.relLinks.add)
       }
-      changes.push({ scene: scene._id, id: token._id, token: next })
+      changes.push({ scene: scene._id, id, token: next })
       const f = sizeOfBox(boxOf(token)), end = { x: top.x - frame.x + f.width / 2, y: top.y - frame.y + f.height / 2 }
-      actors.push({ subject: subjectOf(token), from: { sceneId: from, levelId: typeof token.level === 'string' ? token.level : null, at: was, elevation: Number(token.elevation ?? 0) }, to: spotAt(end, elevation), path: [end], cells: 0, cost: 0, difficultExtra: 0 })
+      actors.push({ subject: subjectOf(next), from: { sceneId: from, levelId: typeof token.level === 'string' ? token.level : null, at: was, elevation: Number(token.elevation ?? 0) }, to: spotAt(end, elevation), path: [end], cells: 0, cost: 0, difficultExtra: 0 })
     }
     const mark = map.undoMark()
     quiet = true
@@ -476,7 +500,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
       .map((t): Observer => ({ subject: subjectOf(t), sceneId: scene._id, levelId: level, at: tokenCentre(scene, t), elevation: Number(t.elevation ?? 0), rotation: Number(t.rotation ?? 0) }))
     const folded = tokens.teams.flatMap((team): Observer[] => {
       const s = tokens.stateOfTeam(team.who)
-      return s.markerHere && s.marker?.point && s.folded.length ? [{ subject: { kind: 'party-marker', who: team.who, memberIds: s.folded.flatMap((x) => tokenFlags(x.token).personId ?? []) }, sceneId: scene._id, levelId: level, at: s.marker.point, elevation: 0, rotation: 0 }] : []
+      return s.markerHere && s.marker?.point && s.folded.length ? [{ subject: { kind: 'party-marker', who: team.who, memberIds: s.folded.flatMap((x) => tokenFlags(x.token).personId ?? []) }, sceneId: scene._id, levelId: level, at: s.marker.point, elevation: markerGround(), rotation: 0 }] : []
     })
     return [...own, ...folded]
   }

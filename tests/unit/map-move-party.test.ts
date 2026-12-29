@@ -99,6 +99,10 @@ describe('自动跟随', () => {
     expect(trail.map((p) => p.x)).toEqual([0, 100, 200, 300])
     expect(followRoute(trail, 1)!.at(-1)).toEqual({ x: 200, y: 0 })
     expect(followRoute(trail, 4)).toBeNull()
+    // 键盘一格一格走：后面的人往前面那位原来站的地方补
+    const one = trailOf([{ x: 300, y: 0 }, { x: 400, y: 0 }], 100), line = [{ x: 200, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 0 }]
+    expect([1, 2, 3].map((n) => followRoute(one, n, line)!.at(-1))).toEqual([{ x: 300, y: 0 }, { x: 200, y: 0 }, { x: 100, y: 0 }])
+    expect(followRoute(trailOf([{ x: 0, y: 0 }], 100), 1, line)).toBeNull()
   })
   it('领队走，队员跟着，一步撤销；单拖别的队员就不跟了', async () => {
     const t = await table()
@@ -113,6 +117,23 @@ describe('自动跟随', () => {
     await go(t, 'p2', [{ x: 950, y: 750 }])
     expect([t.movement.follow, t.where('p1'), t.where('p3')]).toEqual([false, before[0], before[2]])
   })
+  it('领队一格一格走，后面每个人都跟着往前补位', async () => {
+    const t = await table()
+    await t.place()
+    t.movement.follow = true
+    await go(t, 'p1', [{ x: 850, y: 750 }])
+    const line = IDS.map(t.where)
+    await go(t, 'p1', [{ x: line[0]![0]! + 150, y: line[0]![1]! + 50 }])
+    expect([t.where('p2'), t.where('p3')]).toEqual([line[0], line[1]])
+  })
+  it('领队自己被挡、又有人掉队：两边的出路都给', async () => {
+    const t = await table([wall('w1', [500, 0, 500, 1000]), wall('w2', [900, 0, 900, 1000])])
+    await t.place()
+    t.movement.follow = true
+    await t.movement.teleport([{ id: t.idOf('p1'), at: { x: 650, y: 250 } }])
+    await go(t, 'p1', [{ x: 1250, y: 250 }])
+    expect(t.b.toast.toasts.at(-1)!.actions!.map((x: { label: string }) => x.label)).toEqual(['直接过去', '叫过来'])
+  })
   it('跟不上的停在墙前，给 [叫过来]', async () => {
     const t = await table([wall('door', [500, 0, 500, 1000], { door: 1, ds: 1 })])
     await t.place()
@@ -125,6 +146,21 @@ describe('自动跟随', () => {
     last.actions![0]!.run()
     await vi.waitFor(() => expect(t.where('p2')[0]).toBeGreaterThan(500))
     t.once()
+  })
+})
+
+describe('收拢的队伍给 6C 的账', () => {
+  it('走一趟有账；撤销时写清撤的是哪一次', async () => {
+    const t = await table()
+    await t.place()
+    await t.tokens.foldTeam('party')
+    const heard: any[] = []
+    t.movement.onNotice((n) => heard.push(n))
+    await t.movement.moveTeam('party', [{ x: 950, y: 750 }], { tactical: true, snap: true })
+    const moved = heard.find((n) => n.kind === 'move')
+    expect(moved.move.actors[0].subject.kind).toBe('party-marker')
+    await t.b.map.undoDraw()
+    expect([heard.at(-1).kind, heard.at(-1).move?.id]).toEqual(['undo', moved.move.id])
   })
 })
 

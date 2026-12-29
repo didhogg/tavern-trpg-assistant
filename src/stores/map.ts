@@ -1611,9 +1611,10 @@ export const useMapStore = defineStore('map', () => {
     partyDone(who)
   }
   /** 拖队伍棋子。 */
-  function dragTeamToken(who: string, point: Point) {
-    void writeParty(shiftMarker(raw.value, who, markable(point))).catch(reportParty)
+  function dragTeamToken(who: string, point: Point): Promise<void> {
+    const done = writeParty(shiftMarker(raw.value, who, markable(point))).catch(reportParty)
     if (local.value) local.value.focus = who
+    return done
   }
   /** 撤下当前这一队（坐标画法的 [清除]、编队里的 [撤下地图]）。 */
   function clearParty() {

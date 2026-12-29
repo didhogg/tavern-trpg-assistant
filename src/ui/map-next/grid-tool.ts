@@ -6,6 +6,7 @@ import { detectInWorker } from '../../core/map/grid-detect/client'
 import { detectedGrid, usable } from '../../core/map/grid-detect/apply'
 import { sourcesOn } from '../../core/map/sources/records'
 import { useAppStore } from '../../stores/app'
+import type { DiagonalRule } from '../../core/map/path-cost'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
 import { readGridPicture } from './grid-picture'
@@ -30,7 +31,7 @@ export const ENTER_CELL = 48
 const HEX_TIP = 40
 
 /** left = 选「无网格」之前是哪一种（从无网格回来照离开前那一份）。 */
-interface Snap { kind: GridKind; left: GridKind; calib: Calib | null; hex: HexCalib | null }
+interface Snap { kind: GridKind; left: GridKind; calib: Calib | null; hex: HexCalib | null; diagonals: DiagonalRule }
 
 export interface GridToolDeps {
   active: () => boolean
@@ -58,9 +59,12 @@ export function useGridTool(d: GridToolDeps) {
   let was: GridType = 1
 
   // ───────── 工具内撤销 ─────────
+  /** 斜着走怎么算：和别的参数一样只在草稿里，[应用] 才写。 */
+  const diagonals = ref<DiagonalRule>('equidistant')
+  function setDiagonals(v: DiagonalRule): void { diagonals.value = v; record() }
   const steps = shallowRef<Snap[]>([])
   const at = ref(0)
-  const snap = (): Snap => ({ kind: kind.value, left, calib: calib.value ? { ...calib.value } : null, hex: hex.value })
+  const snap = (): Snap => ({ kind: kind.value, left, calib: calib.value ? { ...calib.value } : null, hex: hex.value, diagonals: diagonals.value })
   const same = (a: Snap, b: Snap): boolean => JSON.stringify(a) === JSON.stringify(b)
   /** 一件事做完（拖完一次、改完一个数、换种类、自动对齐）记一步。 */
   function record(): void {
@@ -70,7 +74,7 @@ export function useGridTool(d: GridToolDeps) {
     at.value = steps.value.length - 1
   }
   function show(s: Snap): void {
-    kind.value = s.kind; left = s.left
+    kind.value = s.kind; left = s.left; diagonals.value = s.diagonals
     calib.value = s.calib ? { ...s.calib } : null
     calibText.value = calib.value ? textOf(calib.value, img.value) : null
     hex.value = s.hex
@@ -86,7 +90,7 @@ export function useGridTool(d: GridToolDeps) {
   const touched = computed(() => {
     const first = steps.value[0]
     if (!first) return false
-    if (kind.value !== first.kind) return true
+    if (kind.value !== first.kind || diagonals.value !== first.diagonals) return true
     if (kind.value === 'square') return !!calib.value && !!first.calib && !sameCalib(calib.value, first.calib)
     if (isHex.value) return !!hex.value && !!first.hex && !sameHex(hex.value, first.hex)
     return false
@@ -227,6 +231,7 @@ export function useGridTool(d: GridToolDeps) {
   function enter(): void {
     const id = map.current?._id, grid = map.grid
     was = grid?.type ?? 1
+    diagonals.value = grid?.diagonals ?? 'equidistant'
     const square = initialCalib(img.value, grid)
     calib.value = square; calibText.value = textOf(square, img.value)
     if (grid && grid.type >= 2) { const h = hexOfGrid({ ...grid, distance: grid.calibrated ? grid.distance : 5, units: grid.calibrated && grid.units.trim() ? grid.units : '尺' }); kind.value = grid.type < 4 ? 'rows' : 'cols'; setHex(h) }
@@ -254,7 +259,7 @@ export function useGridTool(d: GridToolDeps) {
     const mark = map.undoMark()
     try {
       if (kind.value === 'none') map.setGrid({ type: 0 })
-      else if (kind.value === 'square') { if (!calib.value) return; map.setGrid(toPatch(calib.value)) }
+      else if (kind.value === 'square') { if (!calib.value) return; map.setGrid({ ...toPatch(calib.value), ...(diagonals.value !== (map.grid?.diagonals ?? 'equidistant') ? { diagonals: diagonals.value } : {}) }) }
       else { const h = hex.value; if (!h) return; const exact = hexResult(h); map.setGrid({ ...officialOf(exact, { x: h.ox, y: h.oy }), exact, distance: h.distance, units: h.units.trim() }) }
       await map.flushGrid()
     } catch (e) { toast.push('error', `没能应用：${e instanceof Error ? e.message : String(e)}`); return }
@@ -265,7 +270,7 @@ export function useGridTool(d: GridToolDeps) {
   }
 
   return {
-    img, kind, setKind, isHex, calib, calibText, hex, hexText, errors, touched, canApply, preview, previewStyle, lineColorId, moreOpen, locked, gridShown,
+    img, kind, setKind, isHex, diagonals, setDiagonals, calib, calibText, hex, hexText, errors, touched, canApply, preview, previewStyle, lineColorId, moreOpen, locked, gridShown,
     setGridShown, setCalibField, setHexField, setCalib, setHex, dragAnchor, dragHexAnchor, dragHexEnd, dragHexCorner, record, undo, redo, key, reset, setLineColor, cycleLineColor, toggleMore,
     filenameGrid, applyFilenameGrid, auto, tipClosed, startAuto, stopAuto, revertAuto, closeTip, enter, leave, apply, nearestCorner,
   }
