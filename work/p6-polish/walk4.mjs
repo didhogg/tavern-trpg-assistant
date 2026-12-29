@@ -17,7 +17,9 @@ try {
   throw Error(`共用端口被占用，请等空闲：\n${busy}`)
 } catch (error) { if (error.status !== 1 || error.stderr?.length || error.stdout?.length) throw error }
 const shots = resolve('work/p6-polish/shots4')
+const shots2 = resolve('work/p6-polish/shots4-2')
 await mkdir(shots, { recursive: true })
+await mkdir(shots2, { recursive: true })
 const { server, url } = await startStatic({ port: E2E_PORT, distDir: process.env.E2E_DIST })
 const timer = setTimeout(() => { console.error('走查超时'); process.exit(2) }, 300_000)
 let context
@@ -36,7 +38,8 @@ try {
   const shot = async name => {
     await clearToasts()
     await page.locator('.trpg-toast').first().waitFor({ state: 'hidden' }).catch(() => null)
-    await page.screenshot({ path: `${shots}/${engine}-${name}.png` })
+    const n = Number(name.match(/^\d+/)?.[0] ?? 0)
+    await page.screenshot({ path: `${n >= 10 ? shots2 : shots}/${engine}-${name}.png` })
   }
   const openBag = async name => {
     await page.getByRole('button', { name, exact: true }).click()
@@ -84,6 +87,46 @@ try {
     }
   })
   const rowBy = idValue => page.locator(`[data-testid=ps-bag-table] li[data-testid=ps-row][data-id="${idValue}"]`).first()
+  const boxBy = (idValue, kind) => page.locator(`[data-testid=ps-bag-table] [data-box-for="${idValue}"][data-box-kind="${kind}"]`).first()
+  const centerOf = async locator => { const b = await locator.boundingBox(); assert.ok(b, '元素不可见，量不到位置'); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }
+  const ensureBothVisible = async (a, b) => {
+    for (let i = 0; i < 4; i++) {
+      const ba = await a.boundingBox(), bb = await b.boundingBox()
+      if (!ba || !bb) return
+      const area = await page.evaluate(() => {
+        const root = document.querySelector('#trpg-assistant-root').shadowRoot
+        const sc = root.querySelector('[data-testid=ps-bag]')?.closest('.trpg-content')
+        if (!sc) return null
+        const r = sc.getBoundingClientRect()
+        return { top: r.top, bottom: r.bottom }
+      })
+      if (!area) return
+      const pad = 20, minY = Math.min(ba.y, bb.y), maxY = Math.max(ba.y + ba.height, bb.y + bb.height)
+      if (minY >= area.top + pad && maxY <= area.bottom - pad) return
+      const dy = minY < area.top + pad ? minY - (area.top + pad) : maxY - (area.bottom - pad)
+      await page.evaluate(d => {
+        const root = document.querySelector('#trpg-assistant-root').shadowRoot
+        const sc = root.querySelector('[data-testid=ps-bag]')?.closest('.trpg-content')
+        if (sc) sc.scrollTop += d
+      }, dy)
+      await delay(120)
+    }
+  }
+  const dragGripTo = async (itemId, target, opts = {}) => {
+    const grip = rowBy(itemId).getByTestId('ps-row-grip')
+    await grip.waitFor()
+    await ensureBothVisible(grip, target)
+    const from = await centerOf(grip)
+    const to = await centerOf(target)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 5 })
+    await page.mouse.move(to.x, to.y, { steps: 8 })
+    await delay(180)
+    if (opts.beforeUp) await opts.beforeUp()
+    await page.mouse.up()
+    await delay(500)
+  }
   const scrollBagTo = async label => {
     await page.evaluate(label => {
       const root = document.querySelector('#trpg-assistant-root').shadowRoot
@@ -98,7 +141,7 @@ try {
   }
   const run = async (n, fn) => {
     const only = process.env.STEPS?.split(',')
-    if (only ? !only.includes(String(n)) : engine === 'chrome' && n !== 2) return
+    if (only ? !only.includes(String(n)) : engine === 'chrome' && n !== 2 && n !== 5) return
     await fn(); console.log(`${engine} ${n}: OK`)
   }
 
@@ -366,6 +409,183 @@ try {
       if (engine === 'webkit') await shot(`09-${tab}页不变`)
     }
     await id('ps-tab-bag').click(); await id('ps-bag').waitFor()
+  })
+
+
+  await run(5, async () => {
+    await page.setViewportSize({ width: 1480, height: 950 }); await delay(300)
+    await setGrouping('按类型分组'); await delay(250)
+    // 新加一个空的容器和一个套在次元袋里的小皮袋（只在本步用）
+    assert.equal(await get(`person.create('走查空容器', [
+      { name: '空口袋', type: 'container', system: { quantity: 1, weight: { value: 1, units: 'lb' }, price: { value: 1, denomination: 'gp' }, capacity: { weight: { value: 100, units: 'lb' } } } },
+      { name: '小皮袋', type: 'container', system: { quantity: 1, weight: { value: 0.5, units: 'lb' }, capacity: { weight: { value: 20, units: 'lb' } } } }
+    ])`), true)
+    await waitStore(`person.sheet?.items?.some(i => i.name === '空口袋') && person.sheet?.items?.some(i => i.name === '小皮袋')`)
+    const emptyId = await itemId('空口袋'), pouchId = await itemId('小皮袋')
+    assert.ok(emptyId && pouchId)
+    assert.equal(await get(`person.edit('小皮袋放进次元袋', [{ kind: 'item', itemId: arg[0], path: 'system.container', value: arg[1] }])`, [pouchId, bagId]), true)
+    await waitStore(`person.sheet?.view?.base?.itemContext?.[${JSON.stringify(bagId)}]?.contentIds?.includes(${JSON.stringify(pouchId)})`, 15_000)
+    // 展开次元袋（看里面的小皮袋）和空口袋
+    await scrollBagTo('容器')
+    const emptyRow = rowBy(emptyId)
+    await emptyRow.waitFor()
+    await emptyRow.getByTestId('ps-box-toggle').click(); await delay(250)
+    await boxBy(emptyId, 'empty').waitFor()
+    assert.match(await boxBy(emptyId, 'empty').innerText(), /里面还没有物品/)
+    assert.equal(await boxBy(emptyId, 'coins').getByTestId('ps-box-withdraw').count(), 0, '空容器没钱只应有存入，没有取出')
+    assert.equal(await boxBy(emptyId, 'coins').getByTestId('ps-box-deposit').count(), 1)
+    await boxBy(emptyId, 'foot').getByTestId('ps-box-put').waitFor()
+    await boxBy(emptyId, 'empty').scrollIntoViewIfNeeded(); await delay(150)
+    await shot('10-空容器展开')
+    if (await rowBy(bagId).getByTestId('ps-box-toggle').getAttribute('aria-expanded') !== 'true') { await rowBy(bagId).getByTestId('ps-box-toggle').click(); await delay(250) }
+
+    // [＋ 放入现有物品]：选两件，一次放完、一步撤销
+    await boxBy(emptyId, 'foot').getByTestId('ps-box-put').click()
+    const picker = page.getByTestId('pick-put-items'); await picker.waitFor()
+    const ringId = await itemId('三息戒'), ropeId = await itemId('麻绳')
+    assert.ok(ringId && ropeId)
+    const pickRow = name => picker.locator('.pi-row').filter({ hasText: name }).first()
+    assert.match(await pickRow('三息戒').innerText(), /在\s*随身/)
+    assert.equal(await picker.locator('.pi-row').filter({ hasText: /空口袋/ }).count(), 0, '不列容器自己')
+    await pickRow('三息戒').click(); await pickRow('麻绳').click(); await delay(150)
+    assert.match(await picker.getByTestId('pick-count').innerText(), /2/)
+    await picker.getByTestId('pick-done').click()
+    await waitStore(`person.sheet?.items?.find(i => i.id === ${JSON.stringify(ringId)})?.system?.container === ${JSON.stringify(emptyId)} && person.sheet?.items?.find(i => i.id === ${JSON.stringify(ropeId)})?.system?.container === ${JSON.stringify(emptyId)}`, 15_000)
+    await delay(400)
+    assert.equal(await boxBy(emptyId, 'empty').count(), 0, '放入后不该还写着里面还没有物品')
+    assert.ok(await rowBy(ringId).isVisible() && await rowBy(ropeId).isVisible(), '两只应出现在空口袋下面')
+    await boxBy(emptyId, 'foot').scrollIntoViewIfNeeded(); await delay(150)
+    await shot('11-放入两件')
+    // 一步撤销：两件一起回去
+    await id('ps-undo').click()
+    await waitStore(`person.sheet?.items?.find(i => i.id === ${JSON.stringify(ringId)})?.system?.container !== ${JSON.stringify(emptyId)} && person.sheet?.items?.find(i => i.id === ${JSON.stringify(ropeId)})?.system?.container !== ${JSON.stringify(emptyId)}`, 15_000)
+    await delay(350)
+    assert.equal(await boxBy(emptyId, 'empty').count(), 1, '一步撤销后两件都出来')
+    await id('ps-redo').click()
+    await waitStore(`person.sheet?.items?.find(i => i.id === ${JSON.stringify(ringId)})?.system?.container === ${JSON.stringify(emptyId)} && person.sheet?.items?.find(i => i.id === ${JSON.stringify(ropeId)})?.system?.container === ${JSON.stringify(emptyId)}`, 15_000)
+    await delay(350)
+
+    // 拖动：把空口袋里的三息戒拖进次元袋（看到提示“放入「次元袋」”）
+    const bagHead = rowBy(bagId).locator('.dt-main').first()
+    let hinted = ''
+    await dragGripTo(ringId, bagHead, { beforeUp: async () => { hinted = await page.getByTestId('ps-drag-hint').innerText() } })
+    assert.match(hinted, /放入「次元袋」/, `拖进容器提示：${hinted}`)
+    await waitStore(`person.sheet?.items?.find(i => i.id === ${JSON.stringify(ringId)})?.system?.container === ${JSON.stringify(bagId)}`, 15_000)
+    await delay(400)
+    await rowBy(ringId).scrollIntoViewIfNeeded(); await delay(150)
+    await shot('12-拖进容器')
+
+    // 再拖出来：落在顶层组头（容器外面），提示“从容器取出”
+    await scrollBagTo('容器')
+    const containerHead = page.locator('[data-testid=ps-bag-table] .dt-grp .dt-head').filter({ hasText: '容器' }).first()
+    let outHinted = ''
+    await dragGripTo(ringId, containerHead, { beforeUp: async () => { outHinted = await page.getByTestId('ps-drag-hint').innerText() } })
+    assert.match(outHinted, /从容器取出/, `拖出提示：${outHinted}`)
+    await waitStore(`!(person.sheet?.items?.find(i => i.id === ${JSON.stringify(ringId)})?.system?.container)`, 15_000)
+    await delay(400)
+
+    // 拖到自己里面的容器（次元袋 → 小皮袋）：禁止，松手不写
+    await scrollBagTo('容器')
+    const beforeForbidden = await get(`JSON.stringify(person.sheet.items.find(i => i.id === ${JSON.stringify(bagId)})?.system?.container ?? null)`)
+    let badHint = ''
+    const pouchHead = rowBy(pouchId).locator('.dt-main').first()
+    await dragGripTo(bagId, pouchHead, { beforeUp: async () => {
+      badHint = await page.getByTestId('ps-drag-hint').innerText()
+      assert.equal(await rowBy(pouchId).getAttribute('data-drop'), 'forbidden')
+      await shot('13-拖动禁止')
+    } })
+    assert.match(badHint, /不能放进/, `禁止提示：${badHint}`)
+    const afterForbidden = await get(`JSON.stringify(person.sheet.items.find(i => i.id === ${JSON.stringify(bagId)})?.system?.container ?? null)`)
+    assert.equal(afterForbidden, beforeForbidden, '禁止落点松手不能写入')
+
+    // 撤销刚才的“拖出”：三息戒回到次元袋；再返回重开，关系还在
+    await id('ps-undo').click()
+    await waitStore(`person.sheet?.items?.find(i => i.id === ${JSON.stringify(ringId)})?.system?.container === ${JSON.stringify(bagId)}`, 15_000)
+    await delay(350)
+    await id('ps-back').click(); await openBag('爱丽丝')
+    await waitStore(`person.sheet?.items?.find(i => i.id === ${JSON.stringify(ringId)})?.system?.container === ${JSON.stringify(bagId)} && person.sheet?.items?.find(i => i.id === ${JSON.stringify(ropeId)})?.system?.container === ${JSON.stringify(emptyId)}`, 15_000)
+    await delay(400)
+    await scrollBagTo('容器')
+    await rowBy(bagId).getByTestId('ps-box-toggle').click(); await delay(200)
+    await rowBy(emptyId).getByTestId('ps-box-toggle').click(); await delay(200)
+    await scrollBagTo('容器'); await delay(150)
+    await shot('14-重开还在')
+
+    // 拉宽一行式：空容器也能展开、有拖动竖线；手机宽度靠按钮和 ⋯
+    await page.setViewportSize({ width: 1900, height: 1000 }); await delay(300)
+    if (await page.locator('[data-testid=ps-side]').isVisible().catch(() => false)) { await page.locator('.ps-side-toggle').click(); await delay(250) }
+    await setWindowWidth(1740); await centerWindow(); await delay(400)
+    await setGrouping('按类型分组'); await delay(250)
+    assert.equal(await id('ps-bag-table').getAttribute('data-two-line'), null, '拉宽后应是一行式')
+    await scrollBagTo('容器')
+    if (await rowBy(emptyId).getByTestId('ps-box-toggle').getAttribute('aria-expanded') !== 'true') { await rowBy(emptyId).getByTestId('ps-box-toggle').click(); await delay(200) }
+    assert.ok(await boxBy(emptyId, 'foot').getByTestId('ps-box-put').isVisible(), '一行式空容器也能展开放入')
+    assert.ok(await rowBy(pouchId).getByTestId('ps-row-grip').isVisible(), '一行式也有拖动竖线')
+    await page.setViewportSize({ width: 390, height: 900 }); await delay(400)
+    await scrollBagTo('容器')
+    if (await rowBy(emptyId).getByTestId('ps-box-toggle').getAttribute('aria-expanded') !== 'true') { await rowBy(emptyId).getByTestId('ps-box-toggle').click(); await delay(200) }
+    assert.ok(await boxBy(emptyId, 'foot').getByTestId('ps-box-put').isVisible(), '手机上也能展开空容器并点放入现有物品')
+    await rowBy(bagId).getByRole('button', { name: /更多操作/ }).click(); await delay(200)
+    const phoneMenu = await page.locator('.trpg-dropdown [role=menuitem]').allInnerTexts()
+    assert.ok(phoneMenu.some(x => /放到哪个容器/.test(x)), `手机上 ⋯ 里应有放到哪个容器：${JSON.stringify(phoneMenu)}`)
+    await page.keyboard.press('Escape'); await delay(150)
+    await page.setViewportSize({ width: 1480, height: 950 }); await delay(300)
+    await setWindowWidth(960); await centerWindow(); await delay(300)
+  })
+
+  await run(6, async () => {
+    await page.setViewportSize({ width: 1480, height: 950 }); await delay(300)
+    await setGrouping('按类型分组'); await delay(250)
+    const emptyId = await itemId('空口袋')
+    assert.ok(emptyId)
+    // 先给随身备钱，记下存档修订号：只打开转账页不写存档
+    assert.equal(await get(`person.edit('走查备钱', [{ kind: 'set', path: 'system.currency.gp', value: 100 }, { kind: 'set', path: 'system.currency.sp', value: 10 }])`), true)
+    await wait(`person.sheet?.system?.currency?.gp === 100 && person.sheet?.system?.currency?.sp === 10`)
+    const beforeRev = await get('be.people.rev(camp.owner.ownerKey)')
+    await scrollBagTo('容器')
+    const bagRow = rowBy(bagId)
+    const emptyRow = rowBy(emptyId)
+    // 空口袋只有存入、没有取出
+    await emptyRow.getByTestId('ps-box-toggle').click().catch(() => null)
+    await delay(200)
+    assert.equal(await boxBy(emptyId, 'coins').getByTestId('ps-box-withdraw').count(), 0)
+    // 次元袋：[存入] 开转账页（随身 → 次元袋）
+    if ((await boxBy(bagId, 'coins').count()) === 0) { await bagRow.getByTestId('ps-box-toggle').click(); await delay(250) }
+    await boxBy(bagId, 'coins').getByTestId('ps-box-deposit').click()
+    const pageModal = page.locator('.trpg-modal:visible .trpg-modal__page:not(.is-under)').last()
+    await pageModal.getByTestId('currency-page').waitFor()
+    assert.match(await pageModal.getByTestId('currency-page').innerText(), /转账/)
+    const fromBtn = pageModal.getByRole('combobox', { name: '从', exact: true })
+    assert.match(await fromBtn.innerText(), /爱丽丝 · 随身/)
+    assert.match(await pageModal.getByTestId('coin-recipients').innerText(), /次元袋/)
+    await pageModal.getByTestId('coin-input-gp').fill('12'); await delay(300)
+    const preview = await pageModal.getByTestId('coin-transfer-result').innerText()
+    assert.match(preview, /爱丽丝/)
+    assert.match(preview, /100 → 88/)
+    assert.match(preview, /次元袋/)
+    assert.match(preview, /0 → 12/)
+    assert.equal(await get('be.people.rev(camp.owner.ownerKey)'), beforeRev, '只打开转账页、预览不能写存档')
+    await pageModal.getByTestId('coin-confirm').click()
+    await waitStore(`person.sheet?.items?.find(i => i.id === ${JSON.stringify(bagId)})?.system?.currency?.gp === 12 && person.sheet?.system?.currency?.gp === 88`, 15_000)
+    await delay(400)
+    assert.match(await boxBy(bagId, 'coins').innerText(), /12 金币 GP/)
+    assert.equal(await boxBy(bagId, 'coins').getByTestId('ps-box-withdraw').count(), 1)
+    await shot('15-存入后容器')
+
+    // [取出] 开转账页（次元袋 → 随身）：取 5 金币
+    await boxBy(bagId, 'coins').getByTestId('ps-box-withdraw').click()
+    await pageModal.getByTestId('currency-page').waitFor()
+    assert.match(await pageModal.getByRole('combobox', { name: '从', exact: true }).innerText(), /次元袋/)
+    assert.match(await pageModal.getByTestId('coin-recipients').innerText(), /爱丽丝/)
+    await pageModal.getByTestId('coin-input-gp').fill('5'); await delay(300)
+    const preview2 = await pageModal.getByTestId('coin-transfer-result').innerText()
+    assert.match(preview2, /12 → 7/)
+    assert.match(preview2, /88 → 93/)
+    await shot('16-取出转账页')
+    await pageModal.getByTestId('coin-confirm').click()
+    await waitStore(`person.sheet?.items?.find(i => i.id === ${JSON.stringify(bagId)})?.system?.currency?.gp === 7 && person.sheet?.system?.currency?.gp === 93`, 15_000)
+    await delay(400)
+    assert.match(await boxBy(bagId, 'coins').innerText(), /7 金币 GP/)
   })
 
   assert.deepEqual(errors, [])

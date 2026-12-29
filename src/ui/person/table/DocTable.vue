@@ -380,7 +380,7 @@ function concealedDescription(r: DocRow): string {
 
 <template>
   <div class="dt dt-tbl" :data-testid="testid" :data-two-line="twoLine || undefined">
-    <p v-if="dragHint" class="dt-drag-hint" :data-kind="dragHint.kind" data-testid="ps-drag-hint" role="status">{{ dragHint.text }}</p>
+    <p v-if="dragHint" class="dt-drag-hint" :data-kind="dragHint.kind" :style="{ left: `${dragger.at.value.x}px`, top: `${dragger.at.value.y}px` }" data-testid="ps-drag-hint" role="status">{{ dragHint.text }}</p>
     <div ref="scroller" class="dt-frame" role="region" aria-label="表格，列多放不下时可以左右滑动" tabindex="0" :data-more-left="edge.left || undefined" :data-more-right="edge.right || undefined" @scroll.passive="measure">
     <div class="dt-sheet" :style="sheetStyle">
     <section v-for="grp in view" :key="grp.key" class="dt-grp" :data-collapsed="isGroupFolded(fold, grp.key) || undefined" :data-testid="`${testid}-${grp.key}`">
@@ -414,7 +414,7 @@ function concealedDescription(r: DocRow): string {
         </li>
         </template>
         <template v-else-if="e.kind === 'box'">
-        <li v-if="e.box === 'head'" class="dt-box-line dt-box-coins" :style="boxInset(e.indent)" data-testid="ps-box-coins">
+        <li v-if="e.box === 'head'" class="dt-box-line dt-box-coins" :style="boxInset(e.indent)" :data-box-for="e.row.id" data-box-kind="coins" data-testid="ps-box-coins">
           <span class="dt-box-coin-label">钱币</span>
           <span v-if="boxCoins(e.row).length" class="dt-box-coin-list"><span v-for="c in boxCoins(e.row)" :key="c.key">{{ c.value }} {{ coinName(person.glossary, c.key) }}</span></span>
           <span v-else>0</span>
@@ -422,8 +422,8 @@ function concealedDescription(r: DocRow): string {
           <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-box-deposit" @click.stop="emit('deposit', e.row)">存入</button>
           <button v-if="boxCoins(e.row).length" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-box-withdraw" @click.stop="emit('withdraw', e.row)">取出</button>
         </li>
-        <li v-else-if="e.box === 'empty'" class="dt-box-line dt-box-empty" :style="boxInset(e.indent)" data-testid="ps-box-empty"><span class="ps-drawer-note">里面还没有物品</span></li>
-        <li v-else class="dt-box-line dt-box-foot" :style="boxInset(e.indent)" data-testid="ps-box-foot">
+        <li v-else-if="e.box === 'empty'" class="dt-box-line dt-box-empty" :style="boxInset(e.indent)" :data-box-for="e.row.id" data-box-kind="empty" data-testid="ps-box-empty"><span class="ps-drawer-note">里面还没有物品</span></li>
+        <li v-else class="dt-box-line dt-box-foot" :style="boxInset(e.indent)" :data-box-for="e.row.id" data-box-kind="foot" data-testid="ps-box-foot">
           <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-box-put" @click.stop="emit('put', e.row)"><Icon name="plus" :size="13" />放入现有物品</button>
         </li>
         </template>

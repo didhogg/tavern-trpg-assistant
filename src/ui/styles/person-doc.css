@@ -339,7 +339,7 @@
 .dt-row[data-drop='ok'] > .dt-main { outline: 2px dashed var(--primary); outline-offset: -2px; background: var(--bg-hover); }
 .dt-row[data-drop='forbidden'] > .dt-main { outline: 2px dashed var(--danger-text); outline-offset: -2px; background: var(--bg-sunk); cursor: not-allowed; }
 .dt-row[data-drop='forbidden'] .dt-title { color: var(--danger-text); }
-.dt-drag-hint { position: absolute; top: -4px; left: 50%; transform: translateX(-50%); z-index: 6; margin: 0; padding: var(--sp-1) var(--sp-2); border: 2px dashed var(--primary); border-radius: var(--r-sm); background: var(--surface); color: var(--primary-text); font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; pointer-events: none; box-shadow: 0 2px 8px rgb(0 0 0 / 14%); }
+.dt-drag-hint { position: fixed; transform: translate(-50%, calc(-100% - 14px)); z-index: 50; margin: 0; padding: var(--sp-1) var(--sp-2); border: 2px dashed var(--primary); border-radius: var(--r-sm); background: var(--surface); color: var(--primary-text); font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; pointer-events: none; box-shadow: 0 2px 8px rgb(0 0 0 / 14%); }
 .dt-drag-hint[data-kind='forbidden'] { border-color: var(--danger-text); color: var(--danger-text); }
 .dt-drag-hint[data-kind='out'] { border-color: var(--line-ctrl, var(--line)); color: var(--text); }
 /* 容器展开区：里面还没有物品 / 放入现有物品 / 钱币条（第 4 批 §5） */

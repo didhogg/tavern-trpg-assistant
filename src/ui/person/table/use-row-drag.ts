@@ -110,6 +110,8 @@ export function useRowDrag(
   onInventoryDrop?: (drop: DropMark, itemId: string) => void,
 ) {
   const drag = ref<DragState | null>(null)
+  /** 指针当前位置（给拖动提示跟着指针走，不遮住落点）。 */
+  const at = ref({ x: 0, y: 0 })
   let list: Element | null = null
   let scroller: HTMLElement | null = null
   let lastX = 0, lastY = 0, raf = 0
@@ -160,7 +162,7 @@ export function useRowDrag(
       root = box; inventory = spec; list = null
       scroller = scrollerOf(box)
       grip.setPointerCapture(e.pointerId)
-      lastX = e.clientX; lastY = e.clientY
+      lastX = e.clientX; lastY = e.clientY; at.value = { x: lastX, y: lastY }
       drag.value = { group, from, to: from, itemId: spec.id, drop: null }
       if (typeof window !== 'undefined') window.addEventListener('keydown', onKey, true)
       e.preventDefault()
@@ -170,13 +172,13 @@ export function useRowDrag(
     if (!list) return
     scroller = scrollerOf(list)
     grip.setPointerCapture(e.pointerId)
-    lastY = e.clientY
+    lastX = e.clientX; lastY = e.clientY; at.value = { x: lastX, y: lastY }
     drag.value = { group, from, to: from }
     e.preventDefault()
   }
   function move(e: PointerEvent): void {
     if (!drag.value) return
-    lastX = e.clientX; lastY = e.clientY
+    lastX = e.clientX; lastY = e.clientY; at.value = { x: lastX, y: lastY }
     update()
     if (!raf) raf = requestAnimationFrame(autoScroll)
   }
@@ -194,5 +196,5 @@ export function useRowDrag(
     }
     if (d.to !== d.from) onDrop(d.group, d.from, d.to)
   }
-  return { drag, start, move, end, cancel: stop }
+  return { drag, at, start, move, end, cancel: stop }
 }
