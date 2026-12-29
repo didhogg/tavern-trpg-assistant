@@ -1,11 +1,16 @@
 // 移动与墙门的唯一协调入口（P8-6B §1）。规则在 core/map/ 的纯函数里，写入走 map store 的窄接口，这里只做“谁、什么、一步撤销”。
 import { defineStore } from 'pinia'
+import { computed } from 'vue'
 import { useMapStore } from './map'
 import { useToastStore } from './toast'
 import { asSeen, onLevel, wallProps, wallSegment } from '../core/map/wall-props'
 import { sceneRectOf } from '../core/map/scene-frame'
 import { chainWalls, cutOpening, deleteDoor, flipped, moveJoint, presetData, type Opening, type Pt, type Wall, type WallEdit, type WallPreset } from '../core/map/wall-edits'
 import { docId } from '../core/map/ids'
+import { DRAWN_KEY, regionCosts, type TerrainArea } from '../core/map/move-cost'
+import { areaPolygons } from '../core/map/region-shapes'
+import { toScenePx } from '../core/map/base'
+import { isFeatureHidden } from '../core/map/layer-draw'
 
 export const useMapMovementStore = defineStore('map-movement', () => {
   const map = useMapStore(), toast = useToastStore()
@@ -88,5 +93,31 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   const flip = (id: string) => patch(id, (w) => ({ dir: flipped(w).dir }), '换了挡路的一边')
   const setBlock = (id: string, key: 'move' | 'sight' | 'light' | 'sound', on: boolean) => patch(id, () => ({ [key]: on ? 20 : 0 }), '改了墙的阻挡')
 
-  return { setDoor, wallById, walls, drawWalls, cut, moveCorner, removeWall, setKind, flip, setBlock }
+  /** 这一层的困难地形（画布坐标）。限知下秘密的区域照样算步数，只是不画斜纹（shown=false）。 */
+  const terrain = computed((): Array<TerrainArea & { shown: boolean }> => {
+    const scene = map.current as { regions?: Array<Record<string, unknown>>; grid?: { size?: number } } | null
+    if (!scene) return []
+    const f = sceneRectOf(scene as never), size = scene.grid?.size || 100, level = map.level?._id, out: Array<TerrainArea & { shown: boolean }> = []
+    for (const r of scene.regions ?? []) {
+      const by = regionCosts(r), levels = Array.isArray(r.levels) ? r.levels as string[] : []
+      if (!by || (level && levels.length && !levels.includes(level))) continue
+      let polygons
+      try { polygons = areaPolygons(Array.isArray(r.shapes) ? r.shapes : [], size, (x, y) => [x - f.x, y - f.y]) } catch (e) { console.warn('[trpg-assistant] 困难地形区域形状算不出，当没有', r._id, e); continue }
+      out.push({ polygons, by, shown: !(limited() && r.hidden === true) })
+    }
+    for (const layer of map.sceneLayers) {
+      const marked = layer.features.filter((x) => x.properties?.[DRAWN_KEY] === true), toPx = marked.length ? toScenePx(map.base, layer) : null
+      if (!toPx) continue
+      for (const x of marked) {
+        const g = x.geometry
+        const rings = g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : []
+        if (!rings.length) continue
+        const hidden = (layer.secretField && x.properties?.[layer.secretField] === true) || isFeatureHidden(map.hiddenKeys, layer, x)
+        out.push({ polygons: rings.map((poly) => poly.map((ring) => ring.map((c) => toPx(c[0]!, c[1]!)))), by: null, shown: !hidden })
+      }
+    }
+    return out
+  })
+
+  return { terrain, setDoor, wallById, walls, drawWalls, cut, moveCorner, removeWall, setKind, flip, setBlock }
 })

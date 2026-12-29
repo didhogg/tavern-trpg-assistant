@@ -52,6 +52,8 @@ export interface DetailRow {
   unit?: string; note?: string
   /** 点一下变格子：start = 格子里开始的字，save 交回一句话 = 没存上的原因。 */
   start?: string; save?: (s: string) => string | undefined | Promise<string | undefined>
+  /** 是 / 否的开关（有它就画成开关，不画格子）。 */
+  toggle?: { on: boolean; set: (on: boolean) => void }
   /** 不能改的原因。 */
   locked?: string
   /** 改过：前面有 ✎，后面 ↶ 回到原来的。 */

@@ -25,6 +25,7 @@ import { useIconActions } from '../icon-actions'
 import { usePosition } from './position'
 import { useShared, why } from './shared'
 import type { DetailGroup, DetailRow, ObjectModel } from './object-model'
+import { DRAWN_COST, DRAWN_KEY } from '../../../core/map/move-cost'
 
 export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
   /** 来源带来的图钉、绘图：笔记和关联挂在场景里那一件上，改动仍写来源那一格。 */
@@ -80,6 +81,11 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
     if (members.value.length > 1) out.push({ key: 'members', label: '', value: '', step: { text: `第 ${member.value + 1} 处，共 ${members.value.length}`, move: (d) => { const n = members.value.length; member.value = (member.value + d + n) % n; const m = members.value[member.value]!; map.focusOn({ x: m.x, y: m.y }) } } })
     if (point) { const e = icons.effectiveAt(key), dot = !e; out.push({ key: 'icon', label: '图标', value: dot ? '只画圆点' : e.level === 'point' ? e.icon.origin?.label || '自己设的' : e.level === 'category' ? `跟随「${e.category ?? ''}」` : e.level === 'origin' ? '地图自带' : '图层默认', into: 'icon' }) }
     for (const r of drawingFacts(f.properties) ?? []) out.push({ key: `d:${r.key}`, label: r.label, value: r.text })
+    // 面可以勾成困难地形（战术移动算步数时加倍）
+    if (kindOfGeometry(f.geometry) === 'area') {
+      const on = f.properties[DRAWN_KEY] === true
+      out.push({ key: 'difficult', label: '困难地形', value: on ? '是' : '否', note: `移动消耗 ×${DRAWN_COST}`, ...(ro ? { locked: ro } : {}), toggle: { on, set: (v) => { try { const mark = map.undoMark(); map.editFeatureProps(key, { [DRAWN_KEY]: v }); map.undoToast(v ? '已设为困难地形' : '已取消困难地形', mark) } catch (e) { toast.push('error', `没改成：${why(e)}`) } } } })
+    }
     const hidden = isFeatureHidden(map.hiddenKeys, layer, f)
     out.push({ key: 'layer', label: '图层', value: layer.name, ...(hidden ? { note: '（藏着）', act: { label: '显示', run: () => { const k = map.hiddenKeys; map.setHidden(showNode(layer, folderOf(layer, f), k).filter((x) => x !== `${layer.id}/${f.id}`)) } } } : {}) })
     out.push(where(layer.scene, map.featureAreas(key)))

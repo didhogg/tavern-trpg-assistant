@@ -13,6 +13,7 @@ import { centreOf, VIEW_CATEGORIES, type ViewItem } from '../../../core/map/scen
 import { useMapStore } from '../../../stores/map'
 import type { DetailRow, ObjectModel } from './object-model'
 import { asSeen } from '../../../core/map/wall-props'
+import { regionCosts } from '../../../core/map/move-cost'
 
 type Row = Record<string, unknown>
 const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -69,6 +70,10 @@ function rowsOf(item: ViewItem, doc: Row): DetailRow[] {
     const anim = isRow(raw.animation) ? raw.animation : {}
     add('door-image', '门扇图', typeof anim.texture === 'string' ? anim.texture : '')
     add('door-motion', '开门方式', typeof anim.type === 'string' ? anim.type : '')
+  }
+  if (item.collection === 'regions') {
+    const by = regionCosts(raw), values = by ? [...new Set(Object.values(by).filter((v) => v !== 1))] : []
+    if (values.length) add('difficult', '困难地形', `移动消耗 ×${values.join(' / ×')}`)
   }
   if (item.collection === 'lights' || item.collection === 'sounds') {
     const config = isRow(raw.config) ? raw.config : {}

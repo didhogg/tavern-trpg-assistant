@@ -4,6 +4,7 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { hush } from '../../kit/hush-keys'
 import { useToastStore } from '../../../stores/toast'
 import Icon from '../../kit/Icon.vue'
+import Switch from '../../kit/Switch.vue'
 import MoreMenu from '../../kit/MoreMenu.vue'
 import FieldName from '../FieldName.vue'
 import type { DetailRow } from './object-model'
@@ -51,6 +52,7 @@ onBeforeUnmount(() => { gone = true; if (open.value) void commit(false) }) // �
     <dt :title="row.raw ? row.label : undefined"><FieldName v-if="row.raw" :name="row.label" /><template v-else>{{ row.label }}</template><Icon v-if="row.edited" name="pencil-simple" :size="11" class="cr-pen" aria-label="改过" /></dt>
     <dd>
       <span v-if="row.step" class="cr-step"><button class="mn-iconbtn" type="button" aria-label="上一处" @click="row.step.move(-1)"><Icon name="caret-left" :size="14" /></button><span>{{ row.step.text }}</span><button class="mn-iconbtn" type="button" aria-label="下一处" @click="row.step.move(1)"><Icon name="caret-right" :size="14" /></button></span>
+      <Switch v-else-if="row.toggle" :model-value="row.toggle.on" :label="row.label" :disabled="!!row.locked" :data-testid="`cell-switch-${row.key}`" @update:model-value="(v: boolean) => { row.toggle!.set(v); emit('edited') }" />
       <button v-else-if="row.into" class="cr-into" type="button" data-testid="cell-into" @click="emit('into', row.into)"><span>{{ row.value }}</span><Icon name="caret-right" :size="14" /></button>
       <textarea v-else-if="open" ref="field" v-model="draft" class="ob-in cr-in" rows="1" :aria-label="row.label" data-testid="cell-in" @input="fit(); bad = ''" @keydown="key" @keyup.stop @keypress.stop @blur="commit(false)" />
       <span v-else-if="row.save" ref="cell" class="cr-val is-edit" role="button" tabindex="0" title="点一下改" data-testid="cell-value" @pointerdown="down = { x: $event.clientX, y: $event.clientY }" @click="tap" @keydown.enter.prevent.stop="start" @keydown.space.prevent.stop="start">
