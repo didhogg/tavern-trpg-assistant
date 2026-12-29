@@ -7,9 +7,12 @@ import { usePersonStore } from '../../../stores/person'
 import { useToastStore } from '../../../stores/toast'
 import { useUiStore } from '../../../stores/ui'
 import { tokenFlags, type TokenSpot } from '../../../core/map/token-data'
-import { pickActors } from '../../kit/open-pick'
+import { pickActors, pickLibrary } from '../../kit/open-pick'
 import { openEntry } from '../../libview/open'
 import { useMapNav } from '../nav'
+import ApplyChoicePage from './ApplyChoicePage.vue'
+import { askChoice } from '../../kit/choice'
+import { askOne } from '../../../stores/pick'
 import ConvertToPersonDialog from './ConvertToPersonDialog.vue'
 
 export function openPersonFromMap(actorId: string): void {
@@ -57,4 +60,25 @@ export function linkPerson(scene: string, id: string): void {
       if (!done.ok && done.taken) { const spot = done.taken; toast.push('info', '这个人物已经有棋子了，没有关联', { actions: [{ label: '去定位', run: () => locateToken(spot) }], ms: 8000 }) }
     },
   })
+}
+
+/** 按钮上的字：规则名从体系登记取；没登记棋子资料的体系交回空（按钮不出现）。 */
+export const applyLabel = (): string => { const spec = useMapTokensStore().specs; return spec ? `套用 ${spec.sheet} 资料…` : '' }
+/** 给棋子挑一份资料套上（换一份也是它）：取消、关掉 = 什么都不写。 */
+export async function applyEntryTo(scene: string, id: string): Promise<void> {
+  const tokens = useMapTokensStore(), spot = tokens.spot(scene, id), specs = tokens.specs
+  if (!spot || !specs) return
+  const name = tokens.nameOf(spot.token)
+  const got = await askOne(pickLibrary, { title: `给「${name}」套资料`, done: '套用', state: () => null, lost: () => (tokens.spot(scene, id) ? null : '这枚棋子已经不在了'), props: specs.entries.map((e) => e.prop) })
+  const to = got?.to
+  if (!got || to?.kind !== 'entry') return
+  const now = tokens.spot(scene, id)
+  if (!now) return
+  let keep = false
+  if (tokenFlags(now.token).runtime?.hp) {
+    const answer = await askChoice<'mine' | 'entry' | null>({ key: `apply-entry:${id}`, title: '用哪一份数值', component: markRaw(ApplyChoicePage), props: (onAnswer) => ({ message: `「${name}」已经填过生命值。套用「${got.name}」时，生命、护甲、速度用哪一份？`, onAnswer }) }, null)
+    if (!answer) return
+    keep = answer === 'mine'
+  }
+  await tokens.applyEntry(scene, id, { set: to.set, prop: to.prop, hash: to.hash }, got.name, keep)
 }

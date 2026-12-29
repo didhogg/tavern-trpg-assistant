@@ -133,7 +133,12 @@ onMounted(() => { needLib(); void run(); void loadMaps() })
 onBeforeUnmount(() => clearTimeout(timer))
 
 // 不打字时，书架上开着的书也列（打了字的由搜索自己给）
-const visibleHits = computed(() => withoutUnchecked(q.value.trim() ? hits.value : [...hits.value, ...bookHits(allRows.value.map((r) => r.row))], unchecked.value))
+/** 这次挑只要某几类（如给棋子套资料）：别的类别、书、地图都不列。 */
+const onlyProps = computed(() => (props.picking ? pick.job?.props ?? null : null))
+const visibleHits = computed(() => {
+  const all = withoutUnchecked(q.value.trim() ? hits.value : [...hits.value, ...bookHits(allRows.value.map((r) => r.row))], unchecked.value)
+  return onlyProps.value ? all.filter((h) => h.target.kind === 'entry' && onlyProps.value!.includes(h.ref.prop)) : all
+})
 const pills = computed(() => hitCategories(visibleHits.value, categoryLabel))
 const list = computed(() => (cat.value === 'all' ? visibleHits.value : cat.value === MAPCAT ? [] : visibleHits.value.filter((h) => hitCategoryKey(h) === cat.value)))
 const { range, toTop } = useVirtual(scrollEl, computed(() => list.value.length))
@@ -142,8 +147,8 @@ const blocked = computed(() => hits.value.length - withoutUnchecked(hits.value, 
 // 地图行：只留已开启并勾选的书 / 冒险的来源（和条目搜索同一份范围）
 const mapAllowed = computed(() => new Set(sourcesOf(allRows.value).filter((x) => !unchecked.value.has(x))))
 const mapMatched = computed(() => matchRows((mapListing.value?.rows ?? []).filter((r) => mapAllowed.value.has(r.source)), q.value))
-const shownMaps = computed(() => (cat.value === 'all' || cat.value === MAPCAT ? mapMatched.value : []))
-const mapPill = computed<string | null>(() => (!mapsOn.value ? null : mapLoading.value ? '…' : mapMatched.value.length ? String(mapMatched.value.length) : null))
+const shownMaps = computed(() => (!onlyProps.value && (cat.value === 'all' || cat.value === MAPCAT) ? mapMatched.value : []))
+const mapPill = computed<string | null>(() => (!mapsOn.value || onlyProps.value ? null : mapLoading.value ? '…' : mapMatched.value.length ? String(mapMatched.value.length) : null))
 
 function open(h: ScopedSearchHit): void {
   if (h.target.kind === 'entry') openEntry(h.ref, hitName(h), h.variant?.docIdLocal ? { docIdLocal: h.variant.docIdLocal } : h.variant?.kind === 'base' ? { original: true } : undefined)

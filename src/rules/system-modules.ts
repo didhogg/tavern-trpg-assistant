@@ -103,6 +103,8 @@ export interface TokenFacet { id: string; label: string; names: 'entry' | 'raw' 
 /** 能按什么排、按什么取范围。number = 可以取「从几到几」。 */
 export interface TokenSort { id: string; label: string; range?: boolean; key?: (item: Record<string, unknown>) => number | null; text?: (n: number) => string }
 export interface SystemTokenSpec {
+  /** 按钮上写的规则名（「套用 5e 资料…」）。 */
+  sheet: string
   facets: readonly TokenFacet[]
   sorts: readonly TokenSort[]
   entries: ReadonlyArray<{ prop: string; label: string; disposition: number }>
@@ -189,6 +191,7 @@ const DND5E_TOKENS: SystemTokenSpec = {
     { id: 'size', label: '体型', key: (item) => { const at = SIZE_ORDER.indexOf(letters(item.size)[0] ?? ''); return at < 0 ? null : at } },
     { id: 'source', label: '来源' },
   ],
+  sheet: '5e',
   entries: [{ prop: 'monster', label: '生物', disposition: -1 }, { prop: 'vehicle', label: '载具', disposition: 0 }, { prop: 'object', label: '物件', disposition: 0 }],
   stats: (item) => {
     // 5etools 原样：hp { average | special }；ac [数 | {ac}] 或数；speed 数 | { walk, fly, … }；size 字母或字母数组

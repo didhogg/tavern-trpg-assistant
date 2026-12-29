@@ -290,20 +290,47 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     const item = await entryItem(ref)
     return item && specs.value ? { size: specs.value.stats(item).size ?? 1, art: await entryArt(ref, item) } : null
   }
-  /** 资料库直拖：每拖一次一枚，名字自动编号，起始血量等按规则体系登记的读。 */
+  /** 一条资料给棋子带什么：数值按规则体系登记的读，图是作者给的那张。拖到图上和给棋子套资料共用。 */
+  async function entryData(ref: EntryRef, label: string): Promise<{ stats: { hp?: number; ac?: number; speed?: string; size?: number }; art: string } | null> {
+    const spec = specs.value
+    if (!spec) return null
+    let item: Row | null
+    try { item = await entryItem(ref) } catch (e) { toast.error(`没读出「${label}」：${said(e)}`); return null }
+    return { stats: item ? spec.stats(item) : {}, art: item ? await entryArt(ref, item) : '' }
+  }
+  const runtimeOfEntry = (stats: { hp?: number; ac?: number; speed?: string }): TokenRuntime => ({ ...(stats.hp !== undefined ? { hp: { value: stats.hp, max: stats.hp } } : {}), ...(stats.ac !== undefined ? { ac: stats.ac } : {}), ...(stats.speed ? { speed: stats.speed } : {}) })
+  /** 资料库直拖：每拖一次一枚，名字自动编号。 */
   async function placeEntry(ref: EntryRef, label: string, at: Point, snap = true, open = true): Promise<string | null> {
     const scene = map.current?._id, level = map.level?._id, spec = specs.value
     if (!scene || !spec) return null
-    let item: Row | null
-    try { item = await entryItem(ref) } catch (e) { toast.error(`没读出「${label}」：${said(e)}`); return null }
-    const stats = item ? spec.stats(item) : {}, box = { width: stats.size ?? 1, height: stats.size ?? 1 }
-    const id = docId(), name = numberedName(map.wholeMap, ref, label), src = item ? await entryArt(ref, item) : ''
-    const runtime: TokenRuntime = { ...(stats.hp !== undefined ? { hp: { value: stats.hp, max: stats.hp } } : {}), ...(stats.ac !== undefined ? { ac: stats.ac } : {}), ...(stats.speed ? { speed: stats.speed } : {}) }
-    const token = newToken({ id, name, ...placeAt(scene, at, box, snap), ...box, level, src, disposition: spec.entries.find((e) => e.prop === ref.prop)?.disposition ?? 0, flags: { entryRef: { set: ref.set, prop: ref.prop, hash: ref.hash }, ...(Object.keys(runtime).length ? { runtime } : {}) } })
+    const got = await entryData(ref, label)
+    if (!got) return null
+    const box = { width: got.stats.size ?? 1, height: got.stats.size ?? 1 }
+    const id = docId(), name = numberedName(map.wholeMap, ref, label), runtime = runtimeOfEntry(got.stats)
+    const token = newToken({ id, name, ...placeAt(scene, at, box, snap), ...box, level, src: got.art, disposition: spec.entries.find((e) => e.prop === ref.prop)?.disposition ?? 0, flags: { entryRef: { set: ref.set, prop: ref.prop, hash: ref.hash }, ...(Object.keys(runtime).length ? { runtime } : {}) } })
     if (!(await commit(`已放上「${name}」`, [{ scene, id, token }]))) return null
     if (open) map.openThing(`tokens:${id}`)
     return id
   }
+  /**
+   * 给图上一枚棋子套一份资料（或换一份）：只换数值、占格和资料编号；名字、图、位置、状态、笔记关联、导入原件的别的字段都不动。
+   * keep = 已经填过的生命、护甲、速度留着（没填的那几项照样用资料的）。没有图的才用资料的图。
+   */
+  async function applyEntry(scene: string, id: string, ref: EntryRef, label: string, keep: boolean): Promise<boolean> {
+    const got = await entryData(ref, label)
+    if (!got) return false
+    const t = must(scene, id)
+    if (tokenFlags(t).personId) return false
+    const had = tokenFlags(t).runtime ?? {}, from = runtimeOfEntry(got.stats)
+    const runtime: TokenRuntime = keep ? { ...from, ...had } : { ...had, ...from }
+    const size = got.stats.size ?? 1
+    const resized = size !== Number(t.width ?? 1) || size !== Number(t.height ?? 1) ? sizeFields(scene, t, size) : {}
+    const picture = !ownImage(t) && got.art ? { texture: { ...(t.texture as Row | undefined ?? {}), src: got.art } } : {}
+    return update(scene, id, `已套用「${label}」`, (now) => ({ ...withTokenFlags(now, { entryRef: { set: ref.set, prop: ref.prop, hash: ref.hash }, ...(Object.keys(runtime).length ? { runtime } : {}) }), ...resized, ...picture }))
+  }
+  /** 取消套用：只去掉资料编号；数值、名字、图留着。 */
+  const clearEntry = (scene: string, id: string): Promise<boolean> => setFlags(scene, id, '已取消套用', { entryRef: undefined })
+
   /** look = 素材卡上给这张图设过的样子（形状、框色、取景、占格）。 */
   async function placeBlank(at: Point, src = '', snap = true, look: TokenAppearance = {}): Promise<string | null> {
     const scene = map.current?._id, level = map.level?._id
@@ -504,5 +531,5 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     ]
   }
 
-  return { setPersonLook, wornBy, entryFacts, applyLook, restoreLook, lookOf, personLook, avatarOf, personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, goneFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, setTurns, hpOf, speedOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
+  return { applyEntry, clearEntry, setPersonLook, wornBy, entryFacts, applyLook, restoreLook, lookOf, personLook, avatarOf, personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, goneFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, setTurns, hpOf, speedOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
 })

@@ -36,6 +36,8 @@ export interface PickJob {
   has?: (key: string) => boolean
   /** 在地图上挑时，点空白处算选这个位置（放笔记用）。 */
   spots?: true
+  /** 资料库里只列这几类（作者的数据类别名）；不给 = 全列。 */
+  props?: readonly string[]
   /** 规则速查里没有编号的一节也能勾（写进正文用）。 */
   quick?: true
   /** 笔记里搜不到时，直接新建这一篇放上去。 */
@@ -47,7 +49,7 @@ export interface PickJob {
 }
 
 /** 只挑一个就交回来（换成别的…）：start 去开那一页。取消、关掉、作废 = null。 */
-export const askOne = (start: (job: PickJob) => void, o: Pick<PickJob, 'who' | 'title' | 'done' | 'state' | 'lost' | 'has'>): Promise<Picked | null> => new Promise((resolve) => {
+export const askOne = (start: (job: PickJob) => void, o: Pick<PickJob, 'who' | 'title' | 'done' | 'state' | 'lost' | 'has' | 'props'>): Promise<Picked | null> => new Promise((resolve) => {
   let got: Picked | null = null
   start({ ...o, many: false, finish: (l) => { got = l[0] ?? null }, ended: () => resolve(got) })
 })

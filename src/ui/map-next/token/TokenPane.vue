@@ -21,7 +21,8 @@ import HeldPane from '../object/HeldPane.vue'
 import TabRow from '../object/TabRow.vue'
 import { usePaneScroll, vObTop } from '../object/pane-scroll'
 import { useHeld } from '../object/use-held'
-import { linkPerson, openConvert, openPersonFromMap, openTokenCard } from './open-token'
+import { linkPerson, openConvert, openPersonFromMap, openTokenCard, applyEntryTo, applyLabel } from './open-token'
+import { useNotesUi } from '../notes/use-notes'
 import TokenFace from './TokenFace.vue'
 import TokenHp from './TokenHp.vue'
 import { useTokenStatus } from './use-token-status'
@@ -34,10 +35,15 @@ const token = computed(() => tokens.spot(props.scene, props.id)?.token ?? null)
 const flags = computed(() => tokenFlags(token.value))
 const row = computed(() => (flags.value.personId ? roster.rows.find((r) => r.id === flags.value.personId) ?? null : null))
 const name = computed(() => tokens.nameOf(token.value))
+const notesUi = useNotesUi()
 const kind = computed(() => {
   if (flags.value.personId) return CATEGORIES.find((c) => c.id === row.value?.category)?.label ?? '人物'
   const ref = flags.value.entryRef
-  if (ref) return `资料库 · ${tokens.specs?.entries.find((e) => e.prop === ref.prop)?.label ?? '条目'}`
+  if (ref) {
+    // 棋子可能叫别的，副标题写资料的名字
+    const view = notesUi.entryView(ref.set, ref.prop, ref.hash)
+    return `资料库 · ${tokens.specs?.entries.find((e) => e.prop === ref.prop)?.label ?? '条目'}${typeof view === 'string' ? '' : `：${view.name}`}`
+  }
   return '棋子'
 })
 const ro = computed(() => map.readOnly)
@@ -55,11 +61,14 @@ const speed = computed(() => (flags.value.personId ? tokens.speedOf(row.value) :
 
 const menu = computed<MenuItem[]>(() => [
   ...(flags.value.personId ? [] : [{ key: 'copy', label: '复制一枚', disabled: ro.value }]),
+  ...(flags.value.entryRef && !flags.value.personId ? [{ key: 'swap', label: '换一份资料…', disabled: ro.value }, { key: 'unapply', label: '取消套用', disabled: ro.value }] : []),
   { key: 'top', label: '置顶', disabled: ro.value }, { key: 'bottom', label: '置底', disabled: ro.value },
   { key: 'remove', label: flags.value.personId ? '撤下' : '删除', danger: true, sep: true, disabled: ro.value },
 ])
 function act(key: string): void {
   if (key === 'copy') void tokens.duplicate(props.scene, props.id)
+  else if (key === 'swap') void applyEntryTo(props.scene, props.id)
+  else if (key === 'unapply') void tokens.clearEntry(props.scene, props.id)
   else if (key === 'remove') void tokens.remove(props.scene, props.id)
   else void tokens.restack(props.scene, props.id, key as 'top' | 'bottom')
 }
@@ -114,7 +123,8 @@ const origin = computed(() => String((token.value?._stats as { compendiumSource?
         <button v-if="tokens.canConvert(token) && !ro" type="button" class="trpg-btn trpg-btn--small" data-testid="token-to-person" @click="openConvert(scene, id)">转成人物…</button>
       </template>
       <template v-else-if="!ro">
-        <button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" data-testid="token-link" @click="linkPerson(scene, id)">关联人物…</button>
+        <button v-if="tokens.specs" type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" data-testid="token-apply" @click="applyEntryTo(scene, id)">{{ applyLabel() }}</button>
+        <button type="button" class="trpg-btn trpg-btn--small" data-testid="token-link" @click="linkPerson(scene, id)">关联人物…</button>
         <button type="button" class="trpg-btn trpg-btn--small" data-testid="token-new-person" @click="openConvert(scene, id)">建为新人物…</button>
       </template>
       <button type="button" class="trpg-btn trpg-btn--small" data-testid="token-centre" @click="centre"><Icon name="crosshair" :size="14" />居中</button>

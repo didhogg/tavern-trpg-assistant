@@ -9,7 +9,7 @@ import MenuBody from '../kit/MenuBody.vue'
 import type { MenuItem } from '../kit/MoreMenu.vue'
 import { hush } from '../kit/hush-keys'
 import { writeAsk, type WriteAsk } from './map-write'
-import { openTokenCard } from './token/open-token'
+import { applyEntryTo, applyLabel, openTokenCard } from './token/open-token'
 import { openPortraitStudio } from '../person/avatar/open-studio'
 import { tokenFlags } from '../../core/map/token-data'
 import { useMapTokensStore } from '../../stores/map-tokens'
@@ -49,6 +49,7 @@ function tokenItems(a: WriteAsk, why: string): MenuItem[] {
     { key: 't:multi', label: tokens.multi.includes(a.token) ? '移出多选' : '多选' },
     ...(linked || flags.entryRef ? [{ key: 't:card', label: linked ? '打开人物卡' : '查看资料卡' }] : []),
     { key: 't:skin', label: '换棋子图', ...no },
+    ...(linked || !tokens.specs ? [] : flags.entryRef ? [{ key: 't:apply', label: '换一份资料…', ...no }, { key: 't:unapply', label: '取消套用', ...no }] : [{ key: 't:apply', label: applyLabel(), ...no }]),
     { key: 't:secret', label: flags.secret || token.hidden ? '取消秘密' : '设为秘密', ...no },
     { key: 't:lock', label: token.locked ? '解锁' : '锁定位置', ...no },
     { key: 't:top', label: '置顶', ...no }, { key: 't:bottom', label: '置底', ...no },
@@ -66,6 +67,8 @@ function chooseToken(key: string, a: WriteAsk): void {
   else if (key === 't:centre') { map.openSceneObject('tokens', id); const shape = map.sceneObjects.items.find((i) => i.key === `tokens:${id}`)?.shape; if (shape?.type === 'rect') map.focusOn({ x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 }) }
   else if (key === 't:card') openTokenCard(scene, id)
   else if (key === 't:skin') openPortraitStudio(String(token.name ?? ''), { scene, id })
+  else if (key === 't:apply') void applyEntryTo(scene, id)
+  else if (key === 't:unapply') void tokens.clearEntry(scene, id)
   else if (key === 't:secret') void tokens.setSecret(scene, id, !(tokenFlags(token).secret || token.hidden))
   else if (key === 't:lock') void tokens.setOfficial(scene, id, token.locked ? '已解锁' : '已锁定位置', { locked: !token.locked })
   else if (key === 't:top' || key === 't:bottom') void tokens.restack(scene, id, key === 't:top' ? 'top' : 'bottom')
