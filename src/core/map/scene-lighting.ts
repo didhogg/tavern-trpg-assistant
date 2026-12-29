@@ -24,12 +24,22 @@ const rgbOf = (color: unknown): number[] => { const s = typeof color === 'string
 const towards = (from: readonly number[], to: readonly number[], k: number): number[] => from.map((v, i) => v + (to[i]! - v) * k)
 const toSrgb = (v: number): number => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)
 
-/** 这个暗度下的环境光：引擎是「线性颜色 × 亮度」，两个乘起来等于官方混出来的颜色。 */
-function ambientAt(darkness: number, global: SceneLightingFacts['global']): { ambient: number; ambientColor: string } {
+/** 全局照明开着时环境至少这么亮（照 Atlas 引擎外的官方做法：bright = 全亮，不然 0.35）。 */
+const GLOBAL_DIM = 0.35
+
+/**
+ * 这个暗度下的环境光：亮度和颜色分开。亮度 = 1 − 暗度（暗度 1 正好是 0）；颜色从白天到夜晚过渡，或用改过的那个颜色。
+ * 全局照明在它的暗度区间内开着时至少 GLOBAL_DIM（原件 bright = 1），区间外不起作用。
+ */
+export function ambientAt(darkness: number, global: SceneLightingFacts['global'], custom?: string): { ambient: number; ambientColor: string } {
+  const lit = !!global && darkness >= global.min && darkness <= global.max
+  const ambient = lit ? (global!.bright ? 1 : Math.max(1 - darkness, GLOBAL_DIM)) : 1 - darkness
+  if (ambient <= 0) return { ambient: 0, ambientColor: '#000000' }
+  if (custom) return { ambient, ambientColor: custom }
   let color = towards(DAY, NIGHT, darkness)
-  if (global && darkness >= global.min && darkness <= global.max) color = towards(color, [255, 255, 255], global.bright ? 1 : 0.25)
-  const linear = color.map((v) => srgbToLinear(v / 255)), ambient = Math.max(...linear)
-  return { ambient, ambientColor: hex(linear.map((v) => toSrgb(v / ambient))) }
+  if (lit) color = towards(color, [255, 255, 255], global!.bright ? 1 : 0.25)
+  const linear = color.map((v) => srgbToLinear(v / 255)), top = Math.max(...linear)
+  return { ambient, ambientColor: hex(linear.map((v) => toSrgb(v / top))) }
 }
 
 /** light = 10（地形墙）当普通挡光墙：Atlas 的「过一道挡一道」作者没发布，实测换图慢 5 倍以上。P8-6 做棋子视野时另定。 */
@@ -84,11 +94,11 @@ export interface LightingScene extends EngineScene { /** 超上限被简化的�
 
 export function toEngineScene(facts: SceneLightingFacts): LightingScene {
   const bounds = { width: facts.width, height: facts.height }, px = (d: number): number => (d * facts.cell) / facts.unit
-  const whole = ambientAt(facts.darkness, facts.global), zones: EngineZone[] = [], notes: string[] = []
+  const whole = ambientAt(facts.darkness, facts.global, facts.ambientColor), zones: EngineZone[] = [], notes: string[] = []
   const d = facts.darkness
   for (const zone of facts.zones) {
     const m = zone.modifier, at = zone.mode === 1 ? d * (1 - m) : zone.mode === 2 ? 1 - (1 - d) * (1 - m) : m
-    const light = ambientAt(Math.max(0, Math.min(1, at)), facts.global)
+    const light = ambientAt(Math.max(0, Math.min(1, at)), facts.global, facts.ambientColor)
     for (const [outer, ...holes] of zone.polygons) {
       for (const [ring, level] of [[outer, light], ...holes.map((h) => [h, whole] as const)] as const) {
         if (!ring || ring.length < 3) continue

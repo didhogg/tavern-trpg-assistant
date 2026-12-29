@@ -17,12 +17,15 @@ const light = (over: Over = {}, config: Over = {}) => engine({ lights: [lamp('a'
 const oneWall = (over: Over) => engine({ lights: [lamp('a')], walls: [wall('w', over)] }).walls.find((w) => w.id === 'w')!
 
 describe('哪些灯亮、哪些墙挡：scene-view', () => {
-  it('没有暗度也没有亮灯 = 不叠光；图里画好的那一版照常交出、记着已画好', () => {
-    expect(facts(scene({ environment: { darknessLevel: 0 } }))).toBeNull()
+  it('有画布大小就交出来，要不要叠光另看；图里画好的那一版照常交出、记着已画好', async () => {
+    const { needsLight } = await import('../../src/core/map/scene-view')
+    expect(needsLight(facts(scene({ environment: { darknessLevel: 0 } }))!)).toBe(false)
+    expect(needsLight(facts(scene({ environment: { darknessLevel: 0.5 } }))!)).toBe(true)
+    expect(facts(scene({ width: 0 }))).toBeNull()
     expect(facts(scene({ environment: { darknessLevel: 0 }, lights: [lamp('a')] }))).not.toBeNull()
     expect(facts(scene({ lights: [lamp('a')] }, { flags: { 'trpg-assistant': { versions: [{ id: 'v1', name: '夜', environment: { darkness: 0.5, baked: true } }] } } }))!.baked).toBe(true)
     expect(facts(scene({ lights: [lamp('a')] }))!.baked).toBe(false)
-    expect(facts(scene({}, { flags: { 'trpg-assistant': { versions: [{ id: 'v1', name: '画好', environment: { darkness: 0, baked: true } }] } } }))).toBeNull()
+    expect(needsLight(facts(scene({}, { flags: { 'trpg-assistant': { versions: [{ id: 'v1', name: '画好', environment: { darkness: 0, baked: true } }] } } }))!)).toBe(false)
   })
   it('当前版本的暗度盖过场景的', () => {
     expect(facts(scene({}, { flags: { 'trpg-assistant': { versions: [{ id: 'v1', name: '昏', environment: { darkness: 0.25, baked: false } }] } } }))!.darkness).toBe(0.25)
@@ -115,16 +118,18 @@ describe('墙的换算', () => {
 
 describe('明暗', () => {
   const at = (environment: Over) => { const e = engine({ environment, lights: [lamp('a')] }); return [Math.round(e.ambient * 1000) / 1000, e.ambientColor] }
-  it('白天 #EEEEEE、全暗 #242448（线性颜色 × 亮度）', () => {
-    expect(at({ darknessLevel: 0 })).toEqual([0.855, '#ffffff'])
-    expect(at({ darknessLevel: 1 })).toEqual([0.065, '#8e8eff'])
+  it('亮度 = 1 − 暗度，暗度 1 时正好是 0、颜色给黑；颜色从白天到夜晚过渡', () => {
+    expect([0, 0.5, 0.85].map((d) => at({ darknessLevel: d })[0])).toEqual([1, 0.5, 0.15])
+    expect(at({ darknessLevel: 0 })).toEqual([1, '#ffffff'])
+    expect(at({ darknessLevel: 0.85 })[1]).not.toBe('#ffffff')
+    expect(at({ darknessLevel: 1 })).toEqual([0, '#000000'])
   })
-  it('全局光：bright 开到全白；不开往白混四分之一；暗度不在范围不混', () => {
+  it('全局照明：bright = 1 全亮，不然至少 0.35；区间外不起作用；关着照昼夜', () => {
     expect(at({ darknessLevel: 1, globalLight: { enabled: true, bright: true } })).toEqual([1, '#ffffff'])
-    const soft = at({ darknessLevel: 1, globalLight: { enabled: true } })
-    expect(soft[0]).toBeGreaterThan(0.065)
-    expect(soft[0]).toBeLessThan(0.3)
-    expect(at({ darknessLevel: 1, globalLight: { enabled: true, bright: true, darkness: { min: 0, max: 0.5 } } })).toEqual([0.065, '#8e8eff'])
+    expect(at({ darknessLevel: 1, globalLight: { enabled: true } })[0]).toBe(0.35)
+    expect(at({ darknessLevel: 0.2, globalLight: { enabled: true } })[0]).toBe(0.8)
+    expect(at({ darknessLevel: 1, globalLight: { enabled: true, bright: true, darkness: { min: 0, max: 0.5 } } })).toEqual([0, '#000000'])
+    expect(at({ darknessLevel: 1, globalLight: { enabled: false, bright: true } })).toEqual([0, '#000000'])
   })
   const square = (id: string, mode: number, modifier: number, extra: Over = {}) => ({ _id: id, shapes: [{ type: 'rectangle', x: 0, y: 0, width: 300, height: 300 }], behaviors: [{ type: 'adjustDarknessLevel', system: { mode, modifier }, ...extra }] })
   const zones = (regions: unknown[]) => engine({ environment: { darknessLevel: 0.5 }, regions }).zones ?? []

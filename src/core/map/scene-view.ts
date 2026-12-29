@@ -2,6 +2,7 @@
 //   sceneThings = 整张图唯一的一份名单（叫什么、秘密、限知、编号、图钉名都在这里定）；sceneView 在它上面按楼层、版本、勾选过滤。
 //   左栏、画布、附近、搜索、笔记树、关联、右栏都问这两个，不各自认对象。限知下看不到的东西不在名单里。
 //   坐标 = 插件画布坐标（官方场景坐标减去参照层底图左上角，只减一次）。
+import { envState } from './scene-environment'
 import { groundOf } from './elevation'
 import { artRotation } from './facing'
 import { tokenLook } from './token-look'
@@ -149,6 +150,8 @@ export interface SceneLightingFacts {
   /** 一格多少像素、代表多远。 */
   cell: number
   unit: number
+  /** 改过的环境光颜色；不写 = 跟着昼夜走。 */
+  ambientColor?: string
   darkness: number
   /** 图里已经画好光影：照样能叠，默认不叠。 */
   baked: boolean
@@ -173,13 +176,17 @@ export function sameLighting(a: SceneLightingFacts, b: SceneLightingFacts | null
 /** 官方 angle = 0 是关灯。 */
 const switchedOff = (l: Row): boolean => l.hidden === true || (isRow(l.config) && l.config.angle === 0)
 
+/** 要不要真的叠一层光：暗着、有灯、有局部明暗、或改过环境光颜色。大白天什么都没有时叠了也是白的。 */
+export const needsLight = (f: SceneLightingFacts): boolean => f.darkness > 0 || f.lights.length > 0 || f.zones.length > 0 || !!f.ambientColor
+
 /** 按层、版本取（和左栏同一份名单）；不看勾选，灯和墙也不看秘密。秘密区域的局部明暗限知下不算。 */
 function lightingOf(s: Row, level: Row | undefined, version: string | null, limited: boolean, faces?: Faces): SceneLightingFacts | null {
   const env = isRow(s.environment) ? s.environment : {}, own = level ? currentVersionOf(level as unknown as LevelData)?.environment : undefined
   const darkness = Math.max(0, Math.min(1, num(own?.darkness, num(env.darknessLevel))))
   const g = isRow(env.globalLight) && env.globalLight.enabled === true ? env.globalLight : null, range = isRow(g?.darkness) ? g!.darkness as Row : {}
   const at = str(level?._id), here = sceneThings(s, { limited: false }, faces).list.filter((t) => t.doc && !t.unplaced && (!t.levels.length || t.levels.includes(at)) && !(t.versions && version && !t.versions.includes(version)))
-  const out: SceneLightingFacts = { width: 0, height: 0, cell: 100, unit: 5, darkness, baked: own?.baked === true, global: g ? { bright: g.bright === true, min: num(range.min), max: num(range.max, 1) } : null, walls: [], lights: [], zones: [] }
+  const color = envState(s, at || null).color
+  const out: SceneLightingFacts = { width: 0, height: 0, cell: 100, unit: 5, darkness, ...(color ? { ambientColor: color } : {}), baked: own?.baked === true, global: g ? { bright: g.bright === true, min: num(range.min), max: num(range.max, 1) } : null, walls: [], lights: [], zones: [] }
   for (const t of here) {
     const doc = t.doc!
     if (t.collection === 'walls' && t.shape.type === 'segment') out.walls.push({ id: t.id, c: t.shape.c, doc: asSeen(doc, limited) })
@@ -194,8 +201,9 @@ function lightingOf(s: Row, level: Row | undefined, version: string | null, limi
       }
     }
   }
-  if (!darkness && !out.lights.length && !out.zones.length) return null
+  // 有画布大小就交出来（没灯、大白天也一样：◐ 和昼夜每张图都有）；要不要真的叠光由画布那头看
   const frame = sceneRectOf(s as never), grid = isRow(s.grid) ? s.grid : {}
+  if (!(frame.width > 0 && frame.height > 0)) return null
   return { ...out, width: frame.width, height: frame.height, cell: num(grid.size, 100), unit: num(grid.distance, 5) || 5 }
 }
 

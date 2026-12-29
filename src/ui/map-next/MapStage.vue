@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useToastStore } from '../../stores/toast'
 import { SNAP_NEED_GRID } from './texts'
+import EnvPanel from './EnvPanel.vue'
 import { lightBlocked, lightKey, lightPrefs } from './local-prefs'
 // 中央画布区（设计 D01、D04、D07、D28）。画布控件一个不少：工具丸、缩放柱、比例胶囊、[◎] 永远在原位，没有底图 / 没有地图时灰禁。
 //   none  = C1 战役完全没有地图 → 可点主方框「添加地图」
@@ -120,6 +121,7 @@ const zoomBtns = computed(() => [
       </template>
       <button v-if="gridSeg" class="mn-scale__grid" :class="{ 'is-on': tools.gridShown }" type="button" :aria-pressed="tools.gridShown" :title="tools.gridShown ? '隐藏网格' : '显示网格'" :aria-label="tools.gridShown ? '隐藏网格' : '显示网格'" data-testid="map-grid-toggle" @click="tools.setGridShown(!tools.gridShown)"><Icon name="grid-four" :size="14" /></button>
       <button v-if="lit" class="mn-scale__grid mn-scale__light" :class="{ 'is-on': shining }" type="button" :disabled="!!blocked" :aria-pressed="shining" :title="lightHint" :aria-label="shining ? '关掉光影' : '打开光影'" data-testid="map-light-toggle" @click="lightPrefs[which] = !lightPrefs[which]"><Icon name="circle-half" :size="14" /></button>
+      <EnvPanel v-if="lit" />
     </div>
     <ToolBench v-if="tier === 'narrow' && tools.active && tools.benchOpen" float :main-h="0" />
     <TokenBench v-else-if="tier === 'narrow' && !tools.active && (tokens.selected || tokens.members.length >= 2)" float />

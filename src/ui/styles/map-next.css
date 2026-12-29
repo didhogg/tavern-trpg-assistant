@@ -1447,3 +1447,11 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-altr__dot { position: absolute; left: 30px; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; border: 2px solid #c99a3a; background: var(--primary); cursor: grab; }
 .mn-altr__other { position: absolute; left: 62px; max-width: 150px; margin-top: -10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 6px; border-radius: 6px; border: 0; background: var(--bg-sunk); color: inherit; font: 400 12px/20px system-ui, sans-serif; cursor: pointer; }
 .mn-altr__input { width: 56px; text-align: center; }
+/* 左下角昼夜按钮和浮层 */
+.mn-scale__grid.mn-scale__env { width: auto; padding: 0 var(--sp-2); gap: 2px; grid-auto-flow: column; font-size: var(--fs-xs); white-space: nowrap; }
+.mn-env { z-index: 100003; box-sizing: border-box; width: 280px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-md, 10px); border: var(--border) solid var(--line); background: var(--surface); color: var(--text); box-shadow: var(--shadow-2); font-size: var(--fs-sm); }
+.mn-env__row { display: flex; align-items: center; gap: var(--sp-2); }
+.mn-env__row > b { flex: none; min-width: 4.5em; font-weight: var(--fw-semibold); color: var(--text2); }
+.mn-env__row > input[type='range'] { flex: 1; min-width: 0; }
+.mn-env__times > .mn-seg { flex: 1; justify-content: space-between; }
+.mn-env__hint { margin: 0; color: var(--text3); font-size: var(--fs-xs); }
