@@ -1,4 +1,4 @@
-import { useRelPeopleStore } from './rel-people'
+import { useRelPeopleStore, itemLinkCounts } from './rel-people'
 import { personRest } from './person-rest'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
@@ -9,6 +9,7 @@ import type { ShownAttributePanel } from '../rules/kernel/person-views'
 import type { EntryRef } from '../library/scopes'
 import type { SheetEdit } from '../rules/kernel/frame/commands-sheet'
 import type { CoinPreview, CoinRequest } from '../rules/kernel/frame/coins'
+import type { GivePreview, GiveRequest, GiveResult } from '../rules/kernel/frame/commands-give'
 import type { OffRow } from '../rules/kernel/frame/off'
 import type { KernelChange } from '../schemas/kernel'
 import type { AskAnswer } from '../rules/kernel/author-ask-types'
@@ -190,13 +191,14 @@ export const usePersonStore = defineStore('person', () => {
    * 写一步：经存档层写；成功提示条带撤销（撤销 = 存档退一步），失败写原因、不留半截改动（后端已按存档退回）。
    * soon = 写进存档就算完成（关窗口、出提示条），人物页在后台重读——大改动（从库里加一整条）后重读整张人物要大半秒，不让玩家干等。
    * quiet = 不出「撤销」提示条（文字框自动存太吵）；照样进撤销栈，页头 ↺ 能撤回。 */
-  async function write(label: string, action: (ownerKey: string) => Promise<{ outcome?: { status: string; error?: string } } | unknown>, soon = false, quiet = false, gone: { withNotes?: boolean } | null = null): Promise<boolean> {
+  async function write(label: string, action: (ownerKey: string) => Promise<{ outcome?: { status: string; error?: string } } | unknown>, soon = false, quiet = false, gone: { withNotes?: boolean } | null = null, after: ((done: any) => void) | null = null): Promise<boolean> {
     if (!ownerKey() || !id.value) return false
     if (campaign.readOnly) { toast.error('插件在另一个窗口里已打开，这个窗口只能查看'); return false }
     // 这一步要删东西：删成了，地图里和它的关联断开；撤销会接回去
     const cut = gone && useRelPeopleStore().before([id.value], gone)
+    let done: { outcome?: { status: string; error?: string } } | undefined
     try {
-      const done = await serial(() => campaign.backendWrite(action)) as { outcome?: { status: string; error?: string } } | undefined
+      done = await serial(() => campaign.backendWrite(action)) as typeof done
       const status = done?.outcome?.status
       if (status && status !== 'complete' && status !== 'unsupported') { toast.error(`${label}没有完成：${done?.outcome?.error ?? status}`); await reload(); return false }
     } catch (e) {
@@ -205,12 +207,13 @@ export const usePersonStore = defineStore('person', () => {
       return false
     }
     cut?.()
+    after?.(done)
     const tr = performance.now()
     // 只重读眼前这个人（玩家等的是它）。人物列表回到列表时再刷（PeopleView）：在人物页里连着改，后台刷列表会和下一步抢同一个小窗
     const refreshed = reload().then(() => { console.debug('[trpg-assistant] 写完重读用时', label, Math.round(performance.now() - tr)) })
     if (!soon) await refreshed
     else void refreshed.catch((e: unknown) => toast.error(`${label}已保存，但人物页没刷新出来：${message(e)}`))
-    undoSteps.value = [...undoSteps.value, { label, replay: () => write(label, action, soon, quiet, gone) }]
+    undoSteps.value = [...undoSteps.value, { label, replay: () => write(label, action, soon, quiet, gone, after) }]
     if (!replaying) { redoSteps.value = []; if (session.value) session.value = { ...session.value, redoBase: 0 } }
     if (session.value) session.value = { ...session.value, undoBase: Math.max(session.value.undoBase, undoSteps.value.length - SESSION_MAX) }
     if (!quiet) toast.undoable(label, () => undo())
@@ -293,6 +296,43 @@ export const usePersonStore = defineStore('person', () => {
     })
   }
   const convertCurrency = () => id.value ? applyCoins({ op: 'convert', purse: { actorId: id.value } }, '钱币换算成最少枚数') : Promise.resolve(false)
+  const giveWriteError = ref('')
+  let givePreviewSeq = 0
+  /** 交给…：只读预览（停手等一拍不防抖，数量点一下就重算；旧的回来晚了丢掉），附带整件交出的笔记 / 关联数。 */
+  async function previewGive(request: GiveRequest | null): Promise<(GivePreview & { notes: number; links: number }) | null> {
+    const context = coinContext(), [key, who] = context, n = ++givePreviewSeq
+    if (!key || !who || !request) return null
+    const plain = plainData(request)
+    const current = () => n === givePreviewSeq && stillHere(context)
+    try {
+      const result = await serial(async () => current() ? backend().previewGive(key, plain) : null)
+      if (!result || !current()) return null
+      return { ...result, ...itemLinkCounts(campaign.workspace?.data.map, plain.from, result.wholeIds) }
+    } catch (error) { if (current()) throw error; return null }
+  }
+  /** 交给…：真写（actMany 一步撤销）；写成了才把整件物品的笔记 / 关联改挂到新主人那件，撤销 / 重做由 rel-people 接。 */
+  function giveItems(request: GiveRequest, label: string) {
+    const context = coinContext(), plain = plainData(request)
+    const from = String(plain.from), to = String(plain.to)
+    giveWriteError.value = ''
+    return write(label, async (key) => {
+      try {
+        if (!stillHere(context)) throw Error('战役或人物已切换，请重试')
+        const done = await backend().giveItems(key, plain)
+        if (!done.kernel && done.outcome?.status === 'complete') throw Error('物品没有变化')
+        giveWriteError.value = done.outcome?.error ?? ''
+        return done
+      } catch (error) { giveWriteError.value = message(error); throw error }
+    }, false, false, null, (done: any) => {
+      const result = done?.outcome?.result as GiveResult | undefined
+      if (!result?.mapping || !result.wholeIds?.length) return
+      const pairs = result.wholeIds.flatMap((id) => {
+        const next = result.mapping[id]
+        return next ? [[{ kind: 'item' as const, actor: from, item: id }, { kind: 'item' as const, actor: to, item: String(next) }] as const] : []
+      })
+      if (pairs.length) useRelPeopleStore().moved(pairs)
+    })
+  }
   /** 拿掉一件条目（官方退回它带来的成长再删）。 */
   const remove = (label: string, itemId: string, opts: { withNotes?: boolean } = {}) => write(label, (k) => backend().remove(k, id.value!, itemId), false, false, opts)
   /**
@@ -475,5 +515,5 @@ export const usePersonStore = defineStore('person', () => {
     return info
   }
 
-  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, coinPurses, previewCoins, applyCoins, coinWriteError, convertCurrency, duplicate, remove, removePreview, adjust, fields, activityDraftFields, itemDraftFields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }
+  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, coinPurses, previewCoins, applyCoins, coinWriteError, convertCurrency, previewGive, giveItems, giveWriteError, duplicate, remove, removePreview, adjust, fields, activityDraftFields, itemDraftFields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }
 })

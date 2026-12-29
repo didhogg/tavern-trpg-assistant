@@ -39,6 +39,27 @@ export function columnsFor(domain: Domain, groupType: string | null): ColKey[] {
   const keys = Object.keys(part) as ColKey[]
   return [...keys].sort((a, b) => part[a]! - part[b]!)
 }
+/** 背包一组里混着几类东西时：取各类的栏并在一起，顺序固定按武器那一排（次数 时间 命中 公式 价格 数量 重量）；
+ *  次数（charges / uses）只占一栏；混着别的类时容器的容量不单开一栏（写在容器名字下面）。别的页仍按 columnsFor 不变。 */
+export function columnsForGroup(domain: Domain, groupTypes: Array<string | null | undefined>): ColKey[] {
+  const types = [...new Set(groupTypes.map((t) => t ?? '').filter(Boolean))]
+  if (domain !== 'inventory' || types.length <= 1) return columnsFor(domain, types[0] ?? null)
+  const raw = types.flatMap((t) => columnsFor(domain, t))
+  const family = (k: ColKey): string => COLUMNS[k].label
+  const byFamily = new Map<string, ColKey>()
+  for (const k of raw) {
+    if (k === 'capacity') continue
+    const f = family(k)
+    // 同一显示栏（次数）：武器带 charges 时保留 charges，其余行用同一个格照样能看重数
+    if (!byFamily.has(f) || k === 'charges') byFamily.set(f, k)
+  }
+  const order = columnsFor('inventory', 'weapon').map(family)
+  const rank = (k: ColKey): number => {
+    const i = order.indexOf(family(k))
+    return i >= 0 ? i : order.length + raw.indexOf(k)
+  }
+  return [...byFamily.values()].sort((a, b) => rank(a) - rank(b))
+}
 /** 名字列至少留多宽（含首字小方块；驾驶员 12-07：名字不能被「…」吃掉，列多了让列左右滑，不挤名字）。 */
 export const NAME_MIN_REM = 13
 /** 两头钉住（左边名字、右边按钮）最多占窗口多宽：名字列的最小宽度不超过这个比例，剩下的留给能滑动的列（驾驶员 12-07：窄了几乎看不到滑动区）。 */
@@ -62,13 +83,14 @@ export const GROW_MIN_REM = 9
 export const nameRemFor = (longest: number): number => Math.max(NAME_MIN_REM, Math.ceil(longest * 1.05) + 4)
 /** 整张表的尺子（所有组、所有层共用一把）：fixedRem = 各组里名字列以外最宽的那个；extraRem = 组头里最多要给名字列加的宽度（法术位圆点）。
  *  名字列 = 窗口宽 − 最宽那组的其余部分（宽窗口时名字吃掉多出来的空位，窄了就停在最小宽度，整张表一起左右滑）。 */
-export function tableRuler(groups: Array<{ fixedRem: number; extraRem: number }>, nameRem?: number): Record<string, string> {
+export function tableRuler(groups: Array<{ fixedRem: number; extraRem: number }>, nameRem?: number, innerBorderPx = 0): Record<string, string> {
   const fixed = Math.max(0, ...groups.map((g) => g.fixedRem))
   const extra = Math.max(0, ...groups.map((g) => g.extraRem))
+  const border = innerBorderPx ? ` - ${innerBorderPx}px` : ''
   return {
     '--dt-name-min': `min(${(nameRem ?? NAME_MIN_REM) + extra}rem, ${NAME_MAX_SHARE}cqw)`,
     // 登记了吃宽度的列（GROW_COL）：名字列就是够用的宽度，剩下的归那一列；没登记：名字列吃剩余宽度
-    '--dt-name': nameRem === undefined ? `max(var(--dt-name-min), calc(100cqw - ${fixed}rem))` : 'var(--dt-name-min)',
+    '--dt-name': nameRem === undefined ? `max(var(--dt-name-min), calc(100cqw - ${fixed}rem${border}))` : 'var(--dt-name-min)',
     minWidth: `calc(var(--dt-name-min) + ${fixed}rem)`,
   }
 }
@@ -90,7 +112,7 @@ export const ROW_ACTIONS: Record<Domain, RowAction[]> = {
 export const DETAIL_ACTIVITIES: Record<Domain, boolean> = { action: true, feature: true, spell: true, inventory: true, effect: false }
 
 /** 工具条里某一页要藏起来的官方筛选键（登记表；现在没有要藏的，背包的 动作 / 附赠动作 / 反应 筛选已还原）。 */
-export const HIDDEN_FILTERS: Record<string, string[]> = {}
+export const HIDDEN_FILTERS: Record<string, string[]> = { inventory: ['equipped', 'mgc'] }
 
 /** 某类东西的 ⋯ 菜单里不出现的项（登记；键 = item-menu.ts 的菜单项键）。官方 canDuplicate 对法术放行，但法术栏里同一条出现两份没有意义
  *  （要另一份改过的，去库里「复制成我的」再加进来；驾驶员 12-07）；职业 / 子职业也不能复制（官方一样）。 */

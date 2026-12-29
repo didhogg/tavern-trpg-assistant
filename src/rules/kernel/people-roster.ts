@@ -45,6 +45,8 @@ export interface RosterRow {
   ac: number | null; init: number | null; inspiration: boolean; exhaustion: number
   passivePerception: number | null; passiveInsight: number | null; passiveInvestigation: number | null
   speed: number | null; spellDc: number | null
+  /** 官方算好的负重（value / max，单位是人物表的重量单位；读不到 = null）。 */
+  weight?: { value: number; max: number | null } | null
   /** 全部移动方式（方式键 → 引擎算好的数值）。 */
   moves?: Record<string, number>
   spellSlots: RosterSpellSlot[]
@@ -134,6 +136,9 @@ function rosterRow(a: KernelActor, got: RosterData | undefined, missing: string[
     passiveInsight: sys.skills?.ins?.passive ?? null,
     passiveInvestigation: sys.skills?.inv?.passive ?? null,
     speed: sys.attributes?.movement?.speeds?.walk ?? null, // 引擎算好的步行速度（已计力竭 / 状态）
+    weight: sys.attributes?.encumbrance && Number.isFinite(Number(sys.attributes.encumbrance.value))
+      ? { value: Number(sys.attributes.encumbrance.value), max: Number.isFinite(Number(sys.attributes.encumbrance.max)) ? Number(sys.attributes.encumbrance.max) : null }
+      : null,
     moves: Object.fromEntries(Object.entries(sys.attributes?.movement?.speeds ?? {}).filter((e): e is [string, number] => typeof e[1] === 'number')),
     spellDc, spellSlots,
     death: type === 'character' && sys.attributes?.death ? { success: Number(sys.attributes.death.success ?? 0), failure: Number(sys.attributes.death.failure ?? 0) } : null,

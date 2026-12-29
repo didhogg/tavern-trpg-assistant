@@ -10,6 +10,7 @@ import type { EntryRef } from '../../library/scopes'
 import type { KernelActor, KernelChange } from '../../schemas/kernel'
 import type { SheetEdit } from './frame/commands-sheet'
 import { coinActorIds, type CoinPreview, type CoinPurses, type CoinRequest } from './frame/coins'
+import type { GivePreview, GiveRequest } from './frame/commands-give'
 import type { Displayed, FrameText } from './shown'
 import type { SheetRequest, ShownFieldInfo, TraitState } from './person-views'
 export type { FieldEffect, FieldInfo, ShownField, ShownFieldInfo, SpecialTraits, TraitChoices } from './person-views'
@@ -198,6 +199,15 @@ export class KernelPeople {
     return this.readCoins(ownerKey, 'previewCoins', request)
   }
   applyCoins(ownerKey: string, request: CoinRequest) { return this.actMany(ownerKey, coinActorIds(request), 'applyCoins', request) }
+  /** 交给…：只读预览（不写存档）；两个人一起装好再问小窗。 */
+  async previewGive(ownerKey: string, request: GiveRequest): Promise<GivePreview> {
+    const ids = [...new Set([request.from, request.to])], loaded = await this.load(ownerKey, ids)
+    if (ids.some(id => !loaded.some(a => a.id === id && a.status === 'complete'))) throw Error('找不到交出或收到物品的人物')
+    const outcome = await this.call(ownerKey, 'previewGive', request)
+    if (!executed(outcome.status)) throw Error(outcome.error ?? '没能预览')
+    return outcome.result as GivePreview
+  }
+  giveItems(ownerKey: string, request: GiveRequest) { return this.actMany(ownerKey, [request.from, request.to], 'giveItems', request) }
   private async readCoins<T>(ownerKey: string, fn: string, ...args: unknown[]): Promise<T> {
     const outcome = await this.call(ownerKey, fn, ...args)
     if (!executed(outcome.status)) throw Error(outcome.error ?? '没能读到钱币')

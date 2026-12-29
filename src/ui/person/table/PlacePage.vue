@@ -6,13 +6,14 @@ import { computed, ref } from 'vue'
 import { usePersonStore } from '../../../stores/person'
 import { useModalStore } from '../../../stores/modal'
 import { shownName } from './rows'
+import { placeableContainers } from './bag-container'
 
 const props = defineProps<{ itemId: string; name: string; current: string | null; /** 选择模式里一批物品一起放；不给就是 itemId 这一件。 */ itemIds?: string[] }>()
 const ids = computed(() => props.itemIds ?? [props.itemId])
 const person = usePersonStore()
 const modal = useModalStore()
 const picked = ref<string | null>(props.current)
-const boxes = computed(() => ((person.sheet?.items ?? []) as any[]).filter((c) => c.type === 'container' && !ids.value.includes(c.id)).map((c) => ({ id: String(c.id), name: shownName(person.sheet!, String(c.id)) || String(c.name ?? '') })))
+const boxes = computed(() => placeableContainers((person.sheet?.items ?? []) as any[], ids.value).map((c) => ({ id: String(c.id), name: shownName(person.sheet!, String(c.id)) || String(c.name ?? '') })))
 async function save(): Promise<void> {
   if (!props.itemIds && picked.value === (props.current || null)) { modal.done(); return }
   const to = boxes.value.find((b) => b.id === picked.value)

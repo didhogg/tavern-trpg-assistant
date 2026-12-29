@@ -1,6 +1,6 @@
 /* 人物分组表（照 Tidy5e table-quadrone 的结构，换成我们的简约主题）：组 = 细边框块，组头浅底 + 主色细线；行细分隔；
    行按钮与行内输入平时安静（淡色、无框），悬停 / 聚焦才显出来。只用色板变量。 */
-.dt { display: grid; gap: var(--sp-3); container: dt / inline-size; }
+.dt { position: relative; display: grid; gap: var(--sp-3); container: dt / inline-size; }
 .dt-grp { border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); overflow: hidden; }
 .dt-head { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 0 var(--sp-2) 0 var(--sp-1); background: var(--bg-side); border-bottom: var(--border) solid var(--line); box-shadow: inset 0 2px 0 var(--primary-tint-line, var(--line)); font-size: var(--fs-sm); }
 .dt-grp[data-collapsed] .dt-head { border-bottom: 0; }
@@ -29,10 +29,15 @@
 .dt-box svg { transition: transform var(--dur-fast) var(--ease-std); }
 .dt-box[aria-expanded='true'] svg { transform: rotate(90deg); }
 .dt-name { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+/* 背包的小图标窄屏也留着（别的页窄屏收起首字方块） */
+.ps-bag .dt-initial { display: grid; }
 .dt-title { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-md); font-weight: var(--fw-medium); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dt-title:hover { color: var(--primary-text); }
 .dt-qty { margin-left: var(--sp-1); color: var(--text2); font-weight: var(--fw-regular); font-size: var(--fs-xs); }
 .dt-name > small { color: var(--text2); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-name-cap { display: block; max-width: 12rem; }
+.dt-name-cap .ps-cap { padding: 0; }
+.dt-name-cap .ps-cap small { font-size: 10px; }
 .dt-cell { flex: none; display: flex; align-items: center; justify-content: center; gap: 2px; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; text-align: center; min-width: 0; }
 .dt-acts { flex: none; display: flex; align-items: center; gap: 0; }
 .dt-act, .dt-act-gap { flex: none; width: 1.9rem; height: 28px; }
@@ -117,6 +122,13 @@
 @container dt (max-width: 600px) { .dt-opt-1 { display: none; } }
 @container dt (max-width: 440px) { .dt-opt-2 { display: none; } }
 .dt-filter-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 2px; padding: 0 4px; border-radius: var(--r-pill); background: var(--primary); color: var(--on-primary); font-size: 11px; }
+/* 背包筛选条（BagFilterPanel）：按钮、下拉、三态和加物品一套写法 */
+.bf { margin-bottom: var(--sp-3); }
+.bf-body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.bf-body .trpg-select-trigger { width: auto; min-width: 7.5em; max-width: 100%; }
+.bf-tris, .bf-official { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.ps-bag .bf .trpg-select-trigger { min-height: 28px; }
+@media (pointer: coarse) { .ps-bag .bf .trpg-select-trigger, .ps-bag .bf .tp-tri, .ps-bag .bf .dt-filter { min-height: var(--hit-touch); } }
 
 /* 背包页顶部：钱币 + 同调一行、添加一行（驾驶员 12-06 B1，顺序：工具条 → 钱币同调 → 添加 → 负重 → 表） */
 /* 页签右上角的 AI 眼睛没开时是空的，不占位（不然第一张卡比下面窄 8px） */
@@ -222,8 +234,9 @@
 /* 背包选择模式（SelectBar / 行前勾选框）与空分组 */
 .sel-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--bg-sunk); box-shadow: 0 -2px 8px rgb(0 0 0 / 12%); }
 .sel-count { margin-right: var(--sp-2); }
-.dt-pick { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
-.dt-pick--group { min-height: 32px; }
+/* 选择模式：大类、细分类、每一行的框都用全插件同一种勾选框，排在最左边同一条竖线上 */
+.dt-tbl .dt-pick { flex: none; width: 24px; min-width: 24px; justify-content: center; gap: 0; }
+.dt-pick--head { margin-left: calc(var(--sp-3) - var(--sp-1)); }
 .dt-empty { margin: var(--sp-1) var(--sp-3) var(--sp-2); }
 .ps-fav-open { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .ps-fav-qty { display: inline-flex; align-items: center; gap: var(--sp-1); }
@@ -281,6 +294,28 @@
 .dt-row[data-drag='before']::after, .dt-row[data-drag='after']::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; background: var(--primary); z-index: 3; pointer-events: none; }
 .dt-row[data-drag='before']::after { top: -1px; }
 .dt-row[data-drag='after']::after { bottom: -1px; }
+/* 背包拖动落点：容器标题行亮起 / 禁止样式 + 顶部提示（第 4 批 §6） */
+.dt-row[data-drop='ok'] > .dt-main { outline: 2px dashed var(--primary); outline-offset: -2px; background: var(--bg-hover); }
+.dt-row[data-drop='forbidden'] > .dt-main { outline: 2px dashed var(--danger-text); outline-offset: -2px; background: var(--bg-sunk); cursor: not-allowed; }
+.dt-row[data-drop='forbidden'] .dt-title { color: var(--danger-text); }
+.dt-drag-hint { position: fixed; transform: translate(-50%, calc(-100% - 14px)); z-index: 50; margin: 0; padding: var(--sp-1) var(--sp-2); border: 2px dashed var(--primary); border-radius: var(--r-sm); background: var(--surface); color: var(--primary-text); font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; pointer-events: none; box-shadow: 0 2px 8px rgb(0 0 0 / 14%); }
+.dt-drag-hint[data-kind='forbidden'] { border-color: var(--danger-text); color: var(--danger-text); }
+.dt-drag-hint[data-kind='out'] { border-color: var(--line-ctrl, var(--line)); color: var(--text); }
+/* 容器展开区：里面还没有物品 / 放入现有物品 / 钱币条（第 4 批 §5） */
+.dt-box-line { position: sticky; left: 0; width: calc(100cqw - 2px); box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2); background: var(--bg-sunk); border-top: var(--border) solid var(--line); font-size: var(--fs-sm); }
+.dt-box-empty .ps-drawer-note { margin: 0; }
+.dt-box-coins { flex-wrap: wrap; }
+.dt-box-coin-label { color: var(--text2); font-size: var(--fs-xs); }
+.dt-box-coin-list { display: inline-flex; flex-wrap: wrap; gap: 2px var(--sp-2); }
+.dt-box-gap { flex: 1; }
+.dt-box-foot .trpg-btn { min-height: 28px; }
+.pi-pick { display: flex; flex-direction: column; }
+.pi-list { display: grid; gap: 2px; }
+.pi-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; }
+.pi-row:hover { background: var(--bg-hover); }
+.pi-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pi-main small { color: var(--text2); font-size: var(--fs-xs); }
+@media (pointer: coarse) { .pi-row, .dt-box-foot .trpg-btn { min-height: var(--hit-touch); } }
 /* 置顶的行：名字前一枚小图钉（在本组里排最前） */
 .dt-pin { flex: none; color: var(--accent, var(--primary)); }
 /* 旧存档里记错法术方式的提示条（法术页）：一句话 + 一个按钮 */
@@ -288,6 +323,17 @@
 .ps-misfiled > span { flex: 1 1 18rem; min-width: 0; }
 .dt-subgrp { border-top: var(--border) solid var(--line); background: var(--bg-sunk); padding: 3px 0; }
 .dt-subgrp__label { position: sticky; left: 0; display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--sp-3); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text2); white-space: nowrap; }
+/* 细分类小标题：一条细小的可折叠标题，箭头不带方框（方框只给容器），后面一条细线；左右滑时留在左边 */
+.dt-subgroup-main { position: sticky; left: 0; width: calc(100cqw - 2px); box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); background: var(--surface); }
+.dt-subgroup-fold { flex: 1 1 auto; min-width: 0; height: 26px; display: flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: var(--text2); font: inherit; font-size: var(--fs-xs); text-align: left; cursor: pointer; }
+.dt-subgroup-fold > svg { flex: none; transition: transform var(--dur-fast) var(--ease-std); }
+.dt-subgroup-fold[aria-expanded='true'] > svg { transform: rotate(90deg); }
+.dt-subgroup-fold > b { flex: none; font-weight: var(--fw-medium); }
+.dt-subgroup-fold > small { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; }
+.dt-subgroup-fold > i { flex: 1; height: 0; margin-left: 4px; border-top: var(--border) solid var(--line); }
+.dt-subgroup-main > .dt-pick { min-height: 0; height: 26px; }
+.dt-subgroup-fold:hover { color: var(--primary-text); }
+@media (pointer: coarse) { .dt-subgroup-fold, .dt-subgroup-main > .dt-pick { height: 40px; } }
 .ps-roll-chip { border: var(--border) solid var(--line-ctrl); border-radius: var(--r-xs); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; padding: 2px var(--sp-2); cursor: pointer; max-width: 100%; }
 .ps-roll-chip:hover { border-color: var(--primary); color: var(--primary-text); background: var(--bg-hover); }
 .ps-roll-chip.ps-stack { display: inline-flex; flex-direction: column; align-items: center; padding: 1px var(--sp-2); line-height: 1.05; }
