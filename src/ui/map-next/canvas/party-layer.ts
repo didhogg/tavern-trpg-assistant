@@ -96,6 +96,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
 
   // ───────── 队伍棋子：棋子画法下收拢的每一队一枚（坐标画法里当前这一队画水滴，别的队照常） ─────────
   let bends: Pt[] = [], lastAt: Pt | null = null, offKeys: (() => void) | null = null
+  let looking = 0, again: (() => void) | null = null
   const folded = new Map<string, { el: HTMLElement; app: App; at: ReturnType<typeof pinned>; point: Pt; sig: string }>()
   const dropTeam = (who: string): void => { const t = folded.get(who); if (!t) return; t.app.unmount(); t.at.remove(); folded.delete(who) }
   let holding = ''
@@ -134,13 +135,16 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
               const p = tactical ? movement.planTeam(who, [...bends, q], { tactical, snap: tools.snapOn, deadline: performance.now() + 8 }) : null
               rulers.value = p ? [rulerOf(p, tokens.specs?.movement?.modes[0]?.id)] : []
               at.move(p ? p.path.at(-1)! : q)
-              // 绕路没找完：下一帧接着找（指针又动了、松手了就不找了）
-              if (p?.pending) requestAnimationFrame(() => { if (holding === who && lastAt === q) look() })
+              // 绕路没找完：下一帧接着找
+              if (p?.pending) later()
             }
-            look()
+            // 一帧只算一次（松手了就不算了）
+            const later = (): void => { looking ||= requestAnimationFrame(() => { looking = 0; if (holding === who) again?.() }) }
+            again = look
+            later()
           },
           end: (q, e, cancelled) => {
-            holding = ''; el.classList.remove('is-lifted'); offKeys?.(); offKeys = null; rulers.value = []
+            holding = ''; cancelAnimationFrame(looking); looking = 0; again = null; el.classList.remove('is-lifted'); offKeys?.(); offKeys = null; rulers.value = []
             if (!cancelled) {
               const tactical = movement.style === 'tactical' && !e.altKey
               void movement.moveTeam(who, [...bends, q], { tactical, snap: movement.style === 'tactical' && e.altKey ? false : tools.snapFor(e.altKey) }).catch((err: unknown) => toast.push('error', `没能移动队伍：${said(err)}`))

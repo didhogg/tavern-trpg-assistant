@@ -198,11 +198,12 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       if (!on && keys) off = dragKeys(() => { if (last) { keys.point(last); drive() } }, () => { if (last) { keys.back(); drive() } }, (dir, fine) => { if (last) { keys.rise(dir * (fine ? 1 : movement.heightStep)); drive() } })
       on = true
       last = e
-      drive()
+      // 一帧只算一次：找路的时间是按帧给的，一帧里来几次移动也只花一份
+      frame ||= requestAnimationFrame(drive)
     }
     let frame = 0
     const drive = (): void => {
-      cancelAnimationFrame(frame)
+      cancelAnimationFrame(frame); frame = 0
       if (last && move(last)) frame = requestAnimationFrame(drive)
       sync()
     }
@@ -341,7 +342,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   }
   const onDown = (e: PointerEvent): void => {
     if (e.button > 0 || e.shiftKey || tools.spaceDown || map.readOnly || busy() || pathPick.value || !map.current) return
-    if ((e.target as HTMLElement).closest?.('.mn-tok__turn, .ol-overlay-container button:not(.mn-tok__alt)')) return
+    if ((e.target as HTMLElement).closest?.('.mn-tok__turn, .ol-overlay-container button:not(.mn-tok__alt, .mn-tok__count)')) return
     const p = stage.fromScreen(stage.rel(e)), hit = tokenAt(e)
     if (!hit) return
     const r = rectOf(hit)
