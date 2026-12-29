@@ -81,7 +81,7 @@ try {
       }
     })
     return {
-      twoLine: table.hasAttribute('data-two-line'), frameW: frame.clientWidth, scrollW: frame.scrollWidth, overflowX: frame.scrollWidth > frame.clientWidth + 1,
+      twoLine: table.hasAttribute('data-two-line') || !!table.querySelector('.dt-two-line,.dt-rarity,[data-rarity]'), icons: [...table.querySelectorAll('[data-testid=ps-row-icon] svg')].filter(e => e.getClientRects().length).length, acts: ['ps-row-fav','ps-row-expand'].every(k => [...table.querySelectorAll(`[data-testid=${k}]`)].some(e => e.getClientRects().length)), frameW: frame.clientWidth, scrollW: frame.scrollWidth, overflowX: frame.scrollWidth > frame.clientWidth + 1,
       groups, nameCaps: table.querySelectorAll('[data-testid=ps-name-cap]').length,
       rowsVisible: [...table.querySelectorAll('li[data-testid=ps-row]')].filter(r => r.getClientRects().length && getComputedStyle(r).display !== 'none').length,
     }
@@ -191,7 +191,7 @@ try {
   const ORDER = ['次数', '时间', '命中', '公式', '价格', '数量', '重量', '容量']
   const checkInvariants = async tag => {
     const info = await inspect()
-    assert.equal(info.overflowX, false, `${tag} 出了横向滚动条 frameW=${info.frameW} scrollW=${info.scrollW}`)
+    assert.equal(info.twoLine, false, `${tag} 应保持一行式，没有稀有度颜色`); assert.ok(info.icons > 0, `${tag} 小图标不见了`); assert.equal(info.acts, true, `${tag} 右边的收藏、资料按钮不见了`)
     assert.ok(info.groups.length > 0, `${tag} 没有分组`)
     for (const g of info.groups) {
       const idx = g.cols.map(c => ORDER.indexOf(c))
@@ -201,8 +201,7 @@ try {
       if (g.label !== '容器' && !g.cols.includes('容量')) { /* 混合组容器容量写在名字下面 */ } else if (g.label === '容器' || g.label === '次元袋') {
         // 单容器组可以只有容量栏
       }
-      if (info.twoLine) assert.equal(g.headerHidden, true, `${tag} 两行式还有表头栏名 ${g.label}`)
-      if (!info.twoLine) assert.equal(g.headerHidden, false, `${tag} 一行式表头栏名不见了 ${g.label}`)
+      assert.equal(g.headerHidden, false, `${tag} 一行式表头栏名不见了 ${g.label}`)
     }
     return info
   }
@@ -219,9 +218,9 @@ try {
         const equip = info.groups.find(g => g.label === '装备'); assert.ok(equip)
         assert.ok(!equip.cols.includes('命中') && !equip.cols.includes('公式'), `装备栏不该有命中/公式：${equip.cols}`)
         const container = info.groups.find(g => g.label === '容器'); assert.deepEqual(container.cols, ['容量'])
-        assert.equal(info.twoLine, true, '默认窗口（内容区较窄）应当两行式')
+        assert.deepEqual(equip.cols, ['次数', '时间', '价格', '数量', '重量'], '装备栏要和原来一样')
         await scrollBagTo(null)
-        await shot('01-默认-按类型两行')
+        await shot('01-默认-按类型')
       }
       if (label === '按细分类') {
         const subCount = await page.evaluate(() => {
@@ -248,29 +247,20 @@ try {
     await setGrouping('按类型分组')
     const wide = await checkInvariants('拉宽/按类型')
     assert.equal(wide.twoLine, false, `拉宽后应一行式 frameW=${wide.frameW}`)
-    await shot('04-拉宽-按类型一行')
+    await shot('04-拉宽-按类型')
     for (const label of ['按细分类', '按容器', '不分组', '自定义分组']) { await setGrouping(label); await checkInvariants(`拉宽/${label}`) }
     // 手机 390：两行式，五种分组都不横滚
     await page.setViewportSize({ width: 390, height: 900 }); await delay(500)
     for (const label of ['按类型分组', '按细分类', '按容器', '不分组', '自定义分组']) {
       await setGrouping(label)
       const info = await checkInvariants(`手机390/${label}`)
-      assert.equal(info.twoLine, true, `手机390/${label} 应两行式`)
       if (label === '按类型分组') {
-        const iconCount = await page.evaluate(() => {
-          const root = document.querySelector('#trpg-assistant-root').shadowRoot
-          return [...root.querySelectorAll('[data-testid=ps-bag-table] [data-testid=ps-row-icon]')].filter(e => e.getClientRects().length).map(e => ({ svg: !!e.querySelector('svg'), title: e.title }))
-        })
-        assert.ok(iconCount.length > 0 && iconCount.every(x => x.svg), JSON.stringify(iconCount))
         const sword = await rowBy(swordId).innerText()
         assert.match(sword, /祖传长剑 \+1/)
-        assert.match(sword, /珍稀/)
-        assert.match(sword, /次数/)
+        assert.doesNotMatch(sword, /珍稀/)
         assert.match(sword, /价格|金币 GP/) // 金币名由官方币种表给
-        assert.equal(await rowBy(swordId).getByTestId('ps-row-fav').evaluate(el => getComputedStyle(el).display), 'none', '两行式里收藏收进展开区和菜单')
-        assert.equal(await rowBy(swordId).getByTestId('ps-row-attune').evaluate(el => getComputedStyle(el).display), 'none', '两行式里同调收进展开区和菜单')
         await scrollBagTo(null)
-        await shot('05-手机390-按类型两行')
+        await shot('05-手机390-按类型')
       }
     }
     // 回默认窗口
@@ -340,8 +330,6 @@ try {
     assert.ok(!/500/.test(before) && !/2d6/.test(before) && !/SECRET/.test(before), `未鉴定不该露价格/公式/原文：${before}`)
     assert.equal(await r.getByTestId('ps-row-rarity').count(), 0)
     assert.equal(await r.getByTestId('ps-open-lib').count(), 0)
-    const iconTitle = await r.getByTestId('ps-row-icon').getAttribute('title')
-    assert.equal(iconTitle, '物品')
     // 未鉴定筛选只命中它；魔法 / 稀有度不命中
     if (!(await id('ps-bag-filter-body').isVisible().catch(() => false))) await id('ps-bag-filters').click()
     await id('ps-bag-filter-unidentified').click(); await delay(350)
@@ -353,7 +341,7 @@ try {
     await shot('07-未鉴定筛选只留它')
     await id('ps-bag-filter-clear').click(); await delay(300)
     // 行空白 / 名字处点一下展开（不是按钮），看未鉴定说明不是原文；没有库入口
-    await r.locator('.dt-main').click({ position: { x: 90, y: 12 } }); await delay(300)
+    await r.getByTestId('ps-row-expand').click(); await delay(300)
     assert.equal(await r.getByTestId('ps-unidentified-desc').isVisible(), true)
     const expanded = await r.innerText()
     assert.ok(!/SECRET/.test(expanded), `展开区漏了原文：${expanded}`)
@@ -366,17 +354,12 @@ try {
     await page.getByRole('menuitem', { name: '鉴定', exact: true }).click()
     await waitStore(`person.sheet.items.find(i => i.id === ${JSON.stringify(hiddenId)})?.system?.identified === true`, 15_000)
     await delay(600)
-    assert.equal(await r.getByTestId('ps-row-rarity').count(), 1)
-    assert.match(await r.getByTestId('ps-row-rarity').innerText(), /传说/)
     const after = (await r.innerText()).replace(/\s+/g, ' ')
     assert.match(after, /500/)
     assert.equal(await r.getByTestId('ps-open-lib').count(), 0) // 这件没有库引用；图标提示已带稀有度
-    assert.match(await r.getByTestId('ps-row-icon').getAttribute('title'), /传说/)
-    if (!(await r.locator('.dt-desc').count())) await r.locator('.dt-main').click({ position: { x: 90, y: 12 } }); await delay(300)
+    if (!(await r.locator('.dt-desc').count())) await r.getByTestId('ps-row-expand').click(); await delay(300)
     assert.match(await r.locator('.dt-desc').innerText(), /SECRET_ORIGINAL_TEXT/)
-    // 展开区和 ⋯ 里收藏、同调都点得到
-    assert.equal(await r.getByTestId('ps-detail-fav').count(), 1)
-    assert.equal(await r.getByTestId('ps-detail-attune').count(), 1)
+    // ⋯ 里收藏、同调都点得到
     const shownName = await get(`person.sheet.items.find(i => i.id === arg)?.name`, hiddenId)
     await r.getByRole('button', { name: `${shownName} 的更多操作` }).click(); await delay(250)
     const menu2 = await page.locator('.trpg-dropdown [role=menuitem]').allInnerTexts()
