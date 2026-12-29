@@ -10,7 +10,7 @@ import { levelsOf } from '../core/map/data'
 import { groundOf } from '../core/map/elevation'
 import { sceneRectOf } from '../core/map/scene-frame'
 import { gridOf } from '../core/map/grid'
-import { findPlacementCells, staticBlockingWalls } from '../core/map/space-place'
+import { findPlacementCells, staticBlockingWalls, tokenFootprint } from '../core/map/space-place'
 import { tokenCentre } from '../core/map/party-effective'
 import { allTokens, tokenFlags, type TokenDoc } from '../core/map/token-data'
 
@@ -117,6 +117,11 @@ export const useMapStairsStore = defineStore('map-stairs', () => {
           const box = (t: TokenDoc) => ({ width: Number(t.width ?? 1), height: Number(t.height ?? 1), ...(typeof t.shape === 'number' ? { shape: t.shape } : {}) })
           const standingThere = (target.tokens ?? []).filter((t) => !(target._id === from._id && moving.has(t._id)) && (!level || !t.level || t.level === level)).map((t) => ({ ...box(t), x: Number(t.x) - f.x, y: Number(t.y) - f.y }))
           const spots = findPlacementCells(at, list.length, list.map((w) => box(w.token)), staticBlockingWalls(target as never, level, f), gridOf(target as never), f, standingThere)
+          // 楼梯比格子小或没对齐格子时，按格落位会落到外面、回不去了：第一枚放回楼梯中间（那儿有人就照旧）
+          const grid = gridOf(target as never), size = tokenFootprint({ x: 0, y: 0, ...box(list[0]!.token) }, grid), first = spots[0]
+          const inIt = first && inside(land.polygons, first.x + size.width / 2 + f.x, first.y + size.height / 2 + f.y)
+          const taken = standingThere.some((t) => { const o = tokenFootprint(t, grid); return Math.abs(o.x + o.width / 2 - at.x) < (o.width + size.width) / 2 && Math.abs(o.y + o.height / 2 - at.y) < (o.height + size.height) / 2 })
+          if (first && !inIt && !taken) spots[0] = { ...first, x: at.x - size.width / 2, y: at.y - size.height / 2 }
           moved = await movement.sendHere(ids, at, false, spots)
         }
       }

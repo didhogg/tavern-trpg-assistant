@@ -8,6 +8,8 @@ import ToolSnap from './ToolSnap.vue'
 import ToolWallEdit from './ToolWallEdit.vue'
 import ToolLightEdit from './ToolLightEdit.vue'
 import ToolZoneBar from './ToolZoneBar.vue'
+import ToolStairBar from './ToolStairBar.vue'
+import { useStairTool } from './stair-tool'
 import WallHeightRow from './WallHeightRow.vue'
 import { useLightTool } from './light-tool'
 import { useWallSelect } from './wall-select'
@@ -32,6 +34,11 @@ const map = useMapStore()
 const walls = useWallSelect()
 const lamp = useLightTool()
 const lightPanel = computed(() => tools.dMode === 'light' || (tools.dMode === 'select' && !!lamp.selectedId))
+const stairs = useStairTool()
+const stairSel = computed(() => tools.dMode === 'select' && !!stairs.doc)
+const oldStair = computed(() => tools.dMode === 'select' && stairs.oldOne)
+/** 正在画楼梯。 */
+const stairPen = computed(() => !sel.value && !!kind.value && tools.setTypes(kind.value).some((t) => t.stair && t.name === typeName.value))
 const zoneSel = computed(() => tools.dMode === 'select' && !!lamp.selectedZone)
 /** 正在画明暗区。 */
 const zonePen = computed(() => !sel.value && !!kind.value && tools.setTypes(kind.value).some((t) => t.darkness && t.name === typeName.value))
@@ -108,7 +115,12 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
 <template>
   <!-- 已选一批（设计 §3.2 / §11）：只列大家都有的外观项 -->
   <ToolLightEdit v-if="lightPanel" />
+  <template v-else-if="stairSel">
+    <ToolZoneBar v-if="zoneSel" />
+    <ToolStairBar />
+  </template>
   <ToolZoneBar v-else-if="zoneSel" />
+  <ToolStairBar v-else-if="oldStair" old />
   <ToolWallEdit v-else-if="wallSel" />
   <div v-else-if="mixed" class="mn-bench__row" data-testid="map-bench-mixed">
     <span class="mn-bench__hint">{{ countsText(map.plan.counts) }}</span>
@@ -209,7 +221,8 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
       <p v-if="wall && tools.wallPen.note" class="mn-bench__hint" role="alert" data-testid="map-bench-wallnote">{{ tools.wallPen.note }}</p>
     </template>
     <ToolZoneBar v-if="zonePen" />
-    <template v-if="kind && !wall && !zonePen">
+    <p v-if="stairPen" class="mn-bench__hint" data-testid="map-bench-stair-pen">按住拖一个方框；点一下占一格</p>
+    <template v-if="kind && !wall && !zonePen && !stairPen">
       <div v-if="kind === 'point'" class="mn-bench__row" data-testid="map-bench-appearance">
         <b>外观</b>
         <template v-if="tools.penFollow && tools.penLook === 'dot'">

@@ -41,6 +41,7 @@ import { dimPins } from './lit-pins'
 import { useTileTools } from './tile-tools'
 import { useWallSelect } from './wall-select'
 import { useLightTool } from './light-tool'
+import { useStairTool } from './stair-tool'
 
 export interface CanvasBridge {
   /** 视口中心（场景像素）。 */
@@ -819,6 +820,7 @@ export const useMapTools = defineStore('map-tools', () => {
     }
     if (!t) return dailyKey(e, k, mod)
     if (t === 'draw' && useTileTools().onKey(e)) return true // 图块：Delete、[ ]、Ctrl+D、方向键
+    if (t === 'draw' && dMode.value === 'select' && useStairTool().doc && (k === 'Delete' || k === 'Backspace')) { void useStairTool().remove(); return true }
     if (t === 'draw' && dMode.value === 'select' && useLightTool().selectedZone && (k === 'Delete' || k === 'Backspace')) { void useLightTool().removeZone(); return true }
     if (t === 'draw' && dMode.value === 'select' && useLightTool().selectedId && (k === 'Delete' || k === 'Backspace')) { void useLightTool().remove(); return true }
     if (t === 'draw' && dMode.value === 'select' && useWallSelect().ids.length) { // 选中的墙

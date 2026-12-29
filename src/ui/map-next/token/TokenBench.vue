@@ -1,9 +1,7 @@
 <script setup lang="ts">
 // 棋子的底部快捷栏（P8-6A §5.4①）：和工具工作台同一套外壳、同一个停靠位；真工具开着时让给工具，不把棋子塞进 tools.active。
-import { askMoveTo } from '../../kit/tree/ask'
-import { buildTree, flattenTree } from '../../../core/map/tree'
-import { levelsOf } from '../../../core/map/data'
 import { armed } from './placing'
+import { askPlace } from '../pick-place'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, inject, ref, watch } from 'vue'
 import { activeRows } from '../../../core/status'
@@ -52,13 +50,8 @@ const heightShown = computed({ get: () => (props.pane ? paneHeight.value : heigh
 watch(() => ids.value.join(), () => { heightShown.value = false })
 /** 移到别层别图：用全插件同一个「移到…」小窗（带搜索），图按地图列表的顺序和层级，多层图每层一行。 */
 async function askSend(): Promise<void> {
-  const here = `${map.current?._id}:${map.level?._id ?? ''}`
-  const choices = flattenTree(buildTree(map.scenes, map.campaignOrder)).flatMap(({ scene, depth }) => {
-    const levels = levelsOf(scene), many = levels.length > 1
-    return (many ? levels : [levels[0]]).map((l) => { const key = `${scene._id}:${l?._id ?? ''}`; return { key, label: many ? `${scene.name} · ${l!.name}` : scene.name, depth, icon: 'map-trifold', ...(key === here ? { here: true } : {}) } })
-  })
-  const got = await askMoveTo({ title: '移到…', lead: `把${many.value ? `${ids.value.length} 枚棋子` : `「${name.value}」`}移到哪张图，选好再点图上要放的地方`, choices, go: '去放' })
-  if (got) { const cut = got.key.indexOf(':'); sendTo(got.key.slice(0, cut), got.key.slice(cut + 1)) }
+  const got = await askPlace(`把${many.value ? `${ids.value.length} 枚棋子` : `「${name.value}」`}移到哪张图，选好再点图上要放的地方`)
+  if (got) sendTo(got.scene, got.level)
 }
 function sendTo(scene: string, level: string): void {
   const from = map.current!._id, list = ids.value.map((id) => ({ scene: from, id })), label = many.value ? `${list.length} 枚棋子` : tokens.nameOf(one.value!.token)

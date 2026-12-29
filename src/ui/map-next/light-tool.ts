@@ -9,6 +9,7 @@ import { gridOf } from '../../core/map/grid'
 import { docId } from '../../core/map/ids'
 import { sceneRectOf } from '../../core/map/scene-frame'
 import { newZone, withOutline, withZone, zoneOf, zoneOutline, type ZoneState } from '../../core/map/dark-zones'
+import { isStair } from '../../core/map/stair-edits'
 import { defaultRange, fromFeet, newLight, presetIdOf, rangeOf, sameRange, toFeet, withPreset, withRange, type LightDoc, type LightRange } from '../../core/map/light-edits'
 import { lightRange, rememberRange } from './local-prefs'
 import type { LightPreset } from '../../core/map/sight-types'
@@ -88,19 +89,21 @@ export const useLightTool = defineStore('light-tool', () => {
     if (map.readOnly) return false
     try { await map.applySceneBatch('regions', { put, remove: gone }, { canvas }); return true } catch (e) { toast.push('error', `没能保存：${e instanceof Error ? e.message : String(e)}`); return false }
   }
-  /** 选中的明暗区能改形状的那一圈（画布坐标，首尾相同）；圆、带洞的 = null。 */
-  const zoneRing = computed((): Array<[number, number]> | null => {
-    const ring = zoneOutline(zoneDoc.value)
+  /** 能在图上改形状的那一块：明暗区或楼梯，同一套。 */
+  const shapeDoc = computed(() => { const id = map.pickedThing?.startsWith('regions:') ? map.pickedThing.slice(8) : null, r = id ? regions.value.find((x) => x._id === id) : undefined; return r && (zoneOf(r) || isStair(r)) ? r : null })
+  /** 选中的区域能改形状的那一圈（画布坐标，首尾相同）；圆、带洞的 = null。 */
+  const shapeRing = computed((): Array<[number, number]> | null => {
+    const ring = zoneOutline(shapeDoc.value)
     if (!ring || !map.current) return null
     const f = sceneRectOf(map.asWritten(map.current as never) as never)
     return ring.map(([x, y]) => [x - f.x, y - f.y])
   })
   /** 拖着的预览（画布坐标）。 */
-  const zonePreview = shallowRef<ReadonlyArray<readonly number[]> | null>(null)
-  const reshapeZone = (ring: ReadonlyArray<readonly number[]>): Promise<boolean> => {
-    if (!zoneDoc.value || !map.current) return Promise.resolve(false)
+  const shapePreview = shallowRef<ReadonlyArray<readonly number[]> | null>(null)
+  const reshape = (ring: ReadonlyArray<readonly number[]>): Promise<boolean> => {
+    if (!shapeDoc.value || !map.current) return Promise.resolve(false)
     const f = sceneRectOf(map.asWritten(map.current as never) as never)
-    return writeZone([withOutline(zoneDoc.value, ring.map((p) => [p[0]! + f.x, p[1]! + f.y]))])
+    return writeZone([withOutline(shapeDoc.value, ring.map((p) => [p[0]! + f.x, p[1]! + f.y]))])
   }
   const changeZone = (patch: Partial<ZoneState>): Promise<boolean> => (zoneDoc.value ? writeZone([withZone(zoneDoc.value, patch)]) : Promise.resolve(false))
   async function addZone(points: ReadonlyArray<{ x: number; y: number }>): Promise<string | null> {
@@ -114,5 +117,5 @@ export const useLightTool = defineStore('light-tool', () => {
     map.clearSelection()
     return true
   }
-  return { rangeFacts, noteRange, setRange, resetRange, zonePen, regions, zoneDoc, selectedZone, zoneRing, zonePreview, reshapeZone, changeZone, addZone, removeZone, presets, penId, pen, units, pxPerUnit, preview, lights, selectedId, selected, presetOfSelected, change, write, usePreset, make, remove }
+  return { rangeFacts, noteRange, setRange, resetRange, zonePen, regions, shapeDoc, zoneDoc, selectedZone, shapeRing, shapePreview, reshape, changeZone, addZone, removeZone, presets, penId, pen, units, pxPerUnit, preview, lights, selectedId, selected, presetOfSelected, change, write, usePreset, make, remove }
 })

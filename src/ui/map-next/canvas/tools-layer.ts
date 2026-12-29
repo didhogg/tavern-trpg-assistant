@@ -6,11 +6,15 @@ import { boxHits, normRect, segHitsRect, type MultiItem, type Rect } from '../..
 import { wallGestures } from './wall-edit'
 import { lightGestures } from './light-edit'
 import { useWallSelect } from '../wall-select'
-import { cellSizeOf, type GridSpec, type Pt } from '../../../core/map/grid'
+import { cellSizeOf, gridOf, type GridSpec, type Pt } from '../../../core/map/grid'
 import { cornerFarEnough, edgesAt, nearestCorner, rulerEnd, type HexCalib } from '../tool-calibrate-hex'
 import { lensOf } from './grid-lens'
 import { handlePoints } from '../../../core/map/tile-edit'
 import { useMapStore } from '../../../stores/map'
+import { useLightTool } from '../light-tool'
+import { useStairTool } from '../stair-tool'
+import { sceneRectOf } from '../../../core/map/scene-frame'
+import { tokenFootprint } from '../../../core/map/space-place'
 import { useMapTokensStore } from '../../../stores/map-tokens'
 import { hitObjects } from '../../../core/map/scene-view'
 import { resizeByHandle, resizeByRail, type Calib } from '../tool-calibrate'
@@ -33,7 +37,7 @@ interface Grip { id: number; from: Pt; start: Pt; moved: boolean; gate: number; 
 
 /** moved = 工具替用户挪了视野（和用户自己挪过一样：画布高矮变了不许再缩回整张图）。 */
 export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTilesLayer | null, icons: IconImages, iconTick: () => number, moved: () => void): { destroy(): void } {
-  const map = useMapStore(), tools = useMapTools(), tokens = useMapTokensStore(), scope = effectScope()
+  const map = useMapStore(), tools = useMapTools(), tokens = useMapTokensStore(), lampTool = useLightTool(), scope = effectScope()
   const grid = gridLayer(stage), sheet = createSheet(stage, Z.tools), tile = tileHandles(stage, tiles)
   const view: ToolView = { drag: storeToRefs(tools).dragging, hot: shallowRef(null), bubble: shallowRef(null), box: shallowRef(null), corner: shallowRef(null), trail: shallowRef(null) }
   const lens = lensOf(stage, root)
@@ -323,6 +327,25 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     if (hit === 'anchor' || hit === 'hx' || hit === 'hy') look(hit === 'anchor' ? r.A : hit === 'hx' ? r.H : r.V, e)
   }
 
+  /** 画楼梯：按住拖一个方框，点一下占一格；吸附照开关，Alt 临时反过来。 */
+  function gripStair(e: PointerEvent): void {
+    const from = stage.fromScreen(stage.rel(e)), corner = (p: Pt, ev: PointerEvent): Pt => tools.snapped(inScene(p), ev.altKey)
+    const box = (a: Pt, b: Pt): Pt[] => [{ x: a.x, y: a.y }, { x: b.x, y: a.y }, { x: b.x, y: b.y }, { x: a.x, y: b.y }]
+    const cell = (ev: PointerEvent): Pt[] => {
+      const scene = map.current!, f = sceneRectOf(scene as never), one = { width: 1, height: 1 }, foot = tokenFootprint({ x: 0, y: 0, ...one }, gridOf(scene)), top = tokens.placeAt(scene._id, inScene(from), one, tools.snapFor(ev.altKey))
+      return box({ x: top.x - f.x, y: top.y - f.y }, { x: top.x - f.x + foot.width, y: top.y - f.y + foot.height })
+    }
+    let made: Pt[] | null = null
+    hold(e, true, 4, {
+      move: (q, ev) => { const a = corner(from, ev), b = corner(q, ev); made = a.x === b.x || a.y === b.y ? null : box(a, b); lampTool.shapePreview = made && [...made, made[0]!].map((p) => [p.x, p.y]) },
+      end: (_q, ev, commit) => {
+        lampTool.shapePreview = null; quiet()
+        if (commit) void useStairTool().add(made ?? cell(ev ?? e)).then((id) => { if (id) { tools.setDrawMode('select'); map.clearMulti(); map.openSceneObject('regions', id) } })
+      },
+    })
+  }
+  const stairPen = (): boolean => tools.active === 'draw' && tools.dMode === 'area' && tools.setTypes('area').some((t) => t.stair && t.name === tools.dType.area)
+
   const onDown = (e: PointerEvent): void => {
     if (tools.spaceDown || e.button > 0 || grip) return
     if (!map.guide && (!tools.active || selecting()) && (e.shiftKey || tools.boxMode || tools.addMode)) { gripBox(e); return }
@@ -333,6 +356,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     }
     if (tools.active === 'grid') { gripRuler(e); return }
     if (tools.active === 'draw' && tools.dMode === 'light') { lamps.onDown(e); return }
+    if (stairPen()) { if (!map.readOnly) gripStair(e); return }
     // 手绘：按住画一笔
     if (tools.freeDraw) {
       const trail: Pt[] = [inScene(stage.fromScreen(stage.rel(e)))]

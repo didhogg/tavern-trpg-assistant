@@ -2,6 +2,7 @@
 import { effectScope, watch } from 'vue'
 import { useMapStore } from '../../../stores/map'
 import { withReach, type LightDoc } from '../../../core/map/light-edits'
+import { isStair } from '../../../core/map/stair-edits'
 import { zoneOf } from '../../../core/map/dark-zones'
 import type { Pt } from '../../../core/map/grid'
 import { useMapTools } from '../tools'
@@ -16,9 +17,9 @@ function lampsShown(map: ReturnType<typeof useMapStore>, tool: ReturnType<typeof
   const seen = new Set(map.sceneObjects.items.filter((i) => i.collection === 'lights').map((i) => i.id))
   return tool.lights.filter((l) => seen.has(l._id))
 }
-/** 本层画着的明暗区的轮廓（画布坐标）。 */
+/** 本层画着的明暗区和楼梯的轮廓（画布坐标）。 */
 function zoneRings(map: ReturnType<typeof useMapStore>, tool: ReturnType<typeof useLightTool>): Array<{ id: string; rings: Array<ReadonlyArray<readonly [number, number]>> }> {
-  const dark = new Set(tool.regions.filter((r) => zoneOf(r)).map((r) => r._id))
+  const dark = new Set(tool.regions.filter((r) => zoneOf(r) || isStair(r)).map((r) => r._id))
   return map.sceneObjects.items.flatMap((i) => (i.collection === 'regions' && dark.has(i.id) && i.shape.type === 'area' ? [{ id: i.id, rings: i.shape.polygons.map((rings) => rings[0] ?? []) }] : []))
 }
 const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d)
@@ -54,7 +55,7 @@ export function lightGestures(stage: Stage, hold: Hold, scale: () => number, inS
     selectLight(made._id)
   }
   /** 选中的明暗区：拖中间的柄整块搬，拖角改形状，拖边的中点加一个角。别处按下不归它。 */
-  function gripZone(e: PointerEvent, ring: ReadonlyArray<readonly number[]>, p: Pt, touch: boolean): boolean {
+  function gripShape(e: PointerEvent, ring: ReadonlyArray<readonly number[]>, p: Pt, touch: boolean): boolean {
     const shape = polygonOf(ring), k = scale(), grip = gripOf(ring), whole = Math.hypot(grip.x - p.x, grip.y - p.y) <= (touch ? 20 : 12) / k
     const corner = whole ? null : nearestVertex(vertexList(shape, same), p, k, touch), mid = whole || corner ? null : nearestMid(midList(shape, same), p, k, touch)
     if (!whole && !corner && !mid) return false
@@ -67,9 +68,9 @@ export function lightGestures(stage: Stage, hold: Hold, scale: () => number, inS
           const made = corner ? withVertex(shape, corner.ref, to) : withInserted(shape, mid!.ref, to).geometry
           next = (made as { coordinates: number[][][] }).coordinates[0]!
         }
-        tool.zonePreview = next
+        tool.shapePreview = next
       },
-      end(_q, _ev, commit) { tool.zonePreview = null; quiet(); if (commit && next) void tool.reshapeZone(next) },
+      end(_q, _ev, commit) { tool.shapePreview = null; quiet(); if (commit && next) void tool.reshape(next) },
     })
     return true
   }
@@ -88,7 +89,7 @@ export function lightGestures(stage: Stage, hold: Hold, scale: () => number, inS
       })
       return true
     }
-    if (tool.zoneRing && !map.readOnly) return gripZone(e, tool.zoneRing, p, touch)
+    if (tool.shapeRing && !map.readOnly) return gripShape(e, tool.shapeRing, p, touch)
     const l = tool.selected
     if (!l || map.readOnly) return false
     const handle = handles(l, tool.pxPerUnit).find((h) => Math.hypot(h.at.x - p.x, h.at.y - p.y) <= reach)
@@ -129,7 +130,7 @@ export function lightGestures(stage: Stage, hold: Hold, scale: () => number, inS
 
 export function lightEditLayer(stage: Stage): { destroy(): void } {
   const map = useMapStore(), tools = useMapTools(), tool = useLightTool(), scope = effectScope()
-  const active = (): boolean => tools.active === 'draw' && (tools.dMode === 'light' || tools.dMode === 'select')
+  const active = (): boolean => tools.active === 'draw' && (tools.dMode === 'light' || tools.dMode === 'select' || !!tool.shapePreview)
   const layer = paintLayer('mn-light-edit', Z.tools, (ctx, s) => {
     if (!active()) return
     const at = (p: Pt): [number, number] => [s.ox + p.x * s.k, s.oy + p.y * s.k]
@@ -138,12 +139,20 @@ export function lightEditLayer(stage: Stage): { destroy(): void } {
       if (fill) { ctx.fillStyle = fill; ctx.fill() }
       ctx.lineWidth = width; ctx.strokeStyle = stroke; ctx.stroke(); ctx.setLineDash([])
     }
-    const picked = tools.dMode === 'select' && tool.zoneDoc ? zoneRings(map, tool).find((z) => z.id === tool.zoneDoc!._id) : undefined
-    for (const ring of tool.zonePreview ? [tool.zonePreview] : picked?.rings ?? []) {
+    // 楼梯没有底色，画图·选择里描个边，看得见才点得中
+    if (tools.dMode === 'select') {
+      const stairs = new Set(tool.regions.filter((r) => isStair(r)).map((r) => r._id))
+      for (const ring of zoneRings(map, tool).filter((z) => stairs.has(z.id)).flatMap((z) => z.rings)) {
+        ctx.beginPath(); ring.forEach((q, i) => { const [x, y] = at({ x: q[0]!, y: q[1]! }); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y) }); ctx.closePath()
+        ctx.lineWidth = 2; ctx.strokeStyle = '#8a6a3a'; ctx.fillStyle = 'rgba(138,106,58,.18)'; ctx.fill(); ctx.stroke()
+      }
+    }
+    const picked = tools.dMode === 'select' && tool.shapeDoc ? zoneRings(map, tool).find((z) => z.id === tool.shapeDoc!._id) : undefined
+    for (const ring of tool.shapePreview ? [tool.shapePreview] : picked?.rings ?? []) {
       ctx.beginPath(); ring.forEach((q, i) => { const [x, y] = at({ x: q[0]!, y: q[1]! }); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y) }); ctx.closePath()
       ctx.lineWidth = 3; ctx.strokeStyle = '#8A3529'; ctx.setLineDash([8, 5]); ctx.stroke(); ctx.setLineDash([])
     }
-    const shaping = picked && !map.readOnly ? tool.zonePreview ?? tool.zoneRing : null
+    const shaping = picked && !map.readOnly ? tool.shapePreview ?? tool.shapeRing : null
     if (shaping) {
       const shape = polygonOf(shaping), grip = gripOf(shaping), [gx, gy] = at(grip)
       for (const m of midList(shape, same)) circle(m.pt, 3.5, '#8A3529', '#fff', 1.5)
@@ -167,6 +176,6 @@ export function lightEditLayer(stage: Stage): { destroy(): void } {
     if (!map.readOnly) for (const h of handles(l, px)) circle(h.at, 6, '#8A3529', '#fff', 2)
   })
   stage.map.addLayer(layer)
-  scope.run(() => watch([() => tools.active, () => tools.dMode, () => tool.lights, () => tool.selectedId, () => tool.preview, () => tool.pxPerUnit, () => tool.zoneDoc, () => tool.zonePreview], () => layer.changed(), { flush: 'post' }))
+  scope.run(() => watch([() => tools.active, () => tools.dMode, () => tool.lights, () => tool.selectedId, () => tool.preview, () => tool.pxPerUnit, () => tool.shapeDoc, () => tool.regions, () => tool.shapePreview], () => layer.changed(), { flush: 'post' }))
   return { destroy() { scope.stop(); stage.map.removeLayer(layer) } }
 }

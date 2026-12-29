@@ -5,6 +5,8 @@ import { useMapStore } from '../../../stores/map'
 import { sceneRectOf } from '../../../core/map/scene-frame'
 import { middleOf } from '../../../core/map/stairs'
 import { paintLayer, pinned, Z, type Stage } from './stage'
+import { armed } from '../token/placing'
+import { useMapTools } from '../tools'
 
 /** 一段台阶的折线（24×24）。 */
 const STEPS = 'M4 20h4v-5h4v-5h4V5h4'
@@ -39,10 +41,27 @@ export function stairLayer(stage: Stage): { destroy(): void } {
     }))
     if (spot) pin.move(spot.at)
   }
+  // 连别的地图时点着放：影子跟着指针（6C-1b §3.4）
+  let ghost: ReturnType<typeof pinned> | null = null
+  const shade = document.createElement('div')
+  shade.className = 'mn-tok-ghost'
+  shade.dataset.testid = 'map-stair-ghost'
+  shade.style.borderRadius = '2px'
+  const drop = (): void => { ghost?.remove(); ghost = null }
+  const follow = (e: PointerEvent): void => {
+    const box = armed.value?.ghost?.(stage.fromScreen(stage.rel(e)), useMapTools().snapFor(e.altKey)), k = 2 ** stage.zoom()
+    if (!box) return
+    ghost ??= pinned(stage, shade, box, [0, 0])
+    ;(shade.parentElement ?? shade).style.pointerEvents = 'none'
+    shade.style.width = `${box.width * k}px`; shade.style.height = `${box.height * k}px`
+    ghost.move(box)
+  }
+  stage.host.addEventListener('pointermove', follow)
   stage.map.addLayer(icons)
   scope.run(() => {
     watch([() => stairs.passages, () => map.current], () => icons.changed(), { flush: 'post' })
+    watch(armed, (a) => { if (!a?.ghost) drop() })
     watch([() => stairs.spot, () => stairs.busy], fill, { flush: 'post', immediate: true })
   })
-  return { destroy() { scope.stop(); pin.remove(); stage.map.removeLayer(icons) } }
+  return { destroy() { scope.stop(); stage.host.removeEventListener('pointermove', follow); drop(); pin.remove(); stage.map.removeLayer(icons) } }
 }

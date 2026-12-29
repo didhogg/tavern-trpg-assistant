@@ -2304,6 +2304,27 @@ export const useMapStore = defineStore('map', () => {
     const type = field === 'lights' ? 'light' as const : 'template' as const
     await commitScene(s._id, (sc) => put.reduce((acc, d) => withEmbedded(acc, field, d._id, d), change.remove.reduce((acc, id) => withEmbedded(acc, field, id, null), at.canvas ? flatten(sc) : sc)), ids.map((id) => ({ field, type, id })))
   }
+  /** 一次改几张图上的区域（6C-1b §3）：两头的楼梯一起建、一起断，一步撤销；要么全写要么都不写。 */
+  async function writeRegions(changes: ReadonlyArray<{ scene: string; id: string; doc: Record<string, unknown> | null }>): Promise<void> {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
+    const ids = [...new Set(changes.map((c) => c.scene))]
+    if (!ids.length) return
+    const apply = (scene: string) => (sc: Record<string, unknown>): Record<string, unknown> => changes.filter((c) => c.scene === scene).reduce((acc, c) => withEmbedded(acc, 'regions', c.id, c.doc), flatten(sc))
+    if (ids.length === 1) { await commitScene(ids[0]!, apply(ids[0]!), changes.map((c) => ({ field: 'regions' as const, type: 'template' as const, id: c.id }))); return }
+    const before = changes.map((c) => embeddedOf(sceneOrThrow(c.scene), 'regions', c.id)), at = writeContext(), cleaned: SceneData[] = []
+    for (const id of ids) cleaned.push(await kernel({ kind: 'clean', data: apply(id)(structuredClone(sceneOrThrow(id) as Record<string, unknown>)) }))
+    if (writeContext() !== at) throw new Error('这期间切换了战役或存档分支，这次没有写入')
+    let relStep: DrawStep | null = null
+    write((map) => {
+      const next = cleaned.reduce<Record<string, unknown>>((acc, sc) => replaceScene(acc, sc), map as Record<string, unknown>), alive = aliveIn(next)
+      const r = relsAfter(map, next, changes.flatMap((c, i) => { const ref: TargetRef = { kind: 'embedded', scene: c.scene, field: 'regions', id: c.id }; return before[i] && !alive(ref) ? [ref] : [] }))
+      relStep = r.step
+      return r.map
+    })
+    const parts = changes.map((c, i): DrawStep => ({ target: { type: 'template', scene: c.scene, id: c.id }, before: before[i]!, after: embeddedOf(sceneOrThrow(c.scene), 'regions', c.id) }))
+    if (relStep) parts.push(relStep)
+    rememberStep(groupOf(parts))
+  }
   /** 范围模板（官方 Region + 插件模板标记）。 */
   async function addTemplate(shape: TemplateShape, name: string): Promise<string> {
     const s = current.value
@@ -2802,7 +2823,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, setEnvironment, setFloorHeight, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
+    grid, gridOn, setGrid, setEnvironment, setFloorHeight, writeRegions, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, moveToFeature, 
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

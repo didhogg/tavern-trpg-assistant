@@ -11,7 +11,7 @@ import type { Stage } from '../canvas/stage'
 import { pinned } from '../canvas/stage'
 import { useMapTools } from '../tools'
 
-export interface PlaceSource { label: string; /** 占几格（画落位框用）。 */ size: number; run: (at: Pt, snap: boolean) => unknown }
+export interface PlaceSource { label: string; /** 占几格（画落位框用）。 */ size: number; run: (at: Pt, snap: boolean) => unknown; /** 点着放时跟着指针的影子（画布坐标）。 */ ghost?: (at: Pt, snap: boolean) => { x: number; y: number; width: number; height: number } }
 /** 正等着点一下画布放下的那个。 */
 export const armed = shallowRef<PlaceSource | null>(null)
 /** 画布登记自己（换图重建）。 */
