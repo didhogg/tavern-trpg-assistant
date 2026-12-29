@@ -185,7 +185,7 @@ describe('落定和 6C', () => {
     expect(first.actors[0]!.blocked?.kind).toBe('door')
     expect(t.at('p')[0]).toBe(200)
     await t.movement.setDoor('door'.padEnd(16, '0'), 1)
-    const second = (await t.go('p', 450, 250))!
+    const second = t.movement.lastMove! // 开了门自己走完
     expect([second.actors[0]!.blocked, t.at('p')]).toEqual([undefined, [400, 200]])
     await t.b.map.undoDraw()
     expect(t.at('p')).toEqual([200, 200])

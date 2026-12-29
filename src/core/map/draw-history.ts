@@ -70,6 +70,13 @@ export function mergeLast(h: DrawHistory, prev: { step: DrawStep; mark: MergeMar
   const step: DrawStep = parts.length === 1 ? parts[0]! : { ...last, parts }
   return { past: [...h.past.slice(0, -2), step], future: h.future }
 }
+/** 最后两步合成一步（开门接着走过去）：first 必须就是倒数第二步，不是就不动。 */
+export function joinLast(h: DrawHistory, first: DrawStep | null): DrawHistory {
+  const last = h.past.at(-1), before = h.past.at(-2)
+  if (!last || !before || before !== first) return h
+  const flat = (s: DrawStep): DrawStep[] => (s.target.type === 'group' ? s.parts ?? [] : [s])
+  return { past: [...h.past.slice(0, -2), { target: { type: 'group' }, before: null, after: null, parts: [...flat(before), ...flat(last)] }], future: h.future }
+}
 /** 撤销：交回要换回的原样（target + before）和新历史。 */
 export function undoStep(h: DrawHistory, max = MAX_STEPS): { step: DrawStep; history: DrawHistory } | null {
   const step = h.past[h.past.length - 1]

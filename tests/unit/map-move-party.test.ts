@@ -79,6 +79,36 @@ describe('永远不卡死', () => {
     const last = t.movement.stuck!
     expect([last.text.includes('前方受阻'), JSON.stringify([last.text, last.actions.map((a) => a.label)]).includes('门'), t.b.toast.toasts.length]).toEqual([true, false, had])
   })
+  it('挡路的门：影子留在想去的地方；开了门自己走完，一步撤销连门带人一起回去', async () => {
+    const id = 'door'.padEnd(16, '0'), t = await table([wall('door', [500, 0, 500, 1000], { door: 1, ds: 2 })])
+    await t.place()
+    const was = t.where('p3')
+    await go(t, 'p3', [{ x: 750, y: 250 }])
+    const [ghost, door] = t.movement.stuck!.actions
+    expect([ghost!.ghosts!.map((g) => g.to), door!.door, door!.label]).toEqual([[{ x: 750, y: 250 }], id, '解锁并打开'])
+    const stopped = t.where('p3')
+    await t.movement.setDoor(id, 0) // 只解锁：影子还在
+    expect(t.movement.stuck).not.toBeNull()
+    await t.movement.setDoor(id, 1)
+    expect([t.where('p3'), t.movement.stuck]).toEqual([[700, 200], null])
+    await t.b.map.undoDraw()
+    expect([t.where('p3'), t.movement.wallById(id)!.ds]).toEqual([stopped, 0])
+    expect(stopped).not.toEqual([700, 200]); expect(was).toEqual([300, 200])
+  })
+  it('走不到停下时身子不压墙：斜墙、不吸附也一样；窄缝里照样停得下', async () => {
+    const line = [560, 0, 640, 1000], t = await table([wall('w', line)])
+    await t.place()
+    const off = (p: { x: number; y: number }, c: number[]): number => { const dx = c[2]! - c[0]!, dy = c[3]! - c[1]!; return Math.abs((p.x - c[0]!) * dy - (p.y - c[1]!) * dx) / Math.hypot(dx, dy) }
+    for (const snap of [true, false]) for (const y of [50, 250, 450, 700, 950]) {
+      const end = t.movement.plan(t.idOf('p3'), [{ x: 950, y }], { tactical: true, snap })!
+      expect(end.by).not.toBeNull()
+      expect(off(end.path.at(-1)!, line)).toBeGreaterThan(45)
+    }
+    const slot = await table([wall('a', [0, 220, 900, 220]), wall('b', [0, 280, 900, 280]), wall('c', [700, 220, 700, 280])])
+    await slot.place()
+    const tight = slot.movement.plan(slot.idOf('p3'), [{ x: 950, y: 250 }], { tactical: true, snap: false })!
+    expect(tight.path.at(-1)!.x).toBeGreaterThan(550)
+  })
   it('被几面墙紧紧围住：走不动时给 [直接过去]，点了能动', async () => {
     const t = await table([wall('n', [200, 230, 300, 230]), wall('s', [200, 270, 300, 270]), wall('w', [230, 200, 230, 300]), wall('e', [270, 200, 270, 300])])
     await t.place()
@@ -139,7 +169,8 @@ describe('自动跟随', () => {
     t.movement.follow = true
     await t.movement.teleport([{ id: t.idOf('p1'), at: { x: 650, y: 250 } }])
     await go(t, 'p1', [{ x: 1250, y: 250 }])
-    expect(t.movement.stuck!.actions.map((x) => x.label)).toEqual(['直接过去', '叫过来'])
+    expect(t.movement.stuck!.actions.map((x) => x.label)).toEqual(['直接过去', '叫回 2 名队员'])
+    expect(t.movement.stuck!.actions.map((x) => x.ghosts!.length)).toEqual([1, 2])
   })
   it('跟不上的停在墙前，给 [叫过来]', async () => {
     const t = await table([wall('door', [500, 0, 500, 1000], { door: 1, ds: 1 })])

@@ -1,6 +1,7 @@
-// 灯光颜色层（单元 3C §10）：引擎的灯图减掉白的那份，剩下的颜色用「颜色减淡」叠在明暗上面。和光影层共用一块显卡画布：
-//   按一半尺寸画到它左上角、整块交给自己的画布（放大一倍、多的裁掉），再让光影层画。灯图、镜头没变就不重画，不读回像素。自己出错只丢颜色。
-import { Container, Geometry, GlProgram, Mesh, Shader, type Texture, type WebGLRenderer } from 'pixi.js'
+// 灯光颜色层（单元 3C §10）：引擎的灯图减掉白的那份，剩下的颜色用「颜色减淡」叠在明暗上面。
+//   颜色只跟灯和墙有关，和镜头、火光跳动无关：整张图按灯图的精细度画一次、读回来放进自己的画布，之后只跟着地图平移缩放（样式变换）。
+//   不许每帧从显卡画布抄图或转位图：抄图在 Safari 内核里会拿到旧画面（闪出 2 倍大的灯光），整屏转位图每秒几百 MB。自己出错只丢颜色。
+import { Container, Geometry, GlProgram, Mesh, RenderTexture, Shader, type WebGLRenderer } from 'pixi.js'
 import { LIGHT_CEILING } from '../../../core/map/vendor/atlas-lighting/app/lighting/lightingConstants'
 import type { LightingEngine } from '../../../core/map/vendor/atlas-lighting/app/pixi/lighting/engine/LightingEngine'
 import type { Screen } from './stage'
@@ -21,42 +22,49 @@ void main() {
   finalColor = vec4(toSrgb(clamp(l.rgb - min(l.r, min(l.g, l.b)), 0.0, 1.0)) * ${STRENGTH.toFixed(4)}, 1.0);
 }`
 
+/** 最长边最多这么多像素：灯图本身不比这细多少，一次读回几 MB。 */
+const MAX_SIDE = 1536
+
 export function lightTint(renderer: WebGLRenderer, engine: LightingEngine) {
-  const box = document.createElement('div'), canvas = document.createElement('canvas'), ctx = canvas.getContext('bitmaprenderer')
+  const box = document.createElement('div'), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d')
   box.className = 'mn-light-tint'; box.dataset.testid = 'map-light-tint'
   box.style.cssText = 'inset:0;overflow:hidden;pointer-events:none;mix-blend-mode:color-dodge;display:none'
-  canvas.style.cssText = 'position:absolute;left:0;top:0;width:200%;height:200%'
+  canvas.style.cssText = 'position:absolute;left:0;top:0;transform-origin:0 0'
   box.append(canvas)
-  const root = new Container(), gpu = renderer.canvas instanceof HTMLCanvasElement ? null : renderer.canvas as unknown as OffscreenCanvas
-  let mesh: Mesh<Geometry, Shader> | null = null, of: Texture | null = null, drawn = '', version = 0, broken = false
-  const drop = (): void => { if (!mesh) return; root.removeChildren(); mesh.shader?.destroy(); mesh.geometry.destroy(); mesh.destroy(); mesh = null; of = null }
-  const hide = (): void => { box.style.display = 'none'; drawn = '' }
+  /** 画布一个像素是地图上多大。 */
+  let texel = 0, broken = false, last: Screen | null = null
+  const hide = (): void => { box.style.display = 'none'; texel = 0 }
+  const place = (screen: Screen): void => {
+    last = screen
+    if (texel) canvas.style.transform = `translate(${screen.ox}px, ${screen.oy}px) scale(${screen.k * texel})`
+  }
   return {
-    box, hide,
-    /** 灯图的内容变了（换了场景、灯闪了一下）：下次重画。 */
-    changed(): void { version++ },
-    /** 在光影层画之前调。 */
-    draw(screen: Screen, wanted: boolean): void {
-      const map = wanted && !broken && ctx && gpu ? engine.lightMap : null
-      if (!map) { hide(); if (!wanted) drop(); return }
-      const key = `${screen.ox},${screen.oy},${screen.k},${screen.w},${screen.h},${renderer.resolution},${version}`
-      if (key === drawn && of === map.texture) return
+    box, hide, place,
+    /** 灯、墙变了：整张图重画一次。wanted = 这张图有彩色的灯。 */
+    redraw(wanted: boolean): void {
+      const map = wanted && !broken && ctx ? engine.lightMap : null
+      if (!map) { hide(); return }
+      const [w, h] = map.world, shrink = Math.min(1, map.texture.source.pixelWidth / w, MAX_SIDE / Math.max(w, h))
+      const width = Math.max(1, Math.round(w * shrink)), height = Math.max(1, Math.round(h * shrink))
+      let target: RenderTexture | null = null, mesh: Mesh<Geometry, Shader> | null = null
+      const root = new Container()
       try {
-        if (of !== map.texture) {
-          drop(); of = map.texture
-          const [w, h] = map.world
-          mesh = new Mesh({
-            geometry: new Geometry({ attributes: { aPosition: [0, 0, w, 0, w, h, 0, h] }, indexBuffer: [0, 1, 2, 0, 2, 3] }),
-            shader: new Shader({ glProgram: GlProgram.from({ vertex: VERTEX, fragment: FRAGMENT }), resources: { uLightMap: map.texture.source, u: { uLightWorld: { value: new Float32Array(map.world), type: 'vec2<f32>' } } } }),
-          })
-          root.addChild(mesh)
-        }
-        root.position.set(screen.ox / 2, screen.oy / 2); root.scale.set(screen.k / 2)
-        renderer.render(root)
-        ctx!.transferFromImageBitmap(gpu!.transferToImageBitmap()) // 交出去以后画布就是空的，明暗不会沾上颜色
-        box.style.display = ''; drawn = key
-      } catch (e) { broken = true; hide(); console.warn('[trpg-assistant] 灯光颜色层画不出，只丢颜色', e) }
+        mesh = new Mesh({
+          geometry: new Geometry({ attributes: { aPosition: [0, 0, w, 0, w, h, 0, h] }, indexBuffer: [0, 1, 2, 0, 2, 3] }),
+          shader: new Shader({ glProgram: GlProgram.from({ vertex: VERTEX, fragment: FRAGMENT }), resources: { uLightMap: map.texture.source, u: { uLightWorld: { value: new Float32Array(map.world), type: 'vec2<f32>' } } } }),
+        })
+        root.addChild(mesh); root.scale.set(width / w, height / h)
+        target = RenderTexture.create({ width, height, resolution: 1 })
+        renderer.render({ container: root, target, clear: true })
+        const { pixels } = renderer.texture.getPixels(target)
+        if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height }
+        ctx!.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer, pixels.byteOffset, width * height * 4), width, height), 0, 0)
+        texel = w / width; box.style.display = ''
+        if (last) place(last)
+      } catch (e) { broken = true; hide(); console.warn('[trpg-assistant] 灯光颜色层画不出，只丢颜色', e) } finally {
+        root.removeChildren(); mesh?.shader?.destroy(); mesh?.geometry.destroy(); mesh?.destroy(); root.destroy(); target?.destroy(true)
+      }
     },
-    destroy(): void { drop(); root.destroy(); ctx?.transferFromImageBitmap(null); box.remove() },
+    destroy(): void { canvas.width = canvas.height = 0; box.remove() },
   }
 }

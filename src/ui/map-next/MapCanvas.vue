@@ -10,6 +10,7 @@ import type { LevelData, SceneData } from '../../core/map/data'
 import { useAppStore } from '../../stores/app'
 import { useMapStore } from '../../stores/map'
 import { useToastStore } from '../../stores/toast'
+import { useUiStore } from '../../stores/ui'
 import Icon from '../kit/Icon.vue'
 import { openAddMap } from './add-map'
 import { useBase, type Phase } from './canvas/base'
@@ -22,7 +23,7 @@ import { rulerLayer } from './canvas/ruler-layer'
 import { terrainLayer } from './canvas/terrain-layer'
 import { scenePins, stackedTiles, underLayer, type SceneTilesLayer } from './canvas/scene-layer'
 import { objectLayer, type ObjectLayer } from './canvas/object-layer'
-import { hitObjects, tileLayerList, underPictures } from '../../core/map/scene-view'
+import { hitObjects, sameLighting, tileLayerList, underPictures, type SceneLightingFacts } from '../../core/map/scene-view'
 import { cardKeys, hitsAt } from './canvas/hits'
 import { selectLayer } from './canvas/select-layer'
 import { createStage, type Pointer, type Screen, type Stage } from './canvas/stage'
@@ -43,7 +44,7 @@ import { colorMap, type Extent } from './vector'
 
 const props = defineProps<{ scene: SceneData; level: LevelData }>()
 const emit = defineEmits<{ zoom: [state: { factor: number; canIn: boolean; canOut: boolean }]; phase: [p: Phase] }>()
-const map = useMapStore(), app = useAppStore(), nav = useMapNav(), tools = useMapTools(), toast = useToastStore()
+const map = useMapStore(), ui = useUiStore(), app = useAppStore(), nav = useMapNav(), tools = useMapTools(), toast = useToastStore()
 const picks = usePickOnMap()
 const host = ref<HTMLElement | null>(null), rootEl = ref<HTMLElement | null>(null), tip = ref<{ x: number; y: number; text: string } | null>(null)
 const phase = ref<Phase>('loading'), iconTick = ref(0)
@@ -108,8 +109,11 @@ const quietLayers = (): ReadonlySet<string> => new Set(baseOf(props.level).kind 
 function drawFeatures(): void { feats?.draw(map.featureItems, colorMap(map.sceneLayers), { w: props.scene.width ?? 0, h: props.scene.height ?? 0 }, quietLayers()); labels?.refresh() }
 function draw(): void { syncUnder(); syncTiles(); syncPins(); drawFeatures(); drawObjects(); syncLight() }
 /** 光影层：这一层要叠光、开着、这台设备画得出来才有。画布和引擎按需加载，晚到的结果作废。 */
-let light: LightLayer | null = null, lightLevel: LightQuality | null = null, lightSig = '', lightSeq = 0
-function dropLight(): void { lightSeq++; light?.destroy(); light = null; lightLevel = null; lightSig = '' }
+let light: LightLayer | null = null, lightLevel: LightQuality | null = null, lightSig = '', lightFacts: SceneLightingFacts | null = null, lightSeq = 0
+/** 看得见地图才跑光影：收起插件窗口、切到别的页就停，回来再接着。 */
+const seen = computed(() => ui.windowOpen && ui.page === 'map')
+watch(seen, (on) => light?.run(on))
+function dropLight(): void { lightSeq++; light?.destroy(); light = null; lightLevel = null; lightSig = ''; lightFacts = null }
 /** 撑不住：降一档再来；流畅也不行就没光。用户选的画质不改。 */
 function lightFailed(error: unknown): void {
   console.warn('[trpg-assistant] 光影画不出来', error)
@@ -128,7 +132,7 @@ function syncLight(): void {
   const picture = rootEl.value?.querySelector<HTMLImageElement | HTMLVideoElement>('.mn-basepic') ?? null
   const flicker = level !== 'saver' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const show = { facts, limited, flicker, picture }
-  const sig = `${limited}|${flicker}|${picture?.currentSrc ?? ''}|${JSON.stringify(facts)}`
+  const sig = `${limited}|${flicker}|${picture?.currentSrc ?? ''}`
   if (lightLevel !== level) {
     dropLight()
     lightLevel = level
@@ -136,7 +140,7 @@ function syncLight(): void {
     void import('./canvas/light-layer').then((m) => m.lightLayer(at, level, (e) => { if (mine === lightSeq) lightFailed(e) }, () => mine === lightSeq)).then((made) => {
       if (!made) return
       if (mine !== lightSeq) { made.destroy(); return }
-      light = made; lightSig = ''; syncLight()
+      light = made; lightSig = ''; lightFacts = null; made.run(seen.value); syncLight()
     }).catch((e) => {
       if (mine !== lightSeq) return
       // 设备本身画不了：直接灰，不降档、不弹提示
@@ -144,8 +148,8 @@ function syncLight(): void {
     })
     return
   }
-  if (!light || sig === lightSig) return
-  lightSig = sig
+  if (!light || (sig === lightSig && sameLighting(facts, lightFacts))) return
+  lightSig = sig; lightFacts = facts
   light.show(show)
 }
 /** 场景里的贴图地址：只认本机存下的和网页链接；原来指着别处世界里的文件 = 读不到。 */
@@ -243,13 +247,14 @@ function onHover(e0: unknown): void {
   })
 }
 
+let labelTimer: ReturnType<typeof setTimeout> | undefined
 onMounted(() => {
   if (!host.value || !rootEl.value) return
   const s = stage = createStage(host.value, () => !tools.active), root = rootEl.value
   const f = feats = featureLayer(s, icons, () => labels?.refresh(), (key) => !map.isBehind(key))
   s.onClick((e) => { if (tools.active || map.local?.ui.picking) return false; const [x, y] = e.pixel as [number, number], c = f.at({ x, y }); if (c?.cluster === undefined) return false; f.expand(c.cluster, s.pointOf(e)); return true }) // 数字圆：点一下放大拆开；正在放队伍、测距、画图时不拦，这一下是给它们的
   const l = labels = labelLayer(s, { mode: () => labelMode.value, items: () => map.featureItems, points: () => [...f.points(), ...sourcePins()], blocked, hover: focusKey, selected: () => map.paneOf(map.selected)?.id ?? null,
-    onDraw: (p) => { root.dataset.labels = JSON.stringify(p.map((x) => [x.kind, x.text, Math.round(x.x), Math.round(x.y), ...(x.px ? [x.px, x.color ?? ''] : [])])) } })
+    onDraw: (p) => { clearTimeout(labelTimer); labelTimer = setTimeout(() => { root.dataset.labels = JSON.stringify(p.map((x) => [x.kind, x.text, Math.round(x.x), Math.round(x.y), ...(x.px ? [x.px, x.color ?? ''] : [])])) }, 200) } }) // 走查看字用，停下来才写
   objects = objectLayer(s, { resolve: assetUrl, icons })
   parts.push(objects)
   const p = pins = scenePins(s, { onSelect: (id) => {
@@ -293,7 +298,8 @@ watch(() => map.featureItems, () => {
   if (!base.ownsExtent() && baseOf(props.level).kind !== 'image' && (!viewSet || phase.value === 'unsupported')) { base.applyData(false); return }
   if (viewSet && phase.value !== 'loading') draw()
 })
-watch(() => [map.sceneObjects, pickedObject()], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins(); syncLight() } })
+watch(() => [map.sceneObjects, pickedObject()], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins() } })
+watch(() => map.sceneObjects, () => { if (viewSet) syncLight() }) // 点选不重算光影
 watch(() => [lightPrefs.quality, lightPrefs.on, lightPrefs.baked] as const, ([q], [was]) => { if (q !== was) lightState.lowered = null; if (viewSet) syncLight() })
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())
 watch(() => (map.selected?.kind === 'tile' ? map.selected.id : null), (id) => tiles?.select(id))
@@ -310,7 +316,7 @@ watch(() => map.focus?.n, () => { const f = map.focus; if (stage && f) { touched
 onMounted(() => { nav.cameraGetter = camera })
 onBeforeUnmount(() => {
   if (nav.cameraGetter === camera) nav.cameraGetter = null
-  unhover(); clearTimeout(saveTimer); refits.forEach(clearTimeout)
+  unhover(); clearTimeout(saveTimer); clearTimeout(labelTimer); refits.forEach(clearTimeout)
   for (const p of parts.splice(0)) p.destroy()
   dropLight(); dropTiles(); under?.destroy(); under = null; underSig = ''; base.destroy(); stage?.destroy()
   gone = true

@@ -114,7 +114,7 @@ import { settleLostPeople, type GonePerson } from '../core/map/token-gone'
 import { wearLook, wearMap } from '../core/map/token-wear'
 import { isTrashed, useRosterStore } from './roster'
 import { useMapTokensStore } from './map-tokens'
-import { emptyHistory, groupOf, pushStep, redoStep, rewriteHistory, splitsOf, undoStep, type DrawHistory, type DrawStep, type DrawTarget, mergeLast, type MergeMark } from '../core/map/draw-history'
+import { emptyHistory, groupOf, pushStep, redoStep, rewriteHistory, splitsOf, undoStep, type DrawHistory, type DrawStep, type DrawTarget, joinLast, mergeLast, type MergeMark } from '../core/map/draw-history'
 import { applySplit, isolateLayer, scaleSceneSourceEdits } from '../core/map/content/source-split'
 import { WriteError, unchanged, written, type WriteResult } from '../core/map/write-result'
 import { TrpgError } from '../core/errors'
@@ -2064,6 +2064,8 @@ export const useMapStore = defineStore('map', () => {
     drawHistory.value = mergeLast(drawHistory.value, merging, mark)
     merging = { step: undoMark()!, mark }
   }
+  /** 刚记下的这一步并进 first 那一步，撤销一次一起回去。 */
+  function joinSteps(first: DrawStep | null): void { drawHistory.value = joinLast(drawHistory.value, first) }
   function undoToast(message: string, mark: DrawStep | null, extra: { actions?: ToastAction[] } = {}): boolean {
     const mine = drawHistory.value.past.at(-1)
     if (!mine || mine === mark) return false
@@ -2767,7 +2769,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
+    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, moveToFeature, 
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

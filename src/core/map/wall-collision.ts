@@ -62,3 +62,35 @@ export function sweep(blockers: readonly Blocker[], from: Point, to: Point): { a
 }
 /** 走不走得到（整段直线）。 */
 export const clearTo = (blockers: readonly Blocker[], from: Point, to: Point): boolean => reaches(moveWallsOf(facing(around(blockers, from, to), from).map((b) => b.seg), KEEP_OFF), from, to)
+
+/**
+ * 撞墙后停哪：at = 中心贴着墙的那一点。只看中心会让半个身子压在墙里，所以往回挪到身子不压墙的最近一处。
+ * cells = 附近能吸的格子中心（按远近排好；不吸附就不给），有不压墙的优先用；洞太窄怎么都会压到时，用压得最少的那一处。
+ */
+export function restPoint(blockers: readonly Blocker[], from: Point, at: Point, radius: number, cells: readonly Point[] = []): Point {
+  const reach = radius * 3, near = around(blockers, { x: at.x - reach, y: at.y - reach }, { x: at.x + reach, y: at.y + reach })
+  const room = (p: Point): number => near.reduce((m, b) => Math.min(m, distanceTo(p, b.seg)), Infinity)
+  const need = radius * 0.92, fits = (p: Point): boolean => room(p) >= need && clearTo(blockers, from, p)
+  if (fits(at) && !cells.length) return at
+  const cell = cells.find(fits)
+  if (cell) return cell
+  // 从墙边推开：每次离最近的那面墙退到够远，角落里几面墙轮着推几次
+  const back = Math.hypot(from.x - at.x, from.y - at.y) || 1, tries: Point[] = [at]
+  let p = at
+  for (let i = 0; i < 8; i++) {
+    let wall: Blocker | null = null, d = need
+    for (const b of near) { const x = distanceTo(p, b.seg); if (x < d) { d = x; wall = b } }
+    if (!wall) break
+    const [x0, y0, x1, y1] = wall.seg, dx = x1 - x0, dy = y1 - y0, len = dx * dx + dy * dy, t = len ? Math.max(0, Math.min(1, ((p.x - x0) * dx + (p.y - y0) * dy) / len)) : 0
+    const nx = p.x - x0 - dx * t, ny = p.y - y0 - dy * t, n = Math.hypot(nx, ny), push = need - n + 0.5
+    p = n > 0.01 ? { x: p.x + nx / n * push, y: p.y + ny / n * push } : { x: p.x + (from.x - at.x) / back * push, y: p.y + (from.y - at.y) / back * push }
+    tries.push(p)
+  }
+  // 沿来路退
+  for (let s = radius / 4; s <= Math.min(back, reach); s += radius / 4) tries.push({ x: at.x + (from.x - at.x) * s / back, y: at.y + (from.y - at.y) * s / back })
+  const good = tries.filter(fits).sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))[0]
+  if (good) return good
+  let best = at, most = room(at)
+  for (const q of [...cells, ...tries]) { const r = room(q); if (r > most + 0.5 && clearTo(blockers, from, q)) { best = q; most = r } }
+  return best
+}

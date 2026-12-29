@@ -20,11 +20,13 @@ const scene = (id: string, levels = [L1], extra: Record<string, unknown> = {}) =
 const IDS = ['p1', 'p2', 'p3', 'p4']
 const PARTY = 'party'
 
-async function table(levels = [L1, L2]) {
+async function table(levels = [L1, L2], floors: Record<string, number> = {}) {
   const b = await bench({})
   ;(useAppStore().svc().backend as any).kernelSave = { libraryOf: async () => ({ rule: 'none' }) }
   ;(useAppStore().svc().backend as any).people = { glossary: async () => ({ statuses: [] }), sheet: async () => ({ status: 'complete', result: { flags: {}, effects: [], shellRows: { effects: [] }, system: {} } }), edit: async () => ({ outcome: { status: 'complete' } }) }
-  b.load({ scenes: [scene(A, levels), scene(B)], layers: [], folders: [], journal: [], sources: [], positions: [], groups: [], noteLinks: [], relLinks: [] })
+  const low = scene(A, levels)
+  for (const l of low.levels as any[]) if (floors[l._id] !== undefined) l.elevation = { bottom: floors[l._id], top: floors[l._id]! + 10 }
+  b.load({ scenes: [low, scene(B)], layers: [], folders: [], journal: [], sources: [], positions: [], groups: [], noteLinks: [], relLinks: [] })
   const actors = [...IDS.map((id) => ({ id, name: `名-${id}`, adjustments: {}, doc: { type: 'character' } })), { id: 'n1', name: '守卫', adjustments: { category: 'npc' } }]
   ;(b.data().kernel as any).actors = actors
   const roster = useRosterStore()
@@ -51,6 +53,31 @@ async function twoUpstairs(t: Awaited<ReturnType<typeof table>>) {
   for (const token of t.on(A).slice(2)) await t.tokens.setOfficial(A, token._id, null, { level: L2 })
 }
 const spotOf = (list: any[]) => Object.fromEntries(list.map((x) => [tokenFlags(x).personId, [x.x, x.y, x.level, x.width, x.rotation]]))
+
+describe('换图换层只带离地高度', () => {
+  it('地下室地面 -10 的图来回搬：站着的还是站着，飞 15 尺的还是飞 15 尺', async () => {
+    const t = await table([L1, L2], { [L1]: -10, [L2]: 15 })
+    const high = () => Object.fromEntries(allTokens(t.raw()).map((x) => [tokenFlags(x.token).personId, x.token.elevation]))
+    // 在地下室放下 = 站在 -10
+    await t.tokens.placeTeamAt(PARTY, { x: 500, y: 500 })
+    expect(high()).toEqual({ p1: -10, p2: -10, p3: -10, p4: -10 })
+    await t.tokens.setOfficial(A, t.on(A).find((x) => tokenFlags(x).personId === 'p2')._id, null, { elevation: 5 })
+    expect(await t.tokens.foldTeam(PARTY)).toBe(true)
+    expect(high()).toEqual({ p1: 0, p2: 15, p3: 0, p4: 0 }) // 收着只记离地
+    expect(await t.tokens.unfoldTeam(PARTY)).toBe(true)
+    expect(high()).toEqual({ p1: -10, p2: 5, p3: -10, p4: -10 })
+    t.b.map.open(B); t.b.map.openLevel(L1)
+    await t.tokens.placePerson('p1', { x: 300, y: 300 })
+    expect(high().p1).toBe(0)
+    await t.tokens.placeTeamAt(PARTY, { x: 500, y: 500 })
+    expect(high()).toEqual({ p1: 0, p2: 15, p3: 0, p4: 0 })
+    t.b.map.open(A); t.b.map.openLevel(L2)
+    await t.tokens.placePerson('p2', { x: 300, y: 300 })
+    expect(high().p2).toBe(30)
+    const blank = await t.tokens.placeBlank({ x: 700, y: 300 })
+    expect(t.on(A).find((x) => x._id === blank).elevation).toBe(15)
+  })
+})
 
 describe('队伍的不变量', () => {
   it('放置整队：一人一枚、不重叠；再放一次不会多出来', async () => {

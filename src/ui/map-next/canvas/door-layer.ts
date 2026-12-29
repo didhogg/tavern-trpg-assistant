@@ -17,6 +17,9 @@ export function doorAt(items: readonly ViewItem[], x: number, y: number, k: numb
   return best
 }
 
+/** 画布上现在这一层的点门（走不到时亮着的门用同一套：关着就开，锁着先问）。 */
+export const tapDoor: { current: ((door: ViewItem) => void) | null } = { current: null }
+
 export function doorLayer(stage: Stage): { tap(door: ViewItem): void; close(): void; destroy(): void } {
   const map = useMapStore(), movement = useMapMovementStore()
   let bubble: { remove(): void } | null = null
@@ -40,13 +43,14 @@ export function doorLayer(stage: Stage): { tap(door: ViewItem): void; close(): v
     el.querySelector('button')?.focus({ preventScroll: true })
   }
   const stop = watch(() => [map.current?._id, map.level?._id, map.local?.sight], close)
+  const tap = (door: ViewItem): void => {
+    close()
+    if (door.doorState === 2) ask(door)
+    else void movement.setDoor(door.id, door.doorState === 1 ? 0 : 1)
+  }
+  tapDoor.current = tap
   return {
-    tap(door) {
-      close()
-      if (door.doorState === 2) ask(door)
-      else void movement.setDoor(door.id, door.doorState === 1 ? 0 : 1)
-    },
-    close,
-    destroy() { stop(); close() },
+    tap, close,
+    destroy() { stop(); close(); if (tapDoor.current === tap) tapDoor.current = null },
   }
 }

@@ -17,6 +17,7 @@ import { useSavesStore } from '../../stores/saves'
 import { useToastStore } from '../../stores/toast'
 import { useWarmupStore } from '../../stores/warmup'
 import { shelfFirst } from '../../stores/library-first'
+import { restUntilOpen } from '../../stores/breather'
 import { setSystemCodes } from '../../core/map/note-body'
 import { followNames } from '../map-next/notes/follow-names'
 import { setPillNames } from '../../core/map/note-pill'
@@ -24,6 +25,9 @@ import { pillNames } from '../../core/map/note-pill-edit'
 import { useLibViewStore } from '../../stores/libview'
 import { usePillTextStore } from '../../stores/pill-texts'
 import { systemNotes } from '../../rules/system-modules'
+
+/** 酒馆开机后先等这么久再开始后台预备。 */
+const SETTLE = 6000
 
 /** 图片挪进图片表（core/files/asset-migrate.ts）：有存档后台线程就在那里跑，主线程不卡；失败只记日志，旧数据照常能用。 */
 async function migrateImages(services: Services, scope: AssetScope): Promise<void> {
@@ -78,7 +82,8 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     const ui = useUiStore(pinia)
     const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback
     const mount = (): void => { ui.windowMounted = true }
-    if (ric) ric(mount, { timeout: 3000 }); else setTimeout(mount, 500)
+    // 先让酒馆自己载完聊天和别的扩展；这期间打开窗口就当场画
+    void restUntilOpen(SETTLE).then(() => { if (ric) ric(mount, { timeout: 3000 }); else setTimeout(mount, 500) })
   } catch (error) {
     console.error('[trpg-assistant] 启动失败', error)
     app.bootError = error instanceof Error ? error.message : String(error)
@@ -130,6 +135,8 @@ export async function bootApp(ctx: StContext, pinia: Pinia): Promise<() => void>
     const warm = transition.then(async () => {
       // P7-8 ⑤：窗口停在库页、书架还没读完时，内核开机先等书架（最多 8 秒）
       if (enabled && seq === kernelSeq) await shelfFirst(pinia)
+      // 酒馆刚开的头几秒让给它自己（窗口一打开就不等）
+      if (enabled && seq === kernelSeq) await restUntilOpen(SETTLE)
       if (enabled && seq === kernelSeq) await kernel.session(ownerKey)
     }).catch((error: unknown) => {
       if (seq !== kernelSeq) return

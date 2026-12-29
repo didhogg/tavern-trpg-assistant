@@ -20,18 +20,22 @@ const COLOR = { ...WALL_COLOR, sound: '#6fbf8f', region: '#7fa7d9', pin: '#c9574
 /** 灯标圆牌底色（主题由本插件给）。 */
 const BADGE_BG = 0x262626
 
+// 下到上：区域、绘图、墙线（整层一起画）、门标、灯声、图钉
+const RANK: Record<string, number> = { region: 0, drawing: 1, wall: 2, window: 3, secret: 3, door: 4, sound: 5, light: 6, pin: 7 }
+const rank = (i: ViewItem): number => RANK[i.category] ?? 2
+
 export function marksLayer(stage: Stage, icons: Pick<IconImages, 'canvas'>): ObjectLayer {
   let items: readonly ViewItem[] = [], selected: string | null = null, walls = wallPaint([])
   const glyphs = { closed: new Path2D(DOOR_GLYPH_PATHS.closed), open: new Path2D(DOOR_GLYPH_PATHS.open), locked: new Path2D(/ d="([^"]+)"/.exec(ICONS.lock!)![1]!) }
   const bulbs = { custom: new Path2D(LIGHT_GLYPH_PATHS.custom), darkness: new Path2D(LIGHT_GLYPH_PATHS.darkness) }
+  /** 要画的，已经排好先后：数据变了才重排，平移缩放不重排。 */
+  let ordered: readonly ViewItem[] = []
   const layer = paintLayer('mn-objects', Z.marks, (ctx, s) => {
     const at = (x: number, y: number): [number, number] => [s.ox + x * s.k, s.oy + y * s.k]
     const disc = (x: number, y: number, r: number, fill: string): void => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.stroke() }
     const range = (x: number, y: number, r: number, color: string): void => { if (!(r > 0)) return; ctx.beginPath(); ctx.arc(x, y, r * s.k, 0, Math.PI * 2); ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]); ctx.strokeStyle = color; ctx.stroke(); ctx.setLineDash([]) }
-    // 下到上：区域、绘图、墙线（整层一起画）、门标、灯声、图钉
-    const rank = (i: ViewItem): number => ({ region: 0, drawing: 1, wall: 2, window: 3, secret: 3, door: 4, sound: 5, light: 6, pin: 7 } as Record<string, number>)[i.category] ?? 2
     let drawn = false
-    for (const i of items.filter((x) => x.shape.type === 'segment' || !inWorld(x)).sort((a, b) => rank(a) - rank(b))) {
+    for (const i of ordered) {
       if (!drawn && rank(i) >= 2) { drawn = true; walls(ctx, at, selected) }
       const picked = i.key === selected
       ctx.globalAlpha = i.secret ? 0.55 : 1
@@ -88,7 +92,10 @@ export function marksLayer(stage: Stage, icons: Pick<IconImages, 'canvas'>): Obj
   })
   stage.map.addLayer(layer)
   return {
-    draw(next, pick) { if (next !== items) walls = wallPaint(next); items = next; selected = pick; layer.changed() },
+    draw(next, pick) {
+      if (next !== items) { walls = wallPaint(next); ordered = next.filter((x) => x.shape.type === 'segment' || !inWorld(x)).sort((a, b) => rank(a) - rank(b)) }
+      items = next; selected = pick; layer.changed()
+    },
     destroy() { stage.map.removeLayer(layer) },
   }
 }

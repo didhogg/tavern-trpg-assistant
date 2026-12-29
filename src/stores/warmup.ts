@@ -17,6 +17,7 @@ import { useRosterStore } from './roster'
 import { useUiStore } from './ui'
 import { loadAllHits } from '../ui/libview/search-data'
 import { leaveLibraryFirst } from './library-first'
+import { breathe } from './breather'
 
 export const useWarmupStore = defineStore('warmup', () => {
   const app = useAppStore()
@@ -32,6 +33,7 @@ export const useWarmupStore = defineStore('warmup', () => {
   const idle = async (): Promise<void> => {
     const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback
     await new Promise<void>((resolve) => (ric ? ric(() => resolve(), { timeout: 500 }) : setTimeout(resolve, 30)))
+    await breathe()
     await roster.whenIdle()
   }
 

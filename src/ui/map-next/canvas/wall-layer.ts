@@ -2,7 +2,6 @@
 //   这里另外只画选中的亮边、圆点、⊕ 和拖着的预览。手势在 wall-edit.ts。
 import { effectScope, watch } from 'vue'
 import { useMapStore } from '../../../stores/map'
-import { useMapMovementStore } from '../../../stores/map-movement'
 import type { Pt } from '../../../core/map/wall-edits'
 import { useMapTools } from '../tools'
 import { useWallSelect } from '../wall-select'
@@ -13,7 +12,7 @@ import { plusAt } from './wall-edit'
 const ACCENT = '#8A3529'
 
 export function wallLayer(stage: Stage): { destroy(): void } {
-  const map = useMapStore(), movement = useMapMovementStore(), tools = useMapTools(), pick = useWallSelect(), scope = effectScope()
+  const map = useMapStore(), tools = useMapTools(), pick = useWallSelect(), scope = effectScope()
   const selecting = (): boolean => tools.active === 'draw' && tools.dMode === 'select'
   let shown: readonly unknown[] = [], paint = wallPaint([])
   const layer = paintLayer('mn-walls', Z.tools, (ctx, s) => {
@@ -52,6 +51,6 @@ export function wallLayer(stage: Stage): { destroy(): void } {
     }
   })
   stage.map.addLayer(layer)
-  scope.run(() => watch(() => [tools.active, tools.dMode, tools.showWalls, map.sceneObjects.items, map.current, movement.walls(), pick.walls, pick.dot, pick.cut, pick.preview, map.local?.sight], () => layer.changed(), { flush: 'post' }))
+  scope.run(() => watch(() => [tools.active, tools.dMode, tools.showWalls, map.sceneObjects.items, map.current, pick.walls, pick.dot, pick.cut, pick.preview, map.local?.sight], () => layer.changed(), { flush: 'post' }))
   return { destroy() { scope.stop(); stage.map.removeLayer(layer) } }
 }

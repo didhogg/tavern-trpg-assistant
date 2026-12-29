@@ -16,6 +16,16 @@ import type { EntryRef } from '../../library/scopes'
 import { kernelInput } from './input'
 import { kernelEntryOf } from './entry'
 
+/** 后台换一条歇几倍的时间。 */
+const REST = 3
+/** 歇一会儿；取消了马上醒。 */
+const rest = (ms: number, signal?: AbortSignal): Promise<void> => new Promise((done) => {
+  if (signal?.aborted) { done(); return }
+  const end = (): void => { clearTimeout(timer); signal?.removeEventListener('abort', end); done() }
+  const timer = setTimeout(end, ms)
+  signal?.addEventListener('abort', end)
+})
+
 /** full：装 / 更新资料后的完整换算；changed：改自制 / 房规后的后台补换算（只看自制和带备选的条目）。 */
 export type PrecomputeMode = 'full' | 'changed'
 
@@ -156,6 +166,7 @@ export class KernelPrecompute {
         const state = await cache.state(key)
         // 完整换算（装 / 更新资料时）照样重试记过的失败（可能是偶发的）；后台补换算跳过
         if (state === 'done' || (state === 'failed' && mode === 'changed')) { if (state === 'failed') knownFailed++; else cached++; done++; if (done % 50 === 0) onProgress?.({ stage: 'convert', done, total, item: row.prop }); continue }
+        const began = performance.now()
         try {
           const result = await (await kernel()).call('importForBuild', row.prop, row.entry)
           if (result.status !== 'complete' || !result.result) throw Error(result.error ?? `换算状态：${result.status}`)
@@ -165,6 +176,8 @@ export class KernelPrecompute {
           failed.push({ prop: row.prop, name: row.name, error: msg(e) })
           await cache.putFailed(key, msg(e), scope)
         }
+        // 后台补换算只是提前准备（没换好的用到时现场换）：算一条歇三倍的时间，不占满界面
+        if (mode === 'changed') await rest((performance.now() - began) * REST, signal)
         done++
         if (done % 10 === 0) onProgress?.({ stage: 'convert', done, total, item: row.prop })
       }

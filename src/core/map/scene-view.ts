@@ -159,6 +159,17 @@ export interface SceneLightingFacts {
   zones: Array<{ polygons: Polygons; mode: number; modifier: number }>
 }
 
+/** 两次的光影事实一不一样：先比是不是同一份原件，不是才比这一件的内容，不把整张图写成文字来比。 */
+export function sameLighting(a: SceneLightingFacts, b: SceneLightingFacts | null): boolean {
+  if (a === b) return true
+  if (!b || a.walls.length !== b.walls.length || a.lights.length !== b.lights.length) return false
+  const text = JSON.stringify, head = ({ walls: _w, lights: _l, ...rest }: SceneLightingFacts): string => text(rest)
+  if (head(a) !== head(b)) return false
+  const doc = (x: Row, y: Row): boolean => x === y || text(x) === text(y)
+  return a.walls.every((w, i) => { const o = b.walls[i]!; return w.id === o.id && w.c.every((n, j) => n === o.c[j]) && doc(w.doc, o.doc) })
+    && a.lights.every((l, i) => { const o = b.lights[i]!; return l.id === o.id && l.x === o.x && l.y === o.y && doc(l.doc, o.doc) })
+}
+
 /** 官方 angle = 0 是关灯。 */
 const switchedOff = (l: Row): boolean => l.hidden === true || (isRow(l.config) && l.config.angle === 0)
 

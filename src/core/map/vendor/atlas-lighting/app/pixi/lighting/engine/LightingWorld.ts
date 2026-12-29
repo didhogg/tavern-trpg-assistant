@@ -226,6 +226,11 @@ export class LightingWorld {
     this.fields.trim();
   }
 
+  /** （本插件加）灯块还没画完：灯图还会变。火光跳动不算。 */
+  building(): boolean {
+    return this.tiles.busy();
+  }
+
   /** Tiles or bounce still to build, or animated lights: keep calling `animate`. */
   busy(): boolean {
     return (!!this.cascades && (this.bounceDirty || this.cascades.building)) || this.animated() || this.tiles.busy();

@@ -17,6 +17,8 @@ import { drawOrder, piles } from '../../../core/map/token-stack'
 import { createApp, type App } from 'vue'
 import { getActivePinia } from 'pinia'
 import PileCard from '../token/PileCard.vue'
+import TokenFace from '../token/TokenFace.vue'
+import { tapDoor } from './door-layer'
 import { armed, stageNow } from '../token/placing'
 import { pinned, type Stage } from './stage'
 import { dragKeys, heightOpen, pathPick, rulerOf, rulers } from '../token/ruler'
@@ -31,18 +33,41 @@ const rectOf = (i: ViewItem): Rect => i.shape as Rect
 export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void } {
   const movement = useMapMovementStore(), toast = useToastStore()
   const map = useMapStore(), tools = useMapTools(), tokens = useMapTokensStore(), picks = usePickOnMap(), scope = effectScope()
-  const shown = (): ViewItem[] => map.sceneObjects.paint.filter((i) => i.collection === 'tokens' && i.shape.type === 'rect')
+  let paintOf: unknown = null, tokensOf: ViewItem[] = []
+  /** 画着的棋子：数据没变就用上次挑好的。 */
+  const shown = (): ViewItem[] => { const all = map.sceneObjects.paint; if (all !== paintOf) { paintOf = all; tokensOf = all.filter((i) => i.collection === 'tokens' && i.shape.type === 'rect') } return tokensOf }
   const busy = (): boolean => !!tools.active || tools.placing || !!map.local?.ui.picking || picks.on.value || !!map.guide?.pick
   const selectedKey = (): string | null => (map.pickedThing?.startsWith('tokens:') ? map.pickedThing : null)
 
   // ───────── 选中和指着的装饰 ─────────
-  const marks = new Map<string, { el: HTMLElement; at: ReturnType<typeof pinned> }>()
+  const marks = new Map<string, { el: HTMLElement; at: ReturnType<typeof pinned>; box: Rect; turn: HTMLElement | null; facing: number }>()
   /** 拖或转的过程中只预览：这一枚画在哪、转到几度。 */
   let preview: { key: string; x: number; y: number; rotation: number; facing?: number } | null = null
   /** 整批拖的位移。 */
   let shift: { dx: number; dy: number } | null = null
   /** 按住拖着的那一枚。 */
   let dragged: string | null = null
+  /** 平移缩放时看这个：画面里有哪几枚、哪几枚小到不写角标。没变就只改大小，不重算叠放、不重写文字。 */
+  function viewKey(): string {
+    const a = stage.fromScreen({ x: 0, y: 0 }), b = stage.fromScreen({ x: root.clientWidth, y: root.clientHeight }), k = 2 ** stage.zoom()
+    let key = ''
+    for (const i of shown()) { const r = rectOf(i); if (r.x + r.width >= a.x && r.x <= b.x && r.y + r.height >= a.y && r.y <= b.y) key += `${i.key}${Math.min(r.width, r.height) * k < 32 ? '-' : ''}|` }
+    return key
+  }
+  let seenKey = '', seenZoom = NaN
+  function moved(): void {
+    if (viewKey() !== seenKey) { sync(); return }
+    const zoom = stage.zoom()
+    if (zoom === seenZoom) return
+    seenZoom = zoom
+    const k = 2 ** zoom
+    for (const m of marks.values()) {
+      const w = m.box.width * k, h = m.box.height * k
+      m.el.style.width = `${w}px`; m.el.style.height = `${h}px`
+      m.el.style.setProperty('--px', `${Math.min(w, h, 120)}px`)
+      if (m.turn) { const at = facingPoint({ x: w / 2, y: h / 2 }, m.facing, Math.min(w, h) / 2 + 11); m.turn.style.left = `${at.x}px`; m.turn.style.top = `${at.y}px` }
+    }
+  }
   const stackItems = (): Array<ViewItem & Rect> => drawOrder(shown(), onTop.value).map((i) => ({ ...i, ...rectOf(i) }))
   function box(i: ViewItem): Rect {
     const r = rectOf(i)
@@ -50,6 +75,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     return preview?.key === i.key ? { ...r, x: preview.x, y: preview.y, rotation: preview.rotation } : r
   }
   function sync(): void {
+    seenKey = viewKey(); seenZoom = stage.zoom()
     raise([...tokens.multi.map((id) => `tokens:${id}`), ...[selectedKey(), dragged].filter((k): k is string => !!k)].filter((k, i, all) => all.lastIndexOf(k) === i))
     // 叠着的那几堆：数字写在最上面那一枚左上角
     const heaps = new Map(piles(stackItems()).map((p) => [p.at(-1)!.key, p.map((i) => i.key)]))
@@ -72,7 +98,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
         const el = document.createElement('div')
         el.className = 'mn-tok'
         el.innerHTML = '<span class="mn-tok__ring"></span><span class="mn-tok__name"></span><span class="mn-tok__hp"><i></i><b></b></span>'
-        m = { el, at: pinned(stage, el, { x: r.x, y: r.y }, [0, 0]) }
+        m = { el, at: pinned(stage, el, { x: r.x, y: r.y }, [0, 0]), box: r, turn: null, facing: 0 }
         // 装饰层不接事件：点和拖都落到下面的画布上
         ;(el.parentElement ?? el).style.pointerEvents = 'none'
         marks.set(key, m)
@@ -121,6 +147,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
         read.textContent = `${Math.round(facing)}°`; read.hidden = preview?.key !== key || preview.facing === undefined
       }
       // 箭头在下方时名字和血条让开
+      m.box = r; m.turn = turn; m.facing = facing
       m.el.classList.toggle('is-arrow-below', !!turn && (facing <= 45 || facing >= 315))
     }
   }
@@ -300,38 +327,56 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     return true
   })
 
-  // ───────── 走不到：棋子旁边的小条 ─────────
-  let bubble: HTMLElement | null = null
-  function placeBubble(): void {
-    const s = movement.stuck
-    if (!bubble || !s) return
-    const at = stage.toScreen(s.at), half = s.half * 2 ** stage.zoom(), w = bubble.offsetWidth, h = bubble.offsetHeight
-    // 默认在棋子上方；顶上放不下就放下面（让开名字）
-    const above = at.y - half - 8 - h
-    bubble.style.left = `${Math.max(4, Math.min(at.x - w / 2, root.clientWidth - w - 4))}px`
-    bubble.style.top = `${above >= 4 ? above : at.y + half + 30}px`
+  // ───────── 走不到：想去的地方留个影子，挡路的门亮一圈 ─────────
+  const exits: Array<{ el: HTMLElement; pin: ReturnType<typeof pinned>; w: number; h: number; app?: App }> = []
+  /** 影子在屏幕上至少这么大：地图缩得很小也看得见、点得到。 */
+  const GHOST_MIN = 32
+  function fitExits(): void {
+    const k = 2 ** stage.zoom()
+    for (const x of exits) {
+      // 门的亮圈（没有高）：套住门，最小 22、最大 38，地图缩小时不盖住旁边的棋子
+      const w = x.h ? Math.max(GHOST_MIN, x.w * k) : Math.max(22, Math.min(38, x.w * k + 8)), h = x.h ? Math.max(GHOST_MIN, x.h * k) : w
+      x.el.style.width = `${w}px`; x.el.style.height = `${h}px`; x.el.style.margin = `${-h / 2}px 0 0 ${-w / 2}px`
+    }
+  }
+  /** 压着图上的棋子时：停下的那几枚照样拖得动，别的棋子让影子和门先接。 */
+  function onTap(el: HTMLElement, run: () => void): void {
+    let through = false
+    el.addEventListener('pointerdown', (e) => { const hit = tokenAt(e); through = !!hit && !!movement.stuck?.moved.includes(hit.id); if (!through) e.stopPropagation() })
+    el.addEventListener('click', () => { if (!through) run(); through = false })
   }
   function syncStuck(): void {
-    bubble?.remove(); bubble = null
-    const s = movement.stuck
-    if (!s) return
-    bubble = document.createElement('div'); bubble.className = 'mn-stuck'; bubble.dataset.testid = 'map-token-stuck'
-    bubble.setAttribute('role', 'group'); bubble.setAttribute('aria-label', s.text); bubble.title = s.text
-    for (const a of s.actions) {
-      const b = document.createElement('button')
-      b.type = 'button'; b.className = 'trpg-btn trpg-btn--small'; b.textContent = a.label
-      b.addEventListener('click', a.run)
-      bubble.append(b)
+    for (const x of exits.splice(0)) { x.app?.unmount(); x.pin.remove() }
+    for (const a of movement.stuck?.actions ?? []) {
+      const button = (className: string, testid: string, label: string): HTMLButtonElement => {
+        const el = document.createElement('button')
+        el.type = 'button'; el.className = className; el.dataset.testid = testid; el.title = label; el.setAttribute('aria-label', label)
+        return el
+      }
+      const doorNow = (): ViewItem | undefined => map.sceneObjects.items.find((i) => i.key === `walls:${a.door}`)
+      const gate = a.door ? doorNow()?.shape : null
+      if (gate?.type === 'segment') {
+        const at = { x: (gate.c[0] + gate.c[2]) / 2, y: (gate.c[1] + gate.c[3]) / 2 }
+        const el = button('mn-exit-door', 'map-exit-door', a.label === '开门' ? '这扇门挡着，点它开门' : '这扇门锁着，点它解锁')
+        // 和平时点门同一套：关着就开，锁着先问
+        onTap(el, () => { const door = doorNow(); if (door) tapDoor.current?.(door) })
+        exits.push({ el, pin: pinned(stage, el, at, [0, 0]), w: Math.hypot(gate.c[2] - gate.c[0], gate.c[3] - gate.c[1]), h: 0 })
+      }
+      for (const [i, g] of (a.ghosts ?? []).entries()) {
+        const el = button('mn-exit-ghost', 'map-exit-ghost', `${g.name}：${a.label}`), face = document.createElement('span'), text = document.createElement('span')
+        face.className = 'mn-exit-ghost__face'; text.className = 'mn-exit-ghost__text'; text.textContent = a.label
+        if (i) text.dataset.quiet = '' // 几个人一起的只在第一个影子上写字，别的移上去才写
+        el.append(face, text)
+        onTap(el, a.run)
+        const app = g.looks[0] ? createApp(TokenFace, { look: g.looks[0], big: true }) : undefined
+        app?.use(getActivePinia()!); app?.mount(face)
+        exits.push({ el, pin: pinned(stage, el, g.to, [0, 0]), w: g.width, h: g.height, ...(app ? { app } : {}) })
+      }
     }
-    const close = document.createElement('button')
-    close.type = 'button'; close.className = 'trpg-icon-btn'; close.setAttribute('aria-label', '关闭'); close.dataset.testid = 'map-token-stuck-close'; close.textContent = '×'
-    close.addEventListener('click', () => movement.unstick())
-    bubble.append(close)
-    root.append(bubble)
-    placeBubble()
+    fitExits()
   }
-  /** 点别处、再拖、按 Esc：小条收掉。 */
-  const awayFromStuck = (e: Event): void => { if (bubble && !e.composedPath().includes(bubble)) movement.unstick() }
+  /** 点别处、再拖、按 Esc：影子收掉。 */
+  const awayFromStuck = (e: Event): void => { if (movement.stuck && !e.composedPath().some((n) => exits.some((x) => x.el === n) || (n instanceof Element && n.classList.contains('mn-door-bubble')))) movement.unstick() }
   const escStuck = (e: KeyboardEvent): void => { if (e.key === 'Escape' && movement.stuck) { e.stopPropagation(); e.preventDefault(); movement.unstick() } }
   window.addEventListener('pointerdown', awayFromStuck, true); window.addEventListener('keydown', escStuck, true)
 
@@ -342,7 +387,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   }
   const onDown = (e: PointerEvent): void => {
     if (e.button > 0 || e.shiftKey || tools.spaceDown || map.readOnly || busy() || pathPick.value || !map.current) return
-    if ((e.target as HTMLElement).closest?.('.mn-tok__turn, .ol-overlay-container button:not(.mn-tok__alt, .mn-tok__count)')) return
+    if ((e.target as HTMLElement).closest?.('.mn-tok__turn, .ol-overlay-container button:not(.mn-tok__alt, .mn-tok__count, .mn-exit-ghost, .mn-exit-door)')) return
     const p = stage.fromScreen(stage.rel(e)), hit = tokenAt(e)
     if (!hit) return
     const r = rectOf(hit)
@@ -458,7 +503,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   window.addEventListener('keydown', onEsc, true)
 
   stage.host.addEventListener('pointerdown', onDown)
-  const off = stage.onMove(() => { sync(); placeBubble() })
+  const off = stage.onMove(() => { moved(); fitExits() })
   scope.run(() => {
     watch(armed, syncBanner, { immediate: true })
     watch(pathPick, syncPick)
@@ -475,7 +520,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   })
   root.dataset.tokens = ''
   return { destroy() {
-    stop?.(); scope.stop(); off(); offClick(); offPick(); banner?.remove(); strip?.remove(); pathPick.value = null; rulers.value = []; window.removeEventListener('pointerdown', awayFromStuck, true); window.removeEventListener('pointerdown', awayFromPile, true); window.removeEventListener('keydown', escPile, true); closePile(); window.removeEventListener('keydown', escStuck, true); bubble?.remove()
+    stop?.(); scope.stop(); off(); offClick(); offPick(); banner?.remove(); strip?.remove(); pathPick.value = null; rulers.value = []; window.removeEventListener('pointerdown', awayFromStuck, true); window.removeEventListener('pointerdown', awayFromPile, true); window.removeEventListener('keydown', escPile, true); closePile(); window.removeEventListener('keydown', escStuck, true); for (const x of exits.splice(0)) { x.app?.unmount(); x.pin.remove() }
       window.removeEventListener('keydown', onEsc, true); stage.host.removeEventListener('pointerdown', onDown)
     if (stageNow.value === stage) stageNow.value = null
     for (const m of marks.values()) m.at.remove()

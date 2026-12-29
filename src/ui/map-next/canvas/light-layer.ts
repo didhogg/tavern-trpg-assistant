@@ -10,7 +10,7 @@ import { lightTint } from './light-tint'
 import { domLayer, Z, type Screen, type Stage } from './stage'
 
 export interface LightShow { facts: SceneLightingFacts; limited: boolean; flicker: boolean; /** 底图，只拿来算反光。 */ picture: HTMLImageElement | HTMLVideoElement | null }
-export interface LightLayer { show(next: LightShow): void; destroy(): void }
+export interface LightLayer { show(next: LightShow): void; /** 看不见的时候停下（收起窗口、切到别的页），看得见再接着。 */ run(on: boolean): void; destroy(): void }
 
 const ALBEDO_SIDE = 1024
 
@@ -32,12 +32,11 @@ function albedoOf(picture: HTMLImageElement | HTMLVideoElement | null): Texture 
 export const NO_DEVICE = 'LightDeviceError'
 
 /** 整页只建一个显卡画布反复用：建了又拆，WebKit 回收前照样算进上限，会挤掉页面上别人的画面。引擎和贴图每次照样释放。 */
-let shared: Promise<{ canvas: HTMLCanvasElement | OffscreenCanvas; renderer: Renderer }> | null = null
+let shared: Promise<{ canvas: HTMLCanvasElement; renderer: Renderer }> | null = null
 function device(): NonNullable<typeof shared> {
   return (shared ??= (async () => {
-    // 画完整块交出去显示（transferToImageBitmap），不从显卡画布往外抄：Safari 内核抄图有时抄到旧画面，灯光颜色会错成 2 倍大的明暗
-    const canvas = typeof OffscreenCanvas === 'function' && new OffscreenCanvas(1, 1).getContext('webgl2') ? new OffscreenCanvas(1, 1) : document.createElement('canvas')
-    if (canvas instanceof HTMLCanvasElement) canvas.style.cssText = 'position:absolute;left:0;top:0'
+    const canvas = document.createElement('canvas')
+    canvas.style.cssText = 'position:absolute;left:0;top:0'
     const renderer = await autoDetectRenderer({ preference: 'webgl', canvas, width: 1, height: 1, resolution: window.devicePixelRatio || 1, autoDensity: true, backgroundAlpha: 0 })
     if (renderer.type !== RendererType.WEBGL) { renderer.destroy(); throw new Error('没有 WebGL') } // 引擎只会用 WebGL 画
     return { canvas, renderer }
@@ -46,41 +45,39 @@ function device(): NonNullable<typeof shared> {
 
 /** wanted：等显卡画布的工夫里又不要了（换了图、关了光影）就不建，交回 null。 */
 export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (error: unknown) => void, wanted: () => boolean): Promise<LightLayer | null> {
-  const { canvas, renderer } = (await device()) as { canvas: HTMLCanvasElement | OffscreenCanvas; renderer: WebGLRenderer }
+  const { canvas, renderer } = (await device()) as { canvas: HTMLCanvasElement; renderer: WebGLRenderer }
   if (!wanted()) return null
   const box = document.createElement('div')
   box.className = 'mn-light'; box.dataset.testid = 'map-light'; box.dataset.quality = quality
   box.style.cssText = 'inset:0;pointer-events:none;mix-blend-mode:multiply'
-  // 没有离屏画布的老设备：显卡画布直接放进页面，只是没有灯光颜色
-  const view = canvas instanceof HTMLCanvasElement ? canvas : document.createElement('canvas'), out = canvas instanceof HTMLCanvasElement ? null : view.getContext('bitmaprenderer')
-  if (out) view.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%'
-  box.append(view)
+  box.append(canvas)
   const engine = new LightingEngine(renderer, LIGHTING_QUALITY[quality], { paced: true })
   const world = new Container(), floor = new Graphics(), root = new Container()
   world.addChild(floor, engine.layer); root.addChild(world)
   engine.setEnabled(true)
   const tint = lightTint(renderer, engine)
-  let tinted = false
+  /** 颜色层：tinted = 有彩色的灯；stale = 灯图变过、还没照新的画。 */
+  let tinted = false, stale = false, tintAt = 0, running = true
 
   let shown: LightShow | null = null, albedo: Texture | null = null, pictureOf: LightShow['picture'] = null, screen: Screen | null = null
   let raf = 0, dead = false, failed = false, losses = 0
   const fail = (error: unknown): void => { if (failed || dead) return; failed = true; queueMicrotask(() => onFail(error)) }
   const render = (): void => {
     if (dead || failed || !screen || renderer.gl.isContextLost()) return
-    tint.draw(screen, tinted)
-    try { renderer.render(root); if (out) out.transferFromImageBitmap((canvas as OffscreenCanvas).transferToImageBitmap()) } catch (e) { fail(e) }
-    box.dataset.at = `${screen.ox},${screen.oy},${screen.k}` // 走查对位置用
+    try { renderer.render(root) } catch (e) { fail(e) }
     if (engine.failed) fail(new Error('光影引擎停了'))
   }
   const tick = (): void => {
     raf = 0
-    if (dead || failed || document.hidden || !screen) return
+    if (dead || failed || !running || document.hidden || !screen) return
     const { k, ox, oy, w, h } = screen
-    if (engine.animate(performance.now(), { minX: -ox / k, minY: -oy / k, maxX: (w - ox) / k, maxY: (h - oy) / k })) { tint.changed(); render() }
+    if (engine.animate(performance.now(), { minX: -ox / k, minY: -oy / k, maxX: (w - ox) / k, maxY: (h - oy) / k })) render()
+    // 颜色：灯块一批批画出来时隔一会儿跟一次，画完再画最后一次；火光跳动不重画
+    if (stale && (!engine.building() || performance.now() - tintAt > 300)) { stale = engine.building(); tintAt = performance.now(); tint.redraw(tinted) }
     if (engine.failed) fail(new Error('光影引擎停了'))
     else if (engine.busy()) raf = requestAnimationFrame(tick)
   }
-  const kick = (): void => { if (!raf && !dead && !failed) raf = requestAnimationFrame(tick) }
+  const kick = (): void => { if (!raf && !dead && !failed && running) raf = requestAnimationFrame(tick) }
   const update = (): void => {
     if (!shown || dead || failed) return
     try {
@@ -90,7 +87,7 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
       floor.clear().rect(0, 0, scene.bounds.width, scene.bounds.height).fill(0xffffff)
       engine.setMode(shown.limited ? 'player' : 'gm')
       engine.update({ ...scene, albedo })
-      tinted = hasTint(quality, scene.lights); tint.changed()
+      tinted = hasTint(quality, scene.lights); stale = engine.building(); tintAt = performance.now(); tint.redraw(tinted)
     } catch (e) { fail(e) }
     render(); kick()
   }
@@ -101,12 +98,13 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
     screen = s
     world.position.set(s.ox, s.oy); world.scale.set(s.k)
     engine.setView(new Matrix(1 / s.k, 0, 0, 1 / s.k, -s.ox / s.k, -s.oy / s.k), s.k)
-    render(); kick()
+    box.dataset.at = `${s.ox},${s.oy},${s.k}` // 走查对位置用；只在镜头变了时写
+    tint.place(s); render(); kick()
   })
   stage.map.addLayer(layer)
   const tintLayer = domLayer(tint.box, Z.light, () => undefined) // 同一高度、后加：叠在明暗上面
   stage.map.addLayer(tintLayer)
-  const lost = (e: Event): void => { e.preventDefault(); tint.hide(); out?.transferFromImageBitmap(null); if (++losses > 1) fail(new Error('显卡上下文反复丢失')) }
+  const lost = (e: Event): void => { e.preventDefault(); tint.hide(); if (++losses > 1) fail(new Error('显卡上下文反复丢失')) }
   const restored = (): void => { queueMicrotask(update) }
   canvas.addEventListener('webglcontextlost', lost); canvas.addEventListener('webglcontextrestored', restored)
   document.addEventListener('visibilitychange', kick)
@@ -116,13 +114,18 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
       if (next.picture !== pictureOf) { const old = albedo; pictureOf = next.picture; albedo = albedoOf(next.picture); shown = next; update(); old?.destroy(true); return }
       shown = next; update()
     },
+    run(on) {
+      if (on === running) return
+      running = on
+      if (on) { render(); kick() } else { cancelAnimationFrame(raf); raf = 0 }
+    },
     destroy() {
       if (dead) return
       dead = true
       cancelAnimationFrame(raf)
       canvas.removeEventListener('webglcontextlost', lost); canvas.removeEventListener('webglcontextrestored', restored)
       document.removeEventListener('visibilitychange', kick)
-      stage.map.removeLayer(layer); out?.transferFromImageBitmap(null); box.remove(); stage.map.removeLayer(tintLayer); tint.destroy()
+      stage.map.removeLayer(layer); box.remove(); stage.map.removeLayer(tintLayer); tint.destroy()
       engine.destroy(); root.destroy({ children: true }); albedo?.destroy(true); albedo = null
       if (failed) { renderer.destroy(); shared = null } // 出过错的不再用
       else renderer.resize(1, 1) // 画面缓冲也缩掉

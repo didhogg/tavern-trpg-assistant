@@ -9,6 +9,7 @@ import { docId } from '../core/map/ids'
 import { gridOf } from '../core/map/grid'
 import { sceneRectOf } from '../core/map/scene-frame'
 import { clampPlacement, snapPlacement, tokenFootprint } from '../core/map/space-place'
+import { landed, lifted } from '../core/map/elevation'
 import { bringHere, fold, gatherAll, markerOf, mergeTeam, personOf, tokenCentre, placeTeamHere, renameTeam, splitTeam, takeOut, teamState, teamsOf, unfold, type PartyChange, type Team, type Where, setLeader } from '../core/map/party-effective'
 import { allTokens, assertPersonFree, attached, findPersonToken, moveLinks, newToken, numberedName, tokenFlags, tokenRef, shownTokenName, withTokenFlags, type TokenAppearance, type TokenDoc, type TokenRuntime, type TokenSpot, type TokenTrpgFlags } from '../core/map/token-data'
 import { independent, type GonePerson } from '../core/map/token-gone'
@@ -188,7 +189,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     if (!scene) return null
     const found = findPersonToken(map.wholeMap, actorId), name = personName(actorId) ?? '人物'
     if (found && !found.folded) {
-      const token = { ...found.token, ...placeAt(scene, at, boxOf(found.token), snap), ...(level ? { level } : {}) }
+      const token = { ...landed(lifted(found.token, sceneOf(found.scene), found.token.level as string | undefined), map.current, level), ...placeAt(scene, at, boxOf(found.token), snap), ...(level ? { level } : {}) }
       const id = token._id
       const moved = found.scene === scene
         ? await commit(`已把「${name}」搬过来`, [{ scene, id, token }])
@@ -206,7 +207,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
       return token._id
     }
     try { assertPersonFree(map.wholeMap, actorId) } catch (e) { toast.info(said(e)); return null }
-    const token = { ...box, ...placeAt(scene, at, boxOf(box), snap), ...(level ? { level } : {}) }
+    const token = { ...landed(box, map.current, level), ...placeAt(scene, at, boxOf(box), snap), ...(level ? { level } : {}) }
     const id = token._id
     if (!(await commit(`已放上「${name}」`, [{ scene, id, token }]))) return null
     if (open) map.openThing(`tokens:${id}`)
@@ -312,7 +313,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     const box = { width: got.stats.size ?? 1, height: got.stats.size ?? 1 }
     const id = docId(), name = numberedName(map.wholeMap, ref, label), runtime = runtimeOfEntry(got.stats)
     const token = newToken({ id, name, ...placeAt(scene, at, box, snap), ...box, level, src: got.art, disposition: spec.entries.find((e) => e.prop === ref.prop)?.disposition ?? 0, flags: { entryRef: { set: ref.set, prop: ref.prop, hash: ref.hash }, ...(Object.keys(runtime).length ? { runtime } : {}) } })
-    if (!(await commit(`已放上「${name}」`, [{ scene, id, token }]))) return null
+    if (!(await commit(`已放上「${name}」`, [{ scene, id, token: landed(token, map.current, level) }]))) return null
     if (open) map.openThing(`tokens:${id}`)
     return id
   }
@@ -343,7 +344,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     const id = docId(), name = `临时棋子 ${n}`
     const { width = 1, height = 1, ...appearance } = look
     const token = newToken({ id, name, ...placeAt(scene, at, { width, height }, snap), width, height, level, src, flags: { appearance } })
-    return (await commit(`已放上「${name}」`, [{ scene, id, token }])) ? (map.openThing(`tokens:${id}`), id) : null
+    return (await commit(`已放上「${name}」`, [{ scene, id, token: landed(token, map.current, level) }])) ? (map.openThing(`tokens:${id}`), id) : null
   }
 
   // ───────── 改这一枚 ─────────

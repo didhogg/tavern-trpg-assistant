@@ -192,6 +192,11 @@ export class LightingEngine {
     return this.attempt(() => this.currentWorld()?.animate(now, false, view)) ?? false;
   }
 
+  /** （本插件加）灯图里的灯块还没画完。 */
+  building(): boolean {
+    return this.world?.picture === 'traced' ? this.world.building() : false;
+  }
+
   busy(): boolean {
     return this.world?.busy() ?? false;
   }

@@ -4,6 +4,7 @@
 //   坐标：positions.point 是画布坐标（底图左上角起），棋子 x y 是场景坐标、外框左上角。
 import { PARTY, mapBlockOf, type MapGroup, type PositionData } from './data'
 import { gridOf } from './grid'
+import { landed, lifted } from './elevation'
 import { sceneRectOf } from './scene-frame'
 import { findPlacementCells, staticBlockingWalls, tokenFootprint, type TokenBox } from './space-place'
 import { allTokens, tokenFlags, type TokenDoc, type TokenSpot } from './token-data'
@@ -124,16 +125,18 @@ export function tokenCentre(scene: unknown, t: TokenDoc): Point {
   const frame = sceneRectOf(scene as never), f = tokenFootprint({ x: Number(t.x) - frame.x, y: Number(t.y) - frame.y, ...boxOf(t) }, gridOf(scene as Row))
   return { x: f.cx, y: f.cy }
 }
+/** 拿起来的棋子：图上的换成“离地多高”，收着的本来就是。 */
+const taken = (map: unknown, s: TokenSpot): TokenDoc => (s.folded ? s.token : lifted(s.token, sceneRow(map, s.scene), levelOf(s)))
 /** 围着一个点找空格子，不落到墙另一边。 */
 function around(map: unknown, where: Where, tokens: readonly TokenDoc[]): { tokens: TokenDoc[]; crowded: boolean } {
   const scene = sceneRow(map, where.scene), frame = sceneRectOf(scene as never), grid = gridOf(scene)
   const moving = new Set(tokens.map((t) => t._id))
-  const taken = rows(scene.tokens).filter((t) => !moving.has(String(t._id)) && (!where.level || !t.level || t.level === where.level))
+  const standing = rows(scene.tokens).filter((t) => !moving.has(String(t._id)) && (!where.level || !t.level || t.level === where.level))
     .map((t) => ({ x: Number(t.x) - frame.x, y: Number(t.y) - frame.y, ...boxOf(t as TokenDoc) }))
-  const spots = findPlacementCells(where.point, tokens.length, tokens.map(boxOf), staticBlockingWalls(scene, where.level ?? null, frame), grid, frame, taken)
+  const spots = findPlacementCells(where.point, tokens.length, tokens.map(boxOf), staticBlockingWalls(scene, where.level ?? null, frame), grid, frame, standing)
   return {
     crowded: spots.some((p) => p.crowded),
-    tokens: tokens.map((t, i) => ({ ...t, x: Math.round(spots[i]!.x + frame.x), y: Math.round(spots[i]!.y + frame.y), ...(where.level ? { level: where.level } : {}) })),
+    tokens: tokens.map((t, i) => ({ ...landed(t, scene, where.level), x: Math.round(spots[i]!.x + frame.x), y: Math.round(spots[i]!.y + frame.y), ...(where.level ? { level: where.level } : {}) })),
   }
 }
 const mean = (points: readonly Point[]): Point => ({ x: points.reduce((n, p) => n + p.x, 0) / points.length, y: points.reduce((n, p) => n + p.y, 0) / points.length })
@@ -155,7 +158,7 @@ export function fold(map: unknown, who: string, spots: readonly TokenSpot[]): Pa
   if (spots.some((s) => s.folded || s.scene !== scene || levelOf(s) !== level)) throw new Error('只能收拢同一张图同一层的人')
   if (own && (own.scene !== scene || (own.level && level && own.level !== level))) throw new Error('这个编组的标记在别处，可以先分出小队')
   const target = own ?? marker(who, { scene, ...(level ? { level } : {}), point: mean(spots.map((s) => tokenCentre(sceneRow(map, scene), s.token))) })
-  out.party.positions.push({ who, value: withFolded(target, [...foldedOf(own), ...spots.map((s) => s.token)]) })
+  out.party.positions.push({ who, value: withFolded(target, [...foldedOf(own), ...spots.map((s) => taken(map, s))]) })
   out.tokens = spots.map((s) => ({ scene, id: s.token._id, token: null }))
   return out
 }
@@ -172,7 +175,7 @@ export function unfold(map: unknown, who: string): PartyChange {
 /** 一批队员（不管在哪）收进 who 的标记，标记放到 where。没放过的人还是没放。 */
 function collect(map: unknown, ids: readonly string[]): { tokens: TokenDoc[]; removed: TokenChange[] } {
   const spots = allTokens(map), mine = spots.filter((s) => ids.includes(personOf(s.token) ?? ''))
-  return { tokens: mine.map((s) => s.token), removed: mine.filter((s) => !s.folded).map((s) => ({ scene: s.scene, id: s.token._id, token: null })) }
+  return { tokens: mine.map((s) => taken(map, s)), removed: mine.filter((s) => !s.folded).map((s) => ({ scene: s.scene, id: s.token._id, token: null })) }
 }
 /** 别的编组标记里还收着本队的人（改过名单）：从那边拿出来。 */
 function strays(map: unknown, team: Team): PartyPatch['positions'] {
@@ -204,7 +207,7 @@ export function placeTeamHere(map: unknown, team: Team, where: Where, fresh: rea
 export function moveMarker(map: unknown, team: Team, where: Where): PartyChange {
   const out = change(), m = markerOf(map, team.who), here = teamState(map, team, where.scene, where.level).here
   if (foldedOf(m).length && m && (m.scene !== where.scene || (m.level && where.level && m.level !== where.level))) throw new Error('这个编组在别处还收着人，先去那边展开，或分出小队')
-  out.party.positions.push({ who: team.who, value: marker(team.who, where, [...foldedOf(m), ...here.map((s) => s.token)]) })
+  out.party.positions.push({ who: team.who, value: marker(team.who, where, [...foldedOf(m), ...here.map((s) => taken(map, s))]) })
   out.tokens = here.map((s) => ({ scene: s.scene, id: s.token._id, token: null }))
   return out
 }
@@ -285,7 +288,7 @@ export function takeOut(map: unknown, personIds: ReadonlyArray<string>, to?: { s
     const leaving = foldedOf(p).filter((t) => personIds.includes(personOf(t) ?? ''))
     if (!leaving.length) continue
     out.party.positions.push({ who: p.who, value: withFolded(p, foldedOf(p).filter((t) => !leaving.includes(t))) })
-    if (to) { out.tokens.push({ scene: to.scene, id: to.token._id, token: { ...to.token, ...(to.level ? { level: to.level } : {}) } }); continue }
+    if (to) { out.tokens.push({ scene: to.scene, id: to.token._id, token: { ...landed(to.token, sceneRow(map, to.scene), to.level), ...(to.level ? { level: to.level } : {}) } }); continue }
     if (!p.point) continue
     const placed = around(now, { scene: p.scene, ...(p.level ? { level: p.level } : {}), point: p.point }, leaving)
     now = { ...now, scenes: rows(now.scenes).map((s) => (s._id === p.scene ? { ...s, tokens: [...rows(s.tokens), ...placed.tokens] } : s)) }

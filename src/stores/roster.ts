@@ -10,6 +10,7 @@ import { useAppStore } from './app'
 import { useCampaignStore } from './campaign'
 import { useToastStore } from './toast'
 import { useUiStore } from './ui'
+import { breathe } from './breather'
 import { leaveLibraryFirst } from './library-first'
 
 /** 人物分类的标签名（分类本身在后端 people-roster.ts ROSTER_CATEGORIES 登记；这里只给每类一个名字）。 */
@@ -108,6 +109,7 @@ export const useRosterStore = defineStore('people', () => {
         for (const [n, { id }] of order.entries()) {
           if (n === firstBatch && firstBatch > 0 && firstBatch < order.length && current === scope) await refresh()
           await new Promise<void>(resolve => setTimeout(resolve, 0))
+          await breathe()
           while (current === scope && (writing || foreground.size)) {
             await Promise.allSettled(writing ? [writing, ...foreground] : [...foreground])
           }

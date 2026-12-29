@@ -1310,9 +1310,16 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-tok-arm__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mn-tok-arm small { color: var(--text2); }
 .mn-tok-arm .trpg-btn { flex: none; }
-/* 走不到时棋子旁边的小条（位置由画布层算） */
-.mn-stuck { position: absolute; z-index: 6; display: flex; align-items: center; gap: var(--sp-1); width: max-content; max-width: calc(100% - 8px); padding: var(--sp-1); border: var(--border) solid var(--line); border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-2); white-space: nowrap; }
-.mn-stuck .trpg-btn { flex: none; }
+/* 走不到：想去的地方留个影子，点它直接过去；挡路的门亮一圈 */
+.mn-exit-ghost { position: relative; display: block; padding: 0; border: 0; background: none; cursor: pointer; }
+.mn-exit-ghost__face { display: block; width: 100%; height: 100%; opacity: .45; border-radius: 50%; outline: 2px dashed #b0432f; outline-offset: 1px; transition: opacity .15s; }
+.mn-exit-ghost__face .mn-tk__face { width: 100%; height: 100%; }
+.mn-exit-ghost__text { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); padding: 2px var(--sp-2); border-radius: var(--r-pill); background: rgba(40, 28, 18, .86); color: #f8f1e0; font-size: 11px; white-space: nowrap; pointer-events: none; opacity: .72; transition: opacity .15s; }
+.mn-exit-ghost__text[data-quiet] { opacity: 0; }
+.mn-exit-ghost:hover .mn-exit-ghost__face, .mn-exit-ghost:focus-visible .mn-exit-ghost__face { opacity: .9; }
+.mn-exit-ghost:hover .mn-exit-ghost__text, .mn-exit-ghost:focus-visible .mn-exit-ghost__text { opacity: 1; }
+.mn-exit-door { display: block; box-sizing: border-box; padding: 0; border: 3px solid #c99a3a; border-radius: 50%; background: rgba(201, 154, 58, .18); box-shadow: 0 0 0 3px rgba(201, 154, 58, .35); cursor: pointer; }
+.mn-exit-door:hover, .mn-exit-door:focus-visible { background: rgba(201, 154, 58, .4); }
 
 /* P8-6A 棋子快捷栏：高度跟内容走 */
 .mn-tkbench { flex: none; height: auto; }
