@@ -16,4 +16,22 @@ describe.skipIf(!existsSync(HOME))('真书整图说明', () => {
     // 作者把图放在哪一节就是哪一节
     expect(got).toMatchObject({ 'Cragmaw Hideout': 'Cragmaw Hideout', Phandalin: 'Town Description', 'Wave Echo Cave': 'Wandering Monsters' })
   }, 60_000)
+  it('解除后覆盖不回来；删掉图重导照挂', async () => {
+    const book = { head: JSON.parse(readFileSync(`${HOME}/adventures.json`, 'utf8')).adventure.find((x: any) => x.id === 'LMoP'), data: JSON.parse(readFileSync(`${HOME}/adventure/adventure-lmop.json`, 'utf8')).data }
+    const b = await bench({ 'en-official|adventure|LMoP': book })
+    const go = async () => { const old = b.map.atlasList.find((a) => a.name === 'x'); expect((await importPicks(b.map, [{ set: 'en-official', prop: 'adventure', corpus: 'LMoP', maps: [], whole: true } as never], { atlas: old ? { id: old._id } : { name: 'x' }, parent: null, again: 'overwrite' })).failed).toEqual([]) }
+    const hideout = (): any => b.raw().scenes.find((s: any) => s.name === 'Cragmaw Hideout')
+    await go()
+    const id = hideout()._id as string, note = hideout().journal as string
+    const before = JSON.parse(JSON.stringify(b.raw()))
+    b.map.detachUndoable({ kind: 'scene', scene: id }, note)
+    expect(hideout().journal).toBeFalsy()
+    expect(before.sources.some((s: any) => Object.values(s.notes ?? {}).includes(note))).toBe(true)
+    await go()
+    expect([hideout()._id, hideout().journal ?? null]).toEqual([id, null])
+    await b.map.remove(id)
+    await go()
+    expect(hideout().journal).toBe(note)
+  }, 60_000)
 })
+

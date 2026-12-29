@@ -73,6 +73,16 @@ describe('整图说明（支线 BUG-3）：图直接在哪一节里，就把那�
     const linked = { ...scenes(), journal: all.notes, folders: all.folders, noteLinks: [{ note: 'mine', holder: { kind: 'scene', scene: 'S' } }] }
     expect(run(linked, at.slice(0, 1), ['S']).scenes).toEqual([])
   })
+  it('覆盖：挂过、现在没有 = 解除过，不挂回；没记过的旧图挂上；删图重导（不是覆盖）照挂', () => {
+    const first = run(scenes(), at.slice(0, 1), ['S'])
+    const record = first.record.filter((r) => r.key === editKey('mapnote', 'm1'))
+    expect(record).toEqual([{ source: 'bk', key: editKey('mapnote', 'm1'), value: home }])
+    const had = { scenes: [{ _id: 'S' }], journal: first.notes, folders: first.folders, sources: [source(Object.fromEntries(first.record.map((r) => [r.key, r.value])))] }
+    const again = (block: Record<string, unknown>, over: string[]) => planBookPlace(block, { cut: book, full: false, pins: [], maps: at.slice(0, 1), newScenes: new Set(['S']), overwritten: new Set(over), source: 'bk' }).scenes
+    expect(again(had, ['S'])).toEqual([])
+    expect(again(scenes(), ['S'])).toEqual([{ scene: 'S', note: home }])
+    expect(again(had, [])).toEqual([{ scene: 'S', note: home }])
+  })
   it('认不出这张图的一节 = 不挂', () => {
     expect(run(scenes(), [{ map: 'other', scene: 'S' }], ['S']).scenes).toEqual([])
   })

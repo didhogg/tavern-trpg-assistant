@@ -74,7 +74,7 @@ interface Deps {
   importScenes: (drafts: readonly SceneDraft[], target: { atlas: string | null; folder?: string | null; parent: string | null; name: string; quiet?: boolean }) => Promise<string[]>
   /** 给导进来的资料表各放一篇笔记（folder = 和地图同名的文件夹；null = 最外层）。 */
   /** 资料库那本书的正文切成笔记放进来、挂到图钉上（newScenes = 这次新放进来的图）。 */
-  putBook: (book: BookImport, opts: { newScenes: ReadonlySet<string>; source: string; signal?: AbortSignal }) => Promise<{ notes: number; problems: string[] }>
+  putBook: (book: BookImport, opts: { newScenes: ReadonlySet<string>; overwritten?: ReadonlySet<string>; source: string; signal?: AbortSignal }) => Promise<{ notes: number; problems: string[] }>
   tableNotes: (list: ReadonlyArray<{ name: string; scene: string | null; source: string; item: string }>) => Promise<void>
   /** 日志进笔记库；from = 日志来自哪条来源（笔记上记下）。交回「原编号 → 落地编号」。 */
   importJournal: (text: string, from?: string, to?: { into?: readonly string[]; folders?: readonly Record<string, unknown>[]; keepLinks?: boolean }) => Promise<{ count: number; ids: Record<string, string> }>
@@ -739,7 +739,8 @@ export function useMapImport(d: Deps) {
       }
       if (a.book && bookDoc) {
         progress.value = { step: '写笔记', done: 0, total: 1 }
-        const wrote = await d.putBook(a.book, { newScenes: new Set(Object.values(res.maps)), source: bookDoc.id, ...(opts.signal ? { signal: opts.signal } : {}) })
+        const over = new Set(again === 'overwrite' ? hits.map((h) => h.target) : [])
+        const wrote = await d.putBook(a.book, { newScenes: new Set(Object.values(res.maps)), overwritten: over, source: bookDoc.id, ...(opts.signal ? { signal: opts.signal } : {}) })
         res.notes = wrote.notes
         res.problems.push(...wrote.problems)
       }

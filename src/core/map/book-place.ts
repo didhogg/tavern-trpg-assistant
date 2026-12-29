@@ -25,6 +25,8 @@ export interface BookPlan {
 }
 
 const RECORD = 'journal'
+/** 来源上记的“这张图挂过整图说明”。 */
+const WHOLE = 'mapnote'
 /** 正文只有自己的名字、没改过：旧版从图钉文字造出来的空壳。 */
 function hollow(n: Row): boolean {
   if (mine(n).edited) return false
@@ -32,12 +34,12 @@ function hollow(n: Row): boolean {
   return Array.isArray(e) && e.length === 1 && typeof e[0] === 'string' && e[0].trim() === String(n.name ?? '').trim()
 }
 
-export function planBookPlace(block: Row, input: { cut: BookCut; full: boolean; pins: readonly BookPin[]; /** 库里的哪张图现在是哪张战役图。 */ maps: ReadonlyArray<{ map: string; scene: string }>; newScenes: ReadonlySet<string>; source: string }): BookPlan {
-  const { cut, full, pins, maps, newScenes, source } = input
+export function planBookPlace(block: Row, input: { cut: BookCut; full: boolean; pins: readonly BookPin[]; /** 库里的哪张图现在是哪张战役图。 */ maps: ReadonlyArray<{ map: string; scene: string }>; newScenes: ReadonlySet<string>; /** 这次是覆盖原图的那几张。 */ overwritten?: ReadonlySet<string>; source: string }): BookPlan {
+  const { cut, full, pins, maps, newScenes, overwritten, source } = input
   const journal = new Map(list(block.journal).map((n) => [String(n._id), n])), folders = new Map(list(block.folders).map((f) => [String(f._id), f]))
   // 记着「这一节现在是哪一篇」：带到别的战役、放进地图库再放出来后，笔记编号换过
-  const now = new Map<string, string>()
-  for (const s of readSources(block).sources) for (const [k, v] of Object.entries(s.notes ?? {})) { const at = parseEditKey(k); if (at?.item === RECORD && journal.has(v)) now.set(at.id, v) }
+  const now = new Map<string, string>(), hung = new Set<string>()
+  for (const s of readSources(block).sources) for (const [k, v] of Object.entries(s.notes ?? {})) { const at = parseEditKey(k); if (at?.item === RECORD && journal.has(v)) now.set(at.id, v); if (at?.item === WHOLE) hung.add(at.id) }
   const byId = new Map(cut.notes.map((n) => [n.id, n])), boxById = new Map(cut.folders.map((f) => [f.id, f]))
   /** 带来的文件夹编号也换过：从还在原处的笔记往上对（名字一层层都一样才算），补的篇放回同一个文件夹。 */
   const boxNow = new Map<string, string>()
@@ -90,12 +92,16 @@ export function planBookPlace(block: Row, input: { cut: BookCut; full: boolean; 
   })
   // 整图说明：只挂给这次放进来的图（解除过的不挂回去）；上面已经有说明的不动。一张图并了玩家版时认第一个（主图）
   const rows = new Map(list(block.scenes).map((s) => [String(s._id), s])), linked = new Set(list(block.noteLinks).flatMap((l) => (object(l.holder) && l.holder.kind === 'scene' ? [String(l.holder.scene)] : [])))
-  const scenes = new Map<string, string>()
+  // 覆盖时：挂过、现在没有 = 用户解除过（原来的说明覆盖后还在，空着就是解除了）
+  const unlinked = new Set(maps.filter((m) => overwritten?.has(m.scene) && hung.has(m.map)).map((m) => m.scene))
+  const scenes = new Map<string, string>(), hang: BookPlan['record'] = []
   for (const m of maps) {
     const own = cut.mapNote.get(m.map), id = own && noteId(own)
-    if (id && there(id) && newScenes.has(m.scene) && !scenes.has(m.scene) && !rows.get(m.scene)?.journal && !linked.has(m.scene)) scenes.set(m.scene, id)
+    if (!id || !there(id) || !newScenes.has(m.scene) || scenes.has(m.scene) || rows.get(m.scene)?.journal || linked.has(m.scene) || unlinked.has(m.scene)) continue
+    scenes.set(m.scene, id)
+    hang.push(...maps.filter((x) => x.scene === m.scene).map((x) => ({ source, key: editKey(WHOLE, x.map), value: id })))
   }
   // 这次建的、这次认到的那几节记在这次的来源上：现在是哪一篇
   const record = want.filter((n) => made.has(n.id) || journal.has(noteId(n.id))).map((n) => ({ source, key: editKey(RECORD, n.id), value: noteId(n.id) }))
-  return { folders: newFolders, notes: create.map(data), moves, attaches, scenes: [...scenes].map(([scene, note]) => ({ scene, note })), drop: [...drop], record }
+  return { folders: newFolders, notes: create.map(data), moves, attaches, scenes: [...scenes].map(([scene, note]) => ({ scene, note })), drop: [...drop], record: [...record, ...hang] }
 }

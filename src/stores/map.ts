@@ -2581,7 +2581,7 @@ export const useMapStore = defineStore('map', () => {
   const booksHere = computed(() => scenes.value.reduce<Book[]>((out, s) => { const b = bookOfScene(s); return b && !out.some((x) => sameBook(x, b)) ? [...out, b] : out }, []))
   const corpusDeps = { lib: () => app.svc().backend.library.service, kernel: kernelSession, files: () => app.svc().backend.library.files }
   /** 整本书的正文放进笔记：这本书的图钉都读进来，再一次写。 */
-  async function putBook(book: BookImport, opts: { newScenes: ReadonlySet<string>; source: string; signal?: AbortSignal }): Promise<{ notes: number; problems: string[] }> {
+  async function putBook(book: BookImport, opts: { newScenes: ReadonlySet<string>; overwritten?: ReadonlySet<string>; source: string; signal?: AbortSignal }): Promise<{ notes: number; problems: string[] }> {
     return noteApi.putBook(book.cut, { full: book.full, pins: await bookApi.pinsOf(book, opts.newScenes), maps: bookApi.mapsIn(opts.newScenes, book), ...opts })
   }
   const bookApi = useMapBook({
