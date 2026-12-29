@@ -6,12 +6,15 @@ import { computed } from 'vue'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import Segmented from '../kit/Segmented.vue'
+import Switch from '../kit/Switch.vue'
+import { resetTokenLabels, setTokenLabel, tokenLabels } from './token/labels'
 import { LABEL_MODES, labelMode, setLabelMode, type LabelMode } from './label-mode'
 
 const emit = defineEmits<{ back: [] }>()
 const map = useMapStore()
 const hasFeatures = computed(() => map.sceneLayers.some((l) => l.features.some((f) => f.geometry)))
 const mode = computed({ get: () => labelMode.value as string, set: (v: string) => setLabelMode(v as LabelMode) })
+const reset = (): void => { setLabelMode('auto'); resetTokenLabels() }
 const hint = computed(() => LABEL_MODES.find((m) => m.id === labelMode.value)?.hint ?? '')
 </script>
 
@@ -32,8 +35,18 @@ const hint = computed(() => LABEL_MODES.find((m) => m.id === labelMode.value)?.h
         </section>
       </template>
       <p v-else class="mn-left__none" data-testid="map-display-empty">这张图上还没有可显示的要素。</p>
+      <h4 class="mn-set__sec">棋子</h4>
+      <section class="mn-set__row mn-set__switch" data-testid="map-display-token-names">
+        <span class="mn-set__label">一直显示棋子名字</span>
+        <Switch :model-value="tokenLabels.name" label="一直显示棋子名字" @update:model-value="setTokenLabel('name', $event)" />
+      </section>
+      <section class="mn-set__row mn-set__switch" data-testid="map-display-token-bars">
+        <span class="mn-set__label">一直显示棋子血条</span>
+        <Switch :model-value="tokenLabels.hp" label="一直显示棋子血条" @update:model-value="setTokenLabel('hp', $event)" />
+      </section>
+      <p class="mn-set__note">关着时，指着或选中棋子才显示。</p>
       <div class="mn-set__row">
-        <button class="mn-feat__reset" type="button" :disabled="labelMode === 'auto'" data-testid="map-display-reset" @click="setLabelMode('auto')"><Icon name="arrow-counter-clockwise" :size="13" />恢复默认显示</button>
+        <button class="mn-feat__reset" type="button" :disabled="labelMode === 'auto' && !tokenLabels.name && !tokenLabels.hp" data-testid="map-display-reset" @click="reset"><Icon name="arrow-counter-clockwise" :size="13" />恢复默认显示</button>
       </div>
     </div>
   </div>

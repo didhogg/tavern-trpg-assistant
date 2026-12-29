@@ -45,6 +45,8 @@ export interface RosterRow {
   ac: number | null; init: number | null; inspiration: boolean; exhaustion: number
   passivePerception: number | null; passiveInsight: number | null; passiveInvestigation: number | null
   speed: number | null; spellDc: number | null
+  /** 全部移动方式（方式键 → 引擎算好的数值）。 */
+  moves?: Record<string, number>
   spellSlots: RosterSpellSlot[]
   death: { success: number; failure: number } | null
   /** 列表药丸：生效中的状态、生效中的临时效果（已过唯一显示出口）。 */
@@ -132,6 +134,7 @@ function rosterRow(a: KernelActor, got: RosterData | undefined, missing: string[
     passiveInsight: sys.skills?.ins?.passive ?? null,
     passiveInvestigation: sys.skills?.inv?.passive ?? null,
     speed: sys.attributes?.movement?.speeds?.walk ?? null, // 引擎算好的步行速度（已计力竭 / 状态）
+    moves: Object.fromEntries(Object.entries(sys.attributes?.movement?.speeds ?? {}).filter((e): e is [string, number] => typeof e[1] === 'number')),
     spellDc, spellSlots,
     death: type === 'character' && sys.attributes?.death ? { success: Number(sys.attributes.death.success ?? 0), failure: Number(sys.attributes.death.failure ?? 0) } : null,
     conditions: (got?.pills.conditions ?? []) as string[], effects: (got?.pills.effects ?? []) as string[],

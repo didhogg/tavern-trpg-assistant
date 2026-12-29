@@ -1,24 +1,16 @@
 // 地图页的本机状态（P8-1；不进存档，数据合同 §3「不进存档」）：每个战役当前看哪张图、每张图看哪层、镜头、全知 / 限知、面板开关（「最近看过的地图」12-12 修订去掉）。
 // 存 localStorage；读写失败只提示，不影响使用（隐私窗口、存储满）。
 import { reactive, ref, watch } from 'vue'
-import { z } from 'zod'
-import { groupSchema, positionSchema } from '../core/map/data'
-import { MAX_PIN_HISTORY, type PositionChange } from '../core/map/positions'
-
-const historyEntry = z.object({
-  focus: z.string(), change: z.object({
-    positions: z.array(positionSchema), groups: z.array(groupSchema),
-    absent: z.array(z.enum(['groups', 'positions'])).optional(),
-    clear: z.array(z.string()), remove: z.array(z.string()),
-  }),
-})
 
 export interface MapCamera { x: number; y: number; zoom: number }
 export interface MapViewState {
   focus: string
   snapPlaces: boolean
   ringWhileAdjusting: boolean
-  posHistory: Array<{ focus: string; change: PositionChange }>
+  /** 队伍在这张图上怎么画：mark = 只画坐标标记；token = 画队员棋子（默认）。只管画法，不改战役数据。 */
+  partyMode: Record<string, 'mark' | 'token'>
+  /** 队伍卡折起来了。 */
+  partyFolded: boolean
   /** 当前看的地图编号。 */
   scene: string | null
   /** 当前地图集编号（UNIT 2a 补；null = 按当前地图算 / 第一个集）。 */
@@ -101,7 +93,7 @@ export interface NearbyView { radius?: number; off?: string[]; fold?: string[] }
 const STORAGE_KEY = 'trpg-assistant:map-view-v1'
 
 const blankUi = (): MapUiState => ({ leftTab: null, queries: {}, collapsed: [], peek: false, scroll: {}, tool: null, workbench: null, folded: false, picking: false, selected: null, detailTab: {}, hidden: {}, behind: {}, lenses: {}, lens: {}, batch: {}, nearby: {} })
-const blank = (): MapViewState => ({ focus: 'party', snapPlaces: true, ringWhileAdjusting: true, posHistory: [], scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, video: {}, sight: 'full', left: null, right: null, bottom: null, leftWidth: null, rightWidth: null, benchHeight: null, toolCollapsedWide: null, toolCollapsedNarrow: null, sheetState: null, sheetRatio: null, ui: blankUi(), space: 'campaign', skipNewer: {}, skipMigrate: false })
+const blank = (): MapViewState => ({ focus: 'party', snapPlaces: true, ringWhileAdjusting: true, partyMode: {}, partyFolded: false, scene: null, atlas: null, lastScene: {}, atlasOrder: 'manual', levels: {}, cameras: {}, video: {}, sight: 'full', left: null, right: null, bottom: null, leftWidth: null, rightWidth: null, benchHeight: null, toolCollapsedWide: null, toolCollapsedNarrow: null, sheetState: null, sheetRatio: null, ui: blankUi(), space: 'campaign', skipNewer: {}, skipMigrate: false })
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 function strings<T>(v: unknown, keep: (x: unknown) => x is T): Record<string, T> {
@@ -148,10 +140,8 @@ function sanitize(raw: unknown): MapViewState {
   if (typeof raw.focus === 'string' && /^(party|(person|group):.+)$/.test(raw.focus)) out.focus = raw.focus
   out.snapPlaces = raw.snapPlaces !== false
   out.ringWhileAdjusting = raw.ringWhileAdjusting !== false
-  if (Array.isArray(raw.posHistory)) out.posHistory = raw.posHistory.slice(-MAX_PIN_HISTORY).flatMap(entry => {
-    const parsed = historyEntry.safeParse(entry)
-    return parsed.success ? [parsed.data] : []
-  })
+  out.partyMode = strings(raw.partyMode, (x): x is 'mark' | 'token' => x === 'mark' || x === 'token')
+  out.partyFolded = raw.partyFolded === true
   if (typeof raw.scene === 'string') out.scene = raw.scene
   if (typeof raw.atlas === 'string') out.atlas = raw.atlas
   if (isObject(raw.lastScene)) for (const [k, v] of Object.entries(raw.lastScene)) if (typeof v === 'string') out.lastScene[k] = v

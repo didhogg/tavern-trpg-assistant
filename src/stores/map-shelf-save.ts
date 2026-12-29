@@ -1,6 +1,7 @@
 // 存到地图库 / 从地图库移除（P8-3 3B：D12、D13-A 删前留库、D14 书架移除、M5 删存档前留库）：书架上的写操作都在这里，界面只调这些。
 //   写书架 = 追加（更新）或新增，从不改旧的；整批原子（core/map/library/service.ts saveBatch），失败回退，连刚建的书架地图集一起撤销。
 //   战役这一侧只读出地图条目，不改战役；删地图本身仍走 map store 的 remove，它先调这里留库、成功才删。
+import { portableMap } from '../core/map/token-carry'
 import { useAppStore } from './app'
 import { useMapLibraryStore } from './map-library'
 import { TrpgError } from '../core/errors'
@@ -86,7 +87,7 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
   async function plan(sceneIds: readonly string[], atlas: string | null, include: PushInclude = ALL_INCLUDE, source?: (id: string) => BaseDocs | null): Promise<{ items: SaveItem[]; rows: SaveRow[] }> {
     await loadShelf()
     const here = source ? null : await deps.lineage()
-    const own = source ? null : docsOfMaps(rawBlock(), sceneIds), names = peopleNames(deps.kernel?.())
+    const own = source ? null : docsOfMaps(portableMap(rawBlock(), deps.kernel?.(), () => false), sceneIds), names = peopleNames(deps.kernel?.())
     const items = sceneIds.map((id) => {
       const d = own ? own.get(id) : source!(id)
       if (!d) throw new TrpgError('E_NOT_FOUND', `找不到地图：${id}`)
@@ -166,7 +167,7 @@ export function useMapShelfSave(deps: ShelfSaveDeps) {
     await lib.ensure(saves.flatMap((s) => (isObject(s.snapshot) ? refsOf(s.snapshot.map).map((r) => r.version) : [])))
     // 每份存档的人物、物品按自己那条存档线、那时候的名字换成断链
     const all = (await app.svc().db.saves.toArray()).map(readSave)
-    const groups: SaveMaps[] = mapsOfSaves(saves, lib.lookup).map((g) => { const here = readLineage(all, { currentSaveId: g.id }), snap = saves.find((s) => s.id === g.id)?.snapshot, names = peopleNames(isObject(snap) ? snap.kernel : null); return { ...g, items: g.items.map((i) => ({ ...i, docs: peopleOut(i.docs, here, names) })) } })
+    const groups: SaveMaps[] = mapsOfSaves(saves, lib.lookup).map((g) => { const here = readLineage(all, { currentSaveId: g.id }), snap = saves.find((s) => s.id === g.id)?.snapshot, names = peopleNames(isObject(snap) ? snap.kernel : null); return { ...g, items: g.items.map((i) => ({ ...i, docs: peopleOut({ ...i.docs, scene: portableMap({ scenes: [i.docs.scene] }, isObject(snap) ? snap.kernel : null, () => false).scenes[0] as typeof i.docs.scene }, here, names) })) } })
     if (!groups.length) return []
     await loadShelf()
     const atlasIds = new Map<string, string>()

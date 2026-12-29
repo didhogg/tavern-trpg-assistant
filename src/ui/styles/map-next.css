@@ -82,10 +82,10 @@ button.mn-card:disabled span { color: inherit; }
 .mn-stage { position: relative; flex: 1 1 0; min-height: 140px; overflow: hidden; }
 .mn-glass { background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(8px); border: var(--border) solid var(--line); }
 .mn-pill { position: absolute; z-index: 4; top: 8px; left: 10px; max-width: calc(100% - 64px); height: 34px; display: flex; align-items: center; overflow: hidden; border-radius: var(--r-pill); box-shadow: 0 2px 10px rgb(var(--shadow-rgb) / 8%); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(8px); border: var(--border) solid var(--line); }
-.mn-pill.is-collapsed { width: 74px; }
+.mn-pill.is-collapsed { width: auto; }
 .mn-shell[data-tier='narrow'] .mn-pill { max-width: calc(100% - 56px); }
 .mn-shell[data-tier='narrow'] .mn-pill.is-collapsed { width: 48px; height: 32px; }
-.mn-pill__open { flex: 1; height: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 var(--sp-2); border: 0; background: transparent; color: var(--text); font-size: var(--fs-sm); }
+.mn-pill__open { flex: 1; height: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 var(--sp-3); border: 0; background: transparent; color: var(--text); font-size: var(--fs-sm); white-space: nowrap; }
 .mn-pill__body { display: flex; align-items: center; height: 100%; min-width: 0; padding: 0 1px; animation: mn-pill-in 200ms cubic-bezier(0.22, 1, 0.36, 1); }
 /* 工具项：高 26（在 34 的外胶囊里上下各留 3px），微深轻底托；悬停加深；1A 未开放项降对比但保留图标+文字+底托 */
 .mn-pod { flex: none; height: 26px; min-width: 24px; padding: 0 4px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: var(--r-pill); background: var(--bg-sunk); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent); color: var(--text); font-size: var(--fs-sm); white-space: nowrap; }
@@ -151,10 +151,10 @@ button.mn-card:disabled span { color: inherit; }
 .mn-left__scroll { flex: 1; min-height: 0; overflow: auto; padding-bottom: var(--sp-3); }
 /* 苹果内核的滚动条浮在内容上面，盖住最右边 17 像素：贴着右边的 ⇅、⋯ 看得见，点下去却点在滚动条上，整栏还会跳走。
    这几处换成占自己位置的细条，不压任何按钮；位置一直留着，内容多少都不左右跳。 */
-:is(.trpg-root, .mn-shell, .trpg-modal) :is(.mn-left__scroll, .mn-near__list, .mn-manage__body, .mn-set__body) { overflow-y: scroll; }
-:is(.mn-left__scroll, .mn-near__list, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar { width: 8px; height: 8px; }
-:is(.mn-left__scroll, .mn-near__list, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar-track { background: transparent; }
-:is(.mn-left__scroll, .mn-near__list, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: var(--line-ctrl); background-clip: padding-box; }
+:is(.trpg-root, .mn-shell, .trpg-modal) :is(.mn-left__scroll, .mn-near__list, .mn-manage__body, .mn-set__body, .mn-right) { overflow-y: scroll; }
+:is(.mn-left__scroll, .mn-near__list, .mn-right, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar { width: 8px; height: 8px; }
+:is(.mn-left__scroll, .mn-near__list, .mn-right, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar-track { background: transparent; }
+:is(.mn-left__scroll, .mn-near__list, .mn-right, .mn-manage__body, .mn-set__body, .mn-col, .trpg-content, .lib-scroll, .lib-fold__body)::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: var(--line-ctrl); background-clip: padding-box; }
 .mn-left__head { margin: var(--sp-3) var(--sp-3) 2px; font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text2); }
 .mn-left ul { list-style: none; margin: 0; padding: 0; }
 .mn-left__row { width: 100%; min-height: 32px; display: flex; align-items: center; gap: var(--sp-2); padding: 4px var(--sp-3); border: 0; background: transparent; color: var(--text); text-align: left; font-size: var(--fs-sm); }
@@ -165,9 +165,11 @@ button.mn-card:disabled span { color: inherit; }
 .mn-left__row[aria-current='true'] { background: var(--primary-tint); font-weight: var(--fw-semibold); }
 
 /* 右栏 / 下栏里的队伍块 */
-.mn-right { display: flex; flex-direction: column; gap: var(--sp-3); height: 100%; min-height: 0; padding: var(--sp-3); font-size: var(--fs-sm); }
+/* 右栏整个是一个滚动区，里面各块按内容高、互不挤压（§8.1）。--ob-pad = 吸顶行要抵掉的上留白 */
+.mn-right { --ob-pad: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-3); height: 100%; min-height: 0; padding: var(--sp-3) 4px var(--sp-3) var(--sp-3); overflow-x: hidden; overflow-y: auto; font-size: var(--fs-sm); }
 .mn-right > * { flex: none; }
-.mn-right > .mn-near { flex: 1 1 auto; min-height: 0; }
+.mn-right .mn-near__list { flex: none; overflow: visible; }
+.mn-sheet__body > .mn-right { --ob-pad: 0px; height: auto; min-height: 100%; overflow: visible; }
 .mn-right__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
 .mn-right__title { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--fw-semibold); }
 .mn-right__where { margin: 0; color: var(--text2); overflow-wrap: anywhere; } /* 写全，放不下往下折：最里面那几个字最有用，不能截掉 */
@@ -332,7 +334,8 @@ button.mn-card:disabled span { color: inherit; }
 .mn-scale__grid { height: 26px; width: 30px; display: inline-grid; place-items: center; padding: 0; border: var(--border) solid var(--line); border-left-color: var(--line); border-radius: 0 var(--r-pill) var(--r-pill) 0; background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--text3); cursor: pointer; }
 .mn-scale__grid.is-on { color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, var(--surface)); }
 .mn-scale__grid:hover { background: var(--bg-hover); }
-.mn-scale__grid:has(+ .mn-scale__light) { border-radius: 0; border-right: 0; }
+.mn-scale__grid:has(~ .mn-scale__grid) { border-radius: 0; border-right: 0; }
+.mn-scale__grid.is-dim { opacity: 0.55; }
 .mn-scale__light:disabled { color: var(--text3); opacity: .5; cursor: not-allowed; }
 .mn-scale__grid.is-on:hover { background: color-mix(in srgb, var(--primary) 16%, var(--surface)); }
 .mn-scale.is-link:hover { background: var(--bg-hover); }
@@ -936,6 +939,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-set__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-semibold); }
 .mn-set__sec { margin: var(--sp-3) var(--sp-3) var(--sp-1); font-size: var(--fs-xs); color: var(--text3); font-weight: var(--fw-semibold); }
 .mn-set__row { padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: 4px; }
+.mn-set__row.mn-set__switch { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .mn-set__label { font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 .mn-set__sel { width: 100%; }
 .mn-set__samples, .mn-set__stat, .mn-set__fixed, .mn-set__err, .mn-set__note { margin: 0; font-size: var(--fs-xs); color: var(--text2); }
@@ -1205,3 +1209,184 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-again__opt > span > span { color: var(--ink-soft); }
 .mn-again__foot { display: flex; justify-content: flex-end; gap: var(--sp-2); flex: none; }
 .mn-again-rest { display: contents; }
+
+/* P8-6A 棋子：选中 / 指着时的框、名字、血条和旋转手柄（不接事件，只有手柄接） */
+.mn-tok { position: relative; pointer-events: none; }
+.mn-tok__ring { position: absolute; inset: -3px; border-radius: 4px; border: 2px solid transparent; }
+.mn-tok.is-selected .mn-tok__ring { border-color: var(--primary); box-shadow: 0 0 0 1px rgb(var(--shadow-rgb) / 45%); }
+.mn-tok.is-ghost .mn-tok__ring { border-style: dashed; border-color: var(--primary); }
+.mn-tok__name { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; border-radius: var(--r-pill); background: rgb(var(--shadow-rgb) / 72%); color: #fff; font-size: var(--fs-xs); }
+.mn-tok.is-plain .mn-tok__ring { display: none; }
+.mn-tok__name[hidden], .mn-tok__hp[hidden] { display: none; }
+.mn-tok__hp { display: flex; position: absolute; left: 8%; right: 8%; top: calc(100% + 1px); height: 4px; border-radius: 2px; background: rgb(var(--shadow-rgb) / 55%); overflow: hidden; }
+.mn-tok__hp i { display: block; height: 100%; background: var(--primary); }
+.mn-tok__hp b { display: block; height: 100%; background: var(--accent); }
+.mn-tok__turn { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; cursor: grab; pointer-events: auto; touch-action: none; }
+.mn-tok__turn svg { width: 18px; height: 18px; fill: var(--primary); stroke: var(--surface); stroke-width: 1.5; stroke-linejoin: round; }
+.mn-tok__turn span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 0 5px; border-radius: var(--r-pill); background: rgb(var(--shadow-rgb) / 80%); color: #fff; font-size: var(--fs-xs); white-space: nowrap; pointer-events: none; }
+.mn-tok__turn span[hidden] { display: none; }
+.mn-tok.is-arrow-below .mn-tok__name { top: calc(100% + 30px); }
+.mn-tok.is-arrow-below .mn-tok__hp { top: calc(100% + 25px); }
+@media (pointer: coarse) { .mn-tok__turn { width: 36px; height: 36px; } }
+
+/* P8-6A 棋子右栏（220 宽要排得下） */
+.mn-tk__head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; }
+.mn-tk__face { flex: none; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--bg-side); color: var(--text); font-weight: 600; }
+.mn-tk__face img { width: 100%; height: 100%; object-fit: cover; }
+.mn-tk__title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mn-tk__name { width: 100%; min-width: 0; border: 0; border-bottom: 1px solid transparent; background: transparent; color: var(--text); font: inherit; font-weight: 600; padding: 0; }
+.mn-tk__name:not([readonly]):focus { border-bottom-color: var(--primary); outline: none; }
+.mn-tk-muted { color: var(--text2); font-size: var(--fs-xs); }
+.mn-tk__main { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: var(--sp-1) 0; }
+/* 左右和上面的队伍卡对齐：右边 2px 和 .ob-body 一致，滚动条在右栏本来的留白里 */
+.mn-tk__body.ob-body { display: flex; flex-direction: column; gap: 0; padding: 0 2px var(--sp-3) 0; }
+.mn-tk__body .ps-status { flex: none; min-width: 0; min-height: 0; margin: 0; padding: 0; }
+.mn-tkhp__temp { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; color: var(--text2); font-size: var(--fs-xs); }
+.mn-tk__body > * { flex: none; }
+.mn-tk__stats { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin: 0; }
+/* 块与块之间一条浅细线，上下留白一样 */
+.mn-tk__block { padding: var(--sp-2) 0; min-width: 0; }
+.mn-tk__block + .mn-tk__block { border-top: 1px solid var(--line); }
+.mn-tk__block .ps-shell-rail { min-width: 0; }
+.mn-tk__add { flex: none; }
+.mn-tk__pair { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.mn-tk__switch { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.mn-tk__body[data-testid='token-look'] { gap: var(--sp-2); padding-top: var(--sp-2); }
+.mn-tk__row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
+.mn-tk__row .trpg-input { width: auto; min-width: 0; max-width: 8em; }
+.mn-tk__row input[type="range"] { flex: 1; min-width: 80px; }
+.mn-tk__fold > summary { cursor: pointer; }
+.mn-tk__fold > * + * { margin-top: var(--sp-2); }
+.mn-tkhp { display: flex; flex-direction: column; gap: var(--sp-1); }
+.mn-tkhp__line { display: flex; align-items: baseline; gap: var(--sp-1); min-width: 0; white-space: nowrap; }
+.mn-tkhp__max.trpg-input { flex: 0 1 3em; width: 3em; min-width: 0; min-height: 0; padding: 0 2px; text-align: center; }
+.mn-tkhp__bar { display: flex; height: 6px; border-radius: 3px; background: rgb(var(--shadow-rgb) / 30%); overflow: hidden; }
+.mn-tkhp__bar i { display: block; height: 100%; background: var(--primary); }
+.mn-tkhp__bar b { display: block; height: 100%; background: var(--accent); }
+/* 点一下改的当前值：看着是数字，虚线提示能点 */
+.mn-tkhp__now { min-width: 2ch; padding: 0 2px; border: 0; border-bottom: 1px dashed var(--line-ctrl); background: transparent; color: var(--text); font: inherit; font-weight: var(--fw-semibold); cursor: text; }
+.mn-tkhp__now:disabled { border-color: transparent; cursor: default; }
+.mn-tkhp__act { display: flex; align-items: center; gap: var(--sp-1); }
+.mn-tkhp__act .trpg-input { flex: 1; min-width: 0; width: 3em; padding-inline: var(--sp-1); text-align: center; }
+.mn-tkhp__act .trpg-btn { flex: none; padding-inline: var(--sp-2); white-space: nowrap; }
+.mn-convert { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); }
+.mn-convert p, .mn-convert__list { margin: 0; }
+.mn-convert__row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.mn-convert__row .trpg-input { flex: 1; min-width: 0; }
+.mn-convert__foot { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+
+/* P8-6A 左栏【棋子】和落位框 */
+.mn-tks { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; flex: 1; padding: var(--sp-2) var(--sp-2) 0; }
+.mn-tks__top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.mn-tks__tabs { align-self: stretch; flex: none; }
+/* 排序和筛选一行 */
+.mn-tks__ctl { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.mn-tks__sort { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--sp-1); }
+.mn-tks__sort select { flex: 1; min-width: 0; }
+.mn-tks__ctl .trpg-btn { flex: none; white-space: nowrap; }
+.mn-tks__pop { z-index: 100003; box-sizing: border-box; display: grid; gap: var(--sp-2); width: min(240px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow-y: auto; padding: var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text); box-shadow: var(--shadow-2); font-size: var(--fs-sm); }
+.mn-tks__pop > .mn-link { justify-self: end; }
+.mn-tks__pop fieldset { margin: 0; padding: var(--sp-1) 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
+.mn-tks__pop legend { padding: 0; font-weight: var(--fw-semibold); }
+.mn-tks__facet { display: grid; grid-template-columns: 1fr 1fr; gap: 2px var(--sp-2); }
+.mn-tks__facet legend { grid-column: 1 / -1; }
+.mn-tks__range { display: flex; align-items: center; gap: var(--sp-1); }
+.mn-tks__range select { flex: 1; min-width: 0; }
+.mn-tks__list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding-bottom: var(--sp-3); }
+.mn-tks__list > * { flex: none; }
+.mn-tks__row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; padding: var(--sp-1); border-radius: var(--r-sm); cursor: grab; -webkit-user-select: none; user-select: none; }
+.mn-tks__row:hover { background: var(--bg-hover); }
+.mn-tks__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-tks__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: var(--sp-2); }
+.mn-tks__skin { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-xs); padding: var(--sp-1); border-radius: var(--r-sm); cursor: grab; -webkit-user-select: none; user-select: none; }
+.mn-tks__skin > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-tks__hint { margin: var(--sp-2); }
+.mn-tk__face--small { width: 28px; height: 28px; font-size: var(--fs-xs); }
+.mn-tok-ghost { display: flex; align-items: center; justify-content: center; border: 2px dashed var(--primary); border-radius: 50%; background: rgb(var(--shadow-rgb) / 30%); color: #fff; font-weight: 600; pointer-events: none; }
+.mn-tok-arm { position: absolute; left: 50%; top: 50px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: var(--sp-2); width: max-content; max-width: calc(100% - 16px); padding: var(--sp-1) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-2); white-space: nowrap; }
+.mn-tok-arm__text { display: inline-flex; min-width: 0; }
+.mn-tok-arm__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mn-tok-arm small { color: var(--text2); }
+.mn-tok-arm .trpg-btn { flex: none; }
+
+/* P8-6A 棋子快捷栏：高度跟内容走 */
+.mn-tkbench { flex: none; height: auto; }
+.mn-tkbench.is-folded { height: 30px; }
+.mn-tkbench__body.mn-bench__body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+/* 一行图标按钮：上图标、下小字；开着的换底色和图标，不只靠颜色 */
+.mn-tkbench { container: tkbench / inline-size; }
+.mn-tkbench__body.mn-bench__body { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; }
+/* 按这一条自己的宽度：窄了六颗平分，一颗都不切掉 */
+@container tkbench (max-width: 420px) { .mn-tkbench__body .mn-tkbtn { flex: 1 1 0; min-width: 0; padding-inline: 0; } .mn-tkbench__body.mn-bench__body { gap: 2px; padding-inline: 4px; } }
+.mn-tkbtn { flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 48px; min-height: 40px; padding: 2px 6px; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--text); font: inherit; font-size: 11px; white-space: nowrap; cursor: pointer; }
+.mn-tkbtn:hover:not(:disabled) { background: var(--bg-hover); }
+.mn-tkbtn:disabled { opacity: 0.55; cursor: default; }
+.mn-tkbtn.is-on { border-color: var(--primary); background: var(--primary-tint); color: var(--primary-text); font-weight: var(--fw-semibold); }
+.mn-shell[data-tier='narrow'] .mn-tkbtn span { display: none; }
+.mn-shell[data-tier='narrow'] .mn-tkbtn { min-width: 36px; }
+@media (pointer: coarse) { .mn-tkbtn { min-width: 44px; min-height: 44px; } }
+.mn-tkbench__pop { z-index: 100003; box-sizing: border-box; width: min(260px, calc(100vw - 16px)); padding: var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text); box-shadow: var(--shadow-2); font-size: var(--fs-sm); }
+.mn-tk__skin { position: relative; flex: none; padding: 0; border: 0; background: transparent; color: var(--text); cursor: pointer; }
+.mn-tk__skin > svg { position: absolute; right: -2px; bottom: -2px; padding: 2px; border-radius: 50%; background: var(--surface); }
+.mn-tkbench__select.trpg-input { width: auto; min-height: 0; }
+.mn-tkbench--pane { border: 0; background: transparent; box-shadow: none; }
+
+/* P8-6A 队伍卡 */
+.mn-party__fold { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: var(--fw-semibold); cursor: pointer; }
+.mn-party__seg, .mn-party__teams { display: flex; gap: 2px; min-width: 0; }
+.mn-party__seg button, .mn-party__teams button { min-height: 28px; padding: 0 var(--sp-3); border: 1px solid var(--line-ctrl); background: var(--surface); color: var(--text2); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.mn-party__seg button:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); }
+.mn-party__seg button:last-child { border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.mn-party__seg button.is-on, .mn-party__teams button.is-on { border-color: var(--primary); color: var(--primary-text); font-weight: var(--fw-semibold); }
+.mn-party__teams { flex-wrap: wrap; }
+.mn-party__teams button { border-radius: var(--r-pill); }
+/* 人多时最多两行，里面滚动 */
+.mn-party__faces { display: flex; flex-wrap: wrap; gap: var(--sp-2); max-height: 156px; margin: 0; padding: 0; overflow: hidden auto; list-style: none; }
+.mn-party__face { display: grid; justify-items: center; gap: 2px; width: 46px; padding: 2px 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--text2); font: inherit; font-size: var(--fs-xs); cursor: pointer; touch-action: pan-y; }
+.mn-party__face:hover { background: var(--bg-hover); }
+.mn-party__hp { display: flex; width: 30px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.mn-party__hp i { display: block; height: 100%; background: var(--primary); }
+.mn-party__hp b { display: block; height: 100%; background: var(--accent); }
+.mn-party__at { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-party__groups, .mn-party__split { display: grid; gap: var(--sp-2); }
+.mn-party__pop { z-index: 100003; box-sizing: border-box; width: min(260px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow-y: auto; padding: var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text); box-shadow: var(--shadow-2); font-size: var(--fs-sm); }
+.mn-party__group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.mn-party__group .trpg-input { width: 7em; }
+.mn-party__names { flex: 1 1 4em; min-width: 0; color: var(--text2); }
+.mn-party__menu { display: flex; justify-content: flex-end; gap: var(--sp-1); width: 100%; }
+.mn-party__pick { display: flex; align-items: center; gap: var(--sp-2); min-height: 28px; }
+
+/* 会动的棋子 */
+.mn-tokmedia { overflow: hidden; box-sizing: border-box; }
+.mn-tokmedia img, .mn-tokmedia video { display: block; width: 100%; height: 100%; }
+.mn-party .mn-right__acts { flex-wrap: wrap; }
+.mn-party__faces { gap: var(--sp-1); }
+.mn-party__face { width: 44px; }
+.mn-party__face .mn-tk__face { width: 34px; height: 34px; }
+.mn-tk__face { position: relative; box-sizing: border-box; border: 2px solid transparent; overflow: hidden; }
+.mn-tk__face video { display: block; }
+
+/* 能拖到图上的行（P8-6A §5.9）：拖动点一直在、浅色，指上去变深 */
+.mn-drag { display: inline-flex; align-items: center; gap: 2px; flex: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+.mn-drag__grip { color: var(--text3); }
+.tv-row:hover .mn-drag__grip, .mn-tks__row:hover .mn-drag__grip { opacity: 1; color: var(--text); }
+.rl .tv-row:has(.mn-drag) .tv-name { cursor: grab; }
+/* 关联行窄：圆棋子小一号；名字放不下 5 个字就整个换到下一行，不一个字一个字地折（设计 §5.9 第 11 条） */
+.rl .mn-drag { gap: 0; }
+.rl .mn-drag .mn-tk__face--small { width: 24px; height: 24px; }
+.rl .tv-row:has(.mn-drag) .tv-name { display: inline-block; min-width: min(5em, 100%); vertical-align: top; }
+/* 收拢的一队：一格大小的圆，里面叠头像 */
+.mn-teamtok { position: relative; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--primary); background: var(--surface); box-shadow: var(--shadow-2); cursor: pointer; touch-action: none; }
+.mn-teamtok.is-selected { outline: 3px solid var(--focus); outline-offset: 1px; }
+.mn-teamtok.is-lifted { cursor: grabbing; opacity: 0.85; }
+.mn-teamtok__ring { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; container-type: size; }
+.mn-teamtok__face { position: absolute; inset: 0; }
+.mn-teamtok__face .mn-tk__face { width: 100%; height: 100%; border-width: 0; font-size: 45cqh; }
+.mn-teamtok__ring[data-many] .mn-teamtok__face { inset: auto; width: 62%; height: 62%; }
+.mn-teamtok__ring[data-many] .mn-teamtok__face:nth-child(1) { left: 2%; top: 19%; }
+.mn-teamtok__ring[data-many] .mn-teamtok__face:nth-child(2) { right: 2%; top: 19%; }
+.mn-teamtok__ring[data-many]:has(> :nth-child(3)) .mn-teamtok__face:not(:nth-child(3)) { top: 5%; }
+.mn-teamtok__ring[data-many] .mn-teamtok__face:nth-child(3) { left: 19%; bottom: 2%; }
+.mn-teamtok__ring[data-many] .mn-tk__face { border: 1px solid var(--surface); font-size: 28cqh; }
+.mn-teamtok__count { position: absolute; right: -4px; bottom: -4px; min-width: 16px; padding: 0 3px; box-sizing: border-box; border-radius: var(--r-pill); background: var(--primary); color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
+.mn-teamtok__name { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; border-radius: var(--r-pill); background: rgb(var(--shadow-rgb) / 72%); color: #fff; font-size: var(--fs-xs); pointer-events: none; }

@@ -73,7 +73,7 @@ function up(e: PointerEvent): void { dragging = false; const el = e.currentTarge
     <template v-else>
       <div class="mn-sheet__grip" role="separator" aria-orientation="horizontal" aria-label="拖动调整下栏高度" tabindex="0" data-testid="map-sheet-grip" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"><i /></div>
       <button class="mn-iconbtn mn-sheet__fold" type="button" aria-label="收起为摘要条" data-testid="map-sheet-fold" @click="emit('state', 'collapsed')"><Icon name="caret-down" :size="16" /></button>
-      <div ref="body" class="mn-sheet__body"><MapRightPanel :mode="mode" /></div>
+      <div ref="body" class="mn-sheet__body"><MapRightPanel :mode="mode" sheet /></div>
     </template>
   </section>
 </template>

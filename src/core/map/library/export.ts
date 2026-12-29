@@ -1,6 +1,7 @@
 // 统一地图导出（P8-L1，设计稿 §8.5.3）：从哪点导出范围就是哪；每张图可单独设包含内容（地图库原图 / 笔记与参考图 / 局面状态）。
 //   输出仍是 .trpgsave 外壳（format: 'trpg-map'，transfer.ts 的 packMaps），保留地图集与父子层级：
 //   跳过了中间那层，导出的下级自动挂到最近一个被导出的上级（没有 = 顶层），不变成孤儿图。
+import { portableMap } from '../token-carry'
 import { foldersUsed } from '../atlas'
 import { isObject } from '../../saves/state'
 import { MAP_FLAG } from '../data'
@@ -79,6 +80,8 @@ export interface CampaignPick { id: string; base: boolean; notes: boolean; state
 /** 战役侧：切出要导出的图（地图块 = 引用 + 修正 + 本分支新建 + 选了局面状态的位置），交回要带的地图库版本。 */
 export function sliceForExport(b: Doc, picks: CampaignPick[], lookup: BaseLookup, lineage?: Lineage | null, kernel?: unknown): { block: Doc; versions: string[] } {
   if (!picks.length) throw Error('没有选择地图')
+  const withState = new Set(picks.filter((p) => p.state).map((p) => p.id))
+  b = portableMap(b, kernel, (scene) => withState.has(scene))
   const chosen = new Set(picks.map((p) => p.id))
   const scenes = new Map(list(b, 'scenes').map((s) => [uid(s), s]))
   const ancestor = (s: Doc): string | null => { let p = parentOf(s); const seen = new Set<string>(); while (p && !chosen.has(p) && !seen.has(p)) { seen.add(p); p = scenes.get(p) ? parentOf(scenes.get(p)!) : null } return p && chosen.has(p) ? p : null }
@@ -93,7 +96,6 @@ export function sliceForExport(b: Doc, picks: CampaignPick[], lookup: BaseLookup
     block = installDocs(block, docs)
   }
   block.folders = [...new Map([...list(block, 'folders'), ...foldersUsed(list(b, 'folders'), list(block, 'scenes').map((s) => s.folder))].map((f) => [uid(f), f])).values()]
-  const withState = new Set(picks.filter((p) => p.state).map((p) => p.id))
   if (withState.size) {
     block.positions = list(b, 'positions').filter((x) => withState.has(String(x.scene)))
     const who = new Set(list(block, 'positions').map((x) => x.who))

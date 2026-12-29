@@ -1,14 +1,18 @@
 // 画图撤销 / 重做（P8 UNIT 4，驾驶员 12-13 第 3 条）：搬 tavern-map 区块编辑器 regionDraft.past / future 的做法，
 //   每一步 = 一件东西（一条要素 / 一道墙 / 一个模板 / 一个图块）改之前、改之后的原样；也可以是「一组」（拖动一次、批量一次、跨图复制一次 = 一步；
-//   「分离独立落点 + 这次修改」也是一组）。最多 10 步（同 tavern-map MAX_PIN_HISTORY、UNIT 1 位置撤销）。
+//   「分离独立落点 + 这次修改」也是一组）。最多 10 步（队伍标记和棋子的动作也在里面）。
 //   只在本机内存里（不进存档）；退出画图、切层、同战役切图都保留（5D 裁决）。真正写回由 stores/map.ts 按 target 换回原样。
-import { MAX_PIN_HISTORY } from './positions'
+const MAX_STEPS = 10
 import { rewrite } from './level-move'
 
 export type DrawTarget =
   /** index = 手画的点删掉前排第几（撤销放回原位，不改叠放次序）。 */
   | { type: 'feature'; layer: string; id: string; index?: number }
-  | { type: 'wall' | 'template' | 'pin' | 'drawing'; scene: string; id: string }
+  | { type: 'wall' | 'template' | 'pin' | 'drawing' | 'token'; scene: string; id: string }
+  /** 棋子绑人物时，笔记挂接和关联跟着换了持有者：before = after = { patch }（token-data.ts LinkPatch），撤销反着换。 */
+  | { type: 'token-links' }
+  /** 队伍标记和编组：before / after = { patch }（party-effective.ts PartyPatch）。 */
+  | { type: 'party' }
   /** 场景图块（scene.tiles）；index = 删除前在集合里的位置（撤销删除放回原位，不改遮挡关系）。 */
   | { type: 'tile'; scene: string; id: string; index?: number }
   /** 一个来源的一处落点被分离成独立副本：pairs = 图层编号前缀 旧 → 新（地图块里写着旧编号的地方一起换）；before / after.sources = 涉及的来源记录原样。 */
@@ -43,13 +47,13 @@ export interface DrawHistory { past: DrawStep[]; future: DrawStep[] }
 
 export const emptyHistory = (): DrawHistory => ({ past: [], future: [] })
 /** 记一步（新的一步清掉重做）。 */
-export function pushStep(h: DrawHistory, step: DrawStep, max = MAX_PIN_HISTORY): DrawHistory {
+export function pushStep(h: DrawHistory, step: DrawStep, max = MAX_STEPS): DrawHistory {
   const past = [...h.past, step]
   while (past.length > max) past.shift()
   return { past, future: [] }
 }
 /** 撤销：交回要换回的原样（target + before）和新历史。 */
-export function undoStep(h: DrawHistory, max = MAX_PIN_HISTORY): { step: DrawStep; history: DrawHistory } | null {
+export function undoStep(h: DrawHistory, max = MAX_STEPS): { step: DrawStep; history: DrawHistory } | null {
   const step = h.past[h.past.length - 1]
   if (!step) return null
   const future = [...h.future, step]
@@ -57,7 +61,7 @@ export function undoStep(h: DrawHistory, max = MAX_PIN_HISTORY): { step: DrawSte
   return { step, history: { past: h.past.slice(0, -1), future } }
 }
 /** 重做：交回要再放上去的原样（target + after）。 */
-export function redoStep(h: DrawHistory, max = MAX_PIN_HISTORY): { step: DrawStep; history: DrawHistory } | null {
+export function redoStep(h: DrawHistory, max = MAX_STEPS): { step: DrawStep; history: DrawHistory } | null {
   const step = h.future[h.future.length - 1]
   if (!step) return null
   const past = [...h.past, step]

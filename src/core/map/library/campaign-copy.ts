@@ -3,6 +3,7 @@
 //   · readSourceMaps：只读取出一次保存里的地图块和每张图的全部条目，不碰当前数据、不写自动存档（所以不走 loadSave）。
 //   · checkCopy：带走什么 / 链到没选的图 / 提到那边人物的笔记 / 缺的图片文件 / 缺的书 / 规则不同，全部是提醒不拦截。
 // 复制 = 本战役独立的一份：落地走 overlay.addCopies（整份换新编号、同名加（2）、排最后），这里不写存档。
+import { portableMap } from '../token-carry'
 import type { SaveSlot } from '../../../schemas/campaign'
 import { collectAssetHashes, collectOriginalHashes } from '../../files/assets'
 import { campaignViewOf, type CampaignNode, type OtherCampaign } from '../../saves/view'
@@ -72,7 +73,8 @@ export function readSourceMaps(row: SaveSlot | null | undefined, campaignName: s
   try {
     const raw = isObject(row.snapshot) ? (row.snapshot as Doc).map : undefined
     if (!isObject(raw)) return { state: 'empty' }
-    const block = { ...mapBlockOf(raw).block, ...raw } as Doc
+    // 队员棋子不跟着走；别人的去掉指向那份战役人物的编号
+    const block = portableMap({ ...mapBlockOf(raw).block, ...raw } as Doc, (row.snapshot as Doc).kernel, () => false)
     const items = readMap(block).view.scenes.flatMap((s) => { const docs = docsOfMap(block, s._id); return docs ? [{ id: s._id, docs }] : [] })
     if (!items.length) return { state: 'empty' }
     return { state: 'ok', source: { saveId: row.id, saveName: row.name, campaignName, ruleId: row.ruleId, at: row.updatedAt, block, items } }

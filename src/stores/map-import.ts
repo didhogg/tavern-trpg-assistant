@@ -2,6 +2,8 @@
 //   → 按计划落地（建地图集 / 图 / 层级、换底图、导入官方场景、导入日志，最后写来源记录）。落地全用地图 store 已有的动作；不另起存档结构。
 //   分配了才存（驾驶员 12-15）：计划里没分配到任何地图 / 层级 / 笔记库的来源不写存档，这一批新存的原件字节清掉。
 //   放到哪里沿用原来的归属规则：开着战役 = 只进当前战役；没开战役 = 地图库空间（进全局库要用户明确选，由外层入口决定 space）。
+import { useCampaignStore } from './campaign'
+import { partyIdsOf } from '../core/map/token-carry'
 import type { BookImport } from '../core/map/book-cut'
 import { planTables, tableFiles } from '../core/map/content/plan-tables'
 import { shallowRef, type ComputedRef, type ShallowRef } from 'vue'
@@ -17,6 +19,7 @@ import type { HostHint } from '../core/map/content/relate-tables'
 import { buildPlan } from '../core/map/content/build-tree'
 import { prepareInputs } from '../core/map/content/archive'
 import { analyzeFoundry, selectDocuments, type FoundryPackage } from '../core/map/content/foundry-package'
+import { importedHp, withImportedHp } from '../core/map/token-data'
 import { extrasCovered, newEntries, packBundle, packJournal, sourcePaths, storedNotes, type PackBundle } from '../core/map/content/foundry-import'
 import { marked, relinkPack } from '../core/map/content/foundry-relink'
 import { packPath } from '../core/map/content/foundry-inputs'
@@ -603,7 +606,8 @@ export function useMapImport(d: Deps) {
         if (m.fvtt) {
           const draft = fvtt.get(m.fvtt.source)!.find((x) => x.data._id === m.fvtt!.scene)
           if (!draft) throw new Error(`FVTT 场景「${m.name}」没读出来`)
-          ;[id] = await d.importScenes([a.packs?.has(m.fvtt.source) ? draft : repin(draft, m.fvtt.source)], target) as [string]
+          const pack = a.packs?.get(m.fvtt.source)?.bundle, ready = { ...draft, data: withImportedHp(draft.data as Record<string, unknown>, (t) => pack?.tokenHp.get(`${m.fvtt!.scene}/${String(t._id)}`) ?? importedHp(t, null)) as typeof draft.data }
+          ;[id] = await d.importScenes([a.packs?.has(m.fvtt.source) ? ready : repin(ready, m.fvtt.source)], target) as [string]
           const native = a.vtt[m.fvtt.source]!.scenes.find((x) => x.id === m.fvtt!.scene)!.levels
           const got = levelsOf(d.byId.value.get(id)!)
           for (const l of mine.filter((x) => x.native)) res.levels[l.key] = (got.find((x) => x._id === l.native) ?? got[native.findIndex((x) => x.id === l.native)])!._id
@@ -730,7 +734,7 @@ export function useMapImport(d: Deps) {
       const loose = placedAgain.loose ? Object.values(res.maps) : []
       if (loose.length) d.write((now) => swapIn(before, now, [], loose))
       if (again === 'overwrite' && hits.length) {
-        d.write((now) => swapIn(before, now, hits.map((h) => [res.maps[h.key]!, h.target] as const)))
+        d.write((now) => swapIn(before, now, hits.map((h) => [res.maps[h.key]!, h.target] as const), [], partyIdsOf(useCampaignStore().workspace?.data.kernel)))
         for (const h of hits) { if (res.first === res.maps[h.key]) res.first = h.target; res.maps[h.key] = h.target }
       }
       if (a.book && bookDoc) {

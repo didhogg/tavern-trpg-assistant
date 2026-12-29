@@ -11,7 +11,7 @@ export interface ObjectLayer { draw(items: readonly ViewItem[], selected: string
 export function objectLayer(stage: Stage, o: { resolve: (src: string) => Promise<string | null>; icons: Pick<IconImages, 'canvas'> }): ObjectLayer {
   let world: ObjectLayer | null = null
   const images = objectImages(o.resolve, () => world?.redraw?.())
-  const parts = [world = worldLayer(stage, images), marksLayer(stage, o.icons)]
+  const parts = [world = worldLayer(stage, images, o.resolve), marksLayer(stage, o.icons)]
   return {
     draw: (items, selected) => {
       images.keep(new Set(items.flatMap((i) => (i.art ? [i.art.src] : []))))

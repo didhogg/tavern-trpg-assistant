@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useToastStore } from '../../stores/toast'
+import { SNAP_NEED_GRID } from './texts'
 import { lightBlocked, lightKey, lightPrefs } from './local-prefs'
 // 中央画布区（设计 D01、D04、D07、D28）。画布控件一个不少：工具丸、缩放柱、比例胶囊、[◎] 永远在原位，没有底图 / 没有地图时灰禁。
 //   none  = C1 战役完全没有地图 → 可点主方框「添加地图」
@@ -21,6 +23,8 @@ import { useMapNav } from './nav'
 import MapToolPill from './MapToolPill.vue'
 import VersionMenu from './VersionMenu.vue'
 import ToolBench from './ToolBench.vue'
+import TokenBench from './token/TokenBench.vue'
+import { useMapTokensStore } from '../../stores/map-tokens'
 import { useMapTools } from './tools'
 import { scaleText, type ScaleKind, type Tier, BREAK_SCALE_SHORT } from './layout'
 import { openAddMap } from './add-map'
@@ -32,6 +36,7 @@ defineEmits<{ toggleTools: [] }>()
 const map = useMapStore(), pick = usePickStore()
 const nav = useMapNav()
 const tools = useMapTools()
+const tokens = useMapTokensStore()
 const canvasOn = computed(() => props.mode === 'base' && !!map.current && !!map.level)
 const canvas = ref<InstanceType<typeof MapCanvas> | null>(null)
 const phase = ref<'loading' | 'ready' | 'file-missing' | 'net-failed' | 'unsupported'>('loading')
@@ -63,6 +68,13 @@ const which = computed(() => lightKey(map.sceneObjects.lighting)), shining = com
 const lightHint = computed(() => blocked.value || (shining.value ? '关掉光影' : which.value === 'baked' ? '这张图已经画好了光影。打开会再叠一层，画面会更暗。' : '打开光影'))
 const gridLink = computed(() => !tools.active && tools.availability('grid').ok)
 const scale = computed(() => scaleText(viewportReady.value ? zoom.value.factor : null, scaleKind.value, props.width))
+const toasts = useToastStore()
+const snapHint = computed(() => (!tools.snapAvail ? SNAP_NEED_GRID : tools.snapOn ? '吸附网格已开（按住 Alt 临时放开）' : '吸附网格已关（按住 Alt 临时吸上）'))
+/** 没校准网格时开不起来：说清为什么，直接给对齐网格的入口。 */
+function toggleSnap(): void {
+  if (tools.snapAvail) { tools.toggleSnap(); return }
+  toasts.push('info', SNAP_NEED_GRID, tools.availability('grid').ok ? { actions: [{ label: '对齐网格', run: () => tools.select('grid') }] } : undefined)
+}
 const short = computed(() => props.width < BREAK_SCALE_SHORT)
 const zoomBtns = computed(() => [
   { icon: 'plus', label: '放大', on: viewportReady.value && zoom.value.canIn, run: () => canvas.value?.zoomIn() },
@@ -98,11 +110,16 @@ const zoomBtns = computed(() => [
       <MapFloorStrip v-if="map.levels.length >= 2" :levels="map.levels" :current="map.level._id" @pick="nav.go({ scene: map.current!._id, level: $event }, 'floor')" />
     </div>
     <div class="mn-scalebar">
-      <div class="mn-scale" :class="{ 'is-short': short, 'is-link': gridLink, 'is-joined': gridSeg || lit }" :role="gridLink ? 'button' : undefined" :tabindex="gridLink ? 0 : undefined" :title="gridLink ? '校准网格（G）' : undefined" data-testid="map-scale" @click="gridLink && tools.select('grid')" @keydown.enter="gridLink && tools.select('grid')"><span>{{ scale }}</span></div>
+      <div class="mn-scale" :class="{ 'is-short': short, 'is-link': gridLink, 'is-joined': canvasOn }" :role="gridLink ? 'button' : undefined" :tabindex="gridLink ? 0 : undefined" :title="gridLink ? '对齐网格（G）' : undefined" data-testid="map-scale" @click="gridLink && tools.select('grid')" @keydown.enter="gridLink && tools.select('grid')"><span>{{ scale }}</span></div>
+      <template v-if="canvasOn">
+        <button class="mn-scale__grid" :class="{ 'is-on': tools.snapOn, 'is-dim': !tools.snapAvail }" type="button" :aria-pressed="tools.snapOn" :title="snapHint" aria-label="吸附网格" data-testid="map-snap-toggle" @click="toggleSnap"><Icon name="magnet" :size="14" /></button>
+        <button v-if="gridLink" class="mn-scale__grid" type="button" title="对齐网格（G）" aria-label="对齐网格" data-testid="map-grid-align" @click="tools.select('grid')"><Icon name="sliders-horizontal" :size="14" /></button>
+      </template>
       <button v-if="gridSeg" class="mn-scale__grid" :class="{ 'is-on': tools.gridShown }" type="button" :aria-pressed="tools.gridShown" :title="tools.gridShown ? '隐藏网格' : '显示网格'" :aria-label="tools.gridShown ? '隐藏网格' : '显示网格'" data-testid="map-grid-toggle" @click="tools.setGridShown(!tools.gridShown)"><Icon name="grid-four" :size="14" /></button>
       <button v-if="lit" class="mn-scale__grid mn-scale__light" :class="{ 'is-on': shining }" type="button" :disabled="!!blocked" :aria-pressed="shining" :title="lightHint" :aria-label="shining ? '关掉光影' : '打开光影'" data-testid="map-light-toggle" @click="lightPrefs[which] = !lightPrefs[which]"><Icon name="circle-half" :size="14" /></button>
     </div>
     <ToolBench v-if="tier === 'narrow' && tools.active && tools.benchOpen" float :main-h="0" />
+    <TokenBench v-else-if="tier === 'narrow' && !tools.active && (tokens.selected || tokens.members.length >= 2)" float />
     <button class="mn-locate" type="button" :disabled="noBase || !map.partyMarker" :title="noBase ? NO_BASE_TIP : map.partyMarker ? '居中到队伍' : LOCATE_TIP" aria-label="居中" data-testid="map-locate" @click="map.locateParty()"><Icon name="crosshair-simple" :size="18" /></button>
   </div>
 </template>

@@ -300,7 +300,8 @@ async function goFocus(): Promise<void> {
 onMounted(() => {
   void loadMeta().then(() => reload(true)).then(goFocus).catch((e: unknown) => console.warn('[trpg-assistant] 没停到那一行', e))
   if (typeof ResizeObserver === 'undefined' || !root.value) return
-  const box = root.value.closest<HTMLElement>('.nw-scroll, .ob-body, .mn-table')
+  // 右栏整个滚时 .ob-body 按内容高，拿它算上限会越量越高，要量真正滚动的那一层
+  const box = root.value.closest<HTMLElement>('.nw-scroll, .mn-table') ?? root.value.closest<HTMLElement>('.mn-sheet__body') ?? root.value.closest<HTMLElement>('.mn-right') ?? root.value.closest<HTMLElement>('.ob-body')
   size = new ResizeObserver(() => {
     narrow.value = (root.value?.clientWidth ?? 999) < 520
     if (!props.fill && box?.clientHeight) maxH.value = Math.max(240, Math.round(box.clientHeight / 2))

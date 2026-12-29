@@ -1,5 +1,6 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
+import { usableImage } from '../core/map/token-look'
 import type { BlobSource } from '../core/transfer/blobSource'
 import { fileStoreOf, settlePending } from '../core/files/file-store'
 import { carryEdits } from '../core/map/keep-edits'
@@ -66,7 +67,8 @@ import { buildNearby, directionFor, nearbyIndex, nearbyRadiusFraction, landing, 
 import { clampRadius, maxRadius, radiusOf } from '../core/map/nearby-radius'
 import { defaultHidden, effectiveHidden, withShown } from '../core/map/visibility'
 import { positionChain } from '../core/map/position-chain'
-import { applyChange, beside, expand, groupsOf, groupKey, inverse, MAX_PIN_HISTORY, merge, movement, split, subjectsOf, type Destination, type Member, type Point, type PositionChange } from '../core/map/positions'
+import { groupsOf, subjectsOf, type Destination, type Member, type Point } from '../core/map/positions'
+import { applyParty, bringHere, markerOf, moveMarker, partyBefore, placeTeamHere, shiftMarker, teamPin, teamState, teamsOf, withdraw, type PartyChange, type PartyPatch, type Where } from '../core/map/party-effective'
 import { useToastStore, type ToastAction } from './toast'
 import { collectNotes, noteIndex } from '../core/map/feature-notes'
 import { useMapPlaces } from './map-places'
@@ -104,6 +106,11 @@ import { resolveSceneObject, type ResolvedObject } from '../core/map/scene-objec
 import type { FeatureHit } from './map-sources'
 import { readNoteLinks } from '../core/map/note-links'
 import { OBJECT_KEYS, embeddedIndex, embeddedOf, templateRegion, templatesOf, wallsOf, withEmbedded, type DoorState, type DoorType, type TemplateShape } from '../core/map/objects'
+import { applyLinkPatch, freePersons, independent, type LinkPatch } from '../core/map/token-data'
+import { personOf } from '../core/map/party-effective'
+import { settleLostPeople, type GonePerson } from '../core/map/token-gone'
+import { isTrashed, useRosterStore } from './roster'
+import { useMapTokensStore } from './map-tokens'
 import { emptyHistory, groupOf, pushStep, redoStep, rewriteHistory, splitsOf, undoStep, type DrawHistory, type DrawStep, type DrawTarget } from '../core/map/draw-history'
 import { applySplit, isolateLayer, scaleSceneSourceEdits } from '../core/map/content/source-split'
 import { WriteError, unchanged, written, type WriteResult } from '../core/map/write-result'
@@ -149,7 +156,27 @@ export const useMapStore = defineStore('map', () => {
   // 底本版本 + 本分支修正 + 本分支新建 → 地图块（P8-L0 §3）；没引用底本的旧存档原样交回，和以前一模一样
   const composition = computed(() => composeMap(stored.value, lib.lookup))
   watch(() => refsOf(stored.value).map((r) => r.version).join('|'), () => { void lib.ensure(refsOf(stored.value).map((r) => r.version)) }, { immediate: true })
-  const composed = computed(() => (stored.value === undefined ? undefined : composition.value.block))
+  /** 人物已经没了的棋子：只读窗口不写，画面上照样当独立棋子。 */
+  const composed = computed(() => {
+    if (stored.value === undefined) return undefined
+    const block = composition.value.block
+    return campaign.readOnly && space.value === 'campaign' ? settleLostPeople(block, goneNow).map : block
+  })
+  const goneNow = (personId: string): GonePerson | null => {
+    const tokens = useMapTokensStore()
+    return tokens.personAlive(personId) ? null : tokens.goneFor(personId)
+  }
+  /** 把战役地图里没了的人的棋子改成独立的（stores/map-tokens.ts settleGonePeople）：直接写，不进撤销历史。交回改没改。 */
+  async function settlePeople(gone: (personId: string) => GonePerson | null): Promise<boolean> {
+    if (campaign.readOnly || !campaign.workspace) return false
+    const missing = refsOf(campaign.workspace.data.map as Record<string, unknown> | undefined).map((r) => r.version).filter((v) => !lib.lookup(v))
+    if (missing.length) await lib.ensure(missing)
+    const data = campaign.workspace?.data
+    if (!data?.map) return false
+    const out = settleLostPeople(composeMap(data.map as Record<string, unknown>, lib.lookup).block, gone)
+    if (out.changed) campaign.updateData((d) => ({ ...d, map: splitMap(out.map, lib.lookup, patchesOf(d.map)) }))
+    return out.changed
+  }
   const sourceLayers = computed(() => composed.value?.layers)
   const sourceJournal = computed(() => composed.value?.journal)
   // 浏览旧图不写存档，第一次地图改动才一起落盘。
@@ -165,7 +192,8 @@ export const useMapStore = defineStore('map', () => {
   /** 树按显示顺序摊平（下拉用）。 */
   const flat = computed(() => flattenTree(tree.value))
   const byId = computed(() => new Map(scenes.value.map((s) => [s._id, s])))
-  const members = shallowRef<Member[]>([])
+  /** 队员 = 名册里「队伍」分类的人（回收站里的不算）。 */
+  const members = computed<Member[]>(() => useRosterStore().rows.filter((r) => r.category === 'party' && !isTrashed(r)).map((r) => ({ id: r.id, name: r.name, img: r.img ?? null })))
   const groups = computed(() => groupsOf(raw.value))
   const subjects = computed(() => subjectsOf(members.value, groups.value, view.value.positions))
   const focused = computed(() => subjects.value.find(s => s.who === local.value?.focus) ?? subjects.value[0])
@@ -349,7 +377,6 @@ export const useMapStore = defineStore('map', () => {
   watch(() => campaign.contextVersion, () => {
     detailHistory.value = []
     stopPicking()
-    if (local.value) local.value.posHistory = []
   })
   // 换图 / 换层：退出放位置；换图清掉选中。第一次算出当前图（刚打开、刚读进来）不算换图，保留上次的界面态。
   watch(() => [current.value?._id ?? null, level.value?._id ?? null] as const, ([scene, lv], [oldScene, oldLv]) => {
@@ -837,7 +864,10 @@ export const useMapStore = defineStore('map', () => {
   async function removeLevel(id: string, levelId: string): Promise<void> {
     const s = sceneOrThrow(id)
     if (levelsOf(s).length <= 1) throw new Error('至少要留一层')
-    await edit(id, (x) => ({ ...x, levels: (x.levels as Record<string, unknown>[]).filter((l) => l._id !== levelId), ...(x.initialLevel === levelId ? { initialLevel: null } : {}) }))
+    // 这一层的棋子一起删；收在这一层标记里的队员变成没放过（人物不删）
+    const marks = (read.value.view.positions as ReadonlyArray<{ who: string; scene: string; level?: string }>).filter((p) => p.scene === id && p.level === levelId)
+    await edit(id, (x) => ({ ...x, levels: (x.levels as Record<string, unknown>[]).filter((l) => l._id !== levelId), ...(Array.isArray(x.tokens) ? { tokens: (x.tokens as Record<string, unknown>[]).filter((t) => t.level !== levelId) } : {}), ...(x.initialLevel === levelId ? { initialLevel: null } : {}) }))
+    if (marks.length) write((map) => applyParty(map as Record<string, unknown>, { positions: marks.map((m) => ({ who: m.who, value: null })), groups: [] }))
   }
 
   // ───────── 搬层级（驾驶员 12-15）：整段先算好、逐张交官方洗，最后一次写；中途出错什么都不写 ─────────
@@ -1516,49 +1546,52 @@ export const useMapStore = defineStore('map', () => {
     local.value.focus = who
     if (jump) locateParty()
   }
-  // 移动、拆合和撤销同一次写入。历史只留变更涉及的旧记录。
-  function movePosition(change: PositionChange, who: string, mode: 'move' | 'radius' | 'undo' = 'move') {
-    const state = local.value
-    if (!state || readOnly.value) throw new Error('当前无法修改位置')
-    if (ui.value?.tool) throw new Error('正在使用工具，队伍已锁定')
-    for (const p of change.positions) {
-      const scene = sceneOrThrow(p.scene)
-      const floor = p.level ? levelsOf(scene).find(l => l._id === p.level) : initialLevelOf(scene)
-      if (p.level && !floor) throw new Error('原楼层已删除')
-      if (!p.point) continue
-      if (!floor || !holdsPlaces(scene, floor)) throw new Error('请先导入底图')
-      const { x, y } = p.point
-      if (!(x >= 0 && y >= 0 && x <= (scene.width ?? 0) && y <= (scene.height ?? 0))) throw new Error('要点在地图里面')
-    }
-    const previous = { focus: focused.value.who, change: inverse(change, view.value.positions, groups.value, raw.value) }
-    write(raw => applyChange(raw, change))
-    if (mode === 'move') {
-      state.posHistory.push(previous)
-      if (state.posHistory.length > MAX_PIN_HISTORY) state.posHistory.shift()
-    }
-    state.focus = who
-  }
-  function undoPosition() {
-    const history = local.value?.posHistory
-    const entry = history?.at(-1)
-    if (!entry || !history) return
-    movePosition(JSON.parse(JSON.stringify(entry.change)), entry.focus, 'undo')
-    history.pop()
-    choose(entry.focus, true)
-    useToastStore().push('info', '已撤销：' + focused.value.name + (chain.value.length ? '回到' + chain.value.join(' · ') : '已回到未放置状态'))
-  }
   function here(point: Point, at?: string): Destination {
     if (!current.value || placeBlocker.value || !level.value) throw new Error(placeBlocker.value ?? '请先打开地图')
     return { scene: current.value._id, level: level.value._id, point: { x: point.x, y: point.y }, at }
   }
-  function placeParty(point: Point, at?: string, who = focused.value.who) {
-    movePosition(movement(who, here(point, at)), who)
+  /** 标记能放的地方：有底图的图层上、图里面。 */
+  function markable(point: Point, at?: string): Where {
+    const to = here(point, at), s = current.value!
+    if (!level.value || !holdsPlaces(s, level.value)) throw new Error('请先导入底图')
+    if (!(point.x >= 0 && point.y >= 0 && point.x <= (s.width ?? 0) && point.y <= (s.height ?? 0))) throw new Error('要点在地图里面')
+    return { scene: to.scene, ...(to.level ? { level: to.level } : {}), point: to.point!, ...(to.at ? { at: to.at } : {}) }
+  }
+  /** 队伍的一步：标记、编组、棋子一起写，一步撤销。label 给了就弹可撤销的提示。 */
+  async function writeParty(step: PartyChange, label?: string): Promise<void> {
+    if (ui.value?.tool) throw new Error('正在使用工具，队伍已锁定')
+    const mark = undoMark()
+    await writeTokens(step.tokens, undefined, { party: step.party })
+    if (label) undoToast(label, mark)
+    if (step.crowded) useToastStore().push('info', '周围没有足够的空格，有人叠着放了')
+  }
+  const reportParty = (e: unknown): void => { useToastStore().error(`没改成：${failMessage(e)}`) }
+  const teamNamed = (who: string) => { const teams = teamsOf(raw.value, members.value.map((m) => m.id)); return teams.find((t) => t.who === who) ?? teams[0]! }
+  const partyDone = (who: string): void => {
+    if (local.value) local.value.focus = who
     clearSelection()
     if (!request.value) stopPicking()
   }
+  /** 整队去那里（[放置]、「移到这里」）：棋子画法且有人展开着 = 围着落点展开；否则收拢着过去。 */
+  function placeParty(point: Point, at?: string, who = focused.value.who) {
+    const team = teamNamed(who), where = markable(point, at), s = teamState(raw.value, team, where.scene, where.level)
+    const spread = partyStyle.value === 'token' && (s.here.length > 0 || s.away.length > 0)
+    void writeParty(spread ? placeTeamHere(raw.value, team, where) : bringHere(raw.value, team, where)).catch(reportParty)
+    partyDone(who)
+  }
+  /** 拖水滴。 */
+  function dragParty(point: Point, at?: string, who = focused.value.who) {
+    void writeParty(moveMarker(raw.value, teamNamed(who), markable(point, at))).catch(reportParty)
+    partyDone(who)
+  }
+  /** 拖队伍棋子。 */
+  function dragTeamToken(who: string, point: Point) {
+    void writeParty(shiftMarker(raw.value, who, markable(point))).catch(reportParty)
+    if (local.value) local.value.focus = who
+  }
+  /** 撤下当前这一队（坐标画法的 [清除]、编队里的 [撤下地图]）。 */
   function clearParty() {
-    const who = focused.value.who
-    movePosition(movement(who), who)
+    void writeParty(withdraw(raw.value, teamNamed(focused.value.who)), '已撤下本队').catch(reportParty)
     stopPicking()
     clearSelection()
   }
@@ -1594,38 +1627,6 @@ export const useMapStore = defineStore('map', () => {
       },
     })
   }
-  function expandParty() {
-    const s = current.value
-    if (!s || !partyMarker.value) return
-    const change = expand(focused.value, gridOn.value ? gridOn.value.size : 36 * sceneScale.value, s.width!, s.height!)
-    if (gridOn.value) for (const p of change.positions) if (p.point) { const q = toCell(p.point); if (q.x >= 0 && q.y >= 0 && q.x <= s.width! && q.y <= s.height!) p.point = { x: q.x, y: q.y } }
-    movePosition(change, change.positions[0].who)
-    clearSelection()
-  }
-  function splitParty(ids: string[], name: string, destination: Destination | 'pick' | 'beside') {
-    const team = subjects.value.find(s => s.who === PARTY)
-    const scene = current.value
-    if (!scene || !team?.position?.point) throw new Error('请先放置队伍')
-    const group = { id: docId(), name, members: [...ids] }
-    const commit = (at: Destination) => {
-      const source = subjects.value.find(s => s.who === PARTY)
-      if (!source) throw new Error('队伍已变动')
-      movePosition(split(source, group, at), groupKey(group.id))
-      clearSelection()
-      return true
-    }
-    if (destination === 'pick') startPicking({ hint: '点地图放置' + name, accept: p => commit(here(p)) })
-    else commit(destination === 'beside' ? beside(team.position, groups.value.length, 36 * sceneScale.value, scene.width!, scene.height!) : destination)
-  }
-  function gather(ids: string[], at: Destination) {
-    movePosition(merge(subjects.value, ids, at), PARTY)
-    choose(PARTY, true)
-  }
-  function destinationFor(key: string): Destination {
-    const point = featurePoint(key)
-    if (!point) throw new Error('找不到这个地点')
-    return here(point, key)
-  }
   /** 画布要居中到的点（每次请求换一个 n，画布看到就移过去）。 */
   const focus = ref<{ x: number; y: number; n: number } | null>(null)
   /** 画布居中到当前图上的一个点（场景像素；例：顶栏搜索选中）。 */
@@ -1651,6 +1652,10 @@ export const useMapStore = defineStore('map', () => {
   const partyScene = computed(() => (party.value ? byId.value.get(party.value.scene) ?? null : null))
   const partyLevel = computed(() => (partyScene.value && party.value?.level ? levelsOf(partyScene.value).find((l) => l._id === party.value!.level) ?? null : null))
   /** 当前画布上要画的我的位置（同一张图、同一层、有点）。 */
+  /** 队伍在本图怎么画。名册里一个队员都没有时只有「坐标」（放的是自己的位置）。 */
+  const partyStyle = computed<'mark' | 'token'>(() => local.value?.partyMode[current.value?._id ?? ''] ?? (members.value.length ? 'token' : 'mark'))
+  /** 坐标画法的水滴在哪。 */
+  const partyPin = computed(() => (partyStyle.value === 'mark' ? teamPin(raw.value, teamNamed(focused.value.who), current.value?._id, level.value?._id) : null))
   const partyMarker = computed(() => {
     const p = party.value
     if (!p?.point || p.scene !== current.value?._id) return null
@@ -1730,7 +1735,12 @@ export const useMapStore = defineStore('map', () => {
   const heldOn = (scene: string): Set<string> => new Set(readNoteLinks((raw.value as { noteLinks?: unknown } | undefined)?.noteLinks).flatMap((l) => { const h = objectRef(l.holder); return h.kind === 'embedded' && h.scene === scene ? [`${h.field}:${h.id}`] : [] }))
   /** 名单向外面问的东西：图钉、图块的名字，和旧数据层上做过的改动。每张图一份（名单按它缓存）。 */
   const sourceKeys = computed(() => legacyKeyIndex(mapSourcesRaw(), allLayers.value))
-  const facesBy = computed(() => ({ pin: noteApi.pinFace.value, sources: mapSourcesRaw(), keys: sourceKeys.value, per: new Map<string, Faces>() }))
+  /** 人物编号 → 名字（人物记录里现在的）；只有名字变了才重算画面。 */
+  const personNames = computed(() => {
+    const rows = new Map(useRosterStore().rows.map((r) => [r.id, r.img]))
+    return JSON.stringify(((campaign.workspace?.data.kernel as { actors?: Array<{ id: string; name?: string; doc?: { img?: unknown } }> } | undefined)?.actors ?? []).map((a) => [a.id, a.name ?? '', usableImage(a.doc?.img ?? rows.get(a.id))]))
+  })
+  const facesBy = computed(() => ({ people: new Map((JSON.parse(personNames.value) as Array<[string, string, string]>).map(([id, name, img]) => [id, { name, img }])), pin: noteApi.pinFace.value, sources: mapSourcesRaw(), keys: sourceKeys.value, per: new Map<string, Faces>() }))
   /** 来源带来的图钉现在的图标：和右栏、选图标那一页同一个算法。 */
   const iconIn = (all: { keys: typeof sourceKeys.value }, scene: string) => (collection: string, id: string): PinLook | null | undefined => {
     const hit = all.keys.get(objectKey(scene, collection, id))?.[0]
@@ -1742,12 +1752,20 @@ export const useMapStore = defineStore('map', () => {
   function facesOf(scene: string): Faces {
     const all = facesBy.value
     let f = all.per.get(scene)
-    if (!f) all.per.set(scene, f = { pin: all.pin, asset: (src) => tileOrigin.assetNameOf(src), edit: legacyEdits(all.sources, scene), icon: iconIn(all, scene) })
+    if (!f) all.per.set(scene, f = { person: (id: string) => all.people.get(id)?.name || undefined, avatar: (id: string) => all.people.get(id)?.img || undefined, pin: all.pin, asset: (src) => tileOrigin.assetNameOf(src), edit: legacyEdits(all.sources, scene), icon: iconIn(all, scene) })
     return f
   }
   const viewOfScene = (scene: unknown, levelId: string, marks: ReadonlySet<string>, sceneId: string): ReturnType<typeof sceneView> => sceneView(scene, { level: levelId, limited: limitedNow(), marks, held: heldOn(sceneId), faces: facesOf(sceneId) })
   /** 这一层现在看得见什么：左栏、画布、附近、右栏都读它。 */
-  const sceneObjects = computed(() => viewOfScene(current.value, level.value?._id ?? '', hiddenKeys.value, current.value?._id ?? ''))
+  const sceneObjects = computed(() => {
+    const seen = viewOfScene(current.value, level.value?._id ?? '', hiddenKeys.value, current.value?._id ?? '')
+    // 队伍选了「坐标」画法：队员棋子不画、点不到（要素列表里照样有），只改画法不动数据
+    if (partyStyle.value !== 'mark') return seen
+    // 只藏当前这一队：别的小队照常显示
+    const ids = new Set(teamNamed(focused.value.who).ids)
+    const hide = new Set(((current.value?.tokens ?? []) as Array<Record<string, unknown>>).filter((t) => ids.has(personOf(t as never) ?? '')).map((t) => `tokens:${String(t._id)}`))
+    return hide.size ? { ...seen, paint: seen.paint.filter((i) => !hide.has(i.key)) } : seen
+  })
   /** 整张图这个视角看得见的东西。 */
   const thingsOf = (sceneId: string): ReturnType<typeof sceneThings> => sceneThings(byId.value.get(sceneId), { limited: limitedNow() }, facesOf(sceneId))
   /** 这件东西是谁、怎么打开、改到哪里（core/map/scene-object.ts，只此一处）。 */
@@ -2263,6 +2281,80 @@ export const useMapStore = defineStore('map', () => {
   const deleteTiles = (ids: readonly string[], opts: DeleteOpts = {}): Promise<WriteResult> => editTiles(ids.map((id) => ({ id, patch: null })), opts)
   const tileOf = (id: string): Record<string, unknown> | null => (current.value ? embeddedOf(current.value, 'tiles', id) : null)
 
+  /**
+   * 棋子的唯一写入口（stores/map-tokens.ts 用）：一次动作 = 一步撤销。
+   * 只改一张图且不动关联的走 commitScene（删掉时笔记挂接和关联跟着断）；跨图搬动、绑人物换持有者的在这里一起提交。
+   */
+  async function writeTokens(changes: ReadonlyArray<{ scene: string; id: string; token: Record<string, unknown> | null }>, links?: LinkPatch, opts: DeleteOpts & { party?: PartyPatch } = {}): Promise<void> {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
+    // 队伍动作：标记、编组和棋子一次写入、一步撤销
+    const party = opts.party && (opts.party.positions.length || opts.party.groups.length) ? guardFolded(opts.party) : undefined
+    if (!changes.length && !party) return
+    changes = guardPersons(changes, party)
+    const ids = [...new Set(changes.map((c) => c.scene))]
+    const apply = (scene: string) => (sc: Record<string, unknown>): Record<string, unknown> => changes.filter((c) => c.scene === scene).reduce((acc, c) => withEmbedded(acc, 'tokens', c.id, c.token), sc)
+    if (ids.length === 1 && !links && !party) { await commitScene(ids[0]!, apply(ids[0]!), changes.map((c) => ({ field: 'tokens' as const, type: 'token' as const, id: c.id })), opts); return }
+    if (!ids.length) {
+      const back = partyBefore(raw.value, party!)
+      write((map) => applyParty(map as Record<string, unknown>, party!))
+      rememberStep({ target: { type: 'party' }, before: { patch: back }, after: { patch: party } })
+      return
+    }
+    const before = changes.map((c) => embeddedOf(sceneOrThrow(c.scene), 'tokens', c.id))
+    const at = writeContext()
+    const cleaned: SceneData[] = []
+    for (const id of ids) cleaned.push(await kernel({ kind: 'clean', data: apply(id)(structuredClone(sceneOrThrow(id) as Record<string, unknown>)) }))
+    if (writeContext() !== at) throw new Error('这期间切换了战役或存档分支，这次没有写入')
+    const undoParty = party ? partyBefore(raw.value, party) : null
+    write((map) => { let next = cleaned.reduce<Record<string, unknown>>((acc, sc) => replaceScene(acc, sc), map as Record<string, unknown>); if (party) next = applyParty(next, party); return links ? applyLinkPatch(next, links) : next })
+    const parts = changes.map((c, i): DrawStep => ({ target: { type: 'token', scene: c.scene, id: c.id }, before: before[i]!, after: embeddedOf(sceneOrThrow(c.scene), 'tokens', c.id) }))
+    if (party) parts.unshift({ target: { type: 'party' }, before: { patch: undoParty }, after: { patch: party } })
+    if (links) parts.push({ target: { type: 'token-links' }, before: { patch: links }, after: { patch: links } })
+    rememberStep(groupOf(parts))
+  }
+  /** 1 个人物 1 枚棋子，撤销和重做也一样（core/map/token-data.ts freePersons）。 */
+  function guardPersons<T extends { scene: string; id: string; token: Record<string, unknown> | null }>(incoming: ReadonlyArray<T>, party?: PartyPatch): T[] {
+    const tokens = useMapTokensStore()
+    const out = freePersons(party ? applyParty(raw.value as Record<string, unknown>, party) : raw.value, incoming, tokens.personAlive, tokens.goneFor)
+    if (out.dropped.length) useToastStore().info('原来的人物已经不在（或已另有棋子），这枚按独立棋子处理')
+    return incoming.map((c, i) => ({ ...c, token: out.tokens[i] as T['token'] }))
+  }
+  /** 这张图（和这一层）还在不在。 */
+  function standing(scene: unknown, level: unknown): boolean {
+    const found = readMap(raw.value).view.scenes.find((x) => x._id === scene)
+    return !!found && (typeof level !== 'string' || levelsOf(found).some((l) => l._id === level))
+  }
+  /**
+   * 队伍标记的写回（写、撤销、重做都过这里）：
+   *   标记所在的图或楼层已经没了 = 不写回；这个编组现在另有好好的标记就留着它（这次要放回图上的人从里面拿掉），没有 = 收着的人算未放。
+   *   收着的棋子同样不许带着已经不在的人物回来。
+   */
+  function guardFolded(patch: PartyPatch, returning: ReadonlySet<string> = new Set()): PartyPatch {
+    const tokens = useMapTokensStore()
+    let lost = false
+    const positions = patch.positions.map((p) => {
+      let value = p.value
+      if (value && !standing(value.scene, value.level)) {
+        lost = true
+        const now = markerOf(raw.value, p.who)
+        value = now && standing(now.scene, now.level) ? { ...now, ...(now.folded ? { folded: now.folded.filter((t) => !returning.has(personOf(t) ?? '')) } : {}) } : null
+      }
+      return value?.folded?.length ? { who: p.who, value: { ...value, folded: value.folded.map((t) => { const person = personOf(t); return person && !tokens.personAlive(person) ? independent(t, tokens.goneFor(person)) : t }) } } : { who: p.who, value }
+    })
+    if (lost) useToastStore().info('原来的图或楼层已经不在，队伍标记没有放回去')
+    return { ...patch, positions }
+  }
+  /**
+   * 撤销 / 重做前先看棋子放回哪里：图或楼层没了的那几枚整枚不动（两头都不改，不会从现在的地方消失），挂接也不跟着搬。
+   * 交回能做的步骤。
+   */
+  function reachable(steps: readonly DrawStep[], which: 'before' | 'after'): DrawStep[] {
+    const token = (x: DrawStep) => (x.target.type === 'token' ? x.target : null)
+    const gone = new Set(steps.flatMap((x) => { const t = token(x), to = x[which]; return t && to && !standing(t.scene, to.level) ? [t.id] : [] }))
+    const out = steps.filter((x) => { const t = token(x); return !t || (!gone.has(t.id) && standing(t.scene, undefined)) })
+    if (gone.size) useToastStore().info('原来的图或楼层已经不在，那上面的棋子没有放回去')
+    return gone.size ? out.filter((x) => x.target.type !== 'token-links') : out
+  }
   /** 写场景前的共同检查：只读 / 没打开图 = 报明白，不悄悄返回。 */
   function sceneForWrite(): SceneData {
     if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
@@ -2274,7 +2366,7 @@ export const useMapStore = defineStore('map', () => {
    * 改一张图里的内嵌物（墙 / 模板 / 图块）：fn 在场景原样的副本上改，交官方场景类洗（校验不过 = invalid，原样不动），洗过才一次写入；
    * 每件事各记一份改前改后的原样，合成一步历史（删除记下原位置，撤销放回原位，不改遮挡关系）。
    */
-  async function commitScene(sceneId: string, fn: (scene: Record<string, unknown>) => Record<string, unknown>, items: ReadonlyArray<{ field: 'walls' | 'regions' | 'tiles' | 'notes' | 'drawings'; type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing'; id: string }>, opts: DeleteOpts = {}): Promise<void> {
+  async function commitScene(sceneId: string, fn: (scene: Record<string, unknown>) => Record<string, unknown>, items: ReadonlyArray<{ field: 'walls' | 'regions' | 'tiles' | 'notes' | 'drawings' | 'tokens'; type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing' | 'token'; id: string }>, opts: DeleteOpts = {}): Promise<void> {
     const beforeScene = sceneOrThrow(sceneId)
     const before = items.map((it) => ({ it, item: embeddedOf(beforeScene, it.field, it.id), index: embeddedIndex(beforeScene, it.field, it.id) }))
     let relStep: DrawStep | null = null
@@ -2295,14 +2387,21 @@ export const useMapStore = defineStore('map', () => {
   /** 把一步换回去（撤销用 before，重做用 after）。一组：撤销倒着换回、重做顺着换上；同步的件一次写入（要么全换要么都不动），图块一次一张图。 */
   async function applyStep(step: DrawStep, which: 'before' | 'after'): Promise<void> {
     const flat = (st: DrawStep): DrawStep[] => (st.target.type === 'group' ? (st.parts ?? []).flatMap(flat) : [st])
-    const all = flat(step)
+    const all = reachable(flat(step), which)
     const ordered = which === 'before' ? [...all].reverse() : all
-    const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey' || x.target.type === 'rels' || x.target.type === 'table-ref' || x.target.type === 'table-name')
-    const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'template' || x.target.type === 'pin' || x.target.type === 'drawing' || x.target.type === 'tile' || x.target.type === 'grid')
+    const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey' || x.target.type === 'rels' || x.target.type === 'table-ref' || x.target.type === 'table-name' || x.target.type === 'token-links' || x.target.type === 'party')
+    const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'template' || x.target.type === 'pin' || x.target.type === 'drawing' || x.target.type === 'tile' || x.target.type === 'grid' || x.target.type === 'token')
     // 同步的件换一遍（which 的方向）：只动这一步里记着的那几件，别处的数据原样
     const swap = (map: unknown, parts: DrawStep[], dir: 'before' | 'after'): Record<string, unknown> => parts.reduce((acc, st) => {
       const value = st[dir], t = st.target
       if (t.type === 'split') return applySplit(acc, st, dir)
+      if (t.type === 'party') return applyParty(acc as Record<string, unknown>, guardFolded(value!.patch as PartyPatch, new Set(embedded.flatMap((x) => { const to = x.target.type === 'token' ? x[dir] : null, person = to ? personOf(to as never) : undefined; return person ? [person] : [] }))))
+      if (t.type === 'token-links') {
+        const patch = st.after!.patch as LinkPatch
+        // 重做“绑到某人”时他已经不在：挂接也不搬过去
+        if (dir === 'after' && [...patch.noteLinks.add, ...patch.relLinks.add].some((l) => l.holder.kind === 'actor' && !useMapTokensStore().personAlive(l.holder.actor))) return acc as Record<string, unknown>
+        return applyLinkPatch(acc as Record<string, unknown>, patch, dir === 'before' ? 'back' : 'forward')
+      }
       if (t.type === 'rels' && value?.cut) return swapCut(acc as Record<string, unknown>, value.cut as CutPatch, dir)
       if (t.type === 'rels') return withRows(acc as Record<string, unknown>, putBackRows((acc as Record<string, unknown>).relLinks, st[dir === 'before' ? 'after' : 'before']?.relLinks, value?.relLinks))
       if (t.type === 'rekey') return rekeyRefs(acc as Record<string, unknown>, dir === 'before' ? inversePairs(t.pairs) : t.pairs)
@@ -2320,11 +2419,14 @@ export const useMapStore = defineStore('map', () => {
       if (sync.length) write((map) => swap(map, sync, which))
       const scenes = new Set(embedded.map((x) => (x.target as { scene: string }).scene))
       for (const sc of scenes) {
-        const mine = embedded.filter((x) => (x.target as { scene: string }).scene === sc)
+        const inScene = embedded.filter((x) => (x.target as { scene: string }).scene === sc)
+        const back = inScene.filter((x) => x.target.type === 'token')
+        const safe = guardPersons(back.map((x) => ({ scene: sc, id: (x.target as { id: string }).id, token: (x[which] ?? null) as Record<string, unknown> | null })))
+        const mine = inScene.map((x) => { const i = back.indexOf(x); return i < 0 ? x : { ...x, [which]: safe[i]!.token } as DrawStep })
         await edit(sc, (scene) => mine.reduce((acc, st) => {
           if (st.target.type === 'grid') return withGridState(acc, st[which]!)
-          const t = st.target as { type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing'; id: string; index?: number }
-          const field = t.type === 'wall' ? 'walls' : t.type === 'template' ? 'regions' : t.type === 'pin' ? 'notes' : t.type === 'drawing' ? 'drawings' : 'tiles'
+          const t = st.target as { type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing' | 'token'; id: string; index?: number }
+          const field = t.type === 'wall' ? 'walls' : t.type === 'template' ? 'regions' : t.type === 'pin' ? 'notes' : t.type === 'drawing' ? 'drawings' : t.type === 'token' ? 'tokens' : 'tiles'
           return withEmbedded(acc, field, t.id, st[which], t.type === 'tile' ? t.index : undefined)
         }, scene))
       }
@@ -2601,13 +2703,13 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, undoCell, toCell,
+    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
-    choose, setRadius, movePosition, undoPosition, expandParty, splitParty, gather, moveToFeature, destinationFor,
+    choose, setRadius, moveToFeature, 
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,
     atlasList, atlasListManual, atlasId, atlas, atlasScenes, loose, hasAny, atlasOf, atlasName, flatIn,
     open, loadAtlas, openLevel, setSight, create, setLevelGeoref, rename, setParent, setLevelImage, setPlayerImage, addLevelVersion, renameLevelVersion, setLevelVersionImage, setLevelVersionPlayer, switchLevelVersion, removeLevelVersion, versionLoss, swapBaseAndPlayer, assignPlayerFromLevel, assignPlayerBlocker, assignPlayerImpact, swapPlayerBlocker, mergeFloorBlocker, mergeFloorImpact, mergeFloorAsVersion, addLevel, renameLevel, removeLevel, orderLevels, moveLevelTo, splitLevel, mergeMap,
-    adoptMissingAsBlank, readMapPackage, placeMapPackage, packageAgain, placeAll, discardFresh, settleFresh, docsContent, deleteImpact, remove, shelfSave, shelfImport, beginShelfImport, endShelfImport, placeParty, clearParty, locateParty, focusOn, search, canSetParent: canParent,
+    adoptMissingAsBlank, readMapPackage, placeMapPackage, packageAgain, placeAll, discardFresh, settleFresh, docsContent, deleteImpact, remove, shelfSave, settlePeople, shelfImport, beginShelfImport, endShelfImport, placeParty, dragParty, dragTeamToken, partyStyle, partyPin, clearParty, writeParty, locateParty, focusOn, search, canSetParent: canParent,
     ui, selected, select, clearSelection, sceneTiles, pickSceneTile, sceneTilesAtPoint, overlapCard, closeOverlap, svgIndex, sceneMissing, detailHistory, paneTop, areasAround, goTo, sceneOfLayer, previousDetail, placeBlocker, startPicking, stopPicking, pickHint, pickRequest: request, acceptPick,
     createAtlas, editAtlas, orderAtlases, moveToAtlas, placeAcross, tracked, atlasDeleteImpact, removeAtlas, moveMapFolder, removeMapFolder, setAtlasOrder, setSceneOrder, sceneOrder, campaignOrder, libraryOrder, placeScene, stepScene, placeAtlas, stepAtlas, levelMoveImpactOf, splitImpactOf, mergeMapImpactOf, mergeMapBlockerOf, nameTakenUnder,
     noteBooks: noteBooksNow, booksHere, placeBook: bookApi.placeBook, bookAgain: bookApi.bookAgain, beforeImport, ...noteApi, saidColumns: origins.saidColumns, originsSettled: origins.originsSettled, originUrlsOf: origins.originUrlsOf, wikiSources: origins.wikiSources, setSourceWikiBase: src.setSourceWikiBase, packExtrasOf: src.packExtrasOf, packRecords: src.packRecords, ...relApi, ...importApi, ...placeApi, goToFeature, regionsOn, pointOn, sceneObjects, thingsOf, thingState, objectRef, legacyRefs, facesOf, sceneObject, openSceneObject, openThing, pickedThing, objectItems, paneOf, wantedScenes: wanted, mapSources: sources, sourceErrors, ensureSources, rebuildSource, sourceFiles, setSpatial, setLayerFields, setLayerCoords,

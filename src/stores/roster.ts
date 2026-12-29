@@ -1,4 +1,5 @@
 import { useRelPeopleStore } from './rel-people'
+import type { SheetEdit } from '../rules/kernel/frame/commands-sheet'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import type { EntryRef } from '../library/scopes'
@@ -270,7 +271,10 @@ export const useRosterStore = defineStore('people', () => {
 
   const move = (ids: string[], category: CategoryId) => run(`已把${nameOf(ids)}移到${CATEGORIES.find((c) => c.id === category)?.label}`, 1, async (k) => { await backend().adjust(k, ids, { category }) })
   const pin = (ids: string[], on: boolean) => run(`${on ? '已置顶' : '已取消置顶'}${nameOf(ids)}`, 1, async (k) => { await backend().adjust(k, ids, { pinned: on ? true : null }) })
-  const trashed = (ids: string[], on: boolean) => run(`${on ? '已删除' : '已恢复'}${nameOf(ids)}${on ? '（可在回收站找回）' : ''}`, 1, async (k) => { await backend().adjust(k, ids, { trashed: on ? true : null }) })
+  async function trashed(ids: string[], on: boolean): Promise<boolean> {
+    const ok = await run(`${on ? '已删除' : '已恢复'}${nameOf(ids)}${on ? '（可在回收站找回）' : ''}`, 1, async (k) => { await backend().adjust(k, ids, { trashed: on ? true : null }) })
+    return ok
+  }
   const commitGroup = (message: string, action: (key: string) => Promise<void>) => run(message, 1, action)
 
   /** 复制：一人一次（每次都是存档里的一步，撤销就退几步）；名字由后端按取名规则给（「盖尔 2」「地精 4」…）。 */
@@ -301,13 +305,24 @@ export const useRosterStore = defineStore('people', () => {
     if (ok) lastAdded.value = { label, count }
     return ok
   }
+  /** 从一条资料建一个人物（棋子「转成人物」用）；交回新人物编号。 */
+  /** edits = 写进存档之前先套上的改动（和建人物是同一步）。 */
+  async function addOneFromTemplate(ref: EntryRef, name: string, category: CategoryId, edits: SheetEdit[] = []): Promise<string | null> {
+    let id: string | null = null
+    const ok = await run(`已加入 ${name}`, 1, async (k) => {
+      const out = await backend().fromTemplate(k, ref, 1, { category }, edits)
+      if (!out.kernel) throw new Error((out.made as { error?: string }).error ?? '资料不全，建不出这个人物')
+      id = (out.made as { actors?: Array<{ id: string }> }).actors?.[0]?.id ?? null
+    })
+    return ok ? id : null
+  }
   async function undoAdded(): Promise<void> { lastAdded.value = null; await undoSteps(1) }
   /** 空白人物（P6-R，照 DiceCloud）：一份默认的玩家角色，之后在详情页里填；返回新人物编号。 */
-  async function addBlank(name: string, category: CategoryId): Promise<string | null> {
+  async function addBlank(name: string, category: CategoryId, edits: SheetEdit[] = []): Promise<string | null> {
     let id: string | null = null
     const current = scope
     const ok = await run(`已新建 ${name}`, 1, async (k) => {
-      const out = await backend().build(k, { name, items: [] }, { category })
+      const out = await backend().build(k, { name, items: [] }, { category }, edits)
       if (!out.kernel || !out.built.id) throw new Error(out.built.error ?? '空白人物没建出来')
       if (current !== scope) return
       id = out.built.id
@@ -346,6 +361,6 @@ export const useRosterStore = defineStore('people', () => {
 
   return {
     patchAdjustments, rows, difficulty, loaded, loading, error, view, sort, query, selecting, selected, visible, peersOf, counts, elsewhere, trash,
-    lastAdded, addFromTemplate, addBlank, undoAdded, start, load, loadActor, prioritize, whenIdle, waitForContext, ensure, refresh, backToList, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge, commitGroup,
+    lastAdded, addFromTemplate, addOneFromTemplate, addBlank, undoAdded, start, load, loadActor, prioritize, whenIdle, waitForContext, ensure, refresh, backToList, setView, toggleSelecting, toggle, selectAllVisible, move, pin, trashed, copy, purge, commitGroup,
   }
 })

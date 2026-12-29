@@ -8,6 +8,8 @@ import { cornerFarEnough, edgesAt, nearestCorner, rulerEnd, type HexCalib } from
 import { lensOf } from './grid-lens'
 import { handlePoints } from '../../../core/map/tile-edit'
 import { useMapStore } from '../../../stores/map'
+import { useMapTokensStore } from '../../../stores/map-tokens'
+import { hitObjects } from '../../../core/map/scene-view'
 import { resizeByHandle, resizeByRail, type Calib } from '../tool-calibrate'
 import { hitFeature, hitMarker, hitStack, midList, nearestMid, nearestVertex, shifted, vertexList, withInserted, withVertex, type Mid, type Ref } from '../tool-select'
 import { useMapTools } from '../tools'
@@ -27,7 +29,7 @@ interface Grip { id: number; from: Pt; start: Pt; moved: boolean; gate: number; 
 
 /** moved = 工具替用户挪了视野（和用户自己挪过一样：画布高矮变了不许再缩回整张图）。 */
 export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTilesLayer | null, icons: IconImages, iconTick: () => number, moved: () => void): { destroy(): void } {
-  const map = useMapStore(), tools = useMapTools(), scope = effectScope()
+  const map = useMapStore(), tools = useMapTools(), tokens = useMapTokensStore(), scope = effectScope()
   const grid = gridLayer(stage), sheet = createSheet(stage, Z.tools), tile = tileHandles(stage, tiles)
   const view: ToolView = { drag: storeToRefs(tools).dragging, hot: shallowRef(null), bubble: shallowRef(null), box: shallowRef(null), corner: shallowRef(null) }
   const lens = lensOf(stage, root)
@@ -186,12 +188,17 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
       move: (q) => { view.box.value = [start, q] },
       end(q, _e, commit) {
         if (!commit) return
+        // 框里有棋子 = 选棋子；Shift 点在棋子上 = 加减
+        if (view.box.value) { const r = normRect(start, q), inBox = tokensIn(r); if (inBox.length) { tokens.setMulti(add ? [...tokens.multi, ...(tokens.selected ? [tokens.selected.id] : []), ...inBox] : inBox); return } }
+        else if (add) { const at = hitObjects(tokenItems(), start.x, start.y, 4 / 2 ** stage.zoom())[0]; if (at) { tokens.toggleMulti(at.id); return } }
         if (view.box.value) { const r = normRect(start, q); map.addMulti([...boxHits(map.pickItems, r).map((id) => ({ kind: 'feature' as const, id })), ...tilesIn(r)]); return }
         const key = add ? hitAt(start, touch) : null, tid = add && !key ? tile.pick(start) : null
         if (key) map.toggleMulti({ kind: 'feature', id: key }); else if (tid) map.toggleMulti({ kind: 'tile', id: tid })
       },
     })
   }
+  const tokenItems = () => map.sceneObjects.paint.filter((i) => i.collection === 'tokens' && i.shape.type === 'rect')
+  const tokensIn = (r: Rect): string[] => tokenItems().flatMap((i) => { const s = i.shape as { x: number; y: number; width: number; height: number }; return s.x + s.width >= r.x0 && s.x <= r.x1 && s.y + s.height >= r.y0 && s.y <= r.y1 ? [i.id] : [] })
   function tilesIn(r: Rect): MultiItem[] {
     return map.sceneTiles.filter((t) => { const c = Object.values(handlePoints(t, 0).scale), xs = c.map((q) => q[0]), ys = c.map((q) => q[1]); return Math.max(...xs) >= r.x0 && Math.min(...xs) <= r.x1 && Math.max(...ys) >= r.y0 && Math.min(...ys) <= r.y1 }).map((t) => ({ kind: 'tile' as const, id: t.id }))
   }

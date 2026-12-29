@@ -2,7 +2,7 @@
 // 场景本身的字段由调用方先交结算小窗官方 Scene 类洗过（stores/map.ts）；这里只管放进去 / 拿出来 / 改插件 flags。
 // 只替换动到的那几个数组，map 段里其它键（包括读不懂的）原样留着。
 import { dropSceneSources } from './sources/records'
-import { mapBlockOf, readMap, type MapGroup, type MapBlock, type SceneData } from './data'
+import { mapBlockOf, readMap, type MapBlock, type SceneData } from './data'
 import { effectiveParents } from './tree'
 import { settleGone } from './cut'
 import { withSceneFlag } from './scene-flag'
@@ -83,7 +83,9 @@ export function deleteSceneTree(raw: unknown, id: string, opts: { withNotes?: bo
 export function setPosition(raw: unknown, who: string, at: { at?: string; radius?: number; scene: string; level?: string; point?: { x: number; y: number } }): Record<string, unknown> {
   const { block } = mapBlockOf(raw)
   const rest = block.positions.filter((p) => !(isObject(p) && p.who === who))
-  return patch(raw, { positions: [...rest, { who, scene: at.scene, ...(at.at ? { at: at.at } : {}), ...(at.radius ? { radius: at.radius } : {}), ...(at.level ? { level: at.level } : {}), ...(at.point ? { point: { x: at.point.x, y: at.point.y } } : {}) }] })
+  // 收在这个标记里的棋子跟着标记走，改位置不许丢
+  const folded = (block.positions.find((p) => isObject(p) && p.who === who) as { folded?: unknown } | undefined)?.folded
+  return patch(raw, { positions: [...rest, { ...(folded ? { folded } : {}), who, scene: at.scene, ...(at.at ? { at: at.at } : {}), ...(at.radius ? { radius: at.radius } : {}), ...(at.level ? { level: at.level } : {}), ...(at.point ? { point: { x: at.point.x, y: at.point.y } } : {}) }] })
 }
 
 /** 清掉某人的位置。 */
@@ -92,10 +94,3 @@ export function clearPosition(raw: unknown, who: string): Record<string, unknown
   return patch(raw, { positions: block.positions.filter((p) => !(isObject(p) && p.who === who)) })
 }
 
-/** 只替换涉及拆合的小队。 */
-export function updateGroups(raw: unknown, remove: string[], add: MapGroup[]): Record<string, unknown> {
-  const { block } = mapBlockOf(raw)
-  if (!remove.length && !add.length) return patch(raw, {})
-  const rest = block.groups.filter(g => !(isObject(g) && typeof g.id === 'string' && remove.includes(g.id)))
-  return patch(raw, { groups: [...rest, ...add] })
-}

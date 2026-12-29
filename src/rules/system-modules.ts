@@ -1,4 +1,5 @@
 import type { AiPartMode, AiPool, AiSendMode } from '../ai/settings'
+import { REFERENCES } from './dnd5e-notes.generated'
 import { dnd5eHolderLevel } from './dnd5e-ai'
 import type { SystemAssets } from '../core/assets/registry/categories'
 import { foundryCode } from './dnd5e-foundry'
@@ -96,6 +97,20 @@ export interface SystemNotesSpec {
   foundry?: (code: string) => string | null
 }
 
+/** 能直接拖上地图的资料条目类别，和从一条资料里读棋子起始数值的办法（读不出的留空）。 */
+/** 资料棋子能按什么筛。取出的是代号；中文名从 names 指的地方取（种族格式里哪一项 / 类别名 / 原样）。 */
+export interface TokenFacet { id: string; label: string; names: 'entry' | 'raw' | { raceField: string }; values: (item: Record<string, unknown>) => string[] }
+/** 能按什么排、按什么取范围。number = 可以取「从几到几」。 */
+export interface TokenSort { id: string; label: string; range?: boolean; key?: (item: Record<string, unknown>) => number | null; text?: (n: number) => string }
+export interface SystemTokenSpec {
+  facets: readonly TokenFacet[]
+  sorts: readonly TokenSort[]
+  entries: ReadonlyArray<{ prop: string; label: string; disposition: number }>
+  stats: (item: Record<string, unknown>) => { hp?: number; ac?: number; speed?: string; size?: number }
+  /** 一组移动方式（方式键 → 数值）写成卡片上那一句；一个都没有 = 不写。 */
+  speed: (speeds: Record<string, unknown> | null | undefined) => string | undefined
+}
+
 export interface SystemModuleSpec {
   family: string
   modules: ReadonlyArray<SystemModuleId>
@@ -105,6 +120,8 @@ export interface SystemModuleSpec {
   mapSources?: ReadonlyArray<SystemMapSource>
   /** 笔记里的药丸和卡片。没登记 = 笔记里只有通用的那几种。 */
   notes?: SystemNotesSpec
+  /** 地图上直接从资料库拖的棋子。没登记 = 左栏【资料】不出现。 */
+  tokens?: SystemTokenSpec
   /** 素材库的默认分类与旧分类映射（返修 §0.3-3）：分类由体系登记，素材系统不再自己带「队伍 / NPC / 敌人」。 */
   assets?: SystemAssets
 }
@@ -129,6 +146,62 @@ const DND5E_ASSETS: SystemAssets = {
   ],
   // 旧默认「敌人 › 某生物类型」= 现在「生物 › 同一生物类型」（类型值同一份资料）；队伍 / NPC / 敌人本身 / 其他无法确定等价，保留为旧分类
   legacy: [{ from: '^default:(portrait|token):enemy:(.+)$', to: 'sys:dnd5e:$1:creature:$2' }],
+}
+
+/** 5etools 的体型字母 → 占几格。 */
+const DND5E_SPACE: Record<string, number> = { T: 0.5, S: 1, M: 1, L: 2, H: 3, G: 4 }
+/** 走路以外的移动方式叫什么：取官方规则条目名（「飞行速度」去掉「速度」）。 */
+const moveName = (key: string): string => REFERENCES.find((r) => r.tag === `${key}speed`)?.raw.replace(/^\{@variantrule /, '').replace(/速度\|.*$/, '') ?? key
+/** 走得动就只写走路；走不动、又有别的方式 = 写最快的那一种。 */
+function dnd5eSpeed(speeds: Record<string, unknown> | null | undefined): string | undefined {
+  const feet = (v: unknown): number | undefined => { const n = typeof v === 'object' && v ? (v as { number?: unknown }).number : v; return typeof n === 'number' && Number.isFinite(n) ? n : undefined }
+  const walk = feet(speeds?.walk)
+  if (walk) return `${walk} 尺`
+  const best = ['fly', 'swim', 'climb', 'burrow'].map((key) => ({ key, n: feet(speeds?.[key]) ?? 0 })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]
+  return best ? `${moveName(best.key)} ${best.n} 尺` : walk === 0 ? '0 尺' : undefined
+}
+/** 5etools 原样：cr 字符串或 { cr }；"1/8" 按数值。 */
+function dnd5eCr(item: Record<string, unknown>): number | null {
+  const raw = (item.cr as { cr?: unknown } | undefined)?.cr ?? item.cr
+  const m = /^(\d+)(?:\/(\d+))?$/.exec(String(raw ?? ''))
+  return m ? Number(m[1]) / Number(m[2] ?? 1) : null
+}
+const letters = (v: unknown): string[] => (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === 'string')
+/** 生物类型：字符串、{ type: 字符串 } 或 { type: { choose } }。 */
+function dnd5eTypes(item: Record<string, unknown>): string[] {
+  const t = item.type as string | { type?: unknown } | undefined
+  if (typeof t === 'string') return [t]
+  const inner = t?.type as string | { choose?: unknown } | undefined
+  return typeof inner === 'string' ? [inner] : letters(inner?.choose)
+}
+const SIZE_ORDER = ['F', 'D', 'T', 'S', 'M', 'L', 'H', 'G', 'C', 'V']
+const DND5E_TOKENS: SystemTokenSpec = {
+  speed: dnd5eSpeed,
+  facets: [
+    { id: 'kind', label: '类别', names: 'entry', values: () => [] },
+    { id: 'type', label: '生物类型', names: { raceField: 'creatureTypes' }, values: dnd5eTypes },
+    { id: 'size', label: '体型', names: { raceField: 'size' }, values: (item) => letters(item.size) },
+    { id: 'source', label: '来源', names: 'raw', values: () => [] },
+  ],
+  sorts: [
+    { id: 'name', label: '名称' },
+    { id: 'cr', label: '挑战等级', range: true, key: dnd5eCr, text: (n) => (n > 0 && n < 1 ? `1/${Math.round(1 / n)}` : String(n)) },
+    { id: 'size', label: '体型', key: (item) => { const at = SIZE_ORDER.indexOf(letters(item.size)[0] ?? ''); return at < 0 ? null : at } },
+    { id: 'source', label: '来源' },
+  ],
+  entries: [{ prop: 'monster', label: '生物', disposition: -1 }, { prop: 'vehicle', label: '载具', disposition: 0 }, { prop: 'object', label: '物件', disposition: 0 }],
+  stats: (item) => {
+    // 5etools 原样：hp { average | special }；ac [数 | {ac}] 或数；speed 数 | { walk, fly, … }；size 字母或字母数组
+    const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+    const hpRaw = item.hp as { average?: unknown; special?: unknown } | number | undefined
+    const hp = typeof hpRaw === 'object' && hpRaw ? num(hpRaw.average) ?? (/^\d+$/.test(String(hpRaw.special ?? '')) ? Number(hpRaw.special) : undefined) : num(hpRaw)
+    const first = Array.isArray(item.ac) ? item.ac[0] : item.ac
+    const ac = num(first) ?? num((first as { ac?: unknown } | undefined)?.ac)
+    const sp = item.speed as number | Record<string, unknown> | undefined
+    const speed = dnd5eSpeed(typeof sp === 'number' ? { walk: sp } : sp)
+    const size = DND5E_SPACE[String((Array.isArray(item.size) ? item.size[0] : item.size) ?? '')]
+    return { ...(hp !== undefined ? { hp } : {}), ...(ac !== undefined ? { ac } : {}), ...(speed ? { speed } : {}), ...(size !== undefined ? { size } : {}) }
+  },
 }
 
 const DND5E_TABS: readonly PersonTabSpec[] = [
@@ -200,6 +273,7 @@ const REGISTRY: Record<string, SystemModuleSpec> = {
     modules: ['people', 'diceCheck', 'map'],
     mapSources: [{ kind: 'library', formats: ['5etools'], dataReaders: ['5etools-maps'] }],
     people: { tabs: DND5E_TABS },
+    tokens: DND5E_TOKENS,
     assets: DND5E_ASSETS,
     notes: { ...DND5E_NOTES, foundry: foundryCode(DND5E_NOTES) },
     ai: { sources: ['people'], people: DND5E_AI_PEOPLE, presets: DND5E_PRESETS, starter: 'balanced', partDefaults: { fluff: 'names', overLevel: 'names' }, holderLevel: dnd5eHolderLevel },
@@ -243,6 +317,7 @@ export function familyHasLibraryMaps(family: string | null | undefined): boolean
 }
 
 /** 这个体系在笔记里登记的药丸和卡片；没登记 = null（笔记里只有通用的那几种）。 */
+export const systemTokens = (family: string | null | undefined): SystemTokenSpec | null => systemSpec(family)?.tokens ?? null
 export const systemNotes = (family: string | null | undefined): SystemNotesSpec | null => systemSpec(family)?.notes ?? null
 
 /** 一个体系登记了的全部地图数据读取器。 */

@@ -1,11 +1,15 @@
 // 队伍标记和平时的点选（规划 §4.9；设计 M4 第 2、3 条，D26）：队伍图钉（可拖、磁吸）、附近半径参考圈、放置队伍、单击选中、双击进子图、点空白取消。
 //   工具激活时不显示队伍，输入全交给工具层。
-import { effectScope, watch, watchEffect } from 'vue'
+import { getActivePinia } from 'pinia'
+import { createApp, effectScope, watch, watchEffect, type App } from 'vue'
+import { sceneRectOf } from '../../../core/map/scene-frame'
+import TeamToken from '../token/TeamToken.vue'
 import { gridOf, type Pt } from '../../../core/map/grid'
 import { featureTo, selectKindOf } from '../../../core/map/layers'
 import { radiusToDisplay } from '../../../core/map/nearby-radius'
 import { useMapStore } from '../../../stores/map'
 import { useToastStore } from '../../../stores/toast'
+import { useMapTokensStore } from '../../../stores/map-tokens'
 import { ICONS } from '../../kit/icons'
 import { useMapNav } from '../nav'
 import { calibratedGrid, radiusUnit, unitValueText } from '../nearby-view'
@@ -14,6 +18,8 @@ import { hoverRow } from '../party-hover'
 import { snapPlace } from '../party-snap'
 import { hitFeature, hitMarker, overlapTier } from '../tool-select'
 import { usePickOnMap } from '../map-pick'
+import { openTokenCard } from '../token/open-token'
+import { armed } from '../token/placing'
 import { cardKeys, hitsAt, writeOn } from './hits'
 import { writeAsk, writePress } from '../map-write'
 import { useMapTools } from '../tools'
@@ -30,22 +36,29 @@ export function tag(text: string, cls: string, dx: number, dy: number): HTMLElem
   box.append(el)
   return box
 }
-/** 图钉：水滴 + 白色圆心 +「队伍」名牌；针尖对准落点。 */
+/** 图钉：水滴 + 白色圆心 + 队名名牌；针尖对准落点。 */
 function pinElement(): HTMLElement {
   const el = document.createElement('span'), d = /d="([^"]+)"/.exec(ICONS['map-pin-fill'] ?? '')?.[1] ?? ''
   el.className = 'mn-pin'
-  el.innerHTML = `<svg class="mn-pin__svg" viewBox="40 16 176 224" width="${PIN_W}" height="${PIN_H}" aria-hidden="true"><circle class="mn-pin__core" cx="128" cy="104" r="34"/><path class="mn-pin__drop" d="${d}"/></svg><span class="mn-pin__tag">队伍</span><i class="mn-pin__shadow"></i>`
+  el.innerHTML = `<svg class="mn-pin__svg" viewBox="40 16 176 224" width="${PIN_W}" height="${PIN_H}" aria-hidden="true"><circle class="mn-pin__core" cx="128" cy="104" r="34"/><path class="mn-pin__drop" d="${d}"/></svg><span class="mn-pin__tag"></span><i class="mn-pin__shadow"></i>`
   return el
 }
 
 export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void } {
-  const map = useMapStore(), tools = useMapTools(), nav = useMapNav(), toast = useToastStore(), picks = usePickOnMap(), scope = effectScope()
+  const map = useMapStore(), tools = useMapTools(), nav = useMapNav(), toast = useToastStore(), tokens = useMapTokensStore(), picks = usePickOnMap(), scope = effectScope()
   const ring = createSheet(stage, Z.ring)
   const scale = (): number => 2 ** stage.zoom()
 
   // ───────── 队伍图钉 ─────────
   let pin: { el: HTMLElement; move(p: Pt): void; remove(): void } | null = null, dragging = false
-  const place = (): Pt | null => (map.partyMarker && !tools.active ? map.partyMarker : null)
+  /** 水滴只在坐标画法出现，位置现算（core/map/party-effective.ts teamPin）。 */
+  const place = (): Pt | null => (!tools.active ? map.partyPin : null)
+  /** 参考圈围着队伍：坐标画法 = 水滴；棋子画法收拢着 = 队伍棋子。 */
+  const around = (): Pt | null => {
+    if (tools.active) return null
+    if (map.partyStyle === 'mark') return map.partyPin
+    return map.partyMarker && tokens.stateOfTeam(map.focused.who).folded.length ? map.partyMarker : null
+  }
   /** 被吸中的点走统一的「临时聚焦」；右栏「在：…」实时回显。at 空 = 取消。 */
   function showSnap(at?: string): void {
     const on = !!at && map.pickItems.markers.some((x) => x.key === at)
@@ -53,7 +66,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     pin?.el.classList.toggle('is-snapped', on)
   }
   const candidate = (p: Pt, free: boolean) => snapPlace(map.pickItems.markers, p, scale(), free)
-  const settle = (p: Pt, at: string | undefined, what: string): void => { try { map.placeParty(p, at) } catch (e) { toast.push('error', `没能${what}：${said(e)}`) } }
+  const settle = (p: Pt, at: string | undefined, what: string, drag = false): void => { try { (drag ? map.dragParty : map.placeParty)(p, at) } catch (e) { toast.push('error', `没能${what}：${said(e)}`) } }
   function syncPin(): void {
     const p = place()
     if (!p) { pin?.remove(); pin = null; showSnap(); return }
@@ -67,17 +80,69 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
         tap: () => { if (picks.on.value) return; map.clearSelection(); map.select('party', map.focused.who) },
         start: () => { dragging = true; el.classList.add('is-lifted') },
         move: (q, e) => { const s = candidate(q, e.altKey); at.move(s.at ? s.point : q); map.dragPreview = { point: s.point, ...(s.at ? { at: s.at } : {}) }; showSnap(s.at) },
-        end: (q, e, cancelled) => { const s = candidate(q, e.altKey); dragging = false; showSnap(); map.dragPreview = null; el.classList.remove('is-lifted'); if (!cancelled) settle(s.point, s.at, '移动队伍'); syncPin() }, // 成功 = 已是新位置；失败 = 弹回原处
+        end: (q, e, cancelled) => { const s = candidate(q, e.altKey); dragging = false; showSnap(); map.dragPreview = null; el.classList.remove('is-lifted'); if (!cancelled) settle(s.point, s.at, '移动队伍', true); syncPin() }, // 成功 = 已是新位置；失败 = 弹回原处
       })
     }
+    pin.el.querySelector('.mn-pin__tag')!.textContent = tokens.teams.find((t) => t.who === map.focused.who)?.name ?? '队伍'
     pin.el.classList.toggle('is-selected', map.selected?.kind === 'party')
     pin.el.classList.toggle('is-readonly', map.readOnly)
   }
 
+  // ───────── 队伍棋子：棋子画法下收拢的每一队一枚（坐标画法里当前这一队画水滴，别的队照常） ─────────
+  const folded = new Map<string, { el: HTMLElement; app: App; at: ReturnType<typeof pinned>; point: Pt; sig: string }>()
+  const dropTeam = (who: string): void => { const t = folded.get(who); if (!t) return; t.app.unmount(); t.at.remove(); folded.delete(who) }
+  let holding = ''
+  function syncTeams(): void {
+    const want = new Map<string, { point: Pt; name: string; ids: string[] }>()
+    if (!tools.active) for (const team of tokens.teams) {
+      if (map.partyStyle === 'mark' && team.who === map.focused.who) continue
+      const s = tokens.stateOfTeam(team.who)
+      if (s.markerHere && s.marker?.point && s.folded.length) want.set(team.who, { point: s.marker.point, name: team.name, ids: s.folded.map((x) => tokens.personOf(x.token) ?? '').filter(Boolean) })
+    }
+    for (const who of folded.keys()) if (!want.has(who)) dropTeam(who)
+    const g = gridOf(map.current), side = Math.max(28, (g?.size ?? 100) * scale())
+    for (const [who, team] of want) {
+      let t = folded.get(who)
+      const sig = JSON.stringify([team.name, team.ids, team.ids.map((id) => tokens.personLook(id))])
+      if (t && t.sig !== sig) { dropTeam(who); t = undefined }
+      if (!t) {
+        const el = document.createElement('div')
+        el.className = 'mn-teamtok'; el.dataset.testid = 'map-team-token'; el.dataset.team = who
+        const app = createApp(TeamToken, { name: team.name, looks: team.ids.slice(0, 3).map((id) => tokens.personLook(id)), count: team.ids.length })
+        app.use(getActivePinia()!); app.mount(el)
+        const at = pinned(stage, el, team.point, [0, 0])
+        const made = { el, app, at, point: team.point, sig }
+        folded.set(who, made); t = made
+        draggable(stage, el, {
+          where: () => made.point, enabled: () => !map.readOnly && !tools.placing && !picks.on.value,
+          tap: () => { if (picks.on.value) return; map.clearSelection(); map.choose(who); map.select('party', who) },
+          start: () => { holding = who; el.classList.add('is-lifted') },
+          move: (q) => at.move(q),
+          end: (q, e, cancelled) => {
+            holding = ''; el.classList.remove('is-lifted')
+            if (!cancelled) {
+              const scene = map.current!._id, frame = sceneRectOf(map.current as never)
+              // 按网格吸附：和放一枚 1×1 的棋子同一个算式
+              const top = tokens.placeAt(scene, q, { width: 1, height: 1 }, tools.snapFor(e.altKey)), size = gridOf(map.current)?.size ?? 100
+              try { map.dragTeamToken(who, { x: top.x - frame.x + size / 2, y: top.y - frame.y + size / 2 }) } catch (err) { toast.push('error', `没能移动队伍：${said(err)}`) }
+            }
+            syncTeams()
+          },
+        })
+      }
+      t.point = team.point
+      t.el.style.width = t.el.style.height = `${side}px`
+      t.el.style.margin = `-${side / 2}px 0 0 -${side / 2}px`
+      t.el.classList.toggle('is-selected', map.selected?.kind === 'party' && who === map.focused.who)
+      if (holding !== who) t.at.move(team.point)
+    }
+  }
+  const offZoom = stage.onMove(() => { if (folded.size) syncTeams() })
+
   // ───────── 附近半径参考圈 ─────────
   function syncRing(): void {
     ring.clear()
-    const p = place(), w = map.current?.width ?? 0, live = map.adjusting
+    const p = around(), w = map.current?.width ?? 0, live = map.adjusting
     if (!p || !w || (!live && !map.fadeRing)) return
     const r = map.radius * w, edge = { x: p.x + r, y: p.y }
     ring.circle(p, r, `mn-ring${live ? '' : ' is-ref'}`)
@@ -95,7 +160,8 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     ask: (e, finger) => {
       const p = stage.fromScreen(stage.rel(e)), { stack, order } = hitsAt(map, p, scale(), finger)
       map.closeOverlap()
-      writeAsk.value = { x: e.clientX, y: e.clientY, on: writeOn(order, cardKeys(order, overlapTier(stack))), at: { scene: map.current!._id, x: Math.round(p.x), y: Math.round(p.y) } }
+      const token = order[0]?.id.startsWith('tokens:') ? order[0].id.slice(7) : undefined
+      writeAsk.value = { x: e.clientX, y: e.clientY, on: writeOn(order, cardKeys(order, overlapTier(stack))), at: { scene: map.current!._id, x: Math.round(p.x), y: Math.round(p.y) }, ...(token ? { token } : {}) }
     },
   })
   /** 同一处接着点：面和线一个一个往大里换。 */
@@ -103,13 +169,19 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   function onClick(e: Pointer, second = false): void {
     if (press.eat()) return
     if (picks.on.value) { picks.click(stage.pointOf(e), scale(), touch(e), e.pixel); return }
-    if (tools.active || map.guide?.pick) return // 工具和「点图放下」的引导自己接管
+    if (tools.active || map.guide?.pick || armed.value) return // 工具、「点图放下」的引导、放棋子自己接管
     const p = stage.pointOf(e), k = scale()
     if (map.local?.ui.picking) {
       if (map.pickRequest) { map.acceptPick(p, 1 / k); return }
       const s = candidate(p, e.originalEvent.altKey)
       settle(s.point, s.at, '放置')
       return
+    }
+    // 多选着棋子：点棋子加减，点别处取消多选
+    if (tokens.multi.length) {
+      const top = hitsAt(map, p, k, touch(e)).order[0]
+      if (top?.id.startsWith('tokens:')) { tokens.toggleMulti(top.id.slice(7)); return }
+      tokens.clearMulti()
     }
     map.closeOverlap(); dimPins()
     // 这个位置命中的全部东西，最该选的在前（hits.ts）。叠选卡只在点（或线）这一档有 ≥ 2 个时弹；Alt + 点击 = 选当前选中对象下面的那一个
@@ -136,6 +208,11 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   }
   function onDouble(e: Pointer): void {
     if (tools.active === 'measure' || tools.active === 'draw' || map.local?.ui.picking || picks.on.value) return
+    // 双击棋子 = 点右栏的第一个主按钮（打开人物卡 / 资料卡）
+    if (!tools.active) {
+      const top = hitsAt(map, stage.pointOf(e), scale(), touch(e)).order[0]
+      if (top?.id.startsWith('tokens:')) { if (map.current) openTokenCard(map.current._id, top.id.slice(7)); return }
+    }
     const p = stage.pointOf(e), key = tools.active ? null : hitFeature(map.pickItems, p, scale(), touch(e)), h = key ? map.featureAt(key) : null
     if (h) {
       const targets = featureTo(h.feature).filter((id) => map.scenes.some((s) => s._id === id))
@@ -160,14 +237,15 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
 
   scope.run(() => {
     watchEffect(() => { root.classList.toggle('is-placing', tools.placing && !map.pickRequest); root.classList.toggle('is-placing-pick', tools.placing && !!map.pickRequest) })
-    watch(() => [map.partyMarker, map.selected, tools.active, map.readOnly, tools.placing, map.current?._id, map.level?._id], syncPin, { immediate: true, flush: 'post' })
-    watch(() => [map.partyMarker, tools.active, map.radius, map.adjusting, map.fadeRing, map.cellPx, map.current?._id], syncRing, { immediate: true, flush: 'post' })
+    watch(() => [map.partyPin, map.wholeMap, map.partyStyle, map.focused.who, map.selected, tools.active, map.readOnly, tools.placing, map.current?._id, map.level?._id], () => { syncPin(); syncTeams() }, { immediate: true, flush: 'post' })
+    watch(() => [map.partyMarker, map.partyPin, map.partyStyle, tools.active, map.radius, map.adjusting, map.fadeRing, map.cellPx, map.current?._id], syncRing, { immediate: true, flush: 'post' })
     // 参考圈一直留到选中别的或切图
     watch(() => map.current?._id, () => { map.adjusting = false; map.fadeRing = false; map.radiusPreview = null })
     watch(() => map.selected, (s) => { if (s && s.kind !== 'party') map.fadeRing = false })
   })
   return { destroy() {
     press.off(); writeAsk.value = null; scope.stop(); offs.forEach((f) => f()); stage.map.un('pointermove', onMove); stage.host.removeEventListener('pointerleave', onLeave)
+    offZoom(); for (const who of [...folded.keys()]) dropTeam(who)
     pin?.remove(); pin = null; hoverRow.snap = null; hoverRow.cv = null; ring.destroy(); root.classList.remove('is-placing', 'is-placing-pick')
   } }
 }

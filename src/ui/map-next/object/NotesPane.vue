@@ -1,5 +1,7 @@
 <script setup lang="ts">
 // 【笔记】（稿 §5.1.5）：放在这个东西上的，一篇一块，全文直接显示。地图右栏、人物页、物品卡、资料卡、地图设置同一个。
+import { MAP_PANE, placeSource, refOfPill } from '../token/place-source'
+import { startDrag, type PlaceSource } from '../token/placing'
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { hitRanges } from '../../../core/map/journal'
 import { paneHits, paneMove, paneNotes, pinnedNote, pinsAt, type PaneNote } from '../../../core/map/note-pane'
@@ -133,10 +135,22 @@ watch(writingOn, (w) => { if (w === me.value) had = new Set(all.value.map((n) =>
 watch(opened, (on) => { if (on || writingOn.value !== me.value) return; writingOn.value = null; flash(all.value.filter((n) => !had.has(n.key)).map((n) => n.key)) })
 onBeforeUnmount(() => clearTimeout(dim))
 defineExpose({ find })
+
+// ───── 正文里的名字拖上图（P8-6A §5.9）：只有地图右栏里看正文时给 ─────
+const pane = inject(MAP_PANE, null)
+function markDraggable(el: HTMLElement): void { el.title = '按住拖到地图上'; el.style.cursor = 'grab' }
+function pillSource(e: Event): { el: HTMLElement; source: PlaceSource } | null {
+  const el = pane ? (e.target as HTMLElement).closest<HTMLElement>('.nw-pill[data-raw]') : null
+  // 作者标签第一次指上去才认：认好了补上手形和提示
+  const source = el ? placeSource(refOfPill(el.dataset.raw ?? '', () => { const got = placeSource(refOfPill(el.dataset.raw ?? ''), { keep: true }); if (got) markDraggable(el) }), { keep: true }) : null
+  return el && source ? { el, source } : null
+}
+function pillDown(e: PointerEvent): void { const got = pillSource(e); if (got) startDrag(e, got.source, () => {}) }
+function pillOver(e: PointerEvent): void { const got = pillSource(e); if (got) markDraggable(got.el) }
 </script>
 
 <template>
-  <div ref="root" class="np" :class="{ 'has-top': many || finding }" tabindex="-1" data-testid="notes-pane" @keydown="key">
+  <div ref="root" class="np" :class="{ 'has-top': many || finding }" tabindex="-1" data-testid="notes-pane" @keydown="key" @pointerdown="pillDown" @pointerover="pillOver" @dragstart="(e) => { if (pillSource(e)) e.preventDefault() }">
     <TreeTop
       v-if="many || finding" ref="top" v-model:query="query" class="np-top" :placeholder="only || !many ? '在这篇里找…' : '搜标题和正文…'" :sort="many ? order : undefined" :all-open="allOpen" :no-all="!many" testid="np" :keep="keep"
       :hits="q ? (total ? `${at + 1}/${total}` : '没找到') : ''" :closable="finding" @sort="setOrder" @all="toggleAll" @enter="step" @close="stop"
