@@ -1,4 +1,4 @@
-import { $r as e, Ar as t, Br as n, Dr as r, Er as i, Fr as a, Gr as o, Hr as s, Ir as c, Jr as l, Kr as u, Lr as d, Mr as f, Nr as p, Or as m, Pr as h, Qr as g, Rr as _, Tr as v, Ur as y, Vr as b, Wr as x, Xr as S, Yr as C, Zr as w, ai as T, ci as E, cn as D, di as O, ei as k, fi as A, ii as ee, jr as j, kr as M, li as te, ni as ne, oi as re, on as ie, pi as ae, qr as oe, ri as N, si as se, ti as ce, ui as le, zr as ue } from "./tools-D3yHGWFt.js";
+import { $r as e, Ar as t, Br as n, Dr as r, Er as i, Fr as a, Gr as o, Hr as s, Ir as c, Jr as l, Kr as u, Lr as d, Mr as f, Nr as p, Or as m, Pr as h, Qr as g, Rr as _, Tr as v, Ur as y, Vr as b, Wr as x, Xr as S, Yr as C, Zr as w, ai as T, ci as E, cn as D, di as O, ei as k, fi as A, ii as ee, jr as j, kr as M, li as te, ni as ne, oi as re, on as ie, pi as ae, qr as oe, ri as N, si as se, ti as ce, ui as le, zr as ue } from "./tools-DgJ5e1wj.js";
 import { $ as de, A as fe, B as pe, D as P, E as me, F as he, H as ge, I as _e, J as F, K as ve, M as ye, N as be, P as xe, Q as Se, R as Ce, S as we, U as I, V as Te, X as Ee, Y as L, _ as De, a as Oe, at as R, b as z, c as B, d as ke, et as V, g as Ae, i as je, it as H, j as Me, k as Ne, l as Pe, m as Fe, n as Ie, nt as Le, o as Re, p as ze, r as U, rt as Be, s as Ve, t as He, tt as Ue, u as We, v as Ge, w as W, x as Ke, y as qe, z as Je } from "./Geometry-Cc-MJh2e.js";
 import { n as Ye, r as Xe, t as Ze } from "./canvasUtils-DtKA-TUN.js";
 import { C as Qe, D as $e, E as et, O as tt, S as nt, T as rt, _ as it, a as at, b as ot, c as st, d as ct, f as lt, g as ut, h as dt, i as ft, k as pt, l as mt, m as ht, n as gt, o as _t, p as vt, r as yt, t as bt, u as xt, v as St, w as Ct, x as wt, y as Tt } from "./RenderTargetSystem-CTsrw5Wj.js";
@@ -8524,7 +8524,7 @@ var Dl = class extends at {
 	},
 	test: () => !0,
 	load: async () => {
-		await import("./browserAll-CLLitrA1.js");
+		await import("./browserAll-Q3l1mqO2.js");
 	}
 }, kl = {
 	extension: {
@@ -8534,7 +8534,7 @@ var Dl = class extends at {
 	},
 	test: () => typeof self < "u" && self.WorkerGlobalScope !== void 0,
 	load: async () => {
-		await import("./webworkerAll-CzFif-KJ.js");
+		await import("./webworkerAll-B15bdSwm.js");
 	}
 }, Al;
 function jl(e) {
@@ -8584,7 +8584,7 @@ async function Fl(e) {
 	for (let i = 0; i < t.length; i++) {
 		let a = t[i];
 		if (a === "webgpu" && await Nl()) {
-			let { WebGPURenderer: t } = await import("./WebGPURenderer-BwLVLo3j.js");
+			let { WebGPURenderer: t } = await import("./WebGPURenderer-BtSFeDzu.js");
 			n = t, r = {
 				...e,
 				...e.webgpu
@@ -8592,7 +8592,7 @@ async function Fl(e) {
 			break;
 		}
 		if (a === "webgl" && jl(e.failIfMajorPerformanceCaveat ?? at.defaultOptions.failIfMajorPerformanceCaveat)) {
-			let { WebGLRenderer: t } = await import("./WebGLRenderer-CYwe7G32.js");
+			let { WebGLRenderer: t } = await import("./WebGLRenderer-BanTR4l3.js");
 			n = t, r = {
 				...e,
 				...e.webgl
@@ -8600,7 +8600,7 @@ async function Fl(e) {
 			break;
 		}
 		if (a === "canvas") {
-			let { CanvasRenderer: t } = await import("./CanvasRenderer-Qb5aCf02.js");
+			let { CanvasRenderer: t } = await import("./CanvasRenderer-C9i3Tc4Q.js");
 			n = t, r = {
 				...e,
 				...e.canvasOptions
@@ -15387,36 +15387,38 @@ void main() {
   finalColor = vec4(toSrgb(clamp(l.rgb - min(l.r, min(l.g, l.b)), 0.0, 1.0)) * ${bg.toFixed(4)}, 1.0);
 }`, Cg = 1536;
 function wg(e, t) {
-	let n = document.createElement("div"), r = document.createElement("canvas"), i = r.getContext("2d");
-	n.className = "mn-light-tint", n.dataset.testid = "map-light-tint", n.style.cssText = "inset:0;overflow:hidden;pointer-events:none;mix-blend-mode:color-dodge;display:none", r.style.cssText = "position:absolute;left:0;top:0;transform-origin:0 0", n.append(r);
-	let a = 0, o = !1, s = null, c = () => {
-		n.style.display = "none", a = 0;
-	}, l = (e) => {
-		s = e, a && (r.style.transform = `translate(${e.ox}px, ${e.oy}px) scale(${e.k * a})`);
+	let n = document.createElement("div"), r = document.createElement("canvas"), i = r.getContext("2d"), a = document.createElement("canvas"), o = a.getContext("2d");
+	n.className = "mn-light-tint", n.dataset.testid = "map-light-tint", n.style.cssText = "inset:0;overflow:hidden;pointer-events:none;mix-blend-mode:color-dodge;display:none", r.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%", n.append(r);
+	let s = 0, c = !1, l = null, u = () => {
+		n.style.display = "none", s = 0;
+	}, d = (e) => {
+		if (l = e, !s || !i) return;
+		let t = Math.max(1, Math.round(e.w)), n = Math.max(1, Math.round(e.h));
+		r.width !== t || r.height !== n ? (r.width = t, r.height = n) : i.clearRect(0, 0, t, n), i.imageSmoothingEnabled = !0, i.drawImage(a, e.ox, e.oy, a.width * s * e.k, a.height * s * e.k);
 	};
 	return {
 		box: n,
-		hide: c,
-		place: l,
-		redraw(u) {
-			let d = u && !o && i ? t.lightMap : null;
-			if (!d) {
-				c();
+		hide: u,
+		place: d,
+		redraw(r) {
+			let f = r && !c && i && o ? t.lightMap : null;
+			if (!f) {
+				u();
 				return;
 			}
-			let [f, p] = d.world, m = Math.min(1, d.texture.source.pixelWidth / f, Cg / Math.max(f, p)), h = Math.max(1, Math.round(f * m)), g = Math.max(1, Math.round(p * m)), _ = null, v = null, y = new W();
+			let [p, m] = f.world, h = Math.min(1, f.texture.source.pixelWidth / p, Cg / Math.max(p, m)), g = Math.max(1, Math.round(p * h)), _ = Math.max(1, Math.round(m * h)), v = null, y = null, b = new W();
 			try {
-				v = new Y({
+				y = new Y({
 					geometry: new He({
 						attributes: { aPosition: [
 							0,
 							0,
-							f,
-							0,
-							f,
 							p,
 							0,
-							p
+							p,
+							m,
+							0,
+							m
 						] },
 						indexBuffer: [
 							0,
@@ -15433,32 +15435,32 @@ function wg(e, t) {
 							fragment: Sg
 						}),
 						resources: {
-							uLightMap: d.texture.source,
+							uLightMap: f.texture.source,
 							u: { uLightWorld: {
-								value: new Float32Array(d.world),
+								value: new Float32Array(f.world),
 								type: "vec2<f32>"
 							} }
 						}
 					})
-				}), y.addChild(v), y.scale.set(h / f, g / p), _ = ft.create({
-					width: h,
-					height: g,
+				}), b.addChild(y), b.scale.set(g / p, _ / m), v = ft.create({
+					width: g,
+					height: _,
 					resolution: 1
 				}), e.render({
-					container: y,
-					target: _,
+					container: b,
+					target: v,
 					clear: !0
 				});
-				let { pixels: t } = e.texture.getPixels(_);
-				(r.width !== h || r.height !== g) && (r.width = h, r.height = g), i.putImageData(new ImageData(new Uint8ClampedArray(t.buffer, t.byteOffset, h * g * 4), h, g), 0, 0), a = f / h, n.style.display = "", s && l(s);
+				let { pixels: t } = e.texture.getPixels(v);
+				(a.width !== g || a.height !== _) && (a.width = g, a.height = _), o.putImageData(new ImageData(new Uint8ClampedArray(t.buffer, t.byteOffset, g * _ * 4), g, _), 0, 0), s = p / g, n.style.display = "", l && d(l);
 			} catch (e) {
-				o = !0, c(), console.warn("[trpg-assistant] 灯光颜色层画不出，只丢颜色", e);
+				c = !0, u(), console.warn("[trpg-assistant] 灯光颜色层画不出，只丢颜色", e);
 			} finally {
-				y.removeChildren(), v?.shader?.destroy(), v?.geometry.destroy(), v?.destroy(), y.destroy(), _?.destroy(!0);
+				b.removeChildren(), y?.shader?.destroy(), y?.geometry.destroy(), y?.destroy(), b.destroy(), v?.destroy(!0);
 			}
 		},
 		destroy() {
-			r.width = r.height = 0, n.remove();
+			r.width = r.height = a.width = a.height = 0, n.remove();
 		}
 	};
 }
