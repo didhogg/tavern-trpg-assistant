@@ -9,7 +9,14 @@ import { nearestWall, snapToEnd, type Opening, type WallPreset } from '../../cor
 import type { TypeSet } from './tool-draw'
 
 export const isOpening = (p: WallPreset | null): p is Opening => p === 'door' || p === 'secret' || p === 'window'
-export const OPENING_WHY = { unclear: '门要落在同一段墙上，或先用【选择】断开再换', opening: '这里已经是门了，用【选择】换', blocked: '这一段换不了' } as const
+export const OPENING_WHY = {
+  junction: '这里有岔口，门要避开它',
+  opening: '这里已经有门窗，用【选择】改',
+  noted: '这段墙挂着笔记，先解除或换个地方',
+  differs: '这几段墙的设置不一样',
+  apart: '两头要在同一串墙上',
+  unclear: '这样放会和墙叠在一起，沿着墙拖，或换个地方',
+} as const
 /** 起笔时记下的：这一笔画的是什么、写到哪个战役的哪张图哪一层。写入只认这份，不读“当前”。 */
 export interface Origin extends WallAt { owner: string; preset: WallPreset }
 
@@ -34,19 +41,14 @@ export function createWallPen(map: ReturnType<typeof useMapStore>, movement: () 
   }
   const clear = (): void => { origin.value = null; note.value = '' }
 
-  /** 落点：墙端点 → （门窗）墙身 → 网格。alt = 这一下随便落。zoom = 场景一像素在屏幕上几像素。 */
+  /** 落点：墙端点 → 网格。门窗不在这里贴墙身（放门的计算自己找墙）。alt = 这一下随便落。 */
   function snap(p: Pt, preset: WallPreset, o: { alt: boolean; zoom: number; grid: boolean; chain: readonly Pt[] }): Pt {
     if (o.alt) return p
-    const walls = movement().walls()
-    const end = options.snapEnds ? snapToEnd(walls, p, o.zoom, o.chain.slice(0, 1)) : null
+    const end = options.snapEnds ? snapToEnd(movement().walls(), p, o.zoom, o.chain.slice(0, 1)) : null
     if (end) return end
-    const g = o.grid ? map.gridOn : null, onGrid = g && g.type !== 0 ? snapToGrid(g, p, 'vertex') : null
-    if (isOpening(preset)) {
-      const near = nearestWall(walls, p, 12 / o.zoom)
-      // 格角正好在墙上就用格角，不然贴到墙身
-      if (near) return g && onGrid && nearestWall(walls, onGrid, 1) && Math.hypot(onGrid.x - p.x, onGrid.y - p.y) <= 12 / o.zoom ? onGrid : near.at
-    }
-    return onGrid ?? p
+    const g = o.grid ? map.gridOn : null
+    // 门窗贴着墙时由放门的计算沿墙停在格线上，这里只管空地
+    return g && g.type !== 0 && !(isOpening(preset) && nearestWall(movement().walls(), p, 12 / o.zoom)) ? snapToGrid(g, p, 'vertex') : p
   }
   return { options, origin, note, begin, clear, snap }
 }

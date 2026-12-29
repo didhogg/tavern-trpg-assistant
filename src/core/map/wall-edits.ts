@@ -116,47 +116,16 @@ function replaceSpan(wall: Wall, span: { from: Pt; to: Pt; start: number; end: n
   return out
 }
 
-/** 画一扇门窗：两点落在哪。opening = 那儿已经是门窗；unclear = 说不清落在哪一段（跨段、一头悬空、压着墙对不齐）——不写，绝不悄悄叠一层。tolerance = 场景像素。 */
-export function placeOpening(walls: readonly Wall[], a: Pt, b: Pt, kind: Opening, tolerance: number, cellDistance: number, newId: () => string): WallEdit | { error: 'opening' | 'unclear' } {
-  const lines = walls.flatMap((w) => { const x = atlasOf(w); return x ? [{ w, x, length: Math.hypot(x.p2.x - x.p1.x, x.p2.y - x.p1.y) }] : [] })
-  /** 这一点在这段墙上的位置（0..1）和离它多远。 */
-  const on = (l: (typeof lines)[number], p: Pt): { t: number; d: number } => {
-    const t = Math.max(0, Math.min(1, shareAlong(l.x, p) ?? 0))
-    return { t, d: Math.hypot(p.x - l.x.p1.x - t * (l.x.p2.x - l.x.p1.x), p.y - l.x.p1.y - t * (l.x.p2.y - l.x.p1.y)) }
-  }
-  const same = lines.map((l) => ({ l, p: on(l, a), q: on(l, b) })).filter((h) => h.p.d <= tolerance && h.q.d <= tolerance).sort((m, n) => Math.max(m.p.d, m.q.d) - Math.max(n.p.d, n.q.d))[0]
-  if (same) {
-    const { l } = same, near = tolerance / l.length
-    const edge = (t: number): number => (t < near ? 0 : t > 1 - near ? 1 : t)
-    const start = edge(Math.min(same.p.t, same.q.t)), end = edge(Math.max(same.p.t, same.q.t))
-    if (end <= start) return { error: 'unclear' }
-    if (wallKind(l.w) !== 'wall') return { error: 'opening' }
-    const at = (t: number): Pt => round({ x: l.x.p1.x + t * (l.x.p2.x - l.x.p1.x), y: l.x.p1.y + t * (l.x.p2.y - l.x.p1.y) })
-    return replaceSpan(l.w, { from: at(start), to: at(end), start, end }, kind, cellDistance, newId)
-  }
-  // 单独的一扇：接在墙端上算“接上”（补缺口、先接一头）；点在墙身上不行；中间不许压着、穿过任何墙
-  const ends = lines.flatMap((l) => [l.x.p1, l.x.p2])
-  const endAt = (p: Pt): Pt | null => ends.find((e) => Math.hypot(e.x - p.x, e.y - p.y) <= tolerance) ?? null
-  const touches = (p: Pt): boolean => lines.some((l) => on(l, p).d <= tolerance)
-  const from = endAt(a), to = endAt(b)
-  if ((!from && touches(a)) || (!to && touches(b))) return { error: 'unclear' }
-  const p1 = from ?? a, p2 = to ?? b, length = Math.hypot(p2.x - p1.x, p2.y - p1.y)
-  if (length < 1) return { error: 'unclear' }
-  const margin = (tolerance * 1.5) / length, step = Math.max(margin / 4, 0.001)
-  for (let t = margin; t <= 1 - margin; t += step) if (touches({ x: p1.x + t * (p2.x - p1.x), y: p1.y + t * (p2.y - p1.y) })) return { error: 'unclear' }
-  return { ...none(), create: chainWalls([p1, p2], kind, cellDistance, newId) }
-}
-
 const shareLevel = (a: Wall, b: Wall): boolean => { const x = wallProps(a).levels, y = wallProps(b).levels; return !x.length || !y.length || x.some((l) => y.includes(l)) }
 /** 两段墙除了端点和门窗状态以外是不是完全一样（一样才接回一段）。 */
-function signature(w: Wall): string {
+export function signature(w: Wall): string {
   const { _id: _i, c: _c, door: _d, ds: _s, animation: _a, doorSound: _o, ...rest } = w
   const { door: _pd, ds: _ps, levels, ...props } = wallProps(w)
   const stable = (v: unknown): unknown => (Array.isArray(v) ? v.map(stable) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable((v as Record<string, unknown>)[k])])) : v)
   return JSON.stringify(stable({ ...rest, ...props, levels: [...levels].sort() }))
 }
 const along = (w: Wall): Pt => ({ x: w.c[2]! - w.c[0]!, y: w.c[3]! - w.c[1]! })
-const collinear = (a: Wall, b: Wall): boolean => { const u = along(a), v = along(b), n = Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y); return n > 0 && Math.abs(u.x * v.y - u.y * v.x) / n < Math.sin(Math.PI / 180) }
+export const collinear = (a: Wall, b: Wall): boolean => { const u = along(a), v = along(b), n = Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y); return n > 0 && Math.abs(u.x * v.y - u.y * v.x) / n < Math.sin(Math.PI / 180) }
 
 /**
  * 删门：两边接着的同一直线上的墙，设置和门完全一样、又没挂笔记，才接回成一段；

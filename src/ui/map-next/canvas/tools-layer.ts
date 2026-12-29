@@ -112,10 +112,11 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     if (t !== 'draw' || tools.dMode === 'select' || tools.dMode === 'tile') return
     const over = tools.dKind === 'point' ? hitMarker(map.pickItems, p, scale()) : null
     tools.hoverPointKey = over?.key ?? null
+    tools.pointer = { p, alt }
     root.dataset.cursor = over ? 'pointer' : ''
     if (over) { tools.hover = null; tools.snapHit = false } else tools.hover = tools.penPoint(p, alt, scale())
   }
-  const onLeave = (): void => { if (grip) return; tools.hover = null; tools.snapHit = false; tools.hoverPointKey = null; if (tools.active && tools.active !== 'grid') root.dataset.cursor = '' }
+  const onLeave = (): void => { if (grip) return; tools.pointer = null; tools.hover = null; tools.snapHit = false; tools.hoverPointKey = null; if (tools.active && tools.active !== 'grid') root.dataset.cursor = '' }
 
   // ───────── 按住拖：同一时间只有一件事在拖 ─────────
   let grip: Grip | null = null
@@ -308,6 +309,12 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     if (tools.freeDraw) {
       const trail: Pt[] = [inScene(stage.fromScreen(stage.rel(e)))]
       hold(e, true, 0, { move: (q) => { trail.push(inScene(q)); view.trail.value = [...trail] }, end: (_q, _ev, commit) => { view.trail.value = null; if (commit) { quiet(); tools.drawFreehand(trail, scale()) } } })
+      return
+    }
+    // 门窗：按住拖自定长短；没拖起来就是普通单击
+    if (tools.dragDraw) {
+      const from = inScene(stage.fromScreen(stage.rel(e)))
+      hold(e, false, 8, { move: (q, ev) => { tools.doorDrag = { from, to: inScene(q), alt: ev.altKey } }, end: (q, ev, commit) => { if (tools.doorDrag) { quiet(); if (commit) tools.dragOpening(from, inScene(q), !!ev?.altKey); else tools.doorDrag = null } } })
       return
     }
     // 测距：还没开始 / 已定格时按住拖，松手直接定格成一段；没拖起来就是普通单击

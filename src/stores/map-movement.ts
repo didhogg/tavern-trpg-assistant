@@ -5,9 +5,10 @@ import { useMapStore } from './map'
 import { useMapTokensStore } from './map-tokens'
 import { useRosterStore } from './roster'
 import { useToastStore } from './toast'
+import { doorway, resizeDoorway, type DoorAsk, type DoorOptions, type DoorWhy, type Doorway } from '../core/map/wall-door'
 import { asSeen, onLevel, wallKind, wallProps, wallSegment } from '../core/map/wall-props'
 import { sceneRectOf } from '../core/map/scene-frame'
-import { chainWalls, cutOpening, deleteDoor, deleteWindow, flipped, mergeAt, moveJoint, orientOneway, placeOpening, presetData, splitWall, type Opening, type Pt, type Wall, type WallEdit, type WallPreset } from '../core/map/wall-edits'
+import { chainWalls, cutOpening, deleteDoor, deleteWindow, flipped, mergeAt, moveJoint, orientOneway, presetData, splitWall, type Opening, type Pt, type Wall, type WallEdit, type WallPreset } from '../core/map/wall-edits'
 import { docId } from '../core/map/ids'
 import { withItem } from '../core/map/scene-view'
 import { DRAWN_KEY, regionCosts, type TerrainArea } from '../core/map/move-cost'
@@ -106,20 +107,30 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     if (o.locked) made = made.map((w) => (wallProps(w).door ? { ...w, ds: 2 } : w))
     return commit(change([], made), made.length > 1 ? `画了 ${made.length} 段墙` : '画了一段墙', o.at?.scene)
   }
-  /** 在图上画一扇门窗（两点）。交回写没写进去；没写的说明为什么。tolerance = 场景像素。 */
-  async function addOpening(a: Pt, b: Pt, kind: Opening, o: { at: WallAt; tolerance: number; locked?: boolean }): Promise<'ok' | 'unclear' | 'opening' | 'blocked' | 'failed'> {
-    const walls = wallsAt(o.at), level = onlyLevel(o.at)
-    // 限知下没公开的暗门当普通墙：判断和说法都按看得见的来
-    const made = placeOpening(limited() ? walls.map((w) => asSeen(w, true) as Wall) : walls, a, b, kind, o.tolerance, distanceOf(o.at), docId)
-    if ('error' in made) return made.error
-    const real = new Map(walls.map((w) => [w._id, w]))
-    if (limited() && made.update.some((w) => wallProps(real.get(w._id)!).door === 2)) return 'blocked'
-    const fill = (w: Wall): Wall => ({ ...w, ...(level && !w.levels ? { levels: [level] } : {}), ...(o.locked && wallProps(w).door ? { ds: 2 } : {}) })
-    // 换掉一截时两边还是原墙的字段；只有门窗那一截跟“画好后锁着”
-    const cut = (w: Wall): Wall => (wallProps(w).door && o.locked ? { ...w, ds: 2 } : w)
-    const edit = made.update.length ? { ...made, update: made.update.map(cut), create: made.create.map(cut) } : { ...made, create: made.create.map(fill) }
-    return (await commit(edit, kind === 'window' ? '开了一扇窗' : '开了一扇门', o.at.scene)) ? 'ok' : 'failed'
+  /** 在图上放门窗：at = 写到哪张图哪一层；tolerance = 场景像素；grid = 切口停在格线上。 */
+  interface DoorPlace { at: WallAt; tolerance: number; grid?: boolean }
+  function doorOptions(o: DoorPlace, newId: () => string): DoorOptions {
+    const scene = map.scenes.find((x) => x._id === o.at.scene), g = scene ? gridOf(scene) : null
+    return { tolerance: o.tolerance, width: g?.size || 100, distance: g?.distance || 5, noted: noted(), limited: limited(), grid: o.grid && g ? g : null, newId }
   }
+  /** 影子：和真正写进去的是同一个计算。null = 附近没有墙。 */
+  const previewDoorway = (ask: DoorAsk, kind: Opening, o: DoorPlace): Doorway | null => doorway(wallsAt(o.at), ask, kind, doorOptions(o, () => 'preview'))
+  async function writeDoorway(made: Doorway | null, kind: Opening, o: { at: WallAt; locked?: boolean }, label?: string): Promise<{ id: string } | { error: DoorWhy | 'failed' } | null> {
+    if (!made) return null
+    if ('error' in made) return { error: made.error }
+    const level = onlyLevel(o.at), { from, to } = made.door
+    const isThis = (w: Wall): boolean => w.c[0] === from.x && w.c[1] === from.y && w.c[2] === to.x && w.c[3] === to.y
+    const flip = (w: Wall): boolean => w.c[0] === to.x && w.c[1] === to.y && w.c[2] === from.x && w.c[3] === from.y
+    const piece = [...made.edit.create, ...made.edit.update].find((w) => isThis(w) || flip(w))
+    // “画好后锁着”只管门那一截；单独的门补上所在楼层
+    const fix = (w: Wall): Wall => ({ ...w, ...(o.locked && w === piece && wallProps(w).door ? { ds: 2 } : {}), ...(level && !w.levels && made.edit.create.includes(w) ? { levels: [level] } : {}) })
+    const edit = { ...made.edit, create: made.edit.create.map(fix), update: made.edit.update.map(fix) }
+    return (await commit(edit, label ?? (kind === 'window' ? '开了一扇窗' : '开了一扇门'), o.at.scene)) ? { id: piece?._id ?? '' } : { error: 'failed' }
+  }
+  const addDoorway = (ask: DoorAsk, kind: Opening, o: DoorPlace & { locked?: boolean }) => writeDoorway(doorway(wallsAt(o.at), ask, kind, doorOptions(o, docId)), kind, o)
+  /** 拖门的圆点：previewResize 和 resizeDoor 是同一个计算。 */
+  const previewResize = (id: string, fixed: Pt, to: Pt, o: DoorPlace): Doorway | null => resizeDoorway(wallsAt(o.at), id, fixed, to, doorOptions(o, () => 'preview'))
+  const resizeDoor = (id: string, fixed: Pt, to: Pt, o: DoorPlace) => writeDoorway(resizeDoorway(wallsAt(o.at), id, fixed, to, doorOptions(o, docId)), 'door', o, '改了门的宽度')
   /** cells = 门窗宽几格。 */
   async function cut(id: string, at: Pt, kind: Opening, cells: number): Promise<boolean> {
     const wall = walls().find((w) => w._id === id)
@@ -754,7 +765,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   }, { flush: 'sync' })
 
   return {
-    terrain, setDoor, wallById, walls, wallsAt, drawWalls, addOpening, cut, moveCorner, removeWall, setKind, flip, setBlock, setPreset, setSense, flipWalls, setDoors, split, merge, removeWalls, copyWalls,
+    terrain, setDoor, wallById, walls, wallsAt, drawWalls, previewDoorway, addDoorway, previewResize, resizeDoor, cut, moveCorner, removeWall, setKind, flip, setBlock, setPreset, setSense, flipWalls, setDoors, split, merge, removeWalls, copyWalls,
     autoRoute, follow, leading, followPlans, movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, sendHere, heightStep, aboveOf, setElevations, rise, setAbove, toLevel, teleport, commitPlans, spread, stuck, unstick, lastMove, onNotice, observers, sightWalls,
   }
 })

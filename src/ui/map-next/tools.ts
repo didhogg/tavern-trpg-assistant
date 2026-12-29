@@ -25,8 +25,9 @@ import { withoutVertex } from './tool-select'
 import { DRAW_TYPES, setsOf, typesOf, canFinish, cleanTypeName, defaultName, defaultStyle, kindOfGeometry, layerOfType, nearStart, snapDraw, toGeometry, typePrefix, usedCustomTypes, type DrawKind, type DrawMode, type PickedType, type TypeSet } from './tool-draw'
 import { createWallPen, isOpening, OPENING_WHY } from './draw-walls'
 import { useCampaignStore } from '../../stores/campaign'
-import { placeOpening, strokePoints, type Wall, type WallPreset } from '../../core/map/wall-edits'
-import { asSeen, wallKind, wallProps } from '../../core/map/wall-props'
+import { strokePoints, type Opening, type WallPreset } from '../../core/map/wall-edits'
+import type { DoorAsk } from '../../core/map/wall-door'
+import type { WallAt } from '../../stores/map-movement'
 import { useMapMovementStore } from '../../stores/map-movement'
 import { DRAWN_KEY } from '../../core/map/move-cost'
 import { followColor } from '../../core/map/layer-draw'
@@ -324,16 +325,59 @@ export const useMapTools = defineStore('map-tools', () => {
     void writeStroke().then((ok) => { if (ok) again() })
     return true
   }
-  /** 门窗落点的预览：会换掉 / 画出的那一截；写不了 = bad。 */
-  const openingGhost = computed((): { from: Pt; to: Pt; bad: boolean } | null => {
-    const o = wallPen.origin.value, a = dPts.value[0], b = hover.value
-    if (!o || !a || !b || !isOpening(o.preset)) return null
-    const made = placeOpening(useMapMovementStore().wallsAt(o).map((w) => asSeen(w, map.local?.sight === 'limited') as Wall), a, b, o.preset, 12 / lastZoom, 5, () => 'preview')
-    if ('error' in made) return { from: a, to: b, bad: true }
-    const kind = o.preset === 'window' ? 'window' : 'door'
-    const piece = [...made.create, ...made.update].find((w) => (kind === 'window' ? wallKind(w) === 'window' : !!wallProps(w).door))
-    return piece ? { from: { x: piece.c[0]!, y: piece.c[1]! }, to: { x: piece.c[2]!, y: piece.c[3]! }, bad: false } : null
+  // ───── 门窗：靠近墙点一下放好；空地点两下；按住拖自定长短。影子和写入是同一个计算 ─────
+  /** 画着门窗时指针在哪（原始点）。 */
+  const pointer = shallowRef<{ p: Pt; alt: boolean } | null>(null)
+  /** 按住拖着的那一扇。 */
+  const doorDrag = shallowRef<{ from: Pt; to: Pt; alt: boolean } | null>(null)
+  const openingKind = computed(() => (active.value === 'draw' && dMode.value === 'line' && isOpening(wallPreset.value) ? wallPreset.value : null))
+  const dragDraw = computed(() => freeDraw.value || !!openingKind.value)
+  const here = (): WallAt | null => wallPen.origin.value ?? (map.current ? { scene: map.current._id, level: map.level?._id ?? null } : null)
+  const doorPlace = (at: WallAt, alt: boolean) => ({ at, tolerance: 12 / lastZoom, grid: snapOn.value && !alt })
+  /** 现在这一下会放成什么：path = 画出来的门（直线）和会拿掉的墙。 */
+  const openingGhost = computed((): { from: Pt; to: Pt; taken: Pt[]; why: string } | null => {
+    const kind = openingKind.value, at = here(), drag = doorDrag.value, pt = pointer.value, first = dPts.value[0]
+    if (!kind || !at) return null
+    let ask: DoorAsk
+    if (drag) ask = { from: penPoint(drag.from, drag.alt, lastZoom), to: penPoint(drag.to, drag.alt, lastZoom) }
+    else if (!pt) return null
+    else if (first) ask = { from: first, to: penPoint(pt.p, pt.alt, lastZoom) }
+    else if (pt.alt) return null
+    else ask = { at: pt.p }
+    const made = useMapMovementStore().previewDoorway(ask, kind, doorPlace(at, !!(drag?.alt ?? pt?.alt)))
+    if (!made) return null
+    return 'error' in made ? { ...made.ghost, taken: [], why: OPENING_WHY[made.error] } : { ...made.door, taken: made.path ?? [], why: '' }
   })
+  async function writeOpening(ask: DoorAsk, alt: boolean): Promise<void> {
+    const o = wallPen.origin.value
+    if (!o || writing || !isOpening(o.preset)) return
+    writing = true
+    try {
+      const got = await useMapMovementStore().addDoorway(ask, o.preset, { ...doorPlace(o, alt), locked: wallPen.options.locked })
+      if (!got) return
+      if ('error' in got) { if (got.error !== 'failed') wallPen.note.value = OPENING_WHY[got.error]; return }
+      dPts.value = []; dRedo.value = []; wallPen.clear(); afterWall(got.id)
+    } finally { writing = false }
+  }
+  /** 单击：贴着墙 = 放好；空地 = 记第一点，再点一下是另一头。 */
+  function openingClick(raw: Pt, alt: boolean, preset: Opening): void {
+    wallPen.note.value = ''
+    const first = dPts.value[0]
+    if (first) { const to = penPoint(raw, alt, lastZoom); if (Math.hypot(to.x - first.x, to.y - first.y) >= 2) void writeOpening({ from: first, to }, alt); return }
+    wallPen.begin(preset)
+    const at = here()
+    if (!alt && at && useMapMovementStore().previewDoorway({ at: raw }, preset, doorPlace(at, alt))) { void writeOpening({ at: raw }, alt); return }
+    dRedo.value = []; dPts.value = [penPoint(raw, alt, lastZoom)]
+  }
+  /** 按住拖松手。 */
+  function dragOpening(from: Pt, to: Pt, alt: boolean): void {
+    const preset = openingKind.value
+    doorDrag.value = null
+    if (!preset || writing) return
+    wallPen.note.value = ''
+    wallPen.begin(preset); dPts.value = []
+    void writeOpening({ from: penPoint(from, alt, lastZoom), to: penPoint(to, alt, lastZoom) }, alt)
+  }
   const canFinishStroke = computed(() => (wallPreset.value ? pendingWall() : canFinish(dKind.value, strokeN.value)))
   /** 连续绘制时刚画好的那一笔闪一下亮边。 */
   const flash = shallowRef<Pt[] | null>(null)
@@ -354,28 +398,20 @@ export const useMapTools = defineStore('map-tools', () => {
       return true
     } finally { writing = false }
   }
-  /** 门窗两点一扇：说不清落在哪就不写，第一点留着。 */
-  async function writeOpening(a: Pt, b: Pt, zoom: number): Promise<void> {
-    const o = wallPen.origin.value
-    if (!o || writing || !isOpening(o.preset)) return
-    writing = true
-    try {
-      const got = await useMapMovementStore().addOpening(a, b, o.preset, { at: o, tolerance: 12 / zoom, locked: wallPen.options.locked })
-      if (got === 'ok') { dPts.value = []; dRedo.value = []; wallPen.clear(); afterWall() } else if (got !== 'failed') wallPen.note.value = OPENING_WHY[got]
-    } finally { writing = false }
-  }
   /** 画完墙：没勾连续绘制就回【选择】。 */
-  function afterWall(): void {
+  function afterWall(made = ''): void {
     hover.value = null; snapHit.value = false
-    if (!wallPen.options.continuous[dSet[dKind.value]]) setDrawMode('select')
+    if (wallPen.options.continuous[dSet[dKind.value]]) return
+    setDrawMode('select')
+    if (made) map.openSceneObject('walls', made)
   }
   function wallClick(raw: Pt, o: { alt: boolean; touch: boolean; toFirst: number | null; zoom: number }, preset: WallPreset): void {
     if (freeDraw.value || writing) return
+    if (isOpening(preset)) { lastZoom = o.zoom; openingClick(raw, o.alt, preset); return }
     const p = penPoint(raw, o.alt, o.zoom), last = dPts.value.at(-1)
     wallPen.note.value = ''
     if (!last) { wallPen.begin(preset); dRedo.value = []; dPts.value = [p]; return }
     if (Math.hypot(p.x - last.x, p.y - last.y) < 2) return
-    if (isOpening(preset)) { void writeOpening(dPts.value[0]!, p, o.zoom); return }
     dRedo.value = []
     // 点回起点 = 收成一圈
     if (dPts.value.length >= 3 && o.toFirst !== null && nearStart(o.toFirst, o.touch)) { dPts.value = [...dPts.value, dPts.value[0]!]; void writeStroke().then((ok) => { if (ok) afterWall() }); return }
@@ -819,7 +855,7 @@ export const useMapTools = defineStore('map-tools', () => {
   return {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
     mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mSegs, canMeasureUndo, canMeasureRedo, setMeasureSnap, clearMeasure, measureHover, measureClick, measureBegin, measureDragEnd, measureUndo, measureRedo, finishMeasure,
-    dMode, dKind, born, dragging, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, dSet, setTypes, setType, setTypeSet, wallPen, wallPreset, dShape, freeDraw, showWalls, penPoint, drawFreehand, openingGhost, canFinishStroke, flash, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, setSelStyle, snapOn, snapAvail, snapFor, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
+    dMode, dKind, born, dragging, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, dSet, setTypes, setType, setTypeSet, wallPen, wallPreset, dShape, freeDraw, showWalls, penPoint, drawFreehand, openingGhost, pointer, doorDrag, dragDraw, dragOpening, canFinishStroke, flash, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, setSelStyle, snapOn, snapAvail, snapFor, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
     sel, selVertex, boxMode, addMode, deleteMulti, editObject, editTile, duplicateFeatures, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing,
     grid: gt, calib: gt.calib, calibText: gt.calibText, hexText: gt.hexText, calibErrors: gt.errors, calibTouched: gt.touched, canApply: gt.canApply, preview: gt.preview, previewStyle: gt.previewStyle, lineColorId: gt.lineColorId, moreOpen: gt.moreOpen, img: gt.img, filenameGrid: gt.filenameGrid, gridShown: gt.gridShown, setGridShown: gt.setGridShown, setCalibField: gt.setCalibField, setCalib: gt.setCalib, dragAnchor: gt.dragAnchor, setLineColor: gt.setLineColor, cycleLineColor: gt.cycleLineColor, toggleMore: gt.toggleMore, resetCalib: gt.reset, applyFilenameGrid: gt.applyFilenameGrid, applyCalib: gt.apply,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,

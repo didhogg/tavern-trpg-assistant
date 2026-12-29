@@ -125,7 +125,13 @@ export function drawTools(stage: Stage, g: Sheet, view: ToolView, icons: IconIma
     const trail = view.trail.value
     if (trail && trail.length >= 2) g.line(trail, 'mn-rb', { stroke: color })
     const ghost = tools.openingGhost
-    if (ghost) { g.line([ghost.from, ghost.to], 'mn-sh mn-sh--draw'); g.line([ghost.from, ghost.to], 'mn-ln', { stroke: ghost.bad ? '#b3261e' : color, 'stroke-width': '6px', ...(ghost.bad ? { 'stroke-dasharray': '4 4' } : {}) }) }
+    if (ghost) { // 门窗的影子：放不了的变灰、旁边写原因
+      const tint = ghost.why ? '#8d857b' : color
+      if (ghost.taken.length > 1) g.line(ghost.taken, 'mn-ln', { stroke: tint, 'stroke-width': '10px', 'stroke-opacity': '0.3' })
+      g.line([ghost.from, ghost.to], 'mn-sh mn-sh--draw')
+      g.line([ghost.from, ghost.to], 'mn-ln', { stroke: tint, 'stroke-width': '6px', ...(ghost.why ? { 'stroke-dasharray': '4 4' } : {}) })
+      if (ghost.why) g.mark({ x: (ghost.from.x + ghost.to.x) / 2, y: (ghost.from.y + ghost.to.y) / 2 }, tag(ghost.why, 'mn-tl--seg', 0, -18))
+    }
     if (!wall && kind === 'area' && pts.length >= 3) g.area([pts], 'mn-poly', { fill: color, 'fill-opacity': String(st.fillOpacity ?? 0.3) })
     if (pts.length >= 2) { g.line(pts, 'mn-sh mn-sh--draw'); g.line(pts, 'mn-ln', { stroke: color, 'stroke-width': `${kind === 'line' || wall ? look.weight : 3}px`, ...(look.dashArray ? { 'stroke-dasharray': look.dashArray } : {}) }) }
     if (pts.length && h && !ghost && !tools.freeDraw) g.line([pts[last]!, h], 'mn-rb', { stroke: color })
@@ -133,7 +139,7 @@ export function drawTools(stage: Stage, g: Sheet, view: ToolView, icons: IconIma
     if ((kind === 'area' || wall) && pts.length >= 3 && h && dist(scr(pts[0]!), scr(h)) <= 12) g.dot(pts[0]!, 8, 'mn-close')
     const over = kind === 'point' && tools.hoverPointKey ? markerOf(tools.hoverPointKey) : undefined
     if (over) markFocused(g, over, over, k)
-    if (!h) return
+    if (!h || (tools.dragDraw && !tools.freeDraw)) return
     // 落点预览：半透明的真实样子；外观选了图标就画图标，还没读到先画圆点
     const px = iconPxOf(st), img = kind === 'point' && st.icon ? icons.canvas(st.icon, px, color) : null
     if (img) { const el = document.createElement('canvas'); el.width = img.width; el.height = img.height; el.getContext('2d')!.drawImage(img, 0, 0); el.style.cssText = `width:${px + ICON_PAD * 2}px;height:${px + ICON_PAD * 2}px;opacity:0.6`; g.mark(h, el, true); return }
