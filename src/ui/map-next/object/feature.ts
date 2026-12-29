@@ -96,7 +96,7 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
   }
   function attrs(layer: MapLayer, f: MapFeature): DetailRow[] {
     const id = String(f.id), store = (p: ReturnType<typeof attrPatch>, top: string): unknown => (p ? map.editCell(layer.id, id, { [p.prop]: p.value }) : map.resetCell(layer.id, id, top))
-    return attrRows(layer, f).map((r) => {
+    return attrRows(layer, f).filter((r) => r.key !== DRAWN_KEY).map((r) => {
       const url = typeof r.value === 'string' && /^https?:\/\/\S+$/i.test(r.value.trim()) ? r.value.trim() : '', locked = r.locked ?? (map.readOnly ? RO_EDIT : '')
       return {
         key: r.key, label: r.key, raw: true as const, value: r.text, blank: r.blank, edited: r.edited, ...(url ? { go: () => { window.open(url, '_blank', 'noopener,noreferrer') } } : {}),

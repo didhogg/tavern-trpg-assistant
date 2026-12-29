@@ -2,13 +2,15 @@
 //   候选列 = 读取器报的字段表 + 已读对象里出现过的属性名，按原文件顺序全部列出（不截断）；不列几何和插件内部字段。
 //   统计只按「已读」的条数说，读不出总数时不编造。
 import { FEATURE_STYLE_KEY } from './layer-draw'
+import { DRAWN_KEY } from './move-cost'
 import { featureCategory, type MapLayer } from './layers'
 import { hasPointGeometry, originIcon } from './icon-resolve'
 
 export interface FieldCandidate { name: string; /** 最多 3 个不同的非空样例值。 */ samples: string[]; /** 已读里有值的条数。 */ filled: number }
 export type FieldRole = 'name' | 'category' | 'icon'
 
-const INTERNAL = new Set([FEATURE_STYLE_KEY])
+// 手画面的困难地形勾选在详情里有自己的开关，不当数据字段列
+const INTERNAL = new Set([FEATURE_STYLE_KEY, DRAWN_KEY])
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '')
 
 /** 读取器报的字段名：GDAL 的字段表（[{name,type}]）/ GeoJSON 的属性名列表（string[]）。 */
