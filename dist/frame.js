@@ -1,7 +1,7 @@
 import { r as e } from "./__vite-browser-external-VjcEsiHP.js";
-import { V as t, j as n, n as r, t as i, x as a } from "./corpus-shape-wn17vcpz.js";
+import { V as t, j as n, n as r, t as i, x as a } from "./corpus-shape-DlTh_6hU.js";
 import { s as o, t as s } from "./protocol-C5I08McI.js";
-import { _ as c, b as l, c as u, d, f, l as p, m, n as ee, u as h, x as g } from "./rolltable-BzN-P-Tw.js";
+import { _ as c, b as l, c as u, d, f, l as p, m, n as ee, u as h, x as g } from "./rolltable-BQdU-1sN.js";
 import { t as _ } from "./item-property-template-BEwQai-W.js";
 // src/core/yield-budget.ts
 function v(e = 16) {
@@ -41,7 +41,9 @@ function C(e, t) {
 }
 function ne(e, t) {
 	let n = y.UrlUtil.URL_TO_ENG_HASH_BUILDER, r = y.DataLoader.getPropPage(e);
-	return !n || !t?.ENG_name || !n[r] ? null : n[r](t);
+	if (!n || !t?.ENG_name || !n[r]) return null;
+	let i = n[r](t);
+	return typeof i == "string" ? i : null;
 }
 function w(e) {
 	return y.SourceUtil.getEntitySource(e) ?? null;
@@ -2568,7 +2570,7 @@ async function Or() {
 			props: r,
 			page: i,
 			kind: "corpus",
-			index: n._filename
+			index: y.DataUtil[r[0]]?._FILENAME
 		}) : t.push({
 			props: r,
 			page: i,
@@ -2773,6 +2775,21 @@ var Rr = {
 	"Parser",
 	"SourceUtil"
 ], $ = globalThis, Br = new URLSearchParams(location.search).get("frame") ?? "";
+function Vr(e, t = "", n = /* @__PURE__ */ new Set()) {
+	if (typeof e == "function" || typeof e == "symbol") return `${t} 是 ${typeof e}`;
+	if (!e || typeof e != "object" || n.has(e)) return null;
+	n.add(e);
+	for (let [r, i] of e instanceof Map || e instanceof Set ? [...e.entries()] : Object.entries(e)) {
+		let e = Vr(i, `${t}.${String(r)}`, n);
+		if (e) return e;
+	}
+	try {
+		structuredClone(e);
+	} catch {
+		return `${t} 是 ${Object.prototype.toString.call(e)}`;
+	}
+	return null;
+}
 addEventListener("message", (e) => {
 	let t = e.data;
 	if (e.source !== parent || !t || t.channel !== "trpg-library" || t.type !== "call") return;
@@ -2782,25 +2799,34 @@ addEventListener("message", (e) => {
 		frame: Br,
 		id: t.id,
 		...e
-	}, location.origin), r = Rr[t.fn];
-	r ? r(...t.args).then((e) => n({
+	}, location.origin), r = (e) => {
+		try {
+			n(e);
+		} catch (r) {
+			n({
+				ok: !1,
+				error: `${t.fn} 的结果传不回来（${Vr(e) ?? String(r)}）`
+			});
+		}
+	}, i = Rr[t.fn];
+	i ? i(...t.args).then((e) => r({
 		ok: !0,
 		value: e
-	}), (e) => n({
+	}), (e) => r({
 		ok: !1,
 		error: e instanceof Error ? e.stack ?? e.message : String(e)
-	})) : n({
+	})) : r({
 		ok: !1,
 		error: `小窗没有这个指令：${t.fn}`
 	});
 });
-var Vr = new URL(".", location.href).pathname.split("/").filter(Boolean).at(-1) ?? "", Hr = {
+var Hr = new URL(".", location.href).pathname.split("/").filter(Boolean).at(-1) ?? "", Ur = {
 	channel: s,
 	type: "ready",
 	frame: Br,
-	codeSet: Vr,
+	codeSet: Hr,
 	authorVersion: typeof $.VERSION_NUMBER == "string" ? $.VERSION_NUMBER : null,
 	present: Object.fromEntries(zr.map((e) => [e, $[e] !== void 0])),
 	errors: [...$.__trpgFrameErrors ?? []]
 };
-parent.postMessage(Hr, location.origin);
+parent.postMessage(Ur, location.origin);

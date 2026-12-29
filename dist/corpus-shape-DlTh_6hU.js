@@ -3,20 +3,24 @@ var r = {
 	codeSets: {
 		cn: {
 			repo: "tjliqy/5etools-cn",
-			commit: "aaadd34f4e61a4701c31aa38d0337a2b3ae856ba",
-			version: "2.40.0",
+			commit: "aa94c147558d1826e17d84446e28b39d1b5283c9",
+			version: "2.42.0",
 			lang: "zh",
 			label: "中文",
 			format: "5etools"
 		},
 		en: {
 			repo: "5etools-mirror-3/5etools-src",
-			commit: "32ef600fab87a585a61dd1a22e9b02dfc58c728a",
-			version: "2.41.0",
+			commit: "0f39b6990933ece4bd4f3a608f741eefd26a9723",
+			version: "2.42.1",
 			lang: "en",
 			label: "English",
 			format: "5etools"
 		}
+	},
+	plutoniumScenes: {
+		repo: "TheGiddyLimit/plutonium-scenes",
+		commit: "52c8c8538b721044a7445ac8eee7414800cea7fc"
 	},
 	sources: [
 		{
@@ -31356,4 +31360,4 @@ var tj = (e) => Math.trunc(e), nj = (e) => {
 	}
 	return null;
 };
-export { ne as A, g as B, E as C, M as D, O as E, x as F, m as G, i as H, b as I, l as J, p as K, S as L, D as M, te as N, C as O, w as P, ee as R, v as S, k as T, a as U, h as V, s as W, c as X, f as Y, R as _, QA as a, L as b, ue as c, _e as d, de as f, fe as g, ge as h, ej as i, T as j, N as k, me as l, pe as m, rj as n, oe as o, le as p, o as q, tj as r, se as s, nj as t, ve as u, ae as v, A as w, re as x, ie as y, _ as z };
+export { ne as A, g as B, E as C, M as D, O as E, x as F, m as G, i as H, b as I, l as J, p as K, S as L, D as M, te as N, C as O, w as P, ee as R, v as S, k as T, a as U, h as V, s as W, c as X, f as Y, r as Z, R as _, QA as a, L as b, ue as c, _e as d, de as f, fe as g, ge as h, ej as i, T as j, N as k, me as l, pe as m, rj as n, oe as o, le as p, o as q, tj as r, se as s, nj as t, ve as u, ae as v, A as w, re as x, ie as y, _ as z };

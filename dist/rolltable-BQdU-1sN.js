@@ -1,5 +1,5 @@
 import { l as e } from "./__vite-browser-external-VjcEsiHP.js";
-import { a as t, f as n } from "./corpus-shape-wn17vcpz.js";
+import { a as t, f as n } from "./corpus-shape-DlTh_6hU.js";
 var r = "/T", i = [
 	"result",
 	"full",
