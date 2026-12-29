@@ -4,7 +4,7 @@ import { doorSpan, shareAlong, simplifyStroke } from './vendor/atlas-lighting/ap
 import { endsAt, sameJoint, wallEndNear } from './vendor/atlas-lighting/app/pixi/lighting/wallEnds'
 import { removeDoor } from './vendor/atlas-lighting/app/pixi/lighting/wallJoints'
 import type { WallSegment } from './vendor/atlas-lighting/app/types/wallTypes'
-import { blockedSide, wallKind, wallProps, wallSegment } from './wall-props'
+import { blockedSide, wallKind, wallProps, wallSegment, wallSub } from './wall-props'
 
 export type Wall = Record<string, unknown> & { _id: string; c: number[] }
 export interface WallEdit { create: Wall[]; update: Wall[]; remove: string[] }
@@ -196,3 +196,100 @@ export function moveJoint(walls: readonly Wall[], from: Pt, to: Pt): WallEdit | 
 }
 /** 单向墙换一边。 */
 export const flipped = (w: Wall): Wall => ({ ...w, dir: wallProps(w).dir === 1 ? 2 : 1 })
+
+// ───── 【选择】里对墙做的事 ─────
+const lengthOf = (w: Wall): number => Math.hypot(w.c[2]! - w.c[0]!, w.c[3]! - w.c[1]!)
+/** 切口落在哪：指针在墙上的投影；给了方格网格 = 停在最近的格线上。 */
+export function cutPoint(wall: Wall, p: Pt, grid: { type: number; size: number; x?: number; y?: number } | null): Pt | null {
+  const a = atlasOf(wall)
+  if (!a) return null
+  const dx = a.p2.x - a.p1.x, dy = a.p2.y - a.p1.y
+  const on = (t: number): Pt => round({ x: a.p1.x + t * dx, y: a.p1.y + t * dy })
+  const t = Math.max(0, Math.min(1, shareAlong(a, p) ?? 0))
+  if (!grid || grid.type !== 1 || !(grid.size > 0)) return on(t)
+  const marks: number[] = []
+  for (const [from, d, origin] of [[a.p1.x, dx, grid.x ?? 0], [a.p1.y, dy, grid.y ?? 0]] as const) {
+    if (!d) continue
+    const lo = Math.min(from, from + d), hi = Math.max(from, from + d)
+    for (let v = origin + Math.ceil((lo - origin) / grid.size) * grid.size; v <= hi; v += grid.size) marks.push((v - from) / d)
+  }
+  const inner = marks.filter((m) => m > 0 && m < 1)
+  return on(inner.length ? inner.reduce((best, m) => (Math.abs(m - t) < Math.abs(best - t) ? m : best)) : t)
+}
+/** 从这一点断成两段：两段都带着原墙的全部字段，长的那段留原编号（挂着的笔记跟它）。 */
+export function splitWall(wall: Wall, at: Pt, newId: () => string): WallEdit | { error: 'end' } {
+  const cut = cutPoint(wall, at, null)
+  if (!cut) return { error: 'end' }
+  const [x0, y0, x1, y1] = wall.c as [number, number, number, number]
+  if ((cut.x === x0 && cut.y === y0) || (cut.x === x1 && cut.y === y1)) return { error: 'end' }
+  const head = [x0, y0, cut.x, cut.y], tail = [cut.x, cut.y, x1, y1]
+  const [keep, rest] = Math.hypot(x1 - cut.x, y1 - cut.y) > Math.hypot(cut.x - x0, cut.y - y0) ? [tail, head] : [head, tail]
+  return { create: [{ ...structuredClone(wall), _id: newId(), c: rest }], update: [{ ...structuredClone(wall), c: keep }], remove: [] }
+}
+/**
+ * 删一个圆点：两边并成一段。只在正好两段、设置和楼层完全一样、单向墙朝同一边、最多一边挂着笔记时并；
+ * 不合并属性，不猜哪边重要。noted = 挂着笔记或关联的墙。
+ */
+export function mergeAt(walls: readonly Wall[], at: Pt, noted: ReadonlySet<string>): WallEdit | { error: 'junction' | 'differs' | 'noted' } {
+  const ends = endsAt(at, record(walls))
+  if (ends.length !== 2) return { error: 'junction' }
+  const [a, b] = ends.map((e) => walls.find((w) => w._id === e.wallId)!) as [Wall, Wall]
+  if (noted.has(a._id) && noted.has(b._id)) return { error: 'noted' }
+  const keep = noted.has(a._id) ? a : noted.has(b._id) ? b : lengthOf(a) >= lengthOf(b) ? a : b, other = keep === a ? b : a
+  const endOf = (w: Wall): 'p1' | 'p2' => ends.find((e) => e.wallId === w._id)!.end
+  const far = (w: Wall): number[] => (endOf(w) === 'p1' ? [w.c[2]!, w.c[3]!] : [w.c[0]!, w.c[1]!])
+  // 顺着“另一段远端 → 交点 → 这段远端”看时，各自朝哪边
+  const along = endOf(keep) === 'p1'
+  const c = along ? [...far(other), ...far(keep)] : [...far(keep), ...far(other)]
+  const facing = (w: Wall, forward: boolean): number => { const d = wallProps(w).dir; return !d || forward ? d : 3 - d }
+  const same = signature(a) === signature(b) && wallProps(a).door === wallProps(b).door && wallProps(a).ds === wallProps(b).ds
+  // signature 里带着 dir：单向墙按走向对齐以后再比
+  const aligned = (w: Wall, forward: boolean): Wall => ({ ...w, dir: facing(w, forward) })
+  const x = aligned(keep, true), y = aligned(other, endOf(other) !== endOf(keep))
+  if (!(signature(x) === signature(y) && wallProps(x).door === wallProps(y).door && wallProps(x).ds === wallProps(y).ds) && !(same && !wallProps(a).dir)) return { error: 'differs' }
+  if (c[0] === c[2] && c[1] === c[3]) return { error: 'differs' }
+  return { create: [], update: [{ ...keep, c }], remove: [other._id] }
+}
+/** 删窗：两边同一直线、设置一样 = 接回一整段；两边有墙对不上（或挂着笔记）= 换成实墙；两头都没接墙才删掉。 */
+export function deleteWindow(walls: readonly Wall[], id: string, noted: ReadonlySet<string>): WallEdit {
+  const win = walls.find((w) => w._id === id), out = none()
+  if (!win || !atlasOf(win)) return { ...out, remove: win ? [id] : [] }
+  const here = walls.filter((w) => w._id === id || shareLevel(w, win)), all = record(here), self = all[id]!
+  const sides = [self.p1, self.p2].map((end) => endsAt(end, all).filter((e) => e.wallId !== id).map((e) => here.find((w) => w._id === e.wallId)!))
+  if (!sides[0]!.length && !sides[1]!.length) return { ...out, remove: [id] }
+  const [l, r] = sides.map((x) => (x.length === 1 && collinear(x[0]!, win) ? x[0]! : null)) as [Wall | null, Wall | null]
+  const { threshold: _t, ...rest } = win
+  const plain: Wall = { ...rest, ...presetData('wall', 0) }
+  if (noted.has(id) || !l || !r || wallProps(l).door || wallProps(r).door || signature(l) !== signature(r) || (noted.has(l._id) && noted.has(r._id))) return { ...out, update: [plain] }
+  const keep = noted.has(l._id) ? l : noted.has(r._id) ? r : lengthOf(l) >= lengthOf(r) ? l : r, other = keep === l ? r : l
+  // 从另一段的远端接到这一段的远端，保持这一段原来的走向
+  const farOf = (w: Wall, end: { x: number; y: number }): number[] => (Math.hypot(w.c[0]! - end.x, w.c[1]! - end.y) > Math.hypot(w.c[2]! - end.x, w.c[3]! - end.y) ? [w.c[0]!, w.c[1]!] : [w.c[2]!, w.c[3]!])
+  const mine = keep === l ? self.p1 : self.p2, theirs = keep === l ? self.p2 : self.p1
+  const a = farOf(keep, mine), b = farOf(other, theirs)
+  const forward = a[0] === keep.c[0] && a[1] === keep.c[1]
+  return { create: [], update: [{ ...keep, c: forward ? [...a, ...b] : [...b, ...a] }], remove: [id, other._id] }
+}
+/** 这段墙是七种里的哪一种（开关状态、换没换边不影响）；对不上 = null。 */
+export function presetOf(w: Wall): WallPreset | null {
+  const p = wallProps(w), key = (v: { door: number; move: number; sight: number; light: number; sound: number; dir: number }): string => [v.door, v.move, v.sight, v.light, v.sound, v.dir ? 1 : 0].join()
+  return WALL_PRESETS.find((k) => key(wallProps(presetData(k.id, 0))) === key(p))?.id ?? null
+}
+/** 双击：连着的一串同一种墙；遇到岔口、断头、别的种类停，绕回自己也停。 */
+export function chainOf(walls: readonly Wall[], id: string): string[] {
+  const start = walls.find((w) => w._id === id), all = record(walls)
+  if (!start || !all[id]) return start ? [id] : []
+  const kind = (w: Wall): string => `${wallKind(w)}|${wallSub(w)}`, out = [id], seen = new Set(out)
+  for (const first of [all[id]!.p1, all[id]!.p2]) {
+    let from = id, at = first
+    for (;;) {
+      const ends = endsAt(at, all)
+      if (ends.length !== 2) break
+      const next = ends.find((e) => e.wallId !== from)
+      const w = next && walls.find((x) => x._id === next.wallId)
+      if (!w || seen.has(w._id) || kind(w) !== kind(start)) break
+      seen.add(w._id); out.push(w._id)
+      from = w._id; at = next.end === 'p1' ? all[w._id]!.p2 : all[w._id]!.p1
+    }
+  }
+  return out
+}
