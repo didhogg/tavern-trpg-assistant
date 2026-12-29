@@ -77,7 +77,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     const at = stage.pointOf(e), p = inScene(at), oe = e.originalEvent, t = tools.active
     if (map.guide?.pick) { map.guide.pick(map.copyFlow ? tools.snapped(p, oe.altKey) : p); return } // 引导条正在等一个点：只交给它
     if (t === 'grid') { if (isTouch(oe) && Date.now() >= quietUntil) tapCorner(at); return }
-    if (!t || tools.spaceDown || Date.now() < quietUntil) return
+    if (!t || t === 'walls' || tools.spaceDown || Date.now() < quietUntil) return // 墙门工具有自己的一层（wall-layer.ts）
     if (selecting()) { // 点中哪条选哪条（要素在图块之上）；都没点中 = 取消选中
       if (tile.suppressed()) return
       const hit = hitAt(at, isTouch(oe)), tid = hit ? null : tile.pick(at)

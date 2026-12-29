@@ -99,6 +99,7 @@ import type { ImportPlan } from '../core/map/content/plan'
 import type { PlaceResult } from './map-import'
 import { iconPxOf, readPointIcon, type PointIcon } from '../core/map/point-icon'
 import { docId } from '../core/map/ids'
+import type { WallEdit } from '../core/map/wall-edits'
 import { cellSizeOf, DEFAULT_SCALE, gridOf, gridState, snapToGrid, turnIn, withGrid, withGridState, type ExactGrid, type GridSpec } from '../core/map/grid'
 import { nearestPointOf, SCENE_NEARBY, sceneThings, sceneView, unlisted, upgradeMarks, type Faces, type PinLook } from '../core/map/scene-view'
 import { isLegacyObjectLayer, legacyEdits, legacyKeyIndex, legacyRefsOf, objectKey, presentRef } from '../core/map/content/legacy-objects'
@@ -2221,6 +2222,13 @@ export const useMapStore = defineStore('map', () => {
     await commitScene(s._id, (sc) => withEmbedded(sc, 'walls', id, { ...before, ...change, ...(change.c ? { c: change.c.map((n) => Math.round(n)) } : {}) }), [{ field: 'walls', type: 'wall', id }])
     return written()
   }
+  /** 一批墙一次改完（抠门、接回、拖拐点、画一串）：一步撤销。算什么由 core/map/wall-edits.ts 定，这里只写。 */
+  async function applyWallBatch(change: WallEdit): Promise<void> {
+    const s = sceneForWrite()
+    const put = [...change.update, ...change.create], ids = [...change.remove, ...put.map((w) => w._id)]
+    if (!ids.length) return
+    await commitScene(s._id, (sc) => put.reduce((acc, w) => withEmbedded(acc, 'walls', w._id, w), change.remove.reduce((acc, id) => withEmbedded(acc, 'walls', id, null), sc)), ids.map((id) => ({ field: 'walls' as const, type: 'wall' as const, id })))
+  }
   /** 范围模板（官方 Region + 插件模板标记）。 */
   async function addTemplate(shape: TemplateShape, name: string): Promise<string> {
     const s = current.value
@@ -2703,7 +2711,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, undoCell, toCell,
+    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, moveToFeature, 
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

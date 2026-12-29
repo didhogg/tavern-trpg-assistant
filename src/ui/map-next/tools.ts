@@ -28,6 +28,7 @@ import { allSets, setById, toolDef, type ToolDef, type ToolId } from './tool-set
 import type { Hit } from './canvas/hits'
 import { dimPins } from './lit-pins'
 import { useTileTools } from './tile-tools'
+import { useWallTool } from './wall-tool'
 
 export interface CanvasBridge {
   /** 视口中心（场景像素）。 */
@@ -63,8 +64,8 @@ export const useMapTools = defineStore('map-tools', () => {
     if (env.mode !== 'base') return no(TOOL_NO_BASE)
     if (env.phase === 'unsupported' && !env.hasVector) return no(TOOL_UNSUPPORTED)
     if (t === 'measure') return env.viewportReady ? { ok: true, reason: '' } : no(TOOL_NO_BASE)
-    if (map.readOnly) return no(t === 'draw' ? TOOL_RO_DRAW : TOOL_RO_GRID)
-    if (!imageReady.value) return no(t === 'draw' ? TOOL_DATA_DRAW : TOOL_DATA_GRID)
+    if (map.readOnly) return no(t === 'draw' ? TOOL_RO_DRAW : t === 'walls' ? '这个窗口只能查看，不能改墙' : TOOL_RO_GRID)
+    if (!imageReady.value) return no(t === 'draw' || t === 'walls' ? TOOL_DATA_DRAW : TOOL_DATA_GRID)
     return { ok: true, reason: '' }
   }
 
@@ -79,7 +80,7 @@ export const useMapTools = defineStore('map-tools', () => {
   const spaceDown = ref(false)
   /** 视口变了（缩放 / 平移）的计数：画布上依赖屏幕尺寸的标注（分段名牌、命名条）据此重算。 */
   const viewTick = ref(0)
-  const benchFolded = reactive<Record<ToolId, boolean>>({ measure: true, draw: false, grid: false })
+  const benchFolded = reactive<Record<ToolId, boolean>>({ measure: true, draw: false, grid: false, walls: false })
   const benchOpen = computed(() => !!active.value && !benchFolded[active.value])
   const toggleBench = (): void => { if (active.value) benchFolded[active.value] = !benchFolded[active.value] }
 
@@ -463,6 +464,7 @@ export const useMapTools = defineStore('map-tools', () => {
   function clearAll(): void {
     clearMeasure(); dPts.value = []; dRedo.value = []; sel.value = null; customOpen.value = false; freshTypes.point = []; freshTypes.line = []; freshTypes.area = []; snapHit.value = false; hoverPointKey.value = null; spaceDown.value = false
     if (active.value === 'grid') gt.leave()
+    if (active.value === 'walls') useWallTool().reset()
   }
   function forceExit(): void {
     if (!active.value) return
@@ -503,6 +505,7 @@ export const useMapTools = defineStore('map-tools', () => {
     if (t === 'grid') { gt.stopAuto(); return true } // T4：同图切楼层保持校准，预览网格叠到新楼层；在找的格线停掉
     if (t === 'measure') { clearMeasure(); return true }
     sel.value = null
+    if (t === 'walls') useWallTool().reset()
     if (strokeN.value > 0) { dPts.value = []; dRedo.value = []; notice(DROP_STROKE) }
     return true
   }
@@ -547,6 +550,24 @@ export const useMapTools = defineStore('map-tools', () => {
     if (mod && k.toLowerCase() === 'y' && map.drawHistory.future.length) { void redoDrawing().then(dropStaleSelection); return true }
     return false
   }
+  /** 墙门工具的键：Esc 先放下没落的点、再取消选中、最后退出；撤销重做走整张图的历史。 */
+  function wallKey(e: KeyboardEvent, k: string, mod: boolean): boolean {
+    const wall = useWallTool()
+    if (mod && (k.toLowerCase() === 'z' || k.toLowerCase() === 'y')) {
+      wall.finish()
+      if (e.shiftKey || k.toLowerCase() === 'y') { if (map.drawHistory.future.length) void redoDrawing() } else if (map.drawHistory.past.length) void map.undoDraw()
+      return true
+    }
+    if (e.code === 'Space' && !mod) { spaceDown.value = true; return true }
+    if (k === 'Escape') { if (wall.chain.length) wall.finish(); else if (wall.selected) { wall.selected = null; map.clearSelection() } else forceExit(); return true }
+    if (k === 'Enter') { if (!wall.chain.length) return false; wall.finish(); return true }
+    if (k === 'Backspace' || k === 'Delete') {
+      if (k === 'Backspace' && wall.chain.length) void wall.back()
+      else if (wall.selected) void wall.removeSelected()
+      return true // Backspace 归工具：WebKit 里放过去会触发浏览器「后退」
+    }
+    return false
+  }
   /** 返回 true = 我处理了（调用方不必再管）。 */
   function onKey(e: KeyboardEvent): boolean {
     if (e.defaultPrevented || modal.isOpen || typing(e)) return false
@@ -567,7 +588,7 @@ export const useMapTools = defineStore('map-tools', () => {
     const t = active.value
     if (!mod && !e.altKey) {
       const low = k.length === 1 ? k.toLowerCase() : ''
-      const hot = low ? ({ m: 'measure', d: 'draw', g: 'grid' } as Record<string, ToolId>)[low] : undefined
+      const hot = low ? ({ m: 'measure', d: 'draw', g: 'grid', w: 'walls' } as Record<string, ToolId>)[low] : undefined
       if (hot) {
         if (!visibleTools.value.some((x) => x.id === hot) || !availability(hot).ok) return false
         if (t === hot) exit(); else select(hot)
@@ -577,6 +598,7 @@ export const useMapTools = defineStore('map-tools', () => {
       if (low === 't' && t === 'draw' && !map.readOnly) { setDrawMode('tile'); return true }
     }
     if (!t) return dailyKey(e, k, mod)
+    if (t === 'walls') return wallKey(e, k, mod)
     if (t === 'draw' && useTileTools().onKey(e)) return true // 图块：Delete、[ ]、Ctrl+D、方向键
     if (t === 'draw' && dMode.value === 'select' && mod && !e.shiftKey && k.toLowerCase() === 'd') { // 复制选中的要素（一批也行）：原地偏移一格或 20 像素
       e.preventDefault()

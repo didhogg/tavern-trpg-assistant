@@ -16,5 +16,9 @@
   流畅画法由换算层给圆形的 `area`，`PolygonWorld.ts` 不再拿墙给这种锥光算影子边。
 - 灯光颜色层：`LightingEngine.ts` 加只读出口 `lightMap`（追踪画法的灯图），不改引擎的画法。
 
+## 墙编辑（P8-6B 第 1 批，整份照搬、一字未改）
+`app/pixi/lighting/wallEdits.ts`、`wallEnds.ts`、`wallJoints.ts`、`app/vision/wallList.ts`。
+只拿它算几何；官方墙的字段保护在 `src/core/map/wall-edits.ts`。
+
 ## 剪掉的
 界面文字表和各套游戏规则预设（见上面两个替身）。

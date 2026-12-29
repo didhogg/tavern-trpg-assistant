@@ -13,6 +13,9 @@ import { BENCH_DEFAULT, BENCH_FOLDED, BENCH_MIN, benchMax, clampBench } from './
 import { ERR_LABEL } from './texts'
 import { DRAW_KINDS } from './tool-draw'
 import ToolDrawBody from './ToolDrawBody.vue'
+import ToolWallBody from './ToolWallBody.vue'
+import { useWallTool, WALL_MODES } from './wall-tool'
+import { WALL_PRESETS } from '../../core/map/wall-edits'
 import { UNITS, type CalibText } from './tool-calibrate'
 import { segmentLines } from './tool-measure'
 import { toolDef } from './tool-sets'
@@ -24,6 +27,7 @@ const props = defineProps<{ float?: boolean; mainH: number }>()
 const map = useMapStore()
 const tools = useMapTools()
 const tt = useTileTools()
+const wall = useWallTool()
 const def = computed(() => toolDef(tools.active!))
 const folded = computed(() => !tools.benchOpen)
 const max = computed(() => benchMax(props.mainH))
@@ -34,8 +38,8 @@ const gridH = computed(() => { if (tools.grid.kind === 'none') return 72; const 
 const gridMin = 72
 /** 画图底栏默认高：头栏 30 + 最满那一态（线 / 面）的行数 × 约 30。四态共用一个高度，选中对象时底栏不跳、画布不跟着伸缩；宽画布（≥600）3 行；窄一点类型 + 吸附、填充 + 边线都会折行，最多 5 行，封顶 200。 */
 const drawH = computed(() => Math.min(200, 30 + 12 + (tools.env.canvasW >= 600 ? 3 : 5) * 30))
-const defaultH = computed(() => (tools.active === 'grid' ? gridH.value : tools.active === 'draw' ? drawH.value : BENCH_DEFAULT))
-const minH = computed(() => (tools.active === 'grid' ? gridMin : tools.active === 'draw' ? 72 : BENCH_MIN))
+const defaultH = computed(() => (tools.active === 'grid' ? gridH.value : tools.active === 'draw' || tools.active === 'walls' ? drawH.value : BENCH_DEFAULT))
+const minH = computed(() => (tools.active === 'grid' ? gridMin : tools.active === 'draw' || tools.active === 'walls' ? 72 : BENCH_MIN))
 const height = computed(() => (folded.value ? BENCH_FOLDED : clampBench(map.local?.benchHeight ?? defaultH.value, props.mainH, minH.value)))
 const kindText = computed(() => DRAW_KINDS.find((k) => k.kind === tools.dKind)!.label)
 const lines = computed(() => segmentLines(tools.mPts, map.gridOn, map.current?.width ?? 0))
@@ -43,6 +47,7 @@ const MSNAPS = [{ v: 'center', label: '格心' }, { v: 'vertex', label: '格点'
 const title = computed(() => {
   if (tools.active === 'measure') return '测距参数'
   if (tools.active === 'grid') return '网格校准'
+  if (tools.active === 'walls') return '墙门编辑'
   if (tools.dMode === 'tile') return '图块 · 准备放置'
   // 标题行写明作用范围（设计 §3.2）：接下来画 / 正在调整某某 / 已选 N 个，三者互不串写
   if (tools.dMode === 'select' && map.multi.length >= 2) return `已选 ${map.multi.length} 个 · ${countsText(map.plan.counts)}`
@@ -52,6 +57,7 @@ const title = computed(() => {
 })
 const icon = computed(() => (tools.active === 'draw' && tools.dMode === 'select' ? 'cursor' : tools.active === 'draw' && tools.dMode === 'tile' ? 'image' : def.value.icon))
 const summary = computed(() => {
+  if (tools.active === 'walls') return `${WALL_MODES.find((m) => m.id === wall.mode)!.label}${wall.mode === 'line' || wall.mode === 'free' ? ` · ${WALL_PRESETS.find((p) => p.id === wall.preset)!.label}` : ''}`
   if (tools.active === 'measure') return tools.mPts.length >= 2 ? `${tools.mSegs} 段 · ${tools.mText}` : '点击地图设起点'
   if (tools.active === 'draw' && tools.dMode === 'tile') return tt.pen.state === 'ready' ? `图块 · ${tt.pen.name} · 吸附${tools.snapOn ? '开' : '关'}` : '图块 · 还没选贴图'
   if (tools.active === 'draw') return tools.dMode === 'select' ? (map.multi.length >= 2 ? `已选 ${map.multi.length} 个` : '选择') : `${kindText.value} · ${tools.dType[tools.dKind]} · 吸附${tools.snapOn ? '开' : '关'}`
@@ -111,6 +117,7 @@ void BENCH_MIN
       </template>
       <!-- T2 画图：严格跟随顶栏子操作（不重复放 [选择/点/线/面]）；点 / 线 / 面 / 选择四态各摆自己的参数 -->
       <ToolDrawBody v-else-if="tools.active === 'draw'" />
+      <ToolWallBody v-else-if="tools.active === 'walls'" />
       <!-- T4 网格：1 行（整图格数 × 每格 px · 比例）+ [▸更多]（偏移 X / Y） -->
       <p v-else-if="tools.active === 'grid' && tools.grid.kind === 'none'" class="mn-bench__hint" data-testid="map-bench-grid-none">应用后这张图没有网格，测距和附近范围按图宽的百分比算</p>
       <template v-else-if="tools.active === 'grid' && tools.grid.kind !== 'square' && tools.hexText">

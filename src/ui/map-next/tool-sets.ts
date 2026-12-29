@@ -1,12 +1,13 @@
 // 工具集（设计 D02-C / D03-M3 第 7 条）：三个已实装工具的登记、内置集（只读）、自定义集的增删改与本机偏好。
 // 只存两个全局字段：activeToolSetId 与 customToolSets（驾驶员 12-17 裁决），不进战役存档。
-export type ToolId = 'draw' | 'grid' | 'measure'
+export type ToolId = 'draw' | 'grid' | 'measure' | 'walls'
 export interface ToolDef { id: ToolId; label: string; icon: string; key: string; desc: string }
-/** 登记顺序 = 药丸里从左到右的固定顺序：画图 → 网格 → 测距（1B 只有这三项，不画未实装的空按钮）。 */
+/** 登记顺序 = 药丸里从左到右的固定顺序：画图 → 网格 → 测距 → 墙门（不画未实装的空按钮）。 */
 export const TOOLS: readonly ToolDef[] = [
   { id: 'draw', label: '画图', icon: 'pencil-simple', key: 'D', desc: '绘制点标记、线要素与面区域' },
   { id: 'grid', label: '网格', icon: 'grid-four', key: 'G', desc: '对齐网格与校准比例尺' },
   { id: 'measure', label: '测距', icon: 'ruler', key: 'M', desc: '测量距离与格数（直线、折线共用一把尺）' },
+  { id: 'walls', label: '墙门', icon: 'wall', key: 'W', desc: '画墙、抠门窗、改墙' },
 ]
 export const toolDef = (id: ToolId): ToolDef => TOOLS.find((t) => t.id === id)!
 
