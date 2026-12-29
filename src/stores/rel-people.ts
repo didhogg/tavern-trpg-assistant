@@ -1,16 +1,40 @@
 // 人物、物品删掉以后，地图里和它们的关联断开（P8-rendering 支线 2，驾驶员 2026-12-25 定）；删除被撤销，原样接回去。
 //   人物在回收站里不算删，这里不碰。只在真的删成功以后才断：前后两份人物数据比过，确实没了的才算，不靠按钮叫什么。
 //   接回去靠本机记着的那一份（和人物页的撤销一样，刷新就没了）；存档不多一格。
+//   交给别人（第 5 批）：整件交出的物品，挂在上面的笔记和关联两头改挂到新主人那件；只换编号、不动文字，写成了才改，撤销接回去，重做再换。
 import { defineStore } from 'pinia'
 import { computed, watch } from 'vue'
 import { useCampaignStore } from './campaign'
 import { cutDead, deadBetween, swapCut, type CutPatch } from '../core/map/cut'
 import { copyActorNotes, dropActorNotes, readNoteLinks, readRelLinks } from '../core/map/note-links'
 import type { TargetRef } from '../core/map/refs'
+import { applyLinkPatch, moveLinks, type LinkPatch } from '../core/map/token-data'
+import { retarget } from '../core/map/lineage'
 
 type Row = Record<string, unknown>
 interface Actor { id: string; doc?: { items?: Array<{ _id?: unknown }> }; state?: { itemRemoved?: string[] } }
 const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
+type ItemRef = { kind: 'item'; actor: string; item: string }
+
+/** 这几件整件交出时，挂在上面的笔记有几篇、关联有几项（含两头）。 */
+export function itemLinkCounts(map: unknown, fromActor: string, itemIds: readonly string[]): { notes: number; links: number } {
+  const m = isObject(map) ? map : {}
+  const ids = new Set(itemIds)
+  const mine = (r: unknown): boolean => isObject(r) && r.kind === 'item' && r.actor === fromActor && ids.has(String(r.item))
+  const notes = new Set(readNoteLinks(m.noteLinks).filter((l) => mine(l.holder)).map((l) => l.note))
+  const links = readRelLinks(m.relLinks).filter((l) => mine(l.holder) || (l.type === 'entity' && mine(l.to)))
+  return { notes: notes.size, links: links.length }
+}
+
+/** 笔记正文里指到这些旧物品的链接（{@link …|trpg:item/…}、卡片）换编号；返回新地图；正文没变原样交回。 */
+function retargetItemLinks(map: Row, pairs: ReadonlyArray<readonly [ItemRef, ItemRef]>): Row {
+  if (!pairs.length) return map
+  const table = new Map(pairs.map(([from, to]) => [`${from.actor}/${from.item}`, `${to.actor}/${to.item}`]))
+  const next = retarget(map, (kind, key) => (kind === 'item' ? table.get(key) : undefined))
+  const before = Array.isArray(map.journal) ? map.journal : [], after = Array.isArray(next.journal) ? next.journal : []
+  const changed = after.length !== before.length || after.some((x, i) => x !== before[i])
+  return changed ? { ...map, journal: next.journal } : map
+}
 
 export const useRelPeopleStore = defineStore('rel-people', () => {
   const campaign = useCampaignStore()
@@ -40,13 +64,52 @@ export const useRelPeopleStore = defineStore('rel-people', () => {
       done.push({ at, refs: lost, patch: r.patch })
     }
   }
-  // 又回来了（撤销删除）：断开的那几处接回去，后断的先接
+  const movedDone: Array<{ at: string; pairs: Array<[ItemRef, ItemRef]>; patches: LinkPatch[]; linksBefore: { noteLinks: unknown; relLinks: unknown } }> = []
+  /**
+   * 整件交给别人（存档写成之后调）：挂在这些物品上的笔记、关联（两头）改指新主人那件；只换编号不动文字。
+   * 撤销让原物品回来时自动换回去；重做时重新写一遍会再按新编号换一次。
+   */
+  function moved(pairs: ReadonlyArray<readonly [ItemRef, ItemRef]>): void {
+    if (campaign.readOnly) return
+    const valid = pairs.filter(([from, to]) => from.actor && from.item && to.actor && to.item && !(from.actor === to.actor && from.item === to.item)).map(([a, b]) => [a, b] as [ItemRef, ItemRef])
+    if (!valid.length) return
+    const at = where.value, original = mapNow()
+    let map = original
+    const patches: LinkPatch[] = []
+    for (const [from, to] of valid) {
+      const patch = moveLinks(map, from, to)
+      if (patch.noteLinks.remove.length || patch.noteLinks.add.length || patch.relLinks.remove.length || patch.relLinks.add.length) {
+        map = applyLinkPatch(map, patch, 'forward')
+        patches.push(patch)
+      }
+    }
+    map = retargetItemLinks(map, valid)
+    if (!patches.length && map === original) return
+    campaign.updateData((d) => ({ ...d, map }))
+    movedDone.push({ at, pairs: valid, patches, linksBefore: { noteLinks: original.noteLinks, relLinks: original.relLinks } })
+  }
+  // 又回来了（撤销删除 / 撤销交给）：断开的那几处接回去，后断的先接
   watch(() => campaign.workspace?.data.kernel, () => {
     for (let i = done.length - 1; i >= 0; i--) {
       const x = done[i]!, now = actors()
       if (x.at !== where.value || campaign.readOnly || !x.refs.every((r) => has(now, r))) continue
       done.splice(i, 1)
       campaign.updateData((d) => ({ ...d, map: swapCut(mapNow(), x.patch, 'before') }))
+    }
+    for (let i = movedDone.length - 1; i >= 0; i--) {
+      const x = movedDone[i]!, now = actors()
+      if (x.at !== where.value || campaign.readOnly || !x.pairs.every(([from]) => has(now, from))) continue
+      movedDone.splice(i, 1)
+      let map = mapNow()
+      // 挂接 / 关联整份回到写之前那两份（顺序也一模一样；连续两次交给按撤销的后进先出）
+      if (x.patches.length) {
+        const { noteLinks, relLinks, ...rest } = map
+        map = { ...rest, ...(x.linksBefore.noteLinks === undefined ? {} : { noteLinks: x.linksBefore.noteLinks }), ...(x.linksBefore.relLinks === undefined ? {} : { relLinks: x.linksBefore.relLinks }) }
+        if (noteLinks === undefined && x.linksBefore.noteLinks === undefined) delete map.noteLinks
+        if (relLinks === undefined && x.linksBefore.relLinks === undefined) delete map.relLinks
+      }
+      map = retargetItemLinks(map, x.pairs.map(([a, b]) => [b, a] as [ItemRef, ItemRef]))
+      campaign.updateData((d) => ({ ...d, map }))
     }
   })
   /** 复制人物之后挂上同一批笔记；交回撤销复制时要一起调的那一步。 */
@@ -60,5 +123,5 @@ export const useRelPeopleStore = defineStore('rel-people', () => {
       if (back !== now) campaign.updateData((d) => ({ ...d, map: back }))
     }
   }
-  return { before, carry }
+  return { before, moved, carry }
 })
