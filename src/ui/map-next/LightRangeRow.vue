@@ -21,7 +21,11 @@ function typed(key: 'bright' | 'dim', e: Event): void {
     <b>范围</b>
     <label class="mn-gf"><span>亮光</span><input class="trpg-input mn-bench__num" type="number" min="0" :value="facts.bright" :disabled="map.readOnly" data-testid="map-light-bright" @change="typed('bright', $event)" @keydown.stop @keyup.stop><span>{{ unit }}</span></label>
     <label class="mn-gf"><span>微光</span><input class="trpg-input mn-bench__num" type="number" min="0" :value="facts.dim" :disabled="map.readOnly" data-testid="map-light-dim" @change="typed('dim', $event)" @keydown.stop @keyup.stop><span>{{ unit }}</span></label>
-    <span v-if="facts.fallback" class="mn-bench__hint" data-testid="map-light-default">默认 {{ facts.fallback.bright }} / {{ facts.fallback.dim }}</span>
+  </div>
+  <!-- 默认值写在范围下面，和上面的数左边对齐 -->
+  <div v-if="facts.fallback" class="mn-bench__row" data-testid="map-bench-light-fallback">
+    <b aria-hidden="true" />
+    <span class="mn-bench__hint" data-testid="map-light-default">默认 {{ facts.fallback.bright }} / {{ facts.fallback.dim }}</span>
     <button v-if="facts.changed && !map.readOnly" class="mn-pod mn-pod--tool" type="button" data-testid="map-light-reset" @click="tool.resetRange(id)"><Icon name="arrow-counter-clockwise" :size="13" />用回默认</button>
   </div>
 </template>
