@@ -91,7 +91,7 @@ export const useStairTool = defineStore('stair-tool', () => {
   async function connect(): Promise<void> {
     const from = scene.value, r = doc.value
     if (!from || !r || map.readOnly) return
-    const got = await askPlace('这个楼梯通到哪张图，选好再点楼梯落在哪')
+    const got = await askPlace('这个楼梯通到哪张图，选好再点楼梯落在哪', { title: '通到…', same: '（这张图的另一处）' })
     if (!got) return
     // 外接框占几格：按这张图的格子量，再换成那张图的格子
     const ring = zoneOutline(r), xs = ring?.map((p) => p[0]) ?? [], ys = ring?.map((p) => p[1]) ?? [], cellFrom = gridOf(from as never)?.size || 100
