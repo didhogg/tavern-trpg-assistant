@@ -4,6 +4,7 @@ import type { Geometry } from 'geojson'
 import { effectScope, shallowRef, watchEffect } from 'vue'
 import { boxHits, normRect, segHitsRect, type MultiItem, type Rect } from '../../../core/map/batch'
 import { wallGestures } from './wall-edit'
+import { lightGestures } from './light-edit'
 import { useWallSelect } from '../wall-select'
 import { cellSizeOf, type GridSpec, type Pt } from '../../../core/map/grid'
 import { cornerFarEnough, edgesAt, nearestCorner, rulerEnd, type HexCalib } from '../tool-calibrate-hex'
@@ -74,6 +75,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
   const wallPick = useWallSelect()
   /** 双击在哪（双击事件不带位置）。 */
   let wallDouble: Pt | null = null
+  const lamps = lightGestures(stage, (...args) => hold(...args), scale, inScene, () => quiet())
   const walls = wallGestures(stage, (...args) => hold(...args), scale, inScene, () => quiet())
   let quietUntil = 0
   const quiet = (ms = 80): void => { quietUntil = Date.now() + ms }
@@ -86,14 +88,16 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     if (!t || tools.spaceDown || Date.now() < quietUntil) return
     if (selecting()) { // 点中哪条选哪条（要素在图块之上）；都没点中 = 取消选中
       if (tile.suppressed() || Date.now() < quietUntil) return
-      // 命中次序：点、线 > 墙 > 面
+      const lamp = lamps.near(at, isTouch(oe))
+      if (lamp) { tools.selectFeature(null); lamps.selectLight(lamp._id); return }
+      // 命中次序：灯、点、线 > 墙 > 面
       const top = hitFeature({ ...map.pickItems, regions: [] }, at, scale(), isTouch(oe)), wallId = top ? null : walls.wallAt(at, isTouch(oe), oe.altKey)
       if (wallId) { tools.selectFeature(null); wallPick.select(wallId); return }
       const hit = hitAt(at, isTouch(oe)), tid = hit ? null : tile.pick(at)
       if (tid) tools.selectTile(tid); else tools.selectFeature(hit)
       return
     }
-    if (second || (t === 'draw' && tools.dMode === 'tile')) return // 双击的第二下由双击收尾；放图块归手柄那一层
+    if (second || (t === 'draw' && (tools.dMode === 'tile' || tools.dMode === 'light'))) return // 双击的第二下由双击收尾；放图块归手柄那一层
     if (t === 'measure') { tools.measureClick(p); return }
     const over = tools.dKind === 'point' ? hitMarker(map.pickItems, at, scale(), isTouch(oe)) : null
     if (over) { tools.pickExistingPoint(over.key); return } // 点中已有的点 = 选中它，不叠新点
@@ -104,7 +108,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     if (tools.spaceDown) return
     if (tools.active === 'measure') tools.finishMeasure()
     else if (selecting()) { const at = wallDouble; if (at) walls.chain(at, false) }
-    else if (tools.active === 'draw' && tools.dMode !== 'select' && tools.dMode !== 'tile') tools.finishStroke()
+    else if (tools.active === 'draw' && tools.dMode !== 'select' && tools.dMode !== 'tile' && tools.dMode !== 'light') tools.finishStroke()
   }
   function onHover(e0: unknown): void {
     const e = e0 as Pointer, at = stage.pointOf(e), p = inScene(at), alt = e.originalEvent.altKey, t = tools.active
@@ -120,7 +124,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
       return
     }
     if (selecting()) { wallDouble = at; walls.hover(p, alt); return }
-    if (t !== 'draw' || tools.dMode === 'select' || tools.dMode === 'tile') return
+    if (t !== 'draw' || tools.dMode === 'select' || tools.dMode === 'tile' || tools.dMode === 'light') return
     const over = tools.dKind === 'point' ? hitMarker(map.pickItems, p, scale()) : null
     tools.hoverPointKey = over?.key ?? null
     tools.pointer = { p, alt }
@@ -319,10 +323,11 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     if (!map.guide && (!tools.active || selecting()) && (e.shiftKey || tools.boxMode || tools.addMode)) { gripBox(e); return }
     if (selecting()) {
       wallDouble = stage.fromScreen(stage.rel(e))
-      if (!walls.onDown(e) && !tile.onDown(e, (p) => !!hitAt(p, isTouch(e)))) gripFeature(e)
+      if (!lamps.onDown(e) && !walls.onDown(e) && !tile.onDown(e, (p) => !!hitAt(p, isTouch(e)))) gripFeature(e)
       return
     }
     if (tools.active === 'grid') { gripRuler(e); return }
+    if (tools.active === 'draw' && tools.dMode === 'light') { lamps.onDown(e); return }
     // 手绘：按住画一笔
     if (tools.freeDraw) {
       const trail: Pt[] = [inScene(stage.fromScreen(stage.rel(e)))]

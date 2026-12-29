@@ -15,6 +15,7 @@ import { ERR_LABEL } from './texts'
 import { DRAW_KINDS } from './tool-draw'
 import ToolDrawBody from './ToolDrawBody.vue'
 import { useWallSelect } from './wall-select'
+import { useLightTool } from './light-tool'
 import { presetOf, WALL_PRESETS } from '../../core/map/wall-edits'
 import { asSeen } from '../../core/map/wall-props'
 import { UNITS, type CalibText } from './tool-calibrate'
@@ -29,6 +30,7 @@ const map = useMapStore()
 const tools = useMapTools()
 const tt = useTileTools()
 const walls = useWallSelect()
+const lamp = useLightTool()
 /** 选中的墙叫什么：单段 = 种类名（对不上七种 = 自定义组合），多段 = 段数。 */
 const wallName = computed(() => {
   if (walls.ids.length > 1) return `已选 ${walls.ids.length} 段墙`
@@ -58,6 +60,8 @@ const title = computed(() => {
   if (tools.active === 'measure') return '测距参数'
   if (tools.active === 'grid') return '网格校准'
   if (tools.dMode === 'tile') return '图块 · 准备放置'
+  if (tools.dMode === 'light') return '灯光 · 准备放置'
+  if (tools.dMode === 'select' && lamp.selectedId) return '正在调整 · 灯'
   // 标题行写明作用范围（设计 §3.2）：接下来画 / 正在调整某某 / 已选 N 个，三者互不串写
   if (tools.dMode === 'select' && walls.ids.length) return wallName.value
   if (tools.dMode === 'select' && map.multi.length >= 2) return `已选 ${map.multi.length} 个 · ${countsText(map.plan.counts)}`
@@ -65,9 +69,10 @@ const title = computed(() => {
   if (tools.dMode === 'select') { const i = tools.selInfo; return i ? `正在调整 · ${i.name}` : '选择与调整' }
   return `${kindText.value} · 接下来画`
 })
-const icon = computed(() => (tools.active === 'draw' && tools.dMode === 'select' ? 'cursor' : tools.active === 'draw' && tools.dMode === 'tile' ? 'image' : def.value.icon))
+const icon = computed(() => (tools.active === 'draw' && tools.dMode === 'select' ? 'cursor' : tools.active === 'draw' && tools.dMode === 'tile' ? 'image' : tools.active === 'draw' && tools.dMode === 'light' ? 'lightbulb' : def.value.icon))
 const summary = computed(() => {
   if (tools.active === 'measure') return tools.mPts.length >= 2 ? `${tools.mSegs} 段 · ${tools.mText}` : '点击地图设起点'
+  if (tools.active === 'draw' && tools.dMode === 'light') return lamp.pen?.label ?? '灯光'
   if (tools.active === 'draw' && tools.dMode === 'tile') return tt.pen.state === 'ready' ? `图块 · ${tt.pen.name} · 吸附${tools.snapOn ? '开' : '关'}` : '图块 · 还没选贴图'
   if (tools.active === 'draw') return tools.dMode === 'select' ? (walls.ids.length ? '选择' : map.multi.length >= 2 ? `已选 ${map.multi.length} 个` : '选择') : `${kindText.value} · ${tools.dType[tools.dKind]} · 吸附${tools.snapOn ? '开' : '关'}`
   const kind = tools.grid.kind
@@ -104,7 +109,7 @@ void BENCH_MIN
       <template v-if="tools.active === 'draw'">
         <!-- 选择态：删除放在撤销 / 重做左边，中间一条极细竖线隔开（第 1 行统一管「对象与面板操作」：删除 | 撤销 重做 | 收起） -->
         <template v-if="tools.dMode === 'select'">
-          <button class="mn-bench__del" type="button" :disabled="(!tools.sel && !tt.selTile && !delCount) || (!!delCount && map.readOnly)" :title="tools.sel || tt.selTile || delCount ? '删除选中的对象 (Delete)' : '先选中一个对象'" aria-label="删除" data-testid="map-bench-delete" @click.stop="delCount ? walls.remove() : tt.selTile ? tt.remove(tt.selTile.id) : tools.deleteSelected()"><Icon name="trash" :size="14" /><span v-if="!float">删除{{ delCount > 1 ? ` ${delCount} 段` : '' }}</span></button>
+          <button class="mn-bench__del" type="button" :disabled="(!tools.sel && !tt.selTile && !delCount && !lamp.selectedId) || ((!!delCount || !!lamp.selectedId) && map.readOnly)" :title="tools.sel || tt.selTile || delCount || lamp.selectedId ? '删除选中的对象 (Delete)' : '先选中一个对象'" aria-label="删除" data-testid="map-bench-delete" @click.stop="lamp.selectedId ? lamp.remove() : delCount ? walls.remove() : tt.selTile ? tt.remove(tt.selTile.id) : tools.deleteSelected()"><Icon name="trash" :size="14" /><span v-if="!float">删除{{ delCount > 1 ? ` ${delCount} 段` : '' }}</span></button>
           <button v-if="delCount && !map.readOnly" class="mn-iconbtn" type="button" title="复制 (Ctrl+D)" aria-label="复制" data-testid="map-wall-copy" @click.stop="walls.copy()"><Icon name="copy" :size="14" /></button>
           <i class="mn-bench__vsep" aria-hidden="true" />
         </template>

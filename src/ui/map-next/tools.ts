@@ -40,6 +40,7 @@ import type { Hit } from './canvas/hits'
 import { dimPins } from './lit-pins'
 import { useTileTools } from './tile-tools'
 import { useWallSelect } from './wall-select'
+import { useLightTool } from './light-tool'
 
 export interface CanvasBridge {
   /** 视口中心（场景像素）。 */
@@ -226,7 +227,7 @@ export const useMapTools = defineStore('map-tools', () => {
   /** 「点」落笔态下鼠标正压在哪个已有的点上（有 = 不显示落笔预览、光标手型、该点轻微放大；点下去 = 选中它而不是再新建）。 */
   const hoverPointKey = ref<string | null>(null)
   const snapOn = computed(() => snapPref.value && snapAvail.value)
-  const strokeN = computed(() => (active.value === 'draw' && dMode.value !== 'select' && dMode.value !== 'tile' && dKind.value !== 'point' ? dPts.value.length : 0))
+  const strokeN = computed(() => (active.value === 'draw' && dMode.value !== 'select' && dMode.value !== 'tile' && dMode.value !== 'light' && dKind.value !== 'point' ? dPts.value.length : 0))
   /** 全战役手画图层里已有的要素（几何 + 类型名）：自建类型药丸的来源。 */
   const drawnFound = computed(() => {
     return map.allLayers.filter((l) => l.origin?.type === 'drawn').flatMap((l) => l.features.map((f) => ({ kind: kindOfGeometry(f.geometry), category: featureCategory(l, f), difficult: f.properties[DRAWN_KEY] === true })))
@@ -254,7 +255,7 @@ export const useMapTools = defineStore('map-tools', () => {
     wallPen.clear()
     dPts.value = []; dRedo.value = []; sel.value = null; customOpen.value = false
     dMode.value = m
-    if (m !== 'select' && m !== 'tile') dKind.value = m
+    if (m !== 'select' && m !== 'tile' && m !== 'light') dKind.value = m
   }
   /** 切到这个名字所在的那一集再选它（现在这一集里有就不换集）。 */
   function setType(kind: DrawKind, name: string): void {
@@ -438,7 +439,7 @@ export const useMapTools = defineStore('map-tools', () => {
   }
   /** 落点 / 落笔：raw = 场景像素；toFirst = 起点到指针的屏幕距离（面闭合环判断）；alt = 临时自由落点。 */
   function drawClick(raw: Pt, o: { alt: boolean; touch: boolean; toFirst: number | null; zoom?: number }): void {
-    if (dMode.value === 'select' || dMode.value === 'tile') return
+    if (dMode.value === 'select' || dMode.value === 'tile' || dMode.value === 'light') return
     const wall = wallPreset.value
     if (wall) { wallClick(raw, { ...o, zoom: o.zoom ?? lastZoom }, wall); return }
     if (freeDraw.value) return
@@ -466,7 +467,7 @@ export const useMapTools = defineStore('map-tools', () => {
   function finishStroke(): void {
     const kind = dKind.value
     if (wallPreset.value) { if (pendingWall()) void writeStroke().then((ok) => { if (ok) afterWall() }); return }
-    if (kind === 'point' || dMode.value === 'select' || dMode.value === 'tile' || !canFinish(kind, dPts.value.length)) return
+    if (kind === 'point' || dMode.value === 'select' || dMode.value === 'tile' || dMode.value === 'light' || !canFinish(kind, dPts.value.length)) return
     const pts = [...dPts.value], key = write(kind, pts)
     dPts.value = []; dRedo.value = []
     finished(key, kind === 'area' ? [...pts, pts[0]!] : pts)
@@ -625,6 +626,14 @@ export const useMapTools = defineStore('map-tools', () => {
     setDrawMode('select')
     wallsStay.value = true
     useWallSelect().select(id)
+  }
+  /** 进入「画图 · 选择」并选中这盏灯（右栏 [在图上编辑]）。 */
+  function editLight(id: string): void {
+    if (map.readOnly) return
+    if (active.value !== 'draw') select('draw')
+    if (active.value !== 'draw') return
+    setDrawMode('select')
+    map.clearMulti(); map.openSceneObject('lights', id)
   }
   /** 进入「画图 · 选择」并选中这件图块（左栏图块行 [⋯] → 编辑 / 再用 / 删除）。 */
   function editTile(id: string): void {
@@ -809,6 +818,7 @@ export const useMapTools = defineStore('map-tools', () => {
     }
     if (!t) return dailyKey(e, k, mod)
     if (t === 'draw' && useTileTools().onKey(e)) return true // 图块：Delete、[ ]、Ctrl+D、方向键
+    if (t === 'draw' && dMode.value === 'select' && useLightTool().selectedId && (k === 'Delete' || k === 'Backspace')) { void useLightTool().remove(); return true }
     if (t === 'draw' && dMode.value === 'select' && useWallSelect().ids.length) { // 选中的墙
       const walls = useWallSelect()
       if (mod && !e.shiftKey && k.toLowerCase() === 'd') { e.preventDefault(); void walls.copy(); return true }
@@ -824,7 +834,7 @@ export const useMapTools = defineStore('map-tools', () => {
     if (e.code === 'Space' && !mod) { spaceDown.value = true; return true }
     if (k === 'Escape') { // 阶梯：自定义类型输入 → 落笔中取消本笔 → 退出（在图上编辑时和 [完成] 一样，东西还选着）；T4 直接放弃预览退出
       if (customOpen.value) { customOpen.value = false; return true }
-      if (t === 'draw' && dMode.value === 'tile') { setDrawMode('select'); return true } // 取消预摆
+      if (t === 'draw' && (dMode.value === 'tile' || dMode.value === 'light')) { setDrawMode('select'); return true } // 取消预摆
       if (t === 'draw' && strokeN.value) cancelStroke()
       else if (t === 'draw' && selVertex.value !== null && selInfo.value?.kind !== 'point') selVertex.value = null // 线、面挑着一个顶点：先放开它
       else if (t === 'measure' && mPts.value.length) clearMeasure() // 打点中 → 取消这条线；定格后 → 清掉；待测 → 退出工具
@@ -871,7 +881,7 @@ export const useMapTools = defineStore('map-tools', () => {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
     mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mSegs, canMeasureUndo, canMeasureRedo, setMeasureSnap, clearMeasure, measureHover, measureClick, measureBegin, measureDragEnd, measureUndo, measureRedo, finishMeasure,
     dMode, dKind, born, dragging, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, dSet, setTypes, setType, setTypeSet, wallPen, wallPreset, dShape, freeDraw, showWalls, penPoint, drawFreehand, openingGhost, pointer, doorDrag, dragDraw, dragOpening, wallNote, canFinishStroke, flash, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, setSelStyle, snapOn, snapAvail, snapFor, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
-    sel, selVertex, boxMode, addMode, deleteMulti, editObject, editWall, editTile, duplicateFeatures, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing,
+    sel, selVertex, boxMode, addMode, deleteMulti, editObject, editWall, editLight, editTile, duplicateFeatures, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing,
     grid: gt, calib: gt.calib, calibText: gt.calibText, hexText: gt.hexText, calibErrors: gt.errors, calibTouched: gt.touched, canApply: gt.canApply, preview: gt.preview, previewStyle: gt.previewStyle, lineColorId: gt.lineColorId, moreOpen: gt.moreOpen, img: gt.img, filenameGrid: gt.filenameGrid, gridShown: gt.gridShown, setGridShown: gt.setGridShown, setCalibField: gt.setCalibField, setCalib: gt.setCalib, dragAnchor: gt.dragAnchor, setLineColor: gt.setLineColor, cycleLineColor: gt.cycleLineColor, toggleMore: gt.toggleMore, resetCalib: gt.reset, applyFilenameGrid: gt.applyFilenameGrid, applyCalib: gt.apply,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,
   }

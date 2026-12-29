@@ -202,7 +202,7 @@ describe('点开一件：详情照原件列全，单位照场景', () => {
     const { useSceneModel } = await import('../../src/ui/map-next/object/scene')
     setActivePinia(pinia) // 别的台子残留的计时器会把当前 pinia 切走
     const scope = effectScope(), model = scope.run(() => useSceneModel(key))!
-    const out = new Map<string, string>(model.value!.groups().flatMap((g: Row) => g.rows.map((r: Row) => [`${g.id}/${r.label}`, r.value] as const)))
+    const out = new Map<string, string>(model.value!.groups().flatMap((g: Row) => g.rows.map((r: Row) => [`${g.id}/${r.label}`, r.unit ? `${r.value} ${r.unit}` : r.value] as const)))
     scope.stop()
     return out
   }
@@ -210,7 +210,7 @@ describe('点开一件：详情照原件列全，单位照场景', () => {
     const door = await detail(units, `walls:${id('doorA')}`)
     expect([door.get('props/光的距离阈值'), door.get('props/门扇图'), door.get('props/开门方式'), door.get('props/状态'), door.get('props/挡视线')]).toEqual([`10 ${shown}`, 'door.webp', 'slide', '开着', '挡'])
     const lamp = await detail(units, `lights:${id('lampA')}`)
-    expect([lamp.get('props/亮光'), lamp.get('props/微光'), lamp.get('props/颜色强度'), lamp.get('props/黑暗光'), lamp.get('props/动画'), lamp.get('props/受墙阻挡')]).toEqual([`5 ${shown}`, `10 ${shown}`, '0.5', '否', 'torch · 速度 3 · 强度 4', '是'])
+    expect([lamp.get('props/亮光'), lamp.get('props/微光'), lamp.get('props/色浓'), lamp.get('props/黑暗（吞光）'), lamp.get('props/动画'), lamp.get('props/动画速度、强度'), lamp.get('props/受墙阻挡')]).toEqual([`5 ${shown}`, `10 ${shown}`, '50 %', '否', '火把', '速度 3 · 强度 4', '是'])
     const sound = await detail(units, `sounds:${id('soundA')}`)
     expect([sound.get('props/范围'), sound.get('props/音量'), sound.get('props/随距离减弱')]).toEqual([`8 ${shown}`, '60%', '是'])
     const token = await detail(units, `tokens:${id('tokenA')}`)

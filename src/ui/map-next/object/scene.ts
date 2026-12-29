@@ -15,6 +15,8 @@ import type { DetailRow, ObjectModel } from './object-model'
 import { asSeen } from '../../../core/map/wall-props'
 import { regionCosts } from '../../../core/map/move-cost'
 import { useMapTools } from '../tools'
+import { useLightTool } from '../light-tool'
+import { lightRows } from './light-rows'
 
 type Row = Record<string, unknown>
 const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -22,6 +24,7 @@ const BLOCK: Record<number, string> = { 0: '不挡', 10: '有限', 20: '挡', 30
 
 export function useSceneModel(key: string): ComputedRef<ObjectModel | null> {
   const tools = useMapTools()
+  useLightTool() // 右栏里改灯要用
   const cut = key.indexOf(':'), collection = key.slice(0, cut) as 'notes' | 'drawings', id = key.slice(cut + 1), u = useUnits()
   const { map, change, tell, off } = useShared(() => ({ holder: { kind: 'embedded', scene: map.current?._id ?? '', field: collection, id }, name: map.sceneObjects.items.find((i) => i.key === key)?.name ?? '' }))
   return computed(() => {
@@ -40,10 +43,11 @@ export function useSceneModel(key: string): ComputedRef<ObjectModel | null> {
       center: () => { if (at) map.focusOn(at) }, move: () => { if (at) map.placeParty(at) },
       ...(mine && !map.readOnly ? { rename: async (n: string) => { const bad = await change(`已改名「${n.trim()}」`, () => map.editSceneDoc(collection, id, { text: n.trim() })); if (bad) throw new Error(bad) } } : {}),
       ...(item.collection === 'walls' && !map.readOnly ? { edit: () => tools.editWall(item.id) } : {}),
+      ...(item.collection === 'lights' && !map.readOnly ? { edit: () => tools.editLight(item.id) } : {}),
       menu: () => (mine ? [{ key: 'secret', label: secret ? '取消秘密' : '设为秘密', ...off() }, { key: 'delete', label: `删除「${item.name}」`, danger: true, sep: true, ...off() }] : []),
       act: (k) => { if (k === 'secret') tell(change(secret ? '已取消秘密' : '已设为秘密', () => map.editSceneDoc(collection, id, { hidden: !secret }))); else if (k === 'delete') void deleteAsking([{ kind: 'embedded', scene: scene._id, field: collection, id }], `删除「${item.name}」？`, (withNotes) => { tell(change('已删除', () => map.editSceneDoc(collection, id, null, { withNotes }))) }) },
       // 限知：原件位置、插件原文都不给（暗门会从「这是一扇 portal」里露出来）
-      groups: () => [{ id: 'props', label: '属性', ...(item.collection === 'walls' ? { edit: true } : {}), rows: [...where(), ...rowsOf(item, raw)].filter((r) => map.local?.sight !== 'limited' || !r.key.startsWith('kept')) }, ...(map.local?.sight === 'limited' ? [] : [...original(source), ...plugins(raw)])],
+      groups: () => [{ id: 'props', label: '属性', ...(item.collection === 'walls' || item.collection === 'lights' ? { edit: true } : {}), rows: [...where(), ...((item.collection === 'lights' && lightRows(item.id, unitOf((map.current as unknown as Row | undefined)?.grid))) || rowsOf(item, raw))].filter((r) => map.local?.sight !== 'limited' || !r.key.startsWith('kept')) }, ...(map.local?.sight === 'limited' ? [] : [...original(source), ...plugins(raw)])],
     } satisfies ObjectModel
   })
 }

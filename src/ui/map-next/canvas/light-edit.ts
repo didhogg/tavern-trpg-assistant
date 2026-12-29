@@ -1,0 +1,102 @@
+// [灯光] 和选中灯在画布上的样子与手势（6C-1 §4）：本层灯标、亮光 / 微光两个圈、锥角和朝向的柄。拖动只预览，松手写一次。
+import { effectScope, watch } from 'vue'
+import { useMapStore } from '../../../stores/map'
+import { withReach, type LightDoc } from '../../../core/map/light-edits'
+import type { Pt } from '../../../core/map/grid'
+import { useMapTools } from '../tools'
+import { useLightTool } from '../light-tool'
+import { paintLayer, Z, type Stage } from './stage'
+
+type Hold = (e: PointerEvent, take: boolean, gate: number, g: { move(q: Pt, ev: PointerEvent): void; end(q: Pt, ev: PointerEvent | null, commit: boolean): void }) => void
+const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d)
+const config = (l: LightDoc): Record<string, unknown> => (l.config ?? {}) as Record<string, unknown>
+/** 官方朝向：0 = 朝下，顺时针；换成屏幕弧度。 */
+const facing = (l: LightDoc): number => ((num(l.rotation, 0) + 90) * Math.PI) / 180
+const on = (l: LightDoc, r: number, angle: number): Pt => ({ x: l.x + r * Math.cos(angle), y: l.y + r * Math.sin(angle) })
+
+/** 选中灯身上的柄。 */
+function handles(l: LightDoc, px: number): Array<{ id: 'bright' | 'dim' | 'angle' | 'turn'; at: Pt }> {
+  const bright = num(config(l).bright, 0) * px, dim = num(config(l).dim, 0) * px, angle = num(config(l).angle, 360)
+  const out: Array<{ id: 'bright' | 'dim' | 'angle' | 'turn'; at: Pt }> = [{ id: 'dim', at: on(l, dim, 0) }]
+  if (bright > 0) out.push({ id: 'bright', at: on(l, bright, Math.PI) })
+  if (angle < 360) out.push({ id: 'angle', at: on(l, dim, facing(l) + (angle * Math.PI) / 360) }, { id: 'turn', at: on(l, dim, facing(l)) })
+  return out
+}
+
+export function lightGestures(stage: Stage, hold: Hold, scale: () => number, inScene: (p: Pt) => Pt, quiet: () => void) {
+  const map = useMapStore(), tools = useMapTools(), tool = useLightTool()
+  const near = (p: Pt, touch: boolean): LightDoc | null => tool.lights.find((l) => Math.hypot(l.x - p.x, l.y - p.y) <= (touch ? 22 : 14) / scale()) ?? null
+  const selectLight = (id: string): void => { map.clearMulti(); map.openSceneObject('lights', id) }
+  async function place(made: LightDoc): Promise<void> {
+    if (!await tool.write([made])) return
+    tools.setDrawMode('select')
+    selectLight(made._id)
+  }
+  /** 在画图里按下：交回 true = 这一下归灯。 */
+  function onDown(e: PointerEvent): boolean {
+    const p = stage.fromScreen(stage.rel(e)), touch = e.pointerType === 'touch', reach = (touch ? 20 : 10) / scale()
+    if (tools.dMode === 'light') {
+      if (map.readOnly) return true
+      const hit = near(p, touch)
+      if (hit) { hold(e, true, 4, { move: () => undefined, end: (_q, _ev, commit) => { quiet(); if (commit) { tools.setDrawMode('select'); selectLight(hit._id) } } }); return true }
+      const at = inScene(p)
+      let made = tool.make(at), dragged = false
+      hold(e, true, 0, {
+        move(q) { const d = Math.hypot(q.x - at.x, q.y - at.y); if (!dragged && d * scale() < 8) return; dragged = true; made = withReach(tool.make(at), d / tool.pxPerUnit); tool.preview = made },
+        end: (_q, _ev, commit) => { tool.preview = null; quiet(); if (commit) void place(made) },
+      })
+      return true
+    }
+    const l = tool.selected
+    if (!l || map.readOnly) return false
+    const handle = handles(l, tool.pxPerUnit).find((h) => Math.hypot(h.at.x - p.x, h.at.y - p.y) <= reach)
+    const body = !handle && Math.hypot(l.x - p.x, l.y - p.y) <= reach
+    if (!handle && !body) return false
+    let next: LightDoc | null = null
+    hold(e, true, 4, {
+      move(q) {
+        const d = Math.hypot(q.x - l.x, q.y - l.y), dir = Math.atan2(q.y - l.y, q.x - l.x), unit = Math.round((d / tool.pxPerUnit) * 2) / 2
+        if (body) next = { ...l, x: Math.round(inScene(q).x), y: Math.round(inScene(q).y) }
+        else if (handle!.id === 'dim') next = { ...l, config: { ...config(l), dim: unit } }
+        else if (handle!.id === 'bright') next = { ...l, config: { ...config(l), bright: unit } }
+        else if (handle!.id === 'turn') next = { ...l, rotation: Math.round(((dir * 180) / Math.PI - 90 + 360) % 360) }
+        else { const half = Math.abs(Math.atan2(Math.sin(dir - facing(l)), Math.cos(dir - facing(l)))); next = { ...l, config: { ...config(l), angle: Math.max(10, Math.min(360, Math.round((half * 360) / Math.PI))) } } }
+        tool.preview = next
+      },
+      end(_q, _ev, commit) { tool.preview = null; quiet(); if (commit && next) void tool.write([next]) },
+    })
+    return true
+  }
+  return { near, selectLight, onDown }
+}
+
+export function lightEditLayer(stage: Stage): { destroy(): void } {
+  const map = useMapStore(), tools = useMapTools(), tool = useLightTool(), scope = effectScope()
+  const active = (): boolean => tools.active === 'draw' && (tools.dMode === 'light' || (tools.dMode === 'select' && !!tool.selectedId))
+  const layer = paintLayer('mn-light-edit', Z.tools, (ctx, s) => {
+    if (!active()) return
+    const at = (p: Pt): [number, number] => [s.ox + p.x * s.k, s.oy + p.y * s.k]
+    const circle = (p: Pt, r: number, stroke: string, fill: string, width = 1.5, dash: number[] = []): void => {
+      ctx.setLineDash(dash); ctx.beginPath(); ctx.arc(...at(p), r, 0, Math.PI * 2)
+      if (fill) { ctx.fillStyle = fill; ctx.fill() }
+      ctx.lineWidth = width; ctx.strokeStyle = stroke; ctx.stroke(); ctx.setLineDash([])
+    }
+    const shown = tools.dMode === 'light' ? tool.lights : []
+    for (const l of shown) circle(l, 7, '#3b332a', l.hidden === true ? '#9a9288' : String(config(l).color ?? '#ffd27a'))
+    const l = tool.preview ?? (tools.dMode === 'select' ? tool.selected : null)
+    if (!l) return
+    const px = tool.pxPerUnit, angle = num(config(l).angle, 360), color = String(config(l).color ?? '') || '#d9a441'
+    for (const [r, dash] of [[num(config(l).bright, 0) * px, []], [num(config(l).dim, 0) * px, [6, 5]]] as const) {
+      if (!(r > 0)) continue
+      ctx.setLineDash([...dash]); ctx.beginPath()
+      if (angle < 360) { const half = (angle * Math.PI) / 360; ctx.moveTo(...at(l)); ctx.arc(...at(l), r * s.k, facing(l) - half, facing(l) + half); ctx.closePath() } else ctx.arc(...at(l), r * s.k, 0, Math.PI * 2)
+      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.stroke()
+      ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.stroke(); ctx.setLineDash([])
+    }
+    circle(l, 7, '#8A3529', color, 2.5)
+    if (!map.readOnly) for (const h of handles(l, px)) circle(h.at, 6, '#8A3529', '#fff', 2)
+  })
+  stage.map.addLayer(layer)
+  scope.run(() => watch([() => tools.active, () => tools.dMode, () => tool.lights, () => tool.selectedId, () => tool.preview, () => tool.pxPerUnit], () => layer.changed(), { flush: 'post' }))
+  return { destroy() { scope.stop(); stage.map.removeLayer(layer) } }
+}
