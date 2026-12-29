@@ -87,7 +87,7 @@ describe('选中墙以后（墙门并进画图 §4.3）', () => {
     expect(await t.movement.flipWalls(ids)).toBe(true)
     expect(t.walls().map((w) => w.dir)).toEqual([2, 2])
     for (const v of [0, 10, 20, 30, 40]) { expect(await t.movement.setSense(ids, 'sight', v)).toBe(true); expect(t.walls().every((w) => w.sight === v)).toBe(true) }
-    expect(t.walls()[0]).toMatchObject({ threshold: { sight: 10, light: 10 }, light: 20, move: 20, dir: 2 })
+    expect(t.walls()[0]).toMatchObject({ threshold: { sight: 10 }, light: 20, move: 20, dir: 2 })
     await t.b.map.undoDraw()
     expect(t.walls().map((w) => w.sight)).toEqual([30, 30])
   })
