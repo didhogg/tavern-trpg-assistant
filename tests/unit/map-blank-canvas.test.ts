@@ -1,0 +1,42 @@
+// 空白图上画墙（P8-6B 指令 §2 第 11 条）：临时画布不写存档；第一笔一起写入、撤销回空白；以后加底图墙不动。
+import 'fake-indexeddb/auto'
+import { describe, expect, it } from 'vitest'
+import { bench } from '../helpers/map-bench'
+import { useMapMovementStore } from '../../src/stores/map-movement'
+
+const A = 'sceneaaaaaaaaaaa'
+async function table() {
+  const b = await bench({})
+  b.load({ scenes: [{ _id: A, name: A, width: 4000, height: 3000, padding: 0.25, grid: { type: 1, size: 100, distance: 5, units: 'ft' }, levels: [{ _id: 'defaultLevel0000', name: '一层', background: { src: null } }], tokens: [], walls: [] }], layers: [], folders: [], journal: [], sources: [], positions: [], groups: [], noteLinks: [], relLinks: [] })
+  b.map.open(A)
+  return { b, movement: useMapMovementStore(), scene: () => b.raw().scenes[0] }
+}
+const line = [{ x: 100, y: 100 }, { x: 500, y: 100 }]
+
+describe('空白图', () => {
+  it('要画时才有画布，不写存档', async () => {
+    const t = await table(), was = JSON.stringify(t.scene())
+    expect([t.b.map.blankPlane, t.b.map.base.kind]).toEqual([false, 'none'])
+    t.b.map.canvasWanted = true
+    expect([t.b.map.blankPlane, t.b.map.base.kind, t.b.map.gridOn !== null]).toEqual([true, 'image', true])
+    expect(JSON.stringify(t.scene())).toBe(was)
+  })
+  it('第一笔写进去，工具关了画布还在；撤销后又是空白', async () => {
+    const t = await table()
+    t.b.map.canvasWanted = true
+    await t.movement.drawWalls(line, 'wall')
+    expect([t.scene().padding, t.scene().walls[0].c]).toEqual([0, [100, 100, 500, 100]])
+    t.b.map.canvasWanted = false
+    expect(t.b.map.blankPlane).toBe(true)
+    await t.b.map.undoDraw()
+    expect([t.scene().walls, t.b.map.blankPlane]).toEqual([[], false])
+  })
+  it('以后添加底图：尺寸听底图的，墙不动不丢', async () => {
+    const t = await table()
+    t.b.map.canvasWanted = true
+    await t.movement.drawWalls(line, 'wall')
+    await t.b.map.setLevelImage(A, 'defaultLevel0000', { src: 'trpg-asset/abc.png', name: 'a', width: 2000, height: 1500 } as never)
+    expect([t.scene().width, t.scene().height, t.scene().walls.map((w: { c: number[] }) => w.c)]).toEqual([2000, 1500, [[100, 100, 500, 100]]])
+    expect(t.movement.walls()[0]!.c).toEqual([100, 100, 500, 100])
+  })
+})

@@ -6,7 +6,7 @@ import { lightBlocked, lightKey, lightPrefs } from './local-prefs'
 //   none  = C1 战役完全没有地图 → 可点主方框「添加地图」
 //   blank = C5 空白图 → 静默方框「这张地图还没有底图」
 //   base  = 有底图 / 仅数据 / 暂不可绘 → 画布宿主（图片、矢量、C9 提示卡），楼层条（≥2 层）与顶左轻条
-import { computed, ref, watchEffect } from 'vue'
+import { computed, ref, watchEffect , watch } from 'vue'
 import { baseOf } from '../../core/map/base'
 import { versionsOf } from '../../core/map/versions'
 import { gridOf } from '../../core/map/grid'
@@ -14,6 +14,7 @@ import { useMapStore } from '../../stores/map'
 import { usePickStore } from '../../stores/pick'
 import Icon from '../kit/Icon.vue'
 import MapCanvas from './MapCanvas.vue'
+import { armed } from './token/placing'
 import MapCard from './MapCard.vue'
 import MapFloorStrip from './MapFloorStrip.vue'
 import MapNotices from './MapNotices.vue'
@@ -41,11 +42,14 @@ const canvasOn = computed(() => props.mode === 'base' && !!map.current && !!map.
 const canvas = ref<InstanceType<typeof MapCanvas> | null>(null)
 const phase = ref<'loading' | 'ready' | 'file-missing' | 'net-failed' | 'unsupported'>('loading')
 const zoom = ref({ factor: 1, canIn: false, canOut: false })
+// 空白图上要画图、画墙、放棋子时临时铺画布；画布收起时状态回到“读取中”，下次装好再算就绪
+watchEffect(() => { map.canvasWanted = tools.active === 'draw' || tools.active === 'walls' || !!armed.value })
+watch(canvasOn, (on) => { if (!on) phase.value = 'loading' })
 const hasVec = computed(() => { const i = map.featureItems; return i.regions.length + i.streets.length + i.markers.length > 0 })
 /** 视口可缩放：底图就绪 / 仅数据矢量已居中 / 底图失败但画布仍有可画要素。 */
 /** 当前层有 ≥2 个层级版本：右下出版本胶囊（D08-V）。 */
 const hasVersions = computed(() => !!map.level && versionsOf(map.level).length >= 2)
-const viewportReady = computed(() => canvasOn.value && ((phase.value === 'ready' && (hasVec.value || (!!map.level && (baseOf(map.level).kind === 'image' || map.basesOn(map.current!._id, map.level._id).length > 0 || map.sceneTiles.length > 0)))) || ((phase.value === 'file-missing' || phase.value === 'net-failed') && hasVec.value)))
+const viewportReady = computed(() => canvasOn.value && ((phase.value === 'ready' && (hasVec.value || (!!map.level && (map.base.kind === 'image' || map.basesOn(map.current!._id, map.level._id).length > 0 || map.sceneTiles.length > 0)))) || ((phase.value === 'file-missing' || phase.value === 'net-failed') && hasVec.value)))
 const noBase = computed(() => props.mode !== 'base')
 /** C5 整张图空白 / C6 多层图里这一层空白：C6 的标题写层级名，设计 D04。 */
 const multi = computed(() => map.levels.length >= 2 && !!map.level)

@@ -229,8 +229,15 @@ export const useMapStore = defineStore('map', () => {
   /** 有没有任何地图或地图集（起手态判断）。 */
   const hasAny = computed(() => scenes.value.length > 0 || atlasList.value.length > 0)
 
+  /** 空白图上画图、画墙、放棋子时界面要一块画布（P8-6B 指令 §2 第 11 条）：只是画出来，不写存档。 */
+  const canvasWanted = ref(false)
+  const held = (s: object): boolean => ['walls', 'tokens', 'tiles', 'lights', 'drawings'].some((k) => { const v = (s as Record<string, unknown>)[k]; return Array.isArray(v) && v.length > 0 })
+  /** 空白图（没有底图）有场景尺寸、又有东西或正要画：当一张没有图片的平面。 */
+  const isPlane = (s: SceneData | null): boolean => !!s && isBlank(s) && !!s.width && !!s.height && (canvasWanted.value || held(s))
+  /** 还什么都没放的空白图：画面和第一笔都按不留白边算，以后换底图时已画的东西位置不动。 */
+  const flatten = <T extends Record<string, unknown>>(s: T): T => (isBlank(s as unknown as SceneData) && !held(s) ? { ...s, padding: 0 } : s)
   /** 当前看的图：本机记的那张在当前集里就用它，否则这个集上次看的，否则树里第一张。 */
-  const current = computed<SceneData | null>(() => {
+  const chosen = computed<SceneData | null>(() => {
     const inAtlas = new Set(atlasScenes.value.map((s) => s._id))
     const id = local.value?.scene
     if (id && inAtlas.has(id)) return byId.value.get(id) ?? null
@@ -238,6 +245,13 @@ export const useMapStore = defineStore('map', () => {
     if (last && inAtlas.has(last)) return byId.value.get(last) ?? null
     return tree.value[0]?.scene ?? null
   })
+  const current = computed<SceneData | null>(() => {
+    const s = chosen.value
+    if (!isPlane(s)) return s
+    const flags = isObject(s!.flags) ? s!.flags as Record<string, unknown> : {}
+    return { ...flatten(s as unknown as Record<string, unknown>), flags: { ...flags, [MAP_FLAG]: { ...(isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as object : {}), gridCalibrated: true } } } as unknown as SceneData
+  })
+  const blankPlane = computed(() => isPlane(chosen.value))
   const levels = computed<LevelData[]>(() => (current.value ? levelsOf(current.value) : []))
   /** 当前楼层：本机记的那层还在就用它，否则官方 initialLevel。 */
   const alignPreview = shallowRef<AlignPreview | null>(null)
@@ -692,7 +706,8 @@ export const useMapStore = defineStore('map', () => {
       levels: (s.levels as Record<string, unknown>[]).map((l) => (l._id === levelId ? withSceneFlag(withSceneFlag({ ...l, background: { ...(isObject(l.background) ? l.background : {}), src: image.src } }, 'tiles', undefined), 'georef', (fixed && had?.crs ? had : null) ?? georefFor(wasBlank ? null : before, image)) : l)),
     }))
     // 空白图第一次放底图：场景尺寸变成图片尺寸，像素坐标的数据按整张图的范围跟着缩放（UNIT 3）
-    if (wasBlank && before.width && before.height) rescaleLayers(id, image.width / before.width, image.height / before.height)
+    // 图上已经画了墙、放了棋子的：它们的位置不动，手画的也就跟着不动，不然两边对不上
+    if (wasBlank && !held(before) && before.width && before.height) rescaleLayers(id, image.width / before.width, image.height / before.height)
   }
 
   /** 设 / 清某层的玩家版（src = null 清掉）。 */
@@ -1009,7 +1024,7 @@ export const useMapStore = defineStore('map', () => {
   const isLegacy = (l: Pick<MapLayer, 'id'>): boolean => { const p = parseSourceLayerId(l.id); return !!p && legacyLanding.value.has(`${p.source}|${p.use}`) && /\/(walls|lights|sounds|tiles|tokens|drawings|regions|notes)$/.test(p.item) }
   const sceneLayers = computed<MapLayer[]>(() => (current.value ? layersOn(allLayers.value.filter((l) => l.scene === current.value!._id && !isLegacy(l)), current.value._id, level.value?._id ?? null) : []))
   /** 当前层的底图。 */
-  const base = computed(() => effectiveBase(level.value, !!current.value && !!level.value && fileApi.basesOn(current.value._id, level.value._id).length > 0))
+  const base = computed(() => effectiveBase(level.value, blankPlane.value || (!!current.value && !!level.value && fileApi.basesOn(current.value._id, level.value._id).length > 0)))
   /** 一层数据在当前底图上画不画得了。 */
   const layerDraw = (l: MapLayer) => drawState(base.value, l)
   /**
@@ -2227,7 +2242,7 @@ export const useMapStore = defineStore('map', () => {
     const s = sceneForWrite()
     const put = [...change.update, ...change.create], ids = [...change.remove, ...put.map((w) => w._id)]
     if (!ids.length) return
-    await commitScene(s._id, (sc) => put.reduce((acc, w) => withEmbedded(acc, 'walls', w._id, w), change.remove.reduce((acc, id) => withEmbedded(acc, 'walls', id, null), sc)), ids.map((id) => ({ field: 'walls' as const, type: 'wall' as const, id })))
+    await commitScene(s._id, (sc) => put.reduce((acc, w) => withEmbedded(acc, 'walls', w._id, w), change.remove.reduce((acc, id) => withEmbedded(acc, 'walls', id, null), flatten(sc))), ids.map((id) => ({ field: 'walls' as const, type: 'wall' as const, id })))
   }
   /** 范围模板（官方 Region + 插件模板标记）。 */
   async function addTemplate(shape: TemplateShape, name: string): Promise<string> {
@@ -2300,7 +2315,7 @@ export const useMapStore = defineStore('map', () => {
     if (!changes.length && !party) return
     changes = guardPersons(changes, party)
     const ids = [...new Set(changes.map((c) => c.scene))]
-    const apply = (scene: string) => (sc: Record<string, unknown>): Record<string, unknown> => changes.filter((c) => c.scene === scene).reduce((acc, c) => withEmbedded(acc, 'tokens', c.id, c.token), sc)
+    const apply = (scene: string) => (sc: Record<string, unknown>): Record<string, unknown> => changes.filter((c) => c.scene === scene).reduce((acc, c) => withEmbedded(acc, 'tokens', c.id, c.token), flatten(sc))
     if (ids.length === 1 && !links && !party) { await commitScene(ids[0]!, apply(ids[0]!), changes.map((c) => ({ field: 'tokens' as const, type: 'token' as const, id: c.id })), opts); return }
     if (!ids.length) {
       const back = partyBefore(raw.value, party!)
@@ -2711,7 +2726,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, undoCell, toCell,
+    grid, gridOn, setGrid, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, canvasWanted, blankPlane, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, moveToFeature, 
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

@@ -61,6 +61,8 @@ export const useMapTools = defineStore('map-tools', () => {
   function availability(t: ToolId): Avail {
     const no = (reason: string): Avail => ({ ok: false, reason })
     if (pick.onMap) return no('正在挑东西，先收尾或取消')
+    // 空白图也能画：点开工具时临时铺一块画布（场景自带的尺寸和格子）
+    if (env.mode === 'blank' && (t === 'draw' || t === 'walls')) return map.readOnly ? no(t === 'draw' ? TOOL_RO_DRAW : '这个窗口只能查看，不能改墙') : map.current?.width && map.current.height ? { ok: true, reason: '' } : no(TOOL_NO_BASE)
     if (env.mode !== 'base') return no(TOOL_NO_BASE)
     if (env.phase === 'unsupported' && !env.hasVector) return no(TOOL_UNSUPPORTED)
     if (t === 'measure') return env.viewportReady ? { ok: true, reason: '' } : no(TOOL_NO_BASE)

@@ -60,7 +60,7 @@ const ready = computed(() => size.w > 0 && !!local.value) // 窗口宽为 0 时�
 const sides = computed(() => sideLayout({ w: size.w, left: local.value?.left ?? null, right: local.value?.right ?? null, leftWidth: local.value?.leftWidth ?? null, rightWidth: local.value?.rightWidth ?? null }))
 const tier = computed(() => sides.value.tier)
 /** none = 一张图都没有；blank = 空白图（无底图也无数据）；base = 有底图或仅数据（按 rowFacts 的三种形态，画布都要画）。 */
-const mode = computed<'none' | 'blank' | 'base'>(() => (!map.current ? 'none' : map.rowFacts(map.current._id)?.state === 'blank' ? 'blank' : 'base'))
+const mode = computed<'none' | 'blank' | 'base'>(() => (!map.current ? 'none' : map.rowFacts(map.current._id)?.state === 'blank' && !map.blankPlane ? 'blank' : 'base'))
 
 function setLeftWidth(px: number): void { if (local.value) local.value.leftWidth = px }
 function setRightWidth(px: number): void { if (local.value) local.value.rightWidth = px }

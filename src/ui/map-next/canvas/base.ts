@@ -105,7 +105,9 @@ export function useBase(stage: () => Stage | null, d: BaseDeps) {
   function applyData(keep: boolean): boolean {
     const sc = d.scene(), found = contentBox()
     // 没有底图、地图空间已经定了：看整张图，不是只看有点的那一块
-    const c = found && sc.width && sc.height && isMapSpace(readGeoref(pluginFlags(d.level()).georef)?.source) ? { box: { minX: 0, minY: 0, maxX: sc.width, maxY: sc.height }, margin: MARGIN } : found
+    // 空白图的临时画布：整张场景，不管上面有没有东西
+    const plane = !!sc.width && !!sc.height && map.blankPlane
+    const c = plane || (found && sc.width && sc.height && isMapSpace(readGeoref(pluginFlags(d.level()).georef)?.source)) ? { box: { minX: 0, minY: 0, maxX: sc.width!, maxY: sc.height! }, margin: MARGIN } : found
     d.setPhase(c || baseOf(d.level()).kind === 'canvas' ? 'ready' : 'unsupported')
     if (c) { d.setHome(c.box, c.margin, keep); d.draw() }
     return !!c
