@@ -121,7 +121,7 @@ function rowsOf(item: ViewItem, doc: Row): DetailRow[] {
     for (const [i, b] of behaviors.entries()) {
       if (b.type === 'adjustDarknessLevel') continue // 明暗区另有能改的两项
       const system = isRow(b.system) ? b.system : {}, to = [...(Array.isArray(system.destinations) ? system.destinations : []), system.destination].filter((x): x is string => typeof x === 'string' && !!x)
-      add(`behavior${i}`, '行为', String(b.name || b.type || ''), to.length ? `通往 ${to.map((u) => map.scenes.find((s) => u.includes(s._id))?.name ?? '这张图还没导入').join('、')}；这个阶段踩上去不会传送` : '这个阶段不运行')
+      add(`behavior${i}`, '行为', String(b.name || b.type || ''), b.disabled === true ? '停用' : to.length ? `通往 ${to.map((u) => map.scenes.find((s) => u.includes(s._id))?.name ?? (u.startsWith('..') && !u.startsWith('...') ? '本图另一处' : '这张图还没导入')).join('、')}；棋子停在里面时点按钮过去` : b.type === 'changeLevel' ? '换层：棋子停在里面时点按钮' : b.type === 'modifyMovementCost' ? '走进去多花步数' : '这个阶段不运行')
     }
   }
   const own = isRow(raw.flags) && isRow((raw.flags as Row)[MAP_FLAG]) ? (raw.flags as Row)[MAP_FLAG] as Row : {}

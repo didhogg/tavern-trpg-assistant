@@ -1458,3 +1458,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 /* 楼层行的高度两个框 */
 .mn-lv__height { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--text2); }
 .mn-lv__height > input.trpg-input { width: 5em; min-height: 28px; padding: 2px 6px; }
+/* 停在通道里时旁边的按钮 */
+.mn-stairbox { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.mn-stairbox[hidden] { display: none; }
+.mn-stairbox > .trpg-btn { white-space: nowrap; background: var(--surface); box-shadow: var(--shadow-2); }

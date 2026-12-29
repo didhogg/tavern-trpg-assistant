@@ -730,7 +730,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
    * 把这几枚搬到现在打开的图和楼层上，第一枚落在 at，其余保持相对位置。离地高度保留，笔记关联跟着走，一步撤销。
    * 是传送：不撞墙、不记步数。
    */
-  async function sendHere(list: ReadonlyArray<{ scene: string; id: string }>, at: Pt, snap = true): Promise<boolean> {
+  async function sendHere(list: ReadonlyArray<{ scene: string; id: string }>, at: Pt, snap = true, spots?: readonly Pt[]): Promise<boolean> {
     const scene = map.current
     if (!scene) return false
     if (map.readOnly) { toast.error('这个窗口只能查看，不能移动棋子'); return false }
@@ -742,9 +742,10 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const links: LinkPatch = { noteLinks: { remove: [], add: [] }, relLinks: { remove: [], add: [] } }
     const changes: Array<{ scene: string; id: string; token: Record<string, unknown> | null }> = []
     const actors: MoveActorResult[] = []
-    for (const { from, token } of found) {
+    for (const [i, { from, token }] of found.entries()) {
       const source = map.scenes.find((s) => s._id === from), was = tokenCentre(source, token)
-      const top = tokens.placeAt(scene._id, { x: at.x + was.x - origin.x, y: at.y + was.y - origin.y }, boxOf(token), snap)
+      // spots = 调用方排好的左上角（画布坐标），和 list 里没锁的那几枚一一对应
+      const spot = spots?.[i], top = spot ? { x: Math.round(spot.x + frame.x), y: Math.round(spot.y + frame.y) } : tokens.placeAt(scene._id, { x: at.x + was.x - origin.x, y: at.y + was.y - origin.y }, boxOf(token), snap)
       const elevation = carried(token.elevation, groundOf(source, token.level as string | undefined), groundOf(scene, level))
       // 复制出来的图里可能有同编号的棋子：换个编号，不盖掉它
       const id = from !== scene._id && tokens.spot(scene._id, token._id) ? docId() : token._id

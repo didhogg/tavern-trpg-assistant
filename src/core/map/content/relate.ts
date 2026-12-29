@@ -1,5 +1,6 @@
 // 各读取器交关系（P8-5-R R1，规划 §4.3）。用哪一支由读取器登记自己写明（sources/registry.ts 的 relate），这里只按那个词分派。
 //   不写 relate = 'file'：一份文件自己就是底图或数据。
+import { destinationOf } from '../stairs'
 import { boundsOf } from '../layers'
 import { crsConverter } from '../crs'
 import { readerSpec } from '../sources/registry'
@@ -117,15 +118,6 @@ function documentsRelate(a: ImportAnalysis, docs: readonly SourceDoc[], out: Map
 }
 
 // ───────── 场景文档（场景、文件夹、楼层、通道、日志） ─────────
-/** 官方相对编号：「..区块」= 本场景；「...场景.Region.区块」= 同一份里的另一个场景；「Scene.场景.Region.区块」= 写全的。 */
-function destinationOf(uuid: string, scene: string): { scene: string; region: string } | null {
-  const p = uuid.split('.')
-  if (uuid.startsWith('Scene.') && p.length === 4) return { scene: p[1]!, region: p[3]! }
-  if (uuid.startsWith('...') && p.length === 6) return { scene: p[3]!, region: p[5]! }
-  if (uuid.startsWith('..') && p.length === 3) return { scene, region: p[2]! }
-  return null
-}
-
 type Lib = { set?: unknown; prop?: unknown; corpus?: unknown; map?: unknown }
 const libraryOf = (scene: Doc, map?: string): LibraryMapId | undefined => {
   const f = (isObj(scene.flags) && isObj(scene.flags['trpg-assistant']) ? scene.flags['trpg-assistant'].libraryMap : undefined) as Lib | undefined
