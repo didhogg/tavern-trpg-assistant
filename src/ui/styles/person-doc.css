@@ -335,6 +335,17 @@
 .dt-row[data-drag='before']::after, .dt-row[data-drag='after']::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; background: var(--primary); z-index: 3; pointer-events: none; }
 .dt-row[data-drag='before']::after { top: -1px; }
 .dt-row[data-drag='after']::after { bottom: -1px; }
+/* 容器展开区：里面还没有物品 / 放入现有物品 / 钱币条（第 4 批 §5） */
+.dt-box-line { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2); background: var(--bg-sunk); border-top: var(--border) solid var(--line); font-size: var(--fs-sm); }
+.dt-box-empty .ps-drawer-note { margin: 0; }
+.dt-box-foot .trpg-btn { min-height: 28px; }
+.pi-pick { display: flex; flex-direction: column; }
+.pi-list { display: grid; gap: 2px; }
+.pi-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; }
+.pi-row:hover { background: var(--bg-hover); }
+.pi-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pi-main small { color: var(--text2); font-size: var(--fs-xs); }
+@media (pointer: coarse) { .pi-row, .dt-box-foot .trpg-btn { min-height: var(--hit-touch); } }
 /* 置顶的行：名字前一枚小图钉（在本组里排最前） */
 .dt-pin { flex: none; color: var(--accent, var(--primary)); }
 /* 旧存档里记错法术方式的提示条（法术页）：一句话 + 一个按钮 */

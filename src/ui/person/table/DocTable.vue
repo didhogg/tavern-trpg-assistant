@@ -15,7 +15,7 @@ import { COLUMNS, DETAIL_ACTIVITIES, GROW_COL, NAME_MIN_REM, ROW_ACTIONS, column
 import { flatRows, floatPinned, pinsOf, reorderEdits, type DocGroup, type DocRow, type DocSubGroup } from './rows'
 import { bagIcon, bagIconTitle, bagRarity, bagTwoLine, inlineCellLabel, rarityTone, twoLineSkip } from './bag-display'
 import { foldAll, isGroupFolded, isSubFolded, revealMatches as revealFoldMatches, subFoldKey, toggleFold, type FoldState } from './bag-fold'
-import { canOpenLibrary, isUnidentified } from './bag-rules'
+import { canOpenLibrary, isContainer, isUnidentified } from './bag-rules'
 import { useItemMenu } from './item-menu'
 import { hasCard, kindPhrase } from '../item-card-spec'
 
@@ -47,7 +47,7 @@ const props = withDefaults(defineProps<{
   /** 背包搜索 / 筛选有命中：自动展开命中的大类、细分类和容器外壳。 */
   revealMatches?: boolean
 }>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', manual: false, showSubHeaders: false, foldZeroDice: false, canUse: undefined, createLabel: undefined, addable: undefined, libAdd: undefined, rowMenu: undefined, empty: undefined, selecting: false, selected: () => new Set<string>(), revealMatches: false })
-const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; pickIds: [ids: string[]]; renameSection: [name: string]; removeSection: [name: string]; quickRoll: [row: DocRow, kind: 'hit' | 'save' | 'damage']; use: [row: DocRow, activityId?: string] }>()
+const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; pickIds: [ids: string[]]; renameSection: [name: string]; removeSection: [name: string]; quickRoll: [row: DocRow, kind: 'hit' | 'save' | 'damage']; use: [row: DocRow, activityId?: string]; put: [row: DocRow] }>()
 const person = usePersonStore()
 const menu = useItemMenu()
 const ro = computed(() => person.readOnly)
@@ -68,12 +68,14 @@ onBeforeUnmount(() => obs?.disconnect())
 
 const fold = ref<FoldState>({ groups: new Set(), subs: new Set(), boxes: new Set() })
 const opened = ref(new Set<string>())
+/** 背包：能不能展开只看是不是容器（空的也能打开）；别的页照旧只看有没有子行。 */
+const hasBox = (r: DocRow): boolean => props.domain === 'inventory' ? isContainer(r.item) : r.children.length > 0
 // 全部展开 / 收起：连容器里面（包括套娃的容器）和细分类一起，不只顶层这一排
 watch(() => props.expand, (v) => {
   const every = props.groups.flatMap((g) => flatRows(g.rows))
   if (v === true) {
     const base = foldAll(props.groups, true)
-    fold.value = { ...base, boxes: new Set(every.filter((r) => r.children.length).map((r) => r.id)) }
+    fold.value = { ...base, boxes: new Set(every.filter(hasBox).map((r) => r.id)) }
     opened.value = new Set(every.map((r) => r.id))
   }
   if (v === false) { fold.value = foldAll(props.groups, false); opened.value = new Set() }
@@ -200,19 +202,29 @@ const sheetStyle = computed(() => ({
 }))
 /** 名字的宽度（按汉字算：汉字 1，其余字符约半个）；名字列宽按本表最长的一个定。 */
 const nameUnits = (name: string): number => [...name].reduce((n, c) => n + (/[\u2e80-\u9fff\uff00-\uffef]/.test(c) ? 1 : 0.55), 0)
-interface EntryRow { kind: 'row'; key: string; r: DocRow & { depth: number; indent: number; head: boolean; subStart: boolean; scope: string } }
+interface EntryRow { kind: 'row'; key: string; r: DocRow & { depth: number; indent: number; head: boolean; subStart: boolean; scope: string; parent: string | null } }
+interface EntryBox { kind: 'box'; key: string; box: 'empty' | 'foot'; row: DocRow; indent: number }
 interface EntrySub { kind: 'sub'; key: string; sub: DocSubGroup; collapsed: boolean; ids: string[] }
-type Entry = EntryRow | EntrySub
+type Entry = EntryRow | EntrySub | EntryBox
+const boxInset = (indent: number): Record<string, string> => ({ paddingLeft: `calc(var(--sp-3) + ${indent * 1.25}rem)` })
 const entriesOf = (g: DocGroup): Entry[] => {
   const out: Entry[] = []
   let lastSub = ''
-  const walk = (rs: DocRow[], depth: number, indent: number, scope: string): void => {
+  const walk = (rs: DocRow[], depth: number, indent: number, scope: string, parent: string | null): void => {
     rs.forEach((r, i) => {
       const sub = !depth && props.showSubHeaders && r.subHeader ? r.subHeader : ''
       const subStart = !!sub && sub !== lastSub
       if (!depth) lastSub = sub
-      out.push({ kind: 'row', key: `${scope}:${r.id}:${depth}:${i}`, r: { ...r, depth, indent, head: depth > 0 && i === 0, subStart, scope } })
-      if (r.children.length && fold.value.boxes.has(r.id)) walk(r.children, depth + 1, indent + 1, scope)
+      out.push({ kind: 'row', key: `${scope}:${r.id}:${depth}:${i}`, r: { ...r, depth, indent, head: depth > 0 && i === 0, subStart, scope, parent } })
+      if (props.domain === 'inventory') {
+        if (isContainer(r.item) && fold.value.boxes.has(r.id)) {
+          if (!r.children.length) out.push({ kind: 'box', key: `${scope}:box:${r.id}:${depth}:empty`, box: 'empty', row: r, indent })
+          if (r.children.length) walk(r.children, depth + 1, indent + 1, scope, r.id)
+          out.push({ kind: 'box', key: `${scope}:box:${r.id}:${depth}:foot`, box: 'foot', row: r, indent })
+        }
+      } else if (r.children.length && fold.value.boxes.has(r.id)) {
+        walk(r.children, depth + 1, indent + 1, scope, r.id)
+      }
     })
   }
   if (g.subgroups?.length) {
@@ -222,11 +234,11 @@ const entriesOf = (g: DocGroup): Entry[] => {
       out.push({ kind: 'sub', key: `sub:${sk}`, sub, collapsed, ids: flatRows(sub.rows).map((r) => r.id) })
       if (!collapsed) {
         const scope = `${g.key}::${sub.key}`
-        walk(sub.rows, 0, 1, scope)
+        walk(sub.rows, 0, 1, scope, null)
       }
     }
   } else {
-    walk(g.rows, 0, 0, g.key)
+    walk(g.rows, 0, 0, g.key, null)
   }
   return out
 }
@@ -301,6 +313,12 @@ function concealedDescription(r: DocRow): string {
           </div>
         </li>
         </template>
+        <template v-else-if="e.kind === 'box'">
+        <li v-if="e.box === 'empty'" class="dt-box-line dt-box-empty" :style="boxInset(e.indent)" data-testid="ps-box-empty"><span class="ps-drawer-note">里面还没有物品</span></li>
+        <li v-else class="dt-box-line dt-box-foot" :style="boxInset(e.indent)" data-testid="ps-box-foot">
+          <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-box-put" @click.stop="emit('put', e.row)"><Icon name="plus" :size="13" />放入现有物品</button>
+        </li>
+        </template>
         <template v-else>
         <li v-if="e.r.subStart" class="dt-subgrp" data-testid="ps-subgrp"><span class="dt-subgrp__label">{{ e.r.subHeader }}</span></li>
         <li v-if="e.r.head && !twoLine" class="dt-subhead" aria-hidden="true" :style="gridStyle(grp, e.r.depth)">
@@ -314,7 +332,7 @@ function concealedDescription(r: DocRow): string {
             <span v-else-if="manual && !e.r.depth" class="dt-grip dt-grip--none" aria-hidden="true" />
             <label v-if="selecting" class="dt-pick"><input type="checkbox" :checked="selected.has(e.r.id)" :aria-label="`选中${e.r.name}`" data-testid="ps-row-pick" @change="emit('pick', e.r.id)"></label>
             <span v-if="e.r.indent" class="dt-indent" :style="{ width: `${e.r.indent * 1.25}rem` }" aria-hidden="true"><Icon name="arrow-elbow-down-right" :size="12" /></span>
-            <button v-if="e.r.children.length" class="dt-box" type="button" :aria-expanded="fold.boxes.has(e.r.id)" :aria-label="`${fold.boxes.has(e.r.id) ? '收起' : '展开'}${e.r.name}里的东西`" @click="toggleBox(e.r.id)"><Icon name="caret-right" :size="12" /></button>
+            <button v-if="hasBox(e.r)" class="dt-box" type="button" :aria-expanded="fold.boxes.has(e.r.id)" :aria-label="`${fold.boxes.has(e.r.id) ? '收起' : '展开'}${e.r.name}里的东西`" :data-testid="domain === 'inventory' ? 'ps-box-toggle' : undefined" @click="toggleBox(e.r.id)"><Icon name="caret-right" :size="12" /></button>
             <span v-else-if="domain === 'inventory'" class="dt-initial dt-ico" :title="iconTitle(e.r)" data-testid="ps-row-icon"><Icon :name="iconName(e.r)" :size="15" /></span>
             <span v-else class="dt-initial" aria-hidden="true">{{ e.r.name.slice(0, 1) }}</span>
             <Icon v-if="!e.r.depth && pins.has(e.r.id)" name="push-pin-fill" :size="12" class="dt-pin" data-testid="ps-row-pinned" aria-label="已置顶" />

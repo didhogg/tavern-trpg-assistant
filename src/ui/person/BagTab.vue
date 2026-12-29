@@ -6,11 +6,15 @@ import { computed, ref } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import Icon from '../kit/Icon.vue'
 import { openAttune, openCurrency, openFields, openNewItem, openPick } from './edit-open'
+import { openPick as openPickJob } from '../kit/open-pick'
+import type { PickJob } from '../../stores/pick'
 import { coinName, named } from './view'
 import BagFilterPanel from './table/BagFilterPanel.vue'
 import { bagFilterActiveCount } from './table/bag-filter'
+import { checkContainerMove, putInto } from './table/bag-container'
 import DocTable from './table/DocTable.vue'
 import NumIn from './table/NumIn.vue'
+import PickItemsPage from './table/PickItemsPage.vue'
 import SelectBar from './table/SelectBar.vue'
 import TableBar from './table/TableBar.vue'
 import { CUSTOM_GROUPING } from './table/use-table'
@@ -75,6 +79,25 @@ function onUseRow(row: DocRow, activityId?: string): void {
   if (!person.id) return
   openActionWorkflow({ actorId: person.id, itemId: row.id, itemType: row.type, itemDisplayName: row.name, activityId })
 }
+/** 容器里的 [＋ 放入现有物品]：用现成的挑东西流程多选，一次放完一步撤销。 */
+function onPutInto(row: DocRow): void {
+  if (ro.value || !person.id) return
+  const containerId = row.id, name = row.name
+  const sheetItems = (): any[] => (person.sheet?.items ?? []) as any[]
+  const job: PickJob = {
+    title: `放进「${name}」`, done: '放进去', many: true,
+    state: () => null,
+    lost: () => sheetItems().some((i) => String(i.id) === containerId) ? null : `「${name}」已经不在了`,
+    has: (key) => sheetItems().some((i) => String(i.id) === key) && checkContainerMove(sheetItems(), key, containerId) === 'ok',
+    finish: async (picked) => {
+      const list = picked.filter((p) => checkContainerMove(sheetItems(), p.key, containerId) === 'ok')
+      if (!list.length) throw Error('这些物品已经不能放进去了')
+      const names = Object.fromEntries(list.map((p) => [p.key, p.name]))
+      if (!(await putInto(person, list.map((p) => p.key), containerId, name, names))) throw Error('没有保存')
+    },
+  }
+  openPickJob(job, `放进「${name}」`, PickItemsPage, { width: 520, height: 560 }, { containerId, containerName: name })
+}
 </script>
 
 <template>
@@ -116,7 +139,7 @@ function onUseRow(row: DocRow, activityId?: string): void {
     </TableBar>
     <BagFilterPanel v-if="filterOpen" v-model:state="t.bagFilters.value" v-model:filters="t.filters.value" :options="t.bagOptions.value" :controls="t.controls.value" />
     <p v-if="!t.groups.value.length" class="ps-drawer-note">{{ t.query.value || t.hasActiveFilters.value ? '没有符合的物品。' : '背包是空的。点「从库添加」，或自己写一件「自定义物品」。' }}</p>
-    <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" :reveal-matches="t.query.value.trim() !== '' || t.hasActiveFilters.value" creatable create-label="自定义物品" :addable="() => true" :selecting="t.selecting.value" :selected="t.selected.value" :can-use="canUseDocRow" testid="ps-bag-table" @add="addIn" @section="t.section" @pick="t.pick" @pick-group="t.pickGroup" @pick-ids="t.pickIds" @rename-section="t.sectionName" @remove-section="t.sectionRemove" @quick-roll="onQuickRoll" @use="onUseRow" />
+    <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" :reveal-matches="t.query.value.trim() !== '' || t.hasActiveFilters.value" creatable create-label="自定义物品" :addable="() => true" :selecting="t.selecting.value" :selected="t.selected.value" :can-use="canUseDocRow" testid="ps-bag-table" @add="addIn" @section="t.section" @pick="t.pick" @pick-group="t.pickGroup" @pick-ids="t.pickIds" @rename-section="t.sectionName" @remove-section="t.sectionRemove" @quick-roll="onQuickRoll" @use="onUseRow" @put="onPutInto" />
     <SelectBar v-if="t.selecting.value" :selected="t.selected.value" @cancel="t.stopSelecting" />
   </div>
 </template>
