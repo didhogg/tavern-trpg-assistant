@@ -365,15 +365,15 @@ export const useMapStore = defineStore('map', () => {
     const cur = selected.value?.kind === 'tile' ? list.findIndex((t) => t.id === selected.value!.id) : -1
     return list[below && cur >= 0 ? Math.min(list.length - 1, cur + 1) : 0]!
   }
-  /** 这一层存不存得下位置：有底图（楼层自己的，或来源记录里的瓦片、视频），或者没有底图但地图空间已经定了（作者写了图幅、数据有经纬度）。 */
-  const holdsPlaces = (s: SceneData, l: LevelData): boolean => levelHasBase(l) || (!!s.width && !!s.height && effectiveBase(l, false).kind === 'canvas')
+  /** 这一层存不存得下位置：空白图上已经画过东西、放过棋子，有底图（楼层自己的，或来源记录里的瓦片、视频），或者没有底图但地图空间已经定了（作者写了图幅、数据有经纬度）。 */
+  const holdsPlaces = (s: SceneData, l: LevelData): boolean => levelHasBase(l) || (!!s.width && !!s.height && effectiveBase(l, false).kind === 'canvas') || (isBlank(s) && !!s.width && !!s.height && held(s))
     || src.sources.value.some((x) => !x.parent && x.uses.some((u) => u.as === 'base' && u.scene === s._id && u.level === l._id))
   /** 当前这层能不能放我的位置（不能 = 原因）。 */
   const placeBlocker = computed<string | null>(() => {
     const s = current.value
     if (!s) return '先打开一张地图'
     if (level.value && holdsPlaces(s, level.value)) return null
-    return levelsOf(s).some((l) => holdsPlaces(s, l)) ? '这一层还没有底图，换一层或先放底图' : '这张图还没有底图，导入底图后才能放位置'
+    return levelsOf(s).some((l) => holdsPlaces(s, l)) ? '这一层还没有底图，换一层或先放底图' : '这张图还是空的：先添加底图，或用 [画图]、[墙门] 画一笔'
   })
   /** 进入 / 退出「点地图放我的位置」（顶中引导条）。 */
   const request = shallowRef<PickRequest | null>(null)

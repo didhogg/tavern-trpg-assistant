@@ -50,4 +50,12 @@ describe('空白图', () => {
     expect([t.scene().width, t.scene().height, t.scene().walls.map((w: { c: number[] }) => w.c)]).toEqual([2000, 1500, [[100, 100, 500, 100]]])
     expect(t.movement.walls()[0]!.c).toEqual([100, 100, 500, 100])
   })
+  it('空的时候放不了位置，画过东西就能放队伍', async () => {
+    const t = await table()
+    expect(t.b.map.placeBlocker).toContain('空的')
+    t.b.map.canvasWanted = true
+    await t.movement.drawWalls(line, 'wall')
+    t.b.map.canvasWanted = false
+    expect(t.b.map.placeBlocker).toBe(null)
+  })
 })

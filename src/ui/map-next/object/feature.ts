@@ -84,7 +84,7 @@ export function useFeatureModel(key: string): ComputedRef<ObjectModel | null> {
     // 面可以勾成困难地形（战术移动算步数时加倍）
     if (kindOfGeometry(f.geometry) === 'area') {
       const on = f.properties[DRAWN_KEY] === true
-      out.push({ key: 'difficult', label: '困难地形', value: on ? '是' : '否', note: `移动消耗 ×${DRAWN_COST}`, ...(ro ? { locked: ro } : {}), toggle: { on, set: (v) => { try { const mark = map.undoMark(); map.editFeatureProps(key, { [DRAWN_KEY]: v }); map.undoToast(v ? '已设为困难地形' : '已取消困难地形', mark) } catch (e) { toast.push('error', `没改成：${why(e)}`) } } } })
+      out.push({ key: 'difficult', label: '困难地形', value: on ? '是' : '否', note: `步数 ×${DRAWN_COST}`, ...(ro ? { locked: ro } : {}), toggle: { on, set: (v) => { try { const mark = map.undoMark(); map.editFeatureProps(key, { [DRAWN_KEY]: v }); map.undoToast(v ? '已设为困难地形' : '已取消困难地形', mark) } catch (e) { toast.push('error', `没改成：${why(e)}`) } } } })
     }
     const hidden = isFeatureHidden(map.hiddenKeys, layer, f)
     out.push({ key: 'layer', label: '图层', value: layer.name, ...(hidden ? { note: '（藏着）', act: { label: '显示', run: () => { const k = map.hiddenKeys; map.setHidden(showNode(layer, folderOf(layer, f), k).filter((x) => x !== `${layer.id}/${f.id}`)) } } } : {}) })
