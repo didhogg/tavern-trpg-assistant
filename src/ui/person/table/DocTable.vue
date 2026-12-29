@@ -26,6 +26,7 @@ import UseButton from '../UseButton.vue'
 import PoolPips from '../PoolPips.vue'
 import SourceName from '../SourceName.vue'
 import ActivityRows from '../ActivityRows.vue'
+import DetailBlock from '../DetailBlock.vue'
 import { useItemWrites } from '../bag-actions'
 import { itemRowUseState, useButtonParts } from '../use-button-text'
 
@@ -509,14 +510,15 @@ function concealedDescription(r: DocRow): string {
                 <button v-if="hasCard(e.r.type)" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust-acts" @click="onMenu(e.r, 'acts')">调整动作</button>
               </template>
             </ActivityRows>
-            <b v-if="showActions(e.r)" class="dt-desc-title">说明</b>
-            <div class="dt-detail-text">
-              <EntryPage v-if="canOpenLibrary(e.r.item, !!e.r.ref)" :entry-ref="e.r.ref as never" body-only />
-              <p v-else-if="isUnidentified(e.r.item)" class="dt-desc" data-testid="ps-unidentified-desc">{{ concealedDescription(e.r) }}</p>
-              <p v-else-if="e.r.description" class="dt-desc" data-testid="ps-shown-desc">{{ e.r.description }}</p>
-              <p v-else-if="plain(e.r.item?.system?.description?.value)" class="dt-desc">{{ plain(e.r.item.system.description.value) }}</p>
-              <p v-else class="ps-drawer-note">这一项没有说明文字。</p>
-            </div>
+            <DetailBlock kind="desc" title="说明" class="dt-desc-block">
+              <div class="dt-detail-text">
+                <EntryPage v-if="canOpenLibrary(e.r.item, !!e.r.ref)" :entry-ref="e.r.ref as never" body-only />
+                <p v-else-if="isUnidentified(e.r.item)" class="dt-desc" data-testid="ps-unidentified-desc">{{ concealedDescription(e.r) }}</p>
+                <p v-else-if="e.r.description" class="dt-desc" data-testid="ps-shown-desc">{{ e.r.description }}</p>
+                <p v-else-if="plain(e.r.item?.system?.description?.value)" class="dt-desc">{{ plain(e.r.item.system.description.value) }}</p>
+                <p v-else class="ps-drawer-note">这一项没有说明文字。</p>
+              </div>
+            </DetailBlock>
             <div class="dt-detail-foot">
               <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust" @click="onMenu(e.r, 'edit')">{{ hasCard(e.r.type) ? `调整${kindPhrase(e.r.type)}` : '编辑' }}</button>
               <button v-if="hasCard(e.r.type) && !showActions(e.r)" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust-acts" @click="onMenu(e.r, 'acts')">调整动作</button>
