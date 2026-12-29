@@ -293,8 +293,8 @@ export class CampaignService {
   // ---------- 当前数据 ----------
 
   /** at = 写进去的时间（调用方要靠它认「磁盘上是哪一份」时自己给）。 */
-  async putWorkspace(ws: Workspace, at: number = this.deps.now()): Promise<void> {
-    await this.db.workspaces.put({ ...ws, updatedAt: at })
+  async putWorkspace(ws: Workspace, at: number = this.deps.now(), sameKernel = false): Promise<void> {
+    await this.db.replaceWorkspace({ ...ws, updatedAt: at }, sameKernel)
   }
 
   async updateData(ownerKey: string, updater: (data: WorkspaceData) => WorkspaceData): Promise<Workspace> {

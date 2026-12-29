@@ -11,6 +11,8 @@ import { plainData } from './plain-data'
 import { dropLastWords, keepLastWords, recoverLastWords } from '../core/saves/last-words'
 
 const PERSIST_DELAY = 500
+/** 停手这么久才核对「有没有没存的改动」：要把整份战役读出来算一遍，连着走棋子时别每格都算。这期间先当作有。 */
+const DIRTY_DELAY = 2500
 /** 写不进磁盘时，隔多久自己再试一次。 */
 const RETRY_DELAY = 10_000
 
@@ -83,7 +85,7 @@ export const useCampaignStore = defineStore('campaign', () => {
       } catch (error) {
         console.warn('[trpg-assistant] 未能核对存档摘要', error)
       }
-    }, changedContext ? 0 : 400)
+    }, changedContext ? 0 : DIRTY_DELAY)
   }
 
   /** 打开战役、读档、切分支之后：图上有写着人物的棋子才去核一遍。 */
@@ -162,8 +164,9 @@ export const useCampaignStore = defineStore('campaign', () => {
   let kept = false
   async function put(snapshot: Workspace): Promise<void> {
     const ws: Workspace = { ...snapshot, updatedAt: stamp = Math.max(Date.now(), stamp + 1) }
+    const last = flying.at(-1) ?? disk, same = !!last && last.ownerKey === ws.ownerKey && last.data.kernel === ws.data.kernel && last.data.library === ws.data.library && last.campaignId === ws.campaignId && last.ownerLabel === ws.ownerLabel
     flying = [...flying, ws]
-    try { await svc().campaign.putWorkspace(ws, ws.updatedAt); disk = ws } finally { flying = flying.filter((x) => x !== ws) }
+    try { await svc().campaign.putWorkspace(ws, ws.updatedAt, same); disk = ws } finally { flying = flying.filter((x) => x !== ws) }
   }
   /** 从磁盘打开一份：上次关页面时没写完的几处先补上，再写进磁盘。 */
   function adoptDisk(ws: Workspace | null): void {

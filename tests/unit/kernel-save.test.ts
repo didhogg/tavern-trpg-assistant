@@ -111,6 +111,32 @@ describe('P3-3 存档内核段', () => {
     })
   })
 
+  it('只动地图的写入：不把整份读回来，底本引用照记，人物不作废；动了人物、写失败都不会读到旧的', async () => {
+    await withDb(async (db) => {
+      const { campaign: service, clock } = await setup(db)
+      await service.startNewCampaign(NEW)
+      const kernel = new KernelSaveService({ db, campaign: service, rules: makeRegistry(), now: clock, checkRefs: async (refs) => refs.map((ref) => ({ ok: true as const, ref })) })
+      await kernel.bind(OWNER.ownerKey, campaign())
+      await kernel.read(OWNER.ownerKey)
+      const ws = (await service.getWorkspace(OWNER.ownerKey))!, read = vi.spyOn(service, 'getWorkspace'), raw = vi.spyOn(IDBObjectStore.prototype, 'get')
+      const map = { refs: [{ map: 'm1', version: 'v1' }, { map: 'm2', version: 'v2' }], scenes: [] }
+      await service.putWorkspace({ ...ws, data: { ...ws.data, map } as typeof ws.data }, clock(), true)
+      expect(raw).not.toHaveBeenCalled()
+      raw.mockRestore()
+      await new Promise((r) => setTimeout(r, 20))
+      await kernel.read(OWNER.ownerKey)
+      expect(read).not.toHaveBeenCalled()
+      const row = await db.workspaces.get(OWNER.ownerKey) as { mapRefs?: string[]; data: { map?: unknown } }
+      expect(row.data.map).toEqual(map)
+      expect(await db.workspaces.where('mapRefs').anyOf(row.mapRefs!).distinct().count()).toBe(1)
+      expect(row.mapRefs!.length).toBeGreaterThan(0)
+      const changed = structuredClone(ws.data.kernel) as KernelCampaign
+      changed.revision++; changed.actors[0]!.adjustments.note = '换了人物'
+      await service.putWorkspace({ ...ws, data: { ...ws.data, kernel: changed } }, clock())
+      expect((await kernel.read(OWNER.ownerKey))!.actors[0]!.adjustments.note).toBe('换了人物')
+    })
+  })
+
   it('规则绑定校验、规则缺失报告、修订号冲突与撤销', async () => {
     await withDb(async (db) => {
       const { campaign: service, clock } = await setup(db)

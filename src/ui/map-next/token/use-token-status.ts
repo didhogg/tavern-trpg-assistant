@@ -1,16 +1,17 @@
 // 一枚棋子的状态：有人物卡读人物的，没有读棋子自己记的；写全走 status-service（同一个状态栏、同一个添加窗口）。
 import { computed, onMounted, shallowRef, watch } from 'vue'
 import { activeRows, remains, type ActiveRow, type StatusSheet, type StatusSource } from '../../../core/status'
+import { useCampaignStore } from '../../../stores/campaign'
 import { useMapStore } from '../../../stores/map'
 import { usePersonStore } from '../../../stores/person'
 import { useRosterStore } from '../../../stores/roster'
 import { useStatusNames } from '../../../stores/status-names'
-import { useStatusService } from '../../../stores/status-service'
+import { tokenTarget, useStatusService } from '../../../stores/status-service'
 import { useToastStore } from '../../../stores/toast'
 import { openEntry } from '../../libview/open'
 
 export function useTokenStatus(target: () => string) {
-  const map = useMapStore(), person = usePersonStore(), roster = useRosterStore(), names = useStatusNames(), service = useStatusService(), toast = useToastStore()
+  const campaign = useCampaignStore(), map = useMapStore(), person = usePersonStore(), roster = useRosterStore(), names = useStatusNames(), service = useStatusService(), toast = useToastStore()
   const sheet = shallowRef<StatusSheet | null>(null), error = shallowRef('')
   let turn = 0
   async function load(): Promise<void> {
@@ -22,7 +23,8 @@ export function useTokenStatus(target: () => string) {
     } catch (e) { if (mine === turn) { sheet.value = null; error.value = e instanceof Error ? e.message : String(e) } }
   }
   onMounted(() => { void names.load().catch((e: unknown) => console.warn('[trpg-assistant] 状态名单没读出来', e)) })
-  watch(() => [target(), map.wholeMap, roster.rows, person.sheet], () => void load(), { immediate: true })
+  // 有人物卡的只看人物数据；没有的看棋子自己：走一格不重读人物
+  watch(() => [target(), tokenTarget(target()) ? map.wholeMap : campaign.workspace?.data.kernel, roster.rows, person.sheet], () => void load(), { immediate: true })
   const rows = computed<ActiveRow[]>(() => (sheet.value ? activeRows(sheet.value, names.statuses) : []))
   const effectOf = (s: StatusSource) => ((sheet.value?.effects ?? []) as Array<{ id: string; description?: unknown; mark?: { sourceRef?: unknown } | null }>).find((e) => e.id === s.effectId)
   const canSee = (s: StatusSource): boolean => !!effectOf(s)?.mark?.sourceRef

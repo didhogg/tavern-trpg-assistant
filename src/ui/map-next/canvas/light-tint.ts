@@ -1,5 +1,6 @@
 // 灯光颜色层（单元 3C §10）：引擎的灯图减掉白的那份，剩下的颜色用「颜色减淡」叠在明暗上面。
-//   颜色只跟灯和墙有关，和镜头、火光跳动无关：整张图按灯图的精细度画一次、读回来放进自己的画布，之后只跟着地图平移缩放（样式变换）。
+//   颜色只跟灯和墙有关，和镜头、火光跳动无关：整张图按灯图的精细度画一次、读回来存着；镜头变了才从存着的那张往屏幕这么大的画布上抄一次（普通画布抄普通画布）。
+//   不用样式把小图放大到整张地图那么大：Safari 内核会把超大的层切块分批画，上面有东西一动就露出空白方块。
 //   不许每帧从显卡画布抄图或转位图：抄图在 Safari 内核里会拿到旧画面（闪出 2 倍大的灯光），整屏转位图每秒几百 MB。自己出错只丢颜色。
 import { Container, Geometry, GlProgram, Mesh, RenderTexture, Shader, type WebGLRenderer } from 'pixi.js'
 import { LIGHT_CEILING } from '../../../core/map/vendor/atlas-lighting/app/lighting/lightingConstants'
@@ -27,22 +28,28 @@ const MAX_SIDE = 1536
 
 export function lightTint(renderer: WebGLRenderer, engine: LightingEngine) {
   const box = document.createElement('div'), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d')
+  /** 整张图的颜色（不在网页上）。 */
+  const whole = document.createElement('canvas'), store = whole.getContext('2d')
   box.className = 'mn-light-tint'; box.dataset.testid = 'map-light-tint'
   box.style.cssText = 'inset:0;overflow:hidden;pointer-events:none;mix-blend-mode:color-dodge;display:none'
-  canvas.style.cssText = 'position:absolute;left:0;top:0;transform-origin:0 0'
+  canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%'
   box.append(canvas)
-  /** 画布一个像素是地图上多大。 */
+  /** 存着的那张一个像素是地图上多大。 */
   let texel = 0, broken = false, last: Screen | null = null
   const hide = (): void => { box.style.display = 'none'; texel = 0 }
   const place = (screen: Screen): void => {
     last = screen
-    if (texel) canvas.style.transform = `translate(${screen.ox}px, ${screen.oy}px) scale(${screen.k * texel})`
+    if (!texel || !ctx) return
+    const w = Math.max(1, Math.round(screen.w)), h = Math.max(1, Math.round(screen.h))
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h } else ctx.clearRect(0, 0, w, h)
+    ctx.imageSmoothingEnabled = true
+    ctx.drawImage(whole, screen.ox, screen.oy, whole.width * texel * screen.k, whole.height * texel * screen.k)
   }
   return {
     box, hide, place,
     /** 灯、墙变了：整张图重画一次。wanted = 这张图有彩色的灯。 */
     redraw(wanted: boolean): void {
-      const map = wanted && !broken && ctx ? engine.lightMap : null
+      const map = wanted && !broken && ctx && store ? engine.lightMap : null
       if (!map) { hide(); return }
       const [w, h] = map.world, shrink = Math.min(1, map.texture.source.pixelWidth / w, MAX_SIDE / Math.max(w, h))
       const width = Math.max(1, Math.round(w * shrink)), height = Math.max(1, Math.round(h * shrink))
@@ -57,14 +64,14 @@ export function lightTint(renderer: WebGLRenderer, engine: LightingEngine) {
         target = RenderTexture.create({ width, height, resolution: 1 })
         renderer.render({ container: root, target, clear: true })
         const { pixels } = renderer.texture.getPixels(target)
-        if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height }
-        ctx!.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer, pixels.byteOffset, width * height * 4), width, height), 0, 0)
+        if (whole.width !== width || whole.height !== height) { whole.width = width; whole.height = height }
+        store!.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer, pixels.byteOffset, width * height * 4), width, height), 0, 0)
         texel = w / width; box.style.display = ''
         if (last) place(last)
       } catch (e) { broken = true; hide(); console.warn('[trpg-assistant] 灯光颜色层画不出，只丢颜色', e) } finally {
         root.removeChildren(); mesh?.shader?.destroy(); mesh?.geometry.destroy(); mesh?.destroy(); root.destroy(); target?.destroy(true)
       }
     },
-    destroy(): void { canvas.width = canvas.height = 0; box.remove() },
+    destroy(): void { canvas.width = canvas.height = whole.width = whole.height = 0; box.remove() },
   }
 }

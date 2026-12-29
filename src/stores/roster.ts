@@ -50,7 +50,8 @@ export const useRosterStore = defineStore('people', () => {
   const selected = ref<string[]>([])
   let scope = 0
   let refreshSeq = 0
-  let listedWorkspace: typeof campaign.workspace | undefined
+  /** 名单是按哪一份人物数据算的：只动地图、笔记不用重算全队。 */
+  let listedKernel: unknown
   let ready: Promise<void> = Promise.resolve()
   let engine: Promise<void> = ready
   let inflight: Promise<void> | null = null
@@ -71,7 +72,7 @@ export const useRosterStore = defineStore('people', () => {
     selected.value = []
     inflight = null; batch = null; writing = null
     foreground.clear()
-    listedWorkspace = undefined
+    listedKernel = undefined
     if (canLoad && ui.windowOpen && ui.page === 'people') void load()
   }
 
@@ -177,14 +178,14 @@ export const useRosterStore = defineStore('people', () => {
     if (!key) return
     const current = scope
     const seq = ++refreshSeq
-    const workspace = campaign.workspace
+    const kernel = campaign.workspace?.data.kernel
     try {
       await ready
       if (current !== scope) return
       const got = await views().roster(key)
       if (current === scope && seq === refreshSeq) {
         rows.value = got.rows; difficulty.value = got.difficulty; error.value = null
-        listedWorkspace = workspace
+        listedKernel = kernel
       }
     } catch (e) {
       if (current === scope && seq === refreshSeq) error.value = messageOf(e)
@@ -193,7 +194,7 @@ export const useRosterStore = defineStore('people', () => {
 
   async function backToList(): Promise<void> {
     if (inflight) return inflight
-    if (listedWorkspace !== campaign.workspace) await refresh()
+    if (!listedKernel || listedKernel !== campaign.workspace?.data.kernel) await refresh()
   }
 
   // ---- 显示：分类 / 搜索 / 排序只改显示 ----

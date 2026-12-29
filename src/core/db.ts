@@ -1,4 +1,4 @@
-import Dexie, { type Table } from 'dexie'
+import Dexie, { RangeSet, type Table } from 'dexie'
 import type { SaveSlot, Workspace } from '../schemas/campaign'
 import type { MapBaseRecord, MapObjectRecord, MapVersionRecord, MapWorkRecord } from './map/library/records'
 import { refsChange } from './map/library/records'
@@ -103,11 +103,29 @@ export class TrpgDatabase extends Dexie {
     const touched = (): void => { this.workspaceWrites++ }
     this.workspaces.hook('creating', touched); this.workspaces.hook('updating', touched); this.workspaces.hook('deleting', touched)
     const part = `idb://${this.name}/workspaces/`
-    Dexie.on('storagemutated', (parts) => { if (parts[part] || parts[part + ':dels']) touched() })
+    Dexie.on('storagemutated', (parts) => { if (!this.quiet.delete(parts) && (parts[part] || parts[part + ':dels'])) touched() })
   }
 
   /** 当前战役写过几次（只增；自己这一页算的）。没变 = 上次读出来的还能用，不用把整份战役连地图重读一遍。 */
   workspaceWrites = 0
+  /** 自己这一页刚写的、没动结算那一段的几次（按改动记录认），不用作废上次读出来的。 */
+  private readonly quiet = new Set<unknown>()
+
+  /**
+   * 整份换上当前战役。不走 Dexie 的 put：带钩子的 put 会先把旧的整份读出来逐项比对，大战役每走一格棋子都要几百毫秒。
+   * 钩子做的两件事（mapRefs 索引、通知别的窗口）这里照做。sameKernel = 和盘上那份比，人物、选书、战役名都没动。
+   */
+  async replaceWorkspace(ws: Workspace, sameKernel = false): Promise<void> {
+    const row = { ...ws, mapRefs: refsChange({ data: ws.data }, {}, 'data') ?? [] }
+    await this.transaction('rw', this.workspaces, (tx) => new Dexie.Promise<void>((done, fail) => {
+      const idb = tx.idbtrans as IDBTransaction & { mutatedParts?: unknown }, parts = { [`idb://${this.name}/workspaces/`]: new RangeSet(ws.ownerKey) }
+      const put = idb.objectStore('workspaces').put(row)
+      idb.mutatedParts = parts
+      if (sameKernel) { this.quiet.add(parts); idb.addEventListener('abort', () => this.quiet.delete(parts)) } else this.workspaceWrites++
+      put.onsuccess = () => done()
+      put.onerror = () => fail(put.error)
+    }))
+  }
 
   async getMeta<T>(key: string): Promise<T | undefined> {
     return (await this.meta.get(key))?.value as T | undefined

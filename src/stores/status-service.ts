@@ -65,10 +65,17 @@ export function useStatusService() {
     if (person.id === actorId && person.sheet) return person.sheet as StatusSheet
     const key = campaign.owner?.ownerKey
     if (!key) throw new Error('当前没有打开的战役')
-    const out = await people().sheet(key, actorId, { kind: 'page', parts: ['effects'] })
-    if (out.status !== 'complete') throw new Error(out.error ?? '读取人物失败')
-    return out.result as unknown as StatusSheet
+    // 下栏和右栏同时要同一个人的：一起等同一次
+    const kernel = campaign.workspace?.data.kernel, now = asking
+    if (now && now.key === key && now.actorId === actorId && now.kernel === kernel) return now.got
+    const mine = { key, actorId, kernel, got: people().sheet(key, actorId, { kind: 'page', parts: ['effects'] }).then((out) => {
+      if (out.status !== 'complete') throw new Error(out.error ?? '读取人物失败')
+      return out.result as unknown as StatusSheet
+    }).finally(() => { if (asking === mine) asking = null }) }
+    asking = mine
+    return mine.got
   }
+  let asking: { key: string; actorId: string; kernel: unknown; got: Promise<StatusSheet> } | null = null
 
   /** 本战役开着的包里的状况 / 疾病 / 状态条目（类别由规则数据登记）。 */
   async function listCatalog(): Promise<LibStatus[]> {

@@ -26,7 +26,7 @@ const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
 const map = useMapStore(), tokens = useMapTokensStore(), roster = useRosterStore(), campaign = useCampaignStore(), toast = useToastStore(), tools = useMapTools()
 
 onMounted(() => void roster.backToList())
-watch(() => campaign.workspace, () => void roster.backToList())
+watch(() => campaign.workspace?.data.kernel, () => void roster.backToList())
 
 const movement = useMapMovementStore()
 const count = computed(() => map.members.length)
