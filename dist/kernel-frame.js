@@ -3199,7 +3199,7 @@ function Gi(e) {
 function L(e, t) {
 	return Ze([.../* @__PURE__ */ new Set([...t && Ri.game.i18n.has(t) ? [t] : [], ...Gi(e)])], e);
 }
-function Ki(e, t) {
+function R(e, t) {
 	let n = {};
 	for (let [r, i] of Vi(t)) {
 		let t = zi?.tables[e]?.[r] ?? null, a = t && Ri.game.i18n.has(t) ? t : null, o = typeof i == "string" ? i : Bi(i);
@@ -3209,20 +3209,20 @@ function Ki(e, t) {
 	}
 	return n;
 }
-function qi() {
+function Ki() {
 	return zi ? /* @__PURE__ */ new Set([...Object.values(zi.tables).flatMap((e) => Object.keys(e)), ...Object.keys(zi.statuses)]) : /* @__PURE__ */ new Set();
 }
-var Ji = (e) => zi?.statuses[e] ?? null, Yi = globalThis;
-function Xi(e, t, n) {
-	let r = [], i = [], a = [], o = (e) => String(Yi.UrlUtil.encodeForHash(e)), s = n.replace(/\s*\.\.\.$/, "").trim().toLowerCase(), c = (e, n, l, u = !1) => {
+var qi = (e) => zi?.statuses[e] ?? null, Ji = globalThis;
+function Yi(e, t, n) {
+	let r = [], i = [], a = [], o = (e) => String(Ji.UrlUtil.encodeForHash(e)), s = n.replace(/\s*\.\.\.$/, "").trim().toLowerCase(), c = (e, n, l, u = !1) => {
 		if (Array.isArray(e)) e.forEach((e, t) => c(e, n, [...l, t], u));
-		else if (typeof e == "string") u && s.length >= 8 && String(Yi.Renderer.stripTags(e)).trim().toLowerCase().startsWith(s) && a.push({
+		else if (typeof e == "string") u && s.length >= 8 && String(Ji.Renderer.stripTags(e)).trim().toLowerCase().startsWith(s) && a.push({
 			entry: n,
 			path: l
 		});
 		else if (e && typeof e == "object") {
 			if (l.length && typeof e.name == "string") {
-				let a = String(Yi.Renderer.stripTags(e.name)), s = a.replace(/\s*\([^()]*\)\s*$/, "").replace(/\s*[.?!]$/, ""), c = N?.UtilEntityBackgroundFeature?._getEntityAliases_name_noFeature?.({ name: a }) ?? null;
+				let a = String(Ji.Renderer.stripTags(e.name)), s = a.replace(/\s*\([^()]*\)\s*$/, "").replace(/\s*[.?!]$/, ""), c = N?.UtilEntityBackgroundFeature?._getEntityAliases_name_noFeature?.({ name: a }) ?? null;
 				t.startsWith(`${o(a)}_`) ? r.push({
 					entry: n,
 					path: [...l, "name"]
@@ -3236,8 +3236,20 @@ function Xi(e, t, n) {
 	};
 	return e.forEach((e, t) => c(e, t, [])), r.length ? r.length === 1 ? r[0] : null : i.length ? i.length === 1 ? i[0] : null : a.length === 1 ? a[0] : null;
 }
-function R(e, t) {
-	let n = e.flags?.plutonium, r = n && !n.propDroppable && typeof n.page == "string" && n.page.endsWith(".html") ? Yi.UrlUtil?.PAGE_TO_PROPS?.[n.page]?.[0] : null, i = n && !n.propDroppable && typeof n.page == "string" && !n.page.endsWith(".html") && typeof Yi.UrlUtil?.URL_TO_HASH_BUILDER?.[n.page] == "function" ? n.page : null, a = r ? {
+function Xi(e) {
+	if (e?.type !== "spell" || e.flags?.plutonium || !e.flags?.dnd5e?.cachedFor) return null;
+	let t = String(e.system?.source?.rules ?? ""), n = Ji.Parser, r = Ji.UrlUtil, i = t === "2024" ? n?.SRC_XPHB : t === "2014" ? n?.SRC_PHB : null, a = r?.URL_TO_HASH_BUILDER?.[r?.PG_SPELLS];
+	return i && e.name && typeof a == "function" ? {
+		propDroppable: "spell",
+		source: String(i),
+		hash: String(a({
+			name: String(e.name),
+			source: i
+		}))
+	} : null;
+}
+function z(e, t) {
+	let n = e.flags?.plutonium, r = n && !n.propDroppable && typeof n.page == "string" && n.page.endsWith(".html") ? Ji.UrlUtil?.PAGE_TO_PROPS?.[n.page]?.[0] : null, i = n && !n.propDroppable && typeof n.page == "string" && !n.page.endsWith(".html") && typeof Ji.UrlUtil?.URL_TO_HASH_BUILDER?.[n.page] == "function" ? n.page : null, a = r ? {
 		...n,
 		propDroppable: r
 	} : i ? {
@@ -3255,7 +3267,7 @@ function R(e, t) {
 			author: n
 		};
 		if (i) {
-			let r = Xi(t, a.hash, String(e.name ?? ""));
+			let r = Yi(t, a.hash, String(e.name ?? ""));
 			return {
 				name: c(e.name, n, r ? D(e.name, void 0, r) : L(String(e.name ?? ""), null) ?? D(e.name, nt(String(e.name ?? "")))),
 				author: n
@@ -3266,15 +3278,20 @@ function R(e, t) {
 			author: n
 		};
 	}
+	let l = Xi(e);
+	if (l) return {
+		name: s ? O(String(e.name ?? "")) : c(e.name, l, L(String(e.name ?? ""), null) ?? D(e.name, nt(String(e.name ?? "")))),
+		author: l
+	};
 	if (s) return { name: O(String(e.name ?? "")) };
-	let l = typeof a?.hash == "string" ? Xi(t, a.hash, String(e.name ?? "")) : null;
-	return l ? { name: D(e.name, void 0, l) } : { name: L(String(e.name ?? ""), null) ?? D(e.name, nt(String(e.name ?? ""))) };
+	let u = typeof a?.hash == "string" ? Yi(t, a.hash, String(e.name ?? "")) : null;
+	return u ? { name: D(e.name, void 0, u) } : { name: L(String(e.name ?? ""), null) ?? D(e.name, nt(String(e.name ?? ""))) };
 }
 // src/rules/kernel/frame/feature-source.ts
 function Zi(e, t) {
 	let [n, r] = String(e.flags?.dnd5e?.advancementOrigin ?? e.flags?.dnd5e?.advancementRoot ?? "").split("."), i = n ? [...t.items].find((e) => e.id === n) : null;
 	if (!i) return null;
-	let a = (e) => R(e, []).name, o = Number(i.advancement?.byId?.[r]?.level);
+	let a = (e) => z(e, []).name, o = Number(i.advancement?.byId?.[r]?.level);
 	if (i.type === "class") return o > 0 ? s("{0} {1}", a(i), O(String(o))) : a(i);
 	if (i.type === "subclass") {
 		let e = [...t.items].find((e) => e.type === "class" && e.system?.identifier === i.system?.classIdentifier);
@@ -3285,7 +3302,7 @@ function Zi(e, t) {
 function Qi(e, t) {
 	let n = e.flags?.plutonium?.hash;
 	if (typeof n != "string" || e.flags?.["tavern-trpg"]?.described === !0) return null;
-	let r = Xi(t, n, String(e.name ?? ""));
+	let r = Yi(t, n, String(e.name ?? ""));
 	if (!r || r.path[r.path.length - 1] !== "name") return null;
 	let i = r.path.slice(0, -1), a = i.reduce((e, t) => e && typeof e == "object" ? e[t] : void 0, t[r.entry]), o = (Array.isArray(a?.entries) ? a.entries : []).flatMap((e, t) => typeof e == "string" && e.trim() ? [D(e, void 0, {
 		entry: r.entry,
@@ -3344,7 +3361,7 @@ function ra(e, t, n, r) {
 		kind: c,
 		itemId: m,
 		activityId: l,
-		poolName: R(o, []).name,
+		poolName: z(o, []).name,
 		poolType: String(o.type ?? ""),
 		amount: f,
 		formula: p,
@@ -3485,7 +3502,7 @@ function pa(e, t) {
 	};
 }
 // src/rules/kernel/frame/action-list.ts
-var z = globalThis, ma = [
+var B = globalThis, ma = [
 	"action",
 	"bonus",
 	"reaction",
@@ -3509,7 +3526,7 @@ var z = globalThis, ma = [
 	"feat",
 	"tool",
 	"loot"
-]), va = (e) => e.system.activities?.contents?.[0]?.activation?.type, ya = (e) => !!(e.system.hasLimitedUses && e.system.uses?.recovery?.length), ba = (e) => String(e.system.method ?? e.system.preparation?.mode ?? ""), xa = () => z.CONFIG.DND5E.spellPreparationStates ?? {};
+]), va = (e) => e.system.activities?.contents?.[0]?.activation?.type, ya = (e) => !!(e.system.hasLimitedUses && e.system.uses?.recovery?.length), ba = (e) => String(e.system.method ?? e.system.preparation?.mode ?? ""), xa = () => B.CONFIG.DND5E.spellPreparationStates ?? {};
 function Sa(e) {
 	if (!(e.system.level > 0)) return !1;
 	let t = e.system.prepared;
@@ -3530,10 +3547,10 @@ function wa(e) {
 		label: s("被动"),
 		passive: !0
 	};
-	let n = ma.includes(t) ? t : "other", r = z.CONFIG.DND5E.activityActivationTypes?.[n]?.label;
+	let n = ma.includes(t) ? t : "other", r = B.CONFIG.DND5E.activityActivationTypes?.[n]?.label;
 	return {
 		key: n,
-		label: r ? A(z.game.i18n.localize(r)) : s("其他"),
+		label: r ? A(B.game.i18n.localize(r)) : s("其他"),
 		passive: !1
 	};
 }
@@ -3554,14 +3571,14 @@ function Da(e, t) {
 	if (n) return {
 		kind: "item",
 		key: `item:${n.id}`,
-		label: R(n, []).name
+		label: z(n, []).name
 	};
 	if (e.type === "spell") {
 		let n = [...t.items].filter((e) => e.type === "class"), r = e.system.sourceClass, i = (r ? n.find((e) => e.system?.identifier === r || e.id === r) : null) ?? (n.length === 1 ? n[0] : null);
 		return i ? {
 			kind: "class",
 			key: `class:${i.id}`,
-			label: R(i, []).name
+			label: z(i, []).name
 		} : {
 			kind: "other",
 			key: "other:spell",
@@ -3576,18 +3593,18 @@ function Da(e, t) {
 				return {
 					kind: "class",
 					key: `class:${e.id}`,
-					label: R(e, []).name
+					label: z(e, []).name
 				};
 			}
 			if (i.type === "race") return {
 				kind: "race",
 				key: `race:${i.id}`,
-				label: R(i, []).name
+				label: z(i, []).name
 			};
 			if (i.type === "background") return {
 				kind: "background",
 				key: `bg:${i.id}`,
-				label: R(i, []).name
+				label: z(i, []).name
 			};
 		}
 		return n ? {
@@ -3622,7 +3639,7 @@ function Oa(e, t, n) {
 		isNpcActor: n,
 		inContainer: !!(e.system.container && t.items.has(e.system.container)),
 		activationType: e.type === "weapon" && l.passive ? "action" : l.key,
-		activationLabel: e.type === "weapon" && l.passive ? A(z.game.i18n.localize(z.CONFIG.DND5E.activityActivationTypes?.action?.label ?? "DND5E.Action")) : l.label,
+		activationLabel: e.type === "weapon" && l.passive ? A(B.game.i18n.localize(B.CONFIG.DND5E.activityActivationTypes?.action?.label ?? "DND5E.Action")) : l.label,
 		isPassive: e.type === "weapon" || u === "combat" ? !1 : l.passive,
 		spellBucket: u,
 		spellLevel: e.type === "spell" ? Number(e.system.level ?? 0) : null,
@@ -3642,7 +3659,7 @@ function Oa(e, t, n) {
 	};
 }
 function ka(e) {
-	let t = (e, t) => A(z.game.i18n.localize(z.CONFIG.DND5E.activityActivationTypes?.[e]?.label ?? t));
+	let t = (e, t) => A(B.game.i18n.localize(B.CONFIG.DND5E.activityActivationTypes?.[e]?.label ?? t));
 	return e ? [
 		{
 			key: "action",
@@ -3679,28 +3696,28 @@ function ka(e) {
 		},
 		{
 			key: "concentration",
-			label: A(z.game.i18n.localize("DND5E.Concentration"))
+			label: A(B.game.i18n.localize("DND5E.Concentration"))
 		},
 		{
 			key: "ritual",
-			label: A(z.game.i18n.localize("DND5E.Ritual"))
+			label: A(B.game.i18n.localize("DND5E.Ritual"))
 		},
 		{
 			key: "mgc",
-			label: A(z.game.i18n.localize("DND5E.ITEM.Property.Magical"))
+			label: A(B.game.i18n.localize("DND5E.ITEM.Property.Magical"))
 		},
 		{
 			key: "sr",
-			label: A(z.game.i18n.localize("DND5E.REST.Short.Label"))
+			label: A(B.game.i18n.localize("DND5E.REST.Short.Label"))
 		},
 		{
 			key: "lr",
-			label: A(z.game.i18n.localize("DND5E.REST.Long.Label"))
+			label: A(B.game.i18n.localize("DND5E.REST.Long.Label"))
 		}
 	];
 }
 function Aa(e, t, n) {
-	let r = t instanceof z.dnd5e.applications.actor.NPCActorSheet, i = /* @__PURE__ */ new Map();
+	let r = t instanceof B.dnd5e.applications.actor.NPCActorSheet, i = /* @__PURE__ */ new Map();
 	if (r) for (let t of n.features?.sections ?? []) for (let n of t.items ?? []) n?.id && i.set(String(n.id), e.items.get(n.id) ?? n);
 	for (let t of e.items) (_a.has(t.type) || t.flags?.["tavern-trpg"]?.actionList === !0) && i.set(String(t.id), t);
 	let a = [...i.values()], o = Object.fromEntries(a.map((t) => [String(t.id), Oa(t, e, r)]));
@@ -3923,7 +3940,7 @@ function Ja(e, t, n, r = /* @__PURE__ */ new Set(), i = 0) {
 		return {
 			documentName: "Item",
 			id: e.id,
-			...R(e, t),
+			...z(e, t),
 			...a ? { labels: a } : {}
 		};
 	}
@@ -3949,7 +3966,7 @@ function Ya(e, t) {
 	let n = /* @__PURE__ */ new Set();
 	return [...e.items].map((e) => String(e.name ?? "")).filter((e) => e.length >= 3 && /[A-Za-z]/.test(e) && !n.has(e) && n.add(e)).sort((e, t) => t.length - e.length).map((n) => ({
 		re: RegExp(`(?<![A-Za-z])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z])`),
-		text: R([...e.items].find((e) => e.name === n), t).name
+		text: z([...e.items].find((e) => e.name === n), t).name
 	}));
 }
 async function Xa(e) {
@@ -4039,7 +4056,7 @@ async function to(e, t, n, r = !0) {
 	}
 	let d = qa(e.toObject().system, e.system.schema, /* @__PURE__ */ new Set());
 	for (let t of e.items) qa(t.toObject().system, t.system.schema, d);
-	let f = qi(), p = new Set([e._source].filter(Boolean));
+	let f = Ki(), p = new Set([e._source].filter(Boolean));
 	c && (u.actions = await no(e, i, u)), r && await ro(e, s.itemContext);
 	for (let t of e.items) {
 		let e = (s.itemContext ??= {})[t.id] ??= {};
@@ -4050,7 +4067,7 @@ async function to(e, t, n, r = !0) {
 			e.linked = {
 				itemId: String(t.id),
 				activityId: String(n.id ?? n._id ?? ""),
-				name: R(t, []).name,
+				name: z(t, []).name,
 				type: String(t.type ?? ""),
 				ready: ca(t, n),
 				shared: i,
@@ -4152,8 +4169,8 @@ function mo(e, t, n) {
 			kind: r,
 			statusId: u,
 			statuses: a,
-			name: f?.name ? R(f, n).name : r === "concentration" && !d ? s("专注") : ao(t),
-			source: o ? R(o, n).name : null,
+			name: f?.name ? z(f, n).name : r === "concentration" && !d ? s("专注") : ao(t),
+			source: o ? z(o, n).name : null,
 			duration: oo(t),
 			dismiss: l ? null : r === "concentration" ? "break" : u ? "status" : "disable",
 			passive: i,
@@ -4182,7 +4199,7 @@ function go(e) {
 	return [...e.items].filter((e) => e.type === "spell" && e.system?.method === "spell" && Number(e.system?.level) >= 1 && t.get(String(e.system?.sourceItem ?? "")) === "pact").map((e) => String(e.id));
 }
 // src/rules/kernel/frame/sheet-trait-lines.ts
-var _o = globalThis, vo = () => _o.dnd5e?.documents?.Trait, B = () => _o.CONFIG?.DND5E ?? {}, yo = [
+var _o = globalThis, vo = () => _o.dnd5e?.documents?.Trait, V = () => _o.CONFIG?.DND5E ?? {}, yo = [
 	"armor",
 	"weapon",
 	"tool",
@@ -4202,26 +4219,26 @@ var _o = globalThis, vo = () => _o.dnd5e?.documents?.Trait, B = () => _o.CONFIG?
 	type: "DND5E.CreatureType",
 	movement: "DND5E.Speed",
 	senses: "DND5E.Senses"
-}, V = (e) => {
+}, H = (e) => {
 	let t = typeof e == "string" ? e : String(e ?? "");
 	return j(t) ?? L(t, null) ?? v(t, null);
-}, So = (e) => typeof e == "string" ? V(e) : e, Co = (e) => Array.isArray(e) ? e.map(String) : e instanceof Set ? [...e].map(String) : e == null || e === "" ? [] : [String(e)], wo = (e, t) => _o.foundry.utils.getProperty(e.system, t.replace(/^system\./, "")), To = (e) => Number.isFinite(e) ? e >= 0 ? `+${e}` : `−${Math.abs(e)}` : "", Eo = (e, t) => !!t && e.some((e) => T(e, t)), Do = (e, t) => t.includes(":") ? t : `${e}:${t}`;
+}, So = (e) => typeof e == "string" ? H(e) : e, Co = (e) => Array.isArray(e) ? e.map(String) : e instanceof Set ? [...e].map(String) : e == null || e === "" ? [] : [String(e)], wo = (e, t) => _o.foundry.utils.getProperty(e.system, t.replace(/^system\./, "")), To = (e) => Number.isFinite(e) ? e >= 0 ? `+${e}` : `−${Math.abs(e)}` : "", Eo = (e, t) => !!t && e.some((e) => T(e, t)), Do = (e, t) => t.includes(":") ? t : `${e}:${t}`;
 function Oo(e, t) {
 	let n = Do(e, t);
 	return String(vo()?.keyLabel?.(n, { trait: e }) ?? t);
 }
 function ko(e) {
-	return Ki("traits", B().traits ?? {})[e] ?? V(vo()?.traitLabel?.(e) ?? e);
+	return R("traits", V().traits ?? {})[e] ?? H(vo()?.traitLabel?.(e) ?? e);
 }
 function Ao(e) {
-	return j(xo[e]) ?? V(e);
+	return j(xo[e]) ?? H(e);
 }
 function jo(e) {
-	return j(`TYPES.Item.${e}`) ?? V(e);
+	return j(`TYPES.Item.${e}`) ?? H(e);
 }
 function Mo(e, t, n) {
 	let r = e.items?.get?.(t);
-	return r ? s("{0}-{1}", jo(String(r.type ?? "")), R(r, n).name) : null;
+	return r ? s("{0}-{1}", jo(String(r.type ?? "")), z(r, n).name) : null;
 }
 function No(e, t, n) {
 	return Mo(e, t.itemId, n) ?? (t.itemType ? jo(t.itemType) : null);
@@ -4247,7 +4264,7 @@ function Io(e, t) {
 }
 function Lo(e, t, n) {
 	let r = n?.get(t);
-	return r ? h(Oo(e, t), r, !0) : V(Oo(e, t));
+	return r ? h(Oo(e, t), r, !0) : H(Oo(e, t));
 }
 function Ro(e) {
 	return String(e?.custom ?? "").split(/[;；]/).map((e) => e.trim()).filter(Boolean);
@@ -4259,8 +4276,8 @@ function zo(e, t, n) {
 		"dv"
 	].includes(e)) return;
 	let r = Co(n?.bypasses);
-	if (!r.length || !B().damageTypes?.[t]?.isPhysical) return;
-	let i = r.map((e) => String(B().itemProperties?.[e]?.label ?? e)), a = _o.game?.i18n?.getListFormatter?.({ type: "unit" })?.format(i) ?? i.join("、"), o = Oo(e, t), s = _o.game?.i18n?.format?.("DND5E.DAMAGE.PhysicalBypass.Description", {
+	if (!r.length || !V().damageTypes?.[t]?.isPhysical) return;
+	let i = r.map((e) => String(V().itemProperties?.[e]?.label ?? e)), a = _o.game?.i18n?.getListFormatter?.({ type: "unit" })?.format(i) ?? i.join("、"), o = Oo(e, t), s = _o.game?.i18n?.format?.("DND5E.DAMAGE.PhysicalBypass.Description", {
 		damageTypes: o,
 		bypassTypes: a
 	});
@@ -4287,7 +4304,7 @@ function Ho(e, t) {
 	let r = n.startsWith(`${e}.`) ? n.slice(e.length + 1) : "", i = /^(?:amount\.([^.]+)|communication\.([^.]+)\.value|([^.]+)\.value)$/.exec(r);
 	return i ? [i[1] ?? i[2] ?? i[3]] : [];
 }
-var Uo = (e) => e.system?.changes ?? e.changes ?? [], Wo = (e) => String(vo()?.actorKeyPath?.(e) ?? `system.traits.${e}`), Go = (e, t) => t ? R(t, []).name : m(String(e.name ?? "效果")), Ko = (e, t, n) => ({
+var Uo = (e) => e.system?.changes ?? e.changes ?? [], Wo = (e) => String(vo()?.actorKeyPath?.(e) ?? `system.traits.${e}`), Go = (e, t) => t ? z(t, []).name : m(String(e.name ?? "效果")), Ko = (e, t, n) => ({
 	id: String(e.id),
 	...t ? { itemId: String(t.id) } : {},
 	disabled: n
@@ -4318,7 +4335,7 @@ function Jo(e, t, n, r) {
 			let i = t === "dm" || String(n.key).includes(".communication.");
 			a.push({
 				id: `${t}:${s}:fx:${o.id}`,
-				label: t === "languages" && String(n.key).includes(".communication.") ? V(B().communicationTypes?.[s]?.label ?? s) : Lo(t, s, r),
+				label: t === "languages" && String(n.key).includes(".communication.") ? H(V().communicationTypes?.[s]?.label ?? s) : Lo(t, s, r),
 				...i ? { text: O(String(n.value ?? "")) } : {},
 				source: Go(o, e),
 				automatic: !0,
@@ -4334,7 +4351,7 @@ function Yo(e, t, n, r, i = "手动") {
 	return r && t.species ? Mo(e, t.species.id, n) ?? s(i) : s(i);
 }
 function Xo(e, t, n, r) {
-	let i = t.type !== "character", a = e.size.species ? Ki("actorSizes", B().actorSizes ?? {})[e.size.species] : null, o = e.size.value ? Ki("actorSizes", B().actorSizes ?? {})[e.size.value] ?? V(e.size.value) : null, s = !!o, c = s && !Eo(r, e.size.off ?? void 0) && (i || !!e.size.species && e.size.value === e.size.species), l = [];
+	let i = t.type !== "character", a = e.size.species ? R("actorSizes", V().actorSizes ?? {})[e.size.species] : null, o = e.size.value ? R("actorSizes", V().actorSizes ?? {})[e.size.value] ?? H(e.size.value) : null, s = !!o, c = s && !Eo(r, e.size.off ?? void 0) && (i || !!e.size.species && e.size.value === e.size.species), l = [];
 	if (o && l.push({
 		id: "size",
 		label: So(o),
@@ -4374,7 +4391,7 @@ function Zo(e, t, n) {
 		values: [],
 		empty: !0
 	};
-	let a = i.value && i.value !== "custom" ? V(B().creatureTypes?.[i.value]?.label ?? i.value) : V(i.custom || i.value), o = i.subtypeLabel ? s("{0}（{1}）", a, i.subtypeLabel) : a, c = i.original, l = r || !!c && c.value === i.value && c.subtype === i.subtype && c.custom === i.custom && (c.swarm ?? "") === (i.swarm ?? "");
+	let a = i.value && i.value !== "custom" ? H(V().creatureTypes?.[i.value]?.label ?? i.value) : H(i.custom || i.value), o = i.subtypeLabel ? s("{0}（{1}）", a, i.subtypeLabel) : a, c = i.original, l = r || !!c && c.value === i.value && c.subtype === i.subtype && c.custom === i.custom && (c.swarm ?? "") === (i.swarm ?? "");
 	return {
 		key: "type",
 		title: Ao("type"),
@@ -4392,10 +4409,10 @@ function Zo(e, t, n) {
 	};
 }
 function Qo(e, t, n, r) {
-	let i = t.type !== "character", a = j("DND5E.MOVEMENT.Unit") ?? V(B().movementUnits?.[e.movement.units]?.label ?? e.movement.units), o = [];
+	let i = t.type !== "character", a = j("DND5E.MOVEMENT.Unit") ?? H(V().movementUnits?.[e.movement.units]?.label ?? e.movement.units), o = [];
 	for (let r of e.movement.rows) {
-		if (!r.value && !r.own || B().movementTypes?.[r.key]?.hidden) continue;
-		let c = i || !!r.species && !r.own, l = r.key === "walk" ? j("DND5E.MOVEMENT.Type.Walk") ?? V(B().movementTypes?.walk?.label ?? r.key) : V(B().movementTypes?.[r.key]?.label ?? r.key);
+		if (!r.value && !r.own || V().movementTypes?.[r.key]?.hidden) continue;
+		let c = i || !!r.species && !r.own, l = r.key === "walk" ? j("DND5E.MOVEMENT.Type.Walk") ?? H(V().movementTypes?.walk?.label ?? r.key) : H(V().movementTypes?.[r.key]?.label ?? r.key);
 		o.push({
 			id: `movement:${r.key}`,
 			label: l,
@@ -4412,7 +4429,7 @@ function Qo(e, t, n, r) {
 		let r = i.part.split(".").pop();
 		o.some((e) => e.id === `movement:${r}`) || o.push({
 			id: `movement:${r}:off`,
-			label: i.label ? m(i.label) : V(B().movementTypes?.[r]?.label ?? r),
+			label: i.label ? m(i.label) : H(V().movementTypes?.[r]?.label ?? r),
 			source: Yo(t, e, n, !0),
 			automatic: !0,
 			manual: !1,
@@ -4430,13 +4447,13 @@ function Qo(e, t, n, r) {
 	};
 }
 function $o(e, t, n, r) {
-	let i = t.type !== "character", a = V(B().movementUnits?.[e.senses.units]?.label ?? e.senses.units), o = [];
+	let i = t.type !== "character", a = H(V().movementUnits?.[e.senses.units]?.label ?? e.senses.units), o = [];
 	for (let r of e.senses.rows) {
 		if (!r.value && !r.own) continue;
 		let c = i || !!r.species && !r.own;
 		o.push({
 			id: `senses:${r.key}`,
-			label: V(B().senses?.[r.key]?.label ?? r.key),
+			label: H(V().senses?.[r.key]?.label ?? r.key),
 			text: s("{0} {1}", O(String(r.value)), a),
 			source: i ? s("模板") : c ? Yo(t, e, n, !0) : r.own ? s("手动") : s("物品或效果"),
 			automatic: c,
@@ -4458,7 +4475,7 @@ function $o(e, t, n, r) {
 		let r = i.part.split(".").pop();
 		o.some((e) => e.id === `senses:${r}`) || o.push({
 			id: `senses:${r}:off`,
-			label: i.label ? m(i.label) : V(B().senses?.[r]?.label ?? r),
+			label: i.label ? m(i.label) : H(V().senses?.[r]?.label ?? r),
 			source: Yo(t, e, n, !0),
 			automatic: !0,
 			manual: !1,
@@ -4517,7 +4534,7 @@ function es(e, t, n, r, i, a) {
 	if (e === "languages") for (let [n, r] of Object.entries(c?.communication ?? {})) {
 		let i = r;
 		if (!i?.value) continue;
-		let a = qo(t, e, n), o = V(B().communicationTypes?.[n]?.label ?? n), c = V(B().movementUnits?.[i.units]?.label ?? i.units ?? "");
+		let a = qo(t, e, n), o = H(V().communicationTypes?.[n]?.label ?? n), c = H(V().movementUnits?.[i.units]?.label ?? i.units ?? "");
 		l.push({
 			id: `languages:communication:${n}`,
 			label: o,
@@ -4771,7 +4788,7 @@ function Ds(e, t, n, r) {
 		...n?.backgrounds ?? []
 	].find((t) => t.id === e)?.ref, l = [];
 	for (let t of [...a, ...o]) {
-		let n = t.type === "subclass", a = n ? s(t) : null, o = n ? i[a?.id] : i[t.id], u = R(t, r), d = {
+		let n = t.type === "subclass", a = n ? s(t) : null, o = n ? i[a?.id] : i[t.id], u = z(t, r), d = {
 			key: `${n ? "sub" : "class"}:${t.id}`,
 			kind: n ? "subclass" : "class",
 			itemId: String(t.id),
@@ -4795,7 +4812,7 @@ function Ds(e, t, n, r) {
 		l.push(d);
 	}
 	for (let t of [...e.items].filter((e) => e.type === "race" || e.type === "background")) {
-		let e = R(t, r);
+		let e = z(t, r);
 		l.push({
 			key: String(t.type),
 			kind: t.type,
@@ -4820,7 +4837,7 @@ function ks(e, t, n) {
 		let t = i.items.flatMap((t) => {
 			let r = e.items?.get?.(t.id);
 			if (!r) return [];
-			let i = R(r, n);
+			let i = z(r, n);
 			return [{
 				id: t.id,
 				label: i.name,
@@ -4932,7 +4949,7 @@ function Hs(e, t, n) {
 			if (!u) continue;
 			let f = Rs(u);
 			if (!f) continue;
-			let p = R(u, n);
+			let p = z(u, n);
 			i(l, {
 				id: `item:${t}`,
 				group: f,
@@ -4996,10 +5013,10 @@ function Hs(e, t, n) {
 			type: "CreatureType",
 			level: 0,
 			title: Is,
-			label: Ki("creatureTypes", r.creatureTypes)[a] ?? O(a)
+			label: R("creatureTypes", r.creatureTypes)[a] ?? O(a)
 		});
 		for (let a of Ls) {
-			let o = t.system?.[a.data], c = Ki(a.names, r[a.names]), l = o?.units || e.system.attributes?.[a.data]?.units || "", u = Ki(a.units, r[a.units])[l] ?? O(l);
+			let o = t.system?.[a.data], c = R(a.names, r[a.names]), l = o?.units || e.system.attributes?.[a.data]?.units || "", u = R(a.units, r[a.units])[l] ?? O(l);
 			for (let e of Object.keys(r[a.names])) {
 				let r = o?.[a.values]?.[e];
 				if (typeof r != "number" && typeof r != "string" || !String(r).trim() || Number(r) <= 0) continue;
@@ -5194,13 +5211,13 @@ var oc = globalThis, sc = (e) => Object.entries(e ?? {}).map(([e, t]) => [e, typ
 		path: lc("activity\\.id"),
 		options: (e, t) => [...t?.system?.activities ?? []].filter((t) => t.type !== "forward" && t.id !== $s(e)?.id).map((e) => [e.id, e.name || e.constructor?.metadata?.title || e.id])
 	}
-], H = globalThis;
-function U(e) {
+], U = globalThis;
+function W(e) {
 	return typeof e != "string" || !e.trim() ? null : j(e) || (L(e, null) ?? v(e, null));
 }
 var mc = (e) => Object.entries(e ?? {}).map(([e, t]) => [e, typeof t == "string" ? t : t?.label ?? t?.name ?? e]), hc = /* @__PURE__ */ new Map();
 function gc(e, t) {
-	let n = H.CONFIG.DND5E, r = e?.type === "equipment" ? {
+	let n = U.CONFIG.DND5E, r = e?.type === "equipment" ? {
 		...n.armorIds,
 		...n.shieldIds
 	} : n[`${e?.type}Ids`];
@@ -5229,54 +5246,54 @@ var _c = [
 	},
 	{
 		path: /^system\.abilities\.[^.]+\.proficient$/,
-		options: () => [0, 1].map((e) => [e, H.CONFIG.DND5E.proficiencyLevels[e]])
+		options: () => [0, 1].map((e) => [e, U.CONFIG.DND5E.proficiencyLevels[e]])
 	},
 	{
 		path: /^system\.(skills|tools)\.[^.]+\.value$/,
-		options: () => Object.entries(H.CONFIG.DND5E.proficiencyLevels).map(([e, t]) => [Number(e), t])
+		options: () => Object.entries(U.CONFIG.DND5E.proficiencyLevels).map(([e, t]) => [Number(e), t])
 	},
 	{
 		path: /^system\.(skills|tools)\.[^.]+\.ability$|^system\.attributes\.spellcasting$/,
-		options: () => Object.entries(H.CONFIG.DND5E.abilities).map(([e, t]) => [e, t.label])
+		options: () => Object.entries(U.CONFIG.DND5E.abilities).map(([e, t]) => [e, t.label])
 	},
 	{
 		path: /^system\.attributes\.(init|concentration)\.ability$/,
-		options: (e) => [["", kc(e)], ...Object.entries(H.CONFIG.DND5E.abilities).map(([e, t]) => [e, t.label])]
+		options: (e) => [["", kc(e)], ...Object.entries(U.CONFIG.DND5E.abilities).map(([e, t]) => [e, t.label])]
 	},
 	{
 		path: /^system\.attributes\.ac\.calcs?$/,
-		options: () => Object.entries(H.CONFIG.DND5E.armorClasses).map(([e, t]) => [e, t.label])
+		options: () => Object.entries(U.CONFIG.DND5E.armorClasses).map(([e, t]) => [e, t.label])
 	},
 	{
 		path: /^system\.attributes\.(movement|senses)\.units$/,
-		options: () => Object.entries(H.CONFIG.DND5E.movementUnits).map(([e, t]) => [e, t.label])
+		options: () => Object.entries(U.CONFIG.DND5E.movementUnits).map(([e, t]) => [e, t.label])
 	},
 	{
 		path: /^system\.type\.value$/,
 		options: (e, t) => mc({
-			weapon: H.CONFIG.DND5E.weaponTypes,
-			equipment: H.CONFIG.DND5E.equipmentTypes,
-			consumable: H.CONFIG.DND5E.consumableTypes,
-			tool: H.CONFIG.DND5E.toolTypes,
-			loot: H.CONFIG.DND5E.lootTypes,
-			feat: H.CONFIG.DND5E.featureTypes
+			weapon: U.CONFIG.DND5E.weaponTypes,
+			equipment: U.CONFIG.DND5E.equipmentTypes,
+			consumable: U.CONFIG.DND5E.consumableTypes,
+			tool: U.CONFIG.DND5E.toolTypes,
+			loot: U.CONFIG.DND5E.lootTypes,
+			feat: U.CONFIG.DND5E.featureTypes
 		}[t?.type] ?? {})
 	},
 	{
 		path: /^system\.type\.subtype$/,
 		options: (e, t) => mc({
-			consumable: H.CONFIG.DND5E.consumableTypes,
-			loot: H.CONFIG.DND5E.lootTypes,
-			feat: H.CONFIG.DND5E.featureTypes
+			consumable: U.CONFIG.DND5E.consumableTypes,
+			loot: U.CONFIG.DND5E.lootTypes,
+			feat: U.CONFIG.DND5E.featureTypes
 		}[t?.type]?.[t?.system?.type?.value]?.subtypes)
 	},
 	{
 		path: /^system\.rarities$/,
-		options: () => mc(H.CONFIG.DND5E.itemRarity)
+		options: () => mc(U.CONFIG.DND5E.itemRarity)
 	},
 	{
 		path: /^system\.properties$/,
-		options: (e, t) => Ec.has(t?.type) ? [...t?.system?.validProperties ?? []].map((e) => [String(e), H.CONFIG.DND5E.itemProperties?.[e]?.label ?? String(e)]) : []
+		options: (e, t) => Ec.has(t?.type) ? [...t?.system?.validProperties ?? []].map((e) => [String(e), U.CONFIG.DND5E.itemProperties?.[e]?.label ?? String(e)]) : []
 	},
 	{
 		path: /^system\.uses\.recovery\.period$/,
@@ -5292,21 +5309,21 @@ var _c = [
 	},
 	{
 		path: /^system\.ammunition\.type$/,
-		options: () => [["", "DND5E.None"], ...mc(H.CONFIG.DND5E.consumableTypes?.ammo?.subtypes)]
+		options: () => [["", "DND5E.None"], ...mc(U.CONFIG.DND5E.consumableTypes?.ammo?.subtypes)]
 	},
 	{
 		path: /^system\.attunement$/,
-		options: () => [["", "DND5E.AttunementNone"], ...mc(H.CONFIG.DND5E.attunementTypes)]
+		options: () => [["", "DND5E.AttunementNone"], ...mc(U.CONFIG.DND5E.attunementTypes)]
 	},
 	{
 		path: /^system\.prepared$/,
-		options: (e, t) => t?.type === "spell" ? Object.values(H.CONFIG.DND5E.spellPreparationStates).map((e) => [Number(e.value), e.label]) : []
+		options: (e, t) => t?.type === "spell" ? Object.values(U.CONFIG.DND5E.spellPreparationStates).map((e) => [Number(e.value), e.label]) : []
 	},
 	{
 		path: /^system\.sourceItem$/,
 		options: (e, t) => {
 			if (t?.type !== "spell" || !t.actor) return [];
-			let n = String(t.system?._source?.sourceItem ?? ""), r = [...t.actor.items].filter((e) => e.type === "class" || e.type === "subclass").map((e) => [`${e.type}:${e.system.identifier}`, R(e, []).name]);
+			let n = String(t.system?._source?.sourceItem ?? ""), r = [...t.actor.items].filter((e) => e.type === "class" || e.type === "subclass").map((e) => [`${e.type}:${e.system.identifier}`, z(e, []).name]);
 			return [
 				["", "DND5E.None"],
 				...n && !r.some(([e]) => e === n) ? [[n, n]] : [],
@@ -5316,13 +5333,13 @@ var _c = [
 	},
 	{
 		path: /^system\.(weight\.units|capacity\.weight\.units)$/,
-		options: () => mc(H.CONFIG.DND5E.weightUnits)
+		options: () => mc(U.CONFIG.DND5E.weightUnits)
 	},
 	...pc
 ], vc = { "system.attributes.ac.calcs": (e, t) => {
 	let n = e.system?.attributes?.ac ?? {};
 	return Object.fromEntries(t.flatMap((e) => {
-		let t = H.CONFIG.DND5E.armorClasses?.[e];
+		let t = U.CONFIG.DND5E.armorClasses?.[e];
 		if (!t) return [];
 		let r = (typeof t.armored != "boolean" || t.armored === !!n.equippedArmor) && (typeof t.shielded != "boolean" || t.shielded === !!n.equippedShield);
 		return [[e, e === n.calc ? "live" : r ? "lower" : "unfit"]];
@@ -5490,7 +5507,7 @@ function Oc(e, t) {
 	];
 }
 function kc(e) {
-	let t = e.includes(".concentration.") ? "concentration" : "initiative", n = H.CONFIG.DND5E.defaultAbilities?.[t], r = U(H.CONFIG.DND5E.abilities?.[n]?.label);
+	let t = e.includes(".concentration.") ? "concentration" : "initiative", n = U.CONFIG.DND5E.defaultAbilities?.[t], r = W(U.CONFIG.DND5E.abilities?.[n]?.label);
 	return r ? s("默认（{0}）", r) : "DND5E.Default";
 }
 var Ac = /* @__PURE__ */ new Map(), jc = (e) => e?.options?.length ? e.options.map(([e, t]) => ({
@@ -5500,18 +5517,18 @@ var Ac = /* @__PURE__ */ new Map(), jc = (e) => e?.options?.length ? e.options.m
 	let r = _c.find((t) => t.path.test(e))?.options(e, t, n);
 	if (r?.length) return r.map(([e, t]) => ({
 		value: String(e),
-		label: (typeof t == "string" ? U(t) : o(t) ? t : null) ?? O(String(e))
+		label: (typeof t == "string" ? W(t) : o(t) ? t : null) ?? O(String(e))
 	}));
 };
 function Pc(e) {
 	let t = e?.choices;
 	if (typeof t == "function" && (t = t()), t) return (Array.isArray(t) ? t.map((e) => [String(e), e]) : Object.entries(t)).map(([e, t]) => ({
 		value: e,
-		label: U(typeof t == "string" ? t : t?.label ?? t?.name ?? e) ?? O(e)
+		label: W(typeof t == "string" ? t : t?.label ?? t?.name ?? e) ?? O(e)
 	}));
 }
 function Fc(e) {
-	let t = H.foundry.data.fields, n = H.dnd5e?.dataModels?.fields ?? {};
+	let t = U.foundry.data.fields, n = U.dnd5e?.dataModels?.fields ?? {};
 	if (e instanceof t.BooleanField) return "boolean";
 	if (e instanceof t.NumberField) return "number";
 	if (e instanceof t.HTMLField) return "html";
@@ -5522,7 +5539,7 @@ function Fc(e) {
 	return n.FormulaField && e instanceof n.FormulaField ? "formula" : e instanceof t.StringField ? Pc(e) ? "select" : "text" : null;
 }
 function Ic(e, t, n, r) {
-	let i = H.foundry.data.fields;
+	let i = U.foundry.data.fields;
 	return Object.entries(e).flatMap(([e, a]) => {
 		if (e.startsWith("_")) return [];
 		let o = t ? `${t}.${e}` : e;
@@ -5530,8 +5547,8 @@ function Ic(e, t, n, r) {
 		let s = a instanceof i.BooleanField && !!a.nullable, c = Xs(Ac, n, o), l = Nc(`${n}.${o}`, r) ?? jc(c), u = s ? "select" : l && a instanceof i.SetField ? "multi" : l && (a instanceof i.StringField || a instanceof i.NumberField) ? "select" : Fc(a);
 		return u ? [{
 			path: o,
-			label: U(a.label) ?? wc(`${n}.${o}`) ?? Mc(c),
-			hint: U(a.hint),
+			label: W(a.label) ?? wc(`${n}.${o}`) ?? Mc(c),
+			hint: W(a.hint),
 			kind: u,
 			...s ? {
 				tri: !0,
@@ -5544,10 +5561,10 @@ function Ic(e, t, n, r) {
 	});
 }
 function Lc(e, t, n, r, i) {
-	let a = H.foundry.data.fields, o = Ac.get(t), c = {
+	let a = U.foundry.data.fields, o = Ac.get(t), c = {
 		path: t,
-		label: U(e.label) ?? wc(t) ?? Mc(o),
-		hint: U(e.hint)
+		label: W(e.label) ?? wc(t) ?? Mc(o),
+		hint: W(e.hint)
 	};
 	if (e instanceof a.SchemaField && !(e instanceof a.EmbeddedDataField && !e.fields)) {
 		if (r > 4) return null;
@@ -5609,22 +5626,22 @@ function zc(e, t) {
 	return null;
 }
 function Bc(e, t) {
-	let n = H.CONFIG.ActiveEffect.documentClass.CHANGE_TYPES ?? {}, r = (e) => typeof e.type == "string" ? e.type : (Object.entries(H.CONST.ACTIVE_EFFECT_MODES ?? {}).find(([, t]) => t === e.mode)?.[0] ?? "").toLowerCase(), i = (e) => U(String(n[e]?.label ?? e));
+	let n = U.CONFIG.ActiveEffect.documentClass.CHANGE_TYPES ?? {}, r = (e) => typeof e.type == "string" ? e.type : (Object.entries(U.CONST.ACTIVE_EFFECT_MODES ?? {}).find(([, t]) => t === e.mode)?.[0] ?? "").toLowerCase(), i = (e) => W(String(n[e]?.label ?? e));
 	return [...e.allApplicableEffects?.() ?? []].flatMap((n) => [...n.system?.changes ?? n.changes ?? []].map((e, t) => ({
 		c: e,
 		changeIndex: t
 	})).filter(({ c: e }) => e.key === t || e.key.startsWith(`${t}.`) || t.startsWith(`${e.key}.`)).map(({ c: t, changeIndex: a }) => {
-		let o = n.parent && n.parent !== e ? R(n.parent, []).name : null, s = r(t);
+		let o = n.parent && n.parent !== e ? z(n.parent, []).name : null, s = r(t);
 		return {
 			effect: n.id,
 			itemId: n.parent && n.parent !== e ? n.parent.id : null,
-			name: U(n.name),
+			name: W(n.name),
 			origin: o,
 			active: !n.disabled && !n.isSuppressed,
 			disabled: !!n.disabled,
 			manual: !!n.flags?.["tavern-trpg"]?.manual,
 			key: t.key,
-			keyLabel: U(zc(e, t.key)),
+			keyLabel: W(zc(e, t.key)),
 			mode: s ? i(s) : null,
 			modeCode: s,
 			value: t.value,
@@ -5663,15 +5680,15 @@ function Wc(e, t) {
 				if (!t) throw Error(`没有这件物品：${r.itemId}`);
 				a = t.toObject();
 			} else {
-				let t = H.foundry?.utils?.randomID?.() ?? String(crypto.randomUUID()).replace(/-/g, "").slice(0, 16);
-				a = new H.CONFIG.Item.documentClass({
+				let t = U.foundry?.utils?.randomID?.() ?? String(crypto.randomUUID()).replace(/-/g, "").slice(0, 16);
+				a = new U.CONFIG.Item.documentClass({
 					_id: t,
 					name: "草稿",
 					type: r.type
 				}, { parent: e }).toObject();
 			}
 			a.system = Uc(a.system ?? {}, i ?? {});
-			let o = new H.CONFIG.Item.documentClass(a, { parent: e });
+			let o = new U.CONFIG.Item.documentClass(a, { parent: e });
 			return {
 				tree: await Vc(o, "system", o.system?.schema),
 				effects: [],
@@ -5685,7 +5702,7 @@ function Wc(e, t) {
 			if (!i) throw Error(`没有这件物品：${r.itemId}`);
 			let { path: a } = r, o = tc(i, a) ?? (a === "system" ? i.system?.schema : a.startsWith("system.") ? i.system?.schema?.getField(a.slice(7)) : i.schema?.getField(a));
 			if (!o) throw Error(`官方没有这个字段：${a}`);
-			let s = r.itemId ? await Vc(i, a, o, $s(a)?.id) : (Ac = /* @__PURE__ */ new Map(), Lc(o, a, Rc(i._source, a), 0, i)), c = r.itemId ? [] : Bc(e, a), l = H.CONFIG.ActiveEffect.documentClass.CHANGE_TYPES ?? {};
+			let s = r.itemId ? await Vc(i, a, o, $s(a)?.id) : (Ac = /* @__PURE__ */ new Map(), Lc(o, a, Rc(i._source, a), 0, i)), c = r.itemId ? [] : Bc(e, a), l = U.CONFIG.ActiveEffect.documentClass.CHANGE_TYPES ?? {};
 			return {
 				tree: s,
 				effects: c,
@@ -5693,40 +5710,40 @@ function Wc(e, t) {
 				derived: null,
 				modes: Object.entries(l).map(([e, t]) => ({
 					value: e,
-					label: U(String(t.label ?? e)) ?? O(e)
+					label: W(String(t.label ?? e)) ?? O(e)
 				})),
-				durationUnits: [...H.CONST.ACTIVE_EFFECT_DURATION_UNITS ?? []].map((e) => ({
+				durationUnits: [...U.CONST.ACTIVE_EFFECT_DURATION_UNITS ?? []].map((e) => ({
 					value: e,
-					label: U(`EFFECT.DURATION.UNITS.${e}`) ?? O(e)
+					label: W(`EFFECT.DURATION.UNITS.${e}`) ?? O(e)
 				})),
-				...r.itemId && i.system?.activities ? { activityTypes: rc(i, U) } : {}
+				...r.itemId && i.system?.activities ? { activityTypes: rc(i, W) } : {}
 			};
 		}),
 		specialTraits: (n) => e([], async () => {
 			let e = t(n);
 			Ac = /* @__PURE__ */ new Map();
 			let r = e._source?.flags?.dnd5e ?? {}, i = e.flags?.dnd5e ?? {}, a = /* @__PURE__ */ new Map(), o = [];
-			for (let [t, n] of Object.entries(H.CONFIG.DND5E.characterFlags ?? {})) {
-				let s = H.foundry.utils.getProperty(r, t), c = H.foundry.utils.getProperty(i, t);
+			for (let [t, n] of Object.entries(U.CONFIG.DND5E.characterFlags ?? {})) {
+				let s = U.foundry.utils.getProperty(r, t), c = U.foundry.utils.getProperty(i, t);
 				if (n.deprecated && !s && !c) continue;
 				let l = n.type === Boolean ? "boolean" : n.type === Number ? "number" : "string", u = n.choices ? Object.entries(n.choices).map(([e, t]) => ({
 					value: e,
-					label: U(String(typeof t == "string" ? t : t?.label ?? e))
+					label: W(String(typeof t == "string" ? t : t?.label ?? e))
 				})) : null, d = String(n.section ?? "");
 				a.has(d) || a.set(d, {
 					group: "flags",
-					label: U(d),
+					label: W(d),
 					fields: []
 				});
 				let f = Bc(e, `flags.dnd5e.${t}`).filter((e) => e.active).map((e) => ({
 					name: e.name,
 					origin: e.origin
-				})), p = U(String(n.name ?? t));
+				})), p = W(String(n.name ?? t));
 				a.get(d).fields.push({
 					key: t,
 					path: `flags.dnd5e.${t}`,
 					name: p,
-					hint: U(String(n.hint ?? "")),
+					hint: W(String(n.hint ?? "")),
 					type: l,
 					choices: u,
 					value: s ?? null,
@@ -5739,7 +5756,7 @@ function Wc(e, t) {
 					by: f
 				});
 			}
-			let c = H.foundry.data.fields, l = [], u = (t, n, r) => {
+			let c = U.foundry.data.fields, l = [], u = (t, n, r) => {
 				if (t instanceof c.SchemaField) {
 					Object.entries(t.fields).forEach(([e, t]) => u(t, `${n}.${e}`, r));
 					return;
@@ -5779,9 +5796,9 @@ function Wc(e, t) {
 var Gc = (e, t, n) => (t ?? []).map((t) => {
 	let r = t.document?.parent;
 	return {
-		name: U(String(t.document?.name ?? t.label ?? "")) ?? O(String(t.label ?? "")),
+		name: W(String(t.document?.name ?? t.label ?? "")) ?? O(String(t.label ?? "")),
 		value: String(t.value ?? ""),
-		origin: r && r !== e && r.documentName === "Item" ? R(r, n).name : null
+		origin: r && r !== e && r.documentName === "Item" ? z(r, n).name : null
 	};
 });
 function Kc(e, t, n) {
@@ -5793,7 +5810,7 @@ function Kc(e, t, n) {
 			let r = e.items.get(t.id), i = r?.advancement?.byType?.HitPoints?.[0], a = Number(r?.system?.levels ?? 0);
 			return {
 				id: String(t.id),
-				name: r ? R(r, n).name : O(String(t.name ?? "")),
+				name: r ? z(r, n).name : O(String(t.name ?? "")),
 				total: Number(t.total ?? 0),
 				levels: a,
 				recorded: i ? Object.keys(i.value ?? {}).length : 0,
@@ -5853,7 +5870,7 @@ async function qc(e, t) {
 	};
 }
 // src/rules/kernel/frame/shell-breakdown.ts
-var Jc = globalThis, Yc = (e, t) => j(e) ?? O(t), Xc = (e) => U(Jc.CONFIG?.DND5E?.abilities?.[e]?.label) ?? O(e), Zc = (e) => !!Jc.CONFIG?.DND5E?.abilities?.[e], W = (e, t, n, r = null, i) => ({
+var Jc = globalThis, Yc = (e, t) => j(e) ?? O(t), Xc = (e) => W(Jc.CONFIG?.DND5E?.abilities?.[e]?.label) ?? O(e), Zc = (e) => !!Jc.CONFIG?.DND5E?.abilities?.[e], G = (e, t, n, r = null, i) => ({
 	id: e,
 	label: t,
 	of: r,
@@ -5862,7 +5879,7 @@ var Jc = globalThis, Yc = (e, t) => j(e) ?? O(t), Xc = (e) => U(Jc.CONFIG?.DND5E
 }), Qc = (e) => e.reduce((e, t) => e + t.n, 0), $c = (e, t) => Number(Jc.dnd5e?.utils?.simplifyBonus?.(e, t) ?? 0);
 function el(e, t, n) {
 	let r = e.match(/^(?:attributes\.ac\.clamped\.([a-z]+)|attributes\.ac\.(dex)|abilities\.([a-z]+)\.mod)$/i), i = r ? (r[1] ?? r[2] ?? r[3]).toLowerCase() : null;
-	return i && Zc(i) ? W(`term:${e}`, Yc("DND5E.AbilityModifier", ""), n, Xc(i), t) : e === "attributes.ac.flat" ? W("flat", Yc("DND5E.Flat", ""), n, null, t) : e === "attributes.prof" ? W("prof", Yc("DND5E.ProficiencyBonus", ""), n, null, t) : W(`term:${e}`, O(`@${e}`), n, null, t);
+	return i && Zc(i) ? G(`term:${e}`, Yc("DND5E.AbilityModifier", ""), n, Xc(i), t) : e === "attributes.ac.flat" ? G("flat", Yc("DND5E.Flat", ""), n, null, t) : e === "attributes.prof" ? G("prof", Yc("DND5E.ProficiencyBonus", ""), n, null, t) : G(`term:${e}`, O(`@${e}`), n, null, t);
 }
 function tl(e, t) {
 	let n = e.system?.attributes?.ac;
@@ -5872,7 +5889,7 @@ function tl(e, t) {
 		total: r,
 		formula: null,
 		override: !0,
-		rows: [W("override", i("override"), Number(n.override))]
+		rows: [G("override", i("override"), Number(n.override))]
 	};
 	let a = e.getRollData({ deterministic: !0 }), o = a.attributes?.ac ?? n, c = [], l = Number(o.base ?? 0), u = [];
 	for (let [, e] of String(o.formula ?? "").matchAll(/@([a-z.0-9_-]+)/gi)) {
@@ -5881,22 +5898,22 @@ function tl(e, t) {
 		let n = Number(t);
 		Number.isFinite(n) ? (l -= n, u.push(el(e, t, n))) : u.push(el(e, t, 0));
 	}
-	let d = String(o.formula ?? "").includes("@attributes.ac.armor"), f = n.equippedArmor, p = n.activeFormula?.label ?? n.label, m = d ? f ? R(f, t).name : Yc("DND5E.ARMORCLASS.Calculation.Unarmored", "Unarmored") : U(String(n.label ?? "")) ?? Yc("DND5E.PropertyBase", "Base");
-	if (l ? c.push(W("base", m, l)) : u[0]?.id === "flat" && (u[0] = {
+	let d = String(o.formula ?? "").includes("@attributes.ac.armor"), f = n.equippedArmor, p = n.activeFormula?.label ?? n.label, m = d ? f ? z(f, t).name : Yc("DND5E.ARMORCLASS.Calculation.Unarmored", "Unarmored") : W(String(n.label ?? "")) ?? Yc("DND5E.PropertyBase", "Base");
+	if (l ? c.push(G("base", m, l)) : u[0]?.id === "flat" && (u[0] = {
 		...u[0],
 		label: m,
 		of: null
-	}), c.push(...u), Number(n.shield) && c.push(W("shield", n.equippedShield ? R(n.equippedShield, t).name : Yc("DND5E.EquipmentShield", "Shield"), Number(n.shield))), Number(n.bonus)) {
+	}), c.push(...u), Number(n.shield) && c.push(G("shield", n.equippedShield ? z(n.equippedShield, t).name : Yc("DND5E.EquipmentShield", "Shield"), Number(n.shield))), Number(n.bonus)) {
 		let t = (e._prepareActiveEffectAttributions?.("system.attributes.ac.bonus") ?? []).filter((e) => e.type === "add");
-		for (let e of t) c.push(W(`effect:${e.document?.id ?? c.length}`, U(String(e.document?.name ?? e.label ?? "")) ?? O(String(e.label ?? "")), Number.isFinite(Number(e.value)) ? Number(e.value) : 0, null, String(e.value)));
+		for (let e of t) c.push(G(`effect:${e.document?.id ?? c.length}`, W(String(e.document?.name ?? e.label ?? "")) ?? O(String(e.label ?? "")), Number.isFinite(Number(e.value)) ? Number(e.value) : 0, null, String(e.value)));
 		let r = Number(n.bonus) - Qc(t.length ? c.filter((e) => e.id.startsWith("effect:")) : []);
-		r && c.push(W("bonus", i("bonus"), r));
+		r && c.push(G("bonus", i("bonus"), r));
 	}
-	Number(n.cover) && c.push(W("cover", i("cover"), Number(n.cover)));
+	Number(n.cover) && c.push(G("cover", i("cover"), Number(n.cover)));
 	let h = r - Qc(c);
-	return h && c.push(W(Number(n.min) === r ? "min" : "other", Number(n.min) === r ? i("min") : s("其他"), h)), {
+	return h && c.push(G(Number(n.min) === r ? "min" : "other", Number(n.min) === r ? i("min") : s("其他"), h)), {
 		total: r,
-		formula: p ? U(String(p)) : null,
+		formula: p ? W(String(p)) : null,
 		override: !1,
 		rows: c
 	};
@@ -5904,12 +5921,12 @@ function tl(e, t) {
 function nl(e) {
 	let t = e.system?.attributes?.init;
 	if (!t) return null;
-	let n = String(t.ability || Jc.CONFIG?.DND5E?.defaultAbilities?.initiative || "dex"), r = [W("mod", Yc("DND5E.AbilityModifier", ""), Number(t.mod ?? 0), Xc(n))];
-	Number.isNumeric?.(t.prof?.term) && Number(t.prof?.flat) && r.push(W("prof", Yc("DND5E.ProficiencyBonus", ""), Number(t.prof.flat)));
+	let n = String(t.ability || Jc.CONFIG?.DND5E?.defaultAbilities?.initiative || "dex"), r = [G("mod", Yc("DND5E.AbilityModifier", ""), Number(t.mod ?? 0), Xc(n))];
+	Number.isNumeric?.(t.prof?.term) && Number(t.prof?.flat) && r.push(G("prof", Yc("DND5E.ProficiencyBonus", ""), Number(t.prof.flat)));
 	let i = $c(t.roll?.bonus, e.getRollData());
-	i && r.push(W("bonus", U(e.system.schema?.getField?.("attributes.init.roll.bonus")?.label) ?? s("先攻加值"), i));
+	i && r.push(G("bonus", W(e.system.schema?.getField?.("attributes.init.roll.bonus")?.label) ?? s("先攻加值"), i));
 	let a = Number(t.total ?? 0), o = a - Qc(r);
-	return o && r.push(W("other", s("其他加值"), o)), {
+	return o && r.push(G("other", s("其他加值"), o)), {
 		total: a,
 		formula: null,
 		override: !1,
@@ -5919,10 +5936,10 @@ function nl(e) {
 function rl(e) {
 	let t = e.system?.attributes?.concentration;
 	if (!t) return null;
-	let n = String(t.ability || Jc.CONFIG?.DND5E?.defaultAbilities?.concentration || "con"), r = [W("save", Yc("DND5E.SavingThrow", ""), Number(e.system?.abilities?.[n]?.save?.value ?? 0), Xc(n))], i = $c(t.roll?.bonus, e.getRollData());
-	i && r.push(W("bonus", U(e.system.schema?.getField?.("attributes.concentration.roll.bonus")?.label) ?? s("专注加值"), i));
+	let n = String(t.ability || Jc.CONFIG?.DND5E?.defaultAbilities?.concentration || "con"), r = [G("save", Yc("DND5E.SavingThrow", ""), Number(e.system?.abilities?.[n]?.save?.value ?? 0), Xc(n))], i = $c(t.roll?.bonus, e.getRollData());
+	i && r.push(G("bonus", W(e.system.schema?.getField?.("attributes.concentration.roll.bonus")?.label) ?? s("专注加值"), i));
 	let a = Number(t.save ?? 0), o = a - Qc(r);
-	return o && r.push(W("other", s("其他加值"), o)), {
+	return o && r.push(G("other", s("其他加值"), o)), {
 		total: a,
 		formula: null,
 		override: !1,
@@ -5935,12 +5952,12 @@ function il(e) {
 	if (!t) return null;
 	let n = e.getRollData(), r = {};
 	for (let [e, i] of Object.entries(t)) {
-		let t = [W("mod", Yc("DND5E.AbilityModifier", ""), Number(i.mod ?? 0), Xc(String(i.ability)))];
-		Number(i.prof?.flat) && t.push(W("prof", Yc("DND5E.ProficiencyBonus", ""), Number(i.prof.flat)));
+		let t = [G("mod", Yc("DND5E.AbilityModifier", ""), Number(i.mod ?? 0), Xc(String(i.ability)))];
+		Number(i.prof?.flat) && t.push(G("prof", Yc("DND5E.ProficiencyBonus", ""), Number(i.prof.flat)));
 		let a = $c(i.roll?.bonus, n);
-		a && t.push(W("bonus", s("调整值"), a));
+		a && t.push(G("bonus", s("调整值"), a));
 		let o = Number(i.total ?? 0), c = o - Qc(t);
-		c && t.push(W("other", s("其他调整值"), c)), r[e] = {
+		c && t.push(G("other", s("其他调整值"), c)), r[e] = {
 			total: o,
 			formula: null,
 			override: !1,
@@ -5968,10 +5985,10 @@ function al(e) {
 	} : null;
 }
 // src/rules/kernel/frame/commands-sheet.ts
-var G = globalThis, ol = { configure: !1 }, sl = { create: !1 }, cl = () => [
+var K = globalThis, ol = { configure: !1 }, sl = { create: !1 }, cl = () => [
 	0,
-	...Array.from({ length: 7 }, (e, t) => (t + 1) / 8).filter((e) => G.dnd5e.utils.formatCR(e, { narrow: !1 }).includes("/")),
-	...Object.keys(G.CONFIG.DND5E.CR_EXP_LEVELS).map(Number).filter((e) => e > 0)
+	...Array.from({ length: 7 }, (e, t) => (t + 1) / 8).filter((e) => K.dnd5e.utils.formatCR(e, { narrow: !1 }).includes("/")),
+	...Object.keys(K.CONFIG.DND5E.CR_EXP_LEVELS).map(Number).filter((e) => e > 0)
 ], ll = {
 	challengeRating: "challengeRating",
 	totalLevel: "totalLevel"
@@ -6005,14 +6022,14 @@ function ml(e, t, n, r) {
 }
 var hl = (e, t) => t ? e.items.get(t, { strict: !0 }) : e, gl = (e) => JSON.parse(JSON.stringify(e ?? null, (e, t) => e === "document" || e === "anchor" || e === "fields" || e === "field" || e === "parent" ? void 0 : t));
 function _l(e) {
-	let t = /* @__PURE__ */ new Set([Object.prototype, G.foundry.abstract.DataModel.prototype]), n = [];
+	let t = /* @__PURE__ */ new Set([Object.prototype, K.foundry.abstract.DataModel.prototype]), n = [];
 	for (let r = Object.getPrototypeOf(e); r && !t.has(r); r = Object.getPrototypeOf(r)) for (let [e, t] of Object.entries(Object.getOwnPropertyDescriptors(r))) t.get && !n.some(([t]) => t === e) && n.push([e, t.get]);
 	return n;
 }
 function vl(e, t = 0, n = /* @__PURE__ */ new WeakSet()) {
 	if (typeof e == "function") return;
 	if (typeof e != "object" || !e) return e;
-	if (t > 12 || n.has(e) || e instanceof G.foundry.abstract.Document) return;
+	if (t > 12 || n.has(e) || e instanceof K.foundry.abstract.Document) return;
 	if (n.add(e), e instanceof Set) return [...e].map((e) => vl(e, t + 1, n));
 	if (e instanceof Map) return Object.fromEntries([...Map.prototype.entries.call(e)].map(([e, r]) => [e, vl(r, t + 1, n)]));
 	if (Array.isArray(e)) return e.map((e) => vl(e, t + 1, n));
@@ -6069,15 +6086,15 @@ function xl(t, n, r) {
 					itemContext: e.itemContext
 				};
 			}
-			let o = G.dnd5e?.applications?.actor ?? {}, s = re(), c = [...t.allApplicableEffects()], l = {
+			let o = K.dnd5e?.applications?.actor ?? {}, s = re(), c = [...t.allApplicableEffects()], l = {
 				id: t.id,
 				name: t.name,
 				img: t.img,
 				type: t.type,
-				maxLevel: G.CONFIG.DND5E.maxLevel,
+				maxLevel: K.CONFIG.DND5E.maxLevel,
 				challengeRatings: cl(),
 				rewardXp: dl(t),
-				levelingXp: G.game.settings.get("dnd5e", "levelingMode") !== "noxp",
+				levelingXp: K.game.settings.get("dnd5e", "levelingMode") !== "noxp",
 				flags: gl(t.flags ?? {}),
 				system: vl(t.system),
 				statuses: [...t.statuses ?? []],
@@ -6114,7 +6131,7 @@ function xl(t, n, r) {
 					let n = Zi(e, t), i = Qi(e, r);
 					return {
 						id: e.id,
-						...R(e, r),
+						...z(e, r),
 						...n ? { requirements: n } : {},
 						...i ? { description: i } : {}
 					};
@@ -6160,8 +6177,8 @@ function xl(t, n, r) {
 			};
 		}),
 		roster: (e) => t([], async () => {
-			let t = Ki("actorSizes", G.CONFIG.DND5E.actorSizes), n = Ki("creatureTypes", G.CONFIG.DND5E.creatureTypes);
-			return [...G.game.actors].filter((t) => !e || e.includes(t.id)).map((e) => {
+			let t = R("actorSizes", K.CONFIG.DND5E.actorSizes), n = R("creatureTypes", K.CONFIG.DND5E.creatureTypes);
+			return [...K.game.actors].filter((t) => !e || e.includes(t.id)).map((e) => {
 				let r = lo([...e.allApplicableEffects()]), i = [t[e.system?.traits?.size], n[e.system?.details?.type?.value]].filter(Boolean);
 				return {
 					id: e.id,
@@ -6190,7 +6207,7 @@ function xl(t, n, r) {
 			});
 		}),
 		difficulty: (e, n) => t([], async () => {
-			let t = G.CONFIG.Actor.documentClass, r = (e) => e.map((e) => G.game.actors.get(e)).filter(Boolean), i = new t({
+			let t = K.CONFIG.Actor.documentClass, r = (e) => e.map((e) => K.game.actors.get(e)).filter(Boolean), i = new t({
 				name: "party",
 				type: "group",
 				system: {
@@ -6204,7 +6221,7 @@ function xl(t, n, r) {
 					uuid: e.uuid,
 					quantity: { value: 1 }
 				})) }
-			}), o = i.system.level, s = i.system.creatures.length, [c, l, u] = (G.CONFIG.DND5E.ENCOUNTER_DIFFICULTY[o] ?? []).map((e) => e * s), d = await a.system.getDifficulty(i);
+			}), o = i.system.level, s = i.system.creatures.length, [c, l, u] = (K.CONFIG.DND5E.ENCOUNTER_DIFFICULTY[o] ?? []).map((e) => e * s), d = await a.system.getDifficulty(i);
 			return {
 				rating: d,
 				label: d ? j(`DND5E.ENCOUNTER.Difficulty.${d}`) : null,
@@ -6253,7 +6270,7 @@ function xl(t, n, r) {
 		awardExperience: (e, r) => t([], async () => {
 			let t = n(e), i = t.system.details?.xp?.value;
 			if (!t.system.isCharacter || !Number.isSafeInteger(i) || !Number.isSafeInteger(r) || r <= 0 || !Number.isSafeInteger(i + r)) throw Error("请输入有效的正整数经验值");
-			return await G.dnd5e.applications.Award.awardXP(r, [t]), { value: t.system.details.xp.value };
+			return await K.dnd5e.applications.Award.awardXP(r, [t]), { value: t.system.details.xp.value };
 		}, [e]),
 		awardExperienceTo: (e, r, i) => t([], async () => {
 			let t = [...new Set(e)].map((e) => n(e));
@@ -6263,7 +6280,7 @@ function xl(t, n, r) {
 			if (!Number.isSafeInteger(r) || r <= 0) throw Error("请输入有效的正整数经验值");
 			if (!i && Math.floor(r / t.length) < 1) throw Error(`${r} XP 平分给 ${t.length} 人，每人不足 1 点`);
 			let o = t.map((e) => Number(e.system.details.xp.value ?? 0));
-			return await G.dnd5e.applications.Award.awardXP(r, t, { each: i }), t.map((e, t) => ({
+			return await K.dnd5e.applications.Award.awardXP(r, t, { each: i }), t.map((e, t) => ({
 				id: e.id,
 				name: e.name,
 				gained: Number(e.system.details.xp.value) - o[t],
@@ -6278,25 +6295,25 @@ function xl(t, n, r) {
 		}, [e]),
 		glossary: () => t([], async () => {
 			if (!Ui()) throw Error("开机时没有记下登记表原值（registry-keys.ts）");
-			let e = Object.fromEntries(Object.entries(G.CONFIG.DND5E ?? {}).map(([e, t]) => [e, Ki(e, t)]).filter(([, e]) => Object.keys(e).length)), t = [...G.Parser?.COIN_ABVS ?? []];
+			let e = Object.fromEntries(Object.entries(K.CONFIG.DND5E ?? {}).map(([e, t]) => [e, R(e, t)]).filter(([, e]) => Object.keys(e).length)), t = [...K.Parser?.COIN_ABVS ?? []];
 			return t.length && (e.currencies = Object.fromEntries(t.map((e) => [e, i(e, t)]))), {
 				tables: e,
-				statuses: (G.CONFIG.statusEffects ?? []).flatMap((e) => typeof e?.name == "string" ? [{
+				statuses: (K.CONFIG.statusEffects ?? []).flatMap((e) => typeof e?.name == "string" ? [{
 					id: e.id,
-					name: L(e.name, Ji(e.id)) ?? v(e.name, null),
+					name: L(e.name, qi(e.id)) ?? v(e.name, null),
 					img: e.img ?? null,
 					manualCondition: so(e.id),
 					hud: e.hud !== !1,
-					condition: !!G.CONFIG.DND5E.conditionTypes?.[e.id] && !G.CONFIG.DND5E.conditionTypes[e.id].pseudo,
+					condition: !!K.CONFIG.DND5E.conditionTypes?.[e.id] && !K.CONFIG.DND5E.conditionTypes[e.id].pseudo,
 					group: e.exclusiveGroup ?? null,
-					levels: G.CONFIG.DND5E.conditionTypes?.[e.id]?.levels ?? null,
+					levels: K.CONFIG.DND5E.conditionTypes?.[e.id]?.levels ?? null,
 					coverBonus: e.coverBonus ?? null,
-					special: Object.entries(G.CONFIG.specialStatusEffects ?? {}).find(([, t]) => t === e.id)?.[0] ?? null
+					special: Object.entries(K.CONFIG.specialStatusEffects ?? {}).find(([, t]) => t === e.id)?.[0] ?? null
 				}] : [])
 			};
 		}),
 		fieldLabels: (n) => t([], async () => n.map(({ actorId: t, path: n }) => {
-			let r = G.game.actors.get(t), i = /^state\.(?:actor|items\.(.+?))\.((?:system|name|img|flags)(?:\..*)?)$/.exec(n);
+			let r = K.game.actors.get(t), i = /^state\.(?:actor|items\.(.+?))\.((?:system|name|img|flags)(?:\..*)?)$/.exec(n);
 			if (!r || !i) return null;
 			let a = i[1] ? e([...r.items], i[1]) : r;
 			if (!a) return null;
@@ -6305,14 +6322,14 @@ function xl(t, n, r) {
 				let t = o.slice(0, e).join("."), n = (t.startsWith("system.") ? a.system?.schema?.getField(t.slice(7)) : a.schema?.getField(t))?.label;
 				if (typeof n == "string" && n) return {
 					field: j(n) ?? L(n, null) ?? v(n, null),
-					...i[1] ? { item: R(a, []).name } : {}
+					...i[1] ? { item: z(a, []).name } : {}
 				};
 			}
 			return null;
 		})),
 		deleteActors: (e) => t([], async () => {
-			let t = e.filter((e) => G.game.actors.get(e));
-			return t.length && await G.CONFIG.Actor.documentClass.deleteDocuments(t), { deleted: t };
+			let t = e.filter((e) => K.game.actors.get(e));
+			return t.length && await K.CONFIG.Actor.documentClass.deleteDocuments(t), { deleted: t };
 		})
 	};
 }
@@ -6330,7 +6347,7 @@ function El(e, t = !0) {
 }
 function Dl(e, t) {
 	let n = t.getFlag?.("dnd5e", "item"), r = n?.id ? e.items?.get?.(n.id) ?? n.data : null;
-	return r?.name ? R(r, []).name : n ? ao(t) : s("专注");
+	return r?.name ? z(r, []).name : n ? ao(t) : s("专注");
 }
 function Ol(e, t, n, r) {
 	let i = Sl.dnd5e?.dataModels?.shared?.D20RollModificationField;
@@ -6489,7 +6506,7 @@ function Pl(e, t, n, r, i) {
 function Fl(e, t, n) {
 	return {
 		checkOptions: (n) => e([], async () => {
-			let e = t(n), r = Sl.CONFIG.DND5E, i = Sl.dnd5e.documents.Trait, a = e.getRollData({ roll: !0 }), o = Ki("abilities", r.abilities), c = Ki("skills", r.skills), l = Object.keys(r.abilities ?? {}).filter((t) => e.system?.abilities?.[t]).map((t) => {
+			let e = t(n), r = Sl.CONFIG.DND5E, i = Sl.dnd5e.documents.Trait, a = e.getRollData({ roll: !0 }), o = R("abilities", r.abilities), c = R("skills", r.skills), l = Object.keys(r.abilities ?? {}).filter((t) => e.system?.abilities?.[t]).map((t) => {
 				let n = e.system.abilities[t], r = Number(n.mod ?? 0), i = Number(e.system?.attributes?.prof ?? 0);
 				return {
 					key: t,
@@ -6544,7 +6561,7 @@ function Fl(e, t, n) {
 				let t = Number(e.system.spellcasting.save ?? e.system.spellcasting.dc ?? 0);
 				return t > 0 ? [{
 					id: String(e.id),
-					label: R(e, []).name,
+					label: z(e, []).name,
 					ability: String(e.system.spellcasting.ability),
 					dc: t
 				}] : [];
@@ -7245,7 +7262,7 @@ function Iu(e, t, n, r) {
 		let t = e.system?.spells?.[a];
 		t && i.push(`消耗 ${t.label ?? a}（余 ${t.value ?? 0}/${t.max ?? 0}）`);
 	}
-	let o = e.items?.get?.(t.id), c = o?.system?.uses, l = (e) => s("{0} 次数剩 {1} / {2}", R(e, []).name, O(String(e.system?.uses?.value ?? 0)), O(String(e.system?.uses?.max ?? 0)));
+	let o = e.items?.get?.(t.id), c = o?.system?.uses, l = (e) => s("{0} 次数剩 {1} / {2}", z(e, []).name, O(String(e.system?.uses?.value ?? 0)), O(String(e.system?.uses?.max ?? 0)));
 	c?.max && i.push(l(o));
 	let u = t.system?.linkedActivity?.item, d = u ? e.items?.get?.(u.id) : null;
 	return d && d.id !== o?.id && d.system?.uses?.max && i.push(l(d)), Number.isFinite(o?.system?.quantity) && o.system.quantity !== t._source?.system?.quantity && i.push(`${o.name} 数量余 ${o.system.quantity}`), r.system?.concentration && i.push(`已进入专注（${t.name}）`), i;
@@ -7622,7 +7639,7 @@ function Zu(e, t) {
 			let e = t(n), o = [...e.items].map((e) => ({
 				id: e.id,
 				type: e.type,
-				name: R(e, a).name
+				name: z(e, a).name
 			})), s = Number(e.system.attributes?.hp?.max ?? 0), c = Number(e.system.details?.level ?? 0), l = e.items.get(r), u = String(l?.system?.identifier ?? ""), d = Number(l?.system?.levels ?? 0) + i;
 			if (!(await hr(cr().forLevelChange(e, r, i, { automaticApplication: !0 }), void 0)).finished) return {
 				kernelStatus: "pending",
@@ -7645,10 +7662,10 @@ function Zu(e, t) {
 		removePreview: (n, r, i = []) => e([], async () => {
 			let e = t(n), a = e.items.get(r);
 			if (!a) throw Error(`人物身上没有这件：${r}`);
-			let o = R(a, i).name, s = a.type, c = [...e.items].map((e) => ({
+			let o = z(a, i).name, s = a.type, c = [...e.items].map((e) => ({
 				id: e.id,
 				type: e.type,
-				name: R(e, i).name,
+				name: z(e, i).name,
 				system: e.system
 			})), l = Number(e.system.attributes?.hp?.max ?? 0), u = Number(e.system.details?.level ?? 0), d = String(a.system?.identifier ?? ""), f = String(a.system?.classIdentifier ?? ""), p = s === "class" && d ? await or(e, d, 0, !0) : s === "subclass" && f ? await or(e, f, 0, !0, Infinity, String(a.system?.identifier ?? "")) : [], m = await fi(e, r);
 			if (m) return {
@@ -7743,7 +7760,7 @@ function td(e, t) {
 	};
 }
 // src/rules/kernel/frame/commands-traits.ts
-var nd = globalThis, rd = () => nd.dnd5e?.documents?.Trait, K = () => nd.CONFIG?.DND5E ?? {}, id = /* @__PURE__ */ new Set([
+var nd = globalThis, rd = () => nd.dnd5e?.documents?.Trait, q = () => nd.CONFIG?.DND5E ?? {}, id = /* @__PURE__ */ new Set([
 	"dr",
 	"di",
 	"dv",
@@ -7751,7 +7768,7 @@ var nd = globalThis, rd = () => nd.dnd5e?.documents?.Trait, K = () => nd.CONFIG?
 ]), ad = (e) => {
 	let t = typeof e == "string" ? e : String(e ?? "");
 	return j(t) ?? L(t, null) ?? v(t, null);
-}, od = (e) => typeof e == "object" && e && "$t" in e ? e : ad(e), sd = (e) => Array.isArray(e) ? e.map(String) : e instanceof Set ? [...e].map(String) : e == null || e === "" ? [] : [String(e)], cd = (e, t) => t.includes(":") ? t : `${e}:${t}`, q = (e) => e.includes(":") ? e.split(":").at(-1) : e, ld = (e) => Ki("traits", K().traits ?? {})[e] ?? ad(rd()?.traitLabel?.(e) ?? e), ud = (e, t) => ad(String(rd()?.keyLabel?.(cd(e, t), { trait: e }) ?? t));
+}, od = (e) => typeof e == "object" && e && "$t" in e ? e : ad(e), sd = (e) => Array.isArray(e) ? e.map(String) : e instanceof Set ? [...e].map(String) : e == null || e === "" ? [] : [String(e)], cd = (e, t) => t.includes(":") ? t : `${e}:${t}`, J = (e) => e.includes(":") ? e.split(":").at(-1) : e, ld = (e) => R("traits", q().traits ?? {})[e] ?? ad(rd()?.traitLabel?.(e) ?? e), ud = (e, t) => ad(String(rd()?.keyLabel?.(cd(e, t), { trait: e }) ?? t));
 function dd(e, t) {
 	return {
 		raw: nd.foundry.utils.getProperty(e._source, t) ?? {},
@@ -7802,10 +7819,10 @@ var gd = (e, t) => ({
 }), _d = (e, t) => !!t && e.some((e) => T(e, t));
 function vd(e, t) {
 	let n = e.items?.get?.(t.itemId);
-	return n ? s("{0}-{1}", j(`TYPES.Item.${n.type}`) ?? ad(String(n.type ?? "")), R(n, []).name) : s("成长");
+	return n ? s("{0}-{1}", j(`TYPES.Item.${n.type}`) ?? ad(String(n.type ?? "")), z(n, []).name) : s("成长");
 }
 function yd(e, t, n, r, i, a, o, c, l, u) {
-	let d = hd(c, t, q(n)), f = d.find((e) => !_d(l, gd(e.level, e.key))) ?? d[0], p = f ? gd(f.level, n) : void 0, m = l.find((e) => !e.effect && !!e.part && (e.part === n || e.part.startsWith(`${t}:`) && e.part.split(":").at(-1) === q(n))), g = a.has(cd(t, "ALL")) || md(o, n).some((e) => a.has(e)), _ = !g && !a.has(n) && (_d(l, p) || !!m), v = !!f || !!m, y = u.get(q(n));
+	let d = hd(c, t, J(n)), f = d.find((e) => !_d(l, gd(e.level, e.key))) ?? d[0], p = f ? gd(f.level, n) : void 0, m = l.find((e) => !e.effect && !!e.part && (e.part === n || e.part.startsWith(`${t}:`) && e.part.split(":").at(-1) === J(n))), g = a.has(cd(t, "ALL")) || md(o, n).some((e) => a.has(e)), _ = !g && !a.has(n) && (_d(l, p) || !!m), v = !!f || !!m, y = u.get(J(n));
 	return {
 		key: n,
 		label: y ? h(String(r?.label ?? n), y, !0) : od(r?.label ?? n),
@@ -7816,7 +7833,7 @@ function yd(e, t, n, r, i, a, o, c, l, u) {
 		covered: g,
 		takenDown: _,
 		automatic: v,
-		...K().damageTypes?.[q(n)]?.isPhysical ? { physical: !0 } : {},
+		...q().damageTypes?.[J(n)]?.isPhysical ? { physical: !0 } : {},
 		...f ? {
 			source: vd(e, f.level),
 			...f.key.author ? { author: f.key.author } : y ? { author: y } : {},
@@ -7868,7 +7885,7 @@ function xd(e, t, n, r) {
 		let t = cd(e, String(r));
 		if (n.includes(t)) i.add(t);
 		else {
-			let e = n.find((e) => e.split(":").at(-1) === q(String(r)));
+			let e = n.find((e) => e.split(":").at(-1) === J(String(r)));
 			if (!e) throw Error(`没有这个特质选项：${r}`);
 			i.add(e);
 		}
@@ -7876,7 +7893,7 @@ function xd(e, t, n, r) {
 	for (let e of [...i]) md(r, e).some((e) => i.has(e)) && i.delete(e);
 	return {
 		chosen: [...i],
-		leaves: [...new Set([...i].map(q))]
+		leaves: [...new Set([...i].map(J))]
 	};
 }
 var Sd = (e, t, n) => Object.fromEntries(Object.keys(t ?? {}).filter((e) => !n(e)).map((t) => [`${e}.-=${t}`, null]));
@@ -7894,7 +7911,7 @@ function wd(e, t) {
 	return {
 		traitChoices: (n, r, i = []) => e([], async () => {
 			let e = t(n);
-			if (!K().traits?.[r]) throw Error(`官方没有这种特质：${r}`);
+			if (!q().traits?.[r]) throw Error(`官方没有这种特质：${r}`);
 			let a = await xs(e), o = await Hr().catch((e) => (console.warn("[trpg-assistant] 基础物品编号没读出来，特质名先按官方原文显示", e), /* @__PURE__ */ new Map())), { tree: s, all: c, parents: l } = await fd(r), u = pd(e, r, c), d = [], f = (t, n, s) => {
 				let c = yd(e, r, t, n, s, u, l, a, i, o);
 				return d.push(c), c;
@@ -7940,22 +7957,22 @@ function wd(e, t) {
 				});
 			} else m.push(f(e, t, 0));
 			h();
-			let { raw: g, state: _, amountsView: v } = bd(e, r, u), y = id.has(r) ? Object.entries(K().itemProperties ?? {}).filter(([, e]) => e?.isPhysical).map(([e, t]) => ({
+			let { raw: g, state: _, amountsView: v } = bd(e, r, u), y = id.has(r) ? Object.entries(q().itemProperties ?? {}).filter(([, e]) => e?.isPhysical).map(([e, t]) => ({
 				key: e,
 				label: ad(t.label ?? e)
-			})) : [], b = Object.entries(K().communicationTypes ?? {}).map(([e, t]) => {
+			})) : [], b = Object.entries(q().communicationTypes ?? {}).map(([e, t]) => {
 				let n = g?.communication?.[e];
 				return {
 					key: e,
 					label: ad(t?.label ?? e),
 					value: Number(n?.value ?? 0) || null,
 					units: String(n?.units ?? ""),
-					unitsOptions: Object.entries(K().movementUnits ?? {}).map(([e, t]) => ({
+					unitsOptions: Object.entries(q().movementUnits ?? {}).map(([e, t]) => ({
 						value: e,
 						label: ad(t?.label ?? e)
 					}))
 				};
-			}), x = r === "dm" ? U("DND5E.DamageModification.Hint") ?? void 0 : void 0, S = id.has(r) ? U(r === "dm" ? "DND5E.DamageModification.BypassHint" : "DND5E.DAMAGE.PhysicalBypass.Hint") ?? void 0 : void 0;
+			}), x = r === "dm" ? W("DND5E.DamageModification.Hint") ?? void 0 : void 0, S = id.has(r) ? W(r === "dm" ? "DND5E.DamageModification.BypassHint" : "DND5E.DAMAGE.PhysicalBypass.Hint") ?? void 0 : void 0;
 			return {
 				trait: r,
 				path: String(rd().actorKeyPath(r)),
@@ -7975,7 +7992,7 @@ function wd(e, t) {
 		}),
 		traitRemove: (n, r, i) => e([], async () => {
 			let e = t(n);
-			if (!K().traits?.[r]) throw Error(`官方没有这种特质：${r}`);
+			if (!q().traits?.[r]) throw Error(`官方没有这种特质：${r}`);
 			let a = String(rd().actorKeyPath(r)), { raw: o } = dd(e, a), s = JSON.parse(JSON.stringify(o ?? {})), c = i.startsWith(`${r}:`) ? i.slice(r.length + 1) : i;
 			if (c.startsWith("custom:")) {
 				let e = c.slice(7);
@@ -7984,11 +8001,11 @@ function wd(e, t) {
 				let e = c.slice(14);
 				s.communication && delete s.communication[e];
 			} else {
-				let e = q(c);
+				let e = J(c);
 				r === "tool" ? delete s[e] : r === "dm" ? delete s.amount?.[e] : s.value = sd(o?.value).filter((t) => t !== e);
 			}
 			await e.update({ [a]: s });
-			let l = c.startsWith("communication:") ? { [`${a}.communication.-=${c.slice(14)}`]: null } : c.startsWith("custom:") ? {} : r === "tool" ? { [`${a}.-=${q(c)}`]: null } : r === "dm" ? { [`${a}.amount.-=${q(c)}`]: null } : {};
+			let l = c.startsWith("communication:") ? { [`${a}.communication.-=${c.slice(14)}`]: null } : c.startsWith("custom:") ? {} : r === "tool" ? { [`${a}.-=${J(c)}`]: null } : r === "dm" ? { [`${a}.amount.-=${J(c)}`]: null } : {};
 			return Object.keys(l).length && await e.update(l), {
 				trait: r,
 				id: i
@@ -7996,12 +8013,12 @@ function wd(e, t) {
 		}),
 		traitApply: (n, r, i) => e([], async () => {
 			let e = t(n);
-			if (!K().traits?.[r]) throw Error(`官方没有这种特质：${r}`);
+			if (!q().traits?.[r]) throw Error(`官方没有这种特质：${r}`);
 			let { all: a, parents: o } = await fd(r), { chosen: s, leaves: c } = xd(r, i, a, o), { raw: l } = dd(e, String(rd().actorKeyPath(r))), u = JSON.parse(JSON.stringify(l ?? {}));
 			if (r === "tool") {
 				let t = (e) => a.some((t) => (o.get(t) ?? []).includes(e)), n = [...new Set(s.flatMap((e) => {
 					let n = a.filter((n) => !t(n) && md(o, n).includes(e));
-					return n.length ? n.map(q) : [q(e)];
+					return n.length ? n.map(J) : [J(e)];
 				}))], i = JSON.parse(JSON.stringify(nd.foundry.utils.getProperty(e._source, "system.tools") ?? {})), c = Sd("system.tools", i, (e) => n.includes(e));
 				for (let e of n) c[`system.tools.${e}`] = {
 					...i[e] ?? {},
@@ -8017,11 +8034,11 @@ function wd(e, t) {
 				for (let [e, n] of Object.entries(i.amounts ?? {})) {
 					if (!String(n).trim()) continue;
 					let i = cd(r, e);
-					if (!a.includes(i) && !a.some((t) => t.split(":").at(-1) === q(e))) throw Error(`没有这种伤害类型：${e}`);
-					Cd(String(n)), t[q(e)] = String(n).trim();
+					if (!a.includes(i) && !a.some((t) => t.split(":").at(-1) === J(e))) throw Error(`没有这种伤害类型：${e}`);
+					Cd(String(n)), t[J(e)] = String(n).trim();
 				}
 				let n = (i.bypasses ?? []).filter((e) => {
-					if (!K().itemProperties?.[e]?.isPhysical) throw Error(`没有这种武器属性：${e}`);
+					if (!q().itemProperties?.[e]?.isPhysical) throw Error(`没有这种武器属性：${e}`);
 					return !0;
 				});
 				u.amount = t, u.bypasses = n;
@@ -8035,16 +8052,16 @@ function wd(e, t) {
 				};
 			}
 			if (u.value = c, ("custom" in (l ?? {}) || r !== "languages") && (u.custom = String(i.custom ?? "")), id.has(r) && (u.bypasses = (i.bypasses ?? []).filter((e) => {
-				if (!K().itemProperties?.[e]?.isPhysical) throw Error(`没有这种武器属性：${e}`);
+				if (!q().itemProperties?.[e]?.isPhysical) throw Error(`没有这种武器属性：${e}`);
 				return !0;
 			})), r === "languages") {
 				let e = {};
 				for (let [t, n] of Object.entries(i.communication ?? {})) {
-					if (!K().communicationTypes?.[t]) throw Error(`没有这种交流方式：${t}`);
+					if (!q().communicationTypes?.[t]) throw Error(`没有这种交流方式：${t}`);
 					let r = Number(n?.value ?? 0);
 					if (!Number.isFinite(r) || r <= 0) continue;
-					let i = String(n?.units || nd.dnd5e?.utils?.defaultUnits?.("length") || Object.keys(K().movementUnits ?? {})[0] || "");
-					if (!K().movementUnits?.[i]) throw Error(`没有这种距离单位：${i}`);
+					let i = String(n?.units || nd.dnd5e?.utils?.defaultUnits?.("length") || Object.keys(q().movementUnits ?? {})[0] || "");
+					if (!q().movementUnits?.[i]) throw Error(`没有这种距离单位：${i}`);
 					e[t] = {
 						value: Math.round(r),
 						units: i
@@ -8089,7 +8106,7 @@ var Td = globalThis, Ed = [
 	return t === "classFeature" || t === "subclassFeature" ? "class" : Ad(e);
 }, Nd = (e, t) => !!e && !!t && e.ref === t.ref && (e.advancement ?? "") === (t.advancement ?? "") && (e.level ?? -1) === (t.level ?? -1) && (e.part ?? "") === (t.part ?? "") && (e.effect ?? "") === (t.effect ?? "") && (e.change ?? -1) === (t.change ?? -1), Pd = (e, t) => !!t && e.some((e) => Nd(e, t)), Fd = () => Ed.reduce((e, t) => (e[t] = [], e), {}), Id = (e) => Number.isFinite(Number(e)) ? Number(e) : 0, Ld = (e, t) => w(e).filter((e) => e.type === "AbilityScoreImprovement").flatMap((e) => x(e.adv, e.level).amounts).filter((e) => e.key === t).reduce((e, t) => e + Id(t.value), 0);
 function Rd(e, t, n = []) {
-	let r = Od(e), i = Object.fromEntries(r.map((e) => [e, Fd()])), a = [], o = (e) => e ? R(e, t).name : null, s = (e, t) => {
+	let r = Od(e), i = Object.fromEntries(r.map((e) => [e, Fd()])), a = [], o = (e) => e ? z(e, t).name : null, s = (e, t) => {
 		let n = i[e];
 		n?.[t.column] && n[t.column].push(t);
 	};
@@ -9406,7 +9423,7 @@ function tp(e, t) {
 		let m = f().map((e) => ({
 			_id: e.id,
 			name: e.name,
-			label: R(e, [r]).name,
+			label: z(e, [r]).name,
 			type: e.type,
 			typeLabel: j(String($f.CONFIG.Item.typeLabels?.[e.type] ?? "")),
 			flags: { plutonium: e.flags?.plutonium ?? null }
@@ -9484,35 +9501,35 @@ function ap() {
 		actorToMarkdown: t.actorToMarkdown
 	})), ip;
 }
-var J = (e) => np.game.i18n.has(e) ? np.game.i18n.localize(e) : "", op = (e, t) => `- **${e}:** ${t}`;
-function sp(e, t) {
+var op = (e) => np.game.i18n.has(e) ? np.game.i18n.localize(e) : "", sp = (e, t) => `- **${e}:** ${t}`;
+function cp(e, t) {
 	let n = [];
 	if (e.type === "character") {
 		let r = e.system?.details?.xp;
-		r && Number.isFinite(Number(r.value)) && n.push(op(J("DND5E.ExperiencePoints.Label"), r.max ? `${r.value}/${r.max}` : r.value)), t.hitDice && n.push(op(J("DND5E.HitDice"), t.hitDice)), n.push(op(J("DND5E.DeathSave"), `${J("DND5E.DeathSaveSuccesses")} ${t.deathSaves.success} · ${J("DND5E.DeathSaveFailures")} ${t.deathSaves.failure}`)), n.push(op(J("DND5E.Inspiration"), t.inspiration ? "●" : "○"));
+		r && Number.isFinite(Number(r.value)) && n.push(sp(op("DND5E.ExperiencePoints.Label"), r.max ? `${r.value}/${r.max}` : r.value)), t.hitDice && n.push(sp(op("DND5E.HitDice"), t.hitDice)), n.push(sp(op("DND5E.DeathSave"), `${op("DND5E.DeathSaveSuccesses")} ${t.deathSaves.success} · ${op("DND5E.DeathSaveFailures")} ${t.deathSaves.failure}`)), n.push(sp(op("DND5E.Inspiration"), t.inspiration ? "●" : "○"));
 	}
 	return n;
 }
-var cp = [
+var lp = [
 	["appearance", "DND5E.Appearance"],
 	["trait", "DND5E.PersonalityTraits"],
 	["ideal", "DND5E.Ideals"],
 	["bond", "DND5E.Bonds"],
 	["flaw", "DND5E.Flaws"]
 ];
-function lp(e) {
+function up(e) {
 	let t = e.system?.details ?? {};
-	return cp.flatMap(([e, n]) => {
+	return lp.flatMap(([e, n]) => {
 		let r = typeof t[e] == "string" ? t[e].trim() : "";
 		return r ? [
-			`### ${J(n)}`,
+			`### ${op(n)}`,
 			r,
 			""
 		] : [];
 	});
 }
-function up(e, t) {
-	let n = new Map(t.map((e) => [J(e), e]).filter(([e]) => e)), r = e.replace(/\n---\n\*[^\n]*\*\s*$/, "\n").split(/^## /m), i = [], a = [];
+function dp(e, t) {
+	let n = new Map(t.map((e) => [op(e), e]).filter(([e]) => e)), r = e.replace(/\n---\n\*[^\n]*\*\s*$/, "\n").split(/^## /m), i = [], a = [];
 	for (let e of r.slice(1)) {
 		let r = e.slice(0, e.indexOf("\n") < 0 ? e.length : e.indexOf("\n")).trim(), o = n.get(r), s = `## ${e}`.trim(), c = o ? i.find((e) => e.key === o) : null;
 		c ? c.text += `\n\n${s}` : o ? i.push({
@@ -9529,14 +9546,14 @@ function up(e, t) {
 		unknown: a
 	};
 }
-function dp(e, t) {
+function fp(e, t) {
 	return {
 		aiNames: (n, r = []) => e([], async () => {
 			let e = t(n), i = lo([...e.allApplicableEffects()]);
 			return {
 				items: [...e.items].map((e) => ({
 					id: e.id,
-					name: R(e, r).name
+					name: z(e, r).name
 				})),
 				conditions: i.filter(({ kind: e }) => e !== "effect").map(({ effect: e }) => ao(e)),
 				effects: i.filter(({ kind: e }) => e === "effect").map(({ effect: e }) => ao(e))
@@ -9546,20 +9563,20 @@ function dp(e, t) {
 			let { keys: e, head: o, bio: s } = i, c = a, l = t(n), u = [...l.items].map((e) => ({
 				...e.toObject(),
 				name: r[e.id] ?? e.name
-			})), d = l.clone({ items: u }, { keepId: !0 }), { extractActorData: f, actorToMarkdown: p } = await ap(), m = await f(d), { head: h, sections: g, unknown: _ } = up(p(m), e), v = sp(d, m), y = g.find((e) => e.key === o);
+			})), d = l.clone({ items: u }, { keepId: !0 }), { extractActorData: f, actorToMarkdown: p } = await ap(), m = await f(d), { head: h, sections: g, unknown: _ } = dp(p(m), e), v = cp(d, m), y = g.find((e) => e.key === o);
 			y && v.length && (y.text += `\n${v.join("\n")}`);
-			let b = lp(d);
+			let b = up(d);
 			if (b.length) {
 				let e = g.find((e) => e.key === s);
 				e ? e.text += `\n\n${b.join("\n").trim()}` : g.push({
 					key: s,
-					text: `## ${J(s)}\n${b.join("\n").trim()}`
+					text: `## ${op(s)}\n${b.join("\n").trim()}`
 				});
 			}
 			let x = [
-				...c.conditions.length ? [op(J("DND5E.Conditions"), c.conditions.join("、"))] : [],
-				...c.effects.length ? [op(J("DOCUMENT.ActiveEffects"), c.effects.join("、"))] : [],
-				...Number(d.system?.attributes?.exhaustion) > 0 ? [op(J("DND5E.Exhaustion"), d.system.attributes.exhaustion)] : []
+				...c.conditions.length ? [sp(op("DND5E.Conditions"), c.conditions.join("、"))] : [],
+				...c.effects.length ? [sp(op("DOCUMENT.ActiveEffects"), c.effects.join("、"))] : [],
+				...Number(d.system?.attributes?.exhaustion) > 0 ? [sp(op("DND5E.Exhaustion"), d.system.attributes.exhaustion)] : []
 			];
 			return x.length && g.push({
 				key: i.status,
@@ -9574,11 +9591,11 @@ function dp(e, t) {
 	};
 }
 // src/rules/kernel/frame/commands-map.ts
-var Y = globalThis, fp = /(^|\/)puck$/;
-function pp() {
+var Y = globalThis, pp = /(^|\/)puck$/;
+function mp() {
 	return Y.CONFIG.Scene.documentClass;
 }
-async function mp(e) {
+async function hp(e) {
 	let t = Y.foundry.applications.apps.FilePicker.implementation, n = {
 		browse: t.browse,
 		upload: t.upload,
@@ -9586,7 +9603,7 @@ async function mp(e) {
 	}, r = /* @__PURE__ */ new Map(), i = /* @__PURE__ */ new Set(), a = (e) => String(e ?? "").replace(/^\/+|\/+$/g, "");
 	t.browse = async (e, t) => {
 		let n = a(t);
-		if (e !== "data" || !fp.test(n)) throw Error("这个小窗没有文件服务器（只收作者图钉图片）");
+		if (e !== "data" || !pp.test(n)) throw Error("这个小窗没有文件服务器（只收作者图钉图片）");
 		if (!i.has(n)) throw Error(`Directory ${n} does not exist`);
 		return {
 			target: n,
@@ -9599,7 +9616,7 @@ async function mp(e) {
 		return i.add(n), { path: n };
 	}, t.upload = async (e, t, n) => {
 		let i = a(t);
-		if (e !== "data" || !fp.test(i)) throw Error("这个小窗只收作者图钉图片");
+		if (e !== "data" || !pp.test(i)) throw Error("这个小窗只收作者图钉图片");
 		let o = `${i}/${n.name}`;
 		return r.set(o, n), {
 			status: "success",
@@ -9612,7 +9629,7 @@ async function mp(e) {
 		Object.assign(t, n);
 	}
 }
-function hp() {
+function gp() {
 	return {
 		mapCorpus: async (e) => {
 			let t = N;
@@ -9682,7 +9699,7 @@ function hp() {
 				journal: new Set(Y.game.journal.keys()),
 				folders: new Set(Y.game.folders.keys())
 			};
-			return mp(async (o) => {
+			return hp(async (o) => {
 				await t.NoteImageCreator.pBuildCache();
 				try {
 					let s = new (e.prop === "book" ? t.ImporterBook : t.ImporterAdventure)();
@@ -9779,7 +9796,7 @@ function hp() {
 			});
 		},
 		mapScene: async (e) => {
-			let t = pp(), n = Y.CONFIG.RegionBehavior?.dataModels, r = e.kind === "create" ? a(structuredClone(e.data), (e) => !n || e in n) : null, i = new t(structuredClone(r?.data ?? e.data)), o = r ? [...r.losses, ...g(r.data, i.toObject())] : [];
+			let t = mp(), n = Y.CONFIG.RegionBehavior?.dataModels, r = e.kind === "create" ? a(structuredClone(e.data), (e) => !n || e in n) : null, i = new t(structuredClone(r?.data ?? e.data)), o = r ? [...r.losses, ...g(r.data, i.toObject())] : [];
 			if (e.kind === "create" && (e.floors || e.lightCells)) {
 				let n = i.toObject(), r = Number(n.grid?.distance) || 1, a = 4 * r;
 				e.floors && (n.levels = n.levels.map((t, n) => e.floors[n] === void 0 ? t : {
@@ -9852,8 +9869,8 @@ function hp() {
 	};
 }
 // src/rules/kernel/frame/derived-sync.ts
-var gp = globalThis;
-function _p(e) {
+var _p = globalThis;
+function vp(e) {
 	let t = /* @__PURE__ */ new Set();
 	for (let n of e) {
 		let e = n.parentUuid ? /^Actor\.([^.]+)/.exec(n.parentUuid)?.[1] : void 0;
@@ -9861,16 +9878,16 @@ function _p(e) {
 	}
 	return [...t];
 }
-async function vp(e) {
-	let t = gp.dnd5e?.documents?.ActiveEffect5e?.ID?.BLOODIED;
-	if (t) for (let n of _p(e)) {
-		let e = gp.game.actors.get(n), r = e?.system?.attributes?.hp;
+async function yp(e) {
+	let t = _p.dnd5e?.documents?.ActiveEffect5e?.ID?.BLOODIED;
+	if (t) for (let n of vp(e)) {
+		let e = _p.game.actors.get(n), r = e?.system?.attributes?.hp;
 		e?.updateBloodied && r?.effectiveMax && e.effects.get(t) && (r.pct === 100 || r.pct > r.bloodied) && await e.updateBloodied();
 	}
 }
 // src/rules/kernel/frame/rest-rows.ts
-var yp = globalThis, bp = "system.hd.spent", xp = "system.attributes.hd.spent";
-function Sp(e) {
+var bp = globalThis, xp = "system.hd.spent", Sp = "system.attributes.hd.spent";
+function Cp(e) {
 	let t = e.system.attributes.hd;
 	return t ? e.system.isNPC ? t.max > 0 ? [{
 		id: "body",
@@ -9884,11 +9901,11 @@ function Sp(e) {
 		value: e.system.hd.value
 	})) : [];
 }
-function Cp(e, t) {
-	let n = /* @__PURE__ */ new Map(), r = /* @__PURE__ */ new Map(), i = (e) => t.skip.includes(e), a = (e, t) => yp.foundry.utils.getProperty(e, t);
+function wp(e, t) {
+	let n = /* @__PURE__ */ new Map(), r = /* @__PURE__ */ new Map(), i = (e) => t.skip.includes(e), a = (e, t) => bp.foundry.utils.getProperty(e, t);
 	function o(e, o, s) {
 		let c = {};
-		for (let [l, u] of Object.entries(yp.foundry.utils.flattenObject(o ?? {}))) {
+		for (let [l, u] of Object.entries(bp.foundry.utils.flattenObject(o ?? {}))) {
 			if (l === "_id") {
 				c[l] = u;
 				continue;
@@ -9899,7 +9916,7 @@ function Cp(e, t) {
 				i(o) || (c[l] = u);
 				continue;
 			}
-			let f = /^system\.activities\.([^.]+)\.uses\.spent$/.exec(l)?.[1], p = /^system\.spells\.([^.]+)\.value$/.exec(l)?.[1], m = /^system\.resources\.([^.]+)\.(?:value|spent)$/.exec(l)?.[1], h = l === bp || l === xp, g = l === "system.uses.spent" || !!f, _ = h ? "dice" : g ? "uses" : p ? "slots" : m ? "resource" : l.startsWith("system.attributes.hp.") ? "health" : "status", v = h || g || l.endsWith(".spent") ? Number(a(e, l.replace(/\.spent$/, ".max"))) : p || m ? Number(a(e, l.replace(/\.value$/, ".max"))) : NaN, y = l.endsWith(".spent") && Number.isFinite(v), b = (e) => y ? v - e : e, x = b(Number(d ?? 0)), S = b(u), ee = n.get(o), te = (p || m || g) && Number.isFinite(v), C = t.targets[o], w = i(o) ? ee?.before ?? x : te && Number.isFinite(C) ? Math.max(0, Math.min(v, Math.trunc(C))) : S;
+			let f = /^system\.activities\.([^.]+)\.uses\.spent$/.exec(l)?.[1], p = /^system\.spells\.([^.]+)\.value$/.exec(l)?.[1], m = /^system\.resources\.([^.]+)\.(?:value|spent)$/.exec(l)?.[1], h = l === xp || l === Sp, g = l === "system.uses.spent" || !!f, _ = h ? "dice" : g ? "uses" : p ? "slots" : m ? "resource" : l.startsWith("system.attributes.hp.") ? "health" : "status", v = h || g || l.endsWith(".spent") ? Number(a(e, l.replace(/\.spent$/, ".max"))) : p || m ? Number(a(e, l.replace(/\.value$/, ".max"))) : NaN, y = l.endsWith(".spent") && Number.isFinite(v), b = (e) => y ? v - e : e, x = b(Number(d ?? 0)), S = b(u), ee = n.get(o), te = (p || m || g) && Number.isFinite(v), C = t.targets[o], w = i(o) ? ee?.before ?? x : te && Number.isFinite(C) ? Math.max(0, Math.min(v, Math.trunc(C))) : S;
 			if ((ee || x !== S) && n.set(o, {
 				key: o,
 				kind: _,
@@ -9938,25 +9955,25 @@ function Cp(e, t) {
 	}
 	function c(r) {
 		let a = r.item ?? [], c = r.actor ?? {}, l = a.flatMap((e) => {
-			let t = yp.foundry.utils.flattenObject(e)[bp];
+			let t = bp.foundry.utils.flattenObject(e)[xp];
 			return typeof t == "number" ? [{
 				id: e._id,
 				spent: t
 			}] : [];
 		});
-		typeof yp.foundry.utils.flattenObject(c)[xp] == "number" && l.push({
+		typeof bp.foundry.utils.flattenObject(c)[Sp] == "number" && l.push({
 			id: "body",
-			spent: yp.foundry.utils.flattenObject(c)[xp]
+			spent: bp.foundry.utils.flattenObject(c)[Sp]
 		});
-		let u = new Map(Sp(e).map((e) => [e.id, e.max - e.value])), d = l.reduce((e, t) => e + Math.max(0, (u.get(t.id) ?? 0) - t.spent), 0);
+		let u = new Map(Cp(e).map((e) => [e.id, e.max - e.value])), d = l.reduce((e, t) => e + Math.max(0, (u.get(t.id) ?? 0) - t.spent), 0);
 		if (t.returns && t.kind === "long") {
 			let e = d;
 			for (let [n, r] of u) {
 				let i = Math.min(e, r, Math.max(0, Math.trunc(t.returns[n] ?? 0)));
-				if (e -= i, n === "body") c[xp] = r - i;
+				if (e -= i, n === "body") c[Sp] = r - i;
 				else {
 					let e = a.find((e) => e._id === n);
-					e || (e = { _id: n }, a.push(e)), e.system?.hd && delete e.system.hd.spent, e[bp] = r - i;
+					e || (e = { _id: n }, a.push(e)), e.system?.hd && delete e.system.hd.spent, e[xp] = r - i;
 				}
 			}
 		}
@@ -9995,30 +10012,30 @@ function Cp(e, t) {
 	};
 }
 // src/rules/kernel/frame/commands-rest.ts
-var wp = globalThis, Tp = [
+var Tp = globalThis, Ep = [
 	"dawn",
 	"dusk",
 	"day"
-], Ep = (e, t = 0) => Number.isFinite(e) ? Number(e) : t, Dp = (e, t = 0) => Math.max(0, Math.trunc(Ep(e, t))), Op = (e) => e.system.attributes.hp, kp = (e) => wp.CONFIG.DND5E.restTypes[e], Ap = (e) => Array.from(e.system.activities ?? []), jp = () => wp.CONFIG.DND5E.spellPreparationStates, Mp = /* @__PURE__ */ new Map([["arcane-recovery", {
+], Dp = (e, t = 0) => Number.isFinite(e) ? Number(e) : t, Op = (e, t = 0) => Math.max(0, Math.trunc(Dp(e, t))), kp = (e) => e.system.attributes.hp, Ap = (e) => Tp.CONFIG.DND5E.restTypes[e], jp = (e) => Array.from(e.system.activities ?? []), Mp = () => Tp.CONFIG.DND5E.spellPreparationStates, Np = /* @__PURE__ */ new Map([["arcane-recovery", {
 	source: "wizard",
 	ceiling: 5
 }], ["natural-recovery", {
 	source: "druid",
 	ceiling: 5
 }]]);
-function Np(e, t) {
-	let n = Mp.get(t.system.identifier);
+function Pp(e, t) {
+	let n = Np.get(t.system.identifier);
 	if (!n) return null;
 	let r = e.classes?.[n.source];
 	if (!r) return null;
-	let i = Dp(r.system.levels);
+	let i = Op(r.system.levels);
 	return i ? {
-		budget: wp.dnd5e.utils.simplifyBonus("ceil(@level/2)", { level: i }),
+		budget: Tp.dnd5e.utils.simplifyBonus("ceil(@level/2)", { level: i }),
 		ceiling: n.ceiling
 	} : null;
 }
-function Pp(e) {
-	let t = [...e.items].filter((e) => ["class", "subclass"].includes(e.type) && Number(e.system.spellcasting?.preparation?.max) > 0), n = jp();
+function Fp(e) {
+	let t = [...e.items].filter((e) => ["class", "subclass"].includes(e.type) && Number(e.system.spellcasting?.preparation?.max) > 0), n = Mp();
 	return t.flatMap((t) => {
 		let r = t.type === "class" ? t.system.identifier : t.system.classIdentifier, i = [...e.items].filter((e) => e.type === "spell" && e.system.level > 0 && e.system.canPrepare && e.system.classIdentifier === r).map((e) => ({
 			id: e.id,
@@ -10036,10 +10053,10 @@ function Pp(e) {
 		}];
 	});
 }
-function Fp(e, t) {
-	let n = kp(t).activationPeriods ?? [], r = Object.values(e.system.spells ?? {}).some((e) => e.type === "spell" && e.max > e.value);
+function Ip(e, t) {
+	let n = Ap(t).activationPeriods ?? [], r = Object.values(e.system.spells ?? {}).some((e) => e.type === "spell" && e.max > e.value);
 	return [...e.items].filter((e) => !e.isHidden && !e.getFlag("dnd5e", "cachedFor")).flatMap((i) => {
-		let a = t === "short" && r ? Np(e, i) : null;
+		let a = t === "short" && r ? Pp(e, i) : null;
 		return a && i.system.uses?.max && i.system.uses.value > 0 ? [{
 			id: `${i.id}:slots`,
 			itemId: i.id,
@@ -10047,7 +10064,7 @@ function Fp(e, t) {
 			manual: !1,
 			description: "",
 			...a
-		}] : Ap(i).filter((e) => n.includes(e.activation?.type) && e.canUse).map((e) => ({
+		}] : jp(i).filter((e) => n.includes(e.activation?.type) && e.canUse).map((e) => ({
 			id: `${i.id}:${e.id}`,
 			itemId: i.id,
 			activityId: e.id,
@@ -10056,15 +10073,15 @@ function Fp(e, t) {
 		}));
 	});
 }
-function Ip(e, t) {
-	for (let n of [e.system.uses, ...Ap(e).map((e) => e.uses)]) if (n?.max) for (let e of n.recovery ?? []) Tp.includes(e.period) && (e.type === "loseAll" ? n.spent < n.max : n.spent > 0) && t.add(e.period);
+function Lp(e, t) {
+	for (let n of [e.system.uses, ...jp(e).map((e) => e.uses)]) if (n?.max) for (let e of n.recovery ?? []) Ep.includes(e.period) && (e.type === "loseAll" ? n.spent < n.max : n.spent > 0) && t.add(e.period);
 }
-function Lp(e) {
+function Rp(e) {
 	let t = {}, n = {}, r = {};
 	for (let t of e.effects ?? []) r[`actor:${t.id}`] = ao(t);
 	for (let i of e.items ?? []) {
 		t[String(i.id)] = String(i.name ?? "");
-		for (let e of Ap(i)) n[`${i.id}:${e.id}`] = String(e.name ?? "");
+		for (let e of jp(i)) n[`${i.id}:${e.id}`] = String(e.name ?? "");
 		for (let e of i.effects ?? []) r[`${i.id}:${e.id}`] = ao(e);
 	}
 	return {
@@ -10074,23 +10091,23 @@ function Lp(e) {
 		slots: ho(e)
 	};
 }
-function Rp(e, t) {
+function zp(e, t) {
 	let n = /* @__PURE__ */ new Set();
-	for (let t of e.items) t.isHidden || Ip(t, n);
-	let r = kp(t);
+	for (let t of e.items) t.isHidden || Lp(t, n);
+	let r = Ap(t);
 	return {
-		duration: r.duration[wp.game.settings.get("dnd5e", "restVariant")] ?? r.duration.normal,
-		pools: Sp(e),
+		duration: r.duration[Tp.game.settings.get("dnd5e", "restVariant")] ?? r.duration.normal,
+		pools: Cp(e),
 		periods: [...n],
-		actions: Fp(e, t),
-		casters: t === "long" ? Pp(e) : [],
-		meta: Lp(e)
+		actions: Ip(e, t),
+		casters: t === "long" ? Fp(e) : [],
+		meta: Rp(e)
 	};
 }
-async function zp(e, t) {
+async function Bp(e, t) {
 	if (t.kind !== "long" || !Object.keys(t.prepared).length) return;
-	let n = jp(), r = [], i = /* @__PURE__ */ new Set();
-	for (let a of Pp(e)) {
+	let n = Mp(), r = [], i = /* @__PURE__ */ new Set();
+	for (let a of Fp(e)) {
 		let e = a.spells.filter((e) => !e.always).filter((e) => Object.hasOwn(t.prepared, e.id));
 		if (!e.length) continue;
 		let o = e.reduce((e, n) => e + Number(t.prepared[n.id]) - Number(n.prepared), 0);
@@ -10103,7 +10120,7 @@ async function zp(e, t) {
 	if (i.size !== Object.keys(t.prepared).length) throw Error("有法术已无法准备，请重新选择");
 	r.length && await e.updateEmbeddedDocuments("Item", r);
 }
-async function Bp(e, t, n) {
+async function Vp(e, t, n) {
 	for (let [r, i] of Object.entries(t.actions)) {
 		let t = n.find((e) => e.id === r && !e.manual);
 		if (!t || t.budget === void 0 || t.ceiling === void 0) throw Error("这项休息动作现在无法自动结算");
@@ -10119,14 +10136,14 @@ async function Bp(e, t, n) {
 		s && (await e.update(o), await a.update({ "system.uses.spent": a.system.uses.spent + 1 }));
 	}
 }
-async function Vp(e, t, n, r) {
+async function Hp(e, t, n, r) {
 	if (t.health === "dice") {
-		let i = Sp(e), a = [...i].sort((e, n) => (t.order?.indexOf(e.id) ?? 0) - (t.order?.indexOf(n.id) ?? 0)), o = Dp(t.diceLimit, i.reduce((e, t) => e + t.value, 0));
+		let i = Cp(e), a = [...i].sort((e, n) => (t.order?.indexOf(e.id) ?? 0) - (t.order?.indexOf(n.id) ?? 0)), o = Op(t.diceLimit, i.reduce((e, t) => e + t.value, 0));
 		for (let i of a) {
-			let a = Math.min(i.value, Dp(t.spend?.[i.id], i.value));
+			let a = Math.min(i.value, Op(t.spend?.[i.id], i.value));
 			for (let s = 0; s < a && o > 0; s++, o--) {
-				let a = Op(e);
-				if (a.value >= Math.min(a.effectiveMax, Dp(t.goal, a.effectiveMax))) return;
+				let a = kp(e);
+				if (a.value >= Math.min(a.effectiveMax, Op(t.goal, a.effectiveMax))) return;
 				let o = `health:${i.id}:${s}`, c = await n.group(o, () => qc(e, i.id === "body" ? null : i.id));
 				r.dice.push({
 					id: i.id,
@@ -10145,12 +10162,12 @@ async function Vp(e, t, n, r) {
 	].includes(t.health)) {
 		let r = t.formula?.trim() ?? "";
 		if (t.health === "formula" && (!r || r.length > 180)) throw Error("请填写有效的回血骰式");
-		let i = Op(e), a = t.health === "formula" ? (await n.group(`health:formula:${r}`, () => new wp.CONFIG.Dice.BasicRoll(r, e.getRollData()).evaluate())).total : t.health === "percent" ? i.effectiveMax * Math.min(Dp(t.amount), 100) / 100 : t.amount;
+		let i = kp(e), a = t.health === "formula" ? (await n.group(`health:formula:${r}`, () => new Tp.CONFIG.Dice.BasicRoll(r, e.getRollData()).evaluate())).total : t.health === "percent" ? i.effectiveMax * Math.min(Op(t.amount), 100) / 100 : t.amount;
 		if (!Number.isFinite(a)) throw Error("回血骰式没有得到数值");
-		Dp(a) && await e.applyDamage(-Dp(a));
+		Op(a) && await e.applyDamage(-Op(a));
 	}
 }
-function Hp(e, t, n) {
+function Up(e, t, n) {
 	let r = Object.getOwnPropertyDescriptor(e, t);
 	return Object.defineProperty(e, t, {
 		value: n(e[t]),
@@ -10160,8 +10177,8 @@ function Hp(e, t, n) {
 		r ? Object.defineProperty(e, t, r) : delete e[t];
 	};
 }
-async function Up(e, t, n) {
-	let r = Op(e).value, i = Cp(e, t), a = {
+async function Wp(e, t, n) {
+	let r = kp(e).value, i = wp(e, t), a = {
 		hp: {
 			before: r,
 			after: r,
@@ -10172,11 +10189,11 @@ async function Up(e, t, n) {
 		rows: [],
 		rolls: n.points,
 		changed: !1
-	}, o = Fp(e, t.kind), s = Tp.filter((e) => t.periods.includes(e)), c = [Hp(e, "performBulkUpdate", (t) => (n, r) => t.call(e, r?.isRest ? i.select(n) : n, r))], l, u = wp.Hooks.on("error", (e, t) => {
+	}, o = Ip(e, t.kind), s = Ep.filter((e) => t.periods.includes(e)), c = [Up(e, "performBulkUpdate", (t) => (n, r) => t.call(e, r?.isRest ? i.select(n) : n, r))], l, u = Tp.Hooks.on("error", (e, t) => {
 		e === "UsesField#recoverUses" && (l = t.message);
 	});
 	try {
-		c.push(Hp(wp.dnd5e.dataModels.shared.UsesField, "recoverUses", (t) => async function(r, a) {
+		c.push(Up(Tp.dnd5e.dataModels.shared.UsesField, "recoverUses", (t) => async function(r, a) {
 			let o = this.item ?? this.parent;
 			if (o?.actor !== e) return t.call(this, r, a);
 			let c = new Map([...s.map((e) => [e, 1]), ...r]), l = [...c.keys()].find((e) => this.uses?.recovery?.some((t) => t.period === e));
@@ -10184,8 +10201,8 @@ async function Up(e, t, n) {
 			let u = this.item ? String(this.id) : null, d = u ? `system.activities.${u}.uses.spent` : "system.uses.spent";
 			return i.reasons.set(`i:${o.id}:${d}`, l), n.group(`recovery:${o.id}:${u ?? "item"}:${l}`, () => t.call(this, c, a));
 		}));
-		let u = Op(e).tempmax, d = Op(e).temp;
-		if (t.kind === "long" && t.health !== "full" && !i.skipped("system.attributes.hp.tempmax") && u && await e.update({ "system.attributes.hp.tempmax": 0 }), await Vp(e, t, n, a), t.kind === "short" && await Bp(e, t, o), !await e.initiateRest({
+		let u = kp(e).tempmax, d = kp(e).temp;
+		if (t.kind === "long" && t.health !== "full" && !i.skipped("system.attributes.hp.tempmax") && u && await e.update({ "system.attributes.hp.tempmax": 0 }), await Hp(e, t, n, a), t.kind === "short" && await Vp(e, t, o), !await e.initiateRest({
 			type: t.kind,
 			dialog: !1,
 			chat: !1,
@@ -10198,8 +10215,8 @@ async function Up(e, t, n) {
 			...i.skipped("system.attributes.hp.temp") ? { recoverTemp: !1 } : {}
 		})) throw Error("规则引擎未能完成休息");
 		if (l) throw Error(`无法结算物品恢复公式：${l}`);
-		t.kind === "long" && await zp(e, t);
-		let f = Op(e), p = Math.max(0, f.effectiveMax);
+		t.kind === "long" && await Bp(e, t);
+		let f = kp(e), p = Math.max(0, f.effectiveMax);
 		f.value > p && await e.update({ "system.attributes.hp.value": p });
 		let m = "system.attributes.hp.tempmax";
 		t.kind === "long" && u && !i.rows.has(m) && i.rows.set(m, {
@@ -10220,26 +10237,26 @@ async function Up(e, t, n) {
 			after: f.temp
 		}), a.rows = [...i.rows.values()].filter((e) => e.path !== "system.attributes.hp.value"), a.restored = a.rows.filter((e) => e.kind === "dice").reduce((e, t) => e + Math.max(0, t.after - t.before), 0), a.hp = {
 			before: r,
-			after: Op(e).value,
+			after: kp(e).value,
 			max: p
 		}, a;
 	} finally {
 		for (let e of c.reverse()) e();
-		wp.Hooks.off("error", u);
+		Tp.Hooks.off("error", u);
 	}
 }
-function Wp(e, t) {
+function Gp(e, t) {
 	return {
-		restOptions: (n, r) => e([], async () => Rp(t(n), r)),
+		restOptions: (n, r) => e([], async () => zp(t(n), r)),
 		restPreview: (n, r, i, a) => e([], async () => null, [n], { rest: {
 			points: i,
 			fresh: a,
-			run: (e) => Up(t(n), r, e)
+			run: (e) => Wp(t(n), r, e)
 		} })
 	};
 }
 // src/rules/kernel/frame/rest-rolls.ts
-function Gp(e, t, n) {
+function Kp(e, t, n) {
 	let { CONFIG: r, foundry: i } = globalThis, a = r.Dice, o = i.dice.terms.Die.prototype, s = Object.hasOwn(o, "roll"), c = o.roll, l = a.randomUniform, u = Object.create(null), d = "recovery:other", f = 0, p = null;
 	return o.roll = function(...e) {
 		return f = this.faces, c.apply(this, e);
@@ -10271,13 +10288,13 @@ function Gp(e, t, n) {
 		a.randomUniform = l, s ? o.roll = c : delete o.roll;
 	});
 }
-var Kp = class extends Error {
+var qp = class extends Error {
 	need;
 	constructor(e) {
 		super("KERNEL_NEEDS_DICE"), this.need = e;
 	}
 };
-async function qp(e, t) {
+async function Jp(e, t) {
 	let n = globalThis, r = n.CONFIG.Dice, i = n.foundry.dice.terms.Die.prototype, a = Object.hasOwn(i, "roll"), o = i.roll, s = r.randomUniform, c = Object.create(null), l = "use", u = 0, d = 0, f = null;
 	i.roll = function(...e) {
 		return u = this.faces, o.apply(this, e);
@@ -10287,7 +10304,7 @@ async function qp(e, t) {
 			faces: u,
 			index: n,
 			lane: l
-		}, new Kp(f);
+		}, new qp(f);
 		let r = t[n];
 		if (!Number.isInteger(r) || r < 1 || u && r > u) throw Error(`骰点 ${r} 不是 d${u} 的有效结果`);
 		return c[l] = n + 1, d++, 1 - (r - .5) / (u || 1);
@@ -10311,7 +10328,7 @@ async function qp(e, t) {
 			used: d
 		};
 	} catch (e) {
-		if (e instanceof Kp || f) return {
+		if (e instanceof qp || f) return {
 			used: d,
 			needs: f ?? e.need
 		};
@@ -10321,23 +10338,23 @@ async function qp(e, t) {
 	}
 }
 // src/rules/kernel/frame/commands.ts
-var X = globalThis, Jp = class extends Error {
+var X = globalThis, Yp = class extends Error {
 	request;
 	constructor(e) {
 		super("KERNEL_NEEDS_DICE"), this.request = e;
 	}
-}, Yp = class extends Error {
+}, Xp = class extends Error {
 	where;
 	constructor(e) {
 		super("KERNEL_NEEDS_INPUT"), this.where = e;
 	}
 };
-function Xp(e, t) {
+function Zp(e, t) {
 	let n = X.CONFIG.Dice, r = n.randomUniform, i = X.foundry.dice.terms.Die.prototype, a = Object.hasOwn(i, "roll"), o = i.roll, s = 0, c = 0;
 	i.roll = function(...e) {
 		return c = this.faces, o.apply(this, e);
 	}, n.randomUniform = () => {
-		if (s >= e.length) throw new Jp({
+		if (s >= e.length) throw new Yp({
 			faces: c,
 			index: s
 		});
@@ -10352,18 +10369,18 @@ function Xp(e, t) {
 		value: e,
 		used: s
 	}), (e) => {
-		if (l(), e instanceof Jp) return {
+		if (l(), e instanceof Yp) return {
 			used: s,
 			needs: e.request
 		};
-		if (e instanceof Yp) return {
+		if (e instanceof Xp) return {
 			used: s,
 			input: e.where
 		};
 		throw e;
 	});
 }
-async function Zp(e, t) {
+async function Qp(e, t) {
 	let n = X.game.socket, r = n.emit, i = [];
 	n.emit = function(e, ...t) {
 		if (e === "modifyDocument" || e === "modifyDocumentBatch") {
@@ -10391,16 +10408,16 @@ async function Zp(e, t) {
 		n.emit = r;
 	}
 }
-function Qp(e) {
+function $p(e) {
 	let t = X.foundry.applications.api.ApplicationV2.prototype, n = X.foundry.applications.sidebar?.AbstractSidebarTab, r = t.render;
 	return t.render = function() {
 		if (n && this instanceof n) return Promise.resolve(this);
-		throw new Yp(this.constructor.name);
+		throw new Xp(this.constructor.name);
 	}, e().finally(() => {
 		t.render = r;
 	});
 }
-function $p(e) {
+function em(e) {
 	return e ? {
 		formula: e.formula,
 		total: e.total,
@@ -10416,7 +10433,7 @@ function $p(e) {
 	} : null;
 }
 var Z = (e) => X.game.actors.get(e, { strict: !0 });
-function em(e) {
+function tm(e) {
 	let t = {};
 	for (let n of e) {
 		if (n.action !== "update" || n.type !== "Actor" || n.parentUuid) continue;
@@ -10432,24 +10449,24 @@ function em(e) {
 	}
 	return t;
 }
-var tm = Promise.resolve();
+var nm = Promise.resolve();
 function Q(e, t, n = [], r = {}) {
-	let i = () => nm(e, t, n, r), a = tm.then(() => r.steady ? i() : ye(i));
-	return tm = a.then(() => void 0, () => void 0), a;
+	let i = () => rm(e, t, n, r), a = nm.then(() => r.steady ? i() : ye(i));
+	return nm = a.then(() => void 0, () => void 0), a;
 }
-async function nm(e, t, n, { ui: r = !1, rest: i, lanes: a }) {
+async function rm(e, t, n, { ui: r = !1, rest: i, lanes: a }) {
 	let o, s = [];
 	try {
-		({value: o, changes: s} = await Zp(() => (i ? Qp(() => Gp(i.points, i.fresh, i.run)).then((e) => ({
+		({value: o, changes: s} = await Qp(() => (i ? $p(() => Kp(i.points, i.fresh, i.run)).then((e) => ({
 			value: e,
 			used: 0,
 			needs: void 0,
 			input: void 0
-		})) : a ? Qp(() => qp(a.points, a.run)).then((e) => ({
+		})) : a ? $p(() => Jp(a.points, a.run)).then((e) => ({
 			...e,
 			input: void 0
-		})) : Xp(e, () => r ? t() : Qp(t))).then(async (e) => (await me(), e)), async (e, t) => {
-			!t.needs && !t.input && await vp(e);
+		})) : Zp(e, () => r ? t() : $p(t))).then(async (e) => (await me(), e)), async (e, t) => {
+			!t.needs && !t.input && await yp(e);
 		}));
 	} catch (e) {
 		return {
@@ -10463,7 +10480,7 @@ async function nm(e, t, n, { ui: r = !1, rest: i, lanes: a }) {
 	return {
 		status: o.needs ? "missing" : o.input ? "pending" : l?.kernelStatus ?? (c.length ? "unsupported" : "complete"),
 		result: l ?? null,
-		sources: em(s),
+		sources: tm(s),
 		changes: s,
 		diceUsed: o.used,
 		missing: o.needs ? { dice: o.needs } : o.missing ?? null,
@@ -10471,14 +10488,13 @@ async function nm(e, t, n, { ui: r = !1, rest: i, lanes: a }) {
 		unsupported: c
 	};
 }
-var rm = We(Q, Z), im = Yr(Q, Z), am = oi(Q), om = br(Q, Z), sm = pi(Q, Z), cm = bi(Q), lm = xl(Q, Z, $p), um = Fl(Q, Z, $p), dm = Xu(Q, Z, $p), fm = Zu(Q, Z), pm = Wc(Q, Z), mm = td(Q, Z), hm = wd(Q, Z), gm = zd(Q, Z), _m = Li(Q), vm = _n(Q), ym = tp(Q, Z), bm = dp(Q, Z), xm = { configure: !1 }, Sm = 15e3, Cm = { create: !1 }, wm = {
+var im = We(Q, Z), am = Yr(Q, Z), om = oi(Q), sm = br(Q, Z), cm = pi(Q, Z), lm = bi(Q), um = xl(Q, Z, em), dm = Fl(Q, Z, em), fm = Xu(Q, Z, em), pm = Zu(Q, Z), mm = Wc(Q, Z), hm = td(Q, Z), gm = wd(Q, Z), _m = zd(Q, Z), vm = Li(Q), ym = _n(Q), bm = tp(Q, Z), xm = fp(Q, Z), Sm = { configure: !1 }, Cm = 15e3, wm = { create: !1 }, Tm = {
 	warmImport: () => an(),
-	...ym,
-	...rm,
+	...bm,
+	...im,
 	...b(Q, (e) => X.game.actors.get(e)),
 	...Ir(Q, Z),
-	...Wp(Q, Z),
-	...im,
+	...Gp(Q, Z),
 	...am,
 	...om,
 	...sm,
@@ -10493,15 +10509,16 @@ var rm = We(Q, Z), im = Yr(Q, Z), am = oi(Q), om = br(Q, Z), sm = pi(Q, Z), cm =
 	...gm,
 	..._m,
 	...vm,
-	...bm,
-	...hp(),
+	...ym,
+	...xm,
+	...gp(),
 	roll: (e, t = {}, n = [], r = {}) => Q(n, async () => {
 		let n = {
 			basic: X.CONFIG.Dice.BasicRoll,
 			d20: X.CONFIG.Dice.D20Roll,
 			damage: X.CONFIG.Dice.DamageRoll
 		}, i = new (r.kind ? n[r.kind] : X.Roll)(e, t, r.options ? structuredClone(r.options) : void 0);
-		return await i.evaluate({ allowInteractive: !1 }), $p(i);
+		return await i.evaluate({ allowInteractive: !1 }), em(i);
 	}),
 	damage: (e, t, n = [], r = {}) => Q(n, async () => {
 		let n = Z(e), i = n.system.attributes.hp, a = Number(i.value ?? 0) + Number(i.temp ?? 0), o = Array.isArray(t) ? fu(n, t, r) : null;
@@ -10524,15 +10541,15 @@ var rm = We(Q, Z), im = Yr(Q, Z), am = oi(Q), om = br(Q, Z), sm = pi(Q, Z), cm =
 		});
 		return n ? JSON.parse(JSON.stringify(n, (e, t) => e === "clone" ? void 0 : t)) : null;
 	}, [e]),
-	save: (e, t, n = []) => Q(n, async () => (await Z(e).rollSavingThrow({ ability: t }, xm, Cm))?.map($p) ?? null, [e]),
-	skill: (e, t, n = []) => Q(n, async () => (await Z(e).rollSkill({ skill: t }, xm, Cm))?.map($p) ?? null, [e]),
+	save: (e, t, n = []) => Q(n, async () => (await Z(e).rollSavingThrow({ ability: t }, Sm, wm))?.map(em) ?? null, [e]),
+	skill: (e, t, n = []) => Q(n, async () => (await Z(e).rollSkill({ skill: t }, Sm, wm))?.map(em) ?? null, [e]),
 	attack: (e, t, n = []) => Q(n, async () => {
 		let n = Z(e).items.get(t, { strict: !0 }).system.activities.find((e) => e.type === "attack");
 		if (!n) return null;
-		let r = await n.rollAttack({}, xm, Cm), i = await n.rollDamage({}, xm, Cm);
+		let r = await n.rollAttack({}, Sm, wm), i = await n.rollDamage({}, Sm, wm);
 		return {
-			attack: r?.map($p) ?? null,
-			damage: i?.map($p) ?? null
+			attack: r?.map(em) ?? null,
+			damage: i?.map(em) ?? null
 		};
 	}, [e]),
 	attribution: (e, t) => Object.fromEntries(t.map((t) => [t, (Z(e)._prepareActiveEffectAttributions(t) ?? []).map((e) => ({
@@ -10556,7 +10573,7 @@ var rm = We(Q, Z), im = Yr(Q, Z), am = oi(Q), om = br(Q, Z), sm = pi(Q, Z), cm =
 		}, a = (e) => {
 			let t;
 			return Promise.race([e, new Promise((e, n) => {
-				t = setTimeout(() => n(Error(`PROBE_TIMEOUT ${Sm}`)), Sm);
+				t = setTimeout(() => n(Error(`PROBE_TIMEOUT ${Cm}`)), Cm);
 			})]).finally(() => clearTimeout(t));
 		}, o = (e) => r.MiscUtil.copyFast(e), s = [];
 		for (let c of t) {
@@ -10592,8 +10609,8 @@ var rm = We(Q, Z), im = Yr(Q, Z), am = oi(Q), om = br(Q, Z), sm = pi(Q, Z), cm =
 		}
 		return s;
 	}
-}, Tm = (e) => e instanceof Error ? e.message : String(e);
-async function Em(e, t, n) {
+}, Em = (e) => e instanceof Error ? e.message : String(e);
+async function Dm(e, t, n) {
 	let r = (e) => e.pack.docIdLocal, i = /* @__PURE__ */ new Map();
 	if (await n(e) === null) return {
 		accepted: e,
@@ -10632,7 +10649,7 @@ async function Em(e, t, n) {
 		errors: i
 	};
 }
-async function Dm(e, t, n) {
+async function Om(e, t, n) {
 	let { BrewUtil2: r, DataUtil: i, Parser: a, Renderer: o } = globalThis;
 	await r.pGetBrew(), i.brew.pLoadSourceIndex = async () => ({}), i.prerelease.pLoadSourceIndex = async () => ({});
 	let s = o.item;
@@ -10678,7 +10695,7 @@ async function Dm(e, t, n) {
 			}
 			return null;
 		} catch (e) {
-			return Tm(e);
+			return Em(e);
 		} finally {
 			for (; f.size;) await Promise.allSettled(f);
 			for (let [e, t] of p) i[e] = t;
@@ -10690,7 +10707,7 @@ async function Dm(e, t, n) {
 	}, p = new Set(Object.keys(a.SOURCE_JSON_TO_FULL).map((e) => e.toLowerCase())), { accepted: m, errors: h } = n ? {
 		accepted: e.filter((e) => n.loaded.includes(e.pack.docIdLocal)),
 		errors: new Map(n.excluded.map((e) => [e.docIdLocal, e.reason]))
-	} : await Em(e, p, f), g = m.map((e) => e.doc);
+	} : await Dm(e, p, f), g = m.map((e) => e.doc);
 	await r.pSetBrew(g), g.length && s.addPrereleaseBrewPropertiesAndTypesFrom({ data: { itemMastery: t } });
 	let _ = await r._LOCK.pLock();
 	try {
@@ -10715,8 +10732,8 @@ async function Dm(e, t, n) {
 	};
 }
 // src/rules/kernel/frame/module-roots.ts
-var Om = globalThis;
-function km(e, t) {
+var km = globalThis;
+function Am(e, t) {
 	if (!e) return null;
 	let n = new URL(".", location.href);
 	if (t.origin !== n.origin || !t.pathname.startsWith(n.pathname)) return null;
@@ -10727,32 +10744,32 @@ function km(e, t) {
 	}
 	return null;
 }
-function Am(e) {
+function jm(e) {
 	if (!e || !Object.keys(e).length) return;
-	let t = Om.fetch.bind(Om);
-	Om.fetch = async (n, r) => {
-		let i = typeof n == "string" ? n : n instanceof URL ? n.href : n.url, a = km(e, new URL(i, location.href));
+	let t = km.fetch.bind(km);
+	km.fetch = async (n, r) => {
+		let i = typeof n == "string" ? n : n instanceof URL ? n.href : n.url, a = Am(e, new URL(i, location.href));
 		if (!a) return t(n, r);
 		let o = await t(n instanceof Request ? new Request(a, n) : a, r);
 		return o.status === 404 ? t(n, r) : o;
 	};
 }
 // src/ui/styles/build-frame.css?inline
-var jm = "html,body{color:var(--text);font-family:var(--font-sans);font-size:var(--fs-md);line-height:var(--lh-ui);--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;background:var(--bg)!important}@media (prefers-color-scheme:dark){html,body{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark}}body,.application,.window-app{--background:var(--surface);--color-header-background:var(--head-bg);--color-border:var(--line);--color-tabs-border:var(--line);--color-fieldset-border:var(--line);--color-form-hint:var(--text3);--color-form-hint-hover:var(--text2);--color-form-label:var(--text2);--color-form-label-hover:var(--text);--color-text-emphatic:var(--text);--color-text-primary:var(--text);--color-text-secondary:var(--text2);--color-text-subtle:var(--text3);--color-text-selection:var(--text);--color-text-selection-bg:var(--primary-tint);--table-background-color:var(--surface);--table-header-bg-color:var(--bg-sunk);--table-header-border-color:var(--line);--table-header-text-color:var(--text);--table-row-color-even:var(--bg-sunk);--table-row-color-odd:transparent;--table-row-color-highlight:var(--primary-tint);--content-link-background:var(--primary-tint);--content-link-border-color:var(--primary-tint-line);--content-link-text-color:var(--primary-text);--content-link-icon-color:var(--primary-text);--color-text-dark-primary:var(--text);--hotbar-height:0px;--color-scheme:light}@media (prefers-color-scheme:dark){body,.application,.window-app{--color-scheme:dark}}.application,.window-app{overflow:hidden;color-scheme:var(--color-scheme)!important;background:var(--surface)!important;color:var(--text)!important;font-family:var(--font-sans)!important;border:var(--border) solid var(--line)!important;border-radius:var(--r-lg)!important;box-shadow:var(--shadow-3)!important}.application .window-header,.window-app .window-header{min-height:var(--hit);background:var(--head-bg)!important;color:var(--head-ink)!important;border:0!important;border-bottom:var(--border) solid var(--head-line)!important;font-family:var(--font-sans)!important;font-size:var(--fs-md)!important;padding:0 var(--sp-3)!important}.window-title{font-family:var(--font-sans)!important;font-size:var(--fs-md)!important;font-weight:var(--fw-semibold)!important;color:inherit!important}.window-header button,.window-header .header-control,.window-header a{box-shadow:none!important;color:var(--head-ink2)!important;background:0 0!important;border:0!important;min-height:0!important}.window-header button:hover,.window-header .header-control:hover,.window-header a:hover{color:var(--head-ink)!important;background:var(--head-hover)!important}.window-content{background:var(--surface)!important;color:var(--text)!important;-webkit-backdrop-filter:none!important;font-family:var(--font-sans)!important;font-size:var(--fs-md)!important}.window-resize-handle{opacity:.5;filter:none!important}.ve-app-window,.ve-window,.ve-ui-modal__overlay,.ve-hwin,.ve-ui-tab-side__wrp-tab{background:var(--surface)!important;color:var(--text)!important}.window-content a{color:var(--primary-text)!important}.window-content hr{border:0!important;border-top:var(--border) solid var(--line)!important;background:0 0!important}.window-content h1,.window-content h2,.window-content h3,.window-content h4,.window-content h5{border:0;color:var(--text)!important;font-family:var(--font-sans)!important;text-shadow:none!important}.window-content table,.window-content th,.window-content td{color:var(--text)!important;border-color:var(--line)!important}.window-content button,.window-content .ve-btn{font:inherit;min-height:30px;padding:0 var(--sp-3);cursor:pointer;font-size:var(--fs-sm)!important;border:var(--border) solid var(--line-ctrl)!important;border-radius:var(--r-sm)!important;background:var(--surface)!important;color:var(--text)!important;box-shadow:none!important;text-shadow:none!important;background-image:none!important}.window-content button:hover,.window-content .ve-btn:hover{background:var(--bg-hover)!important}.window-content .ve-btn-primary,.window-content button.ve-btn-primary{background:var(--primary)!important;border-color:var(--primary)!important;color:var(--on-primary)!important}.window-content .ve-btn-primary:hover{background:var(--primary-hover)!important}.window-content .ve-btn.active,.window-content button.active{background:var(--primary-tint)!important;border-color:var(--primary-tint-line)!important;color:var(--primary-text)!important}.window-content button:disabled,.window-content .ve-btn:disabled{opacity:.5;cursor:default}.window-content input[type=text],.window-content input[type=number],.window-content input[type=search],.window-content select,.window-content textarea{font:inherit;min-height:30px;font-size:var(--fs-sm)!important;color:var(--text)!important;background:var(--surface)!important;border:var(--border) solid var(--line-ctrl)!important;border-radius:var(--r-sm)!important;box-shadow:none!important}.window-content input[type=checkbox],.window-content input[type=radio]{accent-color:var(--primary)}.window-content button:focus-visible,.window-content input:focus-visible,.window-content select:focus-visible,.window-content textarea:focus-visible{outline-offset:1px;outline:2px solid var(--focus)!important}.window-content .ve-muted,.window-content .ve-text-muted{color:var(--text2)!important}", Mm = ".application.trpg-main{box-shadow:none!important;border:0!important;border-radius:0!important}.application.trpg-main>.window-header{display:none!important}.application.trpg-main>.window-content{padding:0!important}.application:not(.trpg-main)>.window-header{min-height:52px;background:var(--surface)!important;color:var(--text)!important;border-bottom:var(--border) solid var(--line)!important;padding:0 var(--sp-3) 0 var(--sp-5)!important}.application:not(.trpg-main) .window-title{font-size:var(--fs-xl)!important}.window-header [data-action=close]{border-radius:var(--r-sm);width:32px;height:32px;color:var(--text2)!important;font-size:0!important}.window-header [data-action=close]:before{content:\"✕\";font:16px/1 var(--font-sans)}.window-header [data-action=close]:hover{background:var(--bg-hover)!important;color:var(--text)!important}.ve-ui-tab__wrp-tab-heads--border{gap:var(--sp-1);counter-reset:trpg-step;flex-wrap:wrap;padding:var(--sp-3) var(--sp-4)!important;border:0!important;border-bottom:var(--border) solid var(--line)!important;background:var(--surface)!important;display:flex!important}.window-content .ve-ui-tab__btn-tab-head{counter-increment:trpg-step;align-items:center;gap:var(--sp-2);min-height:32px!important;padding:0 var(--sp-3)!important;border-radius:var(--r-pill)!important;color:var(--text2)!important;font-size:var(--fs-sm)!important;background:0 0!important;border:0!important;width:auto!important;transition:none!important;display:inline-flex!important}.window-content .ve-ui-tab__btn-tab-head:before{content:counter(trpg-step);border:var(--border) solid var(--line-ctrl);width:20px;height:20px;font-size:var(--fs-xs);border-radius:50%;place-items:center;display:inline-grid}.window-content .ve-ui-tab__btn-tab-head:hover{background:var(--bg-hover)!important}.window-content .ve-ui-tab__btn-tab-head.ve-active{font-weight:var(--fw-semibold);background:var(--primary)!important;color:var(--on-primary)!important}.window-content .ve-ui-tab__btn-tab-head.ve-active:before{border-color:currentColor}.window-content hr.ve-hr-1.ve-w-100:has(+.ve-flex-h-right){display:none}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary){gap:var(--sp-2);border-top:var(--border) solid var(--line-ctrl);padding:var(--sp-3) var(--sp-4)!important;background:var(--bg-side)!important}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary) .ve-btn{font-weight:var(--fw-semibold);min-height:var(--hit)!important;padding:0 var(--sp-5)!important;font-size:var(--fs-md)!important}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary) .ve-btn-group{gap:var(--sp-2)}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary) .ve-vr-2{display:none}.window-content .ve-flex-col:has(>hr.ve-hr-2:first-child){padding:var(--sp-3) 0;border:0;border-top:var(--border) solid var(--line);border-radius:0;margin:0;background:0 0!important}.window-content .ve-flex-col>hr.ve-hr-2:first-child{display:none}.window-content .ve-bold{font-weight:var(--fw-semibold)}.window-content .veapp__bg-foundry{background:var(--surface)!important}.window-content .stripe-even,.window-content .stripe-odd,.window-content .stripe-odd-table tr,.window-content .ve-cls-tbl__stripe-odd,.window-content .stripe-odd-table tbody tr:nth-child(odd){background:0 0!important}.window-content input[type=checkbox],.window-content input[type=radio]{accent-color:var(--primary);margin:0;appearance:auto!important;background:0 0!important;border:0!important;width:16px!important;height:16px!important}.window-content input[type=checkbox]:before,.window-content input[type=checkbox]:after,.window-content input[type=radio]:before,.window-content input[type=radio]:after{content:none!important;display:none!important}:is(.window-content label:not(.p6-choice-option):has(>label>input[type=checkbox]),.window-content label:not(.p6-choice-option):has(>label>input[type=radio])){margin:0 0 var(--sp-1);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);cursor:pointer;padding:var(--sp-1) var(--sp-2)!important;background:var(--surface)!important}.window-content label:not(.p6-choice-option):has(>label>input:checked){border-color:var(--primary);background:var(--primary-tint)!important}.window-content .veapp__list-row,.window-content .manc__list-row{border-bottom:var(--border) solid var(--line);align-items:center;min-height:36px;background:var(--surface)!important}.window-content .veapp__list-row-hoverable:hover,.window-content .manc__list-row:hover{background:var(--bg-hover)!important}.window-content .veapp__list-row:has(input:checked){box-shadow:inset 3px 0 0 var(--primary);font-weight:var(--fw-semibold);background:var(--primary-tint)!important}:is(.window-content .ve-input-group:has(>.ve-btn-5et)>.ve-btn,.window-content .sortlabel .ve-btn,.window-content .ve-btn.sort){font-weight:var(--fw-semibold);background:var(--bg-sunk)!important;border-color:var(--line)!important;color:var(--text2)!important;font-size:var(--fs-xs)!important;border-radius:0!important}.window-content .manc-sp__btn-learn-spell,.window-content .manc-sp__btn-prepare,.window-content .ve-fltr__mini-pill{border-radius:var(--r-sm)!important}.window-content .manc-sp__btn-learn-spell.ve-active,.window-content .manc-sp__btn-prepare.ve-active,.window-content .ve-btn.ve-active:not(.ve-ui-tab__btn-tab-head){background:var(--primary)!important;border-color:var(--primary)!important;color:var(--on-primary)!important}.window-content .ve-fltr__mini-pill{background:var(--primary-tint)!important;border:var(--border) solid var(--primary-tint-line)!important;color:var(--primary-text)!important}.window-content .ve-ui-sel2__ipt-display,.window-content .ve-ui-sel2__ipt-search{min-height:var(--hit)!important;padding:0 var(--sp-3)!important;background:var(--surface)!important;color:var(--text)!important;font-size:var(--fs-md)!important}.window-content .ve-ui-sel2__wrp-options{border-radius:var(--r-sm);box-shadow:var(--shadow-2);z-index:20;background:var(--surface)!important;border:var(--border) solid var(--line-ctrl)!important}.window-content .ve-ui-sel2__disp-option{border-bottom:var(--border) solid var(--line);min-height:40px;font-weight:var(--fw-semibold);padding:0 var(--sp-4)!important;background:var(--surface)!important;color:var(--text)!important}.window-content .ve-ui-sel2__disp-option:hover,.window-content .ve-ui-sel2__disp-option:focus{box-shadow:inset 3px 0 0 var(--primary);outline:0;background:var(--bg-hover)!important}.window-content .ve-rd__h,.window-content .entry-title-inner,.window-content .ve-rd__h .entry-title-inner{font-family:var(--font-sans)!important;font-variant:normal!important;font-weight:var(--fw-semibold)!important;letter-spacing:0!important;color:var(--text)!important}.window-content table th,.window-content .ve-rd__table thead th,.window-content .ve-cls-tbl th{font-weight:var(--fw-semibold);font-size:var(--fs-xs);background:var(--bg-sunk)!important;color:var(--text2)!important}.window-content table td,.window-content table th{padding:var(--sp-1) var(--sp-2);border:0!important;border-bottom:var(--border) solid var(--line)!important}.window-content table{background:var(--surface)!important;color:var(--text)!important;font-family:var(--font-sans)!important;border-color:var(--line)!important}.window-content table tr{background:0 0!important}.window-content .ve-tbl-border{background:var(--line)!important}.window-content .ve-stats__th-name{background:var(--surface)!important;border-bottom:var(--border) solid var(--line)!important}.window-content .ve-stats__h-name{font-family:var(--font-sans)!important;font-variant:normal!important;font-size:var(--fs-lg)!important;font-weight:var(--fw-semibold)!important;color:var(--text)!important}.window-content .ve-stats__wrp-h-source,.window-content .ve-stats__wrp-h-source a{font-family:var(--font-sans)!important;font-size:var(--fs-xs)!important;color:var(--text3)!important}.application.trpg-main .ve-ui-tab__wrp-tab-body{padding:var(--sp-3) var(--sp-4)!important;background:var(--surface)!important;border:0!important}.window-content input[readonly],.window-content input:disabled{background:var(--bg-sunk)!important;border-color:var(--line)!important;color:var(--text2)!important}", Nm = ".p6-builder{width:100%;height:100%;min-height:0;font-family:var(--font-sans);flex-direction:column;display:flex}.p6-builder [hidden],.p6-builder .p6-builder-inactive{display:none!important}.p6-builder-nav{align-items:center;gap:var(--sp-1);padding:var(--sp-3) var(--sp-4);border-bottom:var(--border) solid var(--line);flex:none;display:flex;overflow-x:auto}.p6-builder button.p6-builder-tab,.p6-builder button.p6-builder-btn,.p6-builder button.p6-picker-row{color:var(--text);background:var(--surface);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);min-height:var(--hit);padding:0 var(--sp-3);font:inherit;cursor:pointer;transition:none}.p6-builder button.p6-builder-btn:hover,.p6-builder button.p6-builder-tab:hover,.p6-builder button.p6-picker-row:hover{background:var(--bg-hover)}.p6-builder .p6-builder-tab{align-items:center;gap:var(--sp-2);white-space:nowrap;flex:none;display:inline-flex}.p6-builder button.p6-builder-tab{min-height:32px;color:var(--text2);font-size:var(--fs-sm);border-radius:var(--r-pill)!important;background:0 0!important;border-color:#0000!important}.p6-builder button.p6-builder-tab:hover{background:var(--bg-hover)!important}.p6-builder-tab i{border:var(--border) solid var(--line-ctrl);border-radius:50%;place-items:center;width:20px;height:20px;font-style:normal;display:inline-grid}.p6-builder .p6-builder-tab[data-done=true] i{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}.p6-builder .p6-builder-past{padding:0 var(--sp-3);color:var(--text2);font-size:var(--fs-sm)}.p6-builder button.p6-builder-tab[aria-current],.p6-builder button.p6-builder-primary,.p6-builder button.p6-builder-btn[aria-pressed=true]{background:var(--primary)!important;color:var(--on-primary)!important}.p6-builder button.p6-builder-tab[aria-current] i{border-color:currentColor}.p6-builder button:disabled{cursor:not-allowed}.p6-builder button.p6-builder-btn:disabled{opacity:.55}.p6-builder .p6-builder-step{flex-direction:column;flex:1;min-height:0;display:flex;overflow:hidden;padding:0!important}.p6-builder .p6-builder-split:not(.p6-builder-inactive){grid-template-columns:minmax(175px,5fr) minmax(0,7fr);display:grid!important}.p6-builder-panel{flex-direction:column;min-width:0;min-height:0;display:flex;overflow:auto}.p6-native-body{padding:var(--sp-3) var(--sp-4);min-width:0}.p6-builder-selection{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);z-index:2;background:var(--surface);border-bottom:var(--border) solid var(--line);flex-wrap:wrap;flex:none;display:flex;position:sticky;top:0}.p6-builder-selection-title{min-width:4em;font-size:var(--fs-lg);font-weight:var(--fw-semibold);flex:1;margin:0}.p6-builder-selection .p6-builder-btn{min-height:32px!important}.p6-builder-split .p6-native-body>.ve-flex{flex-direction:column;height:auto!important}.p6-builder-split .p6-native-body>.ve-flex>.ve-flex-col{width:100%!important;overflow:visible!important}.p6-builder-split .p6-native-body>.ve-flex>.ve-vr-1{display:none!important}.p6-builder-split .p6-native-body>.ve-flex:has(>.ve-vr-1)>.ve-vr-1+.ve-flex-col{display:none!important}.p6-builder-rail{border-right:var(--border) solid var(--line);min-width:0;min-height:0}.p6-picker{flex-direction:column;height:100%;min-height:0;display:flex}.p6-picker-search{min-height:var(--hit);width:auto;margin:var(--sp-3) var(--sp-4) var(--sp-2);color:var(--text);background:var(--surface);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);flex:none}.p6-picker-list{flex-direction:column;flex:1;min-height:0;display:flex;overflow:auto}.p6-builder button.p6-picker-row{justify-content:space-between;align-items:center;gap:var(--sp-2);text-align:left;flex:none;width:100%;display:flex;border:0!important;border-bottom:var(--border) solid var(--line)!important;border-radius:0!important}.p6-builder button.p6-picker-row[data-preview=true]{background:var(--primary-tint)!important;box-shadow:inset 2px 0 var(--accent)!important}.p6-builder .p6-picker-row[aria-pressed=true] .p6-picker-source:before{content:\"✓\";margin-right:var(--sp-2);color:var(--text)}.p6-picker-source,.p6-picker-status{color:var(--text2);font-size:var(--fs-xs)}.p6-picker-status{padding:var(--sp-2) var(--sp-4);flex:none;margin:0}.p6-builder-footer{justify-content:flex-end;align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);background:var(--bg-side);border-top:var(--border) solid var(--line);flex-wrap:wrap;flex:none;display:flex}.p6-builder-hint{color:var(--text2);font-size:var(--fs-xs);margin-right:auto}.p6-builder-feedback{color:var(--danger-text);flex-basis:100%;margin:0}.p6-builder-feedback:empty{display:none}.p6-builder-switch{gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);border-bottom:var(--border) solid var(--line);display:flex}.p6-builder-review{min-height:0;padding:var(--sp-4) var(--sp-5);flex:1;overflow:auto}.p6-builder-review h2{margin:0 0 var(--sp-4);font-size:var(--fs-xl)}.p6-builder-summary{gap:var(--sp-2) var(--sp-3);grid-template-columns:minmax(64px,100px) 1fr;margin:0;display:grid}.p6-builder-summary dt{color:var(--text2)}.p6-builder-summary dd{margin:0}.p6-builder-todo{margin-top:var(--sp-4);padding:var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--warn-bg)}.p6-builder-todo-row{justify-content:space-between;gap:var(--sp-2);padding-top:var(--sp-2);align-items:center;display:flex}.p6-level{justify-content:space-between;align-items:center;gap:var(--sp-2);padding:var(--sp-1) 0;display:flex}.p6-level select{width:auto;min-height:34px;padding:0 var(--sp-3)}.p6-choice-progress{color:var(--accent-text);width:100%}.p6-choice-progress[data-done=true]{color:var(--success-text)}.p6-builder button[title]:has(>.fa-magnifying-glass:only-child){width:auto!important;padding-inline:var(--sp-2)!important}.p6-builder button[title]:has(>.fa-magnifying-glass:only-child):after{content:attr(title)}.window-content button.ve-btn-xxs:has(>.fa-check:only-child){width:auto!important;padding-inline:var(--sp-2)!important}.window-content button.ve-btn-xxs:has(>.fa-check:only-child):after{content:\"选择\"}.p6-builder-spells .p6-native-body>.ve-flex{flex-direction:column;height:auto!important}.p6-builder-spells .p6-native-body>.ve-flex>.ve-flex-col{flex:none!important;height:auto!important;overflow:visible!important}.p6-builder-spells .p6-native-body>.ve-flex>.ve-vr-1,.p6-builder-spells .manc__list-row>:is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)){display:none!important}.p6-builder-spells .p6-native-body .manc__list:has(.manc__list-row)~.ve-input-group{display:none!important}.p6-builder-spells .manc__list-row{gap:var(--sp-2);min-height:var(--hit);justify-content:space-between}.p6-builder-spells .manc__list-row>:first-child{flex:1;width:auto!important}.p6-builder-spells .manc__list-row>:nth-child(7){flex:0 0 4.5em;text-align:right!important;width:auto!important}.p6-builder-spells .manc__list-row>:last-child{gap:var(--sp-1);flex:none;display:flex;width:auto!important}@media (width<=520px){.p6-builder-rail{border-right:0}.p6-builder-nav,.p6-builder-footer,.p6-builder-review{padding-inline:var(--sp-3)}.p6-builder-attributes .p6-native-body{padding-inline:var(--sp-2);overflow-x:auto}.p6-builder-attributes .ve-statgen-pb__cell{min-width:0!important}.p6-builder-attributes .ve-statgen-shared__ipt:not(.ve-statgen-pb__ipt-budget){width:41px!important;padding-inline:var(--sp-1)!important}.p6-builder-attributes select.ve-statgen-shared__ipt{appearance:none;text-align:center;padding-inline:0!important}}.p6-choice-instruction{display:none!important}.p6-ability-methods{gap:var(--sp-1);flex-wrap:wrap;display:flex}.p6-builder-attributes .ve-statgen-shared__wrp-header{gap:var(--sp-3);flex-wrap:wrap}.p6-builder-attributes:not([data-mode=pointbuy]) .ve-mobile-sm__flex-col.ve-mb-2:has(.ve-statgen-pb__ipt-budget){display:none!important}.p6-builder [onmouseover*=Renderer\\.hover],.p6-builder [onclick*=Renderer\\.hover]{pointer-events:none!important;color:inherit!important;cursor:inherit!important;text-decoration:none!important}.p6-builder .veapp__btn-filter,.p6-builder .ve-fltr__mini-view{display:none!important}.p6-builder button:has(>.glyphicon-filter){display:none!important}.p6-builder button:has(>.glyphicon-resize-small){display:none!important}.p6-builder .ve-btn-group:has(>button>.glyphicon-refresh){display:none!important}:is(.p6-builder .ve-btn-group:has(.ve-ui-sel2__wrp[style*=none]),.p6-builder .ve-bold:has(+.ve-btn-group .ve-ui-sel2__wrp[style*=none])){display:none!important}.p6-builder-spells .manc__list-row>:nth-child(7),.p6-builder-spells .manc__list-row>:nth-child(7) *{font-size:var(--fs-xs);color:var(--text3)!important}.p6-builder-card{padding:var(--sp-3) var(--sp-4) var(--sp-5);border-top:var(--border) solid var(--line);color:var(--text);font-size:var(--fs-sm);line-height:1.65}.p6-builder-card>table{width:100%;border:0!important}.p6-builder-card td,.p6-builder-card th{padding:var(--sp-1) 0!important;border:0!important}.p6-builder-card-note{margin:0 0 var(--sp-2);color:var(--text2)}.p6-builder .p6-choice-group{align-items:center;gap:var(--sp-2);flex-wrap:wrap;background:0 0!important;border:0!important;height:auto!important;min-height:0!important;padding:0!important;display:flex!important;overflow:visible!important}.p6-builder .p6-choice-group>:not(.p6-choice-option){flex-basis:100%;width:100%!important}.p6-builder .p6-choice-group>hr{margin:var(--sp-1) 0}.p6-builder .p6-choice-progress{color:var(--accent-text);font-size:var(--fs-xs)}.p6-builder .p6-choice-progress[data-done=true]{color:var(--success-text)}.p6-builder .p6-choice-option{white-space:nowrap;align-items:center;gap:var(--sp-1);border-radius:var(--r-sm);min-height:36px;color:var(--text);cursor:pointer;flex:none;position:relative;width:auto!important;padding:0 var(--sp-3)!important;border:var(--border) solid var(--line-ctrl)!important;background:var(--surface)!important;justify-content:flex-start!important;margin:0!important;display:inline-flex!important}.p6-builder .p6-choice-option>label:has(>input){clip-path:inset(50%);margin:0;padding:0;overflow:hidden;width:1px!important;height:1px!important;position:absolute!important}.p6-builder .p6-choice-option>div,.p6-builder .p6-choice-option .ve-w-100{white-space:nowrap;flex:none!important;width:auto!important;max-width:none!important;padding:0!important}.p6-builder .p6-choice-option .ve-help{border-bottom:0!important;text-decoration:none!important}.p6-builder .p6-choice-option:hover{background:var(--bg-hover)!important}.p6-builder .p6-choice-option:has(input:checked){color:var(--on-primary);background:var(--primary)!important;border-color:var(--primary)!important}.p6-builder .p6-choice-option:has(input:checked):before{content:\"✓\";font-size:var(--fs-xs)}.p6-builder .p6-choice-option:has(input:checked) .ve-muted{opacity:.8;color:inherit!important}.p6-builder .p6-choice-option:has(input:disabled):not(:has(input:checked)){color:var(--disabled-text);cursor:not-allowed;background:var(--disabled-bg)!important}.p6-builder .p6-choice-option:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}.p6-builder .p6-choice-option .veapp__msg-warning:empty{display:none}.p6-builder .p6-choice-option .veapp__msg-warning:has(.fa-check){display:none!important}.p6-builder .p6-choice-option:has(.veapp__msg-warning .fa-check):after{content:\"已有\";margin-left:var(--sp-1);color:var(--text3);font-size:var(--fs-xs)}.p6-builder-equipment .imp-cls__wrp-equi-group{gap:var(--sp-2);padding:var(--sp-3) 0!important;border:0!important;border-top:var(--border) solid var(--line)!important;background:0 0!important;margin:0!important}.p6-builder-equipment .imp-cls__wrp-equi-group>div{min-height:var(--hit);padding:var(--sp-2) var(--sp-3) var(--sp-2) 40px;border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);position:relative;justify-content:flex-start!important}.p6-builder-equipment .imp-cls__wrp-equi-group>div:has(>.ve-active){border-color:var(--primary);background:var(--primary-tint)}.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key,.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key.ve-active{z-index:0;inset:0;border-radius:var(--r-sm)!important;color:#0000!important;width:auto!important;height:auto!important;box-shadow:none!important;background:0 0!important;border:0!important;margin:0!important;font-size:0!important;position:absolute!important}.p6-builder-equipment .imp-cls__disp-equi-choice-key:before{content:\"\";left:var(--sp-3);border:2px solid var(--line-ctrl);box-sizing:border-box;border-radius:50%;width:16px;height:16px;margin-top:-8px;position:absolute;top:50%}.p6-builder-equipment .imp-cls__disp-equi-choice-key.ve-active:before{border:5px solid var(--primary)}.p6-builder-equipment .imp-cls__disp-equi-choice-key:focus-visible{outline:2px solid var(--focus)!important}.p6-builder-equipment .imp-cls__wrp-equi-group>div>.ve-w-100{z-index:1;pointer-events:none;position:relative}.p6-builder-equipment .imp-cls__wrp-equi-group>div>.ve-w-100 :is(button,input,select){pointer-events:auto}.p6-builder-equipment .imp-cls__wrp-equi-group>div:has(>.imp-cls__disp-equi-choice-key:disabled){padding-left:var(--sp-3);border-color:var(--line);background:var(--bg-sunk)}.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key:disabled{visibility:hidden!important;display:none!important}.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key:disabled:before{content:none!important}.p6-builder-equipment button:has(>.fa-magnifying-glass){align-items:center;gap:var(--sp-1);min-height:32px;width:auto!important;padding:0 var(--sp-2)!important;border:var(--border) solid var(--line-ctrl)!important;border-radius:var(--r-sm)!important;background:var(--surface)!important;color:var(--text)!important;display:inline-flex!important}.p6-builder-equipment button:has(>.fa-magnifying-glass)>.fa-magnifying-glass{display:none}.p6-builder-equipment button:has(>.fa-magnifying-glass):after{content:attr(title) \" ▾\"!important}.p6-equip-picker{z-index:30;pointer-events:auto;background:var(--surface);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);width:min(340px,100%);box-shadow:var(--shadow-2);flex-direction:column;display:flex;position:absolute;top:calc(100% + 4px);left:0}.p6-builder-equipment .imp-cls__wrp-equi-group>div>.ve-w-100:has(.p6-equip-picker){z-index:20}.p6-equip-picker .p6-picker-search{margin:var(--sp-2)}.p6-equip-picker-list{border-top:var(--border) solid var(--line);max-height:220px;overflow:auto}.p6-builder button.p6-equip-picker-clear{min-height:32px;margin:var(--sp-1) var(--sp-2);padding:0 var(--sp-2);color:var(--primary-text);font:inherit;font-size:var(--fs-sm);cursor:pointer;background:0 0;border:0;align-self:flex-start}.p6-builder-to-list{display:none}@media (width<=520px){.p6-builder .p6-builder-split:not(.p6-builder-inactive){grid-template-rows:minmax(0,1fr)!important;grid-template-columns:1fr!important}.p6-builder-split[data-view=list]>.p6-builder-panel,.p6-builder-split[data-view=card]>.p6-builder-rail{display:none!important}.p6-builder-split .p6-builder-rail{border-bottom:0}.p6-builder button.p6-builder-to-list{color:var(--primary-text);align-items:center;display:inline-flex;padding:0 var(--sp-1)!important;background:0 0!important;border:0!important}}", Pm = globalThis;
-function Fm(e = [
+var Mm = "html,body{color:var(--text);font-family:var(--font-sans);font-size:var(--fs-md);line-height:var(--lh-ui);--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;background:var(--bg)!important}@media (prefers-color-scheme:dark){html,body{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark}}body,.application,.window-app{--background:var(--surface);--color-header-background:var(--head-bg);--color-border:var(--line);--color-tabs-border:var(--line);--color-fieldset-border:var(--line);--color-form-hint:var(--text3);--color-form-hint-hover:var(--text2);--color-form-label:var(--text2);--color-form-label-hover:var(--text);--color-text-emphatic:var(--text);--color-text-primary:var(--text);--color-text-secondary:var(--text2);--color-text-subtle:var(--text3);--color-text-selection:var(--text);--color-text-selection-bg:var(--primary-tint);--table-background-color:var(--surface);--table-header-bg-color:var(--bg-sunk);--table-header-border-color:var(--line);--table-header-text-color:var(--text);--table-row-color-even:var(--bg-sunk);--table-row-color-odd:transparent;--table-row-color-highlight:var(--primary-tint);--content-link-background:var(--primary-tint);--content-link-border-color:var(--primary-tint-line);--content-link-text-color:var(--primary-text);--content-link-icon-color:var(--primary-text);--color-text-dark-primary:var(--text);--hotbar-height:0px;--color-scheme:light}@media (prefers-color-scheme:dark){body,.application,.window-app{--color-scheme:dark}}.application,.window-app{overflow:hidden;color-scheme:var(--color-scheme)!important;background:var(--surface)!important;color:var(--text)!important;font-family:var(--font-sans)!important;border:var(--border) solid var(--line)!important;border-radius:var(--r-lg)!important;box-shadow:var(--shadow-3)!important}.application .window-header,.window-app .window-header{min-height:var(--hit);background:var(--head-bg)!important;color:var(--head-ink)!important;border:0!important;border-bottom:var(--border) solid var(--head-line)!important;font-family:var(--font-sans)!important;font-size:var(--fs-md)!important;padding:0 var(--sp-3)!important}.window-title{font-family:var(--font-sans)!important;font-size:var(--fs-md)!important;font-weight:var(--fw-semibold)!important;color:inherit!important}.window-header button,.window-header .header-control,.window-header a{box-shadow:none!important;color:var(--head-ink2)!important;background:0 0!important;border:0!important;min-height:0!important}.window-header button:hover,.window-header .header-control:hover,.window-header a:hover{color:var(--head-ink)!important;background:var(--head-hover)!important}.window-content{background:var(--surface)!important;color:var(--text)!important;-webkit-backdrop-filter:none!important;font-family:var(--font-sans)!important;font-size:var(--fs-md)!important}.window-resize-handle{opacity:.5;filter:none!important}.ve-app-window,.ve-window,.ve-ui-modal__overlay,.ve-hwin,.ve-ui-tab-side__wrp-tab{background:var(--surface)!important;color:var(--text)!important}.window-content a{color:var(--primary-text)!important}.window-content hr{border:0!important;border-top:var(--border) solid var(--line)!important;background:0 0!important}.window-content h1,.window-content h2,.window-content h3,.window-content h4,.window-content h5{border:0;color:var(--text)!important;font-family:var(--font-sans)!important;text-shadow:none!important}.window-content table,.window-content th,.window-content td{color:var(--text)!important;border-color:var(--line)!important}.window-content button,.window-content .ve-btn{font:inherit;min-height:30px;padding:0 var(--sp-3);cursor:pointer;font-size:var(--fs-sm)!important;border:var(--border) solid var(--line-ctrl)!important;border-radius:var(--r-sm)!important;background:var(--surface)!important;color:var(--text)!important;box-shadow:none!important;text-shadow:none!important;background-image:none!important}.window-content button:hover,.window-content .ve-btn:hover{background:var(--bg-hover)!important}.window-content .ve-btn-primary,.window-content button.ve-btn-primary{background:var(--primary)!important;border-color:var(--primary)!important;color:var(--on-primary)!important}.window-content .ve-btn-primary:hover{background:var(--primary-hover)!important}.window-content .ve-btn.active,.window-content button.active{background:var(--primary-tint)!important;border-color:var(--primary-tint-line)!important;color:var(--primary-text)!important}.window-content button:disabled,.window-content .ve-btn:disabled{opacity:.5;cursor:default}.window-content input[type=text],.window-content input[type=number],.window-content input[type=search],.window-content select,.window-content textarea{font:inherit;min-height:30px;font-size:var(--fs-sm)!important;color:var(--text)!important;background:var(--surface)!important;border:var(--border) solid var(--line-ctrl)!important;border-radius:var(--r-sm)!important;box-shadow:none!important}.window-content input[type=checkbox],.window-content input[type=radio]{accent-color:var(--primary)}.window-content button:focus-visible,.window-content input:focus-visible,.window-content select:focus-visible,.window-content textarea:focus-visible{outline-offset:1px;outline:2px solid var(--focus)!important}.window-content .ve-muted,.window-content .ve-text-muted{color:var(--text2)!important}", Nm = ".application.trpg-main{box-shadow:none!important;border:0!important;border-radius:0!important}.application.trpg-main>.window-header{display:none!important}.application.trpg-main>.window-content{padding:0!important}.application:not(.trpg-main)>.window-header{min-height:52px;background:var(--surface)!important;color:var(--text)!important;border-bottom:var(--border) solid var(--line)!important;padding:0 var(--sp-3) 0 var(--sp-5)!important}.application:not(.trpg-main) .window-title{font-size:var(--fs-xl)!important}.window-header [data-action=close]{border-radius:var(--r-sm);width:32px;height:32px;color:var(--text2)!important;font-size:0!important}.window-header [data-action=close]:before{content:\"✕\";font:16px/1 var(--font-sans)}.window-header [data-action=close]:hover{background:var(--bg-hover)!important;color:var(--text)!important}.ve-ui-tab__wrp-tab-heads--border{gap:var(--sp-1);counter-reset:trpg-step;flex-wrap:wrap;padding:var(--sp-3) var(--sp-4)!important;border:0!important;border-bottom:var(--border) solid var(--line)!important;background:var(--surface)!important;display:flex!important}.window-content .ve-ui-tab__btn-tab-head{counter-increment:trpg-step;align-items:center;gap:var(--sp-2);min-height:32px!important;padding:0 var(--sp-3)!important;border-radius:var(--r-pill)!important;color:var(--text2)!important;font-size:var(--fs-sm)!important;background:0 0!important;border:0!important;width:auto!important;transition:none!important;display:inline-flex!important}.window-content .ve-ui-tab__btn-tab-head:before{content:counter(trpg-step);border:var(--border) solid var(--line-ctrl);width:20px;height:20px;font-size:var(--fs-xs);border-radius:50%;place-items:center;display:inline-grid}.window-content .ve-ui-tab__btn-tab-head:hover{background:var(--bg-hover)!important}.window-content .ve-ui-tab__btn-tab-head.ve-active{font-weight:var(--fw-semibold);background:var(--primary)!important;color:var(--on-primary)!important}.window-content .ve-ui-tab__btn-tab-head.ve-active:before{border-color:currentColor}.window-content hr.ve-hr-1.ve-w-100:has(+.ve-flex-h-right){display:none}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary){gap:var(--sp-2);border-top:var(--border) solid var(--line-ctrl);padding:var(--sp-3) var(--sp-4)!important;background:var(--bg-side)!important}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary) .ve-btn{font-weight:var(--fw-semibold);min-height:var(--hit)!important;padding:0 var(--sp-5)!important;font-size:var(--fs-md)!important}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary) .ve-btn-group{gap:var(--sp-2)}.window-content .ve-flex-h-right.ve-no-shrink:has(>.ve-btn-primary) .ve-vr-2{display:none}.window-content .ve-flex-col:has(>hr.ve-hr-2:first-child){padding:var(--sp-3) 0;border:0;border-top:var(--border) solid var(--line);border-radius:0;margin:0;background:0 0!important}.window-content .ve-flex-col>hr.ve-hr-2:first-child{display:none}.window-content .ve-bold{font-weight:var(--fw-semibold)}.window-content .veapp__bg-foundry{background:var(--surface)!important}.window-content .stripe-even,.window-content .stripe-odd,.window-content .stripe-odd-table tr,.window-content .ve-cls-tbl__stripe-odd,.window-content .stripe-odd-table tbody tr:nth-child(odd){background:0 0!important}.window-content input[type=checkbox],.window-content input[type=radio]{accent-color:var(--primary);margin:0;appearance:auto!important;background:0 0!important;border:0!important;width:16px!important;height:16px!important}.window-content input[type=checkbox]:before,.window-content input[type=checkbox]:after,.window-content input[type=radio]:before,.window-content input[type=radio]:after{content:none!important;display:none!important}:is(.window-content label:not(.p6-choice-option):has(>label>input[type=checkbox]),.window-content label:not(.p6-choice-option):has(>label>input[type=radio])){margin:0 0 var(--sp-1);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);cursor:pointer;padding:var(--sp-1) var(--sp-2)!important;background:var(--surface)!important}.window-content label:not(.p6-choice-option):has(>label>input:checked){border-color:var(--primary);background:var(--primary-tint)!important}.window-content .veapp__list-row,.window-content .manc__list-row{border-bottom:var(--border) solid var(--line);align-items:center;min-height:36px;background:var(--surface)!important}.window-content .veapp__list-row-hoverable:hover,.window-content .manc__list-row:hover{background:var(--bg-hover)!important}.window-content .veapp__list-row:has(input:checked){box-shadow:inset 3px 0 0 var(--primary);font-weight:var(--fw-semibold);background:var(--primary-tint)!important}:is(.window-content .ve-input-group:has(>.ve-btn-5et)>.ve-btn,.window-content .sortlabel .ve-btn,.window-content .ve-btn.sort){font-weight:var(--fw-semibold);background:var(--bg-sunk)!important;border-color:var(--line)!important;color:var(--text2)!important;font-size:var(--fs-xs)!important;border-radius:0!important}.window-content .manc-sp__btn-learn-spell,.window-content .manc-sp__btn-prepare,.window-content .ve-fltr__mini-pill{border-radius:var(--r-sm)!important}.window-content .manc-sp__btn-learn-spell.ve-active,.window-content .manc-sp__btn-prepare.ve-active,.window-content .ve-btn.ve-active:not(.ve-ui-tab__btn-tab-head){background:var(--primary)!important;border-color:var(--primary)!important;color:var(--on-primary)!important}.window-content .ve-fltr__mini-pill{background:var(--primary-tint)!important;border:var(--border) solid var(--primary-tint-line)!important;color:var(--primary-text)!important}.window-content .ve-ui-sel2__ipt-display,.window-content .ve-ui-sel2__ipt-search{min-height:var(--hit)!important;padding:0 var(--sp-3)!important;background:var(--surface)!important;color:var(--text)!important;font-size:var(--fs-md)!important}.window-content .ve-ui-sel2__wrp-options{border-radius:var(--r-sm);box-shadow:var(--shadow-2);z-index:20;background:var(--surface)!important;border:var(--border) solid var(--line-ctrl)!important}.window-content .ve-ui-sel2__disp-option{border-bottom:var(--border) solid var(--line);min-height:40px;font-weight:var(--fw-semibold);padding:0 var(--sp-4)!important;background:var(--surface)!important;color:var(--text)!important}.window-content .ve-ui-sel2__disp-option:hover,.window-content .ve-ui-sel2__disp-option:focus{box-shadow:inset 3px 0 0 var(--primary);outline:0;background:var(--bg-hover)!important}.window-content .ve-rd__h,.window-content .entry-title-inner,.window-content .ve-rd__h .entry-title-inner{font-family:var(--font-sans)!important;font-variant:normal!important;font-weight:var(--fw-semibold)!important;letter-spacing:0!important;color:var(--text)!important}.window-content table th,.window-content .ve-rd__table thead th,.window-content .ve-cls-tbl th{font-weight:var(--fw-semibold);font-size:var(--fs-xs);background:var(--bg-sunk)!important;color:var(--text2)!important}.window-content table td,.window-content table th{padding:var(--sp-1) var(--sp-2);border:0!important;border-bottom:var(--border) solid var(--line)!important}.window-content table{background:var(--surface)!important;color:var(--text)!important;font-family:var(--font-sans)!important;border-color:var(--line)!important}.window-content table tr{background:0 0!important}.window-content .ve-tbl-border{background:var(--line)!important}.window-content .ve-stats__th-name{background:var(--surface)!important;border-bottom:var(--border) solid var(--line)!important}.window-content .ve-stats__h-name{font-family:var(--font-sans)!important;font-variant:normal!important;font-size:var(--fs-lg)!important;font-weight:var(--fw-semibold)!important;color:var(--text)!important}.window-content .ve-stats__wrp-h-source,.window-content .ve-stats__wrp-h-source a{font-family:var(--font-sans)!important;font-size:var(--fs-xs)!important;color:var(--text3)!important}.application.trpg-main .ve-ui-tab__wrp-tab-body{padding:var(--sp-3) var(--sp-4)!important;background:var(--surface)!important;border:0!important}.window-content input[readonly],.window-content input:disabled{background:var(--bg-sunk)!important;border-color:var(--line)!important;color:var(--text2)!important}", Pm = ".p6-builder{width:100%;height:100%;min-height:0;font-family:var(--font-sans);flex-direction:column;display:flex}.p6-builder [hidden],.p6-builder .p6-builder-inactive{display:none!important}.p6-builder-nav{align-items:center;gap:var(--sp-1);padding:var(--sp-3) var(--sp-4);border-bottom:var(--border) solid var(--line);flex:none;display:flex;overflow-x:auto}.p6-builder button.p6-builder-tab,.p6-builder button.p6-builder-btn,.p6-builder button.p6-picker-row{color:var(--text);background:var(--surface);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);min-height:var(--hit);padding:0 var(--sp-3);font:inherit;cursor:pointer;transition:none}.p6-builder button.p6-builder-btn:hover,.p6-builder button.p6-builder-tab:hover,.p6-builder button.p6-picker-row:hover{background:var(--bg-hover)}.p6-builder .p6-builder-tab{align-items:center;gap:var(--sp-2);white-space:nowrap;flex:none;display:inline-flex}.p6-builder button.p6-builder-tab{min-height:32px;color:var(--text2);font-size:var(--fs-sm);border-radius:var(--r-pill)!important;background:0 0!important;border-color:#0000!important}.p6-builder button.p6-builder-tab:hover{background:var(--bg-hover)!important}.p6-builder-tab i{border:var(--border) solid var(--line-ctrl);border-radius:50%;place-items:center;width:20px;height:20px;font-style:normal;display:inline-grid}.p6-builder .p6-builder-tab[data-done=true] i{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}.p6-builder .p6-builder-past{padding:0 var(--sp-3);color:var(--text2);font-size:var(--fs-sm)}.p6-builder button.p6-builder-tab[aria-current],.p6-builder button.p6-builder-primary,.p6-builder button.p6-builder-btn[aria-pressed=true]{background:var(--primary)!important;color:var(--on-primary)!important}.p6-builder button.p6-builder-tab[aria-current] i{border-color:currentColor}.p6-builder button:disabled{cursor:not-allowed}.p6-builder button.p6-builder-btn:disabled{opacity:.55}.p6-builder .p6-builder-step{flex-direction:column;flex:1;min-height:0;display:flex;overflow:hidden;padding:0!important}.p6-builder .p6-builder-split:not(.p6-builder-inactive){grid-template-columns:minmax(175px,5fr) minmax(0,7fr);display:grid!important}.p6-builder-panel{flex-direction:column;min-width:0;min-height:0;display:flex;overflow:auto}.p6-native-body{padding:var(--sp-3) var(--sp-4);min-width:0}.p6-builder-selection{align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);z-index:2;background:var(--surface);border-bottom:var(--border) solid var(--line);flex-wrap:wrap;flex:none;display:flex;position:sticky;top:0}.p6-builder-selection-title{min-width:4em;font-size:var(--fs-lg);font-weight:var(--fw-semibold);flex:1;margin:0}.p6-builder-selection .p6-builder-btn{min-height:32px!important}.p6-builder-split .p6-native-body>.ve-flex{flex-direction:column;height:auto!important}.p6-builder-split .p6-native-body>.ve-flex>.ve-flex-col{width:100%!important;overflow:visible!important}.p6-builder-split .p6-native-body>.ve-flex>.ve-vr-1{display:none!important}.p6-builder-split .p6-native-body>.ve-flex:has(>.ve-vr-1)>.ve-vr-1+.ve-flex-col{display:none!important}.p6-builder-rail{border-right:var(--border) solid var(--line);min-width:0;min-height:0}.p6-picker{flex-direction:column;height:100%;min-height:0;display:flex}.p6-picker-search{min-height:var(--hit);width:auto;margin:var(--sp-3) var(--sp-4) var(--sp-2);color:var(--text);background:var(--surface);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);flex:none}.p6-picker-list{flex-direction:column;flex:1;min-height:0;display:flex;overflow:auto}.p6-builder button.p6-picker-row{justify-content:space-between;align-items:center;gap:var(--sp-2);text-align:left;flex:none;width:100%;display:flex;border:0!important;border-bottom:var(--border) solid var(--line)!important;border-radius:0!important}.p6-builder button.p6-picker-row[data-preview=true]{background:var(--primary-tint)!important;box-shadow:inset 2px 0 var(--accent)!important}.p6-builder .p6-picker-row[aria-pressed=true] .p6-picker-source:before{content:\"✓\";margin-right:var(--sp-2);color:var(--text)}.p6-picker-source,.p6-picker-status{color:var(--text2);font-size:var(--fs-xs)}.p6-picker-status{padding:var(--sp-2) var(--sp-4);flex:none;margin:0}.p6-builder-footer{justify-content:flex-end;align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);background:var(--bg-side);border-top:var(--border) solid var(--line);flex-wrap:wrap;flex:none;display:flex}.p6-builder-hint{color:var(--text2);font-size:var(--fs-xs);margin-right:auto}.p6-builder-feedback{color:var(--danger-text);flex-basis:100%;margin:0}.p6-builder-feedback:empty{display:none}.p6-builder-switch{gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);border-bottom:var(--border) solid var(--line);display:flex}.p6-builder-review{min-height:0;padding:var(--sp-4) var(--sp-5);flex:1;overflow:auto}.p6-builder-review h2{margin:0 0 var(--sp-4);font-size:var(--fs-xl)}.p6-builder-summary{gap:var(--sp-2) var(--sp-3);grid-template-columns:minmax(64px,100px) 1fr;margin:0;display:grid}.p6-builder-summary dt{color:var(--text2)}.p6-builder-summary dd{margin:0}.p6-builder-todo{margin-top:var(--sp-4);padding:var(--sp-3);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--warn-bg)}.p6-builder-todo-row{justify-content:space-between;gap:var(--sp-2);padding-top:var(--sp-2);align-items:center;display:flex}.p6-level{justify-content:space-between;align-items:center;gap:var(--sp-2);padding:var(--sp-1) 0;display:flex}.p6-level select{width:auto;min-height:34px;padding:0 var(--sp-3)}.p6-choice-progress{color:var(--accent-text);width:100%}.p6-choice-progress[data-done=true]{color:var(--success-text)}.p6-builder button[title]:has(>.fa-magnifying-glass:only-child){width:auto!important;padding-inline:var(--sp-2)!important}.p6-builder button[title]:has(>.fa-magnifying-glass:only-child):after{content:attr(title)}.window-content button.ve-btn-xxs:has(>.fa-check:only-child){width:auto!important;padding-inline:var(--sp-2)!important}.window-content button.ve-btn-xxs:has(>.fa-check:only-child):after{content:\"选择\"}.p6-builder-spells .p6-native-body>.ve-flex{flex-direction:column;height:auto!important}.p6-builder-spells .p6-native-body>.ve-flex>.ve-flex-col{flex:none!important;height:auto!important;overflow:visible!important}.p6-builder-spells .p6-native-body>.ve-flex>.ve-vr-1,.p6-builder-spells .manc__list-row>:is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(6)){display:none!important}.p6-builder-spells .p6-native-body .manc__list:has(.manc__list-row)~.ve-input-group{display:none!important}.p6-builder-spells .manc__list-row{gap:var(--sp-2);min-height:var(--hit);justify-content:space-between}.p6-builder-spells .manc__list-row>:first-child{flex:1;width:auto!important}.p6-builder-spells .manc__list-row>:nth-child(7){flex:0 0 4.5em;text-align:right!important;width:auto!important}.p6-builder-spells .manc__list-row>:last-child{gap:var(--sp-1);flex:none;display:flex;width:auto!important}@media (width<=520px){.p6-builder-rail{border-right:0}.p6-builder-nav,.p6-builder-footer,.p6-builder-review{padding-inline:var(--sp-3)}.p6-builder-attributes .p6-native-body{padding-inline:var(--sp-2);overflow-x:auto}.p6-builder-attributes .ve-statgen-pb__cell{min-width:0!important}.p6-builder-attributes .ve-statgen-shared__ipt:not(.ve-statgen-pb__ipt-budget){width:41px!important;padding-inline:var(--sp-1)!important}.p6-builder-attributes select.ve-statgen-shared__ipt{appearance:none;text-align:center;padding-inline:0!important}}.p6-choice-instruction{display:none!important}.p6-ability-methods{gap:var(--sp-1);flex-wrap:wrap;display:flex}.p6-builder-attributes .ve-statgen-shared__wrp-header{gap:var(--sp-3);flex-wrap:wrap}.p6-builder-attributes:not([data-mode=pointbuy]) .ve-mobile-sm__flex-col.ve-mb-2:has(.ve-statgen-pb__ipt-budget){display:none!important}.p6-builder [onmouseover*=Renderer\\.hover],.p6-builder [onclick*=Renderer\\.hover]{pointer-events:none!important;color:inherit!important;cursor:inherit!important;text-decoration:none!important}.p6-builder .veapp__btn-filter,.p6-builder .ve-fltr__mini-view{display:none!important}.p6-builder button:has(>.glyphicon-filter){display:none!important}.p6-builder button:has(>.glyphicon-resize-small){display:none!important}.p6-builder .ve-btn-group:has(>button>.glyphicon-refresh){display:none!important}:is(.p6-builder .ve-btn-group:has(.ve-ui-sel2__wrp[style*=none]),.p6-builder .ve-bold:has(+.ve-btn-group .ve-ui-sel2__wrp[style*=none])){display:none!important}.p6-builder-spells .manc__list-row>:nth-child(7),.p6-builder-spells .manc__list-row>:nth-child(7) *{font-size:var(--fs-xs);color:var(--text3)!important}.p6-builder-card{padding:var(--sp-3) var(--sp-4) var(--sp-5);border-top:var(--border) solid var(--line);color:var(--text);font-size:var(--fs-sm);line-height:1.65}.p6-builder-card>table{width:100%;border:0!important}.p6-builder-card td,.p6-builder-card th{padding:var(--sp-1) 0!important;border:0!important}.p6-builder-card-note{margin:0 0 var(--sp-2);color:var(--text2)}.p6-builder .p6-choice-group{align-items:center;gap:var(--sp-2);flex-wrap:wrap;background:0 0!important;border:0!important;height:auto!important;min-height:0!important;padding:0!important;display:flex!important;overflow:visible!important}.p6-builder .p6-choice-group>:not(.p6-choice-option){flex-basis:100%;width:100%!important}.p6-builder .p6-choice-group>hr{margin:var(--sp-1) 0}.p6-builder .p6-choice-progress{color:var(--accent-text);font-size:var(--fs-xs)}.p6-builder .p6-choice-progress[data-done=true]{color:var(--success-text)}.p6-builder .p6-choice-option{white-space:nowrap;align-items:center;gap:var(--sp-1);border-radius:var(--r-sm);min-height:36px;color:var(--text);cursor:pointer;flex:none;position:relative;width:auto!important;padding:0 var(--sp-3)!important;border:var(--border) solid var(--line-ctrl)!important;background:var(--surface)!important;justify-content:flex-start!important;margin:0!important;display:inline-flex!important}.p6-builder .p6-choice-option>label:has(>input){clip-path:inset(50%);margin:0;padding:0;overflow:hidden;width:1px!important;height:1px!important;position:absolute!important}.p6-builder .p6-choice-option>div,.p6-builder .p6-choice-option .ve-w-100{white-space:nowrap;flex:none!important;width:auto!important;max-width:none!important;padding:0!important}.p6-builder .p6-choice-option .ve-help{border-bottom:0!important;text-decoration:none!important}.p6-builder .p6-choice-option:hover{background:var(--bg-hover)!important}.p6-builder .p6-choice-option:has(input:checked){color:var(--on-primary);background:var(--primary)!important;border-color:var(--primary)!important}.p6-builder .p6-choice-option:has(input:checked):before{content:\"✓\";font-size:var(--fs-xs)}.p6-builder .p6-choice-option:has(input:checked) .ve-muted{opacity:.8;color:inherit!important}.p6-builder .p6-choice-option:has(input:disabled):not(:has(input:checked)){color:var(--disabled-text);cursor:not-allowed;background:var(--disabled-bg)!important}.p6-builder .p6-choice-option:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}.p6-builder .p6-choice-option .veapp__msg-warning:empty{display:none}.p6-builder .p6-choice-option .veapp__msg-warning:has(.fa-check){display:none!important}.p6-builder .p6-choice-option:has(.veapp__msg-warning .fa-check):after{content:\"已有\";margin-left:var(--sp-1);color:var(--text3);font-size:var(--fs-xs)}.p6-builder-equipment .imp-cls__wrp-equi-group{gap:var(--sp-2);padding:var(--sp-3) 0!important;border:0!important;border-top:var(--border) solid var(--line)!important;background:0 0!important;margin:0!important}.p6-builder-equipment .imp-cls__wrp-equi-group>div{min-height:var(--hit);padding:var(--sp-2) var(--sp-3) var(--sp-2) 40px;border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);background:var(--surface);position:relative;justify-content:flex-start!important}.p6-builder-equipment .imp-cls__wrp-equi-group>div:has(>.ve-active){border-color:var(--primary);background:var(--primary-tint)}.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key,.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key.ve-active{z-index:0;inset:0;border-radius:var(--r-sm)!important;color:#0000!important;width:auto!important;height:auto!important;box-shadow:none!important;background:0 0!important;border:0!important;margin:0!important;font-size:0!important;position:absolute!important}.p6-builder-equipment .imp-cls__disp-equi-choice-key:before{content:\"\";left:var(--sp-3);border:2px solid var(--line-ctrl);box-sizing:border-box;border-radius:50%;width:16px;height:16px;margin-top:-8px;position:absolute;top:50%}.p6-builder-equipment .imp-cls__disp-equi-choice-key.ve-active:before{border:5px solid var(--primary)}.p6-builder-equipment .imp-cls__disp-equi-choice-key:focus-visible{outline:2px solid var(--focus)!important}.p6-builder-equipment .imp-cls__wrp-equi-group>div>.ve-w-100{z-index:1;pointer-events:none;position:relative}.p6-builder-equipment .imp-cls__wrp-equi-group>div>.ve-w-100 :is(button,input,select){pointer-events:auto}.p6-builder-equipment .imp-cls__wrp-equi-group>div:has(>.imp-cls__disp-equi-choice-key:disabled){padding-left:var(--sp-3);border-color:var(--line);background:var(--bg-sunk)}.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key:disabled{visibility:hidden!important;display:none!important}.p6-builder-equipment .imp-cls__wrp-equi-group .ve-btn.imp-cls__disp-equi-choice-key:disabled:before{content:none!important}.p6-builder-equipment button:has(>.fa-magnifying-glass){align-items:center;gap:var(--sp-1);min-height:32px;width:auto!important;padding:0 var(--sp-2)!important;border:var(--border) solid var(--line-ctrl)!important;border-radius:var(--r-sm)!important;background:var(--surface)!important;color:var(--text)!important;display:inline-flex!important}.p6-builder-equipment button:has(>.fa-magnifying-glass)>.fa-magnifying-glass{display:none}.p6-builder-equipment button:has(>.fa-magnifying-glass):after{content:attr(title) \" ▾\"!important}.p6-equip-picker{z-index:30;pointer-events:auto;background:var(--surface);border:var(--border) solid var(--line-ctrl);border-radius:var(--r-sm);width:min(340px,100%);box-shadow:var(--shadow-2);flex-direction:column;display:flex;position:absolute;top:calc(100% + 4px);left:0}.p6-builder-equipment .imp-cls__wrp-equi-group>div>.ve-w-100:has(.p6-equip-picker){z-index:20}.p6-equip-picker .p6-picker-search{margin:var(--sp-2)}.p6-equip-picker-list{border-top:var(--border) solid var(--line);max-height:220px;overflow:auto}.p6-builder button.p6-equip-picker-clear{min-height:32px;margin:var(--sp-1) var(--sp-2);padding:0 var(--sp-2);color:var(--primary-text);font:inherit;font-size:var(--fs-sm);cursor:pointer;background:0 0;border:0;align-self:flex-start}.p6-builder-to-list{display:none}@media (width<=520px){.p6-builder .p6-builder-split:not(.p6-builder-inactive){grid-template-rows:minmax(0,1fr)!important;grid-template-columns:1fr!important}.p6-builder-split[data-view=list]>.p6-builder-panel,.p6-builder-split[data-view=card]>.p6-builder-rail{display:none!important}.p6-builder-split .p6-builder-rail{border-bottom:0}.p6-builder button.p6-builder-to-list{color:var(--primary-text);align-items:center;display:inline-flex;padding:0 var(--sp-1)!important;background:0 0!important;border:0!important}}", Fm = globalThis;
+function Im(e = [
 	ne,
 	te,
-	jm,
 	Mm,
-	Nm
+	Nm,
+	Pm
 ]) {
 	return e.join("\n").replace(/:host\b/g, ":root").replace(/^\s*all:\s*initial;\s*$/m, "").replace(/^\s*pointer-events:\s*inherit;.*$/m, "");
 }
-var Im = JSON.stringify({ colorScheme: {
+var Lm = JSON.stringify({ colorScheme: {
 	applications: "",
 	interface: ""
 } });
-function Lm(e) {
+function Rm(e) {
 	return new Promise((t) => {
 		let n = Object.assign(document.createElement("link"), {
 			rel: "stylesheet",
@@ -10761,7 +10778,7 @@ function Lm(e) {
 		n.onload = n.onerror = () => t(), document.head.append(n);
 	});
 }
-var Rm = [
+var zm = [
 	"background",
 	"background-color",
 	"color",
@@ -10772,18 +10789,18 @@ var Rm = [
 	"border-left-color",
 	"box-shadow"
 ];
-function zm(e) {
+function Bm(e) {
 	for (let t of Array.from(e)) {
 		let e = t.style;
 		if (e) {
 			e.backgroundImage?.includes("url(") && (e.backgroundImage = "none");
-			for (let t of Rm) e.getPropertyPriority(t) === "important" && e.setProperty(t, e.getPropertyValue(t));
+			for (let t of zm) e.getPropertyPriority(t) === "important" && e.setProperty(t, e.getPropertyValue(t));
 		}
 		let n = t.cssRules;
-		n && zm(n);
+		n && Bm(n);
 	}
 }
-function Bm(e) {
+function Vm(e) {
 	let t = (e) => Array.from(e).some((e) => e.selectorText === ".ve-hidden"), n = Array.from(e.cssRules).filter((e) => typeof CSSLayerBlockRule < "u" && e instanceof CSSLayerBlockRule), r = new Set(n.filter((e) => t(e.cssRules)).map((e) => e.name));
 	for (let e of r) {
 		let t = n.filter((t) => t.name === e).at(-1);
@@ -10791,48 +10808,48 @@ function Bm(e) {
 	}
 	t(e.cssRules) && e.insertRule(".ve-hidden { display: none !important; }", e.cssRules.length);
 }
-var Vm = 0, Hm = 160, Um = () => Math.max(Hm, document.documentElement.clientHeight - Hm), Wm = /* @__PURE__ */ new WeakSet();
-function Gm(e) {
+var Hm = 0, Um = 160, Wm = () => Math.max(Um, document.documentElement.clientHeight - Um), Gm = /* @__PURE__ */ new WeakSet();
+function Km(e) {
 	e.setPosition({
-		left: Vm,
-		top: Vm,
+		left: Hm,
+		top: Hm,
 		width: innerWidth - 0,
 		height: innerHeight - 0
 	});
 }
-function Km() {
-	Pm.Hooks.on("renderApplicationV2", (e, t, n, r) => {
-		r?.isFirstRender && e?.options?.window?.resizable && (Math.abs(Number(e.position?.height) - Um()) > 2 || (Wm.add(e), e.element?.classList.add("trpg-main"), Gm(e)));
+function qm() {
+	Fm.Hooks.on("renderApplicationV2", (e, t, n, r) => {
+		r?.isFirstRender && e?.options?.window?.resizable && (Math.abs(Number(e.position?.height) - Wm()) > 2 || (Gm.add(e), e.element?.classList.add("trpg-main"), Km(e)));
 	});
 	let e = 0;
 	addEventListener("resize", () => {
 		clearTimeout(e), e = setTimeout(() => {
-			for (let e of Pm.foundry.applications.instances.values()) e.rendered && Wm.has(e) && Gm(e);
+			for (let e of Fm.foundry.applications.instances.values()) e.rendered && Gm.has(e) && Km(e);
 		}, 150);
 	});
 }
-async function qm(e, t) {
-	Km();
-	let n = [Pm.game.system, ...Pm.game.modules.filter((e) => e.active)].flatMap((e) => [...e.styles ?? []].map((e) => String(e.src ?? e))), r = [...e.styles, ...n].map((e) => {
+async function Jm(e, t) {
+	qm();
+	let n = [Fm.game.system, ...Fm.game.modules.filter((e) => e.active)].flatMap((e) => [...e.styles ?? []].map((e) => String(e.src ?? e))), r = [...e.styles, ...n].map((e) => {
 		let n = new URL(e, location.href);
-		return (km(t, n) ?? n).href;
+		return (Am(t, n) ?? n).href;
 	}), i = new Set(e.styles.map((e) => new URL(e, location.href).href)), a = r.map(async (e) => {
-		if (await Lm(e), i.has(e)) return;
+		if (await Rm(e), i.has(e)) return;
 		let t = [...document.styleSheets].find((t) => t.href === e);
-		t && (zm(t.cssRules), Bm(t));
+		t && (Bm(t.cssRules), Vm(t));
 	}), o = document.createElement("style");
-	o.dataset.trpgTheme = "build", o.textContent = Fm(), document.head.append(o), new MutationObserver(() => {
+	o.dataset.trpgTheme = "build", o.textContent = Im(), document.head.append(o), new MutationObserver(() => {
 		document.head.lastElementChild !== o && document.head.append(o);
 	}).observe(document.head, { childList: !0 }), await Promise.all(a);
 }
 // src/rules/kernel/frame/main.ts
-var $ = globalThis, Jm = new URLSearchParams(location.search).get("frame") ?? "", Ym = $.__trpgFrameErrors ?? [];
-async function Xm(e) {
+var $ = globalThis, Ym = new URLSearchParams(location.search).get("frame") ?? "", Xm = $.__trpgFrameErrors ?? [];
+async function Zm(e) {
 	let t = await fetch(new URL(e, location.href));
 	if (!t.ok) throw Error(`${t.status}: ${e}`);
 	return t.text();
 }
-async function Zm(e) {
+async function Qm(e) {
 	let t = await ce({
 		op: "file",
 		path: `packs/${e}.json`
@@ -10840,11 +10857,11 @@ async function Zm(e) {
 	if (typeof t != "string") throw Error(`Pack is not available: ${e}`);
 	return JSON.parse(t);
 }
-var Qm;
-async function $m(e) {
-	if (Qm) throw Error("Kernel is already booted");
+var $m;
+async function eh(e) {
+	if ($m) throw Error("Kernel is already booted");
 	let t = [], { foundry: n, Hooks: r } = $;
-	De(e.seed ?? "kernel"), Am(e.moduleRoots), $.release = new n.config.ReleaseData(e.release);
+	De(e.seed ?? "kernel"), jm(e.moduleRoots), $.release = new n.config.ReleaseData(e.release);
 	let i = de(e);
 	$.packages = {
 		System: new n.utils.Collection([[i.system.id, new n.packages.System(i.system)]]),
@@ -10854,12 +10871,12 @@ async function $m(e) {
 		autoConnect: !1,
 		forceNew: !0
 	});
-	Qm = {
+	$m = {
 		...he(a, {
 			userId: e.userId,
 			worldTime: e.worldTime,
-			readPack: Zm,
-			readText: Xm
+			readPack: Qm,
+			readText: Zm
 		}),
 		steps: t
 	};
@@ -10890,19 +10907,19 @@ async function $m(e) {
 	}
 	$.game = new s("game", i, a), $.game.issues._detectUsabilityIssues = () => {
 		t.push("omit usability warnings");
-	}, $.game.nue && ($.game.nue.initialize = () => void 0), $.game.settings.storage.get("client").setItem("core.noCanvas", "true"), e.display && $.game.settings.storage.get("client").setItem("core.uiConfig", Im), await rh(`systems/${i.system.id}/dnd5e.js`);
+	}, $.game.nue && ($.game.nue.initialize = () => void 0), $.game.settings.storage.get("client").setItem("core.noCanvas", "true"), e.display && $.game.settings.storage.get("client").setItem("core.uiConfig", Lm), await ih(`systems/${i.system.id}/dnd5e.js`);
 	for (let e of i.modules) for (let t of e.esmodules ?? []) await Ct(new URL(t, location.href));
 	i.modules.some((e) => e.id === "plutonium") && ie($.Renderer), r.once("init", Hi), r.once("setup", () => {
 		$.CONFIG.DND5E?.calendar && ($.CONFIG.DND5E.calendar.application = null), Le();
-	}), await $.game.initialize(), e.display && await qm(e.display, e.moduleRoots);
+	}), await $.game.initialize(), e.display && await Jm(e.display, e.moduleRoots);
 	let c = Date.now() + 3e4;
 	for (; i.modules.some((e) => e.id === "plutonium") && typeof $.game.modules.get("plutonium")?.api != "object";) {
 		if (Date.now() > c) throw Error("Plutonium API was not ready within 30 seconds");
 		await new Promise((e) => setTimeout(e, 50));
 	}
-	return eh();
+	return th();
 }
-function eh() {
+function th() {
 	let e = $.game;
 	return {
 		release: e.release.version,
@@ -10916,10 +10933,10 @@ function eh() {
 			availability: e.availability
 		}])),
 		plutoniumApi: typeof e.modules.get("plutonium")?.api,
-		errors: [...Ym]
+		errors: [...Xm]
 	};
 }
-function th(e) {
+function nh(e) {
 	return (e ? e.map((e) => $.game.actors.get(e)).filter(Boolean) : $.game.actors.contents).map((e) => ({
 		source: e.toObject(),
 		system: e.system.toObject(!1),
@@ -10927,20 +10944,20 @@ function th(e) {
 		validation: e.validationFailures
 	}));
 }
-var nh = {
-	...wm,
-	boot: $m,
-	loadBrews: Dm,
-	status: eh,
-	preparedActors: th,
+var rh = {
+	...Tm,
+	boot: eh,
+	loadBrews: Om,
+	status: th,
+	preparedActors: nh,
 	presentActorIds: () => [...$.game.actors.keys()],
 	reserveIds: (e) => {
-		if (!Qm) throw Error("Kernel is not booted");
-		Qm.reserve(e);
+		if (!$m) throw Error("Kernel is not booted");
+		$m.reserve(e);
 	},
-	changes: () => Qm?.changes ?? [],
-	calls: () => Qm?.calls ?? [],
-	steps: () => Qm?.steps ?? []
+	changes: () => $m?.changes ?? [],
+	calls: () => $m?.calls ?? [],
+	steps: () => $m?.steps ?? []
 };
 addEventListener("message", (e) => {
 	let t = e.data;
@@ -10948,10 +10965,10 @@ addEventListener("message", (e) => {
 	let n = (e) => parent.postMessage({
 		channel: r,
 		type: "result",
-		frame: Jm,
+		frame: Ym,
 		id: t.id,
 		...e
-	}, location.origin), i = nh[t.fn];
+	}, location.origin), i = rh[t.fn];
 	if (!i) return n({
 		ok: !1,
 		error: `Unknown kernel command: ${t.fn}`
@@ -10964,13 +10981,13 @@ addEventListener("message", (e) => {
 		error: e instanceof Error ? e.stack ?? e.message : String(e)
 	}));
 });
-function rh(e) {
+function ih(e) {
 	return new Promise((t, n) => {
 		let r = document.createElement("script");
 		r.src = e, r.onload = () => t(), r.onerror = () => n(Error(`Failed to load ${e}`)), document.head.append(r);
 	});
 }
-async function ih() {
+async function ah() {
 	$.SIGNED_EULA = !0, $.ROUTE_PREFIX = new URL(".", location.href).pathname.replace(/^\/+|\/+$/g, ""), $.MESSAGES = null, await import(
 		/* @vite-ignore */
 		new URL("scripts/foundry.mjs", location.href).href
@@ -10978,14 +10995,14 @@ async function ih() {
 	let e = {
 		channel: r,
 		type: "ready",
-		frame: Jm,
+		frame: Ym,
 		codeSet: "foundry",
 		authorVersion: $.foundry?.CONST?.vtt ?? null,
 		present: { foundry: !!$.foundry?.Game },
-		errors: [...Ym]
+		errors: [...Xm]
 	};
 	parent.postMessage(e, location.origin);
 }
-document.readyState === "complete" ? ih() : addEventListener("load", () => {
-	ih();
+document.readyState === "complete" ? ah() : addEventListener("load", () => {
+	ah();
 }, { once: !0 });

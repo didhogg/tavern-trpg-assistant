@@ -1,5 +1,5 @@
-import { X as e } from "./Checkbox-wHOetfhH.js";
-import { Ci as t, Gr as n, Hr as r, Ir as i, Kr as a, Lr as o, Wr as s, Xr as c, Zr as l, _i as u, a as d, ci as f, hi as p, oi as m, pi as h, qr as g, si as _, ui as v, vi as y } from "./tools-CWQSSFRm.js";
+import { X as e } from "./Checkbox-CcLTy_LK.js";
+import { Ci as t, Hr as n, Oi as r, Qr as i, Si as a, Vr as o, Xr as s, Yr as c, Zr as l, bi as u, di as d, fi as f, hi as p, l as m, ni as h, pi as g, qr as _, ti as v, vi as y } from "./tools-BaCalYuF.js";
 // src/core/map/vendor/atlas-lighting/app/utils/hexColor.ts
 var b = /^#[0-9a-f]{6}$/i;
 function x(e) {
@@ -8,7 +8,7 @@ function x(e) {
 // src/core/map/vendor/atlas-lighting/app/lighting/lightingQuality.ts
 var S = {
 	high: {
-		maxTexels: _,
+		maxTexels: f,
 		bounceMaxSide: Infinity,
 		flickerMs: 30,
 		tileRays: 32,
@@ -33,9 +33,9 @@ var S = {
 function ee(e, t) {
 	return Math.max(t.width, t.height) <= e.bounceMaxSide;
 }
-function te(e, n, r) {
-	let i = t(e, n.maxTexels);
-	return r && Number.isFinite(r) && r > 0 ? Math.max(i, r / 48) : i;
+function te(e, t, n) {
+	let i = r(e, t.maxTexels);
+	return n && Number.isFinite(n) && n > 0 ? Math.max(i, n / 48) : i;
 }
 // src/core/map/vendor/atlas-lighting/app/lighting/srgb.ts
 function w(e) {
@@ -296,7 +296,7 @@ function fe(e, t) {
 	let n = M.get(e);
 	n || M.set(e, n = /* @__PURE__ */ new Map());
 	let r = n.get(t);
-	return r || (r = j(e, u(t)), n.set(t, r)), r;
+	return r || (r = j(e, a(t)), n.set(t, r)), r;
 }
 function pe(e, t, n, r, i) {
 	let a = /* @__PURE__ */ new Map(), o = new Uint8Array(t.length), s = [], c = /* @__PURE__ */ new Int32Array(8), l = /* @__PURE__ */ new Float64Array(8);
@@ -324,7 +324,7 @@ function pe(e, t, n, r, i) {
 	return [...a.values()].map(({ a: t, b: n, pair: r }) => R(`seal:${r.first}:${r.second}`, r.from, r.to, o[t.index] || o[n.index] ? E : se(P(e, t), P(e, n))));
 }
 function me(e) {
-	return r(e) || !!e.direction || e.blocks !== void 0 || !!e.limited;
+	return _(e) || !!e.direction || e.blocks !== void 0 || !!e.limited;
 }
 function he(e, t, n) {
 	if (t.ends.length !== 1) return null;
@@ -466,7 +466,7 @@ function Se(e) {
 z("light.schedule.always"), z("light.schedule.dusk"), Se("dusk"), z("light.schedule.night"), Se("night");
 // src/core/map/vendor/atlas-lighting/app/lighting/lightBeam.ts
 function Ce(e, t = 0) {
-	return e.emission.darkness || e.area ? void 0 : l(e.rotation, e.emission.angle, t);
+	return e.emission.darkness || e.area ? void 0 : h(e.rotation, e.emission.angle, t);
 }
 // src/core/map/vendor/atlas-lighting/app/lighting/lightingUnits.ts
 function B(e, t) {
@@ -601,10 +601,10 @@ function Re(e, t, { spacing: n, clearance: r }) {
 		return Math.hypot(r.x - t.x, r.y - t.y);
 	}), a = i.reduce((e, t) => e + t, 0);
 	if (a <= 0) return [];
-	let o = Math.max(1, Math.ceil(e.length / 64)), c = e.filter((e, t) => t % o === 0), l = Math.min(128 - c.length, Math.ceil(a / Math.max(n, .001))), u = a / l, d = ze(e, t, r), f = [], p = (e) => {
-		d.every((t) => s(e.x, e.y, t) >= r) && f.push(e);
+	let o = Math.max(1, Math.ceil(e.length / 64)), s = e.filter((e, t) => t % o === 0), l = Math.min(128 - s.length, Math.ceil(a / Math.max(n, .001))), u = a / l, d = ze(e, t, r), f = [], p = (e) => {
+		d.every((t) => c(e.x, e.y, t) >= r) && f.push(e);
 	};
-	c.forEach(p);
+	s.forEach(p);
 	let m = 0, h = 0;
 	for (let t = 0; t < l; t++) {
 		let n = (t + .5) * u;
@@ -617,18 +617,18 @@ function Re(e, t, { spacing: n, clearance: r }) {
 	}
 	return f;
 }
-function ze(e, t, r) {
-	let i = Infinity, o = Infinity, s = -Infinity, c = -Infinity;
-	for (let { x: t, y: n } of e) i = Math.min(i, t), o = Math.min(o, n), s = Math.max(s, t), c = Math.max(c, n);
-	i -= r, o -= r, s += r, c += r;
-	let l = g(t, "light");
-	return [...a(l), ...l.limited.map(n)].filter(([e, t, n, r]) => Math.max(e, n) >= i && Math.min(e, n) <= s && Math.max(t, r) >= o && Math.min(t, r) <= c);
+function ze(e, t, n) {
+	let r = Infinity, a = Infinity, o = -Infinity, c = -Infinity;
+	for (let { x: t, y: n } of e) r = Math.min(r, t), a = Math.min(a, n), o = Math.max(o, t), c = Math.max(c, n);
+	r -= n, a -= n, o += n, c += n;
+	let u = i(t, "light");
+	return [...l(u), ...u.limited.map(s)].filter(([e, t, n, i]) => Math.max(e, n) >= r && Math.min(e, n) <= o && Math.max(t, i) >= a && Math.min(t, i) <= c);
 }
 function Be(e, t, n, r) {
-	let a = Y(n);
-	return Re(e, a, r).map((e) => ({
+	let i = Y(n);
+	return Re(e, i, r).map((e) => ({
 		origin: e,
-		polygon: i(e, t, a, void 0, "light")
+		polygon: o(e, t, i, void 0, "light")
 	}));
 }
 var Ve = 5e-4, He = 1, Ue = 512;
@@ -658,51 +658,51 @@ function Ke(e) {
 	return e.reduce((e, [t, n]) => e + Math.hypot(n.x - t.x, n.y - t.y), 0);
 }
 function qe(e, t) {
-	let { origin: n, polygon: r, parts: i } = e;
-	if (!i) {
-		let e = We(r, n);
+	let { origin: r, polygon: i, parts: a } = e;
+	if (!a) {
+		let e = We(i, r);
 		return Ge(e, Math.max(t, Ke(e) / 32)).map((e) => ({
 			point: e,
-			travelled: Math.hypot(e.x - n.x, e.y - n.y)
+			travelled: Math.hypot(e.x - r.x, e.y - r.y)
 		}));
 	}
-	let a = i.map((e) => We(e.polygon, e.origin)), s = Math.max(t, a.reduce((e, t) => e + Ke(t), 0) / Ue), c = [];
-	return a.forEach((t, n) => {
-		let a = i[n].origin;
-		for (let l of Ge(t, s)) o(l, r) || Je(l, i, n, e.dim) || c.push({
+	let o = a.map((e) => We(e.polygon, e.origin)), s = Math.max(t, o.reduce((e, t) => e + Ke(t), 0) / Ue), c = [];
+	return o.forEach((t, r) => {
+		let o = a[r].origin;
+		for (let l of Ge(t, s)) n(l, i) || Je(l, a, r, e.dim) || c.push({
 			point: l,
-			travelled: Math.hypot(l.x - a.x, l.y - a.y)
+			travelled: Math.hypot(l.x - o.x, l.y - o.y)
 		});
 	}), c;
 }
-function Je(e, t, n, r) {
-	for (let i = 1; i < t.length; i++) {
-		let a = t[(n + (i % 2 == 1 ? (i + 1) / 2 : t.length - i / 2)) % t.length];
-		if (Math.hypot(e.x - a.origin.x, e.y - a.origin.y) <= r && o(e, a.polygon)) return !0;
+function Je(e, t, r, i) {
+	for (let a = 1; a < t.length; a++) {
+		let o = t[(r + (a % 2 == 1 ? (a + 1) / 2 : t.length - a / 2)) % t.length];
+		if (Math.hypot(e.x - o.origin.x, e.y - o.origin.y) <= i && n(e, o.polygon)) return !0;
 	}
 	return !1;
 }
 function Ye({ bright: e, dim: t }, n) {
 	let r = n / Math.max(e, 1);
-	return (m.dim + (m.bright - m.dim) / (1 + r ** 4)) / m.bright * p(e, t, n);
+	return (d.dim + (d.bright - d.dim) / (1 + r ** 4)) / d.bright * u(e, t, n);
 }
 function Xe({ bright: e, dim: t }, n, r) {
-	return Math.min(v.share * t * Ye({
+	return Math.min(p.share * t * Ye({
 		bright: e,
 		dim: t
 	}, n), r.reach, t - n);
 }
 function Ze(e, t, n) {
-	let r = Y(t), a = qe(e, n.spacing);
-	if (a.length === 0) return [];
-	let o = ze(a.map((e) => e.point), r, n.clearance);
-	return Qe(a.filter(({ point: t, travelled: r }) => Xe(e, r, n) >= n.spacing && o.every((e) => s(t.x, t.y, e) >= n.clearance)), 32).map(({ point: t, travelled: a }) => {
-		let o = Xe(e, a, n);
+	let r = Y(t), i = qe(e, n.spacing);
+	if (i.length === 0) return [];
+	let a = ze(i.map((e) => e.point), r, n.clearance);
+	return Qe(i.filter(({ point: t, travelled: r }) => Xe(e, r, n) >= n.spacing && a.every((e) => c(t.x, t.y, e) >= n.clearance)), 32).map(({ point: t, travelled: i }) => {
+		let a = Xe(e, i, n);
 		return {
 			origin: t,
-			reach: o,
-			strength: Ye(e, a),
-			polygon: i(t, o, r, void 0, "light")
+			reach: a,
+			strength: Ye(e, i),
+			polygon: o(t, a, r, void 0, "light")
 		};
 	});
 }
@@ -717,9 +717,9 @@ function et(e, t) {
 	return e >= t * .999999;
 }
 function tt(e, t) {
-	let n = -Infinity;
-	for (let r of t) !r.darkness || (r.priority ?? 0) <= n || !et(Math.hypot(e.x - r.origin.x, e.y - r.origin.y), r.dim) && o(e, r.polygon) && (n = r.priority ?? 0);
-	return n;
+	let r = -Infinity;
+	for (let i of t) !i.darkness || (i.priority ?? 0) <= r || !et(Math.hypot(e.x - i.origin.x, e.y - i.origin.y), i.dim) && n(e, i.polygon) && (r = i.priority ?? 0);
+	return r;
 }
 new Map([].flatMap((e) => e.rules.conditions).flatMap((e) => e.effect && e.effect !== "none" ? [[e.id, e.effect]] : []));
 // src/core/map/vendor/atlas-lighting/app/gameSystems/senseRules.ts
@@ -752,13 +752,13 @@ var lt = {
 	all: !0,
 	regions: []
 };
-function ut(e, t, n, r = 0, a = {}) {
+function ut(e, t, n, r = 0, i = {}) {
 	return {
 		origin: e,
 		bright: r,
 		dim: t,
-		polygon: i(e, t, n, a.cone, "light"),
-		...X(a)
+		polygon: o(e, t, n, i.cone, "light"),
+		...X(i)
 	};
 }
 function dt(e, t, n, r, i, a = 0, o = {}) {
@@ -779,29 +779,29 @@ function X({ darkness: e, priority: t, cone: n }) {
 	};
 }
 // src/core/map/vendor/atlas-lighting/app/vision/lightSources.ts
-function ft(e, t) {
-	let { emission: n } = e, r = Ce(e, t.cellSize / 2), i = n.darkness ? 0 : B(Math.max(0, n.bright), t), a = Math.max(i, B(Math.max(0, n.dim), t));
+function ft(e, n) {
+	let { emission: r } = e, i = Ce(e, n.cellSize / 2), a = r.darkness ? 0 : B(Math.max(0, r.bright), n), o = Math.max(a, B(Math.max(0, r.dim), n));
 	return {
 		key: e.key,
 		x: e.x,
 		y: e.y,
-		bright: i,
-		dim: a,
-		flame: Math.max(B(n.sourceRadius ?? 1, t), a * f),
-		color: pt(n.color),
-		intensity: n.intensity,
-		animation: n.darkness ? "none" : n.animation,
+		bright: a,
+		dim: o,
+		flame: Math.max(B(r.sourceRadius ?? 1, n), o * g),
+		color: pt(r.color),
+		intensity: r.intensity,
+		animation: r.darkness ? "none" : r.animation,
 		...X({
-			...n.darkness && { darkness: !0 },
-			...n.priority !== void 0 && { priority: n.priority },
-			...r && { cone: r }
+			...r.darkness && { darkness: !0 },
+			...r.priority !== void 0 && { priority: r.priority },
+			...i && { cone: i }
 		}),
-		...r && { edge: y(a) },
-		...e.area && !n.darkness && { surface: e.area }
+		...i && { edge: t(o) },
+		...e.area && !r.darkness && { surface: e.area }
 	};
 }
 function pt(e) {
-	let t = Number.parseInt(e.slice(1), 16), n = (e) => w(1 + (Math.fround(e / 255) - 1) * h);
+	let t = Number.parseInt(e.slice(1), 16), n = (e) => w(1 + (Math.fround(e / 255) - 1) * y);
 	return [
 		n(t >> 16 & 255),
 		n(t >> 8 & 255),
@@ -879,12 +879,12 @@ function St(e, t) {
 		Infinity
 	], r = /* @__PURE__ */ new Map();
 	for (let i = 0; i + 1 < n.length; i++) {
-		let a = n[i], o = n[i + 1], s = e.filter((e) => !e.band || a >= e.band[0] && a < e.band[1]);
-		for (let e of j(s, u(t)).slice(s.length)) {
+		let o = n[i], s = n[i + 1], c = e.filter((e) => !e.band || o >= e.band[0] && o < e.band[1]);
+		for (let e of j(c, a(t)).slice(c.length)) {
 			let t = `${e.id}|${e.p1.x},${e.p1.y},${e.p2.x},${e.p2.y}|${e.blocks ?? ""}|${+!!e.limited}`, n = r.get(t);
-			n ? n.spans.push([a, o]) : r.set(t, {
+			n ? n.spans.push([o, s]) : r.set(t, {
 				wall: e,
-				spans: [[a, o]]
+				spans: [[o, s]]
 			});
 		}
 	}
@@ -900,7 +900,7 @@ function Ct(e, t) {
 		key: `light:${e.id}`,
 		x: e.x,
 		y: e.y,
-		rotation: c(Z(e.doc.rotation, 0)),
+		rotation: v(Z(e.doc.rotation, 0)),
 		emission: {
 			bright: Z(n.bright, 0),
 			dim: Z(n.dim, 0),
@@ -910,7 +910,7 @@ function Ct(e, t) {
 				255
 			], vt(n.color), Math.max(0, Math.min(1, Z(n.alpha, .5) * 2)))),
 			intensity: Math.max(0, i < 0 ? 1 + i : 1 + i / 2),
-			animation: d(e.doc),
+			animation: m(e.doc),
 			...r > 0 && r < 360 ? { angle: r } : {},
 			...n.negative === !0 ? { darkness: !0 } : {},
 			...typeof n.priority == "number" ? { priority: n.priority } : {}
@@ -942,10 +942,10 @@ function Tt(e, t) {
 	return S[e].picture !== "polygons" && !!t?.some((e) => !e.darkness && e.intensity > 0 && Math.max(e.bright, e.dim) > 0 && Math.max(...e.color) > Math.min(...e.color));
 }
 function Et(e) {
-	let n = {
+	let t = {
 		width: e.width,
 		height: e.height
-	}, r = (t) => t * e.cell / e.unit, i = $(e.darkness, e.global, e.ambientColor), a = [], o = [], s = e.darkness;
+	}, n = (t) => t * e.cell / e.unit, i = $(e.darkness, e.global, e.ambientColor), a = [], o = [], s = e.darkness;
 	for (let t of e.zones) {
 		let n = t.modifier, r = t.mode === 1 ? s * (1 - n) : t.mode === 2 ? 1 - (1 - s) * (1 - n) : n, c = $(Math.max(0, Math.min(1, r)), e.global, e.ambientColor);
 		for (let [n, ...r] of t.polygons) for (let [t, s] of [[n, c], ...r.map((e) => [e, i])]) !t || t.length < 3 || (t.length > 65 && o.push(`局部明暗的一块有 ${t.length} 个角，抽稀到 64`), a.push({
@@ -955,9 +955,9 @@ function Et(e) {
 		}));
 	}
 	return a.length > 64 && o.push(`局部明暗有 ${a.length} 块，只画前 64 块`), {
-		bounds: n,
+		bounds: t,
 		albedo: null,
-		walls: St(e.walls.map((e) => xt(e, r)), t(n)),
+		walls: St(e.walls.map((e) => xt(e, n)), r(t)),
 		lights: e.lights.map((t) => Ct(t, e)),
 		sight: lt,
 		sightRadius: e.cell / 2,
