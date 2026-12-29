@@ -1,4 +1,4 @@
-import { $r as e, Ar as t, Br as n, Dr as r, Er as i, Fr as a, Gr as o, Hr as s, Ir as c, Jr as l, Kr as u, Lr as d, Mr as f, Nr as p, Or as m, Pr as h, Qr as g, Rr as _, Tr as v, Ur as y, Vr as b, Wr as x, Xr as S, Yr as C, Zr as w, ai as T, ci as E, cn as D, di as O, ei as k, fi as A, ii as ee, jr as j, kr as M, li as te, ni as ne, oi as re, on as ie, pi as ae, qr as oe, ri as N, si as se, ti as ce, ui as le, zr as ue } from "./tools-DTMTD0Sk.js";
+import { $r as e, Ar as t, Br as n, Dr as r, Er as i, Fr as a, Gr as o, Hr as s, Ir as c, Jr as l, Kr as u, Lr as d, Mr as f, Nr as p, Or as m, Pr as h, Qr as g, Rr as _, Tr as v, Ur as y, Vr as b, Wr as x, Xr as S, Yr as C, Zr as w, ai as T, ci as E, cn as D, di as O, ei as k, fi as A, ii as ee, jr as j, kr as M, li as te, ni as ne, oi as re, on as ie, pi as ae, qr as oe, ri as N, si as se, ti as ce, ui as le, zr as ue } from "./tools-DPFeDLVt.js";
 import { $ as de, A as fe, B as pe, D as P, E as me, F as he, H as ge, I as _e, J as F, K as ve, M as ye, N as be, P as xe, Q as Se, R as Ce, S as we, U as I, V as Te, X as Ee, Y as L, _ as De, a as Oe, at as R, b as z, c as B, d as ke, et as V, g as Ae, i as je, it as H, j as Me, k as Ne, l as Pe, m as Fe, n as Ie, nt as Le, o as Re, p as ze, r as U, rt as Be, s as Ve, t as He, tt as Ue, u as We, v as Ge, w as W, x as Ke, y as qe, z as Je } from "./Geometry-Cc-MJh2e.js";
 import { n as Ye, r as Xe, t as Ze } from "./canvasUtils-DtKA-TUN.js";
 import { C as Qe, D as $e, E as et, O as tt, S as nt, T as rt, _ as it, a as at, b as ot, c as st, d as ct, f as lt, g as ut, h as dt, i as ft, k as pt, l as mt, m as ht, n as gt, o as _t, p as vt, r as yt, t as bt, u as xt, v as St, w as Ct, x as wt, y as Tt } from "./RenderTargetSystem-CTsrw5Wj.js";
@@ -8524,7 +8524,7 @@ var Dl = class extends at {
 	},
 	test: () => !0,
 	load: async () => {
-		await import("./browserAll-C4MTdU4A.js");
+		await import("./browserAll-FeNNQLDe.js");
 	}
 }, kl = {
 	extension: {
@@ -8534,7 +8534,7 @@ var Dl = class extends at {
 	},
 	test: () => typeof self < "u" && self.WorkerGlobalScope !== void 0,
 	load: async () => {
-		await import("./webworkerAll-B95A72RT.js");
+		await import("./webworkerAll-DE7rI6Xa.js");
 	}
 }, Al;
 function jl(e) {
@@ -8584,7 +8584,7 @@ async function Fl(e) {
 	for (let i = 0; i < t.length; i++) {
 		let a = t[i];
 		if (a === "webgpu" && await Nl()) {
-			let { WebGPURenderer: t } = await import("./WebGPURenderer-DinWqTur.js");
+			let { WebGPURenderer: t } = await import("./WebGPURenderer-Ck8QWXxk.js");
 			n = t, r = {
 				...e,
 				...e.webgpu
@@ -8592,7 +8592,7 @@ async function Fl(e) {
 			break;
 		}
 		if (a === "webgl" && jl(e.failIfMajorPerformanceCaveat ?? at.defaultOptions.failIfMajorPerformanceCaveat)) {
-			let { WebGLRenderer: t } = await import("./WebGLRenderer-BG-wJRVb.js");
+			let { WebGLRenderer: t } = await import("./WebGLRenderer-g0zHBoD-.js");
 			n = t, r = {
 				...e,
 				...e.webgl
@@ -8600,7 +8600,7 @@ async function Fl(e) {
 			break;
 		}
 		if (a === "canvas") {
-			let { CanvasRenderer: t } = await import("./CanvasRenderer-C7cJQSrm.js");
+			let { CanvasRenderer: t } = await import("./CanvasRenderer-DjXoJJnp.js");
 			n = t, r = {
 				...e,
 				...e.canvasOptions
@@ -14372,6 +14372,9 @@ var Mh = class {
 	building() {
 		return this.tiles.busy();
 	}
+	onlyFlicker() {
+		return this.animated() && !(this.cascades && (this.bounceDirty || this.cascades.building)) && !this.tiles.busy();
+	}
 	busy() {
 		return !!this.cascades && (this.bounceDirty || this.cascades.building) || this.animated() || this.tiles.busy();
 	}
@@ -15272,6 +15275,9 @@ var gg = class {
 	building() {
 		return this.world?.picture === "traced" && this.world.building();
 	}
+	onlyFlicker() {
+		return this.world?.picture === "traced" && this.world.onlyFlicker();
+	}
 	busy() {
 		return this.world?.busy() ?? !1;
 	}
@@ -15465,12 +15471,12 @@ function wg(e, t) {
 	};
 }
 // src/ui/map-next/canvas/light-layer.ts
-var Tg = 1024;
-function Eg(e) {
+var Tg = 16, Eg = 1024;
+function Dg(e) {
 	if (!e) return null;
 	let t = e instanceof HTMLVideoElement, n = t ? e.videoWidth : e.naturalWidth, r = t ? e.videoHeight : e.naturalHeight;
 	if (!n || !r) return null;
-	let i = Math.min(1, Tg / Math.max(n, r)), a = document.createElement("canvas");
+	let i = Math.min(1, Eg / Math.max(n, r)), a = document.createElement("canvas");
 	a.width = Math.max(1, Math.round(n * i)), a.height = Math.max(1, Math.round(r * i));
 	let o = a.getContext("2d");
 	if (!o) return null;
@@ -15481,9 +15487,9 @@ function Eg(e) {
 	}
 	return P.from(a);
 }
-var Dg = "LightDeviceError", Og = null;
-function kg() {
-	return Og ??= (async () => {
+var Og = "LightDeviceError", kg = null;
+function Ag() {
+	return kg ??= (async () => {
 		let e = document.createElement("canvas");
 		e.style.cssText = "position:absolute;left:0;top:0";
 		let t = await Fl({
@@ -15501,11 +15507,11 @@ function kg() {
 			renderer: t
 		};
 	})().catch((e) => {
-		throw Og = null, Object.assign(Error("显卡画布建不起来", { cause: e }), { name: Dg });
+		throw kg = null, Object.assign(Error("显卡画布建不起来", { cause: e }), { name: Og });
 	});
 }
-async function Ag(e, t, n, r) {
-	let { canvas: i, renderer: a } = await kg();
+async function jg(e, t, n, r) {
+	let { canvas: i, renderer: a } = await Ag();
 	if (!r()) return null;
 	let o = document.createElement("div");
 	o.className = "mn-light", o.dataset.testid = "map-light", o.dataset.quality = t, o.style.cssText = "inset:0;pointer-events:none;mix-blend-mode:multiply", o.append(i);
@@ -15530,10 +15536,14 @@ async function Ag(e, t, n, r) {
 			minY: -n / e,
 			maxX: (r - t) / e,
 			maxY: (i - n) / e
-		}) && T(), p && (!s.building() || performance.now() - m > 300) && (p = s.building(), m = performance.now(), d.redraw(f)), s.failed ? w(/* @__PURE__ */ Error("光影引擎停了")) : s.busy() && (b = requestAnimationFrame(E));
-	}, O = () => {
-		!b && !x && !S && h && (b = requestAnimationFrame(E));
-	}, k = () => {
+		}) && T(), p && (!s.building() || performance.now() - m > 300) && (p = s.building(), m = performance.now(), d.redraw(f)), s.failed ? w(/* @__PURE__ */ Error("光影引擎停了")) : s.busy() && (s.onlyFlicker() && !p ? O = setTimeout(() => {
+			O = void 0, E();
+		}, Tg) : b = requestAnimationFrame(E));
+	}, O, k = () => {
+		cancelAnimationFrame(b), b = 0, clearTimeout(O), O = void 0;
+	}, A = () => {
+		!b && !x && !S && h && (clearTimeout(O), O = void 0, b = requestAnimationFrame(E));
+	}, ee = () => {
 		if (!(!g || x || S)) {
 			try {
 				let { notes: e, ...n } = Wd(g.facts);
@@ -15547,32 +15557,32 @@ async function Ag(e, t, n, r) {
 			} catch (e) {
 				w(e);
 			}
-			T(), O();
+			T(), A();
 		}
-	}, A = D(o, ie.light, (e) => {
-		x || S || (y && y.w === e.w && y.h === e.h && a.resolution === (window.devicePixelRatio || 1) || a.resize(Math.max(1, e.w), Math.max(1, e.h), window.devicePixelRatio || 1), y = e, c.position.set(e.ox, e.oy), c.scale.set(e.k), s.setView(new V(1 / e.k, 0, 0, 1 / e.k, -e.ox / e.k, -e.oy / e.k), e.k), o.dataset.at = `${e.ox},${e.oy},${e.k}`, d.place(e), T(), O());
+	}, j = D(o, ie.light, (e) => {
+		x || S || (y && y.w === e.w && y.h === e.h && a.resolution === (window.devicePixelRatio || 1) || a.resize(Math.max(1, e.w), Math.max(1, e.h), window.devicePixelRatio || 1), y = e, c.position.set(e.ox, e.oy), c.scale.set(e.k), s.setView(new V(1 / e.k, 0, 0, 1 / e.k, -e.ox / e.k, -e.oy / e.k), e.k), o.dataset.at = `${e.ox},${e.oy},${e.k}`, d.place(e), T(), A());
 	});
-	e.map.addLayer(A);
-	let ee = D(d.box, ie.light, () => void 0);
-	e.map.addLayer(ee);
-	let j = (e) => {
+	e.map.addLayer(j);
+	let M = D(d.box, ie.light, () => void 0);
+	e.map.addLayer(M);
+	let te = (e) => {
 		e.preventDefault(), d.hide(), ++C > 1 && w(/* @__PURE__ */ Error("显卡上下文反复丢失"));
-	}, M = () => {
-		queueMicrotask(k);
+	}, ne = () => {
+		queueMicrotask(ee);
 	};
-	return i.addEventListener("webglcontextlost", j), i.addEventListener("webglcontextrestored", M), document.addEventListener("visibilitychange", O), {
+	return i.addEventListener("webglcontextlost", te), i.addEventListener("webglcontextrestored", ne), document.addEventListener("visibilitychange", A), {
 		show(e) {
 			if (e.picture !== v) {
 				let t = _;
-				v = e.picture, _ = Eg(e.picture), g = e, k(), t?.destroy(!0);
-			} else g = e, k();
+				v = e.picture, _ = Dg(e.picture), g = e, ee(), t?.destroy(!0);
+			} else g = e, ee();
 		},
 		run(e) {
-			e !== h && (h = e, e ? (T(), O()) : (cancelAnimationFrame(b), b = 0));
+			e !== h && (h = e, e ? (T(), A()) : k());
 		},
 		destroy() {
-			x || (x = !0, cancelAnimationFrame(b), i.removeEventListener("webglcontextlost", j), i.removeEventListener("webglcontextrestored", M), document.removeEventListener("visibilitychange", O), e.map.removeLayer(A), o.remove(), e.map.removeLayer(ee), d.destroy(), s.destroy(), u.destroy({ children: !0 }), _?.destroy(!0), _ = null, S ? (a.destroy(), Og = null) : a.resize(1, 1));
+			x || (x = !0, k(), i.removeEventListener("webglcontextlost", te), i.removeEventListener("webglcontextrestored", ne), document.removeEventListener("visibilitychange", A), e.map.removeLayer(j), o.remove(), e.map.removeLayer(M), d.destroy(), s.destroy(), u.destroy({ children: !0 }), _?.destroy(!0), _ = null, S ? (a.destroy(), kg = null) : a.resize(1, 1));
 		}
 	};
 }
-export { Fn as i, Ag as lightLayer, lc as n, So as r, Dl as t };
+export { Fn as i, jg as lightLayer, lc as n, So as r, Dl as t };

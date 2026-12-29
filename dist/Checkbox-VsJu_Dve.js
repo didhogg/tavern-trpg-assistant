@@ -46168,14 +46168,14 @@ function MB(e) {
 		saves: D,
 		people: me,
 		runtime: k,
-		appVersion: "0.6.120",
+		appVersion: "0.6.121",
 		dataVersion: async () => {
 			let e = await i.published();
 			return e.published && !e.legacy ? { view: e.id } : T(e);
 		},
 		overrides: CD(_),
 		libraryStamp: async () => `${(await i.published()).id}:${_.displayVersion}`
-	}), _e = /* @__PURE__ */ new Map(), ve = new Lle(r.derived, "0.6.120"), be = async () => `${(await i.published()).id}:${_.displayVersion}`;
+	}), _e = /* @__PURE__ */ new Map(), ve = new Lle(r.derived, "0.6.121"), be = async () => `${(await i.published()).id}:${_.displayVersion}`;
 	return {
 		library: te,
 		texts: p.texts,
@@ -54115,7 +54115,7 @@ function YG() {
 	return e;
 }
 // src/core/services.ts
-var XG = "0.6.120", ZG = (e, t) => async (n, r) => {
+var XG = "0.6.121", ZG = (e, t) => async (n, r) => {
 	try {
 		return await t(n, r);
 	} finally {
@@ -57040,7 +57040,7 @@ function kX(e, t, n, r = {}) {
 var yge = {
 	video: (e) => TG(e),
 	svg: async (e) => {
-		let [{ indexSvg: t }, { svgSize: n }] = await Promise.all([import("./main-1UtHJEme.js").then((e) => e.t), import("./home-DeOFzppD.js").then((e) => e.i)]), r = await e.text(), i = new DOMParser().parseFromString(r, "image/svg+xml").documentElement, a = n(Object.fromEntries(Array.from(i.attributes).map((e) => [e.name, e.value])));
+		let [{ indexSvg: t }, { svgSize: n }] = await Promise.all([import("./main-C_-otw3q.js").then((e) => e.t), import("./home-DeOFzppD.js").then((e) => e.i)]), r = await e.text(), i = new DOMParser().parseFromString(r, "image/svg+xml").documentElement, a = n(Object.fromEntries(Array.from(i.attributes).map((e) => [e.name, e.value])));
 		if (!a) return { places: [] };
 		let o = Array.from(i.querySelectorAll("text")).map((e) => e.textContent ?? "").join("").replace(/\s+/g, ""), s = t(r, a, document.body);
 		try {
@@ -85940,10 +85940,10 @@ var n9 = (e) => !!e && typeof e == "object" && !Array.isArray(e), r9 = jK("map",
 		}
 		return ss.value;
 	}
-	Bs(() => [
-		t.workspace?.ownerKey,
-		t.workspace?.currentSaveId,
-		t.workspace?.campaignId
+	Bs([
+		() => t.workspace?.ownerKey,
+		() => t.workspace?.currentSaveId,
+		() => t.workspace?.campaignId
 	], () => {
 		cs();
 	}, { immediate: !0 });
@@ -88549,7 +88549,7 @@ var H9 = jK("map-tokens", () => {
 			flags: KJ(r.token)
 		} : null;
 	}), D = /* @__PURE__ */ K([]);
-	Bs(() => [n.current?._id, n.wholeMap], () => {
+	Bs([() => n.current?._id, () => n.wholeMap], () => {
 		D.value.length && (D.value = D.value.filter((e) => !!n.current && !!w(n.current._id, e)));
 	}), Bs(() => n.current?._id, () => {
 		D.value = [];
