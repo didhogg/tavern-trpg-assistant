@@ -45,7 +45,7 @@ export function ambientAt(darkness: number, global: SceneLightingFacts['global']
 }
 
 /** light = 10（地形墙）当普通挡光墙：Atlas 的「过一道挡一道」作者没发布，实测换图慢 5 倍以上。P8-6 做棋子视野时另定。 */
-function wallOf(w: SceneLightingFacts['walls'][number], px: (d: number) => number): WallSegment {
+export function wallOf(w: SceneLightingFacts['walls'][number], px: (d: number) => number): WallSegment {
   const d = w.doc, light = num(d.light, 20), sight = num(d.sight, 20), dir = num(d.dir, 0), door = num(d.door, 0)
   const blocks = light && sight ? undefined : light ? 'light' as const : sight ? 'sight' as const : 'movement' as const
   const threshold = isRow(d.threshold) ? num(d.threshold.light, 0) : 0, band = bandOf(d)
@@ -64,7 +64,7 @@ function wallOf(w: SceneLightingFacts['walls'][number], px: (d: number) => numbe
  * 补墙缝要按高度分开补：矮墙拐角补出来的小段只能和矮墙一样高，不然高处的灯也被挡。
  * 没有带高度的墙 = 原来那一套。有的话，每个高度区间只拿那个区间里在的墙补一遍；到处都一样的那几段不带高度。
  */
-function sealedByHeight(walls: readonly WallSegment[], texel: number): readonly WallSegment[] {
+export function sealedByHeight(walls: readonly WallSegment[], texel: number): readonly WallSegment[] {
   if (!walls.some((w) => w.band)) return sealedWalls(walls, texel)
   const cuts = [-Infinity, ...[...new Set(walls.flatMap((w) => w.band ?? []).filter(Number.isFinite))].sort((a, b) => a - b), Infinity]
   const made = new Map<string, { wall: WallSegment; spans: Array<readonly [number, number]> }>()

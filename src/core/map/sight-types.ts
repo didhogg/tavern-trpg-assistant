@@ -1,6 +1,7 @@
 // 6C 共用的类型（只放类型）：观察者、光源、墙高、视野遮罩，以及体系要登记的探索数值。
 //   5e 的数在 rules/system-modules.ts 登记，地图和画布只收参数。
 import type { MapBounds } from './vendor/atlas-lighting/app/vision/visibility'
+import type { SenseDefinition, TokenSense } from './vendor/atlas-lighting/app/types/senseTypes'
 
 /** 一种常用光源（距离按游戏里的尺写，换算成场景单位由用的地方做）。animation = 官方动画名。 */
 export interface LightPreset {
@@ -26,6 +27,12 @@ export interface ExploreSpec {
   vault: { maxFt: number; costFt: number }
   /** 各体型身高：按占几格取第一条「占格不超过 maxCells」的；都超过取最后一条。 */
   heights: ReadonlyArray<{ maxCells: number; ft: number }>
+  /** 这个体系的感官（名字用中文）。 */
+  senses: readonly SenseDefinition[]
+  /** 收拢的队伍用的通用默认感官（不逐人合并）。 */
+  partySenses: readonly TokenSense[]
+  /** 没有挡视线的墙时能看多远：室内尺数；每格 farCellFt 尺起算大比例图看 farCells 格；英里图看 outdoorMiles 英里。 */
+  reach: { indoorFt: number; farCellFt: number; farCells: number; outdoorMiles: number }
 }
 
 /** 一面墙占的高度区间（场景高度单位）。 */
