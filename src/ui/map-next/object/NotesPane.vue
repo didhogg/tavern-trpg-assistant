@@ -4,7 +4,7 @@ import { MAP_PANE, placeSource, refOfPill } from '../token/place-source'
 import { startDrag, type PlaceSource } from '../token/placing'
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { hitRanges } from '../../../core/map/journal'
-import { paneHits, paneMove, paneNotes, pinnedNote, pinsAt, type PaneNote } from '../../../core/map/note-pane'
+import { foldKey, noteOpen, paneHits, paneMove, paneNotes, pinnedNote, pinsAt, type NoteFolds, type PaneNote } from '../../../core/map/note-pane'
 import { refKey, type HolderRef } from '../../../core/map/refs'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
@@ -36,14 +36,22 @@ const all = computed(() => (own.value ? [own.value.own, ...held.value.filter((n)
 /** 底图里的图形：从它这里插过的图钉。限知下看不到的，pinsOf 本来就不给。 */
 const stuck = computed(() => (!props.holder && props.spot ? pinsAt(map.pinsOf(props.spot.scene), props.spot) : []))
 
-// ───── 记在本机的：收着哪几篇、怎么排 ─────
+// ───── 记在本机的：哪几篇开着、怎么排 ─────
 const read = <T>(k: string, or: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') as T ?? or } catch { return or } }
 const save = (k: string, v: unknown): void => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* 记不住只影响下次打开的样子 */ } }
-const shut = ref(new Set(read<string[]>(`trpg:np-shut:${me.value}`, []))), order = ref(read<'manual' | 'name'>('trpg:np-order', 'manual'))
-function setShut(s: Set<string>): void { shut.value = s; save(`trpg:np-shut:${me.value}`, [...s]) }
-function flip(k: string): void { const s = new Set(shut.value); if (!s.delete(k)) s.add(k); setShut(s) }
-const allOpen = computed(() => all.value.every((n) => !shut.value.has(n.key)))
-const toggleAll = (): void => setShut(new Set(allOpen.value ? all.value.map((n) => n.key) : []))
+const folds = ref(read<NoteFolds>('trpg:np-open', {})), order = ref(read<'manual' | 'name'>('trpg:np-order', 'manual'))
+const limited = computed(() => map.local?.sight === 'limited')
+/** 排在最前的那一篇（全知下默认展开它）。 */
+const firstKey = computed(() => (order.value === 'name' ? [...all.value].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true })) : all.value)[0]?.key)
+const unfolded = (key: string): boolean => noteOpen(folds.value, limited.value, key, key === firstKey.value)
+/** 只记用户动过的；别的东西上记下的不动。 */
+function setOpen(keys: readonly string[], open: boolean): void {
+  folds.value = { ...read<NoteFolds>('trpg:np-open', {}), ...Object.fromEntries(keys.map((k) => [foldKey(limited.value, k), open])) }
+  save('trpg:np-open', folds.value)
+}
+const flip = (k: string): void => setOpen([k], !unfolded(k))
+const allOpen = computed(() => all.value.every((n) => unfolded(n.key)))
+const toggleAll = (): void => setOpen(all.value.map((n) => n.key), !allOpen.value)
 function setOrder(m: 'manual' | 'name'): void { order.value = m; save('trpg:np-order', m) }
 
 // ───── 搜：只留搜到的几篇，字标出来，回车下一处 ─────
@@ -52,7 +60,7 @@ const list = computed(() => {
   const l = paneHits(only.value && q.value ? all.value.filter((n) => n.key === only.value) : all.value, q.value)
   return order.value === 'name' ? [...l].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true })) : l
 })
-const isOpen = (n: PaneNote): boolean => !many.value || !!q.value || !shut.value.has(n.key)
+const isOpen = (n: PaneNote): boolean => !!q.value || unfolded(n.key)
 const bodies = new Map<string, InstanceType<typeof NoteRead>>(), at = ref(0), total = ref(0)
 const take = (k: string) => (el: unknown): void => { if (el) bodies.set(k, el as InstanceType<typeof NoteRead>); else bodies.delete(k) }
 /** 标题里中的在前，接着是正文里的，一篇一篇往下数。 */
@@ -166,10 +174,10 @@ function pillOver(e: PointerEvent): void { const got = pillSource(e); if (got) m
     <div v-else-if="q && !list.length" class="np-empty"><p>没有写着「{{ q }}」的。</p><button class="trpg-btn trpg-btn--small" type="button" @click="stop">清空搜索</button></div>
     <article v-for="n in list" :key="n.key" class="np-note" :class="{ 'is-open': n.gone ? isOwn(n) && writable : isOpen(n), 'is-lit': lit.has(n.key), 'is-before': zoneOn(n.key) === 'before', 'is-after': zoneOn(n.key) === 'after' }" :data-tv="n.key" :data-testid="`np-${n.unit.note}`">
       <header class="np-head">
-        <button v-if="many && !n.gone" class="np-tog" type="button" :aria-expanded="isOpen(n)" :aria-label="isOpen(n) ? `收起「${n.name}」` : `展开「${n.name}」`" :disabled="!!q" @click="flip(n.key)"><Icon :name="isOpen(n) ? 'caret-down' : 'caret-right'" :size="12" /></button>
+        <button v-if="!n.gone" class="np-tog" type="button" :aria-expanded="isOpen(n)" :aria-label="isOpen(n) ? `收起「${n.name}」` : `展开「${n.name}」`" :disabled="!!q" @click="flip(n.key)"><Icon :name="isOpen(n) ? 'caret-down' : 'caret-right'" :size="12" /></button>
         <span v-if="n.gone" class="np-lost">{{ isOwn(n) ? '这个图钉的笔记已经不在了' : n.name ? `《${n.name}》里的这一篇已经不在了` : '这篇笔记已经不在了' }}</span>
         <Icon v-if="!n.gone" :name="n.secret ? 'lock' : 'file-text'" :size="16" class="np-icon" :aria-label="n.secret ? '秘密' : undefined" />
-        <button v-if="!n.gone" class="np-name" type="button" data-testid="np-open" @pointerdown="press($event, n)" @click="see(n)"><template v-if="n.name === title && !q">打开这篇</template><template v-for="(p, i) in pieces(n.name, q ? hitRanges(n.name, q) : [])" v-else :key="i"><mark v-if="p.hit" class="tv-hit" :class="{ 'is-now': at === starts.get(n.key)! + pieces(n.name, hitRanges(n.name, q)).slice(0, i).filter((x) => x.hit).length }">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></button>
+        <button v-if="!n.gone" class="np-name" type="button" data-testid="np-open" @pointerdown="press($event, n)" @click="see(n)"><template v-for="(p, i) in pieces(n.name, q ? hitRanges(n.name, q) : [])" :key="i"><mark v-if="p.hit" class="tv-hit" :class="{ 'is-now': at === starts.get(n.key)! + pieces(n.name, hitRanges(n.name, q)).slice(0, i).filter((x) => x.hit).length }">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></button>
         <MoreMenu v-if="!(n.gone && isOwn(n) && writable)" :label="n.name || '这篇笔记'" :items="menu(n)" :testid="`np-menu-${n.unit.note}`" @select="run($event, n)" />
       </header>
       <div v-if="n.gone ? isOwn(n) && writable : isOpen(n)" class="np-body">

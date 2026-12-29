@@ -47,3 +47,8 @@ export function paneMove(l: readonly PaneNote[], key: string, to: number): HeldR
 }
 /** 空着的一篇：一块都没有，或者只有空字。 */
 export const isBlankPage = (entries: readonly unknown[]): boolean => entries.every((e) => typeof e === 'string' && !e.trim())
+
+/** 展开收起记在本机：按“视角 + 这一篇”，只记动过的。没动过的照默认：全知展开第一篇，限知一篇都不展开（误点不剧透）。 */
+export type NoteFolds = Record<string, boolean>
+export const foldKey = (limited: boolean, key: string): string => `${limited ? 'limited' : 'full'}|${key}`
+export const noteOpen = (folds: NoteFolds, limited: boolean, key: string, first: boolean): boolean => folds[foldKey(limited, key)] ?? (first && !limited)
