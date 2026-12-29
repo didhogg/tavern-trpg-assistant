@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 物品卡（背包里点「调整这件物品」/ 法术行 ⋯ →「编辑」）：战役里调整人物手里这一件，不是改库里的条目。
-// 头部条（数量 · 重量 · 价格 · 已用次数）· 开关（已装备 · 已同调 · 已鉴定）· 放在（容器 · 出现在行动页）· 页签 说明 / 详情 / 活动 / 效果。
+// 头部条（数量 · 重量 · 价格 · 剩余次数）· 开关（已装备 · 已同调 · 已鉴定）· 放在（容器 · 出现在行动页）· 页签 说明 / 详情 / 活动 / 效果。
 // 头部条、开关、放在先暂存，和「说明」「详情」里改的字段一起，点「保存」一次写进人物（一条撤销）。
 // 「活动」页签（ItemActivities.vue）：这件物品自己的动作 —— 列表 · 添加 · 编辑 · 复制 · 收藏 · 删除；动作的改动经下面的 commit 和卡里暂存的改动一起写一次。
 // 详情里的字段清单见 item-card-spec.ts（照官方各类物品的详情模板）；字段名字与选项名由官方字段定义给。
@@ -63,6 +63,12 @@ const subtitle = computed(() => String(person.sheet?.view?.base?.itemContext?.[p
 const kind = computed(() => sections.value[0]?.title ?? '')
 const hasQuantity = computed(() => 'quantity' in s.value)
 const hasUses = computed(() => Number(s.value.uses?.max) > 0 || (typeof s.value.uses?.max === 'string' && s.value.uses.max !== ''))
+const usesMax = computed(() => Number(s.value.uses?.max ?? 0))
+/** 框里填剩余次数，存的时候换算成已用（system.uses.spent）。 */
+const remain = computed({
+  get: () => Math.max(0, usesMax.value - Number(d.spent ?? 0)),
+  set: (v: number) => { d.spent = Math.max(0, usesMax.value - Math.max(0, Number(v) || 0)) },
+})
 const needsAttune = computed(() => !!s.value.attunement)
 const boxes = computed(() => ((person.sheet?.items ?? []) as any[]).filter((c) => c.type === 'container' && c.id !== props.itemId).map((c) => ({ id: String(c.id), name: shownName(person.sheet!, String(c.id)) || String(c.name ?? '') })))
 const weightUnit = computed(() => named(person.glossary, 'weightUnits', s.value.weight?.units))
@@ -127,7 +133,7 @@ onBeforeUnmount(() => { if (itemLeave.get(props.itemId) === leave) itemLeave.del
           <label><span>数量</span><input v-model.number="d.quantity" type="number" min="0" step="1" class="trpg-input" data-testid="ic-quantity" :disabled="person.readOnly"></label>
           <label><span>重量{{ weightUnit ? `（${weightUnit}）` : '' }}</span><input v-model.number="d.weight" type="number" min="0" step="any" class="trpg-input" data-testid="ic-weight" :disabled="person.readOnly"></label>
           <label><span>价格{{ coin ? `（${coin}）` : '' }}</span><input v-model.number="d.price" type="number" min="0" step="any" class="trpg-input" data-testid="ic-price" :disabled="person.readOnly"></label>
-          <label v-if="hasUses"><span>已用次数（共 {{ s.uses.max }}）</span><input v-model.number="d.spent" type="number" min="0" step="1" class="trpg-input" data-testid="ic-spent" :disabled="person.readOnly"></label>
+          <label v-if="hasUses"><span>剩余次数（共 {{ s.uses.max }}）</span><input v-model.number="remain" type="number" min="0" :max="usesMax" step="1" class="trpg-input" data-testid="ic-spent" :disabled="person.readOnly"></label>
         </div>
         <div v-if="hasQuantity" class="ic-switches" data-testid="ic-switches">
           <label v-if="'equipped' in s"><input v-model="d.equipped" type="checkbox" data-testid="ic-equipped" :disabled="person.readOnly">已装备</label>

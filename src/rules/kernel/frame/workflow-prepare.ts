@@ -59,9 +59,9 @@ export function workflowPrepareCommand(actor: any, req: WorkflowPrepareRequest):
   }
 
   const resources = [
-    ...collectResources([...(finalAct.consumption?.targets ?? [])], 'consume.resources', usageCfg),
+    ...collectResources([...(finalAct.consumption?.targets ?? [])], 'consume.resources', usageCfg, finalAct),
     ...(linkedCauseActivity && (!finalAct.isSpell || finalAct.consumption?.spellSlot)
-      ? collectResources([...(linkedCauseActivity.consumption?.targets ?? [])], 'cause.resources', usageCfg)
+      ? collectResources([...(linkedCauseActivity.consumption?.targets ?? [])], 'cause.resources', usageCfg, linkedCauseActivity)
       : []),
   ]
 

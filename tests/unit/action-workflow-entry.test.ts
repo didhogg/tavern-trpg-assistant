@@ -22,7 +22,7 @@ vi.mock('../../src/ui/workflow/ActionWorkflowDialog.vue', () => ({
   default: { name: 'ActionWorkflowDialogMock' },
 }))
 
-import { canUseActivity, canUseDocRow, canUseRawItem, openActionWorkflow, quickRollDocRow } from '../../src/ui/workflow/entry'
+import { canUseActivity, canUseDocRow, canUseRawItem, openActionWorkflow, quickRollActivity, quickRollDocRow } from '../../src/ui/workflow/entry'
 
 function rowOf(partial: Partial<DocRow>): DocRow {
   return {
@@ -130,5 +130,26 @@ describe('action-workflow entry helpers', () => {
 
     quickRollDocRow({ actorId: 'c1', actorName: '林恩', row: saveSpellRow, kind: 'save' })
     expect(mockOpenSaveDc).toHaveBeenCalledWith({ actorId: 'c1', ability: 'dex', dc: 13 })
+  })
+
+  it('quickRollActivity：编号用 §4.2 的 roll（cast 动作指到法术自己的动作），不用 cast 自己的编号；roll 为空不打开', () => {
+    const castAct = {
+      id: 'cast1', type: 'cast', name: '施法', labels: { damages: [{ label: '8d6 火焰' }] },
+      save: { ability: ['dex'], dc: 15 },
+      roll: { itemId: 'fireballItem', attackId: 'spellAtk', damageId: 'spellSave', isHealing: false },
+    }
+    quickRollActivity({ actorId: 'c1', actorName: '林恩', itemName: '火焰法杖', activity: castAct, kind: 'hit' })
+    expect(mockOpenAttack).toHaveBeenLastCalledWith(expect.objectContaining({
+      actorId: 'c1', itemId: 'fireballItem', activityId: 'spellAtk', damageActivityId: 'spellSave', hasDamage: true, formulaHint: '8d6 火焰',
+    }))
+    quickRollActivity({ actorId: 'c1', actorName: '林恩', itemName: '火焰法杖', activity: castAct, kind: 'damage' })
+    expect(mockOpenDamage).toHaveBeenLastCalledWith(expect.objectContaining({
+      itemId: 'fireballItem', activityId: 'spellSave', damageActivityId: 'spellSave',
+    }))
+    quickRollActivity({ actorId: 'c1', actorName: '林恩', itemName: '火焰法杖', activity: castAct, kind: 'save' })
+    expect(mockOpenSaveDc).toHaveBeenLastCalledWith({ actorId: 'c1', ability: 'dex', dc: 15 })
+    mockOpenAttack.mockClear(); mockOpenDamage.mockClear(); mockOpenSaveDc.mockClear()
+    quickRollActivity({ actorId: 'c1', actorName: '林恩', itemName: '火焰法杖', activity: { ...castAct, roll: null }, kind: 'hit' })
+    expect(mockOpenAttack).not.toHaveBeenCalled()
   })
 })

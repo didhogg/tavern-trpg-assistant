@@ -3,6 +3,7 @@
 // 真写走官方 Item5e.createWithContents（新编号、keepId: true 建到对方身上）、_onDropResetData、delete({ deleteContents: true })。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象没有类型声明。 */
 import type { ActorGetter, Operate } from './commands-items'
+import { markStandardDragDrop } from './commands-level'
 
 const g = globalThis as any
 
@@ -212,8 +213,10 @@ export async function runGive(request: GiveRequest, resolve: (id: string) => any
         if (data.flags?.dnd5e) { delete data.flags.dnd5e.advancementOrigin; delete data.flags.dnd5e.advancementRoot }
         sheet._onDropResetData({}, data)
         if (num(options?.depth) === 0 && data.system) data.system.quantity = row.quantity
-        mapping[oldId] = data._id
-        return data
+        // 作者导入器的拖放钩子会拦下带作者编号的物品再次创建：交给对方的是普通拖放。
+        const marked = markStandardDragDrop(data)
+        mapping[oldId] = marked._id
+        return marked
       }
       const toCreate = await Item5e.createWithContents([row.item], { keepId: true, transformAll })
       if (!Array.isArray(toCreate) || !toCreate.length) throw Error(`没能把「${row.name}」交出去`)

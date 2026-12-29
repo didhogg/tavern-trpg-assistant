@@ -7,6 +7,8 @@ import { applyEnchant, applyForm, applyToTarget, type ApplyCtx } from './action-
 import { rollAttackLane, rollCheckLanes, rollDamageLane, rollFormulaLane, rollSaveLanes, type RollCtx } from './action-rolls'
 import type { LaneDice } from './dice-lanes'
 import { settled } from './server'
+import { itemText } from './sheet-texts'
+import { asData, plugin } from '../shown'
 
 const g = globalThis as any
 const ON_SAVE_MULTIPLIER = { half: 0.5, none: 0, full: 1 } as const
@@ -55,7 +57,12 @@ function casterSummary(caster: any, item: any, recipe: ActionRecipe, card: any):
   }
   const now = caster.items?.get?.(item.id)
   const uses = now?.system?.uses
-  if (uses?.max) out.push(`${now.name} 次数余 ${uses.value}/${uses.max}`)
+  const usesLine = (it: any): string => plugin('{0} 次数剩 {1} / {2}', itemText(it, []).name, asData(String(it.system?.uses?.value ?? 0)), asData(String(it.system?.uses?.max ?? 0))) as unknown as string
+  if (uses?.max) out.push(usesLine(now))
+  // 附带法术（§7）：来源物品变了的次数也报一句中文名
+  const linkedSrc = item.system?.linkedActivity?.item
+  const srcNow = linkedSrc ? caster.items?.get?.(linkedSrc.id) : null
+  if (srcNow && srcNow.id !== now?.id && srcNow.system?.uses?.max) out.push(usesLine(srcNow))
   if (Number.isFinite(now?.system?.quantity) && now.system.quantity !== item._source?.system?.quantity) out.push(`${now.name} 数量余 ${now.system.quantity}`)
   if (card.system?.concentration) out.push(`已进入专注（${item.name}）`)
   return out

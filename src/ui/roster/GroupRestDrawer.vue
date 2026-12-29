@@ -24,7 +24,7 @@ const modes = REST_HEALTH_MODES(props.kind)
 
 const rest = useGroupRest(props.kind, props.actorIds)
 const rerollScope = ref<'all' | RestRollGroup>('all')
-const rollScopeOptions = [{ value: 'all', label: '全部骰' }, { value: 'health', label: '仅回血' }, { value: 'recovery', label: '仅充能' }]
+const rollScopeOptions = [{ value: 'all', label: '全部骰' }, { value: 'health', label: '仅回血' }, { value: 'recovery', label: '仅恢复次数' }]
 const disabled = computed(() => rest.saving.value || campaign.readOnly)
 const confirmable = computed(() => rest.includedCount.value > 0 && !rest.anyBusy.value && !rest.anyError.value && !disabled.value)
 const globalHealthLabel = computed(() => modes.find((m) => m.value === rest.globalPlan.health)?.label ?? '')

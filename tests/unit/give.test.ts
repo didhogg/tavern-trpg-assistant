@@ -8,6 +8,7 @@ import type { KernelRuntime } from '../../src/rules/kernel/runtime'
 import { KernelSaveService } from '../../src/core/saves/kernel'
 import { defaultCampaignLibrary } from '../../src/library/scopes'
 import { kernelCampaignSchema } from '../../src/schemas/kernel'
+import { settled } from '../../src/rules/kernel/frame/server'
 import { OWNER, setup } from '../helpers/harness'
 import { makeRegistry, withDb } from '../helpers/fixtures'
 
@@ -72,7 +73,8 @@ class LiveItem {
   }
   async delete(options: { deleteContents?: boolean } = {}) {
     if (this.failDelete) throw Error('原主人删不掉')
-    const mine = [this, ...this.actor.list().filter((i) => this.actor.inside(i.id, this.id))]
+    const dependent = this.actor.list().filter((i) => String(i.flags?.dnd5e?.cachedFor ?? '').startsWith(`.Item.${this.id}.Activity.`))
+    const mine = [this, ...this.actor.list().filter((i) => this.actor.inside(i.id, this.id)), ...dependent]
     const ids = new Set(mine.map((i) => i.id))
     if (options.deleteContents !== true) { if (ids.size > 1) throw Error('delete without deleteContents should not happen') }
     this.actor.removeItems(ids)
@@ -83,6 +85,8 @@ class LiveItem {
 class LiveActor {
   id: string; name: string; type = 'character'
   private map = new Map<string, LiveItem>()
+  /** 官方建物品后补附带法术用：uuid → 原法术模板。 */
+  spellTemplates: Record<string, any> = {}
   log: Array<{ action: string; type?: string; id?: string; ids?: string[]; patch?: Record<string, unknown> }> = []
   system: any
   sheet = { _onDropResetData: (event: unknown, data: any) => onDropResetData(event, data) }
@@ -115,9 +119,30 @@ class LiveActor {
   }
   async createEmbeddedDocuments(_type: string, datas: any[], _opts: Record<string, unknown> = {}) {
     if ((this as any).failCreate) throw Error('对方建不出来')
-    const created = datas.map((d) => { const item = new LiveItem(this, d); this.map.set(item.id, item); return item })
-    this.log.push({ action: 'create', type: 'Item', ids: created.map((i) => i.id) })
+    // 作者导入器的拖放钩子（preCreateItem）：带作者编号却没打普通拖放标记的，建不出来。
+    const allowed = datas.filter((d) => !(d.flags?.plutonium?.hash && !d.flags.plutonium.isStandardDragDrop && !d.flags.plutonium.isDirectImport))
+    const created = allowed.map((d) => { const item = new LiveItem(this, d); this.map.set(item.id, item); return item })
+    if (created.length) this.log.push({ action: 'create', type: 'Item', ids: created.map((i) => i.id) })
+    for (const item of created) this.scheduleCachedSpells(item)
     return created
+  }
+  /** 官方 onCreateActivities 不等它完成：建好带 cast 动作的物品后，自己补上 flags.dnd5e.cachedFor 指向它的法术。 */
+  scheduleCachedSpells(item: LiveItem): void {
+    const acts = item.system?.activities
+    const list: any[] = Array.isArray(acts) ? acts : Object.values(acts ?? {})
+    const casts = list.filter((a) => a?.type === 'cast' && a?.spell?.uuid && this.spellTemplates[a.spell.uuid])
+    if (!casts.length) return
+    setTimeout(() => {
+      const datas = casts.map((a) => {
+        const actId = String(a._id ?? a.id)
+        const tpl = structuredClone(this.spellTemplates[a.spell.uuid])
+        return {
+          ...tpl, _id: tpl._id ?? `sp${String(++seq).padStart(14, '0')}`.slice(0, 16),
+          flags: { ...(tpl.flags ?? {}), plutonium: { ...(tpl.flags?.plutonium ?? {}), isStandardDragDrop: true }, dnd5e: { ...(tpl.flags?.dnd5e ?? {}), cachedFor: `.Item.${item.id}.Activity.${actId}` } },
+        }
+      })
+      void this.createEmbeddedDocuments('Item', datas)
+    }, 0)
   }
   addItems(datas: any[]): LiveItem[] { return datas.map((d) => { const i = new LiveItem(this, d); this.map.set(i.id, i); return i }) }
   snapshot() { return JSON.stringify(Object.fromEntries(this.list().map((i) => [i.id, i.toObject()]))) }
@@ -129,8 +154,12 @@ class LiveActor {
 }
 
 const operate: Operate = async (_points, run) => {
-  try { return { status: 'complete', result: await run(), changes: [] } }
-  catch (error) { return { status: 'error', error: error instanceof Error ? error.message : String(error), changes: [] } }
+  try {
+    const result = await run()
+    // 和真命令的 operate 一样：命令结束时等官方「发出去不等」的写入落地。
+    await settled()
+    return { status: 'complete', result, changes: [] }
+  } catch (error) { return { status: 'error', error: error instanceof Error ? error.message : String(error), changes: [] } }
 }
 const commandsOf = (actors: Record<string, LiveActor>) => createGiveCommands(operate, (id) => {
   const a = actors[id]
@@ -275,7 +304,7 @@ describe('交给…：真内核命令 previewGive / giveItems', () => {
     expect(item.system.identified).toBe(false)
     expect(item.system.unidentified).toEqual({ name: '未鉴定的剑', description: '<p>看不出门道</p>' })
     expect(item.system.description.value).toContain('SECRET_ORIGINAL')
-    expect(item.flags.plutonium).toEqual({ source: 'DMG', hash: 'sword' })
+    expect(item.flags.plutonium).toEqual({ source: 'DMG', hash: 'sword', isStandardDragDrop: true })
     expect(item.flags['tavern-trpg'].named).toBe(true)
     expect(item.flags['tavern-trpg'].section).toBeUndefined()
     expect(item.flags.dnd5e?.advancementOrigin).toBeUndefined()
@@ -322,6 +351,51 @@ describe('交给…：真内核命令 previewGive / giveItems', () => {
     }
   })
 
+
+  it('库里来的物品（带作者编号）：打普通拖放标记后能交，容器里的也过；附带法术跟着走、源删了齐走', async () => {
+    const castAct = (id: string, uuid: string) => ({ _id: id, type: 'cast', name: '施法', spell: { uuid } })
+    const staff = {
+      _id: 'staff1', name: 'Staff of Fire', type: 'weapon', sort: 300,
+      flags: { plutonium: { propDroppable: 'item', source: 'DMG', hash: 'staff-of-fire' } }, _stats: {}, effects: [],
+      system: {
+        quantity: 1, weight: { value: 4, units: 'lb' }, container: null, equipped: true, attuned: true, attunement: 'required', identified: true,
+        uses: { max: 10, spent: 0, recovery: [{ period: 'dawn', type: 'recoverAll' }] },
+        activities: { cast1: castAct('cast1', 'spell:fireball'), cast2: castAct('cast2', 'spell:burning') },
+      },
+    }
+    const cached = (id: string, ownerId: string, actId: string, name: string) => ({
+      _id: id, name, type: 'spell', flags: { dnd5e: { cachedFor: `.Item.${ownerId}.Activity.${actId}` }, plutonium: { propDroppable: 'spell', source: 'XPHB', hash: name.toLowerCase() } }, _stats: {}, effects: [],
+      system: { level: 3, uses: { max: 0, spent: 0, recovery: [] } },
+    })
+    const source = new LiveActor('alice', '爱丽丝', [staff, cached('spFire', 'staff1', 'cast1', 'Fireball'), cached('spBurning', 'staff1', 'cast2', 'Burning Hands')])
+    const target = new LiveActor('bonnie', '邦妮', [])
+    target.spellTemplates = {
+      'spell:fireball': { name: 'Fireball', type: 'spell', flags: { plutonium: { propDroppable: 'spell', source: 'XPHB', hash: 'fireball' } }, system: { level: 3 } },
+      'spell:burning': { name: 'Burning Hands', type: 'spell', flags: { plutonium: { propDroppable: 'spell', source: 'XPHB', hash: 'burning-hands' } }, system: { level: 1 } },
+    }
+    const cmd = commandsOf({ alice: source, bonnie: target })
+    const out = await cmd.giveItems({ from: 'alice', to: 'bonnie', items: [{ itemId: 'staff1' }] })
+    expect(out.status).toBe('complete')
+    expect(source.list()).toHaveLength(0)
+    const got = target.list()
+    const newStaff = got.find((i) => i.type === 'weapon')!
+    expect(newStaff).toBeTruthy()
+    expect(newStaff.flags.plutonium.isStandardDragDrop).toBe(true)
+    const spells = got.filter((i) => i.type === 'spell')
+    expect(spells.map((i) => i.name).sort()).toEqual(['Burning Hands', 'Fireball'])
+    expect(spells.every((i) => String(i.flags.dnd5e?.cachedFor).startsWith(`.Item.${newStaff.id}.Activity.`))).toBe(true)
+    expect(got).toHaveLength(3)
+    // 容器里的库物品也过
+    const bag = container('bag', '次元袋', {}, [])
+    const potionInBag = { ...potion('p1', 1), system: { ...potion('p1', 1).system, container: 'bag' } }
+    const cs = new LiveActor('carol', '卡罗', [bag, potionInBag])
+    const ct = new LiveActor('dave', '戴夫', [])
+    const cout = await commandsOf({ carol: cs, dave: ct }).giveItems({ from: 'carol', to: 'dave', items: [{ itemId: 'bag' }] })
+    expect(cout.status).toBe('complete')
+    expect(ct.list().map((i) => i.name)).toHaveLength(2)
+    expect(ct.list().map((i) => i.name)).toEqual(expect.arrayContaining(['治疗药水', '次元袋']))
+    expect(ct.list().every((i) => i.flags.plutonium?.isStandardDragDrop === true)).toBe(true)
+  })
   it('队伍、NPC、敌人两两互给走同一个函数，结果一致', async () => {
     const cases = [['party', 'npc'], ['npc', 'enemy'], ['enemy', 'party']] as const
     const results: unknown[] = []

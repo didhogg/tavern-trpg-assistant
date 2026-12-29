@@ -18,10 +18,16 @@ import { COLUMNS, DETAIL_ACTIVITIES, GROW_COL, ROW_ACTIONS, columnsFor, gridOf, 
 import { flatRows, floatPinned, pinsOf, reorderEdits, type DocGroup, type DocRow, type DocSubGroup } from './rows'
 import { foldAll, isGroupFolded, isSubFolded, revealMatches as revealFoldMatches, subFoldKey, toggleFold, type FoldState } from './bag-fold'
 import { canOpenLibrary, isContainer, isUnidentified } from './bag-rules'
-import { bagIcon, bagIconTitle, subtitleUnder } from './bag-display'
+import { bagIcon, bagIconTitle, subtitleDedup } from './bag-display'
 import { containerCoinRows } from './bag-container'
 import { useItemMenu } from './item-menu'
 import { hasCard, kindPhrase } from '../item-card-spec'
+import UseButton from '../UseButton.vue'
+import PoolPips from '../PoolPips.vue'
+import SourceName from '../SourceName.vue'
+import ActivityRows from '../ActivityRows.vue'
+import { useItemWrites } from '../bag-actions'
+import { itemRowUseState, useButtonParts } from '../use-button-text'
 
 const props = withDefaults(defineProps<{
   domain: Domain
@@ -54,6 +60,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; pickIds: [ids: string[]]; renameSection: [name: string]; removeSection: [name: string]; quickRoll: [row: DocRow, kind: 'hit' | 'save' | 'damage']; use: [row: DocRow, activityId?: string]; put: [row: DocRow]; deposit: [row: DocRow]; withdraw: [row: DocRow] }>()
 const person = usePersonStore()
 const menu = useItemMenu()
+const writes = useItemWrites()
 const ro = computed(() => person.readOnly)
 
 /** 左右滑：边上有没有被藏起来的列（给固定列加一道阴影当提示）。 */
@@ -98,6 +105,12 @@ watch(() => props.groups.filter((g) => g.columnsFromTree).map((g) => g.rows[0]!.
   fold.value = { ...fold.value, boxes: new Set([...fold.value.boxes, ...fresh]) }
 }, { immediate: true })
 const toggleGroup = (key: string): void => { fold.value = toggleFold(fold.value, 'groups', key) }
+/** 法术页组头圆点：写来源物品的.system.uses.spent（一条撤销，提示“火焰法杖 剩余次数 2”）。 */
+function setSourceUses(grp: DocGroup, next: number): void {
+  const src = grp.source
+  if (!src?.uses) return
+  void writes.uses(src.name, src.itemId, next, src.uses.max)
+}
 const toggleBox = (key: string): void => { fold.value = toggleFold(fold.value, 'boxes', key) }
 const toggleSub = (key: string): void => { fold.value = toggleFold(fold.value, 'subs', key) }
 const toggle = (set: Set<string>, key: string): Set<string> => { const n = new Set(set); if (n.has(key)) n.delete(key); else n.add(key); return n }
@@ -256,10 +269,25 @@ const actsFor = (g: DocGroup): RowAction[] => acts.value.filter((a) => a === 'me
 const cols = (g: DocGroup, depth = 0): ColKey[] => (depth ? columnsFor(props.domain, 'contents') : (props.domain === 'inventory' && g.columns ? g.columns : columnsFor(props.domain, g.type)))
 const mixedBlank = (g: DocGroup): boolean => props.domain === 'inventory' && !!g.mixed
 const nameCapacity = (r: DocRow, g: DocGroup): boolean => props.domain === 'inventory' && String(r.type ?? '') === 'container' && !cols(g, 0).includes('capacity')
-/** 行按钮一栏的宽度（rem）：表头那一格和每一行的按钮同一个数；行动行有 [用]/[施] 时留多 1rem。 */
+/** 行上的 [用]/[施] 按钮：取这件物品能用没隐藏的动作算花费、够不够、恢复说明（§5.2）。 */
+const rowUse = (r: DocRow) => itemRowUseState(r.item, r.ctx)
+/** 整张表里最宽的那颗 [用]/[施] 带几个价格：没有价格 1.1，一个约 2.7，两个约 4（§5.2 宽度）。 */
+const useExtraRem = computed(() => {
+  let max = 0
+  for (const grp of props.groups) {
+    for (const r of flatRows(grp.rows)) {
+      const st = rowUse(r)
+      const parts = useButtonParts({ verb: '施', costs: st.costs, hidePrice: !st.showPrice })
+      const n = parts.named ? 1 : parts.prices.length
+      if (n) max = Math.max(max, n)
+    }
+  }
+  return max >= 2 ? 4 : max === 1 ? 2.7 : 1.1
+})
+/** 行按钮一栏的宽度（rem）：表头那一格和每一行的按钮同一个数；有 [用]/[施] 时按整张表最宽的按钮留（表头和行共用一个数）。 */
 const actsRem = (g: DocGroup): number => {
   const list = actsFor(g)
-  return (list.length - 1) * 1.9 + 2.5 + (list.includes('use') ? 1.1 : 0)
+  return (list.length - 1) * 1.9 + 2.5 + (list.includes('use') ? useExtraRem.value : 0)
 }
 /** 组头里的法术位圆点（Tidy5e 组头 SpellSlotTracker）占的宽度，加给名字列。 */
 const extraRem = (g: DocGroup): number => (g.usesSlots ? g.pips.length * 1.15 + 6 : 0) + (props.manual || props.domain === 'inventory' ? 1.5 : 0)
@@ -280,6 +308,25 @@ interface EntryBox { kind: 'box'; key: string; box: 'head' | 'empty' | 'foot'; r
 interface EntrySub { kind: 'sub'; key: string; sub: DocSubGroup; collapsed: boolean; ids: string[] }
 type Entry = EntryRow | EntrySub | EntryBox
 const boxInset = (indent: number): Record<string, string> => ({ paddingLeft: `calc(var(--sp-3) + ${(indent + 1) * 1.25}rem)` })
+/** 名字下小字去重（§7 规则 4）：按行所在组、细分类 / 行动页小标题、以及本页有的时间 / 成分 / 恢复栏文字去掉重复。 */
+function rowSubtitle(r: DocRow, g: DocGroup, depth: number, subLabel?: string): string {
+  const colsHere = cols(g, depth)
+  const labels = (r.labels ?? {}) as Record<string, unknown>
+  const ctx = (r.ctx ?? {}) as Record<string, unknown>
+  const origins: string[] = []
+  if (g.source?.name) origins.push(g.source.name)
+  if (r.subHeader) origins.push(...String(r.subHeader).split(/[•·]/).map((x) => x.trim()).filter(Boolean))
+  const time = colsHere.includes('time') ? String(labels.activation ?? '') : ''
+  const comp = labels.components as { vsm?: unknown; all?: Array<{ abbr?: unknown }> } | undefined
+  const components = colsHere.includes('components')
+    ? String(comp?.vsm ?? (Array.isArray(comp?.all) ? comp.all.map((x) => String(x?.abbr ?? '')).join('、') : ''))
+    : ''
+  const rec = ctx.recovery
+  const recovery = colsHere.includes('recovery')
+    ? (Array.isArray(rec) && rec.length ? rec.map(String).join('、') : String(labels.recovery ?? ''))
+    : ''
+  return subtitleDedup(r.subtitle, { group: g.label, ...(subLabel ? { sub: subLabel } : {}), origins, time, components, recovery })
+}
 const entriesOf = (g: DocGroup): Entry[] => {
   const out: Entry[] = []
   let lastSub = ''
@@ -308,11 +355,11 @@ const entriesOf = (g: DocGroup): Entry[] => {
       out.push({ kind: 'sub', key: `sub:${sk}`, sub, collapsed, ids: flatRows(sub.rows).map((r) => r.id) })
       if (!collapsed) {
         const scope = `${g.key}::${sub.key}`
-        walk(sub.rows.map((r) => ({ ...r, subtitle: subtitleUnder(r.subtitle, sub.label) })), 0, 0, scope, null) // 不缩进：和「按类型」同一个位置
+        walk(sub.rows.map((r) => ({ ...r, subtitle: rowSubtitle(r, g, 0, sub.label) })), 0, 0, scope, null) // 不缩进：和「按类型」同一个位置
       }
     }
   } else {
-    walk(g.rows, 0, 0, g.key, null)
+    walk(g.rows.map((r) => ({ ...r, subtitle: rowSubtitle(r, g, 0) })), 0, 0, g.key, null)
   }
   return out
 }
@@ -330,6 +377,8 @@ const detailActivities = (r: DocRow): DetailActivityItem[] => {
   }
   return Array.isArray(r.ctx?.activities) ? (r.ctx.activities as DetailActivityItem[]) : []
 }
+/** 展开区顺序（§7.5）：这一件 → 动作栏 → 资料原文 → 底部按钮；未鉴定的不显示动作。 */
+const showActions = (r: DocRow): boolean => DETAIL_ACTIVITIES[props.domain] && !isUnidentified(r.item) && detailActivities(r).length > 0
 /** 展开最上面的「这一件」：人物手里这一件现在的数值（取这件物品自己的字段，改过就跟着变；库原文在下面）。 */
 function facts(r: DocRow): string[] {
   const s = r.item?.system ?? {}
@@ -359,10 +408,19 @@ function concealedDescription(r: DocRow): string {
     <div ref="scroller" class="dt-frame" role="region" aria-label="表格，列多放不下时可以左右滑动" tabindex="0" :data-more-left="edge.left || undefined" :data-more-right="edge.right || undefined" @scroll.passive="measure">
     <div class="dt-sheet" :style="sheetStyle">
     <section v-for="grp in view" :key="grp.key" class="dt-grp" :data-collapsed="isGroupFolded(fold, grp.key) || undefined" :data-testid="`${testid}-${grp.key}`">
-      <header class="dt-head" :style="gridStyle(grp)">
+      <header class="dt-head" :data-source="grp.source ? '1' : undefined" :style="gridStyle(grp)">
         <div class="dt-who dt-who--head">
         <GroupCheck v-if="selecting" class="dt-pick dt-pick--head" :selected="grp.rows.filter((r) => selected.has(r.id)).length" :total="grp.rows.length" :label="grp.label" data-testid="ps-group-pick" @change="emit('pickGroup', grp)" />
-        <button class="dt-fold" type="button" :aria-expanded="!isGroupFolded(fold, grp.key)" :aria-label="`${isGroupFolded(fold, grp.key) ? '展开' : '收起'}${grp.label}`" @click="toggleGroup(grp.key)">
+        <template v-if="grp.source">
+          <button class="dt-fold dt-fold--count" type="button" :aria-expanded="!isGroupFolded(fold, grp.key)" :aria-label="`${isGroupFolded(fold, grp.key) ? '展开' : '收起'}${grp.label}`" @click="toggleGroup(grp.key)">
+            <Icon name="caret-right" :size="12" /><small>{{ grp.rows.length }}</small>
+          </button>
+          <SourceName :source="grp.source" />
+          <PoolPips
+            v-if="grp.source.uses" class="dt-source-pips" :value="grp.source.uses.value" :max="grp.source.uses.max"
+            :name="grp.source.name" :limit="10" :readonly="ro" @set="(v: number) => setSourceUses(grp, v)" />
+        </template>
+        <button v-else class="dt-fold" type="button" :aria-expanded="!isGroupFolded(fold, grp.key)" :aria-label="`${isGroupFolded(fold, grp.key) ? '展开' : '收起'}${grp.label}`" @click="toggleGroup(grp.key)">
           <Icon name="caret-right" :size="12" /><b>{{ grp.label }}</b><small>{{ grp.rows.length }}</small>
         </button>
         <MoreMenu v-if="grp.custom" :label="`分组「${grp.label}」`" :items="[{ key: 'rename', label: '改名', disabled: ro }, { key: 'remove', label: '删除分组（里面的东西放回默认分组）', danger: true, disabled: ro }]" @select="(k: string) => (k === 'rename' ? emit('renameSection', grp.label) : emit('removeSection', grp.label))" />
@@ -425,11 +483,11 @@ function concealedDescription(r: DocRow): string {
               <span v-if="nameCapacity(e.r, grp)" class="dt-name-cap" data-testid="ps-name-cap"><Cell col="capacity" :row="e.r" :domain="domain" @quick-roll="emit('quickRoll', e.r, $event)" /></span>
             </div>
             </div>
-            <span v-for="k in cols(grp, e.r.depth)" :key="k" class="dt-cell" :data-col="k"><Cell :col="k" :row="e.r" :domain="domain" :fold-zero-dice="foldZeroDice" :blank-empty="mixedBlank(grp)" @quick-roll="emit('quickRoll', e.r, $event)" /></span>
+            <span v-for="k in cols(grp, e.r.depth)" :key="k" class="dt-cell" :data-col="k"><Cell :col="k" :row="e.r" :domain="domain" :fold-zero-dice="foldZeroDice" :blank-empty="mixedBlank(grp)" :has-recovery-col="cols(grp, e.r.depth).includes('recovery')" @quick-roll="emit('quickRoll', e.r, $event)" /></span>
             <span class="dt-acts">
               <template v-for="a in actsFor(grp)" :key="a">
                 <template v-if="a !== 'menu' && shown(e.r, a)">
-                  <button v-if="a === 'use'" class="dt-act dt-act--use" type="button" :aria-label="`${e.r.type === 'spell' ? '施放' : '使用'}${e.r.name}`" :title="e.r.type === 'spell' ? '进入自动化施放流程' : '进入自动化使用流程'" :disabled="ro" data-testid="ps-row-use" @click.stop="emit('use', e.r)">{{ e.r.type === 'spell' ? '施' : '用' }}</button>
+                  <UseButton v-if="a === 'use'" :verb="e.r.type === 'spell' ? '施' : '用'" :name="e.r.name" :costs="rowUse(e.r).costs" :hide-price="!rowUse(e.r).showPrice" :recovery="rowUse(e.r).recovery" :show-own-one="rowUse(e.r).showOwnOne" :disabled="ro" testid="ps-row-use" @click="emit('use', e.r)" />
                   <button v-else-if="a === 'favorite'" class="dt-act" type="button" :data-on="menu.isFav(e.r) || undefined" :aria-pressed="menu.isFav(e.r)" :aria-label="menu.isFav(e.r) ? `取消收藏${e.r.name}` : `收藏${e.r.name}`" :title="menu.isFav(e.r) ? '已收藏到侧栏（点了取消）' : '收藏到侧栏'" :disabled="ro" data-testid="ps-row-fav" @click="menu.run(e.r, 'fav')"><Icon :name="menu.isFav(e.r) ? 'star-fill' : 'star'" :size="15" /></button>
                   <button v-else-if="a === 'expand'" class="dt-act" type="button" :data-on="opened.has(e.r.id) || undefined" :aria-expanded="opened.has(e.r.id)" :aria-label="`${opened.has(e.r.id) ? '收起' : '展开'}${e.r.name}的资料`" :title="opened.has(e.r.id) ? '收起资料' : '展开资料'" data-testid="ps-row-expand" @click="opened = toggle(opened, e.r.id)"><Icon name="book-open" :size="15" /></button>
                   <button v-else-if="a === 'equip'" class="dt-act" type="button" :data-on="e.r.item.system.equipped || undefined" :aria-pressed="!!e.r.item.system.equipped" :aria-label="e.r.item.system.equipped ? `卸下${e.r.name}` : `装备${e.r.name}`" :title="e.r.item.system.equipped ? '已装备（点了卸下）' : '未装备（点了装备）'" :disabled="ro" @click="menu.run(e.r, 'equip')"><Icon name="hand-fist" :size="15" /></button>
@@ -437,27 +495,31 @@ function concealedDescription(r: DocRow): string {
                   <button v-else-if="a === 'prepare'" class="dt-act" type="button" :data-on="e.r.ctx.preparation.cls === 'active' || undefined" :aria-pressed="e.r.ctx.preparation.cls === 'active'" :aria-label="`${e.r.ctx.preparation.title}：${e.r.name}`" :title="e.r.ctx.preparation.title" :disabled="ro || e.r.ctx.preparation.disabled" @click="menu.run(e.r, 'prepare')"><Icon name="check-circle" :size="15" /></button>
                   <slot v-else-if="a === 'toggle'" name="toggle" :row="e.r" />
                 </template>
-                <span v-else-if="a !== 'menu'" class="dt-act-gap" aria-hidden="true" />
               </template>
               <MoreMenu :label="e.r.name" :items="rowMenu ? rowMenu(e.r) : menu.entries(e.r, { tab })" @select="onMenu(e.r, $event)" />
             </span>
           </div>
           <div v-if="opened.has(e.r.id)" class="dt-detail">
             <p v-if="facts(e.r).length" class="dt-facts" data-testid="ps-facts"><b>这一件</b>{{ facts(e.r).join(' · ') }}</p>
-            <EntryPage v-if="canOpenLibrary(e.r.item, !!e.r.ref)" :entry-ref="e.r.ref as never" body-only />
-            <p v-else-if="isUnidentified(e.r.item)" class="dt-desc" data-testid="ps-unidentified-desc">{{ concealedDescription(e.r) }}</p>
-            <p v-else-if="e.r.description" class="dt-desc" data-testid="ps-shown-desc">{{ e.r.description }}</p>
-            <p v-else-if="plain(e.r.item?.system?.description?.value)" class="dt-desc">{{ plain(e.r.item.system.description.value) }}</p>
-            <p v-else class="ps-drawer-note">这一项没有说明文字。</p>
-            <ul v-if="DETAIL_ACTIVITIES[domain] && !isUnidentified(e.r.item) && detailActivities(e.r).length" class="dt-activities" aria-label="活动">
-              <li v-for="(a, i) in detailActivities(e.r)" :key="a.id ?? i">
-                <b>{{ a.name }}</b><span v-if="a.labels?.activation">{{ a.labels.activation }}</span><span v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</span><span v-if="a.labels?.save">{{ a.labels.save }}</span><span v-if="a.labels?.range">{{ a.labels.range }}</span><span v-if="a.labels?.target">{{ a.labels.target }}</span>
-                <button v-if="canUse?.(e.r) && a.id && a.canUse !== false" class="dt-act dt-act--use dt-act--use-sub" type="button" :aria-label="`${e.r.type === 'spell' ? '施放' : '使用'}${e.r.name}：${a.name}`" :disabled="ro" data-testid="ps-act-detail-use" @click.stop="emit('use', e.r, a.id)">{{ e.r.type === 'spell' ? '施' : '用' }}</button>
-              </li>
-            </ul>
+            <ActivityRows
+              v-if="showActions(e.r)" :item-id="e.r.id" :item-name="e.r.name" :item-type="e.r.type"
+              :actions="detailActivities(e.r) as never" :can-use="canUse ? !!canUse(e.r) : true" :readonly="ro"
+              :fold-zero-dice="foldZeroDice" prefix-name use-testid="ps-act-detail-use" @use="(a) => emit('use', e.r, a.id)">
+              <template #head-actions>
+                <button v-if="hasCard(e.r.type)" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust-acts" @click="onMenu(e.r, 'acts')">调整动作</button>
+              </template>
+            </ActivityRows>
+            <b v-if="showActions(e.r)" class="dt-desc-title">说明</b>
+            <div class="dt-detail-text">
+              <EntryPage v-if="canOpenLibrary(e.r.item, !!e.r.ref)" :entry-ref="e.r.ref as never" body-only />
+              <p v-else-if="isUnidentified(e.r.item)" class="dt-desc" data-testid="ps-unidentified-desc">{{ concealedDescription(e.r) }}</p>
+              <p v-else-if="e.r.description" class="dt-desc" data-testid="ps-shown-desc">{{ e.r.description }}</p>
+              <p v-else-if="plain(e.r.item?.system?.description?.value)" class="dt-desc">{{ plain(e.r.item.system.description.value) }}</p>
+              <p v-else class="ps-drawer-note">这一项没有说明文字。</p>
+            </div>
             <div class="dt-detail-foot">
               <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust" @click="onMenu(e.r, 'edit')">{{ hasCard(e.r.type) ? `调整${kindPhrase(e.r.type)}` : '编辑' }}</button>
-              <button v-if="hasCard(e.r.type)" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust-acts" @click="onMenu(e.r, 'acts')">调整动作</button>
+              <button v-if="hasCard(e.r.type) && !showActions(e.r)" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-adjust-acts" @click="onMenu(e.r, 'acts')">调整动作</button>
             </div>
           </div>
         </li>

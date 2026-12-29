@@ -79,3 +79,9 @@
   .wf-body { padding: var(--sp-2) var(--sp-3); }
   .wf-foot-row { flex-wrap: wrap; }
 }
+.dt-act--use .ub-label { display: inline-flex; align-items: center; gap: 2px; }
+.dt-act--use .ub-price { display: inline-flex; align-items: center; gap: 1px; }
+.dt-act--use .ub-price svg { flex: none; }
+.dt-act--use[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.dt-act--use[aria-disabled="true"]:hover { background: var(--primary-tint); border-color: var(--primary-tint-line, var(--line-ctrl)); color: var(--primary-text); }
+.dt-acts > .trpg-tip, .dt-activities > li > .trpg-tip, .ic-acts > li > .trpg-tip { display: inline-flex; }

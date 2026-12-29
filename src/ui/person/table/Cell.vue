@@ -7,12 +7,13 @@ import { usePersonStore } from '../../../stores/person'
 import { coinName, named, signed } from '../view'
 import { useItemWrites } from '../bag-actions'
 import NumIn from './NumIn.vue'
+import PoolPips from '../PoolPips.vue'
 import { filterZeroDiceDamages } from '../actions-groups'
 import { isUnidentified } from './bag-rules'
 import type { ColKey, Domain } from './spec'
 import type { DocRow } from './rows'
 
-const props = defineProps<{ col: ColKey; row: DocRow; domain?: Domain; foldZeroDice?: boolean; /** 混合分组里这件没有的格子留空，不写横线。 */ blankEmpty?: boolean }>()
+const props = defineProps<{ col: ColKey; row: DocRow; domain?: Domain; foldZeroDice?: boolean; /** 混合分组里这件没有的格子留空，不写横线。 */ blankEmpty?: boolean; /** 这一页这一组有没有“恢复”栏（有就不在次数下面重复写恢复说明）。 */ hasRecoveryCol?: boolean }>()
 const emit = defineEmits<{ quickRoll: [kind: 'hit' | 'save' | 'damage'] }>()
 const person = usePersonStore()
 const w = useItemWrites()
@@ -23,11 +24,25 @@ const L = computed(() => props.row.labels ?? {})
 const c = computed(() => props.row.ctx ?? {})
 /** 未鉴定的物品：价格、次数、命中公式等藏起来（判断只在 bag-rules 一处）。 */
 const conceal = computed(() => isUnidentified(props.row.item))
-const uses = computed((): { recharge: string; cooldown: boolean } | { value: number; max: number } | null => {
+const uses = computed((): { value: number; max: number } | null => {
   const u = c.value.uses ?? {}
-  const max = Number(u.max)
-  if (u.hasRecharge) return { recharge: String(L.value.recharge ?? ''), cooldown: !!u.isOnCooldown }
-  return u.hasUses && max > 0 ? { value: Number(u.value ?? 0), max } : null
+  const rawMax = u.max ?? sys.value.uses?.max
+  const max = Number(rawMax)
+  if (!rawMax || !Number.isFinite(max) || max <= 0) return null
+  const rawValue = u.value ?? sys.value.uses?.value
+  const value = rawValue !== undefined && rawValue !== null && rawValue !== '' && Number.isFinite(Number(rawValue))
+    ? Number(rawValue)
+    : Math.max(0, max - Number(u.spent ?? sys.value.uses?.spent ?? 0))
+  return { value, max }
+})
+/** §4.2 恢复说明（“长休”“黎明 +1d6 + 4”“5–6 恢复”）。 */
+const recovery = computed((): string[] => Array.isArray(c.value.recovery) ? c.value.recovery.map(String) : [])
+const isSingle = computed(() => c.value.single === true)
+const recoveryText = computed(() => recovery.value.join('、'))
+/** 这一页没有“恢复”栏时，掷骰恢复在数字下面加一行小字（“5–6 恢复”）。 */
+const underUses = computed(() => {
+  if (props.hasRecoveryCol || isSingle.value) return ''
+  return recovery.value.find((r) => r === '掷骰恢复' || /^\d+(?:–\d+)? 恢复$/.test(r)) ?? ''
 })
 const roll = computed(() => {
   if (conceal.value) return null
@@ -65,13 +80,29 @@ const components = computed(() => {
   return (Array.isArray(comp?.all) ? comp.all : []).map((x: any) => ({ abbr: String(x.abbr ?? ''), special: !!x.tag }))
 })
 const school = computed(() => sys.value.school ? named(g.value, 'spellSchools', sys.value.school) : '')
+/** 附带法术行里自己那行次数（§6）：写到来源物品这条动作的 uses.spent，提示“隐形术 剩余次数 0”。 */
+function setLinkedUses(v: number): void {
+  const linked = c.value.linked
+  if (!linked?.uses) return
+  const max = Number(linked.uses.max ?? 0)
+  void person.edit(`${props.row.name} 剩余次数 ${v}`, [{ kind: 'item', itemId: String(linked.itemId), path: `system.activities.${linked.activityId}.uses.spent`, value: Math.max(0, max - v) }])
+}
 </script>
 
 <template>
   <template v-if="col === 'uses' || col === 'charges'">
     <span v-if="conceal" class="ps-dim">?</span>
-    <span v-else-if="uses && 'recharge' in uses" class="ps-recharge" :data-cooldown="uses.cooldown || undefined" :title="uses.cooldown ? '在充能中（掷充能骰在后续版本）' : '已充能'">{{ uses.recharge || '充能' }}</span>
-    <span v-else-if="uses && 'max' in uses" class="ps-uses"><NumIn :value="uses.value" :max="uses.max" :label="`${row.name}剩余次数`" :disabled="ro" @set="(v) => w.uses(row.name, row.id, v, (uses as { max: number }).max)" /><small>/ {{ uses.max }}</small></span>
+    <template v-else-if="c.linked">
+      <PoolPips
+        v-if="c.linked.uses" :value="Number(c.linked.uses.value ?? 0)" :max="Number(c.linked.uses.max ?? 0)"
+        :name="row.name" :limit="3" :readonly="ro" @set="setLinkedUses" />
+      <span v-else-if="!blankEmpty" class="ps-dim">—</span>
+    </template>
+    <span v-else-if="isSingle" class="ps-dim">—</span>
+    <span v-else-if="uses" class="ps-uses-wrap" :title="recoveryText || undefined">
+      <span class="ps-uses"><NumIn :value="uses.value" :max="uses.max" :label="`${row.name}剩余次数`" :disabled="ro" @set="(v) => w.uses(row.name, row.id, v, uses!.max)" /><small>/ {{ uses.max }}</small></span>
+      <small v-if="underUses" class="ps-uses-sub">{{ underUses }}</small>
+    </span>
     <span v-else-if="!blankEmpty" class="ps-dim">—</span>
   </template>
   <template v-else-if="col === 'roll'">
@@ -92,7 +123,7 @@ const school = computed(() => sys.value.school ? named(g.value, 'spellSchools', 
   <span v-else-if="col === 'range'" v-show="range || !blankEmpty" :class="{ 'ps-dim': !range }">{{ range || '—' }}</span>
   <span v-else-if="col === 'target'" v-show="L.target || !blankEmpty" :class="{ 'ps-dim': !L.target }">{{ L.target || '—' }}</span>
   <span v-else-if="col === 'time'" v-show="L.activation || !blankEmpty" :class="{ 'ps-dim': !L.activation }">{{ L.activation || '—' }}</span>
-  <span v-else-if="col === 'recovery'" v-show="L.recovery || !blankEmpty" :class="{ 'ps-dim': !L.recovery }">{{ L.recovery || '—' }}</span>
+  <span v-else-if="col === 'recovery'" v-show="recoveryText || !blankEmpty" :class="{ 'ps-dim': !recoveryText }" :title="recoveryText || undefined">{{ recoveryText || '—' }}</span>
   <span v-else-if="col === 'featureSource'" v-show="row.source || sys.requirements || !blankEmpty" :class="{ 'ps-dim': !(row.source || sys.requirements) }">{{ row.source || sys.requirements || '—' }}</span>
   <span v-else-if="col === 'price'" v-show="conceal || price || !blankEmpty" :class="{ 'ps-dim': conceal || !price }">{{ conceal ? '未鉴定' : price || '—' }}</span>
   <NumIn v-else-if="col === 'quantity'" :value="Number(sys.quantity ?? 1)" step :label="`${row.name}数量`" :disabled="ro" @set="(v) => w.quantity(row.name, row.id, v)" />

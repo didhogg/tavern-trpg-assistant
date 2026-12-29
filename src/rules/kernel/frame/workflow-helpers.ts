@@ -97,6 +97,8 @@ export function resolveWorkflowActivity(actor: any, itemId: string, activityId?:
       const cachedActs = [...(cached.system.activities?.contents ?? [])].filter((a: any) => !a.isHidden)
       effectiveActivity = cachedActs[0] ?? sourceActivity
     }
+  } else if (sourceItem.type === 'spell' && sourceItem.system.linkedActivity) {
+    linkedCauseActivity = sourceItem.system.linkedActivity
   }
 
   const scaledItem = itemWithScaling(effectiveItem, scaling)

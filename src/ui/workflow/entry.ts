@@ -5,6 +5,7 @@ import type { ShownActionItemMeta } from '../../rules/kernel/action-meta'
 import { useModalStore } from '../../stores/modal'
 import { openActivityAttack, openActivityDamage, openSaveDcGroup } from '../dice/entry'
 import { filterZeroDiceDamages } from '../person/actions-groups'
+import type { ActivityRowData } from '../person/activity-row'
 import type { DocRow } from '../person/table/rows'
 import ActionWorkflowDialog from './ActionWorkflowDialog.vue'
 
@@ -127,4 +128,45 @@ export function quickRollDocRow(params: {
   if (saveAbility && saveDc > 0) {
     void openSaveDcGroup({ actorId, ability: saveAbility, dc: saveDc })
   }
+}
+
+
+/** 动作行（展开区 / 物品卡）点命中、豁免、伤害：编号用 §4.2 的 roll（cast 动作指到法术自己的动作），不拿 cast 自己的编号去掷。 */
+export function quickRollActivity(params: {
+  actorId: string
+  actorName: string
+  itemName: string
+  activity: ActivityRowData
+  kind: 'hit' | 'save' | 'damage'
+}): void {
+  const { actorId, actorName, itemName, activity, kind } = params
+  if (!actorId) return
+  const roll = activity?.roll
+  if (!roll) return
+  const itemId = roll.itemId
+  const activityId = kind === 'hit' ? roll.attackId : kind === 'damage' ? roll.damageId : null
+  if (kind !== 'save' && !activityId) return
+  const rawDamages = (Array.isArray(activity.labels?.damages) ? activity.labels!.damages as Array<{ label?: unknown; formula?: unknown }> : [])
+    .map((d) => String(d?.label ?? d?.formula ?? '')).filter(Boolean)
+  const formulaHint = rawDamages.join(' · ')
+  if (kind === 'hit') {
+    openActivityAttack({
+      actorId, actorName, itemId, itemName,
+      activityId: roll.attackId, hasDamage: !!roll.damageId, damageActivityId: roll.damageId,
+      isHealing: roll.isHealing, formulaHint,
+    })
+    return
+  }
+  if (kind === 'damage') {
+    openActivityDamage({
+      actorId, actorName, itemId, itemName,
+      activityId: roll.damageId, hasDamage: !!roll.damageId, damageActivityId: roll.damageId,
+      isHealing: roll.isHealing, formulaHint,
+    })
+    return
+  }
+  const save = activity.save
+  const ability = String(save?.ability?.[0] ?? '')
+  const dc = Number(save?.dc ?? 0)
+  if (ability && dc > 0) void openSaveDcGroup({ actorId, ability, dc })
 }

@@ -5,6 +5,7 @@ import { plugin, type FrameText } from '../shown'
 import { featureSource } from './feature-source'
 import { itemText } from './sheet-texts'
 import { systemText } from './system-text'
+import { linkedReady } from './activity-cost'
 
 const g = globalThis as any
 const ORDER = ['action', 'bonus', 'reaction', 'legendary', 'mythic', 'lair', 'crew', 'special'] as const
@@ -37,6 +38,9 @@ function deals(item: any): boolean {
 
 /** 兼容导出：默认 PC 行动列表判断。 */
 export function inActionList(item: any): boolean {
+  const linked = item.type === 'spell' ? item.system.linkedActivity?.item : null
+  // 附带法术：没装备 / 没同调 / 不进法术书整组不出现，手动点过「显示到行动页」也一样（§4.3）
+  if (linked && !linkedReady(item)) return false
   const override = item.flags?.['tavern-trpg']?.actionList
   if (override === true || override === false) return override
   switch (item.type) {
@@ -44,8 +48,7 @@ export function inActionList(item: any): boolean {
     case 'equipment': return !!item.system.equipped && isActive(firstActivation(item))
     case 'consumable': return isActive(firstActivation(item))
     case 'spell': {
-      const linked = item.system.linkedActivity?.item
-      const linkedOk = !!linked && (linked.system.attunement !== 'required' || linked.system.attuned)
+      const linkedOk = !!linked && linkedReady(item)
       const cantrip = item.system.level === 0
       if (!cantrip && !(castable(item) || linkedOk)) return false
       if (linked && cantrip && !linkedOk) return false
@@ -73,7 +76,8 @@ function activationInfo(type: string | undefined): { key: string; label: FrameTe
 function spellBucketOf(item: any): ActionSpellBucket {
   if (item.type !== 'spell') return 'none'
   const linked = item.system.linkedActivity?.item
-  const linkedOk = !!linked && (linked.system.attunement !== 'required' || linked.system.attuned)
+  const linkedOk = !!linked && linkedReady(item)
+  if (linked && !linkedOk) return 'unprepared'
   const cantrip = Number(item.system.level ?? 0) === 0
   if (cantrip) return linked && !linkedOk ? 'unprepared' : 'cantrip'
   if (!castable(item) && !linkedOk) return 'unprepared'

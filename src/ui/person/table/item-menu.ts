@@ -58,7 +58,6 @@ export function useItemMenu() {
     if (canOpenLibrary(r.item, !!r.ref)) out.push({ key: 'lib', label: '查看资料' })
     out.push({ key: 'edit', label: hasCard(r.type) ? `编辑${kindPhrase(r.type)}` : '编辑', disabled: ro })
     if (hasCard(r.type)) out.push({ key: 'acts', label: '调整动作', disabled: ro })
-    if (r.ctx?.uses?.hasRecharge) out.push({ key: 'charge', label: r.ctx.uses.isOnCooldown ? '充能（恢复）' : '消耗充能', disabled: ro })
     // 背包第 4 批：收藏和同调在展开区和 ⋯ 里都点得到（别的页的菜单不变）
     if (opts.tab === 'bag' && !npc) out.push({ key: 'fav', label: isFav(r) ? '取消收藏' : '收藏', disabled: ro })
     if (opts.tab === 'bag' && s.attunement && !isUnidentified(r.item)) out.push({ key: 'attune', label: s.attuned ? '取消同调' : '同调', disabled: ro })
@@ -76,7 +75,8 @@ export function useItemMenu() {
     if (!npc && r.type !== 'facility') out.push({ key: 'actionList', label: inActions(r) ? '从行动页拿掉' : '显示到行动页', disabled: ro })
     out.push({ key: 'section', label: '移到自定义分组…', disabled: ro })
     if (opts.tab) out.push({ key: `pin:${opts.tab}`, label: pinsOf(person.sheet!, opts.tab).includes(r.id) ? '取消置顶' : '置顶', disabled: ro })
-    out.push({ key: 'remove', label: '删除', danger: true, disabled: ro })
+    // 附带法术跟着来源物品走（§6）：菜单里去掉删除，其他项照旧、⋯ 不变灰
+    if (!(r.type === 'spell' && s.linkedActivity)) out.push({ key: 'remove', label: '删除', danger: true, disabled: ro })
     const off = MENU_OFF[r.type] ?? []
     return out.filter((e) => !off.includes(e.key))
   }
@@ -93,7 +93,6 @@ export function useItemMenu() {
       case 'attune': void set(`${s.attuned ? '取消同调' : '同调'}${r.name}`, r, 'system.attuned', !s.attuned); return true
       case 'equip': void set(`${s.equipped ? '卸下' : '装备'}${r.name}`, r, 'system.equipped', !s.equipped); return true
       case 'prepare': void set(`${Number(s.prepared) === 1 ? '不再准备' : '准备'}${r.name}`, r, 'system.prepared', (Number(s.prepared ?? 0) + 1) % 2); return true
-      case 'charge': void set(`${r.ctx.uses.isOnCooldown ? '充能' : '消耗充能'}：${r.name}`, r, 'system.uses.spent', r.ctx.uses.isOnCooldown ? 0 : Number(r.ctx.uses.max)); return true
       case 'fav': {
         const next = isFav(r) ? favs().filter((f) => f.id !== favId(r.id)) : [...favs(), { type: 'item', id: favId(r.id), sort: (favs().length + 1) * 100000 }]
         void person.edit(isFav(r) ? `取消收藏${r.name}` : `收藏了${r.name}`, [{ kind: 'set', path: 'system.favorites', value: next }]); return true

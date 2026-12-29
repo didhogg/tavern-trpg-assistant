@@ -5,6 +5,8 @@ import type {
   WorkflowResourceOption, WorkflowSlotOption, WorkflowUsageOverrides,
 } from '../workflow-types'
 import { loc, stripHtml } from './workflow-helpers'
+import { asData, plugin } from '../shown'
+import { activityCosts } from './activity-cost'
 
 const g = globalThis as any
 
@@ -98,20 +100,47 @@ export function prepareSlotOptions(actor: any, item: any, effAct: any, linked: a
   return out
 }
 
-export function collectResources(targets: any[], keyPath: 'consume.resources' | 'cause.resources', usageCfg: any): WorkflowResourceOption[] {
+export function collectResources(targets: any[], keyPath: 'consume.resources' | 'cause.resources', usageCfg: any, activity?: any): WorkflowResourceOption[] {
   const out: WorkflowResourceOption[] = []
   const raw = keyPath === 'consume.resources' ? usageCfg.consume?.resources : usageCfg.cause?.resources
   const isArr = Array.isArray(raw)
+  const costs = activity ? activityCosts(activity) : []
   for (let index = 0; index < targets.length; index++) {
     const t = targets[index]
     if (t.hasZeroCost?.(usageCfg)) continue
     const checked = isArr ? raw.includes(index) : raw !== false && usageCfg.consume !== false
     const labels = t.getConsumptionLabels?.(usageCfg, checked) ?? {}
-    const hint = stripHtml(labels.hint)
+    const officialLabel = stripHtml(labels.label)
+    const officialHint = stripHtml(labels.hint)
+    let label = officialLabel || `消耗项 ${index + 1}`
+    let hint = officialHint
+    let warn = !!labels.warn
+    let warnText = checked && labels.warn ? (officialHint || '可用次数或数量不足') : null
+    // §7 施放窗口消耗清单：能对上 activityCosts 的那条用统一写法（FrameText 交给显示出口换中文名）
+    const type = String(t?.type ?? '')
+    let cost: (typeof costs)[number] | undefined
+    if (type === 'itemUses') {
+      const poolId = String(t.target || activity?.item?.id || '')
+      cost = costs.find((c) => c.kind === 'item' && c.itemId === poolId)
+    } else if (type === 'activityUses') {
+      const aid = String(activity?.id ?? activity?._id ?? '')
+      cost = costs.find((c) => c.kind === 'activity' && c.activityId === aid)
+    }
+    if (cost) {
+      const amt = cost.amount === null ? (cost.formula || '?') : String(cost.amount)
+      label = plugin('用{0}的次数：{1}', cost.poolName, asData(amt)) as unknown as string
+      hint = (!cost.enough
+        ? plugin('剩 {0}，这次用 {1}，不够', asData(String(cost.left)), asData(amt))
+        : cost.amount === null
+          ? plugin('剩 {0}，这次用 {1}', asData(String(cost.left)), asData(amt))
+          : plugin('剩 {0}，用后剩 {1}', asData(String(cost.left)), asData(String(Math.max(0, cost.left - cost.amount))))) as unknown as string
+      warn = !cost.enough
+      warnText = checked && warn ? hint : null
+    }
     out.push({
-      keyPath, index, label: stripHtml(labels.label) || `消耗项 ${index + 1}`, hint,
-      checked, warn: checked ? !!labels.warn : false,
-      warnText: checked && labels.warn ? (hint || '可用次数或数量不足') : null, hasCost: true,
+      keyPath, index, label, hint,
+      checked, warn: checked ? warn : false,
+      warnText, hasCost: true,
     })
   }
   return out

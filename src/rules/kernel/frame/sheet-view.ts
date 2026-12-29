@@ -16,6 +16,9 @@ import { keyText, uiText } from './system-text'
 import { nameText, registryCodes } from './registry-keys'
 import { itemText } from './sheet-texts'
 import { subclassLevelOf } from './class-import'
+import { activityCosts, activityDisplay, linkedReady, recoveryTexts, singleUse } from './activity-cost'
+
+export { linkedReady } from './activity-cost'
 
 const g = globalThis as any
 
@@ -209,14 +212,45 @@ export async function sheetView(a: any, entries: unknown[], requested?: string[]
   // 官方只给「现在看得见」的动作准备显示数据（itemContext.activities 滤掉了因可见性条件隐藏的，也不带编号）；物品卡的活动页签要列全部、按编号对上，
   // 所以每条动作的显示名和标签（官方 prepareSheetContext，和上面同一个准备函数）另按编号给一份，名字同样走出口（markActivity）
   for (const item of a.items) {
+    const itemCtx = ((base.itemContext ??= {})[item.id] ??= {})
+    // 次数四条（§4.2）：每件有次数的物品带恢复说明和「喝掉就没的」标记
+    if (Number(item.system?.uses?.max) > 0) {
+      itemCtx.recovery = recoveryTexts(item.system.uses)
+      itemCtx.single = singleUse(item)
+    }
+    // 附带法术：来源物品、共用 / 自己的次数、恢复说明（§4.2）
+    const linkedAct = item.system?.linkedActivity
+    if (linkedAct?.item) {
+      const src = linkedAct.item
+      const targets = [...(linkedAct.consumption?.targets ?? [])]
+      const shared = targets.some((t: any) => t?.type === 'itemUses' && (!String(t.target ?? '').trim() || String(t.target) === String(src.id)))
+      const hasActivityUses = targets.some((t: any) => t?.type === 'activityUses')
+      const uses = linkedAct.uses ?? null
+      itemCtx.linked = {
+        itemId: String(src.id), activityId: String(linkedAct.id ?? linkedAct._id ?? ''),
+        name: itemText(src, []).name, type: String(src.type ?? ''),
+        ready: linkedReady(src, linkedAct),
+        shared,
+        uses: hasActivityUses && uses ? { value: Number(uses.value ?? 0), max: Number(uses.max ?? 0) } : null,
+        recovery: recoveryTexts(uses),
+      }
+    }
     if (!item.system?.activities?.size) continue
-    ;((base.itemContext ??= {})[item.id] ??= {}).allActivities = [...item.system.activities].map((x: any) => ({
-      id: x.id,
-      name: x.name,
-      labels: x.prepareSheetContext().labels,
-      hidden: !!x.isHidden,
-      canUse: x.canUse !== false,
-    }))
+    itemCtx.allActivities = [...item.system.activities].map((x: any) => {
+      const shown = activityDisplay(x, item)
+      return {
+        id: x.id,
+        name: x.name,
+        labels: shown.labels,
+        hidden: !!x.isHidden,
+        canUse: x.canUse !== false,
+        costs: activityCosts(x),
+        type: shown.type,
+        uses: shown.uses,
+        save: shown.save,
+        roll: shown.roll,
+      }
+    })
   }
   const names = [...itemNames(a, entries), ...await baseItemNames(a)]
   // 只补读几个分部时不再交共用部分，但官方分部准备函数会往共用的 itemContext 里写东西（背包的容器容量、行的列……）：

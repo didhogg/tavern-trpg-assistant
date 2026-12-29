@@ -12,6 +12,7 @@ import MoreMenu from '../kit/MoreMenu.vue'
 import FieldEditor from './FieldEditor.vue'
 import { ACTIVITY_PAGES, ACTIVITY_SECTIONS, type ActivityPage } from './activity-spec'
 import { openActionWorkflow } from '../workflow/entry'
+import ActivityRows from './ActivityRows.vue'
 
 const props = defineProps<{ itemId: string; itemName: string; commit: (extra: SheetEdit[], label: string) => Promise<boolean> }>()
 const emit = defineEmits<{ editing: [on: boolean] }>()
@@ -25,7 +26,11 @@ const shownById = computed(() => new Map(((person.sheet?.view?.base?.itemContext
 /** 这件物品的全部动作，按官方排序。 */
 const rows = computed<any[]>(() => Object.values(raw.value).sort((a: any, b: any) => (a.sort ?? 0) - (b.sort ?? 0)).map((a: any) => {
   const shown = shownById.value.get(String(a.id))
-  return { id: String(a.id), name: shown?.name || '（未命名）', labels: shown?.labels ?? {}, hidden: !!shown?.hidden, canUse: shown?.canUse !== false }
+  return {
+    id: String(a.id), name: shown?.name || '（未命名）', labels: shown?.labels ?? {}, hidden: !!shown?.hidden, canUse: shown?.canUse !== false,
+    costs: shown?.costs ?? [], type: shown?.type ?? String(a.type ?? ''), uses: shown?.uses ?? null,
+    save: shown?.save ?? null, roll: shown?.roll ?? null,
+  }
 }))
 function useAct(id: string): void {
   if (!person.id) return
@@ -122,14 +127,17 @@ const plain = (v: unknown): string => String(v ?? '')
         <span class="ia-count">{{ rows.length }} 个动作</span>
         <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ia-add" @click="openTypes"><Icon name="plus" :size="14" />添加动作</button>
       </div>
-      <ul v-if="rows.length" class="ic-acts">
-        <li v-for="a in rows" :key="a.id" :data-act="a.id">
-          <button class="ic-act-name ia-open" type="button" :aria-label="`编辑动作${plain(a.name)}`" :disabled="ro" data-testid="ia-open" @click="go('edit', a.id)"><b>{{ a.name }}</b><small v-if="a.labels?.activation">{{ a.labels.activation }}</small><small v-if="a.labels?.toHit">命中 {{ a.labels.toHit }}</small><small v-if="a.labels?.save">{{ a.labels.save }}</small><small v-if="a.hidden">（现在不可用）</small></button>
-          <button v-if="!a.hidden && a.canUse" class="dt-act dt-act--use" type="button" :aria-label="`${item?.type === 'spell' ? '施放' : '使用'}${plain(a.name)}`" :disabled="ro" data-testid="ia-use" @click.stop="useAct(a.id)">{{ item?.type === 'spell' ? '施' : '用' }}</button>
-          <button class="dt-act" type="button" :data-on="isFav(a.id) || undefined" :aria-pressed="isFav(a.id)" :aria-label="isFav(a.id) ? `取消收藏动作${plain(a.name)}` : `收藏动作${plain(a.name)}`" :title="isFav(a.id) ? '已收藏到侧栏（点了取消）' : '收藏到侧栏'" :disabled="ro" data-testid="ia-fav" @click="toggleFav(a.id, plain(a.name))"><Icon :name="isFav(a.id) ? 'star-fill' : 'star'" :size="15" /></button>
-          <MoreMenu :label="`动作${plain(a.name)}`" :items="menu(a.id)" testid="ia-menu" @select="onMenu(a.id, plain(a.name), $event)" />
-        </li>
-      </ul>
+      <ActivityRows
+        v-if="rows.length" :item-id="itemId" :item-name="itemName" :item-type="item?.type" :actions="rows as never"
+        :readonly="ro" :prefix-name="false" use-testid="ia-use" @use="(a) => useAct(a.id!)">
+        <template #name="{ action }">
+          <button class="ic-act-name ia-open" type="button" :aria-label="`编辑动作${plain(action.name)}`" :disabled="ro" data-testid="ia-open" @click="go('edit', action.id!)"><b>{{ action.name }}</b></button>
+        </template>
+        <template #actions="{ action }">
+          <button class="dt-act" type="button" :data-on="isFav(action.id!) || undefined" :aria-pressed="isFav(action.id!)" :aria-label="isFav(action.id!) ? `取消收藏动作${plain(action.name)}` : `收藏动作${plain(action.name)}`" :title="isFav(action.id!) ? '已收藏到侧栏（点了取消）' : '收藏到侧栏'" :disabled="ro" data-testid="ia-fav" @click="toggleFav(action.id!, plain(action.name))"><Icon :name="isFav(action.id!) ? 'star-fill' : 'star'" :size="15" /></button>
+          <MoreMenu :label="`动作${plain(action.name)}`" :items="menu(action.id!)" testid="ia-menu" @select="onMenu(action.id!, plain(action.name), $event)" />
+        </template>
+      </ActivityRows>
       <div v-else class="ia-empty">
         <p class="ps-drawer-note">这件物品没有动作。</p>
         <button class="trpg-btn trpg-btn--primary" type="button" :disabled="ro" data-testid="ia-add" @click="openTypes"><Icon name="plus" :size="14" />添加动作</button>

@@ -12,6 +12,7 @@ import { bagGroupingOptions, inventoryContainerGroups, inventoryTypeGroups, subt
 import { readBagPrefs, writeBagPrefs } from './bag-prefs'
 import { pruneSelection, toggleSelected } from './bag-select'
 import { useBatch } from './batch'
+import { spellItemGroups } from './spell-item-groups'
 
 /** 背包多出来的一种分组方式（玩家自己起名的分组）；官方只有 按类型 / 不分组。 */
 export const CUSTOM_GROUPING = 'custom'
@@ -84,7 +85,8 @@ export function useTable(part: string) {
       }
       return refineBag(attachInventoryColumns(g), query.value, sortKey.value, passing.value, bagFilters.value, rarityNames.value)
     }
-    const g = withSections(docGroups(person.sheet, part, grouping.value || undefined))
+    const raw = docGroups(person.sheet, part, grouping.value || undefined)
+    const g = withSections(part === 'spells' ? spellItemGroups(raw, person.sheet) : raw)
     return refine(g, query.value, sortKey.value, passing.value)
   })
   const hasActiveFilters = computed(() => filters.value.length > 0 || (part === 'inventory' && bagFilterActiveCount(bagFilters.value) > 0))

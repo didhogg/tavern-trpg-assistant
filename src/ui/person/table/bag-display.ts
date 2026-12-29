@@ -43,3 +43,30 @@ export function subtitleUnder(subtitle: string, label: string): string {
   const rest = subtitle.slice(label.length)
   return /^\s*[•·]/.test(rest) ? rest.replace(/^\s*[•·]\s*/, '') : subtitle
 }
+
+
+export interface SubtitleDrop {
+  /** 本组标题 / 来源显示名 / 细分类小标题 / 行动页小标题的来源名。 */
+  group?: string
+  sub?: string
+  origins?: string[]
+  /** 本行有“时间”“成分”“恢复”栏时才传显示出来的文字（这一页没有那一栏就不去）。 */
+  time?: string
+  components?: string
+  recovery?: string
+}
+
+const normDrop = (s: unknown): string => String(s ?? '').replace(/[\s、,，/]+/g, '').trim().toLowerCase()
+
+/** 名字下小字去重（§7 规则 4）：按“•”拆开，去掉和本组标题 / 细分类 / 来源 / 栏里文字相同的，再用“•”连。 */
+export function subtitleDedup(subtitle: string, drop: SubtitleDrop = {}): string {
+  const raw = String(subtitle ?? '').trim()
+  if (!raw) return ''
+  const drops = [
+    drop.group, drop.sub, ...(drop.origins ?? []), drop.time, drop.components, drop.recovery,
+  ].map(normDrop).filter(Boolean)
+  if (!drops.length) return raw
+  const parts = raw.split(/\s*[•·]\s*/).map((x) => x.trim()).filter(Boolean)
+  const kept = parts.filter((p) => !drops.includes(normDrop(p)))
+  return kept.join(' • ')
+}
