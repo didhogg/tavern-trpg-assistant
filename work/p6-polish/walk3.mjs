@@ -55,8 +55,9 @@ try {
   const id = k => page.getByTestId(k)
   const openBag = async name => {
     await page.getByRole('button', { name, exact: true }).click()
+    // 先等人物读完：刚打开时页面高度还在变，马上点会点空
+    await wait('person.sheet?.name === arg && !!person.glossary && !person.loading', name); await delay(300)
     await id('ps-tab-bag').click(); await id('ps-bag').waitFor()
-    await wait('person.sheet?.name === arg && !!person.glossary', name)
   }
   const active = () => page.locator('.trpg-modal:visible .trpg-modal__page:not(.is-under)').last()
   const button = name => active().getByRole('button', { name, exact: true })

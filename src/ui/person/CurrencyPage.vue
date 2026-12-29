@@ -69,7 +69,7 @@ async function choose() {
   for (const r of recipients.value) pick.toggle(pickPurse(r, walletName(r)))
 }
 
-let readSeq = 0, previewSeq = 0
+let readSeq = 0, previewSeq = 0, shownOp = ''
 watch([active, () => campaign.workspace?.data.kernel], async () => {
   const n = ++readSeq
   readError.value = ''
@@ -102,9 +102,11 @@ watch([living, wallets, source, active], () => {
 
 watch(request, async (req) => {
   const n = ++previewSeq
-  preview.value = null; previewError.value = ''; calculating.value = !!req
+  // 边打字边算：同一种操作先留着上一次的结果，不闪；算完之前确认按钮是灰的
+  if (!req || req.op !== shownOp) preview.value = null
+  shownOp = req?.op ?? ''; previewError.value = ''; calculating.value = !!req
   try { const result = await person.previewCoins(req); if (n === previewSeq) preview.value = result }
-  catch (error) { if (n === previewSeq) previewError.value = error instanceof Error ? error.message : String(error) }
+  catch (error) { if (n === previewSeq) preview.value = null; if (n === previewSeq) previewError.value = error instanceof Error ? error.message : String(error) }
   finally { if (n === previewSeq) calculating.value = false }
 }, { immediate: true, flush: 'sync' })
 watch([tab, cash, source, fields, recipients, each], () => { saveError.value = '' }, { flush: 'sync' })
@@ -142,7 +144,7 @@ function enter(event: KeyboardEvent) {
   <div class="pf coin-page" data-testid="currency-page" @keydown.enter="enter">
     <div class="pf-body coin-body">
       <Segmented v-model="tab" label="钱币管理" :options="[{ value: 'cash', label: '收支', disabled: saving }, { value: 'transfer', label: '转账', disabled: saving }, { value: 'convert', label: '换算', disabled: saving }]" />
-      <div class="coin-wallet"><span>{{ tab === 'transfer' ? '从' : '钱包' }}</span><SelectField :model-value="source" :label="tab === 'transfer' ? '从' : '钱包'" :options="options" placeholder="正在算…" :disabled="saving || !options.length" @update:model-value="v => { if (v) source = v }" /></div>
+      <div class="coin-wallet"><span>{{ tab === 'transfer' ? '从' : '钱包' }}</span><SelectField :key="tab === 'transfer' ? 'from' : 'purse'" :model-value="source" :label="tab === 'transfer' ? '从' : '钱包'" :options="options" placeholder="正在算…" :disabled="saving || !options.length" @update:model-value="v => { if (v) source = v }" /></div>
       <template v-if="tab === 'cash'">
         <Segmented v-model="cash" label="收支方向" :options="[{ value: 'spend', label: '支出', disabled: saving }, { value: 'add', label: '收入', disabled: saving }]" />
         <CoinFields v-if="wallet?.currency" v-model="fields" :keys="keys" :glossary="person.glossary" :balance="wallet.currency" :invalid="parsed.invalid" :disabled="saving" />
@@ -152,7 +154,7 @@ function enter(event: KeyboardEvent) {
       </CoinTransfer>
       <p v-if="!active" class="pf-error coin-error" role="alert">战役已切换，或这个人物已不在</p>
       <p v-else-if="readError || previewError" class="pf-error coin-error" role="alert">{{ readError || previewError }}</p>
-      <p v-else-if="reading || calculating" class="coin-status" role="status">正在算…</p>
+      <p v-else-if="(reading || calculating) && !preview" class="coin-status" role="status">正在算…</p>
       <div v-else-if="preview && tab !== 'transfer'" class="coin-result" aria-live="polite" data-testid="coin-result">
         <p v-if="preview.shortfall" class="pf-error coin-error">还差 {{ describe(preview.shortfall) }}</p>
         <template v-else-if="tab === 'convert'">

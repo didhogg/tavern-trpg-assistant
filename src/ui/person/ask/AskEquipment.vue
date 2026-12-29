@@ -58,7 +58,7 @@ function candidateOptions(e: Equip | undefined) {
 }
 /** 「任选一件」是哪一类（作者的类别名，已过显示出口）。 */
 const slotKind = (entries: Equip[]): string => { const names = entries.find((e) => e.kind === 'category')?.typeNames ?? []; return names.length ? `（${names.join('或')}）` : '' }
-const coins = (cp: number) => `${cp} ${coinName(person.glossary, 'cp')}`
+const coins = (cp: number) => { const [n, key] = cp % 100 === 0 ? [cp / 100, 'gp'] : cp % 10 === 0 ? [cp / 10, 'sp'] : [cp, 'cp']; return `${n} ${coinName(person.glossary, key)}` }
 function entryText(e: Equip): string {
   const n = e.quantity > 1 ? `${e.quantity}× ` : ''
   if (e.kind === 'value') return coins(e.cp ?? 0)

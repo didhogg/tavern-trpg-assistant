@@ -106,7 +106,7 @@ export function openImportReplace(entryRef: unknown, name: string, replace?: { i
 
 /** 钱币管理（背包页钱币行的按钮）。 */
 export function openCurrency(): void {
-  useModalStore().open({ key: 'person-currency', title: '钱币管理', component: markRaw(CurrencyPage), variant: 'dialog', width: 500, height: 520 })
+  useModalStore().open({ key: 'person-currency', title: '钱币管理', component: markRaw(CurrencyPage), variant: 'dialog', width: 520, height: 600 })
 }
 /** 同调面板（背包页「同调 x / y」）：已同调、等着同调的物品，最多同调几件。 */
 export function openAttune(): void {

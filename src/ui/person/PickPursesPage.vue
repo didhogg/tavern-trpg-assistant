@@ -9,7 +9,7 @@ import { plainRows } from '../kit/tree/plain'
 import { hitRanges } from '../../core/map/journal'
 
 type Actor = Pick<RosterRow, 'id' | 'name' | 'category' | 'adjustments' | 'img'>
-type Node = { key: string; parent: string | null; name: string; purse?: Purse; img?: string | null }
+type Node = { key: string; parent: string | null; name: string; purse?: Purse; actor?: Actor }
 const groups = [...CATEGORIES, { id: 'containers', label: '我的容器' }]
 export const pickPurse = (purse: Purse, name: string): Picked => ({ key: purseKey(purse), name, to: { kind: 'actor', actor: purse.actorId } })
 
@@ -18,7 +18,7 @@ export function usePurseRows(actors: Ref<Actor[]>, containers: Ref<PurseRow[]>, 
   const nodes = computed(() => groups.flatMap(({ id, label }): Node[] => {
     const allowed = actors.value.filter(a => a.category === id && !isTrashed(a as RosterRow))
     const manual = [...allowed.filter(a => isPinned(a as RosterRow)), ...allowed.filter(a => !isPinned(a as RosterRow))]
-    const kids = id === 'containers' ? containers.value.map(w => ({ purse: w.purse, name: w.path.join(' › '), img: null })) : manual.map(a => ({ purse: { actorId: a.id }, name: a.name, img: a.img }))
+    const kids = id === 'containers' ? containers.value.map(w => ({ purse: w.purse, name: w.path.join(' › '), actor: undefined })) : manual.map(a => ({ purse: { actorId: a.id }, name: a.name, actor: a }))
     const children = kids.filter(w => purseKey(w.purse) !== purseKey(source.value)).map(w => ({ ...w, key: purseKey(w.purse), parent: id }))
     if (order.value === 'name') children.sort((a, b) => a.name.localeCompare(b.name, 'zh'))
     return children.length ? [{ key: id, parent: null, name: label }, ...children] : []
@@ -48,6 +48,7 @@ import Icon from '../kit/Icon.vue'
 import GroupCheck from '../kit/GroupCheck.vue'
 import PickBox from '../kit/PickBox.vue'
 import PickBar from '../kit/PickBar.vue'
+import PersonLine from '../roster/PersonLine.vue'
 import TreeTop from '../kit/tree/TreeTop.vue'
 import TreeView from '../kit/tree/TreeView.vue'
 
@@ -83,8 +84,8 @@ function esc(e: KeyboardEvent) { e.preventDefault(); e.stopPropagation(); pick.c
           <GroupCheck v-else :selected="count(row.key)" :total="members(row.key).filter(n => !pick.why(n.key)).length" :label="row.name" @change="on => flipPurseGroup(pick, members(row.key), on)" />
         </template>
         <template #icon="{ row }">
-          <img v-if="row.node.img" class="tv-icon coin-pick-avatar" :src="row.node.img" alt="" @error="e => { (e.target as HTMLImageElement).hidden = true }">
-          <Icon v-else-if="row.node.purse" :name="row.node.purse.containerId ? 'bag' : 'user'" :size="18" class="tv-icon" />
+          <PersonLine v-if="row.node.actor" part="avatar" :row="row.node.actor as RosterRow" :size="16" class="tv-icon" />
+          <span v-else-if="row.node.purse" class="tv-icon coin-pick-bag"><Icon name="backpack" :size="16" /></span>
         </template>
         <template #after="{ row }">
           <small v-if="row.node.purse" class="coin-pick-count" :title="title(row.key)">{{ summary(row.key) }}</small>
