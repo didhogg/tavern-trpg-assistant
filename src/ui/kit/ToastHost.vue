@@ -81,6 +81,7 @@ onBeforeUnmount(() => { window.removeEventListener('resize', measure); sizes.dis
       <button v-if="t.undo" class="trpg-toast__btn" type="button" @mousedown.prevent @click.stop="store.runUndo(t.id)">撤销</button>
       <button v-for="(a, i) in t.actions ?? []" :key="i" class="trpg-toast__btn" type="button" @mousedown.prevent @click.stop="store.runAction(t.id, a)">{{ a.label }}</button>
       <small v-if="!t.undo && !t.actions?.length">点击关闭</small>
+      <button v-else class="trpg-toast__btn" type="button" aria-label="关闭这条提示" data-testid="toast-close" @mousedown.prevent @click.stop="store.dismiss(t.id)"><Icon name="x" :size="14" /></button>
     </div>
   </TransitionGroup>
   </div>

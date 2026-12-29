@@ -226,6 +226,41 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     return true
   })
 
+  // ───────── 走不到：棋子旁边的小条 ─────────
+  let bubble: HTMLElement | null = null
+  function placeBubble(): void {
+    const s = movement.stuck
+    if (!bubble || !s) return
+    const at = stage.toScreen(s.at), half = s.half * 2 ** stage.zoom(), w = bubble.offsetWidth, h = bubble.offsetHeight
+    // 默认在棋子上方；顶上放不下就放下面（让开名字）
+    const above = at.y - half - 8 - h
+    bubble.style.left = `${Math.max(4, Math.min(at.x - w / 2, root.clientWidth - w - 4))}px`
+    bubble.style.top = `${above >= 4 ? above : at.y + half + 30}px`
+  }
+  function syncStuck(): void {
+    bubble?.remove(); bubble = null
+    const s = movement.stuck
+    if (!s) return
+    bubble = document.createElement('div'); bubble.className = 'mn-stuck'; bubble.dataset.testid = 'map-token-stuck'
+    bubble.setAttribute('role', 'group'); bubble.setAttribute('aria-label', s.text); bubble.title = s.text
+    for (const a of s.actions) {
+      const b = document.createElement('button')
+      b.type = 'button'; b.className = 'trpg-btn trpg-btn--small'; b.textContent = a.label
+      b.addEventListener('click', a.run)
+      bubble.append(b)
+    }
+    const close = document.createElement('button')
+    close.type = 'button'; close.className = 'trpg-icon-btn'; close.setAttribute('aria-label', '关闭'); close.dataset.testid = 'map-token-stuck-close'; close.textContent = '×'
+    close.addEventListener('click', () => movement.unstick())
+    bubble.append(close)
+    root.append(bubble)
+    placeBubble()
+  }
+  /** 点别处、再拖、按 Esc：小条收掉。 */
+  const awayFromStuck = (e: Event): void => { if (bubble && !e.composedPath().includes(bubble)) movement.unstick() }
+  const escStuck = (e: KeyboardEvent): void => { if (e.key === 'Escape' && movement.stuck) { e.stopPropagation(); e.preventDefault(); movement.unstick() } }
+  window.addEventListener('pointerdown', awayFromStuck, true); window.addEventListener('keydown', escStuck, true)
+
   /** 指针底下是哪一枚棋子。 */
   function tokenAt(e: PointerEvent): ViewItem | undefined { const p = stage.fromScreen(stage.rel(e)); return hitObjects(shown(), p.x, p.y, 4 / 2 ** stage.zoom())[0] }
   const onDown = (e: PointerEvent): void => {
@@ -339,10 +374,11 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   window.addEventListener('keydown', onEsc, true)
 
   stage.host.addEventListener('pointerdown', onDown)
-  const off = stage.onMove(sync)
+  const off = stage.onMove(() => { sync(); placeBubble() })
   scope.run(() => {
     watch(armed, syncBanner, { immediate: true })
     watch(pathPick, syncPick)
+    watch(() => movement.stuck, syncStuck, { immediate: true })
     watch(() => [map.current?._id, map.level?._id, selectedKey(), tools.active], () => { if (pathPick.value && (tools.active || selectedKey() !== `tokens:${pathPick.value.id}`)) pathPick.value = null })
     watch(() => map.current?._id, () => { armed.value = null })
     watch(() => tokens.multi, sync, { flush: 'post' })
@@ -353,7 +389,8 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   })
   root.dataset.tokens = ''
   return { destroy() {
-    stop?.(); scope.stop(); off(); offClick(); offPick(); banner?.remove(); strip?.remove(); pathPick.value = null; rulers.value = []; window.removeEventListener('keydown', onEsc, true); stage.host.removeEventListener('pointerdown', onDown)
+    stop?.(); scope.stop(); off(); offClick(); offPick(); banner?.remove(); strip?.remove(); pathPick.value = null; rulers.value = []; window.removeEventListener('pointerdown', awayFromStuck, true); window.removeEventListener('keydown', escStuck, true); bubble?.remove()
+      window.removeEventListener('keydown', onEsc, true); stage.host.removeEventListener('pointerdown', onDown)
     if (stageNow.value === stage) stageNow.value = null
     for (const m of marks.values()) m.at.remove()
     marks.clear()

@@ -166,7 +166,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const scene = map.current?._id
     const changes = ids.flatMap((id) => { const t = here(id); return t && scene && modeOf(t)?.id !== mode ? [{ scene, id, token: { ...t, movementAction: mode } }] : [] })
     if (!changes.length) return true
-    try { const mark = map.undoMark(); await map.writeTokens(changes); map.undoToast('换了移动方式', mark); return true } catch (e) { toast.error(`没改成：${said(e)}`); return false }
+    try { await map.writeTokens(changes); return true } catch (e) { toast.error(`没改成：${said(e)}`); return false }
   }
 
   // ───────── 两种移动 ─────────
@@ -381,28 +381,37 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     }
   }
   const blockedOf = (b: Blocker): Blocked => ({ wallId: b.id, kind: b.door ? (b.ds === 2 ? 'locked-door' : 'door') : 'wall' })
-  /** 挡住了写什么、给哪些出路。限知下暗门和墙是同一句“前方受阻”。 */
-  function exits(blocked: Plan[]): { text: string; actions: Array<{ label: string; run: () => void }> } | null {
+  /** 走不到时棋子旁边那一小条（§11.3）：at = 棋子停住的中心（画布坐标），half = 棋子半高（像素），都是地图上的量。 */
+  interface Stuck { at: Pt; half: number; text: string; actions: Array<{ label: string; run: () => void }> }
+  const stuck = shallowRef<Stuck | null>(null)
+  const unstick = (): void => { stuck.value = null }
+  function stick(at: Pt, box: Box, text: string, actions: Stuck['actions']): void {
+    stuck.value = { at: { x: at.x, y: at.y }, half: sizeOfBox(box).height / 2, text, actions: actions.map((a) => ({ label: a.label, run: () => { unstick(); a.run() } })) }
+  }
+  /** 挡住了是什么、给哪些出路。限知下暗门和墙是同一句“前方受阻”。 */
+  function exits(blocked: Plan[]): { plan: Plan; text: string; actions: Stuck['actions'] } | null {
     const first = blocked[0]
     if (!first?.by) return null
     const who = blocked.length > 1 ? `${blocked.length} 枚棋子` : tokens.nameOf(first.token), b = first.by
     const what = b.door ? (b.ds === 2 ? '前面的门锁着' : '前面的门关着') : limited() ? '前方受阻' : '被墙挡住了'
     const actions = [{ label: '直接过去', run: () => void teleport(blocked.map((p) => ({ id: (p.subject as { tokenId: string }).tokenId, at: p.want }))) }]
     if (b.door) actions.push({ label: b.ds === 2 ? '解锁并打开' : '开门', run: () => void setDoor(b.id, 1) })
-    return { text: `${who}：${what}`, actions }
+    return { plan: first, text: `${who}：${what}`, actions }
   }
   /** 一批一起落定：一次写入、一步撤销；交出账目；有人被挡住给出路。 */
   async function commitPlans(plans: readonly Plan[], intent: MoveIntent, lagged: readonly Plan[] = []): Promise<MoveResult | null> {
     const scene = map.current
     if (!scene) return null
     if (map.readOnly) { toast.error('这个窗口只能查看，不能移动棋子'); return null }
+    unstick()
     const frame = sceneRectOf(scene as never)
     const moved = plans.filter((p) => p.path.length > 1 && (!!p.path.at(-1)!.up || Math.hypot(p.path.at(-1)!.x - p.path[0]!.x, p.path.at(-1)!.y - p.path[0]!.y) > 0.5))
-    const behind = lagged.length ? { text: `${lagged.map((p) => tokens.nameOf(p.token)).join('、')}没跟上`, actions: [{ label: '叫过来', run: () => void teleport(lagged.map((p) => ({ id: (p.subject as { tokenId: string }).tokenId, at: p.want }))) }] } : null
+    const behind = lagged.length ? { plan: lagged[0]!, text: `${lagged.map((p) => tokens.nameOf(p.token)).join('、')}没跟上`, actions: [{ label: '叫过来', run: () => void teleport(lagged.map((p) => ({ id: (p.subject as { tokenId: string }).tokenId, at: p.want }))) }] } : null
     // 领队自己也被挡住：他的出路和 [叫过来] 都给
     const own = exits(plans.filter((p) => p.by && !lagged.includes(p)))
-    const stopped = own && behind ? { text: `${own.text}；${behind.text}`, actions: [...own.actions, ...behind.actions] } : own ?? behind
-    if (!moved.length) { if (stopped) toast.push('info', stopped.text, { actions: stopped.actions, ms: 8000 }); return null }
+    const stopped = own && behind ? { plan: own.plan, text: `${own.text}；${behind.text}`, actions: [...own.actions, ...behind.actions] } : own ?? behind
+    const show = (): void => { if (stopped) stick(stopped.plan.path.at(-1)!, stopped.plan.box, stopped.text, stopped.actions) }
+    if (!moved.length) { show(); return null }
     const changes = moved.map((p) => {
       const end = p.path.at(-1)!, f = sizeOfBox(p.box)
       return { scene: scene._id, id: p.token._id, token: { ...p.token, x: Math.round(end.x - f.width / 2 + frame.x), y: Math.round(end.y - f.height / 2 + frame.y), ...(end.up ? { elevation: Number(p.token.elevation ?? 0) + end.up } : {}) } }
@@ -415,7 +424,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     if (step && step !== mark) moveOfStep.set(step, result)
     lastMove.value = result
     notify({ kind: 'move', move: result })
-    map.undoToast(stopped?.text ?? (moved.length > 1 ? `移动了 ${moved.length} 枚棋子` : '棋子已移动'), mark, stopped ? { actions: stopped.actions } : {})
+    show()
     return result
   }
   /** 直接过去 / 传送：不撞墙、不记步数，账里只有终点。落点在松手时已经按当时的吸附算好，不再吸一次。 */
@@ -455,8 +464,10 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const p = planTeam(who, points, opts)
     if (!p) return
     const end = p.path.at(-1)!, b = p.by
+    unstick()
     const stopped = b ? { text: `队伍：${b.door ? (b.ds === 2 ? '前面的门锁着' : '前面的门关着') : limited() ? '前方受阻' : '被墙挡住了'}`, actions: [{ label: '直接过去', run: () => void moveTeam(who, [p.want], { tactical: false, snap: opts.snap }) }, ...(b.door ? [{ label: b.ds === 2 ? '解锁并打开' : '开门', run: () => void setDoor(b.id, 1) }] : [])] } : null
-    if (Math.hypot(end.x - p.from.x, end.y - p.from.y) <= 0.5) { if (stopped) toast.push('info', stopped.text, { actions: stopped.actions, ms: 8000 }); return }
+    const show = (): void => { if (stopped) stick(end, ONE, stopped.text, stopped.actions) }
+    if (Math.hypot(end.x - p.from.x, end.y - p.from.y) <= 0.5) { show(); return }
     const mark = map.undoMark()
     quiet = true
     try { await map.dragTeamToken(who, end) } finally { quiet = false; seen = signature() }
@@ -467,7 +478,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     moveOfStep.set(step, result)
     lastMove.value = result
     notify({ kind: 'move', move: result })
-    if (stopped) map.undoToast(stopped.text, mark, { actions: stopped.actions })
+    show()
   }
 
   // ───────── 高度（指令 §3.1） ─────────
@@ -528,7 +539,6 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     if (step && step !== mark) moveOfStep.set(step, result)
     lastMove.value = result
     notify({ kind: 'move', move: result })
-    map.undoToast('换到上一层了', mark)
     return true
   }
 
@@ -576,7 +586,6 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     if (step && step !== mark) moveOfStep.set(step, result)
     lastMove.value = result
     notify({ kind: 'move', move: result })
-    map.undoToast(found.length > 1 ? `移过来 ${found.length} 枚棋子` : `已把「${tokens.nameOf(first.token)}」移过来`, mark)
     return true
   }
 
@@ -600,7 +609,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   /** 别处改了位置（放置、传送、整队换图……）：也算一次移动，只有终点。 */
   let quiet = false, seen = ''
   const signature = (): string => JSON.stringify(observers().map((o) => [o.subject.kind === 'token' ? o.subject.tokenId : o.subject.who, o.sceneId, o.levelId, Math.round(o.at.x), Math.round(o.at.y), o.elevation]))
-  watch(() => `${map.current?._id}|${map.level?._id}`, () => { seen = signature(); notify({ kind: 'level' }) }, { immediate: true })
+  watch(() => `${map.current?._id}|${map.level?._id}`, () => { unstick(); seen = signature(); notify({ kind: 'level' }) }, { immediate: true })
   watch(() => map.wholeMap, () => {
     if (quiet || map.stepping) return
     const now = signature()
@@ -624,6 +633,6 @@ export const useMapMovementStore = defineStore('map-movement', () => {
 
   return {
     terrain, setDoor, wallById, walls, drawWalls, cut, moveCorner, removeWall, setKind, flip, setBlock,
-    autoRoute, follow, leading, followPlans, movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, sendHere, heightStep, aboveOf, setElevations, rise, setAbove, toLevel, teleport, commitPlans, lastMove, onNotice, observers, sightWalls,
+    autoRoute, follow, leading, followPlans, movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, sendHere, heightStep, aboveOf, setElevations, rise, setAbove, toLevel, teleport, commitPlans, stuck, unstick, lastMove, onNotice, observers, sightWalls,
   }
 })

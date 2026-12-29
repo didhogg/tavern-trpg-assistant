@@ -1308,6 +1308,9 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-tok-arm__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mn-tok-arm small { color: var(--text2); }
 .mn-tok-arm .trpg-btn { flex: none; }
+/* 走不到时棋子旁边的小条（位置由画布层算） */
+.mn-stuck { position: absolute; z-index: 6; display: flex; align-items: center; gap: var(--sp-1); width: max-content; max-width: calc(100% - 8px); padding: var(--sp-1); border: var(--border) solid var(--line); border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-2); white-space: nowrap; }
+.mn-stuck .trpg-btn { flex: none; }
 
 /* P8-6A 棋子快捷栏：高度跟内容走 */
 .mn-tkbench { flex: none; height: auto; }

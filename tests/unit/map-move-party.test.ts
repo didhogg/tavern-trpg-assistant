@@ -63,10 +63,10 @@ describe('永远不卡死', () => {
     const t = await table([wall('door', [500, 0, 500, 1000], { door: 1 })])
     await t.place()
     await go(t, 'p3', [{ x: 750, y: 250 }])
-    const toast = () => t.b.toast.toasts.at(-1)!
-    expect(toast().message).toContain('前面的门关着')
-    expect(toast().actions!.map((a) => a.label)).toEqual(['直接过去', '开门'])
-    toast().actions![0]!.run()
+    const toast = () => t.movement.stuck!
+    expect(toast().text).toContain('前面的门关着')
+    expect(toast().actions.map((a) => a.label)).toEqual(['直接过去', '开门'])
+    toast().actions[0]!.run()
     await vi.waitFor(() => expect(t.where('p3')).toEqual([700, 200]))
     expect(t.movement.lastMove!.intent).toBe('teleport')
   })
@@ -74,18 +74,19 @@ describe('永远不卡死', () => {
     const t = await table([wall('s', [500, 0, 500, 1000], { door: 2, ds: 1 })])
     await t.place()
     t.b.map.setSight('limited')
+    const had = t.b.toast.toasts.length
     await go(t, 'p3', [{ x: 750, y: 250 }])
-    const last = t.b.toast.toasts.at(-1)!
-    expect([last.message.includes('前方受阻'), JSON.stringify(t.b.toast.toasts.map((x) => [x.message, x.actions?.map((a) => a.label)])).includes('门')]).toEqual([true, false])
+    const last = t.movement.stuck!
+    expect([last.text.includes('前方受阻'), JSON.stringify([last.text, last.actions.map((a) => a.label)]).includes('门'), t.b.toast.toasts.length]).toEqual([true, false, had])
   })
   it('被几面墙紧紧围住：走不动时给 [直接过去]，点了能动', async () => {
     const t = await table([wall('n', [200, 230, 300, 230]), wall('s', [200, 270, 300, 270]), wall('w', [230, 200, 230, 300]), wall('e', [270, 200, 270, 300])])
     await t.place()
     const before = t.where('p2')
     await go(t, 'p2', [{ x: 750, y: 750 }])
-    const last = t.b.toast.toasts.at(-1)!
-    expect(last.actions!.map((x: { label: string }) => x.label)).toContain('直接过去')
-    last.actions![0]!.run()
+    const last = t.movement.stuck!
+    expect(last.actions.map((x) => x.label)).toContain('直接过去')
+    last.actions[0]!.run()
     await vi.waitFor(() => expect(t.where('p2')).not.toEqual(before))
     expect(t.where('p2')).toEqual([700, 700])
   })
@@ -138,7 +139,7 @@ describe('自动跟随', () => {
     t.movement.follow = true
     await t.movement.teleport([{ id: t.idOf('p1'), at: { x: 650, y: 250 } }])
     await go(t, 'p1', [{ x: 1250, y: 250 }])
-    expect(t.b.toast.toasts.at(-1)!.actions!.map((x: { label: string }) => x.label)).toEqual(['直接过去', '叫过来'])
+    expect(t.movement.stuck!.actions.map((x) => x.label)).toEqual(['直接过去', '叫过来'])
   })
   it('跟不上的停在墙前，给 [叫过来]', async () => {
     const t = await table([wall('door', [500, 0, 500, 1000], { door: 1, ds: 1 })])
@@ -147,9 +148,9 @@ describe('自动跟随', () => {
     await t.movement.setDoor('door'.padEnd(16, '0'), 0)
     await t.movement.teleport([{ id: t.idOf('p1'), at: { x: 750, y: 250 } }])
     await go(t, 'p1', [{ x: 1050, y: 250 }])
-    const last = t.b.toast.toasts.at(-1)!
-    expect(last.message).toContain('没跟上')
-    last.actions![0]!.run()
+    const last = t.movement.stuck!
+    expect(last.text).toContain('没跟上')
+    last.actions[0]!.run()
     await vi.waitFor(() => expect(t.where('p2')[0]).toBeGreaterThan(500))
     t.once()
   })
@@ -224,5 +225,36 @@ describe('位置不分裂', () => {
     ]
     for (let i = 0; i < 500; i++) { await ops[rnd(ops.length)]!(); t.once() }
     expect(allTokens(t.raw()).length).toBeGreaterThan(0)
+  })
+})
+
+describe('提示', () => {
+  it('正常走完（单枚、几枚、队伍）一个横幅都不弹，撤销照样一步', async () => {
+    const t = await table()
+    await t.place()
+    const before = t.where('p1'), shown = t.b.toast.toasts.length
+    for (let i = 0; i < 3; i++) await go(t, 'p1', [{ x: 150, y: 350 + i * 200 }])
+    await t.movement.moveTokens([{ id: t.idOf('p2'), points: [{ x: 250, y: 650 }] }, { id: t.idOf('p3'), points: [{ x: 350, y: 650 }] }], { tactical: true, snap: true })
+    await t.movement.setMode([t.idOf('p1')], 'walk')
+    await t.movement.rise([t.idOf('p1')], 5)
+    const quiet = t.b.toast.toasts.length
+    await t.tokens.foldTeam('party')
+    const folded = t.b.toast.toasts.length
+    await t.movement.moveTeam('party', [{ x: 950, y: 750 }], { tactical: true, snap: true })
+    expect([quiet, t.b.toast.toasts.length, t.movement.stuck]).toEqual([shown, folded, null])
+    await t.b.map.undoDraw()
+    expect(before).not.toEqual(t.where('p1'))
+  })
+  it('下一次走、换图，小条都收掉', async () => {
+    const t = await table([wall('door', [500, 0, 500, 1000], { door: 1 })])
+    await t.place()
+    await go(t, 'p3', [{ x: 750, y: 250 }])
+    expect(t.movement.stuck).not.toBeNull()
+    await go(t, 'p3', [{ x: 350, y: 650 }])
+    expect(t.movement.stuck).toBeNull()
+    await go(t, 'p3', [{ x: 750, y: 650 }])
+    t.b.map.open(B)
+    await Promise.resolve()
+    expect(t.movement.stuck).toBeNull()
   })
 })
