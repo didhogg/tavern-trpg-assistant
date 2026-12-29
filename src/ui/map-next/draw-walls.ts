@@ -17,6 +17,8 @@ export function createWallPen(map: ReturnType<typeof useMapStore>, movement: () 
     /** 连续绘制：按类型集各记各的，战术默认勾。 */
     continuous: { common: false, tactic: true, custom: false } as Record<TypeSet, boolean>,
     snapEnds: true,
+    /** 墙高（离本层地面）；null = 整层高。 */
+    height: null as { bottom: number; top: number } | null,
     /** 单向墙挡哪边（按画的方向）。 */
     side: 'left' as 'left' | 'right',
     /** 门画好后：关着 / 锁着。 */

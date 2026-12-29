@@ -2,18 +2,19 @@
 //   多大的棋子都只看中心点（和 Foundry 一样）：中心离墙中线留 2 像素；起步时正压在线上的墙不算（永远走得出来）。
 //   单向墙只挡从挡的那一侧来的。限知暗门按实墙（asSeen）。
 import { moveWallsOf, reaches, type Point } from './vendor/atlas-lighting/app/online/movement/wallCollision'
-import { asSeen, blockedSide, blocksMove, onLevel, wallProps, wallSegment } from './wall-props'
+import { asSeen, blockedSide, blocksMove, onLevel, wallKind, wallProps, wallSegment } from './wall-props'
+import { bandOf, verdictOf, type Band, type Mover } from './wall-height'
 
 type Row = Record<string, unknown>
-export interface Blocker { id: string; seg: [number, number, number, number]; side: Point | null; door: 0 | 1 | 2; ds: 0 | 1 | 2 }
+export interface Blocker { id: string; seg: [number, number, number, number]; side: Point | null; door: 0 | 1 | 2; ds: 0 | 1 | 2; band?: Band; /** 能翻的那一类：不是门、窗、单向墙。 */ plain?: boolean }
 
 /** 这一层挡路的墙（传进来的已经是画布坐标）。开着的门、能穿过的墙不在里面。 */
 export function blockersOf(walls: ReadonlyArray<Row>, level: string | null | undefined, limited: boolean): Blocker[] {
   return walls.flatMap((raw): Blocker[] => {
     const w = asSeen(raw, limited), seg = wallSegment(w)
     if (!seg || !onLevel(w, level) || !blocksMove(w)) return []
-    const p = wallProps(w)
-    return [{ id: String(raw._id), seg, side: blockedSide(w), door: p.door, ds: p.ds }]
+    const p = wallProps(w), band = bandOf(w)
+    return [{ id: String(raw._id), seg, side: blockedSide(w), door: p.door, ds: p.ds, ...(band ? { band, plain: !p.door && !p.dir && wallKind(w) === 'wall' } : {}) }]
   })
 }
 function distanceTo(p: Point, [x0, y0, x1, y1]: Blocker['seg']): number {
@@ -25,6 +26,35 @@ function distanceTo(p: Point, [x0, y0, x1, y1]: Blocker['seg']): number {
 const ON_LINE = 1
 /** 中心最近到多近：停点写进存档要取整（最多偏 0.71 像素），偏完还得在线外、在原来那一边。 */
 const KEEP_OFF = 2
+
+/** 对这一位来说：hard = 挡他的墙；vaults = 能翻过去的（不挡路，走过去多花）。没有带高度的墙 = 原样交回。 */
+export function forMover(blockers: readonly Blocker[], who: Mover): { hard: readonly Blocker[]; vaults: readonly Blocker[] } {
+  if (!blockers.some((b) => b.band)) return { hard: blockers, vaults: NONE }
+  let byWho = sorted.get(blockers)
+  if (!byWho) sorted.set(blockers, (byWho = new Map()))
+  const key = `${who.elevation}|${who.height}|${who.vault?.max}`
+  let out = byWho.get(key)
+  if (!out) {
+    const hard: Blocker[] = [], vaults: Blocker[] = []
+    for (const b of blockers) { const v = verdictOf(b.band, b.plain === true, who); if (v === 'block') hard.push(b); else if (v === 'vault') vaults.push(b) }
+    byWho.set(key, (out = { hard, vaults }))
+  }
+  return out
+}
+const NONE: readonly Blocker[] = []
+const sorted = new WeakMap<readonly Blocker[], Map<string, { hard: readonly Blocker[]; vaults: readonly Blocker[] }>>()
+
+/** 这一段直线翻过几段墙。正好过拐角（两面墙同一个点）算一段。起点上的不算。 */
+export function vaultCount(vaults: readonly Blocker[], from: Point, to: Point): number {
+  const dx = to.x - from.x, dy = to.y - from.y, at: number[] = []
+  for (const { seg: [x0, y0, x1, y1] } of vaults) {
+    const ex = x1 - x0, ey = y1 - y0, den = dx * ey - dy * ex
+    if (Math.abs(den) < 1e-9) continue
+    const t = ((x0 - from.x) * ey - (y0 - from.y) * ex) / den, u = ((x0 - from.x) * dy - (y0 - from.y) * dx) / den
+    if (t > 1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 && !at.some((s) => Math.abs(s - t) < 1e-6)) at.push(t)
+  }
+  return at.length
+}
 
 const BUCKET = 256
 const indexes = new WeakMap<readonly Blocker[], Map<string, Blocker[]>>()

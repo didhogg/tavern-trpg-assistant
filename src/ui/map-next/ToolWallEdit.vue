@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import SelectField from '../kit/SelectField.vue'
 import Switch from '../kit/Switch.vue'
 import ToolSnap from './ToolSnap.vue'
+import WallHeightRow from './WallHeightRow.vue'
 import { useMapStore } from '../../stores/map'
 import { useMapMovementStore } from '../../stores/map-movement'
 import { presetOf, WALL_PRESETS } from '../../core/map/wall-edits'
@@ -27,6 +28,8 @@ const doors = computed(() => props.value.filter((p) => p.door))
 const state = computed(() => same(doors.value.map((p) => p.ds)))
 const STATES = [{ v: 0, label: '关着' }, { v: 1, label: '开着' }, { v: 2, label: '锁着' }] as const
 const ro = computed(() => map.readOnly)
+/** 选中几段的墙高：一样就显示它，不一样 = 多个值。 */
+const height = computed(() => { const all = pick.walls.map((w) => movement.heightOf(w as never)); return all.every((h) => JSON.stringify(h) === JSON.stringify(all[0])) ? all[0] ?? null : undefined })
 </script>
 
 <template>
@@ -46,4 +49,5 @@ const ro = computed(() => map.readOnly)
     </template>
     <button v-if="directed" class="mn-pod mn-pod--tool" type="button" :disabled="ro" data-testid="map-wall-flip" @click="movement.flipWalls(pick.ids)">⇄ {{ pick.ids.length > 1 ? '各自换一边' : '换一边挡' }}</button>
   </div>
+  <WallHeightRow :value="height" :disabled="ro" @set="movement.setHeight(pick.ids, $event)" />
 </template>

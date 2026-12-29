@@ -5,7 +5,9 @@ import { LIGHTING_QUALITY } from './vendor/atlas-lighting/app/lighting/lightingQ
 import { worldTexel } from './vendor/atlas-lighting/app/lighting/lightingConstants'
 import { srgbToLinear } from './vendor/atlas-lighting/app/lighting/srgb'
 import { MAX_LIGHT_ZONES, MAX_ZONE_CORNERS } from './vendor/atlas-lighting/app/lighting/lightZones'
-import { sealedWalls } from './vendor/atlas-lighting/app/lighting/sealWalls'
+import { sealedWalls, sealWalls } from './vendor/atlas-lighting/app/lighting/sealWalls'
+import { sealTolerance } from './vendor/atlas-lighting/app/lighting/lightingConstants'
+import { bandOf } from './wall-height'
 import type { EngineLight, EngineScene, EngineZone } from './vendor/atlas-lighting/app/pixi/lighting/engine/types'
 import type { LightAnimation } from './vendor/atlas-lighting/app/types/lightingTypes'
 import type { WallSegment } from './vendor/atlas-lighting/app/types/wallTypes'
@@ -46,8 +48,9 @@ export function ambientAt(darkness: number, global: SceneLightingFacts['global']
 function wallOf(w: SceneLightingFacts['walls'][number], px: (d: number) => number): WallSegment {
   const d = w.doc, light = num(d.light, 20), sight = num(d.sight, 20), dir = num(d.dir, 0), door = num(d.door, 0)
   const blocks = light && sight ? undefined : light ? 'light' as const : sight ? 'sight' as const : 'movement' as const
-  const threshold = isRow(d.threshold) ? num(d.threshold.light, 0) : 0
+  const threshold = isRow(d.threshold) ? num(d.threshold.light, 0) : 0, band = bandOf(d)
   return {
+    ...(band ? { band } : {}),
     id: w.id, kind: 'wall', type: door === 1 ? 'door' : door === 2 ? 'secret-door' : 'solid',
     p1: { x: w.c[0], y: w.c[1] }, p2: { x: w.c[2], y: w.c[3] },
     ...(dir === 1 ? { direction: 'right' as const } : dir === 2 ? { direction: 'left' as const } : {}),
@@ -55,6 +58,26 @@ function wallOf(w: SceneLightingFacts['walls'][number], px: (d: number) => numbe
     ...(blocks ? { blocks } : {}),
     ...((light === 30 || light === 40) && threshold > 0 ? { seeThrough: { near: light === 30, distance: px(threshold) } } : {}),
   }
+}
+
+/**
+ * 补墙缝要按高度分开补：矮墙拐角补出来的小段只能和矮墙一样高，不然高处的灯也被挡。
+ * 没有带高度的墙 = 原来那一套。有的话，每个高度区间只拿那个区间里在的墙补一遍；到处都一样的那几段不带高度。
+ */
+function sealedByHeight(walls: readonly WallSegment[], texel: number): readonly WallSegment[] {
+  if (!walls.some((w) => w.band)) return sealedWalls(walls, texel)
+  const cuts = [-Infinity, ...[...new Set(walls.flatMap((w) => w.band ?? []).filter(Number.isFinite))].sort((a, b) => a - b), Infinity]
+  const made = new Map<string, { wall: WallSegment; spans: Array<readonly [number, number]> }>()
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const lo = cuts[i]!, hi = cuts[i + 1]!, active = walls.filter((w) => !w.band || (lo >= w.band[0] && lo < w.band[1]))
+    for (const b of sealWalls(active, sealTolerance(texel)).slice(active.length)) {
+      const key = `${b.id}|${b.p1.x},${b.p1.y},${b.p2.x},${b.p2.y}|${b.blocks ?? ''}|${b.limited ? 1 : 0}`, had = made.get(key)
+      if (had) had.spans.push([lo, hi])
+      else made.set(key, { wall: b, spans: [[lo, hi]] })
+    }
+  }
+  const bridges = [...made.values()].flatMap(({ wall, spans }) => (spans.length === cuts.length - 1 ? [wall] : spans.map(([lo, hi]) => ({ ...wall, id: `${wall.id}@${lo}`, band: [lo, hi] as const }))))
+  return [...walls, ...bridges] as WallSegment[]
 }
 
 function lightOf(l: SceneLightingFacts['lights'][number], facts: SceneLightingFacts): EngineLight {
@@ -111,7 +134,7 @@ export function toEngineScene(facts: SceneLightingFacts): LightingScene {
   if (zones.length > MAX_LIGHT_ZONES) notes.push(`局部明暗有 ${zones.length} 块，只画前 ${MAX_LIGHT_ZONES} 块`)
   return {
     bounds, albedo: null,
-    walls: sealedWalls(facts.walls.map((w) => wallOf(w, px)), worldTexel(bounds)),
+    walls: sealedByHeight(facts.walls.map((w) => wallOf(w, px)), worldTexel(bounds)),
     lights: facts.lights.map((l) => lightOf(l, facts)),
     sight: SEES_ALL, sightRadius: facts.cell / 2, cellSize: facts.cell,
     ...whole,

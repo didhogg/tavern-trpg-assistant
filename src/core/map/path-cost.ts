@@ -3,7 +3,7 @@ import { cellAt, cellCenter, cellSizeOf, isHex, pathCells, type GridSpec, type P
 import { pathLengthInCells, type DiagonalRule } from './vendor/atlas-lighting/app/grid/gridDistance'
 
 export type { DiagonalRule }
-export interface PathCost { /** 走过的格数（按对角线规则）。 */ cells: number; /** 算上地形和“没有专门速度”多花的。 */ cost: number; /** 其中困难地形多花的。 */ extra: number }
+export interface PathCost { /** 走过的格数（按对角线规则）。 */ cells: number; /** 算上地形、翻墙和“没有专门速度”多花的。 */ cost: number; /** 其中困难地形多花的。 */ extra: number; /** 其中翻墙多花的（格）；没翻过不写。 */ vault?: number }
 const UNIT = { type: 'square' as const, size: 1 }
 
 /**
@@ -21,8 +21,8 @@ export function spaceCells(a: number, b: number, c: number, rule: DiagonalRule, 
  * points = 棋子中心依次经过的点。multiplierAt = 中心在那一点时脚下的倍率（整个占地取最大由调用方管）。
  * surcharge = 这种方式没有专门速度：每格多花一格。heights = 每个点的高度（格），不给 = 一直不变。
  */
-export function pathCost(grid: GridSpec, points: readonly Pt[], rule: DiagonalRule, multiplierAt: (p: Pt) => number, surcharge = false, heights: readonly number[] = []): PathCost {
-  let cells = 0, extra = 0, walked = 0
+export function pathCost(grid: GridSpec, points: readonly Pt[], rule: DiagonalRule, multiplierAt: (p: Pt) => number, surcharge = false, heights: readonly number[] = [], toll?: (a: Pt, b: Pt, k: number) => number): PathCost {
+  let cells = 0, extra = 0, walked = 0, vault = 0
   const hex = isHex(grid), size = cellSizeOf(grid)
   let last = hex && points[0] ? cellAt(grid, points[0]) : null
   for (let k = 1; k < points.length; k++) {
@@ -51,8 +51,9 @@ export function pathCost(grid: GridSpec, points: readonly Pt[], rule: DiagonalRu
     cells += r.cells
     if (under.length) extra += r.cells * (under.reduce((n, m) => n + m - 1, 0) / under.length)
     else if (r.cells) extra += r.cells * (multiplierAt(b) - 1)
+    if (toll) vault += toll(a, b, k)
   }
-  return { cells, cost: cells + extra + (surcharge ? cells : 0), extra }
+  return { cells, cost: cells + extra + vault + (surcharge ? cells : 0), extra, ...(vault ? { vault } : {}) }
 }
 
 /** 测距用：方格按对角线规则数，六角按直线。points = 画布坐标。 */

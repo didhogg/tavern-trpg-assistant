@@ -8,6 +8,7 @@ import ToolSnap from './ToolSnap.vue'
 import ToolWallEdit from './ToolWallEdit.vue'
 import ToolLightEdit from './ToolLightEdit.vue'
 import ToolZoneBar from './ToolZoneBar.vue'
+import WallHeightRow from './WallHeightRow.vue'
 import { useLightTool } from './light-tool'
 import { useWallSelect } from './wall-select'
 import ToolColors from './ToolColors.vue'
@@ -204,6 +205,7 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
         <template v-if="wall === 'oneway'"><b class="mn-bench__sub">挡哪边</b><span class="mn-seg" role="group" aria-label="挡哪边" data-testid="map-bench-side"><button v-for="o in SIDES" :key="o.id" class="mn-seg__b" :class="{ 'is-on': side === o.id }" type="button" :aria-pressed="side === o.id" :data-testid="`map-bench-side-${o.id}`" @click="pickSide(o.id)">{{ o.label }}</button></span></template>
         <template v-if="wall === 'door' || wall === 'secret'"><b class="mn-bench__sub">画好后</b><span class="mn-seg" role="group" aria-label="画好后"><button class="mn-seg__b" :class="{ 'is-on': !tools.wallPen.options.locked }" type="button" :aria-pressed="!tools.wallPen.options.locked" data-testid="map-bench-unlocked" @click="tools.wallPen.options.locked = false">关着</button><button class="mn-seg__b" :class="{ 'is-on': tools.wallPen.options.locked }" type="button" :aria-pressed="tools.wallPen.options.locked" data-testid="map-bench-locked" @click="tools.wallPen.options.locked = true">锁着</button></span></template>
       </div>
+      <WallHeightRow v-if="wall && !opening" :value="tools.wallPen.options.height" @set="tools.wallPen.options.height = $event" />
       <p v-if="wall && tools.wallPen.note" class="mn-bench__hint" role="alert" data-testid="map-bench-wallnote">{{ tools.wallPen.note }}</p>
     </template>
     <ToolZoneBar v-if="zonePen" />

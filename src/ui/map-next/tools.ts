@@ -404,7 +404,7 @@ export const useMapTools = defineStore('map-tools', () => {
     writing = true
     try {
       const side = o.preset === 'oneway' ? wallPen.options.side : undefined
-      if (!await useMapMovementStore().drawWalls(pts, o.preset, { at: o, ...(side ? { side } : {}) })) return false
+      if (!await useMapMovementStore().drawWalls(pts, o.preset, { at: o, ...(side ? { side } : {}), ...(wallPen.options.height ? { height: wallPen.options.height } : {}) })) return false
       dPts.value = []; dRedo.value = []; wallPen.clear()
       if (wallPen.options.continuous[dSet[dKind.value]]) blink(pts)
       return true

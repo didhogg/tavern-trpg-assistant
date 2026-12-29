@@ -23,6 +23,8 @@ export interface RouteInput {
   height: number
   /** 中心在这一点时脚下的倍率。 */
   multiplier: (p: Pt) => number
+  /** 这一步另外要多花的格数（翻墙）。 */
+  toll?: (a: Pt, b: Pt) => number
 }
 interface Node { id: string; i: number; j: number; at: Pt }
 
@@ -68,12 +70,12 @@ export function routeSearch(input: RouteInput): RouteSearch {
     return out
   }
   const multiplied = (n: Node): number => { let m = under.get(n.id); if (m === undefined) under.set(n.id, m = multiplier(n.at)); return m }
-  const measure = (points: Pt[]): number => (grid ? pathCost(grid, points, rule, multiplier).cost : points.reduce((n, p, i) => (i ? n + Math.hypot(p.x - points[i - 1]!.x, p.y - points[i - 1]!.y) / size : 0), 0))
+  const measure = (points: Pt[]): number => (grid ? pathCost(grid, points, rule, multiplier, false, [], input.toll).cost : points.reduce((n, p, i) => (i ? n + Math.hypot(p.x - points[i - 1]!.x, p.y - points[i - 1]!.y) / size : 0), 0))
   const diagonal = rule === 'euclidean' ? Math.SQRT2 : rule === 'alternating' ? 1.5 : 1.0001
   const space: RouteSpace<Node> = {
     id: (n) => n.id,
     neighbors: (n, skip) => (n === start ? firstSteps() : around(n)).filter((m) => !skip(m.id) && inside(m.at) && clearTo(blockers, n.at, m.at)),
-    cost: (a, b) => (a === start ? Math.hypot(b.at.x - a.at.x, b.at.y - a.at.y) / size : !hex && a.i !== b.i && a.j !== b.j ? diagonal : 1) * multiplied(b),
+    cost: (a, b) => (a === start ? Math.hypot(b.at.x - a.at.x, b.at.y - a.at.y) / size : !hex && a.i !== b.i && a.j !== b.j ? diagonal : 1) * multiplied(b) + (input.toll?.(a.at, b.at) ?? 0),
     estimate: (n) => {
       const dx = Math.abs(n.at.x - to.x) / size, dy = Math.abs(n.at.y - to.y) / size
       return (hex || rule === 'euclidean' ? Math.hypot(dx, dy) : Math.max(dx, dy) + (rule === 'alternating' ? Math.min(dx, dy) * 0.5 : 0)) * 1.001

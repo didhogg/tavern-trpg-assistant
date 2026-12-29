@@ -22,6 +22,7 @@ export function rulerOf(p: Measured, first: string | undefined): RulerLine {
   if (p.band === 'dash') words.push('需疾走')
   if (p.band === 'over') words.push('超步速')
   if (p.cost && p.cost.extra > 0) words.push('含困难地形')
+  if (p.cost?.vault) words.push('含翻越')
   const up = p.path.at(-1)?.up ?? 0
   if (up) words.push(`${up > 0 ? '升' : '降'} ${Math.abs(up)}`)
   return { path: p.path, want: p.want, band: p.band, blocked: !!p.by, label: words.join(' · ') }
