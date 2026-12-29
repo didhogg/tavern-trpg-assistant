@@ -1,6 +1,6 @@
 // 会动的棋子（动图、视频）：画布只画得出第一帧，所以在棋子位置上另盖一个元素来播（P8-6A）。
 // 只播、不接事件；换图、棋子没了就拆掉释放。播不了 = 拆掉，露出画布上的静止画面。
-import { turning } from '../token/labels'
+import { onTop, turning } from '../token/labels'
 import { coverRect } from '../../../core/map/token-look'
 import { bareRect } from '../../../core/map/token-view'
 import type { ViewItem } from '../../../core/map/scene-view'
@@ -55,6 +55,7 @@ export function tokenMedia(stage: Stage, resolve: (src: string) => Promise<strin
       h.el.style.overflow = framed || i.face?.view ? 'hidden' : ''
       h.el.style.border = framed && i.face!.ring ? `${Math.max(1.5, (w / 2) * 0.12)}px solid ${i.face!.ring}` : '0'
       h.el.style.transform = `rotate(${rotation}deg)`
+      ;(h.el.parentElement ?? h.el).style.zIndex = String(onTop.value.indexOf(i.key) + 1)
       h.el.style.opacity = String((i.secret ? 0.55 : 1) * (i.alpha ?? 1))
       const natural = h.media instanceof HTMLVideoElement ? [h.media.videoWidth, h.media.videoHeight] : [h.media.naturalWidth, h.media.naturalHeight]
       if (framed && natural[0] && natural[1]) {

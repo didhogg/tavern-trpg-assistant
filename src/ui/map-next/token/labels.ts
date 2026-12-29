@@ -24,3 +24,11 @@ export function tokenMarks<T extends { key: string; inView: boolean }>(list: rea
 
 /** 正在拖着转的那一枚：图层照它临时画（只改预览，不写存档）。rotation = 图画多少度。 */
 export const turning = shallowRef<{ key: string; rotation: number } | null>(null)
+
+/** 要提到最上面画的棋子（多选的、选中的、正在拖的；越靠后越上）。只管画的次序。 */
+export const onTop = shallowRef<readonly string[]>([])
+export function raise(keys: readonly string[]): void { if (keys.join() !== onTop.value.join()) onTop.value = keys }
+/** 刚从右栏头像找过来的那一枚：闪一圈亮边，约一秒。 */
+export const flashed = shallowRef<string | null>(null)
+let off: ReturnType<typeof setTimeout> | undefined
+export function flash(key: string): void { clearTimeout(off); flashed.value = key; off = setTimeout(() => { flashed.value = null }, 1100) }

@@ -365,6 +365,24 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     return out
   }
 
+  // ───────── 叠着的散开（§12.3） ─────────
+  /** keep 那一枚不动，其余摆到附近空格（不隔墙、不出图），锁着的不动；一次写入、一步撤销。交回没地方放的个数。 */
+  async function spread(ids: readonly string[], keep: string): Promise<number> {
+    const scene = map.current
+    if (!scene || map.readOnly) return 0
+    const stay = here(keep), moving = ids.flatMap((id) => { const t = id === keep ? null : here(id); return t && t.locked !== true ? [t] : [] })
+    if (!stay || !moving.length) return 0
+    const g = gridOf(scene), frame = sceneRectOf(scene as never), level = levelId(), gone = new Set(moving.map((t) => t._id))
+    const rest = ((scene as { tokens?: TokenDoc[] }).tokens ?? []).filter((t) => !gone.has(t._id) && (!level || !t.level || t.level === level))
+      .map((t) => ({ ...boxOf(t), x: Number(t.x) - frame.x, y: Number(t.y) - frame.y }))
+    const spots = findPlacementCells(tokenCentre(scene, stay), moving.length, moving.map(boxOf), staticBlockingWalls(scene, level, frame), g, frame, rest)
+    const changes = moving.flatMap((t, i) => (spots[i]!.crowded ? [] : [{ scene: scene._id, id: t._id, token: { ...t, x: Math.round(spots[i]!.x + frame.x), y: Math.round(spots[i]!.y + frame.y) } }]))
+    const left = moving.length - changes.length
+    if (changes.length) { try { await map.writeTokens(changes) } catch (e) { toast.error(`没移动成：${said(e)}`); return 0 } }
+    if (left) stick(tokenCentre(scene, stay), boxOf(stay), `${left} 枚周围没有空位，留在原处`, [])
+    return left
+  }
+
   // ───────── 落定、账目、出路 ─────────
   let serial = 0
   const lastMove = shallowRef<MoveResult | null>(null)
@@ -636,6 +654,6 @@ export const useMapMovementStore = defineStore('map-movement', () => {
 
   return {
     terrain, setDoor, wallById, walls, drawWalls, cut, moveCorner, removeWall, setKind, flip, setBlock,
-    autoRoute, follow, leading, followPlans, movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, sendHere, heightStep, aboveOf, setElevations, rise, setAbove, toLevel, teleport, commitPlans, stuck, unstick, lastMove, onNotice, observers, sightWalls,
+    autoRoute, follow, leading, followPlans, movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, sendHere, heightStep, aboveOf, setElevations, rise, setAbove, toLevel, teleport, commitPlans, spread, stuck, unstick, lastMove, onNotice, observers, sightWalls,
   }
 })

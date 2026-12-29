@@ -84,3 +84,18 @@ describe('跟随不叠', () => {
     expect(t.spread()).toBe(4)
   })
 })
+
+describe('散开', () => {
+  it('留下一枚，其余摆到附近空格，不隔墙；锁着的不动；一步撤销', async () => {
+    const t = await table([wall('w', [500, 0, 500, 1000])])
+    await t.place([[450, 450], [450, 450], [450, 450], [450, 450]])
+    await t.tokens.setOfficial(A, t.tokenOf('p4')._id, '锁', { locked: true })
+    const before = IDS.map(t.where)
+    expect(await t.movement.spread(IDS.map((p) => t.tokenOf(p)._id), t.tokenOf('p1')._id)).toBe(0)
+    expect([t.where('p1'), t.where('p4')]).toEqual([before[0], before[3]])
+    expect(new Set([t.where('p1'), t.where('p2'), t.where('p3')]).size).toBe(3)
+    for (const p of IDS) expect(Number(t.where(p).split(',')[0])).toBeLessThan(500)
+    await t.b.map.undoDraw()
+    expect(IDS.map(t.where)).toEqual(before)
+  })
+})

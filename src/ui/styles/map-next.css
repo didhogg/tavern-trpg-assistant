@@ -1410,8 +1410,21 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-tok__alt { position: absolute; right: -14px; top: -14px; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; background: none; pointer-events: none; cursor: pointer; } /* 鼠标只认看得见的那一小条，手指才放大到 40px */
 .mn-tok__alt span { pointer-events: auto; padding: 0 5px; border-radius: 999px; background: #2a1d12; color: #f8f1e0; border: 1px solid #c99a3a; font: 700 11px/16px system-ui, sans-serif; white-space: nowrap; }
 @media (pointer: coarse) { .mn-tok__alt { pointer-events: auto; } }
-.mn-tok.is-flying::before { content: ''; position: absolute; inset: 6%; border-radius: 50%; background: #000; opacity: calc(.45 - var(--lift) * .25); transform: translate(calc(6px + var(--lift) * 14px), calc(8px + var(--lift) * 18px)) scale(calc(1 + var(--lift) * .25)); filter: blur(calc(2px + var(--lift) * 5px)); z-index: -1; }
-.mn-tok.is-sunk::before { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 10px 3px rgba(0,0,0,.6), 0 0 0 1px rgba(248,241,224,.5); }
+.mn-tok.is-sunk::before { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 calc(var(--px) * .1) calc(var(--px) * .03) rgba(0,0,0,.6), 0 0 0 1px rgba(248,241,224,.5); }
+/* 叠着几枚（左上角；右上角是高度）。看着小，点得到的范围大 */
+.mn-tok__count { position: absolute; top: -8px; left: -8px; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--surface); border-radius: var(--r-pill); background: var(--primary); color: #fff; font-size: var(--fs-xs); font-weight: 600; line-height: 18px; pointer-events: auto; cursor: pointer; }
+.mn-tok__count::after { content: ''; position: absolute; top: 50%; left: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); }
+.mn-pile-at { position: absolute; z-index: 7; }
+.mn-pile { box-sizing: border-box; width: max-content; min-width: 170px; max-width: min(260px, calc(100vw - 24px)); max-height: min(50vh, 320px); overflow-y: auto; padding: var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-2); font-size: var(--fs-sm); }
+.mn-pile__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.mn-pile__row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 40px; padding: 2px var(--sp-1); border: 0; border-radius: var(--r-sm); background: none; color: var(--text); font: inherit; text-align: left; cursor: grab; touch-action: none; user-select: none; }
+.mn-pile__row:hover, .mn-pile__row.is-on { background: var(--surface2); }
+.mn-pile__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-pile__up { color: var(--text2); }
+/* 从右栏头像找过来：闪一圈亮边 */
+.mn-tok.is-flash::after { content: ''; position: absolute; inset: -8px; border: 3px solid var(--primary); border-radius: 50%; box-shadow: 0 0 12px 4px rgb(var(--shadow-rgb) / 30%), 0 0 0 3px #fff inset; animation: mn-tok-flash .5s ease-in-out 2; }
+@keyframes mn-tok-flash { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .mn-tok.is-flash::after { animation: none; } }
 .mn-alt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
 .mn-alt .trpg-btn { padding-inline: 8px; }
 .mn-alt__now { min-width: 60px; }

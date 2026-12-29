@@ -1,6 +1,7 @@
 // 受光的一块画布（单元 3C §4）：普通绘图、门扇图、棋子。光影盖在它上面。画什么只读 sceneView 的结果。
 import { watch } from 'vue'
-import { turning } from '../token/labels'
+import { onTop, turning } from '../token/labels'
+import { drawOrder } from '../../../core/map/token-stack'
 import { BARE_BACK, coverRect } from '../../../core/map/token-look'
 import { bareRect } from '../../../core/map/token-view'
 import { isVideo, tokenMedia } from './token-media'
@@ -12,6 +13,35 @@ import type { ObjectLayer } from './object-layer'
 
 /** 下到上：绘图、门扇、棋子。 */
 const rank = (i: ViewItem): number => (i.drawing ? 0 : i.shape.type === 'segment' ? 1 : 2)
+/** 画的次序：绘图、门扇、棋子；棋子里选中和拖着的在最上面。 */
+export const worldOrder = (items: readonly ViewItem[], raised: readonly string[]): ViewItem[] => drawOrder(items.filter(inWorld), raised).sort((a, b) => rank(a) - rank(b))
+/**
+ * 飞行的影子：往右下挪、越高越远越淡越虚。画在所有棋子下面，并且挖掉自己这一枚的外形，棋子的图一点不变暗。
+ * 不用画布的 filter（WebKit 没有），虚边靠几层淡色叠出来。
+ */
+function paintShadow(ctx: CanvasRenderingContext2D, i: ViewItem, k: number, cx: number, cy: number): void {
+  const { width, height } = i.shape as { width: number; height: number }
+  const lift = Math.min(1, i.lift! / 60), w = width * k, h = height * k, square = i.face?.shape === 'square', r = Math.min(w, h) / 2
+  const hw = (i.face ? r : w / 2) * 0.88 * (1 + lift * 0.25), hh = (i.face ? r : h / 2) * 0.88 * (1 + lift * 0.25)
+  const dx = Math.min(r * 0.6, 6 + lift * 14), dy = Math.min(r * 0.8, 8 + lift * 18), blur = 2 + lift * 5
+  ctx.save(); ctx.translate(cx, cy)
+  ctx.beginPath(); ctx.rect(-w * 4, -h * 4, w * 8, h * 8)
+  if (square) ctx.rect(-r, -r, r * 2, r * 2)
+  else if (i.face) { ctx.moveTo(r, 0); ctx.arc(0, 0, r, 0, Math.PI * 2) }
+  else ctx.rect(-w / 2, -h / 2, w, h)
+  ctx.clip('evenodd')
+  ctx.translate(dx, dy); ctx.fillStyle = '#000'
+  const alpha = (0.45 - lift * 0.25) * (i.alpha ?? 1) / 4
+  for (let n = 0; n < 4; n++) {
+    const grow = blur * (n / 3 - 0.5)
+    ctx.globalAlpha = alpha
+    ctx.beginPath()
+    if (square) ctx.rect(-hw - grow, -hh - grow, (hw + grow) * 2, (hh + grow) * 2)
+    else ctx.ellipse(0, 0, Math.max(1, hw + grow), Math.max(1, hh + grow), 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
+}
 /** 这块画不画它。 */
 export const inWorld = (i: ViewItem): boolean => (i.drawing ? !i.interface : i.category === 'token' || !!i.art?.door)
 
@@ -20,7 +50,14 @@ export function worldLayer(stage: Stage, images: ObjectImages, resolve: (src: st
   let items: readonly ViewItem[] = [], selected: string | null = null
   const layer = paintLayer('mn-world', Z.objects, (ctx, s) => {
     const at = (x: number, y: number): [number, number] => [s.ox + x * s.k, s.oy + y * s.k]
-    for (const i of items.filter(inWorld).sort((a, b) => rank(a) - rank(b))) {
+    const list = worldOrder(items, onTop.value)
+    let shaded = false
+    for (const i of list) {
+      // 影子全画在第一枚棋子之前：盖得住地图，盖不住任何一枚棋子
+      if (!shaded && i.shape.type === 'rect' && !i.drawing) {
+        shaded = true
+        for (const t of list) if (t.shape.type === 'rect' && !t.drawing && (t.lift ?? 0) > 0) paintShadow(ctx, t, s.k, ...at(t.shape.x + t.shape.width / 2, t.shape.y + t.shape.height / 2))
+      }
       const picked = i.key === selected
       ctx.globalAlpha = (i.secret ? 0.55 : 1) * (i.alpha ?? 1)
       if (i.drawing) paintDrawing(ctx, i, s.k, at, picked)
@@ -84,9 +121,10 @@ export function worldLayer(stage: Stage, images: ObjectImages, resolve: (src: st
   })
   stage.map.addLayer(layer)
   const unturn = watch(turning, () => { layer.changed(); media.place() })
+  const unraise = watch(onTop, () => { layer.changed(); media.place() })
   return {
     draw(next, pick) { items = next; selected = pick; layer.changed(); media.sync(next) },
     redraw: () => layer.changed(),
-    destroy() { unturn(); media.destroy(); stage.map.removeLayer(layer) },
+    destroy() { unturn(); unraise(); media.destroy(); stage.map.removeLayer(layer) },
   }
 }

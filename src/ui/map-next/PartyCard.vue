@@ -9,6 +9,8 @@ import { useCampaignStore } from '../../stores/campaign'
 import { useMapStore } from '../../stores/map'
 import { useMapMovementStore } from '../../stores/map-movement'
 import { leaderAmong } from '../../core/map/party-effective'
+import { findPersonToken } from '../../core/map/token-data'
+import { flash } from './token/labels'
 import SelectField from '../kit/SelectField.vue'
 import { useMapTokensStore } from '../../stores/map-tokens'
 import { useRosterStore } from '../../stores/roster'
@@ -80,10 +82,19 @@ function go(scene: string, level: unknown, point?: { x: number; y: number }): vo
   if (typeof level === 'string') map.openLevel(level)
   if (point) map.focusOn(point)
 }
-/** 点头像：在图上 = 定位并选中；没放或收着 = 点地图放下。拖头像到图上 = 放下或搬过来。 */
+/** 找自己的棋子：切到他在的图和层、移过去、选中、闪一下。图上没有他的棋子 = false。 */
+function find(person: string): boolean {
+  const spot = findPersonToken(map.wholeMap, person)
+  if (!spot || spot.folded) return false
+  go(spot.scene, spot.token.level, tokens.centreOf(spot.scene, spot.token))
+  if (map.openSceneObject('tokens', spot.token._id, spot.scene)) flash(`tokens:${spot.token._id}`)
+  else toast.info('这枚棋子现在看不到')
+  return true
+}
+/** 点头像：图上有他的棋子 = 找过去；没放或收着 = 点地图放下。拖头像到图上 = 放下或搬过来。 */
 function onFace(e: PointerEvent, p: (typeof people.value)[number]): void {
   const tap = (): void => {
-    if (p.here) { if (!map.openSceneObject('tokens', p.here.token._id, p.here.scene)) toast.info('这枚棋子现在看不到'); else { const c = tokens.centreOf(p.here.scene, p.here.token); map.focusOn(c) } return }
+    if (find(p.id)) return
     if (writable.value) armed.value = personSource(p)
   }
   if (!writable.value) { tap(); return }
@@ -147,7 +158,7 @@ function rename(groupWho: string, value: string): void { renaming.value = null; 
         <p v-if="style === 'mark' || elsewhere" class="mn-right__where" :class="{ 'is-live': !!map.dragPreview?.at }" data-testid="map-where">在：{{ where !== NOT_PLACED ? where : state.away[0] ? sceneName(state.away[0].scene) : where }}</p>
         <ul v-if="style === 'token' && people.length" class="mn-party__faces">
           <li v-for="p in people" :key="p.id">
-            <button type="button" class="mn-party__face" :title="p.name" :aria-label="`${p.name}，${p.at}`" data-testid="map-party-person" @pointerdown="onFace($event, p)" @keydown.enter="p.here ? map.openSceneObject('tokens', p.here.token._id, p.here.scene) : writable && (armed = personSource(p))">
+            <button type="button" class="mn-party__face" :title="p.name" :aria-label="`${p.name}，${p.at}`" data-testid="map-party-person" @pointerdown="onFace($event, p)" @keydown.enter="find(p.id) || (writable && (armed = personSource(p)))">
               <TokenFace :look="tokens.personLook(p.id)" />
               <span v-if="p.bar" class="mn-party__hp"><i :style="{ width: `${p.bar.value}%` }"></i><b :style="{ width: `${p.bar.temp}%` }"></b></span>
               <span class="mn-party__at"><Icon v-if="present.length >= 2 && p.id === leader" name="star-fill" :size="10" />{{ p.at }}</span>

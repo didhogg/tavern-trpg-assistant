@@ -12,7 +12,11 @@ import { useToastStore } from '../../../stores/toast'
 import { usePickOnMap } from '../map-pick'
 import { hoverRow } from '../party-hover'
 import { useMapTools } from '../tools'
-import { tokenLabels, tokenMarks, turning } from '../token/labels'
+import { flashed, onTop, raise, tokenLabels, tokenMarks, turning } from '../token/labels'
+import { drawOrder, piles } from '../../../core/map/token-stack'
+import { createApp, type App } from 'vue'
+import { getActivePinia } from 'pinia'
+import PileCard from '../token/PileCard.vue'
 import { armed, stageNow } from '../token/placing'
 import { pinned, type Stage } from './stage'
 import { dragKeys, heightOpen, pathPick, rulerOf, rulers } from '../token/ruler'
@@ -37,13 +41,19 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   let preview: { key: string; x: number; y: number; rotation: number; facing?: number } | null = null
   /** 整批拖的位移。 */
   let shift: { dx: number; dy: number } | null = null
+  /** 按住拖着的那一枚。 */
+  let dragged: string | null = null
+  const stackItems = (): Array<ViewItem & Rect> => drawOrder(shown(), onTop.value).map((i) => ({ ...i, ...rectOf(i) }))
   function box(i: ViewItem): Rect {
     const r = rectOf(i)
     if (shift && tokens.multi.includes(i.id) && !i.locked) return { ...r, x: r.x + shift.dx, y: r.y + shift.dy }
     return preview?.key === i.key ? { ...r, x: preview.x, y: preview.y, rotation: preview.rotation } : r
   }
   function sync(): void {
-    const focused = new Set(shown().filter((i) => tokens.multi.includes(i.id) || i.key === selectedKey() || i.key === hoverRow.thing || i.key === preview?.key).map((i) => i.key))
+    raise([...tokens.multi.map((id) => `tokens:${id}`), ...[selectedKey(), dragged].filter((k): k is string => !!k)].filter((k, i, all) => all.lastIndexOf(k) === i))
+    // 叠着的那几堆：数字写在最上面那一枚左上角
+    const heaps = new Map(piles(stackItems()).map((p) => [p.at(-1)!.key, p.map((i) => i.key)]))
+    const focused = new Set(shown().filter((i) => tokens.multi.includes(i.id) || i.key === selectedKey() || i.key === flashed.value || i.key === hoverRow.thing || i.key === preview?.key).map((i) => i.key))
     // 开着总开关时只画屏幕里看得见的
     const a = stage.fromScreen({ x: 0, y: 0 }), b = stage.fromScreen({ x: root.clientWidth, y: root.clientHeight })
     const inView = (r: Rect): boolean => r.x + r.width >= a.x && r.x <= b.x && r.y + r.height >= a.y && r.y <= b.y
@@ -51,7 +61,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     // 离地 / 沉在下面的棋子没开名字血条也要有角标和影子
     for (const i of shown()) {
       const token = !want.has(i.key) && map.current && inView(rectOf(i)) ? tokens.spot(map.current._id, i.id)?.token : null
-      if (token && movement.aboveOf(token)) want.set(i.key, { key: i.key, item: i, inView: true, name: false, bar: false, focused: false })
+      if (token && (movement.aboveOf(token) || heaps.has(i.key))) want.set(i.key, { key: i.key, item: i, inView: true, name: false, bar: false, focused: false })
     }
     for (const [key, m] of marks) if (!want.has(key)) { m.at.remove(); marks.delete(key) }
     const k = 2 ** stage.zoom()
@@ -71,6 +81,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       m.el.style.width = `${w}px`; m.el.style.height = `${h}px`
       m.el.classList.toggle('is-selected', key === selectedKey() || tokens.multi.includes(i.id))
       m.el.classList.toggle('is-ghost', preview?.key === key)
+      m.el.classList.toggle('is-flash', flashed.value === key)
       m.el.dataset.testid = framed ? 'map-token-mark' : 'map-token-label'
       m.el.dataset.token = i.id
       ;(m.el.querySelector('.mn-tok__ring') as HTMLElement).style.transform = `rotate(${r.rotation}deg)`
@@ -80,6 +91,9 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       m.el.classList.toggle('is-plain', !framed)
       const found = map.current ? tokens.spot(map.current._id, i.id) : null, hp = found ? tokens.hpOf(found.token) : null
       altitude(m.el, i, r)
+      count(m.el, heaps.get(key))
+      const holder = m.el.parentElement
+      if (holder) holder.style.zIndex = String(onTop.value.indexOf(key) + 1)
       const bar = m.el.querySelector('.mn-tok__hp') as HTMLElement
       bar.hidden = !hp || !showBar
       if (hp) { const w = hpShares(hp); (bar.firstElementChild as HTMLElement).style.width = `${w.value}%`; (bar.lastElementChild as HTMLElement).style.width = `${w.temp}%` }
@@ -111,10 +125,67 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     }
   }
 
+  // ───────── 叠着的数字和名单（§12.3） ─────────
+  let pile: { el: HTMLElement; app: App; keys: string[] } | null = null
+  function closePile(): void { pile?.app.unmount(); pile?.el.remove(); pile = null }
+  function count(el: HTMLElement, keys: string[] | undefined): void {
+    let badge = el.querySelector('.mn-tok__count') as HTMLButtonElement | null
+    if (!keys) { badge?.remove(); return }
+    if (!badge) {
+      badge = document.createElement('button')
+      badge.type = 'button'; badge.className = 'mn-tok__count'; badge.dataset.testid = 'map-token-count'; badge.innerHTML = '<span></span>'
+      // 和高度角标一样：按住照样能拖棋子，没挪动才算点数字
+      const open = (): void => { setTimeout(() => openPile(badge!.dataset.key!)) }
+      badge.addEventListener('pointerdown', (e) => {
+        if (e.button > 0) return
+        if (!tokenAt(e)) e.stopPropagation()
+        window.addEventListener('pointerup', (u) => { if (u.pointerId === e.pointerId && Math.hypot(u.clientX - e.clientX, u.clientY - e.clientY) < 4) open() }, { once: true })
+      })
+      badge.addEventListener('click', (e) => { e.stopPropagation(); if (!e.detail) open() })
+      el.append(badge)
+    }
+    badge.dataset.key = keys.at(-1)!
+    badge.setAttribute('aria-label', `这里叠着 ${keys.length} 枚棋子`)
+    badge.firstElementChild!.textContent = String(keys.length)
+  }
+  function openPile(top: string): void {
+    closePile()
+    const scene = map.current?._id, items = stackItems(), heap = piles(items).find((p) => p.some((i) => i.key === top))
+    if (!scene || !heap) return
+    const el = document.createElement('div')
+    el.className = 'mn-pile-at'
+    const rows = [...heap].reverse().flatMap((i) => {
+      const token = tokens.spot(scene, i.id)?.token
+      return token ? [{ key: i.key, name: i.name, look: tokens.lookOf(token), height: badgeText(movement.aboveOf(token)), selected: i.key === selectedKey() }] : []
+    })
+    const app = createApp(PileCard, {
+      rows, readOnly: map.readOnly,
+      onPick: (key: string) => { closePile(); map.openThing(key) },
+      onClose: closePile,
+      onSpread: () => { const keep = selectedKey() && heap.some((i) => i.key === selectedKey()) ? selectedKey()! : heap.at(-1)!.key; closePile(); void movement.spread(heap.map((i) => i.id), keep.slice(7)) },
+      // 按住名字往外拖 = 直接拖那一枚；没挪动 = 选中
+      onPress: (key: string, e: PointerEvent) => {
+        const item = shown().find((i) => i.key === key)
+        if (!item || e.button > 0 || map.readOnly || busy()) return
+        beginDrag(e, item, { x: 0, y: 0 }, () => { closePile(); map.openThing(key) }, () => { el.style.visibility = 'hidden' }, closePile)
+      },
+    })
+    app.use(getActivePinia()!); app.mount(el)
+    root.append(el)
+    pile = { el, app, keys: heap.map((i) => i.key) }
+    // 在最上面那一枚旁边；贴着画布边就挪进来
+    const r = rectOf(heap.at(-1)!), at = stage.toScreen({ x: r.x + r.width, y: r.y })
+    el.style.left = `${Math.max(4, Math.min(at.x + 8, root.clientWidth - el.offsetWidth - 4))}px`
+    el.style.top = `${Math.max(4, Math.min(at.y, root.clientHeight - el.offsetHeight - 4))}px`
+  }
+  const awayFromPile = (e: Event): void => { if (pile && !e.composedPath().includes(pile.el)) closePile() }
+  const escPile = (e: KeyboardEvent): void => { if (e.key === 'Escape' && pile) { e.stopPropagation(); e.preventDefault(); closePile() } }
+  window.addEventListener('pointerdown', awayFromPile, true); window.addEventListener('keydown', escPile, true)
+
   // ───────── 拖动和旋转 ─────────
   let stop: (() => void) | null = null
   /** 按住以后跟着指针走；超过 4 像素才算拖。move 交回 true = 绕路还没找完，下一帧接着找。 */
-  function follow(down: PointerEvent, move: (e: PointerEvent) => boolean | void, done: (e: PointerEvent, commit: boolean) => void, keys?: { point(e: PointerEvent): void; back(): void; rise(feet: number): void }): void {
+  function follow(down: PointerEvent, move: (e: PointerEvent) => boolean | void, done: (e: PointerEvent, commit: boolean) => void, keys?: { point(e: PointerEvent): void; back(): void; rise(feet: number): void }, ends?: { tap?: () => void; start?: () => void; over?: () => void }): void {
     stop?.()
     const from = stage.rel(down)
     let on = false
@@ -123,6 +194,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       if (e.pointerId !== down.pointerId) return
       const q = stage.rel(e)
       if (!on && Math.hypot(q.x - from.x, q.y - from.y) < 4) return
+      if (!on) ends?.start?.()
       if (!on && keys) off = dragKeys(() => { if (last) { keys.point(last); drive() } }, () => { if (last) { keys.back(); drive() } }, (dir, fine) => { if (last) { keys.rise(dir * (fine ? 1 : movement.heightStep)); drive() } })
       on = true
       last = e
@@ -143,8 +215,10 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       stage.panning(true)
       off?.(); off = null
       if (keys) rulers.value = []
+      dragged = null
       if (on && e) done(e, e.type === 'pointerup')
-      else { preview = null; turning.value = null; sync() }
+      else { preview = null; turning.value = null; sync(); if (e?.type === 'pointerup') ends?.tap?.() }
+      if (on) ends?.over?.()
     }
     const onKey = (e: KeyboardEvent): void => { if (e.key !== 'Escape') return; e.stopPropagation(); end() }
     stop = () => end()
@@ -155,13 +229,12 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     const tactical = movement.style === 'tactical' && !ev.altKey
     return { tactical, snap: movement.style === 'tactical' && ev.altKey ? false : tools.snapFor(ev.altKey) }
   }
-  /** 高度：离地时影子往外移、变淡变大，低于地面一圈内阴影；角标点开高度尺。缩得很小时角标收起。 */
+  /** 高度：低于地面一圈内阴影（离地的影子画在棋子图下面，见 world-layer）；角标点开高度尺。缩得很小时角标收起。 */
   function altitude(el: HTMLElement, i: ViewItem, r: { width: number; height: number }): void {
     const token = tokens.spot(map.current!._id, i.id)?.token, above = token && preview?.key !== i.key ? movement.aboveOf(token) : 0 // 正在拖的那枚：高度写在尺子上，不再画角标和影子
-    const px = Math.min(r.width, r.height) * 2 ** stage.zoom(), lift = Math.min(1, Math.abs(above) / 60)
-    el.classList.toggle('is-flying', above > 0)
+    const px = Math.min(r.width, r.height) * 2 ** stage.zoom()
     el.classList.toggle('is-sunk', above < 0)
-    el.style.setProperty('--lift', String(lift))
+    el.style.setProperty('--px', `${Math.min(px, 120)}px`)
     let badge = el.querySelector('.mn-tok__alt') as HTMLButtonElement | null
     if (!above || px < 32) { badge?.remove(); return }
     if (!badge) {
@@ -262,19 +335,29 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   window.addEventListener('pointerdown', awayFromStuck, true); window.addEventListener('keydown', escStuck, true)
 
   /** 指针底下是哪一枚棋子。 */
-  function tokenAt(e: PointerEvent): ViewItem | undefined { const p = stage.fromScreen(stage.rel(e)); return hitObjects(shown(), p.x, p.y, 4 / 2 ** stage.zoom())[0] }
+  function tokenAt(e: PointerEvent): ViewItem | undefined {
+    const p = stage.fromScreen(stage.rel(e)), hit = new Set(hitObjects(shown(), p.x, p.y, 4 / 2 ** stage.zoom()).map((i) => i.key))
+    return drawOrder(shown(), onTop.value).filter((i) => hit.has(i.key)).at(-1)
+  }
   const onDown = (e: PointerEvent): void => {
     if (e.button > 0 || e.shiftKey || tools.spaceDown || map.readOnly || busy() || pathPick.value || !map.current) return
     if ((e.target as HTMLElement).closest?.('.mn-tok__turn, .ol-overlay-container button:not(.mn-tok__alt)')) return
     const p = stage.fromScreen(stage.rel(e)), hit = tokenAt(e)
     if (!hit) return
+    const r = rectOf(hit)
+    beginDrag(e, hit, { x: p.x - r.x - r.width / 2, y: p.y - r.y - r.height / 2 })
+  }
+  /** grab = 指针离棋子中心多远（画布坐标）；从名单里拖出来的是 0。 */
+  function beginDrag(e: PointerEvent, hit: ViewItem, grab: { x: number; y: number }, tap?: () => void, began?: () => void, over?: () => void): void {
+    if (!map.current) return
+    const ends = { ...(tap ? { tap } : {}), over: () => { over?.() }, start: () => { dragged = hit.key; began?.() } }
     if (hit.locked) {
       // 锁着不算卡死：拖它时告诉为什么，给一个解开
       const scene = map.current._id
-      follow(e, () => {}, () => toast.push('info', '位置锁着', { actions: [{ label: '解开', run: () => void tokens.setOfficial(scene, hit.id, '已解锁', { locked: false }) }], ms: 8000 }))
+      follow(e, () => {}, () => toast.push('info', '位置锁着', { actions: [{ label: '解开', run: () => void tokens.setOfficial(scene, hit.id, '已解锁', { locked: false }) }], ms: 8000 }), undefined, ends)
       return
     }
-    const scene = map.current._id, start = rectOf(hit), grab = { x: p.x - start.x - start.width / 2, y: p.y - start.y - start.height / 2 }
+    const scene = map.current._id, start = rectOf(hit)
     const centreAt = (ev: PointerEvent): { x: number; y: number } => { const q = stage.fromScreen(stage.rel(ev)); return { x: q.x - grab.x, y: q.y - grab.y } }
     // 拖的是多选里的一枚：整批平移，位移按这一枚吸附后的落点算
     if (tokens.multi.includes(hit.id)) {
@@ -302,7 +385,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
         if (!commit) { shift = null; sync(); return }
         // 几枚各走各的、各自停
         void movement.moveTokens(listOf(to), dragOpts(ev)).then(() => { shift = null; sync() })
-      }, { point: (ev) => { bends.push({ ...offset(ev), up }) }, back: () => { bends.pop() }, rise: (feet) => { up += feet } })
+      }, { point: (ev) => { bends.push({ ...offset(ev), up }) }, back: () => { bends.pop() }, rise: (feet) => { up += feet } }, ends)
       return
     }
     const bends: Array<{ x: number; y: number; up: number }> = []
@@ -317,7 +400,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     }, (ev, commit) => {
       if (!commit) { preview = null; sync(); return }
       void movement.moveTokens([{ id: hit.id, points: [...bends, { ...centreAt(ev), up }] }], dragOpts(ev)).then((ok) => { preview = null; sync(); if (ok) map.openThing(hit.key) })
-    }, { point: (ev) => { bends.push({ ...centreAt(ev), up }) }, back: () => { bends.pop() }, rise: (feet) => { up += feet } })
+    }, { point: (ev) => { bends.push({ ...centreAt(ev), up }) }, back: () => { bends.pop() }, rise: (feet) => { up += feet } }, ends)
   }
   function startTurn(e: PointerEvent, key: string): void {
     e.preventDefault(); e.stopPropagation()
@@ -380,7 +463,9 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     watch(pathPick, syncPick)
     watch(() => movement.stuck, syncStuck, { immediate: true })
     watch(() => [map.current?._id, map.level?._id, selectedKey(), tools.active], () => { if (pathPick.value && (tools.active || selectedKey() !== `tokens:${pathPick.value.id}`)) pathPick.value = null })
-    watch(() => map.current?._id, () => { armed.value = null })
+    watch(() => map.current?._id, () => { armed.value = null; closePile() })
+    watch(onTop, sync, { flush: 'post' })
+    watch(flashed, sync, { flush: 'post' })
     watch(() => tokens.multi, sync, { flush: 'post' })
     watch(() => [tokenLabels.name, tokenLabels.hp], sync, { flush: 'post' })
     watch(() => [map.sceneObjects, selectedKey(), hoverRow.thing, tools.active, map.readOnly], sync, { immediate: true, flush: 'post' })
@@ -389,7 +474,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   })
   root.dataset.tokens = ''
   return { destroy() {
-    stop?.(); scope.stop(); off(); offClick(); offPick(); banner?.remove(); strip?.remove(); pathPick.value = null; rulers.value = []; window.removeEventListener('pointerdown', awayFromStuck, true); window.removeEventListener('keydown', escStuck, true); bubble?.remove()
+    stop?.(); scope.stop(); off(); offClick(); offPick(); banner?.remove(); strip?.remove(); pathPick.value = null; rulers.value = []; window.removeEventListener('pointerdown', awayFromStuck, true); window.removeEventListener('pointerdown', awayFromPile, true); window.removeEventListener('keydown', escPile, true); closePile(); window.removeEventListener('keydown', escStuck, true); bubble?.remove()
       window.removeEventListener('keydown', onEsc, true); stage.host.removeEventListener('pointerdown', onDown)
     if (stageNow.value === stage) stageNow.value = null
     for (const m of marks.values()) m.at.remove()

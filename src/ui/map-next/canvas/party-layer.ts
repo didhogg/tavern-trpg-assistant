@@ -17,6 +17,9 @@ import { dimPins } from '../lit-pins'
 import { hoverRow } from '../party-hover'
 import { snapPlace } from '../party-snap'
 import { hitFeature, hitMarker, overlapTier } from '../tool-select'
+import { hitObjects } from '../../../core/map/scene-view'
+import { cyclePick, drawOrder, type Cycle } from '../../../core/map/token-stack'
+import { onTop } from '../token/labels'
 import { usePickOnMap } from '../map-pick'
 import { openTokenCard } from '../token/open-token'
 import { armed } from '../token/placing'
@@ -182,6 +185,13 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       writeAsk.value = { x: e.clientX, y: e.clientY, on: writeOn(order, cardKeys(order, overlapTier(stack))), at: { scene: map.current!._id, x: Math.round(p.x), y: Math.round(p.y) }, ...(token ? { token } : {}), ...(gate ? { door: gate } : {}) }
     },
   })
+  let cycle: Cycle | null = null
+  /** 指针底下的棋子编号，看得见的次序从上到下。 */
+  function tokensAt(p: Pt, finger: boolean): string[] {
+    const shown = map.sceneObjects.paint.filter((i) => i.collection === 'tokens' && i.shape.type === 'rect')
+    const hit = new Set(hitObjects(shown, p.x, p.y, (finger ? 10 : 4) / scale()).map((i) => i.key))
+    return drawOrder(shown, onTop.value).filter((i) => hit.has(i.key)).map((i) => i.key).reverse()
+  }
   /** 同一处接着点：面和线一个一个往大里换。 */
   let turned: { x: number; y: number; where: string } | null = null
   function onClick(e: Pointer, second = false): void {
@@ -206,6 +216,18 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       tokens.clearMulti()
     }
     map.closeOverlap(); dimPins()
+    // 同一处叠着几枚棋子：连着点一枚一枚往下轮（不弹叠选卡）
+    if (!e.originalEvent.altKey) {
+      const under = tokensAt(p, touch(e)), first = hitsAt(map, p, k, touch(e)).order[0]
+      if (under.length > 1 && first?.id.startsWith('tokens:') && hitsAt(map, p, k, touch(e)).order.every((h) => h.level !== 'point' || h.id.startsWith('tokens:'))) {
+        if (second) return
+        const got = cyclePick(cycle, under, e.pixel[0]!, e.pixel[1]!, Date.now())
+        cycle = got.state
+        map.openThing(got.pick)
+        return
+      }
+    }
+    cycle = null
     // 这个位置命中的全部东西，最该选的在前（hits.ts）。叠选卡只在点（或线）这一档有 ≥ 2 个时弹；Alt + 点击 = 选当前选中对象下面的那一个
     const { stack, order } = hitsAt(map, p, k, touch(e))
     const tier = e.originalEvent.altKey ? null : cardKeys(order, overlapTier(stack))
@@ -233,8 +255,8 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     if (!tools.active && door(stage.pointOf(e), touch(e))) return // 连点门不放大
     // 双击棋子 = 点右栏的第一个主按钮（打开人物卡 / 资料卡）
     if (!tools.active) {
-      const top = hitsAt(map, stage.pointOf(e), scale(), touch(e)).order[0]
-      if (top?.id.startsWith('tokens:')) { if (map.current) openTokenCard(map.current._id, top.id.slice(7)); return }
+      const under = tokensAt(stage.pointOf(e), touch(e)), top = hitsAt(map, stage.pointOf(e), scale(), touch(e)).order[0]
+      if (top?.id.startsWith('tokens:')) { const key = under.length > 1 && map.pickedThing && under.includes(map.pickedThing) ? map.pickedThing : top.id; if (map.current) openTokenCard(map.current._id, key.slice(7)); return }
     }
     const p = stage.pointOf(e), key = tools.active ? null : hitFeature(map.pickItems, p, scale(), touch(e)), h = key ? map.featureAt(key) : null
     if (h) {
