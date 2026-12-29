@@ -117,6 +117,15 @@
 .coin-pick-bag { display: grid; place-items: center; color: var(--text2); }
 .coin-pick-count { color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .coin-pick .pk-row { gap: var(--sp-1) var(--sp-2); }
+.give-item { grid-template-columns: minmax(0, 1fr) auto; }
+.give-item__name { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.give-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+.give-items li { display: flex; align-items: center; gap: var(--sp-2); }
+.give-items small { color: var(--text2); font-variant-numeric: tabular-nums; }
+.give-qty { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.give-notes { margin: 0; padding-left: 1.2em; color: var(--text2); font-size: var(--fs-sm); line-height: var(--lh-body); }
+.give-pick .coin-pick-scroll { max-height: 15rem; }
+.give-radio { flex: none; margin: 0; }
 .pf-autofill { font-size: var(--fs-sm); color: var(--text2); }
 .pf-gap { flex: 1; }
 .pf-count { color: var(--text2); font-size: var(--fs-xs); }

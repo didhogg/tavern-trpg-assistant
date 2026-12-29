@@ -5,6 +5,7 @@ import { useToastStore } from '../../../stores/toast'
 import { deleteAsking } from '../../map-next/delete-asking'
 import { markRaw } from 'vue'
 import { usePersonStore } from '../../../stores/person'
+import { useCampaignStore } from '../../../stores/campaign'
 import { useModalStore } from '../../../stores/modal'
 import { useActionsPrefsStore } from '../../../stores/actions-prefs'
 import { categoryOf } from '../../../stores/roster'
@@ -12,13 +13,15 @@ import type { ShownActionItemMeta } from '../../../rules/kernel/action-meta'
 import { isActionVisible } from '../actions-groups'
 import SplitPage from './SplitPage.vue'
 import PlacePage from './PlacePage.vue'
+import GivePage from '../GivePage.vue'
+import { otherActors } from '../give-targets'
 import { openFields, openItemCard } from '../edit-open'
 import { PINS_PATH, pinsOf, type DocRow } from './rows'
 import { canOpenLibrary, isUnidentified } from './bag-rules'
 import { MENU_OFF } from './spec'
 import { hasCard, kindPhrase } from '../item-card-spec'
 
-export interface MenuEntry { key: string; label: string; danger?: boolean; disabled?: boolean }
+export interface MenuEntry { key: string; label: string; danger?: boolean; disabled?: boolean; reason?: string }
 
 /** 官方收藏（system.favorites）里这件物品的编号写法。 */
 const favId = (id: string): string => `.Item.${id}`
@@ -26,7 +29,10 @@ const favId = (id: string): string => `.Item.${id}`
 export function useItemMenu() {
   const person = usePersonStore()
   const modal = useModalStore()
+  const campaign = useCampaignStore()
   const actionsPrefs = useActionsPrefsStore()
+  /** 战役里能交给的别的人物（不含自己、不含回收站）。 */
+  const others = (): number => otherActors(((campaign.workspace?.data.kernel as { actors?: Array<{ id: string; adjustments?: Record<string, unknown> }> } | undefined)?.actors ?? []), person.id ?? '').length
   /** 这件物品现在在不在行动页（按当前分类的行动页显示偏好与手动标记实时判定）。 */
   const inActions = (r: DocRow): boolean => {
     const meta = (person.sheet?.view?.parts?.actions?.meta as Record<string, ShownActionItemMeta> | undefined)?.[r.id]
@@ -57,7 +63,11 @@ export function useItemMenu() {
     if (opts.tab === 'bag' && !npc) out.push({ key: 'fav', label: isFav(r) ? '取消收藏' : '收藏', disabled: ro })
     if (opts.tab === 'bag' && s.attunement && !isUnidentified(r.item)) out.push({ key: 'attune', label: s.attuned ? '取消同调' : '同调', disabled: ro })
     if (npc && 'quantity' in s) out.push({ key: 'gear', label: (s.properties ?? []).includes('gear') ? '取消随身装备' : '标为随身装备', disabled: ro })
-    if ('container' in s) out.push({ key: 'place', label: '放到哪个容器…', disabled: ro })
+    if ('container' in s) {
+      out.push({ key: 'place', label: '放到哪个容器…', disabled: ro })
+      const hasOthers = others() > 0
+      out.push({ key: 'give', label: '交给…', disabled: ro || !hasOthers, ...(hasOthers ? {} : { reason: '战役里还没有别的人物' }) })
+    }
     out.push({ key: 'duplicate', label: '复制一份', disabled: ro })
     if (Number(s.quantity) > 1) out.push({ key: 'split', label: '拆分堆叠…', disabled: ro })
     if (r.type === 'spell' && !s.linkedActivity) out.push({ key: 'scroll', label: '做成卷轴', disabled: ro })
@@ -102,6 +112,7 @@ export function useItemMenu() {
       case 'identify': void set(`鉴定了${r.name}`, r, 'system.identified', true); return true
       case 'duplicate': void person.duplicate(`复制了${r.name}`, r.id, `${r.name}（副本）`); return true
       case 'place': modal.open({ key: `person-place:${r.id}`, title: `「${r.name}」放到哪个容器`, component: markRaw(PlacePage), props: { itemId: r.id, name: r.name, current: s.container ?? null }, variant: 'dialog', width: 460, height: 380 }); return true
+      case 'give': modal.open({ key: `person-give:${r.id}`, title: '交给…', component: markRaw(GivePage), props: { itemIds: [r.id] }, variant: 'dialog', width: 560, height: 660 }); return true
       // 上面有只放在这里的笔记才问要不要一起删
       case 'remove': void deleteAsking([{ kind: 'item', actor: person.id ?? '', item: r.id }], `删除「${r.name}」？`, (withNotes) => person.remove(`删除了${r.name}`, r.id, { withNotes })).catch((e: unknown) => useToastStore().push('error', `没删成：${e instanceof Error ? e.message : String(e)}`)); return true
       default: {
