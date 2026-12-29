@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { bench } from '../helpers/map-bench'
 import { useMapMovementStore } from '../../src/stores/map-movement'
+import { useMapTokensStore } from '../../src/stores/map-tokens'
 
 const A = 'sceneaaaaaaaaaaa'
 async function table() {
@@ -66,5 +67,11 @@ describe('空白图', () => {
     t.b.map.canvasWanted = false
     const shown = t.b.map.sceneObjects.items.filter((i) => i.collection === 'walls').map((i) => [i.id === 'wallbbbbbbbbbbbb', i.checked])
     expect(shown.sort()).toEqual([[false, true], [true, false]])
+  })
+  it('第一枚棋子放在点到的地方（不带默认留白的偏移）', async () => {
+    const t = await table(), tokens = useMapTokensStore()
+    t.b.map.canvasWanted = true
+    await tokens.placeBlank({ x: 650, y: 850 })
+    expect([t.scene().padding, t.scene().tokens[0].x, t.scene().tokens[0].y]).toEqual([0, 600, 800])
   })
 })

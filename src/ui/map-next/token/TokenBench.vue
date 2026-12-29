@@ -39,6 +39,11 @@ const marks = computed(() => (one.value ? status.rows.value.filter((r) => !r.pas
 const hp = computed(() => (one.value ? tokens.hpOf(one.value.token) : null))
 const summary = computed(() => (one.value ? [hp.value ? `HP ${hp.value.value}/${hp.value.max}` : '', marks.value.map((r) => r.name).join('、')].filter(Boolean).join(' · ') : ''))
 const ro = computed(() => map.readOnly)
+const movement = useMapMovementStore(), modeOpen = ref(false)
+const ids = computed(() => (many.value ? tokens.members.map((m) => m.id) : one.value ? [one.value.id] : []))
+/** 多选只列大家都有的方式；速度写第一枚的。 */
+const modes = computed(() => (many.value ? movement.sharedOptions(ids.value) : one.value ? movement.optionsOf(one.value.token) : []))
+const mode = computed(() => { const t = many.value ? tokens.members[0]?.token : one.value?.token, own = t ? movement.modeOf(t) : null; return modes.value.find((o) => o.id === own?.id) ?? modes.value[0] ?? null })
 const sendOpen = ref(false)
 const heightWord = computed(() => { if (many.value) return '高度'; const t = one.value?.token; if (!t) return '高度'; const v = movement.aboveOf(t); return v ? `${v} 尺` : '地面' })
 watch(() => ids.value.join(), () => { heightOpen.value = false })
@@ -54,11 +59,6 @@ function sendTo(scene: string, level: string): void {
   if (level) map.openLevel(level)
   armed.value = { label, size: 1, run: (at, snap) => movement.sendHere(list, at, snap) }
 }
-const movement = useMapMovementStore(), modeOpen = ref(false)
-const ids = computed(() => (many.value ? tokens.members.map((m) => m.id) : one.value ? [one.value.id] : []))
-/** 多选只列大家都有的方式；速度写第一枚的。 */
-const modes = computed(() => (many.value ? movement.sharedOptions(ids.value) : one.value ? movement.optionsOf(one.value.token) : []))
-const mode = computed(() => { const t = many.value ? tokens.members[0]?.token : one.value?.token, own = t ? movement.modeOf(t) : null; return modes.value.find((o) => o.id === own?.id) ?? modes.value[0] ?? null })
 const secret = computed(() => (many.value ? tokens.members.every((m) => m.flags.secret || m.token.hidden) : !!one.value && (!!one.value.flags.secret || one.value.token.hidden === true)))
 const locked = computed(() => (many.value ? tokens.members.every((m) => m.token.locked) : one.value?.token.locked === true))
 function toggleSecret(): void { if (many.value) void tokens.secretMany(!secret.value); else if (one.value) void tokens.setSecret(one.value.scene, one.value.id, !secret.value) }

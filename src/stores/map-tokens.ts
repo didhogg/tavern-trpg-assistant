@@ -160,7 +160,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   // ───────── 位置 ─────────
   /** at = 画布上想让棋子中心落在哪；交回官方坐标（场景坐标）。snap = 按网格吸附；出图夹回来。 */
   function placeAt(sceneId: string, at: Point, box: { width: number; height: number; shape?: number }, snap: boolean): Point {
-    const scene = sceneOf(sceneId), frame = sceneRectOf(scene as never), grid = snap ? gridOf(scene) : null
+    const scene = map.asWritten(sceneOf(sceneId) as Record<string, unknown>), frame = sceneRectOf(scene as never), grid = snap ? gridOf(scene) : null
     const size = gridOf(scene)
     const free = tokenFootprint({ x: 0, y: 0, ...box }, size)
     const top = grid ? snapPlacement(at, box, grid) : { x: at.x - free.width / 2, y: at.y - free.height / 2 }
