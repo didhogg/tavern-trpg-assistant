@@ -9,16 +9,17 @@ import PickBox from '../../kit/PickBox.vue'
 import { locationLabel, putCandidates } from './bag-container'
 import { shownName } from './rows'
 
+type LooseItem = Record<string, unknown>
 const props = defineProps<{ containerId: string; containerName?: string }>()
 const person = usePersonStore()
 const pick = usePickStore()
-const items = computed(() => (person.sheet?.items ?? []) as any[])
-const rows = computed(() => putCandidates(items.value, props.containerId))
-const nameOf = (it: any): string => shownName(person.sheet!, String(it.id)) || String(it.name ?? '')
+const items = computed<LooseItem[]>(() => (person.sheet?.items ?? []) as LooseItem[])
+const rows = computed(() => putCandidates(items.value, props.containerId) as LooseItem[])
+const nameOf = (it: LooseItem): string => shownName(person.sheet!, String(it.id)) || String(it.name ?? '')
 const title = computed(() => props.containerName || nameOf(items.value.find((i) => String(i.id) === String(props.containerId)) ?? {}) || '容器')
-const toPick = (it: any): Picked => ({ key: String(it.id), name: nameOf(it), to: { kind: 'item', actor: person.id ?? '', item: String(it.id) } })
-const where = (it: any): string => locationLabel(items.value, String(it.id), (c) => nameOf(c))
-function toggle(it: any): void { pick.toggle(toPick(it)) }
+const toPick = (it: LooseItem): Picked => ({ key: String(it.id), name: nameOf(it), to: { kind: 'item', actor: person.id ?? '', item: String(it.id) } })
+const where = (it: LooseItem): string => locationLabel(items.value, String(it.id), (c: LooseItem) => nameOf(c))
+function toggle(it: LooseItem): void { pick.toggle(toPick(it)) }
 function finish(): void { void pick.finish() }
 </script>
 

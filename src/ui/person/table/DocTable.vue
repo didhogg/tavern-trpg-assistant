@@ -10,7 +10,8 @@ import MoreMenu from '../../kit/MoreMenu.vue'
 import Cell from './Cell.vue'
 import { openEntry } from '../../libview/open'
 import { coinName, named, signed } from '../view'
-import { useRowDrag } from './use-row-drag'
+import { useRowDrag, type DragItem, type DropMark } from './use-row-drag'
+import { checkContainerMove } from './bag-container'
 import { COLUMNS, DETAIL_ACTIVITIES, GROW_COL, NAME_MIN_REM, ROW_ACTIONS, columnsFor, gridOf, nameRemFor, tableRuler, type ColKey, type Domain, type RowAction } from './spec'
 import { flatRows, floatPinned, pinsOf, reorderEdits, type DocGroup, type DocRow, type DocSubGroup } from './rows'
 import { bagIcon, bagIconTitle, bagRarity, bagTwoLine, inlineCellLabel, rarityTone, twoLineSkip } from './bag-display'
@@ -127,13 +128,72 @@ function scopeRows(scope: string): DocRow[] {
   return g?.subgroups?.find((s) => s.key === scope.slice(cut + 2))?.rows ?? []
 }
 const draggable = (scope: string): DocRow[] => scopeRows(scope).filter((r) => !pins.value.has(r.id))
-const canDrag = (r: DocRow, depth: number, scope: string): boolean => props.manual && !depth && !props.selecting && !pins.value.has(r.id) && scopeRows(scope).some((x) => x.id === r.id)
-function reorder(scope: string, from: number, to: number): void {
-  const rows = draggable(scope)
+/** 背包：拖动竖线在任意排序下都在（换容器）；选择模式不能拖。别的页照旧只在手动排序的顶层行。 */
+const canDrag = (r: DocRow, depth: number, scope: string): boolean => props.domain === 'inventory'
+  ? !props.selecting
+  : props.manual && !depth && !props.selecting && !pins.value.has(r.id) && scopeRows(scope).some((x) => x.id === r.id)
+type LooseItem = { id?: unknown; name?: unknown; system?: { container?: unknown } }
+const rawItems = (): LooseItem[] => (person.sheet?.items ?? []) as LooseItem[]
+const findRowIn = (rows: DocRow[], id: string): DocRow | undefined => {
+  for (const r of rows) {
+    if (r.id === id) return r
+    const hit = findRowIn(r.children, id)
+    if (hit) return hit
+  }
+  return undefined
+}
+const layerOf = (scope: string, parent: string | null): string => `${scope}|${parent ?? ''}`
+const parseLayer = (layer: string): { scope: string; parent: string | null } => {
+  const cut = layer.lastIndexOf('|')
+  return cut < 0 ? { scope: layer, parent: null } : { scope: layer.slice(0, cut), parent: layer.slice(cut + 1) || null }
+}
+/** 同一层（同一个组 / 细分类小组、同一个父容器）里能换顺序的行：不含置顶。 */
+function draggableLayer(scope: string, parent: string | null): DocRow[] {
+  const rows = parent ? (findRowIn(scopeRows(scope), parent)?.children ?? []) : scopeRows(scope)
+  return rows.filter((r) => !pins.value.has(r.id))
+}
+function reorderRows(rows: DocRow[], from: number, to: number): void {
   const edits = reorderEdits(rows.map((x) => ({ id: x.id, sort: Number(x.item?.sort ?? 0) })), from, to)
   if (edits.length) void person.edit(`调整了${rows[from]!.name}的位置`, edits.map((e) => ({ kind: 'item' as const, itemId: e.id, path: 'sort', value: e.sort })))
 }
-const dragger = useRowDrag((scope, from, to) => { if (!ro.value) reorder(scope, from, to) })
+function reorder(scope: string, from: number, to: number): void { reorderRows(draggable(scope), from, to) }
+function reorderLayer(layer: string, from: number, to: number): void {
+  const { scope, parent } = parseLayer(layer)
+  reorderRows(draggableLayer(scope, parent), from, to)
+}
+const draggingName = ref('')
+const dragger = useRowDrag(
+  (scope, from, to) => { if (!ro.value) reorder(scope, from, to) },
+  (drop, itemId) => { if (!ro.value && drop) onInventoryDrop(drop, itemId) },
+)
+function onInventoryDrop(drop: DropMark, itemId: string): void {
+  if (ro.value || !drop) return
+  if (drop.kind === 'reorder') { reorderLayer(drop.scope, drop.from, drop.to); return }
+  const items = rawItems()
+  const item = items.find((i) => String(i.id) === itemId)
+  if (!item) return
+  const name = draggingName.value || String(item.name ?? '')
+  if (drop.kind === 'container') {
+    if (drop.forbidden) return
+    // 已在同一个容器里就不写；从里层拿出来放进外层容器是允许的
+    if (String(item.system?.container ?? '') === drop.containerId) return
+    const why = checkContainerMove(items, itemId, drop.containerId)
+    if (why === 'self' || why === 'descendant' || why === 'missing' || why === 'not-container') return
+    void person.edit(`把${name}放进「${drop.name}」`, [{ kind: 'item' as const, itemId, path: 'system.container', value: drop.containerId }])
+    return
+  }
+  if (drop.kind === 'takeout') {
+    if (!String(item.system?.container ?? '').trim()) return
+    void person.edit(`把${name}从容器拿出`, [{ kind: 'item' as const, itemId, path: 'system.container', value: null }])
+  }
+}
+const dragHint = computed<{ kind: 'ok' | 'forbidden' | 'out'; text: string } | null>(() => {
+  const d = dragger.drag.value?.drop
+  if (!d) return null
+  if (d.kind === 'container') return { kind: d.forbidden ? 'forbidden' : 'ok', text: d.forbidden ? `不能放进「${d.name}」` : `放入「${d.name}」` }
+  if (d.kind === 'takeout') return { kind: 'out', text: '从容器取出' }
+  return null
+})
 const dragIndex = (scope: string, r: DocRow): number => draggable(scope).findIndex((x) => x.id === r.id)
 /** 拖动时这一行的状态：被拖的 / 落点前 / 落点后（落点 = 挪完后它会在的位置，其他行补位）。 */
 function dragMark(scope: string, r: DocRow): 'moving' | 'before' | 'after' | undefined {
@@ -145,10 +205,44 @@ function dragMark(scope: string, r: DocRow): 'moving' | 'before' | 'after' | und
   const at = rest.findIndex((x) => x.id === r.id)
   return at === d.to ? 'before' : d.to === rest.length && at === rest.length - 1 ? 'after' : undefined
 }
-/** 键盘：竖线上按 ↑ ↓ 挪一位（和拖动同一个写法）。 */
-function gripKey(e: KeyboardEvent, scope: string, r: DocRow): void {
+function invDragMark(r: DocRow): 'moving' | 'before' | 'after' | undefined {
+  const d = dragger.drag.value
+  if (!d) return undefined
+  if (d.itemId === r.id) return 'moving'
+  const drop = d.drop
+  if (drop?.kind === 'reorder' && drop.rowId === r.id) return drop.side
+  return undefined
+}
+function dropMark(r: DocRow): 'ok' | 'forbidden' | undefined {
+  const d = dragger.drag.value?.drop
+  return d?.kind === 'container' && d.containerId === r.id ? (d.forbidden ? 'forbidden' : 'ok') : undefined
+}
+function startDrag(e: PointerEvent, r: DocRow & { scope: string; parent: string | null }): void {
+  if (props.domain !== 'inventory') { dragger.start(e, r.scope, dragIndex(r.scope, r)); return }
+  const layer = layerOf(r.scope, r.parent)
+  const rows = draggableLayer(r.scope, r.parent)
+  const from = rows.findIndex((x) => x.id === r.id)
+  const pinned = pins.value.has(r.id)
+  const items = rawItems()
+  const spec: DragItem = {
+    id: r.id, containerId: r.parent, pinned,
+    reorder: props.manual && !pinned && from >= 0 ? { scope: layer, ids: rows.map((x) => x.id), from } : null,
+    forbidden: (targetId) => checkContainerMove(items, r.id, targetId) === 'descendant',
+  }
+  draggingName.value = r.name
+  dragger.start(e, layer, from < 0 ? 0 : from, spec)
+}
+/** 键盘：竖线上按 ↑ ↓ 挪一位（和拖动同一个写法）；置顶不能排，容器移动走 ⋯ 菜单 / 展开区按钮。 */
+function gripKey(e: KeyboardEvent, scope: string, r: DocRow, parent: string | null): void {
   const dir = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
   if (!dir || ro.value) return
+  if (props.domain === 'inventory') {
+    if (pins.value.has(r.id)) return
+    const rows = draggableLayer(scope, parent)
+    const i = rows.findIndex((x) => x.id === r.id)
+    if (i < 0 || i + dir < 0 || i + dir >= rows.length) return
+    e.preventDefault(); reorderLayer(layerOf(scope, parent), i, i + dir); return
+  }
   const i = dragIndex(scope, r)
   if (i + dir < 0 || i + dir >= draggable(scope).length) return
   e.preventDefault(); reorder(scope, i, i + dir)
@@ -286,6 +380,7 @@ function concealedDescription(r: DocRow): string {
 
 <template>
   <div class="dt dt-tbl" :data-testid="testid" :data-two-line="twoLine || undefined">
+    <p v-if="dragHint" class="dt-drag-hint" :data-kind="dragHint.kind" data-testid="ps-drag-hint" role="status">{{ dragHint.text }}</p>
     <div ref="scroller" class="dt-frame" role="region" aria-label="表格，列多放不下时可以左右滑动" tabindex="0" :data-more-left="edge.left || undefined" :data-more-right="edge.right || undefined" @scroll.passive="measure">
     <div class="dt-sheet" :style="sheetStyle">
     <section v-for="grp in view" :key="grp.key" class="dt-grp" :data-collapsed="isGroupFolded(fold, grp.key) || undefined" :data-testid="`${testid}-${grp.key}`">
@@ -338,11 +433,11 @@ function concealedDescription(r: DocRow): string {
           <span class="dt-subhead-name dt-who" :style="{ paddingLeft: `${e.r.indent * 1.25}rem` }">里面的东西</span>
           <span class="dt-cols"><span v-for="k in cols(grp, e.r.depth)" :key="k">{{ COLUMNS[k].label }}</span><span class="dt-acts-col" /></span>
         </li>
-        <li class="dt-row" :data-open="opened.has(e.r.id) || undefined" :data-depth="e.r.indent || undefined" :data-rarity="rowTone(e.r) || undefined" :data-unprepared="unprepared(e.r) || undefined" :data-pinned="(!e.r.depth && pins.has(e.r.id)) || undefined" :data-drag-row="canDrag(e.r, e.r.depth, e.r.scope) || undefined" :data-drag="dragMark(e.r.scope, e.r)" data-testid="ps-row" :data-id="e.r.id">
+        <li class="dt-row" :data-open="opened.has(e.r.id) || undefined" :data-depth="e.r.indent || undefined" :data-level="e.r.depth" :data-rarity="rowTone(e.r) || undefined" :data-unprepared="unprepared(e.r) || undefined" :data-pinned="(!e.r.depth && pins.has(e.r.id)) ? '1' : undefined" :data-drag-row="canDrag(e.r, e.r.depth, e.r.scope) || undefined" :data-drag="domain === 'inventory' ? invDragMark(e.r) : dragMark(e.r.scope, e.r)" :data-drop="dropMark(e.r)" :data-parent="e.r.parent || undefined" :data-layer="layerOf(e.r.scope, e.r.parent)" :data-container="domain === 'inventory' && isContainer(e.r.item) ? '1' : undefined" :data-name="e.r.name" data-testid="ps-row" :data-id="e.r.id">
           <div class="dt-main" :class="{ 'dt-main--two': twoLine, 'dt-main--clickable': domain === 'inventory' }" :style="twoLine ? undefined : gridStyle(grp, e.r.depth)" @click="onRowClick($event, e.r)">
             <div class="dt-who">
-            <span v-if="canDrag(e.r, e.r.depth, e.r.scope)" class="dt-grip" role="button" tabindex="0" :aria-label="`拖动调整「${e.r.name}」的位置（也可以按上下键）`" title="按住上下拖，换位置" data-testid="ps-row-grip" @pointerdown="!ro && dragger.start($event, e.r.scope, dragIndex(e.r.scope, e.r))" @pointermove="dragger.move" @pointerup="dragger.end($event, true)" @pointercancel="dragger.end($event, false)" @keydown="dragger.drag.value ? ($event.key === 'Escape' && dragger.cancel()) : gripKey($event, e.r.scope, e.r)"><i /></span>
-            <span v-else-if="manual && !e.r.depth" class="dt-grip dt-grip--none" aria-hidden="true" />
+            <span v-if="canDrag(e.r, e.r.depth, e.r.scope)" class="dt-grip" role="button" tabindex="0" :aria-label="domain === 'inventory' ? `拖动「${e.r.name}」换位置或放进容器（也可以按上下键）` : `拖动调整「${e.r.name}」的位置（也可以按上下键）`" :title="domain === 'inventory' ? '按住拖到别处或容器上；按上下键换位置' : '按住上下拖，换位置'" data-testid="ps-row-grip" @pointerdown="!ro && startDrag($event, e.r)" @pointermove="dragger.move" @pointerup="dragger.end($event, true)" @pointercancel="dragger.end($event, false)" @keydown="dragger.drag.value ? ($event.key === 'Escape' && dragger.cancel()) : gripKey($event, e.r.scope, e.r, e.r.parent)"><i /></span>
+            <span v-else-if="domain === 'inventory' ? !e.r.depth : (manual && !e.r.depth)" class="dt-grip dt-grip--none" aria-hidden="true" />
             <label v-if="selecting" class="dt-pick"><input type="checkbox" :checked="selected.has(e.r.id)" :aria-label="`选中${e.r.name}`" data-testid="ps-row-pick" @change="emit('pick', e.r.id)"></label>
             <span v-if="e.r.indent" class="dt-indent" :style="{ width: `${e.r.indent * 1.25}rem` }" aria-hidden="true"><Icon name="arrow-elbow-down-right" :size="12" /></span>
             <button v-if="hasBox(e.r)" class="dt-box" type="button" :aria-expanded="fold.boxes.has(e.r.id)" :aria-label="`${fold.boxes.has(e.r.id) ? '收起' : '展开'}${e.r.name}里的东西`" :data-testid="domain === 'inventory' ? 'ps-box-toggle' : undefined" @click="toggleBox(e.r.id)"><Icon name="caret-right" :size="12" /></button>
