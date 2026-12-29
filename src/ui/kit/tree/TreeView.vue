@@ -214,9 +214,10 @@ const pad = (r: TreeRow): string => `calc(var(--tv-gut) + ${4 + indentOf(r) * ST
           <button v-if="r.menu" class="tv-more" type="button" tabindex="-1" aria-haspopup="menu" :aria-label="`${r.name} 的更多操作`" @click.stop="onMore($event, r)"><Icon name="dots-three" :size="16" /></button>
           <span v-else class="tv-more tv-more--none" aria-hidden="true" />
           <span v-if="r.count !== undefined" class="tv-count" :title="r.countTip">{{ r.count }}</span>
-          <span v-if="r.state" class="tv-state" :title="r.stateTip">{{ r.state }}</span>
           <span class="tv-name"><template v-for="(p, k) in pieces(r.name, r.hits)" :key="k"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></span>
           <slot name="mark" :row="r" />
+          <!-- 小字排在名字后面再往右浮：放得下就和名字同一行，放不下只会掉到名字下面，不会跑到上面 -->
+          <span v-if="r.state" class="tv-state" :title="r.stateTip">{{ r.state }}</span>
           <div v-if="$slots.body" class="tv-body"><slot name="body" :row="r" /></div>
         </div>
         <template v-else>

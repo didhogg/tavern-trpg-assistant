@@ -137,7 +137,8 @@
 /* 分界线放在队伍卡底下，一打开从名字开始，看不到半截线 */
 .mn-sheet__body .mn-party + .ob { padding-top: 0; border-top: 0; } .mn-sheet__body .mn-party:has(+ .ob) { padding-bottom: var(--sp-3); border-bottom: 2px solid var(--line-ctrl); }
 .mn-sheet__body > .mn-right:has(> .ob) { padding-bottom: 0; }
-.mn-sheet__body .mn-right > .ob { flex: none; height: 100cqh; min-height: 0; }
+/* 至少一屏高；内容长了跟着长，吸顶的标题区才不会滚过一屏就被父块底边推走 */
+.mn-sheet__body .mn-right > .ob { flex: none; height: auto; min-height: 100cqh; }
 /* 右上角是收起的 ⌄：✕、队伍那一行给它让开 */
 .mn-sheet__body .ob-head { padding-top: 4px; } .mn-sheet__body .ob-close.mn-iconbtn { margin-right: var(--fold); } .mn-sheet__body .mn-party .mn-right__head { padding-right: var(--fold); }
 @media (pointer: coarse) { .ob-back.mn-iconbtn { width: 32px; height: 44px; min-height: 44px; } .ob-close.mn-iconbtn { width: 44px; height: 44px; } .ob-head { grid-template-columns: 32px auto minmax(0, 1fr) auto; } .ob-acts .trpg-btn, .ob-name.is-edit, .dp-edit .trpg-btn { min-height: 44px; } .ob-text > .ob-name { min-height: 44px; display: flex; align-items: center; } .ob-head > .ob-icon { margin-top: 0; } .ob-head > :is(.ob-shape, .ob-thumb) { margin-top: 10px; } }
