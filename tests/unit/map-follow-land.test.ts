@@ -85,6 +85,25 @@ describe('跟随不叠', () => {
   })
 })
 
+describe('走走停停很多趟（曲折的墙）', () => {
+  // 石柱阵：脚印常常贴着墙，队员沿脚印会半路被挡
+  const maze = [0, 1, 2, 3, 4, 5].flatMap((i) => [0, 1, 2].map((j) => wall(`m${i}${j}`, [230 + i * 300, 110 + j * 300, 410 + i * 300, 290 + j * 300 + (i % 2) * 40])))
+  for (const snap of [true, false]) it(`${snap ? '吸附' : '不吸附'}：谁也不压着谁；领队没动，队员也不动`, async () => {
+    const t = await table(maze)
+    await t.place(row.map(([x]) => [x, 50]))
+    t.movement.follow = true
+    let seed = snap ? 11 : 101
+    const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+    for (let k = 0; k < 60; k++) {
+      const before = IDS.map(t.where)
+      await t.movement.moveTokens([{ id: t.tokenOf('p1')._id, points: [{ x: 60 + rnd() * 1880, y: 60 + rnd() * 880 }] }], { tactical: true, snap })
+      if (t.where('p1') === before[0]) expect(IDS.map(t.where)).toEqual(before)
+      const at = IDS.map((p) => t.where(p).split(',').map(Number))
+      for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) expect(Math.max(Math.abs(at[i]![0]! - at[j]![0]!), Math.abs(at[i]![1]! - at[j]![1]!)), `第 ${k} 趟 ${IDS[i]} 和 ${IDS[j]}`).toBeGreaterThan(30)
+    }
+  })
+})
+
 describe('散开', () => {
   it('留下一枚，其余摆到附近空格，不隔墙；锁着的不动；一步撤销', async () => {
     const t = await table([wall('w', [500, 0, 500, 1000])])

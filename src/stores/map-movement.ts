@@ -321,6 +321,9 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const team = leading(tokenFlags(lead.token).personId), g = gridOf(map.current), scene = map.current
     const out = { plans: [] as Plan[], lagged: [] as Plan[] }
     if (!team?.leader || !scene) return out
+    // 领队被挡住没动：队员也不动
+    const start = lead.path[0]!, stop = lead.path.at(-1)!
+    if (Math.hypot(stop.x - start.x, stop.y - start.y) <= 0.5) return out
     const trail = trailOf(lead.path, g?.size ?? 100)
     const line = team.followers.filter((t) => t.locked !== true)
     const stood = line.map((t) => tokenCentre(scene, t))
@@ -343,19 +346,31 @@ export const useMapMovementStore = defineStore('map-movement', () => {
       }
       // 本来该到的地方；有人就沿领队的路往后一格一格退
       const tries: Array<readonly Pt[]> = route ? [route, ...Array.from({ length: Math.max(0, Math.min(route.length - 1, trail.length - i - 2)) }, (_, k) => trail.slice(0, trail.length - i - 2 - k))] : []
-      let pick: Plan | null = null
+      let pick: Plan | null = null, held: Plan | null = null
+      /** 走得到、停下来的地方也没人，才算数；半路被挡的先记着。 */
+      const settle = (p: Plan): boolean => {
+        if (!p.by && free(p.path.at(-1)!, box)) { pick = p; return true }
+        if (p.by) held ??= p
+        return false
+      }
       for (const points of tries) {
         const want = centreOfDrop(points.at(-1)!, box, opts.snap)
-        if (!free(want, box)) continue
-        pick = planned(points, want)
-        break
+        // 沿领队的脚印走不通（脚印贴着墙）就自己找路去同一处
+        if (free(want, box) && (settle(planned(points, want)) || (opts.tactical && points.length > 1 && settle(planned([want], want))))) break
       }
-      // 路上站满了（或路太短轮不到他、他又和别人叠着）：在附近找走得到的空格
-      if (!pick && (route || !free(from, box))) {
-        const frame = sceneRectOf(scene as never), near = route ? route.at(-1)! : from
-        const [at] = findPlacementCells(near, 1, [box], staticBlockingWalls(scene, level, frame), g, frame, taken)
-        if (at && !at.crowded) { const f = sizeOfBox(box); pick = planned([near, at], { x: at.x + f.width / 2, y: at.y + f.height / 2 }) }
-        else if (route) pick = planned(route, centreOfDrop(route.at(-1)!, box, opts.snap))
+      // 路上站满了、走不到（或路太短轮不到他、他又和别人叠着）：在附近找走得到的空格
+      const nearby = (near: Pt): boolean => {
+        const frame = sceneRectOf(scene as never), f = sizeOfBox(box), [at] = findPlacementCells(near, 1, [box], staticBlockingWalls(scene, level, frame), g, frame, taken)
+        return !!at && !at.crowded && settle(planned([near, at], { x: at.x + f.width / 2, y: at.y + f.height / 2 }))
+      }
+      if (!pick && route) nearby(route.at(-1)!)
+      if (!pick) {
+        const late = held as Plan | null
+        // 跟不上：走到墙前停下；那里有人就留在原地；原地也有人就在身边找个空格
+        if (late && free(late.path.at(-1)!, box)) pick = late
+        else if (!free(from, box)) { if (!nearby(from)) pick = late ?? (route ? planned(route, centreOfDrop(route.at(-1)!, box, opts.snap)) : null) }
+        else if (late) pick = { ...late, path: [{ x: from.x, y: from.y }] }
+        if (late && pick && !out.lagged.includes(late)) { hold(pick.path.at(-1)!, box); out.plans.push(pick); out.lagged.push({ ...late, path: pick.path }); return }
       }
       if (!pick) { hold(from, box); return }
       out.plans.push(pick)

@@ -167,7 +167,7 @@ function rename(groupWho: string, value: string): void { renaming.value = null; 
         </ul>
         <div v-if="style === 'token' && state.here.length >= 2" class="mn-party__lead">
           <label class="mn-party__pick" data-testid="map-party-follow"><input v-model="movement.follow" type="checkbox">领队移动时自动跟随</label>
-          <SelectField :model-value="leader" :options="leaderOptions" label="领队" prefix="领队" :disabled="map.readOnly || paused" data-testid="map-party-leader" @update:model-value="(id?: string) => { if (id) void tokens.chooseLeader(who, id) }" />
+          <SelectField :model-value="leader" :options="leaderOptions" label="领队" prefix="领队：" :disabled="map.readOnly || paused" data-testid="map-party-leader" @update:model-value="(id?: string) => { if (id) void tokens.chooseLeader(who, id) }" />
         </div>
         <p v-if="!count" class="mn-tk-muted">名册的「队伍」分类里还没有人。</p>
         <div class="mn-right__acts">
