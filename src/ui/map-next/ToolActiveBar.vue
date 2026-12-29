@@ -5,7 +5,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '../kit/Icon.vue'
 import GridKindMenu from './GridKindMenu.vue'
-import { DRAW_MODES, canFinish } from './tool-draw'
+import { DRAW_MODES } from './tool-draw'
 import { LINE_COLORS, lineColor } from './tool-calibrate'
 import { toolDef } from './tool-sets'
 import { useMapTools } from './tools'
@@ -70,7 +70,7 @@ const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : 
           <i class="mn-pill__gsep" />
           <button class="mn-pod mn-pod--tool" type="button" data-testid="map-draw-cancel" @click="tools.cancelStroke()">{{ compact ? '取消' : '取消本笔' }}</button>
           <i class="mn-pill__tsep" />
-          <button class="mn-pod mn-pod--tool is-primary" type="button" :disabled="!canFinish(tools.dKind, tools.strokeN)" data-testid="map-draw-finish" @click="tools.finishStroke()">{{ compact ? '完成' : '完成本笔' }}</button>
+          <button class="mn-pod mn-pod--tool is-primary" type="button" :disabled="!tools.canFinishStroke" data-testid="map-draw-finish" @click="tools.finishStroke()">{{ compact ? '完成' : '完成本笔' }}</button>
         </template>
         <template v-else>
           <template v-for="(m, i) in DRAW_MODES" :key="m.mode">

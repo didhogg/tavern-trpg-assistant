@@ -61,6 +61,14 @@ const names = computed(() => (kind.value ? tools.setTypes(kind.value).map((t) =>
 const set = computed<TypeSet>(() => (kind.value ? tools.dSet[kind.value] : 'common'))
 const setOptions = computed(() => (kind.value ? setsOf(kind.value).map((s) => ({ value: s, label: TYPE_SETS[s].label })) : []))
 const pickSet = (v?: string): void => { if (kind.value && v) tools.setTypeSet(kind.value, v as TypeSet) }
+const wall = computed(() => tools.wallPreset)
+const opening = computed(() => wall.value === 'door' || wall.value === 'secret' || wall.value === 'window')
+/** 画法只给线和围墙。 */
+const shapes = computed(() => !opening.value && (kind.value === 'line' || (kind.value === 'area' && !!wall.value)))
+const SHAPES = [{ id: 'line', label: '折线' }, { id: 'free', label: '手绘' }] as const
+const SIDES = computed(() => (kind.value === 'area' ? [{ id: 'out', label: '从外面进不来' }, { id: 'in', label: '从里面出不去' }] : [{ id: 'left', label: '左' }, { id: 'right', label: '右' }]))
+const side = computed(() => (kind.value === 'area' ? tools.wallPen.options.side.area : tools.wallPen.options.side.line))
+const pickSide = (v: string): void => { if (kind.value === 'area') tools.wallPen.options.side.area = v as 'out' | 'in'; else tools.wallPen.options.side.line = v as 'left' | 'right' }
 const difficult = computed(() => !!kind.value && tools.setTypes(kind.value).some((t) => t.difficult && t.name === typeName.value))
 const typeName = computed(() => (kind.value ? tools.dType[kind.value] : ''))
 const style = computed<FeatureStyle>(() => (sel.value ? sel.value.style : kind.value ? tools.dStyle[kind.value] : {}))
@@ -152,7 +160,7 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
   <template v-else-if="!sel">
     <div v-if="kind" class="mn-bench__row" data-testid="map-bench-typerow">
       <b>类型</b>
-      <SelectField :model-value="set" :options="setOptions" label="类型集" data-testid="map-bench-typeset" @update:model-value="pickSet" />
+      <SelectField :model-value="set" :options="setOptions" label="类型集" class="mn-bench__set" data-testid="map-bench-typeset" @update:model-value="pickSet" />
       <span class="mn-seg mn-seg--wrap" role="group" aria-label="要素类型" data-testid="map-bench-types"><button v-for="n in names" :key="n" class="mn-seg__b" :class="{ 'is-on': typeName === n }" type="button" :aria-pressed="typeName === n" :data-testid="`map-bench-type-${n}`" @click="pickType(n)">{{ n }}</button><button v-if="!open && set !== 'tactic'" class="mn-seg__b mn-seg__b--add" type="button" data-testid="map-bench-custom-open" @click="tools.openCustom()">{{ set === 'custom' ? '＋ 新建…' : '＋ 自定义…' }}</button></span>
       <span v-if="open" class="mn-bench__custom" data-testid="map-bench-custom">
         <input ref="input" v-model="draft" class="trpg-input mn-bench__custom-in" type="text" :maxlength="TYPE_NAME_MAX" placeholder="类型名（最多 16 字）" aria-label="自定义要素类型名" data-testid="map-bench-custom-input" autocomplete="off" @keydown.enter.prevent.stop="commit()" @keydown.esc.prevent.stop="tools.closeCustom()" />
@@ -166,6 +174,16 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
       <span class="mn-bench__hint" data-testid="map-bench-selhint">单击画布上的点、线、面或图块以移动、改外观、调顶点或删除</span>
     </div>
     <template v-if="kind">
+      <div class="mn-bench__row" data-testid="map-bench-penopts">
+        <template v-if="shapes"><b>画法</b><span class="mn-seg" role="group" aria-label="画法" data-testid="map-bench-shape"><button v-for="o in SHAPES" :key="o.id" class="mn-seg__b" :class="{ 'is-on': tools.dShape === o.id }" type="button" :aria-pressed="tools.dShape === o.id" :data-testid="`map-bench-shape-${o.id}`" @click="tools.dShape = o.id">{{ o.label }}</button></span></template>
+        <label class="mn-bench__chk"><input v-model="tools.wallPen.options.continuous[set]" type="checkbox" data-testid="map-bench-continuous"> 连续绘制</label>
+        <label v-if="wall" class="mn-bench__chk"><input v-model="tools.wallPen.options.snapEnds" type="checkbox" data-testid="map-bench-snapends"> 吸附墙端点</label>
+        <template v-if="wall === 'oneway'"><b class="mn-bench__sub">挡哪边</b><span class="mn-seg" role="group" aria-label="挡哪边" data-testid="map-bench-side"><button v-for="o in SIDES" :key="o.id" class="mn-seg__b" :class="{ 'is-on': side === o.id }" type="button" :aria-pressed="side === o.id" :data-testid="`map-bench-side-${o.id}`" @click="pickSide(o.id)">{{ o.label }}</button></span></template>
+        <template v-if="wall === 'door' || wall === 'secret'"><b class="mn-bench__sub">画好后</b><span class="mn-seg" role="group" aria-label="画好后"><button class="mn-seg__b" :class="{ 'is-on': !tools.wallPen.options.locked }" type="button" :aria-pressed="!tools.wallPen.options.locked" data-testid="map-bench-unlocked" @click="tools.wallPen.options.locked = false">关着</button><button class="mn-seg__b" :class="{ 'is-on': tools.wallPen.options.locked }" type="button" :aria-pressed="tools.wallPen.options.locked" data-testid="map-bench-locked" @click="tools.wallPen.options.locked = true">锁着</button></span></template>
+      </div>
+      <p v-if="wall && tools.wallPen.note" class="mn-bench__hint" role="alert" data-testid="map-bench-wallnote">{{ tools.wallPen.note }}</p>
+    </template>
+    <template v-if="kind && !wall">
       <div v-if="kind === 'point'" class="mn-bench__row" data-testid="map-bench-appearance">
         <b>外观</b>
         <template v-if="tools.penFollow && tools.penLook === 'dot'">

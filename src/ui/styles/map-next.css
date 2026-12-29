@@ -449,6 +449,8 @@ button.mn-card:disabled span { color: inherit; }
 .mn-seg__b--add { color: var(--text2); }
 .mn-colorpick__in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: 0; }
 .mn-bench__row > .mn-bench__sp { flex: 1; min-width: 0; }
+/* 类型集下拉：和药丸排在一行，不撑满 */
+.mn-bench__row > .trpg-select-trigger.mn-bench__set { width: auto; min-width: 5.5em; flex: none; }
 .mn-snapgrp { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }
 .mn-snapgrp > b { font-weight: var(--fw-semibold); color: var(--text2); }
 .mn-bench__snap { margin-left: auto; }

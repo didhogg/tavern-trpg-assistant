@@ -9,6 +9,7 @@ import { handlePoints } from '../../../core/map/tile-edit'
 import { useMapStore } from '../../../stores/map'
 import { anchorPt, spanCells, type Calib } from '../tool-calibrate'
 import { segmentText } from '../tool-measure'
+import { WALL_COLOR } from './wall-paint'
 import { midList, pxShape, vertexList } from '../tool-select'
 import { useMapTools } from '../tools'
 import { areaLook, lineLook, POINT_PX, pointScale } from '../vector'
@@ -83,7 +84,7 @@ export function rulerOf(c: Calib, img: { w: number; h: number }): Ruler {
   return { A, H, V, n, endX: { x: Math.max(H.x, img.w), y: A.y }, endY: { x: A.x, y: Math.max(V.y, img.h) } }
 }
 /** 输入那一半手里的临时状态：拖动中的几何、标尺上指着哪、读数气泡。 */
-export interface ToolView { drag: ShallowRef<{ key: string; geometry: Geometry } | null>; hot: ShallowRef<RulerHit | null>; bubble: ShallowRef<{ p: Pt; text: string } | null>; box: ShallowRef<[Pt, Pt] | null>; /** 六边形：亮着 ◉ 的那个格角。 */ corner: ShallowRef<Pt | null> }
+export interface ToolView { drag: ShallowRef<{ key: string; geometry: Geometry } | null>; hot: ShallowRef<RulerHit | null>; bubble: ShallowRef<{ p: Pt; text: string } | null>; box: ShallowRef<[Pt, Pt] | null>; /** 六边形：亮着 ◉ 的那个格角。 */ corner: ShallowRef<Pt | null>; /** 手绘正在画的这一笔。 */ trail: ShallowRef<Pt[] | null> }
 
 /** 把手里的图标：线条箭头、⊕。 */
 const stroke1 = (d: string): string => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`
@@ -118,13 +119,18 @@ export function drawTools(stage: Stage, g: Sheet, view: ToolView, icons: IconIma
 
   /** 落笔预览跟着当前选的外观走，所见即所得。 */
   function stroke(): void {
-    const pts = tools.dPts, h = tools.hover, kind = tools.dKind, st = tools.dStyle[kind], color = st.color ?? '#8A3529'
-    const look = kind === 'line' ? lineLook(color, st, 1) : areaLook(color, st), last = pts.length - 1
-    if (kind === 'area' && pts.length >= 3) g.area([pts], 'mn-poly', { fill: color, 'fill-opacity': String(st.fillOpacity ?? 0.3) })
-    if (pts.length >= 2) { g.line(pts, 'mn-sh mn-sh--draw'); g.line(pts, 'mn-ln', { stroke: color, 'stroke-width': `${kind === 'line' ? look.weight : 3}px`, ...(look.dashArray ? { 'stroke-dasharray': look.dashArray } : {}) }) }
-    if (pts.length && h) g.line([pts[last]!, h], 'mn-rb', { stroke: color })
+    const wall = tools.wallPreset, pts = tools.dPts, h = tools.hover, kind = tools.dKind, st = wall ? {} : tools.dStyle[kind], color = wall ? (wall === 'door' ? WALL_COLOR.door : wall === 'secret' ? WALL_COLOR.secret : wall === 'window' ? WALL_COLOR.window : wall === 'ethereal' ? WALL_COLOR.ethereal : '#3b332a') : st.color ?? '#8A3529'
+    const look = kind === 'line' || wall ? lineLook(color, st, 1) : areaLook(color, st), last = pts.length - 1
+    if (tools.flash && tools.flash.length >= 2) g.line(tools.flash, 'mn-sel-ln')
+    const trail = view.trail.value
+    if (trail && trail.length >= 2) g.line(trail, 'mn-rb', { stroke: color })
+    const ghost = tools.openingGhost
+    if (ghost) { g.line([ghost.from, ghost.to], 'mn-sh mn-sh--draw'); g.line([ghost.from, ghost.to], 'mn-ln', { stroke: ghost.bad ? '#b3261e' : color, 'stroke-width': '6px', ...(ghost.bad ? { 'stroke-dasharray': '4 4' } : {}) }) }
+    if (!wall && kind === 'area' && pts.length >= 3) g.area([pts], 'mn-poly', { fill: color, 'fill-opacity': String(st.fillOpacity ?? 0.3) })
+    if (pts.length >= 2) { g.line(pts, 'mn-sh mn-sh--draw'); g.line(pts, 'mn-ln', { stroke: color, 'stroke-width': `${kind === 'line' || wall ? look.weight : 3}px`, ...(look.dashArray ? { 'stroke-dasharray': look.dashArray } : {}) }) }
+    if (pts.length && h && !ghost && !tools.freeDraw) g.line([pts[last]!, h], 'mn-rb', { stroke: color })
     pts.forEach((p, i) => { if (i === last) g.dot(p, 8, 'mn-halo'); g.dot(p, i === last ? 5 : 4, 'mn-vx') })
-    if (kind === 'area' && pts.length >= 3 && h && dist(scr(pts[0]!), scr(h)) <= 12) g.dot(pts[0]!, 8, 'mn-close')
+    if ((kind === 'area' || wall) && pts.length >= 3 && h && dist(scr(pts[0]!), scr(h)) <= 12) g.dot(pts[0]!, 8, 'mn-close')
     const over = kind === 'point' && tools.hoverPointKey ? markerOf(tools.hoverPointKey) : undefined
     if (over) markFocused(g, over, over, k)
     if (!h) return

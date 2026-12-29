@@ -7,6 +7,7 @@ import { openingSpan, type Pt, type Wall } from '../../../core/map/wall-edits'
 import { useMapTools } from '../tools'
 import { useWallTool } from '../wall-tool'
 import { paintLayer, Z, type Pointer, type Stage } from './stage'
+import { wallPaint } from './wall-paint'
 import { doorAt } from './door-layer'
 
 const COLOR = { wall: '#e8e2d0', ethereal: '#86d3c2', window: '#7fc4e8', door: '#d9a441', secret: '#b783d6' } as const
@@ -16,7 +17,15 @@ export function wallLayer(stage: Stage, root: HTMLElement): { destroy(): void } 
   const on = (): boolean => tools.active === 'walls'
   const zoom = (): number => stage.screen().k
   const colorOf = (w: Wall): string => { const s = asSeen(w, map.local?.sight === 'limited'), k = wallKind(s); return k === 'wall' ? (wallSub(s) === 'ethereal' ? COLOR.ethereal : COLOR.wall) : COLOR[k] }
+  // 画图里画墙时：本层全部墙照画（左栏没勾「墙」也看得见），画法和平时同一份
+  let shown: readonly unknown[] = [], paint = wallPaint([])
   const layer = paintLayer('mn-walls', Z.tools, (ctx, s) => {
+    if (tools.showWalls) {
+      const items = map.sceneObjects.items
+      if (items !== shown) { shown = items; paint = wallPaint(items.filter((i) => i.collection === 'walls')) }
+      paint(ctx, (x, y) => [s.ox + x * s.k, s.oy + y * s.k], null)
+      return
+    }
     if (!on()) return
     const at = (p: Pt): [number, number] => [s.ox + p.x * s.k, s.oy + p.y * s.k]
     const line = (a: Pt, b: Pt, color: string, width: number, dash: number[] = []): void => {
@@ -115,6 +124,6 @@ export function wallLayer(stage: Stage, root: HTMLElement): { destroy(): void } 
   }
   stage.host.addEventListener('pointerdown', onDown, true)
 
-  scope.run(() => watch(() => [tools.active, map.current, tool.mode, tool.chain, tool.hover, tool.stroke, tool.drag, tool.selected, tool.cells, tool.opening, map.local?.sight], redraw, { flush: 'post' }))
+  scope.run(() => watch(() => [tools.active, tools.showWalls, map.sceneObjects.items, map.current, tool.mode, tool.chain, tool.hover, tool.stroke, tool.drag, tool.selected, tool.cells, tool.opening, map.local?.sight], redraw, { flush: 'post' }))
   return { destroy() { scope.stop(); offClick(); offDouble(); stage.map.un('pointermove', onMove); stage.host.removeEventListener('pointerdown', onDown, true); stage.map.removeLayer(layer) } }
 }

@@ -7,7 +7,7 @@ import { useRosterStore } from './roster'
 import { useToastStore } from './toast'
 import { asSeen, onLevel, wallProps, wallSegment } from '../core/map/wall-props'
 import { sceneRectOf } from '../core/map/scene-frame'
-import { chainWalls, cutOpening, deleteDoor, flipped, moveJoint, presetData, type Opening, type Pt, type Wall, type WallEdit, type WallPreset } from '../core/map/wall-edits'
+import { chainWalls, cutOpening, deleteDoor, flipped, moveJoint, orientOneway, placeOpening, presetData, type Opening, type Pt, type Wall, type WallEdit, type WallPreset } from '../core/map/wall-edits'
 import { docId } from '../core/map/ids'
 import { withItem } from '../core/map/scene-view'
 import { DRAWN_KEY, regionCosts, type TerrainArea } from '../core/map/move-cost'
@@ -30,6 +30,8 @@ import { carried, groundOf } from '../core/map/elevation'
 import { applyLinkPatch, moveLinks, tokenRef } from '../core/map/token-data'
 import type { Blocked, MoveActorResult, MoveIntent, MoveNotice, MoveResult, MoveSubject, Observer } from '../core/map/move-state'
 
+/** 写墙要写到哪张图、哪一层（起笔时记下的）。 */
+export interface WallAt { scene: string; level: string | null }
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 export const useMapMovementStore = defineStore('map-movement', () => {
@@ -68,12 +70,19 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     scan([map.wholeMap?.noteLinks, map.wholeMap?.relLinks])
     return out
   }
-  /** 一次改动 = 一步撤销，出带撤销的提示条。 */
-  async function commit(change: WallEdit, label: string): Promise<boolean> {
+  /** 指定那张图、那一层的墙（画布坐标）。 */
+  function wallsAt(at: WallAt): Wall[] {
+    const scene = map.scenes.find((s) => s._id === at.scene)
+    if (!scene) return []
+    const f = sceneRectOf(map.asWritten(scene) as never)
+    return ((scene as { walls?: Wall[] }).walls ?? []).filter((w) => onLevel(w, at.level) && wallSegment(w)).map((w) => ({ ...w, c: [w.c[0]! - f.x, w.c[1]! - f.y, w.c[2]! - f.x, w.c[3]! - f.y] }))
+  }
+  /** 一次改动 = 一步撤销，出带撤销的提示条。change 用画布坐标；scene = 写到哪张图。 */
+  async function commit(change: WallEdit, label: string, scene?: string): Promise<boolean> {
     if (map.readOnly) { toast.error('这个窗口只能查看，不能改墙'); return false }
     if (!change.create.length && !change.update.length && !change.remove.length) return false
     const mark = map.undoMark()
-    try { await map.applyWallBatch({ create: change.create.map((w) => shifted(w, 1)), update: change.update.map((w) => shifted(w, 1)), remove: change.remove }) } catch (e) { toast.error(`墙没改成：${e instanceof Error ? e.message : String(e)}`); return false }
+    try { await map.applyWallBatch(change, { canvas: true, ...(scene ? { scene } : {}) }) } catch (e) { toast.error(`墙没改成：${e instanceof Error ? e.message : String(e)}`); return false }
     notify({ kind: 'walls' })
     map.undoToast(label, mark)
     // “墙”这一类平时不显示：自己画的、改过的这几段留在画面上，不然关掉工具就像没画；别的墙照旧听左栏
@@ -84,9 +93,32 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   }
   const change = (update: Wall[] = [], create: Wall[] = [], remove: string[] = []): WallEdit => ({ update, create, remove })
 
-  const drawWalls = (points: readonly Pt[], preset: WallPreset): Promise<boolean> => {
-    const made = chainWalls(points, preset, grid().distance, docId, (map.levels?.length ?? 0) > 1 ? map.level?._id : undefined)
-    return commit(change([], made), made.length > 1 ? `画了 ${made.length} 段墙` : '画了一段墙')
+  /** 写到哪一层：多层图的墙只属于那一层；单层图照旧不写。 */
+  const onlyLevel = (at?: WallAt): string | undefined => {
+    const scene = at ? map.scenes.find((s) => s._id === at.scene) : map.current
+    return ((scene as { levels?: unknown[] } | null | undefined)?.levels?.length ?? 0) > 1 ? (at ? at.level : map.level?._id) ?? undefined : undefined
+  }
+  const distanceOf = (at?: WallAt): number => (at ? (map.scenes.find((s) => s._id === at.scene) as { grid?: { distance?: number } } | undefined)?.grid?.distance || 5 : grid().distance)
+  /** 画一串墙。at = 起笔时记下的图和层（不给 = 现在这张）；side = 单向墙挡哪边；locked = 门画好就锁着。 */
+  const drawWalls = (points: readonly Pt[], preset: WallPreset, o: { at?: WallAt; side?: Parameters<typeof orientOneway>[1]; locked?: boolean } = {}): Promise<boolean> => {
+    let made = chainWalls(points, preset, distanceOf(o.at), docId, onlyLevel(o.at))
+    if (o.side) made = orientOneway(made, o.side)
+    if (o.locked) made = made.map((w) => (wallProps(w).door ? { ...w, ds: 2 } : w))
+    return commit(change([], made), made.length > 1 ? `画了 ${made.length} 段墙` : '画了一段墙', o.at?.scene)
+  }
+  /** 在图上画一扇门窗（两点）。交回写没写进去；没写的说明为什么。tolerance = 场景像素。 */
+  async function addOpening(a: Pt, b: Pt, kind: Opening, o: { at: WallAt; tolerance: number; locked?: boolean }): Promise<'ok' | 'unclear' | 'opening' | 'blocked' | 'failed'> {
+    const walls = wallsAt(o.at), level = onlyLevel(o.at)
+    // 限知下没公开的暗门当普通墙：判断和说法都按看得见的来
+    const made = placeOpening(limited() ? walls.map((w) => asSeen(w, true) as Wall) : walls, a, b, kind, o.tolerance, distanceOf(o.at), docId)
+    if ('error' in made) return made.error
+    const real = new Map(walls.map((w) => [w._id, w]))
+    if (limited() && made.update.some((w) => wallProps(real.get(w._id)!).door === 2)) return 'blocked'
+    const fill = (w: Wall): Wall => ({ ...w, ...(level && !w.levels ? { levels: [level] } : {}), ...(o.locked && wallProps(w).door ? { ds: 2 } : {}) })
+    // 换掉一截时两边还是原墙的字段；只有门窗那一截跟“画好后锁着”
+    const cut = (w: Wall): Wall => (wallProps(w).door && o.locked ? { ...w, ds: 2 } : w)
+    const edit = made.update.length ? { ...made, update: made.update.map(cut), create: made.create.map(cut) } : { ...made, create: made.create.map(fill) }
+    return (await commit(edit, kind === 'window' ? '开了一扇窗' : '开了一扇门', o.at.scene)) ? 'ok' : 'failed'
   }
   /** cells = 门窗宽几格。 */
   async function cut(id: string, at: Pt, kind: Opening, cells: number): Promise<boolean> {
@@ -668,7 +700,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
   }, { flush: 'sync' })
 
   return {
-    terrain, setDoor, wallById, walls, drawWalls, cut, moveCorner, removeWall, setKind, flip, setBlock,
+    terrain, setDoor, wallById, walls, wallsAt, drawWalls, addOpening, cut, moveCorner, removeWall, setKind, flip, setBlock,
     autoRoute, follow, leading, followPlans, movesOf, optionsOf, modeOf, sharedOptions, setMode, style, setStyle, blockers, diagonals, plan, planTeam, teamMode, moveTokens, moveTeam, sendHere, heightStep, aboveOf, setElevations, rise, setAbove, toLevel, teleport, commitPlans, spread, stuck, unstick, lastMove, onNotice, observers, sightWalls,
   }
 })

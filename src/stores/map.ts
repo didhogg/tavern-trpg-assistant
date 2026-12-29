@@ -1,5 +1,6 @@
 // 地图 store（P8-1）：地图块的唯一写入口。界面只读这里交出的视图、只调这里的动作。
 // 写法：组好场景原样对象 → 交结算小窗官方 Scene 类洗（frame/commands-map.ts）→ 纯函数放进 map 段（core/map/ops.ts）→ campaign.updateData。
+import { sceneRectOf } from '../core/map/scene-frame'
 import { usableImage } from '../core/map/token-look'
 import type { BlobSource } from '../core/transfer/blobSource'
 import { fileStoreOf, settlePending } from '../core/files/file-store'
@@ -2257,10 +2258,16 @@ export const useMapStore = defineStore('map', () => {
     await commitScene(s._id, (sc) => withEmbedded(sc, 'walls', id, { ...before, ...change, ...(change.c ? { c: change.c.map((n) => Math.round(n)) } : {}) }), [{ field: 'walls', type: 'wall', id }])
     return written()
   }
-  /** 一批墙一次改完（抠门、接回、拖拐点、画一串）：一步撤销。算什么由 core/map/wall-edits.ts 定，这里只写。 */
-  async function applyWallBatch(change: WallEdit): Promise<void> {
-    const s = sceneForWrite()
-    const put = [...change.update, ...change.create], ids = [...change.remove, ...put.map((w) => w._id)]
+  /**
+   * 一批墙一次改完（抠门、接回、拖拐点、画一串）：一步撤销。算什么由 core/map/wall-edits.ts 定，这里只写。
+   * scene = 写到哪张图（不给 = 现在这张）；canvas = 给的是画布坐标，在这里和“空白图第一笔连画布一起写”一起换算。
+   */
+  async function applyWallBatch(change: WallEdit, at: { scene?: string; canvas?: boolean } = {}): Promise<void> {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
+    const s = at.scene ? byId.value.get(at.scene) : sceneForWrite()
+    if (!s) throw new WriteError('notFound', '要画墙的那张图已经不在了')
+    const f = at.canvas ? sceneRectOf(flatten(s) as never) : { x: 0, y: 0 }
+    const put = [...change.update, ...change.create].map((w) => ({ ...w, c: [w.c[0]! + f.x, w.c[1]! + f.y, w.c[2]! + f.x, w.c[3]! + f.y] })), ids = [...change.remove, ...put.map((w) => w._id)]
     if (!ids.length) return
     await commitScene(s._id, (sc) => put.reduce((acc, w) => withEmbedded(acc, 'walls', w._id, w), change.remove.reduce((acc, id) => withEmbedded(acc, 'walls', id, null), flatten(sc))), ids.map((id) => ({ field: 'walls' as const, type: 'wall' as const, id })))
   }

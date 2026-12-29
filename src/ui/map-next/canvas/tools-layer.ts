@@ -31,7 +31,7 @@ interface Grip { id: number; from: Pt; start: Pt; moved: boolean; gate: number; 
 export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTilesLayer | null, icons: IconImages, iconTick: () => number, moved: () => void): { destroy(): void } {
   const map = useMapStore(), tools = useMapTools(), tokens = useMapTokensStore(), scope = effectScope()
   const grid = gridLayer(stage), sheet = createSheet(stage, Z.tools), tile = tileHandles(stage, tiles)
-  const view: ToolView = { drag: storeToRefs(tools).dragging, hot: shallowRef(null), bubble: shallowRef(null), box: shallowRef(null), corner: shallowRef(null) }
+  const view: ToolView = { drag: storeToRefs(tools).dragging, hot: shallowRef(null), bubble: shallowRef(null), box: shallowRef(null), corner: shallowRef(null), trail: shallowRef(null) }
   const lens = lensOf(stage, root)
   const scale = (): number => 2 ** stage.zoom()
   const sceneBox = (): { w: number; h: number } => ({ w: map.current?.width ?? 0, h: map.current?.height ?? 0 })
@@ -89,7 +89,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     const over = tools.dKind === 'point' ? hitMarker(map.pickItems, at, scale(), isTouch(oe)) : null
     if (over) { tools.pickExistingPoint(over.key); return } // 点中已有的点 = 选中它，不叠新点
     const first = tools.dPts[0]
-    tools.drawClick(p, { alt: oe.altKey, touch: isTouch(oe) || matchMedia('(pointer: coarse)').matches, toFirst: first && tools.dKind === 'area' ? dist(stage.toScreen(first), { x: e.pixel[0]!, y: e.pixel[1]! }) : null })
+    tools.drawClick(p, { zoom: scale(), alt: oe.altKey, touch: isTouch(oe) || matchMedia('(pointer: coarse)').matches, toFirst: first && (tools.dKind === 'area' || tools.wallPreset) ? dist(stage.toScreen(first), { x: e.pixel[0]!, y: e.pixel[1]! }) : null })
   }
   function onDouble(): void {
     if (tools.spaceDown) return
@@ -113,7 +113,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     const over = tools.dKind === 'point' ? hitMarker(map.pickItems, p, scale()) : null
     tools.hoverPointKey = over?.key ?? null
     root.dataset.cursor = over ? 'pointer' : ''
-    if (over) { tools.hover = null; tools.snapHit = false } else tools.hover = tools.snapped(p, alt)
+    if (over) { tools.hover = null; tools.snapHit = false } else tools.hover = tools.penPoint(p, alt, scale())
   }
   const onLeave = (): void => { if (grip) return; tools.hover = null; tools.snapHit = false; tools.hoverPointKey = null; if (tools.active && tools.active !== 'grid') root.dataset.cursor = '' }
 
@@ -304,6 +304,12 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     if (!map.guide && (!tools.active || selecting()) && (e.shiftKey || tools.boxMode || tools.addMode)) { gripBox(e); return }
     if (selecting()) { if (!tile.onDown(e, (p) => !!hitAt(p, isTouch(e)))) gripFeature(e); return }
     if (tools.active === 'grid') { gripRuler(e); return }
+    // 手绘：按住画一笔
+    if (tools.freeDraw) {
+      const trail: Pt[] = [inScene(stage.fromScreen(stage.rel(e)))]
+      hold(e, true, 0, { move: (q) => { trail.push(inScene(q)); view.trail.value = [...trail] }, end: (_q, _ev, commit) => { view.trail.value = null; if (commit) { quiet(); tools.drawFreehand(trail, scale()) } } })
+      return
+    }
     // 测距：还没开始 / 已定格时按住拖，松手直接定格成一段；没拖起来就是普通单击
     if (tools.active === 'measure' && !isTouch(e) && (!tools.mPts.length || tools.mDone)) {
       const start = stage.fromScreen(stage.rel(e))

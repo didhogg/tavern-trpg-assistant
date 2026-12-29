@@ -23,6 +23,11 @@ import { setToolPrefs, toolPrefs } from './local-prefs'
 import { DROP_GRID, DROP_STROKE, SNAP_NEED_GRID, TOOL_DATA_DRAW, TOOL_DATA_GRID, TOOL_NO_BASE, TOOL_RO_DRAW, TOOL_RO_GRID, TOOL_UNSUPPORTED, deletedText } from './texts'
 import { withoutVertex } from './tool-select'
 import { DRAW_TYPES, setsOf, typesOf, canFinish, cleanTypeName, defaultName, defaultStyle, kindOfGeometry, layerOfType, nearStart, snapDraw, toGeometry, typePrefix, usedCustomTypes, type DrawKind, type DrawMode, type PickedType, type TypeSet } from './tool-draw'
+import { createWallPen, isOpening, OPENING_WHY } from './draw-walls'
+import { useCampaignStore } from '../../stores/campaign'
+import { placeOpening, strokePoints, type Wall, type WallPreset } from '../../core/map/wall-edits'
+import { asSeen, wallKind, wallProps } from '../../core/map/wall-props'
+import { useMapMovementStore } from '../../stores/map-movement'
 import { DRAWN_KEY } from '../../core/map/move-cost'
 import { followColor } from '../../core/map/layer-draw'
 import { colorMap, PALETTE } from './vector'
@@ -203,6 +208,16 @@ export const useMapTools = defineStore('map-tools', () => {
   /** [＋ 自定义…] 的输入框开在哪没有（画笔底栏）。 */
   const customOpen = ref(false)
   const snapPref = ref(true)
+  const wallPen = createWallPen(map, useMapMovementStore)
+  /** 画法：折线 / 手绘（线和围墙）。 */
+  const dShape = ref<'line' | 'free'>('line')
+  /** 这一笔画的是哪种墙；不是在画墙 = null。 */
+  const wallPreset = computed<WallPreset | null>(() => (active.value === 'draw' && (dMode.value === 'line' || dMode.value === 'area') ? picked(dKind.value)?.wall ?? null : null))
+  const freeDraw = computed(() => dShape.value === 'free' && !isOpening(wallPreset.value) && active.value === 'draw' && (dMode.value === 'line' || (dMode.value === 'area' && !!wallPreset.value)))
+  /** 刚画完墙进了【选择】：墙仍全部画着。 */
+  const wallsStay = ref(false)
+  const showWalls = computed(() => active.value === 'draw' && (!!wallPreset.value || (dMode.value === 'select' && wallsStay.value)))
+  let lastZoom = 1
   const dPts = ref<Pt[]>([])
   const dRedo = ref<Pt[]>([])
   const snapHit = ref(false)
@@ -231,7 +246,10 @@ export const useMapTools = defineStore('map-tools', () => {
   const snapFor = (alt: boolean): boolean => snapAvail.value && snapPref.value !== alt
   function setDrawMode(m: DrawMode): void {
     if (dMode.value === m) return
+    if (settle(() => setDrawMode(m))) return
     if (strokeN.value > 0) notice(DROP_STROKE)
+    wallsStay.value = m === 'select' && !!wallPreset.value
+    wallPen.clear()
     dPts.value = []; dRedo.value = []; sel.value = null; customOpen.value = false
     dMode.value = m
     if (m !== 'select' && m !== 'tile') dKind.value = m
@@ -239,9 +257,24 @@ export const useMapTools = defineStore('map-tools', () => {
   /** 切到这个名字所在的那一集再选它（现在这一集里有就不换集）。 */
   function setType(kind: DrawKind, name: string): void {
     const set = [dSet[kind], ...setsOf(kind)].find((x) => typesOf(kind, x, customTypes(kind)).some((t) => t.name === name))
-    if (set) { dSet[kind] = set; dPick[kind][set] = name }
+    if (!set || (set === dSet[kind] && picked(kind)?.name === name)) return
+    if (kind === dKind.value && settle(() => setType(kind, name))) return
+    switchType(kind, () => { dSet[kind] = set; dPick[kind][set] = name })
   }
-  const setTypeSet = (kind: DrawKind, set: TypeSet): void => { dSet[kind] = set; customOpen.value = false }
+  function setTypeSet(kind: DrawKind, set: TypeSet): void {
+    if (dSet[kind] === set) return
+    if (kind === dKind.value && settle(() => setTypeSet(kind, set))) return
+    switchType(kind, () => { dSet[kind] = set; customOpen.value = false })
+  }
+  /** 换类型时半成品：线面之间换照旧留着点；和墙沾边的丢掉（墙已够两点的在上面先写了）。 */
+  function switchType(kind: DrawKind, change: () => void): void {
+    const was = picked(kind)?.wall
+    change()
+    const now = picked(kind)?.wall
+    if (kind !== dKind.value || was === now) return
+    if ((was || now) && dPts.value.length) { notice(DROP_STROKE); dPts.value = []; dRedo.value = [] }
+    wallPen.clear()
+  }
   const setStyle = (kind: DrawKind, patch: Partial<FeatureStyle>): void => { Object.assign(dStyle[kind], patch) }
   const openCustom = (): void => { customOpen.value = true }
   const closeCustom = (): void => { customOpen.value = false }
@@ -270,12 +303,101 @@ export const useMapTools = defineStore('map-tools', () => {
   /** 「点」落笔态点中了已有的点：直接切到 [选择] 并选中它（顶栏 / 下栏 / 右栏和 [选择] 点一个点完全一样）。 */
   function pickExistingPoint(key: string): void { setDrawMode('select'); hoverPointKey.value = null; hover.value = null; snapHit.value = false; selectFeature(key) }
   function snapped(p: Pt, alt: boolean): Pt { const r = snapDraw(gridOn.value, p, snapOn.value, alt); snapHit.value = r.snapped; return r.pt }
+  /** 画笔这一下落在哪：墙按墙的规矩吸（端点、墙身、网格角），线面照旧。 */
+  function penPoint(raw: Pt, alt: boolean, zoom: number): Pt {
+    lastZoom = zoom
+    const preset = wallPreset.value
+    if (!preset) return snapped(raw, alt)
+    const at = wallPen.snap(raw, preset, { alt, zoom, grid: snapOn.value, chain: dPts.value })
+    snapHit.value = !alt && at !== raw
+    return at
+  }
+
+  // ───────── 画墙 ─────────
+  let writing = false
+  /** 正在写的这一笔：这时再要离开，等同一次写完再接着做。 */
+  let inflight: Promise<boolean> | null = null
+  const pendingWall = (): boolean => !!wallPen.origin.value && !isOpening(wallPen.origin.value.preset) && dPts.value.length >= 2
+  /** 要离开这一笔了：墙够两点的先在原图原层写成，写成了再做 again；写不成不切、点留着。交回是否接管了。 */
+  function settle(again: () => void): boolean {
+    if (!pendingWall()) return false
+    void writeStroke().then((ok) => { if (ok) again() })
+    return true
+  }
+  /** 门窗落点的预览：会换掉 / 画出的那一截；写不了 = bad。 */
+  const openingGhost = computed((): { from: Pt; to: Pt; bad: boolean } | null => {
+    const o = wallPen.origin.value, a = dPts.value[0], b = hover.value
+    if (!o || !a || !b || !isOpening(o.preset)) return null
+    const made = placeOpening(useMapMovementStore().wallsAt(o).map((w) => asSeen(w, map.local?.sight === 'limited') as Wall), a, b, o.preset, 12 / lastZoom, 5, () => 'preview')
+    if ('error' in made) return { from: a, to: b, bad: true }
+    const kind = o.preset === 'window' ? 'window' : 'door'
+    const piece = [...made.create, ...made.update].find((w) => (kind === 'window' ? wallKind(w) === 'window' : !!wallProps(w).door))
+    return piece ? { from: { x: piece.c[0]!, y: piece.c[1]! }, to: { x: piece.c[2]!, y: piece.c[3]! }, bad: false } : null
+  })
+  const canFinishStroke = computed(() => (wallPreset.value ? pendingWall() : canFinish(dKind.value, strokeN.value)))
+  /** 连续绘制时刚画好的那一笔闪一下亮边。 */
+  const flash = shallowRef<Pt[] | null>(null)
+  let flashTimer: ReturnType<typeof setTimeout> | undefined
+  function blink(pts: readonly Pt[]): void { flash.value = [...pts]; clearTimeout(flashTimer); flashTimer = setTimeout(() => { flash.value = null }, 700) }
+  function writeStroke(): Promise<boolean> { return (inflight ??= writeNow().finally(() => { inflight = null })) }
+  async function writeNow(): Promise<boolean> {
+    const o = wallPen.origin.value
+    if (!o || writing) return false
+    const pts = [...dPts.value]
+    if (pts.length < 2 || o.owner !== (useCampaignStore().owner?.ownerKey ?? '')) { dPts.value = []; dRedo.value = []; wallPen.clear(); return pts.length < 2 }
+    writing = true
+    try {
+      const side = o.preset !== 'oneway' ? undefined : dKind.value === 'area' ? { area: wallPen.options.side.area } : { line: wallPen.options.side.line }
+      if (!await useMapMovementStore().drawWalls(pts, o.preset, { at: o, ...(side ? { side } : {}) })) return false
+      dPts.value = []; dRedo.value = []; wallPen.clear()
+      if (wallPen.options.continuous[dSet[dKind.value]]) blink(pts)
+      return true
+    } finally { writing = false }
+  }
+  /** 门窗两点一扇：说不清落在哪就不写，第一点留着。 */
+  async function writeOpening(a: Pt, b: Pt, zoom: number): Promise<void> {
+    const o = wallPen.origin.value
+    if (!o || writing || !isOpening(o.preset)) return
+    writing = true
+    try {
+      const got = await useMapMovementStore().addOpening(a, b, o.preset, { at: o, tolerance: 12 / zoom, locked: wallPen.options.locked })
+      if (got === 'ok') { dPts.value = []; dRedo.value = []; wallPen.clear(); afterWall() } else if (got !== 'failed') wallPen.note.value = OPENING_WHY[got]
+    } finally { writing = false }
+  }
+  /** 画完墙：没勾连续绘制就回【选择】。 */
+  function afterWall(): void {
+    hover.value = null; snapHit.value = false
+    if (!wallPen.options.continuous[dSet[dKind.value]]) setDrawMode('select')
+  }
+  function wallClick(raw: Pt, o: { alt: boolean; touch: boolean; toFirst: number | null; zoom: number }, preset: WallPreset): void {
+    if (freeDraw.value || writing) return
+    const p = penPoint(raw, o.alt, o.zoom), last = dPts.value.at(-1)
+    wallPen.note.value = ''
+    if (!last) { wallPen.begin(preset); dRedo.value = []; dPts.value = [p]; return }
+    if (Math.hypot(p.x - last.x, p.y - last.y) < 2) return
+    if (isOpening(preset)) { void writeOpening(dPts.value[0]!, p, o.zoom); return }
+    dRedo.value = []
+    // 点回起点 = 收成一圈
+    if (dPts.value.length >= 3 && o.toFirst !== null && nearStart(o.toFirst, o.touch)) { dPts.value = [...dPts.value, dPts.value[0]!]; void writeStroke().then((ok) => { if (ok) afterWall() }); return }
+    dPts.value = [...dPts.value, p]
+  }
+  /** 手绘一笔：松手抽成折线，当场收笔。 */
+  function drawFreehand(raw: readonly Pt[], zoom: number): void {
+    const preset = wallPreset.value, pts = strokePoints(raw, 5 / zoom)
+    if (pts.length < 2 || writing) return
+    if (preset) wallPen.begin(preset)
+    dRedo.value = []; dPts.value = pts
+    finishStroke()
+  }
   /** 落点 / 落笔：raw = 场景像素；toFirst = 起点到指针的屏幕距离（面闭合环判断）；alt = 临时自由落点。 */
-  function drawClick(raw: Pt, o: { alt: boolean; touch: boolean; toFirst: number | null }): void {
+  function drawClick(raw: Pt, o: { alt: boolean; touch: boolean; toFirst: number | null; zoom?: number }): void {
     if (dMode.value === 'select' || dMode.value === 'tile') return
+    const wall = wallPreset.value
+    if (wall) { wallClick(raw, { ...o, zoom: o.zoom ?? lastZoom }, wall); return }
+    if (freeDraw.value) return
     if (!picked(dKind.value)) { toast.push('info', '先新建一个类型，再画'); return } // 自定这一集还空着
     const p = snapped(raw, o.alt)
-    if (dKind.value === 'point') { finished(write('point', [p])); return }
+    if (dKind.value === 'point') { finished(write('point', [p]), [p]); return }
     if (dKind.value === 'area' && dPts.value.length >= 3 && o.toFirst !== null && nearStart(o.toFirst, o.touch)) { finishStroke(); return }
     dRedo.value = []
     dPts.value = [...dPts.value, p]
@@ -295,21 +417,24 @@ export const useMapTools = defineStore('map-tools', () => {
   }
   function finishStroke(): void {
     const kind = dKind.value
+    if (wallPreset.value) { if (pendingWall()) void writeStroke().then((ok) => { if (ok) afterWall() }); return }
     if (kind === 'point' || dMode.value === 'select' || dMode.value === 'tile' || !canFinish(kind, dPts.value.length)) return
-    const key = write(kind, dPts.value)
+    const pts = [...dPts.value], key = write(kind, pts)
     dPts.value = []; dRedo.value = []
-    finished(key)
+    finished(key, kind === 'area' ? [...pts, pts[0]!] : pts)
   }
   /** 画完一个要素（点 / 线 / 面一视同仁）：自动切到 [选择] 并选中刚画好的这一个，顶栏 / 下栏 / 右栏和在 [选择] 里点它完全一样。 */
-  function finished(key: string | null): void {
+  function finished(key: string | null, pts: readonly Pt[]): void {
     if (!key) return
     hover.value = null; snapHit.value = false; hoverPointKey.value = null
+    // 连续绘制：留在原地接着画，刚画的闪一下
+    if (wallPen.options.continuous[dSet[dKind.value]]) { map.clearSelection(); blink(pts); return }
     setDrawMode('select')
     selectFeature(key)
     if (!matchMedia('(pointer: coarse)').matches) born.value = key
   }
   /** [取消本笔] / 第 1 次 Esc：静默清掉未闭合的点，留在工具里。 */
-  const cancelStroke = (): void => { dPts.value = []; dRedo.value = [] }
+  const cancelStroke = (): void => { dRedo.value = [...dRedo.value, ...[...dPts.value].reverse()]; dPts.value = []; wallPen.note.value = '' } // 按重做能一点点找回来
   function popPoint(): void {
     const last = dPts.value[dPts.value.length - 1]
     if (!last) return
@@ -488,6 +613,7 @@ export const useMapTools = defineStore('map-tools', () => {
   const notice = (msg: string): void => { toast.push('info', msg, { ms: 2000 }) }
   /** 被动丢弃（换工具 / 切图 / 点 [放置] / 切导航页）：直接退出，有半成品只闪一条 2 秒轻提示，不挡操作。 */
   function leavePassive(): void {
+    if (settle(leavePassive)) return
     const k = pendingKind.value
     forceExit()
     if (k === 'stroke') notice(DROP_STROKE); else if (k === 'grid') notice(DROP_GRID)
@@ -495,7 +621,7 @@ export const useMapTools = defineStore('map-tools', () => {
 
   // ───────── 进入 / 退出 ─────────
   function clearAll(): void {
-    clearMeasure(); dPts.value = []; dRedo.value = []; sel.value = null; customOpen.value = false; freshTypes.point = []; freshTypes.line = []; freshTypes.area = []; snapHit.value = false; hoverPointKey.value = null; spaceDown.value = false
+    clearMeasure(); wallPen.clear(); wallsStay.value = false; dPts.value = []; dRedo.value = []; sel.value = null; customOpen.value = false; freshTypes.point = []; freshTypes.line = []; freshTypes.area = []; snapHit.value = false; hoverPointKey.value = null; spaceDown.value = false
     if (active.value === 'grid') gt.leave()
     if (active.value === 'walls') useWallTool().reset()
   }
@@ -519,6 +645,7 @@ export const useMapTools = defineStore('map-tools', () => {
   /** 药丸 / 快捷键 / 左下比例胶囊进工具；已在别的工具里就直接换（半成品被动丢弃，闪轻提示）。 */
   function select(t: ToolId): void {
     if (active.value === t || !availability(t).ok) return
+    if (settle(() => select(t))) return
     const k = pendingKind.value
     if (active.value) { clearAll(); dropDeleteToast(); active.value = null }
     enter(t)
@@ -526,14 +653,17 @@ export const useMapTools = defineStore('map-tools', () => {
   }
   /** [← 退出]：画图落笔中的半成品被动丢弃（闪轻提示）；网格校准 = 静默还原退出；其余直接退。 */
   function exit(): void {
+    if (settle(exit)) return
     const k = pendingKind.value
     forceExit()
     if (k === 'stroke') notice(DROP_STROKE)
   }
   /** store 在切图 / 换层 / 放位置前问我（设计 D03-M3 第 9 条）：一律放行，我先把该清的清掉。 */
-  function gate(_run: () => void, kind: GateKind): boolean {
+  function gate(run: () => void, kind: GateKind): boolean {
     const t = active.value
     if (!t) return true
+    // 墙描到一半要换图换层：先在原处写成，再切过去
+    if (settle(run)) return false
     if (kind !== 'level') { leavePassive(); return true }
     if (t === 'grid') { gt.stopAuto(); return true } // T4：同图切楼层保持校准，预览网格叠到新楼层；在找的格线停掉
     if (t === 'measure') { clearMeasure(); return true }
@@ -689,7 +819,7 @@ export const useMapTools = defineStore('map-tools', () => {
   return {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
     mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mSegs, canMeasureUndo, canMeasureRedo, setMeasureSnap, clearMeasure, measureHover, measureClick, measureBegin, measureDragEnd, measureUndo, measureRedo, finishMeasure,
-    dMode, dKind, born, dragging, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, dSet, setTypes, setType, setTypeSet, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, setSelStyle, snapOn, snapAvail, snapFor, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
+    dMode, dKind, born, dragging, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, dSet, setTypes, setType, setTypeSet, wallPen, wallPreset, dShape, freeDraw, showWalls, penPoint, drawFreehand, openingGhost, canFinishStroke, flash, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, setSelStyle, snapOn, snapAvail, snapFor, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
     sel, selVertex, boxMode, addMode, deleteMulti, editObject, editTile, duplicateFeatures, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing,
     grid: gt, calib: gt.calib, calibText: gt.calibText, hexText: gt.hexText, calibErrors: gt.errors, calibTouched: gt.touched, canApply: gt.canApply, preview: gt.preview, previewStyle: gt.previewStyle, lineColorId: gt.lineColorId, moreOpen: gt.moreOpen, img: gt.img, filenameGrid: gt.filenameGrid, gridShown: gt.gridShown, setGridShown: gt.setGridShown, setCalibField: gt.setCalibField, setCalib: gt.setCalib, dragAnchor: gt.dragAnchor, setLineColor: gt.setLineColor, cycleLineColor: gt.cycleLineColor, toggleMore: gt.toggleMore, resetCalib: gt.reset, applyFilenameGrid: gt.applyFilenameGrid, applyCalib: gt.apply,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,

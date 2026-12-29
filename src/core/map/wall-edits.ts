@@ -4,7 +4,7 @@ import { doorSpan, shareAlong, simplifyStroke } from './vendor/atlas-lighting/ap
 import { endsAt, sameJoint, wallEndNear } from './vendor/atlas-lighting/app/pixi/lighting/wallEnds'
 import { removeDoor } from './vendor/atlas-lighting/app/pixi/lighting/wallJoints'
 import type { WallSegment } from './vendor/atlas-lighting/app/types/wallTypes'
-import { wallKind, wallProps, wallSegment } from './wall-props'
+import { blockedSide, wallKind, wallProps, wallSegment } from './wall-props'
 
 export type Wall = Record<string, unknown> & { _id: string; c: number[] }
 export interface WallEdit { create: Wall[]; update: Wall[]; remove: string[] }
@@ -36,6 +36,20 @@ export function chainWalls(points: readonly Pt[], preset: WallPreset, cellDistan
   return at.slice(1).flatMap((b, i): Wall[] => {
     const a = at[i]!
     return a.x === b.x && a.y === b.y ? [] : [{ _id: newId(), c: cOf(a, b), ...presetData(preset, cellDistance), ...(level ? { levels: [level] } : {}) }]
+  })
+}
+/**
+ * 单向墙画好时定挡哪边。线：按画的方向的左 / 右（屏幕上看）。面：这几段围成的圈，挡外面还是挡里面，和顺逆画无关。
+ * 挡的一侧和画布、撞墙、光影用同一处算（wall-props.blockedSide）。
+ */
+export function orientOneway(walls: readonly Wall[], want: { line: 'left' | 'right' } | { area: 'out' | 'in' }): Wall[] {
+  // 屏幕坐标（y 朝下）下鞋带公式为正 = 顺时针，外侧在画的方向的左边
+  const area = walls.reduce((n, w) => n + w.c[0]! * w.c[3]! - w.c[2]! * w.c[1]!, 0)
+  const side = 'line' in want ? want.line : (want.area === 'out') === area > 0 ? 'left' : 'right'
+  return walls.map((w) => {
+    const dx = w.c[2]! - w.c[0]!, dy = w.c[3]! - w.c[1]!, to = side === 'left' ? { x: dy, y: -dx } : { x: -dy, y: dx }
+    const now = blockedSide({ ...w, dir: 1 })
+    return { ...w, dir: now && now.x * to.x + now.y * to.y > 0 ? 1 : 2 }
   })
 }
 /** 手绘一笔抽稀成折线。tolerance = 场景像素。 */
