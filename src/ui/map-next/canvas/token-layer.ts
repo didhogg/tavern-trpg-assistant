@@ -7,6 +7,8 @@ import { hitObjects, type ViewItem } from '../../../core/map/scene-view'
 import { sceneRectOf } from '../../../core/map/scene-frame'
 import { useMapStore } from '../../../stores/map'
 import { useMapTokensStore } from '../../../stores/map-tokens'
+import { useMapMovementStore } from '../../../stores/map-movement'
+import { useToastStore } from '../../../stores/toast'
 import { usePickOnMap } from '../map-pick'
 import { hoverRow } from '../party-hover'
 import { useMapTools } from '../tools'
@@ -18,6 +20,7 @@ type Rect = { x: number; y: number; width: number; height: number; rotation: num
 const rectOf = (i: ViewItem): Rect => i.shape as Rect
 
 export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void } {
+  const movement = useMapMovementStore(), toast = useToastStore()
   const map = useMapStore(), tools = useMapTools(), tokens = useMapTokensStore(), picks = usePickOnMap(), scope = effectScope()
   const shown = (): ViewItem[] => map.sceneObjects.paint.filter((i) => i.collection === 'tokens' && i.shape.type === 'rect')
   const busy = (): boolean => !!tools.active || tools.placing || !!map.local?.ui.picking || picks.on.value || !!map.guide?.pick
@@ -124,11 +127,22 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     stop = () => end()
     window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end); window.addEventListener('keydown', onKey, true)
   }
+  /** 战术移动里按住 Alt = 这一下随便放（不撞墙、不吸附、不算步速）；自由拖动里 Alt 照旧临时反过来吸附。 */
+  const dragOpts = (ev: PointerEvent): { tactical: boolean; snap: boolean } => {
+    const tactical = movement.style === 'tactical' && !ev.altKey
+    return { tactical, snap: movement.style === 'tactical' && ev.altKey ? false : tools.snapFor(ev.altKey) }
+  }
   const onDown = (e: PointerEvent): void => {
     if (e.button > 0 || e.shiftKey || tools.spaceDown || map.readOnly || busy() || !map.current) return
     if ((e.target as HTMLElement).closest?.('.mn-tok__turn, .ol-overlay-container button')) return
     const p = stage.fromScreen(stage.rel(e)), hit = hitObjects(shown(), p.x, p.y, 4 / 2 ** stage.zoom())[0]
-    if (!hit || hit.locked) return
+    if (!hit) return
+    if (hit.locked) {
+      // 锁着不算卡死：拖它时告诉为什么，给一个解开
+      const scene = map.current._id
+      follow(e, () => {}, () => toast.push('info', '位置锁着', { actions: [{ label: '解开', run: () => void tokens.setOfficial(scene, hit.id, '已解锁', { locked: false }) }], ms: 8000 }))
+      return
+    }
     const scene = map.current._id, start = rectOf(hit), grab = { x: p.x - start.x - start.width / 2, y: p.y - start.y - start.height / 2 }
     const centreAt = (ev: PointerEvent): { x: number; y: number } => { const q = stage.fromScreen(stage.rel(ev)); return { x: q.x - grab.x, y: q.y - grab.y } }
     // 拖的是多选里的一枚：整批平移，位移按这一枚吸附后的落点算
@@ -142,7 +156,9 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       follow(e, (ev) => { shift = offset(ev) }, (ev, commit) => {
         const to = offset(ev)
         if (!commit) { shift = null; sync(); return }
-        void tokens.moveMany(to.dx, to.dy).then(() => { shift = null; sync() })
+        // 几枚各走各的、各自停
+        const list = shown().filter((i) => tokens.multi.includes(i.id) && !i.locked).map((i) => { const r = rectOf(i); return { id: i.id, points: [{ x: r.x + r.width / 2 + to.dx, y: r.y + r.height / 2 + to.dy }] } })
+        void movement.moveTokens(list, dragOpts(ev)).then(() => { shift = null; sync() })
       })
       return
     }
@@ -154,7 +170,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       preview = { key: hit.key, x: at.x - frame.x, y: at.y - frame.y, rotation: start.rotation }
     }, (ev, commit) => {
       if (!commit) { preview = null; sync(); return }
-      void tokens.moveTo(scene, hit.id, centreAt(ev), tools.snapFor(ev.altKey)).then((ok) => { preview = null; sync(); if (ok) map.openThing(hit.key) })
+      void movement.moveTokens([{ id: hit.id, points: [centreAt(ev)] }], dragOpts(ev)).then((ok) => { preview = null; sync(); if (ok) map.openThing(hit.key) })
     })
   }
   function startTurn(e: PointerEvent, key: string): void {

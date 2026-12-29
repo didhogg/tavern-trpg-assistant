@@ -4,6 +4,7 @@ import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka
 import { computed, inject, ref, watch } from 'vue'
 import { activeRows } from '../../../core/status'
 import { useMapStore } from '../../../stores/map'
+import { useMapMovementStore } from '../../../stores/map-movement'
 import { useMapTokensStore } from '../../../stores/map-tokens'
 import { useRosterStore } from '../../../stores/roster'
 import { tokenKey } from '../../../stores/status-service'
@@ -30,6 +31,11 @@ const marks = computed(() => (one.value ? status.rows.value.filter((r) => !r.pas
 const hp = computed(() => (one.value ? tokens.hpOf(one.value.token) : null))
 const summary = computed(() => (one.value ? [hp.value ? `HP ${hp.value.value}/${hp.value.max}` : '', marks.value.map((r) => r.name).join('、')].filter(Boolean).join(' · ') : ''))
 const ro = computed(() => map.readOnly)
+const movement = useMapMovementStore(), modeOpen = ref(false)
+const ids = computed(() => (many.value ? tokens.members.map((m) => m.id) : one.value ? [one.value.id] : []))
+/** 多选只列大家都有的方式；速度写第一枚的。 */
+const modes = computed(() => (many.value ? movement.sharedOptions(ids.value) : one.value ? movement.optionsOf(one.value.token) : []))
+const mode = computed(() => { const t = many.value ? tokens.members[0]?.token : one.value?.token, own = t ? movement.modeOf(t) : null; return modes.value.find((o) => o.id === own?.id) ?? modes.value[0] ?? null })
 const secret = computed(() => (many.value ? tokens.members.every((m) => m.flags.secret || m.token.hidden) : !!one.value && (!!one.value.flags.secret || one.value.token.hidden === true)))
 const locked = computed(() => (many.value ? tokens.members.every((m) => m.token.locked) : one.value?.token.locked === true))
 function toggleSecret(): void { if (many.value) void tokens.secretMany(!secret.value); else if (one.value) void tokens.setSecret(one.value.scene, one.value.id, !secret.value) }
@@ -60,6 +66,16 @@ function close(): void { if (many.value) tokens.clearMulti(); else map.clearSele
         </PopoverRoot>
         <button v-if="!ro" type="button" class="mn-tkbtn" :aria-label="marks.length ? `状态：${marks.map((r) => r.name).join('、')}` : '状态'" :title="marks.map((r) => r.name).join('、') || '状态'" data-testid="token-bench-status" @click="openStatusPicker(target())"><Icon name="tag" :size="18" /><span>{{ marks.length ? `状态 ${marks.length}` : '状态' }}</span></button>
       </template>
+      <PopoverRoot v-if="mode" v-model:open="modeOpen">
+        <PopoverTrigger as-child>
+          <button type="button" class="mn-tkbtn" :aria-label="`移动方式 ${mode.label} ${mode.feet}`" :title="`移动方式：${mode.label} ${mode.feet} 尺`" data-testid="token-bench-move"><Icon :name="mode.icon" :size="18" /><span>{{ mode.label }} {{ mode.feet }}</span></button>
+        </PopoverTrigger>
+        <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
+          <PopoverContent class="mn-tkbench__pop mn-tkbench__modes" side="top" :side-offset="6" :collision-padding="8" data-testid="token-bench-move-pop">
+            <button v-for="o in modes" :key="o.id" type="button" class="trpg-btn trpg-btn--small" :class="{ 'trpg-btn--primary': o.id === mode.id }" :aria-pressed="o.id === mode.id" :disabled="ro" :data-testid="`token-mode-${o.id}`" @click="modeOpen = false; movement.setMode(ids, o.id)"><Icon :name="o.icon" :size="14" />{{ o.label }} {{ o.feet }} 尺</button>
+          </PopoverContent>
+        </PopoverPortal>
+      </PopoverRoot>
       <select v-if="many && tokens.manyFree" class="trpg-input mn-tkbench__select" aria-label="态度" value="" :disabled="ro" @change="tokens.dispositionMany(Number(($event.target as HTMLSelectElement).value)); ($event.target as HTMLSelectElement).value = ''"><option value="" disabled>态度…</option><option :value="1">友善</option><option :value="0">中立</option><option :value="-1">敌对</option><option :value="-2">未知</option></select>
       <button v-if="!many || tokens.manyFree" type="button" class="mn-tkbtn" :class="{ 'is-on': secret }" :aria-pressed="secret" aria-label="秘密" :title="secret ? '现在是秘密，点一下取消' : '设为秘密'" :disabled="ro" data-testid="token-bench-secret" @click="toggleSecret"><Icon :name="secret ? 'eye-slash' : 'eye'" :size="18" /><span>秘密</span></button>
       <button type="button" class="mn-tkbtn" :class="{ 'is-on': locked }" :aria-pressed="locked" aria-label="锁定" :title="locked ? '位置锁着，点一下解开' : '锁定位置'" :disabled="ro" data-testid="token-bench-lock" @click="toggleLock"><Icon :name="locked ? 'lock' : 'lock-open'" :size="18" /><span>锁定</span></button>

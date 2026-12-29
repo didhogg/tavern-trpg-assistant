@@ -7,6 +7,7 @@ import { levelsOf } from '../../core/map/data'
 import { hpShares } from '../../core/map/token-hp'
 import { useCampaignStore } from '../../stores/campaign'
 import { useMapStore } from '../../stores/map'
+import { useMapMovementStore } from '../../stores/map-movement'
 import { useMapTokensStore } from '../../stores/map-tokens'
 import { useRosterStore } from '../../stores/roster'
 import { useToastStore } from '../../stores/toast'
@@ -23,6 +24,7 @@ const map = useMapStore(), tokens = useMapTokensStore(), roster = useRosterStore
 onMounted(() => void roster.backToList())
 watch(() => campaign.workspace, () => void roster.backToList())
 
+const movement = useMapMovementStore()
 const count = computed(() => map.members.length)
 const open = computed(() => !map.local?.partyFolded)
 const toggle = (): void => { if (map.local) map.local.partyFolded = open.value }
@@ -128,6 +130,10 @@ function rename(groupWho: string, value: string): void { renaming.value = null; 
         <div class="mn-party__seg" role="group" aria-label="队伍画法">
           <button type="button" :class="{ 'is-on': style === 'mark' }" :aria-pressed="style === 'mark'" data-testid="map-party-mode-mark" @click="setStyle('mark')">坐标</button>
           <button type="button" :class="{ 'is-on': style === 'token' }" :aria-pressed="style === 'token'" data-testid="map-party-mode-token" @click="setStyle('token')">棋子</button>
+        </div>
+        <div v-if="style === 'token' && mode === 'base'" class="mn-party__seg" role="group" aria-label="拖棋子的方式">
+          <button type="button" :class="{ 'is-on': movement.style === 'free' }" :aria-pressed="movement.style === 'free'" title="随便放：不管墙" data-testid="map-move-free" @click="movement.setStyle('free')">自由拖动</button>
+          <button type="button" :class="{ 'is-on': movement.style === 'tactical' }" :aria-pressed="movement.style === 'tactical'" title="墙和关着的门挡路，边拖边写步数" data-testid="map-move-tactical" @click="movement.setStyle('tactical')">战术移动</button>
         </div>
         <div v-if="tokens.teams.length > 1" class="mn-party__teams" role="tablist">
           <button v-for="t in tokens.teams" :key="t.who" type="button" role="tab" :aria-selected="t.who === who" :class="{ 'is-on': t.who === who }" data-testid="map-party-team" @click="map.choose(t.who)">{{ t.name }}（{{ t.ids.length }}）</button>

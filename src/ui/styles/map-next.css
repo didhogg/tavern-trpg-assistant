@@ -1393,3 +1393,9 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 /* 锁着的门点一下：门上方的小气泡（P8-6B） */
 .mn-door-bubble { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 8px; white-space: nowrap; border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text); box-shadow: var(--shadow-2); font-size: var(--fs-sm); transform: translate(-50%, -100%); }
 .mn-door-bubble > span { display: inline-flex; align-items: center; gap: 4px; }
+
+/* 移动方式（P8-6B）：下栏弹出的一列、右栏里的下拉；窄屏下栏只留图标 */
+.mn-tkbench__modes { display: flex; flex-direction: column; gap: var(--sp-1); }
+.mn-tkbench__modes .trpg-btn { justify-content: flex-start; gap: var(--sp-2); }
+.mn-tk__speed { width: auto; min-height: 28px; padding-block: 0; }
+.mn-bench--float [data-testid="token-bench-move"] span { display: none; }

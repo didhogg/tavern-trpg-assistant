@@ -2,7 +2,6 @@
 //   工具激活时不显示队伍，输入全交给工具层。
 import { getActivePinia } from 'pinia'
 import { createApp, effectScope, watch, watchEffect, type App } from 'vue'
-import { sceneRectOf } from '../../../core/map/scene-frame'
 import TeamToken from '../token/TeamToken.vue'
 import { gridOf, type Pt } from '../../../core/map/grid'
 import { featureTo, selectKindOf } from '../../../core/map/layers'
@@ -10,6 +9,7 @@ import { radiusToDisplay } from '../../../core/map/nearby-radius'
 import { useMapStore } from '../../../stores/map'
 import { useToastStore } from '../../../stores/toast'
 import { useMapTokensStore } from '../../../stores/map-tokens'
+import { useMapMovementStore } from '../../../stores/map-movement'
 import { ICONS } from '../../kit/icons'
 import { useMapNav } from '../nav'
 import { calibratedGrid, radiusUnit, unitValueText } from '../nearby-view'
@@ -47,6 +47,7 @@ function pinElement(): HTMLElement {
 
 export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void } {
   const map = useMapStore(), tools = useMapTools(), nav = useMapNav(), toast = useToastStore(), tokens = useMapTokensStore(), picks = usePickOnMap(), scope = effectScope()
+  const movement = useMapMovementStore()
   const ring = createSheet(stage, Z.ring)
   const scale = (): number => 2 ** stage.zoom()
 
@@ -122,10 +123,8 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
           end: (q, e, cancelled) => {
             holding = ''; el.classList.remove('is-lifted')
             if (!cancelled) {
-              const scene = map.current!._id, frame = sceneRectOf(map.current as never)
-              // 按网格吸附：和放一枚 1×1 的棋子同一个算式
-              const top = tokens.placeAt(scene, q, { width: 1, height: 1 }, tools.snapFor(e.altKey)), size = gridOf(map.current)?.size ?? 100
-              try { map.dragTeamToken(who, { x: top.x - frame.x + size / 2, y: top.y - frame.y + size / 2 }) } catch (err) { toast.push('error', `没能移动队伍：${said(err)}`) }
+              const tactical = movement.style === 'tactical' && !e.altKey
+              void movement.moveTeam(who, [q], { tactical, snap: movement.style === 'tactical' && e.altKey ? false : tools.snapFor(e.altKey) }).catch((err: unknown) => toast.push('error', `没能移动队伍：${said(err)}`))
             }
             syncTeams()
           },

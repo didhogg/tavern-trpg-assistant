@@ -6,6 +6,7 @@ import { computed, ref } from 'vue'
 import { refKey, type HolderRef } from '../../../core/map/refs'
 import { tokenFlags, type TokenAppearance } from '../../../core/map/token-data'
 import { useMapStore } from '../../../stores/map'
+import { useMapMovementStore } from '../../../stores/map-movement'
 import { useMapTokensStore } from '../../../stores/map-tokens'
 import { CATEGORIES, useRosterStore } from '../../../stores/roster'
 import { tokenKey } from '../../../stores/status-service'
@@ -47,6 +48,9 @@ const kind = computed(() => {
   return '棋子'
 })
 const ro = computed(() => map.readOnly)
+const movement = useMapMovementStore()
+const modes = computed(() => (token.value ? movement.optionsOf(token.value) : []))
+const mode = computed(() => (token.value ? movement.modeOf(token.value) : null))
 
 const holder = (): HolderRef => (flags.value.personId ? { kind: 'actor', actor: flags.value.personId } : { kind: 'embedded', scene: props.scene, field: 'tokens', id: props.id })
 const held = useHeld(holder, () => name.value)
@@ -135,7 +139,7 @@ const origin = computed(() => String((token.value?._stats as { compendiumSource?
     </div>
     <HeldPane v-if="heldTab" class="ob-body" :held="held" :page="heldTab" />
     <div v-else-if="tab === 'control'" class="ob-body mn-tk__body" role="tabpanel">
-      <p v-if="ac !== null || speed" class="mn-tk__block mn-tk__stats"><span v-if="ac !== null">护甲 <b>{{ ac }}</b></span><span v-if="speed">速度 <b>{{ speed }}</b></span></p>
+      <p v-if="ac !== null || speed || mode" class="mn-tk__block mn-tk__stats"><span v-if="ac !== null">护甲 <b>{{ ac }}</b></span><label v-if="modes.length > 1">速度 <select class="trpg-input mn-tk__speed" :value="mode?.id" :disabled="ro" aria-label="移动方式" data-testid="token-speed" @change="movement.setMode([id], ($event.target as HTMLSelectElement).value)"><option v-for="o in modes" :key="o.id" :value="o.id">{{ o.label }} {{ o.feet }} 尺</option></select></label><span v-else-if="mode" data-testid="token-speed">速度 <b>{{ mode.label }} {{ mode.feet }} 尺</b></span><span v-else-if="speed">速度 <b>{{ speed }}</b></span></p>
       <div class="mn-tk__block"><TokenHp :scene="scene" :id="id" /></div>
       <div class="mn-tk__block">
         <p v-if="status.error.value" class="mn-tk-muted" role="alert">状态没读出来：{{ status.error.value }}</p>
