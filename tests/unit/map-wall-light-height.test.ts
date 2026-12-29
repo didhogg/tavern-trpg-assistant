@@ -4,7 +4,7 @@ import { LightReaches } from '../../src/core/map/vendor/atlas-lighting/app/visio
 import { wallsAt } from '../../src/core/map/vendor/atlas-lighting/app/lighting/segments'
 import type { WallSegment } from '../../src/core/map/vendor/atlas-lighting/app/types/wallTypes'
 
-const wall = (id: string, x: number, band?: [number, number]): WallSegment => ({ id, kind: 'wall', type: 'solid', p1: { x, y: 0 }, p2: { x, y: 600 }, ...(band ? { band } : {}) })
+const wall = (id: string, x: number, band?: [number, number]): WallSegment => ({ id, kind: 'wall', type: 'solid', p1: { x, y: -1000 }, p2: { x, y: 1600 }, ...(band ? { band } : {}) })
 const light = (key: string, z: number) => ({ key, x: 300, y: 300, bright: 200, dim: 400, flame: 4, color: [1, 1, 1] as const, intensity: 1, animation: 'none' as const, z })
 const farthest = (polygon: ReadonlyArray<{ x: number }>): number => Math.max(...polygon.map((p) => p.x))
 
