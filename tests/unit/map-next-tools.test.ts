@@ -2,7 +2,7 @@
 import type { Geometry } from 'geojson'
 import { describe, expect, it } from 'vitest'
 import type { GridSpec } from '../../src/core/map/grid'
-import { DRAW_MODES, DRAW_TYPES, canFinish, cleanTypeName, defaultName, defaultStyle, kindOfGeometry, layerOfType, snapDraw, swatches, toGeometry, typePrefix, usedCustomTypes } from '../../src/ui/map-next/tool-draw'
+import { DRAW_MODES, DRAW_TYPES, canFinish, cleanTypeName, defaultName, defaultStyle, kindOfGeometry, layerOfType, setsOf, snapDraw, swatches, toGeometry, typePrefix, typesOf, usedCustomTypes } from '../../src/ui/map-next/tool-draw'
 import { areaLook, lineLook, pointLook, pointScale } from '../../src/ui/map-next/vector'
 import { drawItems, readFeatureStyle } from '../../src/core/map/layers'
 import { hitFeature, nearestVertex, pxShape, shifted, vertexList, withVertex } from '../../src/ui/map-next/tool-select'
@@ -254,6 +254,18 @@ describe('T2 自由要素类型与外观（设计 c22835b4）', () => {
     expect(usedCustomTypes('point', found)).toEqual(['酒馆', '陷阱'])
     expect(usedCustomTypes('line', found)).toEqual(['国界'])
     expect(usedCustomTypes('area', found)).toEqual([])
+  })
+  it('类型分集：战术集按几何给，点没有；下拉里只列有东西的集', () => {
+    expect(setsOf('point')).toEqual(['common', 'custom'])
+    expect(setsOf('area')).toEqual(['common', 'tactic', 'custom'])
+    expect(typesOf('area', 'tactic', []).map((t) => [t.name, t.layer, !!t.difficult])).toEqual([['困难地形', 'custom', true]])
+    expect(typesOf('line', 'common', ['国界']).map((t) => t.name)).toEqual(['道路', '河流', '边界', '通道'])
+    expect(typesOf('line', 'custom', ['国界', '门']).map((t) => [t.name, t.layer])).toEqual([['国界', 'custom'], ['门', 'custom']])
+  })
+  it('自定类型从整个战役读；勾了困难地形、又叫“困难地形”的面是战术的，不算自定', () => {
+    const found = [{ kind: 'area' as const, category: '困难地形', difficult: true }, { kind: 'area' as const, category: '沼泽', difficult: true }, { kind: 'line' as const, category: '困难地形' }, { kind: 'area' as const, category: '帮派领地' }]
+    expect(usedCustomTypes('area', found)).toEqual(['沼泽', '帮派领地'])
+    expect(usedCustomTypes('line', found)).toEqual(['困难地形'])
   })
   it('几何 → 点 / 线 / 面', () => {
     expect(kindOfGeometry({ type: 'Point', coordinates: [0, 0] })).toBe('point')

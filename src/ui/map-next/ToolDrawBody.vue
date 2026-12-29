@@ -7,7 +7,9 @@ import Icon from '../kit/Icon.vue'
 import ToolSnap from './ToolSnap.vue'
 import ToolColors from './ToolColors.vue'
 import PointSize from './ToolPointSize.vue'
-import { TYPE_NAME_MAX, swatches } from './tool-draw'
+import { TYPE_NAME_MAX, TYPE_SETS, setsOf, swatches, type TypeSet } from './tool-draw'
+import SelectField from '../kit/SelectField.vue'
+import { DRAWN_COST } from '../../core/map/move-cost'
 import { STROKE_PX } from './vector'
 import { useMapTools } from './tools'
 import PointIconImg from '../assets/PointIconImg.vue'
@@ -55,7 +57,11 @@ const lookIcon = (): void => { if (!tools.usePenIcon()) pickPen() }
 const pickPen = (): void => iconActions.choosePen((ic) => tools.setPenIcon(ic))
 const kind = computed(() => tools.benchKind)
 const sel = computed(() => (tools.dMode === 'select' ? tools.selInfo : null))
-const names = computed(() => (kind.value ? tools.typeNames(kind.value) : []))
+const names = computed(() => (kind.value ? tools.setTypes(kind.value).map((t) => t.name) : []))
+const set = computed<TypeSet>(() => (kind.value ? tools.dSet[kind.value] : 'common'))
+const setOptions = computed(() => (kind.value ? setsOf(kind.value).map((s) => ({ value: s, label: TYPE_SETS[s].label })) : []))
+const pickSet = (v?: string): void => { if (kind.value && v) tools.setTypeSet(kind.value, v as TypeSet) }
+const difficult = computed(() => !!kind.value && tools.setTypes(kind.value).some((t) => t.difficult && t.name === typeName.value))
 const typeName = computed(() => (kind.value ? tools.dType[kind.value] : ''))
 const style = computed<FeatureStyle>(() => (sel.value ? sel.value.style : kind.value ? tools.dStyle[kind.value] : {}))
 /** 当前生效的颜色：选中的导入要素没写外观时就是它所在图层的颜色。 */
@@ -145,8 +151,9 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
   <!-- 画笔态（点 / 线 / 面）：第 1 行 类型 + 吸附，第 2 行 颜色（点再加大小），第 3 行 线宽线型 / 填充边线 -->
   <template v-else-if="!sel">
     <div v-if="kind" class="mn-bench__row" data-testid="map-bench-typerow">
-      <b>要素类型</b>
-      <span class="mn-seg mn-seg--wrap" role="group" aria-label="要素类型" data-testid="map-bench-types"><button v-for="n in names" :key="n" class="mn-seg__b" :class="{ 'is-on': typeName === n }" type="button" :aria-pressed="typeName === n" :data-testid="`map-bench-type-${n}`" @click="pickType(n)">{{ n }}</button><button v-if="!open" class="mn-seg__b mn-seg__b--add" type="button" data-testid="map-bench-custom-open" @click="tools.openCustom()">＋ 自定义…</button></span>
+      <b>类型</b>
+      <SelectField :model-value="set" :options="setOptions" label="类型集" data-testid="map-bench-typeset" @update:model-value="pickSet" />
+      <span class="mn-seg mn-seg--wrap" role="group" aria-label="要素类型" data-testid="map-bench-types"><button v-for="n in names" :key="n" class="mn-seg__b" :class="{ 'is-on': typeName === n }" type="button" :aria-pressed="typeName === n" :data-testid="`map-bench-type-${n}`" @click="pickType(n)">{{ n }}</button><button v-if="!open && set !== 'tactic'" class="mn-seg__b mn-seg__b--add" type="button" data-testid="map-bench-custom-open" @click="tools.openCustom()">{{ set === 'custom' ? '＋ 新建…' : '＋ 自定义…' }}</button></span>
       <span v-if="open" class="mn-bench__custom" data-testid="map-bench-custom">
         <input ref="input" v-model="draft" class="trpg-input mn-bench__custom-in" type="text" :maxlength="TYPE_NAME_MAX" placeholder="类型名（最多 16 字）" aria-label="自定义要素类型名" data-testid="map-bench-custom-input" autocomplete="off" @keydown.enter.prevent.stop="commit()" @keydown.esc.prevent.stop="tools.closeCustom()" />
         <button class="mn-iconbtn" type="button" aria-label="确定" title="确定 (Enter)" data-testid="map-bench-custom-ok" @click="commit()"><Icon name="check" :size="14" /></button>
@@ -177,6 +184,7 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
       <div class="mn-bench__row" data-testid="map-bench-look">
         <b>颜色</b>
         <ToolColors :palette="palette" :color="color" @pick="pick" />
+        <span v-if="difficult" class="mn-bench__hint" data-testid="map-bench-difficult">战术移动步数 ×{{ DRAWN_COST }}</span>
         <template v-if="kind === 'point'"><b class="mn-bench__sub">大小</b><PointSize :value="effective('pointSize', 'sm')" @pick="pick" /></template>
       </div>
       <div v-if="kind === 'line'" class="mn-bench__row" data-testid="map-bench-linelook">

@@ -22,7 +22,8 @@ import { useToastStore } from '../../stores/toast'
 import { setToolPrefs, toolPrefs } from './local-prefs'
 import { DROP_GRID, DROP_STROKE, SNAP_NEED_GRID, TOOL_DATA_DRAW, TOOL_DATA_GRID, TOOL_NO_BASE, TOOL_RO_DRAW, TOOL_RO_GRID, TOOL_UNSUPPORTED, deletedText } from './texts'
 import { withoutVertex } from './tool-select'
-import { DRAW_TYPES, canFinish, cleanTypeName, defaultName, defaultStyle, kindOfGeometry, layerOfType, nearStart, snapDraw, toGeometry, typePrefix, usedCustomTypes, type DrawKind, type DrawMode } from './tool-draw'
+import { DRAW_TYPES, setsOf, typesOf, canFinish, cleanTypeName, defaultName, defaultStyle, kindOfGeometry, layerOfType, nearStart, snapDraw, toGeometry, typePrefix, usedCustomTypes, type DrawKind, type DrawMode, type PickedType, type TypeSet } from './tool-draw'
+import { DRAWN_KEY } from '../../core/map/move-cost'
 import { followColor } from '../../core/map/layer-draw'
 import { colorMap, PALETTE } from './vector'
 import type { View } from './tool-calibrate'
@@ -162,7 +163,13 @@ export const useMapTools = defineStore('map-tools', () => {
   const born = ref<string | null>(null)
   /** 正在图上拖着的那一个现在的形状：右栏的位置跟着它变；松手清掉。 */
   const dragging = shallowRef<{ key: string; geometry: Geometry } | null>(null)
-  const dType = reactive<Record<DrawKind, string>>({ point: DRAW_TYPES.point[0]!.name, line: DRAW_TYPES.line[0]!.name, area: DRAW_TYPES.area[0]!.name })
+  const dSet = reactive<Record<DrawKind, TypeSet>>({ point: 'common', line: 'common', area: 'common' })
+  /** 每种几何、每一集各记各的上次选的类型。 */
+  const dPick = reactive<Record<DrawKind, Partial<Record<TypeSet, string>>>>({ point: {}, line: {}, area: {} })
+  /** 现在这一集里能选的类型、选中的那个（自定集还空着 = null，不能落笔）。 */
+  const setTypes = (kind: DrawKind): readonly PickedType[] => typesOf(kind, dSet[kind], customTypes(kind))
+  const picked = (kind: DrawKind): PickedType | null => { const l = setTypes(kind); return l.find((t) => t.name === dPick[kind][dSet[kind]]) ?? l[0] ?? null }
+  const dType = reactive({ point: computed(() => picked('point')?.name ?? ''), line: computed(() => picked('line')?.name ?? ''), area: computed(() => picked('area')?.name ?? '') })
   /** 每种几何当前选的外观；落笔时整份写进要素的 _style，所见即所得。 */
   const dStyle = reactive<Record<DrawKind, FeatureStyle>>({ point: defaultStyle('point'), line: defaultStyle('line'), area: defaultStyle('area') })
   /**
@@ -203,11 +210,9 @@ export const useMapTools = defineStore('map-tools', () => {
   const hoverPointKey = ref<string | null>(null)
   const snapOn = computed(() => snapPref.value && snapAvail.value)
   const strokeN = computed(() => (active.value === 'draw' && dMode.value !== 'select' && dMode.value !== 'tile' && dKind.value !== 'point' ? dPts.value.length : 0))
-  /** 本图手画图层里已有的要素（几何 + 类型名）：自建类型药丸的来源。 */
+  /** 全战役手画图层里已有的要素（几何 + 类型名）：自建类型药丸的来源。 */
   const drawnFound = computed(() => {
-    const s = map.current
-    if (!s) return []
-    return map.allLayers.filter((l) => l.scene === s._id && l.origin?.type === 'drawn').flatMap((l) => l.features.map((f) => ({ kind: kindOfGeometry(f.geometry), category: featureCategory(l, f) })))
+    return map.allLayers.filter((l) => l.origin?.type === 'drawn').flatMap((l) => l.features.map((f) => ({ kind: kindOfGeometry(f.geometry), category: featureCategory(l, f), difficult: f.properties[DRAWN_KEY] === true })))
   })
   /** 某种几何的自建类型药丸：数据里用过的在前，这次刚建还没画的在后。 */
   const customTypes = (kind: DrawKind): string[] => {
@@ -231,7 +236,12 @@ export const useMapTools = defineStore('map-tools', () => {
     dMode.value = m
     if (m !== 'select' && m !== 'tile') dKind.value = m
   }
-  const setType = (kind: DrawKind, name: string): void => { if (typeNames(kind).includes(name)) dType[kind] = name }
+  /** 切到这个名字所在的那一集再选它（现在这一集里有就不换集）。 */
+  function setType(kind: DrawKind, name: string): void {
+    const set = [dSet[kind], ...setsOf(kind)].find((x) => typesOf(kind, x, customTypes(kind)).some((t) => t.name === name))
+    if (set) { dSet[kind] = set; dPick[kind][set] = name }
+  }
+  const setTypeSet = (kind: DrawKind, set: TypeSet): void => { dSet[kind] = set; customOpen.value = false }
   const setStyle = (kind: DrawKind, patch: Partial<FeatureStyle>): void => { Object.assign(dStyle[kind], patch) }
   const openCustom = (): void => { customOpen.value = true }
   const closeCustom = (): void => { customOpen.value = false }
@@ -243,7 +253,13 @@ export const useMapTools = defineStore('map-tools', () => {
     customOpen.value = false
     return name
   }
-  function addDrawType(raw: string): void { const n = createType(dKind.value, raw); if (n) dType[dKind.value] = n }
+  /** 画笔里新建：和常用或已有的自定同名 = 直接用那一个。 */
+  function addDrawType(raw: string): void {
+    const n = createType(dKind.value, raw)
+    if (!n) return
+    const kind = dKind.value, set: TypeSet = DRAW_TYPES[kind].some((t) => t.name === n) ? 'common' : 'custom'
+    dSet[kind] = set; dPick[kind][set] = n
+  }
   function namesIn(cat: LayerKind): string[] {
     const s = map.current, lv = map.level
     if (!s) return []
@@ -257,6 +273,7 @@ export const useMapTools = defineStore('map-tools', () => {
   /** 落点 / 落笔：raw = 场景像素；toFirst = 起点到指针的屏幕距离（面闭合环判断）；alt = 临时自由落点。 */
   function drawClick(raw: Pt, o: { alt: boolean; touch: boolean; toFirst: number | null }): void {
     if (dMode.value === 'select' || dMode.value === 'tile') return
+    if (!picked(dKind.value)) { toast.push('info', '先新建一个类型，再画'); return } // 自定这一集还空着
     const p = snapped(raw, o.alt)
     if (dKind.value === 'point') { finished(write('point', [p])); return }
     if (dKind.value === 'area' && dPts.value.length >= 3 && o.toFirst !== null && nearStart(o.toFirst, o.touch)) { finishStroke(); return }
@@ -267,9 +284,11 @@ export const useMapTools = defineStore('map-tools', () => {
   const styleOf = (kind: DrawKind): FeatureStyle => { const st = JSON.parse(JSON.stringify(dStyle[kind])) as FeatureStyle; if (!st.icon) delete st.icon; return st } // 纯数据副本（响应式代理不能 structuredClone）
   /** 落盘：默认名「新{类型名} N」，类型名与外观一起写进去；落完自动选中（右栏详情 M4 接通），画布上不弹任何东西。 */
   function write(kind: DrawKind, pts: Pt[]): string | null {
-    const type = dType[kind], cat = layerOfType(kind, type)
+    const t = picked(kind)
+    if (!t) { toast.push('info', '先新建一个类型，再画'); return null }
+    const type = t.name, cat = t.layer
     try {
-      const key = map.drawFeature(cat, toGeometry(kind, pts), { name: defaultName(typePrefix(type), namesIn(cat)), category: type, [FEATURE_STYLE_KEY]: styleOf(kind) })
+      const key = map.drawFeature(cat, toGeometry(kind, pts), { name: defaultName(typePrefix(type), namesIn(cat)), category: type, [FEATURE_STYLE_KEY]: styleOf(kind), ...(t.difficult ? { [DRAWN_KEY]: true } : {}) })
       map.select(cat, key)
       return key
     } catch (e) { toast.push('error', `没能保存：${e instanceof Error ? e.message : String(e)}`); return null }
@@ -670,7 +689,7 @@ export const useMapTools = defineStore('map-tools', () => {
   return {
     env, setEnv, bridge, registerBridge, availability, sets, activeSet, visibleTools, chooseSet, active, spaceDown, viewTick, benchFolded, benchOpen, toggleBench, partyLocked,
     mPts, mDone, hover, mLive, mText, mSnap, mSnapEff, mPending, mSegs, canMeasureUndo, canMeasureRedo, setMeasureSnap, clearMeasure, measureHover, measureClick, measureBegin, measureDragEnd, measureUndo, measureRedo, finishMeasure,
-    dMode, dKind, born, dragging, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, setType, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, setSelStyle, snapOn, snapAvail, snapFor, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
+    dMode, dKind, born, dragging, hoverPointKey, pickExistingPoint, benchKind, dType, dStyle, customOpen, drawnFound, customTypes, typeNames, dSet, setTypes, setType, setTypeSet, setStyle, penLook, penRecent, penFollow, setPenIcon, usePenIcon, openCustom, closeCustom, addDrawType, setSelStyle, snapOn, snapAvail, snapFor, snapHit, dPts, strokeN, toggleSnap, setSnap, setDrawMode, drawClick, finishStroke, cancelStroke, popPoint, undoStep, redoStep, canUndo, canRedo, snapped,
     sel, selVertex, boxMode, addMode, deleteMulti, editObject, editTile, duplicateFeatures, deleteVertex, selInfo, selectTile, selectFeature, selFrame, commitReshape, restoreSelected, deleteSelected, deleteFeature, placing,
     grid: gt, calib: gt.calib, calibText: gt.calibText, hexText: gt.hexText, calibErrors: gt.errors, calibTouched: gt.touched, canApply: gt.canApply, preview: gt.preview, previewStyle: gt.previewStyle, lineColorId: gt.lineColorId, moreOpen: gt.moreOpen, img: gt.img, filenameGrid: gt.filenameGrid, gridShown: gt.gridShown, setGridShown: gt.setGridShown, setCalibField: gt.setCalibField, setCalib: gt.setCalib, dragAnchor: gt.dragAnchor, setLineColor: gt.setLineColor, cycleLineColor: gt.cycleLineColor, toggleMore: gt.toggleMore, resetCalib: gt.reset, applyFilenameGrid: gt.applyFilenameGrid, applyCalib: gt.apply,
     pendingKind, select, exit, forceExit, onKey, onKeyUp,

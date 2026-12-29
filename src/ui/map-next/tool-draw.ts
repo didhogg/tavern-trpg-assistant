@@ -25,6 +25,17 @@ export const DRAW_TYPES: Record<DrawKind, readonly DrawType[]> = {
   area: [{ name: '区块', layer: 'region' }, { name: '房间', layer: 'custom' }, { name: '地势', layer: 'terrain' }, { name: '势力', layer: 'custom' }],
 }
 export const CUSTOM_LAYER: Record<DrawKind, LayerKind> = { point: 'place', line: 'custom', area: 'custom' }
+/**
+ * 类型分三集（墙门并进画图 §3.3）：常用 = 上面的预设；战术 = 跑团规则认的；自定 = 本战役自己建的。
+ * 类型认“哪一集 + 名字”，自定的叫什么都只是普通要素。difficult = 画出来的面直接带“困难地形”勾选。
+ */
+export type TypeSet = 'common' | 'tactic' | 'custom'
+export const TYPE_SETS: Record<TypeSet, { label: string; hint: string }> = { common: { label: '常用', hint: '道路、河流、区块…' }, tactic: { label: '战术', hint: '困难地形…' }, custom: { label: '自定', hint: '本战役自建的类型' } }
+export interface PickedType extends DrawType { difficult?: boolean }
+const DIFFICULT = '困难地形'
+export const TACTIC_TYPES: Record<DrawKind, readonly PickedType[]> = { point: [], line: [], area: [{ name: DIFFICULT, layer: 'custom', difficult: true }] }
+export const setsOf = (kind: DrawKind): TypeSet[] => (['common', 'tactic', 'custom'] as const).filter((s) => s !== 'tactic' || TACTIC_TYPES[kind].length > 0)
+export const typesOf = (kind: DrawKind, set: TypeSet, customs: readonly string[]): readonly PickedType[] => (set === 'common' ? DRAW_TYPES[kind] : set === 'tactic' ? TACTIC_TYPES[kind] : customs.map((name) => ({ name, layer: CUSTOM_LAYER[kind] })))
 export const TYPE_NAME_MAX = 16
 /** 类型名落进哪层手画图层。 */
 export const layerOfType = (kind: DrawKind, name: string): LayerKind => DRAW_TYPES[kind].find((t) => t.name === name)?.layer ?? CUSTOM_LAYER[kind]
@@ -32,11 +43,11 @@ export const layerOfType = (kind: DrawKind, name: string): LayerKind => DRAW_TYP
 export function cleanTypeName(raw: string): string | null { const n = raw.trim(); return n && [...n].length <= TYPE_NAME_MAX ? n : null }
 /** 这条要素的几何是点 / 线 / 面。 */
 export const kindOfGeometry = (g: Geometry | null): DrawKind | null => (!g ? null : g.type === 'Point' || g.type === 'MultiPoint' ? 'point' : g.type === 'LineString' || g.type === 'MultiLineString' ? 'line' : g.type === 'Polygon' || g.type === 'MultiPolygon' ? 'area' : null)
-/** 本图已用过的自建类型（从手画图层里已有的类型名读，不另存一份清单）：该几何里、不是预设的类型名，按出现先后。 */
-export function usedCustomTypes(kind: DrawKind, found: ReadonlyArray<{ kind: DrawKind | null; category: string | null }>): string[] {
+/** 已用过的自建类型（整个战役的手画图层里读，不另存清单）：该几何里、不是预设的类型名，按出现先后；战术画的困难地形面不算。 */
+export function usedCustomTypes(kind: DrawKind, found: ReadonlyArray<{ kind: DrawKind | null; category: string | null; difficult?: boolean }>): string[] {
   const preset = new Set(DRAW_TYPES[kind].map((t) => t.name))
   const out: string[] = []
-  for (const f of found) if (f.kind === kind && f.category && !preset.has(f.category) && !out.includes(f.category)) out.push(f.category)
+  for (const f of found) if (f.kind === kind && f.category && !preset.has(f.category) && !(f.difficult && f.category === DIFFICULT) && !out.includes(f.category)) out.push(f.category)
   return out
 }
 /** 6 色板（羊皮纸协调色，同 vector.ts PALETTE）：点 / 面从朱红起，线从暖棕起（设计稿的顺序）。 */
