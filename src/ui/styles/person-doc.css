@@ -322,11 +322,17 @@
 .ps-misfiled > span { flex: 1 1 18rem; min-width: 0; }
 .dt-subgrp { border-top: var(--border) solid var(--line); background: var(--bg-sunk); padding: 3px 0; }
 .dt-subgrp__label { position: sticky; left: 0; display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--sp-3); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text2); white-space: nowrap; }
-.dt-subgroup-main { position: sticky; left: 0; width: calc(100cqw - 2px); box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2) 0 calc(var(--sp-1) + 1.25rem); min-height: 36px; }
-.dt-subgroup-main > b { font-weight: var(--fw-semibold); font-size: var(--fs-sm); }
-.dt-subgroup-main > small { color: var(--text3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-.dt-subgroup-main .dt-box { width: 24px; height: 24px; }
-.dt-subgroup-main .dt-pick { margin-left: auto; }
+/* 细分类小标题：一条细小的可折叠标题，箭头不带方框（方框只给容器），后面一条细线；左右滑时留在左边 */
+.dt-subgroup-main { position: sticky; left: 0; width: calc(100cqw - 2px); box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); background: var(--surface); }
+.dt-subgroup-fold { flex: 1 1 auto; min-width: 0; height: 26px; display: flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: var(--text2); font: inherit; font-size: var(--fs-xs); text-align: left; cursor: pointer; }
+.dt-subgroup-fold > svg { flex: none; transition: transform var(--dur-fast) var(--ease-std); }
+.dt-subgroup-fold[aria-expanded='true'] > svg { transform: rotate(90deg); }
+.dt-subgroup-fold > b { flex: none; font-weight: var(--fw-medium); }
+.dt-subgroup-fold > small { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; }
+.dt-subgroup-fold > i { flex: 1; height: 0; margin-left: 4px; border-top: var(--border) solid var(--line); }
+.dt-subgroup-main > .dt-pick { min-height: 0; height: 26px; margin-left: 16px; }
+.dt-subgroup-fold:hover { color: var(--primary-text); }
+@media (pointer: coarse) { .dt-subgroup-fold, .dt-subgroup-main > .dt-pick { height: 40px; } }
 .ps-roll-chip { border: var(--border) solid var(--line-ctrl); border-radius: var(--r-xs); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; padding: 2px var(--sp-2); cursor: pointer; max-width: 100%; }
 .ps-roll-chip:hover { border-color: var(--primary); color: var(--primary-text); background: var(--bg-hover); }
 .ps-roll-chip.ps-stack { display: inline-flex; flex-direction: column; align-items: center; padding: 1px var(--sp-2); line-height: 1.05; }

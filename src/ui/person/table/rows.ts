@@ -20,7 +20,7 @@ export interface DocSubGroup { key: string; label: string; rows: DocRow[]; /** �
 export interface DocGroup { key: string; label: string; type: string | null; slot: string | null; pips: Array<{ n: number; filled: boolean; label: string }>; usesSlots: boolean; rows: DocRow[]; dataset: any; /** 自定义分组（名字是玩家起的；可改名、删除、空着也留着）。 */ custom?: boolean
   /** 背包：这一组算好的栏与「混着几类」（useTable 在搜索 / 筛选前挂上）。 */
   columns?: import('./spec').ColKey[]; mixed?: boolean; columnsFromTree?: boolean
-  /** 背包按细分类：大类里嵌的一层细分类（容器不加这一层）。 */
+  /** 背包按类型、开着「显示细分类」：大类里嵌的一层细分类（容器不加这一层）。 */
   subgroups?: DocSubGroup[] }
 export interface ListControls { label: string; sorting: Array<{ key: string; label: string }>; grouping: Array<{ key: string; label: string }>; filters: Array<{ key: string; label: string }> }
 

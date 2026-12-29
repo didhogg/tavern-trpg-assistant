@@ -47,7 +47,15 @@ try {
     await delay(300)
     await id('ps-tab-bag').click(); await id('ps-bag').waitFor()
   }
+  const setSub = async on => {
+    await id('ps-bag-bar').getByRole('button', { name: '分组方式' }).click()
+    const x = page.getByRole('menuitemcheckbox', { name: '显示细分类' })
+    if ((await x.getAttribute('aria-checked') === 'true') !== on) await x.click(); else await page.keyboard.press('Escape')
+    await delay(350)
+  }
   const setGrouping = async label => {
+    if (label === '按细分类') { await setGrouping('按类型分组'); return setSub(true) }
+    if (label === '按类型不分细类') { await setGrouping('按类型分组'); return setSub(false) }
     await id('ps-bag-bar').getByRole('button', { name: '分组方式' }).click()
     await page.getByRole('menuitem', { name: label, exact: true }).click()
     await delay(350)
@@ -208,11 +216,12 @@ try {
 
   await run(1, async () => {
     // 默认窗口（960）states
-    for (const [label, expectLabel] of [['按类型分组', '武器'], ['按细分类', '装备'], ['按容器', '随身'], ['不分组', ''], ['自定义分组', '任务道具']]) {
+    for (const [label, expectLabel] of [['按类型不分细类', '武器'], ['按细分类', '装备'], ['按容器', '随身'], ['不分组', ''], ['自定义分组', '任务道具']]) {
       await setGrouping(label)
       const info = await checkInvariants(`默认/${label}`)
       if (expectLabel === '随身') assert.equal(info.groups[0].label, '随身', `默认/${label} 第一组应是随身`)
-      if (label === '按类型分组') {
+      if (label === '按类型不分细类') {
+        assert.ok(info.groups.every(g => !g.subgroups), '关了细分类就没有小标题')
         const weapon = info.groups.find(g => g.label === '武器'); assert.ok(weapon, JSON.stringify(info.groups))
         assert.ok(weapon.cols.includes('价格') && weapon.cols.includes('数量') && weapon.cols.includes('重量'), `武器栏：${weapon.cols}`)
         const equip = info.groups.find(g => g.label === '装备'); assert.ok(equip)
@@ -229,10 +238,38 @@ try {
         })
         assert.ok(subCount.find(g => g.label === '装备')?.subs >= 2, JSON.stringify(subCount))
         assert.equal(subCount.find(g => g.label === '容器')?.subs, 0, '容器这一类不加细分类层')
+        // 小标题：不带方框、比物品行矮、物品行不缩进、小字不重复；点一下收起再展开；选择模式一次选中这一小类
+        const side = await page.locator('[data-testid=ps-side]').isVisible().catch(() => false)
+        if (side) { await page.locator('.ps-side-toggle').click(); await delay(300) }
+        const line = await page.evaluate(() => {
+          const g = [...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('[data-testid=ps-bag-table] .dt-grp')].find(x => x.querySelector('.dt-fold b')?.textContent.trim() === '装备')
+          const sub = g.querySelector('.dt-subgroup-row'), row = g.querySelector('li[data-testid=ps-row]')
+          return { box: !!sub.querySelector('.dt-box'), indent: !!row.querySelector('.dt-indent'), subH: sub.offsetHeight, rowH: row.offsetHeight, label: sub.querySelector('b').textContent, small: row.querySelector('.dt-name > small')?.textContent ?? '' }
+        })
+        assert.equal(line.box, false); assert.equal(line.indent, false); assert.ok(line.subH < line.rowH * 0.7, JSON.stringify(line)); assert.ok(!line.small.includes(line.label), JSON.stringify(line))
         await scrollBagTo('装备')
         await shot('02-默认-按细分类两层')
+        await id('ps-bag-bar').getByRole('button', { name: '分组方式' }).scrollIntoViewIfNeeded(); await id('ps-bag-bar').getByRole('button', { name: '分组方式' }).click(); await delay(200); await shot('02c-分组菜单'); await page.keyboard.press('Escape'); await delay(150)
+        const equipGrp = page.locator('[data-testid=ps-bag-table] .dt-grp').filter({ has: page.locator('.dt-head b', { hasText: '装备' }) }).first()
+        const rowsBefore = await equipGrp.getByTestId('ps-row').count()
+        await equipGrp.getByTestId('ps-subgroup-fold').first().click(); await delay(200)
+        assert.ok(await equipGrp.getByTestId('ps-row').count() < rowsBefore, '收起小类后物品应收起来')
+        await id('ps-bag-select').click(); await delay(200)
+        await equipGrp.getByTestId('ps-subgroup-pick').last().click(); await delay(150)
+        assert.match(await id('sel-count').innerText(), /已选 1 件/)
+        await scrollBagTo('装备'); await shot('02b-收起一类和选择模式')
+        const al = await page.evaluate(() => {
+          const g = [...document.querySelector('#trpg-assistant-root').shadowRoot.querySelectorAll('[data-testid=ps-bag-table] .dt-grp')].find(x => x.querySelector('.dt-fold b')?.textContent.trim() === '装备')
+          const sub = [...g.querySelectorAll('.dt-subgroup-row')].at(-1), row = [...g.querySelectorAll('li[data-testid=ps-row]')].at(-1)
+          return { h: sub.offsetHeight, a: sub.querySelector('input').getBoundingClientRect().left, b: row.querySelector('.dt-pick input').getBoundingClientRect().left }
+        })
+        assert.ok(al.h < 32 && Math.abs(al.a - al.b) <= 2, `选择模式小标题：${JSON.stringify(al)}`)
+        await id('ps-bag-select').click(); await equipGrp.getByTestId('ps-subgroup-fold').first().click(); await delay(200)
+        assert.equal(await equipGrp.getByTestId('ps-row').count(), rowsBefore)
+        if (side) { await page.locator('.ps-side-toggle').click(); await delay(300) }
       }
       if (label === '按容器') {
+        await id('ps-bag-bar').getByRole('button', { name: '分组方式' }).click(); assert.equal(await page.getByRole('menuitemcheckbox', { name: '显示细分类' }).count(), 0, '别的分组没有这个开关'); assert.equal(await page.getByRole('menuitem', { name: '按细分类' }).count(), 0); await page.keyboard.press('Escape'); await delay(200)
         assert.ok(info.groups.some(g => g.label === '次元袋'), JSON.stringify(info.groups.map(g => g.label)))
         assert.ok(info.nameCaps > 0, '混合组里容器容量条应写在名字下面')
         await scrollBagTo('次元袋')
@@ -254,6 +291,7 @@ try {
     for (const label of ['按类型分组', '按细分类', '按容器', '不分组', '自定义分组']) {
       await setGrouping(label)
       const info = await checkInvariants(`手机390/${label}`)
+      if (label === '按细分类') { await scrollBagTo('装备'); await shot('05b-手机390-按细分类') }
       if (label === '按类型分组') {
         const sword = await rowBy(swordId).innerText()
         assert.match(sword, /祖传长剑 \+1/)

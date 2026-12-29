@@ -16,7 +16,7 @@ import { COLUMNS, DETAIL_ACTIVITIES, GROW_COL, ROW_ACTIONS, columnsFor, gridOf, 
 import { flatRows, floatPinned, pinsOf, reorderEdits, type DocGroup, type DocRow, type DocSubGroup } from './rows'
 import { foldAll, isGroupFolded, isSubFolded, revealMatches as revealFoldMatches, subFoldKey, toggleFold, type FoldState } from './bag-fold'
 import { canOpenLibrary, isContainer, isUnidentified } from './bag-rules'
-import { bagIcon, bagIconTitle } from './bag-display'
+import { bagIcon, bagIconTitle, subtitleUnder } from './bag-display'
 import { containerCoinRows } from './bag-container'
 import { useItemMenu } from './item-menu'
 import { hasCard, kindPhrase } from '../item-card-spec'
@@ -307,7 +307,7 @@ const entriesOf = (g: DocGroup): Entry[] => {
       out.push({ kind: 'sub', key: `sub:${sk}`, sub, collapsed, ids: flatRows(sub.rows).map((r) => r.id) })
       if (!collapsed) {
         const scope = `${g.key}::${sub.key}`
-        walk(sub.rows, 0, 1, scope, null)
+        walk(sub.rows.map((r) => ({ ...r, subtitle: subtitleUnder(r.subtitle, sub.label) })), 0, 0, scope, null) // 不缩进：和「按类型」同一个位置
       }
     }
   } else {
@@ -379,11 +379,10 @@ function concealedDescription(r: DocRow): string {
       <ul v-if="!isGroupFolded(fold, grp.key)" class="dt-rows">
         <template v-for="e in entriesOf(grp)" :key="e.key">
         <template v-if="e.kind === 'sub'">
-        <li class="dt-subgrp dt-subgroup-row" data-testid="ps-subgroup" :data-collapsed="e.collapsed || undefined">
+        <li class="dt-subgroup-row" data-testid="ps-subgroup" :data-collapsed="e.collapsed || undefined">
           <div class="dt-subgroup-main">
-            <button class="dt-box" type="button" :aria-expanded="!e.collapsed" :aria-label="`${e.collapsed ? '展开' : '收起'}${e.sub.label}`" data-testid="ps-subgroup-fold" @click="toggleSub(subFoldKey(grp.key, e.sub.key))"><Icon name="caret-right" :size="12" /></button>
-            <b>{{ e.sub.label }}</b><small>{{ e.sub.rows.length }}</small>
-            <label v-if="selecting" class="dt-pick dt-pick--group" :title="`全选${e.sub.label}`"><input type="checkbox" :checked="allPicked(e.ids)" :disabled="!e.ids.length" :aria-label="`全选${e.sub.label}`" data-testid="ps-subgroup-pick" @change="emit('pickIds', e.ids)"></label>
+            <label v-if="selecting" class="dt-pick" :title="`全选${e.sub.label}`"><input type="checkbox" :checked="allPicked(e.ids)" :disabled="!e.ids.length" :aria-label="`全选${e.sub.label}`" data-testid="ps-subgroup-pick" @change="emit('pickIds', e.ids)"></label>
+            <button class="dt-subgroup-fold" type="button" :aria-expanded="!e.collapsed" :aria-label="`${e.collapsed ? '展开' : '收起'}${e.sub.label}`" data-testid="ps-subgroup-fold" @click="toggleSub(subFoldKey(grp.key, e.sub.key))"><Icon name="caret-right" :size="10" /><b>{{ e.sub.label }}</b><small>{{ e.sub.rows.length }}</small><i aria-hidden="true" /></button>
           </div>
         </li>
         </template>

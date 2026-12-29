@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bagIcon, bagIconTitle } from '../../src/ui/person/table/bag-display'
+import { bagIcon, bagIconTitle, subtitleUnder } from '../../src/ui/person/table/bag-display'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方物品数据没有类型声明 */
 const item = (type: string, system: any = {}, extra: any = {}) => ({
@@ -25,5 +25,15 @@ describe('物品小图标', () => {
     expect(bagIcon(item('equipment', { ...ring, identified: false }))).toBe('package')
     expect(bagIconTitle(item('equipment', { ...ring, identified: false }))).toBe('物品')
     expect(bagIconTitle(item('equipment', ring))).toBe('戒指')
+  })
+})
+
+describe('细分类小标题下的小字', () => {
+  it('去掉重复的细分类，其余原样留着；只是开头像的不动', () => {
+    expect(subtitleUnder('戒指', '戒指')).toBe('')
+    expect(subtitleUnder('戒指 • 动作', '戒指')).toBe('动作')
+    expect(subtitleUnder('军用近战 · 动作', '军用近战')).toBe('动作')
+    expect(subtitleUnder('戒指盒', '戒指')).toBe('戒指盒')
+    expect(subtitleUnder('动作', '其他')).toBe('动作')
   })
 })

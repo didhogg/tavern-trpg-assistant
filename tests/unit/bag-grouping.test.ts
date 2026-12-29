@@ -79,8 +79,8 @@ describe('按细分类两层', () => {
     expect(loot.subgroups).toHaveLength(1)
     expect(loot.subgroups![0]!.label).toBe('宝石')
     const weapon = sub.find((g) => g.type === 'weapon')!
-    expect(weapon.subgroups).toHaveLength(1)
-    expect(weapon.subgroups![0]!.rows.map((r) => r.id)).toEqual(['w1'])
+    expect(weapon.subgroups).toBeUndefined() // 整类都没有细分类：不写孤零零的「其他」，东西一件不少
+    expect(weapon.rows.map((r) => r.id)).toEqual(['w1'])
   })
 
   it('收起、展开、筛选展开：大类和细分类各自能收，全部展开/收起两层一起', () => {
@@ -191,18 +191,18 @@ describe('按容器分组', () => {
 })
 
 describe('分组选项与本机记忆', () => {
-  it('五种分组顺序：按类型、按细分类、按容器、不分组、自定义分组', () => {
+  it('四种分组顺序：按类型、按容器、不分组、自定义分组', () => {
     const opts = bagGroupingOptions({ label: '搜', sorting: [], grouping: [{ key: 'type', label: '按类型分组' }, { key: 'contents', label: '不分组' }], filters: [] })
-    expect(opts.map((o) => o.key)).toEqual(['type', 'subtype', 'container', 'contents', 'custom'])
-    expect(opts.map((o) => o.label)).toEqual(['按类型分组', '按细分类', '按容器', '不分组', '自定义分组'])
+    expect(opts.map((o) => o.key)).toEqual(['type', 'container', 'contents', 'custom'])
+    expect(opts.map((o) => o.label)).toEqual(['按类型分组', '按容器', '不分组', '自定义分组'])
   })
 
-  it('选过的分组和排序记在本机，不进存档', () => {
+  it('选过的分组、排序和「显示细分类」记在本机，不进存档；细分类默认开', () => {
     const data = new Map<string, string>()
     const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v) }, removeItem: (k: string) => { data.delete(k) } } as Storage
-    expect(readBagPrefs(storage)).toEqual({ grouping: '', sort: '' })
-    writeBagPrefs({ grouping: 'subtype', sort: 'a' }, storage)
-    expect(readBagPrefs(storage)).toEqual({ grouping: 'subtype', sort: 'a' })
+    expect(readBagPrefs(storage)).toEqual({ grouping: '', sort: '', subtypes: true })
+    writeBagPrefs({ grouping: 'container', sort: 'a', subtypes: false }, storage)
+    expect(readBagPrefs(storage)).toEqual({ grouping: 'container', sort: 'a', subtypes: false })
     expect([...data.keys()]).toEqual(['trpg-assistant:bag-prefs'])
   })
 })

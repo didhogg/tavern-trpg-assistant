@@ -20,10 +20,12 @@ export function useTable(part: string) {
   const person = usePersonStore()
   const modal = useModalStore()
   const batch = useBatch()
-  const saved = part === 'inventory' ? readBagPrefs() : { grouping: '', sort: '' }
+  const saved = part === 'inventory' ? readBagPrefs() : { grouping: '', sort: '', subtypes: false }
   const query = ref('')
   const sort = ref(saved.sort)
   const grouping = ref(saved.grouping)
+  /** 背包「按类型」时大类下面要不要再分细分类（分组菜单底下的开关，默认开）。 */
+  const subtypes = ref(saved.subtypes)
   const expand = ref<boolean | null>(null)
   const filters = ref<string[]>([])
   const bagFilters = ref<BagFilters>({ ...DEFAULT_BAG_FILTERS })
@@ -57,7 +59,7 @@ export function useTable(part: string) {
     if (grouping.value && !c.grouping.some((o) => o.key === grouping.value)) grouping.value = ''
     if (sort.value && !c.sorting.some((o) => o.key === sort.value)) sort.value = ''
   })
-  watch([grouping, sort], ([g, s]) => { if (part === 'inventory') writeBagPrefs({ grouping: g, sort: s }) })
+  watch([grouping, sort, subtypes], ([g, s, sub]) => { if (part === 'inventory') writeBagPrefs({ grouping: g, sort: s, subtypes: sub }) })
   /** 现在生效的排序方式（工具条没选 = 官方列表的第一个）。 */
   const sortKey = computed(() => sort.value || controls.value?.sorting[0]?.key || '')
   const groupingKey = computed(() => {
@@ -73,7 +75,7 @@ export function useTable(part: string) {
         // 自定义分组：先取官方「不分组」的那一组（全部东西），再按分组名拆开
         const flat = listControls(person.sheet, part)?.grouping.find((o) => o.key !== 'type')?.key ?? undefined
         g = customGroups(docGroups(person.sheet, part, flat), sectionNamesOf(person.sheet))
-      } else if (key === 'subtype') {
+      } else if (key === 'type' && subtypes.value) {
         g = subtypeOfGroups(withSections(inventoryTypeGroups(person.sheet)))
       } else if (key === 'container') {
         g = withSections(inventoryContainerGroups(person.sheet))
@@ -118,5 +120,5 @@ export function useTable(part: string) {
   function pickGroup(g: DocGroup): void { selected.value = toggleSelected(selected.value, ids(g)) }
   function pickIds(rows: string[]): void { selected.value = toggleSelected(selected.value, rows) }
   function stopSelecting(): void { selecting.value = false; selected.value = new Set() }
-  return { query, sort, sortKey, grouping, expand, filters, bagFilters, bagOptions, rarityNames, hasActiveFilters, clearFilters, controls, groups, total, section, create, sectionName, sectionRemove, selecting, selected, pick, pickGroup, pickIds, groupAll, stopSelecting }
+  return { query, sort, sortKey, grouping, groupingKey, subtypes, expand, filters, bagFilters, bagOptions, rarityNames, hasActiveFilters, clearFilters, controls, groups, total, section, create, sectionName, sectionRemove, selecting, selected, pick, pickGroup, pickIds, groupAll, stopSelecting }
 }

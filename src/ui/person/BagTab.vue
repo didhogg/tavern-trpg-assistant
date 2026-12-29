@@ -134,7 +134,7 @@ function onWithdraw(row: DocRow): void {
         </button>
       </div>
     </div>
-    <TableBar v-model:query="t.query.value" v-model:sort="t.sort.value" v-model:grouping="t.grouping.value" v-model:expand="t.expand.value" v-model:filters="t.filters.value" v-model:selecting="t.selecting.value" selectable :controls="t.controls.value" :filters-ui="false" placeholder="搜物品" testid="ps-bag">
+    <TableBar v-model:query="t.query.value" v-model:sort="t.sort.value" v-model:grouping="t.grouping.value" v-model:expand="t.expand.value" v-model:filters="t.filters.value" v-model:selecting="t.selecting.value" selectable :controls="t.controls.value" :filters-ui="false" :grouping-extra="t.groupingKey.value === 'type' ? [{ key: 'show-subtypes', label: '显示细分类', checked: t.subtypes.value, sep: true }] : []" @grouping-extra="t.subtypes.value = !t.subtypes.value" placeholder="搜物品" testid="ps-bag">
       <template #actions>
         <button class="trpg-btn trpg-btn--small ps-new-item" type="button" :disabled="ro" data-testid="ps-new-item" @click="openNewItem('loot', afterCustomAdd)"><Icon name="plus" :size="14" />自定义物品</button>
         <button class="trpg-btn trpg-btn--primary trpg-btn--small ps-bag-add" type="button" :disabled="ro" data-testid="ps-bag-add" @click="openPick('items')"><Icon name="plus" :size="14" />从库添加</button>

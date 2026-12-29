@@ -35,3 +35,11 @@ export function bagIconTitle(item: any): string {
   const raw = String(itemSystem(item).type?.value ?? '').trim()
   return raw ? String(itemSystem(item).type?.label || raw) : (KIND_LABELS[itemKind(item)] ?? '物品')
 }
+
+/** 细分类小标题下面的行：名字下的小字不再重复写这个细分类，只留其余的（「戒指 • 动作」→「动作」）。 */
+export function subtitleUnder(subtitle: string, label: string): string {
+  if (subtitle.trim() === label) return ''
+  if (!label || !subtitle.startsWith(label)) return subtitle
+  const rest = subtitle.slice(label.length)
+  return /^\s*[•·]/.test(rest) ? rest.replace(/^\s*[•·]\s*/, '') : subtitle
+}

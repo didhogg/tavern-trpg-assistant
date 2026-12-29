@@ -6,12 +6,11 @@ import { itemSubtypeLabel, itemSubtypeKey, itemSystem, isContainer } from './bag
 
 export const BAG_GROUPING_KEYS = { type: 'type', subtype: 'subtype', container: 'container', custom: 'custom' } as const
 
-/** 工具条的五种分组：按类型、按细分类、按容器、不分组、自定义分组。 */
+/** 工具条的四种分组：按类型、按容器、不分组、自定义分组。细分类是「按类型」里的一层，用菜单底下的「显示细分类」开关。 */
 export function bagGroupingOptions(lc: ListControls | null): Array<{ key: string; label: string }> {
   const flat = lc?.grouping.find((o) => o.key !== 'type')
   return [
     { key: 'type', label: '按类型分组' },
-    { key: 'subtype', label: '按细分类' },
     { key: 'container', label: '按容器' },
     { key: flat?.key ?? 'contents', label: '不分组' },
     { key: 'custom', label: '自定义分组' },
@@ -41,6 +40,7 @@ export function subtypeOfGroups(groups: DocGroup[]): DocGroup[] {
     const otherKey = `${g.type}:__other__`
     if (byKey.has(otherKey)) order.push(otherKey)
     const subgroups = order.map((k) => byKey.get(k)!)
+    if (subgroups.every((s) => s.other)) return g // 整类都没有细分类：不写一条孤零零的「其他」
     return { ...g, subgroups, rows: subgroups.flatMap((s) => s.rows) }
   })
 }
