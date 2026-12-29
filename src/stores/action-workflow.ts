@@ -21,6 +21,18 @@ import {
 } from './action-workflow-helpers'
 import * as R from './action-workflow-recipe'
 
+/** 第一步的用法选择单（准备结果给出的默认值 + 玩家改的）：清单里有 cause.resources 这类项时照实交数组（空数组也交），官方才知道玩家取消勾选。 */
+export function usageOf(p: WorkflowPrepareResult, o: WorkflowUsageOverrides): WorkflowUsageOverrides {
+  const u = p.usage
+  return {
+    ...o, activityId: p.selected.id, spellSlot: u.spellSlot ?? undefined, scalingValue: u.scalingValue, consumeAction: u.consumeAction,
+    consumeSpellSlot: u.consumeSpellSlot, consumeResources: u.consumeResources,
+    causeResources: p.resources.some((r) => r.keyPath === 'cause.resources') ? u.causeResources : undefined,
+    concentrationBegin: u.concentrationBegin, concentrationEnd: u.concentrationEnd, attackMode: u.attackMode || undefined, ammunition: u.ammunition || undefined,
+  }
+}
+const usageOfPrepare = usageOf
+
 export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
   const app = useAppStore()
   const campaign = useCampaignStore()
@@ -196,12 +208,7 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
 
   /** 第一步的用法选择单（准备结果给出的默认值 + 玩家改的）。 */
   function usageOf(p: WorkflowPrepareResult, o: WorkflowUsageOverrides): WorkflowUsageOverrides {
-    const u = p.usage
-    return {
-      ...o, activityId: p.selected.id, spellSlot: u.spellSlot ?? undefined, scalingValue: u.scalingValue, consumeAction: u.consumeAction,
-      consumeSpellSlot: u.consumeSpellSlot, consumeResources: u.consumeResources, causeResources: u.causeResources.length ? u.causeResources : undefined,
-      concentrationBegin: u.concentrationBegin, concentrationEnd: u.concentrationEnd, attackMode: u.attackMode || undefined, ammunition: u.ammunition || undefined,
-    }
+    return usageOfPrepare(p, o)
   }
 
   async function refreshPrepare(nextOverrides?: WorkflowUsageOverrides): Promise<void> {

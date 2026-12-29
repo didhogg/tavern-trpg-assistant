@@ -153,13 +153,16 @@ export function createItemCommands(operate: Operate, actor: ActorGetter) {
       if (!scroll) throw Error('官方没有生成卷轴')
       const data = scroll.toObject ? scroll.toObject() : scroll
       if (name) { data.name = name; data.flags = { ...(data.flags ?? {}), 'tavern-trpg': { ...(data.flags?.['tavern-trpg'] ?? {}), named: true } } }
+      // 库里来的法术做成的卷轴带着作者编号：和复制一样，告诉作者导入器这是普通拖放。
+      if (data.flags?.plutonium?.hash) data.flags.plutonium.isStandardDragDrop = true
       const created = await a.createEmbeddedDocuments('Item', [data])
       return { created: created.map((i: any) => i.id), actor: actorState(a) }
     }, [actorId]),
 
     /** 复制一件物品（照 Tidy5e / 官方 item.clone(…, { save: true })）：新名字由界面给，记下“玩家起的名字”标记，显示出口就原样显示。 */
     duplicateItem: (actorId: string, itemId: string, name: string) => operate([], async () => {
-      const copy = await itemOf(actorId, itemId).clone({ name, 'flags.tavern-trpg.named': true }, { save: true })
+      const copy = await itemOf(actorId, itemId).clone({ name, 'flags.tavern-trpg.named': true, 'flags.plutonium.isStandardDragDrop': true }, { save: true })
+      if (!copy) throw Error('没能复制这件物品')
       return { created: copy?.id ?? null, actor: actorState(actor(actorId)) }
     }, [actorId]),
 
