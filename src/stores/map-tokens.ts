@@ -296,14 +296,14 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     return item && specs.value ? { size: specs.value.stats(item).size ?? 1, art: await entryArt(ref, item) } : null
   }
   /** 一条资料给棋子带什么：数值按规则体系登记的读，图是作者给的那张。拖到图上和给棋子套资料共用。 */
-  async function entryData(ref: EntryRef, label: string): Promise<{ stats: { hp?: number; ac?: number; speed?: string; moves?: Record<string, number>; size?: number }; art: string } | null> {
+  async function entryData(ref: EntryRef, label: string): Promise<{ stats: { hp?: number; ac?: number; speed?: string; moves?: Record<string, number>; size?: number; senses?: string[] }; art: string } | null> {
     const spec = specs.value
     if (!spec) return null
     let item: Row | null
     try { item = await entryItem(ref) } catch (e) { toast.error(`没读出「${label}」：${said(e)}`); return null }
     return { stats: item ? spec.stats(item) : {}, art: item ? await entryArt(ref, item) : '' }
   }
-  const runtimeOfEntry = (stats: { hp?: number; ac?: number; speed?: string; moves?: Record<string, number> }): TokenRuntime => ({ ...(stats.hp !== undefined ? { hp: { value: stats.hp, max: stats.hp } } : {}), ...(stats.ac !== undefined ? { ac: stats.ac } : {}), ...(stats.speed ? { speed: stats.speed } : {}), ...(stats.moves ? { moves: stats.moves } : {}) })
+  const runtimeOfEntry = (stats: { hp?: number; ac?: number; speed?: string; moves?: Record<string, number>; senses?: string[] }): TokenRuntime => ({ ...(stats.senses ? { senses: stats.senses } : {}), ...(stats.hp !== undefined ? { hp: { value: stats.hp, max: stats.hp } } : {}), ...(stats.ac !== undefined ? { ac: stats.ac } : {}), ...(stats.speed ? { speed: stats.speed } : {}), ...(stats.moves ? { moves: stats.moves } : {}) })
   /** 资料库直拖：每拖一次一枚，名字自动编号。 */
   async function placeEntry(ref: EntryRef, label: string, at: Point, snap = true, open = true): Promise<string | null> {
     const scene = map.current?._id, level = map.level?._id, spec = specs.value

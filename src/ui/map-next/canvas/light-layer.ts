@@ -2,6 +2,7 @@
 //   整个文件按需加载（带着 pixi.js）。画不出来时这层是透明或全白的，画面和没有光影时一样。
 import { autoDetectRenderer, Container, Graphics, Matrix, RendererType, Texture, Ticker, type Renderer, type WebGLRenderer } from 'pixi.js'
 import { hasTint, toEngineScene } from '../../../core/map/scene-lighting'
+import type { Sight } from '../../../core/map/vendor/atlas-lighting/app/vision/sight'
 import type { SceneLightingFacts } from '../../../core/map/scene-view'
 import { LIGHTING_QUALITY } from '../../../core/map/vendor/atlas-lighting/app/lighting/lightingQuality'
 import { LightingEngine } from '../../../core/map/vendor/atlas-lighting/app/pixi/lighting/engine/LightingEngine'
@@ -9,7 +10,7 @@ import type { LightQuality } from '../local-prefs'
 import { lightTint } from './light-tint'
 import { domLayer, Z, type Screen, type Stage } from './stage'
 
-export interface LightShow { facts: SceneLightingFacts; limited: boolean; flicker: boolean; /** 底图，只拿来算反光。 */ picture: HTMLImageElement | HTMLVideoElement | null }
+export interface LightShow { facts: SceneLightingFacts; /** 限知下算好的视野；null = 全知（或大比例图不看光）。 */ sight: Sight | null; flicker: boolean; /** 底图，只拿来算反光。 */ picture: HTMLImageElement | HTMLVideoElement | null }
 /** 只有火光在跳时多久看一次该不该画（毫秒）。火光最快每 33 毫秒跳一次。 */
 const FLICKER_CHECK = 16
 
@@ -97,8 +98,8 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
       if (notes.length) console.info('[trpg-assistant] 光影：', notes.join('；'))
       if (!shown.flicker) scene.lights = scene.lights.map((l) => ({ ...l, animation: 'none' as const }))
       floor.clear().rect(0, 0, scene.bounds.width, scene.bounds.height).fill(0xffffff)
-      engine.setMode(shown.limited ? 'player' : 'gm')
-      engine.update({ ...scene, albedo })
+      engine.setMode(shown.sight ? 'player' : 'gm')
+      engine.update({ ...scene, albedo, ...(shown.sight ? { sight: shown.sight } : {}) })
       tinted = hasTint(quality, scene.lights); stale = engine.building(); tintAt = performance.now(); tint.redraw(tinted)
     } catch (e) { fail(e) }
     render(); kick()

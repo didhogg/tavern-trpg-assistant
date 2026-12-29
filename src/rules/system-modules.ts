@@ -111,7 +111,7 @@ export interface SystemTokenSpec {
   facets: readonly TokenFacet[]
   sorts: readonly TokenSort[]
   entries: ReadonlyArray<{ prop: string; label: string; disposition: number }>
-  stats: (item: Record<string, unknown>) => { hp?: number; ac?: number; speed?: string; moves?: Record<string, number>; size?: number }
+  stats: (item: Record<string, unknown>) => { hp?: number; ac?: number; speed?: string; moves?: Record<string, number>; size?: number; senses?: string[] }
   /** 移动方式（P8-6B）：没登记 = 只量距离。 */
   movement?: MovementSpec
   /** 一组移动方式（方式键 → 数值）写成卡片上那一句；一个都没有 = 不写。 */
@@ -257,7 +257,7 @@ const DND5E_TOKENS: SystemTokenSpec = {
     // 原文里一种方式可能是数，也可能是 { number, condition }
     const moves = Object.fromEntries(Object.entries(speeds ?? {}).flatMap(([k, v]) => { const n = num(v) ?? num((v as { number?: unknown } | null)?.number); return n !== undefined && DND5E_MOVES.modes.some((m) => m.id === k) ? [[k, n] as const] : [] }))
     const size = DND5E_SPACE[String((Array.isArray(item.size) ? item.size[0] : item.size) ?? '')]
-    return { ...(hp !== undefined ? { hp } : {}), ...(ac !== undefined ? { ac } : {}), ...(speed ? { speed } : {}), ...(Object.keys(moves).length ? { moves } : {}), ...(size !== undefined ? { size } : {}) }
+    return { ...(letters(item.senses).length ? { senses: letters(item.senses) } : {}), ...(hp !== undefined ? { hp } : {}), ...(ac !== undefined ? { ac } : {}), ...(speed ? { speed } : {}), ...(Object.keys(moves).length ? { moves } : {}), ...(size !== undefined ? { size } : {}) }
   },
 }
 

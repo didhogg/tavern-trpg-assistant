@@ -12,6 +12,8 @@ export interface TokenRuntime {
   hp?: { value: number; max: number; temp?: number }; ac?: number; speed?: string
   /** 各移动方式的尺数（资料里读来的数）。 */
   moves?: Record<string, number>
+  /** 资料里读来的感官行（原文）。 */
+  senses?: string[]
   statuses?: string[]; statusLevels?: Record<string, number>; effects?: TokenEffect[]
 }
 export interface TokenAppearance {
@@ -24,7 +26,7 @@ export interface TokenAppearance {
   base?: { texture: Record<string, unknown> | null; appearance: TokenAppearance | null }
 }
 /** 锁定用官方的 token.locked，不另记。 */
-export interface TokenTrpgFlags { personId?: string; /** 有人物卡的棋子单独改过名；没有 = 显示人物卡现在的名字。 */ named?: boolean; entryRef?: EntryRef; secret?: boolean; runtime?: TokenRuntime; appearance?: TokenAppearance; /** 用户亲手改过「图片跟着转」。 */ turnSet?: boolean }
+export interface TokenTrpgFlags { personId?: string; /** 有人物卡的棋子单独改过名；没有 = 显示人物卡现在的名字。 */ named?: boolean; entryRef?: EntryRef; secret?: boolean; runtime?: TokenRuntime; appearance?: TokenAppearance; /** 用户在这枚棋子上改过的感官。 */ senses?: Array<{ id: string; range?: number }>; /** 用户拨过的“视野”开关。 */ sight?: boolean; /** 用户亲手改过「图片跟着转」。 */ turnSet?: boolean }
 
 export type TokenDoc = Record<string, unknown> & { _id: string }
 type Row = Record<string, unknown>

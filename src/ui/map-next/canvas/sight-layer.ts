@@ -1,0 +1,55 @@
+// 限知的遮盖（6C-2 §6）：一层 Canvas2D，按同一份视野结果把看不见的地方盖黑。
+//   显卡光影开着时黑是引擎画的，这层收起来；关了 ◐、烘焙图、大白天、没有 WebGL、显卡画布还没建好时靠它。只画屏幕内。
+import type { View } from '../../../core/map/sight-visibility'
+import { ambientAt } from '../../../core/map/vendor/atlas-lighting/app/vision/lightLevels'
+import { paintLayer, Z, type Screen, type Stage } from './stage'
+
+export interface SightLayer { set(view: View | null): void; destroy(): void }
+/** 环境光到这个数就不用灯也看得见（和 lightLevels 的默认门槛一致）。 */
+const LIT = 0.25
+type Ring = ReadonlyArray<{ x: number; y: number }>
+
+export function sightLayer(stage: Stage): SightLayer {
+  let view: View | null = null
+  const lit = document.createElement('canvas'), seen = document.createElement('canvas')
+  const size = (c: HTMLCanvasElement, w: number, h: number): CanvasRenderingContext2D => { if (c.width !== w || c.height !== h) { c.width = w; c.height = h } const g = c.getContext('2d')!; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h); return g }
+  function paint(ctx: CanvasRenderingContext2D, s: Screen): void {
+    if (!view) return
+    const dpr = window.devicePixelRatio || 1, w = Math.max(1, Math.round(s.w * dpr)), h = Math.max(1, Math.round(s.h * dpr))
+    const world = (g: CanvasRenderingContext2D): void => g.setTransform(dpr * s.k, 0, 0, dpr * s.k, dpr * s.ox, dpr * s.oy)
+    const path = (g: CanvasRenderingContext2D, ring: Ring): void => { g.beginPath(); ring.forEach((p, i) => { if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y) }); g.closePath() }
+    // 哪里有光：环境光，局部明暗盖在上面，再加各盏灯；黑暗术吞光
+    const l = size(lit, w, h); world(l); l.fillStyle = '#000'
+    const { width, height } = view.bounds
+    if (view.ambient.ambient >= LIT) l.fillRect(0, 0, width, height)
+    for (const zone of view.ambient.zones ?? []) {
+      l.globalCompositeOperation = ambientAt(zone.polygon[0]!, view.ambient) >= LIT ? 'source-over' : 'destination-out'
+      path(l, zone.polygon); l.fill()
+    }
+    for (const dark of [false, true]) {
+      l.globalCompositeOperation = dark ? 'destination-out' : 'source-over'
+      for (const light of view.lights) {
+        if (!!light.darkness !== dark) continue
+        l.save(); path(l, light.polygon); l.clip(); l.beginPath(); l.arc(light.origin.x, light.origin.y, light.dim, 0, Math.PI * 2); l.fill(); l.restore()
+      }
+    }
+    // 看得见 = 视线里 ∧（有光 或 这种感官不靠光）
+    const v = size(seen, w, h)
+    for (const area of view.areas) {
+      if (!area.polygon) continue
+      v.save(); world(v); path(v, area.polygon); v.clip()
+      if (area.dark) { v.fillStyle = '#000'; v.fill() } else { v.setTransform(1, 0, 0, 1, 0, 0); v.drawImage(lit, 0, 0) }
+      v.restore()
+    }
+    ctx.fillStyle = '#000'
+    ctx.fillRect(s.ox, s.oy, width * s.k, height * s.k)
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.drawImage(seen, 0, 0, s.w, s.h)
+  }
+  const layer = paintLayer('mn-sight', Z.head + 5, paint)
+  stage.map.addLayer(layer)
+  return {
+    set(next) { if (next !== view) { view = next; layer.changed() } },
+    destroy() { stage.map.removeLayer(layer) },
+  }
+}

@@ -34,6 +34,9 @@ import { useMapTokensStore } from '../../stores/map-tokens'
 import { toolsLayer } from './canvas/tools-layer'
 import { labelMode } from './label-mode'
 import type { LightLayer } from './canvas/light-layer'
+import { sightLayer, type SightLayer } from './canvas/sight-layer'
+import { useMapSightStore } from '../../stores/map-sight'
+import type { Sight } from '../../core/map/vendor/atlas-lighting/app/vision/sight'
 import { envPreview } from './env-preview'
 import { lightBlocked, lightKey, lightPrefs, lightScene, lightState, type LightQuality } from './local-prefs'
 import { useMapNav } from './nav'
@@ -47,6 +50,7 @@ import { colorMap, type Extent } from './vector'
 
 const props = defineProps<{ scene: SceneData; level: LevelData }>()
 const emit = defineEmits<{ zoom: [state: { factor: number; canIn: boolean; canOut: boolean }]; phase: [p: Phase] }>()
+const sight = useMapSightStore()
 const map = useMapStore(), ui = useUiStore(), app = useAppStore(), nav = useMapNav(), tools = useMapTools(), toast = useToastStore()
 const picks = usePickOnMap()
 const host = ref<HTMLElement | null>(null), rootEl = ref<HTMLElement | null>(null), tip = ref<{ x: number; y: number; text: string } | null>(null)
@@ -116,7 +120,13 @@ let light: LightLayer | null = null, lightLevel: LightQuality | null = null, lig
 /** 看得见地图才跑光影：收起插件窗口、切到别的页就停，回来再接着。 */
 const seen = computed(() => ui.windowOpen && ui.page === 'map')
 watch(seen, (on) => light?.run(on))
-function dropLight(): void { lightSeq++; light?.destroy(); light = null; lightLevel = null; lightSig = ''; lightFacts = null }
+function dropLight(): void { lightSeq++; light?.destroy(); light = null; lightLevel = null; lightSig = ''; lightFacts = null; lightSight = null }
+/** 限知的遮盖：显卡光影正画着同一份视野时收起来，别的时候（没建好、关了、画不出、不需要光）靠它。 */
+let fog: SightLayer | null = null, lightSight: Sight | null = null
+function cover(): void {
+  const view = sight.view
+  fog?.set(view && !(lightSight && lightSight === view.sight) ? view : null)
+}
 /** 撑不住：降一档再来；流畅也不行就没光。用户选的画质不改。 */
 function lightFailed(error: unknown): void {
   console.warn('[trpg-assistant] 光影画不出来', error)
@@ -128,16 +138,17 @@ function lightFailed(error: unknown): void {
 }
 function syncLight(): void {
   if (!stage) return
+  cover()
   lightScene(sceneId.value)
   const saved = map.sceneObjects.lighting
   // 正拖着暗度、挑着颜色：先按预览画
   const facts = saved && (envPreview.darkness !== null || envPreview.color) ? { ...saved, ...(envPreview.darkness !== null ? { darkness: envPreview.darkness } : {}), ...(envPreview.color ? { ambientColor: envPreview.color } : {}) } : saved
-  if (!facts || !needsLight(facts) || !lightPrefs[lightKey(facts)] || lightBlocked(sceneId.value)) { dropLight(); return }
-  const level = lightState.lowered ?? lightPrefs.quality, limited = map.local?.sight === 'limited'
+  if (!facts || !needsLight(facts) || !lightPrefs[lightKey(facts)] || lightBlocked(sceneId.value)) { dropLight(); cover(); return }
+  const level = lightState.lowered ?? lightPrefs.quality, seeing = sight.view && !sight.ignoreLight ? sight.view.sight : null
   const picture = rootEl.value?.querySelector<HTMLImageElement | HTMLVideoElement>('.mn-basepic') ?? null
   const flicker = level !== 'saver' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const show = { facts, limited, flicker, picture }
-  const sig = `${limited}|${flicker}|${picture?.currentSrc ?? ''}`
+  const show = { facts, sight: seeing, flicker, picture }
+  const sig = `${!!seeing}|${flicker}|${picture?.currentSrc ?? ''}`
   if (lightLevel !== level) {
     dropLight()
     lightLevel = level
@@ -153,9 +164,10 @@ function syncLight(): void {
     })
     return
   }
-  if (!light || (sig === lightSig && sameLighting(facts, lightFacts))) return
-  lightSig = sig; lightFacts = facts
+  if (!light || (sig === lightSig && seeing === lightSight && sameLighting(facts, lightFacts))) return
+  lightSig = sig; lightFacts = facts; lightSight = seeing
   light.show(show)
+  cover()
 }
 /** 场景里的贴图地址：只认本机存下的和网页链接；原来指着别处世界里的文件 = 读不到。 */
 /** 画布上用到的图按图借一次，画布卸载时还。 */
@@ -269,7 +281,8 @@ onMounted(() => {
     if (at && keys) { const px = s.toScreen(at); map.overlapCard = { at: { x: px.x, y: px.y }, keys }; return }
     map.openThing(`notes:${id}`)
   }, onMove: movePin })
-  parts.push(rulerLayer(stage))
+  fog = sightLayer(s)
+  parts.push(rulerLayer(stage), fog)
   parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value, () => { touched = true }), partyLayer(s, root), tokenLayer(s, root), selectLayer(s), wallLayer(s), lightEditLayer(s), stairLayer(s), terrainLayer(s), l, p, f)
   s.onMove(report); s.onMove(() => { tip.value = null }); s.onRest(onRest); s.onWheel(() => { touched = true })
   s.map.on('pointerdrag', () => { touched = true })
@@ -305,6 +318,7 @@ watch(() => map.featureItems, () => {
 })
 watch([() => map.sceneObjects, () => pickedObject()], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins() } })
 watch(() => map.sceneObjects, () => { if (viewSet) syncLight() }) // 点选不重算光影
+watch(() => sight.view, () => { if (viewSet) syncLight(); else cover() })
 watch([() => lightPrefs.quality, () => lightPrefs.on, () => lightPrefs.baked], ([q], [was]) => { if (q !== was) lightState.lowered = null; if (viewSet) syncLight() })
 watch([() => envPreview.darkness, () => envPreview.color], () => { if (viewSet) syncLight() })
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())
@@ -324,6 +338,7 @@ onBeforeUnmount(() => {
   if (nav.cameraGetter === camera) nav.cameraGetter = null
   unhover(); clearTimeout(saveTimer); clearTimeout(labelTimer); refits.forEach(clearTimeout)
   for (const p of parts.splice(0)) p.destroy()
+  fog = null; sight.reset()
   dropLight(); dropTiles(); under?.destroy(); under = null; underSig = ''; base.destroy(); stage?.destroy()
   gone = true
   for (const l of lent.values()) l.release()

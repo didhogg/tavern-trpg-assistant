@@ -1,0 +1,140 @@
+// 限知下谁在看、看得见什么（6C-2 §2～4）。算法在 core/map/sight-visibility.ts，这里只凑“在看的”和接上存档。
+//   只跟着存档里的数据走：按住拖的时候数据没变，就不重算。
+import { defineStore } from 'pinia'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { useMapStore } from './map'
+import { useMapTokensStore } from './map-tokens'
+import { useRosterStore } from './roster'
+import { useCampaignStore } from './campaign'
+import { useAppStore } from './app'
+import { useStatusService, tokenTarget } from './status-service'
+import { systemExplore } from '../rules/system-modules'
+import { computeView, fogByDefault, reachOf, ViewCache, type View, type Viewer } from '../core/map/sight-visibility'
+import { parseSenseLines, sensesFor, sheetSenses, type Senses } from '../core/map/vision-senses'
+import { feetIn } from '../core/map/wall-height'
+import { tokenCentre } from '../core/map/party-effective'
+import { tokenFlags, type TokenDoc } from '../core/map/token-data'
+import { groundOf } from '../core/map/elevation'
+import { gridOf } from '../core/map/grid'
+import { MAP_FLAG } from '../core/map/data'
+import { GENERIC_SENSES } from '../core/map/vendor/atlas-lighting/app/gameSystems/senses/generic'
+import type { TokenSense } from '../core/map/vendor/atlas-lighting/app/types/senseTypes'
+
+const NONE: ReadonlySet<string> = new Set()
+const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((x) => b.has(x))
+
+export const useMapSightStore = defineStore('map-sight', () => {
+  const map = useMapStore(), tokens = useMapTokensStore(), roster = useRosterStore(), campaign = useCampaignStore(), app = useAppStore()
+  const explore = computed(() => systemExplore(campaign.workspace ? app.svc().rules.get(campaign.workspace.ruleId)?.family ?? null : null))
+  const definitions = computed(() => explore.value?.senses ?? GENERIC_SENSES)
+  const facts = computed(() => map.seenObjects.lighting)
+  const scene = computed(() => map.current as unknown as (Record<string, unknown> & { _id: string; tokens?: TokenDoc[]; flags?: Record<string, { fog?: boolean }> }) | null)
+  /** 限知、且这张图开着迷雾：只有这时候遮。 */
+  const on = computed(() => map.local?.sight === 'limited' && !!facts.value && (scene.value?.flags?.[MAP_FLAG]?.fog ?? fogByDefault(facts.value)))
+  /** “仅看此人”：只换画面。 */
+  const focus = ref<string | null>(null)
+  const party = computed(() => new Set(map.members.map((m) => m.id)))
+  const here = computed((): TokenDoc[] => (scene.value?.tokens ?? []).filter((t) => !map.level || !t.level || t.level === map.level._id))
+  const isParty = (t: TokenDoc): boolean => party.value.has(tokenFlags(t).personId ?? '')
+  const concealed = (t: TokenDoc): boolean => t.hidden === true || tokenFlags(t).secret === true
+
+  // ───── 状态：失明、隐形 ─────
+  /** 有人物卡的棋子身上的状态编号（读人物是异步的，读到之前当没有）。 */
+  const personStatus = reactive(new Map<string, string[]>())
+  watch(() => (on.value ? here.value.flatMap((t) => tokenFlags(t).personId ?? []).join() : ''), () => void readStatuses(), { immediate: true })
+  watch(() => campaign.workspace?.data.kernel, () => void readStatuses())
+  async function readStatuses(): Promise<void> {
+    if (!on.value) return
+    for (const id of new Set(here.value.flatMap((t) => tokenFlags(t).personId ?? []))) {
+      if (tokenTarget(id)) continue
+      try {
+        const sheet = await useStatusService().read(id), ids = (sheet.shellRows?.effects ?? []).flatMap((e) => e.statuses)
+        if (ids.join() !== (personStatus.get(id) ?? []).join()) personStatus.set(id, ids)
+      } catch (e) { console.warn('[trpg-assistant] 读不到人物状态，当没有', id, e) }
+    }
+  }
+  const statusesOf = (t: TokenDoc): string[] => { const f = tokenFlags(t); return f.personId ? personStatus.get(f.personId) ?? [] : f.runtime?.statuses ?? [] }
+
+  // ───── 感官 ─────
+  function sensesOfToken(t: TokenDoc): Senses {
+    const f = tokenFlags(t), row = f.personId ? roster.rows.find((r) => r.id === f.personId) : undefined
+    return sensesFor({
+      user: f.senses as TokenSense[] | undefined,
+      sheet: row ? sheetSenses(row.senses, definitions.value) : undefined,
+      entry: f.runtime?.senses ? parseSenseLines(f.runtime.senses, definitions.value) : undefined,
+    })
+  }
+  /** 这枚棋子给不给视野。队伍成员默认给（导入原件的开关靠不住），友善的看原件或用户，别的永远不给。 */
+  const gives = (t: TokenDoc): boolean => {
+    if (concealed(t)) return false
+    const own = tokenFlags(t).sight
+    if (isParty(t)) return own ?? true
+    return Number(t.disposition) === 1 && (own ?? (t.sight as { enabled?: unknown } | undefined)?.enabled === true)
+  }
+
+  // ───── 在看的 ─────
+  const units = computed(() => String((scene.value ? gridOf(scene.value)?.units : '') ?? ''))
+  /** 尺换成场景单位；换不了按原数。 */
+  const inUnits = (ft: number): number => feetIn(ft, units.value) ?? ft
+  const heightFt = (cells: number): number => { const h = explore.value?.heights; return h?.find((x) => cells <= x.maxCells)?.ft ?? h?.at(-1)?.ft ?? 5 }
+  const viewers = computed((): Viewer[] => {
+    const s = scene.value
+    if (!on.value || !s) return []
+    const out: Viewer[] = [], people = new Set<string>()
+    for (const t of here.value) {
+      const person = tokenFlags(t).personId
+      if (!gives(t) || (person && people.has(person))) continue
+      if (person) people.add(person)
+      const centre = tokenCentre(s as never, t), got = sensesOfToken(t), sight = t.sight as { angle?: unknown } | undefined, size = Math.max(Number(t.width ?? 1), Number(t.height ?? 1))
+      out.push({
+        id: String(t._id), x: centre.x, y: centre.y, eye: (Number(t.elevation) || 0) + inUnits(heightFt(size)), size,
+        senses: got.senses.map((x) => (x.range === undefined ? x : { ...x, range: inUnits(x.range) })),
+        ...(got.sightFt !== undefined ? { sight: inUnits(got.sightFt) } : {}),
+        ...(typeof sight?.angle === 'number' && sight.angle > 0 && sight.angle < 360 ? { angle: sight.angle, rotation: Number(t.rotation) || 0 } : {}),
+        ...(statusesOf(t).includes('blinded') ? { blinded: true } : {}),
+      })
+    }
+    // 收拢的队伍：算一个，一套默认感官
+    for (const team of tokens.teams) {
+      const state = tokens.stateOfTeam(team.who), m = state.marker
+      if (!m?.point || !state.folded.length || !state.markerHere) continue
+      if (state.folded.some((x) => people.has(tokenFlags(x.token).personId ?? ''))) continue
+      out.push({ id: `party:${team.who}`, x: m.point.x, y: m.point.y, eye: groundOf(s, map.level?._id) + inUnits(5), senses: (explore.value?.partySenses ?? []).map((x) => (x.range === undefined ? x : { ...x, range: inUnits(x.range) })) })
+    }
+    // 提供视野的场景灯
+    for (const l of facts.value!.lights) if (l.doc.vision === true && l.doc.hidden !== true) out.push({ id: `light:${l.id}`, x: l.x, y: l.y, eye: Number(l.doc.elevation) || 0, senses: [] })
+    const only = focus.value ? out.filter((v) => v.id === focus.value) : []
+    return only.length ? only : out
+  })
+
+  const reach = computed(() => (facts.value ? reachOf(facts.value, units.value, explore.value) : null))
+  const cache = new ViewCache()
+  /** 现在的视野；null = 不遮。 */
+  const view = shallowRef<View | null>(null)
+  watch([on, viewers, facts, definitions], () => {
+    view.value = on.value && facts.value && reach.value ? computeView({ facts: facts.value, viewers: viewers.value, definitions: definitions.value, reach: reach.value }, cache) : null
+  }, { immediate: true, flush: 'sync' })
+
+  // ───── 哪些棋子看不见 ─────
+  watch([view, here, () => [...personStatus.values()]], () => {
+    const v = view.value, s = scene.value, hidden = new Set<string>(), felt = new Set<string>()
+    if (v && s) {
+      const ground = groundOf(s, map.level?._id)
+      for (const t of here.value) {
+        if (isParty(t)) continue
+        const state = statusesOf(t), got = v.at(tokenCentre(s as never, t), { invisible: state.includes('invisible'), airborne: (Number(t.elevation) || 0) > ground })
+        if (got === 'unseen') hidden.add(`tokens:${t._id}`)
+        else if (got === 'sensed') felt.add(`tokens:${t._id}`)
+      }
+    }
+    if (!sameSet(map.unseen, hidden)) map.unseen = hidden.size ? hidden : NONE
+    if (!sameSet(map.sensed, felt)) map.sensed = felt.size ? felt : NONE
+    if (map.pickedThing && hidden.has(map.pickedThing)) map.clearSelection()
+  }, { immediate: true })
+  /** 画布收起来：不再遮。 */
+  function reset(): void { focus.value = null; map.unseen = NONE; map.sensed = NONE }
+  watch(() => map.pickedThing, (key) => { if (focus.value && key !== `tokens:${focus.value}`) focus.value = null })
+
+  const ignoreLight = computed(() => !!reach.value?.ignoreLight)
+  return { on, view, focus, ignoreLight, explore, definitions, sensesOfToken, gives, isParty, units, reset }
+})

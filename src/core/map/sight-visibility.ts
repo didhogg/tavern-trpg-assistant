@@ -36,6 +36,7 @@ export interface ViewInput {
 }
 
 export interface View {
+  bounds: { width: number; height: number }
   sight: Sight
   ambient: AmbientLight
   lights: LightReach[]
@@ -130,7 +131,7 @@ export function computeView(input: ViewInput, cache: ViewCache = new ViewCache()
   cache.sight.retain(new Set(sources.map((s) => s.tokenId)))
   const sight: Sight = { all: false, regions: sources.flatMap((s) => { const v = viewers.find((x) => x.id === s.tokenId)!; return computeSight([s], cache.wallsFor(facts, v), cache.sight, true).regions }) }
   return {
-    sight, ambient, lights,
+    bounds, sight, ambient, lights,
     at: (point, target) => perceive(point, sight, () => lightLevelAt(point, ambient, lights), target),
     areas: sight.regions.filter((r) => showsMap(r.sense)).map((r) => ({ polygon: r.polygon, dark: r.sense.sees.dark !== 'none' })),
   }
