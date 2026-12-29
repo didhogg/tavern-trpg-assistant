@@ -1415,7 +1415,7 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-altr { display: flex; flex-direction: column; gap: var(--sp-2); width: 220px; }
 .mn-altr__rail { position: relative; height: 240px; margin: 8px 0; touch-action: none; user-select: none; cursor: pointer; }
 .mn-altr__tick { position: absolute; left: 0; right: 0; height: 1px; background: color-mix(in srgb, currentColor 18%, transparent); }
-.mn-altr__tick i { position: absolute; left: 0; top: -8px; font: 400 11px system-ui, sans-serif; font-style: normal; opacity: .7; }
+.mn-altr__tick i { position: absolute; left: 0; top: -8px; padding-right: 3px; background: var(--surface); font: 400 11px system-ui, sans-serif; font-style: normal; opacity: .7; }
 .mn-altr__tick.is-ground { height: 2px; background: currentColor; }
 .mn-altr__dot { position: absolute; left: 30px; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; border: 2px solid #c99a3a; background: var(--primary); cursor: grab; }
 .mn-altr__other { position: absolute; left: 62px; max-width: 150px; margin-top: -10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 6px; border-radius: 6px; border: 0; background: var(--bg-sunk); color: inherit; font: 400 12px/20px system-ui, sans-serif; cursor: pointer; }

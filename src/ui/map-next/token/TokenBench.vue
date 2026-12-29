@@ -106,7 +106,8 @@ function close(): void { if (many.value) tokens.clearMulti(); else map.clearSele
         </PopoverTrigger>
         <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
           <PopoverContent class="mn-tkbench__pop" side="top" :side-offset="6" :collision-padding="8" data-testid="token-bench-height-pop">
-            <HeightControl :ids="ids" />
+            <!-- 一枚：高度尺自带 − 数字 ＋ 落地那一行；几枚：加上“一起升降、设成一样高” -->
+            <HeightControl v-if="many" :ids="ids" />
             <HeightRuler :ids="ids" />
           </PopoverContent>
         </PopoverPortal>

@@ -45,6 +45,11 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     const a = stage.fromScreen({ x: 0, y: 0 }), b = stage.fromScreen({ x: root.clientWidth, y: root.clientHeight })
     const inView = (r: Rect): boolean => r.x + r.width >= a.x && r.x <= b.x && r.y + r.height >= a.y && r.y <= b.y
     const want = new Map(tokenMarks(shown().map((i) => ({ key: i.key, item: i, inView: inView(rectOf(i)) })), focused).map((m) => [m.key, m]))
+    // 离地 / 沉在下面的棋子没开名字血条也要有角标和影子
+    for (const i of shown()) {
+      const token = !want.has(i.key) && map.current && inView(rectOf(i)) ? tokens.spot(map.current._id, i.id)?.token : null
+      if (token && movement.aboveOf(token)) want.set(i.key, { key: i.key, item: i, inView: true, name: false, bar: false, focused: false })
+    }
     for (const [key, m] of marks) if (!want.has(key)) { m.at.remove(); marks.delete(key) }
     const k = 2 ** stage.zoom()
     for (const [key, { item: i, name, bar: showBar, focused: framed }] of want) {

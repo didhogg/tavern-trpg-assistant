@@ -26,7 +26,7 @@ import { useMapTools } from '../tools'
 import { createSheet } from './sheet'
 import { draggable, pinned, Z, type Pointer, type Stage } from './stage'
 import { doorAt, doorLayer } from './door-layer'
-import { dragKeys, draggingToken, rulerOf, rulers } from '../token/ruler'
+import { dragKeys, draggingToken, pathPick, rulerOf, rulers } from '../token/ruler'
 
 export const PIN_W = 28, PIN_H = 36
 const said = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -182,7 +182,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   function onClick(e: Pointer, second = false): void {
     if (press.eat()) return
     if (picks.on.value) { picks.click(stage.pointOf(e), scale(), touch(e), e.pixel); return }
-    if (tools.active || map.guide?.pick || armed.value) return // 工具、「点图放下」的引导、放棋子自己接管
+    if (tools.active || map.guide?.pick || armed.value || pathPick.value) return // 工具、「点图放下」的引导、放棋子、点着走自己接管
     const p = stage.pointOf(e), k = scale()
     if (map.local?.ui.picking) {
       if (map.pickRequest) { map.acceptPick(p, 1 / k); return }
