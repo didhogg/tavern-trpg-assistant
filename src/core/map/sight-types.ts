@@ -1,0 +1,41 @@
+// 6C 共用的类型（只放类型）：观察者、光源、墙高、视野遮罩，以及体系要登记的探索数值。
+//   5e 的数在 rules/system-modules.ts 登记，地图和画布只收参数。
+import type { MapBounds } from './vendor/atlas-lighting/app/vision/visibility'
+
+/** 一种常用光源（距离按游戏里的尺写，换算成场景单位由用的地方做）。animation = 官方动画名。 */
+export interface LightPreset {
+  id: string
+  label: string
+  bright: number
+  dim: number
+  color: string
+  /** 锥光角度；不写 = 四周。 */
+  angle?: number
+  animation?: string
+  /** 亮度（1 = 正常）。 */
+  intensity?: number
+  /** 黑暗术一类：吞光。 */
+  darkness?: true
+  priority?: number
+}
+
+/** 体系登记的探索数值。长度一律是尺。 */
+export interface ExploreSpec {
+  lights: readonly LightPreset[]
+  /** 多高以内能翻过去、每翻一段多花多少。 */
+  vault: { maxFt: number; costFt: number }
+  /** 各体型身高：按占几格取第一条「占格不超过 maxCells」的；都超过取最后一条。 */
+  heights: ReadonlyArray<{ maxCells: number; ft: number }>
+}
+
+/** 一面墙占的高度区间（场景高度单位）。 */
+export interface WallHeight { bottom: number; top: number }
+
+/** 在看的那一个（第 2 批接线）。 */
+export interface Observer { id: string; x: number; y: number; elevation: number; heightFt: number }
+
+/** 一盏灯落在场景里的事实。 */
+export interface LightSource { id: string; x: number; y: number; elevation: number; bright: number; dim: number }
+
+/** 看得见的范围（第 2 批接线）。 */
+export interface SceneSightMask { bounds: MapBounds; polygons: ReadonlyArray<ReadonlyArray<{ x: number; y: number }>> }

@@ -5,6 +5,7 @@ import type { SystemAssets } from '../core/assets/registry/categories'
 import { foundryCode } from './dnd5e-foundry'
 import { ABILITIES, DAMAGE_TYPES, SKILLS, TOOLS } from './dnd5e-notes.generated'
 import type { MovementSpec } from '../core/map/movement'
+import type { ExploreSpec } from '../core/map/sight-types'
 
 /**
  * 规则体系模块登记表（按 rule.family 归组）：
@@ -127,6 +128,8 @@ export interface SystemModuleSpec {
   notes?: SystemNotesSpec
   /** 地图上直接从资料库拖的棋子。没登记 = 左栏【资料】不出现。 */
   tokens?: SystemTokenSpec
+  /** 地图探索用的数值（光源、翻越、身高）。没登记 = 没有常用光源预设，墙只按数字判断能不能飞过。 */
+  explore?: ExploreSpec
   /** 素材库的默认分类与旧分类映射（返修 §0.3-3）：分类由体系登记，素材系统不再自己带「队伍 / NPC / 敌人」。 */
   assets?: SystemAssets
 }
@@ -185,6 +188,29 @@ const DND5E_MOVES: MovementSpec = {
     { id: 'walk', label: '走路', icon: 'walk' }, { id: 'burrow', label: '掘地', icon: 'burrow' }, { id: 'climb', label: '攀爬', icon: 'climb', walkFallback: true },
     { id: 'fly', label: '飞行', icon: 'fly', airborne: true }, { id: 'swim', label: '游泳', icon: 'swim', walkFallback: true },
   ],
+}
+// 常用光源照 Atlas 的 5e 灯光表（src/app/gameSystems/lightPresets/dnd5e.ts 和 lightPresetHelpers.ts，AGPL-3.0-only；
+//   数值依 SRD 5.2.1，微光写外圈半径，常用的四种在前），中文名用资料库里的；动画换成官方灯的动画名（candle→flame，magic→energy）。
+//   翻越：5 尺内的矮墙能翻过去，多花 5 尺；身高按体型占格。
+const CANDLE = { color: '#ffb347', animation: 'flame', intensity: 0.9 } as const
+const TORCH = { color: '#ff9a3c', animation: 'torch' } as const
+const LANTERN = { color: '#ffd28a' } as const
+const SPELL = { color: '#8fb8ff', animation: 'energy' } as const
+const STEADY = { color: '#fff1d6' } as const
+const DND5E_EXPLORE: ExploreSpec = {
+  lights: [
+    { id: 'dnd5e-candle', label: '蜡烛', bright: 5, dim: 10, ...CANDLE },
+    { id: 'dnd5e-torch', label: '火把', bright: 20, dim: 40, ...TORCH },
+    { id: 'dnd5e-hooded-lantern', label: '附盖提灯', bright: 30, dim: 60, ...LANTERN },
+    { id: 'dnd5e-light', label: '光亮术', bright: 20, dim: 40, ...SPELL },
+    { id: 'dnd5e-lamp', label: '油灯', bright: 15, dim: 45, color: '#ffc46b' },
+    { id: 'dnd5e-continual-flame', label: '不灭明焰', bright: 20, dim: 40, color: '#ffc46b' },
+    { id: 'dnd5e-daylight', label: '昼明术', bright: 60, dim: 120, ...STEADY, priority: 1 },
+    { id: 'dnd5e-darkness', label: '黑暗术', bright: 0, dim: 15, color: '#8f7cf0', darkness: true },
+    { id: 'dnd5e-bullseye-lantern', label: '牛眼提灯', bright: 60, dim: 120, angle: 53, ...LANTERN },
+  ],
+  vault: { maxFt: 5, costFt: 5 },
+  heights: [{ maxCells: 1, ft: 5 }, { maxCells: 2, ft: 10 }, { maxCells: Infinity, ft: 15 }],
 }
 const SIZE_ORDER = ['F', 'D', 'T', 'S', 'M', 'L', 'H', 'G', 'C', 'V']
 const DND5E_TOKENS: SystemTokenSpec = {
@@ -291,6 +317,7 @@ const REGISTRY: Record<string, SystemModuleSpec> = {
     mapSources: [{ kind: 'library', formats: ['5etools'], dataReaders: ['5etools-maps'] }],
     people: { tabs: DND5E_TABS },
     tokens: DND5E_TOKENS,
+    explore: DND5E_EXPLORE,
     assets: DND5E_ASSETS,
     notes: { ...DND5E_NOTES, foundry: foundryCode(DND5E_NOTES) },
     ai: { sources: ['people'], people: DND5E_AI_PEOPLE, presets: DND5E_PRESETS, starter: 'balanced', partDefaults: { fluff: 'names', overLevel: 'names' }, holderLevel: dnd5eHolderLevel },
@@ -335,6 +362,7 @@ export function familyHasLibraryMaps(family: string | null | undefined): boolean
 
 /** 这个体系在笔记里登记的药丸和卡片；没登记 = null（笔记里只有通用的那几种）。 */
 export const systemTokens = (family: string | null | undefined): SystemTokenSpec | null => systemSpec(family)?.tokens ?? null
+export const systemExplore = (family: string | null | undefined): ExploreSpec | null => systemSpec(family)?.explore ?? null
 export const systemNotes = (family: string | null | undefined): SystemNotesSpec | null => systemSpec(family)?.notes ?? null
 
 /** 一个体系登记了的全部地图数据读取器。 */

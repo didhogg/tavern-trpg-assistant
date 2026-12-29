@@ -30,3 +30,14 @@ describe('墙高与灯', () => {
     expect(wallsAt(plain, 20)).toBe(plain)
   })
 })
+
+describe('5e 登记的探索数值', () => {
+  it('Atlas 的九种常用光源、翻越、身高都在体系里；没登记的体系拿不到', async () => {
+    const { systemExplore } = await import('../../src/rules/system-modules')
+    const spec = systemExplore('dnd5e')!
+    expect(spec.lights.map((l) => [l.label, l.bright, l.dim])).toEqual([['蜡烛', 5, 10], ['火把', 20, 40], ['附盖提灯', 30, 60], ['光亮术', 20, 40], ['油灯', 15, 45], ['不灭明焰', 20, 40], ['昼明术', 60, 120], ['黑暗术', 0, 15], ['牛眼提灯', 60, 120]])
+    expect(spec.vault).toEqual({ maxFt: 5, costFt: 5 })
+    expect([1, 2, 3].map((n) => spec.heights.find((h) => n <= h.maxCells)!.ft)).toEqual([5, 10, 15])
+    expect(systemExplore('unknown')).toBeNull()
+  })
+})
