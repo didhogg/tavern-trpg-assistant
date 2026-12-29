@@ -295,7 +295,7 @@ class SearchPage {
 
 								isImagePopulated = true;
 								const tokenUrl = fnGetTokenUrl(ent);
-								dispImage.vee.html(`<img src="${tokenUrl}" class="ve-w-100 ve-h-100" ${Renderer.utils.getTokenMetadataAttributes(ent)} loading="lazy">`);
+								dispImage.vee.html(`<img src="${tokenUrl}" class="ve-w-100 ve-h-100" ${Renderer.utils.getTokenMetadataAttributes(ent)} loading="lazy" onerror="Renderer.utils.handleRawGithubMediaError(this)">`);
 							};
 
 							switch (category) {
@@ -344,7 +344,7 @@ class SearchPage {
 							if (isHoverable) {
 								// region Render preview
 
-								Renderer.hover.getHoverContent_stats(page, ent)
+								Renderer.hover.getHoverContent_stats(page, ent, {isHideEnglishNames: true})
 									.vee.removeClass("ve-w-100")
 									.vee.addClass("pg-search__wrp-preview")
 									.vee.addClass("ve-mobile-sm__w-100")

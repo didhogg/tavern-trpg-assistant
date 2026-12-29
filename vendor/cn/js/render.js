@@ -40,10 +40,12 @@ globalThis.Renderer = class {
 		this._tagExportDict = null;
 		this._roll20Ids = null;
 		this._trackTitles = {enabled: false, titles: {}};
-		this._enumerateTitlesRel = {enabled: false, titles: {}};
+		this._isEnumerateTitlesRel = false;
+		this._relativeTitles = new Renderer.utils.TitleRelativeIndexTracker();
 		this._isHeaderIndexIncludeTableCaptions = false;
 		this._isHeaderIndexIncludeImageTitles = false;
 		this._isRenderHeaderIndex = true;
+		this._isHideEnglishNames = false;
 		this._plugins = {};
 		this._fnPostProcess = null;
 		this._extraSourceClasses = null;
@@ -141,6 +143,24 @@ globalThis.Renderer = class {
 	 */
 	setExtraSourceClasses (arr) { this._extraSourceClasses = arr; return this; }
 
+	get isHideEnglishNames () { return this._isHideEnglishNames; }
+
+	withHideEnglishNames (isHideEnglishNames, fn) {
+		if (!isHideEnglishNames) return fn();
+
+		const previous = this._isHideEnglishNames;
+		this._isHideEnglishNames = true;
+		try {
+			return fn();
+		} finally {
+			this._isHideEnglishNames = previous;
+		}
+	}
+
+	getEntryDisplayName (entry) {
+		return this._isHideEnglishNames ? Renderer.utils.getEntryDisplayName(entry) : Parser.getDisplayNameWithEN(entry);
+	}
+
 	// region Header index
 	/**
 	 * Headers are ID'd using the attribute `data-title-index` using an incrementing int. This resets it to 1.
@@ -148,7 +168,7 @@ globalThis.Renderer = class {
 	resetHeaderIndex () {
 		this._headerIndex = 1;
 		this._trackTitles.titles = {};
-		this._enumerateTitlesRel.titles = {};
+		this._relativeTitles.reset();
 		return this;
 	}
 
@@ -229,16 +249,15 @@ globalThis.Renderer = class {
 	 * This identifier is stored in `data-title-relative-index`
 	 */
 	setEnumerateTitlesRel (bool) {
-		this._enumerateTitlesRel.enabled = bool;
+		this._isEnumerateTitlesRel = bool;
 		return this;
 	}
 
-	_getEnumeratedTitleRel (name) {
-		if (this._enumerateTitlesRel.enabled && name) {
-			const clean = name.toLowerCase();
-			this._enumerateTitlesRel.titles[clean] = this._enumerateTitlesRel.titles[clean] || 0;
-			return `data-title-relative-index="${this._enumerateTitlesRel.titles[clean]++}"`;
-		} else return "";
+	_getEnumeratedTitleRel (entry) {
+		if (!this._isEnumerateTitlesRel) return "";
+
+		const meta = this._relativeTitles.getNextMetaForEntry(entry);
+		return meta ? `data-title-relative-index="${meta.ixTitleRel}"` : "";
 	}
 
 	setTrackTitles (bool) {
@@ -255,11 +274,15 @@ globalThis.Renderer = class {
 		// Invert it such that we have a map of `{"<name>": ["data-title-index-0", ..., "data-title-index-n"]}`
 		const trackedTitlesInverse = {};
 		Object.entries(this._trackTitles.titles || {}).forEach(([titleIx, titleName]) => {
-			if (isStripTags) titleName = Renderer.stripTags(titleName);
-			titleName = titleName.toLowerCase().trim();
+			titleName = Renderer.utils.TitleRelativeIndexTracker.getCleanName(titleName, {isStripTags});
 			(trackedTitlesInverse[titleName] = trackedTitlesInverse[titleName] || []).push(titleIx);
 		});
 		return trackedTitlesInverse;
+	}
+
+	_handleTrackEntryTitle (entry) {
+		const name = Renderer.utils.TitleRelativeIndexTracker.getEntryName(entry);
+		if (name != null) this._handleTrackTitles(name);
 	}
 
 	_handleTrackTitles (name, {isTable = false, isImage = false} = {}) {
@@ -270,7 +293,7 @@ globalThis.Renderer = class {
 	}
 
 	_handleTrackDepth (entry, depth) {
-		if (!entry.name || !this._depthTracker) return;
+		if (!this._depthTracker || !Renderer.utils.getEntryDisplayName(entry)) return;
 
 		this._lastDepthTrackerInheritedProps = MiscUtil.copyFast(this._lastDepthTrackerInheritedProps);
 		if (entry.source) this._lastDepthTrackerInheritedProps.source = entry.source;
@@ -664,7 +687,7 @@ globalThis.Renderer = class {
 			.filter(Boolean)
 			.join(" ");
 
-		const imgOut = `<img class="${this._renderImage_getImageClasses(entry, meta)}" ${ptAttributesShared} src="${svg || href}" ${!isLazy && isMinimizeLayoutShift ? `onload="Renderer.utils.lazy.handleLoad_imgMinimizeLayoutShift(this)"` : ""}>`;
+		const imgOut = `<img class="${this._renderImage_getImageClasses(entry, meta)}" ${ptAttributesShared} src="${svg || href}" onerror="Renderer.utils.handleRawGithubMediaError(this)" ${!isLazy && isMinimizeLayoutShift ? `onload="Renderer.utils.lazy.handleLoad_imgMinimizeLayoutShift(this)"` : ""}>`;
 
 		if (
 			!hasWidthHeight
@@ -689,7 +712,7 @@ globalThis.Renderer = class {
 		return Renderer.stripTags(
 			[entry.title, entry.credit ? `绘画作者: ${entry.credit}` : null]
 				.filter(Boolean)
-				.join(". "),
+				.join("\n"),
 		).qq();
 	}
 
@@ -740,8 +763,8 @@ globalThis.Renderer = class {
 			entry.maxWidth ? `max-width: min(100%, ${entry.maxWidth}${entry.maxWidthUnits || "px"})` : "",
 			// Allow specific images to opt out of the global 60vh max-height.
 			entry.isNoMaxHeight ? "max-height: none" : "",
-			// Clamp the max height at 60vh, as per the renderer styling
-			!entry.isNoMaxHeight && entry.maxHeight ? `max-height: min(60vh, ${entry.maxHeight}${entry.maxHeightUnits || "px"})` : "",
+			// Clamp the max height at 60dvh, as per the renderer styling
+			!entry.isNoMaxHeight && entry.maxHeight ? `max-height: min(60dvh, ${entry.maxHeight}${entry.maxHeightUnits || "px"})` : "",
 		].filter(Boolean).join("; ");
 		return styles ? `style="${styles}"` : "";
 	}
@@ -1000,7 +1023,7 @@ globalThis.Renderer = class {
 	}
 
 	_renderEntriesSubtypes (entry, textStack, meta, options, incDepth) {
-		const displayName = Parser.getDisplayNameWithEN(entry);
+		const displayName = this.getEntryDisplayName(entry);
 
 		const isInlineTitle = meta.depth >= 2;
 
@@ -1045,7 +1068,7 @@ globalThis.Renderer = class {
 		const styleString = this._renderEntriesSubtypes_getStyleString({entry, meta, isNamed: !!displayName});
 
 		const dataString = this._renderEntriesSubtypes_getDataString(entry);
-		if (entry.name != null && Renderer.ENTRIES_WITH_ENUMERATED_TITLES_LOOKUP[entry.type]) this._handleTrackTitles(entry.name);
+		this._handleTrackEntryTitle(entry);
 
 		const headerSpan = this._renderEntriesSubtypes_getHeaderSpan({
 			entry,
@@ -1083,7 +1106,7 @@ globalThis.Renderer = class {
 		const styleString = this._renderEntriesSubtypes_getStyleString({entry, meta, isInlineTitle: true, isNamed: !!displayName});
 
 		const dataString = this._renderEntriesSubtypes_getDataString(entry);
-		if (entry.name != null && Renderer.ENTRIES_WITH_ENUMERATED_TITLES_LOOKUP[entry.type]) this._handleTrackTitles(entry.name);
+		this._handleTrackEntryTitle(entry);
 
 		const headerSpan = this._renderEntriesSubtypes_getHeaderSpan({
 			entry,
@@ -1114,7 +1137,8 @@ globalThis.Renderer = class {
 	}
 
 	_renderEntriesSubtypes_getDataString (entry, {isCollapsibleChild = false} = {}) {
-		const displayName = entry._displayName || entry.name;
+		const displayName = Renderer.utils.getEntryDisplayName(entry);
+
 		let dataString = "";
 		if (displayName) dataString += ` data-roll-name-ancestor="${Renderer.stripTags(displayName).qq()}"`;
 		if (isCollapsibleChild) dataString += `data-rd-is-collapsible-child="true"`;
@@ -1142,14 +1166,14 @@ globalThis.Renderer = class {
 	}) {
 		if (!displayName) return "";
 
-		const type = entry.type || "entries";
+		const type = Renderer.utils.getRenderableEntryType(entry);
 
 		const headerClass = `ve-rd__h--${meta.depth + 1}${isInset ? "-inset" : ""}`; // adjust as the CSS is 0..4 rather than -1..3
 		const pluginDataNamePrefix = this._applyPlugins_getAll(`${type}_namePrefix`, {textStack, meta, options}, {input: entry});
 
 		const ptText = `${pluginDataNamePrefix.join("")}${this.render({type: "inline", entries: [displayName]})}${isAddPeriod ? "." : ""}`;
 
-		return `<${headerTag} class="ve-rd__h ${headerClass}" ${this._getRenderedTitleIndexAttribute()} ${this._getEnumeratedTitleRel(entry.name)}> <span class="entry-title-inner ${!pagePart && entry.source ? `ve-help-subtle` : ""}"${!pagePart && entry.source ? ` title="来源：${Parser.sourceJsonToFull(entry.source)}${entry.page ? `，第 ${entry.page} 页` : ""}"` : ""}>${ptText}</span>${partPageExpandCollapse}</${headerTag}> `;
+		return `<${headerTag} class="ve-rd__h ${headerClass}" ${this._getRenderedTitleIndexAttribute()} ${this._getEnumeratedTitleRel(entry)}> <span class="entry-title-inner ${!pagePart && entry.source ? `ve-help-subtle` : ""}"${!pagePart && entry.source ? ` title="来源：${Parser.sourceJsonToFull(entry.source)}${entry.page ? `，第 ${entry.page} 页` : ""}"` : ""}>${ptText}</span>${partPageExpandCollapse}</${headerTag}> `;
 	}
 
 	_renderEntriesSubtypes_renderPreReqText (entry, textStack, meta) {
@@ -1168,7 +1192,7 @@ globalThis.Renderer = class {
 
 	_renderEntriesSubtypes_getStyleString ({entry, meta, isNamed = false, isInlineTitle = false}) {
 		const styleClasses = ["ve-rd__b"];
-		styleClasses.push(this._getStyleClass(entry.type || "entries", entry));
+		styleClasses.push(this._getStyleClass(Renderer.utils.getRenderableEntryType(entry), entry));
 		if (isNamed) styleClasses.push("ve-rd__b--named");
 		if (isInlineTitle) {
 			if (this._subVariant) styleClasses.push(Renderer.HEAD_2_SUB_VARIANT);
@@ -1183,7 +1207,7 @@ globalThis.Renderer = class {
 		if (!entry.entries) return;
 		entry.entries = entry.entries.sort((a, b) => a.name && b.name ? SortUtil.ascSort(a.name, b.name) : a.name ? -1 : b.name ? 1 : 0);
 
-		if (entry.style && entry.style === "list-hang-notitle") {
+		if (Renderer.utils.getRenderableEntryType(entry) === "list") {
 			const fauxEntry = {
 				type: "list",
 				style: "list-hang-notitle",
@@ -1196,8 +1220,10 @@ globalThis.Renderer = class {
 					return out;
 				}),
 			};
-			this._renderList(fauxEntry, textStack, meta, options);
-		} else this._renderEntriesSubtypes(entry, textStack, meta, options, false);
+			return this._renderList(fauxEntry, textStack, meta, options);
+		}
+
+		return this._renderEntriesSubtypes(entry, textStack, meta, options, false);
 	}
 
 	_renderList (entry, textStack, meta, options) {
@@ -1227,11 +1253,11 @@ globalThis.Renderer = class {
 	}
 
 	_getPtExpandCollapse () {
-		return `<span class="ve-rd__h-toggle ve-ml-2 ve-clickable ve-no-select ve-print__hidden ve-lst-is-exporting-image__hidden" data-rd-h-toggle-button="true" title="折叠/展开（按住SHIFT切换所有）">[\u2212]</span>`;
+		return `<span class="ve-rd__h-toggle ve-ml-2 ve-clickable ve-no-select ve-print__hidden ve-lst-is-exporting-image__hidden" data-rd-h-toggle-button="true" title="折叠/展开（按住 Shift 键可切换全部）">[\u2212]</span>`;
 	}
 
 	_getPtExpandCollapseSpecial () {
-		return `<span class="ve-rd__h-toggle ve-ml-2 ve-clickable ve-no-select ve-print__hidden ve-lst-is-exporting-image__hidden" data-rd-h-special-toggle-button="true" title="折叠/展开（按住SHIFT切换所有）">[\u2212]</span>`;
+		return `<span class="ve-rd__h-toggle ve-ml-2 ve-clickable ve-no-select ve-print__hidden ve-lst-is-exporting-image__hidden" data-rd-h-special-toggle-button="true" title="折叠/展开（按住 Shift 键可切换全部）">[\u2212]</span>`;
 	}
 
 	/* -------------------------------------------- */
@@ -1256,7 +1282,7 @@ globalThis.Renderer = class {
 	}
 
 	_renderInset (entry, textStack, meta, options) {
-		const displayName = entry.name?.trim();
+		const displayName = Renderer.utils.getEntryDisplayName(entry);
 
 		const dataString = this._renderEntriesSubtypes_getDataString(entry, {isCollapsibleChild: !displayName});
 		textStack[0] += `<${this.wrapperTag} class="${this._renderInset_getCssClasses(entry, textStack, meta, options)}" ${dataString}>`;
@@ -1269,7 +1295,7 @@ globalThis.Renderer = class {
 		const partPageExpandCollapse = `<span class="ve-flex-vh-center">${[pagePart, partExpandCollapse].filter(Boolean).join("")}</span>`;
 
 		if (displayName != null) {
-			if (Renderer.ENTRIES_WITH_ENUMERATED_TITLES_LOOKUP[entry.type]) this._handleTrackTitles(entry.name);
+			this._handleTrackEntryTitle(entry);
 
 			const cacheDepth = meta.depth;
 			meta.depth = 1;
@@ -1306,7 +1332,7 @@ globalThis.Renderer = class {
 	}
 
 	_renderInsetReadaloud (entry, textStack, meta, options) {
-		const displayName = entry.name?.trim();
+		const displayName = Renderer.utils.getEntryDisplayName(entry);
 
 		const dataString = this._renderEntriesSubtypes_getDataString(entry, {isCollapsibleChild: !displayName});
 		textStack[0] += `<${this.wrapperTag} class="${this._renderInset_getCssClasses(entry, textStack, meta, options)}" ${dataString}>`;
@@ -1319,7 +1345,7 @@ globalThis.Renderer = class {
 		const partPageExpandCollapse = `<span class="ve-flex-vh-center">${[pagePart, partExpandCollapse].filter(Boolean).join("")}</span>`;
 
 		if (displayName != null) {
-			if (Renderer.ENTRIES_WITH_ENUMERATED_TITLES_LOOKUP[entry.type]) this._handleTrackTitles(entry.name);
+			this._handleTrackEntryTitle(entry);
 
 			const cacheDepth = meta.depth;
 			meta.depth = 1;
@@ -1354,9 +1380,11 @@ globalThis.Renderer = class {
 	}
 
 	_renderVariant (entry, textStack, meta, options) {
+		const displayName = Renderer.utils.getEntryDisplayName(entry);
+
 		const dataString = this._renderEntriesSubtypes_getDataString(entry);
 
-		if (entry.name != null && Renderer.ENTRIES_WITH_ENUMERATED_TITLES_LOOKUP[entry.type]) this._handleTrackTitles(entry.name);
+		this._handleTrackEntryTitle(entry);
 		const cachedLastDepthTrackerProps = MiscUtil.copyFast(this._lastDepthTrackerInheritedProps);
 		this._handleTrackDepth(entry, 1);
 
@@ -1373,7 +1401,7 @@ globalThis.Renderer = class {
 			textStack,
 			meta,
 			options,
-			displayName: entry.name ? `变体：${entry.name}` : "变体",
+			displayName: displayName ? `变体：${displayName}` : "变体",
 			headerTag: `h4`,
 			pagePart,
 			partPageExpandCollapse,
@@ -1397,14 +1425,18 @@ globalThis.Renderer = class {
 	}
 
 	_renderVariantInner (entry, textStack, meta, options) {
+		const displayName = Renderer.utils.getEntryDisplayName(entry);
+
 		const dataString = this._renderEntriesSubtypes_getDataString(entry);
 
-		if (entry.name != null && Renderer.ENTRIES_WITH_ENUMERATED_TITLES_LOOKUP[entry.type]) this._handleTrackTitles(entry.name);
+		this._handleTrackEntryTitle(entry);
 		const cachedLastDepthTrackerProps = MiscUtil.copyFast(this._lastDepthTrackerInheritedProps);
 		this._handleTrackDepth(entry, 1);
 
 		textStack[0] += `<${this.wrapperTag} class="ve-rd__b-inset-inner" ${dataString}>`;
-		textStack[0] += `<span class="ve-rd__h ve-rd__h--2-inset" ${this._getRenderedTitleIndexAttribute()} ${this._getEnumeratedTitleRel(entry.name)}><h4 class="entry-title-inner">${entry.name}</h4></span>`;
+		if (displayName != null) {
+			textStack[0] += `<span class="ve-rd__h ve-rd__h--2-inset" ${this._getRenderedTitleIndexAttribute()} ${this._getEnumeratedTitleRel(entry)}><h4 class="entry-title-inner">${this.render(displayName)}</h4></span>`;
+		}
 		const len = entry.entries.length;
 		for (let i = 0; i < len; ++i) {
 			const cacheDepth = meta.depth;
@@ -1422,7 +1454,7 @@ globalThis.Renderer = class {
 		// pretend this is an inline-header'd entry, but set a flag so we know not to add bold
 		this._subVariant = true;
 		const fauxEntry = entry;
-		fauxEntry.type = "entries";
+		fauxEntry.type = Renderer.utils.getRenderableEntryType(entry);
 		const cacheDepth = meta.depth;
 		meta.depth = 3;
 		this._recursiveRender(fauxEntry, textStack, meta, {prefix: "<p>", suffix: "</p>"});
@@ -1659,11 +1691,12 @@ globalThis.Renderer = class {
 	_renderActions (entry, textStack, meta, options) {
 		const dataString = this._renderEntriesSubtypes_getDataString(entry);
 
-		if (entry.name != null && Renderer.ENTRIES_WITH_ENUMERATED_TITLES_LOOKUP[entry.type]) this._handleTrackTitles(entry.name);
+		this._handleTrackEntryTitle(entry);
 		const cachedLastDepthTrackerProps = MiscUtil.copyFast(this._lastDepthTrackerInheritedProps);
 		this._handleTrackDepth(entry, 2);
 
-		const headerSpan = `<span class="ve-rd__h ve-rd__h--3" ${this._getRenderedTitleIndexAttribute()} ${this._getEnumeratedTitleRel(entry.name)}><span class="entry-title-inner">${entry.name}。</span><span class="entry-title-inner">${entry.ENG_name}.</span></span> `;
+		const ptEnglishName = !this._isHideEnglishNames && entry.ENG_name ? `<span class="entry-title-inner">${entry.ENG_name}.</span>` : "";
+		const headerSpan = `<span class="ve-rd__h ve-rd__h--3" ${this._getRenderedTitleIndexAttribute()} ${this._getEnumeratedTitleRel(entry)}><span class="entry-title-inner">${entry.name}。</span>${ptEnglishName}</span> `;
 
 		textStack[0] += `<${this.wrapperTag} class="${Renderer.HEAD_2}" ${dataString}>`;
 		if (entry.entries) {
@@ -1699,9 +1732,10 @@ globalThis.Renderer = class {
 
 	_renderItemSubtypes (entry, textStack, meta, options) {
 		this._renderPrefix(entry, textStack, meta, options);
+		this._handleTrackEntryTitle(entry);
 		textStack[0] += `<p class="ve-rd__p-list-item" ${entry.name ? `data-roll-name-ancestor="${Renderer.stripTags(entry.name).qq()}"` : ""}>`;
 		if (entry.name) {
-			textStack[0] += `<span class="${entry.type === "itemSub" ? "ve-italic" : "ve-bold"} ve-rd__list-item-name">${this.render(entry.name)}${this._renderItemSubtypes_isAddPeriod(entry) ? "." : ""}</span> `;
+			textStack[0] += `<span class="${entry.type === "itemSub" ? "ve-italic" : "ve-bold"} ve-rd__list-item-name" ${this._getRenderedTitleIndexAttribute()} ${this._getEnumeratedTitleRel(entry)}>${this.render(entry.name)}${this._renderItemSubtypes_isAddPeriod(entry) ? "." : ""}</span> `;
 		}
 		if (entry.entry) this._recursiveRender(entry.entry, textStack, meta);
 		else if (entry.entries) {
@@ -1727,10 +1761,13 @@ globalThis.Renderer = class {
 	_renderItemSpell (entry, textStack, meta, options) {
 		this._renderPrefix(entry, textStack, meta, options);
 
+		this._handleTrackEntryTitle(entry);
+		const titleAttributes = entry.name ? `${this._getRenderedTitleIndexAttribute()} ${this._getEnumeratedTitleRel(entry)}` : "";
+
 		const tempStack = [""];
 		this._recursiveRender(entry.name || "", tempStack, meta);
 
-		this._recursiveRender(entry.entry, textStack, meta, {prefix: `<p>${tempStack.join("")} `, suffix: "</p>"});
+		this._recursiveRender(entry.entry, textStack, meta, {prefix: `<p ${titleAttributes}>${tempStack.join("")} `, suffix: "</p>"});
 		this._renderSuffix(entry, textStack, meta, options);
 	}
 
@@ -1969,15 +2006,17 @@ globalThis.Renderer = class {
 	}
 
 	_renderFlowBlock (entry, textStack, meta, options) {
+		const displayName = Renderer.utils.getEntryDisplayName(entry);
+
 		const dataString = this._renderEntriesSubtypes_getDataString(entry);
 		textStack[0] += `<${this.wrapperTag} class="ve-rd__b-special ve-rd__b-flow ve-text-center" ${dataString}>`;
 
 		const cachedLastDepthTrackerProps = MiscUtil.copyFast(this._lastDepthTrackerInheritedProps);
 		this._handleTrackDepth(entry, 1);
 
-		if (entry.name != null) {
-			if (Renderer.ENTRIES_WITH_ENUMERATED_TITLES_LOOKUP[entry.type]) this._handleTrackTitles(entry.name);
-			textStack[0] += `<span class="ve-rd__h ve-rd__h--2-flow-block" ${this._getRenderedTitleIndexAttribute()} ${this._getEnumeratedTitleRel(entry.name)}><h4 class="entry-title-inner">${this.render({type: "inline", entries: [entry.name]})}</h4></span>`;
+		if (displayName != null) {
+			this._handleTrackEntryTitle(entry);
+			textStack[0] += `<span class="ve-rd__h ve-rd__h--2-flow-block" ${this._getRenderedTitleIndexAttribute()} ${this._getEnumeratedTitleRel(entry)}><h4 class="entry-title-inner">${this.render({type: "inline", entries: [displayName]})}</h4></span>`;
 		}
 		if (entry.entries) {
 			const len = entry.entries.length;
@@ -2687,6 +2726,9 @@ Renderer.ENTRIES_WITH_ENUMERATED_TITLES = [
 	{type: "optfeature", key: "entries", depthIncrement: 1},
 	{type: "patron", key: "entries"},
 	{type: "image", propTitle: "title"},
+	{type: "item"},
+	{type: "itemSub"},
+	{type: "itemSpell"},
 ];
 
 Renderer.ENTRIES_WITH_ENUMERATED_TITLES_LOOKUP = Renderer.ENTRIES_WITH_ENUMERATED_TITLES.mergeMap(it => ({[it.type]: it}));
@@ -2818,7 +2860,7 @@ Renderer.attackTagToFull = function (tagStr, {isRoll = false} = {}) {
 
 	const tagGroups = tagStr.toLowerCase().split(",").map(it => it.trim()).filter(it => it).map(it => it.split(""));
 	if (tagGroups.length > 1) {
-		const seen = new Set(tagGroups.last());
+		const seen = new Set(tagGroups.at(-1));
 		for (let i = tagGroups.length - 2; i >= 0; --i) {
 			tagGroups[i] = tagGroups[i].filter(it => {
 				const out = !seen.has(it);
@@ -3369,6 +3411,51 @@ Renderer._cache = class {
 };
 
 Renderer.utils = class {
+	static getEntryDisplayName (entry) {
+		return (entry._displayName || entry.name)?.trim() || null;
+	}
+
+	static getRenderableEntryType (entry) {
+		if (!entry.type) return "entries";
+
+		// `variantSub` is rendered as an `entries` block
+		if (entry.type === "variantSub") return "entries";
+
+		if (entry.type === "options" && entry.style === "list-hang-notitle") return "list";
+
+		return entry.type;
+	}
+
+	static TitleRelativeIndexTracker = class {
+		static getEntryName (entry) {
+			const type = Renderer.utils.getRenderableEntryType(entry);
+			const meta = Renderer.ENTRIES_WITH_ENUMERATED_TITLES_LOOKUP[type];
+			if (!meta || meta.propTitle) return null;
+
+			return entry.name || null;
+		}
+
+		static getCleanName (name, {isStripTags = true} = {}) {
+			return (isStripTags ? Renderer.stripTags(name) : name).toLowerCase().trim();
+		}
+
+		_nameToCount = Object.create(null);
+
+		reset () { this._nameToCount = Object.create(null); }
+
+		getNextMetaForEntry (entry) {
+			const name = this.constructor.getEntryName(entry);
+			return name == null ? null : this.getNextMeta(name);
+		}
+
+		getNextMeta (name) {
+			const nameClean = this.constructor.getCleanName(name);
+			const ixTitleRel = this._nameToCount[nameClean] || 0;
+			this._nameToCount[nameClean] = ixTitleRel + 1;
+			return {nameClean, ixTitleRel};
+		}
+	};
+
 	static getBorderTr (optText = null) {
 		return `<tr><th class="ve-tbl-border" colspan="6">${optText || ""}</th></tr>`;
 	}
@@ -3399,7 +3486,7 @@ Renderer.utils = class {
 		if (opts.htmlControlRhs && typeof opts.htmlControlRhs !== "string") throw new Error(`Non-string passed as "htmlControlRhs"!`);
 
 		const name = ent._displayName || ent.name;
-		const eng_name = ent.ENG_name;
+		const englishName = Renderer.get().isHideEnglishNames ? null : ent.ENG_name;
 		const pageLinkPart = SourceUtil.getAdventureBookSourceHref(ent.source, ent.page);
 
 		let dataPart = `data-name="${name.qq()}"`;
@@ -3424,7 +3511,7 @@ Renderer.utils = class {
 					<div class="ve-flex-v-center">
 						<div class="ve-flex-col">
 							<h1 class="ve-stats__h-name ve-copyable ve-m-0" onmousedown="event.preventDefault()" onclick="Renderer.utils._pHandleNameClick(this)">${opts.prefix || ""}${name}${opts.suffix || ""}</h1>
-							${eng_name ? `<h3 class="ve-stats__eh-name ve-copyable ve-m-0" onmousedown="event.preventDefault()" onclick="Renderer.utils._pHandleNameClick(this)">${eng_name}</h3>`: ""}
+							${englishName ? `<h3 class="ve-stats__eh-name ve-copyable ve-m-0" onmousedown="event.preventDefault()" onclick="Renderer.utils._pHandleNameClick(this)">${englishName}</h3>` : ""}
 						</div>						${opts.htmlControlRhs || ""}
 						${!globalThis.IS_VTT && ExtensionUtil.ACTIVE && opts.page ? Renderer.utils.getBtnSendToFoundryHtml() : ""}
 					</div>
@@ -3451,7 +3538,7 @@ Renderer.utils = class {
 	}
 
 	static getBtnSendToFoundryHtml ({isMb = true} = {}) {
-		return `<button title="发送到Foundry (按住SHIFT以临时导入)" class="ve-print__hidden ve-btn ve-btn-xs ve-btn-default stats__btn-stats-name mx-2 ${isMb ? "mb-2" : ""} ve-self-flex-end lst-is-exporting-image__hidden" onclick="ExtensionUtil.pDoSendStats(event, this)" draggable="true" ondragstart="ExtensionUtil.doDragStart(event, this)"><span class="glyphicon glyphicon-send"></span></button>`;
+		return `<button title="发送到 Foundry（按住 Shift 键可临时导入）" class="ve-print__hidden ve-btn ve-btn-xs ve-btn-default stats__btn-stats-name mx-2 ${isMb ? "mb-2" : ""} ve-self-flex-end lst-is-exporting-image__hidden" onclick="ExtensionUtil.pDoSendStats(event, this)" draggable="true" ondragstart="ExtensionUtil.doDragStart(event, this)"><span class="glyphicon glyphicon-send"></span></button>`;
 	}
 
 	static isDisplayPage (page) { return page != null && ((!isNaN(page) && page > 0) || isNaN(page)); }
@@ -3468,8 +3555,10 @@ Renderer.utils = class {
 			if (!ExcludeUtil.isInitialised) return "";
 			if (page && !UrlUtil.URL_TO_HASH_BUILDER[page]) return "";
 			const hash = page ? UrlUtil.URL_TO_HASH_BUILDER[page](entity) : UrlUtil.autoEncodeHash(entity);
-			isExcluded = isExcluded
-				|| dataProp === "item" ? Renderer.item.isExcluded(entity, {hash}) : ExcludeUtil.isExcluded(hash, dataProp, entity.source);
+
+			isExcluded = Renderer[dataProp]?.isExcluded
+				? Renderer[dataProp].isExcluded(entity, {hash})
+				: ExcludeUtil.isExcluded(hash, dataProp, entity.source);
 		}
 		return isExcluded ? `<div class="ve-text-center text-danger"><b><i>警告：此内容已加入<a href="blocklist.html">屏蔽列表</a>。</i></b></div>` : "";
 	}
@@ -3508,16 +3597,16 @@ Renderer.utils = class {
 				const {name, source, displayText} = unpacked;
 
 				if (isText) {
-					return `${Renderer.stripTags(displayText || name)} in ${Parser.sourceJsonToAbv(source)}`;
+					return `${Renderer.stripTags(displayText || name)}，来源：${Parser.sourceJsonToAbv(source)}`;
 				}
 
 				const asTag = `{@${tag_} ${uid}}`;
 
-				return `${Renderer.get().render(asTag)} in <i class="ve-help-subtle" title="${Parser.sourceJsonToFull(source).qq()}">${Parser.sourceJsonToAbv(source)}</i>`;
+				return `${Renderer.get().render(asTag)}，来源：<i class="ve-help-subtle" title="${Parser.sourceJsonToFull(source).qq()}">${Parser.sourceJsonToAbv(source)}</i>`;
 			})
 			.join("; ");
 
-		return `重印为 ${ptReprinted}`;
+		return `重制为 ${ptReprinted}`;
 	}
 
 	static getSourceAndPageHtml (it) { return this._getSourceAndPageHtmlOrText(it); }
@@ -3752,7 +3841,7 @@ Renderer.utils = class {
 			ent.tokenCustom ? `这是自定义/非官方token。` : "",
 		]
 			.filter(Boolean)
-			.join(". ");
+			.join("\n");
 
 		return [
 			`alt="标记图${tokenName ? `：${tokenName.qq()}` : ""}"`,
@@ -3839,7 +3928,7 @@ Renderer.utils = class {
 		if (ixMetaHigher != null) return (tabButtons.find(it => it.label === ixMetaHigher.label) || tabButtons[0]).fnActivateTab();
 
 		// Otherwise, click the highest tab
-		const ixMetaMax = ixsAvailableMetas.last();
+		const ixMetaMax = ixsAvailableMetas.at(-1);
 		(tabButtons.find(it => it.label === ixMetaMax.label) || tabButtons[0]).fnActivateTab();
 	}
 
@@ -4070,7 +4159,7 @@ Renderer.utils = class {
 	}
 
 	static getFluffTabContent ({entity, fluff, isImageTab = false}) {
-		Renderer.get().setFirstSection(true);
+		Renderer.get().setFirstSection(true).resetHeaderIndex();
 
 		return (fluff[isImageTab ? "images" : "entries"] || [])
 			.map((fluffEntry, ix) => {
@@ -4236,7 +4325,7 @@ Renderer.utils = class {
 					}
 
 					const prereqsToJoin = Object.entries(pr)
-						.filter(([k]) => !prereqsShared[k])
+						.filter(([k]) => !(k in prereqsShared))
 						.sort(([kA], [kB]) => this._WEIGHTS[kA] - this._WEIGHTS[kB])
 						.map(([k, v]) => {
 							if (k === "note" || blocklistKeys?.has(k)) return false;
@@ -4570,7 +4659,7 @@ Renderer.utils = class {
 
 							if (isListMode) return `${abs.map(ab => ab.uppercaseFirst()).join(", ")} ${req}+`;
 
-							const ptHigher = styleHint === "classic" ? " or higher" : "+";
+							const ptHigher = styleHint === "classic" ? " 或更高" : "+";
 							return `${abs.map(ab => Parser.attAbvToFull(ab)).joinConjunct(", ", " 和 ")} ${req}${ptHigher}`;
 						});
 
@@ -4607,48 +4696,50 @@ Renderer.utils = class {
 					) continue;
 
 					switch (prop) {
-						case "weapon": return `Proficiency with a ${v.map(obj => obj[prop]).joinConjunct(", ", " or ")} weapon`;
-						case "weaponGroup": return `${v.map(obj => obj[prop].toTitleCase()).joinConjunct(", ", " or ")} Weapon Proficiency`;
-						case "skill": return `Proficiency in the ${v.map(obj => `{@skill ${obj[prop][0].toTitleCase()}}`).joinConjunct(", ", " or ")} skill`;
-						case "tool": return `Proficiency with ${v.map(obj => obj[prop][0].toTitleCase()).joinConjunct(", ", " or ")}`;
+						case "weapon": return `具有${v.map(obj => obj[prop]).joinConjunct(", ", " 或 ")}武器熟练项`;
+						case "weaponGroup": return `${v.map(obj => obj[prop].toTitleCase()).joinConjunct(", ", " 或 ")}类武器熟练项`;
+						case "skill": return `具有${v.map(obj => `{@skill ${obj[prop][0].toTitleCase()}}`).joinConjunct(", ", " 或 ")}技能熟练项`;
+						case "tool": return `具有${v.map(obj => obj[prop][0].toTitleCase()).joinConjunct(", ", " 或 ")}工具熟练项`;
 						default: throw new Error("Unimplemented!");
 					}
 				}
 			}
 
 			const parts = v.map(obj => {
-				return Object.entries(obj).map(([profType, prof]) => {
-					switch (profType) {
-						case "armor": {
-							if (prof === "shield") {
-								if (isListMode) return styleHint === "classic" ? "盾牌熟练项" : "盾牌受训";
-								return styleHint === "classic" ? "熟练使用盾牌" : "盾牌受训";
-							}
+				return Object.entries(obj)
+					.map(([profType, prof]) => {
+						switch (profType) {
+							case "armor": {
+								if (prof === "shield") {
+									if (isListMode) return styleHint === "classic" ? "盾牌熟练项" : "盾牌受训";
+									return styleHint === "classic" ? "熟练使用盾牌" : "盾牌受训";
+								}
 
-							if (isListMode) return styleHint === "classic" ? `${Parser.ARMOR_FULL_TO_CN[prof] || prof.toTitleCase()}甲熟练项` : `${Parser.ARMOR_FULL_TO_CN[prof] || prof.toTitleCase()}甲受训`;
-							return styleHint === "classic" ? `${Parser.ARMOR_FULL_TO_CN[prof] || prof.toTitleCase()}甲熟练项` : `${Parser.ARMOR_FULL_TO_CN[prof] || prof.toTitleCase()}甲受训`;
+								if (isListMode) return styleHint === "classic" ? `${Parser.ARMOR_FULL_TO_CN[prof] || prof.toTitleCase()}甲熟练项` : `${Parser.ARMOR_FULL_TO_CN[prof] || prof.toTitleCase()}甲受训`;
+								return styleHint === "classic" ? `${Parser.ARMOR_FULL_TO_CN[prof] || prof.toTitleCase()}甲熟练项` : `${Parser.ARMOR_FULL_TO_CN[prof] || prof.toTitleCase()}甲受训`;
+							}
+							case "weapon": {
+								return isListMode ? `熟练于${prof}武器` : `具有${prof}武器熟练项`;
+							}
+							case "weaponGroup": {
+								return isListMode ? `熟练于${prof}武器` : `${prof.toTitleCase()}武器熟练项`;
+							}
+							case "skill": {
+								if (prof === true) return isListMode ? `技能熟练项` : `一项技能熟练项`;
+								return isListMode
+									? prof.map(skill => skill.toTitleCase()).join("+")
+									: `熟练于${prof.map(skill => `{@skill ${skill.toTitleCase()}}`).join("、")}`;
+							}
+							case "tool": {
+								if (prof === true) return isListMode ? "工具熟练项" : "熟练于一个工具";
+								return isListMode
+									? prof.map(tool => tool.toTitleCase()).join("+")
+									: `熟练于${prof.map(tool => tool.toTitleCase()).joinConjunct(", ", " 和 ")}`;
+							}
+							default: throw new Error(`Unhandled proficiency type: "${profType}"`);
 						}
-						case "weapon": {
-							return isListMode ? `熟练于${prof}武器` : `具有${prof}武器熟练项`;
-						}
-						case "weaponGroup": {
-							return isListMode ? `熟练于${prof}武器` : `${prof.toTitleCase()}武器熟练项`;
-						}
-						case "skill": {
-							if (prof === true) return isListMode ? `技能熟练项` : `一项技能熟练项`;
-							return isListMode
-								? prof.map(skill => skill.toTitleCase()).join("+")
-								: `熟练于${prof.map(skill => `{@skill ${skill.toTitleCase()}}`).join("、")}`;
-						}
-						case "tool": {
-							if (prof === true) return isListMode ? "工具熟练项" : "熟练于一个工具";
-							return isListMode
-								? prof.map(tool => tool.toTitleCase()).join("+")
-								: `熟练于${prof.map(tool => tool.toTitleCase()).joinConjunct(", ", " and ")}`;
-						}
-						default: throw new Error(`Unhandled proficiency type: "${profType}"`);
-					}
-				});
+					})
+					.joinConjunct(isListMode ? "+" : ", ", isListMode ? "+" : " 和 ");
 			});
 			return isListMode ? parts.join("/") : parts.joinConjunct(", ", " 或 ");
 		}
@@ -4666,7 +4757,7 @@ Renderer.utils = class {
 					}
 				});
 			});
-			return isListMode ? parts.join("/") : parts.joinConjunct(", ", " or ");
+			return isListMode ? parts.join("/") : parts.joinConjunct(", ", " 或 ");
 		}
 
 		static _getEntry_spellcasting ({v, isListMode}) {
@@ -4796,10 +4887,10 @@ Renderer.utils = class {
 					seenNames.add(it.name.toLowerCase());
 					return true;
 				})
-				.forEach(it => it._re = new RegExp(`\\b(?<sense>${it.name.escapeRegexp()})\\b`, "gi"));
+				.forEach(it => it._re = new RegExp(`\\b(?<sense>${RegExp.escape(it.name)})\\b`, "gi"));
 			Renderer.utils._FN_TAG_SENSES = str => {
 				Renderer.utils._SENSE_TAG_METAS
-					.forEach(({name, source, _re}) => str = str.replace(_re, (...m) => `{@sense ${m.last().sense[isTitleCase ? "toTitleCase" : "toString"]()}|${source}}`));
+					.forEach(({name, source, _re}) => str = str.replace(_re, (...m) => `{@sense ${m.at(-1).sense[isTitleCase ? "toTitleCase" : "toString"]()}|${source}}`));
 				return str;
 			};
 		}
@@ -4846,6 +4937,29 @@ Renderer.utils = class {
 				: encodeURI(entry[prop].url);
 		}
 		return href;
+	}
+
+	static getProxiedExternalUrl (url) {
+		if (url?.startsWith("https://raw.githubusercontent.com/")) return `${URL_PROXY}${url}`;
+		return url;
+	}
+
+	static handleRawGithubMediaError (ele) {
+		const url = ele?.currentSrc || ele?.src;
+		const proxyUrl = this.getProxiedExternalUrl(url);
+		if (!url || proxyUrl === url) return;
+		ele.onerror = null;
+		ele.src = proxyUrl;
+	}
+
+	static handleRawGithubAudioError (ele) {
+		const source = ele?.querySelector("source");
+		if (!source) return;
+		const proxyUrl = this.getProxiedExternalUrl(source.src);
+		if (proxyUrl === source.src) return;
+		ele.onerror = null;
+		source.src = proxyUrl;
+		ele.load();
 	}
 
 	static getTagEntry (tag, text) {
@@ -5390,7 +5504,7 @@ Renderer.utils = class {
 
 					isPopDepth = true;
 
-					const curDepth = depthStack.length ? depthStack.last() : 0;
+					const curDepth = depthStack.length ? depthStack.at(-1) : 0;
 					const nxtDepth = meta.depth ? meta.depth : meta.depthIncrement ? curDepth + meta.depthIncrement : curDepth;
 
 					depthStack.push(
@@ -5705,13 +5819,13 @@ Renderer.tag = class {
 
 		get tag () { return `@${this.tagName}`; }
 
-		getStripped (tag, text) {
+		getStripped (tag, text, opts) {
 			text = DataUtil.generic.variableResolver.getHumanReadableString(text); // replace any variables
-			return this._getStripped(tag, text) || "";
+			return this._getStripped(tag, text, opts) || "";
 		}
 
 		/** @abstract */
-		_getStripped (tag, text) { throw new Error("Unimplemented!"); }
+		_getStripped (tag, text, opts) { throw new Error("Unimplemented!"); }
 
 		getMeta (tag, text) { return this._getMeta(tag, text); }
 		_getMeta (tag, text) { throw new Error("Unimplemented!"); }
@@ -6524,7 +6638,7 @@ Renderer.tag = class {
 
 		getHref (bookRender, area) {
 			if (!area) return `javascript:void(0)`;
-			return `#${bookRender.curBookId},${area.chapter},${UrlUtil.encodeForHash(area.entry.name)},0`;
+			return `#${bookRender.curBookId},${area.chapter},${UrlUtil.encodeForHash(Renderer.stripTags(area.entry.name))},${area.ixTitleRelChapter ?? 0}`;
 		}
 	};
 
@@ -7774,7 +7888,7 @@ Renderer.class = class {
 
 	static getDisplayNamedClassFeatureEntry (ent, styleHint) {
 		if (styleHint === "classic" || !ent.level || !ent.name) return ent;
-		return {_displayName: `等级 ${ent.level}: ${Parser.getDisplayNameWithEN(ent)}`, ...ent};
+		return {_displayName: `等级 ${ent.level}: ${Renderer.get().getEntryDisplayName(ent)}`, ...ent};
 	}
 
 	static getDisplayNamedSubclassFeatureEntry (ent, {styleHint = null, isEditionMismatch = false} = {}) {
@@ -7791,7 +7905,7 @@ Renderer.class = class {
 			.map(ent => {
 				if (ent.type !== "entries" || !ent.name) return ent;
 				if (!ent.level) return ent;
-				return {_displayName: `等级 ${ent.level}: ${Parser.getDisplayNameWithEN(ent)}`, ...ent};
+				return {_displayName: `等级 ${ent.level}: ${Renderer.get().getEntryDisplayName(ent)}`, ...ent};
 			});
 		return cpy;
 	}
@@ -8206,6 +8320,10 @@ Renderer.spell = class {
 
 	static _SpellSourceManager = class {
 		_cache = null;
+
+		isPopulated () { return !!this._cache?._isAnyPopulated; }
+
+		/* -------------------------------------------- */
 
 		populate ({brew, isForce = false}) {
 			if (this._cache?._isAnyPopulated && !isForce) return;
@@ -8634,6 +8752,10 @@ Renderer.spell = class {
 		if (sp._tmpSourcesInit) return;
 		sp._tmpSourcesInit = true;
 
+		const isPrereleasePopulated = Renderer.spell._spellSourceManagerPrerelease.isPopulated();
+		const isBrewPopulated = Renderer.spell._spellSourceManagerBrew.isPopulated();
+		if (!isPrereleasePopulated && !isBrewPopulated) return;
+
 		sp._tmpClasses = {};
 		sp._tmpRaces = [];
 		sp._tmpBackgrounds = [];
@@ -8644,48 +8766,57 @@ Renderer.spell = class {
 		const lowName = sp.name.toLowerCase();
 		const lowSource = sp.source.toLowerCase();
 
-		for (const manager of [Renderer.spell._spellSourceManagerPrerelease, Renderer.spell._spellSourceManagerBrew]) {
-			manager.mutateSpell({spell: sp, lowName, lowSource});
-		}
+		if (isPrereleasePopulated) Renderer.spell._spellSourceManagerPrerelease.mutateSpell({spell: sp, lowName, lowSource});
+		if (isBrewPopulated) Renderer.spell._spellSourceManagerBrew.mutateSpell({spell: sp, lowName, lowSource});
 	}
 
 	static getCombinedClasses (sp, prop) {
-		return [
-			...((sp.classes || {})[prop] || []),
-			...((sp._tmpClasses || {})[prop] || []),
-		]
-			.filter(it => {
-				if (!ExcludeUtil.isInitialised) return true;
+		const fromBase = sp.classes?.[prop] || [];
+		const fromTmp = sp._tmpClasses?.[prop];
+		const out = fromTmp?.length ? [...fromBase, ...fromTmp] : [...fromBase];
 
-				switch (prop) {
-					case "fromClassList":
-					case "fromClassListVariant": {
-						const hash = UrlUtil.URL_TO_HASH_BUILDER[UrlUtil.PG_CLASSES](it);
-						if (ExcludeUtil.isExcluded(hash, "class", it.source, {isNoCount: true})) return false;
+		if (!out.length || !ExcludeUtil.isInitialised) return out;
 
-						if (prop !== "fromClassListVariant") return true;
-						if (it.definedInSource) return !ExcludeUtil.isExcluded("*", "classFeature", it.definedInSource, {isNoCount: true});
+		const isAnyExcludes = ExcludeUtil.isAnyExcludes();
+		switch (prop) {
+			case "fromClassList":
+			case "fromClassListVariant": {
+				if (!isAnyExcludes) return out;
 
-						return true;
-					}
-					case "fromSubclass":
-					case "fromSubclassVariant": {
+				return out
+					.filter(info => {
+						const hash = UrlUtil.URL_TO_HASH_BUILDER[UrlUtil.PG_CLASSES](info);
+						if (ExcludeUtil.isExcluded(hash, "class", info.source, {isNoCount: true})) return false;
+						if (prop !== "fromClassListVariant" || !info.definedInSource) return true;
+						return !ExcludeUtil.isExcluded("*", "classFeature", info.definedInSource, {isNoCount: true});
+					});
+			}
+			case "fromSubclass": {
+				if (!isAnyExcludes) return out;
+
+				return out
+					.filter(info => {
 						const hash = UrlUtil.URL_TO_HASH_BUILDER["subclass"]({
-							name: it.subclass.name,
-							shortName: it.subclass.shortName,
-							source: it.subclass.source,
-							className: it.class.name,
-							classSource: it.class.source,
+							name: info.subclass.name,
+							shortName: info.subclass.shortName,
+							source: info.subclass.source,
+							className: info.class.name,
+							classSource: info.class.source,
 						});
+						return !ExcludeUtil.isExcluded(hash, "subclass", info.subclass.source, {isNoCount: true});
+					});
+			}
+			case "fromSubclassVariant": {
+				if (!isAnyExcludes) return out;
 
-						if (prop !== "fromSubclassVariant") return !ExcludeUtil.isExcluded(hash, "subclass", it.subclass.source, {isNoCount: true});
-						if (it.class.definedInSource) return !Renderer.spell.isExcludedSubclassVariantSource({classDefinedInSource: it.class.definedInSource});
-
-						return true;
-					}
-					default: throw new Error(`Unhandled prop "${prop}"`);
-				}
-			});
+				return out
+					.filter(info => {
+						if (!info.class.definedInSource) return true;
+						return !Renderer.spell.isExcludedSubclassVariantSource({classDefinedInSource: info.class.definedInSource});
+					});
+			}
+			default: throw new Error(`Unhandled prop "${prop}"`);
+		}
 	}
 
 	static isExcludedSubclassVariantSource ({classDefinedInSource, subclassDefinedInSource}) {
@@ -8694,15 +8825,18 @@ Renderer.spell = class {
 	}
 
 	static getCombinedGeneric (sp, {propSpell, prop = null}) {
-		const propSpellTmp = `_tmp${propSpell.uppercaseFirst()}`;
+		const fromBase = sp[propSpell];
+		const fromTmp = sp[`_tmp${propSpell.uppercaseFirst()}`];
+		if (!fromBase?.length && !fromTmp?.length) return [];
+
 		return [
-			...(sp[propSpell] || []),
-			...(sp[propSpellTmp] || []),
+			...(fromBase || []),
+			...(fromTmp || []),
 		]
-			.filter(it => {
+			.filter(info => {
 				if (!ExcludeUtil.isInitialised || !prop) return true;
-				const hash = UrlUtil.URL_TO_HASH_BUILDER[prop](it);
-				return !ExcludeUtil.isExcluded(hash, prop, it.source, {isNoCount: true});
+				const hash = UrlUtil.URL_TO_HASH_BUILDER[prop](info);
+				return !ExcludeUtil.isExcluded(hash, prop, info.source, {isNoCount: true});
 			})
 			.sort(SortUtil.ascSortGenericEntity.bind(SortUtil));
 	}
@@ -8908,7 +9042,7 @@ Renderer.optionalfeature = class {
 			.map(it => it.trim())
 			.filter(Boolean);
 		const amtMax = ent.consumes.amountMax ?? ent.consumes.amount;
-		tksUnit.last(tksUnit.last()[amtMax != null && amtMax !== 1 ? "toPlural" : "toString"]());
+		tksUnit.setLast(tksUnit.at(-1)[amtMax != null && amtMax !== 1 ? "toPlural" : "toString"]());
 		const ptUnit = ` ${tksUnit.join(" ")}`;
 
 		if (ent.consumes?.amountMin != null && ent.consumes?.amountMax != null) return `{@i ${ptPrefix}${ent.consumes.amountMin}\u2013${ent.consumes.amountMax}${ptUnit}}`;
@@ -9085,13 +9219,14 @@ Renderer.race = class {
 		const cellHeightMod = !isStatic
 			? `+<span data-race-heightmod="true">${race.heightAndWeight.heightMod}</span>`
 			: `+${race.heightAndWeight.heightMod}`;
+		const ptWeightUnit = " lb.";
 		const cellWeightMod = !isStatic
-			? `× <span data-race-weightmod="true">${race.heightAndWeight.weightMod || "1"}</span> lb.`
-			: `× ${race.heightAndWeight.weightMod || "1"} lb.`;
+			? `× <span data-race-weightmod="true">${race.heightAndWeight.weightMod || "1"}</span>${ptWeightUnit}`
+			: `× ${race.heightAndWeight.weightMod || "1"}${ptWeightUnit}`;
 
 		const row = [
 			Renderer.race.getRenderedHeight(race.heightAndWeight.baseHeight),
-			`${race.heightAndWeight.baseWeight} lb.`,
+			`${race.heightAndWeight.baseWeight}${ptWeightUnit}`,
 			cellHeightMod,
 			cellWeightMod,
 		];
@@ -9105,7 +9240,6 @@ Renderer.race = class {
 					<div class="race__disp-result-height"></div>
 					<div class="ve-mr-2">; </div>
 					<div class="race__disp-result-weight ve-mr-1"></div>
-					<div class="ve-small">lb.</div>
 				</div>
 				<button class="ve-btn ve-btn-default ve-btn-xs my-1 race__btn-roll-height-weight">掷骰</button>
 			</div>`);
@@ -9127,6 +9261,10 @@ Renderer.race = class {
 		const heightFeet = Number(Math.floor(height / 12).toFixed(3));
 		const heightInches = Number((height % 12).toFixed(3));
 		return `${heightFeet ? `${heightFeet}'` : ""}${heightInches ? `${heightInches}"` : ""}`;
+	}
+
+	static getRenderedWeight (weight) {
+		return `${Number(weight.toFixed(3))} lb.`;
 	}
 
 	/**
@@ -9439,6 +9577,28 @@ Renderer.race = class {
 		return nxtData;
 	}
 
+	/* -------------------------------------------- */
+
+	static isExcluded (race, {hash = null, isNoCount = false} = {}) {
+		hash ||= UrlUtil.URL_TO_HASH_BUILDER[UrlUtil.PG_RACES](race);
+		return ExcludeUtil.isExcluded(hash, "race", SourceUtil.getEntitySource(race), {isNoCount})
+			|| this.isExcludedSubrace(race, {isNoCount});
+	}
+
+	static isExcludedSubrace (race, {isNoCount = false} = {}) {
+		if (race._subraceName == null && !race._isSubRace) return false;
+
+		const source = SourceUtil.getEntitySource(race);
+		return ExcludeUtil.isExcluded(
+			UrlUtil.URL_TO_HASH_BUILDER["subrace"]({name: race._subraceName, source, raceName: race._baseName, raceSource: race._baseSource}),
+			"subrace",
+			source,
+			{isNoCount},
+		);
+	}
+
+	/* -------------------------------------------- */
+
 	static bindListenersHeightAndWeight (race, ele) {
 		if (!race.heightAndWeight) return;
 		if (race._isBaseRace) return;
@@ -9515,9 +9675,9 @@ Renderer.race = class {
 
 		const updateDisplay = () => {
 			const renderedHeight = Renderer.race.getRenderedHeight(race.heightAndWeight.baseHeight + resultHeight);
-			const totalWeight = race.heightAndWeight.baseWeight + (resultWeightMod * resultHeight);
+			const renderedWeight = Renderer.race.getRenderedWeight(race.heightAndWeight.baseWeight + (resultWeightMod * resultHeight));
 			dispHeight.vee.txt(renderedHeight);
-			dispWeight.vee.txt(Number(totalWeight.toFixed(3)));
+			dispWeight.vee.txt(renderedWeight);
 		};
 
 		const pDoFullRoll = async isPreLocked => {
@@ -10803,7 +10963,7 @@ Renderer.monster = class {
 		// const prefix = mon.isNamedCreature ? "" : isTitleCase || isSentenceCase ? "The " : "the ";
 		const prefix = "";
 		if (shortName === true) return `${prefix}${name}`;
-		else if (shortName) return `${prefix}${!prefix && isTitleCase ? shortName.toTitleCase() : shortName.toLowerCase()}`;
+		else if (shortName) return `${prefix}${!prefix && isTitleCase ? shortName.toTitleCase() : (mon.isNamedCreature ? shortName : shortName.toLowerCase())}`;
 
 		const out = Renderer.monster.getShortNameFromName(name, {isNamedCreature: mon.isNamedCreature});
 		return `${prefix}${out}`;
@@ -10826,7 +10986,7 @@ Renderer.monster = class {
 	/* -------------------------------------------- */
 
 	static getLegendaryActionIntro (mon, {renderer = Renderer.get(), isUseDisplayName = false, styleHint = null} = {}) {
-		return renderer.render(Renderer.monster.getLegendaryActionIntroEntry(mon, {isUseDisplayName}));
+		return renderer.render(Renderer.monster.getLegendaryActionIntroEntry(mon, {isUseDisplayName, styleHint}));
 	}
 
 	static getLegendaryActionIntroEntry (mon, {isUseDisplayName = false, styleHint = null} = {}) {
@@ -10842,18 +11002,20 @@ Renderer.monster = class {
 		const proPossessive = Renderer.monster.getPronounPossessive(mon);
 
 		if (styleHint === "classic") {
+			const legendaryActionsLairCondition = mon.legendaryActionsLairCondition || `在${proPossessive}巢穴内`;
 			return {
 				entries: [
-					`${legendaryNameTitle} 可以执行 ${legendaryActions}个传奇动作${legendaryActionsLair !== legendaryActions ? ` (或在${proPossessive}巢穴内${legendaryActionsLair}个)` : ""}，从以下选项中选择。 每次只能使用一个传奇动作选项，并且只能在另一个生物的回合结束时使用。 ${legendaryNameTitle}在其${proPossessive}回合开始时重获所有传奇动作。`,
+					`${legendaryNameTitle} 可以执行 ${legendaryActions}个传奇动作${legendaryActionsLair !== legendaryActions ? ` (或${legendaryActionsLairCondition}${legendaryActionsLair}个)` : ""}，从以下选项中选择。 每次只能使用一个传奇动作选项，并且只能在另一个生物的回合结束时使用。 ${legendaryNameTitle}在其${proPossessive}回合开始时重获所有传奇动作。`,
 				],
 			};
 		}
 
 		const legendaryNameOther = Renderer.monster.getShortName(mon, {isUseDisplayName});
+		const legendaryActionsLairCondition = mon.legendaryActionsLairCondition || "in Lair";
 		return {
 			entries: [
 				// `${legendaryNameTitle}可以执行 ${legendaryActions} 个传奇动作，从以下选项中选择。 每次只能使用一个传奇动作选项，并且只能在另一个生物的回合结束时使用。${legendaryNameTitle}在其回合开始时重获所有传奇动作。`,
-				`{@note 传奇动作次数: ${legendaryActions}${legendaryActionsLair !== legendaryActions ? ` (巢穴内${legendaryActionsLair})` : ""}。 ${legendaryNameOther}可以在另一生物的回合后立即消耗一次传奇动作来执行以下一道动作。 ${legendaryNameTitle} 在${proPossessive}回合开始时回复所有已消耗的传奇动作次数。`,
+				`{@note 传奇动作次数: ${legendaryActions}${legendaryActionsLair !== legendaryActions ? ` (${legendaryActionsLairCondition}${legendaryActionsLair})` : ""}。 ${legendaryNameOther}可以在另一生物的回合后立即消耗一次传奇动作来执行以下一道动作。 ${legendaryNameTitle} 在${proPossessive}回合开始时回复所有已消耗的传奇动作次数。`,
 			],
 		};
 	}
@@ -11357,13 +11519,13 @@ Renderer.monster = class {
 		}
 	}
 
-	static _getChallengeRatingPart_classic_getBasicCrRender ({cr = null, xp = null, isMythic = false} = {}) {
+	static _getChallengeRatingPart_classic_getBasicCrRender ({cr = null, xp = null, xpMythic = null, isMythic = false} = {}) {
 		if (cr == null && xp == null) return null;
 
 		xp ??= Parser.crToNumber(cr) < VeCt.CR_CUSTOM
 			? Parser.crToXpNumber(cr)
 			: null;
-		const xpMythic = xp != null && isMythic
+		xpMythic ??= xp != null && isMythic
 			? Parser.crToXpNumber(cr) != null ? (Parser.crToXpNumber(cr) * 2) : null
 			: null;
 
@@ -11391,7 +11553,7 @@ Renderer.monster = class {
 
 		if (typeof mon.cr === "string") return this._getChallengeRatingPart_classic_getBasicCrRender({cr: mon.cr, isMythic: Renderer.monster.hasMythicActions(mon)});
 
-		const stack = [this._getChallengeRatingPart_classic_getBasicCrRender({cr: mon.cr.cr, xp: mon.cr.xp, isMythic: Renderer.monster.hasMythicActions(mon)})];
+		const stack = [this._getChallengeRatingPart_classic_getBasicCrRender({cr: mon.cr.cr, xp: mon.cr.xp, xpMythic: mon.cr.xpMythic, isMythic: Renderer.monster.hasMythicActions(mon)})];
 		if (mon.cr.lair || mon.cr.xpLair) stack.push(`${this._getChallengeRatingPart_classic_getBasicCrRender({cr: mon.cr.lair, xp: mon.cr.xpLair})}当受到巢穴的庇护时`);
 		if (mon.cr.coven || mon.cr.xpCoven) stack.push(`${this._getChallengeRatingPart_classic_getBasicCrRender({cr: mon.cr.coven, xp: mon.cr.xpCoven})}属于集会的一部份时`);
 		return stack
@@ -11410,7 +11572,7 @@ Renderer.monster = class {
 			// TODO(ODND) speculative text; revise
 			: [
 				xpBase ? xpBase.toLocaleStringVe() : null,
-				Renderer.monster.hasMythicActions(mon) ? `${(xpBase * 2).toLocaleStringVe()}（神话遭遇）` : null,
+				Renderer.monster.hasMythicActions(mon) ? `${(mon.cr?.xpMythic ?? xpBase * 2).toLocaleStringVe()}（神话遭遇）` : null,
 			]
 				.filter(Boolean);
 
@@ -11815,7 +11977,7 @@ Renderer.monster = class {
 			});
 
 		return isJoinWithOr
-			? toJoin.joinConjunct(", ", " or ")
+			? toJoin.joinConjunct(", ", " 或 ")
 			: toJoin.join(", ");
 	}
 
@@ -11974,8 +12136,9 @@ Renderer.monster = class {
 	static initParsed (mon) {
 		mon._pTypes = mon._pTypes || Parser.monTypeToFullObj(mon.type); // store the parsed type
 		if (!mon._pCr) {
-			if (Parser.crToNumber(mon.cr) === VeCt.CR_CUSTOM) mon._pCr = "特殊条件";
-			else if (Parser.crToNumber(mon.cr) === VeCt.CR_UNKNOWN) mon._pCr = "未知条件";
+			const crNumber = Parser.crToNumber(mon.cr);
+			if (crNumber === VeCt.CR_CUSTOM) mon._pCr = "特殊条件";
+			else if (crNumber === VeCt.CR_UNKNOWN) mon._pCr = "未知条件";
 			else mon._pCr = mon.cr == null ? "\u2014" : (mon.cr.cr || mon.cr);
 		}
 		if (!mon._fCr) {
@@ -12107,7 +12270,8 @@ Renderer.monster = class {
 		const fnRender = Renderer.hover.getFnRenderCompact(page);
 
 		const doRender = (toRender) => {
-			ele.vee.empty().vee.appends(fnRender(toRender));
+			const html = Renderer.get().withHideEnglishNames(ele.hasAttribute("data-rd-hide-english-names"), () => fnRender(toRender));
+			ele.vee.empty().vee.appends(html);
 
 			Renderer.monster._bindListenersScale(toRender, ele, {fnPostRender});
 			fnPostRender?.(toRender);
@@ -13317,7 +13481,7 @@ Renderer.item = class {
 						break;
 					}
 					case "nameRemove": {
-						specificVariant.name = specificVariant.name.replace(new RegExp(val.escapeRegexp(), "g"), "");
+						specificVariant.name = specificVariant.name.replace(new RegExp(RegExp.escape(val), "g"), "");
 
 						break;
 					}
@@ -14383,8 +14547,8 @@ Renderer.vehicle = class {
 			const entriesOtherOthers = (ent.other || []).filter(it => it.name !== "Actions" && it.name !== "动作");
 
 			const ptDimensionsTerrain = [
-				ent.terrain ? ent.terrain.joinConjunct(", ", " and ") : null,
-				ent.dimensions ? ent.dimensions.join(" by ") : null,
+				ent.terrain ? ent.terrain.joinConjunct(", ", " 和 ") : null,
+				ent.dimensions ? ent.dimensions.join(" × ") : null,
 			]
 				.filter(Boolean)
 				.join("; ");
@@ -15066,8 +15230,8 @@ Renderer.language = class {
 Renderer.adventureBook = class {
 	static getEntryIdLookup (bookData, {isSilent = false} = {}) {
 		const out = {};
-		const titlesRel = {};
-		const titlesRelChapter = {};
+		const titlesRel = new Renderer.utils.TitleRelativeIndexTracker();
+		const titlesRelChapter = new Renderer.utils.TitleRelativeIndexTracker();
 
 		let chapIx;
 		const depthStack = [];
@@ -15077,7 +15241,7 @@ Renderer.adventureBook = class {
 					.forEach(meta => {
 						if (obj.type !== meta.type) return;
 
-						const curDepth = depthStack.length ? depthStack.last() : 0;
+						const curDepth = depthStack.length ? depthStack.at(-1) : 0;
 						const nxtDepth = meta.depth ? meta.depth : meta.depthIncrement ? curDepth + meta.depthIncrement : curDepth;
 
 						depthStack.push(
@@ -15087,6 +15251,10 @@ Renderer.adventureBook = class {
 							),
 						);
 					});
+
+				// Eagerly generate title rel info, to correctly match renderer indexing
+				const metaTitleRel = titlesRel.getNextMetaForEntry(obj);
+				const metaTitleRelChapter = titlesRelChapter.getNextMetaForEntry(obj);
 
 				if (!obj.id) return obj;
 
@@ -15098,23 +15266,16 @@ Renderer.adventureBook = class {
 				out[obj.id] = {
 					chapter: chapIx,
 					entry: obj,
-					depth: depthStack.last(),
+					depth: depthStack.at(-1),
 				};
 
 				if (obj.name) {
 					out[obj.id].name = obj.name;
-
-					const cleanName = obj.name.toLowerCase();
-					out[obj.id].nameClean = cleanName;
-
-					// Relative title index for full-book mode
-					titlesRel[cleanName] = titlesRel[cleanName] || 0;
-					out[obj.id].ixTitleRel = titlesRel[cleanName]++;
-
-					// Relative title index per-chapter
-					MiscUtil.getOrSet(titlesRelChapter, chapIx, cleanName, -1);
-					out[obj.id].ixTitleRelChapter = ++titlesRelChapter[chapIx][cleanName];
+					out[obj.id].nameClean = metaTitleRel?.nameClean ?? Renderer.utils.TitleRelativeIndexTracker.getCleanName(obj.name);
 				}
+
+				if (metaTitleRel != null) out[obj.id].ixTitleRel = metaTitleRel.ixTitleRel;
+				if (metaTitleRelChapter != null) out[obj.id].ixTitleRelChapter = metaTitleRelChapter.ixTitleRel;
 
 				return obj;
 			},
@@ -15130,6 +15291,7 @@ Renderer.adventureBook = class {
 
 		bookData.forEach((chap, _chapIx) => {
 			chapIx = _chapIx;
+			titlesRelChapter.reset();
 			MiscUtil.getWalker({
 				isNoModification: true,
 				keyBlocklist: new Set(["mapParent"]),
@@ -15466,8 +15628,8 @@ Renderer.recipe = class {
 	static _getSingularizedUnits (str) {
 		if (!Renderer.recipe._FNS_PLURAL_TO_SINGLE.length) {
 			Renderer.recipe._FNS_PLURAL_TO_SINGLE = [
-				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_S.map(word => str => str.replace(new RegExp(`\\b${word.escapeRegexp()}s\\b`, "gi"), (...m) => m[0].slice(0, -1))),
-				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_ES.map(word => str => str.replace(new RegExp(`\\b${word.escapeRegexp()}es\\b`, "gi"), (...m) => m[0].slice(0, -2))),
+				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_S.map(word => str => str.replace(new RegExp(`\\b${RegExp.escape(word)}s\\b`, "gi"), (...m) => m[0].slice(0, -1))),
+				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_ES.map(word => str => str.replace(new RegExp(`\\b${RegExp.escape(word)}es\\b`, "gi"), (...m) => m[0].slice(0, -2))),
 			];
 		}
 
@@ -15479,8 +15641,8 @@ Renderer.recipe = class {
 	static _getPluralizedUnits (str) {
 		if (!Renderer.recipe._FNS_SINGLE_TO_PLURAL.length) {
 			Renderer.recipe._FNS_SINGLE_TO_PLURAL = [
-				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_S.map(word => str => str.replace(new RegExp(`\\b${word.escapeRegexp()}\\b`, "gi"), (...m) => `${m[0]}s`)),
-				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_ES.map(word => str => str.replace(new RegExp(`\\b${word.escapeRegexp()}\\b`, "gi"), (...m) => `${m[0]}es`)),
+				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_S.map(word => str => str.replace(new RegExp(`\\b${RegExp.escape(word)}\\b`, "gi"), (...m) => `${m[0]}s`)),
+				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_ES.map(word => str => str.replace(new RegExp(`\\b${RegExp.escape(word)}\\b`, "gi"), (...m) => `${m[0]}es`)),
 			];
 		}
 
@@ -15524,8 +15686,8 @@ Renderer.recipe = class {
 				const ixStart = m.slice(-3, -2)[0];
 				if (ixStart !== 0 || m[0].length !== pt.length) return m[0];
 
-				const originalValue = Renderer.applyProperties(m.last().tagAmount, objOriginal);
-				return `{@help ${m.last().tagAmount}|原配方中的用量：${originalValue}}`;
+				const originalValue = Renderer.applyProperties(m.at(-1).tagAmount, objOriginal);
+				return `{@help ${m.at(-1).tagAmount}|原配方中的用量：${originalValue}}`;
 			}))
 			.join("");
 	}
@@ -15612,7 +15774,7 @@ Renderer.crochetPattern = class {
 	static getCrochetPatternRenderableEntriesMeta (ent) {
 		return {
 			entrySkillLevel: Parser.crochetPatternSkilLevelToFull(ent.level),
-			entryDesignedBy: ent.designers ? ent.designers.joinConjunct(", ", " and ") : null,
+			entryDesignedBy: ent.designers ? ent.designers.joinConjunct(", ", " 和 ") : null,
 			entriesMeasurements: this._getCrochetPatternRenderableEntriesMeta_entriesMeasurements({ent}),
 			entriesHooks: this._getCrochetPatternRenderableEntriesMeta_entriesHooks({ent}),
 		};
@@ -15715,7 +15877,7 @@ Renderer.card = class {
 		return `
 			${Renderer.utils.getNameTr(ent)}
 			<tr><td colspan="6" class="ve-pb-2">
-			${Renderer.get().setFirstSection(true).render({...ent.face, maxHeight: 40, maxHeightUnits: "vh"})}
+			${Renderer.get().setFirstSection(true).render({...ent.face, maxHeight: 40, maxHeightUnits: "dvh"})}
 			${fullEntries?.length ? `<hr class="ve-hr-3">
 			${Renderer.get().setFirstSection(true).render({type: "entries", entries: fullEntries}, 1)}` : ""}
 			</td></tr>
@@ -16617,6 +16779,7 @@ Renderer.hover = class {
 			preloadId = null,
 			isFauxPage = false,
 			isAllowRedirect = false,
+			isHideEnglishNames = Renderer.get().isHideEnglishNames,
 		},
 	) {
 		return [
@@ -16632,6 +16795,7 @@ Renderer.hover = class {
 			preloadId != null ? `data-vet-preload-id="${`${preloadId}`.qq()}"` : "",
 			isFauxPage ? `data-vet-is-faux-page="true"` : "",
 			isAllowRedirect ? `data-vet-is-allow-redirect="true"` : "",
+			isHideEnglishNames ? `data-vet-hide-english-names="true"` : "",
 			Renderer.hover.getPreventTouchString(),
 		]
 			.filter(Boolean)
@@ -16646,6 +16810,7 @@ Renderer.hover = class {
 			preloadId: ele.getAttribute("data-vet-preload-id"),
 			isFauxPage: ele.getAttribute("data-vet-is-faux-page") === "true",
 			isAllowRedirect: ele.getAttribute("data-vet-is-allow-redirect") === "true",
+			isHideEnglishNames: ele.getAttribute("data-vet-hide-english-names") === "true",
 		};
 	}
 
@@ -16788,14 +16953,14 @@ Renderer.hover = class {
 	static async _pGetLinkContentInfo ({ele, opts, isFluff}) {
 		const linkData = Renderer.hover._pGetLinkContentInfo_getLinkData({ele, opts});
 		let {page, source, hash} = linkData;
-		const {preloadId, customHashId, isFauxPage, isAllowRedirect} = linkData;
+		const {preloadId, customHashId, isFauxPage, isAllowRedirect, isHideEnglishNames} = linkData;
 
 		const redirectMeta = await this._pGetLinkContentInfo_pGetLinkVersionRedirectMeta({page, source, hash, preloadId, customHashId, isAllowRedirect});
 		if (redirectMeta != null) ({page, source, hash} = redirectMeta);
 
 		const toRender = await this._pGetLinkContentInfo_pGetToRender({isFluff, page, source, hash, preloadId, customHashId});
 
-		return {page, source, hash, isFauxPage, isFluff, toRender};
+		return {page, source, hash, isFauxPage, isFluff, isHideEnglishNames, toRender};
 	}
 
 	/* -------------------------------------------- */
@@ -16806,10 +16971,10 @@ Renderer.hover = class {
 			return;
 		}
 
-		const {page, source, hash, isFauxPage, isFluff, toRender} = contentInfo;
+		const {page, source, hash, isFauxPage, isFluff, isHideEnglishNames, toRender} = contentInfo;
 		const eleContent = isFluff
-			? Renderer.hover.getHoverContent_fluff(page, toRender)
-			: Renderer.hover.getHoverContent_stats(page, toRender);
+			? Renderer.hover.getHoverContent_fluff(page, toRender, {isHideEnglishNames})
+			: Renderer.hover.getHoverContent_stats(page, toRender, {isHideEnglishNames});
 
 		// FIXME(Future) replace this with something maintainable
 		const compactReferenceData = {
@@ -16848,6 +17013,7 @@ Renderer.hover = class {
 				customHashId: opts.customHashId,
 				isFauxPage: !!opts.isFauxPage,
 				isAllowRedirect: !!opts.isAllowRedirect,
+				isHideEnglishNames: !!opts.isHideEnglishNames,
 			};
 		}
 
@@ -17238,6 +17404,7 @@ Renderer.hover = class {
 				</head><body class="ve-rd__body-popout">
 				<div class="ve-hwin hoverbox--popout ve-hwin--popout"></div>
 				<script type="text/javascript" defer src="js/parser.js"></script>
+				<script type="text/javascript" defer src="js/regexp-escape.js"></script>
 				<script type="text/javascript" defer src="js/utils.js"></script>
 				<script type="text/javascript" defer src="js/locale.js"></script>
 				</body></html>
@@ -17950,7 +18117,7 @@ Renderer.hover = class {
 			}
 		}
 
-		while (parts.length && !parts.last()?.length) parts.pop();
+		while (parts.length && !parts.at(-1)?.length) parts.pop();
 
 		return Renderer.get().render(`{@${Parser.getPropTag(prop || ent.__prop)} ${parts.join("|")}}`);
 	}
@@ -18111,6 +18278,7 @@ Renderer.hover = class {
 	 * @param [opts.isBookContent]
 	 * @param [opts.isStatic] If this content is to be "static," i.e. display only, containing minimal interactive UI.
 	 * @param [opts.fnRender]
+	 * @param [opts.isHideEnglishNames]
 	 * @param [renderFnOpts]
 	 */
 	static getHoverContent_stats (page, toRender, opts, renderFnOpts) {
@@ -18119,7 +18287,8 @@ Renderer.hover = class {
 
 		const name = toRender._displayName || toRender.name;
 		const fnRender = opts.fnRender || Renderer.hover.getFnRenderCompact(page, {isStatic: opts.isStatic});
-		const out = veT`<table class="ve-w-100 ve-stats ${opts.isBookContent ? `ve-stats--book` : ""}" ${name ? `data-roll-name-ancestor-roller="${Renderer.stripTags(name).qq()}"` : ""}>${fnRender(toRender, renderFnOpts)}</table>`;
+		const html = Renderer.get().withHideEnglishNames(opts.isHideEnglishNames, () => fnRender(toRender, renderFnOpts));
+		const out = veT`<table class="ve-w-100 ve-stats ${opts.isBookContent ? `ve-stats--book` : ""}" ${opts.isHideEnglishNames ? `data-rd-hide-english-names` : ""} ${name ? `data-roll-name-ancestor-roller="${Renderer.stripTags(name).qq()}"` : ""}>${html}</table>`;
 
 		if (!opts.isStatic) {
 			const fnBind = Renderer.hover.getFnBindListenersCompact(page);
@@ -18134,6 +18303,7 @@ Renderer.hover = class {
 	 * @param toRender
 	 * @param [opts]
 	 * @param [opts.isBookContent]
+	 * @param [opts.isHideEnglishNames]
 	 * @param [renderFnOpts]
 	 */
 	static getHoverContent_fluff (page, toRender, opts, renderFnOpts) {
@@ -18155,7 +18325,7 @@ Renderer.hover = class {
 			// Add the first image at the top
 			if (hasText) toRender.entries.unshift({type: "hr"});
 			cachedImages[0].maxHeight = 33;
-			cachedImages[0].maxHeightUnits = "vh";
+			cachedImages[0].maxHeightUnits = "dvh";
 			toRender.entries.unshift(cachedImages[0]);
 
 			// Add any other images at the bottom
@@ -18166,7 +18336,8 @@ Renderer.hover = class {
 		}
 
 		const name = toRender._displayName || toRender.name;
-		return veT`<table class="ve-w-100 ve-stats ${opts.isBookContent ? `ve-stats--book` : ""}" ${name ? `data-roll-name-ancestor-roller="${Renderer.stripTags(name).qq()}"` : ""}>${Renderer.generic.getCompactRenderedString(toRender, renderFnOpts)}</table>`;
+		const html = Renderer.get().withHideEnglishNames(opts.isHideEnglishNames, () => Renderer.generic.getCompactRenderedString(toRender, renderFnOpts));
+		return veT`<table class="ve-w-100 ve-stats ${opts.isBookContent ? `ve-stats--book` : ""}" ${name ? `data-roll-name-ancestor-roller="${Renderer.stripTags(name).qq()}"` : ""}>${html}</table>`;
 	}
 
 	static getHoverContent_statsCode (toRender, {isSkipClean = false, title = null} = {}) {

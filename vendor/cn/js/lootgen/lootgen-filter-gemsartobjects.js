@@ -5,7 +5,7 @@ class PageFilterGemsArtObjects extends PageFilterBase {
 			header: "Miscellaneous",
 			cnHeader: "杂项",
 			items: ["Reprinted"],
-			displayFn: it => it === "Reprinted" ? "重印" : it,
+			displayFn: it => it === "Reprinted" ? "被重制" : it,
 			isMiscFilter: true,
 			deselFn: PageFilterBase.defaultMiscellaneousDeselFn.bind(PageFilterBase),
 		});
@@ -63,7 +63,7 @@ export class ModalFilterGemsArtObjects extends ModalFilterBase {
 	}
 
 	async _pLoadAllData () {
-		const lootData = await DataUtil.loadJSON(`${Renderer.get().baseUrl}data/loot.json`);
+		const lootData = await DataUtil.loot.loadJSON();
 		return [
 			...lootData.gems,
 			...lootData.artObjects,

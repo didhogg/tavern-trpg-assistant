@@ -1,9 +1,9 @@
 "use strict";
 
 // in deployment, `IS_DEPLOYED = "<version number>";` should be set below.
-globalThis.IS_DEPLOYED="v2.40.0";
-globalThis.VERSION_NUMBER = /* 5ETOOLS_VERSION__OPEN */"2.40.0-cn.1"/* 5ETOOLS_VERSION__CLOSE */;
-globalThis.DEPLOYED_IMG_ROOT = "/img/";
+globalThis.IS_DEPLOYED="v2.42.0";
+globalThis.VERSION_NUMBER = /* 5ETOOLS_VERSION__OPEN */"2.42.0-cn.4"/* 5ETOOLS_VERSION__CLOSE */;
+globalThis.DEPLOYED_IMG_ROOT = undefined;
 // for the roll20 script to set
 globalThis.IS_VTT = false;
 
@@ -59,7 +59,7 @@ globalThis.VeCt = class {
 
 	static URL_BREW = `https://github.com/tjliqy/homebrew/`;
 	static URL_ROOT_BREW = `https://homebrew.kiwee.top/`; // N.b. must end with a slash
-	static URL_ROOT_BREW_IMG = `${URL_PROXY}https://raw.githubusercontent.com/tjliqy/homebrew-img/main/`; // N.b. must end with a slash
+	static URL_ROOT_BREW_IMG = `https://raw.githubusercontent.com/tjliqy/homebrew-img/main/`; // N.b. must end with a slash; proxy is used as a fallback
 	static URL_PRERELEASE = `https://github.com/tjliqy/unearthed-arcana`;
 	static URL_ROOT_PRERELEASE = `https://ua.kiwee.top/`; // As above
 
@@ -84,169 +84,249 @@ globalThis.VeCt = class {
 };
 
 // STRING ==============================================================================================================
-String.prototype.uppercaseFirst = String.prototype.uppercaseFirst || function () {
-	const str = this.toString();
-	if (str.length === 0) return str;
-	if (str.length === 1) return str.charAt(0).toUpperCase();
-	return str.charAt(0).toUpperCase() + str.slice(1);
-};
+String.prototype.uppercaseFirst || Object.defineProperty(String.prototype, "uppercaseFirst", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		const str = this.toString();
+		if (str.length === 0) return str;
+		if (str.length === 1) return str.charAt(0).toUpperCase();
+		return str.charAt(0).toUpperCase() + str.slice(1);
+	},
+});
 
-String.prototype.lowercaseFirst = String.prototype.lowercaseFirst || function () {
-	const str = this.toString();
-	if (str.length === 0) return str;
-	if (str.length === 1) return str.charAt(0).toLowerCase();
-	return str.charAt(0).toLowerCase() + str.slice(1);
-};
+String.prototype.lowercaseFirst || Object.defineProperty(String.prototype, "lowercaseFirst", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		const str = this.toString();
+		if (str.length === 0) return str;
+		if (str.length === 1) return str.charAt(0).toLowerCase();
+		return str.charAt(0).toLowerCase() + str.slice(1);
+	},
+});
 
-String.prototype.toTitleCase = String.prototype.toTitleCase || function () {
-	return StrUtil.toTitleCase(this);
-};
+String.prototype.toTitleCase || Object.defineProperty(String.prototype, "toTitleCase", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		return StrUtil.toTitleCase(this);
+	},
+});
 
-String.prototype.toSentenceCase = String.prototype.toSentenceCase || function () {
-	const out = [];
-	const re = /([^.!?]+)([.!?]\s*|$)/gi;
-	let m;
-	do {
-		m = re.exec(this);
-		if (m) {
-			out.push(m[0].toLowerCase().uppercaseFirst());
-		}
-	} while (m);
-	return out.join("");
-};
+String.prototype.toSentenceCase || Object.defineProperty(String.prototype, "toSentenceCase", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		const out = [];
+		const re = /([^.!?]+)([.!?]\s*|$)/gi;
+		let m;
+		do {
+			m = re.exec(this);
+			if (m) {
+				out.push(m[0].toLowerCase().uppercaseFirst());
+			}
+		} while (m);
+		return out.join("");
+	},
+});
 
-String.prototype.toSpellCase = String.prototype.toSpellCase || function () {
-	return this.toLowerCase().replace(/(^|of )(bigby|otiluke|mordenkainen|evard|hadar|agathys|abi-dalzim|aganazzar|drawmij|leomund|maximilian|melf|nystul|otto|rary|snilloc|tasha|tenser|jim)('s|$| )/g, (...m) => `${m[1]}${m[2].toTitleCase()}${m[3]}`);
-};
+String.prototype.toSpellCase || Object.defineProperty(String.prototype, "toSpellCase", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		return this.toLowerCase().replace(/(^|of )(bigby|otiluke|mordenkainen|evard|hadar|agathys|abi-dalzim|aganazzar|drawmij|leomund|maximilian|melf|nystul|otto|rary|snilloc|tasha|tenser|jim)('s|$| )/g, (...m) => `${m[1]}${m[2].toTitleCase()}${m[3]}`);
+	},
+});
 
-String.prototype.toCamelCase = String.prototype.toCamelCase || function () {
-	return this.split(" ").map((word, index) => {
-		if (index === 0) return word.toLowerCase();
-		return `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()}`;
-	}).join("");
-};
+String.prototype.toCamelCase || Object.defineProperty(String.prototype, "toCamelCase", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		return this.split(" ").map((word, index) => {
+			if (index === 0) return word.toLowerCase();
+			return `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()}`;
+		}).join("");
+	},
+});
 
-String.prototype.toSingle = String.prototype.toSingle || function () {
-	return StrUtil.toSingle(this);
-};
+String.prototype.toSingle || Object.defineProperty(String.prototype, "toSingle", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		return StrUtil.toSingle(this);
+	},
+});
 
-String.prototype.toPlural = String.prototype.toPlural || function () {
-	return StrUtil.toPlural(this);
-};
+String.prototype.toPlural || Object.defineProperty(String.prototype, "toPlural", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		return StrUtil.toPlural(this);
+	},
+});
 
-String.prototype.escapeQuotes = String.prototype.escapeQuotes || function () {
-	return this.replace(/&/g, `&amp;`).replace(/'/g, `&apos;`).replace(/"/g, `&quot;`).replace(/</g, `&lt;`).replace(/>/g, `&gt;`);
-};
+String.prototype.escapeQuotes || Object.defineProperty(String.prototype, "escapeQuotes", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		return this.replace(/&/g, `&amp;`).replace(/'/g, `&apos;`).replace(/"/g, `&quot;`).replace(/</g, `&lt;`).replace(/>/g, `&gt;`);
+	},
+});
 
-String.prototype.qq = String.prototype.qq || function () {
-	return this.escapeQuotes();
-};
+String.prototype.qq || Object.defineProperty(String.prototype, "qq", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		return this.escapeQuotes();
+	},
+});
 
-String.prototype.unescapeQuotes = String.prototype.unescapeQuotes || function () {
-	return this.replace(/&apos;/g, `'`).replace(/&quot;/g, `"`).replace(/&lt;/g, `<`).replace(/&gt;/g, `>`).replace(/&amp;/g, `&`);
-};
+String.prototype.unescapeQuotes || Object.defineProperty(String.prototype, "unescapeQuotes", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		return this.replace(/&apos;/g, `'`).replace(/&quot;/g, `"`).replace(/&lt;/g, `<`).replace(/&gt;/g, `>`).replace(/&amp;/g, `&`);
+	},
+});
 
-String.prototype.uq = String.prototype.uq || function () {
-	return this.unescapeQuotes();
-};
+String.prototype.uq || Object.defineProperty(String.prototype, "uq", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		return this.unescapeQuotes();
+	},
+});
 
-String.prototype.encodeApos = String.prototype.encodeApos || function () {
-	return this.replace(/'/g, `%27`);
-};
+String.prototype.encodeApos || Object.defineProperty(String.prototype, "encodeApos", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		return this.replace(/'/g, `%27`);
+	},
+});
 
 /**
  * Calculates the Damerau-Levenshtein distance between two strings.
  * https://gist.github.com/IceCreamYou/8396172
  */
-String.prototype.distance = String.prototype.distance || function (target) {
-	let source = this; let i; let j;
-	if (!source) return target ? target.length : 0;
-	else if (!target) return source.length;
+String.prototype.distance || Object.defineProperty(String.prototype, "distance", {
+	enumerable: false,
+	writable: true,
+	value: function (target) {
+		let source = this; let i; let j;
+		if (!source) return target ? target.length : 0;
+		else if (!target) return source.length;
 
-	const m = source.length; const n = target.length; const INF = m + n; const score = new Array(m + 2); const sd = {};
-	for (i = 0; i < m + 2; i++) score[i] = new Array(n + 2);
-	score[0][0] = INF;
-	for (i = 0; i <= m; i++) {
-		score[i + 1][1] = i;
-		score[i + 1][0] = INF;
-		sd[source[i]] = 0;
-	}
-	for (j = 0; j <= n; j++) {
-		score[1][j + 1] = j;
-		score[0][j + 1] = INF;
-		sd[target[j]] = 0;
-	}
-
-	for (i = 1; i <= m; i++) {
-		let DB = 0;
-		for (j = 1; j <= n; j++) {
-			const i1 = sd[target[j - 1]]; const j1 = DB;
-			if (source[i - 1] === target[j - 1]) {
-				score[i + 1][j + 1] = score[i][j];
-				DB = j;
-			} else {
-				score[i + 1][j + 1] = Math.min(score[i][j], Math.min(score[i + 1][j], score[i][j + 1])) + 1;
-			}
-			score[i + 1][j + 1] = Math.min(score[i + 1][j + 1], score[i1] ? score[i1][j1] + (i - i1 - 1) + 1 + (j - j1 - 1) : Infinity);
+		const m = source.length; const n = target.length; const INF = m + n; const score = new Array(m + 2); const sd = {};
+		for (i = 0; i < m + 2; i++) score[i] = new Array(n + 2);
+		score[0][0] = INF;
+		for (i = 0; i <= m; i++) {
+			score[i + 1][1] = i;
+			score[i + 1][0] = INF;
+			sd[source[i]] = 0;
 		}
-		sd[source[i - 1]] = i;
-	}
-	return score[m + 1][n + 1];
-};
+		for (j = 0; j <= n; j++) {
+			score[1][j + 1] = j;
+			score[0][j + 1] = INF;
+			sd[target[j]] = 0;
+		}
 
-String.prototype.isNumeric = String.prototype.isNumeric || function () {
-	return !isNaN(parseFloat(this)) && isFinite(this);
-};
+		for (i = 1; i <= m; i++) {
+			let DB = 0;
+			for (j = 1; j <= n; j++) {
+				const i1 = sd[target[j - 1]]; const j1 = DB;
+				if (source[i - 1] === target[j - 1]) {
+					score[i + 1][j + 1] = score[i][j];
+					DB = j;
+				} else {
+					score[i + 1][j + 1] = Math.min(score[i][j], Math.min(score[i + 1][j], score[i][j + 1])) + 1;
+				}
+				score[i + 1][j + 1] = Math.min(score[i + 1][j + 1], score[i1] ? score[i1][j1] + (i - i1 - 1) + 1 + (j - j1 - 1) : Infinity);
+			}
+			sd[source[i - 1]] = i;
+		}
+		return score[m + 1][n + 1];
+	},
+});
 
-String.prototype.last = String.prototype.last || function () {
-	return this[this.length - 1];
-};
+String.prototype.isNumeric || Object.defineProperty(String.prototype, "isNumeric", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		return !isNaN(parseFloat(this)) && isFinite(this);
+	},
+});
 
-String.prototype.escapeRegexp = String.prototype.escapeRegexp || function () {
-	return this.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
-};
+String.prototype.matchAllSafe || Object.defineProperty(String.prototype, "matchAllSafe", {
+	enumerable: false,
+	writable: true,
+	value: function (re) {
+		if (re.global) return [...this.matchAll(re)];
+		return [this.match(re)].filter(Boolean);
+	},
+});
 
-String.prototype.matchAllSafe = String.prototype.matchAllSafe || function (re) {
-	if (re.global) return [...this.matchAll(re)];
-	return [this.match(re)].filter(Boolean);
-};
+String.prototype.toUrlified || Object.defineProperty(String.prototype, "toUrlified", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		return encodeURIComponent(this.toLowerCase()).toLowerCase();
+	},
+});
 
-String.prototype.toUrlified = String.prototype.toUrlified || function () {
-	return encodeURIComponent(this.toLowerCase()).toLowerCase();
-};
+String.prototype.toChunks || Object.defineProperty(String.prototype, "toChunks", {
+	enumerable: false,
+	writable: true,
+	value: function (size) {
+		// https://stackoverflow.com/a/29202760/5987433
+		const numChunks = Math.ceil(this.length / size);
+		const chunks = new Array(numChunks);
+		for (let i = 0, o = 0; i < numChunks; ++i, o += size) chunks[i] = this.substr(o, size);
+		return chunks;
+	},
+});
 
-String.prototype.toChunks = String.prototype.toChunks || function (size) {
-	// https://stackoverflow.com/a/29202760/5987433
-	const numChunks = Math.ceil(this.length / size);
-	const chunks = new Array(numChunks);
-	for (let i = 0, o = 0; i < numChunks; ++i, o += size) chunks[i] = this.substr(o, size);
-	return chunks;
-};
+String.prototype.toAscii || Object.defineProperty(String.prototype, "toAscii", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		return this
+			.normalize("NFD") // replace diacritics with their individual graphemes
+			.replace(/[\u0300-\u036f]/g, "") // remove accent graphemes
+			.replace(/Æ/g, "AE").replace(/æ/g, "ae");
+	},
+});
 
-String.prototype.toAscii = String.prototype.toAscii || function () {
-	return this
-		.normalize("NFD") // replace diacritics with their individual graphemes
-		.replace(/[\u0300-\u036f]/g, "") // remove accent graphemes
-		.replace(/Æ/g, "AE").replace(/æ/g, "ae");
-};
+String.prototype.trimChar || Object.defineProperty(String.prototype, "trimChar", {
+	enumerable: false,
+	writable: true,
+	value: function (ch) {
+		let start = 0; let end = this.length;
+		while (start < end && this[start] === ch) ++start;
+		while (end > start && this[end - 1] === ch) --end;
+		return (start > 0 || end < this.length) ? this.substring(start, end) : this;
+	},
+});
 
-String.prototype.trimChar = String.prototype.trimChar || function (ch) {
-	let start = 0; let end = this.length;
-	while (start < end && this[start] === ch) ++start;
-	while (end > start && this[end - 1] === ch) --end;
-	return (start > 0 || end < this.length) ? this.substring(start, end) : this;
-};
+String.prototype.trimAnyChar || Object.defineProperty(String.prototype, "trimAnyChar", {
+	enumerable: false,
+	writable: true,
+	value: function (chars) {
+		let start = 0; let end = this.length;
+		while (start < end && chars.indexOf(this[start]) >= 0) ++start;
+		while (end > start && chars.indexOf(this[end - 1]) >= 0) --end;
+		return (start > 0 || end < this.length) ? this.substring(start, end) : this;
+	},
+});
 
-String.prototype.trimAnyChar = String.prototype.trimAnyChar || function (chars) {
-	let start = 0; let end = this.length;
-	while (start < end && chars.indexOf(this[start]) >= 0) ++start;
-	while (end > start && chars.indexOf(this[end - 1]) >= 0) --end;
-	return (start > 0 || end < this.length) ? this.substring(start, end) : this;
-};
-
-String.prototype.countSubstring = String.prototype.countSubstring || function (term) {
-	return (this.match(new RegExp(term.escapeRegexp(), "g")) || []).length;
-};
+String.prototype.countSubstring || Object.defineProperty(String.prototype, "countSubstring", {
+	enumerable: false,
+	writable: true,
+	value: function (term) {
+		return (this.match(new RegExp(RegExp.escape(term), "g")) || []).length;
+	},
+});
 
 Array.prototype.joinConjunct || Object.defineProperty(Array.prototype, "joinConjunct", {
 	enumerable: false,
@@ -462,9 +542,13 @@ globalThis.StrUtil = class {
 	}
 };
 
-Number.prototype.toLocaleStringVe = Number.prototype.toLocaleStringVe || function () {
-	return NumberUtil._NUMBER_FORMATTER.format(this);
-};
+Number.prototype.toLocaleStringVe || Object.defineProperty(Number.prototype, "toLocaleStringVe", {
+	enumerable: false,
+	writable: true,
+	value: function () {
+		return NumberUtil._NUMBER_FORMATTER.format(this);
+	},
+});
 
 globalThis.NumberUtil = class {
 	static _NUMBER_FORMATTER = new Intl.NumberFormat(undefined, {maximumFractionDigits: 5});
@@ -476,6 +560,11 @@ globalThis.NumberUtil = class {
 		if (!num) return num;
 
 		return Number(num.toFixed(toFixed));
+	}
+
+	static getRoundedToNearestHalf (num) {
+		if (num == null || isNaN(num)) return num;
+		return Math.round(num * 2) / 2;
 	}
 };
 
@@ -621,6 +710,11 @@ globalThis.SourceUtil = class {
 			|| SourceUtil.isPrereleaseSource(source);
 	}
 
+	static isUniversesBeyondSource (source) {
+		if (source == null) return false;
+		return Parser.SOURCES_UNIVERSES_BEYOND.has(source);
+	}
+
 	static isPartneredSourceWotc (source) {
 		if (source == null) return false;
 		if (Parser.SOURCES_PARTNERED_WOTC.has(source)) return true;
@@ -662,12 +756,14 @@ globalThis.SourceUtil = class {
 
 	static FILTER_GROUP_STANDARD = 0;
 	static FILTER_GROUP_PARTNERED = 1;
-	static FILTER_GROUP_NON_STANDARD = 2;
-	static FILTER_GROUP_PRERELEASE = 3;
-	static FILTER_GROUP_HOMEBREW = 4;
+	static FILTER_GROUP_UNIVERSES_BEYOND = 2;
+	static FILTER_GROUP_NON_STANDARD = 3;
+	static FILTER_GROUP_PRERELEASE = 4;
+	static FILTER_GROUP_HOMEBREW = 5;
 
 	static getFilterGroup (source) {
 		if (source instanceof FilterItem) source = source.item;
+		if (SourceUtil.isUniversesBeyondSource(source)) return SourceUtil.FILTER_GROUP_UNIVERSES_BEYOND;
 		if (SourceUtil.isPartneredSourceWotc(source)) return SourceUtil.FILTER_GROUP_PARTNERED;
 		if (typeof PrereleaseUtil !== "undefined" && PrereleaseUtil.hasSourceJson(source)) return SourceUtil.FILTER_GROUP_PRERELEASE;
 		if (typeof BrewUtil2 !== "undefined" && BrewUtil2.hasSourceJson(source)) return SourceUtil.FILTER_GROUP_HOMEBREW;
@@ -677,6 +773,7 @@ globalThis.SourceUtil = class {
 
 	static getFilterGroupName (group) {
 		switch (group) {
+			case SourceUtil.FILTER_GROUP_UNIVERSES_BEYOND: return "超越宇宙";
 			case SourceUtil.FILTER_GROUP_NON_STANDARD: return "其他内容";
 			case SourceUtil.FILTER_GROUP_PRERELEASE: return "预发布内容";
 			case SourceUtil.FILTER_GROUP_HOMEBREW: return "自制内容";
@@ -899,7 +996,7 @@ class TemplateUtil {
 				const parts2 = [...passed[0]];
 				const args2 = passed.slice(1);
 				parts2[0] = `<div>${parts2[0]}`;
-				parts2.last(`${parts2.at(-1)}</div>`);
+				parts2.setLast(`${parts2.at(-1)}</div>`);
 
 				const eleTmp = veT(parts2, ...args2);
 				Array.from(eleTmp.childNodes).forEach(node => parts.appendChild(node));
@@ -1510,7 +1607,7 @@ class ElementUtil {
 		static _disableSpellcheck () {
 			// avoid setting input type to "search" as it visually offsets the contents of the input
 			return this
-				.vee.attr("autocomplete", "new-password")
+				.vee.attr("autocomplete", "off")
 				.vee.attr("autocapitalize", "off")
 				.vee.attr("spellcheck", "false")
 				.vee.attr("inputmode", "text")
@@ -2131,7 +2228,8 @@ globalThis.MiscUtil = class {
 	/**
 	 * @deprecated
 	 */
-	static mix = (superclass) => new MiscUtil._MixinBuilder(superclass);
+	static mix (superclass) { return new MiscUtil._MixinBuilder(superclass); }
+
 	static _MixinBuilder = function (superclass) {
 		this.superclass = superclass;
 
@@ -3011,11 +3109,17 @@ globalThis.AnimationUtil = class {
 	}
 
 	static pLoadImage (uri) {
-		return new Promise((resolve, reject) => {
+		const pLoad = url => new Promise((resolve, reject) => {
 			const img = new Image();
 			img.onerror = err => reject(err);
 			img.onload = () => resolve(img);
-			img.src = uri;
+			img.src = url;
+		});
+
+		return pLoad(uri).catch(err => {
+			const proxyUrl = Renderer.utils.getProxiedExternalUrl(uri);
+			if (proxyUrl === uri) throw err;
+			return pLoad(proxyUrl);
 		});
 	}
 };
@@ -3626,7 +3730,7 @@ globalThis.UrlUtil = class {
 	static PG_DECKS = "decks.html";
 	static PG_BASTIONS = "bastions.html";
 
-	static URL_TO_HASH_GENERIC = (it) => UrlUtil.encodeArrayForHash(it.name, it.source);
+	static URL_TO_HASH_GENERIC (it) { return UrlUtil.encodeArrayForHash(it.name, it.source); }
 
 	/* -------------------------------------------- */
 
@@ -3762,7 +3866,7 @@ globalThis.UrlUtil = class {
 		const [id] = parts;
 
 		const {propHead} = UrlUtil.getPagePropsCorpus(page);
-		const contents = await DataUtil.loadJSON(`${Renderer.get().baseUrl}data/${propHead}s.json`);
+		const contents = await DataUtil[propHead].loadJSON();
 		const ent = contents[propHead].find(corpus => corpus.id.toLowerCase() === id);
 		if (ent) return {name: ent.name, source: ent.source, id: ent.id};
 
@@ -4178,6 +4282,7 @@ UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlUtil.PG_ACTIONS] = UrlUtil.URL_TO_ENG_HASH_GE
 UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlUtil.PG_LANGUAGES] = UrlUtil.URL_TO_ENG_HASH_GENERIC;
 UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlUtil.PG_CHAR_CREATION_OPTIONS] = UrlUtil.URL_TO_ENG_HASH_GENERIC;
 UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlUtil.PG_RECIPES] = (it) => `${UrlUtil.encodeArrayForHash(it.ENG_name, it.source)}${it._scaleFactor ? `${HASH_PART_SEP}${VeCt.HASH_SCALED}${HASH_SUB_KV_SEP}${it._scaleFactor}` : ""}`;
+UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlUtil.PG_HOMECRAFTS] = (it) => UrlUtil.URL_TO_ENG_HASH_GENERIC;
 UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlUtil.PG_DECKS] = UrlUtil.URL_TO_ENG_HASH_GENERIC;
 UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlUtil.PG_BASTIONS] = UrlUtil.URL_TO_ENG_HASH_GENERIC;
 UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlUtil.PG_CLASS_SUBCLASS_FEATURES] = (it) => (it.__prop === "subclassFeature" || it.subclassSource) ? UrlUtil.URL_TO_ENG_HASH_BUILDER["subclassFeature"](it) : UrlUtil.URL_TO_ENG_HASH_BUILDER["classFeature"](it);
@@ -4229,6 +4334,7 @@ UrlUtil.URL_TO_ENG_HASH_BUILDER["action"] = UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlU
 UrlUtil.URL_TO_ENG_HASH_BUILDER["language"] = UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlUtil.PG_LANGUAGES];
 UrlUtil.URL_TO_ENG_HASH_BUILDER["charoption"] = UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlUtil.PG_CHAR_CREATION_OPTIONS];
 UrlUtil.URL_TO_ENG_HASH_BUILDER["recipe"] = UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlUtil.PG_RECIPES];
+UrlUtil.URL_TO_ENG_HASH_BUILDER["crochetPattern"] = UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlUtil.PG_HOMECRAFTS];
 UrlUtil.URL_TO_ENG_HASH_BUILDER["deck"] = UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlUtil.PG_DECKS];
 UrlUtil.URL_TO_ENG_HASH_BUILDER["facility"] = UrlUtil.URL_TO_ENG_HASH_BUILDER[UrlUtil.PG_BASTIONS];
 
@@ -4485,16 +4591,21 @@ globalThis.SortUtil = class {
 
 	static ascSortProp (prop, a, b) { return SortUtil.ascSort(a[prop], b[prop]); }
 
+	static _COLLATOR_UPPER_FIRST = new Intl.Collator("en", {caseFirst: "upper"});
+
 	static ascSortLower (a, b) {
 		if (typeof FilterItem !== "undefined") {
 			if (a instanceof FilterItem) a = a.item;
 			if (b instanceof FilterItem) b = b.item;
 		}
 
-		a = a ? a.toLowerCase() : a;
-		b = b ? b.toLowerCase() : b;
+		const lowerA = a ? a.toLowerCase() : a;
+		const lowerB = b ? b.toLowerCase() : b;
 
-		return SortUtil._ascSort(a, b);
+		if (lowerA !== lowerB || a === b) return SortUtil._ascSort(lowerA, lowerB);
+
+		return SortUtil._COLLATOR_UPPER_FIRST.compare(a, b)
+			|| SortUtil._ascSort(a, b);
 	}
 
 	static _COLLATOR_NORMALIZED = new Intl.Collator(
@@ -4827,6 +4938,14 @@ class _DataUtilPropConfigSingleSource extends _DataUtilPropConfig {
 	static async loadUnmergedJSON () { return DataUtil.loadRawJSON(this.getDataUrl()); }
 }
 
+class _DataUtilPropConfigCorpus extends _DataUtilPropConfigSingleSource {
+	static _PROP = null;
+
+	static getCorpusDataUrl (id) { return `${Renderer.get().baseUrl}data/${this._PROP}/${this._PROP}-${UrlUtil.encodeForHash(id)}.json`; }
+
+	static async getCorpusData (id) { return DataUtil.loadJSON(this.getCorpusDataUrl(id)); }
+}
+
 class _DataUtilPropConfigMultiSource extends _DataUtilPropConfig {
 	static _DIR = null;
 	static _PROP = null;
@@ -5025,6 +5144,13 @@ globalThis.DataUtil = class {
 
 		isGitHackRetry () { return this._isRetryStatus() && this.url.startsWith("https://raw.githubusercontent.com/"); }
 
+		isProxyRetry () { return this._isRetryStatus() && this.url.startsWith("https://raw.githubusercontent.com/"); }
+
+		getProxyUrl () {
+			if (!this.url.startsWith("https://raw.githubusercontent.com/")) throw new Error(`Failed to convert GitHub URL to proxy URL!`);
+			return `${URL_PROXY}${this.url}`;
+		}
+
 		getJsDelivrUrl () {
 			const m = this.constructor._RE_JSDELIVR.exec(this.url);
 			if (!m) throw new Error(`Failed to convert GitHub URL to jsDelivr URL!`); // Should never occur
@@ -5145,6 +5271,16 @@ globalThis.DataUtil = class {
 	static async _pLoad_pGetJson ({url, id}) {
 		const optionalJsonBase = await this._pLoad_pGetJson_pGetOptionalJson({url});
 		if (optionalJsonBase.json) return DataUtil._loaded[id] = optionalJsonBase.json;
+
+		if (optionalJsonBase.isProxyRetry()) {
+			const urlProxy = optionalJsonBase.getProxyUrl();
+
+			// eslint-disable-next-line no-console
+			console.debug(`Using proxy fallback for "${url}" (proxy URL was "${urlProxy}")`);
+
+			const optionalJsonProxy = await this._pLoad_pGetJson_pGetOptionalJson({url: urlProxy});
+			if (optionalJsonProxy.json) return DataUtil._loaded[id] = optionalJsonProxy.json;
+		}
 
 		if (optionalJsonBase.isJsdelivrRetry()) {
 			const urlJsDelivr = optionalJsonBase.getJsDelivrUrl();
@@ -5512,7 +5648,10 @@ globalThis.DataUtil = class {
 			case "item":
 			case "itemGroup":
 			case "baseitem":
-			case "magicvariant": {
+			case "magicvariant":
+			case "itemType":
+			case "itemProperty":
+			case "itemMastery": {
 				const data = await DataUtil.item.loadRawJSON();
 				if (SourceUtil.isSiteSource(source)) return data;
 				return DataUtil._pLoadByMeta_pGetPrereleaseBrew(source);
@@ -7167,6 +7306,12 @@ globalThis.DataUtil = class {
 					itemGroup: MiscUtil.copyFast(dataItems.itemGroup),
 					magicvariant: MiscUtil.copyFast(dataVariants.magicvariant),
 					baseitem: MiscUtil.copyFast(dataItemsBase.baseitem),
+					itemType: MiscUtil.copyFast(dataItemsBase.itemType),
+					itemProperty: MiscUtil.copyFast(dataItemsBase.itemProperty),
+					itemMastery: MiscUtil.copyFast(dataItemsBase.itemMastery),
+					itemEntry: MiscUtil.copyFast(dataItemsBase.itemEntry),
+					itemTypeAdditionalEntries: MiscUtil.copyFast(dataItemsBase.itemTypeAdditionalEntries),
+					linkedLootTables: MiscUtil.copyFast(dataVariants.linkedLootTables),
 				};
 			})();
 			await DataUtil.item._pLoadingRawJson;
@@ -8056,7 +8201,41 @@ globalThis.DataUtil = class {
 		static _FILENAME = "fluff-bastions.json";
 	};
 
+	static namez = class extends _DataUtilPropConfigSingleSource {
+		static _PAGE = UrlUtil.PG_NAMES;
+		static _FILENAME = "names.json";
+	};
+
+	static encounter = class extends _DataUtilPropConfigSingleSource {
+		static _PAGE = UrlUtil.PG_ENCOUNTERGEN;
+		static _FILENAME = "encounters.json";
+	};
+
+	static loot = class extends _DataUtilPropConfigSingleSource {
+		static _FILENAME = "loot.json";
+	};
+
+	static adventure = class extends _DataUtilPropConfigCorpus {
+		static _PAGE = UrlUtil.PG_ADVENTURE;
+		static _FILENAME = "adventures.json";
+		static _PROP = "adventure";
+	};
+
+	static book = class extends _DataUtilPropConfigCorpus {
+		static _PAGE = UrlUtil.PG_BOOK;
+		static _FILENAME = "books.json";
+		static _PROP = "book";
+	};
+
+	static reference = class {
+		static async pLoadReference (id) {
+			return DataUtil.loadJSON(`${Renderer.get().baseUrl}data/generated/${UrlUtil.encodeForHash(id)}.json`);
+		}
+	};
+
 	static quickreference = {
+		async loadJSON () { return DataUtil.reference.pLoadReference("bookref-quick"); },
+
 		/**
 		 * @param uid
 		 * @param [opts]
@@ -8141,7 +8320,7 @@ globalThis.RollerUtil = class {
 		return array[RollerUtil.randomise(array.length) - 1];
 	}
 
-	static _getRandomCryptoRoll = (min, max) => {
+	static _getRandomCryptoRoll (min, max) {
 		if (isNaN(min) || isNaN(max)) throw new Error(`Invalid min/max!`);
 
 		const range = max - min;
@@ -8163,7 +8342,7 @@ globalThis.RollerUtil = class {
 				return min + randomInteger;
 			}
 		}
-	};
+	}
 
 	/**
 	 * Result in range: 0 to (max-1); inclusive
@@ -8460,7 +8639,7 @@ globalThis.SessionStorageUtil = class {
 
 	static __storage = null;
 
-	static getStorage = () => {
+	static getStorage () {
 		try {
 			return window.sessionStorage;
 		} catch (e) {
@@ -8481,23 +8660,23 @@ globalThis.SessionStorageUtil = class {
 				};
 			}
 		}
-	};
+	}
 
 	static isFake () {
 		return SessionStorageUtil.getStorage().isSyncFake;
 	}
 
-	static setForPage = (key, value) => {
+	static setForPage (key, value) {
 		SessionStorageUtil.set(`${key}_${UrlUtil.getCurrentPage()}`, value);
-	};
+	}
 
 	static set (key, value) {
 		SessionStorageUtil.getStorage().setItem(key, JSON.stringify(value));
 	}
 
-	static getForPage = (key) => {
+	static getForPage (key) {
 		return SessionStorageUtil.get(`${key}_${UrlUtil.getCurrentPage()}`);
-	};
+	}
 
 	static get (key) {
 		const rawOut = SessionStorageUtil.getStorage().getItem(key);
@@ -8505,9 +8684,9 @@ globalThis.SessionStorageUtil = class {
 		return null;
 	}
 
-	static removeForPage = (key) => {
+	static removeForPage (key) {
 		SessionStorageUtil.remove(`${key}_${UrlUtil.getCurrentPage()}`);
-	};
+	}
 
 	static remove (key) {
 		SessionStorageUtil.getStorage().removeItem(key);
@@ -8518,7 +8697,7 @@ globalThis.SessionStorageUtil = class {
 globalThis.CryptUtil = class {
 	// region md5 internals
 	// stolen from http://www.myersdaily.org/joseph/javascript/md5.js
-	static _md5cycle = (x, k) => {
+	static _md5cycle (x, k) {
 		let a = x[0];
 		let b = x[1];
 		let c = x[2];
@@ -8596,30 +8775,30 @@ globalThis.CryptUtil = class {
 		x[1] = CryptUtil._add32(b, x[1]);
 		x[2] = CryptUtil._add32(c, x[2]);
 		x[3] = CryptUtil._add32(d, x[3]);
-	};
+	}
 
-	static _cmn = (q, a, b, x, s, t) => {
+	static _cmn (q, a, b, x, s, t) {
 		a = CryptUtil._add32(CryptUtil._add32(a, q), CryptUtil._add32(x, t));
 		return CryptUtil._add32((a << s) | (a >>> (32 - s)), b);
-	};
+	}
 
-	static _ff = (a, b, c, d, x, s, t) => {
+	static _ff (a, b, c, d, x, s, t) {
 		return CryptUtil._cmn((b & c) | ((~b) & d), a, b, x, s, t);
-	};
+	}
 
-	static _gg = (a, b, c, d, x, s, t) => {
+	static _gg (a, b, c, d, x, s, t) {
 		return CryptUtil._cmn((b & d) | (c & (~d)), a, b, x, s, t);
-	};
+	}
 
-	static _hh = (a, b, c, d, x, s, t) => {
+	static _hh (a, b, c, d, x, s, t) {
 		return CryptUtil._cmn(b ^ c ^ d, a, b, x, s, t);
-	};
+	}
 
-	static _ii = (a, b, c, d, x, s, t) => {
+	static _ii (a, b, c, d, x, s, t) {
 		return CryptUtil._cmn(c ^ (b | (~d)), a, b, x, s, t);
-	};
+	}
 
-	static _md51 = (s) => {
+	static _md51 (s) {
 		let n = s.length;
 		let state = [1732584193, -271733879, -1732584194, 271733878];
 		let i;
@@ -8637,45 +8816,57 @@ globalThis.CryptUtil = class {
 		tail[14] = n * 8;
 		CryptUtil._md5cycle(state, tail);
 		return state;
-	};
+	}
 
-	static _md5blk = (s) => {
+	static _md5blk (s) {
 		let md5blks = [];
 		for (let i = 0; i < 64; i += 4) {
 			md5blks[i >> 2] = s.charCodeAt(i) + (s.charCodeAt(i + 1) << 8) + (s.charCodeAt(i + 2) << 16) + (s.charCodeAt(i + 3) << 24);
 		}
 		return md5blks;
-	};
+	}
 
 	static _hex_chr = "0123456789abcdef".split("");
 
-	static _rhex = (n) => {
+	static _rhex (n) {
 		let s = "";
 		for (let j = 0; j < 4; j++) {
 			s += CryptUtil._hex_chr[(n >> (j * 8 + 4)) & 0x0F] + CryptUtil._hex_chr[(n >> (j * 8)) & 0x0F];
 		}
 		return s;
-	};
+	}
 
-	static _add32 = (a, b) => {
+	static _add32 (a, b) {
 		return (a + b) & 0xFFFFFFFF;
-	};
+	}
 	// endregion
 
-	static hex = (x) => {
+	static hex (x) {
 		for (let i = 0; i < x.length; i++) {
 			x[i] = CryptUtil._rhex(x[i]);
 		}
 		return x.join("");
-	};
+	}
 
 	static hex2Dec (hex) {
 		return parseInt(`0x${hex}`);
 	}
 
-	static md5 = (s) => {
+	static md5 (s) {
 		return CryptUtil.hex(CryptUtil._md51(s));
-	};
+	}
+
+	static getStableObjectMd5 (obj) {
+		return this.md5(
+			JSON.stringify(
+				obj,
+				(key, value) => {
+					if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+					return Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]]));
+				},
+			),
+		);
+	}
 
 	/**
 	 * Based on Java's implementation.
@@ -8792,7 +8983,7 @@ globalThis.CollectionUtil = class {
 		return false;
 	}
 
-	static _eq_isPlainObject = (value) => value.constructor === Object || value.constructor == null;
+	static _eq_isPlainObject (value) { return value.constructor === Object || value.constructor == null; }
 
 	static _eq_areObjectsEqual (a, b) {
 		const keysA = Object.keys(a);
@@ -8906,12 +9097,12 @@ globalThis.Trie = class {
 	}
 };
 
-Array.prototype.last || Object.defineProperty(Array.prototype, "last", {
+Array.prototype.setLast || Object.defineProperty(Array.prototype, "setLast", {
 	enumerable: false,
 	writable: true,
-	value: function (arg) {
-		if (arg !== undefined) this[this.length - 1] = arg;
-		else return this[this.length - 1];
+	value: function (item) {
+		if (!this.length) return;
+		this[this.length - 1] = item;
 	},
 });
 
@@ -8964,12 +9155,6 @@ Array.prototype.segregate || Object.defineProperty(Array.prototype, "segregate",
 	value: function (fnIsValid) {
 		return this.reduce(([pass, fail], elem) => fnIsValid(elem) ? [[...pass, elem], fail] : [pass, [...fail, elem]], [[], []]);
 	},
-});
-
-Array.prototype.partition || Object.defineProperty(Array.prototype, "partition", {
-	enumerable: false,
-	writable: true,
-	value: Array.prototype.segregate,
 });
 
 Array.prototype.getNext || Object.defineProperty(Array.prototype, "getNext", {
@@ -9461,6 +9646,8 @@ globalThis.ExcludeUtil = class {
 	static getList () {
 		return MiscUtil.copyFast(ExcludeUtil._excludes || []);
 	}
+
+	static isAnyExcludes () { return !!ExcludeUtil._excludes?.length; }
 
 	static async pSetList (toSet) {
 		ExcludeUtil._excludes = toSet;

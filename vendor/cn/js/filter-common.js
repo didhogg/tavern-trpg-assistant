@@ -23,6 +23,29 @@ class FilterCommon {
 
 	/* -------------------------------------------- */
 
+	static getSpeedFilter ({header = "Speed", cnHeader="速度", minFeet = 0, maxFeet = 0, suffix = " 尺"} = {}) {
+		return new RangeFilter({
+			header,
+			cnHeader,
+			min: minFeet,
+			max: maxFeet,
+			displayFn: it => `${it}${suffix}`,
+		});
+	}
+
+	static getWeightFilter ({maxLbs}) {
+		return new RangeFilter({
+			header: "Weight",
+			cnHeader: "重量",
+			min: 0,
+			max: maxLbs,
+			isAllowGreater: true,
+			displayFn: it => `${it} 磅`,
+		});
+	}
+
+	/* -------------------------------------------- */
+
 	static getDamageVulnerableFilter () {
 		return this._getDamageResistVulnImmuneFilter({
 			header: "Vulnerability",
@@ -172,7 +195,7 @@ class FilterCommon {
 
 	/* -------------------------------------------- */
 
-	static PREREQ_FILTER_ITEMS = ["Ability", "Species", "Psionics", "Proficiency", "Special", "Spellcasting"];
+	static PREREQ_FILTER_ITEMS = ["Ability", "Psionics", "Proficiency", "Special", "Spellcasting"];
 
 	static _PREREQ_KEY_TO_FULL = {
 		"other": "Special",
@@ -243,6 +266,7 @@ class FilterCommon {
 	/* -------------------------------------------- */
 
 	static _TOOL_TO_DISPLAY = {
+		"any": "任意",
 		"anyTool": "任意工具",
 		"anyArtisansTool": "任意工匠工具",
 		"anyMusicalInstrument": "任意乐器",

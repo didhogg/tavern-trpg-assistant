@@ -40,8 +40,8 @@ export class SourceFilter extends Filter {
 	}
 
 	static _SORT_ITEMS_MINI (a, b) {
-		const valA = BrewUtil2.hasSourceJson(a.item) ? 2 : (SourceUtil.isNonstandardSource(a.item) || PrereleaseUtil.hasSourceJson(a.item)) ? 1 : 0;
-		const valB = BrewUtil2.hasSourceJson(b.item) ? 2 : (SourceUtil.isNonstandardSource(b.item) || PrereleaseUtil.hasSourceJson(b.item)) ? 1 : 0;
+		const valA = SourceUtil.getFilterGroup(a.item);
+		const valB = SourceUtil.getFilterGroup(b.item);
 		return SortUtil.ascSort(valA, valB)
 			|| SortUtil.ascSortLower(Parser.sourceJsonToAbv(a.item), Parser.sourceJsonToAbv(b.item))
 			|| SourceFilter._SORT_ITEMS(a, b);
@@ -56,6 +56,7 @@ export class SourceFilter extends Filter {
 		const group = SourceUtil.getFilterGroup(item);
 		switch (group) {
 			case SourceUtil.FILTER_GROUP_STANDARD: return `<span class="glyphicon glyphicon-book"></span>`;
+			case SourceUtil.FILTER_GROUP_UNIVERSES_BEYOND: return `<span title="（超越宇宙）" class="glyphicon glyphicon-globe"></span>`;
 			case SourceUtil.FILTER_GROUP_NON_STANDARD: return `<span title="（其他）" class="glyphicon glyphicon-file"></span>`;
 			case SourceUtil.FILTER_GROUP_PARTNERED: return `<span title="（合作内容）" class="glyphicon glyphicon-star-empty"></span>`;
 			case SourceUtil.FILTER_GROUP_PRERELEASE: return `<span title="（预发布）" class="glyphicon glyphicon-wrench"></span>`;
@@ -127,7 +128,7 @@ export class SourceFilter extends Filter {
 		const btnAdventures = veE({
 			tag: "button",
 			clazz: `ve-btn ve-btn-default ve-w-100 ${opts.isMulti ? "ve-btn-xxs" : "ve-btn-xs"}`,
-			title: `按住 Shift 可加入现有选择；按住 ALT 进行相交；按住 Ctrl 可包含 UA。`,
+			title: `按住 Shift 可加入现有选择；按住 ALT 进行相交；按住 Ctrl 可包含 UA等。`,
 			html: `冒险`,
 			click: evt => this._doSetPinsAdventures({isIncludeUnofficial: EventUtil.isCtrlMetaKey(evt), isAdditive: evt.shiftKey, isIntersection: EventUtil.isAltOptionKey(evt)}),
 		});
@@ -176,6 +177,11 @@ export class SourceFilter extends Filter {
 			new ContextUtil.Action(
 				"选择所有合作资源",
 				(evt) => this._doSetPinsPartnered({isAdditive: evt.shiftKey, isIntersection: EventUtil.isAltOptionKey(evt), isExclusive: EventUtil.isCtrlMetaKey(evt)}),
+				{title: this.constructor._TITLE_CONTEXT_SOURCE_SET},
+			),
+			new ContextUtil.Action(
+				"选择所有 超越宇宙 资源",
+				(evt) => this._doSetPinsUniversesBeyond({isAdditive: evt.shiftKey, isIntersection: EventUtil.isAltOptionKey(evt), isExclusive: EventUtil.isCtrlMetaKey(evt)}),
 				{title: this.constructor._TITLE_CONTEXT_SOURCE_SET},
 			),
 			new ContextUtil.Action(
@@ -300,6 +306,10 @@ export class SourceFilter extends Filter {
 		this._doSetPins({...opts, fnIsMatch: k => SourceUtil.getFilterGroup(k) === SourceUtil.FILTER_GROUP_PARTNERED});
 	}
 
+	_doSetPinsUniversesBeyond (opts) {
+		this._doSetPins({...opts, fnIsMatch: k => SourceUtil.getFilterGroup(k) === SourceUtil.FILTER_GROUP_UNIVERSES_BEYOND});
+	}
+
 	_doSetPinsNonStandard (opts) {
 		this._doSetPins({...opts, fnIsMatch: k => SourceUtil.getFilterGroup(k) === SourceUtil.FILTER_GROUP_NON_STANDARD});
 	}
@@ -309,11 +319,19 @@ export class SourceFilter extends Filter {
 	}
 
 	_doSetPinsSupplements ({isIncludeUnofficial = false, ...opts} = {}) {
-		this._doSetPins({...opts, fnIsMatch: k => SourceUtil.isCoreOrSupplement(k) && (isIncludeUnofficial || !SourceUtil.isNonstandardSource(k))});
+		this._doSetPins({
+			...opts,
+			fnIsMatch: k => SourceUtil.isCoreOrSupplement(k)
+				&& (isIncludeUnofficial || (!SourceUtil.isNonstandardSource(k) && !SourceUtil.isUniversesBeyondSource(k))),
+		});
 	}
 
 	_doSetPinsAdventures ({isIncludeUnofficial = false, ...opts} = {}) {
-		this._doSetPins({...opts, fnIsMatch: k => SourceUtil.isAdventure(k) && (isIncludeUnofficial || !SourceUtil.isNonstandardSource(k))});
+		this._doSetPins({
+			...opts,
+			fnIsMatch: k => SourceUtil.isAdventure(k)
+				&& (isIncludeUnofficial || (!SourceUtil.isNonstandardSource(k) && !SourceUtil.isUniversesBeyondSource(k))),
+		});
 	}
 
 	_doSetPinsHomebrew (opts) {
@@ -356,7 +374,7 @@ export class SourceFilter extends Filter {
 		// also disable "Reprinted" otherwise some Deities are missing
 		const reprintedFilter = this._filterBox.filters.find(it => it.isReprintedFilter);
 		if (reprintedFilter) {
-			reprintedFilter.setValue("重印", PILL_STATE__IGNORE);
+			reprintedFilter.setValue("被重制", PILL_STATE__IGNORE);
 			reprintedFilter.setValue("Reprinted", PILL_STATE__IGNORE);
 		}
 	}
@@ -381,7 +399,7 @@ export class SourceFilter extends Filter {
 		// also disable "Reprinted" otherwise some Deities are missing
 		const reprintedFilter = this._filterBox.filters.find(it => it.isReprintedFilter);
 		if (reprintedFilter) {
-			reprintedFilter.setValue("重印", PILL_STATE__IGNORE);
+			reprintedFilter.setValue("被重制", PILL_STATE__IGNORE);
 			reprintedFilter.setValue("Reprinted", PILL_STATE__IGNORE);
 		}
 	}
@@ -618,6 +636,9 @@ export class SourceFilter extends Filter {
 
 	_toDisplay_getMappedEntryVal (entryVal) {
 		entryVal = super._toDisplay_getMappedEntryVal(entryVal);
+		// Some entities (e.g. incomplete/homebrew data) can have no source value.
+		// Ignore those values here so source filtering does not dereference `undefined`.
+		// entryVal = entryVal.filter(Boolean);
 		if (!this._meta.isIncludeReferenceSources) entryVal = entryVal.filter(it => !it.isReferenceSource);
 		return entryVal;
 	}

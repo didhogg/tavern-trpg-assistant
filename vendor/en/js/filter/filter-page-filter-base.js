@@ -69,6 +69,8 @@ export class PageFilterBase {
 	trimState () { return this._filterBox.trimState_(); }
 
 	// region Helpers
+	static _getFilterNameFromUid (uid) { return uid.split("|", 1)[0].trim().toLowerCase(); }
+
 	static _getClassFilterItem ({className, classSource, isVariantClass, definedInSource}) {
 		const nm = className.split("(")[0].trim();
 		const variantSuffix = isVariantClass ? ` [${definedInSource ? Parser.sourceJsonToAbv(definedInSource) : "Unknown"}]` : "";
@@ -95,7 +97,9 @@ export class PageFilterBase {
 	}
 
 	static _getSubclassFilterItem ({className, classSource, subclassShortName, subclassName, subclassSource, subSubclassName, isVariantClass, definedInSource}) {
-		const group = SourceUtil.isSubclassReprinted(className, classSource, subclassShortName, subclassSource) || Parser.sourceJsonToFull(subclassSource).startsWith(Parser.UA_PREFIX) || Parser.sourceJsonToFull(subclassSource).startsWith(Parser.PS_PREFIX);
+		const group = Renderer.spell.isSubclassReprinted({className, classSource, shortName: subclassShortName, source: subclassSource})
+			|| Parser.sourceJsonToFull(subclassSource).startsWith(Parser.UA_PREFIX)
+			|| Parser.sourceJsonToFull(subclassSource).startsWith(Parser.PS_PREFIX);
 
 		const classFilterItem = this._getClassFilterItem({
 			className: subclassShortName || subclassName,
@@ -117,6 +121,8 @@ export class PageFilterBase {
 					if (fnMissingBuilder) fnMissingBuilder(ent);
 					return true;
 				}
+
+				if (!ExcludeUtil.isAnyExcludes()) return true;
 
 				const unpacked = DataUtil.proxy.unpackUid(ent.__prop, it?.uid ?? it, Parser.getPropTag(ent.__prop));
 				const hash = UrlUtil.URL_TO_HASH_BUILDER[ent.__prop](unpacked);

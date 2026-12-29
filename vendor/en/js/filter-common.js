@@ -22,6 +22,27 @@ class FilterCommon {
 
 	/* -------------------------------------------- */
 
+	static getSpeedFilter ({header = "Speed", minFeet = 0, maxFeet = 0} = {}) {
+		return new RangeFilter({
+			header,
+			min: minFeet,
+			max: maxFeet,
+			displayFn: it => Parser.quantity.getUnitInfo({value: it, unit: Parser.UNT_FEET, isShortForm: true, fnGetRoundedMetric: val => NumberUtil.toFixedNumber(val, 1)}).asText,
+		});
+	}
+
+	static getWeightFilter ({maxLbs}) {
+		return new RangeFilter({
+			header: "Weight",
+			min: 0,
+			max: maxLbs,
+			isAllowGreater: true,
+			displayFn: it => Parser.quantity.getUnitInfo({value: it, unit: Parser.UNT_LBS, isShortForm: true}).asText,
+		});
+	}
+
+	/* -------------------------------------------- */
+
 	static getDamageVulnerableFilter () {
 		return this._getDamageResistVulnImmuneFilter({
 			header: "Vulnerability",

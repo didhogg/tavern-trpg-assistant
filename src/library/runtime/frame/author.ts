@@ -55,7 +55,9 @@ export function engSiteHashOf(prop: string, ent: any): string | null {
   const table = A.UrlUtil.URL_TO_ENG_HASH_BUILDER
   const page = A.DataLoader.getPropPage(prop)
   if (!table || !ent?.ENG_name || !table[page]) return null
-  return table[page](ent)
+  // 作者有一页的编号函数交回的是函数本身（自制工艺）：只认文字
+  const hash = table[page](ent)
+  return typeof hash === 'string' ? hash : null
 }
 
 /** 条目的来源（作者的 SourceUtil.getEntitySource）。 */

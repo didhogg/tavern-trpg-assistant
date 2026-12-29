@@ -6,6 +6,7 @@ import { sha256Hex } from '../../core/hash'
 import { ruleKernel } from './adapters'
 import { officialSourceOf } from '../../library/sources'
 import { applyLangPack, readLangPacks } from './lang-packs'
+import registry from '../../library/sources.json'
 
 interface VendorManifest {
   release: KernelInput['release']
@@ -24,6 +25,9 @@ interface VendorManifest {
  * 已用 8 类 246 条真实条目比对：关前关后除图片外逐项一致（tests/e2e/library/kernel-mode.mjs）。
  * Plutonium 启动时读世界设置 plutonium.config，缺的项自动补默认值。加一项 = 加一行。
  */
+/** 墙和灯的数据仓库和书的版本锁在一起（library/sources.json）：上游改了网格，旧书配新墙会错位。 */
+export const SCENE_DATA_URL = `https://raw.githubusercontent.com/${registry.plutoniumScenes.repo}/${registry.plutoniumScenes.commit}`
+
 const KERNEL_MODE_SETTINGS: Record<string, unknown> = {
   'plutonium.config': {
     // 结算小窗离线自足：不加载作者站点的 prerelease/homebrew 索引（会去 GitHub，断网报错）。
@@ -32,6 +36,7 @@ const KERNEL_MODE_SETTINGS: Record<string, unknown> = {
     importCreature: { isUseTokenImageAsPortrait: true },
     importVehicle: { isUseTokenImageAsPortrait: true },
     importObject: { isUseTokenImageAsPortrait: true },
+    importMap: { baseSideDataUrl: SCENE_DATA_URL },
   },
 }
 

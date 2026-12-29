@@ -1,6 +1,8 @@
 import {RenderMap} from "./render-map.js";
 import {OmnisearchUtilsUi} from "./omnisearch/omnisearch-utils-ui.js";
-import {UtilBookUtil} from "./bookutils/bookutils-utils.js";
+import {UtilBookUtil, UtilBookUtilHash} from "./bookutils/bookutils-utils.js";
+
+const _SYM_BOOK_ID_NONE = Symbol("bookIdNone");
 
 export class BookUtil {
 	static _getHeaderText ({header}) {
@@ -109,6 +111,7 @@ export class BookUtil {
 		if (hashParts && hashParts.length > 0) ixChapter = Number(hashParts[0]);
 
 		const isRenderingNewChapterOrNewBook = BookUtil.curRender.chapter !== ixChapter
+			|| bookIdPrev === _SYM_BOOK_ID_NONE
 			|| UrlUtil.encodeForHash(bookIdPrev.toLowerCase()) !== UrlUtil.encodeForHash(bookId);
 
 		if (hashParts && hashParts.length > 1) {
@@ -630,12 +633,11 @@ export class BookUtil {
 			//   their chapter.
 			const [headerName, headerIndex] = hashParts.slice(1);
 			if (headerName && !headerIndex) {
-				const headerNameClean = decodeURIComponent(headerName).trim().toLowerCase();
-				const chapterNum = Number(hashParts[0]);
-				const minChapterHeaderIx = BookUtil.curRender.allViewFirstTitleIndexes[chapterNum];
-				const offsetHeaderIndex = Object.entries(BookUtil._renderer.getTrackedTitles())
-					.filter(([ix, header]) => Number(ix) <= minChapterHeaderIx && header.toLowerCase().trim() === headerNameClean)
-					.length;
+				const offsetHeaderIndex = UtilBookUtilHash.getFullBookHeaderIndex({
+					headerName: decodeURIComponent(headerName),
+					ixChapterFirstTitle: BookUtil.curRender.allViewFirstTitleIndexes[Number(hashParts[0])],
+					trackedTitles: BookUtil._renderer.getTrackedTitles(),
+				});
 				hashParts[2] = `${offsetHeaderIndex}`;
 			}
 
@@ -709,7 +711,7 @@ export class BookUtil {
 	static _booksHashChange_getCleanName (fromIndex) {
 		if (fromIndex.parentSource) {
 			const fullParentSource = Parser.sourceJsonToFull(fromIndex.parentSource);
-			return fromIndex.name.replace(new RegExp(`^${fullParentSource.escapeRegexp()}: `, "i"), `<span title="${Parser.sourceJsonToFull(fromIndex.parentSource).qq()}">${Parser.sourceJsonToAbv(fromIndex.parentSource).qq()}</span>: `);
+			return fromIndex.name.replace(new RegExp(`^${RegExp.escape(fullParentSource)}: `, "i"), `<span title="${Parser.sourceJsonToFull(fromIndex.parentSource).qq()}">${Parser.sourceJsonToAbv(fromIndex.parentSource).qq()}</span>: `);
 		}
 		if (fromIndex.group === "screen") {
 			return fromIndex.name
@@ -728,6 +730,9 @@ export class BookUtil {
 	}
 
 	static _booksHashChange_noContent ({wrpContents}) {
+		BookUtil.curRender.curBookId = _SYM_BOOK_ID_NONE;
+		BookUtil.curRender.chapter = null;
+
 		this._doPopulateContents({wrpContents});
 
 		BookUtil.dispBook.vee.empty().vee.html(`<tr><th class="ve-tbl-border" colspan="6"></th></tr>
@@ -750,21 +755,20 @@ export class BookUtil {
 
 	static _handlePageFromHash (pageTerm) {
 		// Find the first result, and jump to it if it exists
-		const found = BookUtil.Search.doSearch(pageTerm, true);
-		if (found.length) {
-			const firstFound = found[0];
-			const nxtHash = BookUtil.Search.getResultHash(BookUtil.curRender.curBookId, firstFound);
-			Hist.replaceHistoryHash(nxtHash);
-			return BookUtil.booksHashChange();
-		} else {
-			JqueryUtil.doToast({type: "warning", content: `Could not find page ${pageTerm}!`});
+		const foundEntryInfos = BookUtil.Search.doSearch(pageTerm, true);
+		if (!foundEntryInfos.length) {
+			return JqueryUtil.doToast({type: "warning", content: `Could not find page ${pageTerm}!`});
 		}
+
+		const nxtHash = BookUtil.Search.getResultHash(BookUtil.curRender.curBookId, foundEntryInfos[0]);
+		Hist.replaceHistoryHash(nxtHash);
+		return BookUtil.booksHashChange();
 	}
 
 	static async _pLoadChapter_pGetData ({fromIndex, bookId, homebrewData}) {
 		if (homebrewData) return homebrewData;
 
-		if (BookUtil.referenceId) return DataUtil.loadJSON(`${BookUtil.baseDataUrl}${bookId.toLowerCase()}.json`);
+		if (BookUtil.referenceId) return DataUtil.reference.pLoadReference(bookId);
 
 		const pack = await DataLoader.pCacheAndGet(DataLoader.getPropPage(BookUtil.propHomebrewData), fromIndex.source, UrlUtil.encodeForHash(bookId), {isRequired: true});
 		return pack[BookUtil.propHomebrewData];
@@ -844,12 +848,32 @@ export class BookUtil {
 		</div>`.vee.appendTo(document.body);
 	}
 
+	static _doHighlightSearchTerm (term) {
+		const re = new RegExp(`(${RegExp.escape(term)})`, "gi");
+
+		const termLower = term.toLowerCase();
+
+		veEs(`#pagecontent`)
+			.vee.getTextNodes(node => node.nodeValue.toLowerCase().includes(termLower))
+			.forEach(node => {
+				node.replaceWith(
+					...node.nodeValue.split(re)
+						.map((part, i) => (
+							i % 2
+								? veE({tag: "span", clazz: "ve-highlight", txt: part, attrs: {"data-tmp-book-highlight": "true"}})
+								: document.createTextNode(part)
+						)),
+				);
+			});
+	}
+
 	static _showSearchBox (indexData, bookId, isPageMode) {
-		veEm(`span.temp`)
+		veEm(`[data-tmp-book-highlight="true"]`)
 			.forEach(ele => {
 				const eleParent = ele.vee.parent();
 				while (ele.firstChild) eleParent.insertBefore(ele.firstChild, ele);
 				ele.remove();
+				eleParent.normalize();
 			});
 		BookUtil._lastHighlight = null;
 		if (BookUtil._findAll) BookUtil._findAll.remove();
@@ -919,28 +943,13 @@ export class BookUtil {
 							const lnkPreview = veT`<a href="#${BookUtil.Search.getResultHash(bookId, foundEntryInfo)}"></a>`
 								.vee.appendTo(row);
 
-							const re = new RegExp(foundEntryInfo.term.escapeRegexp(), "gi");
-
 							lnkPreview.vee.onn("click", () => {
 								BookUtil._handleCheckReNav(lnkPreview);
 
 								setTimeout(() => {
 									if (BookUtil._lastHighlight === null || BookUtil._lastHighlight !== foundEntryInfo.term.toLowerCase()) {
-										BookUtil._lastHighlight = foundEntryInfo.term;
-										const searchTerm = foundEntryInfo.term.toLowerCase().trim();
-										veEs(`#pagecontent`)
-											.vee.findAll(`p, li, td, a`)
-											.filter(ele => {
-												const matchingNodes = Array.from(ele.childNodes)
-													.filter(eleChild => eleChild.nodeType === Node.TEXT_NODE)
-													.filter(eleChild => eleChild.nodeValue.toLowerCase().trim().includes(`${searchTerm}`));
-												return !!matchingNodes.length;
-											})
-											.forEach(ele => {
-												ele.vee.html(
-													ele.vee.html().replace(re, "<span class='temp ve-highlight'>$&</span>"),
-												);
-											});
+										BookUtil._lastHighlight = foundEntryInfo.term.toLowerCase();
+										BookUtil._doHighlightSearchTerm(foundEntryInfo.term);
 									}
 								}, 15);
 							});
@@ -1117,7 +1126,7 @@ export class BookUtil {
 }
 // region Last render/etc
 BookUtil.curRender = {
-	curBookId: "NONE",
+	curBookId: _SYM_BOOK_ID_NONE,
 	chapter: null, // -1 represents "entire book"
 	data: {},
 	fromIndex: {},
@@ -1137,7 +1146,6 @@ BookUtil._isNarrow = null;
 // endregion
 
 // region Hashchange
-BookUtil.baseDataUrl = "";
 BookUtil.allPageUrl = "";
 BookUtil.bookIndex = [];
 BookUtil.bookIndexPrerelease = [];
@@ -1162,8 +1170,17 @@ BookUtil._lastHighlight = null;
 BookUtil.Search = class {
 	static _EXTRA_WORDS = 2;
 
-	static getResultHash (bookId, found) {
-		return `${UrlUtil.encodeForHash(bookId)}${HASH_PART_SEP}${~BookUtil.curRender.chapter ? found.ch : -1}${found.header ? `${HASH_PART_SEP}${UrlUtil.encodeForHash(found.header)}${HASH_PART_SEP}${found.headerIndex}` : ""}`;
+	static getResultHash (bookId, foundEntryInfo) {
+		const headerIndex = BookUtil.curRender.chapter === -1 && foundEntryInfo.header
+			? UtilBookUtilHash.getFullBookHeaderIndex({
+				headerName: foundEntryInfo.header,
+				headerIndex: foundEntryInfo.headerIndex,
+				ixChapterFirstTitle: BookUtil.curRender.allViewFirstTitleIndexes[foundEntryInfo.ch],
+				trackedTitles: BookUtil._renderer.getTrackedTitles(),
+			})
+			: foundEntryInfo.headerIndex;
+
+		return `${UrlUtil.encodeForHash(bookId)}${HASH_PART_SEP}${~BookUtil.curRender.chapter ? foundEntryInfo.ch : -1}${foundEntryInfo.header ? `${HASH_PART_SEP}${UrlUtil.encodeForHash(foundEntryInfo.header)}${HASH_PART_SEP}${headerIndex}` : ""}`;
 	}
 
 	static doSearch (term, isPageMode) {
@@ -1189,9 +1206,11 @@ BookUtil.Search = class {
 		if (isPageMode && !out.length) {
 			const [closestPrevPage, closestNextPage] = BookUtil.Search._getClosestPages(toSearch, term);
 
+			const closestPage = closestPrevPage ?? closestNextPage;
+			if (closestPage == null) return out;
+
 			toSearch.forEach((section, i) => {
-				BookUtil.Search._searchEntriesFor(i, out, closestPrevPage, section, true);
-				if (closestNextPage !== closestPrevPage) BookUtil.Search._searchEntriesFor(i, out, closestNextPage, section, true);
+				BookUtil.Search._searchEntriesFor(i, out, closestPage, section, true);
 			});
 		}
 
@@ -1329,17 +1348,17 @@ BookUtil.Search = class {
 	}
 
 	static _getClosestPages (toSearch, targetPage) {
-		let closestBelow = Number.MIN_SAFE_INTEGER;
-		let closestAbove = Number.MAX_SAFE_INTEGER;
+		let closestBelow = null;
+		let closestAbove = null;
 
 		const walker = MiscUtil.getWalker({keyBlocklist: MiscUtil.GENERIC_WALKER_ENTRIES_KEY_BLOCKLIST});
 		walker.walk(
 			toSearch,
 			{
 				object: (obj) => {
-					if (obj.page) {
-						if (obj.page <= targetPage) closestBelow = Math.max(closestBelow, obj.page);
-						if (obj.page >= targetPage) closestAbove = Math.min(closestAbove, obj.page);
+					if (BookUtil.Search._isNamedEntry(obj) && obj.page != null) {
+						if (obj.page <= targetPage && (closestBelow == null || obj.page > closestBelow)) closestBelow = obj.page;
+						if (obj.page >= targetPage && (closestAbove == null || obj.page < closestAbove)) closestAbove = obj.page;
 					}
 					return obj;
 				},

@@ -86,7 +86,7 @@ class PageFilterOptionalFeatures extends PageFilterBase {
 		this._miscFilter = new Filter({
 			header: "Miscellaneous",
 			cnHeader: "杂项",
-			items: ["有简介", "有图片", "传奇", "提供额外法术"],
+			items: ["有简介", "有图片", "旧版(5e)", "提供额外法术"],
 			isMiscFilter: true,
 			deselFn: PageFilterBase.defaultMiscellaneousDeselFn.bind(PageFilterBase),
 		});
@@ -157,12 +157,12 @@ class PageFilterOptionalFeatures extends PageFilterBase {
 									const [filter, values] = pt.split("=");
 									switch (filter.toLowerCase()) {
 										case "level": return values.split(";").map(v => Parser.spLevelToFullLevelText(Number(v), {isPluralCantrips: false})).join("/");
-										case "class": return values.split(";").map(v => v.toTitleCase()).join("/");
+										case "class": return values.split(";").map(v => Parser.ClassToDisplay(v)).join("/");
 										case "spell attack": {
 											const spl = values.split(";");
 											return spl.length === Object.keys(Parser.SPELL_ATTACK_TYPE_TO_FULL).length
-												? `Spell Attack`
-												: `${spl.map(v => Parser.spAttackTypeToFull(v.toUpperCase())).join("/")} Spell Attack`;
+												? `造伤的`
+												: `造成${spl.map(v => Parser.spAttackTypeToFull(v.toUpperCase())).join("/")}伤害的`;
 										}
 										default: return pt;
 									}

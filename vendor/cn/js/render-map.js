@@ -108,16 +108,9 @@ export class RenderMap {
 	}
 
 	static async _pLoadImage (mapData) {
-		const image = new Image();
-		const pLoad = new Promise((resolve, reject) => {
-			image.onload = () => resolve(image);
-			image.onerror = err => reject(err);
-		});
-		image.src = mapData.href;
-
 		let out = null;
 		try {
-			out = await pLoad;
+			out = await AnimationUtil.pLoadImage(mapData.href);
 		} catch (e) {
 			JqueryUtil.doToast({type: "danger", content: `图片加载失败！ ${VeCt.STR_SEE_CONSOLE}`});
 			setTimeout(() => { throw e; });
@@ -366,7 +359,7 @@ export class RenderMap {
 				// When in book mode, shift-click a region to navigate to it
 				if (evt.shiftKey && globalThis.BookUtil) {
 					const oldHash = location.hash;
-					location.hash = `#${globalThis.BookUtil.curRender.curBookId},${area.chapter},${UrlUtil.encodeForHash(area.entry.name)},0`;
+					location.hash = Renderer.tag.TAG_LOOKUP.area.getHref(globalThis.BookUtil.curRender, area);
 					if (oldHash.toLowerCase() === location.hash.toLowerCase()) {
 						globalThis.BookUtil.isHashReload = true;
 						globalThis.BookUtil.booksHashChange();

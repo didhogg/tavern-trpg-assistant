@@ -154,7 +154,7 @@ class ItemsSublistManager extends SublistManager {
 			if (item.value) value += item.value * count;
 		});
 
-		this._totalWeight.vee.txt(Parser.itemWeightToFull({weight}, true));
+		this._totalWeight.vee.txt(Parser.itemWeightToFull({weight}, {isShortForm: true}));
 		this._totalItems.vee.txt(cntItems);
 
 		if (availConversions.size) {
@@ -236,7 +236,6 @@ class ItemsPage extends ListPage {
 			pageFilter: new PageFilterItems(),
 
 			dataProps: ["item"],
-			isLazyLoadingItems: true,
 
 			bookViewOptions: {
 				nameSingular: "item",

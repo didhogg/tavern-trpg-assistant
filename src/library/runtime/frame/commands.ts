@@ -47,7 +47,7 @@ export async function loaders(): Promise<LoaderInfo[]> {
     seen.add(loader)
     const props: string[] = [...loader.constructor.PROPS]
     const page: string | null = loader.constructor.PAGE ?? null
-    if (props.some((p) => p === 'bookData' || p === 'adventureData')) out.push({ props, page, kind: 'corpus', index: loader._filename })
+    if (props.some((p) => p === 'bookData' || p === 'adventureData')) out.push({ props, page, kind: 'corpus', index: A.DataUtil[props[0]!]?._FILENAME })
     else out.push({ props, page, kind: 'site' })
   }
   return out

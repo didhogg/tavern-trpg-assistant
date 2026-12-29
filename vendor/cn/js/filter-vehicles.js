@@ -25,14 +25,14 @@ class PageFilterVehicles extends PageFilterBase {
 		});
 		this._costFilter = FilterCommon.getCostFilter();
 		this._terrainFilter = new Filter({header: "Terrain", cnHeader: "地形", items: ["大地", "海洋", "空气"], displayFn: StrUtil.uppercaseFirst});
-		this._speedFilter = new RangeFilter({header: "Speed", cnHeader: "速度"});
+		this._speedFilter = FilterCommon.getSpeedFilter();
 		this._acFilter = new RangeFilter({header: "Armor Class", cnHeader: "护甲等级"});
 		this._hpFilter = new RangeFilter({header: "Hit Points", cnHeader: "生命值"});
 		this._creatureCapacityFilter = new RangeFilter({header: "Creature Capacity", cnHeader: "生物容量"});
 		this._miscFilter = new Filter({
 			header: "Miscellaneous",
 			cnHeader: "杂项",
-			items: ["传奇", "有图片", "有简介", "有Token"],
+			items: ["旧版(5e)", "有图片", "有简介", "有Token"],
 			isMiscFilter: true,
 			deselFn: PageFilterBase.defaultMiscellaneousDeselFn.bind(PageFilterBase),
 		});

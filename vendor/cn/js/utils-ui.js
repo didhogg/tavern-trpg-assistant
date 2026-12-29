@@ -594,7 +594,7 @@ class UiUtil {
 			if (!UiUtil._MODAL_STACK.length) return;
 			if (EventUtil.isInInput(evt)) return;
 
-			const outerModalMeta = UiUtil._MODAL_STACK.last();
+			const outerModalMeta = UiUtil._MODAL_STACK.at(-1);
 			if (!outerModalMeta) return;
 			evt.stopPropagation();
 			if (!outerModalMeta.isPermanent) return outerModalMeta.pHandleCloseClick(false);
@@ -1791,7 +1791,7 @@ class SearchUiUtil {
 		if (options.additionalIndices) {
 			await Promise.all(options.additionalIndices.map(async add => {
 				additionalData[add] = Omnidexer.decompressIndex(await DataUtil.loadJSON(`${Renderer.get().baseUrl}search/index-${add}.json`));
-				const maxId = additionalData[add].last().id;
+				const maxId = additionalData[add].at(-1).id;
 
 				const prereleaseIndex = await PrereleaseUtil.pGetAdditionalSearchIndices(maxId, add);
 				if (prereleaseIndex.length) additionalData[add] = additionalData[add].concat(prereleaseIndex);
@@ -1805,7 +1805,7 @@ class SearchUiUtil {
 		if (options.alternateIndices) {
 			await Promise.all(options.alternateIndices.map(async alt => {
 				alternateData[alt] = Omnidexer.decompressIndex(await DataUtil.loadJSON(`${Renderer.get().baseUrl}search/index-alt-${alt}.json`));
-				const maxId = alternateData[alt].last().id;
+				const maxId = alternateData[alt].at(-1).id;
 
 				const prereleaseIndex = await BrewUtil2.pGetAlternateSearchIndices(maxId, alt);
 				if (prereleaseIndex.length) alternateData[alt] = alternateData[alt].concat(prereleaseIndex);
@@ -2315,7 +2315,7 @@ class SearchWidget {
 			errorName: "传奇动作组",
 			customIndexSubSpecs: [
 				new SearchWidget.CustomIndexSubSpec({
-					dataSource: `${Renderer.get().baseUrl}data/bestiary/legendarygroups.json`,
+					dataSource: DataUtil.legendaryGroup.loadJSON.bind(DataUtil.legendaryGroup),
 					prop: "legendaryGroup",
 					catId: Parser.CAT_ID_LEGENDARY_GROUP,
 					page: "legendaryGroup",
@@ -2344,7 +2344,7 @@ class SearchWidget {
 			errorName: "专长",
 			customIndexSubSpecs: [
 				new SearchWidget.CustomIndexSubSpec({
-					dataSource: `${Renderer.get().baseUrl}data/feats.json`,
+					dataSource: DataUtil.feat.loadJSON.bind(DataUtil.feat),
 					prop: "feat",
 					catId: Parser.CAT_ID_FEAT,
 					page: UrlUtil.PG_FEATS,
@@ -2373,7 +2373,7 @@ class SearchWidget {
 			errorName: "背景",
 			customIndexSubSpecs: [
 				new SearchWidget.CustomIndexSubSpec({
-					dataSource: `${Renderer.get().baseUrl}data/backgrounds.json`,
+					dataSource: DataUtil.background.loadJSON.bind(DataUtil.background),
 					prop: "background",
 					catId: Parser.CAT_ID_BACKGROUND,
 					page: UrlUtil.PG_BACKGROUNDS,
@@ -2434,7 +2434,7 @@ class SearchWidget {
 			errorName: "可选特性",
 			customIndexSubSpecs: [
 				new SearchWidget.CustomIndexSubSpec({
-					dataSource: `${Renderer.get().baseUrl}data/optionalfeatures.json`,
+					dataSource: DataUtil.optionalfeature.loadJSON.bind(DataUtil.optionalfeature),
 					prop: "optionalfeature",
 					catId: Parser.CAT_ID_OPTIONAL_FEATURE_OTHER,
 					page: UrlUtil.PG_OPT_FEATURES,
@@ -2462,7 +2462,7 @@ class SearchWidget {
 			errorName: "冒险模组",
 			customIndexSubSpecs: [
 				new SearchWidget.CustomIndexSubSpec({
-					dataSource: `${Renderer.get().baseUrl}data/adventures.json`,
+					dataSource: DataUtil.adventure.loadJSON.bind(DataUtil.adventure),
 					prop: "adventure",
 					catId: Parser.CAT_ID_ADVENTURE,
 					page: UrlUtil.PG_ADVENTURE,
@@ -2478,7 +2478,7 @@ class SearchWidget {
 			errorName: "书籍",
 			customIndexSubSpecs: [
 				new SearchWidget.CustomIndexSubSpec({
-					dataSource: `${Renderer.get().baseUrl}data/books.json`,
+					dataSource: DataUtil.book.loadJSON.bind(DataUtil.book),
 					prop: "book",
 					catId: Parser.CAT_ID_BOOK,
 					page: UrlUtil.PG_BOOK,
@@ -2495,14 +2495,14 @@ class SearchWidget {
 			errorName: "冒险模组／书籍",
 			customIndexSubSpecs: [
 				new SearchWidget.CustomIndexSubSpec({
-					dataSource: `${Renderer.get().baseUrl}data/adventures.json`,
+					dataSource: DataUtil.adventure.loadJSON.bind(DataUtil.adventure),
 					prop: "adventure",
 					catId: Parser.CAT_ID_ADVENTURE,
 					page: UrlUtil.PG_ADVENTURE,
 					pFnGetDocExtras: opts.pFnGetDocExtras,
 				}),
 				new SearchWidget.CustomIndexSubSpec({
-					dataSource: `${Renderer.get().baseUrl}data/books.json`,
+					dataSource: DataUtil.book.loadJSON.bind(DataUtil.book),
 					prop: "book",
 					catId: Parser.CAT_ID_BOOK,
 					page: UrlUtil.PG_BOOK,
@@ -2670,9 +2670,7 @@ class SearchWidget {
 		let id = 0;
 		for (const subSpec of customIndexSubSpecs) {
 			const [json, prerelease, brew] = await Promise.all([
-				typeof subSpec.dataSource === "string"
-					? DataUtil.loadJSON(subSpec.dataSource)
-					: subSpec.dataSource(),
+				subSpec.dataSource(),
 				PrereleaseUtil.pGetBrewProcessed(),
 				BrewUtil2.pGetBrewProcessed(),
 			]);
@@ -4820,7 +4818,7 @@ function MixinComponentHistory (Cls) {
 
 				const curState = this._histStackUndo.pop();
 				this._histStackRedo.push(curState);
-				const toApply = MiscUtil.copyFast(this._histStackUndo.last() || this._histInitialState);
+				const toApply = MiscUtil.copyFast(this._histStackUndo.at(-1) || this._histInitialState);
 				this._histAddExcludedProperties(toApply);
 				this._setState(toApply);
 

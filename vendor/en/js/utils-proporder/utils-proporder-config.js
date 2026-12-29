@@ -135,6 +135,7 @@ const PROPORDER_META = [
 	"edition",
 
 	"status",
+	"ai",
 	"unlisted",
 
 	"dateAdded",
@@ -258,6 +259,7 @@ const PROPORDER_MONSTER = [
 	EntryPropOrder.getArrayKey("legendaryHeader"),
 	"legendaryActions",
 	"legendaryActionsLair",
+	"legendaryActionsLairCondition",
 	EntryPropOrder.getArrayKey("legendary"),
 	EntryPropOrder.getArrayKey("mythicHeader"),
 	EntryPropOrder.getArrayKey("mythic"),
@@ -1319,6 +1321,8 @@ const PROPORDER_FEAT__COPY_MOD = [
 const PROPORDER_VEHICLE = [
 	...getGenericMetadataPropOrder(),
 
+	ObjectKey.getCopyKey({fnGetModOrder: () => PROPORDER_VEHICLE__COPY_MOD}),
+
 	"vehicleType",
 
 	"size",
@@ -1386,6 +1390,11 @@ const PROPORDER_VEHICLE = [
 	_getFluffObjectKey(),
 
 	...PROPORDER_FOUNDRY_DATA_INLINE,
+];
+const PROPORDER_VEHICLE__COPY_MOD = [
+	"*",
+	"_",
+	...PROPORDER_VEHICLE,
 ];
 const PROPORDER_VEHICLE_UPGRADE = [
 	...getGenericMetadataPropOrder(),

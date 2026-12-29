@@ -61,7 +61,7 @@ export class AdventuresBooksList {
 	}
 
 	constructor (options) {
-		this._contentsUrl = options.contentsUrl;
+		this._dataSource = options.dataSource;
 		this._fnSort = options.fnSort;
 		this._sortByInitial = options.sortByInitial;
 		this._sortDirInitial = options.sortDirInitial;
@@ -83,8 +83,8 @@ export class AdventuresBooksList {
 		]);
 
 		const [data] = await Promise.all([
-			await DataUtil.loadJSON(`${Renderer.get().baseUrl}${this._contentsUrl}`),
-			await ExcludeUtil.pInitialise(),
+			this._dataSource(),
+			ExcludeUtil.pInitialise(),
 		]);
 
 		const iptSearch = veEs(`#search`);
@@ -96,6 +96,9 @@ export class AdventuresBooksList {
 			fnSort,
 			sortByInitial: this._sortByInitial,
 			sortDirInitial: this._sortDirInitial,
+			// This page combines an inner scrolling list with a full-page bookshelf below it.
+			// Keep its measured document height stable while the page scrollbar is dragged.
+			isVirtualized: false,
 		});
 		SortUtil.initBtnSortHandlers(veEs(`#filtertools`), this._list);
 
@@ -106,6 +109,9 @@ export class AdventuresBooksList {
 			fnSort,
 			sortByInitial: this._sortByInitial,
 			sortDirInitial: this._sortDirInitial,
+			// The bookshelf is a wrapping card grid with 300px images, not a row list.
+			// Fixed-height row virtualization breaks its flex layout and causes scroll flicker.
+			isVirtualized: false,
 		});
 
 		veEs("#reset").vee.onn("click", () => {

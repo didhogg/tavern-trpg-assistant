@@ -176,6 +176,10 @@ export class List {
 		this._isFuzzy = !!opts.isFuzzy;
 		this._isSkipSearchKeybindingEnter = !!opts.isSkipSearchKeybindingEnter;
 		this._helpText = opts.helpText;
+		this._isVirtualized = opts.isVirtualized !== false;
+		this._virtualRows = 8;
+		this._virtualRowHeight = 28;
+		this._virtualScrollFrame = null;
 
 		this._items = [];
 		this._eventHandlers = {};
@@ -249,12 +253,25 @@ export class List {
 					.map(({help}) => help),
 			];
 
-			if (helpText.length) this._iptSearch.vee.tooltip(helpText.join(" "));
+			if (helpText.length) this._iptSearch.vee.tooltip(helpText.join("\n"));
 			// endregion
 		}
 
 		this._doSearch();
 		this._isInit = true;
+		if (this._isVirtualized) this._wrpList.addEventListener("scroll", () => {
+			this._scheduleVirtualRender();
+		});
+		if (this._isVirtualized) window.addEventListener("scroll", () => this._scheduleVirtualRender(), {passive: true});
+		if (this._isVirtualized) window.addEventListener("resize", () => this._scheduleVirtualRender(), {passive: true});
+	}
+
+	_scheduleVirtualRender () {
+		if (this._virtualScrollFrame != null) return;
+		this._virtualScrollFrame = requestAnimationFrame(() => {
+			this._virtualScrollFrame = null;
+			this._doRenderVirtual();
+		});
 	}
 
 	_init_bindKeydowns () {
@@ -533,8 +550,15 @@ export class List {
 	_doRender () {
 		const len = this._sortedItems.length;
 		this._doRenderEnglishNameColumn();
+		this._virtualRange = null;
 
 		this._wrpList.innerHTML = "";
+		if (this._isVirtualized && len > 100) {
+			this._doRenderVirtual();
+			this._isDirty = false;
+			this._trigger("updated");
+			return;
+		}
 		const frag = document.createDocumentFragment();
 		for (let i = 0; i < len; ++i) {
 			const item = this._sortedItems[i];
@@ -545,6 +569,47 @@ export class List {
 
 		this._isDirty = false;
 		this._trigger("updated");
+	}
+
+	_doRenderVirtual () {
+		if (!this._isVirtualized || this._sortedItems.length <= 100) return;
+		const rowHeight = this._virtualRowHeight;
+		const isScrollable = this._wrpList.scrollHeight > this._wrpList.clientHeight + 1;
+		let visibleTop;
+		let visibleBottom;
+		if (isScrollable) {
+			visibleTop = this._wrpList.scrollTop;
+			visibleBottom = visibleTop + (this._wrpList.clientHeight || 560);
+		} else {
+			const rect = this._wrpList.getBoundingClientRect();
+			visibleTop = Math.max(0, -rect.top);
+			visibleBottom = Math.min(this._sortedItems.length * rowHeight, window.innerHeight - rect.top);
+		}
+		const start = Math.max(0, Math.floor(visibleTop / rowHeight) - this._virtualRows);
+		const end = Math.max(start, Math.min(this._sortedItems.length, Math.ceil(visibleBottom / rowHeight) + this._virtualRows));
+		if (this._virtualRange) {
+			if (start >= this._virtualRange.start && end <= this._virtualRange.end) return;
+		}
+		this._virtualRange = {start, end};
+		const frag = document.createDocumentFragment();
+		const spacerTop = document.createElement("div");
+		spacerTop.setAttribute("aria-hidden", "true");
+		spacerTop.style.cssText = `height:${start * rowHeight}px;flex:0 0 ${start * rowHeight}px;width:100%`;
+		frag.appendChild(spacerTop);
+		for (let i = start; i < end; ++i) {
+			const item = this._sortedItems[i];
+			this._doRenderEnglishNameCell(item);
+			frag.appendChild(item.ele);
+		}
+		if (start === 0 && this._sortedItems[0]?.ele.getBoundingClientRect().height) {
+			this._virtualRowHeight = this._sortedItems[0].ele.getBoundingClientRect().height;
+		}
+		const spacerBottom = document.createElement("div");
+		spacerBottom.setAttribute("aria-hidden", "true");
+		const bottomHeight = Math.max(0, (this._sortedItems.length - end) * rowHeight);
+		spacerBottom.style.cssText = `height:${bottomHeight}px;flex:0 0 ${bottomHeight}px;width:100%`;
+		frag.appendChild(spacerBottom);
+		this._wrpList.replaceChildren(frag);
 	}
 
 	_doRenderEnglishNameColumn () {

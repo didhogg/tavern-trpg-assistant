@@ -596,7 +596,7 @@ globalThis.Renderer = class {
 		if (entry.title) this._handleTrackTitles(entry.title, {isImage: true});
 
 		if (entry.imageType === "map" || entry.imageType === "mapPlayer") textStack[0] += `<div class="ve-rd__wrp-map">`;
-		textStack[0] += `<div class="${meta._typeStack.includes("gallery") ? "ve-rd__wrp-gallery-image" : ""}">`;
+		textStack[0] += `<div${meta._typeStack.includes("gallery") ? ` class="ve-rd__wrp-gallery-image"` : ""}>`;
 
 		const href = this._renderImage_getUrl(entry);
 
@@ -693,7 +693,7 @@ globalThis.Renderer = class {
 		return Renderer.stripTags(
 			[entry.title, entry.credit ? `Art credit: ${entry.credit}` : null]
 				.filter(Boolean)
-				.join(". "),
+				.join("\n"),
 		).qq();
 	}
 
@@ -730,7 +730,7 @@ globalThis.Renderer = class {
 
 				const variantClass = areaName.length === 3 ? "ve-rd__image-label-map-region--chars-3" : areaName.length >= 4 ? "ve-rd__image-label-map-region--chars-4" : "";
 
-				return `<a class="ve-rd__image-label-map-region ${variantClass} ve-absolute ve-small-caps ve-dnd-font ve-bold ve-block ve-text-center ve-overflow-hidden" style="left: ${pctLeft}%; top: ${pctTop}%;" href="${tagInfo.getHref(globalThis.BookUtil.curRender, area)}" ${hoverMeta.html}>
+				return `<a class="ve-rd__image-label-map-region${variantClass ? ` ${variantClass}` : ""} ve-absolute ve-small-caps ve-dnd-font ve-bold ve-block ve-text-center ve-overflow-hidden" style="left: ${pctLeft}%; top: ${pctTop}%;" href="${tagInfo.getHref(globalThis.BookUtil.curRender, area)}" ${hoverMeta.html}>
 					${areaName}
 				</a>`;
 			})
@@ -742,8 +742,8 @@ globalThis.Renderer = class {
 			// N.b. this width/height should be reflected in the renderer image CSS
 			// Clamp the max width at 100%, as per the renderer styling
 			entry.maxWidth ? `max-width: min(100%, ${entry.maxWidth}${entry.maxWidthUnits || "px"})` : "",
-			// Clamp the max height at 60vh, as per the renderer styling
-			entry.maxHeight ? `max-height: min(60vh, ${entry.maxHeight}${entry.maxHeightUnits || "px"})` : "",
+			// Clamp the max height at 60svh, as per the renderer styling
+			entry.maxHeight ? `max-height: min(60svh, ${entry.maxHeight}${entry.maxHeightUnits || "px"})` : "",
 		].filter(Boolean).join("; ");
 		return styles ? `style="${styles}"` : "";
 	}
@@ -833,7 +833,8 @@ globalThis.Renderer = class {
 			}
 		}
 
-		textStack[0] += `<table class="ve-w-100 ve-rd__table ${this._getMutatedStyleString(entry.style || "")} ${entry.isStriped === false ? "" : "stripe-odd-table"}" ${entry.caption ? `data-roll-name-ancestor="${Renderer.stripTags(entry.caption).qq()}"` : ""}>`;
+		const ptStyleClass = this._getMutatedStyleString(entry.style || "");
+		textStack[0] += `<table class="ve-w-100 ve-rd__table${ptStyleClass ? ` ${ptStyleClass}` : ""}${entry.isStriped === false ? "" : " stripe-odd-table"}"${entry.caption ? ` data-roll-name-ancestor="${Renderer.stripTags(entry.caption).qq()}"` : ""}>`;
 
 		const headerRowMetas = Renderer.table.getHeaderRowMetas(entry);
 		const autoRollMode = Renderer.table.getAutoConvertedRollMode(entry, {headerRowMetas});
@@ -982,12 +983,14 @@ globalThis.Renderer = class {
 	_renderTable_getTableThClassText (entry, i, entCell) {
 		const ptFromCol = entry.colStyles?.[i] ? this._getMutatedStyleString(entry.colStyles[i]) : "";
 		const ptFromCell = entCell?.style ? entCell.style.split(" ").map(it => `ve-rd__${it}`).join(" ") : "";
-		return `class="ve-rd__th ${ptFromCol} ${ptFromCell}"`;
+		return `class="ve-rd__th${ptFromCol ? ` ${ptFromCol}` : ""}${ptFromCell ? ` ${ptFromCell}` : ""}"`;
 	}
 
 	_renderTable_makeTableTdClassText (entry, i) {
-		if (entry.rowStyles != null) return i >= entry.rowStyles.length ? "" : `class="${this._getMutatedStyleString(entry.rowStyles[i])}"`;
-		else return this._renderTable_getTableThClassText(entry, i);
+		if (entry.rowStyles == null) return this._renderTable_getTableThClassText(entry, i);
+		if (i >= entry.rowStyles.length) return "";
+		const ptStyleClass = this._getMutatedStyleString(entry.rowStyles[i]);
+		return ptStyleClass ? `class="${ptStyleClass}"` : "";
 	}
 
 	_renderEntries (entry, textStack, meta, options) {
@@ -998,7 +1001,7 @@ globalThis.Renderer = class {
 		const isDisplaySource = !!entry.source;
 		const isDisplayPage = Renderer.utils.isDisplayPage(entry.page);
 		if (!isDisplaySource && !isDisplayPage) return "";
-		return ` <span class="ve-rd__title-link ${isInset ? `ve-rd__title-link--inset` : ""}">${isDisplaySource ? `<span class="ve-help-subtle" title="${Parser.sourceJsonToFull(entry.source)}">${Parser.sourceJsonToAbv(entry.source)}</span> ` : ""}${isDisplayPage ? `<span title="Page ${entry.page}">p${entry.page}</span>` : ""}</span>`;
+		return ` <span class="ve-rd__title-link${isInset ? " ve-rd__title-link--inset" : ""}">${isDisplaySource ? `<span class="ve-help-subtle" title="${Parser.sourceJsonToFull(entry.source)}">${Parser.sourceJsonToAbv(entry.source)}</span> ` : ""}${isDisplayPage ? `<span title="Page ${entry.page}">p${entry.page}</span>` : ""}</span>`;
 	}
 
 	_renderEntriesSubtypes (entry, textStack, meta, options, incDepth) {
@@ -1066,7 +1069,7 @@ globalThis.Renderer = class {
 
 		if (!entry.entries && !displayName) return;
 
-		textStack[0] += `<${this.wrapperTag} ${dataString} ${styleString}>${headerSpan}`;
+		textStack[0] += `<${this.wrapperTag}${dataString}${styleString}>${headerSpan}`;
 		this._renderEntriesSubtypes_renderPreReqText(entry, textStack, meta);
 		if (entry.entries) {
 			const cacheDepth = meta.depth;
@@ -1098,7 +1101,7 @@ globalThis.Renderer = class {
 
 		if (!entry.entries && !displayName) return;
 
-		textStack[0] += `<${this.wrapperTag} ${dataString} ${styleString}>`;
+		textStack[0] += `<${this.wrapperTag}${dataString}${styleString}>`;
 		if (entry.entries) {
 			const cacheDepth = meta.depth;
 			const len = entry.entries.length;
@@ -1151,7 +1154,15 @@ globalThis.Renderer = class {
 
 		const ptText = `${pluginDataNamePrefix.join("")}${this.render({type: "inline", entries: [displayName]})}${isAddPeriod ? "." : ""}`;
 
-		return `<${headerTag} class="ve-rd__h ${headerClass}" ${this._getRenderedTitleIndexAttribute()} ${this._getEnumeratedTitleRel(entry)}> <span class="entry-title-inner ${!pagePart && entry.source ? `ve-help-subtle` : ""}"${!pagePart && entry.source ? ` title="Source: ${Parser.sourceJsonToFull(entry.source)}${entry.page ? `, p${entry.page}` : ""}"` : ""}>${ptText}</span>${partPageExpandCollapse}</${headerTag}> `;
+		const ptAttribs = [
+			`class="ve-rd__h ${headerClass}"`,
+			this._getRenderedTitleIndexAttribute(),
+			this._getEnumeratedTitleRel(entry),
+		]
+			.filter(Boolean)
+			.join(" ");
+
+		return `<${headerTag} ${ptAttribs}> <span class="entry-title-inner${!pagePart && entry.source ? ` ve-help-subtle` : ""}"${!pagePart && entry.source ? ` title="Source: ${Parser.sourceJsonToFull(entry.source)}${entry.page ? `, p${entry.page}` : ""}"` : ""}>${ptText}</span>${partPageExpandCollapse}</${headerTag}> `;
 	}
 
 	_renderEntriesSubtypes_renderPreReqText (entry, textStack, meta) {
@@ -1170,7 +1181,8 @@ globalThis.Renderer = class {
 
 	_renderEntriesSubtypes_getStyleString ({entry, meta, isNamed = false, isInlineTitle = false}) {
 		const styleClasses = ["ve-rd__b"];
-		styleClasses.push(this._getStyleClass(Renderer.utils.getRenderableEntryType(entry), entry));
+		const ptStyleClass = this._getStyleClass(Renderer.utils.getRenderableEntryType(entry), entry);
+		if (ptStyleClass) styleClasses.push(ptStyleClass);
 		if (isNamed) styleClasses.push("ve-rd__b--named");
 		if (isInlineTitle) {
 			if (this._subVariant) styleClasses.push(Renderer.HEAD_2_SUB_VARIANT);
@@ -1178,7 +1190,7 @@ globalThis.Renderer = class {
 		} else {
 			styleClasses.push(meta.depth === -1 ? Renderer.HEAD_NEG_1 : meta.depth === 0 ? Renderer.HEAD_0 : Renderer.HEAD_1);
 		}
-		return styleClasses.length > 0 ? `class="${styleClasses.join(" ")}"` : "";
+		return styleClasses.length ? ` class="${styleClasses.join(" ")}"` : "";
 	}
 
 	_renderOptions (entry, textStack, meta, options) {
@@ -1210,7 +1222,7 @@ globalThis.Renderer = class {
 		const start = (entry.start ?? 1) + (entry.name ? -1 : 0);
 		const tag = start !== 1 ? "ol" : "ul";
 		const cssClasses = this._renderList_getListCssClasses(entry, textStack, meta, options);
-		textStack[0] += `<${tag} ${cssClasses ? `class="${cssClasses}"` : ""} ${start !== 1 ? `start="${start}"` : ""}>`;
+		textStack[0] += `<${tag}${cssClasses ? ` class="${cssClasses}"` : ""}${start !== 1 ? ` start="${start}"` : ""}>`;
 		if (entry.name) textStack[0] += `<li class="ve-rd__list-name">${this.render({type: "inline", entries: [entry.name]})}</li>`;
 		const isListHang = entry.style && entry.style.split(" ").includes("list-hang");
 		const len = entry.items.length;
@@ -1218,8 +1230,8 @@ globalThis.Renderer = class {
 			const item = entry.items[i];
 			// Special case for child lists -- avoid wrapping in LI tags to avoid double-bullet
 			if (item.type !== "list") {
-				const className = `${this._getStyleClass(entry.type, item)}${item.type === "itemSpell" ? " ve-rd__li-spell" : ""}`;
-				textStack[0] += `<li class="ve-rd__li ${className}">`;
+				const ptStyleClass = this._getStyleClass(entry.type, item);
+				textStack[0] += `<li class="ve-rd__li${ptStyleClass ? ` ${ptStyleClass}` : ""}${item.type === "itemSpell" ? " ve-rd__li-spell" : ""}">`;
 			}
 			// If it's a raw string in a hanging list, wrap it in a div to allow for the correct styling
 			if (isListHang && typeof item === "string") textStack[0] += "<div>";
@@ -1557,7 +1569,7 @@ globalThis.Renderer = class {
 
 		const len = entry.entries.length;
 		for (let i = 0; i < len; ++i) {
-			textStack[0] += `<p class="ve-rd__quote-line ${i === len - 1 && entry.by ? `ve-rd__quote-line--last` : ""}">${i === 0 && !entry.skipMarks ? "&ldquo;" : ""}`;
+			textStack[0] += `<p class="ve-rd__quote-line${i === len - 1 && entry.by ? " ve-rd__quote-line--last" : ""}">${i === 0 && !entry.skipMarks ? "&ldquo;" : ""}`;
 			this._recursiveRender(entry.entries[i], textStack, meta, {prefix: entry.skipItalics ? "" : "<i>", suffix: entry.skipItalics ? "" : "</i>"});
 			textStack[0] += `${i === len - 1 && !entry.skipMarks ? "&rdquo;" : ""}</p>`;
 		}
@@ -1643,7 +1655,8 @@ globalThis.Renderer = class {
 	}
 
 	_renderBonusSpeed (entry, textStack, meta, options) {
-		textStack[0] += entry.value === 0 ? "\u2014" : `${entry.value < 0 ? "" : "+"}${entry.value} ft.`;
+		const {value, unit} = Parser.quantity.getUnitInfo({value: entry.value, unit: Parser.UNT_FEET, isShortForm: true});
+		textStack[0] += value === 0 ? "\u2014" : `${value < 0 ? "" : "+"}${value} ${unit}`;
 	}
 
 	_renderDice (entry, textStack, meta, options) {
@@ -2045,9 +2058,9 @@ globalThis.Renderer = class {
 			<div class="ve-flex-col ve-h-100">
 				<div class="ve-flex ve-no-shrink ve-pt-1">
 					<button class="ve-btn ve-btn-default ve-btn-xs ve-mb-1 ve-mr-2" onclick="Renderer.events.handleClick_copyCode(event, this)">Copy Code</button>
-						<button class="ve-btn ve-btn-default ve-btn-xs ve-mb-1 ${isWrapped ? "ve-active" : ""}" onclick="Renderer.events.handleClick_toggleCodeWrap(event, this)">Word Wrap</button>
+						<button class="ve-btn ve-btn-default ve-btn-xs ve-mb-1${isWrapped ? " ve-active" : ""}" onclick="Renderer.events.handleClick_toggleCodeWrap(event, this)">Word Wrap</button>
 				</div>
-				<pre class="ve-h-100 ve-w-100 ve-mb-1 ${isWrapped ? "ve-rd__pre-wrap" : ""}">${entry.preformatted}</pre>
+				<pre class="ve-h-100 ve-w-100 ve-mb-1${isWrapped ? " ve-rd__pre-wrap" : ""}">${entry.preformatted}</pre>
 			</div>
 		`;
 	}
@@ -2837,7 +2850,7 @@ Renderer.attackTagToFull = function (tagStr, {isRoll = false} = {}) {
 
 	const tagGroups = tagStr.toLowerCase().split(",").map(it => it.trim()).filter(it => it).map(it => it.split(""));
 	if (tagGroups.length > 1) {
-		const seen = new Set(tagGroups.last());
+		const seen = new Set(tagGroups.at(-1));
 		for (let i = tagGroups.length - 2; i >= 0; --i) {
 			tagGroups[i] = tagGroups[i].filter(it => {
 				const out = !seen.has(it);
@@ -2920,17 +2933,23 @@ Renderer.splitByTags = function (string) {
 Renderer._splitByPipeBase = function (leadingCharacter) {
 	return function (string) {
 		let tagDepth = 0;
-		let char0, char, char2;
+		let char, char2;
 		const out = [];
 		let curStr = "";
 
 		const len = string.length;
 		for (let i = 0; i < len; ++i) {
-			char0 = string[i - 1];
 			char = string[i];
 			char2 = string[i + 1];
 
 			switch (char) {
+				case "\\":
+					if (!tagDepth && (char2 === "\\" || char2 === "|")) {
+						curStr += char2;
+						++i;
+					} else curStr += char;
+					break;
+
 				case "{":
 					if (char2 === leadingCharacter) tagDepth++;
 					curStr += "{";
@@ -2944,10 +2963,6 @@ Renderer._splitByPipeBase = function (leadingCharacter) {
 					break;
 
 				case "|": {
-					if (char0 === "\\") {
-						curStr += char;
-						break;
-					}
 					if (tagDepth) curStr += "|";
 					else {
 						out.push(curStr);
@@ -3527,8 +3542,10 @@ Renderer.utils = class {
 			if (!ExcludeUtil.isInitialised) return "";
 			if (page && !UrlUtil.URL_TO_HASH_BUILDER[page]) return "";
 			const hash = page ? UrlUtil.URL_TO_HASH_BUILDER[page](entity) : UrlUtil.autoEncodeHash(entity);
-			isExcluded = isExcluded
-				|| dataProp === "item" ? Renderer.item.isExcluded(entity, {hash}) : ExcludeUtil.isExcluded(hash, dataProp, entity.source);
+
+			isExcluded = Renderer[dataProp]?.isExcluded
+				? Renderer[dataProp].isExcluded(entity, {hash})
+				: ExcludeUtil.isExcluded(hash, dataProp, entity.source);
 		}
 		return isExcluded ? `<div class="ve-text-center text-danger"><b><i>Warning: This content has been <a href="blocklist.html">blocklisted</a>.</i></b></div>` : "";
 	}
@@ -3811,7 +3828,7 @@ Renderer.utils = class {
 			ent.tokenCustom ? `This is a custom/unofficial token.` : "",
 		]
 			.filter(Boolean)
-			.join(". ");
+			.join("\n");
 
 		return [
 			`alt="Token Image${tokenName ? `: ${tokenName.qq()}` : ""}"`,
@@ -3898,7 +3915,7 @@ Renderer.utils = class {
 		if (ixMetaHigher != null) return (tabButtons.find(it => it.label === ixMetaHigher.label) || tabButtons[0]).fnActivateTab();
 
 		// Otherwise, click the highest tab
-		const ixMetaMax = ixsAvailableMetas.last();
+		const ixMetaMax = ixsAvailableMetas.at(-1);
 		(tabButtons.find(it => it.label === ixMetaMax.label) || tabButtons[0]).fnActivateTab();
 	}
 
@@ -4129,7 +4146,7 @@ Renderer.utils = class {
 	}
 
 	static getFluffTabContent ({entity, fluff, isImageTab = false}) {
-		Renderer.get().setFirstSection(true);
+		Renderer.get().setFirstSection(true).resetHeaderIndex();
 
 		return (fluff[isImageTab ? "images" : "entries"] || [])
 			.map((fluffEntry, ix) => {
@@ -4294,7 +4311,7 @@ Renderer.utils = class {
 					}
 
 					const prereqsToJoin = Object.entries(pr)
-						.filter(([k]) => !prereqsShared[k])
+						.filter(([k]) => !(k in prereqsShared))
 						.sort(([kA], [kB]) => this._WEIGHTS[kA] - this._WEIGHTS[kB])
 						.map(([k, v]) => {
 							if (k === "note" || blocklistKeys?.has(k)) return false;
@@ -4675,38 +4692,40 @@ Renderer.utils = class {
 			}
 
 			const parts = v.map(obj => {
-				return Object.entries(obj).map(([profType, prof]) => {
-					switch (profType) {
-						case "armor": {
-							if (prof === "shield") {
-								if (isListMode) return styleHint === "classic" ? `Prof ${prof}` : `${prof.toTitleCase()} Trai.`;
-								return styleHint === "classic" ? `Proficiency with ${prof}s` : `${prof.toTitleCase()} Training`;
-							}
+				return Object.entries(obj)
+					.map(([profType, prof]) => {
+						switch (profType) {
+							case "armor": {
+								if (prof === "shield") {
+									if (isListMode) return styleHint === "classic" ? `Prof ${prof}` : `${prof.toTitleCase()} Trai.`;
+									return styleHint === "classic" ? `Proficiency with ${prof}s` : `${prof.toTitleCase()} Training`;
+								}
 
-							if (isListMode) return styleHint === "classic" ? `Prof ${Parser.armorFullToAbv(prof)} armor` : `${Parser.armorFullToAbv(prof).toTitleCase()} Armor Trai.`;
-							return styleHint === "classic" ? `Proficiency with ${prof} armor` : `${prof.toTitleCase()} Armor Training`;
+								if (isListMode) return styleHint === "classic" ? `Prof ${Parser.armorFullToAbv(prof)} armor` : `${Parser.armorFullToAbv(prof).toTitleCase()} Armor Trai.`;
+								return styleHint === "classic" ? `Proficiency with ${prof} armor` : `${prof.toTitleCase()} Armor Training`;
+							}
+							case "weapon": {
+								return isListMode ? `Prof ${Parser.weaponFullToAbv(prof)} weapon` : `Proficiency with a ${prof} weapon`;
+							}
+							case "weaponGroup": {
+								return isListMode ? `Prof ${Parser.weaponFullToAbv(prof)} weapons` : `${prof.toTitleCase()} Weapon Proficiency`;
+							}
+							case "skill": {
+								if (prof === true) return isListMode ? `Skill Proficiency` : `Proficiency in a skill`;
+								return isListMode
+									? prof.map(skill => skill.toTitleCase()).join("+")
+									: `Proficiency in the ${prof.map(skill => `{@skill ${skill.toTitleCase()}}`).joinConjunct(", ", " and ")} skill${prof.length === 1 ? "" : "s"}`;
+							}
+							case "tool": {
+								if (prof === true) return isListMode ? "Tool Proficiency" : "Proficiency with a Tool";
+								return isListMode
+									? prof.map(tool => tool.toTitleCase()).join("+")
+									: `Proficiency with ${prof.map(tool => tool.toTitleCase()).joinConjunct(", ", " and ")}`;
+							}
+							default: throw new Error(`Unhandled proficiency type: "${profType}"`);
 						}
-						case "weapon": {
-							return isListMode ? `Prof ${Parser.weaponFullToAbv(prof)} weapon` : `Proficiency with a ${prof} weapon`;
-						}
-						case "weaponGroup": {
-							return isListMode ? `Prof ${Parser.weaponFullToAbv(prof)} weapons` : `${prof.toTitleCase()} Weapon Proficiency`;
-						}
-						case "skill": {
-							if (prof === true) return isListMode ? `Skill Proficiency` : `Proficiency in a skill`;
-							return isListMode
-								? prof.map(skill => skill.toTitleCase()).join("+")
-								: `Proficiency in the ${prof.map(skill => `{@skill ${skill.toTitleCase()}}`).joinConjunct(", ", " and ")} skill${prof.length === 1 ? "" : "s"}`;
-						}
-						case "tool": {
-							if (prof === true) return isListMode ? "Tool Proficiency" : "Proficiency with a Tool";
-							return isListMode
-								? prof.map(tool => tool.toTitleCase()).join("+")
-								: `Proficiency with ${prof.map(tool => tool.toTitleCase()).joinConjunct(", ", " and ")}`;
-						}
-						default: throw new Error(`Unhandled proficiency type: "${profType}"`);
-					}
-				});
+					})
+					.joinConjunct(isListMode ? "+" : ", ", isListMode ? "+" : " and ");
 			});
 			return isListMode ? parts.join("/") : parts.joinConjunct(", ", " or ");
 		}
@@ -4854,10 +4873,10 @@ Renderer.utils = class {
 					seenNames.add(it.name.toLowerCase());
 					return true;
 				})
-				.forEach(it => it._re = new RegExp(`\\b(?<sense>${it.name.escapeRegexp()})\\b`, "gi"));
+				.forEach(it => it._re = new RegExp(`\\b(?<sense>${RegExp.escape(it.name)})\\b`, "gi"));
 			Renderer.utils._FN_TAG_SENSES = str => {
 				Renderer.utils._SENSE_TAG_METAS
-					.forEach(({name, source, _re}) => str = str.replace(_re, (...m) => `{@sense ${m.last().sense[isTitleCase ? "toTitleCase" : "toString"]()}|${source}}`));
+					.forEach(({name, source, _re}) => str = str.replace(_re, (...m) => `{@sense ${m.at(-1).sense[isTitleCase ? "toTitleCase" : "toString"]()}|${source}}`));
 				return str;
 			};
 		}
@@ -5448,7 +5467,7 @@ Renderer.utils = class {
 
 					isPopDepth = true;
 
-					const curDepth = depthStack.length ? depthStack.last() : 0;
+					const curDepth = depthStack.length ? depthStack.at(-1) : 0;
 					const nxtDepth = meta.depth ? meta.depth : meta.depthIncrement ? curDepth + meta.depthIncrement : curDepth;
 
 					depthStack.push(
@@ -5763,13 +5782,13 @@ Renderer.tag = class {
 
 		get tag () { return `@${this.tagName}`; }
 
-		getStripped (tag, text) {
+		getStripped (tag, text, opts) {
 			text = DataUtil.generic.variableResolver.getHumanReadableString(text); // replace any variables
-			return this._getStripped(tag, text) || "";
+			return this._getStripped(tag, text, opts) || "";
 		}
 
 		/** @abstract */
-		_getStripped (tag, text) { throw new Error("Unimplemented!"); }
+		_getStripped (tag, text, opts) { throw new Error("Unimplemented!"); }
 
 		getMeta (tag, text) { return this._getMeta(tag, text); }
 		_getMeta (tag, text) { throw new Error("Unimplemented!"); }
@@ -6066,8 +6085,8 @@ Renderer.tag = class {
 				}
 				case "@recharge": {
 					const asNum = Number(rollText || 6);
-					if (isNaN(asNum)) return `(Recharge ?)`;
-					return `(Recharge ${asNum}${asNum < 6 ? `\u20136` : ""})`;
+					const out = isNaN(asNum) ? "Recharge ?" : `Recharge ${asNum}${asNum < 6 ? `\u20136` : ""}`;
+					return displayText?.includes("m") ? out : `(${out})`;
 				}
 				case "@chance": {
 					return displayText || `${rollText} percent`;
@@ -8205,7 +8224,7 @@ class _RenderCompactSpellsImplBase extends _RenderCompactImplBase {
 		const fromClassList = Renderer.spell.getCombinedClasses(ent, "fromClassList");
 		if (fromClassList.length) {
 			const [current] = Parser.spClassesToCurrentAndLegacy(fromClassList);
-			stack.push(`<div><span class="ve-bold">Classes: </span>${Parser.spMainClassesToFull(current)}</div>`);
+			if (current.length) stack.push(`<div><span class="ve-bold">Classes: </span>${Parser.spMainClassesToFull(current)}</div>`);
 		}
 
 		const fromClassListVariant = Renderer.spell.getCombinedClasses(ent, "fromClassListVariant");
@@ -8265,6 +8284,18 @@ Renderer.spell = class {
 	static _SpellSourceManager = class {
 		_cache = null;
 
+		isPopulated () { return !!this._cache?._isAnyPopulated; }
+
+		getClassMetadata ({name, source}) {
+			return this._cache?.classLookup?.[Parser.getTagSource("class", source).toLowerCase()]?.[name.toLowerCase()];
+		}
+
+		getSubclassMetadata ({className, classSource, shortName, source}) {
+			return this._cache?.subclassLookup?.[Parser.getTagSource("class", classSource).toLowerCase()]?.[className?.toLowerCase()]?.[Parser.getTagSource("subclass", source).toLowerCase()]?.[shortName?.toLowerCase()];
+		}
+
+		/* -------------------------------------------- */
+
 		populate ({brew, isForce = false}) {
 			if (this._cache?._isAnyPopulated && !isForce) return;
 
@@ -8272,6 +8303,8 @@ Renderer.spell = class {
 				_isAnyPopulated: false,
 
 				classes: {},
+				classLookup: {},
+				subclassLookup: {},
 
 				groups: {},
 
@@ -8288,6 +8321,8 @@ Renderer.spell = class {
 			(brew.class || [])
 				.forEach(c => {
 					c.source = c.source || Parser.SRC_PHB;
+
+					MiscUtil.set(this._cache.classLookup, c.source.toLowerCase(), c.name.toLowerCase(), c);
 
 					(c.classSpells || [])
 						.forEach(itm => {
@@ -8310,6 +8345,8 @@ Renderer.spell = class {
 					sc.classSource = sc.classSource || Parser.SRC_PHB;
 					sc.shortName = sc.shortName || sc.name;
 					sc.source = sc.source || sc.classSource;
+
+					MiscUtil.set(this._cache.subclassLookup, sc.classSource.toLowerCase(), sc.className.toLowerCase(), sc.source.toLowerCase(), sc.shortName.toLowerCase(), sc);
 
 					(sc.subclassSpells || [])
 						.forEach(itm => {
@@ -8694,6 +8731,10 @@ Renderer.spell = class {
 		if (sp._tmpSourcesInit) return;
 		sp._tmpSourcesInit = true;
 
+		const isPrereleasePopulated = Renderer.spell._spellSourceManagerPrerelease.isPopulated();
+		const isBrewPopulated = Renderer.spell._spellSourceManagerBrew.isPopulated();
+		if (!isPrereleasePopulated && !isBrewPopulated) return;
+
 		sp._tmpClasses = {};
 		sp._tmpRaces = [];
 		sp._tmpBackgrounds = [];
@@ -8704,48 +8745,57 @@ Renderer.spell = class {
 		const lowName = sp.name.toLowerCase();
 		const lowSource = sp.source.toLowerCase();
 
-		for (const manager of [Renderer.spell._spellSourceManagerPrerelease, Renderer.spell._spellSourceManagerBrew]) {
-			manager.mutateSpell({spell: sp, lowName, lowSource});
-		}
+		if (isPrereleasePopulated) Renderer.spell._spellSourceManagerPrerelease.mutateSpell({spell: sp, lowName, lowSource});
+		if (isBrewPopulated) Renderer.spell._spellSourceManagerBrew.mutateSpell({spell: sp, lowName, lowSource});
 	}
 
 	static getCombinedClasses (sp, prop) {
-		return [
-			...((sp.classes || {})[prop] || []),
-			...((sp._tmpClasses || {})[prop] || []),
-		]
-			.filter(it => {
-				if (!ExcludeUtil.isInitialised) return true;
+		const fromBase = sp.classes?.[prop] || [];
+		const fromTmp = sp._tmpClasses?.[prop];
+		const out = fromTmp?.length ? [...fromBase, ...fromTmp] : [...fromBase];
 
-				switch (prop) {
-					case "fromClassList":
-					case "fromClassListVariant": {
-						const hash = UrlUtil.URL_TO_HASH_BUILDER[UrlUtil.PG_CLASSES](it);
-						if (ExcludeUtil.isExcluded(hash, "class", it.source, {isNoCount: true})) return false;
+		if (!out.length || !ExcludeUtil.isInitialised) return out;
 
-						if (prop !== "fromClassListVariant") return true;
-						if (it.definedInSource) return !ExcludeUtil.isExcluded("*", "classFeature", it.definedInSource, {isNoCount: true});
+		const isAnyExcludes = ExcludeUtil.isAnyExcludes();
+		switch (prop) {
+			case "fromClassList":
+			case "fromClassListVariant": {
+				if (!isAnyExcludes) return out;
 
-						return true;
-					}
-					case "fromSubclass":
-					case "fromSubclassVariant": {
+				return out
+					.filter(info => {
+						const hash = UrlUtil.URL_TO_HASH_BUILDER[UrlUtil.PG_CLASSES](info);
+						if (ExcludeUtil.isExcluded(hash, "class", info.source, {isNoCount: true})) return false;
+						if (prop !== "fromClassListVariant" || !info.definedInSource) return true;
+						return !ExcludeUtil.isExcluded("*", "classFeature", info.definedInSource, {isNoCount: true});
+					});
+			}
+			case "fromSubclass": {
+				if (!isAnyExcludes) return out;
+
+				return out
+					.filter(info => {
 						const hash = UrlUtil.URL_TO_HASH_BUILDER["subclass"]({
-							name: it.subclass.name,
-							shortName: it.subclass.shortName,
-							source: it.subclass.source,
-							className: it.class.name,
-							classSource: it.class.source,
+							name: info.subclass.name,
+							shortName: info.subclass.shortName,
+							source: info.subclass.source,
+							className: info.class.name,
+							classSource: info.class.source,
 						});
+						return !ExcludeUtil.isExcluded(hash, "subclass", info.subclass.source, {isNoCount: true});
+					});
+			}
+			case "fromSubclassVariant": {
+				if (!isAnyExcludes) return out;
 
-						if (prop !== "fromSubclassVariant") return !ExcludeUtil.isExcluded(hash, "subclass", it.subclass.source, {isNoCount: true});
-						if (it.class.definedInSource) return !Renderer.spell.isExcludedSubclassVariantSource({classDefinedInSource: it.class.definedInSource});
-
-						return true;
-					}
-					default: throw new Error(`Unhandled prop "${prop}"`);
-				}
-			});
+				return out
+					.filter(info => {
+						if (!info.class.definedInSource) return true;
+						return !Renderer.spell.isExcludedSubclassVariantSource({classDefinedInSource: info.class.definedInSource});
+					});
+			}
+			default: throw new Error(`Unhandled prop "${prop}"`);
+		}
 	}
 
 	static isExcludedSubclassVariantSource ({classDefinedInSource, subclassDefinedInSource}) {
@@ -8754,17 +8804,49 @@ Renderer.spell = class {
 	}
 
 	static getCombinedGeneric (sp, {propSpell, prop = null}) {
-		const propSpellTmp = `_tmp${propSpell.uppercaseFirst()}`;
+		const fromBase = sp[propSpell];
+		const fromTmp = sp[`_tmp${propSpell.uppercaseFirst()}`];
+		if (!fromBase?.length && !fromTmp?.length) return [];
+
 		return [
-			...(sp[propSpell] || []),
-			...(sp[propSpellTmp] || []),
+			...(fromBase || []),
+			...(fromTmp || []),
 		]
-			.filter(it => {
+			.filter(info => {
 				if (!ExcludeUtil.isInitialised || !prop) return true;
-				const hash = UrlUtil.URL_TO_HASH_BUILDER[prop](it);
-				return !ExcludeUtil.isExcluded(hash, prop, it.source, {isNoCount: true});
+				const hash = UrlUtil.URL_TO_HASH_BUILDER[prop](info);
+				return !ExcludeUtil.isExcluded(hash, prop, info.source, {isNoCount: true});
 			})
 			.sort(SortUtil.ascSortGenericEntity.bind(SortUtil));
+	}
+
+	/* -------------------------------------------- */
+
+	static isClassReprinted (cls) {
+		const meta = this._spellSourceManagerBrew.getClassMetadata(cls)
+			|| this._spellSourceManagerPrerelease.getClassMetadata(cls)
+			|| DataUtil.class.getClassMetadata(cls)
+			|| cls;
+		return this._isReprinted({meta, prop: "class"});
+	}
+
+	static isSubclassReprinted (sc) {
+		const meta = this._spellSourceManagerBrew.getSubclassMetadata(sc)
+			|| this._spellSourceManagerPrerelease.getSubclassMetadata(sc)
+			|| DataUtil.class.getSubclassMetadata(sc)
+			|| sc;
+		return this._isReprinted({meta, prop: "subclass"});
+	}
+
+	static _isReprinted ({meta, prop}) {
+		if (meta.isReprinted) return true;
+
+		return !!meta.reprintedAs
+			?.some(it => {
+				const unpacked = DataUtil.proxy.unpackUid(prop, it?.uid ?? it, prop);
+				const hash = UrlUtil.URL_TO_HASH_BUILDER[prop](unpacked);
+				return !ExcludeUtil.isExcluded(hash, prop, unpacked.source, {isNoCount: true});
+			});
 	}
 
 	/* -------------------------------------------- */
@@ -8968,7 +9050,7 @@ Renderer.optionalfeature = class {
 			.map(it => it.trim())
 			.filter(Boolean);
 		const amtMax = ent.consumes.amountMax ?? ent.consumes.amount;
-		tksUnit.last(tksUnit.last()[amtMax != null && amtMax !== 1 ? "toPlural" : "toString"]());
+		tksUnit.setLast(tksUnit.at(-1)[amtMax != null && amtMax !== 1 ? "toPlural" : "toString"]());
 		const ptUnit = ` ${tksUnit.join(" ")}`;
 
 		if (ent.consumes?.amountMin != null && ent.consumes?.amountMax != null) return `{@i ${ptPrefix}${ent.consumes.amountMin}\u2013${ent.consumes.amountMax}${ptUnit}}`;
@@ -9141,19 +9223,32 @@ Renderer.race = class {
 	static getHeightAndWeightEntries (race, {isStatic = false} = {}) {
 		const colLabels = ["Base Height", "Base Weight", "Height Modifier", "Weight Modifier"];
 		const colStyles = ["col-2-3 text-center", "col-2-3 text-center", "col-2-3 text-center", "col-2 text-center"];
+		const isMetricDistance = VetoolsConfig.get("localization", "isMetricDistance");
+		const isMetricWeight = VetoolsConfig.get("localization", "isMetricWeight");
 
-		const cellHeightMod = !isStatic
-			? `+<span data-race-heightmod="true">${race.heightAndWeight.heightMod}</span>`
-			: `+${race.heightAndWeight.heightMod}`;
-		const cellWeightMod = !isStatic
-			? `× <span data-race-weightmod="true">${race.heightAndWeight.weightMod || "1"}</span> lb.`
-			: `× ${race.heightAndWeight.weightMod || "1"} lb.`;
+		const {baseHeight, baseWeight, heightMod, weightMod} = race.heightAndWeight;
+		const quantityInfoHeight = Parser.quantity.getUnitInfo({value: 1, unit: Parser.UNT_INCHES, isMetricDistance, isShortForm: true});
+		const quantityInfoWeight = Parser.quantity.getUnitInfo({value: 1, unit: Parser.UNT_LBS, isMetricWeight, isShortForm: true});
+		const ptHeightMod = this._getRenderedHeightAndWeightModifier({
+			value: heightMod,
+			factor: quantityInfoHeight.value,
+			prop: "height",
+			isStatic,
+		});
+		const ptWeightMod = this._getRenderedHeightAndWeightModifier({
+			value: weightMod || "1",
+			factor: quantityInfoWeight.value / quantityInfoHeight.value,
+			prop: "weight",
+			isStatic,
+		});
 
 		const row = [
-			Renderer.race.getRenderedHeight(race.heightAndWeight.baseHeight),
-			`${race.heightAndWeight.baseWeight} lb.`,
-			cellHeightMod,
-			cellWeightMod,
+			isMetricDistance
+				? this._getRenderedHeight_metric(baseHeight, {isSkipRounding: true})
+				: this._getRenderedHeight_imperial(baseHeight),
+			Parser.quantity.getUnitInfo({value: baseWeight, unit: Parser.UNT_LBS, isMetricWeight, isShortForm: true}).asText,
+			`+${ptHeightMod}${isMetricDistance ? ` ${quantityInfoHeight.unit}` : ""}`,
+			`× ${ptWeightMod} ${quantityInfoWeight.unit}${isMetricDistance || isMetricWeight ? `/${quantityInfoHeight.unit}` : ""}`,
 		];
 
 		if (!isStatic) {
@@ -9165,14 +9260,13 @@ Renderer.race = class {
 					<div class="race__disp-result-height"></div>
 					<div class="ve-mr-2">; </div>
 					<div class="race__disp-result-weight ve-mr-1"></div>
-					<div class="ve-small">lb.</div>
 				</div>
 				<button class="ve-btn ve-btn-default ve-btn-xs ve-my-1 race__btn-roll-height-weight">Roll</button>
 			</div>`);
 		}
 
 		return [
-			"You may roll for your character's height and weight on the Random Height and Weight table. The roll in the Height Modifier column adds a number (in inches) to the character's base height. To get a weight, multiply the number you rolled for height by the roll in the Weight Modifier column and add the result (in pounds) to the base weight.",
+			`You may roll for your character's height and weight on the Random Height and Weight table. The roll in the Height Modifier column adds a number (in ${Parser.quantity.getUnitPlural(quantityInfoHeight.unit)}) to the character's base height. To get a weight, multiply the number you rolled for height by the roll in the Weight Modifier column and add the result (in ${Parser.quantity.getUnitPlural(quantityInfoWeight.unit)}) to the base weight.`,
 			{
 				type: "table",
 				caption: "Random Height and Weight",
@@ -9183,10 +9277,49 @@ Renderer.race = class {
 		];
 	}
 
-	static getRenderedHeight (height) {
+	static _getRenderedHeightAndWeightModifier ({value, factor, prop, isStatic}) {
+		const isDice = isNaN(value);
+		const display = isDice ? value : Number(value) * factor;
+
+		const ptVal = isStatic ? display : `<span data-race-${prop}mod="true">${display}</span>`;
+		if (!isDice) return ptVal;
+
+		if (factor !== 1) return `${factor} × (${ptVal})`;
+		return prop === "weight" && !isStatic ? `(${ptVal})` : ptVal;
+	}
+
+	// TODO(Future) ideally a mirror of `_getRenderedHeight_metric` with additional feet -> feet/inches option
+	static _getRenderedHeight_imperial (height) {
 		const heightFeet = Number(Math.floor(height / 12).toFixed(3));
 		const heightInches = Number((height % 12).toFixed(3));
 		return `${heightFeet ? `${heightFeet}'` : ""}${heightInches ? `${heightInches}"` : ""}`;
+	}
+
+	static _getRenderedHeight_metric (height, {isSkipRounding = false} = {}) {
+		return Parser.quantity.getUnitInfo({
+			value: height,
+			unit: Parser.UNT_INCHES,
+			isMetricDistance: true,
+			isShortForm: true,
+			fnGetRoundedMetric: isSkipRounding ? null : Math.round,
+		}).asText;
+	}
+
+	static getRenderedHeight (height) {
+		return VetoolsConfig.get("localization", "isMetricDistance")
+			? this._getRenderedHeight_metric(height)
+			: this._getRenderedHeight_imperial(height);
+	}
+
+	static getRenderedWeight (weight) {
+		const isMetricWeight = VetoolsConfig.get("localization", "isMetricWeight");
+		return Parser.quantity.getUnitInfo({
+			value: isMetricWeight ? weight : NumberUtil.toFixedNumber(weight, 3),
+			unit: Parser.UNT_LBS,
+			isMetricWeight,
+			isShortForm: true,
+			fnGetRoundedMetric: Math.round,
+		}).asText;
 	}
 
 	/**
@@ -9499,6 +9632,28 @@ Renderer.race = class {
 		return nxtData;
 	}
 
+	/* -------------------------------------------- */
+
+	static isExcluded (race, {hash = null, isNoCount = false} = {}) {
+		hash ||= UrlUtil.URL_TO_HASH_BUILDER[UrlUtil.PG_RACES](race);
+		return ExcludeUtil.isExcluded(hash, "race", SourceUtil.getEntitySource(race), {isNoCount})
+			|| this.isExcludedSubrace(race, {isNoCount});
+	}
+
+	static isExcludedSubrace (race, {isNoCount = false} = {}) {
+		if (race._subraceName == null && !race._isSubRace) return false;
+
+		const source = SourceUtil.getEntitySource(race);
+		return ExcludeUtil.isExcluded(
+			UrlUtil.URL_TO_HASH_BUILDER["subrace"]({name: race._subraceName, source, raceName: race._baseName, raceSource: race._baseSource}),
+			"subrace",
+			source,
+			{isNoCount},
+		);
+	}
+
+	/* -------------------------------------------- */
+
 	static bindListenersHeightAndWeight (race, ele) {
 		if (!race.heightAndWeight) return;
 		if (race._isBaseRace) return;
@@ -9516,7 +9671,6 @@ Renderer.race = class {
 
 		const btnRollHeight = ele
 			.vee.find(`[data-race-heightmod="true"]`)
-			.vee.html(race.heightAndWeight.heightMod)
 			.vee.addClass("ve-roller")
 			.vee.onn("mousedown", evt => evt.preventDefault())
 			.vee.onn("click", async () => {
@@ -9534,7 +9688,6 @@ Renderer.race = class {
 		const isWeightRoller = race.heightAndWeight.weightMod && isNaN(race.heightAndWeight.weightMod);
 		const btnRollWeight = ele
 			.vee.find(`[data-race-weightmod="true"]`)
-			.vee.html(isWeightRoller ? `(<span class="ve-roller">${race.heightAndWeight.weightMod}</span>)` : race.heightAndWeight.weightMod || "1")
 			.vee.onn("click", async () => {
 				try {
 					await lock.pLock();
@@ -9546,7 +9699,7 @@ Renderer.race = class {
 					lock.unlock();
 				}
 			});
-		if (isWeightRoller) btnRollWeight.vee.onn("mousedown", evt => evt.preventDefault());
+		if (isWeightRoller) btnRollWeight.vee.addClass("ve-roller").vee.onn("mousedown", evt => evt.preventDefault());
 
 		const btnRoll = ele
 			.vee.find(`button.race__btn-roll-height-weight`)
@@ -9575,9 +9728,9 @@ Renderer.race = class {
 
 		const updateDisplay = () => {
 			const renderedHeight = Renderer.race.getRenderedHeight(race.heightAndWeight.baseHeight + resultHeight);
-			const totalWeight = race.heightAndWeight.baseWeight + (resultWeightMod * resultHeight);
+			const renderedWeight = Renderer.race.getRenderedWeight(race.heightAndWeight.baseWeight + (resultWeightMod * resultHeight));
 			dispHeight.vee.txt(renderedHeight);
-			dispWeight.vee.txt(Number(totalWeight.toFixed(3)));
+			dispWeight.vee.txt(renderedWeight);
 		};
 
 		const pDoFullRoll = async isPreLocked => {
@@ -10862,7 +11015,7 @@ Renderer.monster = class {
 
 		const prefix = mon.isNamedCreature ? "" : isTitleCase || isSentenceCase ? "The " : "the ";
 		if (shortName === true) return `${prefix}${name}`;
-		else if (shortName) return `${prefix}${!prefix && isTitleCase ? shortName.toTitleCase() : shortName.toLowerCase()}`;
+		else if (shortName) return `${prefix}${!prefix && isTitleCase ? shortName.toTitleCase() : (mon.isNamedCreature ? shortName : shortName.toLowerCase())}`;
 
 		const out = Renderer.monster.getShortNameFromName(name, {isNamedCreature: mon.isNamedCreature});
 		return `${prefix}${out}`;
@@ -10885,7 +11038,7 @@ Renderer.monster = class {
 	/* -------------------------------------------- */
 
 	static getLegendaryActionIntro (mon, {renderer = Renderer.get(), isUseDisplayName = false, styleHint = null} = {}) {
-		return renderer.render(Renderer.monster.getLegendaryActionIntroEntry(mon, {isUseDisplayName}));
+		return renderer.render(Renderer.monster.getLegendaryActionIntroEntry(mon, {isUseDisplayName, styleHint}));
 	}
 
 	static getLegendaryActionIntroEntry (mon, {isUseDisplayName = false, styleHint = null} = {}) {
@@ -10901,17 +11054,19 @@ Renderer.monster = class {
 		const proPossessive = Renderer.monster.getPronounPossessive(mon);
 
 		if (styleHint === "classic") {
+			const legendaryActionsLairCondition = mon.legendaryActionsLairCondition || `in ${proPossessive} lair`;
 			return {
 				entries: [
-					`${legendaryNameTitle} can take ${legendaryActions} legendary action${legendaryActions > 1 ? "s" : ""}${legendaryActionsLair !== legendaryActions ? ` (or ${legendaryActionsLair} when in ${proPossessive} lair)` : ""}, choosing from the options below. Only one legendary action can be used at a time and only at the end of another creature's turn. ${legendaryNameTitle} regains spent legendary actions at the start of ${proPossessive} turn.`,
+					`${legendaryNameTitle} can take ${legendaryActions} legendary action${legendaryActions > 1 ? "s" : ""}${legendaryActionsLair !== legendaryActions ? ` (or ${legendaryActionsLair} when ${legendaryActionsLairCondition})` : ""}, choosing from the options below. Only one legendary action can be used at a time and only at the end of another creature's turn. ${legendaryNameTitle} regains spent legendary actions at the start of ${proPossessive} turn.`,
 				],
 			};
 		}
 
 		const legendaryNameOther = Renderer.monster.getShortName(mon, {isUseDisplayName});
+		const legendaryActionsLairCondition = mon.legendaryActionsLairCondition || "in Lair";
 		return {
 			entries: [
-				`{@note Legendary Action Uses: ${legendaryActions}${legendaryActionsLair !== legendaryActions ? ` (${legendaryActionsLair} in Lair)` : ""}. Immediately after another creature's turn, ${legendaryNameOther} can expend a use to take one of the following actions. ${legendaryNameTitle} regains all expended uses at the start of each of ${proPossessive} turns.}`,
+				`{@note Legendary Action Uses: ${legendaryActions}${legendaryActionsLair !== legendaryActions ? ` (${legendaryActionsLair} ${legendaryActionsLairCondition})` : ""}. Immediately after another creature's turn, ${legendaryNameOther} can expend a use to take one of the following actions. ${legendaryNameTitle} regains all expended uses at the start of each of ${proPossessive} turns.}`,
 			],
 		};
 	}
@@ -11413,13 +11568,13 @@ Renderer.monster = class {
 		}
 	}
 
-	static _getChallengeRatingPart_classic_getBasicCrRender ({cr = null, xp = null, isMythic = false} = {}) {
+	static _getChallengeRatingPart_classic_getBasicCrRender ({cr = null, xp = null, xpMythic = null, isMythic = false} = {}) {
 		if (cr == null && xp == null) return null;
 
 		xp ??= Parser.crToNumber(cr) < VeCt.CR_CUSTOM
 			? Parser.crToXpNumber(cr)
 			: null;
-		const xpMythic = xp != null && isMythic
+		xpMythic ??= xp != null && isMythic
 			? Parser.crToXpNumber(cr) != null ? (Parser.crToXpNumber(cr) * 2) : null
 			: null;
 
@@ -11447,7 +11602,7 @@ Renderer.monster = class {
 
 		if (typeof mon.cr === "string") return this._getChallengeRatingPart_classic_getBasicCrRender({cr: mon.cr, isMythic: Renderer.monster.hasMythicActions(mon)});
 
-		const stack = [this._getChallengeRatingPart_classic_getBasicCrRender({cr: mon.cr.cr, xp: mon.cr.xp, isMythic: Renderer.monster.hasMythicActions(mon)})];
+		const stack = [this._getChallengeRatingPart_classic_getBasicCrRender({cr: mon.cr.cr, xp: mon.cr.xp, xpMythic: mon.cr.xpMythic, isMythic: Renderer.monster.hasMythicActions(mon)})];
 		if (mon.cr.lair || mon.cr.xpLair) stack.push(`${this._getChallengeRatingPart_classic_getBasicCrRender({cr: mon.cr.lair, xp: mon.cr.xpLair})} when encountered in lair`);
 		if (mon.cr.coven || mon.cr.xpCoven) stack.push(`${this._getChallengeRatingPart_classic_getBasicCrRender({cr: mon.cr.coven, xp: mon.cr.xpCoven})} when part of a coven`);
 		return stack
@@ -11466,7 +11621,7 @@ Renderer.monster = class {
 			// TODO(ODND) speculative text; revise
 			: [
 				xpBase ? xpBase.toLocaleStringVe() : null,
-				Renderer.monster.hasMythicActions(mon) ? `${(xpBase * 2).toLocaleStringVe()} as a mythic encounter` : null,
+				Renderer.monster.hasMythicActions(mon) ? `${(mon.cr?.xpMythic ?? xpBase * 2).toLocaleStringVe()} as a mythic encounter` : null,
 			]
 				.filter(Boolean);
 
@@ -12029,8 +12184,9 @@ Renderer.monster = class {
 	static initParsed (mon) {
 		mon._pTypes = mon._pTypes || Parser.monTypeToFullObj(mon.type); // store the parsed type
 		if (!mon._pCr) {
-			if (Parser.crToNumber(mon.cr) === VeCt.CR_CUSTOM) mon._pCr = "Special";
-			else if (Parser.crToNumber(mon.cr) === VeCt.CR_UNKNOWN) mon._pCr = "Unknown";
+			const crNumber = Parser.crToNumber(mon.cr);
+			if (crNumber === VeCt.CR_CUSTOM) mon._pCr = "Special";
+			else if (crNumber === VeCt.CR_UNKNOWN) mon._pCr = "Unknown";
 			else mon._pCr = mon.cr == null ? "\u2014" : (mon.cr.cr || mon.cr);
 		}
 		if (!mon._fCr) {
@@ -12449,13 +12605,19 @@ Renderer.legendaryGroup = class {
 };
 
 Renderer.item = class {
+	static getArmorSpeedPenaltyText () { return Parser.quantity.getUnitInfo({value: 10, unit: Parser.UNT_FEET}).asText; }
+
+	static _getArmorSpeedPenaltyEntry ({strength}) {
+		return `If the wearer has a Strength score lower than ${strength}, their speed is reduced by ${Renderer.item.getArmorSpeedPenaltyText()}.`;
+	}
+
 	static _sortProperties (a, b) {
 		const uidA = a.uid || a;
 		const uidB = b.uid || b;
 		return SortUtil.ascSort(Renderer.item.getProperty(uidA, {isIgnoreMissing: true})?.name || "", Renderer.item.getProperty(uidB, {isIgnoreMissing: true})?.name || "");
 	}
 
-	static _getPropertyText ({item, property, valsUsed, renderer}) {
+	static _getPropertyText ({item, property, valsUsed, renderer, isMetricDistance}) {
 		const pFull = Renderer.item.getProperty(property?.uid || property);
 		if (!pFull) return "";
 
@@ -12469,7 +12631,7 @@ Renderer.item = class {
 			{
 				fnPreApply: (fullMatch, variablePath) => {
 					if (variablePath === "item.dmg2") valsUsed.dmg2 = true;
-					if (variablePath === "item.range") valsUsed.range = true;
+					if (variablePath === "item.range" || variablePath === "range_with_unit") valsUsed.range = true;
 				},
 				mapCustom: {
 					"prop_name": pFull.name.replace(/-/g, "\u2011"),
@@ -12483,6 +12645,8 @@ Renderer.item = class {
 						if (!item.ammoType) return "";
 						return `{@item ${item.ammoType.toTitleCase()}}`;
 					},
+
+					"range_with_unit": () => Parser.itemRangeToFull(item.range, {isMetricDistance, isNoWrap: true}),
 				},
 			},
 		);
@@ -12490,10 +12654,8 @@ Renderer.item = class {
 		return `${renderer.render(toRender)}${ptNote}`;
 	}
 
-	static _getPropertiesText (item, {renderer = null} = {}) {
-		renderer = renderer || Renderer.get();
-
-		if (!item.property) return Renderer.item._getPropertiesText_noProperties({item, renderer});
+	static _getPropertiesText (item, {renderer, isMetricDistance}) {
+		if (!item.property) return Renderer.item._getPropertiesText_noProperties({item, renderer, isMetricDistance});
 
 		const valsUsed = {
 			dmg2: false,
@@ -12502,22 +12664,22 @@ Renderer.item = class {
 
 		const renderedProperties = item.property
 			.sort(Renderer.item._sortProperties)
-			.map(property => Renderer.item._getPropertyText({item, property, valsUsed, renderer}))
+			.map(property => Renderer.item._getPropertyText({item, property, valsUsed, renderer, isMetricDistance}))
 			.filter(Boolean);
 
 		if (!valsUsed.dmg2 && item.dmg2) renderedProperties.unshift(Renderer.item._getPropertiesText_unusedDmg2({item, renderer}));
-		if (!valsUsed.range && item.range) renderedProperties.push(Renderer.item._getPropertiesText_unusedRange({item, renderer}));
+		if (!valsUsed.range && item.range) renderedProperties.push(Renderer.item._getPropertiesText_unusedRange({item, isMetricDistance}));
 
 		return renderedProperties.join(", ");
 	}
 
 	static _getPropertiesText_unusedDmg2 ({item, renderer}) { return `alt. ${Renderer.item._renderDamage(item.dmg2, {renderer})}`; }
-	static _getPropertiesText_unusedRange ({item, renderer}) { return `range ${item.range} ft.`; }
+	static _getPropertiesText_unusedRange ({item, isMetricDistance}) { return `range ${Parser.itemRangeToFull(item.range, {isMetricDistance})}`; }
 
-	static _getPropertiesText_noProperties ({item, renderer}) {
+	static _getPropertiesText_noProperties ({item, renderer, isMetricDistance}) {
 		const parts = [];
 		if (item.dmg2) parts.push(Renderer.item._getPropertiesText_unusedDmg2({item, renderer}));
-		if (item.range) parts.push(Renderer.item._getPropertiesText_unusedRange({item, renderer}));
+		if (item.range) parts.push(Renderer.item._getPropertiesText_unusedRange({item, isMetricDistance}));
 		return parts.join(", ");
 	}
 
@@ -12536,8 +12698,24 @@ Renderer.item = class {
 		return renderer.render(Renderer.item._getTaggedDamage(dmg, {renderer}));
 	}
 
-	static getRenderedDamageAndProperties (item, {renderer = null} = {}) {
+	static _renderVehicleCargo ({item, isMetricWeight}) {
+		if (!item.capCargo) return null;
+
+		isMetricWeight ??= VetoolsConfig.get("localization", "isMetricWeight");
+		const pluralModeImperial = item.capCargo > 1 ? Parser.quantity.PLURAL : Parser.quantity.SINGLE;
+		const {asText} = Parser.quantity.getUnitInfo({
+			value: item.capCargo,
+			unit: "tons",
+			isMetricWeight,
+			pluralMode: isMetricWeight ? Parser.quantity.INFER : pluralModeImperial,
+			isToVulgar: true,
+		});
+		return `${asText} cargo`;
+	}
+
+	static getRenderedDamageAndProperties (item, {renderer = null, isMetricDistance = null, isMetricWeight = null} = {}) {
 		renderer = renderer || Renderer.get();
+		isMetricDistance ??= VetoolsConfig.get("localization", "isMetricDistance");
 
 		const damageParts = [];
 
@@ -12571,16 +12749,31 @@ Renderer.item = class {
 		}
 
 		// mounts
-		if (item.speed != null) damageParts.push(`Speed: ${item.speed}`);
-		if (item.carryingCapacity) damageParts.push(`Carrying Capacity: ${item.carryingCapacity} lb.`);
+		if (item.speed != null) {
+			damageParts.push(`Speed: ${Parser.quantity.getUnitInfo({value: item.speed, unit: Parser.UNT_FEET, isMetricDistance, isShortForm: true}).asText}`);
+		}
+		if (item.carryingCapacity) {
+			damageParts.push(`Carrying Capacity: ${Parser.quantity.getUnitInfo({value: item.carryingCapacity, unit: Parser.UNT_LBS, isMetricWeight, isShortForm: true}).asText}`);
+		}
 
 		// vehicles
 		if (item.vehSpeed || item.capCargo || item.capPassenger || item.crew || item.crewMin || item.crewMax || item.vehAc || item.vehHp || item.vehDmgThresh || item.travelCost || item.shippingCost) {
-			const vehPartUpper = item.vehSpeed ? `Speed: ${Parser.numberToVulgar(item.vehSpeed)} mph` : null;
+			const vehPartUpper = item.vehSpeed
+				? `Speed: ${Parser.quantity.getUnitInfo({value: item.vehSpeed, unit: "mph", isMetricDistance, isToVulgar: true}).asText}`
+				: null;
 
-			const vehPartMiddle = item.capCargo || item.capPassenger ? `Carrying Capacity: ${[item.capCargo ? `${Parser.numberToFractional(item.capCargo)} ton${item.capCargo === 0 || item.capCargo > 1 ? "s" : ""} cargo` : null, item.capPassenger ? `${item.capPassenger} passenger${item.capPassenger === 1 ? "" : "s"}` : null].filter(Boolean).join(", ")}` : null;
+			const ptCargo = this._renderVehicleCargo({item, isMetricWeight});
+			const ptPassenger = item.capPassenger ? `${item.capPassenger} passenger${item.capPassenger === 1 ? "" : "s"}` : null;
+			const ptCapacity = [ptCargo, ptPassenger].filter(Boolean).join(", ");
+			const vehPartMiddle = ptCapacity ? `Carrying Capacity: ${ptCapacity}` : null;
 
 			const {travelCostFull, shippingCostFull} = Parser.itemVehicleCostsToFull(item);
+			const ptTravelDistance = isMetricDistance && (travelCostFull || shippingCostFull)
+				? Parser.quantity.getUnitInfo({value: 1, unit: Parser.UNT_MILES, isMetricDistance, pluralMode: Parser.quantity.PLURAL}).asText
+				: "mile";
+			const ptShippingWeight = shippingCostFull
+				? Parser.quantity.getUnitInfo({value: 100, unit: Parser.UNT_LBS, isMetricWeight}).asText
+				: null;
 
 			// These may not be present in homebrew
 			const vehPartLower = [
@@ -12595,8 +12788,8 @@ Renderer.item = class {
 				vehPartMiddle,
 
 				// region ~~Dammit Mercer~~ Additional fields present in EGW
-				travelCostFull ? `Personal Travel Cost: ${travelCostFull} per mile per passenger` : null,
-				shippingCostFull ? `Shipping Cost: ${shippingCostFull} per 100 pounds per mile` : null,
+				travelCostFull ? `Personal Travel Cost: ${travelCostFull} per ${ptTravelDistance} per passenger` : null,
+				shippingCostFull ? `Shipping Cost: ${shippingCostFull} per ${ptShippingWeight} per ${ptTravelDistance}` : null,
 				// endregion
 
 				vehPartLower,
@@ -12607,9 +12800,9 @@ Renderer.item = class {
 		if (item.barDimensions) {
 			damageParts.push(
 				[
-					item.barDimensions.l ? `${Parser.getInchesToFull(item.barDimensions.l, {isShort: true})} long` : "",
-					item.barDimensions.w ? `${Parser.getInchesToFull(item.barDimensions.w, {isShort: true})} wide` : "",
-					item.barDimensions.h ? `${Parser.getInchesToFull(item.barDimensions.h, {isShort: true})} thick` : "",
+					item.barDimensions.l ? `${Parser.getInchesToFull(item.barDimensions.l, {isShort: true, isMetricDistance})} long` : "",
+					item.barDimensions.w ? `${Parser.getInchesToFull(item.barDimensions.w, {isShort: true, isMetricDistance})} wide` : "",
+					item.barDimensions.h ? `${Parser.getInchesToFull(item.barDimensions.h, {isShort: true, isMetricDistance})} thick` : "",
 				]
 					.filter(Boolean)
 					.join(" × "),
@@ -12617,7 +12810,7 @@ Renderer.item = class {
 		}
 
 		const ptDamage = damageParts.join(", ");
-		const ptProperties = Renderer.item._getPropertiesText(item, {renderer});
+		const ptProperties = Renderer.item._getPropertiesText(item, {renderer, isMetricDistance});
 
 		return [ptDamage, ptProperties];
 	}
@@ -13372,7 +13565,7 @@ Renderer.item = class {
 						break;
 					}
 					case "nameRemove": {
-						specificVariant.name = specificVariant.name.replace(new RegExp(val.escapeRegexp(), "g"), "");
+						specificVariant.name = specificVariant.name.replace(new RegExp(RegExp.escape(val), "g"), "");
 
 						break;
 					}
@@ -13659,7 +13852,7 @@ Renderer.item = class {
 			}
 			if (itemTypeAbv === Parser.ITM_TYP_ABV__HEAVY_ARMOR && item.strength) {
 				Renderer.item._initFullEntries(item);
-				item._fullEntries.push({type: "wrapper", wrapped: `If the wearer has a Strength score lower than ${item.strength}, their speed is reduced by 10 feet.`, data: {[VeCt.ENTDATA_ITEM_MERGED_ENTRY_TAG]: "type"}});
+				item._fullEntries.push({type: "wrapper", wrapped: Renderer.item._getArmorSpeedPenaltyEntry({strength: item.strength}), data: {[VeCt.ENTDATA_ITEM_MERGED_ENTRY_TAG]: "type"}});
 			}
 		}
 		if (itemTypeAbv === Parser.ITM_TYP_ABV__SPELLCASTING_FOCUS) {
@@ -14439,10 +14632,10 @@ Renderer.vehicle = class {
 					? `{@b Cargo Capacity} ${Renderer.vehicle.getShipCargoCapacity(ent)}`
 					: null,
 				entryTravelPace: ent.pace != null
-					? `{@b Travel Pace} ${ent.pace} miles per hour (${ent.pace * 24} miles per day)`
+					? `{@b Travel Pace} ${Parser.quantity.getUnitInfo({value: ent.pace, unit: Parser.UNT_MILES}).asText} per hour (${Parser.quantity.getUnitInfo({value: ent.pace * 24, unit: Parser.UNT_MILES}).asText} per day)`
 					: null,
 				entryTravelPaceNote: ent.pace != null
-					? `[{@b Speed} ${ent.pace * 10} ft.]`
+					? `[{@b Speed} ${Parser.quantity.getUnitInfo({value: ent.pace * 10, unit: Parser.UNT_FEET, isShortForm: true}).asText}]`
 					: null,
 				entryTravelPaceNoteTitle: ent.pace != null
 					? VetoolsConfig.get("styleSwitcher", "style") === "classic"
@@ -14591,14 +14784,17 @@ Renderer.vehicle = class {
 			if (!ent.pace) return "";
 
 			const isMulti = Object.keys(ent.pace).length > 1;
+			const isMetricDistance = VetoolsConfig.get("localization", "isMetricDistance");
 
 			return Parser.SPEED_MODES
 				.map(mode => {
 					const pace = ent.pace[mode];
 					if (!pace) return null;
 
-					const asNum = Parser.vulgarToNumber(pace);
-					return `{@tip ${isMulti && mode !== "walk" ? `${mode} ` : ""}${pace} mph|${asNum * 24} miles per day}`;
+					const value = Parser.vulgarToNumber(pace);
+					const ptHourly = Parser.quantity.getUnitInfo({value, unit: "mph", isMetricDistance, isToVulgar: true}).asText;
+					const ptDaily = Parser.quantity.getUnitInfo({value: value * 24, unit: Parser.UNT_MILES, isMetricDistance}).asText;
+					return `{@tip ${isMulti && mode !== "walk" ? `${mode} ` : ""}${ptHourly}|${ptDaily} per day}`;
 				})
 				.filter(Boolean)
 				.join(", ");
@@ -14611,7 +14807,7 @@ Renderer.vehicle = class {
 
 			return {
 				entryAc: `{@b Armor Class:} ${ptAc}`,
-				entryCargo: `{@b Cargo:} ${ent.capCargo ? `${ent.capCargo} ton${ent.capCargo === 1 ? "" : "s"}` : "\u2014"}`,
+				entryCargo: `{@b Cargo:} ${ent.capCargo ? Renderer.vehicle.getShipCargoCapacity(ent) : "\u2014"}`,
 				entryHitPoints: `{@b Hit Points:} ${ent.hull?.hp ?? "\u2014"}`,
 				entryCrew: `{@b Crew:} ${ent.capCrew ?? "\u2014"}${ent.capCrewNote ? ` ${ent.capCrewNote}` : ""}`,
 				entryDamageThreshold: `{@b Damage Threshold:} ${ent.hull?.dt ?? "\u2014"}`,
@@ -14877,7 +15073,8 @@ Renderer.vehicle = class {
 	}
 
 	static getShipCargoCapacity (veh) {
-		return typeof veh.capCargo === "string" ? veh.capCargo : `${veh.capCargo} ton${veh.capCargo === 1 ? "" : "s"}`;
+		if (typeof veh.capCargo === "string") return veh.capCargo;
+		return Parser.quantity.getUnitInfo({value: veh.capCargo, unit: "tons"}).asText;
 	}
 
 	static _getRenderedString_spelljammer (veh, opts) {
@@ -14928,14 +15125,18 @@ Renderer.vehicle = class {
 
 			const ptAc = ent.ac ?? dexMod === 0 ? `19` : `${19 + dexMod} (19 while motionless)`;
 
+			const pace = Math.floor(ent.speed / 10);
+			const paceDay = Math.floor(ent.speed * 24 / 10);
+			const quantityInfoWeight = Parser.quantity.getUnitInfo({value: ent.weight, unit: Parser.UNT_LBS, isShortForm: true});
+
 			return {
-				entrySizeWeight: `{@i ${Parser.sizeAbvToFull(ent.size)} vehicle (${ent.weight.toLocaleStringVe()} lb.)}`,
+				entrySizeWeight: `{@i ${Parser.sizeAbvToFull(ent.size)} vehicle (${quantityInfoWeight.value.toLocaleStringVe()} ${quantityInfoWeight.unit})}`,
 				entryCreatureCapacity: `{@b Creature Capacity} ${Renderer.vehicle.getInfwarCreatureCapacity(ent)}`,
 				entryCargoCapacity: `{@b Cargo Capacity} ${Parser.weightToFull(ent.capCargo)}`,
 				entryArmorClass: `{@b Armor Class} ${ptAc}`,
 				entryHitPoints: `{@b Hit Points} ${ent.hp.hp}${ptDtMt ? ` (${ptDtMt})` : ""}`,
-				entrySpeed: `{@b Speed} ${ent.speed} ft.`,
-				entrySpeedNote: `[{@b Travel Pace} ${Math.floor(ent.speed / 10)} miles per hour (${Math.floor(ent.speed * 24 / 10)} miles per day)]`,
+				entrySpeed: `{@b Speed} ${Parser.quantity.getUnitInfo({value: ent.speed, unit: Parser.UNT_FEET, isShortForm: true}).asText}`,
+				entrySpeedNote: `[{@b Travel Pace} ${Parser.quantity.getUnitInfo({value: pace, unit: Parser.UNT_MILES}).asText} per hour (${Parser.quantity.getUnitInfo({value: paceDay, unit: Parser.UNT_MILES}).asText} per day)]`,
 				entrySpeedNoteTitle: VetoolsConfig.get("styleSwitcher", "style") === "classic"
 					? `Based on "Special Travel Pace," ${Parser.sourceJsonToAbv(Parser.SRC_DMG)} p242`
 					: `Based on "Travel Pace," ${Parser.sourceJsonToAbv(Parser.SRC_XDMG)} p39`,
@@ -15118,7 +15319,7 @@ Renderer.adventureBook = class {
 					.forEach(meta => {
 						if (obj.type !== meta.type) return;
 
-						const curDepth = depthStack.length ? depthStack.last() : 0;
+						const curDepth = depthStack.length ? depthStack.at(-1) : 0;
 						const nxtDepth = meta.depth ? meta.depth : meta.depthIncrement ? curDepth + meta.depthIncrement : curDepth;
 
 						depthStack.push(
@@ -15143,7 +15344,7 @@ Renderer.adventureBook = class {
 				out[obj.id] = {
 					chapter: chapIx,
 					entry: obj,
-					depth: depthStack.last(),
+					depth: depthStack.at(-1),
 				};
 
 				if (obj.name) {
@@ -15503,8 +15704,8 @@ Renderer.recipe = class {
 	static _getSingularizedUnits (str) {
 		if (!Renderer.recipe._FNS_PLURAL_TO_SINGLE.length) {
 			Renderer.recipe._FNS_PLURAL_TO_SINGLE = [
-				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_S.map(word => str => str.replace(new RegExp(`\\b${word.escapeRegexp()}s\\b`, "gi"), (...m) => m[0].slice(0, -1))),
-				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_ES.map(word => str => str.replace(new RegExp(`\\b${word.escapeRegexp()}es\\b`, "gi"), (...m) => m[0].slice(0, -2))),
+				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_S.map(word => str => str.replace(new RegExp(`\\b${RegExp.escape(word)}s\\b`, "gi"), (...m) => m[0].slice(0, -1))),
+				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_ES.map(word => str => str.replace(new RegExp(`\\b${RegExp.escape(word)}es\\b`, "gi"), (...m) => m[0].slice(0, -2))),
 			];
 		}
 
@@ -15516,8 +15717,8 @@ Renderer.recipe = class {
 	static _getPluralizedUnits (str) {
 		if (!Renderer.recipe._FNS_SINGLE_TO_PLURAL.length) {
 			Renderer.recipe._FNS_SINGLE_TO_PLURAL = [
-				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_S.map(word => str => str.replace(new RegExp(`\\b${word.escapeRegexp()}\\b`, "gi"), (...m) => `${m[0]}s`)),
-				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_ES.map(word => str => str.replace(new RegExp(`\\b${word.escapeRegexp()}\\b`, "gi"), (...m) => `${m[0]}es`)),
+				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_S.map(word => str => str.replace(new RegExp(`\\b${RegExp.escape(word)}\\b`, "gi"), (...m) => `${m[0]}s`)),
+				...Renderer.recipe._UNITS_SINGLE_TO_PLURAL_ES.map(word => str => str.replace(new RegExp(`\\b${RegExp.escape(word)}\\b`, "gi"), (...m) => `${m[0]}es`)),
 			];
 		}
 
@@ -15563,8 +15764,8 @@ Renderer.recipe = class {
 				const propAmount = m.at(-1).propAmount;
 				if (obj[propAmount] === objOriginal[propAmount]) return m[0];
 
-				const originalValue = Renderer.applyProperties(m.last().tagAmount, objOriginal);
-				return `{@help ${m.last().tagAmount}|In the original recipe: ${originalValue}}`;
+				const originalValue = Renderer.applyProperties(m.at(-1).tagAmount, objOriginal);
+				return `{@help ${m.at(-1).tagAmount}|In the original recipe: ${originalValue}}`;
 			}))
 			.join("");
 	}
@@ -15752,7 +15953,7 @@ Renderer.card = class {
 		return `
 			${Renderer.utils.getNameTr(ent)}
 			<tr><td colspan="6" class="ve-pb-2">
-			${Renderer.get().setFirstSection(true).render({...ent.face, maxHeight: 40, maxHeightUnits: "vh"})}
+			${Renderer.get().setFirstSection(true).render({...ent.face, maxHeight: 40, maxHeightUnits: "svh"})}
 			${fullEntries?.length ? `<hr class="ve-hr-3">
 			${Renderer.get().setFirstSection(true).render({type: "entries", entries: fullEntries}, 1)}` : ""}
 			</td></tr>
@@ -17982,7 +18183,7 @@ Renderer.hover = class {
 			}
 		}
 
-		while (parts.length && !parts.last()?.length) parts.pop();
+		while (parts.length && !parts.at(-1)?.length) parts.pop();
 
 		return Renderer.get().render(`{@${Parser.getPropTag(prop || ent.__prop)} ${parts.join("|")}}`);
 	}
@@ -18187,7 +18388,7 @@ Renderer.hover = class {
 			// Add the first image at the top
 			if (hasText) toRender.entries.unshift({type: "hr"});
 			cachedImages[0].maxHeight = 33;
-			cachedImages[0].maxHeightUnits = "vh";
+			cachedImages[0].maxHeightUnits = "svh";
 			toRender.entries.unshift(cachedImages[0]);
 
 			// Add any other images at the bottom

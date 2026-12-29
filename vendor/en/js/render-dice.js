@@ -1545,7 +1545,7 @@ Renderer.dice.tk = class {
 			this.value = value;
 			this._asString = asString;
 			if (opts.isDiceModifier) this.isDiceModifier = true;
-			if (opts.diceModifierImplicit) this.diceModifierImplicit = true;
+			if (opts.diceModifierImplicit) this.diceModifierImplicit = opts.diceModifierImplicit;
 			if (opts.isSuccessMode) this.isSuccessMode = true;
 		}
 
@@ -1749,7 +1749,7 @@ Renderer.dice.parsed = class {
 					do {
 						lastLen = vals.length;
 
-						const [toExplode] = toExplodeNext.partition(roll => !roll.isExploded && fnPartition(roll.val, modNum));
+						const [toExplode] = toExplodeNext.segregate(roll => !roll.isExploded && fnPartition(roll.val, modNum));
 						toExplode.forEach(roll => roll.isExploded = true);
 
 						const nuVals = opts.fnGetExplosions(toExplode);
@@ -2092,7 +2092,7 @@ Renderer.dice.parsed = class {
 				const faces = facesSym[fnName]();
 				if (Math.round(faces) !== faces) throw new Error(`Dice face count (${faces}) was not an integer!`);
 
-				const isLast = view.length === 0 || (view.length === 1 && view.last().isDiceModifierGroup);
+				const isLast = view.length === 0 || (view.length === 1 && view.at(-1).isDiceModifierGroup);
 				tmp = this._invoke_handlePart(fnName, meta, view, tmp, faces, isLast);
 			}
 

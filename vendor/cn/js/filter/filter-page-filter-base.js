@@ -9,6 +9,7 @@ export class PageFilterBase {
 		//   - "Deselect Prerelease Content Sources by Default"
 		//   - "Deselect Homebrew Sources by Default"
 		return PageFilterBase.defaultSourceSelFnStandardPartnered(val)
+			|| SourceUtil.getFilterGroup(val) === SourceUtil.FILTER_GROUP_UNIVERSES_BEYOND
 			|| SourceUtil.getFilterGroup(val) === SourceUtil.FILTER_GROUP_PRERELEASE
 			|| SourceUtil.getFilterGroup(val) === SourceUtil.FILTER_GROUP_HOMEBREW;
 	}
@@ -19,7 +20,7 @@ export class PageFilterBase {
 	}
 
 	static defaultMiscellaneousDeselFn (val) {
-		return val === "Reprinted" || val === "重印";
+		return val === "Reprinted" || val === "被重制";
 	}
 
 	constructor (opts = null) {
@@ -68,6 +69,8 @@ export class PageFilterBase {
 	trimState () { return this._filterBox.trimState_(); }
 
 	// region Helpers
+	static _getFilterNameFromUid (uid) { return uid.split("|", 1)[0].trim().toLowerCase(); }
+
 	static _getClassFilterItem ({className, classSource, isVariantClass, definedInSource}) {
 		const nm = className.split("(")[0].trim();
 		const variantSuffix = isVariantClass ? ` [${definedInSource ? Parser.sourceJsonToAbv(definedInSource) : "未知"}]` : "";
@@ -117,10 +120,16 @@ export class PageFilterBase {
 					return true;
 				}
 
+				if (!ExcludeUtil.isAnyExcludes()) return true;
+
 				const unpacked = DataUtil.proxy.unpackUid(ent.__prop, it?.uid ?? it, Parser.getPropTag(ent.__prop));
 				const hash = UrlUtil.URL_TO_HASH_BUILDER[ent.__prop](unpacked);
 				return !ExcludeUtil.isExcluded(hash, ent.__prop, unpacked.source, {isNoCount: true});
 			});
+	}
+
+	static isReskin (ent) {
+		return !!ent.reskinOf?.length;
 	}
 
 	static getListAliases (ent) {
@@ -145,9 +154,9 @@ export class PageFilterBase {
 		if (ent.srd52) ent._fMisc.push(MISC_FILTER_VALUE__SRD_5_2);
 		if (ent.basicRules2024) ent._fMisc.push(MISC_FILTER_VALUE__BASIC_RULES_2024);
 
-		if (SourceUtil.isLegacySourceWotc(ent.source)) ent._fMisc.push("传奇");
+		if (SourceUtil.isLegacySourceWotc(ent.source)) ent._fMisc.push("旧版(5e)");
 
-		if (ent.isReprinted) ent._fMisc.push("重印");
+		if (ent.isReprinted) ent._fMisc.push("被重制");
 		if (ent._isCopy) ent._fMisc.push("修订");
 
 		if (this._hasFluff(ent)) ent._fMisc.push("有简介");
@@ -155,7 +164,8 @@ export class PageFilterBase {
 
 		if (this._hasSoundClip(ent)) ent._fMisc.push("有发音音频");
 
-		if (this.isReprinted(ent)) ent._fMisc.push("重印");
+		if (this.isReprinted(ent)) ent._fMisc.push("被重制");
+		if (this.isReskin(ent)) ent._fMisc.push("换皮");
 
 		if (ent.tokenCustom) ent._fMisc.push("有自定义/非官方Token");
 		if (ent.tokenCredit) ent._fMisc.push("有Token画师");
