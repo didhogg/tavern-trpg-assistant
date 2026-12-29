@@ -1,9 +1,9 @@
 import { f as e } from "./__vite-browser-external-VjcEsiHP.js";
-import { G as t, Lu as n, V as r, W as i, Xc as a, _l as o, cd as s, cl as c, dd as l, gl as u, iu as d, li as f, ll as p, nd as m, ol as h, sl as g, t as _, ul as v, uu as y, vn as b, wd as x, yl as S } from "./Checkbox-Cy8JbdFT.js";
+import { Dl as t, Ed as n, Ei as r, El as i, Fl as a, G as o, Hd as s, Ll as c, Ol as l, Ou as u, Pl as d, Su as f, Tl as p, V as m, W as h, bd as g, kd as _, kn as v, ml as y, t as b, td as x, wl as S } from "./Checkbox-wHOetfhH.js";
 import { U as C, q as w } from "./corpus-shape-DlTh_6hU.js";
 // src/stores/libnotice.ts
-var T = f("libnotice", () => {
-	let e = l([]);
+var T = r("libnotice", () => {
+	let e = _([]);
 	function t(t) {
 		e.value = [...e.value.filter((e) => e.key !== t.key), t];
 	}
@@ -15,28 +15,28 @@ var T = f("libnotice", () => {
 		show: t,
 		dismiss: n
 	};
-}), E = f("updates", () => {
-	let e = s(!1), t = l([]), n = l([]), r = h(() => t.value.filter((e) => e.status === "available")), i = (e) => !!(e.added || e.changed || e.removed || e.shared), a = h(() => r.value.reduce((e, t) => e + Math.max(1, (t.objects ?? []).filter(i).length), 0) + n.value.length);
-	function o(e, r) {
-		t.value = e, n.value = r;
+}), E = r("updates", () => {
+	let e = n(!1), t = _([]), r = _([]), i = S(() => t.value.filter((e) => e.status === "available")), a = (e) => !!(e.added || e.changed || e.removed || e.shared), o = S(() => i.value.reduce((e, t) => e + Math.max(1, (t.objects ?? []).filter(a).length), 0) + r.value.length);
+	function s(e, n) {
+		t.value = e, r.value = n;
 	}
-	function c(e, t, n, a) {
-		let o = r.value.find((t) => t.setId === e), s = o?.objects?.find((e) => e.kind === t && (n ? e.id === n : e.source === a) && i(e));
+	function c(e, t, n, r) {
+		let o = i.value.find((t) => t.setId === e), s = o?.objects?.find((e) => e.kind === t && (n ? e.id === n : e.source === r) && a(e));
 		return o && s ? {
 			check: o,
 			name: s.name || s.id
 		} : null;
 	}
-	function u(e) {
-		return e ? n.value.find((t) => t.docIdLocal === e) ?? null : null;
+	function l(e) {
+		return e ? r.value.find((t) => t.docIdLocal === e) ?? null : null;
 	}
-	function d(e, r) {
-		r ? n.value = n.value.filter((e) => e.docIdLocal !== r) : t.value = t.value.filter((t) => t.setId !== e);
+	function u(e, n) {
+		n ? r.value = r.value.filter((e) => e.docIdLocal !== n) : t.value = t.value.filter((t) => t.setId !== e);
 	}
-	function f(e, n, i) {
-		let o = r.value.find((t) => t.setId === e && t.latest === n);
-		if (!o) return;
-		let s = i ? (o.objects ?? []).filter((e) => !(e.kind === "book" ? i.bookIds?.includes(e.id) : i.adventureIds?.includes(e.id))) : [];
+	function d(e, n, r) {
+		let a = i.value.find((t) => t.setId === e && t.latest === n);
+		if (!a) return;
+		let s = r ? (a.objects ?? []).filter((e) => !(e.kind === "book" ? r.bookIds?.includes(e.id) : r.adventureIds?.includes(e.id))) : [];
 		if (s.length) {
 			let e = s.reduce((e, t) => ({
 				added: e.added + t.added,
@@ -49,29 +49,29 @@ var T = f("libnotice", () => {
 				removed: 0,
 				bytes: 0
 			});
-			t.value = t.value.map((t) => t === o ? {
+			t.value = t.value.map((t) => t === a ? {
 				...t,
 				objects: s,
 				changed: e
 			} : t);
-		} else d(e);
+		} else u(e);
 		let c = T(), l = c.notices.find((e) => e.key === "update:available");
-		a.value ? l && c.show({
+		o.value ? l && c.show({
 			...l,
-			text: `有 ${a.value} 项资料可以更新；有更新的书 / 包在书架上标了【有更新】。`
+			text: `有 ${o.value} 项资料可以更新；有更新的书 / 包在书架上标了【有更新】。`
 		}) : c.dismiss("update:available");
 	}
 	return {
 		checking: e,
 		official: t,
-		brew: n,
-		available: r,
-		count: a,
-		set: o,
+		brew: r,
+		available: i,
+		count: o,
+		set: s,
 		officialOf: c,
-		brewOf: u,
-		done: d,
-		published: f
+		brewOf: l,
+		done: u,
+		published: d
 	};
 }), D = [
 	{
@@ -182,28 +182,28 @@ function ce(e, t) {
 	}
 	return r;
 }
-var A = f("downloads", () => {
-	let e = l([]), t = /* @__PURE__ */ new Map(), n = s(!1), r = /* @__PURE__ */ new Set(), i = /* @__PURE__ */ new Set(), a = null, o, c, u = l(/* @__PURE__ */ new Set());
-	async function d(e, t, n, r, i, a) {
+var A = r("downloads", () => {
+	let e = _([]), t = /* @__PURE__ */ new Map(), r = n(!1), i = /* @__PURE__ */ new Set(), a = /* @__PURE__ */ new Set(), o = null, s, c, l = _(/* @__PURE__ */ new Set());
+	async function u(e, t, n, r, i, a) {
 		let o = "";
 		o = e.startBrew(t, n, async (e, t) => {
 			let n = await i(t, e);
-			return n === null || typeof n == "string" ? n : (u.value = /* @__PURE__ */ new Set([...u.value, o]), n.reported);
-		}), S(o, r, a);
+			return n === null || typeof n == "string" ? n : (l.value = /* @__PURE__ */ new Set([...l.value, o]), n.reported);
+		}), x(o, r, a);
 		let s = await e.wait(o);
 		return T(), s;
 	}
-	let f = h(() => ce(e.value, t)), p = h(() => ie(f.value.filter((e) => e.status === "running"))), m = h(() => f.value.filter((e) => e.status === "failed" && !u.value.has(e.taskId))), g = h(() => p.value.length), _ = h(() => {
-		let e = p.value.map((e) => e.pct).filter((e) => e !== null);
+	let d = S(() => ce(e.value, t)), f = S(() => ie(d.value.filter((e) => e.status === "running"))), p = S(() => d.value.filter((e) => e.status === "failed" && !l.value.has(e.taskId))), m = S(() => f.value.length), h = S(() => {
+		let e = f.value.map((e) => e.pct).filter((e) => e !== null);
 		return e.length ? e.reduce((e, t) => e + t, 0) / e.length : 0;
-	}), v = h(() => p.value.length ? p.value.every((e) => e.pct === null) ? "spin" : "running" : n.value ? "done" : "none");
+	}), g = S(() => f.value.length ? f.value.every((e) => e.pct === null) ? "spin" : "running" : r.value ? "done" : "none");
 	function y(e) {
-		u.value = /* @__PURE__ */ new Set([...u.value, e.taskId]);
+		l.value = /* @__PURE__ */ new Set([...l.value, e.taskId]);
 	}
-	function x(e, n, r) {
+	function b(e, n, r) {
 		t.set(`${e}/${n.toLowerCase()}`, r);
 	}
-	function S(e, n, r) {
+	function x(e, n, r) {
 		t.set(`task:${e}`, n), r && C.set(e, r), T();
 	}
 	let C = /* @__PURE__ */ new Map();
@@ -211,38 +211,38 @@ var A = f("downloads", () => {
 		return C.get(e.taskId);
 	}
 	function T() {
-		if (!a) return;
-		e.value = a().filter((e) => e.kind !== "precompute");
+		if (!o) return;
+		e.value = o().filter((e) => e.kind !== "precompute");
 		for (let t of e.value) {
-			if (t.kind !== "official" || i.has(t.id)) continue;
+			if (t.kind !== "official" || a.has(t.id)) continue;
 			let e = t.result?.update;
-			e && (E().published(t.set, e.target, e.selection), i.add(t.id));
+			e && (E().published(t.set, e.target, e.selection), a.add(t.id));
 		}
-		let t = new Set(e.value.filter((e) => e.status === "running").map((e) => e.id)), o = [...r].filter((e) => !t.has(e)).map((t) => e.value.find((e) => e.id === t));
-		r.size && !t.size && o.length && o.every((e) => e?.status === "done") && (n.value = !0, b().success("资料已就绪"), clearTimeout(c), c = setTimeout(() => {
-			n.value = !1;
-		}, 2e3)), r = t;
+		let t = new Set(e.value.filter((e) => e.status === "running").map((e) => e.id)), n = [...i].filter((e) => !t.has(e)).map((t) => e.value.find((e) => e.id === t));
+		i.size && !t.size && n.length && n.every((e) => e?.status === "done") && (r.value = !0, v().success("资料已就绪"), clearTimeout(c), c = setTimeout(() => {
+			r.value = !1;
+		}, 2e3)), i = t;
 	}
 	function D(e, t = 1e3) {
-		return a = e, T(), o = setInterval(T, t), () => {
-			clearInterval(o), clearTimeout(c), a = null;
+		return o = e, T(), s = setInterval(T, t), () => {
+			clearInterval(s), clearTimeout(c), o = null;
 		};
 	}
 	return {
 		tasks: e,
-		items: f,
-		running: p,
-		failedAll: m,
-		count: g,
-		pct: _,
-		ring: v,
-		justDone: n,
-		rememberName: x,
-		rememberTask: S,
+		items: d,
+		running: f,
+		failedAll: p,
+		count: m,
+		pct: h,
+		ring: g,
+		justDone: r,
+		rememberName: b,
+		rememberTask: x,
 		retryOf: w,
 		refresh: T,
 		start: D,
-		trackBrew: d,
+		trackBrew: u,
 		dismiss: y
 	};
 }), le = {
@@ -270,7 +270,7 @@ var A = f("downloads", () => {
 	key: 3,
 	class: "trpg-confirm__section",
 	"data-tone": "keep"
-}, R = { class: "trpg-confirm__h" }, z = { class: "trpg-confirm__details" }, he = { class: "trpg-confirm__actions" }, ge = /* @__PURE__ */ S({
+}, R = { class: "trpg-confirm__h" }, z = { class: "trpg-confirm__details" }, he = { class: "trpg-confirm__actions" }, ge = /* @__PURE__ */ c({
 	__name: "DependencyPreviewPage",
 	props: {
 		name: {},
@@ -278,50 +278,50 @@ var A = f("downloads", () => {
 		onAnswer: { type: Function }
 	},
 	setup(e) {
-		let t = e, r = (e, t) => [...new Map(e.map((e) => [t(e), e])).values()], i = h(() => r(t.previews.flatMap((e) => e.brew.filter((e) => !e.installed)), (e) => e.source)), l = h(() => r(t.previews.flatMap((e) => e.brew.filter((e) => e.installed)), (e) => e.source)), f = h(() => r(t.previews.flatMap((e) => e.official.filter((e) => !e.installed)), (e) => e.source)), m = h(() => r(t.previews.flatMap((e) => e.official.filter((e) => e.installed)), (e) => e.source)), b = h(() => [...new Set(t.previews.flatMap((e) => e.unknown))]), S = s(Object.fromEntries(f.value.filter((e) => e.book).map((e) => [e.source, !0]))), C = s(!1), w = (e) => e.replace(/\.json$/, "");
+		let r = e, o = (e, t) => [...new Map(e.map((e) => [t(e), e])).values()], c = S(() => o(r.previews.flatMap((e) => e.brew.filter((e) => !e.installed)), (e) => e.source)), m = S(() => o(r.previews.flatMap((e) => e.brew.filter((e) => e.installed)), (e) => e.source)), h = S(() => o(r.previews.flatMap((e) => e.official.filter((e) => !e.installed)), (e) => e.source)), g = S(() => o(r.previews.flatMap((e) => e.official.filter((e) => e.installed)), (e) => e.source)), _ = S(() => [...new Set(r.previews.flatMap((e) => e.unknown))]), v = n(Object.fromEntries(h.value.filter((e) => e.book).map((e) => [e.source, !0]))), C = n(!1), w = (e) => e.replace(/\.json$/, "");
 		function T(e) {
-			t.onAnswer({
+			r.onAnswer({
 				ok: e,
 				dontAsk: C.value,
-				books: f.value.filter((e) => e.book && S.value[e.source]).map((e) => e.book)
+				books: h.value.filter((e) => e.book && v.value[e.source]).map((e) => e.book)
 			});
 		}
-		return (t, r) => (d(), v("div", le, [
-			g("p", ue, "下载《" + x(e.name) + "》时，它依赖的包会按作者程序一起装上，缺了它们这个包读不出来。", 1),
-			g("div", de, [
-				i.value.length ? (d(), v("section", fe, [
-					g("h4", pe, [r[3] ||= u("会一起下载的依赖包", -1), g("small", null, x(i.value.length), 1)]),
-					g("ul", me, [(d(!0), v(a, null, y(i.value, (e) => (d(), v("li", { key: e.source }, x(w(e.file)), 1))), 128))]),
-					r[4] ||= g("p", { class: "lib-muted lib-small" }, "它们自己的依赖也会一起装上。", -1)
-				])) : p("", !0),
-				f.value.length ? (d(), v("section", j, [g("h4", M, [r[5] ||= u("还需要这些官方书", -1), g("small", null, x(f.value.length), 1)]), (d(!0), v(a, null, y(f.value, (e) => (d(), v(a, { key: e.source }, [e.book ? (d(), c(_, {
+		return (n, r) => (f(), l("div", le, [
+			p("p", ue, "下载《" + s(e.name) + "》时，它依赖的包会按作者程序一起装上，缺了它们这个包读不出来。", 1),
+			p("div", de, [
+				c.value.length ? (f(), l("section", fe, [
+					p("h4", pe, [r[3] ||= d("会一起下载的依赖包", -1), p("small", null, s(c.value.length), 1)]),
+					p("ul", me, [(f(!0), l(y, null, u(c.value, (e) => (f(), l("li", { key: e.source }, s(w(e.file)), 1))), 128))]),
+					r[4] ||= p("p", { class: "lib-muted lib-small" }, "它们自己的依赖也会一起装上。", -1)
+				])) : t("", !0),
+				h.value.length ? (f(), l("section", j, [p("h4", M, [r[5] ||= d("还需要这些官方书", -1), p("small", null, s(h.value.length), 1)]), (f(!0), l(y, null, u(h.value, (e) => (f(), l(y, { key: e.source }, [e.book ? (f(), i(b, {
 					key: 0,
-					modelValue: S.value[e.source],
-					"onUpdate:modelValue": (t) => S.value[e.source] = t
+					modelValue: v.value[e.source],
+					"onUpdate:modelValue": (t) => v.value[e.source] = t
 				}, {
-					default: n(() => [u("一起下载《" + x(e.book.name) + "》", 1)]),
+					default: x(() => [d("一起下载《" + s(e.book.name) + "》", 1)]),
 					_: 2
-				}, 1032, ["modelValue", "onUpdate:modelValue"])) : (d(), v("p", N, x(e.source) + "（书目里找不到，请到【下载】页的官方资料里找）", 1))], 64))), 128))])) : p("", !0),
-				b.value.length ? (d(), v("section", P, [
-					g("h4", F, [r[6] ||= u("找不到的依赖", -1), g("small", null, x(b.value.length), 1)]),
-					g("ul", I, [(d(!0), v(a, null, y(b.value, (e) => (d(), v("li", { key: e }, x(e), 1))), 128))]),
-					r[7] ||= g("p", { class: "lib-muted lib-small" }, "自制仓库和官方书目里都没有，这个包可能读不全。", -1)
-				])) : p("", !0),
-				l.value.length || m.value.length ? (d(), v("section", L, [g("h4", R, [r[8] ||= u("已经装好的依赖", -1), g("small", null, x(l.value.length + m.value.length), 1)]), g("ul", z, [(d(!0), v(a, null, y(l.value, (e) => (d(), v("li", { key: e.source }, x(w(e.file)), 1))), 128)), (d(!0), v(a, null, y(m.value, (e) => (d(), v("li", { key: e.source }, x(e.book?.name ?? e.source), 1))), 128))])])) : p("", !0)
+				}, 1032, ["modelValue", "onUpdate:modelValue"])) : (f(), l("p", N, s(e.source) + "（书目里找不到，请到【下载】页的官方资料里找）", 1))], 64))), 128))])) : t("", !0),
+				_.value.length ? (f(), l("section", P, [
+					p("h4", F, [r[6] ||= d("找不到的依赖", -1), p("small", null, s(_.value.length), 1)]),
+					p("ul", I, [(f(!0), l(y, null, u(_.value, (e) => (f(), l("li", { key: e }, s(e), 1))), 128))]),
+					r[7] ||= p("p", { class: "lib-muted lib-small" }, "自制仓库和官方书目里都没有，这个包可能读不全。", -1)
+				])) : t("", !0),
+				m.value.length || g.value.length ? (f(), l("section", L, [p("h4", R, [r[8] ||= d("已经装好的依赖", -1), p("small", null, s(m.value.length + g.value.length), 1)]), p("ul", z, [(f(!0), l(y, null, u(m.value, (e) => (f(), l("li", { key: e.source }, s(w(e.file)), 1))), 128)), (f(!0), l(y, null, u(g.value, (e) => (f(), l("li", { key: e.source }, s(e.book?.name ?? e.source), 1))), 128))])])) : t("", !0)
 			]),
-			o(_, {
+			a(b, {
 				modelValue: C.value,
 				"onUpdate:modelValue": r[0] ||= (e) => C.value = e,
 				"data-testid": "dependency-dont-ask"
 			}, {
-				default: n(() => [...r[9] ||= [u("以后下载不再提示（依赖仍会自动一起装）", -1)]]),
+				default: x(() => [...r[9] ||= [d("以后下载不再提示（依赖仍会自动一起装）", -1)]]),
 				_: 1
 			}, 8, ["modelValue"]),
-			g("div", he, [g("button", {
+			p("div", he, [p("button", {
 				class: "trpg-btn",
 				type: "button",
 				onClick: r[1] ||= (e) => T(!1)
-			}, "取消"), g("button", {
+			}, "取消"), p("button", {
 				class: "trpg-btn trpg-btn--primary",
 				type: "button",
 				"data-autofocus": "",
@@ -356,18 +356,18 @@ async function V(e, t, n, r, i, a) {
 		return c.throwIfAborted(), l.value.notFound.length ? s = `自制仓库里找不到：${l.value.notFound.join("、")}` : l.value.added.length || (s = l.errors[0] ?? "没有装上任何包"), l.value.added.length && a && a().catch((e) => console.error("[trpg-assistant] 装完依赖后刷新失败", e)), s || (i.success(`已装好 ${l.value.added.length} 个依赖包`), null);
 	}, () => void V(e, t, o, r, i, a))).status === "cancelled" ? "已取消下载" : s;
 }
-async function _e(e, n, r, i, a) {
-	if (i) return [];
-	let o = [];
-	for (let t of r) o.push(await e.backend.library.brewDependencyPreview(t.setId, t.url));
-	if (!o.some((e) => e.brew.length || e.official.length || e.unknown.length)) return [];
-	let s = await t({
-		key: `deps:${n}`,
+async function _e(e, t, n, r, i) {
+	if (r) return [];
+	let a = [];
+	for (let t of n) a.push(await e.backend.library.brewDependencyPreview(t.setId, t.url));
+	if (!a.some((e) => e.brew.length || e.official.length || e.unknown.length)) return [];
+	let s = await o({
+		key: `deps:${t}`,
 		title: "一起下载的依赖",
-		component: m(ge),
+		component: g(ge),
 		props: (e) => ({
-			name: n,
-			previews: o,
+			name: t,
+			previews: a,
 			onAnswer: e
 		})
 	}, {
@@ -375,7 +375,7 @@ async function _e(e, n, r, i, a) {
 		dontAsk: !1,
 		books: []
 	});
-	return s.ok ? (s.dontAsk && await a(), s.books) : null;
+	return s.ok ? (s.dontAsk && await i(), s.books) : null;
 }
 var H = (e) => !!e && typeof e == "object" && e.name === "BrewDependencyError" && Array.isArray(e.missing) && e.missing.length > 0, U = (e, t) => (e ?? t).replace(/\.json$/, "").replace(/^[^;]+;\s*/, "");
 async function W(e, t, n, r, i) {
@@ -512,31 +512,31 @@ var Ce = (e, t) => {
 	let n = new Set(t.map((e) => e.setId));
 	return e.targets.filter((e) => !n.has(e.setId)).reduce((e, t) => e + (t.kind === "brew" ? t.docIdLocals.length : (t.bookIds?.length ?? 0) + (t.adventureIds?.length ?? 0) || 1), 0);
 };
-async function X(e, t, n, a, o) {
-	if (t.some((e) => e.kind === "brew" && !e.docIdLocals.length)) return o.error("找不到这个包的安装记录"), !1;
+async function X(e, t, n, r, i) {
+	if (t.some((e) => e.kind === "brew" && !e.docIdLocals.length)) return i.error("找不到这个包的安装记录"), !1;
 	if (!t.length) return !1;
-	let s = t.every((e) => e.kind === "official"), c = s ? "卸载" : "删除", l = n.length === 1 ? `《${n[0]}》` : `选中的 ${n.length} 项`;
-	for (let u = 0; u < 2; u++) try {
-		let [r, d] = await Promise.all([e.backend.removalImpactMany(t), e.backend.removalSizes(t).catch(() => null)]), f = Ce(r, t);
-		if ((!a || r.packs.some((e) => e.mustRemove) || u > 0 || n.length > 1) && !await i({
-			title: `${c}${l}？`,
+	let a = t.every((e) => e.kind === "official"), o = a ? "卸载" : "删除", s = n.length === 1 ? `《${n[0]}》` : `选中的 ${n.length} 项`;
+	for (let c = 0; c < 2; c++) try {
+		let [l, u] = await Promise.all([e.backend.removalImpactMany(t), e.backend.removalSizes(t).catch(() => null)]), d = Ce(l, t);
+		if ((!r || l.packs.some((e) => e.mustRemove) || c > 0 || n.length > 1) && !await h({
+			title: `${o}${s}？`,
 			message: [
-				u > 0 ? "刚才的预览之后资料有变化，下面是重新算的影响。" : "",
-				f ? `另一种语言的同一份（${f} 项）也会一起${c}。` : "",
-				d?.total == null ? "占用大小暂时算不出。" : s ? `所选文件最多约 ${K(d.total)}，其他资料仍需要的文件会保留。` : `共占用约 ${K(d.total)}。`,
-				s ? "之后可以在【下载】页重新下载。" : ""
+				c > 0 ? "刚才的预览之后资料有变化，下面是重新算的影响。" : "",
+				d ? `另一种语言的同一份（${d} 项）也会一起${o}。` : "",
+				u?.total == null ? "占用大小暂时算不出。" : a ? `所选文件最多约 ${K(u.total)}，其他资料仍需要的文件会保留。` : `共占用约 ${K(u.total)}。`,
+				a ? "之后可以在【下载】页重新下载。" : ""
 			].filter(Boolean).join(""),
-			sections: Y(r, n),
-			confirmLabel: `确认${c}`,
+			sections: Y(l, n),
+			confirmLabel: `确认${o}`,
 			danger: !0
 		})) return !1;
-		let p = await e.backend.removalExecuteMany(r);
-		return o.success(`已${c}${l}${p.reclaim ? `，腾出约 ${K(p.reclaim.bytes)}` : ""}`), !0;
-	} catch (i) {
-		let a = i instanceof Error ? i.message : String(i);
-		if (u === 0 && /重新预览/.test(a)) continue;
-		let s = i.remaining;
-		return await r().refresh(e), await W(e, i, `${c}${l}`, o, () => void X(e, s?.length ? s : t, n, !1, o)), !1;
+		let f = await e.backend.removalExecuteMany(l);
+		return i.success(`已${o}${s}${f.reclaim ? `，腾出约 ${K(f.reclaim.bytes)}` : ""}`), !0;
+	} catch (r) {
+		let a = r instanceof Error ? r.message : String(r);
+		if (c === 0 && /重新预览/.test(a)) continue;
+		let l = r.remaining;
+		return await m().refresh(e), await W(e, r, `${o}${s}`, i, () => void X(e, l?.length ? l : t, n, !1, i)), !1;
 	}
 	return !1;
 }
@@ -546,8 +546,8 @@ function Z(e, t, n, r, i) {
 function Q(e, t, n, r) {
 	return X(e, [J(t)], [t.name], n, r);
 }
-async function $(e, t, n, a) {
-	if (!await i({
+async function $(e, t, n, r) {
+	if (!await h({
 		title: "复制成我的",
 		message: `把《${t.name}》整本复制一份，放进【我的库】成为一个新包：`,
 		details: [
@@ -557,27 +557,27 @@ async function $(e, t, n, a) {
 		],
 		confirmLabel: "复制"
 	})) return !1;
-	let o = b(), s = o.push("status", `正在复制《${t.name}》…大书要十几秒`);
+	let i = v(), a = i.push("status", `正在复制《${t.name}》…大书要十几秒`);
 	try {
-		let i = w(t.set).codeSet, c;
-		if (w(t.set).kind === "official") c = await e.backend.library.custom.saveToMine(i, {
+		let o = w(t.set).codeSet, s;
+		if (w(t.set).kind === "official") s = await e.backend.library.custom.saveToMine(o, {
 			kind: "source",
 			source: t.source
 		});
 		else {
 			let r = await q(e, t);
-			if (!r) return o.dismiss(s), n.error("找不到这个包的安装记录"), !1;
-			c = await e.backend.library.custom.saveToMine(i, {
+			if (!r) return i.dismiss(a), n.error("找不到这个包的安装记录"), !1;
+			s = await e.backend.library.custom.saveToMine(o, {
 				kind: "pack",
 				docIdLocal: r.docIdLocal
 			});
 		}
-		return o.dismiss(s), o.push("success", `已复制成我的：${c.full ?? t.name}`, a ? { actions: [{
+		return i.dismiss(a), i.push("success", `已复制成我的：${s.full ?? t.name}`, r ? { actions: [{
 			label: "打开",
-			run: () => a(c.id)
-		}] } : void 0), await r().loadPairs(e), !0;
+			run: () => r(s.id)
+		}] } : void 0), await m().loadPairs(e), !0;
 	} catch (e) {
-		return o.dismiss(s), console.error("[trpg-assistant] 复制成我的失败", e), n.error(e instanceof Error ? e.message : "复制没有成功"), !1;
+		return i.dismiss(a), console.error("[trpg-assistant] 复制成我的失败", e), n.error(e instanceof Error ? e.message : "复制没有成功"), !1;
 	}
 }
 export { A as _, J as a, ye as c, _e as d, B as f, k as g, oe as h, $ as i, ve as l, W as m, Z as n, xe as o, V as p, X as r, K as s, Q as t, be as u, E as v, T as y };
