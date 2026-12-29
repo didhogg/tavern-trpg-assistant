@@ -16,7 +16,6 @@ import { ownImage, tokenLook, usableImage, type TokenLook } from '../core/map/to
 import { MAP_FLAG } from '../core/map/data'
 import { editsOfRuntime, runtimeOfPerson } from '../core/map/token-state'
 import { takeDamage, takeHeal } from '../core/map/token-hp'
-import { lockByShape } from '../core/map/facing'
 import { applyRuntimeEdits, runtimeSheet } from '../core/map/token-status'
 import { systemTokens } from '../rules/system-modules'
 import { peopleProp } from '../rules/kernel/card-types'
@@ -332,11 +331,6 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
    * 换皮：样子、图、占格一次写完，一步撤销；中心不动。
    * face = 形状、框色、底色、取景（不给 = 没选过框：导入的棋子保持不加框）；src = 单独设的图（'' = 不单独设）；size 不给 = 占格不动。
    */
-  /** 换框形时「图跟不跟着转」跟着换默认；用户亲手改过那个开关就不动。 */
-  const followShape = (t: TokenDoc, shape: string | undefined): Row => {
-    const next = lockByShape(shape)
-    return !tokenFlags(t).turnSet && lockByShape(lookOf(t).shape) !== next ? { lockRotation: next } : {}
-  }
   /** 「图片跟着转」开关。 */
   const setTurns = (scene: string, id: string, on: boolean): Promise<boolean> => setFlags(scene, id, on ? '图片跟着朝向转' : '图片保持正的', { turnSet: true }, { lockRotation: !on })
   function applyLook(scene: string, id: string, change: { face?: TokenAppearance; src: string; size?: number }): Promise<boolean> {
@@ -350,7 +344,7 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
       const face: TokenAppearance = change.face ?? (flags.appearance === undefined ? { shape: 'none' } : had)
       const before = flags.appearance?.base ?? { texture: (t.texture as Row | undefined) ?? null, appearance: flags.appearance === undefined ? null : had }
       const { src: _old, ...rest } = texture
-      return { ...withTokenFlags(now, { appearance: { ...face, base: before } }), texture: change.src ? { ...rest, src: change.src } : rest, ...followShape(t, face.shape), ...resized }
+      return { ...withTokenFlags(now, { appearance: { ...face, base: before } }), texture: change.src ? { ...rest, src: change.src } : rest, ...resized }
     })
   }
   /** 恢复默认：把改样子之前的图和框原样放回；没改过的不写。占格不跟着变（同时改了占格的给 size，还是一步）。 */

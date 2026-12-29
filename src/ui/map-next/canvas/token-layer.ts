@@ -1,7 +1,7 @@
 // 棋子的手势和选中装饰（P8-6A 设计稿 §5.5）：按住拖动、松手吸附；选中的那一枚外缘一个旋转手柄；选中或指着时写名字和血条。
 //   画棋子本身在 world-layer；单击选中、叠选卡、长按菜单仍走 party-layer——这里拖的时候只把画布平移关掉，不拦事件。
 import { hpShares } from '../../../core/map/token-hp'
-import { facingOf, facingPoint, snapTurn } from '../../../core/map/facing'
+import { artLocked, facingOf, facingPoint, snapTurn } from '../../../core/map/facing'
 import { effectScope, watch } from 'vue'
 import { hitObjects, type ViewItem } from '../../../core/map/scene-view'
 import { sceneRectOf } from '../../../core/map/scene-frame'
@@ -164,7 +164,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     const r = rectOf(item), centre = { x: r.x + r.width / 2, y: r.y + r.height / 2 }
     const pointer = (ev: PointerEvent): number => facingOf(centre, stage.fromScreen(stage.rel(ev)))
     // 按下那一刻指针和箭头差多少，拖的时候扣掉，按下不跳
-    const off = pointer(e) - (item.facing ?? 0), locked = (found.token as { lockRotation?: unknown }).lockRotation === true
+    const off = pointer(e) - (item.facing ?? 0), locked = artLocked(found.token)
     const angle = (ev: PointerEvent): number => snapTurn(pointer(ev) - off, ev.altKey)
     const done = (): void => { preview = null; turning.value = null; sync() }
     follow(e, (ev) => {

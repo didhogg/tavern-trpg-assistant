@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 右栏里的一枚棋子（P8-6A 设计稿 §5.4②）：底部快捷栏能做的这里全能做。没有的数据不占行。
 import { ownImage } from '../../../core/map/token-look'
+import { artLocked } from '../../../core/map/facing'
 import { computed, ref } from 'vue'
 import { refKey, type HolderRef } from '../../../core/map/refs'
 import { tokenFlags, type TokenAppearance } from '../../../core/map/token-data'
@@ -72,7 +73,7 @@ function rename(e: Event): void {
 const set = (label: string, fields: Record<string, unknown>): void => { void tokens.setOfficial(props.scene, props.id, label, fields) }
 const secret = computed({ get: () => !!flags.value.secret || token.value?.hidden === true, set: (on: boolean) => void tokens.setSecret(props.scene, props.id, on) })
 const locked = computed({ get: () => token.value?.locked === true, set: (on: boolean) => set(on ? '已锁定位置' : '已解锁', { locked: on }) })
-const turns = computed({ get: () => token.value?.lockRotation !== true, set: (on: boolean) => void tokens.setTurns(props.scene, props.id, on) })
+const turns = computed({ get: () => !token.value || !artLocked(token.value), set: (on: boolean) => void tokens.setTurns(props.scene, props.id, on) })
 const centre = (): void => {
   const shape = map.sceneObjects.items.find((i) => i.key === `tokens:${props.id}`)?.shape
   if (shape?.type === 'rect') map.focusOn({ x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 })
