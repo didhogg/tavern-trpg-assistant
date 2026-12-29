@@ -4,7 +4,7 @@ import { doorSpan, shareAlong, simplifyStroke } from './vendor/atlas-lighting/ap
 import { endsAt, sameJoint, wallEndNear } from './vendor/atlas-lighting/app/pixi/lighting/wallEnds'
 import { removeDoor } from './vendor/atlas-lighting/app/pixi/lighting/wallJoints'
 import type { WallSegment } from './vendor/atlas-lighting/app/types/wallTypes'
-import { wallProps, wallSegment } from './wall-props'
+import { wallKind, wallProps, wallSegment } from './wall-props'
 
 export type Wall = Record<string, unknown> & { _id: string; c: number[] }
 export interface WallEdit { create: Wall[]; update: Wall[]; remove: string[] }
@@ -79,6 +79,10 @@ export function cutOpening(wall: Wall, at: Pt, width: number, kind: Opening, cel
   if (wallProps(wall).door) return { error: '这里已经是门了' }
   const span = openingSpan(wall, at, width)
   if (!span) return { error: '墙段太短，抠不下' }
+  return replaceSpan(wall, span, kind, cellDistance, newId)
+}
+/** 把墙上 [start, end] 这一截换成门窗（端点 from / to）；两边还是原墙。 */
+function replaceSpan(wall: Wall, span: { from: Pt; to: Pt; start: number; end: number }, kind: Opening, cellDistance: number, newId: () => string): WallEdit {
   const [x0, y0, x1, y1] = wall.c as [number, number, number, number]
   const change = kind === 'window'
     ? (({ sight, light, threshold }) => ({ sight, light, threshold }))(presetData('window', cellDistance))
@@ -96,6 +100,37 @@ export function cutOpening(wall: Wall, at: Pt, width: number, kind: Opening, cel
     ;(p === keep ? out.update : out.create).push(made)
   }
   return out
+}
+
+/** 画一扇门窗：两点落在哪。opening = 那儿已经是门窗；unclear = 说不清落在哪一段（跨段、一头悬空、压着墙对不齐）——不写，绝不悄悄叠一层。tolerance = 场景像素。 */
+export function placeOpening(walls: readonly Wall[], a: Pt, b: Pt, kind: Opening, tolerance: number, cellDistance: number, newId: () => string): WallEdit | { error: 'opening' | 'unclear' } {
+  const lines = walls.flatMap((w) => { const x = atlasOf(w); return x ? [{ w, x, length: Math.hypot(x.p2.x - x.p1.x, x.p2.y - x.p1.y) }] : [] })
+  /** 这一点在这段墙上的位置（0..1）和离它多远。 */
+  const on = (l: (typeof lines)[number], p: Pt): { t: number; d: number } => {
+    const t = Math.max(0, Math.min(1, shareAlong(l.x, p) ?? 0))
+    return { t, d: Math.hypot(p.x - l.x.p1.x - t * (l.x.p2.x - l.x.p1.x), p.y - l.x.p1.y - t * (l.x.p2.y - l.x.p1.y)) }
+  }
+  const same = lines.map((l) => ({ l, p: on(l, a), q: on(l, b) })).filter((h) => h.p.d <= tolerance && h.q.d <= tolerance).sort((m, n) => Math.max(m.p.d, m.q.d) - Math.max(n.p.d, n.q.d))[0]
+  if (same) {
+    const { l } = same, near = tolerance / l.length
+    const edge = (t: number): number => (t < near ? 0 : t > 1 - near ? 1 : t)
+    const start = edge(Math.min(same.p.t, same.q.t)), end = edge(Math.max(same.p.t, same.q.t))
+    if (end <= start) return { error: 'unclear' }
+    if (wallKind(l.w) !== 'wall') return { error: 'opening' }
+    const at = (t: number): Pt => round({ x: l.x.p1.x + t * (l.x.p2.x - l.x.p1.x), y: l.x.p1.y + t * (l.x.p2.y - l.x.p1.y) })
+    return replaceSpan(l.w, { from: at(start), to: at(end), start, end }, kind, cellDistance, newId)
+  }
+  // 单独的一扇：两头要么都不挨墙，要么都正好接在墙端上（补缺口）；中间不许压着、穿过任何墙
+  const ends = lines.flatMap((l) => [l.x.p1, l.x.p2])
+  const endAt = (p: Pt): Pt | null => ends.find((e) => Math.hypot(e.x - p.x, e.y - p.y) <= tolerance) ?? null
+  const touches = (p: Pt): boolean => lines.some((l) => on(l, p).d <= tolerance)
+  const from = endAt(a), to = endAt(b)
+  if (!(from && to) && (touches(a) || touches(b))) return { error: 'unclear' }
+  const p1 = from ?? a, p2 = to ?? b, length = Math.hypot(p2.x - p1.x, p2.y - p1.y)
+  if (length < 1) return { error: 'unclear' }
+  const margin = (tolerance * 1.5) / length, step = Math.max(margin / 4, 0.001)
+  for (let t = margin; t <= 1 - margin; t += step) if (touches({ x: p1.x + t * (p2.x - p1.x), y: p1.y + t * (p2.y - p1.y) })) return { error: 'unclear' }
+  return { ...none(), create: chainWalls([p1, p2], kind, cellDistance, newId) }
 }
 
 const shareLevel = (a: Wall, b: Wall): boolean => { const x = wallProps(a).levels, y = wallProps(b).levels; return !x.length || !y.length || x.some((l) => y.includes(l)) }
