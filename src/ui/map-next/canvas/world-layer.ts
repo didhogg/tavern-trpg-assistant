@@ -24,20 +24,29 @@ function paintShadow(ctx: CanvasRenderingContext2D, i: ViewItem, k: number, cx: 
   const lift = Math.min(1, i.lift! / 60), w = width * k, h = height * k, square = i.face?.shape === 'square', r = Math.min(w, h) / 2
   const hw = (i.face ? r : w / 2) * 0.88 * (1 + lift * 0.25), hh = (i.face ? r : h / 2) * 0.88 * (1 + lift * 0.25)
   const dx = Math.min(r * 0.6, 6 + lift * 14), dy = Math.min(r * 0.8, 8 + lift * 18), blur = 2 + lift * 5
+  const turn = ((turning.value?.key === i.key ? turning.value.rotation : (i.shape as { rotation: number }).rotation) * Math.PI) / 180
+  const cos = Math.cos(turn), sin = Math.sin(turn)
+  /** 转过向的矩形自己算四个角，不转画布（WebKit 在转过的画布上连着填几层只出一层）。 */
+  const rect = (x: number, y: number, a: number, b: number): void => {
+    for (const [n, [u, v]] of ([[-a, -b], [a, -b], [a, b], [-a, b]] as const).entries()) { const px = x + u * cos - v * sin, py = y + u * sin + v * cos; if (n) ctx.lineTo(px, py); else ctx.moveTo(px, py) }
+    ctx.closePath()
+  }
   ctx.save(); ctx.translate(cx, cy)
-  ctx.beginPath(); ctx.rect(-w * 4, -h * 4, w * 8, h * 8)
-  if (square) ctx.rect(-r, -r, r * 2, r * 2)
-  else if (i.face) { ctx.moveTo(r, 0); ctx.arc(0, 0, r, 0, Math.PI * 2) }
-  else ctx.rect(-w / 2, -h / 2, w, h)
-  ctx.clip('evenodd')
-  ctx.translate(dx, dy); ctx.fillStyle = '#000'
+  // 有框的挖掉自己的外形；无框的图不挖：透明处本来就该透出影子，挖了会露出一块方形缺口
+  if (i.face) {
+    ctx.beginPath(); ctx.rect(-w * 4, -h * 4, w * 8, h * 8)
+    if (square) rect(0, 0, r, r)
+    else { ctx.moveTo(r, 0); ctx.arc(0, 0, r, 0, Math.PI * 2) }
+    ctx.clip('evenodd')
+  }
+  ctx.fillStyle = '#000'
   const alpha = (0.45 - lift * 0.25) * (i.alpha ?? 1) / 4
   for (let n = 0; n < 4; n++) {
     const grow = blur * (n / 3 - 0.5)
     ctx.globalAlpha = alpha
     ctx.beginPath()
-    if (square) ctx.rect(-hw - grow, -hh - grow, (hw + grow) * 2, (hh + grow) * 2)
-    else ctx.ellipse(0, 0, Math.max(1, hw + grow), Math.max(1, hh + grow), 0, 0, Math.PI * 2)
+    if (square) rect(dx, dy, hw + grow, hh + grow)
+    else ctx.ellipse(dx, dy, Math.max(1, hw + grow), Math.max(1, hh + grow), turn, 0, Math.PI * 2)
     ctx.fill()
   }
   ctx.restore()
