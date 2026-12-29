@@ -27,15 +27,15 @@ export function lightRows(id: string, unit: string): DetailRow[] | null {
   })
   const flag = (key: string, label: string, on: boolean, write: (v: boolean) => void): DetailRow => ({ key, label, value: on ? '是' : '否', toggle: { on, set: write }, ...(ro ? { locked: RO_EDIT } : {}) })
   const menu = (key: string, label: string, value: string, items: ReadonlyArray<{ key: string; label: string }>, run: (k: string) => void): DetailRow => ({ key, label, value, ...(ro ? { locked: RO_EDIT } : { menu: { label: '换', items: [...items], run } }) })
-  const preset = tool.presets.find((p) => p.id === tool.presetOfSelected)
+  const preset = tool.presets.find((p) => p.id === tool.presetOfSelected), range = tool.rangeFacts(light)
   const color = typeof c.color === 'string' ? c.color : ''
   const anim = (c.animation ?? {}) as Doc, motion = [typeof anim.speed === 'number' ? `速度 ${anim.speed}` : '', typeof anim.intensity === 'number' ? `强度 ${anim.intensity}` : ''].filter(Boolean).join(' · ')
   const baked = map.level ? currentVersionOf(map.level as never)?.environment?.baked : undefined
   return [
     flag('on', '开着', light.hidden !== true, (v) => void set({ hidden: !v })),
     ...(tool.presets.length ? [menu('preset', '预设', preset?.label ?? '自定', tool.presets.map((p) => ({ key: p.id, label: p.label })), (k) => { const p = tool.presets.find((x) => x.id === k); if (p) void tool.usePreset(p) })] : []),
-    number('bright', '亮光', num(c.bright, 0), (v) => setConfig({ bright: v }), { unit, min: 0 }),
-    number('dim', '微光', num(c.dim, 0), (v) => setConfig({ dim: v }), { unit, min: 0 }),
+    number('bright', '亮光', num(c.bright, 0), async (v) => ((await tool.setRange(id, { bright: v })) ? undefined : '没改成'), { unit, min: 0 }),
+    { ...number('dim', '微光', num(c.dim, 0), async (v) => ((await tool.setRange(id, { dim: v })) ? undefined : '没改成'), { unit, min: 0 }), ...(range.fallback ? { note: `默认 ${range.fallback.bright} / ${range.fallback.dim}` } : {}), ...(range.changed && !ro ? { act: { label: '用回默认', icon: 'arrow-counter-clockwise', run: () => void tool.resetRange(id) } } : {}) },
     number('elevation', '高度', num(light.elevation, 0), (v) => set({ elevation: v }), { unit }),
     { key: 'color', label: '颜色', value: color || '白光', ...(ro ? { locked: RO_EDIT } : {
       start: color, save: (s: string) => (!s.trim() ? setConfig({ color: null }) : /^#[0-9a-f]{6}$/i.test(s.trim()) ? setConfig({ color: s.trim().toLowerCase() }) : '写成 #ff9a3c 这样'),

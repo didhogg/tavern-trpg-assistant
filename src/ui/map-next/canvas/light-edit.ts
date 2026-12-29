@@ -84,7 +84,7 @@ export function lightGestures(stage: Stage, hold: Hold, scale: () => number, inS
       let made = tool.make(at), dragged = false
       hold(e, true, 0, {
         move(q) { const d = Math.hypot(q.x - at.x, q.y - at.y); if (!dragged && d * scale() < 8) return; dragged = true; made = withReach(tool.make(at), d / tool.pxPerUnit); tool.preview = made },
-        end: (_q, _ev, commit) => { tool.preview = null; quiet(); if (commit) void place(made) },
+        end: (_q, _ev, commit) => { tool.preview = null; quiet(); if (commit) { if (dragged) tool.noteRange(made); void place(made) } },
       })
       return true
     }
@@ -120,7 +120,7 @@ export function lightGestures(stage: Stage, hold: Hold, scale: () => number, inS
         tool.preview = null; quiet()
         if (!commit) return
         if (tool.selectedId !== l._id) { tools.selectFeature(null); selectLight(l._id) }
-        if (next) void tool.write([next])
+        if (next) { const made = next; void tool.write([made]).then((ok) => { if (ok && (handle?.id === 'bright' || handle?.id === 'dim')) tool.noteRange(made) }) }
       },
     })
   }

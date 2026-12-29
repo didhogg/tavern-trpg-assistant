@@ -60,7 +60,7 @@ onBeforeUnmount(() => { gone = true; if (open.value) void commit(false) }) // Â°
       </span>
       <span v-else class="cr-val" v-bind="row.locked ? { role: 'button', tabindex: 0, title: row.locked, 'aria-expanded': told } : {}" data-testid="cell-value" @pointerdown="down = { x: $event.clientX, y: $event.clientY }" @click="tell" @keydown.enter.prevent.stop="tell()" @keydown.space.prevent.stop="tell()"><button v-if="row.go" class="ob-link" type="button" @click.stop="row.go()" @keydown.enter.stop @keydown.space.stop>{{ row.value }}</button><template v-for="(p, i) in row.parts ?? []" v-else-if="row.parts" :key="i"><template v-if="i">{{ row.sep ?? '„ÄÅ' }}</template><button v-if="p.go" class="ob-link" type="button" @click.stop="p.go()" @keydown.enter.stop @keydown.space.stop>{{ p.text }}</button><template v-else>{{ p.text }}</template></template><template v-else>{{ row.value }}</template><small v-if="row.unit"> {{ row.unit }}</small></span>
       <small v-if="row.note" class="cr-note">{{ row.note }}</small>
-      <button v-if="row.act" class="ob-link cr-act" type="button" :data-testid="`cell-act-${row.key}`" @click="row.act.run()">{{ row.act.label }}</button>
+      <button v-if="row.act" class="ob-link cr-act" type="button" :data-testid="`cell-act-${row.key}`" @click="row.act.run()"><Icon v-if="row.act.icon" :name="row.act.icon" :size="13" />{{ row.act.label }}</button>
       <small v-if="told && row.locked" class="cr-note" role="status" data-testid="cell-why">{{ row.locked }}</small>
       <small v-if="bad" class="ob-bad" role="alert">{{ bad }}</small>
       <MoreMenu v-if="row.menu" :label="row.menu.label" :text="row.menu.label" :items="row.menu.items" :testid="`cell-menu-${row.key}`" @select="(k) => { row.menu!.run(k); emit('edited') }" />

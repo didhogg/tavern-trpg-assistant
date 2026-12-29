@@ -9,7 +9,8 @@ import { gridOf } from '../../core/map/grid'
 import { docId } from '../../core/map/ids'
 import { sceneRectOf } from '../../core/map/scene-frame'
 import { newZone, withOutline, withZone, zoneOf, zoneOutline, type ZoneState } from '../../core/map/dark-zones'
-import { newLight, presetIdOf, withPreset, type LightDoc } from '../../core/map/light-edits'
+import { defaultRange, fromFeet, newLight, presetIdOf, rangeOf, sameRange, toFeet, withPreset, withRange, type LightDoc, type LightRange } from '../../core/map/light-edits'
+import { lightRange, rememberRange } from './local-prefs'
 import type { LightPreset } from '../../core/map/sight-types'
 import { systemExplore } from '../../rules/system-modules'
 
@@ -41,8 +42,37 @@ export const useLightTool = defineStore('light-tool', () => {
   }
   /** 改选中的那一盏。 */
   const change = (make: (l: LightDoc) => LightDoc): Promise<boolean> => (selected.value ? write([make(selected.value)]) : Promise.resolve(false))
-  const usePreset = (p: LightPreset): Promise<boolean> => change((l) => withPreset(l, p, units.value))
-  const make = (at: { x: number; y: number }): LightDoc => newLight(docId(), at, pen.value, units.value, { level: (map.current?.levels?.length ?? 0) > 1 ? map.level?._id ?? null : null, elevation: Number((map.level as unknown as { elevation?: { bottom?: number } } | null)?.elevation?.bottom) || 0 })
+  const usePreset = (p: LightPreset): Promise<boolean> => change((l) => withPreset(l, p, units.value, presets.value))
+  const make = (at: { x: number; y: number }): LightDoc => newLight(docId(), at, pen.value, units.value, { range: lightRange.last ?? defaultRange(pen.value), level: (map.current?.levels?.length ?? 0) > 1 ? map.level?._id ?? null : null, elevation: Number((map.level as unknown as { elevation?: { bottom?: number } } | null)?.elevation?.bottom) || 0 })
+  // ───── 范围（6C-1b §3b）：下栏、右栏、拖圈、拖出来都走这里。数按场景单位。 ─────
+  /** 这盏灯（不给 = 画笔下一盏）现在照多远、这一种默认多远；认不出种类的灯没有默认。 */
+  function rangeFacts(l: LightDoc | null): { bright: number; dim: number; fallback: LightRange | null; changed: boolean } {
+    const kind = l ? presets.value.find((p) => p.id === presetIdOf(l, presets.value, units.value)) ?? null : pen.value
+    const at = l ? rangeOf(l, units.value) : lightRange.last ?? defaultRange(pen.value)
+    const fallback = kind || !presets.value.length ? defaultRange(kind) : null, show = (n: number): number => fromFeet(n, units.value)
+    return { bright: show(at.bright), dim: show(at.dim), fallback: fallback && { bright: show(fallback.bright), dim: show(fallback.dim) }, changed: !!fallback && !sameRange(at, fallback) }
+  }
+  /** 用户改的范围：和默认一样 = 没改过（忘掉），不然记下来给下一盏。 */
+  function noteRange(l: LightDoc): void {
+    const facts = rangeFacts(l)
+    rememberRange(facts.fallback && !facts.changed ? null : rangeOf(l, units.value))
+  }
+  async function setRange(id: string | null, patch: { bright?: number; dim?: number }): Promise<boolean> {
+    const feet = { ...(patch.bright !== undefined ? { bright: toFeet(patch.bright, units.value) } : {}), ...(patch.dim !== undefined ? { dim: toFeet(patch.dim, units.value) } : {}) }
+    if (!id) { const at = { ...(lightRange.last ?? defaultRange(pen.value)), ...feet }; rememberRange(sameRange(at, defaultRange(pen.value)) ? null : at); return true }
+    const l = lights.value.find((x) => x._id === id)
+    if (!l) return false
+    const next = withRange(l, { ...rangeOf(l, units.value), ...feet }, units.value)
+    if (!await write([next])) return false
+    noteRange(next)
+    return true
+  }
+  /** 用回默认：回到这一种的默认，记着的范围忘掉。 */
+  async function resetRange(id: string | null): Promise<void> {
+    if (!id) { rememberRange(null); return }
+    const l = lights.value.find((x) => x._id === id), back = l ? rangeFacts(l).fallback : null
+    if (l && back && await write([withRange(l, { bright: toFeet(back.bright, units.value), dim: toFeet(back.dim, units.value) }, units.value)])) rememberRange(null)
+  }
   async function remove(): Promise<boolean> {
     const id = selectedId.value
     if (!id || !await write([], [id])) return false
@@ -84,5 +114,5 @@ export const useLightTool = defineStore('light-tool', () => {
     map.clearSelection()
     return true
   }
-  return { zonePen, regions, zoneDoc, selectedZone, zoneRing, zonePreview, reshapeZone, changeZone, addZone, removeZone, presets, penId, pen, units, pxPerUnit, preview, lights, selectedId, selected, presetOfSelected, change, write, usePreset, make, remove }
+  return { rangeFacts, noteRange, setRange, resetRange, zonePen, regions, zoneDoc, selectedZone, zoneRing, zonePreview, reshapeZone, changeZone, addZone, removeZone, presets, penId, pen, units, pxPerUnit, preview, lights, selectedId, selected, presetOfSelected, change, write, usePreset, make, remove }
 })

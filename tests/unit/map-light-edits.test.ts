@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { bench } from '../helpers/map-bench'
-import { animationOf, newLight, presetIdOf, whenOf, withAnimation, withPreset, withReach } from '../../src/core/map/light-edits'
+import { animationOf, newLight, presetIdOf, rangeOf, whenOf, withRange, withAnimation, withPreset, withReach } from '../../src/core/map/light-edits'
 import { systemExplore } from '../../src/rules/system-modules'
 import { toEngineScene } from '../../src/core/map/scene-lighting'
 import { newZone, withOutline, withZone, zoneOf, zoneOutline } from '../../src/core/map/dark-zones'
@@ -20,15 +20,31 @@ async function table() {
 }
 
 describe('预设和字段', () => {
-  it('换预设：半径、颜色、角度、动画换掉，位置、高度、别的字段原样', () => {
-    const next = withPreset(structuredClone(imported), preset('牛眼提灯'), 'ft')
-    expect(next).toMatchObject({ x: 300, y: 300, elevation: 10, rotation: 90, walls: false, vision: true, future: 'x', config: { bright: 60, dim: 120, angle: 53, color: '#ffd28a', coloration: 3, saturation: 0.2, attenuation: 0.7, animation: { speed: 7, intensity: 3 } } })
-    expect(presetIdOf(next, presets, 'ft')).toBe('dnd5e-bullseye-lantern')
-    expect(presetIdOf({ ...next, config: { ...next.config, dim: 100 } }, presets, 'ft')).toBeNull()
+  it('范围改过的换种类只换样子；位置、高度、别的字段原样；种类记下来，改范围也还是它', () => {
+    const next = withPreset(structuredClone(imported), preset('牛眼提灯'), 'ft', presets)
+    expect(next).toMatchObject({ x: 300, y: 300, elevation: 10, rotation: 90, walls: false, vision: true, future: 'x', config: { bright: 5, dim: 10, angle: 53, color: '#ffd28a', coloration: 3, saturation: 0.2, attenuation: 0.7, animation: { speed: 7, intensity: 3 } } })
+    expect((next.flags as any)['trpg-assistant']).toEqual({ kept: [1], preset: 'dnd5e-bullseye-lantern' }) // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(presetIdOf({ ...next, config: { ...(next.config as object), dim: 100, color: '#123456' } }, presets, 'ft')).toBe('dnd5e-bullseye-lantern')
   })
-  it('米制图按 5 尺 = 1.5 米；蜡烛亮度 0.9 读回来一样', () => {
-    const l = newLight('a', { x: 0, y: 0 }, preset('蜡烛'), 'm')
-    expect([(l.config as any).bright, (l.config as any).dim]).toEqual([1.5, 3]) // eslint-disable-line @typescript-eslint/no-explicit-any
+  it('没改过范围的跟着换成新种类的默认；改过的九种来回换逐字不变', () => {
+    const range = (l: any) => [l.config.bright, l.config.dim] // eslint-disable-line @typescript-eslint/no-explicit-any
+    let l: any = newLight('a', { x: 0, y: 0 }, preset('火把'), 'ft') // eslint-disable-line @typescript-eslint/no-explicit-any
+    for (const p of presets) { l = withPreset(l, p, 'ft', presets); expect(range(l)).toEqual([p.bright, p.dim]) }
+    l = withRange(l, { bright: 7, dim: 13 }, 'ft') as typeof l
+    for (const p of [...presets, ...presets].reverse()) { l = withPreset(l, p, 'ft', presets); expect(range(l)).toEqual([7, 13]) }
+  })
+  it('没记过种类的灯按样子认，范围也对得上的优先；认不出是自定', () => {
+    const torch = newLight('a', { x: 0, y: 0 }, preset('火把'), 'ft', { range: { bright: 20, dim: 40 } })
+    const bare = { ...torch, flags: {} }
+    expect(presetIdOf(bare, presets, 'ft')).toBe('dnd5e-torch')
+    expect(presetIdOf({ ...bare, config: { ...((bare as Record<string, unknown>).config as object), color: '#010203' } }, presets, 'ft')).toBeNull()
+  })
+  it('新灯照给的范围，没给照默认；米制图换算', () => {
+    const range = (l: any) => [l.config.bright, l.config.dim] // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(range(newLight('a', { x: 0, y: 0 }, preset('蜡烛'), 'ft', { range: { bright: 15, dim: 30 } }))).toEqual([15, 30])
+    expect(range(newLight('a', { x: 0, y: 0 }, preset('昼明术'), 'ft'))).toEqual([60, 120])
+    expect(range(newLight('a', { x: 0, y: 0 }, preset('蜡烛'), 'm', { range: { bright: 15, dim: 30 } }))).toEqual([4.5, 9])
+    expect(rangeOf({ config: { bright: 4.5, dim: 9 } }, 'm')).toEqual({ bright: 15, dim: 30 })
   })
   it('阴燃：官方字段写火焰，标记里记真身；换回别的就删标记', () => {
     const s = withAnimation(structuredClone(imported), 'smoulder') as any // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -43,10 +59,34 @@ describe('预设和字段', () => {
   })
 })
 
+describe('记住上次的范围', () => {
+  it('改过的下一盏照它放，换画笔种类也不变；改回默认或用回默认就忘掉；撤销', async () => {
+    const t = await table(), { useLightTool } = await import('../../src/ui/map-next/light-tool'), { useAppStore } = await import('../../src/stores/app'), { lightRange } = await import('../../src/ui/map-next/local-prefs')
+    lightRange.last = null
+    ;(useAppStore().svc() as any).rules = { get: () => ({ family: 'dnd5e' }) } // eslint-disable-line @typescript-eslint/no-explicit-any
+    const tool = useLightTool(), only = () => tool.lights[0]!, range = (l: any) => [l.config.bright, l.config.dim] // eslint-disable-line @typescript-eslint/no-explicit-any
+    tool.penId = 'dnd5e-torch'
+    await tool.write([withPreset(only(), preset('火把'), 'ft', presets)])
+    expect([lightRange.last, tool.rangeFacts(only()).changed]).toEqual([null, true])
+    await tool.setRange(only()._id, { bright: 30, dim: 60 })
+    expect([lightRange.last, range(tool.make({ x: 1, y: 1 }))]).toEqual([{ bright: 30, dim: 60 }, [30, 60]])
+    tool.penId = 'dnd5e-candle'
+    expect([range(tool.make({ x: 1, y: 1 })), tool.rangeFacts(null)]).toEqual([[30, 60], { bright: 30, dim: 60, fallback: { bright: 5, dim: 10 }, changed: true }])
+    await tool.resetRange(only()._id)
+    expect([range(only()), lightRange.last, range(tool.make({ x: 1, y: 1 }))]).toEqual([[20, 40], null, [5, 10]])
+    await t.b.map.undoDraw()
+    expect(range(only())).toEqual([30, 60])
+    await tool.setRange(null, { dim: 25 })
+    expect(lightRange.last).toEqual({ bright: 5, dim: 25 })
+    await tool.setRange(null, { dim: 10 })
+    expect(lightRange.last).toBeNull()
+  })
+})
+
 describe('写进场景', () => {
   it('放、改、删各一步撤销；画布坐标换成存档坐标；导入的灯没动过', async () => {
     const t = await table(), before = JSON.stringify(t.lights())
-    const made = newLight('newlampaaaaaaaaa', { x: 400, y: 200 }, preset('火把'), 'ft')
+    const made = newLight('newlampaaaaaaaaa', { x: 400, y: 200 }, preset('火把'), 'ft', { range: { bright: 20, dim: 40 } })
     await t.b.map.applySceneBatch('lights', { put: [made], remove: [] }, { canvas: true })
     expect(t.facts().lights.find((l) => l.id === made._id)).toMatchObject({ x: 400, y: 200 })
     expect(toEngineScene(t.facts()).lights.find((l) => l.key === 'light:newlampaaaaaaaaa')).toMatchObject({ dim: 800, bright: 400, animation: 'torch' })

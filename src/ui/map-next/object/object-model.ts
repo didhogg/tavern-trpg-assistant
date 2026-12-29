@@ -67,7 +67,7 @@ export interface DetailRow {
   /** ‹ 第 1 处，共 3 ›。 */
   step?: { text: string; move: (d: number) => void }
   /** 后面跟着的小按钮、菜单。 */
-  act?: { label: string; run: () => void }; menu?: { label: string; items: MenuItem[]; run: (key: string) => void }
+  act?: { label: string; icon?: string; run: () => void }; menu?: { label: string; items: MenuItem[]; run: (key: string) => void }
   /** 空着的，平时收在最下面一行里。 */
   blank?: boolean
 }

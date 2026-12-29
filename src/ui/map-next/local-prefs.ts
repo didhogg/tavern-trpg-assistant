@@ -43,6 +43,13 @@ export const lightPrefs = reactive<{ on: boolean; /** 图里已经画好光影�
   quality: isObj(savedLight) && (savedLight.quality === 'saver' || savedLight.quality === 'high') ? savedLight.quality : 'balanced',
 })
 watch(lightPrefs, () => write(LIGHT_KEY, { on: lightPrefs.on, baked: lightPrefs.baked, quality: lightPrefs.quality }), { deep: true })
+/** 上次给灯设的范围（尺）：下一盏照它放。坏数据当没有。 */
+const RANGE_KEY = 'trpg-assistant:map-light-range-v1'
+const savedRange = read(RANGE_KEY)
+const reach = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 100_000
+export const lightRange = reactive<{ last: { bright: number; dim: number } | null }>({ last: isObj(savedRange) && reach(savedRange.bright) && reach(savedRange.dim) ? { bright: savedRange.bright, dim: savedRange.dim } : null })
+/** null = 忘掉。 */
+export function rememberRange(range: { bright: number; dim: number } | null): void { lightRange.last = range; write(RANGE_KEY, range) }
 /** 这次打开里的状况，不存：这台设备画不出（一直灰着）；这一张图画不出（换图再试）；撑不住时临时降到的画质。 */
 export const lightState = reactive<{ unsupported: boolean; failed: string; lowered: LightQuality | null; scene: string }>({ unsupported: false, failed: '', lowered: null, scene: '' })
 /** 现在看的是哪张图：换了图，上一张的降档和「画不出」作废。画布换图时整个重建，所以记在这里认。 */
