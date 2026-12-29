@@ -9,6 +9,7 @@ import { named } from './view'
 import { activitiesShowOwnOne } from './use-button-text'
 import { activityColumns, activityIcon, activitySubline, activityVerb, damageLabelsOf, hitText, saveAbilityText, type ActivityRowData } from './activity-row'
 import { quickRollActivity } from '../workflow/entry'
+import DetailBlock from './DetailBlock.vue'
 
 const props = withDefaults(defineProps<{
   itemId: string
@@ -21,13 +22,21 @@ const props = withDefaults(defineProps<{
   foldZeroDice?: boolean
   /** 朗读名带不带物品名（展开区带、物品卡动作页签只带动作名）。 */
   prefixName?: boolean
+  /** 展开区能折叠（记在本机）；物品卡的动作页签不给折叠。 */
+  collapsible?: boolean
   useTestid?: string
-}>(), { itemType: '', canUse: true, readonly: false, foldZeroDice: false, prefixName: true, useTestid: 'ps-act-detail-use' })
+}>(), { itemType: '', canUse: true, readonly: false, foldZeroDice: false, prefixName: true, collapsible: true, useTestid: 'ps-act-detail-use' })
 const emit = defineEmits<{ use: [action: ActivityRowData] }>()
 const person = usePersonStore()
 const ro = computed(() => props.readonly || person.readOnly)
 const cols = computed(() => activityColumns(props.actions))
 const ownOne = computed(() => activitiesShowOwnOne(props.actions as never))
+const gridCols = computed(() => {
+  if (cols.value.hitSave && cols.value.damage) return 'minmax(0, 1fr) 4.8rem 7rem auto'
+  if (cols.value.hitSave) return 'minmax(0, 1fr) 4.8rem auto'
+  if (cols.value.damage) return 'minmax(0, 1fr) 7rem auto'
+  return 'minmax(0, 1fr) auto'
+})
 
 function nameOfAbility(key: string): string {
   return named(person.glossary, 'abilities', key)
@@ -59,14 +68,15 @@ function onUse(a: ActivityRowData): void {
 </script>
 
 <template>
-  <div class="ar" data-testid="activity-rows" :data-hit="cols.hitSave ? '1' : undefined" :data-dmg="cols.damage ? '1' : undefined">
-    <div class="ar-grid">
-    <div class="ar-head">
-      <div class="ar-title"><b>动作</b><small>{{ actions.length }}</small></div>
+  <DetailBlock
+    class="ar" kind="actions" title="动作" :count="actions.length" :collapsible="collapsible" :grid-cols="gridCols"
+    data-testid="activity-rows" :data-hit="cols.hitSave ? '1' : undefined" :data-dmg="cols.damage ? '1' : undefined"
+  >
+    <template #columns>
       <span v-if="cols.hitSave" class="ar-col ar-col-hit">命中/豁免</span>
       <span v-if="cols.damage" class="ar-col ar-col-dmg">伤害</span>
-      <span class="ar-head-ops"><slot name="head-actions" /></span>
-    </div>
+    </template>
+    <template #head-actions><slot name="head-actions" /></template>
     <ul class="ar-rows">
       <li v-for="(a, i) in actions" :key="a.id ?? i" class="ar-row" :data-hidden="a.hidden || undefined" :data-act="a.id" data-testid="activity-row">
         <div class="ar-name">
@@ -109,6 +119,5 @@ function onUse(a: ActivityRowData): void {
         </div>
       </li>
     </ul>
-    </div>
-  </div>
+  </DetailBlock>
 </template>

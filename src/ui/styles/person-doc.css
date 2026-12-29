@@ -354,18 +354,34 @@
 .ps-uses .ps-num-in { width: 2.3em; text-align: right; }
 .ps-uses small { white-space: nowrap; }
 .ps-uses-sub { color: var(--text3); font-size: 10px; white-space: nowrap; }
-/* 展开区动作栏（§7.5）：一个框（和分组同色），表头条同分组标题，行最低 44px、行间一条细线、悬停浅底；
-   命中/豁免、伤害是带边小按钮，[用]/[施] 有底色，[调整动作] 最轻。窄容器里先把命中/豁免和伤害换到名字下一行，按钮留在右边。 */
-.dt-detail .ar { margin-top: var(--sp-2); }
-.ar { container-type: inline-size; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); overflow: hidden; }
-.ar-head { display: grid; align-items: center; min-height: 32px; padding: 0 var(--sp-2); background: var(--bg-side); color: var(--text3); font-size: var(--fs-xs); }
-.ar-title { display: flex; align-items: center; gap: var(--sp-1); color: var(--text); font-size: var(--fs-sm); }
-.ar-title b { font-weight: var(--fw-semibold); }
-.ar-title small { color: var(--text3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+/* 展开区共用壳（返修 §2）：动作和说明都套 .db —— 一个框、一条标题栏、同一套折叠 */
+.db { min-width: 0; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); overflow: hidden; font-size: var(--fs-sm); line-height: var(--lh-body); }
+.db-layout { min-width: 0; }
+.db--grid .db-layout { display: grid; grid-template-columns: var(--db-cols); column-gap: var(--sp-2); }
+.db-head { display: flex; align-items: center; gap: var(--sp-1); min-height: 32px; padding: 0 var(--sp-2); background: var(--bg-side); color: var(--text3); font-size: var(--fs-xs); }
+.db--grid .db-layout > .db-head { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; column-gap: var(--sp-2); }
+.db:not([data-collapsed]) .db-head { border-bottom: var(--border) solid var(--line); }
+.db-toggle { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 32px; padding: 0; border: 0; border-radius: var(--r-xs); background: none; color: var(--text); font: inherit; cursor: pointer; }
+.db-toggle:hover { color: var(--primary-text); }
+.db-toggle svg { flex: none; color: var(--text3); transform: rotate(90deg); transition: transform var(--dur-fast) var(--ease-std); }
+.db[data-collapsed] .db-toggle svg { transform: none; }
+.db-toggle b, .db-title b { font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.db-toggle small, .db-title small { color: var(--text3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.db-title { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--text); }
+.db-head-actions { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; }
+.db--grid .db-toggle, .db--grid .db-title { grid-column: 1; justify-self: start; }
+.db--grid .db-head-actions { grid-column: -2 / -1; justify-self: end; margin-left: 0; }
+.db-head-actions .trpg-btn--quiet { padding-right: 0; } /* 没有底色的按钮：让字的右边和下面 [用] 的右边对齐 */
+.db-body { min-width: 0; }
+.db--grid .db-layout > .db-body { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+@media (pointer: coarse) { .db-toggle { min-height: var(--hit-touch); } }
+
+/* 动作行（§7.5）：和分组表同一套行；表头与每行共用同一个 grid 列宽（subgrid） */
+.ar { container-type: inline-size; }
 .ar-col { text-align: center; }
-.ar-head-ops { justify-self: end; display: flex; align-items: center; justify-content: flex-end; }
-.ar-rows { list-style: none; margin: 0; padding: 0; }
-.ar-row { display: grid; align-items: center; column-gap: var(--sp-2); min-height: 44px; padding: 4px var(--sp-2); border-top: var(--border) solid var(--line); }
+.ar-rows { list-style: none; margin: 0; padding: 0; grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+.ar-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: var(--sp-2); min-height: 44px; padding: 4px var(--sp-2); }
+.ar-row + .ar-row { border-top: var(--border) solid var(--line); }
 .ar-row:hover { background: var(--bg-hover); }
 .ar-name { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .ar .ar-icon { display: inline-grid; } /* 窄表里行首图标会收起，动作栏的图标留着：命中和伤害要和名字对齐 */
@@ -379,23 +395,18 @@
 .ar-cell { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .ar-ops { justify-self: end; display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .ar .ps-formula { max-width: 100%; }
-/* 表头和每一行共用同一组列（subgrid），[用] 有宽有窄也上下对齐 */
-.ar-grid { display: grid; column-gap: var(--sp-2); grid-template-columns: minmax(0, 1fr) auto; }
-.ar[data-hit="1"][data-dmg="1"] .ar-grid { grid-template-columns: minmax(0, 1fr) 4.8rem 7rem auto; }
-.ar[data-hit="1"]:not([data-dmg="1"]) .ar-grid { grid-template-columns: minmax(0, 1fr) 4.8rem auto; }
-.ar[data-dmg="1"]:not([data-hit="1"]) .ar-grid { grid-template-columns: minmax(0, 1fr) 7rem auto; }
-.ar-head, .ar-rows, .ar-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-.ar-name, .ar-title { grid-column: 1; } .ar-ops, .ar-head-ops { grid-column: -2 / -1; }
+.ar-name { grid-column: 1; } .ar-ops { grid-column: -2 / -1; }
 .ar-hit, .ar-col-hit { grid-column: 2; }
 .ar-dmg, .ar-col-dmg { grid-column: 2; }
 .ar[data-hit="1"] .ar-dmg, .ar[data-hit="1"] .ar-col-dmg { grid-column: 3; }
-.ar-head > *, .ar-row > * { grid-row: 1; }
+.db--grid .db-layout > .db-head > *, .ar-row > * { grid-row: 1; }
 /* 窄：命中 / 豁免和伤害并排放到名字下一行，和名字左边对齐，按钮留在右边 */
 @container (max-width: 520px) {
+  .db--grid .db-layout { display: block; }
+  .db--grid .db-layout > .db-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-2); }
+  .db--grid .db-layout > .db-body { display: block; }
   .ar-col { display: none; }
-  .ar .ar-grid { display: block; }
   .ar .ar-rows { display: block; }
-  .ar .ar-head { grid-template-columns: minmax(0, 1fr) auto; }
   .ar .ar-row { grid-template-columns: 26px auto auto minmax(0, 1fr) auto; row-gap: 4px; }
   .ar .ar-name { grid-column: 1 / 5; }
   .ar .ar-ops { grid-column: 5; grid-row: 1 / 3; }
@@ -403,7 +414,13 @@
   .ar .ar-hit { grid-column: 2; flex-direction: row; align-items: center; }
   .ar .ar-dmg, .ar[data-hit="1"] .ar-dmg { grid-column: 3; }
   .ar .ar-cell > .ps-dim { display: none; }
+  .ar .ar-row:not(:has(.ar-hit > *)) .ar-hit { display: none; }
+  .ar .ar-row:not(:has(.ar-hit > *)) .ar-dmg { grid-column: 2 / 4; } /* 没有命中和豁免：伤害靠到最左 */
 }
-.dt-detail .dt-desc-title { display: block; margin: var(--sp-4) 0 var(--sp-1); color: var(--text2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
-.dt-detail-text { max-width: 42em; }
+/* 展开区里的说明（§2）：上下两块之间留 --sp-3；说明左右 --sp-2，资料原文的库页内边距归零，不影响资料库自己的页面 */
+.dt-detail .db + .db { margin-top: var(--sp-3); }
+.dt-detail .db[data-kind="desc"] > .db-layout > .db-body { padding: 0 var(--sp-2); }
+.dt-detail .db[data-kind="desc"] .dt-detail-text { min-width: 0; max-width: none; }
+.dt-detail .db[data-kind="desc"] .lib-dbody { padding: var(--sp-2) 0; max-width: 100%; min-width: 0; }
+.dt-detail .db[data-kind="desc"] .dt-desc, .dt-detail .db[data-kind="desc"] .dt-detail-text > .ps-drawer-note { padding: var(--sp-2) 0; }
 .ic .ar { margin-top: var(--sp-2); }

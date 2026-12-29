@@ -129,7 +129,7 @@ const plain = (v: unknown): string => String(v ?? '')
       </div>
       <ActivityRows
         v-if="rows.length" :item-id="itemId" :item-name="itemName" :item-type="item?.type" :actions="rows as never"
-        :readonly="ro" :prefix-name="false" use-testid="ia-use" @use="(a) => useAct(a.id!)">
+        :readonly="ro" :prefix-name="false" :collapsible="false" use-testid="ia-use" @use="(a) => useAct(a.id!)">
         <template #name="{ action }">
           <button class="ic-act-name ia-open" type="button" :aria-label="`编辑动作${plain(action.name)}`" :disabled="ro" data-testid="ia-open" @click="go('edit', action.id!)"><b>{{ action.name }}</b></button>
         </template>
