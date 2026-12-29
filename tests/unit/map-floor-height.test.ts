@@ -12,7 +12,7 @@ async function table() {
   b.load({ scenes: [{ _id: A, name: A, width: 1000, height: 800, padding: 0, grid: { type: 1, size: 100, distance: 5, units: 'ft' }, levels: [{ _id: L1, name: '一层', elevation: { bottom: 0, top: 10 } }, { _id: L2, name: '二层', elevation: { bottom: 10, top: 20 } }],
     tokens: [{ _id: 't1', level: L1, elevation: 0 }, { _id: 't2', level: L2, elevation: 15 }],
     lights: [{ _id: 'l2', levels: [L2], elevation: 12, config: {} }, { _id: 'both', elevation: 3, config: {} }],
-    walls: [wall('w2', [L2], band(10, 15)), wall('plain', [L2]), wall('all', [], band(0, 5))] }], layers: [], folders: [], journal: [], sources: [], positions: [], groups: [], noteLinks: [], relLinks: [] })
+    walls: [wall('w2', [L2], band(10, 15)), wall('plain', [L2]), wall('all', [], band(0, 5))] }], layers: [], folders: [], journal: [], sources: [], positions: [{ who: 'party', scene: A, level: L2, point: { x: 1, y: 1 }, folded: [{ _id: 'f1', level: L2, elevation: 5 }] }], groups: [], noteLinks: [], relLinks: [] })
   b.map.open(A)
   return { b, scene: (): any => (b.raw() as any).scenes[0] }
 }
@@ -28,6 +28,11 @@ describe('改楼层高度', () => {
     expect(t.scene()).toEqual(JSON.parse(before))
     await t.b.map.redoDraw()
     expect(heights(t.scene())[0]).toEqual([0, 25])
+  })
+  it('收在队伍标记里的人记的是离地高度：改底高不动它，不会平移两次', async () => {
+    const t = await table()
+    await t.b.map.setFloorHeight(A, L2, { bottom: 20, top: 30 })
+    expect((t.b.raw() as any).positions[0].folded[0].elevation).toBe(5)
   })
   it('只改顶：别的都不动；底高过顶不让', async () => {
     const t = await table(), was = JSON.stringify(heights(t.scene()))
