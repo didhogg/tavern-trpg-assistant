@@ -83,7 +83,6 @@ function onUseRow(row: DocRow, activityId?: string): void {
   <div class="ps-spells" data-testid="ps-spells">
     <div v-if="casting.length" class="ps-casting">
       <div v-for="c in casting" :key="c.label" class="ps-card ps-casting-card" :data-compact="!isOpen(c) || undefined" data-testid="ps-casting">
-        <button class="ps-pen" type="button" aria-label="改施法" :disabled="ro" @click="openFields('施法', { path: 'system.attributes.spellcasting' })"><Icon name="pencil-simple" :size="14" /></button>
         <button v-if="multi" class="ps-casting-toggle" type="button" :aria-expanded="isOpen(c)" :aria-label="`${isOpen(c) ? '收起' : '展开'}${c.label}`" data-testid="ps-casting-toggle" @click="toggleCard(c)"><Icon :name="isOpen(c) ? 'caret-down' : 'caret-right'" :size="13" />{{ c.label }}</button>
         <b v-else class="ps-casting-title">{{ c.label }}</b>
         <span v-if="!isOpen(c)" class="ps-casting-sum" data-testid="ps-casting-sum">{{ c.abilityName }} {{ signed(c.mod) }} · 攻击 {{ signed(c.attack) }} · DC {{ c.save }}<template v-if="c.prepared"> · 已准备 {{ c.prepared }}</template></span>

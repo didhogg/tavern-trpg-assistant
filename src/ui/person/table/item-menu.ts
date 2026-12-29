@@ -76,7 +76,8 @@ export function useItemMenu() {
     if (!npc && r.type !== 'facility') out.push({ key: 'actionList', label: inActions(r) ? '从行动页拿掉' : '显示到行动页', disabled: ro })
     out.push({ key: 'section', label: '移到自定义分组…', disabled: ro })
     if (opts.tab) out.push({ key: `pin:${opts.tab}`, label: pinsOf(person.sheet!, opts.tab).includes(r.id) ? '取消置顶' : '置顶', disabled: ro })
-    out.push({ key: 'remove', label: '删除', danger: true, disabled: ro })
+    // 附带法术跟着来源物品走（§6）：菜单里去掉删除，其他项照旧、⋯ 不变灰
+    if (!(r.type === 'spell' && s.linkedActivity)) out.push({ key: 'remove', label: '删除', danger: true, disabled: ro })
     const off = MENU_OFF[r.type] ?? []
     return out.filter((e) => !off.includes(e.key))
   }

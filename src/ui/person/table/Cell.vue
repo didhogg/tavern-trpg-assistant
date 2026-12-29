@@ -7,6 +7,7 @@ import { usePersonStore } from '../../../stores/person'
 import { coinName, named, signed } from '../view'
 import { useItemWrites } from '../bag-actions'
 import NumIn from './NumIn.vue'
+import PoolPips from '../PoolPips.vue'
 import { filterZeroDiceDamages } from '../actions-groups'
 import { isUnidentified } from './bag-rules'
 import type { ColKey, Domain } from './spec'
@@ -65,11 +66,24 @@ const components = computed(() => {
   return (Array.isArray(comp?.all) ? comp.all : []).map((x: any) => ({ abbr: String(x.abbr ?? ''), special: !!x.tag }))
 })
 const school = computed(() => sys.value.school ? named(g.value, 'spellSchools', sys.value.school) : '')
+/** 附带法术行里自己那行次数（§6）：写到来源物品这条动作的 uses.spent，提示“隐形术 剩余次数 0”。 */
+function setLinkedUses(v: number): void {
+  const linked = c.value.linked
+  if (!linked?.uses) return
+  const max = Number(linked.uses.max ?? 0)
+  void person.edit(`${props.row.name} 剩余次数 ${v}`, [{ kind: 'item', itemId: String(linked.itemId), path: `system.activities.${linked.activityId}.uses.spent`, value: Math.max(0, max - v) }])
+}
 </script>
 
 <template>
   <template v-if="col === 'uses' || col === 'charges'">
     <span v-if="conceal" class="ps-dim">?</span>
+    <template v-else-if="c.linked">
+      <PoolPips
+        v-if="c.linked.uses" :value="Number(c.linked.uses.value ?? 0)" :max="Number(c.linked.uses.max ?? 0)"
+        :name="row.name" :limit="3" :readonly="ro" @set="setLinkedUses" />
+      <span v-else-if="!blankEmpty" class="ps-dim">—</span>
+    </template>
     <span v-else-if="uses && 'recharge' in uses" class="ps-recharge" :data-cooldown="uses.cooldown || undefined" :title="uses.cooldown ? '在充能中（掷充能骰在后续版本）' : '已充能'">{{ uses.recharge || '充能' }}</span>
     <span v-else-if="uses && 'max' in uses" class="ps-uses"><NumIn :value="uses.value" :max="uses.max" :label="`${row.name}剩余次数`" :disabled="ro" @set="(v) => w.uses(row.name, row.id, v, (uses as { max: number }).max)" /><small>/ {{ uses.max }}</small></span>
     <span v-else-if="!blankEmpty" class="ps-dim">—</span>

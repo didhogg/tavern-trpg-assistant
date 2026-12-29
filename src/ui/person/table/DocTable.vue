@@ -23,6 +23,9 @@ import { containerCoinRows } from './bag-container'
 import { useItemMenu } from './item-menu'
 import { hasCard, kindPhrase } from '../item-card-spec'
 import UseButton from '../UseButton.vue'
+import PoolPips from '../PoolPips.vue'
+import SourceName from '../SourceName.vue'
+import { useItemWrites } from '../bag-actions'
 import { activitiesShowOwnOne, itemRowUseState, useButtonParts } from '../use-button-text'
 
 const props = withDefaults(defineProps<{
@@ -56,6 +59,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; pickIds: [ids: string[]]; renameSection: [name: string]; removeSection: [name: string]; quickRoll: [row: DocRow, kind: 'hit' | 'save' | 'damage']; use: [row: DocRow, activityId?: string]; put: [row: DocRow]; deposit: [row: DocRow]; withdraw: [row: DocRow] }>()
 const person = usePersonStore()
 const menu = useItemMenu()
+const writes = useItemWrites()
 const ro = computed(() => person.readOnly)
 
 /** 左右滑：边上有没有被藏起来的列（给固定列加一道阴影当提示）。 */
@@ -100,6 +104,12 @@ watch(() => props.groups.filter((g) => g.columnsFromTree).map((g) => g.rows[0]!.
   fold.value = { ...fold.value, boxes: new Set([...fold.value.boxes, ...fresh]) }
 }, { immediate: true })
 const toggleGroup = (key: string): void => { fold.value = toggleFold(fold.value, 'groups', key) }
+/** 法术页组头圆点：写来源物品的.system.uses.spent（一条撤销，提示“火焰法杖 剩余次数 2”）。 */
+function setSourceUses(grp: DocGroup, next: number): void {
+  const src = grp.source
+  if (!src?.uses) return
+  void writes.uses(src.name, src.itemId, next, src.uses.max)
+}
 const toggleBox = (key: string): void => { fold.value = toggleFold(fold.value, 'boxes', key) }
 const toggleSub = (key: string): void => { fold.value = toggleFold(fold.value, 'subs', key) }
 const toggle = (set: Set<string>, key: string): Set<string> => { const n = new Set(set); if (n.has(key)) n.delete(key); else n.add(key); return n }
@@ -376,10 +386,19 @@ function concealedDescription(r: DocRow): string {
     <div ref="scroller" class="dt-frame" role="region" aria-label="表格，列多放不下时可以左右滑动" tabindex="0" :data-more-left="edge.left || undefined" :data-more-right="edge.right || undefined" @scroll.passive="measure">
     <div class="dt-sheet" :style="sheetStyle">
     <section v-for="grp in view" :key="grp.key" class="dt-grp" :data-collapsed="isGroupFolded(fold, grp.key) || undefined" :data-testid="`${testid}-${grp.key}`">
-      <header class="dt-head" :style="gridStyle(grp)">
+      <header class="dt-head" :data-source="grp.source ? '1' : undefined" :style="gridStyle(grp)">
         <div class="dt-who dt-who--head">
         <GroupCheck v-if="selecting" class="dt-pick dt-pick--head" :selected="grp.rows.filter((r) => selected.has(r.id)).length" :total="grp.rows.length" :label="grp.label" data-testid="ps-group-pick" @change="emit('pickGroup', grp)" />
-        <button class="dt-fold" type="button" :aria-expanded="!isGroupFolded(fold, grp.key)" :aria-label="`${isGroupFolded(fold, grp.key) ? '展开' : '收起'}${grp.label}`" @click="toggleGroup(grp.key)">
+        <template v-if="grp.source">
+          <button class="dt-fold dt-fold--count" type="button" :aria-expanded="!isGroupFolded(fold, grp.key)" :aria-label="`${isGroupFolded(fold, grp.key) ? '展开' : '收起'}${grp.label}`" @click="toggleGroup(grp.key)">
+            <Icon name="caret-right" :size="12" /><small>{{ grp.rows.length }}</small>
+          </button>
+          <SourceName :source="grp.source" />
+          <PoolPips
+            v-if="grp.source.uses" class="dt-source-pips" :value="grp.source.uses.value" :max="grp.source.uses.max"
+            :name="grp.source.name" :limit="10" :readonly="ro" @set="(v: number) => setSourceUses(grp, v)" />
+        </template>
+        <button v-else class="dt-fold" type="button" :aria-expanded="!isGroupFolded(fold, grp.key)" :aria-label="`${isGroupFolded(fold, grp.key) ? '展开' : '收起'}${grp.label}`" @click="toggleGroup(grp.key)">
           <Icon name="caret-right" :size="12" /><b>{{ grp.label }}</b><small>{{ grp.rows.length }}</small>
         </button>
         <MoreMenu v-if="grp.custom" :label="`分组「${grp.label}」`" :items="[{ key: 'rename', label: '改名', disabled: ro }, { key: 'remove', label: '删除分组（里面的东西放回默认分组）', danger: true, disabled: ro }]" @select="(k: string) => (k === 'rename' ? emit('renameSection', grp.label) : emit('removeSection', grp.label))" />

@@ -21,7 +21,9 @@ export interface DocGroup { key: string; label: string; type: string | null; slo
   /** 背包：这一组算好的栏与「混着几类」（useTable 在搜索 / 筛选前挂上）。 */
   columns?: import('./spec').ColKey[]; mixed?: boolean; columnsFromTree?: boolean
   /** 背包按类型、开着「显示细分类」：大类里嵌的一层细分类（容器不加这一层）。 */
-  subgroups?: DocSubGroup[] }
+  subgroups?: DocSubGroup[]
+  /** 法术页按物品分组（§6）：来源物品与共用的次数池；uses 只在组里有 shared 的法术时给。 */
+  source?: { itemId: string; name: string; type: string; uses: { value: number; max: number } | null } }
 export interface ListControls { label: string; sorting: Array<{ key: string; label: string }>; grouping: Array<{ key: string; label: string }>; filters: Array<{ key: string; label: string }> }
 
 const list = <T>(v: unknown): T[] => Array.isArray(v) ? v as T[] : v && typeof v === 'object' ? Object.values(v) as T[] : []

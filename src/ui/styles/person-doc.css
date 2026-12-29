@@ -338,3 +338,11 @@
 .ps-roll-chip:hover { border-color: var(--primary); color: var(--primary-text); background: var(--bg-hover); }
 .ps-roll-chip.ps-stack { display: inline-flex; flex-direction: column; align-items: center; padding: 1px var(--sp-2); line-height: 1.05; }
 .ps-roll-chip.ps-formula { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 法术页按物品分组的组头（§6）：箭头和数量一个按钮、名字一个按钮，名字后面是共用次数圆点；窄屏换行不挤名字 */
+.dt-head[data-source] .dt-who--head { flex-wrap: wrap; row-gap: 2px; }
+.dt-fold--count { gap: 4px; padding-inline: var(--sp-1); }
+.dt-source-anchor { display: inline-flex; min-width: 0; }
+.dt-source-name { padding: 0 var(--sp-1); font-weight: var(--fw-semibold); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ps-source-open { padding: 0; border: 0; background: none; color: var(--primary-text); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.dt-source-pips { flex-wrap: wrap; }
+@media (pointer: coarse) { .dt-source-name { min-height: var(--hit-touch); } }
