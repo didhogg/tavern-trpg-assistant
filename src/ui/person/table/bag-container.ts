@@ -2,6 +2,7 @@
 // 拖动、⋯ 菜单里的“放到哪个容器”、容器里的 [＋ 放入现有物品] 都用这一份纯函数。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方物品数据没有类型声明 */
 import type { SheetEdit } from '../../../rules/kernel/frame/commands-sheet'
+import type { CurrencyStart } from '../currency-start'
 
 export interface ContainerItemLike { id?: unknown; type?: unknown; name?: unknown; system?: any }
 
@@ -108,3 +109,16 @@ export async function putInto(
   const what = one ? `把「${names![list[0]!]}」` : `把 ${list.length} 件`
   return person.edit(`${what}放进「${containerName}」`, edits)
 }
+
+/** 容器行展开后的钱币条：只列真有钱的币种（不换算，不算钱）。 */
+export function containerCoinRows(item: any, keys: string[]): Array<{ key: string; value: number }> {
+  const cur = item?.system?.currency ?? {}
+  return keys.flatMap((key) => {
+    const n = Number(cur[key] ?? 0)
+    return Number.isFinite(n) && n > 0 ? [{ key, value: n }] : []
+  })
+}
+
+/** [存入]：随身 → 这个容器；[取出]：这个容器 → 随身。都开第 3 批的转账页。 */
+export const depositStart = (actorId: string, containerId: string): CurrencyStart => ({ tab: 'transfer', from: { actorId, containerId: null }, to: [{ actorId, containerId }] })
+export const withdrawStart = (actorId: string, containerId: string): CurrencyStart => ({ tab: 'transfer', from: { actorId, containerId }, to: [{ actorId, containerId: null }] })

@@ -14,7 +14,9 @@ import CoinFields, { parseCoinFields } from './CoinFields.vue'
 import CoinTransfer from './CoinTransfer.vue'
 import PickPursesPage, { pickPurse } from './PickPursesPage.vue'
 import { coinName } from './view'
+import type { CurrencyStart } from './currency-start'
 
+const props = defineProps<{ start?: CurrencyStart }>()
 const person = usePersonStore(), modal = useModalStore(), campaign = useCampaignStore()
 const pick = usePickStore()
 const actorId = person.id, context = campaign.contextVersion
@@ -23,9 +25,9 @@ const keys = computed(() => info.value?.keys ?? [])
 const info = shallowRef<CoinPurses | null>(null), preview = shallowRef<CoinPreview | null>(null)
 const reading = ref(true), calculating = ref(false), saving = ref(false)
 const readError = ref(''), previewError = ref(''), saveError = ref('')
-const tab = ref('cash'), cash = ref<'add' | 'spend'>('spend'), fields = ref<Record<string, string>>({})
-const source = ref(purseKey({ actorId: actorId ?? '' }))
-const recipients = ref<Purse[]>([]), each = ref(false), removed = ref('')
+const tab = ref<'cash' | 'transfer' | 'convert'>(props.start?.tab ?? (props.start?.from || props.start?.to?.length ? 'transfer' : 'cash')), cash = ref<'add' | 'spend'>('spend'), fields = ref<Record<string, string>>({})
+const source = ref(purseKey(props.start?.from ?? { actorId: actorId ?? '' }))
+const recipients = ref<Purse[]>((props.start?.to ?? []).map((p) => ({ ...p }))), each = ref(false), removed = ref('')
 const roster = computed(() => savedRoster((campaign.workspace?.data.kernel as KernelCampaign | undefined)?.actors ?? []))
 const living = computed(() => roster.value.filter(a => a.adjustments.trashed !== true))
 const peopleInfo = shallowRef<CoinPurses | null>(null), pickerLoading = ref(false)
@@ -96,7 +98,8 @@ watch([pickerOpen, () => campaign.workspace?.data.kernel], async ([open]) => {
 }, { flush: 'sync' })
 
 watch([living, wallets, source, active], () => {
-  const invalid = recipients.value.filter(p => !active.value || purseKey(p) === source.value || (p.containerId ? !wallets.value.some(w => purseKey(w.purse) === purseKey(p)) : !living.value.some(a => a.id === p.actorId)))
+  if (!info.value) return
+  const invalid = recipients.value.filter(p => !active.value || purseKey(p) === source.value || (p.containerId ? !wallets.value.some(w => purseKey(w.purse) === purseKey(p)) : !(p.actorId === actorId || living.value.some(a => a.id === p.actorId))))
   if (invalid.length) { removed.value = '已去掉不再可用的收款钱包'; for (const p of invalid) remove(p) }
 }, { flush: 'sync' })
 

@@ -16,6 +16,7 @@ import { flatRows, floatPinned, pinsOf, reorderEdits, type DocGroup, type DocRow
 import { bagIcon, bagIconTitle, bagRarity, bagTwoLine, inlineCellLabel, rarityTone, twoLineSkip } from './bag-display'
 import { foldAll, isGroupFolded, isSubFolded, revealMatches as revealFoldMatches, subFoldKey, toggleFold, type FoldState } from './bag-fold'
 import { canOpenLibrary, isContainer, isUnidentified } from './bag-rules'
+import { containerCoinRows } from './bag-container'
 import { useItemMenu } from './item-menu'
 import { hasCard, kindPhrase } from '../item-card-spec'
 
@@ -47,7 +48,7 @@ const props = withDefaults(defineProps<{
   /** 背包搜索 / 筛选有命中：自动展开命中的大类、细分类和容器外壳。 */
   revealMatches?: boolean
 }>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', manual: false, showSubHeaders: false, foldZeroDice: false, canUse: undefined, createLabel: undefined, addable: undefined, libAdd: undefined, rowMenu: undefined, empty: undefined, selecting: false, selected: () => new Set<string>(), revealMatches: false })
-const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; pickIds: [ids: string[]]; renameSection: [name: string]; removeSection: [name: string]; quickRoll: [row: DocRow, kind: 'hit' | 'save' | 'damage']; use: [row: DocRow, activityId?: string]; put: [row: DocRow] }>()
+const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; pickIds: [ids: string[]]; renameSection: [name: string]; removeSection: [name: string]; quickRoll: [row: DocRow, kind: 'hit' | 'save' | 'damage']; use: [row: DocRow, activityId?: string]; put: [row: DocRow]; deposit: [row: DocRow]; withdraw: [row: DocRow] }>()
 const person = usePersonStore()
 const menu = useItemMenu()
 const ro = computed(() => person.readOnly)
@@ -70,6 +71,9 @@ const fold = ref<FoldState>({ groups: new Set(), subs: new Set(), boxes: new Set
 const opened = ref(new Set<string>())
 /** 背包：能不能展开只看是不是容器（空的也能打开）；别的页照旧只看有没有子行。 */
 const hasBox = (r: DocRow): boolean => props.domain === 'inventory' ? isContainer(r.item) : r.children.length > 0
+/** 容器钱币条：按官方币种顺序列出容器里真有的钱（只读字段，不换算）。 */
+const coinKeys = computed(() => Object.keys(((person.sheet?.view?.parts?.inventory?.currency ?? person.sheet?.system?.currency ?? {}) as Record<string, unknown>)))
+const boxCoins = (r: DocRow): Array<{ key: string; value: number }> => containerCoinRows(r.item, coinKeys.value)
 // 全部展开 / 收起：连容器里面（包括套娃的容器）和细分类一起，不只顶层这一排
 watch(() => props.expand, (v) => {
   const every = props.groups.flatMap((g) => flatRows(g.rows))
@@ -203,7 +207,7 @@ const sheetStyle = computed(() => ({
 /** 名字的宽度（按汉字算：汉字 1，其余字符约半个）；名字列宽按本表最长的一个定。 */
 const nameUnits = (name: string): number => [...name].reduce((n, c) => n + (/[\u2e80-\u9fff\uff00-\uffef]/.test(c) ? 1 : 0.55), 0)
 interface EntryRow { kind: 'row'; key: string; r: DocRow & { depth: number; indent: number; head: boolean; subStart: boolean; scope: string; parent: string | null } }
-interface EntryBox { kind: 'box'; key: string; box: 'empty' | 'foot'; row: DocRow; indent: number }
+interface EntryBox { kind: 'box'; key: string; box: 'head' | 'empty' | 'foot'; row: DocRow; indent: number }
 interface EntrySub { kind: 'sub'; key: string; sub: DocSubGroup; collapsed: boolean; ids: string[] }
 type Entry = EntryRow | EntrySub | EntryBox
 const boxInset = (indent: number): Record<string, string> => ({ paddingLeft: `calc(var(--sp-3) + ${indent * 1.25}rem)` })
@@ -218,6 +222,7 @@ const entriesOf = (g: DocGroup): Entry[] => {
       out.push({ kind: 'row', key: `${scope}:${r.id}:${depth}:${i}`, r: { ...r, depth, indent, head: depth > 0 && i === 0, subStart, scope, parent } })
       if (props.domain === 'inventory') {
         if (isContainer(r.item) && fold.value.boxes.has(r.id)) {
+          out.push({ kind: 'box', key: `${scope}:box:${r.id}:${depth}:head`, box: 'head', row: r, indent })
           if (!r.children.length) out.push({ kind: 'box', key: `${scope}:box:${r.id}:${depth}:empty`, box: 'empty', row: r, indent })
           if (r.children.length) walk(r.children, depth + 1, indent + 1, scope, r.id)
           out.push({ kind: 'box', key: `${scope}:box:${r.id}:${depth}:foot`, box: 'foot', row: r, indent })
@@ -314,7 +319,15 @@ function concealedDescription(r: DocRow): string {
         </li>
         </template>
         <template v-else-if="e.kind === 'box'">
-        <li v-if="e.box === 'empty'" class="dt-box-line dt-box-empty" :style="boxInset(e.indent)" data-testid="ps-box-empty"><span class="ps-drawer-note">里面还没有物品</span></li>
+        <li v-if="e.box === 'head'" class="dt-box-line dt-box-coins" :style="boxInset(e.indent)" data-testid="ps-box-coins">
+          <span class="dt-box-coin-label">钱币</span>
+          <span v-if="boxCoins(e.row).length" class="dt-box-coin-list"><span v-for="c in boxCoins(e.row)" :key="c.key">{{ c.value }} {{ coinName(person.glossary, c.key) }}</span></span>
+          <span v-else>0</span>
+          <span class="dt-box-gap" />
+          <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-box-deposit" @click.stop="emit('deposit', e.row)">存入</button>
+          <button v-if="boxCoins(e.row).length" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-box-withdraw" @click.stop="emit('withdraw', e.row)">取出</button>
+        </li>
+        <li v-else-if="e.box === 'empty'" class="dt-box-line dt-box-empty" :style="boxInset(e.indent)" data-testid="ps-box-empty"><span class="ps-drawer-note">里面还没有物品</span></li>
         <li v-else class="dt-box-line dt-box-foot" :style="boxInset(e.indent)" data-testid="ps-box-foot">
           <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :disabled="ro" data-testid="ps-box-put" @click.stop="emit('put', e.row)"><Icon name="plus" :size="13" />放入现有物品</button>
         </li>

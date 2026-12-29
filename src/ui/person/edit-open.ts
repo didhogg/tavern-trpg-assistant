@@ -18,6 +18,7 @@ import NewItemPage from './table/NewItemPage.vue'
 import NewFeaturePage from './table/NewFeaturePage.vue'
 import { kindPhrase } from './item-card-spec'
 import type { PickScope } from './pick-scope'
+import type { CurrencyStart } from './currency-start'
 import ImportAsk from './ask/ImportAsk.vue'
 import type { AddKind } from '../../rules/kernel/card-types'
 import type { PickKeep } from '../libview/usePickList'
@@ -104,9 +105,9 @@ export function openImportReplace(entryRef: unknown, name: string, replace?: { i
   })
 }
 
-/** 钱币管理（背包页钱币行的按钮）。 */
-export function openCurrency(): void {
-  useModalStore().open({ key: 'person-currency', title: '钱币管理', component: markRaw(CurrencyPage), variant: 'dialog', width: 520, height: 600 })
+/** 钱币管理（背包页钱币行的按钮；容器行的 [存入]/[取出] 交可选起点直接开转账页）。 */
+export function openCurrency(start?: CurrencyStart): void {
+  useModalStore().open({ key: 'person-currency', title: '钱币管理', component: markRaw(CurrencyPage), ...(start ? { props: { start } } : {}), variant: 'dialog', width: 520, height: 600 })
 }
 /** 同调面板（背包页「同调 x / y」）：已同调、等着同调的物品，最多同调几件。 */
 export function openAttune(): void {

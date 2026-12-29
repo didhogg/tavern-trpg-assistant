@@ -11,7 +11,7 @@ import type { PickJob } from '../../stores/pick'
 import { coinName, named } from './view'
 import BagFilterPanel from './table/BagFilterPanel.vue'
 import { bagFilterActiveCount } from './table/bag-filter'
-import { checkContainerMove, putInto } from './table/bag-container'
+import { checkContainerMove, depositStart, putInto, withdrawStart } from './table/bag-container'
 import DocTable from './table/DocTable.vue'
 import NumIn from './table/NumIn.vue'
 import PickItemsPage from './table/PickItemsPage.vue'
@@ -98,6 +98,15 @@ function onPutInto(row: DocRow): void {
   }
   openPickJob(job, `放进「${name}」`, PickItemsPage, { width: 520, height: 560 }, { containerId, containerName: name })
 }
+/** 容器行 [存入]：随身 → 这个容器；[取出]：这个容器 → 随身。开第 3 批的转账页，不在表格里算钱。 */
+function onDeposit(row: DocRow): void {
+  if (ro.value || !person.id) return
+  openCurrency(depositStart(person.id, row.id))
+}
+function onWithdraw(row: DocRow): void {
+  if (ro.value || !person.id) return
+  openCurrency(withdrawStart(person.id, row.id))
+}
 </script>
 
 <template>
@@ -108,7 +117,7 @@ function onPutInto(row: DocRow): void {
         <span class="ps-coins" role="group" aria-label="钱币">
           <label v-for="c in coins" :key="c.key" class="ps-coin" :style="{ '--len': String(c.value).length }" :data-coin="c.key"><small aria-hidden="true">{{ c.label }}</small><NumIn :value="c.value" :label="c.label" :disabled="ro" @set="(v) => setCoin(c.key, coinName(person.glossary, c.key, 'short'), v)" /></label>
         </span>
-        <button class="trpg-btn trpg-btn--small trpg-btn--quiet ps-coin-manage" type="button" title="钱币管理" aria-label="钱币管理" data-testid="ps-coin-manage" @click="openCurrency"><Icon name="coins" :size="16" /><span class="ps-coin-manage__text">钱币管理</span></button>
+        <button class="trpg-btn trpg-btn--small trpg-btn--quiet ps-coin-manage" type="button" title="钱币管理" aria-label="钱币管理" data-testid="ps-coin-manage" @click="openCurrency()"><Icon name="coins" :size="16" /><span class="ps-coin-manage__text">钱币管理</span></button>
       </div>
       <div v-if="enc || (att && att.max)" class="ps-top-row ps-top-load">
         <div v-if="enc" class="ps-enc" data-testid="ps-enc" :data-level="enc.encumbered ? 'over' : undefined">
@@ -139,7 +148,7 @@ function onPutInto(row: DocRow): void {
     </TableBar>
     <BagFilterPanel v-if="filterOpen" v-model:state="t.bagFilters.value" v-model:filters="t.filters.value" :options="t.bagOptions.value" :controls="t.controls.value" />
     <p v-if="!t.groups.value.length" class="ps-drawer-note">{{ t.query.value || t.hasActiveFilters.value ? '没有符合的物品。' : '背包是空的。点「从库添加」，或自己写一件「自定义物品」。' }}</p>
-    <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" :reveal-matches="t.query.value.trim() !== '' || t.hasActiveFilters.value" creatable create-label="自定义物品" :addable="() => true" :selecting="t.selecting.value" :selected="t.selected.value" :can-use="canUseDocRow" testid="ps-bag-table" @add="addIn" @section="t.section" @pick="t.pick" @pick-group="t.pickGroup" @pick-ids="t.pickIds" @rename-section="t.sectionName" @remove-section="t.sectionRemove" @quick-roll="onQuickRoll" @use="onUseRow" @put="onPutInto" />
+    <DocTable domain="inventory" tab="bag" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" :reveal-matches="t.query.value.trim() !== '' || t.hasActiveFilters.value" creatable create-label="自定义物品" :addable="() => true" :selecting="t.selecting.value" :selected="t.selected.value" :can-use="canUseDocRow" testid="ps-bag-table" @add="addIn" @section="t.section" @pick="t.pick" @pick-group="t.pickGroup" @pick-ids="t.pickIds" @rename-section="t.sectionName" @remove-section="t.sectionRemove" @quick-roll="onQuickRoll" @use="onUseRow" @put="onPutInto" @deposit="onDeposit" @withdraw="onWithdraw" />
     <SelectBar v-if="t.selecting.value" :selected="t.selected.value" @cancel="t.stopSelecting" />
   </div>
 </template>
