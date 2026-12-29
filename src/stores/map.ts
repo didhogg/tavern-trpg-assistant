@@ -231,11 +231,14 @@ export const useMapStore = defineStore('map', () => {
 
   /** 空白图上画图、画墙、放棋子时界面要一块画布（P8-6B 指令 §2 第 11 条）：只是画出来，不写存档。 */
   const canvasWanted = ref(false)
-  const held = (s: object): boolean => ['walls', 'tokens', 'tiles', 'lights', 'drawings'].some((k) => { const v = (s as Record<string, unknown>)[k]; return Array.isArray(v) && v.length > 0 })
+  /** 场景里还没有任何官方对象（它们的坐标跟着留白走）。 */
+  const bare = (s: object): boolean => !['walls', 'tokens', 'tiles', 'lights', 'drawings'].some((k) => { const v = (s as Record<string, unknown>)[k]; return Array.isArray(v) && v.length > 0 })
+  /** 画过东西：官方对象，或手画的要素（要素按画面坐标存，不跟留白走）。 */
+  const held = (s: object): boolean => !bare(s) || (((raw.value as { layers?: unknown }).layers ?? []) as Array<{ scene?: string; source?: { kind?: string }; data?: { features?: unknown[] } }>).some((l) => l.scene === (s as { _id?: string })._id && l.source?.kind === 'drawn' && !!l.data?.features?.length)
   /** 空白图（没有底图）有场景尺寸、又有东西或正要画：当一张没有图片的平面。 */
   const isPlane = (s: SceneData | null): boolean => !!s && isBlank(s) && !!s.width && !!s.height && (canvasWanted.value || held(s))
   /** 还什么都没放的空白图：画面和第一笔都按不留白边算，以后换底图时已画的东西位置不动。 */
-  const flatten = <T extends Record<string, unknown>>(s: T): T => (isBlank(s as unknown as SceneData) && !held(s) ? { ...s, padding: 0 } : s)
+  const flatten = <T extends Record<string, unknown>>(s: T): T => (isBlank(s as unknown as SceneData) && bare(s) ? { ...s, padding: 0 } : s)
   /** 当前看的图：本机记的那张在当前集里就用它，否则这个集上次看的，否则树里第一张。 */
   const chosen = computed<SceneData | null>(() => {
     const inAtlas = new Set(atlasScenes.value.map((s) => s._id))

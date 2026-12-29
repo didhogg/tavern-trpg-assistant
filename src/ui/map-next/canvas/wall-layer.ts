@@ -57,16 +57,17 @@ export function wallLayer(stage: Stage, root: HTMLElement): { destroy(): void } 
     const p = stage.pointOf(e), alt = (e.originalEvent as PointerEvent).altKey
     if (tool.mode === 'line') void tool.click(tool.snapped(p, zoom(), alt, tools.snapFor(alt)))
     else if (tool.mode === 'cut') { const hit = tool.near(p, zoom()); if (hit) void movement.cut(hit.wall._id, hit.at, tool.opening, tool.cells) }
-    else if (tool.mode === 'edit') {
-      // 编辑里点门点墙都是选中；门标优先；Alt + 点 = 在叠着的几段里换下一个
-      const gate = doorAt(map.sceneObjects.paint, p.x, p.y, zoom(), (e as Pointer).originalEvent.pointerType === 'touch')
-      const under = movement.walls().filter((w) => distance(p, w) <= 12 / zoom())
-      const next = alt && under.length ? under[(under.findIndex((w) => w._id === tool.selected) + 1) % under.length]!._id : gate?.id ?? tool.near(p, zoom())?.wall._id ?? null
-      tool.selected = next
-      if (next) map.openSceneObject('walls', next); else map.clearSelection()
-    }
+    else if (tool.mode === 'edit') pick(p, alt, (e as Pointer).originalEvent.pointerType === 'touch')
     return true
   })
+  /** 编辑里点门点墙都是选中；门标优先；Alt + 点 = 在叠着的几段里换下一个。 */
+  function pick(p: Pt, alt: boolean, touch: boolean): void {
+    const gate = doorAt(map.sceneObjects.paint, p.x, p.y, zoom(), touch)
+    const under = movement.walls().filter((w) => distance(p, w) <= 12 / zoom())
+    const next = alt && under.length ? under[(under.findIndex((w) => w._id === tool.selected) + 1) % under.length]!._id : gate?.id ?? tool.near(p, zoom())?.wall._id ?? null
+    tool.selected = next
+    if (next) map.openSceneObject('walls', next); else map.clearSelection()
+  }
   const distance = (p: Pt, w: Wall): number => {
     const [x0, y0, x1, y1] = w.c as [number, number, number, number], dx = x1 - x0, dy = y1 - y0, len = dx * dx + dy * dy
     const t = len ? Math.max(0, Math.min(1, ((p.x - x0) * dx + (p.y - y0) * dy) / len)) : 0
@@ -90,8 +91,11 @@ export function wallLayer(stage: Stage, root: HTMLElement): { destroy(): void } 
     if (tool.mode !== 'free' && !corner) return
     e.stopPropagation(); e.preventDefault(); stage.panning(false)
     if (corner) tool.drag = { from: corner, to: corner }; else tool.stroke = [start]
+    let dragged = false
     const move = (m: PointerEvent): void => {
       if (m.pointerId !== e.pointerId) return
+      dragged ||= Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > 4
+      if (corner && !dragged) return
       const p = point(m)
       if (corner) { if (tool.drag) tool.drag = { from: corner, to: tools.snapFor(m.altKey) && map.gridOn ? tool.snapped(p, zoom(), m.altKey, true) : p } }
       else if (tool.stroke.length) tool.stroke = [...tool.stroke, p]
@@ -99,7 +103,10 @@ export function wallLayer(stage: Stage, root: HTMLElement): { destroy(): void } 
     const done = (cancelled: boolean): void => {
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); window.removeEventListener('keydown', key, true)
       stage.panning(true)
-      if (cancelled) { tool.drag = null; tool.stroke = [] } else if (corner) void tool.dragEnd(); else void tool.strokeEnd(zoom())
+      if (cancelled) { tool.drag = null; tool.stroke = [] }
+      else if (!corner) void tool.strokeEnd(zoom())
+      else if (dragged) void tool.dragEnd()
+      else { tool.drag = null; pick(start, e.altKey, e.pointerType === 'touch') } // 按在圆点上没拖动 = 点选（短墙、短门两头挨得近）
     }
     const up = (m: PointerEvent): void => { if (m.pointerId === e.pointerId) done(false) }
     const cancel = (m: PointerEvent): void => { if (m.pointerId === e.pointerId) done(true) }

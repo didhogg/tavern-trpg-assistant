@@ -31,6 +31,17 @@ describe('空白图', () => {
     await t.b.map.undoDraw()
     expect([t.scene().walls, t.b.map.blankPlane]).toEqual([[], false])
   })
+  it('用画图画的区域也算：工具关了画布还在；撤销后空白；以后加底图不缩放', async () => {
+    const t = await table()
+    t.b.map.canvasWanted = true
+    const ring = [[100, 100], [600, 100], [600, 500], [100, 100]]
+    t.b.map.drawFeature('region', { type: 'Polygon', coordinates: [ring] } as never, { name: '泥地' })
+    t.b.map.canvasWanted = false
+    expect(t.b.map.blankPlane).toBe(true)
+    await t.b.map.setLevelImage(A, 'defaultLevel0000', { src: 'trpg-asset/abc.png', name: 'a', width: 2000, height: 1500 } as never)
+    expect(t.b.raw().layers[0].data.features[0].geometry.coordinates[0]).toEqual(ring)
+    await t.b.map.undoDraw()
+  })
   it('以后添加底图：尺寸听底图的，墙不动不丢', async () => {
     const t = await table()
     t.b.map.canvasWanted = true
