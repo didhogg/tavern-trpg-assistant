@@ -130,6 +130,25 @@ describe('连别的地图', () => {
   })
 })
 
+describe('存进地图库（整张复制换编号）', () => {
+  it('两张图一起复制：指向跟着换成新图编号，对面那块还在', async () => {
+    const { buildSave } = await import('../../src/core/map/library/save')
+    const { docsOfMap } = await import('../../src/core/map/library/docs')
+    const t = await table()
+    const id = (await t.tool.add(square(100, 100)))!
+    await t.b.map.writeRegions([
+      { scene: A, id, doc: withLink(t.regions(A)[0], { scene: B, region: 'farfarfarfarfarf' }, 'l1') },
+      { scene: B, id: 'farfarfarfarfarf', doc: withLink({ _id: 'farfarfarfarfarf', flags: { 'trpg-assistant': { stair: true } }, shapes: t.regions(A)[0].shapes, behaviors: [] }, { scene: A, region: id }, 'l2') },
+    ])
+    const block = t.b.map.wholeMap as never
+    let n = 0
+    const out = buildSave([A, B].map((scene) => ({ scene, docs: docsOfMap(block, scene)! })), [A, B].map((scene) => ({ scene, name: '', candidates: [], decision: { kind: 'new' as const } })), [], 'shelf', () => `new${String(++n).padStart(13, '0')}`)
+    const [a, b] = out.map((e) => e.docs.scene as any)
+    expect([linksOf(a.regions[0], a._id), linksOf(b.regions[0], b._id)]).toEqual([[{ scene: b._id, region: b.regions[0]._id }], [{ scene: a._id, region: a.regions[0]._id }]])
+    expect([a._id === A, b._id === B]).toEqual([false, false])
+  })
+})
+
 describe('走过去', () => {
   it('没对齐格子的小楼梯：棋子落在楼梯里面，还能走回来', async () => {
     const t = await table()
