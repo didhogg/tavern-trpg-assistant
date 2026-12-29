@@ -24,7 +24,7 @@ export function useTokenStatus(target: () => string) {
   }
   onMounted(() => { void names.load().catch((e: unknown) => console.warn('[trpg-assistant] 状态名单没读出来', e)) })
   // 有人物卡的只看人物数据；没有的看棋子自己：走一格不重读人物
-  watch(() => [target(), tokenTarget(target()) ? map.wholeMap : campaign.workspace?.data.kernel, roster.rows, person.sheet], () => void load(), { immediate: true })
+  watch([target, () => (tokenTarget(target()) ? map.wholeMap : campaign.workspace?.data.kernel), () => roster.rows, () => person.sheet], () => void load(), { immediate: true })
   const rows = computed<ActiveRow[]>(() => (sheet.value ? activeRows(sheet.value, names.statuses) : []))
   const effectOf = (s: StatusSource) => ((sheet.value?.effects ?? []) as Array<{ id: string; description?: unknown; mark?: { sourceRef?: unknown } | null }>).find((e) => e.id === s.effectId)
   const canSee = (s: StatusSource): boolean => !!effectOf(s)?.mark?.sourceRef
