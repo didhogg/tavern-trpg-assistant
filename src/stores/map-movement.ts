@@ -7,6 +7,7 @@ import { asSeen, onLevel, wallProps, wallSegment } from '../core/map/wall-props'
 import { sceneRectOf } from '../core/map/scene-frame'
 import { chainWalls, cutOpening, deleteDoor, flipped, moveJoint, presetData, type Opening, type Pt, type Wall, type WallEdit, type WallPreset } from '../core/map/wall-edits'
 import { docId } from '../core/map/ids'
+import { withItem } from '../core/map/scene-view'
 import { DRAWN_KEY, regionCosts, type TerrainArea } from '../core/map/move-cost'
 import { areaPolygons } from '../core/map/region-shapes'
 import { toScenePx } from '../core/map/base'
@@ -54,6 +55,10 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const mark = map.undoMark()
     try { await map.applyWallBatch({ create: change.create.map((w) => shifted(w, 1)), update: change.update.map((w) => shifted(w, 1)), remove: change.remove }) } catch (e) { toast.error(`墙没改成：${e instanceof Error ? e.message : String(e)}`); return false }
     map.undoToast(label, mark)
+    // “墙”这一类平时不显示：自己画的、改过的这几段留在画面上，不然关掉工具就像没画；别的墙照旧听左栏
+    const mine = new Set([...change.create, ...change.update].map((w) => w._id))
+    const hidden = map.sceneObjects.items.filter((i) => i.collection === 'walls' && mine.has(i.id) && !i.checked)
+    if (hidden.length) map.setHidden(hidden.reduce<string[]>((m, i) => withItem(new Set(m), i, true), [...map.hiddenKeys]))
     return true
   }
   const change = (update: Wall[] = [], create: Wall[] = [], remove: string[] = []): WallEdit => ({ update, create, remove })

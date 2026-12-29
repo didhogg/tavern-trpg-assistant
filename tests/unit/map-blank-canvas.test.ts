@@ -58,4 +58,13 @@ describe('空白图', () => {
     t.b.map.canvasWanted = false
     expect(t.b.map.placeBlocker).toBe(null)
   })
+  it('画完关掉工具，墙还看得见；没碰过的墙照旧听左栏', async () => {
+    const t = await table()
+    t.b.map.canvasWanted = true
+    await t.movement.drawWalls(line, 'wall')
+    await t.b.map.applyWallBatch({ create: [{ _id: 'wallbbbbbbbbbbbb', c: [100, 900, 500, 900] }], update: [], remove: [] })
+    t.b.map.canvasWanted = false
+    const shown = t.b.map.sceneObjects.items.filter((i) => i.collection === 'walls').map((i) => [i.id === 'wallbbbbbbbbbbbb', i.checked])
+    expect(shown.sort()).toEqual([[false, true], [true, false]])
+  })
 })
