@@ -108,6 +108,26 @@ describe('存盘', () => {
     expect(isExploredAt(m, 800, 400)).toBe(false)
     expect(before.length).toBe(m.bytes.length)
   })
+  it('重置探索再撤销：逐字节回到原样', async () => {
+    const t = await table()
+    t.b.map.setSight('limited'); await t.settle()
+    await t.explored.stroke({ mode: 'reveal', area: 'everything' })
+    const m = t.explored.current!.memory, before = m.bytes.slice()
+    await t.explored.reset()
+    expect(isExploredAt(m, 800, 400)).toBe(false) // 只剩现在看得见的
+    expect(isExploredAt(m, 200, 400)).toBe(true)
+    await t.b.map.undoDraw(); await t.explored.flush()
+    expect(Buffer.from(m.bytes).equals(Buffer.from(before))).toBe(true)
+  })
+  it('仅看此人：记的仍是全队看见的', async () => {
+    const t = await table()
+    const one = (t.b.map.current as any).tokens[0]
+    await t.b.map.writeTokens([{ scene: A, id: 'secondaaaaaaaaaa', token: { ...one, _id: 'secondaaaaaaaaaa', x: 800 } }])
+    const { useMapSightStore } = await import('../../src/stores/map-sight')
+    useMapSightStore().focus = one._id
+    t.b.map.setSight('limited'); await t.settle()
+    await vi.waitFor(() => expect([isExploredAt(t.explored.current!.memory, 200, 400), isExploredAt(t.explored.current!.memory, 850, 400)]).toEqual([true, true]))
+  })
   it('走十格：写盘次数不比不记探索时多', async () => {
     const count = async (limited: boolean): Promise<number> => {
       const t = await table()
