@@ -15,7 +15,7 @@ const range = (from: number, to: number): number[] => Array.from({ length: Math.
 
 /** 这次怎么导入（主线定好交进来）：levels = 导入到这个职业的哪几级；subclass = 一起带进的子职业（库条目）；不给 = 作者照常问。 */
 /** fresh = 重新选第 1 级（只有这一个职业、只有 1 级时）：先按官方拿掉这个职业和它的子职业、收回作者导入记录里的，再按 1 级重新导入（子职业照旧带上）。 */
-export interface ClassHow { levels?: number[]; subclass?: { prop: string; entry: any } | null; fresh?: boolean }
+export interface ClassHow { levels?: number[]; subclass?: { prop: string; entry: any } | null; fresh?: boolean; /** 加法术时的归属；只给法术用，职业导入忽略。 */ spellSourceItem?: string }
 
 /** 库里的职业 / 子职业条目 → 作者的原始数据（作者升级也是先按编号读原始数据再整理）。 */
 export async function rawClass(entry: any): Promise<any> {
