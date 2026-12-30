@@ -200,7 +200,8 @@ export function createPrepareCommands(operate: Operate, actor: ActorGetter) {
       const clone = a.clone(updates)
       const slots: SpellSetupSlot[] = []
       const addSlot = (key: string, slot: any, pact: boolean, level: number): void => {
-        const defaultMax = Math.max(0, Math.trunc(Number(clone.system?.spells?.[key]?.max ?? slot?.max ?? 0)))
+        // 官方在没有契约等级时不写 max：那就是默认 0，不能拿手动填的数当默认
+        const defaultMax = Math.max(0, Math.trunc(Number(clone.system?.spells?.[key]?.max ?? 0)))
         const overrideRaw = slot?.override
         const override = overrideRaw === null || overrideRaw === undefined ? null : Math.max(0, Math.trunc(Number(overrideRaw)))
         const max = override ?? defaultMax

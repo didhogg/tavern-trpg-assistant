@@ -46,13 +46,6 @@ export function slotResetChange(defaultMax: number, oldMax: number, oldValue: nu
 }
 /** 改剩余：只夹在 0～上限内，不算手动。 */
 export const slotValueChange = (max: number, next: number): number => Math.min(Math.max(0, Math.trunc(Number.isFinite(next) ? next : 0)), Math.max(0, Math.trunc(max)))
-/** 施法卡的戏法 / 已会：默认、手动、现在几个、超出几个；没有任何上限也不手动就不出这一行。 */
-export function spellLimit(count: number, def: number | null, manual: number | null): SpellLimit | null {
-  const max = manual ?? def
-  if (max == null) return null
-  const n = Math.max(0, Math.trunc(count)), m = Math.max(0, Math.trunc(max))
-  return { count: n, max: m, default: def == null ? null : Math.max(0, Math.trunc(def)), manual, over: Math.max(0, n - m) }
-}
 export interface SpellCountItem { flags?: any; system?: any; type?: string }
 /** 按来源职业算它现在有几个戏法 / 已会法术：物品附带、白送的编号不算；没写来源只在唯一施法职业时算。 */
 export function countClassSpells(items: SpellCountItem[], sourceKeys: string[], includeUnattributed: boolean, grantedKeys: ReadonlySet<string>): { cantrips: number; known: number } {

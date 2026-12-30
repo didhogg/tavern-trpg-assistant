@@ -141,7 +141,7 @@ textarea.ps-auto-box { resize: none; overflow: hidden; min-height: 72px; }
 .ps-limit-add:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 1px; }
 @media (pointer: coarse) { .ps-limit-add { min-width: var(--hit-touch); min-height: var(--hit-touch); } }
 /* 上限平时就是普通数字，紧跟在斜杠后面；停上去、点进去才出框 */
-.ps-limit-num > [aria-hidden] { margin-left: 4px; }
+.ps-limit-num > [aria-hidden] { margin: 0 2px; }
 .ps-limit-max .ps-num-in { width: calc(var(--chars, 1) * 1ch + 10px); min-height: 26px; padding: 0 4px; border: var(--border) solid transparent; background: none; text-align: left; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
 .ps-limit-max .ps-num-in:hover:not(:disabled), .ps-limit-max .ps-num-in:focus { border-color: var(--line-ctrl); background: var(--surface); }
 .ps-limit-max .ps-num-in:focus { width: 3.2em; }

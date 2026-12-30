@@ -32,6 +32,9 @@ describe('页头物品充能：只出生效的附带法术、用物品自己次�
   it('卸下 / 未生效 / 未同调 / 不是共用物品次数池 / max=0 都不出', () => {
     staff.system!.attuned = false
     expect(spellItemCharges([staff, spellA], nameOf)).toEqual([])
+    staff.system!.attunement = 'optional'
+    expect(spellItemCharges([staff, spellA], nameOf)).toHaveLength(1)
+    staff.system!.attunement = 'required'
     staff.system!.attuned = true
     staff.system!.equipped = false
     expect(spellItemCharges([staff, wand, spellA, spellW], nameOf).map((x) => x.itemId)).toEqual(['wand'])

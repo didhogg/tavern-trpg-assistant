@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 计数的物品形状照真实人物物品原样 */
 import { describe, expect, it } from 'vitest'
 import {
-  checkLimitValue, countClassSpells, fullCasterUnlockRow, manualCount, parseCountInput, slotCheckChange, slotFillCasterChanges, slotHighCheckChanges, slotMaxChange, slotRemainingAfterMax, slotResetChange, slotValueChange, spellLimit, spellLimitRow,
+  checkLimitValue, countClassSpells, fullCasterUnlockRow, manualCount, parseCountInput, slotCheckChange, slotFillCasterChanges, slotHighCheckChanges, slotMaxChange, slotRemainingAfterMax, slotResetChange, slotValueChange, spellLimitRow,
 } from '../../../src/rules/kernel/frame/spell-limits'
 
 describe('法术位换算：改上限不动已经用掉的，剩余夹在 0～上限', () => {
@@ -59,10 +59,10 @@ describe('计数与输入', () => {
     expect(countClassSpells([spell(1, 'class:sorcerer', f), spell(1, '', f)], ['class:sorcerer'], true, new Set(['phb|arms_phb']))).toEqual({ cantrips: 0, known: 1 })
   })
   it('表单上限：默认值 / 手动值 / 超出几个；默认和手动都没有就不出这行', () => {
-    expect(spellLimit(7, 4, 6)).toEqual({ count: 7, max: 6, default: 4, manual: 6, over: 1 })
-    expect(spellLimit(3, 5, null)).toEqual({ count: 3, max: 5, default: 5, manual: null, over: 0 })
-    expect(spellLimit(1, null, null)).toBeNull()
-    expect(spellLimit(1, null, 2)).toEqual({ count: 1, max: 2, default: null, manual: 2, over: 0 })
+    expect(spellLimitRow(7, 4, 6)).toEqual({ count: 7, max: 6, default: 4, manual: 6, over: 1 })
+    expect(spellLimitRow(3, 5, null)).toEqual({ count: 3, max: 5, default: 5, manual: null, over: 0 })
+    expect(spellLimitRow(1, null, null)).toEqual({ count: 1, max: 0, default: null, manual: null, over: 1 })
+    expect(spellLimitRow(1, null, 2)).toEqual({ count: 1, max: 2, default: null, manual: 2, over: 0 })
   })
   it('只收 0 以上整数：非数字、负数、小数、空白退回原值', () => {
     expect(parseCountInput('5', 2)).toBe(5)
