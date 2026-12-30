@@ -68,6 +68,144 @@ export function countClassSpells(items: SpellCountItem[], sourceKeys: string[], 
   return { cantrips, known }
 }
 
+
+/** 作者 additionalSpells 交给 getFlatData 的一条「自己挑」项（真实数据里是 type=choose；chooseFrom 一类目前资料里没出现，遇到当对不上不猜）。 */
+export interface SpellChooseGrant {
+  type?: string
+  filterExpression?: string
+  requiredLevel?: number
+  requiredCasterLevel?: number
+  isExpanded?: boolean
+}
+export interface SpellChooseCandidate {
+  id: string
+  /** flags.plutonium 的 source|hash（和 countClassSpells 免白送同一个键）。 */
+  key: string
+  level: number
+  source?: string
+  /** 法术的职业列表（资料里给得出才传；缺了 class= 条件就不硬猜）。 */
+  classes?: ReadonlyArray<string>
+}
+export interface SpellGrantRow { cls?: string; sub?: string; items?: ReadonlyArray<unknown> }
+
+interface ParsedFilter {
+  levels?: Set<number>
+  sources?: string[]
+  notSources?: string[]
+  classes?: string[]
+  notClasses?: string[]
+}
+function tokenList(raw: string): string[] {
+  return raw.split(/[;,]/).map((x) => x.trim()).filter(Boolean)
+}
+/** 作者筛选式（level=0;1;2;3、class=Wizard、source=EGW|!XGE 这类）：只认资料里真出现且能从人物法术判断的键；看不懂返回 null。 */
+function parseChooseFilter(expr: string): ParsedFilter | null {
+  const out: ParsedFilter = {}
+  for (const clause of expr.split('|').map((x) => x.trim()).filter(Boolean)) {
+    const eq = clause.indexOf('=')
+    if (eq < 0) return null
+    const key = clause.slice(0, eq).trim().toLowerCase()
+    const vals = tokenList(clause.slice(eq + 1))
+    if (key === 'level') {
+      const levels = new Set<number>()
+      for (const tok of vals) {
+        if (tok.startsWith('!')) return null
+        const n = Number(tok)
+        if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0 || n > 9) return null
+        levels.add(n)
+      }
+      if (levels.size) out.levels = levels
+    } else if (key === 'source') {
+      const pos: string[] = [], neg: string[] = []
+      for (const tok of vals) {
+        const negated = tok.startsWith('!')
+        const v = (negated ? tok.slice(1) : tok).trim().toLowerCase()
+        if (!v) return null
+        ;(negated ? neg : pos).push(v)
+      }
+      if (pos.length) out.sources = pos
+      if (neg.length) out.notSources = neg
+    } else if (key === 'class') {
+      const pos: string[] = [], neg: string[] = []
+      for (const tok of vals) {
+        const negated = tok.startsWith('!')
+        const v = (negated ? tok.slice(1) : tok).trim().toLowerCase()
+        if (!v) return null
+        ;(negated ? neg : pos).push(v)
+      }
+      if (pos.length) out.classes = pos
+      if (neg.length) out.notClasses = neg
+    } else return null
+  }
+  return out
+}
+function matchesChooseFilter(c: SpellChooseCandidate, f: ParsedFilter): boolean {
+  if (f.levels && !f.levels.has(Number(c.level))) return false
+  const src = String(c.source ?? '').toLowerCase()
+  if (f.sources && !f.sources.includes(src)) return false
+  if (f.notSources && f.notSources.includes(src)) return false
+  if (f.classes || f.notClasses) {
+    const classes = (c.classes ?? []).map((x) => String(x).toLowerCase())
+    if (!classes.length) return false
+    if (f.classes && !f.classes.some((x) => classes.includes(x))) return false
+    if (f.notClasses && f.notClasses.some((x) => classes.includes(x))) return false
+  }
+  return true
+}
+
+/**
+ * 第 5 批顺手修：additionalSpells 里「自己挑 N 个」的法术不算进已学 / 已会。
+ * 只在这职业名下、已经到等级、符合作者条件的现有法术里，最多免 N 条；优先免 flags['tavern-trpg'].grants 带 sub 记录的那几条。
+ * 条件看不懂 / 资料给不出（如 class= 而候选没有职业列表）就跳过，不猜；白送（type=spell）另有 grantedSpellKeys 管，这里不重复免。
+ */
+export function chooseGrantedSpellKeys(
+  flats: ReadonlyArray<SpellChooseGrant>,
+  candidates: ReadonlyArray<SpellChooseCandidate>,
+  opts: { level: number; fixed?: ReadonlySet<string>; classIdentifier?: string; subclassIdentifier?: string; grants?: ReadonlyArray<SpellGrantRow> },
+): Set<string> {
+  const out = new Set<string>()
+  const rows = opts.grants ?? []
+  const isSubRow = (r: SpellGrantRow): boolean => {
+    if (!r?.sub) return false
+    if (opts.classIdentifier && r.cls && r.cls !== opts.classIdentifier) return false
+    return true
+  }
+  const exact = new Set<string>()
+  const anySub = new Set<string>()
+  for (const r of rows) {
+    if (!isSubRow(r)) continue
+    for (const id of r.items ?? []) {
+      const sid = String(id)
+      anySub.add(sid)
+      if (!opts.subclassIdentifier || !r.sub || r.sub === opts.subclassIdentifier) exact.add(sid)
+    }
+  }
+  const used = new Set<string>()
+  const fixed = opts.fixed ?? new Set<string>()
+  const slots: ParsedFilter[] = []
+  for (const f of flats ?? []) {
+    if (!f || f.isExpanded) continue
+    const need = f.requiredLevel ?? f.requiredCasterLevel
+    if (need != null && Number(need) > opts.level) continue
+    if (f.type !== 'choose') continue
+    const parsed = parseChooseFilter(String(f.filterExpression ?? ''))
+    if (!parsed) continue
+    slots.push(parsed)
+  }
+  if (!slots.length) return out
+  const pool = (candidates ?? [])
+    .filter((c) => c && c.key && !fixed.has(c.key))
+    .map((c, i) => ({ c, i, rank: exact.has(c.id) ? 0 : anySub.has(c.id) ? 1 : 2 }))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+  for (const slot of slots) {
+    const hit = pool.find(({ c }) => !!c.key && !used.has(c.id) && !out.has(c.key) && matchesChooseFilter(c, slot))
+    if (!hit) continue
+    used.add(hit.c.id)
+    out.add(hit.c.key)
+  }
+  return out
+}
+
 /* ---- 第 5 次返修：法术位按官方表补齐 / 一键填入 / 戏法与契约勾选（纯函数，不写文档） ---- */
 export interface SlotLike { key: string; level: number | null; pact?: boolean; defaultMax: number; max: number; value: number; override: number | null }
 export interface SlotChangeEntry { key: string; change: SlotChange }
