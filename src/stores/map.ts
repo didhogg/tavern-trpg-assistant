@@ -1812,8 +1812,15 @@ export const useMapStore = defineStore('map', () => {
     const all = seenObjects.value
     return unseen.value.size ? { ...all, items: all.items.filter((i) => !unseen.value.has(i.key)), paint: all.paint.filter((i) => !unseen.value.has(i.key)) } : all
   })
+  /** 收拢着的队伍带的灯（6C-2 §5）：记在标记上，照它亮。 */
+  function withMarkerLights(seen: ReturnType<typeof viewOfScene>): ReturnType<typeof viewOfScene> {
+    const carried = (view.value.positions as Array<{ who: string; scene?: string; level?: string; point?: { x: number; y: number }; folded?: unknown[]; vision?: { light?: Record<string, unknown> } }>)
+      .filter((p) => p.scene === current.value?._id && p.point && p.folded?.length && (!p.level || p.level === level.value?._id) && (Number(p.vision?.light?.dim) > 0 || Number(p.vision?.light?.bright) > 0))
+    if (!carried.length || !seen.lighting) return seen
+    return { ...seen, lighting: { ...seen.lighting, lights: [...seen.lighting.lights, ...carried.map((p) => ({ id: `party:${p.who}`, x: p.point!.x, y: p.point!.y, doc: { config: p.vision!.light!, walls: true, elevation: 5 } }))] } }
+  }
   const seenObjects = computed(() => {
-    const seen = viewOfScene(current.value, level.value?._id ?? '', hiddenKeys.value, current.value?._id ?? '')
+    const seen = withMarkerLights(viewOfScene(current.value, level.value?._id ?? '', hiddenKeys.value, current.value?._id ?? ''))
     // 队伍选了「坐标」画法：队员棋子不画、点不到（要素列表里照样有），只改画法不动数据
     if (partyStyle.value !== 'mark') return seen
     // 只藏当前这一队：别的小队照常显示

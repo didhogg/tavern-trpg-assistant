@@ -15,7 +15,9 @@ const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.filter(isRow) : [])
 
 export interface Point { x: number; y: number }
 export interface Where { scene: string; level?: string; point: Point; at?: string }
-export interface Marker extends PositionData { folded?: TokenDoc[] }
+/** 收拢着的队伍自己的光和视野（6C-2）：off = 不给视野，darkvision = 默认黑暗视觉尺数，light = 带着的一盏（官方灯字段）。展开后不分给各人。 */
+export interface PartyVision { off?: boolean; darkvision?: number; light?: Record<string, unknown>; lightPreset?: string }
+export interface Marker extends PositionData { folded?: TokenDoc[]; vision?: PartyVision }
 export interface Team { who: string; name: string; ids: string[] }
 export interface TokenChange { scene: string; id: string; token: TokenDoc | null }
 /** 标记和编组要换成什么（null = 删掉）。 */
@@ -29,7 +31,9 @@ export function applyParty(map: Row, patch: PartyPatch): Row {
   let next = map
   if (patch.positions.length) {
     const gone = new Set(patch.positions.map((p) => p.who))
-    next = { ...next, positions: [...rows(next.positions).filter((p) => !gone.has(String(p.who))), ...patch.positions.flatMap((p) => (p.value ? [p.value] : []))] }
+    // 标记挪了地方是整条重建的：它自己的光和视野带过去
+    const had = new Map(rows(next.positions).map((p) => [String(p.who), p.vision]))
+    next = { ...next, positions: [...rows(next.positions).filter((p) => !gone.has(String(p.who))), ...patch.positions.flatMap((p) => (p.value ? [p.value.vision === undefined && had.get(p.who) ? { ...p.value, vision: had.get(p.who) } : p.value] : []))] }
   }
   if (patch.groups.length) {
     const gone = new Set(patch.groups.map((g) => g.id))

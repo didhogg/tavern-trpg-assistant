@@ -2,6 +2,7 @@
 //   sceneThings = 整张图唯一的一份名单（叫什么、秘密、限知、编号、图钉名都在这里定）；sceneView 在它上面按楼层、版本、勾选过滤。
 //   左栏、画布、附近、搜索、笔记树、关联、右栏都问这两个，不各自认对象。限知下看不到的东西不在名单里。
 //   坐标 = 插件画布坐标（官方场景坐标减去参照层底图左上角，只减一次）。
+import { feetIn } from './wall-height'
 import { envState } from './scene-environment'
 import { groundOf } from './elevation'
 import { artRotation } from './facing'
@@ -200,6 +201,16 @@ function lightingOf(s: Row, level: Row | undefined, version: string | null, limi
         out.zones.push({ polygons: t.shape.polygons, mode: num(system.mode), modifier: num(system.modifier) })
       }
     }
+  }
+  // 随身光（6C-2 §5）：和场景灯同一份字段；灯心在棋子中间，高度取眼睛那一套（按占格 5 / 10 / 15 尺）。棋子那一类视图项不带原件，按编号回查
+  const carriers = new Map(rows(s.tokens).map((x) => [str(x._id), x]))
+  for (const t of sceneThings(s, { limited }, faces).list) {
+    const doc = t.collection === 'tokens' ? carriers.get(t.id) : undefined
+    if (!doc || !isRow(doc.light) || doc.hidden === true || t.shape.type !== 'rect' || t.unplaced || (t.levels.length && !t.levels.includes(at))) continue
+    const config = doc.light as Row, when = isRow(config.darkness) ? config.darkness : {}
+    if (darkness < num(when.min) || darkness > num(when.max, 1) || Math.max(num(config.dim), num(config.bright)) <= 0) continue
+    const grid = isRow(s.grid) ? s.grid : {}, cells = Math.min(3, Math.max(1, num(doc.width, 1), num(doc.height, 1)))
+    out.lights.push({ id: `token:${t.id}`, x: t.shape.x + t.shape.width / 2, y: t.shape.y + t.shape.height / 2, doc: { config, walls: true, rotation: num(doc.rotation, 0), elevation: num(doc.elevation, 0) + (feetIn(5 * cells, grid.units) ?? 5 * cells) } })
   }
   // 有画布大小就交出来（没灯、大白天也一样：◐ 和昼夜每张图都有）；要不要真的叠光由画布那头看
   const frame = sceneRectOf(s as never), grid = isRow(s.grid) ? s.grid : {}

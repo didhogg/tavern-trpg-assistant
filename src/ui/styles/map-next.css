@@ -1465,3 +1465,16 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-stairbox { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .mn-stairbox[hidden] { display: none; }
 .mn-stairbox > .trpg-btn { white-space: nowrap; background: var(--surface); box-shadow: var(--shadow-2); }
+
+/* 棋子的光与视野（6C-2） */
+.mn-vision { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) 0; border-top: 1px solid var(--border); }
+.mn-vision__head { margin: 0; font-size: var(--fs-sm, 13px); color: var(--muted); font-weight: 500; }
+.mn-vision__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-height: 32px; }
+.mn-vision__row > b { flex: 0 0 4em; font-weight: 500; }
+.mn-vision__row--btn { border: 0; background: transparent; padding: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.mn-vision__sub { color: var(--muted); font-size: var(--fs-sm, 13px); }
+.mn-carried { display: flex; flex-direction: column; gap: var(--sp-2); }
+.mn-vision__row > .trpg-btn { margin-left: auto; }
+.mn-vision__row--btn > .mn-vision__sub { flex: 1 1 100%; padding-left: calc(4em + var(--sp-2)); }
+.mn-vision__row--btn > svg { margin-left: auto; }
+.mn-vision .mn-bench__num { width: 5em; }

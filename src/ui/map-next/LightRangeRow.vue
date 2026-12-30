@@ -7,7 +7,7 @@ import { useLightTool } from './light-tool'
 
 const props = defineProps<{ id: string | null }>()
 const map = useMapStore(), tool = useLightTool()
-const facts = computed(() => tool.rangeFacts(props.id ? tool.preview ?? tool.lights.find((l) => l._id === props.id) ?? null : null))
+const facts = computed(() => tool.rangeFacts(props.id ? (tool.preview?._id === props.id ? tool.preview : tool.find(props.id)) : null))
 const unit = computed(() => (/^(m|meters?|metres?|米)$/i.test(tool.units.trim()) ? '米' : '尺'))
 function typed(key: 'bright' | 'dim', e: Event): void {
   const el = e.target as HTMLInputElement, v = Number(el.value)

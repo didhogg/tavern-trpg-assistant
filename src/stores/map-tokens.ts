@@ -10,7 +10,7 @@ import { gridOf } from '../core/map/grid'
 import { sceneRectOf } from '../core/map/scene-frame'
 import { clampPlacement, snapPlacement, tokenFootprint } from '../core/map/space-place'
 import { landed, lifted } from '../core/map/elevation'
-import { bringHere, fold, gatherAll, markerOf, mergeTeam, personOf, tokenCentre, placeTeamHere, renameTeam, splitTeam, takeOut, teamState, teamsOf, unfold, type PartyChange, type Team, type Where, setLeader } from '../core/map/party-effective'
+import { bringHere, fold, gatherAll, markerOf, mergeTeam, personOf, tokenCentre, placeTeamHere, renameTeam, splitTeam, takeOut, teamState, teamsOf, unfold, type PartyChange, type Team, type Where, setLeader, type PartyVision } from '../core/map/party-effective'
 import { allTokens, assertPersonFree, attached, findPersonToken, moveLinks, newToken, numberedName, tokenFlags, tokenRef, shownTokenName, withTokenFlags, type TokenAppearance, type TokenDoc, type TokenRuntime, type TokenSpot, type TokenTrpgFlags } from '../core/map/token-data'
 import { independent, type GonePerson } from '../core/map/token-gone'
 import { ownImage, tokenLook, usableImage, type TokenLook } from '../core/map/token-look'
@@ -248,6 +248,12 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
   const mergeGroup = (groupId: string): Promise<boolean> => step('已并回主队', () => mergeTeam(map.wholeMap, groupId))
   const renameGroup = (groupId: string, name: string): Promise<boolean> => step('小队已改名', () => renameTeam(map.wholeMap, groupId, name))
   /** 换领队：一步撤销，不弹提示。 */
+  /** 收拢着的队伍自己的光和视野。 */
+  function setPartyVision(who: string, patch: Partial<PartyVision>): Promise<boolean> {
+    const m = stateOfTeam(who).marker
+    if (!m) return Promise.resolve(false)
+    return step('已改队伍的光与视野', () => ({ tokens: [], party: { positions: [{ who, value: { ...m, vision: { ...m.vision, ...patch } } }], groups: [] } }))
+  }
   async function chooseLeader(who: string, personId: string): Promise<void> {
     try { await map.writeParty(setLeader(map.wholeMap, who, personId)) } catch (e) { toast.error(`没改成：${said(e)}`) }
   }
@@ -536,5 +542,5 @@ export const useMapTokensStore = defineStore('map-tokens', () => {
     ]
   }
 
-  return { applyEntry, clearEntry, setPersonLook, wornBy, entryFacts, applyLook, restoreLook, lookOf, personLook, avatarOf, personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, chooseLeader, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, goneFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, setTurns, hpOf, speedOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
+  return { setPartyVision, applyEntry, clearEntry, setPersonLook, wornBy, entryFacts, applyLook, restoreLook, lookOf, personLook, avatarOf, personOf, hasMainMarker, centreOf, teams, stateOfTeam, foldTeam, unfoldTeam, placeTeamAt, bringTeam, splitParty, mergeGroup, renameGroup, gatherTeams, chooseLeader, multiTeam, foldMulti, freshPerson, personAlive, personName, nameOf, goneFor, finishConvert, family, specs, selected, multi, members, manyFree, dispositionMany, setMulti, toggleMulti, clearMulti, secretMany, lockMany, moveMany, removeMany, spot, placeAt, placePerson, placeEntry, placeBlank, update, setOfficial, setFlags, setSecret, moveTo, resize, restack, remove, duplicate, setTurns, hpOf, speedOf, setHp, setRuntime, statusSheet, applyStatus, unlink, link, canConvert, convert, settleGonePeople }
 })

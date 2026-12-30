@@ -98,8 +98,9 @@ export const useMapSightStore = defineStore('map-sight', () => {
     for (const team of tokens.teams) {
       const state = tokens.stateOfTeam(team.who), m = state.marker
       if (!m?.point || !state.folded.length || !state.markerHere) continue
-      if (state.folded.some((x) => people.has(tokenFlags(x.token).personId ?? ''))) continue
-      out.push({ id: `party:${team.who}`, x: m.point.x, y: m.point.y, eye: groundOf(s, map.level?._id) + inUnits(5), senses: (explore.value?.partySenses ?? []).map((x) => (x.range === undefined ? x : { ...x, range: inUnits(x.range) })) })
+      if (m.vision?.off || state.folded.some((x) => people.has(tokenFlags(x.token).personId ?? ''))) continue
+      const own = m.vision?.darkvision, senses = (explore.value?.partySenses ?? []).map((x) => (own !== undefined && x.id.endsWith('darkvision') ? { ...x, range: own } : x))
+      out.push({ id: `party:${team.who}`, x: m.point.x, y: m.point.y, eye: groundOf(s, map.level?._id) + inUnits(5), senses: senses.filter((x) => x.range !== 0).map((x) => (x.range === undefined ? x : { ...x, range: inUnits(x.range) })) })
     }
     // 提供视野的场景灯
     for (const l of facts.value!.lights) if (l.doc.vision === true && l.doc.hidden !== true) out.push({ id: `light:${l.id}`, x: l.x, y: l.y, eye: Number(l.doc.elevation) || 0, senses: [] })
