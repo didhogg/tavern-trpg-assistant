@@ -15,6 +15,7 @@ import { tokenFlags } from '../../core/map/token-data'
 import { useMapTokensStore } from '../../stores/map-tokens'
 import { useMapMovementStore } from '../../stores/map-movement'
 import { wallProps } from '../../core/map/wall-props'
+import { resolveMapNoteFolder } from './notes/map-folder'
 import { openDraft } from './notes/open'
 import { useNotesUi } from './notes/use-notes'
 import { useTemplateTool } from './template-tool'
@@ -107,7 +108,10 @@ function choose(key: string): void {
     return
   }
   const h = a.on.find((x) => refKey(x) === key)
-  after = h ? () => { select(h); openDraft({ holder: h }) } : () => openDraft({ pin: a.at })
+  const sceneId = map.current?._id ?? a.at.scene ?? null
+  after = h
+    ? () => { select(h); void resolveMapNoteFolder(map, sceneId).then((folder) => openDraft({ holder: h, folder }), () => openDraft({ holder: h })) }
+    : () => { void resolveMapNoteFolder(map, a.at.scene ?? sceneId).then((folder) => openDraft({ pin: a.at, folder }), () => openDraft({ pin: a.at })) }
 }
 function select(h: HolderRef): void {
   if (h.kind === 'feature') { const key = `${h.layer}/${h.feature}`, f = map.featureAt(key); if (f) map.select(selectKindOf(f.layer), key) }

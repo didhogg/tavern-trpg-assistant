@@ -1,15 +1,17 @@
 <script setup lang="ts">
 // 地图左栏【笔记】双态投放边栏（§4.1、§4.2）：[ 本图 ● │ 笔记库 ] + [笔记页 ↗]。
-//   本图：只读当前地图（整图说明、多层图本层说明、图上笔记），切图/切层不扫整库，单篇扁平一行不套娃。
-//   笔记库：纯投放文件夹树（不含重管理菜单）。
+//   本图：只读当前地图（本地图全局笔记、多层图本层笔记、图上笔记），切图/切层不扫整库，单篇扁平一行不套娃。
+//   笔记库：纯投放全量文件夹树（不含重管理菜单，绝不按来源隐藏任何笔记）。
 //   两页均保留往画布 / 右栏直接拖放（outside(e, src)），且绝不放红字「删除笔记」。
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { flatRows, folds, noteModel, type NoteTreeRow, type Unit } from '../../../core/map/note-rows'
 import { unitKey } from '../../../core/map/note-places'
-import { refKey, type HolderRef } from '../../../core/map/refs'
+import { readHolder, refKey, type HolderRef } from '../../../core/map/refs'
 import { useCampaignStore } from '../../../stores/campaign'
+import { askOne } from '../../../stores/pick'
 import { usePillTextStore } from '../../../stores/pill-texts'
 import { useRosterStore } from '../../../stores/roster'
+import { useToastStore } from '../../../stores/toast'
 import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
 import TreeView from '../../kit/tree/TreeView.vue'
@@ -17,12 +19,15 @@ import { freshFolds, useFolds } from '../../kit/tree/folds'
 import type { Drop, TreeApi, TreeRow } from '../../kit/tree/types'
 import { useDrag, type DragSrc } from '../../kit/tree/use-drag'
 import { openNotesPage } from '../../notes/notes-nav'
+import { pickOnMap } from '../map-pick'
 import { hoverRow } from '../party-hover'
 import { useMapTools } from '../tools'
+import { resolveMapNoteFolder } from './map-folder'
 import { openDraft, openNote, opened } from './open'
 import { goToObject, goToPlace } from './open-target'
 import { holderOf, useNoteOps } from './note-ops'
-import { usePutNotes } from './pick-notes'
+import { pickNotes, usePutNotes } from './pick-notes'
+import { draggingNote } from './tree-state'
 import { booksOf, collectVisiblePlacements, watchPendingPlaces } from './use-places'
 import { useNotesUi } from './use-notes'
 
@@ -47,7 +52,7 @@ interface LocalGroup {
 }
 
 const emit = defineEmits<{ picked: []; away: [on: boolean] }>()
-const ui = useNotesUi(), map = ui.map, campaign = useCampaignStore(), roster = useRosterStore(), tools = useMapTools(), pillTexts = usePillTextStore()
+const ui = useNotesUi(), map = ui.map, campaign = useCampaignStore(), roster = useRosterStore(), tools = useMapTools(), pillTexts = usePillTextStore(), toast = useToastStore()
 const ops = useNoteOps(ui), put = usePutNotes(ui)
 const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
 
@@ -55,7 +60,7 @@ const mode = ref<'here' | 'lib'>('here')
 const typed = ref(''), query = ref('')
 let waitTimer: ReturnType<typeof setTimeout> | undefined
 watch(typed, (v) => { clearTimeout(waitTimer); if (!v) query.value = ''; else waitTimer = setTimeout(() => { query.value = v }, 150) })
-onBeforeUnmount(() => clearTimeout(waitTimer))
+onBeforeUnmount(() => { clearTimeout(waitTimer); draggingNote.value = false })
 const q = computed(() => query.value.trim()), qLow = computed(() => q.value.toLowerCase())
 
 const scene = computed(() => map.current)
@@ -170,12 +175,11 @@ watch(() => campaign.owner?.ownerKey ?? '', (k) => { if (k !== lastOwner) { last
 const libModel = computed(() => (void pillTexts.version, noteModel({
   groups: { maps: [], people: [] },
   notes: map.visibleNotes,
-  folders: map.noteFolders,
+  folders: map.allNoteFolders,
   books: rawBooks.value,
   placed: new Set(),
   order: 'manual',
   limited: !ui.full.value,
-  original: map.isOriginNote,
   data: map.isDataNote,
   exists: (id) => map.noteById.has(id),
 })))
@@ -192,15 +196,37 @@ const RO = '这个窗口只能查看，不能修改'
 const off = (): Pick<MenuItem, 'disabled' | 'reason'> => (map.readOnly ? { disabled: true, reason: RO } : {})
 const openEntry = (e: LocalEntry): void => { openNote({ note: e.unit.note, ...(e.unit.page ? { page: e.unit.page } : {}), ...(q.value ? { find: q.value } : {}) }) }
 function locateTarget(t: LocalEntry['target']): void {
+  if (map.ui) map.ui.detailTab.page = 'notes'
   if (t.kind === 'pin') { if (map.openSceneObject('notes', t.pin, t.scene)) emit('picked') }
   else if (t.kind === 'feature') { map.goToFeature(`${t.layer}/${t.feature}`); emit('picked') }
   else if (t.kind === 'embedded') { if (goToObject(t)) emit('picked') }
   else if (t.kind === 'scene') { goToPlace(`scene:${t.scene}`); emit('picked') }
 }
+// 同一篇图上笔记挂在多个位置时，连续点击依次循环居中跳转
+const cycleCursor = new Map<string, number>()
+function locateBoardEntry(item: LocalEntry): void {
+  const key = unitKey(item.unit)
+  const targets: Array<LocalEntry['target']> = []
+  const seen = new Set<string>()
+  for (const g of boardGroups.value) {
+    for (const it of g.items) {
+      if (unitKey(it.unit) !== key) continue
+      const tk = it.target.kind === 'pin' ? `pin:${it.target.scene}:${it.target.pin}` : refKey(it.target)
+      if (!seen.has(tk)) { seen.add(tk); targets.push(it.target) }
+    }
+  }
+  if (targets.length <= 1) { locateTarget(item.target); return }
+  const prev = cycleCursor.get(key)
+  const curIdx = targets.findIndex((t) => (t.kind === 'pin' ? `pin:${t.scene}:${t.pin}` : refKey(t)) === (item.target.kind === 'pin' ? `pin:${item.target.scene}:${item.target.pin}` : refKey(item.target)))
+  const next = prev === undefined ? (curIdx >= 0 ? curIdx : 0) : (prev + 1) % targets.length
+  cycleCursor.set(key, next)
+  locateTarget(targets[next]!)
+  toast.push('info', `已定位 ${next + 1}/${targets.length}`, { ms: 1800 })
+}
 function entryMenu(e: LocalEntry, showLocate = false): MenuItem[] {
   const rmLabel = e.pins ? '去掉这个图钉' : e.projected ? `从「${e.projected.personName}」拿掉` : `从「${e.placeName}」拿掉`
   return [
-    { key: 'read', label: '打开阅读' },
+    { key: 'read', label: '打开浮窗阅读' },
     ...(showLocate ? [{ key: 'locate', label: '定位到地图' }] : []),
     { key: 'open-page', label: '在笔记页中查看 ↗' },
     { key: 'off', label: rmLabel, sep: true, ...off() },
@@ -219,8 +245,8 @@ async function runEntryMenu(k: string, e: LocalEntry): Promise<void> {
 function libMenu(): MenuItem[] {
   return [
     { key: 'read', label: '打开阅读' },
-    ...(sceneHolder.value ? [{ key: 'put-scene', label: `放到整图「${sceneName.value}」`, ...off() }] : []),
-    ...(levelHolder.value ? [{ key: 'put-level', label: `放到本层「${levelName.value}」`, ...off() }] : []),
+    ...(sceneHolder.value ? [{ key: 'put-scene', label: `放到本地图全局笔记「${sceneName.value}」`, ...off() }] : []),
+    ...(levelHolder.value ? [{ key: 'put-level', label: `放到本层笔记「${levelName.value}」`, ...off() }] : []),
     { key: 'manage', label: '在笔记页中管理 ↗', sep: true },
   ]
 }
@@ -229,9 +255,9 @@ async function runLibMenu(k: string, r: LibRow | null): Promise<void> {
   if (!u || !r) return
   if (k === 'read') openNote({ note: u.note, ...(u.page ? { page: u.page } : {}), ...(q.value ? { find: q.value } : {}) })
   else if (k === 'put-scene' && sceneHolder.value) {
-    try { ops.undoToast(`已放到「${sceneName.value}」`, await map.putNote(u, { holders: [sceneHolder.value], spots: [] })) } catch (err) { ops.fail('没能放到整图', err) }
+    try { ops.undoToast(`已放到「${sceneName.value}」`, await map.putNote(u, { holders: [sceneHolder.value], spots: [] })) } catch (err) { ops.fail('没能放到本地图全局笔记', err) }
   } else if (k === 'put-level' && levelHolder.value) {
-    try { ops.undoToast(`已放到「${levelName.value}」`, await map.putNote(u, { holders: [levelHolder.value], spots: [] })) } catch (err) { ops.fail('没能放到本层', err) }
+    try { ops.undoToast(`已放到「${levelName.value}」`, await map.putNote(u, { holders: [levelHolder.value], spots: [] })) } catch (err) { ops.fail('没能放到本层笔记', err) }
   } else if (k === 'manage') openNotesPage({ note: u.note, ...(u.page ? { page: u.page } : {}) })
 }
 function libOpen(r: LibRow): void {
@@ -240,15 +266,49 @@ function libOpen(r: LibRow): void {
 }
 
 const addItems = (which: 'scene' | 'level'): MenuItem[] => [
-  { key: 'new', label: which === 'scene' ? '写新笔记到整图' : '写新笔记到本层', ...off() },
+  { key: 'new', label: which === 'scene' ? '写新笔记到本地图全局' : '写新笔记到本层', ...off() },
   { key: 'pick', label: '放已有笔记…', ...off() },
 ]
 function addTo(which: 'scene' | 'level', k: string): void {
   const h = which === 'scene' ? sceneHolder.value : levelHolder.value
   const label = which === 'scene' ? sceneName.value : `${sceneName.value} · ${levelName.value}`
   if (!h || map.readOnly) return
-  if (k === 'new') openDraft({ holder: h })
+  if (k === 'new') void resolveMapNoteFolder(map, sceneId.value).then((folder) => openDraft({ holder: h, folder }), (err) => ops.fail('没能新建文件夹', err))
   else if (k === 'pick') put.onto(h, label)
+}
+const boardAddItems = computed<MenuItem[]>(() => [
+  { key: 'pin-new', label: '在画布点选写新笔记…', ...off() },
+  { key: 'pin-pick', label: '放已有笔记到画布…', ...off() },
+])
+async function addToBoard(k: string): Promise<void> {
+  if (map.readOnly || !sceneId.value) return
+  if (k === 'pin-new') {
+    pickOnMap({
+      title: '点画布位置或物件写新笔记',
+      done: '在这里写',
+      many: false,
+      spots: true,
+      state: () => null,
+      lost: () => null,
+      finish: async (picked) => {
+        const p = picked[0]
+        if (!p) return
+        const sid = p.to.kind === 'spot' ? p.to.scene : sceneId.value
+        const folder = await resolveMapNoteFolder(map, sid)
+        if (p.to.kind === 'spot') openDraft({ pin: { scene: p.to.scene, x: p.to.x, y: p.to.y }, folder })
+        else if (p.to.kind !== 'note' && p.to.kind !== 'quick') {
+          const holder = readHolder(p.to)
+          if (holder) openDraft({ holder, folder })
+        }
+      },
+    })
+    return
+  }
+  if (k === 'pin-pick') {
+    const got = await askOne((j) => pickNotes(j), { title: '选一篇笔记放到画布', done: '下一步', state: () => null, lost: () => null })
+    if (got?.to.kind !== 'note') return
+    put.to({ note: got.to.note, page: got.to.page }, got.name, 'put:map')
+  }
 }
 const goGlobalSearch = (): void => openNotesPage({ query: q.value })
 
@@ -272,7 +332,7 @@ function dropToOutside(e: PointerEvent, u: Unit | null, inRoot: boolean): Drop |
 }
 const libDrop = (): Drop => ({ ok: false, why: '拖到画布放图钉或挂到物件', soft: true })
 const libOutside = (e: PointerEvent, src: DragSrc): Drop | null => dropToOutside(e, (src.row as LibRow).node.unit ?? null, !!libTree.value?.has(e))
-const dragging = (on: boolean): void => { if (!on) { hoverRow.key = null; emit('away', false) } }
+const dragging = (on: boolean): void => { draggingNote.value = on; if (!on) { hoverRow.key = null; emit('away', false) } }
 
 // 「本图」列表的原生拖拽到画布/右栏
 const hereEl = ref<HTMLElement | null>(null)
@@ -294,10 +354,11 @@ function pressEntry(e: PointerEvent, item: LocalEntry): void {
   hereDrag.begin(e, { key: item.key, name: item.name, icon: item.secret ? 'lock' : 'file-text' }, (e.currentTarget as HTMLElement).getBoundingClientRect())
 }
 const clickEntry = (item: LocalEntry): void => { if (!hereDrag.wasDrag()) openEntry(item) }
+const clickBoardEntry = (item: LocalEntry): void => { if (!hereDrag.wasDrag()) locateBoardEntry(item) }
 const hint = computed(() => { const p = hereDrag.drag.value?.live ? hereDrag.drag.value.plan : null; return p ? (p.ok ? p.hint : p.why) : '' })
 
-// 切图时重置折叠状态与搜索
-watch(sceneId, () => { openGroups.value = new Set() })
+// 切图时重置折叠状态与循环定位游标
+watch(sceneId, () => { openGroups.value = new Set(); cycleCursor.clear() })
 void nextTick
 </script>
 
@@ -328,15 +389,15 @@ void nextTick
           </div>
         </div>
         <template v-else>
-          <!-- 整图说明（常驻） -->
+          <!-- 本地图全局笔记（常驻） -->
           <section v-if="scene && (!q || sceneShown.length)" class="mln-sec" data-testid="map-notes-scene">
             <header class="mln-sec__h">
               <Icon name="push-pin" :size="13" />
-              <span class="mln-sec__t">整图说明</span>
+              <span class="mln-sec__t">本地图全局笔记</span>
               <span v-if="sceneShown.length" class="mln-sec__n">{{ sceneShown.length }}</span>
-              <MoreMenu v-if="!map.readOnly" class="mln-sec__add" label="添加整图说明" icon="plus" :items="addItems('scene')" testid="map-notes-scene-add" @select="addTo('scene', $event)" />
+              <MoreMenu v-if="!map.readOnly" class="mln-sec__add" label="添加本地图全局笔记" icon="plus" :items="addItems('scene')" testid="map-notes-scene-add" @select="addTo('scene', $event)" />
             </header>
-            <p v-if="!sceneShown.length" class="mln-sec__empty">暂无整图说明，点＋添加</p>
+            <p v-if="!sceneShown.length" class="mln-sec__empty">暂无本地图全局笔记，点＋添加，或从「笔记库」拖入右栏</p>
             <ul v-else class="mln-list">
               <li v-for="it in sceneShown" :key="it.key" class="mln-row" :class="{ 'is-on': opened === unitKey(it.unit) }">
                 <button class="mln-item" type="button" :data-testid="`mln-scene-${it.unit.note}`" @pointerdown="pressEntry($event, it)" @click="clickEntry(it)">
@@ -348,15 +409,15 @@ void nextTick
             </ul>
           </section>
 
-          <!-- 本层说明（仅多层图显示） -->
+          <!-- 本层笔记（仅多层图显示） -->
           <section v-if="isMulti && (!q || levelShown.length)" class="mln-sec" data-testid="map-notes-level">
             <header class="mln-sec__h">
               <Icon name="stack" :size="13" />
-              <span class="mln-sec__t" :title="`本层说明 · ${levelName}`">本层说明 · {{ levelName }}</span>
+              <span class="mln-sec__t" :title="`本层笔记 · ${levelName}`">本层笔记 · {{ levelName }}</span>
               <span v-if="levelShown.length" class="mln-sec__n">{{ levelShown.length }}</span>
-              <MoreMenu v-if="!map.readOnly" class="mln-sec__add" label="添加本层说明" icon="plus" :items="addItems('level')" testid="map-notes-level-add" @select="addTo('level', $event)" />
+              <MoreMenu v-if="!map.readOnly" class="mln-sec__add" label="添加本层笔记" icon="plus" :items="addItems('level')" testid="map-notes-level-add" @select="addTo('level', $event)" />
             </header>
-            <p v-if="!levelShown.length" class="mln-sec__empty">暂无本层说明，点＋添加</p>
+            <p v-if="!levelShown.length" class="mln-sec__empty">暂无本层笔记，点＋添加</p>
             <ul v-else class="mln-list">
               <li v-for="it in levelShown" :key="it.key" class="mln-row" :class="{ 'is-on': opened === unitKey(it.unit) }">
                 <button class="mln-item" type="button" :data-testid="`mln-level-${it.unit.note}`" @pointerdown="pressEntry($event, it)" @click="clickEntry(it)">
@@ -368,18 +429,19 @@ void nextTick
             </ul>
           </section>
 
-          <!-- 图上笔记（单篇扁平一行不套娃；多篇才可展开） -->
+          <!-- 图上笔记（单篇扁平一行不套娃；多篇才可展开；单击居中定位，双击或菜单打开浮窗） -->
           <section v-if="scene && (!q || boardShown.length)" class="mln-sec" data-testid="map-notes-board">
             <header class="mln-sec__h">
               <Icon name="map-pin" :size="13" />
               <span class="mln-sec__t">图上笔记</span>
               <span class="mln-sec__n">{{ boardCount }}</span>
+              <MoreMenu v-if="!map.readOnly" class="mln-sec__add" label="添加图上笔记" icon="plus" :items="boardAddItems" testid="map-notes-board-add" @select="addToBoard" />
             </header>
-            <p v-if="!boardShown.length" class="mln-sec__empty">图上还没有放笔记，从「笔记库」拖过来或点下方添加</p>
+            <p v-if="!boardShown.length" class="mln-sec__empty">图上还没有笔记，点＋放置，或从「笔记库」拖到画布</p>
             <ul v-else class="mln-list">
               <template v-for="g in boardShown" :key="g.key">
                 <li v-if="g.items.length === 1" class="mln-row" :class="{ 'is-on': opened === unitKey(g.items[0]!.unit) }" :data-testid="`mln-board-${g.items[0]!.unit.note}`">
-                  <button class="mln-item" type="button" :title="`${g.name} · ${g.items[0]!.name}`" @pointerdown="pressEntry($event, g.items[0]!)" @click="clickEntry(g.items[0]!)">
+                  <button class="mln-item" type="button" :title="g.items[0]!.name !== g.name ? `${g.name} · ${g.items[0]!.name}` : g.name" @pointerdown="pressEntry($event, g.items[0]!)" @click="clickBoardEntry(g.items[0]!)" @dblclick="openEntry(g.items[0]!)">
                     <Icon :name="g.items[0]!.secret ? 'lock' : g.icon" :size="14" />
                     <span class="mln-item__name">{{ g.name }}</span>
                     <span v-if="g.items[0]!.projected" class="mln-item__badge">{{ g.items[0]!.projected.personName }}</span>
@@ -398,7 +460,7 @@ void nextTick
                   </div>
                   <ul v-if="openGroups.has(g.key) || !!q" class="mln-sub">
                     <li v-for="it in g.items" :key="it.key" class="mln-row" :class="{ 'is-on': opened === unitKey(it.unit) }">
-                      <button class="mln-item" type="button" @pointerdown="pressEntry($event, it)" @click="clickEntry(it)">
+                      <button class="mln-item" type="button" @pointerdown="pressEntry($event, it)" @click="clickBoardEntry(it)" @dblclick="openEntry(it)">
                         <Icon :name="it.secret ? 'lock' : 'file-text'" :size="14" />
                         <span class="mln-item__name">{{ it.name }}</span>
                       </button>
@@ -411,15 +473,11 @@ void nextTick
           </section>
         </template>
       </div>
-      <div v-if="!map.readOnly && scene" class="mln-foot">
-        <button class="trpg-btn trpg-btn--small" type="button" data-testid="map-notes-new-here" @click="addTo('scene', 'new')">＋ 写新笔记到本图</button>
-        <button class="trpg-btn trpg-btn--small" type="button" data-testid="map-notes-put-here" @click="addTo('scene', 'pick')">＋ 放已有笔记…</button>
-      </div>
     </template>
 
     <!-- ② 「笔记库」（纯投放视图） -->
     <div v-else class="mn-left__scroll mln-scroll" data-testid="map-notes-lib">
-      <div v-if="!map.visibleNotes.length && !map.noteFolders.length" class="mln-empty">
+      <div v-if="!map.visibleNotes.length && !map.allNoteFolders.length" class="mln-empty">
         <p>还没有笔记</p>
         <button class="trpg-btn trpg-btn--small" type="button" @click="openNotesPage()">去笔记页写第一篇 ↗</button>
       </div>

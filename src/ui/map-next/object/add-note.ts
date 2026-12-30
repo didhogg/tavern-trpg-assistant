@@ -4,6 +4,7 @@ import { refKey, type HolderRef } from '../../../core/map/refs'
 import { askOne } from '../../../stores/pick'
 import type { MenuItem } from '../../kit/MoreMenu.vue'
 import { useNoteOps } from '../notes/note-ops'
+import { resolveMapNoteFolder } from '../notes/map-folder'
 import { openDraft, type PinAt } from '../notes/open'
 import { pickNotes, usePutNotes } from '../notes/pick-notes'
 import { useNotesUi } from '../notes/use-notes'
@@ -21,7 +22,15 @@ export function useAddNote(to: () => HolderRef | PinAt, title: () => string) {
   }
   return (k: string): void => {
     const t = to()
-    if (!('kind' in t)) { if (k === 'new') openDraft({ pin: t }); else void pinHere(t) }
-    else if (k === 'new') { writingOn.value = refKey(t); openDraft({ holder: t }) } else put.onto(t, title())
+    if (!('kind' in t)) {
+      if (k === 'new') void resolveMapNoteFolder(ui.map, t.scene).then((folder) => openDraft({ pin: t, folder }), (e) => ops.fail('没能建文件夹', e))
+      else void pinHere(t)
+      return
+    }
+    if (k !== 'new') { put.onto(t, title()); return }
+    writingOn.value = refKey(t)
+    const sceneId = t.kind === 'feature' ? ui.map.allLayers.find((l) => l.id === t.layer)?.scene ?? null : t.kind === 'scene' || t.kind === 'embedded' ? t.scene : null
+    if (sceneId) void resolveMapNoteFolder(ui.map, sceneId).then((folder) => openDraft({ holder: t, folder }), (e) => ops.fail('没能建文件夹', e))
+    else openDraft({ holder: t })
   }
 }

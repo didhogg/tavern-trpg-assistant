@@ -12,7 +12,7 @@ import { embeddedIndex, withEmbedded } from '../core/map/objects'
 import { docId } from '../core/map/ids'
 import {
   NOTE_FOLDER_TYPE, canMoveFolder, deleteNoteFolderIn, deleteNoteIn, renamePageIn, setPageSecretIn, fileNote, findFolderPath, newFolderData, newNoteData, noteHolders, noteRefs,
-  readNoteFolders, readNotes, renameNote, setNoteFlags, setNoteSecretIn, setPageEntries, unsetPageEntries, sourceFolderPlan, withTop, type Note, type SourceFolderRule,
+  readNoteFolders, readNotes, renameNote, setNoteFlags, setNoteSecretIn, setPageEntries, unsetPageEntries, sourceFolderPlan, withTop, type Note, type NoteFolder, type SourceFolderRule,
 } from '../core/map/journal'
 import { bodyEnvOf } from '../core/map/note-body'
 import { holds } from '../core/map/note-cover'
@@ -98,21 +98,59 @@ export function useMapNotes(d: MapNotesDeps) {
   /** 同一件东西的几种写法：来源带来的图钉、绘图，原件说明还按来源那一格找。 */
   const kin = (holder: HolderRef): HolderRef[] => [holder, ...legacyRefsOf(rawMap().sources, holder)]
   const originRows = (holder: HolderRef): HeldRow[] => kin(holder).flatMap((h) => originAt.value.get(refKey(h)) ?? []).map((o) => ({ note: o.id, page: null }))
-  const made = new WeakMap<OriginNote, Note>()
-  function originAsNote(o: OriginNote): Note {
-    let n = made.get(o)
-    if (n) return n
-    const page = { id: originPage(o), name: o.name, type: 'text', get entries(): unknown[] { return o.entries() }, imported: false, src: null, exact: true, secret: false, readable: true, plain: o.text.slice(o.name.length + 1) }
-    made.set(o, n = { id: o.id, name: o.name, folder: null, sort: 0, top: false, tags: [], pinned: false, group: null, secret: false, source: '', origin: null, filed: false, images: [], pages: [page], links: [], text: o.text })
-    return n
+  /** 笔记文件夹（官方 type = JournalEntry）。 */
+  const noteFolders = computed(() => readNoteFolders(rawMap().folders))
+  const ORIGIN_FOLDER_PREFIX = 'origin-scene:'
+  const sameFolderName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
+  const topFolderFor = (folders: readonly NoteFolder[], name: string): NoteFolder | undefined => {
+    const key = name.trim()
+    return key ? folders.find((f) => !f.parent && !f.note && sameFolderName(f.name, key)) : undefined
+  }
+  const layerSceneMap = computed(() => new Map(d.allLayers.value.map((l) => [l.id, l.scene])))
+  const originSceneOf = (o: OriginNote): string | null => {
+    const h = o.holders[0]
+    if (!h) return null
+    return layerSceneMap.value.get(h.layer) ?? sourceLayerScene(readSources(rawMap()).sources, h.layer)
+  }
+  const originPages = new WeakMap<OriginNote, Note['pages']>()
+  function originPageList(o: OriginNote): Note['pages'] {
+    let pages = originPages.get(o)
+    if (!pages) {
+      pages = [{ id: originPage(o), name: o.name, type: 'text', get entries(): unknown[] { return o.entries() }, imported: false, src: null, exact: true, secret: false, readable: true, plain: o.text.slice(o.name.length + 1) }]
+      originPages.set(o, pages)
+    }
+    return pages
   }
   const originPage = (o: OriginNote): string => originId(o.source, `${o.key}#page`)
+  /** 原件笔记归入所属地图的同名顶层文件夹；尚无实文件夹时提供虚拟地图文件夹节点，保证全来源笔记同权显示。 */
+  const originFolderMeta = computed(() => {
+    const real = noteFolders.value
+    const sceneNames = new Map(d.scenes.value.map((s) => [s._id, (s.name ?? '').trim()]))
+    const byOrigin = new Map<string, string | null>()
+    const virtualMap = new Map<string, NoteFolder>()
+    let nextSort = Math.max(0, ...real.filter((f) => !f.parent).map((f) => f.sort))
+    for (const o of origins.value) {
+      const sid = originSceneOf(o)
+      if (!sid) { byOrigin.set(o.id, null); continue }
+      const sName = sceneNames.get(sid) || '未命名地图'
+      const matched = topFolderFor(real, sName)
+      if (matched) { byOrigin.set(o.id, matched.id); continue }
+      const vid = `${ORIGIN_FOLDER_PREFIX}${sid}`
+      if (!virtualMap.has(vid)) { nextSort += 100; virtualMap.set(vid, { id: vid, name: sName, parent: null, sort: nextSort }) }
+      byOrigin.set(o.id, vid)
+    }
+    return { byOrigin, virtual: [...virtualMap.values()] }
+  })
+  const allNoteFolders = computed<NoteFolder[]>(() => [...noteFolders.value, ...originFolderMeta.value.virtual])
+  const originAsNote = (o: OriginNote): Note => ({
+    id: o.id, name: o.name, folder: originFolderMeta.value.byOrigin.get(o.id) ?? null, sort: 0, top: false, tags: [], pinned: false, group: null, secret: false, source: '', origin: null, filed: false, images: [], pages: originPageList(o), links: [], text: o.text,
+  })
   const originNotes = computed(() => origins.value.map(originAsNote))
   const originShown = computed(() => {
     const hidden = d.hiddenPlaces?.()
     return !hidden?.size || sightNow() === 'full' ? originNotes.value : origins.value.filter((o) => o.holders.some((h) => !hidden.has(`${h.layer}/${h.feature}`))).map(originAsNote)
   })
-  /** 这一步要动到的原件笔记先存成同编号的真笔记：正文、链接照原样，挂在原来的地点上，来源记一笔。和那一步同一次写入。 */
+  /** 这一步要动到的原件笔记先存成同编号的真笔记：正文、链接照原样，归入所属地图文件夹，挂在原来的地点上，来源记一笔。和那一步同一次写入。 */
   function realize(map: Row, ids: readonly (string | null | undefined)[]): Row {
     let next = map
     for (const id of new Set(ids)) {
@@ -121,8 +159,22 @@ export function useMapNotes(d: MapNotesDeps) {
       let base = blockForWrite(next)
       const journal = Array.isArray(base.journal) ? base.journal as unknown[] : []
       if (journal.some((j) => isObject(j) && j._id === o.id)) continue
-      const sort = Math.max(0, ...notes.value.filter((n) => !n.folder && !originById.value.has(n.id)).map((n) => n.sort)) + 100
-      base = { ...base, journal: [...journal, newNoteData(o.id, originPage(o), o.name, { sort, entries: structuredClone(o.entries()) })] }
+      const sid = originSceneOf(o)
+      const sName = sid ? (d.scenes.value.find((s) => s._id === sid)?.name ?? '').trim() : ''
+      let folderId: string | null = null
+      if (sName) {
+        const currentFolders = readNoteFolders(base.folders)
+        const matched = topFolderFor(currentFolders, sName)
+        if (matched) {
+          folderId = matched.id
+        } else {
+          folderId = docId()
+          const fSort = Math.max(0, ...currentFolders.filter((f) => !f.parent).map((f) => f.sort)) + 100
+          base = addFolder(base, newFolderData(folderId, sName, null, fSort)) as Row
+        }
+      }
+      const sort = Math.max(0, ...notes.value.filter((n) => n.folder === folderId && !originById.value.has(n.id)).map((n) => n.sort)) + 100
+      base = { ...base, journal: [...journal, newNoteData(o.id, originPage(o), o.name, { folder: folderId, sort, entries: structuredClone(o.entries()) })] }
       for (const h of o.holders) { try { base = setHolderScope(base, h, o.id, 'whole', { newId: docId, nativeNotes }) } catch (error) { console.warn('[trpg-assistant] 这个地点已经不在图上了，笔记没挂上去', error) } }
       next = setSourceNotes(base, [{ source: o.source, key: o.key, value: o.id }]) as Row
     }
@@ -166,8 +218,15 @@ export function useMapNotes(d: MapNotesDeps) {
   const indexSync = new NoteIndexSync()
   const originLinks = computed(() => origins.value.flatMap((o) => o.holders.map((holder) => ({ holder, note: o.id }))))
   const noteIndex = computed(() => indexSync.sync(originLinks.value.length ? { ...rawMap(), noteLinks: [...(Array.isArray(rawMap().noteLinks) ? rawMap().noteLinks as unknown[] : []), ...originLinks.value] } : rawMap(), d.allLayers.value, bodyEnv.value))
-  /** 笔记文件夹（官方 type = JournalEntry）。 */
-  const noteFolders = computed(() => readNoteFolders(rawMap().folders))
+  /** 若是虚拟地图文件夹（origin-scene:<id>），按需落盘为同名顶层实文件夹并交回其真实 ID。 */
+  async function ensureOriginFolder(id: string): Promise<string> {
+    if (!id.startsWith(ORIGIN_FOLDER_PREFIX)) return id
+    const sid = id.slice(ORIGIN_FOLDER_PREFIX.length)
+    const sName = (d.scenes.value.find((s) => s._id === sid)?.name ?? '').trim() || '未命名地图'
+    const matched = topFolderFor(noteFolders.value, sName)
+    if (matched) return matched.id
+    return createNoteFolder(sName, null)
+  }
   /** 每条笔记挂在哪（反链，现算）。 */
   const holders = computed(() => {
     const out = noteHolders(d.allLayers.value, d.scenes.value as { _id: string; journal?: unknown }[]), layers = new Map(d.allLayers.value.map((l) => [l.id, l]))
@@ -829,7 +888,7 @@ export function useMapNotes(d: MapNotesDeps) {
   }
 
   return {
-    notes, dropBorn, markNotes, carryNotes, putNote, repointPin, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, underNote, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, originPlace, isOriginNote, isDataNote, keepNotes, restorable, restoreOrigins, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, pinnedBy, pinFace, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
+    notes, dropBorn, markNotes, carryNotes, putNote, repointPin, placeBoxAt, carryNote, deletePins, exportNotesText, exportAllNotesText, tidyBook, underNote, removeFolder, heldRowsOf, orderHeldAt, renameMentions, rawJournal, noteRaw, originPlace, isOriginNote, isDataNote, keepNotes, restorable, restoreOrigins, spotlight, spotNotes, noteById, visibleNotes, visibleById, noteIndex, noteFolders, allNoteFolders, ensureOriginFolder, holders, noteLinks, heldOf, attachScope, detachUndoable, noteDeleteImpact, exportFolderText, placeNoteAt, placePageAt, duplicateNote, createNote, createNoteNow, attachNote, detachNote, setSceneNote, renameNoteAt, setNoteTags, setNoteSecret, setPageSecret, setNotePage, deleteNoteUndoable, addNotePin, pinsOf, pinnedBy, pinFace, movePin, renamePin, deletePin, exportNoteText, renameNotePage, deleteNote,
     createNoteFolder, editNoteFolder, renameNoteFolder, putBook, bookDue, beforeEcho, fileSourceNotes, importFvttJournal, importJournal, featureAnywhere, featureLabel, lostName, storeImage,
   }
 }

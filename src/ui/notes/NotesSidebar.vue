@@ -76,12 +76,11 @@ watch(() => campaign.owner?.ownerKey ?? '', (k) => {
 const model = computed(() => (void pillTexts.version, noteModel({
   groups: { maps: [], people: [] },
   notes: map.visibleNotes,
-  folders: map.noteFolders,
+  folders: map.allNoteFolders,
   books: books.value,
   placed: new Set(),
   order: order.value,
   limited: !ui.full.value,
-  original: map.isOriginNote,
   data: map.isDataNote,
   exists: (id) => map.noteById.has(id),
 })))
@@ -108,6 +107,7 @@ const primaryBadge = (note: string, page: string | null): string => {
 
 const RO = '这个窗口只能查看，不能修改', FULL = '限知下看不全，先切到全知'
 const off = (needFull = false): Pick<MenuItem, 'disabled' | 'reason'> => (map.readOnly ? { disabled: true, reason: RO } : needFull && !ui.full.value ? { disabled: true, reason: FULL } : {})
+const isVirtualFolder = (n: NoteNode): boolean => n.kind === 'folder' && !!n.at?.startsWith('origin-scene:')
 const renames = (r: NoteTreeRow): boolean => !map.readOnly && (!!r.node.unit || r.kind === 'folder' || r.kind === 'book')
 
 const rows = computed((): Row[] => flatRows(cabinetRoots.value, { open: isOpen, query: '', selected: selected.value, unit: props.activeUnit, notes: map.visibleById })
@@ -117,7 +117,7 @@ const rows = computed((): Row[] => flatRows(cabinetRoots.value, { open: isOpen, 
       ...r,
       ...(hint ? { hint } : {}),
       ...(renames(r) ? { rename: true } : {}),
-      ...(!map.readOnly && (r.node.unit || isBox(r.node)) ? { drag: true } : {}),
+      ...(!map.readOnly && (r.node.unit || (isBox(r.node) && !isVirtualFolder(r.node))) ? { drag: true } : {}),
       ...((!r.node.unit && isBox(r.node)) || (!map.readOnly && takesKids(r.node)) ? { into: true } : {}),
       menu: () => menuOf(r),
     }
@@ -129,7 +129,7 @@ const recentList = computed(() => filterRecent(props.recent, map.visibleById))
 // ───── 全文扁平搜索结果 ─────
 const searchHits = computed<SearchHitRow[]>(() => searchNotes(
   map.visibleNotes,
-  map.noteFolders,
+  map.allNoteFolders,
   books.value,
   query.value,
   { full: ui.full.value, primaryPlace: (note, page) => primaryBadge(note, page) },
@@ -161,7 +161,7 @@ const relatedGroups = computed<NoteSubjectGroup[]>(() => {
   const a = adapters.value.find((x) => x.id === pill.value)
   return a ? a.groups(subjectEnv.value) : []
 })
-const unorganized = computed(() => (mode.value === 'related' && !searching.value && pill.value === 'unorganized' ? unorganizedNotes(map.visibleNotes, map.noteFolders, placed.value, books.value) : []))
+const unorganized = computed(() => (mode.value === 'related' && !searching.value && pill.value === 'unorganized' ? unorganizedNotes(map.visibleNotes, map.allNoteFolders, placed.value, books.value) : []))
 const groupOpen = reactive<Record<string, boolean>>({})
 const isGroupOpen = (g: NoteSubjectGroup): boolean => groupOpen[`${pill.value}:${g.id}`] ?? !!g.pinTop
 const toggleGroup = (g: NoteSubjectGroup): void => { groupOpen[`${pill.value}:${g.id}`] = !isGroupOpen(g) }
@@ -266,15 +266,16 @@ function menuOf(r: NoteTreeRow): MenuItem[] {
       { key: 'delete', label: '删除笔记', keys: 'Delete', danger: true, sep: true, ...off(true) },
     ]
   }
+  const virt = isVirtualFolder(n)
   return [
     { key: 'write', label: '在这里写一篇', ...off() },
     { key: 'folder', label: '在这里建文件夹', ...off() },
     { key: 'rename', label: '改名', keys: 'F2', ...off() },
-    { ...arrange(n), sep: true },
+    ...(virt ? [] : [{ ...arrange(n), sep: true }]),
     { key: 'import', label: '导入到这里…', ...off() },
     ...(n.kind === 'book' ? [{ key: 'secret', label: n.secret ? '取消秘密' : '设为秘密', ...off() }] : []),
     { key: 'export', label: '导出…', ...no },
-    { key: 'delete', label: '删除文件夹', keys: 'Delete', danger: true, sep: true, ...off(true) },
+    ...(virt ? [{ key: 'delete', label: '删除文件夹', danger: true, sep: true, disabled: true, reason: '原地图目录随地图自动生成，可先移走或删除里面笔记' }] : [{ key: 'delete', label: '删除文件夹', keys: 'Delete', danger: true, sep: true, ...off(true) }]),
   ]
 }
 
@@ -282,7 +283,7 @@ const file64 = (text: string, name: string): void => downloadBytes(new TextEncod
 const unitsOf = (n: NoteNode): ReadonlyArray<{ note: string }> => (n.unit ? [n.unit] : n.units ?? [])
 const idsIn = (n: NoteNode): Set<string> => { const out = new Set<string>(), walk = (x: NoteNode): void => { for (const u of unitsOf(x)) out.add(u.note); x.kids.forEach(walk) }; walk(n); return out }
 function saveNode(n: NoteNode, name: string): void {
-  file64(n.kind === 'folder' || n.box ? map.exportFolderText(n.at!).text : n.kind === 'book' ? map.exportNoteText(n.at!) : n.unit ? map.exportNoteText(n.unit.note, n.unit.page) : map.exportNotesText(idsIn(n)), name)
+  file64((n.kind === 'folder' && !isVirtualFolder(n)) || n.box ? map.exportFolderText(n.at!).text : n.kind === 'book' ? map.exportNoteText(n.at!) : n.unit ? map.exportNoteText(n.unit.note, n.unit.page) : map.exportNotesText(idsIn(n)), name)
 }
 
 function act(key: string, r: Row | null): void {
@@ -292,7 +293,7 @@ function act(key: string, r: Row | null): void {
 async function run(key: string, n: NoteNode, r: Row): Promise<void> {
   const u = n.unit
   if (key === 'write' && u) emit('draft', { under: u.note })
-  else if (key === 'write') emit('draft', isBox(n) ? (n.kind === 'book' ? { book: n.at! } : { folder: n.at! }) : { folder: null, top: true })
+  else if (key === 'write') emit('draft', isBox(n) ? (n.kind === 'book' ? { book: n.at! } : { folder: isVirtualFolder(n) ? await map.ensureOriginFolder(n.at!) : n.at! }) : { folder: null, top: true })
   else if (key === 'folder') newFolder(n)
   else if (key === 'import') bringTo(boxOf(n), isBox(n) ? n.name : '最外层')
   else if (key === 'export') saveNode(n, r.name)
@@ -361,8 +362,17 @@ function renameRow(r: Row, name: string): void {
   void (async () => {
     try {
       const u = r.node.unit, id = r.node.at!
-      ops.undoToast('已改名', u ? (u.page === null ? map.renameNoteAt(u.note, name) : map.renameNotePage(u.note, u.page, name)) : r.kind === 'book' ? map.renameNoteAt(id, name) : await map.renameNoteFolder(id, name))
-      show(r.key)
+      if (u) {
+        ops.undoToast('已改名', u.page === null ? map.renameNoteAt(u.note, name) : map.renameNotePage(u.note, u.page, name))
+        show(r.key)
+      } else if (r.kind === 'book') {
+        ops.undoToast('已改名', map.renameNoteAt(id, name))
+        show(r.key)
+      } else {
+        const realId = await map.ensureOriginFolder(id)
+        ops.undoToast('已改名', await map.renameNoteFolder(realId, name))
+        show(`f:${realId}`)
+      }
     } catch (e) { fail('没能改名', e) }
   })()
 }

@@ -30,7 +30,7 @@ export function useNoteOps(ui: ReturnType<typeof useNotesUi>) {
   /** 先拆成普通文件夹再做 then；左栏里展开着的还展开着。只有一页的不拆。 */
   const tidy = async (id: string, then?: Parameters<typeof map.tidyBook>[1]): ReturnType<typeof map.tidyBook> => { const book = map.noteById.get(id), many = !!book && book.pages.length > 1, r = await map.tidyBook(id, then); if (many && r.folder) carryFold(`b:${id}`, `f:${r.folder}`); return r }
   /** 往一本里放新的（写、建文件夹、导入）之前：换成文件夹，交回它的编号。 */
-  const folderOf = async (box: BoxRef): Promise<string> => (box.kind === 'folder' ? box.id : box.kind === 'note' ? (await map.underNote(box.id)).folder : (await tidy(box.id)).folder!)
+  const folderOf = async (box: BoxRef): Promise<string> => (box.kind === 'folder' ? map.ensureOriginFolder(box.id) : box.kind === 'note' ? (await map.underNote(box.id)).folder : (await tidy(box.id)).folder!)
 
   /** 设秘密、取消秘密。整本是秘密时只公开其中一篇：先拆开，别的几篇还是秘密。 */
   async function setSecret(u: Unit, on: boolean): Promise<void> {
@@ -58,7 +58,10 @@ export function useNoteOps(ui: ReturnType<typeof useNotesUi>) {
       const b = await map.underNote(into.id, (raw, folder) => placeNote(raw, id, { folder, before: before?.note ?? null }))
       return { undo: () => { b.undo(); a?.undo() }, row: rowKey({ note: id, page: null }, `f:${b.folder}`) }
     }
-    if (u.page === null && into?.kind !== 'book') return { undo: map.placeNoteAt(u.note, { folder: into?.id ?? null, before: before?.note ?? null }), row: rowKey(u, into ? `f:${into.id}` : MINE) }
+    if (u.page === null && into?.kind !== 'book') {
+      const targetFolder = into?.kind === 'folder' ? await map.ensureOriginFolder(into.id) : into?.id ?? null
+      return { undo: map.placeNoteAt(u.note, { folder: targetFolder, before: before?.note ?? null }), row: rowKey(u, targetFolder ? `f:${targetFolder}` : MINE) }
+    }
     if (into?.kind === 'book' && into.id === u.note) return { undo: map.placePageAt(u.note, u.page!, before?.page ?? null), row: rowKey(u, `b:${into.id}`) }
     let id = u.note, first: (() => void) | null = null
     if (into?.kind === 'book') {
@@ -66,8 +69,9 @@ export function useNoteOps(ui: ReturnType<typeof useNotesUi>) {
       const b = await tidy(into.id, (raw, at) => placeNote(raw, id, { folder: at.folder, before: before ? (before.page === null ? before.note : at.noteOf(before.page)) : null }))
       return { undo: () => { b.undo(); first?.() }, row: rowKey({ note: id, page: null }, `f:${b.folder}`) }
     }
-    const a = await tidy(u.note, (raw, at) => placeNote(raw, at.noteOf(u.page!), { folder: into?.id ?? null, before: before?.note ?? null }))
-    return { undo: a.undo, row: rowKey({ note: a.noteOf(u.page!), page: null }, into ? `f:${into.id}` : MINE) }
+    const targetFolder = into?.kind === 'folder' ? await map.ensureOriginFolder(into.id) : into?.id ?? null
+    const a = await tidy(u.note, (raw, at) => placeNote(raw, at.noteOf(u.page!), { folder: targetFolder, before: before?.note ?? null }))
+    return { undo: a.undo, row: rowKey({ note: a.noteOf(u.page!), page: null }, targetFolder ? `f:${targetFolder}` : MINE) }
   }
 
   /** 从一处拿掉；笔记还在。图钉那一处 = 去掉这几个图钉。 */

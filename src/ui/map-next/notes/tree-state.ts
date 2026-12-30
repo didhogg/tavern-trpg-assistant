@@ -12,6 +12,8 @@ export function resetFor(key: string): void { if (key === owner) return; owner =
 export function carryFold(from: string, to: string): void { const f = noteFolds.value; noteFolds.value = { ...f, own: new Map(f.own).set(to, f.own.get(from) ?? f.base === 'all') }; if (selected.value === from) selected.value = to }
 /** 从别处要左栏露出哪一行（笔记窗口的「整本 N 篇」）；左栏露出来以后清掉。 */
 export const wantRow = ref<string | null>(null)
+/** 左栏正在拖拽一篇笔记（供右栏空选态临时显示投放框）。 */
+export const draggingNote = ref(false)
 
 /** 在顶级【笔记】页「文件夹」里展开一本日志：窗口顶上、图钉下面的“整本 24 篇 ›”。 */
 export function showBook(id: string): void { wantRow.value = `b:${id}`; openNotesPage({ book: id, mode: 'folder' }) }

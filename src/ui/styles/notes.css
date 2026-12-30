@@ -403,10 +403,11 @@
 .mln-empty { padding: 18px 10px; text-align: center; color: var(--text2); font-size: var(--fs-xs); display: grid; gap: 8px; justify-items: center; }
 .mln-empty p { margin: 0; }
 .mln-empty__acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-.mln-foot { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-top: var(--border) solid var(--line); background: var(--bg-side); }
-.mln-foot .trpg-btn { flex: 1 1 auto; justify-content: center; font-size: var(--fs-xs); white-space: nowrap; }
 
 /* ───── 地图右栏空选态本图/本层说明 MapIntroNotes（§4.3） ───── */
+.min-drop { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 6px 0; padding: 12px 10px; border: 1.5px dashed var(--primary-tint-line); border-radius: var(--r-sm); background: var(--primary-tint); color: var(--primary-text); font-size: var(--fs-xs); text-align: center; }
+.min-box.is-drop { outline: 1.5px dashed var(--primary-tint-line); outline-offset: 2px; border-radius: var(--r-sm); }
+.min-sec.is-drop { border-radius: var(--r-sm); background: var(--primary-tint); }
 .min-summary { display: flex; align-items: center; gap: 6px; min-height: 36px; }
 .min-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .min-links { min-width: 0; max-height: min(360px, 45vh); overflow: auto; }
@@ -419,7 +420,7 @@
 .min-card { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); min-width: 0; }
 .min-card__h { display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 4px; background: var(--bg-hover); border-radius: calc(var(--r-sm) - 1px); }
 .min-card.is-open > .min-card__h { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom: 1px solid var(--line); }
-.min-card__tog, .min-card__pop { flex: none; width: 22px; height: 24px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text2); cursor: pointer; }
+.min-card__tog, .min-card__pop, .min-card__more.trpg-icon-btn { flex: none; width: 22px; height: 24px; min-width: 22px; min-height: 24px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text2); cursor: pointer; }
 .min-card__tog:hover, .min-card__pop:hover { background: var(--line); color: var(--text); }
 .min-card__ic { flex: none; color: var(--text2); }
 .min-card__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; padding: 4px 0; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: var(--fw-medium); text-align: left; cursor: pointer; }

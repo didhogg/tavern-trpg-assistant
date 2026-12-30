@@ -28,7 +28,7 @@ const recent = ref<RecentItem[]>([])
 const activeUnit = computed(() => (current.value?.note ? unitKey({ note: current.value.note, page: current.value.page ?? null }) : null))
 const paneActive = computed(() => ui.page === 'notes' && !modal.visible && (!phone.value || mobileDetail.value))
 const recentVisible = computed(() => filterRecent(recent.value, map.visibleById))
-const emptyCabinet = computed(() => !map.visibleNotes.length && !map.noteFolders.length)
+const emptyCabinet = computed(() => !map.visibleNotes.length && !map.allNoteFolders.length)
 const backLabel = computed(() => (sidebar.value?.searching ? '返回结果' : '返回列表'))
 
 function loadForCampaign(): void {
