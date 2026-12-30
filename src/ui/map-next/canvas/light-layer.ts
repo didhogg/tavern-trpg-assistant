@@ -102,7 +102,13 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
       engine.update({ ...scene, albedo, ...(shown.sight ? { sight: shown.sight } : {}) })
       tinted = hasTint(quality, scene.lights); stale = engine.building(); tintAt = performance.now(); tint.redraw(tinted)
     } catch (e) { fail(e) }
-    render(); kick()
+    trim(); render(); kick()
+  }
+  /** 限知的黑只盖到图边：引擎会按视野范围多画一圈，画到图外面去。 */
+  function trim(): void {
+    if (!screen || !shown) return
+    const { k, ox, oy, w, h } = screen, { width, height } = shown.facts
+    box.style.clipPath = `inset(${Math.max(0, oy)}px ${Math.max(0, w - ox - width * k)}px ${Math.max(0, h - oy - height * k)}px ${Math.max(0, ox)}px)`
   }
 
   const layer = domLayer(box, Z.light, (s) => {
@@ -112,7 +118,7 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
     world.position.set(s.ox, s.oy); world.scale.set(s.k)
     engine.setView(new Matrix(1 / s.k, 0, 0, 1 / s.k, -s.ox / s.k, -s.oy / s.k), s.k)
     box.dataset.at = `${s.ox},${s.oy},${s.k}` // 走查对位置用；只在镜头变了时写
-    tint.place(s); render(); kick()
+    trim(); tint.place(s); render(); kick()
   })
   stage.map.addLayer(layer)
   const tintLayer = domLayer(tint.box, Z.light, () => undefined) // 同一高度、后加：叠在明暗上面

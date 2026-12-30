@@ -30,6 +30,17 @@ describe('谁在看', () => {
     const me = { 'trpg-assistant': { personId: 'p1', sight: true } }
     const t = await table([friend('friendaaaaaaaaaa', 100, { flags: me }), friend('friendbbbbbbbbbb', 700, { flags: me }), enemy('enemyaaaaaaaaaaa', 800)])
     expect(t.sight.view?.areas.length).toBe(1)
-    expect([...t.b.map.unseen].sort()).toEqual(['tokens:enemyaaaaaaaaaaa', 'tokens:friendbbbbbbbbbb']) // 第二枚没当眼睛：墙后那半边没人看
+    expect([...t.b.map.unseen]).toEqual(['tokens:enemyaaaaaaaaaaa'])
+    expect([...t.b.map.inDark]).toEqual(['tokens:friendbbbbbbbbbb']) // 第二枚没当眼睛（墙后那半边没人看），自己人照样在，补轮廓
+  })
+  it('走一步：没动的人和灯沿用上次算好的，只重算动了的', async () => {
+    const t = await table([friend('friendaaaaaaaaaa', 100), friend('friendbbbbbbbbbb', 300)])
+    const poly = (id: string) => t.sight.view!.sight.regions.find((r: { tokenId: string }) => r.tokenId === id)!.polygon
+    const a = poly('friendaaaaaaaaaa'), b2 = poly('friendbbbbbbbbbb')
+    const scene = structuredClone(JSON.parse(JSON.stringify(t.b.map.current))) as { _id: string; tokens: Array<{ _id: string; x: number }> }
+    const moved = { ...scene.tokens.find((x) => x._id === 'friendbbbbbbbbbb')!, x: 200 }
+    await t.b.map.writeTokens([{ scene: A, id: moved._id, token: moved as never }])
+    expect(poly('friendaaaaaaaaaa')).toBe(a)
+    expect(poly('friendbbbbbbbbbb')).not.toBe(b2)
   })
 })

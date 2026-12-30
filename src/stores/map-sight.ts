@@ -42,15 +42,21 @@ export const useMapSightStore = defineStore('map-sight', () => {
   /** 有人物卡的棋子身上的状态编号（读人物是异步的，读到之前当没有）。 */
   const personStatus = reactive(new Map<string, string[]>())
   watch(() => (on.value ? here.value.flatMap((t) => tokenFlags(t).personId ?? []).join() : ''), () => void readStatuses(), { immediate: true })
+  // 每次写存档人物段都换新的：只重读真的变了的那几个（读一个人的读数要跑结算小窗，走一步读全队会卡）
+  const readAs = new Map<string, string>()
   watch(() => campaign.workspace?.data.kernel, () => void readStatuses())
+  const savedAs = (id: string): string => JSON.stringify((campaign.workspace?.data.kernel as { actors?: Array<{ id: string }> } | undefined)?.actors?.find((a) => a.id === id) ?? null)
   async function readStatuses(): Promise<void> {
     if (!on.value) return
     for (const id of new Set(here.value.flatMap((t) => tokenFlags(t).personId ?? []))) {
       if (tokenTarget(id)) continue
+      const now = savedAs(id)
+      if (readAs.get(id) === now) continue
+      readAs.set(id, now)
       try {
         const sheet = await useStatusService().read(id), ids = (sheet.shellRows?.effects ?? []).flatMap((e) => e.statuses)
         if (ids.join() !== (personStatus.get(id) ?? []).join()) personStatus.set(id, ids)
-      } catch (e) { console.warn('[trpg-assistant] 读不到人物状态，当没有', id, e) }
+      } catch (e) { readAs.delete(id); console.warn('[trpg-assistant] 读不到人物状态，当没有', id, e) }
     }
   }
   const statusesOf = (t: TokenDoc): string[] => { const f = tokenFlags(t); return f.personId ? personStatus.get(f.personId) ?? [] : f.runtime?.statuses ?? [] }
@@ -115,8 +121,11 @@ export const useMapSightStore = defineStore('map-sight', () => {
       const own = m.vision?.darkvision, senses = (explore.value?.partySenses ?? []).map((x) => (own !== undefined && x.id.endsWith('darkvision') ? { ...x, range: own } : x))
       out.push({ id: `party:${team.who}`, x: m.point.x, y: m.point.y, eye: groundOf(s, map.level?._id) + inUnits(5), senses: senses.filter((x) => x.range !== 0).map((x) => (x.range === undefined ? x : { ...x, range: inUnits(x.range) })) })
     }
-    // 提供视野的场景灯
-    for (const l of facts.value!.lights) if (l.doc.vision === true && l.doc.hidden !== true) out.push({ id: `light:${l.id}`, x: l.x, y: l.y, eye: Number(l.doc.elevation) || 0, senses: [] })
+    // 提供视野的场景灯：只看得见它自己照到的范围（官方也是这样）
+    for (const l of facts.value!.lights) {
+      const c = (l.doc.config ?? {}) as { bright?: unknown; dim?: unknown }
+      if (l.doc.vision === true && l.doc.hidden !== true) out.push({ id: `light:${l.id}`, x: l.x, y: l.y, eye: Number(l.doc.elevation) || 0, senses: [], sight: Math.max(Number(c.bright) || 0, Number(c.dim) || 0) })
+    }
     const only = focus.value ? out.filter((v) => v.id === focus.value) : []
     return only.length ? only : out
   })
@@ -131,11 +140,12 @@ export const useMapSightStore = defineStore('map-sight', () => {
 
   // ───── 哪些棋子看不见 ─────
   watch([view, here, () => [...personStatus.values()]], () => {
-    const v = view.value, s = scene.value, hidden = new Set<string>(), felt = new Set<string>()
+    const v = view.value, s = scene.value, hidden = new Set<string>(), felt = new Set<string>(), dark = new Set<string>()
     if (v && s) {
       const ground = groundOf(s, map.level?._id)
       for (const t of here.value) {
-        if (isParty(t)) continue
+        // 自己人（队伍、给视野的友善棋子）一直在
+        if (isParty(t) || gives(t)) { if (v.at(tokenCentre(s as never, t)) === 'unseen') dark.add(`tokens:${t._id}`); continue }
         const state = statusesOf(t), got = v.at(tokenCentre(s as never, t), { invisible: state.includes('invisible'), airborne: (Number(t.elevation) || 0) > ground })
         if (got === 'unseen') hidden.add(`tokens:${t._id}`)
         else if (got === 'sensed') felt.add(`tokens:${t._id}`)
@@ -143,10 +153,11 @@ export const useMapSightStore = defineStore('map-sight', () => {
     }
     if (!sameSet(map.unseen, hidden)) map.unseen = hidden.size ? hidden : NONE
     if (!sameSet(map.sensed, felt)) map.sensed = felt.size ? felt : NONE
+    if (!sameSet(map.inDark, dark)) map.inDark = dark.size ? dark : NONE
     if (map.pickedThing && hidden.has(map.pickedThing)) map.clearSelection()
   }, { immediate: true })
   /** 画布收起来：不再遮。 */
-  function reset(): void { focus.value = null; map.unseen = NONE; map.sensed = NONE }
+  function reset(): void { focus.value = null; map.unseen = NONE; map.sensed = NONE; map.inDark = NONE }
   watch(() => map.pickedThing, (key) => { if (focus.value && key !== `tokens:${focus.value}`) focus.value = null })
 
   const ignoreLight = computed(() => !!reach.value?.ignoreLight)

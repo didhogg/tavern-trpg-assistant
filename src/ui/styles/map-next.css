@@ -1307,6 +1307,8 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 /* 限知下只感到、没看见的：只剩轮廓 */
 .mn-tok.is-felt > * { visibility: hidden; }
 .mn-tok.is-felt { background: transparent; border: 2px dashed var(--primary); border-radius: 50%; box-shadow: none; }
+/* 自己人站在黑处：实线一圈 */
+.mn-tok.is-dark { border-radius: 50%; box-shadow: 0 0 0 2px #6fae7f, 0 0 6px 2px rgb(111 174 127 / 45%); }
 .mn-tok-ghost { display: flex; align-items: center; justify-content: center; border: 2px dashed var(--primary); border-radius: 50%; background: rgb(var(--shadow-rgb) / 30%); color: #fff; font-weight: 600; pointer-events: none; }
 .mn-tok-arm { position: absolute; left: 50%; top: 50px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: var(--sp-2); width: max-content; max-width: calc(100% - 16px); padding: var(--sp-1) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-2); white-space: nowrap; }
 .mn-tok-arm__text { display: inline-flex; min-width: 0; }

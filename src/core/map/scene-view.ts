@@ -185,7 +185,7 @@ function lightingOf(s: Row, level: Row | undefined, version: string | null, limi
   const env = isRow(s.environment) ? s.environment : {}, own = level ? currentVersionOf(level as unknown as LevelData)?.environment : undefined
   const darkness = Math.max(0, Math.min(1, num(own?.darkness, num(env.darknessLevel))))
   const g = isRow(env.globalLight) && env.globalLight.enabled === true ? env.globalLight : null, range = isRow(g?.darkness) ? g!.darkness as Row : {}
-  const at = str(level?._id), here = sceneThings(s, { limited: false }, faces).list.filter((t) => t.doc && !t.unplaced && (!t.levels.length || t.levels.includes(at)) && !(t.versions && version && !t.versions.includes(version)))
+  const at = str(level?._id), things = sceneThings(s, { limited: false }, faces).list, here = things.filter((t) => t.doc && !t.unplaced && (!t.levels.length || t.levels.includes(at)) && !(t.versions && version && !t.versions.includes(version)))
   const color = envState(s, at || null).color
   const out: SceneLightingFacts = { width: 0, height: 0, cell: 100, unit: 5, darkness, ...(color ? { ambientColor: color } : {}), baked: own?.baked === true, global: g ? { bright: g.bright === true, min: num(range.min), max: num(range.max, 1) } : null, walls: [], lights: [], zones: [] }
   for (const t of here) {
@@ -204,8 +204,8 @@ function lightingOf(s: Row, level: Row | undefined, version: string | null, limi
   }
   // 随身光（6C-2 §5）：和场景灯同一份字段；灯心在棋子中间，高度取眼睛那一套（按占格 5 / 10 / 15 尺）。棋子那一类视图项不带原件，按编号回查
   const carriers = new Map(rows(s.tokens).map((x) => [str(x._id), x]))
-  for (const t of sceneThings(s, { limited }, faces).list) {
-    const doc = t.collection === 'tokens' ? carriers.get(t.id) : undefined
+  for (const t of things) {
+    const doc = t.collection === 'tokens' && !(limited && t.secret) ? carriers.get(t.id) : undefined
     if (!doc || !isRow(doc.light) || doc.hidden === true || t.shape.type !== 'rect' || t.unplaced || (t.levels.length && !t.levels.includes(at))) continue
     const config = doc.light as Row, when = isRow(config.darkness) ? config.darkness : {}
     if (darkness < num(when.min) || darkness > num(when.max, 1) || Math.max(num(config.dim), num(config.bright)) <= 0) continue
