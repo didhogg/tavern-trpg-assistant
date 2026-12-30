@@ -17,7 +17,7 @@ import { useSpellSetup } from './use-spell-setup'
 import { spellLimitEdits } from './spell-slot-actions'
 import type { SpellSetupSlot } from '../../stores/person-reads'
 import type { SpellLimit } from '../../rules/kernel/frame/spell-limits'
-import type { SpellSlot } from '../../rules/kernel/frame/shell-rows'
+import type { ShellEffect, SpellSlot } from '../../rules/kernel/frame/shell-rows'
 import type { Displayed } from '../../rules/kernel/shown'
 import DocTable from './table/DocTable.vue'
 import TableBar from './table/TableBar.vue'
@@ -75,6 +75,13 @@ const signed = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`)
 /** 专注中的效果（人物身上带“专注”状态的效果；Tidy5e 页底 Concentrating 按钮）。 */
 const concEffects = computed(() => ((person.sheet?.effects ?? []) as any[]).filter((e) => (e.statuses ?? []).includes('concentrating') && !e.disabled))
 const concentrating = computed(() => concEffects.value.length > 0)
+const concentrationText = computed(() => {
+  const effects: Displayed<ShellEffect>[] = person.sheet?.shellRows?.effects ?? []
+  const names = effects
+    .filter((effect) => effect.kind === 'concentration')
+    .map((effect) => String(effect.name ?? '').trim()).filter((name) => name && name !== '专注')
+  return names.length ? `专注中：${names.join('、')} · 打断` : '专注中 · 打断'
+})
 
 const slots = computed(() => new Map(((person.sheet?.shellRows?.slots ?? []) as Displayed<SpellSlot>[]).map(slot => [slot.key, slot])))
 const groupGear = (g: DocGroup): boolean => !!g.usesSlots && !!g.slot && slots.value.has(g.slot)
@@ -156,7 +163,7 @@ function onUseRow(row: DocRow, activityId?: string): void {
       </template>
     </DocTable>
     <footer v-if="concentrating" class="dt-foot" data-testid="ps-spells-foot">
-      <button class="trpg-btn trpg-btn--small dt-conc" type="button" :disabled="ro" title="点了打断专注" data-testid="ps-conc-break" @click="breakConc"><Icon name="sparkle" :size="14" />专注中 · 打断</button>
+      <button class="trpg-btn trpg-btn--small dt-conc" type="button" :disabled="ro" title="点了打断专注" data-testid="ps-conc-break" @click="breakConc"><Icon name="sparkle" :size="14" />{{ concentrationText }}</button>
     </footer>
   </div>
 </template>
