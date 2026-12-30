@@ -1,4 +1,4 @@
-import { d as e } from "./__vite-browser-external-VjcEsiHP.js";
+import { d as e } from "./__vite-browser-external-DtNnt-_f.js";
 // node_modules/sql.js/dist/sql-wasm-browser.js
 var t = /* @__PURE__ */ e(((e, t) => {
 	var n = void 0, r = function(e) {

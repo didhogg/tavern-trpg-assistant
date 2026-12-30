@@ -78,7 +78,7 @@ var m = {
 	d20: (e) => g(e),
 	initiative: (e) => g(e),
 	chance: (e) => `${e}% 几率`,
-	recharge: (e) => `充能 ${e && e !== "6" ? `${e}-6` : "6"}`
+	recharge: (e) => `${e && e !== "6" ? `${e}–6` : "6"} 恢复`
 }, v = (e) => u(e).flatMap((e) => e.kind === "tag" ? [{
 	tag: e.tag,
 	args: e.content.split("|").map((e) => e.trim())
