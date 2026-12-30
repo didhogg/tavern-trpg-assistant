@@ -42,7 +42,7 @@ function rulesOf(spec: SystemNotesSpec | null): readonly Rule[] {
   if (has.has('damage')) out.push({ id: 'damage', find: new RegExp(`${L}(${DICE})\\s?(?:点)?(${anyOf(spec.damageTypes)})?伤害`, 'gd'), make: (m) => whole(m, `${shown('damage', m[1]!, m[0]).slice(0, -1)}${m[2] ? `|${damage.get(m[2])!.tag}` : ''}}`) })
   if (has.has('hit')) out.push({ id: 'hit', find: /命中\s?([+-]\d{1,2})(?!\d)/gd, make: (m) => whole(m, shown('hit', String(Number(m[1])), m[0])) })
   if (has.has('initiative')) out.push({ id: 'initiative', find: /先攻\s?([+-]\d{1,2})(?!\d)/gd, make: (m) => whole(m, shown('initiative', String(Number(m[1])), m[0])) })
-  if (has.has('recharge')) out.push({ id: 'recharge', find: /充能\s?(\d)(?:\s?[-–~～]\s?6)?(?!\d)/gd, make: (m) => (/[-–~～]/.test(m[0]) ? Number(m[1]) < 6 : m[1] === '6') ? whole(m, `{@recharge ${m[1]}}`) : [] })
+  if (has.has('recharge')) out.push({ id: 'recharge', find: /(?:充能\s?(\d)(?:\s?[-–~～]\s?6)?|(?:(\d)\s?[-–~～]\s?6|6)\s?恢复)(?!\d)/gd, make: (m) => { const v = m[1] ?? m[2] ?? '6'; return ((/[-–~～]/.test(m[0]) ? Number(v) < 6 : v === '6') ? whole(m, `{@recharge ${v}}`) : []) } })
   if (has.has('dc')) out.push({ id: 'dc', find: new RegExp(`${dc}(?!\\d)`, 'gdi'), make: (m, at) => [{ ...at(1), raw: `{@dc ${m[2]}}` }] })
   const all = [...out, ...COMMON]
   cache.set(spec, all)

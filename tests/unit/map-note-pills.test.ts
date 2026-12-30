@@ -15,9 +15,19 @@ const seen = (raw: string): string => (entriesToDoc([raw]).content[0]!.content ?
 describe('开发指令 §1.4 的表：打什么 → 存成什么', () => {
   const table: Array<[string, string]> = [
     ['2d6+3', '{@dice 2d6+3}'], ['d20', '{@dice d20}'], ['2d6+3 火焰伤害', '{@damage 2d6+3|2d6+3 火焰伤害|fire}'], ['命中 +5', '{@hit 5|命中 +5}'], ['先攻 +2', '{@initiative 2|先攻 +2}'], ['DC 15', '{@dc 15}'],
-    ['DC 15 察觉', '{@dc 15} {@skill Perception||察觉}'], ['DC 13 敏捷豁免', '{@dc 13} {@actSave dex}'], ['DC 15 力量检定', '{@dc 15|15 力量检定|ability:str}'], ['DC 15 盗贼工具检定', '{@dc 15|15 盗贼工具检定|tool:thief}'], ['25% 几率', '{@chance 25|25% 几率}'], ['充能 5-6', '{@recharge 5}'],
+    ['DC 15 察觉', '{@dc 15} {@skill Perception||察觉}'], ['DC 13 敏捷豁免', '{@dc 13} {@actSave dex}'], ['DC 15 力量检定', '{@dc 15|15 力量检定|ability:str}'], ['DC 15 盗贼工具检定', '{@dc 15|15 盗贼工具检定|tool:thief}'], ['25% 几率', '{@chance 25|25% 几率}'], ['5–6 恢复', '{@recharge 5}'], ['6 恢复', '{@recharge 6}'],
   ]
   it.each(table)('%s', (typed, stored) => { expect(to(typed)).toBe(stored); expect(seen(stored)).toBe(typed.replace(/\s/g, '')) })
+  it('充能文字：旧写法“充能 5-6”也认，显示新写法“5–6 恢复 / 6 恢复”；恢复骰登记名也换了', () => {
+    expect(to('充能 5-6')).toBe('{@recharge 5}')
+    expect(seen(to('充能 5-6'))).toBe('5–6恢复')
+    expect(to('充能 6')).toBe('{@recharge 6}')
+    expect(seen(to('充能 6'))).toBe('6恢复')
+    expect(seen(to('5–6 恢复'))).toBe('5–6恢复')
+    expect(seen(to('6 恢复'))).toBe('6恢复')
+    expect(spec.pills.find((p) => p.id === 'recharge')).toMatchObject({ label: '恢复骰', sample: '5–6 恢复' })
+    expect(to('充能 3 次')).toBe('充能 3 次')
+  })
   it('书上的长写法：只把数和技能变成药丸，前后的字留着', () => {
     expect(to('通过DC 15 的感知（察觉）检定才能发现')).toBe('通过{@dc 15} 的感知（{@skill Perception||察觉}）检定才能发现')
     expect(to('进行一次 DC 13 的敏捷豁免检定')).toBe('进行一次 {@dc 13} 的{@actSave dex}检定')
