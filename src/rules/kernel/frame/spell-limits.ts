@@ -74,3 +74,64 @@ export function countClassSpells(items: SpellCountItem[], sourceKeys: string[], 
   }
   return { cantrips, known }
 }
+
+/* ---- 第 5 次返修：法术位按官方表补齐 / 一键填入 / 戏法与契约勾选（纯函数，不写文档） ---- */
+export interface SlotLike { key: string; level: number | null; pact?: boolean; defaultMax: number; max: number; value: number; override: number | null }
+export interface SlotChangeEntry { key: string; change: SlotChange }
+
+/** 全施法者表里第一次拿到 N 环的那一行（表来自 CONFIG.DND5E.spellcasting.spell.table，不写死）。 */
+export function fullCasterUnlockRow(table: ReadonlyArray<ReadonlyArray<number>>, level: number): number[] | null {
+  const col = Math.trunc(level) - 1
+  if (col < 0 || !Array.isArray(table)) return null
+  for (const row of table) {
+    if (Array.isArray(row) && Number(row[col] ?? 0) > 0) return row.map((n) => Math.max(0, Math.trunc(Number(n) || 0)))
+  }
+  return null
+}
+
+/** 勾第 N 环：只补 1～N 里现在上限为 0 的环；自动值 >0 用回自动值，自动值 0 用解锁 N 环那一行表的数，剩余给满。已有的环一个字不动。 */
+export function slotHighCheckChanges(slots: ReadonlyArray<SlotLike>, level: number, table: ReadonlyArray<ReadonlyArray<number>>): SlotChangeEntry[] {
+  const n = Math.trunc(level)
+  const row = fullCasterUnlockRow(table, n)
+  const out: SlotChangeEntry[] = []
+  for (const slot of slots) {
+    if (slot.pact || slot.level == null || slot.level < 1 || slot.level > n) continue
+    if (slot.max > 0) continue
+    const def = Math.max(0, Math.trunc(slot.defaultMax))
+    const next = def > 0 ? def : Math.max(0, Math.trunc(Number(row?.[slot.level - 1] ?? 0)))
+    if (next <= 0) continue
+    out.push({ key: slot.key, change: { override: next === def ? null : next, value: next } })
+  }
+  return out
+}
+
+/** 按全施法者等级填入：1～9 环一次算；和自动值一样写 null，表里没有写 0（自动本来就是 0 也写 null）；已用掉的个数保留。 */
+export function slotFillCasterChanges(slots: ReadonlyArray<SlotLike>, casterLevel: number, table: ReadonlyArray<ReadonlyArray<number>>): SlotChangeEntry[] {
+  const lv = Math.min(20, Math.max(1, Math.trunc(casterLevel)))
+  const row = Array.isArray(table) ? (table[lv - 1] ?? []) : []
+  const out: SlotChangeEntry[] = []
+  for (const slot of slots) {
+    if (slot.pact || slot.level == null || slot.level < 1 || slot.level > 9) continue
+    const def = Math.max(0, Math.trunc(slot.defaultMax))
+    const want = Math.max(0, Math.trunc(Number(row[slot.level - 1] ?? 0)))
+    const override = want === def ? null : want
+    const value = slotRemainingAfterMax(slot.max, slot.value, want)
+    if (override === slot.override && value === slot.value) continue
+    out.push({ key: slot.key, change: { override, value } })
+  }
+  return out
+}
+
+/** 戏法 / 契约勾选的手动值：有自动值（>0）勾上写 null、去掉写 0；没有自动值勾上写 fallback、去掉写 null。 */
+export function checkLimitValue(defaultMax: number | null | undefined, on: boolean, fallback: number): number | null {
+  const hasAuto = defaultMax != null && Number.isFinite(Number(defaultMax)) && Number(defaultMax) > 0
+  if (on) return hasAuto ? null : fallback
+  return hasAuto ? 0 : null
+}
+
+/** 有默认值也可能没有（戏法 / 已学）：照样交回一行（默认没有时 max=0），界面手动模式要能勾。 */
+export function spellLimitRow(count: number, def: number | null, manual: number | null): SpellLimit {
+  const max = manual ?? def ?? 0
+  const n = Math.max(0, Math.trunc(Number.isFinite(count) ? count : 0)), m = Math.max(0, Math.trunc(max))
+  return { count: n, max: m, default: def == null ? null : Math.max(0, Math.trunc(def)), manual, over: Math.max(0, n - m) }
+}

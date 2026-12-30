@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 计数的物品形状照真实人物物品原样 */
 import { describe, expect, it } from 'vitest'
 import {
-  countClassSpells, manualCount, parseCountInput, slotCheckChange, slotMaxChange, slotRemainingAfterMax, slotResetChange, slotValueChange, spellLimit,
+  checkLimitValue, countClassSpells, fullCasterUnlockRow, manualCount, parseCountInput, slotCheckChange, slotFillCasterChanges, slotHighCheckChanges, slotMaxChange, slotRemainingAfterMax, slotResetChange, slotValueChange, spellLimit, spellLimitRow,
 } from '../../../src/rules/kernel/frame/spell-limits'
 
 describe('法术位换算：改上限不动已经用掉的，剩余夹在 0～上限', () => {
@@ -75,7 +75,7 @@ describe('计数与输入', () => {
   })
 })
 
-import { slotAutoEdits, slotMaxEdits, slotResetEdits, slotToggleEdits, slotValueEdits, spellLimitEdits, type SlotView } from '../../../src/ui/person/spell-slot-actions'
+import { allAutoEdits, limitToggleEdits, slotAutoEdits, slotFillCasterEdits, slotLevelToggleEdits, slotMaxEdits, slotResetEdits, slotToggleEdits, slotValueEdits, spellLimitEdits, spellLimitValueEdits, type SlotView } from '../../../src/ui/person/spell-slot-actions'
 
 const slot = (o: Partial<SlotView> = {}): SlotView => ({ key: 'spell4', label: '4 环', level: 4, pact: false, max: 1, value: 1, defaultMax: 0, override: 1, ...o })
 
@@ -126,5 +126,67 @@ describe('写入计划（SheetEdit）：上限和剩余同一次 edit，切自�
     expect(spellLimitEdits('cls', 'known', 5, 4, 4)).toEqual([{ kind: 'item', itemId: 'cls', path: 'flags.tavern-trpg.spellLimits.known', value: null }])
     expect(spellLimitEdits('cls', 'cantrips', 5, 4, -1)).toBeNull()
     expect(spellLimitEdits('cls', 'cantrips', 5, 4, '')).toBeNull()
+  })
+})
+
+const OFFICIAL_TABLE = [[2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 2], [4, 3, 3, 3, 1]]
+const slotOf = (level: number, o: Partial<SlotView> = {}): SlotView => ({
+  key: `spell${level}`, label: `${level} 环`, level, pact: false, max: 0, value: 0, defaultMax: 0, override: null, ...o,
+})
+
+describe('第 5 次返修：勾高环补齐 / 按全施法者等级填入 / 契约与戏法', () => {
+  it('1 环默认 2，直接勾 5 → 2/3/3/3/1，已有 1 环一个字不动', () => {
+    const slots = [slotOf(1, { max: 2, value: 1, defaultMax: 2 }), slotOf(2), slotOf(3), slotOf(4), slotOf(5)]
+    const edits = slotLevelToggleEdits(slots, 5, true, OFFICIAL_TABLE)
+    expect(edits).toEqual([
+      { kind: 'set', path: 'system.spells.spell2.override', value: 3 }, { kind: 'set', path: 'system.spells.spell2.value', value: 3 },
+      { kind: 'set', path: 'system.spells.spell3.override', value: 3 }, { kind: 'set', path: 'system.spells.spell3.value', value: 3 },
+      { kind: 'set', path: 'system.spells.spell4.override', value: 3 }, { kind: 'set', path: 'system.spells.spell4.value', value: 3 },
+      { kind: 'set', path: 'system.spells.spell5.override', value: 1 }, { kind: 'set', path: 'system.spells.spell5.value', value: 1 },
+    ])
+    expect(slotHighCheckChanges(slots, 5, OFFICIAL_TABLE).map((x) => [x.key, x.change.override])).toEqual([['spell2', 3], ['spell3', 3], ['spell4', 3], ['spell5', 1]])
+  })
+  it('去掉 3 环只动 3 环；已有自动值的低环用回自动值', () => {
+    const slots = [slotOf(1, { max: 4, value: 2, defaultMax: 4, override: null }), slotOf(2, { max: 3, value: 3, defaultMax: 3, override: null }), slotOf(3, { max: 2, value: 2, defaultMax: 0, override: 2 })]
+    expect(slotLevelToggleEdits(slots, 3, false, OFFICIAL_TABLE)).toEqual([
+      { kind: 'set', path: 'system.spells.spell3.override', value: null },
+      { kind: 'set', path: 'system.spells.spell3.value', value: 0 },
+    ])
+  })
+  it('按全施法者等级 9 填入 → 4/3/3/3/1；其余 0；保留已用', () => {
+    const slots = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => slotOf(n))
+    slots[0] = slotOf(1, { max: 4, value: 2, defaultMax: 4 })
+    expect(slotFillCasterEdits(slots, 9, OFFICIAL_TABLE)).toEqual([
+      { kind: 'set', path: 'system.spells.spell2.override', value: 3 }, { kind: 'set', path: 'system.spells.spell2.value', value: 3 },
+      { kind: 'set', path: 'system.spells.spell3.override', value: 3 }, { kind: 'set', path: 'system.spells.spell3.value', value: 3 },
+      { kind: 'set', path: 'system.spells.spell4.override', value: 3 }, { kind: 'set', path: 'system.spells.spell4.value', value: 3 },
+      { kind: 'set', path: 'system.spells.spell5.override', value: 1 }, { kind: 'set', path: 'system.spells.spell5.value', value: 1 },
+    ])
+    expect(slotFillCasterChanges(slots, 9, OFFICIAL_TABLE).map((x) => [x.key, x.change.override])).toEqual([['spell2', 3], ['spell3', 3], ['spell4', 3], ['spell5', 1]])
+  })
+  it('表里没有的写 0 / 自动本来 0 写 null；契约和戏法四种', () => {
+    expect(slotFillCasterChanges([slotOf(6, { defaultMax: 2, max: 2, value: 1 })], 9, OFFICIAL_TABLE)).toEqual([{ key: 'spell6', change: { override: 0, value: 0 } }])
+    expect(slotFillCasterChanges([slotOf(6, { defaultMax: 0, max: 0, value: 0 })], 9, OFFICIAL_TABLE)).toEqual([])
+    expect(fullCasterUnlockRow(OFFICIAL_TABLE, 5)).toEqual([4, 3, 3, 3, 1])
+    expect(checkLimitValue(2, true, 1)).toBeNull()
+    expect(checkLimitValue(0, true, 1)).toBe(1)
+    expect(checkLimitValue(2, false, 1)).toBe(0)
+    expect(checkLimitValue(null, false, 1)).toBeNull()
+    expect(checkLimitValue(null, true, 2)).toBe(2)
+    expect(spellLimitRow(2, null, 2)).toMatchObject({ count: 2, max: 2, default: null, manual: 2 })
+    expect(spellLimitRow(0, null, null)).toMatchObject({ max: 0 })
+  })
+  it('全部恢复自动：九环 / 契约 / 职业和人物戏法已学一次写；写入口支持人物标记', () => {
+    const slots = [slotOf(1, { max: 6, value: 3, defaultMax: 4, override: 6 }), slotOf(2, { max: 0, value: 0, defaultMax: 3, override: 0 }), { ...slotOf(1), key: 'pact', pact: true, level: 1, max: 2, value: 1, defaultMax: 0, override: 2 }]
+    const edits = allAutoEdits(slots, [{ itemId: 'cls', key: 'cantrips', manual: 2 }, { itemId: null, key: 'cantrips', manual: 4 }, { itemId: 'cls', key: 'known', manual: null }])
+    expect(edits).toEqual([
+      { kind: 'set', path: 'system.spells.spell1.override', value: null }, { kind: 'set', path: 'system.spells.spell1.value', value: 1 },
+      { kind: 'set', path: 'system.spells.spell2.override', value: null }, { kind: 'set', path: 'system.spells.spell2.value', value: 3 },
+      { kind: 'set', path: 'system.spells.pact.override', value: null }, { kind: 'set', path: 'system.spells.pact.value', value: 0 },
+      { kind: 'item', itemId: 'cls', path: 'flags.tavern-trpg.spellLimits.cantrips', value: null },
+      { kind: 'set', path: 'flags.tavern-trpg.spellLimits.cantrips', value: null },
+    ])
+    expect(limitToggleEdits(null, 'cantrips', null, null, true, 2)).toEqual([{ kind: 'set', path: 'flags.tavern-trpg.spellLimits.cantrips', value: 2 }])
+    expect(spellLimitValueEdits(null, 'cantrips', 2, null, 4)).toEqual([{ kind: 'set', path: 'flags.tavern-trpg.spellLimits.cantrips', value: 4 }])
   })
 })
