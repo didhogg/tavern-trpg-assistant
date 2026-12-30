@@ -98,6 +98,9 @@ describe('存盘', () => {
     const m = t.explored.current!.memory, before = m.bytes.slice()
     await t.explored.stroke({ mode: 'forget', area: 'everything' })
     expect(isExploredAt(m, 200, 400)).toBe(false) // 记忆清了；眼前的仍看得见，下次视野变了再记
+    await t.explored.flush()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(isExploredAt(m, 200, 400)).toBe(false) // 写引用那次改动不把刚遮住的记回来
     await t.explored.stroke({ mode: 'reveal', area: 'everything' })
     expect(isExploredAt(m, 800, 400)).toBe(true)
     await t.b.map.undoDraw()
@@ -167,5 +170,30 @@ describe('怎么走的', () => {
     await movement.teleport([{ id: 'friendaaaaaaaaaa', at: { x: 2550, y: 200 } }])
     await vi.waitFor(() => expect(isExploredAt(t.explored.current!.memory, 2550, 200)).toBe(true), { timeout: 5000 })
     expect(isExploredAt(t.explored.current!.memory, 1400, 200)).toBe(false)
+  })
+})
+
+describe('不剧透', () => {
+  it('known：点线面各有一处探到就算有；面里只中间探到也算', async () => {
+    const { knownGeometry, knownShape } = await import('../../src/core/map/fog-known')
+    const at = (x: number, y: number) => x >= 400 && x <= 600 && y >= 400 && y <= 600
+    expect([knownShape({ type: 'point', x: 500, y: 500 }, at), knownShape({ type: 'point', x: 100, y: 100 }, at)]).toEqual([true, false])
+    expect([knownShape({ type: 'segment', c: [0, 500, 1000, 500] }, at), knownShape({ type: 'segment', c: [0, 0, 1000, 0] }, at)]).toEqual([true, false])
+    expect(knownShape({ type: 'rect', x: 0, y: 0, width: 1000, height: 1000 }, at)).toBe(true)
+    const ring = [[0, 0], [1000, 0], [1000, 1000], [0, 1000]] as const, hole = [[300, 300], [700, 300], [700, 700], [300, 700]] as const
+    expect([knownShape({ type: 'area', polygons: [[ring]] }, at), knownShape({ type: 'area', polygons: [[ring, hole]] }, at)]).toEqual([true, false])
+    expect([knownGeometry({ type: 'LineString', coordinates: [[0, 0], [1000, 1000]] }, at), knownGeometry({ type: 'Point', coordinates: [1, 1] }, at)]).toEqual([true, false])
+  })
+  it('限知下画布和名单里只有探到过的墙；全知照旧', async () => {
+    const t = await table()
+    const walls = (): string[] => t.b.map.sceneObjects.items.filter((i) => i.collection === 'walls').map((i) => i.id)
+    t.b.load({ ...t.b.raw(), scenes: [{ ...(t.b.raw().scenes[0]), walls: [{ _id: 'wallaaaaaaaaaaaa', c: [500, 0, 500, 800], sight: 20, light: 20, move: 20 }, { _id: 'wallfarfarfarfar', c: [900, 0, 900, 800], sight: 20, light: 20, move: 20 }] }] })
+    t.b.map.open(A)
+    expect(walls().length).toBe(2)
+    t.b.map.setSight('limited'); await t.settle()
+    await vi.waitFor(() => expect(walls()).toEqual(['wallaaaaaaaaaaaa']))
+    expect(t.b.map.knownAt({ x: 800, y: 400 })).toBe(false)
+    t.b.map.setSight('full')
+    await vi.waitFor(() => expect(walls().length).toBe(2))
   })
 })

@@ -110,9 +110,15 @@ export const useMapExploredStore = defineStore('map-explored', () => {
     const shapes = exploredShapes(view.sight, { ...view.ambient, exploredMemory: true }, view.lights)
     if (shapes && remember(e.memory, shapes)) changed(e)
   }
+  let last: unknown[] = []
   watch([current, () => sight.partyView, () => current.value?.loaded ?? false], () => {
     const e = current.value, view = sight.partyView
-    if (e?.loaded && view) record(e, view)
+    if (!e?.loaded || !view) return
+    // 视野真的变了才记：写引用这类改动也会让它重算一遍（算出来的还是那几块），那不该把刚遮住的又记回来
+    const now: unknown[] = [e, view.ambient.ambient, view.ambient.zones?.length ?? 0, ...view.sight.regions.map((r) => r.polygon), ...view.lights.map((l) => l.polygon)]
+    if (now.length === last.length && now.every((v, i) => v === last[i])) return
+    last = now
+    record(e, view)
   }, { immediate: true })
 
   // 战术移动沿走过的路都掀开（自由拖动、传送只掀落点，上面那个监听管）
