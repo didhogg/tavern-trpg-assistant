@@ -54,6 +54,36 @@ function grantedSpellKeys(B: any, cls: any, sc: any, level: number): Set<string>
   }
   return out
 }
+export interface SpellOptionsClass {
+  itemId: string
+  /** 归属来源标识，和 spellSetup 计数认的来源（class:<职业标识>）同一写法。 */
+  sourceKey: string
+  /** 作者按这个职业自己等级算的能学最高环阶；0/null = 现在没有可学环阶，null 也用于“不知道”时配 keys: null。 */
+  maxLevel: number | null
+  /** 这个职业有没有戏法（作者有没有戏法成长）。 */
+  cantrips: boolean
+  /** 可学法术编号集合（来源＋hash，全小写）；null = 作者资料里这个职业算不出来（“不知道”）。 */
+  keys: string[] | null
+}
+export interface SpellOptions { classes: SpellOptionsClass[] }
+
+let allSpellsCache: any[] | null = null
+async function allSpells(B: any): Promise<any[]> {
+  if (!allSpellsCache) {
+    const got = await B.Vetools.pGetAllSpells({ isIncludeLoadedBrew: true, isIncludeLoadedPrerelease: true, isApplyBlocklist: true })
+    allSpellsCache = got?.spell ?? []
+  }
+  return allSpellsCache
+}
+async function rawSubclassOf(sub: any): Promise<any> {
+  const f = sub?.flags?.plutonium
+  if (!f?.source || !f?.hash) return null
+  try { return await rawSubclass({ name: sub.name, source: f.source, hash: f.hash }) } catch (e) {
+    console.warn('[trpg-assistant] 子职业作者资料读不出来', sub?.name, f.source, f.hash, e)
+    return null
+  }
+}
+
 export function createPrepareCommands(operate: Operate, actor: ActorGetter) {
   return {
     /** 一个公式算出几（只算不存）。target.itemId 给了就用这件物品的取值数据（@classes.xxx.levels 之类），不给用人物的。 */
@@ -78,6 +108,56 @@ export function createPrepareCommands(operate: Operate, actor: ActorGetter) {
       const current = usable.find((m) => [m.written, ...(m.aliases?.(facts) ?? [])].some((f) => squash(f) === squash(formula)))?.key ?? null
       return { itemId, formula, max: Number(sc.preparation?.max ?? 0), value: Number(sc.preparation?.value ?? 0), modes, current }
     }),
+    /** 每个施法职业按作者清单能学哪些法术（只算不存；中文库里的编号由库列表按同一英文编号对上；算不出交回 keys:null = 不知道）。 */
+    spellOptions: (actorId: string) => operate([], async () => {
+      const a = actor(actorId)
+      const B = plutoniumBuild as any
+      const items = [...a.items] as any[]
+      const casters = items.filter((i) => i.type === 'class' && (() => { const sc = i.spellcasting ?? i.system?.spellcasting; return sc && sc.progression !== 'none' })())
+      casters.sort((lhs, rhs) => Number(rhs.system?.levels ?? 0) - Number(lhs.system?.levels ?? 0))
+      const spellDatas = await allSpells(B)
+      const classes: SpellOptionsClass[] = []
+      for (const cls of casters) {
+        const itemId = String(cls.id)
+        const sourceKey = `class:${String(cls.system?.identifier ?? '')}`
+        const level = Number(cls.system?.levels ?? 0)
+        const source = String(cls.flags?.plutonium?.source ?? cls.system?.source?.book ?? '')
+        const unknown = (why: string): void => {
+          console.warn('[trpg-assistant] 法术可学清单算不出来', itemId, why)
+          classes.push({ itemId, sourceKey, maxLevel: null, cantrips: false, keys: null })
+        }
+        const rawCls = await rawClass({ name: cls.name, source }).catch((e: unknown) => {
+          console.warn('[trpg-assistant] 职业作者资料读不出来', cls.name, source, e)
+          return null
+        })
+        if (!rawCls) { unknown('没有职业作者资料'); continue }
+        const sub = cls.subclass ?? items.find((i) => i.type === 'subclass' && i.system?.classIdentifier === cls.system?.identifier) ?? null
+        const rawSc = sub ? await rawSubclassOf(sub) : null
+        if (sub && !rawSc) { unknown('没有子职业作者资料'); continue }
+        try {
+          const meta = B.Charactermancer_Spell_Util.getExistingCasterMeta({ cls: rawCls, sc: rawSc, actor: a, targetLevel: level })
+          const maxLevel = typeof meta?.spellLevelLowHigh === 'number' && Number.isFinite(meta.spellLevelLowHigh) ? meta.spellLevelLowHigh : null
+          const cantrips = meta?.maxLearnedCantrips != null && Number.isFinite(Number(meta.maxLearnedCantrips))
+          const comp = new B.Charactermancer_Spell_Modal({
+            actor: a, existingClass: rawCls, existingCasterMeta: meta, spellDatas, cls: rawCls, sc: rawSc, maxLevel: 9,
+          })
+          const keys = new Set<string>()
+          for (const sp of spellDatas) {
+            const lvl = Number(sp?.level ?? 0)
+            if (lvl === 0) { if (!cantrips) continue } else if (maxLevel == null || lvl > maxLevel) continue
+            if (!comp.isAvailableClassSpell_(sp) && !comp.isAvailableSubclassSpell_(sp) && !comp.isAvailableExpandedSpell_(sp)) continue
+            const key = spellKey(sp.source, g.UrlUtil.URL_TO_HASH_BUILDER[g.UrlUtil.PG_SPELLS](sp))
+            if (key) keys.add(key)
+          }
+          // 有法术位/戏法成长却一条作者清单都没有 = 这个职业没写能学哪些，不交回空表
+          if (!keys.size && (cantrips || (maxLevel != null && maxLevel > 0))) { unknown('作者清单是空的'); continue }
+          classes.push({ itemId, sourceKey, maxLevel, cantrips, keys: [...keys] })
+        } catch (e) {
+          unknown(e instanceof Error ? e.message : String(e))
+        }
+      }
+      return { classes }
+    }),
     /** 法术位与戏法 / 已会上限的默认值和现值（只读，不写存档）：所有施法职业 + 1～9 环与契约魔法。 */
     spellSetup: (actorId: string) => operate([], async () => {
       const a = actor(actorId)
@@ -93,8 +173,7 @@ export function createPrepareCommands(operate: Operate, actor: ActorGetter) {
         const rawCls: any = await rawClass({ name: cls.name, source }).catch(() => null)
         const sub = cls.subclass ?? items.find((i) => i.type === 'subclass' && i.system?.classIdentifier === cls.system?.identifier) ?? null
         // 作者给已导入的子职业存了完整编号；identifier 是系统的短标识，不是作者的 shortName。
-        const subRef = sub?.flags?.plutonium
-        const rawSc = subRef?.source && subRef?.hash ? await rawSubclass({ name: sub.name, source: subRef.source, hash: subRef.hash }).catch(() => null) : null
+        const rawSc = sub ? await rawSubclassOf(sub) : null
         const tableOnSub = !!rawSc && (rawSc.casterProgression != null || rawSc.cantripProgression != null || rawSc.spellsKnownProgression != null)
         const sourceKeys = [`class:${String(cls.system?.identifier ?? '')}`, ...(sub && tableOnSub ? [`subclass:${String(sub.system?.identifier ?? '')}`] : [])]
         const granted = grantedSpellKeys(B, rawCls, rawSc, level)
