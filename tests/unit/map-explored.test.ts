@@ -157,6 +157,7 @@ describe('带得走、清得掉', () => {
   it('存进地图库不带探索', async () => {
     const { withoutExplored } = await import('../../src/core/map/explored')
     const scene = { levels: [{ _id: 'a', flags: { 'trpg-assistant': { explored: 'trpg-asset/x.png', keep: 1 }, other: 2 } }] }
+    expect(withoutExplored({ walls: [{ _id: 'w', ds: 1, flags: { 'trpg-assistant': { seenAs: 0, keep: 1 } } }] } as never)).toEqual({ walls: [{ _id: 'w', ds: 1, flags: { 'trpg-assistant': { keep: 1 } } }] })
     expect(withoutExplored(scene)).toEqual({ levels: [{ _id: 'a', flags: { 'trpg-assistant': { keep: 1 }, other: 2 } }] })
   })
   it('清理：没人用的旧探索图删掉；在用的、用户导入的不动', async () => {

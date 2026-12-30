@@ -143,13 +143,13 @@ export function keepExplored(now: unknown, next: Scene): Scene {
   })
   return hit ? { ...next, scenes } : next
 }
-/** 离开本战役（存进地图库、从别的战役复制）时不带探索记录：那是这场游戏走出来的，不是地图本身。 */
+/** 离开本战役（存进地图库、从别的战役复制）时不带探索记录和门最后看见时的样子：那是这场游戏走出来的，不是地图本身。 */
 export function withoutExplored<T extends Scene>(scene: T): T {
-  if (!Array.isArray(scene.levels)) return scene
-  return { ...scene, levels: (scene.levels as Array<Scene & { flags?: Record<string, Scene | undefined> }>).map((l) => {
+  const strip = (rows: unknown, key: string): unknown => (!Array.isArray(rows) ? rows : (rows as Array<Scene & { flags?: Record<string, Scene | undefined> }>).map((l) => {
     const mine = l.flags?.[FLAGS]
-    if (!mine || !('explored' in mine)) return l
-    const { explored: _gone, ...rest } = mine
+    if (!mine || !(key in mine)) return l
+    const { [key]: _gone, ...rest } = mine
     return { ...l, flags: { ...l.flags, [FLAGS]: rest } }
-  }) }
+  }))
+  return { ...scene, ...(scene.levels ? { levels: strip(scene.levels, 'explored') } : {}), ...(scene.walls ? { walls: strip(scene.walls, 'seenAs') } : {}) }
 }
