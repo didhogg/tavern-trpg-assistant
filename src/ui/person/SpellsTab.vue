@@ -117,7 +117,7 @@ function onUseRow(row: DocRow, activityId?: string): void {
         <div class="ps-casting-head">
           <button v-if="multi" class="ps-casting-toggle" type="button" :aria-expanded="isOpen(c)" :aria-label="`${isOpen(c) ? '收起' : '展开'}${c.label}`" data-testid="ps-casting-toggle" @click="toggleCard(c)"><Icon :name="isOpen(c) ? 'caret-down' : 'caret-right'" :size="13" />{{ c.label }}</button>
           <b v-else class="ps-casting-title">{{ c.label }}</b>
-          <button v-if="showFallbackGear && index === 0" class="trpg-icon-btn ps-casting-gear" type="button" aria-label="法术位" title="法术位" :disabled="ro" data-testid="ps-spell-slots-card" @click="openSpellSlots()"><Icon name="gear" :size="14" /></button>
+          <button v-if="index === 0" class="trpg-icon-btn ps-casting-gear" type="button" aria-label="法术位" title="法术位" :disabled="ro" data-testid="ps-spell-slots-card" @click="openSpellSlots()"><Icon name="gear" :size="14" /></button>
         </div>
         <span v-if="!isOpen(c)" class="ps-casting-sum" data-testid="ps-casting-sum">{{ c.abilityName }} {{ signed(c.mod) }} · 攻击 {{ signed(c.attack) }} · DC {{ c.save }}<template v-if="c.prepared"> · 已准备 {{ c.prepared }}</template></span>
         <template v-else>
