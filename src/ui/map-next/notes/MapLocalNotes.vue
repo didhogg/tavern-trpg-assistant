@@ -172,24 +172,28 @@ const libTree = ref<TreeApi | null>(null)
 const libFolds = ref(freshFolds())
 let lastOwner = ''
 watch(() => campaign.owner?.ownerKey ?? '', (k) => { if (k !== lastOwner) { lastOwner = k; libFolds.value = freshFolds() } }, { immediate: true })
-const libModel = computed(() => (void pillTexts.version, noteModel({
-  groups: { maps: [], people: [] },
-  notes: map.visibleNotes,
-  folders: map.allNoteFolders,
-  books: rawBooks.value,
-  placed: new Set(),
-  order: 'manual',
-  limited: !ui.full.value,
-  data: map.isDataNote,
-  exists: (id) => map.noteById.has(id),
-})))
-const libRoots = computed(() => libModel.value.roots.at(-1)?.kids ?? [])
+const libModel = computed(() => (mode.value !== 'lib'
+  ? null
+  : (void pillTexts.version, noteModel({
+      groups: { maps: [], people: [] },
+      notes: map.visibleNotes,
+      folders: map.allNoteFolders,
+      books: rawBooks.value,
+      placed: new Set(),
+      order: 'manual',
+      limited: !ui.full.value,
+      data: map.isDataNote,
+      exists: (id) => map.noteById.has(id),
+    }))))
+const libRoots = computed(() => libModel.value?.roots.at(-1)?.kids ?? [])
 const libState = useFolds(libFolds, { query, first: () => false, all: () => folds(libRoots.value).map((n) => n.key), stay: () => [] })
-const libRows = computed((): LibRow[] => flatRows(libRoots.value, { open: (n) => libState.isOpen(n.key), query: q.value, unit: opened.value, notes: map.visibleById }).map((r) => ({
-  ...r,
-  ...(!map.readOnly && r.node.unit ? { drag: true } : {}),
-  ...(r.node.unit ? { menu: () => libMenu() } : {}),
-})))
+const libRows = computed((): LibRow[] => (mode.value !== 'lib'
+  ? []
+  : flatRows(libRoots.value, { open: (n) => libState.isOpen(n.key), query: q.value, unit: opened.value, notes: map.visibleById }).map((r) => ({
+      ...r,
+      ...(!map.readOnly && r.node.unit ? { drag: true } : {}),
+      ...(r.node.unit ? { menu: () => libMenu() } : {}),
+    }))))
 
 // ───── 动作与菜单（绝无红字「删除笔记」） ─────
 const RO = '这个窗口只能查看，不能修改'

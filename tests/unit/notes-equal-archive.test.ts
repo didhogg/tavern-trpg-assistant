@@ -150,4 +150,78 @@ describe('全来源笔记平等归档（originNotes 进对应地图文件夹）'
     expect(api.allNoteFolders.value.map((f) => f.id)).toEqual(['F_REAL_SKY'])
     expect(api.notes.value.find((n) => n.id === 'ORIG_1')?.folder).toBe('F_REAL_SKY')
   })
+
+  it('5000 篇互动地图原件笔记：首次归档计算 < 500ms，挪动地图/位置时 originNotes 引用不变（零重算）', () => {
+    const validSource = {
+      id: 'src_big',
+      name: 'BigMap',
+      reader: 'generic',
+      entry: 'data.json',
+      deps: [],
+      open: {},
+      uses: [{ as: 'data', scene: 'S_BIG' }],
+      view: {},
+      batch: 'b1',
+      files: [{ hash: 'h1', name: 'data.json', path: 'data.json', size: 10, mime: 'application/json', asset: 'trpg-asset/h1.json' }],
+      notes: {},
+    }
+    const raw = ref<Record<string, unknown>>({
+      ...emptyMapBlock(),
+      sources: [validSource],
+      folders: [],
+      journal: [],
+      positions: {},
+    })
+    const sceneRef = ref<SceneData[]>([{ _id: 'S_BIG', name: 'BigMap', levels: [] } as unknown as SceneData])
+    // 图层故意不在 allLayers 中，强制走 sourceLayerScene 路径
+    const allLayers = computed<MapLayer[]>(() => [])
+    const many: OriginNote[] = Array.from({ length: 5000 }, (_, i) => ({
+      id: `O_${i}`,
+      source: 'src_big',
+      key: `row:${i}`,
+      kind: 'desc',
+      name: `地点 ${i}`,
+      holders: [{ kind: 'feature', layer: `src.src_big.u0.item${i % 10}`, feature: `f_${i}` }],
+      text: `地点 ${i}\nformID=${i}`,
+      entries: () => [`formID=${i}`],
+    }))
+    const api = useMapNotes({
+      raw: computed(() => raw.value),
+      readOnly: computed(() => false),
+      allLayers,
+      scenes: computed(() => sceneRef.value),
+      write: (fn) => { raw.value = fn(raw.value) },
+      edit: async () => undefined,
+      kernelFolder: async ({ data }) => data,
+      kernelJournal: async (data) => data,
+      storeBytes: async () => null,
+      sight: () => 'full',
+      origins: () => many,
+    })
+
+    const t0 = performance.now()
+    const folders = api.allNoteFolders.value
+    const notes1 = api.visibleNotes.value
+    const tree = noteModel({
+      groups: { maps: [], people: [] },
+      notes: notes1,
+      folders,
+      books: new Set(),
+      placed: new Set(),
+      order: 'manual',
+      limited: false,
+    })
+    const elapsed = performance.now() - t0
+    expect(elapsed).toBeLessThan(500)
+    expect(tree.roots.at(-1)!.kids[0]!.kids).toHaveLength(5000)
+
+    // 模拟挪动地图/队伍/棋子：换 raw 对象与 scenes 数组引用，但保持 folders/sources 引用及 scene 名字不变
+    const beforeNotes = api.visibleNotes.value
+    const beforeFolders = api.allNoteFolders.value
+    raw.value = { ...raw.value, positions: { moved: 1 } }
+    sceneRef.value = [{ ...sceneRef.value[0]! }]
+    expect(api.allNoteFolders.value).toBe(beforeFolders)
+    expect(api.visibleNotes.value).toHaveLength(beforeNotes.length)
+    expect(api.visibleNotes.value.every((n, idx) => n === beforeNotes[idx])).toBe(true)
+  })
 })

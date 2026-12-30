@@ -46,7 +46,8 @@ export interface NoteModel { roots: NoteNode[]; /** 每一篇放在哪几处（�
 const GROUPS: ReadonlyArray<{ key: keyof PlaceGroups; name: string }> = [{ key: 'maps', name: '地图上的笔记' }, { key: 'people', name: '人物身上的笔记' }]
 export const MINE = 'g:mine'
 const ICON: Partial<Record<NoteRowKind, string>> = { layer: 'stack', atlas: 'folder-simple', chapter: 'folder-simple', folder: 'folder-simple', book: 'folder-simple', scene: 'map-trifold', area: 'polygon', spot: 'map-pin', person: 'user', item: 'flask', entry: 'book-open' }
-const byName = (a: { name: string }, b: { name: string }): number => a.name.localeCompare(b.name, 'zh-Hans-CN')
+const zhSort = new Intl.Collator('zh-Hans-CN')
+const byName = (a: { name: string }, b: { name: string }): number => zhSort.compare(a.name, b.name)
 
 export function noteModel(i: NoteModelInput): NoteModel {
   const notes = new Map(i.notes.map((n) => [n.id, n])), where = new Map<string, Array<{ node: NoteNode; via: PlacedNote['via'] }>>()

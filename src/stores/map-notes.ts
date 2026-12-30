@@ -86,7 +86,11 @@ export function useMapNotes(d: MapNotesDeps) {
   /** 导入的日志里的链接去哪：按页编号在全部日志里找。 */
   const bodyEnv = computed(() => bodyEnvOf(rawMap()))
   // ───── 原件笔记：没动过的和存档里的笔记并在一起读；来源记过去向的（变成了哪篇、删了）不再列 ─────
-  const sourceNotes = computed(() => new Map(readSources(rawMap()).sources.map((s) => [s.id, s.notes ?? {}])))
+  // 按字段引用隔离缓存：挪动棋子/队伍/迷雾改 scenes 或 positions 时不重跑 readSources / readNoteFolders
+  const rawSources = computed(() => rawMap().sources)
+  const parsedSources = computed(() => readSources({ sources: rawSources.value }).sources)
+  const rawFolders = computed(() => rawMap().folders)
+  const sourceNotes = computed(() => new Map(parsedSources.value.map((s) => [s.id, s.notes ?? {}])))
   const origins = computed(() => (d.origins?.() ?? []).filter((o) => { const m = sourceNotes.value.get(o.source); return !!m && m[o.key] === undefined }))
   const originById = computed(() => new Map(origins.value.map((o) => [o.id, o])))
   const originAt = computed(() => {
@@ -99,7 +103,7 @@ export function useMapNotes(d: MapNotesDeps) {
   const kin = (holder: HolderRef): HolderRef[] => [holder, ...legacyRefsOf(rawMap().sources, holder)]
   const originRows = (holder: HolderRef): HeldRow[] => kin(holder).flatMap((h) => originAt.value.get(refKey(h)) ?? []).map((o) => ({ note: o.id, page: null }))
   /** 笔记文件夹（官方 type = JournalEntry）。 */
-  const noteFolders = computed(() => readNoteFolders(rawMap().folders))
+  const noteFolders = computed(() => readNoteFolders(rawFolders.value))
   const ORIGIN_FOLDER_PREFIX = 'origin-scene:'
   const sameFolderName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
   const topFolderFor = (folders: readonly NoteFolder[], name: string): NoteFolder | undefined => {
@@ -107,11 +111,17 @@ export function useMapNotes(d: MapNotesDeps) {
     return key ? folders.find((f) => !f.parent && !f.note && sameFolderName(f.name, key)) : undefined
   }
   const layerSceneMap = computed(() => new Map(d.allLayers.value.map((l) => [l.id, l.scene])))
-  const originSceneOf = (o: OriginNote): string | null => {
-    const h = o.holders[0]
-    if (!h) return null
-    return layerSceneMap.value.get(h.layer) ?? sourceLayerScene(readSources(rawMap()).sources, h.layer)
-  }
+  const sceneNamesKey = computed(() => d.scenes.value.map((s) => `${s._id}\0${(s.name ?? '').trim()}`).join('\n'))
+  const sceneNameMap = computed(() => {
+    const out = new Map<string, string>()
+    const key = sceneNamesKey.value
+    if (!key) return out
+    for (const line of key.split('\n')) {
+      const i = line.indexOf('\0')
+      if (i > 0) out.set(line.slice(0, i), line.slice(i + 1))
+    }
+    return out
+  })
   const originPages = new WeakMap<OriginNote, Note['pages']>()
   function originPageList(o: OriginNote): Note['pages'] {
     let pages = originPages.get(o)
@@ -125,26 +135,52 @@ export function useMapNotes(d: MapNotesDeps) {
   /** 原件笔记归入所属地图的同名顶层文件夹；尚无实文件夹时提供虚拟地图文件夹节点，保证全来源笔记同权显示。 */
   const originFolderMeta = computed(() => {
     const real = noteFolders.value
-    const sceneNames = new Map(d.scenes.value.map((s) => [s._id, (s.name ?? '').trim()]))
+    const realByName = new Map<string, string>()
+    let nextSort = 0
+    for (const f of real) {
+      if (f.parent) continue
+      if (f.sort > nextSort) nextSort = f.sort
+      if (!f.note) {
+        const key = f.name.trim().toLowerCase()
+        if (key && !realByName.has(key)) realByName.set(key, f.id)
+      }
+    }
+    const srcs = parsedSources.value
+    const layers = layerSceneMap.value
+    const sceneNames = sceneNameMap.value
+    const layerToScene = new Map<string, string | null>()
     const byOrigin = new Map<string, string | null>()
     const virtualMap = new Map<string, NoteFolder>()
-    let nextSort = Math.max(0, ...real.filter((f) => !f.parent).map((f) => f.sort))
     for (const o of origins.value) {
-      const sid = originSceneOf(o)
+      const h = o.holders[0]
+      if (!h) { byOrigin.set(o.id, null); continue }
+      let sid = layerToScene.get(h.layer)
+      if (sid === undefined) {
+        sid = layers.get(h.layer) ?? sourceLayerScene(srcs, h.layer)
+        layerToScene.set(h.layer, sid)
+      }
       if (!sid) { byOrigin.set(o.id, null); continue }
       const sName = sceneNames.get(sid) || '未命名地图'
-      const matched = topFolderFor(real, sName)
-      if (matched) { byOrigin.set(o.id, matched.id); continue }
+      const matchedId = realByName.get(sName.toLowerCase())
+      if (matchedId) { byOrigin.set(o.id, matchedId); continue }
       const vid = `${ORIGIN_FOLDER_PREFIX}${sid}`
       if (!virtualMap.has(vid)) { nextSort += 100; virtualMap.set(vid, { id: vid, name: sName, parent: null, sort: nextSort }) }
       byOrigin.set(o.id, vid)
     }
     return { byOrigin, virtual: [...virtualMap.values()] }
   })
-  const allNoteFolders = computed<NoteFolder[]>(() => [...noteFolders.value, ...originFolderMeta.value.virtual])
-  const originAsNote = (o: OriginNote): Note => ({
-    id: o.id, name: o.name, folder: originFolderMeta.value.byOrigin.get(o.id) ?? null, sort: 0, top: false, tags: [], pinned: false, group: null, secret: false, source: '', origin: null, filed: false, images: [], pages: originPageList(o), links: [], text: o.text,
-  })
+  const allNoteFolders = computed<NoteFolder[]>(() => (originFolderMeta.value.virtual.length ? [...noteFolders.value, ...originFolderMeta.value.virtual] : noteFolders.value))
+  const originNoteCache = new WeakMap<OriginNote, { folder: string | null; note: Note }>()
+  const originAsNote = (o: OriginNote): Note => {
+    const folder = originFolderMeta.value.byOrigin.get(o.id) ?? null
+    const cached = originNoteCache.get(o)
+    if (cached && cached.folder === folder) return cached.note
+    const note: Note = {
+      id: o.id, name: o.name, folder, sort: 0, top: false, tags: [], pinned: false, group: null, secret: false, source: '', origin: null, filed: false, images: [], pages: originPageList(o), links: [], text: o.text,
+    }
+    originNoteCache.set(o, { folder, note })
+    return note
+  }
   const originNotes = computed(() => origins.value.map(originAsNote))
   const originShown = computed(() => {
     const hidden = d.hiddenPlaces?.()
@@ -153,14 +189,18 @@ export function useMapNotes(d: MapNotesDeps) {
   /** 这一步要动到的原件笔记先存成同编号的真笔记：正文、链接照原样，归入所属地图文件夹，挂在原来的地点上，来源记一笔。和那一步同一次写入。 */
   function realize(map: Row, ids: readonly (string | null | undefined)[]): Row {
     let next = map
+    const srcs = parsedSources.value
+    const layers = layerSceneMap.value
+    const sceneNames = sceneNameMap.value
     for (const id of new Set(ids)) {
       const o = id ? originById.value.get(id) : undefined
       if (!o) continue
       let base = blockForWrite(next)
       const journal = Array.isArray(base.journal) ? base.journal as unknown[] : []
       if (journal.some((j) => isObject(j) && j._id === o.id)) continue
-      const sid = originSceneOf(o)
-      const sName = sid ? (d.scenes.value.find((s) => s._id === sid)?.name ?? '').trim() : ''
+      const h0 = o.holders[0]
+      const sid = h0 ? (layers.get(h0.layer) ?? sourceLayerScene(srcs, h0.layer)) : null
+      const sName = sid ? (sceneNames.get(sid) ?? '') : ''
       let folderId: string | null = null
       if (sName) {
         const currentFolders = readNoteFolders(base.folders)
