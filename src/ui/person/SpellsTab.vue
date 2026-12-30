@@ -42,7 +42,7 @@ const casting = computed(() => ((person.sheet?.view?.parts?.spells?.spellcasting
   const cls = spellSetup.value?.classes[i] ?? null
   const limits: LimitView[] = []
   if (cls?.cantrips) limits.push({ ...cls.cantrips, key: 'cantrips', label: '戏法', itemId: cls.itemId })
-  if (cls?.known) limits.push({ ...cls.known, key: 'known', label: '已会法术', itemId: cls.itemId })
+  if (cls?.known) limits.push({ ...cls.known, key: 'known', label: '已学法术', itemId: cls.itemId })
   return {
     label: String(c.label ?? ''), ability: String(c.ability?.ability ?? ''), abilityName: named(person.glossary, 'abilities', c.ability?.ability ?? ''), mod: Number(c.ability?.mod ?? 0),
     attack: Number(c.attack ?? 0), save: c.save, primary: !!c.primary, prepared: max ? `${value} / ${max}` : '', over: max > 0 ? Math.max(0, value - max) : 0,
@@ -132,8 +132,8 @@ function onUseRow(row: DocRow, activityId?: string): void {
             <div v-for="l in c.limits" :key="l.key" class="ps-casting-limit" :data-over="l.over || undefined" :data-kind="l.key" :data-testid="`ps-limit-${l.key}`">
               <small>{{ l.label }}</small>
               <span class="ps-limit-num">
-                <b data-testid="ps-limit-count">{{ l.count }}</b><span aria-hidden="true"> / </span>
-                <span class="ps-limit-max" title="点数字改上限"><NumIn :value="l.max" strict resettable :label="`${c.label}${l.label}上限`" :disabled="ro" @set="(v: number) => setLimit(c, l, v)" @reset="resetLimit(c, l)" /></span>
+                <b data-testid="ps-limit-count" title="现在有几个，加减法术自己变">{{ l.count }}</b><span aria-hidden="true"> / </span>
+                <span class="ps-limit-max" :style="{ '--chars': String(l.max).length }" title="上限，点了能改"><NumIn :value="l.max" strict resettable :label="`${c.label}${l.label}上限`" :disabled="ro" @set="(v: number) => setLimit(c, l, v)" @reset="resetLimit(c, l)" /></span>
               </span>
               <em v-if="l.over" class="ps-limit-over" data-testid="ps-limit-over">超 {{ l.over }} 个</em>
               <button v-if="l.manual !== null" class="ps-limit-default" type="button" :disabled="ro" :aria-label="`${c.label}${l.label}用回默认`" :data-testid="`ps-limit-reset-${l.key}`" @click="resetLimit(c, l)">默认 {{ l.default ?? '—' }}<Icon name="arrow-counter-clockwise" :size="12" /></button>
