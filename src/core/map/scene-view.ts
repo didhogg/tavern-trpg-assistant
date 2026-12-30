@@ -163,6 +163,17 @@ export interface SceneLightingFacts {
   zones: Array<{ polygons: Polygons; mode: number; modifier: number }>
 }
 
+/** 两份场景是不是只差探索图的引用（存探索图会写它；墙、灯、棋子都没动，全图的东西不用重过一遍）。 */
+export function sameButExplored(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!isRow(a) || !isRow(b)) return false
+  const same = (x: Row, y: Row, deep: Record<string, (p: unknown, q: unknown) => boolean>): boolean => { const keys = Object.keys(x); return keys.length === Object.keys(y).length && keys.every((k) => x[k] === y[k] || (k in y && !!deep[k]?.(x[k], y[k]))) }
+  const mark = (p: unknown, q: unknown): boolean => { const x = isRow(p) ? p : {}, y = isRow(q) ? q : {}; return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => k === 'explored' || x[k] === y[k]) }
+  const flags = (p: unknown, q: unknown): boolean => { const x = isRow(p) ? p : {}, y = isRow(q) ? q : {}; return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => x[k] === y[k] || (k === MAP_FLAG && mark(x[k], y[k]))) }
+  const level = (p: unknown, q: unknown): boolean => p === q || (isRow(p) && isRow(q) && [...new Set([...Object.keys(p), ...Object.keys(q)])].every((k) => p[k] === q[k] || (k === 'flags' && flags(p[k], q[k]))))
+  return same(a, b, { levels: (p, q) => Array.isArray(p) && Array.isArray(q) && p.length === q.length && p.every((l, i) => level(l, q[i])) })
+}
+
 /** 两次的光影事实一不一样：先比是不是同一份原件，不是才比这一件的内容，不把整张图写成文字来比。 */
 export function sameLighting(a: SceneLightingFacts, b: SceneLightingFacts | null): boolean {
   if (a === b) return true
@@ -263,10 +274,18 @@ const fileStem = (src: string): string => { let f = src.split(/[?#]/)[0]!.split(
 
 const cache = new WeakMap<object, Map<Faces | null, Array<SceneThings | undefined>>>()
 /** 整张图（全部楼层、全部集合）这个视角看得见的东西。同一份场景、同一种视角只算一次。 */
+/** 每张图最近的那一份（只留几张）。 */
+const recent = new Map<string, Row>()
 export function sceneThings(scene: unknown, view: { limited: boolean }, faces?: Faces): SceneThings {
   const s = isRow(scene) ? scene : {}
   let byFaces = cache.get(s)
-  if (!byFaces) cache.set(s, byFaces = new Map())
+  if (!byFaces) {
+    // 只是探索图换了引用（走一趟存一次）：接着用上一份，不把全图几千件重收一遍
+    const id = str(s._id), was = id ? recent.get(id) : undefined
+    byFaces = (was && sameButExplored(was, s) ? cache.get(was) : undefined) ?? new Map()
+    cache.set(s, byFaces)
+    if (id) { recent.delete(id); recent.set(id, s); if (recent.size > 8) recent.delete(recent.keys().next().value!) }
+  }
   let hit = byFaces.get(faces ?? null)
   if (!hit) byFaces.set(faces ?? null, hit = [])
   return (hit[view.limited ? 1 : 0] ??= collect(s, view.limited, faces ?? {}))

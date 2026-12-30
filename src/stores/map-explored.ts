@@ -10,25 +10,20 @@ import { useAppStore } from './app'
 import { fileStoreOf } from '../core/files/file-store'
 import { assetHashOf } from '../core/files/asset-ref'
 import { MAP_FLAG } from '../core/map/data'
-import { alongPath, applyDiff, blocksOf, diffOf, isExploredAt, edit, editCells, memoryOf, memorySize, remember, type Memory, type MemoryDiff } from '../core/map/explored'
+import { alongPath, applyDiff, blocksOf, diffOf, isExploredAt, edit, editCells, memoryOf, memorySize, mergeGrowth, paintMemory, remember, type Memory, type MemoryDiff } from '../core/map/explored'
 import { exploredShapes } from '../core/map/vendor/atlas-lighting/app/vision/exploredShapes'
 import type { ExploredEdit } from '../core/map/vendor/atlas-lighting/app/lighting/exploredEdits'
-import { fogOn, type View } from '../core/map/sight-visibility'
+import { fogOn, ViewCache, type View } from '../core/map/sight-visibility'
 import { doorSeenOf } from '../core/map/wall-props'
 import { sceneRectOf } from '../core/map/scene-frame'
 import type { Known } from '../core/map/fog-known'
+import { note, walk, type WalkJob } from '../core/map/walk-explore'
+import { sightClient, type SightClient } from '../core/map/sight-client'
 
 export interface ExploredCodec {
   encode(m: Memory): Promise<Uint8Array>
   /** 解进 m（大小不一样按 m 的缩放）。 */
   decode(bytes: Uint8Array, m: Memory): Promise<void>
-}
-/** 画成一张画布：白色，透明度 = 记忆。引擎读红通道（预乘后就是透明度），2D 兜底直接当蒙版。 */
-export function paintMemory(canvas: HTMLCanvasElement, m: Memory): void {
-  if (canvas.width !== m.width || canvas.height !== m.height) { canvas.width = m.width; canvas.height = m.height }
-  const g = canvas.getContext('2d')!, image = g.createImageData(m.width, m.height), dots = new Uint32Array(image.data.buffer)
-  for (let i = 0; i < m.bytes.length; i++) dots[i] = (m.bytes[i]! << 24) | 0xffffff // 一次写一整个像素（低位在前：红绿蓝 255、透明度 = 记忆）
-  g.putImageData(image, 0, 0)
 }
 const browserCodec: ExploredCodec = {
   async encode(m) {
@@ -57,16 +52,34 @@ export interface Entry {
   ref: string | null
   ready: Promise<void>; loaded: boolean
   dirty: boolean; saving: Promise<void> | null
+  /** 还在算的沿途探索：手动改、写盘之前先等它们并回来。 */
+  walks: Set<Promise<void>>
   /** 正等着并一并：叫它别等了，马上存。 */
   hurry?: () => void
 }
 /** 变完隔这么久才编码存盘（毫秒）。 */
 const SAVE_AFTER = 300
+/** 落点那一下记到的，隔这么久才让画面跟着换（毫秒）：眼前本来就看得见，等沿途的一起换一次就够。 */
+const SHOW_AFTER = 80
 
 export const useMapExploredStore = defineStore('map-explored', () => {
   const map = useMapStore(), sight = useMapSightStore(), campaign = useCampaignStore(), app = useAppStore()
   let codec: ExploredCodec = browserCodec
   const setCodec = (c: ExploredCodec): void => { codec = c }
+  /** 视野的后台线程：第一次要用才起；起不来或出错就不再用，改在主线程算。 */
+  let helper: SightClient | null | undefined
+  function helperNow(): SightClient | null {
+    if (helper !== undefined) return helper
+    const at = typeof Worker === 'undefined' ? null : app.svc().mapContent?.fileUrl('sight-worker.js') ?? null
+    try { return helper = at ? sightClient(at) : null } catch (error) { return dropHelper(error) }
+  }
+  function dropHelper(error: unknown): null { console.warn('[trpg-assistant] 视野的后台线程用不了，改在主线程算', error); helper?.stop(); return helper = null }
+  /** 编 PNG：后台能编就后台编，编不了照旧。 */
+  async function encoded(m: Memory): Promise<Uint8Array> {
+    const back = codec === browserCodec && typeof OffscreenCanvas !== 'undefined' ? helperNow() : null
+    if (back) try { return await back.encode(m) } catch (error) { console.warn('[trpg-assistant] 后台编不了探索图，改在主线程编', error) }
+    return codec.encode(m)
+  }
   /** 画面跟着它重画。 */
   const tick = shallowRef(0)
   const entries = new Map<string, Entry>()
@@ -98,7 +111,7 @@ export const useMapExploredStore = defineStore('map-explored', () => {
       if (e.ref !== ref) { const mine = e; mine.ref = ref; queueMicrotask(() => { void mine.ready.then(() => { if (entries.get(key) === mine) changed(mine) }) }) }
       return e
     }
-    e = { key, scene, level, memory: memoryOf(bounds), ref, ready: Promise.resolve(), loaded: false, dirty: false, saving: null }
+    e = { key, scene, level, memory: memoryOf(bounds), ref, ready: Promise.resolve(), loaded: false, dirty: false, saving: null, walks: new Set() }
     entries.set(key, e)
     e.ready = read(e)
     return e
@@ -115,13 +128,14 @@ export const useMapExploredStore = defineStore('map-explored', () => {
   })
 
   // ───── 记 ─────
-  /** 只记进内存，返回有没有多记到；要不要通知画面由调用方定。 */
-  function note(e: Entry, view: View): boolean {
-    if (map.readOnly) return false
-    const shapes = exploredShapes(view.sight, { ...view.ambient, exploredMemory: true }, view.lights)
-    return !!shapes && remember(e.memory, shapes)
+  let showing: ReturnType<typeof setTimeout> | undefined, unseen = false
+  const show = (): void => { clearTimeout(showing); showing = undefined; unseen = false; tick.value++ }
+  /** 眼前看见的记下来。画面晚一点再换：后面跟着沿途探索的，等它一起。 */
+  function record(e: Entry, view: View): void {
+    if (map.readOnly || !note(e.memory, view)) return
+    store(e); unseen = true
+    showing ??= setTimeout(() => { showing = undefined; if (!e.walks.size) show() }, SHOW_AFTER)
   }
-  const record = (e: Entry, view: View): void => { if (note(e, view)) changed(e) }
   let last: unknown[] = []
   watch([current, () => sight.partyView, () => current.value?.loaded ?? false], () => {
     const e = current.value, view = sight.partyView
@@ -136,26 +150,41 @@ export const useMapExploredStore = defineStore('map-explored', () => {
   /** 让画面先画一帧再接着算；窗口看不见时没有“下一帧”，等一小会儿就走。 */
   const breath = (): Promise<void> => new Promise((r) => { const t = setTimeout(r, 40); if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { clearTimeout(t); setTimeout(r, 0) }) })
   // 战术移动沿走过的路都掀开（自由拖动、传送只掀落点，上面那个监听管）
-  const movement = useMapMovementStore()
+  const movement = useMapMovementStore(), walkCache = new ViewCache()
   watch(() => movement.lastMove, async (move) => {
     const e = current.value
     if (!move || move.intent !== 'move' || !e) return
-    await e.ready
-    // 沿途每半格都算，画面、筛选、存盘等全走完只跟着变一次（每次都要把整张图的东西重看一遍）
-    await breath() // 先让落点那一下画出来
-    let grew = false, since = performance.now()
-    try {
-      for (const a of move.actors) {
-        const who = a.subject.kind === 'token' ? a.subject.tokenId : `party:${a.subject.who}`
-        for (const at of alongPath(a.path, sight.cell / 2)) {
-          if (current.value !== e) return
-          const view = sight.viewFrom(who, at)
-          if (view && note(e, view)) grew = true
-          if (performance.now() - since > 12) { await breath(); since = performance.now() } // 一帧里只算这么久，不卡住画面
-        }
-      }
-    } finally { if (grew && entries.get(e.key) === e) changed(e) }
+    // 沿途每半格都算；墙、灯按走的这一刻定下，之后开关门、换图都不影响这一趟。画面、筛选、存盘等全走完只跟着变一次
+    const paths = move.actors.map((a) => ({ who: a.subject.kind === 'token' ? a.subject.tokenId : `party:${a.subject.who}`, points: alongPath(a.path, sight.cell / 2) }))
+    if (!e.loaded) await e.ready
+    const job = map.readOnly ? null : sight.walkOf(paths)
+    if (!job) return
+    const mine: Promise<void> = explore(e, job).catch((error: unknown) => { console.error('[trpg-assistant] 沿途探索没算完', error) }).finally(() => { e.walks.delete(mine) })
+    e.walks.add(mine)
   })
+  /** 一趟的沿途探索：后台算好多出来的那块再并回来；后台用不了就在主线程一点一点算，结果一样。 */
+  async function explore(e: Entry, job: Omit<WalkJob, 'memory'>): Promise<void> {
+    const back = helperNow()
+    if (back) {
+      try {
+        const growth = await back.walk({ ...job, memory: e.memory })
+        if (entries.get(e.key) !== e) return // 换了战役、读了档：不要了
+        if (growth && mergeGrowth(e.memory, growth)) changed(e); else if (unseen) show()
+        return
+      } catch (error) { dropHelper(error) }
+    }
+    await breath() // 先让落点那一下画出来
+    const steps = walk({ ...job, memory: e.memory }, walkCache)
+    let since = performance.now(), step = steps.next()
+    while (!step.done) {
+      if (performance.now() - since > 12) { await breath(); since = performance.now() }
+      if (entries.get(e.key) !== e) return
+      step = steps.next()
+    }
+    if (step.value) changed(e); else if (unseen) show()
+  }
+  /** 等还在算的沿途探索都并回来。 */
+  const walked = async (e: Entry): Promise<void> => { while (e.walks.size) await Promise.all(e.walks) }
 
   // ───── 不剧透：这一点探到过没有（6C-3 §8）─────
   const fogAt = (sceneId: string, level: string | null): boolean => fogOn(sceneOf(sceneId), level)
@@ -222,8 +251,11 @@ export const useMapExploredStore = defineStore('map-explored', () => {
 
   // ───── 存 ─────
   function changed(e: Entry): void {
+    store(e)
+    show()
+  }
+  function store(e: Entry): void {
     e.dirty = true
-    tick.value++
     // 没存成：记忆还在，下次再变时重试；不许把别的写盘带倒
     e.saving ??= save(e).catch((error: unknown) => { e.dirty = true; console.error('[trpg-assistant] 探索图没存成，下次变化时再试', error) }).finally(() => { e.saving = null })
   }
@@ -235,7 +267,8 @@ export const useMapExploredStore = defineStore('map-explored', () => {
       // 一串变化（走一步里好几个响应、连着走几步）并成一次编码；写盘、切走在等时马上存
       await new Promise<void>((r) => { const t = setTimeout(r, SAVE_AFTER); e.hurry = () => { clearTimeout(t); r() }; if (rushing) e.hurry() })
       delete e.hurry
-      const bytes = await codec.encode(e.memory)
+      await walked(e) // 沿途的还在算就等它，一趟只存一次
+      const bytes = await encoded(e.memory)
       const batch = fileStoreOf(app.svc().db).batch()
       const put = await batch.put(bytes, 'image/png', { tag: 'explored' })
       // 身份变了（换战役、读档）：这次结果不要
@@ -249,6 +282,7 @@ export const useMapExploredStore = defineStore('map-explored', () => {
   async function flush(): Promise<void> {
     rushing++
     try {
+      await Promise.all([...entries.values()].map(walked))
       for (const e of entries.values()) { if (e.dirty && !e.saving) changed(e); e.hurry?.() } // 上次没存成的，写盘前再试一次
       await Promise.all([...entries.values()].map((e) => e.saving).filter(Boolean))
     } finally { rushing-- }
@@ -261,7 +295,7 @@ export const useMapExploredStore = defineStore('map-explored', () => {
   async function stroke(what: ExploredEdit | { mode: ExploredEdit['mode']; cells: Array<Array<{ x: number; y: number }>> }): Promise<MemoryDiff | null> {
     const e = current.value, size = bounds.value
     if (!e || !size || map.readOnly) return null
-    await e.ready
+    await e.ready; await walked(e) // 刚走过的先并回来，不然遮住的又会被它掀开
     const diff = 'cells' in what ? editCells(e.memory, what.cells, what.mode) : edit(e.memory, what, size)
     if (!diff) return null
     map.rememberExplored(e.scene, e.level, diff)
@@ -272,7 +306,7 @@ export const useMapExploredStore = defineStore('map-explored', () => {
   async function reset(): Promise<void> {
     const e = current.value, view = sight.partyView
     if (!e || !bounds.value || map.readOnly) return
-    await e.ready
+    await e.ready; await walked(e)
     const before = e.memory.bytes.slice()
     e.memory.bytes.fill(0)
     if (!view) last = [] // 全知下重置：现在没有视野可记，回到限知那一刻把眼前的补上
@@ -286,7 +320,7 @@ export const useMapExploredStore = defineStore('map-explored', () => {
     const s = map.current?._id === scene && map.level?._id === level && bounds.value ? bounds.value : sight.boundsOf(scene)
     if (!s) return
     const e = entryOf(scene, level, s)
-    await e.ready
+    await e.ready; await walked(e)
     applyDiff(e.memory, diff, undone)
     changed(e)
   }

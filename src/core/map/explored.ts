@@ -165,6 +165,38 @@ export function diffOf(m: Memory, before: Uint8Array): MemoryDiff | null {
   const rect = { x: left, y: top, w: right - left + 1, h: bottom - top + 1 }
   return { rect, before: packCoverage(cut(before, m.width, rect)), after: packCoverage(cut(m.bytes, m.width, rect)) }
 }
+/** 多探到的那一块：255 = 新探到的，别的格子不管。 */
+export interface Growth { rect: Rect; bytes: Uint8Array }
+export function growthOf(m: Memory, before: Uint8Array): Growth | null {
+  let left = m.width, top = -1, right = -1, bottom = -1
+  for (let y = 0; y < m.height; y++) {
+    const at = y * m.width
+    let a = 0, b = m.width - 1
+    while (a < m.width && before[at + a] === m.bytes[at + a]) a++
+    if (a === m.width) continue
+    while (before[at + b] === m.bytes[at + b]) b--
+    if (a < left) left = a
+    if (b > right) right = b
+    if (top < 0) top = y
+    bottom = y
+  }
+  if (right < 0) return null
+  const rect = { x: left, y: top, w: right - left + 1, h: bottom - top + 1 }
+  return { rect, bytes: cut(m.bytes, m.width, rect) }
+}
+/** 并进去：只会多，不会少。交回有没有真的多出来。 */
+export function mergeGrowth(m: Memory, g: Growth): boolean {
+  let grew = false
+  for (let y = 0; y < g.rect.h; y++) for (let x = 0, from = y * g.rect.w, to = (g.rect.y + y) * m.width + g.rect.x; x < g.rect.w; x++) if (g.bytes[from + x] === 255 && m.bytes[to + x] !== 255) { m.bytes[to + x] = 255; grew = true }
+  return grew
+}
+/** 画成一张画布：白色，透明度 = 记忆。引擎读红通道（预乘后就是透明度），2D 兜底直接当蒙版。 */
+export function paintMemory(canvas: HTMLCanvasElement | OffscreenCanvas, m: Memory): void {
+  if (canvas.width !== m.width || canvas.height !== m.height) { canvas.width = m.width; canvas.height = m.height }
+  const g = canvas.getContext('2d') as CanvasRenderingContext2D, image = g.createImageData(m.width, m.height), dots = new Uint32Array(image.data.buffer)
+  for (let i = 0; i < m.bytes.length; i++) dots[i] = (m.bytes[i]! << 24) | 0xffffff // 一次写一整个像素（低位在前：红绿蓝 255、透明度 = 记忆）
+  g.putImageData(image, 0, 0)
+}
 /** 撤销（undone）/ 重做一步。 */
 export function applyDiff(m: Memory, d: MemoryDiff, undone: boolean): void {
   paste(m, d.rect, unpackCoverage(undone ? d.before : d.after, d.rect.w * d.rect.h))

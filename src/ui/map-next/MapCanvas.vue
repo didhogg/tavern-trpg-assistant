@@ -36,7 +36,8 @@ import { labelMode } from './label-mode'
 import type { LightLayer } from './canvas/light-layer'
 import { sightLayer, type SightLayer } from './canvas/sight-layer'
 import { useMapSightStore } from '../../stores/map-sight'
-import { paintMemory, useMapExploredStore } from '../../stores/map-explored'
+import { useMapExploredStore } from '../../stores/map-explored'
+import { paintMemory } from '../../core/map/explored'
 import type { Sight } from '../../core/map/vendor/atlas-lighting/app/vision/sight'
 import { envPreview } from './env-preview'
 import { lightBlocked, lightKey, lightPrefs, lightScene, lightState, type LightQuality } from './local-prefs'
@@ -354,7 +355,7 @@ watch([() => envPreview.darkness, () => envPreview.color], () => { if (viewSet) 
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())
 watch(() => (map.selected?.kind === 'tile' ? map.selected.id : null), (id) => tiles?.select(id))
 watch([() => map.selected?.kind === 'pin' ? map.selected.id : null, () => map.readOnly, () => map.local?.sight, () => (props.scene as { notes?: unknown }).notes, () => map.visibleNotes, () => picks.on.value], syncPins)
-watch(() => [(props.scene as { tiles?: unknown }).tiles, map.local?.sight], () => { if (viewSet) syncTiles() })
+watch([() => (props.scene as { tiles?: unknown }).tiles, () => map.local?.sight], () => { if (viewSet) syncTiles() })
 // 历史前进后退恢复镜头；搜索选中、居中队伍、看某个对象
 watch(() => nav.cameraRequest?.n, () => { const r = nav.cameraRequest; if (stage && r && Number.isFinite(r.zoom)) { touched = true; stage.moveTo({ center: r, zoom: r.zoom }, false) } })
 watch(() => nav.retryN, () => { if (phase.value === 'net-failed') void load() })

@@ -139,7 +139,7 @@ export class ViewCache {
     return got
   }
 }
-function sameWalls(a: SceneLightingFacts['walls'], b: SceneLightingFacts['walls']): boolean {
+export function sameWalls(a: SceneLightingFacts['walls'], b: SceneLightingFacts['walls']): boolean {
   return a === b || (a.length === b.length && a.every((w, i) => { const o = b[i]!; return w.id === o.id && w.c.every((n, j) => n === o.c[j]) && (w.doc === o.doc || JSON.stringify(w.doc) === JSON.stringify(o.doc)) }))
 }
 function distanceTo(p: { x: number; y: number }, w: WallSegment): number {

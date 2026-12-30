@@ -20,6 +20,7 @@ import { gridOf } from '../core/map/grid'
 import { MAP_FLAG } from '../core/map/data'
 import { sameLighting, type SceneLightingFacts } from '../core/map/scene-view'
 import { GENERIC_SENSES } from '../core/map/vendor/atlas-lighting/app/gameSystems/senses/generic'
+import type { WalkJob, Walker } from '../core/map/walk-explore'
 import type { TokenSense } from '../core/map/vendor/atlas-lighting/app/types/senseTypes'
 
 const NONE: ReadonlySet<string> = new Set()
@@ -150,14 +151,12 @@ export const useMapSightStore = defineStore('map-sight', () => {
     view.value = can ? see(viewers.value) : null
     partyView.value = !can ? null : viewers.value === everyone.value ? view.value : see(everyone.value)
   }, { immediate: true, flush: 'sync' })
-  /** 假如这一个站在那儿看到什么（沿走过的路记探索用）：他身上的灯一起挪过去；别人不算。 */
-  const walkCache = new ViewCache()
-  function viewFrom(who: string, at: { x: number; y: number }): View | null {
-    const v = on.value ? everyone.value.find((x) => x.id === who) : undefined, f = facts.value
-    if (!v || !f || !reach.value) return null
-    const lamp = who.startsWith('party:') ? who : `token:${who}`
-    const moved = f.lights.some((l) => l.id === lamp) ? { ...f, lights: f.lights.map((l) => (l.id === lamp ? { ...l, x: at.x, y: at.y } : l)) } : f
-    return computeView({ facts: moved, viewers: [{ ...v, x: at.x, y: at.y }], definitions: definitions.value, reach: reach.value }, walkCache)
+  /** 走过的路要记探索：此刻的墙、灯、感官和这几个走路的，凑成一份交出去算（walk-explore.ts）。谁都不给视野 = null。 */
+  function walkOf(paths: ReadonlyArray<{ who: string; points: Array<{ x: number; y: number }> }>): Omit<WalkJob, 'memory'> | null {
+    const f = facts.value
+    if (!on.value || !f || !reach.value) return null
+    const walkers = paths.flatMap(({ who, points }): Walker[] => { const viewer = everyone.value.find((x) => x.id === who); return viewer && points.length ? [{ viewer, lamp: who.startsWith('party:') ? who : `token:${who}`, points }] : [] })
+    return walkers.length ? { facts: f, definitions: definitions.value, reach: reach.value, walkers } : null
   }
   const bounds = computed(() => (facts.value ? { width: facts.value.width, height: facts.value.height } : null))
   /** 别的图多大（撤销、搜索用）。 */
@@ -191,5 +190,5 @@ export const useMapSightStore = defineStore('map-sight', () => {
   watch(() => map.pickedThing, (key) => { if (focus.value && key !== `tokens:${focus.value}`) focus.value = null })
 
   const ignoreLight = computed(() => !!reach.value?.ignoreLight)
-  return { anyone: computed(() => everyone.value.length > 0), facts, reach, reachSet, viewFrom, cell: computed(() => facts.value?.cell ?? 100), walkers, partyView, bounds, boundsOf, on, view, focus, ignoreLight, explore, definitions, sensesOfToken, gives, isParty, units, reset }
+  return { anyone: computed(() => everyone.value.length > 0), facts, reach, reachSet, walkOf, cell: computed(() => facts.value?.cell ?? 100), walkers, partyView, bounds, boundsOf, on, view, focus, ignoreLight, explore, definitions, sensesOfToken, gives, isParty, units, reset }
 })

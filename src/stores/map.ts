@@ -113,7 +113,7 @@ import { shiftDoc } from '../core/map/shift-doc'
 import { floorOf, withFloor, type FloorHeight } from '../core/map/floor-height'
 import { darknessHome, envState, withEnv, type EnvPatch, type EnvState } from '../core/map/scene-environment'
 import { cellSizeOf, DEFAULT_SCALE, gridOf, gridState, snapToGrid, turnIn, withGrid, withGridState, type ExactGrid, type GridSpec } from '../core/map/grid'
-import { nearestPointOf, SCENE_NEARBY, sceneThings, sceneView, unlisted, upgradeMarks, type Faces, type PinLook } from '../core/map/scene-view'
+import { nearestPointOf, sameButExplored, SCENE_NEARBY, sceneThings, sceneView, unlisted, upgradeMarks, type Faces, type PinLook } from '../core/map/scene-view'
 import { isLegacyObjectLayer, legacyEdits, legacyKeyIndex, legacyRefsOf, objectKey, presentRef } from '../core/map/content/legacy-objects'
 import { resolveSceneObject, type ResolvedObject } from '../core/map/scene-object'
 import type { FeatureHit } from './map-sources'
@@ -1809,13 +1809,19 @@ export const useMapStore = defineStore('map', () => {
   /** 这张图上挂了笔记的场景物件（集合:编号）。 */
   const heldOn = (scene: string): Set<string> => new Set(readNoteLinks((raw.value as { noteLinks?: unknown } | undefined)?.noteLinks).flatMap((l) => { const h = objectRef(l.holder); return h.kind === 'embedded' && h.scene === scene ? [`${h.field}:${h.id}`] : [] }))
   /** 名单向外面问的东西：图钉、图块的名字，和旧数据层上做过的改动。每张图一份（名单按它缓存）。 */
-  const sourceKeys = computed(() => legacyKeyIndex(mapSourcesRaw(), allLayers.value))
+  // 图标只跟着来源、图层走：挪棋子、存探索图时它们没变，就还用原来那份
+  const keyed = computed((old: { from: unknown[]; map: ReturnType<typeof legacyKeyIndex<MapLayer>> } | undefined) => {
+    const layers = allLayers.value, from = [mapSourcesRaw(), rawLayers.value, src.sourceLayerViews.value, local.value?.sight]
+    return old && from.every((x, i) => x === old.from[i]) ? old : { from, map: legacyKeyIndex(mapSourcesRaw(), layers) }
+  })
+  const sourceKeys = computed(() => keyed.value.map)
   /** 人物编号 → 名字（人物记录里现在的）；只有名字变了才重算画面。 */
   const personNames = computed(() => {
     const rows = new Map(useRosterStore().rows.map((r) => [r.id, r.img]))
     return JSON.stringify(((campaign.workspace?.data.kernel as { actors?: Array<{ id: string; name?: string; doc?: { img?: unknown } }> } | undefined)?.actors ?? []).map((a) => [a.id, a.name ?? '', usableImage(a.doc?.img ?? rows.get(a.id))]))
   })
-  const facesBy = computed(() => ({ people: new Map((JSON.parse(personNames.value) as Array<[string, string, string]>).map(([id, name, img]) => [id, { name, img }])), pin: noteApi.pinFace.value, sources: mapSourcesRaw(), keys: sourceKeys.value, per: new Map<string, Faces>() }))
+  const sourcesNow = computed(mapSourcesRaw)
+  const facesBy = computed(() => ({ people: new Map((JSON.parse(personNames.value) as Array<[string, string, string]>).map(([id, name, img]) => [id, { name, img }])), pin: noteApi.pinFace.value, sources: sourcesNow.value, keys: sourceKeys.value, per: new Map<string, Faces>() }))
   /** 来源带来的图钉现在的图标：和右栏、选图标那一页同一个算法。 */
   const iconIn = (all: { keys: typeof sourceKeys.value }, scene: string) => (collection: string, id: string): PinLook | null | undefined => {
     const hit = all.keys.get(objectKey(scene, collection, id))?.[0]
@@ -1836,7 +1842,13 @@ export const useMapStore = defineStore('map', () => {
   const unseen = shallowRef<ReadonlySet<string>>(new Set()), sensed = shallowRef<ReadonlySet<string>>(new Set())
   /** 限知下站在黑处的自己人：照样在，画面上补一圈轮廓，不然找不到。 */
   const inDark = shallowRef<ReadonlySet<string>>(new Set())
-  const sceneObjects = computed(() => {
+  /** 筛完和上次一件不差就交回同一份：画布、名单、图钉都跟着它，不白重画。 */
+  type Shown = ReturnType<typeof viewOfScene>
+  const sceneObjects = computed((old: Shown | undefined): Shown => {
+    const now = filtered(), alike = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((x, i) => x === b[i])
+    return old && old.lighting === now.lighting && alike(old.items, now.items) && alike(old.paint, now.paint) && alike(old.narrative, now.narrative) ? old : now
+  })
+  function filtered(): Shown {
     const all = seenObjects.value, at = gateHere()
     if (!unseen.value.size && !at) return all
     // 棋子按“现在看不看得见”（unseen）；别的东西探到过才有。图块是画面本身，由黑幕盖
@@ -1849,33 +1861,37 @@ export const useMapStore = defineStore('map', () => {
       return v
     }
     // 看不见的门画最后看见时的样子，不透露现在开没开
-    const doors = new Map(!at ? [] : ((current.value as unknown as { walls?: Array<Record<string, unknown>> } | null)?.walls ?? []).flatMap((w) => { const ds = doorSeenOf(w); return ds !== null && !fogGate.value?.sees(w) ? [[String(w._id), ds] as const] : [] }))
+    const doors = new Map(!at ? [] : ((drawn.value as unknown as { walls?: Array<Record<string, unknown>> } | null)?.walls ?? []).flatMap((w) => { const ds = doorSeenOf(w); return ds !== null && !fogGate.value?.sees(w) ? [[String(w._id), ds] as const] : [] }))
     const shown = (list: typeof all.items): typeof all.items => { const kept = list.filter(ok); return !doors.size ? kept : kept.map((i) => { const ds = i.collection === 'walls' ? doors.get(i.id) : undefined; return ds === undefined || i.doorState === undefined ? i : { ...i, doorState: ds, ...(i.art?.door ? { art: { ...i.art, door: { ...i.art.door, open: ds === 1 } } } : {}) } }) }
     return { ...all, items: shown(all.items), paint: shown(all.paint as typeof all.items), narrative: all.narrative.filter(ok) }
-  })
+  }
+  const positionsNow = computed((old: unknown): unknown => (old && JSON.stringify(old) === JSON.stringify(view.value.positions) ? old : view.value.positions))
   /** 拿在手里的灯：棋子的加上那个人的高度；收拢着的队伍带的灯（6C-2 §5）记在标记上，站在本层地面上。 */
   function withMarkerLights(seen0: ReturnType<typeof viewOfScene>): ReturnType<typeof viewOfScene> {
-    const units = (current.value as { grid?: { units?: unknown } } | null)?.grid?.units
+    const units = (drawn.value as { grid?: { units?: unknown } } | null)?.grid?.units
     const explore = systemExplore(campaign.workspace ? app.svc().rules.get(campaign.workspace.ruleId)?.family ?? null : null)
     const seen = !seen0.lighting?.lights.some((l) => l.carried) ? seen0
       : { ...seen0, lighting: { ...seen0.lighting, lights: seen0.lighting.lights.map((l) => (l.carried ? { ...l, doc: { ...l.doc, elevation: Number(l.doc.elevation) + eyeHeight(explore, units, l.carried) } } : l)) } }
-    const carried = (view.value.positions as Array<{ who: string; scene?: string; level?: string; point?: { x: number; y: number }; folded?: unknown[]; vision?: { light?: Record<string, unknown> } }>)
-      .filter((p) => p.scene === current.value?._id && p.point && p.folded?.length && (!p.level || p.level === level.value?._id) && (Number(p.vision?.light?.dim) > 0 || Number(p.vision?.light?.bright) > 0))
+    const carried = (positionsNow.value as Array<{ who: string; scene?: string; level?: string; point?: { x: number; y: number }; folded?: unknown[]; vision?: { light?: Record<string, unknown> } }>)
+      .filter((p) => p.scene === drawn.value?._id && p.point && p.folded?.length && (!p.level || p.level === levelId.value) && (Number(p.vision?.light?.dim) > 0 || Number(p.vision?.light?.bright) > 0))
     if (!carried.length || !seen.lighting) return seen
-    return { ...seen, lighting: { ...seen.lighting, lights: [...seen.lighting.lights, ...carried.map((p) => ({ id: `party:${p.who}`, x: p.point!.x, y: p.point!.y, doc: { config: p.vision!.light!, walls: true, elevation: groundOf(current.value, level.value?._id) + eyeHeight(explore, units, 1) } }))] } }
+    return { ...seen, lighting: { ...seen.lighting, lights: [...seen.lighting.lights, ...carried.map((p) => ({ id: `party:${p.who}`, x: p.point!.x, y: p.point!.y, doc: { config: p.vision!.light!, walls: true, elevation: groundOf(drawn.value, levelId.value || undefined) + eyeHeight(explore, units, 1) } }))] } }
   }
   /** 限知下的“探到过没有”（map-explored 登记；每次记忆或视野变就换一个新对象，让下面这些重算）。 */
   const fogGate = shallowRef<{ at(scene: string, level: string | null): ((x: number, y: number) => boolean) | null; prepare(scenes: readonly string[]): Promise<void>; /** 现在看不看得见这扇门。 */ sees(wall: Record<string, unknown>): boolean } | null>(null)
   const gateHere = (): ((x: number, y: number) => boolean) | null => (current.value ? fogGate.value?.at(current.value._id, level.value?._id ?? null) ?? null : null)
   /** 限知下这一点（本图本层）探到过没有；全知 = 都认得。 */
   const knownAt = (p: { x: number; y: number }): boolean => { const at = gateHere(); return !at || at(p.x, p.y) }
+  /** 画的那份：只是探索图换了引用就还用原来的，不把全图的东西重过一遍。 */
+  const drawn = computed((old: SceneData | null | undefined): SceneData | null => (old && sameButExplored(old, current.value) ? old : current.value))
+  const levelId = computed(() => level.value?._id ?? '')
   const seenObjects = computed(() => {
-    const seen = withMarkerLights(viewOfScene(current.value, level.value?._id ?? '', hiddenKeys.value, current.value?._id ?? ''))
+    const seen = withMarkerLights(viewOfScene(drawn.value, levelId.value, hiddenKeys.value, drawn.value?._id ?? ''))
     // 队伍选了「坐标」画法：队员棋子不画、点不到（要素列表里照样有），只改画法不动数据
     if (partyStyle.value !== 'mark') return seen
     // 只藏当前这一队：别的小队照常显示
     const ids = new Set(teamNamed(focused.value.who).ids)
-    const hide = new Set(((current.value?.tokens ?? []) as Array<Record<string, unknown>>).filter((t) => ids.has(personOf(t as never) ?? '')).map((t) => `tokens:${String(t._id)}`))
+    const hide = new Set(((drawn.value?.tokens ?? []) as Array<Record<string, unknown>>).filter((t) => ids.has(personOf(t as never) ?? '')).map((t) => `tokens:${String(t._id)}`))
     return hide.size ? { ...seen, paint: seen.paint.filter((i) => !hide.has(i.key)) } : seen
   })
   /** 整张图这个视角看得见的东西。 */
