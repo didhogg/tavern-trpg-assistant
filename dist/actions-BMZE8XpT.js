@@ -1,5 +1,5 @@
 import { f as e } from "./__vite-browser-external-DtNnt-_f.js";
-import { $r as t, Cd as n, Ed as r, G as i, V as a, W as o, Wf as s, _d as c, _f as l, df as u, gd as d, hd as f, hp as p, jp as m, lp as h, md as g, mo as _, pd as v, rd as y, t as b, vp as x, wd as S } from "./Checkbox-x1dK8pEp.js";
+import { $r as t, Cd as n, Ed as r, G as i, V as a, W as o, Wf as s, _d as c, _f as l, df as u, gd as d, hd as f, hp as p, jp as m, lp as h, md as g, mo as _, pd as v, rd as y, t as b, vp as x, wd as S } from "./Checkbox-BL2hP_tU.js";
 import { U as C, q as w } from "./corpus-shape-7h4DsD6D.js";
 // src/stores/libnotice.ts
 var T = _("libnotice", () => {

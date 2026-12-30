@@ -1,6 +1,6 @@
 import { C as e, G as t, J as n, S as r, at as i, it as a, rt as o, tt as s, w as c } from "./Geometry-Bh5mL6oA.js";
-import "./init-Cf4CqhLw.js";
-import "./light-layer-DA6UW0Gd.js";
+import "./init-BcmLqkhw.js";
+import "./light-layer-CPz9ZhWz.js";
 // node_modules/pixi.js/lib/dom/CanvasObserver.mjs
 var l = class {
 	constructor(e) {

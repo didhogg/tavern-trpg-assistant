@@ -370,7 +370,7 @@ function _e(e, t, n) {
 	}
 	return r;
 }
-async function F(e, t) {
+async function ve(e, t) {
 	if (!t?.length) return {
 		applied: !1,
 		choices: {},
@@ -448,20 +448,20 @@ async function F(e, t) {
 	};
 }
 // src/rules/kernel/frame/coins.ts
-var I = globalThis, L = (e) => JSON.stringify([e.actorId, e.containerId ?? null]);
-function ve(e) {
+var F = globalThis, I = (e) => JSON.stringify([e.actorId, e.containerId ?? null]);
+function ye(e) {
 	if (e.op !== "transfer") return [e.purse];
 	if (!e.to.length) throw Error("请至少选择一个收款钱包");
-	if (e.to.some((t) => L(t) === L(e.from))) throw Error("不能转给同一个钱包");
-	return [e.from, ...new Map(e.to.map((e) => [L(e), e])).values()];
+	if (e.to.some((t) => I(t) === I(e.from))) throw Error("不能转给同一个钱包");
+	return [e.from, ...new Map(e.to.map((e) => [I(e), e])).values()];
 }
-var R = (e) => [...new Set((e.op === "transfer" ? [e.from, ...e.to] : [e.purse]).map((e) => e.actorId))];
-function z(e) {
+var L = (e) => [...new Set((e.op === "transfer" ? [e.from, ...e.to] : [e.purse]).map((e) => e.actorId))];
+function R(e) {
 	if (!Number.isSafeInteger(e) || e < 0) throw Error("钱币数量必须是非负的安全整数");
 	return e;
 }
-var B = (e, t) => Object.fromEntries(e.map((e) => [e, t(e)])), V = (e) => Object.fromEntries(Object.entries(e).filter(([, e]) => e > 0)), H = (e, t) => B(t, (t) => z(e.system.currency[t] ?? 0)), U = (e, t) => e.update({ "system.currency": t });
-function W(e) {
+var z = (e, t) => Object.fromEntries(e.map((e) => [e, t(e)])), B = (e) => Object.fromEntries(Object.entries(e).filter(([, e]) => e > 0)), V = (e, t) => z(t, (t) => R(e.system.currency[t] ?? 0)), H = (e, t) => e.update({ "system.currency": t });
+function U(e) {
 	return {
 		system: { currency: { ...e } },
 		async update(e) {
@@ -470,18 +470,18 @@ function W(e) {
 		}
 	};
 }
-function G(e) {
+function W(e) {
 	let t = Math.max(...Object.values(e).map((e) => e.conversion));
 	return Object.entries(e).map(([e, n]) => ({
 		key: e,
 		value: BigInt(Math.round(t / n.conversion))
 	})).sort((e, t) => e.value < t.value ? -1 : +(e.value > t.value));
 }
-var K = (e, t) => t.reduce((t, { key: n, value: r }) => t + BigInt(e[n] ?? 0) * r, 0n), q = (e, t) => I.CurrencyUtil.doSimplifyCoins({ [t[0].key]: z(Number(e)) }, {});
-function ye(e, t, n) {
-	let r = Object.keys(e), i = K(t, n) - K(e, n);
-	if (i > 0n) return { shortfall: q(i, n) };
-	let a = B(r, (n) => Math.min(e[n], t[n] ?? 0)), o = B(r, (t) => e[t] - a[t]), s = K(t, n) - K(a, n);
+var G = (e, t) => t.reduce((t, { key: n, value: r }) => t + BigInt(e[n] ?? 0) * r, 0n), K = (e, t) => F.CurrencyUtil.doSimplifyCoins({ [t[0].key]: R(Number(e)) }, {});
+function be(e, t, n) {
+	let r = Object.keys(e), i = G(t, n) - G(e, n);
+	if (i > 0n) return { shortfall: K(i, n) };
+	let a = z(r, (n) => Math.min(e[n], t[n] ?? 0)), o = z(r, (t) => e[t] - a[t]), s = G(t, n) - G(a, n);
 	if (!s) return { after: o };
 	let c = r.filter((e) => (t[e] ?? 0) > a[e]);
 	for (let { key: e, value: t } of n) {
@@ -492,7 +492,7 @@ function ye(e, t, n) {
 		let e = n.find(({ key: e, value: t }) => o[e] && t > s);
 		if (!e) throw Error("无法完成钱币找零");
 		o[e.key]--;
-		for (let [t, r] of Object.entries(q(e.value - s, n))) o[t] = z(o[t] + r);
+		for (let [t, r] of Object.entries(K(e.value - s, n))) o[t] = R(o[t] + r);
 	}
 	let l = {}, u = {}, d = {}, f = n.find(({ key: e }) => c.includes(e)).value;
 	for (let { key: t, value: r } of n) {
@@ -509,10 +509,10 @@ function ye(e, t, n) {
 		}
 	};
 }
-async function J(e, t, n = !1) {
-	let r = I.CONFIG.DND5E.currencies, i = Object.keys(r), a = ve(e), o = a.map(t), s = o.map((e) => H(e, i)), c = s.map(W), { Award: l, CurrencyManager: u } = I.dnd5e.applications, d = (e, t = {}) => {
+async function q(e, t, n = !1) {
+	let r = F.CONFIG.DND5E.currencies, i = Object.keys(r), a = ye(e), o = a.map(t), s = o.map((e) => V(e, i)), c = s.map(U), { Award: l, CurrencyManager: u } = F.dnd5e.applications, d = (e, t = {}) => {
 		let n = e.map((e, t) => {
-			let n = H(e, i);
+			let n = V(e, i);
 			return {
 				purse: a[t],
 				before: s[t],
@@ -531,13 +531,13 @@ async function J(e, t, n = !1) {
 	};
 	if (e.op === "convert") {
 		await u.convertCurrency(c[0]);
-		let e = d(c), t = G(r);
-		if (K(e.rows[0].after, t) !== K(s[0], t)) throw Error("这笔钱超出官方换算的精确范围");
+		let e = d(c), t = W(r);
+		if (G(e.rows[0].after, t) !== G(s[0], t)) throw Error("这笔钱超出官方换算的精确范围");
 		return n && e.changed && await u.convertCurrency(o[0]), f(e);
 	}
-	let p = V(Object.fromEntries(Object.entries(e.amounts ?? {}).map(([e, t]) => {
+	let p = B(Object.fromEntries(Object.entries(e.amounts ?? {}).map(([e, t]) => {
 		if (!Object.hasOwn(r, e)) throw Error(`未知币种：${e}`);
-		return [e, z(t)];
+		return [e, R(t)];
 	})));
 	if (!Object.keys(p).length) throw Error("请至少填一种钱币的数量");
 	if (e.op === "transfer") {
@@ -550,17 +550,17 @@ async function J(e, t, n = !1) {
 		if (n && g) throw Error(`${g[0].toUpperCase()} 不够：要 ${g[1]}，现有 ${s[0][g[0]]}`);
 		g || await h(c);
 		let _;
-		if (!e.each && !g) _ = c.slice(1).map((e, t) => B(i, (n) => z(e.system.currency[n]) - s[t + 1][n]));
+		if (!e.each && !g) _ = c.slice(1).map((e, t) => z(i, (n) => R(e.system.currency[n]) - s[t + 1][n]));
 		else {
-			let e = B(i, () => 0), t = a.slice(1).map(() => W(e));
+			let e = z(i, () => 0), t = a.slice(1).map(() => U(e));
 			await l.awardCurrency({ ...p }, t, { each: !1 }), _ = t.map((e) => e.system.currency);
 		}
-		let v = V(B(i, (e) => _.reduce((t, n) => Math.min(t, n[e]), Infinity))), y = {
+		let v = B(z(i, (e) => _.reduce((t, n) => Math.min(t, n[e]), Infinity))), y = {
 			total: m,
 			eachTotal: u,
 			perShare: v,
 			extra: _.flatMap((e, t) => {
-				let n = V(B(i, (t) => e[t] - (v[t] ?? 0)));
+				let n = B(z(i, (t) => e[t] - (v[t] ?? 0)));
 				return Object.keys(n).length ? [{
 					purse: a[t + 1],
 					amounts: n
@@ -578,16 +578,16 @@ async function J(e, t, n = !1) {
 		let b = d(c, { split: y });
 		return n && await h(o), f(b);
 	}
-	let m = e.op === "spend" ? ye(s[0], p, G(r)) : { after: B(i, (e) => z(s[0][e] + (p[e] ?? 0))) };
+	let m = e.op === "spend" ? be(s[0], p, W(r)) : { after: z(i, (e) => R(s[0][e] + (p[e] ?? 0))) };
 	if (m.shortfall) {
 		if (n) throw Error("钱包里的钱不够支付");
 		return d(c, { shortfall: m.shortfall });
 	}
-	await U(c[0], m.after);
+	await H(c[0], m.after);
 	let h = d(c, m.change && { change: m.change });
-	return n && h.changed && await U(o[0], m.after), f(h);
+	return n && h.changed && await H(o[0], m.after), f(h);
 }
-function be(e, t) {
+function xe(e, t) {
 	let n = (e) => {
 		let n = t(e.actorId), r = e.containerId ? n?.items.get(e.containerId) : n;
 		if (!r?.system?.currency || e.containerId && r.type !== "container") throw Error("找不到这个钱包");
@@ -595,7 +595,7 @@ function be(e, t) {
 	};
 	return {
 		coinPurses: (n, r) => e([], async () => {
-			let e = Object.keys(I.CONFIG.DND5E.currencies), i = [];
+			let e = Object.keys(F.CONFIG.DND5E.currencies), i = [];
 			for (let a of new Set(n)) {
 				let n = t(a);
 				if (!n) continue;
@@ -603,7 +603,7 @@ function be(e, t) {
 					purse: n,
 					path: r,
 					name: t.name,
-					currency: t.system?.currency ? H(t, e) : null
+					currency: t.system?.currency ? V(t, e) : null
 				});
 				if (o(n, { actorId: a }, []), a === r) for (let e of n.items.values()) {
 					if (e.type !== "container") continue;
@@ -620,29 +620,105 @@ function be(e, t) {
 				wallets: i
 			};
 		}),
-		previewCoins: (t) => e([], () => J(t, n)),
-		applyCoins: (t) => e([], () => J(t, n, !0), R(t))
+		previewCoins: (t) => e([], () => q(t, n)),
+		applyCoins: (t) => e([], () => q(t, n, !0), L(t))
 	};
 }
 // src/rules/kernel/auto-effects.ts
-var Y = {
+var Se = {
 	BLOODIED: "dnd5ebloodied000",
 	ENCUMBERED: "dnd5eencumbered0",
 	EXHAUSTION: "dnd5eexhaustion0"
 };
-function xe(e, t) {
+function Ce(e, t) {
 	let n = Object.keys(t).find((n) => t[n] === e && n !== "EXHAUSTION");
 	return n === void 0 ? null : n === "BLOODIED" ? "hp" : n === "ENCUMBERED" ? "load" : "system";
 }
 // src/rules/kernel/creature-subtype.ts
-var X = (e) => e.trim().replace(/^@(?=[a-z])/i, ""), Z = (e) => X(e).toLowerCase(), Q = (e) => e.split(/[,;，；、]/u).map(X).filter(Boolean), $ = (e) => [
+var J = (e) => e.trim().replace(/^@(?=[a-z])/i, ""), Y = (e) => J(e).toLowerCase(), X = (e) => e.split(/[,;，；、]/u).map(J).filter(Boolean), Z = (e) => [
 	"Parser",
 	"MON_TAG_TO_CN",
-	Z(e)
+	Y(e)
 ];
-function Se(e) {
-	return S(Q(e).map((e) => /[a-z]/i.test(e) ? v(e, y(e, $(e))) : x(e)), "、");
+function we(e) {
+	return S(X(e).map((e) => /[a-z]/i.test(e) ? v(e, y(e, Z(e))) : x(e)), "、");
+}
+// src/rules/kernel/frame/spell-limits.ts
+var Te = (e) => {
+	let t = typeof e == "number" ? e : NaN;
+	return Number.isFinite(t) && Number.isInteger(t) && t >= 0 ? t : null;
+}, Ee = (e) => Te(e);
+function De(e, t) {
+	let n = e.trim();
+	if (!/^\d+$/.test(n)) return t;
+	let r = Number(n);
+	return Number.isSafeInteger(r) ? r : t;
+}
+function Q(e, t, n) {
+	let r = Math.max(0, Math.trunc(Number.isFinite(e) ? e : 0));
+	return Math.max(0, Math.max(0, Math.trunc(Number.isFinite(n) ? n : 0)) - (r - Math.min(Math.max(0, Math.trunc(Number.isFinite(t) ? t : 0)), r)));
+}
+function $(e, t, n, r) {
+	let i = Math.max(0, Math.trunc(e)), a = Math.max(0, Math.trunc(r));
+	return {
+		override: a === i ? null : a,
+		value: Q(t, n, a)
+	};
+}
+function Oe(e, t, n, r) {
+	let i = Math.max(0, Math.trunc(e));
+	return r ? i > 0 ? {
+		override: null,
+		value: Q(t, n, i)
+	} : {
+		override: 1,
+		value: 1
+	} : i > 0 ? {
+		override: 0,
+		value: 0
+	} : {
+		override: null,
+		value: 0
+	};
+}
+function ke(e, t, n) {
+	return {
+		override: null,
+		value: Q(t, n, Math.max(0, Math.trunc(e)))
+	};
+}
+var Ae = (e, t) => Math.min(Math.max(0, Math.trunc(Number.isFinite(t) ? t : 0)), Math.max(0, Math.trunc(e)));
+function je(e, t, n) {
+	let r = n ?? t;
+	if (r == null) return null;
+	let i = Math.max(0, Math.trunc(e)), a = Math.max(0, Math.trunc(r));
+	return {
+		count: i,
+		max: a,
+		default: t == null ? null : Math.max(0, Math.trunc(t)),
+		manual: n,
+		over: Math.max(0, i - a)
+	};
+}
+function Me(e, t, n, r) {
+	let i = new Set(t), a = new Set(r), o = (e) => String(e?.system?.sourceItem ?? ""), s = [...e ?? []].sort((e, t) => Number(!!o(e)) - Number(!!o(t))), c = 0, l = 0;
+	for (let e of s) {
+		if (e?.type !== "spell") continue;
+		let t = o(e);
+		if (!t) {
+			if (!n) continue;
+		} else if (!i.has(t)) continue;
+		if (e.system?.linkedActivity) continue;
+		let r = e.flags?.plutonium;
+		if (r?.source && r?.hash && a.delete(`${String(r.source).toLowerCase()}|${String(r.hash).toLowerCase()}`)) continue;
+		let s = Number(e.system?.level ?? 0);
+		s === 0 ? c++ : s > 0 && l++;
+	}
+	return {
+		cantrips: c,
+		known: l
+	};
 }
 // src/ui/styles/palette.css?inline
-var Ce = ":host{--surface:#fff9f0;--bg:#fff9f0;--bg-side:#f4ecdd;--bg-sunk:#faf5ec;--bg-hover:#e9ddcb;--line:#ded3c2;--text:#39291a;--text2:#73634e;--text3:#857c6e;--line-ctrl:#ded3c2;--side:#30342e;--side-ink:#f8f2e7;--side-ink2:#d0c9bb;--side-hover:#4a5045;--side-active:#8a3529;--side-line:#555a4d;--head-bg:#30342e;--head-ink:#f8f2e7;--head-ink2:#d0c9bb;--head-line:#555a4d;--head-hover:#4a5045;--primary:#8a3529;--primary-hover:#a44736;--primary-pressed:#6d291f;--primary-text:#8a3529;--primary-tint:#ede3d3;--primary-tint-line:#ded3c2;--hero-bg:#30342e;--hero-ink:#f8f2e7;--hero-ink2:#d0c9bb;--danger-text:#a33b2b;--danger-bg:#f4ecdd;--danger-line:#a33b2b;--success-text:#4f8050;--success-bg:#f4ecdd;--warn-text:#73634e;--warn-bg:#ede3d3;--accent:#b89a54;--accent-text:#b89a54;--on-accent:#39291a;--focus:#b89a54;--on-primary:#fff;--disabled-bg:#faf5ec;--disabled-text:#857c6e}@media (prefers-color-scheme:dark){:host{--surface:#3b332b;--bg:#302a24;--bg-side:#26221e;--bg-sunk:#26221e;--bg-hover:#493e34;--line:#5b4d40;--text:#f2e1ca;--text2:#dbb594;--line-ctrl:#ad7f58;--side:#26221e;--side-ink:#f2e1ca;--side-ink2:#dbb594;--side-hover:#302a24;--side-active:#3b332b;--side-line:#3b332b;--primary:#d13415;--primary-hover:#d73c1d;--primary-pressed:#b43118;--primary-text:#f67c60;--primary-tint:#302a24;--primary-tint-line:#73614e;--hero-bg:#1c1917;--hero-ink:#f2e1ca;--hero-ink2:#dbb594;--head-bg:#3b332b;--head-ink:#f2e1ca;--head-ink2:#dbb594;--head-line:#5b4d40;--head-hover:#493e34;--danger-text:#ec5d5e;--danger-bg:#26221e;--danger-line:#e5484d;--success-text:#5fbf71;--success-bg:#26221e;--warn-text:#edc055;--warn-bg:#26221e;--text3:#ad7f58;--accent:#e9c162;--accent-text:#dbb594;--on-accent:#4f3422;--on-primary:#fff;--disabled-bg:#26221e;--disabled-text:#ad7f58;--focus:#f67c60}}", we = ":host{all:initial;pointer-events:inherit;--font-sans:\"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans SC\", \"Source Han Sans SC\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", system-ui, sans-serif;--font-serif:\"Noto Serif SC\", \"Source Han Serif SC\", \"Songti SC\", \"STSong\", \"SimSun\", Georgia, serif;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;--fs-xl:18px;--fs-2xl:22px;--fs-3xl:28px;--lh-body:1.6;--lh-tight:1.3;--lh-ui:1.4;--fw-regular:400;--fw-medium:500;--fw-semibold:600;--fw-bold:700;--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:24px;--sp-8:32px;--sp-10:40px;--r-xs:4px;--r-sm:6px;--r-md:8px;--r-lg:12px;--r-pill:999px;--hit:36px;--hit-touch:44px;--icon-sm:16px;--icon-md:18px;--icon-lg:24px;--border:1px;--border-strong:1.5px;--side-w:200px;--head-h:48px;--window-w:960px;--window-h:640px;--shadow-rgb:60 46 28;--shadow-1:0 1px 2px rgb(var(--shadow-rgb) / 10%), 0 0 0 1px rgb(var(--shadow-rgb) / 3%);--shadow-2:0 4px 14px rgb(var(--shadow-rgb) / 16%), 0 1px 3px rgb(var(--shadow-rgb) / 10%);--shadow-3:0 14px 40px rgb(var(--shadow-rgb) / 26%), 0 2px 6px rgb(var(--shadow-rgb) / 12%);--dur-press:80ms;--dur-fast:.14s;--dur-base:.2s;--dur-slow:.28s;--dur-spin:.9s;--dur-ring:.42s;--ease-out:cubic-bezier(.2, .8, .2, 1);--ease-in:cubic-bezier(.4, 0, 1, 1);--ease-std:cubic-bezier(.4, 0, .2, 1);--z-window:10;--z-modal:20;--z-pop:30;--z-toast:60;--secret-bg:#fcefb4;font-family:var(--font-sans);font-size:var(--fs-md);line-height:var(--lh-body);color:var(--text);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}@media (prefers-color-scheme:dark){:host{--shadow-rgb:0 0 0;--secret-bg:#4a3f1c}}";
-export { ne as A, o as B, y as C, S as D, g as E, h as F, a as H, f as I, u as L, te as M, ie as N, b as O, m as P, d as R, x as S, _ as T, r as U, c as V, i as W, w as _, Z as a, se as b, Y as c, be as d, L as f, T as g, F as h, Q as i, re as j, ee as k, xe as l, me as m, Ce as n, $ as o, D as p, X as r, Se as s, we as t, R as u, oe as v, v as w, ae as x, ce as y, s as z };
+var Ne = ":host{--surface:#fff9f0;--bg:#fff9f0;--bg-side:#f4ecdd;--bg-sunk:#faf5ec;--bg-hover:#e9ddcb;--line:#ded3c2;--text:#39291a;--text2:#73634e;--text3:#857c6e;--line-ctrl:#ded3c2;--side:#30342e;--side-ink:#f8f2e7;--side-ink2:#d0c9bb;--side-hover:#4a5045;--side-active:#8a3529;--side-line:#555a4d;--head-bg:#30342e;--head-ink:#f8f2e7;--head-ink2:#d0c9bb;--head-line:#555a4d;--head-hover:#4a5045;--primary:#8a3529;--primary-hover:#a44736;--primary-pressed:#6d291f;--primary-text:#8a3529;--primary-tint:#ede3d3;--primary-tint-line:#ded3c2;--hero-bg:#30342e;--hero-ink:#f8f2e7;--hero-ink2:#d0c9bb;--danger-text:#a33b2b;--danger-bg:#f4ecdd;--danger-line:#a33b2b;--success-text:#4f8050;--success-bg:#f4ecdd;--warn-text:#73634e;--warn-bg:#ede3d3;--accent:#b89a54;--accent-text:#b89a54;--on-accent:#39291a;--focus:#b89a54;--on-primary:#fff;--disabled-bg:#faf5ec;--disabled-text:#857c6e}@media (prefers-color-scheme:dark){:host{--surface:#3b332b;--bg:#302a24;--bg-side:#26221e;--bg-sunk:#26221e;--bg-hover:#493e34;--line:#5b4d40;--text:#f2e1ca;--text2:#dbb594;--line-ctrl:#ad7f58;--side:#26221e;--side-ink:#f2e1ca;--side-ink2:#dbb594;--side-hover:#302a24;--side-active:#3b332b;--side-line:#3b332b;--primary:#d13415;--primary-hover:#d73c1d;--primary-pressed:#b43118;--primary-text:#f67c60;--primary-tint:#302a24;--primary-tint-line:#73614e;--hero-bg:#1c1917;--hero-ink:#f2e1ca;--hero-ink2:#dbb594;--head-bg:#3b332b;--head-ink:#f2e1ca;--head-ink2:#dbb594;--head-line:#5b4d40;--head-hover:#493e34;--danger-text:#ec5d5e;--danger-bg:#26221e;--danger-line:#e5484d;--success-text:#5fbf71;--success-bg:#26221e;--warn-text:#edc055;--warn-bg:#26221e;--text3:#ad7f58;--accent:#e9c162;--accent-text:#dbb594;--on-accent:#4f3422;--on-primary:#fff;--disabled-bg:#26221e;--disabled-text:#ad7f58;--focus:#f67c60}}", Pe = ":host{all:initial;pointer-events:inherit;--font-sans:\"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans SC\", \"Source Han Sans SC\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", system-ui, sans-serif;--font-serif:\"Noto Serif SC\", \"Source Han Serif SC\", \"Songti SC\", \"STSong\", \"SimSun\", Georgia, serif;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;--fs-xl:18px;--fs-2xl:22px;--fs-3xl:28px;--lh-body:1.6;--lh-tight:1.3;--lh-ui:1.4;--fw-regular:400;--fw-medium:500;--fw-semibold:600;--fw-bold:700;--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:24px;--sp-8:32px;--sp-10:40px;--r-xs:4px;--r-sm:6px;--r-md:8px;--r-lg:12px;--r-pill:999px;--hit:36px;--hit-touch:44px;--icon-sm:16px;--icon-md:18px;--icon-lg:24px;--border:1px;--border-strong:1.5px;--side-w:200px;--head-h:48px;--window-w:960px;--window-h:640px;--shadow-rgb:60 46 28;--shadow-1:0 1px 2px rgb(var(--shadow-rgb) / 10%), 0 0 0 1px rgb(var(--shadow-rgb) / 3%);--shadow-2:0 4px 14px rgb(var(--shadow-rgb) / 16%), 0 1px 3px rgb(var(--shadow-rgb) / 10%);--shadow-3:0 14px 40px rgb(var(--shadow-rgb) / 26%), 0 2px 6px rgb(var(--shadow-rgb) / 12%);--dur-press:80ms;--dur-fast:.14s;--dur-base:.2s;--dur-slow:.28s;--dur-spin:.9s;--dur-ring:.42s;--ease-out:cubic-bezier(.2, .8, .2, 1);--ease-in:cubic-bezier(.4, 0, 1, 1);--ease-std:cubic-bezier(.4, 0, .2, 1);--z-window:10;--z-modal:20;--z-pop:30;--z-toast:60;--secret-bg:#fcefb4;font-family:var(--font-sans);font-size:var(--fs-md);line-height:var(--lh-body);color:var(--text);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}@media (prefers-color-scheme:dark){:host{--shadow-rgb:0 0 0;--secret-bg:#4a3f1c}}";
+export { x as A, te as B, ve as C, ce as D, oe as E, S as F, u as G, m as H, b as I, o as J, d as K, ee as L, v as M, _ as N, se as O, g as P, i as Q, ne as R, me as S, w as T, h as U, ie as V, f as W, a as X, c as Y, r as Z, Ce as _, De as a, I as b, ke as c, J as d, X as f, Se as g, we as h, Ee as i, y as j, ae as k, Ae as l, Z as m, Ne as n, Oe as o, Y as p, s as q, Me as r, $ as s, Pe as t, je as u, L as v, T as w, D as x, xe as y, re as z };
