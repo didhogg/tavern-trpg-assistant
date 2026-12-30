@@ -13,8 +13,9 @@ import ItemPickPage from './ItemPickPage.vue'
 import CurrencyPage from './CurrencyPage.vue'
 import AttunePage from './AttunePage.vue'
 import ItemCard from './ItemCard.vue'
-import { itemLeave, NEW_ITEM_LEAVE_KEY } from './item-leave'
+import { itemLeave, NEW_ITEM_LEAVE_KEY, NEW_SPELL_LEAVE_KEY } from './item-leave'
 import NewItemPage from './table/NewItemPage.vue'
+import NewSpellPage, { type CustomSpellAfterAdd } from './table/NewSpellPage.vue'
 import NewFeaturePage from './table/NewFeaturePage.vue'
 import { kindPhrase } from './item-card-spec'
 import type { PickScope, SpellPickTarget } from './pick-scope'
@@ -131,5 +132,13 @@ export function openNewItem(type?: string, afterAdd?: (itemId: string, name: str
   useModalStore().open({
     key: `person-new-item:${type ?? ''}`, title: '自定义物品', component: markRaw(NewItemPage), props: { type, afterAdd }, variant: 'dialog', width: 560, height: 720, fit: true,
     canLeave: (again: () => void) => itemLeave.get(NEW_ITEM_LEAVE_KEY)?.(again) ?? true,
+  })
+}
+
+/** 自定义法术小窗：可选预填环阶（组头 ＋ 带进来）；加入成功后交回新法术编号。 */
+export function openNewSpell(level?: number, afterAdd?: CustomSpellAfterAdd): void {
+  useModalStore().open({
+    key: `person-new-spell:${level ?? ''}`, title: '自定义法术', component: markRaw(NewSpellPage), props: { level, afterAdd }, variant: 'dialog', width: 560, height: 760, fit: true,
+    canLeave: (again: () => void) => itemLeave.get(NEW_SPELL_LEAVE_KEY)?.(again) ?? true,
   })
 }

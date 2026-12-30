@@ -353,6 +353,26 @@
 .np-more-body { display: grid; gap: var(--sp-2); padding: var(--sp-2) 0; }
 .np-toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-sm); }
 .np-foot { flex-wrap: wrap; }
+/* 自定义法术小窗（第 5 批）：环阶/学派/施法方式/归属一行，四种施放效果一体折行，子框随窗口变窄折行不横滑 */
+.ns-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ns-grid .np-field { grid-template-columns: 4.2em minmax(0, 1fr); }
+.np-fx { display: grid; gap: var(--sp-2); padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }
+.np-fx-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px var(--sp-2); }
+.np-fx-head small { color: var(--text2); font-size: var(--fs-xs); }
+.np-fx-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px; border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunk); }
+.np-fx-tab { flex: 1 1 5.8em; min-width: 0; min-height: 30px; padding: 4px 8px; border: 1px solid transparent; border-radius: var(--r-xs); background: transparent; color: var(--text2); font: inherit; font-size: var(--fs-sm); line-height: 1.25; white-space: normal; cursor: pointer; }
+.np-fx-tab[aria-checked='true'] { border-color: var(--primary); background: var(--surface); color: var(--primary-text); font-weight: var(--fw-semibold); }
+.np-fx-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.np-fx-tab:disabled { opacity: .5; cursor: default; }
+.np-fx-sub { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2); border: var(--border) solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.np-fx-sub .np-field { flex: 1 1 10.5em; grid-template-columns: 4.2em minmax(0, 1fr); }
+.np-fx-err { flex: 1 1 100%; margin: 0; }
+.np-fx-note { margin: 0; color: var(--text2); font-size: var(--fs-xs); line-height: 1.5; }
+@media (max-width: 640px) { .ns-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 430px) { .ns-grid { grid-template-columns: minmax(0, 1fr); } .np-fx-sub .np-field { flex-basis: 100%; } }
+.trpg-window[data-layout='narrow'] .ns-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.trpg-window[data-layout='narrow'] .np-fx-sub .np-field { flex-basis: 100%; }
+
 .trpg-window[data-layout='narrow'] .np-grid { grid-template-columns: minmax(0, 1fr); }
 .trpg-window[data-layout='narrow'] .np-field, .trpg-window[data-layout='narrow'] .np-grid .np-field { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .trpg-window[data-layout='narrow'] .np-foot { padding: var(--sp-3); }
