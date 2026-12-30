@@ -23,6 +23,8 @@ export interface ModalPage {
   height?: number
   /** 小窗：内容多高就多高（不超过主窗口），不留空。 */
   fit?: boolean
+  /** 仅明确开启的页面允许点遮罩请求关闭。 */
+  closeOnMask?: boolean
   /** 页面自带完整外壳（例如人物卡）时不显示宿主标题栏。 */
   bare?: boolean
   /** 用户用 ✕、遮罩或 Esc 关闭栈底页之前调用；返回 false 表示拦截（页面自行显示确认页）。 */

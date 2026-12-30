@@ -2,3 +2,6 @@
 export const itemLeave = new Map<string, (again: () => void) => boolean>()
 /** 自定义物品小窗的离开检查挂在同一张表上的这个键（一次只开一个）。 */
 export const NEW_ITEM_LEAVE_KEY = 'new-item'
+
+/** 自定义法术小窗的离开检查（和自定义物品分开一个键）。 */
+export const NEW_SPELL_LEAVE_KEY = 'new-spell'

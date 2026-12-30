@@ -141,6 +141,21 @@ watch(
   },
 )
 
+/** 遮罩：点一下（没拖动）关当前弹窗；按住拖动仍是挪主窗口（UI 里的窗口拖动走同一个 pointerdown）。 */
+let maskDown: { x: number; y: number } | null = null
+function onMaskDown(event: PointerEvent): void {
+  if (event.target !== event.currentTarget) return
+  maskDown = modal.top?.closeOnMask && event.button === 0 ? { x: event.clientX, y: event.clientY } : null
+  emit('drag', event)
+}
+function onMaskUp(event: PointerEvent): void {
+  const down = maskDown
+  maskDown = null
+  if (!down || !modal.top?.closeOnMask || event.target !== event.currentTarget) return
+  if (Math.hypot(event.clientX - down.x, event.clientY - down.y) < 5) modal.requestClose()
+}
+function onMaskCancel(): void { maskDown = null }
+
 function onKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented) return // 里面的正文、单子已经收了这个键（笔记里的 Tab 缩进、Esc 退一层）
   if (event.key === 'Escape') {
@@ -163,7 +178,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 <template>
   <div ref="rootEl" class="trpg-modal-root">
-    <div v-if="modal.isOpen" v-show="modal.visible" class="trpg-modal" :inert="under" :style="under ? { visibility: 'hidden' } : undefined" :data-variant="modal.variant" @pointerdown.self="emit('drag', $event)" data-hush @keydown.capture="hush" @keydown.stop="onKeydown" @keyup.stop @keypress.stop>
+    <div v-if="modal.isOpen" v-show="modal.visible" class="trpg-modal" :inert="under" :style="under ? { visibility: 'hidden' } : undefined" :data-variant="modal.variant" data-hush @pointerdown.self="onMaskDown" @pointerup.self="onMaskUp" @pointercancel.self="onMaskCancel" @keydown.capture="hush" @keydown.stop="onKeydown" @keyup.stop @keypress.stop>
       <section
         ref="cardEl"
         class="trpg-modal__card"

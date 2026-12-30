@@ -7,7 +7,7 @@ import { asData, type FrameText } from '../shown'
 import { nameText } from './registry-keys'
 import { plutoniumBuild } from './plutonium-build'
 import { rawClass, rawSubclass } from './class-import'
-import { countClassSpells, manualCount, spellLimitRow, type SpellLimit } from './spell-limits'
+import { chooseGrantedSpellKeys, countClassSpells, manualCount, spellLimitRow, type SpellChooseCandidate, type SpellLimit } from './spell-limits'
 
 const g = globalThis as any
 
@@ -37,21 +37,42 @@ export interface SpellSetupSlot {
 export interface SpellSetup { classes: SpellSetupClass[]; slots: SpellSetupSlot[]; /** 完全没有施法职业时人物自己的戏法上限（手动勾选后才有 max>0）。 */ actorCantrips: SpellLimit | null; /** 官方 CONFIG.DND5E.spellcasting.spell.table 原样（1～20 级全施法者表）。 */ slotTable: number[][] }
 
 const spellKey = (source: unknown, hash: unknown): string | null => source && hash ? `${String(source).toLowerCase()}|${String(hash).toLowerCase()}` : null
-/** 作者 additionalSpells 展开后，已经到达等级、固定白送的（不是 expanded 可选表）法术编号（来源＋hash）。 */
-function grantedSpellKeys(B: any, cls: any, sc: any, level: number): Set<string> {
+/** 作者 additionalSpells 展开后：已到等级、固定白送的（type=spell）和「自己挑 N 个」（choose）里该从这个职业名下免掉的那几条。 */
+function grantedSpellKeys(B: any, cls: any, sc: any, level: number, ctx?: { items?: any[]; sourceKeys?: string[]; classIdentifier?: string; subclassIdentifier?: string; grants?: any[] }): Set<string> {
   const out = new Set<string>()
   const blocks = [...(Array.isArray(cls?.additionalSpells) ? cls.additionalSpells : []), ...(Array.isArray(sc?.additionalSpells) ? sc.additionalSpells : [])]
   if (!blocks.length || !B?.Charactermancer_AdditionalSpellsUtil?.getFlatData) return out
   const flat = B.Charactermancer_AdditionalSpellsUtil.getFlatData({ additionalSpells: blocks, casterProgression: cls?.casterProgression ?? sc?.casterProgression ?? null })
+  const chooses: any[] = []
   for (const block of flat) for (const f of Object.values(block.spells ?? {}) as any[]) {
-    if (f?.type !== 'spell' || f.isExpanded || !f.uid) continue
-    const need = f.requiredLevel ?? f.requiredCasterLevel
-    if (need != null && Number(need) > level) continue
-    // 作者的写法是“名字|来源#c”：#c 是戏法记号，来源不写 = 默认那本；拆法用作者自己的
-    const ent = g.DataUtil.proxy.unpackUid('spell', String(f.uid).split('#')[0], 'spell')
-    const key = spellKey(ent.source, g.UrlUtil.URL_TO_HASH_BUILDER[g.UrlUtil.PG_SPELLS](ent))
-    if (key) out.add(key)
+    if (!f || f.isExpanded) continue
+    if (f.type === 'spell') {
+      if (!f.uid) continue
+      const need = f.requiredLevel ?? f.requiredCasterLevel
+      if (need != null && Number(need) > level) continue
+      // 作者的写法是“名字|来源#c”：#c 是戏法记号，来源不写 = 默认那本；拆法用作者自己的
+      const ent = g.DataUtil.proxy.unpackUid('spell', String(f.uid).split('#')[0], 'spell')
+      const key = spellKey(ent.source, g.UrlUtil.URL_TO_HASH_BUILDER[g.UrlUtil.PG_SPELLS](ent))
+      if (key) out.add(key)
+    } else if (f.type === 'choose') chooses.push(f)
   }
+  if (!chooses.length || !ctx?.items?.length) return out
+  const keys = new Set(ctx.sourceKeys ?? [])
+  const candidates: SpellChooseCandidate[] = []
+  for (const item of ctx.items) {
+    if (item?.type !== 'spell' || item.system?.linkedActivity || !keys.has(String(item.system?.sourceItem ?? ''))) continue
+    const f = item.flags?.plutonium
+    const key = spellKey(f?.source, f?.hash)
+    if (!key) continue
+    candidates.push({
+      id: String(item.id ?? item._id ?? ''), key, level: Number(item.system?.level ?? 0),
+      source: String(f?.source ?? item.system?.source?.book ?? ''),
+    })
+  }
+  const waived = chooseGrantedSpellKeys(chooses, candidates, {
+    level, fixed: out, classIdentifier: ctx.classIdentifier, subclassIdentifier: ctx.subclassIdentifier, grants: ctx.grants,
+  })
+  for (const key of waived) out.add(key)
   return out
 }
 export interface SpellOptionsClass {
@@ -170,7 +191,10 @@ export function createPrepareCommands(operate: Operate, actor: ActorGetter) {
         const rawSc = sub ? await rawSubclassOf(sub) : null
         const tableOnSub = !!rawSc && (rawSc.casterProgression != null || rawSc.cantripProgression != null || rawSc.spellsKnownProgression != null)
         const sourceKeys = [`class:${String(cls.system?.identifier ?? '')}`, ...(sub && tableOnSub ? [`subclass:${String(sub.system?.identifier ?? '')}`] : [])]
-        const granted = grantedSpellKeys(B, rawCls, rawSc, level)
+        const granted = grantedSpellKeys(B, rawCls, rawSc, level, {
+          items, sourceKeys, classIdentifier: String(cls.system?.identifier ?? ''), subclassIdentifier: sub ? String(sub.system?.identifier ?? '') : undefined,
+          grants: Array.isArray(a.flags?.['tavern-trpg']?.grants) ? a.flags['tavern-trpg'].grants : [],
+        })
         const count = countClassSpells(spellItems, sourceKeys, casters.length === 1, granted)
         let cantripDefault: number | null = null
         if (rawCls && B?.Charactermancer_Spell_Util?.getMaxLearnedCantrips) {
