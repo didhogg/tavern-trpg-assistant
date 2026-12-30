@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 真实人物数据的测试台 */
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { applyOff, grantItemOf, grantOff, type OffRow } from '../../../src/rules/kernel/frame/off'
 
 /** Foundry EmbeddedCollection 的同一套行为：delete(id) 连 _source 一起改，且不触发文档钩子 / 清收藏。 */
@@ -211,5 +211,106 @@ describe('§4 保存出口：清理过期取下记录并重新准备再 compact'
     expect(out.state).toMatchObject({ actor: {}, items: {}, itemAdded: [], itemRemoved: [], effects: {}, effectAdded: [], effectRemoved: [] })
     expect(bases.hasOff('a1')).toBe(false)
     expect(bases.offOf('a1')).toEqual([])
+  })
+})
+
+// —— §5 originGrowth：每一级学的戏法和法术 ——
+import { originGrowth } from '../../../src/rules/kernel/frame/origin-view'
+import type { LevelRow } from '../../../src/rules/kernel/frame/sheet-levels'
+
+const spell = (id: string, name: string, level: number, extra: Record<string, unknown> = {}) => ({
+  _id: id, name, type: 'spell', system: { level, sourceItem: 'class:wizard', ...(extra.system as object) }, flags: {}, ...extra,
+})
+const plainActor = (items: any[], grants: any[] = []) => {
+  const map = new Map(items.map((i) => [String(i._id), i]))
+  Object.defineProperty(map, Symbol.iterator, { value: map.values.bind(map) })
+  return Object.assign(map, { type: 'character', flags: grants.length ? { 'tavern-trpg': { grants } } : {}, system: { details: { level: 3 } }, items: map })
+}
+const fakeLevel = (items: Array<{ id: string; part?: string }> = [], extra: Partial<LevelRow> = {}): LevelRow => ({
+  itemId: 'cls', itemType: 'class', ref: 'class|PHB|wizard', level: 1, advancement: 'adv', type: 'ItemGrant', title: null,
+  gained: true, summary: null, hp: null, scale: [], complete: 'complete', keys: [], items: items.map((i) => ({ id: i.id, part: i.part ?? `p-${i.id}` })), ...extra,
+})
+const labelsOf = (row: any, field = 'spells') => (row?.[field] ?? []).map((s: any) => [s.id, s.label?.text ?? s.label])
+
+describe('§5 originGrowth：职业导入记下的每一级戏法 / 法术', () => {
+  beforeAll(() => {
+    ;(globalThis as any).game = { i18n: { has: () => false, localize: (k: string) => k, translations: {}, _fallback: {} } }
+  })
+  it('1 级 / 1–3 级一次加 / 一级级升：放在最高级，标题带范围；同范围合并、不同范围各一行；特性和装备不混；子职业归子职业', () => {
+    const cls = { _id: 'cls', type: 'class', name: '法师', system: { identifier: 'wizard', levels: 3 }, flags: {} }
+    const sub = { _id: 'sub1', type: 'subclass', name: '塑能', system: { identifier: 'evocation', classIdentifier: 'wizard' }, flags: {} }
+    const items = [
+      cls, sub,
+      spell('c1', '火焰箭', 0), spell('s1', '燃烧之手', 1),
+      spell('c3', '翠炎剑', 0), spell('s3a', '火球术', 3), spell('s3b', '飞行术', 3), spell('s23', '迷踪步', 2),
+      spell('subSpell', '灼热射线', 2),
+      { _id: 'feat1', name: '奥术恢复', type: 'feat', system: {}, flags: {} },
+      { _id: 'equip1', name: '法杖', type: 'equipment', system: {}, flags: {} },
+      spell('official', '官方成长里已有的法术', 1),
+    ]
+    const actor = plainActor(items, [
+      { cls: 'wizard', levels: [1], items: ['c1', 's1', 'feat1', 'equip1', 'official'] },
+      { cls: 'wizard', levels: [1, 2, 3], items: ['c3', 's3a'] },
+      { cls: 'wizard', levels: [1, 2, 3], items: ['s3b'] },
+      { cls: 'wizard', levels: [2, 3], items: ['s23'] },
+      { cls: 'wizard', sub: 'evocation', levels: [2], items: ['subSpell'] },
+    ])
+    const levels = [fakeLevel([{ id: 'official' }])]
+    const out = originGrowth(actor, levels, [], [], undefined)
+    const rows = out.cls ?? []
+    // 官方成长里已有的编号不重复进导入行
+    expect(rows.flatMap((r) => labelsOf(r)).map(([id]) => id)).not.toContain('official')
+    // 1 级：戏法、法术各一行
+    const lvl1 = rows.filter((r) => r.level === 1 && r.type === 'SpellGrant')
+    expect(lvl1.map((r) => [r.title?.text ?? r.title, labelsOf(r)])).toEqual([
+      ['戏法', [['c1', '火焰箭']]], ['法术', [['s1', '燃烧之手']]],
+    ])
+    // 1-3 级一次加：放在最高 3 级，标题带范围；同范围合并，不同范围另起一行
+    const lvl3 = rows.filter((r) => r.level === 3 && r.type === 'SpellGrant')
+    expect(lvl3.map((r) => r.title?.text ?? r.title).sort()).toEqual(['戏法（1–3 级一起选的）', '法术（1–3 级一起选的）', '法术（2–3 级一起选的）'])
+    expect(labelsOf(lvl3.find((r) => r.title?.text === '戏法（1–3 级一起选的）'))).toEqual([['c3', '翠炎剑']])
+    expect(labelsOf(lvl3.find((r) => r.title?.text === '法术（1–3 级一起选的）'))).toEqual([['s3a', '火球术'], ['s3b', '飞行术']])
+    expect(labelsOf(lvl3.find((r) => r.title?.text === '法术（2–3 级一起选的）'))).toEqual([['s23', '迷踪步']])
+    // 特性和装备不混进来
+    expect(rows.flatMap((r) => labelsOf(r)).map(([id]) => id)).not.toEqual(expect.arrayContaining(['feat1', 'equip1']))
+    // 子职业的归子职业那件
+    expect(out.sub1?.map((r) => [r.itemId, r.itemType, r.level, r.title?.text, labelsOf(r)])).toEqual([
+      ['sub1', 'subclass', 2, '法术', [['subSpell', '灼热射线']]],
+    ])
+  })
+
+  it('老人物没记录的进“没记等级”（level -1）；物品附带的不进', () => {
+    const cls = { _id: 'cls', type: 'class', name: '法师', system: { identifier: 'wizard', levels: 3 }, flags: {} }
+    const actor = plainActor([
+      cls,
+      spell('oldC', '次级幻影', 0), spell('oldS', '虚假生命', 1),
+      spell('linked', '物品火球', 3, { system: { linkedActivity: { id: 'act' } } }),
+      spell('cleric', '牧师法术', 1, { system: { sourceItem: 'class:cleric' } }),
+    ])
+    const rows = originGrowth(actor, [], [], [], undefined).cls ?? []
+    expect(rows.every((r) => r.level === -1 && r.type === 'SpellGrant')).toBe(true)
+    expect(rows.map((r) => [r.level, r.title?.text ?? r.title, labelsOf(r)])).toEqual([
+      [-1, '戏法', [['oldC', '次级幻影']]],
+      [-1, '法术', [['oldS', '虚假生命']]],
+    ])
+  })
+
+  it('取下的从底本读名字和环阶，放进同一行的 gone；整行都取下也留着', () => {
+    const cls = { _id: 'cls', type: 'class', name: '法师', system: { identifier: 'wizard', levels: 3 }, flags: {} }
+    const actor = plainActor([cls, spell('active', '燃烧之手', 1)], [
+      { cls: 'wizard', levels: [1], items: ['active', 'gone'] },
+      { cls: 'wizard', levels: [2], items: ['allGone'] },
+    ])
+    const base = { items: [spell('gone', '虚假生命', 1), spell('allGone', '迷踪步', 2)] }
+    const off = [grantOff('gone', '虚假生命'), grantOff('allGone', '迷踪步')]
+    const rows = originGrowth(actor, [], [], off, base).cls ?? []
+    const one = rows.find((r) => r.level === 1 && r.type === 'SpellGrant')!
+    expect(labelsOf(one, 'spells')).toEqual([['active', '燃烧之手']])
+    expect(labelsOf(one, 'gone')).toEqual([['gone', '虚假生命']])
+    expect(labelsOf(one, 'gone')[0]![0]).toBe('gone')
+    expect((one.gone as any)[0].level).toBe(1)
+    const two = rows.find((r) => r.level === 2 && r.type === 'SpellGrant')!
+    expect(labelsOf(two, 'spells')).toEqual([])
+    expect(labelsOf(two, 'gone')).toEqual([['allGone', '迷踪步']])
   })
 })
