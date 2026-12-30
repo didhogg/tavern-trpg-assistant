@@ -87,7 +87,9 @@ watch([setup, () => props.slot], async () => {
           <div class="sp-checks" role="group" aria-label="勾选环位">
             <Checkbox
               v-for="s in regular" :key="s.key" :model-value="s.max > 0" :disabled="ro || busy" :label="`${s.level} 环`"
-                :data-testid="`sp-check-${s.key}`" @update:model-value="(on: boolean) => toggle(s, on)" />
+                :data-testid="`sp-check-${s.key}`" @update:model-value="(on: boolean) => toggle(s, on)">
+                {{ s.level }} 环
+            </Checkbox>
           </div>
         </section>
 

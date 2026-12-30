@@ -25,7 +25,8 @@ export async function rawClass(entry: any): Promise<any> {
   return out
 }
 export async function rawSubclass(entry: any): Promise<any> {
-  const out = await g.DataLoader.pCacheAndGet('raw_subclass', entry.source, g.UrlUtil.URL_TO_HASH_BUILDER.subclass({ name: entry.name, shortName: entry.shortName, source: entry.source, className: entry.className, classSource: entry.classSource }), { isCopy: true })
+  const hash = entry.hash ?? g.UrlUtil.URL_TO_HASH_BUILDER.subclass({ name: entry.name, shortName: entry.shortName, source: entry.source, className: entry.className, classSource: entry.classSource })
+  const out = await g.DataLoader.pCacheAndGet('raw_subclass', entry.source, hash, { isCopy: true })
   if (!out) throw Error(`作者资料里找不到子职业「${entry.name}」（${entry.source}）`)
   return out
 }

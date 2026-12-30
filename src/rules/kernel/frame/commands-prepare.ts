@@ -65,20 +65,6 @@ function grantedSpellKeys(B: any, cls: any, sc: any, level: number): Set<string>
   }
   return out
 }
-async function rawSubclassOf(sc: any, cls: any, rawCls: any): Promise<any> {
-  const B = plutoniumBuild as any
-  const subs = Array.isArray(rawCls?.subclasses) ? rawCls.subclasses : []
-  const name = String(sc?.name ?? ''), ident = String(sc?.system?.identifier ?? ''), shortName = String(sc?.flags?.plutonium?.shortName ?? '')
-  const toIdent = (s: unknown): string => { try { return String(B?.UtilDocumentItem?.getNameAsIdentifier?.(String(s)) ?? '') } catch { return '' } }
-  const hit = subs.find((x: any) => [x.name, x.shortName].includes(name) || (shortName && [x.name, x.shortName].includes(shortName)) || [x.name, x.shortName].some((v: unknown) => v && toIdent(v) === ident))
-  if (hit) return hit
-  const source = String(sc?.flags?.plutonium?.source ?? sc?.system?.source?.book ?? rawCls?.source ?? '')
-  const className = String(cls?.name ?? rawCls?.name ?? '')
-  try {
-    return await rawSubclass({ name, shortName: shortName || String(sc?.system?.identifier ?? name), source, className, classSource: String(rawCls?.source ?? cls?.flags?.plutonium?.source ?? source) })
-  } catch { return null }
-}
-
 export function createPrepareCommands(operate: Operate, actor: ActorGetter) {
   return {
     /** 一个公式算出几（只算不存）。target.itemId 给了就用这件物品的取值数据（@classes.xxx.levels 之类），不给用人物的。 */
@@ -117,7 +103,9 @@ export function createPrepareCommands(operate: Operate, actor: ActorGetter) {
         const source = String(cls.flags?.plutonium?.source ?? cls.system?.source?.book ?? '')
         const rawCls: any = await rawClass({ name: cls.name, source }).catch(() => null)
         const sub = cls.subclass ?? items.find((i) => i.type === 'subclass' && i.system?.classIdentifier === cls.system?.identifier) ?? null
-        const rawSc = sub && rawCls ? await rawSubclassOf(sub, cls, rawCls) : null
+        // 作者给已导入的子职业存了完整编号；identifier 是系统的短标识，不是作者的 shortName。
+        const subRef = sub?.flags?.plutonium
+        const rawSc = subRef?.source && subRef?.hash ? await rawSubclass({ name: sub.name, source: subRef.source, hash: subRef.hash }).catch(() => null) : null
         const tableOnSub = !!rawSc && (rawSc.casterProgression != null || rawSc.cantripProgression != null || rawSc.spellsKnownProgression != null)
         const sourceKeys = [`class:${String(cls.system?.identifier ?? '')}`, ...(sub && tableOnSub ? [`subclass:${String(sub.system?.identifier ?? '')}`] : [])]
         const granted = grantedSpellKeys(B, rawCls, rawSc, level)
