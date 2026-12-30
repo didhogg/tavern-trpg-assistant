@@ -315,7 +315,7 @@ const DND5E_PRESETS: readonly AiPresetSpec[] = [
 const DND5E_NOTES: SystemNotesSpec = {
   pills: [
     { id: 'damage', label: '伤害', sample: '2d6 火焰伤害' }, { id: 'hit', label: '命中', sample: '命中 +5' }, { id: 'check', label: '检定', sample: 'DC 15 察觉' }, { id: 'save', label: '豁免', sample: 'DC 13 敏捷豁免' },
-    { id: 'initiative', label: '先攻', sample: '先攻 +2' }, { id: 'recharge', label: '充能', sample: '充能 5-6' }, { id: 'dc', label: '只写难度', sample: 'DC 15' },
+    { id: 'initiative', label: '先攻', sample: '先攻 +2' }, { id: 'recharge', label: '恢复骰', sample: '5–6 恢复' }, { id: 'dc', label: '只写难度', sample: 'DC 15' },
   ],
   // 官方规则书「典型难度」那张表
   dcs: [{ value: 5, label: '非常容易' }, { value: 10, label: '容易' }, { value: 15, label: '中等' }, { value: 20, label: '困难' }, { value: 25, label: '非常困难' }, { value: 30, label: '几乎不可能' }],

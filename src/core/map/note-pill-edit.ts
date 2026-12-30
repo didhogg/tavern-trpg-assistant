@@ -110,7 +110,7 @@ export function systemKindOf(m: PillModel): { id: SystemNotesSpec['pills'][numbe
     case 'check': return m.what?.startsWith('save:') ? { id: 'save', label: '豁免' } : m.what ? { id: 'check', label: '检定' } : { id: 'dc', label: '难度' }
     case 'hit': return { id: 'hit', label: '命中' }
     case 'initiative': return { id: 'initiative', label: '先攻' }
-    case 'recharge': return { id: 'recharge', label: '充能' }
+    case 'recharge': return { id: 'recharge', label: '恢复骰' }
     default: return null
   }
 }

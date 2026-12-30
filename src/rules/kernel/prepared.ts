@@ -3,11 +3,12 @@
 //   view   取下后的视图：按取下安排处理后、叠游戏状态前；存档差别、回到自动、金线都相对它算（没有取下时就是 base）
 //   choices 取下时作者 reverse 记下的原始选择（按作者来源）；保存时用它保护原始选择，不让「当前没应用」写成「原来没选」
 // 只记账，不算规则。
+import type { OffRow } from './frame/off'
 
 export type ActorData = Record<string, unknown>
 export type OffChoices = Record<string, Array<{ id: string; type: string; level: number; data: unknown }>>
 
-interface Entry { base: ActorData; view: ActorData | null; choices: OffChoices; stored: boolean; auto: AutoValues; pending: Set<string> }
+interface Entry { base: ActorData; view: ActorData | null; choices: OffChoices; stored: boolean; auto: AutoValues; pending: Set<string>; off: OffRow[] }
 
 /**
  * 「自动给的原样」账（驾驶员 12-06：改过的自动内容能「用回自动」）：人物存完整数据后重建基准就是现在的样子，没法再比；
@@ -41,8 +42,18 @@ export class PreparedActors {
   private readonly added = new Map<string, Array<Set<string>>>()
 
   /** 记一个人：没给 view（没有取下）= 视图就是基准；stored = 基准是存档里的完整数据（B′，作者整机建的人）。 */
-  set(id: string, base: ActorData, view?: ActorData | null, choices?: OffChoices | null, stored = this.rows.get(id)?.stored ?? false, auto?: AutoValues): void {
-    this.rows.set(id, { base, view: view ?? null, choices: choices ?? {}, stored, auto: auto ?? readAuto(base), pending: new Set() })
+  set(id: string, base: ActorData, view?: ActorData | null, choices?: OffChoices | null, stored = this.rows.get(id)?.stored ?? false, auto?: AutoValues, off: OffRow[] = []): void {
+    this.rows.set(id, { base, view: view ?? null, choices: choices ?? {}, stored, auto: auto ?? readAuto(base), pending: new Set(), off })
+  }
+  /** 这个人的取下记录（清理过期取下 / 写回存档用）。 */
+  offOf(id: string): OffRow[] { return this.rows.get(id)?.off ?? [] }
+  /** 清理过期取下：换掉底本和新 off；off 变空 = 没有取下，丢掉旧视图和原始选择。 */
+  pruneOff(id: string, base: ActorData, off: OffRow[]): void {
+    const row = this.rows.get(id)
+    if (!row) return
+    row.base = base
+    row.off = off
+    if (!off.length) { row.view = null; row.choices = {} }
   }
   /** 玩家要手改这些字段（people.edit 在写之前报）：存档时按改之前的样子记「自动给的原样」。 */
   noteEdit(id: string, paths: string[]): void { const row = this.rows.get(id); if (row) for (const p of paths) if (isTracked(p)) row.pending.add(p) }

@@ -20,6 +20,7 @@ import { PINS_PATH, pinsOf, type DocRow } from './rows'
 import { canOpenLibrary, isUnidentified } from './bag-rules'
 import { MENU_OFF } from './spec'
 import { hasCard, kindPhrase } from '../item-card-spec'
+import { grantOff, type OffRow } from '../../../rules/kernel/frame/off'
 
 export interface MenuEntry { key: string; label: string; danger?: boolean; disabled?: boolean; reason?: string }
 
@@ -75,8 +76,10 @@ export function useItemMenu() {
     if (!npc && r.type !== 'facility') out.push({ key: 'actionList', label: inActions(r) ? '从行动页拿掉' : '显示到行动页', disabled: ro })
     out.push({ key: 'section', label: '移到自定义分组…', disabled: ro })
     if (opts.tab) out.push({ key: `pin:${opts.tab}`, label: pinsOf(person.sheet!, opts.tab).includes(r.id) ? '取消置顶' : '置顶', disabled: ro })
-    // 附带法术跟着来源物品走（§6）：菜单里去掉删除，其他项照旧、⋯ 不变灰
-    if (!(r.type === 'spell' && s.linkedActivity)) out.push({ key: 'remove', label: '删除', danger: true, disabled: ro })
+    // 附带法术跟着来源物品走（§6）：菜单里去掉删除；职业学来的法术写“取下”（不标红），自己加的仍是“删除”
+    const learned = r.type === 'spell' && !s.linkedActivity && r.ctx?.learned === true
+    if (learned) out.push({ key: 'learnedOff', label: '取下', disabled: ro })
+    else if (!(r.type === 'spell' && s.linkedActivity)) out.push({ key: 'remove', label: '删除', danger: true, disabled: ro })
     const off = MENU_OFF[r.type] ?? []
     return out.filter((e) => !off.includes(e.key))
   }
@@ -112,6 +115,10 @@ export function useItemMenu() {
       case 'duplicate': void person.duplicate(`复制了${r.name}`, r.id, `${r.name}（副本）`); return true
       case 'place': modal.open({ key: `person-place:${r.id}`, title: `「${r.name}」放到哪个容器`, component: markRaw(PlacePage), props: { itemId: r.id, name: r.name, current: s.container ?? null }, variant: 'dialog', width: 460, height: 380 }); return true
       case 'give': modal.open({ key: `person-give:${r.id}`, title: '交给…', component: markRaw(GivePage), props: { itemIds: [r.id] }, variant: 'dialog', width: 560, height: 660 }); return true
+      case 'learnedOff': {
+        const off = ((person.sheet?.off ?? []) as OffRow[])
+        void person.setOff(`取下${r.name}`, [...off, grantOff(r.id, r.name)]); return true
+      }
       // 上面有只放在这里的笔记才问要不要一起删
       case 'remove': void deleteAsking([{ kind: 'item', actor: person.id ?? '', item: r.id }], `删除「${r.name}」？`, (withNotes) => person.remove(`删除了${r.name}`, r.id, { withNotes })).catch((e: unknown) => useToastStore().push('error', `没删成：${e instanceof Error ? e.message : String(e)}`)); return true
       default: {

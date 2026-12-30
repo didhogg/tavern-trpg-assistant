@@ -7,7 +7,7 @@ import type { KernelRuntime } from './runtime'
 
 import type { ChangedField } from './people'
 import type { FieldInfo, SheetRequest, ShownAttributePanel } from './person-views'
-import type { OffRow } from './frame/off'
+import { grantItemOf, type OffRow } from './frame/off'
 
 interface SavedLike { refs?: Array<{ set: string; prop: string; hash: string }>; off?: OffRow[]; base?: Record<string, unknown> }
 type Call = (ownerKey: string, fn: string, ...args: unknown[]) => Promise<any> // eslint-disable-line @typescript-eslint/no-explicit-any -- 小窗命令结果原样交回
@@ -28,7 +28,7 @@ export async function readSheet(ctx: {
       base = await ctx.runtime.actorBaseline(ownerKey, actorId) ?? undefined
     }
     // 整件授予物品取下后，现行引用已不含它。用基准补齐资料，避免摘要在取下时退回原文。
-    if (base && off.some((row) => row.advancement)) {
+    if (base && off.some((row) => row.advancement || grantItemOf(row) !== null)) {
       const seen = new Set(refs.map(refKey))
       for (const ref of refsOf(base, await ctx.runtime.mapRef(ownerKey), true)) {
         const key = refKey(ref)

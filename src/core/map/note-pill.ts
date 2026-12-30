@@ -7,7 +7,7 @@ const ROLLS: ReadonlySet<string> = new Set(['dice', 'autodice', 'damage', 'hit',
 const signed = (s: string): string => (/^\d/.test(s.trim()) ? `+${s.trim()}` : s.trim())
 /** 没写显示字的骰子标签显示什么。 */
 const ROLL_LABEL: Record<string, (v: string) => string> = {
-  hit: (v) => signed(v), d20: (v) => signed(v), initiative: (v) => signed(v), chance: (v) => `${v}% 几率`, recharge: (v) => `充能 ${v && v !== '6' ? `${v}-6` : '6'}`,
+  hit: (v) => signed(v), d20: (v) => signed(v), initiative: (v) => signed(v), chance: (v) => `${v}% 几率`, recharge: (v) => `${v && v !== '6' ? `${v}–6` : '6'} 恢复`,
 }
 
 export interface TagPart { tag: string; args: string[] }

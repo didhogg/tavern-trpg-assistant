@@ -162,7 +162,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
       if (request?.kind === 'levels') {
         const levels = await sheetLevels(a)
         return {
-          levels, originGrowth: originGrowth(a, levels, entries),
+          levels, originGrowth: originGrowth(a, levels, entries, grants?.off, grants?.base),
           originGrants: await originGrants(a, levels, entries, grants?.off, grants?.base),
         }
       }

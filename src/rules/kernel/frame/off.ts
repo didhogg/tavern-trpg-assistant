@@ -20,6 +20,51 @@ const g = globalThis as any
  */
 export interface OffRow { ref: string; advancement?: string; level?: number; part?: string; effect?: string; change?: number; label?: string }
 
+/** 职业学来的戏法 / 法术取下：唯一 ref 指着人物物品编号，不和作者来源 / 成长项 / 整件取下混在一起。 */
+export function grantOff(id: string, label: string): OffRow {
+  return { ref: `grant:${id}`, label }
+}
+export function grantItemOf(o: OffRow): string | null {
+  if (!o || typeof o.ref !== 'string' || !o.ref.startsWith('grant:')) return null
+  if (o.advancement !== undefined || o.part !== undefined || o.effect !== undefined || o.change !== undefined) return null
+  const id = o.ref.slice('grant:'.length)
+  return id || null
+}
+
+/** 职业变了以后过期的取下记录（纯函数）：原来在 grants 里现在不在；或没有记录、sourceItem 写的职业已经不在。 */
+export function staleGrantOffs(
+  oldGrants: ReadonlyArray<{ items?: ReadonlyArray<unknown> }>,
+  newGrants: ReadonlyArray<{ items?: ReadonlyArray<unknown> }>,
+  existingClasses: Iterable<string>,
+  base: unknown,
+  off: OffRow[],
+): OffRow[] {
+  const ids = (rows: ReadonlyArray<{ items?: ReadonlyArray<unknown> }>): Set<string> => {
+    const out = new Set<string>()
+    for (const row of rows ?? []) for (const id of row?.items ?? []) if (typeof id === 'string' && id) out.add(id)
+    return out
+  }
+  const oldIds = ids(oldGrants), newIds = ids(newGrants)
+  const classes = new Set<string>(existingClasses)
+  const baseItems = Array.isArray((base as { items?: unknown } | null)?.items) ? ((base as { items: unknown[] }).items) : []
+  const baseById = new Map<string, any>()
+  for (const item of baseItems) {
+    const id = (item as any)?._id
+    if (typeof id === 'string') baseById.set(id, item)
+  }
+  return off.filter((o) => {
+    const id = grantItemOf(o)
+    if (!id) return false
+    if (newIds.has(id)) return false
+    if (oldIds.has(id)) return true
+    const item = baseById.get(id)
+    const raw = String(item?.system?.sourceItem ?? '')
+    if (!raw) return false
+    const cls = raw.includes(':') ? raw.slice(raw.indexOf(':') + 1) : raw
+    return !classes.has(raw) && !classes.has(cls)
+  })
+}
+
 export function sameGrantTarget(a: OffRow, b: OffRow): boolean {
   return a.ref === b.ref && a.advancement === b.advancement && a.part === b.part && a.effect === b.effect
     && a.change === b.change && (a.level === b.level || a.level === undefined || b.level === undefined)
@@ -131,12 +176,14 @@ export interface OffResult { applied: boolean; choices: OffChoices; problems: Ar
 
 const matches = (row: AdvRow, off: OffRow): boolean => off.ref === row.key && off.advancement === row.adv.id && (off.level === undefined || off.level === row.level)
 const isItemField = (o: OffRow): boolean => o.advancement === undefined && o.effect === undefined && o.part !== undefined
-const isWhole = (o: OffRow): boolean => o.advancement === undefined && o.effect === undefined && o.part === undefined
+const isWhole = (o: OffRow): boolean => grantItemOf(o) === null && o.advancement === undefined && o.effect === undefined && o.part === undefined
 
 /** 检查取下记录：指向的条目 / 成长 / 项 / 字段 / 效果都在作者数据里。 */
 function check(actor: any, rows: AdvRow[], off: OffRow[]): OffResult['problems'] {
   const problems: OffResult['problems'] = []
   for (const o of off) {
+    // 职业学来的法术按物品编号挂起：人物身上没有这件 = 跳过，不算问题（降级 / 换职业残留也不会让整个人物读不出来）
+    if (grantItemOf(o) !== null) continue
     const item = [...actor.items].find((i: any) => flagsKey(i) === o.ref)
     if (!item) { problems.push({ off: o, reason: '人物身上没有这件作者条目' }); continue }
     if (o.effect !== undefined) {
@@ -219,6 +266,9 @@ export async function applyOff(actor: any, off: OffRow[] | undefined): Promise<O
       system: { changes: hidden.map((i: any) => ({ key: 'items.hidden', type: 'add', value: i.id, priority: 0 })) },
     }], { keepId: true })
   }
+  // 职业学来的戏法 / 法术：按官方 deleteEmbeddedDocuments 删掉。
+  const grantIds = [...new Set(off.map(grantItemOf).filter((x): x is string => x !== null))].filter((id) => actor.items.has(id))
+  if (grantIds.length) await actor.deleteEmbeddedDocuments('Item', grantIds)
   actor.reset()
   return { applied: true, choices, problems: [] }
 }

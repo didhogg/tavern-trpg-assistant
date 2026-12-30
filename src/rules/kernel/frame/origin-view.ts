@@ -3,9 +3,10 @@
 // 只使用人物身上的作者物品和官方准备数据（itemContext / sheetView），前端不再自己按名字配职业。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方 / 作者文档对象没有类型声明。 */
 import type { KernelRefFlags } from '../../../core/saves/split'
-import { fromEntry, type FrameText } from '../shown'
+import { asData, fromEntry, type FrameText } from '../shown'
 import type { LevelRow } from './sheet-levels'
 import { itemText } from './sheet-texts'
+import { flagsKey, grantItemOf, type OffRow } from './off'
 
 export interface OriginRow {
   key: string
@@ -112,6 +113,7 @@ function textOfRaw(v: unknown): FrameText {
 
 /** 成长只读投影：从后端逐级记录里只留已获得、实际有内容的那几行；ScaleValue / 未来级不进入。 */
 export interface GrowthItem { id: string; label: FrameText; part: string; author?: KernelRefFlags }
+export interface GrowthSpell { id: string; label: FrameText; level: number; author?: KernelRefFlags }
 export interface GrowthKey { key: string; label: FrameText | null; value?: number; author?: KernelRefFlags }
 export interface OriginGrowthRow {
   itemId: string; itemType: string; ref: string; level: number; advancement: string; type: string
@@ -119,6 +121,9 @@ export interface OriginGrowthRow {
   items: GrowthItem[]
   keys: GrowthKey[]
   hp: { value: number; mode: string } | null
+  /** 职业导入记下的戏法 / 法术行（type = SpellGrant）：现拥有的 / 已取下的（从底本读名字和环阶）。 */
+  spells?: GrowthSpell[]
+  gone?: GrowthSpell[]
 }
 export type OriginGrowth = Record<string, OriginGrowthRow[]>
 
@@ -129,8 +134,22 @@ export type OriginGrowth = Record<string, OriginGrowthRow[]>
  * - 物品名走 itemText（带作者编号，主线显示出口再配 ref）；
  * - 不重算任何规则，不伪造作者导入的等级。
  */
-export function originGrowth(a: any, levels: LevelRow[], entries: unknown[]): OriginGrowth {
+export function originGrowth(a: any, levels: LevelRow[], entries: unknown[], off: OffRow[] = [], base?: Record<string, unknown>): OriginGrowth {
   const out: OriginGrowth = {}
+  const actorItems = a?.items?.values ? [...a.items.values()] as any[] : [...(a?.items ?? [])] as any[]
+  const itemId = (item: any): string => String(item?.id ?? item?._id ?? '')
+  const currentById = new Map<string, any>(actorItems.map((item) => [itemId(item), item]))
+  const baseItems = Array.isArray(base?.items) ? base.items as Array<Record<string, any>> : []
+  const baseById = new Map<string, any>(baseItems.map((item) => [String(item?._id ?? item?.id ?? ''), item]))
+  const officialIds = new Set<string>()
+  for (const row of levels) {
+    if (!row.gained) continue
+    for (const it of row.items) officialIds.add(String(it.id))
+  }
+  const labelsOf = (item: any): GrowthSpell => {
+    const tx = itemText(item, entries)
+    return { id: itemId(item), label: tx.name, level: Number(item?.system?.level ?? 0), ...(tx.author ? { author: tx.author } : {}) }
+  }
   for (const row of levels) {
     if (!row.gained) continue
     if (row.level < 0) continue
@@ -147,6 +166,93 @@ export function originGrowth(a: any, levels: LevelRow[], entries: unknown[]): Or
       itemId: row.itemId, itemType: row.itemType, ref: row.ref, level: row.level, advancement: row.advancement, type: row.type,
       title: row.title, items, keys, hp: row.hp,
     })
+  }
+
+  // 职业导入记录（flags.tavern-trpg.grants）：只收法术，按最高级 / 范围分组，已取下的从底本读名字和环阶放 gone。
+  const grantsRaw = a?.flags?.['tavern-trpg']?.grants
+  const grants = (Array.isArray(grantsRaw) ? grantsRaw : []) as Array<{ cls?: string; levels?: number[]; items?: string[]; sub?: string }>
+  const recordedIds = new Set<string>()
+  for (const row of grants) for (const id of row.items ?? []) recordedIds.add(String(id))
+  const offGrantIds = new Set<string>()
+  for (const row of off) { const id = grantItemOf(row); if (id) offGrantIds.add(id) }
+  const dests = actorItems.filter((item) => item?.type === 'class' || item?.type === 'subclass').map((item) => ({
+    item, itemId: itemId(item), itemType: String(item.type), identifier: String(item.system?.identifier ?? ''), sourceKey: `${String(item.type)}:${String(item.system?.identifier ?? '')}`,
+  }))
+  const destOf = (row: { cls?: string; sub?: string }): (typeof dests)[number] | undefined => {
+    const cls = dests.find((d) => d.itemType === 'class' && d.identifier === row.cls)
+    if (row.sub) {
+      const sub = dests.find((d) => d.itemType === 'subclass' && d.identifier === row.sub && (String(d.item?.system?.classIdentifier ?? '') === String(row.cls ?? '') || !d.item?.system?.classIdentifier))
+      if (sub) return sub
+    }
+    return cls
+  }
+  type Group = { row: OriginGrowthRow; spells: GrowthSpell[]; gone: GrowthSpell[]; key: string }
+  const groups = new Map<string, Group>()
+  const groupOf = (dest: (typeof dests)[number], level: number, kind: string, range: string, title: string, prefix: string): Group => {
+    const key = `${prefix}:${dest.itemId}:${level}:${kind}:${range}`
+    let g = groups.get(key)
+    if (!g) {
+      const row: OriginGrowthRow = {
+        itemId: dest.itemId, itemType: dest.itemType, ref: flagsKey(dest.item) ?? '', level, advancement: key, type: 'SpellGrant',
+        title: asData(title), items: [], keys: [], hp: null, spells: [], gone: [],
+      }
+      g = { row, spells: row.spells!, gone: row.gone!, key }
+      groups.set(key, g)
+    }
+    return g
+  }
+  const seen = new Set<string>()
+  for (const grant of grants) {
+    const levelsOfGrant = [...new Set((grant.levels ?? []).map(Number).filter((n) => Number.isFinite(n)))].sort((x, y) => x - y)
+    if (!levelsOfGrant.length) continue
+    const dest = destOf(grant)
+    if (!dest) continue
+    const top = Math.max(...levelsOfGrant)
+    const classItem = dest.itemType === 'class' ? dest.item : actorItems.find((i) => i?.type === 'class' && String(i.system?.identifier ?? '') === String(grant.cls ?? ''))
+    const currentLevel = Number(classItem?.system?.levels ?? dest.item?.system?.levels ?? 0)
+    const level = currentLevel > 0 ? Math.min(top, currentLevel) : top
+    const range = levelsOfGrant.join(',')
+    const suffix = levelsOfGrant.length > 1 ? `（${levelsOfGrant[0]}–${levelsOfGrant[levelsOfGrant.length - 1]} 级一起选的）` : ''
+    for (const rawId of grant.items ?? []) {
+      const id = String(rawId)
+      if (officialIds.has(id) || seen.has(id)) continue
+      const gone = offGrantIds.has(id)
+      const item = gone ? baseById.get(id) : currentById.get(id)
+      if (!item || String(item.type ?? '') !== 'spell') continue
+      const lv = Number(item.system?.level ?? 0)
+      const kind = lv === 0 ? '戏法' : '法术'
+      const g = groupOf(dest, level, kind, range, `${kind}${suffix}`, 'grant')
+      ;(gone ? g.gone : g.spells).push(labelsOf(item))
+      seen.add(id)
+    }
+  }
+  // 没有记录的老人物法术：不是物品附带、sourceItem 指着这个职业 → 没记等级（level -1），排最后。
+  const old = new Map<string, { item: any; gone: boolean }>()
+  for (const item of actorItems) {
+    const id = itemId(item)
+    if (String(item?.type ?? '') !== 'spell' || officialIds.has(id) || recordedIds.has(id) || seen.has(id)) continue
+    if (offGrantIds.has(id) || item.system?.linkedActivity) continue
+    old.set(id, { item, gone: false })
+  }
+  for (const id of offGrantIds) {
+    if (officialIds.has(id) || recordedIds.has(id) || seen.has(id) || old.has(id)) continue
+    const item = baseById.get(id)
+    if (!item || String(item.type ?? '') !== 'spell' || item.system?.linkedActivity) continue
+    old.set(id, { item, gone: true })
+  }
+  for (const [id, { item, gone }] of old) {
+    const source = String(item.system?.sourceItem ?? '')
+    const dest = dests.find((d) => d.sourceKey === source)
+    if (!dest) continue
+    const lv = Number(item.system?.level ?? 0)
+    const kind = lv === 0 ? '戏法' : '法术'
+    const g = groupOf(dest, -1, kind, '', kind, 'old')
+    ;(gone ? g.gone : g.spells).push(labelsOf(item))
+    seen.add(id)
+  }
+  for (const g of groups.values()) {
+    if (!g.spells.length && !g.gone.length) continue
+    ;(out[g.row.itemId] ??= []).push(g.row)
   }
   return out
 }
