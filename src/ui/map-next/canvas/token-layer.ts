@@ -57,8 +57,9 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   }
   let seenKey = '', seenZoom = NaN
   /** 箭头中心位置：框外再留看得见的缝（方框按角度算到边的距离，圆框按半径）。 */
-  const arrowAt = (w: number, h: number, facing: number, round: boolean, gap = 18): { x: number; y: number } => {
-    const a = ((facing + 90) * Math.PI) / 180, ca = Math.abs(Math.cos(a)), sa = Math.abs(Math.sin(a))
+  const arrowAt = (w: number, h: number, facing: number, round: boolean, turned: number, gap = 18): { x: number; y: number } => {
+    // 框自己转了多少度也算进去：框跟着朝向转时，正前方永远是边的中间
+    const a = ((facing - turned + 90) * Math.PI) / 180, ca = Math.abs(Math.cos(a)), sa = Math.abs(Math.sin(a))
     const edge = round ? Math.min(w, h) / 2 : Math.min((w / 2) / (ca || 1e-6), (h / 2) / (sa || 1e-6))
     return facingPoint({ x: w / 2, y: h / 2 }, facing, edge + gap)
   }
@@ -80,9 +81,9 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       const w = m.box.width * k, h = m.box.height * k
       m.el.style.width = `${w}px`; m.el.style.height = `${h}px`
       m.el.style.setProperty('--px', `${Math.min(w, h, 120)}px`)
-      if (m.turn) { const at = arrowAt(w, h, m.facing, m.el.dataset.round === '1'); m.turn.style.left = `${at.x}px`; m.turn.style.top = `${at.y}px` }
+      if (m.turn) { const at = arrowAt(w, h, m.facing, m.el.dataset.round === '1', m.box.rotation); m.turn.style.left = `${at.x}px`; m.turn.style.top = `${at.y}px` }
       const tip = m.el.querySelector('.mn-tok__tip') as HTMLElement | null
-      if (tip) { const at = arrowAt(w, h, m.facing, m.el.dataset.round === '1', 3); tip.style.left = `${at.x}px`; tip.style.top = `${at.y}px` }
+      if (tip) { const at = arrowAt(w, h, m.facing, m.el.dataset.round === '1', m.box.rotation, 3); tip.style.left = `${at.x}px`; tip.style.top = `${at.y}px` }
     }
   }
   const stackItems = (): Array<ViewItem & Rect> => drawOrder(shown(), onTop.value).map((i) => ({ ...i, ...rectOf(i) }))
@@ -166,7 +167,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
         m.el.append(turn)
       } else if (!can && turn) { turn.remove(); turn = null }
       if (turn) {
-        const at = arrowAt(w, h, facing, round)
+        const at = arrowAt(w, h, facing, round, r.rotation)
         turn.style.left = `${at.x}px`; turn.style.top = `${at.y}px`
         ;(turn.firstElementChild as HTMLElement).style.transform = `rotate(${facing}deg)`
         const read = turn.lastElementChild as HTMLElement
@@ -184,7 +185,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
         m.el.append(tip)
       } else if (!showTip && tip) { tip.remove(); tip = null }
       if (tip) {
-        const at = arrowAt(w, h, facing, round, 3)
+        const at = arrowAt(w, h, facing, round, r.rotation, 3)
         tip.style.left = `${at.x}px`; tip.style.top = `${at.y}px`
         tip.style.transform = `translate(-50%, -50%) rotate(${facing}deg)`
       }
@@ -552,7 +553,21 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   window.addEventListener('keydown', onEsc, true)
 
   // Shift + 滚轮转朝向（15° 一档，连滚并成一步撤销；苹果系统 Shift 滚动量在 deltaX，触控板攒够一档再转）
-  let wheelAcc = 0
+  let wheelAcc = 0, turnTo: { id: string; to: number; writing: boolean } | null = null
+  /** 一次只写一笔：写的时候又滚了，写完接着写最新的角度，滚得再快也不丢格。 */
+  async function writeTurn(scene: string): Promise<void> {
+    const t = turnTo
+    if (!t || t.writing) return
+    t.writing = true
+    try {
+      for (let done = NaN; done !== t.to;) {
+        done = t.to
+        const prev = map.undoMark()
+        if (!await tokens.setOfficial(scene, t.id, '已转向', { rotation: done })) break
+        map.mergeSteps(prev, `turn:${t.id}`)
+      }
+    } finally { if (turnTo === t) turnTo = null }
+  }
   const onTurnWheel = (e: WheelEvent): void => {
     if (!e.shiftKey || tools.active || map.readOnly || !map.current) return
     const key = selectedKey(), item = key ? shown().find((i) => i.key === key) : undefined
@@ -561,14 +576,13 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     if (!raw) return
     e.preventDefault(); e.stopPropagation()
     wheelAcc += raw * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1)
-    if (Math.abs(wheelAcc) < 30) return
     const steps = Math.trunc(wheelAcc / 30)
+    if (!steps) return
     wheelAcc -= steps * 30
-    const next = snapTurn((item.facing ?? 0) + steps * 15, false)
-    const prevStep = map.undoMark(), at = Date.now()
-    void tokens.setOfficial(map.current._id, item.id, '已转向', { rotation: next }).then(() => {
-      map.mergeSteps(prevStep, `turn:${item.id}`, at)
-    })
+    const from = turnTo?.id === item.id ? turnTo.to : item.facing ?? 0, to = snapTurn(from + steps * 15, false)
+    if (turnTo?.id === item.id) turnTo.to = to
+    else turnTo = { id: item.id, to, writing: false }
+    void writeTurn(map.current._id)
   }
   stage.host.addEventListener('wheel', onTurnWheel, { capture: true, passive: false })
   stage.host.addEventListener('pointerdown', onDown)

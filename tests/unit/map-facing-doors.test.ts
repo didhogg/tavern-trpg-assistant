@@ -30,17 +30,20 @@ describe('棋子朝向纯函数与探索转向', () => {
     expect(Math.round(facingOf({ x: 0, y: 0 }, { x: 0, y: -100 }))).toBe(180)
   })
 
-  it('walk-explore：窄视野角的人沿路转向各段方向，探索记忆确实向新方向扩展', () => {
-    const facts = { width: 800, height: 800, cell: 100, unit: 5, darkness: 0, baked: false, global: null, walls: [], lights: [], zones: [] }
-    const mem = memoryOf({ width: 800, height: 800 })
-    const gen = walk({
-      facts, definitions: [], reach: { px: 400, ignoreLight: true }, memory: mem,
-      walkers: [{ viewer: { id: 'v1', x: 400, y: 400, eye: 5, senses: [], angle: 90, rotation: 0 }, lamp: 'token:v1', points: [{ x: 400, y: 400 }, { x: 500, y: 400 }] }],
-    }, new ViewCache())
-    while (!gen.next().done) { /* 走完 */ }
-    // 第二步向右走（heading = 270），应探到右侧 (650, 400)
-    const idx = Math.floor(400 * mem.scale) * mem.width + Math.floor(650 * mem.scale)
-    expect(mem.bytes[idx]).toBeGreaterThan(0)
+  it('walk-explore：窄视野的人边走边转身；起步就朝着要走的方向；关了自动转向的一直朝原来的方向', () => {
+    const run = (turns: boolean, points: Array<{ x: number; y: number }>) => {
+      const mem = memoryOf({ width: 800, height: 800 })
+      const facts = { width: 800, height: 800, cell: 100, unit: 5, darkness: 0, baked: false, global: null, walls: [], lights: [], zones: [] }
+      const gen = walk({ facts, definitions: [], reach: { px: 200, ignoreLight: true }, memory: mem, walkers: [{ viewer: { id: 'v1', x: 400, y: 400, eye: 5, senses: [], angle: 90, rotation: 0 }, lamp: 'token:v1', points, ...(turns ? { turns } : {}) }] }, new ViewCache())
+      while (!gen.next().done) { /* 走完 */ }
+      return (x: number, y: number) => mem.bytes[Math.floor(y * mem.scale) * mem.width + Math.floor(x * mem.scale)]! > 0
+    }
+    // 先往右两格，再往下两格（原来朝下 = 0）
+    const path = [{ x: 200, y: 200 }, { x: 400, y: 200 }, { x: 400, y: 400 }]
+    const turned = run(true, path), still = run(false, path)
+    expect([turned(330, 200), turned(400, 550)]).toEqual([true, true])
+    expect(turned(200, 330)).toBe(false) // 起步时脸朝右，正下方没看过
+    expect([still(330, 200), still(200, 330)]).toEqual([false, true])
   })
 })
 
@@ -107,10 +110,13 @@ describe('真实 store：移动转向一步撤销 & 绕路认门', () => {
     const p = mv.plan(id, [{ x: 650, y: 250 }], { tactical: true, snap: false })!
     expect(p.by?.id).toBe('d1')
     expect(p.doorsToOpen).toBe(2)
+    // 尺子写全程；账上只记真走到门前的那一段
+    expect(p.distance).toBeGreaterThan(20)
 
     await mv.moveTokens([{ id, points: [{ x: 650, y: 250 }] }], { tactical: true, snap: false })
     expect(Number(tok().x) + 50).toBeLessThan(300) // 停在第一扇门前
     expect(mv.stuck?.text).toContain('前面的门关着')
+    expect(mv.lastMove!.actors[0]!.cells).toBeLessThan(2)
 
     // 点第一扇门：门开后自动接着走到第二扇门前停下
     await mv.setDoor('d1', 1)
@@ -145,5 +151,21 @@ describe('真实 store：移动转向一步撤销 & 绕路认门', () => {
     const pSec = secret.mv.plan(secret.id, [{ x: 450, y: 250 }], { tactical: true, snap: false })!
     expect(pSec.by?.door ?? 0).toBe(0)
     expect(pSec.doorsToOpen ?? 0).toBe(0)
+  })
+
+  it('限知下没探到的门：和墙一样说，不亮门、不说要开门；探到以后马上认得', async () => {
+    const { bench, mv, id } = await setup([plainWall('w1a', [300, 0, 300, 200]), doorWall('d1', [300, 200, 300, 300], 0), plainWall('w1b', [300, 300, 300, 800])])
+    bench.map.setSight('limited')
+    let known = false
+    const gate = () => ({ at: () => () => known, prepare: async () => {}, sees: () => known })
+    bench.map.fogGate = gate() as never
+    const go = [{ id, points: [{ x: 450, y: 250 }] }]
+    expect(mv.plan(id, go[0]!.points, { tactical: true, snap: false })!.doorsToOpen ?? 0).toBe(0)
+    await mv.moveTokens(go, { tactical: true, snap: false })
+    expect(mv.stuck?.text).toContain('前方受阻')
+    expect(mv.stuck?.actions.some((a) => a.door)).toBe(false)
+    await bench.map.undoDraw()
+    known = true; bench.map.fogGate = gate() as never
+    expect(mv.plan(id, go[0]!.points, { tactical: true, snap: false })!.doorsToOpen).toBe(1)
   })
 })

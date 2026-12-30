@@ -155,7 +155,7 @@ export const useMapSightStore = defineStore('map-sight', () => {
   function walkOf(paths: ReadonlyArray<{ who: string; points: Array<{ x: number; y: number }> }>): Omit<WalkJob, 'memory'> | null {
     const f = facts.value
     if (!on.value || !f || !reach.value) return null
-    const walkers = paths.flatMap(({ who, points }): Walker[] => { const viewer = everyone.value.find((x) => x.id === who); return viewer && points.length ? [{ viewer, lamp: who.startsWith('party:') ? who : `token:${who}`, points }] : [] })
+    const walkers = paths.flatMap(({ who, points }): Walker[] => { const viewer = everyone.value.find((x) => x.id === who); const token = here.value.find((t) => t._id === who); return viewer && points.length ? [{ viewer, lamp: who.startsWith('party:') ? who : `token:${who}`, points, ...(token && token.locked !== true && tokenFlags(token).autoTurn !== false ? { turns: true } : {}) }] : [] })
     return walkers.length ? { facts: f, definitions: definitions.value, reach: reach.value, walkers } : null
   }
   const bounds = computed(() => (facts.value ? { width: facts.value.width, height: facts.value.height } : null))

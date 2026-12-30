@@ -348,18 +348,22 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     return { hard, toll: (a, b) => vaultCount(vaults, a, b) * each }
   }
   function searchOf(from: Pt, to: Pt, box: Box, mode: MoveOption | null, elevation: number, doorPass: 0 | 1 | 2 = 0): RouteSearch {
-    const now = [blockers.value, terrain.value, diagonals.value, map.gridOn, map.current?._id, map.local?.sight, map.fogNow]
+    const now = [blockers.value, terrain.value, diagonals.value, map.gridOn, map.current?._id, map.local?.sight, map.fogNow, map.fogGate]
     if (now.some((v, i) => v !== searches.for[i]) || searches.byKey.size > 200) searches = { for: now, byKey: new Map() }
     const f = sizeOfBox(box), key = [from.x, from.y, to.x, to.y, f.width, f.height, mode?.id, elevation, doorPass].join()
     let search = searches.byKey.get(key)
     if (!search) {
       const g = map.gridOn, frame = sceneRectOf(map.current as never), own = wallsFor(box, elevation)
-      const walls = doorPass === 0 ? own.hard : own.hard.filter((b) => !(b.door !== 0 && (doorPass === 2 ? b.ds === 0 || b.ds === 2 : b.ds === 0) && (!limited() || map.knownAt({ x: (b.seg[0] + b.seg[2]) / 2, y: (b.seg[1] + b.seg[3]) / 2 }))))
+      const walls = doorPass === 0 ? own.hard : own.hard.filter((b) => !(doorSeen(b) && (doorPass === 2 || b.ds === 0)))
       search = routeSearch({ from, to, grid: g, cell: Math.max(1, Math.min(f.width, f.height)), rule: diagonals.value, blockers: walls, ...(own.toll ? { toll: own.toll } : {}), width: frame.width, height: frame.height, multiplier: g ? multiplier(g, box, mode) : () => 1 })
       searches.byKey.set(key, search)
     }
     return search
   }
+  /** 是门，而且限知下探到过：没探到的门和墙一样说，不亮、不开。 */
+  const doorSeen = (b: Blocker): boolean => b.door !== 0 && (!limited() || map.knownAt({ x: (b.seg[0] + b.seg[2]) / 2, y: (b.seg[1] + b.seg[3]) / 2 }))
+  /** 挡住他的是什么。 */
+  const blockText = (b: Blocker): string => (doorSeen(b) ? (b.ds === 2 ? '前面的门锁着' : '前面的门关着') : limited() ? '前方受阻' : '被墙挡住了')
   /** 路线最后一小段不为零的方向（不吸 15 度）；一步没动 = null。 */
   function lastHeading(path: readonly Pt[]): number | null {
     for (let i = path.length - 1; i > 0; i--) {
@@ -394,8 +398,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
         }
         // 找不到开着的路：再试放行关着的门（pass 1）、锁着的门（pass 2）
         if (!pending) {
-          const hasDoors = hard.some((b) => b.door !== 0 && (!limited() || map.knownAt({ x: (b.seg[0] + b.seg[2]) / 2, y: (b.seg[1] + b.seg[3]) / 2 })))
-          if (hasDoors) {
+          if (hard.some(doorSeen)) {
             for (const pass of [1, 2] as const) {
               const via = searchOf({ x: start.x, y: start.y }, { x: to.x, y: to.y }, box, mode, elevation, pass).run(opts.deadline)
               if (via === undefined) { pending = true; break }
@@ -599,8 +602,10 @@ export const useMapMovementStore = defineStore('map-movement', () => {
 
   function actorOf(p: Plan): MoveActorResult {
     const end = p.path.at(-1)!, elevation = Number(p.token.elevation ?? 0), after = elevation + (end.up ?? 0)
+    // 停在门前的：尺子上写的是全程，账上只记真走到的这一段
+    const cost = p.previewPath ? measure(p.path, p.box, p.mode, elevation).cost : p.cost
     return {
-      subject: p.subject, from: spotAt({ x: p.path[0]!.x, y: p.path[0]!.y }, elevation), to: spotAt({ x: end.x, y: end.y }, after), path: p.path.map((w) => ({ x: w.x, y: w.y })), cells: p.cost?.cells ?? 0, cost: p.cost?.cost ?? 0, difficultExtra: p.cost?.extra ?? 0,
+      subject: p.subject, from: spotAt({ x: p.path[0]!.x, y: p.path[0]!.y }, elevation), to: spotAt({ x: end.x, y: end.y }, after), path: p.path.map((w) => ({ x: w.x, y: w.y })), cells: cost?.cells ?? 0, cost: cost?.cost ?? 0, difficultExtra: cost?.extra ?? 0,
       ...(p.mode ? { mode: p.mode.id } : {}), ...(p.by ? { blocked: blockedOf(p.by) } : {}),
     }
   }
@@ -622,10 +627,10 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const first = blocked[0]
     if (!first?.by) return null
     const who = blocked.length > 1 ? `${blocked.length} 枚棋子` : tokens.nameOf(first.token), b = first.by
-    const what = b.door ? (b.ds === 2 ? '前面的门锁着' : '前面的门关着') : limited() ? '前方受阻' : '被墙挡住了'
+    const what = blockText(b)
     const again = (): Promise<MoveResult | null> => commitPlans(blocked.flatMap((p) => plan((p.subject as { tokenId: string }).tokenId, [p.want], { tactical: true, snap: false }) ?? []), 'move')
     const actions: Exit[] = [{ label: blocked.length > 1 ? `${blocked.length} 枚一起直接过去` : '直接过去', ghosts: ghostsOf(blocked), run: () => void teleport(blocked.map((p) => ({ id: (p.subject as { tokenId: string }).tokenId, at: p.want }))) }]
-    for (const [i, p] of blocked.entries()) if (p.by?.door && blocked.findIndex((x) => x.by?.id === p.by!.id) === i) actions.push(doorExit(p.by, again))
+    for (const [i, p] of blocked.entries()) if (p.by && doorSeen(p.by) && blocked.findIndex((x) => x.by?.id === p.by!.id) === i) actions.push(doorExit(p.by, again))
     return { text: `${who}：${what}`, actions }
   }
   /** 一批一起落定：一次写入、一步撤销；交出账目；有人被挡住给出路。 */
@@ -687,7 +692,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const from = marker.point, want = centreOfDrop(points.at(-1)!, ONE, opts.snap), mode = teamMode(who)
     if (!opts.tactical) return { from, path: [from, want], want, mode, cost: null, distance: null, units: '', band: null, by: null }
     const ground = markerGround(), r = walk(from, [...points.slice(0, -1), want], ONE, mode, opts, ground)
-    return { from, path: r.path, want, mode, ...measure(r.path, ONE, mode, ground), by: r.by, ...(r.pending ? { pending: true } : {}) }
+    return { from, path: r.path, want, mode, ...measure(r.previewPath ?? r.path, ONE, mode, ground), by: r.by, ...(r.pending ? { pending: true } : {}), ...(r.previewPath ? { previewPath: r.previewPath, previewTail: r.previewTail, doorsToOpen: r.doorsToOpen } : {}) }
   }
   /** 收拢的队伍标记没有自己的高度：站在这一层地面上。 */
   const markerGround = (): number => groundOf(map.current, levelId())
@@ -696,7 +701,7 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     if (!p) return
     const end = p.path.at(-1)!, b = p.by
     unstick()
-    const stopped = b ? { text: `队伍：${b.door ? (b.ds === 2 ? '前面的门锁着' : '前面的门关着') : limited() ? '前方受阻' : '被墙挡住了'}`, actions: [{ label: '直接过去', ghosts: [ghostOf(p, ONE, '队伍', tokens.stateOfTeam(who).folded.slice(0, 1).map((s) => tokens.lookOf(s.token)))], run: () => void moveTeam(who, [p.want], { tactical: false, snap: opts.snap }) }, ...(b.door ? [doorExit(b, () => moveTeam(who, [p.want], { tactical: true, snap: false }).then(() => lastMove.value))] : [])] } : null
+    const stopped = b ? { text: `队伍：${blockText(b)}`, actions: [{ label: '直接过去', ghosts: [ghostOf(p, ONE, '队伍', tokens.stateOfTeam(who).folded.slice(0, 1).map((s) => tokens.lookOf(s.token)))], run: () => void moveTeam(who, [p.want], { tactical: false, snap: opts.snap }) }, ...(doorSeen(b) ? [doorExit(b, () => moveTeam(who, [p.want], { tactical: true, snap: false }).then(() => lastMove.value))] : [])] } : null
     const show = (): void => { if (stopped) stick(stopped.text, stopped.actions) }
     if (Math.hypot(end.x - p.from.x, end.y - p.from.y) <= 0.5) { show(); return }
     const mark = map.undoMark()
@@ -705,7 +710,8 @@ export const useMapMovementStore = defineStore('map-movement', () => {
     const step = map.undoMark()
     if (!step || step === mark) return // 没写成，原因已经提示过
     const subject: MoveSubject = { kind: 'party-marker', who, memberIds: tokens.stateOfTeam(who).folded.flatMap((s) => tokenFlags(s.token).personId ?? []) }
-    const result: MoveResult = { id: ++serial, intent: opts.tactical ? 'move' : 'place', actors: [{ subject, from: spotAt(p.from, markerGround()), to: spotAt(end, markerGround()), path: [...p.path], cells: p.cost?.cells ?? 0, cost: p.cost?.cost ?? 0, difficultExtra: p.cost?.extra ?? 0, ...(p.mode ? { mode: p.mode.id } : {}), ...(b ? { blocked: blockedOf(b) } : {}) }] }
+    const cost = p.previewPath ? measure(p.path, ONE, p.mode, markerGround()).cost : p.cost // 停在门前：只记真走到的
+    const result: MoveResult = { id: ++serial, intent: opts.tactical ? 'move' : 'place', actors: [{ subject, from: spotAt(p.from, markerGround()), to: spotAt(end, markerGround()), path: [...p.path], cells: cost?.cells ?? 0, cost: cost?.cost ?? 0, difficultExtra: cost?.extra ?? 0, ...(p.mode ? { mode: p.mode.id } : {}), ...(b ? { blocked: blockedOf(b) } : {}) }] }
     moveOfStep.set(step, result)
     lastMove.value = result
     notify({ kind: 'move', move: result })
