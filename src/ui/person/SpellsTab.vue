@@ -11,6 +11,11 @@ import Icon from '../kit/Icon.vue'
 import { openFields, openNewOwn, openPick } from './edit-open'
 import { named } from './view'
 import SpellSlotPips from './SpellSlotPips.vue'
+import NumIn from './table/NumIn.vue'
+import { useSpellSetup } from './use-spell-setup'
+import { spellLimitEdits } from './spell-slot-actions'
+import type { SpellSetupSlot } from '../../stores/person-reads'
+import type { SpellLimit } from '../../rules/kernel/frame/spell-limits'
 import type { SpellSlot } from '../../rules/kernel/frame/shell-rows'
 import type { Displayed } from '../../rules/kernel/shown'
 import DocTable from './table/DocTable.vue'
@@ -29,14 +34,31 @@ function preparationOwner(formula: unknown, index: number): string | null {
   const list = ((person.sheet?.items ?? []) as any[]).filter((i) => (i.type === 'class' || i.type === 'subclass') && i.system?.spellcasting?.progression !== 'none' && String(i.system?.spellcasting?.preparation?.formula ?? '') === String(formula ?? ''))
   return list.length ? String(list[Math.min(index, list.length - 1)].id) : null
 }
+interface LimitView extends SpellLimit { key: 'cantrips' | 'known'; label: string; itemId: string }
+const { setup: spellSetup } = useSpellSetup()
 const casting = computed(() => ((person.sheet?.view?.parts?.spells?.spellcasting ?? []) as any[]).map((c, i) => {
   const max = Number(c.preparation?.max ?? 0); const value = Number(c.preparation?.value ?? 0)
+  const cls = spellSetup.value?.classes[i] ?? null
+  const limits: LimitView[] = []
+  if (cls?.cantrips) limits.push({ ...cls.cantrips, key: 'cantrips', label: '戏法', itemId: cls.itemId })
+  if (cls?.known) limits.push({ ...cls.known, key: 'known', label: '已会法术', itemId: cls.itemId })
   return {
     label: String(c.label ?? ''), ability: String(c.ability?.ability ?? ''), abilityName: named(person.glossary, 'abilities', c.ability?.ability ?? ''), mod: Number(c.ability?.mod ?? 0),
     attack: Number(c.attack ?? 0), save: c.save, primary: !!c.primary, prepared: max ? `${value} / ${max}` : '', over: max > 0 ? Math.max(0, value - max) : 0,
-    owner: preparationOwner(c.preparation?.formula, i),
+    owner: preparationOwner(c.preparation?.formula, i), limits,
   }
 }))
+const setupSlots = computed(() => new Map((spellSetup.value?.slots ?? []).map((s) => [s.key, s])))
+const setupSlotOf = (key: string | null | undefined): Displayed<SpellSetupSlot> | null => (key ? setupSlots.value.get(key) ?? null : null)
+async function setLimit(c: { label: string }, l: LimitView, next: number): Promise<void> {
+  if (ro.value) return
+  const edits = spellLimitEdits(l.itemId, l.key, l.manual, l.default, next)
+  if (edits?.length) await person.edit(`改${c.label}${l.label}上限为 ${next}`, edits)
+}
+async function resetLimit(c: { label: string }, l: LimitView): Promise<void> {
+  if (ro.value || l.manual === null) return
+  await person.edit(`${c.label}${l.label}用回默认`, [{ kind: 'item', itemId: l.itemId, path: `flags.tavern-trpg.spellLimits.${l.key}`, value: null }])
+}
 /** 点「已准备 x / y」：打开「准备法术」悬浮窗（准备 / 设置两个页签）。 */
 const editPrepared = (c: { label: string; owner: string | null }): void => { if (c.owner) openPrepare(c.owner, c.label) }
 /** 多个施法职业：卡片默认收成一行，点标题展开（只在这次打开时记着）。 */
@@ -94,6 +116,17 @@ function onUseRow(row: DocRow, activityId?: string): void {
           <span><small>法术攻击</small>{{ signed(c.attack) }}</span>
           <span><small>豁免 DC</small>{{ c.save }}</span>
           <button v-if="c.prepared" class="ps-casting-prep" type="button" :disabled="ro || !c.owner" :data-over="c.over || undefined" title="点开：准备法术、改每天最多能准备几个" data-testid="ps-casting-prepared" @click="editPrepared(c)"><small>已准备</small>{{ c.prepared }}<em v-if="c.over">超出 {{ c.over }}</em></button>
+          <div v-if="c.limits.length" class="ps-casting-limits" data-testid="ps-casting-limits">
+            <div v-for="l in c.limits" :key="l.key" class="ps-casting-limit" :data-over="l.over || undefined" :data-kind="l.key" :data-testid="`ps-limit-${l.key}`">
+              <small>{{ l.label }}</small>
+              <span class="ps-limit-num">
+                <b data-testid="ps-limit-count">{{ l.count }}</b><span aria-hidden="true"> / </span>
+                <span class="ps-limit-max" title="点数字改上限"><NumIn :value="l.max" strict resettable :label="`${c.label}${l.label}上限`" :disabled="ro" @set="(v: number) => setLimit(c, l, v)" @reset="resetLimit(c, l)" /></span>
+              </span>
+              <em v-if="l.over" class="ps-limit-over" data-testid="ps-limit-over">超 {{ l.over }} 个</em>
+              <button v-if="l.manual !== null" class="ps-limit-default" type="button" :disabled="ro" :aria-label="`${c.label}${l.label}用回默认`" :data-testid="`ps-limit-reset-${l.key}`" @click="resetLimit(c, l)">默认 {{ l.default ?? '—' }}<Icon name="arrow-counter-clockwise" :size="12" /></button>
+            </div>
+          </div>
         </template>
       </div>
     </div>
@@ -112,7 +145,7 @@ function onUseRow(row: DocRow, activityId?: string): void {
     </div>
     <DocTable domain="spell" tab="spell" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" creatable create-label="新建法术" :addable="(g) => spellLevel(g) !== null" :can-use="canUseDocRow" testid="ps-spell" @add="addIn" @section="t.section" @quick-roll="onQuickRoll" @use="onUseRow">
       <template #group="{ group }">
-        <SpellSlotPips v-if="group.slot && slots.has(group.slot)" :pool="slots.get(group.slot)!" />
+        <SpellSlotPips v-if="group.slot && slots.has(group.slot)" :pool="slots.get(group.slot)!" :setup="setupSlotOf(group.slot)" />
         <button v-if="group.usesSlots" class="trpg-icon-btn" type="button" :aria-label="`改${group.label}法术位`" :disabled="ro" @click="editSlots(group)"><Icon name="gear" :size="13" /></button>
       </template>
     </DocTable>

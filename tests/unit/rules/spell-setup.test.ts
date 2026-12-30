@@ -70,3 +70,57 @@ describe('计数与输入', () => {
     expect(manualCount(null)).toBeNull()
   })
 })
+
+import { slotAutoEdits, slotMaxEdits, slotResetEdits, slotToggleEdits, slotValueEdits, spellLimitEdits, type SlotView } from '../../../src/ui/person/spell-slot-actions'
+
+const slot = (o: Partial<SlotView> = {}): SlotView => ({ key: 'spell4', label: '4 环', level: 4, pact: false, max: 1, value: 1, defaultMax: 0, override: 1, ...o })
+
+describe('写入计划（SheetEdit）：上限和剩余同一次 edit，切自动只清 1～9 环', () => {
+  it('改上限同时写 override 和 value；填和默认一样写 null；剩余只写 value', () => {
+    expect(slotMaxEdits(slot(), '2')).toEqual([
+      { kind: 'set', path: 'system.spells.spell4.override', value: 2 },
+      { kind: 'set', path: 'system.spells.spell4.value', value: 2 },
+    ])
+    expect(slotMaxEdits(slot({ key: 'spell2', label: '2 环', level: 2, max: 4, value: 3, defaultMax: 2, override: 4 }), '2')).toEqual([
+      { kind: 'set', path: 'system.spells.spell2.override', value: null },
+      { kind: 'set', path: 'system.spells.spell2.value', value: 1 },
+    ])
+    expect(slotMaxEdits(slot({ max: 4, value: 2, defaultMax: 4, override: null }), '4')).toBeNull()
+    expect(slotMaxEdits(slot(), '-1')).toBeNull()
+    expect(slotValueEdits(slot({ max: 4, value: 2 }), '3')).toEqual([{ kind: 'set', path: 'system.spells.spell4.value', value: 3 }])
+    expect(slotValueEdits(slot({ max: 4, value: 2 }), '9')).toEqual([{ kind: 'set', path: 'system.spells.spell4.value', value: 4 }])
+  })
+  it('勾上 / 去掉勾 / 用回默认各自写的字段', () => {
+    expect(slotToggleEdits(slot({ max: 0, value: 0, override: null }), true)).toEqual([
+      { kind: 'set', path: 'system.spells.spell4.override', value: 1 },
+      { kind: 'set', path: 'system.spells.spell4.value', value: 1 },
+    ])
+    expect(slotToggleEdits(slot({ max: 4, value: 2, defaultMax: 4, override: null }), false)).toEqual([
+      { kind: 'set', path: 'system.spells.spell4.override', value: 0 },
+      { kind: 'set', path: 'system.spells.spell4.value', value: 0 },
+    ])
+    expect(slotResetEdits(slot({ key: 'spell2', label: '2 环', level: 2, max: 4, value: 3, defaultMax: 2, override: 4 }))).toEqual([
+      { kind: 'set', path: 'system.spells.spell2.override', value: null },
+      { kind: 'set', path: 'system.spells.spell2.value', value: 1 },
+    ])
+  })
+  it('切回自动：1～9 环手动值一次全清 null，契约魔法不参与', () => {
+    const edits = slotAutoEdits([
+      slot({ key: 'spell1', label: '1 环', level: 1, max: 0, value: 0, defaultMax: 4, override: 0 }),
+      slot({ key: 'spell2', label: '2 环', level: 2, max: 4, value: 3, defaultMax: 2, override: 4 }),
+      slot({ key: 'pact', label: '契约魔法', level: 2, pact: true, max: 2, value: 1, defaultMax: 2, override: 2 }),
+    ])
+    expect(edits).toEqual([
+      { kind: 'set', path: 'system.spells.spell1.override', value: null },
+      { kind: 'set', path: 'system.spells.spell1.value', value: 4 },
+      { kind: 'set', path: 'system.spells.spell2.override', value: null },
+      { kind: 'set', path: 'system.spells.spell2.value', value: 1 },
+    ])
+  })
+  it('戏法 / 已会上限写职业标记；和默认一样写 null；非法退回', () => {
+    expect(spellLimitEdits('cls', 'known', 6, 4, 5)).toEqual([{ kind: 'item', itemId: 'cls', path: 'flags.tavern-trpg.spellLimits.known', value: 5 }])
+    expect(spellLimitEdits('cls', 'known', 5, 4, 4)).toEqual([{ kind: 'item', itemId: 'cls', path: 'flags.tavern-trpg.spellLimits.known', value: null }])
+    expect(spellLimitEdits('cls', 'cantrips', 5, 4, -1)).toBeNull()
+    expect(spellLimitEdits('cls', 'cantrips', 5, 4, '')).toBeNull()
+  })
+})
