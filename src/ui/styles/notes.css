@@ -407,7 +407,11 @@
 .mln-foot .trpg-btn { flex: 1 1 auto; justify-content: center; font-size: var(--fs-xs); white-space: nowrap; }
 
 /* ───── 地图右栏空选态本图/本层说明 MapIntroNotes（§4.3） ───── */
-.min-box { display: grid; gap: 8px; padding: 6px 0; border-bottom: var(--border) solid var(--line); }
+.min-summary { display: flex; align-items: center; gap: 6px; min-height: 36px; }
+.min-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.min-links { min-width: 0; max-height: min(360px, 45vh); overflow: auto; }
+.min-notes { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.min-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 6px 0; border-bottom: var(--border) solid var(--line); }
 .min-sec { display: grid; gap: 4px; }
 .min-sec__label { display: flex; align-items: center; gap: 4px; padding: 0 2px; font-size: var(--fs-xs); color: var(--text2); font-weight: var(--fw-medium); }
 .min-sec__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -140,13 +140,6 @@ const adapters = computed(() => noteSubjects.list())
 const subjectEnv = computed<SubjectEnv>(() => {
   const cur = placements.value
   const layerScene = cur.layerScene
-  const limited = !ui.full.value
-  const visibleTokensOf = (sceneId: string) => {
-    const sc = map.scenes.find((s) => s._id === sceneId) as { tokens?: Array<Record<string, unknown> & { _id: string }> } | undefined
-    const list = sc?.tokens ?? []
-    if (!limited) return list
-    return list.filter((t) => map.thingState({ scene: sceneId, field: 'tokens', id: t._id }).state === 'ok')
-  }
   const actorUnitsOf = (actorId: string): Unit[] => map.heldRowsOf({ kind: 'actor', actor: actorId }).flatMap((r): Unit[] => expandUnits(map, cur.books, r.note, r.page))
   return {
     scenes: map.scenes as never,
@@ -158,7 +151,7 @@ const subjectEnv = computed<SubjectEnv>(() => {
     sceneOf: (layer) => layerScene.get(layer) ?? null,
     thingName: (h) => cur.describe(h) ?? '',
     roster: roster.rows.map((r) => ({ id: r.id, name: r.name, category: r.category })),
-    visibleTokensOf,
+    projections: cur.projections,
     actorUnitsOf,
   }
 })

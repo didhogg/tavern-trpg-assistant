@@ -60,7 +60,7 @@ describe('装得起来', () => {
   it('右栏：选没选东西，队伍都是完整的一张（以前记过收着的也一样）；没选时有整图说明就显示说明块，没有就不出现', async () => {
     const at = async (more?: () => void): Promise<string> => await mount(MapRightPanel, { mode: 'base' }, () => { seed(); useMapStore().open('S1'); more?.() }), noted = (): void => { const c = useCampaignStore(), w = c.workspace as unknown as { data: { map: object } }; c.workspace = { ...w, data: { ...w.data, map: { ...w.data.map, noteLinks: [{ holder: { kind: 'scene', scene: 'S1' }, note: 'N1' }] } } } as never }
     const none = await at(); expect(none).toContain('map-party-place'); expect(none).not.toContain('map-intro-notes')
-    const intro = await at(noted); expect(intro).toContain('map-intro-notes'); expect(intro).toContain('仆人宿舍')
+    const intro = await at(noted); expect(intro).toContain('map-intro-notes'); expect(intro).toContain('仆人宿舍'); expect(intro).toContain('本图笔记与关联'); expect(intro).toContain('tab-related'); expect(intro).toContain('notes-add')
     const picked = (): void => { noted(); useMapStore().select('place', 'spots/p1') }, one = await at(picked); expect(one).toContain('队伍（0人）'); expect(one).toContain('map-party-place'); expect(one).toContain('object-back'); expect(one).toContain('object-close'); expect(one).not.toContain('map-intro-notes')
     expect(await at(() => { picked(); useMapStore().ui!.detailTab.party = 'shut' })).toContain('map-party-place')
   }, 60_000)

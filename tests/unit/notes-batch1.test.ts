@@ -113,7 +113,7 @@ describe('顶级笔记页纯视图计算', () => {
         { id: 'p1', name: '爱丽丝', category: 'party' },
         { id: 'npc1', name: '铁匠', category: 'npc' },
       ],
-      visibleTokensOf: (sid) => (sid === 's2' ? [tokSync] : []),
+      projections: [{ scene: 's2', tokenId: 'tk1', personId: 'p1', personName: '爱丽丝', notes: [{ note: 'n3', page: null }] }],
       actorUnitsOf: (aid) => (aid === 'p1' ? [{ note: 'n3', page: null }] : aid === 'e1' ? [{ note: 'n2', page: null }] : []),
     }
     const maps = buildMapGroups(env)

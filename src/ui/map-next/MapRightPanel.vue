@@ -30,6 +30,6 @@ const what = computed(() => map.paneOf(map.selected))
     <BatchPage v-else-if="map.multi.length >= 2" />
     <TokenBench v-else-if="tokens.members.length >= 2" pane />
     <AnyPane v-else-if="what" :key="`${what.kind}:${what.id}`" :kind="what.kind" :id="what.id" :pin="what.pin" />
-    <template v-else><MapIntroNotes :sheet="sheet" /><NearbyPanel :mode="mode" /></template>
+    <template v-else><MapIntroNotes v-if="map.current" :key="map.current._id" :sheet="sheet" /><NearbyPanel :mode="mode" /></template>
   </div>
 </template>

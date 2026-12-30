@@ -23,7 +23,7 @@ import { openDraft, openNote, opened } from './open'
 import { goToObject, goToPlace } from './open-target'
 import { holderOf, useNoteOps } from './note-ops'
 import { usePutNotes } from './pick-notes'
-import { booksOf, collectVisiblePlacements } from './use-places'
+import { booksOf, collectVisiblePlacements, watchPendingPlaces } from './use-places'
 import { useNotesUi } from './use-notes'
 
 type LibRow = NoteTreeRow & TreeRow
@@ -89,6 +89,7 @@ const localPlacements = computed(() => collectVisiblePlacements(ui, {
   rosterName: rosterName.value,
   books: rawBooks.value,
 }))
+watchPendingPlaces(map, localPlacements)
 function entriesFromUnits(h: HolderRef, units: readonly Unit[], placeName: string, extra: Partial<LocalEntry> = {}): LocalEntry[] {
   const out: LocalEntry[] = []
   for (const u of units) {

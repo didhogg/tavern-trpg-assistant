@@ -89,6 +89,7 @@ export function holderStateOf(
       if (own) return own.hidden ? 'hidden' : 'ok'
       const hit = map.featureAnywhere(key)
       if (hit) return !ui.full.value && hit.feature.gm ? 'hidden' : 'ok'
+      if (ui.full.value && map.featureLabel(key) !== null) return 'ok'
       const sc = layerScene.get(h.layer) ?? sourceLayerScene(map.mapSources, h.layer)
       if (!layerScene.has(h.layer) && sc === null) return 'gone'
       if (sourceLayerScene(map.mapSources, h.layer) !== null && !lostSet.has(key)) return 'wait'
@@ -110,6 +111,7 @@ export function holderLabelOf(
 ): string | null {
   if (state === 'hidden' || state === 'gone') return null
   if (state === 'wait') {
+    if (!ui.full.value) return null
     if (h.kind === 'feature') return brokenSet.has(`${h.layer}/${h.feature}`) ? '没读出来的地点' : '正在读…'
     return '正在读…'
   }
@@ -120,8 +122,6 @@ export function holderLabelOf(
       if (x.kind === 'feature') {
         const own = ui.map.originPlace(x)
         if (own && !own.hidden) return own.name || '没有名字的地点'
-        const hit = ui.map.featureAnywhere(`${x.layer}/${x.feature}`)
-        if (!hit) return ''
         return ui.map.featureLabel(`${x.layer}/${x.feature}`) || '没有名字的地点'
       }
       if (x.kind === 'embedded') return ui.map.thingState(x).name || '没有名字'
@@ -342,19 +342,7 @@ export function watchAreas(map: ReturnType<typeof useNotesUi>['map'], byScene: {
   watch(wanted, (now, old) => { for (const w of now) if (!old?.some((o) => o.s === w.s && o.keys === w.keys && o.regions === w.regions)) void map.askAreas(w.s, w.keys) }, { immediate: true })
 }
 
-export function useNotePlaces() {
-  const ui = useNotesUi(), map = ui.map, roster = useRosterStore(), catName = useCategoryNames()
-  const books = computed(() => booksOf(map.rawJournal))
-  const layerScene = computed(() => new Map(map.allLayers.map((l) => [l.id, l.scene])))
-  const sceneOf = (layer: string): string | null => layerScene.value.get(layer) ?? sourceLayerScene(map.mapSources, layer)
-  const rosterName = computed(() => new Map(roster.rows.map((r) => [r.id, r.name])))
-
-  const placements = computed(() => collectVisiblePlacements(ui, { rosterName: rosterName.value, books: books.value, layerScene: layerScene.value }))
-  const attached = computed(() => placements.value.attached)
-  const held = computed((): PlaceInput['held'] => placements.value.held.map(({ holder, notes }) => ({ holder, notes })))
-  const pins = computed((): PlaceInput['pins'] => placements.value.pins.map((p) => ({ scene: p.scene, pin: p.pin, note: p.note, page: p.page })))
-  const placed = computed(() => placements.value.placed)
-
+export function watchPendingPlaces(map: Ui['map'], placements: { value: VisiblePlacements }): void {
   // 还没读出来的地点：按编号去取。一个只问一次
   function ask(key: string): void {
     asked.add(key)
@@ -363,12 +351,26 @@ export function useNotePlaces() {
   // 那份文件又打得开了：没读出来的重读一次
   watch(() => map.sourceErrors, (now) => { const again = [...broken.value].filter((k) => !now.has(parseSourceLayerId(k.slice(0, k.indexOf('/')))?.source ?? '')); if (again.length) { broken.value = new Set([...broken.value].filter((k) => !again.includes(k))); again.forEach(ask) } })
   watchEffect(() => {
-    for (const a of attached.value) if (a.state === 'wait' && a.holder.kind === 'feature') {
+    for (const a of placements.value.attached) if (a.state === 'wait' && a.holder.kind === 'feature') {
       const key = `${a.holder.layer}/${a.holder.feature}`
       if (asked.has(key)) continue
       ask(key)
     }
   })
+}
+
+export function useNotePlaces() {
+  const ui = useNotesUi(), map = ui.map, roster = useRosterStore(), catName = useCategoryNames()
+  const books = computed(() => booksOf(map.rawJournal))
+  const layerScene = computed(() => new Map(map.allLayers.map((l) => [l.id, l.scene])))
+  const sceneOf = (layer: string): string | null => layerScene.value.get(layer) ?? sourceLayerScene(map.mapSources, layer)
+  const rosterName = computed(() => new Map(roster.rows.map((r) => [r.id, r.name])))
+
+  const placements = computed(() => collectVisiblePlacements(ui, { rosterName: rosterName.value, books: books.value, layerScene: layerScene.value }))
+  watchPendingPlaces(map, placements)
+  const held = computed((): PlaceInput['held'] => placements.value.held.map(({ holder, notes }) => ({ holder, notes })))
+  const pins = computed((): PlaceInput['pins'] => placements.value.pins.map((p) => ({ scene: p.scene, pin: p.pin, note: p.note, page: p.page })))
+  const placed = computed(() => placements.value.placed)
 
   const layerRank = computed(() => new Map(map.allLayers.map((l, i) => [l.id, i])))
   const originOf = (key: string) => { const i = key.lastIndexOf('/'); return i > 0 ? map.originPlace({ kind: 'feature', layer: key.slice(0, i), feature: key.slice(i + 1) }) : null }

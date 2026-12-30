@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 地图右栏空选态直出本图 / 本层说明（§4.3）：队伍卡与附近区之间；0 篇时整块隐藏（0px）。
+// 地图右栏空选态直出本图 / 本层说明（§4.3）：队伍卡与附近区之间；笔记和关联均空时整块隐藏（0px）。
 //   全知桌面：多层图且本层有说明 → 优先展开本层第 1 篇、整图折成 1 行；否则展开整图第 1 篇；第 2 篇起折叠。
 //   限知：全部默认折叠。手机底部面板（sheet === true）：全部默认折叠，点标题弹窗阅读，点箭头才原地展开。
 //   展开态限高 220px + 底边渐隐 + [展开全文] / [弹窗阅读 ↗]；保留 MAP_PANE 上下文供正文 @ 药丸拖上图。
@@ -7,6 +7,10 @@ import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { foldKey, paneNotes, type NoteFolds, type PaneNote } from '../../core/map/note-pane'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
+import HeldEnd from './object/HeldEnd.vue'
+import HeldPane from './object/HeldPane.vue'
+import TabRow from './object/TabRow.vue'
+import { useHeld, type HeldPage } from './object/use-held'
 import NoteRead from './notes/NoteRead.vue'
 import { openNote } from './notes/open'
 import { MAP_PANE, placeSource, refOfPill } from './token/place-source'
@@ -24,7 +28,16 @@ const levelHolder = computed(() => (scene.value && isMulti.value ? { kind: 'embe
 
 const sceneNotes = computed(() => (sceneHolder.value ? paneNotes(map.heldRowsOf(sceneHolder.value), map.noteById, map.visibleById).filter((n) => !n.gone) : []))
 const levelNotes = computed(() => (levelHolder.value ? paneNotes(map.heldRowsOf(levelHolder.value), map.noteById, map.visibleById).filter((n) => !n.gone) : []))
-const hasAny = computed(() => sceneNotes.value.length > 0 || levelNotes.value.length > 0)
+// 添加目标始终为整图。本层说明只参与显示与计数。
+const held = useHeld(() => ({ kind: 'scene', scene: scene.value?._id ?? '' }), () => scene.value?.name || '本图')
+const noteCount = computed(() => sceneNotes.value.length + levelNotes.value.length)
+const linkCount = held.links.count
+const tabs = computed(() => [
+  { id: 'notes' as const, label: '笔记', count: noteCount.value },
+  { id: 'related' as const, label: '关联', count: linkCount.value },
+])
+const tab = ref<HeldPage>('notes')
+const expanded = ref(false)
 
 // 记在本机（沿用 trpg:np-open），按 scene / level 分键独立记忆
 const readFolds = (): NoteFolds => { try { return JSON.parse(localStorage.getItem('trpg:np-open') ?? 'null') as NoteFolds ?? {} } catch { return {} } }
@@ -106,32 +119,48 @@ const sections = computed(() => {
 </script>
 
 <template>
-  <section v-if="hasAny" class="min-box" data-testid="map-intro-notes" @pointerdown="pillDown" @pointerover="pillOver" @dragstart="(e) => { if (pillSource(e)) e.preventDefault() }">
-    <div v-for="sec in sections" :key="sec.id" class="min-sec" :data-testid="`map-intro-${sec.id}`">
-      <div class="min-sec__label">
-        <Icon :name="sec.icon" :size="12" />
-        <span class="min-sec__t">{{ sec.label }}</span>
-        <span class="min-sec__n">({{ sec.notes.length }})</span>
+  <section v-if="noteCount || linkCount" class="min-box" data-testid="map-intro-notes">
+    <button v-if="sheet" type="button" class="min-summary" :aria-expanded="expanded" data-testid="map-intro-toggle" @click="expanded = !expanded">
+      <Icon :name="expanded ? 'caret-down' : 'caret-right'" :size="14" />
+      本图 · 笔记 {{ noteCount }} · 关联 {{ linkCount }}
+    </button>
+    <strong v-else class="min-title">{{ held.title.value }}</strong>
+    <template v-if="!sheet || expanded">
+      <TabRow v-model="tab" :tabs="tabs" label="本图笔记与关联">
+        <template #end><HeldEnd :held="held" :page="tab" /></template>
+      </TabRow>
+      <div v-if="tab === 'related'" class="min-links">
+        <HeldPane :held="held" page="related" />
       </div>
-      <article v-for="row in sec.notes" :key="row.k" class="min-card" :class="{ 'is-open': row.open }" :data-testid="`map-intro-note-${row.note.unit.note}`">
-        <header class="min-card__h">
-          <button class="min-card__tog" type="button" :aria-expanded="row.open" :aria-label="row.open ? `收起「${row.note.name}」` : `展开「${row.note.name}」`" :data-testid="`map-intro-tog-${row.note.unit.note}`" @click="flip(row.k, row.def)">
-            <Icon :name="row.open ? 'caret-down' : 'caret-right'" :size="12" />
-          </button>
-          <Icon :name="row.note.secret ? 'lock' : 'file-text'" :size="14" class="min-card__ic" />
-          <button class="min-card__name" type="button" @click="sheet ? popRead(row.note) : flip(row.k, row.def)">{{ row.note.name }}</button>
-          <button class="min-card__pop" type="button" title="弹窗阅读" aria-label="弹窗阅读" @click="popRead(row.note)"><Icon name="corners-out" :size="12" /></button>
-        </header>
-        <div v-if="row.open" class="min-card__bodywrap">
-          <div :ref="setBodyEl(row.k)" class="min-card__body" :class="{ 'is-clipped': !expandedFull.has(row.k) && overflows.has(row.k), 'is-full': expandedFull.has(row.k) }">
-            <NoteRead :note="row.note.unit.note" :page="row.note.page" :on="{ holder: row.holder, name: row.holderName }" />
+      <div v-else role="tabpanel" class="min-notes" @pointerdown="pillDown" @pointerover="pillOver" @dragstart="(e) => { if (pillSource(e)) e.preventDefault() }">
+        <span v-if="!noteCount">本图还没有笔记</span>
+        <div v-for="sec in sections" :key="sec.id" class="min-sec" :data-testid="`map-intro-${sec.id}`">
+          <div class="min-sec__label">
+            <Icon :name="sec.icon" :size="12" />
+            <span class="min-sec__t">{{ sec.label }}</span>
+            <span class="min-sec__n">({{ sec.notes.length }})</span>
           </div>
-          <div v-if="overflows.has(row.k)" class="min-card__foot">
-            <button class="min-card__act" type="button" :data-testid="`map-intro-expand-${row.note.unit.note}`" @click="toggleFull(row.k)">{{ expandedFull.has(row.k) ? '收起长文' : '展开全文' }}</button>
-            <button class="min-card__act" type="button" @click="popRead(row.note)">弹窗阅读 ↗</button>
-          </div>
+          <article v-for="row in sec.notes" :key="row.k" class="min-card" :class="{ 'is-open': row.open }" :data-testid="`map-intro-note-${row.note.unit.note}`">
+            <header class="min-card__h">
+              <button class="min-card__tog" type="button" :aria-expanded="row.open" :aria-label="row.open ? `收起「${row.note.name}」` : `展开「${row.note.name}」`" :data-testid="`map-intro-tog-${row.note.unit.note}`" @click="flip(row.k, row.def)">
+                <Icon :name="row.open ? 'caret-down' : 'caret-right'" :size="12" />
+              </button>
+              <Icon :name="row.note.secret ? 'lock' : 'file-text'" :size="14" class="min-card__ic" />
+              <button class="min-card__name" type="button" @click="sheet ? popRead(row.note) : flip(row.k, row.def)">{{ row.note.name }}</button>
+              <button class="min-card__pop" type="button" title="弹窗阅读" aria-label="弹窗阅读" @click="popRead(row.note)"><Icon name="corners-out" :size="12" /></button>
+            </header>
+            <div v-if="row.open" class="min-card__bodywrap">
+              <div :ref="setBodyEl(row.k)" class="min-card__body" :class="{ 'is-clipped': !expandedFull.has(row.k) && overflows.has(row.k), 'is-full': expandedFull.has(row.k) }">
+                <NoteRead :note="row.note.unit.note" :page="row.note.page" :on="{ holder: row.holder, name: row.holderName }" />
+              </div>
+              <div v-if="overflows.has(row.k)" class="min-card__foot">
+                <button class="min-card__act" type="button" :data-testid="`map-intro-expand-${row.note.unit.note}`" @click="toggleFull(row.k)">{{ expandedFull.has(row.k) ? '收起长文' : '展开全文' }}</button>
+                <button class="min-card__act" type="button" @click="popRead(row.note)">弹窗阅读 ↗</button>
+              </div>
+            </div>
+          </article>
         </div>
-      </article>
-    </div>
+      </div>
+    </template>
   </section>
 </template>

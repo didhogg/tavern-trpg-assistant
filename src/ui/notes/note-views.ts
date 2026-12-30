@@ -4,7 +4,8 @@ import { unitKey } from '../../core/map/note-places'
 import type { Unit } from '../../core/map/note-rows'
 import { visibleEntries } from '../../core/map/note-visibility'
 import { refKey, type HolderRef } from '../../core/map/refs'
-import { tokenFlags, type TokenDoc } from '../../core/map/token-data'
+import type { VisibleProjection } from '../map-next/notes/use-places'
+import type { TokenDoc } from '../../core/map/token-data'
 import type { NoteSubjectGroup, NoteSubjectItem } from '../../core/notes/subject-registry'
 
 export interface SearchHitRow {
@@ -158,7 +159,7 @@ export interface SubjectEnv {
   thingName: (holder: HolderRef) => string
   roster: ReadonlyArray<{ id: string; name: string; category: 'party' | 'npc' | 'enemy' }>
   /** 某张图上当前视角可见的棋子（限知下排除隐藏/未见棋子）。 */
-  visibleTokensOf: (sceneId: string) => ReadonlyArray<TokenDoc>
+  projections: readonly VisibleProjection[]
   /** 某个人物挂着的可见笔记单元。 */
   actorUnitsOf: (actorId: string) => readonly Unit[]
 }
@@ -223,29 +224,21 @@ export function buildMapGroups(env: SubjectEnv): NoteSubjectGroup[] {
   }
 
   // 3. 同步人物棋子在地图上的只读位置投影（不生第二条挂接，只展示可见棋子对应的人物笔记）
-  const personNameById = new Map(env.roster.map((r) => [r.id, r.name]))
-  for (const sc of env.scenes) {
-    const seenPerson = new Set<string>()
-    for (const tok of env.visibleTokensOf(sc._id)) {
-      const pid = tokenFlags(tok).personId
-      if (!pid || seenPerson.has(pid)) continue
-      seenPerson.add(pid)
-      const pName = personNameById.get(pid) || String(tok.name || '人物')
-      for (const u of env.actorUnitsOf(pid)) {
-        const name = unitTitle(env, u)
-        if (!name) continue
-        push(sc._id, {
-          key: `proj:${sc._id}:${tok._id}:${unitKey(u)}`,
-          note: u.note,
-          page: u.page,
-          name,
-          badge: `${pName} · 棋子`,
-          icon: 'user',
-          holder: { kind: 'actor', actor: pid },
-          projected: { personId: pid, personName: pName, scene: sc._id, tokenId: tok._id },
-          target: { kind: 'embedded', scene: sc._id, field: 'tokens', id: tok._id },
-        })
-      }
+  for (const { scene, tokenId, personId: pid, personName: pName, notes } of env.projections) {
+    for (const u of notes) {
+      const name = unitTitle(env, u)
+      if (!name) continue
+      push(scene, {
+        key: `proj:${scene}:${tokenId}:${unitKey(u)}`,
+        note: u.note,
+        page: u.page,
+        name,
+        badge: `${pName} · 棋子`,
+        icon: 'user',
+        holder: { kind: 'actor', actor: pid },
+        projected: { personId: pid, personName: pName, scene: scene, tokenId: tokenId },
+        target: { kind: 'embedded', scene: scene, field: 'tokens', id: tokenId },
+      })
     }
   }
 

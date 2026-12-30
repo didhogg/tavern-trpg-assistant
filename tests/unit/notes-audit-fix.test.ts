@@ -123,7 +123,7 @@ describe('B1–B3 唯一可见挂接真值', () => {
       ['PIN1', 'bp1', '第一章'],
       ['PIN2', 'bp2', '第二章'],
     ])
-    const env: SubjectEnv = {
+    const env = (full: ReturnType<typeof collectVisiblePlacements>): SubjectEnv => ({
       scenes: map.scenes as never,
       currentSceneId: 'S1',
       visibleById: map.visibleById,
@@ -133,10 +133,11 @@ describe('B1–B3 唯一可见挂接真值', () => {
       sceneOf: (layer) => full.layerScene.get(layer) ?? null,
       thingName: (x) => full.describe(x) ?? '',
       roster: roster.rows.map((r) => ({ id: r.id, name: r.name, category: r.category })),
-      visibleTokensOf: () => [],
+      projections: full.projections,
       actorUnitsOf: () => [],
-    }
-    const mapItems = buildMapGroups(env)[0]!.items
+    })
+    const mapItems = buildMapGroups(env(full))[0]!.items
+    expect(mapItems.some((i) => i.projected?.tokenId === 'TK_SYNC')).toBe(true)
     expect(mapItems.filter((i) => i.pins).map((i) => [i.pins!.ids[0], i.name])).toEqual([
       ['PIN1', '第一章'],
       ['PIN2', '第二章'],
@@ -154,6 +155,8 @@ describe('B1–B3 唯一可见挂接真值', () => {
       ? { layer: { id: 'spots', scene: 'S1', name: '地点', features: [] } as never, feature: { id: 'gm1', gm: true, geometry: { type: 'Point', coordinates: [20, 20] }, properties: { name: '秘密地窖', note: ['N_PUB'] } } as never }
       : null))
     const lim = collectVisiblePlacements(ui, { rosterName, books })
+    expect(holderLabelOf(ui, { kind: 'feature', layer: 'missing', feature: 'pending' }, 'wait')).toBeNull()
+    expect(buildMapGroups(env(lim)).flatMap((g) => g.items).some((i) => i.note === 'N_PUB')).toBe(false)
     expect(lim.held.some((h) => h.holder.kind === 'feature' && h.holder.feature === 'gm1')).toBe(false)
     expect(placesOf(ui, 'N_PUB')).toEqual([])
     const hits = searchNotes(map.visibleNotes, map.noteFolders, books, '公开线索', {
