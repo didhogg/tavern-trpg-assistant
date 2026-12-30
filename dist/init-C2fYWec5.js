@@ -1,6 +1,6 @@
 import { D as e, E as t, H as n, J as r, _ as i, at as a, c as o, d as s, et as c, f as l, i as u, it as d, m as f, t as p, u as m } from "./Geometry-Bh5mL6oA.js";
 import { t as h } from "./canvasUtils-DRh7jCw8.js";
-import { i as g } from "./light-layer-LcSkFaiN.js";
+import { i as g } from "./light-layer-Da--rLYG.js";
 // node_modules/pixi.js/lib/scene/container/bounds/getRenderableBounds.mjs
 var _ = new c();
 function v(e, t) {

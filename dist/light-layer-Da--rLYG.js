@@ -1,5 +1,5 @@
-import { Ai as e, An as t, Bn as n, Bt as r, Cn as i, Dn as a, En as o, Fn as s, Gn as c, Gt as l, Hn as u, Ht as d, In as f, Jn as p, Jt as m, Kn as h, Kt as g, Ln as _, Mi as v, Mn as y, Ni as b, Nn as x, Oi as S, On as C, Pi as w, Pn as ee, Rn as T, Rt as E, Sn as D, Ti as O, Tn as k, Un as te, Ut as A, Vn as j, Vr as ne, Vt as re, Wn as ie, Xn as ae, Xt as oe, Yn as se, Yt as M, Zn as ce, Zt as le, in as ue, ji as de, jn as fe, ki as pe, kn as me, ln as he, nn as ge, on as _e, qn as ve, rn as ye, tn as be, un as xe, wn as Se, zn as Ce, zt as we } from "./Checkbox-Clsz7lxw.js";
-import { xn as Te, yn as Ee } from "./tools-D7nKvbEL.js";
+import { Ai as e, An as t, Bn as n, Bt as r, Cn as i, Dn as a, En as o, Fn as s, Gn as c, Gt as l, Hn as u, Ht as d, In as f, Jn as p, Jt as m, Kn as h, Kt as g, Ln as _, Mi as v, Mn as y, Ni as b, Nn as x, Oi as S, On as C, Pi as w, Pn as ee, Rn as T, Rt as E, Sn as D, Ti as O, Tn as k, Un as te, Ut as A, Vn as j, Vr as ne, Vt as re, Wn as ie, Xn as ae, Xt as oe, Yn as se, Yt as M, Zn as ce, Zt as le, in as ue, ji as de, jn as fe, ki as pe, kn as me, ln as he, nn as ge, on as _e, qn as ve, rn as ye, tn as be, un as xe, wn as Se, zn as Ce, zt as we } from "./Checkbox-vuR8Vx2Y.js";
+import { In as Te, Rn as Ee } from "./placing-H570jD-a.js";
 import { $ as De, A as Oe, B as ke, D as N, E as Ae, F as je, H as Me, I as Ne, J as P, K as Pe, M as Fe, N as Ie, P as Le, Q as Re, R as ze, S as Be, U as F, V as Ve, X as He, Y as I, _ as Ue, a as We, at as L, b as R, c as z, d as Ge, et as B, g as Ke, i as qe, it as V, j as Je, k as Ye, l as Xe, m as Ze, n as Qe, nt as $e, o as et, p as tt, r as H, rt as nt, s as rt, t as it, tt as at, u as ot, v as st, w as U, x as ct, y as lt, z as ut } from "./Geometry-Bh5mL6oA.js";
 import { n as dt, r as ft, t as pt } from "./canvasUtils-DRh7jCw8.js";
 import { C as mt, D as ht, E as gt, O as _t, S as vt, T as yt, _ as bt, a as xt, b as St, c as Ct, d as wt, f as Tt, g as Et, h as Dt, i as Ot, k as kt, l as At, m as jt, n as Mt, o as Nt, p as Pt, r as Ft, t as It, u as Lt, v as Rt, w as zt, x as Bt, y as Vt } from "./RenderTargetSystem-xlAS73Tf.js";
@@ -8520,7 +8520,7 @@ var Bl = class extends xt {
 	},
 	test: () => !0,
 	load: async () => {
-		await import("./browserAll-DAu3Emc-.js");
+		await import("./browserAll-CNC6V27y.js");
 	}
 }, Hl = {
 	extension: {
@@ -8530,7 +8530,7 @@ var Bl = class extends xt {
 	},
 	test: () => typeof self < "u" && self.WorkerGlobalScope !== void 0,
 	load: async () => {
-		await import("./webworkerAll-mwotRdn5.js");
+		await import("./webworkerAll-CxEbfzQt.js");
 	}
 }, Ul;
 function Wl(e) {
@@ -8580,7 +8580,7 @@ async function Jl(e) {
 	for (let i = 0; i < t.length; i++) {
 		let a = t[i];
 		if (a === "webgpu" && await Kl()) {
-			let { WebGPURenderer: t } = await import("./WebGPURenderer-CwROCFtN.js");
+			let { WebGPURenderer: t } = await import("./WebGPURenderer-D9H2_s1m.js");
 			n = t, r = {
 				...e,
 				...e.webgpu
@@ -8588,7 +8588,7 @@ async function Jl(e) {
 			break;
 		}
 		if (a === "webgl" && Wl(e.failIfMajorPerformanceCaveat ?? xt.defaultOptions.failIfMajorPerformanceCaveat)) {
-			let { WebGLRenderer: t } = await import("./WebGLRenderer-Dn5b4zfv.js");
+			let { WebGLRenderer: t } = await import("./WebGLRenderer-j-bLuAT4.js");
 			n = t, r = {
 				...e,
 				...e.webgl
@@ -8596,7 +8596,7 @@ async function Jl(e) {
 			break;
 		}
 		if (a === "canvas") {
-			let { CanvasRenderer: t } = await import("./CanvasRenderer-B2RSGeYv.js");
+			let { CanvasRenderer: t } = await import("./CanvasRenderer-sevcMQIk.js");
 			n = t, r = {
 				...e,
 				...e.canvasOptions
@@ -14564,11 +14564,11 @@ async function Lm(e, t, n, r) {
 		let { k: e, ox: t, oy: n, w: r, h: i } = x, { width: a, height: s } = v.facts;
 		o.style.clipPath = `inset(${Math.max(0, n)}px ${Math.max(0, r - t - a * e)}px ${Math.max(0, i - n - s * e)}px ${Math.max(0, t)}px)`;
 	}
-	let M = Te(o, Ee.light, (e) => {
+	let M = Ee(o, Te.light, (e) => {
 		C || w || (x && x.w === e.w && x.h === e.h && a.resolution === (window.devicePixelRatio || 1) || a.resize(Math.max(1, e.w), Math.max(1, e.h), window.devicePixelRatio || 1), x = e, l.position.set(e.ox, e.oy), l.scale.set(e.k), s.setView(new B(1 / e.k, 0, 0, 1 / e.k, -e.ox / e.k, -e.oy / e.k), e.k), o.dataset.at = `${e.ox},${e.oy},${e.k}`, se(), f.place(e), D(), A());
 	});
 	e.map.addLayer(M);
-	let ce = Te(f.box, Ee.light, () => void 0);
+	let ce = Ee(f.box, Te.light, () => void 0);
 	e.map.addLayer(ce);
 	let le = (e) => {
 		e.preventDefault(), f.hide(), ++ee > 1 && T(/* @__PURE__ */ Error("显卡上下文反复丢失"));
