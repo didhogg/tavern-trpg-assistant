@@ -166,7 +166,6 @@ const spellConditionLabels = computed(() => {
   const out: string[] = []
   if (q.value.trim()) out.push(`搜索「${q.value.trim()}」`)
   if (source.value !== 'all') out.push(`来源「${source.value}」`)
-  if (spellPickMode.value === 'cantrips') out.push('只看戏法')
   if (spellPickMode.value === 'known') out.push('只看 1 环以上')
   if (spellLearnAllowed.value) out.push(spellLearnProp.value?.label ?? '只看可学')
   out.push(...spellFilterConditions(spellFilters.value, spellNames.value))

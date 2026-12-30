@@ -169,8 +169,8 @@ export function applySpellFilters<T extends SpellPickItem>(items: ReadonlyArray<
 }
 
 /** 窄屏 [筛选 N] 的数：环阶、学派、施法时间、专注、仪式；只看可学另算不在这里（它是独立的勾选）。 */
-export function activeSpellFilterCount(f: SpellPickFilters): number {
-  return Number(f.level !== '') + Number(f.school !== '') + Number(f.time !== '') + Number(f.concentration !== 'any') + Number(f.ritual !== 'any')
+export function activeSpellFilterCount(f: SpellPickFilters, levelLocked = false): number {
+  return Number(f.level !== '' && !levelLocked) + Number(f.school !== '') + Number(f.time !== '') + Number(f.concentration !== 'any') + Number(f.ritual !== 'any')
 }
 
 /** 空列表的“正在用的条件”。 */
@@ -192,5 +192,5 @@ export function clearSpellFilters(f: SpellPickFilters, mode: SpellPickMode = 'al
 /** 标题里的“还能学 N 个”：超了写 0，不满不挡。 */
 export const spellRemaining = (count: number, max: number): number => Math.max(0, Math.trunc(num(max)) - Math.trunc(num(count)))
 
-/** 行右下小字跟着筛选变：默认“1 环 塑能系”；按施法时间筛时也写时间？不，要求一直写环阶和学派。 */
+/** 行右边小字：一直写环阶和学派。 */
 export const spellRowSide = (r: SpellPickItem, names: SpellNames = {}): string => spellRowMeta(dataOf(r), names)

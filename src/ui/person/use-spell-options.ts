@@ -36,11 +36,10 @@ export function useSpellOptions(enabled: () => boolean) {
     return optionsKey(person.id, campaign.owner?.ownerKey ?? '', person.sheet.items ?? [], libView.campaignLib, Number(app.svc().backend.library.service.generation ?? 0))
   }
   async function reload(): Promise<void> {
-    const k = key()
+    const k = key(), n = ++seq // 先占号：换了人或有现成结果时，还在路上的旧结果作废
     if (!k) { options.value = null; loading.value = false; error.value = null; return }
     const hit = cache.get(k)
     if (hit) { options.value = hit; loading.value = false; error.value = null; return }
-    const n = ++seq
     loading.value = true
     error.value = null
     try {

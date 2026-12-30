@@ -87,6 +87,7 @@ describe('法术筛选纯函数（真条目形状）', () => {
     expect(spellRowSide(fireball, names)).toBe('3 环 塑能系')
     const f = { ...filters({ level: '1', school: 'abj', time: '10:minute', concentration: 'include', ritual: 'exclude' }), ownerId: 'cls' }
     expect(activeSpellFilterCount(f)).toBe(5)
+    expect(activeSpellFilterCount({ ...DEFAULT_SPELL_PICK_FILTERS, level: '0' }, true)).toBe(0) // 从戏法数字点进来：环阶是固定的，不算用户筛的
     expect(spellFilterConditions(f, names)).toEqual(['环阶「1 环」', '学派「防护系」', '施法时间「10 分钟」', '只看专注', '排除仪式'])
     const clear = clearSpellFilters(f, 'known')
     expect(clear).toMatchObject({ level: '', school: '', time: '', concentration: 'any', ritual: 'any', learnOnly: true, ownerId: 'cls' })

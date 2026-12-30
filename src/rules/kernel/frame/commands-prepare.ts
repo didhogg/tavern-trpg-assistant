@@ -67,14 +67,8 @@ export interface SpellOptionsClass {
 }
 export interface SpellOptions { classes: SpellOptionsClass[] }
 
-let allSpellsCache: any[] | null = null
-async function allSpells(B: any): Promise<any[]> {
-  if (!allSpellsCache) {
-    const got = await B.Vetools.pGetAllSpells({ isIncludeLoadedBrew: true, isIncludeLoadedPrerelease: true, isApplyBlocklist: true })
-    allSpellsCache = got?.spell ?? []
-  }
-  return allSpellsCache ?? []
-}
+/** 每次都问作者的加载器（它自己有缓存）：这里再存一份的话，后来加进库的自制法术永远认不出来。 */
+const allSpells = async (B: any): Promise<any[]> => (await B.Vetools.pGetAllSpells({ isIncludeLoadedBrew: true, isIncludeLoadedPrerelease: true, isApplyBlocklist: true }))?.spell ?? []
 async function rawSubclassOf(sub: any): Promise<any> {
   const f = sub?.flags?.plutonium
   if (!f?.source || !f?.hash) return null
