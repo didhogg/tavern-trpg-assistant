@@ -5,6 +5,8 @@ import { descriptionHtml } from './feature-create'
 import { mergeSystem, nestPaths } from './NewItemPage.vue'
 import { parseFreeFormula } from '../../../rules/dice'
 
+/** “添加后打开法术卡”的本机记忆键（和自定义物品分开）。 */
+export const NEW_SPELL_OPEN_AFTER_KEY = 'trpg-assistant:new-spell-open-card'
 export type NewSpellEffect = 'utility' | 'attack' | 'save' | 'heal'
 export interface NewSpellFormState {
   name: string
@@ -181,7 +183,7 @@ const editorEpoch = ref(0)
 const editorProps = ref<Record<string, unknown>>({})
 const nameBox = ref<HTMLInputElement | null>(null)
 
-const OPEN_AFTER_KEY = 'trpg-assistant:new-spell-open-card'
+const OPEN_AFTER_KEY = NEW_SPELL_OPEN_AFTER_KEY
 const readOpenAfter = (): boolean => {
   try { return typeof localStorage !== 'undefined' && localStorage.getItem(OPEN_AFTER_KEY) === '1' } catch (e) { console.warn('[trpg-assistant] 读取自定义法术“添加后打开法术卡”失败', e); return false }
 }

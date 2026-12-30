@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildNewSpellData, newSpellName, spellFormulaError, type NewSpellFormState } from '../../src/ui/person/table/NewSpellPage.vue'
+import { buildNewSpellData, NEW_SPELL_OPEN_AFTER_KEY, newSpellName, spellFormulaError, type NewSpellFormState } from '../../src/ui/person/table/NewSpellPage.vue'
+import { NEW_ITEM_LEAVE_KEY, NEW_SPELL_LEAVE_KEY } from '../../src/ui/person/item-leave'
 import { spellOriginOf } from '../../src/rules/kernel/frame/spell-origin'
 import { originGrowth } from '../../src/rules/kernel/frame/origin-view'
 
@@ -68,6 +69,12 @@ describe('自定义法术数据（纯函数）', () => {
     })
     const nested = buildNewSpellData(base({ extra: { activation: { type: 'reaction', condition: '被击中时' } } }), 'a1')
     expect(nested.system.activation).toMatchObject({ type: 'reaction', value: 1, condition: '被击中时' })
+  })
+
+  it('离开确认和“添加后打开法术卡”的键都和自定义物品分开', () => {
+    expect(NEW_SPELL_LEAVE_KEY).not.toBe(NEW_ITEM_LEAVE_KEY)
+    expect(NEW_SPELL_OPEN_AFTER_KEY).toBe('trpg-assistant:new-spell-open-card')
+    expect(NEW_SPELL_OPEN_AFTER_KEY).not.toBe('trpg-assistant:new-item-open-card')
   })
 
   it('spellOriginOf 判成手动；成长里没有它', () => {
