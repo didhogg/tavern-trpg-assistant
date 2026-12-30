@@ -30,3 +30,6 @@
 - 走格累加困难地形的做法照 `app/grid/movementCost.ts` 改写在 `core/map/path-cost.ts`（倍率由区域给，不是固定两倍）。
 
 - 墙高（P8-6C 第 1 批，2026-12-29）：墙段加 `band`（高度区间）、灯加 `z`。带高度的墙不进共用的墙场，按每盏灯自己的高度放进它那张小场（`TileCache`、`WallFields`、`WallBand`、`lightReaches`、`segments.wallsAt`、`wallChanges`）；仍只有一个引擎。灯到墙顶（含）或低于墙底才照过去。没有带高度的墙时和原来完全一样。
+
+## 探索记忆（P8-6C 第 3 批）
+`app/vision/exploredShapes.ts`：照搬，去掉只给“看下面楼层”用的 `within`。存取不搬它的 Pixi 那几个，用 `core/map/explored.ts`。

@@ -2,6 +2,7 @@
 // 右栏里的一枚棋子（P8-6A 设计稿 §5.4②）：底部快捷栏能做的这里全能做。没有的数据不占行。
 import HeightControl from './HeightControl.vue'
 import HeightRuler from './HeightRuler.vue'
+import TokenVision from './TokenVision.vue'
 import { ownImage } from '../../../core/map/token-look'
 import { artLocked } from '../../../core/map/facing'
 import { computed, ref } from 'vue'
@@ -152,6 +153,7 @@ const origin = computed(() => String((token.value?._stats as { compendiumSource?
           <template #end><button v-if="!ro" type="button" class="trpg-btn trpg-btn--small trpg-btn--quiet mn-tk__add" aria-label="添加状态与效果" title="添加状态与效果" data-testid="token-status-add" @click="openStatusPicker(flags.personId ?? tokenKey(scene, id))"><Icon name="plus" :size="14" /></button></template>
         </StatusBar>
       </div>
+      <TokenVision :key="id" :scene="scene" :id="id" />
       <div class="mn-tk__block mn-tk__pair">
         <span class="mn-tk__switch">秘密<Switch v-model="secret" label="秘密" :disabled="ro" /></span>
         <span class="mn-tk__switch">锁定位置<Switch v-model="locked" label="锁定位置" :disabled="ro" /></span>

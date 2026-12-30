@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 左下角的昼夜按钮和浮层（6C-1 §3）：光影开关、四档、暗度、环境光颜色、全局照明、画质。
+// 左下角的昼夜按钮和浮层（6C-1 §3）：光影开关、四档、暗度、环境光颜色、全局照明、迷雾开关（和 [迷雾] 工具里的是同一个）、画质。
 //   昼夜、颜色、全局照明写在这张图上（一次一步撤销）；光影开关和画质只记在这台设备。
 import { computed, inject } from 'vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
@@ -35,7 +35,7 @@ async function commit(patch: { darkness?: number; color?: string | null; global?
 <template>
   <PopoverRoot>
     <PopoverTrigger as-child>
-      <button class="mn-scale__grid mn-scale__env" type="button" aria-label="昼夜" title="昼夜与光影" data-testid="map-env-toggle"><span>{{ label }}</span><Icon name="caret-up" :size="10" /></button>
+      <button class="mn-scale__grid mn-scale__env" type="button" aria-label="昼夜" title="昼夜、光影和迷雾" data-testid="map-env-toggle"><span>{{ label }}</span><Icon name="caret-up" :size="10" /></button>
     </PopoverTrigger>
     <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
       <PopoverContent class="mn-env" side="top" align="start" :side-offset="8" :collision-padding="8" data-testid="map-env-panel">
@@ -46,6 +46,7 @@ async function commit(patch: { darkness?: number; color?: string | null; global?
         <label class="mn-env__row"><b>暗度</b><input type="range" min="0" max="100" :value="Math.round(darkness * 100)" :disabled="ro" data-testid="map-env-darkness" @input="drag" @change="commit({ darkness: Number(($event.target as HTMLInputElement).value) / 100 })" /><span>{{ Math.round(darkness * 100) }}%</span></label>
         <div class="mn-env__row"><b>环境光</b><input type="color" :value="color" :disabled="ro" aria-label="环境光颜色" data-testid="map-env-color" @input="envPreview.color = ($event.target as HTMLInputElement).value" @change="commit({ color: ($event.target as HTMLInputElement).value })" /><button v-if="state.color" class="mn-link" type="button" :disabled="ro" data-testid="map-env-color-reset" @click="commit({ color: null })">跟着昼夜</button></div>
         <div class="mn-env__row"><b>全局照明</b><Switch :model-value="state.global" :disabled="ro" label="全局照明" data-testid="map-env-global" @update:model-value="commit({ global: $event })" /></div>
+        <div class="mn-env__row"><b>迷雾</b><Switch :model-value="map.fogNow" :disabled="ro" label="迷雾" data-testid="map-env-fog" @update:model-value="map.setFogFlags({ fog: $event })" /></div>
         <div class="mn-env__row"><b>画质</b><span class="mn-seg" role="group" aria-label="画质"><button v-for="q in QUALITY" :key="q.id" class="mn-seg__b" :class="{ 'is-on': lightPrefs.quality === q.id }" type="button" :aria-pressed="lightPrefs.quality === q.id" :data-testid="`map-env-quality-${q.id}`" @click="lightPrefs.quality = q.id">{{ q.label }}</button></span></div>
       </PopoverContent>
     </PopoverPortal>

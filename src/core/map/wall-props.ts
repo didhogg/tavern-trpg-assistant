@@ -62,3 +62,17 @@ export function blockedSide(w: Row): { x: number; y: number } | null {
   if (!p.dir || !c) return null
   return wallNormal({ x: c[0], y: c[1] }, { x: c[2], y: c[3] }, p.dir === 1 ? 'right' : 'left')
 }
+
+const SEEN = 'trpg-assistant'
+/** 看不见的时候被开关过的门：最后看见时是什么样（没记 = null，照现在的画）。 */
+export function doorSeenOf(w: Record<string, unknown>): 0 | 1 | 2 | null {
+  const v = (w.flags as Record<string, { seenAs?: unknown } | undefined> | undefined)?.[SEEN]?.seenAs
+  return v === 0 || v === 1 || v === 2 ? v : null
+}
+export function withDoorSeen(w: Record<string, unknown>, ds: 0 | 1 | 2 | null): Record<string, unknown> {
+  const flags = (w.flags ?? {}) as Record<string, Record<string, unknown> | undefined>, { seenAs: _old, ...mine } = flags[SEEN] ?? {}
+  // 和现在一样就不用记；去掉以后我们这一格空了也一起去掉，墙回到原样
+  if (ds !== null && ds !== Number(w.ds ?? 0)) return { ...w, flags: { ...flags, [SEEN]: { ...mine, seenAs: ds } } }
+  const { [SEEN]: _ours, ...others } = flags
+  return { ...w, ...(w.flags ? { flags: Object.keys(mine).length ? { ...others, [SEEN]: mine } : others } : {}) }
+}

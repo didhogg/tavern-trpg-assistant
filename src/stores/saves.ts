@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { sweepExploredMaps } from '../core/files/blob-refs'
 import { ref, shallowRef } from 'vue'
 import type { CampaignView } from '../core/saves/view'
 import type { SaveSlot } from '../schemas/campaign'
@@ -71,9 +72,11 @@ export const useSavesStore = defineStore('saves', () => {
       return saved
     })
   const setNote = (id: string, note: string) => run(() => app.svc().campaign.setNote(id, note))
-  const remove = (id: string) => run(() => app.svc().campaign.deleteSave(id))
+  /** 删掉存档以后顺手清一次没人用的旧探索图（不挡删除本身）。 */
+  const sweep = (): void => { if (!campaign.readOnly) void sweepExploredMaps(app.svc().db, () => campaign.flush()).catch((error: unknown) => console.error('[trpg-assistant] 旧探索图没清掉', error)) }
+  const remove = async (id: string) => { const got = await run(() => app.svc().campaign.deleteSave(id)); sweep(); return got }
   const restore = (id: string) => run(() => app.svc().campaign.restoreSave(id))
-  const purge = (ids: string[]) => run(() => app.svc().campaign.purgeSaves(ids))
+  const purge = async (ids: string[]) => { const got = await run(() => app.svc().campaign.purgeSaves(ids)); sweep(); return got }
   const autoAsManual = (id: string) => run(() => app.svc().campaign.saveAutoAsManual(id))
 
   return { view, byRule, autos, deleted, otherRules, loading, refreshView, refresh, count, rename, setNote, remove, restore, purge, autoAsManual }

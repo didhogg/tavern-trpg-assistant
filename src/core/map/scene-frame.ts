@@ -75,10 +75,18 @@ export interface SceneTile {
   /** tile = 官方图块（可选中）；foreground = 场景前景图（盖在上面，不能选）。 */
   kind: 'tile' | 'foreground'
   order: [number, number]; levels: string[]
+  /** 官方遮挡设置（屋顶淡出用）；没写 = 不淡。 */
+  occlusion?: { modes: number[]; alpha: number }
   /** 贴图染色（官方 texture.tint，正片叠底）；白色 = 不染，不写。 */
   tint?: string
 }
 const FITS = new Set(['fill', 'contain', 'cover', 'width', 'height'])
+/** 官方 occlusion：新版 modes 数组，旧版 mode 一个数。0 = 不遮挡。 */
+function occlusionOf(o: unknown): Pick<SceneTile, 'occlusion'> {
+  if (!isObject(o)) return {}
+  const modes = (Array.isArray(o.modes) ? o.modes : [o.mode]).filter((m): m is number => typeof m === 'number' && m > 0)
+  return modes.length ? { occlusion: { modes, alpha: Math.min(1, Math.max(0, num(o.alpha))) } } : {}
+}
 export function sceneTilesOf(scene: SceneData & { levels?: unknown; padding?: unknown; grid?: unknown; tiles?: unknown; shiftX?: unknown; shiftY?: unknown; background?: unknown }): SceneTile[] {
   const r = sceneRectOf(scene as never)
   const list = Array.isArray(scene.tiles) ? scene.tiles : []
@@ -104,13 +112,14 @@ export function sceneTilesOf(scene: SceneData & { levels?: unknown; padding?: un
       fit: FITS.has(String(tex.fit)) ? tex.fit as SceneTile['fit'] : 'fill',
       mirrorX: sx < 0, mirrorY: sy < 0, kind: 'tile', ...(typeof tex.tint === 'string' && tex.tint && tex.tint.toLowerCase() !== '#ffffff' ? { tint: tex.tint } : {}),
       order: [num(t.elevation), num(t.sort, i)],
+      ...occlusionOf(t.occlusion),
       levels: Array.isArray(t.levels) ? t.levels.filter((x): x is string => typeof x === 'string') : [],
     })
   }
   // 前景图（官方 Foreground Image）：盖满整个场景（官方会缩放到和背景一样大），画在这一层的顶部高度（Level.elevation.top，tile-edit.ts foregroundElevation）；高度不低于它的图块盖在前景上面；v14 写在各层级 levels[].foreground，v13 及以前写在场景 foreground
   const fg = (src: unknown, levels: string[], elevation: unknown): void => {
     if (typeof src !== 'string' || !src || r.width <= 0 || r.height <= 0) return
-    out.push({ id: `foreground:${levels[0] ?? ''}`, x: 0, y: 0, width: r.width, height: r.height, px: 0, py: 0, rotation: 0, alpha: 1, hidden: false, src, fit: 'fill', mirrorX: false, mirrorY: false, kind: 'foreground', order: [num(elevation, 1e9), -1], levels })
+    out.push({ id: `foreground:${levels[0] ?? ''}`, x: 0, y: 0, width: r.width, height: r.height, px: 0, py: 0, rotation: 0, alpha: 1, hidden: false, src, fit: 'fill', mirrorX: false, mirrorY: false, kind: 'foreground', occlusion: { modes: [1], alpha: 0 }, order: [num(elevation, 1e9), -1], levels })
   }
   for (const l of Array.isArray(scene.levels) ? scene.levels : []) if (isObject(l) && isObject(l.foreground) && typeof l._id === 'string') fg(l.foreground.src, [l._id], foregroundElevation(scene as Doc, l._id))
   if (typeof (scene as Doc).foreground === 'string') fg((scene as Doc).foreground, [], (scene as Doc).foregroundElevation)

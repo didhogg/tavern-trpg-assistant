@@ -9,9 +9,12 @@ import { DRAW_MODES } from './tool-draw'
 import { LINE_COLORS, lineColor } from './tool-calibrate'
 import { toolDef } from './tool-sets'
 import { useMapTools } from './tools'
+import Switch from '../kit/Switch.vue'
+import { FOG_MODES, useFogTool } from './fog-tool'
+import { useMapStore } from '../../stores/map'
 
 defineProps<{ narrow: boolean }>()
-const tools = useMapTools()
+const tools = useMapTools(), fog = useFogTool(), map = useMapStore()
 const def = computed(() => toolDef(tools.active!))
 const GRID_FULL = 540
 const compact = computed(() => tools.env.canvasW < (tools.active === 'grid' ? GRID_FULL : 460))
@@ -57,6 +60,18 @@ const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : 
           <span class="mn-read" data-testid="map-measure-read">点击起点测距</span>
           <button v-if="!tools.snapAvail" class="mn-link" type="button" data-testid="map-measure-calibrate" @click="tools.select('grid')">去校准</button>
         </template>
+      </template>
+      <!-- 迷雾：开关 · 揭开 / 遮盖 · 撤销重做（和画图同一套） -->
+      <template v-else-if="tools.active === 'fog'">
+        <span class="mn-pod mn-pod--tool mn-pod--switch"><span>迷雾</span><Switch :model-value="map.fogNow" label="迷雾" data-testid="map-fog-on" @update:model-value="map.setFogFlags({ fog: $event })" /></span>
+        <i class="mn-pill__gsep" />
+        <template v-for="(m, i) in FOG_MODES" :key="m.v">
+          <i v-if="i" class="mn-pill__tsep" />
+          <button class="mn-pod mn-pod--tool" :class="{ 'is-on': fog.mode === m.v }" type="button" :title="`${m.label}（按住 Alt 临时反过来）`" :aria-label="m.label" :aria-pressed="fog.mode === m.v" :data-testid="`map-fog-${m.v}`" @click="fog.mode = m.v"><Icon :name="m.icon" :size="15" /><span v-if="!compact">{{ m.label }}</span></button>
+        </template>
+        <i class="mn-pill__gsep" />
+        <button class="mn-pod mn-pod--icon" type="button" :disabled="!tools.canUndo" title="撤销上一笔 (Ctrl+Z)" aria-label="撤销上一笔" data-testid="map-fog-bar-undo" @click="tools.undoStep()"><Icon name="arrow-counter-clockwise" :size="14" /></button>
+        <button class="mn-pod mn-pod--icon" type="button" :disabled="!tools.canRedo" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="重做" data-testid="map-fog-bar-redo" @click="tools.redoStep()"><Icon name="arrow-clockwise" :size="14" /></button>
       </template>
       <!-- T2 画图 -->
       <template v-else-if="tools.active === 'draw'">

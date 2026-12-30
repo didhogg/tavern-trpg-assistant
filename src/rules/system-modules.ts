@@ -6,6 +6,7 @@ import { foundryCode } from './dnd5e-foundry'
 import { ABILITIES, DAMAGE_TYPES, SKILLS, TOOLS } from './dnd5e-notes.generated'
 import type { MovementSpec } from '../core/map/movement'
 import type { ExploreSpec } from '../core/map/sight-types'
+import { IN_ANY_LIGHT, granting, seeing, sensing, sensesOf } from '../core/map/vendor/atlas-lighting/app/gameSystems/senses/senseHelpers'
 
 /**
  * 规则体系模块登记表（按 rule.family 归组）：
@@ -110,7 +111,7 @@ export interface SystemTokenSpec {
   facets: readonly TokenFacet[]
   sorts: readonly TokenSort[]
   entries: ReadonlyArray<{ prop: string; label: string; disposition: number }>
-  stats: (item: Record<string, unknown>) => { hp?: number; ac?: number; speed?: string; moves?: Record<string, number>; size?: number }
+  stats: (item: Record<string, unknown>) => { hp?: number; ac?: number; speed?: string; moves?: Record<string, number>; size?: number; senses?: string[] }
   /** 移动方式（P8-6B）：没登记 = 只量距离。 */
   movement?: MovementSpec
   /** 一组移动方式（方式键 → 数值）写成卡片上那一句；一个都没有 = 不写。 */
@@ -197,6 +198,15 @@ const TORCH = { color: '#ff9a3c', animation: 'torch' } as const
 const LANTERN = { color: '#ffd28a' } as const
 const SPELL = { color: '#8fb8ff', animation: 'energy' } as const
 const STEADY = { color: '#fff1d6' } as const
+// 感官照 Atlas 的 5e 表（src/app/gameSystems/senses/dnd5e.ts，AGPL-3.0-only；依 SRD 5.2.1），中文名用资料库里的
+const DND5E_SENSES = sensesOf('dnd5e', {
+  darkvision: { name: '黑暗视觉', description: '范围内微光当亮光、黑暗当微光，黑暗里只分灰度。', ...seeing({ bright: 'normal', dim: 'as-bright', dark: 'as-dim', magicalDark: 'none' }, 'monochrome'), range: 'required', defaultRange: 60, role: 'darkvision' },
+  blindsight: { name: '盲视', description: '范围内不靠光就能感知一切，隐形的也行；墙挡得住。', ...seeing(IN_ANY_LIGHT), seesInvisible: true, worksWhileBlinded: true, range: 'required', defaultRange: 60 },
+  tremorsense: { name: '震颤感知', description: '隔墙感到范围内地面上的生物，只看得出轮廓。', ...sensing(), range: 'required', defaultRange: 60, ignores: 'airborne', role: 'tremorsense' },
+  truesight: { name: '真实视觉', description: '范围内黑暗、魔法黑暗和隐形的都看得见。', ...seeing(IN_ANY_LIGHT), seesInvisible: true, range: 'required', defaultRange: 120 },
+  'devils-sight': { name: '魔鬼视界', description: '范围内黑暗和魔法黑暗里照常看见。', ...seeing(IN_ANY_LIGHT), range: 'required', defaultRange: 120 },
+  'see-invisibility': { name: '识破隐形', description: '眼睛看得到的地方，隐形的也看得见。', ...granting('see-invisible') },
+})
 const DND5E_EXPLORE: ExploreSpec = {
   lights: [
     { id: 'dnd5e-candle', label: '蜡烛', bright: 5, dim: 10, ...CANDLE },
@@ -211,6 +221,10 @@ const DND5E_EXPLORE: ExploreSpec = {
   ],
   vault: { maxFt: 5, costFt: 5 },
   heights: [{ maxCells: 1, ft: 5 }, { maxCells: 2, ft: 10 }, { maxCells: Infinity, ft: 15 }],
+  senses: DND5E_SENSES,
+  partySenses: [{ id: 'dnd5e-darkvision', range: 60 }],
+  // 60 尺、3 格是主规划定的；2 英里出自 2014 版《城主指南》的户外能见度
+  reach: { indoorFt: 60, farCellFt: 50, farCells: 3, outdoorMiles: 2 },
 }
 const SIZE_ORDER = ['F', 'D', 'T', 'S', 'M', 'L', 'H', 'G', 'C', 'V']
 const DND5E_TOKENS: SystemTokenSpec = {
@@ -243,7 +257,7 @@ const DND5E_TOKENS: SystemTokenSpec = {
     // 原文里一种方式可能是数，也可能是 { number, condition }
     const moves = Object.fromEntries(Object.entries(speeds ?? {}).flatMap(([k, v]) => { const n = num(v) ?? num((v as { number?: unknown } | null)?.number); return n !== undefined && DND5E_MOVES.modes.some((m) => m.id === k) ? [[k, n] as const] : [] }))
     const size = DND5E_SPACE[String((Array.isArray(item.size) ? item.size[0] : item.size) ?? '')]
-    return { ...(hp !== undefined ? { hp } : {}), ...(ac !== undefined ? { ac } : {}), ...(speed ? { speed } : {}), ...(Object.keys(moves).length ? { moves } : {}), ...(size !== undefined ? { size } : {}) }
+    return { ...(letters(item.senses).length ? { senses: letters(item.senses) } : {}), ...(hp !== undefined ? { hp } : {}), ...(ac !== undefined ? { ac } : {}), ...(speed ? { speed } : {}), ...(Object.keys(moves).length ? { moves } : {}), ...(size !== undefined ? { size } : {}) }
   },
 }
 

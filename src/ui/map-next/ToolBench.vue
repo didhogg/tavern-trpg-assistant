@@ -14,6 +14,8 @@ import { BENCH_DEFAULT, BENCH_FOLDED, BENCH_MIN, benchMax, clampBench } from './
 import { ERR_LABEL } from './texts'
 import { DRAW_KINDS } from './tool-draw'
 import ToolDrawBody from './ToolDrawBody.vue'
+import ToolFogBody from './ToolFogBody.vue'
+import { FOG_MODES, FOG_SHAPES, useFogTool } from './fog-tool'
 import { useWallSelect } from './wall-select'
 import { useLightTool } from './light-tool'
 import { useStairTool } from './stair-tool'
@@ -29,6 +31,7 @@ import { countsText } from '../../core/map/batch'
 const props = defineProps<{ float?: boolean; mainH: number }>()
 const map = useMapStore()
 const tools = useMapTools()
+const fog = useFogTool()
 const tt = useTileTools()
 const walls = useWallSelect()
 const lamp = useLightTool(), stairs = useStairTool()
@@ -51,14 +54,15 @@ const gridH = computed(() => { if (tools.grid.kind === 'none') return 72; const 
 const gridMin = 72
 /** 画图底栏默认高：头栏 30 + 最满那一态（线 / 面）的行数 × 约 30。四态共用一个高度，选中对象时底栏不跳、画布不跟着伸缩；宽画布（≥600）4 行（战术线多一行墙高）；窄一点类型 + 吸附、填充 + 边线都会折行，最多 5 行，封顶 210。 */
 const drawH = computed(() => Math.min(210, 30 + 12 + (tools.env.canvasW >= 600 ? 4 : 5) * 35))
-const defaultH = computed(() => (tools.active === 'grid' ? gridH.value : tools.active === 'draw' ? drawH.value : BENCH_DEFAULT))
-const minH = computed(() => (tools.active === 'grid' ? gridMin : tools.active === 'draw' ? 72 : BENCH_MIN))
+const defaultH = computed(() => (tools.active === 'grid' ? gridH.value : tools.active === 'draw' || tools.active === 'fog' ? drawH.value : BENCH_DEFAULT))
+const minH = computed(() => (tools.active === 'grid' ? gridMin : tools.active === 'draw' || tools.active === 'fog' ? 72 : BENCH_MIN))
 const height = computed(() => (folded.value ? BENCH_FOLDED : clampBench(map.local?.benchHeight ?? defaultH.value, props.mainH, minH.value)))
 const kindText = computed(() => DRAW_KINDS.find((k) => k.kind === tools.dKind)!.label)
 const lines = computed(() => segmentLines(tools.mPts, map.gridOn, map.current?.width ?? 0))
 const MSNAPS = [{ v: 'center', label: '格心' }, { v: 'vertex', label: '格点' }, { v: 'free', label: '自由' }] as const
 const title = computed(() => {
   if (tools.active === 'measure') return '测距参数'
+  if (tools.active === 'fog') return `${FOG_MODES.find((m) => m.v === fog.mode)!.label} · ${FOG_SHAPES.find((s) => s.v === fog.shape)!.label}`
   if (tools.active === 'grid') return '网格校准'
   if (tools.dMode === 'tile') return '图块 · 准备放置'
   if (tools.dMode === 'light') return '灯光 · 准备放置'
@@ -74,6 +78,7 @@ const title = computed(() => {
 })
 const icon = computed(() => (tools.active === 'draw' && tools.dMode === 'select' ? 'cursor' : tools.active === 'draw' && tools.dMode === 'tile' ? 'image' : tools.active === 'draw' && tools.dMode === 'light' ? 'lightbulb' : def.value.icon))
 const summary = computed(() => {
+  if (tools.active === 'fog') return fog.shape === 'brush' ? fog.sizeText : ''
   if (tools.active === 'measure') return tools.mPts.length >= 2 ? `${tools.mSegs} 段 · ${tools.mText}` : '点击地图设起点'
   if (tools.active === 'draw' && tools.dMode === 'light') return lamp.pen?.label ?? '灯光'
   if (tools.active === 'draw' && tools.dMode === 'tile') return tt.pen.state === 'ready' ? `图块 · ${tt.pen.name} · 吸附${tools.snapOn ? '开' : '关'}` : '图块 · 还没选贴图'
@@ -119,6 +124,10 @@ void BENCH_MIN
         <button class="mn-iconbtn" type="button" :disabled="!tools.canUndo" :title="tools.strokeN > 0 ? '撤销上一点 (Ctrl+Z)' : '撤销上一笔 (Ctrl+Z)'" aria-label="撤销" data-testid="map-bench-undo" @click.stop="tools.undoStep()"><Icon name="arrow-counter-clockwise" :size="14" /></button>
         <button class="mn-iconbtn" type="button" :disabled="!tools.canRedo" title="重做 (Ctrl+Shift+Z)" aria-label="重做" data-testid="map-bench-redo" @click.stop="tools.redoStep()"><Icon name="arrow-clockwise" :size="14" /></button>
       </template>
+      <template v-if="tools.active === 'fog'">
+        <button class="mn-iconbtn" type="button" :disabled="!tools.canUndo" title="撤销 (Ctrl+Z)" aria-label="撤销" data-testid="map-fog-undo" @click.stop="tools.undoStep()"><Icon name="arrow-counter-clockwise" :size="14" /></button>
+        <button class="mn-iconbtn" type="button" :disabled="!tools.canRedo" title="重做 (Ctrl+Shift+Z)" aria-label="重做" data-testid="map-fog-redo" @click.stop="tools.redoStep()"><Icon name="arrow-clockwise" :size="14" /></button>
+      </template>
       <button class="mn-iconbtn" type="button" :aria-label="folded ? '展开工作台' : '收起工作台'" :title="folded ? '展开' : '收起'" data-testid="map-bench-toggle" @click.stop="tools.toggleBench()"><Icon :name="folded ? 'caret-up' : 'caret-down'" :size="14" /></button>
       <button v-if="float" class="mn-iconbtn" type="button" aria-label="退出工具" title="退出工具" data-testid="map-bench-exit" @click.stop="tools.exit()"><Icon name="x" :size="14" /></button>
     </header>
@@ -135,6 +144,7 @@ void BENCH_MIN
       </template>
       <!-- T2 画图：严格跟随顶栏子操作（不重复放 [选择/点/线/面]）；点 / 线 / 面 / 选择四态各摆自己的参数 -->
       <ToolDrawBody v-else-if="tools.active === 'draw'" />
+      <ToolFogBody v-else-if="tools.active === 'fog'" />
       <!-- T4 网格：1 行（整图格数 × 每格 px · 比例）+ [▸更多]（偏移 X / Y） -->
       <p v-else-if="tools.active === 'grid' && tools.grid.kind === 'none'" class="mn-bench__hint" data-testid="map-bench-grid-none">应用后这张图没有网格，测距和附近范围按图宽的百分比算</p>
       <template v-else-if="tools.active === 'grid' && tools.grid.kind !== 'square' && tools.hexText">

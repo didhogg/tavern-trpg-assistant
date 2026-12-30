@@ -331,8 +331,11 @@ export function useMapNotes(d: MapNotesDeps) {
   }
   /** 这张图上插件放的笔记图钉（按视角过滤：指向看不到的篇 / 页的不返回，名字也只从看得到的内容取；指向已删笔记的留着，标「已删」）。 */
   /** 图钉现在叫什么；指着的那篇 / 那页这个视角看不见 = null（整件当没有）。场景名单（sceneThings）和图钉图层都问它。 */
+  /** 图钉名字只看这些：没变就还用原来那个函数，场景名单的缓存才用得上。 */
+  const pinKey = computed(() => JSON.stringify([(Array.isArray(rawJournal.value) ? rawJournal.value : []).flatMap((j) => (isObject(j) ? [String(j._id)] : [])), [...visibleById.value.values()].map((n) => [n.id, n.name, n.pages.map((x) => [x.id, x.name])])]))
   const pinFace = computed((): PinFace => {
-    const raw = new Set((Array.isArray(rawJournal.value) ? rawJournal.value : []).flatMap((j) => (isObject(j) ? [String(j._id)] : []))), seen = visibleById.value
+    const [ids, shown] = JSON.parse(pinKey.value) as [string[], Array<[string, string, Array<[string, string]>]>]
+    const raw = new Set(ids), seen = new Map(shown.map(([id, name, pages]) => [id, { name, pages: pages.map(([pid, pname]) => ({ id: pid, name: pname })) }]))
     return (p) => {
       const note = typeof p.entryId === 'string' && p.entryId ? p.entryId : null, page = typeof p.pageId === 'string' && p.pageId ? p.pageId : null
       const rawHas = !!note && raw.has(note), vis = note ? seen.get(note) : undefined
@@ -350,12 +353,13 @@ export function useMapNotes(d: MapNotesDeps) {
     if (!p || typeof p.entryId !== 'string' || !p.entryId || !pinFace.value(p)) return null
     return { note: p.entryId, page: typeof p.pageId === 'string' && p.pageId ? p.pageId : null }
   }
+  const pinFaces = computed(() => ({ pin: pinFace.value }))
   /** imported：导入地图自带的图钉也要（左栏分组、「出现在」、定位）；画布的图钉层和拖动不要，它们由场景物件那层画。 */
   function pinsOf(sceneId: string, opts: { imported?: boolean } = {}): Array<{ id: string; note: string | null; page: string | null; x: number; y: number; name: string; gone: boolean }> {
     const sc = d.scenes.value.find((s) => s._id === sceneId) as Row | undefined
     const out: Array<{ id: string; note: string | null; page: string | null; x: number; y: number; name: string; gone: boolean }> = []
     if (!sc) return out
-    for (const t of sceneThings(sc, { limited: (d.sight?.() ?? 'limited') === 'limited' }, { pin: pinFace.value }).list) {
+    for (const t of sceneThings(sc, { limited: (d.sight?.() ?? 'limited') === 'limited' }, pinFaces.value).list) {
       if (!(t.pinned || (opts.imported && t.collection === 'notes')) || t.shape.type !== 'point') continue
       const p = (sc.notes as Row[]).find((x) => x._id === t.id)!
       out.push({ id: t.id, note: !t.gone && typeof p.entryId === 'string' ? p.entryId : null, page: typeof p.pageId === 'string' && p.pageId ? p.pageId : null, x: t.shape.x, y: t.shape.y, name: t.name, gone: !!t.gone })

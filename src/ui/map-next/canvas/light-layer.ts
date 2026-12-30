@@ -2,14 +2,15 @@
 //   整个文件按需加载（带着 pixi.js）。画不出来时这层是透明或全白的，画面和没有光影时一样。
 import { autoDetectRenderer, Container, Graphics, Matrix, RendererType, Texture, Ticker, type Renderer, type WebGLRenderer } from 'pixi.js'
 import { hasTint, toEngineScene } from '../../../core/map/scene-lighting'
-import type { SceneLightingFacts } from '../../../core/map/scene-view'
+import type { Sight } from '../../../core/map/vendor/atlas-lighting/app/vision/sight'
+import { sameLighting, type SceneLightingFacts } from '../../../core/map/scene-view'
 import { LIGHTING_QUALITY } from '../../../core/map/vendor/atlas-lighting/app/lighting/lightingQuality'
 import { LightingEngine } from '../../../core/map/vendor/atlas-lighting/app/pixi/lighting/engine/LightingEngine'
 import type { LightQuality } from '../local-prefs'
 import { lightTint } from './light-tint'
 import { domLayer, Z, type Screen, type Stage } from './stage'
 
-export interface LightShow { facts: SceneLightingFacts; limited: boolean; flicker: boolean; /** 底图，只拿来算反光。 */ picture: HTMLImageElement | HTMLVideoElement | null }
+export interface LightShow { facts: SceneLightingFacts; /** 限知下算好的视野；null = 全知（或大比例图不看光）。 */ sight: Sight | null; flicker: boolean; /** 底图，只拿来算反光。 */ picture: HTMLImageElement | HTMLVideoElement | null; /** 走过的记忆（限知）；null = 没有。 */ memory?: { canvas: HTMLCanvasElement; version: number } | null }
 /** 只有火光在跳时多久看一次该不该画（毫秒）。火光最快每 33 毫秒跳一次。 */
 const FLICKER_CHECK = 16
 
@@ -65,6 +66,8 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
   /** 颜色层：tinted = 有彩色的灯；stale = 灯图变过、还没照新的画。 */
   let tinted = false, stale = false, tintAt = 0, running = true
 
+  /** 颜色层上次照着画的：只有灯、墙、明暗、反光变了才重画（要从显卡读一次图）；探索和视野变了不用。 */
+  let tintOf: { facts: SceneLightingFacts; albedo: Texture | null; flicker: boolean } | null = null
   let shown: LightShow | null = null, albedo: Texture | null = null, pictureOf: LightShow['picture'] = null, screen: Screen | null = null
   let raf = 0, dead = false, failed = false, losses = 0
   const fail = (error: unknown): void => { if (failed || dead) return; failed = true; queueMicrotask(() => onFail(error)) }
@@ -90,18 +93,36 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
   let nap: ReturnType<typeof setTimeout> | undefined
   const rest = (): void => { cancelAnimationFrame(raf); raf = 0; clearTimeout(nap); nap = undefined }
   const kick = (): void => { if (!raf && !dead && !failed && running) { clearTimeout(nap); nap = undefined; raf = requestAnimationFrame(tick) } }
+  let memoryOf: HTMLCanvasElement | null = null, memoryTexture: Texture | null = null, memoryVersion = -1
+  /** 记忆画布当贴图交给引擎现成的探索入口。 */
+  function remember(next: LightShow['memory']): void {
+    if ((next?.canvas ?? null) !== memoryOf) {
+      const old = memoryTexture
+      memoryOf = next?.canvas ?? null; memoryTexture = memoryOf ? Texture.from({ resource: memoryOf, alphaMode: 'premultiply-alpha-on-upload' }) : null; memoryVersion = next?.version ?? -1
+      engine.setExplored(memoryTexture ?? Texture.EMPTY); old?.destroy(true)
+    } else if (next && next.version !== memoryVersion) { memoryVersion = next.version; memoryTexture!.source.update() }
+  }
   const update = (): void => {
     if (!shown || dead || failed) return
     try {
+      remember(shown.memory ?? null)
       const { notes, ...scene } = toEngineScene(shown.facts)
       if (notes.length) console.info('[trpg-assistant] 光影：', notes.join('；'))
       if (!shown.flicker) scene.lights = scene.lights.map((l) => ({ ...l, animation: 'none' as const }))
       floor.clear().rect(0, 0, scene.bounds.width, scene.bounds.height).fill(0xffffff)
-      engine.setMode(shown.limited ? 'player' : 'gm')
-      engine.update({ ...scene, albedo })
-      tinted = hasTint(quality, scene.lights); stale = engine.building(); tintAt = performance.now(); tint.redraw(tinted)
+      engine.setMode(shown.sight ? 'player' : 'gm')
+      engine.update({ ...scene, albedo, ...(shown.sight ? { sight: shown.sight } : {}) })
+      if (tintOf && tintOf.albedo === albedo && tintOf.flicker === shown.flicker && sameLighting(shown.facts, tintOf.facts)) stale ||= engine.building()
+      else { tinted = hasTint(quality, scene.lights); stale = engine.building(); tintAt = performance.now(); tint.redraw(tinted) }
+      tintOf = { facts: shown.facts, albedo, flicker: shown.flicker }
     } catch (e) { fail(e) }
-    render(); kick()
+    trim(); render(); kick()
+  }
+  /** 限知的黑只盖到图边：引擎会按视野范围多画一圈，画到图外面去。 */
+  function trim(): void {
+    if (!screen || !shown) return
+    const { k, ox, oy, w, h } = screen, { width, height } = shown.facts
+    box.style.clipPath = `inset(${Math.max(0, oy)}px ${Math.max(0, w - ox - width * k)}px ${Math.max(0, h - oy - height * k)}px ${Math.max(0, ox)}px)`
   }
 
   const layer = domLayer(box, Z.light, (s) => {
@@ -111,13 +132,13 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
     world.position.set(s.ox, s.oy); world.scale.set(s.k)
     engine.setView(new Matrix(1 / s.k, 0, 0, 1 / s.k, -s.ox / s.k, -s.oy / s.k), s.k)
     box.dataset.at = `${s.ox},${s.oy},${s.k}` // 走查对位置用；只在镜头变了时写
-    tint.place(s); render(); kick()
+    trim(); tint.place(s); render(); kick()
   })
   stage.map.addLayer(layer)
   const tintLayer = domLayer(tint.box, Z.light, () => undefined) // 同一高度、后加：叠在明暗上面
   stage.map.addLayer(tintLayer)
   const lost = (e: Event): void => { e.preventDefault(); tint.hide(); if (++losses > 1) fail(new Error('显卡上下文反复丢失')) }
-  const restored = (): void => { queueMicrotask(update) }
+  const restored = (): void => { tintOf = null; queueMicrotask(update) }
   canvas.addEventListener('webglcontextlost', lost); canvas.addEventListener('webglcontextrestored', restored)
   document.addEventListener('visibilitychange', kick)
 
@@ -139,7 +160,7 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
       canvas.removeEventListener('webglcontextlost', lost); canvas.removeEventListener('webglcontextrestored', restored)
       document.removeEventListener('visibilitychange', kick)
       stage.map.removeLayer(layer); box.remove(); stage.map.removeLayer(tintLayer); tint.destroy()
-      engine.destroy(); root.destroy({ children: true }); albedo?.destroy(true); albedo = null
+      engine.destroy(); root.destroy({ children: true }); albedo?.destroy(true); albedo = null; memoryTexture?.destroy(true); memoryTexture = null
       if (failed) { renderer.destroy(); shared = null } // 出过错的不再用
       else renderer.resize(1, 1) // 画面缓冲也缩掉
     },

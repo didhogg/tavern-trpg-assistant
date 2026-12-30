@@ -1,8 +1,9 @@
 // 楼梯按钮（6C-1 §7）：谁停在通道里、能去哪几处、点了怎么走。永远不自动走。
 //   搬棋子走 map-movement.sendHere（笔记关联跟着走、一步撤销、照旧发移动通知）；收拢的队伍走 map-tokens.bringTeam。
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useMapStore } from './map'
+import { useMapExploredStore } from './map-explored'
 import { useMapMovementStore } from './map-movement'
 import { useMapTokensStore } from './map-tokens'
 import { atHeight, inside, landingOf, middleOf, passagesOf, type Passage, type Way } from '../core/map/stairs'
@@ -12,7 +13,7 @@ import { sceneRectOf } from '../core/map/scene-frame'
 import { gridOf } from '../core/map/grid'
 import { findPlacementCells, staticBlockingWalls, tokenFootprint } from '../core/map/space-place'
 import { tokenCentre } from '../core/map/party-effective'
-import { allTokens, tokenFlags, type TokenDoc } from '../core/map/token-data'
+import type { TokenDoc } from '../core/map/token-data'
 
 export interface StairOption { key: string; label: string; disabled: boolean; way: Way }
 /** 现在出按钮的那一处：at = 画布坐标。 */
@@ -25,15 +26,8 @@ export const useMapStairsStore = defineStore('map-stairs', () => {
   const passages = computed((): Passage[] => passagesOf(scene.value, map.level?._id, limited()))
   const frame = () => sceneRectOf(scene.value as never)
 
-  /** 队伍在哪些图层待过（这一批只记本次打开期间见到的；第 3 批换成探索记录）。 */
-  const visited = ref(new Set<string>())
-  const partyIds = computed(() => new Set(map.members.map((m) => m.id)))
-  const standing = computed((): string[] => {
-    const block = (map.wholeMap ?? {}) as { positions?: Array<{ scene?: string; level?: string }> }
-    return [...(block.positions ?? []).map((p) => `${p.scene}|${p.level ?? ''}`), ...allTokens(block as never).filter((x) => !x.folded && partyIds.value.has(tokenFlags(x.token).personId ?? '')).map((x) => `${x.scene}|${x.token.level ?? ''}`)]
-  })
-  watch(standing, (list) => { for (const k of list) visited.value.add(k) }, { immediate: true })
-  const seen = (sceneId: string, level: string | null): boolean => [...visited.value].some((k) => { const [s, l] = k.split('|'); return s === sceneId && (!l || !level || l === level) })
+  /** 去过没有 = 那一层有探索记录（没开迷雾的图不藏名字）。 */
+  const seen = (sceneId: string, level: string | null): boolean => useMapExploredStore().exploredLevel(sceneId, level)
 
   /** 选中的棋子。 */
   const picked = computed((): Array<{ id: string; token: TokenDoc }> => {

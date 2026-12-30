@@ -158,8 +158,20 @@ export interface SceneLightingFacts {
   /** 开着的全局光（和它管的暗度范围）。 */
   global: { bright: boolean; min: number; max: number } | null
   walls: Array<{ id: string; c: [number, number, number, number]; doc: Row }>
-  lights: Array<{ id: string; x: number; y: number; doc: Row }>
+  /** carried = 有人拿着：doc.elevation 是脚下的高度，拿灯的人占几格；灯心多高由知道体系的那一层加（stores/map.ts）。 */
+  lights: Array<{ id: string; x: number; y: number; doc: Row; carried?: number }>
   zones: Array<{ polygons: Polygons; mode: number; modifier: number }>
+}
+
+/** 两份场景是不是只差探索图的引用（存探索图会写它；墙、灯、棋子都没动，全图的东西不用重过一遍）。 */
+export function sameButExplored(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!isRow(a) || !isRow(b)) return false
+  const same = (x: Row, y: Row, deep: Record<string, (p: unknown, q: unknown) => boolean>): boolean => { const keys = Object.keys(x); return keys.length === Object.keys(y).length && keys.every((k) => x[k] === y[k] || (k in y && !!deep[k]?.(x[k], y[k]))) }
+  const mark = (p: unknown, q: unknown): boolean => { const x = isRow(p) ? p : {}, y = isRow(q) ? q : {}; return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => k === 'explored' || x[k] === y[k]) }
+  const flags = (p: unknown, q: unknown): boolean => { const x = isRow(p) ? p : {}, y = isRow(q) ? q : {}; return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => x[k] === y[k] || (k === MAP_FLAG && mark(x[k], y[k]))) }
+  const level = (p: unknown, q: unknown): boolean => p === q || (isRow(p) && isRow(q) && [...new Set([...Object.keys(p), ...Object.keys(q)])].every((k) => p[k] === q[k] || (k === 'flags' && flags(p[k], q[k]))))
+  return same(a, b, { levels: (p, q) => Array.isArray(p) && Array.isArray(q) && p.length === q.length && p.every((l, i) => level(l, q[i])) })
 }
 
 /** 两次的光影事实一不一样：先比是不是同一份原件，不是才比这一件的内容，不把整张图写成文字来比。 */
@@ -184,7 +196,7 @@ function lightingOf(s: Row, level: Row | undefined, version: string | null, limi
   const env = isRow(s.environment) ? s.environment : {}, own = level ? currentVersionOf(level as unknown as LevelData)?.environment : undefined
   const darkness = Math.max(0, Math.min(1, num(own?.darkness, num(env.darknessLevel))))
   const g = isRow(env.globalLight) && env.globalLight.enabled === true ? env.globalLight : null, range = isRow(g?.darkness) ? g!.darkness as Row : {}
-  const at = str(level?._id), here = sceneThings(s, { limited: false }, faces).list.filter((t) => t.doc && !t.unplaced && (!t.levels.length || t.levels.includes(at)) && !(t.versions && version && !t.versions.includes(version)))
+  const at = str(level?._id), things = sceneThings(s, { limited: false }, faces).list, here = things.filter((t) => t.doc && !t.unplaced && (!t.levels.length || t.levels.includes(at)) && !(t.versions && version && !t.versions.includes(version)))
   const color = envState(s, at || null).color
   const out: SceneLightingFacts = { width: 0, height: 0, cell: 100, unit: 5, darkness, ...(color ? { ambientColor: color } : {}), baked: own?.baked === true, global: g ? { bright: g.bright === true, min: num(range.min), max: num(range.max, 1) } : null, walls: [], lights: [], zones: [] }
   for (const t of here) {
@@ -200,6 +212,16 @@ function lightingOf(s: Row, level: Row | undefined, version: string | null, limi
         out.zones.push({ polygons: t.shape.polygons, mode: num(system.mode), modifier: num(system.modifier) })
       }
     }
+  }
+  // 随身光（6C-2 §5）：和场景灯同一份字段；灯心在棋子中间；离脚下多高看体系登记的身高，这里只写占几格。棋子那一类视图项不带原件，按编号回查
+  const carriers = new Map(rows(s.tokens).map((x) => [str(x._id), x]))
+  for (const t of things) {
+    const doc = t.collection === 'tokens' && !(limited && t.secret) ? carriers.get(t.id) : undefined
+    if (!doc || !isRow(doc.light) || doc.hidden === true || t.shape.type !== 'rect' || t.unplaced || (t.levels.length && !t.levels.includes(at))) continue
+    const config = doc.light as Row, when = isRow(config.darkness) ? config.darkness : {}
+    if (darkness < num(when.min) || darkness > num(when.max, 1) || Math.max(num(config.dim), num(config.bright)) <= 0) continue
+    const cells = Math.max(num(doc.width, 1), num(doc.height, 1))
+    out.lights.push({ id: `token:${t.id}`, x: t.shape.x + t.shape.width / 2, y: t.shape.y + t.shape.height / 2, doc: { config, walls: true, rotation: num(doc.rotation, 0), elevation: num(doc.elevation, 0) }, carried: cells })
   }
   // 有画布大小就交出来（没灯、大白天也一样：◐ 和昼夜每张图都有）；要不要真的叠光由画布那头看
   const frame = sceneRectOf(s as never), grid = isRow(s.grid) ? s.grid : {}
@@ -252,10 +274,18 @@ const fileStem = (src: string): string => { let f = src.split(/[?#]/)[0]!.split(
 
 const cache = new WeakMap<object, Map<Faces | null, Array<SceneThings | undefined>>>()
 /** 整张图（全部楼层、全部集合）这个视角看得见的东西。同一份场景、同一种视角只算一次。 */
+/** 每张图最近的那一份（只留几张）。 */
+const recent = new Map<string, Row>()
 export function sceneThings(scene: unknown, view: { limited: boolean }, faces?: Faces): SceneThings {
   const s = isRow(scene) ? scene : {}
   let byFaces = cache.get(s)
-  if (!byFaces) cache.set(s, byFaces = new Map())
+  if (!byFaces) {
+    // 只是探索图换了引用（走一趟存一次）：接着用上一份，不把全图几千件重收一遍
+    const id = str(s._id), was = id ? recent.get(id) : undefined
+    byFaces = (was && sameButExplored(was, s) ? cache.get(was) : undefined) ?? new Map()
+    cache.set(s, byFaces)
+    if (id) { recent.delete(id); recent.set(id, s); if (recent.size > 8) recent.delete(recent.keys().next().value!) }
+  }
   let hit = byFaces.get(faces ?? null)
   if (!hit) byFaces.set(faces ?? null, hit = [])
   return (hit[view.limited ? 1 : 0] ??= collect(s, view.limited, faces ?? {}))
@@ -482,8 +512,11 @@ export function nearestPointOf(item: ViewItem, x: number, y: number): { x: numbe
  * 图块那一层这一刻画哪些：照 sceneView 的结果（归层、版本、秘密已经过滤）。普通图块跟左栏「图块」整类开关；
  *   画不画只看各件的 checked；本层前景图和到了层顶的图块、点名勾上的上层楼归「头顶」。
  */
-export function tileLayerList(scene: unknown, items: readonly ViewItem[]): Array<SceneTile & { /** 归「头顶」的：画在光影上面。 */ head?: true }> {
-  const shown = new Set(items.filter((i) => i.collection === 'tiles' && i.checked).map((i) => i.id))
+export function tileLayerList(scene: unknown, items: readonly ViewItem[], limited = false): Array<SceneTile & { /** 归「头顶」的：画在光影上面。 */ head?: true }> {
+  // 限知（6C-2 §8）：本层整张前景和写了淡出方式的头顶图块是玩家眼前的屋顶，不看勾选一律画、再按队伍淡出。
+  //   不会淡的头顶图块和点名的上层楼照旧看勾选——一律画会一直盖住自己人 / 盖住这一层。
+  const roofs = new Set(limited ? sceneTilesOf(scene as never).filter((t) => t.occlusion).map((t) => t.id) : [])
+  const shown = new Set(items.filter((i) => i.collection === 'tiles' && (i.checked || (i.category === 'head' && roofs.has(i.id)))).map((i) => i.id))
   const above = new Set(items.filter((i) => i.collection === 'tiles' && i.category === 'head').map((i) => i.id))
   const out: Array<SceneTile & { head?: true }> = sceneTilesOf(scene as never).filter((t) => shown.has(t.id)).map((t) => (above.has(t.id) ? { ...t, head: true as const } : t))
   const levels = isRow(scene) ? rows(scene.levels) : [], frame = sceneRectOf(scene as never)

@@ -89,6 +89,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       const token = !want.has(i.key) && map.current && inView(rectOf(i)) ? tokens.spot(map.current._id, i.id)?.token : null
       if (token && (movement.aboveOf(token) || heaps.has(i.key))) want.set(i.key, { key: i.key, item: i, inView: true, name: false, bar: false, focused: false })
     }
+    for (const i of shown()) if ((map.sensed.has(i.key) || (map.inDark.has(i.key) && !want.has(i.key))) && inView(rectOf(i))) want.set(i.key, { key: i.key, item: i, inView: true, name: false, bar: false, focused: false }) // 只感到的：也要有那圈轮廓
     for (const [key, m] of marks) if (!want.has(key)) { m.at.remove(); marks.delete(key) }
     const k = 2 ** stage.zoom()
     for (const [key, { item: i, name, bar: showBar, focused: framed }] of want) {
@@ -108,6 +109,8 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       m.el.classList.toggle('is-selected', key === selectedKey() || tokens.multi.includes(i.id))
       m.el.classList.toggle('is-ghost', preview?.key === key)
       m.el.classList.toggle('is-flash', flashed.value === key)
+      m.el.classList.toggle('is-dark', map.inDark.has(key)) // 自己人站在黑处：一圈实线
+      m.el.classList.toggle('is-felt', map.sensed.has(key)) // 限知下只靠震颤这类感到：只画轮廓
       m.el.dataset.testid = framed ? 'map-token-mark' : 'map-token-label'
       m.el.dataset.token = i.id
       ;(m.el.querySelector('.mn-tok__ring') as HTMLElement).style.transform = `rotate(${r.rotation}deg)`
@@ -519,6 +522,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     watch(() => map.current?._id, () => { armed.value = null; closePile() })
     watch(onTop, sync, { flush: 'post' })
     watch(flashed, sync, { flush: 'post' })
+    watch([() => map.sensed, () => map.inDark], sync, { flush: 'post' })
     watch(() => tokens.multi, sync, { flush: 'post' })
     watch(() => [tokenLabels.name, tokenLabels.hp], sync, { flush: 'post' })
     watch([() => map.sceneObjects, () => selectedKey(), () => hoverRow.thing, () => tools.active, () => map.readOnly], sync, { immediate: true, flush: 'post' })

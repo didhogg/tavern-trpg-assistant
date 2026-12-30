@@ -57,7 +57,15 @@ import { sceneRowFacts } from '../core/map/tree-rows'
 import { deleteFile, fileRefOf, removeFile, removeTable, type Place } from '../core/map/file-ops'
 import { cutDead, deadBetween, lossOf, settleGone, swapCut, type CutPatch, type Loss } from '../core/map/cut'
 import { planVersionDelete } from '../core/map/version-delete'
-import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withSceneFlag } from '../core/map/ops'
+import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withExploredRef, withSceneFlag } from '../core/map/ops'
+import type { MemoryDiff } from '../core/map/explored'
+import { knownGeometry, knownShape } from '../core/map/fog-known'
+import { fogDefaultOf, fogOn, type ReachSet } from '../core/map/sight-visibility'
+import { keepExplored } from '../core/map/explored'
+import { eyeHeight } from '../core/map/wall-height'
+import { groundOf } from '../core/map/elevation'
+import { doorSeenOf, withDoorSeen } from '../core/map/wall-props'
+import { systemExplore } from '../rules/system-modules'
 import { levelMoveImpact, mergeMapBlocker, mergeMapPlan, moveLevel, splitImpact } from '../core/map/level-move'
 import { atlasOrderWith, atlasStepOrder, endSort, placeScene as placeSceneOp, stepSlot, type Slot, type Step, placeSceneAcross } from '../core/map/order'
 import { georefFromPoints, georefFromRanges, readGeoref, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
@@ -105,7 +113,7 @@ import { shiftDoc } from '../core/map/shift-doc'
 import { floorOf, withFloor, type FloorHeight } from '../core/map/floor-height'
 import { darknessHome, envState, withEnv, type EnvPatch, type EnvState } from '../core/map/scene-environment'
 import { cellSizeOf, DEFAULT_SCALE, gridOf, gridState, snapToGrid, turnIn, withGrid, withGridState, type ExactGrid, type GridSpec } from '../core/map/grid'
-import { nearestPointOf, SCENE_NEARBY, sceneThings, sceneView, unlisted, upgradeMarks, type Faces, type PinLook } from '../core/map/scene-view'
+import { nearestPointOf, sameButExplored, SCENE_NEARBY, sceneThings, sceneView, unlisted, upgradeMarks, type Faces, type PinLook } from '../core/map/scene-view'
 import { isLegacyObjectLayer, legacyEdits, legacyKeyIndex, legacyRefsOf, objectKey, presentRef } from '../core/map/content/legacy-objects'
 import { resolveSceneObject, type ResolvedObject } from '../core/map/scene-object'
 import type { FeatureHit } from './map-sources'
@@ -462,8 +470,8 @@ export const useMapStore = defineStore('map', () => {
   }
   const stateRaw = (): unknown => raw.value
   /** 地图的唯一写入口：在合成块上改 → 拆回「引用 + 修正 + 本分支新建」再存（战役写当前数据；地图库空间写草稿）。改动永不回写底本。 */
-  function write(fn: (map: unknown) => Record<string, unknown>): void {
-    const next = fn(raw.value)
+  function write(fn: (map: unknown) => Record<string, unknown>, o: { /** 写的就是探索图引用。 */ explored?: true } = {}): void {
+    const made = fn(raw.value), next = o.explored ? made : keepExplored(raw.value, made)
     noNewSecretLinks(raw.value, next)
     if (space.value === 'library') { lib.setWork(splitMap(next, lib.lookup, patchesOf(lib.work?.map))); return }
     campaign.updateData((data) => ({ ...data, map: splitMap(next, lib.lookup, patchesOf(data.map)) }))
@@ -522,10 +530,22 @@ export const useMapStore = defineStore('map', () => {
   /** 当前写入落点（空间 + 战役 + 存档分支）：跨异步等待前后对一下，变了就不写。 */
   const writeContext = (): string => `${space.value}|${campaign.owner?.ownerKey ?? ''}|${campaign.workspace?.currentSaveId ?? ''}`
   /** 改一张图的原样对象 → 交官方洗 → 写回。 */
-  async function edit(id: string, change: (scene: Record<string, unknown>) => Record<string, unknown>, ensure?: () => void, also?: (map: Record<string, unknown>) => Record<string, unknown>): Promise<void> {
+  /** 只动了这几枚棋子：只把它们送去官方洗，墙、灯、图块原样留着（几千段墙的图，挪一步也整张重洗要三四百毫秒）。 */
+  const OTHERS = ['walls', 'lights', 'tiles', 'notes', 'drawings', 'sounds', 'regions', 'templates'] as const
+  async function cleanTokens(next: Record<string, unknown>, ids: ReadonlySet<string>): Promise<SceneData> {
+    const all = (next.tokens ?? []) as Array<Record<string, unknown>>, touched = all.filter((t) => ids.has(String(t._id)))
+    if (!touched.length) return next as SceneData
+    const bare: Record<string, unknown> = { ...next, tokens: touched }
+    for (const k of OTHERS) if (Array.isArray(bare[k])) bare[k] = []
+    const made = new Map(((await kernel({ kind: 'clean', data: bare }) as { tokens?: Array<Record<string, unknown>> }).tokens ?? []).map((t) => [String(t._id), t]))
+    const lost = touched.find((t) => !made.has(String(t._id)))
+    if (lost) throw new Error('官方格式装不下这枚棋子')
+    return { ...next, tokens: all.map((t) => made.get(String(t._id)) ?? t) } as unknown as SceneData
+  }
+  async function edit(id: string, change: (scene: Record<string, unknown>) => Record<string, unknown>, ensure?: () => void, also?: (map: Record<string, unknown>) => Record<string, unknown>, onlyTokens?: ReadonlySet<string>): Promise<void> {
     const before = sceneOrThrow(id) as Record<string, unknown>
     const at = writeContext()
-    const scene = await kernel({ kind: 'clean', data: change(structuredClone(before)) })
+    const scene = onlyTokens ? await cleanTokens(change(before), onlyTokens) : await kernel({ kind: 'clean', data: change(structuredClone(before)) })
     // 等官方洗数据期间换了战役 / 分支 / 空间：不写（草稿留在调用方），免得写进别的战役
     if (writeContext() !== at) throw new Error('这期间切换了战役或存档分支，这次没有写入')
     ensure?.()
@@ -1150,9 +1170,15 @@ export const useMapStore = defineStore('map', () => {
   /** 关掉了的 SVG 地点（图形编号）：画面上也要藏。 */
   const svgHidden = computed(() => drawable.value.flatMap(({ layer: l }) => (l.meta?.paintedByBase ? l.features.filter((f) => isFeatureHidden(hiddenKeys.value, l, f)).flatMap((f) => (Array.isArray(f.properties._parts) ? f.properties._parts as string[] : [f.id])) : [])))
   /** 画的和名字标签用这个。 */
-  const featureItems = computed(() => drawItems(drawable.value, hiddenKeys.value))
+  /** 限知下没探到的要素不画、不列、点不中。 */
+  function onlyKnown(items: ReturnType<typeof drawItems>): ReturnType<typeof drawItems> {
+    const at = gateHere()
+    if (!at) return items
+    return { regions: items.regions.filter((r) => knownGeometry(r.geometry, at)), streets: items.streets.filter((r) => knownShape({ type: 'path', points: r.points }, at)), markers: items.markers.filter((r) => at(r.x, r.y)) }
+  }
+  const featureItems = computed(() => onlyKnown(drawItems(drawable.value, hiddenKeys.value)))
   /** 点得中的：画着的里面去掉只看的。点选、悬停、框选、双击、吸附、附近都问这个。 */
-  const pickItems = computed(() => (behindKeys.value.size ? drawItems(drawable.value, new Set([...hiddenKeys.value, ...behindKeys.value])) : featureItems.value))
+  const pickItems = computed(() => (behindKeys.value.size ? onlyKnown(drawItems(drawable.value, new Set([...hiddenKeys.value, ...behindKeys.value]))) : featureItems.value))
   /** 这张图上的区块层，统一换成场景像素（经纬度的层也算所在 / 附近；P8-F）。 */
   const regionLayersPx = computed(() => (current.value ? regionsOn(current.value._id, level.value?._id ?? null) : []))
   /** 一张图的底图：当前这张照正开着的楼层，别的照它开局那一层。 */
@@ -1783,13 +1809,19 @@ export const useMapStore = defineStore('map', () => {
   /** 这张图上挂了笔记的场景物件（集合:编号）。 */
   const heldOn = (scene: string): Set<string> => new Set(readNoteLinks((raw.value as { noteLinks?: unknown } | undefined)?.noteLinks).flatMap((l) => { const h = objectRef(l.holder); return h.kind === 'embedded' && h.scene === scene ? [`${h.field}:${h.id}`] : [] }))
   /** 名单向外面问的东西：图钉、图块的名字，和旧数据层上做过的改动。每张图一份（名单按它缓存）。 */
-  const sourceKeys = computed(() => legacyKeyIndex(mapSourcesRaw(), allLayers.value))
+  // 图标只跟着来源、图层走：挪棋子、存探索图时它们没变，就还用原来那份
+  const keyed = computed((old: { from: unknown[]; map: ReturnType<typeof legacyKeyIndex<MapLayer>> } | undefined) => {
+    const layers = allLayers.value, from = [mapSourcesRaw(), rawLayers.value, src.sourceLayerViews.value, local.value?.sight]
+    return old && from.every((x, i) => x === old.from[i]) ? old : { from, map: legacyKeyIndex(mapSourcesRaw(), layers) }
+  })
+  const sourceKeys = computed(() => keyed.value.map)
   /** 人物编号 → 名字（人物记录里现在的）；只有名字变了才重算画面。 */
   const personNames = computed(() => {
     const rows = new Map(useRosterStore().rows.map((r) => [r.id, r.img]))
     return JSON.stringify(((campaign.workspace?.data.kernel as { actors?: Array<{ id: string; name?: string; doc?: { img?: unknown } }> } | undefined)?.actors ?? []).map((a) => [a.id, a.name ?? '', usableImage(a.doc?.img ?? rows.get(a.id))]))
   })
-  const facesBy = computed(() => ({ people: new Map((JSON.parse(personNames.value) as Array<[string, string, string]>).map(([id, name, img]) => [id, { name, img }])), pin: noteApi.pinFace.value, sources: mapSourcesRaw(), keys: sourceKeys.value, per: new Map<string, Faces>() }))
+  const sourcesNow = computed(mapSourcesRaw)
+  const facesBy = computed(() => ({ people: new Map((JSON.parse(personNames.value) as Array<[string, string, string]>).map(([id, name, img]) => [id, { name, img }])), pin: noteApi.pinFace.value, sources: sourcesNow.value, keys: sourceKeys.value, per: new Map<string, Faces>() }))
   /** 来源带来的图钉现在的图标：和右栏、选图标那一页同一个算法。 */
   const iconIn = (all: { keys: typeof sourceKeys.value }, scene: string) => (collection: string, id: string): PinLook | null | undefined => {
     const hit = all.keys.get(objectKey(scene, collection, id))?.[0]
@@ -1806,13 +1838,60 @@ export const useMapStore = defineStore('map', () => {
   }
   const viewOfScene = (scene: unknown, levelId: string, marks: ReadonlySet<string>, sceneId: string): ReturnType<typeof sceneView> => sceneView(scene, { level: levelId, limited: limitedNow(), marks, held: heldOn(sceneId), faces: facesOf(sceneId) })
   /** 这一层现在看得见什么：左栏、画布、附近、右栏都读它。 */
-  const sceneObjects = computed(() => {
-    const seen = viewOfScene(current.value, level.value?._id ?? '', hiddenKeys.value, current.value?._id ?? '')
+  /** 限知下当前看不见的、只感到轮廓的棋子（map-sight 写进来；没在算 = 空）。 */
+  const unseen = shallowRef<ReadonlySet<string>>(new Set()), sensed = shallowRef<ReadonlySet<string>>(new Set())
+  /** 限知下站在黑处的自己人：照样在，画面上补一圈轮廓，不然找不到。 */
+  const inDark = shallowRef<ReadonlySet<string>>(new Set())
+  /** 筛完和上次一件不差就交回同一份：画布、名单、图钉都跟着它，不白重画。 */
+  type Shown = ReturnType<typeof viewOfScene>
+  const sceneObjects = computed((old: Shown | undefined): Shown => {
+    const now = filtered(), alike = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((x, i) => x === b[i])
+    return old && old.lighting === now.lighting && alike(old.items, now.items) && alike(old.paint, now.paint) && alike(old.narrative, now.narrative) ? old : now
+  })
+  function filtered(): Shown {
+    const all = seenObjects.value, at = gateHere()
+    if (!unseen.value.size && !at) return all
+    // 棋子按“现在看不看得见”（unseen）；别的东西探到过才有。图块是画面本身，由黑幕盖
+    const known = new Map<string, boolean>()
+    const ok = (i: (typeof all.items)[number]): boolean => {
+      if (unseen.value.has(i.key)) return false
+      if (!at || i.collection === 'tokens' || i.collection === 'tiles' || i.collection === 'levels') return true
+      let v = known.get(i.key)
+      if (v === undefined) known.set(i.key, v = knownShape(i.shape, at))
+      return v
+    }
+    // 看不见的门画最后看见时的样子，不透露现在开没开
+    const doors = new Map(!at ? [] : ((drawn.value as unknown as { walls?: Array<Record<string, unknown>> } | null)?.walls ?? []).flatMap((w) => { const ds = doorSeenOf(w); return ds !== null && !fogGate.value?.sees(w) ? [[String(w._id), ds] as const] : [] }))
+    const shown = (list: typeof all.items): typeof all.items => { const kept = list.filter(ok); return !doors.size ? kept : kept.map((i) => { const ds = i.collection === 'walls' ? doors.get(i.id) : undefined; return ds === undefined || i.doorState === undefined ? i : { ...i, doorState: ds, ...(i.art?.door ? { art: { ...i.art, door: { ...i.art.door, open: ds === 1 } } } : {}) } }) }
+    return { ...all, items: shown(all.items), paint: shown(all.paint as typeof all.items), narrative: all.narrative.filter(ok) }
+  }
+  const positionsNow = computed((old: unknown): unknown => (old && JSON.stringify(old) === JSON.stringify(view.value.positions) ? old : view.value.positions))
+  /** 拿在手里的灯：棋子的加上那个人的高度；收拢着的队伍带的灯（6C-2 §5）记在标记上，站在本层地面上。 */
+  function withMarkerLights(seen0: ReturnType<typeof viewOfScene>): ReturnType<typeof viewOfScene> {
+    const units = (drawn.value as { grid?: { units?: unknown } } | null)?.grid?.units
+    const explore = systemExplore(campaign.workspace ? app.svc().rules.get(campaign.workspace.ruleId)?.family ?? null : null)
+    const seen = !seen0.lighting?.lights.some((l) => l.carried) ? seen0
+      : { ...seen0, lighting: { ...seen0.lighting, lights: seen0.lighting.lights.map((l) => (l.carried ? { ...l, doc: { ...l.doc, elevation: Number(l.doc.elevation) + eyeHeight(explore, units, l.carried) } } : l)) } }
+    const carried = (positionsNow.value as Array<{ who: string; scene?: string; level?: string; point?: { x: number; y: number }; folded?: unknown[]; vision?: { light?: Record<string, unknown> } }>)
+      .filter((p) => p.scene === drawn.value?._id && p.point && p.folded?.length && (!p.level || p.level === levelId.value) && (Number(p.vision?.light?.dim) > 0 || Number(p.vision?.light?.bright) > 0))
+    if (!carried.length || !seen.lighting) return seen
+    return { ...seen, lighting: { ...seen.lighting, lights: [...seen.lighting.lights, ...carried.map((p) => ({ id: `party:${p.who}`, x: p.point!.x, y: p.point!.y, doc: { config: p.vision!.light!, walls: true, elevation: groundOf(drawn.value, levelId.value || undefined) + eyeHeight(explore, units, 1) } }))] } }
+  }
+  /** 限知下的“探到过没有”（map-explored 登记；每次记忆或视野变就换一个新对象，让下面这些重算）。 */
+  const fogGate = shallowRef<{ at(scene: string, level: string | null): ((x: number, y: number) => boolean) | null; prepare(scenes: readonly string[]): Promise<void>; /** 现在看不看得见这扇门。 */ sees(wall: Record<string, unknown>): boolean } | null>(null)
+  const gateHere = (): ((x: number, y: number) => boolean) | null => (current.value ? fogGate.value?.at(current.value._id, level.value?._id ?? null) ?? null : null)
+  /** 限知下这一点（本图本层）探到过没有；全知 = 都认得。 */
+  const knownAt = (p: { x: number; y: number }): boolean => { const at = gateHere(); return !at || at(p.x, p.y) }
+  /** 画的那份：只是探索图换了引用就还用原来的，不把全图的东西重过一遍。 */
+  const drawn = computed((old: SceneData | null | undefined): SceneData | null => (old && sameButExplored(old, current.value) ? old : current.value))
+  const levelId = computed(() => level.value?._id ?? '')
+  const seenObjects = computed(() => {
+    const seen = withMarkerLights(viewOfScene(drawn.value, levelId.value, hiddenKeys.value, drawn.value?._id ?? ''))
     // 队伍选了「坐标」画法：队员棋子不画、点不到（要素列表里照样有），只改画法不动数据
     if (partyStyle.value !== 'mark') return seen
     // 只藏当前这一队：别的小队照常显示
     const ids = new Set(teamNamed(focused.value.who).ids)
-    const hide = new Set(((current.value?.tokens ?? []) as Array<Record<string, unknown>>).filter((t) => ids.has(personOf(t as never) ?? '')).map((t) => `tokens:${String(t._id)}`))
+    const hide = new Set(((drawn.value?.tokens ?? []) as Array<Record<string, unknown>>).filter((t) => ids.has(personOf(t as never) ?? '')).map((t) => `tokens:${String(t._id)}`))
     return hide.size ? { ...seen, paint: seen.paint.filter((i) => !hide.has(i.key)) } : seen
   })
   /** 整张图这个视角看得见的东西。 */
@@ -1888,6 +1967,13 @@ export const useMapStore = defineStore('map', () => {
     const extra = all.hidden.has(key) || all.removed.has(key) ? null : unlisted(s, ref.field, ref.id, limitedNow())
     return extra && !extra.hidden ? { state: 'ok', name: extra.name, levels: [] } : { state: extra || all.hidden.has(key) ? 'hidden' : 'gone', ...none }
   }
+  /** 限知下这个要素探到过没有（要素坐标是图层自己的，先换到画布上）。 */
+  function knownFeature(layer: MapLayer, geometry: { type: string; coordinates?: unknown } | null): boolean {
+    const here = current.value?._id === layer.scene, s = byId.value.get(layer.scene)
+    const toPx = toScenePx(here ? base.value : baseOf((s ? levelsOf(s)[0] : null) ?? null), layer)
+    // 搜索结果不分楼层：哪一层探到过都算
+    return (s ? levelsOf(s) : []).some((l) => { const at = fogGate.value?.at(layer.scene, l._id); return !at || (!!toPx && knownGeometry(geometry, (x, y) => at(...toPx(x, y)))) })
+  }
   /** 顶栏搜索里的场景物件：整张图过一遍，挑有叙事意义的。 */
   function searchObjects(text: string, scenesWanted: ReadonlyArray<{ _id: string }>): FeatureHit[] {
     const q = text.normalize('NFKC').trim().toLowerCase()
@@ -1896,8 +1982,9 @@ export const useMapStore = defineStore('map', () => {
     for (const s of scenesWanted) {
       const full = byId.value.get(s._id) as unknown as { levels?: Array<{ _id: string }> } | undefined, seen = new Set<string>()
       for (const lv of full?.levels?.length ? full.levels : [{ _id: '' }]) {
+        const at = fogGate.value?.at(s._id, lv._id || null) // 限知：别的层、别的图读它们存着的探索图，没探过的不出
         for (const i of viewOfScene(full, lv._id, new Set(), s._id).narrative) {
-          if (seen.has(i.key) || !i.name.normalize('NFKC').toLowerCase().includes(q)) continue
+          if (seen.has(i.key) || !i.name.normalize('NFKC').toLowerCase().includes(q) || (at && (i.collection === 'tokens' ? unseen.value.has(i.key) || !knownShape(i.shape, at) : !knownShape(i.shape, at)))) continue
           seen.add(i.key)
           out.push({ key: i.key, label: i.name, layer: SCENE_NEARBY, layerName: '场景物件', scene: s._id, ...(lv._id ? { level: lv._id } : {}) })
         }
@@ -2263,6 +2350,20 @@ export const useMapStore = defineStore('map', () => {
     return r
   }
 
+  /** 开着迷雾、现在看不见的门改了开关：记下最后看见时的样子（限知照它画，再看见才更新）。 */
+  function doorKept(sc: Record<string, unknown>, w: Record<string, unknown>): Record<string, unknown> {
+    const was = ((sc.walls ?? []) as Array<Record<string, unknown>>).find((x) => x._id === w._id)
+    if (!was || !Number(was.door) || Number(was.ds ?? 0) === Number(w.ds ?? 0) || !fogOn(sc, level.value?._id ?? null) || fogGate.value?.sees(w)) return w
+    return withDoorSeen(w, doorSeenOf(was) ?? (Number(was.ds ?? 0) as 0 | 1 | 2))
+  }
+  /** 这几扇门又看见了：记着的样子去掉。不进撤销。 */
+  function forgetDoors(ids: readonly string[]): void {
+    const s = current.value as unknown as (Record<string, unknown> & { walls?: Array<Record<string, unknown>> }) | null
+    if (!s || readOnly.value || !ids.length) return
+    const on = new Set(ids)
+    write((map) => replaceScene(map, { ...s, walls: (s.walls ?? []).map((w) => (on.has(String(w._id)) ? withDoorSeen(w, null) : w)) } as unknown as SceneData))
+  }
+
   /** 墙 / 门 / 暗门（官方 Wall；交官方 Scene 类洗）。 */
   async function addWall(c: [number, number, number, number], door: DoorType, ds: DoorState): Promise<string> {
     const s = current.value
@@ -2278,7 +2379,7 @@ export const useMapStore = defineStore('map', () => {
     const s = sceneForWrite()
     const before = embeddedOf(s, 'walls', id)
     if (!before) throw new WriteError('notFound', '这堵墙已经不在了')
-    await commitScene(s._id, (sc) => withEmbedded(sc, 'walls', id, { ...before, ...change, ...(change.c ? { c: change.c.map((n) => Math.round(n)) } : {}) }), [{ field: 'walls', type: 'wall', id }])
+    await commitScene(s._id, (sc) => withEmbedded(sc, 'walls', id, doorKept(sc, { ...before, ...change, ...(change.c ? { c: change.c.map((n) => Math.round(n)) } : {}) })), [{ field: 'walls', type: 'wall', id }])
     return written()
   }
   /**
@@ -2292,7 +2393,7 @@ export const useMapStore = defineStore('map', () => {
     const f = at.canvas ? sceneRectOf(flatten(s) as never) : { x: 0, y: 0 }
     const put = [...change.update, ...change.create].map((w) => ({ ...w, c: [w.c[0]! + f.x, w.c[1]! + f.y, w.c[2]! + f.x, w.c[3]! + f.y] })), ids = [...change.remove, ...put.map((w) => w._id)]
     if (!ids.length) return
-    await commitScene(s._id, (sc) => put.reduce((acc, w) => withEmbedded(acc, 'walls', w._id, w), change.remove.reduce((acc, id) => withEmbedded(acc, 'walls', id, null), flatten(sc))), ids.map((id) => ({ field: 'walls' as const, type: 'wall' as const, id })))
+    await commitScene(s._id, (sc) => put.reduce((acc, w) => withEmbedded(acc, 'walls', w._id, doorKept(sc, w)), change.remove.reduce((acc, id) => withEmbedded(acc, 'walls', id, null), flatten(sc))), ids.map((id) => ({ field: 'walls' as const, type: 'wall' as const, id })))
   }
   /** 灯和区域的成批写入（6C-1 §4）：一次一步撤销。canvas = 给的坐标按画布算（新放的东西），这里换成存档坐标。 */
   async function applySceneBatch(field: 'lights' | 'regions', change: { put: ReadonlyArray<Record<string, unknown> & { _id: string }>; remove: readonly string[] }, at: { canvas?: boolean } = {}): Promise<void> {
@@ -2407,7 +2508,7 @@ export const useMapStore = defineStore('map', () => {
     const before = changes.map((c) => embeddedOf(sceneOrThrow(c.scene), 'tokens', c.id))
     const at = writeContext()
     const cleaned: SceneData[] = []
-    for (const id of ids) cleaned.push(await kernel({ kind: 'clean', data: apply(id)(structuredClone(sceneOrThrow(id) as Record<string, unknown>)) }))
+    for (const id of ids) cleaned.push(await cleanTokens(apply(id)(sceneOrThrow(id) as Record<string, unknown>), new Set(changes.filter((c) => c.scene === id).map((c) => c.id))))
     if (writeContext() !== at) throw new Error('这期间切换了战役或存档分支，这次没有写入')
     const undoParty = party ? partyBefore(raw.value, party) : null
     write((map) => { let next = cleaned.reduce<Record<string, unknown>>((acc, sc) => replaceScene(acc, sc), map as Record<string, unknown>); if (party) next = applyParty(next, party); return links ? applyLinkPatch(next, links) : next })
@@ -2485,7 +2586,7 @@ export const useMapStore = defineStore('map', () => {
       relStep = r.step
       return r.map
     }
-    try { await edit(sceneId, fn, undefined, also) } catch (e) {
+    try { await edit(sceneId, fn, undefined, also, items.every((it) => it.field === 'tokens') ? new Set(items.map((it) => it.id)) : undefined) } catch (e) {
       if (e instanceof WriteError) throw e
       throw new WriteError(e instanceof TrpgError && e.code === 'E_READ_ONLY' ? 'readOnly' : 'invalid', `没改成，原样没动：${failMessage(e)}`)
     }
@@ -2495,10 +2596,34 @@ export const useMapStore = defineStore('map', () => {
     rememberStep(groupOf(parts))
   }
   /** 把一步换回去（撤销用 before，重做用 after）。一组：撤销倒着换回、重做顺着换上；同步的件一次写入（要么全换要么都不动），图块一次一张图。 */
+  /** 探索记忆在 map-explored 里（它读这个 store，反过来只能登记回调）。 */
+  let exploredStep: ((scene: string, level: string, diff: MemoryDiff, undone: boolean) => Promise<void>) | null = null
+  const onExploredStep = (fn: NonNullable<typeof exploredStep>): void => { exploredStep = fn }
+  const rememberExplored = (scene: string, level: string, diff: MemoryDiff): void => rememberStep({ target: { type: 'explored', scene, level }, before: { diff }, after: { diff } })
+  /** 这张图这一层的迷雾默认开不开。 */
+  const fogDefault = computed(() => fogDefaultOf(current.value as never, level.value?._id ?? null))
+  /** 现在开着没有（改过的按改过的）。 */
+  const fogNow = computed(() => fogOn(current.value as never, level.value?._id ?? null))
+  const fogFlagsOf = (scene: unknown): { fog?: boolean; reach?: ReachSet } => ((scene as { flags?: Record<string, { fog?: boolean; reach?: ReachSet }> } | null)?.flags?.[MAP_FLAG] ?? {})
+  function writeFog(sceneId: string, v: { fog?: boolean | undefined; reach?: ReachSet | undefined }): void {
+    write((map) => replaceScene(map, withSceneFlag(withSceneFlag(sceneOrThrow(sceneId) as unknown as Record<string, unknown>, 'fog', v.fog), 'reach', v.reach) as unknown as SceneData))
+  }
+  /** 改 [迷雾] 开关 / 探索距离；undefined = 用回默认。进撤销。 */
+  async function setFogFlags(patch: { fog?: boolean | undefined; reach?: ReachSet | undefined }): Promise<void> {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
+    const s = sceneForWrite(), had = fogFlagsOf(s), before = { fog: had.fog, reach: had.reach }, after = { ...before, ...patch }
+    if (before.fog === after.fog && before.reach === after.reach) return
+    writeFog(s._id, after)
+    rememberStep({ target: { type: 'fog', scene: s._id }, before, after })
+  }
+  /** 写这一层的探索图引用；不进撤销。 */
+  function setExploredRef(scene: string, level: string, ref: string): void { write((map) => withExploredRef(map, scene, level, ref), { explored: true }) }
   async function applyStep(step: DrawStep, which: 'before' | 'after'): Promise<void> {
     const flat = (st: DrawStep): DrawStep[] => (st.target.type === 'group' ? (st.parts ?? []).flatMap(flat) : [st])
     const all = reachable(flat(step), which)
     const ordered = which === 'before' ? [...all].reverse() : all
+    for (const x of ordered) if (x.target.type === 'fog') writeFog(x.target.scene, x[which] as { fog?: boolean; reach?: ReachSet })
+    for (const x of ordered) if (x.target.type === 'explored') await exploredStep?.(x.target.scene, x.target.level, x[which]!.diff as MemoryDiff, which === 'before')
     const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey' || x.target.type === 'rels' || x.target.type === 'table-ref' || x.target.type === 'table-name' || x.target.type === 'token-links' || x.target.type === 'party')
     const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'light' || x.target.type === 'template' || x.target.type === 'pin' || x.target.type === 'drawing' || x.target.type === 'tile' || x.target.type === 'grid' || x.target.type === 'environment' || x.target.type === 'floor' || x.target.type === 'token')
     // 同步的件换一遍（which 的方向）：只动这一步里记着的那几件，别处的数据原样
@@ -2800,7 +2925,8 @@ export const useMapStore = defineStore('map', () => {
   function searchFeatures(text: string, opts: { scene?: string | null; atlas?: string | null; limit?: number } = {}) {
     const only = opts.atlas ? scenes.value.filter((s) => atlasOf(s) === opts.atlas).map((s) => s._id) : null
     const wanted = opts.scene ? scenes.value.filter((s) => s._id === opts.scene) : only ? scenes.value.filter((s) => only.includes(s._id)) : scenes.value
-    return src.searchFeatures(text, { scene: opts.scene ?? null, scenes: only, limit: opts.limit }).then((hits) => onePerArea([...hits.filter((h) => !isLegacy({ id: h.layer })), ...searchObjects(text, wanted)], (h) => h.scene).slice(0, opts.limit ?? Number.POSITIVE_INFINITY))
+    const ready = fogGate.value?.prepare(wanted.map((s) => s._id)) ?? Promise.resolve()
+    return ready.then(() => src.searchFeatures(text, { scene: opts.scene ?? null, scenes: only, limit: opts.limit, keep: knownFeature })).then((hits) => onePerArea([...hits.filter((h) => !isLegacy({ id: h.layer })), ...searchObjects(text, wanted)], (h) => h.scene).slice(0, opts.limit ?? Number.POSITIVE_INFINITY))
   }
 
   const tileOrigin = useMapTileOrigin({ sources, loaded: () => src.loadedSources.value, svc: () => app.svc().mapContent })
@@ -2823,7 +2949,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, setEnvironment, setFloorHeight, writeRegions, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
+    fogDefault, fogNow, setFogFlags, forgetDoors, knownAt, fogGate, onExploredStep, rememberExplored, setExploredRef, grid, gridOn, setGrid, setEnvironment, setFloorHeight, writeRegions, seenObjects, unseen, sensed, inDark, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, moveToFeature, 
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

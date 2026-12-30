@@ -34,6 +34,11 @@ import { useMapTokensStore } from '../../stores/map-tokens'
 import { toolsLayer } from './canvas/tools-layer'
 import { labelMode } from './label-mode'
 import type { LightLayer } from './canvas/light-layer'
+import { sightLayer, type SightLayer } from './canvas/sight-layer'
+import { useMapSightStore } from '../../stores/map-sight'
+import { useMapExploredStore } from '../../stores/map-explored'
+import { paintMemory } from '../../core/map/explored'
+import type { Sight } from '../../core/map/vendor/atlas-lighting/app/vision/sight'
 import { envPreview } from './env-preview'
 import { lightBlocked, lightKey, lightPrefs, lightScene, lightState, type LightQuality } from './local-prefs'
 import { useMapNav } from './nav'
@@ -47,6 +52,8 @@ import { colorMap, type Extent } from './vector'
 
 const props = defineProps<{ scene: SceneData; level: LevelData }>()
 const emit = defineEmits<{ zoom: [state: { factor: number; canIn: boolean; canOut: boolean }]; phase: [p: Phase] }>()
+const sight = useMapSightStore()
+const explored = useMapExploredStore()
 const map = useMapStore(), ui = useUiStore(), app = useAppStore(), nav = useMapNav(), tools = useMapTools(), toast = useToastStore()
 const picks = usePickOnMap()
 const host = ref<HTMLElement | null>(null), rootEl = ref<HTMLElement | null>(null), tip = ref<{ x: number; y: number; text: string } | null>(null)
@@ -116,7 +123,36 @@ let light: LightLayer | null = null, lightLevel: LightQuality | null = null, lig
 /** 看得见地图才跑光影：收起插件窗口、切到别的页就停，回来再接着。 */
 const seen = computed(() => ui.windowOpen && ui.page === 'map')
 watch(seen, (on) => light?.run(on))
-function dropLight(): void { lightSeq++; light?.destroy(); light = null; lightLevel = null; lightSig = ''; lightFacts = null }
+function dropLight(): void { lightSeq++; light?.destroy(); light = null; lightLevel = null; lightSig = ''; lightFacts = null; lightSight = null }
+/** 限知的遮盖：显卡光影正画着同一份视野时收起来，别的时候（没建好、关了、画不出、不需要光）靠它。 */
+let fog: SightLayer | null = null, lightSight: Sight | null = null
+// 限知下画第一面墙，迷雾跟着默认打开、画面一黑：说一声，给回去接着画的路
+watch([() => map.current?._id, () => map.level?._id, () => map.fogNow], ([scene, level, now], [scene0, level0, was]) => {
+  if (now && !was && scene === scene0 && level === level0 && tools.active === 'draw' && map.local?.sight === 'limited') toast.push('info', '迷雾已打开', { actions: [{ label: '切到全知', run: () => { map.setSight('full') } }] })
+})
+function cover(): void {
+  const view = sight.view, entry = explored.current
+  // 全知下拿着迷雾工具：没探过的盖半透明
+  const veil = !view && explored.editing && map.fogNow // 关掉迷雾，盖层也跟着没，看得出开关起作用
+  fog?.veil(veil ? sight.bounds : null, veil ? memoryNow() : null)
+  if (!view) { fog?.set(null); fog?.lid(null); return }
+  if (entry && !entry.loaded) { fog?.set(view, undefined); fog?.lid(view, undefined); return } // 记忆没读好：全黑
+  const memory = memoryNow()
+  fog?.set(lightSight && lightSight === view.sight ? null : view, memory)
+  fog?.lid(view, memory)
+}
+/** 探索记忆画成画布（两层画面都用它）；只在记忆变了时重画。 */
+let memoryCanvas: HTMLCanvasElement | null = null, memoryKey = '', memoryVersion = 0
+function memoryNow(): { canvas: HTMLCanvasElement; version: number } | null {
+  const entry = explored.current
+  if (!entry?.loaded) return null
+  const key = `${entry.key}|${explored.tick}`
+  if (key !== memoryKey) {
+    if (memoryKey.split('|').slice(0, -1).join('|') !== entry.key) memoryCanvas = document.createElement('canvas')
+    memoryKey = key; memoryVersion++; paintMemory(memoryCanvas!, entry.memory)
+  }
+  return { canvas: memoryCanvas!, version: memoryVersion }
+}
 /** 撑不住：降一档再来；流畅也不行就没光。用户选的画质不改。 */
 function lightFailed(error: unknown): void {
   console.warn('[trpg-assistant] 光影画不出来', error)
@@ -128,16 +164,18 @@ function lightFailed(error: unknown): void {
 }
 function syncLight(): void {
   if (!stage) return
+  cover()
   lightScene(sceneId.value)
   const saved = map.sceneObjects.lighting
   // 正拖着暗度、挑着颜色：先按预览画
   const facts = saved && (envPreview.darkness !== null || envPreview.color) ? { ...saved, ...(envPreview.darkness !== null ? { darkness: envPreview.darkness } : {}), ...(envPreview.color ? { ambientColor: envPreview.color } : {}) } : saved
-  if (!facts || !needsLight(facts) || !lightPrefs[lightKey(facts)] || lightBlocked(sceneId.value)) { dropLight(); return }
-  const level = lightState.lowered ?? lightPrefs.quality, limited = map.local?.sight === 'limited'
+  if (!facts || !needsLight(facts) || !lightPrefs[lightKey(facts)] || lightBlocked(sceneId.value)) { dropLight(); cover(); return }
+  const level = lightState.lowered ?? lightPrefs.quality, seeing = sight.view && !sight.ignoreLight ? sight.view.sight : null
   const picture = rootEl.value?.querySelector<HTMLImageElement | HTMLVideoElement>('.mn-basepic') ?? null
   const flicker = level !== 'saver' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const show = { facts, limited, flicker, picture }
-  const sig = `${limited}|${flicker}|${picture?.currentSrc ?? ''}`
+  const memory = seeing ? memoryNow() : null
+  const show = { facts, sight: seeing, flicker, picture, memory }
+  const sig = `${!!seeing}|${flicker}|${picture?.currentSrc ?? ''}|${memory?.version ?? ''}`
   if (lightLevel !== level) {
     dropLight()
     lightLevel = level
@@ -153,9 +191,10 @@ function syncLight(): void {
     })
     return
   }
-  if (!light || (sig === lightSig && sameLighting(facts, lightFacts))) return
-  lightSig = sig; lightFacts = facts
+  if (!light || (sig === lightSig && seeing === lightSight && sameLighting(facts, lightFacts))) return
+  lightSig = sig; lightFacts = facts; lightSight = seeing
   light.show(show)
+  cover()
 }
 /** 场景里的贴图地址：只认本机存下的和网页链接；原来指着别处世界里的文件 = 读不到。 */
 /** 画布上用到的图按图借一次，画布卸载时还。 */
@@ -174,7 +213,7 @@ function drawObjects(): void {
   const v = map.sceneObjects, key = pickedObject(), picked = v.items.find((i) => i.key === key)
   // 左栏点名字选中的：没画着的临时亮出来（墙段连线和门标一起）
   const held = picked && (picked.shape.type === 'segment' ? picked.line === false && !picked.badge : !picked.checked) ? [{ ...picked, ...(picked.shape.type === 'segment' ? { line: true } : {}) }] : []
-  objects?.draw([...v.paint.filter((i) => !held.length || i.key !== key), ...held].filter((i) => i.collection !== 'tiles' && !i.pinned), key); labels?.refresh()
+  objects?.draw([...v.paint.filter((i) => !held.length || i.key !== key), ...held].filter((i) => i.collection !== 'tiles' && !i.pinned && !map.sensed.has(i.key)), key); labels?.refresh()
 }
 /** 场景图块：图块和贴图都没变，只是位置、大小变了就地更新；限知下秘密的不画；左栏「图块」取消勾选只留前景。 */
 let tilesSig = '', missTimer: ReturnType<typeof setTimeout> | undefined
@@ -188,14 +227,15 @@ function syncUnder(): void {
 }
 function syncTiles(): void {
   if (!stage) return
-  const limited = map.local?.sight === 'limited', list = tileLayerList(props.scene, map.sceneObjects.items)
+  const limited = map.local?.sight === 'limited', list = tileLayerList(props.scene, map.sceneObjects.items, limited)
   const sig = `${props.level._id}|${limited}|${list.map((t) => `${t.id}:${t.src}:${!!t.head}`).join(',')}`
-  if (sig === tilesSig && tiles) { tiles.update(list); return }
+  if (sig === tilesSig && tiles) { tiles.update(list); tiles.under(sight.walkers); return }
   dropTiles()
   if (!list.length) return
   tilesSig = sig
   const mine = tiles = stackedTiles(stage, list, { level: props.level._id, limited, resolve: assetUrl })
   mine.select(map.selected?.kind === 'tile' ? map.selected.id : null)
+  mine.under(sight.walkers)
   missTimer = setTimeout(() => { const m = mine.missing(); if (tiles !== mine || !m.tiles) return; map.sceneMissing = m; notice.value = `这个场景有 ${m.tiles} 个图块的贴图读不到（${m.srcs.length} 种），画成虚线框，其余照常显示。` }, 1500)
 }
 /** 来源带来的图钉也要写名字（画布上由场景物件那一层画）：名字用名单里的，各处一样。 */
@@ -240,7 +280,7 @@ function onHover(e0: unknown): void {
   if (!hoverFrame) hoverFrame = requestAnimationFrame(() => {
     hoverFrame = 0
     const s = stage!.screen(), pin = { x: (x - s.ox) / s.k, y: (y - s.oy) / s.k }, over = feats?.at({ x, y }) ?? null
-    const thing = over ? null : hitObjects(map.sceneObjects.paint.filter((i) => i.category === 'token' || (i.category === 'pin' && !i.pinned)), pin.x, pin.y, 8 / s.k)[0]
+    const thing = over || !map.knownAt(pin) ? null : hitObjects(map.sceneObjects.paint.filter((i) => i.category === 'token' || (i.category === 'pin' && !i.pinned)), pin.x, pin.y, 8 / s.k)[0]
     const got = over ?? (thing ? { feature: thing.key as unknown, name: thing.name, cluster: undefined } : null)
     if ((got?.feature ?? null) === hovered) return
     unhover()
@@ -269,7 +309,8 @@ onMounted(() => {
     if (at && keys) { const px = s.toScreen(at); map.overlapCard = { at: { x: px.x, y: px.y }, keys }; return }
     map.openThing(`notes:${id}`)
   }, onMove: movePin })
-  parts.push(rulerLayer(stage))
+  fog = sightLayer(s)
+  parts.push(rulerLayer(stage), fog)
   parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value, () => { touched = true }), partyLayer(s, root), tokenLayer(s, root), selectLayer(s), wallLayer(s), lightEditLayer(s), stairLayer(s), terrainLayer(s), l, p, f)
   s.onMove(report); s.onMove(() => { tip.value = null }); s.onRest(onRest); s.onWheel(() => { touched = true })
   s.map.on('pointerdrag', () => { touched = true })
@@ -303,14 +344,18 @@ watch(() => map.featureItems, () => {
   if (!base.ownsExtent() && baseOf(props.level).kind !== 'image' && (!viewSet || phase.value === 'unsupported')) { base.applyData(false); return }
   if (viewSet && phase.value !== 'loading') draw()
 })
-watch([() => map.sceneObjects, () => pickedObject()], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins() } })
+watch([() => map.sceneObjects, () => pickedObject(), () => map.sensed], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins() } })
 watch(() => map.sceneObjects, () => { if (viewSet) syncLight() }) // 点选不重算光影
+watch(() => sight.walkers, (w) => tiles?.under(w))
+watch(() => sight.view, () => { if (viewSet) syncLight(); else cover() })
+// 记忆多记了一块、读好了、换了一层：重画（移动时视野和记忆接连变，下一帧合成一次）
+watch([() => explored.tick, () => explored.current, () => explored.editing, () => map.fogNow, () => explored.current?.loaded], () => { if (viewSet) syncLight(); else cover() }, { flush: 'post' })
 watch([() => lightPrefs.quality, () => lightPrefs.on, () => lightPrefs.baked], ([q], [was]) => { if (q !== was) lightState.lowered = null; if (viewSet) syncLight() })
 watch([() => envPreview.darkness, () => envPreview.color], () => { if (viewSet) syncLight() })
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())
 watch(() => (map.selected?.kind === 'tile' ? map.selected.id : null), (id) => tiles?.select(id))
 watch([() => map.selected?.kind === 'pin' ? map.selected.id : null, () => map.readOnly, () => map.local?.sight, () => (props.scene as { notes?: unknown }).notes, () => map.visibleNotes, () => picks.on.value], syncPins)
-watch(() => [(props.scene as { tiles?: unknown }).tiles, map.local?.sight], () => { if (viewSet) syncTiles() })
+watch([() => (props.scene as { tiles?: unknown }).tiles, () => map.local?.sight], () => { if (viewSet) syncTiles() })
 // 历史前进后退恢复镜头；搜索选中、居中队伍、看某个对象
 watch(() => nav.cameraRequest?.n, () => { const r = nav.cameraRequest; if (stage && r && Number.isFinite(r.zoom)) { touched = true; stage.moveTo({ center: r, zoom: r.zoom }, false) } })
 watch(() => nav.retryN, () => { if (phase.value === 'net-failed') void load() })
@@ -324,6 +369,7 @@ onBeforeUnmount(() => {
   if (nav.cameraGetter === camera) nav.cameraGetter = null
   unhover(); clearTimeout(saveTimer); clearTimeout(labelTimer); refits.forEach(clearTimeout)
   for (const p of parts.splice(0)) p.destroy()
+  fog = null; sight.reset()
   dropLight(); dropTiles(); under?.destroy(); under = null; underSig = ''; base.destroy(); stage?.destroy()
   gone = true
   for (const l of lent.values()) l.release()

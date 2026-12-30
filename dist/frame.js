@@ -1,7 +1,7 @@
-import { r as e } from "./__vite-browser-external-VjcEsiHP.js";
-import { V as t, j as n, n as r, t as i, x as a } from "./corpus-shape-DlTh_6hU.js";
+import { r as e } from "./__vite-browser-external-DtNnt-_f.js";
+import { V as t, j as n, n as r, t as i, x as a } from "./corpus-shape-7h4DsD6D.js";
 import { s as o, t as s } from "./protocol-C5I08McI.js";
-import { _ as c, b as l, c as u, d, f, l as p, m, n as ee, u as h, x as g } from "./rolltable-BQdU-1sN.js";
+import { _ as c, b as l, c as u, d, f, l as p, m, n as ee, u as h, x as g } from "./rolltable-B08IAkW1.js";
 import { t as _ } from "./item-property-template-BEwQai-W.js";
 // src/core/yield-budget.ts
 function v(e = 16) {

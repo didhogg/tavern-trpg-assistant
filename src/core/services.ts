@@ -1,7 +1,7 @@
 import { createBackend, type Backend, type BackendOptions } from './backend'
 import { TrpgDatabase, DEFAULT_DB_NAME } from './db'
 import { fileStoreOf } from './files/file-store'
-import { sweepPendingFiles } from './files/blob-refs'
+import { sweepExploredMaps, sweepPendingFiles } from './files/blob-refs'
 import type { HostBlobStore } from '../host/types'
 import { CampaignService, type CampaignDeps } from './saves/campaign'
 import { backgroundSaves, type BackgroundSave } from './saves/background'
@@ -76,6 +76,8 @@ export function createServices(opts: {
   const files = fileStoreOf(db)
   files.connect(opts.hostFiles ?? null)
   void sweepPendingFiles(db, now()).catch((error: unknown) => console.error('[trpg-assistant] 清理上次没收尾的文件失败', error))
+  // 没人用的旧探索图：每次打开插件闲时清一次
+  if (typeof window !== 'undefined') setTimeout(() => void sweepExploredMaps(db).catch((error: unknown) => console.error('[trpg-assistant] 旧探索图没清掉', error)), 60_000)
   const backgroundSave = typeof Worker === 'undefined' || opts.now || opts.campaign
     ? undefined : noted(db, backgroundSaves(opts.backend?.pluginRoot ?? new URL('../', import.meta.url), db.name))
   const campaign = new CampaignService(db, { rules, now, background: backgroundSave, ...opts.campaign })

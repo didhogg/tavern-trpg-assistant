@@ -49,6 +49,8 @@ export interface RosterRow {
   weight?: { value: number; max: number | null } | null
   /** 全部移动方式（方式键 → 引擎算好的数值）。 */
   moves?: Record<string, number>
+  /** 各感官的尺数（引擎算好的 attributes.senses.ranges）。 */
+  senses?: Record<string, number>
   spellSlots: RosterSpellSlot[]
   death: { success: number; failure: number } | null
   /** 列表药丸：生效中的状态、生效中的临时效果（已过唯一显示出口）。 */
@@ -140,6 +142,7 @@ function rosterRow(a: KernelActor, got: RosterData | undefined, missing: string[
       ? { value: Number(sys.attributes.encumbrance.value), max: Number.isFinite(Number(sys.attributes.encumbrance.max)) ? Number(sys.attributes.encumbrance.max) : null }
       : null,
     moves: Object.fromEntries(Object.entries(sys.attributes?.movement?.speeds ?? {}).filter((e): e is [string, number] => typeof e[1] === 'number')),
+    senses: Object.fromEntries(Object.entries(sys.attributes?.senses?.ranges ?? {}).flatMap(([k, v]) => (Number(v) > 0 ? [[k, Number(v)] as const] : []))),
     spellDc, spellSlots,
     death: type === 'character' && sys.attributes?.death ? { success: Number(sys.attributes.death.success ?? 0), failure: Number(sys.attributes.death.failure ?? 0) } : null,
     conditions: (got?.pills.conditions ?? []) as string[], effects: (got?.pills.effects ?? []) as string[],

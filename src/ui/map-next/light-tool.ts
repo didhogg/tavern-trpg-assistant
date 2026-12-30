@@ -1,4 +1,7 @@
 // 画图里的 [灯光] 和选中的灯（6C-1 §4）。选中只有一份：map.selected。这里只记画笔的预设和拖着的预览；写入只经 map.applySceneBatch。
+import { useMapTokensStore } from '../../stores/map-tokens'
+import { MAP_FLAG } from '../../core/map/data'
+import { tokenFlags, withTokenFlags } from '../../core/map/token-data'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { useMapStore } from '../../stores/map'
@@ -37,8 +40,43 @@ export const useLightTool = defineStore('light-tool', () => {
   const selected = computed(() => lights.value.find((l) => l._id === selectedId.value) ?? null)
   const presetOfSelected = computed(() => (selected.value ? presetIdOf(selected.value, presets.value, units.value) : null))
 
+  // ───── 随身光（6C-2 §5）：同一套预设和范围，编号写成 token:棋子，落在官方 token.light ─────
+  type Carried = Record<string, unknown> & { _id: string; light?: Record<string, unknown> }
+  const carriers = (): Carried[] => ((map.current as unknown as { tokens?: Carried[] } | null)?.tokens ?? [])
+  const lampOfToken = (t: Carried): LightDoc => ({ _id: `token:${t._id}`, x: 0, y: 0, config: t.light ?? {}, flags: { [MAP_FLAG]: { preset: tokenFlags(t).lightPreset } } })
+  const lit = (l: LightDoc | null): boolean => { const c = (l?.config ?? {}) as { bright?: number; dim?: number }; return Number(c.bright) > 0 || Number(c.dim) > 0 }
+  /** 这个编号的灯：场景灯，或某枚棋子身上的。 */
+  const find = (id: string): LightDoc | null => {
+    if (id.startsWith('party:')) { const who = id.slice(6), v = useMapTokensStore().stateOfTeam(who).marker?.vision; return { _id: id, x: 0, y: 0, config: v?.light ?? {}, flags: { [MAP_FLAG]: { preset: v?.lightPreset } } } }
+    if (!id.startsWith('token:')) return lights.value.find((x) => x._id === id) ?? null
+    const t = carriers().find((x) => `token:${x._id}` === id)
+    return t ? lampOfToken(t) : null
+  }
+  /** 几枚的灯一次写、一步撤销。 */
+  async function writeCarried(list: ReadonlyArray<{ id: string; light: Record<string, unknown>; preset: string | undefined }>): Promise<boolean> {
+    const team = list.find((x) => x.id.startsWith('party:'))
+    if (team) return useMapTokensStore().setPartyVision(team.id.slice(6), { light: team.light, ...(team.preset ? { lightPreset: team.preset } : {}) })
+    const scene = map.current?._id
+    if (!scene || map.readOnly) return false
+    const changes = list.flatMap((x) => { const t = carriers().find((c) => c._id === x.id); return t ? [{ scene, id: x.id, token: { ...withTokenFlags(t, { lightPreset: x.preset }), light: x.light } }] : [] })
+    try { await map.writeTokens(changes); return true } catch (e) { toast.push('error', `没能保存：${e instanceof Error ? e.message : String(e)}`); return false }
+  }
+  const presetFlag = (l: LightDoc): string | undefined => ((l.flags as Record<string, { preset?: string }> | undefined)?.[MAP_FLAG]?.preset)
+  /** 给这几枚换一种随身光；null = 熄掉（别的字段留着）。 */
+  function carry(ids: readonly string[], preset: LightPreset | null): Promise<boolean> {
+    return writeCarried(ids.flatMap((id) => {
+      const team = id.startsWith('party:'), t = team ? null : carriers().find((c) => c._id === id)
+      if (!team && !t) return []
+      const now = team ? find(id)! : lampOfToken(t!)
+      if (!preset) return [{ id, light: { ...(now.config as object), bright: 0, dim: 0 }, preset: undefined }]
+      const next = lit(now) ? withPreset(now, preset, units.value, presets.value) : { ...newLight(id, { x: 0, y: 0 }, preset, units.value), config: { ...(now.config as object), ...(newLight(id, { x: 0, y: 0 }, preset, units.value).config as object) } }
+      return [{ id, light: next.config as Record<string, unknown>, preset: presetFlag(next) }]
+    }))
+  }
   async function write(put: LightDoc[], remove: string[] = []): Promise<boolean> {
     if (map.readOnly) return false
+    const carried = put.filter((l) => l._id.startsWith('token:') || l._id.startsWith('party:'))
+    if (carried.length) return writeCarried(carried.map((l) => ({ id: l._id.startsWith('token:') ? l._id.slice(6) : l._id, light: l.config as Record<string, unknown>, preset: presetFlag(l) })))
     try { await map.applySceneBatch('lights', { put, remove }, { canvas: true }); return true } catch (e) { toast.push('error', `没能保存：${e instanceof Error ? e.message : String(e)}`); return false }
   }
   /** 改选中的那一盏。 */
@@ -55,13 +93,14 @@ export const useLightTool = defineStore('light-tool', () => {
   }
   /** 用户改的范围：和默认一样 = 没改过（忘掉），不然记下来给下一盏。 */
   function noteRange(l: LightDoc): void {
+    if (l._id.includes(':')) return
     const facts = rangeFacts(l)
     rememberRange(facts.fallback && !facts.changed ? null : rangeOf(l, units.value))
   }
   async function setRange(id: string | null, patch: { bright?: number; dim?: number }): Promise<boolean> {
     const feet = { ...(patch.bright !== undefined ? { bright: toFeet(patch.bright, units.value) } : {}), ...(patch.dim !== undefined ? { dim: toFeet(patch.dim, units.value) } : {}) }
     if (!id) { const at = { ...(lightRange.last ?? defaultRange(pen.value)), ...feet }; rememberRange(sameRange(at, defaultRange(pen.value)) ? null : at); return true }
-    const l = lights.value.find((x) => x._id === id)
+    const l = find(id)
     if (!l) return false
     const next = withRange(l, { ...rangeOf(l, units.value), ...feet }, units.value)
     if (!await write([next])) return false
@@ -71,8 +110,8 @@ export const useLightTool = defineStore('light-tool', () => {
   /** 用回默认：回到这一种的默认，记着的范围忘掉。 */
   async function resetRange(id: string | null): Promise<void> {
     if (!id) { rememberRange(null); return }
-    const l = lights.value.find((x) => x._id === id), back = l ? rangeFacts(l).fallback : null
-    if (l && back && await write([withRange(l, { bright: toFeet(back.bright, units.value), dim: toFeet(back.dim, units.value) }, units.value)])) rememberRange(null)
+    const l = find(id), back = l ? rangeFacts(l).fallback : null
+    if (l && back && await write([withRange(l, { bright: toFeet(back.bright, units.value), dim: toFeet(back.dim, units.value) }, units.value)]) && !id.includes(':')) rememberRange(null)
   }
   async function remove(): Promise<boolean> {
     const id = selectedId.value
@@ -117,5 +156,5 @@ export const useLightTool = defineStore('light-tool', () => {
     map.clearSelection()
     return true
   }
-  return { rangeFacts, noteRange, setRange, resetRange, zonePen, regions, shapeDoc, zoneDoc, selectedZone, shapeRing, shapePreview, reshape, changeZone, addZone, removeZone, presets, penId, pen, units, pxPerUnit, preview, lights, selectedId, selected, presetOfSelected, change, write, usePreset, make, remove }
+  return { find, carry, lit, presetIdFor: (l: LightDoc) => presetIdOf(l, presets.value, units.value), rangeFacts, noteRange, setRange, resetRange, zonePen, regions, shapeDoc, zoneDoc, selectedZone, shapeRing, shapePreview, reshape, changeZone, addZone, removeZone, presets, penId, pen, units, pxPerUnit, preview, lights, selectedId, selected, presetOfSelected, change, write, usePreset, make, remove }
 })

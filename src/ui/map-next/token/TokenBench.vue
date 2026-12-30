@@ -2,6 +2,9 @@
 // 棋子的底部快捷栏（P8-6A §5.4①）：和工具工作台同一套外壳、同一个停靠位；真工具开着时让给工具，不把棋子塞进 tools.active。
 import { armed } from './placing'
 import { askPlace } from '../pick-place'
+import CarriedLight from './CarriedLight.vue'
+import { useLightTool } from '../light-tool'
+import { useMapSightStore } from '../../../stores/map-sight'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, inject, ref, watch } from 'vue'
 import { activeRows } from '../../../core/status'
@@ -26,6 +29,7 @@ const map = useMapStore(), tokens = useMapTokensStore(), roster = useRosterStore
 const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
 if (!roster.rows.length && !roster.loading) void roster.load()
 
+const lamp = useLightTool(), sight = useMapSightStore(), lightOpen = ref(false)
 const many = computed(() => tokens.members.length >= 2)
 const one = computed(() => (many.value ? null : tokens.selected))
 const name = computed(() => (many.value ? `已选 ${tokens.members.length} 枚` : tokens.nameOf(one.value?.token)))
@@ -64,6 +68,7 @@ const locked = computed(() => (many.value ? tokens.members.every((m) => m.token.
 function toggleSecret(): void { if (many.value) void tokens.secretMany(!secret.value); else if (one.value) void tokens.setSecret(one.value.scene, one.value.id, !secret.value) }
 function toggleLock(): void { if (many.value) void tokens.lockMany(!locked.value); else if (one.value) void tokens.setOfficial(one.value.scene, one.value.id, locked.value ? '已解锁' : '已锁定位置', { locked: !locked.value }) }
 function remove(): void { if (many.value) void tokens.removeMany(); else if (one.value) void tokens.remove(one.value.scene, one.value.id) }
+const lightWord = computed(() => { const l = one.value ? lamp.find(`token:${one.value.id}`) : null; return l && lamp.lit(l) ? lamp.presets.find((p) => p.id === lamp.presetIdFor(l))?.label ?? '灯' : '灯' })
 const removeWord = computed(() => (!many.value && one.value?.flags.personId ? '撤下' : many.value ? '移走' : '删除'))
 function close(): void { if (many.value) tokens.clearMulti(); else map.clearSelection() }
 </script>
@@ -112,6 +117,15 @@ function close(): void { if (many.value) tokens.clearMulti(); else map.clearSele
           </PopoverContent>
         </PopoverPortal>
       </PopoverRoot>
+      <PopoverRoot v-if="ids.length && lamp.presets.length" v-model:open="lightOpen">
+        <PopoverTrigger as-child>
+          <button type="button" class="mn-tkbtn" :aria-label="`随身光 ${lightWord}`" title="随身光" data-testid="token-bench-light"><Icon name="lightbulb" :size="18" /><span>{{ lightWord }}</span></button>
+        </PopoverTrigger>
+        <PopoverPortal :to="portalTarget" :disabled="!portalTarget">
+          <PopoverContent class="mn-tkbench__pop mn-tkbench__light" side="top" :side-offset="6" :collision-padding="8" data-testid="token-bench-light-pop"><CarriedLight :ids="ids" /></PopoverContent>
+        </PopoverPortal>
+      </PopoverRoot>
+      <button v-if="one && sight.on && sight.gives(one.token)" type="button" class="mn-tkbtn" :class="{ 'is-on': sight.focus === one.id }" :aria-pressed="sight.focus === one.id" aria-label="仅看此人" title="画面只按这一个人看" data-testid="token-bench-focus" @click="sight.focus = sight.focus === one.id ? null : one.id"><Icon name="eye" :size="18" /><span>仅看此人</span></button>
       <button v-if="!ro && !locked && ids.length" type="button" class="mn-tkbtn" aria-label="移到别层或别图" title="移到别层或别图" data-testid="token-bench-send" @click="askSend"><Icon name="arrow-elbow-down-right" :size="18" /><span>移到…</span></button>
       <select v-if="many && tokens.manyFree" class="trpg-input mn-tkbench__select" aria-label="态度" value="" :disabled="ro" @change="tokens.dispositionMany(Number(($event.target as HTMLSelectElement).value)); ($event.target as HTMLSelectElement).value = ''"><option value="" disabled>态度…</option><option :value="1">友善</option><option :value="0">中立</option><option :value="-1">敌对</option><option :value="-2">未知</option></select>
       <button v-if="!many || tokens.manyFree" type="button" class="mn-tkbtn" :class="{ 'is-on': secret }" :aria-pressed="secret" aria-label="秘密" :title="secret ? '现在是秘密，点一下取消' : '设为秘密'" :disabled="ro" data-testid="token-bench-secret" @click="toggleSecret"><Icon :name="secret ? 'eye-slash' : 'eye'" :size="18" /><span>秘密</span></button>

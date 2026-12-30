@@ -1,6 +1,10 @@
 <script setup lang="ts">
 // 右栏「队伍」卡（P8-6A 设计稿 §5.3）：折叠、[坐标|棋子]、队员头像、只在做得到时出现的按钮、卡片内原地编队。
 //   谁在哪只问 core/map/party-effective.ts；写入只走 stores/map-tokens.ts 和 map store 的 placeParty / clearParty。
+import Switch from '../kit/Switch.vue'
+import CarriedLight from './token/CarriedLight.vue'
+import { useLightTool } from './light-tool'
+import { useMapSightStore } from '../../stores/map-sight'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { levelsOf } from '../../core/map/data'
@@ -40,6 +44,10 @@ const setStyle = (v: 'mark' | 'token'): void => { const id = map.current?._id; i
 const who = computed(() => (tokens.teams.some((t) => t.who === map.focused.who) ? map.focused.who : tokens.teams[0]!.who))
 const team = computed(() => tokens.teams.find((t) => t.who === who.value)!)
 const state = computed(() => tokens.stateOfTeam(who.value))
+const lamp = useLightTool(), sightStore = useMapSightStore(), lightOpen = ref(false)
+const darkvision = computed(() => state.value.marker?.vision?.darkvision ?? sightStore.explore?.partySenses.find((x) => x.id.endsWith('darkvision'))?.range ?? 0)
+function setDarkvision(e: Event): void { const v = Number((e.target as HTMLInputElement).value); if (Number.isFinite(v) && v >= 0) void tokens.setPartyVision(who.value, { darkvision: v }) }
+const lightName = computed(() => { const l = lamp.find(`party:${who.value}`); return l && lamp.lit(l) ? lamp.presets.find((p) => p.id === lamp.presetIdFor(l))?.label ?? '自定' : '无' })
 const paused = computed(() => !!tools.active)
 const writable = computed(() => props.mode === 'base' && !map.readOnly && !map.placeBlocker && !paused.value)
 const blocked = computed(() => (map.readOnly ? RO_PLACE : map.placeBlocker ?? ''))
@@ -168,6 +176,16 @@ function rename(groupWho: string, value: string): void { renaming.value = null; 
         <div v-if="style === 'token' && state.here.length >= 2" class="mn-party__lead">
           <label class="mn-party__pick" data-testid="map-party-follow"><input v-model="movement.follow" type="checkbox">领队移动时自动跟随</label>
           <SelectField :model-value="leader" :options="leaderOptions" label="领队" prefix="领队：" :disabled="map.readOnly || paused" data-testid="map-party-leader" @update:model-value="(id?: string) => { if (id) void tokens.chooseLeader(who, id) }" />
+        </div>
+        <!-- 收拢着的队伍：一套默认视野，可以带一盏灯（6C-2 §7） -->
+        <div v-if="state.markerHere && state.folded.length" class="mn-vision" data-testid="map-party-vision">
+          <div class="mn-vision__row">
+            <b>视野</b><span>普通 + 黑暗视觉</span>
+            <label class="mn-gf"><input class="trpg-input mn-bench__num" type="number" min="0" :value="darkvision" :disabled="map.readOnly" aria-label="黑暗视觉尺数" data-testid="map-party-darkvision" @change="setDarkvision" @keydown.stop @keyup.stop><span>尺</span></label>
+            <Switch :model-value="!state.marker?.vision?.off" :disabled="map.readOnly" label="队伍提供视野" data-testid="map-party-sight" @update:model-value="tokens.setPartyVision(who, { off: !$event })" />
+          </div>
+          <button class="mn-vision__row mn-vision__row--btn" type="button" :aria-expanded="lightOpen" data-testid="map-party-light" @click="lightOpen = !lightOpen"><b>随身光</b><span>{{ lightName }}</span><Icon :name="lightOpen ? 'caret-up' : 'caret-down'" :size="12" /></button>
+          <CarriedLight v-if="lightOpen" :ids="[`party:${who}`]" />
         </div>
         <p v-if="!count" class="mn-tk-muted">名册的「队伍」分类里还没有人。</p>
         <div class="mn-right__acts">

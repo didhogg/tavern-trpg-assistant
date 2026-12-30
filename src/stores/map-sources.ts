@@ -369,7 +369,7 @@ export function useMapSources(d: Deps) {
    * 每层都走同一个读法（readerOf）：没整层读出的按页扫读取缓存——结果不受「这层恰好读没读」影响。
    */
   /** scene = 只搜这张图；scenes = 只搜这些图（例：一个地图集里的全部图，P8-3 A1）；都不给 = 全部地图。 */
-  async function searchFeatures(text: string, opts: { scene?: string | null; scenes?: readonly string[] | null; limit?: number } = {}): Promise<FeatureHit[]> {
+  async function searchFeatures(text: string, opts: { scene?: string | null; scenes?: readonly string[] | null; limit?: number; /** 限知：没探到的不出。 */ keep?: (layer: MapLayer, geometry: { type: string; coordinates?: unknown } | null) => boolean } = {}): Promise<FeatureHit[]> {
     const q = text.trim().toLowerCase()
     if (!q) return []
     const limit = opts.limit ?? 200
@@ -387,7 +387,7 @@ export function useMapSources(d: Deps) {
       const r = readerOf(l.id)
       if (!r) continue
       const nameOf = (f: Feat): string => featureName(l, f as never)
-      for (const f of await r.find((f) => nameOf(f).toLowerCase().includes(q), limit - out.length)) out.push({ key: `${l.id}/${f.id}`, label: nameOf(f), layer: l.id, layerName: l.name, scene: l.scene })
+      for (const f of await r.find((f) => nameOf(f).toLowerCase().includes(q) && (opts.keep?.(l, f.geometry as never) ?? true), limit - out.length)) out.push({ key: `${l.id}/${f.id}`, label: nameOf(f), layer: l.id, layerName: l.name, scene: l.scene })
     }
     return out.slice(0, limit)
   }

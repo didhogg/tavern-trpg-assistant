@@ -209,6 +209,13 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       settle(s.point, s.at, '放置')
       return
     }
+    // 限知下没探过的地方：只点得中自己人的棋子，别的当点空白（放棋子、点着走上面已经放行，黑处照样能去）
+    if (!map.knownAt(p) && !hitsAt(map, p, k, touch(e)).order[0]?.id.startsWith('tokens:')) {
+      doors.close(); map.closeOverlap(); dimPins(); cycle = null; turned = null
+      if (tokens.multi.length) tokens.clearMulti()
+      else if (map.selected) map.clearSelection()
+      return
+    }
     // 点门标 = 开关门（贴着门的棋子不挡它）；Alt + 点照旧当普通点选
     doors.close()
     const gate = e.originalEvent.altKey ? null : door(p, touch(e))
@@ -262,7 +269,7 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       const under = tokensAt(stage.pointOf(e), touch(e)), top = hitsAt(map, stage.pointOf(e), scale(), touch(e)).order[0]
       if (top?.id.startsWith('tokens:')) { const key = under.length > 1 && map.pickedThing && under.includes(map.pickedThing) ? map.pickedThing : top.id; if (map.current) openTokenCard(map.current._id, key.slice(7)); return }
     }
-    const p = stage.pointOf(e), key = tools.active ? null : hitFeature(map.pickItems, p, scale(), touch(e)), h = key ? map.featureAt(key) : null
+    const p = stage.pointOf(e), key = tools.active || !map.knownAt(p) ? null : hitFeature(map.pickItems, p, scale(), touch(e)), h = key ? map.featureAt(key) : null
     if (h) {
       const targets = featureTo(h.feature).filter((id) => map.scenes.some((s) => s._id === id))
       if (targets.length === 1) { nav.go({ scene: targets[0]! }, 'pin'); return }

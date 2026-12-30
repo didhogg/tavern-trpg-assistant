@@ -1304,6 +1304,11 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-tks__skin > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mn-tks__hint { margin: var(--sp-2); }
 .mn-tk__face--small { width: 28px; height: 28px; font-size: var(--fs-xs); }
+/* 限知下只感到、没看见的：只剩轮廓 */
+.mn-tok.is-felt > * { visibility: hidden; }
+.mn-tok.is-felt { background: transparent; border: 2px dashed var(--primary); border-radius: 50%; box-shadow: none; }
+/* 自己人站在黑处：实线一圈 */
+.mn-tok.is-dark { border-radius: 50%; box-shadow: 0 0 0 2px #6fae7f, 0 0 6px 2px rgb(111 174 127 / 45%); }
 .mn-tok-ghost { display: flex; align-items: center; justify-content: center; border: 2px dashed var(--primary); border-radius: 50%; background: rgb(var(--shadow-rgb) / 30%); color: #fff; font-weight: 600; pointer-events: none; }
 .mn-tok-arm { position: absolute; left: 50%; top: 50px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: var(--sp-2); width: max-content; max-width: calc(100% - 16px); padding: var(--sp-1) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-2); white-space: nowrap; }
 .mn-tok-arm__text { display: inline-flex; min-width: 0; }
@@ -1462,3 +1467,22 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-stairbox { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .mn-stairbox[hidden] { display: none; }
 .mn-stairbox > .trpg-btn { white-space: nowrap; background: var(--surface); box-shadow: var(--shadow-2); }
+
+/* 棋子的光与视野（6C-2） */
+.mn-vision { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) 0; border-top: 1px solid var(--border); }
+.mn-vision__head { margin: 0; font-size: var(--fs-sm, 13px); color: var(--muted); font-weight: 500; }
+.mn-vision__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-height: 32px; }
+.mn-vision__row > b { flex: 0 0 4em; font-weight: 500; }
+.mn-vision__row--btn { border: 0; background: transparent; padding: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.mn-vision__sub { color: var(--muted); font-size: var(--fs-sm, 13px); }
+.mn-carried { display: flex; flex-direction: column; gap: var(--sp-2); }
+.mn-vision__row > .trpg-btn { margin-left: auto; }
+.mn-vision__row--btn > .mn-vision__sub { flex: 1 1 100%; padding-left: calc(4em + var(--sp-2)); }
+.mn-vision__row--btn > svg { margin-left: auto; }
+.mn-vision .mn-bench__num { width: 5em; }
+/* 屋顶淡出（6C-2） */
+.mn-scenetile { transition: opacity .25s; }
+/* [迷雾] 上栏的开关：和旁边的按钮同高，不是按钮 */
+.mn-pod--switch { gap: var(--sp-2); cursor: default; }
+.mn-pod--switch:hover { background: none; }
+.mn-bench__acts > .mn-pod--tool { padding: 0 var(--sp-3); }

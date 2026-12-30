@@ -12,6 +12,9 @@ import { askConfirm } from '../kit/confirm'
 import { useToastStore } from '../../stores/toast'
 import { useRebuild } from './rebuild'
 import { openSettings } from './open-settings'
+import { useMapSightStore } from '../../stores/map-sight'
+import { useMapTokensStore } from '../../stores/map-tokens'
+import { armed } from './token/placing'
 
 const map = useMapStore()
 const tools = useMapTools()
@@ -70,6 +73,15 @@ async function runRepair(): Promise<void> {
   try { await map.applyRepair(p.scene, p.level) } catch (e) { toast.error(`没能重新定位：${e instanceof Error ? e.message : String(e)}`) }
 }
 
+/** 限知、迷雾开着、没有人在看（6C-3 §7）：说清楚为什么黑，和别的提示同一条；不盖在地图中间。 */
+const sight = useMapSightStore(), tokens = useMapTokensStore()
+const nobody = computed(() => sight.on && !sight.anyone && !armed.value)
+/** 走现成的“点一下图放下”。 */
+function placeTeam(): void {
+  const team = tokens.teams.find((t) => t.who === map.focused.who) ?? tokens.teams[0]
+  if (team) armed.value = { label: team.name, size: 1, run: (at) => tokens.placeTeamAt(team.who, at) }
+}
+
 const rebuild = (): void => { void rb.go(rb.pending.value.map((e) => e.id)) }
 const retry = (): void => { void rb.go([...rb.errored.value, ...rb.pending.value].map((e) => e.id)) }
 const reading = computed(() => `正在读取（${Math.min(rb.run.done + 1, rb.run.total)} / ${rb.run.total}）…`)
@@ -82,7 +94,8 @@ const emptyBox = computed(() => (rb.pending.value.length > 0 || rb.run.busy) && 
 </script>
 
 <template>
-  <div v-if="dataOnly || repair || rb.pending.value.length || rb.errored.value.length || rb.missing.value.length || rb.run.busy || misaligned || strokeHint || measureHint || fnText || autoTip" class="mn-notices" data-testid="map-notices">
+  <div v-if="nobody || dataOnly || repair || rb.pending.value.length || rb.errored.value.length || rb.missing.value.length || rb.run.busy || misaligned || strokeHint || measureHint || fnText || autoTip" class="mn-notices" data-testid="map-notices">
+    <p v-if="nobody" class="mn-notice" data-testid="map-nobody"><Icon name="info" :size="14" /><span>现在是迷雾模式，没探过的地方是黑的。队伍不在这张图上</span><button v-if="!map.readOnly" class="mn-notice__btn" type="button" data-testid="map-nobody-place" @click="placeTeam">放置</button></p>
     <p v-if="autoTip" class="mn-notice" :data-phase="autoTip.phase" data-testid="map-grid-auto"><Icon name="info" :size="14" /><span>{{ autoTip.text }}</span>
       <button v-if="autoTip.phase === 'idle'" class="mn-notice__btn" type="button" data-testid="map-grid-auto-go" @click="tools.grid.startAuto()">自动对齐</button>
       <button v-else-if="autoTip.phase === 'running'" class="mn-notice__btn" type="button" data-testid="map-grid-auto-stop" @click="tools.grid.stopAuto()">停止</button>

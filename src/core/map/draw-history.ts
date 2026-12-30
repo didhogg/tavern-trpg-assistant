@@ -6,6 +6,10 @@ const MAX_STEPS = 10
 import { rewrite } from './level-move'
 
 export type DrawTarget =
+  /** 手动迷雾的一笔（6C-3 §5）：before / after 里是同一份差量 { diff }。 */
+  | { type: 'explored'; scene: string; level: string }
+  /** 这张图的 [迷雾] 开关和探索距离：before / after = { fog, reach }（没有 = 用默认）。 */
+  | { type: 'fog'; scene: string }
   /** index = 手画的点删掉前排第几（撤销放回原位，不改叠放次序）。 */
   | { type: 'feature'; layer: string; id: string; index?: number }
   | { type: 'wall' | 'template' | 'pin' | 'drawing' | 'token' | 'light'; scene: string; id: string }
