@@ -266,10 +266,9 @@ export async function applyOff(actor: any, off: OffRow[] | undefined): Promise<O
       system: { changes: hidden.map((i: any) => ({ key: 'items.hidden', type: 'add', value: i.id, priority: 0 })) },
     }], { keepId: true })
   }
-  // 职业学来的戏法 / 法术：直接从内存人物的物品集合拿掉（连 _source 一起改，末尾 reset 重算）；不走 deleteEmbeddedDocuments，免得官方 _clearFavorites 清掉收藏。
-  for (const id of new Set(off.map(grantItemOf).filter((x): x is string => x !== null))) {
-    if (actor.items.has(id)) actor.items.delete(id)
-  }
+  // 职业学来的戏法 / 法术：按官方 deleteEmbeddedDocuments 删掉。
+  const grantIds = [...new Set(off.map(grantItemOf).filter((x): x is string => x !== null))].filter((id) => actor.items.has(id))
+  if (grantIds.length) await actor.deleteEmbeddedDocuments('Item', grantIds)
   actor.reset()
   return { applied: true, choices, problems: [] }
 }

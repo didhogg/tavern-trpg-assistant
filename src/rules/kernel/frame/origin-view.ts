@@ -207,7 +207,10 @@ export function originGrowth(a: any, levels: LevelRow[], entries: unknown[], off
     if (!levelsOfGrant.length) continue
     const dest = destOf(grant)
     if (!dest) continue
-    const level = Math.max(...levelsOfGrant)
+    const top = Math.max(...levelsOfGrant)
+    const classItem = dest.itemType === 'class' ? dest.item : actorItems.find((i) => i?.type === 'class' && String(i.system?.identifier ?? '') === String(grant.cls ?? ''))
+    const currentLevel = Number(classItem?.system?.levels ?? dest.item?.system?.levels ?? 0)
+    const level = currentLevel > 0 ? Math.min(top, currentLevel) : top
     const range = levelsOfGrant.join(',')
     const suffix = levelsOfGrant.length > 1 ? `（${levelsOfGrant[0]}–${levelsOfGrant[levelsOfGrant.length - 1]} 级一起选的）` : ''
     for (const rawId of grant.items ?? []) {
