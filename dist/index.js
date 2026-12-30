@@ -1,1 +1,1 @@
-import "./main-Ddtciqy3.js";
+import "./main-DIPROmwy.js";
