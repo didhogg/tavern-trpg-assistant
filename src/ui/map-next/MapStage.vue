@@ -26,6 +26,8 @@ import MapToolPill from './MapToolPill.vue'
 import VersionMenu from './VersionMenu.vue'
 import ToolBench from './ToolBench.vue'
 import TokenBench from './token/TokenBench.vue'
+import TemplateBench from './TemplateBench.vue'
+import { useTemplateTool } from './template-tool'
 import { useMapTokensStore } from '../../stores/map-tokens'
 import { useMapTools } from './tools'
 import { scaleText, type ScaleKind, type Tier, BREAK_SCALE_SHORT } from './layout'
@@ -39,6 +41,7 @@ const map = useMapStore(), pick = usePickStore()
 const nav = useMapNav()
 const tools = useMapTools()
 const tokens = useMapTokensStore()
+const tpl = useTemplateTool()
 const canvasOn = computed(() => props.mode === 'base' && !!map.current && !!map.level)
 const canvas = ref<InstanceType<typeof MapCanvas> | null>(null)
 const phase = ref<'loading' | 'ready' | 'file-missing' | 'net-failed' | 'unsupported'>('loading')
@@ -125,6 +128,7 @@ const zoomBtns = computed(() => [
     </div>
     <ToolBench v-if="tier === 'narrow' && tools.active && tools.benchOpen" float :main-h="0" />
     <TokenBench v-else-if="tier === 'narrow' && !tools.active && (tokens.selected || tokens.members.length >= 2)" float />
+    <TemplateBench v-else-if="tier === 'narrow' && !tools.active && tpl.selectedEntry" float />
     <button class="mn-locate" type="button" :disabled="noBase || !map.partyMarker" :title="noBase ? NO_BASE_TIP : map.partyMarker ? '居中到队伍' : LOCATE_TIP" aria-label="居中" data-testid="map-locate" @click="map.locateParty()"><Icon name="crosshair-simple" :size="18" /></button>
   </div>
 </template>

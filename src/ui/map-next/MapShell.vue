@@ -15,6 +15,8 @@ import { wantRow } from './notes/tree-state'
 import { wantLayer } from './want-layer'
 import ToolBench from './ToolBench.vue'
 import TokenBench from './token/TokenBench.vue'
+import TemplateBench from './TemplateBench.vue'
+import { useTemplateTool } from './template-tool'
 import { useMapTokensStore } from '../../stores/map-tokens'
 import { useMapTools } from './tools'
 import { useModalStore } from '../../stores/modal'
@@ -93,6 +95,7 @@ function togglePill(): void {
 }
 
 const tokens = useMapTokensStore()
+const tpl = useTemplateTool()
 /** 选着棋子、没开工具：出棋子快捷栏。 */
 const tokenBar = computed(() => !!tokens.selected || tokens.members.length >= 2)
 
@@ -128,6 +131,7 @@ const rightStyle = computed(() => ({ width: sides.value.rightW + 'px' }))
           <MapStage :tier="tier" :width="sides.canvasW" :mode="mode" :tool-collapsed="pillCollapsed" @toggle-tools="togglePill" />
           <ToolBench v-if="tier !== 'narrow' && tools.active" :main-h="mainH" />
           <TokenBench v-else-if="tier !== 'narrow' && tokenBar" />
+          <TemplateBench v-else-if="tier !== 'narrow' && tpl.selectedEntry" />
           <button v-if="tier === 'wide'" class="mn-ear mn-ear--left" :class="sides.leftOpen ? 'is-open' : 'is-closed'" type="button" :aria-label="sides.leftOpen ? '收起左栏' : '展开左栏'" data-testid="map-ear-left" @click="toggleLeft"><Icon :name="sides.leftOpen ? 'caret-left' : 'caret-right'" :size="10" /></button>
           <button v-else class="mn-ear mn-ear--left is-closed" type="button" aria-label="展开地图清单" data-testid="map-ear-left" @click="drawer = true"><Icon name="caret-right" :size="10" /></button>
           <button v-if="tier !== 'narrow'" class="mn-ear mn-ear--right" :class="sides.rightOpen ? 'is-open' : 'is-closed'" type="button" :aria-label="sides.rightOpen ? '收起右栏' : '展开右栏'" data-testid="map-ear-right" @click="toggleRight"><Icon :name="sides.rightOpen ? 'caret-right' : 'caret-left'" :size="10" /></button>

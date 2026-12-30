@@ -3,7 +3,7 @@ import { shallowRef } from 'vue'
 import type { HolderRef } from '../../core/map/refs'
 import type { PinAt } from './notes/open'
 
-export interface WriteAsk { /** 菜单开在屏幕哪里。 */ x: number; y: number; on: HolderRef[]; at: PinAt; /** 指着的棋子。 */ token?: string; /** 指着的门标（墙编号）。 */ door?: string }
+export interface WriteAsk { /** 菜单开在屏幕哪里。 */ x: number; y: number; on: HolderRef[]; at: PinAt; /** 指着的棋子。 */ token?: string; /** 指着的门标（墙编号）。 */ door?: string; /** 指着的范围模板（区域编号）。 */ template?: string }
 export const writeAsk = shallowRef<WriteAsk | null>(null)
 /** 手指按住多久算、挪多远就不算（和左栏的树一样）。 */
 export const HOLD = 500, SLIP = 8

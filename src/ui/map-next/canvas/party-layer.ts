@@ -186,7 +186,8 @@ export function partyLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       const p = stage.fromScreen(stage.rel(e)), { stack, order } = hitsAt(map, p, scale(), finger)
       map.closeOverlap(); doors.close()
       const token = order[0]?.id.startsWith('tokens:') ? order[0].id.slice(7) : undefined, gate = door(p, finger)?.id
-      writeAsk.value = { x: e.clientX, y: e.clientY, on: writeOn(order, cardKeys(order, overlapTier(stack))), at: { scene: map.current!._id, x: Math.round(p.x), y: Math.round(p.y) }, ...(token ? { token } : {}), ...(gate ? { door: gate } : {}) }
+      const template = order[0]?.id.startsWith('regions:') && map.sceneObjects.templates.some((t) => t.key === order[0]!.id) ? order[0].id.slice(8) : undefined
+      writeAsk.value = { x: e.clientX, y: e.clientY, on: writeOn(order, cardKeys(order, overlapTier(stack))), at: { scene: map.current!._id, x: Math.round(p.x), y: Math.round(p.y) }, ...(token ? { token } : {}), ...(gate ? { door: gate } : {}), ...(template ? { template } : {}) }
     },
   })
   let cycle: Cycle | null = null

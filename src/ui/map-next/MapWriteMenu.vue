@@ -17,8 +17,9 @@ import { useMapMovementStore } from '../../stores/map-movement'
 import { wallProps } from '../../core/map/wall-props'
 import { openDraft } from './notes/open'
 import { useNotesUi } from './notes/use-notes'
+import { useTemplateTool } from './template-tool'
 
-const map = useMapStore(), tokens = useMapTokensStore(), movement = useMapMovementStore(), ui = useNotesUi(), portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined), open = ref(false)
+const map = useMapStore(), tokens = useMapTokensStore(), movement = useMapMovementStore(), ui = useNotesUi(), tpl = useTemplateTool(), portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined), open = ref(false)
 watch(writeAsk, (a) => { open.value = false; if (a) void nextTick(() => { open.value = true }) })
 watch([() => map.current?._id, () => map.level?._id], () => { open.value = false })
 const nameOf = (h: HolderRef): string => { const v = ui.view(h); return v.name || v.label }
@@ -27,8 +28,20 @@ const items = computed<MenuItem[]>(() => {
   if (!a) return []
   const gate = a.door ? movement.wallById(a.door) : null
   if (gate) return doorItems(wallProps(gate).ds, why)
+  if (a.template) return templateItems(a.template, why)
   return [...tokenItems(a, why), ...a.on.map((h): MenuItem => ({ key: refKey(h), label: `给「${nameOf(h)}」写…`, ...no(why) })), { key: 'here', label: '在这个位置写…', ...no(why || (map.placeBlocker ?? '')) }]
 })
+/** 右键范围模板：复制 / 锁定位置（或解锁）/ 删除。 */
+function templateItems(id: string, why: string): MenuItem[] {
+  const no = why ? { disabled: true, reason: why } : {}
+  const item = tpl.savedOnLevel.find((t) => t.id === id)
+  if (!item) return []
+  return [
+    { key: 'tpl:copy', label: '复制', ...no },
+    { key: 'tpl:lock', label: item.locked ? '解锁' : '锁定位置', ...no },
+    { key: 'tpl:remove', label: '删除 (Delete)', danger: true, ...no },
+  ]
+}
 /** 右键门标：只出门自己的几项。 */
 function doorItems(ds: number, why: string): MenuItem[] {
   const no = why ? { disabled: true, reason: why } : {}
@@ -81,6 +94,13 @@ function choose(key: string): void {
   const a = writeAsk.value
   if (!a) return
   if (key.startsWith('t:')) { chooseToken(key, a); return }
+  if (key.startsWith('tpl:') && a.template) {
+    const id = a.template
+    if (key === 'tpl:copy') void tpl.duplicateSaved(id)
+    else if (key === 'tpl:lock') { const cur = tpl.savedOnLevel.find((t) => t.id === id); if (cur) void tpl.editSaved(id, { locked: !cur.locked }) }
+    else if (key === 'tpl:remove') void tpl.removeSaved(id)
+    return
+  }
   if (key.startsWith('d:') && a.door) {
     if (key === 'd:detail') map.openSceneObject('walls', a.door)
     else void movement.setDoor(a.door, key === 'd:open' ? 1 : key === 'd:lock' ? 2 : 0)

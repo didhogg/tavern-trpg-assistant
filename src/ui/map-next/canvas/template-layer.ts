@@ -11,6 +11,7 @@ import type { Polygons } from '../../../core/map/region-shapes'
 import { useMapStore } from '../../../stores/map'
 import { useTemplateTool } from '../template-tool'
 import { useMapTools } from '../tools'
+import { hitsAt } from './hits'
 import { paintLayer, Z, type Screen, type Stage } from './stage'
 
 const hexToRgba = (hex: string, alpha: number): string => {
@@ -243,10 +244,12 @@ export function templateLayer(stage: Stage): { destroy(): void } {
       window.addEventListener('pointercancel', onUp)
       return
     }
-    // 2. 日常态：选中未锁定的留图模板，手柄优先接管拖动
+    // 2. 日常态：选中未锁定的留图模板，且点中先后由 hitsAt 判为它时，手柄接管拖动
     if (!tools.active && !map.readOnly && tpl.selectedEntry && !tpl.selectedEntry.item.locked) {
       const handle = hitHandleOf(tpl.selectedEntry.item.shape, rawPt, touch)
       if (!handle) return
+      const top = hitsAt(map, rawPt, 2 ** stage.zoom(), touch).order[0]
+      if (top && top.id !== `regions:${tpl.selectedEntry.item.id}`) return
       e.stopPropagation(); e.preventDefault()
       drag = {
         id: e.pointerId,
@@ -265,6 +268,15 @@ export function templateLayer(stage: Stage): { destroy(): void } {
     }
   }
   stage.host.addEventListener('pointerdown', onDown, true)
+  const onKey = (e: KeyboardEvent): void => {
+    if (tools.active || map.readOnly || !tpl.selectedId) return
+    if (e.key !== 'Delete' && e.key !== 'Backspace') return
+    const target = (e.composedPath()[0] ?? e.target) as HTMLElement | null
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
+    e.preventDefault()
+    void tpl.removeSaved(tpl.selectedId)
+  }
+  window.addEventListener('keydown', onKey)
 
   scope.run(() => {
     watch([() => tpl.savedMeasured, () => tpl.draftMeasured, () => tpl.selectedId, () => tpl.color, () => tools.active, () => tpl.mode], () => {
@@ -278,6 +290,7 @@ export function templateLayer(stage: Stage): { destroy(): void } {
       stopDrag()
       scope.stop()
       stage.host.removeEventListener('pointerdown', onDown, true)
+      window.removeEventListener('keydown', onKey)
       stage.map.removeLayer(shapeLayer)
       stage.map.removeLayer(handleLayer)
     },
