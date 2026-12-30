@@ -71,5 +71,8 @@ export function doorSeenOf(w: Record<string, unknown>): 0 | 1 | 2 | null {
 }
 export function withDoorSeen(w: Record<string, unknown>, ds: 0 | 1 | 2 | null): Record<string, unknown> {
   const flags = (w.flags ?? {}) as Record<string, Record<string, unknown> | undefined>, { seenAs: _old, ...mine } = flags[SEEN] ?? {}
-  return { ...w, flags: { ...flags, [SEEN]: ds === null ? mine : { ...mine, seenAs: ds } } }
+  // 和现在一样就不用记；去掉以后我们这一格空了也一起去掉，墙回到原样
+  if (ds !== null && ds !== Number(w.ds ?? 0)) return { ...w, flags: { ...flags, [SEEN]: { ...mine, seenAs: ds } } }
+  const { [SEEN]: _ours, ...others } = flags
+  return { ...w, ...(w.flags ? { flags: Object.keys(mine).length ? { ...others, [SEEN]: mine } : others } : {}) }
 }
