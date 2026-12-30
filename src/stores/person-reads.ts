@@ -4,7 +4,8 @@ import type { KernelPeople, SpecialTraits, TraitChoices } from '../rules/kernel/
 import type { ChallengePreview } from '../rules/kernel/person-views'
 import type { OffRow } from '../rules/kernel/frame/off'
 import type { Displayed } from '../rules/kernel/shown'
-import type { PrepareMode } from '../rules/kernel/frame/commands-prepare'
+import type { PrepareMode, SpellSetup } from '../rules/kernel/frame/commands-prepare'
+export type { SpellSetup, SpellSetupClass, SpellSetupSlot } from '../rules/kernel/frame/commands-prepare'
 
 /** 某个职业 / 子职业的准备法术数现状（后端 prepareInfo）：current = 现用公式对上了哪一种计算方式，null = 自定义。 */
 export interface PrepareInfo { itemId: string; formula: string; max: number; value: number; modes: PrepareMode[]; current: string | null }
@@ -32,5 +33,7 @@ export function personReads(c: ReadsCtx) {
     evalFormula: async (formula: string, itemId?: string): Promise<number | null> => (await run<{ value: number }>('evalFormula', itemId ? { itemId } : {}, formula))?.value ?? null,
     /** 某个职业 / 子职业的准备法术数现状与能选的计算方式（只读）。 */
     prepareInfo: (itemId: string) => run<PrepareInfo>('prepareInfo', itemId),
+    /** 法术位与戏法 / 已会上限的默认值和现值（只读）；交回空 = 没读成。 */
+    spellSetup: () => run<SpellSetup>('spellSetup') as Promise<Displayed<SpellSetup> | null>,
   }
 }

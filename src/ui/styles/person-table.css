@@ -120,3 +120,61 @@ textarea.ps-auto-box { resize: none; overflow: hidden; min-height: 72px; }
 .ps-casting-mod { font-style: normal; font-weight: var(--fw-regular); color: var(--text2); font-size: var(--fs-sm); }
 .ps-casting-ab { font-style: normal; }
 .pp-preview { position: sticky; top: 2.6rem; z-index: 1; }
+
+/* 第 3 批：施法卡数字 / 组头可编辑数字 / 法术位窗口（person-table.css） */
+.ps-casting-head { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.ps-casting-gear { width: 28px; height: 28px; }
+.ps-casting-limits { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-5); padding-top: var(--sp-2); border-top: var(--border) solid var(--line); font-size: var(--fs-sm); font-weight: var(--fw-regular); }
+.ps-casting-limit { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); }
+.ps-casting-limit > small { color: var(--text2); font-size: var(--fs-xs); }
+.ps-limit-num { display: inline-flex; align-items: baseline; gap: 2px; font-variant-numeric: tabular-nums; }
+.ps-limit-num b { font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+/* 上限平时就是普通数字，紧跟在斜杠后面；停上去、点进去才出框 */
+.ps-limit-num > [aria-hidden] { margin-left: 4px; }
+.ps-limit-max .ps-num-in { width: calc(var(--chars, 1) * 1ch + 10px); min-height: 26px; padding: 0 4px; border: var(--border) solid transparent; background: none; text-align: left; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.ps-limit-max .ps-num-in:hover:not(:disabled), .ps-limit-max .ps-num-in:focus { border-color: var(--line-ctrl); background: var(--surface); }
+.ps-limit-max .ps-num-in:focus { width: 3.2em; }
+.ps-casting-limit[data-over] .ps-limit-num, .ps-casting-limit[data-over] .ps-limit-max .ps-num-in { color: var(--danger-text); }
+.ps-limit-over { font-style: normal; color: var(--danger-text); font-size: var(--fs-xs); }
+.ps-limit-default, .ps-slot-reset, .sp-reset { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--text2); font: inherit; font-size: var(--fs-xs); cursor: pointer; white-space: nowrap; }
+.ps-limit-default:hover:not(:disabled), .ps-slot-reset:hover:not(:disabled), .sp-reset:hover:not(:disabled) { color: var(--text); }
+.ps-limit-default:disabled, .ps-slot-reset:disabled, .sp-reset:disabled { cursor: default; opacity: .5; }
+.ps-slot-edit { flex-wrap: wrap; gap: 2px var(--sp-2); }
+/* 组头放不下一行时，齿轮跟着环名，圆点和数字占第二行，不再挤出第三行 */
+.ps .ps-spells .dt-who--head { container-type: inline-size; }
+@container (max-width: 340px) { .ps-slot-edit { order: 1; } }
+.ps-slot-nums { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; color: var(--text2); font-size: var(--fs-sm); }
+.ps-slot-nums .ps-num-in { width: 2.4em; min-height: 24px; border: 0; border-bottom: var(--border) dotted var(--line-ctrl); border-radius: 0; }
+.ps-slot-nums .ps-num-in:hover:not(:disabled) { border-color: var(--line-ctrl); background: var(--surface); }
+.sp-page .sp-lead { margin: 0 0 var(--sp-3); }
+.sp-page .sp-panel { margin: 0 0 var(--sp-3); padding: var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.sp-page .sp-panel-title { margin: 0 0 var(--sp-2); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.sp-page .sp-help { margin: var(--sp-2) 0; color: var(--text2); font-size: var(--fs-xs); }
+.sp-page .sp-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.2rem, 1fr)); gap: var(--sp-1) var(--sp-2); padding-top: var(--sp-2); border-top: var(--border) solid var(--line); }
+.sp-page .sp-checks .trpg-check { min-height: 32px; }
+.sp-page .sp-grid { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr) 3.8rem 0.8rem 3.8rem var(--sp-reset-width, 0px); align-items: center; column-gap: var(--sp-2); }
+/* 任何一块有“默认 ↺”，各块都留出那一列，上下才对得齐 */
+.sp-page:has(.sp-reset) { --sp-reset-width: 5.5rem; }
+.sp-page .sp-grid-head { padding: 0 var(--sp-1) var(--sp-1); color: var(--text2); font-size: var(--fs-xs); border-bottom: var(--border) solid var(--line); }
+.sp-page .sp-grid-head > span:nth-child(3), .sp-page .sp-grid-head > span:nth-child(5) { text-align: center; }
+.sp-page .sp-row { min-height: 44px; padding: var(--sp-1); border-bottom: var(--border) solid var(--line); }
+.sp-page .sp-row:last-of-type { border-bottom: 0; }
+.sp-page .sp-level { font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; }
+.sp-page .sp-slash { text-align: center; color: var(--text3); }
+.sp-page .sp-row .ps-num-in { width: 100%; min-width: 0; border-color: var(--line); background: var(--surface); }
+.sp-page .sp-row .ps-pool-pips { flex-wrap: wrap; min-width: 0; }
+.sp-page .sp-row .ps-slot-dot { width: 18px; height: 24px; }
+.sp-page .sp-row .ps-slot-dot::before { width: 12px; height: 12px; }
+.sp-page .sp-error { margin: var(--sp-2) 0; color: var(--danger-text); font-size: var(--fs-sm); }
+.sp-page .sp-loading { margin: var(--sp-3) 0; }
+@media (pointer: coarse) {
+  .sp-page .sp-row .ps-num-in, .sp-page .sp-checks .trpg-check, .sp-page .trpg-seg button, .sp-page .sp-reset, .ps-limit-default, .ps-limit-max .ps-num-in, .ps-slot-edit .ps-num-in, .ps-slot-reset, .ps-casting-gear { min-height: var(--hit-touch); min-width: var(--hit-touch); }
+  .sp-page .sp-row .ps-slot-dot { width: var(--hit-touch); height: var(--hit-touch); }
+}
+@media (max-width: 520px) {
+  .sp-page .sp-grid { grid-template-columns: 3.2rem minmax(0, 1fr) 3rem 0.6rem 3rem; column-gap: var(--sp-1); }
+  .sp-page .sp-grid-head > span:nth-child(6), .sp-page .sp-row > :nth-child(6) { grid-column: 1 / -1; }
+  .sp-page .sp-reset { justify-self: start; }
+  .ps-slot-reset, .ps-limit-default { flex-basis: 100%; }
+  .ps-slot-edit { align-items: flex-start; }
+}
