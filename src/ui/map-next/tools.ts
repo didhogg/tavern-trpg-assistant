@@ -19,6 +19,7 @@ import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { usePickStore } from '../../stores/pick'
 import { useToastStore } from '../../stores/toast'
+import { openNotesPage } from '../notes/notes-nav'
 import { setToolPrefs, toolPrefs } from './local-prefs'
 import { DROP_GRID, DROP_STROKE, SNAP_NEED_GRID, TOOL_DATA_DRAW, TOOL_DATA_GRID, TOOL_NO_BASE, TOOL_RO_DRAW, TOOL_RO_GRID, TOOL_UNSUPPORTED, deletedText } from './texts'
 import { withoutVertex } from './tool-select'
@@ -588,7 +589,7 @@ export const useMapTools = defineStore('map-tools', () => {
       try { map.deleteFeatureAt(key, { withNotes }) } catch (e) { toast.push('error', `没能删除：${e instanceof Error ? e.message : String(e)}`); return }
       if (sel.value === key) sel.value = null
       dropDeleteToast()
-      map.undoToast(deletedText(name, hasNote && !withNotes), mark, heldNotes.length && !withNotes ? { actions: [{ label: '看笔记', run: () => map.spotNotes(heldNotes) }] } : {})
+      map.undoToast(deletedText(name, hasNote && !withNotes), mark, heldNotes.length && !withNotes ? { actions: [{ label: '看笔记', run: () => openNotesPage({ note: heldNotes[0]!, mode: 'folder' }) }] } : {})
     }
     // 上面什么笔记都没有的，不用数，当场删
     if (!held.length && !hasNote) { run(false); return }

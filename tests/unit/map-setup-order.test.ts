@@ -27,7 +27,7 @@ import NotesPane from '../../src/ui/map-next/object/NotesPane.vue'
 import { useAppStore } from '../../src/stores/app'
 import { useMapStore } from '../../src/stores/map'
 import { useCampaignStore } from '../../src/stores/campaign'
-import NotesTree from '../../src/ui/map-next/notes/NotesTree.vue'
+import MapLocalNotes from '../../src/ui/map-next/notes/MapLocalNotes.vue'
 import PickNotesPage from '../../src/ui/map-next/notes/PickNotesPage.vue'
 
 vi.mock('../../src/ui/map-next/notes/NoteBody.vue', () => ({ default: { render: () => null } }))
@@ -54,14 +54,14 @@ function seed(): void {
 }
 describe('装得起来', () => {
   beforeEach(() => { (globalThis as { window?: unknown }).window ??= globalThis })
-  it('左栏笔记树', async () => { expect(await mount(NotesTree)).toContain('notes') }, 60_000)
+  it('左栏双态笔记边栏', async () => { expect(await mount(MapLocalNotes)).toContain('notes-panel') }, 60_000)
   it('挑笔记那一页', async () => { expect(await mount(PickNotesPage, { pageKey: 'x' })).toContain('笔记') }, 60_000)
   it('整个地图页、左栏要素、右栏', async () => { await mount(MapShell); await mount(MapFeatureList); await mount(ToolDrawBody); expect(await mount(MapRightPanel, { mode: 'none' })).toContain('队伍') }, 60_000)
-  it('右栏：选没选东西，队伍都是完整的一张（以前记过收着的也一样）；没选时多一行这张图的笔记，没有就不出现', async () => {
+  it('右栏：选没选东西，队伍都是完整的一张（以前记过收着的也一样）；没选时有整图说明就显示说明块，没有就不出现', async () => {
     const at = async (more?: () => void): Promise<string> => await mount(MapRightPanel, { mode: 'base' }, () => { seed(); useMapStore().open('S1'); more?.() }), noted = (): void => { const c = useCampaignStore(), w = c.workspace as unknown as { data: { map: object } }; c.workspace = { ...w, data: { ...w.data, map: { ...w.data.map, noteLinks: [{ holder: { kind: 'scene', scene: 'S1' }, note: 'N1' }] } } } as never }
-    const none = await at(); expect(none).toContain('map-party-place'); expect(none).not.toContain('这张图的笔记')
-    expect(await at(noted)).toMatch(/这张图的笔记 1/)
-    const picked = (): void => { noted(); useMapStore().select('place', 'spots/p1') }, one = await at(picked); expect(one).toContain('队伍（0人）'); expect(one).toContain('map-party-place'); expect(one).toContain('object-back'); expect(one).toContain('object-close'); expect(one).not.toContain('这张图的笔记')
+    const none = await at(); expect(none).toContain('map-party-place'); expect(none).not.toContain('map-intro-notes')
+    const intro = await at(noted); expect(intro).toContain('map-intro-notes'); expect(intro).toContain('仆人宿舍')
+    const picked = (): void => { noted(); useMapStore().select('place', 'spots/p1') }, one = await at(picked); expect(one).toContain('队伍（0人）'); expect(one).toContain('map-party-place'); expect(one).toContain('object-back'); expect(one).toContain('object-close'); expect(one).not.toContain('map-intro-notes')
     expect(await at(() => { picked(); useMapStore().ui!.detailTab.party = 'shut' })).toContain('map-party-place')
   }, 60_000)
   it('笔记窗口、关联', async () => {
@@ -79,7 +79,7 @@ describe('装得起来', () => {
     expect(await mount(MapSettingsPage, { scene: 'S1', tab: 'notes' }, seed)).toContain('还没有笔记'); expect(await mount(MapSettingsPage, { scene: 'S1', tab: 'related' }, () => { seed(); useMapStore().setSight('limited') })).toContain('限知中'); await mount(ShelfMapPage, { scene: 'x', tab: 'related' }, seed)
     // 人物页、物品卡：给一个人物、一件武器；资料卡停在“正在读”
     const person = (): void => { seed(); const p = usePersonStore(); p.id = 'a'; p.sheet = { name: '林语', items: [{ id: 'i', name: '银钥匙', type: 'loot', system: { quantity: 1 } }], view: { base: { itemContext: {} }, parts: {} } } as never }
-    const card = await mount(ItemCard, { itemId: 'i' }, person); expect([...card.matchAll(/role="tab"[^>]*>([^<]+)</g)].map((m) => m[1])).toEqual(['说明', '详情', '笔记', '关联']); expect(card).toContain('ic-save'); await mount(EntryPage, { entryRef: { set: 'cn', prop: 'item', hash: 'x_dmg' } }, seed)
+    const card = await mount(ItemCard, { itemId: 'i' }, person); expect([...card.matchAll(/role="tab"[^>]*>([^<]+)</g)].map((m) => m[1])).toEqual(['说明', '详情']); expect(card).toContain('ic-save'); await mount(EntryPage, { entryRef: { set: 'cn', prop: 'item', hash: 'x_dmg' } }, seed)
     const notes = await mount(NotesPane, { holder: SPOT, title: '白石村' }, seed); expect(notes).toContain('敲门暗号'); expect(notes).toContain('搜标题和正文')
     expect(await mount(NotesPane, { holder: { ...SPOT, feature: '别处' }, title: '别处' }, seed)).toContain('还没有笔记')
     expect(await mount(PickSubject, { holder: SPOT, name: '白石村' }, seed)).toContain('关联'); expect(await mount(PickNotesPage, { pageKey: 'x' }, seed)).toContain('地图上的笔记')
@@ -89,9 +89,9 @@ describe('装得起来', () => {
     expect(picking).toContain('rl-'); expect(picking).not.toContain('另一个窗口')
     expect(await mount(PickSubject, at, () => { seed(); useCampaignStore().readOnly = true })).toContain('另一个窗口')
   }, 60_000)
-  it('资料卡的页签：没开战役时没有【笔记】（有角色、没战役也算没开）', async () => {
+  it('资料卡的页签：已移除【笔记】，【关联】只读常驻', async () => {
     const tabs = async (more?: () => void): Promise<string[]> => { let n: VNode | null = null; await mount(defineComponent(() => () => (n = h(EntryPage, { entryRef: { set: 'cn', prop: 'item', hash: 'x_dmg' } }))), {}, () => { seed(); more?.() }); return ((n as unknown as { component: { setupState: { tabs: Array<{ label: string }> } } }).component.setupState.tabs).map((x) => x.label) }
-    expect(await tabs()).toEqual(['正文', '背景', '图片', '笔记', '关联', '版本']); expect(await tabs(() => { useCampaignStore().workspace = null as never })).toEqual(['正文', '背景', '图片', '关联', '版本'])
+    expect(await tabs()).toEqual(['正文', '背景', '图片', '关联', '版本']); expect(await tabs(() => { useCampaignStore().workspace = null as never })).toEqual(['正文', '背景', '图片', '关联', '版本'])
   }, 60_000)
   it('没去过【库】就来搜资料：自己让资料库读进来，读完以前写正在读，不写没找到', async () => {
     const load = vi.fn(async () => undefined); let n: VNode | null = null

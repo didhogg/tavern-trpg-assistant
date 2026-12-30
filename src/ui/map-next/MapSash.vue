@@ -12,6 +12,7 @@ let startW = 0
 const clamp = (n: number): number => Math.min(props.max, Math.max(props.min, Math.round(n)))
 function down(e: PointerEvent): void {
   if (e.button !== 0) return
+  e.preventDefault()
   dragging.value = true
   startX = e.clientX
   startW = props.width

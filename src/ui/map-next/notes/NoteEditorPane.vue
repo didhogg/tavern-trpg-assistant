@@ -8,7 +8,7 @@ import { unitKey } from '../../../core/map/note-places'
 import { findKey } from './find'
 import { placesOf, type Place } from './places-of'
 import { useNoteOps } from './note-ops'
-import { PUT, usePutNotes } from './pick-notes'
+import { putMenu, usePutNotes } from './pick-notes'
 import { showBook } from './tree-state'
 import SightRow from '../object/SightRow.vue'
 import { noteModel } from '../../../core/map/note-rows'
@@ -193,13 +193,19 @@ function leave(again: () => void): boolean {
   if (skip) return true
   if (noteId.value && (body.value?.flushNow() ?? true)) { void titleDone(); tidy(); return true }
   if (!noteId.value && !body.value?.isDirty() && (!titleOn.value || !typed.value.trim())) return true
+  if (asking) return false
+  asking = true
   void settle().then(async (ok) => {
-    if (!ok && !(await askConfirm({ title: '还有没存上的字', message: `${why.value || '没能写进存档'}。关掉的话，这些字就没了。`, confirmLabel: '不要了，关掉', cancelLabel: '回去', danger: true }))) return
-    skip = true; tidy(); again(); skip = false
+    try {
+      if (!ok && !(await askConfirm({ title: '还有没存上的字', message: `${why.value || '没能写进存档'}。关掉的话，这些字就没了。`, confirmLabel: '不要了，关掉', cancelLabel: '回去', danger: true }))) return
+      skip = true; tidy(); again(); skip = false
+    } finally {
+      asking = false
+    }
   })
   return false
 }
-let skip = false
+let skip = false, asking = false
 function tidy(): void { if (!made || named.value || !noteId.value || !body.value?.blank) return; const id = noteId.value; made = false; noteId.value = ''; undoBorn = null; try { map.dropBorn(id, pin.value ?? undefined) } catch (e) { say('空笔记没能收掉', e) } }
 onBeforeUnmount(() => { if (!made || !noteId.value || !undoBorn) return; const undo = undoBorn(); toast.push('undo', pin.value ? '已写在地图上' : `已写在「${ui.view(props.draft!.holder!).name || '这里'}」上`, { undo: () => { try { undo() } catch (e) { say('没能撤销', e) } } }) })
 if (props.mode === 'window' && props.winKey) {
@@ -264,6 +270,9 @@ function escape(e: KeyboardEvent): void {
 const gen = ref(0)
 watch(() => [props.openId, props.openPage, props.draft] as const, ([id, pg, dr]) => {
   if (!isPage.value) return
+  // A1：本草稿首次自动保存确认了正式 ID（openId === noteId 且没有新 draft / 换页），只确认身份不重建编辑器、不动焦点与撤销历史。
+  if (id && id === noteId.value && !dr && (pg ?? '') === pageId.value) return
+  last = ''
   pinId.value = docId()
   noteId.value = id ?? ''
   pageId.value = pg ?? ''
@@ -508,7 +517,7 @@ defineExpose({ settle, leave, setMode, startFind, noteId, editing })
               </div>
             </div>
           </span>
-          <MoreMenu v-if="note && !map.readOnly" class="nw-where__add" label="放到…" icon="plus" text="放到…" :items="PUT" testid="note-put" @select="putTo" />
+          <MoreMenu v-if="note && !map.readOnly" class="nw-where__add" label="放到…" icon="plus" text="放到…" :items="putMenu()" testid="note-put" @select="putTo" />
         </span>
         <span class="nw-where__part"><span class="nw-where__k">文件夹</span><button v-if="editing" class="nw-name nw-where__folder" type="button" :disabled="map.readOnly" :title="map.readOnly ? '这个窗口只能看' : '换一个文件夹'" data-testid="note-folder" @click="pickFolder">{{ folderText }} ▾</button><span v-else class="nw-where__folder" data-testid="note-folder-text">{{ folderText }}</span></span>
         <button v-if="many && !props.openPage" class="nw-name nw-where__book" type="button" title="在笔记页里展开这一本" data-testid="note-pages" @click="toBook">整本 {{ pages.length }} 篇 ›</button>

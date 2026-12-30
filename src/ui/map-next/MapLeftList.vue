@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 左栏的四个页签：地图、要素、笔记、棋子，和那一行最右边的 ＋。每一页自己的搜索、排序、树在各自的文件里。
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useMapStore } from '../../stores/map'
 import Icon from '../kit/Icon.vue'
 import MapFeatureList from './MapFeatureList.vue'
@@ -14,7 +14,6 @@ const emit = defineEmits<{ picked: []; away: [on: boolean] }>()
 const map = useMapStore()
 const query = ref('')
 /** 左栏四个标签：地图（树）/ 要素（勾选列表）/ 笔记（本图·笔记库双态投放边栏）/ 棋子；记在本机界面态里。 */
-watch(() => map.spotlight?.n, () => { if (map.spotlight && map.local) map.local.ui.leftTab = 'notes' }) // 「看笔记」：切到笔记页签
 const tab = computed<'maps' | 'features' | 'notes' | 'tokens'>({ get: () => { const at = map.local?.ui.leftTab; return at === 'features' || at === 'notes' || at === 'tokens' ? at : 'maps' }, set: (v) => { if (map.local) map.local.ui.leftTab = v } })
 </script>
 

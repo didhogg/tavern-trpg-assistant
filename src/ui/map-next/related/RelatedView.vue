@@ -150,6 +150,7 @@ watch(landed, (x) => {
 }, { immediate: true })
 const hitBlocks = computed(() => BLOCKS.filter((b) => lit.value.has(b.id)))
 const EMPTY: Record<BlockId, string> = { entry: '把这里会用到的怪物、物品、法术、表格放在手边，跑到这里点一下就能看。', person: '把会在这里碰到的人放过来。', map: '把从这里能去的地方、用得上的地图放在这。', other: '网址、图片和文件放在这。别的笔记引用这里的，会自动列进来。' }
+const EMPTY_RO: Record<BlockId, string> = { entry: '目前没有关联的资料。', person: '目前没有关联的人物。', map: '目前没有关联的地图或地点。', other: '目前没有关联的链接、图片或文件。' }
 </script>
 
 <script lang="ts">
@@ -168,7 +169,7 @@ const scrolls = new Map<string, number>()
         <button class="trpg-btn trpg-btn--small" type="button" data-testid="rel-clear" @click="query = ''">清空搜索</button>
       </div>
       <div v-else-if="!counts[block]" class="rl-none" data-testid="rel-empty">
-        <p>{{ EMPTY[block] }}</p>
+        <p>{{ props.readonly ? EMPTY_RO[block] : EMPTY[block] }}</p>
         <template v-if="writable">
           <div v-if="block === 'other'" class="rl-btns"><button v-for="a in OTHER_ADD" :key="a.key" class="trpg-btn trpg-btn--small" type="button" @click="add.other(a.key)">加{{ a.label }}</button></div>
           <button v-else class="trpg-btn trpg-btn--small" type="button" data-testid="rel-empty-add" @click="add.go(block)">{{ ADD_LABEL[block] }}…</button>

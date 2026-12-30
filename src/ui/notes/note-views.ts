@@ -106,6 +106,45 @@ export function unorganizedNotes(
   return out
 }
 
+/** 某词在文本中的所有命中区间（不区分大小写，供搜索结果标题/摘要高亮）。 */
+export function matchPieces(text: string, query: string): Array<{ t: string; hit: boolean }> {
+  const q = query.trim()
+  if (!q || !text) return [{ t: text, hit: false }]
+  const low = text.toLowerCase(), ql = q.toLowerCase()
+  const out: Array<{ t: string; hit: boolean }> = []
+  let i = 0, pos: number
+  while ((pos = low.indexOf(ql, i)) >= 0) {
+    if (pos > i) out.push({ t: text.slice(i, pos), hit: false })
+    out.push({ t: text.slice(pos, pos + q.length), hit: true })
+    i = pos + q.length
+  }
+  if (i < text.length) out.push({ t: text.slice(i), hit: false })
+  return out.length ? out : [{ t: text, hit: false }]
+}
+
+/** 地图 & 人物挂点显示名解析环境（供 subject-registry describe 使用）。 */
+export interface DescribeEnv {
+  scenes: ReadonlyArray<{ _id: string; name: string; levels?: ReadonlyArray<{ _id: string; name?: string }> }>
+  thingName: (holder: HolderRef) => string
+  rosterName: ReadonlyMap<string, string>
+}
+
+export function describeMapHolder(holder: HolderRef, env: DescribeEnv): string | null {
+  if (holder.kind === 'scene') return env.scenes.find((s) => s._id === holder.scene)?.name ?? null
+  if (holder.kind === 'embedded' && holder.field === 'levels') {
+    const sc = env.scenes.find((s) => s._id === holder.scene)
+    const lv = sc?.levels?.find((l) => l._id === holder.id)
+    return sc && lv ? `${sc.name || '地图'} · ${lv.name || '楼层'}` : null
+  }
+  if (holder.kind === 'feature' || holder.kind === 'embedded') return env.thingName(holder) || null
+  return null
+}
+
+export function describePersonHolder(holder: HolderRef, env: DescribeEnv): string | null {
+  if (holder.kind !== 'actor') return null
+  return env.rosterName.get(holder.actor) || env.thingName(holder) || null
+}
+
 // ───── 地图 & 人物 1 层分组构建（供登记表 map / person 适配器调用） ─────
 export interface SubjectEnv {
   scenes: ReadonlyArray<{ _id: string; name: string; levels?: ReadonlyArray<{ _id: string; name?: string }>; tokens?: ReadonlyArray<TokenDoc> }>
@@ -113,7 +152,8 @@ export interface SubjectEnv {
   visibleById: ReadonlyMap<string, Note>
   books: ReadonlySet<string>
   held: ReadonlyArray<{ holder: HolderRef; notes: readonly Unit[] }>
-  pins: ReadonlyArray<{ scene: string; pin: string; note: string; page: string | null; name?: string }>
+  /** 已按统一规则展开的图钉列表（整本指针已展开为第一可见页）。 */
+  pins: ReadonlyArray<{ scene: string; pin: string; note: string; page: string | null; name?: string; unitName?: string }>
   sceneOf: (layer: string) => string | null
   thingName: (holder: HolderRef) => string
   roster: ReadonlyArray<{ id: string; name: string; category: 'party' | 'npc' | 'enemy' }>
@@ -164,10 +204,10 @@ export function buildMapGroups(env: SubjectEnv): NoteSubjectGroup[] {
     }
   }
 
-  // 2. 图钉（每枚独立）
+  // 2. 图钉（每枚独立，使用统一展开后的 unitName，保证整本日志图钉与地图左栏同名）
   for (const p of env.pins) {
     if (!sceneMap.has(p.scene)) continue
-    const name = unitTitle(env, { note: p.note, page: p.page })
+    const name = p.unitName || unitTitle(env, { note: p.note, page: p.page })
     if (!name) continue
     push(p.scene, {
       key: `pin:${p.scene}:${p.pin}:${unitKey({ note: p.note, page: p.page })}`,

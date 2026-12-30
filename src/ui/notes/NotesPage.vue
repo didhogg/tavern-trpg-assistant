@@ -8,6 +8,7 @@ import { useMapStore } from '../../stores/map'
 import { useModalStore } from '../../stores/modal'
 import { useUiStore, type PageId } from '../../stores/ui'
 import Icon from '../kit/Icon.vue'
+import MapSash from '../map-next/MapSash.vue'
 import NoteEditorPane, { type Draft } from '../map-next/notes/NoteEditorPane.vue'
 import NotesSidebar from './NotesSidebar.vue'
 import { filterRecent, pushRecent, readLastNote, readRecent, saveLastNote, type RecentItem } from './note-views'
@@ -45,18 +46,37 @@ function loadForCampaign(): void {
 
 watch(ownerKey, () => loadForCampaign(), { immediate: true })
 
-async function openTarget(t: { note: string; page: string | null; find?: string; edit?: boolean }): Promise<void> {
-  if (editor.value && !(await editor.value.settle())) return
+const SIDE_KEY = 'trpg-assistant:notes-side-w'
+const SIDE_DEFAULT = 276, SIDE_MIN = 220, SIDE_MAX = 440
+const sideW = ref(SIDE_DEFAULT)
+try {
+  const saved = Number(localStorage.getItem(SIDE_KEY))
+  if (Number.isFinite(saved) && saved >= SIDE_MIN && saved <= SIDE_MAX) sideW.value = Math.round(saved)
+} catch { /* 存储不可用时保留默认宽度 */ }
+function setSideW(w: number): void {
+  sideW.value = w
+  try { localStorage.setItem(SIDE_KEY, String(w)) } catch { /* 存储不可用时忽略 */ }
+}
+function resetSideW(): void { setSideW(SIDE_DEFAULT) }
+
+function applyTarget(t: { note: string; page: string | null; find?: string; edit?: boolean }): void {
   current.value = { note: t.note, ...(t.page ? { page: t.page } : {}), ...(t.edit ? { edit: true } : {}), ...(t.find ? { find: t.find } : {}) }
   recent.value = pushRecent(ownerKey.value, { note: t.note, page: t.page })
   saveLastNote(ownerKey.value, { note: t.note, page: t.page })
   if (phone.value) mobileDetail.value = true
 }
 
-async function openDraft(d: Draft): Promise<void> {
-  if (editor.value && !(await editor.value.settle())) return
-  current.value = { edit: true, draft: d }
-  if (phone.value) mobileDetail.value = true
+function openTarget(t: { note: string; page: string | null; find?: string; edit?: boolean }): void {
+  const apply = (): void => applyTarget(t)
+  if (!editor.value || editor.value.leave(apply)) apply()
+}
+
+function openDraft(d: Draft): void {
+  const apply = (): void => {
+    current.value = { edit: true, draft: d }
+    if (phone.value) mobileDetail.value = true
+  }
+  if (!editor.value || editor.value.leave(apply)) apply()
 }
 
 function onOpenedNote(id: string): void {
@@ -71,22 +91,22 @@ function onDeleted(): void {
   mobileDetail.value = false
 }
 
-async function onBack(): Promise<void> {
-  if (editor.value && !(await editor.value.settle())) return
-  mobileDetail.value = false
+function onBack(): void {
+  const apply = (): void => { mobileDetail.value = false }
+  if (!editor.value || editor.value.leave(apply)) apply()
 }
 
-// 响应跨页跳转（浮窗 [↗ 在笔记页打开]、showBook、地图搜无结果跳全库）：等 sidebar 挂载完成再消费，避免首次进入时丢 query/mode/book
-async function applyJump(): Promise<void> {
+// 响应跨页跳转（浮窗 [↗ 在笔记页打开]、showBook、地图搜无结果跳全库、看笔记）：等 sidebar 挂载完成再消费，避免首次进入时丢 query/mode/book
+function applyJump(): void {
   const j = notesJump.value
   if (!j || !sidebar.value) return
   notesJump.value = null
   if (j.mode) sidebar.value.setMode(j.mode)
   if (j.query !== undefined) sidebar.value.setSearch(j.query)
   if (j.book) sidebar.value.revealBook(j.book)
-  if (j.note) await openTarget({ note: j.note, page: j.page ?? null, ...(j.edit ? { edit: true } : {}), ...(j.find ? { find: j.find } : {}) })
+  if (j.note) openTarget({ note: j.note, page: j.page ?? null, ...(j.edit ? { edit: true } : {}), ...(j.find ? { find: j.find } : {}) })
 }
-watch(() => notesJump.value?.n, () => void applyJump())
+watch(() => notesJump.value?.n, () => applyJump())
 
 // 离开笔记页前先 settle（失败则拦截）
 function leaveGuard(next: PageId): boolean {
@@ -102,11 +122,13 @@ onBeforeUnmount(() => ui.leaveGuards.delete(leaveGuard))
     <NotesSidebar
       v-show="!phone || !mobileDetail"
       ref="sidebar"
+      :style="!phone ? { width: `${sideW}px` } : undefined"
       :active-unit="activeUnit"
       :recent="recent"
       @open="openTarget"
       @draft="openDraft"
     />
+    <MapSash v-if="!phone" side="left" :width="sideW" :min="SIDE_MIN" :max="SIDE_MAX" label="拖动调整笔记栏宽度" data-testid="notes-sash" @resize="setSideW" @reset="resetSideW" />
     <main v-show="!phone || mobileDetail" class="np-main" data-testid="notes-main">
       <NoteEditorPane
         v-if="current"

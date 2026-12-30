@@ -7,8 +7,6 @@ import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { flatRows, folds, noteModel, type NoteTreeRow, type Unit } from '../../../core/map/note-rows'
 import { unitKey } from '../../../core/map/note-places'
 import { refKey, type HolderRef } from '../../../core/map/refs'
-import { sceneThings } from '../../../core/map/scene-view'
-import { tokenFlags, type TokenDoc } from '../../../core/map/token-data'
 import { useCampaignStore } from '../../../stores/campaign'
 import { usePillTextStore } from '../../../stores/pill-texts'
 import { useRosterStore } from '../../../stores/roster'
@@ -25,6 +23,7 @@ import { openDraft, openNote, opened } from './open'
 import { goToObject, goToPlace } from './open-target'
 import { holderOf, useNoteOps } from './note-ops'
 import { usePutNotes } from './pick-notes'
+import { booksOf, collectVisiblePlacements } from './use-places'
 import { useNotesUi } from './use-notes'
 
 type LibRow = NoteTreeRow & TreeRow
@@ -68,13 +67,8 @@ const levelName = computed(() => (isMulti.value ? map.level!.name || '本层' : 
 const sceneHolder = computed<HolderRef | null>(() => (sceneId.value ? { kind: 'scene', scene: sceneId.value } : null))
 const levelHolder = computed<HolderRef | null>(() => (isMulti.value && sceneId.value ? { kind: 'embedded', scene: sceneId.value, field: 'levels', id: levelId.value } : null))
 
-const rawBooks = computed(() => new Set((Array.isArray(map.rawJournal) ? map.rawJournal as Array<{ _id?: unknown; pages?: unknown }> : []).filter((j) => Array.isArray(j?.pages) && j.pages.length > 1).map((j) => String(j._id ?? ''))))
-const unitList = (note: string, page: string | null): Unit[] => {
-  const n = map.visibleById.get(note)
-  if (!n) return []
-  if (!rawBooks.value.has(note)) return [{ note, page: null }]
-  return n.pages.filter((p) => page === null || p.id === page).map((p) => ({ note, page: p.id }))
-}
+const rawBooks = computed(() => booksOf(map.rawJournal))
+const rosterName = computed(() => new Map(roster.rows.map((r) => [r.id, r.name])))
 const unitTitle = (u: Unit): { name: string; secret: boolean; text: string } | null => {
   const n = map.visibleById.get(u.note)
   if (!n) return null
@@ -89,22 +83,36 @@ const hitText = (e: LocalEntry): boolean => {
   return !!info && info.text.includes(qLow.value)
 }
 
-// ───── ① 「本图」：只扫当前地图，绝不扫整库 ─────
-function entriesOn(h: HolderRef, placeName: string, extra: Partial<LocalEntry> = {}): LocalEntry[] {
+// ───── ① 「本图」：统一从 collectVisiblePlacements 读取当前地图（先判可见再取名，绝不扫整库） ─────
+const localPlacements = computed(() => collectVisiblePlacements(ui, {
+  sceneId: sceneId.value,
+  rosterName: rosterName.value,
+  books: rawBooks.value,
+}))
+function entriesFromUnits(h: HolderRef, units: readonly Unit[], placeName: string, extra: Partial<LocalEntry> = {}): LocalEntry[] {
   const out: LocalEntry[] = []
-  for (const r of map.heldRowsOf(h)) for (const u of unitList(r.note, r.page)) {
+  for (const u of units) {
     const t = unitTitle(u)
     if (!t) continue
     out.push({ key: `h:${refKey(h)}:${unitKey(u)}`, unit: u, name: t.name, secret: t.secret, placeName, holder: h, target: h, ...extra })
   }
   return out
 }
-const sceneEntries = computed(() => (sceneHolder.value ? entriesOn(sceneHolder.value, sceneName.value) : []))
-const levelEntries = computed(() => (levelHolder.value ? entriesOn(levelHolder.value, `${sceneName.value} · ${levelName.value}`) : []))
+const sceneEntries = computed(() => {
+  const h = sceneHolder.value
+  if (!h) return []
+  const hit = localPlacements.value.held.find((x) => x.holder.kind === 'scene' && x.holder.scene === sceneId.value)
+  return hit ? entriesFromUnits(h, hit.notes, sceneName.value) : []
+})
+const levelEntries = computed(() => {
+  const h = levelHolder.value
+  if (!h) return []
+  const hit = localPlacements.value.held.find((x) => x.holder.kind === 'embedded' && x.holder.scene === sceneId.value && x.holder.field === 'levels' && x.holder.id === levelId.value)
+  return hit ? entriesFromUnits(h, hit.notes, `${sceneName.value} · ${levelName.value}`) : []
+})
 const sceneShown = computed(() => sceneEntries.value.filter(hitText))
 const levelShown = computed(() => levelEntries.value.filter(hitText))
 
-const rosterName = computed(() => new Map(roster.rows.map((r) => [r.id, r.name])))
 const boardGroups = computed<LocalGroup[]>(() => {
   const sc = scene.value
   if (!sc) return []
@@ -114,59 +122,34 @@ const boardGroups = computed<LocalGroup[]>(() => {
     if (!g) byPlace.set(gk, (g = { key: gk, name, icon, items: [], target }))
     if (!g.items.some((x) => x.key === entry.key)) g.items.push(entry)
   }
-  // 1) 当前地图上的图层要素
-  const layerIds = new Set(map.allLayers.filter((l) => l.scene === sc._id).map((l) => l.id))
-  for (const link of map.noteLinks) {
-    const h = link.holder
-    if (h.kind === 'feature' && layerIds.has(h.layer)) {
-      const k = `${h.layer}/${h.feature}`, name = map.featureLabel(k)
-      if (name === null) continue
-      const label = name || '未命名地点'
-      for (const e of entriesOn(h, label)) add(refKey(h), label, 'map-pin', h, e)
-    } else if (h.kind === 'embedded' && h.scene === sc._id && h.field !== 'levels') {
-      const st = map.thingState(h)
-      if (st.state !== 'ok') continue
-      const label = st.name || '未命名物件', icon = h.field === 'tokens' ? 'user' : h.field === 'regions' ? 'polygon' : 'cube'
-      for (const e of entriesOn(h, label)) add(refKey(h), label, icon, h, e)
-    }
+  // 1) 当前地图上的可见挂接（图层要素、原件笔记、区域、图块、独立棋子；不含整图与楼层）
+  for (const item of localPlacements.value.held) {
+    const h = item.holder
+    if (h.kind === 'scene' || (h.kind === 'embedded' && h.field === 'levels')) continue
+    const icon = h.kind === 'feature' ? 'map-pin' : h.kind === 'embedded' && h.field === 'tokens' ? 'user' : h.kind === 'embedded' && h.field === 'regions' ? 'polygon' : 'cube'
+    for (const e of entriesFromUnits(h, item.notes, item.name)) add(refKey(h), item.name, icon, h, e)
   }
-  // 2) 当前地图上的原件笔记（仅限本图图层）
-  for (const l of map.allLayers) {
-    if (l.scene !== sc._id) continue
-    for (const f of l.features) {
-      const h: HolderRef = { kind: 'feature', layer: l.id, feature: f.id }
-      const own = map.originPlace(h)
-      if (!own || own.hidden) continue
-      const label = own.name || '未命名地点'
-      for (const e of entriesOn(h, label)) add(refKey(h), label, 'map-pin', h, e)
+  // 2) 当前地图上的图钉（每枚独立，复用 expandPin 统一展开名）
+  for (const p of localPlacements.value.pins) {
+    const label = p.pinName && p.pinName !== '笔记图钉' ? p.pinName : p.unitName
+    const entry: LocalEntry = {
+      key: p.key,
+      unit: { note: p.note, page: p.page },
+      name: p.unitName,
+      secret: p.secret,
+      placeName: p.label,
+      holder: null,
+      pins: { scene: p.scene, ids: [p.pin] },
+      target: { kind: 'pin', scene: p.scene, pin: p.pin },
     }
+    add(`pin:${p.pin}`, label, 'map-pin-fill', entry.target, entry)
   }
-  // 3) 当前地图上的图钉（每枚独立）
-  for (const p of map.pinsOf(sc._id, { imported: true })) {
-    if (!p.note || !map.visibleById.has(p.note)) continue
-    const list = unitList(p.note, p.page), first = p.page === null ? list.slice(0, 1) : list
-    for (const u of first) {
-      const t = unitTitle(u)
-      if (!t) continue
-      const label = p.name && p.name !== '笔记图钉' ? p.name : t.name
-      const entry: LocalEntry = { key: `pin:${sc._id}:${p.id}:${unitKey(u)}`, unit: u, name: t.name, secret: t.secret, placeName: `${sceneName.value} · ${label}`, holder: null, pins: { scene: sc._id, ids: [p.id] }, target: { kind: 'pin', scene: sc._id, pin: p.id } }
-      add(`pin:${p.id}`, label, 'map-pin-fill', entry.target, entry)
-    }
-  }
-  // 4) 当前地图上可见的同步人物棋子 → 只读投影人物名下笔记
-  const rawSc = sc as unknown as Record<string, unknown>
-  const vis = sceneThings(rawSc, { limited: !ui.full.value })
-  const seenPerson = new Set<string>()
-  const tokens = Array.isArray(rawSc.tokens) ? rawSc.tokens as TokenDoc[] : []
-  for (const tok of tokens) {
-    if (vis.hidden.has(`tokens:${tok._id}`) || vis.removed.has(`tokens:${tok._id}`)) continue
-    const pid = tokenFlags(tok).personId
-    if (!pid || seenPerson.has(pid)) continue
-    seenPerson.add(pid)
-    const pName = rosterName.value.get(pid) || String(tok.name || '人物')
-    const pHolder: HolderRef = { kind: 'actor', actor: pid }
-    for (const e of entriesOn(pHolder, pName, { projected: { personName: pName, tokenId: tok._id } })) {
-      add(`actor:${pid}`, `${pName}（棋子）`, 'user', { kind: 'embedded', scene: sc._id, field: 'tokens', id: tok._id }, { ...e, key: `proj:${sc._id}:${tok._id}:${unitKey(e.unit)}` })
+  // 3) 当前地图上可见的同步人物棋子 → 只读投影人物名下笔记
+  for (const proj of localPlacements.value.projections) {
+    const pHolder: HolderRef = { kind: 'actor', actor: proj.personId }
+    const target: LocalGroup['target'] = { kind: 'embedded', scene: proj.scene, field: 'tokens', id: proj.tokenId }
+    for (const e of entriesFromUnits(pHolder, proj.notes, proj.personName, { projected: { personName: proj.personName, tokenId: proj.tokenId }, target })) {
+      add(`actor:${proj.personId}`, `${proj.personName}（棋子）`, 'user', target, { ...e, key: `proj:${proj.scene}:${proj.tokenId}:${unitKey(e.unit)}` })
     }
   }
   return [...byPlace.values()]
@@ -226,7 +209,11 @@ async function runEntryMenu(k: string, e: LocalEntry): Promise<void> {
   if (k === 'read') openEntry(e)
   else if (k === 'locate') locateTarget(e.target)
   else if (k === 'open-page') openNotesPage({ note: e.unit.note, ...(e.unit.page ? { page: e.unit.page } : {}) })
-  else if (k === 'off') await ops.takeOff(e.unit, e.pins ? { name: sceneName.value, holder: null, pins: e.pins } : { name: e.projected?.personName ?? e.placeName, holder: e.holder })
+  else if (k === 'off') {
+    try {
+      await ops.takeOff(e.unit, e.pins ? { name: sceneName.value, holder: null, pins: e.pins } : { name: e.projected?.personName ?? e.placeName, holder: e.holder })
+    } catch (err) { ops.fail('没能拿掉', err) }
+  }
 }
 function libMenu(): MenuItem[] {
   return [
@@ -240,9 +227,11 @@ async function runLibMenu(k: string, r: LibRow | null): Promise<void> {
   const u = r?.node.unit
   if (!u || !r) return
   if (k === 'read') openNote({ note: u.note, ...(u.page ? { page: u.page } : {}), ...(q.value ? { find: q.value } : {}) })
-  else if (k === 'put-scene' && sceneHolder.value) ops.undoToast(`已放到「${sceneName.value}」`, await map.putNote(u, { holders: [sceneHolder.value], spots: [] }))
-  else if (k === 'put-level' && levelHolder.value) ops.undoToast(`已放到「${levelName.value}」`, await map.putNote(u, { holders: [levelHolder.value], spots: [] }))
-  else if (k === 'manage') openNotesPage({ note: u.note, ...(u.page ? { page: u.page } : {}) })
+  else if (k === 'put-scene' && sceneHolder.value) {
+    try { ops.undoToast(`已放到「${sceneName.value}」`, await map.putNote(u, { holders: [sceneHolder.value], spots: [] })) } catch (err) { ops.fail('没能放到整图', err) }
+  } else if (k === 'put-level' && levelHolder.value) {
+    try { ops.undoToast(`已放到「${levelName.value}」`, await map.putNote(u, { holders: [levelHolder.value], spots: [] })) } catch (err) { ops.fail('没能放到本层', err) }
+  } else if (k === 'manage') openNotesPage({ note: u.note, ...(u.page ? { page: u.page } : {}) })
 }
 function libOpen(r: LibRow): void {
   if (r.node.unit) openNote({ note: r.node.unit.note, ...(r.node.unit.page ? { page: r.node.unit.page } : {}), ...(q.value ? { find: q.value } : {}) })

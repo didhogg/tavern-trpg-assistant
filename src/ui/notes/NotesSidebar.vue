@@ -1,12 +1,11 @@
 <script setup lang="ts">
 // 顶级【笔记】页左栏（§3.2、§3.5、§3.8）：搜索扁平结果流 + [文件夹 | 按关联] 2 模式 + 最近打开（最多 5 篇）+ 动态药丸 1 层分组。
-// 复用 NotesTree 的文件操作、JSON/CSV/TSV/PSV 导入、导出、拖拽/无拖拽整理与 spotlight。
+// 提供文件操作、JSON/CSV/TSV/PSV 导入、导出、拖拽/无拖拽整理与「未整理」就地管理菜单。
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { MINE, chainTo, flatRows, folds, noteModel, type NoteNode, type NoteTreeRow, type Unit } from '../../core/map/note-rows'
 import { isBox, moveTo, places, planMove, positions, refOf, sibsOf, stepOf, boxOf, takesKids, type NoteMove, type Step } from '../../core/map/note-moves'
 import { unitKey } from '../../core/map/note-places'
 import type { BoxRef } from '../../core/map/note-order'
-import type { HolderRef } from '../../core/map/refs'
 import type { SortMode } from '../../core/map/tree'
 import { noteSubjects, type NoteSubjectGroup, type NoteSubjectItem } from '../../core/notes/subject-registry'
 import { useCampaignStore } from '../../stores/campaign'
@@ -23,12 +22,12 @@ import type { Drop, TreeApi, TreeRow, Zone } from '../kit/tree/types'
 import type { DragSrc } from '../kit/tree/use-drag'
 import { openAddMap } from '../map-next/add-map'
 import { rowKey, useNoteOps } from '../map-next/notes/note-ops'
-import { PUT, usePutNotes } from '../map-next/notes/pick-notes'
-import { placesOf, type Place } from '../map-next/notes/places-of'
-import { useNotePlaces } from '../map-next/notes/use-places'
+import { putMenu, usePutNotes } from '../map-next/notes/pick-notes'
+import type { Place } from '../map-next/notes/places-of'
+import { expandUnits, useNotePlaces } from '../map-next/notes/use-places'
 import { goPlace, goToObject, goToPerson, goToPlace } from '../map-next/notes/open-target'
 import { wantRow } from '../map-next/notes/tree-state'
-import { filterRecent, searchNotes, unorganizedNotes, type RecentItem, type SearchHitRow, type SubjectEnv } from './note-views'
+import { filterRecent, matchPieces, searchNotes, unorganizedNotes, type RecentItem, type SearchHitRow, type SubjectEnv } from './note-views'
 import { ensureBuiltInSubjects } from './register-subjects'
 
 ensureBuiltInSubjects()
@@ -45,7 +44,7 @@ const emit = defineEmits<{
   draft: [draft: { folder?: string | null; under?: string; top?: boolean; book?: string; name?: string }]
 }>()
 
-const { ui, map, books, placed } = useNotePlaces()
+const { ui, map, books, placed, placements } = useNotePlaces()
 const campaign = useCampaignStore(), roster = useRosterStore(), toast = useToastStore(), pillTexts = usePillTextStore()
 const ops = useNoteOps(ui), put = usePutNotes(ui), fail = ops.fail
 
@@ -97,8 +96,12 @@ const fState = useFolds(foldsState, {
 })
 const isOpen = (n: { key: string }): boolean => fState.isOpen(n.key)
 
+const unitPlaces = (note: string, page: string | null): Place[] => {
+  const list = placements.value.byUnit.get(unitKey({ note, page })) ?? (page === null ? placements.value.byNote.get(note) : undefined) ?? []
+  return list.map((p) => ({ key: p.key, name: p.name, holder: p.holder, info: p.info, ...(p.pins ? { pins: p.pins } : {}) }))
+}
 const primaryBadge = (note: string, page: string | null): string => {
-  const list = placesOf(ui, note, page ?? undefined)
+  const list = unitPlaces(note, page)
   if (!list.length) return ''
   return list.length === 1 ? list[0]!.name : `${list[0]!.name} 等 ${list.length} 处`
 }
@@ -132,10 +135,11 @@ const searchHits = computed<SearchHitRow[]>(() => searchNotes(
   { full: ui.full.value, primaryPlace: (note, page) => primaryBadge(note, page) },
 ))
 
-// ───── 按关联动态药丸与 1 层分组 ─────
+// ───── 按关联动态药丸与 1 层分组（复用唯一可见挂接结果 placements） ─────
 const adapters = computed(() => noteSubjects.list())
 const subjectEnv = computed<SubjectEnv>(() => {
-  const layerScene = new Map(map.allLayers.map((l) => [l.id, l.scene]))
+  const cur = placements.value
+  const layerScene = cur.layerScene
   const limited = !ui.full.value
   const visibleTokensOf = (sceneId: string) => {
     const sc = map.scenes.find((s) => s._id === sceneId) as { tokens?: Array<Record<string, unknown> & { _id: string }> } | undefined
@@ -143,36 +147,16 @@ const subjectEnv = computed<SubjectEnv>(() => {
     if (!limited) return list
     return list.filter((t) => map.thingState({ scene: sceneId, field: 'tokens', id: t._id }).state === 'ok')
   }
-  const actorUnitsOf = (actorId: string): Unit[] => map.heldRowsOf({ kind: 'actor', actor: actorId }).flatMap((r): Unit[] => {
-    const n = map.visibleById.get(r.note)
-    if (!n) return []
-    if (!books.value.has(r.note)) return [{ note: r.note, page: null }]
-    return n.pages.filter((p) => r.page === null || p.id === r.page).map((p) => ({ note: r.note, page: p.id }))
-  })
-  // 从 map.visibleNotes 汇总所有真实挂接（不含人物，人物由 buildPersonGroups 处理）
-  const heldMap = new Map<string, { holder: HolderRef; notes: Unit[] }>()
-  for (const n of map.visibleNotes) {
-    const units: Unit[] = books.value.has(n.id) ? n.pages.map((p) => ({ note: n.id, page: p.id })) : [{ note: n.id, page: null }]
-    for (const u of units) {
-      for (const p of placesOf(ui, u.note, u.page ?? undefined)) {
-        if (!p.holder || p.holder.kind === 'actor') continue
-        const hk = `${p.holder.kind}:${JSON.stringify(p.holder)}`
-        const cur = heldMap.get(hk)
-        if (cur) { if (!cur.notes.some((x) => unitKey(x) === unitKey(u))) cur.notes.push(u) }
-        else heldMap.set(hk, { holder: p.holder, notes: [u] })
-      }
-    }
-  }
-  const pins = map.scenes.flatMap((s) => map.pinsOf(s._id, { imported: true }).flatMap((p) => (p.note && map.visibleById.has(p.note) ? [{ scene: s._id, pin: p.id, note: p.note, page: p.page, name: p.name }] : [])))
+  const actorUnitsOf = (actorId: string): Unit[] => map.heldRowsOf({ kind: 'actor', actor: actorId }).flatMap((r): Unit[] => expandUnits(map, cur.books, r.note, r.page))
   return {
     scenes: map.scenes as never,
     currentSceneId: map.current?._id ?? null,
     visibleById: map.visibleById,
-    books: books.value,
-    held: [...heldMap.values()],
-    pins,
+    books: cur.books,
+    held: cur.held.filter((h) => h.holder.kind !== 'actor').map(({ holder, notes }) => ({ holder, notes })),
+    pins: cur.pins.map((p) => ({ scene: p.scene, pin: p.pin, note: p.note, page: p.page, name: p.pinName, unitName: p.unitName })),
     sceneOf: (layer) => layerScene.get(layer) ?? null,
-    thingName: (h) => ui.view(h).name,
+    thingName: (h) => cur.describe(h) ?? '',
     roster: roster.rows.map((r) => ({ id: r.id, name: r.name, category: r.category })),
     visibleTokensOf,
     actorUnitsOf,
@@ -180,11 +164,11 @@ const subjectEnv = computed<SubjectEnv>(() => {
 })
 
 const relatedGroups = computed<NoteSubjectGroup[]>(() => {
-  if (pill.value === 'unorganized') return []
+  if (mode.value !== 'related' || searching.value || pill.value === 'unorganized') return []
   const a = adapters.value.find((x) => x.id === pill.value)
   return a ? a.groups(subjectEnv.value) : []
 })
-const unorganized = computed(() => (pill.value === 'unorganized' ? unorganizedNotes(map.visibleNotes, map.noteFolders, placed.value, books.value) : []))
+const unorganized = computed(() => (mode.value === 'related' && !searching.value && pill.value === 'unorganized' ? unorganizedNotes(map.visibleNotes, map.noteFolders, placed.value, books.value) : []))
 const groupOpen = reactive<Record<string, boolean>>({})
 const isGroupOpen = (g: NoteSubjectGroup): boolean => groupOpen[`${pill.value}:${g.id}`] ?? !!g.pinTop
 const toggleGroup = (g: NoteSubjectGroup): void => { groupOpen[`${pill.value}:${g.id}`] = !isGroupOpen(g) }
@@ -231,7 +215,38 @@ function openRow(r: Row): void {
   if (r.node.unit) { emit('open', { note: r.node.unit.note, page: r.node.unit.page }); return }
   fState.setOpen(r.key, !isOpen(r.node))
 }
-const placesIn = (n: NoteNode): Place[] => (n.unit ? placesOf(ui, n.unit.note, n.unit.page ?? undefined) : [])
+function unorgMenu(u: { note: string; page: string | null; name: string }): MenuItem[] {
+  const n = map.visibleById.get(u.note)
+  const no = ui.full.value ? {} : { disabled: true, reason: FULL }
+  return [
+    { key: 'open', label: '打开阅读' },
+    { key: 'put', label: '放到', children: putMenu(), ...off() },
+    { key: 'move', label: '移到文件夹…', ...off() },
+    { key: 'secret', label: n?.secret ? '取消秘密' : '设为秘密', ...off() },
+    { key: 'export', label: '导出…', ...no },
+    { key: 'delete', label: '删除笔记', danger: true, sep: true, ...off(true) },
+  ]
+}
+async function onUnorgMenu(k: string, u: { note: string; page: string | null; name: string }): Promise<void> {
+  const unit: Unit = { note: u.note, page: u.page }
+  try {
+    if (k === 'open') { emit('open', unit); return }
+    if (k.startsWith('put:')) { put.to(unit, u.name, k); return }
+    if (k === 'move') {
+      const list = places(mineRoot.value, undefined, null)
+      const got = await askMoveTo({ title: '移到…', lead: `把「${u.name}」移到`, choices: list.map((p) => ({ ...p, ...(p.key ? { icon: 'folder-simple' } : {}) })) })
+      if (!got) return
+      const to = list.find((p) => p.key === got.key)!
+      await goMove({ do: 'file', unit, into: to.box, before: null }, to.box ? `已放进「${to.label}」` : '已放到最外层')
+      return
+    }
+    if (k === 'secret') { const n = map.visibleById.get(u.note); if (n) await ops.setSecret(unit, !n.secret); return }
+    if (k === 'export') { file64(map.exportNoteText(u.note, u.page), u.name); return }
+    if (k === 'delete') await ops.removeNote(unit)
+  } catch (e) { fail('没能完成', e) }
+}
+
+const placesIn = (n: NoteNode): Place[] => (n.unit ? unitPlaces(n.unit.note, n.unit.page) : [])
 function offItems(at: Place[]): MenuItem[] {
   const l = at.map((p, i) => ({ key: `off:${i}`, label: p.name, ...off() }))
   return !l.length ? [] : l.length === 1 ? [{ ...l[0]!, label: `从「${at[0]!.name}」拿掉` }] : [{ key: 'offs', label: '从哪里拿掉', children: l, ...off() }]
@@ -249,7 +264,7 @@ function menuOf(r: NoteTreeRow): MenuItem[] {
       ...(takesKids(n) ? [{ key: 'write', label: '在这里写下级篇', ...off() }] : []),
       { key: 'rename', label: '改名', keys: 'F2', ...off() },
       ...(at.length ? [{ key: 'at', label: '出现在', children: at.map((p, i) => ({ key: `at:${i}`, label: p.name })) }] : []),
-      { key: 'put', label: '放到', children: PUT, ...off() },
+      { key: 'put', label: '放到', children: putMenu(), ...off() },
       ...offItems(at),
       { ...arrange(n), sep: true },
       { key: 'copy', label: '复制一份', ...off() },
@@ -412,16 +427,8 @@ async function bring(e: Event): Promise<void> {
   } catch (x) { fail('没能导入', x) }
 }
 
-// 响应外部定位（showBook / spotlight）
+// 响应外部定位（showBook）
 watch(wantRow, (k) => { if (!k) return; wantRow.value = null; mode.value = 'folder'; query.value = ''; selected.value = k; fState.setOpen(k, true); show(k) }, { immediate: true })
-watch(() => map.spotlight?.n, () => {
-  const id = map.spotlight?.ids[0]
-  if (!id) return
-  mode.value = 'folder'; query.value = ''
-  const hit = chainTo(cabinetRoots.value, (n) => unitsOf(n).some((u) => u.note === id) || n.at === id)
-  if (hit) { selected.value = hit.node.key; show(hit.node.key) }
-  emit('open', { note: id, page: null })
-}, { immediate: true })
 
 function setSearch(q: string): void { typed.value = q; query.value = q }
 function setMode(m: 'folder' | 'related'): void { mode.value = m }
@@ -466,11 +473,11 @@ defineExpose({ searching, query, setSearch, setMode, revealBook, triggerImport }
             <button class="np-hit" :class="{ 'is-on': activeUnit === h.key }" type="button" :data-testid="`notes-hit-${h.note}`" @click="emit('open', { note: h.note, page: h.page, find: query.trim() })">
               <div class="np-hit__top">
                 <Icon name="file-text" :size="14" />
-                <span class="np-hit__title">{{ h.name }}</span>
+                <span class="np-hit__title"><template v-for="(p, i) in matchPieces(h.name, query)" :key="i"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></span>
                 <span v-if="h.matchCount > 1" class="np-hit__n">{{ h.matchCount }} 处</span>
               </div>
               <div class="np-hit__path"><Icon name="folder-simple" :size="12" /><span>{{ h.path }}</span></div>
-              <p v-if="h.snippet" class="np-hit__snip">{{ h.snippet }}</p>
+              <p v-if="h.snippet" class="np-hit__snip"><template v-for="(p, i) in matchPieces(h.snippet, query)" :key="i"><mark v-if="p.hit" class="tv-hit">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></p>
             </button>
           </li>
         </ul>
@@ -530,10 +537,11 @@ defineExpose({ searching, query, setSearch, setMode, revealBook, triggerImport }
           <p>所有笔记都已整理归档</p>
         </div>
         <ul v-else class="np-flat">
-          <li v-for="u in unorganized" :key="u.key">
-            <button class="np-flat__row" :class="{ 'is-on': activeUnit === u.key }" type="button" :data-testid="`notes-unorg-${u.note}`" @click="emit('open', { note: u.note, page: u.page })">
+          <li v-for="u in unorganized" :key="u.key" class="np-flat__item" :class="{ 'is-on': activeUnit === u.key }">
+            <button class="np-flat__row" type="button" :data-testid="`notes-unorg-${u.note}`" @click="emit('open', { note: u.note, page: u.page })">
               <Icon name="file-text" :size="14" /><span>{{ u.name }}</span>
             </button>
+            <MoreMenu class="np-grp__menu" label="操作" :items="unorgMenu(u)" :testid="`notes-unorg-menu-${u.note}`" @select="(k) => onUnorgMenu(k, u)" />
           </li>
         </ul>
       </template>

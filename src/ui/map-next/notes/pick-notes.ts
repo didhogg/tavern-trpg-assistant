@@ -7,6 +7,8 @@ import { askOne, type Picked, type PickJob } from '../../../stores/pick'
 import type { MenuItem } from '../../kit/MoreMenu.vue'
 import { openPick, pickActors } from '../../kit/open-pick'
 import { resolveNoteHolder } from '../../../core/map/token-data'
+import { noteSubjects } from '../../../core/notes/subject-registry'
+import { ensureBuiltInSubjects } from '../../notes/register-subjects'
 import { pickOnMap } from '../map-pick'
 import { isBook } from '../related/rel-library'
 import { useNoteOps } from './note-ops'
@@ -16,7 +18,11 @@ import type { useNotesUi } from './use-notes'
 type Ui = ReturnType<typeof useNotesUi>
 /** 去笔记那棵树里挑；heads = 右边每个标题前面也能勾（正文里引用时）。 */
 export const pickNotes = (job: PickJob, heads = false): void => openPick(job, '笔记', markRaw(PickNotesPage), { width: 920, height: 680 }, { heads })
-export const PUT: MenuItem[] = [{ key: 'put:map', label: '地图、地点、图钉…' }, { key: 'put:person', label: '人物…' }]
+/** 动态读取实体登记表的「放到…」菜单项（不再写死列表）。 */
+export function putMenu(): MenuItem[] {
+  ensureBuiltInSubjects()
+  return noteSubjects.putMenu()
+}
 /** 刚放上去的：放在谁身上、哪几篇。【笔记】看到是自己的就亮一下，用完清掉。 */
 export const landedNotes = shallowRef<{ holder: string; notes: string[] } | null>(null)
 
