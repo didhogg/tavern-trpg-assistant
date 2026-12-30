@@ -127,6 +127,22 @@ export function alongPath(points: ReadonlyArray<{ x: number; y: number }>, step:
 
 type Scene = Record<string, unknown>
 const FLAGS = 'trpg-assistant'
+type LevelRow = Scene & { _id?: string; flags?: Record<string, Scene | undefined> }
+/** 整张图写回时，探索图的引用一律留现在存档里最新的：别的写入先拿旧样子去洗、洗完才写，中间刚存好的那份不能被旧的盖掉。 */
+export function keepExplored(now: unknown, next: Scene): Scene {
+  const old = new Map((((now as Scene | null)?.scenes ?? []) as Scene[]).map((s) => [s._id, s]))
+  if (!Array.isArray(next.scenes) || !old.size) return next
+  let hit = false
+  const scenes = (next.scenes as Scene[]).map((s) => {
+    const was = old.get(s._id)
+    if (!was || was === s || !Array.isArray(s.levels)) return s
+    const refs = new Map(((was.levels ?? []) as LevelRow[]).flatMap((l) => { const ref = l.flags?.[FLAGS]?.explored; return ref ? [[l._id, ref] as const] : [] }))
+    if (!refs.size || !(s.levels as LevelRow[]).some((l) => refs.has(l._id) && l.flags?.[FLAGS]?.explored !== refs.get(l._id))) return s
+    hit = true
+    return { ...s, levels: (s.levels as LevelRow[]).map((l) => (refs.has(l._id) ? { ...l, flags: { ...l.flags, [FLAGS]: { ...l.flags?.[FLAGS], explored: refs.get(l._id) } } } : l)) }
+  })
+  return hit ? { ...next, scenes } : next
+}
 /** 离开本战役（存进地图库、从别的战役复制）时不带探索记录：那是这场游戏走出来的，不是地图本身。 */
 export function withoutExplored<T extends Scene>(scene: T): T {
   if (!Array.isArray(scene.levels)) return scene

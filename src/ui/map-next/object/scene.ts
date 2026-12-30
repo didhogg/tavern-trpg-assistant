@@ -68,7 +68,7 @@ function rowsOf(item: ViewItem, doc: Row): DetailRow[] {
   const names = (map.current?.levels ?? []) as Array<{ _id: string; name?: string }>
   add('level', '楼层', levels.length ? levels.map((l) => names.find((x) => x._id === l)?.name ?? '不存在的楼层').join('、') : '每层都有')
   if (item.collection === 'walls') {
-    if (item.category === 'door' || item.category === 'secret') add('state', '状态', raw.ds === 1 ? '开着' : raw.ds === 2 ? '锁着' : '关着', '在地图上点门开关')
+    if (item.category === 'door' || item.category === 'secret') add('state', '状态', (item.doorState ?? raw.ds) === 1 ? '开着' : (item.doorState ?? raw.ds) === 2 ? '锁着' : '关着', '在地图上点门开关')
     for (const [k, label] of [['move', '移动'], ['sight', '视线'], ['light', '光'], ['sound', '声音']] as const) if (typeof raw[k] === 'number') add(k, `挡${label}`, BLOCK[raw[k] as number] ?? String(raw[k]))
     if (Number(raw.dir)) add('dir', '方向', raw.dir === 1 ? '单向（左）' : '单向（右）')
     const threshold = isRow(raw.threshold) ? raw.threshold : {}

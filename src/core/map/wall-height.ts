@@ -38,6 +38,11 @@ export function feetIn(feet: number, units: unknown): number | null {
   return /^\s*(m|meters?|metres?|米)\s*$/i.test(u) ? Math.round(feet * 0.3 * 1000) / 1000 : null
 }
 
+/** 占这么多格的人有多高 = 眼睛和手上的灯离脚下多高（体系登记的那张表，换成场景单位；认不出单位按原数，没登记按 5）。眼高、灯高只用这一处。 */
+export function eyeHeight(explore: ExploreSpec | null | undefined, units: unknown, cells: number): number {
+  const ft = (explore?.heights.find((h) => cells <= h.maxCells) ?? explore?.heights.at(-1))?.ft ?? 5
+  return feetIn(ft, units) ?? ft
+}
 /** cells = 棋子占地的长边（格）。 */
 export function moverOf(explore: ExploreSpec | null | undefined, units: unknown, elevation: number, cells: number): Mover {
   const size = explore ? (explore.heights.find((h) => cells <= h.maxCells) ?? explore.heights.at(-1)) : undefined

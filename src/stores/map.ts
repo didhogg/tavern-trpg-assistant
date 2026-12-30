@@ -60,7 +60,12 @@ import { planVersionDelete } from '../core/map/version-delete'
 import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withExploredRef, withSceneFlag } from '../core/map/ops'
 import type { MemoryDiff } from '../core/map/explored'
 import { knownGeometry, knownShape } from '../core/map/fog-known'
-import { fogByDefault } from '../core/map/sight-visibility'
+import { fogDefaultOf, fogOn } from '../core/map/sight-visibility'
+import { keepExplored } from '../core/map/explored'
+import { eyeHeight } from '../core/map/wall-height'
+import { groundOf } from '../core/map/elevation'
+import { doorSeenOf, withDoorSeen } from '../core/map/wall-props'
+import { systemExplore } from '../rules/system-modules'
 import { levelMoveImpact, mergeMapBlocker, mergeMapPlan, moveLevel, splitImpact } from '../core/map/level-move'
 import { atlasOrderWith, atlasStepOrder, endSort, placeScene as placeSceneOp, stepSlot, type Slot, type Step, placeSceneAcross } from '../core/map/order'
 import { georefFromPoints, georefFromRanges, readGeoref, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
@@ -465,8 +470,8 @@ export const useMapStore = defineStore('map', () => {
   }
   const stateRaw = (): unknown => raw.value
   /** 地图的唯一写入口：在合成块上改 → 拆回「引用 + 修正 + 本分支新建」再存（战役写当前数据；地图库空间写草稿）。改动永不回写底本。 */
-  function write(fn: (map: unknown) => Record<string, unknown>): void {
-    const next = fn(raw.value)
+  function write(fn: (map: unknown) => Record<string, unknown>, o: { /** 写的就是探索图引用。 */ explored?: true } = {}): void {
+    const made = fn(raw.value), next = o.explored ? made : keepExplored(raw.value, made)
     noNewSecretLinks(raw.value, next)
     if (space.value === 'library') { lib.setWork(splitMap(next, lib.lookup, patchesOf(lib.work?.map))); return }
     campaign.updateData((data) => ({ ...data, map: splitMap(next, lib.lookup, patchesOf(data.map)) }))
@@ -1831,17 +1836,24 @@ export const useMapStore = defineStore('map', () => {
       if (v === undefined) known.set(i.key, v = knownShape(i.shape, at))
       return v
     }
-    return { ...all, items: all.items.filter(ok), paint: all.paint.filter(ok), narrative: all.narrative.filter(ok) }
+    // 看不见的门画最后看见时的样子，不透露现在开没开
+    const doors = new Map(!at ? [] : ((current.value as unknown as { walls?: Array<Record<string, unknown>> } | null)?.walls ?? []).flatMap((w) => { const ds = doorSeenOf(w); return ds !== null && !fogGate.value?.sees(w) ? [[String(w._id), ds] as const] : [] }))
+    const shown = (list: typeof all.items): typeof all.items => { const kept = list.filter(ok); return !doors.size ? kept : kept.map((i) => { const ds = i.collection === 'walls' ? doors.get(i.id) : undefined; return ds === undefined || i.doorState === undefined ? i : { ...i, doorState: ds, ...(i.art?.door ? { art: { ...i.art, door: { ...i.art.door, open: ds === 1 } } } : {}) } }) }
+    return { ...all, items: shown(all.items), paint: shown(all.paint as typeof all.items), narrative: all.narrative.filter(ok) }
   })
-  /** 收拢着的队伍带的灯（6C-2 §5）：记在标记上，照它亮。 */
-  function withMarkerLights(seen: ReturnType<typeof viewOfScene>): ReturnType<typeof viewOfScene> {
+  /** 拿在手里的灯：棋子的加上那个人的高度；收拢着的队伍带的灯（6C-2 §5）记在标记上，站在本层地面上。 */
+  function withMarkerLights(seen0: ReturnType<typeof viewOfScene>): ReturnType<typeof viewOfScene> {
+    const units = (current.value as { grid?: { units?: unknown } } | null)?.grid?.units
+    const explore = systemExplore(campaign.workspace ? app.svc().rules.get(campaign.workspace.ruleId)?.family ?? null : null)
+    const seen = !seen0.lighting?.lights.some((l) => l.carried) ? seen0
+      : { ...seen0, lighting: { ...seen0.lighting, lights: seen0.lighting.lights.map((l) => (l.carried ? { ...l, doc: { ...l.doc, elevation: Number(l.doc.elevation) + eyeHeight(explore, units, l.carried) } } : l)) } }
     const carried = (view.value.positions as Array<{ who: string; scene?: string; level?: string; point?: { x: number; y: number }; folded?: unknown[]; vision?: { light?: Record<string, unknown> } }>)
       .filter((p) => p.scene === current.value?._id && p.point && p.folded?.length && (!p.level || p.level === level.value?._id) && (Number(p.vision?.light?.dim) > 0 || Number(p.vision?.light?.bright) > 0))
     if (!carried.length || !seen.lighting) return seen
-    return { ...seen, lighting: { ...seen.lighting, lights: [...seen.lighting.lights, ...carried.map((p) => ({ id: `party:${p.who}`, x: p.point!.x, y: p.point!.y, doc: { config: p.vision!.light!, walls: true, elevation: 5 } }))] } }
+    return { ...seen, lighting: { ...seen.lighting, lights: [...seen.lighting.lights, ...carried.map((p) => ({ id: `party:${p.who}`, x: p.point!.x, y: p.point!.y, doc: { config: p.vision!.light!, walls: true, elevation: groundOf(current.value, level.value?._id) + eyeHeight(explore, units, 1) } }))] } }
   }
   /** 限知下的“探到过没有”（map-explored 登记；每次记忆或视野变就换一个新对象，让下面这些重算）。 */
-  const fogGate = shallowRef<{ at(scene: string, level: string | null): ((x: number, y: number) => boolean) | null; prepare(scenes: readonly string[]): Promise<void> } | null>(null)
+  const fogGate = shallowRef<{ at(scene: string, level: string | null): ((x: number, y: number) => boolean) | null; prepare(scenes: readonly string[]): Promise<void>; /** 现在看不看得见这扇门。 */ sees(wall: Record<string, unknown>): boolean } | null>(null)
   const gateHere = (): ((x: number, y: number) => boolean) | null => (current.value ? fogGate.value?.at(current.value._id, level.value?._id ?? null) ?? null : null)
   /** 限知下这一点（本图本层）探到过没有；全知 = 都认得。 */
   const knownAt = (p: { x: number; y: number }): boolean => { const at = gateHere(); return !at || at(p.x, p.y) }
@@ -2310,6 +2322,22 @@ export const useMapStore = defineStore('map', () => {
     return r
   }
 
+  /** 原来一面墙都没有、第一次自己画：记一笔。这种图不因为画了墙就自己打开迷雾（只有导入时带墙的 VTT 图默认开）。 */
+  const ownWalls = (sc: Record<string, unknown>): Record<string, unknown> => (Array.isArray(sc.walls) && sc.walls.length ? sc : withSceneFlag(sc, 'ownWalls', true) as unknown as Record<string, unknown>)
+  /** 开着迷雾、现在看不见的门改了开关：记下最后看见时的样子（限知照它画，再看见才更新）。 */
+  function doorKept(sc: Record<string, unknown>, w: Record<string, unknown>): Record<string, unknown> {
+    const was = ((sc.walls ?? []) as Array<Record<string, unknown>>).find((x) => x._id === w._id)
+    if (!was || !Number(was.door) || Number(was.ds ?? 0) === Number(w.ds ?? 0) || !fogOn(sc, level.value?._id ?? null) || fogGate.value?.sees(w)) return w
+    return withDoorSeen(w, doorSeenOf(was) ?? (Number(was.ds ?? 0) as 0 | 1 | 2))
+  }
+  /** 这几扇门又看见了：记着的样子去掉。不进撤销。 */
+  function forgetDoors(ids: readonly string[]): void {
+    const s = current.value as unknown as (Record<string, unknown> & { walls?: Array<Record<string, unknown>> }) | null
+    if (!s || readOnly.value || !ids.length) return
+    const on = new Set(ids)
+    write((map) => replaceScene(map, { ...s, walls: (s.walls ?? []).map((w) => (on.has(String(w._id)) ? withDoorSeen(w, null) : w)) } as unknown as SceneData))
+  }
+
   /** 墙 / 门 / 暗门（官方 Wall；交官方 Scene 类洗）。 */
   async function addWall(c: [number, number, number, number], door: DoorType, ds: DoorState): Promise<string> {
     const s = current.value
@@ -2317,7 +2345,7 @@ export const useMapStore = defineStore('map', () => {
     const id = docId()
     // 多层楼的图：画的墙只属于当前这层（官方 Wall.levels；单层图照旧不写 = 每层都有）
     const onLevel = levels.value.length > 1 && level.value ? { levels: [level.value._id] } : {}
-    await edit(s._id, (sc) => withEmbedded(sc, 'walls', id, { _id: id, c: c.map((n) => Math.round(n)), door, ds, ...onLevel }))
+    await edit(s._id, (sc) => withEmbedded(ownWalls(sc), 'walls', id, { _id: id, c: c.map((n) => Math.round(n)), door, ds, ...onLevel }))
     remember({ type: 'wall', scene: s._id, id }, null, embeddedOf(sceneOrThrow(s._id), 'walls', id))
     return id
   }
@@ -2325,7 +2353,7 @@ export const useMapStore = defineStore('map', () => {
     const s = sceneForWrite()
     const before = embeddedOf(s, 'walls', id)
     if (!before) throw new WriteError('notFound', '这堵墙已经不在了')
-    await commitScene(s._id, (sc) => withEmbedded(sc, 'walls', id, { ...before, ...change, ...(change.c ? { c: change.c.map((n) => Math.round(n)) } : {}) }), [{ field: 'walls', type: 'wall', id }])
+    await commitScene(s._id, (sc) => withEmbedded(sc, 'walls', id, doorKept(sc, { ...before, ...change, ...(change.c ? { c: change.c.map((n) => Math.round(n)) } : {}) })), [{ field: 'walls', type: 'wall', id }])
     return written()
   }
   /**
@@ -2339,7 +2367,7 @@ export const useMapStore = defineStore('map', () => {
     const f = at.canvas ? sceneRectOf(flatten(s) as never) : { x: 0, y: 0 }
     const put = [...change.update, ...change.create].map((w) => ({ ...w, c: [w.c[0]! + f.x, w.c[1]! + f.y, w.c[2]! + f.x, w.c[3]! + f.y] })), ids = [...change.remove, ...put.map((w) => w._id)]
     if (!ids.length) return
-    await commitScene(s._id, (sc) => put.reduce((acc, w) => withEmbedded(acc, 'walls', w._id, w), change.remove.reduce((acc, id) => withEmbedded(acc, 'walls', id, null), flatten(sc))), ids.map((id) => ({ field: 'walls' as const, type: 'wall' as const, id })))
+    await commitScene(s._id, (sc) => put.reduce((acc, w) => withEmbedded(acc, 'walls', w._id, doorKept(sc, w)), change.remove.reduce((acc, id) => withEmbedded(acc, 'walls', id, null), ownWalls(flatten(sc)))), ids.map((id) => ({ field: 'walls' as const, type: 'wall' as const, id })))
   }
   /** 灯和区域的成批写入（6C-1 §4）：一次一步撤销。canvas = 给的坐标按画布算（新放的东西），这里换成存档坐标。 */
   async function applySceneBatch(field: 'lights' | 'regions', change: { put: ReadonlyArray<Record<string, unknown> & { _id: string }>; remove: readonly string[] }, at: { canvas?: boolean } = {}): Promise<void> {
@@ -2546,8 +2574,8 @@ export const useMapStore = defineStore('map', () => {
   let exploredStep: ((scene: string, level: string, diff: MemoryDiff, undone: boolean) => Promise<void>) | null = null
   const onExploredStep = (fn: NonNullable<typeof exploredStep>): void => { exploredStep = fn }
   const rememberExplored = (scene: string, level: string, diff: MemoryDiff): void => rememberStep({ target: { type: 'explored', scene, level }, before: { diff }, after: { diff } })
-  /** 这张图的迷雾默认开不开（有挡视线墙的开）。 */
-  const fogDefault = computed(() => !!seenObjects.value.lighting && fogByDefault(seenObjects.value.lighting))
+  /** 这张图这一层的迷雾默认开不开。 */
+  const fogDefault = computed(() => fogDefaultOf(current.value as never, level.value?._id ?? null))
   const fogFlagsOf = (scene: unknown): { fog?: boolean; reach?: number | 'any' } => ((scene as { flags?: Record<string, { fog?: boolean; reach?: number | 'any' }> } | null)?.flags?.[MAP_FLAG] ?? {})
   function writeFog(sceneId: string, v: { fog?: boolean | undefined; reach?: number | 'any' | undefined }): void {
     write((map) => replaceScene(map, withSceneFlag(withSceneFlag(sceneOrThrow(sceneId) as unknown as Record<string, unknown>, 'fog', v.fog), 'reach', v.reach) as unknown as SceneData))
@@ -2561,7 +2589,7 @@ export const useMapStore = defineStore('map', () => {
     rememberStep({ target: { type: 'fog', scene: s._id }, before, after })
   }
   /** 写这一层的探索图引用；不进撤销。 */
-  function setExploredRef(scene: string, level: string, ref: string): void { write((map) => withExploredRef(map, scene, level, ref)) }
+  function setExploredRef(scene: string, level: string, ref: string): void { write((map) => withExploredRef(map, scene, level, ref), { explored: true }) }
   async function applyStep(step: DrawStep, which: 'before' | 'after'): Promise<void> {
     const flat = (st: DrawStep): DrawStep[] => (st.target.type === 'group' ? (st.parts ?? []).flatMap(flat) : [st])
     const all = reachable(flat(step), which)
@@ -2893,7 +2921,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    fogDefault, setFogFlags, knownAt, fogGate, onExploredStep, rememberExplored, setExploredRef, grid, gridOn, setGrid, setEnvironment, setFloorHeight, writeRegions, seenObjects, unseen, sensed, inDark, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
+    fogDefault, setFogFlags, forgetDoors, knownAt, fogGate, onExploredStep, rememberExplored, setExploredRef, grid, gridOn, setGrid, setEnvironment, setFloorHeight, writeRegions, seenObjects, unseen, sensed, inDark, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, moveToFeature, 
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

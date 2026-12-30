@@ -242,3 +242,112 @@ describe('不剧透', () => {
     await vi.waitFor(() => expect(walls().length).toBe(2))
   })
 })
+
+describe('6C 盲审第 1 轮', () => {
+  const L0 = 'defaultLevel0000', L1 = 'level2aaaaaaaaaa'
+  type T = Awaited<ReturnType<typeof table>>
+  const scene0 = (t: T): any => t.b.raw().scenes[0]
+  /** 换掉这张图的几样东西，重新打开。 */
+  const reload = (t: T, patch: object, more: object = {}): void => { t.b.load({ ...t.b.raw(), scenes: [{ ...scene0(t), ...patch }], ...more }); t.b.map.open(A) }
+  const at = (t: T, x: number, y = 400): boolean => isExploredAt(t.explored.current!.memory, x, y)
+
+  it('没墙的那层：限知下不遮，图钉也不从名单里消失', async () => {
+    const t = await table(), pins = (): string[] => t.b.map.sceneObjects.items.filter((i) => i.collection === 'notes').map((i) => i.id)
+    reload(t, { levels: [scene0(t).levels[0], { _id: L1, name: '二楼', background: { src: 'b.png' } }], walls: [{ ...scene0(t).walls[0], levels: [L0] }], notes: [{ _id: 'noteaaaaaaaaaaaa', x: 900, y: 700, text: '书房', levels: [L1] }] })
+    t.b.map.openLevel(L1); t.b.map.setSight('limited')
+    const { useMapSightStore } = await import('../../src/stores/map-sight')
+    await vi.waitFor(() => expect([useMapSightStore().on, t.b.map.knownAt({ x: 900, y: 700 }), pins()]).toEqual([false, true, ['noteaaaaaaaaaaaa']]))
+    t.b.map.openLevel(L0)
+    await vi.waitFor(() => expect([useMapSightStore().on, t.b.map.knownAt({ x: 900, y: 700 })]).toEqual([true, false]))
+  })
+  it('图片上自己画一面墙：迷雾不自己打开；导入就带墙的再画还是开', async () => {
+    const t = await table(), draw = (n: string) => t.b.map.applyWallBatch({ create: [{ _id: `drawn${n}aaaaaaaaaa`, c: [300, 0, 300, 800], sight: 20, light: 20, move: 20 }] as never, update: [], remove: [] })
+    reload(t, { walls: [] }); expect(t.b.map.fogDefault).toBe(false)
+    await draw('a'); expect([(t.b.map.current as any).walls.length, t.b.map.fogDefault]).toEqual([1, false])
+    const u = await table(); await u.b.map.applyWallBatch({ create: [{ _id: 'drawnbaaaaaaaaaa', c: [300, 0, 300, 800], sight: 20, light: 20, move: 20 }] as never, update: [], remove: [] })
+    expect(u.b.map.fogDefault).toBe(true)
+  })
+  it('编码和别的写入交错：连着走，前面走过的一处不丢，存进去的就是内存这份', async () => {
+    const t = await table()
+    reload(t, { width: 6000, walls: [], environment: { darknessLevel: 1 }, flags: { 'trpg-assistant': { fog: true } }, tokens: [{ ...scene0(t).tokens[0], light: { bright: 5, dim: 10 } }] })
+    t.explored.setCodec({ encode: async (m) => { const b = m.bytes.slice(); await new Promise((r) => setTimeout(r, 60)); return b }, decode: async (bytes, m) => { m.bytes.set(bytes) } })
+    t.b.map.setSight('limited'); await t.settle()
+    // 结算小窗洗一遍整张图也要时间：洗之前拿的是旧样子，洗完才写回
+    const { session } = await t.svc.backend.kernel.session(), call = session.call
+    session.call = async (...a: unknown[]) => { const got = await call(...a); await new Promise((r) => setTimeout(r, 50)); return got }
+    t.svc.backend.kernel.session = async () => ({ session })
+    const spots = [100, 900, 1700, 2500, 3300, 4100, 4900]
+    for (const x of spots) { await t.move(x) }
+    await vi.waitFor(() => expect(at(t, 4950)).toBe(true))
+    await t.explored.flush(); await t.explored.flush()
+    expect(spots.map((x) => at(t, x + 50))).toEqual(spots.map(() => true))
+    const { fileStoreOf } = await import('../../src/core/files/file-store')
+    const got = await fileStoreOf(t.b.db).get(t.ref()!.split('/')[1]!.split('.')[0]!)
+    expect(Buffer.compare(Buffer.from(got!.bytes), Buffer.from(t.explored.current!.memory.bytes))).toBe(0)
+  }, 20_000)
+  it('整张图拿旧样子写回：探索图引用留最新的；撤销把旧图放回来也一样', async () => {
+    const { keepExplored } = await import('../../src/core/map/explored')
+    const lv = (ref?: string) => ({ _id: 'a', name: '层', flags: { other: 1, ...(ref ? { 'trpg-assistant': { explored: ref, keep: 2 } } : {}) } }), map = (ref?: string, name = '图') => ({ scenes: [{ _id: 's', name, levels: [lv(ref)] }] })
+    const out = keepExplored(map('新'), map('旧', '改名')) as any
+    expect([out.scenes[0].name, out.scenes[0].levels[0].flags]).toEqual(['改名', { other: 1, 'trpg-assistant': { explored: '新', keep: 2 } }])
+    expect((keepExplored(map('新'), map()) as any).scenes[0].levels[0].flags['trpg-assistant'].explored).toBe('新')
+    const same = map('旧'); expect(keepExplored({ scenes: [] }, same)).toBe(same)
+  })
+  it('改明暗区：人没动，亮了的地方记下', async () => {
+    const t = await table(), zone = (modifier: number) => ({ _id: 'zoneaaaaaaaaaaaa', name: '暗', shapes: [{ type: 'rectangle', x: 200, y: 200, width: 250, height: 400, rotation: 0, hole: false }], behaviors: [{ _id: 'behavaaaaaaaaaaa', type: 'adjustDarknessLevel', disabled: false, system: { mode: 0, modifier } }] })
+    reload(t, { environment: { darknessLevel: 1 }, regions: [zone(1)] })
+    t.b.map.setSight('limited')
+    const { useMapSightStore } = await import('../../src/stores/map-sight')
+    await vi.waitFor(() => expect(useMapSightStore().partyView).toBeTruthy())
+    await t.explored.current!.ready
+    expect(at(t, 300)).toBe(false)
+    await t.b.map.applySceneBatch('regions', { put: [zone(0)] as never, remove: [] })
+    await vi.waitFor(() => expect(at(t, 300)).toBe(true))
+  })
+  it('全知下重置：回到限知把眼前补上，走开也还在；全知下遮住的不记回来', async () => {
+    const t = await table()
+    t.b.map.setSight('limited'); await t.settle()
+    t.b.map.setSight('full'); t.explored.editing = true; await t.explored.current!.ready
+    await t.explored.reset(); expect(at(t, 200)).toBe(false)
+    t.explored.editing = false; t.b.map.setSight('limited')
+    await vi.waitFor(() => expect(at(t, 200)).toBe(true))
+    t.b.map.setSight('full'); t.explored.editing = true
+    await t.explored.stroke({ mode: 'forget', area: 'everything' })
+    t.explored.editing = false; t.b.map.setSight('limited'); await new Promise((r) => setTimeout(r, 60))
+    expect(at(t, 200)).toBe(false)
+  })
+  it('看不见的门被打开：照最后看见时的样子画；走过去看见才变', async () => {
+    const t = await table(), door = { _id: 'dooraaaaaaaaaaaa', c: [700, 300, 700, 500], sight: 20, light: 20, move: 20, door: 1, ds: 0 }
+    reload(t, { walls: [scene0(t).walls[0], door] })
+    t.b.map.setSight('limited'); await t.settle()
+    await t.explored.stroke({ mode: 'reveal', area: 'everything' })
+    const shown = () => t.b.map.sceneObjects.items.find((i) => i.id === door._id)?.doorState, real = () => (t.b.map.current as any).walls.find((w: any) => w._id === door._id).ds
+    await vi.waitFor(() => expect(shown()).toBe(0))
+    const { useMapMovementStore } = await import('../../src/stores/map-movement')
+    await useMapMovementStore().setDoor(door._id, 1)
+    expect([real(), shown()]).toEqual([1, 0])
+    await t.move(550)
+    await vi.waitFor(() => expect(shown()).toBe(1))
+    await t.move(100) // 走开：记着刚看见的“开着”
+    await vi.waitFor(() => expect([real(), shown()]).toEqual([1, 1]))
+    t.b.map.setSight('full'); expect(shown()).toBe(1)
+  })
+  it('手上的灯：离脚下多高看体系登记的身高，收拢的队伍加本层地面，米制换算', async () => {
+    const t = await table(), light = { bright: 20, dim: 40 }, party = (n: string) => ({ who: 'party', scene: A, level: n, point: { x: 100, y: 400 }, folded: [{ _id: 'x' }], vision: { light } })
+    const levels = [{ ...scene0(t).levels[0], elevation: { bottom: 0, top: 20 } }, { _id: L1, name: '二楼', elevation: { bottom: 20, top: 40 }, background: { src: 'b.png' } }]
+    const heights = (): unknown[] => t.b.map.seenObjects.lighting!.lights.map((l) => [l.id, l.doc.elevation])
+    reload(t, { levels, tokens: [{ ...scene0(t).tokens[0], level: L1, elevation: 20, width: 2, height: 2, light }] }, { positions: [party(L1)] })
+    t.b.map.openLevel(L1)
+    expect(heights()).toEqual([['token:friendaaaaaaaaaa', 30], ['party:party', 25]])
+    reload(t, { levels: levels.map((l, i) => ({ ...l, elevation: { bottom: i * 6, top: i * 6 + 6 } })), grid: { type: 1, size: 100, distance: 1.5, units: 'm' }, tokens: [{ ...scene0(t).tokens[0], level: L1, elevation: 6, width: 1, height: 1, light }] }, { positions: [party(L1)] })
+    t.b.map.openLevel(L1)
+    expect(heights()).toEqual([['token:friendaaaaaaaaaa', 7.5], ['party:party', 7.5]])
+  })
+  it('队伍里没有人物卡：标记放下就看得见', async () => {
+    const t = await table()
+    reload(t, { tokens: [] }, { positions: [{ who: 'party', scene: A, level: L0, point: { x: 100, y: 400 } }] })
+    t.b.map.setSight('limited')
+    const { useMapSightStore } = await import('../../src/stores/map-sight')
+    await vi.waitFor(() => expect([useMapSightStore().anyone, useMapSightStore().view?.at({ x: 200, y: 400 }) !== 'unseen', useMapSightStore().view?.at({ x: 800, y: 400 })]).toEqual([true, true, 'unseen']))
+  })
+})

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { systemExplore } from '../../src/rules/system-modules'
-import { computeView, fogByDefault, reachOf, ViewCache, type Viewer } from '../../src/core/map/sight-visibility'
+import { computeView, fogDefaultOf, fogOn, reachOf, ViewCache, type Viewer } from '../../src/core/map/sight-visibility'
 import { parseSenseLines, sensesFor, sheetSenses } from '../../src/core/map/vision-senses'
 import type { SceneLightingFacts } from '../../src/core/map/scene-view'
 
@@ -71,9 +71,14 @@ describe('墙和光', () => {
 
 describe('能看多远', () => {
   it('有挡视线的墙 = 不限、迷雾默认开；没有的按格子和单位', () => {
-    expect([reachOf(facts({ walls: [wall(1)] }), 'ft', explore), fogByDefault(facts({ walls: [wall(1)] })), fogByDefault(facts({ walls: [wall(1, { sight: 0 })] }))]).toEqual([{ px: Infinity, ignoreLight: false }, true, false])
+    expect([reachOf(facts({ walls: [wall(1)] }), 'ft', explore), fogDefaultOf({ walls: [{ sight: 20 }] }, null), fogDefaultOf({ walls: [{ sight: 0 }] }, null)]).toEqual([{ px: Infinity, ignoreLight: false }, true, false])
     expect([reachOf(facts(), 'ft', explore), reachOf(facts({ unit: 100 }), 'ft', explore), reachOf(facts({ unit: 1 }), 'mi', explore), reachOf(facts({ unit: 10 }), 'mi', explore), reachOf(facts(), '', explore), reachOf(facts(), 'ft', null)])
       .toEqual([{ px: 1200, ignoreLight: false }, { px: 300, ignoreLight: true }, { px: 200, ignoreLight: true }, { px: 100, ignoreLight: true }, { px: 320, ignoreLight: true }, { px: 320, ignoreLight: true }])
+  })
+  it('迷雾只有一个判断：按层算；自己画的墙不自动开；用户改过的最大', () => {
+    const tiered = { walls: [{ sight: 20, levels: ['a'] }] }, all = { walls: [{ sight: 20, levels: [] }] }, mine = (flags: object) => ({ ...all, flags: { 'trpg-assistant': flags } })
+    expect([fogOn(tiered, 'a'), fogOn(tiered, 'b'), fogOn(tiered, null), fogOn(all, 'b')]).toEqual([true, false, true, true])
+    expect([fogOn(mine({ ownWalls: true }), 'a'), fogOn(mine({ ownWalls: true, fog: true }), 'a'), fogOn(mine({ fog: false }), 'a')]).toEqual([false, true, false])
   })
   it('探索距离以外感官也不生效', () => {
     const view = computeView({ facts: facts(), viewers: [who([sense('darkvision', 60)])], definitions: defs, reach: { px: 500, ignoreLight: false } })

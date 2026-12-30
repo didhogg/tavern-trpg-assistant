@@ -1,5 +1,6 @@
 // 平时点门（P8-6B §3.3 第 1 条）：门标左键开关；锁着的在门上方弹一个小气泡，当场能解。右键菜单在 MapWriteMenu.vue。
 import { watch } from 'vue'
+import { wallProps } from '../../../core/map/wall-props'
 import { doorBadgeSize, type ViewItem } from '../../../core/map/scene-view'
 import { useMapStore } from '../../../stores/map'
 import { useMapMovementStore } from '../../../stores/map-movement'
@@ -46,7 +47,8 @@ export function doorLayer(stage: Stage): { tap(door: ViewItem): void; close(): v
   const tap = (door: ViewItem): void => {
     close()
     if (door.doorState === 2) ask(door)
-    else void movement.setDoor(door.id, door.doorState === 1 ? 0 : 1)
+    // 画着的可能是最后看见时的样子：开关照它现在真的状态来，不然点了没反应
+    else void movement.setDoor(door.id, wallProps(movement.wallById(door.id) ?? {}).ds === 1 ? 0 : 1)
   }
   tapDoor.current = tap
   return {

@@ -10,9 +10,9 @@ import { useCampaignStore } from './campaign'
 import { useAppStore } from './app'
 import { useStatusService, tokenTarget } from './status-service'
 import { systemExplore } from '../rules/system-modules'
-import { computeView, fogByDefault, reachOf, ViewCache, type View, type Viewer } from '../core/map/sight-visibility'
+import { computeView, fogOn, reachOf, ViewCache, type View, type Viewer } from '../core/map/sight-visibility'
 import { parseSenseLines, sensesFor, sheetSenses, type Senses } from '../core/map/vision-senses'
-import { feetIn } from '../core/map/wall-height'
+import { eyeHeight, feetIn } from '../core/map/wall-height'
 import { tokenCentre } from '../core/map/party-effective'
 import { tokenFlags, type TokenDoc } from '../core/map/token-data'
 import { groundOf } from '../core/map/elevation'
@@ -31,7 +31,7 @@ export const useMapSightStore = defineStore('map-sight', () => {
   const facts = computed(() => map.seenObjects.lighting)
   const scene = computed(() => map.current as unknown as (Record<string, unknown> & { _id: string; tokens?: TokenDoc[]; flags?: Record<string, { fog?: boolean; reach?: number | 'any' }> }) | null)
   /** 限知、且这张图开着迷雾：只有这时候遮。 */
-  const on = computed(() => map.local?.sight === 'limited' && !!facts.value && (scene.value?.flags?.[MAP_FLAG]?.fog ?? fogByDefault(facts.value)))
+  const on = computed(() => map.local?.sight === 'limited' && !!facts.value && fogOn(scene.value, map.level?._id ?? null))
   /** “仅看此人”：只换画面。 */
   const focus = ref<string | null>(null)
   const party = computed(() => new Set(map.members.map((m) => m.id)))
@@ -87,7 +87,7 @@ export const useMapSightStore = defineStore('map-sight', () => {
     const out = here.value.filter(gives).map((t) => ({ ...tokenCentre(s as never, t), size: Math.max(Number(t.width ?? 1), Number(t.height ?? 1)) * cell, elevation: Number(t.elevation) || 0 }))
     for (const team of tokens.teams) {
       const state = tokens.stateOfTeam(team.who), m = state.marker
-      if (m?.point && state.folded.length && state.markerHere) out.push({ x: m.point.x, y: m.point.y, size: cell, elevation: groundOf(s, map.level?._id) })
+      if (m?.point && (state.folded.length || !team.ids.length) && state.markerHere) out.push({ x: m.point.x, y: m.point.y, size: cell, elevation: groundOf(s, map.level?._id) })
     }
     return out
   })
@@ -96,7 +96,7 @@ export const useMapSightStore = defineStore('map-sight', () => {
   const units = computed(() => String((scene.value ? gridOf(scene.value)?.units : '') ?? ''))
   /** 尺换成场景单位；换不了按原数。 */
   const inUnits = (ft: number): number => feetIn(ft, units.value) ?? ft
-  const heightFt = (cells: number): number => { const h = explore.value?.heights; return h?.find((x) => cells <= x.maxCells)?.ft ?? h?.at(-1)?.ft ?? 5 }
+  const eyeOf = (cells: number): number => eyeHeight(explore.value, units.value, cells)
   /** 全队（不管“仅看此人”）。 */
   const everyone = computed((): Viewer[] => {
     const s = scene.value
@@ -108,7 +108,7 @@ export const useMapSightStore = defineStore('map-sight', () => {
       if (person) people.add(person)
       const centre = tokenCentre(s as never, t), got = sensesOfToken(t), sight = t.sight as { angle?: unknown } | undefined, size = Math.max(Number(t.width ?? 1), Number(t.height ?? 1))
       out.push({
-        id: String(t._id), x: centre.x, y: centre.y, eye: (Number(t.elevation) || 0) + inUnits(heightFt(size)), size,
+        id: String(t._id), x: centre.x, y: centre.y, eye: (Number(t.elevation) || 0) + eyeOf(size), size,
         senses: got.senses.map((x) => (x.range === undefined ? x : { ...x, range: inUnits(x.range) })),
         ...(got.sightFt !== undefined ? { sight: inUnits(got.sightFt) } : {}),
         ...(typeof sight?.angle === 'number' && sight.angle > 0 && sight.angle < 360 ? { angle: sight.angle, rotation: Number(t.rotation) || 0 } : {}),
@@ -118,10 +118,11 @@ export const useMapSightStore = defineStore('map-sight', () => {
     // 收拢的队伍：算一个，一套默认感官
     for (const team of tokens.teams) {
       const state = tokens.stateOfTeam(team.who), m = state.marker
-      if (!m?.point || !state.folded.length || !state.markerHere) continue
+      // 队伍里一张人物卡都没有：标记自己就是队伍，照样看得见（不然刚开的战役放下队伍还是全黑）
+      if (!m?.point || !(state.folded.length || !team.ids.length) || !state.markerHere) continue
       if (m.vision?.off || state.folded.some((x) => people.has(tokenFlags(x.token).personId ?? ''))) continue
       const own = m.vision?.darkvision, senses = (explore.value?.partySenses ?? []).map((x) => (own !== undefined && x.id.endsWith('darkvision') ? { ...x, range: own } : x))
-      out.push({ id: `party:${team.who}`, x: m.point.x, y: m.point.y, eye: groundOf(s, map.level?._id) + inUnits(5), senses: senses.filter((x) => x.range !== 0).map((x) => (x.range === undefined ? x : { ...x, range: inUnits(x.range) })) })
+      out.push({ id: `party:${team.who}`, x: m.point.x, y: m.point.y, eye: groundOf(s, map.level?._id) + eyeOf(1), senses: senses.filter((x) => x.range !== 0).map((x) => (x.range === undefined ? x : { ...x, range: inUnits(x.range) })) })
     }
     // 提供视野的场景灯：只看得见它自己照到的范围（官方也是这样）
     for (const l of facts.value!.lights) {

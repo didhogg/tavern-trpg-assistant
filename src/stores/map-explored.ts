@@ -13,7 +13,9 @@ import { MAP_FLAG } from '../core/map/data'
 import { alongPath, applyDiff, blocksOf, diffOf, isExploredAt, edit, editCells, memoryOf, remember, type Memory, type MemoryDiff } from '../core/map/explored'
 import { exploredShapes } from '../core/map/vendor/atlas-lighting/app/vision/exploredShapes'
 import type { ExploredEdit } from '../core/map/vendor/atlas-lighting/app/lighting/exploredEdits'
-import type { View } from '../core/map/sight-visibility'
+import { fogOn, type View } from '../core/map/sight-visibility'
+import { doorSeenOf } from '../core/map/wall-props'
+import { sceneRectOf } from '../core/map/scene-frame'
 import type { Known } from '../core/map/fog-known'
 
 export interface ExploredCodec {
@@ -84,11 +86,14 @@ export const useMapExploredStore = defineStore('map-explored', () => {
     }
     e.loaded = true; tick.value++
   }
-  /** 这一层的记忆；存档里的引用换了（读档、覆盖导入）就重读。bounds = 这张图多大。 */
+  /** 这一层的记忆。能写的窗口里内存那份最新：引用被别的写入换回旧的，不重读旧文件，改成把内存这份重新存一次（换战役、读档时 entries 会清空，自然照新节点读）；只读窗口照文件读。bounds = 这张图多大。 */
   function entryOf(scene: string, level: string, bounds: { width: number; height: number }): Entry {
     const key = `${identity()}|${scene}|${level}`, ref = storedRef(scene, level), want = memoryOf(bounds)
     let e = entries.get(key)
-    if (e && e.ref === ref && e.memory.width === want.width && e.memory.height === want.height) return e
+    if (e && e.memory.width === want.width && e.memory.height === want.height && (e.ref === ref || !map.readOnly)) {
+      if (e.ref !== ref) { const mine = e; mine.ref = ref; queueMicrotask(() => { void mine.ready.then(() => { if (entries.get(key) === mine) changed(mine) }) }) }
+      return e
+    }
     e = { key, scene, level, memory: want, ref, ready: Promise.resolve(), loaded: false, dirty: false, saving: null }
     entries.set(key, e)
     e.ready = read(e)
@@ -116,7 +121,7 @@ export const useMapExploredStore = defineStore('map-explored', () => {
     const e = current.value, view = sight.partyView
     if (!e?.loaded || !view) return
     // 视野真的变了才记：写引用这类改动也会让它重算一遍（算出来的还是那几块），那不该把刚遮住的又记回来
-    const now: unknown[] = [e, view.ambient.ambient, view.ambient.zones?.length ?? 0, ...view.sight.regions.map((r) => r.polygon), ...view.lights.map((l) => l.polygon)]
+    const now: unknown[] = [e, view.ambient.ambient, JSON.stringify(view.ambient.zones ?? []), ...view.sight.regions.map((r) => r.polygon), ...view.lights.map((l) => l.polygon)]
     if (now.length === last.length && now.every((v, i) => v === last[i])) return
     last = now
     record(e, view)
@@ -141,11 +146,14 @@ export const useMapExploredStore = defineStore('map-explored', () => {
   })
 
   // ───── 不剧透：这一点探到过没有（6C-3 §8）─────
-  /** 这张图开没开迷雾（别的图按它自己的标记和墙算）。 */
-  function fogOn(sceneId: string): boolean {
-    const s = sceneOf(sceneId)
-    const set = (s?.flags as Record<string, { fog?: boolean } | undefined> | undefined)?.[MAP_FLAG]?.fog
-    return set ?? ((s?.walls ?? []) as Array<{ sight?: number }>).some((w) => (w.sight ?? 20) > 0)
+  const fogAt = (sceneId: string, level: string | null): boolean => fogOn(sceneOf(sceneId), level)
+  /** 现在看不看得见这扇门：门压在视野边上，两边各探几个像素。没在限知里 = 说不好，当没看见（回到限知看见了会自己去掉记号）。 */
+  function sees(wall: Record<string, unknown>): boolean {
+    const view = sight.partyView, c = wall.c as number[] | undefined, s = map.current
+    if (!view || !c || !s) return false
+    const f = sceneRectOf(map.asWritten(s as never) as never), x = (c[0]! + c[2]!) / 2 - f.x, y = (c[1]! + c[3]!) / 2 - f.y
+    const long = Math.hypot(c[2]! - c[0]!, c[3]! - c[1]!) || 1, nx = -(c[3]! - c[1]!) / long, ny = (c[2]! - c[0]!) / long
+    return [-4, 4].some((d) => view.at({ x: x + nx * d, y: y + ny * d }) !== 'unseen')
   }
   /** 限知时给各处用的判断；全知 = 全都认得（null）。 */
   const facing = new WeakMap<Entry, { tick: number; view: View | null; known: Known }>()
@@ -164,8 +172,9 @@ export const useMapExploredStore = defineStore('map-explored', () => {
     return known
   }
   function gate(sceneId: string, levelId: string | null): Known | null {
-    if (map.local?.sight !== 'limited' || !map.inCampaign || !fogOn(sceneId)) return null
+    if (map.local?.sight !== 'limited' || !map.inCampaign) return null
     const here = map.current?._id === sceneId, level = levelId ?? (here ? map.level?._id ?? '' : (sceneOf(sceneId)?.levels as Array<{ _id: string }> | undefined)?.[0]?._id ?? '')
+    if (!fogAt(sceneId, level || null)) return null
     const size = here && bounds.value ? bounds.value : sight.boundsOf(sceneId)
     if (!size) return () => false
     const live = here && map.level?._id === level ? sight.view : null
@@ -174,18 +183,22 @@ export const useMapExploredStore = defineStore('map-explored', () => {
     return knownIn(e, live)
   }
   /** 这张图这一层去过没有（楼梯按钮写不写目的地名字用）。 */
-  const exploredLevel = (sceneId: string, level: string | null): boolean => !fogOn(sceneId) || ((sceneOf(sceneId)?.levels ?? []) as Array<{ _id: string }>).some((l) => (!level || l._id === level) && !!storedRef(sceneId, l._id))
+  const exploredLevel = (sceneId: string, level: string | null): boolean => !fogAt(sceneId, level) || ((sceneOf(sceneId)?.levels ?? []) as Array<{ _id: string }>).some((l) => (!level || l._id === level) && !!storedRef(sceneId, l._id))
   /** 搜别的图之前：把要用到的探索图先读好，不然读到一半会当成没去过。 */
   async function prepare(sceneIds: readonly string[]): Promise<void> {
     const waits: Promise<void>[] = []
     for (const id of sceneIds) {
-      if (!fogOn(id)) continue
       const size = sight.boundsOf(id)
-      for (const l of (sceneOf(id)?.levels ?? []) as Array<{ _id: string }>) if (size && storedRef(id, l._id)) waits.push(entryOf(id, l._id, size).ready)
+      for (const l of (sceneOf(id)?.levels ?? []) as Array<{ _id: string }>) if (size && fogAt(id, l._id) && storedRef(id, l._id)) waits.push(entryOf(id, l._id, size).ready)
     }
     await Promise.all(waits)
   }
-  watch([tick, () => sight.view, () => map.local?.sight, () => current.value?.loaded], () => { map.fogGate = map.local?.sight === 'limited' ? { at: gate, prepare } : null }, { immediate: true })
+  watch([tick, () => sight.view, () => map.local?.sight, () => current.value?.loaded], () => { map.fogGate = map.local?.sight === 'limited' ? { at: gate, prepare, sees } : null }, { immediate: true })
+  // 又看见了的门：不再照记着的样子画
+  watch(() => sight.partyView, () => {
+    const again = ((map.current as unknown as { walls?: Array<Record<string, unknown>> } | null)?.walls ?? []).filter((w) => doorSeenOf(w) !== null && sees(w))
+    if (again.length) map.forgetDoors(again.map((w) => String(w._id)))
+  }, { flush: 'post' })
 
   // 切到限知（或记忆刚读好）时，选中的东西不该看到就立刻清掉（棋子那一类 map-sight 已经管了）
   watch([() => map.local?.sight, () => current.value?.loaded], () => {
@@ -210,8 +223,8 @@ export const useMapExploredStore = defineStore('map-explored', () => {
       const bytes = await codec.encode(e.memory)
       const batch = fileStoreOf(app.svc().db).batch()
       const put = await batch.put(bytes, 'image/png', { tag: 'explored' })
-      // 身份变了、或这一层的引用已经被别的来源换掉：这次结果不要
-      if (identity() !== owner || entries.get(e.key) !== e || storedRef(e.scene, e.level) !== e.ref || map.readOnly) { await batch.commit(); return }
+      // 身份变了（换战役、读档）：这次结果不要
+      if (identity() !== owner || entries.get(e.key) !== e || map.readOnly) { await batch.commit(); return }
       const ref = `trpg-asset/${put.hash}.png`
       if (ref !== e.ref) { e.ref = ref; map.setExploredRef(e.scene, e.level, ref) }
       await batch.commit()
@@ -244,6 +257,7 @@ export const useMapExploredStore = defineStore('map-explored', () => {
     await e.ready
     const before = e.memory.bytes.slice()
     e.memory.bytes.fill(0)
+    if (!view) last = [] // 全知下重置：现在没有视野可记，回到限知那一刻把眼前的补上
     if (view) { const shapes = exploredShapes(view.sight, { ...view.ambient, exploredMemory: true }, view.lights); if (shapes) remember(e.memory, shapes) }
     const diff = diffOf(e.memory, before)
     if (!diff) return

@@ -4,6 +4,7 @@ import type { SceneSightMask } from './sight-types'
 import type { SceneLightingFacts } from './scene-view'
 import { sealedByHeight, toEngineScene, wallOf } from './scene-lighting'
 import { feetIn } from './wall-height'
+import { MAP_FLAG } from './data'
 import type { ExploreSpec } from './sight-types'
 import { sightSources, computeSight, SightCache, type AmbientLight, type LightReach, type LightReachKind, type Sight } from './vendor/atlas-lighting/app/vision/sight'
 import { lightReach } from './vendor/atlas-lighting/app/vision/sight'
@@ -46,8 +47,19 @@ export interface View extends SceneSightMask {
 export interface Reach { px: number; ignoreLight: boolean }
 
 const isSightWall = (d: Record<string, unknown>): boolean => (typeof d.sight === 'number' ? d.sight : 20) > 0
-/** 迷雾开没开的默认值：有挡视线的墙的图开。 */
-export const fogByDefault = (facts: SceneLightingFacts): boolean => facts.walls.some((w) => isSightWall(w.doc))
+const hasSightWalls = (facts: SceneLightingFacts): boolean => facts.walls.some((w) => isSightWall(w.doc))
+type SceneRow = { walls?: unknown; flags?: unknown }
+const mineOf = (s: SceneRow): { fog?: unknown; ownWalls?: unknown } => ((s.flags as Record<string, { fog?: unknown; ownWalls?: unknown } | undefined> | undefined)?.[MAP_FLAG] ?? {})
+/** 没人改过时，这张图这一层的迷雾开不开：导入时就带着挡视线的墙的（VTT 图）开；自己在图片上画的墙不算。level 空 = 随便哪一层。 */
+export function fogDefaultOf(scene: SceneRow | null | undefined, level: string | null): boolean {
+  if (!scene || mineOf(scene).ownWalls === true) return false
+  return ((scene.walls ?? []) as Array<Record<string, unknown>>).some((w) => isSightWall(w) && (!level || !Array.isArray(w.levels) || !w.levels.length || w.levels.includes(level)))
+}
+/** 迷雾开没开：画面、名单、搜索、楼梯名、浮层都只问这一个。 */
+export function fogOn(scene: SceneRow | null | undefined, level: string | null): boolean {
+  const set = scene ? mineOf(scene).fog : undefined
+  return typeof set === 'boolean' ? set : fogDefaultOf(scene, level)
+}
 
 /** 这张图（当前层）能看多远。units = 场景的长度单位。 */
 export function reachOf(facts: SceneLightingFacts, units: unknown, explore: ExploreSpec | null | undefined, set?: number | 'any'): Reach {
@@ -61,7 +73,7 @@ function defaultReach(facts: SceneLightingFacts, units: unknown, explore: Explor
   const unit = String(units ?? '').trim().toLowerCase(), miles = /^(mi|miles?|英里)$/.test(unit), km = /^(km|kilometers?|kilometres?|公里|千米)$/.test(unit)
   const cellFeet = explore ? feetIn(explore.reach.farCellFt, unit) : null
   const big = miles || km || !unit || !explore || cellFeet === null || facts.unit >= cellFeet
-  if (fogByDefault(facts)) return { px: Infinity, ignoreLight: false }
+  if (hasSightWalls(facts)) return { px: Infinity, ignoreLight: false }
   if (!explore || !unit) return { px: facts.width * 0.08, ignoreLight: true }
   const px = (distance: number): number => (distance / facts.unit) * facts.cell
   if (miles || km) return { px: Math.max(facts.cell, px(explore.reach.outdoorMiles * (km ? 1.609344 : 1))), ignoreLight: true }
