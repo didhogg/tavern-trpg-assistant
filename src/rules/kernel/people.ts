@@ -76,6 +76,9 @@ function mergeGrantBase(saved: Saved, off: OffRow[], current: Record<string, unk
     state.itemAdded = (state.itemAdded ?? []).filter((row) => String(row?._id) !== id)
   }
   base.items = items
+  // “哪一级学的”也跟着换成现在的：身上先有别的东西取下时，后来升级记的那几行只在差别里；底本里没有，降级后就认不出这件该一起清掉
+  const mine = (data: Record<string, unknown>): Record<string, unknown> => ((data.flags as Record<string, unknown> | undefined)?.['tavern-trpg'] ?? {}) as Record<string, unknown>
+  if (mine(current).grants) base.flags = { ...(base.flags as object | undefined), 'tavern-trpg': { ...mine(base), grants: structuredClone(mine(current).grants) } }
   return { ...saved, base, state }
 }
 

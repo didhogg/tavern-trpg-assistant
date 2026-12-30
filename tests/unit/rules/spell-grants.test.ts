@@ -100,7 +100,9 @@ describe('§3 setOff：把取下法术现在的完整数据并进底本', () => 
         actors: [{ id: 'a1', name: '法师', seed: '法师', refs: [], choices: {}, state, off: [otherOff], doc: base }],
       }))
       // 小窗里现在：火球术改过名 / 已准备，新增法术 new1 存在；state 里还留着旧差别
-      const current = structuredClone(base)
+      const current: any = structuredClone(base)
+      const grants = [{ cls: 'wizard', levels: [2], items: ['new1'] }] // 别的东西取下期间升的级：只在差别里，底本没有
+      current.flags = { 'tavern-trpg': { grants } }
       current.items = [
         { ...spellItem('old1', '改名的火球术', 'fireball'), system: { level: 1, prepared: 2 } },
         { _id: 'keep', name: '护符', type: 'loot', system: {} },
@@ -122,6 +124,7 @@ describe('§3 setOff：把取下法术现在的完整数据并进底本', () => 
       expect(sent.base.items.find((i: any) => i._id === 'old1')).toMatchObject({ name: '改名的火球术', system: { prepared: 2 } })
       expect(sent.base.items.find((i: any) => i._id === 'new1')).toMatchObject({ name: '新法术', system: { level: 3, prepared: 1 } })
       expect(sent.base.items.find((i: any) => i._id === 'keep')).toBeTruthy()
+      expect(sent.base.flags['tavern-trpg'].grants).toEqual(grants)
       expect(sent.state.items['ref:spell|fireball']).toBeUndefined()
       expect(sent.state.items['ref:spell|shield']).toEqual({ name: '另一件差别' })
       expect(sent.state.itemAdded.map((i: any) => i._id)).toEqual(['keepAdd'])
