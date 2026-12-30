@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { emptyMapBlock, type MapView, type SceneData } from '../../src/core/map/data'
 import type { MapLayer } from '../../src/core/map/layers'
 import { newFolderData, type NoteFolder } from '../../src/core/map/journal'
+import { NoteIndexSync, noteKey } from '../../src/core/map/note-index'
 import { noteModel } from '../../src/core/map/note-rows'
 import type { OriginNote } from '../../src/core/map/origin-notes'
 import { useMapNotes } from '../../src/stores/map-notes'
@@ -174,7 +175,7 @@ describe('全来源笔记平等归档（originNotes 进对应地图文件夹）'
     })
     const sceneRef = ref<SceneData[]>([{ _id: 'S_BIG', name: 'BigMap', levels: [] } as unknown as SceneData])
     // 图层故意不在 allLayers 中，强制走 sourceLayerScene 路径
-    const allLayers = computed<MapLayer[]>(() => [])
+    const allLayers = computed<MapLayer[]>(() => sceneRef.value.flatMap(() => []))
     const many: OriginNote[] = Array.from({ length: 5000 }, (_, i) => ({
       id: `O_${i}`,
       source: 'src_big',
@@ -216,10 +217,39 @@ describe('全来源笔记平等归档（originNotes 进对应地图文件夹）'
     expect(tree.roots.at(-1)!.kids[0]!.kids).toHaveLength(5000)
 
     // 模拟挪动地图/队伍/棋子：换 raw 对象与 scenes 数组引用，但保持 folders/sources 引用及 scene 名字不变
+    raw.value = { ...raw.value, scenes: sceneRef.value }
     const beforeNotes = api.visibleNotes.value
     const beforeFolders = api.allNoteFolders.value
-    raw.value = { ...raw.value, positions: { moved: 1 } }
-    sceneRef.value = [{ ...sceneRef.value[0]! }]
+    // 右栏实际还会读反向关联。仅检查笔记对象相同，抓不到每次移动重新拼装全部挂接。
+    const sync = vi.spyOn(NoteIndexSync.prototype, 'sync')
+    try {
+      const key = noteKey('O_1')
+      expect(api.noteIndex.value.incoming(key)).toHaveLength(1)
+      sync.mockClear()
+      const t = performance.now()
+      for (let i = 0; i < 10; i++) {
+        raw.value = { ...raw.value, positions: { moved: i } }
+        expect(api.noteIndex.value.incoming(key)).toHaveLength(1)
+      }
+      const mid = performance.now()
+      const moves = sync.mock.calls.length
+      for (let i = 0; i < 10; i++) {
+        sceneRef.value = [{ ...sceneRef.value[0]!, tokens: [{ _id: 't', x: i }] } as unknown as SceneData]
+        raw.value = { ...raw.value, scenes: sceneRef.value }
+        expect(api.noteIndex.value.incoming(key)).toHaveLength(1)
+      }
+      console.log('索引读取 10 次，队伍 / 棋子 ms', mid - t, performance.now() - mid)
+      expect(moves).toBe(0)
+      expect(sync).not.toHaveBeenCalled()
+      raw.value = { ...raw.value, scenes: [{ ...sceneRef.value[0], journal: 'O_1' }] }
+      expect(api.noteIndex.value.incoming(key)).toHaveLength(2)
+      raw.value = { ...raw.value, scenes: sceneRef.value }
+      expect(api.noteIndex.value.incoming(key)).toHaveLength(1)
+      raw.value = { ...raw.value, noteLinks: [{ holder: { kind: 'scene', scene: 'S_BIG' }, note: 'O_1' }] }
+      expect(api.noteIndex.value.incoming(key)).toHaveLength(2)
+      raw.value = { ...raw.value, noteLinks: [] }
+      expect(api.noteIndex.value.incoming(key)).toHaveLength(1)
+    } finally { sync.mockRestore() }
     expect(api.allNoteFolders.value).toBe(beforeFolders)
     expect(api.visibleNotes.value).toHaveLength(beforeNotes.length)
     expect(api.visibleNotes.value.every((n, idx) => n === beforeNotes[idx])).toBe(true)

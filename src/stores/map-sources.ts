@@ -52,17 +52,26 @@ export interface FeatureHit { key: string; label: string; layer: string; layerNa
 
 export function useMapSources(d: Deps) {
   const svc = () => d.app.svc().mapContent
-  const sourceRead = computed(() => readSources(d.raw.value))
+  const rawSources = computed(() => isObject(d.raw.value) ? d.raw.value.sources : undefined)
+  const sourceRead = computed(() => readSources({ sources: rawSources.value }))
   const sources = computed(() => sourceRead.value.sources)
   const loadedSources = shallowRef(new Map<string, LoadedSource>())
   /** 读不出来的来源（编号 → 原因；needsBuild = 读取缓存不在了，要用户点「重新读取」才从原件重建）。 */
   const sourceErrors = shallowRef(new Map<string, { message: string; needsBuild: boolean }>())
-  const sceneOf = (scene: string): SceneFacts | null => {
-    const sc = d.scenes.value.find((x) => x._id === scene)
-    if (!sc || typeof sc.width !== 'number' || typeof sc.height !== 'number') return null
-    const r = sceneRectOf(sc as never), first = levelsOf(sc)[0]
-    return { width: sc.width, height: sc.height, origin: { x: r.x, y: r.y }, ...(first ? { picture: levelPicture(sc as never, first._id) } : {}) }
-  }
+  // 来源坐标只依赖底图几何。棋子、队伍、迷雾变化不应重新展开整份要素。
+  const dataScenes = computed(() => new Set(sources.value.flatMap((s) =>
+    s.uses.flatMap((u) => u.as === 'data' && u.scene ? [u.scene] : []))))
+  const frames = computed<Map<string, SceneFacts>>((prev) => {
+    const next = new Map<string, SceneFacts>()
+    for (const sc of d.scenes.value) {
+      if (!dataScenes.value.has(sc._id) || typeof sc.width !== 'number' || typeof sc.height !== 'number') continue
+      const r = sceneRectOf(sc as never), first = levelsOf(sc)[0]
+      next.set(sc._id, { width: sc.width, height: sc.height, origin: { x: r.x, y: r.y }, ...(first ? { picture: levelPicture(sc as never, first._id) } : {}) })
+    }
+    if (prev && prev.size === next.size && [...next].every(([id, frame]) => JSON.stringify(frame) === JSON.stringify(prev.get(id)))) return prev
+    return next
+  })
+  const sceneOf = (scene: string): SceneFacts | null => frames.value.get(scene) ?? null
   /** 作者区块对应的正文标题（资料库里那本书的小节名）：打开图时按书一次查齐，记在内存里；资料没装 = 没有。 */
   const areaTitles = shallowRef(new Map<string, string>())
   const areaKey = (r: { pack: string; prop: string; corpus: string; area: string }): string => `${r.pack}|${r.prop}|${r.corpus.toLowerCase()}|${r.area}`

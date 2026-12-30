@@ -84,7 +84,19 @@ export function useMapNotes(d: MapNotesDeps) {
   const noteRaw = computed(() => rawMap())
   /** 全部笔记（所有图共用一份）。 */
   /** 导入的日志里的链接去哪：按页编号在全部日志里找。 */
-  const bodyEnv = computed(() => bodyEnvOf(rawMap()))
+  // 对象移动会替换整张场景。只让正文解析和反向索引看到它们实际使用的场景字段。
+  const rawScenes = computed(() => rawMap().scenes)
+  const linkedScenes = computed<Row[]>((prev) => {
+    const rows = Array.isArray(rawScenes.value) ? rawScenes.value.filter(isObject) : []
+    const flagsOf = (s: Row) => isObject(s.flags) ? s.flags[MAP_FLAG] : undefined
+    if (prev && rows.length === prev.length && rows.every((s, i) => {
+      const old = prev[i]!
+      return s._id === old._id && s.name === old.name && s.journal === old.journal
+        && s.journalEntryPage === old.journalEntryPage && flagsOf(s) === flagsOf(old)
+    })) return prev
+    return rows.map(({ _id, name, journal, journalEntryPage, flags }) => ({ _id, name, journal, journalEntryPage, flags }))
+  })
+  const bodyEnv = computed(() => bodyEnvOf({ journal: rawJournal.value, scenes: linkedScenes.value }))
   // ───── 原件笔记：没动过的和存档里的笔记并在一起读；来源记过去向的（变成了哪篇、删了）不再列 ─────
   // 按字段引用隔离缓存：挪动棋子/队伍/迷雾改 scenes 或 positions 时不重跑 readSources / readNoteFolders
   const rawSources = computed(() => rawMap().sources)
@@ -110,7 +122,11 @@ export function useMapNotes(d: MapNotesDeps) {
     const key = name.trim()
     return key ? folders.find((f) => !f.parent && !f.note && sameFolderName(f.name, key)) : undefined
   }
-  const layerSceneMap = computed(() => new Map(d.allLayers.value.map((l) => [l.id, l.scene])))
+  // 场景更新时上层会重新拼接图层数组。归档看归属，反向索引看要素，不按数组本身判断。
+  const layerSceneMap = computed<Map<string, string>>((prev) => {
+    const next = new Map(d.allLayers.value.map((l) => [l.id, l.scene]))
+    return prev && prev.size === next.size && [...next].every(([id, scene]) => prev.get(id) === scene) ? prev : next
+  })
   const sceneNamesKey = computed(() => d.scenes.value.map((s) => `${s._id}\0${(s.name ?? '').trim()}`).join('\n'))
   const sceneNameMap = computed(() => {
     const out = new Map<string, string>()
@@ -257,7 +273,22 @@ export function useMapNotes(d: MapNotesDeps) {
   /** 笔记与对象的双向索引（内存里派生，可重建，不落盘）。 */
   const indexSync = new NoteIndexSync()
   const originLinks = computed(() => origins.value.flatMap((o) => o.holders.map((holder) => ({ holder, note: o.id }))))
-  const noteIndex = computed(() => indexSync.sync(originLinks.value.length ? { ...rawMap(), noteLinks: [...(Array.isArray(rawMap().noteLinks) ? rawMap().noteLinks as unknown[] : []), ...originLinks.value] } : rawMap(), d.allLayers.value, bodyEnv.value))
+  const rawLinks = computed(() => rawMap().noteLinks)
+  const indexLinks = computed(() => {
+    const links = rawLinks.value
+    return originLinks.value.length ? [...(Array.isArray(links) ? links : []), ...originLinks.value] : links
+  })
+  const rawRels = computed(() => rawMap().relLinks)
+  const rawLayers = computed(() => rawMap().layers)
+  const indexLayers = computed<Array<Pick<MapLayer, 'id' | 'features'>>>((prev) => {
+    const layers = d.allLayers.value
+    if (prev && layers.length === prev.length && layers.every((l, i) => l.id === prev[i]!.id && l.features === prev[i]!.features)) return prev
+    return layers.map(({ id, features }) => ({ id, features }))
+  })
+  const noteIndex = computed(() => indexSync.sync({
+    journal: rawJournal.value, scenes: linkedScenes.value, layers: rawLayers.value,
+    noteLinks: indexLinks.value, relLinks: rawRels.value,
+  }, indexLayers.value, bodyEnv.value))
   /** 若是虚拟地图文件夹（origin-scene:<id>），按需落盘为同名顶层实文件夹并交回其真实 ID。 */
   async function ensureOriginFolder(id: string): Promise<string> {
     if (!id.startsWith(ORIGIN_FOLDER_PREFIX)) return id
