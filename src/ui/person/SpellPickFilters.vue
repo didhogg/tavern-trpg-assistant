@@ -37,7 +37,7 @@ const fromUi = (v: unknown): string => { const s = String(v ?? ''); return s ===
 function patch(p: Partial<SpellPickFilters>): void { filters.value = { ...filters.value, ...p } }
 
 const filterCount = computed(() => activeSpellFilterCount(filters.value) + (props.learn && props.learn.checked ? 1 : 0))
-const hasAny = computed(() => query.value.trim() !== '' || source.value !== 'all' || filterCount.value > 0)
+const hasAny = computed(() => query.value.trim() !== '' || source.value !== 'all' || activeSpellFilterCount(filters.value) > 0)
 
 const levelDisplay = computed(() => {
   const opts = props.levelOptions.map((o) => ({ value: uiValue(o.value), label: o.label }))

@@ -1,7 +1,12 @@
 // 加法术窗口的筛选、行小字和“只看可学”认领（第 4 批 §3）：纯函数，输入库里的法术行和条件，输出行与选项，不碰 Vue。
 // 条目形状照【库】里的法术原件：level / school（5etools 字母）/ time[{number,unit,condition?}] / duration[{concentration?}] / meta.ritual / ENG_name。
-import type { PickItem } from '../libview/usePickList'
 import type { PickOption, TriState } from './item-pick-filter'
+
+/** 只用到库行上的来源、编号和条目原件（真实 PickItem 满足这个形状；测试也直接用这个形状）。 */
+export interface SpellPickItem {
+  row: { source?: string | null; item?: unknown; ref?: { set?: string; prop?: string; hash?: string } }
+  name: string
+}
 
 export interface SpellPickFilters {
   /** '' = 全部；'0' = 戏法；'1'…'9' = 对应环阶。 */
@@ -29,14 +34,14 @@ export interface SpellNames {
 
 /** 5etools 学派字母 → dnd5e 名字表里的键（作者转换法术用的同一组登记，只做键名转接，选项并不写死）。 */
 const SCHOOL_KEY: Record<string, string> = { A: 'abj', C: 'con', D: 'div', E: 'enc', V: 'evo', I: 'ill', N: 'nec', T: 'trs' }
-const dataOf = (r: PickItem): Record<string, unknown> => (r.row.item && typeof r.row.item === 'object' ? (r.row.item as Record<string, unknown>) : {})
+const dataOf = (r: SpellPickItem): Record<string, unknown> => (r.row.item && typeof r.row.item === 'object' ? (r.row.item as Record<string, unknown>) : {})
 const asArray = (v: unknown): unknown[] => Array.isArray(v) ? v : v && typeof v === 'object' ? [v] : []
 const num = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? n : 0 }
 
 export const spellLevelOf = (item: Record<string, unknown>): number => Math.max(0, Math.trunc(num(item.level)))
 
 /** 环阶选项从库里现有法术算出来；已学那次不要戏法，戏法那一次固定只有戏法。 */
-export function spellLevelOptions(items: PickItem[], names: SpellNames = {}, mode: SpellPickMode = 'all'): PickOption[] {
+export function spellLevelOptions(items: ReadonlyArray<SpellPickItem>, names: SpellNames = {}, mode: SpellPickMode = 'all'): PickOption[] {
   const levels = [...new Set(items.map((r) => spellLevelOf(dataOf(r))))]
     .filter((n) => mode === 'cantrips' ? n === 0 : mode === 'known' ? n > 0 : true)
     .sort((a, b) => a - b)
@@ -58,7 +63,7 @@ export function spellSchoolLabel(item: Record<string, unknown>, names: SpellName
 }
 
 /** 学派选项：只列当前这批行里实际有的；按译名排。 */
-export function spellSchoolOptions(items: PickItem[], names: SpellNames = {}): PickOption[] {
+export function spellSchoolOptions(items: ReadonlyArray<SpellPickItem>, names: SpellNames = {}): PickOption[] {
   const seen = new Map<string, string>()
   for (const r of items) {
     const it = dataOf(r), key = spellSchoolKey(it)
@@ -89,7 +94,7 @@ export function spellTimeLabel(key: string, names: SpellNames = {}): string {
 }
 
 /** 施法时间选项：从库里现有法术的 time[].number/unit 算，忽略条件文字；按出现次数从多到少，同数按标签。 */
-export function spellTimeOptions(items: PickItem[], names: SpellNames = {}): PickOption[] {
+export function spellTimeOptions(items: ReadonlyArray<SpellPickItem>, names: SpellNames = {}): PickOption[] {
   const counts = new Map<string, number>()
   for (const r of items) for (const key of spellTimeKeys(dataOf(r))) counts.set(key, (counts.get(key) ?? 0) + 1)
   return [...counts].sort((a, b) => b[1] - a[1] || spellTimeLabel(a[0], names).localeCompare(spellTimeLabel(b[0], names), 'zh')).map(([key]) => ({ value: key, label: spellTimeLabel(key, names) }))
@@ -113,7 +118,7 @@ export function spellAuthorHash(name: string, source: string): string {
  * 中文库的行 ref.hash 是中文名算的；作者小窗给的是英文原件名算的。ENG_name 按作者同一条公式补出英文编号；
  * 自制 / 无英文名时 row.ref.hash 直接对上。和 `spellKey` 一样都用来源＋hash。
  */
-export function spellRowAuthorKeys(row: PickItem): string[] {
+export function spellRowAuthorKeys(row: SpellPickItem): string[] {
   const it = dataOf(row)
   const source = String(row.row?.source ?? it.source ?? '').trim().toLowerCase()
   if (!source) return []
@@ -127,6 +132,11 @@ export function spellRowAuthorKeys(row: PickItem): string[] {
   return [...out]
 }
 
+/** 只看可学实际筛不筛：只有作者清单交回了数组（不是 null = 不知道）且勾上才筛；不知道 / 正在算都返回 null（列全部，不出空表）。 */
+export function spellLearnFilter(keys: readonly string[] | null | undefined, learnOnly: boolean): ReadonlySet<string> | null {
+  return learnOnly && Array.isArray(keys) ? new Set(keys) : null
+}
+
 export interface SpellFilterContext {
   mode?: SpellPickMode
   /** 有值且 learnActive 时，只留这些作者编号上能对上的行。 */
@@ -135,7 +145,7 @@ export interface SpellFilterContext {
 }
 
 /** 筛选（不排序）：环阶、学派、施法时间、专注 / 仪式三态、“只看可学”；保持现有顺序。 */
-export function applySpellFilters(items: PickItem[], filters: SpellPickFilters, ctx: SpellFilterContext = {}): PickItem[] {
+export function applySpellFilters<T extends SpellPickItem>(items: ReadonlyArray<T>, filters: SpellPickFilters, ctx: SpellFilterContext = {}): T[] {
   const mode = ctx.mode ?? 'all'
   return items.filter((r) => {
     const it = dataOf(r), level = spellLevelOf(it)
@@ -183,4 +193,4 @@ export function clearSpellFilters(f: SpellPickFilters, mode: SpellPickMode = 'al
 export const spellRemaining = (count: number, max: number): number => Math.max(0, Math.trunc(num(max)) - Math.trunc(num(count)))
 
 /** 行右下小字跟着筛选变：默认“1 环 塑能系”；按施法时间筛时也写时间？不，要求一直写环阶和学派。 */
-export const spellRowSide = (r: PickItem, names: SpellNames = {}): string => spellRowMeta(dataOf(r), names)
+export const spellRowSide = (r: SpellPickItem, names: SpellNames = {}): string => spellRowMeta(dataOf(r), names)

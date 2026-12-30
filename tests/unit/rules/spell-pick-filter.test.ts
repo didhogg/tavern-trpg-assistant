@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   activeSpellFilterCount, applySpellFilters, clearSpellFilters, DEFAULT_SPELL_PICK_FILTERS, spellAuthorHash, spellAuthorHash as _h,
-  spellFilterConditions, spellIsConcentration, spellIsRitual, spellLevelOptions, spellRemaining, spellRowAuthorKeys, spellRowMeta, spellRowSide,
-  spellSchoolLabel, spellSchoolOptions, spellTimeKeys, spellTimeOptions, type SpellPickFilters,
+  spellFilterConditions, spellIsConcentration, spellIsRitual, spellLearnFilter, spellLevelOptions, spellRemaining, spellRowAuthorKeys, spellRowMeta, spellRowSide,
+  spellSchoolLabel, spellSchoolOptions, spellTimeKeys, spellTimeOptions, type SpellPickFilters, type SpellPickItem,
 } from '../../../src/ui/person/spell-pick-filter'
 
 const names = {
@@ -10,8 +10,8 @@ const names = {
   schoolNames: { abj: '防护系', evo: '塑能系', con: '咒法系' },
   timeNames: { action: '动作', bonus: '附赠动作', reaction: '反应', minute: '分钟', hour: '小时' },
 }
-const item = (name: string, o: Record<string, unknown> = {}) => ({
-  row: { ref: { set: 'cn-official', prop: 'spell', hash: o.hash ?? `%e5%a1%94%e8%8e%8e_phb` }, source: o.source ?? 'PHB', item: { name, source: o.source ?? 'PHB', ...(o.eng ? { ENG_name: o.eng } : {}), level: 1, school: 'V', time: [{ number: 1, unit: 'action' }], duration: [{ type: 'instant' }], ...o } },
+const item = (name: string, o: Record<string, unknown> = {}): SpellPickItem => ({
+  row: { ref: { set: 'cn-official', prop: 'spell', hash: String(o.hash ?? '%e5%a1%94%e8%8e%8e_phb') }, source: String(o.source ?? 'PHB'), item: { name, source: o.source ?? 'PHB', ...(o.eng ? { ENG_name: o.eng } : {}), level: 1, school: 'V', time: [{ number: 1, unit: 'action' }], duration: [{ type: 'instant' }], ...o } },
   name,
 })
 const filters = (o: Partial<SpellPickFilters> = {}): SpellPickFilters => ({ ...DEFAULT_SPELL_PICK_FILTERS, ...o })
@@ -37,8 +37,8 @@ describe('法术筛选纯函数（真条目形状）', () => {
     expect(spellLevelOptions(rows, names).map((o) => o.value)).toEqual(['0', '1', '3'])
     expect(spellLevelOptions(rows, names, 'cantrips')).toEqual([{ value: '0', label: '戏法' }])
     expect(spellLevelOptions(rows, names, 'known').map((o) => o.value)).toEqual(['1', '3'])
-    expect(spellTimeKeys(burning.row.item)).toEqual(['1:action'])
-    expect(spellTimeKeys(shield.row.item)).toEqual(['1:reaction'])
+    expect(spellTimeKeys(burning.row.item as Record<string, unknown>)).toEqual(['1:action'])
+    expect(spellTimeKeys(shield.row.item as Record<string, unknown>)).toEqual(['1:reaction'])
     expect(spellTimeOptions(rows, names).map((o) => o.label)).toEqual(expect.arrayContaining(['1 动作', '1 反应', '10 分钟']))
     // 条件文字不进选项
     expect(spellTimeOptions(rows, names)).toHaveLength(3)
@@ -65,7 +65,7 @@ describe('法术筛选纯函数（真条目形状）', () => {
   })
 
   it('库里行的编号：中文库用 ENG_name 按作者同一公式算出英文编号，ref.hash 也保留；自制无英文名时用 ref.hash', () => {
-    expect(burning.row.ref.hash).toBe('%e7%87%83%e7%83%a7%e4%b9%8b%e6%89%8b_phb')
+    expect(burning.row.ref!.hash).toBe('%e7%87%83%e7%83%a7%e4%b9%8b%e6%89%8b_phb')
     expect(spellAuthorHash('Burning Hands', 'PHB')).toBe('phb|burning%20hands_phb')
     expect(spellRowAuthorKeys(burning)).toEqual(expect.arrayContaining(['phb|burning%20hands_phb', 'phb|%e7%87%83%e7%83%a7%e4%b9%8b%e6%89%8b_phb']))
     const brew = item('测试术', { eng: undefined, source: 'TEST', hash: '%e6%b5%8b%e8%af%95%e6%9c%af_test' })
@@ -83,7 +83,7 @@ describe('法术筛选纯函数（真条目形状）', () => {
   })
 
   it('行小字写环阶和学派；清空筛选清掉条件但不动只看可学 / 归属；空列表写出条件', () => {
-    expect(spellRowMeta(burning.row.item, names)).toBe('1 环 塑能系')
+    expect(spellRowMeta(burning.row.item as Record<string, unknown>, names)).toBe('1 环 塑能系')
     expect(spellRowSide(fireball, names)).toBe('3 环 塑能系')
     const f = { ...filters({ level: '1', school: 'abj', time: '10:minute', concentration: 'include', ritual: 'exclude' }), ownerId: 'cls' }
     expect(activeSpellFilterCount(f)).toBe(5)
@@ -93,9 +93,37 @@ describe('法术筛选纯函数（真条目形状）', () => {
     expect(clearSpellFilters({ ...f, level: '0' }, 'cantrips').level).toBe('0')
   })
 
+  it('“不知道”（keys 为 null）不启用可学筛选，列全部，不出空表', () => {
+    expect(spellLearnFilter(null, true)).toBeNull()
+    expect(spellLearnFilter(undefined, true)).toBeNull()
+    expect(spellLearnFilter(['phb|fireball_phb'], true)).toEqual(new Set(['phb|fireball_phb']))
+    expect(spellLearnFilter(['phb|fireball_phb'], false)).toBeNull()
+    expect(spellLearnFilter([], true)).toEqual(new Set())
+  })
+
   it('还能学 N 个：没满按差算，学满 0，超了也写 0', () => {
     expect(spellRemaining(2, 3)).toBe(1)
     expect(spellRemaining(3, 3)).toBe(0)
     expect(spellRemaining(4, 3)).toBe(0)
+  })
+})
+
+import { spellSourceItemUpdates } from '../../../src/rules/kernel/spell-source'
+
+describe('从库加法术的归属写入（同一次改）', () => {
+  it('只给这次新加的法术补 sourceItem；作者自己写了来源的不覆盖，物品 / 旧法术不碰', () => {
+    const before = new Set(['old'])
+    const got = spellSourceItemUpdates([
+      { _id: 'new-spell', type: 'spell', system: { sourceItem: null } },
+      { _id: 'author-has-source', type: 'spell', system: { sourceItem: 'class:wizard' } },
+      { _id: 'new-item', type: 'item', system: {} },
+      { _id: 'old', type: 'spell', system: {} },
+      { _id: 'new-spell-2', type: 'spell', system: {} },
+    ], before, 'class:sorcerer')
+    expect(got).toEqual([
+      { _id: 'new-spell', 'system.sourceItem': 'class:sorcerer' },
+      { _id: 'new-spell-2', 'system.sourceItem': 'class:sorcerer' },
+    ])
+    expect(spellSourceItemUpdates([{ _id: 's', type: 'spell', system: {} }], new Set(), '')).toEqual([])
   })
 })

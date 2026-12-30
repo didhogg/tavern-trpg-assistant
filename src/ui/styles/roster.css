@@ -253,3 +253,8 @@
 .tp-empty-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .trpg-window[data-layout='narrow'] .tp-filters { padding: var(--sp-2) var(--sp-3); }
 .trpg-window[data-layout='narrow'] .tp-tri, .trpg-window[data-layout='narrow'] .tp-filter-row .trpg-btn { min-height: 44px; }
+
+/* 加法术筛选条（第 4 批）：只看可学勾选和归属行沿用物品筛选的样子 */
+.tp-filters .sp-learn-check { min-height: 30px; }
+.tp-filters .sp-owner-row .trpg-select-trigger { min-width: 12em; }
+.trpg-window[data-layout='narrow'] .tp-filter-grid .sp-learn-check { grid-column: 1 / -1; min-height: 44px; }
