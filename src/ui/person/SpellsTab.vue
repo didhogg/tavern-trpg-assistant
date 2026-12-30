@@ -1,14 +1,14 @@
 <script setup lang="ts">
 // 法术页（照 Tidy5e tabs/ActorSpellbookTab.svelte）：施法职业卡（SpellcastingClassSummaryCard：施法属性 · 设为主施法属性 · 攻击 · DC · 已准备）
 // · 工具条（搜索 · 排序 · 全部展开）· 按环分组表（组头 法术位圆点 SpellSlotTracker + 上限设置 SpellSlotManagement · ＋ 新建这一环）
-// · 页底（ActorSpellbookFooter：专注中 → 打断）。法术是复杂条目：不在这里新建，新建自定义法术回库里新建（法术选择页里有入口；驾驶员 12-07）。
+// · 页底（ActorSpellbookFooter：专注中 → 打断）。第 5 批：工具条和环阶组头可开「自定义法术」小窗，也能从现成法术改、去资料库新建。
 // 数据全取官方显示数据；写入经人物 store。
 import { computed, ref, watch } from 'vue'
 import { usePersonStore } from '../../stores/person'
 import { useToastStore } from '../../stores/toast'
 import { openPrepare } from './prepare-open'
 import Icon from '../kit/Icon.vue'
-import { openNewOwn, openPick } from './edit-open'
+import { openNewOwn, openNewSpell, openPick } from './edit-open'
 import { openSpellSlots } from './spell-slots-open'
 import { named } from './view'
 import SpellSlotPips from './SpellSlotPips.vue'
@@ -21,7 +21,7 @@ import type { Displayed } from '../../rules/kernel/shown'
 import DocTable from './table/DocTable.vue'
 import TableBar from './table/TableBar.vue'
 import { useTable } from './table/use-table'
-import { shownName, type DocGroup, type DocRow } from './table/rows'
+import { flatRows, shownName, type DocGroup, type DocRow } from './table/rows'
 import { canUseDocRow, openActionWorkflow, quickRollDocRow } from '../workflow/entry'
 
 const person = usePersonStore()
@@ -89,6 +89,15 @@ const groupGear = (g: DocGroup): boolean => !!g.usesSlots && !!g.slot && slots.v
 /** 这一组是几环（官方分区自己说的 dataset.level；「额外法术」这类不是按环的组没有＋）。 */
 const spellLevel = (g: DocGroup): number | null => (g.dataset?.method === 'item' || typeof g.dataset?.level !== 'number' ? null : g.dataset.level)
 /** 组头最右上角的「＋」：从库添加（只看这一环）/ 新建法术（法术是复杂条目，走库里同一套新建条目流程，存好回选择页；驾驶员 12-07 / 12-08）。 */
+/** 自定义法术加好后：看它是不是被当前搜索 / 筛选藏起来了；藏起来了提示条给「清除筛选」。 */
+function afterCustomAdd(itemId: string): { hidden: boolean; clear: () => void } {
+  const visible = t.groups.value.some((g) => flatRows(g.rows).some((r) => r.id === itemId))
+  return { hidden: !visible, clear: () => { t.query.value = ''; t.clearFilters() } }
+}
+function addCustom(g: DocGroup): void {
+  const level = spellLevel(g)
+  openNewSpell(level === null ? undefined : level, afterCustomAdd)
+}
 const addIn = (g: DocGroup, how: 'lib' | 'new'): void => {
   const level = spellLevel(g)
   if (how === 'new') void openNewOwn('spells')
@@ -158,20 +167,21 @@ function onUseRow(row: DocRow, activityId?: string): void {
       </div>
     </div>
     <TableBar v-model:query="t.query.value" v-model:sort="t.sort.value" v-model:grouping="t.grouping.value" v-model:expand="t.expand.value" v-model:filters="t.filters.value" v-model:origin="t.origin.value" :origin-options="t.originOptions" :controls="t.controls.value" placeholder="搜法术" testid="ps-spells">
+      <button class="trpg-btn trpg-btn--small" type="button" :disabled="ro" data-testid="ps-new-spell" @click="openNewSpell(undefined, afterCustomAdd)"><Icon name="plus" :size="14" />自定义法术</button>
       <button class="trpg-btn trpg-btn--primary trpg-btn--small" type="button" :disabled="ro" data-testid="ps-spells-add" @click="openPick('spells')"><Icon name="plus" :size="14" />从库里加法术</button>
       <button v-if="!casting.length" class="trpg-icon-btn" type="button" aria-label="施法设置" title="施法与法术位设置" :disabled="ro" data-testid="ps-spell-slots-toolbar" @click="openSpellSlots()"><Icon name="gear" :size="14" /></button>
     </TableBar>
     <div v-if="noSpells && !t.query.value && !t.filters.value.length" class="ps-empty" data-testid="ps-spells-empty">
       <b>还没有法术</b>
       <button class="trpg-btn trpg-btn--primary" type="button" :disabled="ro" data-testid="ps-spells-empty-add" @click="openPick('spells')"><Icon name="plus" :size="14" />从库里加法术</button>
-      <p class="ps-drawer-note">自定义法术：先去库里新建，再回来加。</p>
+      <p class="ps-drawer-note">也可以点上面的「自定义法术」自己写一个。</p>
     </div>
     <p v-else-if="!t.groups.value.length" class="ps-drawer-note">没有符合的法术。</p>
     <div v-if="misfiled.length" class="ps-misfiled" role="status" data-testid="ps-misfiled">
       <span>{{ misfiledNames }}：来自契约魔法职业，旧存档里却记成了普通法术位，所以没排进「契约魔法」。</span>
       <button class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" :disabled="ro" data-testid="ps-misfiled-fix" @click="fileMisfiled">归到契约魔法</button>
     </div>
-    <DocTable domain="spell" tab="spell" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" creatable create-label="新建法术" :addable="(g) => spellLevel(g) !== null" :can-use="canUseDocRow" testid="ps-spell" @add="addIn" @section="t.section" @quick-roll="onQuickRoll" @use="onUseRow">
+    <DocTable domain="spell" tab="spell" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" creatable create-label="新建法术" middle-add="自定义法术" :addable="(g) => spellLevel(g) !== null" :can-use="canUseDocRow" testid="ps-spell" @add="addIn" @middle="addCustom" @section="t.section" @quick-roll="onQuickRoll" @use="onUseRow">
       <template #group="{ group }">
         <SpellSlotPips v-if="group.slot && slots.has(group.slot)" :pool="slots.get(group.slot)!" :setup="setupSlotOf(group.slot)" />
         <button v-if="groupGear(group)" class="trpg-icon-btn ps-slot-gear" type="button" aria-label="法术位" title="法术位" :disabled="ro" data-testid="ps-spell-slots-open" @click="openSpellSlots(group.slot)"><Icon name="gear" :size="13" /></button>

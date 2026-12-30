@@ -38,6 +38,8 @@ const props = withDefaults(defineProps<{
   /** 组头最右上角的「＋」：点开下拉「从库添加 / 新建…」（给了才显示）；createLabel = 第二项的字（新建物品 / 新建法术 / 新建特性）；addable = 哪些组有它（不给 = 都有）。 */
   creatable?: boolean
   createLabel?: string
+  /** 组头 ＋ 下拉里插在「从库添加」和「新建…」中间的项（法术页的「自定义法术」）；不给 = 和原来一样两项。 */
+  middleAdd?: string
   addable?: (group: DocGroup) => boolean
   /** 「从库添加」这一项出现在哪些组（不给 = 都有；效果表只有「临时」组有，库里没有单独的效果条目）。 */
   libAdd?: (group: DocGroup) => boolean
@@ -57,8 +59,8 @@ const props = withDefaults(defineProps<{
   canUse?: (row: DocRow) => boolean
   /** 背包搜索 / 筛选有命中：自动展开命中的大类、细分类和容器外壳。 */
   revealMatches?: boolean
-}>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', manual: false, showSubHeaders: false, foldZeroDice: false, canUse: undefined, createLabel: undefined, addable: undefined, libAdd: undefined, rowMenu: undefined, empty: undefined, selecting: false, selected: () => new Set<string>(), revealMatches: false })
-const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; pickIds: [ids: string[]]; renameSection: [name: string]; removeSection: [name: string]; quickRoll: [row: DocRow, kind: 'hit' | 'save' | 'damage']; use: [row: DocRow, activityId?: string]; put: [row: DocRow]; deposit: [row: DocRow]; withdraw: [row: DocRow] }>()
+}>(), { expand: null, creatable: false, tab: undefined, testid: 'ps-table', manual: false, showSubHeaders: false, foldZeroDice: false, canUse: undefined, createLabel: undefined, middleAdd: undefined, addable: undefined, libAdd: undefined, rowMenu: undefined, empty: undefined, selecting: false, selected: () => new Set<string>(), revealMatches: false })
+const emit = defineEmits<{ rowMenu: [row: DocRow, key: string]; add: [group: DocGroup, how: 'lib' | 'new']; middle: [group: DocGroup]; section: [row: DocRow]; pick: [id: string]; pickGroup: [group: DocGroup]; pickIds: [ids: string[]]; renameSection: [name: string]; removeSection: [name: string]; quickRoll: [row: DocRow, kind: 'hit' | 'save' | 'damage']; use: [row: DocRow, activityId?: string]; put: [row: DocRow]; deposit: [row: DocRow]; withdraw: [row: DocRow] }>()
 const person = usePersonStore()
 const menu = useItemMenu()
 const writes = useItemWrites()
@@ -430,7 +432,7 @@ function concealedDescription(r: DocRow): string {
         <span class="dt-cols">
           <span v-for="k in cols(grp)" :key="k" aria-hidden="true">{{ COLUMNS[k].label }}</span>
           <span class="dt-acts-col">
-            <MoreMenu v-if="creatable && (!addable || addable(grp))" icon="plus" :label="`在「${grp.label}」里添加`" testid="ps-group-add" :items="[...(!libAdd || libAdd(grp) ? [{ key: 'lib', label: '从库添加', disabled: ro }] : []), { key: 'new', label: createLabel ?? '新建', disabled: ro }]" @select="(k: string) => emit('add', grp, k === 'lib' ? 'lib' : 'new')" />
+            <MoreMenu v-if="creatable && (!addable || addable(grp))" icon="plus" :label="`在「${grp.label}」里添加`" testid="ps-group-add" :items="[...(!libAdd || libAdd(grp) ? [{ key: 'lib', label: '从库添加', disabled: ro }] : []), ...(middleAdd ? [{ key: 'middle', label: middleAdd, disabled: ro }] : []), { key: 'new', label: createLabel ?? '新建', disabled: ro }]" @select="(k: string) => (k === 'middle' ? emit('middle', grp) : emit('add', grp, k === 'lib' ? 'lib' : 'new'))" />
           </span>
         </span>
       </header>
