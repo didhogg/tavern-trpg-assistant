@@ -10,10 +10,11 @@ import { useAppStore } from './app'
 import { fileStoreOf } from '../core/files/file-store'
 import { assetHashOf } from '../core/files/asset-ref'
 import { MAP_FLAG } from '../core/map/data'
-import { alongPath, applyDiff, diffOf, isExploredAt, edit, editCells, memoryOf, remember, type Memory, type MemoryDiff } from '../core/map/explored'
+import { alongPath, applyDiff, blocksOf, diffOf, isExploredAt, edit, editCells, memoryOf, remember, type Memory, type MemoryDiff } from '../core/map/explored'
 import { exploredShapes } from '../core/map/vendor/atlas-lighting/app/vision/exploredShapes'
 import type { ExploredEdit } from '../core/map/vendor/atlas-lighting/app/lighting/exploredEdits'
 import type { View } from '../core/map/sight-visibility'
+import type { Known } from '../core/map/fog-known'
 
 export interface ExploredCodec {
   encode(m: Memory): Promise<Uint8Array>
@@ -147,7 +148,22 @@ export const useMapExploredStore = defineStore('map-explored', () => {
     return set ?? ((s?.walls ?? []) as Array<{ sight?: number }>).some((w) => (w.sight ?? 20) > 0)
   }
   /** 限知时给各处用的判断；全知 = 全都认得（null）。 */
-  function gate(sceneId: string, levelId: string | null): ((x: number, y: number) => boolean) | null {
+  const facing = new WeakMap<Entry, { tick: number; view: View | null; known: Known }>()
+  /** 探过的加上正看着的，合成一份再问（逐点去问视野太慢：一个要素要试几百点）。记忆或视野变了才重合一次。 */
+  function knownIn(e: Entry, live: View | null): Known {
+    const had = facing.get(e)
+    if (had && had.tick === tick.value && had.view === live) return had.known
+    let m = e.memory
+    const shapes = live && exploredShapes(live.sight, { ...live.ambient, exploredMemory: true }, live.lights)
+    if (shapes) { m = { ...m, bytes: m.bytes.slice() }; remember(m, shapes) }
+    // 墙和门正好在看得见的边上：往四边让两格像素，不然人一走开，看过的门就从图上没了
+    const d = 2 / m.scale, any = blocksOf(m)
+    const known: Known = Object.assign((x: number, y: number) => isExploredAt(m, x, y) || isExploredAt(m, x - d, y) || isExploredAt(m, x + d, y) || isExploredAt(m, x, y - d) || isExploredAt(m, x, y + d),
+      { any: (x0: number, y0: number, x1: number, y1: number) => any(x0 - d, y0 - d, x1 + d, y1 + d) })
+    facing.set(e, { tick: tick.value, view: live, known })
+    return known
+  }
+  function gate(sceneId: string, levelId: string | null): Known | null {
     if (map.local?.sight !== 'limited' || !map.inCampaign || !fogOn(sceneId)) return null
     const here = map.current?._id === sceneId, level = levelId ?? (here ? map.level?._id ?? '' : (sceneOf(sceneId)?.levels as Array<{ _id: string }> | undefined)?.[0]?._id ?? '')
     const size = here && bounds.value ? bounds.value : sight.boundsOf(sceneId)
@@ -155,7 +171,7 @@ export const useMapExploredStore = defineStore('map-explored', () => {
     const live = here && map.level?._id === level ? sight.view : null
     if (!live && !storedRef(sceneId, level) && !entries.has(`${identity()}|${sceneId}|${level}`)) return () => false // 从没探过
     const e = entryOf(sceneId, level, size)
-    return (x, y) => isExploredAt(e.memory, x, y) || (!!live && live.at({ x, y }) !== 'unseen')
+    return knownIn(e, live)
   }
   /** 这张图这一层去过没有（楼梯按钮写不写目的地名字用）。 */
   const exploredLevel = (sceneId: string, level: string | null): boolean => !fogOn(sceneId) || ((sceneOf(sceneId)?.levels ?? []) as Array<{ _id: string }>).some((l) => (!level || l._id === level) && !!storedRef(sceneId, l._id))
@@ -183,7 +199,8 @@ export const useMapExploredStore = defineStore('map-explored', () => {
   function changed(e: Entry): void {
     e.dirty = true
     tick.value++
-    e.saving ??= save(e).finally(() => { e.saving = null })
+    // 没存成：记忆还在，下次再变时重试；不许把别的写盘带倒
+    e.saving ??= save(e).catch((error: unknown) => { e.dirty = true; console.error('[trpg-assistant] 探索图没存成，下次变化时再试', error) }).finally(() => { e.saving = null })
   }
   async function save(e: Entry): Promise<void> {
     const owner = identity()
@@ -201,7 +218,10 @@ export const useMapExploredStore = defineStore('map-explored', () => {
     }
   }
   /** 还没落稳的都等完（写盘、导出、切走之前）。 */
-  async function flush(): Promise<void> { await Promise.all([...entries.values()].map((e) => e.saving).filter(Boolean)) }
+  async function flush(): Promise<void> {
+    for (const e of entries.values()) if (e.dirty && !e.saving) changed(e) // 上次没存成的，写盘前再试一次
+    await Promise.all([...entries.values()].map((e) => e.saving).filter(Boolean))
+  }
   campaign.beforeFlush(flush)
   watch(() => identity(), () => entries.clear())
 

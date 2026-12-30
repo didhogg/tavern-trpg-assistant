@@ -120,9 +120,10 @@ export async function sweepPendingFiles(db: TrpgDatabase, now = Date.now()): Pro
 }
 
 /** 没人用的旧探索图（6C-3 §3，驾驶员已批自动删）：只删插件自己记了号的；用户导入的文件没有记号，一个都不碰。
- *   要读全部存档，所以只在打开插件后和删存档后各跑一次。settle = 先把内存里的当前数据写进磁盘。 */
-export async function sweepExploredMaps(db: TrpgDatabase, settle: () => Promise<void> = async () => undefined): Promise<string[]> {
-  const mine = (await db.blobs.filter((b) => b.tag === 'explored').primaryKeys()) as string[]
+ *   要读全部存档，所以只在打开插件后和删存档后各跑一次。
+ *   十分钟内的不动：引用可能还在内存里没写进磁盘（写盘晚半秒，别的窗口也可能正在写）。settle = 先把内存里的当前数据写进磁盘。 */
+export async function sweepExploredMaps(db: TrpgDatabase, settle: () => Promise<void> = async () => undefined, now = Date.now()): Promise<string[]> {
+  const mine = (await db.blobs.filter((b) => b.tag === 'explored' && b.createdAt < now - 600_000).primaryKeys()) as string[]
   if (!mine.length) return []
   await settle()
   return deleteUnreferencedBlobs(db, mine)

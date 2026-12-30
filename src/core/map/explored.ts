@@ -21,6 +21,19 @@ export function isExploredAt(m: Memory, x: number, y: number): boolean {
   return tx >= 0 && ty >= 0 && tx < m.width && ty < m.height && m.bytes[ty * m.width + tx]! >= 128
 }
 
+const BLOCK = 32
+/** 粗格子：每 32×32 一块，里面有没有探过的。给“这一框有没有可能探到过”用。 */
+export function blocksOf(m: Memory): (x0: number, y0: number, x1: number, y1: number) => boolean {
+  const w = Math.ceil(m.width / BLOCK), h = Math.ceil(m.height / BLOCK), has = new Uint8Array(w * h)
+  for (let y = 0; y < m.height; y++) for (let x = 0, i = y * m.width, row = Math.floor(y / BLOCK) * w; x < m.width; x++, i++) if (m.bytes[i]! >= 128) has[row + Math.floor(x / BLOCK)] = 1
+  const block = (v: number, max: number): number => Math.min(max - 1, Math.max(0, Math.floor((v * m.scale) / BLOCK)))
+  return (x0, y0, x1, y1) => {
+    if (x1 < 0 || y1 < 0 || x0 * m.scale >= m.width || y0 * m.scale >= m.height) return false
+    for (let y = block(y0, h); y <= block(y1, h); y++) for (let x = block(x0, w); x <= block(x1, w); x++) if (has[y * w + x]) return true
+    return false
+  }
+}
+
 /** 把一个多边形里的格子（按格子中心，奇偶规则）填成 value。 */
 function fill(out: Uint8Array, m: Memory, polygon: Polygon, value: number): void {
   if (polygon.length < 3) return

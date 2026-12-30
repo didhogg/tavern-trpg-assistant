@@ -1,7 +1,18 @@
 // “这东西探到过没有”（6C-3 §8）：画布、列表、附近、搜索、点选都问这一个。点、线、面：有任何一处探到过就算有，
 //   没探到的那部分由画布上的黑幕盖住，不露整间房的轮廓。
 type Pt = readonly [number, number]
-export type Known = (x: number, y: number) => boolean
+export interface Known {
+  (x: number, y: number): boolean
+  /** 这一框里有没有可能探到过（粗格子，只用来先排除）；不给 = 不排除。 */
+  any?(x0: number, y0: number, x1: number, y1: number): boolean
+}
+/** 整个形状都在没探过的地方：不用一点一点试（大城市图上千个要素，每记一次都要过一遍）。 */
+function ruledOut(points: readonly Pt[], at: Known): boolean {
+  if (!at.any || !points.length) return false
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const [x, y] of points) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+  return !at.any(x0, y0, x1, y1)
+}
 
 /** 视图项和要素的几种几何。 */
 export type AnyShape =
@@ -15,6 +26,7 @@ export type AnyShape =
 const STEPS = 24
 /** 沿折线取点。 */
 function onLine(points: readonly Pt[], at: Known): boolean {
+  if (ruledOut(points, at)) return false
   for (let i = 0; i < points.length; i++) {
     const a = points[i]!, b = points[i + 1] ?? a
     for (let k = 0; k <= STEPS; k++) if (at(a[0] + ((b[0] - a[0]) * k) / STEPS, a[1] + ((b[1] - a[1]) * k) / STEPS)) return true
@@ -31,7 +43,7 @@ function inside(ring: readonly Pt[], x: number, y: number): boolean {
 }
 function inArea(rings: ReadonlyArray<ReadonlyArray<Pt>>, at: Known): boolean {
   const outer = rings[0]
-  if (!outer?.length) return false
+  if (!outer?.length || ruledOut(outer, at)) return false
   if (onLine(outer, at)) return true
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
   for (const [x, y] of outer) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }

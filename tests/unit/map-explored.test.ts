@@ -165,7 +165,8 @@ describe('带得走、清得掉', () => {
     const store = fileStoreOf(t.b.db), put = async (n: number, tag?: 'explored') => (await store.put(new Uint8Array([n, n, n]), 'image/png', tag ? { tag } : {})).hash
     const old = await put(1, 'explored'), used = await put(2, 'explored'), mine = await put(3)
     await t.b.db.saves.put({ id: 's1', ownerKey: 'bench', name: '旧', snapshot: { map: { x: `trpg-asset/${used}.png` } }, deletedAt: 1 } as never)
-    expect(await sweepExploredMaps(t.b.db)).toEqual([old])
+    expect(await sweepExploredMaps(t.b.db)).toEqual([]) // 刚存的不动：引用可能还没写进磁盘
+    expect(await sweepExploredMaps(t.b.db, undefined, Date.now() + 3_600_000)).toEqual([old])
     expect((await t.b.blobs()).sort()).toEqual([used, mine].sort())
   })
 })
@@ -203,6 +204,23 @@ describe('不剧透', () => {
     const ring = [[0, 0], [1000, 0], [1000, 1000], [0, 1000]] as const, hole = [[300, 300], [700, 300], [700, 700], [300, 700]] as const
     expect([knownShape({ type: 'area', polygons: [[ring]] }, at), knownShape({ type: 'area', polygons: [[ring, hole]] }, at)]).toEqual([true, false])
     expect([knownGeometry({ type: 'LineString', coordinates: [[0, 0], [1000, 1000]] }, at), knownGeometry({ type: 'Point', coordinates: [1, 1] }, at)]).toEqual([true, false])
+  })
+  it('粗格子先排除：整块没探过的不逐点试，探过的一个不漏', async () => {
+    const { knownGeometry } = await import('../../src/core/map/fog-known'), { blocksOf, isExploredAt, edit, memoryOf } = await import('../../src/core/map/explored')
+    const size = { width: 4000, height: 3000 }, m = memoryOf(size)
+    edit(m, { mode: 'reveal', area: { type: 'rectangle', x: 1500, y: 1000, width: 40, height: 40 } }, size)
+    let asked = 0
+    const at = Object.assign((x: number, y: number) => { asked++; return isExploredAt(m, x, y) }, { any: blocksOf(m) })
+    const box = (x: number, y: number, w: number) => ({ type: 'Polygon', coordinates: [[[x, y], [x + w, y], [x + w, y + w], [x, y + w], [x, y]]] })
+    expect([knownGeometry(box(3000, 2000, 300), at), asked]).toEqual([false, 0])
+    expect(knownGeometry(box(1510, 1010, 20), at)).toBe(true)
+  })
+  it('刚揭开的门和墙：人走开以后还在（正好压在边上）', async () => {
+    const t = await table()
+    t.b.load({ ...t.b.raw(), scenes: [{ ...(t.b.raw().scenes[0]), walls: [{ _id: 'wallaaaaaaaaaaaa', c: [500, 0, 500, 800], sight: 20, light: 20, move: 20, door: 1 }] }] })
+    t.b.map.open(A); t.b.map.setSight('limited'); await t.settle()
+    const gate = t.explored.gate(A, 'defaultLevel0000')!
+    expect([gate(500, 400), gate(600, 400)]).toEqual([true, false])
   })
   it('要现读的探索图：读好了再判断', async () => {
     const t = await table()
