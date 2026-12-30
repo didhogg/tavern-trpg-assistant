@@ -116,7 +116,17 @@ export function hasTint(quality: keyof typeof LIGHTING_QUALITY, lights: readonly
 
 export interface LightingScene extends EngineScene { /** 超上限被简化的地方（记进诊断）。 */ notes: string[] }
 
-export function toEngineScene(facts: SceneLightingFacts): LightingScene {
+/** 上一次的墙：墙的内容没变就交回同一份（几千段墙补缝要几十毫秒，光影每次更新都会来问）。 */
+let kept: { from: SceneLightingFacts['walls']; size: string; walls: readonly WallSegment[] } | null = null
+function engineWalls(facts: SceneLightingFacts, px: (d: number) => number): readonly WallSegment[] {
+  const size = `${facts.width}|${facts.height}|${facts.cell}|${facts.unit}`, was = kept
+  if (was && was.size === size && was.from.length === facts.walls.length && facts.walls.every((w, i) => { const o = was.from[i]!; return w === o || (w.id === o.id && w.doc === o.doc && w.c.every((n, k) => n === o.c[k])) })) return was.walls
+  const walls = sealedByHeight(facts.walls.map((w) => wallOf(w, px)), worldTexel({ width: facts.width, height: facts.height }))
+  kept = { from: facts.walls, size, walls }
+  return walls
+}
+/** noWalls：只要明暗和灯（视野那头自己记着墙，不用在这里再算一份）。 */
+export function toEngineScene(facts: SceneLightingFacts, noWalls = false): LightingScene {
   const bounds = { width: facts.width, height: facts.height }, px = (d: number): number => (d * facts.cell) / facts.unit
   const whole = ambientAt(facts.darkness, facts.global, facts.ambientColor), zones: EngineZone[] = [], notes: string[] = []
   const d = facts.darkness
@@ -134,7 +144,7 @@ export function toEngineScene(facts: SceneLightingFacts): LightingScene {
   if (zones.length > MAX_LIGHT_ZONES) notes.push(`局部明暗有 ${zones.length} 块，只画前 ${MAX_LIGHT_ZONES} 块`)
   return {
     bounds, albedo: null,
-    walls: sealedByHeight(facts.walls.map((w) => wallOf(w, px)), worldTexel(bounds)),
+    walls: noWalls ? [] : engineWalls(facts, px),
     lights: facts.lights.map((l) => lightOf(l, facts)),
     sight: SEES_ALL, sightRadius: facts.cell / 2, cellSize: facts.cell,
     ...whole,

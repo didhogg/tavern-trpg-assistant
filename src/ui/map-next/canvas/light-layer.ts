@@ -3,7 +3,7 @@
 import { autoDetectRenderer, Container, Graphics, Matrix, RendererType, Texture, Ticker, type Renderer, type WebGLRenderer } from 'pixi.js'
 import { hasTint, toEngineScene } from '../../../core/map/scene-lighting'
 import type { Sight } from '../../../core/map/vendor/atlas-lighting/app/vision/sight'
-import type { SceneLightingFacts } from '../../../core/map/scene-view'
+import { sameLighting, type SceneLightingFacts } from '../../../core/map/scene-view'
 import { LIGHTING_QUALITY } from '../../../core/map/vendor/atlas-lighting/app/lighting/lightingQuality'
 import { LightingEngine } from '../../../core/map/vendor/atlas-lighting/app/pixi/lighting/engine/LightingEngine'
 import type { LightQuality } from '../local-prefs'
@@ -66,6 +66,8 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
   /** 颜色层：tinted = 有彩色的灯；stale = 灯图变过、还没照新的画。 */
   let tinted = false, stale = false, tintAt = 0, running = true
 
+  /** 颜色层上次照着画的：只有灯、墙、明暗、反光变了才重画（要从显卡读一次图）；探索和视野变了不用。 */
+  let tintOf: { facts: SceneLightingFacts; albedo: Texture | null; flicker: boolean } | null = null
   let shown: LightShow | null = null, albedo: Texture | null = null, pictureOf: LightShow['picture'] = null, screen: Screen | null = null
   let raf = 0, dead = false, failed = false, losses = 0
   const fail = (error: unknown): void => { if (failed || dead) return; failed = true; queueMicrotask(() => onFail(error)) }
@@ -110,7 +112,9 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
       floor.clear().rect(0, 0, scene.bounds.width, scene.bounds.height).fill(0xffffff)
       engine.setMode(shown.sight ? 'player' : 'gm')
       engine.update({ ...scene, albedo, ...(shown.sight ? { sight: shown.sight } : {}) })
-      tinted = hasTint(quality, scene.lights); stale = engine.building(); tintAt = performance.now(); tint.redraw(tinted)
+      if (tintOf && tintOf.albedo === albedo && tintOf.flicker === shown.flicker && sameLighting(shown.facts, tintOf.facts)) stale ||= engine.building()
+      else { tinted = hasTint(quality, scene.lights); stale = engine.building(); tintAt = performance.now(); tint.redraw(tinted) }
+      tintOf = { facts: shown.facts, albedo, flicker: shown.flicker }
     } catch (e) { fail(e) }
     trim(); render(); kick()
   }
@@ -134,7 +138,7 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
   const tintLayer = domLayer(tint.box, Z.light, () => undefined) // 同一高度、后加：叠在明暗上面
   stage.map.addLayer(tintLayer)
   const lost = (e: Event): void => { e.preventDefault(); tint.hide(); if (++losses > 1) fail(new Error('显卡上下文反复丢失')) }
-  const restored = (): void => { queueMicrotask(update) }
+  const restored = (): void => { tintOf = null; queueMicrotask(update) }
   canvas.addEventListener('webglcontextlost', lost); canvas.addEventListener('webglcontextrestored', restored)
   document.addEventListener('visibilitychange', kick)
 

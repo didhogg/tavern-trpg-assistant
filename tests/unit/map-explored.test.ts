@@ -181,11 +181,17 @@ describe('怎么走的', () => {
     return { t, movement: useMapMovementStore() }
   }
   it('带着火把战术移动：沿路都记下', async () => {
-    const { t, movement } = await corridor()
+    const { t, movement } = await corridor(), from = t.explored.tick
+    const { session } = await t.svc.backend.kernel.session(), call = session.call, sent: any[] = []
+    session.call = async (cmd: string, op: any) => { if (cmd === 'mapScene') sent.push(op.data); return call(cmd, op) }
+    const walls = (t.b.map.current as any).walls
     await movement.moveTokens([{ id: 'friendaaaaaaaaaa', points: [{ x: 2550, y: 200 }] }], { tactical: true, snap: false })
+    expect(sent.map((d) => [d.walls.length, d.tokens.map((x: any) => x._id)])).toEqual([[0, ['friendaaaaaaaaaa']]]) // 只送动的那枚去检查，墙不跟着
+    expect([walls.length > 0, (t.b.map.current as any).walls]).toEqual([true, walls])
     await vi.waitFor(() => expect(isExploredAt(t.explored.current!.memory, 1400, 200)).toBe(true), { timeout: 5000 })
     await vi.waitFor(() => expect(isExploredAt(t.explored.current!.memory, 2500, 200)).toBe(true), { timeout: 5000 }) // 长路分段算：走完再收场
     await new Promise((r) => setTimeout(r, 800))
+    expect(t.explored.tick - from).toBeLessThanOrEqual(3) // 几十个落脚点，画面只跟着变落点一次、沿途一次
   })
   it('传送只掀落点', async () => {
     const { t, movement } = await corridor()

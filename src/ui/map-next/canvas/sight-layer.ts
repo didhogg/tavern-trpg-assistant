@@ -25,10 +25,27 @@ export function sightLayer(stage: Stage): SightLayer {
   let view: View | null = null, memory: Memory2D | null | undefined = null, version = -1
   const lit = document.createElement('canvas'), seen = document.createElement('canvas')
   const size = (c: HTMLCanvasElement, w: number, h: number): CanvasRenderingContext2D => { if (c.width !== w || c.height !== h) { c.width = w; c.height = h } const g = c.getContext('2d')!; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h); return g }
+  /** 靠光看的那些视线占多大一块（一盏一盏裁剪很慢，照不到眼前、也照不到屏幕里的灯不用画）。 */
+  let boxes: { view: View; list: Array<[number, number, number, number]> } | null = null
+  function boxesOf(view: View): Array<[number, number, number, number]> {
+    if (boxes?.view !== view) boxes = { view, list: view.areas.filter((a) => a.polygon && !a.dark).map((a) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of a.polygon!) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y } return [x0, y0, x1, y1] }) }
+    return boxes.list
+  }
+  const near = (view: View) => (light: View['lights'][number], s: Screen): boolean => {
+    const { x, y } = light.origin, r = light.dim
+    if ((x + r) * s.k + s.ox < 0 || (y + r) * s.k + s.oy < 0 || (x - r) * s.k + s.ox > s.w || (y - r) * s.k + s.oy > s.h) return false
+    return boxesOf(view).some(([x0, y0, x1, y1]) => x + r >= x0 && x - r <= x1 && y + r >= y0 && y - r <= y1)
+  }
   /** 这一刻正看着的范围，画成一张屏幕大小的蒙版。 */
+  let made: { view: View; at: string } | null = null
   function seeing(view: View, s: Screen, w: number, h: number, dpr: number): HTMLCanvasElement {
+    // 黑幕和上面那层盖子用的是同一份：镜头和视野都没变就不再画一遍
+    const at = `${w}|${h}|${dpr}|${s.k}|${s.ox}|${s.oy}`
+    if (made?.view === view && made.at === at) return seen
+    made = { view, at }
     const world = (g: CanvasRenderingContext2D): void => g.setTransform(dpr * s.k, 0, 0, dpr * s.k, dpr * s.ox, dpr * s.oy)
     const path = (g: CanvasRenderingContext2D, ring: Ring): void => { g.beginPath(); ring.forEach((p, i) => { if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y) }); g.closePath() }
+    const reaches = near(view)
     // 哪里有光：环境光，局部明暗盖在上面，再加各盏灯；黑暗术吞光
     const l = size(lit, w, h); world(l); l.fillStyle = '#000'
     const { width, height } = view.bounds
@@ -40,7 +57,7 @@ export function sightLayer(stage: Stage): SightLayer {
     for (const dark of [false, true]) {
       l.globalCompositeOperation = dark ? 'destination-out' : 'source-over'
       for (const light of view.lights) {
-        if (!!light.darkness !== dark) continue
+        if (!!light.darkness !== dark || !reaches(light, s)) continue
         l.save(); path(l, light.polygon); l.clip(); l.beginPath(); l.arc(light.origin.x, light.origin.y, light.dim, 0, Math.PI * 2); l.fill(); l.restore()
       }
     }

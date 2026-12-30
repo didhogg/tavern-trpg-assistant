@@ -98,6 +98,9 @@ export class ViewCache {
   private all: readonly WallSegment[] = []
   private solid: readonly WallSegment[] = []
   private reaches = new Map<string, LightReach>()
+  /** 有没有带高度的墙、地形墙：换墙时看一次，不每盏灯都把几千段墙翻一遍。 */
+  private banded = false
+  private limited = false
 
   /** 每次算之前交一次：墙的内容没变就接着用（每走一步存档都给新的数组，只比是不是同一个会全部重算）。 */
   use(facts: SceneLightingFacts): void {
@@ -107,11 +110,12 @@ export class ViewCache {
     const px = (d: number): number => (d * facts.cell) / facts.unit, seal = (list: WallSegment[]): readonly WallSegment[] => sealedByHeight(list, worldTexel({ width: facts.width, height: facts.height }))
     this.solid = seal(facts.walls.map((w) => wallOf(w, px)))
     this.all = facts.walls.some((w) => w.doc.sight === 10) ? seal(facts.walls.map((w) => { const wall = wallOf(w, px); return w.doc.sight === 10 ? { ...wall, limited: true } : wall })) : this.solid
+    this.banded = this.solid.some((w) => w.band); this.limited = this.all.some((w) => w.limited)
   }
 
   /** 一盏灯照到哪：灯没动、墙没改就用上次的。和光影画面一样，地形墙当实墙。 */
   reachOf(l: { x: number; y: number; z?: number; bright: number; dim: number }, kind: LightReachKind): LightReach {
-    const key = JSON.stringify([l.x, l.y, l.z ?? 0, l.bright, l.dim, kind]), banded = this.solid.some((w) => w.band), eye = l.z ?? 0
+    const key = JSON.stringify([l.x, l.y, l.z ?? 0, l.bright, l.dim, kind]), banded = this.banded, eye = l.z ?? 0
     let got = this.reaches.get(key)
     if (!got) {
       if (this.reaches.size > 1024) this.reaches.clear()
@@ -122,7 +126,7 @@ export class ViewCache {
 
   /** 这个眼高、这个位置看到的墙：高度够不着的不算；远处的地形墙当实墙。 */
   wallsFor(facts: SceneLightingFacts, viewer: { x: number; y: number; eye: number }): readonly WallSegment[] {
-    const limited = this.all.some((w) => w.limited), banded = this.all.some((w) => w.band)
+    const { limited, banded } = this
     const key = `${banded ? viewer.eye : ''}|${limited ? `${viewer.x},${viewer.y}` : ''}`
     let got = this.byKey.get(key)
     if (!got) {
@@ -151,7 +155,7 @@ export function computeView(input: ViewInput, cache: ViewCache = new ViewCache()
   const { facts, viewers, definitions, reach } = input, bounds = { width: facts.width, height: facts.height }
   const scale = { unitDistance: facts.unit, cellSize: facts.cell }
   cache.use(facts)
-  const scene = toEngineScene(facts)
+  const scene = toEngineScene(facts, true)
   const ambient: AmbientLight = reach.ignoreLight ? { ambient: 1 } : { ambient: scene.ambient ?? 1, ...(scene.zones?.length ? { zones: scene.zones.map((z) => ({ polygon: z.polygon, ambient: z.ambient })) } : {}) }
   const lights: LightReach[] = reach.ignoreLight ? [] : scene.lights.map((l) => {
     const kind = { ...(l.darkness ? { darkness: true } : {}), ...(l.priority !== undefined ? { priority: l.priority } : {}), ...(l.cone ? { cone: l.cone } : {}) }

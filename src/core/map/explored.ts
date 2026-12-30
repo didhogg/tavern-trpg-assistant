@@ -10,10 +10,14 @@ export interface Rect { x: number; y: number; w: number; h: number }
 /** 一步手动改动：只记受影响那块前后的字节（压过的）。 */
 export interface MemoryDiff { rect: Rect; before: Uint8Array; after: Uint8Array }
 
-export function memoryOf(bounds: { width: number; height: number }): Memory {
+/** 这么大的图，记忆是几乘几（只算大小，不占内存）。 */
+export function memorySize(bounds: { width: number; height: number }): { width: number; height: number; scale: number } {
   const scale = Math.min(1, MAX_TEXELS / Math.max(bounds.width, bounds.height, 1))
-  const width = Math.max(1, Math.ceil(bounds.width * scale)), height = Math.max(1, Math.ceil(bounds.height * scale))
-  return { width, height, scale, bytes: new Uint8Array(width * height) }
+  return { width: Math.max(1, Math.ceil(bounds.width * scale)), height: Math.max(1, Math.ceil(bounds.height * scale)), scale }
+}
+export function memoryOf(bounds: { width: number; height: number }): Memory {
+  const size = memorySize(bounds)
+  return { ...size, bytes: new Uint8Array(size.width * size.height) }
 }
 /** 这一点（画布坐标）探过没有。 */
 export function isExploredAt(m: Memory, x: number, y: number): boolean {
@@ -25,7 +29,10 @@ const BLOCK = 32
 /** 粗格子：每 32×32 一块，里面有没有探过的。给“这一框有没有可能探到过”用。 */
 export function blocksOf(m: Memory): (x0: number, y0: number, x1: number, y1: number) => boolean {
   const w = Math.ceil(m.width / BLOCK), h = Math.ceil(m.height / BLOCK), has = new Uint8Array(w * h)
-  for (let y = 0; y < m.height; y++) for (let x = 0, i = y * m.width, row = Math.floor(y / BLOCK) * w; x < m.width; x++, i++) if (m.bytes[i]! >= 128) has[row + Math.floor(x / BLOCK)] = 1
+  for (let by = 0; by < h; by++) for (let bx = 0; bx < w; bx++) {
+    const x0 = bx * BLOCK, x1 = Math.min(m.width, x0 + BLOCK), y1 = Math.min(m.height, (by + 1) * BLOCK)
+    found: for (let y = by * BLOCK; y < y1; y++) for (let i = y * m.width + x0, end = y * m.width + x1; i < end; i++) if (m.bytes[i]! >= 128) { has[by * w + bx] = 1; break found }
+  }
   const block = (v: number, max: number): number => Math.min(max - 1, Math.max(0, Math.floor((v * m.scale) / BLOCK)))
   return (x0, y0, x1, y1) => {
     if (x1 < 0 || y1 < 0 || x0 * m.scale >= m.width || y0 * m.scale >= m.height) return false
@@ -34,42 +41,104 @@ export function blocksOf(m: Memory): (x0: number, y0: number, x1: number, y1: nu
   }
 }
 
-/** 把一个多边形里的格子（按格子中心，奇偶规则）填成 value。 */
-function fill(out: Uint8Array, m: Memory, polygon: Polygon, value: number): void {
+/** 只填这一块（记忆图里的一个方框），数组也只有这么大。 */
+interface Patch extends Rect { bytes: Uint8Array }
+const wholeOf = (m: Memory): Patch => ({ x: 0, y: 0, w: m.width, h: m.height, bytes: m.bytes })
+/** 反复用的几张小图：走一步要填十几次，每次都新开几 MB 会让浏览器停下来收垃圾。 */
+const spare: Uint8Array[] = []
+const borrow = (r: Rect): Patch => { const n = r.w * r.h, i = spare.findIndex((b) => b.length >= n), got = i >= 0 ? spare.splice(i, 1)[0]!.fill(0, 0, n) : new Uint8Array(n); return { ...r, bytes: got } }
+const giveBack = (...list: Array<Patch | null>): void => { for (const p of list) if (p && spare.length < 4) spare.push(p.bytes) }
+
+let starts = new Int32Array(0), crossings = new Float64Array(0)
+/**
+ * 把一个多边形里的格子（按格子中心，奇偶规则）填成 value。
+ * 每条边只碰它自己经过的那几行：视野有几千个角，每一行都把所有边问一遍最费时间。
+ */
+function fill(out: Patch, m: Memory, polygon: Polygon, value: number): void {
   if (polygon.length < 3) return
-  let top = Infinity, bottom = -Infinity
-  for (const p of polygon) { if (p.y < top) top = p.y; if (p.y > bottom) bottom = p.y }
-  const from = Math.max(0, Math.floor(top * m.scale)), to = Math.min(m.height - 1, Math.ceil(bottom * m.scale))
-  for (let row = from; row <= to; row++) {
-    const y = (row + 0.5) / m.scale, xs: number[] = []
-    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-      const a = polygon[i]!, b = polygon[j]!
-      if (a.y > y !== b.y > y) xs.push(a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y))
-    }
-    xs.sort((a, b) => a - b)
-    for (let k = 0; k + 1 < xs.length; k += 2) {
-      const left = Math.max(0, Math.ceil(xs[k]! * m.scale - 0.5)), right = Math.min(m.width, Math.floor(xs[k + 1]! * m.scale - 0.5) + 1)
-      if (right > left) out.fill(value, row * m.width + left, row * m.width + right)
+  let top = Infinity, bottom = -Infinity, west = Infinity, east = -Infinity
+  for (const p of polygon) { if (p.y < top) top = p.y; if (p.y > bottom) bottom = p.y; if (p.x < west) west = p.x; if (p.x > east) east = p.x }
+  if (west * m.scale > out.x + out.w || east * m.scale < out.x) return
+  const from = Math.max(out.y, Math.floor(top * m.scale)), to = Math.min(out.y + out.h - 1, Math.ceil(bottom * m.scale)), rows = to - from + 1
+  if (rows <= 0) return
+  if (starts.length < rows + 2) starts = new Int32Array(rows + 256)
+  starts.fill(0, 0, rows + 2)
+  const n = polygon.length, yOf = (row: number): number => (row + 0.5) / m.scale
+  // 这条边穿过哪几行（多看一行，再照同一个条件判断，免得差在小数上）
+  const first = (a: number, b: number): number => Math.max(from, Math.floor(Math.min(a, b) * m.scale - 0.5) - 1), last = (a: number, b: number): number => Math.min(to, Math.ceil(Math.max(a, b) * m.scale - 0.5) + 1)
+  let total = 0
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const a = polygon[i]!, b = polygon[j]!
+    if (a.y === b.y) continue
+    for (let row = first(a.y, b.y), end = last(a.y, b.y); row <= end; row++) { const y = yOf(row); if (a.y > y !== b.y > y) { starts[row - from + 2]!++; total++ } }
+  }
+  if (!total) return
+  for (let k = 2; k <= rows + 1; k++) starts[k] = starts[k]! + starts[k - 1]!
+  if (crossings.length < total) crossings = new Float64Array(total + 1024)
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const a = polygon[i]!, b = polygon[j]!
+    if (a.y === b.y) continue
+    for (let row = first(a.y, b.y), end = last(a.y, b.y); row <= end; row++) { const y = yOf(row); if (a.y > y !== b.y > y) crossings[starts[row - from + 1]!++] = a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y) }
+  }
+  for (let r = 0; r < rows; r++) {
+    const lo = starts[r]!, hi = starts[r + 1]!
+    if (hi - lo < 2) continue
+    if (hi - lo === 2) { if (crossings[lo]! > crossings[lo + 1]!) { const t = crossings[lo]!; crossings[lo] = crossings[lo + 1]!; crossings[lo + 1] = t } } else crossings.subarray(lo, hi).sort()
+    const base = (r + from - out.y) * out.w - out.x
+    for (let k = lo; k + 1 < hi; k += 2) {
+      const left = Math.max(out.x, Math.ceil(crossings[k]! * m.scale - 0.5)), right = Math.min(out.x + out.w, Math.floor(crossings[k + 1]! * m.scale - 0.5) + 1)
+      if (right > left) out.bytes.fill(value, base + left, base + right)
     }
   }
 }
-const union = (m: Memory, polygons: readonly Polygon[]): Uint8Array => { const out = new Uint8Array(m.bytes.length); for (const p of polygons) fill(out, m, p, 1); return out }
+const union = (r: Rect, m: Memory, polygons: readonly Polygon[]): Patch => { const out = borrow(r); for (const p of polygons) fill(out, m, p, 1); return out }
+/** 这些多边形一共占记忆图的哪一块。 */
+function boxOf(m: Memory, polygons: readonly Polygon[]): Rect | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const polygon of polygons) for (const p of polygon) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y }
+  const x = Math.max(0, Math.floor(x0 * m.scale) - 1), y = Math.max(0, Math.floor(y0 * m.scale) - 1)
+  const w = Math.min(m.width, Math.ceil(x1 * m.scale) + 1) - x, h = Math.min(m.height, Math.ceil(y1 * m.scale) + 1) - y
+  return w > 0 && h > 0 ? { x, y, w, h } : null
+}
 
-/** 把这次看见的记进去；返回有没有多记到东西。 */
+/**
+ * 把这次看见的记进去；返回有没有多记到东西。
+ * 只碰视线够得着的那一块；那一块里再先看还有没有没探过的，没有就到此为止（重走老路不用再填几十盏灯）。
+ */
 export function remember(m: Memory, shapes: ExploredShapes): boolean {
-  const seen = new Uint8Array(m.bytes.length)
+  const reach = shapes.clip ? boxOf(m, shapes.clip) : shapes.ambient ? { x: 0, y: 0, w: m.width, h: m.height } : boxOf(m, shapes.polygons)
+  if (!reach) return false
+  const clip = shapes.clip ? union(reach, m, shapes.clip) : null
+  // 视线里还没探过的格子落在哪一块
+  let x0 = reach.w, y0 = -1, x1 = -1, y1 = -1
+  for (let y = 0; y < reach.h; y++) {
+    const at = y * reach.w, mine = (reach.y + y) * m.width + reach.x
+    let a = 0, b = reach.w - 1
+    while (a < reach.w && (m.bytes[mine + a] === 255 || (clip && !clip.bytes[at + a]))) a++
+    if (a === reach.w) continue
+    while (m.bytes[mine + b] === 255 || (clip && !clip.bytes[at + b])) b--
+    if (a < x0) x0 = a
+    if (b > x1) x1 = b
+    if (y0 < 0) y0 = y
+    y1 = y
+  }
+  if (y0 < 0) { giveBack(clip); return false }
+  const box: Rect = { x: reach.x + x0, y: reach.y + y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }, seen = borrow(box)
   if (shapes.ambient) {
-    if (shapes.ambient.base) seen.fill(1)
+    if (shapes.ambient.base) seen.bytes.fill(1, 0, box.w * box.h)
     for (const z of shapes.ambient.zones) fill(seen, m, z.polygon, z.lit ? 1 : 0)
   }
   for (const p of shapes.polygons) fill(seen, m, p, 1)
-  const clip = shapes.clip ? union(m, shapes.clip) : null
-  const dark = shapes.except ? union(m, shapes.except.areas) : null, unless = shapes.except ? union(m, shapes.except.unless) : null
+  const dark = shapes.except ? union(box, m, shapes.except.areas) : null, unless = shapes.except ? union(box, m, shapes.except.unless) : null
   let grew = false
-  for (let i = 0; i < seen.length; i++) {
-    if (!seen[i] || (clip && !clip[i]) || (dark?.[i] && !unless![i]) || m.bytes[i] === 255) continue
-    m.bytes[i] = 255; grew = true
+  for (let y = 0; y < box.h; y++) {
+    const at = y * box.w, mine = (box.y + y) * m.width + box.x, cut = (y0 + y) * reach.w + x0
+    for (let x = 0; x < box.w; x++) {
+      if (!seen.bytes[at + x] || m.bytes[mine + x] === 255 || (clip && !clip.bytes[cut + x]) || (dark?.bytes[at + x] && !unless!.bytes[at + x])) continue
+      m.bytes[mine + x] = 255; grew = true
+    }
   }
+  giveBack(clip, seen, dark, unless)
   return grew
 }
 
@@ -104,13 +173,13 @@ export function applyDiff(m: Memory, d: MemoryDiff, undone: boolean): void {
 export function edit(m: Memory, what: ExploredEdit, bounds: { width: number; height: number }): MemoryDiff | null {
   const before = m.bytes.slice(), value = what.mode === 'reveal' ? 255 : 0
   if (what.area === 'everything') m.bytes.fill(value)
-  else for (const p of editPolygons(what, bounds)) fill(m.bytes, m, p, value)
+  else for (const p of editPolygons(what, bounds)) fill(wholeOf(m), m, p, value)
   return diffOf(m, before)
 }
 /** 按格：这些格子多边形揭开 / 遮盖。 */
 export function editCells(m: Memory, cells: readonly Polygon[], mode: ExploredEdit['mode']): MemoryDiff | null {
   const before = m.bytes.slice()
-  for (const p of cells) fill(m.bytes, m, p, mode === 'reveal' ? 255 : 0)
+  for (const p of cells) fill(wholeOf(m), m, p, mode === 'reveal' ? 255 : 0)
   return diffOf(m, before)
 }
 export { strokePolygons }

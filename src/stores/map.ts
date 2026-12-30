@@ -530,10 +530,22 @@ export const useMapStore = defineStore('map', () => {
   /** 当前写入落点（空间 + 战役 + 存档分支）：跨异步等待前后对一下，变了就不写。 */
   const writeContext = (): string => `${space.value}|${campaign.owner?.ownerKey ?? ''}|${campaign.workspace?.currentSaveId ?? ''}`
   /** 改一张图的原样对象 → 交官方洗 → 写回。 */
-  async function edit(id: string, change: (scene: Record<string, unknown>) => Record<string, unknown>, ensure?: () => void, also?: (map: Record<string, unknown>) => Record<string, unknown>): Promise<void> {
+  /** 只动了这几枚棋子：只把它们送去官方洗，墙、灯、图块原样留着（几千段墙的图，挪一步也整张重洗要三四百毫秒）。 */
+  const OTHERS = ['walls', 'lights', 'tiles', 'notes', 'drawings', 'sounds', 'regions', 'templates'] as const
+  async function cleanTokens(next: Record<string, unknown>, ids: ReadonlySet<string>): Promise<SceneData> {
+    const all = (next.tokens ?? []) as Array<Record<string, unknown>>, touched = all.filter((t) => ids.has(String(t._id)))
+    if (!touched.length) return next as SceneData
+    const bare: Record<string, unknown> = { ...next, tokens: touched }
+    for (const k of OTHERS) if (Array.isArray(bare[k])) bare[k] = []
+    const made = new Map(((await kernel({ kind: 'clean', data: bare }) as { tokens?: Array<Record<string, unknown>> }).tokens ?? []).map((t) => [String(t._id), t]))
+    const lost = touched.find((t) => !made.has(String(t._id)))
+    if (lost) throw new Error('官方格式装不下这枚棋子')
+    return { ...next, tokens: all.map((t) => made.get(String(t._id)) ?? t) } as unknown as SceneData
+  }
+  async function edit(id: string, change: (scene: Record<string, unknown>) => Record<string, unknown>, ensure?: () => void, also?: (map: Record<string, unknown>) => Record<string, unknown>, onlyTokens?: ReadonlySet<string>): Promise<void> {
     const before = sceneOrThrow(id) as Record<string, unknown>
     const at = writeContext()
-    const scene = await kernel({ kind: 'clean', data: change(structuredClone(before)) })
+    const scene = onlyTokens ? await cleanTokens(change(before), onlyTokens) : await kernel({ kind: 'clean', data: change(structuredClone(before)) })
     // 等官方洗数据期间换了战役 / 分支 / 空间：不写（草稿留在调用方），免得写进别的战役
     if (writeContext() !== at) throw new Error('这期间切换了战役或存档分支，这次没有写入')
     ensure?.()
@@ -2480,7 +2492,7 @@ export const useMapStore = defineStore('map', () => {
     const before = changes.map((c) => embeddedOf(sceneOrThrow(c.scene), 'tokens', c.id))
     const at = writeContext()
     const cleaned: SceneData[] = []
-    for (const id of ids) cleaned.push(await kernel({ kind: 'clean', data: apply(id)(structuredClone(sceneOrThrow(id) as Record<string, unknown>)) }))
+    for (const id of ids) cleaned.push(await cleanTokens(apply(id)(sceneOrThrow(id) as Record<string, unknown>), new Set(changes.filter((c) => c.scene === id).map((c) => c.id))))
     if (writeContext() !== at) throw new Error('这期间切换了战役或存档分支，这次没有写入')
     const undoParty = party ? partyBefore(raw.value, party) : null
     write((map) => { let next = cleaned.reduce<Record<string, unknown>>((acc, sc) => replaceScene(acc, sc), map as Record<string, unknown>); if (party) next = applyParty(next, party); return links ? applyLinkPatch(next, links) : next })
@@ -2558,7 +2570,7 @@ export const useMapStore = defineStore('map', () => {
       relStep = r.step
       return r.map
     }
-    try { await edit(sceneId, fn, undefined, also) } catch (e) {
+    try { await edit(sceneId, fn, undefined, also, items.every((it) => it.field === 'tokens') ? new Set(items.map((it) => it.id)) : undefined) } catch (e) {
       if (e instanceof WriteError) throw e
       throw new WriteError(e instanceof TrpgError && e.code === 'E_READ_ONLY' ? 'readOnly' : 'invalid', `没改成，原样没动：${failMessage(e)}`)
     }
