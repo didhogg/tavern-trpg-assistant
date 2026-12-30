@@ -5,7 +5,7 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref, shallowRef } from 'vue'
 import type { Pt } from '../../core/map/grid'
 import { docId } from '../../core/map/ids'
-import { sceneRectOf, type SceneTile } from '../../core/map/scene-frame'
+import { sceneRectOf, sceneTilesOf, type SceneTile } from '../../core/map/scene-frame'
 import type { Picked } from '../../core/assets/center'
 import { readDefaultSize, type DefaultSize } from '../../core/assets/registry/uses'
 import { bandElevation, bandOf, copyTileDoc, foregroundElevation, geomPatch, newTileDoc, restack, setCenter, setRotation, setSize, type StackOp, type TileGeom } from '../../core/map/tile-edit'
@@ -40,7 +40,8 @@ export const useTileTools = defineStore('map-tile-tools', () => {
   /** 图块给人看的名字（和左栏、【关联】同一个说法，feature-model.ts tileLabel）。 */
   function labelOf(t: { id: string; src: string }): string { const n = map.tileOf(t.id)?.name; return tileLabel({ src: t.src, ...(typeof n === 'string' && n.trim() ? { name: n.trim() } : {}) }, map.assetNameOf) }
   const placing = computed(() => tools.active === 'draw' && tools.dMode === 'tile')
-  const selTile = computed<SceneTile | null>(() => { const s = map.selected; return s && s.kind === 'tile' ? map.sceneTiles.find((t) => t.id === s.id) ?? null : null })
+  const allTile = (id: string): SceneTile | null => map.sceneTiles.find((t) => t.id === id) ?? (map.current ? sceneTilesOf(map.current as never).find((t) => t.id === id && t.kind === 'tile') : undefined) ?? null
+  const selTile = computed<SceneTile | null>(() => { const s = map.selected; return s && s.kind === 'tile' ? allTile(s.id) : null })
   const adjusting = computed(() => tools.active === 'draw' && tools.dMode === 'select' && !!selTile.value && !map.readOnly)
   const cell = computed(() => map.cellPx)
   const rect = computed(() => (map.current ? sceneRectOf(map.current as never) : { x: 0, y: 0, width: 0, height: 0 }))
@@ -138,7 +139,7 @@ export const useTileTools = defineStore('map-tile-tools', () => {
   const sel = (): SceneTile | null => selTile.value
   /** 改哪一件都认编号，不认“现在选中的”：填到一半点了别的，存的还是原来那一件。已经不在了 = 说没改成。 */
   function tileBy(id: string): SceneTile | null {
-    const t = map.sceneTiles.find((x) => x.id === id) ?? null
+    const t = allTile(id)
     if (!t) toast.push('error', '没改成：这个图块已经不在图上了')
     return t
   }

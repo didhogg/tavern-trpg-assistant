@@ -106,12 +106,16 @@ export function templateLayer(stage: Stage): { destroy(): void } {
   }
   const shapeLayer = paintLayer('mn-templates', Z.templates, (ctx, s) => {
     const sel = tpl.selectedId
+    const w = map.current?.width ?? 0, h = map.current?.height ?? 0
+    ctx.save()
+    if (w > 0 && h > 0) { ctx.beginPath(); ctx.rect(s.ox, s.oy, w * s.k, h * s.k); ctx.clip() }
     for (const [id, entry] of tpl.savedMeasured) {
       drawMeasured(ctx, s, entry.measured, entry.item.color || '#854535', { selected: id === sel, locked: entry.item.locked })
     }
     if (tools.active === 'measure' && tpl.isShape && tpl.draftMeasured) {
       drawMeasured(ctx, s, tpl.draftMeasured, tpl.color, { temp: true })
     }
+    ctx.restore()
   })
   const handleLayer = paintLayer('mn-template-handles', Z.handles, (ctx, s) => {
     if (tools.active === 'measure' && tpl.isShape && tpl.draft && tpl.draftMeasured) {

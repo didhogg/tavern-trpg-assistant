@@ -24,6 +24,7 @@ import { ViewCache } from '../../core/map/sight-visibility'
 import { groundOf } from '../../core/map/elevation'
 import { eyeHeight } from '../../core/map/wall-height'
 import { gridOf, type Pt } from '../../core/map/grid'
+import { isFeet } from '../../core/map/movement'
 import { useMapStore } from '../../stores/map'
 import { useMapSightStore } from '../../stores/map-sight'
 import { useToastStore } from '../../stores/toast'
@@ -92,8 +93,8 @@ export const useTemplateTool = defineStore('map-template-tool', () => {
   const scale = computed<Scale | null>(() => {
     const g = map.gridOn
     if (!g || !(g.size > 0)) return null
-    const dist = g.distance || 5
-    return { unitsPerPx: dist / g.size, unit: g.units.trim() || '格', cellPx: g.size }
+    const dist = g.distance || 5, rawUnit = g.units.trim()
+    return { unitsPerPx: dist / g.size, unit: isFeet(rawUnit) ? '尺' : (rawUnit || '格'), cellPx: g.size }
   })
   const cellPx = computed(() => {
     const g = map.current ? gridOf(map.current) : null

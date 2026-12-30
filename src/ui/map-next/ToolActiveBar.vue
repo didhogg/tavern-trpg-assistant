@@ -21,6 +21,7 @@ const GRID_FULL = 540
 const compact = computed(() => tools.env.canvasW < (tools.active === 'grid' ? GRID_FULL : 460))
 /** 落笔 / 打点中的状态文字：画布够宽（≥600）才放得下，放不下就让位给 [取消][完成]，保证主按钮始终看得见。 */
 const roomy = computed(() => tools.env.canvasW >= 600)
+const tplRoomy = computed(() => tools.env.canvasW >= 920)
 const scroller = ref<HTMLElement | null>(null)
 const can = ref({ left: false, right: false })
 let ro: ResizeObserver | undefined
@@ -49,8 +50,8 @@ const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : 
         <i class="mn-pill__gsep" />
         <template v-if="tpl.isShape">
           <template v-if="tpl.draft">
-            <span v-if="roomy" class="mn-read" data-testid="map-measure-read">{{ tpl.draftText }}</span>
-            <i v-if="roomy" class="mn-pill__gsep" />
+            <span v-if="tplRoomy" class="mn-read" data-testid="map-measure-read">{{ tpl.draftText }}</span>
+            <i v-if="tplRoomy" class="mn-pill__gsep" />
             <button class="mn-pod mn-pod--tool is-primary" type="button" :disabled="map.readOnly" :title="map.readOnly ? '只读窗口不能留在图上' : '把范围留在图上（可挪动、修改、删除、一步撤销）'" data-testid="map-measure-pin" @click="tpl.pinDraft()"><Icon name="push-pin" :size="14" /><span v-if="!compact">留图</span></button>
             <i class="mn-pill__tsep" />
             <button class="mn-pod mn-pod--tool" type="button" data-testid="map-measure-clear" @click="tpl.clearDraft()">清除</button>
