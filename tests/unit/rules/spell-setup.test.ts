@@ -54,6 +54,10 @@ describe('计数与输入', () => {
     expect(countClassSpells(items, ['class:wizard'], true, granted)).toEqual({ cantrips: 2, known: 2 })
     expect(countClassSpells(items, ['class:sorcerer'], false, granted)).toEqual({ cantrips: 0, known: 1 })
   })
+  it('白送的只免一次：自己又选了同一个，那个照算', () => {
+    const f = { flags: { plutonium: { source: 'PHB', hash: 'Arms_PHB' } } }
+    expect(countClassSpells([spell(1, 'class:sorcerer', f), spell(1, '', f)], ['class:sorcerer'], true, new Set(['phb|arms_phb']))).toEqual({ cantrips: 0, known: 1 })
+  })
   it('表单上限：默认值 / 手动值 / 超出几个；默认和手动都没有就不出这行', () => {
     expect(spellLimit(7, 4, 6)).toEqual({ count: 7, max: 6, default: 4, manual: 6, over: 1 })
     expect(spellLimit(3, 5, null)).toEqual({ count: 3, max: 5, default: 5, manual: null, over: 0 })

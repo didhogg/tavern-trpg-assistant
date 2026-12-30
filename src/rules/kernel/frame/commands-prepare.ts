@@ -43,25 +43,14 @@ function grantedSpellKeys(B: any, cls: any, sc: any, level: number): Set<string>
   const blocks = [...(Array.isArray(cls?.additionalSpells) ? cls.additionalSpells : []), ...(Array.isArray(sc?.additionalSpells) ? sc.additionalSpells : [])]
   if (!blocks.length || !B?.Charactermancer_AdditionalSpellsUtil?.getFlatData) return out
   const flat = B.Charactermancer_AdditionalSpellsUtil.getFlatData({ additionalSpells: blocks, casterProgression: cls?.casterProgression ?? sc?.casterProgression ?? null })
-  const add = (name: string, source: string): void => {
-    try {
-      const hash = B.UrlUtil.URL_TO_HASH_BUILDER[B.UrlUtil.PG_SPELLS]({ name, source })
-      const key = spellKey(source, hash)
-      if (key) out.add(key)
-    } catch { /* 编不出编号的这条不参与排除 */ }
-  }
   for (const block of flat) for (const f of Object.values(block.spells ?? {}) as any[]) {
-    if (f?.type !== 'spell' || f?.isExpanded) continue
+    if (f?.type !== 'spell' || f.isExpanded || !f.uid) continue
     const need = f.requiredLevel ?? f.requiredCasterLevel
     if (need != null && Number(need) > level) continue
-    const uid = String(f.uid ?? '')
-    if (!uid) continue
-    try {
-      const ent = B.DataUtil.proxy.unpackUid('spell', uid, 'spell')
-      if (ent?.name && ent?.source) { add(String(ent.name), String(ent.source)); continue }
-    } catch { /* 作者 uid 拆不开时按 name|source 再拆一次 */ }
-    const [name, source] = uid.split('|')
-    if (name && source) add(name, source)
+    // 作者的写法是“名字|来源#c”：#c 是戏法记号，来源不写 = 默认那本；拆法用作者自己的
+    const ent = g.DataUtil.proxy.unpackUid('spell', String(f.uid).split('#')[0], 'spell')
+    const key = spellKey(ent.source, g.UrlUtil.URL_TO_HASH_BUILDER[g.UrlUtil.PG_SPELLS](ent))
+    if (key) out.add(key)
   }
   return out
 }

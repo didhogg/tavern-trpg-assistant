@@ -159,7 +159,7 @@ function onUseRow(row: DocRow, activityId?: string): void {
     <DocTable domain="spell" tab="spell" :groups="t.groups.value" :expand="t.expand.value" :manual="t.sortKey.value === 'm'" creatable create-label="新建法术" :addable="(g) => spellLevel(g) !== null" :can-use="canUseDocRow" testid="ps-spell" @add="addIn" @section="t.section" @quick-roll="onQuickRoll" @use="onUseRow">
       <template #group="{ group }">
         <SpellSlotPips v-if="group.slot && slots.has(group.slot)" :pool="slots.get(group.slot)!" :setup="setupSlotOf(group.slot)" />
-        <button v-if="groupGear(group)" class="trpg-icon-btn" type="button" aria-label="法术位" title="法术位" :disabled="ro" data-testid="ps-spell-slots-open" @click="openSpellSlots(group.slot)"><Icon name="gear" :size="13" /></button>
+        <button v-if="groupGear(group)" class="trpg-icon-btn ps-slot-gear" type="button" aria-label="法术位" title="法术位" :disabled="ro" data-testid="ps-spell-slots-open" @click="openSpellSlots(group.slot)"><Icon name="gear" :size="13" /></button>
       </template>
     </DocTable>
     <footer v-if="concentrating" class="dt-foot" data-testid="ps-spells-foot">

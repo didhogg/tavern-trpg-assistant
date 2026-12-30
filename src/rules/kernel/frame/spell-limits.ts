@@ -56,16 +56,19 @@ export function spellLimit(count: number, def: number | null, manual: number | n
 export interface SpellCountItem { flags?: any; system?: any; type?: string }
 /** 按来源职业算它现在有几个戏法 / 已会法术：物品附带、白送的编号不算；没写来源只在唯一施法职业时算。 */
 export function countClassSpells(items: SpellCountItem[], sourceKeys: string[], includeUnattributed: boolean, grantedKeys: ReadonlySet<string>): { cantrips: number; known: number } {
-  const keys = new Set(sourceKeys)
+  const keys = new Set(sourceKeys), free = new Set(grantedKeys)
+  const from = (i: SpellCountItem): string => String(i?.system?.sourceItem ?? '')
+  // 白送的每个只免一次：先认没写来源的（作者加白送法术时不写来源），自己又选了一个同样的照算
+  const list = [...(items ?? [])].sort((a, b) => Number(!!from(a)) - Number(!!from(b)))
   let cantrips = 0, known = 0
-  for (const item of items ?? []) {
+  for (const item of list) {
     if (item?.type !== 'spell') continue
-    const source = String(item.system?.sourceItem ?? '')
+    const source = from(item)
     if (!source) { if (!includeUnattributed) continue }
     else if (!keys.has(source)) continue
     if (item.system?.linkedActivity) continue
     const f = item.flags?.plutonium
-    if (f?.source && f?.hash && grantedKeys.has(`${String(f.source).toLowerCase()}|${String(f.hash).toLowerCase()}`)) continue
+    if (f?.source && f?.hash && free.delete(`${String(f.source).toLowerCase()}|${String(f.hash).toLowerCase()}`)) continue
     const level = Number(item.system?.level ?? 0)
     if (level === 0) cantrips++; else if (level > 0) known++
   }

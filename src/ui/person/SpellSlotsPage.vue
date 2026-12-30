@@ -69,7 +69,7 @@ function setRowEl(key: string, el: Element | null): void {
 watch([setup, () => props.slot], async () => {
   if (!setup.value || !props.slot) return
   await nextTick()
-  rowEls.get(props.slot)?.scrollIntoView({ block: 'center' })
+  rowEls.get(props.slot)?.scrollIntoView({ block: 'nearest' }) // 只在看不见时滚，最上面的 [环位] 尽量留着
 }, { immediate: true, flush: 'post' })
 </script>
 
