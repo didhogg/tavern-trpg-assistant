@@ -1,12 +1,13 @@
 // 视野只算一份（6C-2 §2）：画面、关掉光影后的遮盖、棋子看不看得见，都问这里。纯函数，不碰 store、DOM、Pixi。
 //   射线和光照判断全用仓内 Atlas（sight.ts / perception.ts / lightLevels.ts）；墙、灯、昼夜、明暗区的换算和光影画面是同一份（scene-lighting.ts）。
+import type { SceneSightMask } from './sight-types'
 import type { SceneLightingFacts } from './scene-view'
 import { sealedByHeight, toEngineScene, wallOf } from './scene-lighting'
 import { feetIn } from './wall-height'
 import type { ExploreSpec } from './sight-types'
-import { sightSources, computeSight, SightCache, type AmbientLight, type LightReach, type Sight, type SightRegion } from './vendor/atlas-lighting/app/vision/sight'
+import { sightSources, computeSight, SightCache, type AmbientLight, type LightReach, type Sight } from './vendor/atlas-lighting/app/vision/sight'
 import { lightReach } from './vendor/atlas-lighting/app/vision/sight'
-import { perceive, type Perception, type PerceivedTarget } from './vendor/atlas-lighting/app/vision/perception'
+import { perceive } from './vendor/atlas-lighting/app/vision/perception'
 import { lightLevelAt } from './vendor/atlas-lighting/app/vision/lightLevels'
 import { showsMap } from './vendor/atlas-lighting/app/gameSystems/senseRules'
 import { worldTexel } from './vendor/atlas-lighting/app/lighting/lightingConstants'
@@ -35,15 +36,10 @@ export interface ViewInput {
   reach: Reach
 }
 
-export interface View {
-  bounds: { width: number; height: number }
+export interface View extends SceneSightMask {
   sight: Sight
   ambient: AmbientLight
   lights: LightReach[]
-  /** 这一点（画布坐标）看不看得见、怎么看见的。 */
-  at(point: { x: number; y: number }, target?: PerceivedTarget): Perception
-  /** 看得到地图的那些范围；dark = 不靠光也看得见。关掉光影时照这个盖黑。 */
-  areas: Array<{ polygon: SightRegion['polygon']; dark: boolean }>
 }
 
 /** 能看多远（像素，Infinity = 不限）；ignoreLight = 大比例图只看距离和墙。 */
