@@ -53,7 +53,9 @@ const keyed = (source: () => PlaceSource): void => { if (!ro.value) arm(source()
 const plain = (name: string, src?: string): TokenLook => tokenLook({ name, texture: { src }, flags: { [MAP_FLAG]: { appearance: {} } } })
 const people = computed(() => roster.rows.filter((r) => !isTrashed(r) && r.category === tab.value && match(r.name)).sort((a, b) => (nameDesc.value ? -1 : 1) * a.name.localeCompare(b.name, 'zh')))
 const spots = computed(() => new Map(people.value.map((r) => [r.id, findPersonToken(map.wholeMap, r.id)])))
-const where = (id: string): string => { const s = spots.value.get(id); return !s ? '' : s.folded ? '收在队伍里' : s.scene === map.current?._id ? '本图' : String(map.scenes.find((x) => x._id === s.scene)?.name ?? '别的图') }
+/** 限知：队伍里的人照写在哪；别人只有现在看得见才写，免得把没见到的位置说出来。 */
+const told = (id: string, s: { folded?: string; token: { _id: string } }): boolean => map.local?.sight !== 'limited' || !!s.folded || map.members.some((m) => m.id === id) || map.sceneObjects.items.some((i) => i.key === `tokens:${s.token._id}`)
+const where = (id: string): string => { const s = spots.value.get(id); return !s || !told(id, s) ? '' : s.folded ? '收在队伍里' : s.scene === map.current?._id ? '本图' : String(map.scenes.find((x) => x._id === s.scene)?.name ?? '别的图') }
 /** 只读、没开图时不给拖（press / keyed 先挡掉），这里取到的一定能放。 */
 const personSource = (id: string, name: string): PlaceSource => placeSource({ kind: 'actor', actor: id }, { name })!
 function tapPerson(id: string, name: string): void {
