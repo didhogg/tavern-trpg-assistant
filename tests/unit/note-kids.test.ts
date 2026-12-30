@@ -15,7 +15,7 @@ const nest = (raw: Raw, head: string, id = `box-${head}`): Raw => boxUnder(raw, 
 const church = (): Raw => { let raw = nest(base(), 'E5'); for (const id of ['E5a', 'E5f']) raw = placeNote(raw, id, { folder: 'box-E5', before: null }); return raw }
 const model = (raw: Raw, o: { limited?: boolean; order?: 'manual' | 'name' } = {}): NoteModel => {
   const all = readNotes(raw.journal), seen = readNotes(raw.journal, { sight: o.limited ? 'limited' : 'full' })
-  return noteModel({ groups: { maps: [], people: [], items: [], entries: [] }, notes: seen, folders: readNoteFolders(raw.folders), books: new Set(), placed: new Set(), order: o.order ?? 'manual', limited: !!o.limited, exists: (id) => all.some((n) => n.id === id) })
+  return noteModel({ groups: { maps: [], people: [] }, notes: seen, folders: readNoteFolders(raw.folders), books: new Set(), placed: new Set(), order: o.order ?? 'manual', limited: !!o.limited, exists: (id) => all.some((n) => n.id === id) })
 }
 const lines = (raw: Raw, o: Parameters<typeof model>[1] & { query?: string } = {}): string[] => {
   const notes = new Map(readNotes(raw.journal).map((n) => [n.id, n]))

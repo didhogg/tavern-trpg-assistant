@@ -16,10 +16,7 @@ import ItemActivities from './ItemActivities.vue'
 import ItemDescription from './ItemDescription.vue'
 import ItemEffects from './ItemEffects.vue'
 import { askConfirm } from '../kit/confirm'
-import HeldEnd from '../map-next/object/HeldEnd.vue'
-import HeldPane from '../map-next/object/HeldPane.vue'
 import TabRow from '../map-next/object/TabRow.vue'
-import { useHeld, type HeldPage } from '../map-next/object/use-held'
 import { itemLeave } from './item-leave'
 import { DETAIL_STRUCTURAL, HEAD_PATHS, KIND_COUNTER, KIND_NOUN, itemTabs, visibleSections, type HeadKey, type ItemTab } from './item-card-spec'
 
@@ -52,11 +49,8 @@ const restructure = (system: Record<string, unknown>) => person.itemDraftFields(
 /** 这一类物品有哪几个页签（登记表 item-card-spec.ts ITEM_TABS）。 */
 const tabs = computed(() => itemTabs(type.value))
 const TAB_NAMES: Record<ItemTab, string> = { desc: '说明', detail: '详情', acts: '活动', effects: '效果' }
-const tab = ref<ItemTab | HeldPage>(props.startTab && itemTabs(String(item.value?.type ?? '')).includes(props.startTab) ? props.startTab : 'desc')
-/** 这一件的笔记和关联（持有人 + 物品实例双键：两件同类物品各写各的）；资料卡走【库】条目，不在这里。 */
-const held = useHeld(() => ({ kind: 'item', actor: person.id ?? '', item: props.itemId }), () => shown.value, () => !!person.id)
-const row = computed(() => [...tabs.value.map((t) => ({ id: t as ItemTab | HeldPage, label: TAB_NAMES[t], ...(t === 'acts' ? { count: acts.value.length } : {}) })), ...(person.id ? held.tabs.value : [])])
-const onHeld = computed(() => tab.value === 'notes' || tab.value === 'related')
+const tab = ref<ItemTab>(props.startTab && itemTabs(String(item.value?.type ?? '')).includes(props.startTab) ? props.startTab : 'desc')
+const row = computed(() => tabs.value.map((t) => ({ id: t, label: TAB_NAMES[t], ...(t === 'acts' ? { count: acts.value.length } : {}) })))
 /** 人物页上这件物品的小字（官方副标题：类型 · 动作）。 */
 const subtitle = computed(() => String(person.sheet?.view?.base?.itemContext?.[props.itemId]?.subtitle ?? '').trim())
 /** 这一类物品叫什么（详情登记表第一栏的名字）：详情页开头用它说明为什么字段和别的物品不一样。 */
@@ -149,7 +143,7 @@ onBeforeUnmount(() => { if (itemLeave.get(props.itemId) === leave) itemLeave.del
           <label class="ic-check"><input v-model="d.actionList" type="checkbox" data-testid="ic-actionlist" :disabled="person.readOnly">出现在行动页</label>
           </span>
         </div>
-        <TabRow v-model="tab" class="ic-tabrow" :tabs="row" label="物品内容"><template #end><HeldEnd :held="held" :page="tab" /></template></TabRow>
+        <TabRow v-model="tab" class="ic-tabrow" :tabs="row" label="物品内容" />
         <section v-show="tab === 'desc'" role="tabpanel">
           <ItemDescription ref="descEd" :item-id="itemId" />
         </section>
@@ -164,10 +158,9 @@ onBeforeUnmount(() => { if (itemLeave.get(props.itemId) === leave) itemLeave.del
         <section v-if="tabs.includes('effects')" v-show="tab === 'effects'" role="tabpanel">
           <ItemEffects :item-id="itemId" />
         </section>
-        <HeldPane v-if="onHeld" :held="held" :page="tab as HeldPage" />
       </div>
     </div>
-    <div v-if="!actEditing && (!onHeld || pending)" class="pf-foot">
+    <div v-if="!actEditing" class="pf-foot">
       <small v-if="pending" class="pf-count">改了 {{ pending }} 处</small>
       <span class="pf-gap" />
       <button class="trpg-btn" type="button" @click="drop">取消</button>

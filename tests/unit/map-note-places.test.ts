@@ -21,7 +21,7 @@ describe('地图这一组', () => {
   it('地图集 › 章节 › 地图 › 区域 › 地点；子地图在上级地图下面、排在最后；只列有笔记的和它们的上级', () => {
     const g = placeNotes(make([{ holder: sc('酒馆'), notes: n('酒馆一') }, { holder: featureHolder('P/井'), notes: n('井一') }, { holder: featureHolder('P/塔'), notes: n('塔一', '塔二') }, { holder: sc('深水城'), notes: n('城一') }, { holder: sc('矿洞'), notes: n('矿一') }, { holder: sc('散图'), notes: n('散一') }, { holder: featureHolder('P/暗门'), notes: n('门一') }]))
     expect(draw(g.maps)).toEqual(['剑湾 6', '  深水城 6', '    - 城一', '    北区 3', '      码头 2', '        旧塔 2', '          - 塔一', '          - 塔二', '      水井 1', '        - 井一', '    暗门 1', '      - 门一', '    酒馆 1', '      - 酒馆一', '冒险 1', '  第一章 1', '    矿洞 1', '      - 矿一', '没有归进地图集 1', '  散图 1', '    - 散一'])
-    expect([g.people, g.items, g.entries]).toEqual([[], [], []])
+    expect(g.people).toEqual([])
   })
   it('写在区域自己身上的、排在它里面的，都在同一行下面；谁先谁后交进来都一样', () => {
     const held: PlaceInput['held'] = [{ holder: featureHolder('P/塔'), notes: n('塔一') }, { holder: featureHolder('L/码头'), notes: n('码头一') }], want = ['剑湾 2', '  深水城 2', '    北区 2', '      码头 2', '        - 码头一', '        旧塔 1', '          - 塔一']
@@ -49,10 +49,11 @@ describe('地图这一组', () => {
   it('按名字排：地图集和地图都照名字', () => expect(draw(placeNotes(make([{ holder: sc('野外'), notes: n('a') }, { holder: sc('深水城'), notes: n('b') }, { holder: sc('矿洞'), notes: n('c') }], { order: 'name' })).maps).filter((x) => !x.includes('-')).map((x) => x.trim().split(' ')[0])).toEqual(['剑湾', '深水城', '野外', '冒险', '第一章', '矿洞']))
 })
 
-describe('人物、物品、资料条目', () => {
-  it('一样东西一行，照人物列表的先后；物品写在谁身上，资料写类别；看不见的不出', () => {
+describe('人物（已移除物品、资料条目旧分组）', () => {
+  it('一样东西一行，照人物列表的先后；物品与资料条目不再自动分组；看不见的不出', () => {
     const g = placeNotes(make([{ holder: { kind: 'actor', actor: '甲' }, notes: n('1') }, { holder: { kind: 'actor', actor: '乙' }, notes: n('2', '3') }, { holder: { kind: 'actor', actor: '藏' }, notes: n('4') }, { holder: { kind: 'item', actor: '甲', item: '长剑' }, notes: n('5') }, { holder: { kind: 'entry', set: 's', prop: 'monster', hash: '地精' }, notes: n('6') }]))
-    expect(draw(g.people)).toEqual(['乙 2', '  - 2', '  - 3', '甲 1', '  - 1']); expect(draw(g.items)).toEqual(['长剑 1 (甲)', '  - 5']); expect(draw(g.entries)).toEqual(['地精 1 (怪物)', '  - 6']); expect(g.maps).toEqual([])
+    expect(draw(g.people)).toEqual(['乙 2', '  - 2', '  - 3', '甲 1', '  - 1']); expect(g.maps).toEqual([])
+    expect('items' in g).toBe(false); expect('entries' in g).toBe(false)
   })
 })
 

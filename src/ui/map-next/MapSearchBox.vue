@@ -4,19 +4,24 @@
 // 左栏的搜图框只搜地图集与地图名，两个框互不相干。
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { atlasOfScene } from '../../core/map/atlas'
+import { featureHolder } from '../../core/map/note-places'
 import { SCENE_NEARBY } from '../../core/map/scene-view'
 import { useMapStore } from '../../stores/map'
 import type { FeatureHit } from '../../stores/map-sources'
+import { usePickStore } from '../../stores/pick'
 import Icon from '../kit/Icon.vue'
 import FeatureMark from './FeatureMark.vue'
 import MoreMenu, { type MenuItem } from '../kit/MoreMenu.vue'
 import type { Tier } from './layout'
+import { usePickOnMap } from './map-pick'
 import { useMapNav } from './nav'
 
 const props = defineProps<{ tier: Tier; expanded?: boolean }>()
 const emit = defineEmits<{ done: []; close: [] }>()
 const map = useMapStore()
 const nav = useMapNav()
+const pick = usePickStore()
+const picks = usePickOnMap()
 /** 一次读多少条；滚到底还有就接着读（不截断、不要求改关键词，设计 §12）。 */
 const BATCH = 100
 const want = ref(BATCH)
@@ -70,7 +75,26 @@ async function run(): Promise<void> {
 watch([query, scope], () => { want.value = BATCH; more.value = false; clearTimeout(timer); if (!query.value.trim()) { seq++; hits.value = []; busy.value = false; slow.value = false; return } busy.value = true; timer = setTimeout(() => { void run() }, 180) })
 onBeforeUnmount(() => { clearTimeout(timer); clearTimeout(slowTimer); seq++ })
 
+function hitRef(h: FeatureHit) {
+  if (h.layer === SCENE_NEARBY) {
+    const i = h.key.indexOf(':')
+    return { kind: 'embedded' as const, scene: h.scene, field: h.key.slice(0, i), id: h.key.slice(i + 1) }
+  }
+  return featureHolder(h.key)
+}
+const isPicked = (h: FeatureHit): boolean => picks.has(hitRef(h))
+const pickWhy = (h: FeatureHit): string => (isPicked(h) ? '' : picks.why(hitRef(h)))
+function togglePick(h: FeatureHit): void {
+  if (h.layer === SCENE_NEARBY) picks.thing(h.key, h.scene)
+  else picks.feature(h.key)
+}
+
 async function choose(h: FeatureHit): Promise<void> {
+  if (pick.onMap) {
+    // 挑点模式下左点定位，不清空下拉以便继续勾选
+    await nav.goFeature(h)
+    return
+  }
   query.value = ''; hits.value = []; focused.value = false
   if (props.tier !== 'wide') emit('done')
   await nav.goFeature(h)
@@ -108,9 +132,23 @@ defineExpose({ focus: () => input.value?.focus() })
         <button v-if="scope === 'scene'" type="button" class="mn-sres__link" data-testid="map-search-widen" @mousedown.prevent @click="picked = 'all'">在全战役中搜索</button>
       </template>
       <template v-else>
-        <button v-for="(h, i) in hits" :key="h.key" type="button" class="mn-sres__row" role="option" :aria-selected="i === active" :class="{ 'is-active': i === active }" :title="`${h.label} · ${sceneName(h.scene)} · ${h.layerName}`" :data-testid="`map-search-hit-${i}`" @mousedown.prevent @mouseenter="active = i" @click="choose(h)">
-          <Icon v-if="h.layer === SCENE_NEARBY" name="map-pin" :size="14" /><FeatureMark v-else :feature-key="h.key" :layer-id="h.layer" /><span class="mn-sres__label">{{ h.label }}</span><span class="mn-sres__where">{{ rightText(h) }}</span>
-        </button>
+        <div v-for="(h, i) in hits" :key="h.key" class="mn-sres__item" :class="{ 'is-active': i === active, 'is-picked': pick.onMap && isPicked(h) }" @mouseenter="active = i">
+          <button type="button" class="mn-sres__row" role="option" :aria-selected="i === active" :title="`${h.label} · ${sceneName(h.scene)} · ${h.layerName}`" :data-testid="`map-search-hit-${i}`" @mousedown.prevent @click="choose(h)">
+            <Icon v-if="h.layer === SCENE_NEARBY" name="map-pin" :size="14" /><FeatureMark v-else :feature-key="h.key" :layer-id="h.layer" /><span class="mn-sres__label">{{ h.label }}</span><span class="mn-sres__where">{{ rightText(h) }}</span>
+          </button>
+          <button
+            v-if="pick.onMap"
+            type="button"
+            class="mn-sres__pick"
+            :class="{ 'is-on': isPicked(h) }"
+            :aria-pressed="isPicked(h)"
+            :disabled="!!pickWhy(h)"
+            :title="pickWhy(h) || (isPicked(h) ? '取消选取' : '选取这一项')"
+            :data-testid="`map-search-pick-${i}`"
+            @mousedown.prevent
+            @click.stop="togglePick(h)"
+          >{{ isPicked(h) ? '✓ 已选' : '＋ 选' }}</button>
+        </div>
         <p v-if="more" class="mn-sres__note" data-testid="map-search-more">正在接着读…</p>
       </template>
     </div>

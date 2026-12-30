@@ -95,7 +95,24 @@ export function useInsert(o: { editor: () => Editor; spec: () => SystemNotesSpec
       d.steps.forEach((x) => tr.step(x))
       e.view.dispatch(closeHistory(tr).setSelection(TextSelection.near(tr.doc.resolve(d.selection.from))).scrollIntoView())
     }
-    go(where === 'table' ? 'library' : where, { title: word ? `把“${word.length > 12 ? `${word.slice(0, 12)}…` : word}”连到` : '引用', done: '插进正文', many: !word, state: (k) => { const w = noRef(k); return w ? { no: w } : null }, lost: alive(e), finish, ended: back(e), looks: { at: look, no }, quick: true })
+    const allowed = where === 'map'
+      ? (['name', 'card'] as const)
+      : where === 'actors' || where === 'notes'
+        ? (['name', 'card', 'full'] as const)
+        : undefined
+    go(where === 'table' ? 'library' : where, {
+      mode: 'ref',
+      title: word ? `把“${word.length > 12 ? `${word.slice(0, 12)}…` : word}”连到` : '引用',
+      done: '插进正文',
+      ...(where === 'map' ? { doneText: (n: number) => (n ? `插入 ${n} 项` : '插入引用') } : {}),
+      many: !word,
+      state: (k) => { const w = noRef(k); return w ? { no: w } : null },
+      lost: alive(e),
+      finish,
+      ended: back(e),
+      looks: { at: look, no, ...(allowed ? { allowed } : {}) },
+      quick: true,
+    })
   }
 
   /** 名字小窗里的 换成别的…：自己写的显示字不变，写的就是它名字的跟着换。name = 它现在叫什么。 */

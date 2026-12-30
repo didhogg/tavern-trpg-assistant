@@ -20,10 +20,14 @@ export type PickLook = 'name' | 'card' | 'full' | 'table'
 export interface PickJob {
   /** 给谁挑：在地图页上挑时右栏停在它上面。 */
   who?: { holder: HolderRef; name: string }
+  /** 挑东西的目的（地图底栏据此切 3 套直白文案）。 */
+  mode?: 'ref' | 'put' | 'relate'
   /** 给「黑龙酒馆」加关联 */
   title: string
   /** 收尾按钮：加上、放到这里、插进正文…… */
   done: string
+  /** 动态主按钮文案（如「插入 2 项」「放到这 2 处」「添加 2 项关联」）。 */
+  doneText?: (count: number) => string
   /** false = 只能勾一个，再勾就换成它。 */
   many: boolean
   /** 勾不了的原因：已经在这里、就是它自己、别的；null = 能勾。 */
@@ -42,8 +46,8 @@ export interface PickJob {
   quick?: true
   /** 笔记里搜不到时，直接新建这一篇放上去。 */
   fresh?: (name: string) => Promise<void>
-  /** 从正文来的：放成什么样子；no = 为什么不能放成这样（空 = 能）。 */
-  looks?: { at: Ref<PickLook>; no: (look: PickLook, picked: readonly Picked[]) => string }
+  /** 从正文来的：插入为哪种样子；no = 为什么不能放成这样（空 = 能）；allowed = 这种来源真正支持的样式。 */
+  looks?: { at: Ref<PickLook>; no: (look: PickLook, picked: readonly Picked[]) => string; allowed?: readonly PickLook[] }
   /** 这次挑结束了（写成了、取消、关掉、作废都算）。 */
   ended?: () => void
 }

@@ -76,28 +76,29 @@ async function onBack(): Promise<void> {
   mobileDetail.value = false
 }
 
-// 响应跨页跳转（浮窗 [↗ 在笔记页打开]、showBook、地图搜无结果跳全库）
-watch(() => notesJump.value?.n, async () => {
+// 响应跨页跳转（浮窗 [↗ 在笔记页打开]、showBook、地图搜无结果跳全库）：等 sidebar 挂载完成再消费，避免首次进入时丢 query/mode/book
+async function applyJump(): Promise<void> {
   const j = notesJump.value
-  if (!j) return
+  if (!j || !sidebar.value) return
   notesJump.value = null
-  if (j.mode) sidebar.value?.setMode(j.mode)
-  if (j.query !== undefined) sidebar.value?.setSearch(j.query)
-  if (j.book) sidebar.value?.revealBook(j.book)
+  if (j.mode) sidebar.value.setMode(j.mode)
+  if (j.query !== undefined) sidebar.value.setSearch(j.query)
+  if (j.book) sidebar.value.revealBook(j.book)
   if (j.note) await openTarget({ note: j.note, page: j.page ?? null, ...(j.edit ? { edit: true } : {}), ...(j.find ? { find: j.find } : {}) })
-}, { immediate: true })
+}
+watch(() => notesJump.value?.n, () => void applyJump())
 
 // 离开笔记页前先 settle（失败则拦截）
 function leaveGuard(next: PageId): boolean {
   if (ui.page !== 'notes' || next === 'notes' || !editor.value) return true
   return editor.value.leave(() => ui.go(next))
 }
-onMounted(() => ui.leaveGuards.add(leaveGuard))
+onMounted(() => { ui.leaveGuards.add(leaveGuard); void applyJump() })
 onBeforeUnmount(() => ui.leaveGuards.delete(leaveGuard))
 </script>
 
 <template>
-  <div class="np" :data-narrow="phone" data-testid="notes-page">
+  <div class="np-page" :data-narrow="phone" data-testid="notes-page">
     <NotesSidebar
       v-show="!phone || !mobileDetail"
       ref="sidebar"

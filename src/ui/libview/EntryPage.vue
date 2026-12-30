@@ -2,7 +2,7 @@
 import AiEye from '../ai/AiEye.vue'
 import { entryNodeId } from '../../ai/pool'
 import ErrorBanner from './ErrorBanner.vue'
-import { computed, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, provide, ref, shallowRef } from 'vue'
 import { chooseEntry, type EntryRef, type EntrySelection } from '../../library/scopes'
 import type { ScopedDetail } from '../../library/scoped'
 import type { AuthorLine } from '../../library/runtime/frame/field-commands'
@@ -28,7 +28,6 @@ import FeatureLevels from './FeatureLevels.vue'
 import { authorName, nameOf as itemName } from './pack-data'
 import { entryPageKey, useEntryLangStore } from '../../stores/entrylang'
 import EntryAssociations from './EntryAssociations.vue'
-import HeldEnd from '../map-next/object/HeldEnd.vue'
 import HeldPane from '../map-next/object/HeldPane.vue'
 import TabRow from '../map-next/object/TabRow.vue'
 import { useHeld } from '../map-next/object/use-held'
@@ -104,14 +103,11 @@ const state = shallowRef<State>({ kind: 'loading' })
 const detail = computed(() => state.value.kind === 'ok' ? state.value.d : null)
 // 页里的骰子点了交给骰盘时，说明写上这是哪一条（P7-12）
 provide(DICE_SOURCE, computed(() => (detail.value ? itemName(detail.value.item) : '')))
-const tab = ref<'body' | 'background' | 'images' | 'notes' | 'related' | 'versions'>('body')
-/** 这一条在本战役里的笔记和关联都挂在它身上。 */
+const tab = ref<'body' | 'background' | 'images' | 'related' | 'versions'>('body')
+/** 这一条在本战役里的关联（纯只读反查：不提供新增手动关联或笔记页签）。 */
 const holder = computed(() => ({ kind: 'entry' as const, set: props.entryRef.set, prop: props.entryRef.prop, hash: props.entryRef.hash }))
-/** 点开过【关联】才算（要认全部笔记里的标签），点开以后页签上才有数。 */
 const held = useHeld(() => holder.value, () => (detail.value ? itemName(detail.value.item) : ''), () => campaign.hasCampaign)
-/** 没开战役：没有【笔记】，【关联】只剩原书里的。 */
-const tabs = computed(() => { const [notes, related] = held.tabs.value; return [{ id: 'body' as const, label: '正文' }, { id: 'background' as const, label: '背景' }, { id: 'images' as const, label: '图片' }, ...(campaign.hasCampaign ? [notes!, related!] : [{ id: 'related' as const, label: '关联' }]), { id: 'versions' as const, label: '版本' }] })
-watch(() => campaign.hasCampaign, (on) => { if (!on && tab.value === 'notes') tab.value = 'body' })
+const tabs = computed(() => { const [, related] = held.tabs.value; return [{ id: 'body' as const, label: '正文' }, { id: 'background' as const, label: '背景' }, { id: 'images' as const, label: '图片' }, ...(campaign.hasCampaign ? [related!] : [{ id: 'related' as const, label: '关联' }]), { id: 'versions' as const, label: '版本' }] })
 const enabled = ref(true)
 /** 中 / En 切换：只是同一个来源的另一种语言版本（作者的配对）；对不上就灰掉。 */
 const langs = useEntryLangStore()
@@ -265,7 +261,7 @@ async function setEnabled(next: boolean): Promise<void> {
         </span>
       </div>
       <div class="lib-entrytabs">
-        <TabRow v-if="!bodyOnly" v-model="tab" class="lib-entrytabs__list" :tabs="tabs" label="条目内容"><template #end><HeldEnd v-if="campaign.hasCampaign" :held="held" :page="tab" /></template></TabRow>
+        <TabRow v-if="!bodyOnly" v-model="tab" class="lib-entrytabs__list" :tabs="tabs" label="条目内容" />
         <div v-if="tab === 'body'" role="tabpanel" class="lib-mscroll">
           <div class="lib-dbody">
             <div v-if="state.d.pending" class="lib-banner" data-testid="entry-pending"><span class="lib-pending"><Icon name="arrow-clockwise" :size="12" />更新中</span><span>刚改的内容还在后台整理，整理完这里自动换成新的。</span></div>
@@ -306,12 +302,9 @@ async function setEnabled(next: boolean): Promise<void> {
             <p v-else class="lib-muted">这份资料没有配图。</p>
           </div>
         </div>
-        <div v-if="tab === 'notes' && campaign.hasCampaign" role="tabpanel" class="lib-mscroll">
-          <div class="lib-dbody"><HeldPane :held="held" page="notes" /></div>
-        </div>
         <div v-if="tab === 'related'" role="tabpanel" class="lib-mscroll">
           <div class="lib-dbody">
-            <HeldPane v-if="campaign.hasCampaign" :held="held" page="related" />
+            <HeldPane v-if="campaign.hasCampaign" :held="held" page="related" readonly />
             <!-- 书里自己写的变体和表格：能点开，不能去掉，不算进数字 -->
             <section :class="{ 'rl-book': campaign.hasCampaign }" data-testid="entry-book-related"><h4 v-if="campaign.hasCampaign">原书里的</h4><EntryAssociations :detail="state.d" :code-set="codeSet" /></section>
           </div>

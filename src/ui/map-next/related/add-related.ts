@@ -31,7 +31,7 @@ export function useAddRelated(holder: () => HolderRef, title: () => string | und
   }
   function job(): PickJob {
     const h = holder(), me = refKey(h), here = computed(() => have(h)), name = title() || ui.viewKey(me)?.name || '这里'
-    return { who: { holder: h, name }, title: `给「${name}」加关联`, done: '加上', many: true, state: (k) => (wholeKey(k) === me ? 'self' : here.value.has(k) ? 'here' : null), finish: (l) => add(h, l.map(relTo)),
+    return { mode: 'relate', who: { holder: h, name }, title: `给「${name}」加关联`, done: '加上', doneText: (n) => (n ? `添加 ${n} 项关联` : '添加关联'), many: true, state: (k) => (wholeKey(k) === me ? 'self' : here.value.has(k) ? 'here' : null), finish: (l) => add(h, l.map(relTo)),
       lost: () => (h.kind !== 'entry' && ui.viewKey(me)?.state === 'gone' ? `「${name}」已经不在了` : null), has: (k) => ui.viewKey(k)?.state !== 'gone' }
   }
   /** 不在这个战役的那一条换成别的：只挑一个，说明、秘密跟过去，一步撤销。 */

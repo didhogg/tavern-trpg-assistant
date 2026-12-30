@@ -5,7 +5,7 @@ import { useMapStore } from '../../stores/map'
 import { usePickStore } from '../../stores/pick'
 import BatchPage from './BatchPage.vue'
 import CopyToMapPage from './CopyToMapPage.vue'
-import MapNotesLine from './MapNotesLine.vue'
+import MapIntroNotes from './MapIntroNotes.vue'
 import NearbyPanel from './NearbyPanel.vue'
 import AnyPane from './object/AnyPane.vue'
 import PartyCard from './PartyCard.vue'
@@ -30,6 +30,6 @@ const what = computed(() => map.paneOf(map.selected))
     <BatchPage v-else-if="map.multi.length >= 2" />
     <TokenBench v-else-if="tokens.members.length >= 2" pane />
     <AnyPane v-else-if="what" :key="`${what.kind}:${what.id}`" :kind="what.kind" :id="what.id" :pin="what.pin" />
-    <template v-else><MapNotesLine /><NearbyPanel :mode="mode" /></template>
+    <template v-else><MapIntroNotes :sheet="sheet" /><NearbyPanel :mode="mode" /></template>
   </div>
 </template>

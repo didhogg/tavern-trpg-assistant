@@ -43,7 +43,7 @@ export interface NoteModelInput {
 }
 export interface NoteModel { roots: NoteNode[]; /** 每一篇放在哪几处（不含我的文件夹）。 */ where: ReadonlyMap<string, ReadonlyArray<{ node: NoteNode; via: PlacedNote['via'] }>> }
 
-const GROUPS: ReadonlyArray<{ key: keyof PlaceGroups; name: string }> = [{ key: 'maps', name: '地图上的笔记' }, { key: 'people', name: '人物身上的笔记' }, { key: 'items', name: '物品上的笔记' }, { key: 'entries', name: '资料条目上的笔记' }]
+const GROUPS: ReadonlyArray<{ key: keyof PlaceGroups; name: string }> = [{ key: 'maps', name: '地图上的笔记' }, { key: 'people', name: '人物身上的笔记' }]
 export const MINE = 'g:mine'
 const ICON: Partial<Record<NoteRowKind, string>> = { layer: 'stack', atlas: 'folder-simple', chapter: 'folder-simple', folder: 'folder-simple', book: 'folder-simple', scene: 'map-trifold', area: 'polygon', spot: 'map-pin', person: 'user', item: 'flask', entry: 'book-open' }
 const byName = (a: { name: string }, b: { name: string }): number => a.name.localeCompare(b.name, 'zh-Hans-CN')

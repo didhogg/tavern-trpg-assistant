@@ -1,0 +1,137 @@
+<script setup lang="ts">
+// 地图右栏空选态直出本图 / 本层说明（§4.3）：队伍卡与附近区之间；0 篇时整块隐藏（0px）。
+//   全知桌面：多层图且本层有说明 → 优先展开本层第 1 篇、整图折成 1 行；否则展开整图第 1 篇；第 2 篇起折叠。
+//   限知：全部默认折叠。手机底部面板（sheet === true）：全部默认折叠，点标题弹窗阅读，点箭头才原地展开。
+//   展开态限高 220px + 底边渐隐 + [展开全文] / [弹窗阅读 ↗]；保留 MAP_PANE 上下文供正文 @ 药丸拖上图。
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { foldKey, paneNotes, type NoteFolds, type PaneNote } from '../../core/map/note-pane'
+import { useMapStore } from '../../stores/map'
+import Icon from '../kit/Icon.vue'
+import NoteRead from './notes/NoteRead.vue'
+import { openNote } from './notes/open'
+import { MAP_PANE, placeSource, refOfPill } from './token/place-source'
+import { startDrag, type PlaceSource } from './token/placing'
+
+const props = defineProps<{ sheet?: boolean }>()
+const map = useMapStore()
+const pane = inject(MAP_PANE, null)
+const limited = computed(() => map.local?.sight === 'limited')
+
+const scene = computed(() => map.current)
+const isMulti = computed(() => map.levels.length >= 2 && !!map.level)
+const sceneHolder = computed(() => (scene.value ? { kind: 'scene' as const, scene: scene.value._id } : null))
+const levelHolder = computed(() => (scene.value && isMulti.value ? { kind: 'embedded' as const, scene: scene.value._id, field: 'levels', id: map.level!._id } : null))
+
+const sceneNotes = computed(() => (sceneHolder.value ? paneNotes(map.heldRowsOf(sceneHolder.value), map.noteById, map.visibleById).filter((n) => !n.gone) : []))
+const levelNotes = computed(() => (levelHolder.value ? paneNotes(map.heldRowsOf(levelHolder.value), map.noteById, map.visibleById).filter((n) => !n.gone) : []))
+const hasAny = computed(() => sceneNotes.value.length > 0 || levelNotes.value.length > 0)
+
+// 记在本机（沿用 trpg:np-open），按 scene / level 分键独立记忆
+const readFolds = (): NoteFolds => { try { return JSON.parse(localStorage.getItem('trpg:np-open') ?? 'null') as NoteFolds ?? {} } catch { return {} } }
+const saveFolds = (v: NoteFolds): void => { try { localStorage.setItem('trpg:np-open', JSON.stringify(v)) } catch { /* 忽略 */ } }
+const folds = ref<NoteFolds>(readFolds())
+const expandedFull = ref<ReadonlySet<string>>(new Set())
+
+const sceneKey = (n: PaneNote): string => `${props.sheet ? 'sheet:' : ''}intro:${scene.value?._id ?? ''}:scene:${n.key}`
+const levelKey = (n: PaneNote): string => `${props.sheet ? 'sheet:' : ''}intro:${scene.value?._id ?? ''}:lv:${map.level?._id ?? ''}:${n.key}`
+
+const isOpen = (k: string, defaultOpen: boolean): boolean => folds.value[foldKey(limited.value, k)] ?? defaultOpen
+function flip(k: string, defaultOpen: boolean): void {
+  const next = !isOpen(k, defaultOpen)
+  folds.value = { ...readFolds(), [foldKey(limited.value, k)]: next }
+  saveFolds(folds.value)
+}
+
+const preferLevel = computed(() => isMulti.value && levelNotes.value.length > 0)
+const sceneDefault = (i: number): boolean => !props.sheet && !limited.value && !preferLevel.value && i === 0
+const levelDefault = (i: number): boolean => !props.sheet && !limited.value && preferLevel.value && i === 0
+
+const sceneOpen = (n: PaneNote, i: number): boolean => isOpen(sceneKey(n), sceneDefault(i))
+const levelOpen = (n: PaneNote, i: number): boolean => isOpen(levelKey(n), levelDefault(i))
+const toggleFull = (k: string): void => { const s = new Set(expandedFull.value); if (!s.delete(k)) s.add(k); expandedFull.value = s }
+const popRead = (n: PaneNote): void => openNote({ note: n.unit.note, ...(n.unit.page ? { page: n.unit.page } : {}) })
+
+// 检测哪些展开的内联正文超过了 220px（只在真超长时显示底边渐隐与 [展开全文]）
+const bodyEls = new Map<string, HTMLElement>()
+const overflows = ref<ReadonlySet<string>>(new Set())
+const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measureOverflow()) : null
+const setBodyEl = (k: string) => (el: unknown): void => {
+  const prev = bodyEls.get(k)
+  if (prev && prev !== el) ro?.unobserve(prev)
+  if (el instanceof HTMLElement) {
+    bodyEls.set(k, el)
+    ro?.observe(el)
+  } else {
+    bodyEls.delete(k)
+  }
+}
+function measureOverflow(): void {
+  const over = new Set<string>()
+  for (const [k, el] of bodyEls) if (el.scrollHeight > 224) over.add(k)
+  overflows.value = over
+}
+watch([sceneNotes, levelNotes, folds, () => map.level?._id], () => void nextTick(measureOverflow), { flush: 'post' })
+onBeforeUnmount(() => ro?.disconnect())
+
+// 正文 @ 药丸拖上图（6A §5.9 零回退）
+function markDraggable(el: HTMLElement): void { el.title = '按住拖到地图上'; el.style.cursor = 'grab' }
+function pillSource(e: Event): { el: HTMLElement; source: PlaceSource } | null {
+  const el = pane ? (e.target as HTMLElement).closest<HTMLElement>('.nw-pill[data-raw]') : null
+  const source = el ? placeSource(refOfPill(el.dataset.raw ?? '', () => { const got = placeSource(refOfPill(el.dataset.raw ?? ''), { keep: true }); if (got) markDraggable(el) }), { keep: true }) : null
+  return el && source ? { el, source } : null
+}
+function pillDown(e: PointerEvent): void { const got = pillSource(e); if (got) startDrag(e, got.source, () => {}) }
+function pillOver(e: PointerEvent): void { const got = pillSource(e); if (got) markDraggable(got.el) }
+
+const sections = computed(() => {
+  const out: Array<{ id: string; label: string; icon: string; notes: Array<{ note: PaneNote; k: string; open: boolean; def: boolean; holder: { kind: 'scene'; scene: string } | { kind: 'embedded'; scene: string; field: string; id: string }; holderName: string }> }> = []
+  if (sceneNotes.value.length && scene.value) {
+    out.push({
+      id: 'scene',
+      label: `整图说明 · ${scene.value.name || '当前地图'}`,
+      icon: 'push-pin',
+      notes: sceneNotes.value.map((n, i) => ({ note: n, k: sceneKey(n), open: sceneOpen(n, i), def: sceneDefault(i), holder: sceneHolder.value!, holderName: scene.value!.name || '当前地图' })),
+    })
+  }
+  if (isMulti.value && levelNotes.value.length && scene.value && map.level) {
+    out.push({
+      id: 'level',
+      label: `本层说明 · ${map.level.name || '本层'}`,
+      icon: 'stack',
+      notes: levelNotes.value.map((n, i) => ({ note: n, k: levelKey(n), open: levelOpen(n, i), def: levelDefault(i), holder: levelHolder.value!, holderName: `${scene.value!.name || '当前地图'} · ${map.level!.name || '本层'}` })),
+    })
+  }
+  return out
+})
+</script>
+
+<template>
+  <section v-if="hasAny" class="min-box" data-testid="map-intro-notes" @pointerdown="pillDown" @pointerover="pillOver" @dragstart="(e) => { if (pillSource(e)) e.preventDefault() }">
+    <div v-for="sec in sections" :key="sec.id" class="min-sec" :data-testid="`map-intro-${sec.id}`">
+      <div class="min-sec__label">
+        <Icon :name="sec.icon" :size="12" />
+        <span class="min-sec__t">{{ sec.label }}</span>
+        <span class="min-sec__n">({{ sec.notes.length }})</span>
+      </div>
+      <article v-for="row in sec.notes" :key="row.k" class="min-card" :class="{ 'is-open': row.open }" :data-testid="`map-intro-note-${row.note.unit.note}`">
+        <header class="min-card__h">
+          <button class="min-card__tog" type="button" :aria-expanded="row.open" :aria-label="row.open ? `收起「${row.note.name}」` : `展开「${row.note.name}」`" :data-testid="`map-intro-tog-${row.note.unit.note}`" @click="flip(row.k, row.def)">
+            <Icon :name="row.open ? 'caret-down' : 'caret-right'" :size="12" />
+          </button>
+          <Icon :name="row.note.secret ? 'lock' : 'file-text'" :size="14" class="min-card__ic" />
+          <button class="min-card__name" type="button" @click="sheet ? popRead(row.note) : flip(row.k, row.def)">{{ row.note.name }}</button>
+          <button class="min-card__pop" type="button" title="弹窗阅读" aria-label="弹窗阅读" @click="popRead(row.note)"><Icon name="corners-out" :size="12" /></button>
+        </header>
+        <div v-if="row.open" class="min-card__bodywrap">
+          <div :ref="setBodyEl(row.k)" class="min-card__body" :class="{ 'is-clipped': !expandedFull.has(row.k) && overflows.has(row.k), 'is-full': expandedFull.has(row.k) }">
+            <NoteRead :note="row.note.unit.note" :page="row.note.page" :on="{ holder: row.holder, name: row.holderName }" />
+          </div>
+          <div v-if="overflows.has(row.k)" class="min-card__foot">
+            <button class="min-card__act" type="button" :data-testid="`map-intro-expand-${row.note.unit.note}`" @click="toggleFull(row.k)">{{ expandedFull.has(row.k) ? '收起长文' : '展开全文' }}</button>
+            <button class="min-card__act" type="button" @click="popRead(row.note)">弹窗阅读 ↗</button>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+</template>

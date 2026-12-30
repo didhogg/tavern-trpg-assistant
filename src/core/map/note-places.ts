@@ -8,7 +8,7 @@ import { buildTree, siblingCmp, type MapTreeNode, type SortMode } from './tree'
 export type PlaceKind = 'atlas' | 'chapter' | 'scene' | 'layer' | 'area' | 'spot' | 'person' | 'item' | 'entry'
 export interface PlacedNote { note: string; page: string | null; /** 放着它的东西；图钉给地图和图钉编号。 */ via: HolderRef | { kind: 'pin'; scene: string; pin: string }; /** 同一处钉了好几个的：别的几个图钉。 */ more?: string[] }
 export interface PlaceNode { kind: PlaceKind; key: string; name: string; notes: PlacedNote[]; kids: PlaceNode[]; /** 不重复的篇数，含下面各层。 */ count: number; /** 灰字：物品写在谁身上，资料写类别。 */ hint?: string; /** 区域还没算完。 */ pending?: boolean }
-export interface PlaceGroups { maps: PlaceNode[]; people: PlaceNode[]; items: PlaceNode[]; entries: PlaceNode[] }
+export interface PlaceGroups { maps: PlaceNode[]; people: PlaceNode[] }
 /** 一个东西在哪几层区域里（区域的要素键），大的在外；没算过 = null。 */
 export type AreaPath = (holderKey: string) => string[] | null
 /** 一个东西现在叫什么；rank = 在自己那个列表里排第几（要素、人物的先后）。看不见、没了 = null。 */
@@ -94,7 +94,7 @@ export function placeNotes(i: PlaceInput): PlaceGroups {
     for (const a of path) { const k = i.keyOf?.(a) ?? refKey(featureHolder(a)), t = k === key ? null : i.area(a); if (t) at = child(at, 'area', k, t) }
     return at
   }
-  const people = new Map<string, Draft>(), items = new Map<string, Draft>(), entries = new Map<string, Draft>()
+  const people = new Map<string, Draft>()
   const flat = (m: Map<string, Draft>, kind: PlaceKind, key: string, t: Thing): Draft => { const d = m.get(key) ?? draft(kind, key, t); m.set(key, d); return d }
   for (const h of i.held) {
     const key = refKey(h.holder), t = h.holder.kind === 'scene' ? null : i.thing(key)
@@ -110,8 +110,7 @@ export function placeNotes(i: PlaceInput): PlaceGroups {
         break
       }
       case 'actor': if (t) at = flat(people, 'person', key, t); break
-      case 'item': if (t) at = flat(items, 'item', key, t); break
-      case 'entry': if (t) at = flat(entries, 'entry', key, t); break
+      case 'item': case 'entry': break
     }
     at?.notes.push(...h.notes.map((n) => ({ ...n, via: h.holder })))
   }
@@ -120,5 +119,5 @@ export function placeNotes(i: PlaceInput): PlaceGroups {
     const scene = scenes.get(p.scene)
     if (scene) inside(scene, pinKey(p.scene, p.pin)).notes.push({ note: p.note, page: p.page, via: { kind: 'pin', scene: p.scene, pin: p.pin } })
   }
-  return { maps: done(tops.values()), people: done(people.values()), items: done(items.values()), entries: done(entries.values()) }
+  return { maps: done(tops.values()), people: done(people.values()) }
 }

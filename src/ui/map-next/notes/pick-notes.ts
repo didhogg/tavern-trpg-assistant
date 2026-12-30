@@ -55,7 +55,8 @@ export function usePutNotes(ui: Ui) {
   function to(u: Unit, name: string, where: string): void {
     const held = (t: TargetRef): boolean => { const h = readHolder(t); return !!h && map.heldRowsOf(h).some((r) => r.note === u.note && (r.page === null || r.page === u.page)) }
     const job: PickJob = {
-      title: `把《${name}》放到…`, done: '放上去', many: true, spots: true,
+      mode: 'put',
+      title: `把《${name}》放到…`, done: '放上去', doneText: (n) => (n ? `放到这 ${n} 处` : '放上去'), many: true, spots: true,
       state: (k) => { const no = noPut(k, imported); if (no) return { no }; const i = parseKey(k); return i && i.kind !== 'note' && i.kind !== 'page' && held(i) ? 'here' : null },
       lost: () => (map.visibleById.has(u.note) ? null : `《${name}》已经不在了`),
       finish: async (l) => {

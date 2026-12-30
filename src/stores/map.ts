@@ -914,10 +914,18 @@ export const useMapStore = defineStore('map', () => {
   async function removeLevel(id: string, levelId: string): Promise<void> {
     const s = sceneOrThrow(id)
     if (levelsOf(s).length <= 1) throw new Error('至少要留一层')
-    // 这一层的棋子一起删；收在这一层标记里的队员变成没放过（人物不删）
+    const before = structuredClone(raw.value)
+    // 这一层的棋子一起删；收在这一层标记里的队员变成没放过（人物不删）；指向该层与该层物件的关联/笔记挂接断开（笔记正文不动）
     const marks = (read.value.view.positions as ReadonlyArray<{ who: string; scene: string; level?: string }>).filter((p) => p.scene === id && p.level === levelId)
-    await edit(id, (x) => ({ ...x, levels: (x.levels as Record<string, unknown>[]).filter((l) => l._id !== levelId), ...(Array.isArray(x.tokens) ? { tokens: (x.tokens as Record<string, unknown>[]).filter((t) => t.level !== levelId) } : {}), ...(x.initialLevel === levelId ? { initialLevel: null } : {}) }))
-    if (marks.length) write((map) => applyParty(map as Record<string, unknown>, { positions: marks.map((m) => ({ who: m.who, value: null })), groups: [] }))
+    await edit(
+      id,
+      (x) => ({ ...x, levels: (x.levels as Record<string, unknown>[]).filter((l) => l._id !== levelId), ...(Array.isArray(x.tokens) ? { tokens: (x.tokens as Record<string, unknown>[]).filter((t) => t.level !== levelId) } : {}), ...(x.initialLevel === levelId ? { initialLevel: null } : {}) }),
+      undefined,
+      (next) => {
+        const cleaned = settleGone(before, next)
+        return marks.length ? applyParty(cleaned, { positions: marks.map((m) => ({ who: m.who, value: null })), groups: [] }) : cleaned
+      },
+    )
   }
 
   // ───────── 搬层级（驾驶员 12-15）：整段先算好、逐张交官方洗，最后一次写；中途出错什么都不写 ─────────
@@ -1926,6 +1934,14 @@ export const useMapStore = defineStore('map', () => {
   ]))
   /** 选中并打开场景里的一件；看不见、没了 = false，什么都不动。各入口只用它。 */
   function openSceneObject(collection: string, id: string, scene = current.value?._id ?? '', from?: 'pane'): boolean {
+    if (collection === 'levels') {
+      const target = byId.value.get(scene)
+      if (!target || !levelsOf(target).some((l) => l._id === id)) return false
+      if (current.value?._id !== scene) open(scene)
+      openLevel(id)
+      clearSelection()
+      return true
+    }
     const t = thingState({ scene, field: collection, id })
     if (t.state !== 'ok') return false
     const { select: s } = sceneObject({ scene, collection, id })

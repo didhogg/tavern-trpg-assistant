@@ -24,7 +24,10 @@ export function placesOf(ui: Ui, note: string, page?: string): Place[] {
     const v = ui.viewKey(c.source), info = v?.info
     if (!v || v.state === 'gone' || !info) continue
     if (info.kind === 'embedded' && map.thingState(info).state !== 'ok') continue
-    out.push({ key: c.source, name: v.name, info, holder: info.kind === 'note' || info.kind === 'page' || info.kind === 'ext' ? null : info })
+    const label = info.kind === 'embedded' && info.field === 'levels'
+      ? `${map.scenes.find((s) => s._id === info.scene)?.name ?? '地图'} · ${v.name}`
+      : v.name
+    out.push({ key: c.source, name: label, info, holder: info.kind === 'note' || info.kind === 'page' || info.kind === 'ext' ? null : info })
   }
   for (const s of map.scenes) {
     const matched = map.pinsOf(s._id, { imported: true }).filter((p) => p.note === n.id && (!page || !p.page || p.page === page))

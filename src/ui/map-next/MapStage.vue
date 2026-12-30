@@ -101,7 +101,7 @@ const zoomBtns = computed(() => [
 </script>
 
 <template>
-  <div class="mn-stage" data-testid="map-stage" :data-mode="mode" :data-bench="tier === 'narrow' && tools.active && tools.benchOpen ? 'float' : undefined">
+  <div class="mn-stage" data-testid="map-stage" :data-mode="mode" :data-picking="pick.onMap || undefined" :data-bench="tier === 'narrow' && tools.active && tools.benchOpen ? 'float' : undefined">
     <div v-if="mode !== 'base'" class="mn-stage__center">
       <template v-if="mode === 'none'">
         <MapCard icon="map-trifold" :title="ADD_MAP" :sub="ADD_MAP_SUB" :disabled="map.readOnly" :reason="READ_ONLY_TIP" testid="map-card-add" @pick="openAddMap()" />

@@ -46,9 +46,9 @@ export function usePickOnMap() {
   const sceneName = (id: string): string => map.scenes.find((s) => s._id === id)?.name ?? '地图'
   const feature = (key: string): void => flip(featureHolder(key), map.featureLabel(key) || '未命名')
   /** 场景里的一件（图块、图钉、灯…）：「集合:编号」。 */
-  const thing = (key: string): void => { const i = key.indexOf(':'), field = key.slice(0, i), id = key.slice(i + 1); flip(embedded(field, id), map.thingState({ scene: map.current?._id ?? '', field, id }).name || '没有名字') }
+  const thing = (key: string, sceneId?: string): void => { const i = key.indexOf(':'), field = key.slice(0, i), id = key.slice(i + 1), sc = sceneId || map.current?._id || ''; flip({ kind: 'embedded', scene: sc, field, id }, map.thingState({ scene: sc, field, id }).name || '没有名字') }
   const scene = (id: string): void => flip({ kind: 'scene', scene: id }, sceneName(id))
-  const level = (id: string, lv: string, name: string): void => flip({ kind: 'scene', scene: id, level: lv }, `${sceneName(id)} › ${name}`)
+  const level = (id: string, lv: string, name: string): void => flip({ kind: 'embedded', scene: id, field: 'levels', id: lv }, `${sceneName(id)} › ${name}`)
   /** 空白处、底图里画着的图形：选这个位置；再点一下它就不选。 */
   function spot(p: Pt, scale: number): void {
     const scene = map.current?._id

@@ -22,7 +22,7 @@ const V = (n: string): PlacedNote['via'] => ({ kind: 'feature', layer: 'L', feat
 const at = (kind: PlaceNode['kind'], name: string, notes: PlacedNote[], kids: PlaceNode[] = []): PlaceNode => ({ kind, key: kind === 'atlas' ? `folder:${name}` : K(name), name, notes, kids, count: 0 })
 const put = (n: string, via: PlacedNote['via'], p: string | null = null): PlacedNote => ({ note: n, page: p, via })
 const model = (order: 'manual' | 'name' = 'manual') => noteModel({
-  groups: { maps: [at('atlas', '剑湾', [], [at('scene', '北地', [put('哨兵', { kind: 'pin', scene: 'S', pin: 'x' })], [at('spot', '白石村', [put('仆人宿舍', V('村')), put('敲门暗号', V('村')), put('蜡', V('村'))]), at('spot', '河口镇', [put('仆人宿舍', V('河')), put('杜兰', V('河'))])])])], people: [at('person', '瑟琳', [put('灯', { kind: 'actor', actor: 'a' })])], items: [], entries: [] },
+  groups: { maps: [at('atlas', '剑湾', [], [at('scene', '北地', [put('哨兵', { kind: 'pin', scene: 'S', pin: 'x' })], [at('spot', '白石村', [put('仆人宿舍', V('村')), put('敲门暗号', V('村')), put('蜡', V('村'))]), at('spot', '河口镇', [put('仆人宿舍', V('河')), put('杜兰', V('河'))])])])], people: [at('person', '瑟琳', [put('灯', { kind: 'actor', actor: 'a' })])] },
   notes: readNotes(raw().journal as Row[]), folders: readNoteFolders(raw().folders), books: new Set(['名册']), placed: new Set(['仆人宿舍', '敲门暗号', '哨兵']), order, limited: false,
 })
 const M = model()

@@ -75,7 +75,7 @@ watch(() => campaign.owner?.ownerKey ?? '', (k) => {
 
 // ───── 唯一文件柜目录树（不含旧 4 组挂载树） ─────
 const model = computed(() => (void pillTexts.version, noteModel({
-  groups: { maps: [], people: [], items: [], entries: [] },
+  groups: { maps: [], people: [] },
   notes: map.visibleNotes,
   folders: map.noteFolders,
   books: books.value,

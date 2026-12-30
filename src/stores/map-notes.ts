@@ -203,6 +203,10 @@ export function useMapNotes(d: MapNotesDeps) {
   const checkHolderAlive = (h: HolderRef): HolderRef => {
     if (h.kind === 'feature') featureOrThrow(`${h.layer}/${h.feature}`)
     if (h.kind === 'embedded' && h.field === 'tokens' && !findTokenSpot(rawMap(), h.scene, h.id)) throw new Error('这枚棋子已经不在了')
+    if (h.kind === 'embedded' && h.field === 'levels') {
+      const sc = d.scenes.value.find((s) => s._id === h.scene) as { levels?: Array<{ _id?: string }> } | undefined
+      if (!sc?.levels?.some((l) => l._id === h.id)) throw new Error('这一层已经不在了')
+    }
     return resolveHolder(h)
   }
   const featureLabel = (key: string): string | null => { const h = featureAnywhere(key); if (h) return featureName(h.layer, h.feature); const was = lostName(key); return was === null ? null : `${was}（新文件里没有）` }

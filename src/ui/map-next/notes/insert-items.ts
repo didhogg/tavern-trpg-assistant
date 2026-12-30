@@ -39,7 +39,7 @@ function start(e: Editor, entries: unknown[]): void {
 const pill = (id: PillId, label: string, hint: string, also = ''): InsertItem => ({ id: `pill-${id}`, group: 'roll', label, hint, also, fits: (s) => s.selection.$to.parent.inlineContent, run: (_e, h) => h.addPill(id) })
 const ref = (id: string, where: Seek | 'table', label: string, also: string): InsertItem => ({ id: `ref-${id}`, group: 'look', label, also, fits: (s) => (where === 'table' ? fits(s, 'table') : s.selection.$to.parent.inlineContent), run: (_e, h) => h.pickRef(where) })
 const FIXED: readonly InsertItem[] = [
-  ref('library', 'library', '资料库…', '条目 怪物 法术 物品 引用'), ref('actors', 'actors', '人物…', '引用'), ref('map', 'map', '地图、楼层、地点…', '引用'), ref('marks', 'map', '图块、图钉…', '引用'),
+  ref('library', 'library', '资料库…', '条目 怪物 法术 物品 引用'), ref('actors', 'actors', '人物…', '引用'), ref('map', 'map', '地图与地点…', '楼层 图块 图钉 门 棋子 区域 引用'),
   ref('notes', 'notes', '笔记、笔记里的标题…', '引用'), ref('book', 'library', '书和冒险的章节…', '引用'),
   { id: 'image', group: 'look', label: '图片…', also: '参考图 插图', fits: (s) => fits(s, 'image'), run: (_e, h) => h.pickImage() },
   { id: 'file', group: 'look', label: '文件…', also: '附件', fits: () => true, run: (_e, h) => h.pickFile() },

@@ -18,7 +18,7 @@ const journal = [
 ]
 const folders = [folder('人物', null, 200), folder('伏笔', null, 100), folder('空的', '伏笔')]
 const maps = [at('atlas', '剑湾', [], [at('scene', '北地', [], [at('area', '公国', [], [at('spot', '白石村', [put('仆人宿舍', SPOT('村')), put('敲门暗号', SPOT('村'))]), at('spot', '河口', [put('仆人宿舍', SPOT('河'))])]), at('scene', '旧塔', [put('哨兵', PIN), put('自己放最外', { kind: 'scene', scene: 'T' })])])])]
-const input = (more: Partial<NoteModelInput> = {}, sight?: 'limited'): NoteModelInput => ({ groups: { maps, people: [], items: [], entries: [] }, notes: readNotes(journal, sight ? { sight } : {}), folders: readNoteFolders(folders), books: new Set(['名册']), placed: new Set(['仆人宿舍', '敲门暗号', '哨兵', '自己放最外']), order: 'manual', limited: !!sight, ...more })
+const input = (more: Partial<NoteModelInput> = {}, sight?: 'limited'): NoteModelInput => ({ groups: { maps, people: [] }, notes: readNotes(journal, sight ? { sight } : {}), folders: readNoteFolders(folders), books: new Set(['名册']), placed: new Set(['仆人宿舍', '敲门暗号', '哨兵', '自己放最外']), order: 'manual', limited: !!sight, ...more })
 const draw = (l: NoteTreeRow[]): string[] => l.map((r) => `${'  '.repeat(r.depth)}${r.open === undefined ? '-' : r.open ? '▾' : '▸'} ${r.name}${r.count === undefined ? '' : ` ${r.count}`}${r.hint ? `（${r.hint}）` : ''}${r.dim ? ' 灰' : ''}${r.line ? ` ｜${r.line.text}` : ''}`)
 const all = (i: NoteModelInput, q = ''): string[] => draw(flatRows(noteModel(i).roots, { open: () => true, query: q, notes: new Map(i.notes.map((n) => [n.id, n])) }))
 
@@ -49,7 +49,7 @@ it('按名字排只管看；上级绕成一圈的文件夹当最外层，不丢'
 it('能展开的行；走到一行要经过哪几级', () => { const m = noteModel(input()); expect(folds(m.roots).map((n) => n.name)).toEqual(['地图上的笔记', '剑湾', '北地', '公国', '白石村', '河口', '旧塔', '我的文件夹', '伏笔', '人物', '名册']); expect(chainTo(m.roots, (n) => n.name === '河口')!.above.map((n) => n.name)).toEqual(['地图上的笔记', '剑湾', '北地', '公国']) })
 
 describe('一栋建筑一行（稿 §10.9）', () => {
-  const spot = (notes: PlacedNote[]): Partial<NoteModelInput> => ({ groups: { maps: [at('scene', '城', [], [at('spot', '听雨楼', notes)])], people: [], items: [], entries: [] }, notes: readNotes([note('听雨楼', '掌故'), note('宅邸', '看守赵一'), note('手记')]), folders: [], books: new Set(), placed: new Set(['听雨楼', '宅邸', '手记']), original: (n) => n !== '手记', data: (n) => n.id !== '手记' })
+  const spot = (notes: PlacedNote[]): Partial<NoteModelInput> => ({ groups: { maps: [at('scene', '城', [], [at('spot', '听雨楼', notes)])], people: [] }, notes: readNotes([note('听雨楼', '掌故'), note('宅邸', '看守赵一'), note('手记')]), folders: [], books: new Set(), placed: new Set(['听雨楼', '宅邸', '手记']), original: (n) => n !== '手记', data: (n) => n.id !== '手记' })
   const two = [put('听雨楼', SPOT('楼')), put('宅邸', SPOT('楼'))]
   it('说明和表里那一行合成一行，写地点名，不写表名；两篇都搜得到', () => {
     expect(all(input(spot(two)))).toEqual(['▾ 地图上的笔记 2', '  ▾ 城 2', '    - 听雨楼', '▾ 我的文件夹 0'])

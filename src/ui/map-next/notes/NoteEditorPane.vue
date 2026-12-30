@@ -324,7 +324,7 @@ const outer = computed(() => (noteId.value ? !!note.value && !note.value.folder 
 
 async function pickFolder(): Promise<void> {
   if (!(await settle())) return
-  const n = note.value, mine = noteModel({ groups: { maps: [], people: [], items: [], entries: [] }, notes: map.visibleNotes, folders: map.noteFolders, books: new Set(map.visibleNotes.filter((x) => x.pages.length > 1).map((x) => x.id)), placed: new Set(), order: 'manual', limited: !full.value, exists: (id) => map.noteById.has(id) }).roots.at(-1)!
+  const n = note.value, mine = noteModel({ groups: { maps: [], people: [] }, notes: map.visibleNotes, folders: map.noteFolders, books: new Set(map.visibleNotes.filter((x) => x.pages.length > 1).map((x) => x.id)), placed: new Set(), order: 'manual', limited: !full.value, exists: (id) => map.noteById.has(id) }).roots.at(-1)!
   const boxOfFolder = (id: string) => map.noteFolders.find((f) => f.id === id && !!f.note && map.noteById.get(f.note)?.folder === f.id)
   const own = n && boxOfFolder(n.folder ?? '')?.note === n.id ? boxOfFolder(n.folder!) : undefined
   const at = own ? own.parent : n ? n.folder : putIn.value.folder, up = at ? boxOfFolder(at) : undefined
