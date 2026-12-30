@@ -123,7 +123,13 @@ textarea.ps-auto-box { resize: none; overflow: hidden; min-height: 72px; }
 
 /* 第 3 批：施法卡数字 / 组头可编辑数字 / 法术位窗口（person-table.css） */
 .ps-casting-head { display: inline-flex; align-items: center; gap: var(--sp-1); }
-.ps-casting-gear { width: 28px; height: 28px; }
+.ps-casting-card { position: relative; padding-right: calc(var(--sp-4) + 30px); }
+.ps-casting-gear { position: absolute; top: 2px; right: 2px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--text3); cursor: pointer; }
+.ps-casting-gear:hover:not(:disabled) { color: var(--text); }
+.ps-casting-gear:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 1px; }
+.ps-casting-gear:disabled { opacity: .45; cursor: default; }
+.ps-casting-limit { cursor: pointer; border-radius: var(--r-sm); }
+.ps-casting-limit:hover { background: var(--bg-hover, var(--bg-side)); }
 .ps-casting-limits { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-5); padding-top: var(--sp-2); border-top: var(--border) solid var(--line); font-size: var(--fs-sm); font-weight: var(--fw-regular); }
 .ps-casting-limit { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); }
 .ps-casting-limit > small { color: var(--text2); font-size: var(--fs-xs); }
@@ -182,4 +188,20 @@ textarea.ps-auto-box { resize: none; overflow: hidden; min-height: 72px; }
   .sp-page .sp-reset { justify-self: start; }
   .ps-slot-reset, .ps-limit-default { flex-basis: 100%; }
   .ps-slot-edit { align-items: flex-start; }
+}
+
+/* 第 5 次返修：施法与法术位设置窗口：手动控件、自动上限文字、戏法/已学行、列对齐 */
+.sp-page .sp-controls-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-2); }
+.sp-page .sp-controls-head .sp-panel-title { margin: 0; }
+.sp-page .sp-subhead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; margin: var(--sp-2) 0 var(--sp-1); font-size: var(--fs-sm); }
+.sp-page .sp-subhead--other { margin-top: var(--sp-3); }
+.sp-page .sp-checks--other { border-top: 0; padding-top: 0; }
+.sp-page .sp-max-text { align-self: center; text-align: center; font-size: var(--fs-sm); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.sp-page .sp-unlimited { color: var(--text2); font-size: var(--fs-sm); }
+.sp-page .sp-count { display: inline-flex; align-items: baseline; gap: 4px; justify-content: center; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.sp-page .sp-count b { font-weight: var(--fw-semibold); }
+.sp-page .sp-grid > :nth-child(3) { display: inline-flex; justify-content: center; align-items: baseline; gap: 4px; min-width: 0; }
+.sp-page .sp-grid > .sp-num-in:nth-child(3) { display: block; }
+@media (max-width: 520px) {
+  .sp-page .sp-grid > :nth-child(6) { grid-column: 1 / -1; }
 }

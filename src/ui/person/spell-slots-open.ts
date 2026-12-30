@@ -4,5 +4,5 @@ import { useModalStore } from '../../stores/modal'
 import SpellSlotsPage from './SpellSlotsPage.vue'
 
 export function openSpellSlots(slot?: string | null): void {
-  useModalStore().open({ key: `person-spell-slots:${slot ?? 'all'}`, title: '法术位', component: markRaw(SpellSlotsPage), props: { slot: slot ?? null }, variant: 'dialog', width: 640, height: 720 })
+  useModalStore().open({ key: `person-spell-slots:${slot ?? 'all'}`, title: '施法与法术位设置', component: markRaw(SpellSlotsPage), props: { slot: slot ?? null }, variant: 'dialog', width: 640, height: 720 })
 }
