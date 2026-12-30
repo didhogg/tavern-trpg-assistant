@@ -14,7 +14,7 @@ const spell = (id: string, sourceId: string, act: any, opts: Record<string, any>
 const nameOf = (it: ChargeItemLike): string => String(it.name ?? it.id)
 
 describe('页头物品充能：只出生效的附带法术、用物品自己次数池的', () => {
-  const staff = item('staff', 'weapon', { equipped: true, uses: { max: 10, spent: 2 } })
+  const staff = item('staff', 'weapon', { equipped: true, attunement: 'required', attuned: true, uses: { max: 10, spent: 2 } })
   const wand = item('wand', 'wand', { equipped: true, uses: { max: 3, spent: 0 } })
   const actStaff = castActivity(staff)
   const actWand = castActivity(wand)
@@ -29,7 +29,10 @@ describe('页头物品充能：只出生效的附带法术、用物品自己次�
       { itemId: 'wand', name: 'wand', value: 3, max: 3, spells: ['spellW'] },
     ])
   })
-  it('卸下 / 未生效 / 不是共用物品次数池 / max=0 都不出', () => {
+  it('卸下 / 未生效 / 未同调 / 不是共用物品次数池 / max=0 都不出', () => {
+    staff.system!.attuned = false
+    expect(spellItemCharges([staff, spellA], nameOf)).toEqual([])
+    staff.system!.attuned = true
     staff.system!.equipped = false
     expect(spellItemCharges([staff, wand, spellA, spellW], nameOf).map((x) => x.itemId)).toEqual(['wand'])
     staff.system!.equipped = true

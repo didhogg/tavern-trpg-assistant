@@ -192,6 +192,8 @@ export function linkedReady(sourceItem: any, activity?: any): boolean {
   }
   if (!act || !act.displayInSpellbook) return false
   if ((sourceItem.type === 'weapon' || sourceItem.type === 'equipment') && sourceItem.system?.equipped !== true) return false
+  // 需要同调的物品没同调不算生效（法术书里也不显示它的附带法术）
+  if (sourceItem.system?.attunement && sourceItem.system?.attuned !== true) return false
   return true
 }
 
