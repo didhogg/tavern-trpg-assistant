@@ -9,6 +9,7 @@ import { lightBlocked, lightKey, lightPrefs } from './local-prefs'
 //   base  = 有底图 / 仅数据 / 暂不可绘 → 画布宿主（图片、矢量、C9 提示卡），楼层条（≥2 层）与顶左轻条
 import { computed, ref, watchEffect , watch } from 'vue'
 import { baseOf } from '../../core/map/base'
+import { levelBelowOf, lowerLevelsOf } from '../../core/map/floor-height'
 import { versionsOf } from '../../core/map/versions'
 import { gridOf } from '../../core/map/grid'
 import { useMapStore } from '../../stores/map'
@@ -77,6 +78,14 @@ const lightHint = computed(() => blocked.value || (shining.value ? '关掉光影
 const gridLink = computed(() => !tools.active && tools.availability('grid').ok)
 const scale = computed(() => scaleText(viewportReady.value ? zoom.value.factor : null, scaleKind.value, props.width))
 const toasts = useToastStore()
+const floorLower = computed(() => (map.current && map.level ? lowerLevelsOf(map.current, map.level._id).map((x) => String(x._id ?? '')) : []))
+const floorBelow = computed(() => (map.current && map.level ? levelBelowOf(map.current, map.level._id) : []))
+async function toggleFloorBelow(lowerId: string): Promise<void> {
+  if (!map.current || !map.level || map.readOnly) return
+  const cur = new Set(floorBelow.value)
+  if (cur.has(lowerId)) cur.delete(lowerId); else cur.add(lowerId)
+  try { await map.setLevelBelow(map.current._id, map.level._id, [...cur]) } catch (e) { toasts.error(`没改成：${e instanceof Error ? e.message : String(e)}`) }
+}
 const snapHint = computed(() => (!tools.snapAvail ? SNAP_NEED_GRID : tools.snapOn ? '吸附网格已开（按住 Alt 临时放开）' : '吸附网格已关（按住 Alt 临时吸上）'))
 /** 没校准网格时开不起来：说清为什么，直接给对齐网格的入口。 */
 function toggleSnap(): void {
@@ -115,7 +124,7 @@ const zoomBtns = computed(() => [
     </div>
     <div v-if="canvasOn && map.level && (map.levels.length >= 2 || hasVersions)" class="mn-dock" data-testid="map-dock">
       <VersionMenu v-if="hasVersions" variant="pill" />
-      <MapFloorStrip v-if="map.levels.length >= 2" :levels="map.levels" :current="map.level._id" @pick="nav.go({ scene: map.current!._id, level: $event }, 'floor')" />
+      <MapFloorStrip v-if="map.levels.length >= 2" :levels="map.levels" :current="map.level._id" :lower="floorLower" :below="floorBelow" :readonly="map.readOnly" @pick="nav.go({ scene: map.current!._id, level: $event }, 'floor')" @toggle-below="toggleFloorBelow" />
     </div>
     <div class="mn-scalebar">
       <div class="mn-scale" :class="{ 'is-short': short, 'is-link': gridLink, 'is-joined': canvasOn }" :role="gridLink ? 'button' : undefined" :tabindex="gridLink ? 0 : undefined" :title="gridLink ? '对齐网格（G）' : undefined" data-testid="map-scale" @click="gridLink && tools.select('grid')" @keydown.enter="gridLink && tools.select('grid')"><span>{{ scale }}</span></div>

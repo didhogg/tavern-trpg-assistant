@@ -4,7 +4,7 @@
 import { computed, markRaw, nextTick, reactive, ref, watch } from 'vue'
 import { atlasesOf, atlasOfScene } from '../../core/map/atlas'
 import { levelsOf, playerImageOf, type LevelData } from '../../core/map/data'
-import { floorOf, levelBelowOf, lowerLevelsOf, overlappingLevels } from '../../core/map/floor-height'
+import { floorOf, overlappingLevels } from '../../core/map/floor-height'
 import { gridOf } from '../../core/map/grid'
 import { isFeet } from '../../core/map/movement'
 import { currentVersionOf, shownPlayerOf, versionBlocker, versionsOf, type LevelVersion } from '../../core/map/versions'
@@ -137,13 +137,6 @@ async function deleteVersion(l: LevelData, v: LevelVersion): Promise<void> {
 
 const heightUnit = computed(() => { const u = gridOf(sc.value as never)?.units ?? ''; return isFeet(u) ? '尺' : u })
 const hasOverlap = computed(() => overlappingLevels(sc.value).length > 0)
-const belowChoices = (id: string) => lowerLevelsOf(sc.value, id).map((x) => ({ id: String(x._id ?? ''), name: String(x.name ?? '') || '（未命名层）' }))
-const belowSelected = (id: string): string[] => levelBelowOf(sc.value, id)
-async function toggleBelow(levelId: string, lowerId: string, checked: boolean): Promise<void> {
-  const cur = new Set(belowSelected(levelId))
-  if (checked) cur.add(lowerId); else cur.delete(lowerId)
-  await guarded(() => map.setLevelBelow(props.scene, levelId, [...cur]))
-}
 /** 改一头；空着 = 不写。没改成就把框里还原。 */
 async function setHeight(id: string, end: 'bottom' | 'top', e: Event): Promise<void> {
   const el = e.target as HTMLInputElement, was = floorOf(sc.value, id), v = el.value.trim() === '' ? null : Number(el.value)
@@ -272,13 +265,6 @@ void toast
           <template v-else-if="!playerImageOf(l)">
             <span class="mn-lv__meta" :title="baseText(l)">底图：{{ baseText(l) }}</span>
           </template>
-          <div v-if="levels.length >= 2 && belowChoices(l._id).length" class="mn-lv__below" :data-testid="`set-below-${l._id}`" title="仅透出所选楼层的底图画面（适合透明二楼地板），不跨层显示下层的棋子与灯光">
-            <span>同时显示下层底图：</span>
-            <label v-for="b in belowChoices(l._id)" :key="b.id" class="mn-lv__chk">
-              <input type="checkbox" :disabled="ro" :checked="belowSelected(l._id).includes(b.id)" :data-testid="`set-below-${l._id}-${b.id}`" @change="toggleBelow(l._id, b.id, ($event.target as HTMLInputElement).checked)">
-              <span>{{ b.name }}</span>
-            </label>
-          </div>
         </div>
         <div class="mn-lv__btns">
           <template v-if="versionsOf(l).length < 2 && !playerImageOf(l)">
