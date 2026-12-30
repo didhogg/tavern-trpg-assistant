@@ -200,14 +200,15 @@ function syncUnder(): void {
 }
 function syncTiles(): void {
   if (!stage) return
-  const limited = map.local?.sight === 'limited', list = tileLayerList(props.scene, map.sceneObjects.items)
+  const limited = map.local?.sight === 'limited', list = tileLayerList(props.scene, map.sceneObjects.items, limited)
   const sig = `${props.level._id}|${limited}|${list.map((t) => `${t.id}:${t.src}:${!!t.head}`).join(',')}`
-  if (sig === tilesSig && tiles) { tiles.update(list); return }
+  if (sig === tilesSig && tiles) { tiles.update(list); tiles.under(sight.walkers); return }
   dropTiles()
   if (!list.length) return
   tilesSig = sig
   const mine = tiles = stackedTiles(stage, list, { level: props.level._id, limited, resolve: assetUrl })
   mine.select(map.selected?.kind === 'tile' ? map.selected.id : null)
+  mine.under(sight.walkers)
   missTimer = setTimeout(() => { const m = mine.missing(); if (tiles !== mine || !m.tiles) return; map.sceneMissing = m; notice.value = `这个场景有 ${m.tiles} 个图块的贴图读不到（${m.srcs.length} 种），画成虚线框，其余照常显示。` }, 1500)
 }
 /** 来源带来的图钉也要写名字（画布上由场景物件那一层画）：名字用名单里的，各处一样。 */
@@ -318,6 +319,7 @@ watch(() => map.featureItems, () => {
 })
 watch([() => map.sceneObjects, () => pickedObject(), () => map.sensed], () => { if (viewSet) { syncUnder(); syncTiles(); drawObjects(); syncPins() } })
 watch(() => map.sceneObjects, () => { if (viewSet) syncLight() }) // 点选不重算光影
+watch(() => sight.walkers, (w) => tiles?.under(w))
 watch(() => sight.view, () => { if (viewSet) syncLight(); else cover() })
 watch([() => lightPrefs.quality, () => lightPrefs.on, () => lightPrefs.baked], ([q], [was]) => { if (q !== was) lightState.lowered = null; if (viewSet) syncLight() })
 watch([() => envPreview.darkness, () => envPreview.color], () => { if (viewSet) syncLight() })

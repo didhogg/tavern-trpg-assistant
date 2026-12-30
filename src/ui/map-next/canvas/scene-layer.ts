@@ -1,6 +1,9 @@
 // 场景里的对象（规划 §4.9）：官方图块（位置、大小、旋转、透明度照作者原值）和笔记图钉。墙、门、灯的画法归 R3。
 //   图块贴图读不到 = 原位置画低对比虚线框；秘密的，全知画成半透明 + 虚线外框，限知完全不画。
 import { tileOnLevel, type SceneTile } from '../../../core/map/scene-frame'
+import { tileFade, under, type Fade, type Walker } from '../../../core/map/roof-fade'
+import { piecesUnder } from '../../../core/map/roof-pieces'
+import { maskOf, roofOf } from './roof-mask'
 import { isVideoSrc, type TileGeom } from '../../../core/map/tile-edit'
 import type { Pt } from '../../../core/map/grid'
 import { iconSvg } from '../../kit/icon-svg'
@@ -13,6 +16,8 @@ export interface SceneTilesLayer {
   select(id: string | null): void
   /** 图块和贴图没变，只是位置、大小、旋转、透明度、叠放变了：就地更新（视频不从头播）。 */
   update(tiles: readonly SceneTile[]): void
+  /** 谁站在屋顶底下：该淡的淡掉（6C-2 §8）。 */
+  under(walkers: readonly Walker[]): void
   /** 拖动中的预览；null = 回到真实值。不写入。 */
   preview(id: string, over: Over | null): void
   destroy(): void
@@ -24,6 +29,7 @@ export function stackedTiles(stage: Stage, tiles: ReadonlyArray<SceneTile & { he
   return {
     missing: () => { const all = parts.map((p) => p.layer.missing()); return { srcs: [...new Set(all.flatMap((m) => m.srcs))], tiles: all.reduce((n, m) => n + m.tiles, 0) } },
     select: (id) => { for (const p of parts) p.layer.select(id) },
+    under: (walkers) => { for (const p of parts) if (p.head) p.layer.under(walkers) },
     update: (next: ReadonlyArray<SceneTile & { head?: true }>) => { for (const p of parts) p.layer.update(next.filter((t) => !!t.head === p.head)) },
     preview: (id, over) => { for (const p of parts) p.layer.preview(id, over) },
     destroy: () => { for (const p of parts) p.layer.destroy() },
@@ -56,7 +62,7 @@ export function sceneTilesLayer(stage: Stage, tiles: readonly SceneTile[], o: { 
     const miss = (): void => { if (el.classList.contains('is-missing')) return; lost++; srcs.add(t.src); el.classList.add('is-missing'); img.removeAttribute('src'); img.title = t.src || '没有贴图' }
     if (!t.src) miss()
     else void o.resolve(t.src).then((u) => { if (!u) { miss(); return } img.onerror = miss; img.src = u; if (tint) { const size = t.fit === 'fill' ? '100% 100%' : t.fit === 'cover' ? 'cover' : 'contain'; for (const [k, v] of [['mask-image', `url("${u}")`], ['mask-size', size], ['mask-position', 'center'], ['mask-repeat', 'no-repeat']]) { tint.style.setProperty(k!, v!); tint.style.setProperty(`-webkit-${k}`, v!) } } if (img instanceof HTMLVideoElement) void img.play().catch(() => undefined) /* 系统不许自动播放：停在第一帧 */ }).catch(miss)
-    return { t, el, img, over: null as Over | null }
+    return { t, el, img, over: null as Over | null, fade: null as Fade | null, roof: '' }
   })
   const layer = domLayer(root, o.z ?? Z.tiles, ({ k, ox, oy }) => {
     for (const r of rows) {
@@ -64,14 +70,40 @@ export function sceneTilesLayer(stage: Stage, tiles: readonly SceneTile[], o: { 
       s.width = `${t.width * k}px`; s.height = `${t.height * k}px`
       s.transformOrigin = `${(t.px - t.x) * k}px ${(t.py - t.y) * k}px`
       s.transform = `translate(${ox + t.x * k}px, ${oy + t.y * k}px) rotate(${t.rotation}deg)`
-      s.opacity = String(t.hidden ? t.alpha * 0.5 : t.alpha)
+      const f = r.fade, holes = f?.holes
+      s.opacity = String((t.hidden ? t.alpha * 0.5 : t.alpha) * (f && !holes ? f.alpha : 1))
+      const mask = holes?.map((h) => `radial-gradient(circle ${h.r * k}px at ${h.x * k}px ${h.y * k}px, rgba(0,0,0,${f!.alpha}) 70%, #000 100%)`).join(',') ?? ''
+      if (!r.roof) { s.maskImage = mask; s.maskComposite = 'intersect'; s.setProperty('-webkit-mask-composite', 'source-in') }
     }
   })
   stage.map.addLayer(layer)
+  let walkers: readonly Walker[] = []
+  /** 整张前景：只淡头上那片（分不出片就整张）。 */
+  async function fadeRoof(r: (typeof rows)[number], here: Walker[]): Promise<void> {
+    const url = await o.resolve(r.t.src), pieces = url ? await roofOf(url) : null
+    const faded = pieces ? piecesUnder(pieces, here.map((w) => ({ u: (w.x - r.t.x) / r.t.width, v: (w.y - r.t.y) / r.t.height }))) : null
+    const sig = !here.length ? '' : faded ? [...faded].sort((a, b) => a - b).join() || '' : 'all'
+    if (sig === r.roof) return
+    r.roof = sig
+    r.fade = sig === 'all' ? { alpha: r.t.occlusion!.alpha } : null
+    const mask = sig && sig !== 'all' ? `url(${maskOf(pieces!, faded!, r.t.occlusion!.alpha)})` : ''
+    r.el.style.maskImage = mask; r.el.style.maskSize = '100% 100%'
+    r.el.classList.toggle('is-roof-open', !!sig)
+    layer.changed()
+  }
+  function fade(): void {
+    for (const r of rows) {
+      if (r.t.kind === 'foreground') { if (r.t.id.startsWith('foreground:')) void fadeRoof(r, under(r.t, walkers)); continue }
+      r.fade = tileFade(r.t, walkers)
+      r.el.classList.toggle('is-roof-open', !!r.fade)
+    }
+    layer.changed()
+  }
   return {
+    under(next) { walkers = next; fade() },
     missing: () => ({ srcs: [...srcs], tiles: lost }),
     select(id) { for (const { t, el } of rows) el.classList.toggle('is-selected', t.id === id) },
-    update(next) { next.forEach((t, i) => { const r = rows.find((x) => x.t.id === t.id); if (r) { r.t = t; r.el.style.zIndex = String(i) } }); layer.changed() },
+    update(next) { next.forEach((t, i) => { const r = rows.find((x) => x.t.id === t.id); if (r) { r.t = t; r.el.style.zIndex = String(i) } }); fade() },
     preview(id, over) { const r = rows.find((x) => x.t.id === id); if (r) { r.over = over; layer.changed() } },
     destroy() { stage.map.removeLayer(layer); for (const { img } of rows) if (img instanceof HTMLVideoElement) { img.pause(); img.removeAttribute('src'); img.load() } }, // 视频要放掉，不然切图后还在后台解码
   }

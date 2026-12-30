@@ -72,6 +72,19 @@ export const useMapSightStore = defineStore('map-sight', () => {
     return Number(t.disposition) === 1 && (own ?? (t.sight as { enabled?: unknown } | undefined)?.enabled === true)
   }
 
+  // ───── 站在屋顶底下的己方（屋顶淡出，全知限知都算）─────
+  const walkers = computed(() => {
+    const s = scene.value
+    if (!s) return []
+    const cell = Number(gridOf(s)?.size ?? 100)
+    const out = here.value.filter(gives).map((t) => ({ ...tokenCentre(s as never, t), size: Math.max(Number(t.width ?? 1), Number(t.height ?? 1)) * cell, elevation: Number(t.elevation) || 0 }))
+    for (const team of tokens.teams) {
+      const state = tokens.stateOfTeam(team.who), m = state.marker
+      if (m?.point && state.folded.length && state.markerHere) out.push({ x: m.point.x, y: m.point.y, size: cell, elevation: groundOf(s, map.level?._id) })
+    }
+    return out
+  })
+
   // ───── 在看的 ─────
   const units = computed(() => String((scene.value ? gridOf(scene.value)?.units : '') ?? ''))
   /** 尺换成场景单位；换不了按原数。 */
@@ -137,5 +150,5 @@ export const useMapSightStore = defineStore('map-sight', () => {
   watch(() => map.pickedThing, (key) => { if (focus.value && key !== `tokens:${focus.value}`) focus.value = null })
 
   const ignoreLight = computed(() => !!reach.value?.ignoreLight)
-  return { on, view, focus, ignoreLight, explore, definitions, sensesOfToken, gives, isParty, units, reset }
+  return { walkers, on, view, focus, ignoreLight, explore, definitions, sensesOfToken, gives, isParty, units, reset }
 })

@@ -1478,3 +1478,5 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-vision__row--btn > .mn-vision__sub { flex: 1 1 100%; padding-left: calc(4em + var(--sp-2)); }
 .mn-vision__row--btn > svg { margin-left: auto; }
 .mn-vision .mn-bench__num { width: 5em; }
+/* 屋顶淡出（6C-2） */
+.mn-scenetile { transition: opacity .25s; }

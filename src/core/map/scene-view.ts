@@ -493,8 +493,11 @@ export function nearestPointOf(item: ViewItem, x: number, y: number): { x: numbe
  * 图块那一层这一刻画哪些：照 sceneView 的结果（归层、版本、秘密已经过滤）。普通图块跟左栏「图块」整类开关；
  *   画不画只看各件的 checked；本层前景图和到了层顶的图块、点名勾上的上层楼归「头顶」。
  */
-export function tileLayerList(scene: unknown, items: readonly ViewItem[]): Array<SceneTile & { /** 归「头顶」的：画在光影上面。 */ head?: true }> {
-  const shown = new Set(items.filter((i) => i.collection === 'tiles' && i.checked).map((i) => i.id))
+export function tileLayerList(scene: unknown, items: readonly ViewItem[], limited = false): Array<SceneTile & { /** 归「头顶」的：画在光影上面。 */ head?: true }> {
+  // 限知（6C-2 §8）：本层整张前景和写了淡出方式的头顶图块是玩家眼前的屋顶，不看勾选一律画、再按队伍淡出。
+  //   不会淡的头顶图块和点名的上层楼照旧看勾选——一律画会一直盖住自己人 / 盖住这一层。
+  const roofs = new Set(limited ? sceneTilesOf(scene as never).filter((t) => t.occlusion).map((t) => t.id) : [])
+  const shown = new Set(items.filter((i) => i.collection === 'tiles' && (i.checked || (i.category === 'head' && roofs.has(i.id)))).map((i) => i.id))
   const above = new Set(items.filter((i) => i.collection === 'tiles' && i.category === 'head').map((i) => i.id))
   const out: Array<SceneTile & { head?: true }> = sceneTilesOf(scene as never).filter((t) => shown.has(t.id)).map((t) => (above.has(t.id) ? { ...t, head: true as const } : t))
   const levels = isRow(scene) ? rows(scene.levels) : [], frame = sceneRectOf(scene as never)
