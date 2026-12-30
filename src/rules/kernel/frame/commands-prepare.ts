@@ -140,10 +140,9 @@ export function createPrepareCommands(operate: Operate, actor: ActorGetter) {
         })
       }
       const rawSlots = Object.entries<any>(a.system?.spells ?? {})
-      const clone = a.clone()
       const updates: Record<string, unknown> = {}
       for (const [key] of rawSlots) updates[`system.spells.${key}.override`] = null
-      if (Object.keys(updates).length) await clone.update(updates)
+      const clone = a.clone(updates)
       const slots: SpellSetupSlot[] = []
       for (const [key, slot] of rawSlots) {
         const pact = slot?.type === 'pact' || key === 'pact'
