@@ -69,14 +69,15 @@ export function hitsAt(map: ReturnType<typeof useMapStore>, p: Pt, scale: number
   const things = hitObjects(map.sceneObjects.paint.filter((i) => i.collection !== 'tiles' || tileIds.has(i.id)), p.x, p.y, 8 / scale, lightMarkerHitRadius(scale))
   // 范围模板：不混进普通区域，单独从 sceneObjects.templates 算（手柄和身子分两档优先级；锁定的模板没有手柄、但点身子仍能选中解锁）
   const visibleTemplates = map.sceneObjects.templates.filter((t) => t.checked)
-  const tplKeys = new Set(visibleTemplates.map((t) => t.key))
-  const frame = map.current ? sceneRectOf(map.asWritten(map.current as never) as never) : { x: 0, y: 0 }
-  const handleR = (touch ? 18 : 11) / scale, handleKeys = new Set<string>()
-  for (const t of map.templates) {
-    const key = `regions:${t.id}`
-    if (!tplKeys.has(key) || t.locked) continue
-    const h = handlesOf({ ...t.shape, x: t.shape.x - frame.x, y: t.shape.y - frame.y })
-    if (Math.hypot(p.x - h.aim.x, p.y - h.aim.y) <= handleR || Math.hypot(p.x - h.move.x, p.y - h.move.y) <= handleR) handleKeys.add(key)
+  const tplKeys = new Set(visibleTemplates.map((t) => t.key)), handleKeys = new Set<string>()
+  if (tplKeys.size) {
+    const frame = map.current ? sceneRectOf(map.asWritten(map.current as never) as never) : { x: 0, y: 0 }, handleR = (touch ? 18 : 11) / scale
+    for (const t of map.templates) {
+      const key = `regions:${t.id}`
+      if (!tplKeys.has(key) || t.locked) continue
+      const h = handlesOf({ ...t.shape, x: t.shape.x - frame.x, y: t.shape.y - frame.y })
+      if (Math.hypot(p.x - h.aim.x, p.y - h.aim.y) <= handleR || Math.hypot(p.x - h.move.x, p.y - h.move.y) <= handleR) handleKeys.add(key)
+    }
   }
   const tplHits = hitObjects(visibleTemplates, p.x, p.y, 8 / scale)
   const points = new Set(stack.markers), lines = new Set(stack.lines)
@@ -96,14 +97,13 @@ export function hitsAt(map: ReturnType<typeof useMapStore>, p: Pt, scale: number
   }
   // 点在房间空地上 = 指着那个图钉；图钉本身已经点中的不重复算
   for (const room of roomsOf(map)) if (!all.some((h) => h.id === room.thing)) { const at = smallestAt(p, room.rings); if (at < Infinity) { const [field, id] = room.thing.split(':'); all.push({ kind: 'thing', id: room.thing, holder: embedded(field!, id!), level: 'area', size: at }) } }
-  // 唯一先后顺序：棋子 → 门、灯、点 → 模板的手柄 → 线、墙、图块 → 模板的身子 → 面、地点
+  // 先后只在这里排：棋子 → 门、灯、点 → 模板的手柄 → 线、墙 →（点到模板时）图块 → 模板的身子 → 面、图块按大小，小的在前
   const priorityOf = (h: Hit): number => {
-    if (h.kind === 'thing' && h.id.startsWith('tokens:')) return 0
-    if (h.level === 'point') return 1
-    if (h.kind === 'thing' && handleKeys.has(h.id)) return 2
-    if (h.level === 'line' || (h.kind === 'thing' && h.id.startsWith('tiles:'))) return 3
-    if (h.kind === 'thing' && tplKeys.has(h.id)) return 4
-    return 5
+    if (h.level === 'point') return h.id.startsWith('tokens:') && tplHits.length ? 0 : 1
+    if (handleKeys.has(h.id)) return 2
+    if (h.level === 'line') return 3
+    if (tplHits.length && h.id.startsWith('tiles:')) return 4
+    return tplKeys.has(h.id) ? 5 : 6
   }
   return { stack, order: all.sort((a, b) => priorityOf(a) - priorityOf(b) || (a.level === 'area' ? (a.size ?? Infinity) - (b.size ?? Infinity) : 0)) }
 }
