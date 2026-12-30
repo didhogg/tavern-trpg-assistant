@@ -75,10 +75,10 @@ describe('能看多远', () => {
     expect([reachOf(facts(), 'ft', explore), reachOf(facts({ unit: 100 }), 'ft', explore), reachOf(facts({ unit: 1 }), 'mi', explore), reachOf(facts({ unit: 10 }), 'mi', explore), reachOf(facts(), '', explore), reachOf(facts(), 'ft', null)])
       .toEqual([{ px: 1200, ignoreLight: false }, { px: 300, ignoreLight: true }, { px: 200, ignoreLight: true }, { px: 100, ignoreLight: true }, { px: 320, ignoreLight: true }, { px: 320, ignoreLight: true }])
   })
-  it('迷雾只有一个判断：按层算；自己画的墙不自动开；用户改过的最大', () => {
+  it('迷雾只有一个判断：按层算；用户改过的最大', () => {
     const tiered = { walls: [{ sight: 20, levels: ['a'] }] }, all = { walls: [{ sight: 20, levels: [] }] }, mine = (flags: object) => ({ ...all, flags: { 'trpg-assistant': flags } })
     expect([fogOn(tiered, 'a'), fogOn(tiered, 'b'), fogOn(tiered, null), fogOn(all, 'b')]).toEqual([true, false, true, true])
-    expect([fogOn(mine({ ownWalls: true }), 'a'), fogOn(mine({ ownWalls: true, fog: true }), 'a'), fogOn(mine({ fog: false }), 'a')]).toEqual([false, true, false])
+    expect([fogOn(mine({ fog: false }), 'a'), fogOn({ walls: [], flags: { 'trpg-assistant': { fog: true } } }, 'a'), fogOn({ walls: [] }, 'a')]).toEqual([false, true, false])
   })
   it('探索距离以外感官也不生效', () => {
     const view = computeView({ facts: facts(), viewers: [who([sense('darkvision', 60)])], definitions: defs, reach: { px: 500, ignoreLight: false } })

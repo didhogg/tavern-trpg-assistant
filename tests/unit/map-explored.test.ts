@@ -260,12 +260,13 @@ describe('6C 盲审第 1 轮', () => {
     t.b.map.openLevel(L0)
     await vi.waitFor(() => expect([useMapSightStore().on, t.b.map.knownAt({ x: 900, y: 700 })]).toEqual([true, false]))
   })
-  it('图片上自己画一面墙：迷雾不自己打开；导入就带墙的再画还是开', async () => {
-    const t = await table(), draw = (n: string) => t.b.map.applyWallBatch({ create: [{ _id: `drawn${n}aaaaaaaaaa`, c: [300, 0, 300, 800], sight: 20, light: 20, move: 20 }] as never, update: [], remove: [] })
+  it('自己画的墙和导入的墙一样：画上迷雾就默认开，删掉就关', async () => {
+    const t = await table(), id = 'drawnaaaaaaaaaaa'
     reload(t, { walls: [] }); expect(t.b.map.fogDefault).toBe(false)
-    await draw('a'); expect([(t.b.map.current as any).walls.length, t.b.map.fogDefault]).toEqual([1, false])
-    const u = await table(); await u.b.map.applyWallBatch({ create: [{ _id: 'drawnbaaaaaaaaaa', c: [300, 0, 300, 800], sight: 20, light: 20, move: 20 }] as never, update: [], remove: [] })
-    expect(u.b.map.fogDefault).toBe(true)
+    await t.b.map.applyWallBatch({ create: [{ _id: id, c: [300, 0, 300, 800], sight: 20, light: 20, move: 20 }] as never, update: [], remove: [] })
+    expect(t.b.map.fogDefault).toBe(true)
+    await t.b.map.applyWallBatch({ create: [], update: [], remove: [id] })
+    expect(t.b.map.fogDefault).toBe(false)
   })
   it('编码和别的写入交错：连着走，前面走过的一处不丢，存进去的就是内存这份', async () => {
     const t = await table()

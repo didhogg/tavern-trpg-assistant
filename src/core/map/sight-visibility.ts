@@ -49,11 +49,10 @@ export interface Reach { px: number; ignoreLight: boolean }
 const isSightWall = (d: Record<string, unknown>): boolean => (typeof d.sight === 'number' ? d.sight : 20) > 0
 const hasSightWalls = (facts: SceneLightingFacts): boolean => facts.walls.some((w) => isSightWall(w.doc))
 type SceneRow = { walls?: unknown; flags?: unknown }
-const mineOf = (s: SceneRow): { fog?: unknown; ownWalls?: unknown } => ((s.flags as Record<string, { fog?: unknown; ownWalls?: unknown } | undefined> | undefined)?.[MAP_FLAG] ?? {})
-/** 没人改过时，这张图这一层的迷雾开不开：导入时就带着挡视线的墙的（VTT 图）开；自己在图片上画的墙不算。level 空 = 随便哪一层。 */
+const mineOf = (s: SceneRow): { fog?: unknown } => ((s.flags as Record<string, { fog?: unknown } | undefined> | undefined)?.[MAP_FLAG] ?? {})
+/** 没人改过时，这张图这一层的迷雾开不开：有挡视线的墙就开。墙从哪来不问：导入的和自己画的是同一种数据。level 空 = 随便哪一层。 */
 export function fogDefaultOf(scene: SceneRow | null | undefined, level: string | null): boolean {
-  if (!scene || mineOf(scene).ownWalls === true) return false
-  return ((scene.walls ?? []) as Array<Record<string, unknown>>).some((w) => isSightWall(w) && (!level || !Array.isArray(w.levels) || !w.levels.length || w.levels.includes(level)))
+  return ((scene?.walls ?? []) as Array<Record<string, unknown>>).some((w) => isSightWall(w) && (!level || !Array.isArray(w.levels) || !w.levels.length || w.levels.includes(level)))
 }
 /** 迷雾开没开：画面、名单、搜索、楼梯名、浮层都只问这一个。 */
 export function fogOn(scene: SceneRow | null | undefined, level: string | null): boolean {

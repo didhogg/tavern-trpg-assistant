@@ -2322,8 +2322,6 @@ export const useMapStore = defineStore('map', () => {
     return r
   }
 
-  /** 原来一面墙都没有、第一次自己画：记一笔。这种图不因为画了墙就自己打开迷雾（只有导入时带墙的 VTT 图默认开）。 */
-  const ownWalls = (sc: Record<string, unknown>): Record<string, unknown> => (Array.isArray(sc.walls) && sc.walls.length ? sc : withSceneFlag(sc, 'ownWalls', true) as unknown as Record<string, unknown>)
   /** 开着迷雾、现在看不见的门改了开关：记下最后看见时的样子（限知照它画，再看见才更新）。 */
   function doorKept(sc: Record<string, unknown>, w: Record<string, unknown>): Record<string, unknown> {
     const was = ((sc.walls ?? []) as Array<Record<string, unknown>>).find((x) => x._id === w._id)
@@ -2345,7 +2343,7 @@ export const useMapStore = defineStore('map', () => {
     const id = docId()
     // 多层楼的图：画的墙只属于当前这层（官方 Wall.levels；单层图照旧不写 = 每层都有）
     const onLevel = levels.value.length > 1 && level.value ? { levels: [level.value._id] } : {}
-    await edit(s._id, (sc) => withEmbedded(ownWalls(sc), 'walls', id, { _id: id, c: c.map((n) => Math.round(n)), door, ds, ...onLevel }))
+    await edit(s._id, (sc) => withEmbedded(sc, 'walls', id, { _id: id, c: c.map((n) => Math.round(n)), door, ds, ...onLevel }))
     remember({ type: 'wall', scene: s._id, id }, null, embeddedOf(sceneOrThrow(s._id), 'walls', id))
     return id
   }
@@ -2367,7 +2365,7 @@ export const useMapStore = defineStore('map', () => {
     const f = at.canvas ? sceneRectOf(flatten(s) as never) : { x: 0, y: 0 }
     const put = [...change.update, ...change.create].map((w) => ({ ...w, c: [w.c[0]! + f.x, w.c[1]! + f.y, w.c[2]! + f.x, w.c[3]! + f.y] })), ids = [...change.remove, ...put.map((w) => w._id)]
     if (!ids.length) return
-    await commitScene(s._id, (sc) => put.reduce((acc, w) => withEmbedded(acc, 'walls', w._id, doorKept(sc, w)), change.remove.reduce((acc, id) => withEmbedded(acc, 'walls', id, null), ownWalls(flatten(sc)))), ids.map((id) => ({ field: 'walls' as const, type: 'wall' as const, id })))
+    await commitScene(s._id, (sc) => put.reduce((acc, w) => withEmbedded(acc, 'walls', w._id, doorKept(sc, w)), change.remove.reduce((acc, id) => withEmbedded(acc, 'walls', id, null), flatten(sc))), ids.map((id) => ({ field: 'walls' as const, type: 'wall' as const, id })))
   }
   /** 灯和区域的成批写入（6C-1 §4）：一次一步撤销。canvas = 给的坐标按画布算（新放的东西），这里换成存档坐标。 */
   async function applySceneBatch(field: 'lights' | 'regions', change: { put: ReadonlyArray<Record<string, unknown> & { _id: string }>; remove: readonly string[] }, at: { canvas?: boolean } = {}): Promise<void> {
