@@ -129,6 +129,11 @@ textarea.ps-auto-box { resize: none; overflow: hidden; min-height: 72px; }
 .ps-casting-limit > small { color: var(--text2); font-size: var(--fs-xs); }
 .ps-limit-num { display: inline-flex; align-items: baseline; gap: 2px; font-variant-numeric: tabular-nums; }
 .ps-limit-num b { font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+/* 没学满的那个数字是按钮：只悬停 / 键盘停时有浅底，不画下划线 */
+.ps-limit-add { border: 0; background: none; padding: 0 3px; margin: 0; border-radius: var(--r-sm); color: inherit; font: inherit; font-size: var(--fs-lg); font-weight: var(--fw-semibold); cursor: pointer; }
+.ps-limit-add:hover, .ps-limit-add:focus-visible { background: var(--bg-hover, var(--bg-side)); }
+.ps-limit-add:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 1px; }
+@media (pointer: coarse) { .ps-limit-add { min-width: var(--hit-touch); min-height: var(--hit-touch); } }
 /* 上限平时就是普通数字，紧跟在斜杠后面；停上去、点进去才出框 */
 .ps-limit-num > [aria-hidden] { margin-left: 4px; }
 .ps-limit-max .ps-num-in { width: calc(var(--chars, 1) * 1ch + 10px); min-height: 26px; padding: 0 4px; border: var(--border) solid transparent; background: none; text-align: left; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }

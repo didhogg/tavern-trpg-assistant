@@ -73,7 +73,7 @@ async function allSpells(B: any): Promise<any[]> {
     const got = await B.Vetools.pGetAllSpells({ isIncludeLoadedBrew: true, isIncludeLoadedPrerelease: true, isApplyBlocklist: true })
     allSpellsCache = got?.spell ?? []
   }
-  return allSpellsCache
+  return allSpellsCache ?? []
 }
 async function rawSubclassOf(sub: any): Promise<any> {
   const f = sub?.flags?.plutonium

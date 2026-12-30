@@ -15,6 +15,7 @@ import SpellSlotPips from './SpellSlotPips.vue'
 import NumIn from './table/NumIn.vue'
 import { useSpellSetup } from './use-spell-setup'
 import { spellLimitEdits } from './spell-slot-actions'
+import { spellRemaining } from './spell-pick-filter'
 import type { SpellSetupSlot } from '../../stores/person-reads'
 import type { SpellLimit } from '../../rules/kernel/frame/spell-limits'
 import type { ShellEffect, SpellSlot } from '../../rules/kernel/frame/shell-rows'
@@ -59,6 +60,13 @@ async function setLimit(c: { label: string }, l: LimitView, next: number): Promi
 async function resetLimit(c: { label: string }, l: LimitView): Promise<void> {
   if (ro.value || l.manual === null) return
   await person.edit(`${c.label}${l.label}用回默认`, [{ kind: 'item', itemId: l.itemId, path: `flags.tavern-trpg.spellLimits.${l.key}`, value: null }])
+}
+/** 施法卡标题官方法是「职业 施法」；加法术窗口标题 / 归属只写职业名。 */
+const casterName = (label: string): string => label.replace(/\s*施法$/, '')
+/** 戏法 / 已学没学满：点左边数字去加这个职业的法术（学满或超了、只读时只是普通数字）。 */
+function addLimitSpell(c: { label: string }, l: LimitView): void {
+  if (ro.value || l.count >= l.max) return
+  openPick('spells', undefined, undefined, undefined, undefined, undefined, undefined, false, { itemId: l.itemId, kind: l.key, label: casterName(c.label), remaining: spellRemaining(l.count, l.max) })
 }
 /** 点「已准备 x / y」：打开「准备法术」悬浮窗（准备 / 设置两个页签）。 */
 const editPrepared = (c: { label: string; owner: string | null }): void => { if (c.owner) openPrepare(c.owner, c.label) }
@@ -132,7 +140,7 @@ function onUseRow(row: DocRow, activityId?: string): void {
             <div v-for="l in c.limits" :key="l.key" class="ps-casting-limit" :data-over="l.over || undefined" :data-kind="l.key" :data-testid="`ps-limit-${l.key}`">
               <small>{{ l.label }}</small>
               <span class="ps-limit-num">
-                <b data-testid="ps-limit-count" title="现在有几个，加减法术自己变">{{ l.count }}</b><span aria-hidden="true"> / </span>
+                <button v-if="!ro && l.count < l.max" class="ps-limit-count ps-limit-add" type="button" data-testid="ps-limit-count" :aria-label="`还能学 ${spellRemaining(l.count, l.max)} 个，去加法术`" :title="`还能学 ${spellRemaining(l.count, l.max)} 个，去加法术`" @click="addLimitSpell(c, l)">{{ l.count }}</button><b v-else data-testid="ps-limit-count" title="现在有几个，加减法术自己变">{{ l.count }}</b><span aria-hidden="true"> / </span>
                 <span class="ps-limit-max" :style="{ '--chars': String(l.max).length }" title="上限，点了能改"><NumIn :value="l.max" strict resettable :label="`${c.label}${l.label}上限`" :disabled="ro" @set="(v: number) => setLimit(c, l, v)" @reset="resetLimit(c, l)" /></span>
               </span>
               <em v-if="l.over" class="ps-limit-over" data-testid="ps-limit-over">超 {{ l.over }} 个</em>
