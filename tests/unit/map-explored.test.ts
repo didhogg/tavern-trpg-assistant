@@ -204,6 +204,13 @@ describe('不剧透', () => {
     expect([knownShape({ type: 'area', polygons: [[ring]] }, at), knownShape({ type: 'area', polygons: [[ring, hole]] }, at)]).toEqual([true, false])
     expect([knownGeometry({ type: 'LineString', coordinates: [[0, 0], [1000, 1000]] }, at), knownGeometry({ type: 'Point', coordinates: [1, 1] }, at)]).toEqual([true, false])
   })
+  it('要现读的探索图：读好了再判断', async () => {
+    const t = await table()
+    t.b.map.setSight('limited'); await t.settle()
+    t.b.campaign.contextVersion++ // 内存里那份作废，得从文件读
+    await t.explored.prepare([A])
+    expect(t.explored.gate(A, 'defaultLevel0000')!(200, 400)).toBe(true)
+  })
   it('限知下画布和名单里只有探到过的墙；全知照旧', async () => {
     const t = await table()
     const walls = (): string[] => t.b.map.sceneObjects.items.filter((i) => i.collection === 'walls').map((i) => i.id)

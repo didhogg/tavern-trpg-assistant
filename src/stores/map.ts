@@ -1841,7 +1841,7 @@ export const useMapStore = defineStore('map', () => {
     return { ...seen, lighting: { ...seen.lighting, lights: [...seen.lighting.lights, ...carried.map((p) => ({ id: `party:${p.who}`, x: p.point!.x, y: p.point!.y, doc: { config: p.vision!.light!, walls: true, elevation: 5 } }))] } }
   }
   /** 限知下的“探到过没有”（map-explored 登记；每次记忆或视野变就换一个新对象，让下面这些重算）。 */
-  const fogGate = shallowRef<{ at(scene: string, level: string | null): ((x: number, y: number) => boolean) | null } | null>(null)
+  const fogGate = shallowRef<{ at(scene: string, level: string | null): ((x: number, y: number) => boolean) | null; prepare(scenes: readonly string[]): Promise<void> } | null>(null)
   const gateHere = (): ((x: number, y: number) => boolean) | null => (current.value ? fogGate.value?.at(current.value._id, level.value?._id ?? null) ?? null : null)
   /** 限知下这一点（本图本层）探到过没有；全知 = 都认得。 */
   const knownAt = (p: { x: number; y: number }): boolean => { const at = gateHere(); return !at || at(p.x, p.y) }
@@ -1929,11 +1929,10 @@ export const useMapStore = defineStore('map', () => {
   }
   /** 限知下这个要素探到过没有（要素坐标是图层自己的，先换到画布上）。 */
   function knownFeature(layer: MapLayer, geometry: { type: string; coordinates?: unknown } | null): boolean {
-    const at = fogGate.value?.at(layer.scene, null)
-    if (!at) return true
     const here = current.value?._id === layer.scene, s = byId.value.get(layer.scene)
     const toPx = toScenePx(here ? base.value : baseOf((s ? levelsOf(s)[0] : null) ?? null), layer)
-    return !!toPx && knownGeometry(geometry, (x, y) => at(...toPx(x, y)))
+    // 搜索结果不分楼层：哪一层探到过都算
+    return (s ? levelsOf(s) : []).some((l) => { const at = fogGate.value?.at(layer.scene, l._id); return !at || (!!toPx && knownGeometry(geometry, (x, y) => at(...toPx(x, y)))) })
   }
   /** 顶栏搜索里的场景物件：整张图过一遍，挑有叙事意义的。 */
   function searchObjects(text: string, scenesWanted: ReadonlyArray<{ _id: string }>): FeatureHit[] {
@@ -2870,7 +2869,8 @@ export const useMapStore = defineStore('map', () => {
   function searchFeatures(text: string, opts: { scene?: string | null; atlas?: string | null; limit?: number } = {}) {
     const only = opts.atlas ? scenes.value.filter((s) => atlasOf(s) === opts.atlas).map((s) => s._id) : null
     const wanted = opts.scene ? scenes.value.filter((s) => s._id === opts.scene) : only ? scenes.value.filter((s) => only.includes(s._id)) : scenes.value
-    return src.searchFeatures(text, { scene: opts.scene ?? null, scenes: only, limit: opts.limit, keep: knownFeature }).then((hits) => onePerArea([...hits.filter((h) => !isLegacy({ id: h.layer })), ...searchObjects(text, wanted)], (h) => h.scene).slice(0, opts.limit ?? Number.POSITIVE_INFINITY))
+    const ready = fogGate.value?.prepare(wanted.map((s) => s._id)) ?? Promise.resolve()
+    return ready.then(() => src.searchFeatures(text, { scene: opts.scene ?? null, scenes: only, limit: opts.limit, keep: knownFeature })).then((hits) => onePerArea([...hits.filter((h) => !isLegacy({ id: h.layer })), ...searchObjects(text, wanted)], (h) => h.scene).slice(0, opts.limit ?? Number.POSITIVE_INFINITY))
   }
 
   const tileOrigin = useMapTileOrigin({ sources, loaded: () => src.loadedSources.value, svc: () => app.svc().mapContent })

@@ -159,7 +159,17 @@ export const useMapExploredStore = defineStore('map-explored', () => {
   }
   /** 这张图这一层去过没有（楼梯按钮写不写目的地名字用）。 */
   const exploredLevel = (sceneId: string, level: string | null): boolean => !fogOn(sceneId) || ((sceneOf(sceneId)?.levels ?? []) as Array<{ _id: string }>).some((l) => (!level || l._id === level) && !!storedRef(sceneId, l._id))
-  watch([tick, () => sight.view, () => map.local?.sight, () => current.value?.loaded], () => { map.fogGate = map.local?.sight === 'limited' ? { at: gate } : null }, { immediate: true })
+  /** 搜别的图之前：把要用到的探索图先读好，不然读到一半会当成没去过。 */
+  async function prepare(sceneIds: readonly string[]): Promise<void> {
+    const waits: Promise<void>[] = []
+    for (const id of sceneIds) {
+      if (!fogOn(id)) continue
+      const size = sight.boundsOf(id)
+      for (const l of (sceneOf(id)?.levels ?? []) as Array<{ _id: string }>) if (size && storedRef(id, l._id)) waits.push(entryOf(id, l._id, size).ready)
+    }
+    await Promise.all(waits)
+  }
+  watch([tick, () => sight.view, () => map.local?.sight, () => current.value?.loaded], () => { map.fogGate = map.local?.sight === 'limited' ? { at: gate, prepare } : null }, { immediate: true })
 
   // 切到限知（或记忆刚读好）时，选中的东西不该看到就立刻清掉（棋子那一类 map-sight 已经管了）
   watch([() => map.local?.sight, () => current.value?.loaded], () => {
@@ -230,5 +240,5 @@ export const useMapExploredStore = defineStore('map-explored', () => {
   }
   map.onExploredStep(undoStep)
 
-  return { gate, exploredLevel, editing, current, tick, entryOf, record, stroke, reset, flush, setCodec }
+  return { gate, prepare, exploredLevel, editing, current, tick, entryOf, record, stroke, reset, flush, setCodec }
 })
