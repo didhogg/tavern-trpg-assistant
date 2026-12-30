@@ -4,7 +4,7 @@
 //  小操作：小窗执行 → 立刻写存档（可撤销）          大操作：小窗执行 → 预览 → [确认] 写存档 / [取消] 按存档退回
 //  撤销：存档退一步 → 小窗里受影响的人按存档退回     回到自动：小窗里把字段改回基准值 → 写存档时差别自然消失
 import type { KernelActorCompact, KernelSaveService } from '../../core/saves/kernel'
-import { isObject } from '../../core/saves/state'
+import { isObject, itemForStateKey, type KernelActorStateLike } from '../../core/saves/state'
 import { actorIdOf } from '../../core/saves/split'
 import type { EntryRef } from '../../library/scopes'
 import type { KernelActor, KernelChange } from '../../schemas/kernel'
@@ -18,6 +18,8 @@ import { executed, type KernelSession } from './host'
 import { stopwatch } from '../../core/stopwatch'
 import { classRefsOf, readAiSheet, readAttributePanel, readFields, readLevelPreview, readRemovePreview, readShown, readSheet, type AiSheetPlan } from './people-sheet'
 import { readRestOptions } from './people-rest'
+import { grantItemOf, type OffRow } from './frame/off'
+import { actorData } from './rebuild'
 import type { RestKind } from './rest'
 import { baseName, nextNames } from './people-names'
 export { nextNames } from './people-names'
@@ -51,6 +53,31 @@ export { ROSTER_CATEGORIES } from './people-roster'
 const get = (obj: unknown, path: string): unknown => path.split('.').reduce<unknown>((v, k) => isObject(v) ? (v as Record<string, unknown>)[k] : undefined, obj)
 const itemsById = (data: Record<string, unknown> | null): Map<string, Record<string, unknown>> =>
   new Map(((data?.items ?? []) as Array<Record<string, unknown>>).map((i) => [String(i._id), i]))
+
+/** 新取下职业学来的法术：先把它现在的完整数据并进底本（同编号换整件、没有就补上），并清掉相对视图的旧差别。 */
+function mergeGrantBase(saved: Saved, off: OffRow[], current: Record<string, unknown>): Saved {
+  const oldOff = saved.off ?? []
+  const added = new Set(off.map(grantItemOf).filter((id): id is string => id !== null && !oldOff.some((o) => grantItemOf(o) === id)))
+  const source = saved.base ?? saved.doc
+  if (!added.size || !source) return saved
+  const currentItems = Array.isArray(current.items) ? current.items as Array<Record<string, unknown>> : []
+  const base = structuredClone(source) as Record<string, unknown>
+  const items = Array.isArray(base.items) ? base.items as Array<Record<string, unknown>> : []
+  const state = structuredClone((saved.state ?? { actor: {}, items: {}, effects: {}, itemAdded: [], itemRemoved: [], effectAdded: [], effectRemoved: [] }) as KernelActorStateLike)
+  for (const id of added) {
+    const item = currentItems.find((row) => String(row._id) === id)
+    if (!item) continue
+    const copy = structuredClone(item)
+    const at = items.findIndex((row) => String(row._id) === id)
+    if (at >= 0) items[at] = copy; else items.push(copy)
+    for (const key of Object.keys(state.items ?? {})) {
+      if (itemForStateKey([item], key)) delete state.items[key]
+    }
+    state.itemAdded = (state.itemAdded ?? []).filter((row) => String(row?._id) !== id)
+  }
+  base.items = items
+  return { ...saved, base, state }
+}
 
 export class KernelPeople {
   private readonly glossaries = new WeakMap<KernelSession, Promise<Glossary>>()
@@ -364,7 +391,15 @@ export class KernelPeople {
     const rev = await this.rev(ownerKey)
     lap('read')
     const back = async () => { await this.deps.runtime.restore(ownerKey, actorId, await this.saved(ownerKey, actorId)) }
-    const tried = await this.deps.runtime.restore(ownerKey, actorId, { ...saved, off })
+    let prepared: Saved = saved
+    const oldOff = saved.off ?? []
+    const newGrantIds = new Set(off.map(grantItemOf).filter((id): id is string => id !== null && !oldOff.some((o) => grantItemOf(o) === id)))
+    if (newGrantIds.size) {
+      const { session } = await this.deps.runtime.session(ownerKey)
+      const current = await actorData(session, actorId)
+      if (current) prepared = mergeGrantBase(saved, off, current)
+    }
+    const tried = await this.deps.runtime.restore(ownerKey, actorId, { ...prepared, off })
     lap('prepare')
     if (tried?.status !== 'complete') {
       await back()
