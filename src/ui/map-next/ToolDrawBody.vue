@@ -73,6 +73,15 @@ const pct = computed(() => Math.round((tt.alphaPreview?.alpha ?? tileSel.value?.
 const onAlpha = (e: Event): void => { const t = tileSel.value; if (t) tt.alphaPreview = { id: t.id, alpha: Number((e.target as HTMLInputElement).value) / 100 } }
 async function commitAlpha(e: Event): Promise<void> { const id = tt.alphaPreview?.id ?? tileSel.value?.id; if (id) await tt.setAlpha(id, Number((e.target as HTMLInputElement).value) / 100); tt.alphaPreview = null }
 const BANDS = [{ id: 'lower', label: '下层', hint: '画在前景下面' }, { id: 'upper', label: '上层', hint: '盖在前景上面' }] as const
+const OCCS = [{ id: 'none', label: '不淡出' }, { id: 'fade', label: '进屋整块淡出' }, { id: 'radial', label: '棋子周围透开' }] as const
+const occ = computed(() => (tileSel.value ? tt.occlusionOf(tileSel.value) : null))
+const occPct = computed(() => Math.round((occ.value?.alpha ?? 0) * 100))
+function setOccMode(m: 'none' | 'fade' | 'radial'): void { if (tileSel.value) void tt.setOcclusion(tileSel.value.id, m) }
+function setOccAlpha(e: Event): void {
+  const t = tileSel.value, cur = occ.value
+  if (!t || !cur || (cur.mode !== 'fade' && cur.mode !== 'radial')) return
+  void tt.setOcclusion(t.id, cur.mode, Number((e.target as HTMLInputElement).value) / 100)
+}
 const STACKS = [{ op: 'top', label: '置顶' }, { op: 'up', label: '上移' }, { op: 'down', label: '下移' }, { op: 'bottom', label: '置底' }] as const
 const iconActions = useIconActions()
 /** 点「图标」：以前选过图就直接换回；没选过 = 打开选图标页，取消则外观仍是圆点。 */
@@ -185,7 +194,18 @@ const effective = <K extends keyof FeatureStyle>(k: K, d: NonNullable<FeatureSty
     </div>
     <div class="mn-bench__row" data-testid="map-bench-tile-bandrow">
       <b>层</b>
-      <span class="mn-seg" role="group" aria-label="上层下层" data-testid="map-bench-tile-band"><button v-for="o in BANDS" :key="o.id" class="mn-seg__b" :class="{ 'is-on': tt.band === o.id }" type="button" :aria-pressed="tt.band === o.id" :disabled="tt.fgElev === null" :title="tt.fgElev === null ? '这张图没有写前景高度，分不出上层和下层' : o.hint" :data-testid="`map-bench-tile-${o.id}`" @click="tt.setBand(o.id)">{{ o.label }}</button></span>
+      <span class="mn-seg" role="group" aria-label="上层下层" data-testid="map-bench-tile-band"><button v-for="o in BANDS" :key="o.id" class="mn-seg__b" :class="{ 'is-on': tt.band === o.id }" type="button" :aria-pressed="tt.band === o.id" :disabled="tt.fgElev === null" :title="tt.fgElev === null ? '在地图设置里填本层顶高后，即可把图块设为上层屋顶' : o.hint" :data-testid="`map-bench-tile-${o.id}`" @click="tt.setBand(o.id)">{{ o.label }}</button></span>
+      <span v-if="tt.fgElev === null" class="mn-bench__hint" data-testid="map-bench-tile-band-hint">在地图设置里填本层顶高后，即可把图块设为上层屋顶</span>
+    </div>
+    <div v-if="tt.band === 'upper' && occ" class="mn-bench__row" data-testid="map-bench-tile-roofrow">
+      <b>屋顶</b>
+      <span class="mn-seg" role="group" aria-label="屋顶淡出" data-testid="map-bench-tile-occ"><button v-for="o in OCCS" :key="o.id" class="mn-seg__b" :class="{ 'is-on': occ.mode === o.id }" type="button" :aria-pressed="occ.mode === o.id" :data-testid="`map-bench-tile-occ-${o.id}`" @click="setOccMode(o.id)">{{ o.label }}</button></span>
+      <template v-if="occ.mode === 'fade' || occ.mode === 'radial'">
+        <span>淡出至</span>
+        <input class="mn-bench__range" type="range" min="0" max="80" step="1" :value="occPct" aria-label="淡出透明度" data-testid="map-bench-tile-occ-alpha" @change="setOccAlpha">
+        <span class="mn-bench__pct" data-testid="map-bench-tile-occ-text">{{ occPct }}%</span>
+      </template>
+      <span v-else-if="occ.mode === 'other'" class="mn-bench__hint" data-testid="map-bench-tile-occ-other">原件淡出模式：{{ occ.rawModes.join('/') }}（未改动）</span>
     </div>
     <div class="mn-bench__row" data-testid="map-bench-tile-adjust2">
       <label class="mn-bench__chk"><input v-model="tt.pen.lock" type="checkbox" data-testid="map-bench-tile-lock"> 锁定比例</label>

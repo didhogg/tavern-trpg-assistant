@@ -169,6 +169,24 @@ export const useTileTools = defineStore('map-tile-tools', () => {
     if (!t || fg === null || band.value === b) return false
     try { await map.editTiles([{ id: t.id, patch: { elevation: bandElevation(b, fg) } }]); return true } catch (e) { toast.push('error', `没改成：${ok(e)}`); return false }
   }
+  /** 屋顶淡出（官方 tile.occlusion）：none=[], fade=[1], radial=[4]；其他官方模式（2/8）用户没动就原样留着。 */
+  function occlusionOf(t: SceneTile): { mode: 'none' | 'fade' | 'radial' | 'other'; alpha: number; rawModes: number[] } {
+    const raw = rawOf(t.id), occ = (raw && typeof raw.occlusion === 'object' && raw.occlusion ? raw.occlusion : null) as { modes?: unknown; alpha?: unknown } | null
+    const rawModes = Array.isArray(occ?.modes) ? occ!.modes.filter((m): m is number => typeof m === 'number') : t.occlusion?.modes ?? []
+    const alpha = typeof occ?.alpha === 'number' && Number.isFinite(occ.alpha) ? Math.min(1, Math.max(0, occ.alpha)) : (t.occlusion?.alpha ?? 0)
+    if (!rawModes.length) return { mode: 'none', alpha, rawModes }
+    if (rawModes.length === 1 && rawModes[0] === 1) return { mode: 'fade', alpha, rawModes }
+    if (rawModes.length === 1 && rawModes[0] === 4) return { mode: 'radial', alpha, rawModes }
+    return { mode: 'other', alpha, rawModes }
+  }
+  async function setOcclusion(id: string, mode: 'none' | 'fade' | 'radial', alpha?: number): Promise<boolean> {
+    const t = tileBy(id)
+    if (!t) return false
+    const cur = occlusionOf(t)
+    const nextAlpha = mode === 'none' ? 0 : Math.min(0.8, Math.max(0, Math.round((alpha ?? cur.alpha) * 100) / 100))
+    const nextModes = mode === 'none' ? [] : mode === 'fade' ? [1] : [4]
+    try { await map.editTiles([{ id: t.id, patch: { occlusion: { modes: nextModes, alpha: nextAlpha } } }]); return true } catch (e) { toast.push('error', `没改成：${ok(e)}`); return false }
+  }
   const canStack = (op: StackOp): boolean => { const t = sel(); return !!t && restack(stackRows.value, t.id, op).length > 0 }
   async function stack(op: StackOp): Promise<boolean> {
     const t = sel()
@@ -223,5 +241,5 @@ export const useTileTools = defineStore('map-tile-tools', () => {
   /** 退出工具 / 换成别的模式时放掉没放下的预摆（画笔本身保留）。 */
   const clearPlaced = (): void => { justPlaced.value = null }
 
-  return { pen, live, alphaPreview, labelOf, penSize, penReady, placing, adjusting, selTile, cell, rect, justPlaced, setTexture, applyPicked, measure, place, commitGeom, setRot, setSizeOf, setCentre, nudge, setAlpha, stack, canStack, band, fgElev, setBand, copy, remove, reuse, clearPlaced, onKey }
+  return { pen, live, alphaPreview, labelOf, penSize, penReady, placing, adjusting, selTile, cell, rect, justPlaced, setTexture, applyPicked, measure, place, commitGeom, setRot, setSizeOf, setCentre, nudge, setAlpha, stack, canStack, band, fgElev, setBand, occlusionOf, setOcclusion, copy, remove, reuse, clearPlaced, onKey }
 })

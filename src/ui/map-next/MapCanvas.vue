@@ -357,6 +357,7 @@ watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => 
 watch(() => (map.selected?.kind === 'tile' ? map.selected.id : null), (id) => tiles?.select(id))
 watch([() => map.selected?.kind === 'pin' ? map.selected.id : null, () => map.readOnly, () => map.local?.sight, () => (props.scene as { notes?: unknown }).notes, () => map.visibleNotes, () => picks.on.value], syncPins)
 watch([() => (props.scene as { tiles?: unknown }).tiles, () => map.local?.sight], () => { if (viewSet) syncTiles() })
+watch(() => (props.scene as { levels?: unknown }).levels, () => { if (viewSet) syncUnder() })
 // 历史前进后退恢复镜头；搜索选中、居中队伍、看某个对象
 watch(() => nav.cameraRequest?.n, () => { const r = nav.cameraRequest; if (stage && r && Number.isFinite(r.zoom)) { touched = true; stage.moveTo({ center: r, zoom: r.zoom }, false) } })
 watch(() => nav.retryN, () => { if (phase.value === 'net-failed') void load() })
