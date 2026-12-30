@@ -7,7 +7,12 @@ import { paintLayer, Z, type Screen, type Stage } from './stage'
 /** 走过的记忆：画布（白色、透明度 = 探过）和改了几版。 */
 export interface Memory2D { canvas: HTMLCanvasElement; version: number }
 /** memory：undefined = 还没读好（全黑）；null = 这张图没有记忆这回事。 */
-export interface SightLayer { set(view: View | null, memory?: Memory2D | null): void; destroy(): void }
+export interface SightLayer {
+  set(view: View | null, memory?: Memory2D | null): void
+  /** 全知下拿着 [迷雾] 工具：没探过的地方盖一层半透明，看得见自己在改哪里；null = 不盖。 */
+  veil(bounds: { width: number; height: number } | null, memory: Memory2D | null): void
+  destroy(): void
+}
 /** 探过但现在看不见：还露出地形的几成（和引擎画的暗度差不多）。 */
 const REMEMBERED = 0.4
 /** 环境光到这个数就不用灯也看得见（和 lightLevels 的默认门槛一致）。 */
@@ -18,8 +23,16 @@ export function sightLayer(stage: Stage): SightLayer {
   let view: View | null = null, memory: Memory2D | null | undefined = null, version = -1
   const lit = document.createElement('canvas'), seen = document.createElement('canvas')
   const size = (c: HTMLCanvasElement, w: number, h: number): CanvasRenderingContext2D => { if (c.width !== w || c.height !== h) { c.width = w; c.height = h } const g = c.getContext('2d')!; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h); return g }
+  let veiled: { bounds: { width: number; height: number }; memory: Memory2D; version: number } | null = null
   function paint(ctx: CanvasRenderingContext2D, s: Screen): void {
-    if (!view) return
+    if (!view) {
+      if (!veiled) return
+      const { bounds: b, memory: m } = veiled
+      ctx.fillStyle = 'rgba(0, 0, 0, .5)'; ctx.fillRect(s.ox, s.oy, b.width * s.k, b.height * s.k)
+      ctx.globalCompositeOperation = 'destination-out'
+      ctx.drawImage(m.canvas, s.ox, s.oy, b.width * s.k, b.height * s.k)
+      return
+    }
     const dpr = window.devicePixelRatio || 1, w = Math.max(1, Math.round(s.w * dpr)), h = Math.max(1, Math.round(s.h * dpr))
     const world = (g: CanvasRenderingContext2D): void => g.setTransform(dpr * s.k, 0, 0, dpr * s.k, dpr * s.ox, dpr * s.oy)
     const path = (g: CanvasRenderingContext2D, ring: Ring): void => { g.beginPath(); ring.forEach((p, i) => { if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y) }); g.closePath() }
@@ -61,6 +74,11 @@ export function sightLayer(stage: Stage): SightLayer {
       const v = mem?.version ?? -1
       if (next === view && mem?.canvas === memory?.canvas && v === version && (mem === undefined) === (memory === undefined)) return
       view = next; memory = mem; version = v; layer.changed()
+    },
+    veil(bounds, mem) {
+      const next = bounds && mem ? { bounds, memory: mem, version: mem.version } : null
+      if (next?.version === veiled?.version && next?.memory.canvas === veiled?.memory.canvas) return
+      veiled = next; layer.changed()
     },
     destroy() { stage.map.removeLayer(layer) },
   }

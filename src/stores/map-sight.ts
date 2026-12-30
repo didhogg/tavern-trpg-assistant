@@ -29,7 +29,7 @@ export const useMapSightStore = defineStore('map-sight', () => {
   const explore = computed(() => systemExplore(campaign.workspace ? app.svc().rules.get(campaign.workspace.ruleId)?.family ?? null : null))
   const definitions = computed(() => explore.value?.senses ?? GENERIC_SENSES)
   const facts = computed(() => map.seenObjects.lighting)
-  const scene = computed(() => map.current as unknown as (Record<string, unknown> & { _id: string; tokens?: TokenDoc[]; flags?: Record<string, { fog?: boolean }> }) | null)
+  const scene = computed(() => map.current as unknown as (Record<string, unknown> & { _id: string; tokens?: TokenDoc[]; flags?: Record<string, { fog?: boolean; reach?: number | 'any' }> }) | null)
   /** 限知、且这张图开着迷雾：只有这时候遮。 */
   const on = computed(() => map.local?.sight === 'limited' && !!facts.value && (scene.value?.flags?.[MAP_FLAG]?.fog ?? fogByDefault(facts.value)))
   /** “仅看此人”：只换画面。 */
@@ -133,7 +133,8 @@ export const useMapSightStore = defineStore('map-sight', () => {
   /** 画面照着看的：仅看此人时只剩那一个。 */
   const viewers = computed((): Viewer[] => { const only = focus.value ? everyone.value.filter((v) => v.id === focus.value) : []; return only.length ? only : everyone.value })
 
-  const reach = computed(() => (facts.value ? reachOf(facts.value, units.value, explore.value) : null))
+  const reachSet = computed(() => scene.value?.flags?.[MAP_FLAG]?.reach)
+  const reach = computed(() => (facts.value ? reachOf(facts.value, units.value, explore.value, reachSet.value) : null))
   const cache = new ViewCache()
   /** 现在的视野；null = 不遮。 */
   const view = shallowRef<View | null>(null)
@@ -186,5 +187,5 @@ export const useMapSightStore = defineStore('map-sight', () => {
   watch(() => map.pickedThing, (key) => { if (focus.value && key !== `tokens:${focus.value}`) focus.value = null })
 
   const ignoreLight = computed(() => !!reach.value?.ignoreLight)
-  return { viewFrom, cell: computed(() => facts.value?.cell ?? 100), walkers, partyView, bounds, boundsOf, on, view, focus, ignoreLight, explore, definitions, sensesOfToken, gives, isParty, units, reset }
+  return { anyone: computed(() => everyone.value.length > 0), facts, reach, reachSet, viewFrom, cell: computed(() => facts.value?.cell ?? 100), walkers, partyView, bounds, boundsOf, on, view, focus, ignoreLight, explore, definitions, sensesOfToken, gives, isParty, units, reset }
 })

@@ -50,7 +50,14 @@ const isSightWall = (d: Record<string, unknown>): boolean => (typeof d.sight ===
 export const fogByDefault = (facts: SceneLightingFacts): boolean => facts.walls.some((w) => isSightWall(w.doc))
 
 /** 这张图（当前层）能看多远。units = 场景的长度单位。 */
-export function reachOf(facts: SceneLightingFacts, units: unknown, explore: ExploreSpec | null | undefined): Reach {
+export function reachOf(facts: SceneLightingFacts, units: unknown, explore: ExploreSpec | null | undefined, set?: number | 'any'): Reach {
+  const usual = defaultReach(facts, units, explore)
+  if (set === undefined) return usual
+  if (set === 'any') return { px: Infinity, ignoreLight: usual.ignoreLight }
+  // 这张图自己定的距离：按场景单位写；没比例尺的图写的是图宽的百分比。看不看光照旧按图的尺度
+  return { px: String(units ?? '').trim() ? (set / facts.unit) * facts.cell : (facts.width * set) / 100, ignoreLight: usual.ignoreLight }
+}
+function defaultReach(facts: SceneLightingFacts, units: unknown, explore: ExploreSpec | null | undefined): Reach {
   const unit = String(units ?? '').trim().toLowerCase(), miles = /^(mi|miles?|英里)$/.test(unit), km = /^(km|kilometers?|kilometres?|公里|千米)$/.test(unit)
   const cellFeet = explore ? feetIn(explore.reach.farCellFt, unit) : null
   const big = miles || km || !unit || !explore || cellFeet === null || facts.unit >= cellFeet

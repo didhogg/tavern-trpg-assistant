@@ -35,6 +35,7 @@ import { toolsLayer } from './canvas/tools-layer'
 import { labelMode } from './label-mode'
 import type { LightLayer } from './canvas/light-layer'
 import { sightLayer, type SightLayer } from './canvas/sight-layer'
+import { armed } from './token/placing'
 import { useMapSightStore } from '../../stores/map-sight'
 import { paintMemory, useMapExploredStore } from '../../stores/map-explored'
 import type { Sight } from '../../core/map/vendor/atlas-lighting/app/vision/sight'
@@ -125,8 +126,17 @@ watch(seen, (on) => light?.run(on))
 function dropLight(): void { lightSeq++; light?.destroy(); light = null; lightLevel = null; lightSig = ''; lightFacts = null; lightSight = null }
 /** 限知的遮盖：显卡光影正画着同一份视野时收起来，别的时候（没建好、关了、画不出、不需要光）靠它。 */
 let fog: SightLayer | null = null, lightSight: Sight | null = null
+const tokensStore = useMapTokensStore()
+const placingTeam = computed(() => !!armed.value)
+/** 走现成的“点一下图放下”。 */
+function placeTeam(): void {
+  const team = tokensStore.teams.find((t) => t.who === map.focused.who) ?? tokensStore.teams[0]
+  if (team) armed.value = { label: team.name, size: 1, run: (at) => tokensStore.placeTeamAt(team.who, at) }
+}
 function cover(): void {
   const view = sight.view, entry = explored.current
+  // 全知下拿着迷雾工具：没探过的盖半透明
+  fog?.veil(!view && explored.editing ? sight.bounds : null, !view && explored.editing ? memoryNow() : null)
   if (!view) { fog?.set(null); return }
   if (entry && !entry.loaded) { fog?.set(view, undefined); return } // 记忆没读好：全黑
   fog?.set(lightSight && lightSight === view.sight ? null : view, memoryNow())
@@ -339,7 +349,7 @@ watch(() => map.sceneObjects, () => { if (viewSet) syncLight() }) // 点选不�
 watch(() => sight.walkers, (w) => tiles?.under(w))
 watch(() => sight.view, () => { if (viewSet) syncLight(); else cover() })
 // 记忆多记了一块、读好了、换了一层：重画（移动时视野和记忆接连变，下一帧合成一次）
-watch([() => explored.tick, () => explored.current], () => { if (viewSet) syncLight(); else cover() }, { flush: 'post' })
+watch([() => explored.tick, () => explored.current, () => explored.editing, () => explored.current?.loaded], () => { if (viewSet) syncLight(); else cover() }, { flush: 'post' })
 watch([() => lightPrefs.quality, () => lightPrefs.on, () => lightPrefs.baked], ([q], [was]) => { if (q !== was) lightState.lowered = null; if (viewSet) syncLight() })
 watch([() => envPreview.darkness, () => envPreview.color], () => { if (viewSet) syncLight() })
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())
@@ -376,6 +386,11 @@ onBeforeUnmount(() => {
     <div v-if="tip" class="mn-tip" :style="{ left: `${tip.x}px`, top: `${tip.y - 8}px` }">{{ tip.text }}</div>
     <div v-if="attribution" class="mn-canvas__attr" data-testid="map-canvas-attribution" :title="attribution">{{ attribution }}</div>
     <OverlapCard />
+    <!-- 限知、迷雾开着、没有人在看（6C-3 §7）：说清楚为什么只剩探过的地方 -->
+    <div v-if="sight.on && !sight.anyone && !placingTeam" class="mn-nobody" data-testid="map-nobody">
+      <span>队伍不在这张图上</span>
+      <button v-if="!map.readOnly" class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" data-testid="map-nobody-place" @click="placeTeam">放队伍</button>
+    </div>
     <MapWriteMenu />
     <div v-if="blurHint" class="mn-canvas__hint" role="status" data-testid="map-blur-hint">{{ blurHint }}</div>
     <div v-if="notice" class="mn-canvas__note" role="status" data-testid="map-canvas-note"><Icon name="info" :size="14" /><span>{{ notice }}</span><button type="button" aria-label="关闭这条说明" data-testid="map-canvas-note-close" @click="notice = ''"><Icon name="x" :size="12" /></button></div>
