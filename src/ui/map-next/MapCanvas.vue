@@ -35,7 +35,6 @@ import { toolsLayer } from './canvas/tools-layer'
 import { labelMode } from './label-mode'
 import type { LightLayer } from './canvas/light-layer'
 import { sightLayer, type SightLayer } from './canvas/sight-layer'
-import { armed } from './token/placing'
 import { useMapSightStore } from '../../stores/map-sight'
 import { paintMemory, useMapExploredStore } from '../../stores/map-explored'
 import type { Sight } from '../../core/map/vendor/atlas-lighting/app/vision/sight'
@@ -126,17 +125,10 @@ watch(seen, (on) => light?.run(on))
 function dropLight(): void { lightSeq++; light?.destroy(); light = null; lightLevel = null; lightSig = ''; lightFacts = null; lightSight = null }
 /** 限知的遮盖：显卡光影正画着同一份视野时收起来，别的时候（没建好、关了、画不出、不需要光）靠它。 */
 let fog: SightLayer | null = null, lightSight: Sight | null = null
-const tokensStore = useMapTokensStore()
-const placingTeam = computed(() => !!armed.value)
 // 限知下画第一面墙，迷雾跟着默认打开、画面一黑：说一声，给回去接着画的路
 watch([() => map.current?._id, () => map.level?._id, () => map.fogNow], ([scene, level, now], [scene0, level0, was]) => {
   if (now && !was && scene === scene0 && level === level0 && tools.active === 'draw' && map.local?.sight === 'limited') toast.push('info', '迷雾已打开', { actions: [{ label: '切到全知', run: () => { map.setSight('full') } }] })
 })
-/** 走现成的“点一下图放下”。 */
-function placeTeam(): void {
-  const team = tokensStore.teams.find((t) => t.who === map.focused.who) ?? tokensStore.teams[0]
-  if (team) armed.value = { label: team.name, size: 1, run: (at) => tokensStore.placeTeamAt(team.who, at) }
-}
 function cover(): void {
   const view = sight.view, entry = explored.current
   // 全知下拿着迷雾工具：没探过的盖半透明
@@ -393,11 +385,6 @@ onBeforeUnmount(() => {
     <div v-if="tip" class="mn-tip" :style="{ left: `${tip.x}px`, top: `${tip.y - 8}px` }">{{ tip.text }}</div>
     <div v-if="attribution" class="mn-canvas__attr" data-testid="map-canvas-attribution" :title="attribution">{{ attribution }}</div>
     <OverlapCard />
-    <!-- 限知、迷雾开着、没有人在看（6C-3 §7）：说清楚为什么只剩探过的地方 -->
-    <div v-if="sight.on && !sight.anyone && !placingTeam" class="mn-nobody" data-testid="map-nobody">
-      <span>队伍不在这张图上</span>
-      <button v-if="!map.readOnly" class="trpg-btn trpg-btn--small trpg-btn--primary" type="button" data-testid="map-nobody-place" @click="placeTeam">放队伍</button>
-    </div>
     <MapWriteMenu />
     <div v-if="blurHint" class="mn-canvas__hint" role="status" data-testid="map-blur-hint">{{ blurHint }}</div>
     <div v-if="notice" class="mn-canvas__note" role="status" data-testid="map-canvas-note"><Icon name="info" :size="14" /><span>{{ notice }}</span><button type="button" aria-label="关闭这条说明" data-testid="map-canvas-note-close" @click="notice = ''"><Icon name="x" :size="12" /></button></div>
