@@ -658,14 +658,14 @@ function Q(e, t, n) {
 	let r = Math.max(0, Math.trunc(Number.isFinite(e) ? e : 0));
 	return Math.max(0, Math.max(0, Math.trunc(Number.isFinite(n) ? n : 0)) - (r - Math.min(Math.max(0, Math.trunc(Number.isFinite(t) ? t : 0)), r)));
 }
-function $(e, t, n, r) {
+function Oe(e, t, n, r) {
 	let i = Math.max(0, Math.trunc(e)), a = Math.max(0, Math.trunc(r));
 	return {
 		override: a === i ? null : a,
 		value: Q(t, n, a)
 	};
 }
-function Oe(e, t, n, r) {
+function ke(e, t, n, r) {
 	let i = Math.max(0, Math.trunc(e));
 	return r ? i > 0 ? {
 		override: null,
@@ -681,14 +681,14 @@ function Oe(e, t, n, r) {
 		value: 0
 	};
 }
-function ke(e, t, n) {
+function Ae(e, t, n) {
 	return {
 		override: null,
 		value: Q(t, n, Math.max(0, Math.trunc(e)))
 	};
 }
-var Ae = (e, t) => Math.min(Math.max(0, Math.trunc(Number.isFinite(t) ? t : 0)), Math.max(0, Math.trunc(e)));
-function je(e, t, n, r) {
+var je = (e, t) => Math.min(Math.max(0, Math.trunc(Number.isFinite(t) ? t : 0)), Math.max(0, Math.trunc(e)));
+function Me(e, t, n, r) {
 	let i = new Set(t), a = new Set(r), o = (e) => String(e?.system?.sourceItem ?? ""), s = [...e ?? []].sort((e, t) => Number(!!o(e)) - Number(!!o(t))), c = 0, l = 0;
 	for (let e of s) {
 		if (e?.type !== "spell") continue;
@@ -707,14 +707,88 @@ function je(e, t, n, r) {
 		known: l
 	};
 }
-function Me(e, t) {
+function Ne(e) {
+	return e.split(/[;,]/).map((e) => e.trim()).filter(Boolean);
+}
+function Pe(e) {
+	let t = {};
+	for (let n of e.split("|").map((e) => e.trim()).filter(Boolean)) {
+		let e = n.indexOf("=");
+		if (e < 0) return null;
+		let r = n.slice(0, e).trim().toLowerCase(), i = Ne(n.slice(e + 1));
+		if (r === "level") {
+			let e = /* @__PURE__ */ new Set();
+			for (let t of i) {
+				if (t.startsWith("!")) return null;
+				let n = Number(t);
+				if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0 || n > 9) return null;
+				e.add(n);
+			}
+			e.size && (t.levels = e);
+		} else if (r === "source") {
+			let e = [], n = [];
+			for (let t of i) {
+				let r = t.startsWith("!"), i = (r ? t.slice(1) : t).trim().toLowerCase();
+				if (!i) return null;
+				(r ? n : e).push(i);
+			}
+			e.length && (t.sources = e), n.length && (t.notSources = n);
+		} else if (r === "class") {
+			let e = [], n = [];
+			for (let t of i) {
+				let r = t.startsWith("!"), i = (r ? t.slice(1) : t).trim().toLowerCase();
+				if (!i) return null;
+				(r ? n : e).push(i);
+			}
+			e.length && (t.classes = e), n.length && (t.notClasses = n);
+		} else return null;
+	}
+	return t;
+}
+function $(e, t) {
+	if (t.levels && !t.levels.has(Number(e.level))) return !1;
+	let n = String(e.source ?? "").toLowerCase();
+	if (t.sources && !t.sources.includes(n) || t.notSources && t.notSources.includes(n)) return !1;
+	if (t.classes || t.notClasses) {
+		let n = (e.classes ?? []).map((e) => String(e).toLowerCase());
+		if (!n.length || t.classes && !t.classes.some((e) => n.includes(e)) || t.notClasses && t.notClasses.some((e) => n.includes(e))) return !1;
+	}
+	return !0;
+}
+function Fe(e, t, n) {
+	let r = /* @__PURE__ */ new Set(), i = n.grants ?? [], a = (e) => !(!e?.sub || n.classIdentifier && e.cls && e.cls !== n.classIdentifier), o = /* @__PURE__ */ new Set(), s = /* @__PURE__ */ new Set();
+	for (let e of i) if (a(e)) for (let t of e.items ?? []) {
+		let r = String(t);
+		s.add(r), n.subclassIdentifier && e.sub && e.sub !== n.subclassIdentifier || o.add(r);
+	}
+	let c = /* @__PURE__ */ new Set(), l = n.fixed ?? /* @__PURE__ */ new Set(), u = [];
+	for (let t of e ?? []) {
+		if (!t || t.isExpanded) continue;
+		let e = t.requiredLevel ?? t.requiredCasterLevel;
+		if (e != null && Number(e) > n.level || t.type !== "choose") continue;
+		let r = Pe(String(t.filterExpression ?? ""));
+		r && u.push(r);
+	}
+	if (!u.length) return r;
+	let d = (t ?? []).filter((e) => e && e.key && !l.has(e.key)).map((e, t) => ({
+		c: e,
+		i: t,
+		rank: o.has(e.id) ? 0 : s.has(e.id) ? 1 : 2
+	})).sort((e, t) => e.rank - t.rank || e.i - t.i);
+	for (let e of u) {
+		let t = d.find(({ c: t }) => !!t.key && !c.has(t.id) && !r.has(t.key) && $(t, e));
+		t && (c.add(t.c.id), r.add(t.c.key));
+	}
+	return r;
+}
+function Ie(e, t) {
 	let n = Math.trunc(t) - 1;
 	if (n < 0 || !Array.isArray(e)) return null;
 	for (let t of e) if (Array.isArray(t) && Number(t[n] ?? 0) > 0) return t.map((e) => Math.max(0, Math.trunc(Number(e) || 0)));
 	return null;
 }
-function Ne(e, t, n) {
-	let r = Math.trunc(t), i = Me(n, r), a = [];
+function Le(e, t, n) {
+	let r = Math.trunc(t), i = Ie(n, r), a = [];
 	for (let t of e) {
 		if (t.pact || t.level == null || t.level < 1 || t.level > r || t.max > 0) continue;
 		let e = Math.max(0, Math.trunc(t.defaultMax)), n = e > 0 ? e : Math.max(0, Math.trunc(Number(i?.[t.level - 1] ?? 0)));
@@ -728,7 +802,7 @@ function Ne(e, t, n) {
 	}
 	return a;
 }
-function Pe(e, t, n) {
+function Re(e, t, n) {
 	let r = Math.min(20, Math.max(1, Math.trunc(t))), i = Array.isArray(n) ? n[r - 1] ?? [] : [], a = [];
 	for (let t of e) {
 		if (t.pact || t.level == null || t.level < 1 || t.level > 9) continue;
@@ -743,11 +817,11 @@ function Pe(e, t, n) {
 	}
 	return a;
 }
-function Fe(e, t, n) {
+function ze(e, t, n) {
 	let r = e != null && Number.isFinite(Number(e)) && Number(e) > 0;
 	return t ? r ? null : n : r ? 0 : null;
 }
-function Ie(e, t, n) {
+function Be(e, t, n) {
 	let r = n ?? t ?? 0, i = Math.max(0, Math.trunc(Number.isFinite(e) ? e : 0)), a = Math.max(0, Math.trunc(r));
 	return {
 		count: i,
@@ -758,5 +832,5 @@ function Ie(e, t, n) {
 	};
 }
 // src/ui/styles/palette.css?inline
-var Le = ":host{--surface:#fff9f0;--bg:#fff9f0;--bg-side:#f4ecdd;--bg-sunk:#faf5ec;--bg-hover:#e9ddcb;--line:#ded3c2;--text:#39291a;--text2:#73634e;--text3:#857c6e;--line-ctrl:#ded3c2;--side:#30342e;--side-ink:#f8f2e7;--side-ink2:#d0c9bb;--side-hover:#4a5045;--side-active:#8a3529;--side-line:#555a4d;--head-bg:#30342e;--head-ink:#f8f2e7;--head-ink2:#d0c9bb;--head-line:#555a4d;--head-hover:#4a5045;--primary:#8a3529;--primary-hover:#a44736;--primary-pressed:#6d291f;--primary-text:#8a3529;--primary-tint:#ede3d3;--primary-tint-line:#ded3c2;--hero-bg:#30342e;--hero-ink:#f8f2e7;--hero-ink2:#d0c9bb;--danger-text:#a33b2b;--danger-bg:#f4ecdd;--danger-line:#a33b2b;--success-text:#4f8050;--success-bg:#f4ecdd;--warn-text:#73634e;--warn-bg:#ede3d3;--accent:#b89a54;--accent-text:#b89a54;--on-accent:#39291a;--focus:#b89a54;--on-primary:#fff;--disabled-bg:#faf5ec;--disabled-text:#857c6e}@media (prefers-color-scheme:dark){:host{--surface:#3b332b;--bg:#302a24;--bg-side:#26221e;--bg-sunk:#26221e;--bg-hover:#493e34;--line:#5b4d40;--text:#f2e1ca;--text2:#dbb594;--line-ctrl:#ad7f58;--side:#26221e;--side-ink:#f2e1ca;--side-ink2:#dbb594;--side-hover:#302a24;--side-active:#3b332b;--side-line:#3b332b;--primary:#d13415;--primary-hover:#d73c1d;--primary-pressed:#b43118;--primary-text:#f67c60;--primary-tint:#302a24;--primary-tint-line:#73614e;--hero-bg:#1c1917;--hero-ink:#f2e1ca;--hero-ink2:#dbb594;--head-bg:#3b332b;--head-ink:#f2e1ca;--head-ink2:#dbb594;--head-line:#5b4d40;--head-hover:#493e34;--danger-text:#ec5d5e;--danger-bg:#26221e;--danger-line:#e5484d;--success-text:#5fbf71;--success-bg:#26221e;--warn-text:#edc055;--warn-bg:#26221e;--text3:#ad7f58;--accent:#e9c162;--accent-text:#dbb594;--on-accent:#4f3422;--on-primary:#fff;--disabled-bg:#26221e;--disabled-text:#ad7f58;--focus:#f67c60}}", Re = ":host{all:initial;pointer-events:inherit;--font-sans:\"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans SC\", \"Source Han Sans SC\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", system-ui, sans-serif;--font-serif:\"Noto Serif SC\", \"Source Han Serif SC\", \"Songti SC\", \"STSong\", \"SimSun\", Georgia, serif;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;--fs-xl:18px;--fs-2xl:22px;--fs-3xl:28px;--lh-body:1.6;--lh-tight:1.3;--lh-ui:1.4;--fw-regular:400;--fw-medium:500;--fw-semibold:600;--fw-bold:700;--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:24px;--sp-8:32px;--sp-10:40px;--r-xs:4px;--r-sm:6px;--r-md:8px;--r-lg:12px;--r-pill:999px;--hit:36px;--hit-touch:44px;--icon-sm:16px;--icon-md:18px;--icon-lg:24px;--border:1px;--border-strong:1.5px;--side-w:200px;--head-h:48px;--window-w:960px;--window-h:640px;--shadow-rgb:60 46 28;--shadow-1:0 1px 2px rgb(var(--shadow-rgb) / 10%), 0 0 0 1px rgb(var(--shadow-rgb) / 3%);--shadow-2:0 4px 14px rgb(var(--shadow-rgb) / 16%), 0 1px 3px rgb(var(--shadow-rgb) / 10%);--shadow-3:0 14px 40px rgb(var(--shadow-rgb) / 26%), 0 2px 6px rgb(var(--shadow-rgb) / 12%);--dur-press:80ms;--dur-fast:.14s;--dur-base:.2s;--dur-slow:.28s;--dur-spin:.9s;--dur-ring:.42s;--ease-out:cubic-bezier(.2, .8, .2, 1);--ease-in:cubic-bezier(.4, 0, 1, 1);--ease-std:cubic-bezier(.4, 0, .2, 1);--z-window:10;--z-modal:20;--z-pop:30;--z-toast:60;--secret-bg:#fcefb4;font-family:var(--font-sans);font-size:var(--fs-md);line-height:var(--lh-body);color:var(--text);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}@media (prefers-color-scheme:dark){:host{--shadow-rgb:0 0 0;--secret-bg:#4a3f1c}}";
-export { a as $, ce as A, ee as B, I as C, T as D, ve as E, v as F, m as G, re as H, _ as I, u as J, h as K, g as L, ae as M, x as N, w as O, y as P, c as Q, S as R, xe as S, me as T, te as U, ne as V, ie as W, s as X, d as Y, o as Z, Z as _, Ee as a, Ce as b, Pe as c, ke as d, r as et, Ae as f, Y as g, X as h, je as i, se as j, oe as k, Ne as l, J as m, Le as n, De as o, Ie as p, f as q, Fe as r, Oe as s, Re as t, i as tt, $ as u, we as v, D as w, L as x, Se as y, b as z };
+var Ve = ":host{--surface:#fff9f0;--bg:#fff9f0;--bg-side:#f4ecdd;--bg-sunk:#faf5ec;--bg-hover:#e9ddcb;--line:#ded3c2;--text:#39291a;--text2:#73634e;--text3:#857c6e;--line-ctrl:#ded3c2;--side:#30342e;--side-ink:#f8f2e7;--side-ink2:#d0c9bb;--side-hover:#4a5045;--side-active:#8a3529;--side-line:#555a4d;--head-bg:#30342e;--head-ink:#f8f2e7;--head-ink2:#d0c9bb;--head-line:#555a4d;--head-hover:#4a5045;--primary:#8a3529;--primary-hover:#a44736;--primary-pressed:#6d291f;--primary-text:#8a3529;--primary-tint:#ede3d3;--primary-tint-line:#ded3c2;--hero-bg:#30342e;--hero-ink:#f8f2e7;--hero-ink2:#d0c9bb;--danger-text:#a33b2b;--danger-bg:#f4ecdd;--danger-line:#a33b2b;--success-text:#4f8050;--success-bg:#f4ecdd;--warn-text:#73634e;--warn-bg:#ede3d3;--accent:#b89a54;--accent-text:#b89a54;--on-accent:#39291a;--focus:#b89a54;--on-primary:#fff;--disabled-bg:#faf5ec;--disabled-text:#857c6e}@media (prefers-color-scheme:dark){:host{--surface:#3b332b;--bg:#302a24;--bg-side:#26221e;--bg-sunk:#26221e;--bg-hover:#493e34;--line:#5b4d40;--text:#f2e1ca;--text2:#dbb594;--line-ctrl:#ad7f58;--side:#26221e;--side-ink:#f2e1ca;--side-ink2:#dbb594;--side-hover:#302a24;--side-active:#3b332b;--side-line:#3b332b;--primary:#d13415;--primary-hover:#d73c1d;--primary-pressed:#b43118;--primary-text:#f67c60;--primary-tint:#302a24;--primary-tint-line:#73614e;--hero-bg:#1c1917;--hero-ink:#f2e1ca;--hero-ink2:#dbb594;--head-bg:#3b332b;--head-ink:#f2e1ca;--head-ink2:#dbb594;--head-line:#5b4d40;--head-hover:#493e34;--danger-text:#ec5d5e;--danger-bg:#26221e;--danger-line:#e5484d;--success-text:#5fbf71;--success-bg:#26221e;--warn-text:#edc055;--warn-bg:#26221e;--text3:#ad7f58;--accent:#e9c162;--accent-text:#dbb594;--on-accent:#4f3422;--on-primary:#fff;--disabled-bg:#26221e;--disabled-text:#ad7f58;--focus:#f67c60}}", He = ":host{all:initial;pointer-events:inherit;--font-sans:\"PingFang SC\", \"Hiragino Sans GB\", \"Noto Sans SC\", \"Source Han Sans SC\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", system-ui, sans-serif;--font-serif:\"Noto Serif SC\", \"Source Han Serif SC\", \"Songti SC\", \"STSong\", \"SimSun\", Georgia, serif;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;--fs-xl:18px;--fs-2xl:22px;--fs-3xl:28px;--lh-body:1.6;--lh-tight:1.3;--lh-ui:1.4;--fw-regular:400;--fw-medium:500;--fw-semibold:600;--fw-bold:700;--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:24px;--sp-8:32px;--sp-10:40px;--r-xs:4px;--r-sm:6px;--r-md:8px;--r-lg:12px;--r-pill:999px;--hit:36px;--hit-touch:44px;--icon-sm:16px;--icon-md:18px;--icon-lg:24px;--border:1px;--border-strong:1.5px;--side-w:200px;--head-h:48px;--window-w:960px;--window-h:640px;--shadow-rgb:60 46 28;--shadow-1:0 1px 2px rgb(var(--shadow-rgb) / 10%), 0 0 0 1px rgb(var(--shadow-rgb) / 3%);--shadow-2:0 4px 14px rgb(var(--shadow-rgb) / 16%), 0 1px 3px rgb(var(--shadow-rgb) / 10%);--shadow-3:0 14px 40px rgb(var(--shadow-rgb) / 26%), 0 2px 6px rgb(var(--shadow-rgb) / 12%);--dur-press:80ms;--dur-fast:.14s;--dur-base:.2s;--dur-slow:.28s;--dur-spin:.9s;--dur-ring:.42s;--ease-out:cubic-bezier(.2, .8, .2, 1);--ease-in:cubic-bezier(.4, 0, 1, 1);--ease-std:cubic-bezier(.4, 0, .2, 1);--z-window:10;--z-modal:20;--z-pop:30;--z-toast:60;--secret-bg:#fcefb4;font-family:var(--font-sans);font-size:var(--fs-md);line-height:var(--lh-body);color:var(--text);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}@media (prefers-color-scheme:dark){:host{--shadow-rgb:0 0 0;--secret-bg:#4a3f1c}}";
+export { c as $, oe as A, b as B, xe as C, ve as D, me as E, y as F, ie as G, ne as H, v as I, f as J, m as K, _ as L, se as M, ae as N, T as O, x as P, o as Q, g as R, L as S, D as T, re as U, ee as V, te as W, d as X, u as Y, s as Z, Y as _, Me as a, Se as b, ke as c, Oe as d, a as et, Ae as f, X as g, J as h, Fe as i, ce as j, w as k, Re as l, Be as m, Ve as n, i as nt, Ee as o, je as p, h as q, ze as r, De as s, He as t, r as tt, Le as u, Z as v, I as w, Ce as x, we as y, S as z };
