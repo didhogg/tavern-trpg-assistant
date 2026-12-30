@@ -26,7 +26,7 @@ export interface TokenAppearance {
   base?: { texture: Record<string, unknown> | null; appearance: TokenAppearance | null }
 }
 /** 锁定用官方的 token.locked，不另记。 */
-export interface TokenTrpgFlags { personId?: string; /** 有人物卡的棋子单独改过名；没有 = 显示人物卡现在的名字。 */ named?: boolean; entryRef?: EntryRef; secret?: boolean; runtime?: TokenRuntime; appearance?: TokenAppearance; /** 用户在这枚棋子上改过的感官。 */ senses?: Array<{ id: string; range?: number }>; /** 用户拨过的“视野”开关。 */ sight?: boolean; /** 随身光选的是哪一种（灯本身是官方 token.light）。 */ lightPreset?: string; /** 用户亲手改过「图片跟着转」。 */ turnSet?: boolean }
+export interface TokenTrpgFlags { personId?: string; /** 有人物卡的棋子单独改过名；没有 = 显示人物卡现在的名字。 */ named?: boolean; entryRef?: EntryRef; secret?: boolean; runtime?: TokenRuntime; appearance?: TokenAppearance; /** 用户在这枚棋子上改过的感官。 */ senses?: Array<{ id: string; range?: number }>; /** 用户拨过的“视野”开关。 */ sight?: boolean; /** 随身光选的是哪一种（灯本身是官方 token.light）。 */ lightPreset?: string; /** 用户亲手改过「图片随朝向旋转」。 */ turnSet?: boolean; /** 战术移动 / 键盘走格 / 跟随落定时是否自动转向（默认开）。 */ autoTurn?: boolean }
 
 export type TokenDoc = Record<string, unknown> & { _id: string }
 type Row = Record<string, unknown>

@@ -23,7 +23,15 @@ export function rulerLayer(stage: Stage): { destroy(): void } {
       ctx.setLineDash([])
       for (const p of r.path.slice(1)) { ctx.beginPath(); ctx.arc(...at(p), 4, 0, Math.PI * 2); ctx.fillStyle = LINE[band]; ctx.fill() }
       const end = r.path.at(-1)!, [ex, ey] = at(end)
-      if (r.blocked) {
+      if (r.previewPath && r.doorsToOpen && r.doorsToOpen > 0) {
+        // 门后那段画淡一点虚线，让人一眼看出要停在门前、开门再接着走
+        ctx.save()
+        ctx.globalAlpha = 0.55; ctx.setLineDash([6, 6]); ctx.lineWidth = 2.5; ctx.strokeStyle = LINE[band]
+        const tail = [end, ...(r.previewTail ?? r.previewPath.slice(Math.max(1, r.path.length)))]
+        ctx.beginPath(); tail.forEach((p, i) => (i ? ctx.lineTo(...at(p)) : ctx.moveTo(...at(p))))
+        ctx.stroke()
+        ctx.restore()
+      } else if (r.blocked) {
         const [wx, wy] = at(r.want)
         ctx.setLineDash([5, 6]); ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(wx, wy); ctx.lineWidth = 2; ctx.strokeStyle = LINE.over; ctx.stroke(); ctx.setLineDash([])
         ctx.beginPath(); ctx.moveTo(wx - 6, wy - 6); ctx.lineTo(wx + 6, wy + 6); ctx.moveTo(wx + 6, wy - 6); ctx.lineTo(wx - 6, wy + 6); ctx.lineWidth = 3; ctx.stroke()

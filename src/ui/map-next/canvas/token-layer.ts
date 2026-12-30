@@ -56,6 +56,20 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     return key
   }
   let seenKey = '', seenZoom = NaN
+  /** 箭头中心位置：框外再留看得见的缝（方框按角度算到边的距离，圆框按半径）。 */
+  const arrowAt = (w: number, h: number, facing: number, round: boolean, gap = 18): { x: number; y: number } => {
+    const a = ((facing + 90) * Math.PI) / 180, ca = Math.abs(Math.cos(a)), sa = Math.abs(Math.sin(a))
+    const edge = round ? Math.min(w, h) / 2 : Math.min((w / 2) / (ca || 1e-6), (h / 2) / (sa || 1e-6))
+    return facingPoint({ x: w / 2, y: h / 2 }, facing, edge + gap)
+  }
+  const hasTip = (t: Record<string, unknown> | undefined): boolean => {
+    if (!t) return false
+    const light = t.light as { angle?: unknown; dim?: unknown; bright?: unknown } | undefined
+    const lAngle = Number(light?.angle), lLit = Math.max(Number(light?.dim) || 0, Number(light?.bright) || 0) > 0
+    if (lLit && lAngle > 0 && lAngle < 360) return true
+    const sAngle = Number((t.sight as { angle?: unknown } | undefined)?.angle)
+    return sAngle > 0 && sAngle < 360
+  }
   function moved(): void {
     if (viewKey() !== seenKey) { sync(); return }
     const zoom = stage.zoom()
@@ -66,7 +80,9 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       const w = m.box.width * k, h = m.box.height * k
       m.el.style.width = `${w}px`; m.el.style.height = `${h}px`
       m.el.style.setProperty('--px', `${Math.min(w, h, 120)}px`)
-      if (m.turn) { const at = facingPoint({ x: w / 2, y: h / 2 }, m.facing, Math.min(w, h) / 2 + 11); m.turn.style.left = `${at.x}px`; m.turn.style.top = `${at.y}px` }
+      if (m.turn) { const at = arrowAt(w, h, m.facing, m.el.dataset.round === '1'); m.turn.style.left = `${at.x}px`; m.turn.style.top = `${at.y}px` }
+      const tip = m.el.querySelector('.mn-tok__tip') as HTMLElement | null
+      if (tip) { const at = arrowAt(w, h, m.facing, m.el.dataset.round === '1', 3); tip.style.left = `${at.x}px`; tip.style.top = `${at.y}px` }
     }
   }
   const stackItems = (): Array<ViewItem & Rect> => drawOrder(shown(), onTop.value).map((i) => ({ ...i, ...rectOf(i) }))
@@ -91,6 +107,11 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       if (token && (movement.aboveOf(token) || heaps.has(i.key))) want.set(i.key, { key: i.key, item: i, inView: true, name: false, bar: false, focused: false })
     }
     for (const i of shown()) if ((map.sensed.has(i.key) || (map.inDark.has(i.key) && !want.has(i.key)) || tpl.coveredKeys.has(i.key)) && inView(rectOf(i))) want.set(i.key, { key: i.key, item: i, inView: true, name: false, bar: false, focused: false }) // 只感到的：也要有那圈轮廓；模板盖住的也要亮描边
+    for (const i of shown()) {
+      if (want.has(i.key) || !inView(rectOf(i)) || !map.current) continue
+      const tk = tokens.spot(map.current._id, i.id)?.token
+      if (hasTip(tk)) want.set(i.key, { key: i.key, item: i, inView: true, name: false, bar: false, focused: false })
+    }
     for (const [key, m] of marks) if (!want.has(key)) { m.at.remove(); marks.delete(key) }
     const k = 2 ** stage.zoom()
     for (const [key, { item: i, name, bar: showBar, focused: framed }] of want) {
@@ -128,28 +149,44 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       const bar = m.el.querySelector('.mn-tok__hp') as HTMLElement
       bar.hidden = !hp || !showBar
       if (hp) { const w = hpShares(hp); (bar.firstElementChild as HTMLElement).style.width = `${w.value}%`; (bar.lastElementChild as HTMLElement).style.width = `${w.temp}%` }
-      // 朝向手柄：贴在外圈正前方的小箭头，只给选中、能转的那一枚
+      // 朝向手柄：框外留看得见的缝，只给选中、能转、且没在拖动的那一枚
       let turn = m.el.querySelector('.mn-tok__turn') as HTMLElement | null
-      const can = key === selectedKey() && !i.locked && !map.readOnly && !busy()
+      const round = !!found && tokens.lookOf(found.token).shape === 'round'
+      m.el.dataset.round = round ? '1' : '0'
+      const can = key === selectedKey() && !i.locked && !map.readOnly && !busy() && dragged !== key
       const facing = preview?.key === key && preview.facing !== undefined ? preview.facing : i.facing ?? 0
       if (can && !turn) {
         turn = document.createElement('button')
         turn.className = 'mn-tok__turn'
-        turn.setAttribute('type', 'button'); turn.setAttribute('aria-label', '拖着转朝向'); turn.title = '拖着转朝向，按住 Alt 随意转'
+        turn.setAttribute('type', 'button'); turn.setAttribute('aria-label', '拖着转朝向'); turn.title = '拖着转朝向，Alt 随意转；也可以按住 Shift 滚轮'
         turn.dataset.testid = 'map-token-turn'
         turn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 15 1.5 3.5 8 6.5l6.5-3z"/></svg><span></span>'
-        // 按棋子编号现取位置和朝向：按钮建好以后棋子可能挪过
-        turn.addEventListener('pointerdown', (e) => startTurn(e, key))
+        // 指针落在棋子图形里（含转过的框）一律拖棋子，不抢事件
+        turn.addEventListener('pointerdown', (e) => { if (tokenAt(e)) return; startTurn(e, key) })
         m.el.append(turn)
       } else if (!can && turn) { turn.remove(); turn = null }
       if (turn) {
-        const at = facingPoint({ x: w / 2, y: h / 2 }, facing, Math.min(w, h) / 2 + 11)
+        const at = arrowAt(w, h, facing, round)
         turn.style.left = `${at.x}px`; turn.style.top = `${at.y}px`
         ;(turn.firstElementChild as HTMLElement).style.transform = `rotate(${facing}deg)`
         const read = turn.lastElementChild as HTMLElement
         // 角度写在箭头外侧，朝哪边都不盖住棋子
         const out = facingPoint({ x: 0, y: 0 }, facing, 1); read.style.transform = `translate(-50%, -50%) translate(${out.x * 32}px, ${out.y * 24}px)`
         read.textContent = `${Math.round(facing)}°`; read.hidden = preview?.key !== key || preview.facing === undefined
+      }
+      // 没选中但带锥光或窄视野角：边框上一个小尖，只看不能点
+      let tip = m.el.querySelector('.mn-tok__tip') as HTMLElement | null
+      const showTip = key !== selectedKey() && dragged !== key && hasTip(found?.token)
+      if (showTip && !tip) {
+        tip = document.createElement('span')
+        tip.className = 'mn-tok__tip'; tip.dataset.testid = 'map-token-tip'; tip.setAttribute('aria-hidden', 'true')
+        tip.innerHTML = '<svg viewBox="0 0 10 10"><path d="M5 9 1 2l4 2 4-2z"/></svg>'
+        m.el.append(tip)
+      } else if (!showTip && tip) { tip.remove(); tip = null }
+      if (tip) {
+        const at = arrowAt(w, h, facing, round, 3)
+        tip.style.left = `${at.x}px`; tip.style.top = `${at.y}px`
+        tip.style.transform = `translate(-50%, -50%) rotate(${facing}deg)`
       }
       // 箭头在下方时名字和血条让开
       m.box = r; m.turn = turn; m.facing = facing
@@ -399,7 +436,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   }
   const onDown = (e: PointerEvent): void => {
     if (e.button > 0 || e.shiftKey || tools.spaceDown || map.readOnly || busy() || pathPick.value || !map.current) return
-    if ((e.target as HTMLElement).closest?.('.mn-tok__turn, .ol-overlay-container button:not(.mn-tok__alt, .mn-tok__count, .mn-exit-ghost, .mn-exit-door)')) return
+    if ((e.target as HTMLElement).closest?.('.ol-overlay-container button:not(.mn-tok__turn, .mn-tok__alt, .mn-tok__count, .mn-exit-ghost, .mn-exit-door)')) return
     const p = stage.fromScreen(stage.rel(e)), hit = tokenAt(e)
     if (!hit) return
     const r = rectOf(hit)
@@ -514,6 +551,26 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   const onEsc = (e: KeyboardEvent): void => { if (e.key === 'Escape' && (armed.value || pathPick.value)) { e.stopPropagation(); e.preventDefault(); armed.value = null; pathPick.value = null } }
   window.addEventListener('keydown', onEsc, true)
 
+  // Shift + 滚轮转朝向（15° 一档，连滚并成一步撤销；苹果系统 Shift 滚动量在 deltaX，触控板攒够一档再转）
+  let wheelAcc = 0
+  const onTurnWheel = (e: WheelEvent): void => {
+    if (!e.shiftKey || tools.active || map.readOnly || !map.current) return
+    const key = selectedKey(), item = key ? shown().find((i) => i.key === key) : undefined
+    if (!item || item.locked || tokens.multi.length >= 2) return
+    const raw = Math.abs(e.deltaX) >= Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+    if (!raw) return
+    e.preventDefault(); e.stopPropagation()
+    wheelAcc += raw * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1)
+    if (Math.abs(wheelAcc) < 30) return
+    const steps = Math.trunc(wheelAcc / 30)
+    wheelAcc -= steps * 30
+    const next = snapTurn((item.facing ?? 0) + steps * 15, false)
+    const prevStep = map.undoMark(), at = Date.now()
+    void tokens.setOfficial(map.current._id, item.id, '已转向', { rotation: next }).then(() => {
+      map.mergeSteps(prevStep, `turn:${item.id}`, at)
+    })
+  }
+  stage.host.addEventListener('wheel', onTurnWheel, { capture: true, passive: false })
   stage.host.addEventListener('pointerdown', onDown)
   const off = stage.onMove(() => { moved(); fitExits() })
   scope.run(() => {
@@ -534,7 +591,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
   root.dataset.tokens = ''
   return { destroy() {
     stop?.(); scope.stop(); off(); offClick(); offPick(); banner?.remove(); strip?.remove(); pathPick.value = null; rulers.value = []; window.removeEventListener('pointerdown', awayFromStuck, true); window.removeEventListener('pointerdown', awayFromPile, true); window.removeEventListener('keydown', escPile, true); closePile(); window.removeEventListener('keydown', escStuck, true); for (const x of exits.splice(0)) { x.app?.unmount(); x.pin.remove() }
-      window.removeEventListener('keydown', onEsc, true); stage.host.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('keydown', onEsc, true); stage.host.removeEventListener('pointerdown', onDown); stage.host.removeEventListener('wheel', onTurnWheel, true)
     if (stageNow.value === stage) stageNow.value = null
     for (const m of marks.values()) m.at.remove()
     marks.clear()

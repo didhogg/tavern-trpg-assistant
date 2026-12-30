@@ -3,6 +3,7 @@
 import { growthOf, remember, type Growth, type Memory } from './explored'
 import { exploredShapes } from './vendor/atlas-lighting/app/vision/exploredShapes'
 import { computeView, ViewCache, type Reach, type View, type Viewer } from './sight-visibility'
+import { facingOf } from './facing'
 import type { SceneLightingFacts } from './scene-view'
 import type { SenseDefinition } from './vendor/atlas-lighting/app/types/senseTypes'
 
@@ -21,10 +22,20 @@ export function note(m: Memory, view: View): boolean {
   const shapes = exploredShapes(view.sight, { ...view.ambient, exploredMemory: true }, view.lights)
   return !!shapes && remember(m, shapes)
 }
-/** 走完整条路，一步一停（主线程上算时好让出去）；改的是 job.memory。交回有没有多记到。 */
+/** 走完整条路，一步一停（主线程上算时好让出去）；改的是 job.memory。交回有没有多记到。有视野角（<360°）的人每一段按移动方向转着看。 */
 export function* walk(job: WalkJob, cache: ViewCache): Generator<void, boolean> {
   let grew = false
-  for (const w of job.walkers) for (const at of w.points) { if (note(job.memory, viewAt(job, w, at, cache))) grew = true; yield }
+  for (const w of job.walkers) {
+    const narrow = w.viewer.angle !== undefined && w.viewer.angle < 360
+    let heading = w.viewer.rotation ?? 0
+    for (let i = 0; i < w.points.length; i++) {
+      const at = w.points[i]!, prev = i > 0 ? w.points[i - 1]! : null
+      if (narrow && prev && Math.hypot(at.x - prev.x, at.y - prev.y) > 0.5) heading = Math.round(facingOf(prev, at))
+      const walker = narrow ? { ...w, viewer: { ...w.viewer, rotation: heading } } : w
+      if (note(job.memory, viewAt(job, walker, at, cache))) grew = true
+      yield
+    }
+  }
   return grew
 }
 /** 后台线程用：一口气走完，交回多出来的那一块（没有 = null）。 */

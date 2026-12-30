@@ -4,7 +4,7 @@ import type { Pt } from '../../../core/map/grid'
 import { isFeet, type SpeedBand, type MoveOption } from '../../../core/map/movement'
 import type { PathCost } from '../../../core/map/path-cost'
 
-export interface RulerLine { path: Pt[]; want: Pt; band: SpeedBand | null; blocked: boolean; label: string }
+export interface RulerLine { path: Pt[]; want: Pt; band: SpeedBand | null; blocked: boolean; label: string; previewPath?: Pt[]; previewTail?: Pt[]; doorsToOpen?: number }
 export const rulers = shallowRef<readonly RulerLine[]>([])
 /** 正在拖棋子或队伍：这时右键是打拐点，不出菜单。 */
 export const draggingToken = shallowRef(false)
@@ -13,7 +13,7 @@ export const heightOpen = shallowRef(false)
 /** 手机上点底栏 [移动] 以后：点地图选落点，可以加路点。null = 没在选。 */
 export const pathPick = shallowRef<{ id: string; points: Array<Pt & { up?: number }>; target: Pt | null; /** 终点比现在高多少。 */ up?: number } | null>(null)
 
-interface Measured { path: Array<Pt & { up?: number }>; want: Pt; band: SpeedBand | null; by: unknown; distance: number | null; units: string; mode: MoveOption | null; cost: PathCost | null }
+interface Measured { path: Array<Pt & { up?: number }>; want: Pt; band: SpeedBand | null; by: unknown; distance: number | null; units: string; mode: MoveOption | null; cost: PathCost | null; previewPath?: Array<Pt & { up?: number }>; previewTail?: Array<Pt & { up?: number }>; doorsToOpen?: number }
 /** 尺子上写什么。first = 体系的默认移动方式（它不写方式名）。 */
 export function rulerOf(p: Measured, first: string | undefined): RulerLine {
   const feet = isFeet(p.units), unit = feet ? '尺' : p.units
@@ -23,9 +23,10 @@ export function rulerOf(p: Measured, first: string | undefined): RulerLine {
   if (p.band === 'over') words.push('超步速')
   if (p.cost && p.cost.extra > 0) words.push('含困难地形')
   if (p.cost?.vault) words.push('含翻越')
-  const up = p.path.at(-1)?.up ?? 0
+  const up = (p.previewPath ?? p.path).at(-1)?.up ?? 0
   if (up) words.push(`${up > 0 ? '升' : '降'} ${Math.abs(up)}`)
-  return { path: p.path, want: p.want, band: p.band, blocked: !!p.by, label: words.join(' · ') }
+  if (p.doorsToOpen && p.doorsToOpen > 0) words.push(`要开 ${p.doorsToOpen} 扇门`)
+  return { path: p.path, want: p.want, band: p.band, blocked: !!p.by, label: words.join(' · '), ...(p.previewPath ? { previewPath: p.previewPath, previewTail: p.previewTail } : {}), ...(p.doorsToOpen ? { doorsToOpen: p.doorsToOpen } : {}) }
 }
 
 /**

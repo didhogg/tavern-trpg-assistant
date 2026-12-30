@@ -56,6 +56,27 @@ export function vaultCount(vaults: readonly Blocker[], from: Point, to: Point): 
   return at.length
 }
 
+/** 这一条路线按顺序穿过了哪几扇挡路的门（去重；不含已经放行的墙和没算进 blockers 的门）。 */
+export function crossedDoors(blockers: readonly Blocker[], path: readonly Point[]): Blocker[] {
+  const doors = blockers.filter((b) => b.door !== 0)
+  if (!doors.length || path.length < 2) return []
+  const seen = new Set<string>(), out: Blocker[] = []
+  for (let i = 0; i + 1 < path.length; i++) {
+    const a = path[i]!, b = path[i + 1]!, dx = b.x - a.x, dy = b.y - a.y
+    const hits: Array<{ t: number; door: Blocker }> = []
+    for (const d of doors) {
+      if (seen.has(d.id)) continue
+      const [x0, y0, x1, y1] = d.seg, ex = x1 - x0, ey = y1 - y0, den = dx * ey - dy * ex
+      if (Math.abs(den) < 1e-9) continue
+      const t = ((x0 - a.x) * ey - (y0 - a.y) * ex) / den, u = ((x0 - a.x) * dy - (y0 - a.y) * dx) / den
+      if (t > 1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9) hits.push({ t, door: d })
+    }
+    hits.sort((x, y) => x.t - y.t)
+    for (const h of hits) { if (!seen.has(h.door.id)) { seen.add(h.door.id); out.push(h.door) } }
+  }
+  return out
+}
+
 const BUCKET = 256
 const indexes = new WeakMap<readonly Blocker[], Map<string, Blocker[]>>()
 /** 离这一段直线够近、可能挡着它的墙（按格子分桶；结果和查全部一样，找路时一秒要查几万次）。 */

@@ -1225,8 +1225,11 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-tok__hp { display: flex; position: absolute; left: 8%; right: 8%; top: calc(100% + 1px); height: 4px; border-radius: 2px; background: rgb(var(--shadow-rgb) / 55%); overflow: hidden; }
 .mn-tok__hp i { display: block; height: 100%; background: var(--primary); }
 .mn-tok__hp b { display: block; height: 100%; background: var(--accent); }
-.mn-tok__turn { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; cursor: grab; pointer-events: auto; touch-action: none; }
-.mn-tok__turn svg { width: 18px; height: 18px; fill: var(--primary); stroke: var(--surface); stroke-width: 1.5; stroke-linejoin: round; }
+.mn-tok__turn { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; cursor: grab; pointer-events: auto; touch-action: none; opacity: 0.9; transition: opacity .12s, transform .12s; }
+.mn-tok__turn:hover { opacity: 1; }
+.mn-tok__tip { position: absolute; width: 10px; height: 10px; pointer-events: none; display: grid; place-items: center; }
+.mn-tok__tip svg { width: 10px; height: 10px; fill: var(--primary); stroke: var(--surface); stroke-width: 1; }
+.mn-tok__turn svg { width: 16px; height: 16px; fill: var(--primary); stroke: var(--surface); stroke-width: 1.5; stroke-linejoin: round; }
 .mn-tok__turn span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 0 5px; border-radius: var(--r-pill); background: rgb(var(--shadow-rgb) / 80%); color: #fff; font-size: var(--fs-xs); white-space: nowrap; pointer-events: none; }
 .mn-tok__turn span[hidden] { display: none; }
 .mn-tok.is-arrow-below .mn-tok__name { top: calc(100% + 30px); }
