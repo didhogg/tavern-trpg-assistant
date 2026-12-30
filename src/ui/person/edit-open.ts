@@ -138,7 +138,7 @@ export function openNewItem(type?: string, afterAdd?: (itemId: string, name: str
 /** 自定义法术小窗：可选预填环阶（组头 ＋ 带进来）；加入成功后交回新法术编号。 */
 export function openNewSpell(level?: number, afterAdd?: CustomSpellAfterAdd): void {
   useModalStore().open({
-    key: `person-new-spell:${level ?? ''}`, title: '自定义法术', component: markRaw(NewSpellPage), props: { level, afterAdd }, variant: 'dialog', width: 560, height: 760, fit: true,
+    key: `person-new-spell:${level ?? ''}`, title: '自定义法术', component: markRaw(NewSpellPage), props: { level, afterAdd }, variant: 'dialog', width: 680, height: 760, fit: true,
     canLeave: (again: () => void) => itemLeave.get(NEW_SPELL_LEAVE_KEY)?.(again) ?? true,
   })
 }

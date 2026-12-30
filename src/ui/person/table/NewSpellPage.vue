@@ -276,7 +276,7 @@ async function loadInfo(): Promise<void> {
 }
 onMounted(() => { void loadInfo() })
 
-function syncEditor(): void { editorProps.value = editor.value?.patch?.() ?? {} }
+function syncEditor(): void { void nextTick(() => { editorProps.value = editor.value?.patch?.() ?? {} }) }
 const hasMaterial = computed(() => {
   const p = editorProps.value.properties
   return Array.isArray(p) ? p.map(String).includes('material') : false
@@ -452,7 +452,7 @@ function toLibrary(): void {
                 <select v-model="attackMode" class="trpg-input" :disabled="ro || busy" data-testid="new-spell-attack-mode"><option value="ranged">远程</option><option value="melee">近战</option></select>
               </label>
               <label class="np-field"><span class="pf-label">伤害骰</span>
-                <input v-model="damageFormula" class="trpg-input" type="text" placeholder="如 2d8；留空 = 没有伤害" :disabled="ro || busy" data-testid="new-spell-damage-formula">
+                <input v-model="damageFormula" class="trpg-input" type="text" placeholder="如 2d8，可留空" :disabled="ro || busy" data-testid="new-spell-damage-formula">
               </label>
               <p v-if="formulaError" class="pf-err np-fx-err" role="alert" data-testid="new-spell-formula-error">{{ formulaError }}</p>
               <label class="np-field"><span class="pf-label">伤害类型</span>
@@ -464,7 +464,7 @@ function toLibrary(): void {
                 <select v-model="saveAbility" class="trpg-input" :disabled="ro || busy" data-testid="new-spell-save-ability"><option v-for="o in abilityOptions" :key="o.value" :value="o.value">{{ o.label }}</option></select>
               </label>
               <label class="np-field"><span class="pf-label">伤害骰</span>
-                <input v-model="damageFormula" class="trpg-input" type="text" placeholder="如 2d8；留空 = 没有伤害" :disabled="ro || busy" data-testid="new-spell-damage-formula">
+                <input v-model="damageFormula" class="trpg-input" type="text" placeholder="如 2d8，可留空" :disabled="ro || busy" data-testid="new-spell-damage-formula">
               </label>
               <p v-if="formulaError" class="pf-err np-fx-err" role="alert" data-testid="new-spell-formula-error">{{ formulaError }}</p>
               <label class="np-field"><span class="pf-label">伤害类型</span>
@@ -476,7 +476,7 @@ function toLibrary(): void {
             </div>
             <div v-else-if="effect === 'heal'" class="np-fx-sub" data-testid="new-spell-fx-sub">
               <label class="np-field"><span class="pf-label">治疗骰</span>
-                <input v-model="healingFormula" class="trpg-input" type="text" placeholder="如 1d8 + @mod；留空 = 没有治疗" :disabled="ro || busy" data-testid="new-spell-heal-formula">
+                <input v-model="healingFormula" class="trpg-input" type="text" placeholder="如 1d8 + @mod，可留空" :disabled="ro || busy" data-testid="new-spell-heal-formula">
               </label>
               <p v-if="formulaError" class="pf-err np-fx-err" role="alert" data-testid="new-spell-formula-error">{{ formulaError }}</p>
             </div>
@@ -489,7 +489,7 @@ function toLibrary(): void {
           <div class="np-more-body">
             <div v-if="error" class="np-error" role="alert"><p class="pf-err">{{ error }}</p><button class="trpg-btn trpg-btn--small" type="button" :disabled="ro || busy" @click="loadInfo">重试</button></div>
             <template v-else-if="info">
-              <FieldEditor :key="editorEpoch" ref="editor" embedded hide-parts :target="{ path: 'system', draftInfo: info }" title="法术" :sections="foldSections" :structural="DETAIL_STRUCTURAL" :restructure="restructure" @input="syncEditor" @change="syncEditor" />
+              <FieldEditor :key="editorEpoch" ref="editor" embedded hide-parts :target="{ path: 'system', draftInfo: info }" title="法术" :sections="foldSections" :structural="DETAIL_STRUCTURAL" :restructure="restructure" @input="syncEditor" @change="syncEditor" @click="syncEditor" />
             </template>
             <label class="np-field np-field--wide"><span class="pf-label">说明</span><textarea v-model="desc" class="trpg-input pf-text" rows="4" :disabled="ro || busy" data-testid="new-spell-desc" /></label>
           </div>
