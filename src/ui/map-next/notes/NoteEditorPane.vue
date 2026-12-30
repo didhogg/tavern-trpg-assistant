@@ -158,7 +158,9 @@ const touched = ref(false)
 function onState(s: 'saved' | 'busy' | 'failed', reason: string): void { state.value = s; why.value = reason; touched.value = true }
 let creating: Promise<void> | null = null, made = false
 let bornId = docId()
-const pin = computed(() => (props.draft?.pin ? { ...props.draft.pin, id: docId() } : null))
+// 同一份草稿写入、选中和清理都用同一个图钉编号，不能在计算属性重算时重新分配。
+const pinId = ref(docId())
+const pin = computed(() => (props.draft?.pin ? { ...props.draft.pin, id: pinId.value } : null))
 let undoBorn: (() => () => void) | null = null
 const markBorn = (): void => { if (props.draft?.holder || pin.value) undoBorn ??= map.markNotes() }
 function wrote(id: string): void {
@@ -262,6 +264,7 @@ function escape(e: KeyboardEvent): void {
 const gen = ref(0)
 watch(() => [props.openId, props.openPage, props.draft] as const, ([id, pg, dr]) => {
   if (!isPage.value) return
+  pinId.value = docId()
   noteId.value = id ?? ''
   pageId.value = pg ?? ''
   bornId = docId()

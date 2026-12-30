@@ -1,13 +1,14 @@
 // 从窗口真写到存档（稿 §3.2.1）：窗口收到的草稿，每一格都要进存档。以前只测了存档那一头，窗口忘了把图钉交过去，单测照样绿。
 //   不开浏览器：把窗口真装起来，正文换成一个只记参数的壳，拿它收到的“写”去写，存的是真的 store。
 import { createPinia, setActivePinia } from 'pinia'
-import { createSSRApp, h, type VNode } from 'vue'
+import { createSSRApp, getCurrentInstance, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '../../src/stores/app'
 import { useCampaignStore } from '../../src/stores/campaign'
 import { useMapStore } from '../../src/stores/map'
 import NoteWindow, { type Draft } from '../../src/ui/map-next/notes/NoteWindow.vue'
+import NoteEditorPane from '../../src/ui/map-next/notes/NoteEditorPane.vue'
 
 type Row = Record<string, unknown>
 type Write = (l: unknown[], now?: boolean) => Promise<void> | undefined
@@ -25,10 +26,16 @@ async function open(draft: Draft) {
     layers: [{ id: 'spots', scene: 'S1', name: '地点', kind: 'place', space: 'px', fields: { name: 'name' }, style: {}, data: { type: 'FeatureCollection', features: [{ type: 'Feature', id: 'p1', geometry: { type: 'Point', coordinates: [9, 9] }, properties: { name: '白石村' } }] } }],
   } } } as never
   const map = useMapStore(); map.open('S1'); map.setSight('full')
-  const bad: unknown[] = [], app = createSSRApp({ render: () => root = h(NoteWindow, { winKey: 'w', draft }) }); let root: VNode | null = null
+  const bad: unknown[] = [], app = createSSRApp({ render: () => h(NoteWindow, { winKey: 'w', draft }) })
+  // 保留真实浮窗传参，写入和撤销现在由它挂载的共用编辑器持有。
+  let editor: ReturnType<typeof getCurrentInstance> = null
+  app.mixin({ created() {
+    const instance = getCurrentInstance()
+    if (instance?.type === NoteEditorPane) editor = instance
+  } })
   app.use(pinia); app.config.errorHandler = (e) => { bad.push(e) }; app.config.warnHandler = () => undefined; 
   await renderToString(app); if (bad.length) throw bad[0]
-  const state = (root!.component as unknown as { setupState: { write: Write; undoBorn: (() => () => void) | null; tidy: () => void; typed: string; named: boolean; body: unknown } }).setupState
+  const state = (editor as unknown as { setupState: { write: Write; undoBorn: (() => () => void) | null; tidy: () => void; typed: string; named: boolean; body: unknown } }).setupState
   const block = (): Row => (c.workspace as unknown as { data: { map: Row } }).data.map, all = (k: string): Row[] => block()[k] as Row[], pins = (): Row[] => all('scenes')[0]!.notes as Row[]
   return { map, state, block, pins, made: () => all('journal').filter((j) => j._id !== 'BK' && j._id !== 'HD'), journal: () => all('journal'), flags: (j: Row) => (j.flags as Record<string, Row>)[F]! }
 }
