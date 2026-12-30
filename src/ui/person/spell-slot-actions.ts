@@ -37,26 +37,6 @@ export function slotValueEdits(slot: SlotView, raw: number | string): SheetEdit[
 export function slotToggleEdits(slot: SlotView, on: boolean): SheetEdit[] {
   return slotEdits(slot.key, slotCheckChange(slot.defaultMax, slot.max, slot.value, on))
 }
-/** 切回自动：1～9 环的手动值一次全清成 null，剩余按默认上限的已用算。 */
-export function slotAutoEdits(slots: SlotView[]): SheetEdit[] {
-  const out: SheetEdit[] = []
-  for (const slot of slots) {
-    if (slot.pact) continue
-    const change = slotResetChange(slot.defaultMax, slot.max, slot.value)
-    if (slot.override !== null) out.push({ kind: 'set', path: slotPath(slot.key, 'override'), value: null })
-    if (change.value !== slot.value) out.push({ kind: 'set', path: slotPath(slot.key, 'value'), value: change.value })
-  }
-  return out
-}
-/** 戏法 / 已会上限：只收 0 以上整数；填和默认一样 = 写 null；其他输入不动。 */
-export function spellLimitEdits(itemId: string, key: 'cantrips' | 'known', currentManual: number | null, defaultMax: number | null, raw: number | string): SheetEdit[] | null {
-  const next = typeof raw === 'number' ? raw : parseCountInput(raw, -1)
-  if (!Number.isSafeInteger(next) || next < 0) return null
-  const value = defaultMax !== null && next === defaultMax ? null : next
-  if (value === currentManual) return null
-  return [{ kind: 'item', itemId, path: `flags.tavern-trpg.spellLimits.${key}`, value }]
-}
-
 /** 手动模式勾 / 去一个普通环：勾高环按官方表补齐低环（已有的不动）；去掉只动那一环。 */
 export function slotLevelToggleEdits(slots: SlotView[], level: number, on: boolean, table: ReadonlyArray<ReadonlyArray<number>>): SheetEdit[] {
   const slot = slots.find((s) => !s.pact && s.level === level)

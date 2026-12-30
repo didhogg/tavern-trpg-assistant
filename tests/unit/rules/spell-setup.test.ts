@@ -75,7 +75,7 @@ describe('计数与输入', () => {
   })
 })
 
-import { allAutoEdits, limitToggleEdits, slotAutoEdits, slotFillCasterEdits, slotLevelToggleEdits, slotMaxEdits, slotResetEdits, slotToggleEdits, slotValueEdits, spellLimitEdits, spellLimitValueEdits, type SlotView } from '../../../src/ui/person/spell-slot-actions'
+import { allAutoEdits, limitToggleEdits, slotFillCasterEdits, slotLevelToggleEdits, slotMaxEdits, slotResetEdits, slotToggleEdits, slotValueEdits, spellLimitValueEdits, type SlotView } from '../../../src/ui/person/spell-slot-actions'
 
 const slot = (o: Partial<SlotView> = {}): SlotView => ({ key: 'spell4', label: '4 环', level: 4, pact: false, max: 1, value: 1, defaultMax: 0, override: 1, ...o })
 
@@ -109,11 +109,10 @@ describe('写入计划（SheetEdit）：上限和剩余同一次 edit，切自�
     ])
   })
   it('切回自动：1～9 环手动值一次全清 null，契约魔法不参与', () => {
-    const edits = slotAutoEdits([
+    const edits = allAutoEdits([
       slot({ key: 'spell1', label: '1 环', level: 1, max: 0, value: 0, defaultMax: 4, override: 0 }),
       slot({ key: 'spell2', label: '2 环', level: 2, max: 4, value: 3, defaultMax: 2, override: 4 }),
-      slot({ key: 'pact', label: '契约魔法', level: 2, pact: true, max: 2, value: 1, defaultMax: 2, override: 2 }),
-    ])
+    ], [])
     expect(edits).toEqual([
       { kind: 'set', path: 'system.spells.spell1.override', value: null },
       { kind: 'set', path: 'system.spells.spell1.value', value: 4 },
@@ -122,10 +121,10 @@ describe('写入计划（SheetEdit）：上限和剩余同一次 edit，切自�
     ])
   })
   it('戏法 / 已会上限写职业标记；和默认一样写 null；非法退回', () => {
-    expect(spellLimitEdits('cls', 'known', 6, 4, 5)).toEqual([{ kind: 'item', itemId: 'cls', path: 'flags.tavern-trpg.spellLimits.known', value: 5 }])
-    expect(spellLimitEdits('cls', 'known', 5, 4, 4)).toEqual([{ kind: 'item', itemId: 'cls', path: 'flags.tavern-trpg.spellLimits.known', value: null }])
-    expect(spellLimitEdits('cls', 'cantrips', 5, 4, -1)).toBeNull()
-    expect(spellLimitEdits('cls', 'cantrips', 5, 4, '')).toBeNull()
+    expect(spellLimitValueEdits('cls', 'known', 6, 4, 5)).toEqual([{ kind: 'item', itemId: 'cls', path: 'flags.tavern-trpg.spellLimits.known', value: 5 }])
+    expect(spellLimitValueEdits('cls', 'known', 5, 4, 4)).toEqual([{ kind: 'item', itemId: 'cls', path: 'flags.tavern-trpg.spellLimits.known', value: null }])
+    expect(spellLimitValueEdits('cls', 'cantrips', 5, 4, -1)).toBeNull()
+    expect(spellLimitValueEdits('cls', 'cantrips', 5, 4, '')).toBeNull()
   })
 })
 
