@@ -143,7 +143,7 @@ describe('手动加法术标记（第 5 次返修）', () => {
     expect(got).toEqual([{ _id: 'new', 'flags.tavern-trpg.manual': true }])
   })
   it('addToActor 创建的数据打标记，读得出', () => {
-    const data: Record<string, any> = { type: 'spell', flags: {} }
+    const data = { type: 'spell', flags: {} }
     markManualSpellData(data)
     expect(isManualSpell(data)).toBe(true)
     expect(isManualSpell({ flags: { 'tavern-trpg': { manual: true } } })).toBe(true)

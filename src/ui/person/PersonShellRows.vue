@@ -17,7 +17,6 @@ const slots = computed<Displayed<SpellSlot>[]>(() => person.sheet?.shellRows?.sl
 const itemCharges = computed<Displayed<ShellItemCharge>[]>(() => ((person.sheet?.shellRows as { itemCharges?: Displayed<ShellItemCharge>[] } | undefined)?.itemCharges ?? []))
 const status = useStatusRows()
 const add = (): void => { if (person.id) openStatusPicker(person.id) }
-const slotSep = (i: number): boolean => i > 0 && !!slots.value[i]?.pact !== !!slots.value[i - 1]?.pact
 </script>
 
 <template>
@@ -34,11 +33,13 @@ const slotSep = (i: number): boolean => i > 0 && !!slots.value[i]?.pact !== !!sl
     <ShellRail label="法术位" data-testid="ps-shell-slots">
       <span v-if="!slots.length && !itemCharges.length" class="ps-shell-empty">无</span>
       <template v-for="(slot, i) in slots" :key="slot.key">
-        <span v-if="slotSep(i)" class="ps-shell-sep" aria-hidden="true" />
+        <span v-if="i > 0" class="ps-shell-sep" aria-hidden="true" />
         <SpellSlotPips :pool="slot" compact />
       </template>
-      <span v-if="itemCharges.length && slots.length" class="ps-shell-sep" aria-hidden="true" />
-      <ItemChargePips v-for="charge in itemCharges" :key="charge.itemId" :pool="charge" />
+      <template v-for="(charge, i) in itemCharges" :key="charge.itemId">
+        <span v-if="i > 0 || slots.length" class="ps-shell-sep" aria-hidden="true" />
+        <ItemChargePips :pool="charge" />
+      </template>
     </ShellRail>
   </div>
 </template>
