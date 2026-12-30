@@ -11,6 +11,7 @@ import { featureSource, featureText } from './feature-source'
 import { itemForStateKey } from '../../../core/saves/state'
 import { sheetView } from './sheet-view'
 import { activeEffects, effectDurationNote, effectName, manualCondition, misfiledSpells, shellEffects, spellSlots } from './shell-rows'
+import { spellItemCharges } from './spell-charges'
 import { sheetTraits } from './sheet-traits'
 import { sheetLevels, traitGrowth } from './sheet-levels'
 import { originGrowth, originIndex } from './origin-view'
@@ -222,7 +223,7 @@ export function createSheetCommands(operate: Operate, actor: ActorGetter, rollSu
         proficiency: proficiencyBasis(a),
       }
       w.lap('breakdown')
-      return { ...base, shown, view, traits, levels: undefined, origins, breakdown, shellRows: { effects: shellEffects(a, effects, entries), slots: spellSlots(a), misfiled: misfiledSpells(a) }, ms: w.done() }
+      return { ...base, shown, view, traits, levels: undefined, origins, breakdown, shellRows: { effects: shellEffects(a, effects, entries), slots: spellSlots(a), itemCharges: spellItemCharges([...a.items] as any[], (it) => itemText(it, []).name), misfiled: misfiledSpells(a) }, ms: w.done() }
     }),
 
     /**

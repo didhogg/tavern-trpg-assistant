@@ -288,3 +288,12 @@
 .av-studio__zoom input { flex: 1; min-width: 0; }
 .av-studio__row .trpg-input { width: auto; }
 .av-studio__foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
+
+/* 第 5 次返修：页头法术位：普通位 / 契约位 / 物品充能用细竖线；≤5 格圆点，>5 格紧凑胶囊 */
+.ps-shell-sep { flex: none; align-self: stretch; width: 1px; min-height: 18px; margin: 0 2px; background: var(--line); }
+.ps-item-charge-dots { display: inline-flex; align-items: center; min-width: 0; }
+.ps-item-charge-capsule { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+.ps-item-charge-capsule .ps-item-charge-name { max-width: 10em; overflow: hidden; text-overflow: ellipsis; }
+.ps-item-charge-capsule .ps-num-in { width: 2.6em; min-height: 24px; border: 0; border-bottom: var(--border) dotted var(--line-ctrl); border-radius: 0; }
+.ps-item-charge-capsule .ps-num-in:hover:not(:disabled), .ps-item-charge-capsule .ps-num-in:focus { border-color: var(--line-ctrl); background: var(--surface); }
+@media (pointer: coarse) { .ps-item-charge-capsule .ps-num-in { min-height: var(--hit-touch); } }
