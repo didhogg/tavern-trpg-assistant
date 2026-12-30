@@ -29,6 +29,8 @@ export type DrawTarget =
   | { type: 'environment'; scene: string; level: string | null; /** 暗度记在哪个版本上（null = 整张图）。 */ version: string | null }
   /** 楼层高度：before / after = floor-height.ts FloorHeight。 */
   | { type: 'floor'; scene: string; level: string }
+  /** 同时显示下层底图：before / after = { below: string[] }。 */
+  | { type: 'level-below'; scene: string; level: string }
   /** 整层（复制到别的地图时为此新建的图层）：before = null（原来没有这层）/ after = 整层原样；撤销 = 把这层连同里面的东西去掉。 */
   | { type: 'layer-doc'; id: string }
   /** 图层的图标规则（分类图标 / 默认图标，5A B3）：before / after = { style } 整份图层样式；撤销换回改前的。 */

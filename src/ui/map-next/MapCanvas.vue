@@ -22,6 +22,7 @@ import { wallLayer } from './canvas/wall-layer'
 import { lightEditLayer } from './canvas/light-edit'
 import { stairLayer } from './canvas/stair-layer'
 import { rulerLayer } from './canvas/ruler-layer'
+import { templateLayer } from './canvas/template-layer'
 import { terrainLayer } from './canvas/terrain-layer'
 import { scenePins, stackedTiles, underLayer, type SceneTilesLayer } from './canvas/scene-layer'
 import { objectLayer, type ObjectLayer } from './canvas/object-layer'
@@ -310,7 +311,7 @@ onMounted(() => {
     map.openThing(`notes:${id}`)
   }, onMove: movePin })
   fog = sightLayer(s)
-  parts.push(rulerLayer(stage), fog)
+  parts.push(rulerLayer(stage), fog, templateLayer(s))
   parts.push(toolsLayer(s, root, () => tiles, icons, () => iconTick.value, () => { touched = true }), partyLayer(s, root), tokenLayer(s, root), selectLayer(s), wallLayer(s), lightEditLayer(s), stairLayer(s), terrainLayer(s), l, p, f)
   s.onMove(report); s.onMove(() => { tip.value = null }); s.onRest(onRest); s.onWheel(() => { touched = true })
   s.map.on('pointerdrag', () => { touched = true })

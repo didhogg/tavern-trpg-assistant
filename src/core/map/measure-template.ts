@@ -91,8 +91,55 @@ export function templatePolygons(shape: TemplateShape, cell: number): Polygons {
 /** 墙裁剪从哪里出发：圆、锥、线是它的原点，方形是中心。 */
 export function originOf(shape: TemplateShape): Pt {
   if (shape.type !== 'rectangle') return { x: shape.x, y: shape.y }
-  const a = rad(shape.rotation), c = Math.cos(a), s = Math.sin(a), hw = shape.width / 2, hh = shape.height / 2
-  return { x: shape.x + hw * c - hh * s, y: shape.y + hw * s + hh * c }
+  const anchored = typeof shape.anchorX === 'number' || typeof shape.anchorY === 'number'
+  const ax = anchored ? (shape.anchorX ?? 0) : 0.5, ay = anchored ? (shape.anchorY ?? 0) : 0.5
+  const ox = anchored ? shape.x : shape.x + shape.width / 2, oy = anchored ? shape.y : shape.y + shape.height / 2
+  const a = rad(shape.rotation), c = Math.cos(a), s = Math.sin(a)
+  const dx = (0.5 - ax) * shape.width, dy = (0.5 - ay) * shape.height
+  return { x: ox + dx * c - dy * s, y: oy + dx * s + dy * c }
+}
+
+/** 模板在画布上的两个手柄：move（拖位置）、aim（拖大小/朝向）。 */
+export function handlesOf(shape: TemplateShape): { move: Pt; aim: Pt } {
+  if (shape.type === 'circle') return { move: { x: shape.x, y: shape.y }, aim: { x: shape.x + shape.radius, y: shape.y } }
+  if (shape.type === 'cone') { const a = rad(shape.rotation); return { move: { x: shape.x, y: shape.y }, aim: { x: shape.x + Math.cos(a) * shape.radius, y: shape.y + Math.sin(a) * shape.radius } } }
+  if (shape.type === 'line') { const a = rad(shape.rotation); return { move: { x: shape.x, y: shape.y }, aim: { x: shape.x + Math.cos(a) * shape.length, y: shape.y + Math.sin(a) * shape.length } } }
+  const anchored = typeof shape.anchorX === 'number' || typeof shape.anchorY === 'number'
+  const ax = anchored ? (shape.anchorX ?? 0) : 0.5, ay = anchored ? (shape.anchorY ?? 0) : 0.5
+  const ox = anchored ? shape.x : shape.x + shape.width / 2, oy = anchored ? shape.y : shape.y + shape.height / 2
+  const a = rad(shape.rotation), c = Math.cos(a), s = Math.sin(a)
+  const at = (u: number, v: number): Pt => { const dx = (u - ax) * shape.width, dy = (v - ay) * shape.height; return { x: ox + dx * c - dy * s, y: oy + dx * s + dy * c } }
+  return { move: at(0.5, 0.5), aim: at(1, 1) }
+}
+
+/** 平移形状（保持大小、朝向）。 */
+export function shiftShape(shape: TemplateShape, dx: number, dy: number): TemplateShape {
+  return { ...shape, x: shape.x + dx, y: shape.y + dy }
+}
+
+/** 拖 aim 手柄改大小/朝向（圆改半径；锥/线改长度和朝向；方改宽高）。 */
+export function reshapeByAim(shape: TemplateShape, to: Pt, square = false): TemplateShape {
+  if (shape.type === 'circle') return { ...shape, radius: Math.max(1, Math.hypot(to.x - shape.x, to.y - shape.y)) }
+  if (shape.type === 'cone') {
+    const len = Math.max(1, Math.hypot(to.x - shape.x, to.y - shape.y))
+    return { ...shape, radius: len, rotation: degreesOf(shape, to) }
+  }
+  if (shape.type === 'line') {
+    const len = Math.max(1, Math.hypot(to.x - shape.x, to.y - shape.y))
+    return { ...shape, length: len, rotation: degreesOf(shape, to) }
+  }
+  const anchored = typeof shape.anchorX === 'number' || typeof shape.anchorY === 'number'
+  const ax = anchored ? (shape.anchorX ?? 0) : 0.5, ay = anchored ? (shape.anchorY ?? 0) : 0.5
+  const ox = anchored ? shape.x : shape.x + shape.width / 2, oy = anchored ? shape.y : shape.y + shape.height / 2
+  const a = rad(shape.rotation), c = Math.cos(a), s = Math.sin(a)
+  // 当前左上角（未旋转坐标系下 u=0, v=0）作为不动点
+  const tlx = ox + (-ax * shape.width) * c - (-ay * shape.height) * s
+  const tly = oy + (-ax * shape.width) * s + (-ay * shape.height) * c
+  const vx = to.x - tlx, vy = to.y - tly
+  const lw = Math.max(1, vx * c + vy * s), lh = Math.max(1, -vx * s + vy * c)
+  const w = square ? Math.max(lw, lh) : lw, h = square ? Math.max(lw, lh) : lh
+  if (anchored && shape.anchorX === 0 && shape.anchorY === 0) return { ...shape, x: tlx, y: tly, width: w, height: h }
+  return { ...shape, x: tlx, y: tly, width: w, height: h, rotation: 0, anchorX: 0, anchorY: 0 }
 }
 
 const reachOf = (polygons: Polygons, o: Pt): number => polygons.reduce((m, p) => p[0]!.reduce((n, [x, y]) => Math.max(n, Math.hypot(x - o.x, y - o.y)), m), 0)

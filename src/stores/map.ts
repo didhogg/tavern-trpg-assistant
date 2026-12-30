@@ -110,7 +110,7 @@ import { iconPxOf, readPointIcon, type PointIcon } from '../core/map/point-icon'
 import { docId } from '../core/map/ids'
 import type { WallEdit } from '../core/map/wall-edits'
 import { shiftDoc } from '../core/map/shift-doc'
-import { floorOf, withFloor, type FloorHeight } from '../core/map/floor-height'
+import { floorOf, levelBelowOf, withFloor, withLevelBelow, type FloorHeight } from '../core/map/floor-height'
 import { darknessHome, envState, withEnv, type EnvPatch, type EnvState } from '../core/map/scene-environment'
 import { cellSizeOf, DEFAULT_SCALE, gridOf, gridState, snapToGrid, turnIn, withGrid, withGridState, type ExactGrid, type GridSpec } from '../core/map/grid'
 import { nearestPointOf, sameButExplored, SCENE_NEARBY, sceneThings, sceneView, unlisted, upgradeMarks, type Faces, type PinLook } from '../core/map/scene-view'
@@ -1767,6 +1767,15 @@ export const useMapStore = defineStore('map', () => {
     await edit(id, (sc) => withFloor(sc, levelId, to))
     rememberStep({ target: { type: 'floor', scene: id, level: levelId }, before: { ...before }, after: { ...to } })
   }
+  /** 多层设置「同时显示下层底图」（level.visibility.levels）：只改下层，原样保留更高楼层和其他字段，一步撤销。 */
+  async function setLevelBelow(id: string, levelId: string, belowIds: readonly string[]): Promise<void> {
+    if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
+    const before = levelBelowOf(sceneOrThrow(id), levelId)
+    const next = [...new Set(belowIds)]
+    if (before.length === next.length && before.every((x) => next.includes(x))) return
+    await edit(id, (sc) => withLevelBelow(sc, levelId, next))
+    rememberStep({ target: { type: 'level-below', scene: id, level: levelId }, before: { below: [...before] }, after: { below: levelBelowOf(sceneOrThrow(id), levelId) } })
+  }
   /** 昼夜、全局照明、环境光颜色（6C-1 §3）：一次一步撤销。 */
   async function setEnvironment(patch: EnvPatch): Promise<void> {
     const s = current.value
@@ -1846,7 +1855,7 @@ export const useMapStore = defineStore('map', () => {
   type Shown = ReturnType<typeof viewOfScene>
   const sceneObjects = computed((old: Shown | undefined): Shown => {
     const now = filtered(), alike = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((x, i) => x === b[i])
-    return old && old.lighting === now.lighting && alike(old.items, now.items) && alike(old.paint, now.paint) && alike(old.narrative, now.narrative) ? old : now
+    return old && old.lighting === now.lighting && alike(old.items, now.items) && alike(old.paint, now.paint) && alike(old.narrative, now.narrative) && alike(old.templates, now.templates) ? old : now
   })
   function filtered(): Shown {
     const all = seenObjects.value, at = gateHere()
@@ -2426,21 +2435,57 @@ export const useMapStore = defineStore('map', () => {
     if (relStep) parts.push(relStep)
     rememberStep(groupOf(parts))
   }
-  /** 范围模板（官方 Region + 插件模板标记）。 */
-  async function addTemplate(shape: TemplateShape, name: string): Promise<string> {
-    const s = current.value
-    if (!s || readOnly.value) throw new Error('只读')
+  /** 范围模板（官方 Region + 插件模板标记）。传入的 shape 一律是画布坐标，写入前换回官方场景坐标。 */
+  async function addTemplate(shape: TemplateShape, name: string, extra: { color?: string; clipWalls?: boolean; locked?: boolean } = {}): Promise<string> {
+    const s = sceneForWrite()
     const id = docId()
-    await edit(s._id, (sc) => withEmbedded(sc, 'regions', id, templateRegion(id, name, shape)))
-    remember({ type: 'template', scene: s._id, id }, null, embeddedOf(sceneOrThrow(s._id), 'regions', id))
+    const onLevel = levels.value.length > 1 && level.value ? [level.value._id] : []
+    const f = sceneRectOf(flatten(s) as never)
+    const doc = shiftDoc('regions', templateRegion(id, name, shape, { ...extra, levels: onLevel }) as Record<string, unknown> & { _id: string }, f)
+    await commitScene(s._id, (sc) => withEmbedded(flatten(sc), 'regions', id, doc), [{ field: 'regions', type: 'template', id }])
     return id
   }
-  async function editTemplate(id: string, shape: TemplateShape): Promise<WriteResult> {
+  async function editTemplate(id: string, patch: TemplateShape | { shape?: TemplateShape; name?: string; color?: string; locked?: boolean; clipWalls?: boolean }): Promise<WriteResult> {
     const s = sceneForWrite()
     const before = embeddedOf(s, 'regions', id)
     if (!before) throw new WriteError('notFound', '这个范围已经不在了')
-    await commitScene(s._id, (sc) => withEmbedded(sc, 'regions', id, { ...before, shapes: [{ ...(Array.isArray(before.shapes) && before.shapes[0] && typeof before.shapes[0] === 'object' ? before.shapes[0] as object : {}), ...shape }] }), [{ field: 'regions', type: 'template', id }])
-    return written()
+    const opts = 'type' in patch ? { shape: patch } : patch
+    const next: Record<string, unknown> = { ...before }
+    if (opts.name !== undefined) next.name = opts.name
+    if (opts.color !== undefined) next.color = opts.color
+    if (opts.locked !== undefined) next.locked = opts.locked
+    if (opts.clipWalls !== undefined) {
+      const flags = isObject(before.flags) ? before.flags as Record<string, unknown> : {}
+      const mine = isObject(flags[MAP_FLAG]) ? flags[MAP_FLAG] as Record<string, unknown> : {}
+      next.flags = { ...flags, [MAP_FLAG]: { ...mine, template: true, clipWalls: opts.clipWalls } }
+    }
+    if (opts.shape) {
+      const f = sceneRectOf(flatten(s) as never)
+      const prevShape = Array.isArray(before.shapes) && isObject(before.shapes[0]) ? before.shapes[0] as Record<string, unknown> : {}
+      const moved = shiftDoc('regions', { _id: id, shapes: [opts.shape] }, f).shapes as Record<string, unknown>[]
+      const merged = { ...prevShape, ...moved[0]! }
+      if (opts.shape.type === 'rectangle' && 'anchorX' in merged) { delete merged.anchorX; delete merged.anchorY }
+      next.shapes = [merged]
+    }
+    await commitScene(s._id, (sc) => withEmbedded(flatten(sc), 'regions', id, next), [{ field: 'regions', type: 'template', id }])
+    return written(id)
+  }
+  async function duplicateTemplate(id: string): Promise<string> {
+    const s = sceneForWrite()
+    const before = embeddedOf(s, 'regions', id)
+    if (!before) throw new WriteError('notFound', '这个范围已经不在了')
+    const nextId = docId(), step = cellPx.value ?? 20
+    const shifted = shiftDoc('regions', { ...before, _id: nextId, locked: false }, { x: step, y: step })
+    await commitScene(s._id, (sc) => withEmbedded(flatten(sc), 'regions', nextId, shifted), [{ field: 'regions', type: 'template', id: nextId }])
+    return nextId
+  }
+  async function clearTemplates(ids?: readonly string[]): Promise<number> {
+    const s = sceneForWrite()
+    const targets = ids ? [...ids] : sceneObjects.value.templates.map((t) => t.id)
+    if (!targets.length) return 0
+    await commitScene(s._id, (sc) => targets.reduce((acc, id) => withEmbedded(acc, 'regions', id, null), flatten(sc)), targets.map((id) => ({ field: 'regions' as const, type: 'template' as const, id })))
+    if (pickedThing.value?.startsWith('regions:') && targets.includes(pickedThing.value.slice(8))) clearSelection()
+    return targets.length
   }
   async function deleteObject(type: 'wall' | 'template', id: string, opts: DeleteOpts = {}): Promise<WriteResult> {
     const s = sceneForWrite()
@@ -2625,7 +2670,7 @@ export const useMapStore = defineStore('map', () => {
     for (const x of ordered) if (x.target.type === 'fog') writeFog(x.target.scene, x[which] as { fog?: boolean; reach?: ReachSet })
     for (const x of ordered) if (x.target.type === 'explored') await exploredStep?.(x.target.scene, x.target.level, x[which]!.diff as MemoryDiff, which === 'before')
     const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey' || x.target.type === 'rels' || x.target.type === 'table-ref' || x.target.type === 'table-name' || x.target.type === 'token-links' || x.target.type === 'party')
-    const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'light' || x.target.type === 'template' || x.target.type === 'pin' || x.target.type === 'drawing' || x.target.type === 'tile' || x.target.type === 'grid' || x.target.type === 'environment' || x.target.type === 'floor' || x.target.type === 'token')
+    const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'light' || x.target.type === 'template' || x.target.type === 'pin' || x.target.type === 'drawing' || x.target.type === 'tile' || x.target.type === 'grid' || x.target.type === 'environment' || x.target.type === 'floor' || x.target.type === 'level-below' || x.target.type === 'token')
     // 同步的件换一遍（which 的方向）：只动这一步里记着的那几件，别处的数据原样
     const swap = (map: unknown, parts: DrawStep[], dir: 'before' | 'after'): Record<string, unknown> => parts.reduce((acc, st) => {
       const value = st[dir], t = st.target
@@ -2661,6 +2706,7 @@ export const useMapStore = defineStore('map', () => {
         await edit(sc, (scene) => mine.reduce((acc, st) => {
           if (st.target.type === 'grid') return withGridState(acc, st[which]!)
           if (st.target.type === 'floor') return withFloor(acc, st.target.level, st[which] as unknown as FloorHeight)
+          if (st.target.type === 'level-below') return withLevelBelow(acc, st.target.level, ((st[which] as { below?: string[] } | null)?.below) ?? [])
           if (st.target.type === 'environment') return withEnv(acc, st.target.level, st[which] as unknown as EnvState, st.target.version)
           const t = st.target as { type: 'wall' | 'template' | 'tile' | 'pin' | 'drawing' | 'token' | 'light'; id: string; index?: number }
           const field = t.type === 'wall' ? 'walls' : t.type === 'light' ? 'lights' : t.type === 'template' ? 'regions' : t.type === 'pin' ? 'notes' : t.type === 'drawing' ? 'drawings' : t.type === 'token' ? 'tokens' : 'tiles'
@@ -2949,7 +2995,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    fogDefault, fogNow, setFogFlags, forgetDoors, knownAt, fogGate, onExploredStep, rememberExplored, setExploredRef, grid, gridOn, setGrid, setEnvironment, setFloorHeight, writeRegions, seenObjects, unseen, sensed, inDark, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
+    fogDefault, fogNow, setFogFlags, forgetDoors, knownAt, fogGate, onExploredStep, rememberExplored, setExploredRef, grid, gridOn, setGrid, setEnvironment, setFloorHeight, setLevelBelow, writeRegions, seenObjects, unseen, sensed, inDark, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, duplicateTemplate, clearTemplates, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, moveToFeature, 
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

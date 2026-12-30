@@ -196,7 +196,7 @@ describe('下层底图勾选与屋顶淡出参数', () => {
     expect(lowerLevelsOf(scene, 'f2').map((l) => l._id)).toEqual(['f1', 'b1'])
     const next = withLevelBelow(scene, 'f2', ['f1'])
     expect(levelBelowOf(next, 'f2')).toEqual(['f1'])
-    expect((next.levels[2] as Record<string, unknown>).visibility).toEqual({ levels: ['f1', 'f3'], fog: true })
+    expect(((next.levels as Array<Record<string, unknown>>)[2]!).visibility).toEqual({ levels: ['f1', 'f3'], fog: true })
   })
 
   it('overlappingLevels 检测真正重叠区间，相邻不算重叠', () => {

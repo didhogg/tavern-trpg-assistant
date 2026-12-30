@@ -35,6 +35,7 @@ import { colorMap, PALETTE } from './vector'
 import type { View } from './tool-calibrate'
 import { ENTER_CELL, ENTER_MIN_CELL, useGridTool } from './grid-tool'
 import { measureText } from './tool-measure'
+import { useTemplateTool } from './template-tool'
 import { allSets, setById, toolDef, type ToolDef, type ToolId } from './tool-sets'
 import type { Hit } from './canvas/hits'
 import { dimPins } from './lit-pins'
@@ -694,7 +695,7 @@ export const useMapTools = defineStore('map-tools', () => {
 
   // ───────── 进入 / 退出 ─────────
   function clearAll(): void {
-    clearMeasure(); wallPen.clear(); wallsStay.value = false; dPts.value = []; dRedo.value = []; sel.value = null; customOpen.value = false; freshTypes.point = []; freshTypes.line = []; freshTypes.area = []; snapHit.value = false; hoverPointKey.value = null; spaceDown.value = false
+    clearMeasure(); useTemplateTool().clearDraft(); wallPen.clear(); wallsStay.value = false; dPts.value = []; dRedo.value = []; sel.value = null; customOpen.value = false; freshTypes.point = []; freshTypes.line = []; freshTypes.area = []; snapHit.value = false; hoverPointKey.value = null; spaceDown.value = false
     if (active.value === 'grid') gt.leave()
   }
   function forceExit(): void {
@@ -738,7 +739,7 @@ export const useMapTools = defineStore('map-tools', () => {
     if (settle(run)) return false
     if (kind !== 'level') { leavePassive(); return true }
     if (t === 'grid') { gt.stopAuto(); return true } // T4：同图切楼层保持校准，预览网格叠到新楼层；在找的格线停掉
-    if (t === 'measure') { clearMeasure(); return true }
+    if (t === 'measure') { clearMeasure(); useTemplateTool().clearDraft(); return true }
     sel.value = null
     if (strokeN.value > 0) { dPts.value = []; dRedo.value = []; notice(DROP_STROKE) }
     return true
@@ -842,6 +843,7 @@ export const useMapTools = defineStore('map-tools', () => {
       if (t === 'draw' && (dMode.value === 'tile' || dMode.value === 'light')) { setDrawMode('select'); return true } // 取消预摆
       if (t === 'draw' && strokeN.value) cancelStroke()
       else if (t === 'draw' && selVertex.value !== null && selInfo.value?.kind !== 'point') selVertex.value = null // 线、面挑着一个顶点：先放开它
+      else if (t === 'measure' && useTemplateTool().isShape && useTemplateTool().draft) useTemplateTool().clearDraft()
       else if (t === 'measure' && mPts.value.length) clearMeasure() // 打点中 → 取消这条线；定格后 → 清掉；待测 → 退出工具
       else forceExit()
       return true
@@ -861,14 +863,14 @@ export const useMapTools = defineStore('map-tools', () => {
     if (mod && k.toLowerCase() === 'z') {
       const redo = e.shiftKey
       if (t === 'draw') { void (redo ? redoStep() : undoStep()); return true }
-      if (t === 'measure') { if (redo) measureRedo(); else measureUndo(); return true }
+      if (t === 'measure') { if (useTemplateTool().isShape) void (redo ? redoStep() : undoStep()); else if (redo) measureRedo(); else measureUndo(); return true }
       if (redo) gt.redo(); else gt.undo() // T4：只退校准这几步，不动背后画的东西
       return true
     }
     if (mod && k.toLowerCase() === 'y') {
       if (t === 'grid') { gt.redo(); return true }
       if (t === 'draw') { void redoStep(); return true }
-      if (t === 'measure') { measureRedo(); return true }
+      if (t === 'measure') { if (useTemplateTool().isShape) void redoStep(); else measureRedo(); return true }
       return false
     }
     if (t === 'grid' && !mod && gt.key(k, e.code, e.shiftKey, e.altKey)) return true

@@ -9,12 +9,13 @@ import { DRAW_MODES } from './tool-draw'
 import { LINE_COLORS, lineColor } from './tool-calibrate'
 import { toolDef } from './tool-sets'
 import { useMapTools } from './tools'
+import { MEASURE_MODES, useTemplateTool } from './template-tool'
 import Switch from '../kit/Switch.vue'
 import { FOG_MODES, useFogTool } from './fog-tool'
 import { useMapStore } from '../../stores/map'
 
 defineProps<{ narrow: boolean }>()
-const tools = useMapTools(), fog = useFogTool(), map = useMapStore()
+const tools = useMapTools(), fog = useFogTool(), map = useMapStore(), tpl = useTemplateTool()
 const def = computed(() => toolDef(tools.active!))
 const GRID_FULL = 540
 const compact = computed(() => tools.env.canvasW < (tools.active === 'grid' ? GRID_FULL : 460))
@@ -28,7 +29,7 @@ function measure(): void { const el = scroller.value, last = el?.lastElementChil
 function step(d: -1 | 1): void { scroller.value?.scrollBy({ left: d * 96, behavior: 'smooth' }) }
 onMounted(() => { ro = new ResizeObserver(measure); if (scroller.value) ro.observe(scroller.value); measure() })
 onBeforeUnmount(() => ro?.disconnect())
-watch(() => [tools.active, tools.grid.kind, tools.strokeN > 0, tools.mPending, tools.mDone, tools.dMode, compact.value, tools.mText], async () => { await nextTick(); measure() })
+watch(() => [tools.active, tools.grid.kind, tools.strokeN > 0, tools.mPending, tools.mDone, tools.dMode, compact.value, tools.mText, tpl.mode, tpl.draftText], async () => { await nextTick(); measure() })
 const uncalibrated = computed(() => !tools.snapAvail)
 const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : Object.keys(tools.calibErrors).length ? '有参数没填对，先改正' : '尚未修改参数'))
 </script>
@@ -39,9 +40,27 @@ const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : 
     <i class="mn-pill__gsep" />
     <button v-if="can.left" class="mn-pill__arrow" type="button" aria-label="向左滚动" @click="step(-1)"><Icon name="caret-left" :size="12" /></button>
     <div ref="scroller" class="mn-pill__tools mn-pill__tools--scroll" data-testid="map-toolbar-mid" @scroll.passive="measure">
-      <!-- T1 测距：一把尺子（12-18 直线 / 折线合并）——待测 → 打点中（N 段 + 读数 + ↶ ↷ + 取消 + 结束）→ 定格（读数 + 清除） -->
+      <!-- T1 测距：五形状（折线 + 圆形 / 锥形 / 线形 / 方形）；折线行为不变，范围模板默认临时测，可留图 -->
       <template v-if="tools.active === 'measure'">
-        <template v-if="tools.mPending">
+        <template v-for="(m, i) in MEASURE_MODES" :key="m.id">
+          <i v-if="i" class="mn-pill__tsep" />
+          <button class="mn-pod mn-pod--tool" :class="{ 'is-on': tpl.mode === m.id }" type="button" :title="m.label" :aria-label="m.label" :aria-pressed="tpl.mode === m.id" :data-testid="`map-measure-mode-${m.id}`" @click="tpl.setMode(m.id)"><Icon :name="m.icon" :size="14" /><span v-if="!compact">{{ m.label }}</span></button>
+        </template>
+        <i class="mn-pill__gsep" />
+        <template v-if="tpl.isShape">
+          <template v-if="tpl.draft">
+            <span v-if="roomy" class="mn-read" data-testid="map-measure-read">{{ tpl.draftText }}</span>
+            <i v-if="roomy" class="mn-pill__gsep" />
+            <button class="mn-pod mn-pod--tool is-primary" type="button" :disabled="map.readOnly" :title="map.readOnly ? '只读窗口不能留在图上' : '把范围留在图上（可挪动、修改、删除、一步撤销）'" data-testid="map-measure-pin" @click="tpl.pinDraft()"><Icon name="push-pin" :size="14" /><span v-if="!compact">留图</span></button>
+            <i class="mn-pill__tsep" />
+            <button class="mn-pod mn-pod--tool" type="button" data-testid="map-measure-clear" @click="tpl.clearDraft()">清除</button>
+          </template>
+          <template v-else>
+            <span class="mn-read" data-testid="map-measure-read">点击或拖出范围</span>
+            <button v-if="!tools.snapAvail" class="mn-link" type="button" data-testid="map-measure-calibrate" @click="tools.select('grid')">去校准</button>
+          </template>
+        </template>
+        <template v-else-if="tools.mPending">
           <span v-if="roomy" class="mn-read" data-testid="map-measure-read">{{ tools.mSegs > 0 ? `${tools.mSegs} 段 · ${tools.mText}` : (tools.mText || '点击下一点') }}</span>
           <i v-if="roomy" class="mn-pill__gsep" />
           <button class="mn-pod mn-pod--icon" type="button" :disabled="!tools.canMeasureUndo" title="撤销上一点 (Ctrl+Z / Backspace)" aria-label="撤销上一点" data-testid="map-measure-undo" @click="tools.measureUndo()"><Icon name="arrow-counter-clockwise" :size="14" /></button>

@@ -23,6 +23,7 @@ import { armed, stageNow } from '../token/placing'
 import { pinned, type Stage } from './stage'
 import { dragKeys, heightOpen, pathPick, rulerOf, rulers } from '../token/ruler'
 import { badgeText } from '../../../core/map/elevation'
+import { useTemplateTool } from '../template-tool'
 
 /** 拖的过程中找绕路，每帧最多这么久（毫秒）。 */
 const ROUTE_MS = 8
@@ -32,7 +33,7 @@ const rectOf = (i: ViewItem): Rect => i.shape as Rect
 
 export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void } {
   const movement = useMapMovementStore(), toast = useToastStore()
-  const map = useMapStore(), tools = useMapTools(), tokens = useMapTokensStore(), picks = usePickOnMap(), scope = effectScope()
+  const map = useMapStore(), tools = useMapTools(), tokens = useMapTokensStore(), tpl = useTemplateTool(), picks = usePickOnMap(), scope = effectScope()
   let paintOf: unknown = null, tokensOf: ViewItem[] = []
   /** 画着的棋子：数据没变就用上次挑好的。 */
   const shown = (): ViewItem[] => { const all = map.sceneObjects.paint; if (all !== paintOf) { paintOf = all; tokensOf = all.filter((i) => i.collection === 'tokens' && i.shape.type === 'rect') } return tokensOf }
@@ -89,7 +90,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       const token = !want.has(i.key) && map.current && inView(rectOf(i)) ? tokens.spot(map.current._id, i.id)?.token : null
       if (token && (movement.aboveOf(token) || heaps.has(i.key))) want.set(i.key, { key: i.key, item: i, inView: true, name: false, bar: false, focused: false })
     }
-    for (const i of shown()) if ((map.sensed.has(i.key) || (map.inDark.has(i.key) && !want.has(i.key))) && inView(rectOf(i))) want.set(i.key, { key: i.key, item: i, inView: true, name: false, bar: false, focused: false }) // 只感到的：也要有那圈轮廓
+    for (const i of shown()) if ((map.sensed.has(i.key) || (map.inDark.has(i.key) && !want.has(i.key)) || tpl.coveredKeys.has(i.key)) && inView(rectOf(i))) want.set(i.key, { key: i.key, item: i, inView: true, name: false, bar: false, focused: false }) // 只感到的：也要有那圈轮廓；模板盖住的也要亮描边
     for (const [key, m] of marks) if (!want.has(key)) { m.at.remove(); marks.delete(key) }
     const k = 2 ** stage.zoom()
     for (const [key, { item: i, name, bar: showBar, focused: framed }] of want) {
@@ -111,6 +112,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       m.el.classList.toggle('is-flash', flashed.value === key)
       m.el.classList.toggle('is-dark', map.inDark.has(key)) // 自己人站在黑处：一圈实线
       m.el.classList.toggle('is-felt', map.sensed.has(key)) // 限知下只靠震颤这类感到：只画轮廓
+      m.el.classList.toggle('is-covered', tpl.coveredKeys.has(key)) // 范围模板盖住（仅可见棋子）
       m.el.dataset.testid = framed ? 'map-token-mark' : 'map-token-label'
       m.el.dataset.token = i.id
       ;(m.el.querySelector('.mn-tok__ring') as HTMLElement).style.transform = `rotate(${r.rotation}deg)`
@@ -522,7 +524,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     watch(() => map.current?._id, () => { armed.value = null; closePile() })
     watch(onTop, sync, { flush: 'post' })
     watch(flashed, sync, { flush: 'post' })
-    watch([() => map.sensed, () => map.inDark], sync, { flush: 'post' })
+    watch([() => map.sensed, () => map.inDark, () => tpl.coveredSig], sync, { flush: 'post' })
     watch(() => tokens.multi, sync, { flush: 'post' })
     watch(() => [tokenLabels.name, tokenLabels.hp], sync, { flush: 'post' })
     watch([() => map.sceneObjects, () => selectedKey(), () => hoverRow.thing, () => tools.active, () => map.readOnly], sync, { immediate: true, flush: 'post' })

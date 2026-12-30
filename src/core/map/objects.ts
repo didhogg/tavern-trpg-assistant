@@ -44,7 +44,7 @@ export function wallsOf(scene: unknown, levelId?: string | null): WallItem[] {
 export type TemplateShape =
   | { type: 'circle'; x: number; y: number; radius: number }
   | { type: 'cone'; x: number; y: number; radius: number; angle: number; rotation: number; curvature?: string }
-  | { type: 'rectangle'; x: number; y: number; width: number; height: number; rotation: number }
+  | { type: 'rectangle'; x: number; y: number; width: number; height: number; rotation: number; anchorX?: number; anchorY?: number }
   | { type: 'line'; x: number; y: number; length: number; width: number; rotation: number }
 export interface TemplateItem { id: string; name: string; color: string | null; shape: TemplateShape; /** 写明在哪几层；空 = 每层都有。 */ levels: string[]; locked: boolean; /** 受墙阻挡（没写 = 阻挡）。 */ clipWalls: boolean }
 /** 模板形状登记（测距工具的 [圆形] [锥形] [方形] [线形]）。 */
@@ -68,7 +68,7 @@ function readShape(s: unknown): TemplateShape | null {
   if (x === null || y === null) return null
   if (s.type === 'circle' && num(s.radius) !== null) return { type: 'circle', x, y, radius: s.radius as number }
   if (s.type === 'cone' && num(s.radius) !== null) return { type: 'cone', x, y, radius: s.radius as number, angle: num(s.angle) ?? CONE_ANGLE, rotation: rot, ...(typeof s.curvature === 'string' ? { curvature: s.curvature } : {}) }
-  if (s.type === 'rectangle' && num(s.width) !== null && num(s.height) !== null) return { type: 'rectangle', x, y, width: s.width as number, height: s.height as number, rotation: rot }
+  if (s.type === 'rectangle' && num(s.width) !== null && num(s.height) !== null) return { type: 'rectangle', x, y, width: s.width as number, height: s.height as number, rotation: rot, ...(typeof s.anchorX === 'number' ? { anchorX: s.anchorX } : {}), ...(typeof s.anchorY === 'number' ? { anchorY: s.anchorY } : {}) }
   if (s.type === 'line' && num(s.length) !== null && num(s.width) !== null) return { type: 'line', x, y, length: s.length as number, width: s.width as number, rotation: rot }
   return null
 }

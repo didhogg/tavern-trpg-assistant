@@ -21,6 +21,7 @@ import { hitObjects } from '../../../core/map/scene-view'
 import { resizeByHandle, resizeByRail, type Calib } from '../tool-calibrate'
 import { hitMarker, midList, nearestMid, nearestVertex, shifted, vertexList, withInserted, withVertex, type Mid, type Ref } from '../tool-select'
 import { useMapTools } from '../tools'
+import { useTemplateTool } from '../template-tool'
 import type { IconImages } from './icon-images'
 import type { SceneTilesLayer } from './scene-layer'
 import { storeToRefs } from 'pinia'
@@ -38,7 +39,7 @@ interface Grip { id: number; from: Pt; start: Pt; moved: boolean; gate: number; 
 
 /** moved = 工具替用户挪了视野（和用户自己挪过一样：画布高矮变了不许再缩回整张图）。 */
 export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTilesLayer | null, icons: IconImages, iconTick: () => number, moved: () => void): { destroy(): void } {
-  const map = useMapStore(), tools = useMapTools(), tokens = useMapTokensStore(), lampTool = useLightTool(), scope = effectScope()
+  const map = useMapStore(), tools = useMapTools(), tokens = useMapTokensStore(), lampTool = useLightTool(), tpl = useTemplateTool(), scope = effectScope()
   const grid = gridLayer(stage), sheet = createSheet(stage, Z.tools), tile = tileHandles(stage, tiles)
   const view: ToolView = { drag: storeToRefs(tools).dragging, hot: shallowRef(null), bubble: shallowRef(null), box: shallowRef(null), corner: shallowRef(null), trail: shallowRef(null) }
   const lens = lensOf(stage, root)
@@ -108,7 +109,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
       return
     }
     if (second || (t === 'draw' && (tools.dMode === 'tile' || tools.dMode === 'light'))) return // 双击的第二下由双击收尾；放图块归手柄那一层
-    if (t === 'measure') { tools.measureClick(p); return }
+    if (t === 'measure') { if (!tpl.isShape) tools.measureClick(p); return }
     const over = tools.dKind === 'point' ? hitMarker(map.pickItems, at, scale(), isTouch(oe)) : null
     if (over) { tools.pickExistingPoint(over.key); return } // 点中已有的点 = 选中它，不叠新点
     const first = tools.dPts[0]
@@ -116,7 +117,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
   }
   function onDouble(): void {
     if (tools.spaceDown) return
-    if (tools.active === 'measure') tools.finishMeasure()
+    if (tools.active === 'measure' && !tpl.isShape) tools.finishMeasure()
     else if (selecting()) { const at = wallDouble; if (at) walls.chain(at, false) }
     else if (tools.active === 'draw' && tools.dMode !== 'select' && tools.dMode !== 'tile' && tools.dMode !== 'light') tools.finishStroke()
   }
@@ -125,7 +126,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     if (e.dragging || grip) return
     const copy = map.copyFlow
     if (copy?.stage === 'place' && !map.copyRelation?.same) { copy.hover = tools.snapped(p, alt); return } // 复制预览跟着光标走
-    if (t === 'measure') { tools.measureHover(p); return }
+    if (t === 'measure') { if (!tpl.isShape) tools.measureHover(p); return }
     if (t === 'grid') {
       let h = hitRuler(stage.toScreen(at), false)
       if (tools.grid.isHex && tools.grid.hex && (!h || h === 'corner')) { const v = cornerAt(at, 14); view.corner.value = v; h = v ? 'corner' : null }
@@ -373,7 +374,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
       return
     }
     // 测距：还没开始 / 已定格时按住拖，松手直接定格成一段；没拖起来就是普通单击
-    if (tools.active === 'measure' && !isTouch(e) && (!tools.mPts.length || tools.mDone)) {
+    if (tools.active === 'measure' && !tpl.isShape && !isTouch(e) && (!tools.mPts.length || tools.mDone)) {
       const start = stage.fromScreen(stage.rel(e))
       let on = false
       hold(e, false, 8, { move: (p) => { if (!on) { on = true; tools.measureBegin(inScene(start)) } tools.measureHover(inScene(p)) }, end: (p) => { if (on) { quiet(); tools.measureDragEnd(inScene(p)) } } })

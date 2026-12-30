@@ -26,6 +26,7 @@ import { segmentLines } from './tool-measure'
 import { toolDef } from './tool-sets'
 import { useMapTools } from './tools'
 import { useTileTools } from './tile-tools'
+import { MEASURE_MODES, TEMPLATE_COLORS, useTemplateTool } from './template-tool'
 import { countsText } from '../../core/map/batch'
 
 const props = defineProps<{ float?: boolean; mainH: number }>()
@@ -33,6 +34,7 @@ const map = useMapStore()
 const tools = useMapTools()
 const fog = useFogTool()
 const tt = useTileTools()
+const tpl = useTemplateTool()
 const walls = useWallSelect()
 const lamp = useLightTool(), stairs = useStairTool()
 /** 选中的墙叫什么：单段 = 种类名（对不上七种 = 自定义组合），多段 = 段数。 */
@@ -61,6 +63,7 @@ const kindText = computed(() => DRAW_KINDS.find((k) => k.kind === tools.dKind)!.
 const lines = computed(() => segmentLines(tools.mPts, map.gridOn, map.current?.width ?? 0))
 const MSNAPS = [{ v: 'center', label: '格心' }, { v: 'vertex', label: '格点' }, { v: 'free', label: '自由' }] as const
 const title = computed(() => {
+  if (tools.active === 'measure' && tpl.isShape) return `测距 · ${MEASURE_MODES.find((m) => m.id === tpl.mode)!.label}`
   if (tools.active === 'measure') return '测距参数'
   if (tools.active === 'fog') return `${FOG_MODES.find((m) => m.v === fog.mode)!.label} · ${FOG_SHAPES.find((s) => s.v === fog.shape)!.label}`
   if (tools.active === 'grid') return '网格校准'
@@ -79,6 +82,7 @@ const title = computed(() => {
 const icon = computed(() => (tools.active === 'draw' && tools.dMode === 'select' ? 'cursor' : tools.active === 'draw' && tools.dMode === 'tile' ? 'image' : tools.active === 'draw' && tools.dMode === 'light' ? 'lightbulb' : def.value.icon))
 const summary = computed(() => {
   if (tools.active === 'fog') return fog.shape === 'brush' ? fog.sizeText : ''
+  if (tools.active === 'measure' && tpl.isShape) return tpl.draft ? tpl.draftText : '点击或拖出范围'
   if (tools.active === 'measure') return tools.mPts.length >= 2 ? `${tools.mSegs} 段 · ${tools.mText}` : '点击地图设起点'
   if (tools.active === 'draw' && tools.dMode === 'light') return lamp.pen?.label ?? '灯光'
   if (tools.active === 'draw' && tools.dMode === 'tile') return tt.pen.state === 'ready' ? `图块 · ${tt.pen.name} · 吸附${tools.snapOn ? '开' : '关'}` : '图块 · 还没选贴图'
@@ -133,7 +137,56 @@ void BENCH_MIN
     </header>
     <div v-if="!folded" class="mn-bench__body">
       <!-- T1 测距 -->
-      <template v-if="tools.active === 'measure'">
+      <template v-if="tools.active === 'measure' && tpl.isShape">
+        <div class="mn-bench__row" data-testid="map-bench-tpl-row1">
+          <b>吸附</b>
+          <span class="mn-seg" role="group" aria-label="吸附" data-testid="map-bench-msnap"><button v-for="o in MSNAPS" :key="o.v" class="mn-seg__b" :class="{ 'is-on': tools.mSnapEff === o.v }" type="button" :disabled="o.v !== 'free' && !tools.snapAvail" :aria-pressed="tools.mSnapEff === o.v" :data-testid="`map-bench-msnap-${o.v}`" @click="tools.setMeasureSnap(o.v)">{{ o.label }}</button></span>
+          <template v-if="tpl.shapeKind === 'circle'">
+            <label class="mn-gf"><span>半径</span><input class="trpg-input mn-gf__n" type="number" min="0.1" step="any" :value="tpl.displayValue('radius')" placeholder="…" data-testid="map-tpl-radius" @change="tpl.setFieldValue('radius', ($event.target as HTMLInputElement).value)"><span>{{ tpl.unitLabel }}</span></label>
+          </template>
+          <template v-else-if="tpl.shapeKind === 'cone'">
+            <label class="mn-gf"><span>长</span><input class="trpg-input mn-gf__n" type="number" min="0.1" step="any" :value="tpl.displayValue('radius')" placeholder="…" data-testid="map-tpl-length" @change="tpl.setFieldValue('radius', ($event.target as HTMLInputElement).value)"><span>{{ tpl.unitLabel }}</span></label>
+            <span class="mn-seg" role="group" aria-label="锥角">
+              <button v-for="deg in [53, 60, 90]" :key="deg" class="mn-seg__b" :class="{ 'is-on': Math.round(Number(tpl.displayValue('angle'))) === deg }" type="button" :data-testid="`map-tpl-angle-${deg}`" @click="tpl.setFieldValue('angle', deg)">{{ deg }}°</button>
+            </span>
+            <input class="trpg-input mn-gf__n" type="number" min="1" max="359" :value="tpl.displayValue('angle')" aria-label="锥角" data-testid="map-tpl-angle" @change="tpl.setFieldValue('angle', ($event.target as HTMLInputElement).value)">
+            <span class="mn-seg" role="group" aria-label="外端">
+              <button class="mn-seg__b" :class="{ 'is-on': tpl.coneCurvature === 'round' }" type="button" data-testid="map-tpl-curve-round" @click="tpl.setConeCurvature('round')">圆弧</button>
+              <button class="mn-seg__b" :class="{ 'is-on': tpl.coneCurvature === 'flat' }" type="button" data-testid="map-tpl-curve-flat" @click="tpl.setConeCurvature('flat')">平底</button>
+            </span>
+          </template>
+          <template v-else-if="tpl.shapeKind === 'line'">
+            <label class="mn-gf"><span>长</span><input class="trpg-input mn-gf__n" type="number" min="0.1" step="any" :value="tpl.displayValue('length')" placeholder="…" data-testid="map-tpl-length" @change="tpl.setFieldValue('length', ($event.target as HTMLInputElement).value)"><span>{{ tpl.unitLabel }}</span></label>
+            <span class="mn-gf"><span>宽</span>
+              <span class="mn-seg" role="group" aria-label="线宽">
+                <button v-for="c in [1, 2]" :key="c" class="mn-seg__b" :class="{ 'is-on': Math.abs(tpl.lineWidthCells - c) < 0.01 }" type="button" :data-testid="`map-tpl-width-${c}cell`" @click="tpl.setLineWidthCells(c)">{{ c }} 格</button>
+              </span>
+              <input class="trpg-input mn-gf__n" type="number" min="0.1" step="any" :value="tpl.displayValue('width')" aria-label="线宽" data-testid="map-tpl-width" @change="tpl.setFieldValue('width', ($event.target as HTMLInputElement).value)"><span>{{ tpl.unitLabel }}</span>
+            </span>
+          </template>
+          <template v-else-if="tpl.shapeKind === 'rectangle'">
+            <span class="mn-seg" role="group" aria-label="方形模式">
+              <button class="mn-seg__b" :class="{ 'is-on': tpl.rectSquare }" type="button" data-testid="map-tpl-rect-square" @click="tpl.setRectSquare(true)">正方形</button>
+              <button class="mn-seg__b" :class="{ 'is-on': !tpl.rectSquare }" type="button" data-testid="map-tpl-rect-free" @click="tpl.setRectSquare(false)">任意矩形</button>
+            </span>
+            <label v-if="tpl.rectSquare" class="mn-gf"><span>边长</span><input class="trpg-input mn-gf__n" type="number" min="0.1" step="any" :value="tpl.displayValue('side')" placeholder="…" data-testid="map-tpl-side" @change="tpl.setFieldValue('side', ($event.target as HTMLInputElement).value)"><span>{{ tpl.unitLabel }}</span></label>
+            <template v-else>
+              <label class="mn-gf"><span>宽</span><input class="trpg-input mn-gf__n" type="number" min="0.1" step="any" :value="tpl.displayValue('width')" placeholder="…" data-testid="map-tpl-width" @change="tpl.setFieldValue('width', ($event.target as HTMLInputElement).value)"></label>
+              <label class="mn-gf"><span>高</span><input class="trpg-input mn-gf__n" type="number" min="0.1" step="any" :value="tpl.displayValue('height')" placeholder="…" data-testid="map-tpl-height" @change="tpl.setFieldValue('height', ($event.target as HTMLInputElement).value)"><span>{{ tpl.unitLabel }}</span></label>
+            </template>
+          </template>
+        </div>
+        <div class="mn-bench__row" data-testid="map-bench-tpl-row2">
+          <b>颜色</b>
+          <span class="mn-dots" role="group" aria-label="模板颜色">
+            <button v-for="c in TEMPLATE_COLORS" :key="c" class="mn-dotbtn" :class="{ 'is-on': tpl.color === c }" type="button" :style="{ '--dot': c }" :aria-label="`颜色 ${c}`" :aria-pressed="tpl.color === c" :data-testid="`map-tpl-color-${c.slice(1)}`" @click="tpl.color = c"><i /></button>
+          </span>
+          <label class="mn-bench__chk"><input v-model="tpl.clipWalls" type="checkbox" data-testid="map-tpl-clipwalls"> 受墙阻挡</label>
+          <span class="mn-bench__sp" />
+          <button v-if="tpl.savedOnLevel.length" class="mn-pod mn-pod--tool" type="button" :disabled="map.readOnly" data-testid="map-tpl-clear-all" @click="tpl.clearAllSaved()">清空图上 {{ tpl.savedOnLevel.length }} 个</button>
+        </div>
+      </template>
+      <template v-else-if="tools.active === 'measure'">
         <div class="mn-bench__row">
           <b>吸附</b>
           <span class="mn-seg" role="group" aria-label="吸附" data-testid="map-bench-msnap"><button v-for="o in MSNAPS" :key="o.v" class="mn-seg__b" :class="{ 'is-on': tools.mSnapEff === o.v }" type="button" :disabled="o.v !== 'free' && !tools.snapAvail" :aria-pressed="tools.mSnapEff === o.v" :data-testid="`map-bench-msnap-${o.v}`" @click="tools.setMeasureSnap(o.v)">{{ o.label }}</button></span>
