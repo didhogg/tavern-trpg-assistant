@@ -1,5 +1,6 @@
 // 限知下谁在看、看得见什么（6C-2 §2～4）。算法在 core/map/sight-visibility.ts，这里只凑“在看的”和接上存档。
 //   只跟着存档里的数据走：按住拖的时候数据没变，就不重算。
+import { sceneRectOf } from '../core/map/scene-frame'
 import { defineStore } from 'pinia'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { useMapStore } from './map'
@@ -96,7 +97,8 @@ export const useMapSightStore = defineStore('map-sight', () => {
   /** 尺换成场景单位；换不了按原数。 */
   const inUnits = (ft: number): number => feetIn(ft, units.value) ?? ft
   const heightFt = (cells: number): number => { const h = explore.value?.heights; return h?.find((x) => cells <= x.maxCells)?.ft ?? h?.at(-1)?.ft ?? 5 }
-  const viewers = computed((): Viewer[] => {
+  /** 全队（不管“仅看此人”）。 */
+  const everyone = computed((): Viewer[] => {
     const s = scene.value
     if (!on.value || !s) return []
     const out: Viewer[] = [], people = new Set<string>()
@@ -126,17 +128,31 @@ export const useMapSightStore = defineStore('map-sight', () => {
       const c = (l.doc.config ?? {}) as { bright?: unknown; dim?: unknown }
       if (l.doc.vision === true && l.doc.hidden !== true) out.push({ id: `light:${l.id}`, x: l.x, y: l.y, eye: Number(l.doc.elevation) || 0, senses: [], sight: Math.max(Number(c.bright) || 0, Number(c.dim) || 0) })
     }
-    const only = focus.value ? out.filter((v) => v.id === focus.value) : []
-    return only.length ? only : out
+    return out
   })
+  /** 画面照着看的：仅看此人时只剩那一个。 */
+  const viewers = computed((): Viewer[] => { const only = focus.value ? everyone.value.filter((v) => v.id === focus.value) : []; return only.length ? only : everyone.value })
 
   const reach = computed(() => (facts.value ? reachOf(facts.value, units.value, explore.value) : null))
   const cache = new ViewCache()
   /** 现在的视野；null = 不遮。 */
   const view = shallowRef<View | null>(null)
-  watch([on, viewers, facts, definitions], () => {
-    view.value = on.value && facts.value && reach.value ? computeView({ facts: facts.value, viewers: viewers.value, definitions: definitions.value, reach: reach.value }, cache) : null
+  /** 全队的视野：记探索用它（仅看此人时画面是一个人的，记的还是全队）。没聚焦时就是同一份。 */
+  const partyView = shallowRef<View | null>(null)
+  watch([on, viewers, everyone, facts, definitions], () => {
+    const see = (list: Viewer[]): View => computeView({ facts: facts.value!, viewers: list, definitions: definitions.value, reach: reach.value! }, cache)
+    const can = on.value && facts.value && reach.value
+    view.value = can ? see(viewers.value) : null
+    partyView.value = !can ? null : viewers.value === everyone.value ? view.value : see(everyone.value)
   }, { immediate: true, flush: 'sync' })
+  const bounds = computed(() => (facts.value ? { width: facts.value.width, height: facts.value.height } : null))
+  /** 别的图多大（撤销、搜索用）。 */
+  const boundsOf = (sceneId: string): { width: number; height: number } | null => {
+    const s = map.scenes.find((x) => x._id === sceneId)
+    if (!s) return null
+    const f = sceneRectOf(map.asWritten(s as never) as never)
+    return { width: f.width, height: f.height }
+  }
 
   // ───── 哪些棋子看不见 ─────
   watch([view, here, () => [...personStatus.values()]], () => {
@@ -161,5 +177,5 @@ export const useMapSightStore = defineStore('map-sight', () => {
   watch(() => map.pickedThing, (key) => { if (focus.value && key !== `tokens:${focus.value}`) focus.value = null })
 
   const ignoreLight = computed(() => !!reach.value?.ignoreLight)
-  return { walkers, on, view, focus, ignoreLight, explore, definitions, sensesOfToken, gives, isParty, units, reset }
+  return { walkers, partyView, bounds, boundsOf, on, view, focus, ignoreLight, explore, definitions, sensesOfToken, gives, isParty, units, reset }
 })

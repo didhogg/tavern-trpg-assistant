@@ -129,7 +129,11 @@ export const useCampaignStore = defineStore('campaign', () => {
     settleOnOpen()
   }
 
+  /** 写盘前要先等好的事（探索图编码落文件，好让引用赶上同一次写）。 */
+  const waiting = new Set<() => Promise<void>>()
+  function beforeFlush(fn: () => Promise<void>): () => void { waiting.add(fn); return () => waiting.delete(fn) }
   async function flush(): Promise<void> {
+    for (const fn of waiting) await fn().catch((error: unknown) => console.error('[trpg-assistant] 写盘前的准备没做成', error))
     if (timer !== undefined) {
       clearTimeout(timer)
       timer = undefined
@@ -318,5 +322,5 @@ export const useCampaignStore = defineStore('campaign', () => {
     return backendWrite(key => action(svc(), key))
   }
 
-  return { owner, workspace, contextVersion, readOnly, ready, dirty, diskState, hasCampaign, currentSave, mutate, setAway, backendWrite, inspect, init, switchOwner, refreshCurrentSave, flush, updateData, startNew, startWith, save, branch, load }
+  return { owner, workspace, contextVersion, readOnly, ready, dirty, diskState, hasCampaign, currentSave, mutate, setAway, beforeFlush, backendWrite, inspect, init, switchOwner, refreshCurrentSave, flush, updateData, startNew, startWith, save, branch, load }
 })

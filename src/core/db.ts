@@ -13,6 +13,8 @@ export interface BlobRecord {
   mime: string
   size: number
   createdAt: number
+  /** 插件自己生成、可以自动清掉的文件（探索图）；用户导入的没有这一项。 */
+  tag?: 'explored'
 }
 
 export interface MetaRecord {

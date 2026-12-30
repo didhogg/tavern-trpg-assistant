@@ -1,6 +1,7 @@
 // 地图块的增删改（P8-1）：纯函数，输入存档里的原样 map 段，交回要写回的新 map 段。
 // 场景本身的字段由调用方先交结算小窗官方 Scene 类洗过（stores/map.ts）；这里只管放进去 / 拿出来 / 改插件 flags。
 // 只替换动到的那几个数组，map 段里其它键（包括读不懂的）原样留着。
+import { MAP_FLAG } from './data'
 import { dropSceneSources } from './sources/records'
 import { mapBlockOf, readMap, type MapBlock, type SceneData } from './data'
 import { effectiveParents } from './tree'
@@ -25,6 +26,19 @@ export function addScene(raw: unknown, scene: SceneData): Record<string, unknown
 }
 
 /** 换掉一张图（已洗过的场景，按编号找）。 */
+/** 只改一层的插件标记里“探索图”这一格；别的原样。 */
+export function withExploredRef(raw: unknown, sceneId: string, levelId: string, ref: string | null): Record<string, unknown> {
+  const scene = mapBlockOf(raw).block.scenes.find((s) => idOf(s) === sceneId) as (Record<string, unknown> & { levels?: Array<Record<string, unknown> & { _id?: string; flags?: Record<string, unknown> }> }) | undefined
+  if (!scene) return raw as Record<string, unknown>
+  const levels = (scene.levels ?? []).map((l) => {
+    if (l._id !== levelId) return l
+    const flags = (l.flags ?? {}), mine = { ...((flags[MAP_FLAG] ?? {}) as Record<string, unknown>) }
+    if (ref) mine.explored = ref
+    else delete mine.explored
+    return { ...l, flags: { ...flags, [MAP_FLAG]: mine } }
+  })
+  return replaceScene(raw, { ...scene, levels } as unknown as SceneData)
+}
 export function replaceScene(raw: unknown, scene: SceneData): Record<string, unknown> {
   const { block } = mapBlockOf(raw)
   let hit = false

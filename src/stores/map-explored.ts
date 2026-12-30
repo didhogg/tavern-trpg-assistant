@@ -1,0 +1,177 @@
+// 探索记忆的存取和时机（6C-3 §2、§3）：一层一份内存（core/map/explored.ts），限知且开着迷雾时把全队看见的记进去，
+//   编成 PNG 落进文件表，再把引用写到这一层的插件标记上。先文件后引用；身份变了（换战役、读档）就丢。
+import { defineStore } from 'pinia'
+import { computed, shallowRef, watch } from 'vue'
+import { useMapStore } from './map'
+import { useMapSightStore } from './map-sight'
+import { useCampaignStore } from './campaign'
+import { useAppStore } from './app'
+import { fileStoreOf } from '../core/files/file-store'
+import { assetHashOf } from '../core/files/asset-ref'
+import { MAP_FLAG } from '../core/map/data'
+import { applyDiff, diffOf, edit, editCells, memoryOf, remember, type Memory, type MemoryDiff } from '../core/map/explored'
+import { exploredShapes } from '../core/map/vendor/atlas-lighting/app/vision/exploredShapes'
+import type { ExploredEdit } from '../core/map/vendor/atlas-lighting/app/lighting/exploredEdits'
+import type { View } from '../core/map/sight-visibility'
+
+export interface ExploredCodec {
+  encode(m: Memory): Promise<Uint8Array>
+  /** 解进 m（大小不一样按 m 的缩放）。 */
+  decode(bytes: Uint8Array, m: Memory): Promise<void>
+}
+/** 画成一张画布：白色，透明度 = 记忆。引擎读红通道（预乘后就是透明度），2D 兜底直接当蒙版。 */
+export function paintMemory(canvas: HTMLCanvasElement, m: Memory): void {
+  if (canvas.width !== m.width || canvas.height !== m.height) { canvas.width = m.width; canvas.height = m.height }
+  const g = canvas.getContext('2d')!, image = g.createImageData(m.width, m.height)
+  for (let i = 0; i < m.bytes.length; i++) { const at = i * 4; image.data[at] = image.data[at + 1] = image.data[at + 2] = 255; image.data[at + 3] = m.bytes[i]! }
+  g.putImageData(image, 0, 0)
+}
+const browserCodec: ExploredCodec = {
+  async encode(m) {
+    const canvas = document.createElement('canvas')
+    paintMemory(canvas, m)
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'))
+    if (!blob) throw new Error('探索图编不出来')
+    return new Uint8Array(await blob.arrayBuffer())
+  },
+  async decode(bytes, m) {
+    const bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: 'image/png' }))
+    const canvas = document.createElement('canvas')
+    canvas.width = m.width; canvas.height = m.height
+    const g = canvas.getContext('2d', { willReadFrequently: true })!
+    g.drawImage(bitmap, 0, 0, m.width, m.height)
+    bitmap.close()
+    const data = g.getImageData(0, 0, m.width, m.height).data
+    for (let i = 0; i < m.bytes.length; i++) m.bytes[i] = data[i * 4 + 3]!
+  },
+}
+
+export interface Entry {
+  key: string; scene: string; level: string
+  memory: Memory
+  /** 这份内存对应存档里的哪个引用（null = 还没有）。 */
+  ref: string | null
+  ready: Promise<void>; loaded: boolean
+  dirty: boolean; saving: Promise<void> | null
+}
+
+export const useMapExploredStore = defineStore('map-explored', () => {
+  const map = useMapStore(), sight = useMapSightStore(), campaign = useCampaignStore(), app = useAppStore()
+  let codec: ExploredCodec = browserCodec
+  const setCodec = (c: ExploredCodec): void => { codec = c }
+  /** 画面跟着它重画。 */
+  const tick = shallowRef(0)
+  const entries = new Map<string, Entry>()
+
+  const identity = (): string => `${campaign.workspace?.ownerKey ?? ''}|${campaign.contextVersion}`
+  const sceneOf = (id: string): Record<string, unknown> | null => (map.scenes.find((s) => s._id === id) ?? null) as Record<string, unknown> | null
+  const storedRef = (scene: string, level: string): string | null => {
+    const l = ((sceneOf(scene)?.levels ?? []) as Array<{ _id: string; flags?: Record<string, { explored?: unknown } | undefined> }>).find((x) => x._id === level)
+    const ref = l?.flags?.[MAP_FLAG]?.explored
+    return typeof ref === 'string' && ref ? ref : null
+  }
+
+  async function read(e: Entry): Promise<void> {
+    const hash = e.ref ? assetHashOf(e.ref) : null
+    if (hash) {
+      try {
+        const got = await fileStoreOf(app.svc().db).get(hash)
+        if (got) await codec.decode(got.bytes, e.memory)
+        else console.warn('[trpg-assistant] 探索图文件不在了', e.ref)
+      } catch (error) { console.warn('[trpg-assistant] 探索图读不出来，按没探过', error) }
+    }
+    e.loaded = true; tick.value++
+  }
+  /** 这一层的记忆；存档里的引用换了（读档、覆盖导入）就重读。bounds = 这张图多大。 */
+  function entryOf(scene: string, level: string, bounds: { width: number; height: number }): Entry {
+    const key = `${identity()}|${scene}|${level}`, ref = storedRef(scene, level), want = memoryOf(bounds)
+    let e = entries.get(key)
+    if (e && e.ref === ref && e.memory.width === want.width && e.memory.height === want.height) return e
+    e = { key, scene, level, memory: want, ref, ready: Promise.resolve(), loaded: false, dirty: false, saving: null }
+    entries.set(key, e)
+    e.ready = read(e)
+    return e
+  }
+
+  const bounds = computed(() => sight.bounds)
+  /** 现在看着的这一层；迷雾没开 = null。 */
+  const current = computed((): Entry | null => {
+    const scene = map.current?._id, level = map.level?._id
+    if (!map.inCampaign || !scene || !level || !bounds.value || !sight.on) return null
+    return entryOf(scene, level, bounds.value)
+  })
+
+  // ───── 记 ─────
+  function record(e: Entry, view: View): void {
+    if (map.readOnly) return
+    const shapes = exploredShapes(view.sight, { ...view.ambient, exploredMemory: true }, view.lights)
+    if (shapes && remember(e.memory, shapes)) changed(e)
+  }
+  watch([current, () => sight.partyView, () => current.value?.loaded ?? false, tick], () => {
+    const e = current.value, view = sight.partyView
+    if (e?.loaded && view) record(e, view)
+  }, { immediate: true })
+
+  // ───── 存 ─────
+  function changed(e: Entry): void {
+    e.dirty = true
+    tick.value++
+    e.saving ??= save(e).finally(() => { e.saving = null })
+  }
+  async function save(e: Entry): Promise<void> {
+    const owner = identity()
+    while (e.dirty) {
+      e.dirty = false
+      await new Promise((r) => setTimeout(r, 0)) // 一串变化（移动一步里好几个响应）并成一次编码
+      const bytes = await codec.encode(e.memory)
+      const batch = fileStoreOf(app.svc().db).batch()
+      const put = await batch.put(bytes, 'image/png', { tag: 'explored' })
+      // 身份变了、或这一层的引用已经被别的来源换掉：这次结果不要
+      if (identity() !== owner || entries.get(e.key) !== e || storedRef(e.scene, e.level) !== e.ref || map.readOnly) { await batch.commit(); return }
+      const ref = `trpg-asset/${put.hash}.png`
+      if (ref !== e.ref) { e.ref = ref; map.setExploredRef(e.scene, e.level, ref) }
+      await batch.commit()
+    }
+  }
+  /** 还没落稳的都等完（写盘、导出、切走之前）。 */
+  async function flush(): Promise<void> { await Promise.all([...entries.values()].map((e) => e.saving).filter(Boolean)) }
+  campaign.beforeFlush(flush)
+  watch(() => identity(), () => entries.clear())
+
+  // ───── 手动改（[迷雾] 工具）─────
+  /** 一笔：改内存、进全图同一条撤销。cells = 按格时的格子多边形。 */
+  async function stroke(what: ExploredEdit | { mode: ExploredEdit['mode']; cells: Array<Array<{ x: number; y: number }>> }): Promise<MemoryDiff | null> {
+    const e = current.value, size = bounds.value
+    if (!e || !size || map.readOnly) return null
+    await e.ready
+    const diff = 'cells' in what ? editCells(e.memory, what.cells, what.mode) : edit(e.memory, what, size)
+    if (!diff) return null
+    map.rememberExplored(e.scene, e.level, diff)
+    changed(e)
+    return diff
+  }
+  /** 重置：清掉记忆，再按现在看得见的记一次；一步。 */
+  async function reset(): Promise<void> {
+    const e = current.value, view = sight.partyView
+    if (!e || !bounds.value || map.readOnly) return
+    await e.ready
+    const before = e.memory.bytes.slice()
+    e.memory.bytes.fill(0)
+    if (view) { const shapes = exploredShapes(view.sight, { ...view.ambient, exploredMemory: true }, view.lights); if (shapes) remember(e.memory, shapes) }
+    const diff = diffOf(e.memory, before)
+    if (!diff) return
+    map.rememberExplored(e.scene, e.level, diff)
+    changed(e)
+  }
+  async function undoStep(scene: string, level: string, diff: MemoryDiff, undone: boolean): Promise<void> {
+    const s = map.current?._id === scene && map.level?._id === level && bounds.value ? bounds.value : sight.boundsOf(scene)
+    if (!s) return
+    const e = entryOf(scene, level, s)
+    await e.ready
+    applyDiff(e.memory, diff, undone)
+    changed(e)
+  }
+  map.onExploredStep(undoStep)
+
+  return { current, tick, entryOf, record, stroke, reset, flush, setCodec }
+})

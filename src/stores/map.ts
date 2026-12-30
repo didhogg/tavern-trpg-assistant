@@ -57,7 +57,8 @@ import { sceneRowFacts } from '../core/map/tree-rows'
 import { deleteFile, fileRefOf, removeFile, removeTable, type Place } from '../core/map/file-ops'
 import { cutDead, deadBetween, lossOf, settleGone, swapCut, type CutPatch, type Loss } from '../core/map/cut'
 import { planVersionDelete } from '../core/map/version-delete'
-import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withSceneFlag } from '../core/map/ops'
+import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withExploredRef, withSceneFlag } from '../core/map/ops'
+import type { MemoryDiff } from '../core/map/explored'
 import { levelMoveImpact, mergeMapBlocker, mergeMapPlan, moveLevel, splitImpact } from '../core/map/level-move'
 import { atlasOrderWith, atlasStepOrder, endSort, placeScene as placeSceneOp, stepSlot, type Slot, type Step, placeSceneAcross } from '../core/map/order'
 import { georefFromPoints, georefFromRanges, readGeoref, scaleGeoref, type DataRect, type Georef, type PxRect } from '../core/map/georef'
@@ -2510,10 +2511,17 @@ export const useMapStore = defineStore('map', () => {
     rememberStep(groupOf(parts))
   }
   /** 把一步换回去（撤销用 before，重做用 after）。一组：撤销倒着换回、重做顺着换上；同步的件一次写入（要么全换要么都不动），图块一次一张图。 */
+  /** 探索记忆在 map-explored 里（它读这个 store，反过来只能登记回调）。 */
+  let exploredStep: ((scene: string, level: string, diff: MemoryDiff, undone: boolean) => Promise<void>) | null = null
+  const onExploredStep = (fn: NonNullable<typeof exploredStep>): void => { exploredStep = fn }
+  const rememberExplored = (scene: string, level: string, diff: MemoryDiff): void => rememberStep({ target: { type: 'explored', scene, level }, before: { diff }, after: { diff } })
+  /** 写这一层的探索图引用；不进撤销。 */
+  function setExploredRef(scene: string, level: string, ref: string): void { write((map) => withExploredRef(map, scene, level, ref)) }
   async function applyStep(step: DrawStep, which: 'before' | 'after'): Promise<void> {
     const flat = (st: DrawStep): DrawStep[] => (st.target.type === 'group' ? (st.parts ?? []).flatMap(flat) : [st])
     const all = reachable(flat(step), which)
     const ordered = which === 'before' ? [...all].reverse() : all
+    for (const x of ordered) if (x.target.type === 'explored') await exploredStep?.(x.target.scene, x.target.level, x[which]!.diff as MemoryDiff, which === 'before')
     const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey' || x.target.type === 'rels' || x.target.type === 'table-ref' || x.target.type === 'table-name' || x.target.type === 'token-links' || x.target.type === 'party')
     const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'light' || x.target.type === 'template' || x.target.type === 'pin' || x.target.type === 'drawing' || x.target.type === 'tile' || x.target.type === 'grid' || x.target.type === 'environment' || x.target.type === 'floor' || x.target.type === 'token')
     // 同步的件换一遍（which 的方向）：只动这一步里记着的那几件，别处的数据原样
@@ -2838,7 +2846,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    grid, gridOn, setGrid, setEnvironment, setFloorHeight, writeRegions, seenObjects, unseen, sensed, inDark, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
+    onExploredStep, rememberExplored, setExploredRef, grid, gridOn, setGrid, setEnvironment, setFloorHeight, writeRegions, seenObjects, unseen, sensed, inDark, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, moveToFeature, 
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

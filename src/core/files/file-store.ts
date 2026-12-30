@@ -117,14 +117,14 @@ export class FileStore {
    * 存一份（已有同内容 = 只算哈希、不写）。不许在数据库事务里调。
    * keep = true：记进待清单并占住，等 batch 提交或退回。
    */
-  async put(data: FileData, mime: string, o: { hash?: string; createdAt?: number; keep?: boolean } = {}): Promise<PutResult> {
+  async put(data: FileData, mime: string, o: { hash?: string; createdAt?: number; keep?: boolean; tag?: BlobRecord['tag'] } = {}): Promise<PutResult> {
     const size = data instanceof Uint8Array ? data.length : data.size
     const hash = o.hash ?? await hashFile(data)
     if (o.keep) this.held.set(hash, (this.held.get(hash) ?? 0) + 1)
     try {
       const created = await this.serial(hash, async () => {
         if (await this.has(hash)) return false
-        const record: BlobRecord = { hash, mime, size, createdAt: o.createdAt ?? Date.now() }
+        const record: BlobRecord = { hash, mime, size, createdAt: o.createdAt ?? Date.now(), ...(o.tag ? { tag: o.tag } : {}) }
         const host = size >= HOST_FILE_MIN ? await this.hostStore() : null
         if (host) {
           record.file = `${await this.libraryId()}-${hash}`
@@ -187,7 +187,7 @@ export class FileBatch {
   readonly created: string[] = []
   constructor(private readonly store: FileStore, private readonly db: TrpgDatabase) {}
 
-  async put(data: FileData, mime: string, o: { hash?: string; createdAt?: number } = {}): Promise<PutResult> {
+  async put(data: FileData, mime: string, o: { hash?: string; createdAt?: number; tag?: BlobRecord['tag'] } = {}): Promise<PutResult> {
     const got = await this.store.put(data, mime, { ...o, keep: true })
     if (this.all.has(got.hash)) this.store.release(got.hash)
     else this.all.add(got.hash)

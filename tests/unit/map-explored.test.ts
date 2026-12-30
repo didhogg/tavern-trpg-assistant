@@ -1,0 +1,144 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- 存档原样读，不套类型 */
+// 探索记忆（6C-3 §2、§3）：纯数据 + 走真实 store 的存盘（浏览器编解码换成原样字节）。
+import 'fake-indexeddb/auto'
+import { describe, expect, it, vi } from 'vitest'
+import { getActivePinia, setActivePinia } from 'pinia'
+import { bench } from '../helpers/map-bench'
+import { alongPath, applyDiff, edit, isExploredAt, memoryOf, remember } from '../../src/core/map/explored'
+import { collectAssetHashes } from '../../src/core/files/assets'
+import { deleteUnreferencedBlobs } from '../../src/core/files/blob-refs'
+
+const square = (x: number, y: number, size: number) => [{ x, y }, { x: x + size, y }, { x: x + size, y: y + size }, { x, y: y + size }]
+
+describe('记忆本身', () => {
+  it('最长边 2048；只记多边形里面、又在限定范围里的', () => {
+    const m = memoryOf({ width: 4096, height: 1024 })
+    expect([m.width, m.height, m.scale]).toEqual([2048, 512, 0.5])
+    expect(remember(m, { polygons: [square(100, 100, 400)], clip: [square(0, 0, 300)] })).toBe(true)
+    expect([isExploredAt(m, 200, 200), isExploredAt(m, 400, 400), isExploredAt(m, 50, 50), isExploredAt(m, -1, 0)]).toEqual([true, false, false, false])
+    expect(remember(m, { polygons: [square(100, 100, 100)], clip: null })).toBe(false)
+  })
+  it('揭开、遮盖、全部：撤销逐字节回到原样，重做一样', () => {
+    const m = memoryOf({ width: 400, height: 300 }), size = { width: 400, height: 300 }
+    remember(m, { polygons: [square(10, 10, 50)], clip: null })
+    for (const what of [{ mode: 'reveal', area: { type: 'rectangle', x: 100, y: 100, width: 60, height: 40 } }, { mode: 'forget', area: 'everything' }, { mode: 'reveal', area: 'everything' }] as const) {
+      const before = m.bytes.slice(), diff = edit(m, what as never, size)!, after = m.bytes.slice()
+      applyDiff(m, diff, true); expect(m.bytes).toEqual(before)
+      applyDiff(m, diff, false); expect(m.bytes).toEqual(after)
+    }
+  })
+  it('沿路取点：间隔不超过半格，含拐点', () => {
+    const got = alongPath([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 30 }], 50)
+    expect(got).toEqual([{ x: 50, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 30 }])
+  })
+})
+
+const A = 'sceneaaaaaaaaaaa'
+async function table() {
+  const b = await bench({})
+  let puts = 0
+  const app = (await import('../../src/stores/app')).useAppStore(), svc = app.svc() as any
+  svc.campaign = new Proxy({}, { get: (_t, k) => (k === 'then' ? undefined : async () => { if (String(k).startsWith('put')) puts++; return null }) })
+  svc.rules = { get: () => ({ family: 'dnd5e' }) }
+  b.load({ scenes: [{ _id: A, name: '洞', width: 1000, height: 800, padding: 0, grid: { type: 1, size: 100, distance: 5, units: 'ft' }, environment: { darknessLevel: 0 }, levels: [{ _id: 'defaultLevel0000', name: '地面', background: { src: 'a.png' } }], walls: [{ _id: 'wallaaaaaaaaaaaa', c: [500, 0, 500, 800], sight: 20, light: 20, move: 20 }], tokens: [{ _id: 'friendaaaaaaaaaa', x: 100, y: 350, width: 1, height: 1, elevation: 0, disposition: 1, sight: { enabled: true }, flags: {} }] }], layers: [], folders: [], journal: [], sources: [], positions: [], groups: [], noteLinks: [], relLinks: [] })
+  b.map.open(A)
+  const pinia = getActivePinia()!
+  const { useMapExploredStore } = await import('../../src/stores/map-explored')
+  setActivePinia(pinia)
+  const explored = useMapExploredStore()
+  explored.setCodec({ encode: async (m) => m.bytes.slice(), decode: async (bytes, m) => { m.bytes.set(bytes) } })
+  const ref = (): string | undefined => (b.data().map.scenes[0].levels[0].flags?.['trpg-assistant'] ?? {}).explored
+  const settle = async (): Promise<void> => { await vi.waitFor(async () => { await explored.flush(); expect(ref()).toBeTruthy() }) }
+  const move = async (x: number): Promise<void> => { const t = (b.map.current as any).tokens[0]; await b.map.writeTokens([{ scene: A, id: t._id, token: { ...t, x } }]) }
+  return { b, explored, ref, settle, move, svc, puts: () => puts }
+}
+
+describe('存盘', () => {
+  it('全知下什么都不记；限知下记全队看见的，文件先落、引用写在这一层上', async () => {
+    const t = await table()
+    await new Promise((r) => setTimeout(r, 30))
+    expect([t.ref(), await t.b.blobs()]).toEqual([undefined, []])
+    t.b.map.setSight('limited')
+    await t.settle()
+    const hash = [...collectAssetHashes(t.b.data())]
+    expect(await t.b.blobs()).toEqual(hash)
+    expect((await t.b.db.blobs.get(hash[0]!))!.tag).toBe('explored')
+    const m = t.explored.current!.memory
+    expect([isExploredAt(m, 200, 400), isExploredAt(m, 800, 400)]).toEqual([true, false]) // 墙后没记
+  })
+  it('清理不删在用的那张', async () => {
+    const t = await table()
+    t.b.map.setSight('limited'); await t.settle()
+    await t.b.campaign.flush()
+    const [hash] = await t.b.blobs()
+    t.svc.campaign = null
+    await t.b.db.workspaces.put(JSON.parse(JSON.stringify(t.b.campaign.workspace)))
+    expect(await deleteUnreferencedBlobs(t.b.db, [hash!])).toEqual([])
+  })
+  it('身份变了（读档 / 换聊天）：这次结果不写', async () => {
+    const t = await table()
+    let release = (): void => undefined
+    const gate = new Promise<void>((r) => { release = r })
+    let calls = 0 // 只放行换身份之前那一次；之后新身份下的编码挂着
+    t.explored.setCodec({ encode: async (m) => { if (calls++) return new Promise<Uint8Array>(() => undefined); await gate; return m.bytes.slice() }, decode: async () => undefined })
+    t.b.map.setSight('limited')
+    await new Promise((r) => setTimeout(r, 30))
+    t.b.campaign.contextVersion++
+    release()
+    await new Promise((r) => setTimeout(r, 60))
+    expect(t.ref()).toBeUndefined()
+  })
+  it('手动遮住进全图同一条撤销', async () => {
+    const t = await table()
+    t.b.map.setSight('limited'); await t.settle()
+    const m = t.explored.current!.memory, before = m.bytes.slice()
+    await t.explored.stroke({ mode: 'forget', area: 'everything' })
+    expect(isExploredAt(m, 200, 400)).toBe(true) // 棋子眼前的马上又记回来
+    await t.explored.stroke({ mode: 'reveal', area: 'everything' })
+    expect(isExploredAt(m, 800, 400)).toBe(true)
+    await t.b.map.undoDraw()
+    await t.explored.flush()
+    expect(isExploredAt(m, 800, 400)).toBe(false)
+    expect(before.length).toBe(m.bytes.length)
+  })
+  it('走十格：写盘次数不比不记探索时多', async () => {
+    const count = async (limited: boolean): Promise<number> => {
+      const t = await table()
+      if (limited) { t.b.map.setSight('limited'); await t.settle() }
+      await t.b.campaign.flush()
+      const from = t.puts()
+      for (let i = 1; i <= 10; i++) { await t.move(100 + i * 20); await new Promise((r) => setTimeout(r, 700)) }
+      await t.explored.flush(); await t.b.campaign.flush()
+      return t.puts() - from
+    }
+    const plain = await count(false), explored = await count(true)
+    expect(plain).toBeGreaterThan(0)
+    expect(explored).toBe(plain)
+  }, 40_000)
+})
+
+describe('带得走、清得掉', () => {
+  it('导出战役地图包再导回：探索图和引用都在', async () => {
+    const t = await table()
+    t.b.map.setSight('limited'); await t.settle()
+    const { sliceForExport } = await import('../../src/core/map/library/export'), { packMaps, unpackMaps } = await import('../../src/core/map/library/transfer')
+    const { block } = sliceForExport(t.b.raw(), [{ id: A, base: false, state: true, notes: true }], () => undefined, undefined, undefined)
+    const got = (await unpackMaps(await packMaps(t.b.db, block, { bases: [], versions: [], objects: [] }, 'test')))!
+    const ref = (got.block as any).scenes[0].levels[0].flags['trpg-assistant'].explored
+    expect([ref, got.images.has(ref.split('/')[1].split('.')[0])]).toEqual([t.ref(), true])
+  })
+  it('存进地图库不带探索', async () => {
+    const { withoutExplored } = await import('../../src/core/map/explored')
+    const scene = { levels: [{ _id: 'a', flags: { 'trpg-assistant': { explored: 'trpg-asset/x.png', keep: 1 }, other: 2 } }] }
+    expect(withoutExplored(scene)).toEqual({ levels: [{ _id: 'a', flags: { 'trpg-assistant': { keep: 1 }, other: 2 } }] })
+  })
+  it('清理：没人用的旧探索图删掉；在用的、用户导入的不动', async () => {
+    const t = await table()
+    const { sweepExploredMaps } = await import('../../src/core/files/blob-refs'), { fileStoreOf } = await import('../../src/core/files/file-store')
+    const store = fileStoreOf(t.b.db), put = async (n: number, tag?: 'explored') => (await store.put(new Uint8Array([n, n, n]), 'image/png', tag ? { tag } : {})).hash
+    const old = await put(1, 'explored'), used = await put(2, 'explored'), mine = await put(3)
+    await t.b.db.saves.put({ id: 's1', ownerKey: 'bench', name: '旧', snapshot: { map: { x: `trpg-asset/${used}.png` } }, deletedAt: 1 } as never)
+    expect(await sweepExploredMaps(t.b.db)).toEqual([old])
+    expect((await t.b.blobs()).sort()).toEqual([used, mine].sort())
+  })
+})
