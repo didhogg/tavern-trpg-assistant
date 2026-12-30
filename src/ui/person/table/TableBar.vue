@@ -7,7 +7,7 @@ import Icon from '../../kit/Icon.vue'
 import MoreMenu, { type MenuItem } from '../../kit/MoreMenu.vue'
 import type { ListControls } from './rows'
 
-const props = withDefaults(defineProps<{ controls: ListControls | null; placeholder: string; testid: string; /** 给了才有「选择」按钮（背包的批量操作）。 */ selectable?: boolean; /** 背包用自己的筛选条（BagFilterPanel）时，这里不再画官方筛选按钮和面板；别的页默认照旧。 */ filtersUi?: boolean; /** 分组菜单底下另加的开关项（背包的「显示细分类」）；别的页不传。 */ groupingExtra?: MenuItem[] }>(), { filtersUi: true, groupingExtra: () => [] })
+const props = withDefaults(defineProps<{ controls: ListControls | null; placeholder: string; testid: string; /** 给了才有「选择」按钮（背包的批量操作）。 */ selectable?: boolean; /** 背包用自己的筛选条（BagFilterPanel）时，这里不再画官方筛选按钮和面板；别的页默认照旧。 */ filtersUi?: boolean; /** 分组菜单底下另加的开关项（背包的「显示细分类」）；别的页不传。 */ groupingExtra?: MenuItem[]; /** 法术页额外的一组来源单选；别的页不传。 */ originOptions?: Array<{ key: string; label: string }> }>(), { filtersUi: true, groupingExtra: () => [], originOptions: () => [] })
 const emit = defineEmits<{ groupingExtra: [key: string] }>()
 const pickGrouping = (key: string): void => { if (props.groupingExtra.some((x) => x.key === key)) emit('groupingExtra', key); else grouping.value = key }
 const query = defineModel<string>('query', { default: '' })
@@ -15,6 +15,9 @@ const sort = defineModel<string>('sort', { default: '' })
 const grouping = defineModel<string>('grouping', { default: '' })
 const expand = defineModel<boolean | null>('expand', { default: null })
 const filters = defineModel<string[]>('filters', { default: () => [] })
+const origin = defineModel<string>('origin', { default: '' })
+const hasFilterUi = computed(() => props.filtersUi && (!!props.controls?.filters.length || props.originOptions.length > 0))
+const activeFilterCount = computed(() => filters.value.length + (origin.value ? 1 : 0))
 const selecting = defineModel<boolean>('selecting', { default: false })
 /** 筛选选项收在一个按钮里（Tidy5e FilterButtonMenuQuadrone），点开才展开。 */
 const showFilters = ref(false)
@@ -51,17 +54,21 @@ const groupLabel = computed(() => groupings.value.find((o) => o.key === grouping
     <button class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :aria-label="expand ? '全部收起' : '全部展开'" :data-testid="`${testid}-expand`" @click="expand = !expand">
       <Icon :name="expand ? 'arrows-in-line-vertical' : 'arrows-out-line-vertical'" :size="14" />{{ expand ? '全部收起' : '全部展开' }}
     </button>
-    <button v-if="filtersUi && controls?.filters.length" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :aria-expanded="showFilters" :data-on="filters.length || undefined" :data-testid="`${testid}-filters`" @click="showFilters = !showFilters">
-      <Icon name="funnel" :size="14" />筛选<b v-if="filters.length" class="dt-filter-count">{{ filters.length }}</b>
+    <button v-if="hasFilterUi" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" :aria-expanded="showFilters" :data-on="activeFilterCount || undefined" :data-testid="`${testid}-filters`" @click="showFilters = !showFilters">
+      <Icon name="funnel" :size="14" />筛选<b v-if="activeFilterCount" class="dt-filter-count">{{ activeFilterCount }}</b>
     </button>
     <slot name="filter" />
     <span class="dt-bar-gap" />
     <slot />
-    <div v-if="filtersUi && controls?.filters.length && (showFilters || filters.length)" class="dt-filters" role="group" aria-label="筛选（点一下只看这类，再点排除这类）">
-      <button v-for="f in controls.filters" :key="f.key" class="dt-filter" type="button" :data-state="stateOf(f.key) ?? undefined" :aria-pressed="stateOf(f.key) === 'on'" :title="stateOf(f.key) === 'off' ? `已排除${f.label}（再点取消）` : stateOf(f.key) === 'on' ? `只看${f.label}（再点改为排除）` : `只看${f.label}`" :data-testid="`${testid}-filter-${f.key}`" @click="cycle(f.key)">
+    <div v-if="hasFilterUi && (showFilters || activeFilterCount)" class="dt-filters" role="group" aria-label="筛选">
+      <button v-for="f in controls?.filters ?? []" :key="f.key" class="dt-filter" type="button" :data-state="stateOf(f.key) ?? undefined" :aria-pressed="stateOf(f.key) === 'on'" :title="stateOf(f.key) === 'off' ? `已排除${f.label}（再点取消）` : stateOf(f.key) === 'on' ? `只看${f.label}（再点改为排除）` : `只看${f.label}`" :data-testid="`${testid}-filter-${f.key}`" @click="cycle(f.key)">
         <Icon v-if="stateOf(f.key) === 'off'" name="x" :size="11" />{{ f.label }}
       </button>
-      <button v-if="filters.length" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" @click="filters = []">清除筛选</button>
+      <span v-if="originOptions.length" class="dt-filter-origin" role="group" aria-label="来源">
+        <b class="dt-filter-label">来源</b>
+        <button v-for="o in originOptions" :key="o.key || 'all'" class="dt-filter" type="button" :data-state="origin === o.key ? 'on' : undefined" :aria-pressed="origin === o.key" :data-testid="`${testid}-origin-${o.key || 'all'}`" @click="origin = o.key">{{ o.label }}</button>
+      </span>
+      <button v-if="filters.length || origin" class="trpg-btn trpg-btn--small trpg-btn--quiet" type="button" @click="filters = []; origin = ''">清除筛选</button>
     </div>
   </div>
 </template>

@@ -152,7 +152,6 @@ export function originGrowth(a: any, levels: LevelRow[], entries: unknown[], off
   }
   for (const row of levels) {
     if (!row.gained) continue
-    if (row.level < 0) continue
     if (!row.items.length && !row.keys.length && !row.hp) continue
     const items: GrowthItem[] = row.items.flatMap((it) => {
       const item = a.items?.get?.(it.id)
@@ -171,8 +170,6 @@ export function originGrowth(a: any, levels: LevelRow[], entries: unknown[], off
   // 职业导入记录（flags.tavern-trpg.grants）：只收法术，按最高级 / 范围分组，已取下的从底本读名字和环阶放 gone。
   const grantsRaw = a?.flags?.['tavern-trpg']?.grants
   const grants = (Array.isArray(grantsRaw) ? grantsRaw : []) as Array<{ cls?: string; levels?: number[]; items?: string[]; sub?: string }>
-  const recordedIds = new Set<string>()
-  for (const row of grants) for (const id of row.items ?? []) recordedIds.add(String(id))
   const offGrantIds = new Set<string>()
   for (const row of off) { const id = grantItemOf(row); if (id) offGrantIds.add(id) }
   const dests = actorItems.filter((item) => item?.type === 'class' || item?.type === 'subclass').map((item) => ({
@@ -225,30 +222,6 @@ export function originGrowth(a: any, levels: LevelRow[], entries: unknown[], off
       ;(gone ? g.gone : g.spells).push(labelsOf(item))
       seen.add(id)
     }
-  }
-  // 没有记录的老人物法术：不是物品附带、sourceItem 指着这个职业 → 没记等级（level -1），排最后。
-  const old = new Map<string, { item: any; gone: boolean }>()
-  for (const item of actorItems) {
-    const id = itemId(item)
-    if (String(item?.type ?? '') !== 'spell' || officialIds.has(id) || recordedIds.has(id) || seen.has(id)) continue
-    if (offGrantIds.has(id) || item.system?.linkedActivity) continue
-    old.set(id, { item, gone: false })
-  }
-  for (const id of offGrantIds) {
-    if (officialIds.has(id) || recordedIds.has(id) || seen.has(id) || old.has(id)) continue
-    const item = baseById.get(id)
-    if (!item || String(item.type ?? '') !== 'spell' || item.system?.linkedActivity) continue
-    old.set(id, { item, gone: true })
-  }
-  for (const [id, { item, gone }] of old) {
-    const source = String(item.system?.sourceItem ?? '')
-    const dest = dests.find((d) => d.sourceKey === source)
-    if (!dest) continue
-    const lv = Number(item.system?.level ?? 0)
-    const kind = lv === 0 ? '戏法' : '法术'
-    const g = groupOf(dest, -1, kind, '', kind, 'old')
-    ;(gone ? g.gone : g.spells).push(labelsOf(item))
-    seen.add(id)
   }
   for (const g of groups.values()) {
     if (!g.spells.length && !g.gone.length) continue

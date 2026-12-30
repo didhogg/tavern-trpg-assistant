@@ -4,13 +4,17 @@ import { usePersonStore } from '../../stores/person'
 import type { Displayed } from '../../rules/kernel/shown'
 import type { SpellSetup } from '../../stores/person-reads'
 
-export function useSpellSetup() {
+export function useSpellSetup(enabled: () => boolean = () => true) {
   const person = usePersonStore()
   const setup = ref<Displayed<SpellSetup> | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
   let seq = 0
   async function reload(): Promise<void> {
+    if (!enabled()) {
+      setup.value = null; loading.value = false; error.value = null
+      return
+    }
     const n = ++seq
     loading.value = true
     error.value = null
@@ -27,8 +31,9 @@ export function useSpellSetup() {
       if (n === seq) loading.value = false
     }
   }
-  onMounted(() => { void reload() })
-  watch(() => person.id, () => { setup.value = null; void reload() })
-  watch(() => person.sheet, (now, was) => { if (now && now !== was) void reload() })
+  onMounted(() => { if (enabled()) void reload() })
+  watch(() => person.id, () => { setup.value = null; if (enabled()) void reload() })
+  watch(() => person.sheet, (now, was) => { if (now && now !== was && enabled()) void reload() })
+  watch(enabled, (on) => { if (on) void reload() })
   return { setup, loading, error, reload }
 }

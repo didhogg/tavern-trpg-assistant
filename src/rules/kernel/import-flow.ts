@@ -44,7 +44,9 @@ export interface RedoLevel { classId: string; level: number; top: number }
  * 职业 / 子职业这次怎么导入（驾驶员 11-25 评测：主职业、目标等级、子职业是同一次人物变更）。照作者自己的升级（frame/class-import.ts）：
  *   levels = 导入到这个职业的哪几级（给了作者就不再问等级）；subclass = 和职业一起进的子职业（库条目）；redo = 重新选某一级。
  */
-export interface ImportHow { levels?: number[]; subclass?: EntryRef | null; redo?: RedoLevel }
+export interface ImportHow { levels?: number[]; subclass?: EntryRef | null; redo?: RedoLevel
+  /** 加一条法术时的归属（class:<职业标识>），随同一次导入写进 official system.sourceItem。 */
+  spellSourceItem?: string }
 /** 加 / 升职业、补选子职业之前作者那边的情况（frame/class-import.ts classPlan）。 */
 export type ClassPlan =
   | { kind: 'class'; classId: string | null; classLevel: number; hasSubclass: boolean; total: number; subclassLevel: number | null; className: string; classSource: string }
@@ -102,7 +104,14 @@ export class KernelImportFlow {
       }
       // 重新选第 L 级：降到 L-1 后只导入第 L 级（作者带上现有子职业，子职业在这一级的特性一起回来）
       const levels = redo ? [redo.level] : how.levels
-      const classHow = levels || subRow ? { levels, subclass: subRow ? { prop: subRow.ref.prop, entry: subRow.entry } : null, ...(redo?.level === 1 ? { fresh: true } : {}) } : undefined
+      const classHow = levels || subRow || how.spellSourceItem
+        ? {
+          ...(levels ? { levels } : {}),
+          ...(subRow ? { subclass: { prop: subRow.ref.prop, entry: subRow.entry } } : {}),
+          ...(redo?.level === 1 ? { fresh: true } : {}),
+          ...(how.spellSourceItem ? { spellSourceItem: how.spellSourceItem } : {}),
+        }
+        : undefined
       out = await session.call('importBegin', actorId, { prop: row.ref.prop, entry: row.entry }, await this.withFeats(ownerKey, answers), replaceItemId, classHow)
     }
     const live = this.live.get(ownerKey)!

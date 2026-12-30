@@ -7,7 +7,7 @@ import { asData, type FrameText } from '../shown'
 import { nameText } from './registry-keys'
 import { plutoniumBuild } from './plutonium-build'
 import { rawClass, rawSubclass } from './class-import'
-import { countClassSpells, manualCount, spellLimit, type SpellLimit } from './spell-limits'
+import { countClassSpells, manualCount, spellLimitRow, type SpellLimit } from './spell-limits'
 
 const g = globalThis as any
 
@@ -29,12 +29,12 @@ const PREPARE_MODES: Array<{ key: string; label: string; formula: (c: ClassFacts
 /** 公式比对时不计空格（人物现有的公式和登记表拼出来的写法差几个空格也算同一种）。 */
 const squash = (f: unknown): string => String(f ?? '').replace(/\s+/g, '')
 
-export interface SpellSetupClass { itemId: string; cantrips: SpellLimit | null; known: SpellLimit | null }
+export interface SpellSetupClass { itemId: string; cantrips: SpellLimit; known: SpellLimit | null }
 export interface SpellSetupSlot {
   key: string; label: FrameText; level: number | null; pact: boolean
   max: number; value: number; defaultMax: number; override: number | null
 }
-export interface SpellSetup { classes: SpellSetupClass[]; slots: SpellSetupSlot[] }
+export interface SpellSetup { classes: SpellSetupClass[]; slots: SpellSetupSlot[]; /** 完全没有施法职业时人物自己的戏法上限（手动勾选后才有 max>0）。 */ actorCantrips: SpellLimit | null; /** 官方 CONFIG.DND5E.spellcasting.spell.table 原样（1～20 级全施法者表）。 */ slotTable: number[][] }
 
 const spellKey = (source: unknown, hash: unknown): string | null => source && hash ? `${String(source).toLowerCase()}|${String(hash).toLowerCase()}` : null
 /** 作者 additionalSpells 展开后，已经到达等级、固定白送的（不是 expanded 可选表）法术编号（来源＋hash）。 */
@@ -54,6 +54,30 @@ function grantedSpellKeys(B: any, cls: any, sc: any, level: number): Set<string>
   }
   return out
 }
+export interface SpellOptionsClass {
+  itemId: string
+  /** 归属来源标识，和 spellSetup 计数认的来源（class:<职业标识>）同一写法。 */
+  sourceKey: string
+  /** 作者按这个职业自己等级算的能学最高环阶；0/null = 现在没有可学环阶，null 也用于“不知道”时配 keys: null。 */
+  maxLevel: number | null
+  /** 这个职业有没有戏法（作者有没有戏法成长）。 */
+  cantrips: boolean
+  /** 可学法术编号集合（来源＋hash，全小写）；null = 作者资料里这个职业算不出来（“不知道”）。 */
+  keys: string[] | null
+}
+export interface SpellOptions { classes: SpellOptionsClass[] }
+
+/** 每次都问作者的加载器（它自己有缓存）：这里再存一份的话，后来加进库的自制法术永远认不出来。 */
+const allSpells = async (B: any): Promise<any[]> => (await B.Vetools.pGetAllSpells({ isIncludeLoadedBrew: true, isIncludeLoadedPrerelease: true, isApplyBlocklist: true }))?.spell ?? []
+async function rawSubclassOf(sub: any): Promise<any> {
+  const f = sub?.flags?.plutonium
+  if (!f?.source || !f?.hash) return null
+  try { return await rawSubclass({ name: sub.name, source: f.source, hash: f.hash }) } catch (e) {
+    console.warn('[trpg-assistant] 子职业作者资料读不出来', sub?.name, f.source, f.hash, e)
+    return null
+  }
+}
+
 export function createPrepareCommands(operate: Operate, actor: ActorGetter) {
   return {
     /** 一个公式算出几（只算不存）。target.itemId 给了就用这件物品的取值数据（@classes.xxx.levels 之类），不给用人物的。 */
@@ -78,6 +102,56 @@ export function createPrepareCommands(operate: Operate, actor: ActorGetter) {
       const current = usable.find((m) => [m.written, ...(m.aliases?.(facts) ?? [])].some((f) => squash(f) === squash(formula)))?.key ?? null
       return { itemId, formula, max: Number(sc.preparation?.max ?? 0), value: Number(sc.preparation?.value ?? 0), modes, current }
     }),
+    /** 每个施法职业按作者清单能学哪些法术（只算不存；中文库里的编号由库列表按同一英文编号对上；算不出交回 keys:null = 不知道）。 */
+    spellOptions: (actorId: string) => operate([], async () => {
+      const a = actor(actorId)
+      const B = plutoniumBuild as any
+      const items = [...a.items] as any[]
+      const casters = items.filter((i) => i.type === 'class' && (() => { const sc = i.spellcasting ?? i.system?.spellcasting; return sc && sc.progression !== 'none' })())
+      casters.sort((lhs, rhs) => Number(rhs.system?.levels ?? 0) - Number(lhs.system?.levels ?? 0))
+      const spellDatas = await allSpells(B)
+      const classes: SpellOptionsClass[] = []
+      for (const cls of casters) {
+        const itemId = String(cls.id)
+        const sourceKey = `class:${String(cls.system?.identifier ?? '')}`
+        const level = Number(cls.system?.levels ?? 0)
+        const source = String(cls.flags?.plutonium?.source ?? cls.system?.source?.book ?? '')
+        const unknown = (why: string): void => {
+          console.warn('[trpg-assistant] 法术可学清单算不出来', itemId, why)
+          classes.push({ itemId, sourceKey, maxLevel: null, cantrips: false, keys: null })
+        }
+        const rawCls = await rawClass({ name: cls.name, source }).catch((e: unknown) => {
+          console.warn('[trpg-assistant] 职业作者资料读不出来', cls.name, source, e)
+          return null
+        })
+        if (!rawCls) { unknown('没有职业作者资料'); continue }
+        const sub = cls.subclass ?? items.find((i) => i.type === 'subclass' && i.system?.classIdentifier === cls.system?.identifier) ?? null
+        const rawSc = sub ? await rawSubclassOf(sub) : null
+        if (sub && !rawSc) { unknown('没有子职业作者资料'); continue }
+        try {
+          const meta = B.Charactermancer_Spell_Util.getExistingCasterMeta({ cls: rawCls, sc: rawSc, actor: a, targetLevel: level })
+          const maxLevel = typeof meta?.spellLevelLowHigh === 'number' && Number.isFinite(meta.spellLevelLowHigh) ? meta.spellLevelLowHigh : null
+          const cantrips = meta?.maxLearnedCantrips != null && Number.isFinite(Number(meta.maxLearnedCantrips))
+          const comp = new B.Charactermancer_Spell_Modal({
+            actor: a, existingClass: rawCls, existingCasterMeta: meta, spellDatas, cls: rawCls, sc: rawSc, maxLevel: 9,
+          })
+          const keys = new Set<string>()
+          for (const sp of spellDatas) {
+            const lvl = Number(sp?.level ?? 0)
+            if (lvl === 0) { if (!cantrips) continue } else if (maxLevel == null || lvl > maxLevel) continue
+            if (!comp.isAvailableClassSpell_(sp) && !comp.isAvailableSubclassSpell_(sp) && !comp.isAvailableExpandedSpell_(sp)) continue
+            const key = spellKey(sp.source, g.UrlUtil.URL_TO_HASH_BUILDER[g.UrlUtil.PG_SPELLS](sp))
+            if (key) keys.add(key)
+          }
+          // 有法术位/戏法成长却一条作者清单都没有 = 这个职业没写能学哪些，不交回空表
+          if (!keys.size && (cantrips || (maxLevel != null && maxLevel > 0))) { unknown('作者清单是空的'); continue }
+          classes.push({ itemId, sourceKey, maxLevel, cantrips, keys: [...keys] })
+        } catch (e) {
+          unknown(e instanceof Error ? e.message : String(e))
+        }
+      }
+      return { classes }
+    }),
     /** 法术位与戏法 / 已会上限的默认值和现值（只读，不写存档）：所有施法职业 + 1～9 环与契约魔法。 */
     spellSetup: (actorId: string) => operate([], async () => {
       const a = actor(actorId)
@@ -93,8 +167,7 @@ export function createPrepareCommands(operate: Operate, actor: ActorGetter) {
         const rawCls: any = await rawClass({ name: cls.name, source }).catch(() => null)
         const sub = cls.subclass ?? items.find((i) => i.type === 'subclass' && i.system?.classIdentifier === cls.system?.identifier) ?? null
         // 作者给已导入的子职业存了完整编号；identifier 是系统的短标识，不是作者的 shortName。
-        const subRef = sub?.flags?.plutonium
-        const rawSc = subRef?.source && subRef?.hash ? await rawSubclass({ name: sub.name, source: subRef.source, hash: subRef.hash }).catch(() => null) : null
+        const rawSc = sub ? await rawSubclassOf(sub) : null
         const tableOnSub = !!rawSc && (rawSc.casterProgression != null || rawSc.cantripProgression != null || rawSc.spellsKnownProgression != null)
         const sourceKeys = [`class:${String(cls.system?.identifier ?? '')}`, ...(sub && tableOnSub ? [`subclass:${String(sub.system?.identifier ?? '')}`] : [])]
         const granted = grantedSpellKeys(B, rawCls, rawSc, level)
@@ -110,34 +183,43 @@ export function createPrepareCommands(operate: Operate, actor: ActorGetter) {
         const knownRaw = Array.isArray(knownTable) ? knownTable[level - 1] : undefined
         const knownDefault = typeof knownRaw === 'number' && Number.isFinite(knownRaw) ? knownRaw : null
         const manual = cls.flags?.['tavern-trpg']?.spellLimits ?? {}
+        const manualKnown = manualCount(manual.known)
         classes.push({
           itemId: String(cls.id),
-          cantrips: spellLimit(count.cantrips, cantripDefault, manualCount(manual.cantrips)),
-          known: spellLimit(count.known, knownDefault, manualCount(manual.known)),
+          cantrips: spellLimitRow(count.cantrips, cantripDefault, manualCount(manual.cantrips)),
+          known: knownDefault !== null || manualKnown !== null ? spellLimitRow(count.known, knownDefault, manualKnown) : null,
         })
       }
+      const grantSet = new Set<string>()
+      const actorCantrips = casters.length
+        ? null
+        : spellLimitRow(countClassSpells(spellItems, [], true, grantSet).cantrips, null, manualCount(a.flags?.['tavern-trpg']?.spellLimits?.cantrips))
       const rawSlots = Object.entries<any>(a.system?.spells ?? {})
       const updates: Record<string, unknown> = {}
       for (const [key] of rawSlots) updates[`system.spells.${key}.override`] = null
       const clone = a.clone(updates)
       const slots: SpellSetupSlot[] = []
-      for (const [key, slot] of rawSlots) {
-        const pact = slot?.type === 'pact' || key === 'pact'
-        const level = Number(slot?.level)
-        if (!pact && !(Number.isInteger(level) && level >= 1 && level <= 9)) continue
-        const defaultMax = Math.max(0, Math.trunc(Number(clone.system?.spells?.[key]?.max ?? slot?.max ?? 0)))
+      const addSlot = (key: string, slot: any, pact: boolean, level: number): void => {
+        // 官方在没有契约等级时不写 max：那就是默认 0，不能拿手动填的数当默认
+        const defaultMax = Math.max(0, Math.trunc(Number(clone.system?.spells?.[key]?.max ?? 0)))
         const overrideRaw = slot?.override
         const override = overrideRaw === null || overrideRaw === undefined ? null : Math.max(0, Math.trunc(Number(overrideRaw)))
-        if (pact && !(defaultMax > 0 || override !== null)) continue
         const max = override ?? defaultMax
         const value = Math.min(Math.max(0, Math.trunc(Number(slot?.value ?? 0))), max)
         slots.push({
-          key, label: nameText(String(slot?.label ?? ''), null) ?? asData(String(slot?.label ?? '')), level: pact ? (Number.isFinite(level) && level > 0 ? level : null) : level,
+          key, label: nameText(String(slot?.label ?? ''), null) ?? asData(String(slot?.label ?? '')), level: pact ? (Number.isFinite(level) && level > 0 ? level : 1) : level,
           pact, max, value, defaultMax, override,
         })
       }
+      for (let level = 1; level <= 9; level++) {
+        const key = `spell${level}`
+        addSlot(key, rawSlots.find(([k]) => k === key)?.[1] ?? a.system?.spells?.[key] ?? { label: `${level} 环` }, false, level)
+      }
+      addSlot('pact', a.system?.spells?.pact ?? rawSlots.find(([k]) => k === 'pact')?.[1] ?? { label: '契约魔法', level: 1 }, true, Number(a.system?.spells?.pact?.level ?? 1) || 1)
       slots.sort((x, y) => Number(x.pact) - Number(y.pact) || (x.level ?? 0) - (y.level ?? 0))
-      return { classes, slots }
+      const rawTable = g.CONFIG?.DND5E?.spellcasting?.spell?.table ?? g.CONFIG?.DND5E?.SPELL_SLOT_TABLE
+      const slotTable: number[][] = Array.isArray(rawTable) ? rawTable.map((row: any) => Array.isArray(row) ? row.map((n: any) => Math.max(0, Math.trunc(Number(n) || 0))) : []) : []
+      return { classes, slots, actorCantrips, slotTable }
     }),
   }
 }

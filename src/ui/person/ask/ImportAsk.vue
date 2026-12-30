@@ -24,7 +24,7 @@ import ClassPrep, { type PrepAt, type PrepChip } from './ClassPrep.vue'
 /** closeOnBack：直接打开的（升级）没有上一页，返回 = 关掉弹窗。 */
 /** level：从等级菜单「改到第几级」进来的，等级题预先选好这一级。 */
 /** embedded：嵌在别的页里（职业与出身弹窗右边）：确认后交 done 给外面，不动弹窗；backText = 第一题时返回按钮的字。 */
-const props = defineProps<{ entryRef: EntryRef; name: string; replace?: { id: string; name: string }; closeOnBack?: boolean; level?: number; embedded?: boolean; backText?: string; redoLevel?: RedoLevel }>()
+const props = defineProps<{ entryRef: EntryRef; name: string; replace?: { id: string; name: string }; closeOnBack?: boolean; level?: number; embedded?: boolean; stay?: boolean; spellSourceItem?: string; backText?: string; redoLevel?: RedoLevel }>()
 /** shown：这一页该露面了（作者问了题 / 出错 / 要确认 / 职业先定等级）。作者一题都没问、直接写入的（加物品）一直不露面，外面的选择页留着显示「正在加…」。 */
 const emit = defineEmits<{ back: []; done: []; shown: [] }>()
 const person = usePersonStore()
@@ -49,7 +49,7 @@ const prepAt = shallowRef<PrepAt | null>(null)
 /** 更换职业：被换掉的那个职业现在的等级（新职业默认也到这一级）。换的不是职业就是 undefined。 */
 const replaceLevel = computed(() => (props.replace && person.sheet ? classBuilds(person.sheet).find((c) => c.id === props.replace!.id)?.levels : undefined))
 const prepBack = computed(() => prepChips.value.filter((c) => !c.fixed).at(-1) ?? null)
-function prepped(h: ImportHow, chips: PrepChip[]): void { how.value = h; prepChips.value = chips; void run() }
+function prepped(h: ImportHow, chips: PrepChip[]): void { how.value = { ...h, ...(props.spellSourceItem ? { spellSourceItem: props.spellSourceItem } : {}) }; prepChips.value = chips; void run() }
 
 // 换子职业 / 换种族 / 换背景：先按 B3 只算不存地演一遍旧条目会收回什么；和 ImportAsk 的“会加上”一起给玩家确认。
 // 旧条目的删除仍由后端 importBegin 的 replaceItemId 做（同一条撤销），这里只显示预览，不另写删除逻辑。
@@ -143,7 +143,11 @@ async function confirm(): Promise<void> {
       const line = `${props.name}升到 ${props.level} 级`
       reportLevel({ source: 'level', title: `${person.sheet?.name ?? ''} · 升级`, subtitle: line, note: line, expression: '升级', formula: '升级', mode: 'normal', total: props.level ?? 0, line, details: [line], applied: true })
     }
-    if (ok) { staged = false; if (props.embedded) emit('done'); else modal.done() }
+    if (ok) {
+      staged = false
+      if (props.stay && !props.embedded && !quiet.value) useToastStore().success(`已加上${props.name}`)
+      if (props.embedded || props.stay) emit('done'); else modal.done()
+    }
   } finally { busy.value = false }
 }
 // 关掉弹窗 / 换页：没确认的改动退回

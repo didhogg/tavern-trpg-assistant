@@ -13,6 +13,7 @@ import { readBagPrefs, writeBagPrefs } from './bag-prefs'
 import { pruneSelection, toggleSelected } from './bag-select'
 import { useBatch } from './batch'
 import { spellItemGroups } from './spell-item-groups'
+import { SPELL_ORIGIN_FILTERS } from '../../../rules/kernel/frame/spell-origin'
 
 /** 背包多出来的一种分组方式（玩家自己起名的分组）；官方只有 按类型 / 不分组。 */
 export const CUSTOM_GROUPING = 'custom'
@@ -29,6 +30,9 @@ export function useTable(part: string) {
   const subtypes = ref(saved.subtypes)
   const expand = ref<boolean | null>(null)
   const filters = ref<string[]>([])
+  /** 法术页可见来源筛选：'' = 全部，其余 = 物品 / 职业 / 手动 / 其他；和官方筛选同时生效。 */
+  const origin = ref('')
+  const originOptions = part === 'spells' ? SPELL_ORIGIN_FILTERS.map((o) => ({ ...o })) : []
   const bagFilters = ref<BagFilters>({ ...DEFAULT_BAG_FILTERS })
   const passing = ref<Set<string> | null>(null)
   const rarityNames = computed<Record<string, string>>(() => ((person.glossary?.tables?.itemRarity ?? {}) as Record<string, string>))
@@ -87,11 +91,14 @@ export function useTable(part: string) {
     }
     const raw = docGroups(person.sheet, part, grouping.value || undefined)
     const g = withSections(part === 'spells' ? spellItemGroups(raw, person.sheet) : raw)
-    return refine(g, query.value, sortKey.value, passing.value)
+    const filtered = refine(g, query.value, sortKey.value, passing.value)
+    if (part !== 'spells' || !origin.value) return filtered
+    return filtered.map((grp) => ({ ...grp, rows: grp.rows.filter((r) => r.origin?.kind === origin.value) })).filter((grp) => grp.rows.length || grp.usesSlots)
   })
-  const hasActiveFilters = computed(() => filters.value.length > 0 || (part === 'inventory' && bagFilterActiveCount(bagFilters.value) > 0))
+  const hasActiveFilters = computed(() => filters.value.length > 0 || (part === 'inventory' && bagFilterActiveCount(bagFilters.value) > 0) || (part === 'spells' && origin.value !== ''))
   function clearFilters(): void {
     filters.value = []
+    if (part === 'spells') origin.value = ''
     if (part === 'inventory') bagFilters.value = { ...DEFAULT_BAG_FILTERS }
   }
   // 多选：换搜索 / 筛选后，看不见的自动取消勾选。
@@ -122,5 +129,5 @@ export function useTable(part: string) {
   function pickGroup(g: DocGroup): void { selected.value = toggleSelected(selected.value, ids(g)) }
   function pickIds(rows: string[]): void { selected.value = toggleSelected(selected.value, rows) }
   function stopSelecting(): void { selecting.value = false; selected.value = new Set() }
-  return { query, sort, sortKey, grouping, groupingKey, subtypes, expand, filters, bagFilters, bagOptions, rarityNames, hasActiveFilters, clearFilters, controls, groups, total, section, create, sectionName, sectionRemove, selecting, selected, pick, pickGroup, pickIds, groupAll, stopSelecting }
+  return { query, sort, sortKey, grouping, groupingKey, subtypes, expand, filters, origin, originOptions, bagFilters, bagOptions, rarityNames, hasActiveFilters, clearFilters, controls, groups, total, section, create, sectionName, sectionRemove, selecting, selected, pick, pickGroup, pickIds, groupAll, stopSelecting }
 }

@@ -12,17 +12,18 @@ import { multiclassGates } from './multiclass-gate'
 import { plutoniumBuild } from './plutonium-build'
 import { classKey, recordGrants, revokeGrants } from './import-grants'
 import { changesSince, snapshot } from './import-summary'
+import { spellManualUpdates, spellSourceItemUpdates } from '../spell-source'
 
 const g = globalThis as any
 
 /** 进行中的一次作者导入（一个结算小窗同时只有一次：问答在一个弹窗里一题一题来）。 */
-let live: { run: AuthorRun<any>; actorId: string; /** 导入开始前人物的原始职业（主职）编号。 */ original: string; /** 导入前的种族 / 背景（职业导入跑完不许丢）。 */ origin: OriginSnapshot; entry: any; before: Set<string>; snap: ReturnType<typeof snapshot>; grant?: { cls: string; levels: number[]; subclass?: boolean }; prop: string } | null = null
+let live: { run: AuthorRun<any>; actorId: string; /** 导入开始前人物的原始职业（主职）编号。 */ original: string; /** 导入前的种族 / 背景（职业导入跑完不许丢）。 */ origin: OriginSnapshot; entry: any; before: Set<string>; snap: ReturnType<typeof snapshot>; grant?: { cls: string; levels: number[]; subclass?: boolean }; prop: string; spellSourceItem?: string } | null = null
 
 export function createImportCommands(operate: Operate, actor: ActorGetter) {
   /** 作者跑到哪：停在题上 = pending + 题目；跑完 = 补标记、列出加了什么；出错照常抛。 */
   async function settle(event: AuthorEvent<any>): Promise<any> {
     if ('question' in event) return { kernelStatus: 'pending', pending: { question: event.question }, question: event.question }
-    const { actorId, entry, before, grant, snap, original, origin, prop } = live!
+    const { actorId, entry, before, grant, snap, original, origin, prop, spellSourceItem } = live!
     live = null
     if ('error' in event) throw event.error
     const a = actor(actorId)
@@ -38,6 +39,12 @@ export function createImportCommands(operate: Operate, actor: ActorGetter) {
       const sub = grant.subclass ? freshItems.find((item: any) => item.type === 'subclass')?.system?.identifier ?? undefined : undefined
       await recordGrants(a, grant.cls, grant.levels, freshItems.map((item: any) => item.id), sub)
     }
+    // 从库里直接加法术：归属写 sourceItem、手动标记写 flags.tavern-trpg.manual，和作者导入同一次写入；
+    // 跟着职业 / 种族 / 专长 / 升级导入带进来的法术 prop 不是 spell，不许打手动标记。
+    const edits = new Map<string, Record<string, unknown>>()
+    for (const u of spellSourceItemUpdates([...a.items] as any[], before, spellSourceItem)) edits.set(u._id, { ...u })
+    if (prop === 'spell') for (const u of spellManualUpdates([...a.items] as any[], before)) edits.set(u._id, { ...(edits.get(u._id) ?? { _id: u._id }), ...u })
+    if (edits.size) await a.updateEmbeddedDocuments('Item', [...edits.values()])
     // 作者导入时跟着条目来的物品（起始装备等）标记只有 页面 + 来源 + 编号：按作者自己的页面 → 类别登记补上类别（物品页 → item，
     // 和作者单独换算时写的一样），存档里「用了哪些库条目」、取名、删书提示才认得它；不是真页面（raceFeature 等）的不动
     const fresh = () => a.items.filter((item: any) => !before.has(item.id))
@@ -93,7 +100,7 @@ export function createImportCommands(operate: Operate, actor: ActorGetter) {
       if (!importer) throw Error(`作者没有「${row.prop}」的导入器`)
       const before = new Set<string>(a.items.map((item: any) => item.id))
       const snap = snapshot(a)
-      const classRun = how ? await classImportRun(a, row, how, importer, api.importer.ImportOpts) : null
+      const classRun = how && (row.prop === 'class' || row.prop === 'subclass') ? await classImportRun(a, row, how, importer, api.importer.ImportOpts) : null
       // 作者的数据格式允许条目没有正文（brew-schema races.json 只要求 name、source），作者的种族 / 背景导入却直接读 entries.some(…)：
       // 自制的「简易表单」条目没写正文就会崩。没有正文 = 空正文，交给作者前补上空的（不改别的）
       const entry = structuredClone(row.entry)
@@ -101,7 +108,8 @@ export function createImportCommands(operate: Operate, actor: ActorGetter) {
       const run = startAuthorRun<any>(given, classRun ?? (() => importer.pImportEntry(entry, new api.importer.ImportOpts({ actor: a }))))
       const levels = how?.levels
       const clsName = row.prop === 'class' ? row.entry?.name : row.prop === 'subclass' ? row.entry?.className : null
-      live = { run, actorId, prop: row.prop, origin: originBefore, original: String(a.system?.details?.originalClass ?? ''), entry: row.entry, before, snap, ...(levels?.length && clsName ? { grant: { cls: classKey(String(clsName)), levels, subclass: row.prop === 'subclass' } } : {}) }
+      const spellSourceItem = row.prop === 'spell' && how?.spellSourceItem ? how.spellSourceItem : undefined
+      live = { run, actorId, prop: row.prop, origin: originBefore, original: String(a.system?.details?.originalClass ?? ''), entry: row.entry, before, snap, ...(levels?.length && clsName ? { grant: { cls: classKey(String(clsName)), levels, subclass: row.prop === 'subclass' } } : {}), ...(spellSourceItem ? { spellSourceItem } : {}) }
       return settle(await run.next())
     }, [actorId]),
     /** 回答作者停着的那题，作者接着跑到下一题或跑完。 */

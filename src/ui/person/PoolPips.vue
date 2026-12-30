@@ -18,7 +18,9 @@ const props = withDefaults(defineProps<{
   hintMode?: 'pool' | 'slot'
   /** 不画自带的「剩 / 上限」小字（法术页组头改用自己的两个可编辑数字）。 */
   showText?: boolean
-}>(), { readonly: false, busy: false, compact: false, testid: undefined, hintMode: 'pool', showText: true })
+  /** 自定义悬停说明（页头物品充能要写附带法术）。 */
+  title?: string
+}>(), { readonly: false, busy: false, compact: false, testid: undefined, hintMode: 'pool', showText: true, title: undefined })
 const emit = defineEmits<{ set: [value: number] }>()
 
 const count = computed(() => Math.max(props.max, props.value))
@@ -44,7 +46,7 @@ defineExpose({ nextValue, hint, busyLock })
 
 <template>
   <span
-    class="ps-pips ps-slot-pips ps-pool-pips" role="group" :aria-label="summary" :title="summary" :aria-busy="busy || undefined"
+    class="ps-pips ps-slot-pips ps-pool-pips" role="group" :aria-label="props.title || summary" :title="props.title || summary" :aria-busy="busy || undefined"
     :data-compact="compact || undefined" :data-testid="testid">
     <span v-if="compact" class="ps-slot-label">{{ name }}</span>
     <template v-if="count > limit && (showText || compact)">
@@ -55,7 +57,7 @@ defineExpose({ nextValue, hint, busyLock })
       <button
         v-for="n in count" :key="n" type="button" class="ps-slot-dot"
         :data-on="n <= value || undefined" :data-extra="n > max || undefined"
-        :aria-label="hint(n)" :title="hint(n)" :aria-disabled="busy || undefined" :disabled="readonly"
+        :aria-label="props.title ? `${props.title} · 点后剩 ${nextValue(n)}` : hint(n)" :title="props.title ? `${props.title} · 点后剩 ${nextValue(n)}` : hint(n)" :aria-disabled="busy || undefined" :disabled="readonly"
         @click="pick(n)" />
       <small v-if="!compact && showText">{{ value }} / {{ max }}</small>
     </template>

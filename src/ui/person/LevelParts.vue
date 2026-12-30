@@ -51,7 +51,7 @@ const rows = computed<LevelRowShown[]>(() => {
 const grouped = computed(() => {
   const map = new Map<number, LevelRowShown[]>()
   for (const r of rows.value) map.set(r.level, [...(map.get(r.level) ?? []), r])
-  return [...map.entries()].sort(([a], [b]) => (a === -1 ? 1 : b === -1 ? -1 : a - b)).map(([level, rows]) => ({ level, rows }))
+  return [...map.entries()].sort(([a], [b]) => a - b).map(([level, rows]) => ({ level, rows }))
 })
 const fold = useGrowthFold()
 const everyOpen = computed(() => grouped.value.length > 0 && grouped.value.every((g) => fold.isOpen(g.level)))
@@ -71,7 +71,7 @@ const take = (r: LevelRowShown, part: string, label: string): void => { void per
 const back = (o: OffRow): void => { void person.setOff(`补回${o.label ?? '这一项'}`, off.value.filter((x) => !same(x, o))) }
 const modeText = (mode: string): string => ({ average: '取平均', roll: '掷骰', max: '最大', min: '最小', custom: '自定义', none: '不增加' } as Record<string, string>)[mode] ?? mode
 const sourceLabel = (type?: string): string => type === 'subclass' ? '子职业' : type === 'race' ? '种族' : type === 'background' ? '背景' : '职业'
-const levelTitle = (level: number): string => level === -1 ? '没记等级' : level ? `${level} 级` : (props.levelLabel || '来源')
+const levelTitle = (level: number): string => level ? `${level} 级` : (props.levelLabel || '来源')
 </script>
 
 <template>
