@@ -7,6 +7,7 @@ import { useMapExploredStore } from './map-explored'
 import { useMapMovementStore } from './map-movement'
 import { useMapTokensStore } from './map-tokens'
 import { atHeight, inside, landingOf, middleOf, passagesOf, type Passage, type Way } from '../core/map/stairs'
+import { sameMapStairLabel } from '../core/map/stair-edits'
 import { levelsOf } from '../core/map/data'
 import { groundOf } from '../core/map/elevation'
 import { sceneRectOf } from '../core/map/scene-frame'
@@ -58,7 +59,9 @@ export const useMapStairsStore = defineStore('map-stairs', () => {
     if (!land) return { label: '那张图还没导入', disabled: true }
     const id = String(land.scene._id), named = !limited() || seen(id, land.level)
     if (id !== here._id) return { label: named ? `去 ${String(land.scene.name ?? '另一张图')}` : '走过去', disabled: false }
-    return { label: land.level && map.level && land.level !== map.level._id ? upDown(land.level, named) : '走过去', disabled: false }
+    if (land.level && map.level && land.level !== map.level._id) return { label: upDown(land.level, named), disabled: false }
+    const far = way.kind === 'region' ? (land.scene.regions as Array<Record<string, unknown>> | undefined)?.find((r) => r._id === way.region) : undefined
+    return { label: named ? `去 ${sameMapStairLabel(far)}` : '走过去', disabled: false }
   }
 
   const spot = computed((): StairSpot | null => {

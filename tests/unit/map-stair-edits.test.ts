@@ -4,8 +4,8 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { getActivePinia, setActivePinia } from 'pinia'
 import { bench } from '../helpers/map-bench'
-import { passagesOf } from '../../src/core/map/stairs'
-import { isStair, linksOf, removeStair, unlinkStairs, uuidOf, withFloors, withLink } from '../../src/core/map/stair-edits'
+import { atHeight, passagesOf } from '../../src/core/map/stairs'
+import { elevationOfStair, isStair, linksOf, removeStair, sameMapStairLabel, unlinkStairs, uuidOf, withElevation, withFloors, withLink } from '../../src/core/map/stair-edits'
 import { rekeyRefs } from '../../src/core/map/feature-keys'
 
 const A = 'sceneaaaaaaaaaaa', B = 'scenebbbbbbbbbbb', L1 = 'level1aaaaaaaaaa', L2 = 'level2aaaaaaaaaa', L3 = 'level3aaaaaaaaaa'
@@ -146,6 +146,61 @@ describe('存进地图库（整张复制换编号）', () => {
     const [a, b] = out.map((e) => e.docs.scene as any)
     expect([linksOf(a.regions[0], a._id), linksOf(b.regions[0], b._id)]).toEqual([[{ scene: b._id, region: b.regions[0]._id }], [{ scene: a._id, region: a.regions[0]._id }]])
     expect([a._id === A, b._id === B]).toEqual([false, false])
+  })
+})
+
+describe('M4 本图另一处与楼梯高度', () => {
+  it('同图对面楼梯名：改过名优先显示名字，未改名显示本图另一处', () => {
+    expect(sameMapStairLabel({ name: '一楼上楼' })).toBe('一楼上楼')
+    expect(sameMapStairLabel({ name: '楼梯 2' })).toBe('本图另一处')
+    expect(sameMapStairLabel({ name: '' })).toBe('本图另一处')
+    expect(sameMapStairLabel(undefined)).toBe('本图另一处')
+  })
+
+  it('connectHere 免弹窗进本图落点并双向连通，气泡与底栏优先显示对面名', async () => {
+    const t = await table()
+    const near = (await t.tool.add(square(100, 100)))!
+    t.pick(near)
+    t.tool.connectHere()
+    const { armed } = await import('../../src/ui/map-next/token/placing')
+    expect(armed.value).toBeTruthy()
+    await armed.value!.run({ x: 500, y: 100 }, false)
+    armed.value = null
+    expect(t.regions(A).length).toBe(2)
+    const far = t.regions(A).find((r) => r._id !== near)!
+    expect([linksOf(t.regions(A)[0], A), linksOf(far, A)]).toEqual([[{ scene: A, region: far._id }], [{ scene: A, region: near }]])
+    // 没改名时底栏和气泡均写「去 本图另一处」
+    t.pick(near)
+    expect(t.tool.links[0]!.label).toBe('去 本图另一处')
+    await t.b.map.writeTokens([{ scene: A, id: 'tokStairSameMap0', token: { _id: 'tokStairSameMap0', name: '甲', x: 100, y: 100, width: 1, height: 1, elevation: 10, level: L2, flags: {} } }])
+    const { useMapStairsStore } = await import('../../src/stores/map-stairs')
+    const stairs = useMapStairsStore()
+    t.b.map.openThing('tokens:tokStairSameMap0')
+    expect(stairs.spot!.options.some((o) => o.label === '去 本图另一处')).toBe(true)
+    // 改名后底栏和气泡均显示对面楼梯名
+    await t.b.map.writeRegions([{ scene: A, id: far._id, doc: { ...far, name: '一楼上楼' } }])
+    t.pick(near)
+    expect(t.tool.links[0]!.label).toBe('去 一楼上楼')
+    t.b.map.openThing('tokens:tokStairSameMap0')
+    expect(stairs.spot!.options.some((o) => o.label === '去 一楼上楼')).toBe(true)
+  })
+
+  it('楼梯高度读写官方 region.elevation.{bottom,top}，保留 topInclusive，留空清除并支持撤销', async () => {
+    const raw = { _id: 'r1', elevation: { bottom: 0, top: 10, topInclusive: true } }
+    expect(elevationOfStair(raw)).toEqual({ bottom: 0, top: 10 })
+    expect(withElevation(raw, { bottom: 5, top: null }).elevation).toEqual({ topInclusive: true, bottom: 5 })
+    expect(withElevation({ _id: 'r2', elevation: { bottom: 0, top: 10 } }, { bottom: null, top: null })).toEqual({ _id: 'r2' })
+
+    const t = await table()
+    const id = (await t.tool.add(square(100, 100)))!
+    t.pick(id)
+    expect(t.tool.elevation).toEqual({ bottom: null, top: null })
+    await t.tool.setElevation({ bottom: 0, top: 15 })
+    expect(t.regions(A)[0].elevation).toEqual({ bottom: 0, top: 15 })
+    const p = passagesOf(t.b.map.current, L2, false)[0]!
+    expect([atHeight(p, 10), atHeight(p, 20)]).toEqual([true, false])
+    await t.b.map.undoDraw()
+    expect(t.regions(A)[0].elevation).toBeUndefined()
   })
 })
 

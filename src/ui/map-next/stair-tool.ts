@@ -8,7 +8,7 @@ import { sceneRectOf } from '../../core/map/scene-frame'
 import { tokenFootprint } from '../../core/map/space-place'
 import { middleOf, landingOf } from '../../core/map/stairs'
 import { zoneOutline } from '../../core/map/dark-zones'
-import { defaultFloor, floorsOf, floorsTicked, isStair, linksOf, newStair, nextStairName, removeStair, unlinkStairs, withFloors, withLink, type Link, type RegionChange, type RegionDoc } from '../../core/map/stair-edits'
+import { defaultFloor, elevationOfStair, floorsOf, floorsTicked, isStair, linksOf, newStair, nextStairName, removeStair, sameMapStairLabel, unlinkStairs, withElevation, withFloors, withLink, type Link, type RegionChange, type RegionDoc, type StairElevation } from '../../core/map/stair-edits'
 import { useMapStore } from '../../stores/map'
 import { useMapTokensStore } from '../../stores/map-tokens'
 import { useToastStore } from '../../stores/toast'
@@ -36,9 +36,10 @@ export const useStairTool = defineStore('stair-tool', () => {
   const ticked = computed(() => (doc.value && here.value ? floorsTicked(doc.value, here.value, levelIds.value) : []))
   /** 通到别处的每一条；scene 空 = 那张图（或那块区域）没导入。 */
   const links = computed(() => (doc.value && scene.value ? linksOf(doc.value, scene.value._id).map((to) => {
-    const target = scenes().find((s) => s._id === to.scene), found = !!target?.regions?.some((r) => r._id === to.region)
-    return { to, key: `${to.scene}.${to.region}`, found, label: !found ? '那张图还没导入' : to.scene === scene.value!._id ? '去 本图另一处' : `去 ${target!.name || '另一张图'}` }
+    const target = scenes().find((s) => s._id === to.scene), far = target?.regions?.find((r) => r._id === to.region), found = !!far
+    return { to, key: `${to.scene}.${to.region}`, found, label: !found ? '那张图还没导入' : to.scene === scene.value!._id ? `去 ${sameMapStairLabel(far)}` : `去 ${target!.name || '另一张图'}` }
   }) : []))
+  const elevation = computed<StairElevation>(() => elevationOfStair(doc.value))
   const linked = computed(() => ticked.value.length > 0 || links.value.length > 0)
 
   async function write(changes: RegionChange[]): Promise<boolean> {
@@ -87,19 +88,21 @@ export const useStairTool = defineStore('stair-tool', () => {
     select(to.scene, to.region)
     map.focusOn({ x: middle.x - f.x, y: middle.y - f.y })
   }
-  /** 连到别的地图：挑图 → 跳过去点一下落在哪 → 那边建一个同样大小的，两头互指，停在那边。 */
-  async function connect(): Promise<void> {
-    const from = scene.value, r = doc.value
-    if (!from || !r || map.readOnly) return
-    const got = await askPlace('这个楼梯通到哪张图，选好再点楼梯落在哪', { title: '通到…', same: '（这张图的另一处）' })
-    if (!got) return
+  async function setElevation(to: StairElevation): Promise<void> {
+    const r = doc.value, s = scene.value
+    if (!r || !s) return
+    const cur = elevationOfStair(r)
+    if (cur.bottom === to.bottom && cur.top === to.top) return
+    await write([{ scene: s._id, id: r._id, doc: withElevation(r, to) }])
+  }
+  function armPlace(from: SceneLike, r: RegionDoc, targetScene: string, targetLevel: string | null): void {
     // 外接框占几格：按这张图的格子量，再换成那张图的格子
     const ring = zoneOutline(r), xs = ring?.map((p) => p[0]) ?? [], ys = ring?.map((p) => p[1]) ?? [], cellFrom = gridOf(from as never)?.size || 100
     const cells = ring ? { width: (Math.max(...xs) - Math.min(...xs)) / cellFrom, height: (Math.max(...ys) - Math.min(...ys)) / cellFrom } : { width: 1, height: 1 }
     const tools = useMapTools(), tokens = useMapTokensStore()
     tools.exit()
-    map.open(got.scene)
-    if (got.level) map.openLevel(got.level)
+    if (targetScene !== from._id) map.open(targetScene)
+    if (targetLevel) map.openLevel(targetLevel)
     const box = (at: Pt, snap: boolean) => {
       const to = scene.value!, grid = gridOf(to as never), cell = grid?.size || 100, width = cells.width * cell, height = cells.height * cell, f = sceneRectOf(to as never)
       const count = { width: Math.max(1, Math.round(cells.width)), height: Math.max(1, Math.round(cells.height)) }, foot = tokenFootprint({ x: 0, y: 0, ...count }, grid)
@@ -118,5 +121,19 @@ export const useStairTool = defineStore('stair-tool', () => {
       },
     }
   }
-  return { doc, oldOne, floors, ticked, links, linked, add, toggleFloor, unlink, remove, open, connect }
+  /** 连到本图另一处：免弹选图窗，直接在当前画布落点并双向连通。 */
+  function connectHere(): void {
+    const from = scene.value, r = doc.value
+    if (!from || !r || map.readOnly) return
+    armPlace(from, r, from._id, here.value)
+  }
+  /** 连到别的地图：挑图 → 跳过去点一下落在哪 → 那边建一个同样大小的，两头互指，停在那边。 */
+  async function connect(): Promise<void> {
+    const from = scene.value, r = doc.value
+    if (!from || !r || map.readOnly) return
+    const got = await askPlace('这个楼梯通到哪张图，选好再点楼梯落在哪', { title: '通到…', same: '（这张图的另一处）' })
+    if (!got) return
+    armPlace(from, r, got.scene, got.level)
+  }
+  return { doc, oldOne, floors, ticked, links, linked, elevation, add, toggleFloor, setElevation, unlink, remove, open, connectHere, connect }
 })

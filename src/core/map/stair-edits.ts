@@ -7,7 +7,9 @@ type Doc = Record<string, unknown>
 export type RegionDoc = Doc & { _id: string }
 export interface RegionChange { scene: string; id: string; doc: RegionDoc | null }
 export interface Link { scene: string; region: string }
+export interface StairElevation { bottom: number | null; top: number | null }
 const isObj = (v: unknown): v is Doc => !!v && typeof v === 'object' && !Array.isArray(v)
+const fin = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const rows = (v: unknown): Doc[] => (Array.isArray(v) ? v.filter(isObj) : [])
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : [])
 const behaviors = (r: Doc): Doc[] => (Array.isArray(r.behaviors) ? (r.behaviors as Doc[]) : [])
@@ -19,6 +21,23 @@ export const drawnStair = (r: Doc | null | undefined): boolean => isObj(r?.flags
 /** 是不是楼梯：插件画的，或带换层 / 传送行为（停用的也算，能看能改）。 */
 export const isStair = (r: Doc | null | undefined): boolean => !!r && (drawnStair(r) || behaviors(r).some((b) => isObj(b) && (b.type === 'changeLevel' || b.type === 'teleportToken')))
 export const uuidOf = (to: Link): string => `Scene.${to.scene}.Region.${to.region}`
+/** 同图对面楼梯的显示名：改过名优先显示名字，未改名（空或默认「楼梯 N」）返回「本图另一处」。 */
+export const sameMapStairLabel = (region: Doc | null | undefined): string => {
+  const n = String(region?.name ?? '').trim()
+  return n && !/^楼梯 \d+$/.test(n) ? n : '本图另一处'
+}
+/** 读官方 region.elevation.{bottom,top}；没写 = null（不限高度）。 */
+export function elevationOfStair(r: Doc | null | undefined): StairElevation {
+  const e = isObj(r?.elevation) ? r!.elevation : {}
+  return { bottom: fin(e.bottom), top: fin(e.top) }
+}
+/** 写官方 region.elevation.{bottom,top}，保留 topInclusive 等其他字段；两头都空则去掉。 */
+export function withElevation<T extends Doc>(r: T, to: StairElevation): T {
+  const { bottom: _b, top: _t, ...rest } = isObj(r.elevation) ? r.elevation : {}
+  const elevation = { ...rest, ...(to.bottom === null ? {} : { bottom: to.bottom }), ...(to.top === null ? {} : { top: to.top }) }
+  const { elevation: _old, ...others } = r
+  return (Object.keys(elevation).length ? { ...others, elevation } : others) as T
+}
 
 export function newStair(ids: { region: string }, points: ReadonlyArray<{ x: number; y: number }>, name: string, level: string | null): RegionDoc {
   return {
