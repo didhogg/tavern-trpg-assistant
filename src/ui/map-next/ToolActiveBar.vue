@@ -58,6 +58,7 @@ const applyTitle = computed(() => (tools.canApply ? '应用并退出 (Enter)' : 
           <button v-if="!tools.snapAvail" class="mn-link" type="button" data-testid="map-measure-calibrate" @click="tools.select('grid')">去校准</button>
         </template>
       </template>
+      <span v-else-if="tools.active === 'fog'" class="mn-read">在图上拖动揭开或遮住</span>
       <!-- T2 画图 -->
       <template v-else-if="tools.active === 'draw'">
         <template v-if="tools.strokeN > 0">

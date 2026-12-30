@@ -95,10 +95,12 @@ export const useMapExploredStore = defineStore('map-explored', () => {
   }
 
   const bounds = computed(() => sight.bounds)
+  /** 拿着 [迷雾] 工具（全知下也能改）。 */
+  const editing = shallowRef(false)
   /** 现在看着的这一层；迷雾没开 = null。 */
   const current = computed((): Entry | null => {
     const scene = map.current?._id, level = map.level?._id
-    if (!map.inCampaign || !scene || !level || !bounds.value || !sight.on) return null
+    if (!map.inCampaign || !scene || !level || !bounds.value || (!sight.on && !editing.value)) return null
     return entryOf(scene, level, bounds.value)
   })
 
@@ -108,7 +110,7 @@ export const useMapExploredStore = defineStore('map-explored', () => {
     const shapes = exploredShapes(view.sight, { ...view.ambient, exploredMemory: true }, view.lights)
     if (shapes && remember(e.memory, shapes)) changed(e)
   }
-  watch([current, () => sight.partyView, () => current.value?.loaded ?? false, tick], () => {
+  watch([current, () => sight.partyView, () => current.value?.loaded ?? false], () => {
     const e = current.value, view = sight.partyView
     if (e?.loaded && view) record(e, view)
   }, { immediate: true })
@@ -192,5 +194,5 @@ export const useMapExploredStore = defineStore('map-explored', () => {
   }
   map.onExploredStep(undoStep)
 
-  return { current, tick, entryOf, record, stroke, reset, flush, setCodec }
+  return { editing, current, tick, entryOf, record, stroke, reset, flush, setCodec }
 })

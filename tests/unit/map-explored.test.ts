@@ -93,7 +93,7 @@ describe('存盘', () => {
     t.b.map.setSight('limited'); await t.settle()
     const m = t.explored.current!.memory, before = m.bytes.slice()
     await t.explored.stroke({ mode: 'forget', area: 'everything' })
-    expect(isExploredAt(m, 200, 400)).toBe(true) // 棋子眼前的马上又记回来
+    expect(isExploredAt(m, 200, 400)).toBe(false) // 记忆清了；眼前的仍看得见，下次视野变了再记
     await t.explored.stroke({ mode: 'reveal', area: 'everything' })
     expect(isExploredAt(m, 800, 400)).toBe(true)
     await t.b.map.undoDraw()
@@ -159,8 +159,8 @@ describe('怎么走的', () => {
   it('传送只掀落点', async () => {
     const { t, movement } = await corridor()
     await movement.teleport([{ id: 'friendaaaaaaaaaa', at: { x: 2550, y: 200 } }])
-    await new Promise((r) => setTimeout(r, 80))
     const m = t.explored.current!.memory
+    await vi.waitFor(() => expect(isExploredAt(m, 2550, 200)).toBe(true))
     expect([isExploredAt(m, 2550, 200), isExploredAt(m, 1400, 200)]).toEqual([true, false])
   })
 })

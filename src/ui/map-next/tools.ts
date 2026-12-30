@@ -80,6 +80,7 @@ export const useMapTools = defineStore('map-tools', () => {
     // 墙只要场景有宽高就能画：底图缺了、放不出也照样能改墙（别的类型在落笔时说明）
     const sized = !!(map.current?.width && map.current.height)
     if (env.phase === 'unsupported' && !env.hasVector && !(t === 'draw' && sized)) return no(TOOL_UNSUPPORTED)
+    if (t === 'fog') return map.readOnly ? no('只读窗口不能改迷雾') : sized && map.inCampaign ? { ok: true, reason: '' } : no(TOOL_NO_BASE)
     if (t === 'measure') return env.viewportReady ? { ok: true, reason: '' } : no(TOOL_NO_BASE)
     if (map.readOnly) return no(t === 'draw' ? TOOL_RO_DRAW : TOOL_RO_GRID)
     if (t === 'draw') return sized ? { ok: true, reason: '' } : no(TOOL_DATA_DRAW)
@@ -90,7 +91,7 @@ export const useMapTools = defineStore('map-tools', () => {
   // ───────── 工具集 ─────────
   const sets = computed(() => allSets(toolPrefs))
   const activeSet = computed(() => setById(toolPrefs, toolPrefs.activeToolSetId))
-  const visibleTools = computed<ToolDef[]>(() => activeSet.value.tools.map(toolDef))
+  const visibleTools = computed<ToolDef[]>(() => activeSet.value.tools.filter((id) => !(id === 'fog' && (map.readOnly || !map.inCampaign))).map(toolDef)) // 只读窗口、地图库里不出迷雾工具
   const chooseSet = (id: string): void => { if (sets.value.some((s) => s.id === id)) setToolPrefs({ ...toolPrefs, activeToolSetId: id }) }
 
   // ───────── 当前工具 ─────────
@@ -98,7 +99,7 @@ export const useMapTools = defineStore('map-tools', () => {
   const spaceDown = ref(false)
   /** 视口变了（缩放 / 平移）的计数：画布上依赖屏幕尺寸的标注（分段名牌、命名条）据此重算。 */
   const viewTick = ref(0)
-  const benchFolded = reactive<Record<ToolId, boolean>>({ measure: true, draw: false, grid: false })
+  const benchFolded = reactive<Record<ToolId, boolean>>({ measure: true, draw: false, grid: false, fog: false })
   const benchOpen = computed(() => !!active.value && !benchFolded[active.value])
   const toggleBench = (): void => { if (active.value) benchFolded[active.value] = !benchFolded[active.value] }
 
@@ -804,7 +805,7 @@ export const useMapTools = defineStore('map-tools', () => {
     if (!t && walkKey(e)) return true
     if (!mod && !e.altKey) {
       const low = k.length === 1 ? k.toLowerCase() : ''
-      const hot = low ? ({ m: 'measure', d: 'draw', g: 'grid' } as Record<string, ToolId>)[low] : undefined
+      const hot = low ? ({ m: 'measure', d: 'draw', g: 'grid', f: 'fog' } as Record<string, ToolId>)[low] : undefined
       if (hot) {
         if (!visibleTools.value.some((x) => x.id === hot) || !availability(hot).ok) return false
         if (t === hot) exit(); else select(hot)

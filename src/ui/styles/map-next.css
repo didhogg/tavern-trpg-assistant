@@ -1482,3 +1482,6 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-vision .mn-bench__num { width: 5em; }
 /* 屋顶淡出（6C-2） */
 .mn-scenetile { transition: opacity .25s; }
+/* [迷雾] 下栏（6C-3）：按钮换行不横滑 */
+.mn-fog { display: flex; flex-direction: column; gap: var(--sp-2); }
+.mn-fog .mn-bench__row { flex-wrap: wrap; }

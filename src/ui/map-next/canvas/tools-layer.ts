@@ -1,5 +1,6 @@
 // 工具的输入（规划 §4.9；设计 D03）：测距、画点线面、选择和改形状、吸附、框选加选、网格校准的鼠标和手指操作。画面在 tools-draw.ts，图块手柄在 tile-handles.ts，状态和撤销在 tools.ts。
 //   按下时先问工具（抢在画布平移之前）；工具不要的才轮到平移和单击。
+import { fogGestures } from './fog-edit'
 import type { Geometry } from 'geojson'
 import { effectScope, shallowRef, watchEffect } from 'vue'
 import { boxHits, normRect, segHitsRect, type MultiItem, type Rect } from '../../../core/map/batch'
@@ -82,6 +83,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
   let wallDouble: Pt | null = null
   const lamps = lightGestures(stage, (...args) => hold(...args), scale, inScene, () => quiet())
   const walls = wallGestures(stage, (...args) => hold(...args), scale, inScene, () => quiet())
+  const fogs = fogGestures(stage, (...args) => hold(...args))
   let quietUntil = 0
   const quiet = (ms = 80): void => { quietUntil = Date.now() + ms }
   /** 点中谁（draw-pick.ts）：按下、点击、Shift 加选都问它。已经选中的那一个勾了只看，也还点得到，不然改到一半就拖不动了。 */
@@ -356,6 +358,7 @@ export function toolsLayer(stage: Stage, root: HTMLElement, tiles: () => SceneTi
     }
     if (tools.active === 'grid') { gripRuler(e); return }
     if (tools.active === 'draw' && tools.dMode === 'light') { lamps.onDown(e); return }
+    if (tools.active === 'fog') { fogs.onDown(e); return }
     if (stairPen()) { if (!map.readOnly) gripStair(e); return }
     // 手绘：按住画一笔
     if (tools.freeDraw) {
