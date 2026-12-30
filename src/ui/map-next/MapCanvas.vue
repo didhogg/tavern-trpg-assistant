@@ -36,6 +36,7 @@ import { labelMode } from './label-mode'
 import type { LightLayer } from './canvas/light-layer'
 import { sightLayer, type SightLayer } from './canvas/sight-layer'
 import { useMapSightStore } from '../../stores/map-sight'
+import { paintMemory, useMapExploredStore } from '../../stores/map-explored'
 import type { Sight } from '../../core/map/vendor/atlas-lighting/app/vision/sight'
 import { envPreview } from './env-preview'
 import { lightBlocked, lightKey, lightPrefs, lightScene, lightState, type LightQuality } from './local-prefs'
@@ -51,6 +52,7 @@ import { colorMap, type Extent } from './vector'
 const props = defineProps<{ scene: SceneData; level: LevelData }>()
 const emit = defineEmits<{ zoom: [state: { factor: number; canIn: boolean; canOut: boolean }]; phase: [p: Phase] }>()
 const sight = useMapSightStore()
+const explored = useMapExploredStore()
 const map = useMapStore(), ui = useUiStore(), app = useAppStore(), nav = useMapNav(), tools = useMapTools(), toast = useToastStore()
 const picks = usePickOnMap()
 const host = ref<HTMLElement | null>(null), rootEl = ref<HTMLElement | null>(null), tip = ref<{ x: number; y: number; text: string } | null>(null)
@@ -124,8 +126,22 @@ function dropLight(): void { lightSeq++; light?.destroy(); light = null; lightLe
 /** 限知的遮盖：显卡光影正画着同一份视野时收起来，别的时候（没建好、关了、画不出、不需要光）靠它。 */
 let fog: SightLayer | null = null, lightSight: Sight | null = null
 function cover(): void {
-  const view = sight.view
-  fog?.set(view && !(lightSight && lightSight === view.sight) ? view : null)
+  const view = sight.view, entry = explored.current
+  if (!view) { fog?.set(null); return }
+  if (entry && !entry.loaded) { fog?.set(view, undefined); return } // 记忆没读好：全黑
+  fog?.set(lightSight && lightSight === view.sight ? null : view, memoryNow())
+}
+/** 探索记忆画成画布（两层画面都用它）；只在记忆变了时重画。 */
+let memoryCanvas: HTMLCanvasElement | null = null, memoryKey = '', memoryVersion = 0
+function memoryNow(): { canvas: HTMLCanvasElement; version: number } | null {
+  const entry = explored.current
+  if (!entry?.loaded) return null
+  const key = `${entry.key}|${explored.tick}`
+  if (key !== memoryKey) {
+    if (memoryKey.split('|').slice(0, -1).join('|') !== entry.key) memoryCanvas = document.createElement('canvas')
+    memoryKey = key; memoryVersion++; paintMemory(memoryCanvas!, entry.memory)
+  }
+  return { canvas: memoryCanvas!, version: memoryVersion }
 }
 /** 撑不住：降一档再来；流畅也不行就没光。用户选的画质不改。 */
 function lightFailed(error: unknown): void {
@@ -147,8 +163,9 @@ function syncLight(): void {
   const level = lightState.lowered ?? lightPrefs.quality, seeing = sight.view && !sight.ignoreLight ? sight.view.sight : null
   const picture = rootEl.value?.querySelector<HTMLImageElement | HTMLVideoElement>('.mn-basepic') ?? null
   const flicker = level !== 'saver' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const show = { facts, sight: seeing, flicker, picture }
-  const sig = `${!!seeing}|${flicker}|${picture?.currentSrc ?? ''}`
+  const memory = seeing ? memoryNow() : null
+  const show = { facts, sight: seeing, flicker, picture, memory }
+  const sig = `${!!seeing}|${flicker}|${picture?.currentSrc ?? ''}|${memory?.version ?? ''}`
   if (lightLevel !== level) {
     dropLight()
     lightLevel = level
@@ -321,6 +338,8 @@ watch([() => map.sceneObjects, () => pickedObject(), () => map.sensed], () => { 
 watch(() => map.sceneObjects, () => { if (viewSet) syncLight() }) // 点选不重算光影
 watch(() => sight.walkers, (w) => tiles?.under(w))
 watch(() => sight.view, () => { if (viewSet) syncLight(); else cover() })
+// 记忆多记了一块、读好了、换了一层：重画（移动时视野和记忆接连变，下一帧合成一次）
+watch([() => explored.tick, () => explored.current], () => { if (viewSet) syncLight(); else cover() }, { flush: 'post' })
 watch([() => lightPrefs.quality, () => lightPrefs.on, () => lightPrefs.baked], ([q], [was]) => { if (q !== was) lightState.lowered = null; if (viewSet) syncLight() })
 watch([() => envPreview.darkness, () => envPreview.color], () => { if (viewSet) syncLight() })
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())

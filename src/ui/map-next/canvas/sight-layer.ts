@@ -4,13 +4,18 @@ import type { View } from '../../../core/map/sight-visibility'
 import { ambientAt } from '../../../core/map/vendor/atlas-lighting/app/vision/lightLevels'
 import { paintLayer, Z, type Screen, type Stage } from './stage'
 
-export interface SightLayer { set(view: View | null): void; destroy(): void }
+/** 走过的记忆：画布（白色、透明度 = 探过）和改了几版。 */
+export interface Memory2D { canvas: HTMLCanvasElement; version: number }
+/** memory：undefined = 还没读好（全黑）；null = 这张图没有记忆这回事。 */
+export interface SightLayer { set(view: View | null, memory?: Memory2D | null): void; destroy(): void }
+/** 探过但现在看不见：还露出地形的几成（和引擎画的暗度差不多）。 */
+const REMEMBERED = 0.4
 /** 环境光到这个数就不用灯也看得见（和 lightLevels 的默认门槛一致）。 */
 const LIT = 0.25
 type Ring = ReadonlyArray<{ x: number; y: number }>
 
 export function sightLayer(stage: Stage): SightLayer {
-  let view: View | null = null
+  let view: View | null = null, memory: Memory2D | null | undefined = null, version = -1
   const lit = document.createElement('canvas'), seen = document.createElement('canvas')
   const size = (c: HTMLCanvasElement, w: number, h: number): CanvasRenderingContext2D => { if (c.width !== w || c.height !== h) { c.width = w; c.height = h } const g = c.getContext('2d')!; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h); return g }
   function paint(ctx: CanvasRenderingContext2D, s: Screen): void {
@@ -41,15 +46,22 @@ export function sightLayer(stage: Stage): SightLayer {
       if (area.dark) { v.fillStyle = '#000'; v.fill() } else { v.setTransform(1, 0, 0, 1, 0, 0); v.drawImage(lit, 0, 0) }
       v.restore()
     }
+    // 三种样子：没探过 = 黑；探过看不见 = 只透出几成地形；正看着 = 照常。记忆没读好之前全黑，不先闪出原图
     ctx.fillStyle = '#000'
     ctx.fillRect(s.ox, s.oy, width * s.k, height * s.k)
+    if (memory === undefined) return
     ctx.globalCompositeOperation = 'destination-out'
+    if (memory) { ctx.globalAlpha = REMEMBERED; ctx.drawImage(memory.canvas, s.ox, s.oy, width * s.k, height * s.k); ctx.globalAlpha = 1 }
     ctx.drawImage(seen, 0, 0, s.w, s.h)
   }
   const layer = paintLayer('mn-sight', Z.head + 5, paint)
   stage.map.addLayer(layer)
   return {
-    set(next) { if (next !== view) { view = next; layer.changed() } },
+    set(next, mem = null) {
+      const v = mem?.version ?? -1
+      if (next === view && mem?.canvas === memory?.canvas && v === version && (mem === undefined) === (memory === undefined)) return
+      view = next; memory = mem; version = v; layer.changed()
+    },
     destroy() { stage.map.removeLayer(layer) },
   }
 }

@@ -10,7 +10,7 @@ import type { LightQuality } from '../local-prefs'
 import { lightTint } from './light-tint'
 import { domLayer, Z, type Screen, type Stage } from './stage'
 
-export interface LightShow { facts: SceneLightingFacts; /** 限知下算好的视野；null = 全知（或大比例图不看光）。 */ sight: Sight | null; flicker: boolean; /** 底图，只拿来算反光。 */ picture: HTMLImageElement | HTMLVideoElement | null }
+export interface LightShow { facts: SceneLightingFacts; /** 限知下算好的视野；null = 全知（或大比例图不看光）。 */ sight: Sight | null; flicker: boolean; /** 底图，只拿来算反光。 */ picture: HTMLImageElement | HTMLVideoElement | null; /** 走过的记忆（限知）；null = 没有。 */ memory?: { canvas: HTMLCanvasElement; version: number } | null }
 /** 只有火光在跳时多久看一次该不该画（毫秒）。火光最快每 33 毫秒跳一次。 */
 const FLICKER_CHECK = 16
 
@@ -91,9 +91,19 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
   let nap: ReturnType<typeof setTimeout> | undefined
   const rest = (): void => { cancelAnimationFrame(raf); raf = 0; clearTimeout(nap); nap = undefined }
   const kick = (): void => { if (!raf && !dead && !failed && running) { clearTimeout(nap); nap = undefined; raf = requestAnimationFrame(tick) } }
+  let memoryOf: HTMLCanvasElement | null = null, memoryTexture: Texture | null = null, memoryVersion = -1
+  /** 记忆画布当贴图交给引擎现成的探索入口。 */
+  function remember(next: LightShow['memory']): void {
+    if ((next?.canvas ?? null) !== memoryOf) {
+      const old = memoryTexture
+      memoryOf = next?.canvas ?? null; memoryTexture = memoryOf ? Texture.from({ resource: memoryOf, alphaMode: 'premultiply-alpha-on-upload' }) : null; memoryVersion = next?.version ?? -1
+      engine.setExplored(memoryTexture ?? Texture.EMPTY); old?.destroy(true)
+    } else if (next && next.version !== memoryVersion) { memoryVersion = next.version; memoryTexture!.source.update() }
+  }
   const update = (): void => {
     if (!shown || dead || failed) return
     try {
+      remember(shown.memory ?? null)
       const { notes, ...scene } = toEngineScene(shown.facts)
       if (notes.length) console.info('[trpg-assistant] 光影：', notes.join('；'))
       if (!shown.flicker) scene.lights = scene.lights.map((l) => ({ ...l, animation: 'none' as const }))
@@ -146,7 +156,7 @@ export async function lightLayer(stage: Stage, quality: LightQuality, onFail: (e
       canvas.removeEventListener('webglcontextlost', lost); canvas.removeEventListener('webglcontextrestored', restored)
       document.removeEventListener('visibilitychange', kick)
       stage.map.removeLayer(layer); box.remove(); stage.map.removeLayer(tintLayer); tint.destroy()
-      engine.destroy(); root.destroy({ children: true }); albedo?.destroy(true); albedo = null
+      engine.destroy(); root.destroy({ children: true }); albedo?.destroy(true); albedo = null; memoryTexture?.destroy(true); memoryTexture = null
       if (failed) { renderer.destroy(); shared = null } // 出过错的不再用
       else renderer.resize(1, 1) // 画面缓冲也缩掉
     },
