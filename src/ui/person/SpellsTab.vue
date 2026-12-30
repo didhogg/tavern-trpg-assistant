@@ -157,7 +157,7 @@ function onUseRow(row: DocRow, activityId?: string): void {
         </div>
       </div>
     </div>
-    <TableBar v-model:query="t.query.value" v-model:sort="t.sort.value" v-model:grouping="t.grouping.value" v-model:expand="t.expand.value" v-model:filters="t.filters.value" :controls="t.controls.value" placeholder="搜法术" testid="ps-spells">
+    <TableBar v-model:query="t.query.value" v-model:sort="t.sort.value" v-model:grouping="t.grouping.value" v-model:expand="t.expand.value" v-model:filters="t.filters.value" v-model:origin="t.origin.value" :origin-options="t.originOptions" :controls="t.controls.value" placeholder="搜法术" testid="ps-spells">
       <button class="trpg-btn trpg-btn--primary trpg-btn--small" type="button" :disabled="ro" data-testid="ps-spells-add" @click="openPick('spells')"><Icon name="plus" :size="14" />从库里加法术</button>
       <button v-if="!casting.length" class="trpg-icon-btn" type="button" aria-label="施法设置" title="施法与法术位设置" :disabled="ro" data-testid="ps-spell-slots-toolbar" @click="openSpellSlots()"><Icon name="gear" :size="14" /></button>
     </TableBar>

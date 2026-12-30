@@ -478,8 +478,11 @@ function concealedDescription(r: DocRow): string {
             <span v-else class="dt-initial" aria-hidden="true">{{ e.r.name.slice(0, 1) }}</span>
             <Icon v-if="!e.r.depth && pins.has(e.r.id)" name="push-pin-fill" :size="12" class="dt-pin" data-testid="ps-row-pinned" aria-label="已置顶" />
             <div class="dt-name">
-              <button v-if="canOpenLibrary(e.r.item, !!e.r.ref)" class="dt-title dt-title--link" type="button" :title="`查看「${e.r.name}」的库资料`" data-testid="ps-open-lib" @click="onMenu(e.r, 'lib')">{{ e.r.name }}<small v-if="Number(e.r.item?.system?.quantity) > 1" class="dt-qty">×{{ e.r.item.system.quantity }}</small></button>
-              <span v-else class="dt-title dt-title--text" :title="e.r.name">{{ e.r.name }}<small v-if="Number(e.r.item?.system?.quantity) > 1" class="dt-qty">×{{ e.r.item.system.quantity }}</small></span>
+              <span class="dt-name-line">
+                <button v-if="canOpenLibrary(e.r.item, !!e.r.ref)" class="dt-title dt-title--link" type="button" :title="`查看「${e.r.name}」的库资料`" data-testid="ps-open-lib" @click="onMenu(e.r, 'lib')">{{ e.r.name }}<small v-if="Number(e.r.item?.system?.quantity) > 1" class="dt-qty">×{{ e.r.item.system.quantity }}</small></button>
+                <span v-else class="dt-title dt-title--text" :title="e.r.name">{{ e.r.name }}<small v-if="Number(e.r.item?.system?.quantity) > 1" class="dt-qty">×{{ e.r.item.system.quantity }}</small></span>
+                <span v-if="e.r.origin && !grp.source" class="dt-origin-tag" :title="e.r.origin.label" data-testid="ps-spell-origin">{{ e.r.origin.label }}</span>
+              </span>
               <small v-if="e.r.subtitle">{{ e.r.subtitle }}</small>
               <span v-if="nameCapacity(e.r, grp)" class="dt-name-cap" data-testid="ps-name-cap"><Cell col="capacity" :row="e.r" :domain="domain" @quick-roll="emit('quickRoll', e.r, $event)" /></span>
             </div>

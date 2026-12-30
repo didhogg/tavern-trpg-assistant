@@ -424,3 +424,10 @@
 .dt-detail .db[data-kind="desc"] .lib-dbody { padding: var(--sp-2) 0; max-width: 100%; min-width: 0; }
 .dt-detail .db[data-kind="desc"] .dt-desc, .dt-detail .db[data-kind="desc"] .dt-detail-text > .ps-drawer-note { padding: var(--sp-2) 0; }
 .ic .ar { margin-top: var(--sp-2); }
+
+/* 第 5 次返修：法术行来源轻标签（紧贴名字，小、淡、不换行，太长省略，悬停看全） */
+.dt-name-line { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+.dt-name-line > .dt-title { min-width: 0; flex: 0 1 auto; }
+.dt-origin-tag { flex: 0 1 auto; min-width: 0; max-width: 11rem; color: var(--text3); font-size: var(--fs-xs); font-weight: var(--fw-regular); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dt-filter-origin { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }
+.dt-filter-label { color: var(--text2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }

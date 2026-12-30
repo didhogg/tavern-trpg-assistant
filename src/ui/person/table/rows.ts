@@ -3,6 +3,7 @@
 // 换“分组方式”（官方 listControls.grouping，如背包 按类型 / 不分组，特性 按来源 / 按主动被动）= 换用哪个分组键。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方显示数据没有类型声明，界面只读字段 */
 import type { PersonSheet } from '../../../stores/person'
+import { spellOriginOf, type SpellOriginInfo, type SpellOriginItem } from '../../../rules/kernel/frame/spell-origin'
 
 export interface DocRow {
   id: string; name: string; ref?: unknown; subtitle: string; type: string
@@ -15,6 +16,8 @@ export interface DocRow {
   children: DocRow[]
   /** 组内紧凑子分类标题（仅行动页「按类别（含来源）」等视图使用）。 */
   subHeader?: string
+  /** 法术来源（表格标签和筛选共用）：kind = 物品附带 / 职业成长 / 手动 / 其他；label = 显示文字。 */
+  origin?: SpellOriginInfo
 }
 export interface DocSubGroup { key: string; label: string; rows: DocRow[]; /** 没有细分类归「其他」（排最后）。 */ other?: boolean }
 export interface DocGroup { key: string; label: string; type: string | null; slot: string | null; pips: Array<{ n: number; filled: boolean; label: string }>; usesSlots: boolean; rows: DocRow[]; dataset: any; /** 自定义分组（名字是玩家起的；可改名、删除、空着也留着）。 */ custom?: boolean
@@ -47,6 +50,16 @@ export interface InventoryTree {
   sections: any[]
   ordered: string[]
 }
+/** 法术来源（第 5 次返修）：同一份纯函数给行标签和来源筛选；名字走人物页显示出口的名字。 */
+function spellOriginOfRow(s: PersonSheet, item: Record<string, unknown>): SpellOriginInfo | undefined {
+  if (String(item?.type ?? '') !== 'spell') return undefined
+  const grants = (s.flags?.['tavern-trpg']?.grants ?? []) as Array<{ cls?: string; sub?: string; levels?: number[]; items?: string[] }>
+  return spellOriginOf(item as SpellOriginItem, {
+    items: (s.items ?? []) as SpellOriginItem[], grants,
+    nameOf: (id, it) => shownName(s, id) || String(it?.name ?? ''),
+  })
+}
+
 export function inventoryTree(s: PersonSheet): InventoryTree {
   const p = parts(s)['inventory'] ?? {}
   const ic: Record<string, any> = s.view?.base?.itemContext ?? {}
@@ -87,7 +100,7 @@ export function inventoryTree(s: PersonSheet): InventoryTree {
     const it = viewItems.get(id) ?? {}
     const r = raw.get(id) ?? {}
     return {
-      id, name: String(it.name ?? (shownName(s, id) || r.name) ?? ''), ref: it.ref ?? shownRef(s, id), subtitle: String(ic[id]?.subtitle ?? ''), type: String(r.type ?? ''), source: shownSource(s, id), description: shownDescription(s, id),
+      id, name: String(it.name ?? (shownName(s, id) || r.name) ?? ''), ref: it.ref ?? shownRef(s, id), subtitle: String(ic[id]?.subtitle ?? ''), type: String(r.type ?? ''), source: shownSource(s, id), description: shownDescription(s, id), origin: spellOriginOfRow(s, r),
       item: r, labels: it.labels ?? {}, ctx: ic[id] ?? {},
       children: (childrenOf.get(id) ?? []).map(row),
     }
@@ -123,7 +136,7 @@ export function docGroups(s: PersonSheet, part: string, grouping?: string): DocG
     const it = viewItems.get(id) ?? {}
     const r = raw.get(id) ?? {}
     return {
-      id, name: String(it.name ?? (shownName(s, id) || r.name) ?? ''), ref: it.ref ?? shownRef(s, id), subtitle: String(ic[id]?.subtitle ?? ''), type: String(r.type ?? ''), source: shownSource(s, id), description: shownDescription(s, id),
+      id, name: String(it.name ?? (shownName(s, id) || r.name) ?? ''), ref: it.ref ?? shownRef(s, id), subtitle: String(ic[id]?.subtitle ?? ''), type: String(r.type ?? ''), source: shownSource(s, id), description: shownDescription(s, id), origin: spellOriginOfRow(s, r),
       item: r, labels: it.labels ?? {}, ctx: ic[id] ?? {}, children: [],
     }
   }
