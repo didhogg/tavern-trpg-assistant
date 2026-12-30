@@ -485,7 +485,7 @@ export const usePersonStore = defineStore('person', () => {
     const r = await backend().traitRemove(k, id.value!, trait, valueId)
     return { outcome: r.ok ? { status: 'complete' } : { status: 'error', error: r.error } }
   })
-  const { specialTraits, traitChoices, previewChallenge, evalFormula, prepareInfo } = personReads({ ownerKey, id: () => id.value, serial, backend, off: () => (sheet.value?.off ?? []) as OffRow[] })
+  const { specialTraits, traitChoices, previewChallenge, evalFormula, prepareInfo, spellSetup } = personReads({ ownerKey, id: () => id.value, serial, backend, off: () => (sheet.value?.off ?? []) as OffRow[] })
   async function fields(target: { itemId?: string; path: string; draftInfo?: ShownFieldInfo }): Promise<ShownFieldInfo | null> {
     if (target.draftInfo) return structuredClone(target.draftInfo)
     const key = ownerKey()
@@ -515,5 +515,5 @@ export const usePersonStore = defineStore('person', () => {
     return info
   }
 
-  return { pickKinds, evalFormula, prepareInfo, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, coinPurses, previewCoins, applyCoins, coinWriteError, convertCurrency, previewGive, giveItems, giveWriteError, duplicate, remove, removePreview, adjust, fields, activityDraftFields, itemDraftFields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }
+  return { pickKinds, evalFormula, prepareInfo, spellSetup, id, sheet, glossary, loading, error, partsReady, partsError, levelsError, attrPanel, attrLoading, attrError, loadAttributePanel, setAbilityOriginal, applyAbilityOriginals, selectParts, loadLevels, row, readOnly, open, close, reload, edit, revert, awardExperience, awardExperienceTo, importStep, importPlan, multiclassGate, importConfirm, importCancel, create, splitStack, createScroll, coinPurses, previewCoins, applyCoins, coinWriteError, convertCurrency, previewGive, giveItems, giveWriteError, duplicate, remove, removePreview, adjust, fields, activityDraftFields, itemDraftFields, traitChoices, traitSave, traitRemove, specialTraits, filterIds, ...rest, level, levelPreview, previewChallenge, setOff, hpAfter, ...hitDice, undo, redo, canRedo, undoTo, history, beginSession, sessionUndoCount, sessionRedoCount, serial, write }
 })
