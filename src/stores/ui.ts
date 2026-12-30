@@ -1,10 +1,10 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-// 人物页在 B2-9 旧格式退役时随旧界面删除，P6 再加回来；库页（P5）按新【库】重建
-export type PageId = 'home' | 'people' | 'map' | 'settings' | 'library'
+// 人物页在 B2-9 旧格式退役时随旧界面删除，P6 再加回来；库页（P5）按新【库】重建；笔记页（P8-6 后重构）为全战役笔记总管
+export type PageId = 'home' | 'people' | 'map' | 'notes' | 'settings' | 'library'
 
-export const PAGE_TITLES: Record<PageId, string> = { home: '首页', people: '人物', map: '地图', settings: '设置', library: '库' }
+export const PAGE_TITLES: Record<PageId, string> = { home: '首页', people: '人物', map: '地图', notes: '笔记', settings: '设置', library: '库' }
 
 /** 外壳状态：主窗口是否打开、当前页面。 */
 export const useUiStore = defineStore('ui', () => {
@@ -19,6 +19,8 @@ export const useUiStore = defineStore('ui', () => {
   const diceOpen = ref(false)
   /** 主窗口现在的宽度档（MainWindow 量出来写进来）：库页弹窗（编辑器左右 / 上下两栏）按它排。 */
   const layout = ref<'wide' | 'mid' | 'narrow'>('wide')
+  /** 窄屏编辑态软键盘弹出时临时隐藏 56px 主底栏，保住正文空间。 */
+  const keyboardOpen = ref(false)
 
   /**
    * 离开当前页前问一下（P8-3 A2，驾驶员 12-16：地图上画到一半时换页要拦）。页面自己登记；
@@ -30,5 +32,5 @@ export const useUiStore = defineStore('ui', () => {
     page.value = next
   }
 
-  return { windowOpen, windowMounted, rulesStarting, page, libraryTabRequest, diceOpen, layout, go, leaveGuards }
+  return { windowOpen, windowMounted, rulesStarting, page, libraryTabRequest, diceOpen, layout, keyboardOpen, go, leaveGuards }
 })

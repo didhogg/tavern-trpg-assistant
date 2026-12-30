@@ -5,7 +5,8 @@ import { parseKey, readHolder, refKey, spotOf, type HolderRef, type TargetRef } 
 import type { Unit } from '../../../core/map/note-rows'
 import { askOne, type Picked, type PickJob } from '../../../stores/pick'
 import type { MenuItem } from '../../kit/MoreMenu.vue'
-import { openPick, pickActors, pickLibrary } from '../../kit/open-pick'
+import { openPick, pickActors } from '../../kit/open-pick'
+import { resolveNoteHolder } from '../../../core/map/token-data'
 import { pickOnMap } from '../map-pick'
 import { isBook } from '../related/rel-library'
 import { useNoteOps } from './note-ops'
@@ -15,7 +16,7 @@ import type { useNotesUi } from './use-notes'
 type Ui = ReturnType<typeof useNotesUi>
 /** 去笔记那棵树里挑；heads = 右边每个标题前面也能勾（正文里引用时）。 */
 export const pickNotes = (job: PickJob, heads = false): void => openPick(job, '笔记', markRaw(PickNotesPage), { width: 920, height: 680 }, { heads })
-export const PUT: MenuItem[] = [{ key: 'put:map', label: '地图、地点…' }, { key: 'put:person', label: '人物…' }, { key: 'put:entry', label: '资料…' }]
+export const PUT: MenuItem[] = [{ key: 'put:map', label: '地图、地点、图钉…' }, { key: 'put:person', label: '人物…' }]
 /** 刚放上去的：放在谁身上、哪几篇。【笔记】看到是自己的就亮一下，用完清掉。 */
 export const landedNotes = shallowRef<{ holder: string; notes: string[] } | null>(null)
 
@@ -38,7 +39,7 @@ export function usePutNotes(ui: Ui) {
   const map = ui.map, ops = useNoteOps(ui)
   const gone = (h: HolderRef, name: string): string | null => (h.kind !== 'entry' && ui.view(h).state === 'gone' ? `「${name}」已经不在了` : null)
   const alive = (k: string): boolean => { const i = parseKey(k); return i?.kind !== 'note' || map.visibleById.has(i.note) }
-  function land(h: HolderRef, notes: string[]): void { setTimeout(() => { landedNotes.value = { holder: refKey(h), notes } }, 80) } // 等挑的那一页关好
+  function land(h: HolderRef, notes: string[]): void { setTimeout(() => { landedNotes.value = { holder: refKey(resolveNoteHolder(map.wholeMap, h)), notes } }, 80) } // 等挑的那一页关好
 
   /** 【笔记】的 ＋ → 放已有的…：挑几篇放到这个东西上。 */
   function onto(h: HolderRef, title: string): void {
@@ -63,7 +64,7 @@ export function usePutNotes(ui: Ui) {
         ops.undoToast(l.length > 1 ? `已放到 ${l.length} 处` : `已放到「${l[0]!.name}」`, await map.putNote(u, { holders, spots }))
       },
     }
-    if (where === 'put:map') pickOnMap(job); else if (where === 'put:person') pickActors(job); else pickLibrary(job)
+    if (where === 'put:map') pickOnMap(job); else if (where === 'put:person') pickActors(job)
   }
   /** 图钉的 换成别的笔记…：只挑一篇，图钉还在原来的地方。 */
   async function pin(scene: string, id: string): Promise<void> {

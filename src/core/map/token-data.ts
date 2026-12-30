@@ -3,7 +3,7 @@
 import type { EntryRef } from '../../library/scopes'
 import { MAP_FLAG, mapBlockOf } from './data'
 import { ownImage } from './token-look'
-import { mergeNoteLinks, mergeRelLinks, readNoteLinks, readRelLink, readRelLinks, type NoteLink, type RelLink } from './note-links'
+import { mergeRelLinks, readNoteLinks, readRelLink, readRelLinks, scopeOf, setScope, type NoteLink, type RelLink } from './note-links'
 import { refKey, type HolderRef, type TargetRef } from './refs'
 
 export interface TokenEffect { id: string; name: string; kind?: 'disease' | 'status' | 'custom'; disabled?: boolean; duration?: string; description?: string; sourceRef?: EntryRef }
@@ -54,6 +54,18 @@ export function allTokens(map: unknown): TokenSpot[] {
   return out
 }
 export const tokenAt = (map: unknown, scene: string, id: string): TokenDoc | null => allTokens(map).find((s) => !s.folded && s.scene === scene && s.token._id === id)?.token ?? null
+/** 按图和编号找棋子（图上和收拢里的都找）。 */
+export const findTokenSpot = (map: unknown, scene: string, id: string): TokenSpot | null => allTokens(map).find((s) => s.scene === scene && s.token._id === id) ?? null
+/**
+ * 唯一一处笔记挂点解析：只有同步着本战役 personId 的棋子归 actor，其余（临时、资料库、资料片外来 actorId、entryRef、personTemplateId、目标失效）均保持原挂点，不猜人物。
+ * 只在笔记操作边界调用，不改全局 refKey 或正文 @ 引用。
+ */
+export function resolveNoteHolder(map: unknown, holder: HolderRef): HolderRef {
+  if (holder.kind !== 'embedded' || holder.field !== 'tokens') return holder
+  const spot = findTokenSpot(map, holder.scene, holder.id)
+  const personId = spot ? tokenFlags(spot.token).personId : undefined
+  return typeof personId === 'string' && personId ? { kind: 'actor', actor: personId } : holder
+}
 /** 这个人物现在的那一枚（唯一）。 */
 export const findPersonToken = (map: unknown, personId: string): TokenSpot | null => allTokens(map).find((s) => tokenFlags(s.token).personId === personId) ?? null
 export class PersonTaken extends Error {
@@ -92,19 +104,37 @@ export const tokenRef = refOf
 
 /** 关联和笔记挂接里从 from 换成 to：交回换掉的旧行和换上的新行（撤销就是反过来换）。 */
 export interface LinkPatch { noteLinks: { remove: NoteLink[]; add: NoteLink[] }; relLinks: { remove: unknown[]; add: RelLink[] } }
+const sameScope = (a: 'whole' | string[] | null, b: 'whole' | string[] | null): boolean =>
+  a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]))
 export function moveLinks(map: unknown, from: HolderRef, to: HolderRef): LinkPatch {
+  const key = refKey(from), toKey = refKey(to)
+  if (key === toKey) return { noteLinks: { remove: [], add: [] }, relLinks: { remove: [], add: [] } }
   const { block } = mapBlockOf(map)
-  const key = refKey(from), mine = (r: TargetRef | { kind: 'ext'; ext: string }): boolean => r.kind !== 'ext' && refKey(r as HolderRef) === key
+  const mine = (r: TargetRef | { kind: 'ext'; ext: string }): boolean => r.kind !== 'ext' && refKey(r as HolderRef) === key
   const notes = readNoteLinks(block.noteLinks), goneNotes = notes.filter((l) => mine(l.holder))
   const keptNotes = notes.filter((l) => !mine(l.holder))
-  const addNotes = mergeNoteLinks(keptNotes, goneNotes.map((l) => ({ ...l, holder: to }))).slice(keptNotes.length)
+  const removeNotes: NoteLink[] = [...goneNotes], addNotes: NoteLink[] = []
+  const seenNote = new Set<string>()
+  for (const l of goneNotes) {
+    if (seenNote.has(l.note)) continue
+    seenNote.add(l.note)
+    const fromSc = scopeOf(goneNotes, from, l.note)
+    if (fromSc === null) continue
+    const toSc = scopeOf(keptNotes, to, l.note)
+    const merged: 'whole' | string[] = toSc === null ? fromSc
+      : toSc === 'whole' || fromSc === 'whole' ? 'whole'
+      : [...toSc, ...fromSc.filter((p) => !toSc.includes(p))]
+    if (sameScope(toSc, merged)) continue
+    if (toSc !== null) removeNotes.push(...keptNotes.filter((x) => x.note === l.note && refKey(x.holder) === toKey))
+    addNotes.push(...setScope([], to, l.note, merged))
+  }
   const raw = Array.isArray(block.relLinks) ? block.relLinks as unknown[] : []
   const touched = raw.filter((x) => { const l = readRelLink(x); return !!l && (mine(l.holder) || (l.type === 'entity' && mine(l.to))) })
   const kept = readRelLinks(raw.filter((x) => !touched.includes(x)))
   const moved = readRelLinks(touched).map((l) => ({ ...l, ...(mine(l.holder) ? { holder: to } : {}), ...(l.type === 'entity' && mine(l.to) ? { to } : {}) }) as RelLink)
     // 换完两头成了同一个东西 = 不成一条关联
     .filter((l) => !(l.type === 'entity' && l.holder.kind !== 'ext' && refKey(l.holder) === refKey(l.to)))
-  return { noteLinks: { remove: goneNotes, add: addNotes }, relLinks: { remove: touched, add: mergeRelLinks(kept, moved).slice(kept.length) } }
+  return { noteLinks: { remove: removeNotes, add: addNotes }, relLinks: { remove: touched, add: mergeRelLinks(kept, moved).slice(kept.length) } }
 }
 /** 照补丁换一遍；dir = 'back' 反着换（撤销）。只动补丁里写着的行。 */
 export function applyLinkPatch(map: Row, patch: LinkPatch, dir: 'forward' | 'back' = 'forward'): Row {

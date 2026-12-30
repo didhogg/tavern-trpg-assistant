@@ -9,6 +9,7 @@ import { useCheckTrayStore } from '../../stores/check-tray'
 import Icon from '../kit/Icon.vue'
 import ModalHost from '../kit/ModalHost.vue'
 import MapPage from '../map-next/MapPage.vue'
+import NotesPage from '../notes/NotesPage.vue'
 import LibraryView from '../libview/LibraryView.vue'
 import HomeView from '../views/HomeView.vue'
 import SettingsView from '../views/SettingsView.vue'
@@ -25,24 +26,26 @@ const modal = useModalStore()
 const campaign = useCampaignStore()
 const checkTray = useCheckTrayStore()
 type NavItem = { id: PageId | 'dice'; label: string; icon: string; bottom?: boolean }
+const hasCampaign = computed(() => !!campaign.workspace)
 const activeFamily = computed(() => (campaign.workspace ? app.svc().rules.get(campaign.workspace.ruleId)?.family ?? null : null))
 const hasKernel = computed(() => !!campaign.workspace?.data?.kernel)
 const hasPeople = computed(() => hasSystemModule(activeFamily.value, hasKernel.value, 'people'))
 const activePeopleView = computed(() => (activeFamily.value ? SYSTEM_PANELS[activeFamily.value]?.people : undefined) ?? null)
-// 人物页按当前战役所属规则体系的模块开关成对挂载；无战役或未登记该模块的体系不显示
+// 人物页按当前战役所属规则体系的模块开关成对挂载；笔记页有战役时显示；无战役隐藏
 const NAV = computed<NavItem[]>(() => [
   { id: 'home', label: '首页', icon: 'house' },
   ...(hasPeople.value && activePeopleView.value ? [{ id: 'people' as const, label: '人物', icon: 'users-three' }] : []),
   // 地图常驻（P8-L1 L-A）：没开战役时进地图库
   { id: 'map', label: '地图', icon: 'map-trifold' },
+  ...(hasCampaign.value ? [{ id: 'notes' as const, label: '笔记', icon: 'note' }] : []),
   { id: 'dice', label: '骰盘', icon: 'dice-five' },
   { id: 'library', label: '库', icon: 'books', bottom: true },
   { id: 'settings', label: '设置', icon: 'gear', bottom: true },
 ])
-const viewOf = (p: PageId) => (p === 'people' ? activePeopleView.value : p === 'map' ? MapPage : VIEWS[p as Exclude<PageId, 'people' | 'map'>])
+const viewOf = (p: PageId) => (p === 'people' ? activePeopleView.value : p === 'map' ? MapPage : p === 'notes' ? NotesPage : VIEWS[p as Exclude<PageId, 'people' | 'map' | 'notes'>])
 /** 现在这一页，加上收在一边的那一页（去地图页上挑的时候）。 */
 const pages = computed<PageId[]>(() => (modal.kept && modal.kept !== ui.page ? [modal.kept, ui.page] : [ui.page]))
-const FLUSH: readonly PageId[] = ['settings', 'library', 'people', 'map']
+const FLUSH: readonly PageId[] = ['settings', 'library', 'people', 'map', 'notes']
 const VIEWS = { home: HomeView, settings: SettingsView, library: LibraryView }
 
 const vw = ref(window.innerWidth)
@@ -147,8 +150,11 @@ watch(() => modal.layers.length, async (n, was) => {
   if (n > was) { const el = (winEl.value?.getRootNode() as ShadowRoot | undefined)?.activeElement; held = el instanceof HTMLElement && el.closest('.trpg-content') ? el : null; return }
   await nextTick(); if (held?.isConnected) held.focus({ preventScroll: true }); held = null
 }, { flush: 'sync' })
-// 切到未启用人物模块的规则体系或没有战役时，人物页同步关闭：回首页
+// 切到未启用人物模块的规则体系或没有战役时，人物页/笔记页同步关闭：回首页
 watch(hasPeople, (enabled) => { if (!enabled && ui.page === 'people') ui.go('home') })
+watch(hasCampaign, (enabled) => { if (!enabled && ui.page === 'notes') ui.go('home') })
+const tabsEl = ref<HTMLElement | null>(null)
+watch(() => ui.page, async () => { await nextTick(); tabsEl.value?.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }) })
 let observer: ResizeObserver | undefined
 onMounted(() => {
   window.addEventListener('resize', onViewport)
@@ -177,7 +183,7 @@ onBeforeUnmount(() => {
             <button v-if="n.id === 'dice'" class="trpg-nav trpg-nav-dice" type="button" :title="n.label" :aria-label="n.label" :aria-pressed="ui.diceOpen" data-testid="nav-dice" @pointerdown="rememberDiceFocus" @click="toggleDice">
               <Icon :name="n.icon" :size="20" /><span v-if="layout === 'wide'">{{ n.label }}</span><i v-if="ui.diceOpen" aria-hidden="true" />
             </button>
-            <button v-else class="trpg-nav" type="button" :aria-current="ui.page === n.id ? 'page' : undefined" :title="n.label" @click="ui.go(n.id as PageId)">
+            <button v-else class="trpg-nav" type="button" :aria-current="ui.page === n.id ? 'page' : undefined" :title="n.label" :data-testid="`nav-${n.id}`" @click="ui.go(n.id as PageId)">
               <Icon :name="n.icon" :size="20" /><span v-if="layout === 'wide'">{{ n.label }}</span>
             </button>
           </li>
@@ -185,7 +191,7 @@ onBeforeUnmount(() => {
         <ul class="trpg-side__list trpg-side__bottom">
           <li v-for="n in bottomNav" :key="n.id">
             <LibraryNav v-if="n.id === 'library'" variant="side" :labeled="layout === 'wide'" />
-            <button v-else class="trpg-nav" type="button" :aria-current="ui.page === n.id ? 'page' : undefined" :title="n.label" @click="ui.go(n.id as PageId)">
+            <button v-else class="trpg-nav" type="button" :aria-current="ui.page === n.id ? 'page' : undefined" :title="n.label" :data-testid="`nav-${n.id}`" @click="ui.go(n.id as PageId)">
               <Icon :name="n.icon" :size="20" /><span v-if="layout === 'wide'">{{ n.label }}</span>
             </button>
           </li>
@@ -206,13 +212,13 @@ onBeforeUnmount(() => {
           </main>
           <ModalHost v-for="l in modal.layers" :key="l.id" :layer="l" @drag="startDrag" />
         </div>
-        <nav v-if="layout === 'narrow'" class="trpg-tabs" aria-label="主导航">
+        <nav v-if="layout === 'narrow' && !ui.keyboardOpen" ref="tabsEl" class="trpg-tabs" aria-label="主导航">
           <template v-for="n in NAV" :key="n.id">
             <LibraryNav v-if="n.id === 'library'" variant="tab" :labeled="true" />
             <button v-else-if="n.id === 'dice'" class="trpg-tab trpg-nav-dice" type="button" :aria-pressed="ui.diceOpen" data-testid="nav-dice" @pointerdown="rememberDiceFocus" @click="toggleDice">
               <Icon :name="n.icon" :size="22" /><span>{{ n.label }}</span><i v-if="ui.diceOpen" aria-hidden="true" />
             </button>
-            <button v-else class="trpg-tab" type="button" :aria-current="ui.page === n.id ? 'page' : undefined" @click="ui.go(n.id as PageId)">
+            <button v-else class="trpg-tab" type="button" :aria-current="ui.page === n.id ? 'page' : undefined" :data-testid="`nav-${n.id}`" @click="ui.go(n.id as PageId)">
               <Icon :name="n.icon" :size="22" /><span>{{ n.label }}</span>
             </button>
           </template>

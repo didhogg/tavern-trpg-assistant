@@ -5,6 +5,7 @@ import { EditorState } from '@tiptap/pm/state'
 import type { DecorationSet } from '@tiptap/pm/view'
 import { describe, expect, it, vi } from 'vitest'
 import { refKey } from '../../src/core/map/refs'
+import { applyLinkPatch, attached, detached, moveLinks, newToken, tokenRef } from '../../src/core/map/token-data'
 import { useMapNotes } from '../../src/stores/map-notes'
 import { entriesToDoc } from '../../src/core/map/note-doc'
 import { NoteHeads, type Heads } from '../../src/ui/map-next/notes/heads'
@@ -57,3 +58,63 @@ it('放笔记时能不能选：图钉只放一篇，地点、图块、地图、�
   expect(noPut(at('notes'))).toBe('图钉只放一篇，点旁边的空白处另放一个'); expect([at('tiles'), refKey({ kind: 'feature', layer: 'L', feature: 'f' }), refKey({ kind: 'scene', scene: 'S' }), refKey(who), 'spot:S:1:2'].map((k) => noPut(k))).toEqual([null, null, null, null, null])
   expect(noPut(refKey({ kind: 'scene', scene: 'S', level: 'L2' }))).toBe('放到这张地图上'); expect(noPut(refKey({ kind: 'entry', set: 'cn', prop: 'book', hash: 'PHB' }))).toBe('笔记放不到书上')
 }, 30_000)
+
+describe('三端棋子与人物卡笔记互通（真实 store 路径）', () => {
+  const ref = { set: 'cn', prop: 'monster', hash: 'goblin' }
+  function tokenRig() {
+    const tSync = newToken({ id: 'tSync', name: '爱丽丝', x: 0, y: 0, flags: { personId: 'k1' } })
+    const tGob1 = newToken({ id: 'tGob1', name: '地精 1', x: 100, y: 0, flags: { entryRef: ref } })
+    const tGob2 = newToken({ id: 'tGob2', name: '地精 2', x: 200, y: 0, flags: { entryRef: ref } })
+    const tForeign = { ...newToken({ id: 'tFor', name: '外来者', x: 300, y: 0 }), actorId: 'k1' }
+    const block = shallowRef<Row>({
+      scenes: [{ _id: 'S', name: '海', width: 400, height: 300, tokens: [tSync, tGob1, tGob2, tForeign], notes: [] }],
+      layers: [], folders: [], journal: [note('A'), note('B'), note('C', 3)], noteLinks: [],
+    })
+    const write = (fn: (m: unknown) => Row): void => { block.value = fn(block.value) }
+    const edit = async (id: string, change: (s: Row) => Row, ensure?: () => void, also?: (m: Row) => Row): Promise<void> => {
+      ensure?.(); write((m) => { const b = m as Row, next = { ...b, scenes: (b.scenes as Row[]).map((s) => (s._id === id ? change(s) : s)) }; return also ? also(next) : next })
+    }
+    const api = useMapNotes({ raw: computed(() => block.value), readOnly: computed(() => false), allLayers: computed(() => []), scenes: computed(() => block.value.scenes), write, edit, kernelFolder: async (o: unknown) => o, kernelJournal: async (d: Row) => d, storeBytes: async () => null } as never)
+    return { api, block }
+  }
+
+  it('同步棋子写/挂/批量去重只落 actor，外来 actorId 与同模板两枚不串，失效棋子拒写', async () => {
+    const r = tokenRig()
+    const syncRef = tokenRef('S', 'tSync'), g1 = tokenRef('S', 'tGob1'), g2 = tokenRef('S', 'tGob2'), fRef = tokenRef('S', 'tFor'), gone = tokenRef('S', 'tMissing')
+    // 1. 同步棋子建笔记 → 落 actor，三端读到同篇
+    const nNew = await r.api.createNote({ name: '随身笔记', holder: syncRef, entries: ['初稿'] })
+    expect(r.api.heldRowsOf(who)).toEqual([{ note: nNew, page: null }])
+    expect(r.api.heldRowsOf(syncRef)).toEqual([{ note: nNew, page: null }])
+    expect((r.block.value.noteLinks as Array<{ holder: { kind: string } }>).every((l) => l.holder.kind === 'actor')).toBe(true)
+    // 2. putNote 同时给 actor 和同步棋子 → 按 refKey 去重，只写一条
+    await r.api.putNote({ note: 'C', page: 'Cp1' }, { holders: [who, syncRef], spots: [] })
+    expect(r.api.heldRowsOf(who)).toEqual([{ note: nNew, page: null }, { note: 'C', page: 'Cp1' }])
+    expect((r.block.value.noteLinks as unknown[]).length).toBe(2)
+    // 3. 外来 actorId 与同模板两枚各自独立、互不串
+    r.api.attachScope(g1, 'C', ['Cp2'])
+    r.api.attachScope(fRef, 'B', 'whole')
+    expect(r.api.heldRowsOf(g1)).toEqual([{ note: 'C', page: 'Cp2' }])
+    expect(r.api.heldRowsOf(g2)).toEqual([])
+    expect(r.api.heldRowsOf(fRef)).toEqual([{ note: 'B', page: null }])
+    expect(r.api.heldRowsOf(who).some((x) => x.note === 'B')).toBe(false)
+    // 4. 失效棋子拒写不猜人物
+    expect(() => r.api.attachScope(gone, 'A', 'whole')).toThrow('这枚棋子已经不在了')
+    // 5. 关联已有卡（g1 -> k1）：保留旧文 + 同篇不同页合并 [Cp1, Cp2]，解绑后留在人物，撤销还原
+    const patch = moveLinks(r.block.value, g1, who)
+    const linked = applyLinkPatch(r.block.value, patch, 'forward')
+    const sc0 = (linked.scenes as Row[])[0]!
+    r.block.value = { ...linked, scenes: [{ ...sc0, tokens: (sc0.tokens as Row[]).map((t) => (t._id === 'tGob1' ? attached(t as never, 'k1') : t)) }] }
+    expect(r.api.heldRowsOf(who)).toEqual([{ note: nNew, page: null }, { note: 'C', page: 'Cp1' }, { note: 'C', page: 'Cp2' }])
+    expect(r.api.heldRowsOf(g1)).toEqual([{ note: nNew, page: null }, { note: 'C', page: 'Cp1' }, { note: 'C', page: 'Cp2' }])
+    expect(r.api.heldRowsOf(g2)).toEqual([])
+    // 解绑后笔记留在人物，独立棋子不再读到人物笔记
+    const sc1 = (r.block.value.scenes as Row[])[0]!
+    r.block.value = { ...r.block.value, scenes: [{ ...sc1, tokens: (sc1.tokens as Row[]).map((t) => (t._id === 'tGob1' ? detached(t as never, {}) : t)) }] }
+    expect(r.api.heldRowsOf(who)).toEqual([{ note: nNew, page: null }, { note: 'C', page: 'Cp1' }, { note: 'C', page: 'Cp2' }])
+    expect(r.api.heldRowsOf(g1)).toEqual([])
+    // 撤销绑定还原双方原范围
+    r.block.value = applyLinkPatch(r.block.value, patch, 'back')
+    expect(r.api.heldRowsOf(who)).toEqual([{ note: nNew, page: null }, { note: 'C', page: 'Cp1' }])
+    expect(r.api.heldRowsOf(g1)).toEqual([{ note: 'C', page: 'Cp2' }])
+  })
+})

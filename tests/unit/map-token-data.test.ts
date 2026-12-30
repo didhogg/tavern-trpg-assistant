@@ -1,6 +1,7 @@
 // P8-6A 开发指令 §3.4：人物编号唯一性覆盖 scene.tokens[] 和 positions[].folded[]；降级；关联迁移原子、可原样换回。
 import { describe, expect, it } from 'vitest'
-import { allTokens, applyLinkPatch, assertPersonFree, attached, detached, findPersonToken, importedHp, moveLinks, withImportedHp, newToken, numberedName, PersonTaken, tokenFlags, tokenRef } from '../../src/core/map/token-data'
+import { allTokens, applyLinkPatch, assertPersonFree, attached, detached, findPersonToken, importedHp, moveLinks, withImportedHp, newToken, numberedName, PersonTaken, resolveNoteHolder, tokenFlags, tokenRef } from '../../src/core/map/token-data'
+import { readNoteLinks, scopeOf } from '../../src/core/map/note-links'
 import { refKey } from '../../src/core/map/refs'
 
 const tok = (id: string, more: Parameters<typeof newToken>[0]['flags'] = {}, name = id) => newToken({ id, name, x: 0, y: 0, flags: more })
@@ -57,6 +58,67 @@ describe('笔记和关联跟着换', () => {
     const sort = (v: unknown): string[] => (v as unknown[]).map((x) => JSON.stringify(x)).sort()
     expect(sort(back.noteLinks)).toEqual(sort(block.noteLinks))
     expect(sort(back.relLinks)).toEqual(sort(block.relLinks))
+  })
+  it('同篇不同页保序合并、整篇优先、未变目标不动，撤销还原双方原范围', () => {
+    const g2 = tokenRef('s1', 'g2')
+    const raw = {
+      scenes: [],
+      noteLinks: [
+        { holder: to, note: 'N1', page: 'p1' }, { holder: from, note: 'N1', page: 'p2' }, { holder: from, note: 'N1', page: 'p3' },
+        { holder: to, note: 'N2', page: 'p1' }, { holder: from, note: 'N2' },
+        { holder: to, note: 'N3' }, { holder: from, note: 'N3', page: 'p2' },
+        { holder: to, note: 'N4', page: 'p1' }, { holder: from, note: 'N4', page: 'p1' },
+        { holder: g2, note: 'N1', page: 'p9' },
+      ],
+      relLinks: [],
+    }
+    const p = moveLinks(raw, from, to)
+    // N3、N4 目标范围未变，原目标行不应进 remove/add
+    expect(p.noteLinks.remove.some((l) => refKey(l.holder) === refKey(to) && (l.note === 'N3' || l.note === 'N4'))).toBe(false)
+    expect(p.noteLinks.add.some((l) => l.note === 'N3' || l.note === 'N4')).toBe(false)
+    const fwd = applyLinkPatch(raw, p, 'forward'), links = readNoteLinks(fwd.noteLinks)
+    expect(scopeOf(links, from, 'N1')).toBeNull()
+    expect(scopeOf(links, to, 'N1')).toEqual(['p1', 'p2', 'p3'])
+    expect(scopeOf(links, to, 'N2')).toBe('whole')
+    expect(scopeOf(links, to, 'N3')).toBe('whole')
+    expect(scopeOf(links, to, 'N4')).toEqual(['p1'])
+    // 同模板另一枚棋子 g2 不串
+    expect(scopeOf(links, g2, 'N1')).toEqual(['p9'])
+    // 撤销严格还原
+    const back = applyLinkPatch(fwd, p, 'back'), bLinks = readNoteLinks(back.noteLinks)
+    expect(scopeOf(bLinks, to, 'N1')).toEqual(['p1'])
+    expect(scopeOf(bLinks, from, 'N1')).toEqual(['p2', 'p3'])
+    expect(scopeOf(bLinks, to, 'N2')).toEqual(['p1'])
+    expect(scopeOf(bLinks, from, 'N2')).toBe('whole')
+    expect(scopeOf(bLinks, to, 'N3')).toBe('whole')
+    expect(scopeOf(bLinks, from, 'N3')).toEqual(['p2'])
+    expect(scopeOf(bLinks, to, 'N4')).toEqual(['p1'])
+    expect(scopeOf(bLinks, from, 'N4')).toEqual(['p1'])
+    expect(scopeOf(bLinks, g2, 'N1')).toEqual(['p9'])
+  })
+})
+
+describe('笔记挂点唯一解析 resolveNoteHolder', () => {
+  it('只有同步 personId 归 actor；外来 actorId / entryRef / personTemplateId / 失效棋子不猜人物', () => {
+    const m = {
+      scenes: [{
+        _id: 's1',
+        tokens: [
+          tok('sync1', { personId: 'p1' }),
+          { ...tok('foreign1', {}), actorId: 'p1' },
+          tok('entry1', { entryRef: { set: 'cn', prop: 'monster', hash: 'gob' } }),
+          { ...tok('tmpl1', {}), flags: { 'trpg-assistant': { personTemplateId: 'p1' } } },
+        ],
+      }],
+      positions: [{ who: 'party', scene: 's1', folded: [tok('fold1', { personId: 'p2' })] }],
+    }
+    expect(resolveNoteHolder(m, tokenRef('s1', 'sync1'))).toEqual({ kind: 'actor', actor: 'p1' })
+    expect(resolveNoteHolder(m, tokenRef('s1', 'fold1'))).toEqual({ kind: 'actor', actor: 'p2' })
+    expect(resolveNoteHolder(m, tokenRef('s1', 'foreign1'))).toEqual(tokenRef('s1', 'foreign1'))
+    expect(resolveNoteHolder(m, tokenRef('s1', 'entry1'))).toEqual(tokenRef('s1', 'entry1'))
+    expect(resolveNoteHolder(m, tokenRef('s1', 'tmpl1'))).toEqual(tokenRef('s1', 'tmpl1'))
+    expect(resolveNoteHolder(m, tokenRef('s1', 'gone99'))).toEqual(tokenRef('s1', 'gone99'))
+    expect(resolveNoteHolder(m, { kind: 'scene', scene: 's1' })).toEqual({ kind: 'scene', scene: 's1' })
   })
 })
 

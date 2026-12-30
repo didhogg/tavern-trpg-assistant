@@ -1,14 +1,14 @@
 <script setup lang="ts">
 // 在这篇里找：一条窄的，贴在正文上面。回车下一处，Shift+回车上一处，Esc 收起（只退这一层）。
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Editor } from '@tiptap/core'
 import Icon from '../../kit/Icon.vue'
 import { findKey } from './find'
 import { pushLayer } from './layers'
 
-const props = defineProps<{ editor: Editor }>()
+const props = defineProps<{ editor: Editor; initial?: string }>()
 const emit = defineEmits<{ close: [] }>()
-const q = ref(''), n = ref(0), at = ref(0), input = ref<HTMLInputElement | null>(null)
+const q = ref(props.initial ?? ''), n = ref(0), at = ref(0), input = ref<HTMLInputElement | null>(null)
 function send(m: { q?: string; at?: number }): void {
   const v = props.editor.view
   v.dispatch(v.state.tr.setMeta(findKey, m).setMeta('addToHistory', false))
@@ -18,7 +18,8 @@ function send(m: { q?: string; at?: number }): void {
 }
 function key(e: KeyboardEvent): void { if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return; e.preventDefault(); e.stopPropagation(); send({ at: at.value + (e.shiftKey ? -1 : 1) }) }
 let off: (() => void) | undefined
-onMounted(() => { off = pushLayer(() => emit('close')); input.value?.focus() })
+watch(() => props.initial, (v) => { if (v !== undefined && v !== q.value) { q.value = v; send({ q: v, at: 0 }) } })
+onMounted(() => { off = pushLayer(() => emit('close')); if (q.value) send({ q: q.value, at: 0 }); else input.value?.focus() })
 onBeforeUnmount(() => { off?.(); if (!props.editor.isDestroyed) send({ q: '' }) })
 </script>
 
