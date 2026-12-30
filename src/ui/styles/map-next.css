@@ -1482,9 +1482,8 @@ button.mn-left__tab[aria-selected='true'] { color: var(--text); border-bottom-co
 .mn-vision .mn-bench__num { width: 5em; }
 /* 屋顶淡出（6C-2） */
 .mn-scenetile { transition: opacity .25s; }
-/* [迷雾] 下栏（6C-3）：按钮换行不横滑 */
-.mn-fog { display: flex; flex-direction: column; gap: var(--sp-2); }
-.mn-fog .mn-bench__row { flex-wrap: wrap; }
+/* [迷雾] 上栏的开关：和旁边的按钮同高，不是按钮 */
+.mn-pod--switch { gap: var(--sp-2); cursor: default; }
+.mn-pod--switch:hover { background: none; }
+.mn-bench__acts > .mn-pod--tool { padding: 0 var(--sp-3); }
 .mn-nobody { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; display: flex; align-items: center; gap: var(--sp-3); width: max-content; max-width: calc(100% - 24px); padding: var(--sp-2) var(--sp-3); border: var(--border) solid var(--line); border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--shadow-2); }
-.mn-env__reach { flex-wrap: wrap; }
-.mn-env__reach > input[type='range'] { order: 1; flex: 1 1 100%; }

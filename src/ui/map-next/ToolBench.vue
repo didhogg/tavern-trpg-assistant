@@ -15,6 +15,7 @@ import { ERR_LABEL } from './texts'
 import { DRAW_KINDS } from './tool-draw'
 import ToolDrawBody from './ToolDrawBody.vue'
 import ToolFogBody from './ToolFogBody.vue'
+import { FOG_MODES, FOG_SHAPES, useFogTool } from './fog-tool'
 import { useWallSelect } from './wall-select'
 import { useLightTool } from './light-tool'
 import { useStairTool } from './stair-tool'
@@ -30,6 +31,7 @@ import { countsText } from '../../core/map/batch'
 const props = defineProps<{ float?: boolean; mainH: number }>()
 const map = useMapStore()
 const tools = useMapTools()
+const fog = useFogTool()
 const tt = useTileTools()
 const walls = useWallSelect()
 const lamp = useLightTool(), stairs = useStairTool()
@@ -52,15 +54,15 @@ const gridH = computed(() => { if (tools.grid.kind === 'none') return 72; const 
 const gridMin = 72
 /** 画图底栏默认高：头栏 30 + 最满那一态（线 / 面）的行数 × 约 30。四态共用一个高度，选中对象时底栏不跳、画布不跟着伸缩；宽画布（≥600）4 行（战术线多一行墙高）；窄一点类型 + 吸附、填充 + 边线都会折行，最多 5 行，封顶 210。 */
 const drawH = computed(() => Math.min(210, 30 + 12 + (tools.env.canvasW >= 600 ? 4 : 5) * 35))
-const defaultH = computed(() => (tools.active === 'grid' ? gridH.value : tools.active === 'draw' ? drawH.value : BENCH_DEFAULT))
-const minH = computed(() => (tools.active === 'grid' ? gridMin : tools.active === 'draw' ? 72 : BENCH_MIN))
+const defaultH = computed(() => (tools.active === 'grid' ? gridH.value : tools.active === 'draw' || tools.active === 'fog' ? drawH.value : BENCH_DEFAULT))
+const minH = computed(() => (tools.active === 'grid' ? gridMin : tools.active === 'draw' || tools.active === 'fog' ? 72 : BENCH_MIN))
 const height = computed(() => (folded.value ? BENCH_FOLDED : clampBench(map.local?.benchHeight ?? defaultH.value, props.mainH, minH.value)))
 const kindText = computed(() => DRAW_KINDS.find((k) => k.kind === tools.dKind)!.label)
 const lines = computed(() => segmentLines(tools.mPts, map.gridOn, map.current?.width ?? 0))
 const MSNAPS = [{ v: 'center', label: '格心' }, { v: 'vertex', label: '格点' }, { v: 'free', label: '自由' }] as const
 const title = computed(() => {
   if (tools.active === 'measure') return '测距参数'
-  if (tools.active === 'fog') return '迷雾'
+  if (tools.active === 'fog') return `${FOG_MODES.find((m) => m.v === fog.mode)!.label} · ${FOG_SHAPES.find((s) => s.v === fog.shape)!.label}`
   if (tools.active === 'grid') return '网格校准'
   if (tools.dMode === 'tile') return '图块 · 准备放置'
   if (tools.dMode === 'light') return '灯光 · 准备放置'
@@ -76,7 +78,7 @@ const title = computed(() => {
 })
 const icon = computed(() => (tools.active === 'draw' && tools.dMode === 'select' ? 'cursor' : tools.active === 'draw' && tools.dMode === 'tile' ? 'image' : tools.active === 'draw' && tools.dMode === 'light' ? 'lightbulb' : def.value.icon))
 const summary = computed(() => {
-  if (tools.active === 'fog') return '手动揭开和遮住'
+  if (tools.active === 'fog') return fog.shape === 'brush' ? fog.sizeText : ''
   if (tools.active === 'measure') return tools.mPts.length >= 2 ? `${tools.mSegs} 段 · ${tools.mText}` : '点击地图设起点'
   if (tools.active === 'draw' && tools.dMode === 'light') return lamp.pen?.label ?? '灯光'
   if (tools.active === 'draw' && tools.dMode === 'tile') return tt.pen.state === 'ready' ? `图块 · ${tt.pen.name} · 吸附${tools.snapOn ? '开' : '关'}` : '图块 · 还没选贴图'

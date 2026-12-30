@@ -60,11 +60,16 @@ export function fogOn(scene: SceneRow | null | undefined, level: string | null):
   return typeof set === 'boolean' ? set : fogDefaultOf(scene, level)
 }
 
-/** 这张图（当前层）能看多远。units = 场景的长度单位。 */
-export function reachOf(facts: SceneLightingFacts, units: unknown, explore: ExploreSpec | null | undefined, set?: number | 'any'): Reach {
-  const usual = defaultReach(facts, units, explore)
+/** 用户改过的“看多远”：场景单位的数，或图宽的百分比（没校准网格时定的；以后校准了也还是那么大），或不限。 */
+export type ReachSet = number | 'any' | `${number}%`
+/** 这张图（当前层）能看多远。units = 场景的长度单位；scaled = 网格校准过。 */
+export function reachOf(facts: SceneLightingFacts, units: unknown, explore: ExploreSpec | null | undefined, set?: ReachSet, scaled = true): Reach {
+  const known = defaultReach(facts, units, explore)
+  // 网格没校准：一格多少尺说不准，默认按图宽的 8%
+  const usual = scaled || !Number.isFinite(known.px) ? known : { ...known, px: facts.width * 0.08 }
   if (set === undefined) return usual
   if (set === 'any') return { px: Infinity, ignoreLight: usual.ignoreLight }
+  if (typeof set === 'string') return { px: (facts.width * parseFloat(set)) / 100, ignoreLight: usual.ignoreLight }
   // 这张图自己定的距离：按场景单位写；没比例尺的图写的是图宽的百分比。看不看光照旧按图的尺度
   return { px: String(units ?? '').trim() ? (set / facts.unit) * facts.cell : (facts.width * set) / 100, ignoreLight: usual.ignoreLight }
 }

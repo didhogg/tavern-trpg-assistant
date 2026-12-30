@@ -80,6 +80,10 @@ describe('能看多远', () => {
     expect([fogOn(tiered, 'a'), fogOn(tiered, 'b'), fogOn(tiered, null), fogOn(all, 'b')]).toEqual([true, false, true, true])
     expect([fogOn(mine({ fog: false }), 'a'), fogOn({ walls: [], flags: { 'trpg-assistant': { fog: true } } }, 'a'), fogOn({ walls: [] }, 'a')]).toEqual([false, true, false])
   })
+  it('没校准网格：默认图宽的 8%；按百分比定的，校准后还是那么大；有墙照样不限', () => {
+    const at = (set: any, scaled: boolean, walls: any[] = []) => reachOf(facts({ walls }), 'ft', explore, set, scaled).px
+    expect([at(undefined, false), at(undefined, true), at('20%', false), at('20%', true), at('any', false), at(undefined, false, [wall(1)])]).toEqual([320, 1200, 800, 800, Infinity, Infinity])
+  })
   it('探索距离以外感官也不生效', () => {
     const view = computeView({ facts: facts(), viewers: [who([sense('darkvision', 60)])], definitions: defs, reach: { px: 500, ignoreLight: false } })
     expect([view.at({ x: 600, y: 1000 }), view.at({ x: 900, y: 1000 })]).toEqual(['seen', 'unseen'])

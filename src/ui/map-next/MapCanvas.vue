@@ -128,6 +128,10 @@ function dropLight(): void { lightSeq++; light?.destroy(); light = null; lightLe
 let fog: SightLayer | null = null, lightSight: Sight | null = null
 const tokensStore = useMapTokensStore()
 const placingTeam = computed(() => !!armed.value)
+// 限知下画第一面墙，迷雾跟着默认打开、画面一黑：说一声，给回去接着画的路
+watch([() => map.current?._id, () => map.level?._id, () => map.fogNow], ([scene, level, now], [scene0, level0, was]) => {
+  if (now && !was && scene === scene0 && level === level0 && tools.active === 'draw' && map.local?.sight === 'limited') toast.push('info', '迷雾已打开', { actions: [{ label: '切到全知', run: () => { map.setSight('full') } }] })
+})
 /** 走现成的“点一下图放下”。 */
 function placeTeam(): void {
   const team = tokensStore.teams.find((t) => t.who === map.focused.who) ?? tokensStore.teams[0]
@@ -136,7 +140,8 @@ function placeTeam(): void {
 function cover(): void {
   const view = sight.view, entry = explored.current
   // 全知下拿着迷雾工具：没探过的盖半透明
-  fog?.veil(!view && explored.editing ? sight.bounds : null, !view && explored.editing ? memoryNow() : null)
+  const veil = !view && explored.editing && map.fogNow // 关掉迷雾，盖层也跟着没，看得出开关起作用
+  fog?.veil(veil ? sight.bounds : null, veil ? memoryNow() : null)
   if (!view) { fog?.set(null); fog?.lid(null); return }
   if (entry && !entry.loaded) { fog?.set(view, undefined); fog?.lid(view, undefined); return } // 记忆没读好：全黑
   const memory = memoryNow()
@@ -351,7 +356,7 @@ watch(() => map.sceneObjects, () => { if (viewSet) syncLight() }) // 点选不�
 watch(() => sight.walkers, (w) => tiles?.under(w))
 watch(() => sight.view, () => { if (viewSet) syncLight(); else cover() })
 // 记忆多记了一块、读好了、换了一层：重画（移动时视野和记忆接连变，下一帧合成一次）
-watch([() => explored.tick, () => explored.current, () => explored.editing, () => explored.current?.loaded], () => { if (viewSet) syncLight(); else cover() }, { flush: 'post' })
+watch([() => explored.tick, () => explored.current, () => explored.editing, () => map.fogNow, () => explored.current?.loaded], () => { if (viewSet) syncLight(); else cover() }, { flush: 'post' })
 watch([() => lightPrefs.quality, () => lightPrefs.on, () => lightPrefs.baked], ([q], [was]) => { if (q !== was) lightState.lowered = null; if (viewSet) syncLight() })
 watch([() => envPreview.darkness, () => envPreview.color], () => { if (viewSet) syncLight() })
 watch(() => [map.selected, focusKey(), map.partyMarker, labelMode.value], () => labels?.refresh())

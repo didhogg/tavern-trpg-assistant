@@ -60,7 +60,7 @@ import { planVersionDelete } from '../core/map/version-delete'
 import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withExploredRef, withSceneFlag } from '../core/map/ops'
 import type { MemoryDiff } from '../core/map/explored'
 import { knownGeometry, knownShape } from '../core/map/fog-known'
-import { fogDefaultOf, fogOn } from '../core/map/sight-visibility'
+import { fogDefaultOf, fogOn, type ReachSet } from '../core/map/sight-visibility'
 import { keepExplored } from '../core/map/explored'
 import { eyeHeight } from '../core/map/wall-height'
 import { groundOf } from '../core/map/elevation'
@@ -2574,12 +2574,14 @@ export const useMapStore = defineStore('map', () => {
   const rememberExplored = (scene: string, level: string, diff: MemoryDiff): void => rememberStep({ target: { type: 'explored', scene, level }, before: { diff }, after: { diff } })
   /** 这张图这一层的迷雾默认开不开。 */
   const fogDefault = computed(() => fogDefaultOf(current.value as never, level.value?._id ?? null))
-  const fogFlagsOf = (scene: unknown): { fog?: boolean; reach?: number | 'any' } => ((scene as { flags?: Record<string, { fog?: boolean; reach?: number | 'any' }> } | null)?.flags?.[MAP_FLAG] ?? {})
-  function writeFog(sceneId: string, v: { fog?: boolean | undefined; reach?: number | 'any' | undefined }): void {
+  /** 现在开着没有（改过的按改过的）。 */
+  const fogNow = computed(() => fogOn(current.value as never, level.value?._id ?? null))
+  const fogFlagsOf = (scene: unknown): { fog?: boolean; reach?: ReachSet } => ((scene as { flags?: Record<string, { fog?: boolean; reach?: ReachSet }> } | null)?.flags?.[MAP_FLAG] ?? {})
+  function writeFog(sceneId: string, v: { fog?: boolean | undefined; reach?: ReachSet | undefined }): void {
     write((map) => replaceScene(map, withSceneFlag(withSceneFlag(sceneOrThrow(sceneId) as unknown as Record<string, unknown>, 'fog', v.fog), 'reach', v.reach) as unknown as SceneData))
   }
   /** 改 [迷雾] 开关 / 探索距离；undefined = 用回默认。进撤销。 */
-  async function setFogFlags(patch: { fog?: boolean | undefined; reach?: number | 'any' | undefined }): Promise<void> {
+  async function setFogFlags(patch: { fog?: boolean | undefined; reach?: ReachSet | undefined }): Promise<void> {
     if (readOnly.value) throw new WriteError('readOnly', '这个窗口只能查看，不能修改')
     const s = sceneForWrite(), had = fogFlagsOf(s), before = { fog: had.fog, reach: had.reach }, after = { ...before, ...patch }
     if (before.fog === after.fog && before.reach === after.reach) return
@@ -2592,7 +2594,7 @@ export const useMapStore = defineStore('map', () => {
     const flat = (st: DrawStep): DrawStep[] => (st.target.type === 'group' ? (st.parts ?? []).flatMap(flat) : [st])
     const all = reachable(flat(step), which)
     const ordered = which === 'before' ? [...all].reverse() : all
-    for (const x of ordered) if (x.target.type === 'fog') writeFog(x.target.scene, x[which] as { fog?: boolean; reach?: number | 'any' })
+    for (const x of ordered) if (x.target.type === 'fog') writeFog(x.target.scene, x[which] as { fog?: boolean; reach?: ReachSet })
     for (const x of ordered) if (x.target.type === 'explored') await exploredStep?.(x.target.scene, x.target.level, x[which]!.diff as MemoryDiff, which === 'before')
     const sync = ordered.filter((x) => x.target.type === 'feature' || x.target.type === 'layer-fields' || x.target.type === 'split' || x.target.type === 'layer-doc' || x.target.type === 'layer-style' || x.target.type === 'rekey' || x.target.type === 'rels' || x.target.type === 'table-ref' || x.target.type === 'table-name' || x.target.type === 'token-links' || x.target.type === 'party')
     const embedded = ordered.filter((x) => x.target.type === 'wall' || x.target.type === 'light' || x.target.type === 'template' || x.target.type === 'pin' || x.target.type === 'drawing' || x.target.type === 'tile' || x.target.type === 'grid' || x.target.type === 'environment' || x.target.type === 'floor' || x.target.type === 'token')
@@ -2919,7 +2921,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    fogDefault, setFogFlags, forgetDoors, knownAt, fogGate, onExploredStep, rememberExplored, setExploredRef, grid, gridOn, setGrid, setEnvironment, setFloorHeight, writeRegions, seenObjects, unseen, sensed, inDark, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
+    fogDefault, fogNow, setFogFlags, forgetDoors, knownAt, fogGate, onExploredStep, rememberExplored, setExploredRef, grid, gridOn, setGrid, setEnvironment, setFloorHeight, writeRegions, seenObjects, unseen, sensed, inDark, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, moveToFeature, 
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

@@ -10,7 +10,7 @@ import { useCampaignStore } from './campaign'
 import { useAppStore } from './app'
 import { useStatusService, tokenTarget } from './status-service'
 import { systemExplore } from '../rules/system-modules'
-import { computeView, fogOn, reachOf, ViewCache, type View, type Viewer } from '../core/map/sight-visibility'
+import { computeView, fogOn, reachOf, ViewCache, type ReachSet, type View, type Viewer } from '../core/map/sight-visibility'
 import { parseSenseLines, sensesFor, sheetSenses, type Senses } from '../core/map/vision-senses'
 import { eyeHeight, feetIn } from '../core/map/wall-height'
 import { tokenCentre } from '../core/map/party-effective'
@@ -18,6 +18,7 @@ import { tokenFlags, type TokenDoc } from '../core/map/token-data'
 import { groundOf } from '../core/map/elevation'
 import { gridOf } from '../core/map/grid'
 import { MAP_FLAG } from '../core/map/data'
+import { sameLighting, type SceneLightingFacts } from '../core/map/scene-view'
 import { GENERIC_SENSES } from '../core/map/vendor/atlas-lighting/app/gameSystems/senses/generic'
 import type { TokenSense } from '../core/map/vendor/atlas-lighting/app/types/senseTypes'
 
@@ -28,8 +29,9 @@ export const useMapSightStore = defineStore('map-sight', () => {
   const map = useMapStore(), tokens = useMapTokensStore(), roster = useRosterStore(), campaign = useCampaignStore(), app = useAppStore()
   const explore = computed(() => systemExplore(campaign.workspace ? app.svc().rules.get(campaign.workspace.ruleId)?.family ?? null : null))
   const definitions = computed(() => explore.value?.senses ?? GENERIC_SENSES)
-  const facts = computed(() => map.seenObjects.lighting)
-  const scene = computed(() => map.current as unknown as (Record<string, unknown> & { _id: string; tokens?: TokenDoc[]; flags?: Record<string, { fog?: boolean; reach?: number | 'any' }> }) | null)
+  /** 内容没变就交回旧的那份：存探索图引用这类写入会让整张图换新，视野不该跟着白算。 */
+  const facts = computed((old: SceneLightingFacts | null | undefined) => { const now = map.seenObjects.lighting; return now && old && sameLighting(now, old) ? old : now })
+  const scene = computed(() => map.current as unknown as (Record<string, unknown> & { _id: string; tokens?: TokenDoc[]; flags?: Record<string, { fog?: boolean; reach?: ReachSet }> }) | null)
   /** 限知、且这张图开着迷雾：只有这时候遮。 */
   const on = computed(() => map.local?.sight === 'limited' && !!facts.value && fogOn(scene.value, map.level?._id ?? null))
   /** “仅看此人”：只换画面。 */
@@ -98,7 +100,8 @@ export const useMapSightStore = defineStore('map-sight', () => {
   const inUnits = (ft: number): number => feetIn(ft, units.value) ?? ft
   const eyeOf = (cells: number): number => eyeHeight(explore.value, units.value, cells)
   /** 全队（不管“仅看此人”）。 */
-  const everyone = computed((): Viewer[] => {
+  const everyone = computed((old: Viewer[] | undefined): Viewer[] => { const now = lookers(); return old && JSON.stringify(old) === JSON.stringify(now) ? old : now })
+  function lookers(): Viewer[] {
     const s = scene.value
     if (!on.value || !s) return []
     const out: Viewer[] = [], people = new Set<string>()
@@ -130,18 +133,18 @@ export const useMapSightStore = defineStore('map-sight', () => {
       if (l.doc.vision === true && l.doc.hidden !== true) out.push({ id: `light:${l.id}`, x: l.x, y: l.y, eye: Number(l.doc.elevation) || 0, senses: [], sight: Math.max(Number(c.bright) || 0, Number(c.dim) || 0) })
     }
     return out
-  })
+  }
   /** 画面照着看的：仅看此人时只剩那一个。 */
   const viewers = computed((): Viewer[] => { const only = focus.value ? everyone.value.filter((v) => v.id === focus.value) : []; return only.length ? only : everyone.value })
 
   const reachSet = computed(() => scene.value?.flags?.[MAP_FLAG]?.reach)
-  const reach = computed(() => (facts.value ? reachOf(facts.value, units.value, explore.value, reachSet.value) : null))
+  const reach = computed(() => (facts.value ? reachOf(facts.value, units.value, explore.value, reachSet.value, !!map.gridOn) : null))
   const cache = new ViewCache()
   /** 现在的视野；null = 不遮。 */
   const view = shallowRef<View | null>(null)
   /** 全队的视野：记探索用它（仅看此人时画面是一个人的，记的还是全队）。没聚焦时就是同一份。 */
   const partyView = shallowRef<View | null>(null)
-  watch([on, viewers, everyone, facts, definitions], () => {
+  watch([on, viewers, everyone, facts, definitions, () => reach.value?.px, () => reach.value?.ignoreLight], () => {
     const see = (list: Viewer[]): View => computeView({ facts: facts.value!, viewers: list, definitions: definitions.value, reach: reach.value! }, cache)
     const can = on.value && facts.value && reach.value
     view.value = can ? see(viewers.value) : null
