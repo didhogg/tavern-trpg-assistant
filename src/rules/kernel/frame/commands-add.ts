@@ -8,6 +8,7 @@ import { importEntry } from './importer'
 import { applyManager, actorLevel, cleanItem, Manager, markStandardDragDrop } from './commands-level'
 import { revokeGrants } from './import-grants'
 import { assertOriginKept, originSnapshot } from './origin-guard'
+import { markManualSpellData } from '../spell-source'
 
 const g = globalThis as any
 
@@ -57,6 +58,8 @@ export function createAddCommands(operate: Operate, actor: ActorGetter) {
         const data = markStandardDragDrop(cleanItem(row.data ? structuredClone(row.data) : await importEntry(row.prop, row.entry)))
         // 只给了名字和类型的新条目没有 system，官方放物品时直接读它
         data.system ??= {}
+        // 直接从库里加的单条法术：打手动标记；职业 / 种族 / 专长等导入带出来的不在这里
+        if (row.prop === 'spell') markManualSpellData(data)
         const before = new Set(a.items.map((item: any) => item.id))
         const manager = Manager().forNewItem(a, data, { automaticApplication: true })
         if (manager.steps.length) {

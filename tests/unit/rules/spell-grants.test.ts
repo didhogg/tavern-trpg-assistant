@@ -296,20 +296,15 @@ describe('§5 originGrowth：职业导入记下的每一级戏法 / 法术', () 
     ])
   })
 
-  it('老人物没记录的进“没记等级”（level -1）；物品附带的不进', () => {
+  it('没有 grants / 官方成长记录的法术（含手动加的旧法术）绝不进成长；物品附带的不进', () => {
     const cls = { _id: 'cls', type: 'class', name: '法师', system: { identifier: 'wizard', levels: 3 }, flags: {} }
     const actor = plainActor([
       cls,
-      spell('oldC', '次级幻影', 0), spell('oldS', '虚假生命', 1),
+      spell('oldC', '次级幻影', 0), spell('oldS', '虚假生命', 1, { flags: { 'tavern-trpg': { manual: true } } }),
       spell('linked', '物品火球', 3, { system: { linkedActivity: { id: 'act' } } }),
       spell('cleric', '牧师法术', 1, { system: { sourceItem: 'class:cleric' } }),
     ])
-    const rows = originGrowth(actor, [], [], [], undefined).cls ?? []
-    expect(rows.every((r) => r.level === -1 && r.type === 'SpellGrant')).toBe(true)
-    expect(rows.map((r) => [r.level, titleText(r.title), labelsOf(r)])).toEqual([
-      [-1, '戏法', [['oldC', '次级幻影']]],
-      [-1, '法术', [['oldS', '虚假生命']]],
-    ])
+    expect(originGrowth(actor, [], [], [], undefined).cls ?? []).toEqual([])
   })
 
   it('取下的从底本读名字和环阶，放进同一行的 gone；整行都取下也留着', () => {

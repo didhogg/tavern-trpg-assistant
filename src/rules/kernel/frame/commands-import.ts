@@ -12,7 +12,7 @@ import { multiclassGates } from './multiclass-gate'
 import { plutoniumBuild } from './plutonium-build'
 import { classKey, recordGrants, revokeGrants } from './import-grants'
 import { changesSince, snapshot } from './import-summary'
-import { spellSourceItemUpdates } from '../spell-source'
+import { spellManualUpdates, spellSourceItemUpdates } from '../spell-source'
 
 const g = globalThis as any
 
@@ -39,11 +39,12 @@ export function createImportCommands(operate: Operate, actor: ActorGetter) {
       const sub = grant.subclass ? freshItems.find((item: any) => item.type === 'subclass')?.system?.identifier ?? undefined : undefined
       await recordGrants(a, grant.cls, grant.levels, freshItems.map((item: any) => item.id), sub)
     }
-    // 从库里加法术：归属写在作者导入完成的同一段小窗改动里；作者自己写了来源的不覆盖，非法术不碰
-    if (spellSourceItem) {
-      const updates = spellSourceItemUpdates([...a.items] as any[], before, spellSourceItem)
-      if (updates.length) await a.updateEmbeddedDocuments('Item', updates)
-    }
+    // 从库里直接加法术：归属写 sourceItem、手动标记写 flags.tavern-trpg.manual，和作者导入同一次写入；
+    // 跟着职业 / 种族 / 专长 / 升级导入带进来的法术 prop 不是 spell，不许打手动标记。
+    const edits = new Map<string, Record<string, unknown>>()
+    for (const u of spellSourceItemUpdates([...a.items] as any[], before, spellSourceItem)) edits.set(u._id, { ...u })
+    if (prop === 'spell') for (const u of spellManualUpdates([...a.items] as any[], before)) edits.set(u._id, { ...(edits.get(u._id) ?? { _id: u._id }), ...u })
+    if (edits.size) await a.updateEmbeddedDocuments('Item', [...edits.values()])
     // 作者导入时跟着条目来的物品（起始装备等）标记只有 页面 + 来源 + 编号：按作者自己的页面 → 类别登记补上类别（物品页 → item，
     // 和作者单独换算时写的一样），存档里「用了哪些库条目」、取名、删书提示才认得它；不是真页面（raceFeature 等）的不动
     const fresh = () => a.items.filter((item: any) => !before.has(item.id))

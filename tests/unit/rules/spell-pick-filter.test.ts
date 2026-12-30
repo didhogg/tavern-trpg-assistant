@@ -128,3 +128,25 @@ describe('从库加法术的归属写入（同一次改）', () => {
     expect(spellSourceItemUpdates([{ _id: 's', type: 'spell', system: {} }], new Set(), '')).toEqual([])
   })
 })
+
+import { isManualSpell, markManualSpellData, spellManualUpdates } from '../../../src/rules/kernel/spell-source'
+
+describe('手动加法术标记（第 5 次返修）', () => {
+  it('只给这次新加的、非物品附带的法术打标记，非法术 / 旧法术不碰', () => {
+    const before = new Set(['old'])
+    const got = spellManualUpdates([
+      { _id: 'new', type: 'spell', system: {} },
+      { _id: 'old', type: 'spell', system: {} },
+      { _id: 'feat', type: 'feat', system: {} },
+      { _id: 'linked', type: 'spell', system: { linkedActivity: { id: 'a' } } },
+    ], before)
+    expect(got).toEqual([{ _id: 'new', 'flags.tavern-trpg.manual': true }])
+  })
+  it('addToActor 创建的数据打标记，读得出', () => {
+    const data: Record<string, any> = { type: 'spell', flags: {} }
+    markManualSpellData(data)
+    expect(isManualSpell(data)).toBe(true)
+    expect(isManualSpell({ flags: { 'tavern-trpg': { manual: true } } })).toBe(true)
+    expect(isManualSpell({ flags: {} })).toBe(false)
+  })
+})
