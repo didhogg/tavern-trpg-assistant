@@ -57,7 +57,7 @@ describe('墙门、模板（官方字段）', () => {
     const shape = templateShape('cone', { x: 0, y: 0 }, { x: 0, y: 10 }, 300, 100)
     expect(shape).toEqual({ type: 'cone', x: 0, y: 0, radius: 300, angle: CONE_ANGLE, rotation: 90, curvature: 'round' })
     const scene = { regions: [templateRegion('t1', '锥', shape), { _id: 'r', shapes: [{ type: 'circle', x: 0, y: 0, radius: 5 }] }] }
-    expect(templatesOf(scene)).toEqual([{ id: 't1', name: '锥', color: null, shape }])
+    expect(templatesOf(scene)).toEqual([{ id: 't1', name: '锥', color: null, shape, levels: [], locked: false, clipWalls: true }])
   })
   it('外形：方形旋转 90°、射线宽度', () => {
     const sq = templateOutline({ type: 'rectangle', x: 0, y: 0, width: 10, height: 10, rotation: 90 })

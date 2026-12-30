@@ -244,13 +244,21 @@ export function keepExplored(now: unknown, next: Scene): Scene {
   })
   return hit ? { ...next, scenes } : next
 }
-/** 离开本战役（存进地图库、从别的战役复制）时不带探索记录和门最后看见时的样子：那是这场游戏走出来的，不是地图本身。 */
-export function withoutExplored<T extends Scene>(scene: T): T {
+/** 离开本战役（存进地图库、从别的战役复制）时不带探索记录、门最后看见时的样子和范围模板：那是这场游戏里产生的，不是地图本身。 */
+export function withoutPlayState<T extends Scene>(scene: T): T {
   const strip = (rows: unknown, key: string): unknown => (!Array.isArray(rows) ? rows : (rows as Array<Scene & { flags?: Record<string, Scene | undefined> }>).map((l) => {
     const mine = l.flags?.[FLAGS]
     if (!mine || !(key in mine)) return l
     const { [key]: _gone, ...rest } = mine
     return { ...l, flags: { ...l.flags, [FLAGS]: rest } }
   }))
-  return { ...scene, ...(scene.levels ? { levels: strip(scene.levels, 'explored') } : {}), ...(scene.walls ? { walls: strip(scene.walls, 'seenAs') } : {}) }
+  const regions = Array.isArray(scene.regions)
+    ? (scene.regions as unknown[]).filter((r) => !(r && typeof r === 'object' && !Array.isArray(r) && ((r as Scene).flags as Record<string, Scene | undefined> | undefined)?.[FLAGS]?.template === true))
+    : undefined
+  return {
+    ...scene,
+    ...(scene.levels ? { levels: strip(scene.levels, 'explored') } : {}),
+    ...(scene.walls ? { walls: strip(scene.walls, 'seenAs') } : {}),
+    ...(regions ? { regions } : {}),
+  }
 }

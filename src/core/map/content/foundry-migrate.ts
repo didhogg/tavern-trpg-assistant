@@ -2,6 +2,8 @@
 //   只补出新字段，旧字段原样留着：官方类清洗时它们装不下，自动记进对象的 kept。原地改了值的，在这里记 kept。
 //   缺的不猜；新写法一个字不动。换算发生在官方类补默认值以前。
 import { attachKept, type Loss } from '../vtt-kept'
+import { MAP_FLAG } from '../data'
+import { templateName, type TemplateShape } from '../objects'
 
 type Row = Record<string, unknown>
 const isRow = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -163,6 +165,99 @@ function levels(s: Row, problems: string[]): Row {
   return out
 }
 
+const ENGLISH_TEMPLATE_NAMES = /^(circle|cone|rectangle|line)\s+template(?:\s*\[[^\]]*\])?$/i
+const isCoreTemplate = (r: Row): boolean => isRow(r.flags) && isRow(r.flags.core) && r.flags.core.MeasuredTemplate === true
+const isMarkedTemplate = (r: Row): boolean => isRow(r.flags) && isRow(r.flags[MAP_FLAG]) && (r.flags[MAP_FLAG] as Row).template === true
+const templateKindOfShape = (s: unknown): TemplateShape['type'] | null => {
+  const t = isRow(s) ? s.type : null
+  return t === 'circle' || t === 'cone' || t === 'rectangle' || t === 'line' ? t : null
+}
+/** 照官方 BaseRegion._migrateMeasuredTemplateData（foundry.mjs:25209）把旧版 scene.templates[] 换成 regions[]；不搬 ownership 和作者名。 */
+function migrateLegacyTemplate(t: Row, gridInfo: { size: number; distance: number }, note: Note): Row {
+  const kind = t.t === 'cone' || t.t === 'rect' || t.t === 'ray' ? t.t : 'circle'
+  const x = Math.round(num(t.x) ?? 0), y = Math.round(num(t.y) ?? 0)
+  const elevation = num(t.elevation) ?? 0
+  const distance = Math.abs(num(t.distance) ?? 0)
+  const direction = (((num(t.direction) ?? 0) % 360) + 360) % 360
+  const angle = Math.max(0, Math.min(360, t.angle === null ? 90 : num(t.angle) ?? 0))
+  const width = Math.abs(num(t.width) ?? 0)
+  const fillColor = typeof t.fillColor === 'string' && t.fillColor ? t.fillColor : '#ff0000'
+  const pxPerDist = gridInfo.distance > 0 ? gridInfo.size / gridInfo.distance : 20
+  let shape: Record<string, unknown>
+  if (kind === 'circle') {
+    shape = { type: 'circle', x, y, radius: distance * pxPerDist, gridBased: false }
+  } else if (kind === 'cone') {
+    shape = { type: 'cone', x, y, radius: distance * pxPerDist, angle, rotation: direction, curvature: 'round', gridBased: false }
+  } else if (kind === 'rect') {
+    const rad = (direction * Math.PI) / 180
+    let w = Math.abs(Math.cos(rad) * distance * pxPerDist)
+    let h = Math.abs(Math.sin(rad) * distance * pxPerDist)
+    const rotation = Math.floor(direction / 90) * 90
+    if (rotation === 90 || rotation === 270) [w, h] = [h, w]
+    shape = { type: 'rectangle', x, y, width: w, height: h, anchorX: 0, anchorY: 0, rotation, gridBased: false }
+  } else {
+    shape = { type: 'line', x, y, length: distance * pxPerDist, width: width * pxPerDist, rotation: direction, gridBased: false }
+  }
+  const shapeType = shape.type as TemplateShape['type']
+  const origFlags = isRow(t.flags) ? structuredClone(t.flags) : {}
+  const origCore = isRow(origFlags.core) ? origFlags.core : {}
+  const origMine = isRow(origFlags[MAP_FLAG]) ? origFlags[MAP_FLAG] as Row : {}
+  const id = typeof t._id === 'string' && t._id ? t._id : ''
+  note([], `templates.${id || kind}`, t, '旧版范围模板换成区域')
+  return {
+    _id: t._id ?? null,
+    name: templateName(shapeType),
+    color: fillColor,
+    shapes: [shape],
+    elevation: { bottom: elevation, top: null },
+    levels: [],
+    restriction: { enabled: false, type: 'move', priority: 0 },
+    attachment: { token: null },
+    behaviors: [],
+    visibility: t.hidden ? 3 : 2, // REGION_VISIBILITY.OBSERVER / ALWAYS
+    highlightMode: 'coverage',
+    displayMeasurements: true,
+    hidden: false,
+    locked: false,
+    flags: { ...origFlags, core: { ...origCore, MeasuredTemplate: true }, [MAP_FLAG]: { ...origMine, template: true } },
+  }
+}
+/** v14 导入的 region 若带 flags.core.MeasuredTemplate === true：补上本插件 template 标记，官方英文模板名换成中文。 */
+function markV14Template(r: Row, note: Note): Row {
+  if (!isCoreTemplate(r)) return r
+  const kind = Array.isArray(r.shapes) ? templateKindOfShape(r.shapes[0]) : null
+  const needFlag = !isMarkedTemplate(r)
+  const rawName = typeof r.name === 'string' ? r.name.trim() : ''
+  const needName = !!kind && (!rawName || ENGLISH_TEMPLATE_NAMES.test(rawName))
+  if (!needFlag && !needName) return r
+  const at = own('regions', r)
+  if (needName) note(at, `regions.${String(r._id)}.name`, r.name, '官方英文模板名换成中文')
+  const flags = isRow(r.flags) ? r.flags : {}, mine = isRow(flags[MAP_FLAG]) ? flags[MAP_FLAG] as Row : {}
+  return {
+    ...r,
+    ...(needName && kind ? { name: templateName(kind) } : {}),
+    ...(needFlag ? { flags: { ...flags, [MAP_FLAG]: { ...mine, template: true } } } : {}),
+  }
+}
+/** 把场景里旧版 templates[] 并进 regions[]（已有同 _id 的跳过，保证幂等）。 */
+function templates(s: Row, note: Note): Row {
+  const legacy = rows(s.templates)
+  if (!legacy.length) return s
+  const g = isRow(s.grid) ? s.grid : {}
+  const gridInfo = { size: num(g.size) ?? 100, distance: num(g.distance) || 5 }
+  const current = Array.isArray(s.regions) ? [...s.regions] : []
+  const have = new Set(current.filter(isRow).map((r) => String(r._id ?? '')))
+  let added = false
+  for (const t of legacy) {
+    const id = typeof t._id === 'string' ? t._id : ''
+    if (id && have.has(id)) continue
+    current.push(migrateLegacyTemplate(t, gridInfo, note))
+    if (id) have.add(id)
+    added = true
+  }
+  return added ? { ...s, regions: current } : s
+}
+
 /** 一张场景换成当前写法。交回换好的场景和要告诉用户的话；新写法原样交回（同一个对象）。 */
 export function toCurrentScene(raw: Row): { scene: Row; problems: string[] } {
   const losses: Loss[] = [], problems: string[] = []
@@ -183,6 +278,8 @@ export function toCurrentScene(raw: Row): { scene: Row; problems: string[] } {
   each('tokens', token)
   each('notes', pin)
   each('drawings', drawing)
+  each('regions', (r) => markV14Template(r, note))
+  out = templates(out, note)
   if (early) { each('tiles', (t) => tile(t, note)); out = levels(out, problems) }
   return { scene: losses.length ? attachKept(out, losses) : out, problems }
 }

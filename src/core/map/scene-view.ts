@@ -14,6 +14,7 @@ import { isFoundryIcon } from '../assets/builtin/foundry-icons'
 import { DOC_GEOMETRY } from './content/doc-geometry'
 import { applyLegacyDoc, type LegacyEditOf } from './content/legacy-objects'
 import { MAP_FLAG } from './data'
+import { OBJECT_KEYS } from './objects'
 import { areaPolygons, type Polygons } from './region-shapes'
 import { levelPicture, sceneRectOf, sceneTilesOf, type SceneTile } from './scene-frame'
 import { foregroundElevation } from './tile-edit'
@@ -139,6 +140,8 @@ export interface SceneViewResult {
   paint: ViewItem[]
   /** 附近和顶栏搜索。 */
   narrative: ViewItem[]
+  /** 这一层画出来的范围模板（不混进左栏普通区域、附近、搜索；只给画布和点中用）。 */
+  templates: ViewItem[]
   /** 这一层画光影要的原件事实；null = 这张图不叠光（没有暗度也没有亮着的灯）。 */
   lighting: SceneLightingFacts | null
 }
@@ -400,7 +403,7 @@ function collect(s: Row, limited: boolean, faces: Faces): SceneThings {
     // 一个区域算不出形状只算它自己的：照样列出、写明，别的不受影响
     let polygons: Polygons = [], broken = ''
     try { polygons = areaPolygons(Array.isArray(r.shapes) ? r.shapes : [], size, (x, y) => [X(x), Y(y)]) } catch (e) { broken = '（形状算不出）'; console.warn('[trpg-assistant] 区域形状算不出', r._id, e) }
-    return { doc: r, category: 'region', name: (str(r.name) || (template ? '测量模板' : numbered('区域'))) + broken, shape: { type: 'area', polygons }, ...(str(r.name).trim() ? { named: true, label: str(r.name).trim() } : {}), ...(str(r.color) ? { color: str(r.color) } : {}), ...(template ? { template: true } : {}) }
+    return { doc: r, category: 'region', name: (str(r.name) || (template ? '测量模板' : numbered('区域'))) + broken, shape: { type: 'area', polygons }, ...(str(r.name).trim() ? { named: true, label: str(r.name).trim() } : {}), ...(str(r.color) ? { color: str(r.color) } : {}), ...(r.locked === true ? { locked: true } : {}), ...(template ? { template: true } : {}) }
   })
   for (const n of docs('notes')) {
     const secret = concealed(n), face = faces.pin?.(n)
@@ -432,8 +435,14 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
     items.push({ ...rest, category, mark, ...(scope ? { scope } : {}), checked: t.unplaced ? ask.marks.has(`+${mark}`) : isChecked(ask.marks, category, mark, scope) })
   }
   const named = new Set<string>()
+  const templates: ViewItem[] = []
   for (const t of sceneThings(s, { limited: ask.limited }, ask.faces).list) {
-    if (t.template || (t.levels.length && !t.levels.includes(at) && !t.unplaced) || (t.versions && version && !t.versions.includes(version))) continue
+    if ((t.levels.length && !t.levels.includes(at) && !t.unplaced) || (t.versions && version && !t.versions.includes(version))) continue
+    if (t.template) {
+      const { versions: _v, template: _t, tile: _tile, named: _n, doc: _d, ...rest } = t
+      templates.push({ ...rest, category: 'region', mark: t.key, checked: !ask.marks.has(OBJECT_KEYS.templates) && !ask.marks.has(t.key) })
+      continue
+    }
     if (t.named) named.add(t.key)
     // 本层前景图和到了本层顶的图块归「头顶」，不在「图块」里重复
     place(t, t.tile && (t.tile.foreground || t.tile.elevation >= top) ? 'head' : t.category)
@@ -452,7 +461,7 @@ export function sceneView(scene: unknown, ask: ViewAsk): SceneViewResult {
   }
   // 附近和搜索只收有叙事意义的：图钉、有名区域、棋子，和用户挂了笔记的东西
   const narrative = items.filter((i) => i.category === 'pin' || i.category === 'token' || named.has(i.key) || !!ask.held?.has(i.key))
-  return { items, paint: items.filter((i) => (i.shape.type === 'segment' ? i.line || i.badge || (!!i.art?.door && !i.unplaced) : i.checked)), narrative, lighting: lightingOf(s, level, version, ask.limited, ask.faces) }
+  return { items, paint: items.filter((i) => (i.shape.type === 'segment' ? i.line || i.badge || (!!i.art?.door && !i.unplaced) : i.checked)), narrative, templates, lighting: lightingOf(s, level, version, ask.limited, ask.faces) }
 }
 
 /** 画布上这一点点到了哪几件（只在画出来的里面找），上面的在前。tolerance = 画布像素。 */

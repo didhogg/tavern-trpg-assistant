@@ -39,3 +39,57 @@ function shiftBand(w: Doc, lo: number, hi: number): Doc {
   const flags = w.flags as Doc, own = flags['wall-height'] as Doc
   return { ...w, flags: { ...flags, 'wall-height': { ...own, ...(Number.isFinite(lo) ? { bottom: lo } : {}), ...(Number.isFinite(hi) ? { top: hi } : {}) } } }
 }
+
+// ───────── 多层底图垫底（level.visibility.levels）─────────
+const levelHeight = (levels: readonly Doc[], l: Doc): number => {
+  const e = isObj(l.elevation) ? l.elevation : {}
+  return read(e.bottom) ?? levels.indexOf(l)
+}
+/** 哪些楼层比当前层矮（可以勾为「同时显示下层底图」）。 */
+export function lowerLevelsOf(scene: unknown, levelId: string): Doc[] {
+  const list = rows((scene as Doc | null)?.levels), cur = list.find((l) => l._id === levelId)
+  if (!cur) return []
+  const h = levelHeight(list, cur)
+  return list.filter((l) => {
+    if (l === cur) return false
+    const lh = levelHeight(list, l)
+    return lh < h || (lh === h && list.indexOf(l) < list.indexOf(cur))
+  }).sort((a, b) => levelHeight(list, b) - levelHeight(list, a))
+}
+/** 当前层已经勾选的下层底图编号。 */
+export function levelBelowOf(scene: unknown, levelId: string): string[] {
+  const list = rows((scene as Doc | null)?.levels), cur = list.find((l) => l._id === levelId)
+  if (!cur) return []
+  const lower = new Set(lowerLevelsOf(scene, levelId).map((l) => String(l._id ?? '')))
+  const vis = isObj(cur.visibility) && Array.isArray(cur.visibility.levels) ? cur.visibility.levels : []
+  return vis.filter((id): id is string => typeof id === 'string' && lower.has(id))
+}
+/** 改写这一层 visibility.levels 里的下层底图列表；原件里指向更高楼层的和 visibility 其他字段原样保留。 */
+export function withLevelBelow(scene: Doc, levelId: string, belowIds: readonly string[]): Doc {
+  const list = rows(scene.levels), cur = list.find((l) => l._id === levelId)
+  if (!cur) return scene
+  const lower = new Set(lowerLevelsOf(scene, levelId).map((l) => String(l._id ?? '')))
+  const vis = isObj(cur.visibility) ? cur.visibility : {}
+  const prev = Array.isArray(vis.levels) ? vis.levels.filter((id): id is string => typeof id === 'string') : []
+  const keptHigher = prev.filter((id) => !lower.has(id) && id !== levelId)
+  const nextBelow = [...new Set(belowIds.filter((id) => lower.has(id)))]
+  const merged = [...nextBelow, ...keptHigher]
+  return {
+    ...scene,
+    levels: list.map((l) => (l._id === levelId ? { ...l, visibility: { ...vis, levels: merged } } : l)),
+  }
+}
+/** 同一张图里有哪几对楼层的底高~顶高区间真正重叠（用于柔和提醒，不阻断保存）。 */
+export function overlappingLevels(scene: unknown): Array<[string, string]> {
+  const list = rows((scene as Doc | null)?.levels), out: Array<[string, string]> = []
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i]!, ea = isObj(a.elevation) ? a.elevation : {}, ab = read(ea.bottom), at = read(ea.top)
+    if (ab === null || at === null || at <= ab) continue
+    for (let j = i + 1; j < list.length; j++) {
+      const b = list[j]!, eb = isObj(b.elevation) ? b.elevation : {}, bb = read(eb.bottom), bt = read(eb.top)
+      if (bb === null || bt === null || bt <= bb) continue
+      if (Math.min(at, bt) > Math.max(ab, bb)) out.push([String(a._id ?? ''), String(b._id ?? '')])
+    }
+  }
+  return out
+}

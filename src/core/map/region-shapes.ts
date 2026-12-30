@@ -98,12 +98,30 @@ function solve(shapes: readonly unknown[], cell: number): Polygons {
     for (; i < list.length && (list[i]!.hole === true) === hole; i++) for (const path of shapePaths(list[i]!, cell)) batch.push(path)
     if (batch.length) result = combine(hole ? ClipperLib.ClipType.ctDifference : ClipperLib.ClipType.ctUnion, result, batch)
   }
-  if (!result.length) return []
+  return polygonsOf(result)
+}
+
+/** 一批路径整理成「外圈带洞」的多边形（非零填充并一次）。 */
+function polygonsOf(paths: Path[]): Polygons {
+  if (!paths.length) return []
   const clipper = new ClipperLib.Clipper(), tree = new ClipperLib.PolyTree()
-  clipper.AddPaths(result, ClipperLib.PolyType.ptSubject, true)
+  clipper.AddPaths(paths, ClipperLib.PolyType.ptSubject, true)
   clipper.Execute(ClipperLib.ClipType.ctUnion, tree, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero)
   const ring = (path: Path): Ring => closed(path.map(({ X, Y }): [number, number] => [X / SCALE, Y / SCALE]))
   return (ClipperLib.JS.PolyTreeToExPolygons(tree) as Array<{ outer: Path; holes: Path[] }>).map((x) => [ring(x.outer), ...x.holes.map(ring)])
+}
+
+/** 一组多边形和一圈外框求交（同一份 Clipper）。clip 不用首尾相同；交不出东西 = 空。 */
+export function intersectPolygons(subject: Polygons, clip: ReadonlyArray<readonly [number, number]>): Polygons {
+  const paths = subject.flatMap((p) => p.map((ring, i) => pathOf(closed(ring as Ring), i === 0)))
+  if (!paths.length || clip.length < 3) return []
+  return polygonsOf(combine(ClipperLib.ClipType.ctIntersection, paths, [pathOf(closed(clip.map(([x, y]): [number, number] => [x, y])), true)]))
+}
+
+/** 多边形的面积（洞减掉；单位 = 坐标的平方）。 */
+export function polygonsArea(polygons: Polygons): number {
+  const area = (ring: Ring): number => Math.abs(ring.reduce((s, [x, y], i) => { const [nx, ny] = ring[(i + 1) % ring.length]!; return s + x * ny - nx * y }, 0)) / 2
+  return polygons.reduce((sum, [outer, ...holes]) => sum + (outer ? area(outer) : 0) - holes.reduce((h, r) => h + area(r), 0), 0)
 }
 
 // 左栏勾一下就整层重算：同一份形状只合并一次

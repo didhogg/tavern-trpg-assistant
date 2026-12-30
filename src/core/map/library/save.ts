@@ -2,7 +2,7 @@
 //   一张战役地图存到书架只有三种：更新（书架那张追加一份，界面只显示最新）、另存为新地图、跳过。
 //   查重只列候选，绝不静默更新：候选 = 同来源（作者地图身份相同）优先，其次目标集里同名；认不出来源就只看同名，不拿名字冒充同源。
 //   默认不带队伍位置和运行记录（它们不在一张图的条目里，本来就不会进来）；「绘制与要素」「地图笔记」由调用方先用 trimDocs 勾掉。
-import { withoutExplored } from '../explored'
+import { withoutPlayState } from '../explored'
 import { renumberInstances } from '../content/ownership'
 import { isObject } from '../../saves/state'
 import { MAP_FLAG } from '../data'
@@ -78,7 +78,7 @@ export function buildSave(items: readonly SaveItem[], rows: readonly SaveRow[], 
     const map = baseOf.get(r.scene)!
     const made = instantiateDocs(clonePlain({ ...it.docs, sources: renumbered[n]! }) as BaseDocs, newId, { sceneId: map, preset: presets[n] })
     const copy = rekeyRefs(made, [...pairs, ...notePairs(it.docs, made)])
-    const docs = { ...copy, scene: withoutExplored(rekeySceneIds(copy.scene, baseOf)) }
+    const docs = { ...copy, scene: withoutPlayState(rekeySceneIds(copy.scene, baseOf)) }
     const { parent: _old, ...pf } = flagsOf(docs.scene)
     const flags = isObject(docs.scene.flags) ? docs.scene.flags : {}
     if (r.decision.kind === 'update') {

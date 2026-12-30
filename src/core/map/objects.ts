@@ -46,17 +46,21 @@ export type TemplateShape =
   | { type: 'cone'; x: number; y: number; radius: number; angle: number; rotation: number; curvature?: string }
   | { type: 'rectangle'; x: number; y: number; width: number; height: number; rotation: number }
   | { type: 'line'; x: number; y: number; length: number; width: number; rotation: number }
-export interface TemplateItem { id: string; name: string; color: string | null; shape: TemplateShape }
-/** 模板形状登记（画图工作台 [◯ 圆形] [△ 锥形] [▢ 方形] [━ 射线]）。 */
+export interface TemplateItem { id: string; name: string; color: string | null; shape: TemplateShape; /** 写明在哪几层；空 = 每层都有。 */ levels: string[]; locked: boolean; /** 受墙阻挡（没写 = 阻挡）。 */ clipWalls: boolean }
+/** 模板形状登记（测距工具的 [圆形] [锥形] [方形] [线形]）。 */
 export const TEMPLATE_KINDS: readonly { type: TemplateShape['type']; label: string; icon: string }[] = [
   { type: 'circle', label: '圆形', icon: 'circle' },
   { type: 'cone', label: '锥形', icon: 'triangle' },
   { type: 'rectangle', label: '方形', icon: 'square' },
-  { type: 'line', label: '射线', icon: 'minus' },
+  { type: 'line', label: '线形', icon: 'minus' },
 ]
 /** 官方核心默认锥角（CONFIG.MeasuredTemplate.defaults.angle）。 */
 export const CONE_ANGLE = 53.13
 
+/** 这个官方区域是不是范围模板（带本插件的模板标记）。 */
+export const isTemplateRegion = (r: unknown): boolean => isObject(r) && isTemplate(r)
+/** 模板的默认名：圆形模板、锥形模板、方形模板、线形模板（导入的官方英文名也换成这个）。 */
+export const templateName = (type: TemplateShape['type']): string => `${TEMPLATE_KINDS.find((k) => k.type === type)!.label}模板`
 const isTemplate = (r: Record<string, unknown>): boolean => isObject(r.flags) && isObject(r.flags[MAP_FLAG]) && (r.flags[MAP_FLAG] as Record<string, unknown>).template === true
 function readShape(s: unknown): TemplateShape | null {
   if (!isObject(s)) return null
@@ -75,13 +79,14 @@ export function templatesOf(scene: unknown): TemplateItem[] {
   for (const r of scene.regions) {
     if (!isObject(r) || typeof r._id !== 'string' || !isTemplate(r) || !Array.isArray(r.shapes)) continue
     const shape = readShape(r.shapes[0])
-    if (shape) out.push({ id: r._id, name: typeof r.name === 'string' ? r.name : '', color: typeof r.color === 'string' ? r.color : null, shape })
+    const mine = r.flags && isObject(r.flags) && isObject(r.flags[MAP_FLAG]) ? r.flags[MAP_FLAG] as Record<string, unknown> : {}
+    if (shape) out.push({ id: r._id, name: typeof r.name === 'string' ? r.name : '', color: typeof r.color === 'string' ? r.color : null, shape, levels: Array.isArray(r.levels) ? r.levels.filter((l): l is string => typeof l === 'string') : [], locked: r.locked === true, clipWalls: mine.clipWalls !== false })
   }
   return out
 }
 /** 一条新模板（官方 Region 形状；其余字段交官方补默认）。 */
-export const templateRegion = (id: string, name: string, shape: TemplateShape): Record<string, unknown> =>
-  ({ _id: id, name, shapes: [{ ...shape, ...(shape.type === 'cone' ? { curvature: shape.curvature ?? 'round' } : {}) }], behaviors: [], flags: { [MAP_FLAG]: { template: true } } })
+export const templateRegion = (id: string, name: string, shape: TemplateShape, extra: { color?: string; levels?: string[]; locked?: boolean; clipWalls?: boolean } = {}): Record<string, unknown> =>
+  ({ _id: id, name, ...(extra.color ? { color: extra.color } : {}), ...(extra.levels?.length ? { levels: extra.levels } : {}), ...(extra.locked ? { locked: true } : {}), shapes: [{ ...shape, ...(shape.type === 'cone' ? { curvature: shape.curvature ?? 'round' } : {}) }], behaviors: [], flags: { [MAP_FLAG]: { template: true, ...(extra.clipWalls === false ? { clipWalls: false } : {}) } } })
 /** 按画法给形状：起点 + 拖到的点（定方向），大小 = 像素。 */
 export function templateShape(type: TemplateShape['type'], from: { x: number; y: number }, to: { x: number; y: number }, sizePx: number, widthPx: number): TemplateShape {
   const rotation = Math.round((Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI * 100) / 100
