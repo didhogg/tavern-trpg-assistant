@@ -12,9 +12,7 @@ import { openNewOwn, openPick } from './edit-open'
 import { openSpellSlots } from './spell-slots-open'
 import { named } from './view'
 import SpellSlotPips from './SpellSlotPips.vue'
-import NumIn from './table/NumIn.vue'
 import { useSpellSetup } from './use-spell-setup'
-import { spellLimitEdits } from './spell-slot-actions'
 import { spellRemaining } from './spell-pick-filter'
 import type { SpellSetupSlot } from '../../stores/person-reads'
 import type { SpellLimit } from '../../rules/kernel/frame/spell-limits'
@@ -42,25 +40,20 @@ const casting = computed(() => ((person.sheet?.view?.parts?.spells?.spellcasting
   const max = Number(c.preparation?.max ?? 0); const value = Number(c.preparation?.value ?? 0)
   const cls = spellSetup.value?.classes[i] ?? null
   const limits: LimitView[] = []
-  if (cls?.cantrips) limits.push({ ...cls.cantrips, key: 'cantrips', label: '戏法', itemId: cls.itemId })
-  if (cls?.known) limits.push({ ...cls.known, key: 'known', label: '已学法术', itemId: cls.itemId })
+  if (cls?.cantrips && cls.cantrips.max > 0) limits.push({ ...cls.cantrips, key: 'cantrips', label: '戏法', itemId: cls.itemId })
+  if (cls?.known && cls.known.max > 0) limits.push({ ...cls.known, key: 'known', label: '已学法术', itemId: cls.itemId })
   return {
     label: String(c.label ?? ''), ability: String(c.ability?.ability ?? ''), abilityName: named(person.glossary, 'abilities', c.ability?.ability ?? ''), mod: Number(c.ability?.mod ?? 0),
     attack: Number(c.attack ?? 0), save: c.save, primary: !!c.primary, prepared: max ? `${value} / ${max}` : '', over: max > 0 ? Math.max(0, value - max) : 0,
     owner: preparationOwner(c.preparation?.formula, i), limits,
   }
 }))
+const actorCantrips = computed<LimitView | null>(() => {
+  const lim = spellSetup.value?.actorCantrips ?? null
+  return lim && lim.max > 0 ? { ...lim, key: 'cantrips', label: '戏法', itemId: '' } : null
+})
 const setupSlots = computed(() => new Map((spellSetup.value?.slots ?? []).map((s) => [s.key, s])))
 const setupSlotOf = (key: string | null | undefined): Displayed<SpellSetupSlot> | null => (key ? setupSlots.value.get(key) ?? null : null)
-async function setLimit(c: { label: string }, l: LimitView, next: number): Promise<void> {
-  if (ro.value) return
-  const edits = spellLimitEdits(l.itemId, l.key, l.manual, l.default, next)
-  if (edits?.length) await person.edit(`改${c.label}${l.label}上限为 ${next}`, edits)
-}
-async function resetLimit(c: { label: string }, l: LimitView): Promise<void> {
-  if (ro.value || l.manual === null) return
-  await person.edit(`${c.label}${l.label}用回默认`, [{ kind: 'item', itemId: l.itemId, path: `flags.tavern-trpg.spellLimits.${l.key}`, value: null }])
-}
 /** 施法卡标题官方法是「职业 施法」；加法术窗口标题 / 归属只写职业名。 */
 const casterName = (label: string): string => label.replace(/\s*施法$/, '')
 /** 戏法 / 已学没学满：点左边数字去加这个职业的法术（学满或超了、只读时只是普通数字）。 */
@@ -93,7 +86,6 @@ const concentrationText = computed(() => {
 
 const slots = computed(() => new Map(((person.sheet?.shellRows?.slots ?? []) as Displayed<SpellSlot>[]).map(slot => [slot.key, slot])))
 const groupGear = (g: DocGroup): boolean => !!g.usesSlots && !!g.slot && slots.value.has(g.slot)
-const showFallbackGear = computed(() => !t.groups.value.some(groupGear))
 /** 这一组是几环（官方分区自己说的 dataset.level；「额外法术」这类不是按环的组没有＋）。 */
 const spellLevel = (g: DocGroup): number | null => (g.dataset?.method === 'item' || typeof g.dataset?.level !== 'number' ? null : g.dataset.level)
 /** 组头最右上角的「＋」：从库添加（只看这一环）/ 新建法术（法术是复杂条目，走库里同一套新建条目流程，存好回选择页；驾驶员 12-07 / 12-08）。 */
@@ -121,12 +113,12 @@ function onUseRow(row: DocRow, activityId?: string): void {
 <template>
   <div class="ps-spells" data-testid="ps-spells">
     <div v-if="casting.length" class="ps-casting">
-      <div v-for="(c, index) in casting" :key="c.label" class="ps-card ps-casting-card" :data-compact="!isOpen(c) || undefined" data-testid="ps-casting">
+      <div v-for="c in casting" :key="c.label" class="ps-card ps-casting-card" :data-compact="!isOpen(c) || undefined" data-testid="ps-casting">
         <div class="ps-casting-head">
           <button v-if="multi" class="ps-casting-toggle" type="button" :aria-expanded="isOpen(c)" :aria-label="`${isOpen(c) ? '收起' : '展开'}${c.label}`" data-testid="ps-casting-toggle" @click="toggleCard(c)"><Icon :name="isOpen(c) ? 'caret-down' : 'caret-right'" :size="13" />{{ c.label }}</button>
           <b v-else class="ps-casting-title">{{ c.label }}</b>
-          <button v-if="index === 0" class="trpg-icon-btn ps-casting-gear" type="button" aria-label="法术位" title="法术位" :disabled="ro" data-testid="ps-spell-slots-card" @click="openSpellSlots()"><Icon name="gear" :size="14" /></button>
         </div>
+        <button class="trpg-icon-btn ps-casting-gear" type="button" aria-label="施法设置" title="施法与法术位设置" :disabled="ro" data-testid="ps-spell-slots-card" @click="openSpellSlots()"><Icon name="gear" :size="14" /></button>
         <span v-if="!isOpen(c)" class="ps-casting-sum" data-testid="ps-casting-sum">{{ c.abilityName }} {{ signed(c.mod) }} · 攻击 {{ signed(c.attack) }} · DC {{ c.save }}<template v-if="c.prepared"> · 已准备 {{ c.prepared }}</template></span>
         <template v-else>
           <span><small>施法属性</small><i class="ps-casting-ab">{{ c.abilityName }} <em class="ps-casting-mod" data-testid="ps-casting-mod">{{ signed(c.mod) }}</em></i>
@@ -137,22 +129,37 @@ function onUseRow(row: DocRow, activityId?: string): void {
           <span><small>豁免 DC</small>{{ c.save }}</span>
           <button v-if="c.prepared" class="ps-casting-prep" type="button" :disabled="ro || !c.owner" :data-over="c.over || undefined" title="点开：准备法术、改每天最多能准备几个" data-testid="ps-casting-prepared" @click="editPrepared(c)"><small>已准备</small>{{ c.prepared }}<em v-if="c.over">超出 {{ c.over }}</em></button>
           <div v-if="c.limits.length" class="ps-casting-limits" data-testid="ps-casting-limits">
-            <div v-for="l in c.limits" :key="l.key" class="ps-casting-limit" :data-over="l.over || undefined" :data-kind="l.key" :data-testid="`ps-limit-${l.key}`">
+            <div v-for="l in c.limits" :key="l.key" class="ps-casting-limit" :data-over="l.over || undefined" :data-kind="l.key" :data-testid="`ps-limit-${l.key}`" role="group" :aria-label="`${l.label}：${l.count} / ${l.max}，点开设置`" title="点这一行打开施法与法术位设置" @click="openSpellSlots()">
               <small>{{ l.label }}</small>
               <span class="ps-limit-num">
-                <button v-if="!ro && l.count < l.max" class="ps-limit-count ps-limit-add" type="button" data-testid="ps-limit-count" :aria-label="`还能学 ${spellRemaining(l.count, l.max)} 个，去加法术`" :title="`还能学 ${spellRemaining(l.count, l.max)} 个，去加法术`" @click="addLimitSpell(c, l)">{{ l.count }}</button><b v-else data-testid="ps-limit-count" title="现在有几个，加减法术自己变">{{ l.count }}</b><span aria-hidden="true"> / </span>
-                <span class="ps-limit-max" :style="{ '--chars': String(l.max).length }" title="上限，点了能改"><NumIn :value="l.max" strict resettable :label="`${c.label}${l.label}上限`" :disabled="ro" @set="(v: number) => setLimit(c, l, v)" @reset="resetLimit(c, l)" /></span>
+                <button v-if="!ro && l.count < l.max" class="ps-limit-count ps-limit-add" type="button" data-testid="ps-limit-count" :aria-label="`还能学 ${spellRemaining(l.count, l.max)} 个，去加法术`" :title="`还能学 ${spellRemaining(l.count, l.max)} 个，去加法术`" @click.stop="addLimitSpell(c, l)">{{ l.count }}</button><b v-else data-testid="ps-limit-count" title="现在有几个，加减法术自己变">{{ l.count }}</b><span aria-hidden="true"> / </span>
+                <b class="ps-limit-max" data-testid="ps-limit-max">{{ l.max }}</b>
               </span>
               <em v-if="l.over" class="ps-limit-over" data-testid="ps-limit-over">超 {{ l.over }} 个</em>
-              <button v-if="l.manual !== null" class="ps-limit-default" type="button" :disabled="ro" :aria-label="`${c.label}${l.label}用回默认`" :data-testid="`ps-limit-reset-${l.key}`" @click="resetLimit(c, l)">默认 {{ l.default ?? '—' }}<Icon name="arrow-counter-clockwise" :size="12" /></button>
             </div>
           </div>
         </template>
       </div>
     </div>
+    <div v-if="!casting.length && actorCantrips" class="ps-casting" data-testid="ps-actor-cantrips">
+      <div class="ps-card ps-casting-card">
+        <div class="ps-casting-head"><b class="ps-casting-title">戏法</b></div>
+        <button class="trpg-icon-btn ps-casting-gear" type="button" aria-label="施法设置" title="施法与法术位设置" :disabled="ro" data-testid="ps-spell-slots-card" @click="openSpellSlots()"><Icon name="gear" :size="14" /></button>
+        <div class="ps-casting-limits">
+          <div class="ps-casting-limit" :data-over="actorCantrips.over || undefined" :data-kind="actorCantrips.key" :data-testid="`ps-limit-${actorCantrips.key}`" role="group" :aria-label="`戏法：${actorCantrips.count} / ${actorCantrips.max}，点开设置`" title="点这一行打开施法与法术位设置" @click="openSpellSlots()">
+            <small>戏法</small>
+            <span class="ps-limit-num">
+              <button v-if="!ro && actorCantrips.count < actorCantrips.max" class="ps-limit-count ps-limit-add" type="button" data-testid="ps-limit-count" :aria-label="`还能学 ${spellRemaining(actorCantrips.count, actorCantrips.max)} 个，去加法术`" :title="`还能学 ${spellRemaining(actorCantrips.count, actorCantrips.max)} 个，去加法术`" @click.stop="openPick('spells')">{{ actorCantrips.count }}</button><b v-else data-testid="ps-limit-count">{{ actorCantrips.count }}</b><span aria-hidden="true"> / </span>
+              <b class="ps-limit-max" data-testid="ps-limit-max">{{ actorCantrips.max }}</b>
+            </span>
+            <em v-if="actorCantrips.over" class="ps-limit-over" data-testid="ps-limit-over">超 {{ actorCantrips.over }} 个</em>
+          </div>
+        </div>
+      </div>
+    </div>
     <TableBar v-model:query="t.query.value" v-model:sort="t.sort.value" v-model:grouping="t.grouping.value" v-model:expand="t.expand.value" v-model:filters="t.filters.value" :controls="t.controls.value" placeholder="搜法术" testid="ps-spells">
       <button class="trpg-btn trpg-btn--primary trpg-btn--small" type="button" :disabled="ro" data-testid="ps-spells-add" @click="openPick('spells')"><Icon name="plus" :size="14" />从库里加法术</button>
-      <button v-if="!casting.length && showFallbackGear" class="trpg-icon-btn" type="button" aria-label="法术位" title="法术位" :disabled="ro" data-testid="ps-spell-slots-toolbar" @click="openSpellSlots()"><Icon name="gear" :size="14" /></button>
+      <button v-if="!casting.length" class="trpg-icon-btn" type="button" aria-label="施法设置" title="施法与法术位设置" :disabled="ro" data-testid="ps-spell-slots-toolbar" @click="openSpellSlots()"><Icon name="gear" :size="14" /></button>
     </TableBar>
     <div v-if="noSpells && !t.query.value && !t.filters.value.length" class="ps-empty" data-testid="ps-spells-empty">
       <b>还没有法术</b>
