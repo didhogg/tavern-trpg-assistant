@@ -145,6 +145,15 @@ export const useMapSightStore = defineStore('map-sight', () => {
     view.value = can ? see(viewers.value) : null
     partyView.value = !can ? null : viewers.value === everyone.value ? view.value : see(everyone.value)
   }, { immediate: true, flush: 'sync' })
+  /** 假如这一个站在那儿看到什么（沿走过的路记探索用）：他身上的灯一起挪过去；别人不算。 */
+  const walkCache = new ViewCache()
+  function viewFrom(who: string, at: { x: number; y: number }): View | null {
+    const v = on.value ? everyone.value.find((x) => x.id === who) : undefined, f = facts.value
+    if (!v || !f || !reach.value) return null
+    const lamp = who.startsWith('party:') ? who : `token:${who}`
+    const moved = f.lights.some((l) => l.id === lamp) ? { ...f, lights: f.lights.map((l) => (l.id === lamp ? { ...l, x: at.x, y: at.y } : l)) } : f
+    return computeView({ facts: moved, viewers: [{ ...v, x: at.x, y: at.y }], definitions: definitions.value, reach: reach.value }, walkCache)
+  }
   const bounds = computed(() => (facts.value ? { width: facts.value.width, height: facts.value.height } : null))
   /** 别的图多大（撤销、搜索用）。 */
   const boundsOf = (sceneId: string): { width: number; height: number } | null => {
@@ -177,5 +186,5 @@ export const useMapSightStore = defineStore('map-sight', () => {
   watch(() => map.pickedThing, (key) => { if (focus.value && key !== `tokens:${focus.value}`) focus.value = null })
 
   const ignoreLight = computed(() => !!reach.value?.ignoreLight)
-  return { walkers, partyView, bounds, boundsOf, on, view, focus, ignoreLight, explore, definitions, sensesOfToken, gives, isParty, units, reset }
+  return { viewFrom, cell: computed(() => facts.value?.cell ?? 100), walkers, partyView, bounds, boundsOf, on, view, focus, ignoreLight, explore, definitions, sensesOfToken, gives, isParty, units, reset }
 })

@@ -142,3 +142,25 @@ describe('带得走、清得掉', () => {
     expect((await t.b.blobs()).sort()).toEqual([used, mine].sort())
   })
 })
+
+describe('怎么走的', () => {
+  async function corridor() {
+    const t = await table()
+    t.b.load({ scenes: [{ _id: A, name: '长廊', width: 3000, height: 400, padding: 0, grid: { type: 1, size: 100, distance: 5, units: 'ft' }, environment: { darknessLevel: 1 }, levels: [{ _id: 'defaultLevel0000', name: '地面', background: { src: 'a.png' } }], walls: [{ _id: 'wallaaaaaaaaaaaa', c: [0, 0, 3000, 0], sight: 20, light: 20, move: 20 }], tokens: [{ _id: 'friendaaaaaaaaaa', x: 100, y: 150, width: 1, height: 1, elevation: 0, disposition: 1, sight: { enabled: true }, light: { bright: 5, dim: 10 }, flags: {} }] }], layers: [], folders: [], journal: [], sources: [], positions: [], groups: [], noteLinks: [], relLinks: [] })
+    t.b.map.setSight('limited'); await t.settle()
+    const { useMapMovementStore } = await import('../../src/stores/map-movement')
+    return { t, movement: useMapMovementStore() }
+  }
+  it('带着火把战术移动：沿路都记下', async () => {
+    const { t, movement } = await corridor()
+    await movement.moveTokens([{ id: 'friendaaaaaaaaaa', points: [{ x: 2550, y: 200 }] }], { tactical: true, snap: false })
+    await vi.waitFor(() => expect(isExploredAt(t.explored.current!.memory, 1400, 200)).toBe(true))
+  })
+  it('传送只掀落点', async () => {
+    const { t, movement } = await corridor()
+    await movement.teleport([{ id: 'friendaaaaaaaaaa', at: { x: 2550, y: 200 } }])
+    await new Promise((r) => setTimeout(r, 80))
+    const m = t.explored.current!.memory
+    expect([isExploredAt(m, 2550, 200), isExploredAt(m, 1400, 200)]).toEqual([true, false])
+  })
+})

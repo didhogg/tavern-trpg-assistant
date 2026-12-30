@@ -4,12 +4,13 @@ import { defineStore } from 'pinia'
 import { computed, shallowRef, watch } from 'vue'
 import { useMapStore } from './map'
 import { useMapSightStore } from './map-sight'
+import { useMapMovementStore } from './map-movement'
 import { useCampaignStore } from './campaign'
 import { useAppStore } from './app'
 import { fileStoreOf } from '../core/files/file-store'
 import { assetHashOf } from '../core/files/asset-ref'
 import { MAP_FLAG } from '../core/map/data'
-import { applyDiff, diffOf, edit, editCells, memoryOf, remember, type Memory, type MemoryDiff } from '../core/map/explored'
+import { alongPath, applyDiff, diffOf, edit, editCells, memoryOf, remember, type Memory, type MemoryDiff } from '../core/map/explored'
 import { exploredShapes } from '../core/map/vendor/atlas-lighting/app/vision/exploredShapes'
 import type { ExploredEdit } from '../core/map/vendor/atlas-lighting/app/lighting/exploredEdits'
 import type { View } from '../core/map/sight-visibility'
@@ -111,6 +112,24 @@ export const useMapExploredStore = defineStore('map-explored', () => {
     const e = current.value, view = sight.partyView
     if (e?.loaded && view) record(e, view)
   }, { immediate: true })
+
+  // 战术移动沿走过的路都掀开（自由拖动、传送只掀落点，上面那个监听管）
+  const movement = useMapMovementStore()
+  watch(() => movement.lastMove, async (move) => {
+    const e = current.value
+    if (!move || move.intent !== 'move' || !e) return
+    await e.ready
+    for (const a of move.actors) {
+      const who = a.subject.kind === 'token' ? a.subject.tokenId : `party:${a.subject.who}`
+      const points = alongPath(a.path, sight.cell / 2)
+      for (let i = 0; i < points.length; i++) {
+        if (current.value !== e) return
+        const view = sight.viewFrom(who, points[i]!)
+        if (view) record(e, view)
+        if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0)) // 长路分几段算，不卡住画面
+      }
+    }
+  })
 
   // ───── 存 ─────
   function changed(e: Entry): void {
