@@ -1,4 +1,5 @@
 // 视野只算一份（6C-2 §2）：纯函数。五种看法加失明、隐形、矮墙、地形墙、明暗区、全局照明、距离默认、没观察者。
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { systemExplore } from '../../src/rules/system-modules'
 import { computeView, fogByDefault, reachOf, ViewCache, type Viewer } from '../../src/core/map/sight-visibility'
@@ -88,5 +89,22 @@ describe('感官从哪来', () => {
     const sheet = sheetSenses({ darkvision: 120, truesight: 0, passive: 12 }, defs)
     expect(sheet).toEqual([sense('darkvision', 120)])
     expect([sensesFor({ user: [], sheet }).from, sensesFor({ sheet }).from, sensesFor({ entry: parseSenseLines(['黑暗视觉 30 尺'], defs) }).from, sensesFor({}).from]).toEqual(['user', 'sheet', 'entry', 'none'])
+  })
+})
+
+// 快慢只记录不设线：DOTMM（单元 3 样本，只读）墙最多的一层，一枚棋子走一步重算视野花多久。样本不在就跳过。
+const DOTMM = '/Users/xxx/DND- reference（DO NO DELETE！）/地图数据/tychmaps-dotmm-VTT/assets/level03/vtt-data/scenes/SkullIsland.scene.json'
+describe.skipIf(!existsSync(DOTMM))('快慢记录', () => {
+  it('DOTMM 墙最多层走一步', () => {
+    const scene = JSON.parse(readFileSync(DOTMM, 'utf8')) as { width: number; height: number; grid: { size: number; distance: number }; walls: Array<{ _id: string; c: [number, number, number, number] }> }
+    const f = facts({ width: scene.width, height: scene.height, cell: scene.grid.size, unit: scene.grid.distance, walls: scene.walls.map((w) => ({ id: w._id, c: w.c, doc: w as never })) })
+    const cache = new ViewCache(), ms: number[] = []
+    for (let step = 0; step < 6; step++) {
+      const from = performance.now()
+      computeView({ facts: f, viewers: [who([sense('darkvision', 60)], { x: scene.width / 2 + step * scene.grid.size, y: scene.height / 2 })], definitions: defs, reach: { px: Infinity, ignoreLight: false } }, cache)
+      ms.push(Math.round(performance.now() - from))
+    }
+    console.log(`DOTMM 墙 ${scene.walls.length} 段，逐步视野毫秒：${ms.join(' / ')}`)
+    expect(ms.length).toBe(6)
   })
 })
