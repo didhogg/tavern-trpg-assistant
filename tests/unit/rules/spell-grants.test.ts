@@ -131,3 +131,85 @@ describe('§3 setOff：把取下法术现在的完整数据并进底本', () => 
     })
   })
 })
+
+// —— §4 过期取下记录的纯函数与保存出口清理 ——
+import { PreparedActors } from '../../../src/rules/kernel/prepared'
+import { compactActors } from '../../../src/rules/kernel/runtime-open'
+import { staleGrantOffs } from '../../../src/rules/kernel/frame/off'
+
+const wizardGrant = { cls: 'wizard', levels: [1, 2, 3], items: ['spellW', 'spellKept', 'feat'] }
+const otherOff: OffRow = { ref: 'race|PHB|elf', advancement: 'adv1', part: 'skills:prc' }
+const baseSpell = (id: string, sourceItem: string) => ({ _id: id, name: id, type: 'spell', system: { level: 1, sourceItem }, flags: {} })
+
+describe('§4 staleGrantOffs：职业变了后清掉过期的取下记录', () => {
+  const base = { items: [
+    baseSpell('spellW', 'class:wizard'), baseSpell('spellKept', 'class:wizard'),
+    baseSpell('oldOk', 'class:wizard'), baseSpell('oldOrphan', 'class:sorcerer'),
+  ] }
+  it('原来在 grants 里现在不在 / 没记录且 sourceItem 的职业已经不在 = 过期；其余保留', () => {
+    const oldGrants = [wizardGrant]
+    const newGrants = [{ ...wizardGrant, items: ['spellKept', 'feat'] }]
+    const off = [
+      grantOff('spellW', '移除的职业法术'), { ref: 'race|PHB|elf' }, grantOff('spellKept', '还在的职业法术'),
+      grantOff('oldOk', '没记等级但职业还在'), grantOff('oldOrphan', '没记等级且旧职业没了'),
+    ]
+    expect(staleGrantOffs(oldGrants, newGrants, ['wizard'], base, off)).toEqual([
+      grantOff('spellW', '移除的职业法术'), grantOff('oldOrphan', '没记等级且旧职业没了'),
+    ])
+  })
+  it('没有记录的老法术：职业标识还能对上就不清，职业不在才清', () => {
+    const off = [grantOff('oldOk', '没记等级'), { ref: 'race|PHB|elf' }]
+    expect(staleGrantOffs([], [], ['wizard'], base, off)).toEqual([])
+    expect(staleGrantOffs([], [], ['fighter'], base, off)).toEqual([grantOff('oldOk', '没记等级')])
+  })
+})
+
+describe('§4 保存出口：清理过期取下记录并重新准备再 compact', () => {
+  const fakeLib = {} as any
+  const makeO = (bases: PreparedActors, current: any) => ({ session: { call: async (fn: string) => fn === 'preparedActors' ? [{ source: current }] : {} }, bases, seeds: new Map(), cache: null, rule: 'dnd5e2014', cacheBase: '', brewFingerprint: undefined, cacheLang: 'cn' }) as any
+  it('还有别的取下项：从底本删掉过期法术、去掉旧 off，保留本次命令改动在 state 里', async () => {
+    const base: any = { _id: 'a1', name: '法师', system: { details: { level: 3 }, favorites: [] }, flags: { 'tavern-trpg': { grants: [wizardGrant] } }, items: [
+      { _id: 'cls', name: 'Wizard', type: 'class', system: { identifier: 'wizard', levels: 3 } },
+      baseSpell('spellW', 'class:wizard'), baseSpell('spellKept', 'class:wizard'),
+      { _id: 'feature', name: '特性', type: 'feat', system: {} },
+    ] }
+    // 旧视图（取下过 spellW 和别的项）
+    const view: any = { ...structuredClone(base), items: base.items.filter((i: any) => i._id !== 'spellW') }
+    // 本次降级后的现在：grant 少 spellW，特性也被退回
+    const current: any = structuredClone(base)
+    current.items[0] = { ...current.items[0], system: { ...current.items[0].system, levels: 1 } }
+    current.flags = { 'tavern-trpg': { grants: [{ ...wizardGrant, items: ['spellKept', 'feat'] }] } }
+    current.items = current.items.filter((i: any) => !['spellW', 'feature'].includes(i._id))
+    const bases = new PreparedActors()
+    bases.set('a1', base, view, {}, true, {}, [otherOff, grantOff('spellW', '移除的职业法术')])
+    const [out] = await compactActors(makeO(bases, current), fakeLib, {} as any, ['a1'])
+    expect(out.off).toEqual([otherOff])
+    expect((out.doc as any).items.some((i: any) => i._id === 'spellW')).toBe(false)
+    expect((out.state as any).itemRemoved).toEqual(['feature'])
+    expect((out.state as any).items).toHaveProperty('cls')
+    expect((out.state as any).items).not.toHaveProperty('spellW')
+    expect(bases.offOf('a1')).toEqual([otherOff])
+    expect((bases.base('a1') as any).items.some((i: any) => i._id === 'spellW')).toBe(false)
+  })
+  it('清理后 off 变空：按重新准备走无取下分支，doc=现在的人、state 为空，不叠旧 state', async () => {
+    const base: any = { _id: 'a1', name: '法师', system: { details: { level: 3 }, favorites: [] }, flags: { 'tavern-trpg': { grants: [wizardGrant] } }, items: [
+      { _id: 'cls', name: 'Wizard', type: 'class', system: { identifier: 'wizard', levels: 3 } },
+      baseSpell('spellW', 'class:wizard'), baseSpell('spellKept', 'class:wizard'),
+    ] }
+    const view: any = { ...structuredClone(base), items: base.items.filter((i: any) => i._id !== 'spellW') }
+    const current: any = structuredClone(base)
+    current.name = '降级后的法师'
+    current.items[0] = { ...current.items[0], system: { ...current.items[0].system, levels: 1 } }
+    current.flags = { 'tavern-trpg': { grants: [{ ...wizardGrant, items: ['spellKept'] }] } }
+    current.items = current.items.filter((i: any) => i._id !== 'spellW')
+    const bases = new PreparedActors()
+    bases.set('a1', base, view, {}, true, {}, [grantOff('spellW', '移除的职业法术')])
+    const [out] = await compactActors(makeO(bases, current), fakeLib, {} as any, ['a1'])
+    expect(out.off).toEqual([])
+    expect(out.doc).toMatchObject({ name: '降级后的法师' })
+    expect((out.doc as any).items.some((i: any) => i._id === 'spellW')).toBe(false)
+    expect(out.state).toMatchObject({ actor: {}, items: {}, itemAdded: [], itemRemoved: [], effects: {}, effectAdded: [], effectRemoved: [] })
+    expect(bases.hasOff('a1')).toBe(false)
+    expect(bases.offOf('a1')).toEqual([])
+  })
+})

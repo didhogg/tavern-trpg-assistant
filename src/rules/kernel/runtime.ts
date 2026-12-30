@@ -180,7 +180,7 @@ export class KernelRuntime {
     const row = (call.result as Array<{ id?: string; data?: Record<string, unknown>; view?: Record<string, unknown>; offChoices?: OffChoices }> | null)?.[0]
     if (call.status !== 'complete' || !row?.id || !row.data) return { status: 'error', error: call.error ?? `退回状态：${call.status}`, detail: call }
     // 有取下安排才记视图（没有取下时视图就是基准）：存档按它判断要不要保留完整基准（compact）
-    o.bases.set(row.id, base, actor.off?.length ? row.view : null, row.offChoices, o.bases.isStored(row.id) || !!actor.base)
+    o.bases.set(row.id, base, actor.off?.length ? row.view : null, row.offChoices, o.bases.isStored(row.id) || !!actor.base, undefined, actor.off ?? [])
     return { status: 'complete', id: row.id, data: row.data, base, view: row.view }
   }
 
@@ -328,7 +328,7 @@ export class KernelRuntime {
           const row = list[j]
           if (!row?.id || !row.data) { results[h.index] = { status: 'error', error: '批量重建没有交回人物数据' }; return }
           results[h.index] = { status: 'complete', id: row.id, data: row.data, base: row.base ?? h.base, view: row.view }
-          o.bases.set(row.id, row.base ?? h.base, actors[h.index].off?.length ? row.view : null, row.offChoices, !!actors[h.index].base)
+          o.bases.set(row.id, row.base ?? h.base, actors[h.index].off?.length ? row.view : null, row.offChoices, !!actors[h.index].base, undefined, actors[h.index].off ?? [])
         })
       }
     }
@@ -340,7 +340,7 @@ export class KernelRuntime {
       results[index] = result
       if (result.status === 'complete') {
         if (!result.id || !result.base) throw new Error(`重建 ${actor.name} 没有交回人物编号或重建基准`)
-        o.bases.set(result.id, result.base, actor.off?.length ? result.view : null, result.offChoices)
+        o.bases.set(result.id, result.base, actor.off?.length ? result.view : null, result.offChoices, false, undefined, actor.off ?? [])
         o.seeds.set(result.id, result.seed ?? actor.seed ?? actor.name)
         if (o.cache && version) {
           const key = await kernelBaseKey({ base: o.cacheBase, brewFingerprint: o.brewFingerprint, dataVersion: version, actor })

@@ -31,6 +31,40 @@ export function grantItemOf(o: OffRow): string | null {
   return id || null
 }
 
+/** 职业变了以后过期的取下记录（纯函数）：原来在 grants 里现在不在；或没有记录、sourceItem 写的职业已经不在。 */
+export function staleGrantOffs(
+  oldGrants: ReadonlyArray<{ items?: ReadonlyArray<unknown> }>,
+  newGrants: ReadonlyArray<{ items?: ReadonlyArray<unknown> }>,
+  existingClasses: Iterable<string>,
+  base: unknown,
+  off: OffRow[],
+): OffRow[] {
+  const ids = (rows: ReadonlyArray<{ items?: ReadonlyArray<unknown> }>): Set<string> => {
+    const out = new Set<string>()
+    for (const row of rows ?? []) for (const id of row?.items ?? []) if (typeof id === 'string' && id) out.add(id)
+    return out
+  }
+  const oldIds = ids(oldGrants), newIds = ids(newGrants)
+  const classes = new Set<string>(existingClasses)
+  const baseItems = Array.isArray((base as { items?: unknown } | null)?.items) ? ((base as { items: unknown[] }).items) : []
+  const baseById = new Map<string, any>()
+  for (const item of baseItems) {
+    const id = (item as any)?._id
+    if (typeof id === 'string') baseById.set(id, item)
+  }
+  return off.filter((o) => {
+    const id = grantItemOf(o)
+    if (!id) return false
+    if (newIds.has(id)) return false
+    if (oldIds.has(id)) return true
+    const item = baseById.get(id)
+    const raw = String(item?.system?.sourceItem ?? '')
+    if (!raw) return false
+    const cls = raw.includes(':') ? raw.slice(raw.indexOf(':') + 1) : raw
+    return !classes.has(raw) && !classes.has(cls)
+  })
+}
+
 export function sameGrantTarget(a: OffRow, b: OffRow): boolean {
   return a.ref === b.ref && a.advancement === b.advancement && a.part === b.part && a.effect === b.effect
     && a.change === b.change && (a.level === b.level || a.level === undefined || b.level === undefined)
