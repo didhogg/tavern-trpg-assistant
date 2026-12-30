@@ -59,6 +59,7 @@ import { cutDead, deadBetween, lossOf, settleGone, swapCut, type CutPatch, type 
 import { planVersionDelete } from '../core/map/version-delete'
 import { addScene, deleteScene, deleteSceneTree, descendantsOf, replaceScene, withExploredRef, withSceneFlag } from '../core/map/ops'
 import type { MemoryDiff } from '../core/map/explored'
+import { knownGeometry, knownShape } from '../core/map/fog-known'
 import { fogByDefault } from '../core/map/sight-visibility'
 import { levelMoveImpact, mergeMapBlocker, mergeMapPlan, moveLevel, splitImpact } from '../core/map/level-move'
 import { atlasOrderWith, atlasStepOrder, endSort, placeScene as placeSceneOp, stepSlot, type Slot, type Step, placeSceneAcross } from '../core/map/order'
@@ -1152,9 +1153,15 @@ export const useMapStore = defineStore('map', () => {
   /** 关掉了的 SVG 地点（图形编号）：画面上也要藏。 */
   const svgHidden = computed(() => drawable.value.flatMap(({ layer: l }) => (l.meta?.paintedByBase ? l.features.filter((f) => isFeatureHidden(hiddenKeys.value, l, f)).flatMap((f) => (Array.isArray(f.properties._parts) ? f.properties._parts as string[] : [f.id])) : [])))
   /** 画的和名字标签用这个。 */
-  const featureItems = computed(() => drawItems(drawable.value, hiddenKeys.value))
+  /** 限知下没探到的要素不画、不列、点不中。 */
+  function onlyKnown(items: ReturnType<typeof drawItems>): ReturnType<typeof drawItems> {
+    const at = gateHere()
+    if (!at) return items
+    return { regions: items.regions.filter((r) => knownGeometry(r.geometry, at)), streets: items.streets.filter((r) => knownShape({ type: 'path', points: r.points }, at)), markers: items.markers.filter((r) => at(r.x, r.y)) }
+  }
+  const featureItems = computed(() => onlyKnown(drawItems(drawable.value, hiddenKeys.value)))
   /** 点得中的：画着的里面去掉只看的。点选、悬停、框选、双击、吸附、附近都问这个。 */
-  const pickItems = computed(() => (behindKeys.value.size ? drawItems(drawable.value, new Set([...hiddenKeys.value, ...behindKeys.value])) : featureItems.value))
+  const pickItems = computed(() => (behindKeys.value.size ? onlyKnown(drawItems(drawable.value, new Set([...hiddenKeys.value, ...behindKeys.value]))) : featureItems.value))
   /** 这张图上的区块层，统一换成场景像素（经纬度的层也算所在 / 附近；P8-F）。 */
   const regionLayersPx = computed(() => (current.value ? regionsOn(current.value._id, level.value?._id ?? null) : []))
   /** 一张图的底图：当前这张照正开着的楼层，别的照它开局那一层。 */
@@ -1813,8 +1820,18 @@ export const useMapStore = defineStore('map', () => {
   /** 限知下站在黑处的自己人：照样在，画面上补一圈轮廓，不然找不到。 */
   const inDark = shallowRef<ReadonlySet<string>>(new Set())
   const sceneObjects = computed(() => {
-    const all = seenObjects.value
-    return unseen.value.size ? { ...all, items: all.items.filter((i) => !unseen.value.has(i.key)), paint: all.paint.filter((i) => !unseen.value.has(i.key)) } : all
+    const all = seenObjects.value, at = gateHere()
+    if (!unseen.value.size && !at) return all
+    // 棋子按“现在看不看得见”（unseen）；别的东西探到过才有。图块是画面本身，由黑幕盖
+    const known = new Map<string, boolean>()
+    const ok = (i: (typeof all.items)[number]): boolean => {
+      if (unseen.value.has(i.key)) return false
+      if (!at || i.collection === 'tokens' || i.collection === 'tiles' || i.collection === 'levels') return true
+      let v = known.get(i.key)
+      if (v === undefined) known.set(i.key, v = knownShape(i.shape, at))
+      return v
+    }
+    return { ...all, items: all.items.filter(ok), paint: all.paint.filter(ok), narrative: all.narrative.filter(ok) }
   })
   /** 收拢着的队伍带的灯（6C-2 §5）：记在标记上，照它亮。 */
   function withMarkerLights(seen: ReturnType<typeof viewOfScene>): ReturnType<typeof viewOfScene> {
@@ -1823,6 +1840,11 @@ export const useMapStore = defineStore('map', () => {
     if (!carried.length || !seen.lighting) return seen
     return { ...seen, lighting: { ...seen.lighting, lights: [...seen.lighting.lights, ...carried.map((p) => ({ id: `party:${p.who}`, x: p.point!.x, y: p.point!.y, doc: { config: p.vision!.light!, walls: true, elevation: 5 } }))] } }
   }
+  /** 限知下的“探到过没有”（map-explored 登记；每次记忆或视野变就换一个新对象，让下面这些重算）。 */
+  const fogGate = shallowRef<{ at(scene: string, level: string | null): ((x: number, y: number) => boolean) | null } | null>(null)
+  const gateHere = (): ((x: number, y: number) => boolean) | null => (current.value ? fogGate.value?.at(current.value._id, level.value?._id ?? null) ?? null : null)
+  /** 限知下这一点（本图本层）探到过没有；全知 = 都认得。 */
+  const knownAt = (p: { x: number; y: number }): boolean => { const at = gateHere(); return !at || at(p.x, p.y) }
   const seenObjects = computed(() => {
     const seen = withMarkerLights(viewOfScene(current.value, level.value?._id ?? '', hiddenKeys.value, current.value?._id ?? ''))
     // 队伍选了「坐标」画法：队员棋子不画、点不到（要素列表里照样有），只改画法不动数据
@@ -1905,6 +1927,14 @@ export const useMapStore = defineStore('map', () => {
     const extra = all.hidden.has(key) || all.removed.has(key) ? null : unlisted(s, ref.field, ref.id, limitedNow())
     return extra && !extra.hidden ? { state: 'ok', name: extra.name, levels: [] } : { state: extra || all.hidden.has(key) ? 'hidden' : 'gone', ...none }
   }
+  /** 限知下这个要素探到过没有（要素坐标是图层自己的，先换到画布上）。 */
+  function knownFeature(layer: MapLayer, geometry: { type: string; coordinates?: unknown } | null): boolean {
+    const at = fogGate.value?.at(layer.scene, null)
+    if (!at) return true
+    const here = current.value?._id === layer.scene, s = byId.value.get(layer.scene)
+    const toPx = toScenePx(here ? base.value : baseOf((s ? levelsOf(s)[0] : null) ?? null), layer)
+    return !!toPx && knownGeometry(geometry, (x, y) => at(...toPx(x, y)))
+  }
   /** 顶栏搜索里的场景物件：整张图过一遍，挑有叙事意义的。 */
   function searchObjects(text: string, scenesWanted: ReadonlyArray<{ _id: string }>): FeatureHit[] {
     const q = text.normalize('NFKC').trim().toLowerCase()
@@ -1913,8 +1943,9 @@ export const useMapStore = defineStore('map', () => {
     for (const s of scenesWanted) {
       const full = byId.value.get(s._id) as unknown as { levels?: Array<{ _id: string }> } | undefined, seen = new Set<string>()
       for (const lv of full?.levels?.length ? full.levels : [{ _id: '' }]) {
+        const at = fogGate.value?.at(s._id, lv._id || null) // 限知：别的层、别的图读它们存着的探索图，没探过的不出
         for (const i of viewOfScene(full, lv._id, new Set(), s._id).narrative) {
-          if (seen.has(i.key) || !i.name.normalize('NFKC').toLowerCase().includes(q)) continue
+          if (seen.has(i.key) || !i.name.normalize('NFKC').toLowerCase().includes(q) || (at && (i.collection === 'tokens' ? unseen.value.has(i.key) || !knownShape(i.shape, at) : !knownShape(i.shape, at)))) continue
           seen.add(i.key)
           out.push({ key: i.key, label: i.name, layer: SCENE_NEARBY, layerName: '场景物件', scene: s._id, ...(lv._id ? { level: lv._id } : {}) })
         }
@@ -2839,7 +2870,7 @@ export const useMapStore = defineStore('map', () => {
   function searchFeatures(text: string, opts: { scene?: string | null; atlas?: string | null; limit?: number } = {}) {
     const only = opts.atlas ? scenes.value.filter((s) => atlasOf(s) === opts.atlas).map((s) => s._id) : null
     const wanted = opts.scene ? scenes.value.filter((s) => s._id === opts.scene) : only ? scenes.value.filter((s) => only.includes(s._id)) : scenes.value
-    return src.searchFeatures(text, { scene: opts.scene ?? null, scenes: only, limit: opts.limit }).then((hits) => onePerArea([...hits.filter((h) => !isLegacy({ id: h.layer })), ...searchObjects(text, wanted)], (h) => h.scene).slice(0, opts.limit ?? Number.POSITIVE_INFINITY))
+    return src.searchFeatures(text, { scene: opts.scene ?? null, scenes: only, limit: opts.limit, keep: knownFeature }).then((hits) => onePerArea([...hits.filter((h) => !isLegacy({ id: h.layer })), ...searchObjects(text, wanted)], (h) => h.scene).slice(0, opts.limit ?? Number.POSITIVE_INFINITY))
   }
 
   const tileOrigin = useMapTileOrigin({ sources, loaded: () => src.loadedSources.value, svc: () => app.svc().mapContent })
@@ -2862,7 +2893,7 @@ export const useMapStore = defineStore('map', () => {
     ...batchApi, ...tileOrigin,
     ...libraryMaps, levelImage, levelImageOf,
     ...transfers, ...useMapExport({ raw, space, lineage: () => (space.value === 'campaign' ? refreshLineage() : Promise.resolve(undefined)), kernel: () => campaign.workspace?.data?.kernel }), whyAway, space, inCampaign, composition, ...overlay, ...missingApi, ...shelf, kernelKey, editorState, editorPending, warmEditor,
-    fogDefault, setFogFlags, onExploredStep, rememberExplored, setExploredRef, grid, gridOn, setGrid, setEnvironment, setFloorHeight, writeRegions, seenObjects, unseen, sensed, inDark, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
+    fogDefault, setFogFlags, knownAt, fogGate, onExploredStep, rememberExplored, setExploredRef, grid, gridOn, setGrid, setEnvironment, setFloorHeight, writeRegions, seenObjects, unseen, sensed, inDark, measureRule, flushGrid, gridDirty, discardGrid, toolGate, gridShown, setGridShown, walls, templates, drawHistory, clearDrawHistory, undoMark, mergeSteps, joinSteps, undoToast, setIconRule, setAsRegions, drawFeature, editFeatureProps, setFeatureIcon, editCell, addTile, editTiles, deleteTiles, writeTokens, tileOf, editedParts, restoreParts, resetCell, deleteCell, editedCells, rasterInfo, reshapeFeature, featureMoved, restoreFeatureAt, deleteFeatureAt, addWall, editWall, applyWallBatch, applySceneBatch, canvasWanted, blankPlane, asWritten: flatten, addTemplate, editTemplate, deleteObject, editSceneDoc, undoDraw, redoDraw, stepping, undoCell, toCell,
     members, subjects, focused, onMap, sceneScale, nearby, nearbyVisible, radius, radiusSaved, radiusPreview, adjusting, ringVisible, fadeRing, chain, chainFor,
     choose, setRadius, moveToFeature, 
     mapView: view, scenes, problems, tree, flat, current, levels, level, breadcrumb, subtree, searchItems, party, partyScene, partyLevel, partyAtlas, partyMarker, focus, local, readOnly, PARTY,

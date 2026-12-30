@@ -9,6 +9,8 @@ export interface Memory2D { canvas: HTMLCanvasElement; version: number }
 /** memory：undefined = 还没读好（全黑）；null = 这张图没有记忆这回事。 */
 export interface SightLayer {
   set(view: View | null, memory?: Memory2D | null): void
+  /** 要素、绘图画在黑幕上面：没探过的地方再盖一层黑，不露整间房的轮廓。 */
+  lid(view: View | null, memory?: Memory2D | null): void
   /** 全知下拿着 [迷雾] 工具：没探过的地方盖一层半透明，看得见自己在改哪里；null = 不盖。 */
   veil(bounds: { width: number; height: number } | null, memory: Memory2D | null): void
   destroy(): void
@@ -23,17 +25,8 @@ export function sightLayer(stage: Stage): SightLayer {
   let view: View | null = null, memory: Memory2D | null | undefined = null, version = -1
   const lit = document.createElement('canvas'), seen = document.createElement('canvas')
   const size = (c: HTMLCanvasElement, w: number, h: number): CanvasRenderingContext2D => { if (c.width !== w || c.height !== h) { c.width = w; c.height = h } const g = c.getContext('2d')!; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h); return g }
-  let veiled: { bounds: { width: number; height: number }; memory: Memory2D; version: number } | null = null
-  function paint(ctx: CanvasRenderingContext2D, s: Screen): void {
-    if (!view) {
-      if (!veiled) return
-      const { bounds: b, memory: m } = veiled
-      ctx.fillStyle = 'rgba(0, 0, 0, .5)'; ctx.fillRect(s.ox, s.oy, b.width * s.k, b.height * s.k)
-      ctx.globalCompositeOperation = 'destination-out'
-      ctx.drawImage(m.canvas, s.ox, s.oy, b.width * s.k, b.height * s.k)
-      return
-    }
-    const dpr = window.devicePixelRatio || 1, w = Math.max(1, Math.round(s.w * dpr)), h = Math.max(1, Math.round(s.h * dpr))
+  /** 这一刻正看着的范围，画成一张屏幕大小的蒙版。 */
+  function seeing(view: View, s: Screen, w: number, h: number, dpr: number): HTMLCanvasElement {
     const world = (g: CanvasRenderingContext2D): void => g.setTransform(dpr * s.k, 0, 0, dpr * s.k, dpr * s.ox, dpr * s.oy)
     const path = (g: CanvasRenderingContext2D, ring: Ring): void => { g.beginPath(); ring.forEach((p, i) => { if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y) }); g.closePath() }
     // 哪里有光：环境光，局部明暗盖在上面，再加各盏灯；黑暗术吞光
@@ -59,27 +52,57 @@ export function sightLayer(stage: Stage): SightLayer {
       if (area.dark) { v.fillStyle = '#000'; v.fill() } else { v.setTransform(1, 0, 0, 1, 0, 0); v.drawImage(lit, 0, 0) }
       v.restore()
     }
+    return seen
+  }
+  let veiled: { bounds: { width: number; height: number }; memory: Memory2D; version: number } | null = null
+  function paint(ctx: CanvasRenderingContext2D, s: Screen): void {
+    if (!view) {
+      if (!veiled) return
+      const { bounds: b, memory: m } = veiled
+      ctx.fillStyle = 'rgba(0, 0, 0, .5)'; ctx.fillRect(s.ox, s.oy, b.width * s.k, b.height * s.k)
+      ctx.globalCompositeOperation = 'destination-out'
+      ctx.drawImage(m.canvas, s.ox, s.oy, b.width * s.k, b.height * s.k)
+      return
+    }
+    const dpr = window.devicePixelRatio || 1, w = Math.max(1, Math.round(s.w * dpr)), h = Math.max(1, Math.round(s.h * dpr))
+    const { width, height } = view.bounds, sight = seeing(view, s, w, h, dpr)
     // 三种样子：没探过 = 黑；探过看不见 = 只透出几成地形；正看着 = 照常。记忆没读好之前全黑，不先闪出原图
     ctx.fillStyle = '#000'
     ctx.fillRect(s.ox, s.oy, width * s.k, height * s.k)
     if (memory === undefined) return
     ctx.globalCompositeOperation = 'destination-out'
     if (memory) { ctx.globalAlpha = REMEMBERED; ctx.drawImage(memory.canvas, s.ox, s.oy, width * s.k, height * s.k); ctx.globalAlpha = 1 }
-    ctx.drawImage(seen, 0, 0, s.w, s.h)
+    ctx.drawImage(sight, 0, 0, s.w, s.h)
   }
   const layer = paintLayer('mn-sight', Z.head + 5, paint)
   stage.map.addLayer(layer)
+  let top: View | null = null, topMemory: Memory2D | null | undefined = null, topVersion = -1
+  const cover = paintLayer('mn-lid', Z.features + 50, (ctx, s) => {
+    if (!top) return
+    const dpr = window.devicePixelRatio || 1, w = Math.max(1, Math.round(s.w * dpr)), h = Math.max(1, Math.round(s.h * dpr)), { width, height } = top.bounds
+    ctx.fillStyle = '#000'; ctx.fillRect(s.ox, s.oy, width * s.k, height * s.k)
+    if (topMemory === undefined) return
+    ctx.globalCompositeOperation = 'destination-out'
+    if (topMemory) ctx.drawImage(topMemory.canvas, s.ox, s.oy, width * s.k, height * s.k)
+    ctx.drawImage(seeing(top, s, w, h, dpr), 0, 0, s.w, s.h)
+  })
+  stage.map.addLayer(cover)
   return {
     set(next, mem = null) {
       const v = mem?.version ?? -1
       if (next === view && mem?.canvas === memory?.canvas && v === version && (mem === undefined) === (memory === undefined)) return
       view = next; memory = mem; version = v; layer.changed()
     },
+    lid(next, mem = null) {
+      const v = mem?.version ?? -1
+      if (next === top && mem?.canvas === topMemory?.canvas && v === topVersion && (mem === undefined) === (topMemory === undefined)) return
+      top = next; topMemory = mem; topVersion = v; cover.changed()
+    },
     veil(bounds, mem) {
       const next = bounds && mem ? { bounds, memory: mem, version: mem.version } : null
       if (next?.version === veiled?.version && next?.memory.canvas === veiled?.memory.canvas) return
       veiled = next; layer.changed()
     },
-    destroy() { stage.map.removeLayer(layer) },
+    destroy() { stage.map.removeLayer(layer); stage.map.removeLayer(cover) },
   }
 }

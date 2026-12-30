@@ -10,7 +10,7 @@ import { useAppStore } from './app'
 import { fileStoreOf } from '../core/files/file-store'
 import { assetHashOf } from '../core/files/asset-ref'
 import { MAP_FLAG } from '../core/map/data'
-import { alongPath, applyDiff, diffOf, edit, editCells, memoryOf, remember, type Memory, type MemoryDiff } from '../core/map/explored'
+import { alongPath, applyDiff, diffOf, isExploredAt, edit, editCells, memoryOf, remember, type Memory, type MemoryDiff } from '../core/map/explored'
 import { exploredShapes } from '../core/map/vendor/atlas-lighting/app/vision/exploredShapes'
 import type { ExploredEdit } from '../core/map/vendor/atlas-lighting/app/lighting/exploredEdits'
 import type { View } from '../core/map/sight-visibility'
@@ -133,6 +133,36 @@ export const useMapExploredStore = defineStore('map-explored', () => {
     }
   })
 
+  // ───── 不剧透：这一点探到过没有（6C-3 §8）─────
+  /** 这张图开没开迷雾（别的图按它自己的标记和墙算）。 */
+  function fogOn(sceneId: string): boolean {
+    const s = sceneOf(sceneId)
+    const set = (s?.flags as Record<string, { fog?: boolean } | undefined> | undefined)?.[MAP_FLAG]?.fog
+    return set ?? ((s?.walls ?? []) as Array<{ sight?: number }>).some((w) => (w.sight ?? 20) > 0)
+  }
+  /** 限知时给各处用的判断；全知 = 全都认得（null）。 */
+  function gate(sceneId: string, levelId: string | null): ((x: number, y: number) => boolean) | null {
+    if (map.local?.sight !== 'limited' || !map.inCampaign || !fogOn(sceneId)) return null
+    const here = map.current?._id === sceneId, level = levelId ?? (here ? map.level?._id ?? '' : (sceneOf(sceneId)?.levels as Array<{ _id: string }> | undefined)?.[0]?._id ?? '')
+    const size = here && bounds.value ? bounds.value : sight.boundsOf(sceneId)
+    if (!size) return () => false
+    const live = here && map.level?._id === level ? sight.view : null
+    if (!live && !storedRef(sceneId, level) && !entries.has(`${identity()}|${sceneId}|${level}`)) return () => false // 从没探过
+    const e = entryOf(sceneId, level, size)
+    return (x, y) => isExploredAt(e.memory, x, y) || (!!live && live.at({ x, y }) !== 'unseen')
+  }
+  /** 这张图这一层去过没有（楼梯按钮写不写目的地名字用）。 */
+  const exploredLevel = (sceneId: string, level: string | null): boolean => !fogOn(sceneId) || ((sceneOf(sceneId)?.levels ?? []) as Array<{ _id: string }>).some((l) => (!level || l._id === level) && !!storedRef(sceneId, l._id))
+  watch([tick, () => sight.view, () => map.local?.sight, () => current.value?.loaded], () => { map.fogGate = map.local?.sight === 'limited' ? { at: gate } : null }, { immediate: true })
+
+  // 切到限知（或记忆刚读好）时，选中的东西不该看到就立刻清掉（棋子那一类 map-sight 已经管了）
+  watch([() => map.local?.sight, () => current.value?.loaded], () => {
+    const key = map.pickedThing
+    if (map.local?.sight !== 'limited' || !key || key.startsWith('tokens:')) return
+    const shown = map.sceneObjects.items.some((i) => i.key === key) || [...map.featureItems.regions, ...map.featureItems.streets, ...map.featureItems.markers].some((i) => i.key === key)
+    if (!shown) map.clearSelection()
+  }, { flush: 'post' })
+
   // ───── 存 ─────
   function changed(e: Entry): void {
     e.dirty = true
@@ -194,5 +224,5 @@ export const useMapExploredStore = defineStore('map-explored', () => {
   }
   map.onExploredStep(undoStep)
 
-  return { editing, current, tick, entryOf, record, stroke, reset, flush, setCodec }
+  return { gate, exploredLevel, editing, current, tick, entryOf, record, stroke, reset, flush, setCodec }
 })

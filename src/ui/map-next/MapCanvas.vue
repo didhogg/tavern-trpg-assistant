@@ -137,9 +137,11 @@ function cover(): void {
   const view = sight.view, entry = explored.current
   // 全知下拿着迷雾工具：没探过的盖半透明
   fog?.veil(!view && explored.editing ? sight.bounds : null, !view && explored.editing ? memoryNow() : null)
-  if (!view) { fog?.set(null); return }
-  if (entry && !entry.loaded) { fog?.set(view, undefined); return } // 记忆没读好：全黑
-  fog?.set(lightSight && lightSight === view.sight ? null : view, memoryNow())
+  if (!view) { fog?.set(null); fog?.lid(null); return }
+  if (entry && !entry.loaded) { fog?.set(view, undefined); fog?.lid(view, undefined); return } // 记忆没读好：全黑
+  const memory = memoryNow()
+  fog?.set(lightSight && lightSight === view.sight ? null : view, memory)
+  fog?.lid(view, memory)
 }
 /** 探索记忆画成画布（两层画面都用它）；只在记忆变了时重画。 */
 let memoryCanvas: HTMLCanvasElement | null = null, memoryKey = '', memoryVersion = 0
@@ -280,7 +282,7 @@ function onHover(e0: unknown): void {
   if (!hoverFrame) hoverFrame = requestAnimationFrame(() => {
     hoverFrame = 0
     const s = stage!.screen(), pin = { x: (x - s.ox) / s.k, y: (y - s.oy) / s.k }, over = feats?.at({ x, y }) ?? null
-    const thing = over ? null : hitObjects(map.sceneObjects.paint.filter((i) => i.category === 'token' || (i.category === 'pin' && !i.pinned)), pin.x, pin.y, 8 / s.k)[0]
+    const thing = over || !map.knownAt(pin) ? null : hitObjects(map.sceneObjects.paint.filter((i) => i.category === 'token' || (i.category === 'pin' && !i.pinned)), pin.x, pin.y, 8 / s.k)[0]
     const got = over ?? (thing ? { feature: thing.key as unknown, name: thing.name, cluster: undefined } : null)
     if ((got?.feature ?? null) === hovered) return
     unhover()
@@ -297,6 +299,7 @@ onMounted(() => {
   if (!host.value || !rootEl.value) return
   const s = stage = createStage(host.value, () => !tools.active), root = rootEl.value
   const f = feats = featureLayer(s, icons, () => labels?.refresh(), (key) => !map.isBehind(key))
+  s.onClick((e) => !tools.active && !map.local?.ui.picking && !map.knownAt(s.pointOf(e))) // 没探过的地方点不中（最先问）
   s.onClick((e) => { if (tools.active || map.local?.ui.picking) return false; const [x, y] = e.pixel as [number, number], c = f.at({ x, y }); if (c?.cluster === undefined) return false; f.expand(c.cluster, s.pointOf(e)); return true }) // 数字圆：点一下放大拆开；正在放队伍、测距、画图时不拦，这一下是给它们的
   const l = labels = labelLayer(s, { mode: () => labelMode.value, items: () => map.featureItems, points: () => [...f.points(), ...sourcePins()], blocked, hover: focusKey, selected: () => map.paneOf(map.selected)?.id ?? null,
     onDraw: (p) => { clearTimeout(labelTimer); labelTimer = setTimeout(() => { root.dataset.labels = JSON.stringify(p.map((x) => [x.kind, x.text, Math.round(x.x), Math.round(x.y), ...(x.px ? [x.px, x.color ?? ''] : [])])) }, 200) } }) // 走查看字用，停下来才写

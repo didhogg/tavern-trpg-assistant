@@ -90,6 +90,8 @@ describe('停下出按钮', () => {
   })
   it('限知：没去过的只写上楼，不写名字', async () => {
     const t = await table([token('a', 100)], [region('r', rect(100, 100), [change(), port(`...${B}.Region.land`)])], [region('land', rect(1000, 500), [])])
+    for (const id of [A, B]) { t.b.map.open(id); await t.b.map.setFogFlags({ fog: true }) } // 开着迷雾：没去过的不写名字
+    t.b.map.open(A)
     t.b.map.setSight('limited'); await nextTick()
     await t.select('a')
     expect(t.labels()).toEqual(['↑ 上楼', '走过去'])
