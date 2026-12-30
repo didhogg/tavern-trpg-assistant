@@ -231,6 +231,7 @@ const fakeLevel = (items: Array<{ id: string; part?: string }> = [], extra: Part
   gained: true, summary: null, hp: null, scale: [], complete: 'complete', keys: [], items: items.map((i) => ({ id: i.id, part: i.part ?? `p-${i.id}` })), ...extra,
 })
 const labelsOf = (row: any, field = 'spells') => (row?.[field] ?? []).map((s: any) => [s.id, s.label?.text ?? s.label])
+const titleText = (v: any): string => v?.text ?? String(v)
 
 describe('§5 originGrowth：职业导入记下的每一级戏法 / 法术', () => {
   beforeAll(() => {
@@ -262,19 +263,19 @@ describe('§5 originGrowth：职业导入记下的每一级戏法 / 法术', () 
     expect(rows.flatMap((r) => labelsOf(r)).map(([id]) => id)).not.toContain('official')
     // 1 级：戏法、法术各一行
     const lvl1 = rows.filter((r) => r.level === 1 && r.type === 'SpellGrant')
-    expect(lvl1.map((r) => [r.title?.text ?? r.title, labelsOf(r)])).toEqual([
+    expect(lvl1.map((r) => [titleText(r.title), labelsOf(r)])).toEqual([
       ['戏法', [['c1', '火焰箭']]], ['法术', [['s1', '燃烧之手']]],
     ])
     // 1-3 级一次加：放在最高 3 级，标题带范围；同范围合并，不同范围另起一行
     const lvl3 = rows.filter((r) => r.level === 3 && r.type === 'SpellGrant')
-    expect(lvl3.map((r) => r.title?.text ?? r.title).sort()).toEqual(['戏法（1–3 级一起选的）', '法术（1–3 级一起选的）', '法术（2–3 级一起选的）'])
-    expect(labelsOf(lvl3.find((r) => r.title?.text === '戏法（1–3 级一起选的）'))).toEqual([['c3', '翠炎剑']])
-    expect(labelsOf(lvl3.find((r) => r.title?.text === '法术（1–3 级一起选的）'))).toEqual([['s3a', '火球术'], ['s3b', '飞行术']])
-    expect(labelsOf(lvl3.find((r) => r.title?.text === '法术（2–3 级一起选的）'))).toEqual([['s23', '迷踪步']])
+    expect(lvl3.map((r) => titleText(r.title)).sort()).toEqual(['戏法（1–3 级一起选的）', '法术（1–3 级一起选的）', '法术（2–3 级一起选的）'])
+    expect(labelsOf(lvl3.find((r) => titleText(r.title) === '戏法（1–3 级一起选的）'))).toEqual([['c3', '翠炎剑']])
+    expect(labelsOf(lvl3.find((r) => titleText(r.title) === '法术（1–3 级一起选的）'))).toEqual([['s3a', '火球术'], ['s3b', '飞行术']])
+    expect(labelsOf(lvl3.find((r) => titleText(r.title) === '法术（2–3 级一起选的）'))).toEqual([['s23', '迷踪步']])
     // 特性和装备不混进来
     expect(rows.flatMap((r) => labelsOf(r)).map(([id]) => id)).not.toEqual(expect.arrayContaining(['feat1', 'equip1']))
     // 子职业的归子职业那件
-    expect(out.sub1?.map((r) => [r.itemId, r.itemType, r.level, r.title?.text, labelsOf(r)])).toEqual([
+    expect(out.sub1?.map((r) => [r.itemId, r.itemType, r.level, titleText(r.title), labelsOf(r)])).toEqual([
       ['sub1', 'subclass', 2, '法术', [['subSpell', '灼热射线']]],
     ])
   })
@@ -289,7 +290,7 @@ describe('§5 originGrowth：职业导入记下的每一级戏法 / 法术', () 
     ])
     const rows = originGrowth(actor, [], [], [], undefined).cls ?? []
     expect(rows.every((r) => r.level === -1 && r.type === 'SpellGrant')).toBe(true)
-    expect(rows.map((r) => [r.level, r.title?.text ?? r.title, labelsOf(r)])).toEqual([
+    expect(rows.map((r) => [r.level, titleText(r.title), labelsOf(r)])).toEqual([
       [-1, '戏法', [['oldC', '次级幻影']]],
       [-1, '法术', [['oldS', '虚假生命']]],
     ])
