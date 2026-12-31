@@ -75,35 +75,3 @@ function onCancel(): void {
     </div>
   </div>
 </template>
-
-<style scoped>
-.mn-actpick {
-  position: absolute;
-  left: 50%;
-  bottom: 52px;
-  transform: translateX(-50%);
-  z-index: 35;
-  width: max-content;
-  max-width: calc(100% - 16px);
-  background: var(--trpg-surface, #fbf7f0);
-  border: 1px solid var(--trpg-border, #c8b8a6);
-  border-radius: 10px;
-  box-shadow: 0 4px 16px rgba(42, 30, 22, 0.16);
-  padding: 6px 10px;
-}
-.mn-actpick__row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 12px;
-}
-.mn-actpick__title { font-weight: 600; color: var(--trpg-ink, #2a1e16); }
-.mn-actpick__warn { color: #b45309; font-size: 11px; }
-.mn-actpick__chk { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; }
-.mn-actpick__sp { flex: 1 1 auto; }
-@media (max-width: 480px) {
-  .mn-actpick { bottom: 56px; width: calc(100% - 16px); padding: 6px 8px; }
-  .mn-actpick__row { gap: 4px; font-size: 11px; }
-}
-</style>
