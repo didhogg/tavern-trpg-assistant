@@ -137,9 +137,28 @@ export function computeIncompleteRollBlockers(v: WorkflowView | null, steps: Wor
   return list
 }
 
+const GENERIC_ACTIVITY_NAMES = new Set(['效用', '功能', 'utility', '使用'])
+
+/** 过滤没有意义的通用占位名（如「效用」「功能」「Utility」）。 */
+export function isGenericActivityName(name: string | null | undefined): boolean {
+  const t = String(name ?? '').trim().toLowerCase()
+  return !t || GENERIC_ACTIVITY_NAMES.has(t)
+}
+
+/** 该目标是否真的有数值或状态变化（避免输出「HP 7→7」废话）。 */
+export function hasTargetDelta(t: ActionTargetOut): boolean {
+  return t.hpAfter !== t.hpBefore
+    || t.appliedAmount !== 0
+    || t.tempAfter !== t.tempBefore
+    || t.acAfter !== t.acBefore
+    || !!t.concentrationCheck
+    || t.effectsApplied.length > 0
+}
+
 /** 战报：全部取自整机回报（与写进存档的是同一次运行）。 */
 export function buildWorkflowSummaryLine(v: WorkflowView, rep: ActionReport | null, r: ActionRecipe, names: Record<string, string>): string {
-  const head = `【${v.actorName} 使用「${v.itemName}${v.selected.name && v.selected.name !== v.itemName ? ` · ${v.selected.name}` : ''}」】`
+  const showAct = !!v.selected.name && v.selected.name !== v.itemName && !isGenericActivityName(v.selected.name)
+  const head = `【${v.actorName} 使用「${v.itemName}${showAct ? ` · ${v.selected.name}` : ''}」】`
   const segs: string[] = [head]
   if (v.usage.consumeSpellSlot && v.usage.spellSlot) {
     const slot = v.slotOptions.find((s) => s.value === v.usage.spellSlot)
@@ -161,16 +180,16 @@ export function buildWorkflowSummaryLine(v: WorkflowView, rep: ActionReport | nu
   if (rep.formula) segs.push(`${v.utilitySpec?.label ?? '公式'}：${rep.formula.total}（${rep.formula.formula}）`)
   const shared = rep.damages.damage
   if (shared) segs.push(`${shared.isTempHp ? '临时生命' : shared.isHealing ? '治疗' : '伤害'}总计 ${shared.total}（${shared.formula}）`)
-  if (rep.targets.length) {
-    segs.push(`目标变化：${rep.targets.map((t) => {
-      const chunks = [`${t.actorName} HP ${t.hpBefore}→${t.hpAfter}`]
-      if (t.tempAfter !== t.tempBefore) chunks.push(`临时 ${t.tempBefore}→${t.tempAfter}`)
-      if (t.acAfter !== t.acBefore) chunks.push(`AC ${t.acBefore}→${t.acAfter}`)
-      if (t.concentrationCheck) chunks.push(t.concentrationEnded ? '专注打断' : '专注维持')
-      if (t.effectsApplied.length) chunks.push(`效果+${t.effectsApplied.map((e) => e.name).join('/')}`)
-      return chunks.join('·')
-    }).join('；')}`)
-  }
+  const changed = rep.targets.map((t) => {
+    const chunks: string[] = []
+    if (t.hpAfter !== t.hpBefore || t.appliedAmount !== 0) chunks.push(`HP ${t.hpBefore}→${t.hpAfter}`)
+    if (t.tempAfter !== t.tempBefore) chunks.push(`临时 ${t.tempBefore}→${t.tempAfter}`)
+    if (t.acAfter !== t.acBefore) chunks.push(`AC ${t.acBefore}→${t.acAfter}`)
+    if (t.concentrationCheck) chunks.push(t.concentrationEnded ? '专注打断' : '专注维持')
+    if (t.effectsApplied.length) chunks.push(`效果+${t.effectsApplied.map((e) => e.name).join('/')}`)
+    return chunks.length ? `${t.actorName} ${chunks.join('·')}` : ''
+  }).filter(Boolean)
+  if (changed.length) segs.push(`目标变化：${changed.join('；')}`)
   if (rep.enchanted) segs.push(`附魔：${rep.enchanted}`)
   if (rep.formApplied.length) segs.push(`形态：${rep.formApplied.join('/')}`)
   return segs.join('\n')

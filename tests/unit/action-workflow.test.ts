@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ActionCardInfo, ActionReport, WorkflowPrepareResult } from '../../src/rules/kernel/workflow-types'
 import {
   attackRows, buildView, buildWorkflowSummaryLine, computeIncompleteRollBlockers, computeWorkflowBlockers,
-  loadWorkflowAutoMode, saveWorkflowAutoMode, stepsForView, stepTitle,
+  hasTargetDelta, isGenericActivityName, loadWorkflowAutoMode, saveWorkflowAutoMode, stepsForView, stepTitle,
 } from '../../src/stores/action-workflow-helpers'
 import * as R from '../../src/stores/action-workflow-recipe'
 
@@ -120,5 +120,36 @@ describe('P7-11 行动向导：步骤跟官方卡按钮走、选择单按道清�
     expect(text).toContain('盖尔 使用「测试物品 · 测试活动」')
     expect(text).toContain('地精 命中 18（中） 伤害 9（1d8+4）')
     expect(text).toContain('地精 HP 7→0·AC 15→13·专注打断·效果+法师护甲')
+  })
+
+  it('无变化目标不输出 HP 7→7；通用占位名「效用/功能/Utility」不拼在标题后', () => {
+    expect(isGenericActivityName('效用')).toBe(true)
+    expect(isGenericActivityName('功能')).toBe(true)
+    expect(isGenericActivityName('Utility')).toBe(true)
+    expect(isGenericActivityName('饮用')).toBe(false)
+
+    const prep = makePrep()
+    prep.itemName = '奥术回想'
+    prep.selected.name = '效用'
+    const c = card(['rollFormula'], { itemName: '奥术回想', activityName: '效用' })
+    const v = buildView(prep, c)
+    const r = R.setTargets(R.newRecipe('c', 'i', 'a', {}), ['c'], false)
+    const unchanged = {
+      actorId: 'c', actorName: '爱丽丝', hpBefore: 7, hpAfter: 7, max: 14, tempBefore: 0, tempAfter: 0,
+      appliedAmount: 0, tempApplied: 0, rows: [], concentrationCheck: null, multiplier: 1,
+      acBefore: 12, acAfter: 12, conc: null, concentrationEnded: false, effectsApplied: [],
+    }
+    expect(hasTargetDelta(unchanged)).toBe(false)
+    const text = buildWorkflowSummaryLine(v, { ...emptyReport(c), formula: { isCritical: false, isHealing: false, isTempHp: false, total: 10, formula: '1d20', parts: [] }, targets: [unchanged] }, r, { c: '爱丽丝' })
+    expect(text).toContain('【盖尔 使用「奥术回想」】')
+    expect(text).not.toContain('· 效用')
+    expect(text).not.toContain('HP 7→7')
+    expect(text).not.toContain('目标变化')
+
+    const onlyTemp = { ...unchanged, tempAfter: 5, tempApplied: 5 }
+    expect(hasTargetDelta(onlyTemp)).toBe(true)
+    const tempText = buildWorkflowSummaryLine(v, { ...emptyReport(c), targets: [onlyTemp] }, r, { c: '爱丽丝' })
+    expect(tempText).toContain('目标变化：爱丽丝 临时 0→5')
+    expect(tempText).not.toContain('HP 7→7')
   })
 })

@@ -123,12 +123,13 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
       const status = tried.outcome?.status as string | undefined
       const need = tried.outcome?.missing?.dice as { faces: number; lane: string } | undefined
       if (status === 'missing' && need?.lane) {
-        if (tried.changes?.length) await be().cancel(k, touched)
+        await be().cancel(k, touched)
         r = R.addPoint(r, need.lane, await takeDie(Number(need.faces) || 20))
         continue
       }
       const bad = !!status && status !== 'complete' && status !== 'unsupported'
-      if (!commit || bad) { if (tried.changes?.length) await be().cancel(k, touched) } else if (tried.changes?.length) await be().confirm(k, tried.changes as KernelChange[])
+      if (!commit || bad) await be().cancel(k, touched)
+      else if (tried.changes?.length) await be().confirm(k, tried.changes as KernelChange[])
       if (bad) throw new Error(tried.outcome?.error ?? `执行失败（${status}）`)
       return { report: tried.outcome?.result as ActionReport, recipe: r }
     }

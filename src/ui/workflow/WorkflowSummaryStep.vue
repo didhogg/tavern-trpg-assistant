@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { copyText } from '../../host/clipboard'
-import { effectiveHitOf, effectiveSavePassedOf } from '../../stores/action-workflow-helpers'
+import { effectiveHitOf, effectiveSavePassedOf, hasTargetDelta } from '../../stores/action-workflow-helpers'
 import { useActionWorkflowStore } from '../../stores/action-workflow'
 import Icon from '../kit/Icon.vue'
 
@@ -17,6 +17,18 @@ async function copySummary(): Promise<void> {
   }
 }
 
+const changedPreviews = computed(() => wf.previews.filter(hasTargetDelta))
+
+function previewDeltaText(prev: (typeof wf.previews)[number]): string {
+  const parts: string[] = []
+  if (prev.hpAfter !== prev.hpBefore || prev.appliedAmount !== 0) parts.push(`HP ${prev.hpBefore} → ${prev.hpAfter}`)
+  if (prev.tempAfter !== prev.tempBefore) parts.push(`临时 ${prev.tempBefore} → ${prev.tempAfter}`)
+  if (prev.acAfter !== prev.acBefore) parts.push(`AC ${prev.acBefore} → ${prev.acAfter}`)
+  if (prev.concentrationCheck) parts.push(`专注 ${prev.concentrationEnded ? '打断' : '维持'}`)
+  if (prev.effectsApplied.length) parts.push(`效果 ${prev.effectsApplied.map((e) => e.name).join('、')}`)
+  return parts.join(' · ')
+}
+
 const configLines = computed(() => {
   if (!p.value) return []
   const lines = [`活动：${p.value.selected.name}`]
@@ -29,6 +41,7 @@ const configLines = computed(() => {
   const resNames = p.value.resources.filter((r) => r.checked).map((r) => r.label)
   if (resNames.length) lines.push(`消耗：${resNames.join('、')}`)
   if (p.value.usage.concentrationBegin) lines.push('开启专注')
+  if (wf.report?.casterSummary?.length) lines.push(...wf.report.casterSummary)
   return lines
 })
 </script>
@@ -82,13 +95,9 @@ const configLines = computed(() => {
         <button type="button" class="trpg-btn trpg-btn--small" data-testid="wf-back-damage" @click="wf.editFromSummary('damage')">回去改</button>
       </div>
       <p v-if="wf.damageResult"><b>总计 {{ wf.damageResult.total }}</b>（{{ wf.damageResult.formula }}）</p>
-      <ul v-if="wf.previews.length" class="wf-sum-list">
-        <li v-for="prev in wf.previews" :key="prev.actorId">
-          {{ prev.actorName }}：HP {{ prev.hpBefore }} → <b>{{ prev.hpAfter }}</b>
-          <template v-if="prev.tempAfter !== prev.tempBefore"> · 临时 {{ prev.tempBefore }} → <b>{{ prev.tempAfter }}</b></template>
-          <template v-if="prev.acAfter !== prev.acBefore"> · AC {{ prev.acBefore }} → <b>{{ prev.acAfter }}</b></template>
-          <template v-if="prev.concentrationCheck"> · 专注 {{ prev.concentrationEnded ? '打断' : '维持' }}</template>
-          <template v-if="prev.effectsApplied.length"> · 效果 {{ prev.effectsApplied.map((e) => e.name).join('、') }}</template>
+      <ul v-if="changedPreviews.length" class="wf-sum-list">
+        <li v-for="prev in changedPreviews" :key="prev.actorId">
+          {{ prev.actorName }}：{{ previewDeltaText(prev) }}
         </li>
       </ul>
     </div>

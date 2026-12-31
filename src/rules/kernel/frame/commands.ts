@@ -83,10 +83,9 @@ function withDice<T>(points: number[], run: () => Promise<T>): Promise<{ value?:
 }
 
 /** 记录本次操作发给数据库的全部写入（变更计划）。 */
-async function capture<T>(run: () => Promise<T>, after?: (changes: Change[], value: T) => Promise<void>): Promise<{ value: T; changes: Change[] }> {
+async function capture<T>(run: () => Promise<T>, after?: (changes: Change[], value: T) => Promise<void>, changes: Change[] = []): Promise<{ value: T; changes: Change[] }> {
   const socket = g.game.socket
   const emit = socket.emit
-  const changes: Change[] = []
   socket.emit = function(event: string, ...args: any[]) {
     if (event === 'modifyDocument' || event === 'modifyDocumentBatch') {
       const requests = JSON.parse(JSON.stringify(event === 'modifyDocument' ? [args[0]] : args[0]))
@@ -163,9 +162,10 @@ async function execute(points: number[], run: () => Promise<any>, actors: string
   let outcome: any; let changes: Change[] = []
   // 命令返回前等官方"发出去不等"的写入落地，免得它们漏出变更计划（server.ts settled）
   // 算完（没有缺骰点 / 等输入）才做收尾：换职业、重选、升降级的中间状态会让官方加上浴血，最后上限回落时没有人再去判断（derived-sync.ts）
-  try { ({ value: outcome, changes } = await capture(() => (rest ? guardRender(() => restRandom(rest.points, rest.fresh, rest.run)).then(value => ({ value, used: 0, needs: undefined, input: undefined })) : lanes ? guardRender(() => laneDice(lanes.points, lanes.run)).then(v => ({ ...v, input: undefined })) : withDice(points, () => (ui ? run() : guardRender(run)))).then(async (v) => { await settled(); return v }), async (done, v) => { if (!v.needs && !v.input) await syncBloodied(done) })) }
+  // 把共享数组传进 capture：即使 run() 中途抛错，已经发给数据库的改动也会随错误返回，调用方能准确识别脏状态并恢复
+  try { ({ value: outcome, changes } = await capture(() => (rest ? guardRender(() => restRandom(rest.points, rest.fresh, rest.run)).then(value => ({ value, used: 0, needs: undefined, input: undefined })) : lanes ? guardRender(() => laneDice(lanes.points, lanes.run)).then(v => ({ ...v, input: undefined })) : withDice(points, () => (ui ? run() : guardRender(run)))).then(async (v) => { await settled(); return v }), async (done, v) => { if (!v.needs && !v.input) await syncBloodied(done) }, changes)) }
   // 失败原因交错误说明本身（上位设计 §3.5）；堆栈另放，只供排查（各浏览器格式不同，也含代码地址）
-  catch (error) { return { status: 'error', error: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack ?? null : null, changes } }
+  catch (error) { return { status: 'error', error: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack ?? null : null, changes: changes.filter(c => c.action !== 'get' && c.type !== 'ChatMessage') } }
   const unsupported: UnsupportedItem[] = actors.flatMap(id => unsupportedFor(actor(id)))
   const value = outcome.value
   const status: KernelStatus = outcome.needs ? 'missing' : outcome.input ? 'pending' : (value?.kernelStatus ?? (unsupported.length ? 'unsupported' : 'complete'))
