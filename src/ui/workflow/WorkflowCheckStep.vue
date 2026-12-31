@@ -19,8 +19,15 @@ const modeOpts = [
 function targetOptionsForAttack() {
   return [
     { value: '', label: '未指定目标' },
-    ...wf.selectedTargetIds.map((id) => ({ value: id, label: `${wf.targetsMap[id]?.name ?? id} (AC ${wf.targetsMap[id]?.ac ?? '-'})` })),
+    ...wf.actionTargets.map((t) => ({
+      value: t.id,
+      label: `${t.name}${t.kind === 'token' ? '（棋子）' : t.kind === 'manual' ? '（手填）' : ''} (AC ${t.ac ?? '-'})`,
+    })),
   ]
+}
+
+function attackTargetValue(row: { index: number; targetId: string | null }): string {
+  return wf.attackTargetMap[row.index] ?? (row.targetId ? `p:${row.targetId}` : '')
 }
 
 function updateAttack(id: string, patch: { targetId?: string | null; mode?: CheckAdvMode; bonus?: string; acOverride?: number | null; manualHit?: boolean | null }): void {
@@ -50,12 +57,12 @@ function updateSave(actorId: string, patch: { mode?: CheckAdvMode; manualPassed?
         <div class="wf-card-head">
           <b>第 {{ idx + 1 }} 发</b>
           <SelectField
-            v-if="wf.selectedTargetIds.length"
-            :model-value="row.targetId ?? ''"
+            v-if="wf.actionTargets.length"
+            :model-value="attackTargetValue(row)"
             label="攻击目标"
             :options="targetOptionsForAttack()"
             :disabled="wf.busy"
-            @update:model-value="updateAttack(row.id, { targetId: $event || null })"
+            @update:model-value="void wf.setAttackTarget(row.id, String($event ?? ''))"
           />
           <label class="wf-inline-field">目标 AC
             <input
@@ -141,7 +148,9 @@ function updateSave(actorId: string, patch: { mode?: CheckAdvMode; manualPassed?
           </button>
         </div>
         <div class="wf-verdict-row">
-          <span v-if="!tokenSaveOf(tok.id) || (tokenSaveOf(tok.id)!.total === null && tokenSaveOf(tok.id)!.manualPassed === null)" class="wf-muted">待掷豁免或手动判定</span>
+          <span v-if="!tokenSaveOf(tok.id) || (tokenSaveOf(tok.id)!.total === null && tokenSaveOf(tok.id)!.manualPassed === null)" class="wf-req-tag" data-testid="wf-req-tok-save">
+            <Icon name="warning" :size="13" /> {{ tokenSaveMod(tok) === null ? '缺少豁免调整值，请手动判定' : '待掷豁免或手动判定' }}
+          </span>
           <span v-else class="wf-roll-num">
             <b v-if="tokenSaveOf(tok.id)!.total !== null">{{ tokenSaveOf(tok.id)!.total }}</b>
             <small v-if="tokenSaveOf(tok.id)!.formula">（{{ tokenSaveOf(tok.id)!.formula }} vs DC {{ p.saveSpec.dc }}）</small>

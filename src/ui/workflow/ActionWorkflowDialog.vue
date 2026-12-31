@@ -37,7 +37,13 @@ function stepState(step: (typeof wf.steps)[number]): 'current' | 'blocked' | 'do
 }
 
 async function onConfirm(): Promise<void> {
-  if (await wf.confirmCommit(autoFill.value)) modal.done()
+  const ok = await wf.confirmCommit(autoFill.value)
+  // 若仅填入输入框失败，保持汇总页打开以便点「重试填入输入框」（不会重复提交）
+  if (ok && !wf.lastAutoFillFailed) modal.done()
+}
+
+function onRetryFill(): void {
+  if (wf.retryAutoFill()) modal.done()
 }
 </script>
 
@@ -110,10 +116,11 @@ async function onConfirm(): Promise<void> {
           <Icon name="lightning" :size="13" /> 全自动算到底
         </button>
         <span class="pf-gap" />
-        <button type="button" class="trpg-btn" :disabled="wf.committing" @click="modal.done()">取消</button>
-        <button v-if="!isFirst" type="button" class="trpg-btn" :disabled="wf.busy || wf.committing" data-testid="wf-prev" @click="wf.prevStep()">上一步</button>
+        <button type="button" class="trpg-btn" :disabled="wf.committing" @click="modal.done()">{{ wf.committed ? '完成关闭' : '取消' }}</button>
+        <button v-if="!isFirst && !wf.committed" type="button" class="trpg-btn" :disabled="wf.busy || wf.committing" data-testid="wf-prev" @click="wf.prevStep()">上一步</button>
         <button v-if="!isLast" type="button" class="trpg-btn trpg-btn--primary" :disabled="wf.loading || wf.busy" data-testid="wf-next" @click="wf.nextStep()">下一步</button>
-        <button v-else type="button" class="trpg-btn trpg-btn--primary" :disabled="wf.loading || wf.busy || wf.committing || wf.blockers.length > 0" data-testid="wf-confirm" @click="onConfirm">
+        <button v-else-if="wf.committed && wf.lastAutoFillFailed" type="button" class="trpg-btn trpg-btn--primary" data-testid="wf-retry-autofill-foot" @click="onRetryFill">重试填入输入框</button>
+        <button v-else-if="!wf.committed" type="button" class="trpg-btn trpg-btn--primary" :disabled="wf.loading || wf.busy || wf.committing || wf.blockers.length > 0" data-testid="wf-confirm" @click="onConfirm">
           {{ wf.committing ? '正在写入…' : '确认应用全部改动' }}
         </button>
       </div>

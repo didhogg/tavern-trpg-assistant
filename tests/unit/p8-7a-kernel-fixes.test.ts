@@ -118,26 +118,55 @@ describe('P8-7A 内核修复：cfg.summons、placeTemplate、teleport、正式�
     const info = cardInfo(card, fireballAct, [])
     expect(info.buttons).not.toContain('placeTemplate')
     expect(info.mapActions.map((m) => m.action)).toEqual(['placeTemplate'])
-    expect(info.mapActions[0]?.data).toMatchObject({ type: 'sphere', size: 20, units: 'ft', isEmanation: false })
+    expect(info.mapActions[0]?.data).toMatchObject({ type: 'sphere', size: 20, units: 'ft', isEmanation: false, durationUnits: 'inst', isInstantaneous: true })
 
-    // 灵体卫士（emanation）：range.units === 'self' + sphere/radius
+    // 灵体卫士（emanation）：item.system.duration 为 10 分钟、act.duration.override=false 时必须继承非瞬时
     const sgTpl = extractTemplateData({
       range: { value: 15, units: 'self' },
+      duration: { units: 'inst', override: false },
+      item: { system: { duration: { value: '10', units: 'minute' } } },
       target: { template: { type: 'radius', size: 15, units: 'ft' } },
       requiresConcentration: true,
       labels: { duration: '10 分钟' },
     })
-    expect(sgTpl).toMatchObject({ type: 'radius', size: 15, isEmanation: true, concentration: true, durationLabel: '10 分钟' })
+    expect(sgTpl).toMatchObject({ type: 'radius', size: 15, isEmanation: true, concentration: true, durationLabel: '10 分钟', durationUnits: 'minute', isInstantaneous: false })
+
+    // 油腻术（非专注持续）：act.duration.override=false 时读取 item.system.duration = minute
+    const greaseTpl = extractTemplateData({
+      range: { value: 60, units: 'ft' },
+      duration: { units: 'inst', override: false },
+      item: { system: { duration: { value: '1', units: 'minute' } } },
+      target: { template: { type: 'square', size: 10, units: 'ft' } },
+      requiresConcentration: false,
+      labels: { duration: '1 分钟' },
+    })
+    expect(greaseTpl).toMatchObject({ type: 'square', size: 10, isEmanation: false, concentration: false, durationUnits: 'minute', isInstantaneous: false })
 
     // 全部 9 种官方形状都能转为画布 TemplateShape
     const scale = { unitsPerPx: 0.05, unit: '尺', cellPx: 100 }
     for (const type of ['circle', 'sphere', 'cylinder', 'radius', 'cone', 'cube', 'square', 'line', 'wall']) {
       const shape = templateShapeFromOfficial(
-        { type, size: 20, width: 5, height: null, count: 1, units: 'ft', rangeValue: 60, rangeUnits: 'ft', durationLabel: '', concentration: false, isEmanation: false, applicableBehaviors: [] },
+        { type, size: 20, width: 5, height: null, count: 1, units: 'ft', rangeValue: 60, rangeUnits: 'ft', durationLabel: '', durationUnits: 'inst', isInstantaneous: true, concentration: false, isEmanation: false, applicableBehaviors: [] },
         { x: 300, y: 300 }, scale, 2000,
       )
       expect(['circle', 'cone', 'rectangle', 'line']).toContain(shape.type)
     }
+
+    // 结构化 projectileCount：仅由官方 target.affects.count 推导，零法术名硬编码
+    const oldSimplify = g.dnd5e.utils.simplifyBonus
+    g.dnd5e.utils.simplifyBonus = (f: string, d: any) => (f === '2 + @item.level' ? 2 + Number(d?.item?.level ?? 0) : oldSimplify(f, d))
+    const mmAct: any = {
+      id: 'mm', type: 'damage', name: 'Cast',
+      getRollData: () => ({ pending: Promise.resolve(1) }),
+      item: { name: 'Spell', type: 'spell', system: { level: 1, target: { affects: { type: 'creature', count: '2 + @item.level' }, template: { type: '' } } } },
+      target: { affects: {}, template: {}, override: false },
+      _usageChatButtons: () => [{ action: 'rollDamage', label: '伤害' }],
+      shouldHideChatButton: () => false,
+    }
+    expect(cardInfo({ id: 'c1', system: { scaling: 0 }, getFlag: () => undefined }, mmAct, []).projectileCount).toBe(3)
+    expect(cardInfo({ id: 'c2', system: { scaling: 1 }, getFlag: () => undefined }, mmAct, []).projectileCount).toBe(4)
+    expect(info.projectileCount).toBeNull()
+    g.dnd5e.utils.simplifyBonus = oldSimplify
   })
 
   it('extractTeleportData 严格遵循 teleport.override ? act.teleport : act.range', () => {

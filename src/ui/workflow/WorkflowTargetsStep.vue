@@ -16,7 +16,8 @@ const manualName = ref('')
 const manualAc = ref('')
 
 const hasTemplateAction = computed(() => !!wf.prep?.mapActions.some((m) => m.action === 'placeTemplate'))
-const canMultiMissile = computed(() => !!wf.prep && wf.prep.selected.hasDamage && !wf.prep.selected.hasAttack && !wf.prep.selected.hasSave)
+const maxProjectiles = computed(() => wf.prep?.projectileCount ?? null)
+const canMultiMissile = computed(() => maxProjectiles.value !== null && maxProjectiles.value > 1)
 const totalMissiles = computed(() => wf.actionTargets.reduce((n, t) => n + missileCountFor(wf.mapDraft, t.id), 0))
 
 async function submitManual(): Promise<void> {
@@ -60,7 +61,7 @@ const needsTargetBlocker = computed(() => wf.hasBlocker('targetsList'))
     <div v-if="wf.actionTargets.length" class="wf-card" data-testid="wf-selected-targets">
       <div class="wf-card-head">
         <b>已选目标（{{ wf.actionTargets.length }}）</b>
-        <span v-if="canMultiMissile" class="wf-muted">合计 {{ totalMissiles }} 发</span>
+        <span v-if="canMultiMissile" class="wf-muted">已分配 {{ totalMissiles }} / {{ maxProjectiles }} 发</span>
       </div>
       <div v-for="t in wf.actionTargets" :key="t.id" class="wf-roll-controls" :data-testid="`wf-picked-${t.id}`">
         <strong>{{ t.name }}</strong>
@@ -69,7 +70,7 @@ const needsTargetBlocker = computed(() => wf.hasBlocker('targetsList'))
         <template v-if="canMultiMissile">
           <button type="button" class="trpg-btn trpg-btn--small" :data-testid="`wf-missile-dec-${t.id}`" @click="wf.setMissileCountForTarget(t.id, Math.max(0, missileCountFor(wf.mapDraft, t.id) - 1))">−</button>
           <span :data-testid="`wf-missile-cnt-${t.id}`">{{ missileCountFor(wf.mapDraft, t.id) }} 发</span>
-          <button type="button" class="trpg-btn trpg-btn--small" :data-testid="`wf-missile-inc-${t.id}`" @click="wf.setMissileCountForTarget(t.id, missileCountFor(wf.mapDraft, t.id) + 1)">+</button>
+          <button type="button" class="trpg-btn trpg-btn--small" :disabled="maxProjectiles !== null && totalMissiles >= maxProjectiles" :data-testid="`wf-missile-inc-${t.id}`" @click="wf.setMissileCountForTarget(t.id, missileCountFor(wf.mapDraft, t.id) + 1)">+</button>
         </template>
         <button type="button" class="ps-link-btn" :data-testid="`wf-remove-target-${t.id}`" @click="wf.removeActionTarget(t.id)">移除</button>
       </div>

@@ -4,8 +4,10 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { readActionTemplateMeta } from '../../core/action-map/template-map'
 import { MAP_FLAG } from '../../core/map/data'
-import { allTokens } from '../../core/map/token-data'
+import { tokenCentre } from '../../core/map/party-effective'
+import { allTokens, findPersonToken } from '../../core/map/token-data'
 import { useCampaignStore } from '../../stores/campaign'
+import { useMapMovementStore } from '../../stores/map-movement'
 import { CONE_ANGLE, templateName, type TemplateItem, type TemplateShape } from '../../core/map/objects'
 import {
   dragShape,
@@ -101,7 +103,37 @@ export const useTemplateTool = defineStore('map-template-tool', () => {
         })
       }
     }
-  }, { deep: false })
+  }, { deep: false, immediate: true })
+
+  /** 将灵气模板形状的中心对齐到施法者棋子中心（支持 circle/cone/line/rectangle）。 */
+  function recenterTemplate(s: TemplateShape, c: Pt): TemplateShape {
+    if (s.type === 'rectangle') return { ...s, x: c.x - s.width / 2, y: c.y - s.height / 2 }
+    return { ...s, x: c.x, y: c.y }
+  }
+  function emanationTarget(region: Record<string, unknown> | undefined): Pt | null {
+    const meta = readActionTemplateMeta(region)
+    if (!meta?.isEmanation || !meta.casterId || !map.current) return null
+    const spot = findPersonToken(map.wholeMap, meta.casterId)
+    if (!spot || spot.folded || spot.scene !== map.current._id) return null
+    return tokenCentre(map.current, spot.token)
+  }
+  const movement = useMapMovementStore()
+  movement.onNotice((ev) => {
+    if (ev.kind !== 'move' || map.readOnly || !map.current) return
+    const regs = (map.current.regions as Array<Record<string, unknown>> | undefined) ?? []
+    for (const r of regs) {
+      const c = emanationTarget(r)
+      if (!c) continue
+      const item = map.templates.find((t) => t.id === String(r._id ?? ''))
+      if (!item) continue
+      const f = frame.value
+      const curCanvas = { x: item.shape.x - f.x, y: item.shape.y - f.y }
+      const next = recenterTemplate(item.shape, c)
+      if (Math.hypot(next.x - curCanvas.x, next.y - curCanvas.y) > 1) {
+        void map.editTemplate(item.id, { shape: next })
+      }
+    }
+  })
 
   // 当前测距形状（记住上次选的；首次是折线）
   const mode = ref<MeasureMode>('polyline')
@@ -202,10 +234,15 @@ export const useTemplateTool = defineStore('map-template-tool', () => {
   const savedOnLevel = computed<TemplateItem[]>(() => {
     const lv = map.level?._id ?? ''
     const f = frame.value
+    const regs = (map.current?.regions as Array<Record<string, unknown>> | undefined) ?? []
     const shiftShape = (s: TemplateShape): TemplateShape => ({ ...s, x: s.x - f.x, y: s.y - f.y })
     return map.templates
       .filter((t) => !t.levels.length || !lv || t.levels.includes(lv))
-      .map((t) => ({ ...t, shape: shiftShape(t.shape) }))
+      .map((t) => {
+        const reg = regs.find((r) => String(r._id ?? '') === t.id)
+        const c = emanationTarget(reg)
+        return { ...t, shape: c ? recenterTemplate(t.shape, c) : shiftShape(t.shape) }
+      })
   })
   const savedMeasured = computed(() => {
     const preview = savedPreview.value

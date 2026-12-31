@@ -11,6 +11,7 @@ import type {
 import type { MapCommitInput } from '../core/saves/kernel-roster'
 import { createEmptyMapDraft, missileCountFor, personTargetIdsOf, planActionChanges } from '../core/action-map/plan'
 import type { ActionMapDraft, ActionPersonTarget, ActionTarget, ActionTokenTarget, MapPickMode, TokenSaveDraft } from '../core/action-map/types'
+import type { ActionSummonData, ActionTemplateData } from '../rules/kernel/workflow-types'
 import { findPersonToken, tokenAt, tokenFlags, type TokenDoc } from '../core/map/token-data'
 import type { SheetEdit } from '../rules/kernel/frame/commands-sheet'
 import { useAppStore } from './app'
@@ -28,6 +29,16 @@ import {
   effectiveHitOf, loadWorkflowAutoMode, saveWorkflowAutoMode, stepsForView, type CheckRow, type SaveRow,
 } from './action-workflow-helpers'
 import * as R from './action-workflow-recipe'
+
+export interface DraftContext {
+  ownerKey: string
+  contextVersion: number
+  sceneId: string | null
+  levelId: string | null
+  profileId: string | null
+  scaling: number
+  expectedSummonCount: number | null
+}
 
 /** 第一步的用法选择单（准备结果给出的默认值 + 玩家改的）：清单里有 cause.resources 这类项时照实交数组（空数组也交），官方才知道玩家取消勾选。 */
 export function usageOf(p: WorkflowPrepareResult, o: WorkflowUsageOverrides): WorkflowUsageOverrides {
@@ -112,6 +123,8 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
   const loading = ref(false)
   const busy = ref(false)
   const committing = ref(false)
+  const committed = ref(false)
+  const draftContext = shallowRef<DraftContext | null>(null)
   const error = ref('')
   const autoMode = ref(loadWorkflowAutoMode())
   const currentStep = ref<WorkflowStepId>('config')
@@ -212,6 +225,7 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
       tokenDocs: tokenDocsMap.value,
       casterToken: casterTokenInfo.value,
       attackTargetMap: attackTargetMap.value,
+      manualAttackHits: Object.fromEntries(r.attacks.map((a, i) => [i, a.manualHit])),
     })
   })
 
@@ -321,6 +335,8 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
     draftMode.value = mode
     pickingOnMap.value = null
     invalidation.value = null
+    committed.value = false
+    draftContext.value = null
     lastAutoFillFailed.value = false
     lastRecordedId.value = null
     itemDisplayName.value = displayItemName ?? ''; prepare.value = null; report.value = null; recipe.value = null; candidates.value = []
@@ -353,14 +369,33 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
     } catch (e) { error.value = e instanceof Error ? e.message : String(e) } finally { loading.value = false }
   }
 
-  /** 同步人物目标进 actionTargets 与内核 recipe.targets（严防 tokenId 泄漏进 recipe.targets）。 */
+  /** 同步人物目标进 actionTargets 与内核 recipe.targets，并同步 attackTargetMap（严防 tokenId 泄漏进内核）。 */
   async function syncTargetsToRecipe(nextTargets: ActionTarget[]): Promise<void> {
     actionTargets.value = nextTargets
     skipTargets.value = false
     if (nextTargets.length && banner.value?.items.every((b) => b.step === 'targets')) banner.value = null
     const personIds = personTargetIdsOf(nextTargets)
     if (!recipe.value) return
-    await edit((r) => R.setTargets({ ...r, apply: true }, personIds, hasAttack()))
+    const prevMap = attackTargetMap.value
+    const atk = hasAttack()
+    const nextMap: Record<number, string> = {}
+    await edit((r) => {
+      const base = R.setTargets({ ...r, apply: true }, personIds, false)
+      if (!atk) return base
+      const nextAttacks = nextTargets.length
+        ? nextTargets.map((t, i) => {
+          if (t.kind === 'person') {
+            const j = r.attacks.findIndex((a, k) => a.targetId === t.actorId && !prevMap[k])
+            return j >= 0 ? r.attacks[j]! : R.blankAttack(t.actorId)
+          }
+          const j = r.attacks.findIndex((_, k) => prevMap[k] === t.id)
+          nextMap[i] = t.id
+          return j >= 0 ? r.attacks[j]! : { ...R.blankAttack(null), acOverride: t.ac ?? null }
+        })
+        : [r.attacks.find((a, k) => a.targetId === null && !prevMap[k]) ?? R.blankAttack(null)]
+      return { ...base, attacks: nextAttacks, lanes: R.remapAttackLanes(base.lanes, r.attacks, nextAttacks) }
+    })
+    attackTargetMap.value = atk ? nextMap : {}
   }
 
   async function addPersonTarget(actorId: string): Promise<void> {
@@ -545,9 +580,27 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
     return usageOfPrepare(p, o)
   }
 
+  function setDraftContext(ctx: DraftContext | null): void {
+    draftContext.value = ctx
+  }
+
+  function summonMetaOf(view = prep.value): ActionSummonData | null {
+    const m = view?.mapActions.find((x) => x.action === 'placeSummons')
+    return m ? (m.data as unknown as ActionSummonData) : null
+  }
+  function templateMetaOf(view = prep.value): ActionTemplateData | null {
+    const m = view?.mapActions.find((x) => x.action === 'placeTemplate')
+    return m ? (m.data as unknown as ActionTemplateData) : null
+  }
+
   async function refreshPrepare(nextOverrides?: WorkflowUsageOverrides): Promise<void> {
     const r = recipe.value
     if (!r) return
+    const prevAct = r.activityId
+    const prevProfile = r.usage.profile ?? summonMetaOf()?.profile ?? null
+    const prevScaling = prep.value?.usage.scaling ?? 0
+    const prevSummonCount = summonMetaOf()?.count ?? null
+    const prevTplSize = templateMetaOf()?.size ?? null
     busy.value = true; error.value = ''
     try {
       const o = nextOverrides ?? r.usage
@@ -556,6 +609,22 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
       recipe.value = R.setUsage(r, usageOf(p, o), p.selected.id)
     } catch (e) { error.value = e instanceof Error ? e.message : String(e) } finally { busy.value = false }
     await rerun()
+    // §4.3 仅使受变更影响的地图落位失效，绝不静默复用旧方案或旧数量
+    const nextAct = recipe.value?.activityId ?? prevAct
+    const nextProfile = nextOverrides?.profile ?? recipe.value?.usage.profile ?? summonMetaOf()?.profile ?? null
+    const nextScaling = prep.value?.usage.scaling ?? prevScaling
+    const nextSummonCount = summonMetaOf()?.count ?? null
+    const nextTplSize = templateMetaOf()?.size ?? null
+    if (nextAct !== prevAct && (mapDraft.value.summon || mapDraft.value.template || mapDraft.value.teleport)) {
+      mapDraft.value = { ...mapDraft.value, summon: null, template: null, teleport: null }
+      invalidation.value = { reason: '已切换活动，原地图选位已失效，请回地图重选或改用纯文字继续' }
+    } else if (mapDraft.value.summon && (nextProfile !== prevProfile || nextSummonCount !== prevSummonCount || (nextScaling !== prevScaling && nextProfile !== mapDraft.value.summon.profileId))) {
+      mapDraft.value = { ...mapDraft.value, summon: null }
+      invalidation.value = { reason: '召唤方案或数量已变更，原落点已失效，请回地图重选或改用纯文字继续' }
+    } else if (mapDraft.value.template && (nextTplSize !== prevTplSize || nextScaling !== prevScaling)) {
+      mapDraft.value = { ...mapDraft.value, template: null }
+      invalidation.value = { reason: '施放环阶或模板参数已变更，原地图模板已失效，请回地图重选或改用纯文字继续' }
+    }
   }
 
   const hasAttack = () => !!report.value?.card?.hasAttack
@@ -564,10 +633,38 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
     if (exists) return removeActionTarget(`p:${tid}`)
     return addPersonTarget(tid)
   }
-  const chooseSkipTargets = () => { skipTargets.value = true; banner.value = null; actionTargets.value = []; return edit((r) => ({ ...R.setTargets(r, [], hasAttack()), apply: false })) }
+  const chooseSkipTargets = () => { skipTargets.value = true; banner.value = null; actionTargets.value = []; attackTargetMap.value = {}; return edit((r) => ({ ...R.setTargets(r, [], hasAttack()), apply: false })) }
   const addAttackRay = () => edit(R.addAttack)
-  const removeAttackRay = (id: string) => edit((r) => R.removeAttack(r, Number(id.replace('atk-', ''))))
+  const removeAttackRay = (id: string) => {
+    const idx = Number(id.replace('atk-', ''))
+    const nextMap: Record<number, string> = {}
+    for (const [k, v] of Object.entries(attackTargetMap.value)) {
+      const n = Number(k)
+      if (n < idx) nextMap[n] = v
+      else if (n > idx) nextMap[n - 1] = v
+    }
+    attackTargetMap.value = nextMap
+    return edit((r) => R.removeAttack(r, idx))
+  }
   const updateAttack = (id: string, patch: Partial<ActionAttackPlan>) => edit((r) => R.updateAttack(r, Number(id.replace('atk-', '')), patch))
+  const setAttackTarget = (id: string, targetKey: string) => {
+    const idx = Number(id.replace('atk-', ''))
+    const nextMap = { ...attackTargetMap.value }
+    if (!targetKey) {
+      delete nextMap[idx]
+      attackTargetMap.value = nextMap
+      return updateAttack(id, { targetId: null, acOverride: null })
+    }
+    if (targetKey.startsWith('p:')) {
+      delete nextMap[idx]
+      attackTargetMap.value = nextMap
+      return updateAttack(id, { targetId: targetKey.slice(2), acOverride: null })
+    }
+    const found = actionTargets.value.find((t) => t.id === targetKey)
+    nextMap[idx] = targetKey
+    attackTargetMap.value = nextMap
+    return updateAttack(id, { targetId: null, acOverride: found?.ac ?? null })
+  }
   const updateSave = (tid: string, patch: { mode?: CheckAdvMode; manualPassed?: boolean | null }) => edit((r) => R.setRollPlan(r, 'saves', tid, patch))
   const setConc = (tid: string, patch: { mode?: CheckAdvMode; bonus?: string; manualPassed?: boolean | null }) => edit((r) => R.setConcPlan(r, tid, patch))
   const toggleEffect = (tid: string, eid: string, on: boolean) => {
@@ -597,6 +694,26 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
     visitedSteps.value = new Set([...visitedSteps.value, first.step])
   }
 
+  function undecidedTokenSaveBlockers(): WorkflowBlocker[] {
+    if (!prep.value?.selected.hasSave || !recipe.value?.apply) return []
+    const ab = saveAbility.value || prep.value.saveSpec?.abilities[0]?.key || 'dex'
+    const out: WorkflowBlocker[] = []
+    for (const t of actionTargets.value) {
+      if (t.kind !== 'token') continue
+      const sd = mapDraft.value.tokenSaves[t.id]
+      if (!sd || (sd.total === null && sd.manualPassed === null)) {
+        const missingMod = (t.saveMods[ab] ?? null) === null
+        out.push({
+          step: 'check', field: 'saveRolls',
+          label: `独立棋子「${t.name}」待豁免`,
+          detail: missingMod ? `缺少 ${ab.toUpperCase()} 豁免调整值，请手动判定通过或失败` : '请掷出豁免或手动判定通过/失败',
+          severity: 'warn',
+        })
+      }
+    }
+    return out
+  }
+
   /** 全自动：把所有还没掷的道一次要齐（一次整机运行里逐道向骰盘要点）。 */
   async function runAutoToSummary(): Promise<void> {
     const v = prep.value
@@ -611,6 +728,18 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
     if (v.selected.hasFormula && !utilityResult.value) want.push('formula')
     await roll(want.filter((l) => !lanes.has(l)))
     if (error.value) return
+    if (v.selected.hasSave) {
+      const ab = saveAbility.value || v.saveSpec?.abilities[0]?.key || 'dex'
+      for (const t of actionTargets.value) {
+        if (t.kind !== 'token') continue
+        const sd = mapDraft.value.tokenSaves[t.id]
+        if ((!sd || (sd.total === null && sd.manualPassed === null)) && (t.saveMods[ab] ?? null) !== null) {
+          await rollTokenSave(t.id, ab)
+        }
+      }
+      const pend = undecidedTokenSaveBlockers()
+      if (pend.length) { showBlockingBanner(pend); return }
+    }
     if (v.selected.hasDamage) {
       const dmg = hasAttack() ? hitDamageLanes() : ['damage']
       await roll(dmg.filter((l) => !(l in (recipe.value?.lanes ?? {}))))
@@ -633,7 +762,7 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
     const next = steps.value[steps.value.indexOf(cur) + 1]
     if (!next) return
     if (next === 'summary') {
-      const inc = computeIncompleteRollBlockers(prep.value, steps.value, attacks.value, saves.value, checks.value, report.value)
+      const inc = [...computeIncompleteRollBlockers(prep.value, steps.value, attacks.value, saves.value, checks.value, report.value), ...undecidedTokenSaveBlockers()]
       if (inc.length) { showBlockingBanner(inc); return }
     }
     banner.value = null; goStep(next)
@@ -646,11 +775,22 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
 
   function editFromSummary(step: WorkflowStepId): void { returnStep.value = step; goStep(step) }
 
-  /** 6 态提交前重校验：场景 / 施法者棋子 / 独立目标棋子是否仍在且未重绑。 */
+  /** 6 态提交前重校验：战役版本 / 场景 / 楼层 / 施法者棋子 / 召唤方案与数量 / 飞弹总数 / 独立豁免。 */
   function validateBeforeCommit(): string | null {
     const r = recipe.value
     if (!r) return '没有待提交的行动草稿'
     if (!roster.rows.some((row) => row.id === r.casterId)) return '施法者已不在当前战役名册中'
+    const hasMapDraft = !!(mapDraft.value.teleport || mapDraft.value.summon || mapDraft.value.template)
+    const ctx = draftContext.value
+    if (hasMapDraft && ctx && (ctx.ownerKey !== ownerKey() || ctx.contextVersion !== campaign.contextVersion)) {
+      return '战役状态已切换，原地图选位已失效，请回地图重选或改用纯文字继续'
+    }
+    const scenes = (mapStore.wholeMap as { scenes?: Array<{ _id: string; levels?: Array<{ _id: string }> }> } | null)?.scenes ?? []
+    const sceneHasLevel = (sid: string, lid: string | null) => {
+      const sc = scenes.find((x) => x._id === sid)
+      if (!sc) return false
+      return !lid || !sc.levels?.length || sc.levels.some((l) => l._id === lid)
+    }
     for (const t of actionTargets.value) {
       if (t.kind === 'person' && !roster.rows.some((row) => row.id === t.actorId)) {
         return `目标人物「${t.name}」已不在当前战役名册中`
@@ -662,13 +802,37 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
       }
     }
     const tp = mapDraft.value.teleport
-    if (tp && !tokenAt(mapStore.wholeMap, tp.sceneId, tp.tokenId)) return '施法者棋子已从地图移除，请回地图重选传送落点'
+    if (tp && (!sceneHasLevel(tp.sceneId, tp.levelId) || !tokenAt(mapStore.wholeMap, tp.sceneId, tp.tokenId))) {
+      return '传送场景、楼层或施法者棋子已变化，请回地图重选传送落点'
+    }
+    const tpl = mapDraft.value.template
+    if (tpl && !sceneHasLevel(tpl.sceneId, tpl.levelId)) return '模板所在场景或楼层已不存在，请回地图重选'
+    const sm = mapDraft.value.summon
+    if (sm) {
+      if (!sceneHasLevel(sm.sceneId, sm.levelId)) return '召唤所在场景或楼层已不存在，请回地图重选'
+      const meta = summonMetaOf()
+      const expectedProfile = r.usage.profile ?? meta?.profile ?? null
+      if (sm.profileId !== expectedProfile || (sm.profileId && meta?.availableProfiles.length && !meta.availableProfiles.some((x) => x.id === sm.profileId))) {
+        return '召唤方案已变更或当前环阶不可用，请回地图重选'
+      }
+      const expectedCount = Math.max(1, meta?.count ?? ctx?.expectedSummonCount ?? sm.positions.length)
+      if (sm.positions.length !== expectedCount) {
+        return `召唤落点数量（${sm.positions.length}）与应放数量（${expectedCount}）不一致，请补齐落点或改用纯文字继续`
+      }
+    }
+    const projMax = prep.value?.projectileCount
+    if (projMax && projMax > 1 && actionTargets.value.length) {
+      const assigned = actionTargets.value.reduce((n, t) => n + missileCountFor(mapDraft.value, t.id), 0)
+      if (assigned <= 0 || assigned > projMax) return `已分配 ${assigned} 发，须在 1~${projMax} 发之间`
+    }
+    const pendSave = undecidedTokenSaveBlockers()
+    if (pendSave.length) return `${pendSave[0]!.label}：${pendSave[0]!.detail}`
     return null
   }
 
   /** 单事务联合提交（突破 person.id 冷启动限制 + 防连点幂等锁 + 正式 concentrationEffectId 绑定）。 */
   async function confirmCommit(autoFill: boolean): Promise<boolean> {
-    if (committing.value) return false
+    if (committing.value || committed.value) return false
     const v = prep.value
     const r = recipe.value
     const key = ownerKey()
@@ -724,6 +888,7 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
               tokenDocs: tokenDocsMap.value,
               casterToken: casterTokenInfo.value,
               attackTargetMap: attackTargetMap.value,
+              manualAttackHits: Object.fromEntries(cur.attacks.map((a, i) => [i, a.manualHit])),
             })
             mapChanged = formalPlan.hasMapChanges
             return {
@@ -738,6 +903,7 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
       if (!done) return false
       const rep = done as ActionReport
       report.value = rep
+      committed.value = true
       if (mapChanged) lastJointUndoAt.value = Date.now()
       const first = attacks.value[0]?.result
       const formula = rep.damages.damage?.formula || Object.values(rep.damages)[0]?.formula || first?.formula || v.itemName
@@ -796,7 +962,7 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
   }
 
   return {
-    casterId, itemId, prep, report, recipe, candidates, targetsMap, loading, busy, committing, error,
+    casterId, itemId, prep, report, recipe, candidates, targetsMap, loading, busy, committing, committed, draftContext, error,
     draftMode, hasDraft, actionTargets, mapDraft, pickingOnMap, invalidation, attackTargetMap, actionPlan,
     lastAutoFillFailed, lastJointUndoAt,
     autoMode, setAutoMode, currentStep, returnStep, banner, visitedSteps, steps,
@@ -805,9 +971,9 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
     blockers, blockersForStep, hasBlocker, summaryLine,
     open, refreshPrepare, toggleTarget, chooseSkipTargets,
     addPersonTarget, addTokenTarget, addManualTarget, removeActionTarget, setTargetsFromMap,
-    setMissileCountForTarget, rollTokenSave, setTokenSaveMode, toggleTokenEffect, updateMapDraft,
+    setMissileCountForTarget, rollTokenSave, setTokenSaveMode, toggleTokenEffect, updateMapDraft, setDraftContext,
     clearInvalidationToText, mapTargetCount, missileCountFor,
-    addAttackRay, removeAttackRay, updateAttack, updateSave, setConc,
+    addAttackRay, removeAttackRay, updateAttack, setAttackTarget, updateSave, setConc,
     toggleEffect, setDamageType, setEnchant, setProfile,
     rollOneAttack, rollAllAttacks, rollAttackDamage, rollDamage, rollSaves, rollChecks, rollUtility, rollTargetConcentration,
     runAutoToSummary, goStep, nextStep, prevStep, editFromSummary, returnToSummary: runAutoToSummary, confirmCommit, retryAutoFill, undoLastJoint,

@@ -67,7 +67,7 @@ const configLines = computed(() => {
         <button type="button" class="trpg-btn trpg-btn--small" data-testid="wf-back-targets" @click="wf.editFromSummary('targets')">回去改</button>
       </div>
       <p v-if="wf.skipTargets" class="wf-muted">不选目标，仅扣除自身资源与记录掷骰</p>
-      <p v-else class="wf-muted">{{ wf.selectedTargetIds.map((id) => wf.targetsMap[id]?.name ?? id).join('、') || '未选' }}（{{ wf.applyToTargets ? '同步改目标数据' : '只看不改目标' }}）</p>
+      <p v-else class="wf-muted">{{ wf.actionTargets.map((t) => `${t.name}${t.kind === 'token' ? '（棋子）' : t.kind === 'manual' ? '（手填）' : ''}`).join('、') || wf.selectedTargetIds.map((id) => wf.targetsMap[id]?.name ?? id).join('、') || '未选' }}（{{ wf.applyToTargets ? '同步改目标数据' : '只看不改目标' }}）</p>
     </div>
 
     <div v-if="wf.steps.includes('check')" class="wf-card">
@@ -78,11 +78,12 @@ const configLines = computed(() => {
       </div>
       <ul v-if="wf.attacks.length" class="wf-sum-list">
         <li v-for="(a, i) in wf.attacks" :key="a.id">
-          第 {{ i + 1 }} 发（{{ a.targetId ? wf.targetsMap[a.targetId]?.name : '无目标' }}）：{{ a.result?.total ?? '手判' }} · {{ effectiveHitOf(a) ? (a.result?.critical ? '暴击命中' : '命中') : '未中' }}<template v-if="effectiveHitOf(a) && a.damage"> · 伤害 {{ a.damage.total }}</template>
+          第 {{ i + 1 }} 发（{{ wf.attackTargetMap[a.index] ? (wf.actionTargets.find((t) => t.id === wf.attackTargetMap[a.index])?.name ?? '独立目标') : a.targetId ? wf.targetsMap[a.targetId]?.name : '无目标' }}）：{{ a.result?.total ?? '手判' }} · {{ effectiveHitOf(a) ? (a.result?.critical ? '暴击命中' : '命中') : '未中' }}<template v-if="effectiveHitOf(a) && a.damage"> · 伤害 {{ a.damage.total }}</template>
         </li>
       </ul>
-      <ul v-else-if="wf.saves.length" class="wf-sum-list">
+      <ul v-else-if="wf.saves.length || (wf.actionPlan?.tokenOutcomes.length)" class="wf-sum-list">
         <li v-for="s in wf.saves" :key="s.actorId">{{ s.actorName }}：{{ s.result?.total ?? '手判' }} · {{ effectiveSavePassedOf(s) ? '通过' : '失败' }}</li>
+        <li v-for="tok in wf.actionPlan?.tokenOutcomes ?? []" :key="tok.targetId">{{ tok.name }}（棋子）：{{ tok.savePassed === null ? '待判定' : tok.savePassed ? '豁免通过' : '豁免失败' }}</li>
       </ul>
       <p v-else-if="wf.utilityResult" class="wf-muted">公式结果：{{ wf.utilityResult.total }}（{{ wf.utilityResult.formula }}）</p>
       <p v-else-if="wf.checks.length" class="wf-muted">{{ wf.checks.map((c) => `${c.actorName} ${c.result?.total ?? '-'}`).join(' · ') }}</p>
@@ -95,9 +96,12 @@ const configLines = computed(() => {
         <button type="button" class="trpg-btn trpg-btn--small" data-testid="wf-back-damage" @click="wf.editFromSummary('damage')">回去改</button>
       </div>
       <p v-if="wf.damageResult"><b>总计 {{ wf.damageResult.total }}</b>（{{ wf.damageResult.formula }}）</p>
-      <ul v-if="changedPreviews.length" class="wf-sum-list">
+      <ul v-if="changedPreviews.length || wf.actionPlan?.tokenOutcomes.length" class="wf-sum-list">
         <li v-for="prev in changedPreviews" :key="prev.actorId">
           {{ prev.actorName }}：{{ previewDeltaText(prev) }}
+        </li>
+        <li v-for="tok in wf.actionPlan?.tokenOutcomes ?? []" :key="tok.targetId">
+          {{ tok.name }}（棋子）：HP {{ tok.hpBefore }} → {{ tok.hpAfter }}<template v-if="tok.notes.length">（{{ tok.notes.join(' · ') }}）</template>
         </li>
       </ul>
     </div>

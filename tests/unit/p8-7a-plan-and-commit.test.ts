@@ -190,6 +190,75 @@ describe('P8-7A 纯计划入口 planActionChanges 与单事务联合提交 / 撤
     expect(back.scenes[0]!.tokens[0]).toEqual({ _id: 't1', x: 10, y: 20 })
   })
 
+  it('独立棋子豁免待判定（savePassed === null）绝不默认失败扣血', () => {
+    const tTok: ActionTarget = {
+      id: 't:sc1:g-nomod', kind: 'token', sceneId: 'sc1', tokenId: 'g-nomod', name: '未知怪物', ac: 13,
+      hp: { value: 18, max: 18, temp: 0 }, saveMods: { dex: null },
+      runtime: { hp: { value: 18, max: 18, temp: 0 } },
+    }
+    const plan = planActionChanges({
+      casterId: 'c1', casterName: '法师', itemId: 'fb', itemName: '火球术', activityId: 'a1', activityName: '火球术',
+      card: cardOf(), report: reportOf(20, 'fire'), targets: [tTok], apply: true, mapDraft: createEmptyMapDraft(),
+      tokenDocs: { 'sc1:g-nomod': { _id: 'g-nomod', name: '未知怪物', x: 100, y: 100, flags: { 'trpg-assistant': { runtime: { hp: { value: 18, max: 18, temp: 0 } } } } } },
+    })
+    expect(plan.mapOps).toEqual([])
+    expect(plan.tokenOutcomes[0]).toMatchObject({ hpBefore: 18, hpAfter: 18, appliedDamage: 0, savePassed: null })
+    expect(plan.tokenOutcomes[0]?.notes).toContain('待手动判定豁免')
+  })
+
+  it('真实 overlay 地图（refs + patches + baseLookup）联合提交、失败回滚、联合撤销与冲突拒绝', async () => {
+    const baseScene = {
+      _id: 'sc-lib-1', name: '库地图', width: 1000, height: 1000,
+      tokens: [{ _id: 'tok-lib-1', name: '库地精', x: 120, y: 120, flags: { 'trpg-assistant': { runtime: { hp: { value: 10, max: 10, temp: 0 } } } } }],
+      regions: [],
+    }
+    const baseLookup = (version: string) => (version === 'v-lib-1'
+      ? { scene: structuredClone(baseScene), layers: [], notes: [], nfolders: [], sources: [] }
+      : undefined)
+    const afterTok = { _id: 'tok-lib-1', name: '库地精', x: 120, y: 120, flags: { 'trpg-assistant': { runtime: { hp: { value: 3, max: 10, temp: 0 } } } } }
+    const initOverlay = { refs: [{ map: 'sc-lib-1', version: 'v-lib-1', name: '库地图' }], patches: {}, scenes: [] }
+
+    await withDb(async (db) => {
+      const { campaign: c, clock } = await setup(db)
+      await c.startNewCampaign(NEW)
+      const ws = await c.getWorkspace(OWNER.ownerKey)
+      await db.workspaces.put({
+        ...ws!,
+        data: { ...ws!.data, map: structuredClone(initOverlay) },
+      })
+      const s = new KernelSaveService({ db, campaign: c, rules: makeRegistry(), now: clock, checkRefs: async (refs) => refs.map((ref) => ({ ok: true, ref })) })
+      await s.bind(OWNER.ownerKey, makeCampaign())
+
+      // 失败回滚：op.before 不匹配时抛错，法术位与地图补丁均零残留
+      await expect(s.apply(
+        OWNER.ownerKey,
+        [{ action: 'update', type: 'Actor', pack: null, parentUuid: null, data: { _id: 'c1', system: { spells: { spell2: { value: 1 } } } } }],
+        0,
+        { ops: [{ scene: 'sc-lib-1', field: 'tokens', id: 'tok-lib-1', before: { ...baseScene.tokens[0]!, x: 999 }, after: afterTok }], baseLookup },
+      )).rejects.toMatchObject({ code: 'E_REVISION_CONFLICT' })
+      const afterFailKernel = await s.read(OWNER.ownerKey)
+      expect((afterFailKernel!.actors[0]!.state.actor.system as { spells: { spell2: { value: number } } }).spells.spell2.value).toBe(2)
+      expect((await db.workspaces.get(OWNER.ownerKey))!.data.map).toEqual(initOverlay)
+
+      // 正式联合提交：写入 patches 而非整图副本
+      const committed = await s.apply(
+        OWNER.ownerKey,
+        [{ action: 'update', type: 'Actor', pack: null, parentUuid: null, data: { _id: 'c1', system: { spells: { spell2: { value: 1 } } } } }],
+        0,
+        { ops: [{ scene: 'sc-lib-1', field: 'tokens', id: 'tok-lib-1', before: baseScene.tokens[0]!, after: afterTok }], baseLookup },
+      )
+      expect((committed.workspace.data.map as { scenes: unknown[]; patches: Record<string, unknown> }).scenes).toEqual([])
+      expect(Object.keys((committed.workspace.data.map as { patches: Record<string, unknown> }).patches).length).toBeGreaterThan(0)
+
+      // 联合撤销：精确回到原件（法术位 2 + 无补丁残留）
+      const undone = await s.undo(OWNER.ownerKey, committed.kernel.revision, baseLookup)
+      expect(undone?.mapRestored).toBe(true)
+      expect((undone!.kernel.actors[0]!.state.actor.system as { spells: { spell2: { value: number } } }).spells.spell2.value).toBe(2)
+      expect((undone!.workspace.data.map as { patches?: Record<string, unknown> }).patches ?? {}).toEqual({})
+      expect((undone!.workspace.data.map as { scenes?: unknown[] }).scenes ?? []).toEqual([])
+    })
+  })
+
   it('攻击类独立棋子按 attackTargetMap 逐发命中结算伤害且不污染内核 targetId', () => {
     const tTok: ActionTarget = {
       id: 't:sc1:gob1', kind: 'token', sceneId: 'sc1', tokenId: 'gob1', name: '地精 1', ac: 15,
@@ -218,5 +287,15 @@ describe('P8-7A 纯计划入口 planActionChanges 与单事务联合提交 / 撤
     expect(plan.personTargetIds).toEqual([])
     // 第 0 发命中 10 火焰（抗性减半=5），第 1 发未中忽略 -> HP 15 → 10
     expect(plan.tokenOutcomes[0]).toMatchObject({ tokenId: 'gob1', hpBefore: 15, hpAfter: 10, appliedDamage: 5 })
+
+    // 未掷命中骰直接改判命中（report.attacks 为空）也必须实扣伤害
+    const manualPlan = planActionChanges({
+      casterId: 'c1', casterName: '法师', itemId: 'fb', itemName: '火焰箭', activityId: 'a1', activityName: '攻击',
+      card: atkCard, report: { ...atkReport, attacks: [], damages: { 'damage:0': atkReport.damages['damage:0']! } },
+      targets: [tTok], apply: true, mapDraft: createEmptyMapDraft(),
+      attackTargetMap: { 0: tTok.id }, manualAttackHits: { 0: true },
+      tokenDocs: { 'sc1:gob1': { _id: 'gob1', name: '地精 1', x: 100, y: 100, flags: { 'trpg-assistant': { runtime: { hp: { value: 15, max: 15, temp: 0 } } } } } },
+    })
+    expect(manualPlan.tokenOutcomes[0]).toMatchObject({ tokenId: 'gob1', hpBefore: 15, hpAfter: 10, appliedDamage: 5 })
   })
 })

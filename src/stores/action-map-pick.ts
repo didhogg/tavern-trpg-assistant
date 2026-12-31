@@ -3,7 +3,7 @@
 //   teleport（落点距离 + 软警告/硬阻塞 + 纯传送直确认）/ summon（批量落位 + findPlacementCells 自动排布）。
 //   严格复用限知可见棋子集合（tpl.visibleTokens），选前/取消/切图/切层零写入，退出时安全恢复原 tools.active。
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { templateShapeFromOfficial } from '../core/action-map/template-map'
 import type { ActionTarget, MapPickMode, SummonPlacementDraft, TeleportDraft, TemplatePlacementDraft } from '../core/action-map/types'
 import { docId } from '../core/map/ids'
@@ -13,15 +13,21 @@ import { sceneRectOf } from '../core/map/scene-frame'
 import { findPersonToken, tokenAt, tokenFlags } from '../core/map/token-data'
 import type { ActionSummonData, ActionTeleportData, ActionTemplateData } from '../rules/kernel/workflow-types'
 import { useActionWorkflowStore } from './action-workflow'
+import { useCampaignStore } from './campaign'
 import { useMapStore } from './map'
+import { useModalStore } from './modal'
 import { useToastStore } from './toast'
+import { useUiStore } from './ui'
 import { useTemplateTool } from '../ui/map-next/template-tool'
 import { useMapTools } from '../ui/map-next/tools'
 import type { ToolId } from '../ui/map-next/tool-sets'
 
 export const useActionMapPickStore = defineStore('action-map-pick', () => {
   const wf = useActionWorkflowStore()
+  const campaign = useCampaignStore()
   const map = useMapStore()
+  const modal = useModalStore()
+  const ui = useUiStore()
   const tpl = useTemplateTool()
   const tools = useMapTools()
   const toast = useToastStore()
@@ -34,6 +40,7 @@ export const useActionMapPickStore = defineStore('action-map-pick', () => {
   const teleportPoint = shallowRef<Pt | null>(null)
   const teleportWarnings = ref<string[]>([])
   const summonCount = ref(1)
+  const lockedCtx = shallowRef<{ ownerKey: string; contextVersion: number; casterId: string; sceneId: string; levelId: string | null; profileId: string | null } | null>(null)
 
   const on = computed(() => active.value !== null)
   const visibleTokenKeys = computed(() => new Set(tpl.visibleTokens.map((t) => t.key)))
@@ -68,14 +75,23 @@ export const useActionMapPickStore = defineStore('action-map-pick', () => {
     return hit ? (hit.data as unknown as ActionSummonData) : null
   }
 
-  function start(mode: MapPickMode): void {
+  function start(mode: MapPickMode): boolean {
     if (!map.current) {
       toast.info('当前没有打开地图，可在行动向导里直接选择人物或手填目标')
-      return
+      return false
     }
     if (!active.value) prevTool.value = tools.active
     active.value = mode
     wf.pickingOnMap = mode
+    const sd = summonActionData()
+    lockedCtx.value = {
+      ownerKey: campaign.owner?.ownerKey ?? '',
+      contextVersion: campaign.contextVersion,
+      casterId: wf.casterId,
+      sceneId: map.current._id,
+      levelId: map.level?._id ?? null,
+      profileId: wf.recipe?.usage.profile ?? sd?.profile ?? null,
+    }
 
     if (mode === 'target') {
       pickedTokenKeys.value = wf.actionTargets
@@ -84,7 +100,8 @@ export const useActionMapPickStore = defineStore('action-map-pick', () => {
       if (tools.active) tools.exit()
     } else if (mode === 'template') {
       const td = templateActionData()
-      keepTemplateOnMap.value = !!td && (td.concentration || !!td.durationLabel)
+      // 仅专注或非瞬时持续模板默认留图；瞬时（如火球术）默认不留图
+      keepTemplateOnMap.value = !!td && (td.concentration || !td.isInstantaneous)
       tools.select('measure')
       const kind = td?.type === 'cone' ? 'cone' : td?.type === 'line' || td?.type === 'wall' ? 'line' : td?.type === 'cube' || td?.type === 'square' ? 'rectangle' : 'circle'
       tpl.setMode(kind)
@@ -100,10 +117,10 @@ export const useActionMapPickStore = defineStore('action-map-pick', () => {
       teleportWarnings.value = wf.mapDraft.teleport?.softWarnings ?? []
     } else if (mode === 'summon') {
       if (tools.active) tools.exit()
-      const sd = summonActionData()
       summonCount.value = Math.max(1, sd?.count ?? 1)
       summonPositions.value = wf.mapDraft.summon?.positions ?? []
     }
+    return true
   }
 
   function restoreTool(): void {
@@ -117,9 +134,25 @@ export const useActionMapPickStore = defineStore('action-map-pick', () => {
     if (!active.value) return
     if (active.value === 'template') tpl.clearDraft()
     active.value = null
+    lockedCtx.value = null
     wf.pickingOnMap = null
     restoreTool()
   }
+
+  // 切离地图页（如手机返回）或切图/切层/切战役时自动退出挑选，绝不丢失向导草稿或混用旧场景坐标
+  watch(() => [campaign.owner?.ownerKey, campaign.contextVersion, map.current?._id, map.level?._id, ui.page] as const, ([owner, ver, sc, lv, page]) => {
+    if (!active.value || !lockedCtx.value) return
+    if (page !== 'map') {
+      cancel()
+      if (modal.layers.length >= 2) modal.unshelve(false)
+      return
+    }
+    if (owner !== lockedCtx.value.ownerKey || ver !== lockedCtx.value.contextVersion || sc !== lockedCtx.value.sceneId || (lv ?? null) !== lockedCtx.value.levelId) {
+      cancel()
+      wf.invalidation = { reason: '选位期间地图、楼层或战役已切换，请回地图重选或改用纯文字继续' }
+      if (modal.layers.length >= 2) modal.unshelve(true)
+    }
+  })
 
   /** 在画布上点击一枚棋子（target 模式严格过滤限知不可见棋子）。 */
   function toggleTokenKey(key: string): void {
@@ -256,14 +289,17 @@ export const useActionMapPickStore = defineStore('action-map-pick', () => {
       }
       wf.updateMapDraft({ teleport: tpDraft })
     } else if (mode === 'summon') {
-      if (!summonPositions.value.length) { toast.info('请先点地图选择至少 1 个落点，或点「自动排布」'); return false }
+      if (summonPositions.value.length < summonCount.value) {
+        toast.info(`还需要选择 ${summonCount.value - summonPositions.value.length} 个落点（或点「自动排布」）`)
+        return false
+      }
       const sd = summonActionData()
       const smDraft: SummonPlacementDraft = {
         sceneId, levelId, summonCastId: wf.mapDraft.summon?.summonCastId ?? docId(),
-        profileId: sd?.profile ?? null,
+        profileId: wf.recipe?.usage.profile ?? sd?.profile ?? null,
         profileName: sd?.name ?? '召唤物',
         actorUuid: sd?.actorUuid ?? null,
-        positions: summonPositions.value,
+        positions: summonPositions.value.slice(0, summonCount.value),
         tokenSize: { width: 1, height: 1 },
         tokenBaseName: sd?.name || wf.prep?.itemName || '召唤物',
         disposition: 1,
@@ -272,16 +308,58 @@ export const useActionMapPickStore = defineStore('action-map-pick', () => {
       wf.updateMapDraft({ summon: smDraft })
     }
 
+    wf.setDraftContext({
+      ownerKey: lockedCtx.value?.ownerKey ?? campaign.owner?.ownerKey ?? '',
+      contextVersion: lockedCtx.value?.contextVersion ?? campaign.contextVersion,
+      sceneId,
+      levelId,
+      profileId: wf.recipe?.usage.profile ?? summonActionData()?.profile ?? null,
+      scaling: wf.prep?.usage.scaling ?? 0,
+      expectedSummonCount: mode === 'summon' ? summonCount.value : null,
+    })
     active.value = null
+    lockedCtx.value = null
     wf.pickingOnMap = null
     restoreTool()
     return true
   }
 
-  /** 纯传送地图浮条直确认（单事务提交法术位 + 位置）。 */
+  /** 纯传送地图浮条直确认（失败时保留挑选条与向导草稿，绝不双关）。 */
   async function confirmPureTeleport(): Promise<boolean> {
-    if (!(await confirmToDraft())) return false
-    return wf.confirmCommit(false)
+    if (!map.current || active.value !== 'teleport' || !teleportPoint.value) {
+      toast.info('请先在画布上点一个传送落点')
+      return false
+    }
+    const sceneId = map.current._id
+    const levelId = map.level?._id ?? null
+    const spot = findPersonToken(map.wholeMap, wf.casterId)
+    if (!spot || spot.folded || spot.scene !== sceneId) {
+      toast.info('施法者不在当前地图上，无法直接传送')
+      return false
+    }
+    const from = { x: Number(spot.token.x ?? 0), y: Number(spot.token.y ?? 0) }
+    const distUnits = tpl.scale ? Math.hypot(teleportPoint.value.x - from.x, teleportPoint.value.y - from.y) * tpl.scale.unitsPerPx : null
+    wf.updateMapDraft({
+      teleport: {
+        sceneId, levelId, tokenId: spot.token._id, from, to: teleportPoint.value,
+        distanceUnits: distUnits, unitsLabel: tpl.unitLabel, softWarnings: [...teleportWarnings.value],
+      },
+    })
+    wf.setDraftContext({
+      ownerKey: lockedCtx.value?.ownerKey ?? campaign.owner?.ownerKey ?? '',
+      contextVersion: lockedCtx.value?.contextVersion ?? campaign.contextVersion,
+      sceneId, levelId, profileId: null, scaling: wf.prep?.usage.scaling ?? 0, expectedSummonCount: null,
+    })
+    const ok = await wf.confirmCommit(false)
+    if (!ok) {
+      toast.error(wf.error || '传送确认失败，请重试或进向导调整')
+      return false
+    }
+    active.value = null
+    lockedCtx.value = null
+    wf.pickingOnMap = null
+    restoreTool()
+    return true
   }
 
   return {

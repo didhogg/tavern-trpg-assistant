@@ -18,6 +18,7 @@ const teleportData = computed(() => {
   const m = p.value?.mapActions.find((x) => x.action === 'planTeleport')
   return m ? (m.data as unknown as ActionTeleportData) : null
 })
+const templateData = computed(() => p.value?.mapActions.find((x) => x.action === 'placeTemplate') ?? null)
 const summonProfileOptions = computed(() => (summonData.value?.availableProfiles ?? []).map((pr) => ({
   value: pr.id,
   label: `${pr.name}${pr.count && pr.count > 1 ? ` ×${pr.count}` : ''}`,
@@ -77,7 +78,7 @@ const concEndOptions = computed(() => {
       </div>
       <p class="wf-muted">{{ wf.invalidation.reason }}</p>
       <div class="wf-row-grid">
-        <button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" data-testid="wf-inv-repick" @click="enterActionMapPick(teleportData ? 'teleport' : summonData ? 'summon' : 'target')">回地图重选</button>
+        <button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" data-testid="wf-inv-repick" @click="enterActionMapPick(teleportData ? 'teleport' : summonData ? 'summon' : templateData ? 'template' : 'target')">回地图重选</button>
         <button type="button" class="trpg-btn trpg-btn--small" data-testid="wf-inv-text" @click="wf.clearInvalidationToText()">改用纯文字继续</button>
       </div>
     </div>

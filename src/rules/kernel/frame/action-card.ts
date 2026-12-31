@@ -55,13 +55,31 @@ function profileDisplayName(p: any): string {
   return String(p?._id ?? '召唤方案')
 }
 
+function effectiveDurationOf(act: any): any {
+  return act.duration?.override ? act.duration : (act.item?.system?.duration ?? act.duration ?? {})
+}
+
 function durationTextOf(act: any): string {
   const label = String(act.labels?.duration ?? '').trim()
   if (label) return label
-  const d = act.duration ?? act.item?.system?.duration ?? {}
+  const d = effectiveDurationOf(act)
   if (!d?.units || d.units === 'inst') return ''
   const val = d.value ? `${d.value} ` : ''
   return `${val}${d.units}`.trim()
+}
+
+function projectileCountOf(act: any, card: any): number | null {
+  const tgt = act.target?.override ? act.target : (act.item?.system?.target ?? act.target)
+  if (tgt?.template?.type) return null
+  const raw = tgt?.affects?.count
+  if (raw === undefined || raw === null || raw === '') return null
+  const rawRollData = act.getRollData?.({ deterministic: true })
+  const rollData: Record<string, unknown> = rawRollData && typeof rawRollData === 'object' ? { ...rawRollData } : {}
+  if (!rollData.item && act.item?.system?.level !== undefined) {
+    rollData.item = { level: Number(act.item.system.level ?? 0) + Number(card?.system?.scaling ?? 0) }
+  }
+  const count = evalFormulaCount(raw, rollData)
+  return count !== null && count > 1 ? count : null
 }
 
 function summonProfilesOf(act: any, rollData: Record<string, unknown>): ActionSummonProfile[] {
@@ -88,6 +106,9 @@ export function extractTemplateData(act: any): ActionTemplateData | null {
   const behaviors = Array.isArray(act.applicableBehaviors)
     ? act.applicableBehaviors.map((b: any) => String(b?.type ?? b?._id ?? b))
     : []
+  const d = effectiveDurationOf(act)
+  const durationUnits = d?.units ? String(d.units).toLowerCase() : null
+  const isInstantaneous = !durationUnits || durationUnits === 'inst' || durationUnits === 'instantaneous'
   return {
     type,
     size: numOrNull(tpl.size),
@@ -98,6 +119,8 @@ export function extractTemplateData(act: any): ActionTemplateData | null {
     rangeValue,
     rangeUnits,
     durationLabel: durationTextOf(act),
+    durationUnits,
+    isInstantaneous,
     concentration: !!(act.requiresConcentration || act.item?.system?.properties?.has?.('concentration')),
     isEmanation,
     applicableBehaviors: behaviors,
@@ -256,5 +279,6 @@ export function cardInfo(card: any, act: any, actors: any[]): ActionCardInfo {
     unsupported: actions.filter((a) => !(a in BUTTON_STEP)),
     scaling: Number(card.system?.scaling ?? 0),
     spellLevel: act.item?.type === 'spell' ? Number(act.item.system?.level ?? 0) : null,
+    projectileCount: projectileCountOf(act, card),
   }
 }

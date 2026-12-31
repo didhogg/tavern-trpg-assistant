@@ -65,7 +65,7 @@ export function setTargets(r: ActionRecipe, targets: string[], hasAttack: boolea
 }
 
 /** 攻击各发重排后，把 attack:i / damage:i 的骰点跟着那一发走。 */
-function remapAttackLanes(lanes: Record<string, number[]>, before: ActionAttackPlan[], after: ActionAttackPlan[]): Record<string, number[]> {
+export function remapAttackLanes(lanes: Record<string, number[]>, before: ActionAttackPlan[], after: ActionAttackPlan[]): Record<string, number[]> {
   const out = Object.fromEntries(Object.entries(lanes).filter(([k]) => !/^(attack|damage):\d+$/.test(k)))
   after.forEach((plan, i) => {
     const j = before.indexOf(plan)

@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import { useActionMapPickStore } from '../../stores/action-map-pick'
 import { useActionWorkflowStore } from '../../stores/action-workflow'
-import { resumeActionWorkflow } from '../workflow/action-map-launch'
+import { discardShelvedActionModal, resumeActionWorkflow } from '../workflow/action-map-launch'
 import { useTemplateTool } from './template-tool'
 
 const pick = useActionMapPickStore()
@@ -32,7 +32,7 @@ async function onConfirmToDraft(): Promise<void> {
 }
 
 async function onDirectTeleport(): Promise<void> {
-  await pick.confirmPureTeleport()
+  if (await pick.confirmPureTeleport()) discardShelvedActionModal()
 }
 
 function onCancel(): void {

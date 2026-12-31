@@ -19,7 +19,7 @@ export interface CheckRow { actorId: string; actorName: string; mode: CheckAdvMo
 const EMPTY_CARD: Omit<ActionCardInfo, 'activityId' | 'activityType' | 'activityName' | 'itemName'> = {
   buttons: [], hasAttack: false, hasSave: false, hasCheck: false, hasDamage: false, hasFormula: false, isHeal: false,
   saveSpec: null, checkSpec: null, utilitySpec: null, healSpec: null, damageHint: '', damageChoices: [], effects: [],
-  enchant: null, form: false, mapActions: [], unsupported: [], scaling: 0, spellLevel: null,
+  enchant: null, form: false, mapActions: [], unsupported: [], scaling: 0, spellLevel: null, projectileCount: null,
 }
 
 export function buildView(prep: WorkflowPrepareResult, card: ActionCardInfo | null): WorkflowView {

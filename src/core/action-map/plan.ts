@@ -81,6 +81,8 @@ export interface PlanActionInput {
   casterToken?: { sceneId: string; tokenId: string; token: TokenDoc } | null
   /** 攻击类逐发命中映射到独立目标：attackIndex -> ActionTarget.id（确保 tokenId 不泄漏进内核 attacks[i].targetId）。 */
   attackTargetMap?: Record<number, string>
+  /** 各发手判命中覆写（含未掷命中直接改判命中的情形）。 */
+  manualAttackHits?: Record<number, boolean | null>
   /** 状态目录（给独立棋子应用状态记号用）。 */
   statuses?: readonly StatusMeta[]
   /** 稳定 ID 生成器（纯函数可注入，方便单测断言幂等与编号）。 */
@@ -147,21 +149,26 @@ export function planActionChanges(input: PlanActionInput): ActionPlan {
     const tempBefore = hpNow?.temp ?? 0
     const max = hpNow?.max ?? 0
 
-    // 豁免系数（来自向导草稿 tokenSaves）
+    // 豁免系数（来自向导草稿 tokenSaves）；待判定时绝不默认失败扣血
     const saveDraft = input.mapDraft.tokenSaves[target.id] ?? null
     const savePassed = saveDraft ? (saveDraft.manualPassed ?? saveDraft.passed ?? null) : null
+    const undecidedSave = !!input.card?.hasSave && !isHeal && !isAttack && savePassed === null
     const saveMult = savePassed === true && input.card?.saveSpec ? ON_SAVE_MULT[input.card.saveSpec.onSave] : 1
 
     let targetParts = sharedParts
     let targetMissiles = missiles
-    if (isAttack && input.report) {
+    if (undecidedSave) {
+      targetMissiles = 0
+    } else if (isAttack && input.report) {
       const atkParts: Array<{ total: number; type: string }> = []
       let hitCount = 0
       for (const [idxStr, tid] of Object.entries(input.attackTargetMap ?? {})) {
         if (tid !== target.id) continue
         const idx = Number(idxStr)
         const atk = input.report.attacks.find((a) => a.index === idx)
-        if (!atk?.effectiveHit) continue
+        const manual = input.manualAttackHits?.[idx]
+        const hit = manual !== undefined && manual !== null ? manual : !!atk?.effectiveHit
+        if (!hit) continue
         const d = input.report.damages[`damage:${idx}`]
         if (!d) continue
         hitCount++
@@ -173,6 +180,7 @@ export function planActionChanges(input: PlanActionInput): ActionPlan {
     }
 
     const dmg = computeTokenDamageParts(target, targetParts, isHeal || isAttack ? 1 : saveMult, targetMissiles)
+    if (undecidedSave) dmg.notes.push('待手动判定豁免')
     let hpAfter = hpBefore
     let tempAfter = tempBefore
     let nextRuntime: TokenRuntime = { ...runtimeBase }

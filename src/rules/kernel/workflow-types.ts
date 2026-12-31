@@ -307,6 +307,8 @@ export interface ActionTemplateData {
   rangeValue: number | null
   rangeUnits: string | null
   durationLabel: string
+  durationUnits: string | null
+  isInstantaneous: boolean
   concentration: boolean
   isEmanation: boolean
   applicableBehaviors: string[]
@@ -364,6 +366,8 @@ export interface ActionCardInfo {
   unsupported: string[]
   scaling: number
   spellLevel: number | null
+  /** 由官方 target.affects.count 等结构化字段推导的可核验多发/飞弹数（null = 不适用或无确定数量）。 */
+  projectileCount?: number | null
 }
 
 export interface ActionAttackOut extends WorkflowAttackRollResult { index: number; targetId: string | null; effectiveHit: boolean | null; critical: boolean }
