@@ -5,6 +5,7 @@ import {
   hasTargetDelta, isGenericActivityName, loadWorkflowAutoMode, saveWorkflowAutoMode, stepsForView, stepTitle,
 } from '../../src/stores/action-workflow-helpers'
 import * as R from '../../src/stores/action-workflow-recipe'
+import { executeRecipeAttempt } from '../../src/stores/action-workflow'
 
 function makePrep(): WorkflowPrepareResult {
   return {
@@ -151,5 +152,40 @@ describe('P7-11 行动向导：步骤跟官方卡按钮走、选择单按道清�
     const tempText = buildWorkflowSummaryLine(v, { ...emptyReport(c), targets: [onlyTemp] }, r, { c: '爱丽丝' })
     expect(tempText).toContain('目标变化：爱丽丝 临时 0→5')
     expect(tempText).not.toContain('HP 7→7')
+  })
+
+  it('executeRecipeAttempt：attempt() 抛异常时先 cancel 再原样重抛；commit 成功时绝不误调 cancel', async () => {
+    const start = R.setTargets(R.newRecipe('alice', 'potion1', 'heal1', {}), ['bob'], false)
+    const cancelled: string[][] = []
+    const confirmed: number[] = []
+    await expect(executeRecipeAttempt({
+      ownerKey: 'k1',
+      commit: false,
+      start,
+      attempt: async () => { throw new Error('boom-from-attempt') },
+      cancel: async (_k, touched) => { cancelled.push(touched) },
+      confirm: async (_k, ch) => { confirmed.push(ch.length) },
+      takeDie: async () => 4,
+    })).rejects.toThrow('boom-from-attempt')
+    expect(cancelled).toEqual([['alice', 'bob']])
+    expect(confirmed).toEqual([])
+
+    const cancelled2: string[][] = []
+    const confirmed2: number[] = []
+    const out = await executeRecipeAttempt({
+      ownerKey: 'k1',
+      commit: true,
+      start,
+      attempt: async () => ({
+        outcome: { status: 'complete', result: emptyReport(card(['rollHealing'])) },
+        changes: [{ action: 'delete', type: 'Item', pack: null, parentUuid: 'Actor.alice', data: { _id: 'potion1' } }],
+      }),
+      cancel: async (_k, touched) => { cancelled2.push(touched) },
+      confirm: async (_k, ch) => { confirmed2.push(ch.length) },
+      takeDie: async () => 4,
+    })
+    expect(out.report.blocked).toEqual([])
+    expect(cancelled2).toEqual([])
+    expect(confirmed2).toEqual([1])
   })
 })

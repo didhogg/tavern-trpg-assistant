@@ -33,6 +33,42 @@ export function usageOf(p: WorkflowPrepareResult, o: WorkflowUsageOverrides): Wo
 }
 const usageOfPrepare = usageOf
 
+/** 单次按选择单运行并处理异常/取消/确认边界（导出供单测验证回滚）。 */
+export async function executeRecipeAttempt(opts: {
+  ownerKey: string
+  commit: boolean
+  start: ActionRecipe
+  attempt: (k: string, casterId: string, fn: string, r: ActionRecipe) => Promise<{ outcome?: { status?: string; error?: string; result?: unknown; missing?: { dice?: { faces: number; lane: string } } }; changes?: unknown[] }>
+  cancel: (k: string, touched: string[]) => Promise<void>
+  confirm: (k: string, changes: KernelChange[]) => Promise<unknown>
+  takeDie: (faces: number) => Promise<number>
+}): Promise<{ report: ActionReport; recipe: ActionRecipe }> {
+  let r = opts.start
+  for (let step = 0; step < 64; step++) {
+    const touched = R.touchedOf(r)
+    let tried: Awaited<ReturnType<typeof opts.attempt>>
+    try {
+      tried = await opts.attempt(opts.ownerKey, r.casterId, 'actionRun', r)
+    } catch (err) {
+      try { await opts.cancel(opts.ownerKey, touched) } catch { /* 保留原始异常 */ }
+      throw err
+    }
+    const status = tried.outcome?.status as string | undefined
+    const need = tried.outcome?.missing?.dice as { faces: number; lane: string } | undefined
+    if (status === 'missing' && need?.lane) {
+      await opts.cancel(opts.ownerKey, touched)
+      r = R.addPoint(r, need.lane, await opts.takeDie(Number(need.faces) || 20))
+      continue
+    }
+    const bad = !!status && status !== 'complete' && status !== 'unsupported'
+    if (!opts.commit || bad) await opts.cancel(opts.ownerKey, touched)
+    else if (tried.changes?.length) await opts.confirm(opts.ownerKey, tried.changes as KernelChange[])
+    if (bad) throw new Error(tried.outcome?.error ?? `执行失败（${status}）`)
+    return { report: tried.outcome?.result as ActionReport, recipe: r }
+  }
+  throw new Error('所需掷骰次数过多，请检查公式')
+}
+
 export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
   const app = useAppStore()
   const campaign = useCampaignStore()
@@ -115,25 +151,16 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
   }
 
   /** 按选择单跑一次整机。缺骰点就向骰盘要一颗补进那一道再跑。commit = 把这次的变更写进存档（用传入那一份单，重做时不受之后改动影响）。 */
-  async function runRecipe(k: string, commit: boolean, start: ActionRecipe): Promise<{ report: ActionReport; recipe: ActionRecipe }> {
-    let r = start
-    for (let step = 0; step < 64; step++) {
-      const touched = R.touchedOf(r)
-      const tried = await be().attempt(k, r.casterId, 'actionRun', r)
-      const status = tried.outcome?.status as string | undefined
-      const need = tried.outcome?.missing?.dice as { faces: number; lane: string } | undefined
-      if (status === 'missing' && need?.lane) {
-        await be().cancel(k, touched)
-        r = R.addPoint(r, need.lane, await takeDie(Number(need.faces) || 20))
-        continue
-      }
-      const bad = !!status && status !== 'complete' && status !== 'unsupported'
-      if (!commit || bad) await be().cancel(k, touched)
-      else if (tried.changes?.length) await be().confirm(k, tried.changes as KernelChange[])
-      if (bad) throw new Error(tried.outcome?.error ?? `执行失败（${status}）`)
-      return { report: tried.outcome?.result as ActionReport, recipe: r }
-    }
-    throw new Error('所需掷骰次数过多，请检查公式')
+  function runRecipe(k: string, commit: boolean, start: ActionRecipe): Promise<{ report: ActionReport; recipe: ActionRecipe }> {
+    return executeRecipeAttempt({
+      ownerKey: k,
+      commit,
+      start,
+      attempt: (ok, cid, fn, rec) => be().attempt(ok, cid, fn, rec),
+      cancel: (ok, touched) => be().cancel(ok, touched),
+      confirm: (ok, changes) => be().confirm(ok, changes),
+      takeDie,
+    })
   }
 
   /** 预览：按当前选择单跑一次，刷新回报；顺带按官方卡给命中目标默认勾上效果。旧向导的运行回来时丢掉。 */

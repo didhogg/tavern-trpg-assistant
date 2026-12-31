@@ -78,8 +78,13 @@ function casterSummary(caster: any, item: any, itemSnap: any, recipe: ActionReci
 }
 
 /** 消耗品（如最后 1 瓶治疗药水）在步骤①被 autoDestroy 删掉后，从使用前快照重建内存副本供掷骰与卡面读取。 */
-function resolveCardActivity(caster: any, card: any, itemId: string, itemSnap: any, sourceId: string): any {
-  const fromCard = card.getAssociatedActivity?.({ scaled: true }) ?? card.getAssociatedActivity?.()
+export function resolveCardActivity(caster: any, card: any, itemId: string, itemSnap: any, sourceId: string): any {
+  let fromCard: any
+  try {
+    fromCard = card.getAssociatedActivity?.({ scaled: true }) ?? card.getAssociatedActivity?.() ?? null
+  } catch {
+    fromCard = null
+  }
   if (fromCard && (caster.items?.get?.(itemId) || fromCard.item)) return fromCard
   const ItemCls = g.CONFIG?.Item?.documentClass
   if (!ItemCls || !itemSnap) return fromCard

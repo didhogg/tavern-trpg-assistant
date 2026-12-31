@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 最小官方文档与小窗环境替身 */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { actionRun } from '../../src/rules/kernel/frame/action-engine'
+import { actionRun, resolveCardActivity } from '../../src/rules/kernel/frame/action-engine'
 import type { ActionRecipe } from '../../src/rules/kernel/workflow-types'
 
 const g = globalThis as any
@@ -129,5 +129,28 @@ describe('actionRun 自毁消耗品（如最后 1 瓶治疗药水）安全回放
     expect(report.targets[0]?.hpAfter).toBe(14)
     expect(report.casterSummary.some((s) => JSON.stringify(s).includes('已用完消耗'))).toBe(true)
     expect(g.game.messages.size).toBe(0)
+  })
+
+  it('card.getAssociatedActivity() 抛出 EmbeddedCollection 异常时，resolveCardActivity 仍回退到快照', () => {
+    const caster: any = { id: 'alice', items: { get: () => undefined } }
+    const card: any = {
+      system: { scaling: 0 },
+      getAssociatedActivity: () => {
+        throw new Error('undefined id [sYhoD6GDXs9OWwU3] does not exist in the EmbeddedCollection collection.')
+      },
+    }
+    const snap = {
+      _id: 'sYhoD6GDXs9OWwU3',
+      name: '治疗药水',
+      type: 'consumable',
+      system: {
+        quantity: 1,
+        uses: { max: '1', spent: 0, autoDestroy: true, value: 1 },
+        activities: { heal1: { _id: 'heal1', type: 'heal', name: 'Drink' } },
+      },
+    }
+    const rebuilt = resolveCardActivity(caster, card, 'sYhoD6GDXs9OWwU3', snap, 'heal1')
+    expect(rebuilt?.id).toBe('heal1')
+    expect(rebuilt?.type).toBe('heal')
   })
 })
