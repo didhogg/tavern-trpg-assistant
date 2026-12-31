@@ -21,6 +21,7 @@ import MapCard from './MapCard.vue'
 import MapFloorStrip from './MapFloorStrip.vue'
 import MapNotices from './MapNotices.vue'
 import AlignGuideBar from './AlignGuideBar.vue'
+import ActionPickBar from './ActionPickBar.vue'
 import PickMapBar from './PickMapBar.vue'
 import { useMapNav } from './nav'
 import MapToolPill from './MapToolPill.vue'
@@ -28,6 +29,7 @@ import VersionMenu from './VersionMenu.vue'
 import ToolBench from './ToolBench.vue'
 import TokenBench from './token/TokenBench.vue'
 import TemplateBench from './TemplateBench.vue'
+import { useActionMapPickStore } from '../../stores/action-map-pick'
 import { useTemplateTool } from './template-tool'
 import { useMapTokensStore } from '../../stores/map-tokens'
 import { useMapTools } from './tools'
@@ -43,6 +45,7 @@ const nav = useMapNav()
 const tools = useMapTools()
 const tokens = useMapTokensStore()
 const tpl = useTemplateTool()
+const actPick = useActionMapPickStore()
 const canvasOn = computed(() => props.mode === 'base' && !!map.current && !!map.level)
 const canvas = ref<InstanceType<typeof MapCanvas> | null>(null)
 const phase = ref<'loading' | 'ready' | 'file-missing' | 'net-failed' | 'unsupported'>('loading')
@@ -119,6 +122,7 @@ const zoomBtns = computed(() => [
     <MapNotices v-if="canvasOn" />
     <AlignGuideBar />
     <PickMapBar v-if="pick.onMap" />
+    <ActionPickBar />
     <div class="mn-zoom" data-testid="map-zoom">
       <button v-for="z in zoomBtns" :key="z.label" class="mn-zoom__btn" type="button" :disabled="!z.on" :title="noBase ? NO_BASE_TIP : z.label" :aria-label="z.label" :data-testid="`map-zoom-${z.icon}`" @click="z.run()"><Icon :name="z.icon" :size="16" /></button>
     </div>
@@ -136,8 +140,8 @@ const zoomBtns = computed(() => [
       <EnvPanel v-if="lit" />
     </div>
     <ToolBench v-if="tier === 'narrow' && tools.active && tools.benchOpen" float :main-h="0" />
-    <TokenBench v-else-if="tier === 'narrow' && !tools.active && (tokens.selected || tokens.members.length >= 2)" float />
-    <TemplateBench v-else-if="tier === 'narrow' && !tools.active && tpl.selectedEntry" float />
+    <TokenBench v-else-if="tier === 'narrow' && !tools.active && !actPick.on && (tokens.selected || tokens.members.length >= 2)" float />
+    <TemplateBench v-else-if="tier === 'narrow' && !tools.active && !actPick.on && tpl.selectedEntry" float />
     <button class="mn-locate" type="button" :disabled="noBase || !map.partyMarker" :title="noBase ? NO_BASE_TIP : map.partyMarker ? '居中到队伍' : LOCATE_TIP" aria-label="居中" data-testid="map-locate" @click="map.locateParty()"><Icon name="crosshair-simple" :size="18" /></button>
   </div>
 </template>

@@ -4,6 +4,8 @@
 //  小操作：小窗执行 → 立刻写存档（可撤销）          大操作：小窗执行 → 预览 → [确认] 写存档 / [取消] 按存档退回
 //  撤销：存档退一步 → 小窗里受影响的人按存档退回     回到自动：小窗里把字段改回基准值 → 写存档时差别自然消失
 import type { KernelActorCompact, KernelSaveService } from '../../core/saves/kernel'
+import type { MapCommitInput } from '../../core/saves/kernel-roster'
+import type { BaseLookup } from '../../core/map/overlay'
 import { isObject, itemForStateKey, type KernelActorStateLike } from '../../core/saves/state'
 import { actorIdOf } from '../../core/saves/split'
 import type { EntryRef } from '../../library/scopes'
@@ -306,6 +308,16 @@ export class KernelPeople {
     return { outcome, changes, preview, actorId }
   }
   async confirm(ownerKey: string, changes: KernelChange[], revision?: number) { return (await this.deps.saves.apply(ownerKey, changes, revision ?? await this.rev(ownerKey))).kernel }
+  /** 单事务联合提交（内核改动可为 0 条 + 最小地图对象补丁可为 0 条）；失败时按存档恢复小窗人物确保零残留。 */
+  async confirmJoint(ownerKey: string, changes: KernelChange[], mapCommit?: MapCommitInput, touchedIds: string[] = [], revision?: number) {
+    try {
+      return await this.deps.saves.apply(ownerKey, changes, revision ?? await this.rev(ownerKey), mapCommit)
+    } catch (error) {
+      const ids = [...new Set([...touchedIds, ...changes.map(actorIdOf).filter((id): id is string => !!id)])]
+      if (ids.length) await this.cancel(ownerKey, ids).catch((e) => console.warn('[trpg-assistant] 联合提交失败后未能恢复人物', e))
+      throw error
+    }
+  }
   /**
    * 降级演练（职业与出身弹窗右边的降级预览）：官方在小窗里真降一次，交回会收回的物品（已过显示出口）、生命上限 / 总等级前后；
    * 只算不存，算完马上按存档退回。
@@ -482,9 +494,31 @@ export class KernelPeople {
     return kernel
   }
 
+  /** 只读怪物准备态读数口（内存临时 Actor，零世界/名册污染）：给独立棋子取准备后豁免与抗性，读不出返回 null。 */
+  async monsterStats(ownerKey: string, entry: Record<string, unknown>): Promise<{
+    ac: number | null
+    hp: { value: number | null; max: number | null } | null
+    abilities: Record<string, { value: number | null; mod: number | null; save: number | null; proficient: number | null }>
+    traits: { di: string[]; dr: string[]; dv: string[]; ci: string[] }
+  } | null> {
+    try {
+      const out = await this.call(ownerKey, 'importMonster', entry)
+      if (!executed(out.status) || !out.result) return null
+      const r = out.result as Record<string, unknown>
+      return {
+        ac: typeof r.ac === 'number' ? r.ac : null,
+        hp: r.hp && typeof r.hp === 'object' ? r.hp as { value: number | null; max: number | null } : null,
+        abilities: (r.abilities && typeof r.abilities === 'object' ? r.abilities : {}) as Record<string, { value: number | null; mod: number | null; save: number | null; proficient: number | null }>,
+        traits: (r.traits && typeof r.traits === 'object' ? r.traits : { di: [], dr: [], dv: [], ci: [] }) as { di: string[]; dr: string[]; dv: string[]; ci: string[] },
+      }
+    } catch {
+      return null
+    }
+  }
+
   /** 撤销一步：存档退回后，小窗里受影响的人按存档退回（加人的撤销 = 删掉）。 */
-  async undo(ownerKey: string) {
-    const done = await this.deps.saves.undo(ownerKey, await this.rev(ownerKey))
+  async undo(ownerKey: string, baseLookup?: BaseLookup) {
+    const done = await this.deps.saves.undo(ownerKey, await this.rev(ownerKey), baseLookup)
     if (!done) return null
     for (const row of done.restored) await this.deps.runtime.restore(ownerKey, row.id, row.actor && withBase(done.kernel, row.actor))
     return done.kernel

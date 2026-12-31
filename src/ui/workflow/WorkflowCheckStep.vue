@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { ActionTokenTarget } from '../../core/action-map/types'
 import { effectiveHitOf, effectiveSavePassedOf } from '../../stores/action-workflow-helpers'
 import { useActionWorkflowStore } from '../../stores/action-workflow'
 import type { CheckAdvMode } from '../../rules/kernel/checks'
@@ -25,6 +26,11 @@ function targetOptionsForAttack() {
 function updateAttack(id: string, patch: { targetId?: string | null; mode?: CheckAdvMode; bonus?: string; acOverride?: number | null; manualHit?: boolean | null }): void {
   void wf.updateAttack(id, patch)
 }
+
+const tokenTargets = computed(() => wf.actionTargets.filter((t): t is ActionTokenTarget => t.kind === 'token'))
+const activeSaveAb = computed(() => wf.saveAbility || p.value?.saveSpec?.abilities[0]?.key || 'dex')
+function tokenSaveOf(id: string) { return wf.mapDraft.tokenSaves[id] ?? null }
+function tokenSaveMod(t: ActionTokenTarget): number | null { return t.saveMods[activeSaveAb.value] ?? null }
 
 function updateSave(actorId: string, patch: { mode?: CheckAdvMode; manualPassed?: boolean | null }): void {
   void wf.updateSave(actorId, patch)
@@ -121,6 +127,29 @@ function updateSave(actorId: string, patch: { mode?: CheckAdvMode; manualPassed?
           <span class="wf-gap" />
           <button type="button" class="trpg-btn trpg-btn--small" :class="{ 'is-selected': effectiveSavePassedOf(row) }" :data-testid="`wf-force-pass-${row.actorId}`" @click="updateSave(row.actorId, { manualPassed: true })">改判通过</button>
           <button type="button" class="trpg-btn trpg-btn--small" :class="{ 'is-selected': !effectiveSavePassedOf(row) }" :data-testid="`wf-force-fail-${row.actorId}`" @click="updateSave(row.actorId, { manualPassed: false })">改判失败</button>
+        </div>
+      </div>
+
+      <div v-for="tok in tokenTargets" :key="tok.id" class="wf-card" :data-testid="`wf-tok-save-row-${tok.id}`">
+        <div class="wf-roll-controls">
+          <strong>{{ tok.name }}</strong>
+          <small class="wf-pill">独立棋子{{ tokenSaveMod(tok) !== null ? ` · ${activeSaveAb.toUpperCase()} ${tokenSaveMod(tok)! >= 0 ? '+' : ''}${tokenSaveMod(tok)}` : ' · 无豁免记录' }}</small>
+          <Segmented :model-value="tokenSaveOf(tok.id)?.mode ?? 'rule'" :options="modeOpts" label="棋子豁免优劣势" @update:model-value="wf.setTokenSaveMode(tok.id, $event as CheckAdvMode)" />
+          <span class="wf-gap" />
+          <button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" :disabled="tokenSaveMod(tok) === null" :data-testid="`wf-roll-tok-save-${tok.id}`" @click="wf.rollTokenSave(tok.id, activeSaveAb)">
+            {{ tokenSaveOf(tok.id)?.total !== null && tokenSaveOf(tok.id)?.total !== undefined ? '重掷' : '掷豁免' }}
+          </button>
+        </div>
+        <div class="wf-verdict-row">
+          <span v-if="!tokenSaveOf(tok.id) || (tokenSaveOf(tok.id)!.total === null && tokenSaveOf(tok.id)!.manualPassed === null)" class="wf-muted">待掷豁免或手动判定</span>
+          <span v-else class="wf-roll-num">
+            <b v-if="tokenSaveOf(tok.id)!.total !== null">{{ tokenSaveOf(tok.id)!.total }}</b>
+            <small v-if="tokenSaveOf(tok.id)!.formula">（{{ tokenSaveOf(tok.id)!.formula }} vs DC {{ p.saveSpec.dc }}）</small>
+            <em class="wf-tag" :class="(tokenSaveOf(tok.id)!.manualPassed ?? tokenSaveOf(tok.id)!.passed) ? 'wf-tag--hit' : 'wf-tag--miss'">{{ (tokenSaveOf(tok.id)!.manualPassed ?? tokenSaveOf(tok.id)!.passed) ? '豁免通过' : '豁免失败' }}</em>
+          </span>
+          <span class="wf-gap" />
+          <button type="button" class="trpg-btn trpg-btn--small" :class="{ 'is-selected': (tokenSaveOf(tok.id)?.manualPassed ?? tokenSaveOf(tok.id)?.passed) === true }" @click="wf.rollTokenSave(tok.id, activeSaveAb, true)">改判通过</button>
+          <button type="button" class="trpg-btn trpg-btn--small" :class="{ 'is-selected': (tokenSaveOf(tok.id)?.manualPassed ?? tokenSaveOf(tok.id)?.passed) === false }" @click="wf.rollTokenSave(tok.id, activeSaveAb, false)">改判失败</button>
         </div>
       </div>
     </template>

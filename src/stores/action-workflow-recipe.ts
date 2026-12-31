@@ -6,8 +6,23 @@ export function newRecipe(casterId: string, itemId: string, activityId: string, 
   return {
     casterId, itemId, activityId, usage, targets: [], apply: true, attacks: [],
     saveAbility: null, saveBonus: '', saves: {}, checks: {}, damageBonus: '', damageCritical: false, damageTypes: {},
-    formulaBonus: '', conc: {}, effects: {}, enchant: null, lanes: {},
+    formulaBonus: '', conc: {}, effects: {}, enchant: null, lanes: {}, missileCounts: {},
   }
+}
+
+/** 调整多发/飞弹法术某个目标的发数（不清空已掷骰点）。 */
+export function setMissileCount(r: ActionRecipe, targetId: string, count: number): ActionRecipe {
+  const safe = Math.max(0, Math.trunc(Number.isFinite(count) ? count : 0))
+  return { ...r, missileCounts: { ...(r.missileCounts ?? {}), [targetId]: safe } }
+}
+
+/** 严格判断是否真的改了用法字段；未变时保留全部已掷骰点。 */
+function sameUsage(a: WorkflowUsageOverrides, b: WorkflowUsageOverrides): boolean {
+  const keys = ['spellSlot', 'scalingValue', 'consumeAction', 'consumeSpellSlot', 'concentrationBegin', 'concentrationEnd', 'attackMode', 'ammunition', 'profile'] as const
+  for (const k of keys) if ((a[k] ?? undefined) !== (b[k] ?? undefined)) return false
+  if (JSON.stringify(a.consumeResources ?? null) !== JSON.stringify(b.consumeResources ?? null)) return false
+  if (JSON.stringify(a.causeResources ?? null) !== JSON.stringify(b.causeResources ?? null)) return false
+  return true
 }
 
 /** 一次运行会改到的人（与内核 workflow-commands.actionTouched 一致：撤销预览时要退回这些人）。 */
@@ -23,8 +38,9 @@ export function blankAttack(targetId: string | null): ActionAttackPlan {
   return { targetId, mode: 'rule', bonus: '', acOverride: null, manualHit: null, manualCrit: null }
 }
 
-/** 用法（法术位、升环、消耗…）一变，卡就不同了：所有骰道作废。 */
+/** 用法（法术位、升环、消耗…）一变，卡就不同了：所有骰道作废；若未实际改变则保留已掷骰点。 */
 export function setUsage(r: ActionRecipe, usage: WorkflowUsageOverrides, activityId: string): ActionRecipe {
+  if (r.activityId === activityId && sameUsage(r.usage, usage)) return r
   return { ...r, usage, activityId, lanes: {} }
 }
 
@@ -33,7 +49,13 @@ export function setTargets(r: ActionRecipe, targets: string[], hasAttack: boolea
   const keep = new Set(targets)
   const pick = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => keep.has(k)))
   let attacks = r.attacks
-  let lanes = withoutLanes(r, (k) => { const who = k.split(':')[1]; return /^(save|check|conc):/.test(k) && !!who && !keep.has(who) })
+  let lanes = withoutLanes(r, (k) => {
+    const colon = k.indexOf(':')
+    if (colon < 0) return false
+    const prefix = k.slice(0, colon)
+    const who = k.slice(colon + 1)
+    return (prefix === 'save' || prefix === 'check' || prefix === 'conc') && !!who && !keep.has(who)
+  })
   if (hasAttack) {
     const next = targets.length ? targets.map((t) => r.attacks.find((a) => a.targetId === t) ?? blankAttack(t)) : [r.attacks.find((a) => a.targetId === null) ?? blankAttack(null)]
     lanes = remapAttackLanes(lanes, r.attacks, next)

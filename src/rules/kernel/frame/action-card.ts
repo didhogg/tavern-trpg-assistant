@@ -1,6 +1,6 @@
 // P7-11 从官方聊天卡读出向导要的东西：按钮（官方 _usageChatButtons 登记 = 向导步骤）、效果、豁免 / 检定、伤害类型选择、地图留口。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象无 TypeScript 声明 */
-import type { ActionCardInfo, ActionMapAction, WorkflowOnSave, WorkflowSelectOption } from '../workflow-types'
+import type { ActionCardInfo, ActionMapAction, ActionSummonData, ActionSummonProfile, ActionTeleportData, ActionTemplateData, WorkflowOnSave, WorkflowSelectOption } from '../workflow-types'
 import { computeDamageFormulaHint, damageTypeLabel, loc } from './workflow-helpers'
 
 const g = globalThis as any
@@ -23,18 +23,137 @@ const ON_SAVE_LABELS: Record<WorkflowOnSave, string> = { half: '豁免通过半�
 export function effectOf(ref: any): any { return ref?.effect ?? null }
 export function effectIdOf(ref: any): string { return String(effectOf(ref)?.id ?? ref?._id ?? '') }
 
+function numOrNull(raw: unknown): number | null {
+  if (raw === '' || raw === null || raw === undefined) return null
+  const n = Number(raw)
+  return Number.isFinite(n) ? n : null
+}
+
+function evalFormulaCount(raw: unknown, rollData: Record<string, unknown>): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return Math.max(0, Math.floor(raw))
+  const s = String(raw ?? '').trim()
+  if (!s) return null
+  if (/^\d+$/.test(s)) return Math.max(0, Number(s))
+  try {
+    const simplified = g.dnd5e?.utils?.simplifyBonus?.(s, rollData)
+    if (typeof simplified === 'number' && Number.isFinite(simplified)) return Math.max(0, Math.floor(simplified))
+  } catch {
+    // 忽略无法简化公式，返回 null 让上层如实提示
+  }
+  return null
+}
+
+function profileDisplayName(p: any): string {
+  const explicit = String(p?.name ?? '').trim()
+  if (explicit) return explicit
+  const uuid = String(p?.uuid ?? '').trim()
+  if (uuid) {
+    const m = /^@creature\[([^|\]]+)/i.exec(uuid)
+    if (m?.[1]) return m[1]
+    return uuid
+  }
+  return String(p?._id ?? '召唤方案')
+}
+
+function durationTextOf(act: any): string {
+  const label = String(act.labels?.duration ?? '').trim()
+  if (label) return label
+  const d = act.duration ?? act.item?.system?.duration ?? {}
+  if (!d?.units || d.units === 'inst') return ''
+  const val = d.value ? `${d.value} ` : ''
+  return `${val}${d.units}`.trim()
+}
+
+function summonProfilesOf(act: any, rollData: Record<string, unknown>): ActionSummonProfile[] {
+  const list: any[] = [...(act.availableProfiles ?? act.profiles ?? [])]
+  return list.map((p: any) => ({
+    id: String(p._id ?? ''),
+    name: profileDisplayName(p),
+    uuid: p.uuid ? String(p.uuid) : null,
+    count: evalFormulaCount(p.count, rollData),
+    rawCount: p.count === undefined || p.count === null || p.count === '' ? null : String(p.count),
+    types: [...(p.types ?? [])].map(String),
+    level: { min: numOrNull(p.level?.min), max: numOrNull(p.level?.max) },
+  }))
+}
+
+export function extractTemplateData(act: any): ActionTemplateData | null {
+  const tpl = act.target?.template
+  const type = String(tpl?.type ?? '').trim()
+  if (!type) return null
+  const rangeUnits = act.range?.units ? String(act.range.units) : null
+  const rangeValue = numOrNull(act.range?.value)
+  const isEmanation = type === 'radius' || (rangeUnits === 'self' && (type === 'sphere' || type === 'circle' || type === 'cylinder'))
+    || String(act.item?.system?.range?.type ?? '').toLowerCase() === 'emanation'
+  const behaviors = Array.isArray(act.applicableBehaviors)
+    ? act.applicableBehaviors.map((b: any) => String(b?.type ?? b?._id ?? b))
+    : []
+  return {
+    type,
+    size: numOrNull(tpl.size),
+    width: numOrNull(tpl.width),
+    height: numOrNull(tpl.height),
+    count: numOrNull(tpl.count),
+    units: tpl.units ? String(tpl.units) : null,
+    rangeValue,
+    rangeUnits,
+    durationLabel: durationTextOf(act),
+    concentration: !!(act.requiresConcentration || act.item?.system?.properties?.has?.('concentration')),
+    isEmanation,
+    applicableBehaviors: behaviors,
+  }
+}
+
+export function extractTeleportData(act: any): ActionTeleportData {
+  const override = !!act.teleport?.override
+  const distObj = override ? act.teleport : act.range
+  const units = distObj?.units ? String(distObj.units) : null
+  const rawVal = override ? act.teleport?.value : act.range?.value
+  const distance = units === 'any' ? null : numOrNull(rawVal)
+  return {
+    distance,
+    units,
+    override,
+    rangeValue: numOrNull(act.range?.value),
+    rangeUnits: act.range?.units ? String(act.range.units) : null,
+    isSelfRange: String(act.range?.units ?? '') === 'self',
+  }
+}
+
+export function extractSummonData(act: any, card: any): ActionSummonData {
+  const rollData = act.getRollData?.({ deterministic: true }) ?? {}
+  const availableProfiles = summonProfilesOf(act, rollData)
+  const rawFlag = card?.getFlag?.('dnd5e', 'summon.profile') ?? card?.getFlag?.('dnd5e', 'summons.profile')
+  const profileId = rawFlag ? String(rawFlag) : null
+  const matched = profileId ? availableProfiles.find((p) => p.id === profileId) ?? null : null
+  return {
+    mode: String(act.summon?.mode ?? ''),
+    profile: matched?.id ?? profileId,
+    actorUuid: matched?.uuid ?? null,
+    count: matched?.count ?? (matched ? 1 : null),
+    name: matched?.name ?? null,
+    availableProfiles,
+    rangeValue: numOrNull(act.range?.value),
+    rangeUnits: act.range?.units ? String(act.range.units) : null,
+    durationLabel: durationTextOf(act),
+    concentration: !!(act.requiresConcentration || act.item?.system?.properties?.has?.('concentration')),
+  }
+}
+
 function mapData(action: string, act: any, card: any): Record<string, unknown> {
-  const base: Record<string, unknown> = { activityUuid: act.uuid, messageId: card.id, activityType: act.type }
-  if (action === 'placeSummons') {
-    const profileId = card.getFlag?.('dnd5e', 'summon.profile')
-    const profile = act.profiles?.find?.((p: any) => p._id === profileId) ?? act.profiles?.[0]
-    return { ...base, profile: profile?._id ?? null, actorUuid: profile?.uuid ?? null, count: profile?.count ?? null, name: profile?.name ?? null }
-  }
+  const base: Record<string, unknown> = { activityUuid: act.uuid, messageId: card?.id ?? null, activityType: act.type }
+  if (action === 'placeSummons') return { ...base, ...extractSummonData(act, card) }
   if (action === 'transformActor') {
-    return { ...base, profile: card.getFlag?.('dnd5e', 'transform.profile') ?? null, actorUuid: card.getFlag?.('dnd5e', 'transform.uuid') ?? null, mode: act.transform?.mode ?? null }
+    return { ...base, profile: card?.getFlag?.('dnd5e', 'transform.profile') ?? null, actorUuid: card?.getFlag?.('dnd5e', 'transform.uuid') ?? null, mode: act.transform?.mode ?? null }
   }
-  if (action === 'planTeleport') return { ...base, range: act.range?.value ?? null, units: act.range?.units ?? null }
-  if (action === 'placeTemplate') return { ...base, type: act.target?.template?.type ?? null, size: act.target?.template?.size ?? null }
+  if (action === 'planTeleport') {
+    const tp = extractTeleportData(act)
+    return { ...base, ...tp, range: tp.distance }
+  }
+  if (action === 'placeTemplate') {
+    const tpl = extractTemplateData(act)
+    return { ...base, ...(tpl ?? {}), type: tpl?.type ?? null, size: tpl?.size ?? null }
+  }
   return base
 }
 
@@ -76,13 +195,38 @@ function checkSpecOf(act: any, card: any): ActionCardInfo['checkSpec'] {
 }
 
 export function cardInfo(card: any, act: any, actors: any[]): ActionCardInfo {
-  const buttons = [...(act._usageChatButtons?.(card) ?? [])].filter((b: any) => !act.shouldHideChatButton?.(b, card))
+  const rawButtons = [...(act._usageChatButtons?.(card) ?? [])]
+  // 常规按钮仍遵循官方 shouldHideChatButton；地图动作（尤其 placeTemplate 在无 game.canvas.scene 时会被官方隐藏）独立提取，不伪造 canvas。
+  const buttons = rawButtons.filter((b: any) => !act.shouldHideChatButton?.(b, card))
   const actions = buttons.map((b: any) => String(b.action))
   const has = (a: string) => actions.includes(a)
   const form = has('transformActor') && act.transform?.mode === 'form'
-  const mapActions: ActionMapAction[] = buttons
-    .filter((b: any) => BUTTON_STEP[b.action] === 'map' || (b.action === 'transformActor' && !form))
-    .map((b: any) => ({ action: String(b.action), label: loc(b.label?.value ?? b.label ?? b.action), data: mapData(String(b.action), act, card) }))
+  const mapButtons = rawButtons.filter((b: any) => {
+    const key = String(b.action)
+    if (key === 'transformActor') return !form
+    return BUTTON_STEP[key] === 'map'
+  })
+  const seenMap = new Set<string>()
+  const mapActions: ActionMapAction[] = []
+  for (const b of mapButtons) {
+    const key = String(b.action)
+    if (seenMap.has(key)) continue
+    seenMap.add(key)
+    mapActions.push({ action: key, label: loc(b.label?.value ?? b.label ?? key), data: mapData(key, act, card) })
+  }
+  // 兜底：若活动本身带官方 template.type / teleport / availableProfiles 但 _usageChatButtons 没吐出（如被子类覆写），按活动真实字段补齐地图动作。
+  if (!seenMap.has('placeTemplate') && act.target?.template?.type) {
+    mapActions.push({ action: 'placeTemplate', label: loc('DND5E.TARGET.Action.PlaceTemplate') || '放置模板', data: mapData('placeTemplate', act, card) })
+    seenMap.add('placeTemplate')
+  }
+  if (!seenMap.has('planTeleport') && act.type === 'teleport') {
+    mapActions.push({ action: 'planTeleport', label: loc('DND5E.TELEPORT.Action.PlanTeleport') || '规划传送', data: mapData('planTeleport', act, card) })
+    seenMap.add('planTeleport')
+  }
+  if (!seenMap.has('placeSummons') && act.type === 'summon' && (act.availableProfiles?.length ?? act.profiles?.length ?? 0) > 0) {
+    mapActions.push({ action: 'placeSummons', label: loc('DND5E.SUMMON.Action.Summon') || '放置召唤物', data: mapData('placeSummons', act, card) })
+    seenMap.add('placeSummons')
+  }
   const onSaveRaw = String(act.damage?.onSave ?? 'half')
   const onSave: WorkflowOnSave = onSaveRaw === 'none' || onSaveRaw === 'full' ? onSaveRaw : 'half'
   const saveAbilities = [...(act.save?.ability ?? [])].map((k: string) => ({ key: k, label: loc(g.CONFIG?.DND5E?.abilities?.[k]?.label || k) }))

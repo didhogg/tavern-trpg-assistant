@@ -1,7 +1,11 @@
 // [测距] 范围模板状态与读写入口（P8-6C 后）：五合一形状选择、临时预览（0 写入）、填尺数、留图转正、选中留图模板、
 //   与画布共享同一份“看得见的棋子”判断和 ViewCache 墙体缓存。算法全调 core/map/measure-template.ts，不另写。
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { readActionTemplateMeta } from '../../core/action-map/template-map'
+import { MAP_FLAG } from '../../core/map/data'
+import { allTokens } from '../../core/map/token-data'
+import { useCampaignStore } from '../../stores/campaign'
 import { CONE_ANGLE, templateName, type TemplateItem, type TemplateShape } from '../../core/map/objects'
 import {
   dragShape,
@@ -45,6 +49,59 @@ export const useTemplateTool = defineStore('map-template-tool', () => {
   const map = useMapStore()
   const sight = useMapSightStore()
   const toast = useToastStore()
+  const campaign = useCampaignStore()
+
+  // 监听正式专注效果结束：弹出轻提示让用户一键移除绑定该 concentrationEffectId 的模板与召唤物
+  const seenActiveConc = new Set<string>()
+  const promptedEndedConc = new Set<string>()
+  function actorConcIds(actorId: string): Set<string> | null {
+    const actors = (campaign.workspace?.data.kernel as { actors?: Array<{ id: string; doc?: { effects?: Array<{ _id?: string; id?: string; statuses?: string[]; flags?: Record<string, Record<string, unknown>> }> } }> } | undefined)?.actors
+    const a = actors?.find((x) => x.id === actorId)
+    if (!a?.doc) return null
+    const ids = new Set<string>()
+    for (const e of a.doc.effects ?? []) {
+      const eid = String(e._id ?? e.id ?? '')
+      if (eid) ids.add(eid)
+    }
+    return ids
+  }
+  async function removeByConcentration(concId: string): Promise<void> {
+    if (map.readOnly) return
+    const regs = (map.current?.regions as Array<Record<string, unknown>> | undefined ?? [])
+      .filter((r) => readActionTemplateMeta(r)?.concentrationEffectId === concId)
+      .map((r) => String(r._id ?? ''))
+      .filter(Boolean)
+    const toks = allTokens(map.wholeMap)
+      .filter((s) => !s.folded && ((s.token.flags as Record<string, Record<string, unknown>> | undefined)?.[MAP_FLAG]?.concentrationEffectId === concId))
+    if (regs.length) await map.clearTemplates(regs)
+    if (toks.length) await map.writeTokens(toks.map((t) => ({ scene: t.scene, id: t.token._id, token: null })))
+    if (regs.length || toks.length) toast.info(`已移除专注关联的 ${regs.length} 个模板、${toks.length} 枚召唤物`)
+  }
+  watch(() => [campaign.workspace?.data.kernel, map.current?.regions], () => {
+    if (map.readOnly || !map.current) return
+    const tracked = new Map<string, { casterId: string; actionName: string }>()
+    for (const r of (map.current.regions as Array<Record<string, unknown>> | undefined ?? [])) {
+      const meta = readActionTemplateMeta(r)
+      if (meta?.concentrationEffectId) tracked.set(meta.concentrationEffectId, { casterId: meta.casterId, actionName: meta.actionName })
+    }
+    for (const s of allTokens(map.wholeMap)) {
+      const own = (s.token.flags as Record<string, Record<string, unknown>> | undefined)?.[MAP_FLAG]
+      if (typeof own?.concentrationEffectId === 'string' && typeof own?.summonCasterId === 'string') {
+        tracked.set(own.concentrationEffectId, { casterId: own.summonCasterId, actionName: String(own.summonActionName ?? '专注法术') })
+      }
+    }
+    for (const [concId, info] of tracked) {
+      const ids = actorConcIds(info.casterId)
+      if (!ids) continue
+      if (ids.has(concId)) { seenActiveConc.add(concId); continue }
+      if (seenActiveConc.has(concId) && !promptedEndedConc.has(concId)) {
+        promptedEndedConc.add(concId)
+        toast.push('info', `「${info.actionName}」专注已结束，是否移除关联模板/召唤物？`, {
+          actions: [{ label: '移除', run: () => { void removeByConcentration(concId) } }],
+        })
+      }
+    }
+  }, { deep: false })
 
   // 当前测距形状（记住上次选的；首次是折线）
   const mode = ref<MeasureMode>('polyline')
@@ -371,9 +428,9 @@ export const useTemplateTool = defineStore('map-template-tool', () => {
     mode, isShape, shapeKind, color, clipWalls, coneAngle, coneCurvature, lineWidthCells, rectSquare,
     draft, savedPreview, scale, sceneW, unitLabel, cellPx, lineWidthPx,
     savedOnLevel, savedMeasured, selectedId, selectedEntry, selectedText,
-    draftMeasured, draftText, coveredKeys, coveredSig,
+    draftMeasured, draftText, coveredKeys, coveredSig, visibleTokens,
     setMode, clearDraft, dragTo, setDraftLive, flushDraft, placeDefault,
     displayValue, setFieldValue, setConeCurvature, setRectSquare, setLineWidthCells,
-    selectSaved, pinDraft, editSaved, setSavedField, duplicateSaved, removeSaved, clearAllSaved,
+    selectSaved, pinDraft, editSaved, setSavedField, duplicateSaved, removeSaved, clearAllSaved, removeByConcentration,
   }
 })

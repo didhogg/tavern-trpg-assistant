@@ -2,19 +2,38 @@
 // 选中留在图上的范围模板时的轻量底栏（P8-6C 后）：没开工具时复用 TokenBench 同一个停靠位（宽屏停靠、窄屏悬浮）。
 //   每个操作一次写入、一步撤销；图标一律 SVG，不用 Emoji。
 import { computed } from 'vue'
+import { readActionTemplateMeta } from '../../core/action-map/template-map'
 import { isSquare } from '../../core/map/measure-template'
-import { templateName } from '../../core/map/objects'
+import { embeddedOf, templateName } from '../../core/map/objects'
+import { findPersonToken } from '../../core/map/token-data'
 import { useMapStore } from '../../stores/map'
+import { useRosterStore } from '../../stores/roster'
+import { useToastStore } from '../../stores/toast'
 import Icon from '../kit/Icon.vue'
 import { TEMPLATE_COLORS, useTemplateTool } from './template-tool'
 
 defineProps<{ float?: boolean }>()
 const map = useMapStore()
+const roster = useRosterStore()
+const toast = useToastStore()
 const tpl = useTemplateTool()
 
 const entry = computed(() => tpl.selectedEntry)
 const item = computed(() => entry.value?.item ?? null)
 const shape = computed(() => item.value?.shape ?? null)
+const actionMeta = computed(() => {
+  if (!item.value || !map.current) return null
+  return readActionTemplateMeta(embeddedOf(map.current, 'regions', item.value.id))
+})
+const casterName = computed(() => (actionMeta.value ? roster.rows.find((r) => r.id === actionMeta.value!.casterId)?.name ?? actionMeta.value.casterId : ''))
+function locateCaster(): void {
+  const cid = actionMeta.value?.casterId
+  if (!cid) return
+  const spot = findPersonToken(map.wholeMap, cid)
+  if (!spot || spot.folded) { toast.info('施法者当前不在地图上'); return }
+  map.open(spot.scene)
+  map.openThing(`tokens:${spot.token._id}`)
+}
 const ro = computed(() => map.readOnly)
 const covered = computed(() => entry.value?.measured.covered.length ?? 0)
 const label = computed(() => (shape.value ? templateName(shape.value.type).replace(/模板$/, '') : '范围'))
@@ -63,6 +82,16 @@ function remove(): void { if (item.value) void tpl.removeSaved(item.value.id) }
       <button class="mn-iconbtn" type="button" aria-label="关闭" title="取消选中" data-testid="template-bench-close" @click="tpl.selectSaved(null)"><Icon name="x" :size="14" /></button>
     </header>
     <div class="mn-bench__body">
+      <div v-if="actionMeta" class="mn-bench__row" data-testid="template-bench-action-meta">
+        <b>来源</b>
+        <span>{{ actionMeta.actionName }}</span>
+        <small class="mn-muted">· 施法者：{{ casterName }}</small>
+        <small v-if="actionMeta.durationLabel" class="mn-muted">· {{ actionMeta.durationLabel }}</small>
+        <small v-if="actionMeta.concentrationEffectId" class="mn-muted">· 专注</small>
+        <small v-if="actionMeta.isEmanation" class="mn-muted">· 灵气</small>
+        <span class="mn-bench__sp" />
+        <button class="mn-pod mn-pod--tool" type="button" data-testid="template-bench-locate-caster" @click="locateCaster">定位施法者</button>
+      </div>
       <div class="mn-bench__row">
         <b>颜色</b>
         <span class="mn-dots" role="group" aria-label="颜色">

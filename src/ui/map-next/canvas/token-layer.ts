@@ -24,6 +24,8 @@ import { pinned, type Stage } from './stage'
 import { dragKeys, heightOpen, pathPick, rulerOf, rulers } from '../token/ruler'
 import { badgeText } from '../../../core/map/elevation'
 import { useTemplateTool } from '../template-tool'
+import { useActionMapPickStore } from '../../../stores/action-map-pick'
+import { resumeActionWorkflow } from '../../workflow/action-map-launch'
 
 /** 拖的过程中找绕路，每帧最多这么久（毫秒）。 */
 const ROUTE_MS = 8
@@ -33,11 +35,11 @@ const rectOf = (i: ViewItem): Rect => i.shape as Rect
 
 export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void } {
   const movement = useMapMovementStore(), toast = useToastStore()
-  const map = useMapStore(), tools = useMapTools(), tokens = useMapTokensStore(), tpl = useTemplateTool(), picks = usePickOnMap(), scope = effectScope()
+  const map = useMapStore(), tools = useMapTools(), tokens = useMapTokensStore(), tpl = useTemplateTool(), picks = usePickOnMap(), actPick = useActionMapPickStore(), scope = effectScope()
   let paintOf: unknown = null, tokensOf: ViewItem[] = []
   /** 画着的棋子：数据没变就用上次挑好的。 */
   const shown = (): ViewItem[] => { const all = map.sceneObjects.paint; if (all !== paintOf) { paintOf = all; tokensOf = all.filter((i) => i.collection === 'tokens' && i.shape.type === 'rect') } return tokensOf }
-  const busy = (): boolean => !!tools.active || tools.placing || !!map.local?.ui.picking || picks.on.value || !!map.guide?.pick
+  const busy = (): boolean => !!tools.active || tools.placing || !!map.local?.ui.picking || picks.on.value || actPick.on || !!map.guide?.pick
   const selectedKey = (): string | null => (map.pickedThing?.startsWith('tokens:') ? map.pickedThing : null)
 
   // ───────── 选中和指着的装饰 ─────────
@@ -107,7 +109,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
       const token = !want.has(i.key) && map.current && inView(rectOf(i)) ? tokens.spot(map.current._id, i.id)?.token : null
       if (token && (movement.aboveOf(token) || heaps.has(i.key))) want.set(i.key, { key: i.key, item: i, inView: true, name: false, bar: false, focused: false })
     }
-    for (const i of shown()) if ((map.sensed.has(i.key) || (map.inDark.has(i.key) && !want.has(i.key)) || tpl.coveredKeys.has(i.key)) && inView(rectOf(i))) want.set(i.key, { key: i.key, item: i, inView: true, name: false, bar: false, focused: false }) // 只感到的：也要有那圈轮廓；模板盖住的也要亮描边
+    for (const i of shown()) if ((map.sensed.has(i.key) || (map.inDark.has(i.key) && !want.has(i.key)) || tpl.coveredKeys.has(i.key) || actPick.pickedTokenKeys.includes(i.key)) && inView(rectOf(i))) want.set(i.key, { key: i.key, item: i, inView: true, name: false, bar: false, focused: actPick.pickedTokenKeys.includes(i.key) }) // 只感到的：也要有那圈轮廓；模板盖住与行动挑中的也要亮描边
     for (const i of shown()) {
       if (want.has(i.key) || !inView(rectOf(i)) || !map.current) continue
       const tk = tokens.spot(map.current._id, i.id)?.token
@@ -544,12 +546,31 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     root.append(banner)
   }
   const offClick = stage.onClick((e) => {
+    // 行动地图挑选模式（target / teleport / summon）优先拦截单击，严守限知可见集合
+    if (actPick.on && actPick.active !== 'template') {
+      const pt = stage.pointOf(e)
+      if (actPick.active === 'target') {
+        const hit = hitObjects(shown(), pt.x, pt.y, 6 / 2 ** stage.zoom())[0]
+        if (hit) actPick.toggleTokenKey(hit.key)
+      } else {
+        actPick.pickPoint(pt)
+      }
+      return
+    }
     const a = armed.value
     if (!a) return
     armed.value = null
     void a.run(stage.pointOf(e), tools.snapFor((e.originalEvent as PointerEvent).altKey))
   })
-  const onEsc = (e: KeyboardEvent): void => { if (e.key === 'Escape' && (armed.value || pathPick.value)) { e.stopPropagation(); e.preventDefault(); armed.value = null; pathPick.value = null } }
+  const onEsc = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape' && actPick.on) {
+      e.stopPropagation(); e.preventDefault()
+      actPick.cancel()
+      resumeActionWorkflow()
+      return
+    }
+    if (e.key === 'Escape' && (armed.value || pathPick.value)) { e.stopPropagation(); e.preventDefault(); armed.value = null; pathPick.value = null }
+  }
   window.addEventListener('keydown', onEsc, true)
 
   // Shift + 滚轮转朝向（15° 一档，连滚并成一步撤销；苹果系统 Shift 滚动量在 deltaX，触控板攒够一档再转）
@@ -595,7 +616,7 @@ export function tokenLayer(stage: Stage, root: HTMLElement): { destroy(): void }
     watch(() => map.current?._id, () => { armed.value = null; closePile() })
     watch(onTop, sync, { flush: 'post' })
     watch(flashed, sync, { flush: 'post' })
-    watch([() => map.sensed, () => map.inDark, () => tpl.coveredSig], sync, { flush: 'post' })
+    watch([() => map.sensed, () => map.inDark, () => tpl.coveredSig, () => actPick.pickedTokenKeys.join('|')], sync, { flush: 'post' })
     watch(() => tokens.multi, sync, { flush: 'post' })
     watch(() => [tokenLabels.name, tokenLabels.hp], sync, { flush: 'post' })
     watch([() => map.sceneObjects, () => selectedKey(), () => hoverRow.thing, () => tools.active, () => map.readOnly], sync, { immediate: true, flush: 'post' })

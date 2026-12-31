@@ -8,10 +8,13 @@ import { useMapSightStore } from '../../../stores/map-sight'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, inject, ref, watch } from 'vue'
 import { activeRows } from '../../../core/status'
+import { MAP_FLAG } from '../../../core/map/data'
+import { allTokens } from '../../../core/map/token-data'
 import { useMapStore } from '../../../stores/map'
 import { useMapMovementStore } from '../../../stores/map-movement'
 import { useMapTokensStore } from '../../../stores/map-tokens'
 import { useRosterStore } from '../../../stores/roster'
+import { useToastStore } from '../../../stores/toast'
 import { tokenKey } from '../../../stores/status-service'
 import Icon from '../../kit/Icon.vue'
 import { openStatusPicker } from '../../person/status-open'
@@ -25,7 +28,7 @@ import { useTokenStatus } from './use-token-status'
 const props = defineProps<{ float?: boolean; pane?: boolean }>()
 /** 手机上按住拖的时候点不到底栏：给一个点着走的入口。 */
 const touch = computed(() => !!props.float || matchMedia('(pointer: coarse)').matches)
-const map = useMapStore(), tokens = useMapTokensStore(), roster = useRosterStore()
+const map = useMapStore(), tokens = useMapTokensStore(), roster = useRosterStore(), toast = useToastStore()
 const portalTarget = inject<HTMLElement | undefined>('portalTarget', undefined)
 if (!roster.rows.length && !roster.loading) void roster.load()
 
@@ -69,6 +72,22 @@ function toggleSecret(): void { if (many.value) void tokens.secretMany(!secret.v
 function toggleLock(): void { if (many.value) void tokens.lockMany(!locked.value); else if (one.value) void tokens.setOfficial(one.value.scene, one.value.id, locked.value ? '已解锁' : '已锁定位置', { locked: !locked.value }) }
 function remove(): void { if (many.value) void tokens.removeMany(); else if (one.value) void tokens.remove(one.value.scene, one.value.id) }
 const lightWord = computed(() => { const l = one.value ? lamp.find(`token:${one.value.id}`) : null; return l && lamp.lit(l) ? lamp.presets.find((p) => p.id === lamp.presetIdFor(l))?.label ?? '灯' : '灯' })
+const summonCastId = computed(() => {
+  const f = one.value?.token.flags as Record<string, Record<string, unknown>> | undefined
+  const id = f?.[MAP_FLAG]?.summonCastId
+  return typeof id === 'string' && id ? id : null
+})
+async function dismissSummonBatch(): Promise<void> {
+  const castId = summonCastId.value
+  if (!castId || ro.value) return
+  const hits = allTokens(map.wholeMap).filter((s) => !s.folded && ((s.token.flags as Record<string, Record<string, unknown>> | undefined)?.[MAP_FLAG]?.summonCastId === castId))
+  if (!hits.length) return
+  const mark = map.undoMark()
+  await map.writeTokens(hits.map((h) => ({ scene: h.scene, id: h.token._id, token: null })))
+  map.clearSelection()
+  map.undoToast(`已撤下本次召唤 ${hits.length} 枚`, mark)
+  toast.info(`已成批撤下召唤物（${hits.length} 枚），野生同类不受影响`)
+}
 const removeWord = computed(() => (!many.value && one.value?.flags.personId ? '撤下' : many.value ? '移走' : '删除'))
 function close(): void { if (many.value) tokens.clearMulti(); else map.clearSelection() }
 </script>
@@ -92,7 +111,8 @@ function close(): void { if (many.value) tokens.clearMulti(); else map.clearSele
             <PopoverContent class="mn-tkbench__pop" side="top" :side-offset="6" :collision-padding="8" data-testid="token-bench-hp-pop"><TokenHp :scene="one.scene" :id="one.id" /></PopoverContent>
           </PopoverPortal>
         </PopoverRoot>
-        <button v-if="!ro" type="button" class="mn-tkbtn" :aria-label="marks.length ? `状态：${marks.map((r) => r.name).join('、')}` : '状态'" :title="marks.map((r) => r.name).join('、') || '状态'" data-testid="token-bench-status" @click="openStatusPicker(target())"><Icon name="tag" :size="18" /><span>{{ marks.length ? `状态 ${marks.length}` : '状态' }}</span></button>
+        <button v-if="summonCastId && !ro" type="button" class="mn-tkbtn" aria-label="撤下本次召唤" title="按本次施放批次成批撤下召唤物（不动野生同类）" data-testid="token-bench-dismiss-summon" @click="dismissSummonBatch"><Icon name="trash" :size="18" /><span>撤召唤</span></button>
+      <button v-if="!ro" type="button" class="mn-tkbtn" :aria-label="marks.length ? `状态：${marks.map((r) => r.name).join('、')}` : '状态'" :title="marks.map((r) => r.name).join('、') || '状态'" data-testid="token-bench-status" @click="openStatusPicker(target())"><Icon name="tag" :size="18" /><span>{{ marks.length ? `状态 ${marks.length}` : '状态' }}</span></button>
       </template>
       <button v-if="touch && one && !ro && !locked" type="button" class="mn-tkbtn" :class="{ 'is-on': pathPick?.id === one.id }" aria-label="移动" title="点地图选路走过去" data-testid="token-bench-go" @click="pathPick = pathPick ? null : { id: one.id, points: [], target: null }"><Icon name="route" :size="18" /><span>移动</span></button>
       <PopoverRoot v-if="mode" v-model:open="modeOpen">

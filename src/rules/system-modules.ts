@@ -118,6 +118,18 @@ export interface SystemTokenSpec {
   speed: (speeds: Record<string, unknown> | null | undefined) => string | undefined
 }
 
+export interface SystemActionCapability {
+  family: string
+  /** 是否支持通用行动向导（活动读取、施放与目标结算）。 */
+  supportsWorkflow: boolean
+  /** 共享行动目录的默认分组模式。 */
+  defaultView: 'category' | 'origin' | 'economy'
+  /** 是否支持从地图挑选目标 / 模板 / 传送 / 召唤。 */
+  supportsMapPick: boolean
+  /** 能力显示名称（供提示文案使用）。 */
+  label: string
+}
+
 export interface SystemModuleSpec {
   family: string
   modules: ReadonlyArray<SystemModuleId>
@@ -129,6 +141,8 @@ export interface SystemModuleSpec {
   notes?: SystemNotesSpec
   /** 地图上直接从资料库拖的棋子。没登记 = 左栏【资料】不出现。 */
   tokens?: SystemTokenSpec
+  /** 行动读取与向导能力（P8-7A §0.4）：没登记 = 明确降级，不编造动作。 */
+  actions?: SystemActionCapability
   /** 地图探索用的数值（光源、翻越、身高）。没登记 = 没有常用光源预设，墙只按数字判断能不能飞过。 */
   explore?: ExploreSpec
   /** 素材库的默认分类与旧分类映射（返修 §0.3-3）：分类由体系登记，素材系统不再自己带「队伍 / NPC / 敌人」。 */
@@ -324,6 +338,14 @@ const DND5E_NOTES: SystemNotesSpec = {
   cardFields: { monster: [{ label: '护甲', field: 'ac.0.ac|ac.0' }, { label: '生命', field: 'hp.average|hp.special' }, { label: '挑战', field: 'cr.cr|cr' }] },
 }
 
+const DND5E_ACTIONS: SystemActionCapability = {
+  family: 'dnd5e',
+  supportsWorkflow: true,
+  defaultView: 'category',
+  supportsMapPick: true,
+  label: 'D&D 5e 行动',
+}
+
 const REGISTRY: Record<string, SystemModuleSpec> = {
   dnd5e: {
     family: 'dnd5e',
@@ -331,6 +353,7 @@ const REGISTRY: Record<string, SystemModuleSpec> = {
     mapSources: [{ kind: 'library', formats: ['5etools'], dataReaders: ['5etools-maps'] }],
     people: { tabs: DND5E_TABS },
     tokens: DND5E_TOKENS,
+    actions: DND5E_ACTIONS,
     explore: DND5E_EXPLORE,
     assets: DND5E_ASSETS,
     notes: { ...DND5E_NOTES, foundry: foundryCode(DND5E_NOTES) },
@@ -376,6 +399,7 @@ export function familyHasLibraryMaps(family: string | null | undefined): boolean
 
 /** 这个体系在笔记里登记的药丸和卡片；没登记 = null（笔记里只有通用的那几种）。 */
 export const systemTokens = (family: string | null | undefined): SystemTokenSpec | null => systemSpec(family)?.tokens ?? null
+export const systemActions = (family: string | null | undefined): SystemActionCapability | null => systemSpec(family)?.actions ?? null
 export const systemExplore = (family: string | null | undefined): ExploreSpec | null => systemSpec(family)?.explore ?? null
 export const systemNotes = (family: string | null | undefined): SystemNotesSpec | null => systemSpec(family)?.notes ?? null
 

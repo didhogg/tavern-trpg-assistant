@@ -43,6 +43,7 @@ export function openActionWorkflow(params: {
   itemType?: string
   itemDisplayName: string
   activityId?: string | null
+  mode?: 'create' | 'openDraft' | 'resume'
 }): void {
   useModalStore().open({
     key: 'action-workflow',
@@ -53,6 +54,7 @@ export function openActionWorkflow(params: {
       itemId: params.itemId,
       itemDisplayName: params.itemDisplayName,
       ...(params.activityId ? { activityId: params.activityId } : {}),
+      ...(params.mode ? { mode: params.mode } : {}),
     },
     variant: 'dialog',
     width: 640,

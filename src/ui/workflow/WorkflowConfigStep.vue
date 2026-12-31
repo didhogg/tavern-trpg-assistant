@@ -1,12 +1,33 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { ActionSummonData, ActionTeleportData } from '../../rules/kernel/workflow-types'
 import { useActionWorkflowStore } from '../../stores/action-workflow'
+import { enterActionMapPick } from './action-map-launch'
 import Checkbox from '../kit/Checkbox.vue'
 import Icon from '../kit/Icon.vue'
 import SelectField from '../kit/SelectField.vue'
 
 const wf = useActionWorkflowStore()
 const p = computed(() => wf.prep)
+
+const summonData = computed(() => {
+  const m = p.value?.mapActions.find((x) => x.action === 'placeSummons')
+  return m ? (m.data as unknown as ActionSummonData) : null
+})
+const teleportData = computed(() => {
+  const m = p.value?.mapActions.find((x) => x.action === 'planTeleport')
+  return m ? (m.data as unknown as ActionTeleportData) : null
+})
+const summonProfileOptions = computed(() => (summonData.value?.availableProfiles ?? []).map((pr) => ({
+  value: pr.id,
+  label: `${pr.name}${pr.count && pr.count > 1 ? ` ×${pr.count}` : ''}`,
+})))
+const invalidSummonProfile = computed(() => {
+  const chosen = wf.recipe?.usage.profile
+  const list = summonData.value?.availableProfiles ?? []
+  return !!chosen && list.length > 0 && !list.some((x) => x.id === chosen)
+})
+const hasNoTargetMapAction = computed(() => !wf.steps.includes('targets') && (!!teleportData.value || !!summonData.value))
 
 function setOverride(patch: Record<string, unknown>): void {
   void wf.refreshPrepare({ ...(wf.recipe?.usage ?? {}), ...patch })
@@ -50,9 +71,53 @@ const concEndOptions = computed(() => {
       />
     </div>
 
+    <div v-if="wf.invalidation" class="wf-card is-blocked" data-testid="wf-invalidation">
+      <div class="wf-card-head">
+        <b><Icon name="warning" :size="14" /> 地图或目标已变化</b>
+      </div>
+      <p class="wf-muted">{{ wf.invalidation.reason }}</p>
+      <div class="wf-row-grid">
+        <button type="button" class="trpg-btn trpg-btn--small trpg-btn--primary" data-testid="wf-inv-repick" @click="enterActionMapPick(teleportData ? 'teleport' : summonData ? 'summon' : 'target')">回地图重选</button>
+        <button type="button" class="trpg-btn trpg-btn--small" data-testid="wf-inv-text" @click="wf.clearInvalidationToText()">改用纯文字继续</button>
+      </div>
+    </div>
+
     <div v-if="p.selected.degraded && p.selected.degradedReason" class="wf-info-box" data-testid="wf-degraded-note">
       <Icon name="info" :size="16" />
       <span>{{ p.selected.degradedReason }}</span>
+    </div>
+
+    <div v-if="summonData && summonProfileOptions.length" class="wf-card" :class="{ 'is-blocked': invalidSummonProfile }" data-testid="wf-summon-config">
+      <div class="wf-card-head">
+        <b>召唤方案</b>
+        <span v-if="invalidSummonProfile" class="wf-req-tag"><Icon name="warning" :size="13" /> 当前环阶不可用</span>
+      </div>
+      <SelectField
+        :model-value="wf.recipe?.usage.profile ?? summonData.profile ?? ''"
+        label="召唤方案"
+        :options="summonProfileOptions"
+        :disabled="wf.busy"
+        data-testid="wf-summon-profile"
+        @update:model-value="wf.setProfile(String($event ?? ''))"
+      />
+      <p v-if="wf.mapDraft.summon?.positions.length" class="wf-muted">已定落点：{{ wf.mapDraft.summon.positions.length }} 处</p>
+      <button type="button" class="trpg-btn trpg-btn--small" data-testid="wf-go-summon-map" @click="enterActionMapPick('summon')">去地图放召唤物</button>
+    </div>
+
+    <div v-if="teleportData" class="wf-card" data-testid="wf-teleport-config">
+      <div class="wf-card-head">
+        <b>传送落点</b>
+        <span v-if="teleportData.distance" class="wf-muted">射程 {{ teleportData.distance }} {{ teleportData.units || 'ft' }}</span>
+      </div>
+      <p v-if="wf.mapDraft.teleport" class="wf-muted">
+        已选落点 ({{ Math.round(wf.mapDraft.teleport.to.x) }}, {{ Math.round(wf.mapDraft.teleport.to.y) }})
+        <span v-if="wf.mapDraft.teleport.softWarnings.length"> · {{ wf.mapDraft.teleport.softWarnings[0] }}</span>
+      </p>
+      <button type="button" class="trpg-btn trpg-btn--small" data-testid="wf-go-teleport-map" @click="enterActionMapPick('teleport')">去地图选传送点</button>
+    </div>
+
+    <div v-if="hasNoTargetMapAction && !summonData && !teleportData" class="wf-card">
+      <button type="button" class="trpg-btn trpg-btn--small" @click="enterActionMapPick('template')">去地图放置范围</button>
     </div>
 
     <div v-if="p.slotOptions.length || p.usage.hasScalingNumber || p.spellLevelFixed" class="wf-card" :class="{ 'is-blocked': wf.hasBlocker('spellSlot') }">

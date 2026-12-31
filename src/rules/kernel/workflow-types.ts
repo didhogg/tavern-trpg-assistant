@@ -279,9 +279,63 @@ export interface ActionRecipe {
   effects: Record<string, string[]>
   enchant: { actorId: string; itemId: string } | null
   lanes: Record<string, number[]>
+  /** 多发/飞弹法术（如魔法飞弹）每个目标分配的发数，键为目标 id。 */
+  missileCounts?: Record<string, number>
 }
 
 export interface ActionDamageChoice { index: number; label: string; options: WorkflowSelectOption[] }
+
+/** 召唤方案摘要（来自官方 activity.availableProfiles / profiles）。 */
+export interface ActionSummonProfile {
+  id: string
+  name: string
+  uuid: string | null
+  count: number | null
+  rawCount: string | null
+  types: string[]
+  level: { min: number | null; max: number | null }
+}
+
+/** 模板地图数据（来自官方 activity.target.template，支持全部 9 种官方形状）。 */
+export interface ActionTemplateData {
+  type: 'circle' | 'sphere' | 'cylinder' | 'radius' | 'cone' | 'cube' | 'square' | 'line' | 'wall' | string
+  size: number | null
+  width: number | null
+  height: number | null
+  count: number | null
+  units: string | null
+  rangeValue: number | null
+  rangeUnits: string | null
+  durationLabel: string
+  concentration: boolean
+  isEmanation: boolean
+  applicableBehaviors: string[]
+}
+
+/** 传送地图数据（严格遵循官方 teleport.override ? act.teleport : act.range）。 */
+export interface ActionTeleportData {
+  distance: number | null
+  units: string | null
+  override: boolean
+  rangeValue: number | null
+  rangeUnits: string | null
+  isSelfRange: boolean
+}
+
+/** 召唤地图数据。 */
+export interface ActionSummonData {
+  mode: string
+  profile: string | null
+  actorUuid: string | null
+  count: number | null
+  name: string | null
+  availableProfiles: ActionSummonProfile[]
+  rangeValue: number | null
+  rangeUnits: string | null
+  durationLabel: string
+  concentration: boolean
+}
+
 export interface ActionMapAction { action: string; label: string; data: Record<string, unknown> }
 
 /** 官方聊天卡上读出的东西：按钮（= 向导步骤）、效果、豁免 / 检定、伤害类型选择、地图留口。 */
@@ -341,5 +395,7 @@ export interface ActionReport {
   casterName: string
   itemName: string
   activityName: string
+  /** 正式提交在施法者身上新建立的专注效果 ID（预览阶段不用于模板永久绑定）。 */
+  concentrationEffectId?: string | null
 }
 

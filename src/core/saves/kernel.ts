@@ -18,7 +18,8 @@ import { chooseSource } from '../../library/scopes'
 
 import type { BackgroundSave } from './background'
 import type { KernelActorCompact, KernelRefChecker } from './kernel-types'
-import { addActors, commitKernelChanges, history, purgeActors, replaceActor, setAdjustments, setOff, undoLast, type HistoryRow, type RestoredActor, type RosterContext } from './kernel-roster'
+import { addActors, commitKernelChanges, history, purgeActors, replaceActor, setAdjustments, setOff, undoLast, type HistoryRow, type MapCommitInput, type RestoredActor, type RosterContext } from './kernel-roster'
+import type { BaseLookup } from '../map/overlay'
 import type { DownloadSuggestion, MissingRef } from '../../library/missing-refs'
 export type { KernelActorCompact, KernelRefChecker, KernelRefResult } from './kernel-types'
 
@@ -351,28 +352,28 @@ export class KernelSaveService {
     return { revision: kernel.revision, rows }
   }
 
-  /** 确认写入：先在事务外取当前人物的精简段，再短事务比对修订号、写、记撤销。 */
-  async apply(ownerKey: string, changes: KernelChange[], expectedRevision: number): Promise<{ workspace: Workspace; kernel: KernelCampaign }> {
+  /** 确认写入：先在事务外取当前人物的精简段，再短事务比对修订号、写（可选带最小地图补丁）、记撤销。 */
+  async apply(ownerKey: string, changes: KernelChange[], expectedRevision: number, mapCommit?: MapCommitInput): Promise<{ workspace: Workspace; kernel: KernelCampaign }> {
     const ids = [...new Set(changes.map(actorIdOf).filter((id): id is string => !!id))]
     const compact = this.deps.compactActors && ids.length ? await this.deps.compactActors(ownerKey, ids) : []
     // 只有旧的按变更反推路径需要这份对照表；完整人物只查它实际带的作者编号。
     const mapper = this.deps.compactActors ? null : await this.refMapper(ownerKey)
     const limit = this.deps.undoLimit ? await this.deps.undoLimit() : DEFAULT_UNDO_LIMIT
-    if (mapper === null && await this.deps.background?.(ownerKey, { kind: 'changes', changes, expectedRevision, compact, limit })) {
+    if (!mapCommit?.ops.length && mapper === null && await this.deps.background?.(ownerKey, { kind: 'changes', changes, expectedRevision, compact, limit })) {
       const workspace = await this.workspace(ownerKey)
       const kernel = this.parseOf(ownerKey, workspace)
       if (!kernel) throw new TrpgError('E_NO_KERNEL', '这个战役没有绑定结算内核')
       return { workspace, kernel }
     }
-    return commitKernelChanges(this.roster(), ownerKey, changes, expectedRevision, compact, limit, mapper)
+    return commitKernelChanges(this.roster(), ownerKey, changes, expectedRevision, compact, limit, mapper, mapCommit)
   }
 
   private roster(): RosterContext {
     return { db: this.deps.db, now: this.deps.now, parse: (raw) => this.parse(raw), limit: async () => this.deps.undoLimit ? await this.deps.undoLimit() : DEFAULT_UNDO_LIMIT }
   }
-  /** 撤销最近一次写入：恢复受影响人物与战役战斗；restored = 每个受影响的人现在的样子（给结算小窗退回用）。 */
-  async undo(ownerKey: string, expectedRevision: number): Promise<{ workspace: Workspace; kernel: KernelCampaign; restored: RestoredActor[] } | null> {
-    return undoLast(this.roster(), ownerKey, expectedRevision)
+  /** 撤销最近一次写入：恢复受影响人物、战役战斗及联合写入的地图对象；restored = 每个受影响的人现在的样子。 */
+  async undo(ownerKey: string, expectedRevision: number, baseLookup?: BaseLookup): Promise<{ workspace: Workspace; kernel: KernelCampaign; restored: RestoredActor[]; mapRestored: boolean } | null> {
+    return undoLast(this.roster(), ownerKey, expectedRevision, baseLookup)
   }
   /** 加人（建卡 / 从模板加入 / 复制之后），adjustments 是列表信息；彻底删人；改个人调整（null = 删键）。都可撤销。 */
   addActors(ownerKey: string, compacts: KernelActorCompact[], expectedRevision: number, adjustments: Record<string, unknown> = {}) { return addActors(this.roster(), ownerKey, compacts, expectedRevision, adjustments) }

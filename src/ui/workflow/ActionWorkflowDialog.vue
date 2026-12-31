@@ -14,13 +14,15 @@ import WorkflowEffectsStep from './WorkflowEffectsStep.vue'
 import WorkflowSummaryStep from './WorkflowSummaryStep.vue'
 import WorkflowTargetsStep from './WorkflowTargetsStep.vue'
 
-const props = defineProps<{ actorId: string; itemId: string; itemDisplayName?: string; activityId?: string | null }>()
+const props = defineProps<{ actorId: string; itemId: string; itemDisplayName?: string; activityId?: string | null; mode?: 'create' | 'openDraft' | 'resume' }>()
 const wf = useActionWorkflowStore()
 const modal = useModalStore()
 const autoFill = useAutoFill('actionWorkflow')
 
 onMounted(() => {
-  void wf.open(props.actorId, props.itemId, props.activityId, props.itemDisplayName)
+  // 从地图挑选返回（mode === 'resume'）且已有同一草稿时，绝不重置 recipe 或已掷骰点
+  if (props.mode === 'resume' && wf.hasDraft) return
+  void wf.open(props.actorId, props.itemId, props.activityId, props.itemDisplayName, { mode: props.mode ?? 'create' })
 })
 
 const currentIdx = computed(() => wf.steps.indexOf(wf.currentStep))

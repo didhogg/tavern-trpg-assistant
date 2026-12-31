@@ -36,6 +36,16 @@ function itemSummary(item: any): any {
   }
 }
 
+function traitsState(system: any): { di: string[]; dr: string[]; dv: string[]; ci: string[] } {
+  const list = (raw: any): string[] => (raw instanceof Set ? [...raw] : Array.isArray(raw) ? raw : []).map(String)
+  return {
+    di: list(system.traits?.di?.value),
+    dr: list(system.traits?.dr?.value),
+    dv: list(system.traits?.dv?.value),
+    ci: list(system.traits?.ci?.value),
+  }
+}
+
 /** 完整导入后的 Actor 摘要：用文档的准备后 system（不是 toObject 的源数据），只取结算要用的数值与结构。 */
 function actorSummary(doc: any): any {
   const data = doc.toObject ? doc.toObject() : doc
@@ -48,6 +58,7 @@ function actorSummary(doc: any): any {
     hp: system.attributes?.hp ? { value: system.attributes.hp.value ?? null, max: system.attributes.hp.max ?? null } : null,
     abilities: abilityState(system),
     skills: skillState(system),
+    traits: traitsState(system),
     cr: system.details?.cr ?? null,
     legendary: {
       actions: system.resources?.legact ? { value: system.resources.legact.value ?? null, max: system.resources.legact.max ?? null } : null,
@@ -58,8 +69,20 @@ function actorSummary(doc: any): any {
   }
 }
 
+/** 在内存中实例化临时 Actor 并确保已准备（绝不调用 ActorClass.create，零世界/名册污染）。
+ * Foundry dnd5e 构造函数已执行一次 prepareData()，重复调用会在 movement.walk 触发 Cannot redefine property。 */
+export function prepareTempMonster(raw: any): any {
+  const ActorClass = g.CONFIG?.Actor?.documentClass
+  if (!ActorClass) return raw
+  const doc = new ActorClass(structuredClone(raw))
+  const prepared = Object.values<any>(doc.system?.abilities ?? {}).some((ab) => typeof ab?.mod === 'number' && Number.isFinite(ab.mod))
+  if (!prepared && typeof doc.prepareData === 'function') doc.prepareData()
+  return doc
+}
+
 async function importOne(entry: any): Promise<any> {
-  const doc = await importEntry('monster', entry)
+  const raw = await importEntry('monster', entry)
+  const doc = prepareTempMonster(raw)
   return { status: 'complete', entity: { name: entry.name, source: entry.source }, ...actorSummary(doc) }
 }
 

@@ -119,6 +119,9 @@ const configLines = computed(() => {
       <div class="wf-card-head">
         <b>战报预览</b>
         <span class="wf-gap" />
+        <button v-if="wf.lastAutoFillFailed" type="button" class="trpg-btn trpg-btn--small" data-testid="wf-retry-autofill" @click="wf.retryAutoFill()">
+          重试填入输入框
+        </button>
         <button type="button" class="trpg-btn trpg-btn--small" data-testid="wf-copy" @click="copySummary">
           <Icon :name="copied ? 'check' : 'copy'" :size="13" /> {{ copied ? '已复制' : '复制战报' }}
         </button>

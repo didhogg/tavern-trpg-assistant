@@ -30,7 +30,14 @@ export function usageConfig(usage: WorkflowUsageOverrides, activity: any): Recor
       ...(usage.concentrationEnd ? { end: usage.concentrationEnd } : {}),
     }
   }
-  if (usage.profile) { cfg.summon = { profile: usage.profile }; cfg.transform = { profile: usage.profile }; cfg.enchantmentProfile = usage.profile }
+  if (usage.profile) {
+    // dnd5e 6.1.0 SummonActivity#_prepareUsageConfig 读取 cfg.summons.profile（复数 summons）。
+    // 按活动类型写入对应字段，避免切换活动时把无关方案参数带进去。
+    if (activity.type === 'summon') cfg.summons = { profile: usage.profile }
+    else if (activity.type === 'transform') cfg.transform = { profile: usage.profile }
+    else if (activity.type === 'enchant') cfg.enchantmentProfile = usage.profile
+    else { cfg.summons = { profile: usage.profile }; cfg.transform = { profile: usage.profile }; cfg.enchantmentProfile = usage.profile }
+  }
   // 施法道具里的法术有多个活动时，官方 Item#use 会弹选择窗；按住 Shift 的官方快捷方式 = 取第一个（与官方一致）。
   if (activity.type === 'cast') cfg.event = { shiftKey: true }
   return cfg
@@ -98,7 +105,36 @@ function emptyReport(caster: any, item: any, activity: any, blocked: string[]): 
   return {
     card: null, blocked, attacks: [], damages: {}, saves: [], checks: [], formula: null, targets: [], enchanted: null, formApplied: [],
     casterSummary: [], casterName: String(caster.name ?? ''), itemName: String(item.name ?? ''), activityName: String(activity?.name ?? ''),
+    concentrationEffectId: null,
   }
+}
+
+function validateRequestedProfile(caster: any, item: any, source: any, recipe: ActionRecipe): string | null {
+  const wanted = recipe.usage.profile
+  if (!wanted || source.type !== 'summon') return null
+  let scaling = typeof recipe.usage.scalingValue === 'number' && Number.isFinite(recipe.usage.scalingValue)
+    ? Math.max(0, Math.trunc(recipe.usage.scalingValue) - 1)
+    : 0
+  if (source.isSpell && recipe.usage.spellSlot) {
+    const slotLvl = Number(caster.system?.spells?.[recipe.usage.spellSlot]?.level ?? 0)
+    const baseLvl = Number(item.system?.level ?? 0)
+    if (slotLvl > 0) scaling = Math.max(0, slotLvl - baseLvl)
+  }
+  let scaled = source
+  if (scaling > 0 && typeof source.item?.scaledClone === 'function') {
+    const cloned = source.item.scaledClone(scaling)
+    scaled = cloned?.system?.activities?.get?.(source.id) ?? source
+  }
+  const available: any[] = [...(scaled.availableProfiles ?? source.availableProfiles ?? [])]
+  if (!available.length) return null
+  if (!available.some((p: any) => String(p._id) === wanted)) {
+    return '所选召唤方案在当前环阶不可用，请重新选择方案后再施放。'
+  }
+  return null
+}
+
+function concIdSet(caster: any): Set<string> {
+  return new Set([...(caster.concentration?.effects ?? [])].map((e: any) => String(e.id ?? e._id ?? '')).filter(Boolean))
 }
 
 export async function actionRun(actor: (id: string) => any, recipe: ActionRecipe, dice: LaneDice, summary: (r: any) => any): Promise<ActionReport> {
@@ -109,6 +145,10 @@ export async function actionRun(actor: (id: string) => any, recipe: ActionRecipe
   const source = item.system.activities?.get(recipe.activityId) ?? usable[0]
   if (!source) throw Error('这项物品没有可用的动作')
   const sourceId = String(source.id ?? recipe.activityId ?? '')
+  // 校验召唤方案：若指定了在当前环阶失效的 profile，禁止静默回退到第一项。
+  const profileBlocked = validateRequestedProfile(caster, item, source, recipe)
+  if (profileBlocked) return emptyReport(caster, item, source, [profileBlocked])
+  const concBefore = concIdSet(caster)
   const messagesBefore = new Set(g.game.messages.keys())
   // 「变成另一生物」用之前官方会弹窗让玩家挑生物（queryActor）——那是地图部分（P7-11 执行文档 §3），这里先不挑，卡上留给地图接线。
   // 官方 use 在物品副本上跑、「施法」还会转给法术自己的活动，所以按官方登记的全部活动类（这一次运行期间）换掉，跑完还原；
@@ -158,16 +198,28 @@ export async function actionRun(actor: (id: string) => any, recipe: ActionRecipe
       for (const a of targets) {
         const save = saves.find((s) => s.actorId === a.id)
         const multiplier = save?.effectivePassed && info.saveSpec ? ON_SAVE_MULTIPLIER[info.saveSpec.onSave] : 1
-        const rolls = info.hasAttack ? attackRolls.filter((x) => x.targetId === a.id).flatMap((x) => x.rolls) : sharedRolls
+        const missileCountRaw = recipe.missileCounts?.[a.id]
+        const missileCount = typeof missileCountRaw === 'number' && Number.isFinite(missileCountRaw) && missileCountRaw >= 0
+          ? Math.trunc(missileCountRaw)
+          : 1
+        const baseRolls = info.hasAttack ? attackRolls.filter((x) => x.targetId === a.id).flatMap((x) => x.rolls) : sharedRolls
+        const rolls = !info.hasAttack && missileCount !== 1
+          ? (missileCount <= 0 ? [] : Array.from({ length: missileCount }, () => baseRolls).flat())
+          : baseRolls
         out.push(await applyToTarget(ac, a, rolls, multiplier))
       }
     }
     const enchanted = await applyEnchant(ac)
     const formApplied = info.form && recipe.apply ? await applyForm(ac) : []
+    const newConcId = [...(caster.concentration?.effects ?? [])]
+      .map((e: any) => String(e.id ?? e._id ?? ''))
+      .find((id: string) => id && !concBefore.has(id))
+      ?? (card.system?.concentration ? String(card.system.concentration) : null)
     return {
       card: info, blocked: [], attacks, damages, saves, checks, formula, targets: out, enchanted, formApplied,
       casterSummary: casterSummary(caster, item, itemSnap, recipe, card),
       casterName: String(caster.name ?? ''), itemName: String(itemSnap?.name ?? item.name ?? ''), activityName: String(source.name ?? act.name ?? ''),
+      concentrationEffectId: newConcId || null,
     }
   } finally {
     for (const a of asks) a.proto.queryActor = a.ask

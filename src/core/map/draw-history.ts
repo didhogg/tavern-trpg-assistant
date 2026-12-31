@@ -48,6 +48,8 @@ export type DrawTarget =
 /** 一步：before = 改前原样（null = 原来没有），after = 改后原样（null = 删掉了）。 */
 export interface DrawStep {
   target: DrawTarget; before: Record<string, unknown> | null; after: Record<string, unknown> | null
+  /** 记录该步骤发生时间（毫秒），供 Ctrl+Z 与联合行动撤销按时间排序。 */
+  at?: number
   /** 这一步同时改了图层的名称字段（改名时导入层原来没有名称字段，M4 B1）：撤销 / 重做把它一起换回，仍是 1 步。 */
   layerName?: { layer: string; before: string | undefined; after: string | undefined }
   /** type = group 时：这一步里的各件事。 */
@@ -58,7 +60,8 @@ export interface DrawHistory { past: DrawStep[]; future: DrawStep[] }
 export const emptyHistory = (): DrawHistory => ({ past: [], future: [] })
 /** 记一步（新的一步清掉重做）。 */
 export function pushStep(h: DrawHistory, step: DrawStep, max = MAX_STEPS): DrawHistory {
-  const past = [...h.past, step]
+  const stamped = step.at === undefined ? { ...step, at: Date.now() } : step
+  const past = [...h.past, stamped]
   while (past.length > max) past.shift()
   return { past, future: [] }
 }

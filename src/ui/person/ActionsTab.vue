@@ -1,14 +1,13 @@
 <script setup lang="ts">
 // 行动页（P7-4 第一批）：三视图切换（按类别含来源 / 按来源 / 按动作经济）· 队伍/NPC/敌人三分类独立持久记忆 · 列上直点呼出骰盘。
 import { computed, ref, watch } from 'vue'
-import type { ActionViewKind, ShownActionItemMeta } from '../../rules/kernel/action-meta'
+import { buildActionCatalog, normalizeActionView, resolveBucketCategory } from '../../rules/dnd5e/actions-catalog'
+import type { ShownActionItemMeta } from '../../rules/kernel/action-meta'
 import { useActionsPrefsStore } from '../../stores/actions-prefs'
 import { usePersonStore } from '../../stores/person'
-import { categoryOf } from '../../stores/roster'
 import { canUseDocRow, openActionWorkflow, quickRollDocRow } from '../workflow/entry'
-import { buildActionGroups } from './actions-groups'
 import DocTable from './table/DocTable.vue'
-import { docGroups, listControls, refine, withSections, type DocGroup, type DocRow } from './table/rows'
+import { docGroups, listControls, withSections, type DocGroup, type DocRow } from './table/rows'
 import TableBar from './table/TableBar.vue'
 
 const person = usePersonStore()
@@ -24,8 +23,9 @@ watch([filters, () => person.sheet], async ([f]) => {
   passing.value = f.length ? await person.filterIds(f) : null
 }, { deep: true })
 
-const actorCat = computed(() => (person.row ? categoryOf(person.row) : 'party'))
-const prefs = computed(() => prefsStore.prefsFor(actorCat.value))
+// 分类未就绪时不擅自回退成 'party'，等名单行加载完再按真实分类取偏好
+const actorCat = computed(() => resolveBucketCategory(person.row))
+const prefs = computed(() => (actorCat.value ? prefsStore.prefsFor(actorCat.value) : null))
 const controls = computed(() => (person.sheet ? listControls(person.sheet, 'actions') : null))
 const sortKey = computed(() => sort.value || controls.value?.sorting[0]?.key || 'm')
 
@@ -36,17 +36,25 @@ const candidateRows = computed<DocRow[]>(() => {
 })
 
 const groups = computed<DocGroup[]>(() => {
-  const base = withSections(buildActionGroups(candidateRows.value, metaMap.value, prefs.value))
-  return refine(base, query.value, sortKey.value, passing.value)
+  if (!prefs.value) return []
+  const catalog = buildActionCatalog({
+    rows: candidateRows.value,
+    metaMap: metaMap.value,
+    prefs: prefs.value,
+    query: query.value,
+    sortKey: sortKey.value,
+    filterIds: passing.value,
+  })
+  return withSections(catalog.groups)
 })
 
 function onGroupingChange(next: string): void {
-  if (next === 'category' || next === 'origin' || next === 'economy') {
-    prefsStore.setView(actorCat.value, next as ActionViewKind)
-  }
+  const view = normalizeActionView(next)
+  if (view && actorCat.value) prefsStore.setView(actorCat.value, view)
 }
 
 function onQuickRoll(row: DocRow, kind: 'hit' | 'save' | 'damage'): void {
+  if (!prefs.value) return
   quickRollDocRow({
     actorId: person.id ?? '',
     actorName: person.sheet?.name ?? '',
@@ -68,7 +76,7 @@ function onUseRow(row: DocRow, activityId?: string): void {
     <TableBar
       v-model:query="query"
       v-model:sort="sort"
-      :grouping="prefs.view"
+      :grouping="prefs?.view ?? 'category'"
       v-model:expand="expand"
       v-model:filters="filters"
       :controls="controls"
@@ -76,8 +84,10 @@ function onUseRow(row: DocRow, activityId?: string): void {
       testid="ps-actions"
       @update:grouping="onGroupingChange"
     />
-    <p v-if="!groups.length" class="ps-drawer-note">{{ query || filters.length ? '没有符合的行动。' : '还没有可显示的行动。点「行动」旁小齿轮可调整收录范围，或在背包 / 法术的 ⋯ 菜单手动显示。' }}</p>
+    <p v-if="!actorCat" class="ps-drawer-note">正在读取人物分类…</p>
+    <p v-else-if="!groups.length" class="ps-drawer-note">{{ query || filters.length ? '没有符合的行动。' : '还没有可显示的行动。点「行动」旁小齿轮可调整收录范围，或在背包 / 法术的 ⋯ 菜单手动显示。' }}</p>
     <DocTable
+      v-if="prefs"
       domain="action"
       tab="action"
       :groups="groups"

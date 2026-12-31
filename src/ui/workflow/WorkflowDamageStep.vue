@@ -72,7 +72,16 @@ const typeOf = (index: number) => wf.recipe?.damageTypes[String(index)] ?? ''
       </template>
     </div>
 
-    <div v-if="wf.previews.length" class="wf-previews" data-testid="wf-target-previews">
+    <div v-if="wf.previews.length || wf.actionPlan?.tokenOutcomes.length" class="wf-previews" data-testid="wf-target-previews">
+      <div v-for="tok in (wf.actionPlan?.tokenOutcomes ?? [])" :key="tok.targetId" class="wf-card" :data-testid="`wf-tok-preview-${tok.targetId}`">
+        <div class="wf-card-head">
+          <strong>{{ tok.name }} <small class="wf-pill">独立棋子</small></strong>
+          <span class="wf-gap" />
+          <span class="wf-hp-change">HP {{ tok.hpBefore }} → <b>{{ tok.hpAfter }}</b> / {{ tok.max }}</span>
+          <span v-if="tok.tempAfter !== tok.tempBefore" class="wf-hp-change">临时 {{ tok.tempBefore }} → <b>{{ tok.tempAfter }}</b></span>
+        </div>
+        <p v-if="tok.notes.length" class="wf-muted">{{ tok.notes.join(' · ') }}</p>
+      </div>
       <div v-for="prev in wf.previews" :key="prev.actorId" class="wf-card" :data-testid="`wf-preview-${prev.actorId}`">
         <div class="wf-card-head">
           <strong>{{ prev.actorName }}</strong>

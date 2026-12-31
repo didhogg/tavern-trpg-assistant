@@ -37,6 +37,9 @@ import type { View } from './tool-calibrate'
 import { ENTER_CELL, ENTER_MIN_CELL, useGridTool } from './grid-tool'
 import { measureText } from './tool-measure'
 import { useTemplateTool } from './template-tool'
+import { useActionWorkflowStore } from '../../stores/action-workflow'
+import { useActionMapPickStore } from '../../stores/action-map-pick'
+import { resumeActionWorkflow } from '../workflow/action-map-launch'
 import { allSets, setById, toolDef, type ToolDef, type ToolId } from './tool-sets'
 import type { Hit } from './canvas/hits'
 import { dimPins } from './lit-pins'
@@ -780,6 +783,14 @@ export const useMapTools = defineStore('map-tools', () => {
     }
     if (mod && k.toLowerCase() === 'z') {
       if (e.shiftKey) { if (map.drawHistory.future.length) { void redoDrawing().then(dropStaleSelection); return true } return false }
+      const wf = useActionWorkflowStore()
+      const lastDrawAt = (map.drawHistory.past.at(-1) as { at?: number } | undefined)?.at ?? 0
+      const jointAt = wf.lastJointUndoAt ?? 0
+      // 按时间序：迷踪步后画的墙先撤墙，再按撤联合行动（法术位与位置齐撤）；没记录 draw.at 时若存在待撤联合行动且画图步为空则撤联合行动
+      if (jointAt && (!map.drawHistory.past.length || jointAt > lastDrawAt)) {
+        void wf.undoLastJoint().then(dropStaleSelection)
+        return true
+      }
       if (map.drawHistory.past.length) { void map.undoDraw().then(dropStaleSelection); return true }
       return false
     }
@@ -790,6 +801,12 @@ export const useMapTools = defineStore('map-tools', () => {
   function onKey(e: KeyboardEvent): boolean {
     if (e.defaultPrevented || modal.isOpen || typing(e)) return false
     const k = e.key
+    const actPick = useActionMapPickStore()
+    if (actPick.on && k === 'Escape' && !e.isComposing && e.keyCode !== 229) {
+      actPick.cancel()
+      resumeActionWorkflow()
+      return true
+    }
     // 正在挑东西：图上原来选中的还在，键盘不能再管它（Delete 会把给它挑的那个删掉）。只认 Esc：先关叠选卡，再取消挑
     if (pick.onMap) {
       if (k !== 'Escape' || e.isComposing || e.keyCode === 229) return false

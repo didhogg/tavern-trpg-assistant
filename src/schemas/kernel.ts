@@ -96,6 +96,19 @@ export const kernelChangeSchema = z.object({
 })
 export type KernelChange = z.infer<typeof kernelChangeSchema>
 
+export const kernelMapOpSchema = z.object({
+  scene: z.string().min(1),
+  field: z.enum(['tokens', 'regions']),
+  id: z.string().min(1),
+  before: z.record(z.string(), z.unknown()).nullable(),
+  after: z.record(z.string(), z.unknown()).nullable(),
+  index: z.number().int().nonnegative().optional(),
+})
+
+export const kernelMapUndoSchema = z.object({
+  items: z.array(kernelMapOpSchema),
+})
+
 export const kernelUndoSchema = z.object({
   at: z.number().int().nonnegative(),
   revision: z.number().int().nonnegative(),
@@ -103,6 +116,8 @@ export const kernelUndoSchema = z.object({
   before: z.record(z.string(), z.unknown()),
   /** 这次改动前的战役战斗（没有战斗改动时为空）。 */
   combatBefore: z.record(z.string(), z.unknown()).optional(),
+  /** P8-7A 联合提交的最小地图对象记录（可选；旧档无此字段完全兼容；禁存整图/笔记/资产）。 */
+  mapBefore: kernelMapUndoSchema.optional(),
 })
 export type KernelUndo = z.infer<typeof kernelUndoSchema>
 

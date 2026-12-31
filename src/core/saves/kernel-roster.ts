@@ -2,6 +2,9 @@
 // 和 kernel.ts 的 apply 同一套规矩：比对修订号、短事务写、每次写一条撤销记录（改前的整个人物；加人记 null）。
 // 列表信息（分类、标签、置顶、回收站、排序）放在人物已有的 adjustments 里（驾驶员 2026-11-15 定），存档结构不变。
 import type { TrpgDatabase } from '../db'
+import { applyMapOpsToStored, revertMapOpsOnStored } from '../action-map/map-commit'
+import type { KernelMapOp } from '../action-map/types'
+import type { BaseLookup } from '../map/overlay'
 import { TrpgError } from '../errors'
 import type { Workspace } from '../../schemas/campaign'
 import { kernelCombatSchema, type KernelActor, type KernelCampaign, type KernelChange } from '../../schemas/kernel'
@@ -108,8 +111,15 @@ export function replaceActor(ctx: RosterContext, ownerKey: string, compact: Kern
   })
 }
 
-/** 撤销最近一次写入：恢复受影响人物（加人的撤销 = 拿掉，删人的撤销 = 放回）与战役战斗；交回每个人现在的样子。 */
-export async function undoLast(ctx: RosterContext, ownerKey: string, expectedRevision: number): Promise<{ workspace: Workspace; kernel: KernelCampaign; restored: RestoredActor[] } | null> {
+export interface MapCommitInput {
+  ops: readonly KernelMapOp[]
+  baseLookup?: BaseLookup
+}
+
+/** 撤销最近一次写入：恢复受影响人物（加人的撤销 = 拿掉，删人的撤销 = 放回）、战役战斗及联合写入的地图对象；任一冲突整步拒绝。 */
+export async function undoLast(
+  ctx: RosterContext, ownerKey: string, expectedRevision: number, baseLookup?: BaseLookup,
+): Promise<{ workspace: Workspace; kernel: KernelCampaign; restored: RestoredActor[]; mapRestored: boolean } | null> {
   return ctx.db.transaction('rw', ctx.db.workspaces, async () => {
     const ws = await ctx.db.workspaces.get(ownerKey)
     if (!ws) throw new TrpgError('E_NO_WORKSPACE', '还没有当前战役')
@@ -118,6 +128,12 @@ export async function undoLast(ctx: RosterContext, ownerKey: string, expectedRev
     if (kernel.revision !== expectedRevision) throw new TrpgError('E_REVISION_CONFLICT', '存档已被其他窗口修改，请重新读取')
     const last = kernel.undo.at(-1)
     if (!last) return null
+    let nextMap = ws.data.map
+    let mapRestored = false
+    if (last.mapBefore?.items.length) {
+      nextMap = revertMapOpsOnStored(ws.data.map, last.mapBefore, baseLookup)
+      mapRestored = true
+    }
     let actors = kernel.actors.map(clone)
     for (const id of last.actorIds) {
       const saved = last.before[id]
@@ -132,10 +148,10 @@ export async function undoLast(ctx: RosterContext, ownerKey: string, expectedRev
     }
     const combat = last.combatBefore ? kernelCombatSchema.parse(last.combatBefore) : kernel.combat
     const next: KernelCampaign = { ...kernel, actors, combat, revision: kernel.revision + 1, undo: kernel.undo.slice(0, -1) }
-    const workspace: Workspace = { ...ws, data: { ...ws.data, kernel: next }, updatedAt: ctx.now() }
+    const workspace: Workspace = { ...ws, data: { ...ws.data, kernel: next, ...(mapRestored ? { map: nextMap } : {}) }, updatedAt: ctx.now() }
     await ctx.db.workspaces.put(workspace)
     const restored = last.actorIds.map((id) => ({ id, actor: actors.find((a) => a.id === id) ?? null }))
-    return { workspace, kernel: next, restored }
+    return { workspace, kernel: next, restored, mapRestored }
   })
 }
 
@@ -192,10 +208,10 @@ export function history(kernel: KernelCampaign): HistoryRow[] {
   return rows
 }
 
-/** 人物和战斗共用的提交事务。后台线程收到的是本次改动和官方给出的受影响人物。 */
+/** 人物、战斗与（可选）地图最小对象补丁共用的单事务提交。 */
 export function commitKernelChanges(
   ctx: Pick<RosterContext, 'db' | 'now' | 'parse'>, ownerKey: string, changes: KernelChange[], expectedRevision: number,
-  compact: KernelActorCompact[], limit: number, mapper: KernelRefMapper | null = null,
+  compact: KernelActorCompact[], limit: number, mapper: KernelRefMapper | null = null, mapCommit?: MapCommitInput,
 ): Promise<{ workspace: Workspace; kernel: KernelCampaign }> {
   const compactById = new Map(compact.map(actor => [actor.id, actor]))
   return ctx.db.transaction('rw', ctx.db.workspaces, async () => {
@@ -204,6 +220,13 @@ export function commitKernelChanges(
     const kernel = ctx.parse(ws.data.kernel)
     if (!kernel) throw new TrpgError('E_NO_KERNEL', '这个战役还没有绑定结算内核')
     if (kernel.revision !== expectedRevision) throw new TrpgError('E_REVISION_CONFLICT', '存档已被其他窗口修改，请重新预览')
+    let nextMap = ws.data.map
+    let mapUndo: { items: KernelMapOp[] } | undefined
+    if (mapCommit?.ops.length) {
+      const applied = applyMapOpsToStored(ws.data.map, mapCommit.ops, mapCommit.baseLookup)
+      nextMap = applied.map
+      if (applied.mapBefore.items.length) mapUndo = applied.mapBefore
+    }
     const before: Record<string, unknown> = {}
     const nextActors = [...kernel.actors]
     let combat = clone(kernel.combat)
@@ -235,9 +258,10 @@ export function commitKernelChanges(
       undo: [...kernel.undo, {
         at: ctx.now(), revision: kernel.revision, actorIds: Object.keys(before), before,
         ...(combatTouched ? { combatBefore: clone(kernel.combat) as unknown as Record<string, unknown> } : {}),
+        ...(mapUndo ? { mapBefore: mapUndo } : {}),
       }].slice(-limit),
     }
-    const workspace: Workspace = { ...ws, data: { ...ws.data, kernel: next }, updatedAt: ctx.now() }
+    const workspace: Workspace = { ...ws, data: { ...ws.data, kernel: next, ...(mapUndo ? { map: nextMap } : {}) }, updatedAt: ctx.now() }
     await ctx.db.workspaces.put(workspace)
     return { workspace, kernel: next }
   })
