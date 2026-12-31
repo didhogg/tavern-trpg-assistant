@@ -64,7 +64,7 @@ export async function rollAttackLane(c: RollCtx, index: number): Promise<{ out: 
 }
 
 /** 一道伤害 / 治疗（官方 rollDamage；攻击类带上那一发的重击、攻击方式、弹药，与官方 attack.mjs #rollDamage 相同）。 */
-export async function rollDamageLane(c: RollCtx, lane: string, critical: boolean): Promise<{ out: WorkflowDamageRollResult; rolls: any[] } | null> {
+export async function rollDamageLane(c: RollCtx, lane: string, critical: boolean, unitFormula?: string): Promise<{ out: WorkflowDamageRollResult; rolls: any[] } | null> {
   if (!(lane in c.recipe.lanes) || typeof c.act.rollDamage !== 'function') return null
   const bonus = cleanBonus(c.recipe.damageBonus)
   const choices = c.recipe.damageTypes
@@ -73,7 +73,14 @@ export async function rollDamageLane(c: RollCtx, lane: string, critical: boolean
     ...(c.recipe.usage.ammunition ? { ammunition: c.recipe.usage.ammunition } : {}),
     ...(c.recipe.usage.attackMode ? { attackMode: c.recipe.usage.attackMode } : {}),
   }
+  // 仅替换官方本次掷骰的第一段总伤，保留后续修正，不写回物品。
+  let normalized = false
   const adjust = (config: any) => {
+    const parts = config.rolls?.[0]?.parts
+    if (unitFormula && parts?.length) {
+      parts[0] = unitFormula
+      normalized = true
+    }
     config.rolls?.forEach((r: any, i: number) => {
       const pick = choices[String(i)]
       if (pick && (!r.options?.types || [...r.options.types].includes(pick))) { r.options ??= {}; r.options.type = pick }
@@ -81,6 +88,7 @@ export async function rollDamageLane(c: RollCtx, lane: string, critical: boolean
     if (bonus && config.rolls?.[0]) config.rolls[0].parts = [...(config.rolls[0].parts ?? []), bonus]
   }
   const rolls = await withHook('dnd5e.preRollDamageV2', adjust, () => c.dice.lane(lane, () => c.act.rollDamage(cfg, NO_DIALOG, NO_MESSAGE)))
+  if (unitFormula && !normalized) throw Error('未能取得单发伤害，已中止分配')
   if (!rolls?.length) return null
   return { rolls, out: damageOut(rolls, c.summary, c.act.type === 'heal') }
 }

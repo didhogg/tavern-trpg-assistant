@@ -340,6 +340,13 @@ export interface ActionSummonData {
 
 export interface ActionMapAction { action: string; label: string; data: Record<string, unknown> }
 
+/** 可核验的「每发伤害可重复分配」结构（仅由官方法术结构化字段判定，绝不等同于普通多目标上限）。 */
+export interface ActionDamageDistribution {
+  maxCount: number
+  damageScope: 'per-hit'
+  unitFormula?: string
+}
+
 /** 官方聊天卡上读出的东西：按钮（= 向导步骤）、效果、豁免 / 检定、伤害类型选择、地图留口。 */
 export interface ActionCardInfo {
   activityId: string
@@ -366,8 +373,10 @@ export interface ActionCardInfo {
   unsupported: string[]
   scaling: number
   spellLevel: number | null
-  /** 由官方 target.affects.count 等结构化字段推导的可核验多发/飞弹数（null = 不适用或无确定数量）。 */
-  projectileCount?: number | null
+  /** 官方 target.affects.count 推导的目标数量上限（仅供参考；绝不能用来倍乘伤害/治疗）。 */
+  targetLimit?: number | null
+  /** 仅在满足全部结构化单发多弹条件时非空（null = 禁止分发与自动倍乘）。 */
+  damageDistribution?: ActionDamageDistribution | null
 }
 
 export interface ActionAttackOut extends WorkflowAttackRollResult { index: number; targetId: string | null; effectiveHit: boolean | null; critical: boolean }

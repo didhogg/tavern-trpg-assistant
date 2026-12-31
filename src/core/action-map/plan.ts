@@ -123,6 +123,7 @@ export function planActionChanges(input: PlanActionInput): ActionPlan {
 
   const isHeal = !!input.card?.isHeal
   const isAttack = !!input.card?.hasAttack
+  const dist = input.card?.damageDistribution ?? null
   const sharedDamage = input.report?.damages.damage ?? null
   const sharedParts = sharedDamage?.parts?.length
     ? sharedDamage.parts.map((p) => ({ total: p.total, type: p.type }))
@@ -130,13 +131,13 @@ export function planActionChanges(input: PlanActionInput): ActionPlan {
       ? [{ total: sharedDamage.total, type: '' }]
       : []
 
-  // 1. 独立棋子与手填目标计算
+  // 1. 独立棋子与手填目标计算（仅在显式 damageDistribution 下允许按发数倍乘，严防把多目标上限误作倍乘）
   for (const target of input.targets) {
-    const missiles = missileCountFor(input.mapDraft, target.id)
+    const missiles = dist ? missileCountFor(input.mapDraft, target.id) : 1
     if (target.kind === 'manual') {
-      const note = missiles > 1 ? `手动记录 ${missiles} 发` : '手动记录'
+      const note = dist && missiles > 1 ? `手动记录 ${missiles} 发` : '手动记录'
       manualOutcomes.push({ targetId: target.id, name: target.name, missiles, note })
-      reportLines.push(`${target.name}（手填）${missiles > 1 ? ` ×${missiles} 发` : ''}：仅记战报，不自动改档`)
+      reportLines.push(`${target.name}（手填）${dist && missiles > 1 ? ` ×${missiles} 发` : ''}：仅记战报，不自动改档`)
       continue
     }
     if (target.kind !== 'token') continue

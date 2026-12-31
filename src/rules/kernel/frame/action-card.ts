@@ -1,6 +1,6 @@
 // P7-11 从官方聊天卡读出向导要的东西：按钮（官方 _usageChatButtons 登记 = 向导步骤）、效果、豁免 / 检定、伤害类型选择、地图留口。
 /* eslint-disable @typescript-eslint/no-explicit-any -- 官方文档对象无 TypeScript 声明 */
-import type { ActionCardInfo, ActionMapAction, ActionSummonData, ActionSummonProfile, ActionTeleportData, ActionTemplateData, WorkflowOnSave, WorkflowSelectOption } from '../workflow-types'
+import type { ActionCardInfo, ActionDamageDistribution, ActionMapAction, ActionSummonData, ActionSummonProfile, ActionTeleportData, ActionTemplateData, WorkflowOnSave, WorkflowSelectOption } from '../workflow-types'
 import { computeDamageFormulaHint, damageTypeLabel, loc } from './workflow-helpers'
 
 const g = globalThis as any
@@ -68,18 +68,59 @@ function durationTextOf(act: any): string {
   return `${val}${d.units}`.trim()
 }
 
-function projectileCountOf(act: any, card: any): number | null {
-  const tgt = act.target?.override ? act.target : (act.item?.system?.target ?? act.target)
-  if (tgt?.template?.type) return null
-  const raw = tgt?.affects?.count
-  if (raw === undefined || raw === null || raw === '') return null
+function effectiveTargetOf(act: any): any {
+  return act.target?.override ? act.target : (act.item?.system?.target ?? act.target)
+}
+
+function evalAffectsCount(act: any, card: any): { raw: string; value: number | null } {
+  const tgt = effectiveTargetOf(act)
+  if (tgt?.template?.type) return { raw: '', value: null }
+  const rawVal = tgt?.affects?.count
+  if (rawVal === undefined || rawVal === null || rawVal === '') return { raw: '', value: null }
+  // Foundry dnd5e 6.1 prepareData 会把 affects.count 算成整数（如 3），原始公式保留在 _source 里
+  const rawSource = act.target?.override
+    ? (act._source?.target?.affects?.count ?? rawVal)
+    : (act.item?._source?.system?.target?.affects?.count ?? act._source?.target?.affects?.count ?? rawVal)
   const rawRollData = act.getRollData?.({ deterministic: true })
   const rollData: Record<string, unknown> = rawRollData && typeof rawRollData === 'object' ? { ...rawRollData } : {}
   if (!rollData.item && act.item?.system?.level !== undefined) {
     rollData.item = { level: Number(act.item.system.level ?? 0) + Number(card?.system?.scaling ?? 0) }
   }
-  const count = evalFormulaCount(raw, rollData)
-  return count !== null && count > 1 ? count : null
+  return { raw: String(rawSource).trim(), value: evalFormulaCount(rawVal, rollData) }
+}
+
+/** 官方目标数量上限（如祝福术 2+@item.level、群体治疗真言 6、任意门 2）——仅供参考，绝不用于倍乘伤害。 */
+function targetLimitOf(act: any, card: any): number | null {
+  const { value } = evalAffectsCount(act, card)
+  return value !== null && value > 1 ? value : null
+}
+
+const SIBLING_PRIMARY_TYPES = new Set(['attack', 'save', 'heal', 'utility', 'teleport', 'summon'])
+
+/** 仅支持单段、非范围、无其它主动作的直接伤害。总伤式必须能无歧义拆出单发和升环次数。 */
+function damageDistributionOf(act: any, card: any, hasAttack: boolean, hasSave: boolean, isHeal: boolean): ActionDamageDistribution | null {
+  if (act.type !== 'damage' || hasAttack || hasSave || isHeal) return null
+  if (String(act.activation?.type ?? '').toLowerCase() === 'special') return null
+  const tgt = effectiveTargetOf(act)
+  if (tgt?.template?.type || tgt?.affects?.type !== 'creature') return null
+  const parts: any[] = [...(act.damage?.parts ?? [])]
+  if (parts.length !== 1 || parts[0]?.scaling?.mode || act.item?.type !== 'spell') return null
+  const siblings: any[] = [...(act.item?.system?.activities?.contents ?? [])]
+  const hasOtherPrimary = siblings.some((s: any) => String(s?.id ?? s?._id ?? '') !== String(act.id ?? act._id ?? '') && !s?.isHidden && s?.canUse !== false && SIBLING_PRIMARY_TYPES.has(String(s?.type ?? '')))
+  if (hasOtherPrimary) return null
+  const part = parts[0]
+  const { raw, value } = evalAffectsCount(act, card)
+  if (part.custom?.enabled) {
+    // 5etools PHB 的总伤已乘发数。只接受单个骰式 × 显式升环次数，沿用内核计算次数。
+    const match = /^\(\s*(\d+d\d+\s*\+\s*\d+)\s*\)\s*\*\s*\(\s*(\d+\s*\+\s*@item\.level)\s*\)$/i.exec(String(part.custom.formula ?? '').trim())
+    if (!match || value !== 1) return null
+    const data = act.getRollData?.({ deterministic: true }) ?? {}
+    const level = data.item?.level ?? (Number(act.item.system.level) + Number(card.system?.scaling ?? 0))
+    const count = evalFormulaCount(match[2], { item: { level } })
+    return count && count > 1 ? { maxCount: count, damageScope: 'per-hit', unitFormula: match[1] } : null
+  }
+  if (!/@(?:item\.level|scaling)\b/.test(raw) || !value || value <= 1) return null
+  return { maxCount: value, damageScope: 'per-hit' }
 }
 
 function summonProfilesOf(act: any, rollData: Record<string, unknown>): ActionSummonProfile[] {
@@ -259,6 +300,7 @@ export function cardInfo(card: any, act: any, actors: any[]): ActionCardInfo {
     const e = effectOf(ref)
     return { id: effectIdOf(ref), name: String(e.name ?? '状态效果'), img: e.img ? String(e.img) : null, durationLabel: String(e.duration?.label ?? '') }
   })
+  const distribution = damageDistributionOf(act, card, has('rollAttack'), has('rollSave'), has('rollHealing'))
   return {
     activityId: String(act.id), activityType: String(act.type), activityName: String(act.name ?? ''), itemName: String(act.item?.name ?? ''),
     buttons: actions,
@@ -270,7 +312,7 @@ export function cardInfo(card: any, act: any, actors: any[]): ActionCardInfo {
     checkSpec: has('rollCheck') ? checkSpecOf(act, card) : null,
     utilitySpec: has('rollFormula') && rollFormula ? { formula: rollFormula, label: String(act.roll?.name || act.roll?.label || '公式') } : null,
     healSpec: has('rollHealing') ? { isTempHp: !!act.healing?.types?.has?.('temphp'), formula: String(act.healing?.formula ?? '') } : null,
-    damageHint: computeDamageFormulaHint(act),
+    damageHint: distribution?.unitFormula ? '每发 ' + distribution.unitFormula : computeDamageFormulaHint(act),
     damageChoices: damageChoices(act),
     effects,
     enchant: enchantInfo(act, actors),
@@ -279,6 +321,7 @@ export function cardInfo(card: any, act: any, actors: any[]): ActionCardInfo {
     unsupported: actions.filter((a) => !(a in BUTTON_STEP)),
     scaling: Number(card.system?.scaling ?? 0),
     spellLevel: act.item?.type === 'spell' ? Number(act.item.system?.level ?? 0) : null,
-    projectileCount: projectileCountOf(act, card),
+    targetLimit: targetLimitOf(act, card),
+    damageDistribution: distribution,
   }
 }

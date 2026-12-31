@@ -168,6 +168,20 @@ export async function actionRun(actor: (id: string) => any, recipe: ActionRecipe
     if (!act) throw Error('无法读取这次使用对应的动作数据')
     const targets = recipe.targets.map(actor)
     const info = cardInfo(card, act, [caster, ...targets])
+    const dist = info.damageDistribution ?? null
+    const distEntries = Object.entries(recipe.missileCounts ?? {})
+    if (!dist && distEntries.some(([, v]) => v !== 1)) {
+      return { ...emptyReport(caster, item, source, ['该活动不支持按发数重复分配，已拒绝越权倍乘']), card: info }
+    }
+    if (dist) {
+      // 未在分配表中列出的实际人物仍默认占一发，计入上限。
+      let sum = targets.filter((a) => recipe.missileCounts?.[a.id] === undefined).length
+      for (const [, v] of distEntries) {
+        if (!Number.isInteger(v) || v < 0) return { ...emptyReport(caster, item, source, ['分配发数必须为非负整数']), card: info }
+        sum += v
+      }
+      if (sum > dist.maxCount) return { ...emptyReport(caster, item, source, [`分配总发数（${sum}）超出上限（最多 ${dist.maxCount} 发）`]), card: info }
+    }
     const rc: RollCtx = { recipe, act, actor, dice, summary }
     // ③ 按道掷骰
     const attacks: ActionReport['attacks'] = []
@@ -185,7 +199,7 @@ export async function actionRun(actor: (id: string) => any, recipe: ActionRecipe
         if (d) { damages[`damage:${i}`] = d.out; attackRolls.push({ targetId: plan.targetId, rolls: d.rolls }) }
       }
     } else if (info.hasDamage) {
-      const d = await rollDamageLane(rc, 'damage', recipe.damageCritical)
+      const d = await rollDamageLane(rc, 'damage', recipe.damageCritical, dist?.unitFormula)
       if (d) { damages.damage = d.out; sharedRolls = d.rolls }
     }
     const formula = info.hasFormula ? await rollFormulaLane(rc) : null
@@ -198,12 +212,12 @@ export async function actionRun(actor: (id: string) => any, recipe: ActionRecipe
       for (const a of targets) {
         const save = saves.find((s) => s.actorId === a.id)
         const multiplier = save?.effectivePassed && info.saveSpec ? ON_SAVE_MULTIPLIER[info.saveSpec.onSave] : 1
-        const missileCountRaw = recipe.missileCounts?.[a.id]
-        const missileCount = typeof missileCountRaw === 'number' && Number.isFinite(missileCountRaw) && missileCountRaw >= 0
-          ? Math.trunc(missileCountRaw)
+        const missileCountRaw = dist ? recipe.missileCounts?.[a.id] : 1
+        const missileCount = dist && typeof missileCountRaw === 'number' && Number.isInteger(missileCountRaw) && missileCountRaw >= 0
+          ? missileCountRaw
           : 1
         const baseRolls = info.hasAttack ? attackRolls.filter((x) => x.targetId === a.id).flatMap((x) => x.rolls) : sharedRolls
-        const rolls = !info.hasAttack && missileCount !== 1
+        const rolls = dist && !info.hasAttack && missileCount !== 1
           ? (missileCount <= 0 ? [] : Array.from({ length: missileCount }, () => baseRolls).flat())
           : baseRolls
         out.push(await applyToTarget(ac, a, rolls, multiplier))

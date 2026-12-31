@@ -19,7 +19,7 @@ export interface CheckRow { actorId: string; actorName: string; mode: CheckAdvMo
 const EMPTY_CARD: Omit<ActionCardInfo, 'activityId' | 'activityType' | 'activityName' | 'itemName'> = {
   buttons: [], hasAttack: false, hasSave: false, hasCheck: false, hasDamage: false, hasFormula: false, isHeal: false,
   saveSpec: null, checkSpec: null, utilitySpec: null, healSpec: null, damageHint: '', damageChoices: [], effects: [],
-  enchant: null, form: false, mapActions: [], unsupported: [], scaling: 0, spellLevel: null, projectileCount: null,
+  enchant: null, form: false, mapActions: [], unsupported: [], scaling: 0, spellLevel: null, targetLimit: null, damageDistribution: null,
 }
 
 export function buildView(prep: WorkflowPrepareResult, card: ActionCardInfo | null): WorkflowView {
@@ -179,10 +179,13 @@ export function buildWorkflowSummaryLine(v: WorkflowView, rep: ActionReport | nu
   if (rep.checks.length) segs.push(rep.checks.map((c) => `${c.actorName} 检定 ${c.total}${c.passed === null ? '' : c.passed ? '（成功）' : '（失败）'}`).join('；'))
   if (rep.formula) segs.push(`${v.utilitySpec?.label ?? '公式'}：${rep.formula.total}（${rep.formula.formula}）`)
   const shared = rep.damages.damage
-  if (shared) segs.push(`${shared.isTempHp ? '临时生命' : shared.isHealing ? '治疗' : '伤害'}总计 ${shared.total}（${shared.formula}）`)
+  if (shared && v.damageDistribution) segs.push(`每发伤害 ${shared.total}（${shared.formula}）`)
+  else if (shared) segs.push(`${shared.isTempHp ? '临时生命' : shared.isHealing ? '治疗' : '伤害'}总计 ${shared.total}（${shared.formula}）`)
   const changed = rep.targets.map((t) => {
     const chunks: string[] = []
     if (t.hpAfter !== t.hpBefore || t.appliedAmount !== 0) chunks.push(`HP ${t.hpBefore}→${t.hpAfter}`)
+    const mc = v.damageDistribution ? r.missileCounts?.[t.actorId] : undefined
+    if (typeof mc === 'number' && mc > 1) chunks.unshift(`${mc}发`)
     if (t.tempAfter !== t.tempBefore) chunks.push(`临时 ${t.tempBefore}→${t.tempAfter}`)
     if (t.acAfter !== t.acBefore) chunks.push(`AC ${t.acBefore}→${t.acAfter}`)
     if (t.concentrationCheck) chunks.push(t.concentrationEnded ? '专注打断' : '专注维持')

@@ -16,8 +16,9 @@ const manualName = ref('')
 const manualAc = ref('')
 
 const hasTemplateAction = computed(() => !!wf.prep?.mapActions.some((m) => m.action === 'placeTemplate'))
-const maxProjectiles = computed(() => wf.prep?.projectileCount ?? null)
+const maxProjectiles = computed(() => wf.prep?.damageDistribution?.maxCount ?? null)
 const canMultiMissile = computed(() => maxProjectiles.value !== null && maxProjectiles.value > 1)
+const targetLimit = computed(() => (!canMultiMissile.value && wf.prep?.targetLimit && wf.prep.targetLimit > 1 ? wf.prep.targetLimit : null))
 const totalMissiles = computed(() => wf.actionTargets.reduce((n, t) => n + missileCountFor(wf.mapDraft, t.id), 0))
 
 async function submitManual(): Promise<void> {
@@ -62,6 +63,7 @@ const needsTargetBlocker = computed(() => wf.hasBlocker('targetsList'))
       <div class="wf-card-head">
         <b>已选目标（{{ wf.actionTargets.length }}）</b>
         <span v-if="canMultiMissile" class="wf-muted">已分配 {{ totalMissiles }} / {{ maxProjectiles }} 发</span>
+        <span v-else-if="targetLimit" class="wf-muted" data-testid="wf-target-limit">官方目标上限：{{ targetLimit }} 个</span>
       </div>
       <div v-for="t in wf.actionTargets" :key="t.id" class="wf-roll-controls" :data-testid="`wf-picked-${t.id}`">
         <strong>{{ t.name }}</strong>
@@ -95,7 +97,9 @@ const needsTargetBlocker = computed(() => wf.hasBlocker('targetsList'))
         :class="{ 'is-selected': wf.skipTargets }"
         data-testid="wf-skip-targets"
         @click="wf.chooseSkipTargets()"
-      >不选目标，仅扣资源与掷骰</button>
+      >
+        不选目标，仅扣资源与掷骰
+      </button>
     </div>
 
     <p v-if="wf.prep?.targetHint.typeLabel" class="wf-muted">

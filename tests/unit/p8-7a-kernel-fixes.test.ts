@@ -152,20 +152,94 @@ describe('P8-7A 内核修复：cfg.summons、placeTemplate、teleport、正式�
       expect(['circle', 'cone', 'rectangle', 'line']).toContain(shape.type)
     }
 
-    // 结构化 projectileCount：仅由官方 target.affects.count 推导，零法术名硬编码
+    // 结构化 targetLimit 与 damageDistribution：严格区分「多目标上限」与「可重复分配单发」
     const oldSimplify = g.dnd5e.utils.simplifyBonus
-    g.dnd5e.utils.simplifyBonus = (f: string, d: any) => (f === '2 + @item.level' ? 2 + Number(d?.item?.level ?? 0) : oldSimplify(f, d))
-    const mmAct: any = {
+    g.dnd5e.utils.simplifyBonus = (f: string, d: any) => (
+      f === '2 + @item.level' || f === '@item.level + 2' ? 2 + Number(d?.item?.level ?? 0) : oldSimplify(f, d)
+    )
+    const xphbMmAct: any = {
       id: 'mm', type: 'damage', name: 'Cast',
+      activation: { type: 'action' },
       getRollData: () => ({ pending: Promise.resolve(1) }),
-      item: { name: 'Spell', type: 'spell', system: { level: 1, target: { affects: { type: 'creature', count: '2 + @item.level' }, template: { type: '' } } } },
+      damage: { parts: [{ number: 1, denomination: 4, bonus: '1', types: ['force'], custom: { enabled: false }, scaling: { number: 1 } }] },
+      item: { name: 'Spell', type: 'spell', system: { level: 1, target: { affects: { type: 'creature', count: '2 + @item.level' }, template: { type: '' } }, activities: { contents: [] } } },
       target: { affects: {}, template: {}, override: false },
       _usageChatButtons: () => [{ action: 'rollDamage', label: '伤害' }],
       shouldHideChatButton: () => false,
     }
-    expect(cardInfo({ id: 'c1', system: { scaling: 0 }, getFlag: () => undefined }, mmAct, []).projectileCount).toBe(3)
-    expect(cardInfo({ id: 'c2', system: { scaling: 1 }, getFlag: () => undefined }, mmAct, []).projectileCount).toBe(4)
-    expect(info.projectileCount).toBeNull()
+    xphbMmAct.item.system.activities.contents = [xphbMmAct]
+    expect(cardInfo({ id: 'c1', system: { scaling: 0 }, getFlag: () => undefined }, xphbMmAct, [])).toMatchObject({
+      targetLimit: 3, damageDistribution: { maxCount: 3, damageScope: 'per-hit' },
+    })
+    expect(cardInfo({ id: 'c2', system: { scaling: 1 }, getFlag: () => undefined }, xphbMmAct, [])).toMatchObject({
+      targetLimit: 4, damageDistribution: { maxCount: 4, damageScope: 'per-hit' },
+    })
+    // Foundry 准备态会把 affects.count 算成整数 3，原始公式保留在 _source
+    const preparedXphbMm: any = {
+      ...xphbMmAct,
+      item: {
+        ...xphbMmAct.item,
+        _source: { system: { target: { affects: { count: '2 + @item.level' } } } },
+        system: { ...xphbMmAct.item.system, target: { affects: { type: 'creature', count: 3 }, template: { type: '' } } },
+      },
+    }
+    expect(cardInfo({ id: 'c3', system: { scaling: 0 }, getFlag: () => undefined }, preparedXphbMm, [])).toMatchObject({
+      targetLimit: 3, damageDistribution: { maxCount: 3, damageScope: 'per-hit' },
+    })
+    // PHB'14 自定义总伤公式：绝不能当单发重复倍乘
+    const phbMmAct: any = {
+      ...xphbMmAct,
+      damage: { parts: [{ custom: { enabled: true, formula: '(1d4 + 1) * (2 + @item.level)' }, types: ['force'] }] },
+      item: { name: 'Spell', type: 'spell', system: { level: 1, target: { affects: { type: 'creature', count: '1' }, template: { type: '' } }, activities: { contents: [] } } },
+    }
+    phbMmAct.item.system.activities.contents = [phbMmAct]
+    expect(cardInfo({ id: 'p1', system: { scaling: 0 }, getFlag: () => undefined }, phbMmAct, [])).toMatchObject({
+      targetLimit: null, damageDistribution: { maxCount: 3, unitFormula: '1d4 + 1' },
+    })
+    // 祝福术（utility 2+@item.level）
+    const blessAct: any = {
+      id: 'bl', type: 'utility', name: 'Cast', activation: { type: 'action' },
+      item: { name: 'Bless', type: 'spell', system: { level: 1, target: { affects: { type: 'creature', count: '2 + @item.level' }, template: { type: '' } }, activities: { contents: [] } } },
+      target: { affects: {}, template: {}, override: false },
+      _usageChatButtons: () => [], shouldHideChatButton: () => false,
+    }
+    expect(cardInfo({ id: 'b1', system: { scaling: 0 }, getFlag: () => undefined }, blessAct, [])).toMatchObject({
+      targetLimit: 3, damageDistribution: null,
+    })
+    // 群体治疗真言（heal 6）
+    const mhwAct: any = {
+      id: 'mhw', type: 'heal', name: 'Cast', activation: { type: 'action' },
+      item: { name: 'MHW', type: 'spell', system: { level: 3, target: { affects: { type: 'creature', count: '6' }, template: { type: '' } }, activities: { contents: [] } } },
+      target: { affects: {}, template: {}, override: false },
+      _usageChatButtons: () => [{ action: 'rollHealing', label: '治疗' }], shouldHideChatButton: () => false,
+    }
+    expect(cardInfo({ id: 'h1', system: { scaling: 0 }, getFlag: () => undefined }, mhwAct, [])).toMatchObject({
+      targetLimit: 6, damageDistribution: null,
+    })
+    // 任意门 2024（willing 2 + sibling teleport）与 传送术 2024（willing 9）
+    const ddSib = { id: 'dd-tp', type: 'teleport', isHidden: false, canUse: true }
+    const ddAct: any = {
+      id: 'dd', type: 'damage', name: 'Mishap', activation: { type: 'action' },
+      damage: { parts: [{ number: 4, denomination: 6, types: ['force'], custom: { enabled: false }, scaling: { number: 1 } }] },
+      item: { name: 'DD', type: 'spell', system: { level: 4, target: { affects: { type: 'willing', count: '2' }, template: { type: '' } }, activities: { contents: [ddSib] } } },
+      target: { affects: {}, template: {}, override: false },
+      _usageChatButtons: () => [{ action: 'rollDamage', label: '伤害' }], shouldHideChatButton: () => false,
+    }
+    ddAct.item.system.activities.contents = [ddAct, ddSib]
+    expect(cardInfo({ id: 'd1', system: { scaling: 0 }, getFlag: () => undefined }, ddAct, [])).toMatchObject({
+      targetLimit: 2, damageDistribution: null,
+    })
+    const tpAct: any = {
+      id: 'tp', type: 'utility', name: 'Cast', activation: { type: 'action' },
+      item: { name: 'TP', type: 'spell', system: { level: 7, target: { affects: { type: 'willing', count: '9' }, template: { type: '' } }, activities: { contents: [] } } },
+      target: { affects: {}, template: {}, override: false },
+      _usageChatButtons: () => [], shouldHideChatButton: () => false,
+    }
+    expect(cardInfo({ id: 't1', system: { scaling: 0 }, getFlag: () => undefined }, tpAct, [])).toMatchObject({
+      targetLimit: 9, damageDistribution: null,
+    })
+    // 火球术（区域模板）
+    expect(info.damageDistribution).toBeNull()
     g.dnd5e.utils.simplifyBonus = oldSimplify
   })
 
@@ -206,40 +280,78 @@ describe('P8-7A 内核修复：cfg.summons、placeTemplate、teleport、正式�
     expect(g.game.actors.size).toBe(0)
   })
 
-  it('actionRun 魔法飞弹 missileCounts 真正影响同步人物伤害结算', async () => {
-    let appliedDamage = 0
-    const act: any = {
-      id: 'mm', type: 'damage', name: '飞弹',
-      _usageChatButtons: () => [{ action: 'rollDamage', label: '伤害' }],
-      shouldHideChatButton: () => false,
-      rollDamage: async () => [{ formula: '1d4+1', total: 4, isCritical: false, options: { type: 'force', properties: [] } }],
-      use: async () => {
-        const card = { id: 'm-mm', system: { scaling: 0 }, getFlag: () => undefined, getAssociatedActivity: () => act }
-        g.game.messages.set('m-mm', card)
-        return { message: card }
-      },
+  it('actionRun：XPHB 2+1 精确扣 8 与 4 且超上限阻断；PHB 自定义总伤与多目标法术拒绝越权倍乘', async () => {
+    const oldSimplify = g.dnd5e.utils.simplifyBonus
+    g.dnd5e.utils.simplifyBonus = (f: string, d: any) => (f === '2 + @item.level' ? 2 + Number(d?.item?.level ?? 0) : oldSimplify(f, d))
+    const applied: Record<string, number> = { t1: 0, t2: 0 }
+    const makeTarget = (id: string) => {
+      const t: any = {
+        id, name: id, effects: [], concentration: { effects: [] },
+        system: { attributes: { hp: { value: 20, max: 20, temp: 0 }, ac: { value: 15 } } },
+        calculateDamage: (ds: any[]) => Object.assign(ds.map((d) => ({ ...d, active: { multiplier: 1 } })), { amount: ds.reduce((n, d) => n + d.value, 0), temp: 0, tempMax: 0 }),
+        applyDamage: async (ds: any[]) => { const amt = ds.reduce((n, d) => n + d.value, 0); applied[id]! += amt; t.system.attributes.hp.value = Math.max(0, 20 - applied[id]!) },
+      }
+      return t
     }
-    const spell = {
-      id: 'sp-mm', name: '魔法飞弹', type: 'spell',
-      system: { level: 1, activities: { contents: [act], get: () => act } },
-      toObject: () => ({ _id: 'sp-mm', name: '魔法飞弹', type: 'spell', system: { level: 1 } }),
+    const t1 = makeTarget('t1')
+    const t2 = makeTarget('t2')
+    const mkAct = (opts: { custom: boolean; count: string; type?: string }) => {
+      const act: any = {
+        id: 'mm', type: opts.type ?? 'damage', name: 'Cast', activation: { type: 'action' },
+        damage: opts.custom
+          ? { parts: [{ custom: { enabled: true, formula: '(1d4 + 1) * (2 + @item.level)' }, types: ['force'] }] }
+          : { parts: [{ number: 1, denomination: 4, bonus: '1', types: ['force'], custom: { enabled: false }, scaling: { number: 1 } }] },
+        target: { affects: {}, template: {}, override: false },
+        _usageChatButtons: () => [{ action: 'rollDamage', label: '伤害' }],
+        shouldHideChatButton: () => false,
+        rollDamage: async () => [{ formula: opts.custom ? '(1d4+1)*3' : '1d4+1', total: opts.custom ? 12 : 4, isCritical: false, options: { type: 'force', properties: [] } }],
+        use: async () => {
+          const card = { id: 'm-mm', system: { scaling: 0 }, getFlag: () => undefined, getAssociatedActivity: () => act }
+          g.game.messages.set('m-mm', card)
+          return { message: card }
+        },
+      }
+      const spell = {
+        id: 'sp-mm', name: 'Spell', type: 'spell',
+        system: { level: 1, target: { affects: { type: 'creature', count: opts.count }, template: { type: '' } }, activities: { contents: [act], get: () => act } },
+        toObject: () => ({ _id: 'sp-mm', name: 'Spell', type: 'spell', system: { level: 1 } }),
+      }
+      act.item = spell
+      return { act, spell }
     }
-    act.item = spell
-    const target: any = {
-      id: 't1', name: '地精', effects: [], concentration: { effects: [] },
-      system: { attributes: { hp: { value: 12, max: 12, temp: 0 }, ac: { value: 15 } } },
-      calculateDamage: (ds: any[]) => Object.assign(ds.map((d) => ({ ...d, active: { multiplier: 1 } })), { amount: ds.reduce((n, d) => n + d.value, 0), temp: 0, tempMax: 0 }),
-      applyDamage: async (ds: any[]) => { appliedDamage += ds.reduce((n, d) => n + d.value, 0); target.system.attributes.hp.value = Math.max(0, 12 - appliedDamage) },
+    const byId = (id: string, spell: any) => (id === 'c1' ? { id: 'c1', name: '法师', effects: [], concentration: { effects: [] }, items: { get: () => spell }, system: { spells: {} } } : id === 't1' ? t1 : t2)
+    try {
+      // 1. XPHB 2+1 → 8 与 4
+      const xphb = mkAct({ custom: false, count: '2 + @item.level' })
+      const okRep = await actionRun((id) => byId(id, xphb.spell), {
+        casterId: 'c1', itemId: 'sp-mm', activityId: 'mm', usage: {}, targets: ['t1', 't2'], apply: true,
+        attacks: [], saveAbility: null, saveBonus: '', saves: {}, checks: {}, damageBonus: '', damageCritical: false,
+        damageTypes: {}, formulaBonus: '', conc: {}, effects: {}, enchant: null, lanes: { damage: [3] },
+        missileCounts: { t1: 2, t2: 1 },
+      }, { lane: async (_k, fn) => fn() }, (r) => r)
+      expect(okRep.blocked).toEqual([])
+      expect(applied.t1).toBe(8)
+      expect(applied.t2).toBe(4)
+      // 2. XPHB 超上限 (3+1=4 > 3) → 阻断
+      const overRep = await actionRun((id) => byId(id, xphb.spell), {
+        casterId: 'c1', itemId: 'sp-mm', activityId: 'mm', usage: {}, targets: ['t1', 't2'], apply: true,
+        attacks: [], saveAbility: null, saveBonus: '', saves: {}, checks: {}, damageBonus: '', damageCritical: false,
+        damageTypes: {}, formulaBonus: '', conc: {}, effects: {}, enchant: null, lanes: { damage: [3] },
+        missileCounts: { t1: 3, t2: 1 },
+      }, { lane: async (_k, fn) => fn() }, (r) => r)
+      expect(overRep.blocked[0]).toContain('超出上限')
+      // 无法拆分的总伤拒绝分发
+      const phb = mkAct({ custom: true, count: '1' })
+      phb.spell.system.activities.contents[0]!.damage.parts[0]!.custom!.formula = '3d4+3'
+      const phbBlocked = await actionRun((id) => byId(id, phb.spell), {
+        casterId: 'c1', itemId: 'sp-mm', activityId: 'mm', usage: {}, targets: ['t1'], apply: true,
+        attacks: [], saveAbility: null, saveBonus: '', saves: {}, checks: {}, damageBonus: '', damageCritical: false,
+        damageTypes: {}, formulaBonus: '', conc: {}, effects: {}, enchant: null, lanes: { damage: [3] },
+        missileCounts: { t1: 2 },
+      }, { lane: async (_k, fn) => fn() }, (r) => r)
+      expect(phbBlocked.blocked[0]).toContain('拒绝越权倍乘')
+    } finally {
+      g.dnd5e.utils.simplifyBonus = oldSimplify
     }
-    const caster: any = { id: 'c1', name: '法师', effects: [], concentration: { effects: [] }, items: { get: () => spell }, system: { spells: {} } }
-    const recipe: ActionRecipe = {
-      casterId: 'c1', itemId: 'sp-mm', activityId: 'mm', usage: {}, targets: ['t1'], apply: true,
-      attacks: [], saveAbility: null, saveBonus: '', saves: {}, checks: {}, damageBonus: '', damageCritical: false,
-      damageTypes: {}, formulaBonus: '', conc: {}, effects: {}, enchant: null, lanes: { damage: [3] },
-      missileCounts: { t1: 2 },
-    }
-    const rep = await actionRun((id) => (id === 'c1' ? caster : target), recipe, { lane: async (_k, fn) => fn() }, (r) => r)
-    expect(appliedDamage).toBe(8)
-    expect(rep.targets[0]?.hpAfter).toBe(4)
   })
 })

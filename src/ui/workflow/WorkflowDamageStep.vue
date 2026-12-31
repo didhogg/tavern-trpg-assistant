@@ -66,7 +66,7 @@ const typeOf = (index: number) => wf.recipe?.damageTypes[String(index)] ?? ''
         <span v-if="!wf.damageResult" class="wf-req-tag" data-testid="wf-req-damage"><Icon name="warning" :size="13" /> 待掷{{ isHeal ? '治疗' : '伤害' }}公式</span>
         <div v-else class="wf-dmg-total" data-testid="wf-dmg-total">
           <span>公式：{{ wf.damageResult.formula }}</span>
-          <strong>总计 {{ wf.damageResult.total }}</strong>
+          <strong>{{ p.damageDistribution ? '每发' : '总计' }} {{ wf.damageResult.total }}</strong>
           <span v-for="(part, i) in wf.damageResult.parts" :key="i" class="wf-badge">{{ part.total }} {{ part.typeLabel || '' }}</span>
         </div>
       </template>

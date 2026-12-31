@@ -82,7 +82,7 @@ export async function executeRecipeAttempt(opts: {
     }
     const bad = !!status && status !== 'complete' && status !== 'unsupported'
     const report = tried.outcome?.result as ActionReport
-    if (!opts.commit || bad) {
+    if (!opts.commit || bad || report?.blocked?.length) {
       await opts.cancel(opts.ownerKey, touched)
     } else {
       const changes = (tried.changes ?? []) as KernelChange[]
@@ -102,6 +102,7 @@ export async function executeRecipeAttempt(opts: {
       }
     }
     if (bad) throw new Error(tried.outcome?.error ?? `执行失败（${status}）`)
+    if (opts.commit && report?.blocked?.length) throw new Error(report.blocked.join('、'))
     return { report, recipe: r }
   }
   throw new Error('所需掷骰次数过多，请检查公式')
@@ -374,6 +375,19 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
     actionTargets.value = nextTargets
     skipTargets.value = false
     if (nextTargets.length && banner.value?.items.every((b) => b.step === 'targets')) banner.value = null
+    const dist = prep.value?.damageDistribution ?? null
+    if (dist) {
+      const nextCounts: Record<string, number> = {}
+      let used = 0
+      for (const t of nextTargets) {
+        const existing = mapDraft.value.missileCounts[t.id]
+        const want = typeof existing === 'number' && Number.isInteger(existing) && existing >= 0 ? existing : 1
+        const fit = Math.min(want, Math.max(0, dist.maxCount - used))
+        nextCounts[t.id] = fit
+        used += fit
+      }
+      mapDraft.value = { ...mapDraft.value, missileCounts: nextCounts }
+    }
     const personIds = personTargetIdsOf(nextTargets)
     if (!recipe.value) return
     const prevMap = attackTargetMap.value
@@ -381,7 +395,11 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
     const nextMap: Record<number, string> = {}
     await edit((r) => {
       const base = R.setTargets({ ...r, apply: true }, personIds, false)
-      if (!atk) return base
+      const pCounts = dist
+        ? Object.fromEntries(nextTargets.filter((t) => t.kind === 'person').map((t) => [t.actorId, mapDraft.value.missileCounts[t.id] ?? 0]))
+        : {}
+      const withCounts = { ...base, missileCounts: pCounts }
+      if (!atk) return withCounts
       const nextAttacks = nextTargets.length
         ? nextTargets.map((t, i) => {
           if (t.kind === 'person') {
@@ -393,7 +411,7 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
           return j >= 0 ? r.attacks[j]! : { ...R.blankAttack(null), acOverride: t.ac ?? null }
         })
         : [r.attacks.find((a, k) => a.targetId === null && !prevMap[k]) ?? R.blankAttack(null)]
-      return { ...base, attacks: nextAttacks, lanes: R.remapAttackLanes(base.lanes, r.attacks, nextAttacks) }
+      return { ...withCounts, attacks: nextAttacks, lanes: R.remapAttackLanes(base.lanes, r.attacks, nextAttacks) }
     })
     attackTargetMap.value = atk ? nextMap : {}
   }
@@ -493,11 +511,16 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
   }
 
   function setMissileCountForTarget(targetId: string, count: number): void {
-    const safe = Math.max(0, Math.trunc(Number.isFinite(count) ? count : 0))
+    const dist = prep.value?.damageDistribution
+    if (!dist || busy.value || committing.value || !actionTargets.value.some(t => t.id === targetId)) return
+    const otherSum = actionTargets.value.reduce((n, t) => n + (t.id === targetId ? 0 : missileCountFor(mapDraft.value, t.id)), 0)
+    const maxForThis = Math.max(0, dist.maxCount - otherSum)
+    const safe = Math.min(maxForThis, Math.max(0, Math.trunc(Number.isFinite(count) ? count : 0)))
     mapDraft.value = { ...mapDraft.value, missileCounts: { ...mapDraft.value.missileCounts, [targetId]: safe } }
     if (targetId.startsWith('p:') && recipe.value) {
       const aid = targetId.slice(2)
       recipe.value = R.setMissileCount(recipe.value, aid, safe)
+      if (damageResult.value) void rerun()
     }
   }
 
@@ -609,6 +632,27 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
       recipe.value = R.setUsage(r, usageOf(p, o), p.selected.id)
     } catch (e) { error.value = e instanceof Error ? e.message : String(e) } finally { busy.value = false }
     await rerun()
+    const priorCounts = JSON.stringify(recipe.value?.missileCounts ?? {})
+    // 多发上限随升环/换活动变化：不支持时清空，超上限时按序裁剪并同步 recipe.missileCounts
+    const dist = prep.value?.damageDistribution ?? null
+    if (!dist) {
+      if (Object.keys(mapDraft.value.missileCounts).length) mapDraft.value = { ...mapDraft.value, missileCounts: {} }
+      if (recipe.value && Object.keys(recipe.value.missileCounts ?? {}).length) recipe.value = { ...recipe.value, missileCounts: {} }
+    } else if (actionTargets.value.length) {
+      let used = 0
+      const clamped: Record<string, number> = {}
+      for (const t of actionTargets.value) {
+        const fit = Math.min(missileCountFor(mapDraft.value, t.id), Math.max(0, dist.maxCount - used))
+        clamped[t.id] = fit
+        used += fit
+      }
+      mapDraft.value = { ...mapDraft.value, missileCounts: clamped }
+      if (recipe.value) {
+        const pCounts = Object.fromEntries(actionTargets.value.filter((t) => t.kind === 'person').map((t) => [t.actorId, clamped[t.id] ?? 0]))
+        recipe.value = { ...recipe.value, missileCounts: pCounts }
+      }
+    }
+    if (priorCounts !== JSON.stringify(recipe.value?.missileCounts ?? {})) await rerun()
     // §4.3 仅使受变更影响的地图落位失效，绝不静默复用旧方案或旧数量
     const nextAct = recipe.value?.activityId ?? prevAct
     const nextProfile = nextOverrides?.profile ?? recipe.value?.usage.profile ?? summonMetaOf()?.profile ?? null
@@ -820,10 +864,18 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
         return `召唤落点数量（${sm.positions.length}）与应放数量（${expectedCount}）不一致，请补齐落点或改用纯文字继续`
       }
     }
-    const projMax = prep.value?.projectileCount
-    if (projMax && projMax > 1 && actionTargets.value.length) {
+    const dist = prep.value?.damageDistribution ?? null
+    if (!dist) {
+      const badDraft = Object.values(mapDraft.value.missileCounts).some((v) => v !== 1)
+      const badRec = Object.values(r.missileCounts ?? {}).some((v) => v !== 1)
+      if (badDraft || badRec) return '该活动不支持按发数重复分配，请取消非法发数'
+    } else if (actionTargets.value.length) {
+      for (const t of actionTargets.value) {
+        const n = mapDraft.value.missileCounts[t.id] ?? 1
+        if (!Number.isInteger(n) || n < 0 || (t.kind === 'person' && n !== (r.missileCounts?.[t.actorId] ?? 1))) return '发数与当前目标不符，请重新分配'
+      }
       const assigned = actionTargets.value.reduce((n, t) => n + missileCountFor(mapDraft.value, t.id), 0)
-      if (assigned <= 0 || assigned > projMax) return `已分配 ${assigned} 发，须在 1~${projMax} 发之间`
+      if (assigned <= 0 || assigned > dist.maxCount) return `已分配 ${assigned} 发，须在 1~${dist.maxCount} 发之间`
     }
     const pendSave = undecidedTokenSaveBlockers()
     if (pendSave.length) return `${pendSave[0]!.label}：${pendSave[0]!.detail}`
@@ -870,6 +922,10 @@ export const useActionWorkflowStore = defineStore('actionWorkflow', () => {
               throw new Error(tried.outcome?.error ?? `执行失败（${status}）`)
             }
             const rep = tried.outcome?.result as ActionReport
+            if (rep.blocked?.length) {
+              await be().cancel(k, stepTouched)
+              throw new Error(rep.blocked.join('、'))
+            }
             done = rep
             recipe.value = cur
             const formalPlan = planActionChanges({

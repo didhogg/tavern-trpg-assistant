@@ -52,6 +52,7 @@ describe('P8-7A 纯计划入口 planActionChanges 与单事务联合提交 / 撤
     const tManual: ActionTarget = { id: 'm:1', kind: 'manual', name: '远处伏兵' }
     const draft = createEmptyMapDraft()
     draft.tokenSaves[tTokA.id] = { mode: 'rule', manualPassed: true, ability: 'dex', mod: 2, dc: 15, total: 17, passed: true, formula: '1d20+2' }
+    // 非多发法术即使草稿强行写入 missileCounts，planActionChanges 也绝不倍乘
     draft.missileCounts[tTokA.id] = 2
 
     const plan = planActionChanges({
@@ -66,13 +67,25 @@ describe('P8-7A 纯计划入口 planActionChanges 与单事务联合提交 / 撤
 
     // 只有同步人物进内核
     expect(plan.personTargetIds).toEqual(['a1'])
-    // 地精 1：16 火焰 * 抗性0.5 * 豁免通过0.5 = 4/发 * 2发 = 8 -> 先扣 2 临时生命，再扣 6 HP -> HP 6/12, temp 0
-    expect(plan.tokenOutcomes[0]).toMatchObject({ tokenId: 'g1', hpBefore: 12, hpAfter: 6, tempBefore: 2, tempAfter: 0, appliedDamage: 8, missiles: 2 })
+    // 地精 1：16 火焰 * 抗性0.5 * 豁免通过0.5 = 4（强塞的 2 发被忽略）-> 先扣 2 临时生命，再扣 2 HP -> HP 10/12, temp 0
+    expect(plan.tokenOutcomes[0]).toMatchObject({ tokenId: 'g1', hpBefore: 12, hpAfter: 10, tempBefore: 2, tempAfter: 0, appliedDamage: 4, missiles: 1 })
     // 地精 2：免疫火焰 -> 0 伤害，无 mapOp
     expect(plan.tokenOutcomes[1]).toMatchObject({ tokenId: 'g2', hpBefore: 12, hpAfter: 12, appliedDamage: 0 })
     expect(plan.mapOps).toHaveLength(1)
     expect(plan.manualOutcomes[0]?.name).toBe('远处伏兵')
     expect(plan.reportLines.some((l) => l.includes('远处伏兵（手填）'))).toBe(true)
+
+    // 显式 damageDistribution 时按发数精确倍乘（无抗性单发 4，2 发扣 8）
+    const distDraft = createEmptyMapDraft()
+    distDraft.missileCounts[tTokB.id] = 2
+    const distCard = cardOf({ hasSave: false, saveSpec: null, activityType: 'damage', buttons: ['rollDamage'], damageDistribution: { maxCount: 3, damageScope: 'per-hit' } })
+    const distPlan = planActionChanges({
+      casterId: 'c1', casterName: '法师', itemId: 'mm', itemName: '魔法飞弹', activityId: 'a1', activityName: 'Cast',
+      card: distCard, report: { ...reportOf(4, 'force'), card: distCard },
+      targets: [tTokB], apply: true, mapDraft: distDraft,
+      tokenDocs: { 'sc1:g2': { _id: 'g2', name: '地精 2', x: 200, y: 100, flags: { 'trpg-assistant': { runtime: { hp: { value: 12, max: 12, temp: 0 } } } } } },
+    })
+    expect(distPlan.tokenOutcomes[0]).toMatchObject({ tokenId: 'g2', hpBefore: 12, hpAfter: 4, appliedDamage: 8, missiles: 2 })
   })
 
   it('召唤带唯一 summonCastId + 专注模板带正式 concentrationEffectId；预览零写入', () => {
